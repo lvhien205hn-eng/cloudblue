@@ -44,6 +44,7 @@ class MacroController:
 
         self._play_run = 0
         self._play_loop = 0
+        self._srv_play = False
         self._play_down = set()
         self._img_run = 0
         self._img_draft = None
@@ -279,7 +280,10 @@ class MacroController:
                     self.paused = False
             elif self.mode == "play":
                 self.paused = not self.paused
-                if self.paused:
+                if self._srv_play:
+                    act = "pause" if self.paused else "resume"
+                    threading.Thread(target=lambda: self._cp_macro("POST", {"do": act}), daemon=True).start()
+                elif self.paused:
                     self._release_held()
         self._post()
 
@@ -313,7 +317,11 @@ class MacroController:
                     self._say("Chưa ghi nhận thao tác chạm nào.", 2.5)
             else:
                 if was == "play":
-                    self._release_held()
+                    if self._srv_play and not silent:
+                        threading.Thread(target=lambda: self._cp_macro("POST", {"do": "stop"}), daemon=True).start()
+                    if not self._srv_play:
+                        self._release_held()
+                self._srv_play = False
                 self.mode = ""
                 self.paused = False
                 if not silent and was == "play":
@@ -324,17 +332,46 @@ class MacroController:
         if reopen:
             self.open_dialog(start_tab=0)
 
+    def _cp_macro(self, method, body=None):
+        try:
+            if getattr(self.p, "pc", False): return None
+            return self.p._cp().json(method, "macro", body, timeout=12)
+        except Exception:
+            return None
+
+    def _srv_poll_worker(self, rid):
+        while rid == self._play_run and self.mode == "play" and self._srv_play:
+            time.sleep(3.0)
+            if rid != self._play_run or not self._srv_play: break
+            r = self._cp_macro("GET")
+            if isinstance(r, dict):
+                if r.get("running"):
+                    self._play_loop = int(r.get("loop") or self._play_loop)
+                    self.paused = bool(r.get("paused"))
+                    self._post()
+                else:
+                    with self.lock:
+                        self._srv_play = False; self.mode = ""; self.paused = False
+                    self._post()
+                    self._say("Auto click 24/7 trên máy chủ đã hoàn tất.", 3)
+                    break
+
     def play_start(self, mid):
         m = next((x for x in self.macros if x.get("id") == mid), None)
         if not m or not m.get("ev"):
             self._say("Kịch bản trống.", 2)
             return
         self.stop_all(silent=True)
+        r = self._cp_macro("POST", {"do": "start", "name": m.get("name", ""), "ev": m.get("ev"), "cfg": {**_def_cfg(), **(m.get("cfg") or {})}})
+        if isinstance(r, dict) and r.get("ok"):
+            with self.lock:
+                self.mode = "play"; self._srv_play = True; self.paused = False; self._play_loop = int(r.get("loop") or 1); rid = self._play_run
+            self._post()
+            self._say("Đã bật chạy ngầm 24/7 trên máy chủ — thoát app máy vẫn tự click!", 3.5)
+            threading.Thread(target=self._srv_poll_worker, args=(rid,), daemon=True).start()
+            return
         with self.lock:
-            self.mode = "play"
-            self.paused = False
-            self._play_loop = 1
-            rid = self._play_run
+            self.mode = "play"; self._srv_play = False; self.paused = False; self._play_loop = 1; rid = self._play_run
         self._post()
         threading.Thread(target=self._play_worker, args=(rid, mid), daemon=True).start()
 

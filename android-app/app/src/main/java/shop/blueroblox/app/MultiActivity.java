@@ -155,6 +155,12 @@ public class MultiActivity extends Activity {
         } catch (Exception ignored) { }
         macro = new MacroTool(this, stage, new MacroTool.Host() {
             @Override public java.util.List<StreamClient> targets() { return MultiActivity.this.targets(); }
+            @Override public java.util.List<String> targetIds() {
+                java.util.ArrayList<String> out = new java.util.ArrayList<>();
+                if (sync) { for (Tile t : tiles) if (t.inSync) out.add(t.id); }
+                else if (active >= 0 && active < tiles.size()) out.add(tiles.get(active).id);
+                return out;
+            }
             @Override public void toast(String msg) { Ui.toast(MultiActivity.this, msg); }
         });
         root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));

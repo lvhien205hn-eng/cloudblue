@@ -41,6 +41,7 @@ import java.util.Set;
 final class MacroTool {
     interface Host {
         List<StreamClient> targets();
+        List<String> targetIds();
         void toast(String msg);
     }
 
@@ -68,6 +69,9 @@ final class MacroTool {
     private int playIdx = 0;
     private long playStartWall = 0;
     private JSONObject playCur = null;
+    private boolean srvPlay = false;
+    private final List<String> srvIds = new ArrayList<>();
+    private final Runnable pollSrvR = this::pollServerStatus;
     private final Set<Integer> playDown = new HashSet<>();
 
     private final Runnable tickRec = new Runnable() {
@@ -85,6 +89,7 @@ final class MacroTool {
         load();
         buildBar(stage);
         pullCloud(null);
+        h.postDelayed(pollSrvR, 1500);
     }
 
     private void load() {
@@ -261,8 +266,10 @@ final class MacroTool {
         } else if ("play".equals(mode)) {
             barDot.setTextColor(paused ? 0x8830D158 : 0xFF30D158);
             List<StreamClient> ts = host.targets();
-            String nStr = (ts != null && ts.size() > 1) ? (" (" + ts.size() + " " + Ui.L("máy", "phones") + ")") : "";
-            barTxt.setText((paused ? Ui.L("Tạm dừng · lần ", "Paused · #") : Ui.L("Đang thi hành lần ", "Running #")) + playLoop + nStr);
+            int cnt = srvPlay ? srvIds.size() : (ts == null ? 0 : ts.size());
+            String nStr = cnt > 1 ? (" (" + cnt + " " + Ui.L("máy", "phones") + ")") : "";
+            String tag = srvPlay ? " 24/7" : "";
+            barTxt.setText((paused ? Ui.L("Tạm dừng" + tag + " · lần ", "Paused" + tag + " · #") : Ui.L("Đang chạy" + tag + " lần ", "Running" + tag + " #")) + playLoop + nStr);
         }
     }
 
@@ -301,11 +308,17 @@ final class MacroTool {
             updateBar();
         } else if ("play".equals(mode)) {
             paused = !paused;
-            if (paused) {
-                playRunId++;
-                releaseHeld();
+            if (srvPlay) {
+                final String act = paused ? "pause" : "resume";
+                final List<String> ids = new ArrayList<>(srvIds);
+                new Thread(() -> {
+                    for (String pid : ids) {
+                        try { Api.cp("POST", pid + "/macro", new JSONObject().put("do", act)); } catch (Exception ignored) { }
+                    }
+                }).start();
             } else {
-                stepPlay(++playRunId);
+                if (paused) { playRunId++; releaseHeld(); }
+                else { stepPlay(++playRunId); }
             }
             updateBar();
         }
@@ -343,24 +356,98 @@ final class MacroTool {
             }
             return;
         }
-        if ("play".equals(was)) releaseHeld();
+        h.removeCallbacks(pollSrvR);
+        if ("play".equals(was)) {
+            if (srvPlay && !silent) {
+                final List<String> ids = new ArrayList<>(srvIds);
+                new Thread(() -> {
+                    for (String pid : ids) {
+                        try { Api.cp("POST", pid + "/macro", new JSONObject().put("do", "stop")); } catch (Exception ignored) { }
+                    }
+                }).start();
+            }
+            if (!srvPlay) releaseHeld();
+        }
+        srvPlay = false; srvIds.clear();
         mode = ""; paused = false; playCur = null;
         updateBar();
         if (!silent && "play".equals(was)) host.toast(Ui.L("Đã dừng tự động click.", "Auto click stopped."));
     }
 
-    private void startPlay(JSONObject item) {
+    private void pollServerStatus() {
+        List<String> ids = host.targetIds();
+        if (ids == null || ids.isEmpty()) return;
+        final String firstId = ids.get(0);
+        new Thread(() -> {
+            try {
+                JSONObject r = Api.cp("GET", firstId + "/macro", null);
+                if (r == null) return;
+                boolean run = r.optBoolean("running", false);
+                h.post(() -> {
+                    if (run) {
+                        if (!"rec".equals(mode)) {
+                            mode = "play"; srvPlay = true; paused = r.optBoolean("paused", false);
+                            playLoop = Math.max(1, r.optInt("loop", 1));
+                            if (srvIds.isEmpty()) srvIds.addAll(host.targetIds());
+                            updateBar();
+                            h.removeCallbacks(pollSrvR);
+                            h.postDelayed(pollSrvR, 3000);
+                        }
+                    } else if (srvPlay) {
+                        srvPlay = false; srvIds.clear(); mode = ""; paused = false;
+                        updateBar();
+                    }
+                });
+            } catch (Exception ignored) { }
+        }).start();
+    }
+
+    private void startPlay(final JSONObject item) {
         JSONArray evs = item.optJSONArray("ev");
         if (evs == null || evs.length() == 0) {
             host.toast(Ui.L("Kịch bản trống.", "Empty script."));
             return;
         }
         stopAll(true);
-        mode = "play";
-        paused = false;
-        playCur = item;
-        playLoop = 1;
-        playIdx = 0;
+        final List<String> ids = host.targetIds();
+        if (ids != null && !ids.isEmpty()) {
+            new Thread(() -> {
+                int okCount = 0;
+                List<String> started = new ArrayList<>();
+                for (String pid : ids) {
+                    try {
+                        JSONObject body = new JSONObject();
+                        body.put("do", "start");
+                        body.put("name", item.optString("name", "Auto click"));
+                        body.put("ev", evs);
+                        body.put("cfg", item.optJSONObject("cfg") != null ? item.optJSONObject("cfg") : defCfg());
+                        JSONObject r = Api.cp("POST", pid + "/macro", body);
+                        if (r != null && r.optBoolean("ok", false)) { okCount++; started.add(pid); }
+                    } catch (Exception ignored) { }
+                }
+                final int okF = okCount;
+                final List<String> stF = started;
+                h.post(() -> {
+                    if (okF > 0) {
+                        mode = "play"; srvPlay = true; paused = false; playLoop = 1;
+                        srvIds.clear(); srvIds.addAll(stF);
+                        updateBar();
+                        h.removeCallbacks(pollSrvR);
+                        h.postDelayed(pollSrvR, 3000);
+                        host.toast(Ui.L("Đã bật chạy ngầm 24/7 trên máy chủ (" + okF + " máy) — thoát app máy vẫn tự chạy!",
+                                "Running 24/7 on server (" + okF + ") — stays active when you leave!"));
+                    } else {
+                        // Dự phòng chạy cục bộ nếu máy chủ chưa cập nhật cpapi 30/11c
+                        mode = "play"; srvPlay = false; paused = false; playCur = item; playLoop = 1; playIdx = 0;
+                        playStartWall = SystemClock.uptimeMillis();
+                        updateBar();
+                        stepPlay(++playRunId);
+                    }
+                });
+            }).start();
+            return;
+        }
+        mode = "play"; srvPlay = false; paused = false; playCur = item; playLoop = 1; playIdx = 0;
         playStartWall = SystemClock.uptimeMillis();
         updateBar();
         stepPlay(++playRunId);

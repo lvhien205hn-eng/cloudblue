@@ -275,6 +275,100 @@ def verify(v):
 
 
 # ---------------- ADB ----------------
+
+# =====================================================================================================
+# 30/11c · ⚡ TỰ ĐỘNG CLICK CHẠY NGẦM 24/7 TRÊN MÁY CHỦ (/cpapi/<id>/macro)
+# Khách thoát app / đóng web / tắt điện thoại máy vẫn tự bấm đều tới khi khách bấm Dừng hoặc hết lượt.
+# =====================================================================================================
+_MACRO_LOCK = threading.Lock()
+_MACRO_JOBS = {}   # phone_id -> {"run_id": int, "stop": bool, "paused": bool, "loop": int, "name": str, "t0": float}
+
+def _macro_compile(ev):
+    """Đổi chuỗi sự kiện [t_ms, act, ptr, nx, ny] thành các bước tap / swipe gọn cho adb input."""
+    if not isinstance(ev, list): return []
+    downs = {}
+    steps = []
+    for item in ev[:2000]:
+        if not isinstance(item, (list, tuple)) or len(item) < 5: continue
+        t_ms, act, ptr, nx, ny = int(item[0]), int(item[1]), int(item[2]), float(item[3]), float(item[4])
+        nx = max(0.0, min(1.0, nx)); ny = max(0.0, min(1.0, ny))
+        if act == 0:
+            downs[ptr] = (t_ms, nx, ny)
+        elif act in (1, 3):
+            st = downs.pop(ptr, None)
+            if not st: continue
+            t0, x0, y0 = st
+            dur = max(0, t_ms - t0)
+            dist = ((nx - x0) ** 2 + (ny - y0) ** 2) ** 0.5
+            if dist < 0.025 and dur < 350:
+                steps.append((t0, "tap", x0, y0, x0, y0, 0))
+            else:
+                steps.append((t0, "swipe", x0, y0, nx, ny, max(60, min(5000, dur))))
+    for ptr, (t0, x0, y0) in downs.items():
+        steps.append((t0, "tap", x0, y0, x0, y0, 0))
+    steps.sort(key=lambda x: x[0])
+    return steps
+
+def _macro_screen_wh(port):
+    """Đọc đúng kích thước màn hình hiện tại (đã xoay ngang/dọc) của máy ảo Android."""
+    try:
+        o = out(shell(port, "dumpsys window displays | grep -m1 cur= ; wm size", 8))
+        m = re.search(r"cur=(\d+)x(\d+)", o)
+        if m: return int(m.group(1)), int(m.group(2))
+        m2 = re.findall(r"(?:Override|Physical) size:\s*(\d+)x(\d+)", o)
+        if m2: return int(m2[-1][0]), int(m2[-1][1])
+    except Exception:
+        pass
+    return 720, 1280
+
+def _macro_sleep(job, sec):
+    end = time.monotonic() + max(0.0, sec)
+    while time.monotonic() < end:
+        if job["stop"]: return False
+        if job["paused"]:
+            rem = end - time.monotonic()
+            while job["paused"] and not job["stop"]:
+                time.sleep(0.1)
+            end = time.monotonic() + rem
+        else:
+            time.sleep(min(0.05, max(0.01, end - time.monotonic())))
+    return not job["stop"]
+
+def _macro_worker(pid, port, job, steps, cfg):
+    mode = str(cfg.get("mode") or "count")
+    cnt_max = max(1, int(cfg.get("count") or 1))
+    mins_max = max(1, int(cfg.get("mins") or 30))
+    gap = max(0.1, float(cfg.get("gap") if cfg.get("gap") is not None else 1.0))
+    spd = max(0.25, min(5.0, float(cfg.get("speed") or 1.0)))
+    start_wall = time.monotonic()
+    try:
+        while not job["stop"]:
+            w, h = _macro_screen_wh(port)
+            prev_t = 0
+            for t0, kind, x0, y0, x1, y1, dur in steps:
+                wait = max(0.0, (t0 - prev_t) / 1000.0 / spd)
+                prev_t = t0
+                if not _macro_sleep(job, wait): return
+                px0, py0 = max(0, min(w - 1, int(round(x0 * w)))), max(0, min(h - 1, int(round(y0 * h))))
+                if kind == "tap":
+                    shell(port, f"input tap {px0} {py0}", 8)
+                else:
+                    px1, py1 = max(0, min(w - 1, int(round(x1 * w)))), max(0, min(h - 1, int(round(y1 * h))))
+                    d_ms = max(50, int(round(dur / spd)))
+                    shell(port, f"input swipe {px0} {py0} {px1} {py1} {d_ms}", 12)
+            done_cnt = (mode == "count" and job["loop"] >= cnt_max)
+            done_time = (mode == "time" and (time.monotonic() - start_wall) >= mins_max * 60.0)
+            if done_cnt or done_time:
+                break
+            job["loop"] += 1
+            if not _macro_sleep(job, gap): return
+    except Exception as e:
+        log("macro worker err:", pid, e)
+    finally:
+        with _MACRO_LOCK:
+            if _MACRO_JOBS.get(pid) is job:
+                _MACRO_JOBS.pop(pid, None)
+
 def adb(port, args, timeout=60):
     real = isinstance(port, RealSerial)              # 28/11e: 📱 máy thật cắm USB → số máy USB, không phải cổng máy ảo
     serial = str(port) if real else f"127.0.0.1:{int(port)}"
@@ -2597,6 +2691,38 @@ class H(BaseHTTPRequestHandler):
             r = shell(port, MAIN_SH + "am start $D -a android.intent.action.VIEW -d " + shlex.quote(link), 20)
             return self.send_json(200, {"ok": True, "out": out(r)[-200:]})
 
+        if act == "macro":                                    # 30/11c · ⚡ Tự động click chạy ngầm 24/7 trên máy chủ
+            with _MACRO_LOCK: cur = _MACRO_JOBS.get(pid)
+            if self.command == "GET":
+                if not cur or cur["stop"]:
+                    return self.send_json(200, {"ok": True, "running": False, "paused": False, "loop": 0, "name": ""})
+                return self.send_json(200, {"ok": True, "running": True, "paused": bool(cur["paused"]), "loop": int(cur["loop"]), "name": str(cur["name"])})
+            b = self.jbody(); do = str(b.get("do") or "").strip().lower()
+            if do == "stop":
+                with _MACRO_LOCK:
+                    j = _MACRO_JOBS.pop(pid, None)
+                    if j: j["stop"] = True
+                return self.send_json(200, {"ok": True, "running": False})
+            if do in ("pause", "resume"):
+                with _MACRO_LOCK:
+                    j = _MACRO_JOBS.get(pid)
+                    if j and not j["stop"]: j["paused"] = (do == "pause")
+                if not j: return self.send_json(200, {"ok": True, "running": False})
+                return self.send_json(200, {"ok": True, "running": True, "paused": bool(j["paused"]), "loop": int(j["loop"]), "name": str(j["name"])})
+            if do == "start":
+                steps = _macro_compile(b.get("ev") or [])
+                if not steps: return self.send_json(400, {"error": "Kịch bản trống hoặc chưa có thao tác chạm."})
+                cfg = b.get("cfg") if isinstance(b.get("cfg"), dict) else {}
+                name = str(b.get("name") or "Auto click")[:80]
+                job = {"stop": False, "paused": False, "loop": 1, "name": name, "t0": time.time()}
+                with _MACRO_LOCK:
+                    old = _MACRO_JOBS.get(pid)
+                    if old: old["stop"] = True
+                    _MACRO_JOBS[pid] = job
+                threading.Thread(target=_macro_worker, args=(pid, port, job, steps, cfg), daemon=True).start()
+                return self.send_json(200, {"ok": True, "running": True, "paused": False, "loop": 1, "name": name})
+            return self.send_json(400, {"error": "Thiếu lệnh macro (start / pause / resume / stop)."})
+
         if act == "rotate" and self.command == "POST":       # XOAY MÀN: ngang / dọc. Game cần màn ngang vẫn tự xoay khi đang để dọc.
             b = self.jbody(); to = str(b.get("to") or "")       # 23/11d: máy bỏ qua khoá xoay (MuMu) → cửa sổ phủ yêu cầu màn ngang (win_rot)
             sh_ = lambda c, t=30: out(shell(port, c, t))
@@ -3235,6 +3361,6 @@ if __name__ == "__main__":
     for f in os.listdir(UP_DIR):          # dọn file tải dở từ lần chạy trước
         try: os.remove(os.path.join(UP_DIR, f))
         except OSError: pass
-    log(f"cpapi bản 28/11f chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
+    log(f"cpapi bản 30/11c chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
         + f" · khởi động lại / đổi cấu hình chờ tối đa {PCTL_LONG // 60} phút")
     Server(LISTEN, H).serve_forever()

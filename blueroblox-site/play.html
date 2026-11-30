@@ -627,7 +627,7 @@ body.pcpad #pc-cur{display:block}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.2";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.3";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -2970,7 +2970,7 @@ const MC = (() => {
     mode: "",
     paused: false,
     recT0: 0, recPauseT: 0, recPauseSum: 0, recLastMove: {}, recEv: [],
-    playId: "", playLoop: 0, playStartWall: 0, playTimer: 0, playDown: new Set(), playIdx: 0, playRunId: 0,
+    playId: "", playLoop: 0, playStartWall: 0, playTimer: 0, playDown: new Set(), playIdx: 0, playRunId: 0, srvPlay: false, srvName: "", srvPoll: 0,
     cfgId: "",
     imgTimer: 0, imgDraft: null, imgCool: {},
     tickTimer: 0
@@ -3028,8 +3028,12 @@ const MC = (() => {
       }
       return;
     }
-    if (was === "play") releaseHeld();
-    st.mode = ""; st.paused = false;
+    clearInterval(st.srvPoll); st.srvPoll = 0;
+    if (was === "play") {
+      if (st.srvPlay && !silent && P.id) { api(P.id + "/macro", { json: { do: "stop" } }).catch(() => {}); }
+      if (!st.srvPlay) releaseHeld();
+    }
+    st.srvPlay = false; st.mode = ""; st.paused = false;
     setBar(false);
     renderImgs();
     if (!silent && was === "play") toast("Đã dừng tự động click.");
@@ -3043,8 +3047,12 @@ const MC = (() => {
       updateBar();
     } else if (st.mode === "play") {
       st.paused = !st.paused;
-      if (st.paused) { clearTimeout(st.playTimer); releaseHeld(); }
-      else stepPlay(st.playRunId);
+      if (st.srvPlay && P.id) {
+        api(P.id + "/macro", { json: { do: st.paused ? "pause" : "resume" } }).catch(() => {});
+      } else {
+        if (st.paused) { clearTimeout(st.playTimer); releaseHeld(); }
+        else stepPlay(st.playRunId);
+      }
       updateBar();
     }
   }
@@ -3054,7 +3062,8 @@ const MC = (() => {
       const el = performance.now() - st.recT0 - st.recPauseSum - (st.paused ? performance.now() - st.recPauseT : 0);
       setBar(true, "rec", (st.paused ? "Tạm dừng ghi " : "Đang ghi ") + fmtT(el) + ` · ${st.recEv.length} bước`, true);
     } else if (st.mode === "play") {
-      setBar(true, "play", (st.paused ? "Tạm dừng · lần " : "Đang thi hành lần ") + st.playLoop, true);
+      const tag = st.srvPlay ? " (24/7) " : " ";
+      setBar(true, "play", (st.paused ? "Tạm dừng" + tag + "· lần " : "Đang chạy" + tag + "lần ") + st.playLoop, true);
     } else if (st.mode === "pick") {
       setBar(true, "img", "Chạm vào vị trí cần canh trên màn hình…", false);
     } else if (st.mode === "img") {
@@ -3072,12 +3081,40 @@ const MC = (() => {
     toast("Bắt đầu ghi thao tác — bấm ⏹ Dừng trên đầu màn hình khi xong.");
   }
 
-  function playStart(id) {
+  async function pollSrv() {
+    if (!P.id || P.kind === "pc" || P.stopped) return;
+    try {
+      const r = await api(P.id + "/macro", { method: "GET" });
+      if (r && r.running) {
+        st.mode = "play"; st.srvPlay = true; st.paused = !!r.paused; st.playLoop = r.loop || 1; st.srvName = r.name || "";
+        updateBar();
+        if (!st.srvPoll) st.srvPoll = setInterval(pollSrv, 3000);
+      } else if (st.srvPlay) {
+        clearInterval(st.srvPoll); st.srvPoll = 0;
+        st.srvPlay = false; st.mode = ""; st.paused = false; setBar(false);
+        toast("Auto click trên máy chủ đã hoàn tất.");
+      }
+    } catch {}
+  }
+
+  async function playStart(id) {
     const m = list.find(x => x.id === id);
     if (!m || !m.ev || !m.ev.length) return toast("Kịch bản trống.");
     if (st.mode) stopAll(true);
     $("mcdlg").hidden = true;
-    st.mode = "play"; st.paused = false;
+    if (P.id && P.kind !== "pc") {
+      try {
+        const r = await api(P.id + "/macro", { json: { do: "start", name: m.name, ev: m.ev, cfg: Object.assign(defCfg(), m.cfg || {}) } });
+        if (r && r.ok) {
+          st.mode = "play"; st.srvPlay = true; st.paused = false; st.playLoop = r.loop || 1; st.srvName = m.name;
+          updateBar();
+          clearInterval(st.srvPoll); st.srvPoll = setInterval(pollSrv, 3000);
+          toast("Đã bật chạy ngầm 24/7 trên máy chủ — thoát web máy vẫn tự click!");
+          return;
+        }
+      } catch {}
+    }
+    st.mode = "play"; st.srvPlay = false; st.paused = false;
     st.playId = id; st.playLoop = 1; st.playStartWall = Date.now(); st.playIdx = 0;
     const rid = ++st.playRunId;
     updateBar();
@@ -3306,7 +3343,7 @@ const MC = (() => {
     renderList(); renderImgs();
     $("mc-cfg").hidden = true;
     $("mcdlg").hidden = false;
-    pullCloud();
+    pullCloud(); pollSrv();
   }
 
   function exportAll() {
@@ -3357,7 +3394,8 @@ const MC = (() => {
     }
   });
   window.addEventListener("beforeunload", () => stopAll(true));
-  return { open, tab, recStart, cfgSave, imgPickStart, imgSave, imgToggle, exportAll, importAll, stopAll };
+  setTimeout(pollSrv, 2500);
+  return { open, tab, recStart, cfgSave, imgPickStart, imgSave, imgToggle, exportAll, importAll, stopAll, pollSrv };
 })();
 
 boot();
