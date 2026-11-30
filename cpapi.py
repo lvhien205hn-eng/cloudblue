@@ -390,7 +390,7 @@ def _macro_sim(a, b):
     return max(0.0, min(100.0, (1.0 - diff / 255.0) * 100.0))
 
 def _macro_find_tpl(buf, W, H, ref_rgb, nx, ny, nw=0.07, nh=0.07, G=10, zone="near"):
-    """Tìm hình mẫu kiểu Macrorify (2 tầng nhanh ~5–10ms, khớp xuyên Android 9/12/15)."""
+    """Tìm hình mẫu kiểu CloudBlueClick (2 tầng nhanh ~5–10ms, khớp xuyên Android 9/12/15)."""
     if not ref_rgb or len(ref_rgb) != G * G * 3:
         return 0.0, nx, ny
     if zone == "exact":
@@ -3046,7 +3046,7 @@ class H(BaseHTTPRequestHandler):
                     if isinstance(m_, dict) and m_.get("id") and m_.get("ev"):
                         mmap[str(m_["id"])] = _macro_compile(m_["ev"])
                 wcfg = b.get("cfg") if isinstance(b.get("cfg"), dict) else {}
-                job = {"stop": False, "paused": False, "loop": 0, "kind": "img", "name": f"Macrorify ({len(rules)} hình)", "t0": time.time()}
+                job = {"stop": False, "paused": False, "loop": 0, "kind": "img", "name": f"CloudBlueClick ({len(rules)} hình)", "t0": time.time()}
                 with _MACRO_LOCK:
                     old = _MACRO_JOBS.get(pid)
                     if old: old["stop"] = True

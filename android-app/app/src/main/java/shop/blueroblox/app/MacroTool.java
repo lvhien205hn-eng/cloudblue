@@ -1332,14 +1332,14 @@ final class MacroTool {
                 String ma = (msId >= 501 && (msId - 501) < list.size()) ? ("macro:" + list.get(msId - 501).optString("id")) : "wait";
                 nc.put("miss_act", ma);
                 sp.edit().putString("wcfg_v1", nc.toString()).apply();
-                host.toast(Ui.L("✅ Đã lưu thiết lập chạy Macrorify!", "✅ Saved!"));
+                host.toast(Ui.L("✅ Đã lưu thiết lập chạy CloudBlueClick!", "✅ Saved!"));
                 if (d[0] != null) d[0].dismiss();
                 openSheet();
             } catch (Exception ignored) { }
         });
         c.addView(sv, Ui.fill());
         ScrollView svw = new ScrollView(ctx); svw.addView(c);
-        d[0] = Ui.sheet(ctx, "⚙ " + Ui.L("Thiết lập chạy Macrorify", "Macrorify settings"), svw);
+        d[0] = Ui.sheet(ctx, "⚙ " + Ui.L("Thiết lập chạy CloudBlueClick", "CloudBlueClick settings"), svw);
         d[0].show();
     }
 

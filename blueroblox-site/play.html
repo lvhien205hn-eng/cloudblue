@@ -311,7 +311,7 @@ body.pcpad #pc-cur{display:block}
 #pcor-seg{grid-template-columns:repeat(2,1fr)}
 .pcin-d{display:block;margin:6px 2px 2px;font-size:12px;line-height:1.45;color:#9fb4d8}
 
-/* 30/11 · ⚡ TỰ ĐỘNG CLICK (Ghi thao tác giống OSLink + Canh vùng ảnh kiểu Macrorify) */
+/* 30/11 · ⚡ TỰ ĐỘNG CLICK (Ghi thao tác giống OSLink + Canh vùng ảnh kiểu CloudBlueClick) */
 .mcbar{position:absolute;top:calc(8px + var(--sat));left:50%;transform:translateX(-50%);z-index:26;display:flex;align-items:center;gap:6px;padding:5px 8px 5px 12px;border-radius:999px;background:rgba(7,12,34,.92);border:1px solid rgba(110,160,255,.42);box-shadow:0 8px 24px rgba(0,0,0,.48);color:#eaf1ff;font-size:13px;font-weight:600;max-width:calc(100% - 20px);white-space:nowrap}
 .mcbar .mcdot{width:9px;height:9px;border-radius:50%;background:#ff453a;flex:none;animation:mcpulse 1s infinite}
 .mcbar.play .mcdot{background:#30d158}
@@ -531,13 +531,13 @@ body.pcpad #pc-cur{display:block}
   </div>
 </div>
 
-<!-- ⚡ TỰ ĐỘNG CLICK (30/11): Ghi thao tác (OSLink) + Canh hình / điểm màu (Macrorify) -->
+<!-- ⚡ TỰ ĐỘNG CLICK (30/11): Ghi thao tác (OSLink) + Canh hình / điểm màu (CloudBlueClick) -->
 <div class="sheet" id="mcdlg" hidden>
   <div class="in" role="dialog" aria-modal="true" aria-labelledby="mc-t">
     <div class="hd"><div><b id="mc-t">⚡ Tự động click</b><br><small>Ghi thao tác tự lặp lại · canh hình / màu tự bấm</small></div><button class="lnk" type="button" data-a="mcclose">Đóng</button></div>
     <div class="mctabs">
       <button type="button" id="mc-tab1" class="on" data-a="mctab1">🎬 Ghi thao tác</button>
-      <button type="button" id="mc-tab2" data-a="mctab2">🎯 Macrorify (Canh hình)</button>
+      <button type="button" id="mc-tab2" data-a="mctab2">🎯 CloudBlueClick (Canh hình)</button>
     </div>
     <div id="mc-p1">
       <div class="acts" style="margin-top:0;margin-bottom:10px">
@@ -565,7 +565,7 @@ body.pcpad #pc-cur{display:block}
     </div>
     <div id="mc-p2" hidden>
       <div class="mcguide" id="mc-guide">
-        <b>📖 Cách dùng Macrorify siêu dễ (3 bước):</b><br>
+        <b>📖 Cách dùng CloudBlueClick siêu dễ (3 bước):</b><br>
         1. Mở game đang hiện nút cần bấm → bấm <b>📷 Khoanh hình mẫu</b> → <b>kéo khung (hoặc chạm 1 cái)</b> lên nút đó.<br>
         2. Xem ảnh nhỏ vừa chụp, bấm <b>🧪 Thử nhận diện</b> để chắc chắn máy tìm thấy → chọn hành động → <b>Lưu</b>.<br>
         3. Bấm <b>▶ Bắt đầu canh 24/7</b> — các khung xanh sẽ hiện ngay trên màn hình game, thoát web máy vẫn tự canh &amp; bấm!
@@ -580,7 +580,7 @@ body.pcpad #pc-cur{display:block}
         <button class="btn ghost" type="button" data-a="mcguide" style="font-size:12.5px">📖 Hướng dẫn</button>
       </div>
       <div class="mcbox" id="mc-wcfg" hidden style="margin-bottom:10px">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><b style="font-size:13.5px">⚙ Thiết lập chạy Macrorify 24/7</b><button class="lnk" type="button" data-a="mcwcfg">Đóng</button></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><b style="font-size:13.5px">⚙ Thiết lập chạy CloudBlueClick 24/7</b><button class="lnk" type="button" data-a="mcwcfg">Đóng</button></div>
         <label class="mcr"><input type="radio" name="mcwmode" value="forever" checked><span style="flex:1">Chạy vô hạn (tới khi tự bấm Dừng)</span></label>
         <label class="mcr"><input type="radio" name="mcwmode" value="count"><span style="flex:1">Giới hạn số lần kích hoạt</span><input type="number" id="mc-wcnt" min="1" max="99999" value="100"></label>
         <label class="mcr"><input type="radio" name="mcwmode" value="time"><span style="flex:1">Giới hạn tổng thời gian (phút)</span><input type="number" id="mc-wmins" min="1" max="1440" value="60"></label>
@@ -3000,7 +3000,7 @@ async function boot() {
   if (MULTI) showMulti(PCM || undefined, Q.get("multi") === "pc" ? "pc" : ""); else if (id && UUID.test(id)) openPhone(id); else showList();
 }
 /* =====================================================================================================
-   30/11 · ⚡ TỰ ĐỘNG CLICK (Ghi thao tác OSLink + Canh vùng ảnh / màu Macrorify)
+   30/11 · ⚡ TỰ ĐỘNG CLICK (Ghi thao tác OSLink + Canh vùng ảnh / màu CloudBlueClick)
    ===================================================================================================== */
 const MC = (() => {
   const K_LIST = "cb_macros_v1", K_IMG = "cb_mimgs_v1";
@@ -3407,7 +3407,7 @@ const MC = (() => {
     st.imgDraft = null; st.imgEditId = null;
     $("mc-img-ed").hidden = true;
     renderImgs();
-    toast("✅ Đã lưu bước Macrorify!");
+    toast("✅ Đã lưu bước CloudBlueClick!");
   }
 
   async function imgToggle() {
@@ -3800,7 +3800,7 @@ const MC = (() => {
     };
     try { localStorage.setItem("cb_mc_wcfg", JSON.stringify(c)); } catch {}
     if ($("mc-wcfg")) $("mc-wcfg").hidden = true;
-    toast("✅ Đã lưu thiết lập chạy Macrorify!");
+    toast("✅ Đã lưu thiết lập chạy CloudBlueClick!");
   }
   return { open, tab, recStart, cfgPreset, cfgSave, pickGo, imgPickStart, imgPickTarget, imgTestDraft, toggleOvl, toggleWCfg, saveWCfg, imgSave, imgToggle, exportAll, importAll, stopAll, pollSrv };
 })();

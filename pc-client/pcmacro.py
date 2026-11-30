@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""30/11 · ⚡ TỰ ĐỘNG CLICK cho CloudBlue PC (Ghi thao tác giống OSLink + Canh hình / màu kiểu Macrorify).
+"""30/11 · ⚡ TỰ ĐỘNG CLICK cho CloudBlue PC (Ghi thao tác giống OSLink + Canh hình / màu kiểu CloudBlueClick).
 
 Định dạng kịch bản JSON tương thích 100% với bản Web (play.html) và App Android (MacroTool.java).
 """
@@ -542,7 +542,7 @@ class MacroController:
         f1 = tk.Frame(nb, bg=BG)
         f2 = tk.Frame(nb, bg=BG)
         nb.add(f1, text=" 🎬 Ghi thao tác ")
-        nb.add(f2, text=" 🎯 Macrorify (Canh hình) ")
+        nb.add(f2, text=" 🎯 CloudBlueClick (Canh hình) ")
         nb.select(f2 if start_tab == 1 else f1)
 
         # ---- Tab 1: Ghi thao tác ----
@@ -813,7 +813,7 @@ class MacroController:
 
                 def _ei(rule=r):
                     ew = tk.Toplevel(root)
-                    ew.title("Cài đặt bước Macrorify")
+                    ew.title("Cài đặt bước CloudBlueClick")
                     ew.configure(bg=BG)
                     ew.geometry("360x320")
                     v_nm = tk.StringVar(value=rule.get("name", ""))
