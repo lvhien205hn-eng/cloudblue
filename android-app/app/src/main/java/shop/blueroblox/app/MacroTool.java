@@ -909,9 +909,12 @@ final class MacroTool {
 
                     TextView testB = makePillBtn("🧪", 0x223B82F6, Ui.BLUE);
                     testB.setOnClickListener(v -> { if (d[0] != null) d[0].dismiss(); testRuleLive(r); });
+                    TextView editB = makePillBtn("⚙", Ui.PANEL, Ui.FG);
+                    editB.setOnClickListener(v -> { if (d[0] != null) d[0].dismiss(); openImgRuleSheet(r); });
                     TextView delB = makePillBtn("🗑", 0x26FF453A, 0xFFE53935);
                     delB.setOnClickListener(v -> { imgs.remove(r); save(); refreshOvl(); if (d[0] != null) d[0].dismiss(); openSheet(); });
                     card.addView(testB);
+                    card.addView(editB);
                     card.addView(delB);
                     imgCol.addView(card, Ui.fill());
                 }
@@ -1144,21 +1147,21 @@ final class MacroTool {
         prevRow.addView(Ui.text(ctx, Ui.L("Ảnh mẫu · Hình ở X=" + xp + "%, Y=" + yp + "%", "Sample · X=" + xp + "%, Y=" + yp + "%"), 13, Ui.FG, true));
         c.addView(prevRow, Ui.fill());
         EditText edNm = Ui.input(ctx, Ui.L("Tên bước (vd: Nút hồi sinh)", "Step name"), InputType.TYPE_CLASS_TEXT);
-        edNm.setText(Ui.L("Hình " + (imgs.size() + 1), "Image " + (imgs.size() + 1)));
+        edNm.setText(sample.optString("name", Ui.L("Hình " + (imgs.size() + 1), "Image " + (imgs.size() + 1))));
         c.addView(edNm, Ui.fill());
 
         RadioGroup rgC = new RadioGroup(ctx);
         RadioButton rbM = new RadioButton(ctx); rbM.setText(Ui.L("Khi thấy hình (giống mẫu)", "When image appears")); rbM.setTextColor(Ui.FG); rbM.setId(201);
         RadioButton rbAb = new RadioButton(ctx); rbAb.setText(Ui.L("Khi mất hình", "When image disappears")); rbAb.setTextColor(Ui.FG); rbAb.setId(203);
         RadioButton rbCh = new RadioButton(ctx); rbCh.setText(Ui.L("Khi hình / chữ thay đổi", "When image changes")); rbCh.setTextColor(Ui.FG); rbCh.setId(202);
-        rgC.addView(rbM); rgC.addView(rbAb); rgC.addView(rbCh); rgC.check(201);
+        String c0 = sample.optString("cond", "match"); rgC.addView(rbM); rgC.addView(rbAb); rgC.addView(rbCh); rgC.check("change".equals(c0) ? 202 : ("absent".equals(c0) ? 203 : 201));
         c.addView(rgC, Ui.fill());
 
         RadioGroup rgZ = new RadioGroup(ctx);
         RadioButton rbZN = new RadioButton(ctx); rbZN.setText(Ui.L("Quanh vị trí (±22% — khớp Adr 9/12/15)", "Near point (±22% — cross-res)")); rbZN.setTextColor(Ui.FG); rbZN.setId(251);
         RadioButton rbZF = new RadioButton(ctx); rbZF.setText(Ui.L("Tìm toàn màn hình", "Search full screen")); rbZF.setTextColor(Ui.FG); rbZF.setId(252);
         RadioButton rbZE = new RadioButton(ctx); rbZE.setText(Ui.L("Đúng 1 điểm cố định", "Exact point only")); rbZE.setTextColor(Ui.FG); rbZE.setId(253);
-        rgZ.addView(rbZN); rgZ.addView(rbZF); rgZ.addView(rbZE); rgZ.check(251);
+        String z0 = sample.optString("zone", "near"); rgZ.addView(rbZN); rgZ.addView(rbZF); rgZ.addView(rbZE); rgZ.check("full".equals(z0) ? 252 : ("exact".equals(z0) ? 253 : 251));
         c.addView(rgZ, Ui.fill());
 
         RadioGroup rgA = new RadioGroup(ctx);
@@ -1179,7 +1182,7 @@ final class MacroTool {
         c.addView(rgA, Ui.fill());
 
         EditText edSim = Ui.input(ctx, Ui.L("Độ giống % (60–98, mặc định 82)", "Min similarity % (82)"), InputType.TYPE_CLASS_NUMBER);
-        edSim.setText("78");
+        edSim.setText(String.valueOf(sample.optInt("sim", 78)));
         c.addView(edSim, Ui.fill());
 
         final Dialog[] d = new Dialog[1];
@@ -1215,7 +1218,7 @@ final class MacroTool {
         saveB.setOnClickListener(v -> {
             try {
                 JSONObject r = new JSONObject();
-                r.put("id", "i_" + System.currentTimeMillis());
+                String existId = sample.optString("id", ""); r.put("id", existId.isEmpty() ? ("i_" + System.currentTimeMillis()) : existId);
                 r.put("name", edNm.getText().toString().trim().isEmpty() ? "Hình canh" : edNm.getText().toString().trim());
                 r.put("nx", sample.optDouble("nx", 0.5));
                 r.put("ny", sample.optDouble("ny", 0.5));
@@ -1241,7 +1244,7 @@ final class MacroTool {
                 r.put("cool", 2.5);
                 r.put("tol", Math.max(10, Math.min(80, (int) Math.round((100 - sim) * 2.55))));
                 r.put("on", true);
-                imgs.add(0, r);
+                int eIdx = -1; if (!existId.isEmpty()) { for (int k = 0; k < imgs.size(); k++) { if (existId.equals(imgs.get(k).optString("id"))) { eIdx = k; break; } } } if (eIdx >= 0) imgs.set(eIdx, r); else imgs.add(0, r);
                 save();
                 host.toast(Ui.L("Đã lưu điểm canh hình.", "Image point saved."));
             } catch (Exception ignored) { }

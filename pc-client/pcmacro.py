@@ -769,23 +769,85 @@ class MacroController:
             if not self.imgs:
                 tk.Label(img_box, text="Chưa có điểm canh hình nào — bấm '➕ Chọn điểm canh' để theo dõi nút/hình và tự bấm.", bg=BG, fg=DIM, wraplength=380, pady=24).pack()
                 return
-            for r in self.imgs[:12]:
+            _thumbs = []
+            for idx_i, r in enumerate(self.imgs[:12]):
                 card = tk.Frame(img_box, bg=CARD, padx=10, pady=8)
                 card.pack(fill="x", pady=4)
-                av = r.get("avg") or [120, 120, 120]
-                tk.Label(card, text="  ", bg=f"#{av[0]:02x}{av[1]:02x}{av[2]:02x}", width=2).pack(side="left", padx=(0, 8))
+                shown_img = False
+                if r.get("thumb"):
+                    try:
+                        ph = tk.PhotoImage(data=r["thumb"])
+                        _thumbs.append(ph)
+                        tk.Label(card, image=ph, bg=CARD).pack(side="left", padx=(0, 8))
+                        shown_img = True
+                    except Exception:
+                        pass
+                if not shown_img:
+                    av = r.get("avg") or [120, 120, 120]
+                    tk.Label(card, text="  ", bg=f"#{av[0]:02x}{av[1]:02x}{av[2]:02x}", width=2).pack(side="left", padx=(0, 8))
                 left = tk.Frame(card, bg=CARD)
                 left.pack(side="left", fill="x", expand=True)
-                tk.Label(left, text=r.get("name", ""), bg=CARD, fg=FG, font=("Segoe UI", 10, "bold"), anchor="w").pack(fill="x")
-                c_txt = "Khi đổi màu" if r.get("cond") == "change" else "Khi khớp hình"
-                tk.Label(left, text=f"{c_txt} · lệch ≤{r.get('tol', 28)}", bg=CARD, fg=DIM, font=("Segoe UI", 8), anchor="w").pack(fill="x")
+                tk.Label(left, text=f"#{idx_i+1} {r.get('name', '')}", bg=CARD, fg=FG, font=("Segoe UI", 10, "bold"), anchor="w").pack(fill="x")
+                c_txt = "Khi mất" if r.get("cond") == "absent" else "Khi đổi" if r.get("cond") == "change" else "Khi thấy"
+                xy_txt = f"X={round(float(r.get('nx',0.5))*100)}%,Y={round(float(r.get('ny',0.5))*100)}%"
+                tk.Label(left, text=f"{c_txt} ({xy_txt}) · giống ≥{r.get('sim', 78)}%", bg=CARD, fg=DIM, font=("Segoe UI", 8), anchor="w").pack(fill="x")
 
                 def _di(iid=r["id"]):
                     self.imgs = [x for x in self.imgs if x.get("id") != iid]
                     self._save()
                     render_imgs()
 
-                tk.Button(card, text="🗑", bg="#3d1720", fg="#ff9b95", relief="flat", width=3, command=_di).pack(side="right")
+                def _ti(rule=r):
+                    def job():
+                        res = self._cp_macro("POST", {"do": "test_rule", "rule": rule})
+                        if isinstance(res, dict) and res.get("ok"):
+                            if res.get("found"):
+                                self._say(f"✅ Phát hiện {res.get('sim')}% tại X={round(res.get('nx',0.5)*100)}%, Y={round(res.get('ny',0.5)*100)}%", 4)
+                            else:
+                                self._say(f"❌ Chưa thấy ({res.get('sim')}% / cần ≥{res.get('min_sim')}%)", 4)
+                        else:
+                            self._say("Chưa thử được (máy chủ cần bản 30/11f).", 3)
+                    threading.Thread(target=job, daemon=True).start()
+
+                def _ei(rule=r):
+                    ew = tk.Toplevel(root)
+                    ew.title("Cài đặt bước Macrorify")
+                    ew.configure(bg=BG)
+                    ew.geometry("360x320")
+                    v_nm = tk.StringVar(value=rule.get("name", ""))
+                    v_cd = tk.StringVar(value=rule.get("cond", "match"))
+                    v_zn = tk.StringVar(value=rule.get("zone", "near"))
+                    v_ac = tk.StringVar(value=rule.get("act", "click_found"))
+                    v_sm = tk.StringVar(value=str(rule.get("sim", 78)))
+                    v_cl = tk.StringVar(value=str(rule.get("cool", 2.5)))
+                    def _er(lbl, widget_fn):
+                        fr = tk.Frame(ew, bg=BG); fr.pack(fill="x", padx=12, pady=5)
+                        tk.Label(fr, text=lbl, bg=BG, fg=FG, width=16, anchor="w").pack(side="left")
+                        widget_fn(fr).pack(side="right", fill="x", expand=True)
+                    _er("Tên bước:", lambda fr: tk.Entry(fr, textvariable=v_nm, bg=CARD, fg=FG, insertbackground=FG))
+                    _er("Điều kiện:", lambda fr: ttk.Combobox(fr, textvariable=v_cd, values=["match", "absent", "change"], state="readonly"))
+                    _er("Vùng tìm:", lambda fr: ttk.Combobox(fr, textvariable=v_zn, values=["near", "full", "exact"], state="readonly"))
+                    act_vals = ["click_found", "click", "click_xy"] + [f"macro:{m['id']}" for m in self.macros[:8]]
+                    _er("Hành động:", lambda fr: ttk.Combobox(fr, textvariable=v_ac, values=act_vals, state="readonly"))
+                    _er("Độ giống (%):", lambda fr: tk.Entry(fr, textvariable=v_sm, bg=CARD, fg=FG, insertbackground=FG))
+                    _er("Nghỉ sau bấm (s):", lambda fr: tk.Entry(fr, textvariable=v_cl, bg=CARD, fg=FG, insertbackground=FG))
+                    def _sv():
+                        rule["name"] = v_nm.get().strip() or rule.get("name", "Hình")
+                        rule["cond"] = v_cd.get() or "match"
+                        rule["zone"] = v_zn.get() or "near"
+                        rule["act"] = v_ac.get() or "click_found"
+                        try: rule["sim"] = max(60, min(98, int(float(v_sm.get() or 78))))
+                        except Exception: rule["sim"] = 78
+                        try: rule["cool"] = max(0.5, min(300.0, float(v_cl.get() or 2.5)))
+                        except Exception: rule["cool"] = 2.5
+                        rule["tol"] = max(10, min(80, int(round((100 - rule["sim"]) * 2.55))))
+                        self._save(); ew.destroy(); render_imgs()
+                    tk.Button(ew, text="💾 Lưu cài đặt", bg="#2563eb", fg="#fff", relief="flat", pady=6, command=_sv).pack(fill="x", padx=12, pady=12)
+
+                tk.Button(card, text="🗑", bg="#3d1720", fg="#ff9b95", relief="flat", width=3, command=_di).pack(side="right", padx=(2, 0))
+                tk.Button(card, text="⚙", bg="#1e293b", fg=FG, relief="flat", width=3, command=_ei).pack(side="right", padx=2)
+                tk.Button(card, text="🧪", bg="#172554", fg="#93c5fd", relief="flat", width=3, command=_ti).pack(side="right", padx=2)
+            img_box._thumbs = _thumbs
 
         render_macros()
         render_imgs()

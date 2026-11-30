@@ -672,7 +672,7 @@ body.pcpad #pc-cur{display:block}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.9";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.10";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -3344,6 +3344,28 @@ const MC = (() => {
     runRuleTest(rule, $("mc-img-tres"));
   }
 
+  function openImgEdit(id) {
+    const r = imgs.find(x => x.id === id);
+    if (!r) return;
+    st.imgEditId = id;
+    st.imgDraft = Object.assign({}, r);
+    const th = $("mc-img-th"); if (th) th.src = thumbSrc(r);
+    const xy = $("mc-img-xy"); if (xy) xy.textContent = `Hình: X=${Math.round(r.nx*100)}%, Y=${Math.round(r.ny*100)}%`;
+    const tr = $("mc-img-tres"); if (tr) tr.hidden = true;
+    $("mc-inm").value = r.name || "";
+    $("mc-icond").value = r.cond || "match";
+    if ($("mc-izone")) $("mc-izone").value = r.zone || "near";
+    const sel = $("mc-iact");
+    sel.innerHTML = '<option value="click_found">Bấm đúng vào hình tìm thấy (khuyên dùng)</option><option value="click_xy">Bấm vào vị trí khác (tự chọn X, Y)</option><option value="click">Bấm tại vị trí cố định</option>' +
+      list.map(m => `<option value="macro:${escH(m.id)}">Chạy kịch bản: ${escH(m.name)}</option>`).join("");
+    sel.value = r.act || "click_found";
+    if ($("mc-ixy-row")) $("mc-ixy-row").hidden = sel.value !== "click_xy";
+    if ($("mc-ixy-lbl")) $("mc-ixy-lbl").textContent = `Điểm bấm: X=${Math.round((r.tx ?? r.nx)*100)}%, Y=${Math.round((r.ty ?? r.ny)*100)}%`;
+    if ($("mc-isim")) $("mc-isim").value = String(r.sim || 78);
+    if ($("mc-icool")) $("mc-icool").value = String(r.cool || 2.5);
+    $("mc-img-ed").hidden = false;
+  }
+
   function imgSave() {
     if (!st.imgDraft) return;
     const name = ($("mc-inm").value || "").trim() || ("Hình " + (imgs.length + 1));
@@ -3353,8 +3375,8 @@ const MC = (() => {
     const sim = Math.max(60, Math.min(98, Number($("mc-isim") && $("mc-isim").value) || 78));
     const cool = Math.max(0.5, Math.min(300, Number($("mc-icool") && $("mc-icool").value) || 2.5));
     const tol = Math.max(10, Math.min(80, Math.round((100 - sim) * 2.55)));
-    imgs.unshift({
-      id: "i_" + Date.now(), name,
+    const obj = {
+      id: st.imgEditId || ("i_" + Date.now()), name,
       nx: st.imgDraft.nx, ny: st.imgDraft.ny,
       nw: st.imgDraft.nw || 0.09, nh: st.imgDraft.nh || 0.07, g: st.imgDraft.g || 10,
       tx: st.imgDraft.tx != null ? st.imgDraft.tx : st.imgDraft.nx,
@@ -3362,12 +3384,18 @@ const MC = (() => {
       tpl: st.imgDraft.tpl || null, rgb: st.imgDraft.rgb || [], avg: st.imgDraft.avg || [120,120,120],
       thumb: st.imgDraft.thumb || "",
       cond, zone, act, sim, cool, tol, on: true
-    });
+    };
+    if (st.imgEditId) {
+      const idx = imgs.findIndex(x => x.id === st.imgEditId);
+      if (idx >= 0) imgs[idx] = obj; else imgs.unshift(obj);
+    } else {
+      imgs.unshift(obj);
+    }
     saveImgs();
-    st.imgDraft = null;
+    st.imgDraft = null; st.imgEditId = null;
     $("mc-img-ed").hidden = true;
     renderImgs();
-    toast("✅ Đã lưu bước Macrorify — bấm ▶ Bắt đầu canh 24/7 để chạy!");
+    toast("✅ Đã lưu bước Macrorify!");
   }
 
   async function imgToggle() {
@@ -3459,7 +3487,7 @@ const MC = (() => {
         const nh = +(dragged ? Math.max(0.05, Math.min(0.4, dy)) : 0.07).toFixed(4);
         st.mode = ""; setBar(false); paintOvl(); paintOvl();
         const showDraft = d => {
-          st.imgDraft = d;
+          st.imgEditId = null; st.imgDraft = d;
           open(); tab(2);
           const th = $("mc-img-th"); if (th) th.src = thumbSrc(d);
           const xy = $("mc-img-xy"); if (xy) xy.textContent = `Hình: X=${Math.round(d.nx*100)}%, Y=${Math.round(d.ny*100)}%` + (d.w ? ` (${Math.round(d.nx*d.w)}×${Math.round(d.ny*d.h)})` : "");
@@ -3571,7 +3599,7 @@ const MC = (() => {
       } catch {}
     }
     const a = (r && r.avg) || [48, 209, 88];
-    return `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="rgb(${a[0]},${a[1]},${a[2]})"/></svg>`;
+    return "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48'><rect width='48' height='48' fill='rgb(${a[0]},${a[1]},${a[2]})'/></svg>`);
   }
 
   function paintOvl(cropRect, flashHit) {
@@ -3640,6 +3668,7 @@ const MC = (() => {
         <div class="mci"><b>#${idx + 1} ${escH(r.name)}</b><small>${condTxt} (${xy}) · ${escH(actTxt)} · giống ≥${r.sim || 78}%</small></div>
         <div class="mcb">
           <button type="button" title="Thử nhận diện ngay" data-mci-t="${escH(r.id)}">🧪</button>
+          <button type="button" title="Cài đặt / Sửa bước này" data-mci-e="${escH(r.id)}">⚙</button>
           <button type="button" class="del" title="Xoá" data-mci-d="${escH(r.id)}">🗑</button>
         </div>
       </div>`;
@@ -3721,7 +3750,10 @@ const MC = (() => {
     if (tb) {
       const r = imgs.find(x => x.id === tb.dataset.mciT);
       if (r) { $("mcdlg").hidden = true; runRuleTest(r, null); }
+      return;
     }
+    const eb = ev.target.closest("[data-mci-e]");
+    if (eb) { openImgEdit(eb.dataset.mciE); }
   });
   window.addEventListener("resize", () => paintOvl());
   return { open, tab, recStart, cfgPreset, cfgSave, pickGo, imgPickStart, imgPickTarget, imgTestDraft, toggleOvl, imgSave, imgToggle, exportAll, importAll, stopAll, pollSrv };
