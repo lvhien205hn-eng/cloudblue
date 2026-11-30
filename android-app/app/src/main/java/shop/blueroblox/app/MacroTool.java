@@ -24,6 +24,10 @@ import android.widget.ImageView;
 import android.util.Base64;
 import android.graphics.BitmapFactory;
 import android.graphics.Bitmap;
+import android.graphics.RectF;
+import android.graphics.Paint;
+import android.graphics.Color;
+import android.graphics.Canvas;
 import android.widget.Toast;
 
 import org.json.JSONArray;
@@ -65,6 +69,13 @@ final class MacroTool {
 
     private LinearLayout bar;
     private TextView barDot, barTxt, barPause, barStop;
+    private View ovlView;
+    private boolean showOvl = false;
+    private float cropX0 = -1f, cropY0 = -1f, cropX1 = -1f, cropY1 = -1f;
+    private float hitNx = -1f, hitNy = -1f, hitNw = 0.09f, hitNh = 0.07f;
+    private String hitLabel = "";
+    private JSONObject draftSample = null;
+    private final Runnable clearHitR = () -> { hitNx = -1f; if (ovlView != null) ovlView.invalidate(); };
 
     private String mode = "";
     private boolean paused = false;
@@ -96,6 +107,7 @@ final class MacroTool {
         this.host = host;
         this.sp = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
         load();
+        buildOverlay(stage);
         buildBar(stage);
         pullCloud(null);
         h.postDelayed(pollSrvR, 1500);
@@ -188,6 +200,130 @@ final class MacroTool {
         }).start();
     }
 
+    private void buildOverlay(FrameLayout stage) {
+        ovlView = new View(ctx) {
+            private final Paint pBox = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint pFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint pTxt = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint pBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas cv) {
+                super.onDraw(cv);
+                int W = getWidth(), H = getHeight();
+                if (W <= 0 || H <= 0) return;
+                float m = Math.min(W, H);
+                pTxt.setTextSize(Ui.dp(11));
+                pTxt.setFakeBoldText(true);
+                pBg.setStyle(Paint.Style.FILL);
+                pBg.setColor(0xDD060C22);
+
+                if (showOvl || "img".equals(mode)) {
+                    for (int i = 0; i < imgs.size(); i++) {
+                        JSONObject r = imgs.get(i);
+                        if (!r.optBoolean("on", true)) continue;
+                        float nx = (float) r.optDouble("nx", 0.5), ny = (float) r.optDouble("ny", 0.5);
+                        float nw = (float) r.optDouble("nw", 0.09), nh = (float) r.optDouble("nh", 0.07);
+                        float bw = Math.max(Ui.dp(28), nw * m), bh = Math.max(Ui.dp(28), nh * m);
+                        float l = Math.max(2f, Math.min(W - bw - 2f, nx * W - bw / 2f));
+                        float t = Math.max(2f, Math.min(H - bh - 2f, ny * H - bh / 2f));
+                        RectF rc = new RectF(l, t, l + bw, t + bh);
+                        pFill.setStyle(Paint.Style.FILL); pFill.setColor(0x2830D158);
+                        pBox.setStyle(Paint.Style.STROKE); pBox.setStrokeWidth(Ui.dp(2)); pBox.setColor(0xFF30D158);
+                        cv.drawRoundRect(rc, Ui.dp(6), Ui.dp(6), pFill);
+                        cv.drawRoundRect(rc, Ui.dp(6), Ui.dp(6), pBox);
+                        String lbl = "#" + (i + 1) + " " + r.optString("name", "Hình");
+                        float tw = pTxt.measureText(lbl) + Ui.dp(10);
+                        float ly = Math.max(Ui.dp(18), t - Ui.dp(4));
+                        cv.drawRoundRect(new RectF(l, ly - Ui.dp(15), l + tw, ly + Ui.dp(2)), Ui.dp(4), Ui.dp(4), pBg);
+                        pTxt.setColor(0xFF7EE787);
+                        cv.drawText(lbl, l + Ui.dp(5), ly - Ui.dp(3), pTxt);
+                        if ("click_xy".equals(r.optString("act", ""))) {
+                            float tx = (float) r.optDouble("tx", nx) * W, ty = (float) r.optDouble("ty", ny) * H;
+                            pFill.setColor(0x44FF453A); pBox.setColor(0xFFFF453A);
+                            cv.drawCircle(tx, ty, Ui.dp(12), pFill);
+                            cv.drawCircle(tx, ty, Ui.dp(12), pBox);
+                            pTxt.setColor(0xFFFFB4AE);
+                            cv.drawText("🎯 #" + (i + 1), tx + Ui.dp(14), ty + Ui.dp(4), pTxt);
+                        }
+                    }
+                }
+                if (cropX0 >= 0f && cropX1 >= 0f) {
+                    float l = Math.min(cropX0, cropX1) * W, t = Math.min(cropY0, cropY1) * H;
+                    float r2 = Math.max(cropX0, cropX1) * W, b2 = Math.max(cropY0, cropY1) * H;
+                    if (r2 - l < Ui.dp(32)) { float cx = (l + r2) / 2f; l = cx - Ui.dp(24); r2 = cx + Ui.dp(24); }
+                    if (b2 - t < Ui.dp(32)) { float cy = (t + b2) / 2f; t = cy - Ui.dp(20); b2 = cy + Ui.dp(20); }
+                    RectF rc = new RectF(l, t, r2, b2);
+                    pFill.setStyle(Paint.Style.FILL); pFill.setColor(0x3364D2FF);
+                    pBox.setStyle(Paint.Style.STROKE); pBox.setStrokeWidth(Ui.dp(2)); pBox.setColor(0xFF64D2FF);
+                    cv.drawRoundRect(rc, Ui.dp(6), Ui.dp(6), pFill);
+                    cv.drawRoundRect(rc, Ui.dp(6), Ui.dp(6), pBox);
+                }
+                if (hitNx >= 0f) {
+                    float bw = Math.max(Ui.dp(32), hitNw * m), bh = Math.max(Ui.dp(32), hitNh * m);
+                    float l = Math.max(2f, Math.min(W - bw - 2f, hitNx * W - bw / 2f));
+                    float t = Math.max(2f, Math.min(H - bh - 2f, hitNy * H - bh / 2f));
+                    RectF rc = new RectF(l, t, l + bw, t + bh);
+                    pFill.setStyle(Paint.Style.FILL); pFill.setColor(0x5530D158);
+                    pBox.setStyle(Paint.Style.STROKE); pBox.setStrokeWidth(Ui.dp(3)); pBox.setColor(0xFF30D158);
+                    cv.drawRoundRect(rc, Ui.dp(6), Ui.dp(6), pFill);
+                    cv.drawRoundRect(rc, Ui.dp(6), Ui.dp(6), pBox);
+                    if (!hitLabel.isEmpty()) {
+                        float tw = pTxt.measureText(hitLabel) + Ui.dp(10);
+                        float ly = Math.max(Ui.dp(18), t - Ui.dp(4));
+                        cv.drawRoundRect(new RectF(l, ly - Ui.dp(15), l + tw, ly + Ui.dp(2)), Ui.dp(4), Ui.dp(4), pBg);
+                        pTxt.setColor(0xFF7EE787);
+                        cv.drawText(hitLabel, l + Ui.dp(5), ly - Ui.dp(3), pTxt);
+                    }
+                }
+            }
+        };
+        ovlView.setClickable(false);
+        ovlView.setFocusable(false);
+        stage.addView(ovlView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
+    private void refreshOvl() {
+        if (ovlView != null) ovlView.invalidate();
+    }
+
+    private void testRuleLive(final JSONObject rule) {
+        List<String> ids = host.targetIds();
+        if (ids == null || ids.isEmpty()) { host.toast(Ui.L("Chưa xác định được máy.", "No phone.")); return; }
+        final String pid = ids.get(0);
+        host.toast(Ui.L("⏳ Đang chụp màn hình và kiểm tra độ khớp…", "⏳ Testing image match…"));
+        new Thread(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("do", "test_rule");
+                body.put("rule", rule);
+                JSONObject r = Api.cpAt(resolveBase(pid), "POST", pid + "/macro", body);
+                h.post(() -> {
+                    if (r != null && r.optBoolean("ok", false)) {
+                        boolean ok = r.optBoolean("found", false);
+                        double sim = r.optDouble("sim", 0);
+                        double msim = r.optDouble("min_sim", 78);
+                        double fx = r.optDouble("nx", 0.5), fy = r.optDouble("ny", 0.5);
+                        if (ok) {
+                            hitNx = (float) fx; hitNy = (float) fy;
+                            hitNw = (float) rule.optDouble("nw", 0.09); hitNh = (float) rule.optDouble("nh", 0.07);
+                            hitLabel = "✅ Khớp " + Math.round(sim) + "%";
+                            refreshOvl();
+                            h.removeCallbacks(clearHitR);
+                            h.postDelayed(clearHitR, 3000);
+                            host.toast("✅ Phát hiện! Độ giống " + sim + "% tại X=" + Math.round(fx * 100) + "%, Y=" + Math.round(fy * 100) + "%");
+                        } else {
+                            host.toast("❌ Chưa thấy (cao nhất " + sim + "% / cần ≥" + msim + "%) — thử hạ Độ giống xuống ~70% hoặc khoanh lại.");
+                        }
+                    } else {
+                        host.toast(Ui.L("Chưa thử được — hãy cập nhật máy chủ lên 30/11f.", "Update server to 30/11f first."));
+                    }
+                });
+            } catch (Exception e) {
+                h.post(() -> host.toast(Ui.L("Chưa thử được — kiểm tra máy chủ 30/11f.", "Test failed.")));
+            }
+        }).start();
+    }
+
     private void buildBar(FrameLayout stage) {
         bar = Ui.row(ctx, 8);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -228,17 +364,43 @@ final class MacroTool {
     }
 
     void onMirrorTouch(int action, int pointer, float nx, float ny) {
+        if ("pickxy".equals(mode)) {
+            if (action == StreamClient.TOUCH_DOWN && draftSample != null) {
+                try {
+                    draftSample.put("tx", Math.round(clamp(nx) * 10000.0) / 10000.0);
+                    draftSample.put("ty", Math.round(clamp(ny) * 10000.0) / 10000.0);
+                    draftSample.put("_forceAct", "click_xy");
+                } catch (Exception ignored) { }
+                mode = ""; updateBar(); refreshOvl();
+                host.toast("📍 Đã chọn điểm bấm X=" + Math.round(clamp(nx) * 100) + "%, Y=" + Math.round(clamp(ny) * 100) + "%");
+                openImgRuleSheet(draftSample);
+            }
+            return;
+        }
         if ("pick".equals(mode)) {
+            float cx = clamp(nx), cy = clamp(ny);
             if (action == StreamClient.TOUCH_DOWN) {
-                mode = ""; updateBar();
+                cropX0 = cx; cropY0 = cy; cropX1 = cx; cropY1 = cy;
+                refreshOvl();
+            } else if (action == StreamClient.TOUCH_MOVE && cropX0 >= 0f) {
+                cropX1 = cx; cropY1 = cy;
+                refreshOvl();
+            } else if (action == StreamClient.TOUCH_UP && cropX0 >= 0f) {
+                float dx = Math.abs(cx - cropX0), dy = Math.abs(cy - cropY0);
+                boolean dragged = (dx > 0.03f || dy > 0.03f);
+                final float sx = dragged ? (cropX0 + cx) / 2f : cx;
+                final float sy = dragged ? (cropY0 + cy) / 2f : cy;
+                final float nw = dragged ? Math.max(0.05f, Math.min(0.40f, dx)) : 0.09f;
+                final float nh = dragged ? Math.max(0.05f, Math.min(0.40f, dy)) : 0.07f;
+                cropX0 = cropY0 = cropX1 = cropY1 = -1f;
+                mode = ""; updateBar(); refreshOvl();
                 final List<String> ids = host.targetIds();
                 if (ids == null || ids.isEmpty()) { host.toast(Ui.L("Chưa xác định được máy.", "No phone.")); return; }
                 final String pid = ids.get(0);
-                final float sx = clamp(nx), sy = clamp(ny);
-                host.toast(Ui.L("Đang lấy mẫu hình tại điểm vừa chạm…", "Sampling screen…"));
+                host.toast(Ui.L("📷 Đang chụp ảnh mẫu từ màn hình máy…", "📷 Capturing image sample…"));
                 new Thread(() -> {
                     try {
-                        String q = String.format(Locale.US, "%.4f,%.4f", sx, sy);
+                        String q = String.format(Locale.US, "%.4f,%.4f&nw=%.4f&nh=%.4f", sx, sy, nw, nh);
                         JSONObject r = Api.cpAt(resolveBase(pid), "GET", pid + "/macro?sample=" + q, null);
                         h.post(() -> {
                             if (r != null && r.optBoolean("ok", false)) openImgRuleSheet(r);
@@ -326,7 +488,7 @@ final class MacroTool {
             String nStr = cnt > 1 ? (" (" + cnt + " " + Ui.L("máy", "phones") + ")") : "";
             String tag = srvPlay ? " 24/7" : "";
             barTxt.setText((paused ? Ui.L("Tạm dừng" + tag + " · lần ", "Paused" + tag + " · #") : Ui.L("Đang chạy" + tag + " lần ", "Running" + tag + " #")) + playLoop + nStr);
-        } else if ("pick".equals(mode)) {
+        } else if ("pick".equals(mode) || "pickxy".equals(mode)) {
             barDot.setTextColor(0xFF64D2FF);
             barPause.setVisibility(View.GONE);
             barTxt.setText(Ui.L("Chạm vào vị trí nút/hình cần canh…", "Tap target point on screen…"));
@@ -660,29 +822,49 @@ final class MacroTool {
         body.addView(tabs, Ui.fill());
 
         if (curTab == 1) {
+            TextView guide = Ui.text(ctx,
+                    Ui.L("📖 Cách dùng nhanh (3 bước):\n1. Mở game đang hiện nút cần bấm → bấm 📷 Khoanh hình mẫu → kéo khung (hoặc chạm 1 cái) lên nút đó.\n2. Xem ảnh mẫu + bấm 🧪 Thử để chắc chắn máy tìm thấy → Lưu.\n3. Bấm ▶ Bắt đầu canh 24/7 — khung xanh sẽ hiện ngay trên màn hình game, thoát app máy vẫn tự canh!",
+                         "📖 3 easy steps:\n1. Tap 📷 Capture image → drag a box (or tap) on the button.\n2. Preview + tap 🧪 Test → Save.\n3. Tap ▶ Start 24/7 — green boxes show live on screen!"),
+                    12, 0xFF7EE787, false);
+            GradientDrawable gbg = new GradientDrawable();
+            gbg.setColor(0x1A30D158); gbg.setCornerRadius(Ui.dp(10)); gbg.setStroke(Ui.dp(1), 0x5530D158);
+            guide.setBackground(gbg);
+            guide.setPadding(Ui.dp(10), Ui.dp(8), Ui.dp(10), Ui.dp(8));
+            body.addView(guide, Ui.fill());
+
             LinearLayout topI = Ui.row(ctx, 6);
-            Button pickBtn = Ui.button(ctx, "➕ " + Ui.L("Chọn điểm canh", "Pick point"), 0);
+            Button pickBtn = Ui.button(ctx, "📷 " + Ui.L("Khoanh hình mẫu", "Capture image"), 0);
             pickBtn.setOnClickListener(v -> {
                 if (d[0] != null) d[0].dismiss();
                 stopAll(true);
-                mode = "pick"; updateBar();
-                host.toast(Ui.L("Chạm vào đúng vị trí nút / hình cần canh trên màn hình.", "Tap the button/icon on screen to watch."));
+                mode = "pick"; cropX0 = cropY0 = cropX1 = cropY1 = -1f;
+                updateBar(); refreshOvl();
+                host.toast(Ui.L("📷 Kéo khung quanh nút cần canh (hoặc chạm 1 cái lên nút đó).", "📷 Drag a box (or tap) on the button to watch."));
             });
             Button runI = Ui.button(ctx, "img".equals(mode) ? ("⏹ " + Ui.L("Dừng canh", "Stop")) : ("▶ " + Ui.L("Bắt đầu canh 24/7", "Start 24/7")), 1);
             runI.setOnClickListener(v -> {
                 if (d[0] != null) d[0].dismiss();
-                if ("img".equals(mode)) stopAll(false);
-                else startImgWatch();
+                if ("img".equals(mode)) { showOvl = false; stopAll(false); refreshOvl(); }
+                else { showOvl = true; startImgWatch(); refreshOvl(); }
             });
             topI.addView(pickBtn, Ui.weight(1));
             topI.addView(runI, Ui.weight(1));
             body.addView(topI, Ui.fill());
 
+            Button ovlBtn = Ui.button(ctx, showOvl ? ("🙈 " + Ui.L("Ẩn khung trên màn hình", "Hide frames")) : ("👁 " + Ui.L("Hiện khung trên màn hình", "Show frames on screen")), 1);
+            ovlBtn.setOnClickListener(v -> {
+                showOvl = !showOvl;
+                refreshOvl();
+                if (showOvl && d[0] != null) d[0].dismiss();
+                host.toast(showOvl ? Ui.L("Đã hiện các khung canh hình ngay trên màn hình!", "Showing watch frames on screen!") : Ui.L("Đã ẩn khung.", "Frames hidden."));
+            });
+            body.addView(ovlBtn, Ui.fill());
+
             LinearLayout imgCol = Ui.col(ctx, 8);
             if (imgs.isEmpty()) {
-                TextView emp = Ui.text(ctx, Ui.L("Chưa có điểm canh hình nào — bấm “➕ Chọn điểm canh” để canh nút hồi sinh / về thành tự bấm 24/7.",
-                        "No image points yet — tap Pick point to watch an icon 24/7."), 13, Ui.MUTED, false);
-                emp.setPadding(Ui.dp(4), Ui.dp(12), Ui.dp(4), Ui.dp(12));
+                TextView emp = Ui.text(ctx, Ui.L("Chưa có hình mẫu nào — bấm “📷 Khoanh hình mẫu” ở trên rồi kéo khung lên nút trong game.",
+                        "No image steps yet — tap Capture image above."), 13, Ui.MUTED, false);
+                emp.setPadding(Ui.dp(4), Ui.dp(10), Ui.dp(4), Ui.dp(10));
                 imgCol.addView(emp);
             } else {
                 for (int i = 0; i < imgs.size(); i++) {
@@ -693,22 +875,44 @@ final class MacroTool {
                     GradientDrawable cbg = new GradientDrawable();
                     cbg.setColor(Ui.PANEL2); cbg.setCornerRadius(Ui.dp(12)); cbg.setStroke(Ui.dp(1), Ui.LINE2);
                     card.setBackground(cbg);
-                    JSONArray avg = r.optJSONArray("avg");
-                    int swCol = avg != null && avg.length() >= 3 ? android.graphics.Color.rgb(avg.optInt(0), avg.optInt(1), avg.optInt(2)) : Ui.BLUE;
-                    View sw = new View(ctx);
-                    GradientDrawable swd = new GradientDrawable(); swd.setColor(swCol); swd.setCornerRadius(Ui.dp(5));
-                    sw.setBackground(swd);
-                    card.addView(sw, new LinearLayout.LayoutParams(Ui.dp(18), Ui.dp(18)));
-                    LinearLayout inf = Ui.col(ctx, 2);
-                    TextView nm = Ui.text(ctx, r.optString("name", "Điểm canh"), 14, Ui.FG, true);
-                    String cTxt = "change".equals(r.optString("cond")) ? Ui.L("Khi đổi hình", "On change") : Ui.L("Khi khớp hình", "On match");
-                    String aTxt = "click".equals(r.optString("act", "click")) ? Ui.L("Click tại chỗ", "Tap point") : Ui.L("Chạy kịch bản", "Run script");
-                    inf.addView(nm);
-                    inf.addView(Ui.text(ctx, cTxt + " · " + aTxt + " · lệch ≤" + r.optInt("tol", 28), 11.5f, Ui.MUTED, false));
-                    card.addView(inf, Ui.weight(1));
-                    TextView bDel = makePillBtn("🗑", 0x26FF453A, 0xFFE53935);
-                    bDel.setOnClickListener(v -> { imgs.remove(r); save(); if (d[0] != null) d[0].dismiss(); openSheet(); });
-                    card.addView(bDel, Ui.wrap());
+
+                    String b64 = r.optString("thumb", "");
+                    Bitmap bm = null;
+                    if (!b64.isEmpty()) {
+                        try { byte[] raw = Base64.decode(b64, Base64.DEFAULT); bm = BitmapFactory.decodeByteArray(raw, 0, raw.length); } catch (Exception ignored) { }
+                    }
+                    if (bm != null) {
+                        ImageView iv = new ImageView(ctx);
+                        iv.setImageBitmap(bm);
+                        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                        card.addView(iv, new LinearLayout.LayoutParams(Ui.dp(44), Ui.dp(44)));
+                    } else {
+                        JSONArray avg = r.optJSONArray("avg");
+                        int swCol = avg != null && avg.length() >= 3 ? Color.rgb(avg.optInt(0), avg.optInt(1), avg.optInt(2)) : Ui.BLUE;
+                        View sw = new View(ctx);
+                        GradientDrawable swd = new GradientDrawable(); swd.setColor(swCol); swd.setCornerRadius(Ui.dp(6));
+                        sw.setBackground(swd);
+                        card.addView(sw, new LinearLayout.LayoutParams(Ui.dp(32), Ui.dp(32)));
+                    }
+
+                    LinearLayout info = Ui.col(ctx, 2);
+                    info.addView(Ui.text(ctx, "#" + (i + 1) + " " + r.optString("name", "Hình"), 14, Ui.FG, true));
+                    String cond = r.optString("cond", "match");
+                    String cTxt = "absent".equals(cond) ? Ui.L("Khi mất", "Absent") : "change".equals(cond) ? Ui.L("Khi đổi", "Changed") : Ui.L("Khi thấy", "Found");
+                    String act = r.optString("act", "click_found");
+                    String aTxt = "click_found".equals(act) ? Ui.L("Bấm đúng hình", "Tap found")
+                            : "click_xy".equals(act) ? ("Bấm X=" + Math.round(r.optDouble("tx", 0.5) * 100) + "%,Y=" + Math.round(r.optDouble("ty", 0.5) * 100) + "%")
+                            : "click".equals(act) ? Ui.L("Bấm tại chỗ", "Tap point") : Ui.L("Chạy kịch bản", "Run script");
+                    String xy = "X=" + Math.round(r.optDouble("nx", 0.5) * 100) + "%,Y=" + Math.round(r.optDouble("ny", 0.5) * 100) + "%";
+                    info.addView(Ui.text(ctx, cTxt + " (" + xy + ") · " + aTxt + " · ≥" + r.optInt("sim", 78) + "%", 11.5f, Ui.MUTED, false));
+                    card.addView(info, Ui.weight(1));
+
+                    TextView testB = smallBtn("🧪", Ui.BLUE, 0x223B82F6);
+                    testB.setOnClickListener(v -> { if (d[0] != null) d[0].dismiss(); testRuleLive(r); });
+                    TextView delB = smallBtn("🗑", Ui.RED, 0x22FF453A);
+                    delB.setOnClickListener(v -> { imgs.remove(r); save(); refreshOvl(); if (d[0] != null) d[0].dismiss(); openSheet(); });
+                    card.addView(testB);
+                    card.addView(delB);
                     imgCol.addView(card, Ui.fill());
                 }
             }
@@ -852,16 +1056,16 @@ final class MacroTool {
 
         EditText edCnt = Ui.input(ctx, Ui.L("Số lần lặp (vd: 1, 10)", "Loop count"), InputType.TYPE_CLASS_NUMBER);
         LinearLayout presetRow = Ui.row(ctx, 6);
-        TextView pInf = Ui.button(ctx, Ui.L("∞ Vô hạn", "∞ Infinite"), Ui.PANEL2);
+        TextView pInf = Ui.button(ctx, Ui.L("∞ Vô hạn", "∞ Infinite"), 1);
         pInf.setTextColor(Ui.FG);
         pInf.setOnClickListener(v -> rg.check(102));
-        TextView p10 = Ui.button(ctx, "10", Ui.PANEL2);
+        TextView p10 = Ui.button(ctx, "10", 1);
         p10.setTextColor(Ui.FG);
         p10.setOnClickListener(v -> { rg.check(101); edCnt.setText("10"); });
-        TextView p100 = Ui.button(ctx, "100", Ui.PANEL2);
+        TextView p100 = Ui.button(ctx, "100", 1);
         p100.setTextColor(Ui.FG);
         p100.setOnClickListener(v -> { rg.check(101); edCnt.setText("100"); });
-        TextView p1000 = Ui.button(ctx, "1000", Ui.PANEL2);
+        TextView p1000 = Ui.button(ctx, "1000", 1);
         p1000.setTextColor(Ui.FG);
         p1000.setOnClickListener(v -> { rg.check(101); edCnt.setText("1000"); });
         presetRow.addView(pInf, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.5f));
@@ -959,8 +1163,11 @@ final class MacroTool {
 
         RadioGroup rgA = new RadioGroup(ctx);
         RadioButton rbTapF = new RadioButton(ctx); rbTapF.setText(Ui.L("Click đúng vào hình tìm thấy", "Click found image")); rbTapF.setTextColor(Ui.FG); rbTapF.setId(299);
+        RadioButton rbTapXY = new RadioButton(ctx);
+        String xyLbl = sample.has("tx") ? ("Bấm vị trí khác (X=" + Math.round(sample.optDouble("tx", 0.5) * 100) + "%, Y=" + Math.round(sample.optDouble("ty", 0.5) * 100) + "%)") : Ui.L("Bấm vào vị trí khác (tự chọn X, Y)", "Tap another spot (X, Y)");
+        rbTapXY.setText(xyLbl); rbTapXY.setTextColor(Ui.FG); rbTapXY.setId(298);
         RadioButton rbTap = new RadioButton(ctx); rbTap.setText(Ui.L("Click tại vị trí cố định", "Click fixed point")); rbTap.setTextColor(Ui.FG); rbTap.setId(300);
-        rgA.addView(rbTapF); rgA.addView(rbTap);
+        rgA.addView(rbTapF); rgA.addView(rbTapXY); rgA.addView(rbTap);
         for (int i = 0; i < Math.min(list.size(), 6); i++) {
             RadioButton rbSc = new RadioButton(ctx);
             rbSc.setText(Ui.L("Chạy kịch bản: ", "Run: ") + list.get(i).optString("name", "Macro"));
@@ -968,7 +1175,7 @@ final class MacroTool {
             rbSc.setId(301 + i);
             rgA.addView(rbSc);
         }
-        rgA.check(299);
+        rgA.check("click_xy".equals(sample.optString("_forceAct", "")) ? 298 : 299);
         c.addView(rgA, Ui.fill());
 
         EditText edSim = Ui.input(ctx, Ui.L("Độ giống % (60–98, mặc định 82)", "Min similarity % (82)"), InputType.TYPE_CLASS_NUMBER);
@@ -976,7 +1183,35 @@ final class MacroTool {
         c.addView(edSim, Ui.fill());
 
         final Dialog[] d = new Dialog[1];
-        Button saveB = Ui.button(ctx, Ui.L("Lưu bước Macrorify", "Save step"), 0);
+        LinearLayout actBtns = Ui.row(ctx, 6);
+        Button pickXYB = Ui.button(ctx, "📍 " + Ui.L("Chọn điểm bấm", "Pick tap X,Y"), 1);
+        pickXYB.setOnClickListener(v -> {
+            draftSample = sample;
+            if (d[0] != null) d[0].dismiss();
+            mode = "pickxy"; updateBar(); refreshOvl();
+            host.toast(Ui.L("📍 Chạm vào vị trí bạn muốn bấm khi thấy hình này.", "📍 Tap where to click when image is found."));
+        });
+        Button testNowB = Ui.button(ctx, "🧪 " + Ui.L("Thử nhận diện", "Test now"), 1);
+        testNowB.setOnClickListener(v -> {
+            try {
+                JSONObject tr = new JSONObject();
+                tr.put("nx", sample.optDouble("nx", 0.5)); tr.put("ny", sample.optDouble("ny", 0.5));
+                tr.put("nw", sample.optDouble("nw", 0.09)); tr.put("nh", sample.optDouble("nh", 0.07));
+                tr.put("g", sample.optInt("g", 10));
+                if (sample.has("tpl")) tr.put("tpl", sample.optJSONArray("tpl"));
+                tr.put("rgb", sample.optJSONArray("rgb"));
+                int cId = rgC.getCheckedRadioButtonId();
+                tr.put("cond", cId == 202 ? "change" : (cId == 203 ? "absent" : "match"));
+                int zId = rgZ.getCheckedRadioButtonId();
+                tr.put("zone", zId == 252 ? "full" : (zId == 253 ? "exact" : "near"));
+                tr.put("sim", Math.max(60, Math.min(98, parseInt(edSim.getText().toString(), 78))));
+                testRuleLive(tr);
+            } catch (Exception ignored) { }
+        });
+        actBtns.addView(pickXYB, Ui.weight(1));
+        actBtns.addView(testNowB, Ui.weight(1));
+        c.addView(actBtns, Ui.fill());
+        Button saveB = Ui.button(ctx, "💾 " + Ui.L("Lưu bước này", "Save step"), 0);
         saveB.setOnClickListener(v -> {
             try {
                 JSONObject r = new JSONObject();
@@ -997,8 +1232,10 @@ final class MacroTool {
                 r.put("zone", zId == 252 ? "full" : (zId == 253 ? "exact" : "near"));
                 int aId = rgA.getCheckedRadioButtonId();
                 String act = (aId >= 301 && (aId - 301) < list.size()) ? ("macro:" + list.get(aId - 301).optString("id"))
-                        : (aId == 300 ? "click" : "click_found");
+                        : (aId == 298 ? "click_xy" : (aId == 300 ? "click" : "click_found"));
                 r.put("act", act);
+                r.put("tx", sample.optDouble("tx", sample.optDouble("nx", 0.5)));
+                r.put("ty", sample.optDouble("ty", sample.optDouble("ny", 0.5)));
                 int sim = Math.max(60, Math.min(98, parseInt(edSim.getText().toString(), 82)));
                 r.put("sim", sim);
                 r.put("cool", 2.5);
