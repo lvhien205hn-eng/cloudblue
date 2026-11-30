@@ -673,6 +673,7 @@ html[data-theme] .nbulk>.nacts{background:var(--sunk)}
 .dlg label.nmg-auto{display:flex;flex-direction:row;gap:8px;align-items:flex-start;margin-top:10px;font-size:13px;line-height:1.9;cursor:pointer;color:var(--fg)}
 .dlg label.nmg-auto input[type=checkbox]{margin:7px 0 0;flex:none;width:auto}.dlg label.nmg-auto>span{flex:1;min-width:0}
 .dlg label.nmg-auto .in{width:74px;display:inline-block;padding:4px 6px;margin:0 2px}
+.dlg .rl-tok{display:flex;gap:8px;margin:4px 0 0 21px}.dlg .rl-tok .in{flex:1;min-width:0}
 .nmg-out{max-height:min(40vh,300px);overflow:auto;background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:10px;padding:10px;font:12px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;margin:10px 0 0}
 #nmgdlg .amts button:disabled{opacity:.45;cursor:not-allowed}
 .nrb-one{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px}.nrb-one summary{cursor:pointer;font-weight:600;font-size:14px}.nrb-one #nrb-q{margin-top:10px}
@@ -4234,6 +4235,10 @@ html[data-theme] .lwh-chips span.lk{background:linear-gradient(135deg,rgba(0,194
       <button type="button" data-nmg="update" title="Tải bản mới nhất từ GitHub rồi cài — giống chạy lệnh A trên máy chủ (không kiểm / sửa máy khách)">⬆ Cập nhật máy chủ</button><button type="button" data-nmg="refresh">🔄 Xem lại</button>
     </div>
     <label class="nmg-auto"><input type="checkbox" id="nmg-auto"><span><b>Tự cập nhật</b>: bản mới trên GitHub tự cài thử ở 1 máy chủ ít khách nhất, chạy ổn <input class="in" id="nmg-soak" type="number" min="5" max="1440" step="5" inputmode="numeric" aria-label="Số phút bản mới phải chạy ổn"> phút thì các máy chủ khác tự theo <span class="hint">(áp dụng cho mọi máy chủ · cần bản 24/11b)</span></span></label>
+    <div id="nmg-rl" hidden>
+      <label class="nmg-auto"><input type="checkbox" id="rl-on"><span><b>🛰 VPS trung chuyển trong nước</b>: <span id="rl-st">đang đọc…</span> <span class="hint">(chung cho mọi máy chủ · máy chủ tự cài / tự đổi theo trong ≤ 30 phút · cần bản 30/11a)</span></span></label>
+      <div class="rl-tok"><input class="in" id="rl-tok" type="password" autocomplete="new-password" spellcheck="false" placeholder="Mã FRP mới — chỉ nhập khi VPS vừa đổi mã" aria-label="Mã FRP mới"><button class="btn ghost" type="button" id="rl-save">Lưu mã</button></div>
+    </div>
     <div class="nmg-h">Máy khách · Windows</div>
     <div class="amts" style="grid-template-columns:repeat(2,1fr)">
       <button type="button" data-nmg="list">📋 Danh sách máy</button><button type="button" data-nmg="wallpaper">🖼 Ảnh nền cho máy</button>
@@ -6613,17 +6618,32 @@ async function watchMine() {
   };
   await check(); if (minePending && minePending.size) mineT = setInterval(check, 15000);
 }
+const ORD_COLS = "id,user_id,product_id,product_name,qty,total,status,days,created_at,delivered_at", ORD_SHOW = 200000;
+async function ordItems(o, btn) {                           // nội dung hàng của 1 đơn — tải 1 lần khi khách cần, nhớ lại trong myOrders
+  if (o.items !== undefined) return o.items || "";
+  const old = btn ? btn.textContent : ""; if (btn) { btn.disabled = true; btn.textContent = L("Đang tải…", "Loading…"); }
+  try {
+    const r = await sb.from("orders").select("items").eq("id", o.id).maybeSingle();
+    if (r.error) throw r.error;
+    o.items = (r.data && r.data.items) || "";
+    return o.items;
+  } finally { if (btn) { btn.disabled = false; btn.textContent = old; } }
+}
 async function openOrders() {
   if (!profile) { openAuth("login"); return; }
   $("or-list").innerHTML = `<div class="empty">${L("Đang tải…", "Loading…")}</div>`; show("orders");
-  const [o, t] = await Promise.all([
-    sb.from("orders").select("*").eq("user_id", profile.id).order("created_at", { ascending: false }).limit(100),
-    sb.from("topups").select("*").eq("user_id", profile.id).order("created_at", { ascending: false }).limit(50)]);
-  myOrders = o.data || [];
-  const rows = [...(o.data || []).map(x => {
-    const done = x.status === "done" && x.items, n = done ? x.items.split("\n").filter(l => l.trim()).length : 0, vw = x.status === "pending" && vsAuto(x.product_id);
+  /* 30/11a · KHÔNG tải cột items của đơn đã giao trong danh sách: hàng đã giao (clone kèm cookie) nặng tới hàng chục MB / khách → mỗi lần mở
+     "Đơn hàng" máy dữ liệu phải gom cả trăm MB (máy dữ liệu 1 GB RAM treo 30/11 09:12). Nội dung hàng chỉ tải khi bấm Tải .txt / Copy / Xem. */
+  const [o, t, pi] = await Promise.all([
+    sb.from("orders").select(ORD_COLS).eq("user_id", profile.id).order("created_at", { ascending: false }).limit(100),
+    sb.from("topups").select("*").eq("user_id", profile.id).order("created_at", { ascending: false }).limit(50),
+    sb.from("orders").select("id,status,items").eq("user_id", profile.id).neq("status", "done").order("created_at", { ascending: false }).limit(100)]);
+  const note = {}; for (const x of (pi && pi.data) || []) if (x && x.status !== "done") note[x.id] = x.items || "";      // đơn chờ / đã hoàn: ghi chú ngắn
+  myOrders = (o.data || []).map(x => { const r = { ...x }; delete r.items; if (r.status !== "done") r.items = note[r.id] || ""; return r; });
+  const rows = [...myOrders.map(x => {
+    const done = x.status === "done", vw = x.status === "pending" && vsAuto(x.product_id);
     const body = done
-      ? `<div class="oacts"><span class="okt">✓ ${n} ${L("tài khoản", "account(s)")}</span><button class="btn okb sm" data-dl="${x.id}">⬇ ${L("Tải .txt", "Download .txt")}</button><button class="btn ghost sm" data-cp="${x.id}">📋 Copy</button><button class="btn ghost sm" data-view="${x.id}">👁 ${L("Xem", "View")}</button></div><pre id="opre-${x.id}" hidden>${esc(x.items)}</pre>`
+      ? `<div class="oacts"><span class="okt">✓ ${L("Đã giao", "Delivered")}</span><button class="btn okb sm" data-dl="${x.id}">⬇ ${L("Tải .txt", "Download .txt")}</button><button class="btn ghost sm" data-cp="${x.id}">📋 Copy</button><button class="btn ghost sm" data-view="${x.id}">👁 ${L("Xem", "View")}</button></div><pre id="opre-${x.id}" hidden></pre>`
       : (() => { let m = null; try { m = localStorage.getItem("br_vmsg_" + x.id); } catch (e) {}
           return `<div class="hint">${esc(vw ? vsWaitText(x.items) : x.items || "")}</div>` + (m && x.status === "pending" ? `<div class="oacts"><span class="hint" style="margin-right:auto">${L("Mã thanh toán", "Payment code")}: <b style="color:var(--gold-hi)">${esc(payCode(x))}</b></span><button class="btn sm" data-cpmsg="${x.id}">📋 ${L("Copy tin nhắn gửi shop", "Copy message for the shop")}</button></div>` : ""); })();
     return { t: x.created_at, h: `<div class="oi"><div class="h"><b>${esc(x.product_name)} × ${x.qty}</b><span style="color:${x.status === "refunded" ? "var(--muted)" : "var(--bad)"};font-family:var(--mono)">${x.status === "refunded" ? L("Đã hoàn", "Refunded") : "−" + fmt(x.total)}</span></div><div class="hint">${ago(x.created_at)} · ${vw ? vsPill() : ordPill(x.status)}</div>${body}</div>` };
@@ -6637,12 +6657,23 @@ $("or-list").onclick = async e => {
   const cm = e.target.closest("[data-cpmsg]");
   if (cm) { let m = ""; try { m = localStorage.getItem("br_vmsg_" + cm.dataset.cpmsg) || ""; } catch (er) {}
     try { await navigator.clipboard.writeText(m); cm.textContent = L("✓ Đã copy", "✓ Copied"); setTimeout(() => cm.textContent = L("📋 Copy tin nhắn gửi shop", "📋 Copy message for the shop"), 1800); } catch (er) { toast(L("Không copy được, hãy mở lại đơn.", "Could not copy, reopen the order."), 1); } return; }
-  const dl = e.target.closest("[data-dl]"), cp = e.target.closest("[data-cp]"), vw = e.target.closest("[data-view]");
-  if (dl) { const o = myOrders.find(x => x.id === dl.dataset.dl); if (o && o.items) downloadTxt(`CLOUDBLUE-${safeName(o.product_name)}-${Date.now()}.txt`, o.items); }
-  if (cp) { const o = myOrders.find(x => x.id === cp.dataset.cp); if (!o) return;
-    try { await navigator.clipboard.writeText(o.items); cp.textContent = L("✓ Đã copy", "✓ Copied"); setTimeout(() => cp.textContent = "📋 Copy", 1800); }
-    catch (err) { const pre = $("opre-" + o.id); if (pre) { pre.hidden = false; const r = document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); } toast(L("Bôi đen sẵn, bấm Ctrl+C.", "Selected — press Ctrl+C."), 0); } }
-  if (vw) { const pre = $("opre-" + vw.dataset.view); if (pre) { pre.hidden = !pre.hidden; vw.textContent = pre.hidden ? "👁 " + L("Xem", "View") : "🙈 " + L("Ẩn", "Hide"); } }
+  const dl = e.target.closest("[data-dl]"), cp = e.target.closest("[data-cp]"), vw = e.target.closest("[data-view]"), btn = dl || cp || vw;
+  if (!btn) return;
+  const o = myOrders.find(x => x.id === (btn.dataset.dl || btn.dataset.cp || btn.dataset.view)); if (!o) return;
+  const pre = $("opre-" + o.id);
+  if (vw && pre && !pre.hidden) { pre.hidden = true; vw.textContent = "👁 " + L("Xem", "View"); return; }
+  let txt;
+  try { txt = await ordItems(o, btn); } catch (er) { toast(L("Chưa tải được nội dung đơn — thử lại. ", "Could not load the order — try again. ") + errMsg(er), 1); return; }
+  const lines = txt.split("\n").filter(l => l.trim()).length, box = btn.closest(".oi"), okt = box && box.querySelector(".okt");
+  if (okt) okt.textContent = "✓ " + lines + " " + L("tài khoản", "account(s)");
+  if (!txt) { toast(L("Đơn này không có nội dung để tải.", "This order has no content."), 1); return; }
+  if (pre && !pre.dataset.ok) { pre.dataset.ok = "1";                        // hiện tối đa 200.000 ký tự — đủ xem, không làm đứng trình duyệt; Tải .txt / Copy vẫn lấy đủ
+    pre.textContent = txt.length > ORD_SHOW ? txt.slice(0, ORD_SHOW) + "\n… " + L(`(còn nữa — bấm Tải .txt hoặc Copy để lấy đủ ${lines} dòng)`, `(more — use Download .txt or Copy for all ${lines} lines)`) : txt; }
+  if (dl) downloadTxt(`CLOUDBLUE-${safeName(o.product_name)}-${Date.now()}.txt`, txt);
+  if (cp) {
+    try { await navigator.clipboard.writeText(txt); cp.textContent = L("✓ Đã copy", "✓ Copied"); setTimeout(() => cp.textContent = "📋 Copy", 1800); }
+    catch (err) { if (pre) { pre.hidden = false; const r = document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); } toast(txt.length > ORD_SHOW ? L("Trình duyệt chưa cho copy — bấm lại Copy 1 lần nữa.", "Copy was blocked — press Copy once more.") : L("Bôi đen sẵn, bấm Ctrl+C.", "Selected — press Ctrl+C."), 0); } }
+  if (vw && pre) { pre.hidden = false; vw.textContent = "🙈 " + L("Ẩn", "Hide"); }
 };
 
 /* ---------- ADMIN ---------- */
@@ -7869,11 +7900,11 @@ async function dbCheck() {
   el.innerHTML = "🧩 Cơ sở dữ liệu: " + (parts.join(" · ") || "—") + (d.v68 && d.v68.fresh === false ? " — chạy <code>select public._nadm_refresh();</code> trong Supabase" : "")
     + (d.v71 && d.v71.auto_clean_cron === false && d.v71.auto_clean ? ' <span class="hint">(tự dọn máy: máy chủ tự gọi 5 phút / lần — Supabase không có pg_cron)</span>' : "");
 }
-async function loadStats() {
+async function loadStats(force) {
   if (!isAdmin()) return;
   const box = $("st-tiles"); if (!box) return;
   box.innerHTML = `<div class="hint">Đang tải số liệu…</div>`;
-  try { dbCheck(); } catch (e) {} try { rsvLoad(); } catch (e) {} try { loadCpSales(); } catch (e) {}      // không cần số của admin_stats → gửi cùng lúc
+  try { dbCheck(); } catch (e) {} try { rsvLoad(force === true); } catch (e) {} try { loadCpSales(); } catch (e) {}      // không cần số của admin_stats → gửi cùng lúc
   const { data: s, error } = await sb.rpc("admin_stats");
   if (error || !s) { box.innerHTML = `<div class="hint">Chưa tải được (hãy chạy file stats.sql trong Supabase).</div>`; return; }
   $("st-time").textContent = "Cập nhật: " + (s.generated_at || "") + " · không tính tiền của tài khoản admin (nạp / mua / cộng thử)";
@@ -7902,26 +7933,35 @@ async function loadStats() {
     ? s.top_products.map(t => `<tr><td>${esc(t.name)}</td><td class="num">${(+t.orders).toLocaleString("vi-VN")}</td><td class="num">${vnd(t.revenue)}</td></tr>`).join("")
     : `<tr><td colspan="3" style="text-align:center;color:var(--muted);padding:16px">Chưa có đơn nào.</td></tr>`;
 }
-$("st-reload") && ($("st-reload").onclick = loadStats);
+$("st-reload") && ($("st-reload").onclick = () => loadStats(true));
 
 /* ===== 📊 DOANH THU THEO DỊCH VỤ (SQL v71): thuê mới · gia hạn · nâng cấp · hoàn tiền của từng dịch vụ + từng lần khách trả tiền ===== */
 const RSV_SVC = [["cp", "📱 ĐT đám mây"], ["real", "📲 Máy thật"], ["pc", "🖥 VPS GPU"], ["vm", "⚡ VPS NVMe"], ["vps", "💻 VPS khác"], ["shop", "🛒 Cửa hàng"]];
 const RSV_PER = [["today", "Hôm nay"], ["d7", "7 ngày"], ["month", "Tháng này"], ["prev", "Tháng trước"], ["all", "Từ trước tới nay"]];
 const RSV_KIND = { new: "🆕 Thuê mới", renew: "🔁 Gia hạn", upgrade: "⬆️ Nâng cấp", switch: "🤖 Đổi Android", refund: "↩️ Hoàn tiền", other: "Khác" };
 const RSL_KINDS = [["renew", "🔁 Gia hạn"], ["new", "🆕 Thuê mới"], ["upgrade", "⬆️ Nâng cấp"], ["refund", "↩️ Hoàn tiền"], ["", "Tất cả"]];
-let RSV = null, RSV_P = "month";
+let RSV = null, RSV_P = "month", RSV_AT = 0, RSV_BUSY = null;
 const RSL = { svc: "", kind: "renew", rows: [], busy: false, end: false, seq: 0 };
 const rsvMiss = e => /admin_rev_(services|list)|schema cache|does not exist|Could not find/i.test(String((e && e.message) || e || ""));
 const rsvSvcName = k => (RSV_SVC.find(x => x[0] === k) || [k, k])[1];
-async function rsvLoad() {
+/* 30/11a · bảng doanh thu theo dịch vụ: đọc lại tối đa 3 phút / lần (bấm ⟳ Tải lại thì đọc ngay) + không gửi 2 lần cùng lúc — mỗi lần
+   bấm thẻ Tổng quan trước đây gọi lại cả admin_rev_services lẫn admin_rev_list (2 truy vấn nặng nhất máy dữ liệu, treo 30/11 09:12). */
+async function rsvLoad(force) {
   const tb = $("rsv-tb"); if (!tb || !isAdmin()) return;
+  if (!force && RSV && Date.now() - RSV_AT < 180000) { rsvDraw(); if (!RSL.rows.length && !RSL.busy && !RSL.end) rslLoad(true); return; }
+  if (RSV_BUSY) return RSV_BUSY;
+  RSV_BUSY = (async () => { try { await rsvLoad1(); } finally { RSV_BUSY = null; } })();
+  return RSV_BUSY;
+}
+async function rsvLoad1() {
+  const tb = $("rsv-tb");
   let r; try { r = await sb.rpc("admin_rev_services"); } catch (e) { r = { error: e }; }
   if (!r || r.error || !r.data) {
     RSV = null; $("rsv-per").innerHTML = ""; $("rsl-kind").innerHTML = ""; $("rsl-tb").innerHTML = ""; $("rsl-more").hidden = true;
     tb.innerHTML = `<tr><td colspan="6" class="hint" style="text-align:center;padding:14px">${rsvMiss(r && r.error) ? "Chưa chạy <b>SQL v71</b> — chạy xong bấm Tải lại." : esc(errMsg(r && r.error))}</td></tr>`;
     return;
   }
-  RSV = r.data; rsvDraw(); rslLoad(true);
+  RSV = r.data; RSV_AT = Date.now(); rsvDraw(); rslLoad(true);
 }
 function rsvDraw() {
   const tb = $("rsv-tb"); if (!tb || !RSV) return;
@@ -9972,6 +10012,14 @@ function nodeStopRow(n, m, off) {
   const room = !w.some(x => x === "cpu" || x === "cpu1" || x === "ram");
   return `<div class="nr npause" title="Máy chủ tạm không nhận máy MỚI (máy khách đang có vẫn chạy bình thường) — hết lý do là tự nhận lại, không cần bấm gì."><span>⏸ Ngừng nhận máy mới vì ${w.map(x => NSTOP[x]).join(" · ")}${room ? " — CPU, RAM chính vẫn còn trống" : ""}</span><em></em></div>`;
 }
+function nodeRelay(m, off) {                            // 30/11a: VPS trung chuyển trong nước — máy chủ tự báo (vnrelay.py ghi, cloudphoned gửi)
+  const r = m && m.relay;
+  if (off || !r || !r.st) return "";
+  if (r.st === "on") return `<div class="nr" title="Web / iPhone của khách đi qua VPS trong nước (đường ngắn hơn đi vòng Cloudflare). Máy chủ tự cài và tự kiểm lại 30 phút / lần."><span>🛰 VPS trong nước</span><em>đang đi · n${esc(String(r.n ?? "?"))}</em></div>`;
+  if (r.st === "off") return `<div class="nr" title="Admin đang tắt VPS trung chuyển (🛠 Quản lý) — khách đi đường cũ."><span>🛰 VPS trong nước</span><em>đang tắt</em></div>`;
+  if (r.st === "err") return `<div class="nr npause" title="${esc(r.msg || "")}"><span>🛰 VPS trong nước ${r.parked ? "tạm về đường cũ" : "chưa thông"} — ${esc(String(r.msg || "").slice(0, 110))}</span><em></em></div>`;
+  return "";
+}
 function cpuHw(m) {                                     // " · 2 CPU · 72 luồng" (máy chủ bản 28/11h trở đi báo)
   if (!m || !(+m.cpu_threads > 0)) return "";
   return ` · ${+m.cpu_sockets > 0 ? m.cpu_sockets + " CPU · " : ""}${m.cpu_threads} luồng`;
@@ -10014,7 +10062,7 @@ function renderNodes() {
         <label class="nsel" title="Tick để chỉnh nhiều máy chủ cùng lúc"><input type="checkbox" data-nsel="${nid}"${sel ? " checked" : ""} aria-label="Chọn máy chủ ${esc(n.name)}"></label>
         <div class="nh"><b>${esc(n.name)}</b><span class="hint">${nid}</span>
           <span class="pill ${off ? "bad" : !n.enabled ? "wt" : full ? "bad" : "ok"}">${off ? "Mất kết nối " + Math.round(age) + " phút" : !n.enabled ? nodePausePill(n, m) : full ? (m.cpu_busy ? "CPU nóng " + Math.round(m.cpu_avg5) + "%" : nStop(m).includes("cpu1") ? "1 CPU nóng " + Math.round(+m.cpu_hot5 || 0) + "%" : m.ram_busy ? "RAM đầy " + Math.round(m.ram_pct) + "%" : m.disk_busy ? "Ổ cứng sắp đầy" : nStop(m).includes("gpu_stuck") ? "Card kẹt xung" : m.gpu_busy ? "VGA quá tải " + Math.round(m.gpu_avg5) + "%" : m.vram_busy ? "VRAM đầy " + Math.round(m.vram_avg5) + "%" : nStop(m).includes("sick") ? "Máy mới không lên" : nStop(m).includes("boot") ? "Đang tạo máy mới" : nStop(m).includes("vms") ? "Đủ số máy" : "Đầy" + (m.fill_pct != null ? " " + Math.round(m.fill_pct) + "%" : "")) : "Đang chạy" + (m.fill_pct != null ? " · " + Math.round(m.fill_pct) + "%" : "")}</span></div>
-        <div class="nmeta">${nodePauseRow(n)}${nodeStopRow(n, m, off)}${nodeEmu(n, m)}${nodeSw(m, swNew).replace("<span>Phần mềm máy chủ</span>", "<span>Phần mềm</span>")}${revRow(n)}${L ? srvCtlRow(L) : ""}${job ? nodeJobRow(job) : ""}${mvRow(n)}</div>
+        <div class="nmeta">${nodePauseRow(n)}${nodeStopRow(n, m, off)}${nodeRelay(m, off)}${nodeEmu(n, m)}${nodeSw(m, swNew).replace("<span>Phần mềm máy chủ</span>", "<span>Phần mềm</span>")}${revRow(n)}${L ? srvCtlRow(L) : ""}${job ? nodeJobRow(job) : ""}${mvRow(n)}</div>
       </div>
       <div class="nc cpu">
         ${nRow("CPU thật" + cpuHw(m), (m.cpu_pct ?? "?") + "%", m.cpu_pct, 0, cpuTip(m))}
@@ -11036,7 +11084,7 @@ async function nmgOpen(id) {
   clearTimeout(nmgT); nmgNode = id; NMG = null; NMG_BUSY = "";
   $("nmg-who").textContent = `${n.name} (${n.id})`;
   $("nmg-confirm").value = ""; $("nmg-confirm").placeholder = `Gõ ${n.id} để mở 4 nút dưới`; nmgSay(""); nmgOut("");
-  show("nmgdlg"); nmgRender();
+  show("nmgdlg"); nmgRender(); rlLoad();
   const r = await nmgLoad();
   if (r && r.updating) { NMG_BUSY = "update"; nmgRender(); if (r.log) nmgOut(r.log); nmgSay("⏳ Máy chủ đang cập nhật…"); nmgWatch(); }
 }
@@ -11045,6 +11093,37 @@ function nmgSaveAuto() {
   $("nmg-soak").value = soak;
   saveSettings({ node_update: { auto, soak_min: soak } }, $("nmg-auto"), auto ? `Đã bật: bản mới tự cài thử ở máy chủ ít khách nhất, chạy ổn ${soak} phút thì các máy chủ khác tự theo.` : "Đã tắt tự cập nhật — mỗi máy chủ phải bấm Cập nhật / chạy lệnh A riêng.");
 }
+/* ---- 30/11a · 🛰 VPS trung chuyển trong nước (SQL v73): cấu hình ở bảng riêng cloud_relay — web chỉ nhận trạng thái, KHÔNG BAO GIỜ nhận lại
+        mã FRP / địa chỉ VPS. Bật / tắt, đổi mã ở đây → mọi máy chủ tự làm theo (vnrelay.py, ≤ 30 phút). Chưa chạy SQL v73 → ẩn cả khối. ---- */
+let RL = null;
+function rlDraw() {
+  const box = $("nmg-rl"); if (!box) return;
+  box.hidden = !RL; if (!RL) return;
+  const ns = RL.nodes || [], via = ns.filter(x => x.via).length, bad = ns.filter(x => x.relay && x.relay.st === "err").map(x => x.id);
+  $("rl-on").checked = !!RL.enabled; $("rl-on").disabled = !RL.set;
+  $("rl-tok").disabled = $("rl-save").disabled = !RL.set;
+  $("rl-st").textContent = !RL.set ? "chưa có cấu hình — máy chủ nào đã cài tay sẽ tự chép lên sau khi lên bản 30/11a"
+    : !RL.enabled ? "ĐANG TẮT — mọi máy chủ đi đường cũ"
+    : `đang bật · ${RL.host || "?"} · ${via}/${ns.length} máy chủ đang đi VPS` + (bad.length ? ` · chưa thông: ${bad.join(", ")}` : "");
+}
+async function rlLoad() {
+  if (!isAdmin() || !$("nmg-rl")) return;
+  const r = await sb.rpc("admin_relay_get");
+  RL = r.error ? null : r.data; rlDraw();
+}
+async function rlSet(patch, okMsg) {
+  const r = await sb.rpc("admin_relay_set", { p: patch });
+  if (r.error) {
+    toast(/RELAY_BAD_TOKEN/.test(r.error.message || "") ? "Mã FRP phải dài 8–200 ký tự, viết trên 1 dòng." : "Chưa lưu được: " + (r.error.message || "lỗi"), true);
+    await rlLoad(); return false;
+  }
+  RL = r.data; rlDraw(); toast(okMsg); return true;
+}
+$("rl-on") && ($("rl-on").onchange = () => { const on = $("rl-on").checked;
+  rlSet({ enabled: on }, on ? "Đã bật VPS trung chuyển — các máy chủ tự bật lại trong ≤ 30 phút." : "Đã tắt VPS trung chuyển — các máy chủ quay về đường cũ trong ≤ 30 phút."); });
+$("rl-save") && ($("rl-save").onclick = async () => { const v = $("rl-tok").value;
+  if (!v.trim()) { toast("Nhập mã FRP mới trước đã.", true); return; }
+  if (await rlSet({ token: v }, "Đã lưu mã FRP mới — các máy chủ tự đổi theo trong ≤ 30 phút.")) $("rl-tok").value = ""; });
 $("nmg-confirm") && ($("nmg-confirm").oninput = nmgRender);
 $("nmg-auto") && ($("nmg-auto").onchange = nmgSaveAuto);
 $("nmg-soak") && ($("nmg-soak").onchange = nmgSaveAuto);

@@ -1,0 +1,552 @@
+# -*- coding: utf-8 -*-
+# vnrelay.py — 30/11a · VPS TRUNG CHUYỂN NỘI ĐỊA (đường trong nước cho web / iPhone) — MÁY CHỦ TỰ CÀI, không phải dán lệnh từng máy.
+#
+# VPS trong nước chạy frps + Caddy (tên miền mây xám). Mỗi máy chủ Windows chạy frpc.exe (tác vụ "CloudBlue-FRP", tự chạy khi Windows
+# khởi động) mở 2 đường về VPS:
+#     n<N>-ws   → cổng WebSocket của phát hình (STREAM_WS_PORT, mặc định 8020)   — web / iPhone:  wss://<tên miền>/n<N>/…
+#     n<N>-tls  → cổng phát hình thẳng (STREAM_PORT, mặc định 8189)              — app:           <VPS>:<cổng>
+# N = phần số của NODE_ID (1–99). bluestream đọc RELAY_WSS / RELAY_DIRECT trong cloudphone.conf rồi báo web (tự đọc lại khi file đổi).
+#
+# Cấu hình chung (địa chỉ VPS, mã FRP…) nằm ở bảng RIÊNG cloud_relay trên web (SQL v73 — chỉ khoá máy chủ đọc được; khách và trình
+# duyệt KHÔNG đọc được). File này, mỗi lần chạy:
+#   • máy chủ ĐÃ cài tay (có frp\frpc.toml + RELAY_WSS, đường đang thông) mà bảng còn trống → chép cấu hình lên bảng (1 lần);
+#   • máy chủ CHƯA có → tải frpc ĐÚNG bản máy chủ mẫu đang chạy (đối chiếu SHA-256), ghi frpc.toml, tạo tác vụ, chạy, THỬ đường qua VPS
+#     thông rồi mới ghi RELAY_WSS / RELAY_DIRECT (không thông thì không đụng đường khách đang đi);
+#   • admin đổi mã FRP / đổi VPS / tắt trên web → mọi máy chủ tự làm theo (≤ 30 phút); frpc chết → bật lại;
+#   • VPS hỏng 2 lượt liền → tạm quay về đường cũ, VPS sống lại → tự bật lại.
+# Ai gọi: sua-tat-ca.py (mỗi lần cập nhật) · cloudphoned (30 phút / lần, --tu-dong) · tay: python vnrelay.py   (--chi-kiem = chỉ xem).
+# KHÔNG BAO GIỜ in mã FRP / địa chỉ VPS ra màn hình hay nhật ký.
+import os, sys, re, io, json, time, hashlib, subprocess, zipfile
+import urllib.request, urllib.error, urllib.parse
+
+VNRELAY_VER = "30/11a"
+WIN = os.name == "nt"
+B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
+FRP_DIR = os.path.join(B, "frp")
+FRPC = os.path.join(FRP_DIR, "frpc.exe")
+TOML = os.path.join(FRP_DIR, "frpc.toml")
+FLOG = os.path.join(FRP_DIR, "frpc.log")
+CONF_F = os.path.join(B, "cloudphone.conf")
+LOGS = os.path.join(B, "logs")
+STATE_F = os.path.join(LOGS, "relay.json")           # cloudphoned đọc file này → báo web (thẻ máy chủ)
+LOCK_F = os.path.join(LOGS, "relay.lock")
+TASK = "CloudBlue-FRP"
+NW = 0x08000000 if WIN else 0
+ONLY_CHECK = "--chi-kiem" in sys.argv
+UA = "cloudblue-vnrelay"
+FRP_URL = "https://github.com/fatedier/frp/releases/download/v{v}/frp_{v}_windows_amd64.zip"
+FRP_SUMS = "https://github.com/fatedier/frp/releases/download/v{v}/frp_sha256_checksums.txt"
+PARK_AFTER = 2                                       # số lượt liền đường qua VPS không thông → tạm quay về đường cũ
+TOP_OURS = ("serveraddr", "serverport", "auth.method", "auth.token", "token", "loginfailexit", "log.to", "log.level", "log.maxdays")
+
+
+def _ssl_ca_extra():
+    """Windows cũ (10 1511 Lite) thiếu chứng chỉ gốc → nạp THÊM bộ Mozilla có sẵn trên máy (certifi / pip). Chỉ thêm, không bớt."""
+    if not WIN: return
+    try:
+        import ssl
+        if getattr(ssl, "_cb_extra", None) is not None: return
+        cands = [os.environ.get("SSL_CERT_FILE") or "", r"C:\CloudBluePC\os\cacert.pem"]
+        for mod in ("certifi", "pip._vendor.certifi"):
+            try: cands.append(__import__(mod, fromlist=["where"]).where())
+            except Exception: pass
+        extra = [x for x in dict.fromkeys(cands) if x and os.path.isfile(x)]
+        ssl._cb_extra = extra
+        if not extra: return
+        base, keep = ssl._create_default_https_context, {}
+        def ctx(*a, **k):
+            if a or k or "c" not in keep:
+                c = base(*a, **k)
+                for x in extra:
+                    try: c.load_verify_locations(cafile=x)
+                    except Exception: pass
+                if a or k: return c
+                keep["c"] = c
+            return keep["c"]
+        ssl._create_default_https_context = ctx
+    except Exception: pass
+
+
+def say(*a): print(*a, flush=True)
+
+
+def run2(cmd, t=30):
+    """(mã thoát, stdout + stderr) — mã -1 = quá giờ / không chạy được."""
+    try:
+        r = subprocess.run(cmd, capture_output=True, timeout=t, creationflags=NW, stdin=subprocess.DEVNULL)
+        return r.returncode, (r.stdout or b"").decode("utf-8", "replace") + (r.stderr or b"").decode("utf-8", "replace")
+    except Exception as e:
+        return -1, type(e).__name__
+
+
+def ps(script, t=90): return run2(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script], t)
+
+def psq(s): return str(s).replace("'", "''")
+
+
+def is_admin():
+    if not WIN: return False
+    try:
+        import ctypes; return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception: return False
+
+
+# ------------------------------------------------------------------ cloudphone.conf
+def conf():
+    c = {}
+    try: raw = open(CONF_F, "rb").read().decode("utf-8", "replace")
+    except OSError: return c
+    for ln in raw.splitlines():
+        ln = ln.lstrip("\ufeff")
+        if "=" in ln and not ln.lstrip().startswith("#"):
+            k, v = ln.split("=", 1); c[k.strip()] = v.strip()
+    return c
+
+
+def conf_set(want):
+    """Sửa / thêm dòng KHOÁ=GIÁ_TRỊ trong cloudphone.conf, giữ nguyên mọi dòng khác (như `phonectl setconf`). Bản cũ → cloudphone.conf.bak."""
+    data = open(CONF_F, "rb").read() if os.path.isfile(CONF_F) else b""
+    bom = data[:3] == b"\xef\xbb\xbf"; raw = data[3 if bom else 0:].decode("utf-8", errors="replace")
+    nl = "\r\n" if "\r\n" in raw else "\n"
+    lines, done = [], set()
+    for l in raw.splitlines():
+        k = l.split("=", 1)[0].strip()
+        if "=" in l and not l.lstrip().startswith("#") and k in want:
+            if k in done: continue
+            l = f"{k}={want[k]}"; done.add(k)
+        lines.append(l)
+    lines += [f"{k}={v}" for k, v in want.items() if k not in done]
+    out = (b"\xef\xbb\xbf" if bom else b"") + (nl.join(lines) + nl).encode("utf-8")
+    if data:
+        with open(CONF_F + ".bak", "wb") as f: f.write(data)
+    with open(CONF_F + ".tmp", "wb") as f: f.write(out)
+    os.replace(CONF_F + ".tmp", CONF_F)
+
+
+def node_n(node_id):
+    """Số của máy chủ trên VPS = phần số của NODE_ID (1–99). Không có / ngoài khoảng → None."""
+    d = re.sub(r"\D", "", str(node_id or ""))
+    try: n = int(d) if d else 0
+    except ValueError: n = 0
+    return n if 1 <= n <= 99 else None
+
+
+# ------------------------------------------------------------------ web (bảng riêng cloud_relay — khoá máy chủ)
+def sb(c, method, q, body=None, prefer=None):
+    """Gọi bảng trên web bằng khoá máy chủ → (mã HTTP, dữ liệu). 0 = không nối được / chưa có khoá."""
+    url, key = (c.get("SUPABASE_URL") or "").rstrip("/"), c.get("SUPABASE_SERVICE_KEY") or ""
+    if not url or not key: return 0, None
+    h = {"apikey": key, "Authorization": "Bearer " + key, "User-Agent": UA, "Content-Type": "application/json"}
+    if prefer: h["Prefer"] = prefer
+    try:
+        req = urllib.request.Request(url + "/rest/v1/" + q, data=None if body is None else json.dumps(body).encode("utf-8"), headers=h, method=method)
+        with urllib.request.urlopen(req, timeout=30) as r:
+            raw = r.read().decode("utf-8", "replace")
+            return r.status, (json.loads(raw) if raw.strip() else None)
+    except urllib.error.HTTPError as e:
+        return e.code, None
+    except Exception:
+        return 0, None
+
+
+# ------------------------------------------------------------------ frpc.toml (đọc phần cần — Python cũ trên máy chủ không có tomllib)
+def _tval(v):
+    v = v.strip()
+    if v[:1] == '"':
+        m = re.match(r'"((?:[^"\\]|\\.)*)"', v)
+        return re.sub(r"\\(.)", r"\1", m.group(1)) if m else v.strip('"')
+    if v[:1] == "'":
+        m = re.match(r"'([^']*)'", v)
+        return m.group(1) if m else v.strip("'")
+    v = v.split("#", 1)[0].strip()
+    return int(v) if re.fullmatch(r"-?\d+", v) else v
+
+
+def _int(x, d=None):
+    try: return int(x)
+    except (TypeError, ValueError): return d
+
+
+def toml_read(text):
+    """{"addr", "port", "token", "proxies": {tên: (cổng máy, cổng VPS)}, "extra": [dòng khác ở đầu file]}."""
+    top, prox, extra, cur, sect = {}, [], [], None, ""
+    for ln in (text or "").splitlines():
+        s = ln.strip()
+        if not s or s[0] == "#": continue
+        if s[0] == "[":
+            name = s.strip("[] \t").lower()
+            if s.startswith("[["):
+                cur = {} if name == "proxies" else None; sect = "[[" + name
+                if cur is not None: prox.append(cur)
+            else:
+                cur = None; sect = name
+            continue
+        if "=" not in s: continue
+        k, v = s.split("=", 1); k = k.strip()
+        if sect.startswith("[["):
+            if cur is not None: cur[k] = _tval(v)
+            continue
+        full = (sect + "." if sect else "") + k
+        top[full] = _tval(v)
+        if not sect and full.lower() not in TOP_OURS: extra.append(s)
+    out = {"addr": str(top.get("serverAddr") or ""), "port": _int(top.get("serverPort"), 7000),
+           "token": str(top.get("auth.token") or top.get("token") or ""), "proxies": {}, "extra": extra[:20]}
+    for p in prox:
+        if p.get("name") and str(p.get("type", "tcp")).lower() == "tcp":
+            out["proxies"][str(p["name"])] = (_int(p.get("localPort")), _int(p.get("remotePort")))
+    return out
+
+
+def toml_make(row, n, lws, ltls):
+    q = lambda s: '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
+    extra = [l for l in str(row.get("extra") or "").splitlines() if l.strip() and "=" in l and not l.strip().startswith(("[", "#"))
+             and l.split("=", 1)[0].strip().lower() not in TOP_OURS][:20]
+    return "\n".join(
+        ["# CloudBlue · VPS trung chuyển nội địa — file do vnrelay.py TỰ GHI (đổi ở web admin; sửa tay sẽ bị ghi đè ở lượt sau).",
+         "serverAddr = " + q(row["addr"]), "serverPort = %d" % int(row["port"]),
+         'auth.method = "token"', "auth.token = " + q(row["token"]), "loginFailExit = false",
+         "log.to = " + q(FLOG.replace("\\", "/")), 'log.level = "info"', "log.maxDays = 3"] + extra +
+        ["", "[[proxies]]", 'name = "n%d-ws"' % n, 'type = "tcp"', 'localIP = "127.0.0.1"', "localPort = %d" % lws,
+         "remotePort = %d" % (int(row["ws_base"]) + n),
+         "", "[[proxies]]", 'name = "n%d-tls"' % n, 'type = "tcp"', 'localIP = "127.0.0.1"', "localPort = %d" % ltls,
+         "remotePort = %d" % (int(row["tls_base"]) + n), ""])
+
+
+def toml_n(t):
+    """Số N đang dùng trong frpc.toml cài tay (tên đường n<N>-ws / n<N>-tls). Không rõ → None."""
+    ns = {int(m.group(1)) for m in (re.fullmatch(r"n(\d{1,2})-(?:ws|tls)", k) for k in ((t or {}).get("proxies") or {})) if m}
+    return ns.pop() if len(ns) == 1 else None
+
+
+# ------------------------------------------------------------------ frpc.exe + tác vụ Windows
+def sha256_file(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for blk in iter(lambda: f.read(1 << 20), b""): h.update(blk)
+    return h.hexdigest()
+
+
+def frpc_ver():
+    if not os.path.isfile(FRPC): return ""
+    rc, out = run2([FRPC, "-v"], 20)
+    m = re.search(r"\d+\.\d+\.\d+", out or "")
+    return m.group(0) if (rc == 0 and m) else ""
+
+
+def http_get(url, t=180, cap=80 << 20):
+    """Tải 1 tệp: Python → curl.exe → PowerShell. None = không tải được."""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=t) as r: data = r.read(cap + 1)
+        if 0 < len(data) <= cap: return data
+    except Exception: pass
+    if not WIN: return None
+    tmp = os.path.join(FRP_DIR, "tai.tmp")
+    for cmd in (["curl.exe", "-sSL", "--max-time", str(t), "-A", UA, "-o", tmp, url],
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                 "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $ProgressPreference = 'SilentlyContinue'; "
+                 "Invoke-WebRequest -UseBasicParsing -TimeoutSec %d -UserAgent '%s' -Uri '%s' -OutFile '%s'" % (t, UA, psq(url), psq(tmp))]):
+        try:
+            os.makedirs(FRP_DIR, exist_ok=True)
+            run2(cmd, t + 30)
+            with open(tmp, "rb") as f: data = f.read()
+            os.remove(tmp)
+            if 0 < len(data) <= cap: return data
+        except Exception: pass
+    return None
+
+
+def ensure_frpc(row):
+    """(được?, lời). Có sẵn frpc.exe chạy được → giữ nguyên. Chưa có → tải ĐÚNG bản máy chủ mẫu đang chạy, đối chiếu SHA-256 rồi mới đặt vào."""
+    if frpc_ver(): return True, ""
+    ver = str(row.get("frp_ver") or "").strip(); sha = str(row.get("frp_sha") or "").strip().lower()
+    if not re.fullmatch(r"\d{1,2}\.\d{1,3}\.\d{1,3}", ver): return False, "trên web chưa ghi bản frp (frp_ver) — chưa tải được frpc"
+    data = http_get(FRP_URL.format(v=ver))
+    if not data: return False, f"chưa tải được frp {ver} từ GitHub (mạng?) — lượt sau tự thử lại"
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+        name = next(x for x in z.namelist() if x.replace("\\", "/").split("/")[-1].lower() == "frpc.exe")
+        exe = z.read(name)
+    except Exception:
+        return False, f"tệp frp {ver} tải về bị hỏng — lượt sau tự thử lại"
+    if re.fullmatch(r"[0-9a-f]{64}", sha):
+        if hashlib.sha256(exe).hexdigest() != sha: return False, f"frpc {ver} tải về KHÁC bản máy chủ mẫu đang chạy (SHA-256 lệch) — KHÔNG cài"
+    else:
+        sums = (http_get(FRP_SUMS.format(v=ver), 60, 1 << 20) or b"").decode("utf-8", "replace").lower()
+        if not re.search(r"(?m)^%s\s+\*?frp_%s_windows_amd64\.zip\s*$" % (hashlib.sha256(data).hexdigest(), re.escape(ver)), sums):
+            return False, f"không đối chiếu được mã kiểm của frp {ver} — KHÔNG cài"
+    os.makedirs(FRP_DIR, exist_ok=True)
+    with open(FRPC + ".new", "wb") as f: f.write(exe)
+    os.replace(FRPC + ".new", FRPC)
+    time.sleep(2)                                                  # Windows Defender có thể gỡ ngay sau khi ghi
+    if not frpc_ver(): return False, "frpc.exe vừa đặt vào đã bị gỡ / không chạy được (Windows Defender?) — lượt sau tự thử lại"
+    return True, f"đã tải frpc {ver}"
+
+
+def task_exists(): return run2(["schtasks", "/Query", "/TN", TASK], 30)[0] == 0
+
+
+def task_create():
+    scr = ("$a = New-ScheduledTaskAction -Execute '%s' -Argument '-c \"%s\"' -WorkingDirectory '%s'; "
+           "$t = New-ScheduledTaskTrigger -AtStartup; "
+           "$p = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest; "
+           "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -RestartCount 999 "
+           "-RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero); "
+           "Register-ScheduledTask -TaskName '%s' -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null"
+           % (psq(FRPC), psq(TOML), psq(FRP_DIR), TASK))
+    ps(scr, 90)
+    if task_exists(): return True
+    run2(["schtasks", "/Create", "/TN", TASK, "/SC", "ONSTART", "/RU", "SYSTEM", "/RL", "HIGHEST", "/TR", '"%s" -c "%s"' % (FRPC, TOML), "/F"], 60)
+    return task_exists()
+
+
+def frpc_running():
+    return "frpc.exe" in (run2(["tasklist", "/FI", "IMAGENAME eq frpc.exe", "/NH"], 30)[1] or "").lower()
+
+
+def frpc_stop():
+    run2(["schtasks", "/End", "/TN", TASK], 30)
+    ps("Get-CimInstance Win32_Process -Filter \"Name='frpc.exe'\" | Where-Object { $_.ExecutablePath -eq '%s' } | "
+       "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" % psq(FRPC), 60)
+
+
+def frpc_start():
+    run2(["schtasks", "/Change", "/TN", TASK, "/ENABLE"], 30)
+    run2(["schtasks", "/Run", "/TN", TASK], 30)
+
+
+def log_hint():
+    """Đoán lý do từ nhật ký frpc (chỉ nói LOẠI lỗi — không chép dòng nhật ký vì có địa chỉ VPS)."""
+    try:
+        with open(FLOG, "rb") as f:
+            f.seek(max(0, os.path.getsize(FLOG) - 6000)); s = f.read().decode("utf-8", "replace").lower()
+    except OSError: return ""
+    bad = (("mã FRP không khớp với VPS (VPS vừa đổi mã? → đổi lại trên web admin)", ("authorization failed", "doesn't match token", "authentication")),
+           ("cổng trên VPS đã có máy khác dùng / không được phép", ("port already used", "already exists", "port not allowed", "port unavailable")),
+           ("không nối được tới VPS (VPS tắt / chặn cổng?)", ("i/o timeout", "connection refused", "actively refused", "connect to server error", "no route")))
+    p_ok = s.rfind("start proxy success")
+    p_bad, why = max((max(s.rfind(k) for k in keys), msg) for msg, keys in bad)
+    if p_bad > p_ok: return why                                    # việc xảy ra SAU CÙNG quyết định
+    return "ok" if p_ok >= 0 else ""
+
+
+def probe(host, n, path="/v2/stream", t=8):
+    """Thử CẢ đường: VPS (Caddy) → frps → frpc máy này → cổng WebSocket của phát hình. True thông · False không · None không thử được."""
+    try:
+        req = urllib.request.Request("https://%s/n%d%s" % (host, n, path), headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=t) as r: body = r.read(200)
+        return b"BlueRoblox stream" in body
+    except urllib.error.HTTPError:
+        return False
+    except urllib.error.URLError as e:
+        return None if "CERTIFICATE" in str(getattr(e, "reason", "")).upper() else False
+    except Exception:
+        return False
+
+
+# ------------------------------------------------------------------ trạng thái + khoá 1 lượt
+def state_read():
+    try:
+        with open(STATE_F, encoding="utf-8") as f: d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception: return {}
+
+
+def state_write(d):
+    try:
+        os.makedirs(LOGS, exist_ok=True)
+        with open(STATE_F + ".tmp", "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False)
+        os.replace(STATE_F + ".tmp", STATE_F)
+    except OSError: pass
+
+
+def lock():
+    try:
+        if os.path.isfile(LOCK_F) and time.time() - os.path.getmtime(LOCK_F) < 900: return False
+        os.makedirs(LOGS, exist_ok=True)
+        with open(LOCK_F, "w") as f: f.write(str(os.getpid()))
+    except OSError: pass
+    return True
+
+
+def unlock():
+    try: os.remove(LOCK_F)
+    except OSError: pass
+
+
+# ------------------------------------------------------------------ việc chính
+def seed_row(c, t, node):
+    """Máy chủ này đã cài tay ĐỦ (frpc.toml có địa chỉ + mã + 2 đường n<N>-ws / n<N>-tls, cloudphone.conf có RELAY_WSS) → dòng chép lên web."""
+    if not t or not t.get("addr") or not t.get("token"): return None
+    n = toml_n(t)
+    if n is None: return None
+    ws = (t["proxies"].get("n%d-ws" % n) or (None, None))[1]; tls = (t["proxies"].get("n%d-tls" % n) or (None, None))[1]
+    if not isinstance(ws, int) or not isinstance(tls, int): return None
+    ws -= n; tls -= n
+    wss = (c.get("RELAY_WSS") or "").strip()
+    try: u = urllib.parse.urlparse(wss) if wss else None
+    except ValueError: u = None
+    pfx = "/n%d" % n
+    if not u or u.scheme != "wss" or not u.hostname or not u.path.startswith(pfx + "/"): return None
+    if not (1024 <= ws <= 64000 and 1024 <= tls <= 64000): return None
+    rd = (c.get("RELAY_DIRECT") or "").strip()
+    row = {"id": 1, "enabled": True, "host": u.hostname.lower(), "wss_path": u.path[len(pfx):], "addr": t["addr"], "port": int(t["port"] or 7000),
+           "direct_host": (rd.rsplit(":", 1)[0].strip() if ":" in rd else "") or t["addr"], "token": t["token"], "ws_base": ws, "tls_base": tls,
+           "extra": "\n".join(t.get("extra") or [])[:2000] or None, "seeded_by": str(node)[:60]}
+    v = frpc_ver()
+    if v:
+        row["frp_ver"] = v; row["frp_sha"] = sha256_file(FRPC)
+    return row
+
+
+def row_bad(row):
+    """Thiếu / sai trường nào trong dòng cấu hình trên web → tên trường. Đủ → ''."""
+    if not re.fullmatch(r"[a-z0-9]([a-z0-9.-]{0,250}[a-z0-9])?", str(row.get("host") or "")): return "host"
+    if not str(row.get("wss_path") or "").startswith("/") or re.search(r"[\s\"'<>]", str(row.get("wss_path"))): return "wss_path"
+    for k in ("addr", "direct_host"):
+        if k == "direct_host" and not row.get(k): continue
+        if not re.fullmatch(r"[A-Za-z0-9.:\-\[\]]{3,255}", str(row.get(k) or "")): return k
+    if not (1 <= (_int(row.get("port"), 0)) <= 65535): return "port"
+    for k in ("ws_base", "tls_base"):
+        if not (1024 <= (_int(row.get(k), 0)) <= 64000): return k
+    if not row.get("token") or re.search(r"[\r\n]", str(row["token"])): return "token"
+    return ""
+
+
+def n_clash(c, node, n):
+    """Máy chủ KHÁC (còn báo cáo trong 2 ngày) có cùng số N → tên máy chủ đó. Không trùng → ''."""
+    code, rows = sb(c, "GET", "cloud_nodes?select=id,updated_at")
+    if code != 200 or not isinstance(rows, list): return ""
+    lim = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - 2 * 86400))
+    for r in rows:
+        i = str(r.get("id") or "")
+        if i and i != node and node_n(i) == n and str(r.get("updated_at") or "")[:19] >= lim: return i
+    return ""
+
+
+def step():
+    c = conf(); node = (c.get("NODE_ID") or "").strip(); prev = state_read()
+
+    def done(st, msg, **kw):
+        d = dict({"t": int(time.time()), "ver": VNRELAY_VER, "st": st, "msg": msg[:240]}, **kw)
+        if not ONLY_CHECK: state_write(d)
+        say("   " + {"on": "✓", "off": "=", "none": "-", "nosql": "-", "err": "✗"}.get(st, "·") + " VPS trung chuyển: " + msg)
+        return d
+
+    def keep(msg):                                                 # không hỏi được web → KHÔNG đổi gì, giữ trạng thái cũ
+        say("   · VPS trung chuyển: " + msg)
+        return prev
+
+    if not WIN: return done("none", "chỉ dùng cho máy chủ Windows")
+    if not c.get("SUPABASE_URL") or not c.get("SUPABASE_SERVICE_KEY"): return done("none", "máy chủ chưa dán khoá web — bỏ qua")
+    code, rows = sb(c, "GET", "cloud_relay?id=eq.1&select=*")
+    if code == 404: return done("nosql", "web chưa chạy SQL v73 (bảng cloud_relay) — máy chủ giữ nguyên như đang chạy")
+    if code != 200 or not isinstance(rows, list): return keep("chưa hỏi được web (mạng?) — giữ nguyên như đang chạy")
+    t = None
+    if os.path.isfile(TOML):
+        try:
+            with open(TOML, "rb") as f: t = toml_read(f.read().decode("utf-8-sig", "replace"))
+        except OSError: t = None
+    row = rows[0] if rows else None
+
+    if not row or not row.get("token"):                            # web chưa có cấu hình → máy chủ đã cài tay thì chép lên
+        seed = seed_row(c, t, node)
+        if not seed: return done("none", "web chưa có cấu hình — cài tay 1 máy chủ là các máy chủ khác tự theo")
+        if ONLY_CHECK: return done("none", "máy chủ này đã cài tay, web còn trống — lần chạy thật sẽ chép cấu hình lên web")
+        if probe(seed["host"], toml_n(t), seed["wss_path"]) is not True:
+            return done("none", "máy chủ này đã cài tay nhưng đường qua VPS chưa thông — CHƯA chép cấu hình lên web")
+        if row: code2, _ = sb(c, "PATCH", "cloud_relay?id=eq.1&token=is.null", {k: v for k, v in seed.items() if k != "id"}, prefer="return=minimal")
+        else: code2, _ = sb(c, "POST", "cloud_relay", seed, prefer="resolution=ignore-duplicates,return=minimal")
+        code, rows = sb(c, "GET", "cloud_relay?id=eq.1&select=*")
+        row = rows[0] if (code == 200 and isinstance(rows, list) and rows) else None
+        if not row or not row.get("token"): return done("err", f"chưa chép được cấu hình lên web (HTTP {code2})")
+        say("   ✓ đã chép cấu hình VPS trung chuyển của máy chủ này lên web — các máy chủ khác tự cài theo (≤ 30 phút)")
+
+    rev = str(row.get("updated_at") or "")
+    if not row.get("enabled"):                                     # admin TẮT trên web → quay về đường cũ
+        had = any((c.get(k) or "").strip() for k in ("RELAY_WSS", "RELAY_DIRECT"))
+        if ONLY_CHECK: return done("off", "admin đang TẮT trên web" + (" — máy chủ này còn bật (lần chạy thật sẽ tắt)" if had else ""))
+        if had: conf_set({"RELAY_WSS": "", "RELAY_DIRECT": ""})
+        if is_admin() and (frpc_running() or task_exists()):
+            frpc_stop(); run2(["schtasks", "/Change", "/TN", TASK, "/DISABLE"], 30)
+        return done("off", "admin đang TẮT trên web — máy chủ này đi đường cũ" + (" (vừa tắt)" if had else ""), rev=rev)
+
+    bad = row_bad(row)
+    if bad: return done("err", f"cấu hình trên web thiếu / sai ({bad}) — sửa ở web admin", rev=rev)
+    n = toml_n(t); manual = n is not None
+    if n is None: n = node_n(node)
+    if n is None: return done("err", f"tên máy chủ «{node[:30]}» không có số 1–99 → không tự cài được", rev=rev)
+    if not manual:
+        other = n_clash(c, node, n)
+        if other: return done("err", f"số n{n} trùng với máy chủ {other[:30]} — không tự cài (đổi NODE_ID 1 trong 2 máy)", n=n, rev=rev)
+    host, path = str(row["host"]), str(row["wss_path"])
+    lws = _int(c.get("STREAM_WS_PORT"), 8020) or 8020; ltls = _int(c.get("STREAM_PORT"), 8189) or 8189
+    want_p = {"n%d-ws" % n: (lws, int(row["ws_base"]) + n), "n%d-tls" % n: (ltls, int(row["tls_base"]) + n)}
+    toml_ok = bool(t) and t["addr"] == str(row["addr"]) and int(t["port"] or 0) == int(row["port"]) and t["token"] == str(row["token"]) and t["proxies"] == want_p
+    want_c = {"RELAY_WSS": "wss://%s/n%d%s" % (host, n, path), "RELAY_DIRECT": "%s:%d" % (row.get("direct_host") or row["addr"], int(row["tls_base"]) + n)}
+    c_diff = {k: v for k, v in want_c.items() if (c.get(k) or "").strip() != v}
+    have_exe = bool(frpc_ver()); have_task = task_exists(); running = frpc_running()
+    need = [x for x, ok in (("frpc.exe", have_exe), ("frpc.toml", toml_ok), ("tác vụ", have_task), ("bật frpc", running)) if not ok]
+    fails = int(prev.get("fails") or 0) if prev.get("rev") == rev else 0
+
+    if ONLY_CHECK:
+        if need: return done("err", f"máy chủ này còn thiếu: {', '.join(need)} (lần chạy thật sẽ tự làm)", n=n, rev=rev)
+        ok = probe(host, n, path)
+        return done("on" if ok is not False else "err", (f"đang đi {host} (n{n})" if ok else f"n{n}: đường qua VPS chưa thông" if ok is False
+                                                         else f"n{n}: frpc đang chạy (không thử được đường — chứng chỉ)"), n=n, rev=rev)
+    did = []
+    if need:
+        if not is_admin(): return done("err", f"cần quyền Admin để làm: {', '.join(need)} — chạy lệnh A trong PowerShell (Admin)", n=n, rev=rev, fails=fails)
+        if not have_exe:
+            ok, msg = ensure_frpc(row)
+            if not ok: return done("err", msg, n=n, rev=rev, fails=fails)
+            did.append(msg)
+        if not toml_ok:
+            os.makedirs(FRP_DIR, exist_ok=True)
+            if os.path.isfile(TOML) and not os.path.isfile(TOML + ".truoc"):
+                with open(TOML, "rb") as a, open(TOML + ".truoc", "wb") as b: b.write(a.read())
+            with open(TOML + ".new", "wb") as f: f.write(toml_make(row, n, lws, ltls).encode("utf-8"))
+            os.replace(TOML + ".new", TOML); did.append("ghi frpc.toml")
+        if not have_task:
+            if not task_create(): return done("err", "không tạo được tác vụ CloudBlue-FRP (Task Scheduler)", n=n, rev=rev, fails=fails)
+            did.append("tạo tác vụ tự chạy")
+        if running: frpc_stop(); time.sleep(1)
+        frpc_start(); did.append("bật frpc")
+
+    ok = None
+    for i in range(8 if need else 2):                              # vừa bật: chờ frpc đăng nhập VPS (tới ~25 giây)
+        if i: time.sleep(3)
+        ok = probe(host, n, path)
+        if ok is True: break
+    hint = log_hint()
+    if ok is None: ok = True if hint == "ok" and frpc_running() else False       # không kiểm được chứng chỉ → tin nhật ký frpc
+    if ok is not True:
+        fails += 1
+        why = (hint if hint and hint != "ok" else "frpc KHÔNG chạy" if not frpc_running() else "phát hình (bluestream) có đang chạy không?")
+        if fails >= PARK_AFTER and not c_diff:                     # VPS hỏng nhiều lượt liền → tạm cho khách đi đường cũ
+            conf_set({"RELAY_WSS": "", "RELAY_DIRECT": ""})
+            return done("err", f"n{n}: đường qua VPS không thông {fails} lượt liền → TẠM quay về đường cũ (thông lại sẽ tự bật) — {why}", n=n, rev=rev, fails=fails, parked=1)
+        return done("err", f"n{n}: đường qua VPS chưa thông — {why}" + ("" if not c_diff else " · chưa bật cho khách"), n=n, rev=rev, fails=fails,
+                    **({"parked": 1} if prev.get("parked") and c_diff else {}))
+    if c_diff:
+        conf_set(c_diff); did.append("ghi RELAY_WSS / RELAY_DIRECT (phát hình tự đọc lại ≤ 1 phút)")
+    return done("on", f"đang đi {host} (n{n})" + (" — vừa làm: " + ", ".join(x for x in did if x) if did else ""), n=n, rev=rev)
+
+
+def main():
+    _ssl_ca_extra()
+    if not lock():
+        say("   · VPS trung chuyển: đang có lượt khác chạy — thôi"); return 0
+    try:
+        step()
+    except Exception as e:                                         # không in chi tiết lỗi (tránh dính mã FRP)
+        tb = sys.exc_info()[2]
+        while tb and tb.tb_next: tb = tb.tb_next
+        say(f"   ✗ VPS trung chuyển: lỗi {type(e).__name__} (dòng {tb.tb_lineno if tb else '?'})")
+    finally:
+        unlock()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
