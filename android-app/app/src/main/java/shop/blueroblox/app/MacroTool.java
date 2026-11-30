@@ -831,7 +831,7 @@ final class MacroTool {
         rbCnt.setId(101);
 
         RadioButton rbInf = new RadioButton(ctx);
-        rbInf.setText(Ui.L("Thi hành tuần hoàn tới khi ngắt thủ công", "Loop until manual stop"));
+        rbInf.setText(Ui.L("Thi hành tuần hoàn tới khi ngắt thủ công (vô hạn lần)", "Loop until manual stop (infinite)"));
         rbInf.setTextColor(Ui.FG);
         rbInf.setId(102);
 
@@ -847,6 +847,25 @@ final class MacroTool {
         c.addView(rg, Ui.fill());
 
         EditText edCnt = Ui.input(ctx, Ui.L("Số lần lặp (vd: 1, 10)", "Loop count"), InputType.TYPE_CLASS_NUMBER);
+        LinearLayout presetRow = Ui.row(ctx, 6);
+        TextView pInf = Ui.button(ctx, Ui.L("∞ Vô hạn", "∞ Infinite"), Ui.PANEL2);
+        pInf.setTextColor(Ui.FG);
+        pInf.setOnClickListener(v -> rg.check(102));
+        TextView p10 = Ui.button(ctx, "10", Ui.PANEL2);
+        p10.setTextColor(Ui.FG);
+        p10.setOnClickListener(v -> { rg.check(101); edCnt.setText("10"); });
+        TextView p100 = Ui.button(ctx, "100", Ui.PANEL2);
+        p100.setTextColor(Ui.FG);
+        p100.setOnClickListener(v -> { rg.check(101); edCnt.setText("100"); });
+        TextView p1000 = Ui.button(ctx, "1000", Ui.PANEL2);
+        p1000.setTextColor(Ui.FG);
+        p1000.setOnClickListener(v -> { rg.check(101); edCnt.setText("1000"); });
+        presetRow.addView(pInf, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.5f));
+        presetRow.addView(p10, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        presetRow.addView(p100, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        presetRow.addView(p1000, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        c.addView(Ui.text(ctx, Ui.L("Chọn nhanh (bấm ∞ Vô hạn để chạy tới khi tự bấm Dừng):", "Quick select (tap ∞ Infinite to run until Stop):"), 12, Ui.MUTED, false));
+        c.addView(presetRow, Ui.fill());
         edCnt.setText(String.valueOf(cfg.optInt("count", 1)));
 
         EditText edMins = Ui.input(ctx, Ui.L("Tổng thời lượng (phút, vd: 30)", "Total minutes"), InputType.TYPE_CLASS_NUMBER);

@@ -603,12 +603,18 @@ class MacroController:
                 r.pack(fill="x", padx=14, pady=5)
                 return r
 
+            rp = row()
+            tk.Label(rp, text="Chọn nhanh:", bg=BG, fg=MUTED).pack(side="left", padx=(0, 6))
+            tk.Button(rp, text="∞ Vô hạn", command=lambda: v_mode.set("forever"), bg=CARD, fg=FG, relief="flat", padx=8, pady=2).pack(side="left", padx=2)
+            for _n in (10, 100, 1000):
+                tk.Button(rp, text=f"{_n}", command=lambda n=_n: (v_mode.set("count"), v_cnt.set(str(n))), bg=CARD, fg=FG, relief="flat", padx=7, pady=2).pack(side="left", padx=2)
+
             r1 = row()
             tk.Radiobutton(r1, text="Thi hành tuần hoàn (số lần)", variable=v_mode, value="count", bg=BG, fg=FG, selectcolor=CARD, activebackground=BG, activeforeground=FG).pack(side="left")
             tk.Entry(r1, textvariable=v_cnt, width=7, bg=CARD, fg=FG, insertbackground=FG).pack(side="right")
 
             r2 = row()
-            tk.Radiobutton(r2, text="Thi hành tới khi ngắt thủ công (vô hạn)", variable=v_mode, value="forever", bg=BG, fg=FG, selectcolor=CARD, activebackground=BG, activeforeground=FG).pack(side="left")
+            tk.Radiobutton(r2, text="Thi hành tới khi ngắt thủ công (vô hạn lần)", variable=v_mode, value="forever", bg=BG, fg=FG, selectcolor=CARD, activebackground=BG, activeforeground=FG).pack(side="left")
 
             r3 = row()
             tk.Radiobutton(r3, text="Tổng thời lượng tuần hoàn (phút)", variable=v_mode, value="time", bg=BG, fg=FG, selectcolor=CARD, activebackground=BG, activeforeground=FG).pack(side="left")
