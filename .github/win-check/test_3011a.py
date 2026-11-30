@@ -336,7 +336,7 @@ ck("cloudphoned: báo web trạng thái gọn (st · n · t · ver · msg ≤ 16
    and set(ri) == {"st", "n", "t", "ver", "msg"}, ri)
 ck("cloudphoned 30/11a: ~3 phút sau khi bật rồi ~30 phút / lần (luồng riêng) · tắt riêng bằng RELAY_AUTO=0 · heartbeat ghi metrics.relay",
    'if WIN and RELAY_AUTO and (n == 12 or n % 120 == 72):' in CPD and 'bg_job("relay", _bg_relay)' in CPD and 'CFG.get("RELAY_AUTO", "1")' in CPD
-   and 'if _ri: metrics["relay"] = _ri' in CPD and 'CPD_VER = "30/11a"' in CPD and "cloudphoned bản 30/11a chạy" in CPD)
+   and 'if _ri: metrics["relay"] = _ri' in CPD and 'CPD_VER = "30/11b"' in CPD and "cloudphoned bản 30/11b chạy" in CPD)
 shutil.rmtree(td, ignore_errors=True)
 
 td = tempfile.mkdtemp(prefix="bs-rl-"); cf = os.path.join(td, "cloudphone.conf"); open(cf, "w").write("NODE_ID=sv-7\n")
@@ -364,8 +364,8 @@ os.environ["CB_HOME"] = td2 = tempfile.mkdtemp(prefix="sua-rl-")
 sua = importlib.util.module_from_spec(spec)
 with contextlib.redirect_stdout(io.StringIO()): spec.loader.exec_module(sua)
 ck("sua-tat-ca 30/11a: tải vnrelay.py (file mới, cài kèm cloudphoned) + bluestream / cloudphoned 30/11a + phonectl 28/11h giữ nguyên",
-   sua.VER == "30/11a" and ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "30/11a"', None) in sua.FILES and sua.NEW_WITH.get("vnrelay.py") == "cloudphoned.py"
-   and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "30/11a"', "bluestream") in sua.FILES and ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 30/11a", "cloudphoned") in sua.FILES
+   sua.VER == "30/11b" and ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "30/11a"', None) in sua.FILES and sua.NEW_WITH.get("vnrelay.py") == "cloudphoned.py"
+   and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "30/11a"', "bluestream") in sua.FILES and ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 30/11b", "cloudphoned") in sua.FILES
    and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "28/11h"', None) in sua.FILES and 'VNRELAY_VER = "30/11a"' in VNR)
 ck("dấu bản + dòng khởi động có thật trong file mới (không còn cảnh 'GitHub CHƯA có bản mới')",
    all(mark in {"cloudphoned.py": CPD, "bluestream.py": BSS, "vnrelay.py": VNR}[local] for gp, local, mark, svc in sua.FILES if local in ("cloudphoned.py", "bluestream.py", "vnrelay.py"))
@@ -385,6 +385,31 @@ i_hw, i_rl, i_en = SUA.index("probs += hw_report(c)"), SUA.index("try: relay_ste
 ck("bước 3d chạy SAU 3b (thư mục CloudBlue đã trong ngoại lệ Defender), lỗi không tính là cập nhật hỏng, có dòng 🛰 ở TÓM TẮT",
    i_hw < i_rl < i_en and "probs" not in SUA[i_rl:SUA.index("\n", SUA.index("except", i_rl))] and 'say("   🛰 " + RELAY["line"]' in SUA)
 shutil.rmtree(td2, ignore_errors=True)
+
+print("7. cloudphoned 30/11b · trần RAM tự theo RAM thật của máy (không còn cứng 112 GB)")
+def caps_ns(total, avail, auto=True, cap=112.0):
+    H = {"MEMU_MAX_RAM": 16.0, "MEMU_MAX_CPU": 32.0, "WIN_RESERVE": 3.0, "CPU_OVER": 1.8, "CAP_CPU": 100.0, "CPU_SELL_X": 2.0, "CPU_KEEP": 4.0, "WIN_VCPU_OVER": 1.8,
+         "CAP_RAM": cap, "CAP_RAM_AUTO": auto, "CAP_RAM_PCT": 87.5, "RAM_BUSY": 98, "CPU_BUSY": 85, "MEMU_MAX_VMS": 0, "meminfo": lambda: (total, avail),
+         "cpu_threads": lambda: 72, "sleep_reserve": lambda st: (0.0, 0.0, 0), "cpu_avg5": lambda: 7.6, "cpu_hot5": lambda: None, "CPU_HOT": 95.0,
+         "disk_full": lambda: False, "gpu_busy": lambda: ""}
+    return pick(CPM, ("caps_stop", "cap_ram", "win_caps"), H, "cloudphoned.py")
+ST = [{"name": "cp_%d" % i, "ram": 8, "cpu": 4} for i in range(5)]             # đã cấp 40 GB
+ck("không đặt CAP_RAM → trần = 87,5 % RAM thật: máy 128 GB vẫn 112 GB (như cũ) · 160 GB → 140 GB · 256 GB → 224 GB",
+   [caps_ns(t, t)["cap_ram"]() for t in (127.9, 159.9, 255.9)] == [112.0, 140.0, 224.0], [caps_ns(t, t)["cap_ram"]() for t in (127.9, 159.9, 255.9)])
+ck("máy nhỏ hơn 128 GB không bị hạ trần so với trước: máy 96 GB / 64 GB vẫn bán tới RAM thật còn trống − phần của Windows − 1 (91,9 / 59,9 GB)",
+   caps_ns(95.9, 95.9)["win_caps"]([])[2] == 91.9 and caps_ns(63.9, 63.9)["win_caps"]([])[2] == 59.9
+   and caps_ns(95.9, 95.9, auto=False)["win_caps"]([])[2] == 91.9, (caps_ns(95.9, 95.9)["win_caps"]([]), caps_ns(63.9, 63.9)["win_caps"]([])))
+ck("máy 160 GB còn trống nhiều → sức chứa lên 140 GB (trước: 112 GB)", caps_ns(159.9, 150.0)["win_caps"](ST)[2] == 140.0 and caps_ns(159.9, 150.0, auto=False)["win_caps"](ST)[2] == 112.0,
+   caps_ns(159.9, 150.0)["win_caps"](ST))
+ck("trần chỉ là mức chặn trên: RAM thật còn trống ít thì vẫn chỉ nhận theo RAM thật (40 đã cấp + 24 trống − 3 − 1 = 60 GB)", caps_ns(159.9, 24.0)["win_caps"](ST)[2] == 60.0, caps_ns(159.9, 24.0)["win_caps"](ST))
+ck("admin tự ghi CAP_RAM=<số> → dùng đúng số đó (kể cả 0 = bỏ trần)", caps_ns(159.9, 150.0, auto=False, cap=128.0)["cap_ram"]() == 128.0
+   and caps_ns(159.9, 150.0, auto=False, cap=128.0)["win_caps"](ST)[2] == 128.0 and caps_ns(159.9, 150.0, auto=False, cap=0.0)["win_caps"](ST)[2] == 40 + 150.0 - 3 - 1)
+ck("không đọc được RAM thật → giữ mức 112 GB", caps_ns(0, 0)["cap_ram"]() == 112.0 and caps_ns(0, 0)["cap_ram"](0) == 112.0)
+ck("cloudphoned 30/11b: CAP_RAM không ghi trong cloudphone.conf mới tự tính · báo web metrics.ram_rule · dòng khởi động ghi trần đang dùng",
+   'CAP_RAM_AUTO = str(CFG.get("CAP_RAM", "") or "").strip() == ""' in CPD and 'metrics["ram_rule"] = [round(cap_ram(), 1), CAP_RAM_PCT if CAP_RAM_AUTO else 0]' in CPD
+   and "{cap_ram():g}GB RAM" in CPD and 'CPD_VER = "30/11b"' in CPD and "cap_r = cap_ram(t_r)" in CPD)
+ck("sua-tat-ca 30/11b: dòng kiểm 'đã cấp … (trần …)' cũng tính trần theo RAM thật khi không đặt CAP_RAM", 'if not str(c.get("CAP_RAM") or "").strip():' in SUA
+   and "TotalPhysicalMemory / 1GB" in SUA and sua.VER == "30/11b")
 
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)

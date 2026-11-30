@@ -177,10 +177,10 @@ G["WIN"] = True
 # ============================================================== 3
 print("3. cloudphoned · sức chứa THẬT (RAM chính + mọi CPU) tách khỏi lý do ngừng nhận")
 H = {"MEMU_MAX_RAM": 16.0, "MEMU_MAX_CPU": 32.0, "WIN_RESERVE": 3.0, "CPU_OVER": 1.8, "CAP_CPU": 100.0, "CPU_SELL_X": 2.0, "CPU_KEEP": 4.0,
-     "WIN_VCPU_OVER": 1.8, "CAP_RAM": 112.0, "RAM_BUSY": 98, "CPU_BUSY": 85, "MEMU_MAX_VMS": 0,
+     "WIN_VCPU_OVER": 1.8, "CAP_RAM": 112.0, "CAP_RAM_AUTO": False, "CAP_RAM_PCT": 87.5, "RAM_BUSY": 98, "CPU_BUSY": 85, "MEMU_MAX_VMS": 0,
      "meminfo": lambda: (127.9, 85.2), "cpu_threads": lambda: 72, "sleep_reserve": lambda st: (0.0, 0.0, 0),
      "cpu_avg5": lambda: 7.6, "cpu_hot5": lambda: None, "CPU_HOT": 95.0, "disk_full": lambda: False, "gpu_busy": lambda: "gpu"}
-pick(CPM, ("caps_stop", "win_caps"), H, "cloudphoned.py")
+pick(CPM, ("caps_stop", "cap_ram", "win_caps"), H, "cloudphoned.py")
 ST = [{"name": "cp_%d" % i, "ram": r, "cpu": c} for i, (r, c) in enumerate([(6, 4), (6, 4), (4, 3), (4, 4), (4, 4), (4, 4), (5, 3), (4, 3), (4, 2)])]
 a_r, a_c = sum(p["ram"] for p in ST), sum(p["cpu"] for p in ST)
 full = H["win_caps"](ST, full=True)
@@ -233,7 +233,7 @@ HB.update({"json": json, "os": os, "time": _tm, "subprocess": types.SimpleNamesp
            "now": lambda: __import__("datetime").datetime.now(), "BASE": "https://phone99.cloudblue.vn", "PRIMARY": False, "CPU_BUSY": 85,
            "win_cpu_info": lambda force=False: {"threads": 72, "groups": 2, "sockets": 2, "cores": 36, "name": "Intel(R) Xeon(R) CPU E5-2686 v4 @ 2.30GHz", "pk": []},
            "_CPU": {"sock": [5.1, 8.4], "grp": [5.1, 8.4]}, "win_swap": lambda: (0.5, 24.0), "cpu_temp": lambda: None})
-pick(CPM, ("caps_stop", "win_caps", "heartbeat"), HB, "cloudphoned.py")    # chép lại để dùng đồ giả của HB
+pick(CPM, ("caps_stop", "cap_ram", "win_caps", "heartbeat"), HB, "cloudphoned.py")    # chép lại để dùng đồ giả của HB
 buf = io.StringIO()
 with contextlib.redirect_stdout(buf): HB["heartbeat"]()
 body = next((b for m, p, b in POST if m == "POST" and p == "cloud_nodes"), None)
@@ -260,8 +260,8 @@ with contextlib.redirect_stdout(io.StringIO()): HB["heartbeat"]()
 b3 = next((b for m, p, b in POST if m == "POST" and p == "cloud_nodes"), {})
 ck("hết lý do → stop [] · bán tới sức chứa thật (100 nhân · 112 GB)", b3.get("metrics", {}).get("stop") == [] and b3.get("cap_cpu") == 100.0 and b3.get("cap_ram") == 112.0,
    (b3.get("metrics", {}).get("stop"), b3.get("cap_cpu"), b3.get("cap_ram")))
-ck("dòng khởi động: 28/11h + in số CPU · luồng · RAM chính", 'print(f"cloudphoned bản 30/11a chạy' in CPD and 'CPU (28/11h): {ci[\'sockets\'] or \'?\'} CPU · {ci[\'threads\']} luồng' in CPD
-   and 'CPD_VER = "30/11a"' in CPD)
+ck("dòng khởi động: 28/11h + in số CPU · luồng · RAM chính", 'print(f"cloudphoned bản 30/11b chạy' in CPD and 'CPU (28/11h): {ci[\'sockets\'] or \'?\'} CPU · {ci[\'threads\']} luồng' in CPD
+   and 'CPD_VER = "30/11b"' in CPD)
 ck("mọi chỗ tính sức chứa dùng cpu_threads() (không còn os.cpu_count() riêng 1 nhóm)", CPD.count("cpu_t = cpu_threads()") == 3 and "cpu_t = os.cpu_count()" not in CPD)
 
 # ============================================================== 5
@@ -282,8 +282,8 @@ ck("không đọc được từng nhóm → cách cũ (GetSystemTimes), lỗi �
 fw.ex_ok = True
 ck("phonectl PCTL_SUB 28/11h", 'PCTL_SUB = "28/11h"' in PCS)
 ck("sua-tat-ca VER 28/11h + tải cloudphoned / phonectl 28/11h + chờ dòng khởi động 28/11h",
-   re.search(r'^VER = "30/11a"$', SUA, re.M) and '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 30/11a", "cloudphoned")' in SUA
-   and '("windows/phonectl.py", "phonectl.py", \'PCTL_SUB = "28/11h"\', None)' in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 30/11a"' in SUA)
+   re.search(r'^VER = "30/11b"$', SUA, re.M) and '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 30/11b", "cloudphoned")' in SUA
+   and '("windows/phonectl.py", "phonectl.py", \'PCTL_SUB = "28/11h"\', None)' in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 30/11b"' in SUA)
 
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)
