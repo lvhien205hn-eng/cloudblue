@@ -1,6 +1,12 @@
 # -*- coding: utf-8 -*-
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        30/11a — 🛰 VPS TRUNG CHUYỂN NỘI ĐỊA TỰ CÀI (SQL v73): file MỚI vnrelay.py — máy chủ đã cài tay (frp\frpc.toml + RELAY_WSS) chép
+#                 cấu hình lên bảng riêng cloud_relay (chỉ khoá máy chủ đọc được), các máy chủ khác + máy chủ MỚI tự tải frpc đúng bản đó
+#                 (đối chiếu SHA-256), ghi frpc.toml, tạo tác vụ CloudBlue-FRP, thử đường thông rồi mới ghi RELAY_WSS / RELAY_DIRECT.
+#                 cloudphoned 30/11a gọi lại 30 phút / lần (admin đổi mã FRP / tắt trên web → tự theo; frpc chết → bật lại; VPS hỏng →
+#                 tạm về đường cũ) + báo web. bluestream 30/11a (gồm bản 29/11a: nhận khách đi qua VPS) tự đọc lại RELAY_* khi
+#                 cloudphone.conf đổi — không phải bật lại phát hình. Bước 3d của lệnh này gọi vnrelay.py ngay.
 #        28/11h — 🖥 CPU ĐỦ CẢ 2 CPU + RAM CHÍNH: cloudphoned 28/11h đếm luồng mọi nhóm CPU (máy 2 CPU > 64 luồng Windows chia 2 nhóm) + đo
 #                 % CPU từng nhóm rồi cộng (cách cũ có thể chỉ thấy 1 CPU), báo web số CPU · luồng · % từng CPU · RAM ảo (chỉ để xem);
 #                 sức chứa báo web theo RAM chính + luồng mọi CPU, không còn kéo về "đã cấp" khi ngừng nhận vì card kẹt xung / ổ đầy
@@ -235,7 +241,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "28/11h"
+VER = "30/11a"
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
 PHONECTL = os.path.join(B, "phonectl.py")
@@ -253,14 +259,15 @@ RUN = {"changed": [], "p_upd": [], "p_rst": [], "probs": [], "done": False}
 ENV = dict(os.environ, PATH=os.path.join(B, "platform-tools") + os.pathsep + os.environ.get("PATH", ""), PYTHONIOENCODING="utf-8",
            PYTHONUTF8="1", ADB_LOCAL_TRANSPORT_MAX_PORT="5553")
 # (đường dẫn trên GitHub, tên file trên máy chủ, dấu chắc chắn của bản mới, dịch vụ)
-FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 28/11h", "cloudphoned"),
-         ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "28/11f"', "bluestream"),
+FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 30/11a", "cloudphoned"),
+         ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "30/11a"', "bluestream"),
+         ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "30/11a"', None),               # file MỚI (VPS trung chuyển nội địa) — xem NEW_WITH
          ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "22/11b"', "bluestream"),      # file MỚI của bluestream (trạm máy PC) — xem NEW_WITH
          ("windows/panel.py", "panel.py", "May khong co Windows Defender", "panel"),
          ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "28/11h"', None),
          ("cpapi.py", "cpapi.py", "cpapi bản 28/11f", "cpapi")]
-NEW_WITH = {"pcrelay.py": "bluestream.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
-MARK_RUN = {"cloudphoned": "cloudphoned bản 28/11h", "bluestream": "bản 28/11f: tải tệp an toàn trên Windows cũ", "cpapi": "cpapi bản 28/11f"}   # dòng khởi động của bản mới (trong nhật ký)
+NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
+MARK_RUN = {"cloudphoned": "cloudphoned bản 30/11a", "bluestream": "bản 30/11a: VPS trung chuyển nội địa", "cpapi": "cpapi bản 28/11f"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}
 SVC_VN = {"cloudphoned": "nhận đơn (cloudphoned)", "bluestream": "phát hình (bluestream)", "cpapi": "công cụ máy (cpapi)"}
@@ -616,7 +623,7 @@ def restart_services(changed, done_new=()):
         if ok:
             say(f"   ✓ {SVC_VN[svc]}: bản mới đã chạy sau {time.time() - t0:.0f} giây")
             if svc == "bluestream":                         # 21/11a: nói rõ trạm máy PC bật hay tắt (dòng khởi động của bluestream)
-                ln = next((x for x in reversed(log_new(svc, since).splitlines()) if MARK_RUN[svc] in x), "")
+                ln = next((x for x in reversed(log_new(svc, since).splitlines()) if "trạm trung chuyển máy PC" in x), "")
                 if " TẮT (" in ln: say("     ⚠ trạm máy PC cho thuê đang TẮT:" + ln.split(" TẮT", 1)[1][:160] + " — phần máy điện thoại vẫn chạy bình thường")
                 elif " BẬT" in ln: say("     ✓ trạm máy PC cho thuê: BẬT (máy PC thuê nối vào cổng phát hình của máy chủ này)")
         elif newp: say(f"   ✓ {SVC_VN[svc]}: đã chạy lại (pid {newp[0]}) — chưa thấy dòng khởi động trong nhật ký, xem lại sau 1 phút")
@@ -1848,6 +1855,20 @@ def hw_report(c):
     RUN["inv"] = inv
     return probs
 
+RELAY = {"line": ""}
+
+def relay_step(c):
+    """30/11a · 3d. VPS trung chuyển nội địa: gọi vnrelay.py (máy chủ đã cài tay → chép cấu hình lên web · máy chủ chưa có → tự cài frpc +
+       ghi RELAY_WSS / RELAY_DIRECT · admin tắt trên web → tắt). Lỗi ở bước này KHÔNG tính là cập nhật hỏng (đường cũ vẫn chạy)."""
+    say("3d/6 VPS trung chuyển nội địa (đường trong nước cho web / iPhone)")
+    fp = os.path.join(B, "vnrelay.py")
+    if not os.path.isfile(fp): say("   - máy chủ này chưa có vnrelay.py — bỏ qua"); return
+    rc, out = run2([sys.executable, "-u", fp] + (["--chi-kiem"] if ONLY_CHECK else []), 600)
+    lines = [l.strip() for l in (out or "").splitlines() if l.strip()]
+    for l in lines[-12:]: say("   " + l)
+    if rc != 0 and not lines: say("   ⚠ vnrelay.py không chạy được (mã %s) — đường cũ vẫn chạy bình thường" % rc)
+    RELAY["line"] = next((l for l in reversed(lines) if "VPS trung chuyển:" in l), "")
+
 def tune_line():
     """1 dòng cho TÓM TẮT."""
     T, I = RUN.get("tune") or {}, RUN.get("inv") or {}
@@ -1884,6 +1905,8 @@ def main():
     except Exception as e_: say(f"   (tối ưu như ISO lỗi: {e_})")
     try: probs += hw_report(c)                              # 27/11j: phần mềm trên máy (so với máy ISO) + card kẹt xung nghỉ
     except Exception as e_: say(f"   (đọc phần mềm / card lỗi: {e_})")
+    try: relay_step(c)                                      # 30/11a: VPS trung chuyển nội địa (sau 3b: thư mục CloudBlue đã nằm trong ngoại lệ Defender)
+    except Exception as e_: say(f"   (VPS trung chuyển lỗi: {type(e_).__name__})")
     e = ensure_running(c)
     if e and e != "LAUNCHED": probs.append(e)
     probs += check_net(c)
@@ -1934,6 +1957,7 @@ def main():
     if changed: say("   ✓ đã cập nhật: " + ", ".join(sorted(set(changed))))
     if "panel" in changed: say("   (bảng CloudBlue bản mới chạy từ lần mở bảng / khởi động lại Windows kế tiếp — KHÔNG cần đóng bảng bây giờ)")
     for ln in tune_line(): say("   " + ln)
+    if RELAY["line"]: say("   🛰 " + RELAY["line"].lstrip("✓✗=-· "))
     if DON.get("deleted"): say(f"   ✓ đã xoá hẳn {DON['deleted']} máy khách đã huỷ còn sót (nhả ổ đĩa)")
     if disks: say("   ổ đĩa: " + " · ".join(f"{d} còn {fr:.0f}GB / {tot:.0f}GB" for d, fr, tot in disks))
     if si.get("boot_par"):
