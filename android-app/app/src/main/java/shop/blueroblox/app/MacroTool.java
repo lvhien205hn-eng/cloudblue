@@ -12,6 +12,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -314,7 +315,7 @@ final class MacroTool {
                 final List<String> ids = new ArrayList<>(srvIds);
                 new Thread(() -> {
                     for (String pid : ids) {
-                        try { Api.cpAt(host.apiBase(pid), "POST", pid + "/macro", new JSONObject().put("do", act)); } catch (Exception ignored) { }
+                        try { Api.cpAt(resolveBase(pid), "POST", pid + "/macro", new JSONObject().put("do", act)); } catch (Exception ignored) { }
                     }
                 }).start();
             } else {
@@ -363,7 +364,7 @@ final class MacroTool {
                 final List<String> ids = new ArrayList<>(srvIds);
                 new Thread(() -> {
                     for (String pid : ids) {
-                        try { Api.cpAt(host.apiBase(pid), "POST", pid + "/macro", new JSONObject().put("do", "stop")); } catch (Exception ignored) { }
+                        try { Api.cpAt(resolveBase(pid), "POST", pid + "/macro", new JSONObject().put("do", "stop")); } catch (Exception ignored) { }
                     }
                 }).start();
             }
@@ -403,26 +404,107 @@ final class MacroTool {
         }).start();
     }
 
+    private final java.util.Map<String, String> srvBases = new java.util.HashMap<>();
+
+    private String resolveBase(String pid) {
+        String b = host.apiBase(pid);
+        if (b != null && !b.isEmpty()) return b;
+        b = srvBases.get(pid);
+        if (b != null && !b.isEmpty()) return b;
+        try {
+            Object o = Api.rpc("cloudphone_endpoint", new JSONObject().put("p_id", pid));
+            if (o instanceof JSONObject) {
+                JSONObject st = ((JSONObject) o).optJSONObject("stream");
+                String a = st == null ? "" : st.optString("api", "");
+                if (a.startsWith("https://")) { srvBases.put(pid, a); return a; }
+            }
+        } catch (Exception ignored) { }
+        return "";
+    }
+
     private void startPlay(final JSONObject item) {
         JSONArray evs = item.optJSONArray("ev");
         if (evs == null || evs.length() == 0) {
             host.toast(Ui.L("Kịch bản trống.", "Empty script."));
             return;
         }
+        new Thread(() -> {
+            final List<String[]> activeList = new ArrayList<>();
+            try {
+                JSONArray all = Api.phones();
+                if (all != null) {
+                    for (int i = 0; i < all.length(); i++) {
+                        JSONObject p = all.optJSONObject(i);
+                        if (p != null && "active".equals(p.optString("status"))) {
+                            activeList.add(new String[]{p.optString("id"), p.optString("name", "Cloud Phone")});
+                        }
+                    }
+                }
+            } catch (Exception ignored) { }
+            h.post(() -> {
+                if (activeList.size() > 1) showPickPhonesSheet(item, activeList);
+                else runOnPhoneIds(item, host.targetIds());
+            });
+        }).start();
+    }
+
+    private void showPickPhonesSheet(final JSONObject item, final List<String[]> phones) {
+        LinearLayout body = Ui.col(ctx, 8);
+        final Set<String> curSet = new HashSet<>(host.targetIds() != null ? host.targetIds() : new ArrayList<>());
+        final List<CheckBox> boxes = new ArrayList<>();
+
+        final CheckBox cbAll = new CheckBox(ctx);
+        cbAll.setText(Ui.L("Chọn tất cả (" + phones.size() + " máy)", "Select all (" + phones.size() + ")"));
+        cbAll.setTextColor(Ui.FG);
+        body.addView(cbAll, Ui.fill());
+
+        LinearLayout col = Ui.col(ctx, 4);
+        for (String[] p : phones) {
+            CheckBox cb = new CheckBox(ctx);
+            boolean isCur = curSet.contains(p[0]);
+            cb.setText(p[1] + (isCur ? Ui.L(" (đang mở)", " (current)") : ""));
+            cb.setTextColor(Ui.FG);
+            cb.setChecked(isCur);
+            cb.setTag(p[0]);
+            boxes.add(cb);
+            col.addView(cb, Ui.fill());
+        }
+        cbAll.setOnCheckedChangeListener((b, ch) -> { for (CheckBox x : boxes) x.setChecked(ch); });
+
+        ScrollView sv = new ScrollView(ctx);
+        sv.addView(col);
+        body.addView(sv, new LinearLayout.LayoutParams(-1, Ui.dp(240)));
+
+        final Dialog[] d = new Dialog[1];
+        Button go = Ui.button(ctx, "▶ " + Ui.L("Vận hành ngay (24/7)", "Run now (24/7)"), 0);
+        go.setOnClickListener(v -> {
+            List<String> chosen = new ArrayList<>();
+            for (CheckBox x : boxes) if (x.isChecked()) chosen.add((String) x.getTag());
+            if (chosen.isEmpty()) { host.toast(Ui.L("Hãy chọn ít nhất 1 máy.", "Select at least 1 phone.")); return; }
+            if (d[0] != null) d[0].dismiss();
+            runOnPhoneIds(item, chosen);
+        });
+        body.addView(go, Ui.fill());
+        d[0] = Ui.sheet(ctx, "▶ " + Ui.L("Chọn máy chạy chung Auto click", "Choose phones to run"), body);
+        d[0].show();
+    }
+
+    private void runOnPhoneIds(final JSONObject item, final List<String> ids) {
+        final JSONArray evs = item.optJSONArray("ev");
         stopAll(true);
-        final List<String> ids = host.targetIds();
         if (ids != null && !ids.isEmpty()) {
             new Thread(() -> {
                 int okCount = 0;
                 List<String> started = new ArrayList<>();
                 for (String pid : ids) {
                     try {
+                        String base = resolveBase(pid);
                         JSONObject body = new JSONObject();
                         body.put("do", "start");
                         body.put("name", item.optString("name", "Auto click"));
                         body.put("ev", evs);
                         body.put("cfg", item.optJSONObject("cfg") != null ? item.optJSONObject("cfg") : defCfg());
-                        JSONObject r = Api.cpAt(host.apiBase(pid), "POST", pid + "/macro", body);
+                        JSONObject r = Api.cpAt(base, "POST", pid + "/macro", body);
                         if (r != null && r.optBoolean("ok", false)) { okCount++; started.add(pid); }
                     } catch (Exception ignored) { }
                 }

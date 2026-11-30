@@ -45,6 +45,7 @@ class MacroController:
         self._play_run = 0
         self._play_loop = 0
         self._srv_play = False
+        self._srv_pids = []
         self._play_down = set()
         self._img_run = 0
         self._img_draft = None
@@ -282,7 +283,8 @@ class MacroController:
                 self.paused = not self.paused
                 if self._srv_play:
                     act = "pause" if self.paused else "resume"
-                    threading.Thread(target=lambda: self._cp_macro("POST", {"do": act}), daemon=True).start()
+                    pids = list(self._srv_pids) or [getattr(self.p, "pid", None)]
+                    threading.Thread(target=lambda: [self._cp_macro("POST", {"do": act}, pid=x) for x in pids], daemon=True).start()
                 elif self.paused:
                     self._release_held()
         self._post()
@@ -318,7 +320,8 @@ class MacroController:
             else:
                 if was == "play":
                     if self._srv_play and not silent:
-                        threading.Thread(target=lambda: self._cp_macro("POST", {"do": "stop"}), daemon=True).start()
+                        pids = list(self._srv_pids) or [getattr(self.p, "pid", None)]
+                        threading.Thread(target=lambda: [self._cp_macro("POST", {"do": "stop"}, pid=x) for x in pids], daemon=True).start()
                     if not self._srv_play:
                         self._release_held()
                 self._srv_play = False
@@ -332,10 +335,13 @@ class MacroController:
         if reopen:
             self.open_dialog(start_tab=0)
 
-    def _cp_macro(self, method, body=None):
+    def _cp_macro(self, method, body=None, pid=None):
         try:
             if getattr(self.p, "pc", False): return None
-            return self.p._cp().json(method, "macro", body, timeout=12)
+            cp_cur = self.p._cp()
+            if not pid or pid == getattr(self.p, "pid", None):
+                return cp_cur.json(method, "macro", body, timeout=12)
+            return type(cp_cur)(self.p.auth, pid).json(method, "macro", body, timeout=12)
         except Exception:
             return None
 
@@ -356,22 +362,28 @@ class MacroController:
                     self._say("Auto click 24/7 trên máy chủ đã hoàn tất.", 3)
                     break
 
-    def play_start(self, mid):
+    def play_start(self, mid, pids=None):
         m = next((x for x in self.macros if x.get("id") == mid), None)
         if not m or not m.get("ev"):
             self._say("Kịch bản trống.", 2)
             return
         self.stop_all(silent=True)
-        r = self._cp_macro("POST", {"do": "start", "name": m.get("name", ""), "ev": m.get("ev"), "cfg": {**_def_cfg(), **(m.get("cfg") or {})}})
-        if isinstance(r, dict) and r.get("ok"):
+        targets = pids if pids else [getattr(self.p, "pid", None)]
+        body = {"do": "start", "name": m.get("name", ""), "ev": m.get("ev"), "cfg": {**_def_cfg(), **(m.get("cfg") or {})}}
+        started = []
+        for x in targets:
+            r = self._cp_macro("POST", body, pid=x)
+            if isinstance(r, dict) and r.get("ok"):
+                started.append(x)
+        if started:
             with self.lock:
-                self.mode = "play"; self._srv_play = True; self.paused = False; self._play_loop = int(r.get("loop") or 1); rid = self._play_run
+                self.mode = "play"; self._srv_play = True; self._srv_pids = started; self.paused = False; self._play_loop = 1; rid = self._play_run
             self._post()
-            self._say("Đã bật chạy ngầm 24/7 trên máy chủ — thoát app máy vẫn tự click!", 3.5)
+            self._say(f"Đã bật chạy ngầm 24/7 trên {len(started)} máy — thoát app máy vẫn tự click!", 3.5)
             threading.Thread(target=self._srv_poll_worker, args=(rid,), daemon=True).start()
             return
         with self.lock:
-            self.mode = "play"; self._srv_play = False; self.paused = False; self._play_loop = 1; rid = self._play_run
+            self.mode = "play"; self._srv_play = False; self._srv_pids = []; self.paused = False; self._play_loop = 1; rid = self._play_run
         self._post()
         threading.Thread(target=self._play_worker, args=(rid, mid), daemon=True).start()
 
@@ -635,8 +647,38 @@ class MacroController:
                 tk.Label(left, text=f"{m.get('dur', 0) / 1000:.1f}s · {len(m.get('ev') or [])} bước · {_cfg_desc(m.get('cfg'))}", bg=CARD, fg=DIM, font=("Segoe UI", 8), anchor="w").pack(fill="x")
 
                 def _run(mid=m["id"]):
+                    phones = []
+                    try:
+                        if not getattr(self.p, "pc", False) and getattr(self.p, "auth", None):
+                            rows = self.p.auth.rest("cloud_phones?status=eq.active&order=created_at.asc&select=id,name") or []
+                            phones = [(x["id"], x.get("name") or "Cloud Phone") for x in rows if isinstance(x, dict) and x.get("id")]
+                    except Exception:
+                        phones = []
+                    if len(phones) > 1:
+                        pw = tk.Toplevel(root)
+                        pw.title("Chọn máy chạy chung 24/7")
+                        pw.configure(bg=BG)
+                        pw.geometry("340x320")
+                        pw.attributes("-topmost", True)
+                        v_all = tk.BooleanVar(value=False)
+                        vars_map = []
+                        def tog_all():
+                            for _, v in vars_map: v.set(v_all.get())
+                        tk.Checkbutton(pw, text=f"Chọn tất cả ({len(phones)} máy)", variable=v_all, command=tog_all, bg=BG, fg=FG, selectcolor=CARD, activebackground=BG, activeforeground=FG, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=14, pady=(10, 4))
+                        cur_pid = getattr(self.p, "pid", None)
+                        for pid_, pnm_ in phones:
+                            vv = tk.BooleanVar(value=(pid_ == cur_pid))
+                            vars_map.append((pid_, vv))
+                            tk.Checkbutton(pw, text=pnm_ + (" (đang mở)" if pid_ == cur_pid else ""), variable=vv, bg=BG, fg=FG, selectcolor=CARD, activebackground=BG, activeforeground=FG).pack(anchor="w", padx=20, pady=2)
+                        def go_pick():
+                            sel = [pid_ for pid_, vv in vars_map if vv.get()]
+                            if not sel: return messagebox.showwarning("Chọn máy", "Hãy chọn ít nhất 1 máy.", parent=pw)
+                            pw.destroy(); close()
+                            threading.Thread(target=self.play_start, args=(mid, sel), daemon=True).start()
+                        tk.Button(pw, text="▶ Vận hành ngay (24/7)", bg=ACC, fg="#fff", relief="flat", pady=8, font=("Segoe UI", 10, "bold"), command=go_pick).pack(fill="x", padx=14, pady=12)
+                        return
                     close()
-                    self.play_start(mid)
+                    threading.Thread(target=self.play_start, args=(mid,), daemon=True).start()
 
                 def _ren(mm=m):
                     nn = simpledialog.askstring("Đổi tên", "Tên kịch bản mới:", initialvalue=mm.get("name", ""), parent=root)

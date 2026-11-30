@@ -540,6 +540,12 @@ body.pcpad #pc-cur{display:block}
         <label class="mcr"><span style="flex:1">Tốc độ thi hành</span><select id="mc-spd"><option value="0.5">0.5x (chậm)</option><option value="1" selected>1x (chuẩn)</option><option value="1.5">1.5x</option><option value="2">2x (nhanh)</option><option value="3">3x (rất nhanh)</option></select></label>
         <div class="acts" style="margin-top:10px"><button class="btn" type="button" data-a="mccfgsave" style="flex:1">Lưu cài đặt</button></div>
       </div>
+      <div class="mcbox" id="mc-pick" hidden>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><b style="font-size:14px">Chọn máy chạy chung 24/7</b><button class="lnk" type="button" data-a="mcpickx">Đóng</button></div>
+        <label class="mcr" style="border-bottom:1px solid var(--line);margin-bottom:4px"><input type="checkbox" id="mc-pall" style="width:17px;height:17px;accent-color:#0b5fff"><b style="flex:1">Chọn tất cả</b></label>
+        <div id="mc-plist" style="max-height:190px;overflow:auto"></div>
+        <div class="acts" style="margin-top:10px"><button class="btn" type="button" data-a="mcpickgo" id="mc-pgo" style="flex:1">▶ Vận hành ngay</button></div>
+      </div>
     </div>
     <div id="mc-p2" hidden>
       <div class="acts" style="margin-top:0;margin-bottom:10px">
@@ -627,7 +633,7 @@ body.pcpad #pc-cur{display:block}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.3";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.4";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -1965,6 +1971,8 @@ document.addEventListener("click", e => {
     case "mcimport": return MC.importAll();
     case "mccfgx": $("mc-cfg").hidden = true; return;
     case "mccfgsave": return MC.cfgSave();
+    case "mcpickx": $("mc-pick").hidden = true; return;
+    case "mcpickgo": return MC.pickGo();
     case "mcimgpick": return MC.imgPickStart();
     case "mcimgrun": return MC.imgToggle();
     case "mcimgcx": $("mc-img-ed").hidden = true; return;
@@ -2970,7 +2978,7 @@ const MC = (() => {
     mode: "",
     paused: false,
     recT0: 0, recPauseT: 0, recPauseSum: 0, recLastMove: {}, recEv: [],
-    playId: "", playLoop: 0, playStartWall: 0, playTimer: 0, playDown: new Set(), playIdx: 0, playRunId: 0, srvPlay: false, srvName: "", srvPoll: 0,
+    playId: "", playLoop: 0, playStartWall: 0, playTimer: 0, playDown: new Set(), playIdx: 0, playRunId: 0, srvPlay: false, srvName: "", srvPoll: 0, srvTargets: [], pickMacroId: "",
     cfgId: "",
     imgTimer: 0, imgDraft: null, imgCool: {},
     tickTimer: 0
@@ -3030,7 +3038,10 @@ const MC = (() => {
     }
     clearInterval(st.srvPoll); st.srvPoll = 0;
     if (was === "play") {
-      if (st.srvPlay && !silent && P.id) { api(P.id + "/macro", { json: { do: "stop" } }).catch(() => {}); }
+      if (st.srvPlay && !silent) {
+        const tgts = st.srvTargets.length ? st.srvTargets : (P.id ? [{ id: P.id, base: "" }] : []);
+        for (const t of tgts) apiAt(t.base, t.id + "/macro", { json: { do: "stop" } }).catch(() => {});
+      }
       if (!st.srvPlay) releaseHeld();
     }
     st.srvPlay = false; st.mode = ""; st.paused = false;
@@ -3048,7 +3059,8 @@ const MC = (() => {
     } else if (st.mode === "play") {
       st.paused = !st.paused;
       if (st.srvPlay && P.id) {
-        api(P.id + "/macro", { json: { do: st.paused ? "pause" : "resume" } }).catch(() => {});
+        const tgts = st.srvTargets.length ? st.srvTargets : (P.id ? [{ id: P.id, base: "" }] : []);
+        for (const t of tgts) apiAt(t.base, t.id + "/macro", { json: { do: st.paused ? "pause" : "resume" } }).catch(() => {});
       } else {
         if (st.paused) { clearTimeout(st.playTimer); releaseHeld(); }
         else stepPlay(st.playRunId);
@@ -3062,7 +3074,8 @@ const MC = (() => {
       const el = performance.now() - st.recT0 - st.recPauseSum - (st.paused ? performance.now() - st.recPauseT : 0);
       setBar(true, "rec", (st.paused ? "Tạm dừng ghi " : "Đang ghi ") + fmtT(el) + ` · ${st.recEv.length} bước`, true);
     } else if (st.mode === "play") {
-      const tag = st.srvPlay ? " (24/7) " : " ";
+      const cntT = st.srvPlay && st.srvTargets.length > 1 ? ` (${st.srvTargets.length} máy)` : "";
+      const tag = st.srvPlay ? ` 24/7${cntT} ` : " ";
       setBar(true, "play", (st.paused ? "Tạm dừng" + tag + "· lần " : "Đang chạy" + tag + "lần ") + st.playLoop, true);
     } else if (st.mode === "pick") {
       setBar(true, "img", "Chạm vào vị trí cần canh trên màn hình…", false);
@@ -3097,28 +3110,79 @@ const MC = (() => {
     } catch {}
   }
 
+  async function apiAt(base, path, opt) {
+    if (!base) return api(path, opt);
+    opt = opt || {};
+    const s = await session(); if (!s) throw new Error("Phiên đăng nhập hết hạn.");
+    const h = { Authorization: "Bearer " + s.access_token };
+    if (opt.json) h["Content-Type"] = "application/json";
+    const r = await fetch(base.replace(/\/$/, "") + "/cpapi/" + path, { method: opt.method || "POST", headers: h, body: opt.json ? JSON.stringify(opt.json) : opt.body });
+    let j = {}; try { j = await r.json(); } catch {}
+    if (!r.ok) throw new Error(j.error || ("Lỗi " + r.status));
+    return j;
+  }
+
+  async function runOnTargets(m, ids) {
+    if (st.mode) stopAll(true);
+    $("mcdlg").hidden = true;
+    const started = [];
+    const cfg = Object.assign(defCfg(), m.cfg || {});
+    await Promise.all(ids.map(async pid => {
+      try {
+        let base = (pid === P.id && P.ep && P.ep.stream && P.ep.stream.api) || "";
+        if (!base && sb) {
+          const { data } = await sb.rpc("cloudphone_endpoint", { p_id: pid });
+          base = (data && data.stream && data.stream.api) || "";
+        }
+        const r = await apiAt(base, pid + "/macro", { json: { do: "start", name: m.name, ev: m.ev, cfg } });
+        if (r && r.ok) started.push({ id: pid, base });
+      } catch {}
+    }));
+    if (started.length) {
+      st.mode = "play"; st.srvPlay = true; st.paused = false; st.playLoop = 1; st.srvName = m.name; st.srvTargets = started;
+      updateBar();
+      clearInterval(st.srvPoll); st.srvPoll = setInterval(pollSrv, 3000);
+      toast(`Đã bật chạy ngầm 24/7 trên ${started.length} máy — thoát web máy vẫn tự click!`);
+      return;
+    }
+    st.mode = "play"; st.srvPlay = false; st.srvTargets = []; st.paused = false;
+    st.playId = m.id; st.playLoop = 1; st.playStartWall = Date.now(); st.playIdx = 0;
+    const rid = ++st.playRunId;
+    updateBar();
+    stepPlay(rid);
+  }
+
   async function playStart(id) {
     const m = list.find(x => x.id === id);
     if (!m || !m.ev || !m.ev.length) return toast("Kịch bản trống.");
-    if (st.mode) stopAll(true);
-    $("mcdlg").hidden = true;
-    if (P.id && P.kind !== "pc") {
+    if (P.kind !== "pc" && sb) {
       try {
-        const r = await api(P.id + "/macro", { json: { do: "start", name: m.name, ev: m.ev, cfg: Object.assign(defCfg(), m.cfg || {}) } });
-        if (r && r.ok) {
-          st.mode = "play"; st.srvPlay = true; st.paused = false; st.playLoop = r.loop || 1; st.srvName = m.name;
-          updateBar();
-          clearInterval(st.srvPoll); st.srvPoll = setInterval(pollSrv, 3000);
-          toast("Đã bật chạy ngầm 24/7 trên máy chủ — thoát web máy vẫn tự click!");
+        const s = await session();
+        const uid = s && s.user && s.user.id;
+        const { data } = uid ? await sb.from("cloud_phones").select("id,name,status").eq("user_id", uid).eq("status", "active").order("created_at") : { data: [] };
+        if (Array.isArray(data) && data.length > 1) {
+          st.pickMacroId = id;
+          $("mc-cfg").hidden = true;
+          $("mc-plist").innerHTML = data.map(p =>
+            `<label class="mcr"><input type="checkbox" class="mc-pcb" value="${escH(p.id)}" ${p.id === P.id ? "checked" : ""} style="width:17px;height:17px;accent-color:#0b5fff"><span style="flex:1">${escH(p.name || "Cloud Phone")}${p.id === P.id ? " (đang mở)" : ""}</span></label>`
+          ).join("");
+          const pall = $("mc-pall");
+          pall.checked = false;
+          pall.onchange = () => { $("mc-plist").querySelectorAll(".mc-pcb").forEach(cb => cb.checked = pall.checked); };
+          $("mc-pick").hidden = false;
           return;
         }
       } catch {}
     }
-    st.mode = "play"; st.srvPlay = false; st.paused = false;
-    st.playId = id; st.playLoop = 1; st.playStartWall = Date.now(); st.playIdx = 0;
-    const rid = ++st.playRunId;
-    updateBar();
-    stepPlay(rid);
+    return runOnTargets(m, P.id ? [P.id] : []);
+  }
+
+  function pickGo() {
+    const m = list.find(x => x.id === st.pickMacroId); if (!m) return;
+    const ids = Array.from($("mc-plist").querySelectorAll(".mc-pcb:checked")).map(x => x.value);
+    if (!ids.length) return toast("Hãy chọn ít nhất 1 máy.");
+    $("mc-pick").hidden = true;
+    return runOnTargets(m, ids);
   }
 
   function stepPlay(rid) {
@@ -3395,7 +3459,7 @@ const MC = (() => {
   });
   window.addEventListener("beforeunload", () => stopAll(true));
   setTimeout(pollSrv, 2500);
-  return { open, tab, recStart, cfgSave, imgPickStart, imgSave, imgToggle, exportAll, importAll, stopAll, pollSrv };
+  return { open, tab, recStart, cfgSave, pickGo, imgPickStart, imgSave, imgToggle, exportAll, importAll, stopAll, pollSrv };
 })();
 
 boot();
