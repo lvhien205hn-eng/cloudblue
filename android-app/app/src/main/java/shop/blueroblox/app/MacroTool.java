@@ -931,7 +931,7 @@ final class MacroTool {
                     ImageView iv = new ImageView(ctx);
                     iv.setImageBitmap(bm);
                     iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                    prevRow.addView(iv, new LinearLayout.LayoutParams(Ui.dp(ctx, 54), Ui.dp(ctx, 54)));
+                    prevRow.addView(iv, new LinearLayout.LayoutParams(Ui.dp(54), Ui.dp(54)));
                 }
             } catch (Exception ignored) { }
         }
