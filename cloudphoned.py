@@ -1511,7 +1511,7 @@ def _bg_apps():
 # KHÁCH NHẤT — mọi máy chủ đọc cùng bảng nên cùng chọn 1 máy) tự cài (hỏi GitHub 15 phút / lần). Chạy ổn đủ thời gian chờ → các máy chủ
 # khác tự theo như trên. Bản thử hỏng (2 lần) → dừng ở đó, báo Telegram, các máy chủ khác KHÔNG cài bản đó.
 # Tắt cho mọi máy chủ: web admin (settings.data.node_update.auto = false) · tắt riêng máy chủ này: TU_CAP_NHAT=0 trong cloudphone.conf.
-CPD_VER = "28/11h"
+CPD_VER = "30/11a"
 SW_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 SW_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SW_TRIES_F = os.path.join(HOME, "logs", "cap-nhat-tu-dong.json")
@@ -1711,6 +1711,36 @@ def first_step(t_now, me_ver, rows, get=None, spawn=None):
 def _bg_follow():
     try: follow_step()
     except Exception as e: print("lỗi tự cập nhật:", e)
+
+# ---------------- 30/11a · VPS trung chuyển nội địa (vnrelay.py) ----------------
+# vnrelay.py tự cài / tự sửa đường qua VPS trong nước theo cấu hình ở bảng riêng cloud_relay (SQL v73): máy chủ mới tự có, admin đổi mã
+# FRP / tắt trên web → tự theo, frpc chết → bật lại. Ở đây chỉ GỌI file đó ~30 phút / lần (luồng riêng) và báo trạng thái lên web.
+# Tắt riêng máy chủ này: RELAY_AUTO=0 trong cloudphone.conf.
+RELAY_FILE = os.path.join(HOME, "vnrelay.py")
+RELAY_STATE_F = os.path.join(HOME, "logs", "relay.json")
+RELAY_LOG_F = os.path.join(HOME, "logs", "relay.log")
+RELAY_AUTO = (CFG.get("RELAY_AUTO", "1") or "1").strip() != "0"
+
+def relay_info(path=None):
+    """Trạng thái VPS trung chuyển của máy chủ này (vnrelay.py ghi logs/relay.json) → web (thẻ máy chủ). Chưa có gì → None."""
+    try:
+        with open(path or RELAY_STATE_F, encoding="utf-8") as f: d = json.load(f)
+    except Exception: return None
+    if not isinstance(d, dict) or not d.get("st"): return None
+    out = {k: d[k] for k in ("st", "n", "t", "ver", "parked") if d.get(k) is not None}
+    if d.get("msg"): out["msg"] = str(d["msg"])[:160]
+    return out
+
+def _bg_relay(run=None):
+    if not os.path.isfile(RELAY_FILE): return False
+    try:
+        os.makedirs(os.path.dirname(RELAY_LOG_F), exist_ok=True)
+        with open(RELAY_LOG_F, "wb") as lf:
+            (run or subprocess.run)([sys.executable, "-u", RELAY_FILE, "--tu-dong"], cwd=HOME, stdout=lf, stderr=subprocess.STDOUT,
+                                    stdin=subprocess.DEVNULL, timeout=600, creationflags=0x08000000 if WIN else 0)
+        return True
+    except Exception as e:
+        print("lỗi VPS trung chuyển:", type(e).__name__); return False
 
 # ---------------- Bảo trì ----------------
 _maint = {"t": 0, "on": False, "off_at": None}
@@ -2121,6 +2151,10 @@ def heartbeat():
     if gf: metrics.update(gpu_top=gf.get("top") or [], gpu_held=held, gpu_fair=gf.get("fair"), gpu_hog=gf.get("hog"), gpu_other=gf.get("other") or [])   # 27/11a: máy nào ăn card
     try: metrics["sw"] = sw_info()                      # 23/11f: bản đang chạy + lần cập nhật gần nhất (web: thẻ máy chủ · máy chủ khác: tự theo)
     except Exception as e: print("lỗi đọc sổ cập nhật:", e)
+    try:
+        _ri = relay_info()                                 # 30/11a: VPS trung chuyển nội địa (bật / lỗi / tắt) → web: thẻ máy chủ
+        if _ri: metrics["relay"] = _ri
+    except Exception: pass
     metrics["move"] = 1 if (MV_ON and mv_support()) else 0           # 27/11n: web chỉ cho chọn máy chủ đích đã có phần chuyển máy
     try:                                                # 28/11f: đồng hồ lệch (đã tự bù) · bản Windows (< 18362 = không có WGC → dễ lag) · điểm lag
         metrics["clock_off_s"] = round(clock_off()); metrics["lag_pen"] = lag_pen()
@@ -3118,7 +3152,7 @@ def _mv_loop():
 if __name__ == "__main__":
     try: sys.stdout.reconfigure(line_buffering=True)   # in log ngay để xem bằng journalctl
     except Exception: pass
-    print(f"cloudphoned bản 28/11h chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
+    print(f"cloudphoned bản 30/11a chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
           + (f" Đổi Android gặp máy chủ đầy → giữ đơn chờ chỗ trống tối đa {SW_WAIT_MIN:g} phút." if SW_WAIT_MIN > 0 else "")
           + " Khách đổi máy chủ (SQL v67) → máy mới không tạo lại ở máy chủ cũ."
           + (f" Đơn mới / đổi Android → máy chủ trống nhất nhận (nhường {PREFER_S:g} giây)." if PREFER_S > 0 else ""))
@@ -3205,6 +3239,8 @@ if __name__ == "__main__":
             bg_job("dondep", _bg_dondep)    #   máy chủ tắt được xoá ngay) rồi ~10 phút / lần (trước 30 phút): xoá hẳn máy web đã huỷ còn sót
         if WIN and FOLLOW_ON and n % 20 == 17:   # 23/11f · ~5 phút: máy chủ khác đã chạy ổn bản mới → tự cập nhật theo (luồng riêng)
             bg_job("follow", _bg_follow)
+        if WIN and RELAY_AUTO and (n == 12 or n % 120 == 72):   # 30/11a · ~3 phút sau khi bật rồi ~30 phút / lần: VPS trung chuyển (vnrelay.py)
+            bg_job("relay", _bg_relay)
         if n % 20 == 9:                     # 28/11f · ~5 phút: 🧹 tự dọn máy kẹt (SQL v71) + 💤 máy không mở N ngày + 🕒 đồng hồ lệch
             bg_job("clean", _bg_clean)
         alive_mark()                        # 28/11f: mốc "máy chủ còn chạy" (máy chủ tắt bao lâu thì không tính vào thời gian máy không dùng)
