@@ -64,6 +64,8 @@ public class MultiActivity extends Activity {
     private SharedPreferences pref;
     private LinearLayout topBar, navBar, note;
     private FrameLayout stage;
+    private MacroTool macro;
+    private final java.util.Set<String> noSync = new java.util.HashSet<>();
     private Board board;
     private Rail rail;
     private TextView title, sub, syncPill, modeBtn, noteText;
@@ -147,6 +149,14 @@ public class MultiActivity extends Activity {
         noteBtn.setOnClickListener(v -> { Runnable r = noteAct; if (r != null) r.run(); });
         note.addView(noteBtn, Ui.wrap());
         stage.addView(note, new FrameLayout.LayoutParams(-1, -1));
+        try {
+            String ns = getSharedPreferences("cb_multi_pref", MODE_PRIVATE).getString("nosync", "");
+            for (String s : ns.split(",")) if (!s.isEmpty()) noSync.add(s);
+        } catch (Exception ignored) { }
+        macro = new MacroTool(this, stage, new MacroTool.Host() {
+            @Override public java.util.List<StreamClient> targets() { return MultiActivity.this.targets(); }
+            @Override public void toast(String msg) { Ui.toast(MultiActivity.this, msg); }
+        });
         root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
 
         // Thanh dưới: nút Android gửi cho máy đang chọn — bật Đồng bộ thì gửi cho mọi máy
@@ -223,6 +233,7 @@ public class MultiActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (macro != null) macro.stopAll(true);
         dead = true;
         if (Build.VERSION.SDK_INT >= 33 && backCb != null)
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCb);
@@ -527,7 +538,7 @@ public class MultiActivity extends Activity {
 
     /** Cổng gửi của bộ đồng bộ: ô thứ i có đang vào phiên không + gửi 1 lệnh chạm vào phiên của ô đó. */
     private final Fan.Port port = new Fan.Port() {
-        @Override public boolean live(int i) { return i >= 0 && i < tiles.size() && tiles.get(i).live(); }
+        @Override public boolean live(int i) { return i >= 0 && i < tiles.size() && tiles.get(i).inSync && tiles.get(i).live(); }
         @Override public void touch(int i, int action, int pointer, float x, float y) {
             if (i < 0 || i >= tiles.size()) return;
             StreamClient c = tiles.get(i).client;
@@ -538,7 +549,7 @@ public class MultiActivity extends Activity {
     /** Các phiên nhận lệnh nút / phím / chữ: đồng bộ → mọi máy đang vào phiên · không → máy đang chọn. */
     private ArrayList<StreamClient> targets() {
         ArrayList<StreamClient> out = new ArrayList<>();
-        if (sync) { for (Tile t : tiles) if (t.live()) out.add(t.client); }
+        if (sync) { for (Tile t : tiles) if (t.inSync && t.live()) out.add(t.client); }
         else if (active < tiles.size() && tiles.get(active).live()) out.add(tiles.get(active).client);
         return out;
     }
@@ -612,6 +623,7 @@ public class MultiActivity extends Activity {
         final Dialog[] d = new Dialog[1];
         int w = (getResources().getDisplayMetrics().widthPixels - Ui.dp(64)) / 4;
         Object[][] items = {
+                {"⚡", Ui.L("Tự động click", "Auto click"), (Runnable) () -> { if (macro != null) macro.openSheet(); }},
                 {"🔊", Ui.L("Tăng âm", "Vol +"), (Runnable) () -> cmd("volup")},
                 {"🔉", Ui.L("Giảm âm", "Vol −"), (Runnable) () -> cmd("voldown")},
                 {"⏻", Ui.L("Tắt/mở màn", "Power"), (Runnable) () -> cmd("power")},
@@ -712,6 +724,8 @@ public class MultiActivity extends Activity {
         private Runnable veilAct;
         private String q = "", srvMsg = "";
         private int maxh = 0, fps = 0, kbps = 0;
+        boolean inSync = true;
+        private TextView syncBtn;
         private boolean halted = false, frame = false, shown = true;
 
         Tile(Context c, String phoneId, JSONObject p) {
@@ -730,7 +744,20 @@ public class MultiActivity extends Activity {
             label.setSingleLine(true);
             label.setEllipsize(TextUtils.TruncateAt.END);
             head.addView(label, Ui.weight(1));
-            alone = headBtn(c, "↗", Ui.L("Mở riêng máy này (đủ công cụ)", "Open this phone alone (all tools)"), v -> openAlone(index));
+            inSync = !noSync.contains(phoneId);
+            syncBtn = headBtn(c, inSync ? "🔗" : "⊘", Ui.L("Chọn / bỏ máy này khỏi đồng bộ", "Toggle sync for this phone"), v -> {
+                inSync = !inSync;
+                if (inSync) noSync.remove(id); else noSync.add(id);
+                StringBuilder sb = new StringBuilder();
+                for (String s : noSync) { if (sb.length() > 0) sb.append(','); sb.append(s); }
+                getSharedPreferences("cb_multi_pref", MODE_PRIVATE).edit().putString("nosync", sb.toString()).apply();
+                syncBtn.setText(inSync ? "🔗" : "⊘");
+                syncBtn.setAlpha(inSync ? 1f : 0.45f);
+                Ui.toast(MultiActivity.this, inSync ? Ui.L("Đã bật đồng bộ cho " + name, "Sync ON: " + name) : Ui.L("Đã bỏ " + name + " khỏi đồng bộ", "Sync OFF: " + name));
+            });
+            syncBtn.setAlpha(inSync ? 1f : 0.45f);
+            head.addView(syncBtn, new LayoutParams(Ui.dp(30), -1));
+                        alone = headBtn(c, "↗", Ui.L("Mở riêng máy này (đủ công cụ)", "Open this phone alone (all tools)"), v -> openAlone(index));
             head.addView(alone, new LayoutParams(Ui.dp(30), -1));
             zoom = headBtn(c, "⤢", "", v -> { if (focusMode) setFocusMode(false, index); else setFocusMode(true, index); });
             head.addView(zoom, new LayoutParams(Ui.dp(30), -1));
@@ -926,11 +953,12 @@ public class MultiActivity extends Activity {
 
         // ---- StreamView.Mirror: ô này vừa gửi 1 lệnh cho máy của nó → đang đồng bộ thì gửi y hệt sang các máy khác ----
         @Override public void touch(int action, int pointer, float nx, float ny) {
-            if (sync) fan.touch(port, tiles.size(), index, action, pointer, nx, ny);
+            if (macro != null) macro.onMirrorTouch(action, pointer, nx, ny);
+            if (sync && inSync) fan.touch(port, tiles.size(), index, action, pointer, nx, ny);
         }
 
         @Override public void scroll(float nx, float ny, int sh, int sv) {
-            if (!sync) return;
+            if (!sync || !inSync) return;
             for (Tile t : tiles) if (t != this && t.live()) t.client.scroll(nx, ny, sh, sv);
         }
 

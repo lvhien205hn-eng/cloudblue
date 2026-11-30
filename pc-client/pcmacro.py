@@ -71,6 +71,41 @@ class MacroController:
             os.replace(tmp, self.path)
         except Exception:
             pass
+        self._push_cloud()
+
+    def _push_cloud(self):
+        def job():
+            try:
+                auth = getattr(self.p, "auth", None)
+                if auth: auth.rpc("user_macros_save", {"p_data": {"v": 1, "macros": self.macros, "imgs": self.imgs}})
+            except Exception:
+                pass
+        threading.Thread(target=job, daemon=True).start()
+
+    def _pull_cloud(self):
+        try:
+            auth = getattr(self.p, "auth", None)
+            if not auth: return
+            d = auth.rpc("user_macros_get", {})
+            if not isinstance(d, dict): return
+            ch = False
+            if isinstance(d.get("macros"), list):
+                seen = {x.get("id") for x in self.macros}
+                for r in d["macros"]:
+                    if isinstance(r, dict) and r.get("id") and r["id"] not in seen:
+                        self.macros.append(r); seen.add(r["id"]); ch = True
+            if isinstance(d.get("imgs"), list):
+                seen_i = {x.get("id") for x in self.imgs}
+                for r in d["imgs"]:
+                    if isinstance(r, dict) and r.get("id") and r["id"] not in seen_i:
+                        self.imgs.append(r); seen_i.add(r["id"]); ch = True
+            if ch:
+                tmp = self.path + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump({"v": 1, "macros": self.macros, "imgs": self.imgs}, f, ensure_ascii=False, indent=2)
+                os.replace(tmp, self.path)
+        except Exception:
+            pass
 
     # ---------------- Giao tiếp với Pygame ----------------
     def ui_key(self):
@@ -419,6 +454,7 @@ class MacroController:
         threading.Thread(target=self._run_dialog, args=(start_tab,), daemon=True).start()
 
     def _run_dialog(self, start_tab=0):
+        self._pull_cloud()
         try:
             import tkinter as tk
             from tkinter import ttk, simpledialog, messagebox, filedialog

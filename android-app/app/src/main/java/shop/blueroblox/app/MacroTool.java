@@ -2,7 +2,6 @@ package shop.blueroblox.app;
 
 import android.app.Activity;
 import android.app.Dialog;
-import android.widget.Button;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.drawable.GradientDrawable;
@@ -12,6 +11,7 @@ import android.os.SystemClock;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -33,12 +33,14 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * 30/11 · ⚡ TỰ ĐỘNG CLICK (Ghi thao tác giống OSLink) cho app Android CloudBlue.
- * Định dạng JSON tương thích bản Web (play.html) và App PC (pcmacro.py).
+ * 30/11 v2 · ⚡ TỰ ĐỘNG CLICK (OSLink-style) cho App Android CloudBlue.
+ * - Sửa màu theo giao diện Sáng / Tối (Ui.PANEL2 / Ui.FG / Ui.MUTED).
+ * - Hỗ trợ chạy đơn (ControlActivity) & chạy đồng bộ nhiều máy (MultiActivity).
+ * - Tự đồng bộ kịch bản lên tài khoản Supabase (user_macros_get / user_macros_save — SQL v75) để dùng chung Web / PC / Android.
  */
 final class MacroTool {
     interface Host {
-        StreamClient client();
+        List<StreamClient> targets();
         void toast(String msg);
     }
 
@@ -51,11 +53,9 @@ final class MacroTool {
     private final SharedPreferences sp;
     private final List<JSONObject> list = new ArrayList<>();
 
-    // Thanh nổi trên đầu màn hình khi Đang ghi / Đang thi hành
     private LinearLayout bar;
     private TextView barDot, barTxt, barPause, barStop;
 
-    // Trạng thái: "" | "rec" | "play"
     private String mode = "";
     private boolean paused = false;
 
@@ -84,6 +84,7 @@ final class MacroTool {
         this.sp = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
         load();
         buildBar(stage);
+        pullCloud(null);
     }
 
     private void load() {
@@ -101,6 +102,52 @@ final class MacroTool {
         JSONArray a = new JSONArray();
         for (JSONObject o : list) a.put(o);
         sp.edit().putString(KEY_LIST, a.toString()).apply();
+        pushCloud(a);
+    }
+
+    private void pushCloud(final JSONArray snap) {
+        new Thread(() -> {
+            try {
+                JSONObject payload = new JSONObject();
+                payload.put("v", 1);
+                payload.put("macros", snap);
+                JSONObject args = new JSONObject();
+                args.put("p_data", payload);
+                Api.rpc("user_macros_save", args);
+            } catch (Exception ignored) { }
+        }).start();
+    }
+
+    private void pullCloud(final Runnable onUpdated) {
+        new Thread(() -> {
+            try {
+                Object res = Api.rpc("user_macros_get", new JSONObject());
+                if (!(res instanceof JSONObject)) return;
+                JSONArray remote = ((JSONObject) res).optJSONArray("macros");
+                if (remote == null || remote.length() == 0) return;
+                h.post(() -> {
+                    boolean changed = false;
+                    Set<String> seen = new HashSet<>();
+                    for (JSONObject o : list) seen.add(o.optString("id", ""));
+                    for (int i = 0; i < remote.length(); i++) {
+                        JSONObject r = remote.optJSONObject(i);
+                        if (r == null) continue;
+                        String rid = r.optString("id", "");
+                        if (!rid.isEmpty() && !seen.contains(rid)) {
+                            list.add(r);
+                            seen.add(rid);
+                            changed = true;
+                        }
+                    }
+                    if (changed) {
+                        JSONArray a = new JSONArray();
+                        for (JSONObject o : list) a.put(o);
+                        sp.edit().putString(KEY_LIST, a.toString()).apply();
+                        if (onUpdated != null) onUpdated.run();
+                    }
+                });
+            } catch (Exception ignored) { }
+        }).start();
     }
 
     private void buildBar(FrameLayout stage) {
@@ -134,36 +181,38 @@ final class MacroTool {
 
     private TextView makePillBtn(String t, int bgCol, int fgCol) {
         TextView tv = Ui.text(ctx, t, 12, fgCol, true);
-        tv.setPadding(Ui.dp(10), Ui.dp(4), Ui.dp(10), Ui.dp(4));
+        tv.setPadding(Ui.dp(10), Ui.dp(5), Ui.dp(10), Ui.dp(5));
         GradientDrawable d = new GradientDrawable();
         d.setColor(bgCol);
-        d.setCornerRadius(Ui.dp(14));
+        d.setCornerRadius(Ui.dp(10));
         tv.setBackground(d);
         return tv;
     }
 
-    /** Gắn vào StreamView.setMirror(...) để ghi nhận thao tác chạm của khách. */
+    void onMirrorTouch(int action, int pointer, float nx, float ny) {
+        if (!"rec".equals(mode) || paused) return;
+        if (pointer < 0 || pointer >= 10) return;
+        long t = Math.max(0, SystemClock.uptimeMillis() - recT0 - recPauseSum);
+        if (action == StreamClient.TOUCH_MOVE) {
+            if (t - recLastMove[pointer] < 25) return;
+            recLastMove[pointer] = t;
+        }
+        try {
+            JSONArray ev = new JSONArray();
+            ev.put(t);
+            ev.put(action);
+            ev.put(pointer);
+            ev.put(Math.round(clamp(nx) * 10000.0) / 10000.0);
+            ev.put(Math.round(clamp(ny) * 10000.0) / 10000.0);
+            recEv.put(ev);
+        } catch (Exception ignored) { }
+    }
+
     StreamView.Mirror mirror() {
         return new StreamView.Mirror() {
             @Override public void touch(int action, int pointer, float nx, float ny) {
-                if (!"rec".equals(mode) || paused) return;
-                if (pointer < 0 || pointer >= 10) return;
-                long t = Math.max(0, SystemClock.uptimeMillis() - recT0 - recPauseSum);
-                if (action == StreamClient.TOUCH_MOVE) {
-                    if (t - recLastMove[pointer] < 25) return;
-                    recLastMove[pointer] = t;
-                }
-                try {
-                    JSONArray ev = new JSONArray();
-                    ev.put(t);
-                    ev.put(action);
-                    ev.put(pointer);
-                    ev.put(Math.round(clamp(nx) * 10000.0) / 10000.0);
-                    ev.put(Math.round(clamp(ny) * 10000.0) / 10000.0);
-                    recEv.put(ev);
-                } catch (Exception ignored) { }
+                onMirrorTouch(action, pointer, nx, ny);
             }
-
             @Override public void scroll(float nx, float ny, int hScroll, int vScroll) { }
         };
     }
@@ -211,15 +260,23 @@ final class MacroTool {
                     + fmtTime(el) + " · " + recEv.length());
         } else if ("play".equals(mode)) {
             barDot.setTextColor(paused ? 0x8830D158 : 0xFF30D158);
-            barTxt.setText((paused ? Ui.L("Tạm dừng · lần ", "Paused · #") : Ui.L("Đang thi hành lần ", "Running #")) + playLoop);
+            List<StreamClient> ts = host.targets();
+            String nStr = (ts != null && ts.size() > 1) ? (" (" + ts.size() + " " + Ui.L("máy", "phones") + ")") : "";
+            barTxt.setText((paused ? Ui.L("Tạm dừng · lần ", "Paused · #") : Ui.L("Đang thi hành lần ", "Running #")) + playLoop + nStr);
+        }
+    }
+
+    private void sendTouchAll(int act, int ptr, float nx, float ny) {
+        List<StreamClient> ts = host.targets();
+        if (ts == null) return;
+        float cx = clamp(nx), cy = clamp(ny);
+        for (StreamClient c : ts) {
+            if (c != null) c.touch(act, ptr, cx, cy);
         }
     }
 
     private void releaseHeld() {
-        StreamClient c = host.client();
-        if (c != null) {
-            for (int ptr : playDown) c.touch(StreamClient.TOUCH_UP, ptr, 0.5f, 0.5f);
-        }
+        for (int ptr : playDown) sendTouchAll(StreamClient.TOUCH_UP, ptr, 0.5f, 0.5f);
         playDown.clear();
     }
 
@@ -348,14 +405,12 @@ final class MacroTool {
             float ny = (float) cur.optDouble(4, 0.5);
             if (act == StreamClient.TOUCH_DOWN) playDown.add(ptr);
             else if (act == StreamClient.TOUCH_UP || act == StreamClient.TOUCH_CANCEL) playDown.remove(ptr);
-            StreamClient c = host.client();
-            if (c != null) c.touch(act, ptr, clamp(nx), clamp(ny));
+            sendTouchAll(act, ptr, nx, ny);
             playIdx++;
             stepPlay(rid);
         }, wait);
     }
 
-    /** Mở bảng quản lý ⚡ Tự động click (Ui.sheet). */
     void openSheet() {
         final Dialog[] d = new Dialog[1];
         LinearLayout body = Ui.col(ctx, 10);
@@ -367,62 +422,66 @@ final class MacroTool {
         });
         body.addView(recBtn, Ui.fill());
 
-        LinearLayout listCol = Ui.col(ctx, 8);
-        if (list.isEmpty()) {
-            TextView emp = Ui.text(ctx, Ui.L("Chưa có kịch bản nào — bấm “🔴 Quay ngay” để ghi thao tác trên màn hình.",
-                    "No scripts yet — tap Record now to capture your screen taps."), 13, Ui.MUTED, false);
-            emp.setPadding(Ui.dp(4), Ui.dp(12), Ui.dp(4), Ui.dp(12));
-            listCol.addView(emp);
-        } else {
-            for (int i = 0; i < list.size(); i++) {
-                final JSONObject item = list.get(i);
-                LinearLayout card = Ui.row(ctx, 6);
-                card.setGravity(Gravity.CENTER_VERTICAL);
-                card.setPadding(Ui.dp(10), Ui.dp(10), Ui.dp(8), Ui.dp(10));
-                GradientDrawable cbg = new GradientDrawable();
-                cbg.setColor(0xFF0D163C);
-                cbg.setCornerRadius(Ui.dp(12));
-                cbg.setStroke(Ui.dp(1), 0x336EA0FF);
-                card.setBackground(cbg);
+        final LinearLayout listCol = Ui.col(ctx, 8);
+        Runnable fillList = () -> {
+            listCol.removeAllViews();
+            if (list.isEmpty()) {
+                TextView emp = Ui.text(ctx, Ui.L("Chưa có kịch bản nào — bấm “🔴 Quay ngay” để ghi thao tác trên màn hình.",
+                        "No scripts yet — tap Record now to capture your screen taps."), 13, Ui.MUTED, false);
+                emp.setPadding(Ui.dp(4), Ui.dp(12), Ui.dp(4), Ui.dp(12));
+                listCol.addView(emp);
+            } else {
+                for (int i = 0; i < list.size(); i++) {
+                    final JSONObject item = list.get(i);
+                    LinearLayout card = Ui.row(ctx, 6);
+                    card.setGravity(Gravity.CENTER_VERTICAL);
+                    card.setPadding(Ui.dp(10), Ui.dp(10), Ui.dp(8), Ui.dp(10));
+                    GradientDrawable cbg = new GradientDrawable();
+                    cbg.setColor(Ui.PANEL2);
+                    cbg.setCornerRadius(Ui.dp(12));
+                    cbg.setStroke(Ui.dp(1), Ui.LINE2);
+                    card.setBackground(cbg);
 
-                LinearLayout info = Ui.col(ctx, 2);
-                TextView nm = Ui.text(ctx, item.optString("name", "Macro"), 14, Ui.FG, true);
-                nm.setSingleLine(true);
-                JSONArray ev = item.optJSONArray("ev");
-                String sub = String.format(Locale.US, "%.1fs · %d %s · %s",
-                        item.optLong("dur", 0) / 1000.0,
-                        ev == null ? 0 : ev.length(),
-                        Ui.L("bước", "steps"),
-                        cfgDesc(item.optJSONObject("cfg")));
-                TextView sb = Ui.text(ctx, sub, 11, Ui.MUTED, false);
-                info.addView(nm);
-                info.addView(sb);
-                card.addView(info, Ui.weight(1));
+                    LinearLayout info = Ui.col(ctx, 2);
+                    TextView nm = Ui.text(ctx, item.optString("name", "Macro"), 14, Ui.FG, true);
+                    nm.setSingleLine(true);
+                    JSONArray ev = item.optJSONArray("ev");
+                    String sub = String.format(Locale.US, "%.1fs · %d %s · %s",
+                            item.optLong("dur", 0) / 1000.0,
+                            ev == null ? 0 : ev.length(),
+                            Ui.L("bước", "steps"),
+                            cfgDesc(item.optJSONObject("cfg")));
+                    TextView sb = Ui.text(ctx, sub, 11.5f, Ui.MUTED, false);
+                    info.addView(nm);
+                    info.addView(sb);
+                    card.addView(info, Ui.weight(1));
 
-                TextView bPlay = makePillBtn("▶", 0xFF0B5FFF, 0xFFFFFFFF);
-                bPlay.setOnClickListener(v -> { if (d[0] != null) d[0].dismiss(); startPlay(item); });
+                    TextView bPlay = makePillBtn("▶", Ui.BLUE, 0xFFFFFFFF);
+                    bPlay.setOnClickListener(v -> { if (d[0] != null) d[0].dismiss(); startPlay(item); });
 
-                TextView bRen = makePillBtn("✏", 0xFF142256, 0xFFE4ECFF);
-                bRen.setOnClickListener(v -> renameDialog(item, d[0]));
+                    TextView bRen = makePillBtn("✏", Ui.PANEL, Ui.FG);
+                    bRen.setOnClickListener(v -> renameDialog(item, d[0]));
 
-                TextView bCfg = makePillBtn("⚙", 0xFF142256, 0xFFE4ECFF);
-                bCfg.setOnClickListener(v -> { if (d[0] != null) d[0].dismiss(); openCfgSheet(item); });
+                    TextView bCfg = makePillBtn("⚙", Ui.PANEL, Ui.FG);
+                    bCfg.setOnClickListener(v -> { if (d[0] != null) d[0].dismiss(); openCfgSheet(item); });
 
-                TextView bDel = makePillBtn("🗑", 0x33FF453A, 0xFFFF9B95);
-                bDel.setOnClickListener(v -> {
-                    list.remove(item);
-                    save();
-                    if (d[0] != null) d[0].dismiss();
-                    openSheet();
-                });
+                    TextView bDel = makePillBtn("🗑", 0x26FF453A, 0xFFE53935);
+                    bDel.setOnClickListener(v -> {
+                        list.remove(item);
+                        save();
+                        if (d[0] != null) d[0].dismiss();
+                        openSheet();
+                    });
 
-                card.addView(bPlay, Ui.wrap());
-                card.addView(bRen, Ui.wrap());
-                card.addView(bCfg, Ui.wrap());
-                card.addView(bDel, Ui.wrap());
-                listCol.addView(card, Ui.fill());
+                    card.addView(bPlay, Ui.wrap());
+                    card.addView(bRen, Ui.wrap());
+                    card.addView(bCfg, Ui.wrap());
+                    card.addView(bDel, Ui.wrap());
+                    listCol.addView(card, Ui.fill());
+                }
             }
-        }
+        };
+        fillList.run();
 
         ScrollView sv = new ScrollView(ctx);
         sv.addView(listCol);
@@ -430,6 +489,7 @@ final class MacroTool {
 
         d[0] = Ui.sheet(ctx, "⚡ " + Ui.L("Tự động click", "Auto click"), body);
         d[0].show();
+        pullCloud(fillList);
     }
 
     private void renameDialog(JSONObject item, Dialog parent) {
@@ -485,19 +545,17 @@ final class MacroTool {
         c.addView(rg, Ui.fill());
 
         EditText edCnt = Ui.input(ctx, Ui.L("Số lần lặp (vd: 1, 10)", "Loop count"), InputType.TYPE_CLASS_NUMBER);
-        edCnt.setInputType(InputType.TYPE_CLASS_NUMBER);
         edCnt.setText(String.valueOf(cfg.optInt("count", 1)));
 
         EditText edMins = Ui.input(ctx, Ui.L("Tổng thời lượng (phút, vd: 30)", "Total minutes"), InputType.TYPE_CLASS_NUMBER);
-        edMins.setInputType(InputType.TYPE_CLASS_NUMBER);
         edMins.setText(String.valueOf(cfg.optInt("mins", 30)));
 
-        EditText edGap = Ui.input(ctx, Ui.L("Khoảng nghỉ giữa mỗi vòng (giây, vd: 1)", "Gap between loops (sec)"), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        edGap.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText edGap = Ui.input(ctx, Ui.L("Khoảng nghỉ giữa mỗi vòng (giây, vd: 1)", "Gap between loops (sec)"),
+                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         edGap.setText(String.valueOf(cfg.optDouble("gap", 1.0)));
 
-        EditText edSpd = Ui.input(ctx, Ui.L("Tốc độ thi hành (0.5 / 1 / 1.5 / 2 / 3)", "Playback speed"), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        edSpd.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText edSpd = Ui.input(ctx, Ui.L("Tốc độ thi hành (0.5 / 1 / 1.5 / 2 / 3)", "Playback speed"),
+                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         edSpd.setText(String.valueOf(cfg.optDouble("speed", 1.0)));
 
         c.addView(Ui.text(ctx, Ui.L("Số lần lặp:", "Loop count:"), 12, Ui.MUTED, false));

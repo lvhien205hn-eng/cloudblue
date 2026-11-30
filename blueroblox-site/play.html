@@ -627,7 +627,7 @@ body.pcpad #pc-cur{display:block}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.1";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.2";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -2936,8 +2936,35 @@ const MC = (() => {
   let list = [], imgs = [];
   try { list = JSON.parse(localStorage.getItem(K_LIST) || "[]") || []; } catch { list = []; }
   try { imgs = JSON.parse(localStorage.getItem(K_IMG) || "[]") || []; } catch { imgs = []; }
-  const saveList = () => { try { localStorage.setItem(K_LIST, JSON.stringify(list)); } catch {} };
-  const saveImgs = () => { try { localStorage.setItem(K_IMG, JSON.stringify(imgs)); } catch {} };
+  let _syncT = 0;
+  function pushCloud() {
+    clearTimeout(_syncT);
+    _syncT = setTimeout(async () => {
+      try { if (sb) await sb.rpc("user_macros_save", { p_data: { v: 1, macros: list, imgs } }); } catch {}
+    }, 300);
+  }
+  async function pullCloud() {
+    try {
+      if (!sb) return;
+      const { data } = await sb.rpc("user_macros_get");
+      if (!data || typeof data !== "object") return;
+      let ch = false;
+      if (Array.isArray(data.macros)) {
+        const seen = new Set(list.map(x => x.id));
+        for (const r of data.macros) if (r && r.id && !seen.has(r.id)) { list.push(r); seen.add(r.id); ch = true; }
+      }
+      if (Array.isArray(data.imgs)) {
+        const seenI = new Set(imgs.map(x => x.id));
+        for (const r of data.imgs) if (r && r.id && !seenI.has(r.id)) { imgs.push(r); seenI.add(r.id); ch = true; }
+      }
+      if (ch) {
+        try { localStorage.setItem(K_LIST, JSON.stringify(list)); localStorage.setItem(K_IMG, JSON.stringify(imgs)); } catch {}
+        renderList(); renderImgs();
+      }
+    } catch {}
+  }
+  const saveList = () => { try { localStorage.setItem(K_LIST, JSON.stringify(list)); } catch {} pushCloud(); };
+  const saveImgs = () => { try { localStorage.setItem(K_IMG, JSON.stringify(imgs)); } catch {} pushCloud(); };
 
   const st = {
     mode: "",
@@ -3279,6 +3306,7 @@ const MC = (() => {
     renderList(); renderImgs();
     $("mc-cfg").hidden = true;
     $("mcdlg").hidden = false;
+    pullCloud();
   }
 
   function exportAll() {
