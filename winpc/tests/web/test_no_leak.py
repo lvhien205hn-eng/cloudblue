@@ -59,7 +59,7 @@ ck("lỗi tải bộ giải mã phần mềm không nêu tên thư viện", "kh�
 ck("dòng cbvideo / bộ nén Android chỉ hiện khi có dữ liệu admin (ss.cbs / ss.efps)",
    "(ss && ss.cbs ?" in play and "(ss && ss.efps != null ?" in play)
 ck("câu lỗi mới của máy chủ có bản EN", "Máy chủ chưa lấy được hình của máy này — thử mở lại" in play)
-ck("bản web-2.9 trở lên", bool(re.search(r'const VER = "web-2\.(9|[1-9]\d)"', play)))
+ck("bản web-2.9 trở lên", bool(re.search(r'const VER = "web-(2\.(9|[1-9]\d)|[3-9]\.\d+)"', play)))
 
 print("2. Trang điều khiển cũ (phone.html) + trang chính (index.html)")
 ph = rd("blueroblox-site/phone.html")
@@ -106,7 +106,12 @@ gn = play[play.index("function gfxNote(j)"):]; gn = gn[:gn.index("\n}\n") + 3]
 ck("web: S_STATS gọi gfxNote → toast có nút Khởi động lại (reboot, có hộp hỏi), ô nhỏ không nhắc",
    "P.srv = Object.assign(P.srv || {}, j); gfxNote(j); return;" in play and "[L(\"Khởi động lại\", \"Restart\"), reboot], 30000)" in gn and "TILE" in gn)
 ck("web: câu nhắc không nêu giả lập / card", not GV.search(" ".join(js_strings(gn))), js_strings(gn))
-ck("web-2.10", 'const VER = "web-2.10"' in play)
+ck("web-3.0", 'const VER = "web-3.0"' in play)
+_gp = os.path.join(ROOT, "blueroblox-site", "api", "geo.js")
+geo = open(_gp, encoding="utf-8").read() if os.path.isfile(_gp) else ""
+ck("web-3.0: /api/geo chỉ trả 1 số (trong / ngoài nước) — không trả IP, tên nước; phần chọn đường không thêm chữ nào cho khách về nước / nhà cung cấp",
+   "res.status(200).json({ vn:" in geo and "x-forwarded-for" not in geo and "x-real-ip" not in geo and geo.count(".json(") == 1
+   and not re.search(r'(overlay|diagLine|toast|textContent)[^\n]{0,200}(GEO|abroad|nước ngoài|ngoài Việt Nam)', play))
 ck("app PC: stats gfx → lời nhắc bấm được (_gfx_click → hỏi lại → _fix_reboot)", 'g = bool(d.get("gfx"))' in bpc and "30, self._gfx_click)" in bpc
    and 'self._say("Bấm vào đây lần nữa để KHỞI ĐỘNG LẠI máy' in bpc and "10, self._fix_reboot)" in bpc)
 ck("app PC: 2 câu nhắc có bản EN", E.tr("Bấm vào đây lần nữa để KHỞI ĐỘNG LẠI máy — khoảng 1–2 phút. App đang mở trong máy sẽ tắt, dữ liệu vẫn giữ nguyên.").startswith("Click here again")
