@@ -310,6 +310,34 @@ body.pcpad #pc-cur{display:block}
 .seg.pcin button,#pcor-seg button{font-size:12.5px;padding:9px 6px;line-height:1.3}
 #pcor-seg{grid-template-columns:repeat(2,1fr)}
 .pcin-d{display:block;margin:6px 2px 2px;font-size:12px;line-height:1.45;color:#9fb4d8}
+
+/* 30/11 · ⚡ TỰ ĐỘNG CLICK (Ghi thao tác giống OSLink + Canh vùng ảnh kiểu Macrorify) */
+.mcbar{position:absolute;top:calc(8px + var(--sat));left:50%;transform:translateX(-50%);z-index:26;display:flex;align-items:center;gap:6px;padding:5px 8px 5px 12px;border-radius:999px;background:rgba(7,12,34,.92);border:1px solid rgba(110,160,255,.42);box-shadow:0 8px 24px rgba(0,0,0,.48);color:#eaf1ff;font-size:13px;font-weight:600;max-width:calc(100% - 20px);white-space:nowrap}
+.mcbar .mcdot{width:9px;height:9px;border-radius:50%;background:#ff453a;flex:none;animation:mcpulse 1s infinite}
+.mcbar.play .mcdot{background:#30d158}
+.mcbar.img .mcdot{background:#64d2ff}
+.mcbar.pause .mcdot{animation:none;opacity:.45}
+@keyframes mcpulse{0%,100%{opacity:1}50%{opacity:.25}}
+.mcbar span.mct{overflow:hidden;text-overflow:ellipsis}
+.mcbar button{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:#fff;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;flex:none}
+.mcbar button.stop{background:rgba(255,69,58,.24);border-color:rgba(255,69,58,.55);color:#ffd5d2}
+.mctabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.mctabs button{border:1px solid var(--line2);background:#0d1740;color:#b8c7eb;border-radius:10px;padding:9px 8px;font-size:13px;font-weight:700}
+.mctabs button.on{background:linear-gradient(135deg,#00c2ff,#0b5fff);border-color:transparent;color:#fff}
+.mcrow{display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--line);background:#0d163c;border-radius:12px}
+.mcrow .mci{flex:1;min-width:0}
+.mcrow .mci b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#eef4ff}
+.mcrow .mci small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.mcrow .mcb{display:flex;gap:5px;flex:none}
+.mcrow .mcb button{width:34px;height:34px;border-radius:9px;border:1px solid var(--line2);background:#122052;color:#e4ecff;font-size:15px;display:grid;place-items:center;cursor:pointer}
+.mcrow .mcb button.run{background:#0b5fff;border-color:#2a7bff;color:#fff}
+.mcrow .mcb button.del{background:rgba(255,69,58,.14);border-color:rgba(255,69,58,.35);color:#ff9b95}
+.mcbox{border:1px solid var(--line2);background:#091130;border-radius:12px;padding:12px;margin-top:10px}
+.mcbox label.mcr{display:flex;align-items:center;gap:8px;padding:7px 2px;font-size:13px;color:#dce6ff}
+.mcbox label.mcr input[type=radio]{accent-color:#0b5fff;width:16px;height:16px;flex:none}
+.mcbox input[type=number],.mcbox input[type=text],.mcbox select{background:#060c22;border:1px solid var(--line2);color:#eef4ff;border-radius:8px;padding:6px 8px;font:inherit;font-size:13px}
+.mcbox input[type=number]{width:74px;text-align:center}
+.mcsw{width:18px;height:18px;border-radius:5px;border:1px solid rgba(255,255,255,.35);flex:none}
 </style>
 </head>
 <body data-view="">
@@ -357,6 +385,7 @@ body.pcpad #pc-cur{display:block}
     <div id="pc-cur" aria-hidden="true"><svg width="18" height="26" viewBox="0 0 18 26"><path d="M2 2 L2 21 L7 16.5 L10.5 24 L13.5 22.6 L10.2 15.4 L16.5 15 Z" fill="#fff" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
     <div class="stats" id="stats" hidden></div>
     <div class="netw" id="netw" role="status" hidden></div>
+    <div class="mcbar" id="mc-bar" hidden><i class="mcdot"></i><span class="mct" id="mc-bt">Đang ghi 00:00</span><button type="button" id="mc-bp">⏸</button><button type="button" class="stop" id="mc-bs">⏹ Dừng</button></div>
     <div class="ovl" id="ovl">
       <div class="box">
         <div class="spin" id="ovl-spin"></div>
@@ -474,6 +503,7 @@ body.pcpad #pc-cur{display:block}
     </div>
     <div class="sec">Công cụ</div>
     <div class="grid">
+      <button type="button" data-a="macro"><i data-ic="macro"></i>Tự động click</button>
       <button type="button" data-a="apkfile"><i data-ic="apkfile"></i>Cài file APK</button>
       <button type="button" data-a="apklink"><i data-ic="apklink"></i>Cài APK từ link</button>
       <button type="button" data-a="store"><i data-ic="store"></i>Kho app</button>
@@ -482,6 +512,50 @@ body.pcpad #pc-cur{display:block}
       <button type="button" data-a="reboot"><i data-ic="reboot"></i>Khởi động lại</button>
       <button type="button" data-a="multi" data-noi18n><i data-ic="multi"></i><span id="m-multi-t">Nhiều máy</span></button>
       <button type="button" data-a="list"><i data-ic="list"></i>Danh sách máy</button>
+    </div>
+  </div>
+</div>
+
+<!-- ⚡ TỰ ĐỘNG CLICK (30/11): Ghi thao tác (OSLink) + Canh hình / điểm màu (Macrorify) -->
+<div class="sheet" id="mcdlg" hidden>
+  <div class="in" role="dialog" aria-modal="true" aria-labelledby="mc-t">
+    <div class="hd"><div><b id="mc-t">⚡ Tự động click</b><br><small>Ghi thao tác tự lặp lại · canh hình / màu tự bấm</small></div><button class="lnk" type="button" data-a="mcclose">Đóng</button></div>
+    <div class="mctabs">
+      <button type="button" id="mc-tab1" class="on" data-a="mctab1">🎬 Ghi thao tác</button>
+      <button type="button" id="mc-tab2" data-a="mctab2">🎯 Canh hình / màu</button>
+    </div>
+    <div id="mc-p1">
+      <div class="acts" style="margin-top:0;margin-bottom:10px">
+        <button class="btn" type="button" data-a="mcrec" style="flex:1">🔴 Quay ngay</button>
+        <button class="btn ghost" type="button" data-a="mcexport">Xuất</button>
+        <button class="btn ghost" type="button" data-a="mcimport">Nhập</button>
+      </div>
+      <div class="rlist" id="mc-list"></div>
+      <div class="mcbox" id="mc-cfg" hidden>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><b id="mc-cfg-t" style="font-size:14px">Cài đặt thông số thi hành</b><button class="lnk" type="button" data-a="mccfgx">Đóng</button></div>
+        <label class="mcr"><input type="radio" name="mcmode" value="count"><span style="flex:1">Thi hành tuần hoàn (số lần)</span><input type="number" id="mc-cnt" min="1" max="99999" value="1"></label>
+        <label class="mcr"><input type="radio" name="mcmode" value="forever"><span style="flex:1">Thi hành tuần hoàn tới khi ngắt thủ công</span></label>
+        <label class="mcr"><input type="radio" name="mcmode" value="time"><span style="flex:1">Tổng thời lượng tuần hoàn (phút)</span><input type="number" id="mc-mins" min="1" max="1440" value="30"></label>
+        <label class="mcr"><span style="flex:1">Khoảng nghỉ giữa mỗi vòng (giây)</span><input type="number" id="mc-gap" min="0" max="3600" step="0.5" value="1"></label>
+        <label class="mcr"><span style="flex:1">Tốc độ thi hành</span><select id="mc-spd"><option value="0.5">0.5x (chậm)</option><option value="1" selected>1x (chuẩn)</option><option value="1.5">1.5x</option><option value="2">2x (nhanh)</option><option value="3">3x (rất nhanh)</option></select></label>
+        <div class="acts" style="margin-top:10px"><button class="btn" type="button" data-a="mccfgsave" style="flex:1">Lưu cài đặt</button></div>
+      </div>
+    </div>
+    <div id="mc-p2" hidden>
+      <div class="acts" style="margin-top:0;margin-bottom:10px">
+        <button class="btn" type="button" data-a="mcimgpick" style="flex:1">➕ Chọn điểm canh trên màn hình</button>
+        <button class="btn ghost" type="button" data-a="mcimgrun" id="mc-img-go">▶ Bắt đầu canh</button>
+      </div>
+      <div class="rlist" id="mc-img-list"></div>
+      <div class="mcbox" id="mc-img-ed" hidden>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span class="mcsw" id="mc-img-sw"></span><b style="font-size:14px">Thêm điểm canh hình / màu</b></div>
+        <label class="mcr"><span style="width:82px">Tên điểm</span><input type="text" id="mc-inm" style="flex:1" placeholder="Vd: Nút hồi sinh / Về thành"></label>
+        <label class="mcr"><span style="width:82px">Điều kiện</span><select id="mc-icond" style="flex:1"><option value="match">Khi xuất hiện / giống mẫu</option><option value="change">Khi hình / chữ thay đổi</option></select></label>
+        <label class="mcr"><span style="width:82px">Hành động</span><select id="mc-iact" style="flex:1"><option value="click">Click ngay tại vị trí này</option></select></label>
+        <label class="mcr"><span style="flex:1">Độ lệch màu cho phép (10–80)</span><input type="number" id="mc-itol" min="10" max="80" value="28"></label>
+        <div class="acts" style="margin-top:10px"><button class="btn ghost" type="button" data-a="mcimgcx">Huỷ</button><button class="btn" type="button" data-a="mcimgsave" style="flex:1">Lưu điểm canh</button></div>
+      </div>
+      <p class="rnote" style="margin-top:10px">Gợi ý: bạn có thể chọn biểu tượng nút hồi sinh hoặc biểu tượng về thành, rồi đặt hành động chạy kịch bản đã ghi để nhân vật tự chạy lại bãi train.</p>
     </div>
   </div>
 </div>
@@ -553,7 +627,7 @@ body.pcpad #pc-cur{display:block}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.0";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.1";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -592,6 +666,7 @@ const ICO = {
   root: ["#ff9f0a", '<rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8.5 11V7.5a3.5 3.5 0 0 1 6.6-1.6"/>'],
   proxy: ["#64d2ff", '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.3 3.5 5.1 3.5 8.5s-1.2 6.2-3.5 8.5c-2.3-2.3-3.5-5.1-3.5-8.5s1.2-6.2 3.5-8.5z"/>'],
   reboot: ["#ff453a", '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5V9H9"/>'],
+  macro: ["#ff9f0a", '<path d="M13 3L5.5 13.5h5.5L10 21l8.5-10.5H13z"/>'],
   multi: ["#5e5ce6", '<rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/>'],
   list: ["#8e8e93", '<path d="M9.5 6.5H19M9.5 12H19M9.5 17.5H19"/><circle class="f" cx="5.5" cy="6.5" r="1.2"/><circle class="f" cx="5.5" cy="12" r="1.2"/><circle class="f" cx="5.5" cy="17.5" r="1.2"/>'],
   choose: ["#0a84ff", '<rect x="4.5" y="4.5" width="15" height="15" rx="3.5"/><path d="M8.5 12.2 11 14.7l4.6-5"/>'],
@@ -1258,11 +1333,13 @@ function sendAck() { P.newVid = false; P.ackT = performance.now(); send(T.ACK, u
 function askKey() { if (Date.now() - P.lastAsk > 1000) { P.lastAsk = Date.now(); send(T.KEYFRAME); } }
 const c01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 const i16 = v => Math.max(-32768, Math.min(32767, v | 0));
-function touch(action, ptr, x, y) {
+function touch(action, ptr, x, y, _fromMacro) {
+  const nx = c01(x), ny = c01(y);
+  if (!_fromMacro && window._mcIntercept && window._mcIntercept(action, ptr, nx, ny)) return;
   const b = new Uint8Array(6), d = new DataView(b.buffer);
-  b[0] = action; b[1] = ptr; d.setUint16(2, Math.round(c01(x) * 65535)); d.setUint16(4, Math.round(c01(y) * 65535));
+  b[0] = action; b[1] = ptr; d.setUint16(2, Math.round(nx * 65535)); d.setUint16(4, Math.round(ny * 65535));
   send(T.TOUCH, b);
-  syOut(["t", action, ptr, c01(x), c01(y)]);
+  syOut(["t", action, ptr, nx, ny]);
 }
 function keyAct(action, code, meta) {
   const b = new Uint8Array(9), d = new DataView(b.buffer);
@@ -1879,6 +1956,19 @@ document.addEventListener("click", e => {
       if (IS_IOS) { $("apkf").removeAttribute("accept"); toast(L("Bấm “Chọn tệp” → Duyệt → mục Tải về (hoặc nơi bạn lưu) → bấm file .apk.", "Tap “Choose File” → Browse → Downloads (or wherever you saved it) → tap the .apk file."), null, 7000); }
       return $("apkf").click();
     case "stats": $("stats").hidden = !$("stats").hidden; tick(); return;
+    case "macro": $("menu").hidden = true; return MC.open();
+    case "mcclose": $("mcdlg").hidden = true; return;
+    case "mctab1": return MC.tab(1);
+    case "mctab2": return MC.tab(2);
+    case "mcrec": return MC.recStart();
+    case "mcexport": return MC.exportAll();
+    case "mcimport": return MC.importAll();
+    case "mccfgx": $("mc-cfg").hidden = true; return;
+    case "mccfgsave": return MC.cfgSave();
+    case "mcimgpick": return MC.imgPickStart();
+    case "mcimgrun": return MC.imgToggle();
+    case "mcimgcx": $("mc-img-ed").hidden = true; return;
+    case "mcimgsave": return MC.imgSave();
     case "full": return toggleFull();
     case "landflip": LCCW = !LCCW; try { localStorage.setItem("cb_land_ccw", LCCW ? "1" : "0"); } catch {} fitApp(); return toast("Đã đảo chiều màn ngang.");
     case "reboot": return reboot();
@@ -2838,6 +2928,410 @@ async function boot() {
   if (PCM && !MULTI) return openPhone(PCM);                              // web-2.0: máy PC thật
   if (MULTI) showMulti(PCM || undefined, Q.get("multi") === "pc" ? "pc" : ""); else if (id && UUID.test(id)) openPhone(id); else showList();
 }
+/* =====================================================================================================
+   30/11 · ⚡ TỰ ĐỘNG CLICK (Ghi thao tác OSLink + Canh vùng ảnh / màu Macrorify)
+   ===================================================================================================== */
+const MC = (() => {
+  const K_LIST = "cb_macros_v1", K_IMG = "cb_mimgs_v1";
+  let list = [], imgs = [];
+  try { list = JSON.parse(localStorage.getItem(K_LIST) || "[]") || []; } catch { list = []; }
+  try { imgs = JSON.parse(localStorage.getItem(K_IMG) || "[]") || []; } catch { imgs = []; }
+  const saveList = () => { try { localStorage.setItem(K_LIST, JSON.stringify(list)); } catch {} };
+  const saveImgs = () => { try { localStorage.setItem(K_IMG, JSON.stringify(imgs)); } catch {} };
+
+  const st = {
+    mode: "",
+    paused: false,
+    recT0: 0, recPauseT: 0, recPauseSum: 0, recLastMove: {}, recEv: [],
+    playId: "", playLoop: 0, playStartWall: 0, playTimer: 0, playDown: new Set(), playIdx: 0, playRunId: 0,
+    cfgId: "",
+    imgTimer: 0, imgDraft: null, imgCool: {},
+    tickTimer: 0
+  };
+
+  const fmtT = ms => {
+    const s = Math.max(0, Math.floor(ms / 1000)), m = Math.floor(s / 60), r = s % 60;
+    return String(m).padStart(2, "0") + ":" + String(r).padStart(2, "0");
+  };
+  const nowStr = () => {
+    const d = new Date(), p = n => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  };
+  const defCfg = () => ({ mode: "count", count: 1, mins: 30, gap: 1, speed: 1 });
+  const cfgDesc = c => {
+    c = Object.assign(defCfg(), c || {});
+    const lm = c.mode === "forever" ? "Lặp vô hạn" : c.mode === "time" ? `Lặp ${c.mins} phút` : `Lặp ${c.count} lần`;
+    return `${lm} · nghỉ ${c.gap}s · ${c.speed}x`;
+  };
+  const escH = s => String(s || "").replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[ch]));
+
+  function setBar(show, cls, txt, pauseBtn) {
+    const b = $("mc-bar"); if (!b) return;
+    b.hidden = !show;
+    b.className = "mcbar" + (cls ? " " + cls : "") + (st.paused ? " pause" : "");
+    $("mc-bt").textContent = txt || "";
+    const bp = $("mc-bp");
+    bp.hidden = !pauseBtn;
+    bp.textContent = st.paused ? "▶" : "⏸";
+  }
+
+  function releaseHeld() {
+    for (const ptr of st.playDown) touch(1, ptr, 0.5, 0.5, true);
+    st.playDown.clear();
+  }
+
+  function stopAll(silent) {
+    clearTimeout(st.playTimer); st.playTimer = 0;
+    clearInterval(st.tickTimer); st.tickTimer = 0;
+    clearInterval(st.imgTimer); st.imgTimer = 0;
+    st.playRunId++;
+    const was = st.mode;
+    if (was === "rec") {
+      const dur = Math.max(0, Math.round(performance.now() - st.recT0 - st.recPauseSum - (st.paused ? performance.now() - st.recPauseT : 0)));
+      const ev = st.recEv.slice();
+      st.mode = ""; st.paused = false; st.recEv = [];
+      setBar(false);
+      if (ev.length) {
+        const item = { id: "m_" + Date.now(), name: "Lịch sử thao tác " + nowStr().slice(5, 16), created: Date.now(), dur, ev, cfg: defCfg() };
+        list.unshift(item); saveList();
+        if (!silent) toast(`Đã ghi hoàn tất (${ev.length} bước · ${(dur/1000).toFixed(1)}s)`);
+        open();
+      } else if (!silent) {
+        toast("Chưa ghi nhận thao tác chạm nào.");
+      }
+      return;
+    }
+    if (was === "play") releaseHeld();
+    st.mode = ""; st.paused = false;
+    setBar(false);
+    renderImgs();
+    if (!silent && was === "play") toast("Đã dừng tự động click.");
+    if (!silent && was === "img") toast("Đã dừng canh hình.");
+  }
+
+  function togglePause() {
+    if (st.mode === "rec") {
+      if (!st.paused) { st.paused = true; st.recPauseT = performance.now(); }
+      else { st.recPauseSum += performance.now() - st.recPauseT; st.paused = false; }
+      updateBar();
+    } else if (st.mode === "play") {
+      st.paused = !st.paused;
+      if (st.paused) { clearTimeout(st.playTimer); releaseHeld(); }
+      else stepPlay(st.playRunId);
+      updateBar();
+    }
+  }
+
+  function updateBar() {
+    if (st.mode === "rec") {
+      const el = performance.now() - st.recT0 - st.recPauseSum - (st.paused ? performance.now() - st.recPauseT : 0);
+      setBar(true, "rec", (st.paused ? "Tạm dừng ghi " : "Đang ghi ") + fmtT(el) + ` · ${st.recEv.length} bước`, true);
+    } else if (st.mode === "play") {
+      setBar(true, "play", (st.paused ? "Tạm dừng · lần " : "Đang thi hành lần ") + st.playLoop, true);
+    } else if (st.mode === "pick") {
+      setBar(true, "img", "Chạm vào vị trí cần canh trên màn hình…", false);
+    } else if (st.mode === "img") {
+      setBar(true, "img", `Đang canh hình (${imgs.filter(x => x.on !== false).length} điểm)`, false);
+    }
+  }
+
+  function recStart() {
+    if (st.mode) stopAll(true);
+    $("mcdlg").hidden = true;
+    st.mode = "rec"; st.paused = false;
+    st.recT0 = performance.now(); st.recPauseSum = 0; st.recLastMove = {}; st.recEv = [];
+    updateBar();
+    st.tickTimer = setInterval(updateBar, 400);
+    toast("Bắt đầu ghi thao tác — bấm ⏹ Dừng trên đầu màn hình khi xong.");
+  }
+
+  function playStart(id) {
+    const m = list.find(x => x.id === id);
+    if (!m || !m.ev || !m.ev.length) return toast("Kịch bản trống.");
+    if (st.mode) stopAll(true);
+    $("mcdlg").hidden = true;
+    st.mode = "play"; st.paused = false;
+    st.playId = id; st.playLoop = 1; st.playStartWall = Date.now(); st.playIdx = 0;
+    const rid = ++st.playRunId;
+    updateBar();
+    stepPlay(rid);
+  }
+
+  function stepPlay(rid) {
+    if (rid !== st.playRunId || st.mode !== "play" || st.paused) return;
+    const m = list.find(x => x.id === st.playId);
+    if (!m) return stopAll(true);
+    const c = Object.assign(defCfg(), m.cfg || {});
+    const spd = Math.max(0.25, Number(c.speed) || 1);
+    const evs = m.ev;
+    if (st.playIdx >= evs.length) {
+      releaseHeld();
+      const doneCount = c.mode === "count" && st.playLoop >= (Number(c.count) || 1);
+      const doneTime = c.mode === "time" && (Date.now() - st.playStartWall) >= (Number(c.mins) || 1) * 60000;
+      if (doneCount || doneTime) { stopAll(true); toast(`Đã thi hành xong “${m.name}” (${st.playLoop} lần).`); return; }
+      st.playLoop++; st.playIdx = 0;
+      updateBar();
+      const gapMs = Math.max(50, Math.round((Number(c.gap) || 0) * 1000));
+      st.playTimer = setTimeout(() => stepPlay(rid), gapMs);
+      return;
+    }
+    const cur = evs[st.playIdx];
+    const prevT = st.playIdx === 0 ? 0 : evs[st.playIdx - 1][0];
+    const wait = Math.max(0, Math.round((cur[0] - prevT) / spd));
+    st.playTimer = setTimeout(() => {
+      if (rid !== st.playRunId || st.mode !== "play" || st.paused) return;
+      const [, act, ptr, nx, ny] = cur;
+      if (act === 0) st.playDown.add(ptr);
+      else if (act === 1 || act === 3) st.playDown.delete(ptr);
+      touch(act, ptr, nx, ny, true);
+      st.playIdx++;
+      stepPlay(rid);
+    }, wait);
+  }
+
+  function samplePatch(nx, ny) {
+    const w = cv.width, h = cv.height;
+    if (!w || !h) return null;
+    const cx = Math.max(3, Math.min(w - 4, Math.round(nx * w)));
+    const cy = Math.max(3, Math.min(h - 4, Math.round(ny * h)));
+    try {
+      const d = ctx.getImageData(cx - 3, cy - 3, 7, 7).data;
+      const rgb = [];
+      let sr = 0, sg = 0, sb = 0, cnt = 0;
+      for (let i = 0; i < d.length; i += 4) { rgb.push(d[i], d[i+1], d[i+2]); sr += d[i]; sg += d[i+1]; sb += d[i+2]; cnt++; }
+      return { rgb, avg: [Math.round(sr/cnt), Math.round(sg/cnt), Math.round(sb/cnt)] };
+    } catch { return null; }
+  }
+  function patchDiff(a, b) {
+    if (!a || !b || a.length !== b.length) return 999;
+    let sum = 0;
+    for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+    return sum / a.length;
+  }
+
+  function imgPickStart() {
+    if (st.mode) stopAll(true);
+    $("mcdlg").hidden = true;
+    st.mode = "pick"; st.paused = false;
+    updateBar();
+    toast("Chạm đúng vào vị trí nút / hình cần canh trên màn hình.");
+  }
+
+  function imgSave() {
+    if (!st.imgDraft) return;
+    const name = ($("mc-inm").value || "").trim() || ("Điểm canh " + (imgs.length + 1));
+    const cond = $("mc-icond").value || "match";
+    const act = $("mc-iact").value || "click";
+    const tol = Math.max(10, Math.min(80, Number($("mc-itol").value) || 28));
+    imgs.unshift({ id: "i_" + Date.now(), name, nx: st.imgDraft.nx, ny: st.imgDraft.ny, rgb: st.imgDraft.rgb, avg: st.imgDraft.avg, cond, act, tol, on: true });
+    saveImgs();
+    st.imgDraft = null;
+    $("mc-img-ed").hidden = true;
+    renderImgs();
+    toast("Đã lưu điểm canh hình.");
+  }
+
+  function imgToggle() {
+    if (st.mode === "img") return stopAll(false);
+    const active = imgs.filter(x => x.on !== false);
+    if (!active.length) return toast("Hãy thêm ít nhất 1 điểm canh hình trước.");
+    if (st.mode) stopAll(true);
+    $("mcdlg").hidden = true;
+    st.mode = "img"; st.paused = false; st.imgCool = {};
+    updateBar();
+    st.imgTimer = setInterval(() => {
+      if (st.mode !== "img" || document.hidden || P.stopped) return;
+      const now = Date.now();
+      for (const r of imgs) {
+        if (r.on === false) continue;
+        if (now < (st.imgCool[r.id] || 0)) continue;
+        const cur = samplePatch(r.nx, r.ny);
+        if (!cur) continue;
+        const diff = patchDiff(cur.rgb, r.rgb);
+        const hit = r.cond === "change" ? (diff > r.tol) : (diff <= r.tol);
+        if (hit) {
+          st.imgCool[r.id] = now + 3500;
+          if (r.act === "click") {
+            touch(0, 0, r.nx, r.ny, true);
+            setTimeout(() => touch(1, 0, r.nx, r.ny, true), 55);
+          } else if (r.act.startsWith("macro:")) {
+            const mid = r.act.slice(6);
+            const m = list.find(x => x.id === mid);
+            if (m && m.ev && m.ev.length) {
+              let idx = 0;
+              const runOnce = () => {
+                if (st.mode !== "img" || idx >= m.ev.length) return;
+                const curEv = m.ev[idx], pT = idx === 0 ? 0 : m.ev[idx - 1][0];
+                setTimeout(() => {
+                  if (st.mode !== "img") return;
+                  touch(curEv[1], curEv[2], curEv[3], curEv[4], true);
+                  idx++; runOnce();
+                }, Math.max(0, curEv[0] - pT));
+              };
+              runOnce();
+            }
+          }
+          break;
+        }
+      }
+    }, 900);
+    toast("Đã bật canh hình tự động.");
+  }
+
+  window._mcIntercept = (action, ptr, nx, ny) => {
+    if (st.mode === "pick") {
+      if (action === 0) {
+        const p = samplePatch(nx, ny);
+        st.mode = ""; setBar(false);
+        if (!p) { toast("Chưa đọc được hình từ màn hình — thử lại khi hình đã hiện."); return true; }
+        st.imgDraft = { nx: +nx.toFixed(4), ny: +ny.toFixed(4), rgb: p.rgb, avg: p.avg };
+        open(); tab(2);
+        $("mc-img-sw").style.background = `rgb(${p.avg[0]},${p.avg[1]},${p.avg[2]})`;
+        $("mc-inm").value = "";
+        const sel = $("mc-iact");
+        sel.innerHTML = '<option value="click">Click ngay tại vị trí này</option>' +
+          list.map(m => `<option value="macro:${escH(m.id)}">Chạy kịch bản: ${escH(m.name)}</option>`).join("");
+        $("mc-img-ed").hidden = false;
+      }
+      return true;
+    }
+    if (st.mode === "rec" && !st.paused) {
+      const t = Math.max(0, Math.round(performance.now() - st.recT0 - st.recPauseSum));
+      if (action === 2) {
+        const last = st.recLastMove[ptr] || 0;
+        if (t - last < 25) return false;
+        st.recLastMove[ptr] = t;
+      }
+      st.recEv.push([t, action, ptr, +nx.toFixed(4), +ny.toFixed(4)]);
+    }
+    return false;
+  };
+
+  function openCfg(id) {
+    const m = list.find(x => x.id === id); if (!m) return;
+    st.cfgId = id;
+    const c = Object.assign(defCfg(), m.cfg || {});
+    $("mc-cfg-t").textContent = "Cài đặt · " + m.name;
+    document.querySelectorAll('input[name="mcmode"]').forEach(r => r.checked = r.value === c.mode);
+    $("mc-cnt").value = c.count;
+    $("mc-mins").value = c.mins;
+    $("mc-gap").value = c.gap;
+    $("mc-spd").value = String(c.speed);
+    $("mc-cfg").hidden = false;
+  }
+
+  function cfgSave() {
+    const m = list.find(x => x.id === st.cfgId); if (!m) return;
+    const modeEl = document.querySelector('input[name="mcmode"]:checked');
+    m.cfg = {
+      mode: modeEl ? modeEl.value : "count",
+      count: Math.max(1, Number($("mc-cnt").value) || 1),
+      mins: Math.max(1, Number($("mc-mins").value) || 30),
+      gap: Math.max(0, Number($("mc-gap").value) || 0),
+      speed: Math.max(0.5, Number($("mc-spd").value) || 1)
+    };
+    saveList();
+    $("mc-cfg").hidden = true;
+    renderList();
+    toast("Sửa thành công.");
+  }
+
+  function renderList() {
+    const el = $("mc-list"); if (!el) return;
+    if (!list.length) { el.innerHTML = '<div class="rempty">Chưa có kịch bản nào — bấm “🔴 Quay ngay” để ghi lại thao tác chạm trên màn hình.</div>'; return; }
+    el.innerHTML = list.map(m => `
+      <div class="mcrow">
+        <div class="mci"><b>${escH(m.name)}</b><small>${(m.dur/1000).toFixed(1)}s · ${m.ev.length} bước · ${escH(cfgDesc(m.cfg))}</small></div>
+        <div class="mcb">
+          <button type="button" class="run" title="Chạy" data-mcr="${escH(m.id)}">▶</button>
+          <button type="button" title="Đổi tên" data-mcn="${escH(m.id)}">✏</button>
+          <button type="button" title="Cài đặt" data-mcc="${escH(m.id)}">⚙</button>
+          <button type="button" class="del" title="Xoá" data-mcd="${escH(m.id)}">🗑</button>
+        </div>
+      </div>`).join("");
+  }
+
+  function renderImgs() {
+    const el = $("mc-img-list"); if (!el) return;
+    $("mc-img-go").textContent = st.mode === "img" ? "⏹ Dừng canh" : "▶ Bắt đầu canh";
+    if (!imgs.length) { el.innerHTML = '<div class="rempty">Chưa có điểm canh hình nào — bấm “➕ Chọn điểm canh trên màn hình”.</div>'; return; }
+    el.innerHTML = imgs.map(r => {
+      const actTxt = r.act === "click" ? "Click tại chỗ" : ("Chạy: " + ((list.find(x => "macro:" + x.id === r.act) || {}).name || "kịch bản"));
+      return `<div class="mcrow">
+        <span class="mcsw" style="background:rgb(${r.avg[0]},${r.avg[1]},${r.avg[2]})"></span>
+        <div class="mci"><b>${escH(r.name)}</b><small>${r.cond === "change" ? "Khi đổi màu" : "Khi khớp hình"} · ${escH(actTxt)} · lệch ≤${r.tol}</small></div>
+        <div class="mcb">
+          <button type="button" class="del" title="Xoá" data-mci-d="${escH(r.id)}">🗑</button>
+        </div>
+      </div>`;
+    }).join("");
+  }
+
+  function tab(n) {
+    $("mc-tab1").classList.toggle("on", n === 1);
+    $("mc-tab2").classList.toggle("on", n === 2);
+    $("mc-p1").hidden = n !== 1;
+    $("mc-p2").hidden = n !== 2;
+    if (n === 1) renderList(); else renderImgs();
+  }
+
+  function open() {
+    renderList(); renderImgs();
+    $("mc-cfg").hidden = true;
+    $("mcdlg").hidden = false;
+  }
+
+  function exportAll() {
+    const data = JSON.stringify({ v: 1, macros: list, imgs }, null, 2);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+    a.download = "cloudblue-autoclick.json";
+    a.click();
+    toast("Đã xuất file kịch bản cloudblue-autoclick.json");
+  }
+
+  function importAll() {
+    const inp = document.createElement("input");
+    inp.type = "file"; inp.accept = "application/json,.json";
+    inp.onchange = () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => {
+        try {
+          const j = JSON.parse(rd.result);
+          if (Array.isArray(j.macros)) list = j.macros.concat(list.filter(x => !j.macros.some(y => y.id === x.id)));
+          if (Array.isArray(j.imgs)) imgs = j.imgs.concat(imgs.filter(x => !j.imgs.some(y => y.id === x.id)));
+          saveList(); saveImgs(); renderList(); renderImgs();
+          toast("Đã nhập kịch bản thành công.");
+        } catch { toast("File kịch bản không hợp lệ."); }
+      };
+      rd.readAsText(f);
+    };
+    inp.click();
+  }
+
+  $("mc-bp").onclick = togglePause;
+  $("mc-bs").onclick = () => stopAll(false);
+  $("mcdlg").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.mcr) return playStart(b.dataset.mcr);
+    if (b.dataset.mcc) return openCfg(b.dataset.mcc);
+    if (b.dataset.mcn) {
+      const m = list.find(x => x.id === b.dataset.mcn); if (!m) return;
+      const nn = prompt("Đổi tên kịch bản:", m.name);
+      if (nn && nn.trim()) { m.name = nn.trim(); saveList(); renderList(); }
+    }
+    if (b.dataset.mcd) {
+      list = list.filter(x => x.id !== b.dataset.mcd); saveList(); renderList();
+    }
+    if (b.dataset.mciD) {
+      imgs = imgs.filter(x => x.id !== b.dataset.mciD); saveImgs(); renderImgs();
+    }
+  });
+  window.addEventListener("beforeunload", () => stopAll(true));
+  return { open, tab, recStart, cfgSave, imgPickStart, imgSave, imgToggle, exportAll, importAll, stopAll };
+})();
+
 boot();
 </script>
 <script>

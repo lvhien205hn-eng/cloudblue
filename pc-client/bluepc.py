@@ -569,7 +569,7 @@ PC_QUALITIES = [("auto", "Tự động"), ("uhd", "Siêu nét"), ("hd", "Nét"),
 PC_FPS = [0, 30, 60, 120]
 TOOLS = [("back", "Quay lại"), ("home", "Màn chính"), ("recents", "Đa nhiệm"), ("volup", "Âm +"), ("voldown", "Âm −"),
          ("rotate", "Xoay"), ("winmini", "Thu nhỏ tab"), ("wintile", "Sắp xếp tab"), ("shot", "Chụp màn"), ("paste", "Dán chữ"),
-         ("tools", "Công cụ"), ("quality", "Chất lượng"), ("full", "Toàn màn"), ("hide", "Ẩn thanh"), ("info", "Thông số")]
+         ("macro", "Auto click"), ("tools", "Công cụ"), ("quality", "Chất lượng"), ("full", "Toàn màn"), ("hide", "Ẩn thanh"), ("info", "Thông số")]
 REAL_TOOLS = [t for t in TOOLS if t[0] not in ("rotate", "winmini", "wintile")]     # 28/11 · 📱 máy thật: tự xoay theo app, không tab cửa sổ nhỏ
 # 23/11 · 🗗 TAB CỬA SỔ NHỎ (như Redfinger): winmini = app đang mở trong máy thành cửa sổ nhỏ ngay trên màn máy · wintile = xếp mọi cửa sổ
 # 21/11 · MÁY PC THẬT (VPS GPU): thanh công cụ có phím Windows thay cho nút Android
@@ -923,6 +923,9 @@ class Viewer:
         self.err_x = {}; self.fix_arm = 0.0; self.fixing = False; self.auto_at = 0.0; self.auto_n = 0
         self.weak = False; self.stall = False; self.slow = False      # mạng yếu (máy chủ đã giảm nét) · đang đứng hình · chờ máy chủ lâu
         self.sy = None                                    # 18/11b: 🔗 đồng bộ thao tác với các máy đang mở cùng trong app (SyLink)
+        try:
+            import pcmacro; self.macro = pcmacro.MacroController(self, DATA)
+        except Exception: self.macro = None
 
     # ---------- mạng ----------
     def connect(self):
@@ -1300,7 +1303,7 @@ class Viewer:
         surf_v = pygame.image.frombuffer(arr if arr.flags["C_CONTIGUOUS"] else arr.tobytes(), (arr.shape[1], arr.shape[0]), "RGB") if arr is not None else None
         key = (W, H, self.hover, self.q, tuple(self.state[:2]), self.show_info, surf_v is not None,
                int(self.fps_show) if self.show_info else 0, self.stats.get("kbps") if self.show_info else 0, self.ping if self.show_info else 0, self.path,
-               self.bar_on, (self.notice or ("",))[0], self.slow, self.err_x.get("fix"), self.err_x.get("boot"), self.weak if self.show_info else 0)
+               self.bar_on, (self.notice or ("",))[0], self.slow, self.err_x.get("fix"), self.err_x.get("boot"), self.weak if self.show_info else 0, self.macro.ui_key() if self.macro else None)
         if key != self._ui_key:                          # lớp nút / chữ chỉ vẽ lại khi có thay đổi (đỡ tốn CPU mỗi khung)
             ui = pygame.Surface((W, H), pygame.SRCALPHA); ui.fill((0, 0, 0, 0))
             self._draw_bar(pygame, ui, W, H)
@@ -1349,6 +1352,9 @@ class Viewer:
                 pygame.draw.arc(s, c, (cx - r, cy - r, 2 * r, 2 * r), 0.6, 5.6, 2); pygame.draw.polygon(s, c, [(cx + r - 1, cy - 7), (cx + r + 4, cy - 1), (cx + r - 6, cy - 1)])
             elif name == "paste":
                 pygame.draw.rect(s, c, (cx - r + 2, cy - r + 2, 2 * r - 4, 2 * r), 2, border_radius=3); pygame.draw.rect(s, c, (cx - 4, cy - r - 1, 8, 5), 0, border_radius=2)
+            elif name == "macro":                                  # 30/11: ⚡ Tự động click (ghi thao tác + canh hình)
+                mc_c = (255, 69, 58) if (self.macro and self.macro.mode == "rec") else (48, 209, 88) if (self.macro and self.macro.mode in ("play", "img")) else c
+                pygame.draw.polygon(s, mc_c, [(cx + 2, cy - r), (cx - r + 2, cy + 1), (cx, cy + 1), (cx - 2, cy + r), (cx + r - 2, cy - 1), (cx, cy - 1)], 2)
             elif name == "tools":                                  # 4 ô vuông = công cụ (cài APK, clone tab…)
                 q = max(3, r - 3)
                 for dx, dy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
@@ -1435,6 +1441,7 @@ class Viewer:
             if d.get("drop"): txt += T(f" · bỏ {d['drop']}")
             t = self.font_s.render(txt, True, C_TXT)
             pygame.draw.rect(s, (0, 0, 0, 150), (6, 6, t.get_width() + 14, t.get_height() + 8), border_radius=8); s.blit(t, (13, 10))
+        if self.macro: self.macro.draw_bar(pygame, s, aw, self.font_s)
 
     # ---------- chuột / bàn phím ----------
     def _norm(self, pos):
@@ -1484,6 +1491,7 @@ class Viewer:
             if self.docked and self.dock is not None: self.dock.send("tools", pid=self.pid)    # máy đang gắn trong app → trang Công cụ mở ngay bên trái
             else: spawn_tools(self.pid)
         elif name == "info": self.show_info = not self.show_info; prefs({"info": self.show_info})
+        elif name == "macro" and self.macro: self.macro.open_dialog()
 
     def _pc_release(self, c=None):
         """Nhả mọi phím + nút chuột còn đang giữ bên máy PC."""
@@ -1617,13 +1625,16 @@ class Viewer:
                 p = self._norm(e.pos) if not hv else None
                 if p and c and (self.pc_down or time.time() - self.pc_mt >= 0.008): self.pc_mt = time.time(); c.mouse(0, 0, *p)
                 return ch
-            if self.mouse_down and c: c.touch(2, 0, *self._clamp(e.pos))
+            if self.mouse_down and c:
+                pt = self._clamp(e.pos)
+                if not (self.macro and self.macro.on_touch(2, 0, *pt)): c.touch(2, 0, *pt)
             return ch
         if t == pygame.MOUSEBUTTONDOWN and e.button in (1, 2, 3):
             if self.docked and self.dock is not None:                       # bấm vào màn máy (đang gắn trong app) → bàn phím gõ vào máy
                 self.dock.focus()
                 if time.time() - getattr(self, "_act_t", 0.0) > 0.4:         # 17/11e: báo app ô này đang được chọn (viền xanh) — bấm dồn dập (game) thì thưa lại
                     self._act_t = time.time(); self.dock.send("act")
+            if e.button == 1 and self.macro and self.macro.hit_bar(e.pos): return True
             tl = self._tool_at(e.pos)
             if tl and e.button == 1: self._tool(tl, pygame); return True
             nr, n = self.notice_rect, self.notice
@@ -1641,7 +1652,9 @@ class Viewer:
                 if p and c and b is not None: self.pc_down.add(b); c.mouse(1, b, *p)
                 return False
             if p and c:
-                if e.button == 1: self.mouse_down = True; c.touch(0, 0, *p)
+                if e.button == 1:
+                    if self.macro and self.macro.on_touch(0, 0, *p): return True
+                    self.mouse_down = True; c.touch(0, 0, *p)
                 elif e.button == 3: c.cmd("back")
                 elif e.button == 2: c.cmd("home")
             return False
@@ -1656,7 +1669,9 @@ class Viewer:
                 if c: c.mouse(2, b, *self._clamp(e.pos))
             return False
         if t == pygame.MOUSEBUTTONUP and e.button == 1:
-            if self.mouse_down and c: c.touch(1, 0, *self._clamp(e.pos))
+            if self.mouse_down and c:
+                pt = self._clamp(e.pos)
+                if not (self.macro and self.macro.on_touch(1, 0, *pt)): c.touch(1, 0, *pt)
             self.mouse_down = False; return False
         if t == pygame.MOUSEWHEEL and c:
             p = self._norm(pygame.mouse.get_pos())

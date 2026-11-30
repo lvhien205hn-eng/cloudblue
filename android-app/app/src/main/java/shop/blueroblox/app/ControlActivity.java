@@ -72,6 +72,7 @@ public class ControlActivity extends Activity {
     private FrameLayout stage;
     private StreamView screen;
     private StreamClient client;
+    private MacroTool macro;
     private LinearLayout topBar, navBar, veil, mini;
     private TextView title, info, veilText, stats, ball;
     // Ẩn thanh (toàn màn): nút nổi tròn hiện độ trễ mạng (kéo để dời chỗ) · bấm → thanh nút nhỏ ◁ ○ ▢ 🔄 ⋯ ⤢
@@ -187,6 +188,13 @@ public class ControlActivity extends Activity {
             @Override public void onVideoSize(int w, int h) { videoSized(w, h); }
         });
         stage.addView(screen, new FrameLayout.LayoutParams(-1, -1));
+        if (!pc) {
+            macro = new MacroTool(this, stage, new MacroTool.Host() {
+                @Override public StreamClient client() { return client; }
+                @Override public void toast(String msg) { Ui.toast(ControlActivity.this, msg); }
+            });
+            screen.setMirror(macro.mirror());
+        }
         if (pc) { screen.setPcInput(true); screen.setInputMode(pref.getInt("pc_in", StreamView.IN_TOUCH)); pcOrient(); }      // 21/11f · kiểu chạm + xoay màn đã chọn · 22/11 cử chỉ xử lý ngay trên điện thoại
 
         sink = new ImeSink(this);
@@ -460,6 +468,7 @@ public class ControlActivity extends Activity {
     }
 
     private void stopStream() {
+        if (macro != null) macro.stopAll(true);
         if (client != null) { client.close(); client = null; }
         if (screen != null) screen.attach(null);
     }
@@ -934,6 +943,7 @@ public class ControlActivity extends Activity {
                 {"🎮", Ui.L("Nhiều máy", "Multi"), (Runnable) this::openMulti},
                 {"↻", Ui.L("Tải lại hình", "Reload"), (Runnable) this::connect},
         } : new Object[][]{
+                {"⚡", Ui.L("Tự động click", "Auto click"), (Runnable) () -> { if (macro != null) macro.openSheet(); }},
                 {"🔊", Ui.L("Tăng âm", "Vol +"), (Runnable) () -> cmd("volup")},
                 {"🔉", Ui.L("Giảm âm", "Vol −"), (Runnable) () -> cmd("voldown")},
                 {"⏻", Ui.L("Tắt/mở màn", "Power"), (Runnable) () -> cmd("power")},
