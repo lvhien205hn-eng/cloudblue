@@ -907,9 +907,9 @@ final class MacroTool {
                     info.addView(Ui.text(ctx, cTxt + " (" + xy + ") · " + aTxt + " · ≥" + r.optInt("sim", 78) + "%", 11.5f, Ui.MUTED, false));
                     card.addView(info, Ui.weight(1));
 
-                    TextView testB = smallBtn("🧪", Ui.BLUE, 0x223B82F6);
+                    TextView testB = makePillBtn("🧪", 0x223B82F6, Ui.BLUE);
                     testB.setOnClickListener(v -> { if (d[0] != null) d[0].dismiss(); testRuleLive(r); });
-                    TextView delB = smallBtn("🗑", Ui.RED, 0x22FF453A);
+                    TextView delB = makePillBtn("🗑", 0x26FF453A, 0xFFE53935);
                     delB.setOnClickListener(v -> { imgs.remove(r); save(); refreshOvl(); if (d[0] != null) d[0].dismiss(); openSheet(); });
                     card.addView(testB);
                     card.addView(delB);
