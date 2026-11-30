@@ -219,7 +219,7 @@ class _HE(Exception): pass
 
 HB = dict(H)
 HB.update({"json": json, "os": os, "time": _tm, "subprocess": types.SimpleNamespace(run=lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError("docker"))),
-           "urllib": types.SimpleNamespace(error=types.SimpleNamespace(HTTPError=_HE)), "PHONES_JSON": PJ, "WIN": True, "NODE_ID": "win55",
+           "urllib": types.SimpleNamespace(error=types.SimpleNamespace(HTTPError=_HE)), "PHONES_JSON": PJ, "WIN": True, "NODE_ID": "win55", "node_guard": lambda: False, "_ng": {"clash": None},
            "LIMIT_PCT": 90, "RAM_OVER": 1.0, "WIN_RAM_OVER": 1.0, "DISK_BUSY": 90, "GPU_BUSY": 85, "VRAM_BUSY": 90, "FULL_PCT": 100.0, "_FULL": {"until": 0.0},
            "cpu_threads": lambda: 72, "meminfo": lambda: (127.9, 85.2), "gpu_busy": lambda: "gpu", "cpu_avg5": lambda s=None: 7.6,
            "cpu_pct": lambda: 6.7, "disk_full": lambda: False, "gpus": lambda: [dict(STUCK)], "gf_fresh": lambda: None,
@@ -260,8 +260,8 @@ with contextlib.redirect_stdout(io.StringIO()): HB["heartbeat"]()
 b3 = next((b for m, p, b in POST if m == "POST" and p == "cloud_nodes"), {})
 ck("hết lý do → stop [] · bán tới sức chứa thật (100 nhân · 112 GB)", b3.get("metrics", {}).get("stop") == [] and b3.get("cap_cpu") == 100.0 and b3.get("cap_ram") == 112.0,
    (b3.get("metrics", {}).get("stop"), b3.get("cap_cpu"), b3.get("cap_ram")))
-ck("dòng khởi động: 28/11h + in số CPU · luồng · RAM chính", 'print(f"cloudphoned bản 30/11b chạy' in CPD and 'CPU (28/11h): {ci[\'sockets\'] or \'?\'} CPU · {ci[\'threads\']} luồng' in CPD
-   and 'CPD_VER = "30/11b"' in CPD)
+ck("dòng khởi động: 28/11h + in số CPU · luồng · RAM chính", 'print(f"cloudphoned bản 30/11e chạy' in CPD and 'CPU (28/11h): {ci[\'sockets\'] or \'?\'} CPU · {ci[\'threads\']} luồng' in CPD
+   and 'CPD_VER = "30/11e"' in CPD)
 ck("mọi chỗ tính sức chứa dùng cpu_threads() (không còn os.cpu_count() riêng 1 nhóm)", CPD.count("cpu_t = cpu_threads()") == 3 and "cpu_t = os.cpu_count()" not in CPD)
 
 # ============================================================== 5
@@ -282,8 +282,8 @@ ck("không đọc được từng nhóm → cách cũ (GetSystemTimes), lỗi �
 fw.ex_ok = True
 ck("phonectl PCTL_SUB 28/11h", 'PCTL_SUB = "28/11h"' in PCS)
 ck("sua-tat-ca VER 28/11h + tải cloudphoned / phonectl 28/11h + chờ dòng khởi động 28/11h",
-   re.search(r'^VER = "30/11b"$', SUA, re.M) and '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 30/11b", "cloudphoned")' in SUA
-   and '("windows/phonectl.py", "phonectl.py", \'PCTL_SUB = "28/11h"\', None)' in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 30/11b"' in SUA)
+   re.search(r'^VER = "30/11e"$', SUA, re.M) and '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 30/11e", "cloudphoned")' in SUA
+   and '("windows/phonectl.py", "phonectl.py", \'PCTL_SUB = "28/11h"\', None)' in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 30/11e"' in SUA)
 
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)

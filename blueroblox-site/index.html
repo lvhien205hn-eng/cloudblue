@@ -10125,6 +10125,20 @@ function nodeStopRow(n, m, off) {
   const room = !w.some(x => x === "cpu" || x === "cpu1" || x === "ram");
   return `<div class="nr npause" title="Máy chủ tạm không nhận máy MỚI (máy khách đang có vẫn chạy bình thường) — hết lý do là tự nhận lại, không cần bấm gì."><span>⏸ Ngừng nhận máy mới vì ${w.map(x => NSTOP[x]).join(" · ")}${room ? " — CPU, RAM chính vẫn còn trống" : ""}</span><em></em></div>`;
 }
+/* 30/11e · 🪪 TRÙNG TÊN MÁY CHỦ: 2 máy cùng báo cáo với 1 NODE_ID (30/11: win82 bị ghi nhầm thành win1 → khách vào nhầm máy khách khác).
+   Căn cứ: (1) máy chủ thật (cloudphoned 30/11e) báo metrics.clash · (2) chính trang này thấy TÊN MÁY WINDOWS của cùng 1 dòng máy chủ đổi qua lại
+   trong 5 phút (bắt được cả khi 2 máy còn chạy bản cũ). */
+const NODE_HOSTS = {};
+function nodeClash(n, m, off) {
+  const id = String(n && n.id || ""), h = String(m && m.host || ""), now = Date.now();
+  const rec = NODE_HOSTS[id] || (NODE_HOSTS[id] = {});
+  if (h && !off) rec[h] = now;
+  const live = Object.keys(rec).filter(k => now - rec[k] < 300000);
+  const c = m && m.clash, told = !off && c && c.host && now / 1000 - (+c.t || 0) < 600;
+  if (told && !live.includes(String(c.host))) live.push(String(c.host));
+  if (off || live.length < 2) return "";
+  return `<div class="nr" id="nclash-${esc(id)}" style="color:var(--bad);font-weight:700" title="2 máy cùng dùng 1 tên máy chủ: khách có thể không mở được máy / vào nhầm máy. Vào máy đến sau chạy lệnh cập nhật (bản 30/11e tự tìm đúng tên theo máy khách đang nằm trên nó rồi sửa cloudphone.conf), hoặc sửa NODE_ID trong C:\\blue\\cloudphone.conf rồi Bật lại."><span>🪪 TRÙNG TÊN MÁY CHỦ</span><em>${esc(live.length)} máy cùng báo tên này: ${esc(live.join(" · "))}</em></div>`;
+}
 function nodeRelay(m, off) {                            // 30/11a: VPS trung chuyển trong nước — máy chủ tự báo (vnrelay.py ghi, cloudphoned gửi)
   const r = m && m.relay;
   if (off || !r || !r.st) return "";
@@ -10180,7 +10194,7 @@ function renderNodes() {
         <label class="nsel" title="Tick để chỉnh nhiều máy chủ cùng lúc"><input type="checkbox" data-nsel="${nid}"${sel ? " checked" : ""} aria-label="Chọn máy chủ ${esc(n.name)}"></label>
         <div class="nh"><b>${esc(n.name)}</b><span class="hint">${nid}</span>
           <span class="pill ${off ? "bad" : !n.enabled ? "wt" : full ? "bad" : "ok"}">${off ? "Mất kết nối " + Math.round(age) + " phút" : !n.enabled ? nodePausePill(n, m) : full ? (m.cpu_busy ? "CPU nóng " + Math.round(m.cpu_avg5) + "%" : nStop(m).includes("cpu1") ? "1 CPU nóng " + Math.round(+m.cpu_hot5 || 0) + "%" : m.ram_busy ? "RAM đầy " + Math.round(m.ram_pct) + "%" : m.disk_busy ? "Ổ cứng sắp đầy" : nStop(m).includes("gpu_stuck") ? "Card kẹt xung" : m.gpu_busy ? "VGA quá tải " + Math.round(m.gpu_avg5) + "%" : m.vram_busy ? "VRAM đầy " + Math.round(m.vram_avg5) + "%" : nStop(m).includes("sick") ? "Máy mới không lên" : nStop(m).includes("boot") ? "Đang tạo máy mới" : nStop(m).includes("vms") ? "Đủ số máy" : "Đầy" + (m.fill_pct != null ? " " + Math.round(m.fill_pct) + "%" : "")) : "Đang chạy" + (m.fill_pct != null ? " · " + Math.round(m.fill_pct) + "%" : "")}</span></div>
-        <div class="nmeta">${nodePauseRow(n)}${nodeStopRow(n, m, off)}${nodeRelay(m, off)}${nodeEmu(n, m)}${nodeSw(m, swNew).replace("<span>Phần mềm máy chủ</span>", "<span>Phần mềm</span>")}${revRow(n)}${L ? srvCtlRow(L) : ""}${job ? nodeJobRow(job) : ""}${mvRow(n)}</div>
+        <div class="nmeta">${nodeClash(n, m, off)}${nodePauseRow(n)}${nodeStopRow(n, m, off)}${nodeRelay(m, off)}${nodeEmu(n, m)}${nodeSw(m, swNew).replace("<span>Phần mềm máy chủ</span>", "<span>Phần mềm</span>")}${revRow(n)}${L ? srvCtlRow(L) : ""}${job ? nodeJobRow(job) : ""}${mvRow(n)}</div>
       </div>
       <div class="nc cpu">
         ${nRow("CPU thật" + cpuHw(m), (m.cpu_pct ?? "?") + "%", m.cpu_pct, 0, cpuTip(m))}

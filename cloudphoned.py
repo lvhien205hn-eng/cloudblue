@@ -44,7 +44,7 @@ POLL = 15
 def load_conf():
     c = {}
     try:
-        for line in open(CONF):
+        for line in open(CONF, encoding="utf-8-sig", errors="replace"):      # 30/11e: file lưu có dấu BOM (Notepad / PowerShell) không còn làm mất khoá đầu tiên
             line = line.strip()
             if line and not line.startswith("#") and "=" in line:
                 k, v = line.split("=", 1); c[k.strip()] = v.strip()
@@ -579,6 +579,7 @@ def stuck_cleanup():
 def _stuck_loop():
     time.sleep(20)
     while True:
+        if _ng["park"]: time.sleep(30); continue        # 30/11e: máy đỗ (trùng tên máy chủ) không huỷ / hoàn đơn của máy chủ thật
         try: stuck_sweep()
         except Exception as e: print("lỗi quét đơn tạo máy treo:", e)
         try: stuck_cleanup()
@@ -1525,7 +1526,7 @@ def _bg_apps():
 # KHÁCH NHẤT — mọi máy chủ đọc cùng bảng nên cùng chọn 1 máy) tự cài (hỏi GitHub 15 phút / lần). Chạy ổn đủ thời gian chờ → các máy chủ
 # khác tự theo như trên. Bản thử hỏng (2 lần) → dừng ở đó, báo Telegram, các máy chủ khác KHÔNG cài bản đó.
 # Tắt cho mọi máy chủ: web admin (settings.data.node_update.auto = false) · tắt riêng máy chủ này: TU_CAP_NHAT=0 trong cloudphone.conf.
-CPD_VER = "30/11b"
+CPD_VER = "30/11e"
 SW_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 SW_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SW_TRIES_F = os.path.join(HOME, "logs", "cap-nhat-tu-dong.json")
@@ -2083,6 +2084,114 @@ def autopause_tick(lvl):
     return {"on": bool(new.get("auto")), "hold": bool(new.get("hold")), "lv": new.get("lv"), "pct": pct, "back": back, "min": mins,
             "at": datetime.datetime.fromtimestamp(at, datetime.timezone.utc).isoformat() if at else None}
 
+# ---------- 30/11e · 🪪 TRÙNG TÊN MÁY CHỦ (2 máy cùng NODE_ID) ----------
+# 30/11: 1 máy chủ bị ghi nhầm NODE_ID của máy chủ khác (cloudphone.conf mất dòng → bảng CloudBlue điền mặc định). 2 máy cùng báo cáo 1 tên:
+# địa chỉ phát hình trên web đổi qua lại giữa 2 máy, khách của máy này trúng máy kia rồi vào THEO SỐ CỔNG = máy của khách khác; khách của máy
+# bị ghi nhầm thì "không tìm thấy máy". bluestream / cpapi 30/11e đã thôi vào máy theo số cổng. Ở đây: mỗi lần báo cáo đọc dòng cloud_nodes
+# của mình TRƯỚC khi ghi — tên máy Windows trong dòng đó khác mình ≥ 3 / 6 lượt = máy khác đang ghi cùng tên. Ai là chủ tên đó: máy đang giữ
+# các máy khách ĐANG THUÊ CŨ NHẤT của tên đó. Máy đến sau thì ĐỖ: thôi báo cáo (không đè địa chỉ máy thật), thôi nhận đơn / dọn / khoá / chuyển
+# máy, báo admin, tự chạy sua-tat-ca.py (bước đầu của nó tìm đúng tên theo máy khách đang nằm ở đây rồi sửa cloudphone.conf). Máy thật thì
+# chạy tiếp + báo web (metrics.clash) để thẻ máy chủ hiện cảnh báo. Tắt: NODE_GUARD=0.
+NODE_PARK_F = os.path.join(HOME, "logs", "node-park.json")
+MY_HOST = str(os.environ.get("COMPUTERNAME") or socket.gethostname() or "")[:64]
+NODE_GUARD = (CFG.get("NODE_GUARD", "1") or "1").strip() != "0"
+_ng = {"seen": [], "park": False, "other": "", "told": 0.0, "heal": 0.0, "clash": None, "upd": "", "still": 0}
+
+
+def ng_local():
+    """Tên các máy khách (cp_…) đang nằm trên máy chủ này (phones.json). Chưa có file → rỗng · đọc lỗi → None."""
+    try:
+        with open(PHONES_JSON, encoding="utf-8-sig") as f: d = json.load(f)
+        return {str(p.get("name")) for p in (d.get("phones") or []) if isinstance(p, dict) and str(p.get("name") or "").startswith("cp_")}
+    except FileNotFoundError: return set()
+    except Exception: return None
+
+
+def ng_senior(local, rows):
+    """rows = máy ĐANG THUÊ cũ nhất của NODE_ID (cũ → mới). True = có máy trong số đó nằm ở đây (mình là chủ tên này) · False = không máy nào
+       ở đây (mình là máy đến sau) · None = chưa đủ căn cứ (tên này chưa có máy đang thuê / chưa đọc được danh sách máy của mình)."""
+    names = [str(r.get("container") or "") for r in rows or [] if isinstance(r, dict) and r.get("container")]
+    if local is None or not names: return None
+    return any(n in local for n in names)
+
+
+def ng_write(park, other=""):
+    try:
+        os.makedirs(os.path.dirname(NODE_PARK_F), exist_ok=True)
+        with open(NODE_PARK_F + ".tmp", "w", encoding="utf-8") as f:
+            json.dump({"park": bool(park), "node": NODE_ID, "t": int(time.time()), "other": other, "host": MY_HOST}, f, ensure_ascii=False)
+        os.replace(NODE_PARK_F + ".tmp", NODE_PARK_F)
+    except Exception as e: print("lỗi ghi node-park.json:", e)
+
+
+def ng_heal():
+    """Máy đến sau tự chạy sua-tat-ca.py (≤ 1 lần / 30 phút, tách rời): bước 0 của nó sửa cloudphone.conf về đúng tên rồi bật lại dịch vụ."""
+    if not WIN or not os.path.isfile(SUA_FILE) or time.time() - _ng["heal"] < 1800: return False
+    _ng["heal"] = time.time()
+    try:
+        os.makedirs(os.path.dirname(SW_LOG_F), exist_ok=True)
+        with open(SW_LOG_F, "ab") as lf:
+            subprocess.Popen([sys.executable, "-u", SUA_FILE, "--tu-dong"], cwd=HOME, stdout=lf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                             creationflags=0x08000000 | 0x00000200)
+        print("[trùng tên máy chủ] đã tự chạy sua-tat-ca.py để sửa tên máy chủ — nhật ký: logs/cap-nhat.log")
+        return True
+    except Exception as e:
+        print("[trùng tên máy chủ] không tự chạy được sua-tat-ca.py:", e); return False
+
+
+def node_guard():
+    """Gọi đầu mỗi lần báo cáo. True = máy này đang ĐỖ (máy khác mới là chủ tên NODE_ID) → không báo cáo, không nhận việc."""
+    if not NODE_GUARD: return False
+    try: r = (sb("GET", f"cloud_nodes?id=eq.{urllib.parse.quote(NODE_ID)}&select=updated_at,host:metrics->>host") or [None])[0] or {}
+    except Exception: return _ng["park"]
+    host, upd = str(r.get("host") or ""), str(r.get("updated_at") or "")
+    other = bool(host) and host != MY_HOST
+    _ng["still"] = _ng["still"] + 1 if upd == _ng["upd"] else 0        # đang đỗ (mình không ghi): dòng đứng yên = máy kia cũng thôi báo
+    _ng["upd"] = upd
+    _ng["seen"] = (_ng["seen"] + [other])[-6:]
+    if other: _ng["other"] = host
+    if sum(_ng["seen"]) < 3 and not _ng["park"]:
+        _ng["clash"] = None; return False
+    local = ng_local()
+    try: rows = sb("GET", f"cloud_phones?node=eq.{urllib.parse.quote(NODE_ID)}&status=eq.active&container=like.cp_*&select=container&order=created_at.asc&limit=12") or []
+    except Exception: return _ng["park"]
+    senior = ng_senior(local, rows)
+    was = _ng["park"]
+    if senior is True or (senior is None and (not other or _ng["still"] >= 20)):
+        park = False                                   # mình giữ máy cũ nhất của tên này · hoặc không còn ai tranh tên
+    elif senior is False:
+        park = True
+    else:
+        park = was                                     # chưa đủ căn cứ → giữ nguyên trạng thái
+    _ng["park"] = park
+    if park:
+        _ng["clash"] = None; ng_write(True, _ng["other"])
+        if not was or time.time() - _ng["told"] >= 3600:
+            _ng["told"] = time.time()
+            print(f"⛔ TRÙNG TÊN MÁY CHỦ: máy này ({MY_HOST}) đang chạy với NODE_ID={NODE_ID}, nhưng máy {_ng['other'] or '?'} cũng báo cáo tên đó và "
+                  f"các máy khách cũ nhất của {NODE_ID} KHÔNG nằm ở đây → máy này TỰ DỪNG nhận đơn / báo cáo để khách không vào nhầm máy. "
+                  f"Sửa: chạy lệnh A (sua-tat-ca.py tự tìm đúng tên) hoặc sửa NODE_ID trong cloudphone.conf rồi Bật lại.")
+            try: notify(f"🚨 <b>TRÙNG TÊN MÁY CHỦ</b>: máy <b>{MY_HOST}</b> đang chạy với NODE_ID=<b>{NODE_ID}</b> nhưng máy <b>{_ng['other'] or '?'}</b> mới là "
+                        f"{NODE_ID} thật. Máy {MY_HOST} đã tự dừng nhận đơn và đang tự sửa tên (lệnh A). Khách của máy đó tạm chưa mở được máy tới khi sửa xong.")
+            except Exception: pass
+        ng_heal()
+        return True
+    if was:
+        ng_write(False); print(f"✓ hết trùng tên máy chủ: máy này lại chạy bình thường với NODE_ID={NODE_ID}")
+    if other and sum(_ng["seen"]) >= 3:
+        _ng["clash"] = {"host": _ng["other"], "t": int(time.time())}
+        if time.time() - _ng["told"] >= 3600:
+            _ng["told"] = time.time()
+            print(f"⚠ TRÙNG TÊN MÁY CHỦ: máy {_ng['other']} cũng đang báo cáo với NODE_ID={NODE_ID}. Máy này giữ các máy khách cũ nhất của {NODE_ID} nên chạy tiếp; "
+                  f"máy kia cần sửa NODE_ID trong cloudphone.conf (bản 30/11e tự dừng + tự sửa khi được cập nhật).")
+            try: notify(f"🚨 <b>TRÙNG TÊN MÁY CHỦ</b>: máy <b>{_ng['other']}</b> cũng đang tự nhận là <b>{NODE_ID}</b> (máy thật: {MY_HOST}). Khách có thể không mở "
+                        f"được máy. Vào máy {_ng['other']} chạy lệnh A (bản 30/11e tự sửa tên) hoặc sửa NODE_ID trong cloudphone.conf.")
+            except Exception: pass
+    else:
+        _ng["clash"] = None
+    return False
+
+
 _alert = {"full": None, "none": None}
 _hb_old = {"v": False}
 _loop_t = [time.time()]             # lần cuối vòng chính chạy xong 1 lượt
@@ -2096,6 +2205,7 @@ def _hb_loop():
             except Exception as e: print("lỗi báo cáo tài nguyên:", e)
         time.sleep(30)
 def heartbeat():
+    if node_guard(): return                             # 30/11e: máy khác mới là chủ tên NODE_ID → không ghi đè dòng máy chủ đó
     try:
         st = json.load(open(PHONES_JSON)).get("phones", [])
     except Exception:
@@ -2177,6 +2287,7 @@ def heartbeat():
         b = win_build()
         if b: metrics["win_build"] = b; metrics["wgc"] = b >= WGC_MIN_BUILD
     except Exception: pass
+    if _ng["clash"]: metrics["clash"] = dict(_ng["clash"])     # 30/11e: máy khác cũng đang báo cáo tên này → thẻ máy chủ trên web hiện cảnh báo
     try: metrics["host"] = str(os.environ.get("COMPUTERNAME") or socket.gethostname() or "")[:64]   # 24/11: tên máy → web nối dòng máy chủ với "điều khiển từ xa" (agent CloudBlue PC)
     except Exception: pass
     try:                                                # 28/11c: 🤖 đầy ≥ ngưỡng → tự Ngừng nhận máy · giảm ≤ ngưỡng − 20% → tự Nhận máy lại
@@ -2529,6 +2640,7 @@ def real_tick():
 
 def _real_loop():
     while True:
+        if _ng["park"]: time.sleep(30); continue        # 30/11e
         try: real_tick()
         except Exception as e: print("lỗi máy thật:", e)
         time.sleep(30)
@@ -3160,6 +3272,7 @@ def _mv_loop():
     time.sleep(20)
     while True:
         w = 15
+        if _ng["park"]: time.sleep(30); continue        # 30/11e
         try: w = mv_tick() or 15
         except Exception as e: print("lỗi chuyển máy:", e)
         time.sleep(w)
@@ -3167,7 +3280,7 @@ def _mv_loop():
 if __name__ == "__main__":
     try: sys.stdout.reconfigure(line_buffering=True)   # in log ngay để xem bằng journalctl
     except Exception: pass
-    print(f"cloudphoned bản 30/11b chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
+    print(f"cloudphoned bản 30/11e chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
           + (f" Đổi Android gặp máy chủ đầy → giữ đơn chờ chỗ trống tối đa {SW_WAIT_MIN:g} phút." if SW_WAIT_MIN > 0 else "")
           + " Khách đổi máy chủ (SQL v67) → máy mới không tạo lại ở máy chủ cũ."
           + (f" Đơn mới / đổi Android → máy chủ trống nhất nhận (nhường {PREFER_S:g} giây)." if PREFER_S > 0 else ""))
@@ -3202,6 +3315,8 @@ if __name__ == "__main__":
         _rr_load()
         print(f"Máy ngủ giữ RAM (SLEEP_RAM): bằng RAM thật 1 máy đang chạy dùng (mức cao nhất {RATIO_HOURS} giờ, tối thiểu "
               f"{RATIO_FLOOR:.0%} RAM cấp) ÷ RAM_OVER {WIN_RAM_OVER:g} → hiện giữ {ram_ratio() / WIN_RAM_OVER:.0%} RAM cấp của máy ngủ")
+    print("🪪 Gác trùng tên máy chủ (30/11e): " + (f"BẬT — máy khác cũng báo cáo với NODE_ID={NODE_ID} mà máy khách cũ của tên đó không nằm ở đây → máy này tự dừng + tự sửa tên"
+                                                    if NODE_GUARD else "TẮT (NODE_GUARD=0)"))
     adopt_old()
     n = 0; last = 0.0; _rootjob = [None]
     threading.Thread(target=_hb_loop, daemon=True).start()     # báo "còn sống" lên web ở luồng riêng
@@ -3228,6 +3343,9 @@ if __name__ == "__main__":
         print("Tự kiểm · tự sửa: TẮT (TUSUA=0)")
     while True:
         _loop_t[0] = time.time()
+        if _ng["park"]:                             # 30/11e: 🪪 máy khác mới là chủ tên NODE_ID → không nhận đơn / khoá / dọn / đụng máy nào;
+            if WIN and FOLLOW_ON and n % 100 == 17: bg_job("follow", _bg_follow)   #   vẫn tự cập nhật (bản sửa tới được) — vòng báo cáo tự gỡ đỗ khi hết trùng
+            n += 1; time.sleep(3); continue
         try: tick_orders(); _ts["err_t"] = 0.0      # đơn mới: kiểm tra mỗi 3 giây → nhận đơn gần như tức thì
         except Exception as e:
             print("lỗi vòng lặp:", e)

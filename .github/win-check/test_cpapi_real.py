@@ -26,10 +26,14 @@ home = tempfile.mkdtemp(prefix="cb_real_")
 open(os.path.join(home, "cloudphone.conf"), "w").write("SUPABASE_URL=http://127.0.0.1:9\nSUPABASE_SERVICE_KEY=x\nPUBLIC_BASE=https://phone.test\nNODE_ID=win-a\n")
 os.environ["HOME"] = home; os.environ["CB_HOME"] = home
 os.makedirs(os.path.join(home, "logs"), exist_ok=True)
+os.makedirs(os.path.join(home, "redroid"), exist_ok=True)      # 30/11e: cpapi chỉ đụng máy có tên trong danh sách máy của máy chủ này
+PJ = os.path.join(home, "redroid", "phones.json")
+json.dump({"phones": [{"name": "cp_abc", "port": 16384}, {"name": "cp_doicong", "port": 16416}]}, open(PJ, "w"))
 cp = load("cpapi_real", "cpapi.py")
 
 OWNER, OTHER = "33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444"
 REAL, REAL_FAR, CLOUD = "aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002", "aaaaaaaa-0000-4000-8000-000000000003"
+ELSE_, STALE, MAKING = "aaaaaaaa-0000-4000-8000-000000000004", "aaaaaaaa-0000-4000-8000-000000000005", "aaaaaaaa-0000-4000-8000-000000000006"
 DEV, DEV_FAR = "dddddddd-0000-4000-8000-000000000001", "dddddddd-0000-4000-8000-000000000002"
 PHONES = {
     REAL: {"id": REAL, "user_id": OWNER, "name": "Galaxy S10", "ram": 8, "cpu": 8, "res": "1440x3040", "status": "active", "node": "win-a",
@@ -38,6 +42,13 @@ PHONES = {
                "container": "real_dddddddf", "port": None, "expires_at": "2030-01-01T00:00:00+00:00", "locked": False, "real_device": DEV_FAR, "real_model": "s9"},
     CLOUD: {"id": CLOUD, "user_id": OWNER, "name": "Máy 4GB", "ram": 4, "cpu": 4, "res": "720x1280", "status": "active", "node": "win-a",
             "container": "cp_abc", "port": 16384, "expires_at": "2030-01-01T00:00:00+00:00", "locked": False, "real_device": None},
+    # 30/11e: web ghi máy này ở máy chủ win-a (đúng tên máy chủ) nhưng máy KHÔNG nằm ở đây — cổng 5567 ở đây là máy của khách khác
+    ELSE_: {"id": ELSE_, "user_id": OWNER, "name": "Máy ở máy chủ trùng tên", "ram": 4, "cpu": 4, "res": "720x1280", "status": "active", "node": "win-a",
+            "container": "cp_noikhac", "port": 16384, "expires_at": "2030-01-01T00:00:00+00:00", "locked": False, "real_device": None},
+    STALE: {"id": STALE, "user_id": OWNER, "name": "Máy đổi cổng", "ram": 4, "cpu": 4, "res": "720x1280", "status": "active", "node": "win-a",
+            "container": "cp_doicong", "port": 16384, "expires_at": "2030-01-01T00:00:00+00:00", "locked": False, "real_device": None},
+    MAKING: {"id": MAKING, "user_id": OWNER, "name": "Máy đang tạo", "ram": 4, "cpu": 4, "res": "720x1280", "status": "creating", "node": "win-a",
+             "container": "cp_dangtao", "port": 16384, "expires_at": "2030-01-01T00:00:00+00:00", "locked": False, "real_device": None},
 }
 DEVICES = {DEV: {"serial": "R58M12ABCDE", "node": "win-a"}, DEV_FAR: {"serial": "R58M99ZZZZZ", "node": "win-b"}}
 GETS = []
@@ -49,6 +60,11 @@ def fake_sb_get(path, token=None):
         pid = path.split("id=eq.", 1)[1].split("&", 1)[0]
         p = PHONES.get(pid)
         return [dict(p)] if p else []
+    if path.startswith("/rest/v1/cloud_phones?port=eq."):
+        pt = int(path.split("port=eq.", 1)[1].split("&", 1)[0])
+        return [dict(p) for p in PHONES.values() if p.get("port") == pt and p.get("status") == "active"]
+    if path.startswith("/rest/v1/cloud_phones?status=eq.active"):
+        return [dict(p) for p in PHONES.values() if p.get("status") == "active"]
     if path.startswith("/rest/v1/real_devices?id=eq."):
         rid = path.split("id=eq.", 1)[1].split("&", 1)[0]
         d = DEVICES.get(rid)
@@ -102,7 +118,7 @@ def adb_calls(): return [c for c in RUNS if "adb" in c]
 
 
 print("1. bản cpapi + đồ phụ")
-ck("CPAPI_VER 28/11f · dòng khởi động khớp", cp.CPAPI_VER == "28/11f" and b"cpapi b\xe1\xba\xa3n 28/11f ch\xe1\xba\xa1y" in open(os.path.join(ROOT, "cpapi.py"), "rb").read())
+ck("CPAPI_VER 28/11f · dòng khởi động khớp", cp.CPAPI_VER == "30/11e" and b"cpapi b\xe1\xba\xa3n 30/11e ch\xe1\xba\xa1y" in open(os.path.join(ROOT, "cpapi.py"), "rb").read())
 s1 = cp.RealSerial("R58M12ABCDE")
 ck("port_key(): cổng máy ảo → số · số máy USB → giữ nguyên chuỗi (khoá bảng nhớ)", cp.port_key(16384) == 16384 and cp.port_key("16384") == 16384 and cp.port_key(s1) == "R58M12ABCDE")
 ck("is_memu(): cổng ≥ 21500 là MEmu · máy thật không bao giờ là MEmu", cp.is_memu(21503) and not cp.is_memu(16384) and not cp.is_memu(s1))
@@ -155,6 +171,52 @@ RUNS.clear(); c, j = call(CLOUD + "/reboot", body={})
 ck("ĐT đám mây vẫn khởi động lại được (không bị chặn như máy thật)", not (c == 400 and j.get("real")), (c, j))
 n0 = len([g for g in GETS if "real_devices" in g]); call(REAL + "/apps", method="GET"); call(REAL + "/apps", method="GET")
 ck("số máy USB nhớ 30 giây (không hỏi Supabase mỗi lần bấm)", len([g for g in GETS if "real_devices" in g]) == n0, GETS[-4:])
+
+print("4. 30/11e · chỉ đụng máy nằm trên CHÍNH máy chủ này (2 máy chủ trùng NODE_ID không còn đưa lệnh vào máy khách khác)")
+RUNS.clear(); c, j = call(ELSE_ + "/key", body={"code": 3})
+ck("web ghi đúng tên máy chủ nhưng máy KHÔNG nằm ở đây → 'không tìm thấy', KHÔNG chạy adb vào cổng ghi trên web", c == 404 and not adb_calls(), (c, j, RUNS))
+RUNS.clear(); c, j = call(ELSE_ + "/info", method="GET")
+ck("  … xem thông tin / chụp màn cũng không (trước đây: adb -s 127.0.0.1:16384 = máy của khách khác)", c == 404 and not adb_calls(), (c, j, RUNS))
+RUNS.clear(); c, j = call(ELSE_ + "/macro", body={"do": "start", "ev": [[0, 0, 0, 0.5, 0.5], [40, 1, 0, 0.5, 0.5]]})
+ck("  … ⚡ tự động click chạy ngầm cũng không nhận", c == 404 and not adb_calls() and ELSE_ not in cp._MACRO_JOBS, (c, j, RUNS))
+RUNS.clear(); c, j = call(STALE + "/key", body={"code": 3})
+ck("máy ở đây mà web ghi cổng cũ → lệnh đi theo cổng THẬT trong danh sách máy chủ (16416), không theo cổng trên web (16384)",
+   c == 200 and any("127.0.0.1:16416" in " ".join(r) for r in RUNS) and not any("127.0.0.1:16384" in " ".join(r) for r in RUNS), (c, j, RUNS))
+RUNS.clear(); c, j = call(MAKING + "/info", method="GET")
+ck("máy đang tạo (chưa có trong danh sách): vẫn xem được thông tin, không chạy adb", c == 200 and j.get("status") == "creating" and not adb_calls(), (c, j, RUNS))
+cp._pcache.clear()
+ck("port_owners(): chỉ tính máy nằm ở đây và ĐÚNG cổng thật (cổng 16384: chỉ cp_abc — không tính máy nơi khác / máy đổi cổng)",
+   cp.port_owners(16384) == {OWNER} and [g for g in GETS if "port=eq.16384" in g and "container" in g], GETS[-2:])
+PHONES[CLOUD]["user_id"] = OTHER; cp._pcache.clear()
+ck("  … cổng 16384 giờ là máy của người khác → chủ của máy 'nơi khác' / máy đổi cổng KHÔNG được coi là chủ cổng đó", cp.port_owners(16384) == {OTHER}, cp.port_owners(16384))
+PHONES[CLOUD]["user_id"] = OWNER; cp._pcache.clear()
+open(PJ, "w").write("{hỏng")
+RUNS.clear(); c, j = call(CLOUD + "/key", body={"code": 3})
+ck("danh sách máy đang được ghi dở / hỏng → coi như chưa biết: không đụng máy nào (không vào theo số cổng)", c == 404 and not adb_calls() and cp.local_phones() is None, (c, j, RUNS))
+os.remove(PJ)
+ck("máy chủ chưa có máy nào (chưa có danh sách) → rỗng", cp.local_phones() == {})
+json.dump({"phones": [{"name": "cp_abc", "port": 16384}, {"name": "cp_doicong", "port": 16416}]}, open(PJ, "w"))
+RUNS.clear(); c, j = call(CLOUD + "/key", body={"code": 3})
+ck("danh sách đọc lại được → máy ở đây dùng bình thường", c == 200 and any("127.0.0.1:16384" in " ".join(r) for r in RUNS), (c, j, RUNS))
+# ⚡ tự động click chạy ngầm: máy đổi cổng / hết hạn / chuyển máy chủ thì việc tự dừng
+ck("_macro_alive: đúng máy, đúng cổng → còn", cp._macro_alive(CLOUD, 16384) is True)
+ck("_macro_alive: giả lập đổi cổng (danh sách ghi cổng khác) → dừng", cp._macro_alive(STALE, 16384) is False and cp._macro_alive(STALE, 16416) is True)
+PHONES[CLOUD]["status"] = "cancelled"
+ck("_macro_alive: máy đã huỷ / hết hạn → dừng", cp._macro_alive(CLOUD, 16384) is False)
+PHONES[CLOUD]["status"] = "active"; PHONES[CLOUD]["node"] = "win-b"
+ck("_macro_alive: máy đã chuyển sang máy chủ khác → dừng", cp._macro_alive(CLOUD, 16384) is False)
+PHONES[CLOUD]["node"] = "win-a"; PHONES[CLOUD]["locked"] = True
+ck("_macro_alive: máy bị khoá → dừng", cp._macro_alive(CLOUD, 16384) is False)
+PHONES[CLOUD]["locked"] = False
+_old = cp.sb_get; cp.sb_get = lambda *a, **k: (_ for _ in ()).throw(OSError("mất mạng"))
+ck("_macro_alive: mất mạng tạm → coi như còn (lượt sau hỏi lại)", cp._macro_alive(CLOUD, 16384) is True)
+cp.sb_get = _old
+job = {"stop": False, "paused": False, "pid": STALE, "port": 16384}
+ck("_macro_sleep: việc đang giữ cổng cũ → dừng ngay ở lần hỏi lại đầu tiên", cp._macro_sleep(job, 0.2) is False and job["stop"] is True)
+job = {"stop": False, "paused": False, "pid": CLOUD, "port": 16384}
+ck("_macro_sleep: đúng máy → chạy tiếp · hỏi lại tối đa 30 giây / lần", cp._macro_sleep(job, 0.05) is True and job["stop"] is False and job.get("chk"))
+open(os.path.join(home, "cloudphone.conf"), "wb").write(b"\xef\xbb\xbfNODE_ID=win-a\r\nSUPABASE_URL=http://127.0.0.1:9\r\nSUPABASE_SERVICE_KEY=x\r\nPUBLIC_BASE=https://phone.test\r\n")
+ck("cloudphone.conf lưu có dấu BOM (Notepad / PowerShell): vẫn đọc được khoá đầu tiên (NODE_ID)", cp.load_conf().get("NODE_ID") == "win-a", cp.load_conf())
 
 print(f"\nKẾT QUẢ: {OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)

@@ -57,14 +57,38 @@ def zone_of(h):
     n = 3 if len(p) >= 3 and len(p[-1]) == 2 and p[-2] in ("com", "net", "org", "edu", "gov", "co", "ac", "info", "biz") else 2
     return ".".join(p[-n:]) if len(p) >= n else ""
 
+PANEL_SUB = "30/11e"          # 30/11e: KHÔNG tự điền NODE_ID=win1 / tên miền của máy chủ 1 khi cloudphone.conf thiếu dòng (30/11: máy chủ win82 thành
+                              # "win1" thứ hai → khách vào nhầm máy khách khác) — hỏi tên máy chủ, đối chiếu web · đọc file có dấu BOM
+
 def conf():
     d = {}
     try:
-        for line in open(CONF, encoding="utf-8"):
+        for line in open(CONF, encoding="utf-8-sig", errors="replace"):
             line = line.strip()
             if "=" in line and not line.startswith("#"): k, v = line.split("=", 1); d[k.strip()] = v.strip()
     except FileNotFoundError: pass
     return d
+
+
+def node_taken(node, host=None):
+    """Tên máy chủ `node` đang được MÁY KHÁC báo cáo trên web (≤ 3 phút)? → tên máy Windows của máy đó · không / không hỏi được web → ''."""
+    c = conf(); url, key = (c.get("SUPABASE_URL") or "").rstrip("/"), c.get("SUPABASE_SERVICE_KEY") or ""
+    if not url or not key or not node: return ""
+    host = (host or os.environ.get("COMPUTERNAME") or "").strip().lower()
+    try:
+        req = urllib.request.Request(url + "/rest/v1/cloud_nodes?id=eq." + urllib.parse.quote(node) + "&select=updated_at,host:metrics->>host",
+                                     headers={"apikey": key, "Authorization": "Bearer " + key, "User-Agent": "cloudblue-panel"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            rows = json.loads(r.read().decode() or "[]"); now = r.headers.get("Date")
+        if not rows: return ""
+        import datetime as _dt, email.utils as _eu
+        t = str(rows[0].get("updated_at") or "").replace("Z", "+00:00")
+        t = re.sub(r"\.(\d{1,6})\d*", lambda m: "." + m.group(1).ljust(6, "0"), t, 1)
+        age = (_eu.parsedate_to_datetime(now) - _dt.datetime.fromisoformat(t)).total_seconds()
+        oh = str(rows[0].get("host") or "")
+        return oh if oh and oh.strip().lower() != host and age < 180 else ""
+    except Exception:
+        return ""
 
 _FB = ""
 try: _FB = urllib.parse.urlparse(conf().get("FAST_BASE", "")).hostname or ""
@@ -74,7 +98,7 @@ FAST_HOST = _FB or "fast." + ZONE
 
 def set_conf(key, val):
     lines, done = [], False
-    try: lines = open(CONF, encoding="utf-8").read().splitlines()
+    try: lines = open(CONF, encoding="utf-8-sig", errors="replace").read().splitlines()
     except FileNotFoundError: pass
     for i, l in enumerate(lines):
         if l.split("=", 1)[0].strip() == key: lines[i] = f"{key}={val}"; done = True
@@ -824,9 +848,36 @@ Write-Host '[OK] Khong ngu, khong tat man hinh'
         k = k.strip()
         if not (k.startswith("eyJ") or k.startswith("sb_secret_")): messagebox.showerror("Sai khoá", "Khoá service_role bắt đầu bằng eyJ… hoặc sb_secret_…"); return False
         set_conf("SUPABASE_SERVICE_KEY", k)
-        for x, v in (("SUPABASE_URL", "https://nprftgodswlpzomcttal.supabase.co"), ("PUBLIC_BASE", "https://phone.cloudblue.vn"), ("NODE_ID", "win1")):
-            if not conf().get(x): set_conf(x, v)
+        if not conf().get("SUPABASE_URL"): set_conf("SUPABASE_URL", "https://nprftgodswlpzomcttal.supabase.co")
+        # 30/11e: KHÔNG tự điền NODE_ID=win1 / tên miền của máy chủ 1 nữa — file cấu hình thiếu dòng thì HỎI, và không nhận tên đang có máy khác dùng
+        if not conf().get("NODE_ID") or not conf().get("PUBLIC_BASE"):
+            if not self.ask_identity(): return False
         self.say("Tổng quan", "✓ Đã lưu khoá Supabase. Bấm ▶ Bật tất cả (hoặc Bật lại) để dùng khoá mới.")
+        return True
+
+    def ask_identity(self):
+        """cloudphone.conf thiếu tên máy chủ / tên miền → hỏi (không đoán). False = chưa đủ, chưa bật được."""
+        if not conf().get("NODE_ID"):
+            n = simpledialog.askstring("Tên máy chủ", "File cấu hình của máy này CHƯA ghi tên máy chủ (NODE_ID).\n"
+                                       "Nhập ĐÚNG tên của máy này trên web admin › Máy chủ (vd: win82).\n"
+                                       "KHÔNG nhập tên của máy chủ khác — 2 máy cùng tên thì khách vào nhầm máy nhau.", parent=self.root)
+            n = (n or "").strip()
+            if not re.fullmatch(r"[A-Za-z0-9_-]{2,24}", n):
+                messagebox.showerror("Chưa có tên máy chủ", "Chưa ghi tên máy chủ → CHƯA bật dịch vụ.\nXem tên máy này ở web admin › Máy chủ rồi bấm lại 🔑 Khoá Supabase."); return False
+            oh = node_taken(n)
+            if oh:
+                messagebox.showerror("Tên đang có máy khác dùng", f"Máy chủ “{n}” đang chạy ở máy khác ({oh}).\nMỗi máy chủ 1 tên riêng — xem lại tên của máy này trên web admin."); return False
+            set_conf("NODE_ID", n)
+            if not conf().get("PRIMARY"): set_conf("PRIMARY", "1" if n == "win1" else "0")
+        if not conf().get("PUBLIC_BASE"):
+            n = conf().get("NODE_ID", "")
+            d = simpledialog.askstring("Tên miền của máy chủ này", "File cấu hình CHƯA ghi tên miền riêng của máy này (PUBLIC_BASE).\n"
+                                       "Nhập tên miền của CHÍNH máy này (vd: https://phone9.cloudblue.vn) — không dùng tên miền của máy chủ khác.",
+                                       initialvalue="https://phone.cloudblue.vn" if n == "win1" else "https://", parent=self.root)
+            d = (d or "").strip().rstrip("/")
+            if not re.fullmatch(r"https://[A-Za-z0-9.-]+\.[A-Za-z]{2,}", d):
+                messagebox.showerror("Chưa có tên miền", "Chưa ghi tên miền của máy chủ này → CHƯA bật dịch vụ."); return False
+            set_conf("PUBLIC_BASE", d)
         return True
 
     def cf_token(self):
