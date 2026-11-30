@@ -334,6 +334,90 @@ def _macro_sleep(job, sec):
             time.sleep(min(0.05, max(0.01, end - time.monotonic())))
     return not job["stop"]
 
+
+def _macro_patch_from_raw(raw, nx, ny):
+    """Tách mẫu vùng ảnh 7x7 RGB tại toạ độ chuẩn hoá (nx, ny) từ raw screencap RGBA."""
+    if not raw or len(raw) < 20: return None
+    W = int.from_bytes(raw[0:4], "little")
+    H = int.from_bytes(raw[4:8], "little")
+    n = W * H * 4
+    if not (8 <= W <= 4096 and 8 <= H <= 4096 and len(raw) >= n + 12): return None
+    buf = raw[len(raw) - n:]
+    cx = max(3, min(W - 4, int(round(max(0.0, min(1.0, nx)) * W))))
+    cy = max(3, min(H - 4, int(round(max(0.0, min(1.0, ny)) * H))))
+    rgb = []
+    sr = sg = sb = 0
+    for dy in range(-3, 4):
+        row = (cy + dy) * W * 4
+        for dx in range(-3, 4):
+            o = row + (cx + dx) * 4
+            r_, g_, b_ = buf[o], buf[o + 1], buf[o + 2]
+            rgb.extend((r_, g_, b_))
+            sr += r_; sg += g_; sb += b_
+    return W, H, rgb, [sr // 49, sg // 49, sb // 49]
+
+def _macro_patch_diff(a, b):
+    if not a or not b or len(a) != len(b): return 999.0
+    return sum(abs(x - y) for x, y in zip(a, b)) / float(len(a))
+
+def _macro_grab_raw(port):
+    r = adb(port, ["exec-out", "screencap"], 15)
+    return (r.stdout or b"") if not r.returncode else b""
+
+def _macro_watch_worker(pid, port, job, rules, macros_map):
+    cool = {}
+    try:
+        while not job["stop"]:
+            if job["paused"]:
+                time.sleep(0.25); continue
+            raw = _macro_grab_raw(port)
+            if not raw:
+                if not _macro_sleep(job, 1.5): return
+                continue
+            now = time.monotonic()
+            for r in rules:
+                if job["stop"] or job["paused"]: break
+                if r.get("on") is False: continue
+                rid = str(r.get("id") or "")
+                if now < cool.get(rid, 0.0): continue
+                nx, ny = float(r.get("nx") or 0.5), float(r.get("ny") or 0.5)
+                res = _macro_patch_from_raw(raw, nx, ny)
+                if not res: continue
+                W, H, cur_rgb, _ = res
+                ref_rgb = r.get("rgb") or []
+                tol = max(8.0, min(90.0, float(r.get("tol") or 28)))
+                diff = _macro_patch_diff(cur_rgb, ref_rgb)
+                hit = (diff > tol) if r.get("cond") == "change" else (diff <= tol)
+                if hit:
+                    cool[rid] = now + 3.5
+                    job["loop"] += 1
+                    act = str(r.get("act") or "click")
+                    if act == "click":
+                        px = max(0, min(W - 1, int(round(nx * W))))
+                        py = max(0, min(H - 1, int(round(ny * H))))
+                        shell(port, f"input tap {px} {py}", 8)
+                    elif act.startswith("macro:"):
+                        steps = macros_map.get(act[6:]) or []
+                        if steps:
+                            w, h = _macro_screen_wh(port)
+                            prev_t = 0
+                            for t0, kind, x0, y0, x1, y1, dur in steps:
+                                if not _macro_sleep(job, max(0.0, (t0 - prev_t) / 1000.0)): return
+                                prev_t = t0
+                                px0, py0 = max(0, min(w - 1, int(round(x0 * w)))), max(0, min(h - 1, int(round(y0 * h))))
+                                if kind == "tap": shell(port, f"input tap {px0} {py0}", 8)
+                                else:
+                                    px1, py1 = max(0, min(w - 1, int(round(x1 * w)))), max(0, min(h - 1, int(round(y1 * h))))
+                                    shell(port, f"input swipe {px0} {py0} {px1} {py1} {max(50, dur)}", 12)
+                    break
+            if not _macro_sleep(job, 1.1): return
+    except Exception as e:
+        log("macro watch err:", pid, e)
+    finally:
+        with _MACRO_LOCK:
+            if _MACRO_JOBS.get(pid) is job:
+                _MACRO_JOBS.pop(pid, None)
+
 def _macro_worker(pid, port, job, steps, cfg):
     mode = str(cfg.get("mode") or "count")
     cnt_max = max(1, int(cfg.get("count") or 1))
@@ -2694,9 +2778,19 @@ class H(BaseHTTPRequestHandler):
         if act == "macro":                                    # 30/11c · ⚡ Tự động click chạy ngầm 24/7 trên máy chủ
             with _MACRO_LOCK: cur = _MACRO_JOBS.get(pid)
             if self.command == "GET":
+                samp = (q.get("sample") or "").strip()
+                if samp and "," in samp:
+                    try:
+                        sx, sy = [float(x) for x in samp.split(",", 1)]
+                        res = _macro_patch_from_raw(_macro_grab_raw(port), sx, sy)
+                        if not res: return self.send_json(500, {"error": "Chưa chụp được hình máy — thử lại sau giây lát."})
+                        _, _, rgb, avg = res
+                        return self.send_json(200, {"ok": True, "nx": round(sx, 4), "ny": round(sy, 4), "rgb": rgb, "avg": avg})
+                    except Exception:
+                        return self.send_json(400, {"error": "Toạ độ mẫu không hợp lệ."})
                 if not cur or cur["stop"]:
-                    return self.send_json(200, {"ok": True, "running": False, "paused": False, "loop": 0, "name": ""})
-                return self.send_json(200, {"ok": True, "running": True, "paused": bool(cur["paused"]), "loop": int(cur["loop"]), "name": str(cur["name"])})
+                    return self.send_json(200, {"ok": True, "running": False, "kind": "", "paused": False, "loop": 0, "name": ""})
+                return self.send_json(200, {"ok": True, "running": True, "kind": str(cur.get("kind") or "play"), "paused": bool(cur["paused"]), "loop": int(cur["loop"]), "name": str(cur["name"])})
             b = self.jbody(); do = str(b.get("do") or "").strip().lower()
             if do == "stop":
                 with _MACRO_LOCK:
@@ -2721,7 +2815,21 @@ class H(BaseHTTPRequestHandler):
                     _MACRO_JOBS[pid] = job
                 threading.Thread(target=_macro_worker, args=(pid, port, job, steps, cfg), daemon=True).start()
                 return self.send_json(200, {"ok": True, "running": True, "paused": False, "loop": 1, "name": name})
-            return self.send_json(400, {"error": "Thiếu lệnh macro (start / pause / resume / stop)."})
+            if do == "watch_start":
+                rules = [r for r in (b.get("rules") or []) if isinstance(r, dict) and r.get("on", True) and r.get("rgb")]
+                if not rules: return self.send_json(400, {"error": "Chưa có điểm canh hình nào."})
+                mmap = {}
+                for m_ in (b.get("macros") or []):
+                    if isinstance(m_, dict) and m_.get("id") and m_.get("ev"):
+                        mmap[str(m_["id"])] = _macro_compile(m_["ev"])
+                job = {"stop": False, "paused": False, "loop": 0, "kind": "img", "name": f"Canh hình ({len(rules)} điểm)", "t0": time.time()}
+                with _MACRO_LOCK:
+                    old = _MACRO_JOBS.get(pid)
+                    if old: old["stop"] = True
+                    _MACRO_JOBS[pid] = job
+                threading.Thread(target=_macro_watch_worker, args=(pid, port, job, rules, mmap), daemon=True).start()
+                return self.send_json(200, {"ok": True, "running": True, "kind": "img", "paused": False, "loop": 0, "name": job["name"]})
+            return self.send_json(400, {"error": "Thiếu lệnh macro (start / watch_start / pause / resume / stop)."})
 
         if act == "rotate" and self.command == "POST":       # XOAY MÀN: ngang / dọc. Game cần màn ngang vẫn tự xoay khi đang để dọc.
             b = self.jbody(); to = str(b.get("to") or "")       # 23/11d: máy bỏ qua khoá xoay (MuMu) → cửa sổ phủ yêu cầu màn ngang (win_rot)
@@ -3361,6 +3469,6 @@ if __name__ == "__main__":
     for f in os.listdir(UP_DIR):          # dọn file tải dở từ lần chạy trước
         try: os.remove(os.path.join(UP_DIR, f))
         except OSError: pass
-    log(f"cpapi bản 30/11c chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
+    log(f"cpapi bản 30/11d chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
         + f" · khởi động lại / đổi cấu hình chờ tối đa {PCTL_LONG // 60} phút")
     Server(LISTEN, H).serve_forever()

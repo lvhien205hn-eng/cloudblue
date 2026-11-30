@@ -633,7 +633,7 @@ body.pcpad #pc-cur{display:block}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.4";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.5";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -3037,12 +3037,12 @@ const MC = (() => {
       return;
     }
     clearInterval(st.srvPoll); st.srvPoll = 0;
-    if (was === "play") {
+    if (was === "play" || was === "img") {
       if (st.srvPlay && !silent) {
         const tgts = st.srvTargets.length ? st.srvTargets : (P.id ? [{ id: P.id, base: "" }] : []);
         for (const t of tgts) apiAt(t.base, t.id + "/macro", { json: { do: "stop" } }).catch(() => {});
       }
-      if (!st.srvPlay) releaseHeld();
+      if (was === "play" && !st.srvPlay) releaseHeld();
     }
     st.srvPlay = false; st.mode = ""; st.paused = false;
     setBar(false);
@@ -3080,7 +3080,8 @@ const MC = (() => {
     } else if (st.mode === "pick") {
       setBar(true, "img", "Chạm vào vị trí cần canh trên màn hình…", false);
     } else if (st.mode === "img") {
-      setBar(true, "img", `Đang canh hình (${imgs.filter(x => x.on !== false).length} điểm)`, false);
+      const tagI = st.srvPlay ? ` 24/7 · đã bấm ${st.playLoop}` : "";
+      setBar(true, "img", `Đang canh hình${tagI}`, false);
     }
   }
 
@@ -3099,7 +3100,7 @@ const MC = (() => {
     try {
       const r = await api(P.id + "/macro", { method: "GET" });
       if (r && r.running) {
-        st.mode = "play"; st.srvPlay = true; st.paused = !!r.paused; st.playLoop = r.loop || 1; st.srvName = r.name || "";
+        st.mode = r.kind === "img" ? "img" : "play"; st.srvPlay = true; st.paused = !!r.paused; st.playLoop = r.loop || 0; st.srvName = r.name || "";
         updateBar();
         if (!st.srvPoll) st.srvPoll = setInterval(pollSrv, 3000);
       } else if (st.srvPlay) {
@@ -3259,13 +3260,25 @@ const MC = (() => {
     toast("Đã lưu điểm canh hình.");
   }
 
-  function imgToggle() {
+  async function imgToggle() {
     if (st.mode === "img") return stopAll(false);
     const active = imgs.filter(x => x.on !== false);
     if (!active.length) return toast("Hãy thêm ít nhất 1 điểm canh hình trước.");
     if (st.mode) stopAll(true);
     $("mcdlg").hidden = true;
-    st.mode = "img"; st.paused = false; st.imgCool = {};
+    if (P.id && P.kind !== "pc") {
+      try {
+        const r = await api(P.id + "/macro", { json: { do: "watch_start", rules: active, macros: list } });
+        if (r && r.ok) {
+          st.mode = "img"; st.srvPlay = true; st.srvTargets = [{ id: P.id, base: "" }]; st.paused = false; st.playLoop = 0;
+          updateBar();
+          clearInterval(st.srvPoll); st.srvPoll = setInterval(pollSrv, 3000);
+          toast("Đã bật Canh hình 24/7 trên máy chủ — thoát web máy vẫn tự canh!");
+          return;
+        }
+      } catch {}
+    }
+    st.mode = "img"; st.srvPlay = false; st.paused = false; st.imgCool = {};
     updateBar();
     st.imgTimer = setInterval(() => {
       if (st.mode !== "img" || document.hidden || P.stopped) return;

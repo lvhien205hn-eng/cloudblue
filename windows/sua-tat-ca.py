@@ -231,7 +231,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "30/11c"
+VER = "30/11d"
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
 PHONECTL = os.path.join(B, "phonectl.py")
@@ -254,9 +254,9 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 28/11f", "cloud
          ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "22/11b"', "bluestream"),      # file MỚI của bluestream (trạm máy PC) — xem NEW_WITH
          ("windows/panel.py", "panel.py", "May khong co Windows Defender", "panel"),
          ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "28/11f"', None),
-         ("cpapi.py", "cpapi.py", "cpapi bản 30/11c", "cpapi")]
+         ("cpapi.py", "cpapi.py", "cpapi bản 30/11d", "cpapi")]
 NEW_WITH = {"pcrelay.py": "bluestream.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
-MARK_RUN = {"cloudphoned": "cloudphoned bản 28/11f", "bluestream": "bản 29/11a: hỗ trợ VPS trung chuyển nội địa", "cpapi": "cpapi bản 30/11c"}   # dòng khởi động của bản mới (trong nhật ký)
+MARK_RUN = {"cloudphoned": "cloudphoned bản 28/11f", "bluestream": "bản 29/11a: hỗ trợ VPS trung chuyển nội địa", "cpapi": "cpapi bản 30/11d"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}
 SVC_VN = {"cloudphoned": "nhận đơn (cloudphoned)", "bluestream": "phát hình (bluestream)", "cpapi": "công cụ máy (cpapi)"}

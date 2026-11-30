@@ -49,12 +49,15 @@ final class MacroTool {
 
     private static final String PREF = "cb_macros_pref";
     private static final String KEY_LIST = "list_v1";
+    private static final String KEY_IMGS = "imgs_v1";
 
     private final Activity ctx;
     private final Host host;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final SharedPreferences sp;
     private final List<JSONObject> list = new ArrayList<>();
+    private final List<JSONObject> imgs = new ArrayList<>();
+    private int curTab = 0;
 
     private LinearLayout bar;
     private TextView barDot, barTxt, barPause, barStop;
@@ -103,21 +106,32 @@ final class MacroTool {
                 if (o != null) list.add(o);
             }
         } catch (Exception ignored) { }
+        imgs.clear();
+        try {
+            JSONArray a2 = new JSONArray(sp.getString(KEY_IMGS, "[]"));
+            for (int i = 0; i < a2.length(); i++) {
+                JSONObject o = a2.optJSONObject(i);
+                if (o != null) imgs.add(o);
+            }
+        } catch (Exception ignored) { }
     }
 
     private void save() {
         JSONArray a = new JSONArray();
         for (JSONObject o : list) a.put(o);
-        sp.edit().putString(KEY_LIST, a.toString()).apply();
-        pushCloud(a);
+        JSONArray a2 = new JSONArray();
+        for (JSONObject o : imgs) a2.put(o);
+        sp.edit().putString(KEY_LIST, a.toString()).putString(KEY_IMGS, a2.toString()).apply();
+        pushCloud(a, a2);
     }
 
-    private void pushCloud(final JSONArray snap) {
+    private void pushCloud(final JSONArray snap, final JSONArray snapImgs) {
         new Thread(() -> {
             try {
                 JSONObject payload = new JSONObject();
                 payload.put("v", 1);
                 payload.put("macros", snap);
+                payload.put("imgs", snapImgs);
                 JSONObject args = new JSONObject();
                 args.put("p_data", payload);
                 Api.rpc("user_macros_save", args);
@@ -146,10 +160,23 @@ final class MacroTool {
                             changed = true;
                         }
                     }
+                    JSONArray remoteImgs = ((JSONObject) res).optJSONArray("imgs");
+                    if (remoteImgs != null) {
+                        Set<String> seenI = new HashSet<>();
+                        for (JSONObject o : imgs) seenI.add(o.optString("id", ""));
+                        for (int i = 0; i < remoteImgs.length(); i++) {
+                            JSONObject r = remoteImgs.optJSONObject(i);
+                            if (r != null && !r.optString("id", "").isEmpty() && !seenI.contains(r.optString("id"))) {
+                                imgs.add(r); seenI.add(r.optString("id")); changed = true;
+                            }
+                        }
+                    }
                     if (changed) {
                         JSONArray a = new JSONArray();
                         for (JSONObject o : list) a.put(o);
-                        sp.edit().putString(KEY_LIST, a.toString()).apply();
+                        JSONArray a2 = new JSONArray();
+                        for (JSONObject o : imgs) a2.put(o);
+                        sp.edit().putString(KEY_LIST, a.toString()).putString(KEY_IMGS, a2.toString()).apply();
                         if (onUpdated != null) onUpdated.run();
                     }
                 });
@@ -197,6 +224,29 @@ final class MacroTool {
     }
 
     void onMirrorTouch(int action, int pointer, float nx, float ny) {
+        if ("pick".equals(mode)) {
+            if (action == StreamClient.TOUCH_DOWN) {
+                mode = ""; updateBar();
+                final List<String> ids = host.targetIds();
+                if (ids == null || ids.isEmpty()) { host.toast(Ui.L("Chưa xác định được máy.", "No phone.")); return; }
+                final String pid = ids.get(0);
+                final float sx = clamp(nx), sy = clamp(ny);
+                host.toast(Ui.L("Đang lấy mẫu hình tại điểm vừa chạm…", "Sampling screen…"));
+                new Thread(() -> {
+                    try {
+                        String q = String.format(Locale.US, "%.4f,%.4f", sx, sy);
+                        JSONObject r = Api.cpAt(resolveBase(pid), "GET", pid + "/macro?sample=" + q, null);
+                        h.post(() -> {
+                            if (r != null && r.optBoolean("ok", false)) openImgRuleSheet(r);
+                            else host.toast(Ui.L("Máy chủ chưa cập nhật bản 30/11d hoặc chưa chụp được hình.", "Server needs update 30/11d."));
+                        });
+                    } catch (Exception e) {
+                        h.post(() -> host.toast(Ui.L("Chưa lấy được mẫu hình (hãy cập nhật máy chủ lên 30/11d).", "Couldn't sample image (update server to 30/11d).")));
+                    }
+                }).start();
+            }
+            return;
+        }
         if (!"rec".equals(mode) || paused) return;
         if (pointer < 0 || pointer >= 10) return;
         long t = Math.max(0, SystemClock.uptimeMillis() - recT0 - recPauseSum);
@@ -272,7 +322,18 @@ final class MacroTool {
             String nStr = cnt > 1 ? (" (" + cnt + " " + Ui.L("máy", "phones") + ")") : "";
             String tag = srvPlay ? " 24/7" : "";
             barTxt.setText((paused ? Ui.L("Tạm dừng" + tag + " · lần ", "Paused" + tag + " · #") : Ui.L("Đang chạy" + tag + " lần ", "Running" + tag + " #")) + playLoop + nStr);
+        } else if ("pick".equals(mode)) {
+            barDot.setTextColor(0xFF64D2FF);
+            barPause.setVisibility(View.GONE);
+            barTxt.setText(Ui.L("Chạm vào vị trí nút/hình cần canh…", "Tap target point on screen…"));
+            return;
+        } else if ("img".equals(mode)) {
+            barDot.setTextColor(0xFF64D2FF);
+            barPause.setVisibility(View.GONE);
+            barTxt.setText(Ui.L("Canh hình 24/7 · đã bấm ", "Image watch 24/7 · ") + playLoop);
+            return;
         }
+        barPause.setVisibility(View.VISIBLE);
     }
 
     private void sendTouchAll(int act, int ptr, float nx, float ny) {
@@ -359,7 +420,7 @@ final class MacroTool {
             return;
         }
         h.removeCallbacks(pollSrvR);
-        if ("play".equals(was)) {
+        if ("play".equals(was) || "img".equals(was)) {
             if (srvPlay && !silent) {
                 final List<String> ids = new ArrayList<>(srvIds);
                 new Thread(() -> {
@@ -388,7 +449,7 @@ final class MacroTool {
                 h.post(() -> {
                     if (run) {
                         if (!"rec".equals(mode)) {
-                            mode = "play"; srvPlay = true; paused = r.optBoolean("paused", false);
+                            mode = "img".equals(r.optString("kind")) ? "img" : "play"; srvPlay = true; paused = r.optBoolean("paused", false);
                             playLoop = Math.max(1, r.optInt("loop", 1));
                             if (srvIds.isEmpty()) srvIds.addAll(host.targetIds());
                             updateBar();
@@ -585,6 +646,77 @@ final class MacroTool {
         final Dialog[] d = new Dialog[1];
         LinearLayout body = Ui.col(ctx, 10);
 
+        LinearLayout tabs = Ui.row(ctx, 6);
+        Button t1 = Ui.button(ctx, "🎬 " + Ui.L("Ghi thao tác", "Recorder"), curTab == 0 ? 0 : 1);
+        Button t2 = Ui.button(ctx, "🎯 " + Ui.L("Canh hình", "Image click"), curTab == 1 ? 0 : 1);
+        t1.setOnClickListener(v -> { curTab = 0; if (d[0] != null) d[0].dismiss(); openSheet(); });
+        t2.setOnClickListener(v -> { curTab = 1; if (d[0] != null) d[0].dismiss(); openSheet(); });
+        tabs.addView(t1, Ui.weight(1));
+        tabs.addView(t2, Ui.weight(1));
+        body.addView(tabs, Ui.fill());
+
+        if (curTab == 1) {
+            LinearLayout topI = Ui.row(ctx, 6);
+            Button pickBtn = Ui.button(ctx, "➕ " + Ui.L("Chọn điểm canh", "Pick point"), 0);
+            pickBtn.setOnClickListener(v -> {
+                if (d[0] != null) d[0].dismiss();
+                stopAll(true);
+                mode = "pick"; updateBar();
+                host.toast(Ui.L("Chạm vào đúng vị trí nút / hình cần canh trên màn hình.", "Tap the button/icon on screen to watch."));
+            });
+            Button runI = Ui.button(ctx, "img".equals(mode) ? ("⏹ " + Ui.L("Dừng canh", "Stop")) : ("▶ " + Ui.L("Bắt đầu canh 24/7", "Start 24/7")), 1);
+            runI.setOnClickListener(v -> {
+                if (d[0] != null) d[0].dismiss();
+                if ("img".equals(mode)) stopAll(false);
+                else startImgWatch();
+            });
+            topI.addView(pickBtn, Ui.weight(1));
+            topI.addView(runI, Ui.weight(1));
+            body.addView(topI, Ui.fill());
+
+            LinearLayout imgCol = Ui.col(ctx, 8);
+            if (imgs.isEmpty()) {
+                TextView emp = Ui.text(ctx, Ui.L("Chưa có điểm canh hình nào — bấm “➕ Chọn điểm canh” để canh nút hồi sinh / về thành tự bấm 24/7.",
+                        "No image points yet — tap Pick point to watch an icon 24/7."), 13, Ui.MUTED, false);
+                emp.setPadding(Ui.dp(4), Ui.dp(12), Ui.dp(4), Ui.dp(12));
+                imgCol.addView(emp);
+            } else {
+                for (int i = 0; i < imgs.size(); i++) {
+                    final JSONObject r = imgs.get(i);
+                    LinearLayout card = Ui.row(ctx, 8);
+                    card.setGravity(Gravity.CENTER_VERTICAL);
+                    card.setPadding(Ui.dp(10), Ui.dp(10), Ui.dp(8), Ui.dp(10));
+                    GradientDrawable cbg = new GradientDrawable();
+                    cbg.setColor(Ui.PANEL2); cbg.setCornerRadius(Ui.dp(12)); cbg.setStroke(Ui.dp(1), Ui.LINE2);
+                    card.setBackground(cbg);
+                    JSONArray avg = r.optJSONArray("avg");
+                    int swCol = avg != null && avg.length() >= 3 ? android.graphics.Color.rgb(avg.optInt(0), avg.optInt(1), avg.optInt(2)) : Ui.BLUE;
+                    View sw = new View(ctx);
+                    GradientDrawable swd = new GradientDrawable(); swd.setColor(swCol); swd.setCornerRadius(Ui.dp(5));
+                    sw.setBackground(swd);
+                    card.addView(sw, new LinearLayout.LayoutParams(Ui.dp(18), Ui.dp(18)));
+                    LinearLayout inf = Ui.col(ctx, 2);
+                    TextView nm = Ui.text(ctx, r.optString("name", "Điểm canh"), 14, Ui.FG, true);
+                    String cTxt = "change".equals(r.optString("cond")) ? Ui.L("Khi đổi hình", "On change") : Ui.L("Khi khớp hình", "On match");
+                    String aTxt = "click".equals(r.optString("act", "click")) ? Ui.L("Click tại chỗ", "Tap point") : Ui.L("Chạy kịch bản", "Run script");
+                    inf.addView(nm);
+                    inf.addView(Ui.text(ctx, cTxt + " · " + aTxt + " · lệch ≤" + r.optInt("tol", 28), 11.5f, Ui.MUTED, false));
+                    card.addView(inf, Ui.weight(1));
+                    TextView bDel = makePillBtn("🗑", 0x26FF453A, 0xFFE53935);
+                    bDel.setOnClickListener(v -> { imgs.remove(r); save(); if (d[0] != null) d[0].dismiss(); openSheet(); });
+                    card.addView(bDel, Ui.wrap());
+                    imgCol.addView(card, Ui.fill());
+                }
+            }
+            ScrollView svI = new ScrollView(ctx);
+            svI.addView(imgCol);
+            body.addView(svI, new LinearLayout.LayoutParams(-1, Ui.dp(270)));
+            d[0] = Ui.sheet(ctx, "🎯 " + Ui.L("Canh hình / màu 24/7", "Image Auto Click 24/7"), body);
+            d[0].show();
+            pullCloud(null);
+            return;
+        }
+
         Button recBtn = Ui.button(ctx, "🔴 " + Ui.L("Quay ngay", "Record now"), 0);
         recBtn.setOnClickListener(v -> {
             if (d[0] != null) d[0].dismiss();
@@ -762,6 +894,105 @@ final class MacroTool {
         sv.addView(c);
         d[0] = Ui.sheet(ctx, "⚙ " + Ui.L("Cài đặt thông số thi hành", "Execution settings"), sv);
         d[0].show();
+    }
+
+    private void openImgRuleSheet(final JSONObject sample) {
+        LinearLayout c = Ui.col(ctx, 8);
+        EditText edNm = Ui.input(ctx, Ui.L("Tên điểm (vd: Nút hồi sinh)", "Point name"), InputType.TYPE_CLASS_TEXT);
+        edNm.setText(Ui.L("Điểm canh " + (imgs.size() + 1), "Point " + (imgs.size() + 1)));
+        c.addView(edNm, Ui.fill());
+
+        RadioGroup rgC = new RadioGroup(ctx);
+        RadioButton rbM = new RadioButton(ctx); rbM.setText(Ui.L("Khi xuất hiện / giống mẫu", "When image matches")); rbM.setTextColor(Ui.FG); rbM.setId(201);
+        RadioButton rbCh = new RadioButton(ctx); rbCh.setText(Ui.L("Khi hình / chữ thay đổi", "When image changes")); rbCh.setTextColor(Ui.FG); rbCh.setId(202);
+        rgC.addView(rbM); rgC.addView(rbCh); rgC.check(201);
+        c.addView(rgC, Ui.fill());
+
+        RadioGroup rgA = new RadioGroup(ctx);
+        RadioButton rbTap = new RadioButton(ctx); rbTap.setText(Ui.L("Click ngay tại vị trí này", "Click at this point")); rbTap.setTextColor(Ui.FG); rbTap.setId(300);
+        rgA.addView(rbTap);
+        for (int i = 0; i < Math.min(list.size(), 6); i++) {
+            RadioButton rbSc = new RadioButton(ctx);
+            rbSc.setText(Ui.L("Chạy kịch bản: ", "Run: ") + list.get(i).optString("name", "Macro"));
+            rbSc.setTextColor(Ui.FG);
+            rbSc.setId(301 + i);
+            rgA.addView(rbSc);
+        }
+        rgA.check(300);
+        c.addView(rgA, Ui.fill());
+
+        EditText edTol = Ui.input(ctx, Ui.L("Độ lệch màu (10–80, mặc định 28)", "Color tolerance"), InputType.TYPE_CLASS_NUMBER);
+        edTol.setText("28");
+        c.addView(edTol, Ui.fill());
+
+        final Dialog[] d = new Dialog[1];
+        Button saveB = Ui.button(ctx, Ui.L("Lưu điểm canh", "Save point"), 0);
+        saveB.setOnClickListener(v -> {
+            try {
+                JSONObject r = new JSONObject();
+                r.put("id", "i_" + System.currentTimeMillis());
+                r.put("name", edNm.getText().toString().trim().isEmpty() ? "Điểm canh" : edNm.getText().toString().trim());
+                r.put("nx", sample.optDouble("nx", 0.5));
+                r.put("ny", sample.optDouble("ny", 0.5));
+                r.put("rgb", sample.optJSONArray("rgb"));
+                r.put("avg", sample.optJSONArray("avg"));
+                r.put("cond", rgC.getCheckedRadioButtonId() == 202 ? "change" : "match");
+                int aId = rgA.getCheckedRadioButtonId();
+                String act = (aId >= 301 && (aId - 301) < list.size()) ? ("macro:" + list.get(aId - 301).optString("id")) : "click";
+                r.put("act", act);
+                r.put("tol", Math.max(10, Math.min(80, parseInt(edTol.getText().toString(), 28))));
+                r.put("on", true);
+                imgs.add(0, r);
+                save();
+                host.toast(Ui.L("Đã lưu điểm canh hình.", "Image point saved."));
+            } catch (Exception ignored) { }
+            if (d[0] != null) d[0].dismiss();
+            curTab = 1;
+            openSheet();
+        });
+        c.addView(saveB, Ui.fill());
+        ScrollView sv = new ScrollView(ctx); sv.addView(c);
+        d[0] = Ui.sheet(ctx, "🎯 " + Ui.L("Cài đặt điểm canh hình", "Image point settings"), sv);
+        d[0].show();
+    }
+
+    private void startImgWatch() {
+        if (imgs.isEmpty()) { host.toast(Ui.L("Hãy thêm ít nhất 1 điểm canh trước.", "Add at least 1 point first.")); return; }
+        final List<String> ids = host.targetIds();
+        if (ids == null || ids.isEmpty()) return;
+        stopAll(true);
+        final JSONArray rulesArr = new JSONArray();
+        for (JSONObject r : imgs) if (r.optBoolean("on", true)) rulesArr.put(r);
+        final JSONArray macArr = new JSONArray();
+        for (JSONObject m : list) macArr.put(m);
+        new Thread(() -> {
+            int okCnt = 0;
+            List<String> started = new ArrayList<>();
+            for (String pid : ids) {
+                try {
+                    JSONObject body = new JSONObject();
+                    body.put("do", "watch_start");
+                    body.put("rules", rulesArr);
+                    body.put("macros", macArr);
+                    JSONObject r = Api.cpAt(resolveBase(pid), "POST", pid + "/macro", body);
+                    if (r != null && r.optBoolean("ok", false)) { okCnt++; started.add(pid); }
+                } catch (Exception ignored) { }
+            }
+            final int okF = okCnt;
+            final List<String> stF = started;
+            h.post(() -> {
+                if (okF > 0) {
+                    mode = "img"; srvPlay = true; paused = false; playLoop = 0;
+                    srvIds.clear(); srvIds.addAll(stF);
+                    updateBar();
+                    h.removeCallbacks(pollSrvR);
+                    h.postDelayed(pollSrvR, 3000);
+                    host.toast(Ui.L("Đã bật Canh hình 24/7 trên máy chủ (" + okF + " máy)!", "Image watch 24/7 ON (" + okF + ")!"));
+                } else {
+                    host.toast(Ui.L("Chưa bật được — hãy cập nhật máy chủ lên bản 30/11d trước.", "Update server to 30/11d first."));
+                }
+            });
+        }).start();
     }
 
     private static int parseInt(String s, int def) {

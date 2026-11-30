@@ -318,7 +318,7 @@ class MacroController:
                 elif not silent:
                     self._say("Chưa ghi nhận thao tác chạm nào.", 2.5)
             else:
-                if was == "play":
+                if was in ("play", "img"):
                     if self._srv_play and not silent:
                         pids = list(self._srv_pids) or [getattr(self.p, "pid", None)]
                         threading.Thread(target=lambda: [self._cp_macro("POST", {"do": "stop"}, pid=x) for x in pids], daemon=True).start()
@@ -448,14 +448,21 @@ class MacroController:
         if self.mode == "img":
             self.stop_all(silent=False)
             return
-        if not any(x.get("on", True) for x in self.imgs):
+        active = [x for x in self.imgs if x.get("on", True)]
+        if not active:
             self._say("Hãy thêm ít nhất 1 điểm canh hình trước.", 3)
             return
         self.stop_all(silent=True)
+        r = self._cp_macro("POST", {"do": "watch_start", "rules": active, "macros": self.macros})
+        if isinstance(r, dict) and r.get("ok"):
+            with self.lock:
+                self.mode = "img"; self._srv_play = True; self._srv_pids = [getattr(self.p, "pid", None)]; self.paused = False; self._play_loop = 0; rid = self._play_run
+            self._post()
+            self._say("Đã bật Canh hình 24/7 trên máy chủ — thoát app máy vẫn tự canh!", 3.5)
+            threading.Thread(target=self._srv_poll_worker, args=(rid,), daemon=True).start()
+            return
         with self.lock:
-            self.mode = "img"
-            self.paused = False
-            rid = self._img_run
+            self.mode = "img"; self._srv_play = False; self.paused = False; rid = self._img_run
         self._post()
         threading.Thread(target=self._img_worker, args=(rid,), daemon=True).start()
         self._say("Đã bật canh hình tự động.", 2.5)
