@@ -1,6 +1,25 @@
 # -*- coding: utf-8 -*-
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        30/11e — 🪪 TRÙNG TÊN MÁY CHỦ + KHÔNG VÀO MÁY THEO SỐ CỔNG: 30/11 một máy chủ bị ghi nhầm NODE_ID của máy chủ khác (cloudphone.conf mất dòng
+#                 → bảng điền mặc định win1) → 2 máy cùng báo 1 tên, khách vào nhầm máy khách khác. bluestream / cpapi 30/11e chỉ vào máy có tên
+#                 nằm trong danh sách máy của chính máy chủ đó. cloudphoned 30/11e: thấy máy khác cùng tên mà máy khách cũ không nằm ở mình → tự
+#                 dừng + tự chạy lệnh này. Bước 0 của lệnh này: máy khách đang nằm ở đây thuộc máy chủ nào trên web (dòng máy chủ đó do chính
+#                 tên máy Windows này báo lần cuối, đã thôi báo) → sửa NODE_ID / PRIMARY / PUBLIC_BASE trong cloudphone.conf (giữ bản cũ),
+#                 ghi lại máy chủ cho các máy khách lỡ tạo ở đây dưới tên sai, rồi bật lại 3 dịch vụ. panel 30/11e thôi tự điền win1.
+#                 cpapi 30/11e (gồm 30/11d ⚡ tự động click chạy ngầm): việc chạy ngầm tự dừng khi máy hết hạn / đổi cổng / chuyển máy chủ.
+#        30/11b — 🧮 TRẦN RAM TỰ THEO RAM THẬT: cloudphoned 30/11b — máy không ghi CAP_RAM trong cloudphone.conf thì trần RAM bán = 87,5 % RAM
+#                 thật của máy (máy 128 GB vẫn 112 GB, máy 160 GB → 140 GB, 256 GB → 224 GB; trước máy nào cũng 112 GB). Đặt tay: CAP_RAM=<số>.
+#        30/11a — 🛰 VPS TRUNG CHUYỂN NỘI ĐỊA TỰ CÀI (SQL v73): file MỚI vnrelay.py — máy chủ đã cài tay (frp\frpc.toml + RELAY_WSS) chép
+#                 cấu hình lên bảng riêng cloud_relay (chỉ khoá máy chủ đọc được), các máy chủ khác + máy chủ MỚI tự tải frpc đúng bản đó
+#                 (đối chiếu SHA-256), ghi frpc.toml, tạo tác vụ CloudBlue-FRP, thử đường thông rồi mới ghi RELAY_WSS / RELAY_DIRECT.
+#                 cloudphoned 30/11a gọi lại 30 phút / lần (admin đổi mã FRP / tắt trên web → tự theo; frpc chết → bật lại; VPS hỏng →
+#                 tạm về đường cũ) + báo web. bluestream 30/11a (gồm bản 29/11a: nhận khách đi qua VPS) tự đọc lại RELAY_* khi
+#                 cloudphone.conf đổi — không phải bật lại phát hình. Bước 3d của lệnh này gọi vnrelay.py ngay.
+#        28/11h — 🖥 CPU ĐỦ CẢ 2 CPU + RAM CHÍNH: cloudphoned 28/11h đếm luồng mọi nhóm CPU (máy 2 CPU > 64 luồng Windows chia 2 nhóm) + đo
+#                 % CPU từng nhóm rồi cộng (cách cũ có thể chỉ thấy 1 CPU), báo web số CPU · luồng · % từng CPU · RAM ảo (chỉ để xem);
+#                 sức chứa báo web theo RAM chính + luồng mọi CPU, không còn kéo về "đã cấp" khi ngừng nhận vì card kẹt xung / ổ đầy
+#                 (lý do báo riêng). phonectl 28/11h — giãn lượt bật máy đo CPU đủ mọi nhóm.
 #        28/11f — 🧹 TỰ DỌN MÁY KẸT + 💤 XOÁ MÁY KHÔNG MỞ 8 NGÀY + 🕒 GIỜ MÁY CHỦ + 🖥 WINDOWS 10 1511 ỔN ĐỊNH (SQL v71): cloudphoned 28/11f —
 #                 ~5 phút gọi cp_auto_clean (máy cũ đổi Android xoá kẹt, máy huỷ kẹt, máy hết hạn quá 1 ngày, đổi Android quá 1 giờ → huỷ lệnh,
 #                 khách bấm 🔁 Thử lại); máy NGỦ mà không ai mở ≥ N ngày (admin đặt, mặc định 8; máy chủ tắt không tính) → xoá vĩnh viễn, không
@@ -231,7 +250,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "30/11d"
+VER = "30/11e"
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
 PHONECTL = os.path.join(B, "phonectl.py")
@@ -249,14 +268,15 @@ RUN = {"changed": [], "p_upd": [], "p_rst": [], "probs": [], "done": False}
 ENV = dict(os.environ, PATH=os.path.join(B, "platform-tools") + os.pathsep + os.environ.get("PATH", ""), PYTHONIOENCODING="utf-8",
            PYTHONUTF8="1", ADB_LOCAL_TRANSPORT_MAX_PORT="5553")
 # (đường dẫn trên GitHub, tên file trên máy chủ, dấu chắc chắn của bản mới, dịch vụ)
-FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 28/11f", "cloudphoned"),
-         ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "29/11a"', "bluestream"),
+FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 30/11e", "cloudphoned"),
+         ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "30/11e"', "bluestream"),
+         ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "30/11a"', None),               # file MỚI (VPS trung chuyển nội địa) — xem NEW_WITH
          ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "22/11b"', "bluestream"),      # file MỚI của bluestream (trạm máy PC) — xem NEW_WITH
-         ("windows/panel.py", "panel.py", "May khong co Windows Defender", "panel"),
-         ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "28/11f"', None),
-         ("cpapi.py", "cpapi.py", "cpapi bản 30/11d", "cpapi")]
-NEW_WITH = {"pcrelay.py": "bluestream.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
-MARK_RUN = {"cloudphoned": "cloudphoned bản 28/11f", "bluestream": "bản 29/11a: hỗ trợ VPS trung chuyển nội địa", "cpapi": "cpapi bản 30/11d"}   # dòng khởi động của bản mới (trong nhật ký)
+         ("windows/panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel"),
+         ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "28/11h"', None),
+         ("cpapi.py", "cpapi.py", "cpapi bản 30/11e", "cpapi")]
+NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
+MARK_RUN = {"cloudphoned": "cloudphoned bản 30/11e", "bluestream": "bản 30/11e: chỉ vào máy nằm trên CHÍNH máy chủ này", "cpapi": "cpapi bản 30/11e"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}
 SVC_VN = {"cloudphoned": "nhận đơn (cloudphoned)", "bluestream": "phát hình (bluestream)", "cpapi": "công cụ máy (cpapi)"}
@@ -482,6 +502,194 @@ def update_files():
             say(f"   ✗ {local}: không ghi được ({e}) — đóng chương trình đang mở file này rồi chạy lại"); problems.append(f"không ghi được {local}")
     return changed, problems
 
+# ------------------------------------------------------------------ 0. tên máy chủ (30/11e)
+# 30/11: máy chủ win82 mất dòng trong cloudphone.conf → bảng CloudBlue điền mặc định NODE_ID=win1 + tên miền của win1 → 2 máy cùng báo cáo là
+# win1, khách của win1 trúng máy này rồi vào theo số cổng = máy của khách khác; khách của win82 thì "không tìm thấy máy". Bước này chạy TRƯỚC
+# khi bật lại dịch vụ: máy khách đang nằm ở đây (phones.json) thuộc máy chủ nào trên web → tên đúng của máy này.
+NF = {"line": "", "fixed": False}
+NF_DEAD = ("cancelled", "error", "refunded", "failed")
+NF_STALE_S = 300
+
+
+def nf_ts(s_):
+    """'2026-11-30T07:41:02.123+00:00' → giây. Sai dạng → None."""
+    try:
+        import datetime as _dt
+        t = str(s_ or "").strip().replace("Z", "+00:00")
+        t = re.sub(r"\.(\d{1,6})\d*", lambda m: "." + m.group(1).ljust(6, "0"), t, 1)
+        d = _dt.datetime.fromisoformat(t)
+        if d.tzinfo is None: d = d.replace(tzinfo=_dt.timezone.utc)
+        return d.timestamp()
+    except Exception:
+        return None
+
+
+def nf_origin(u):
+    try:
+        x = urllib.parse.urlparse(str(u or ""))
+        return f"{x.scheme}://{x.netloc}" if x.scheme in ("http", "https", "ws", "wss") and x.netloc else ""
+    except Exception:
+        return ""
+
+
+def nf_plan(node, host, local, lrows, old_rows, nodes, now_ts, base_now=""):
+    """THUẦN (thử được) — có phải sửa tên máy chủ không.
+       node = NODE_ID đang ghi · host = tên máy Windows · local = {tên máy: cổng} đang nằm ở đây · lrows = dòng web của các máy đó
+       [{container, node, status, port, stream_url}] · old_rows = máy ĐANG THUÊ cũ nhất của node [{container}] · nodes = cloud_nodes
+       [{id, updated_at, host, stream}] · now_ts = giờ của web (giây) · base_now = PUBLIC_BASE đang ghi.
+       Trả {"act": "ok" | "fix" | "warn", "to", "why", "set": {khoá: giá trị cần ghi}, "move": [tên máy ghi lại máy chủ], "other": tên máy kia}."""
+    hl = str(host or "").strip().lower()
+    byid = {str(n.get("id") or ""): n for n in nodes or [] if isinstance(n, dict)}
+    me = byid.get(node) or {}
+    other = str(me.get("host") or "")
+    other = other if other and other.strip().lower() != hl else ""
+    res = {"act": "ok", "to": "", "why": "", "set": {}, "move": [], "other": other}
+    olds = [str(r.get("container") or "") for r in old_rows or [] if isinstance(r, dict) and r.get("container")]
+    if not olds or any(n in local for n in olds):                      # tên này chưa có máy đang thuê · hoặc máy cũ nhất nằm ở đây → mình là chủ
+        if other and olds: res.update(act="warn", why=f"máy {other} cũng đang báo cáo với tên {node} (máy này giữ máy khách cũ của {node} nên là máy thật)")
+        return res
+    # không máy đang thuê cũ nào của `node` nằm ở đây → máy này không phải `node`. Máy đang nằm ở đây thuộc máy chủ nào?
+    cnt = {}
+    for r in lrows or []:
+        n_ = str(r.get("node") or "")
+        if n_ and n_ != node and r.get("status") not in NF_DEAD and str(r.get("container") or "") in local: cnt[n_] = cnt.get(n_, 0) + 1
+    top = sorted(cnt.items(), key=lambda kv: (-kv[1], kv[0]))
+    why0 = f"cloudphone.conf ghi NODE_ID={node} nhưng các máy khách cũ đang thuê của {node} KHÔNG nằm trên máy này"
+    if not top or (len(top) > 1 and top[0][1] == top[1][1]):
+        # không thấy máy khác báo cùng tên → nhiều khả năng chỉ là máy "ma" (web còn dòng, máy đã mất) — không báo động giả
+        res.update(act="warn" if other else "ok", why=why0 + " — chưa xác định được tên đúng (không máy khách nào ở đây thuộc máy chủ khác), sửa NODE_ID bằng tay"); return res
+    to = top[0][0]; t = byid.get(to) or {}
+    upd = nf_ts(t.get("updated_at"))
+    if str(t.get("host") or "").strip().lower() != hl:
+        res.update(act="warn", to=to, why=why0 + f"; {top[0][1]} máy khách ở đây thuộc {to} nhưng dòng {to} trên web không phải do máy {host} báo — không tự sửa"); return res
+    if upd is None or now_ts is None or now_ts - upd < NF_STALE_S:
+        res.update(act="warn", to=to, why=why0 + f"; {to} vẫn đang có máy báo cáo — không tự sửa (2 máy cùng tên {to}?)"); return res
+    st = t.get("stream") if isinstance(t.get("stream"), dict) else {}
+    base = nf_origin(st.get("api"))
+    if not base:                                                       # dòng máy chủ không ghi → theo địa chỉ của chính các máy khách thuộc `to`
+        os_ = {nf_origin(r.get("stream_url")).replace("wss://", "https://").replace("ws://", "http://")
+               for r in lrows or [] if str(r.get("node") or "") == to and r.get("status") not in NF_DEAD and str(r.get("container") or "") in local}
+        os_.discard("")
+        base = os_.pop() if len(os_) == 1 else ""
+    want = {"NODE_ID": to, "PRIMARY": "1" if to == "win1" else "0"}
+    if base and base.rstrip("/") != str(base_now or "").rstrip("/"): want["PUBLIC_BASE"] = base
+    if isinstance(st.get("ws"), str) and st["ws"].startswith(("ws://", "wss://")): want["STREAM_WS?"] = st["ws"]       # "?" = chỉ ghi khi đang thiếu
+    move = sorted(str(r.get("container")) for r in lrows or []
+                  if str(r.get("node") or "") == node and r.get("status") not in NF_DEAD and str(r.get("container") or "") in local
+                  and str(r.get("port") or "") == str(local.get(str(r.get("container"))) or ""))
+    res.update(act="fix", to=to, set=want, move=move,
+               why=why0 + f"; {top[0][1]} máy khách đang nằm ở đây thuộc {to}, dòng {to} do chính máy {host} báo lần cuối và đã thôi báo {int((now_ts - upd) // 60)} phút")
+    return res
+
+
+def conf_write(want, path=None):
+    """Sửa / thêm KHOÁ=GIÁ_TRỊ trong cloudphone.conf, giữ nguyên mọi dòng khác. Khoá có đuôi "?" = chỉ thêm khi đang thiếu. Dòng trùng khoá:
+       giữ 1 dòng. Ghi KHÔNG có dấu BOM (cloudphoned / cpapi đọc file có BOM thì mất khoá đầu tiên). Bản cũ → cloudphone.conf.truoc-doiten-<giờ>.
+       Trả đường dẫn bản cũ."""
+    path = path or os.path.join(B, "cloudphone.conf")
+    data = open(path, "rb").read()
+    raw = data.decode("utf-8-sig", "replace")
+    nl = "\r\n" if "\r\n" in raw else "\n"
+    hard = {k: v for k, v in want.items() if not k.endswith("?")}; soft = {k[:-1]: v for k, v in want.items() if k.endswith("?")}
+    lines, seen = [], set()
+    for l in raw.splitlines():
+        k = l.split("=", 1)[0].strip().lstrip("﻿") if "=" in l and not l.lstrip().startswith("#") else None
+        if k and (k in hard or k in soft):
+            if k in seen: continue
+            seen.add(k)
+            if k in hard: l = f"{k}={hard[k]}"
+        lines.append(l)
+    lines += [f"{k}={v}" for k, v in list(hard.items()) + list(soft.items()) if k not in seen]
+    bak = path + ".truoc-doiten-" + time.strftime("%Y%m%d-%H%M%S")
+    with open(bak, "wb") as f: f.write(data)
+    with open(path + ".moi", "wb") as f: f.write((nl.join(lines) + nl).encode("utf-8"))
+    os.replace(path + ".moi", path)
+    return bak
+
+
+def sb_req(c, method, q, body=None, prefer=None):
+    """→ (mã HTTP, dữ liệu, giờ của web tính bằng giây | None). 0 = không nối được / thiếu khoá."""
+    url, key = c.get("SUPABASE_URL", "").rstrip("/"), c.get("SUPABASE_SERVICE_KEY", "")
+    if not url or not key: return 0, None, None
+    h = {"apikey": key, "Authorization": "Bearer " + key, "User-Agent": "cloudblue-sua-tat-ca", "Content-Type": "application/json"}
+    if prefer: h["Prefer"] = prefer
+    try:
+        req = urllib.request.Request(url + "/rest/v1/" + q, data=None if body is None else json.dumps(body).encode("utf-8"), headers=h, method=method)
+        with urllib.request.urlopen(req, timeout=30) as r:
+            raw = r.read().decode("utf-8", "replace"); ts = None
+            try:
+                import email.utils as _eu
+                ts = _eu.parsedate_to_datetime(r.headers.get("Date")).timestamp()
+            except Exception: pass
+            return r.status, (json.loads(raw) if raw.strip() else None), ts
+    except urllib.error.HTTPError as e:
+        return e.code, None, None
+    except Exception:
+        return 0, None, None
+
+
+def node_fix(c):
+    """0/6 · tên máy chủ có đúng máy này không. Trả True = đã sửa cloudphone.conf (phải đọc lại cấu hình + bật lại cả 3 dịch vụ)."""
+    say("0/6 Tên máy chủ (NODE_ID) — máy khách đang nằm ở đây thuộc máy chủ nào trên web")
+    node = (c.get("NODE_ID") or "").strip(); host = str(os.environ.get("COMPUTERNAME") or __import__("socket").gethostname() or "")
+    ph = phones()
+    if not node: say("   - cloudphone.conf chưa ghi NODE_ID — bỏ qua"); return False
+    if ph is None: say("   - chưa đọc được danh sách máy (phones.json) — bỏ qua bước này"); return False
+    local = {str(p.get("name")): p.get("port") for p in ph if isinstance(p, dict) and str(p.get("name") or "").startswith("cp_")}
+    q_ = urllib.parse.quote
+    code, old_rows, _ = sb_req(c, "GET", f"cloud_phones?node=eq.{q_(node)}&status=eq.active&container=like.cp_*&select=container&order=created_at.asc&limit=12")
+    if code != 200 or not isinstance(old_rows, list): say("   - chưa hỏi được web (mạng / khoá) — bỏ qua bước này"); return False
+    if not old_rows or any(str(r.get("container") or "") in local for r in old_rows):
+        say(f"   ✓ {node}: máy khách cũ nhất đang thuê của tên này nằm trên máy này" if old_rows else f"   ✓ {node}: tên này chưa có máy đang thuê — không có gì để đối chiếu")
+        if not old_rows: return False
+        code, nodes, _ = sb_req(c, "GET", "cloud_nodes?select=id,updated_at,host:metrics->>host")
+        r = nf_plan(node, host, local, [], old_rows, nodes if isinstance(nodes, list) else [], None)
+        if r["act"] == "warn":
+            say("   ⚠ " + r["why"] + " → vào máy đó chạy lệnh này (bản 30/11e tự sửa tên)"); NF["line"] = "⚠ " + r["why"]
+        return False
+    names = sorted(local); lrows = []
+    for i in range(0, len(names), 40):
+        code, part, _ = sb_req(c, "GET", "cloud_phones?select=container,node,status,port,stream_url&container=in.(" + ",".join(q_(n) for n in names[i:i + 40]) + ")")
+        if code != 200 or not isinstance(part, list): say("   - chưa đọc được dòng máy khách trên web — bỏ qua bước này"); return False
+        lrows += part
+    code, nodes, now_ts = sb_req(c, "GET", "cloud_nodes?select=id,updated_at,host:metrics->>host,stream")
+    if code != 200 or not isinstance(nodes, list): say("   - chưa đọc được bảng máy chủ trên web — bỏ qua bước này"); return False
+    r = nf_plan(node, host, local, lrows, old_rows, nodes, now_ts, c.get("PUBLIC_BASE") or "")
+    if r["act"] != "fix":
+        if r["act"] == "warn": say("   ✗ " + r["why"]); NF["line"] = "✗ " + r["why"]
+        else: say("   - máy khách cũ của tên này không thấy trong danh sách máy ở đây, nhưng không có máy chủ khác trùng tên — bỏ qua")
+        return False
+    say("   ✗ " + r["why"])
+    want = dict(r["set"])
+    shown = ", ".join(f"{k.rstrip('?')}={'(tên miền riêng của máy này)' if k.startswith(('PUBLIC_BASE', 'STREAM_WS')) else v}" for k, v in want.items()
+                      if not (k.endswith("?") and c.get(k[:-1])))
+    if ONLY_CHECK:
+        say(f"   → (chỉ kiểm) sẽ sửa cloudphone.conf: {shown}" + (f" · ghi lại máy chủ cho {len(r['move'])} máy khách tạo ở đây dưới tên {node}" if r["move"] else ""))
+        NF["line"] = f"✗ máy này thật ra là {r['to']} (đang ghi nhầm {node}) — chạy lệnh không có --chi-kiem để tự sửa"; return False
+    try: bak = conf_write(want)
+    except Exception as e:
+        say(f"   ✗ không ghi được cloudphone.conf ({type(e).__name__}) — sửa tay: NODE_ID={r['to']}"); NF["line"] = f"✗ chưa sửa được tên máy chủ (NODE_ID phải là {r['to']})"; return False
+    say(f"   ✓ đã sửa cloudphone.conf: {shown}  (bản cũ: {os.path.basename(bak)})")
+    moved = 0
+    base = want.get("PUBLIC_BASE") or (c.get("PUBLIC_BASE") or "")
+    by = {str(x.get("container")): x for x in lrows}
+    for nm in r["move"]:
+        body = {"node": r["to"]}
+        u = str((by.get(nm) or {}).get("stream_url") or ""); o = nf_origin(u)
+        if u and o and base and want.get("PUBLIC_BASE"):                 # địa chỉ máy tạo lúc ghi nhầm mang tên miền của máy chủ kia → đổi về tên miền máy này
+            ws = u.startswith(("ws://", "wss://"))
+            body["stream_url"] = (base.replace("https://", "wss://").replace("http://", "ws://") if ws else base) + u[len(o):]
+        code, _, _ = sb_req(c, "PATCH", f"cloud_phones?container=eq.{q_(nm)}&node=eq.{q_(node)}", body, "return=minimal")
+        if code in (200, 204): moved += 1
+        else: say(f"   ⚠ {nm}: chưa ghi lại được máy chủ trên web (HTTP {code}) — admin đổi máy chủ của máy này sang {r['to']}")
+    if r["move"]: say(f"   ✓ {moved}/{len(r['move'])} máy khách tạo ở đây lúc ghi nhầm tên → đã ghi lại là máy của {r['to']}")
+    try: os.remove(os.path.join(B, "logs", "node-park.json"))
+    except OSError: pass
+    NF["fixed"] = True
+    NF["line"] = f"✓ ĐÃ SỬA TÊN MÁY CHỦ: {node} → {r['to']} (máy này bị ghi nhầm tên; khách của {r['to']} mở lại máy được sau khi dịch vụ bật lại)"
+    return True
+
+
 # ------------------------------------------------------------------ 1b. máy chủ LDPlayer (17/11a)
 def ld_fix(c, changed):
     """Máy chủ LDPlayer (Android 9): (1) hình phải lấy THẲNG từ Android — quay cửa sổ LDPlayer thì khách mở máy chỉ thấy OFFLINE (Windows
@@ -612,7 +820,7 @@ def restart_services(changed, done_new=()):
         if ok:
             say(f"   ✓ {SVC_VN[svc]}: bản mới đã chạy sau {time.time() - t0:.0f} giây")
             if svc == "bluestream":                         # 21/11a: nói rõ trạm máy PC bật hay tắt (dòng khởi động của bluestream)
-                ln = next((x for x in reversed(log_new(svc, since).splitlines()) if MARK_RUN[svc] in x), "")
+                ln = next((x for x in reversed(log_new(svc, since).splitlines()) if "trạm trung chuyển máy PC" in x), "")
                 if " TẮT (" in ln: say("     ⚠ trạm máy PC cho thuê đang TẮT:" + ln.split(" TẮT", 1)[1][:160] + " — phần máy điện thoại vẫn chạy bình thường")
                 elif " BẬT" in ln: say("     ✓ trạm máy PC cho thuê: BẬT (máy PC thuê nối vào cổng phát hình của máy chủ này)")
         elif newp: say(f"   ✓ {SVC_VN[svc]}: đã chạy lại (pid {newp[0]}) — chưa thấy dòng khởi động trong nhật ký, xem lại sau 1 phút")
@@ -868,6 +1076,11 @@ def check_net(c):
     ph = phones() or []
     a_c = sum(float(p.get("cpu") or 0) for p in ph); a_r = sum(float(p.get("ram") or 0) for p in ph)
     cap_c = float(c.get("CAP_CPU") or 100); cap_r = float(c.get("CAP_RAM") or 112)       # 16/11d: trần nhân 100 (trước 68)
+    if not str(c.get("CAP_RAM") or "").strip():                                          # 30/11b: không đặt CAP_RAM → trần tự theo RAM thật (như cloudphoned)
+        try:
+            tot = float((ps("[math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)", 30) or "0").strip().replace(",", ".") or 0)
+            if tot > 0: cap_r = max(cap_r, float(int(tot * float(c.get("CAP_RAM_PCT") or 87.5) / 100)))
+        except Exception: pass
     over = (cap_c > 0 and a_c >= cap_c) or (cap_r > 0 and a_r >= cap_r)
     say(f"   {'⚠' if over else '✓'} đã cấp {a_c:g} nhân · {a_r:g}GB cho {len(ph)} máy (trần {cap_c:g} nhân · {cap_r:g}GB)"
         + (" → ĐÃ ĐẦY: ngừng nhận máy mới tới khi xuống dưới trần (máy đang có vẫn chạy bình thường)" if over else ""))
@@ -1844,6 +2057,20 @@ def hw_report(c):
     RUN["inv"] = inv
     return probs
 
+RELAY = {"line": ""}
+
+def relay_step(c):
+    """30/11a · 3d. VPS trung chuyển nội địa: gọi vnrelay.py (máy chủ đã cài tay → chép cấu hình lên web · máy chủ chưa có → tự cài frpc +
+       ghi RELAY_WSS / RELAY_DIRECT · admin tắt trên web → tắt). Lỗi ở bước này KHÔNG tính là cập nhật hỏng (đường cũ vẫn chạy)."""
+    say("3d/6 VPS trung chuyển nội địa (đường trong nước cho web / iPhone)")
+    fp = os.path.join(B, "vnrelay.py")
+    if not os.path.isfile(fp): say("   - máy chủ này chưa có vnrelay.py — bỏ qua"); return
+    rc, out = run2([sys.executable, "-u", fp] + (["--chi-kiem"] if ONLY_CHECK else []), 600)
+    lines = [l.strip() for l in (out or "").splitlines() if l.strip()]
+    for l in lines[-12:]: say("   " + l)
+    if rc != 0 and not lines: say("   ⚠ vnrelay.py không chạy được (mã %s) — đường cũ vẫn chạy bình thường" % rc)
+    RELAY["line"] = next((l for l in reversed(lines) if "VPS trung chuyển:" in l), "")
+
 def tune_line():
     """1 dòng cho TÓM TẮT."""
     T, I = RUN.get("tune") or {}, RUN.get("inv") or {}
@@ -1870,6 +2097,12 @@ def main():
         return
     if g: say("   ⚠ " + g)
     changed, p = update_files(); probs += p
+    try:                                                    # 30/11e: tên máy chủ sai (trùng tên máy chủ khác) → sửa cloudphone.conf TRƯỚC khi bật lại dịch vụ
+        if node_fix(c):
+            c = conf(); node = c.get("NODE_ID") or node
+            changed = list(changed) + [x for x in ("cloudphoned", "bluestream", "cpapi") if x not in changed]
+    except Exception as e_: say(f"   (kiểm tên máy chủ lỗi: {type(e_).__name__}: {str(e_)[:120]})")
+    if NF["line"].startswith(("✗", "⚠")): probs.append("tên máy chủ: " + NF["line"].lstrip("✗⚠ ")[:200])
     RUN["changed"], RUN["p_upd"] = list(changed), list(p)
     probs += ld_fix(c, changed)
     p = restart_services(changed, {svc for gp, local, mark, svc in FILES if svc and os.path.isfile(os.path.join(B, local))
@@ -1880,6 +2113,8 @@ def main():
     except Exception as e_: say(f"   (tối ưu như ISO lỗi: {e_})")
     try: probs += hw_report(c)                              # 27/11j: phần mềm trên máy (so với máy ISO) + card kẹt xung nghỉ
     except Exception as e_: say(f"   (đọc phần mềm / card lỗi: {e_})")
+    try: relay_step(c)                                      # 30/11a: VPS trung chuyển nội địa (sau 3b: thư mục CloudBlue đã nằm trong ngoại lệ Defender)
+    except Exception as e_: say(f"   (VPS trung chuyển lỗi: {type(e_).__name__})")
     e = ensure_running(c)
     if e and e != "LAUNCHED": probs.append(e)
     probs += check_net(c)
@@ -1930,6 +2165,8 @@ def main():
     if changed: say("   ✓ đã cập nhật: " + ", ".join(sorted(set(changed))))
     if "panel" in changed: say("   (bảng CloudBlue bản mới chạy từ lần mở bảng / khởi động lại Windows kế tiếp — KHÔNG cần đóng bảng bây giờ)")
     for ln in tune_line(): say("   " + ln)
+    if RELAY["line"]: say("   🛰 " + RELAY["line"].lstrip("✓✗=-· "))
+    if NF["line"]: say("   🪪 " + NF["line"])
     if DON.get("deleted"): say(f"   ✓ đã xoá hẳn {DON['deleted']} máy khách đã huỷ còn sót (nhả ổ đĩa)")
     if disks: say("   ổ đĩa: " + " · ".join(f"{d} còn {fr:.0f}GB / {tot:.0f}GB" for d, fr, tot in disks))
     if si.get("boot_par"):
