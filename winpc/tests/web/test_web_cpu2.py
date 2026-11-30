@@ -26,7 +26,7 @@ GOOD = {"name": "NVIDIA GeForce GTX 1070", "util": 15, "clk": 1700, "clk_max": 1
 BASEM = {"cpu_over": 1.8, "cpu_busy_pct": 85, "cpu_busy": False, "ram_over": 1, "ram_busy_pct": 98, "ram_busy": False, "disk_busy": False, "disk_busy_pct": 90,
          "gpu_busy_pct": 85, "vram_busy_pct": 90, "vram_busy": False, "full_pct": 100}
 NEW = dict(BASEM, cpu_pct=6.7, cpu_avg5=7.6, ram_pct=33.4, ram_used=42.7, gpus=[STUCK], gpu_avg5=100, vram_avg5=40.6, gpu_busy=True, disk_data={"used": 101.9, "total": 466.7},
-           running=9, cap_ram_full=112, cap_cpu_full=100, fill_pct=36.6, stop=["gpu_stuck"], cpu_threads=72, cpu_sockets=2, cpu_cores=36, cpu_groups=2,
+           running=9, cap_ram_full=112, cap_cpu_full=100, fill_pct=36.6, stop=["gpu_stuck"], ram_rule=[112, 87.5], cpu_threads=72, cpu_sockets=2, cpu_cores=36, cpu_groups=2,
            cpu_name="Intel(R) Xeon(R) CPU E5-2686 v4 @ 2.30GHz", cpu_rule=[100, 2, 4], cpu_sock_pct=[5.1, 8.4], swap_used=0.5, swap_total=24, base="https://s1.cloudblue.vn")
 OLD = dict(BASEM, cpu_pct=43.6, cpu_avg5=42, ram_pct=27, ram_used=30.3, gpus=[GOOD], gpu_avg5=14.5, vram_avg5=59.6, gpu_busy=False, disk_data={"used": 58.4, "total": 466.7},
            running=4, cap_ram_full=112, cap_cpu_full=108, fill_pct=46.3, base="https://s2.cloudblue.vn")
@@ -86,19 +86,24 @@ def main():
         ck("đã cấp nhân = 31/100 (sức chứa thật), KHÔNG còn 31/31", "31/100 nhân" in t and "31/31" not in t, t[:900])
         ck("chú thích trần: nhỏ hơn của 100 nhân (CAP_CPU) và 72 luồng × 2 − 4 = 140 → 100 nhân", "72 luồng × 2 − 4 = 140 → 100 nhân" in tips, tips[:900])
         ck("chú thích CPU thật: cộng đủ mọi CPU (2 CPU · 72 luồng · 36 nhân thật · tên CPU)", "cộng đủ mọi CPU của máy (2 CPU · 72 luồng · 36 nhân thật · Intel(R) Xeon(R) CPU E5-2686 v4" in tips, tips[:900])
-        ck("RAM: 'RAM chính (thật)' + 'Đã cấp · theo RAM chính …' 41/112 GB, không còn 'chung ×1' / 41/41",
-           "RAM chính (thật)" in t and "Đã cấp · theo RAM chính · ngừng khi RAM thật ≥ 98%" in t and "41/112 GB" in t and "chung ×1" not in t and "41/41" not in t, t[:1200])
+        ck("RAM: 'RAM chính (thật)' + 'Đã bán cho khách …' 41/112 GB, không còn 'chung ×1' / 41/41",
+           "RAM chính (thật)" in t and "Đã bán cho khách · ngừng khi RAM chính ≥ 98%" in t and "41/112 GB" in t and "chung ×1" not in t and "41/41" not in t, t[:1200])
         ck("dòng RAM ảo riêng: 'RAM ảo · chỉ dùng khi RAM chính đầy 0.5/24 GB' + chú thích bán theo RAM chính",
            "RAM ảo · chỉ dùng khi RAM chính đầy" in t and "0.5/24 GB" in t and "KHÔNG tính RAM ảo" in tips, t[:1400])
         ck("nhãn trạng thái: 'Card kẹt xung' (không còn 'Tự ngừng · 100%' / 'VGA quá tải 100%')", (a or {}).get("pill") == "Card kẹt xung", (a or {}).get("pill"))
         ck("dòng lý do: '⏸ Ngừng nhận máy mới vì card đồ hoạ kẹt xung nghỉ — CPU, RAM chính vẫn còn trống'",
            "⏸ Ngừng nhận máy mới vì card đồ hoạ kẹt xung nghỉ — CPU, RAM chính vẫn còn trống" in t, t[:1200])
 
+        cls = page.evaluate("""() => [[80, 100, 90], [92, 100, 90], [100, 100, 90], [80, 100, undefined]].map(([p, mark, warn]) => (/<i class="([a-z]*)"/.exec(nRow("x", "y", p, mark, "", warn)) || [])[1])""")
+        ck("30/11b: thanh 'Đã bán cho khách' chỉ đổi màu khi gần chạm trần — 80% không màu · 92% vàng · 100% đỏ (các thanh khác vẫn vàng từ 70%)", cls == ["", "y", "r", "y"]
+           and 'capTipC(m, capC), 90)' in html and 'ramRule(m, n) : ""), 90)}' in html, cls)
+        ck("30/11b: máy chủ báo ram_rule → chú thích 'Trần bán tự tính theo RAM thật của máy: 128 GB × 87,5% ≈ 112 GB'", "Trần bán tự tính theo RAM thật của máy: 128 GB × 87,5% ≈ 112 GB" in tips, tips[-500:])
+
         print("2. Server 9 (máy chủ bản cũ, chưa báo số CPU / lý do)")
         b = card("win82"); tb = (b or {}).get("t", "")
         ck("thẻ hiện như cũ: 'CPU thật' không ghi số luồng, không có dòng từng CPU / RAM ảo / lý do", b is not None and "CPU thật 43.6%" in tb and "luồng" not in tb.split("TB 5 phút")[0]
            and "Từng" not in tb and "RAM ảo" not in tb and "Ngừng nhận máy mới vì" not in tb, tb[:900])
-        ck("đã cấp 50/108 nhân · RAM 'Đã cấp · theo RAM chính' 34/112 GB · nhãn 'Đang chạy · 46%'", "50/108 nhân" in tb and "Đã cấp · theo RAM chính" in tb and "34/112 GB" in tb
+        ck("đã cấp 50/108 nhân · RAM 'Đã bán cho khách' 34/112 GB · nhãn 'Đang chạy · 46%'", "50/108 nhân" in tb and "Đã bán cho khách · ngừng khi RAM chính ≥ 98%" in tb and "34/112 GB" in tb
            and (b or {}).get("pill") == "Đang chạy · 46%", (tb[:900], (b or {}).get("pill")))
 
         print("3. Server 10 (CPU thật nóng 91%)")

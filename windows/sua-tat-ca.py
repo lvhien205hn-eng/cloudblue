@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        30/11b — 🧮 TRẦN RAM TỰ THEO RAM THẬT: cloudphoned 30/11b — máy không ghi CAP_RAM trong cloudphone.conf thì trần RAM bán = 87,5 % RAM
+#                 thật của máy (máy 128 GB vẫn 112 GB, máy 160 GB → 140 GB, 256 GB → 224 GB; trước máy nào cũng 112 GB). Đặt tay: CAP_RAM=<số>.
 #        30/11a — 🛰 VPS TRUNG CHUYỂN NỘI ĐỊA TỰ CÀI (SQL v73): file MỚI vnrelay.py — máy chủ đã cài tay (frp\frpc.toml + RELAY_WSS) chép
 #                 cấu hình lên bảng riêng cloud_relay (chỉ khoá máy chủ đọc được), các máy chủ khác + máy chủ MỚI tự tải frpc đúng bản đó
 #                 (đối chiếu SHA-256), ghi frpc.toml, tạo tác vụ CloudBlue-FRP, thử đường thông rồi mới ghi RELAY_WSS / RELAY_DIRECT.
@@ -241,7 +243,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "30/11a"
+VER = "30/11b"
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
 PHONECTL = os.path.join(B, "phonectl.py")
@@ -259,7 +261,7 @@ RUN = {"changed": [], "p_upd": [], "p_rst": [], "probs": [], "done": False}
 ENV = dict(os.environ, PATH=os.path.join(B, "platform-tools") + os.pathsep + os.environ.get("PATH", ""), PYTHONIOENCODING="utf-8",
            PYTHONUTF8="1", ADB_LOCAL_TRANSPORT_MAX_PORT="5553")
 # (đường dẫn trên GitHub, tên file trên máy chủ, dấu chắc chắn của bản mới, dịch vụ)
-FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 30/11a", "cloudphoned"),
+FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 30/11b", "cloudphoned"),
          ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "30/11a"', "bluestream"),
          ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "30/11a"', None),               # file MỚI (VPS trung chuyển nội địa) — xem NEW_WITH
          ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "22/11b"', "bluestream"),      # file MỚI của bluestream (trạm máy PC) — xem NEW_WITH
@@ -267,7 +269,7 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 30/11a", "cloud
          ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "28/11h"', None),
          ("cpapi.py", "cpapi.py", "cpapi bản 28/11f", "cpapi")]
 NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
-MARK_RUN = {"cloudphoned": "cloudphoned bản 30/11a", "bluestream": "bản 30/11a: VPS trung chuyển nội địa", "cpapi": "cpapi bản 28/11f"}   # dòng khởi động của bản mới (trong nhật ký)
+MARK_RUN = {"cloudphoned": "cloudphoned bản 30/11b", "bluestream": "bản 30/11a: VPS trung chuyển nội địa", "cpapi": "cpapi bản 28/11f"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}
 SVC_VN = {"cloudphoned": "nhận đơn (cloudphoned)", "bluestream": "phát hình (bluestream)", "cpapi": "công cụ máy (cpapi)"}
@@ -879,6 +881,11 @@ def check_net(c):
     ph = phones() or []
     a_c = sum(float(p.get("cpu") or 0) for p in ph); a_r = sum(float(p.get("ram") or 0) for p in ph)
     cap_c = float(c.get("CAP_CPU") or 100); cap_r = float(c.get("CAP_RAM") or 112)       # 16/11d: trần nhân 100 (trước 68)
+    if not str(c.get("CAP_RAM") or "").strip():                                          # 30/11b: không đặt CAP_RAM → trần tự theo RAM thật (như cloudphoned)
+        try:
+            tot = float((ps("[math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)", 30) or "0").strip().replace(",", ".") or 0)
+            if tot > 0: cap_r = max(cap_r, float(int(tot * float(c.get("CAP_RAM_PCT") or 87.5) / 100)))
+        except Exception: pass
     over = (cap_c > 0 and a_c >= cap_c) or (cap_r > 0 and a_r >= cap_r)
     say(f"   {'⚠' if over else '✓'} đã cấp {a_c:g} nhân · {a_r:g}GB cho {len(ph)} máy (trần {cap_c:g} nhân · {cap_r:g}GB)"
         + (" → ĐÃ ĐẦY: ngừng nhận máy mới tới khi xuống dưới trần (máy đang có vẫn chạy bình thường)" if over else ""))

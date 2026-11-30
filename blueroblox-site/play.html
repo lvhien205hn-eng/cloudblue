@@ -553,7 +553,7 @@ body.pcpad #pc-cur{display:block}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-2.10";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.0";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -860,19 +860,33 @@ const quiet = w => { try { w.onopen = w.onmessage = w.onclose = w.onerror = null
 function cfAlt(u, port) {                  // wss://streamN.<miền>/v2/stream → cùng tên, cổng HTTPS phụ của Cloudflare
   try { const x = new URL(u); if (x.protocol !== "wss:" || x.port) return ""; x.port = String(port); return x.toString(); } catch { return ""; }
 }
+/* web-3.0 (30/11) — KHÁCH NGOÀI VIỆT NAM thử đường trung chuyển TRƯỚC, đường thẳng để dự phòng (đường thẳng vào máy chủ trong nước phải đi cáp
+   quốc tế, hay nghẽn; đường trung chuyển có điểm nhận gần khách). Khách trong nước giữ như cũ: thẳng trước. Trang hỏi /api/geo 1 lần rồi nhớ
+   12 giờ; chỉ nhận về 1 số (1 trong nước · 0 nước ngoài). Không rõ / lỗi / chưa kịp trả lời → coi như trong nước. Đường nào hỏng vẫn tự đổi như cũ. */
+const GEO = { abroad: false, known: false, ready: null };
+GEO.ready = (() => {
+  try { const c = JSON.parse(lsGet("cb_geo") || "null"); if (c && (c.vn === 0 || c.vn === 1) && Date.now() - c.t < 432e5) { GEO.abroad = c.vn === 0; GEO.known = true; return Promise.resolve(); } } catch {}
+  if (TEST || location.protocol === "file:") return Promise.resolve();
+  return timed(fetch("/api/geo", { cache: "no-store" }).then(r => r.ok ? r.json() : null), 1500).then(x => {
+    const vn = x && x.v ? x.v.vn : -1;
+    if (vn === 0 || vn === 1) { GEO.abroad = vn === 0; GEO.known = true; lsSet("cb_geo", JSON.stringify({ vn, t: Date.now() })); }
+  }, () => {});
+})();
 const badKey = c => (c.direct ? "cb_wsd_bad:" : "cb_pbad:") + c.url;
 const badUntil = c => Math.max(P.bad[c.url] || 0, Number(lsGet(badKey(c))) || 0);
 function pathBad(c, min) { if (c) { P.bad[c.url] = Date.now() + min * 60000; lsSet(badKey(c), String(P.bad[c.url])); } }      // đường vừa hỏng → lượt sau thử đường khác trước
 function pathGood(c) { if (!c) return; delete P.bad[c.url]; if (Number(lsGet(badKey(c)))) lsSet(badKey(c), "0"); }
 function buildCands(ep) {
   const cf = ep.stream && ep.stream.ws, wd = ep.stream && ep.stream.wss, L = [], now = Date.now();
-  const add = (k, url, direct) => { if (url && !L.some(x => x.url === url)) L.push({ k, url, direct: !!direct, res: "", t0: 0 }); };
-  add("thẳng", wd, true);
+  const far = GEO.abroad && !!cf;                                   // web-3.0: khách ngoài VN + máy chủ có đường trung chuyển → trung chuyển trước
+  const add = (k, url, direct) => { if (url && !L.some(x => x.url === url)) L.push({ k, url, direct: !!direct, hold: !!direct && !far, res: "", t0: 0 }); };
+  if (!far) add("thẳng", wd, true);
   // web-2.9 (28/11): tên đường hiện cho khách KHÔNG nêu nhà cung cấp — "trung chuyển" = 443 · "trung chuyển 2" = cổng phụ 8443 · "trung chuyển 3" = 2053
   if (IS_WEBKIT) add("trung chuyển 2", cfAlt(cf, 8443));            // Safari: cổng phụ TRƯỚC (chỉ TCP — né lỗi WebSocket qua HTTP/3 của iOS 26)
   add("trung chuyển", cf);
   if (!IS_WEBKIT) add("trung chuyển 2", cfAlt(cf, 8443));
   if (IS_WEBKIT) add("trung chuyển 3", cfAlt(cf, 2053));
+  if (far) add("thẳng", wd, true);                                  // dự phòng: các đường trung chuyển đều không vào thì vẫn thử đường thẳng
   const bad = L.filter(c => now <= badUntil(c)); bad.forEach(c => { c.res = "vừa không vào được — thử sau cùng"; });
   return L.filter(c => now > badUntil(c)).concat(bad);              // đường vừa hỏng xếp cuối (vẫn thử nếu các đường khác đều không vào)
 }
@@ -890,7 +904,7 @@ function race(cands, onWin, onFail) {
     stop(w); onWin(c, w);
   };
   const fail = hang => { if (R.done) return; stop(null); onFail(hang); };
-  const directBusy = () => cands.some((c, i) => c.direct && conn(i) && Date.now() - c.t0 < DIRECT_HOLD);
+  const directBusy = () => cands.some((c, i) => c.hold && conn(i) && Date.now() - c.t0 < DIRECT_HOLD);
   const died = () => {
     R.dead++;
     if (R.pend && !directBusy()) return win(R.pend[0], R.pend[1]);  // đang giữ đường Cloudflare để chờ đường thẳng — đường thẳng vừa hỏng
@@ -905,8 +919,8 @@ function race(cands, onWin, onFail) {
     w.onopen = () => {
       if (R.done || gone) return;
       c.res = "nối được sau " + (Date.now() - c.t0) + " ms";
-      if (!c.direct && directBusy()) {                              // đường thẳng (nhanh, nét hơn) đang nối dở → chờ nó thêm chút rồi mới quyết
-        if (!R.pend) { R.pend = [c, w]; const d = cands.find(x => x.direct); R.tm.push(setTimeout(() => win(c, w), Math.max(60, DIRECT_HOLD - (Date.now() - d.t0)))); }
+      if (!c.hold && directBusy()) {                              // đường thẳng (nhanh, nét hơn) đang nối dở → chờ nó thêm chút rồi mới quyết
+        if (!R.pend) { R.pend = [c, w]; const d = cands.find(x => x.hold); R.tm.push(setTimeout(() => win(c, w), Math.max(60, DIRECT_HOLD - (Date.now() - d.t0)))); }
         return;
       }
       win(c, w);
@@ -964,6 +978,7 @@ async function connect() {
   if (P.kind !== "pc") $("m-sub").textContent = ep.android ? "Android " + ep.android : "";
   if (ep.status && ep.status !== "active") { P.fatal = true; P.epStale = true; return overlay("err", statusMsg(ep.status) || "Máy chưa chạy.", [["Thử lại", retryNow], ["Về danh sách", toList]]); }
   if (P.kind !== "pc") bluePlay();
+  if (!GEO.known) { await GEO.ready; if (!mine()) return; }       // web-3.0: lượt mở đầu tiên chờ tối đa 1,5 giây để biết khách trong / ngoài nước
   const cands = P.cands = buildCands(ep);
   if (!cands.length) { P.epStale = true; return retryLater("Máy chủ đang bảo trì hoặc tạm offline — tự thử lại…", 8000); }
   // "online" chỉ là nhịp báo của phần nhận đơn; phần phát hình có thể vẫn chạy → cứ thử nối (máy chủ tự báo OFFLINE nếu không giữ máy này)
@@ -974,7 +989,7 @@ async function connect() {
 function linkUp(c, ws, token) {            // 1 đường vừa mở được → chào máy chủ trên đường đó
   const d = (P.cands || []).find(x => x.direct);
   P.ws = ws; P.lastRx = Date.now(); P.sst = null; P.noOpen = 0; P.hangs = 0; P.path = c.k;
-  P.pathWhy = c.direct ? "" : !d ? "máy chủ chưa bật đường thẳng" : "đường thẳng " + (d.res || "chưa thử");
+  P.pathWhy = c.direct || !d || !d.hold ? (c.direct || d ? "" : "máy chủ chưa bật đường thẳng") : "đường thẳng " + (d.res || "chưa thử");
   P.cx = { c, direct: c.direct, openedAt: Date.now(), f0: P.frames, welAt: 0, vidAt: 0, ok: false };
   swFlush();                                                     // kết nối mới: bỏ khung cũ đang giải mã dở, chờ khung khoá
   ws.onmessage = ev => { if (P.ws === ws) onMsg(ev.data); };

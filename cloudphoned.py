@@ -85,6 +85,19 @@ WIN_VCPU_OVER = _f("WIN_VCPU_OVER", 0.9)        # (chỉ dùng khi ghi rõ trong
 #   CPU thật nóng (TB 5 phút ≥ CPU_BUSY_PCT, 85%) vẫn ngừng nhận như cũ — chỗ chặn quá tải thật.
 # Đổi trong cloudphone.conf: CAP_CPU=100 · CAP_RAM=112 (0 = bỏ trần, tính như trước 14/11) · CPU_SELL_X=2 · CPU_KEEP=4
 CAP_CPU, CAP_RAM, CPU_KEEP = _f("CAP_CPU", 100), _f("CAP_RAM", 112), _f("CPU_KEEP", 4)
+# 30/11b · TRẦN RAM TỰ THEO RAM THẬT CỦA MÁY: cloudphone.conf KHÔNG ghi CAP_RAM → trần = CAP_RAM_PCT % RAM thật (mặc định 87,5 %), không
+# bao giờ thấp hơn mức cũ 112 GB: máy 128 GB → 112 GB như cũ · 160 GB → 140 GB · 256 GB → 224 GB (trước: máy nào cũng 112 GB). Có ghi
+# CAP_RAM=<số> → dùng đúng số đó (0 = bỏ trần). Máy chủ vẫn chỉ nhận máy mới khi RAM thật còn trống — trần chỉ là mức chặn trên.
+CAP_RAM_AUTO = str(CFG.get("CAP_RAM", "") or "").strip() == ""
+CAP_RAM_PCT = _f("CAP_RAM_PCT", 87.5)
+
+def cap_ram(t_r=None):
+    """Trần RAM bán (GB) của máy chủ này. t_r = RAM thật (GB); không đưa → tự đọc."""
+    if not CAP_RAM_AUTO: return CAP_RAM
+    if t_r is None:
+        try: t_r = meminfo()[0]
+        except Exception: t_r = 0
+    return max(CAP_RAM, float(int(round(t_r) * CAP_RAM_PCT / 100))) if t_r else CAP_RAM
 CPU_SELL_X = max(0.5, min(3.0, _f("CPU_SELL_X", 2.0)))
 # 16/11 — tạo máy mà phonectl báo HẾT CHỖ (RAM thật lúc tạo ít hơn số ước) → không hoàn tiền ngay: còn máy chủ khác đủ chỗ thì TRẢ ĐƠN
 #   cho nó nhận; máy chủ này nghỉ nhận đơn mới + báo web hết chỗ FULL_COOL_S giây (đơn không quay lại đúng máy vừa hết chỗ).
@@ -191,8 +204,9 @@ def win_caps(st, full=False):
         c_c = max(a_c, min(c_c, lim))
     else:
         c_c = max(a_c, min(c_c, cpu_t * WIN_VCPU_OVER))      # TỰ GIỚI HẠN: tổng nhân ảo không vượt số luồng thật
-    if CAP_RAM > 0:                                          # 14/11: trần cứng RAM (112GB · không vượt RAM thật − phần của Windows)
-        c_r = max(a_r, min(c_r, CAP_RAM, (t_r - WIN_RESERVE) if t_r else CAP_RAM))
+    cap_r = cap_ram(t_r)                                     # 30/11b: tự theo RAM thật của máy (máy 160 GB → 140 GB), không còn cứng 112 GB
+    if cap_r > 0:                                            # 14/11: trần RAM (không vượt RAM thật − phần của Windows)
+        c_r = max(a_r, min(c_r, cap_r, (t_r - WIN_RESERVE) if t_r else cap_r))
     why = []                                                 # lý do NGỪNG NHẬN máy mới (sức chứa thật vẫn giữ để báo web)
     if (cpu_avg5() or 0) >= CPU_BUSY: why.append("cpu")      # CPU thật nóng
     elif (cpu_hot5() or 0) >= CPU_HOT: why.append("cpu1")     # 28/11h: TB cả máy chưa nóng nhưng 1 nhóm CPU (1 CPU) đã gần đầy
@@ -1511,7 +1525,7 @@ def _bg_apps():
 # KHÁCH NHẤT — mọi máy chủ đọc cùng bảng nên cùng chọn 1 máy) tự cài (hỏi GitHub 15 phút / lần). Chạy ổn đủ thời gian chờ → các máy chủ
 # khác tự theo như trên. Bản thử hỏng (2 lần) → dừng ở đó, báo Telegram, các máy chủ khác KHÔNG cài bản đó.
 # Tắt cho mọi máy chủ: web admin (settings.data.node_update.auto = false) · tắt riêng máy chủ này: TU_CAP_NHAT=0 trong cloudphone.conf.
-CPD_VER = "30/11a"
+CPD_VER = "30/11b"
 SW_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 SW_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SW_TRIES_F = os.path.join(HOME, "logs", "cap-nhat-tu-dong.json")
@@ -2141,6 +2155,7 @@ def heartbeat():
             ci = win_cpu_info()
             metrics.update(cpu_threads=ci.get("threads"), cpu_sockets=ci.get("sockets") or None, cpu_cores=ci.get("cores") or None,
                            cpu_groups=ci.get("groups"), cpu_name=ci.get("name") or None, cpu_rule=[CAP_CPU, CPU_SELL_X, CPU_KEEP])
+            metrics["ram_rule"] = [round(cap_ram(), 1), CAP_RAM_PCT if CAP_RAM_AUTO else 0]    # 30/11b: [trần RAM bán, % RAM thật (0 = admin tự đặt CAP_RAM)]
             if _CPU.get("sock"): metrics["cpu_sock_pct"] = _CPU["sock"]
             h5 = cpu_hot5()
             if h5 is not None: metrics.update(cpu_hot5=h5, cpu_hot_pct=CPU_HOT)
@@ -3152,7 +3167,7 @@ def _mv_loop():
 if __name__ == "__main__":
     try: sys.stdout.reconfigure(line_buffering=True)   # in log ngay để xem bằng journalctl
     except Exception: pass
-    print(f"cloudphoned bản 30/11a chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
+    print(f"cloudphoned bản 30/11b chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
           + (f" Đổi Android gặp máy chủ đầy → giữ đơn chờ chỗ trống tối đa {SW_WAIT_MIN:g} phút." if SW_WAIT_MIN > 0 else "")
           + " Khách đổi máy chủ (SQL v67) → máy mới không tạo lại ở máy chủ cũ."
           + (f" Đơn mới / đổi Android → máy chủ trống nhất nhận (nhường {PREFER_S:g} giây)." if PREFER_S > 0 else ""))
@@ -3165,7 +3180,7 @@ if __name__ == "__main__":
     if STUCK_MIN > 0: print(f"Đơn tạo máy quá {STUCK_MIN:g} phút chưa lên → tự huỷ + hoàn tiền, báo khách tạo máy mới (SQL v36) · máy tạo dở của đơn đó tự xoá")
     if BOOT_MAX > 0: print(f"Đang có ≥ {BOOT_MAX} máy mới chưa lên, hoặc 1 máy mới chờ quá {BOOT_SLOW_S / 60:g} phút → tạm không nhận đơn mới (đơn sang máy chủ khác)")
     if NEAR_PCT > 0: print(f"Đơn admin chọn máy chủ này lúc đã đầy ≥ {NEAR_PCT:g}% → tự chuyển sang máy chủ còn trống nhất (trống hơn ≥ {NEAR_GAP:g} điểm)")
-    if WIN and CAP_CPU > 0: print(f"Trần mỗi máy chủ: {CAP_CPU:g} nhân (≤ luồng × {CPU_SELL_X:g} − {CPU_KEEP:g}) · {CAP_RAM:g}GB RAM · hết chỗ lúc tạo máy → trả đơn cho máy chủ khác")
+    if WIN and CAP_CPU > 0: print(f"Trần mỗi máy chủ: {CAP_CPU:g} nhân (≤ luồng × {CPU_SELL_X:g} − {CPU_KEEP:g}) · {cap_ram():g}GB RAM ({"tự theo RAM thật " + format(CAP_RAM_PCT, "g") + "%" if CAP_RAM_AUTO else "CAP_RAM đặt tay"}) · hết chỗ lúc tạo máy → trả đơn cho máy chủ khác")
     if WIN:                                 # 28/11h: CPU đủ mọi nhóm (máy 2 CPU) · RAM chính
         try:
             ci = win_cpu_info(force=True); t_r0 = meminfo()[0]

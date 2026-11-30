@@ -674,6 +674,7 @@ html[data-theme] .nbulk>.nacts{background:var(--sunk)}
 .dlg label.nmg-auto input[type=checkbox]{margin:7px 0 0;flex:none;width:auto}.dlg label.nmg-auto>span{flex:1;min-width:0}
 .dlg label.nmg-auto .in{width:74px;display:inline-block;padding:4px 6px;margin:0 2px}
 .dlg .rl-tok{display:flex;gap:8px;margin:4px 0 0 21px}.dlg .rl-tok .in{flex:1;min-width:0}
+.vsh-claim{display:flex;gap:8px;margin:10px 0 0}.vsh-claim .in{flex:1;min-width:0;text-transform:uppercase}
 .nmg-out{max-height:min(40vh,300px);overflow:auto;background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:10px;padding:10px;font:12px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;margin:10px 0 0}
 #nmgdlg .amts button:disabled{opacity:.45;cursor:not-allowed}
 .nrb-one{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px}.nrb-one summary{cursor:pointer;font-weight:600;font-size:14px}.nrb-one #nrb-q{margin-top:10px}
@@ -9404,6 +9405,9 @@ Object.assign(ERR_EN, { BAD_CODE: "Wrong, cancelled or expired code.", CODE_USED
   ALREADY_SHARED: "This phone is already shared with you.", SHARE_LIMIT: "Too many share codes for this phone (max 20). Revoke some first.",
   PHONE_NOT_ACTIVE: "The phone must be running to share it.", FPS_TOO_HIGH: "Phones with under 4 cores are limited to 60 FPS.", BAD_ANDROID: "This Android version isn't available yet.", SERVER_OFFLINE: "The server for this Android version is under maintenance.", NOT_ALLOWED: "You are not allowed to do this." });
 const shErr = e => /cp_share|cp_shared|function .* does not exist|schema cache/i.test(String(e && e.message)) ? L("Tính năng chia sẻ chưa bật (admin cần chạy SQL cloud-phones-v9).", "Sharing is not enabled yet.") : errMsg(e);
+let shKind = "cp";                                      // hộp chia sẻ đang mở cho: "cp" ĐT đám mây · "pc" VPS GPU / VPS ảo hoá (SQL v74)
+const SH_RPC = { cp: ["cp_share_list", "cp_share_create", "cp_share_stop", "cp_share_revoke", "p_phone"], pc: ["pc_share_list", "pc_share_create", "pc_share_stop", "pc_share_revoke", "p_pc"] };
+const shArg = (id, more) => Object.assign({ [SH_RPC[shKind][4]]: id }, more || {});
 let shPhone = null, shDays = 7, shPerm = false;          // shPerm: chia sẻ VĨNH VIỄN (p_days 0 — không tự hết hạn, chủ máy tắt được bất cứ lúc nào)
 function shCodeBox(code, note) {
   return `<span class="cd">${esc(code)}</span><button class="btn sm" type="button" data-shcopy="${esc(code)}">📋 Copy</button><small>${note}</small>`;
@@ -9417,8 +9421,8 @@ function shStopBar(n, users) {     // nút TẮT CHIA SẺ — chỉ hiện khi 
 }
 async function cpShareList() {
   const box = $("sh-list"); box.innerHTML = ""; shStopBar(0, 0);
-  const { data, error } = await sb.rpc("cp_share_list", { p_phone: shPhone.id });
-  if (error) { box.innerHTML = `<div class="hint" style="color:var(--bad)">${esc(shErr(error))}</div>`; return; }
+  const { data, error } = await sb.rpc(SH_RPC[shKind][0], shArg(shPhone.id));
+  if (error) { box.innerHTML = `<div class="hint" style="color:var(--bad)">${esc(shKind === "pc" ? vshErr(error) : shErr(error))}</div>`; return; }
   const rows = Array.isArray(data) ? data : [], now = Date.now(), dt = v => new Date(v).toLocaleString(LANG === "en" ? "en-GB" : "vi-VN");
   const live = rows.filter(s => !s.expires_at || new Date(s.expires_at).getTime() > now);
   box.innerHTML = rows.length ? `<div class="hint">${L("Mã đang hoạt động", "Active codes")} (${rows.length})</div>` + rows.map(s => {
@@ -9440,6 +9444,7 @@ function shModeDraw() {       // 2 lựa chọn: ⏳ Có thời hạn (1/3/7/30 
     "♾ The code <b>never expires</b>: they keep access until you <b>revoke</b> it or press <b>TURN OFF SHARING</b> (or the phone expires / is deleted).");
 }
 function cpShareOpen(id) {
+  shKind = "cp";
   shPhone = myCloud.find(x => x.id === id); if (!shPhone) return;
   $("sh-title").textContent = "👥 " + L("Chia sẻ", "Share") + " · " + shPhone.name;
   $("sh-h1").textContent = L("Chia sẻ dùng chung", "Share access");
@@ -9461,19 +9466,21 @@ $("sh-days") && ($("sh-days").onclick = e => { const b = e.target.closest("[data
 $("sh-mode") && ($("sh-mode").onclick = e => { const b = e.target.closest("[data-shm]"); if (!b) return; shPerm = b.dataset.shm === "p"; shModeDraw(); });
 $("sh-close") && ($("sh-close").onclick = () => show("cpsharedlg", false));
 $("sh-make") && ($("sh-make").onclick = () => busy($("sh-make"), async () => {
-  const { data, error } = await sb.rpc("cp_share_create", { p_phone: shPhone.id, p_kind: "share", p_days: shPerm ? 0 : shDays });     // 0 = VĨNH VIỄN
-  if (error) return toast(shErr(error), 1);
+  const { data, error } = await sb.rpc(SH_RPC[shKind][1], shArg(shPhone.id, { p_kind: "share", p_days: shPerm ? 0 : shDays }));     // 0 = VĨNH VIỄN
+  if (error) return toast(shKind === "pc" ? vshErr(error) : shErr(error), 1);
   const term = data.expires_at ? "⏳ " + L("Hết hạn ", "Expires ") + new Date(data.expires_at).toLocaleString(LANG === "en" ? "en-GB" : "vi-VN") + ". " : "♾ " + L("Mã vĩnh viễn (tắt được bất cứ lúc nào). ", "Permanent code (turn it off any time). ");
-  $("sh-new").innerHTML = shCodeBox(data.code, term + L("Gửi mã này cho người cần dùng. Họ đăng nhập <b>" + SITE_HOST + "</b> → <b>ĐT đám mây</b> → nhập mã (hoặc trong app Android).",
-    "Send this code. They sign in at <b>" + SITE_HOST + "</b> → <b>Cloud phones</b> → enter the code (or in the Android app)."));
+  $("sh-new").innerHTML = shCodeBox(data.code, term + (shKind === "pc"
+    ? L("Gửi mã này cho người cần dùng. Họ đăng nhập <b>" + SITE_HOST + "</b> trên web → <b>ĐT đám mây</b> → ô <b>Nhập mã</b> (ô đó nhận cả mã VPS).", "Send this code. They sign in at <b>" + SITE_HOST + "</b> → <b>Cloud phones</b> → <b>Enter code</b> (it also accepts VPS codes).")
+    : L("Gửi mã này cho người cần dùng. Họ đăng nhập <b>" + SITE_HOST + "</b> → <b>ĐT đám mây</b> → nhập mã (hoặc trong app Android).",
+    "Send this code. They sign in at <b>" + SITE_HOST + "</b> → <b>Cloud phones</b> → enter the code (or in the Android app).")));
   $("sh-new").hidden = false; cpShareList();
 }));
 $("sh-stop") && ($("sh-stop").onclick = () => busy($("sh-stop"), async () => {     // TẮT CHIA SẺ: thu hồi MỌI chia sẻ + mã chờ của máy (SQL v23)
   if (!shPhone) return;
   if (!confirm(L(`TẮT CHIA SẺ máy "${shPhone.name}"?\n\nMọi người đang dùng chung sẽ MẤT QUYỀN dùng máy ngay, mọi mã chia sẻ chưa ai nhập (và mã chuyển nhượng đang chờ, nếu có) bị huỷ.`,
     `Turn OFF sharing for "${shPhone.name}"?\n\nEveryone you shared it with loses access immediately, and all unused share codes (and any pending transfer code) are cancelled.`))) return;
-  const { data, error } = await sb.rpc("cp_share_stop", { p_phone: shPhone.id });
-  if (error) return toast(/cp_share_stop/.test(error.message || "") ? L("Chưa tắt được — admin cần chạy SQL cloud-phones-v23.", "Not available yet — the server needs an update.") : shErr(error), 1);
+  const { data, error } = await sb.rpc(SH_RPC[shKind][2], shArg(shPhone.id));
+  if (error) return toast(shKind === "pc" ? vshErr(error) : /cp_share_stop/.test(error.message || "") ? L("Chưa tắt được — admin cần chạy SQL cloud-phones-v23.", "Not available yet — the server needs an update.") : shErr(error), 1);
   const n = +(data && data.revoked) || 0;
   $("sh-new").hidden = true; $("sh-tnew").hidden = true;
   toast(n ? L(`⛔ Đã tắt chia sẻ — thu hồi ${n} lượt chia sẻ / mã.`, `⛔ Sharing turned off — ${n} share(s) / code(s) revoked.`) : L("Máy này không còn chia sẻ cho ai.", "Nothing to revoke — this phone isn't shared."));
@@ -9481,18 +9488,123 @@ $("sh-stop") && ($("sh-stop").onclick = () => busy($("sh-stop"), async () => {  
 }));
 $("sh-transfer") && ($("sh-transfer").onclick = () => busy($("sh-transfer"), async () => {
   if (!confirm(L(`Tạo mã chuyển nhượng "${shPhone.name}"? Ai nhập mã này sẽ thành chủ máy, bạn mất máy. (Mã cũ chưa dùng sẽ bị huỷ)`, `Create a transfer code for "${shPhone.name}"? Whoever enters it becomes the owner.`))) return;
-  const { data, error } = await sb.rpc("cp_share_create", { p_phone: shPhone.id, p_kind: "transfer", p_days: null });
-  if (error) return toast(shErr(error), 1);
-  $("sh-tnew").innerHTML = shCodeBox(data.code, L("Chỉ đưa mã cho người mua sau khi đã nhận tiền. Muốn huỷ mã: tạo mã chuyển nhượng mới (mã cũ tự mất hiệu lực).",
+  const { data, error } = await sb.rpc(SH_RPC[shKind][1], shArg(shPhone.id, { p_kind: "transfer", p_days: null }));
+  if (error) return toast(shKind === "pc" ? vshErr(error) : shErr(error), 1);
+  $("sh-tnew").innerHTML = shCodeBox(data.code, (shKind === "pc" ? L("Mã có hiệu lực <b>24 giờ</b>. ", "Valid for <b>24 hours</b>. ") : "") + L("Chỉ đưa mã cho người mua sau khi đã nhận tiền. Muốn huỷ mã: tạo mã chuyển nhượng mới (mã cũ tự mất hiệu lực).",
     "Only give this code after you've been paid. To cancel it, create a new transfer code."));
   $("sh-tnew").hidden = false;
 }));
 async function cpShareRevoke(id, leave) {
-  const { error } = await sb.rpc("cp_share_revoke", { p_id: id });
-  if (error) return toast(shErr(error), 1);
+  const vps = shKind === "pc" && !leave;                              // thu hồi trong hộp chia sẻ đang mở cho VPS
+  const { error } = await sb.rpc(vps ? "pc_share_revoke" : "cp_share_revoke", { p_id: id });
+  if (error) return toast(vps ? vshErr(error) : shErr(error), 1);
   toast(leave ? L("Đã rời máy.", "You left the phone.") : L("Đã thu hồi.", "Revoked."));
   if (leave) openCloud(); else cpShareList();
 }
+/* ---- 30/11b · 👥 CHIA SẺ / CHUYỂN NHƯỢNG VPS GPU + VPS ẢO HOÁ (SQL v74) · 🔒 VPS GPU sắp hết hạn không cài lại được.
+        Dùng chung hộp chia sẻ của ĐT đám mây (shKind = "pc"). Mã VPS = chữ V + 8 ký tự → ô "Nhập mã" nào trên web cũng nhận.
+        Máy ĐƯỢC chia sẻ hiện ở khối riêng "VPS được chia sẻ cho bạn": chỉ điều khiển + rời máy (không gia hạn / cài lại / huỷ). ---- */
+const VSH = { st: null, at: 0, miss: 0 };
+const VSH_ERR = { NOT_ALLOWED: ["Máy này không thuộc tài khoản của bạn (hoặc không còn chia sẻ được).", "This machine is not on your account."],
+  EXPIRED: ["Máy đã hết hạn — gia hạn trước rồi mới chia sẻ được.", "This machine has expired — renew first."], BUSY: ["Máy chưa dựng xong — chờ máy lên rồi thử lại.", "The machine isn't ready yet."],
+  SLOW_DOWN: ["Bạn thao tác hơi nhanh — thử lại sau ít phút.", "Too many requests — try again in a few minutes."], BAD_PLAN: ["Chọn 1, 3, 7, 30 ngày hoặc vĩnh viễn.", "Pick 1, 3, 7 or 30 days, or permanent."],
+  TOO_MANY: ["Mỗi máy chia sẻ tối đa 5 người / mã cùng lúc — thu hồi bớt rồi tạo mã mới.", "Up to 5 active shares per machine — revoke one first."],
+  BAD_CODE: ["Mã không đúng, đã dùng hoặc đã hết hiệu lực.", "Wrong, used or expired code."], OWN_CODE: ["Đây là mã của chính bạn — gửi cho người cần dùng.", "This is your own code."],
+  ALREADY: ["Bạn đã được chia sẻ máy này rồi.", "This machine is already shared with you."], NOT_LOGGED_IN: ["Đăng nhập trước đã.", "Sign in first."] };
+function vshErr(e) {
+  const m = String((e && (e.message || e.err)) || e || "");
+  if (/pc_share_|schema cache|does not exist/i.test(m) && !/^[A-Z_]+$/.test(m)) return L("Tính năng chia sẻ VPS chưa bật (admin cần chạy SQL v74).", "VPS sharing is not enabled yet.");
+  const k = Object.keys(VSH_ERR).find(x => m.includes(x));
+  return k ? L(VSH_ERR[k][0], VSH_ERR[k][1]) : errMsg(e);
+}
+const vshLockH = () => VSH.st && +VSH.st.reinstall_lock_h >= 0 ? +VSH.st.reinstall_lock_h : 24;      // VPS GPU còn dưới chừng này giờ → không cài lại / đổi hệ điều hành
+async function vshLoad(force) {
+  if (typeof profile === "undefined" || !profile) { VSH.st = null; VSH.at = 0; vshRender(); return; }
+  if (!force && Date.now() - VSH.at < (VSH.miss ? 600000 : 60000)) { vshRender(); return; }
+  VSH.at = Date.now();
+  const had = !!VSH.st;
+  try { const { data, error } = await sb.rpc("pc_share_state"); if (!error && data) { VSH.st = data; VSH.miss = 0; } else if (error) { VSH.st = null; VSH.miss = 1; } } catch (e) {}
+  vshRender();
+  if (!had && VSH.st) { try { window.dispatchEvent(new Event("cb-vsh-ready")); } catch (e) {} }      // lần đầu biết web đã có SQL v74 → 2 khối VPS vẽ lại (hiện nút 👥 Chia sẻ)
+}
+function vpShareOpen(id, name) {
+  shKind = "pc"; shPhone = { id, name: name || "VPS" };
+  $("sh-title").textContent = "👥 " + L("Chia sẻ", "Share") + " · " + shPhone.name;
+  $("sh-h1").textContent = L("Chia sẻ dùng chung", "Share access");
+  $("sh-d1").innerHTML = L("Người nhập mã được <b>điều khiển máy như bạn</b> (không gia hạn, cài lại, huỷ hay chia sẻ tiếp được). Mỗi mã dùng cho 1 người, tối đa 5 người. Hết hạn chia sẻ là họ tự mất quyền; bạn thu hồi lúc nào cũng được.",
+    "Whoever enters the code can <b>control this machine like you</b> (but can't renew, reinstall, cancel or re-share it). One code per person, up to 5. Access ends when the share expires; revoke any time.");
+  $("sh-h2").textContent = L("Chuyển nhượng máy", "Transfer ownership");
+  $("sh-d2").innerHTML = L("Người nhập mã trở thành <b>chủ mới</b> của máy (giữ nguyên hạn còn lại và dữ liệu). Bạn sẽ <b>mất máy này</b>, mọi chia sẻ cũ bị huỷ.",
+    "Whoever enters the code becomes the <b>new owner</b> (remaining time and data are kept). You will <b>lose this machine</b> and all shares are cancelled.");
+  $("sh-make").textContent = L("Tạo mã chia sẻ", "Create share code"); $("sh-transfer").textContent = L("Tạo mã chuyển nhượng", "Create transfer code");
+  $("sh-close").textContent = L("Đóng", "Close");
+  const opts = [[1, L("1 ngày", "1 day")], [3, L("3 ngày", "3 days")], [7, L("7 ngày", "7 days")], [30, L("30 ngày", "30 days")]];
+  if (!opts.some(o => o[0] === shDays)) shDays = 7;
+  $("sh-days").innerHTML = opts.map(([v, t]) => `<button type="button" data-v="${v}" class="${v === shDays ? "on" : ""}">${t}</button>`).join("");
+  shModeDraw();
+  $("sh-new").hidden = true; $("sh-tnew").hidden = true;
+  show("cpsharedlg"); cpShareList();
+}
+async function vshClaim(code, btn) {                        // mã V + 8 ký tự: chia sẻ / chuyển nhượng VPS GPU hoặc VPS ảo hoá
+  const go = async () => {
+    const { data, error } = await sb.rpc("pc_share_claim", { p_code: code });
+    if (error) return toast(vshErr(error), 1);
+    const r = data || {};
+    if (!r.ok) return toast(vshErr(r.err || "BAD_CODE"), 1);
+    ["cp-code", "vsh-code"].forEach(i => { if ($(i)) $(i).value = ""; });
+    const kind = r.type === "vm" ? L("VPS", "VPS") : L("VPS GPU", "GPU VPS");
+    toast(r.kind === "transfer" ? L(`🎉 ${kind} "${r.name}" giờ là của bạn! Xem ở mục ${r.type === "vm" ? "VPS" : "VPS GPU"} của bạn.`, `🎉 "${r.name}" is now yours!`)
+      : L(`✓ Đã thêm ${kind} "${r.name}" được chia sẻ cho bạn.`, `✓ "${r.name}" has been shared with you.`));
+    await vshLoad(true);
+    try { window.dispatchEvent(new Event("cb-vps-changed")); } catch (e) {}        // 2 khối "VPS của bạn" tải lại (máy vừa nhận chuyển nhượng)
+  };
+  return btn ? busy(btn, go) : go();
+}
+async function vshLeave(id) {
+  const { error } = await sb.rpc("pc_share_revoke", { p_id: id });
+  if (error) return toast(vshErr(error), 1);
+  toast(L("Đã rời máy.", "You left the machine.")); vshLoad(true);
+}
+function vshRender() {
+  const anchor = $("vm-mine") || $("pcs-mine") || $("m3-mine"); if (!anchor) return;
+  const items = VSH.st && Array.isArray(VSH.st.shared) ? VSH.st.shared : [];
+  const own = ["pcs-mine", "vm-mine"].some(i => $(i) && !$(i).hidden);
+  let s = $("vsh-mine");
+  const on = typeof profile !== "undefined" && !!profile && !!VSH.st && (items.length > 0 || own);       // chưa chạy SQL v74 → ẩn cả khối
+  if (!s) {
+    if (!on) return;
+    s = document.createElement("section"); s.className = "wrap m3-mine"; s.id = "vsh-mine"; s.setAttribute("aria-labelledby", "vsh-h");
+    s.innerHTML = `<div class="m3m-box"><div class="m3m-head"><h2 id="vsh-h"><span aria-hidden="true">🤝</span> <span>${L("VPS được chia sẻ cho bạn", "VPS shared with you")}</span><small id="vsh-n"></small></h2></div>
+      <div class="m3m-list" id="vsh-list"></div>
+      <div class="vsh-claim"><input class="in" id="vsh-code" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="${esc(L("Nhập mã chia sẻ / chuyển nhượng VPS", "Enter a VPS share / transfer code"))}" aria-label="${esc(L("Mã chia sẻ / chuyển nhượng VPS", "VPS share / transfer code"))}"><button class="btn sm" type="button" id="vsh-go">${L("Nhập mã", "Enter code")}</button></div></div>`;
+  }
+  if (s.previousElementSibling !== anchor) anchor.after(s);
+  s.hidden = !on; if (!on) return;
+  const dt = v => new Date(v).toLocaleString(LANG === "en" ? "en-GB" : "vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  $("vsh-n").textContent = items.length ? L(`${items.length} máy`, `${items.length} shared`) : L("chưa có máy nào", "none yet");
+  $("vsh-list").innerHTML = items.map(x => {
+    const ok = !x.expired, pid = encodeURIComponent(String(x.pc || ""));
+    return `<div class="m3m-card pcs-card${ok ? " run" : " soon"}">
+      <div class="m3m-top"><span class="pill${ok ? " ok" : " bad"}">${ok ? "🤝 " + L("Được chia sẻ", "Shared") : "⛔ " + L("Máy đã hết hạn thuê", "Rental expired")}</span><span class="pill">${x.type === "vm" ? "VPS" : "VPS GPU"}</span></div>
+      <b class="m3m-nm">${esc(String(x.name || "VPS").slice(0, 40))}</b>
+      <small class="m3m-spec">${esc([String(x.os || "").slice(0, 40), x.owner ? L("của ", "from ") + String(x.owner).slice(0, 30) : ""].filter(Boolean).join(" · "))}</small>
+      <div class="m3m-exp">${x.share_until ? "⏳ " + L("Dùng chung đến ", "Shared until ") + "<b>" + esc(dt(x.share_until)) + "</b>" : "♾ " + L("Không thời hạn — chủ máy thu hồi được bất cứ lúc nào", "No end date — the owner can revoke any time")}</div>
+      <div class="m3m-acts">${ok ? `<a class="btn sm" href="/play.html?pc=${pid}">▶ ${L("Điều khiển", "Control")}</a>` : `<button class="btn sm" type="button" disabled>▶ ${L("Điều khiển", "Control")}</button>`}
+        <button class="btn ghost sm" type="button" data-vshleave="${esc(String(x.share || ""))}">${L("Rời máy", "Leave")}</button></div></div>`;
+  }).join("");
+}
+document.addEventListener("click", e => {
+  const t = e.target; if (!t || !t.closest) return;
+  const sh = t.closest("[data-vpshare]"), lv = t.closest("[data-vshleave]"), go = t.closest("#vsh-go");
+  if (sh) { const m = sh.closest(".modal"); if (m && m.id !== "cpsharedlg") m.hidden = true;        // bấm từ bảng Quản lý VPS → đóng bảng đó, mở hộp chia sẻ
+    vpShareOpen(sh.dataset.vpshare, sh.dataset.vpname || ""); }
+  else if (lv) { if (confirm(L("Rời máy này? Bạn sẽ không điều khiển được nữa (chủ máy có thể chia sẻ lại).", "Leave this machine? You will lose access."))) vshLeave(lv.dataset.vshleave); }
+  else if (go) {
+    const code = ($("vsh-code").value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (code.length !== 9 || code[0] !== "V") return toast(L("Mã VPS gồm chữ V + 8 ký tự (chủ máy tạo ở nút 👥 Chia sẻ).", "A VPS code is V + 8 characters."), 1);
+    vshClaim(code, go);
+  }
+});
 /* Ô "Nhập mã": 8 ký tự = mã chia sẻ / chuyển nhượng · độ dài khác = MÃ TẶNG MÁY (SQL v23 — mã tặng luôn ≥ 10 ký tự) */
 async function cpGiftRedeem(code, fromShare) {
   const { data, error } = await sb.rpc("promo_redeem_gift", { p_code: code });
@@ -9513,6 +9625,7 @@ async function cpGiftRedeem(code, fromShare) {
 $("cp-claim") && ($("cp-claim").onclick = () => busy($("cp-claim"), async () => {
   const code = $("cp-code").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (code.length < 4) return toast(L("Nhập mã tặng máy (12 ký tự) hoặc mã chia sẻ / chuyển nhượng (8 ký tự).", "Enter a gift code (12 characters) or a share / transfer code (8 characters)."), 1);
+  if (code.length === 9 && code[0] === "V") return vshClaim(code);                    // 30/11b: mã chia sẻ / chuyển nhượng VPS (SQL v74)
   if (code.length !== 8) return cpGiftRedeem(code);
   const { data, error } = await sb.rpc("cp_share_claim", { p_code: code });
   if (error) return toast(shErr(error), 1);
@@ -9795,8 +9908,8 @@ async function checkNodeAlerts(force) {
   const red = al.filter(x => x[0] === "r");
   if (red.length && !nodeToastShown) { nodeToastShown = true; toast("⚠️ Máy chủ cần chú ý — mở Bảng quản trị › ĐT đám mây", 1); }
 }
-function nRow(label, val, pct, mark, tip) {
-  const p = Math.max(0, Math.min(100, pct || 0)), cls = p >= (mark || 85) ? "r" : p >= 70 ? "y" : "";
+function nRow(label, val, pct, mark, tip, warn) {            // warn: từ bao nhiêu % thì thanh đổi màu vàng (mặc định 70)
+  const p = Math.max(0, Math.min(100, pct || 0)), cls = p >= (mark || 85) ? "r" : p >= (warn || 70) ? "y" : "";
   return `<div class="nr"${tip ? ` title="${esc(tip)}"` : ""}><span>${label}</span><em>${val}</em><div class="nbar"><i class="${cls}" style="width:${p}%"></i>${mark ? `<b style="left:${mark}%" title="Ngưỡng ${mark}%"></b>` : ""}</div></div>`;
 }
 /* Giả lập + bản Android của server (cột engine / androids của cloud_nodes, hoặc trong metrics) — chỉ để xem */
@@ -10033,6 +10146,11 @@ function cpuEach(m) {                                   // % từng CPU (máy 2 
 function cpuTip(m) {
   return "CPU đang dùng thật" + (+m.cpu_threads > 0 ? ` — cộng đủ mọi CPU của máy (${+m.cpu_sockets > 0 ? m.cpu_sockets + " CPU · " : ""}${m.cpu_threads} luồng${+m.cpu_cores > 0 ? " · " + m.cpu_cores + " nhân thật" : ""}${m.cpu_name ? " · " + m.cpu_name : ""})` : "");
 }
+function ramRule(m, n) {                                // 30/11b: trần RAM bán tự theo RAM thật của máy (máy chủ báo metrics.ram_rule = [trần, %])
+  const r = m && m.ram_rule; if (!Array.isArray(r) || !(+r[0] > 0)) return "";
+  return +r[1] > 0 ? ` · Trần bán tự tính theo RAM thật của máy: ${Math.round(+n.ram_total)} GB × ${String(+r[1]).replace(".", ",")}% ≈ ${Math.round(+r[0])} GB (không thấp hơn 112 GB)`
+    : ` · Trần bán do admin đặt tay trên máy chủ: ${Math.round(+r[0])} GB`;
+}
 function capTipC(m, capC) {
   const r = Array.isArray(m.cpu_rule) ? m.cpu_rule : null, t = +m.cpu_threads;
   return "CPU đã cấp cho máy khách — đạt trần là ngừng nhận máy mới" + (r && t > 0 && +r[0] > 0 ? `. Trần = nhỏ hơn của ${+r[0]} nhân (CAP_CPU) và ${t} luồng × ${+r[1]} − ${+r[2]} = ${Math.round(t * +r[1] - +r[2])} → ${Math.round(capC)} nhân` : "");
@@ -10068,12 +10186,12 @@ function renderNodes() {
         ${nRow("CPU thật" + cpuHw(m), (m.cpu_pct ?? "?") + "%", m.cpu_pct, 0, cpuTip(m))}
         ${cpuEach(m)}
         ${m.cpu_over ? nRow(`TB 5 phút · ngừng nhận ≥ ${cpuStop}%`, (m.cpu_avg5 ?? "?") + "%", m.cpu_avg5, cpuStop, `CPU thật trung bình 5 phút — ngừng nhận máy mới khi ≥ ${cpuStop}%`) : ""}
-        ${capC ? nRow("Đã cấp · đạt trần là ngừng", `${+n.alloc_cpu}/${Math.round(capC)} nhân`, +n.alloc_cpu / capC * 100, 100, capTipC(m, capC))
+        ${capC ? nRow("Đã bán cho khách · đạt trần là ngừng", `${+n.alloc_cpu}/${Math.round(capC)} nhân`, +n.alloc_cpu / capC * 100, 100, capTipC(m, capC), 90)
         : nRow(m.cpu_over ? `Đã cấp · dùng chung ×${m.cpu_over}` : "Đã cấp cho khách", m.cpu_over ? `${+n.alloc_cpu}/${Math.round(+n.cpu_total * m.cpu_over)} nhân ảo` : `${+n.alloc_cpu}/${+n.cpu_total} luồng`, +n.alloc_cpu / (+n.cpu_total * (m.cpu_over || 1)) * 100, m.cpu_over ? 100 : lim, "CPU đã cấp cho máy khách")}
       </div>
       <div class="nc ram">
         ${nRow("RAM chính (thật)", `${m.ram_used ?? "?"}/${+n.ram_total} GB`, (m.ram_used || 0) / +n.ram_total * 100, 0, "RAM chính (RAM thật cắm trên máy) đang dùng")}
-        ${nRow(m.ram_over > 1 ? `Đã cấp chung ×${m.ram_over} · ngừng khi ${stopR ? "đạt " + stopR + "% hoặc " : ""}RAM thật ≥ ${ramStop}%` : m.ram_over ? `Đã cấp · theo RAM chính · ngừng khi ${stopR ? "đạt " + stopR + "% hoặc " : ""}RAM thật ≥ ${ramStop}%` : "Đã cấp cho khách", m.ram_over ? `${+n.alloc_ram}/${Math.round(capR)} GB` : `${+n.alloc_ram}/${+n.ram_total} GB`, m.ram_over ? +n.alloc_ram / Math.max(1, capR) * 100 : +n.alloc_ram / +n.ram_total * 100, m.ram_over ? stopR || 100 : lim, "RAM đã cấp cho máy khách" + (m.ram_over > 1 ? ` (dùng chung ×${m.ram_over})` : m.ram_over ? " — bán theo RAM CHÍNH còn trống thật, không bán vượt, không tính RAM ảo" : ""))}
+        ${nRow(m.ram_over > 1 ? `Đã cấp chung ×${m.ram_over} · ngừng khi ${stopR ? "đạt " + stopR + "% hoặc " : ""}RAM thật ≥ ${ramStop}%` : m.ram_over ? `Đã bán cho khách · ngừng khi ${stopR ? "đạt " + stopR + "% hoặc " : ""}RAM chính ≥ ${ramStop}%` : "Đã bán cho khách", m.ram_over ? `${+n.alloc_ram}/${Math.round(capR)} GB` : `${+n.alloc_ram}/${+n.ram_total} GB`, m.ram_over ? +n.alloc_ram / Math.max(1, capR) * 100 : +n.alloc_ram / +n.ram_total * 100, m.ram_over ? stopR || 100 : lim, "RAM đã cấp cho máy khách" + (m.ram_over > 1 ? ` (dùng chung ×${m.ram_over})` : m.ram_over ? " — bán theo RAM CHÍNH còn trống thật, không bán vượt, không tính RAM ảo" + ramRule(m, n) : ""), 90)}
         ${m.swap_total != null ? `<div class="nr" title="RAM ảo = tệp hoán đổi của Windows. Máy chủ bán máy theo RAM chính, KHÔNG tính RAM ảo; Windows chỉ dùng nhiều RAM ảo khi RAM chính gần đầy."><span>RAM ảo · chỉ dùng khi RAM chính đầy</span><em>${m.swap_used ?? "?"}/${m.swap_total} GB</em></div>` : ""}
         ${m.sleeping > 0 && m.sleep_gb != null ? `<div class="nr" title="Khách mở máy ngủ là máy bật lại → phần RAM này không bán cho máy mới. Giữ bằng RAM thật 1 máy đang chạy dùng${m.ram_over > 1 ? " ÷ " + m.ram_over + " (dùng chung)" : ""}."><span>💤 ${m.sleeping} máy ngủ giữ chỗ (${m.sleep_pct}% RAM cấp)</span><em>${m.sleep_gb}/${m.sleep_full_gb} GB</em></div>` : ""}
       </div>
@@ -15452,6 +15570,7 @@ header.top nav a#nav-vm{cursor:pointer}
     NO_LINUX: ["Máy này chưa cài được Linux CachyOS: cần máy UEFI đã TẮT Secure Boot + agent 22.11f trở lên.", "This machine can't install CachyOS yet (needs UEFI, Secure Boot OFF, agent 22.11f+)."],
     SLOW_DOWN: ["Bạn thao tác hơi nhanh — thử lại sau ít phút.", "Too many requests — try again in a few minutes."],
     NO_LEFT: ["Máy này đã hết lượt cài lại trong lượt thuê. Nhắn shop nếu cần thêm.", "No reinstalls left for this rental. Contact the shop."],
+    NEAR_EXPIRY: ["🔒 Máy sắp hết hạn nên tạm khoá cài lại / đổi hệ điều hành. Gia hạn trước — xong là cài lại được ngay.", "🔒 The rental is about to expire — reinstall is locked. Renew first."],
     BUSY: ["Máy đang cài hệ điều hành — chờ xong rồi thử lại.", "The OS is being installed — try again when it finishes."],
     EXPIRED: ["Máy đã hết hạn — gia hạn trước.", "This machine has expired — renew first."],
     NOT_ALLOWED: ["Máy này không thuộc tài khoản của bạn.", "This machine is not on your account."],
@@ -15795,7 +15914,10 @@ header.top nav a#nav-vm{cursor:pointer}
     if (!force && PC.mine && Date.now() - PC.mineAt < 20000) { mineRender(); return; }
     try { const { data, error } = await sb.rpc("pc_my_vps"); if (!error) { PC.mine = O(data); PC.mineAt = Date.now(); } else if (missing(error)) PC.mine = null; } catch (e) {}
     mineRender();
+    try { vshLoad(); } catch (e) {}                                 // 30/11b: máy được chia sẻ + số giờ khoá cài lại (SQL v74)
   }
+  window.addEventListener("cb-vps-changed", () => mine(true));
+  window.addEventListener("cb-vsh-ready", () => { try { mineRender(); } catch (e) {} });
   // 22/11 · SQL v48: lệnh khởi động lại / tắt máy gần nhất (khách hoặc shop bấm) → "Đang khởi động lại…" / "Đang tắt máy…" / "Đã tắt máy".
   //   Lệnh chưa tới máy (queued) chỉ tính khi máy đang bật; khởi động lại: 3 phút đầu luôn hiện, sau đó máy chưa báo về thì hiện tiếp tới 15 phút.
   function powOf(pc) {
@@ -15843,6 +15965,7 @@ header.top nav a#nav-vm{cursor:pointer}
       pc.id && canCtl ? `<button class="btn ghost sm" type="button" data-pcsapp="${esc(S(pc.id, 40))}" title="${esc(L("Mở bằng app máy tính / app Android", "Open in the PC / Android app"))}">📲 App</button>` : "",
       it.rental && it.state === "active" && pc.id ? `<button class="btn ghost sm" type="button" data-pcsre="${esc(S(pc.id, 40))}"${mt || st[0] === "inst" || st[0] === "exp" || +it.left < 1 ? " disabled" : ""} title="${esc(L("Cài lại / đổi hệ điều hành", "Reinstall / switch the OS"))}">🔄 ${L("Cài lại", "Reinstall")} <small>${+it.left || 0}/${max}</small></button>` : "",
       it.rental && it.state === "active" && pc.id ? `<button class="btn ghost sm" type="button" data-pcsrenew="${esc(S(pc.id, 40))}">⏱ ${L("Gia hạn", "Renew")}</button>` : "",
+      it.rental && it.state === "active" && pc.id && ms !== null && ms > 0 && VSH.st ? `<button class="btn ghost sm" type="button" data-vpshare="${esc(S(pc.id, 40))}" data-vpname="${esc(S(it.label, 40) || S(pc.name, 40) || "VPS GPU")}" title="${esc(L("Chia sẻ dùng chung (có hạn / vĩnh viễn) hoặc chuyển nhượng cho tài khoản khác", "Share access or transfer to another account"))}">👥 ${L("Chia sẻ", "Share")}</button>` : "",
       O(PC.mine).power && it.state === "active" && pc.id ? `<button class="btn ghost sm" type="button" data-pcspow="${esc(S(pc.id, 40))}"${canPow ? "" : " disabled"} title="${esc(L("Khởi động lại / tắt máy", "Restart / shut down"))}">⏻ ${L("Nguồn", "Power")}</button>` : "",
       O(PC.mine).cancel && it.state === "active" && pc.id ? `<button class="btn danger sm pcs-cxl" type="button" data-pcscxl="${esc(S(pc.id, 40))}" title="${esc(L("Trả máy cho shop: xoá sạch dữ liệu, không hoàn tiền", "Give the machine back: all data erased, no refund"))}">🗑 ${L("Huỷ máy", "Cancel")}</button>` : ""
     ].join("");
@@ -15872,6 +15995,7 @@ header.top nav a#nav-vm{cursor:pointer}
     if (mb) mb.hidden = pcMaint() || items.filter(x => x.state === "active" && O(x.pc).id && O(x.pc).online && !O(x.pc).lock && O(x.pc).remote !== false).length < 2;
     const mtS = $i("pcs-mine-mt"); if (mtS) mtS.innerHTML = maintBar();
     $i("pcs-mine-list").innerHTML = items.map(it => { try { return card(it); } catch (e) { return ""; } }).join("");
+    try { vshRender(); } catch (e) {}
     progTick();
     const busyNow = items.some(x => x.state === "waiting" || O(O(x.pc).job).state || ["boot", "down"].includes(stateOf(x)[0]));
     clearTimeout(PC.mt); PC.mt = setTimeout(() => mine(true), busyNow ? 15000 : 60000);
@@ -15941,6 +16065,8 @@ header.top nav a#nav-vm{cursor:pointer}
   function reOpen(id) {
     const it = itemOf(id); if (!it) return;
     if (pcMaint()) { toast(pcMaintMsg(), 1); return; }
+    const lh = vshLockH(), msL = left(it.until);                     // 30/11b (SQL v74): sắp hết hạn → không cài lại / đổi hệ điều hành
+    if (lh > 0 && msL !== null && msL > 0 && msL < lh * 36e5) { toast(L(`🔒 Máy còn dưới ${lh} giờ là hết hạn nên tạm khoá cài lại / đổi hệ điều hành. Gia hạn trước — xong là cài lại được ngay.`, `🔒 Under ${lh} hours left — reinstall is locked. Renew first.`), 1); return; }
     const pc = O(it.pc), can = Array.isArray(pc.can) ? pc.can : null;                    // v50: máy đổi được sang bản nào
     const os = A(O(PC.mine).os).filter(o => o && (can ? can.includes(o.id) || o.id === it.os : !isLin(o.id)));
     PC.reid = id; PC.reos = it.os && os.some(o => o.id === it.os) ? it.os : (os[0] || {}).id;
@@ -17092,7 +17218,10 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     try { const { data, error } = await rpc("vm_my"); if (!error) { VM.mine = O(data); VM.mineAt = Date.now(); } else if (missing(error)) VM.mine = null; } catch (e) {}
     setPcs(new Set(A(O(VM.mine).items).map(x => S(x.pc, 40)).filter(Boolean)));
     mineRender();
+    try { vshLoad(); } catch (e) {}                                 // 30/11b: khối "VPS được chia sẻ cho bạn" (SQL v74)
   }
+  window.addEventListener("cb-vps-changed", () => mine(true));
+  window.addEventListener("cb-vsh-ready", () => { try { mineRender(); } catch (e) {} });
   function setPcs(s) {                                                // máy ảo cũng nằm trong "VPS GPU của bạn" (pc_my_vps) → trang web ẩn ở đó, hiện ở đây
     const chg = [...s].sort().join() !== [...window.VMPCS].sort().join(); window.VMPCS = s;
     if (chg) try { if (window.PCSHOP && typeof PCSHOP.render === "function") PCSHOP.render(); } catch (e) {}
@@ -17121,6 +17250,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       `<button class="btn ghost sm" type="button" data-vmrenew="${id}"${T(v.until) === null || !A(v.prices).length ? " disabled" : ""}>⏱ ${L("Gia hạn", "Renew")}</button>`,
       up ? `<button class="btn ghost sm" type="button" data-vmup="${id}"${["inst", "exp", "cfg", "warn"].includes(k) || T(v.until) === null ? " disabled" : ""}>⬆ ${L("Nâng cấp", "Upgrade")}</button>` : "",
       `<button class="btn ghost sm" type="button" data-vmre="${id}"${k === "inst" || k === "exp" || N(v.left) < 1 ? " disabled" : ""}>💿 ${L("Cài lại", "Reinstall")} (${N(v.left)})</button>`,
+      pc && k !== "exp" && k !== "inst" && T(v.until) !== null && VSH.st ? `<button class="btn ghost sm" type="button" data-vpshare="${esc(pc)}" data-vpname="${esc(S(v.label, 40) || S(v.name, 40))}" title="${esc(L("Chia sẻ dùng chung (có hạn / vĩnh viễn) hoặc chuyển nhượng cho tài khoản khác", "Share access or transfer to another account"))}">👥 ${L("Chia sẻ", "Share")}</button>` : "",
       `<button class="btn danger sm" type="button" data-vmdel="${id}">🗑 ${L("Xoá VPS", "Delete")}</button>`].join("");
     return `<div class="m3m-card vms-card vmm-card${k === "run" ? " run" : ""}${soon || k === "exp" ? " soon" : ""}" data-vm="${id}">
       <div class="m3m-top"><span class="pill${k === "run" ? " ok" : k === "exp" || k === "warn" ? " bad" : ""}">${esc(st[1])}</span></div>
