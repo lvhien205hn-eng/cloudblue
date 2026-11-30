@@ -511,7 +511,8 @@ def _macro_watch_worker(pid, port, job, rules, macros_map, cfg=None):
     mode = str(cfg.get("mode") or "forever")
     cnt_max = max(1, int(cfg.get("count") or 100))
     mins_max = max(1, int(cfg.get("mins") or 60))
-    interval = max(0.35, min(10.0, float(cfg.get("interval") or 0.9)))
+    interval = max(0.35, min(60.0, float(cfg.get("interval") or 1.0)))
+    miss_act = str(cfg.get("miss_act") or "wait")
     start_wall = time.monotonic()
     cool = {}
     try:
@@ -525,6 +526,7 @@ def _macro_watch_worker(pid, port, job, rules, macros_map, cfg=None):
                 continue
             W, H, buf = parsed
             now = time.monotonic()
+            matched_any = False
             for r in rules:
                 if job["stop"] or job["paused"]: break
                 if r.get("on") is False: continue
@@ -555,6 +557,7 @@ def _macro_watch_worker(pid, port, job, rules, macros_map, cfg=None):
                     diff = _macro_patch_diff(cur_rgb, ref_rgb)
                     hit = (diff > tol) if cond in ("change", "absent") else (diff <= tol)
                 if hit:
+                    matched_any = True
                     cool_s = max(0.5, min(300.0, float(r.get("cool") or 2.5)))
                     cool[rid] = now + cool_s
                     job["loop"] += 1
@@ -584,6 +587,21 @@ def _macro_watch_worker(pid, port, job, rules, macros_map, cfg=None):
                                     px1, py1 = max(0, min(w - 1, int(round(x1 * w)))), max(0, min(h - 1, int(round(y1 * h))))
                                     shell(port, f"input swipe {px0} {py0} {px1} {py1} {max(50, dur)}", 12)
                     break
+            if not matched_any and miss_act.startswith("macro:") and now >= cool.get("__miss__", 0.0):
+                steps = macros_map.get(miss_act[6:]) or []
+                if steps:
+                    cool["__miss__"] = now + interval
+                    job["loop"] += 1
+                    w, h = W, H
+                    prev_t = 0
+                    for t0, kind, x0, y0, x1, y1, dur in steps:
+                        if not _macro_sleep(job, max(0.0, (t0 - prev_t) / 1000.0)): return
+                        prev_t = t0
+                        px0, py0 = max(0, min(w - 1, int(round(x0 * w)))), max(0, min(h - 1, int(round(y0 * h))))
+                        if kind == "tap": shell(port, f"input tap {px0} {py0}", 8)
+                        else:
+                            px1, py1 = max(0, min(w - 1, int(round(x1 * w)))), max(0, min(h - 1, int(round(y1 * h))))
+                            shell(port, f"input swipe {px0} {py0} {px1} {py1} {max(50, dur)}", 12)
             if (mode == "count" and job["loop"] >= cnt_max) or (mode == "time" and (time.monotonic() - start_wall) >= mins_max * 60.0):
                 break
             if not _macro_sleep(job, interval): return

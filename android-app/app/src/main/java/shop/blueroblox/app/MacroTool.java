@@ -315,11 +315,11 @@ final class MacroTool {
                             host.toast("❌ Chưa thấy (cao nhất " + sim + "% / cần ≥" + msim + "%) — thử hạ Độ giống xuống ~70% hoặc khoanh lại.");
                         }
                     } else {
-                        host.toast(Ui.L("Chưa thử được — hãy cập nhật máy chủ lên 30/11f.", "Update server to 30/11f first."));
+                        host.toast(Ui.L("Chưa thử được — hãy cập nhật máy chủ lên 30/11g.", "Update server to 30/11g first."));
                     }
                 });
             } catch (Exception e) {
-                h.post(() -> host.toast(Ui.L("Chưa thử được — kiểm tra máy chủ 30/11f.", "Test failed.")));
+                h.post(() -> host.toast(Ui.L("Chưa thử được — kiểm tra máy chủ 30/11g.", "Test failed.")));
             }
         }).start();
     }
@@ -404,10 +404,10 @@ final class MacroTool {
                         JSONObject r = Api.cpAt(resolveBase(pid), "GET", pid + "/macro?sample=" + q, null);
                         h.post(() -> {
                             if (r != null && r.optBoolean("ok", false)) openImgRuleSheet(r);
-                            else host.toast(Ui.L("Máy chủ chưa cập nhật bản 30/11f hoặc chưa chụp được hình.", "Server needs update 30/11f."));
+                            else host.toast(Ui.L("Máy chủ chưa cập nhật bản 30/11g hoặc chưa chụp được hình.", "Server needs update 30/11g."));
                         });
                     } catch (Exception e) {
-                        h.post(() -> host.toast(Ui.L("Chưa lấy được mẫu hình (hãy cập nhật máy chủ lên 30/11f).", "Couldn't sample image (update server to 30/11f).")));
+                        h.post(() -> host.toast(Ui.L("Chưa lấy được mẫu hình (hãy cập nhật máy chủ lên 30/11g).", "Couldn't sample image (update server to 30/11g).")));
                     }
                 }).start();
             }
@@ -851,14 +851,19 @@ final class MacroTool {
             topI.addView(runI, Ui.weight(1));
             body.addView(topI, Ui.fill());
 
-            Button ovlBtn = Ui.button(ctx, showOvl ? ("🙈 " + Ui.L("Ẩn khung trên màn hình", "Hide frames")) : ("👁 " + Ui.L("Hiện khung trên màn hình", "Show frames on screen")), 1);
+            LinearLayout row2I = Ui.row(ctx, 6);
+            Button ovlBtn = Ui.button(ctx, showOvl ? ("🙈 " + Ui.L("Ẩn khung", "Hide frames")) : ("👁 " + Ui.L("Hiện khung", "Show frames")), 1);
             ovlBtn.setOnClickListener(v -> {
                 showOvl = !showOvl;
                 refreshOvl();
                 if (showOvl && d[0] != null) d[0].dismiss();
                 host.toast(showOvl ? Ui.L("Đã hiện các khung canh hình ngay trên màn hình!", "Showing watch frames on screen!") : Ui.L("Đã ẩn khung.", "Frames hidden."));
             });
-            body.addView(ovlBtn, Ui.fill());
+            Button wcfgBtn = Ui.button(ctx, "⚙ " + Ui.L("Thiết lập chạy", "Run settings"), 1);
+            wcfgBtn.setOnClickListener(v -> { if (d[0] != null) d[0].dismiss(); openWatchCfgSheet(); });
+            row2I.addView(ovlBtn, Ui.weight(1));
+            row2I.addView(wcfgBtn, Ui.weight(1));
+            body.addView(row2I, Ui.fill());
 
             LinearLayout imgCol = Ui.col(ctx, 8);
             if (imgs.isEmpty()) {
@@ -1258,6 +1263,86 @@ final class MacroTool {
         d[0].show();
     }
 
+    private JSONObject getWatchCfg() {
+        JSONObject c = new JSONObject();
+        try {
+            String raw = sp.getString("wcfg_v1", "");
+            if (!raw.isEmpty()) c = new JSONObject(raw);
+        } catch (Exception ignored) { }
+        try {
+            if (!c.has("mode")) c.put("mode", "forever");
+            if (!c.has("count")) c.put("count", 100);
+            if (!c.has("mins")) c.put("mins", 60);
+            if (!c.has("interval")) c.put("interval", 1.0);
+            if (!c.has("miss_act")) c.put("miss_act", "wait");
+        } catch (Exception ignored) { }
+        return c;
+    }
+
+    private void openWatchCfgSheet() {
+        JSONObject c0 = getWatchCfg();
+        LinearLayout c = Ui.col(ctx, 8);
+        RadioGroup rgM = new RadioGroup(ctx);
+        RadioButton rbInf = new RadioButton(ctx); rbInf.setText(Ui.L("Chạy vô hạn (tới khi tự bấm Dừng)", "Run forever (until Stop)")); rbInf.setTextColor(Ui.FG); rbInf.setId(401);
+        RadioButton rbCnt = new RadioButton(ctx); rbCnt.setText(Ui.L("Giới hạn số lần kích hoạt", "Limit trigger count")); rbCnt.setTextColor(Ui.FG); rbCnt.setId(402);
+        RadioButton rbTim = new RadioButton(ctx); rbTim.setText(Ui.L("Giới hạn tổng thời gian (phút)", "Limit total time (min)")); rbTim.setTextColor(Ui.FG); rbTim.setId(403);
+        rgM.addView(rbInf); rgM.addView(rbCnt); rgM.addView(rbTim);
+        String m0 = c0.optString("mode", "forever");
+        rgM.check("count".equals(m0) ? 402 : ("time".equals(m0) ? 403 : 401));
+        c.addView(rgM, Ui.fill());
+
+        EditText edCnt = Ui.input(ctx, Ui.L("Số lần kích hoạt (vd: 100)", "Count"), InputType.TYPE_CLASS_NUMBER);
+        edCnt.setText(String.valueOf(c0.optInt("count", 100)));
+        EditText edMins = Ui.input(ctx, Ui.L("Tổng thời gian (phút, vd: 60)", "Minutes"), InputType.TYPE_CLASS_NUMBER);
+        edMins.setText(String.valueOf(c0.optInt("mins", 60)));
+        EditText edInt = Ui.input(ctx, Ui.L("Chu kỳ quét (giây/lần, vd: 1)", "Scan interval (sec)"), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        edInt.setText(String.valueOf(c0.optDouble("interval", 1.0)));
+        c.addView(Ui.text(ctx, Ui.L("Số lần kích hoạt:", "Count:"), 12, Ui.MUTED, false)); c.addView(edCnt, Ui.fill());
+        c.addView(Ui.text(ctx, Ui.L("Tổng thời gian (phút):", "Minutes:"), 12, Ui.MUTED, false)); c.addView(edMins, Ui.fill());
+        c.addView(Ui.text(ctx, Ui.L("Chu kỳ quét màn hình (giây/lần):", "Scan interval (sec):"), 12, Ui.MUTED, false)); c.addView(edInt, Ui.fill());
+
+        c.addView(Ui.text(ctx, Ui.L("Khi không thấy hình mẫu nào:", "When no image matches:"), 12, Ui.MUTED, false));
+        RadioGroup rgMiss = new RadioGroup(ctx);
+        RadioButton rbWait = new RadioButton(ctx); rbWait.setText(Ui.L("Chỉ chờ tới khi thấy hình mới bấm", "Wait until image appears")); rbWait.setTextColor(Ui.FG); rbWait.setId(500);
+        rgMiss.addView(rbWait);
+        String curMiss = c0.optString("miss_act", "wait");
+        int missChk = 500;
+        for (int i = 0; i < Math.min(list.size(), 6); i++) {
+            String mid = "macro:" + list.get(i).optString("id");
+            RadioButton rbSc = new RadioButton(ctx);
+            rbSc.setText(Ui.L("Bỏ qua hình & chạy: ", "Skip & run: ") + list.get(i).optString("name", "Macro"));
+            rbSc.setTextColor(Ui.FG); rbSc.setId(501 + i);
+            rgMiss.addView(rbSc);
+            if (mid.equals(curMiss)) missChk = 501 + i;
+        }
+        rgMiss.check(missChk);
+        c.addView(rgMiss, Ui.fill());
+
+        final Dialog[] d = new Dialog[1];
+        Button sv = Ui.button(ctx, "💾 " + Ui.L("Lưu thiết lập chạy", "Save settings"), 0);
+        sv.setOnClickListener(v -> {
+            try {
+                JSONObject nc = new JSONObject();
+                int mid = rgM.getCheckedRadioButtonId();
+                nc.put("mode", mid == 402 ? "count" : (mid == 403 ? "time" : "forever"));
+                nc.put("count", Math.max(1, parseInt(edCnt.getText().toString(), 100)));
+                nc.put("mins", Math.max(1, parseInt(edMins.getText().toString(), 60)));
+                nc.put("interval", Math.max(0.5, Math.min(60.0, parseDouble(edInt.getText().toString(), 1.0))));
+                int msId = rgMiss.getCheckedRadioButtonId();
+                String ma = (msId >= 501 && (msId - 501) < list.size()) ? ("macro:" + list.get(msId - 501).optString("id")) : "wait";
+                nc.put("miss_act", ma);
+                sp.edit().putString("wcfg_v1", nc.toString()).apply();
+                host.toast(Ui.L("✅ Đã lưu thiết lập chạy Macrorify!", "✅ Saved!"));
+                if (d[0] != null) d[0].dismiss();
+                openSheet();
+            } catch (Exception ignored) { }
+        });
+        c.addView(sv, Ui.fill());
+        ScrollView svw = new ScrollView(ctx); svw.addView(c);
+        d[0] = Ui.sheet(ctx, "⚙ " + Ui.L("Thiết lập chạy Macrorify", "Macrorify settings"), svw);
+        d[0].show();
+    }
+
     private void startImgWatch() {
         if (imgs.isEmpty()) { host.toast(Ui.L("Hãy thêm ít nhất 1 điểm canh trước.", "Add at least 1 point first.")); return; }
         final List<String> ids = host.targetIds();
@@ -1276,6 +1361,7 @@ final class MacroTool {
                     body.put("do", "watch_start");
                     body.put("rules", rulesArr);
                     body.put("macros", macArr);
+                    body.put("cfg", getWatchCfg());
                     JSONObject r = Api.cpAt(resolveBase(pid), "POST", pid + "/macro", body);
                     if (r != null && r.optBoolean("ok", false)) { okCnt++; started.add(pid); }
                 } catch (Exception ignored) { }
@@ -1291,7 +1377,7 @@ final class MacroTool {
                     h.postDelayed(pollSrvR, 3000);
                     host.toast(Ui.L("Đã bật Canh hình 24/7 trên máy chủ (" + okF + " máy)!", "Image watch 24/7 ON (" + okF + ")!"));
                 } else {
-                    host.toast(Ui.L("Chưa bật được — hãy cập nhật máy chủ lên bản 30/11f trước.", "Update server to 30/11f first."));
+                    host.toast(Ui.L("Chưa bật được — hãy cập nhật máy chủ lên bản 30/11g trước.", "Update server to 30/11g first."));
                 }
             });
         }).start();

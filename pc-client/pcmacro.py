@@ -31,6 +31,7 @@ class MacroController:
         self.lock = threading.RLock()
         self.macros = []
         self.imgs = []
+        self.wcfg = {"mode": "forever", "count": 100, "mins": 60, "interval": 1.0, "miss_act": "wait"}
         self._load()
 
         # Trạng thái hiện tại: "" | "rec" | "play" | "pick" | "img"
@@ -62,6 +63,7 @@ class MacroController:
             if isinstance(j, dict):
                 self.macros = list(j.get("macros") or [])
                 self.imgs = list(j.get("imgs") or [])
+                if isinstance(j.get("wcfg"), dict): self.wcfg.update(j["wcfg"])
         except Exception:
             self.macros, self.imgs = [], []
 
@@ -69,7 +71,7 @@ class MacroController:
         try:
             tmp = self.path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"v": 1, "macros": self.macros, "imgs": self.imgs}, f, ensure_ascii=False, indent=2)
+                json.dump({"v": 1, "macros": self.macros, "imgs": self.imgs, "wcfg": self.wcfg}, f, ensure_ascii=False, indent=2)
             os.replace(tmp, self.path)
         except Exception:
             pass
@@ -79,7 +81,7 @@ class MacroController:
         def job():
             try:
                 auth = getattr(self.p, "auth", None)
-                if auth: auth.rpc("user_macros_save", {"p_data": {"v": 1, "macros": self.macros, "imgs": self.imgs}})
+                if auth: auth.rpc("user_macros_save", {"p_data": {"v": 1, "macros": self.macros, "imgs": self.imgs, "wcfg": self.wcfg}})
             except Exception:
                 pass
         threading.Thread(target=job, daemon=True).start()
@@ -104,7 +106,7 @@ class MacroController:
             if ch:
                 tmp = self.path + ".tmp"
                 with open(tmp, "w", encoding="utf-8") as f:
-                    json.dump({"v": 1, "macros": self.macros, "imgs": self.imgs}, f, ensure_ascii=False, indent=2)
+                    json.dump({"v": 1, "macros": self.macros, "imgs": self.imgs, "wcfg": self.wcfg}, f, ensure_ascii=False, indent=2)
                 os.replace(tmp, self.path)
         except Exception:
             pass
@@ -453,7 +455,7 @@ class MacroController:
             self._say("Hãy thêm ít nhất 1 điểm canh hình trước.", 3)
             return
         self.stop_all(silent=True)
-        r = self._cp_macro("POST", {"do": "watch_start", "rules": active, "macros": self.macros})
+        r = self._cp_macro("POST", {"do": "watch_start", "rules": active, "macros": self.macros, "cfg": self.wcfg})
         if isinstance(r, dict) and r.get("ok"):
             with self.lock:
                 self.mode = "img"; self._srv_play = True; self._srv_pids = [getattr(self.p, "pid", None)]; self.paused = False; self._play_loop = 0; rid = self._play_run
@@ -556,7 +558,7 @@ class MacroController:
             if not p:
                 return
             with open(p, "w", encoding="utf-8") as fh:
-                json.dump({"v": 1, "macros": self.macros, "imgs": self.imgs}, fh, ensure_ascii=False, indent=2)
+                json.dump({"v": 1, "macros": self.macros, "imgs": self.imgs, "wcfg": self.wcfg}, fh, ensure_ascii=False, indent=2)
             messagebox.showinfo("Xuất kịch bản", "Đã xuất file thành công.", parent=root)
 
         def do_import():

@@ -574,9 +574,19 @@ body.pcpad #pc-cur{display:block}
         <button class="btn" type="button" data-a="mcimgpick" style="flex:1">📷 Khoanh hình mẫu</button>
         <button class="btn ghost" type="button" data-a="mcimgrun" id="mc-img-go">▶ Bắt đầu canh</button>
       </div>
-      <div class="acts" style="margin-top:0;margin-bottom:10px">
-        <button class="btn ghost" type="button" data-a="mcimgovl" id="mc-ovl-btn" style="flex:1;font-size:12.5px">👁 Hiện khung trên màn hình</button>
+      <div class="acts" style="margin-top:0;margin-bottom:8px">
+        <button class="btn ghost" type="button" data-a="mcimgovl" id="mc-ovl-btn" style="flex:1;font-size:12.5px">👁 Hiện khung</button>
+        <button class="btn ghost" type="button" data-a="mcwcfg" style="font-size:12.5px">⚙ Thiết lập chạy</button>
         <button class="btn ghost" type="button" data-a="mcguide" style="font-size:12.5px">📖 Hướng dẫn</button>
+      </div>
+      <div class="mcbox" id="mc-wcfg" hidden style="margin-bottom:10px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><b style="font-size:13.5px">⚙ Thiết lập chạy Macrorify 24/7</b><button class="lnk" type="button" data-a="mcwcfg">Đóng</button></div>
+        <label class="mcr"><input type="radio" name="mcwmode" value="forever" checked><span style="flex:1">Chạy vô hạn (tới khi tự bấm Dừng)</span></label>
+        <label class="mcr"><input type="radio" name="mcwmode" value="count"><span style="flex:1">Giới hạn số lần kích hoạt</span><input type="number" id="mc-wcnt" min="1" max="99999" value="100"></label>
+        <label class="mcr"><input type="radio" name="mcwmode" value="time"><span style="flex:1">Giới hạn tổng thời gian (phút)</span><input type="number" id="mc-wmins" min="1" max="1440" value="60"></label>
+        <label class="mcr"><span style="flex:1">Chu kỳ quét màn hình (giây/lần)</span><input type="number" id="mc-wint" min="0.5" max="60" step="0.5" value="1"></label>
+        <label class="mcr"><span style="width:118px">Khi không thấy hình</span><select id="mc-wmiss" style="flex:1"><option value="wait">Chỉ chờ tới khi thấy hình mới bấm</option></select></label>
+        <div class="acts" style="margin-top:8px"><button class="btn" type="button" data-a="mcwcfgsave" style="flex:1">💾 Lưu thiết lập chạy</button></div>
       </div>
       <div class="rlist" id="mc-img-list"></div>
       <div class="mcbox" id="mc-img-ed" hidden>
@@ -672,7 +682,7 @@ body.pcpad #pc-cur{display:block}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.10";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.11";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -2028,6 +2038,8 @@ document.addEventListener("click", e => {
     case "mcimgxy": return MC.imgPickTarget();
     case "mcimgovl": return MC.toggleOvl();
     case "mcguide": { const g = $("mc-guide"); if (g) g.hidden = !g.hidden; return; }
+    case "mcwcfg": return MC.toggleWCfg();
+    case "mcwcfgsave": return MC.saveWCfg();
     case "full": return toggleFull();
     case "landflip": LCCW = !LCCW; try { localStorage.setItem("cb_land_ccw", LCCW ? "1" : "0"); } catch {} fitApp(); return toast("Đã đảo chiều màn ngang.");
     case "reboot": return reboot();
@@ -3406,7 +3418,7 @@ const MC = (() => {
     $("mcdlg").hidden = true;
     if (P.id && P.kind !== "pc") {
       try {
-        const r = await api(P.id + "/macro", { json: { do: "watch_start", rules: active, macros: list } });
+        const r = await api(P.id + "/macro", { json: { do: "watch_start", rules: active, macros: list, cfg: getWCfg() } });
         if (r && r.ok) {
           st.mode = "img"; st.srvPlay = true; st.srvTargets = [{ id: P.id, base: "" }]; st.paused = false; st.playLoop = 0; st.showOvl = true;
           updateBar(); paintOvl();
@@ -3756,7 +3768,41 @@ const MC = (() => {
     if (eb) { openImgEdit(eb.dataset.mciE); }
   });
   window.addEventListener("resize", () => paintOvl());
-  return { open, tab, recStart, cfgPreset, cfgSave, pickGo, imgPickStart, imgPickTarget, imgTestDraft, toggleOvl, imgSave, imgToggle, exportAll, importAll, stopAll, pollSrv };
+  const defWCfg = () => ({ mode: "forever", count: 100, mins: 60, interval: 1.0, miss_act: "wait" });
+  function getWCfg() {
+    try { return Object.assign(defWCfg(), JSON.parse(localStorage.getItem("cb_mc_wcfg") || "null") || {}); } catch { return defWCfg(); }
+  }
+  function toggleWCfg() {
+    const box = $("mc-wcfg"); if (!box) return;
+    box.hidden = !box.hidden;
+    if (!box.hidden) {
+      const c = getWCfg();
+      document.querySelectorAll('input[name="mcwmode"]').forEach(r => r.checked = r.value === c.mode);
+      if ($("mc-wcnt")) $("mc-wcnt").value = c.count;
+      if ($("mc-wmins")) $("mc-wmins").value = c.mins;
+      if ($("mc-wint")) $("mc-wint").value = c.interval;
+      const ms = $("mc-wmiss");
+      if (ms) {
+        ms.innerHTML = '<option value="wait">Chỉ chờ tới khi thấy hình mới bấm</option>' +
+          list.map(m => `<option value="macro:${escH(m.id)}">Bỏ qua hình &amp; tự chạy: ${escH(m.name)}</option>`).join("");
+        ms.value = c.miss_act || "wait";
+      }
+    }
+  }
+  function saveWCfg() {
+    const mEl = document.querySelector('input[name="mcwmode"]:checked');
+    const c = {
+      mode: mEl ? mEl.value : "forever",
+      count: Math.max(1, Number($("mc-wcnt") && $("mc-wcnt").value) || 100),
+      mins: Math.max(1, Number($("mc-wmins") && $("mc-wmins").value) || 60),
+      interval: Math.max(0.5, Math.min(60, Number($("mc-wint") && $("mc-wint").value) || 1.0)),
+      miss_act: ($("mc-wmiss") && $("mc-wmiss").value) || "wait"
+    };
+    try { localStorage.setItem("cb_mc_wcfg", JSON.stringify(c)); } catch {}
+    if ($("mc-wcfg")) $("mc-wcfg").hidden = true;
+    toast("✅ Đã lưu thiết lập chạy Macrorify!");
+  }
+  return { open, tab, recStart, cfgPreset, cfgSave, pickGo, imgPickStart, imgPickTarget, imgTestDraft, toggleOvl, toggleWCfg, saveWCfg, imgSave, imgToggle, exportAll, importAll, stopAll, pollSrv };
 })();
 
 boot();
