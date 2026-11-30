@@ -42,6 +42,7 @@ final class MacroTool {
     interface Host {
         List<StreamClient> targets();
         List<String> targetIds();
+        String apiBase(String phoneId);
         void toast(String msg);
     }
 
@@ -313,7 +314,7 @@ final class MacroTool {
                 final List<String> ids = new ArrayList<>(srvIds);
                 new Thread(() -> {
                     for (String pid : ids) {
-                        try { Api.cp("POST", pid + "/macro", new JSONObject().put("do", act)); } catch (Exception ignored) { }
+                        try { Api.cpAt(host.apiBase(pid), "POST", pid + "/macro", new JSONObject().put("do", act)); } catch (Exception ignored) { }
                     }
                 }).start();
             } else {
@@ -362,7 +363,7 @@ final class MacroTool {
                 final List<String> ids = new ArrayList<>(srvIds);
                 new Thread(() -> {
                     for (String pid : ids) {
-                        try { Api.cp("POST", pid + "/macro", new JSONObject().put("do", "stop")); } catch (Exception ignored) { }
+                        try { Api.cpAt(host.apiBase(pid), "POST", pid + "/macro", new JSONObject().put("do", "stop")); } catch (Exception ignored) { }
                     }
                 }).start();
             }
@@ -374,13 +375,13 @@ final class MacroTool {
         if (!silent && "play".equals(was)) host.toast(Ui.L("Đã dừng tự động click.", "Auto click stopped."));
     }
 
-    private void pollServerStatus() {
+    void pollServerStatus() {
         List<String> ids = host.targetIds();
         if (ids == null || ids.isEmpty()) return;
         final String firstId = ids.get(0);
         new Thread(() -> {
             try {
-                JSONObject r = Api.cp("GET", firstId + "/macro", null);
+                JSONObject r = Api.cpAt(host.apiBase(firstId), "GET", firstId + "/macro", null);
                 if (r == null) return;
                 boolean run = r.optBoolean("running", false);
                 h.post(() -> {
@@ -421,7 +422,7 @@ final class MacroTool {
                         body.put("name", item.optString("name", "Auto click"));
                         body.put("ev", evs);
                         body.put("cfg", item.optJSONObject("cfg") != null ? item.optJSONObject("cfg") : defCfg());
-                        JSONObject r = Api.cp("POST", pid + "/macro", body);
+                        JSONObject r = Api.cpAt(host.apiBase(pid), "POST", pid + "/macro", body);
                         if (r != null && r.optBoolean("ok", false)) { okCount++; started.add(pid); }
                     } catch (Exception ignored) { }
                 }

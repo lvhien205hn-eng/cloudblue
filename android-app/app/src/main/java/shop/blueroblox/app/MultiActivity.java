@@ -161,6 +161,10 @@ public class MultiActivity extends Activity {
                 else if (active >= 0 && active < tiles.size()) out.add(tiles.get(active).id);
                 return out;
             }
+            @Override public String apiBase(String phoneId) {
+                for (Tile t : tiles) if (t.id.equals(phoneId)) return t.apiBase;
+                return "";
+            }
             @Override public void toast(String msg) { Ui.toast(MultiActivity.this, msg); }
         });
         root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -731,6 +735,7 @@ public class MultiActivity extends Activity {
         private String q = "", srvMsg = "";
         private int maxh = 0, fps = 0, kbps = 0;
         boolean inSync = true;
+        String apiBase = "";
         private TextView syncBtn;
         private boolean halted = false, frame = false, shown = true;
 
@@ -977,7 +982,12 @@ public class MultiActivity extends Activity {
             paint();
         }
 
-        @Override public void onEndpoint(JSONObject ep) { }
+        @Override public void onEndpoint(JSONObject ep) {
+            JSONObject st = ep == null ? null : ep.optJSONObject("stream");
+            String a = st == null ? "" : st.optString("api", "");
+            apiBase = a.startsWith("https://") ? a : "";
+            if (index == active && macro != null) macro.pollServerStatus();
+        }
         @Override public void onWelcome(JSONObject welcome, boolean direct) {      // vào phiên: ô khuất (đang đồng bộ) bắt đầu nhận lệnh → vẽ lại thanh số
             rail.invalidate();
         }

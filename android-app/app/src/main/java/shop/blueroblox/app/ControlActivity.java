@@ -192,6 +192,7 @@ public class ControlActivity extends Activity {
             macro = new MacroTool(this, stage, new MacroTool.Host() {
                 @Override public java.util.List<StreamClient> targets() { return client == null ? java.util.Collections.emptyList() : java.util.Collections.singletonList(client); }
                 @Override public java.util.List<String> targetIds() { return id == null ? java.util.Collections.emptyList() : java.util.Collections.singletonList(id); }
+                @Override public String apiBase(String phoneId) { return api; }
                 @Override public void toast(String msg) { Ui.toast(ControlActivity.this, msg); }
             });
             screen.setMirror(macro.mirror());
@@ -487,6 +488,7 @@ public class ControlActivity extends Activity {
             JSONObject s = ep.optJSONObject("stream");
             String a = s == null || s.isNull("api") ? "" : s.optString("api", "").trim();
             api = a.startsWith("https://") ? a : "";
+            if (macro != null) macro.pollServerStatus();
             Api.direct(api, s);                          // công cụ máy (cài APK, clone, khởi động lại…) đi thẳng tới máy chủ, không cần tên miền
         }
 
