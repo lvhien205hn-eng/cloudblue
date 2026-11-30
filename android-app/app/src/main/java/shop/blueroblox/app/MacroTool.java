@@ -20,6 +20,10 @@ import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.ImageView;
+import android.util.Base64;
+import android.graphics.BitmapFactory;
+import android.graphics.Bitmap;
 import android.widget.Toast;
 
 import org.json.JSONArray;
@@ -238,10 +242,10 @@ final class MacroTool {
                         JSONObject r = Api.cpAt(resolveBase(pid), "GET", pid + "/macro?sample=" + q, null);
                         h.post(() -> {
                             if (r != null && r.optBoolean("ok", false)) openImgRuleSheet(r);
-                            else host.toast(Ui.L("Máy chủ chưa cập nhật bản 30/11e hoặc chưa chụp được hình.", "Server needs update 30/11e."));
+                            else host.toast(Ui.L("Máy chủ chưa cập nhật bản 30/11f hoặc chưa chụp được hình.", "Server needs update 30/11f."));
                         });
                     } catch (Exception e) {
-                        h.post(() -> host.toast(Ui.L("Chưa lấy được mẫu hình (hãy cập nhật máy chủ lên 30/11e).", "Couldn't sample image (update server to 30/11e).")));
+                        h.post(() -> host.toast(Ui.L("Chưa lấy được mẫu hình (hãy cập nhật máy chủ lên 30/11f).", "Couldn't sample image (update server to 30/11f).")));
                     }
                 }).start();
             }
@@ -917,8 +921,26 @@ final class MacroTool {
 
     private void openImgRuleSheet(final JSONObject sample) {
         LinearLayout c = Ui.col(ctx, 8);
-        EditText edNm = Ui.input(ctx, Ui.L("Tên điểm (vd: Nút hồi sinh)", "Point name"), InputType.TYPE_CLASS_TEXT);
-        edNm.setText(Ui.L("Điểm canh " + (imgs.size() + 1), "Point " + (imgs.size() + 1)));
+        LinearLayout prevRow = Ui.row(ctx, 10);
+        String b64 = sample.optString("thumb", "");
+        if (!b64.isEmpty()) {
+            try {
+                byte[] raw = Base64.decode(b64, Base64.DEFAULT);
+                Bitmap bm = BitmapFactory.decodeByteArray(raw, 0, raw.length);
+                if (bm != null) {
+                    ImageView iv = new ImageView(ctx);
+                    iv.setImageBitmap(bm);
+                    iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    prevRow.addView(iv, new LinearLayout.LayoutParams(Ui.dp(ctx, 54), Ui.dp(ctx, 54)));
+                }
+            } catch (Exception ignored) { }
+        }
+        int xp = (int) Math.round(sample.optDouble("nx", 0.5) * 100);
+        int yp = (int) Math.round(sample.optDouble("ny", 0.5) * 100);
+        prevRow.addView(Ui.text(ctx, Ui.L("Ảnh mẫu · Hình ở X=" + xp + "%, Y=" + yp + "%", "Sample · X=" + xp + "%, Y=" + yp + "%"), 13, Ui.FG, true));
+        c.addView(prevRow, Ui.fill());
+        EditText edNm = Ui.input(ctx, Ui.L("Tên bước (vd: Nút hồi sinh)", "Step name"), InputType.TYPE_CLASS_TEXT);
+        edNm.setText(Ui.L("Hình " + (imgs.size() + 1), "Image " + (imgs.size() + 1)));
         c.addView(edNm, Ui.fill());
 
         RadioGroup rgC = new RadioGroup(ctx);
@@ -950,7 +972,7 @@ final class MacroTool {
         c.addView(rgA, Ui.fill());
 
         EditText edSim = Ui.input(ctx, Ui.L("Độ giống % (60–98, mặc định 82)", "Min similarity % (82)"), InputType.TYPE_CLASS_NUMBER);
-        edSim.setText("82");
+        edSim.setText("78");
         c.addView(edSim, Ui.fill());
 
         final Dialog[] d = new Dialog[1];
@@ -966,6 +988,7 @@ final class MacroTool {
                 r.put("nh", sample.optDouble("nh", 0.07));
                 r.put("g", sample.optInt("g", 10));
                 if (sample.has("tpl")) r.put("tpl", sample.optJSONArray("tpl"));
+                if (sample.has("thumb")) r.put("thumb", sample.optString("thumb", ""));
                 r.put("rgb", sample.optJSONArray("rgb"));
                 r.put("avg", sample.optJSONArray("avg"));
                 int cId = rgC.getCheckedRadioButtonId();
@@ -1028,7 +1051,7 @@ final class MacroTool {
                     h.postDelayed(pollSrvR, 3000);
                     host.toast(Ui.L("Đã bật Canh hình 24/7 trên máy chủ (" + okF + " máy)!", "Image watch 24/7 ON (" + okF + ")!"));
                 } else {
-                    host.toast(Ui.L("Chưa bật được — hãy cập nhật máy chủ lên bản 30/11e trước.", "Update server to 30/11e first."));
+                    host.toast(Ui.L("Chưa bật được — hãy cập nhật máy chủ lên bản 30/11f trước.", "Update server to 30/11f first."));
                 }
             });
         }).start();

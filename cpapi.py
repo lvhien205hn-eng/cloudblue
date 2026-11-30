@@ -5,7 +5,7 @@
 #    chụp màn hình, mở link, quản lý ứng dụng, khởi động lại máy.
 # Cloudflare tunnel: phone.cloudblue.vn → http://localhost:8010   (KHÔNG trỏ thẳng 8000 nữa)
 # Cấu hình đọc chung ~/cloudphone.conf (SUPABASE_URL, SUPABASE_SERVICE_KEY, PUBLIC_BASE).
-import base64, hashlib, hmac, http.client, ipaddress, json, os, re, secrets, shlex, shutil, socket
+import base64, struct, zlib, hashlib, hmac, http.client, ipaddress, json, os, re, secrets, shlex, shutil, socket
 import subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 SHOTS = {}          # (cổng, cỡ) → (lúc chụp, ảnh, loại) — ảnh màn hình nhỏ cho danh sách máy
@@ -451,6 +451,35 @@ def _macro_find_tpl(buf, W, H, ref_rgb, nx, ny, nw=0.07, nh=0.07, G=10, zone="ne
                     best_sim, best_x, best_y = s, fx, fy
     return best_sim, best_x / float(W), best_y / float(H)
 
+def _macro_crop_png_b64(buf, W, H, nx, ny, nw=0.09, nh=0.07, tw=48, th=48):
+    """Cắt ảnh nhỏ PNG 48x48 thuần Python (base64) để khách nhìn rõ nút vừa chọn trên Web/Android/PC."""
+    try:
+        m = float(min(W, H))
+        half_x = max(6.0, max(0.03, min(0.45, float(nw))) * m * 0.5)
+        half_y = max(6.0, max(0.03, min(0.45, float(nh))) * m * 0.5)
+        cx = max(half_x, min(W - 1 - half_x, max(0.0, min(1.0, float(nx))) * W))
+        cy = max(half_y, min(H - 1 - half_y, max(0.0, min(1.0, float(ny))) * H))
+        x0, y0 = cx - half_x, cy - half_y
+        sx, sy = (2.0 * half_x) / max(1, tw - 1), (2.0 * half_y) / max(1, th - 1)
+        xs = [max(0, min(W - 1, int(round(x0 + i * sx)))) for i in range(tw)]
+        ys = [max(0, min(H - 1, int(round(y0 + j * sy)))) for j in range(th)]
+        raw_rows = bytearray()
+        for y in ys:
+            raw_rows.append(0)
+            row = y * W * 4
+            for x in xs:
+                o = row + x * 4
+                raw_rows.extend((buf[o], buf[o + 1], buf[o + 2]))
+        def _ch(tag, data):
+            return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+        png = (b"\x89PNG\r\n\x1a\n"
+               + _ch(b"IHDR", struct.pack(">IIBBBBB", tw, th, 8, 2, 0, 0, 0))
+               + _ch(b"IDAT", zlib.compress(bytes(raw_rows), 6))
+               + _ch(b"IEND", b""))
+        return base64.b64encode(png).decode("ascii")
+    except Exception:
+        return ""
+
 def _macro_patch_from_raw(raw, nx, ny):
     """Tách mẫu vùng ảnh 7x7 RGB tại toạ độ chuẩn hoá (nx, ny) từ raw screencap RGBA (tương thích v5)."""
     parsed = _macro_parse_raw(raw)
@@ -530,9 +559,14 @@ def _macro_watch_worker(pid, port, job, rules, macros_map, cfg=None):
                     cool[rid] = now + cool_s
                     job["loop"] += 1
                     act = str(r.get("act") or "click_found")
-                    if act in ("click_found", "click"):
-                        tx = fnx if act == "click_found" else nx
-                        ty = fny if act == "click_found" else ny
+                    if act in ("click_found", "click", "click_xy"):
+                        if act == "click_found":
+                            tx, ty = fnx, fny
+                        elif act == "click_xy":
+                            tx = float(r.get("tx") if r.get("tx") is not None else nx)
+                            ty = float(r.get("ty") if r.get("ty") is not None else ny)
+                        else:
+                            tx, ty = nx, ny
                         px = max(0, min(W - 1, int(round(tx * W))))
                         py = max(0, min(H - 1, int(round(ty * H))))
                         shell(port, f"input tap {px} {py}", 8)
@@ -2933,7 +2967,8 @@ class H(BaseHTTPRequestHandler):
                         tpl, avg = _macro_sample_grid(buf_, W_, H_, sx, sy, nw, nh, 10)
                         p7 = _macro_patch_from_raw(raw, sx, sy)
                         rgb7 = p7[2] if p7 else []
-                        return self.send_json(200, {"ok": True, "w": W_, "h": H_, "nx": round(sx, 4), "ny": round(sy, 4), "nw": round(nw, 4), "nh": round(nh, 4), "g": 10, "tpl": tpl, "rgb": rgb7, "avg": avg})
+                        thumb = _macro_crop_png_b64(buf_, W_, H_, sx, sy, nw, nh, 48, 48)
+                        return self.send_json(200, {"ok": True, "w": W_, "h": H_, "nx": round(sx, 4), "ny": round(sy, 4), "nw": round(nw, 4), "nh": round(nh, 4), "g": 10, "tpl": tpl, "rgb": rgb7, "avg": avg, "thumb": thumb})
                     except Exception:
                         return self.send_json(400, {"error": "Toạ độ mẫu không hợp lệ."})
                 if not cur or cur["stop"]:
@@ -2963,6 +2998,28 @@ class H(BaseHTTPRequestHandler):
                     _MACRO_JOBS[pid] = job
                 threading.Thread(target=_macro_worker, args=(pid, port, job, steps, cfg), daemon=True).start()
                 return self.send_json(200, {"ok": True, "running": True, "paused": False, "loop": 1, "name": name})
+            if do == "test_rule":
+                r = b.get("rule") if isinstance(b.get("rule"), dict) else {}
+                raw = _macro_grab_raw(port)
+                parsed = _macro_parse_raw(raw) if raw else None
+                if not parsed: return self.send_json(500, {"error": "Chưa chụp được hình máy — thử lại sau giây lát."})
+                W_, H_, buf_ = parsed
+                nx_, ny_ = float(r.get("nx") or 0.5), float(r.get("ny") or 0.5)
+                nw_, nh_ = float(r.get("nw") or 0.09), float(r.get("nh") or 0.07)
+                zone_ = str(r.get("zone") or "near")
+                min_sim = max(50.0, min(99.0, float(r.get("sim") or 78.0)))
+                cond_ = str(r.get("cond") or "match")
+                tpl_ = r.get("tpl")
+                if isinstance(tpl_, list) and len(tpl_) >= 48:
+                    G_ = int(r.get("g") or round((len(tpl_) / 3.0) ** 0.5))
+                    sim_, fnx_, fny_ = _macro_find_tpl(buf_, W_, H_, tpl_, nx_, ny_, nw_, nh_, G_, zone_)
+                else:
+                    p7 = _macro_patch_from_raw(raw, nx_, ny_)
+                    diff_ = _macro_patch_diff(p7[2], r.get("rgb") or []) if p7 else 255.0
+                    sim_, fnx_, fny_ = max(0.0, (1.0 - diff_ / 255.0) * 100.0), nx_, ny_
+                found_ = (sim_ < min_sim) if cond_ in ("absent", "change") else (sim_ >= min_sim)
+                px_, py_ = max(0, min(W_ - 1, int(round(fnx_ * W_)))), max(0, min(H_ - 1, int(round(fny_ * H_))))
+                return self.send_json(200, {"ok": True, "found": bool(found_), "sim": round(sim_, 1), "min_sim": round(min_sim, 1), "nx": round(fnx_, 4), "ny": round(fny_, 4), "px": px_, "py": py_, "w": W_, "h": H_})
             if do == "watch_start":
                 rules = [r for r in (b.get("rules") or []) if isinstance(r, dict) and r.get("on", True) and (r.get("tpl") or r.get("rgb"))]
                 if not rules: return self.send_json(400, {"error": "Chưa có điểm canh hình nào."})

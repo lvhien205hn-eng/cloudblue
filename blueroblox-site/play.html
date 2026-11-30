@@ -338,6 +338,20 @@ body.pcpad #pc-cur{display:block}
 .mcbox input[type=number],.mcbox input[type=text],.mcbox select{background:#060c22;border:1px solid var(--line2);color:#eef4ff;border-radius:8px;padding:6px 8px;font:inherit;font-size:13px}
 .mcbox input[type=number]{width:74px;text-align:center}
 .mcsw{width:18px;height:18px;border-radius:5px;border:1px solid rgba(255,255,255,.35);flex:none}
+.mcthumb{width:46px;height:46px;border-radius:8px;border:1.5px solid #30d158;object-fit:cover;background:#050b1f;flex:none}
+.mcthumb.lg{width:60px;height:60px;border-radius:10px}
+.mcguide{background:rgba(48,209,88,.08);border:1px solid rgba(48,209,88,.32);border-radius:10px;padding:9px 11px;margin-bottom:10px;font-size:12.5px;line-height:1.5;color:#dbeafe}
+.mcguide b{color:#7ee787}
+.mctest{margin-top:8px;padding:7px 10px;border-radius:8px;font-size:12.5px;line-height:1.4}
+.mctest.ok{background:rgba(48,209,88,.14);border:1px solid rgba(48,209,88,.45);color:#b7f7c6}
+.mctest.no{background:rgba(255,159,10,.14);border:1px solid rgba(255,159,10,.45);color:#ffe1b0}
+#mc-ovl{position:absolute;pointer-events:none;z-index:6;overflow:hidden}
+.mcbox-ov{position:absolute;border:2px solid #30d158;background:rgba(48,209,88,.14);border-radius:6px;box-sizing:border-box;box-shadow:0 0 10px rgba(48,209,88,.45)}
+.mcbox-ov.crop{border-style:dashed;border-color:#64d2ff;background:rgba(100,210,255,.18)}
+.mcbox-ov.hit{border-color:#30d158;background:rgba(48,209,88,.32);box-shadow:0 0 18px #30d158}
+.mcbox-lbl{position:absolute;left:0;top:-20px;background:rgba(6,12,34,.88);color:#7ee787;font-size:11px;font-weight:600;padding:1px 6px;border-radius:5px;white-space:nowrap;border:1px solid rgba(48,209,88,.5)}
+.mcpt-ov{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:2px solid #ff453a;background:rgba(255,69,58,.24);box-shadow:0 0 10px rgba(255,69,58,.6)}
+.mcpt-ov::after{content:"";position:absolute;left:7px;top:7px;width:4px;height:4px;border-radius:50%;background:#fff}
 </style>
 </head>
 <body data-view="">
@@ -382,10 +396,11 @@ body.pcpad #pc-cur{display:block}
 <section id="v-play" hidden>
   <div class="stage" id="stage">
     <canvas id="cv" width="540" height="960" aria-label="Màn hình máy"></canvas>
+    <div id="mc-ovl" aria-hidden="true" hidden></div>
     <div id="pc-cur" aria-hidden="true"><svg width="18" height="26" viewBox="0 0 18 26"><path d="M2 2 L2 21 L7 16.5 L10.5 24 L13.5 22.6 L10.2 15.4 L16.5 15 Z" fill="#fff" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
     <div class="stats" id="stats" hidden></div>
     <div class="netw" id="netw" role="status" hidden></div>
-    <div class="mcbar" id="mc-bar" hidden><i class="mcdot"></i><span class="mct" id="mc-bt">Đang ghi 00:00</span><button type="button" id="mc-bp">⏸</button><button type="button" class="stop" id="mc-bs">⏹ Dừng</button></div>
+    <div class="mcbar" id="mc-bar" hidden><i class="mcdot"></i><span class="mct" id="mc-bt">Đang ghi 00:00</span><button type="button" id="mc-bo" title="Hiện / Ẩn khung trên màn hình" hidden>👁</button><button type="button" id="mc-bp">⏸</button><button type="button" class="stop" id="mc-bs">⏹ Dừng</button></div>
     <div class="ovl" id="ovl">
       <div class="box">
         <div class="spin" id="ovl-spin"></div>
@@ -549,22 +564,43 @@ body.pcpad #pc-cur{display:block}
       </div>
     </div>
     <div id="mc-p2" hidden>
-      <div class="acts" style="margin-top:0;margin-bottom:10px">
-        <button class="btn" type="button" data-a="mcimgpick" style="flex:1">➕ Chọn điểm canh trên màn hình</button>
+      <div class="mcguide" id="mc-guide">
+        <b>📖 Cách dùng Macrorify siêu dễ (3 bước):</b><br>
+        1. Mở game đang hiện nút cần bấm → bấm <b>📷 Khoanh hình mẫu</b> → <b>kéo khung (hoặc chạm 1 cái)</b> lên nút đó.<br>
+        2. Xem ảnh nhỏ vừa chụp, bấm <b>🧪 Thử nhận diện</b> để chắc chắn máy tìm thấy → chọn hành động → <b>Lưu</b>.<br>
+        3. Bấm <b>▶ Bắt đầu canh 24/7</b> — các khung xanh sẽ hiện ngay trên màn hình game, thoát web máy vẫn tự canh &amp; bấm!
+      </div>
+      <div class="acts" style="margin-top:0;margin-bottom:8px">
+        <button class="btn" type="button" data-a="mcimgpick" style="flex:1">📷 Khoanh hình mẫu</button>
         <button class="btn ghost" type="button" data-a="mcimgrun" id="mc-img-go">▶ Bắt đầu canh</button>
+      </div>
+      <div class="acts" style="margin-top:0;margin-bottom:10px">
+        <button class="btn ghost" type="button" data-a="mcimgovl" id="mc-ovl-btn" style="flex:1;font-size:12.5px">👁 Hiện khung trên màn hình</button>
+        <button class="btn ghost" type="button" data-a="mcguide" style="font-size:12.5px">📖 Hướng dẫn</button>
       </div>
       <div class="rlist" id="mc-img-list"></div>
       <div class="mcbox" id="mc-img-ed" hidden>
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span class="mcsw" id="mc-img-sw"></span><b style="font-size:14px">Thêm bước Macrorify (khớp Adr 9 / 12 / 15)</b></div>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+          <img class="mcthumb lg" id="mc-img-th" alt="Ảnh mẫu">
+          <div style="flex:1;min-width:0">
+            <b style="font-size:14px;display:block">Ảnh mẫu vừa khoanh</b>
+            <small id="mc-img-xy" style="color:var(--mut);font-size:12px">Hình: X=50%, Y=50%</small>
+          </div>
+          <button class="btn ghost" type="button" data-a="mcimgtest" style="padding:6px 10px;font-size:12.5px">🧪 Thử</button>
+        </div>
+        <div class="mctest" id="mc-img-tres" hidden></div>
         <label class="mcr"><span style="width:88px">Tên bước</span><input type="text" id="mc-inm" style="flex:1" placeholder="Vd: Nút hồi sinh / Xác nhận"></label>
-        <label class="mcr"><span style="width:88px">Điều kiện</span><select id="mc-icond" style="flex:1"><option value="match">Khi thấy hình (giống mẫu)</option><option value="absent">Khi mất hình</option><option value="change">Khi hình / chữ thay đổi</option></select></label>
-        <label class="mcr"><span style="width:88px">Vùng tìm</span><select id="mc-izone" style="flex:1"><option value="near" selected>Quanh vị trí (±22% — khớp khác pixel 9/12/15)</option><option value="full">Tìm toàn màn hình</option><option value="exact">Đúng 1 điểm cố định</option></select></label>
-        <label class="mcr"><span style="width:88px">Hành động</span><select id="mc-iact" style="flex:1"><option value="click_found">Click đúng vào hình tìm thấy</option><option value="click">Click tại vị trí cố định</option></select></label>
-        <label class="mcr"><span style="flex:1">Độ giống tối thiểu (60–98%)</span><input type="number" id="mc-isim" min="60" max="98" value="82"></label>
+        <label class="mcr"><span style="width:88px">Điều kiện</span><select id="mc-icond" style="flex:1"><option value="match">Khi thấy hình này</option><option value="absent">Khi mất hình này</option><option value="change">Khi hình / chữ thay đổi</option></select></label>
+        <label class="mcr"><span style="width:88px">Vùng tìm</span><select id="mc-izone" style="flex:1"><option value="near" selected>Quanh vị trí (±22% — khớp Adr 9/12/15)</option><option value="full">Tìm toàn màn hình</option><option value="exact">Đúng 1 vị trí cố định</option></select></label>
+        <label class="mcr"><span style="width:88px">Hành động</span><select id="mc-iact" style="flex:1"><option value="click_found">Bấm đúng vào hình tìm thấy (khuyên dùng)</option><option value="click_xy">Bấm vào vị trí khác (tự chọn X, Y)</option><option value="click">Bấm tại vị trí cố định</option></select></label>
+        <div class="mcr" id="mc-ixy-row" hidden>
+          <span style="flex:1;font-size:12.5px;color:#ffb4ae" id="mc-ixy-lbl">Điểm bấm: chưa chọn</span>
+          <button class="btn ghost" type="button" data-a="mcimgxy" style="padding:5px 10px;font-size:12px">📍 Chọn điểm bấm</button>
+        </div>
+        <label class="mcr"><span style="flex:1">Độ giống (60–98%, mặc định 78%)</span><input type="number" id="mc-isim" min="60" max="98" value="78"></label>
         <label class="mcr"><span style="flex:1">Nghỉ sau khi bấm (giây)</span><input type="number" id="mc-icool" min="0.5" max="300" step="0.5" value="2.5"></label>
-        <div class="acts" style="margin-top:10px"><button class="btn ghost" type="button" data-a="mcimgcx">Huỷ</button><button class="btn" type="button" data-a="mcimgsave" style="flex:1">Lưu bước canh hình</button></div>
+        <div class="acts" style="margin-top:10px"><button class="btn ghost" type="button" data-a="mcimgcx">Huỷ</button><button class="btn" type="button" data-a="mcimgsave" style="flex:1">💾 Lưu bước này</button></div>
       </div>
-      <p class="rnote" style="margin-top:10px">Gợi ý: bạn có thể chọn biểu tượng nút hồi sinh hoặc biểu tượng về thành, rồi đặt hành động chạy kịch bản đã ghi để nhân vật tự chạy lại bãi train.</p>
     </div>
   </div>
 </div>
@@ -636,7 +672,7 @@ body.pcpad #pc-cur{display:block}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.8";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.9";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -1988,6 +2024,10 @@ document.addEventListener("click", e => {
     case "mcimgrun": return MC.imgToggle();
     case "mcimgcx": $("mc-img-ed").hidden = true; return;
     case "mcimgsave": return MC.imgSave();
+    case "mcimgtest": return MC.imgTestDraft();
+    case "mcimgxy": return MC.imgPickTarget();
+    case "mcimgovl": return MC.toggleOvl();
+    case "mcguide": { const g = $("mc-guide"); if (g) g.hidden = !g.hidden; return; }
     case "full": return toggleFull();
     case "landflip": LCCW = !LCCW; try { localStorage.setItem("cb_land_ccw", LCCW ? "1" : "0"); } catch {} fitApp(); return toast("Đã đảo chiều màn ngang.");
     case "reboot": return reboot();
@@ -3036,7 +3076,7 @@ const MC = (() => {
       const dur = Math.max(0, Math.round(performance.now() - st.recT0 - st.recPauseSum - (st.paused ? performance.now() - st.recPauseT : 0)));
       const ev = st.recEv.slice();
       st.mode = ""; st.paused = false; st.recEv = [];
-      setBar(false);
+      setBar(false); paintOvl();
       if (ev.length) {
         const item = { id: "m_" + Date.now(), name: "Lịch sử thao tác " + nowStr().slice(5, 16), created: Date.now(), dur, ev, cfg: defCfg() };
         list.unshift(item); saveList();
@@ -3056,7 +3096,7 @@ const MC = (() => {
       if (was === "play" && !st.srvPlay) releaseHeld();
     }
     st.srvPlay = false; st.mode = ""; st.paused = false;
-    setBar(false);
+    setBar(false); paintOvl();
     renderImgs();
     if (!silent && was === "play") toast("Đã dừng tự động click.");
     if (!silent && was === "img") toast("Đã dừng canh hình.");
@@ -3116,7 +3156,7 @@ const MC = (() => {
         if (!st.srvPoll) st.srvPoll = setInterval(pollSrv, 3000);
       } else if (st.srvPlay) {
         clearInterval(st.srvPoll); st.srvPoll = 0;
-        st.srvPlay = false; st.mode = ""; st.paused = false; setBar(false);
+        st.srvPlay = false; st.mode = ""; st.paused = false; setBar(false); paintOvl();
         toast("Auto click trên máy chủ đã hoàn tất.");
       }
     } catch {}
@@ -3252,9 +3292,56 @@ const MC = (() => {
   function imgPickStart() {
     if (st.mode) stopAll(true);
     $("mcdlg").hidden = true;
-    st.mode = "pick"; st.paused = false;
+    st.mode = "pick"; st.paused = false; st.crop0 = null;
     updateBar();
-    toast("Chạm đúng vào vị trí nút / hình cần canh trên màn hình.");
+    toast("📷 Kéo khung quanh nút cần canh (hoặc chạm 1 cái lên nút đó).");
+  }
+
+  function imgPickTarget() {
+    if (!st.imgDraft) return;
+    $("mcdlg").hidden = true;
+    st.mode = "pickxy"; st.paused = false;
+    updateBar();
+    toast("📍 Chạm vào vị trí bạn muốn bấm khi thấy hình này.");
+  }
+
+  async function runRuleTest(ruleObj, outEl) {
+    if (!P.id || P.kind === "pc") { toast("Chức năng thử trực tiếp dùng trên máy ảo Android."); return; }
+    if (outEl) { outEl.hidden = false; outEl.className = "mctest"; outEl.textContent = "⏳ Đang chụp màn hình và kiểm tra độ khớp…"; }
+    try {
+      const r = await api(P.id + "/macro", { json: { do: "test_rule", rule: ruleObj } });
+      if (r && r.ok) {
+        const msg = r.found
+          ? `✅ Đã phát hiện! Độ giống ${r.sim}% tại X=${Math.round(r.nx*100)}%, Y=${Math.round(r.ny*100)}% (${r.px}×${r.py})`
+          : `❌ Chưa thấy trên màn hình (cao nhất ${r.sim}% / cần ≥${r.min_sim}%) — thử giảm Độ giống xuống ~70% hoặc khoanh lại rõ hơn.`;
+        if (outEl) { outEl.hidden = false; outEl.className = "mctest " + (r.found ? "ok" : "no"); outEl.textContent = msg; }
+        else toast(msg, null, 5500);
+        if (r.found) {
+          paintOvl(null, { nx: r.nx, ny: r.ny, nw: ruleObj.nw || 0.09, nh: ruleObj.nh || 0.07, sim: r.sim });
+          setTimeout(() => paintOvl(), 3000);
+        }
+      } else {
+        const em = (r && r.error) || "Máy chủ cần lên bản 30/11f để thử trực tiếp.";
+        if (outEl) { outEl.hidden = false; outEl.className = "mctest no"; outEl.textContent = em; }
+        else toast(em);
+      }
+    } catch (e) {
+      const em = "Chưa thử được (hãy cập nhật máy chủ lên 30/11f).";
+      if (outEl) { outEl.hidden = false; outEl.className = "mctest no"; outEl.textContent = em; }
+      else toast(em);
+    }
+  }
+
+  function imgTestDraft() {
+    if (!st.imgDraft) return;
+    const rule = {
+      nx: st.imgDraft.nx, ny: st.imgDraft.ny, nw: st.imgDraft.nw || 0.09, nh: st.imgDraft.nh || 0.07,
+      g: st.imgDraft.g || 10, tpl: st.imgDraft.tpl, rgb: st.imgDraft.rgb,
+      cond: $("mc-icond").value || "match",
+      zone: ($("mc-izone") && $("mc-izone").value) || "near",
+      sim: Math.max(60, Math.min(98, Number($("mc-isim") && $("mc-isim").value) || 78))
+    };
+    runRuleTest(rule, $("mc-img-tres"));
   }
 
   function imgSave() {
@@ -3263,21 +3350,24 @@ const MC = (() => {
     const cond = $("mc-icond").value || "match";
     const zone = ($("mc-izone") && $("mc-izone").value) || "near";
     const act = $("mc-iact").value || "click_found";
-    const sim = Math.max(60, Math.min(98, Number($("mc-isim") && $("mc-isim").value) || 82));
+    const sim = Math.max(60, Math.min(98, Number($("mc-isim") && $("mc-isim").value) || 78));
     const cool = Math.max(0.5, Math.min(300, Number($("mc-icool") && $("mc-icool").value) || 2.5));
     const tol = Math.max(10, Math.min(80, Math.round((100 - sim) * 2.55)));
     imgs.unshift({
       id: "i_" + Date.now(), name,
       nx: st.imgDraft.nx, ny: st.imgDraft.ny,
-      nw: st.imgDraft.nw || 0.07, nh: st.imgDraft.nh || 0.07, g: st.imgDraft.g || 10,
+      nw: st.imgDraft.nw || 0.09, nh: st.imgDraft.nh || 0.07, g: st.imgDraft.g || 10,
+      tx: st.imgDraft.tx != null ? st.imgDraft.tx : st.imgDraft.nx,
+      ty: st.imgDraft.ty != null ? st.imgDraft.ty : st.imgDraft.ny,
       tpl: st.imgDraft.tpl || null, rgb: st.imgDraft.rgb || [], avg: st.imgDraft.avg || [120,120,120],
+      thumb: st.imgDraft.thumb || "",
       cond, zone, act, sim, cool, tol, on: true
     });
     saveImgs();
     st.imgDraft = null;
     $("mc-img-ed").hidden = true;
     renderImgs();
-    toast("Đã lưu bước Macrorify (khớp Android 9 / 12 / 15).");
+    toast("✅ Đã lưu bước Macrorify — bấm ▶ Bắt đầu canh 24/7 để chạy!");
   }
 
   async function imgToggle() {
@@ -3290,8 +3380,8 @@ const MC = (() => {
       try {
         const r = await api(P.id + "/macro", { json: { do: "watch_start", rules: active, macros: list } });
         if (r && r.ok) {
-          st.mode = "img"; st.srvPlay = true; st.srvTargets = [{ id: P.id, base: "" }]; st.paused = false; st.playLoop = 0;
-          updateBar();
+          st.mode = "img"; st.srvPlay = true; st.srvTargets = [{ id: P.id, base: "" }]; st.paused = false; st.playLoop = 0; st.showOvl = true;
+          updateBar(); paintOvl();
           clearInterval(st.srvPoll); st.srvPoll = setInterval(pollSrv, 3000);
           toast("Đã bật Canh hình 24/7 trên máy chủ — thoát web máy vẫn tự canh!");
           return;
@@ -3340,39 +3430,66 @@ const MC = (() => {
   }
 
   window._mcIntercept = (action, ptr, nx, ny) => {
+    if (st.mode === "pickxy") {
+      if (action === 0 && st.imgDraft) {
+        st.imgDraft.tx = +nx.toFixed(4);
+        st.imgDraft.ty = +ny.toFixed(4);
+        st.mode = ""; setBar(false); paintOvl();
+        open(); tab(2);
+        $("mc-img-ed").hidden = false;
+        const lbl = $("mc-ixy-lbl");
+        if (lbl) lbl.textContent = `Điểm bấm: X=${Math.round(nx*100)}%, Y=${Math.round(ny*100)}%`;
+        toast(`Đã chọn điểm bấm tại X=${Math.round(nx*100)}%, Y=${Math.round(ny*100)}%.`);
+      }
+      return true;
+    }
     if (st.mode === "pick") {
       if (action === 0) {
-        st.mode = ""; setBar(false);
-        const rx = +nx.toFixed(4), ry = +ny.toFixed(4);
+        st.crop0 = { nx, ny };
+        paintOvl({ x0: Math.max(0, nx - 0.045), y0: Math.max(0, ny - 0.035), x1: Math.min(1, nx + 0.045), y1: Math.min(1, ny + 0.035) });
+      } else if (action === 2 && st.crop0) {
+        paintOvl({ x0: Math.min(st.crop0.nx, nx), y0: Math.min(st.crop0.ny, ny), x1: Math.max(st.crop0.nx, nx), y1: Math.max(st.crop0.ny, ny) });
+      } else if (action === 1 && st.crop0) {
+        const c0 = st.crop0; st.crop0 = null;
+        const dx = Math.abs(nx - c0.nx), dy = Math.abs(ny - c0.ny);
+        const dragged = (dx > 0.03 || dy > 0.03);
+        const rx = +(dragged ? (c0.nx + nx) / 2 : nx).toFixed(4);
+        const ry = +(dragged ? (c0.ny + ny) / 2 : ny).toFixed(4);
+        const nw = +(dragged ? Math.max(0.05, Math.min(0.4, dx)) : 0.09).toFixed(4);
+        const nh = +(dragged ? Math.max(0.05, Math.min(0.4, dy)) : 0.07).toFixed(4);
+        st.mode = ""; setBar(false); paintOvl(); paintOvl();
         const showDraft = d => {
           st.imgDraft = d;
           open(); tab(2);
-          $("mc-img-sw").style.background = `rgb(${d.avg[0]},${d.avg[1]},${d.avg[2]})`;
+          const th = $("mc-img-th"); if (th) th.src = thumbSrc(d);
+          const xy = $("mc-img-xy"); if (xy) xy.textContent = `Hình: X=${Math.round(d.nx*100)}%, Y=${Math.round(d.ny*100)}%` + (d.w ? ` (${Math.round(d.nx*d.w)}×${Math.round(d.ny*d.h)})` : "");
+          const tr = $("mc-img-tres"); if (tr) tr.hidden = true;
           $("mc-inm").value = "";
           const sel = $("mc-iact");
-          sel.innerHTML = '<option value="click_found">Click đúng vào hình tìm thấy</option><option value="click">Click tại vị trí cố định</option>' +
+          sel.innerHTML = '<option value="click_found">Bấm đúng vào hình tìm thấy (khuyên dùng)</option><option value="click_xy">Bấm vào vị trí khác (tự chọn X, Y)</option><option value="click">Bấm tại vị trí cố định</option>' +
             list.map(m => `<option value="macro:${escH(m.id)}">Chạy kịch bản: ${escH(m.name)}</option>`).join("");
+          $("mc-ixy-row").hidden = true;
           $("mc-img-ed").hidden = false;
         };
         if (P.id && P.kind !== "pc") {
-          toast("Đang chụp mẫu hình chuẩn (Android 9/12/15)…");
-          api(P.id + `/macro?sample=${rx},${ry}&nw=0.07&nh=0.07`, { method: "GET" }).then(r => {
+          toast("📷 Đang chụp ảnh mẫu từ màn hình máy…");
+          api(P.id + `/macro?sample=${rx},${ry}&nw=${nw}&nh=${nh}`, { method: "GET" }).then(r => {
             if (r && r.ok && (r.tpl || r.rgb)) {
-              showDraft({ nx: rx, ny: ry, nw: r.nw || 0.07, nh: r.nh || 0.07, g: r.g || 10, tpl: r.tpl || null, rgb: r.rgb || [], avg: r.avg || [120,120,120] });
+              showDraft({ nx: rx, ny: ry, nw: r.nw || nw, nh: r.nh || nh, g: r.g || 10, w: r.w, h: r.h, tpl: r.tpl || null, rgb: r.rgb || [], avg: r.avg || [120,120,120], thumb: r.thumb || "" });
             } else {
-              const p = samplePatch(nx, ny);
-              if (p) showDraft({ nx: rx, ny: ry, nw: 0.07, nh: 0.07, g: 10, tpl: null, rgb: p.rgb, avg: p.avg });
+              const p = samplePatch(rx, ry);
+              if (p) showDraft({ nx: rx, ny: ry, nw, nh, g: 10, tpl: null, rgb: p.rgb, avg: p.avg, thumb: "" });
               else toast("Chưa chụp được hình — thử lại sau giây lát.");
             }
           }).catch(() => {
-            const p = samplePatch(nx, ny);
-            if (p) showDraft({ nx: rx, ny: ry, nw: 0.07, nh: 0.07, g: 10, tpl: null, rgb: p.rgb, avg: p.avg });
+            const p = samplePatch(rx, ry);
+            if (p) showDraft({ nx: rx, ny: ry, nw, nh, g: 10, tpl: null, rgb: p.rgb, avg: p.avg, thumb: "" });
             else toast("Chưa chụp được hình — thử lại sau giây lát.");
           });
         } else {
-          const p = samplePatch(nx, ny);
+          const p = samplePatch(rx, ry);
           if (!p) { toast("Chưa đọc được hình từ màn hình — thử lại khi hình đã hiện."); return true; }
-          showDraft({ nx: rx, ny: ry, nw: 0.07, nh: 0.07, g: 10, tpl: null, rgb: p.rgb, avg: p.avg });
+          showDraft({ nx: rx, ny: ry, nw, nh, g: 10, tpl: null, rgb: p.rgb, avg: p.avg, thumb: "" });
         }
       }
       return true;
@@ -3442,20 +3559,92 @@ const MC = (() => {
       </div>`).join("");
   }
 
+  function thumbSrc(r) {
+    if (r && r.thumb) return "data:image/png;base64," + r.thumb;
+    if (r && r.tpl && r.tpl.length >= 48) {
+      try {
+        const G = Math.round(Math.sqrt(r.tpl.length / 3)), c = document.createElement("canvas");
+        c.width = G; c.height = G;
+        const x = c.getContext("2d"), id = x.createImageData(G, G);
+        for (let i = 0, j = 0; i < r.tpl.length; i += 3, j += 4) { id.data[j]=r.tpl[i]; id.data[j+1]=r.tpl[i+1]; id.data[j+2]=r.tpl[i+2]; id.data[j+3]=255; }
+        x.putImageData(id, 0, 0); return c.toDataURL("image/png");
+      } catch {}
+    }
+    const a = (r && r.avg) || [48, 209, 88];
+    return `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="rgb(${a[0]},${a[1]},${a[2]})"/></svg>`;
+  }
+
+  function paintOvl(cropRect, flashHit) {
+    const ov = $("mc-ovl"), cv = $("cv"), stg = $("stage");
+    if (!ov || !cv || !stg) return;
+    const show = !!(cropRect || flashHit || st.showOvl || st.mode === "img");
+    ov.hidden = !show;
+    if (!show) { ov.innerHTML = ""; return; }
+    const cr = cv.getBoundingClientRect(), sr = stg.getBoundingClientRect();
+    ov.style.left = (cr.left - sr.left) + "px";
+    ov.style.top = (cr.top - sr.top) + "px";
+    ov.style.width = cr.width + "px";
+    ov.style.height = cr.height + "px";
+    const W = cr.width, H = cr.height, m = Math.min(W, H);
+    let html = "";
+    if (st.showOvl || st.mode === "img") {
+      imgs.forEach((r, idx) => {
+        if (r.on === false) return;
+        const bw = Math.max(24, (r.nw || 0.09) * m), bh = Math.max(24, (r.nh || 0.07) * m);
+        const l = Math.max(0, Math.min(W - bw, r.nx * W - bw / 2));
+        const t = Math.max(0, Math.min(H - bh, r.ny * H - bh / 2));
+        html += `<div class="mcbox-ov" style="left:${l.toFixed(1)}px;top:${t.toFixed(1)}px;width:${bw.toFixed(1)}px;height:${bh.toFixed(1)}px"><span class="mcbox-lbl">#${idx + 1} ${escH(r.name)}</span></div>`;
+        if (r.act === "click_xy" && r.tx != null && r.ty != null) {
+          html += `<div class="mcpt-ov" style="left:${(r.tx * W).toFixed(1)}px;top:${(r.ty * H).toFixed(1)}px"><span class="mcbox-lbl" style="color:#ffb4ae;border-color:rgba(255,69,58,.6)">🎯 Bấm #${idx + 1}</span></div>`;
+        }
+      });
+    }
+    if (cropRect) {
+      const l = cropRect.x0 * W, t = cropRect.y0 * H, bw = Math.max(24, (cropRect.x1 - cropRect.x0) * W), bh = Math.max(24, (cropRect.y1 - cropRect.y0) * H);
+      html += `<div class="mcbox-ov crop" style="left:${l.toFixed(1)}px;top:${t.toFixed(1)}px;width:${bw.toFixed(1)}px;height:${bh.toFixed(1)}px"><span class="mcbox-lbl" style="color:#64d2ff;border-color:#64d2ff">📷 Vùng hình mẫu</span></div>`;
+    }
+    if (flashHit) {
+      const bw = Math.max(28, (flashHit.nw || 0.09) * m), bh = Math.max(28, (flashHit.nh || 0.07) * m);
+      const l = Math.max(0, Math.min(W - bw, flashHit.nx * W - bw / 2));
+      const t = Math.max(0, Math.min(H - bh, flashHit.ny * H - bh / 2));
+      html += `<div class="mcbox-ov hit" style="left:${l.toFixed(1)}px;top:${t.toFixed(1)}px;width:${bw.toFixed(1)}px;height:${bh.toFixed(1)}px"><span class="mcbox-lbl">✅ Khớp ${flashHit.sim}%</span></div>`;
+    }
+    ov.innerHTML = html;
+  }
+
+  function toggleOvl() {
+    st.showOvl = !st.showOvl;
+    const b = $("mc-ovl-btn");
+    if (b) b.textContent = st.showOvl ? "🙈 Ẩn khung trên màn hình" : "👁 Hiện khung trên màn hình";
+    if (st.showOvl) $("mcdlg").hidden = true;
+    paintOvl();
+    toast(st.showOvl ? "Đã hiện các khung canh hình ngay trên màn hình game!" : "Đã ẩn khung canh hình.");
+  }
+
   function renderImgs() {
     const el = $("mc-img-list"); if (!el) return;
-    $("mc-img-go").textContent = st.mode === "img" ? "⏹ Dừng canh" : "▶ Bắt đầu canh";
-    if (!imgs.length) { el.innerHTML = '<div class="rempty">Chưa có điểm canh hình nào — bấm “➕ Chọn điểm canh trên màn hình”.</div>'; return; }
-    el.innerHTML = imgs.map(r => {
-      const actTxt = r.act === "click" ? "Click tại chỗ" : ("Chạy: " + ((list.find(x => "macro:" + x.id === r.act) || {}).name || "kịch bản"));
+    $("mc-img-go").textContent = st.mode === "img" ? "⏹ Dừng canh" : "▶ Bắt đầu canh 24/7";
+    const ob = $("mc-ovl-btn");
+    if (ob) ob.textContent = st.showOvl ? "🙈 Ẩn khung trên màn hình" : "👁 Hiện khung trên màn hình";
+    const g = $("mc-guide"); if (g && imgs.length && !st._guideTouched) g.hidden = true;
+    if (!imgs.length) { el.innerHTML = '<div class="rempty">Chưa có hình mẫu nào — bấm <b>“📷 Khoanh hình mẫu”</b> rồi kéo khung (hoặc chạm) lên nút trong game.</div>'; return; }
+    el.innerHTML = imgs.map((r, idx) => {
+      const xy = `X=${Math.round(r.nx * 100)}%, Y=${Math.round(r.ny * 100)}%`;
+      const actTxt = r.act === "click_found" ? "Bấm đúng hình tìm thấy"
+        : r.act === "click_xy" ? `Bấm tại X=${Math.round((r.tx ?? r.nx) * 100)}%, Y=${Math.round((r.ty ?? r.ny) * 100)}%`
+        : r.act === "click" ? "Bấm tại chỗ"
+        : ("Chạy: " + ((list.find(x => "macro:" + x.id === r.act) || {}).name || "kịch bản"));
+      const condTxt = r.cond === "absent" ? "Khi mất" : r.cond === "change" ? "Khi đổi" : "Khi thấy";
       return `<div class="mcrow">
-        <span class="mcsw" style="background:rgb(${r.avg[0]},${r.avg[1]},${r.avg[2]})"></span>
-        <div class="mci"><b>${escH(r.name)}</b><small>${r.cond === "change" ? "Khi đổi màu" : "Khi khớp hình"} · ${escH(actTxt)} · lệch ≤${r.tol}</small></div>
+        <img class="mcthumb" src="${thumbSrc(r)}" alt="">
+        <div class="mci"><b>#${idx + 1} ${escH(r.name)}</b><small>${condTxt} (${xy}) · ${escH(actTxt)} · giống ≥${r.sim || 78}%</small></div>
         <div class="mcb">
+          <button type="button" title="Thử nhận diện ngay" data-mci-t="${escH(r.id)}">🧪</button>
           <button type="button" class="del" title="Xoá" data-mci-d="${escH(r.id)}">🗑</button>
         </div>
       </div>`;
     }).join("");
+    paintOvl();
   }
 
   function tab(n) {
@@ -3522,7 +3711,20 @@ const MC = (() => {
   });
   window.addEventListener("beforeunload", () => stopAll(true));
   setTimeout(pollSrv, 2500);
-  return { open, tab, recStart, cfgPreset, cfgSave, pickGo, imgPickStart, imgSave, imgToggle, exportAll, importAll, stopAll, pollSrv };
+  if ($("mc-bo")) $("mc-bo").addEventListener("click", () => { st.showOvl = !st.showOvl; paintOvl(); });
+  if ($("mc-iact")) $("mc-iact").addEventListener("change", () => {
+    const show = $("mc-iact").value === "click_xy";
+    if ($("mc-ixy-row")) $("mc-ixy-row").hidden = !show;
+  });
+  if ($("mc-img-list")) $("mc-img-list").addEventListener("click", ev => {
+    const tb = ev.target.closest("[data-mci-t]");
+    if (tb) {
+      const r = imgs.find(x => x.id === tb.dataset.mciT);
+      if (r) { $("mcdlg").hidden = true; runRuleTest(r, null); }
+    }
+  });
+  window.addEventListener("resize", () => paintOvl());
+  return { open, tab, recStart, cfgPreset, cfgSave, pickGo, imgPickStart, imgPickTarget, imgTestDraft, toggleOvl, imgSave, imgToggle, exportAll, importAll, stopAll, pollSrv };
 })();
 
 boot();
