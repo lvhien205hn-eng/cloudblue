@@ -522,7 +522,7 @@ body.pcpad #pc-cur{display:block}
     <div class="hd"><div><b id="mc-t">⚡ Tự động click</b><br><small>Ghi thao tác tự lặp lại · canh hình / màu tự bấm</small></div><button class="lnk" type="button" data-a="mcclose">Đóng</button></div>
     <div class="mctabs">
       <button type="button" id="mc-tab1" class="on" data-a="mctab1">🎬 Ghi thao tác</button>
-      <button type="button" id="mc-tab2" data-a="mctab2">🎯 Canh hình / màu</button>
+      <button type="button" id="mc-tab2" data-a="mctab2">🎯 Macrorify (Canh hình)</button>
     </div>
     <div id="mc-p1">
       <div class="acts" style="margin-top:0;margin-bottom:10px">
@@ -555,12 +555,14 @@ body.pcpad #pc-cur{display:block}
       </div>
       <div class="rlist" id="mc-img-list"></div>
       <div class="mcbox" id="mc-img-ed" hidden>
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span class="mcsw" id="mc-img-sw"></span><b style="font-size:14px">Thêm điểm canh hình / màu</b></div>
-        <label class="mcr"><span style="width:82px">Tên điểm</span><input type="text" id="mc-inm" style="flex:1" placeholder="Vd: Nút hồi sinh / Về thành"></label>
-        <label class="mcr"><span style="width:82px">Điều kiện</span><select id="mc-icond" style="flex:1"><option value="match">Khi xuất hiện / giống mẫu</option><option value="change">Khi hình / chữ thay đổi</option></select></label>
-        <label class="mcr"><span style="width:82px">Hành động</span><select id="mc-iact" style="flex:1"><option value="click">Click ngay tại vị trí này</option></select></label>
-        <label class="mcr"><span style="flex:1">Độ lệch màu cho phép (10–80)</span><input type="number" id="mc-itol" min="10" max="80" value="28"></label>
-        <div class="acts" style="margin-top:10px"><button class="btn ghost" type="button" data-a="mcimgcx">Huỷ</button><button class="btn" type="button" data-a="mcimgsave" style="flex:1">Lưu điểm canh</button></div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span class="mcsw" id="mc-img-sw"></span><b style="font-size:14px">Thêm bước Macrorify (khớp Adr 9 / 12 / 15)</b></div>
+        <label class="mcr"><span style="width:88px">Tên bước</span><input type="text" id="mc-inm" style="flex:1" placeholder="Vd: Nút hồi sinh / Xác nhận"></label>
+        <label class="mcr"><span style="width:88px">Điều kiện</span><select id="mc-icond" style="flex:1"><option value="match">Khi thấy hình (giống mẫu)</option><option value="absent">Khi mất hình</option><option value="change">Khi hình / chữ thay đổi</option></select></label>
+        <label class="mcr"><span style="width:88px">Vùng tìm</span><select id="mc-izone" style="flex:1"><option value="near" selected>Quanh vị trí (±22% — khớp khác pixel 9/12/15)</option><option value="full">Tìm toàn màn hình</option><option value="exact">Đúng 1 điểm cố định</option></select></label>
+        <label class="mcr"><span style="width:88px">Hành động</span><select id="mc-iact" style="flex:1"><option value="click_found">Click đúng vào hình tìm thấy</option><option value="click">Click tại vị trí cố định</option></select></label>
+        <label class="mcr"><span style="flex:1">Độ giống tối thiểu (60–98%)</span><input type="number" id="mc-isim" min="60" max="98" value="82"></label>
+        <label class="mcr"><span style="flex:1">Nghỉ sau khi bấm (giây)</span><input type="number" id="mc-icool" min="0.5" max="300" step="0.5" value="2.5"></label>
+        <div class="acts" style="margin-top:10px"><button class="btn ghost" type="button" data-a="mcimgcx">Huỷ</button><button class="btn" type="button" data-a="mcimgsave" style="flex:1">Lưu bước canh hình</button></div>
       </div>
       <p class="rnote" style="margin-top:10px">Gợi ý: bạn có thể chọn biểu tượng nút hồi sinh hoặc biểu tượng về thành, rồi đặt hành động chạy kịch bản đã ghi để nhân vật tự chạy lại bãi train.</p>
     </div>
@@ -634,7 +636,7 @@ body.pcpad #pc-cur{display:block}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.7";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.8";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -3257,16 +3259,25 @@ const MC = (() => {
 
   function imgSave() {
     if (!st.imgDraft) return;
-    const name = ($("mc-inm").value || "").trim() || ("Điểm canh " + (imgs.length + 1));
+    const name = ($("mc-inm").value || "").trim() || ("Hình " + (imgs.length + 1));
     const cond = $("mc-icond").value || "match";
-    const act = $("mc-iact").value || "click";
-    const tol = Math.max(10, Math.min(80, Number($("mc-itol").value) || 28));
-    imgs.unshift({ id: "i_" + Date.now(), name, nx: st.imgDraft.nx, ny: st.imgDraft.ny, rgb: st.imgDraft.rgb, avg: st.imgDraft.avg, cond, act, tol, on: true });
+    const zone = ($("mc-izone") && $("mc-izone").value) || "near";
+    const act = $("mc-iact").value || "click_found";
+    const sim = Math.max(60, Math.min(98, Number($("mc-isim") && $("mc-isim").value) || 82));
+    const cool = Math.max(0.5, Math.min(300, Number($("mc-icool") && $("mc-icool").value) || 2.5));
+    const tol = Math.max(10, Math.min(80, Math.round((100 - sim) * 2.55)));
+    imgs.unshift({
+      id: "i_" + Date.now(), name,
+      nx: st.imgDraft.nx, ny: st.imgDraft.ny,
+      nw: st.imgDraft.nw || 0.07, nh: st.imgDraft.nh || 0.07, g: st.imgDraft.g || 10,
+      tpl: st.imgDraft.tpl || null, rgb: st.imgDraft.rgb || [], avg: st.imgDraft.avg || [120,120,120],
+      cond, zone, act, sim, cool, tol, on: true
+    });
     saveImgs();
     st.imgDraft = null;
     $("mc-img-ed").hidden = true;
     renderImgs();
-    toast("Đã lưu điểm canh hình.");
+    toast("Đã lưu bước Macrorify (khớp Android 9 / 12 / 15).");
   }
 
   async function imgToggle() {
@@ -3331,17 +3342,38 @@ const MC = (() => {
   window._mcIntercept = (action, ptr, nx, ny) => {
     if (st.mode === "pick") {
       if (action === 0) {
-        const p = samplePatch(nx, ny);
         st.mode = ""; setBar(false);
-        if (!p) { toast("Chưa đọc được hình từ màn hình — thử lại khi hình đã hiện."); return true; }
-        st.imgDraft = { nx: +nx.toFixed(4), ny: +ny.toFixed(4), rgb: p.rgb, avg: p.avg };
-        open(); tab(2);
-        $("mc-img-sw").style.background = `rgb(${p.avg[0]},${p.avg[1]},${p.avg[2]})`;
-        $("mc-inm").value = "";
-        const sel = $("mc-iact");
-        sel.innerHTML = '<option value="click">Click ngay tại vị trí này</option>' +
-          list.map(m => `<option value="macro:${escH(m.id)}">Chạy kịch bản: ${escH(m.name)}</option>`).join("");
-        $("mc-img-ed").hidden = false;
+        const rx = +nx.toFixed(4), ry = +ny.toFixed(4);
+        const showDraft = d => {
+          st.imgDraft = d;
+          open(); tab(2);
+          $("mc-img-sw").style.background = `rgb(${d.avg[0]},${d.avg[1]},${d.avg[2]})`;
+          $("mc-inm").value = "";
+          const sel = $("mc-iact");
+          sel.innerHTML = '<option value="click_found">Click đúng vào hình tìm thấy</option><option value="click">Click tại vị trí cố định</option>' +
+            list.map(m => `<option value="macro:${escH(m.id)}">Chạy kịch bản: ${escH(m.name)}</option>`).join("");
+          $("mc-img-ed").hidden = false;
+        };
+        if (P.id && P.kind !== "pc") {
+          toast("Đang chụp mẫu hình chuẩn (Android 9/12/15)…");
+          api(P.id + `/macro?sample=${rx},${ry}&nw=0.07&nh=0.07`, { method: "GET" }).then(r => {
+            if (r && r.ok && (r.tpl || r.rgb)) {
+              showDraft({ nx: rx, ny: ry, nw: r.nw || 0.07, nh: r.nh || 0.07, g: r.g || 10, tpl: r.tpl || null, rgb: r.rgb || [], avg: r.avg || [120,120,120] });
+            } else {
+              const p = samplePatch(nx, ny);
+              if (p) showDraft({ nx: rx, ny: ry, nw: 0.07, nh: 0.07, g: 10, tpl: null, rgb: p.rgb, avg: p.avg });
+              else toast("Chưa chụp được hình — thử lại sau giây lát.");
+            }
+          }).catch(() => {
+            const p = samplePatch(nx, ny);
+            if (p) showDraft({ nx: rx, ny: ry, nw: 0.07, nh: 0.07, g: 10, tpl: null, rgb: p.rgb, avg: p.avg });
+            else toast("Chưa chụp được hình — thử lại sau giây lát.");
+          });
+        } else {
+          const p = samplePatch(nx, ny);
+          if (!p) { toast("Chưa đọc được hình từ màn hình — thử lại khi hình đã hiện."); return true; }
+          showDraft({ nx: rx, ny: ry, nw: 0.07, nh: 0.07, g: 10, tpl: null, rgb: p.rgb, avg: p.avg });
+        }
       }
       return true;
     }

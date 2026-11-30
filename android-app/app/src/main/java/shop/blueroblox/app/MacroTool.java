@@ -238,10 +238,10 @@ final class MacroTool {
                         JSONObject r = Api.cpAt(resolveBase(pid), "GET", pid + "/macro?sample=" + q, null);
                         h.post(() -> {
                             if (r != null && r.optBoolean("ok", false)) openImgRuleSheet(r);
-                            else host.toast(Ui.L("Máy chủ chưa cập nhật bản 30/11d hoặc chưa chụp được hình.", "Server needs update 30/11d."));
+                            else host.toast(Ui.L("Máy chủ chưa cập nhật bản 30/11e hoặc chưa chụp được hình.", "Server needs update 30/11e."));
                         });
                     } catch (Exception e) {
-                        h.post(() -> host.toast(Ui.L("Chưa lấy được mẫu hình (hãy cập nhật máy chủ lên 30/11d).", "Couldn't sample image (update server to 30/11d).")));
+                        h.post(() -> host.toast(Ui.L("Chưa lấy được mẫu hình (hãy cập nhật máy chủ lên 30/11e).", "Couldn't sample image (update server to 30/11e).")));
                     }
                 }).start();
             }
@@ -922,14 +922,23 @@ final class MacroTool {
         c.addView(edNm, Ui.fill());
 
         RadioGroup rgC = new RadioGroup(ctx);
-        RadioButton rbM = new RadioButton(ctx); rbM.setText(Ui.L("Khi xuất hiện / giống mẫu", "When image matches")); rbM.setTextColor(Ui.FG); rbM.setId(201);
+        RadioButton rbM = new RadioButton(ctx); rbM.setText(Ui.L("Khi thấy hình (giống mẫu)", "When image appears")); rbM.setTextColor(Ui.FG); rbM.setId(201);
+        RadioButton rbAb = new RadioButton(ctx); rbAb.setText(Ui.L("Khi mất hình", "When image disappears")); rbAb.setTextColor(Ui.FG); rbAb.setId(203);
         RadioButton rbCh = new RadioButton(ctx); rbCh.setText(Ui.L("Khi hình / chữ thay đổi", "When image changes")); rbCh.setTextColor(Ui.FG); rbCh.setId(202);
-        rgC.addView(rbM); rgC.addView(rbCh); rgC.check(201);
+        rgC.addView(rbM); rgC.addView(rbAb); rgC.addView(rbCh); rgC.check(201);
         c.addView(rgC, Ui.fill());
 
+        RadioGroup rgZ = new RadioGroup(ctx);
+        RadioButton rbZN = new RadioButton(ctx); rbZN.setText(Ui.L("Quanh vị trí (±22% — khớp Adr 9/12/15)", "Near point (±22% — cross-res)")); rbZN.setTextColor(Ui.FG); rbZN.setId(251);
+        RadioButton rbZF = new RadioButton(ctx); rbZF.setText(Ui.L("Tìm toàn màn hình", "Search full screen")); rbZF.setTextColor(Ui.FG); rbZF.setId(252);
+        RadioButton rbZE = new RadioButton(ctx); rbZE.setText(Ui.L("Đúng 1 điểm cố định", "Exact point only")); rbZE.setTextColor(Ui.FG); rbZE.setId(253);
+        rgZ.addView(rbZN); rgZ.addView(rbZF); rgZ.addView(rbZE); rgZ.check(251);
+        c.addView(rgZ, Ui.fill());
+
         RadioGroup rgA = new RadioGroup(ctx);
-        RadioButton rbTap = new RadioButton(ctx); rbTap.setText(Ui.L("Click ngay tại vị trí này", "Click at this point")); rbTap.setTextColor(Ui.FG); rbTap.setId(300);
-        rgA.addView(rbTap);
+        RadioButton rbTapF = new RadioButton(ctx); rbTapF.setText(Ui.L("Click đúng vào hình tìm thấy", "Click found image")); rbTapF.setTextColor(Ui.FG); rbTapF.setId(299);
+        RadioButton rbTap = new RadioButton(ctx); rbTap.setText(Ui.L("Click tại vị trí cố định", "Click fixed point")); rbTap.setTextColor(Ui.FG); rbTap.setId(300);
+        rgA.addView(rbTapF); rgA.addView(rbTap);
         for (int i = 0; i < Math.min(list.size(), 6); i++) {
             RadioButton rbSc = new RadioButton(ctx);
             rbSc.setText(Ui.L("Chạy kịch bản: ", "Run: ") + list.get(i).optString("name", "Macro"));
@@ -937,29 +946,40 @@ final class MacroTool {
             rbSc.setId(301 + i);
             rgA.addView(rbSc);
         }
-        rgA.check(300);
+        rgA.check(299);
         c.addView(rgA, Ui.fill());
 
-        EditText edTol = Ui.input(ctx, Ui.L("Độ lệch màu (10–80, mặc định 28)", "Color tolerance"), InputType.TYPE_CLASS_NUMBER);
-        edTol.setText("28");
-        c.addView(edTol, Ui.fill());
+        EditText edSim = Ui.input(ctx, Ui.L("Độ giống % (60–98, mặc định 82)", "Min similarity % (82)"), InputType.TYPE_CLASS_NUMBER);
+        edSim.setText("82");
+        c.addView(edSim, Ui.fill());
 
         final Dialog[] d = new Dialog[1];
-        Button saveB = Ui.button(ctx, Ui.L("Lưu điểm canh", "Save point"), 0);
+        Button saveB = Ui.button(ctx, Ui.L("Lưu bước Macrorify", "Save step"), 0);
         saveB.setOnClickListener(v -> {
             try {
                 JSONObject r = new JSONObject();
                 r.put("id", "i_" + System.currentTimeMillis());
-                r.put("name", edNm.getText().toString().trim().isEmpty() ? "Điểm canh" : edNm.getText().toString().trim());
+                r.put("name", edNm.getText().toString().trim().isEmpty() ? "Hình canh" : edNm.getText().toString().trim());
                 r.put("nx", sample.optDouble("nx", 0.5));
                 r.put("ny", sample.optDouble("ny", 0.5));
+                r.put("nw", sample.optDouble("nw", 0.07));
+                r.put("nh", sample.optDouble("nh", 0.07));
+                r.put("g", sample.optInt("g", 10));
+                if (sample.has("tpl")) r.put("tpl", sample.optJSONArray("tpl"));
                 r.put("rgb", sample.optJSONArray("rgb"));
                 r.put("avg", sample.optJSONArray("avg"));
-                r.put("cond", rgC.getCheckedRadioButtonId() == 202 ? "change" : "match");
+                int cId = rgC.getCheckedRadioButtonId();
+                r.put("cond", cId == 202 ? "change" : (cId == 203 ? "absent" : "match"));
+                int zId = rgZ.getCheckedRadioButtonId();
+                r.put("zone", zId == 252 ? "full" : (zId == 253 ? "exact" : "near"));
                 int aId = rgA.getCheckedRadioButtonId();
-                String act = (aId >= 301 && (aId - 301) < list.size()) ? ("macro:" + list.get(aId - 301).optString("id")) : "click";
+                String act = (aId >= 301 && (aId - 301) < list.size()) ? ("macro:" + list.get(aId - 301).optString("id"))
+                        : (aId == 300 ? "click" : "click_found");
                 r.put("act", act);
-                r.put("tol", Math.max(10, Math.min(80, parseInt(edTol.getText().toString(), 28))));
+                int sim = Math.max(60, Math.min(98, parseInt(edSim.getText().toString(), 82)));
+                r.put("sim", sim);
+                r.put("cool", 2.5);
+                r.put("tol", Math.max(10, Math.min(80, (int) Math.round((100 - sim) * 2.55))));
                 r.put("on", true);
                 imgs.add(0, r);
                 save();
@@ -1008,7 +1028,7 @@ final class MacroTool {
                     h.postDelayed(pollSrvR, 3000);
                     host.toast(Ui.L("Đã bật Canh hình 24/7 trên máy chủ (" + okF + " máy)!", "Image watch 24/7 ON (" + okF + ")!"));
                 } else {
-                    host.toast(Ui.L("Chưa bật được — hãy cập nhật máy chủ lên bản 30/11d trước.", "Update server to 30/11d first."));
+                    host.toast(Ui.L("Chưa bật được — hãy cập nhật máy chủ lên bản 30/11e trước.", "Update server to 30/11e first."));
                 }
             });
         }).start();

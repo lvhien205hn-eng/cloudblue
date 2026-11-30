@@ -540,7 +540,7 @@ class MacroController:
         f1 = tk.Frame(nb, bg=BG)
         f2 = tk.Frame(nb, bg=BG)
         nb.add(f1, text=" 🎬 Ghi thao tác ")
-        nb.add(f2, text=" 🎯 Canh hình / màu ")
+        nb.add(f2, text=" 🎯 Macrorify (Canh hình) ")
         nb.select(f2 if start_tab == 1 else f1)
 
         # ---- Tab 1: Ghi thao tác ----
