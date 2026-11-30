@@ -34,7 +34,7 @@ PKG = re.compile(r"^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$")
 def load_conf():
     c = {}
     try:
-        for line in open(CONF, encoding="utf-8"):
+        for line in open(CONF, encoding="utf-8-sig", errors="replace"):      # 30/11e: file lưu có dấu BOM không còn làm mất khoá đầu tiên
             line = line.strip()
             if line and not line.startswith("#") and "=" in line:
                 k, v = line.split("=", 1); c[k.strip()] = v.strip()
@@ -197,6 +197,37 @@ def share_users(pid):
     return users
 
 
+# 30/11e · 🪪 CHỈ ĐỤNG MÁY NẰM TRÊN CHÍNH MÁY CHỦ NÀY. 30/11 một máy chủ bị ghi nhầm NODE_ID của máy chủ khác → khách của máy chủ kia được coi là
+# "máy của tôi" rồi mọi lệnh adb đi THEO SỐ CỔNG ghi trên web — cổng đó ở đây là máy của KHÁCH KHÁC (MuMu còn nghe cả cổng 5555 + 2n như
+# LDPlayer). Từ nay tên máy (container) phải có trong danh sách máy của máy chủ này (redroid/phones.json) và cổng lấy theo danh sách đó.
+PHONES_FILE = os.path.join(HOME, "redroid", "phones.json")
+_lph = {"key": None, "v": None}
+
+
+def local_phones():
+    """{tên máy: dòng phones.json} của máy chủ này. Chưa có file → {} · đọc lỗi (file đang được thay) → thử lại ngắn → None (= chưa biết)."""
+    for i in range(3):
+        try:
+            st = os.stat(PHONES_FILE); key = (st.st_mtime_ns, st.st_size)
+            if _lph["key"] == key and _lph["v"] is not None: return _lph["v"]
+            with open(PHONES_FILE, encoding="utf-8-sig") as f: d = json.load(f)
+            v = {x["name"]: x for x in (d.get("phones") or []) if isinstance(x, dict) and x.get("name")}
+            _lph["key"], _lph["v"] = key, v
+            return v
+        except FileNotFoundError: return {}
+        except Exception:
+            if i < 2: time.sleep(0.15)
+    return None
+
+
+def local_row(r):
+    """Dòng web r có đúng là máy đang nằm trên máy chủ này không → chính dòng đó (cổng sửa theo máy chủ) · không → None."""
+    rec = (local_phones() or {}).get(str((r or {}).get("container") or ""))
+    if not rec: return None
+    if rec.get("port") and str(rec["port"]) != str(r.get("port") or ""): r["port"] = rec["port"]
+    return r
+
+
 def phone_of(me, pid):
     if not UUID.match(pid or ""): return None
     rows = sb_get(f"/rest/v1/cloud_phones?id=eq.{pid}&select=*") or []
@@ -204,7 +235,10 @@ def phone_of(me, pid):
     p = rows[0]
     if not me["admin"] and p.get("user_id") != me["uid"] and me["uid"] not in share_users(pid): return None
     if not on_node(p): return None                  # máy nằm ở server khác (cổng trùng số) → không được đụng vào máy ở đây
-    if p.get("real_device"): p["port"] = real_serial(p)      # 28/11e · SQL v70: 📱 máy THẬT → adb theo số máy USB (không có cổng máy ảo)
+    if p.get("real_device"): p["port"] = real_serial(p); return p      # 28/11e · SQL v70: 📱 máy THẬT → adb theo số máy USB (không có cổng máy ảo)
+    if not local_row(p):                            # 30/11e: tên máy không có trên máy chủ này
+        if p.get("status") == "active": return None #   máy đang chạy ở NƠI KHÁC → "không tìm thấy" (không vào theo số cổng)
+        p["port"] = None                            #   máy chưa chạy (đang tạo / tạm dừng…): vẫn xem được thông tin, không có cổng để đụng
     return p
 
 
@@ -247,7 +281,8 @@ def is_memu(port):
 def port_owners(port):
     now = time.time(); c = _pcache.get(port)
     if c and c[1] > now: return c[0]
-    rows = [r for r in (sb_get(f"/rest/v1/cloud_phones?port=eq.{int(port)}&status=eq.active&locked=is.false&select=id,user_id,node") or []) if on_node(r)]
+    rows = [r for r in (sb_get(f"/rest/v1/cloud_phones?port=eq.{int(port)}&status=eq.active&locked=is.false&select=id,user_id,node,container,port") or [])
+            if on_node(r) and local_row(r) and str(r.get("port")) == str(int(port))]      # 30/11e: máy phải nằm trên máy chủ này, đúng cổng này
     owners = {r["user_id"] for r in rows}
     for r in rows: owners |= share_users(r["id"])          # người được chia sẻ cũng xem/điều khiển được
     _pcache[port] = (owners, now + 20)
@@ -321,18 +356,46 @@ def _macro_screen_wh(port):
         pass
     return 720, 1280
 
+try: MACRO_MAX = max(1, int(CFG.get("MACRO_MAX", "30") or 30))            # 30/11e: số kịch bản chạy ngầm cùng lúc trên 1 máy chủ
+except ValueError: MACRO_MAX = 30
+try: MACRO_WATCH_S = max(1.1, float(CFG.get("MACRO_WATCH_S", "2") or 2))  # canh hình: chụp màn mỗi ngần này giây (mỗi lần chụp ~4 MB qua adb)
+except ValueError: MACRO_WATCH_S = 2.0
+
+
+def _macro_alive(pid, port):
+    """30/11e: máy còn là ĐÚNG máy lúc bấm chạy không (còn thuê, không khoá, nằm trên máy chủ này, đúng cổng đó)? Kịch bản chạy ngầm giữ số
+       cổng suốt nhiều giờ: máy hết hạn / bị huỷ / chuyển máy chủ / giả lập đổi cổng mà vẫn bấm tiếp thì bấm vào máy của KHÁCH KHÁC vừa nhận
+       cổng đó. Không hỏi được web (mất mạng tạm) → coi như còn, lượt sau hỏi lại."""
+    try: rows = sb_get(f"/rest/v1/cloud_phones?id=eq.{pid}&select=id,status,node,container,port,locked,locked_until,real_device")
+    except Exception: return True
+    p = (rows or [None])[0]
+    if not p or p.get("status") != "active" or p.get("real_device") or not on_node(p) or is_locked(p): return False
+    return bool(local_row(p)) and str(p.get("port")) == str(port)
+
+
+def _macro_still(job):
+    """Hỏi lại _macro_alive tối đa 30 giây / lần. Không còn đúng máy → dừng việc."""
+    t = time.monotonic()
+    if t - job.get("chk", 0.0) < 30: return True
+    job["chk"] = t
+    if job.get("pid") and not _macro_alive(job["pid"], job.get("port")):
+        job["stop"] = True; log("macro dừng:", job.get("pid"), "— máy không còn chạy ở cổng", job.get("port"), "trên máy chủ này"); return False
+    return True
+
+
 def _macro_sleep(job, sec):
     end = time.monotonic() + max(0.0, sec)
-    while time.monotonic() < end:
-        if job["stop"]: return False
+    while True:
+        if job["stop"] or not _macro_still(job): return False
+        if time.monotonic() >= end: return True
         if job["paused"]:
             rem = end - time.monotonic()
             while job["paused"] and not job["stop"]:
                 time.sleep(0.1)
+                if not _macro_still(job): return False
             end = time.monotonic() + rem
         else:
             time.sleep(min(0.05, max(0.01, end - time.monotonic())))
-    return not job["stop"]
 
 
 def _macro_patch_from_raw(raw, nx, ny):
@@ -369,7 +432,9 @@ def _macro_watch_worker(pid, port, job, rules, macros_map):
     try:
         while not job["stop"]:
             if job["paused"]:
-                time.sleep(0.25); continue
+                time.sleep(0.25)
+                if not _macro_still(job): return
+                continue
             raw = _macro_grab_raw(port)
             if not raw:
                 if not _macro_sleep(job, 1.5): return
@@ -410,7 +475,7 @@ def _macro_watch_worker(pid, port, job, rules, macros_map):
                                     px1, py1 = max(0, min(w - 1, int(round(x1 * w)))), max(0, min(h - 1, int(round(y1 * h))))
                                     shell(port, f"input swipe {px0} {py0} {px1} {py1} {max(50, dur)}", 12)
                     break
-            if not _macro_sleep(job, 1.1): return
+            if not _macro_sleep(job, MACRO_WATCH_S): return
     except Exception as e:
         log("macro watch err:", pid, e)
     finally:
@@ -489,7 +554,7 @@ def out(r):
 #   POST {do: "update"} → tải sua-tat-ca.py mới nhất từ GitHub rồi chạy `--tu-dong` TÁCH RỜI (nó sẽ tắt + bật lại chính cpapi) — y như lệnh A
 #   POST {do: <việc>}   → chỉ các việc ghi sẵn trong NODE_ACTS (không nhận lệnh tự gõ); việc mất dữ liệu / tắt máy phải gõ đúng mã máy chủ.
 # Các nút cần khoá bí mật (Supabase, Cloudflare, mật khẩu Windows) KHÔNG có ở đây — chỉ làm tại bảng CloudBlue trên máy chủ.
-CPAPI_VER = "28/11f"
+CPAPI_VER = "30/11e"
 NODE_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 NODE_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SUA_FILE = os.path.join(HOME, "sua-tat-ca.py")
@@ -2226,7 +2291,7 @@ def bulk_install(jid, fid, ids, every, keep):
     path, name = ADMIN_FILES.get(fid, (None, None))
     if not path or not os.path.exists(path): raise RuntimeError("File đã hết hạn, tải lên lại.")
     q = "cloud_phones?status=eq.active&select=id,name,port,container,node" + ("" if every else "&id=in.(" + ",".join(ids) + ")")
-    rows = [r for r in (sb_get("/rest/v1/" + q) or []) if r.get("port") and on_node(r)]
+    rows = [r for r in (sb_get("/rest/v1/" + q) or []) if r.get("port") and on_node(r) and local_row(r)]     # 30/11e: chỉ máy nằm trên máy chủ này
     if not rows:
         if keep: shutil.copy(path, os.path.join(pre_dir(), name))
         return "Server này chưa có máy nào cần cài" + (" · đã lưu cài sẵn cho máy mới" if keep else "")
@@ -2808,8 +2873,10 @@ class H(BaseHTTPRequestHandler):
                 if not steps: return self.send_json(400, {"error": "Kịch bản trống hoặc chưa có thao tác chạm."})
                 cfg = b.get("cfg") if isinstance(b.get("cfg"), dict) else {}
                 name = str(b.get("name") or "Auto click")[:80]
-                job = {"stop": False, "paused": False, "loop": 1, "name": name, "t0": time.time()}
+                job = {"stop": False, "paused": False, "loop": 1, "name": name, "t0": time.time(), "pid": pid, "port": port}
                 with _MACRO_LOCK:
+                    if pid not in _MACRO_JOBS and len(_MACRO_JOBS) >= MACRO_MAX:
+                        return self.send_json(429, {"error": "Máy chủ đang chạy quá nhiều kịch bản tự động — thử lại sau ít phút."})
                     old = _MACRO_JOBS.get(pid)
                     if old: old["stop"] = True
                     _MACRO_JOBS[pid] = job
@@ -2822,8 +2889,10 @@ class H(BaseHTTPRequestHandler):
                 for m_ in (b.get("macros") or []):
                     if isinstance(m_, dict) and m_.get("id") and m_.get("ev"):
                         mmap[str(m_["id"])] = _macro_compile(m_["ev"])
-                job = {"stop": False, "paused": False, "loop": 0, "kind": "img", "name": f"Canh hình ({len(rules)} điểm)", "t0": time.time()}
+                job = {"stop": False, "paused": False, "loop": 0, "kind": "img", "name": f"Canh hình ({len(rules)} điểm)", "t0": time.time(), "pid": pid, "port": port}
                 with _MACRO_LOCK:
+                    if pid not in _MACRO_JOBS and len(_MACRO_JOBS) >= MACRO_MAX:
+                        return self.send_json(429, {"error": "Máy chủ đang chạy quá nhiều kịch bản tự động — thử lại sau ít phút."})
                     old = _MACRO_JOBS.get(pid)
                     if old: old["stop"] = True
                     _MACRO_JOBS[pid] = job
@@ -3469,6 +3538,6 @@ if __name__ == "__main__":
     for f in os.listdir(UP_DIR):          # dọn file tải dở từ lần chạy trước
         try: os.remove(os.path.join(UP_DIR, f))
         except OSError: pass
-    log(f"cpapi bản 30/11d chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
+    log(f"cpapi bản 30/11e chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
         + f" · khởi động lại / đổi cấu hình chờ tối đa {PCTL_LONG // 60} phút")
     Server(LISTEN, H).serve_forever()
