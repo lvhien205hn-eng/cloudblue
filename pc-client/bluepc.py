@@ -4358,7 +4358,7 @@ class VpsShareDlg(Dlg):
         tk = self.app.tk
         def done(r):
             for w in self.lst.winfo_children(): w.destroy()
-            items = (r or {}).get("items") or (r or {}).get("shares") or []
+            items = r if isinstance(r, list) else ((r or {}).get("items") or (r or {}).get("shares") or [])
             if not items:
                 tk.Label(self.lst, text=L("Chưa có chia sẻ hoặc mã nào đang hoạt động.", "No active shares yet."), font=self.app.f_s, fg=DIM, bg=BG).pack(anchor="w")
                 return

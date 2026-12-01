@@ -2821,18 +2821,22 @@ public class MainActivity extends Activity {
         LinearLayout dRow = Ui.row(this, 6);
         final int[] opts = {1, 3, 7, 30, 0};
         final Button[] dbs = new Button[opts.length];
+        final Runnable paintDays = () -> {
+            for (int k = 0; k < opts.length; k++) {
+                boolean on = opts[k] == days[0];
+                dbs[k].setBackground(Ui.round(on ? Ui.BLUE : Ui.PANEL2, 99, on ? 0 : Ui.LINE2));
+                dbs[k].setTextColor(on ? Color.WHITE : Ui.FG);
+            }
+        };
         for (int i = 0; i < opts.length; i++) {
             final int dv = opts[i];
             String lbl = dv == 0 ? Ui.L("Vĩnh viễn", "Forever") : (dv + Ui.L(" ngày", "d"));
-            Button b = Ui.button(this, lbl, dv == days[0] ? 0 : Ui.GHOST);
+            Button b = Ui.button(this, lbl, Ui.GHOST);
             dbs[i] = b;
-            b.setOnClickListener(v -> {
-                days[0] = dv;
-                for (int k = 0; k < opts.length; k++) dbs[k].setAlpha(opts[k] == dv ? 1f : 0.6f);
-            });
-            b.setAlpha(dv == days[0] ? 1f : 0.6f);
+            b.setOnClickListener(v -> { days[0] = dv; paintDays.run(); });
             dRow.addView(b, Ui.weight(1));
         }
+        paintDays.run();
         body.addView(dRow, Ui.fill());
 
         final LinearLayout newBox = Ui.col(this, 6);
@@ -2840,9 +2844,8 @@ public class MainActivity extends Activity {
         final Runnable[] load = new Runnable[1];
         load[0] = () -> Api.bg(() -> Api.rpc("pc_share_list", new JSONObject().put("p_pc", pcId)), r -> {
             listBox.removeAllViews();
-            JSONObject o = r instanceof JSONObject ? (JSONObject) r : new JSONObject();
-            JSONArray arr = o.optJSONArray("items");
-            if (arr == null) arr = o.optJSONArray("shares");
+            JSONArray arr = r instanceof JSONArray ? (JSONArray) r
+                    : (r instanceof JSONObject ? (((JSONObject) r).optJSONArray("items") != null ? ((JSONObject) r).optJSONArray("items") : ((JSONObject) r).optJSONArray("shares")) : null);
             if (arr == null || arr.length() == 0) {
                 listBox.addView(Ui.muted(this, Ui.L("Chưa có mã hoặc người nào đang được chia sẻ.", "No active shares yet.")));
                 return;
@@ -2854,8 +2857,9 @@ public class MainActivity extends Activity {
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(Ui.dp(10), Ui.dp(8), Ui.dp(10), Ui.dp(8));
                 row.setBackground(Ui.round(Ui.PANEL2, 10, Ui.LINE2));
-                String who = it.optString("code", "");
-                if (who.isEmpty()) who = it.optString("email", it.optString("user_name", "Người dùng"));
+                String cStr = it.optString("code", "");
+                String uStr = it.optString("user", it.optString("email", it.optString("user_name", "")));
+                String who = !uStr.isEmpty() && !"null".equals(uStr) ? (cStr + " · 👤 " + uStr) : (!cStr.isEmpty() ? (cStr + " · " + Ui.L("Chưa ai dùng", "Unused")) : Ui.L("Người dùng", "User"));
                 String kind = "transfer".equals(it.optString("kind")) ? Ui.L("Chuyển nhượng", "Transfer") : Ui.L("Chia sẻ", "Shared");
                 row.addView(Ui.text(this, kind + " · " + who, 13, Ui.FG, false), Ui.weight(1));
                 Button rv = Ui.button(this, Ui.L("Thu hồi", "Revoke"), Ui.GHOST);
