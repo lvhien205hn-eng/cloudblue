@@ -573,7 +573,7 @@ final class MacroTool {
                     item.put("dur", dur);
                     item.put("ev", ev);
                     item.put("cfg", defCfg());
-                    if (ovlView != null && ovlView.getWidth() > 0 && ovlView.getHeight() > 0) { m.put("src_w", ovlView.getWidth()); m.put("src_h", ovlView.getHeight()); }
+                    if (ovlView != null && ovlView.getWidth() > 0 && ovlView.getHeight() > 0) { item.put("src_w", ovlView.getWidth()); item.put("src_h", ovlView.getHeight()); }
                     list.add(0, item);
                     save();
                     if (!silent) {
