@@ -1609,8 +1609,8 @@ public class MainActivity extends Activity {
                 }
                 String nm = o.optString("name", "VPS");
                 Ui.toast(this, "transfer".equals(o.optString("kind"))
-                        ? Ui.L("🎉 VPS "" + nm + "" giờ là của bạn!", "🎉 VPS "" + nm + "" is now yours!")
-                        : Ui.L("✓ Đã thêm VPS "" + nm + "" được chia sẻ cho bạn.", "✓ Added shared VPS "" + nm + ""."));
+                        ? Ui.L("🎉 VPS “" + nm + "” giờ là của bạn!", "🎉 VPS “" + nm + "” is now yours!")
+                        : Ui.L("✓ Đã thêm VPS “" + nm + "” được chia sẻ cho bạn.", "✓ Added shared VPS “" + nm + "”."));
                 PcVps.mineAt = 0; VmNvme.mineAt = 0; PcVps.vshAt = 0;
                 phonesSig = null;
                 refresh();
@@ -2882,8 +2882,8 @@ public class MainActivity extends Activity {
         });
         Button tr = Ui.button(this, "🎁 " + Ui.L("Chuyển nhượng", "Transfer"), Ui.GHOST);
         tr.setOnClickListener(v -> Ui.confirm(this, Ui.L("Tạo mã chuyển nhượng VPS?", "Create VPS transfer code?"),
-                Ui.L("Ai nhập mã này sẽ thành chủ mới của "" + vpsName + "". Bạn sẽ mất quyền sở hữu máy này.",
-                     "Whoever claims this code becomes the new owner of "" + vpsName + ""."),
+                Ui.L("Ai nhập mã này sẽ thành chủ mới của “" + vpsName + "”. Bạn sẽ mất quyền sở hữu máy này.",
+                     "Whoever claims this code becomes the new owner of “" + vpsName + "”."),
                 Ui.L("Tạo mã", "Create"), () -> Api.bg(() -> Api.rpc("pc_share_create", new JSONObject().put("p_pc", pcId).put("p_kind", "transfer")), r -> {
                     String code = r instanceof JSONObject ? ((JSONObject) r).optString("code", "") : "";
                     newBox.removeAllViews();
