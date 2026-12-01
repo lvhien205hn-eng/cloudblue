@@ -315,11 +315,11 @@ final class MacroTool {
                             host.toast("❌ Chưa thấy (cao nhất " + sim + "% / cần ≥" + msim + "%) — thử hạ Độ giống xuống ~70% hoặc khoanh lại.");
                         }
                     } else {
-                        host.toast(Ui.L("Chưa thử được — hãy cập nhật máy chủ lên 30/11g.", "Update server to 30/11g first."));
+                        host.toast(Ui.L("Chưa thử được — hãy cập nhật máy chủ lên 30/11i.", "Update server to 30/11i first."));
                     }
                 });
             } catch (Exception e) {
-                h.post(() -> host.toast(Ui.L("Chưa thử được — kiểm tra máy chủ 30/11g.", "Test failed.")));
+                h.post(() -> host.toast(Ui.L("Chưa thử được — kiểm tra máy chủ 30/11i.", "Test failed.")));
             }
         }).start();
     }
@@ -404,10 +404,10 @@ final class MacroTool {
                         JSONObject r = Api.cpAt(resolveBase(pid), "GET", pid + "/macro?sample=" + q, null);
                         h.post(() -> {
                             if (r != null && r.optBoolean("ok", false)) openImgRuleSheet(r);
-                            else host.toast(Ui.L("Máy chủ chưa cập nhật bản 30/11g hoặc chưa chụp được hình.", "Server needs update 30/11g."));
+                            else host.toast(Ui.L("Máy chủ chưa cập nhật bản 30/11i hoặc chưa chụp được hình.", "Server needs update 30/11i."));
                         });
                     } catch (Exception e) {
-                        h.post(() -> host.toast(Ui.L("Chưa lấy được mẫu hình (hãy cập nhật máy chủ lên 30/11g).", "Couldn't sample image (update server to 30/11g).")));
+                        h.post(() -> host.toast(Ui.L("Chưa lấy được mẫu hình (hãy cập nhật máy chủ lên 30/11i).", "Couldn't sample image (update server to 30/11i).")));
                     }
                 }).start();
             }
@@ -573,6 +573,7 @@ final class MacroTool {
                     item.put("dur", dur);
                     item.put("ev", ev);
                     item.put("cfg", defCfg());
+                    if (ovlView != null && ovlView.getWidth() > 0 && ovlView.getHeight() > 0) { m.put("src_w", ovlView.getWidth()); m.put("src_h", ovlView.getHeight()); }
                     list.add(0, item);
                     save();
                     if (!silent) {
@@ -730,7 +731,7 @@ final class MacroTool {
                         body.put("do", "start");
                         body.put("name", item.optString("name", "Auto click"));
                         body.put("ev", evs);
-                        body.put("cfg", item.optJSONObject("cfg") != null ? item.optJSONObject("cfg") : defCfg());
+                        JSONObject cfgS = new JSONObject((item.optJSONObject("cfg") != null ? item.optJSONObject("cfg") : defCfg()).toString()); cfgS.put("src_w", item.optInt("src_w", 0)); cfgS.put("src_h", item.optInt("src_h", 0)); body.put("cfg", cfgS);
                         JSONObject r = Api.cpAt(base, "POST", pid + "/macro", body);
                         if (r != null && r.optBoolean("ok", false)) { okCount++; started.add(pid); }
                     } catch (Exception ignored) { }
@@ -1377,7 +1378,7 @@ final class MacroTool {
                     h.postDelayed(pollSrvR, 3000);
                     host.toast(Ui.L("Đã bật Canh hình 24/7 trên máy chủ (" + okF + " máy)!", "Image watch 24/7 ON (" + okF + ")!"));
                 } else {
-                    host.toast(Ui.L("Chưa bật được — hãy cập nhật máy chủ lên bản 30/11g trước.", "Update server to 30/11g first."));
+                    host.toast(Ui.L("Chưa bật được — hãy cập nhật máy chủ lên bản 30/11i trước.", "Update server to 30/11i first."));
                 }
             });
         }).start();

@@ -683,7 +683,7 @@ body.pcpad #pc-cur{display:block}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.12";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.14";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -3091,7 +3091,7 @@ const MC = (() => {
       st.mode = ""; st.paused = false; st.recEv = [];
       setBar(false); paintOvl();
       if (ev.length) {
-        const item = { id: "m_" + Date.now(), name: "Lịch sử thao tác " + nowStr().slice(5, 16), created: Date.now(), dur, ev, cfg: defCfg() };
+        const item = { id: "m_" + Date.now(), name: "Lịch sử thao tác " + nowStr().slice(5, 16), created: Date.now(), dur, src_w: cv.width || 0, src_h: cv.height || 0, ev, cfg: defCfg() };
         list.unshift(item); saveList();
         if (!silent) toast(`Đã ghi hoàn tất (${ev.length} bước · ${(dur/1000).toFixed(1)}s)`);
         open();
@@ -3191,7 +3191,7 @@ const MC = (() => {
     if (st.mode) stopAll(true);
     $("mcdlg").hidden = true;
     const started = [];
-    const cfg = Object.assign(defCfg(), m.cfg || {});
+    const cfg = Object.assign(defCfg(), m.cfg || {}, { src_w: m.src_w || 0, src_h: m.src_h || 0 });
     await Promise.all(ids.map(async pid => {
       try {
         let base = (pid === P.id && P.ep && P.ep.stream && P.ep.stream.api) || "";
@@ -3246,11 +3246,41 @@ const MC = (() => {
     return runOnTargets(m, P.id ? [P.id] : []);
   }
 
+  async function runImgOnTargets(active, ids) {
+    if (st.mode) stopAll(true);
+    $("mcdlg").hidden = true;
+    const started = [];
+    const wcfg = getWCfg();
+    await Promise.all(ids.map(async pid => {
+      try {
+        let base = (pid === P.id && P.ep && P.ep.stream && P.ep.stream.api) || "";
+        if (!base && sb) {
+          const { data } = await sb.rpc("cloudphone_endpoint", { p_id: pid });
+          base = (data && data.stream && data.stream.api) || "";
+        }
+        const r = await apiAt(base, pid + "/macro", { json: { do: "watch_start", rules: active, macros: list, cfg: wcfg } });
+        if (r && r.ok) started.push({ id: pid, base });
+      } catch {}
+    }));
+    if (started.length) {
+      st.mode = "img"; st.srvPlay = true; st.srvTargets = started; st.paused = false; st.playLoop = 0; st.showOvl = true;
+      updateBar(); paintOvl();
+      clearInterval(st.srvPoll); st.srvPoll = setInterval(pollSrv, 3000);
+      toast(`Đã bật CloudBlueClick 24/7 trên ${started.length} máy — thoát web máy vẫn tự canh!`);
+      return;
+    }
+    toast("Chưa bật được — hãy đảm bảo máy chủ đã lên bản 30/11h.");
+  }
+
   function pickGo() {
-    const m = list.find(x => x.id === st.pickMacroId); if (!m) return;
     const ids = Array.from($("mc-plist").querySelectorAll(".mc-pcb:checked")).map(x => x.value);
     if (!ids.length) return toast("Hãy chọn ít nhất 1 máy.");
     $("mc-pick").hidden = true; $("mc-list").hidden = false;
+    if (st.pickMacroId === "__img__") {
+      const active = imgs.filter(x => x.on !== false);
+      return runImgOnTargets(active, ids);
+    }
+    const m = list.find(x => x.id === st.pickMacroId); if (!m) return;
     return runOnTargets(m, ids);
   }
 
@@ -3422,16 +3452,32 @@ const MC = (() => {
     if (st.mode) stopAll(true);
     $("mcdlg").hidden = true;
     if (P.id && P.kind !== "pc") {
-      try {
-        const r = await api(P.id + "/macro", { json: { do: "watch_start", rules: active, macros: list, cfg: getWCfg() } });
-        if (r && r.ok) {
-          st.mode = "img"; st.srvPlay = true; st.srvTargets = [{ id: P.id, base: "" }]; st.paused = false; st.playLoop = 0; st.showOvl = true;
-          updateBar(); paintOvl();
-          clearInterval(st.srvPoll); st.srvPoll = setInterval(pollSrv, 3000);
-          toast("Đã bật Canh hình 24/7 trên máy chủ — thoát web máy vẫn tự canh!");
-          return;
-        }
-      } catch {}
+      if (sb) {
+        try {
+          const s = await session();
+          const uid = s && s.user && s.user.id;
+          const { data } = uid ? await sb.from("cloud_phones").select("id,name,status").eq("user_id", uid).eq("status", "active").order("created_at") : { data: [] };
+          if (Array.isArray(data) && data.length > 1) {
+            st.pickMacroId = "__img__";
+            tab(1);
+            $("mc-cfg").hidden = true;
+            $("mc-list").hidden = true;
+            if ($("mc-pick-t")) $("mc-pick-t").textContent = "🎯 Chạy CloudBlueClick (" + active.length + " hình) — Chọn máy 24/7";
+            if ($("mc-pgo")) $("mc-pgo").textContent = "▶ Bắt đầu canh 24/7 ngay";
+            $("mc-plist").innerHTML = data.map(p =>
+              `<label class="mcr"><input type="checkbox" class="mc-pcb" value="${escH(p.id)}" ${p.id === P.id ? "checked" : ""} style="width:17px;height:17px;accent-color:#0b5fff"><span style="flex:1">${escH(p.name || "Cloud Phone")}${p.id === P.id ? " (đang mở)" : ""}</span></label>`
+            ).join("");
+            const pall = $("mc-pall");
+            pall.checked = false;
+            pall.onchange = () => { $("mc-plist").querySelectorAll(".mc-pcb").forEach(cb => cb.checked = pall.checked); };
+            $("mc-pick").hidden = false;
+            $("mcdlg").hidden = false;
+            try { $("mc-pick").scrollIntoView({ block: "start", behavior: "smooth" }); } catch {}
+            return;
+          }
+        } catch {}
+      }
+      return runImgOnTargets(active, [P.id]);
     }
     st.mode = "img"; st.srvPlay = false; st.paused = false; st.imgCool = {};
     updateBar();

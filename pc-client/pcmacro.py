@@ -311,7 +311,7 @@ class MacroController:
                         "created": int(time.time() * 1000),
                         "dur": dur,
                         "ev": ev,
-                        "cfg": _def_cfg(),
+                        "src_w": int(getattr(self.p, "vid_w", 0) or 0), "src_h": int(getattr(self.p, "vid_h", 0) or 0), "cfg": _def_cfg(),
                     })
                     self._save()
                     reopen = not silent

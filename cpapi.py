@@ -310,30 +310,44 @@ def _macro_compile(ev):
     return steps
 
 def _macro_screen_wh(port):
-    """Đọc chính xác kích thước màn hình hiện tại (đã xoay ngang/dọc) trên Android 9, 12 và 15."""
+    """Đọc chính xác kích thước màn hình thực tế (đã xoay ngang/dọc) trên Android 9, 10, 12 và 15."""
+    try:
+        # 1. Đọc 16 byte đầu của screencap (nhanh ~30ms): chứa đúng (W, H) hiện tại trên mọi bản Android 9/10/12/15
+        r0 = adb(port, ["exec-out", "sh", "-c", "screencap | head -c 16"], 6)
+        raw16 = r0.stdout or b""
+        if len(raw16) >= 8:
+            fw = int.from_bytes(raw16[0:4], "little")
+            fh = int.from_bytes(raw16[4:8], "little")
+            if 200 <= fw <= 4096 and 200 <= fh <= 4096:
+                return fw, fh
+    except Exception:
+        pass
     try:
         o = out(shell(port, "dumpsys window displays | grep -E 'cur=|mCurrentRotation|DisplayFrames' | head -n 10 ; dumpsys input | grep -m1 SurfaceOrientation ; wm size", 8))
+        rot = None
+        mr = re.search(r"SurfaceOrientation:\s*(\d)", o)
+        if mr: rot = int(mr.group(1))
+        elif re.search(r"ROTATION_(90|270)", o): rot = 1
+        elif re.search(r"ROTATION_(0|180)", o): rot = 0
         m = re.search(r"cur=(\d+)x(\d+)", o)
         if m:
             w, h = int(m.group(1)), int(m.group(2))
             if w >= 200 and h >= 200:
+                if rot in (1, 3) and w < h: w, h = h, w
+                elif rot in (0, 2) and w > h: w, h = h, w
                 return w, h
         m_df = re.search(r"DisplayFrames[^\n]*?w=(\d+)\s+h=(\d+)", o)
         if m_df:
             w, h = int(m_df.group(1)), int(m_df.group(2))
             if w >= 200 and h >= 200:
+                if rot in (1, 3) and w < h: w, h = h, w
+                elif rot in (0, 2) and w > h: w, h = h, w
                 return w, h
         m2 = re.findall(r"(?:Override|Physical) size:\s*(\d+)x(\d+)", o)
         if m2:
             w, h = int(m2[-1][0]), int(m2[-1][1])
-            rot = 0
-            mr = re.search(r"SurfaceOrientation:\s*(\d)", o)
-            if mr: rot = int(mr.group(1))
-            elif re.search(r"ROTATION_(90|270)", o): rot = 1
-            if rot in (1, 3) and w < h:
-                w, h = h, w
-            elif rot in (0, 2) and w > h:
-                w, h = h, w
+            if rot in (1, 3) and w < h: w, h = h, w
+            elif rot in (0, 2) and w > h: w, h = h, w
             return w, h
     except Exception:
         pass
@@ -612,6 +626,39 @@ def _macro_watch_worker(pid, port, job, rules, macros_map, cfg=None):
             if _MACRO_JOBS.get(pid) is job:
                 _MACRO_JOBS.pop(pid, None)
 
+def _macro_map_axis(n, s_len, d_len, s_ref, d_ref):
+    """Ánh xạ tọa độ chuẩn hoá khi tỉ lệ màn hình khác nhau (vd Android 12 16:9 ↔ Android 15 20:9)."""
+    scale = float(d_ref) / max(1.0, float(s_ref))
+    px_src = float(n) * float(s_len)
+    if n <= 0.22:
+        px = px_src * scale
+    elif n >= 0.78:
+        px = float(d_len) - (float(s_len) - px_src) * scale
+    else:
+        px = float(d_len) * 0.5 + (px_src - float(s_len) * 0.5) * scale
+    return max(0, min(int(d_len) - 1, int(round(px))))
+
+def _macro_map_xy(nx, ny, sw, sh, dw, dh):
+    """Chuyển toạ độ (nx, ny) từ màn gốc (sw×sh) sang màn đích (dw×dh) khớp xuyên Android 9/10/12/15."""
+    nx = max(0.0, min(1.0, float(nx)))
+    ny = max(0.0, min(1.0, float(ny)))
+    if not sw or not sh or sw < 100 or sh < 100:
+        return max(0, min(dw - 1, int(round(nx * dw)))), max(0, min(dh - 1, int(round(ny * dh))))
+    # Chỉ áp dụng bù tỉ lệ khi cùng hướng màn hình (cùng ngang hoặc cùng dọc) nhưng khác tỉ lệ khung hình (>4%)
+    same_orient = (sw >= sh) == (dw >= dh)
+    sar, dar = float(sw) / float(sh), float(dw) / float(dh)
+    if (not same_orient) or abs(sar - dar) < 0.04:
+        return max(0, min(dw - 1, int(round(nx * dw)))), max(0, min(dh - 1, int(round(ny * dh))))
+    if dar > sar:
+        # Màn đích rộng hơn (vd 20:9 ngang so với 16:9 ngang): chiều cao giữ tỉ lệ chuẩn, chiều ngang neo mép/giữa
+        px = _macro_map_axis(nx, sw, dw, sh, dh)
+        py = max(0, min(dh - 1, int(round(ny * dh))))
+    else:
+        # Màn đích cao hơn (vd 20:9 dọc so với 16:9 dọc): chiều ngang giữ tỉ lệ chuẩn, chiều cao neo mép/giữa
+        px = max(0, min(dw - 1, int(round(nx * dw))))
+        py = _macro_map_axis(ny, sh, dh, sw, dw)
+    return px, py
+
 def _macro_worker(pid, port, job, steps, cfg):
     mode = str(cfg.get("mode") or "count")
     cnt_max = max(1, int(cfg.get("count") or 1))
@@ -622,16 +669,17 @@ def _macro_worker(pid, port, job, steps, cfg):
     try:
         while not job["stop"]:
             w, h = _macro_screen_wh(port)
+            sw, sh = int(cfg.get("src_w") or 0), int(cfg.get("src_h") or 0)
             prev_t = 0
             for t0, kind, x0, y0, x1, y1, dur in steps:
                 wait = max(0.0, (t0 - prev_t) / 1000.0 / spd)
                 prev_t = t0
                 if not _macro_sleep(job, wait): return
-                px0, py0 = max(0, min(w - 1, int(round(x0 * w)))), max(0, min(h - 1, int(round(y0 * h))))
+                px0, py0 = _macro_map_xy(x0, y0, sw, sh, w, h)
                 if kind == "tap":
                     shell(port, f"input tap {px0} {py0}", 8)
                 else:
-                    px1, py1 = max(0, min(w - 1, int(round(x1 * w)))), max(0, min(h - 1, int(round(y1 * h))))
+                    px1, py1 = _macro_map_xy(x1, y1, sw, sh, w, h)
                     d_ms = max(50, int(round(dur / spd)))
                     shell(port, f"input swipe {px0} {py0} {px1} {py1} {d_ms}", 12)
             done_cnt = (mode == "count" and job["loop"] >= cnt_max)
