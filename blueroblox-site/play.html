@@ -683,7 +683,7 @@ body.pcpad #pc-cur{display:block}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.14";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.15";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -3353,27 +3353,42 @@ const MC = (() => {
   }
 
   async function runRuleTest(ruleObj, outEl) {
-    if (!P.id || P.kind === "pc") { toast("Chức năng thử trực tiếp dùng trên máy ảo Android."); return; }
+    const showRes = (ok, sim, msim, nx, ny, note) => {
+      const msg = ok
+        ? `✅ Đã phát hiện! Độ giống ${sim}% tại X=${Math.round(nx*100)}%, Y=${Math.round(ny*100)}%${note || ""}`
+        : `❌ Chưa thấy trên màn hình (cao nhất ${sim}% / cần ≥${msim}%)${note || ""} — thử giảm Độ giống xuống ~70% hoặc khoanh lại rõ hơn.`;
+      if (outEl) { outEl.hidden = false; outEl.className = "mctest " + (ok ? "ok" : "no"); outEl.textContent = msg; }
+      else toast(msg, null, 5500);
+      if (ok) {
+        paintOvl(null, { nx, ny, nw: ruleObj.nw || 0.09, nh: ruleObj.nh || 0.07, sim });
+        setTimeout(() => paintOvl(), 3000);
+      }
+    };
+    const localTest = () => {
+      const cur = samplePatch(ruleObj.nx || 0.5, ruleObj.ny || 0.5);
+      if (!cur || !ruleObj.rgb || !ruleObj.rgb.length) return false;
+      const diff = patchDiff(cur.rgb, ruleObj.rgb);
+      const sim = Math.max(0, Math.min(100, Math.round((1 - diff / 255) * 1000) / 10));
+      const msim = Number(ruleObj.sim || 78);
+      const ok = (ruleObj.cond === "change" || ruleObj.cond === "absent") ? (sim < msim) : (sim >= msim);
+      showRes(ok, sim, msim, ruleObj.nx || 0.5, ruleObj.ny || 0.5, " (kiểm tra trên hình hiện tại)");
+      return true;
+    };
+    if (!P.id || P.kind === "pc") { if (!localTest()) toast("Chưa đọc được hình từ màn hình."); return; }
     if (outEl) { outEl.hidden = false; outEl.className = "mctest"; outEl.textContent = "⏳ Đang chụp màn hình và kiểm tra độ khớp…"; }
     try {
       const r = await api(P.id + "/macro", { json: { do: "test_rule", rule: ruleObj } });
       if (r && r.ok) {
-        const msg = r.found
-          ? `✅ Đã phát hiện! Độ giống ${r.sim}% tại X=${Math.round(r.nx*100)}%, Y=${Math.round(r.ny*100)}% (${r.px}×${r.py})`
-          : `❌ Chưa thấy trên màn hình (cao nhất ${r.sim}% / cần ≥${r.min_sim}%) — thử giảm Độ giống xuống ~70% hoặc khoanh lại rõ hơn.`;
-        if (outEl) { outEl.hidden = false; outEl.className = "mctest " + (r.found ? "ok" : "no"); outEl.textContent = msg; }
-        else toast(msg, null, 5500);
-        if (r.found) {
-          paintOvl(null, { nx: r.nx, ny: r.ny, nw: ruleObj.nw || 0.09, nh: ruleObj.nh || 0.07, sim: r.sim });
-          setTimeout(() => paintOvl(), 3000);
-        }
-      } else {
-        const em = (r && r.error) || "Máy chủ cần lên bản 30/11f để thử trực tiếp.";
-        if (outEl) { outEl.hidden = false; outEl.className = "mctest no"; outEl.textContent = em; }
-        else toast(em);
+        showRes(!!r.found, r.sim, r.min_sim, r.nx, r.ny, r.px ? ` (${r.px}×${r.py})` : "");
+        return;
       }
+      if (localTest()) return;
+      const em = (r && r.error) || "Máy chủ chưa lên bản 30/11i.";
+      if (outEl) { outEl.hidden = false; outEl.className = "mctest no"; outEl.textContent = em; }
+      else toast(em);
     } catch (e) {
-      const em = "Chưa thử được (hãy cập nhật máy chủ lên 30/11f).";
+      if (localTest()) return;
+      const em = "Chưa thử được: " + ((e && e.message) || "máy chủ chưa cập nhật lên 30/11i.");
       if (outEl) { outEl.hidden = false; outEl.className = "mctest no"; outEl.textContent = em; }
       else toast(em);
     }
