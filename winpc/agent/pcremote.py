@@ -1323,11 +1323,6 @@ class FakeGrab:
     def close(self): self.closed = True
 
 
-class Remote:
-    """Giữ kết nối tới máy chủ phát hình; có người xem thì mở Session."""
-    WHERE_S = 600                         # đang rảnh: 10 phút hỏi lại web 1 lần (admin tắt tính năng / đổi máy chủ)
-
-
 # =====================================================================================================
 #  01/12 · TỰ ĐỘNG CLICK & CLOUDBLUECLICK 24/7 TRÊN VPS GPU / VPS ẢO HOÁ
 #  Chạy trực tiếp trong phiên Windows (SYSTEM), chụp màn hình BGR0 từ GdiGrab + gửi chuột thật SendInput.
@@ -1808,6 +1803,12 @@ class PcMacroEngine:
         if rid is not None:
             res["_req"] = rid
         return res
+
+
+
+class Remote:
+    """Giữ kết nối tới máy chủ phát hình; có người xem thì mở Session."""
+    WHERE_S = 600                         # đang rảnh: 10 phút hỏi lại web 1 lần (admin tắt tính năng / đổi máy chủ)
 
     def __init__(self, ident_fn, rpc, io, ff_fn, log=None, cafile=None, caps=None):
         self.ident_fn, self.rpc, self.io, self.ff_fn, self.cafile = ident_fn, rpc, io, ff_fn, cafile
