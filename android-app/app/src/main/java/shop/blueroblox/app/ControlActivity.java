@@ -189,15 +189,15 @@ public class ControlActivity extends Activity {
             @Override public void onVideoSize(int w, int h) { videoSized(w, h); }
         });
         stage.addView(screen, new FrameLayout.LayoutParams(-1, -1));
-        if (!pc) {
-            macro = new MacroTool(this, stage, new MacroTool.Host() {
-                @Override public java.util.List<StreamClient> targets() { return client == null ? java.util.Collections.emptyList() : java.util.Collections.singletonList(client); }
-                @Override public java.util.List<String> targetIds() { return id == null ? java.util.Collections.emptyList() : java.util.Collections.singletonList(id); }
-                @Override public String apiBase(String phoneId) { return api; }
-                @Override public void toast(String msg) { Ui.toast(ControlActivity.this, msg); }
-            });
-            screen.setMirror(macro.mirror());
-        }
+        macro = new MacroTool(this, stage, new MacroTool.Host() {
+            @Override public java.util.List<StreamClient> targets() { return client == null ? java.util.Collections.emptyList() : java.util.Collections.singletonList(client); }
+            @Override public java.util.List<String> targetIds() { return id == null ? java.util.Collections.emptyList() : java.util.Collections.singletonList(id); }
+            @Override public String apiBase(String phoneId) { return api; }
+            @Override public boolean isPc() { return pc; }
+            @Override public boolean sendPcMacro(JSONObject body) { return client != null && client.sendMacro(body); }
+            @Override public void toast(String msg) { Ui.toast(ControlActivity.this, msg); }
+        });
+        screen.setMirror(macro.mirror());
         if (pc) { screen.setPcInput(true); screen.setInputMode(pref.getInt("pc_in", StreamView.IN_TOUCH)); pcOrient(); }      // 21/11f · kiểu chạm + xoay màn đã chọn · 22/11 cử chỉ xử lý ngay trên điện thoại
 
         sink = new ImeSink(this);
@@ -516,6 +516,7 @@ public class ControlActivity extends Activity {
         @Override public void onClipboard(String text) { phoneCopied(text); }
 
         @Override public void onRemoteIme(boolean on, boolean pw) { if (pc) pcIme(on); }
+        @Override public void onMacro(JSONObject res) { if (macro != null) macro.onRelayReply(res); }
 
         @Override public void onStats(int fps, int kbps, int ping, boolean direct, JSONObject server) {
             if (ControlActivity.this.ping != ping) { ControlActivity.this.ping = ping; paintBall(); }   // nút nổi: độ trễ mạng
@@ -946,6 +947,7 @@ public class ControlActivity extends Activity {
                 {"⇄", "Alt + Tab", (Runnable) () -> cmd("alttab")},
                 {"✕", "Alt + F4", (Runnable) () -> cmd("altf4")},
                 {"📊", "Task Manager", (Runnable) () -> cmd("taskmgr")},
+                {"⚡", Ui.L("Tự động click", "Auto click"), (Runnable) () -> { if (macro != null) macro.openSheet(); }},
                 {"📁", "File Explorer", (Runnable) () -> cmd("explorer")},
                 {"🖥", Ui.L("Màn hình nền", "Desktop"), (Runnable) () -> cmd("desktop")},
                 {"↵", "Enter", (Runnable) () -> cmd("enter")},

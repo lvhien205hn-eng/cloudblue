@@ -54,7 +54,33 @@ final class MacroTool {
         List<StreamClient> targets();
         List<String> targetIds();
         String apiBase(String phoneId);
+        default boolean isPc() { return false; }
+        default boolean sendPcMacro(JSONObject body) { return false; }
         void toast(String msg);
+    }
+    private final java.util.concurrent.ConcurrentHashMap<Integer, java.util.concurrent.CountDownLatch> pcWait = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentHashMap<Integer, JSONObject> pcRes = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicInteger pcSeq = new java.util.concurrent.atomic.AtomicInteger(1);
+
+    public void onRelayReply(JSONObject r) {
+        if (r == null || !r.has("_req")) return;
+        int req = r.optInt("_req", -1);
+        java.util.concurrent.CountDownLatch l = pcWait.get(req);
+        if (l != null) { pcRes.put(req, r); l.countDown(); }
+    }
+
+    private JSONObject pcRpc(JSONObject body) {
+        try {
+            int rid = pcSeq.getAndIncrement();
+            JSONObject q = new JSONObject(body.toString());
+            q.put("_req", rid);
+            java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
+            pcWait.put(rid, l);
+            if (!host.sendPcMacro(q)) { pcWait.remove(rid); return null; }
+            l.await(8, java.util.concurrent.TimeUnit.SECONDS);
+            pcWait.remove(rid);
+            return pcRes.remove(rid);
+        } catch (Exception e) { return null; }
     }
 
     private static final String PREF = "cb_macros_pref";
@@ -298,7 +324,7 @@ final class MacroTool {
                 JSONObject body = new JSONObject();
                 body.put("do", "test_rule");
                 body.put("rule", rule);
-                JSONObject r = Api.cpAt(resolveBase(pid), "POST", pid + "/macro", body);
+                JSONObject r = host.isPc() ? pcRpc(body) : Api.cpAt(resolveBase(pid), "POST", pid + "/macro", body);
                 h.post(() -> {
                     if (r != null && r.optBoolean("ok", false)) {
                         boolean ok = r.optBoolean("found", false);
@@ -437,7 +463,7 @@ final class MacroTool {
                 new Thread(() -> {
                     try {
                         String q = String.format(Locale.US, "%.4f,%.4f&nw=%.4f&nh=%.4f", sx, sy, nw, nh);
-                        JSONObject r = Api.cpAt(resolveBase(pid), "GET", pid + "/macro?sample=" + q, null);
+                        JSONObject r = host.isPc() ? pcRpc(new JSONObject().put("do", "sample").put("x", nx).put("y", ny).put("nw", nw).put("nh", nh)) : Api.cpAt(resolveBase(pid), "GET", pid + "/macro?sample=" + q, null);
                         h.post(() -> {
                             if (r != null && r.optBoolean("ok", false)) openImgRuleSheet(r);
                             else host.toast(Ui.L("Máy chủ chưa cập nhật bản 30/11i hoặc chưa chụp được hình.", "Server needs update 30/11i."));
@@ -578,7 +604,7 @@ final class MacroTool {
                 final List<String> ids = new ArrayList<>(srvIds);
                 new Thread(() -> {
                     for (String pid : ids) {
-                        try { Api.cpAt(resolveBase(pid), "POST", pid + "/macro", new JSONObject().put("do", act)); } catch (Exception ignored) { }
+                        try { JSONObject b = new JSONObject().put("do", act); if (host.isPc()) pcRpc(b); else Api.cpAt(resolveBase(pid), "POST", pid + "/macro", b); } catch (Exception ignored) { }
                     }
                 }).start();
             } else {
@@ -628,7 +654,7 @@ final class MacroTool {
                 final List<String> ids = new ArrayList<>(srvIds);
                 new Thread(() -> {
                     for (String pid : ids) {
-                        try { Api.cpAt(resolveBase(pid), "POST", pid + "/macro", new JSONObject().put("do", "stop")); } catch (Exception ignored) { }
+                        try { JSONObject b = new JSONObject().put("do", "stop"); if (host.isPc()) pcRpc(b); else Api.cpAt(resolveBase(pid), "POST", pid + "/macro", b); } catch (Exception ignored) { }
                     }
                 }).start();
             }
@@ -646,7 +672,7 @@ final class MacroTool {
         final String firstId = ids.get(0);
         new Thread(() -> {
             try {
-                JSONObject r = Api.cpAt(host.apiBase(firstId), "GET", firstId + "/macro", null);
+                JSONObject r = host.isPc() ? pcRpc(new JSONObject().put("do", "status")) : Api.cpAt(host.apiBase(firstId), "GET", firstId + "/macro", null);
                 if (r == null) return;
                 boolean run = r.optBoolean("running", false);
                 h.post(() -> {
@@ -768,7 +794,7 @@ final class MacroTool {
                         body.put("name", item.optString("name", "Auto click"));
                         body.put("ev", evs);
                         JSONObject cfgS = new JSONObject((item.optJSONObject("cfg") != null ? item.optJSONObject("cfg") : defCfg()).toString()); cfgS.put("src_w", item.optInt("src_w", 0)); cfgS.put("src_h", item.optInt("src_h", 0)); body.put("cfg", cfgS);
-                        JSONObject r = Api.cpAt(base, "POST", pid + "/macro", body);
+                        JSONObject r = host.isPc() ? pcRpc(body) : Api.cpAt(base, "POST", pid + "/macro", body);
                         if (r != null && r.optBoolean("ok", false)) { okCount++; started.add(pid); }
                     } catch (Exception ignored) { }
                 }
@@ -1399,7 +1425,7 @@ final class MacroTool {
                     body.put("rules", rulesArr);
                     body.put("macros", macArr);
                     body.put("cfg", getWatchCfg());
-                    JSONObject r = Api.cpAt(resolveBase(pid), "POST", pid + "/macro", body);
+                    JSONObject r = host.isPc() ? pcRpc(body) : Api.cpAt(resolveBase(pid), "POST", pid + "/macro", body);
                     if (r != null && r.optBoolean("ok", false)) { okCnt++; started.add(pid); }
                 } catch (Exception ignored) { }
             }

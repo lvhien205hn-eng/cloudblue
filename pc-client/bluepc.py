@@ -573,7 +573,7 @@ TOOLS = [("back", "Quay lại"), ("home", "Màn chính"), ("recents", "Đa nhi�
 REAL_TOOLS = [t for t in TOOLS if t[0] not in ("rotate", "winmini", "wintile")]     # 28/11 · 📱 máy thật: tự xoay theo app, không tab cửa sổ nhỏ
 # 23/11 · 🗗 TAB CỬA SỔ NHỎ (như Redfinger): winmini = app đang mở trong máy thành cửa sổ nhỏ ngay trên màn máy · wintile = xếp mọi cửa sổ
 # 21/11 · MÁY PC THẬT (VPS GPU): thanh công cụ có phím Windows thay cho nút Android
-PC_TOOLS = [("back", "Esc"), ("win", "Windows"), ("recents", "Win+Tab"), ("alttab", "Alt+Tab"), ("taskmgr", "Task Mgr"), ("paste", "Dán chữ"),
+PC_TOOLS = [("back", "Esc"), ("win", "Windows"), ("recents", "Win+Tab"), ("alttab", "Alt+Tab"), ("taskmgr", "Task Mgr"), ("macro", "Tự động"), ("paste", "Dán chữ"),
             ("quality", "Chất lượng"), ("fps", "FPS"), ("full", "Toàn màn"), ("hide", "Ẩn thanh"), ("info", "Thông số")]
 
 
@@ -1640,6 +1640,7 @@ class Viewer:
             ch = hv != self.hover; self.hover = hv
             if self.pc:                                   # máy PC: rê chuột (không bấm) cũng tới máy — rê nhanh thì gửi ~120 lần/giây
                 p = self._norm(e.pos) if not hv else None
+                if p and (0 in self.pc_down or (self.macro and self.macro.mode == "rec")) and self.macro and self.macro.on_touch(2, 0, *p): return True
                 if p and c and (self.pc_down or time.time() - self.pc_mt >= 0.008): self.pc_mt = time.time(); c.mouse(0, 0, *p)
                 return ch
             if self.mouse_down and c:
@@ -1668,8 +1669,9 @@ class Viewer:
             if self.state[0] == "error" and e.button == 1 and self.err_x.get("fix") == "reboot": self._fix_click(); return True
             if self.state[0] in ("kicked", "error") and e.button == 1: self._retry(); return True
             p = self._norm(e.pos)
-            if self.pc:                                   # máy PC: nút trái / phải / giữa thật
+            if self.pc:                                   # máy PC: nút trái / phải / giữa thật (chặn khi đang ghi/chọn hình Tự động click)
                 b = PC_BTN.get(e.button)
+                if p and e.button == 1 and self.macro and self.macro.on_touch(0, 0, *p): return True
                 if p and c and b is not None: self.pc_down.add(b); c.mouse(1, b, *p)
                 return False
             if p and c:
@@ -1689,6 +1691,8 @@ class Viewer:
             if self.macro and self.macro.drag_bar_up():
                 return True
         if self.pc and t == pygame.MOUSEBUTTONUP:
+            if e.button == 1 and self.macro and self.macro.on_touch(1, 0, *self._clamp(e.pos)):
+                self.pc_down.discard(0); return True
             b = PC_BTN.get(e.button)
             if b is not None and b in self.pc_down:
                 self.pc_down.discard(b)

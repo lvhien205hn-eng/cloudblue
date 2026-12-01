@@ -379,7 +379,12 @@ class MacroController:
 
     def _cp_macro(self, method, body=None, pid=None):
         try:
-            if getattr(self.p, "pc", False): return None
+            if getattr(self.p, "pc", False):
+                c = getattr(self.p, "client", None)
+                if c is None or not hasattr(c, "macro_rpc"):
+                    return None
+                req = dict(body) if isinstance(body, dict) else {"do": "status"}
+                return c.macro_rpc(req, timeout=8.0)
             cp_cur = self.p._cp()
             if not pid or pid == getattr(self.p, "pid", None):
                 return cp_cur.json(method, "macro", body, timeout=12)

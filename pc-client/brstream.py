@@ -12,8 +12,8 @@ Sự kiện gửi về on_event(kind, data):
 import base64, hashlib, json, os, random, socket, ssl, struct, threading, time, urllib.parse
 
 C_HELLO, C_TOUCH, C_KEY, C_TEXT, C_SCROLL, C_CMD, C_PING, C_QUALITY, C_KEYFRAME, C_CLIP, C_BYE, C_ACK = 0x01, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A
-C_MOUSE = 0x1B                                     # 21/11: chuột thật (máy PC — docs/STREAM-PROTOCOL.md mục 6)
-S_WELCOME, S_VIDEO, S_SIZE, S_CLIP, S_PONG, S_ERROR, S_STATS = 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87
+C_MOUSE, C_MACRO = 0x1B, 0x1C                      # 21/11: chuột thật · 01/12: Tự động click 24/7 trên VPS
+S_WELCOME, S_VIDEO, S_SIZE, S_CLIP, S_PONG, S_ERROR, S_STATS, S_MACRO = 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88
 VERSION = "1.0.0"
 
 
@@ -321,6 +321,7 @@ class StreamClient:
             elif t == S_SIZE: self._emit("size", json.loads(p.decode("utf-8")))
             elif t == S_CLIP: self._emit("clip", p.decode("utf-8", "replace"))
             elif t == S_STATS: self._emit("stats", json.loads(p.decode("utf-8")))
+            elif t == S_MACRO: self._on_macro(json.loads(p.decode("utf-8")))
             elif t == S_PONG and len(p) >= 8: self._emit("ping", max(0, int(time.time() * 1000) - struct.unpack(">Q", p[:8])[0]))
             elif t == S_ERROR:
                 j = json.loads(p.decode("utf-8") or "{}")
@@ -391,6 +392,36 @@ class StreamClient:
         if fpsx is not None: self.fpsx = int(fpsx) or None; j["fpsx"] = int(fpsx)      # 21.11k: 0 = về theo mức nét
         self._send(C_QUALITY, json.dumps(j).encode())
     def keyframe(self): self._send(C_KEYFRAME)
+    def _on_macro(self, j):
+        if isinstance(j, dict) and j.get("_req") is not None:
+            lk = getattr(self, "_m_lock", None)
+            if lk:
+                with lk:
+                    ev = self._m_wait.get(j["_req"])
+                    if ev:
+                        self._m_res[j["_req"]] = j
+                        ev.set()
+        self._emit("macro", j)
+
+    def macro_rpc(self, body, timeout=8.0):
+        if not hasattr(self, "_m_lock"):
+            self._m_lock = threading.Lock(); self._m_wait = {}; self._m_res = {}; self._m_seq = 1
+        with self._m_lock:
+            rid = self._m_seq; self._m_seq += 1
+            ev = threading.Event(); self._m_wait[rid] = ev
+        req = dict(body or {}); req["_req"] = rid
+        try:
+            self._send(C_MACRO, json.dumps(req, ensure_ascii=False).encode("utf-8"))
+            if not ev.wait(timeout):
+                return None
+            with self._m_lock:
+                return self._m_res.pop(rid, None)
+        except Exception:
+            return None
+        finally:
+            with self._m_lock:
+                self._m_wait.pop(rid, None); self._m_res.pop(rid, None)
+
     def clip_set(self, text, paste=True):
         """paste: False = chỉ đặt bộ nhớ copy · True = dán ngay (máy tự chọn phím dán) · 2 = khách bấm Ctrl+Shift+V (máy bấm đúng tổ hợp đó)."""
         self._send(C_CLIP, bytes([2 if paste == 2 else 1 if paste else 0]) + text.encode("utf-8"))

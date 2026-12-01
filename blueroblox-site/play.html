@@ -851,7 +851,7 @@ $("logout").onclick = async () => { try { await sb.auth.signOut(); } catch {} sh
    ĐIỀU KHIỂN
    ===================================================================================================== */
 const T = { HELLO: 0x01, TOUCH: 0x10, KEY: 0x11, TEXT: 0x12, SCROLL: 0x13, CMD: 0x14, PING: 0x15, QUALITY: 0x16, KEYFRAME: 0x17, CLIP: 0x18, BYE: 0x19, ACK: 0x1A,
-            WELCOME: 0x81, VIDEO: 0x82, SIZE: 0x83, CLIPBOARD: 0x84, PONG: 0x85, ERROR: 0x86, STATS: 0x87 };
+            WELCOME: 0x81, VIDEO: 0x82, SIZE: 0x83, CLIPBOARD: 0x84, PONG: 0x85, ERROR: 0x86, STATS: 0x87, MACRO_IN: 0x88 };
 const cv = $("cv"), ctx = cv.getContext("2d", { alpha: false, desynchronized: true });
 const P = {
   id: "", ep: null, ws: null, stopped: true, kicked: false, fatal: false, authRetry: false, tries: 0, timer: 0, t: {},
@@ -1433,6 +1433,7 @@ function onMsg(buf) {
   if (t === T.PONG) { if (p.length >= 8) P.rtt = Math.max(0, Date.now() - Number(new DataView(p.buffer, p.byteOffset, 8).getBigUint64(0))); return; }
   if (t === T.ERROR) return onErr(json(p));
   if (t === T.STATS) { const j = json(p); P.sst = j; P.srv = Object.assign(P.srv || {}, j); gfxNote(j); return; }
+  if (t === T.MACRO_IN) { if (window._onPcMacroReply) window._onPcMacroReply(json(p)); return; }
 }
 function onErr(j) {
   const code = j.code || "", msg = j.msg || "Lỗi kết nối.";
@@ -2774,6 +2775,40 @@ for (let i = 0; i < 26; i++) PC_KEYS["Key" + String.fromCharCode(65 + i)] = 29 +
 for (let i = 0; i < 10; i++) { PC_KEYS["Digit" + i] = 7 + i; PC_KEYS["Numpad" + i] = 144 + i; }
 for (let i = 1; i <= 12; i++) PC_KEYS["F" + i] = 130 + i;
 const PCK = { down: new Map(), mx: -1, my: -1, mt: 0, pend: 0, btn: new Set() };
+
+const _pcMacroWaiters = new Map();
+let _pcMacroSeq = 1;
+window._onPcMacroReply = function(j) {
+  if (!j || j._req == null) return;
+  const w = _pcMacroWaiters.get(j._req);
+  if (!w) return;
+  _pcMacroWaiters.delete(j._req);
+  clearTimeout(w.tm);
+  w.res(j);
+};
+function pcMacroRpc(body, timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    if (!P.ws || P.ws.readyState !== 1) return reject(new Error("OFFLINE"));
+    const id = _pcMacroSeq++;
+    const payload = Object.assign({}, body, { _req: id });
+    const tm = setTimeout(() => { _pcMacroWaiters.delete(id); reject(new Error("TIMEOUT")); }, timeoutMs);
+    _pcMacroWaiters.set(id, { res: resolve, tm });
+    send(0x1C, new TextEncoder().encode(JSON.stringify(payload)));
+  });
+}
+async function macroApi(base, path, opt) {
+  if (P.kind === "pc") {
+    let body = opt && opt.json ? Object.assign({}, opt.json) : { do: "status" };
+    if (path && path.includes("?sample=")) {
+      const qs = new URLSearchParams(path.split("?")[1]);
+      const xy = (qs.get("sample") || "0.5,0.5").split(",");
+      body = { do: "sample", x: parseFloat(xy[0] || 0.5), y: parseFloat(xy[1] || 0.5), nw: parseFloat(qs.get("nw") || 0.07), nh: parseFloat(qs.get("nh") || 0.07) };
+    }
+    return pcMacroRpc(body);
+  }
+  return base ? apiAt(base, path, opt) : api(path, opt);
+}
+
 function pcMouseSend(action, button, x, y) {
   const b = new Uint8Array(6), d = new DataView(b.buffer);
   b[0] = action; b[1] = button; d.setUint16(2, Math.round(c01(x) * 65535)); d.setUint16(4, Math.round(c01(y) * 65535));
@@ -2786,6 +2821,7 @@ function pcMouse(e, kind) {                                            // kind: 
     if (x < 0 || x > 1 || y < 0 || y > 1) return;
     PCK.mx = x; PCK.my = y;
     const now = performance.now();
+    if (PCK.btn.has(0) && window._mcIntercept && window._mcIntercept(2, 0, x, y)) return;
     if (now - PCK.mt >= 12) { PCK.mt = now; pcMouseSend(0, 0, x, y); }
     else if (!PCK.pend) PCK.pend = setTimeout(() => { PCK.pend = 0; PCK.mt = performance.now(); pcMouseSend(0, 0, PCK.mx, PCK.my); }, 12);
     return;
@@ -2794,6 +2830,7 @@ function pcMouse(e, kind) {                                            // kind: 
   if (bt === undefined) return;
   if (kind === 1) { if (x < 0 || x > 1 || y < 0 || y > 1) return; try { cv.setPointerCapture(e.pointerId); } catch {} PCK.btn.add(bt); kbHide(); try { cv.focus({ preventScroll: true }); } catch {} }
   else { if (!PCK.btn.has(bt)) return; PCK.btn.delete(bt); }
+  if (bt === 0 && window._mcIntercept && window._mcIntercept(kind === 1 ? 0 : (kind === 2 ? 1 : 2), 0, x, y)) return;
   pcMouseSend(kind, bt, x, y);
 }
 function pcKey(e, up) {                                                // true = đã gửi (trang không xử lý thêm)
@@ -3104,7 +3141,7 @@ const MC = (() => {
     if (was === "play" || was === "img") {
       if (st.srvPlay && !silent) {
         const tgts = st.srvTargets.length ? st.srvTargets : (P.id ? [{ id: P.id, base: "" }] : []);
-        for (const t of tgts) apiAt(t.base, t.id + "/macro", { json: { do: "stop" } }).catch(() => {});
+        for (const t of tgts) macroApi(t.base, t.id + "/macro", { json: { do: "stop" } }).catch(() => {});
       }
       if (was === "play" && !st.srvPlay) releaseHeld();
     }
@@ -3124,7 +3161,7 @@ const MC = (() => {
       st.paused = !st.paused;
       if (st.srvPlay && P.id) {
         const tgts = st.srvTargets.length ? st.srvTargets : (P.id ? [{ id: P.id, base: "" }] : []);
-        for (const t of tgts) apiAt(t.base, t.id + "/macro", { json: { do: st.paused ? "pause" : "resume" } }).catch(() => {});
+        for (const t of tgts) macroApi(t.base, t.id + "/macro", { json: { do: st.paused ? "pause" : "resume" } }).catch(() => {});
       } else {
         if (st.paused) { clearTimeout(st.playTimer); releaseHeld(); }
         else stepPlay(st.playRunId);
@@ -3162,7 +3199,7 @@ const MC = (() => {
   async function pollSrv() {
     if (!P.id || P.kind === "pc" || P.stopped) return;
     try {
-      const r = await api(P.id + "/macro", { method: "GET" });
+      const r = await macroApi("", P.id + "/macro", { method: "GET" });
       if (r && r.running) {
         st.mode = r.kind === "img" ? "img" : "play"; st.srvPlay = true; st.paused = !!r.paused; st.playLoop = r.loop || 0; st.srvName = r.name || "";
         updateBar();
@@ -3199,7 +3236,7 @@ const MC = (() => {
           const { data } = await sb.rpc("cloudphone_endpoint", { p_id: pid });
           base = (data && data.stream && data.stream.api) || "";
         }
-        const r = await apiAt(base, pid + "/macro", { json: { do: "start", name: m.name, ev: m.ev, cfg } });
+        const r = await macroApi(base, pid + "/macro", { json: { do: "start", name: m.name, ev: m.ev, cfg } });
         if (r && r.ok) started.push({ id: pid, base });
       } catch {}
     }));
@@ -3258,7 +3295,7 @@ const MC = (() => {
           const { data } = await sb.rpc("cloudphone_endpoint", { p_id: pid });
           base = (data && data.stream && data.stream.api) || "";
         }
-        const r = await apiAt(base, pid + "/macro", { json: { do: "watch_start", rules: active, macros: list, cfg: wcfg } });
+        const r = await macroApi(base, pid + "/macro", { json: { do: "watch_start", rules: active, macros: list, cfg: wcfg } });
         if (r && r.ok) started.push({ id: pid, base });
       } catch {}
     }));
@@ -3377,7 +3414,7 @@ const MC = (() => {
     if (!P.id || P.kind === "pc") { if (!localTest()) toast("Chưa đọc được hình từ màn hình."); return; }
     if (outEl) { outEl.hidden = false; outEl.className = "mctest"; outEl.textContent = "⏳ Đang chụp màn hình và kiểm tra độ khớp…"; }
     try {
-      const r = await api(P.id + "/macro", { json: { do: "test_rule", rule: ruleObj } });
+      const r = await macroApi("", P.id + "/macro", { json: { do: "test_rule", rule: ruleObj } });
       if (r && r.ok) {
         showRes(!!r.found, r.sim, r.min_sim, r.nx, r.ny, r.px ? ` (${r.px}×${r.py})` : "");
         return;
@@ -3579,7 +3616,7 @@ const MC = (() => {
         };
         if (P.id && P.kind !== "pc") {
           toast("📷 Đang chụp ảnh mẫu từ màn hình máy…");
-          api(P.id + `/macro?sample=${rx},${ry}&nw=${nw}&nh=${nh}`, { method: "GET" }).then(r => {
+          macroApi("", P.id + `/macro?sample=${rx},${ry}&nw=${nw}&nh=${nh}`, { method: "GET" }).then(r => {
             if (r && r.ok && (r.tpl || r.rgb)) {
               showDraft({ nx: rx, ny: ry, nw: r.nw || nw, nh: r.nh || nh, g: r.g || 10, w: r.w, h: r.h, tpl: r.tpl || null, rgb: r.rgb || [], avg: r.avg || [120,120,120], thumb: r.thumb || "" });
             } else {

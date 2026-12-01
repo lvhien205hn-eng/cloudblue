@@ -58,8 +58,8 @@ import javax.net.ssl.X509TrustManager;
 public final class StreamClient {
     // ---- kiểu tin (xem STREAM-PROTOCOL.md mục 3) ----
     static final int C_HELLO = 0x01, C_TOUCH = 0x10, C_KEY = 0x11, C_TEXT = 0x12, C_SCROLL = 0x13, C_CMD = 0x14, C_PING = 0x15,
-            C_QUALITY = 0x16, C_KEYFRAME = 0x17, C_CLIP = 0x18, C_BYE = 0x19, C_ACK = 0x1A, C_MOUSE = 0x1B;   // C_MOUSE: chuột thật (máy PC)
-    static final int S_WELCOME = 0x81, S_VIDEO = 0x82, S_SIZE = 0x83, S_CLIP = 0x84, S_PONG = 0x85, S_ERROR = 0x86, S_STATS = 0x87;
+            C_QUALITY = 0x16, C_KEYFRAME = 0x17, C_CLIP = 0x18, C_BYE = 0x19, C_ACK = 0x1A, C_MOUSE = 0x1B, C_MACRO = 0x1C;   // C_MOUSE: chuột thật (máy PC)
+    static final int S_WELCOME = 0x81, S_VIDEO = 0x82, S_SIZE = 0x83, S_CLIP = 0x84, S_PONG = 0x85, S_ERROR = 0x86, S_STATS = 0x87, S_MACRO = 0x88;
 
     public static final int TOUCH_DOWN = 0, TOUCH_UP = 1, TOUCH_MOVE = 2, TOUCH_CANCEL = 3;
     public static final int KEY_DOWN = 0, KEY_UP = 1;
@@ -82,6 +82,7 @@ public final class StreamClient {
         void onClipboard(String text);
         /** Thông số ~1 giây/lần: hình/giây, kbps nhận được, ping (−1 = chưa có), đường đi, STATS của máy chủ (có thể null). */
         void onStats(int fps, int kbps, int pingMs, boolean direct, JSONObject server);
+        default void onMacro(JSONObject res) {}
         /** Lỗi tạm (máy chủ báo / mạng) — client tự thử lại. */
         void onProblem(String code, String msg);
         /** 16/11: như onProblem + gợi ý của máy chủ (có thể null): fix = "reboot" → nên hiện nút "Khởi động lại máy" ·
@@ -296,6 +297,11 @@ public final class StreamClient {
     }
 
     /** Xin khung khoá mới (bộ giải mã lỗi / vừa có Surface mới). Tối đa 1 lần / giây. */
+    public boolean sendMacro(JSONObject body) {
+        if (body == null) return false;
+        return send(C_MACRO, body.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
     public void requestKeyframe() {
         long now = SystemClock.uptimeMillis();
         if (now - lastKeyReq < 1000) return;
@@ -748,6 +754,7 @@ public final class StreamClient {
                 }
                 break;
             }
+            case S_MACRO: { final JSONObject r = json(m); post(() -> ui.onMacro(r)); break; }
             case S_STATS: {
                 JSONObject j = json(m);
                 s.server = j;
