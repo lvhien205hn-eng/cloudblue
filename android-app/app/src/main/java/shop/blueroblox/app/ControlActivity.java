@@ -1,4 +1,5 @@
 package shop.blueroblox.app;
+import android.widget.ScrollView;
 
 import android.app.Activity;
 import android.app.Dialog;
@@ -1848,7 +1849,9 @@ public class ControlActivity extends Activity {
             {"🔍", "Chạm + 2 ngón kéo / phóng to", "Touch + 2-finger pan / zoom", "1 ngón như Chạm trực tiếp (vuốt = cuộn) · 2 ngón kéo / phóng to hình (chỉ trên điện thoại của bạn)",
                     "1 finger works like Direct touch (swipe = scroll) · 2 fingers pan / zoom the picture (only on your phone)"},
             {"🔍", "Chạm + 3 ngón kéo / phóng to", "Touch + 3-finger pan / zoom", "1 ngón như Chạm trực tiếp · 2 ngón vuốt = cuộn, chạm = chuột phải · 3 ngón kéo / phóng to hình",
-                    "1 finger like Direct touch · 2-finger swipe = scroll, tap = right click · 3 fingers pan / zoom the picture"}};
+                    "1 finger like Direct touch · 2-finger swipe = scroll, tap = right click · 3 fingers pan / zoom the picture"},
+            {"📱", "Chạm như điện thoại (chơi game)", "Phone touch (gaming)", "Chạm đâu bấm ngay đó · kéo 1 ngón = kéo trực tiếp như điện thoại (không trễ, không cuộn) · 2 ngón phóng to / kéo màn",
+                    "Instant tap & direct 1-finger drag like a phone touchscreen (ideal for games) · 2 fingers pan / zoom"}};
     private static final String[][] PC_OR = {
             {"auto", "🔄", "Tự xoay theo điện thoại", "Follow my phone", "Cầm ngang hay dọc, màn điều khiển xoay theo", "Rotates with how you hold the phone"},
             {"land", "▭", "Luôn màn ngang", "Always landscape", "Hình máy PC to nhất", "Biggest picture"},

@@ -3648,7 +3648,11 @@ class CodeDlg(Dlg):
             self.close(); self.app.refresh()
             mb.showinfo("CloudBlue", f"🎉 Máy “{r.get('name')}” giờ là của bạn!" if r.get("kind") == "transfer"
                         else f"✓ Đã thêm máy “{r.get('name')}” được chia sẻ cho bạn.", parent=self.app.root)
-        self.bg(lambda: self.app.auth.rpc("cp_share_claim", {"p_code": c}), done2, lambda m: (self.err.config(text=m), self.b.config(state="normal", text="Nhận")))
+        def _claim_rpc():
+            if c.upper().startswith("V") and len(c) >= 6:
+                return self.app.auth.rpc("pc_share_claim", {"p_code": c.upper()})
+            return self.app.auth.rpc("cp_share_claim", {"p_code": c})
+        self.bg(_claim_rpc, done2, lambda m: (self.err.config(text=m), self.b.config(state="normal", text="Nhận")))
 
 
 class OrderDlg(Dlg):
@@ -4301,12 +4305,72 @@ def vps_cards(app, slot, data, more=True, prof=None, mt_bar=True):
         if code not in ("run", "warn", "boot") or mt: b.config(state="disabled", bg=LINE)     # đang khởi động lại: vẫn mở được (máy lên là vào)
         mo = app.btn(bar, L("Khác ▾", "More ▾"), None, "ghost", padx=12, pady=8)
         mo.config(command=lambda q=x, w=mo: vps_more(app, q, w, os_list, mx, mt, can_cancel, can_ren)); mo.pack(side="right")
+        if pid and code != "exp":
+            app.btn(bar, "👥 " + L("Chia sẻ", "Share"), lambda i=pid, nm=str(x.get("label") or pc.get("name") or "VPS GPU"): VpsShareDlg(app, i, nm), "ghost", padx=10, pady=8).pack(side="right", padx=(0, 6))
         if x.get("rental") is not None:
             app.btn(bar, L("⏱ Gia hạn", "⏱ Renew"), lambda q=x: VpsRenewDlg(app, q), "ghost", pady=8).pack(side="right", padx=(0, 6))
         if can_power:                                               # 22/11 · ⏻ Nguồn: 🔁 khởi động lại · ⏻ tắt hẳn (máy phải đang bật)
             pb = app.btn(bar, L("⏻ Nguồn", "⏻ Power"), lambda q=x: VpsPowerDlg(app, q), "ghost", pady=8)
             pb.pack(side="right", padx=(0, 6))
             if code not in ("run", "warn") or mt: pb.config(state="disabled")
+
+
+
+class VpsShareDlg(Dlg):
+    """01/12 · 👥 Chia sẻ / chuyển nhượng VPS GPU & VPS Ảo hoá (SQL v74 pc_share_*)."""
+    def __init__(self, app, pc_id, name):
+        super().__init__(app, f"👥 {L('Chia sẻ', 'Share')} · {name}", 520, 480)
+        self.pc_id = str(pc_id or ""); self.vps_name = name or "VPS"
+        tk = app.tk
+        top = tk.Frame(self.body, bg=BG); top.pack(fill="x", padx=16, pady=(12, 6))
+        tk.Label(top, text=L("Tạo mã chia sẻ dùng chung (tối đa 5 người) hoặc chuyển nhượng VPS:",
+                             "Create a share code (up to 5 people) or transfer this VPS:"), font=app.f_s, fg=DIM, bg=BG, anchor="w").pack(fill="x")
+        self.v_days = tk.IntVar(value=7)
+        dr = tk.Frame(self.body, bg=BG); dr.pack(fill="x", padx=16, pady=4)
+        for dv, lbl in ((1, L("1 ngày", "1d")), (3, L("3 ngày", "3d")), (7, L("7 ngày", "7d")), (30, L("30 ngày", "30d")), (0, L("Vĩnh viễn", "Forever"))):
+            tk.Radiobutton(dr, text=lbl, variable=self.v_days, value=dv, bg=BG, fg=TXT, selectcolor=CARD, activebackground=BG, activeforeground=TXT).pack(side="left", padx=(0, 8))
+        br = tk.Frame(self.body, bg=BG); br.pack(fill="x", padx=16, pady=6)
+        self.b_mk = app.btn(br, "👥 " + L("Tạo mã chia sẻ", "Create share code"), lambda: self._make("share"), padx=12, pady=6)
+        self.b_mk.pack(side="left", padx=(0, 8))
+        self.b_tr = app.btn(br, "🎁 " + L("Tạo mã chuyển nhượng", "Transfer code"), lambda: self._make("transfer"), "ghost", padx=12, pady=6)
+        self.b_tr.pack(side="left")
+        self.code_lbl = tk.Label(self.body, text="", font=("Consolas", 13, "bold"), fg="#2fd9a6", bg=BG)
+        self.code_lbl.pack(fill="x", padx=16, pady=(4, 4))
+        self.lst = tk.Frame(self.body, bg=BG); self.lst.pack(fill="both", expand=True, padx=16, pady=6)
+        self._load()
+
+    def _make(self, kind):
+        import tkinter.messagebox as mb
+        if kind == "transfer" and not mb.askyesno("CloudBlue", L(f"Tạo mã chuyển nhượng “{self.vps_name}”? Người nhập mã sẽ thành chủ mới.", f"Transfer “{self.vps_name}”?"), parent=self.win):
+            return
+        payload = {"p_pc": self.pc_id, "p_kind": kind}
+        if kind == "share": payload["p_days"] = int(self.v_days.get())
+        def done(r):
+            c = (r or {}).get("code") or ""
+            if c:
+                self.code_lbl.config(text=f"Mã mới: {c}  (đã chép vào clipboard)")
+                try: self.win.clipboard_clear(); self.win.clipboard_append(c)
+                except Exception: pass
+            self._load()
+        self.bg(lambda: self.app.auth.rpc("pc_share_create", payload), done, lambda m: mb.showerror("CloudBlue", m, parent=self.win))
+
+    def _load(self):
+        tk = self.app.tk
+        def done(r):
+            for w in self.lst.winfo_children(): w.destroy()
+            items = (r or {}).get("items") or (r or {}).get("shares") or []
+            if not items:
+                tk.Label(self.lst, text=L("Chưa có chia sẻ hoặc mã nào đang hoạt động.", "No active shares yet."), font=self.app.f_s, fg=DIM, bg=BG).pack(anchor="w")
+                return
+            for it in items[:10]:
+                row = tk.Frame(self.lst, bg=CARD, padx=10, pady=6); row.pack(fill="x", pady=3)
+                who = it.get("code") or it.get("email") or it.get("user_name") or "User"
+                k = L("Chuyển nhượng", "Transfer") if it.get("kind") == "transfer" else L("Chia sẻ", "Shared")
+                tk.Label(row, text=f"{k} · {who}", font=self.app.f_s, fg=TXT, bg=CARD).pack(side="left")
+                sid = str(it.get("id") or "")
+                if sid:
+                    self.app.btn(row, L("Thu hồi", "Revoke"), lambda s=sid: self.bg(lambda: self.app.auth.rpc("pc_share_revoke", {"p_id": s}), lambda _: self._load(), lambda _: None), "ghost", padx=8, pady=3).pack(side="right")
+        self.bg(lambda: self.app.auth.rpc("pc_share_list", {"p_pc": self.pc_id}), done, lambda _: None)
 
 
 def vps_rename(app, x):

@@ -70,7 +70,7 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
     private final float[] lastX = new float[10], lastY = new float[10];
 
     // ---- 21/11f · máy PC: KIỂU CHẠM (như Chrome Remote Desktop) + phóng to / kéo hình tại chỗ (chỉ trong app, máy PC không biết) ----
-    public static final int IN_TOUCH = 0, IN_PAD = 1, IN_ZOOM2 = 2, IN_ZOOM3 = 3;
+    public static final int IN_TOUCH = 0, IN_PAD = 1, IN_ZOOM2 = 2, IN_ZOOM3 = 3, IN_PHONE = 4;
     private int inMode = IN_TOUCH;
     private int vX, vY, vW, vH, lastW = -1, lastH = -1;     // hình đang hiện (đã phóng / kéo); không phóng = đúng khung vừa màn
     private float zs = 1f, zSpan0 = 1f, zS0 = 1f, zU = .5f, zV = .5f;
@@ -216,7 +216,8 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
     @Override public boolean onTouchEvent(MotionEvent e) {
         if (preview) return false;                                       // ô xem trước: để ô cha nhận bấm
         if (inMode == IN_PAD) return padTouch(e);                        // 21/11f · bàn di chuột
-        if ((inMode == IN_ZOOM2 || inMode == IN_ZOOM3) && zoomTouch(e)) return true;   // 21/11f · 2 / 3 ngón = phóng to / kéo hình
+        if ((inMode == IN_ZOOM2 || inMode == IN_ZOOM3 || inMode == IN_PHONE) && zoomTouch(e)) return true;   // 2 / 3 ngón = phóng to / kéo hình
+        if (pcInput && inMode == IN_PHONE) return phoneTouch(e);        // 01/12 · 📱 Chạm như điện thoại: bấm xuống là click ngay, kéo là kéo ngay
         if (pcInput) return pcTouch(e);                                 // 22/11 · máy PC: vuốt = cuộn, giữ rồi kéo = bôi đen (xử lý ngay trên điện thoại)
         StreamClient c = client;
         final Mirror mr = mirror;
@@ -286,7 +287,7 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
 
     /** IN_TOUCH chạm trực tiếp · IN_PAD bàn di chuột · IN_ZOOM2 / IN_ZOOM3 chạm trực tiếp + 2 / 3 ngón kéo-phóng to hình (tại chỗ). */
     public void setInputMode(int m) {
-        if (m < IN_TOUCH || m > IN_ZOOM3) m = IN_TOUCH;
+        if (m < IN_TOUCH || m > IN_PHONE) m = IN_TOUCH;
         cancelAll(client);
         tCancel();
         if (pDrag) { StreamClient c = client; if (c != null) c.mouse(2, 0, curX, curY); }
@@ -578,6 +579,25 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
         if (mvPend) return;
         long wait = 12 - (SystemClock.uptimeMillis() - mvAt);
         if (wait <= 0) mvSend.run(); else { mvPend = true; postDelayed(mvSend, wait); }
+    }
+
+    private boolean phoneDown = false;
+    private boolean phoneTouch(MotionEvent e) {
+        StreamClient c = client;
+        if (c == null || vW <= 0 || vH <= 0) return true;
+        int act = e.getActionMasked();
+        float nx = Math.max(0f, Math.min(1f, (e.getX() - vX) / (float) vW));
+        float ny = Math.max(0f, Math.min(1f, (e.getY() - vY) / (float) vH));
+        if (act == MotionEvent.ACTION_DOWN) {
+            phoneDown = true;
+            c.mouse(1, 0, nx, ny);
+        } else if (act == MotionEvent.ACTION_MOVE && phoneDown) {
+            tMove(nx, ny);
+        } else if ((act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL || act == MotionEvent.ACTION_POINTER_DOWN) && phoneDown) {
+            phoneDown = false;
+            c.mouse(2, 0, nx, ny);
+        }
+        return true;
     }
 
     private boolean padTouch(MotionEvent e) {

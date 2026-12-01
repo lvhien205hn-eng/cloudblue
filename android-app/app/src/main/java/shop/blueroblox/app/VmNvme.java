@@ -306,6 +306,8 @@ final class VmNvme {
                 !("inst".equals(code) || "exp".equals(code) || "cfg".equals(code) || "warn".equals(code)) && mt.isEmpty(), (Runnable) () -> upgrade(a, v)});
         rows.add(new Object[]{"💿 " + Ui.L("Cài lại / đổi Windows", "Reinstall / switch Windows") + " (" + v.optInt("left") + ")",
                 !("inst".equals(code) || "exp".equals(code)) && v.optInt("left") > 0 && mt.isEmpty(), (Runnable) () -> reinstall(a, v)});
+        rows.add(new Object[]{"👥 " + Ui.L("Chia sẻ / chuyển nhượng", "Share / transfer"),
+                !("exp".equals(code) || v.optString("pc", "").isEmpty()), (Runnable) () -> a.openVpsShareSheet(v.optString("pc", ""), name(v))});
         rows.add(new Object[]{"✏️ " + Ui.L("Đổi tên VPS", "Rename VPS"), true, (Runnable) () -> rename(a, v)});
         for (Object[] r : rows) {
             Button b = Ui.button(a, (String) r[0], Ui.GHOST);

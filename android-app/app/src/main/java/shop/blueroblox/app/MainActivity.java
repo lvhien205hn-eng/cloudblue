@@ -595,7 +595,8 @@ public class MainActivity extends Activity {
         cr.addView(cb, Ui.wrap());
         body.addView(cr, Ui.fill());
         PcVps.link(this, body);                     // 21/11f · VPS GPU là mục riêng (tab 🖥️ VPS GPU) — ở đây chỉ 1 dòng dẫn sang khi khách có VPS
-        VmNvme.section(this, body);                 // 27/11 · ⚡ VPS NVMe của bạn (Ẩn / Hiện) — ngay dưới VPS GPU
+        VmNvme.section(this, body);
+        PcVps.sharedSection(this, body);                 // 27/11 · ⚡ VPS NVMe của bạn (Ẩn / Hiện) — ngay dưới VPS GPU
 
         if (phones.length() == 0) {
             LinearLayout e = Ui.card(this);
@@ -1592,6 +1593,25 @@ public class MainActivity extends Activity {
                 code.setText("");
                 Ui.toast(this, Ui.L("🎁 Nhận máy tặng thành công — máy đang được tạo (Android " + o.optString("android") + " · " + o.optInt("ram") + "GB · " + o.optInt("cpu") + " nhân · " + o.optInt("days") + " ngày).",
                         "🎁 Gift phone claimed — it's being created (Android " + o.optString("android") + " · " + o.optInt("ram") + "GB · " + o.optInt("cpu") + " cores · " + o.optInt("days") + " days)."));
+                phonesSig = null;
+                refresh();
+            }, msg -> { b.setEnabled(true); Ui.toast(this, msg); });
+            return;
+        }
+        if (s.toUpperCase(java.util.Locale.US).startsWith("V") && s.length() >= 6) {
+            Api.bg(() -> Api.rpc("pc_share_claim", new JSONObject().put("p_code", s.toUpperCase(java.util.Locale.US))), r -> {
+                b.setEnabled(true);
+                code.setText("");
+                JSONObject o = r instanceof JSONObject ? (JSONObject) r : new JSONObject();
+                if (!o.optBoolean("ok", true)) {
+                    Ui.toast(this, Ui.L("Mã VPS không đúng, đã dùng hoặc hết hiệu lực.", "Invalid or expired VPS code."));
+                    return;
+                }
+                String nm = o.optString("name", "VPS");
+                Ui.toast(this, "transfer".equals(o.optString("kind"))
+                        ? Ui.L("🎉 VPS "" + nm + "" giờ là của bạn!", "🎉 VPS "" + nm + "" is now yours!")
+                        : Ui.L("✓ Đã thêm VPS "" + nm + "" được chia sẻ cho bạn.", "✓ Added shared VPS "" + nm + ""."));
+                PcVps.mineAt = 0; VmNvme.mineAt = 0; PcVps.vshAt = 0;
                 phonesSig = null;
                 refresh();
             }, msg -> { b.setEnabled(true); Ui.toast(this, msg); });
@@ -2789,4 +2809,98 @@ public class MainActivity extends Activity {
         public void onTextChanged(CharSequence s, int a, int b, int c) { }
         public void afterTextChanged(android.text.Editable e) { r.run(); }
     }
+
+    /** 01/12 · 👥 Chia sẻ / chuyển nhượng VPS GPU & VPS Ảo hoá (SQL v74: pc_share_list / create / stop / revoke). */
+    void openVpsShareSheet(final String pcId, final String vpsName) {
+        if (pcId == null || pcId.isEmpty()) { Ui.toast(this, Ui.L("Máy chưa sẵn sàng để chia sẻ.", "Machine not ready.")); return; }
+        LinearLayout body = Ui.col(this, 10);
+        body.addView(Ui.text(this, Ui.L("Chia sẻ dùng chung (tối đa 5 người)", "Share access (up to 5 people)"), 14, Ui.FG, true));
+        body.addView(Ui.muted(this, Ui.L("Người nhập mã được điều khiển VPS như bạn (không gia hạn, cài lại hay xoá máy được). Thu hồi lúc nào cũng được.",
+                "Recipients can control this VPS (cannot renew, reinstall or delete). Revoke anytime.")));
+        final int[] days = {7};
+        LinearLayout dRow = Ui.row(this, 6);
+        final int[] opts = {1, 3, 7, 30, 0};
+        final Button[] dbs = new Button[opts.length];
+        for (int i = 0; i < opts.length; i++) {
+            final int dv = opts[i];
+            String lbl = dv == 0 ? Ui.L("Vĩnh viễn", "Forever") : (dv + Ui.L(" ngày", "d"));
+            Button b = Ui.button(this, lbl, dv == days[0] ? 0 : Ui.GHOST);
+            dbs[i] = b;
+            b.setOnClickListener(v -> {
+                days[0] = dv;
+                for (int k = 0; k < opts.length; k++) dbs[k].setAlpha(opts[k] == dv ? 1f : 0.6f);
+            });
+            b.setAlpha(dv == days[0] ? 1f : 0.6f);
+            dRow.addView(b, Ui.weight(1));
+        }
+        body.addView(dRow, Ui.fill());
+
+        final LinearLayout newBox = Ui.col(this, 6);
+        final LinearLayout listBox = Ui.col(this, 6);
+        final Runnable[] load = new Runnable[1];
+        load[0] = () -> Api.bg(() -> Api.rpc("pc_share_list", new JSONObject().put("p_pc", pcId)), r -> {
+            listBox.removeAllViews();
+            JSONObject o = r instanceof JSONObject ? (JSONObject) r : new JSONObject();
+            JSONArray arr = o.optJSONArray("items");
+            if (arr == null) arr = o.optJSONArray("shares");
+            if (arr == null || arr.length() == 0) {
+                listBox.addView(Ui.muted(this, Ui.L("Chưa có mã hoặc người nào đang được chia sẻ.", "No active shares yet.")));
+                return;
+            }
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject it = arr.optJSONObject(i); if (it == null) continue;
+                final String sid = it.optString("id", "");
+                LinearLayout row = Ui.row(this, 8);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(Ui.dp(10), Ui.dp(8), Ui.dp(10), Ui.dp(8));
+                row.setBackground(Ui.round(Ui.PANEL2, 10, Ui.LINE2));
+                String who = it.optString("code", "");
+                if (who.isEmpty()) who = it.optString("email", it.optString("user_name", "Người dùng"));
+                String kind = "transfer".equals(it.optString("kind")) ? Ui.L("Chuyển nhượng", "Transfer") : Ui.L("Chia sẻ", "Shared");
+                row.addView(Ui.text(this, kind + " · " + who, 13, Ui.FG, false), Ui.weight(1));
+                Button rv = Ui.button(this, Ui.L("Thu hồi", "Revoke"), Ui.GHOST);
+                rv.setOnClickListener(v -> Api.bg(() -> Api.rpc("pc_share_revoke", new JSONObject().put("p_id", sid)),
+                        x -> { Ui.toast(this, Ui.L("Đã thu hồi.", "Revoked.")); load[0].run(); },
+                        m -> Ui.toast(this, m)));
+                row.addView(rv, Ui.wrap());
+                listBox.addView(row, Ui.fill());
+            }
+        }, m -> listBox.addView(Ui.muted(this, m)));
+
+        LinearLayout btns = Ui.row(this, 6);
+        Button mk = Ui.button(this, "👥 " + Ui.L("Tạo mã chia sẻ", "Create share code"), 0);
+        mk.setOnClickListener(v -> {
+            mk.setEnabled(false);
+            Api.bg(() -> Api.rpc("pc_share_create", new JSONObject().put("p_pc", pcId).put("p_kind", "share").put("p_days", days[0])), r -> {
+                mk.setEnabled(true);
+                String code = r instanceof JSONObject ? ((JSONObject) r).optString("code", "") : "";
+                newBox.removeAllViews();
+                if (!code.isEmpty()) newBox.addView(codeBox(code, Ui.L("Gửi mã này cho người cần dùng. Họ mở app hoặc " + Api.webHost() + " → nhập mã là điều khiển được ngay.",
+                        "Send this code. They enter it in the app or on " + Api.webHost() + ".")), Ui.fill());
+                load[0].run();
+            }, m -> { mk.setEnabled(true); Ui.toast(this, m); });
+        });
+        Button tr = Ui.button(this, "🎁 " + Ui.L("Chuyển nhượng", "Transfer"), Ui.GHOST);
+        tr.setOnClickListener(v -> Ui.confirm(this, Ui.L("Tạo mã chuyển nhượng VPS?", "Create VPS transfer code?"),
+                Ui.L("Ai nhập mã này sẽ thành chủ mới của "" + vpsName + "". Bạn sẽ mất quyền sở hữu máy này.",
+                     "Whoever claims this code becomes the new owner of "" + vpsName + ""."),
+                Ui.L("Tạo mã", "Create"), () -> Api.bg(() -> Api.rpc("pc_share_create", new JSONObject().put("p_pc", pcId).put("p_kind", "transfer")), r -> {
+                    String code = r instanceof JSONObject ? ((JSONObject) r).optString("code", "") : "";
+                    newBox.removeAllViews();
+                    if (!code.isEmpty()) newBox.addView(codeBox(code, Ui.L("Mã chuyển nhượng VPS — chỉ gửi cho người nhận máy.", "VPS transfer code.")), Ui.fill());
+                    load[0].run();
+                }, m -> Ui.toast(this, m))));
+        btns.addView(mk, Ui.weight(1));
+        btns.addView(tr, Ui.weight(1));
+        body.addView(btns, Ui.fill());
+        body.addView(newBox, Ui.fill());
+        body.addView(Ui.text(this, Ui.L("Đang chia sẻ / mã còn hiệu lực:", "Active shares / codes:"), 13, Ui.MUTED, true));
+        body.addView(listBox, Ui.fill());
+
+        ScrollView sv = new ScrollView(this); sv.addView(body);
+        Dialog d = Ui.sheet(this, "👥 " + Ui.L("Chia sẻ · ", "Share · ") + vpsName, sv);
+        d.show();
+        load[0].run();
+    }
+
 }
