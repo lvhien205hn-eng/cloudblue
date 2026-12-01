@@ -1940,6 +1940,12 @@ def main():
         + (f" · {extra.get('sleep', 0)} đang ngủ" if extra else "") + (f" · {len(inapp)} đen trong app (không đụng)" if inapp else ""))
     if rm: say(f"   ✓ đã tạo lại {rm[0]}/{rm[1]} máy \"ma\" cho khách")
     if PRIV_DONE: say(f"   ✓ đã bật lại {sum(PRIV_DONE)} máy chạy sai quyền (lẫn Admin — MuMu hết báo xung đột)")
+    if "phonectl" in changed and not ONLY_CHECK and e != "LAUNCHED":
+        try:
+            say("   🖼 Đang tự động kiểm tra & gán ảnh nền CloudBlue cho các máy đang thiếu…")
+            pctl("hinhnen", t=240)
+        except Exception as _ewp:
+            say(f"   (gán ảnh nền tự động: {_ewp})")
     if hm: say("   🔇 " + hm + " — máy chủ tự giữ tắt tiếng (bật lại: python phonectl.py tattieng --bat · thôi tự tắt: python phonectl.py setconf HOST_MUTE=0)")
     try:                                                    # 18/11a: luật máy khách tự ngủ đang dùng ở máy chủ này (phonectl cũ không báo → không in)
         if "idle_h" in si:

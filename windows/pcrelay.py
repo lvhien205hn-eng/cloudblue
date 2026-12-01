@@ -30,9 +30,10 @@ PCRELAY_VER = "22/11b"
 P_HELLO, P_INFO = 0x02, 0x03                          # máy PC → trạm: chào (JSON) · thông số hình của phiên đang phát (JSON)
 R_OK, R_START, R_STOP, R_SLOW = 0x90, 0x91, 0x92, 0x93   # trạm → máy PC: đã nhận máy · có người xem, bật hình · hết người xem · người xem nhận chậm
 C_MOUSE = 0x1B                                        # khách → máy PC: chuột thật (rê không bấm, nút phải / giữa) — xem docs/STREAM-PROTOCOL.md mục 6
+C_MACRO, S_MACRO = 0x1C, 0x88                         # 01/12: Tự động click & CloudBlueClick 24/7 trên VPS GPU / VPS Ảo hoá
 # gói khách → máy PC được chuyển nguyên: loại → (dài tối thiểu, dài tối đa). Máy PC tự kiểm nội dung từng gói.
 FWD = {0x10: (6, 16), 0x11: (9, 16), 0x12: (0, 64 * 1024), 0x13: (8, 16), 0x14: (2, 2048), 0x16: (2, 2048), 0x17: (0, 8),
-       0x18: (1, 256 * 1024), 0x1A: (8, 16), C_MOUSE: (6, 16)}
+       0x18: (1, 256 * 1024), 0x1A: (8, 16), C_MOUSE: (6, 16), C_MACRO: (2, 256 * 1024)}
 MOVES = (0x10, C_MOUSE)                               # gói rê (bỏ được khi đường tới máy PC đang nghẽn)
 
 MAX_SOURCES = 400                                     # tối đa số máy PC nối vào 1 trạm
@@ -300,6 +301,8 @@ class Source:
                 elif t == H.S_SIZE and len(p) <= 256:
                     for v in ready: v.link.send_nowait(t, p)
                 elif t == H.S_CLIP and len(p) <= 256 * 1024:
+                    for v in ready: v.link.send_nowait(t, p)
+                elif t == S_MACRO and len(p) <= 256 * 1024:
                     for v in ready: v.link.send_nowait(t, p)
                 elif t == H.S_ERROR and len(p) <= 2048:
                     for v in ready: v.src_error(p)

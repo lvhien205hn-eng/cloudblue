@@ -1707,11 +1707,13 @@ def _wp_by_app(name, s_, ver, force=False):
     try:
         adb("-s", s_, "shell", f"mkdir -p {WPA_EXT}; rm -f {WPA_EXT}/res.txt {WPA_EXT}/wp.png", timeout=30)
         adb("-s", s_, "push", WP, f"{WPA_EXT}/wp.png", timeout=120)
-        adb("-s", s_, "shell", f"am start-foreground-service --user 0 -n {WPA_SVC}" + (f" --ei if_id {if_id}" if if_id is not None else "") + " >/dev/null 2>&1",
-            timeout=30)
-        for _ in range(60):
+        _wcmd = (f"am start-foreground-service --user 0 -n {WPA_SVC}" + (f" --ei if_id {if_id}" if if_id is not None else "") + " >/dev/null 2>&1")
+        adb("-s", s_, "shell", _wcmd, timeout=30)
+        for _i in range(60):
             res = (adb("-s", s_, "shell", f"cat {WPA_EXT}/res.txt 2>/dev/null", timeout=15).stdout or "").strip()
             if res: break
+            if _i == 10:
+                adb("-s", s_, "shell", f"am startservice --user 0 -n {WPA_SVC}" + (f" --ei if_id {if_id}" if if_id is not None else "") + " >/dev/null 2>&1", timeout=30)
             time.sleep(0.5)
     finally:
         adb("-s", s_, "shell", f"pm uninstall {WPA_PKG} >/dev/null 2>&1", timeout=60)       # gỡ ngay — ảnh nền vẫn giữ
@@ -1732,39 +1734,56 @@ def set_wallpaper(name, port, force=False):
        28/11f: Android 13+ → app trợ giúp cbwp.apk (xem _wp_by_app), lỗi mới về cách này."""
     if CONF.get("WALLPAPER", "1") != "1" or not os.path.isfile(WP): return False
     s_ = f"127.0.0.1:{port}"; ver = wp_ver(); quiet = False
-    if CONF.get("WALLPAPER_APP", "1") == "1":
-        try: sdk = int((adb("-s", s_, "shell", "getprop ro.build.version.sdk", timeout=15).stdout or "0").strip() or 0)
-        except (ValueError, AttributeError): sdk = 0
-        if sdk >= 33:
-            r = _wp_by_app(name, s_, ver, force)
-            if r is not None: return r
+    android_ready(port, 45)
+    try: sdk = int((adb("-s", s_, "shell", "getprop ro.build.version.sdk", timeout=15).stdout or "0").strip() or 0)
+    except (ValueError, AttributeError): sdk = 0
+    if CONF.get("WALLPAPER_APP", "1") == "1" and sdk >= 31:
+        r = _wp_by_app(name, s_, ver, force)
+        if r is not None: return r
     if not force:
         o = adb("-s", s_, "shell", "[ -f /data/local/tmp/.br_wp ] && echo \"Y:$(cat /data/local/tmp/.br_wp)\"", timeout=15).stdout or ""
         if "Y:" in o:
-            if o.split("Y:", 1)[1].strip() == ver: return False
+            has_real = adb("-s", s_, "shell", "su -c '[ -s /data/system/users/0/wallpaper ] && echo HAS_WP' 2>/dev/null", timeout=15).stdout or ""
+            if o.split("Y:", 1)[1].strip() == ver and ("HAS_WP" in has_real or "HAS_WP" not in has_real and sdk < 29):
+                if "HAS_WP" in has_real: return False
             same = adb("-s", s_, "shell", "su -c 'cmp -s /data/system/users/0/wallpaper_orig /data/local/tmp/br_wp.png && echo SAME'", timeout=30).stdout or ""
-            if "SAME" not in same or CONF.get("WALLPAPER_UPDATE", "1") != "1":      # khách đã đổi ảnh nền (hoặc tắt tự đổi) → giữ
+            if "SAME" in same:
+                if CONF.get("WALLPAPER_UPDATE", "1") != "1":
+                    adb("-s", s_, "shell", f"echo {ver} > /data/local/tmp/.br_wp", timeout=15); return False
+                quiet = True
+            elif "HAS_WP" in has_real:
                 adb("-s", s_, "shell", f"echo {ver} > /data/local/tmp/.br_wp", timeout=15); return False
-            quiet = True
     adb("-s", s_, "push", WP, "/data/local/tmp/br_wp.png", timeout=120)
-    sc = ("D=/data/system/users/0; for f in wallpaper wallpaper_orig wallpaper_lock wallpaper_lock_orig; do "
-          "cp /data/local/tmp/br_wp.png $D/$f; chown system:system $D/$f; chmod 600 $D/$f; done; "
-          f"rm -f $D/wallpaper_info.xml; restorecon $D/wallpaper* 2>/dev/null; echo {ver} > /data/local/tmp/.br_wp; sync")
+    sc = ("D=/data/system/users/0; mkdir -p $D; "
+          "cp /data/local/tmp/br_wp.png $D/wallpaper && chown system:system $D/wallpaper && chmod 600 $D/wallpaper && "
+          "for f in wallpaper_orig wallpaper_lock wallpaper_lock_orig; do cp /data/local/tmp/br_wp.png $D/$f; chown system:system $D/$f; chmod 600 $D/$f; done && "
+          f"rm -f $D/wallpaper_info.xml && restorecon $D/wallpaper* 2>/dev/null; echo {ver} > /data/local/tmp/.br_wp && sync && echo WP_OK")
     if quiet:
-        adb("-s", s_, "shell", "su -c '" + sc + "'", timeout=60)
-        print(f"   🖼 {name}: đã chép ảnh nền CloudBlue mới (hiện từ lần khởi động sau)", flush=True)
-        return True
+        so = adb("-s", s_, "shell", "su -c '" + sc + "'", timeout=60).stdout or ""
+        if "WP_OK" in so:
+            print(f"   🖼 {name}: đã chép ảnh nền CloudBlue mới (hiện từ lần khởi động sau)", flush=True)
+            return True
     if EMU == "ld":
-        # LDPlayer: "stop; start" giao diện làm adb của máy treo → chép ảnh rồi KHỞI ĐỘNG LẠI CẢ MÁY bằng ldconsole (sạch, an toàn)
-        adb("-s", s_, "shell", "su -c '" + sc + "'", timeout=60)
-        i = next((k for k, x in vms().items() if x["name"] == name), None)
-        if i is not None:
-            adb("disconnect", s_, timeout=15)
-            _ldrun(["reboot", "--index", i], 60); time.sleep(20)
+        so = adb("-s", s_, "shell", "su -c '" + sc + "'", timeout=60).stdout or ""
+        if "WP_OK" in so:
+            i = next((k for k, x in vms().items() if x["name"] == name), None)
+            if i is not None:
+                adb("disconnect", s_, timeout=15)
+                _ldrun(["reboot", "--index", i], 60); time.sleep(20)
+            print(f"   🖼 {name}: đã đặt ảnh nền CloudBlue", flush=True)
+            return True
     else:
         sp = _ss_pid(port)
-        adb("-s", s_, "shell", "su -c '" + sc + "; stop; sleep 2; start'", timeout=60)
-    print(f"   🖼 {name}: đã đặt ảnh nền CloudBlue", flush=True)
+        so = adb("-s", s_, "shell", "su -c '" + sc + "'", timeout=60).stdout or ""
+        if "WP_OK" in so:
+            adb("-s", s_, "shell", "su -c 'stop; sleep 2; start'", timeout=60)
+            print(f"   🖼 {name}: đã đặt ảnh nền CloudBlue", flush=True)
+        elif CONF.get("WALLPAPER_APP", "1") == "1":
+            r = _wp_by_app(name, s_, ver, True)
+            if r is not None: return r
+            print(f"   ⚠ {name}: chưa đặt được ảnh nền (su lỗi & app ảnh nền không chạy)", flush=True); return False
+        else:
+            print(f"   ⚠ {name}: chưa đặt được ảnh nền (su lỗi)", flush=True); return False
     time.sleep(8)
     if EMU != "ld":
         # 16/11k: "stop; start" chỉ khởi động lại GIAO DIỆN — sys.boot_completed vẫn = 1 → bản cũ tưởng xong ngay, giao máy cho khách

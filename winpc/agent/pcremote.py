@@ -23,7 +23,7 @@
 #         pcremote.py probe      in ra máy này quay / nén được kiểu nào                  Nhật ký: C:\CloudBluePC\logs\remote.log
 #  Tắt hẳn trên 1 máy: thêm "remote": false vào C:\CloudBluePC\cb.json. Tắt cả hệ thống / từng máy: Bảng quản trị › 💻 Máy PC.
 # =====================================================================================================
-import base64, collections, hashlib, json, os, queue, random, re, socket, ssl, struct, subprocess, sys, threading, time, urllib.parse
+import base64, collections, hashlib, json, os, queue, random, re, socket, ssl, struct, subprocess, sys, threading, time, urllib.parse, zlib
 
 REMOTE_VER = "28.11g"
 IME_ON = True                                                    # 22.11b: theo dõi ô nhập chữ → app điện thoại tự bật bàn phím (cb.json "ime": false = tắt)
@@ -33,8 +33,8 @@ BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBlueP
 MUTEX = "Global\\CloudBluePCRemote"
 
 # ---- giao thức BRS2 (docs/STREAM-PROTOCOL.md) ----
-C_TOUCH, C_KEY, C_TEXT, C_SCROLL, C_CMD, C_PING, C_QUALITY, C_KEYFRAME, C_CLIP, C_ACK, C_MOUSE = 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x1A, 0x1B
-S_VIDEO, S_SIZE, S_CLIP, S_PONG, S_ERROR, S_STATS = 0x82, 0x83, 0x84, 0x85, 0x86, 0x87
+C_TOUCH, C_KEY, C_TEXT, C_SCROLL, C_CMD, C_PING, C_QUALITY, C_KEYFRAME, C_CLIP, C_ACK, C_MOUSE, C_MACRO = 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x1A, 0x1B, 0x1C
+S_VIDEO, S_SIZE, S_CLIP, S_PONG, S_ERROR, S_STATS, S_MACRO = 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88
 P_HELLO, P_INFO, R_OK, R_START, R_STOP, R_SLOW = 0x02, 0x03, 0x90, 0x91, 0x92, 0x93
 
 # ---- ffmpeg (cùng bản máy chủ phát hình đang dùng) ----
@@ -1327,6 +1327,488 @@ class Remote:
     """Giữ kết nối tới máy chủ phát hình; có người xem thì mở Session."""
     WHERE_S = 600                         # đang rảnh: 10 phút hỏi lại web 1 lần (admin tắt tính năng / đổi máy chủ)
 
+
+# =====================================================================================================
+#  01/12 · TỰ ĐỘNG CLICK & CLOUDBLUECLICK 24/7 TRÊN VPS GPU / VPS ẢO HOÁ
+#  Chạy trực tiếp trong phiên Windows (SYSTEM), chụp màn hình BGR0 từ GdiGrab + gửi chuột thật SendInput.
+#  Tự nhận diện mọi độ phân giải PC (1280x720, 1366x768, 1600x900, 1920x1080, 2560x1440, 16:10, 4:3...).
+# =====================================================================================================
+def _pc_map_axis(n, s_len, d_len, s_ref, d_ref):
+    n = max(0.0, min(1.0, float(n)))
+    if s_len <= 0 or d_len <= 0 or s_ref <= 0 or d_ref <= 0:
+        return n
+    px = n * s_len
+    if px <= s_ref * 0.30:
+        return max(0.0, min(1.0, (px * (d_ref / s_ref)) / d_len))
+    if s_len - px <= s_ref * 0.30:
+        return max(0.0, min(1.0, (d_len - (s_len - px) * (d_ref / s_ref)) / d_len))
+    return n
+
+def _pc_map_xy(nx, ny, src_ar, dw, dh):
+    """Quy đổi tọa độ chuẩn hoá khi độ phân giải / tỷ lệ màn hình PC thay đổi."""
+    nx = max(0.0, min(1.0, float(nx)))
+    ny = max(0.0, min(1.0, float(ny)))
+    if not src_ar or src_ar <= 0.1 or dw <= 0 or dh <= 0:
+        return nx, ny
+    cur_ar = float(dw) / float(dh)
+    if abs(cur_ar - src_ar) / max(cur_ar, src_ar) < 0.03:
+        return nx, ny
+    sw, sh = float(src_ar) * 1000.0, 1000.0
+    s_ref, d_ref = min(sw, sh), float(min(dw, dh))
+    return _pc_map_axis(nx, sw, float(dw), s_ref, d_ref), _pc_map_axis(ny, sh, float(dh), s_ref, d_ref)
+
+def _pc_sample_grid(buf, W, H, nx, ny, nw=0.07, nh=0.07, G=10):
+    """Lấy mẫu lưới GxG RGB từ buffer BGR0 của Windows GdiGrab (không phụ thuộc độ phân giải)."""
+    m = float(min(W, H))
+    half_x = max(4.0, max(0.03, min(0.35, float(nw))) * m * 0.5)
+    half_y = max(4.0, max(0.03, min(0.35, float(nh))) * m * 0.5)
+    cx = max(half_x, min(W - 1 - half_x, max(0.0, min(1.0, float(nx))) * W))
+    cy = max(half_y, min(H - 1 - half_y, max(0.0, min(1.0, float(ny))) * H))
+    step_x = (2.0 * half_x) / max(1, G - 1)
+    step_y = (2.0 * half_y) / max(1, G - 1)
+    xs = [max(0, min(W - 1, int(round(cx - half_x + ix * step_x)))) for ix in range(G)]
+    ys = [max(0, min(H - 1, int(round(cy - half_y + iy * step_y)))) for iy in range(G)]
+    rgb = []
+    sr = sg = sb = 0
+    for y in ys:
+        row = y * W * 4
+        for x in xs:
+            o = row + x * 4
+            b_, g_, r_ = buf[o], buf[o + 1], buf[o + 2]
+            rgb.extend((r_, g_, b_))
+            sr += r_; sg += g_; sb += b_
+    cnt = G * G
+    return rgb, [sr // cnt, sg // cnt, sb // cnt]
+
+def _pc_sim(a, b):
+    if not a or not b or len(a) != len(b):
+        return 0.0
+    diff = sum(abs(x - y) for x, y in zip(a, b)) / float(len(a))
+    return max(0.0, min(100.0, (1.0 - diff / 255.0) * 100.0))
+
+def _pc_find_tpl(buf, W, H, ref_rgb, nx, ny, nw=0.07, nh=0.07, G=10, zone="near", src_ar=0.0):
+    """Tìm hình mẫu 2 tầng trên màn hình Windows BGR0 (tự khớp qua mọi độ phân giải PC)."""
+    if not ref_rgb or len(ref_rgb) != G * G * 3:
+        return 0.0, nx, ny
+    mx, my = _pc_map_xy(nx, ny, src_ar, W, H)
+    if zone == "exact":
+        cur, _ = _pc_sample_grid(buf, W, H, mx, my, nw, nh, G)
+        return _pc_sim(cur, ref_rgb), mx, my
+    c_idx = [1, 4, 6, 8] if G == 10 else [0, max(1, G // 3), max(2, (2 * G) // 3), G - 1]
+    ref_c = []
+    for iy in c_idx:
+        for ix in c_idx:
+            k = (iy * G + ix) * 3
+            ref_c.extend((ref_rgb[k], ref_rgb[k + 1], ref_rgb[k + 2]))
+    m = float(min(W, H))
+    half_x = max(4.0, max(0.03, min(0.35, float(nw))) * m * 0.5)
+    half_y = max(4.0, max(0.03, min(0.35, float(nh))) * m * 0.5)
+    step_x = (2.0 * half_x) / max(1, G - 1)
+    step_y = (2.0 * half_y) / max(1, G - 1)
+    offs_x = [int(round(-half_x + ix * step_x)) for ix in c_idx]
+    offs_y = [int(round(-half_y + iy * step_y)) for iy in c_idx]
+    if zone == "full":
+        x0, x1 = int(half_x) + 1, W - int(half_x) - 2
+        y0, y1 = int(half_y) + 1, H - int(half_y) - 2
+        stride = max(8, int(m * 0.025))
+    else:
+        ar_diff = abs((float(W) / float(H)) - float(src_ar)) > 0.05 if src_ar and H > 0 else False
+        rad_f = 0.30 if ar_diff else 0.22
+        rad_x, rad_y = int(W * rad_f), int(H * rad_f)
+        cx0, cy0 = int(mx * W), int(my * H)
+        x0, x1 = max(int(half_x) + 1, cx0 - rad_x), min(W - int(half_x) - 2, cx0 + rad_x)
+        y0, y1 = max(int(half_y) + 1, cy0 - rad_y), min(H - int(half_y) - 2, cy0 + rad_y)
+        stride = max(6, int(m * 0.018))
+    cands = []
+    for cy in range(y0, y1 + 1, stride):
+        y_rows = [(cy + dy) * W * 4 for dy in offs_y]
+        for cx in range(x0, x1 + 1, stride):
+            tot = 0
+            k = 0
+            for yr in y_rows:
+                for dx in offs_x:
+                    o = yr + (cx + dx) * 4
+                    tot += abs(buf[o + 2] - ref_c[k]) + abs(buf[o + 1] - ref_c[k + 1]) + abs(buf[o] - ref_c[k + 2])
+                    k += 3
+            cands.append((tot, cx, cy))
+    if not cands:
+        cur, _ = _pc_sample_grid(buf, W, H, mx, my, nw, nh, G)
+        return _pc_sim(cur, ref_rgb), mx, my
+    cands.sort(key=lambda t: t[0])
+    best_sim, best_x, best_y = -1.0, int(mx * W), int(my * H)
+    fine_step = max(2, stride // 3)
+    seen = set()
+    for _, bcx, bcy in cands[:4]:
+        for dy in (-fine_step, 0, fine_step):
+            for dx in (-fine_step, 0, fine_step):
+                fx = max(int(half_x) + 1, min(W - int(half_x) - 2, bcx + dx))
+                fy = max(int(half_y) + 1, min(H - int(half_y) - 2, bcy + dy))
+                if (fx, fy) in seen:
+                    continue
+                seen.add((fx, fy))
+                cur, _ = _pc_sample_grid(buf, W, H, fx / float(W), fy / float(H), nw, nh, G)
+                s = _pc_sim(cur, ref_rgb)
+                if s > best_sim:
+                    best_sim, best_x, best_y = s, fx, fy
+    return best_sim, best_x / float(W), best_y / float(H)
+
+def _pc_crop_png_b64(buf, W, H, nx, ny, nw=0.09, nh=0.07, tw=48, th=48):
+    try:
+        m = float(min(W, H))
+        half_x = max(6.0, max(0.03, min(0.45, float(nw))) * m * 0.5)
+        half_y = max(6.0, max(0.03, min(0.45, float(nh))) * m * 0.5)
+        cx = max(half_x, min(W - 1 - half_x, max(0.0, min(1.0, float(nx))) * W))
+        cy = max(half_y, min(H - 1 - half_y, max(0.0, min(1.0, float(ny))) * H))
+        x0, y0 = cx - half_x, cy - half_y
+        sx, sy = (2.0 * half_x) / max(1, tw - 1), (2.0 * half_y) / max(1, th - 1)
+        xs = [max(0, min(W - 1, int(round(x0 + i * sx)))) for i in range(tw)]
+        ys = [max(0, min(H - 1, int(round(y0 + j * sy)))) for j in range(th)]
+        raw_rows = bytearray()
+        for y in ys:
+            raw_rows.append(0)
+            row = y * W * 4
+            for x in xs:
+                o = row + x * 4
+                raw_rows.extend((buf[o + 2], buf[o + 1], buf[o]))
+        def _ch(tag, data):
+            return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+        png = (b"\x89PNG\r\n\x1a\n"
+               + _ch(b"IHDR", struct.pack(">IIBBBBB", tw, th, 8, 2, 0, 0, 0))
+               + _ch(b"IDAT", zlib.compress(bytes(raw_rows), 6))
+               + _ch(b"IEND", b""))
+        return base64.b64encode(png).decode("ascii")
+    except Exception:
+        return ""
+
+class PcMacroEngine:
+    """Bộ chạy Tự động click & CloudBlueClick 24/7 ngay trên Windows VPS."""
+    def __init__(self, io, log=None):
+        self.io = io
+        self.log = log or (lambda m: None)
+        self.lock = threading.Lock()
+        self.job = None
+
+    def _grab(self):
+        w, h = self.io.screen()
+        if w < 16 or h < 16:
+            return None
+        g = self.io.grabber()
+        try:
+            buf, _ = g.grab()
+            if not buf or len(buf) < w * h * 4:
+                return None
+            return w, h, bytes(buf)
+        finally:
+            try: g.close()
+            except Exception: pass
+
+    def _click(self, nx, ny, hold=0.05):
+        nx = max(0.0, min(1.0, float(nx)))
+        ny = max(0.0, min(1.0, float(ny)))
+        self.io.move(int(round(nx * 65535)), int(round(ny * 65535)))
+        self.io.button(0, True)
+        time.sleep(max(0.02, min(0.5, float(hold))))
+        self.io.button(0, False)
+
+    def _swipe(self, x1, y1, x2, y2, dur=0.22):
+        x1, y1 = max(0.0, min(1.0, float(x1))), max(0.0, min(1.0, float(y1)))
+        x2, y2 = max(0.0, min(1.0, float(x2))), max(0.0, min(1.0, float(y2)))
+        steps = max(4, min(20, int(dur * 45)))
+        self.io.move(int(round(x1 * 65535)), int(round(y1 * 65535)))
+        self.io.button(0, True)
+        for i in range(1, steps + 1):
+            u = i / float(steps)
+            self.io.move(int(round((x1 + (x2 - x1) * u) * 65535)), int(round((y1 + (y2 - y1) * u) * 65535)))
+            time.sleep(max(0.008, dur / steps))
+        self.io.button(0, False)
+
+    @staticmethod
+    def _compile(ev):
+        steps = []
+        down = None
+        last_t = 0
+        for e in (ev or []):
+            if not isinstance(e, dict):
+                continue
+            k = e.get("k")
+            t = int(e.get("t", 0) or 0)
+            dt = max(0, min(60000, t - last_t)) / 1000.0
+            last_t = t
+            if k == "tap":
+                steps.append(("wait", dt))
+                steps.append(("tap", float(e.get("x", 0.5)), float(e.get("y", 0.5)), 0.05))
+                continue
+            if k == "swipe":
+                steps.append(("wait", dt))
+                steps.append(("swipe", float(e.get("x1", 0.5)), float(e.get("y1", 0.5)), float(e.get("x2", 0.5)), float(e.get("y2", 0.5)), max(0.12, int(e.get("dur", 220)) / 1000.0)))
+                continue
+            if k == "text" and e.get("text"):
+                steps.append(("wait", dt))
+                steps.append(("text", str(e["text"])[:500]))
+                continue
+            if k == "t":
+                a = int(e.get("a", 0))
+                x, y = float(e.get("x", 0.5)), float(e.get("y", 0.5))
+                if a == 0:
+                    steps.append(("wait", dt))
+                    down = (x, y, t)
+                elif a in (1, 3) and down is not None:
+                    sx, sy, st = down
+                    down = None
+                    dist = ((x - sx) ** 2 + (y - sy) ** 2) ** 0.5
+                    dur = max(0.05, min(3.0, (t - st) / 1000.0))
+                    if dist < 0.025:
+                        steps.append(("tap", sx, sy, min(0.5, dur)))
+                    else:
+                        steps.append(("swipe", sx, sy, x, y, max(0.15, dur)))
+        return steps
+
+    def _sleep(self, job, sec):
+        end = time.monotonic() + max(0.0, float(sec))
+        while not job["stop"]:
+            while job.get("paused") and not job["stop"]:
+                time.sleep(0.1)
+                end += 0.1
+            rem = end - time.monotonic()
+            if rem <= 0:
+                return True
+            time.sleep(min(0.15, rem))
+        return False
+
+    def _run_steps(self, job, steps, spd=1.0):
+        spd = max(0.25, min(5.0, float(spd or 1.0)))
+        for st in steps:
+            if job["stop"]:
+                return False
+            op = st[0]
+            if op == "wait":
+                if not self._sleep(job, st[1] / spd):
+                    return False
+            elif op == "tap":
+                sw, sh = self.io.screen()
+                mx, my = _pc_map_xy(st[1], st[2], job.get("src_ar", 0.0), sw, sh)
+                self._click(mx, my, st[3])
+            elif op == "swipe":
+                sw, sh = self.io.screen()
+                x1, y1 = _pc_map_xy(st[1], st[2], job.get("src_ar", 0.0), sw, sh)
+                x2, y2 = _pc_map_xy(st[3], st[4], job.get("src_ar", 0.0), sw, sh)
+                self._swipe(x1, y1, x2, y2, st[5])
+            elif op == "text":
+                self.io.text(st[1])
+        return True
+
+    def _run_macro_worker(self, job, steps, cfg):
+        mode = str(cfg.get("mode") or "count")
+        cnt = max(1, min(99999, int(cfg.get("cnt", 10) or 10)))
+        mins = max(0.1, min(1440.0, float(cfg.get("mins", 5) or 5)))
+        gap = max(0.0, min(3600.0, float(cfg.get("gap", 0.5) or 0.5)))
+        spd = max(0.25, min(5.0, float(cfg.get("spd", 1.0) or 1.0)))
+        t0 = time.monotonic()
+        try:
+            while not job["stop"]:
+                if mode == "count" and job["loop"] >= cnt:
+                    break
+                if mode == "time" and (time.monotonic() - t0) >= mins * 60.0:
+                    break
+                job["loop"] += 1
+                if not self._run_steps(job, steps, spd):
+                    break
+                if mode == "count" and job["loop"] >= cnt:
+                    break
+                if not self._sleep(job, gap):
+                    break
+        except Exception as e:
+            self.log("macro err: %r" % (e,))
+        finally:
+            job["running"] = False
+
+    def _run_watch_worker(self, job, rules, macros_map, cfg):
+        mode = str(cfg.get("mode") or "forever")
+        cnt = max(1, min(99999, int(cfg.get("cnt", 50) or 50)))
+        mins = max(0.1, min(1440.0, float(cfg.get("mins", 30) or 30)))
+        interval = max(0.3, min(60.0, float(cfg.get("interval", 1.2) or 1.2)))
+        miss_act = str(cfg.get("miss_act") or "")
+        miss_after = max(1, min(60, int(cfg.get("miss_after", 3) or 3)))
+        prev = {}
+        t0 = time.monotonic()
+        miss_streak = 0
+        try:
+            while not job["stop"]:
+                while job.get("paused") and not job["stop"]:
+                    time.sleep(0.15)
+                if job["stop"]:
+                    break
+                if mode == "count" and job["loop"] >= cnt:
+                    break
+                if mode == "time" and (time.monotonic() - t0) >= mins * 60.0:
+                    break
+                fr = self._grab()
+                if fr:
+                    W, H, buf = fr
+                    matched = False
+                    for r in rules:
+                        if job["stop"]:
+                            break
+                        if not r.get("on", True):
+                            continue
+                        rid = str(r.get("id") or "")
+                        nx, ny = float(r.get("x", 0.5)), float(r.get("y", 0.5))
+                        nw, nh = float(r.get("nw", 0.07) or 0.07), float(r.get("nh", 0.07) or 0.07)
+                        sar = float(r.get("src_ar", 0.0) or 0.0)
+                        cond = str(r.get("cond") or "match")
+                        zone = str(r.get("zone") or "near")
+                        sim_thr = max(40.0, min(99.0, float(r.get("sim", 78) or 78)))
+                        rgb = r.get("rgb") or []
+                        G = 10 if len(rgb) == 300 else (7 if len(rgb) == 147 else 10)
+                        sim, fx, fy = _pc_find_tpl(buf, W, H, rgb, nx, ny, nw, nh, G=G, zone=zone, src_ar=sar)
+                        hit = False
+                        if cond == "match":
+                            hit = sim >= sim_thr
+                        elif cond == "absent":
+                            hit = sim < max(30.0, sim_thr - 8.0)
+                        elif cond == "change":
+                            cur_g, _ = _pc_sample_grid(buf, W, H, fx, fy, nw, nh, G=G)
+                            if rid in prev and _pc_sim(cur_g, prev[rid]) < 85.0:
+                                hit = True
+                            prev[rid] = cur_g
+                        if hit:
+                            matched = True
+                            miss_streak = 0
+                            job["loop"] += 1
+                            act = str(r.get("act") or "tap_found")
+                            if act == "tap_found":
+                                self._click(fx, fy)
+                            elif act == "tap_xy":
+                                cxy = r.get("click_xy") or [nx, ny]
+                                tx, ty = _pc_map_xy(float(cxy[0]), float(cxy[1]), sar, W, H)
+                                self._click(tx, ty)
+                            elif act == "tap":
+                                tx, ty = _pc_map_xy(nx, ny, sar, W, H)
+                                self._click(tx, ty)
+                            elif act == "scroll":
+                                self._swipe(0.5, 0.72, 0.5, 0.28, 0.28)
+                            elif act.startswith("macro:"):
+                                m_obj = macros_map.get(act[6:])
+                                if m_obj:
+                                    steps = self._compile(m_obj.get("ev") or [])
+                                    if steps:
+                                        self._run_steps(job, steps, 1.0)
+                            break
+                    if not matched:
+                        miss_streak += 1
+                        if miss_act.startswith("macro:") and miss_streak >= miss_after:
+                            miss_streak = 0
+                            m_obj = macros_map.get(miss_act[6:])
+                            if m_obj:
+                                steps = self._compile(m_obj.get("ev") or [])
+                                if steps:
+                                    self._run_steps(job, steps, 1.0)
+                if not self._sleep(job, interval):
+                    break
+        except Exception as e:
+            self.log("watch err: %r" % (e,))
+        finally:
+            job["running"] = False
+
+    def stop(self):
+        with self.lock:
+            j = self.job
+            if j:
+                j["stop"] = True
+                j["running"] = False
+
+    def status(self):
+        with self.lock:
+            j = self.job
+            running = bool(j and j.get("running") and not j.get("stop"))
+            return {
+                "ok": True,
+                "running": running,
+                "kind": j.get("kind", "macro") if running else "",
+                "name": j.get("name", "") if running else "",
+                "loop": j.get("loop", 0) if running else 0,
+                "paused": bool(j.get("paused")) if running else False,
+            }
+
+    def handle(self, req):
+        if not isinstance(req, dict):
+            return {"ok": False, "err": "BAD_REQ"}
+        rid = req.get("_req")
+        act = str(req.get("do") or "status")
+        res = {"ok": False, "err": "UNKNOWN"}
+        if act == "status":
+            res = self.status()
+        elif act == "sample":
+            fr = self._grab()
+            if not fr:
+                res = {"ok": False, "err": "NO_SCREEN"}
+            else:
+                W, H, buf = fr
+                nx = max(0.0, min(1.0, float(req.get("x", 0.5))))
+                ny = max(0.0, min(1.0, float(req.get("y", 0.5))))
+                nw = max(0.03, min(0.35, float(req.get("nw", 0.07) or 0.07)))
+                nh = max(0.03, min(0.35, float(req.get("nh", 0.07) or 0.07)))
+                rgb, avg = _pc_sample_grid(buf, W, H, nx, ny, nw, nh, G=10)
+                thumb = _pc_crop_png_b64(buf, W, H, nx, ny, nw, nh, tw=48, th=48)
+                res = {"ok": True, "rgb": rgb, "avg": avg, "g": 10, "nw": nw, "nh": nh, "w": W, "h": H,
+                       "src_ar": round(float(W) / float(H), 4) if H > 0 else 1.7778, "thumb": thumb}
+        elif act == "test_rule":
+            fr = self._grab()
+            if not fr:
+                res = {"ok": False, "err": "NO_SCREEN"}
+            else:
+                W, H, buf = fr
+                r = req.get("rule") or {}
+                nx, ny = float(r.get("x", 0.5)), float(r.get("y", 0.5))
+                nw, nh = float(r.get("nw", 0.07) or 0.07), float(r.get("nh", 0.07) or 0.07)
+                sar = float(r.get("src_ar", 0.0) or 0.0)
+                cond = str(r.get("cond") or "match")
+                zone = str(r.get("zone") or "near")
+                sim_thr = max(40.0, min(99.0, float(r.get("sim", 78) or 78)))
+                rgb = r.get("rgb") or []
+                G = 10 if len(rgb) == 300 else (7 if len(rgb) == 147 else 10)
+                sim, fx, fy = _pc_find_tpl(buf, W, H, rgb, nx, ny, nw, nh, G=G, zone=zone, src_ar=sar)
+                hit = (sim >= sim_thr) if cond == "match" else ((sim < max(30.0, sim_thr - 8.0)) if cond == "absent" else True)
+                res = {"ok": True, "hit": bool(hit), "sim": round(sim, 1), "fx": round(fx, 4), "fy": round(fy, 4), "w": W, "h": H}
+        elif act == "stop":
+            self.stop()
+            res = {"ok": True, "running": False}
+        elif act in ("pause", "resume"):
+            with self.lock:
+                if self.job and self.job.get("running"):
+                    self.job["paused"] = (act == "pause")
+            res = self.status()
+        elif act == "start":
+            steps = self._compile(req.get("ev") or [])
+            if not steps:
+                res = {"ok": False, "err": "EMPTY"}
+            else:
+                self.stop()
+                sw, sh = self.io.screen()
+                sar = float(req.get("src_ar", 0.0) or 0.0) or (round(float(sw) / float(sh), 4) if sh > 0 else 0.0)
+                job = {"running": True, "stop": False, "paused": False, "loop": 0, "kind": "macro",
+                       "name": str(req.get("name") or "Kịch bản")[:40], "src_ar": sar}
+                with self.lock:
+                    self.job = job
+                threading.Thread(target=self._run_macro_worker, args=(job, steps, req.get("cfg") or {}), daemon=True).start()
+                res = {"ok": True, "running": True, "name": job["name"]}
+        elif act == "watch_start":
+            rules = [r for r in (req.get("rules") or []) if isinstance(r, dict) and r.get("on", True)]
+            if not rules:
+                res = {"ok": False, "err": "NO_RULES"}
+            else:
+                self.stop()
+                macros_map = {str(m.get("id")): m for m in (req.get("macros") or []) if isinstance(m, dict) and m.get("id")}
+                job = {"running": True, "stop": False, "paused": False, "loop": 0, "kind": "watch",
+                       "name": f"CloudBlueClick ({len(rules)} hình)"}
+                with self.lock:
+                    self.job = job
+                threading.Thread(target=self._run_watch_worker, args=(job, rules, macros_map, req.get("cfg") or {}), daemon=True).start()
+                res = {"ok": True, "running": True, "name": job["name"]}
+        if rid is not None:
+            res["_req"] = rid
+        return res
+
     def __init__(self, ident_fn, rpc, io, ff_fn, log=None, cafile=None, caps=None):
         self.ident_fn, self.rpc, self.io, self.ff_fn, self.cafile = ident_fn, rpc, io, ff_fn, cafile
         self.log = log or (lambda m: None)
@@ -1334,6 +1816,7 @@ class Remote:
         self.sess = None; self.conn = None; self.stop = False; self.node = None; self.t_where = 0.0; self.fails = 0; self.state = "khoi dong"
         self.sleep = time.sleep; self.prep_lock = threading.Lock()
         self.ncpu = os.cpu_count() or 1                               # 26.11a: số nhân → kiểu nén CPU + khung/giây mặc định
+        self.macro = PcMacroEngine(self.io, self.log)
 
     # ---------- chuẩn bị bộ quay ----------
     def prepare(self):
@@ -1418,11 +1901,22 @@ class Remote:
                 if t == R_START: self._start(conn, p)
                 elif t == R_STOP: self._stop()
                 elif t == S_ERROR: raise Refused("BUSY", "may chu dong ket noi")
+                elif t == C_MACRO: self._on_macro(conn, p)
                 elif self.sess is not None: self.sess.handle(t, p)
         finally:
             alive[0] = False; self.conn = None
             self._stop()
             conn.close()
+
+    def _on_macro(self, conn, p):
+        def job():
+            try:
+                req = json.loads(p.decode("utf-8"))
+                res = self.macro.handle(req)
+                conn.send(S_MACRO, json.dumps(res, ensure_ascii=False).encode("utf-8"))
+            except Exception as e:
+                self.log("macro handle err: %r" % (e,))
+        threading.Thread(target=job, daemon=True).start()
 
     def _start(self, conn, p):
         try: req = json.loads(p.decode("utf-8"))
