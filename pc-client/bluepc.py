@@ -3976,6 +3976,12 @@ class OrderDlg(Dlg):
         disc = price0 - price; price = price - bu
         if not s["free"] and (disc > 0 or bu > 0):
             self.calc.config(text=self.calc.cget("text") + (f"  ·  🏷️ −{vnd(disc)}" if disc > 0 else "") + (f"  ·  💎 −{blue_n(bu)} Blue" if bu > 0 else ""))
+        if not hasattr(self, "_ar_var"):
+            tk = self.app.tk; self._ar_var = tk.BooleanVar(value=False)
+            def _chk_ar():
+                if self._ar_var.get() and num(self.prof.get("balance")) <= 0:
+                    self._ar_var.set(False); self.err.config(text="Cần nạp tiền sẵn vào ví để bật Tự động gia hạn.", fg=BAD)
+            tk.Checkbutton(self.foot, text="🔄 Tự động gia hạn (cần nạp tiền sẵn trong ví)", variable=self._ar_var, command=_chk_ar, bg=CARD, fg=TXT, selectcolor=BG, activebackground=CARD, activeforeground=TXT, font=self.app.f_s).pack(anchor="w", padx=16, pady=(2, 0))
         self.total.config(text="—" if bad else vnd(price))
         low = (s["ram"] < 4 or s["cpu"] < 4) and cur is None and not s["free"]     # gói đã ghi rõ công dụng → chỉ nhắc khi tự chỉnh
         warn = "" if bad else ("Số dư không đủ — cần nạp thêm " + vnd(price - bal) + "." if price > bal
@@ -4008,7 +4014,11 @@ class OrderDlg(Dlg):
         if s["free"]: args["p_free"] = True
         if code: args["p_promo"] = code
         if bu > 0: args["p_blue"] = True
+        ar_on = bool(getattr(self, "_ar_var", None) and self._ar_var.get()) and not s["free"]
         def done(_r):
+            if ar_on:
+                try: self.app.auth.rpc("auto_renew_set", {"p_kind": "cp", "p_target": "__latest__", "p_enabled": True, "p_days": s["days"]})
+                except Exception: pass
             notify_admin(f"📱 <b>Đơn ĐT đám mây mới{' (MIỄN PHÍ)' if s['free'] else ''}</b> — app PC\n{s['qty']} máy × Android {s['android']} · "
                          f"{s['ram']}GB / {s['cpu']} nhân / {s['days']} ngày / {s['res']} / {s['fps']} FPS\nGiá: {vnd(price)}"
                          + (f" (mã {code})" if code else "") + (f" · 💎 {blue_n(bu)} Blue" if bu > 0 else "") + f"\n{self.app.auth.email}", self.app.auth)
@@ -4752,6 +4762,11 @@ class VpsBuyDlg(Dlg):
         self.tot_l = self.label(left, "", ("Segoe UI", 17, "bold"), MONEY); self.tot_l.pack(fill="x")
         self.calc_l = self.label(left, "", app.f_s, DIM); self.calc_l.pack(fill="x")
         self.go = app.btn(top, L("Mua ngay", "Buy now"), self.buy, padx=20, pady=10); self.go.pack(side="right", padx=(10, 0))
+        self._ar_var = tk.BooleanVar(value=False)
+        def _chk_ar_pc():
+            if self._ar_var.get() and num(self.prof.get("balance")) <= 0:
+                self._ar_var.set(False); self.err.config(text=L("Cần nạp tiền sẵn vào ví để bật Tự động gia hạn.", "Top up wallet first to enable Auto-renew."), fg=BAD)
+        tk.Checkbutton(ft_, text="🔄 " + L("Tự động gia hạn (cần nạp tiền sẵn trong ví)", "Auto-renew (requires wallet balance)"), variable=self._ar_var, command=_chk_ar_pc, bg=CARD, fg=TXT, selectcolor=BG, activebackground=CARD, activeforeground=TXT, font=app.f_s).pack(anchor="w", padx=16, pady=(4, 0))
         self.err = fitwrap(self.label(ft_, "", app.f_s, BAD, wraplength=580)); self.err.pack(fill="x", padx=16, pady=(2, 10))
         self.upd()
 
@@ -4821,8 +4836,13 @@ class VpsBuyDlg(Dlg):
         self.go.config(state="disabled", text=L("Đang xử lý…", "Working…"))
         args = {"p_product": prod["id"], "p_days": self.days, "p_os": self.os}
         if code: args["p_promo"] = code
+        ar_on = bool(getattr(self, "_ar_var", None) and self._ar_var.get())
         def done(res):
-            res = res or {}; VPS["t"] = 0; self.app.refresh()
+            res = res or {}
+            if ar_on:
+                try: self.app.auth.rpc("auto_renew_set", {"p_kind": "pc", "p_target": str(res.get("pc") or "__latest__"), "p_enabled": True, "p_days": self.days})
+                except Exception: pass
+            VPS["t"] = 0; self.app.refresh()
             if res.get("state") == "active":
                 msg = ((L(f"Đã giao máy {res.get('name')} — máy đang tự cài Linux CachyOS (30–60 phút). Theo dõi ở mục VPS GPU của bạn.", "Machine assigned — installing Linux CachyOS (30–60 min).")
                         if vps_lin(self.os) else L(f"Đã giao máy {res.get('name')} — máy đang tự cài Windows (~20 phút). Theo dõi ở mục VPS GPU của bạn.", "Machine assigned — installing Windows (~20 min)."))
@@ -5427,6 +5447,11 @@ class VmBuyDlg(Dlg):
         self.tot_l = self.label(left, "", ("Segoe UI", 17, "bold"), MONEY); self.tot_l.pack(fill="x")
         self.calc_l = self.label(left, "", app.f_s, DIM); self.calc_l.pack(fill="x")
         self.go = app.btn(top, L("Thuê ngay", "Rent now"), self.buy, padx=20, pady=10); self.go.pack(side="right", padx=(10, 0))
+        self._ar_var = tk.BooleanVar(value=False)
+        def _chk_ar_vm():
+            if self._ar_var.get() and num(self.prof.get("balance")) <= 0:
+                self._ar_var.set(False); self.err.config(text=L("Cần nạp tiền sẵn vào ví để bật Tự động gia hạn.", "Top up wallet first to enable Auto-renew."), fg=BAD)
+        tk.Checkbutton(ft_, text="🔄 " + L("Tự động gia hạn (cần nạp tiền sẵn trong ví)", "Auto-renew (requires wallet balance)"), variable=self._ar_var, command=_chk_ar_vm, bg=CARD, fg=TXT, selectcolor=BG, activebackground=CARD, activeforeground=TXT, font=app.f_s).pack(anchor="w", padx=16, pady=(4, 0))
         self.err = fitwrap(self.label(ft_, "", app.f_s, BAD, wraplength=600)); self.err.pack(fill="x", padx=16, pady=(2, 10))
         self.upd()
 
@@ -5620,8 +5645,12 @@ class VmBuyDlg(Dlg):
             fn, args = "vm_buy", {"p_plan": b["plan"], "p_image": b["image"], "p_days": b["days"]}
             if b["disk"] > int(num(p.get("disk_gb"))): args["p_disk_gb"] = b["disk"]
         if code: args["p_promo"] = code
+        ar_on = bool(getattr(self, "_ar_var", None) and self._ar_var.get())
         def done(res):
             res = res if isinstance(res, dict) else {}
+            if ar_on:
+                try: self.app.auth.rpc("auto_renew_set", {"p_kind": "vm", "p_target": str(res.get("id") or "__latest__"), "p_enabled": True, "p_days": b["days"]})
+                except Exception: pass
             self.app.refresh()
             mb.showinfo("CloudBlue", L(f"Đã thuê VPS-{int(num(res.get('id')))} — máy chủ đang tạo (thường 3–10 phút). Xem ở ⚡ VPS NVMe của bạn.",
                                        f"VPS-{int(num(res.get('id')))} rented — it is being created (3–10 min)."), parent=self.app.root)

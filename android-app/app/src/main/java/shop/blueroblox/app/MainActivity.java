@@ -2007,6 +2007,21 @@ public class MainActivity extends Activity {
         sr.addView(st, Ui.weight(1));
         buy.setMinWidth(Ui.dp(124));
         sr.addView(buy, Ui.wrap());
+        android.widget.Switch arSw = new android.widget.Switch(this);
+        arSw.setText(Ui.L("🔄 Tự động gia hạn (cần nạp tiền sẵn trong ví)", "🔄 Auto-renew (requires wallet balance)"));
+        arSw.setTextColor(Ui.FG);
+        arSw.setTextSize(12.5f);
+        arSw.setChecked(rentAutoRenew);
+        arSw.setOnCheckedChangeListener((b, on) -> {
+            if (on && prof.optDouble("balance", 0) <= 0) {
+                b.setChecked(false);
+                rentAutoRenew = false;
+                Ui.toast(this, Ui.L("Bạn cần nạp tiền sẵn vào ví để bật Tự động gia hạn.", "Top up wallet balance first to enable Auto-renew."));
+                return;
+            }
+            rentAutoRenew = on;
+        });
+        sum.addView(arSw, Ui.fill());
         sum.addView(sr, Ui.fill());
 
         final ScrollView[] svr = new ScrollView[1];
@@ -2126,6 +2141,8 @@ public class MainActivity extends Activity {
         return c;
     }
 
+    private boolean rentAutoRenew = false;
+
     private void order(Button buy, String code, boolean blue, Promo pr) {
         buy.setEnabled(false);
         Api.bg(() -> {
@@ -2137,8 +2154,12 @@ public class MainActivity extends Activity {
             try { return Api.rpc("cloudphone_order_custom", a); }
             catch (Exception e) { String m = String.valueOf(e.getMessage()); if (pr != null && m.contains("PROMO_")) Api.ui(() -> pr.fail(m)); throw e; }
         }, r -> {
+            if (rentAutoRenew && !sFree) {
+                final int arDays = sDays;
+                Api.bg(() -> Api.rpc("auto_renew_set", new JSONObject().put("p_kind", "cp").put("p_target", "__latest__").put("p_enabled", true).put("p_days", arDays)), x -> {}, e -> {});
+            }
             Ui.toast(this, Ui.L("Đã đặt máy! Máy đang khởi tạo, khoảng 2–3 phút.", "Ordered! Your phone is being created (2–3 min)."));
-            bluePayRent = false; rentPromo = "";
+            bluePayRent = false; rentAutoRenew = false; rentPromo = "";
             Blue.at = 0; Offers.at = 0;
             show(0);
             refresh();

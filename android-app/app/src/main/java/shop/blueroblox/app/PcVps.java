@@ -1087,6 +1087,21 @@ final class PcVps {
         sr.addView(st, Ui.weight(1));
         buy.setMinWidth(Ui.dp(124));
         sr.addView(buy, Ui.wrap());
+        android.widget.Switch arSw = new android.widget.Switch(a);
+        arSw.setText(Ui.L("🔄 Tự động gia hạn (cần nạp tiền sẵn trong ví)", "🔄 Auto-renew (requires wallet balance)"));
+        arSw.setTextColor(Ui.FG);
+        arSw.setTextSize(12.5f);
+        arSw.setChecked(tAutoRenew);
+        arSw.setOnCheckedChangeListener((b, on) -> {
+            if (on && a.prof.optDouble("balance", 0) <= 0) {
+                b.setChecked(false);
+                tAutoRenew = false;
+                Ui.toast(a, Ui.L("Bạn cần nạp tiền sẵn vào ví để bật Tự động gia hạn.", "Top up wallet balance first to enable Auto-renew."));
+                return;
+            }
+            tAutoRenew = on;
+        });
+        sum.addView(arSw, Ui.fill());
         sum.addView(sr, Ui.fill());
         buy.setOnClickListener(v -> {
             if (!maint(a).isEmpty()) { Ui.toast(a, maint(a)); return; }               // 21/11f · bảo trì riêng VPS GPU → không mua mới
@@ -1126,6 +1141,8 @@ final class PcVps {
         return sum;
     }
 
+    private static boolean tAutoRenew = false;
+
     private static void place(MainActivity a, Button buy, String code) {
         if (prod == null) return;
         buy.setEnabled(false);
@@ -1143,6 +1160,11 @@ final class PcVps {
                             : Ui.L("🎉 Đã giao máy " + res.optString("name") + " — máy đang tự cài Windows (~20 phút), xem ở đầu trang.", "🎉 Machine assigned — installing Windows (~20 min)."))
                             : Ui.L("🎉 Đã giao máy " + res.optString("name") + " — bấm ▶ Điều khiển ở đầu trang.", "🎉 Your machine is ready — tap ▶ Control at the top."))
                     : Ui.L("⏳ Đã nhận đơn — có máy là tự giao + cài Windows, không cần nhắn shop.", "⏳ Order received — delivered automatically."));
+            if (tAutoRenew) {
+                final String arTarget = res.optString("pc", "").isEmpty() ? "__latest__" : res.optString("pc");
+                Api.bg(() -> Api.rpc("auto_renew_set", new JSONObject().put("p_kind", "pc").put("p_target", arTarget).put("p_enabled", true).put("p_days", dd)), x -> {}, e -> {});
+                tAutoRenew = false;
+            }
             tCode = ""; mineAt = 0; infoAt = 0;
             a.refresh();
             a.vpsChanged();

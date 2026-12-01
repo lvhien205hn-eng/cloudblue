@@ -1824,7 +1824,17 @@ MUMU_PERF = {} if CONF.get("MUMU_PERF", "1") == "0" else {
     "app_keptlive": "false", "dynamic_adjust_frame_rate": "false", "force_discrete_graphics": "true", "vertical_sync": "false", "prevent_sleep": "true",
     # root_permission = "Enable root" (Developer options) của MuMu: BẬT cho mọi máy — máy nào bật lại (start / ramfix / khoidonglai /
     # perfset lúc tắt) là có root (09/11: nhiều máy bấm "Root máy" không ăn vì MuMu chỉ cho ghi lúc máy TẮT).
-    "root_permission": "true"}
+    "root_permission": "true",
+    # 02/12 · CHỐNG VỠ ẢNH / RÁC MÀU GPU TRONG MUMU (máy 12GB / 16GB chạy nhiều tab Roblox trên RTX):
+    # Chuyển từ Vulkan sang DirectX + tắt ASTC texture cache + bật tối ưu bộ nhớ GPU (chỉ ghi những khoá bản MuMu có hỗ trợ).
+    **({} if CONF.get("MUMU_FIX_GPU", "1") == "0" else {
+        "renderer_mode": CONF.get("MUMU_RENDERER", "directx"),
+        "graphics_render_mode": CONF.get("MUMU_RENDERER", "directx"),
+        "enable_astc_texture": "false",
+        "astc_texture": "false",
+        "gpu_memory_optimization": "true",
+        "graphics_memory_optimization": "true",
+    })}
 # ---------- 18/11 → 19/11: BỘ NHỚ MÁY KHÁCH THEO CẤU HÌNH ----------
 # Khách báo máy chỉ còn 3GB. MuMu: máy mẫu tpl_a12 / tpl_a15 tạo ở "chế độ ổ nhỏ" (mini_disk) → máy nhân bản ra đều vậy: /data là ext4
 # 2,9GB nằm trên phân vùng đã lớn sẵn (sdc3: 128GB Android 12 · 931GB Android 15). Chỉ tắt mini_disk rồi khởi động lại KHÔNG nới (thử

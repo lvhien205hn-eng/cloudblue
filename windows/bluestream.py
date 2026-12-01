@@ -4944,6 +4944,8 @@ def _noise_txt(v):
 
 GFX_CHECK = (C.get("GFX_CHECK") or "1").strip() != "0"   # 28/11b: tự canh màn thật bị vẽ hỏng trong phiên khách (GFX_CHECK=0: tắt)
 GFX_BAD = float(C.get("GFX_BAD") or 0.30)                  # ngưỡng độ nhiễu để NHẮC khách (cao hơn NOISE_BAD cho chắc — không nhắc nhầm)
+GFX_SEVERE = float(C.get("GFX_SEVERE") or 0.42)            # 02/12: nhiễu rác GPU nặng (kẻ sọc vỡ màu cả khi game đang chạy/nhấp nháy)
+GFX_AUTO_HEAL = (C.get("GFX_AUTO_HEAL") or "1").strip() != "0"
 GFX_FIRST_S = 6.0                                          # mở máy xong chờ chừng này giây (màn kịp vẽ) rồi mới đo lần đầu
 GFX_EVERY_S = float(C.get("GFX_EVERY_S") or 180)           # đo lại mỗi chừng này giây khi khách còn mở máy
 
@@ -4973,7 +4975,9 @@ def gfx_probe(serial, pause=3.0):
     time.sleep(pause)
     b = _raw_shot(serial); v2 = noise_score(*b) if b else None
     if v2 is None or v2 < GFX_BAD: return False, v2
-    return _same_frac(a, b) >= 0.8, min(v1, v2)
+    # 02/12: rác GPU nặng (v1 >= GFX_SEVERE và v2 >= GFX_SEVERE) → bắt luôn cả khi game đang chuyển động/nhấp nháy
+    if v1 >= GFX_SEVERE and v2 >= GFX_SEVERE: return True, min(v1, v2)
+    return _same_frac(a, b) >= 0.75, min(v1, v2)
 
 
 def _ffrun(args, timeout=60):

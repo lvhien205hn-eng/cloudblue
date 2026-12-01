@@ -306,8 +306,6 @@ final class VmNvme {
                 !("inst".equals(code) || "exp".equals(code) || "cfg".equals(code) || "warn".equals(code)) && mt.isEmpty(), (Runnable) () -> upgrade(a, v)});
         rows.add(new Object[]{"💿 " + Ui.L("Cài lại / đổi Windows", "Reinstall / switch Windows") + " (" + v.optInt("left") + ")",
                 !("inst".equals(code) || "exp".equals(code)) && v.optInt("left") > 0 && mt.isEmpty(), (Runnable) () -> reinstall(a, v)});
-        rows.add(new Object[]{"👥 " + Ui.L("Chia sẻ / chuyển nhượng", "Share / transfer"),
-                !("exp".equals(code) || v.optString("pc", "").isEmpty()), (Runnable) () -> a.openVpsShareSheet(v.optString("pc", ""), name(v))});
         rows.add(new Object[]{"✏️ " + Ui.L("Đổi tên VPS", "Rename VPS"), true, (Runnable) () -> rename(a, v)});
         for (Object[] r : rows) {
             Button b = Ui.button(a, (String) r[0], Ui.GHOST);
@@ -1003,6 +1001,21 @@ final class VmNvme {
         sr.addView(st, Ui.weight(1));
         buy.setMinWidth(Ui.dp(120));
         sr.addView(buy, Ui.wrap());
+        android.widget.Switch arSw = new android.widget.Switch(a);
+        arSw.setText(Ui.L("🔄 Tự động gia hạn (cần nạp tiền sẵn trong ví)", "🔄 Auto-renew (requires wallet balance)"));
+        arSw.setTextColor(Ui.FG);
+        arSw.setTextSize(12.5f);
+        arSw.setChecked(bAutoRenew);
+        arSw.setOnCheckedChangeListener((b, on) -> {
+            if (on && a.prof.optDouble("balance", 0) <= 0) {
+                b.setChecked(false);
+                bAutoRenew = false;
+                Ui.toast(a, Ui.L("Bạn cần nạp tiền sẵn vào ví để bật Tự động gia hạn.", "Top up wallet balance first to enable Auto-renew."));
+                return;
+            }
+            bAutoRenew = on;
+        });
+        sum.addView(arSw, Ui.fill());
         sum.addView(sr, Ui.fill());
         buy.setOnClickListener(v -> pay(a, buy));
         return sum;
@@ -1041,6 +1054,8 @@ final class VmNvme {
         }, m -> { buy.setEnabled(true); Ui.toast(a, err(m)); });
     }
 
+    private static boolean bAutoRenew = false;
+
     private static void place(MainActivity a, Button buy, String code, JSONObject p) {
         buy.setEnabled(false);
         final boolean cust = bCust;
@@ -1058,6 +1073,12 @@ final class VmNvme {
             JSONObject o = r instanceof JSONObject ? (JSONObject) r : new JSONObject();
             Ui.toast(a, Ui.L("🎉 Đã thuê VPS-" + o.optLong("id") + " — máy chủ đang tạo (thường 3–10 phút). Xem ở ⚡ VPS NVMe của bạn.",
                     "🎉 VPS-" + o.optLong("id") + " rented — it is being created (3–10 min)."));
+            if (bAutoRenew) {
+                final String arTarget = o.optLong("id", 0) > 0 ? String.valueOf(o.optLong("id")) : "__latest__";
+                final int arDays = bDays > 0 ? bDays : 30;
+                Api.bg(() -> Api.rpc("auto_renew_set", new JSONObject().put("p_kind", "vm").put("p_target", arTarget).put("p_enabled", true).put("p_days", arDays)), x -> {}, e -> {});
+                bAutoRenew = false;
+            }
             bPromo = ""; mineAt = 0; infoAt = 0;
             loadMine(a, a::vmMineChanged);
             a.refresh();

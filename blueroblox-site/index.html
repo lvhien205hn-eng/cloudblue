@@ -2830,6 +2830,19 @@ html[data-theme=dark] .hero.m3h h1 em{background:linear-gradient(180deg,#f5fbff 
 html[data-theme] .m3-sh h2::after,html[data-theme] #cat-title::after{background:var(--grad);box-shadow:0 0 12px var(--gl)}
 html[data-theme] .lwh-chips span.lk{background:linear-gradient(135deg,rgba(0,194,255,.24),rgba(11,95,255,.2));border-color:rgba(167,243,255,.55);color:#eafcff}
 </style>
+<style>
+/* 02/12 · Nút gạt Tự động gia hạn trong bảng mua */
+.ar-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;margin:8px 0 4px;border-radius:12px;background:rgba(90,175,255,.08);border:1px solid rgba(124,188,255,.24)}
+.ar-row .ar-l{display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:1.35}
+.ar-row .ar-l b{color:var(--fg,#eef4ff)}
+.ar-row .ar-l small{color:var(--muted,#9fb0d9);font-size:11.5px}
+.ar-sw{position:relative;display:inline-block;width:44px;height:24px;flex:none}
+.ar-sw input{opacity:0;width:0;height:0}
+.ar-sl{position:absolute;inset:0;cursor:pointer;background:rgba(255,255,255,.16);border-radius:999px;transition:.2s;border:1px solid rgba(255,255,255,.2)}
+.ar-sl:before{content:"";position:absolute;height:18px;width:18px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.2s}
+.ar-sw input:checked+.ar-sl{background:#2d7dff;border-color:#7cbcff}
+.ar-sw input:checked+.ar-sl:before{transform:translateX(20px)}
+</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
@@ -4169,6 +4182,7 @@ html[data-theme] .lwh-chips span.lk{background:linear-gradient(135deg,rgba(0,194
         <div class="sum"><span>Cách tính</span><span id="cp-calc"></span></div>
         <div class="promo" id="cp-promo-box"><div class="prow"><span aria-hidden="true">🏷️</span><input class="in" id="cp-promo" data-promo="cpn" maxlength="40" autocomplete="off" spellcheck="false" aria-label="Mã giảm giá" placeholder="Mã giảm giá (nếu có)" data-ph="promo_ph"><button class="btn ghost sm" type="button" data-papply="cpn" data-i18n="promo_apply">Áp dụng</button></div><div class="pres" id="cp-pres"></div><div class="cbpick" data-pick="cpn" hidden></div></div>
         <div class="bluepay" id="cp-bluebox" hidden></div>
+        <div class="ar-row" id="cp-ar-box"><div class="ar-l"><b>🔄 Tự động gia hạn</b><small>Tự trừ số dư ví trước khi hết hạn (cần nạp tiền sẵn)</small></div><label class="ar-sw"><input type="checkbox" id="cp-ar-cb" onchange="window._arGuard&&window._arGuard(this)"><span class="ar-sl"></span></label></div>
         <div class="sum"><span>Tổng thanh toán</span><b id="cp-total"></b></div>
         <div class="sum"><span>Số dư hiện tại</span><span id="cp-bal" style="font-family:var(--mono)"></span></div>
       </div>
@@ -8767,6 +8781,8 @@ async function cpBuy() {
   const args = { p_ram: cpSel.ram, p_cpu: cpSel.cpu, p_days: cpSel.days, p_res: cpSel.res, p_name: null, p_fps: cpSel.fps, p_qty: cpSel.qty, p_android: cpSel.android || "9", ...(free ? { p_free: true } : {}), ...(code ? { p_promo: code } : {}), ...(bu > 0 ? { p_blue: true } : {}) };
   const { error } = await sb.rpc(node ? "cloudphone_order_at" : "cloudphone_order_custom", node ? { p_node: node, ...args } : args);
   if (error) { if (!free) prmFail("cpn", error); $("cp-err").textContent = errMsg(error); if (/BLUE_/.test(error.message || "")) blueLoad().then(() => cpOrderUpd()); return; }
+  const _cpAr = $("cp-ar-cb") && $("cp-ar-cb").checked && !free; if ($("cp-ar-cb")) $("cp-ar-cb").checked = false;
+  if (_cpAr) { try { await sb.rpc("auto_renew_set", { p_kind: "cp", p_target: "__latest__", p_enabled: true, p_days: cpSel.days || 30 }); } catch (e) {} }
   show("cporderdlg", false); BPAY.cpn = false; await loadProfile(); renderUser(); try { cbSoon(); } catch (e) {}
   CPpricing = null; cpLoadPricing().then(() => { try { renderGrid(); } catch (e) {} });
   toast(cpSel.qty > 1 ? `Đã tạo đơn ${cpSel.qty} máy! Các máy đang khởi tạo (khoảng 2–3 phút mỗi máy).` : L("Đã tạo đơn! Máy đang khởi tạo (khoảng 2–3 phút).", "Order placed! Creating…"));
@@ -15696,6 +15712,8 @@ header.top nav a#nav-vm{cursor:pointer}
     m.classList.toggle("pcauto", !!on);
     const b = $i("pcs-os"); if (b) b.hidden = !on;
     const h = $i("pcs-hero"); if (h) h.hidden = !on;
+    let ar = $i("pc-ar-box"); if (!ar && $i("m-err")) { ar = document.createElement("div"); ar.id = "pc-ar-box"; ar.className = "ar-row"; ar.innerHTML = `<div class="ar-l"><b>🔄 ${L("Tự động gia hạn", "Auto-renew")}</b><small>${L("Tự trừ số dư ví trước khi hết hạn (cần nạp tiền sẵn)", "Auto-deduct from wallet before expiry (requires balance)")}</small></div><label class="ar-sw"><input type="checkbox" id="pc-ar-cb" onchange="window._arGuard&&window._arGuard(this)"><span class="ar-sl"></span></label>`; $i("m-err").parentElement.insertBefore(ar, $i("m-err")); }
+    if (ar) { ar.hidden = !on; const cb = $i("pc-ar-cb"); if (cb && !on) cb.checked = false; }
     const lb = $i("m-plans-box") && $i("m-plans-box").querySelector("span");
     if (lb) { if (!lb.dataset.t0) lb.dataset.t0 = lb.textContent; lb.textContent = on ? "② " + L("Chọn thời gian thuê", "Choose rental time") : lb.dataset.t0; }
     if (on) { $i("m-qty").value = 1; let p = null; try { p = selP(); } catch (e) {} heroPaint(p); osPaint(); try { renderPlans(); upd(); } catch (e) {} }
@@ -15728,6 +15746,8 @@ header.top nav a#nav-vm{cursor:pointer}
       const days = plansOf(p).length ? selDays : null;
       const { data, error } = await sb.rpc("pc_buy", { p_product: p.id, p_days: days, p_os: PC.os, ...(code ? { p_promo: code } : {}) });
       if (error) { try { prmFail("buy", error); } catch (e) {} err.textContent = em(error); return; }
+      const _pcAr = $i("pc-ar-cb") && $i("pc-ar-cb").checked; if ($i("pc-ar-cb")) $i("pc-ar-cb").checked = false;
+      if (_pcAr) { try { await sb.rpc("auto_renew_set", { p_kind: "pc", p_target: (data && data.pc) ? String(data.pc) : "__latest__", p_enabled: true, p_days: days || 30 }); } catch (e) {} }
       closeBuy();
       await Promise.all([loadProfile(), loadProducts(), mine(true), info(true)]).catch(() => {});
       try { renderUser(); } catch (e) {}
@@ -17038,7 +17058,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           <div class="vmb-st"><b>③ ${L("Thời gian thuê", "Rental time")}</b><small>${L("thuê dài rẻ hơn", "longer is cheaper")}</small></div>
           <div class="vmb-days" id="vms-days"></div>
           <label class="vmb-promo"><span aria-hidden="true">🏷️</span><input class="in" id="vms-promo" maxlength="40" autocomplete="off" spellcheck="false" placeholder="${esc(L("Mã giảm giá (nếu có)", "Promo code (optional)"))}" aria-label="${esc(L("Mã giảm giá", "Promo code"))}"></label></div>
-        <div class="vmb-pay"><div class="vms-sum" id="vms-sum"></div><div class="err" id="vzd-err"></div>
+        <div class="vmb-pay"><div class="ar-row"><div class="ar-l"><b>🔄 ${L("Tự động gia hạn", "Auto-renew")}</b><small>${L("Tự trừ số dư ví trước khi hết hạn (cần nạp tiền sẵn)", "Auto-deduct from wallet before expiry (requires balance)")}</small></div><label class="ar-sw"><input type="checkbox" id="vm-ar-cb" onchange="window._arGuard&&window._arGuard(this)"><span class="ar-sl"></span></label></div><div class="vms-sum" id="vms-sum"></div><div class="err" id="vzd-err"></div>
           <div class="acts"><button class="btn ghost" type="button" data-vmx="1">${L("Huỷ", "Cancel")}</button><button class="btn" type="button" id="vms-pay">💳 ${L("Thanh toán", "Pay")}</button></div></div>
         <div class="vmb-note">✅ ${L("Thanh toán xong máy chủ tự tạo VPS (thường 3–10 phút) — xem ở <b>" + VMN + " của tôi</b>. Hạn tính từ lúc VPS lên. Hết chỗ thì không trừ tiền.",
           "After payment the VPS is created automatically (usually 3–10 min) — see <b>My " + VMN + "</b>. Time starts when it is up. No capacity → no charge.")}</div></div>`, "vmb");
@@ -17140,6 +17160,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       const { data, error } = cu ? await rpc("vm_buy_custom", Object.assign({ p_cores: N(VM.b.cc), p_ram_gb: N(VM.b.cr), p_disk_gb: N(VM.b.cd), p_image: VM.b.image, p_days: VM.b.days }, code ? { p_promo: code } : {}))
         : await rpc("vm_buy", Object.assign({ p_plan: p.id, p_image: VM.b.image, p_days: VM.b.days }, code ? { p_promo: code } : {}, extra ? { p_disk_gb: N(VM.b.disk) } : {}));
       if (error) return dErr(em(error));
+      const _vmAr = $i("vm-ar-cb") && $i("vm-ar-cb").checked;
+      if (_vmAr) { try { await rpc("auto_renew_set", { p_kind: "vm", p_target: String(O(data).id || "__latest__"), p_enabled: true, p_days: VM.b.days || 30 }); } catch (e) {} }
       closeDlg();
       toast(L(`Đã thuê VPS-${N(O(data).id)} — máy chủ đang tạo, thường 3–10 phút.`, `VPS-${N(O(data).id)} rented — it is being created (3–10 min).`));
       await Promise.all([typeof loadProfile === "function" ? loadProfile() : null, mine(true), info(true)]).catch(() => {});
@@ -19344,6 +19366,16 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   };
   scan(); setInterval(scan, 1200);
 })();
+
+window._arGuard = function(cb) {
+  if (!cb || !cb.checked) return;
+  const bal = (typeof profile !== "undefined" && profile && +profile.balance) ? +profile.balance : 0;
+  if (bal <= 0) {
+    cb.checked = false;
+    if (typeof toast === "function") toast("Bạn cần nạp tiền sẵn vào ví trước khi bật Tự động gia hạn.", 1);
+  }
+};
+
 </script>
 </body>
 </html>
