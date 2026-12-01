@@ -10,7 +10,9 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -347,10 +349,44 @@ final class MacroTool {
         bar.addView(barStop, Ui.wrap());
         bar.setVisibility(View.GONE);
 
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2);
-        lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        lp.topMargin = Ui.dp(10);
+        bar.setOnTouchListener(new View.OnTouchListener() {
+            float sx, sy, ox, oy; boolean moved;
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        sx = e.getRawX(); sy = e.getRawY(); ox = v.getX(); oy = v.getY(); moved = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE: {
+                        float dx = e.getRawX() - sx, dy = e.getRawY() - sy;
+                        if (!moved && Math.hypot(dx, dy) < ViewConfiguration.get(ctx).getScaledTouchSlop()) return true;
+                        moved = true;
+                        v.setX(Math.max(0, Math.min(Math.max(0, stage.getWidth() - v.getWidth()), ox + dx)));
+                        v.setY(Math.max(0, Math.min(Math.max(0, stage.getHeight() - v.getHeight()), oy + dy)));
+                        return true;
+                    }
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        if (moved) {
+                            int W = stage.getWidth() - v.getWidth(), H = stage.getHeight() - v.getHeight();
+                            if (W > 0 && H > 0) sp.edit().putFloat("mcbar_x", v.getX() / W).putFloat("mcbar_y", v.getY() / H).apply();
+                        }
+                        return true;
+                }
+                return false;
+            }
+        });
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
         stage.addView(bar, lp);
+        Runnable restoreBar = () -> {
+            int W = stage.getWidth() - bar.getWidth(), H = stage.getHeight() - bar.getHeight();
+            if (W <= 0 || H <= 0) return;
+            bar.setX(W * Math.max(0f, Math.min(1f, sp.getFloat("mcbar_x", 0.5f))));
+            bar.setY(H * Math.max(0f, Math.min(1f, sp.getFloat("mcbar_y", 0.02f))));
+        };
+        bar.post(restoreBar);
+        stage.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> {
+            if (r - l != or - ol || bt - t != ob - ot) bar.post(restoreBar);
+        });
     }
 
     private TextView makePillBtn(String t, int bgCol, int fgCol) {

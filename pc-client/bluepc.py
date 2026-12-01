@@ -908,6 +908,9 @@ class Viewer:
         self.lock = threading.Lock(); self.frame = None; self.vw = self.vh = 0
         self.state = ("connecting", "Đang kết nối…"); self.stats = {}; self.ping = 0; self.path = ""
         self.show_info = bool(prefs().get("info")); self.q = prefs().get("pcq" if self.pc else "q", "auto")
+        _ip = prefs().get("info_pos")
+        self._info_pos = (max(0.0, min(1.0, float(_ip[0]))), max(0.0, min(1.0, float(_ip[1])))) if isinstance(_ip, list) and len(_ip) == 2 else (0.01, 0.01)
+        self._info_rect = None; self._info_drag = None
         if self.q not in [k for k, _ in (PC_QUALITIES if self.pc else QUALITIES)]: self.q = "auto"
         self.fpsx = int(num(prefs().get("pcf"))) if self.pc else 0          # 21.11k: khung hình/giây khách tự chọn cho máy PC (0 = theo mức nét)
         if self.fpsx not in PC_FPS: self.fpsx = 0
@@ -1303,7 +1306,8 @@ class Viewer:
         surf_v = pygame.image.frombuffer(arr if arr.flags["C_CONTIGUOUS"] else arr.tobytes(), (arr.shape[1], arr.shape[0]), "RGB") if arr is not None else None
         key = (W, H, self.hover, self.q, tuple(self.state[:2]), self.show_info, surf_v is not None,
                int(self.fps_show) if self.show_info else 0, self.stats.get("kbps") if self.show_info else 0, self.ping if self.show_info else 0, self.path,
-               self.bar_on, (self.notice or ("",))[0], self.slow, self.err_x.get("fix"), self.err_x.get("boot"), self.weak if self.show_info else 0, self.macro.ui_key() if self.macro else None)
+               self.bar_on, (self.notice or ("",))[0], self.slow, self.err_x.get("fix"), self.err_x.get("boot"), self.weak if self.show_info else 0,
+               (round(self._info_pos[0], 3), round(self._info_pos[1], 3)) if self.show_info else None, self.macro.ui_key() if self.macro else None)
         if key != self._ui_key:                          # lớp nút / chữ chỉ vẽ lại khi có thay đổi (đỡ tốn CPU mỗi khung)
             ui = pygame.Surface((W, H), pygame.SRCALPHA); ui.fill((0, 0, 0, 0))
             self._draw_bar(pygame, ui, W, H)
@@ -1433,6 +1437,7 @@ class Viewer:
             for i, (f_, ln, col) in enumerate(rows):
                 t = f_.render(ln, True, col)
                 s.blit(t, t.get_rect(center=(aw // 2, H // 2 - box_h // 2 + 26 + 26 * i)))
+        self._info_rect = None
         if self.show_info and st == "connected":
             d = self.stats
             enc = str(d.get("enc") or "").upper()                     # 28/11: máy chủ chỉ gửi tên bộ nén cho admin → khách không thấy
@@ -1440,7 +1445,11 @@ class Viewer:
             if self.weak: txt += T(" · mạng yếu (đã giảm nét)")
             if d.get("drop"): txt += T(f" · bỏ {d['drop']}")
             t = self.font_s.render(txt, True, C_TXT)
-            pygame.draw.rect(s, (0, 0, 0, 150), (6, 6, t.get_width() + 14, t.get_height() + 8), border_radius=8); s.blit(t, (13, 10))
+            iw, ih = t.get_width() + 14, t.get_height() + 8
+            ix = int(round(6 + max(0, aw - iw - 12) * max(0.0, min(1.0, self._info_pos[0]))))
+            iy = int(round(6 + max(0, H - ih - 12) * max(0.0, min(1.0, self._info_pos[1]))))
+            self._info_rect = (ix, iy, iw, ih)
+            pygame.draw.rect(s, (0, 0, 0, 150), self._info_rect, border_radius=8); s.blit(t, (ix + 7, iy + 4))
         if self.macro: self.macro.draw_bar(pygame, s, aw, self.font_s)
 
     # ---------- chuột / bàn phím ----------
@@ -1619,6 +1628,14 @@ class Viewer:
         if self.pc and t == getattr(pygame, "WINDOWFOCUSLOST", -3):          # rời cửa sổ giữa chừng → nhả hết phím / nút chuột đang giữ (không kẹt bên máy PC)
             self._pc_release(c); return False
         if t == pygame.MOUSEMOTION:
+            if self._info_drag and self._info_rect:
+                W, H = self._size(); aw = W - self._bw()
+                ox, oy = self._info_drag; _, _, iw, ih = self._info_rect
+                self._info_pos = (max(0.0, min(1.0, (e.pos[0] - ox - 6) / float(max(1, aw - iw - 12)))),
+                                  max(0.0, min(1.0, (e.pos[1] - oy - 6) / float(max(1, H - ih - 12)))))
+                return True
+            if self.macro and self.macro.drag_bar_move(e.pos, self._size()[0] - self._bw(), self._size()[1]):
+                return True
             hv = self._tool_at(e.pos)
             ch = hv != self.hover; self.hover = hv
             if self.pc:                                   # máy PC: rê chuột (không bấm) cũng tới máy — rê nhanh thì gửi ~120 lần/giây
@@ -1635,6 +1652,10 @@ class Viewer:
                 if time.time() - getattr(self, "_act_t", 0.0) > 0.4:         # 17/11e: báo app ô này đang được chọn (viền xanh) — bấm dồn dập (game) thì thưa lại
                     self._act_t = time.time(); self.dock.send("act")
             if e.button == 1 and self.macro and self.macro.hit_bar(e.pos): return True
+            if e.button == 1 and self._info_rect:
+                ix, iy, iw, ih = self._info_rect
+                if ix <= e.pos[0] <= ix + iw and iy <= e.pos[1] <= iy + ih:
+                    self._info_drag = (e.pos[0] - ix, e.pos[1] - iy); return True
             tl = self._tool_at(e.pos)
             if tl and e.button == 1: self._tool(tl, pygame); return True
             nr, n = self.notice_rect, self.notice
@@ -1662,6 +1683,11 @@ class Viewer:
             p = self._norm(e.pos)
             if p and c: self.pc_down.add(PC_BTN[e.button]); c.mouse(1, PC_BTN[e.button], *p)
             return False
+        if t == pygame.MOUSEBUTTONUP and e.button == 1:
+            if self._info_drag:
+                self._info_drag = None; prefs({"info_pos": [round(self._info_pos[0], 4), round(self._info_pos[1], 4)]}); return True
+            if self.macro and self.macro.drag_bar_up():
+                return True
         if self.pc and t == pygame.MOUSEBUTTONUP:
             b = PC_BTN.get(e.button)
             if b is not None and b in self.pc_down:

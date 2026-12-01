@@ -75,7 +75,7 @@ public class ControlActivity extends Activity {
     private StreamClient client;
     private MacroTool macro;
     private LinearLayout topBar, navBar, veil, mini;
-    private TextView title, info, veilText, stats, ball;
+    private TextView title, info, veilText, stats, ball, kbFab;
     // Ẩn thanh (toàn màn): nút nổi tròn hiện độ trễ mạng (kéo để dời chỗ) · bấm → thanh nút nhỏ ◁ ○ ▢ 🔄 ⋯ ⤢
     // Xoay: máy cloud ngang → app tự xoay ngang + ẩn thanh cho hình to nhất; về dọc → trả lại (tắt được trong menu Xoay màn)
     private Object backCb;                                   // Android 13+: Back qua OnBackInvokedDispatcher (kiểu Object: máy cũ không nạp lớp mới)
@@ -229,17 +229,17 @@ public class ControlActivity extends Activity {
         stats.setBackground(Ui.round(Color.argb(150, 0, 0, 0), 6, 0));
         stats.setPadding(Ui.dp(6), Ui.dp(2), Ui.dp(6), Ui.dp(2));
         stats.setVisibility(showStats ? View.VISIBLE : View.GONE);
-        FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
-        sp.setMargins(Ui.dp(8), Ui.dp(8), 0, 0);
-        stage.addView(stats, sp);
+        stats.setOnTouchListener(new FreeDrag("stats", false));
+        stage.addView(stats, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START));
+        stats.post(() -> restorePos(stats, "stats", 0.02f, 0.02f));
 
         netChip = Ui.text(this, "", 12.5f, Color.WHITE, true);     // nằm dưới màn chờ; không nhận chạm (chạm lọt xuống màn hình máy)
         netChip.setBackground(Ui.round(Color.argb(205, 10, 22, 46), 99, Color.argb(130, 255, 214, 102)));
         netChip.setPadding(Ui.dp(12), Ui.dp(5), Ui.dp(12), Ui.dp(6));
         netChip.setVisibility(View.GONE);
-        FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        np.setMargins(Ui.dp(8), Ui.dp(10), Ui.dp(8), 0);
-        stage.addView(netChip, np);
+        netChip.setOnTouchListener(new FreeDrag("netchip", false));
+        stage.addView(netChip, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START));
+        netChip.post(() -> restorePos(netChip, "netchip", 0.5f, 0.02f));
 
         veil = Ui.col(this, 12);
         veil.setGravity(Gravity.CENTER);
@@ -278,18 +278,24 @@ public class ControlActivity extends Activity {
         mini.addView(miniBtn("⤢", Ui.L("Hiện thanh", "Show bars"), () -> { autoFull = false; setFull(false); }));
         mini.setVisibility(View.GONE);
         stage.addView(mini, new FrameLayout.LayoutParams(-2, Ui.dp(48), Gravity.TOP | Gravity.START));
-        if (pc) {
-            TextView kbFab = Ui.text(this, "⌨️", 18, Color.WHITE, false);
-            kbFab.setGravity(Gravity.CENTER);
-            kbFab.setBackground(Ui.round(Color.argb(190, 14, 22, 46), 24, Color.argb(160, 90, 175, 255)));
-            kbFab.setOnClickListener(v -> kbShow(!(kbOpen && imeUp)));
-            FrameLayout.LayoutParams kbp = new FrameLayout.LayoutParams(Ui.dp(44), Ui.dp(44), Gravity.BOTTOM | Gravity.END);
-            kbp.setMargins(0, 0, Ui.dp(12), Ui.dp(14));
-            stage.addView(kbFab, kbp);
-        }
+        kbFab = Ui.text(this, "⌨️", 18, Color.WHITE, false);
+        kbFab.setGravity(Gravity.CENTER);
+        kbFab.setBackground(Ui.round(Color.argb(190, 14, 22, 46), 24, Color.argb(160, 90, 175, 255)));
+        kbFab.setContentDescription(Ui.L("Bàn phím — chạm để mở, kéo để dời chỗ", "Keyboard — tap to open, drag to move"));
+        kbFab.setOnTouchListener(new FreeDrag("kbfab", true));
+        kbFab.setOnClickListener(v -> kbShow(!(kbOpen && imeUp)));
+        kbFab.setVisibility(pref.getBoolean("show_kbfab", true) ? View.VISIBLE : View.GONE);
+        stage.addView(kbFab, new FrameLayout.LayoutParams(Ui.dp(44), Ui.dp(44), Gravity.TOP | Gravity.START));
+        kbFab.post(() -> restorePos(kbFab, "kbfab", 0.96f, 0.94f));
         paintBall();
-        stage.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> {   // xoay điện thoại / đổi cỡ → đặt lại nút nổi đúng chỗ đã lưu
-            if (r - l != or - ol || bt - t != ob - ot) h.post(() -> { restoreBall(); if (mini.getVisibility() == View.VISIBLE) placeMini(); });
+        stage.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> {   // xoay điện thoại / đổi cỡ → đặt lại các nút nổi đúng chỗ đã lưu
+            if (r - l != or - ol || bt - t != ob - ot) h.post(() -> {
+                restoreBall();
+                restorePos(kbFab, "kbfab", 0.96f, 0.94f);
+                restorePos(stats, "stats", 0.02f, 0.02f);
+                restorePos(netChip, "netchip", 0.5f, 0.02f);
+                if (mini.getVisibility() == View.VISIBLE) placeMini();
+            });
         });
         stage.setOnApplyWindowInsetsListener((v, in) -> {      // biết bàn phím điện thoại đang hiện hay không
             imeUp = Build.VERSION.SDK_INT >= 30 ? in.isVisible(WindowInsets.Type.ime()) : in.getSystemWindowInsetBottom() > Ui.dp(120);
@@ -947,6 +953,7 @@ public class ControlActivity extends Activity {
                 {"🔊", Ui.L("Tăng âm", "Vol +"), (Runnable) () -> cmd("volup")},
                 {"🔉", Ui.L("Giảm âm", "Vol −"), (Runnable) () -> cmd("voldown")},
                 {"⌨️", Ui.L("Bàn phím", "Keyboard"), (Runnable) () -> kbShow(!(kbOpen && imeUp))},
+                {"🔘", Ui.L("Nút ⌨️ nổi", "Floating ⌨️"), (Runnable) this::toggleKbFab},
                 {"📋", Ui.L("Dán chữ vào máy", "Paste into PC"), (Runnable) this::pasteFromPhone},
                 {"📄", Ui.L("Copy từ máy", "Copy out"), (Runnable) this::copyFromPhone},
                 {"📝", Ui.L("Gõ chữ", "Type text"), (Runnable) this::typeText},
@@ -965,6 +972,7 @@ public class ControlActivity extends Activity {
                 {"🔔", Ui.L("Thông báo", "Notifications"), (Runnable) () -> cmd("notif")},
                 {"📷", Ui.L("Chụp màn", "Screenshot"), (Runnable) this::shot},
                 {"⌨️", Ui.L("Bàn phím", "Keyboard"), (Runnable) () -> kbShow(!(kbOpen && imeUp))},
+                {"🔘", Ui.L("Nút ⌨️ nổi", "Floating ⌨️"), (Runnable) this::toggleKbFab},
                 {"📋", Ui.L("Dán chữ vào máy", "Paste into phone"), (Runnable) this::pasteFromPhone},
                 {"📄", Ui.L("Copy từ máy", "Copy out"), (Runnable) this::copyFromPhone},
                 {"📝", Ui.L("Gõ chữ", "Type text"), (Runnable) this::typeText},
@@ -2100,6 +2108,66 @@ public class ControlActivity extends Activity {
     private void saveBall() {
         int bs = Ui.dp(48), W = stage.getWidth() - bs, H = stage.getHeight() - bs;
         if (W > 0 && H > 0) pref.edit().putFloat("ball_x", ball.getX() / W).putFloat("ball_y", ball.getY() / H).apply();
+    }
+
+    private void restorePos(View v, String key, float defX, float defY) {
+        if (v == null || stage == null) return;
+        int vw = v.getWidth() > 0 ? v.getWidth() : Ui.dp(44);
+        int vh = v.getHeight() > 0 ? v.getHeight() : Ui.dp(44);
+        int W = stage.getWidth() - vw, H = stage.getHeight() - vh;
+        if (W <= 0 || H <= 0) return;
+        v.setX(W * Math.max(0f, Math.min(1f, pref.getFloat(key + "_x", defX))));
+        v.setY(H * Math.max(0f, Math.min(1f, pref.getFloat(key + "_y", defY))));
+    }
+
+    private void savePos(View v, String key) {
+        if (v == null || stage == null) return;
+        int W = stage.getWidth() - v.getWidth(), H = stage.getHeight() - v.getHeight();
+        if (W > 0 && H > 0) pref.edit().putFloat(key + "_x", v.getX() / W).putFloat(key + "_y", v.getY() / H).apply();
+    }
+
+    private void toggleKbFab() {
+        boolean on = !pref.getBoolean("show_kbfab", true);
+        pref.edit().putBoolean("show_kbfab", on).apply();
+        if (kbFab != null) {
+            kbFab.setVisibility(on ? View.VISIBLE : View.GONE);
+            if (on) kbFab.post(() -> restorePos(kbFab, "kbfab", 0.96f, 0.94f));
+        }
+        Ui.toast(this, on ? Ui.L("Đã bật nút ⌨️ nổi — kéo để dời chỗ", "Floating ⌨️ on — drag to move")
+                : Ui.L("Đã ẩn nút ⌨️ nổi (bật lại trong Công cụ)", "Floating ⌨️ hidden (re-enable in Tools)"));
+    }
+
+    /** Kéo mọi công cụ nổi trên màn hình để dời chỗ tùy ý khách (nhớ vị trí cho lần sau). */
+    private final class FreeDrag implements View.OnTouchListener {
+        private final String key;
+        private final boolean allowClick;
+        private float sx, sy, ox, oy;
+        private boolean moved;
+
+        FreeDrag(String key, boolean allowClick) { this.key = key; this.allowClick = allowClick; }
+
+        @Override public boolean onTouch(View v, MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    sx = e.getRawX(); sy = e.getRawY(); ox = v.getX(); oy = v.getY(); moved = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE: {
+                    float dx = e.getRawX() - sx, dy = e.getRawY() - sy;
+                    if (!moved && Math.hypot(dx, dy) < ViewConfiguration.get(ControlActivity.this).getScaledTouchSlop()) return true;
+                    moved = true;
+                    v.setX(Math.max(0, Math.min(Math.max(0, stage.getWidth() - v.getWidth()), ox + dx)));
+                    v.setY(Math.max(0, Math.min(Math.max(0, stage.getHeight() - v.getHeight()), oy + dy)));
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:
+                    if (moved) savePos(v, key); else if (allowClick) v.performClick();
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    if (moved) savePos(v, key);
+                    return true;
+            }
+            return false;
+        }
     }
 
     /** Thanh nút nhỏ nằm cạnh nút nổi (bên phải nếu nút ở nửa trái màn, ngược lại bên trái). */

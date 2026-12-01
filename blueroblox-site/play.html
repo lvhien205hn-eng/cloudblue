@@ -118,9 +118,9 @@ body.rot .toast{bottom:calc(14px + var(--sab))}
 .spin{width:34px;height:34px;margin:0 auto;border-radius:50%;border:3px solid rgba(143,208,255,.2);border-top-color:var(--sky);animation:sp 0.9s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:2.5s}}
-.stats{position:absolute;left:calc(8px + var(--sal));top:calc(8px + var(--sat));pointer-events:none;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;
+.stats{position:absolute;left:calc(8px + var(--sal));top:calc(8px + var(--sat));z-index:12;pointer-events:auto;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;
   color:#e7f0ff;background:rgba(0,0,0,.55);border-radius:8px;padding:6px 8px;white-space:pre-wrap;max-width:calc(100vw - 40px);overflow-wrap:anywhere}
-.netw{position:absolute;right:calc(8px + var(--sar));top:calc(8px + var(--sat));z-index:3;pointer-events:none;max-width:calc(100% - 16px - var(--sal) - var(--sar));
+.netw{position:absolute;right:calc(8px + var(--sar));top:calc(8px + var(--sat));z-index:13;pointer-events:auto;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;max-width:calc(100% - 16px - var(--sal) - var(--sar));
   padding:5px 11px;border-radius:999px;background:rgba(6,10,28,.78);border:1px solid rgba(255,196,107,.5);color:#ffdcaa;font-size:12.5px;font-weight:600;line-height:1.35}
 
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(74px + var(--sab));max-width:min(92vw,460px);z-index:30;
@@ -312,7 +312,7 @@ body.pcpad #pc-cur{display:block}
 .pcin-d{display:block;margin:6px 2px 2px;font-size:12px;line-height:1.45;color:#9fb4d8}
 
 /* 30/11 · ⚡ TỰ ĐỘNG CLICK (Ghi thao tác giống OSLink + Canh vùng ảnh kiểu CloudBlueClick) */
-.mcbar{position:absolute;top:calc(8px + var(--sat));left:50%;transform:translateX(-50%);z-index:26;display:flex;align-items:center;gap:6px;padding:5px 8px 5px 12px;border-radius:999px;background:rgba(7,12,34,.92);border:1px solid rgba(110,160,255,.42);box-shadow:0 8px 24px rgba(0,0,0,.48);color:#eaf1ff;font-size:13px;font-weight:600;max-width:calc(100% - 20px);white-space:nowrap}
+.mcbar{position:absolute;top:calc(8px + var(--sat));left:50%;transform:translateX(-50%);z-index:26;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;display:flex;align-items:center;gap:6px;padding:5px 8px 5px 12px;border-radius:999px;background:rgba(7,12,34,.92);border:1px solid rgba(110,160,255,.42);box-shadow:0 8px 24px rgba(0,0,0,.48);color:#eaf1ff;font-size:13px;font-weight:600;max-width:calc(100% - 20px);white-space:nowrap}
 .mcbar .mcdot{width:9px;height:9px;border-radius:50%;background:#ff453a;flex:none;animation:mcpulse 1s infinite}
 .mcbar.play .mcdot{background:#30d158}
 .mcbar.img .mcdot{background:#64d2ff}
@@ -3961,6 +3961,103 @@ document.addEventListener("click", e => {
   langPaint(); if (LANG === "en") i18xScan(document.body); else i18xRestore();
 });
 langPaint(); if (LANG === "en") { i18xScan(document.body); setTimeout(() => i18xScan(document.body), 500); }
+
+/* ---------- 01/12 · Kéo thả di chuyển tự do mọi công cụ nổi trên màn hình (all máy) ---------- */
+(function initMovableTools() {
+  const stageEl = document.getElementById("stage");
+  if (!stageEl) return;
+  const items = [];
+  function loadPos(key) {
+    try {
+      const v = JSON.parse(localStorage.getItem("cb_pos_" + key) || "null");
+      if (v && typeof v.x === "number" && typeof v.y === "number") return v;
+    } catch {}
+    return null;
+  }
+  function savePos(key, rx, ry) {
+    try { localStorage.setItem("cb_pos_" + key, JSON.stringify({ x: rx, y: ry })); } catch {}
+  }
+  function applyPos(el, key) {
+    if (!el || el.hidden) return;
+    const p = loadPos(key);
+    if (!p) return;
+    const sw = stageEl.clientWidth, sh = stageEl.clientHeight;
+    const ew = el.offsetWidth, eh = el.offsetHeight;
+    if (sw <= 0 || sh <= 0 || ew <= 0 || eh <= 0) return;
+    const maxX = Math.max(0, sw - ew), maxY = Math.max(0, sh - eh);
+    el.style.transform = "none";
+    el.style.right = "auto";
+    el.style.bottom = "auto";
+    el.style.left = Math.round(maxX * Math.max(0, Math.min(1, p.x))) + "px";
+    el.style.top = Math.round(maxY * Math.max(0, Math.min(1, p.y))) + "px";
+  }
+  function bind(el, key) {
+    if (!el) return;
+    items.push([el, key]);
+    let drag = null;
+    el.addEventListener("pointerdown", e => {
+      if (e.target && e.target.closest("button,a,input,select")) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const sw = stageEl.clientWidth, sh = stageEl.clientHeight;
+      const ew = el.offsetWidth, eh = el.offsetHeight;
+      const curL = el.offsetLeft - (el.style.transform && el.style.transform !== "none" ? Math.round(ew / 2) : 0);
+      const curT = el.offsetTop;
+      el.style.transform = "none";
+      el.style.right = "auto";
+      el.style.bottom = "auto";
+      el.style.left = Math.max(0, Math.min(Math.max(0, sw - ew), curL)) + "px";
+      el.style.top = Math.max(0, Math.min(Math.max(0, sh - eh), curT)) + "px";
+      el.style.cursor = "grabbing";
+      try { el.setPointerCapture(e.pointerId); } catch {}
+      drag = { pid: e.pointerId, sx: e.clientX, sy: e.clientY, ox: parseFloat(el.style.left) || 0, oy: parseFloat(el.style.top) || 0, moved: false };
+    });
+    el.addEventListener("pointermove", e => {
+      if (!drag || e.pointerId !== drag.pid) return;
+      e.preventDefault();
+      e.stopPropagation();
+      let dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+      if (typeof isRot === "function" && isRot()) {
+        const rx = (typeof LCCW !== "undefined" && LCCW) ? -dy : dy;
+        const ry = (typeof LCCW !== "undefined" && LCCW) ? dx : -dx;
+        dx = rx; dy = ry;
+      }
+      if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+      drag.moved = true;
+      const maxX = Math.max(0, stageEl.clientWidth - el.offsetWidth);
+      const maxY = Math.max(0, stageEl.clientHeight - el.offsetHeight);
+      el.style.left = Math.round(Math.max(0, Math.min(maxX, drag.ox + dx))) + "px";
+      el.style.top = Math.round(Math.max(0, Math.min(maxY, drag.oy + dy))) + "px";
+    });
+    function endDrag(e) {
+      if (!drag || e.pointerId !== drag.pid) return;
+      e.stopPropagation();
+      el.style.cursor = "grab";
+      try { el.releasePointerCapture(e.pointerId); } catch {}
+      if (drag.moved) {
+        const maxX = Math.max(1, stageEl.clientWidth - el.offsetWidth);
+        const maxY = Math.max(1, stageEl.clientHeight - el.offsetHeight);
+        const rx = Math.max(0, Math.min(1, (parseFloat(el.style.left) || 0) / maxX));
+        const ry = Math.max(0, Math.min(1, (parseFloat(el.style.top) || 0) / maxY));
+        savePos(key, rx, ry);
+      }
+      drag = null;
+    }
+    el.addEventListener("pointerup", endDrag);
+    el.addEventListener("pointercancel", endDrag);
+    new MutationObserver(() => { if (!el.hidden) requestAnimationFrame(() => applyPos(el, key)); })
+      .observe(el, { attributes: true, attributeFilter: ["hidden"] });
+  }
+  bind(document.getElementById("stats"), "stats");
+  bind(document.getElementById("mc-bar"), "mcbar");
+  bind(document.getElementById("netw"), "netw");
+  const syncAll = () => requestAnimationFrame(() => { for (const [el, k] of items) applyPos(el, k); });
+  addEventListener("resize", syncAll);
+  addEventListener("orientationchange", () => setTimeout(syncAll, 280));
+  syncAll();
+})();
+
 </script>
 </body>
 </html>

@@ -51,8 +51,11 @@ class MacroController:
         self._img_run = 0
         self._img_draft = None
 
+        self._bar_rect = None
         self._bar_pause_rect = None
         self._bar_stop_rect = None
+        self._bar_pos = None
+        self._bar_drag = None
         self._dlg_open = False
 
     # ---------------- Lưu / đọc JSON ----------------
@@ -64,6 +67,9 @@ class MacroController:
                 self.macros = list(j.get("macros") or [])
                 self.imgs = list(j.get("imgs") or [])
                 if isinstance(j.get("wcfg"), dict): self.wcfg.update(j["wcfg"])
+                bp = j.get("bar_pos")
+                if isinstance(bp, list) and len(bp) == 2:
+                    self._bar_pos = (max(0.0, min(1.0, float(bp[0]))), max(0.0, min(1.0, float(bp[1]))))
         except Exception:
             self.macros, self.imgs = [], []
 
@@ -71,7 +77,7 @@ class MacroController:
         try:
             tmp = self.path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"v": 1, "macros": self.macros, "imgs": self.imgs, "wcfg": self.wcfg}, f, ensure_ascii=False, indent=2)
+                json.dump({"v": 1, "macros": self.macros, "imgs": self.imgs, "wcfg": self.wcfg, "bar_pos": list(self._bar_pos) if self._bar_pos else None}, f, ensure_ascii=False, indent=2)
             os.replace(tmp, self.path)
         except Exception:
             pass
@@ -106,7 +112,7 @@ class MacroController:
             if ch:
                 tmp = self.path + ".tmp"
                 with open(tmp, "w", encoding="utf-8") as f:
-                    json.dump({"v": 1, "macros": self.macros, "imgs": self.imgs, "wcfg": self.wcfg}, f, ensure_ascii=False, indent=2)
+                    json.dump({"v": 1, "macros": self.macros, "imgs": self.imgs, "wcfg": self.wcfg, "bar_pos": list(self._bar_pos) if self._bar_pos else None}, f, ensure_ascii=False, indent=2)
                 os.replace(tmp, self.path)
         except Exception:
             pass
@@ -115,12 +121,13 @@ class MacroController:
     def ui_key(self):
         if not self.mode:
             return None
+        bp = (round(self._bar_pos[0], 3), round(self._bar_pos[1], 3)) if self._bar_pos else None
         if self.mode == "rec":
             el = int(self._rec_elapsed())
-            return ("rec", self.paused, el, len(self._rec_ev))
+            return ("rec", self.paused, el, len(self._rec_ev), bp)
         if self.mode == "play":
-            return ("play", self.paused, self._play_loop)
-        return (self.mode, len(self.imgs))
+            return ("play", self.paused, self._play_loop, bp)
+        return (self.mode, len(self.imgs), bp)
 
     def _rec_elapsed(self):
         now = time.monotonic()
@@ -196,6 +203,7 @@ class MacroController:
         return sum(abs(x - y) for x, y in zip(a, b)) / float(len(a))
 
     def draw_bar(self, pygame, surf, aw, font_s):
+        self._bar_rect = None
         self._bar_pause_rect = None
         self._bar_stop_rect = None
         if not self.mode:
@@ -223,8 +231,16 @@ class MacroController:
         pad = 12
         total_w = min(aw - 16, pad + 14 + t_surf.get_width() + 10 + (p_w + 6 if has_pause else 0) + s_w + pad)
         h = 34
-        x = max(8, (aw - total_w) // 2)
-        y = 10
+        sh = surf.get_height()
+        max_x = max(0, aw - total_w - 8)
+        max_y = max(0, sh - h - 8)
+        if self._bar_pos:
+            x = int(round(4 + max_x * max(0.0, min(1.0, self._bar_pos[0]))))
+            y = int(round(4 + max_y * max(0.0, min(1.0, self._bar_pos[1]))))
+        else:
+            x = max(8, (aw - total_w) // 2)
+            y = 10
+        self._bar_rect = (x, y, total_w, h)
         pygame.draw.rect(surf, (7, 12, 34, 232), (x, y, total_w, h), border_radius=17)
         pygame.draw.rect(surf, (110, 160, 255, 130), (x, y, total_w, h), 1, border_radius=17)
         pygame.draw.circle(surf, dot, (x + 16, y + h // 2), 5)
@@ -257,7 +273,31 @@ class MacroController:
             if x <= px <= x + w and y <= py <= y + h:
                 self.toggle_pause()
                 return True
+        if self._bar_rect:
+            x, y, w, h = self._bar_rect
+            if x <= px <= x + w and y <= py <= y + h:
+                self._bar_drag = (px - x, py - y)
+                return True
         return False
+
+    def drag_bar_move(self, pos, aw, ah):
+        if not self._bar_drag or not self._bar_rect:
+            return False
+        ox, oy = self._bar_drag
+        _, _, w, h = self._bar_rect
+        max_x = max(1, aw - w - 8)
+        max_y = max(1, ah - h - 8)
+        nx = max(0.0, min(1.0, (pos[0] - ox - 4) / float(max_x)))
+        ny = max(0.0, min(1.0, (pos[1] - oy - 4) / float(max_y)))
+        self._bar_pos = (nx, ny)
+        return True
+
+    def drag_bar_up(self):
+        if not self._bar_drag:
+            return False
+        self._bar_drag = None
+        self._save()
+        return True
 
     # ---------------- Ghi / Phát / Canh hình ----------------
     def rec_start(self):
