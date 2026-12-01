@@ -545,7 +545,7 @@ body.pcpad #pc-cur{display:block}
         <button class="btn ghost" type="button" data-a="mcexport">Xuất</button>
         <button class="btn ghost" type="button" data-a="mcimport">Nhập</button>
       </div>
-      <div class="rlist" id="mc-list"></div>
+      
       <div class="mcbox" id="mc-cfg" hidden>
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><b id="mc-cfg-t" style="font-size:14px">Cài đặt thông số thi hành</b><button class="lnk" type="button" data-a="mccfgx">Đóng</button></div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center"><span style="font-size:12px;color:var(--mut)">Chọn nhanh:</span><button class="btn ghost" type="button" data-a="mcpref" data-v="forever" style="padding:4px 10px;font-size:12px">∞ Vô hạn (tự bấm dừng)</button><button class="btn ghost" type="button" data-a="mcpref" data-v="10" style="padding:4px 9px;font-size:12px">10 lần</button><button class="btn ghost" type="button" data-a="mcpref" data-v="100" style="padding:4px 9px;font-size:12px">100 lần</button><button class="btn ghost" type="button" data-a="mcpref" data-v="1000" style="padding:4px 9px;font-size:12px">1000 lần</button></div>
@@ -557,11 +557,12 @@ body.pcpad #pc-cur{display:block}
         <div class="acts" style="margin-top:10px"><button class="btn" type="button" data-a="mccfgsave" style="flex:1">Lưu cài đặt</button></div>
       </div>
       <div class="mcbox" id="mc-pick" hidden>
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><b style="font-size:14px">Chọn máy chạy chung 24/7</b><button class="lnk" type="button" data-a="mcpickx">Đóng</button></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><b id="mc-pick-t" style="font-size:14px">Chọn máy chạy chung 24/7</b><button class="lnk" type="button" data-a="mcpickx">Đóng</button></div>
         <label class="mcr" style="border-bottom:1px solid var(--line);margin-bottom:4px"><input type="checkbox" id="mc-pall" style="width:17px;height:17px;accent-color:#0b5fff"><b style="flex:1">Chọn tất cả</b></label>
         <div id="mc-plist" style="max-height:190px;overflow:auto"></div>
         <div class="acts" style="margin-top:10px"><button class="btn" type="button" data-a="mcpickgo" id="mc-pgo" style="flex:1">▶ Vận hành ngay</button></div>
       </div>
+      <div class="rlist" id="mc-list"></div>
     </div>
     <div id="mc-p2" hidden>
       <div class="mcguide" id="mc-guide">
@@ -682,7 +683,7 @@ body.pcpad #pc-cur{display:block}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.11";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.12";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -2025,10 +2026,10 @@ document.addEventListener("click", e => {
     case "mcrec": return MC.recStart();
     case "mcexport": return MC.exportAll();
     case "mcimport": return MC.importAll();
-    case "mccfgx": $("mc-cfg").hidden = true; return;
+    case "mccfgx": $("mc-cfg").hidden = true; $("mc-list").hidden = false; return;
     case "mccfgsave": return MC.cfgSave();
     case "mcpref": return MC.cfgPreset(b.dataset.v);
-    case "mcpickx": $("mc-pick").hidden = true; return;
+    case "mcpickx": $("mc-pick").hidden = true; $("mc-list").hidden = false; return;
     case "mcpickgo": return MC.pickGo();
     case "mcimgpick": return MC.imgPickStart();
     case "mcimgrun": return MC.imgToggle();
@@ -3227,6 +3228,9 @@ const MC = (() => {
         if (Array.isArray(data) && data.length > 1) {
           st.pickMacroId = id;
           $("mc-cfg").hidden = true;
+          $("mc-list").hidden = true;
+          if ($("mc-pick-t")) $("mc-pick-t").textContent = "▶ Chạy “" + m.name + "” — Chọn máy 24/7";
+          if ($("mc-pgo")) $("mc-pgo").textContent = "▶ Vận hành “" + m.name + "” ngay";
           $("mc-plist").innerHTML = data.map(p =>
             `<label class="mcr"><input type="checkbox" class="mc-pcb" value="${escH(p.id)}" ${p.id === P.id ? "checked" : ""} style="width:17px;height:17px;accent-color:#0b5fff"><span style="flex:1">${escH(p.name || "Cloud Phone")}${p.id === P.id ? " (đang mở)" : ""}</span></label>`
           ).join("");
@@ -3234,6 +3238,7 @@ const MC = (() => {
           pall.checked = false;
           pall.onchange = () => { $("mc-plist").querySelectorAll(".mc-pcb").forEach(cb => cb.checked = pall.checked); };
           $("mc-pick").hidden = false;
+          try { $("mc-pick").scrollIntoView({ block: "start", behavior: "smooth" }); } catch {}
           return;
         }
       } catch {}
@@ -3245,7 +3250,7 @@ const MC = (() => {
     const m = list.find(x => x.id === st.pickMacroId); if (!m) return;
     const ids = Array.from($("mc-plist").querySelectorAll(".mc-pcb:checked")).map(x => x.value);
     if (!ids.length) return toast("Hãy chọn ít nhất 1 máy.");
-    $("mc-pick").hidden = true;
+    $("mc-pick").hidden = true; $("mc-list").hidden = false;
     return runOnTargets(m, ids);
   }
 
@@ -3556,7 +3561,7 @@ const MC = (() => {
     $("mc-mins").value = c.mins;
     $("mc-gap").value = c.gap;
     $("mc-spd").value = String(c.speed);
-    $("mc-cfg").hidden = false;
+    $("mc-pick").hidden = true; $("mc-list").hidden = true; $("mc-cfg").hidden = false;
   }
 
   function cfgPreset(v) {
@@ -3579,7 +3584,7 @@ const MC = (() => {
       speed: Math.max(0.5, Number($("mc-spd").value) || 1)
     };
     saveList();
-    $("mc-cfg").hidden = true;
+    $("mc-cfg").hidden = true; $("mc-list").hidden = false;
     renderList();
     toast("Sửa thành công.");
   }
@@ -3589,7 +3594,7 @@ const MC = (() => {
     if (!list.length) { el.innerHTML = '<div class="rempty">Chưa có kịch bản nào — bấm “🔴 Quay ngay” để ghi lại thao tác chạm trên màn hình.</div>'; return; }
     el.innerHTML = list.map(m => `
       <div class="mcrow">
-        <div class="mci"><b>${escH(m.name)}</b><small>${(m.dur/1000).toFixed(1)}s · ${m.ev.length} bước · ${escH(cfgDesc(m.cfg))}</small></div>
+        <div class="mci"><b>${escH(m.name)}${(st.mode === "play" && (st.playId === m.id || st.srvName === m.name)) ? ' <span style="color:#30d158;font-size:11px">● Đang chạy</span>' : ""}</b><small>${(m.dur/1000).toFixed(1)}s · ${m.ev.length} bước · ${escH(cfgDesc(m.cfg))}</small></div>
         <div class="mcb">
           <button type="button" class="run" title="Chạy" data-mcr="${escH(m.id)}">▶</button>
           <button type="button" title="Đổi tên" data-mcn="${escH(m.id)}">✏</button>
@@ -3698,7 +3703,7 @@ const MC = (() => {
 
   function open() {
     renderList(); renderImgs();
-    $("mc-cfg").hidden = true;
+    $("mc-cfg").hidden = true; $("mc-pick").hidden = true; $("mc-list").hidden = false;
     $("mcdlg").hidden = false;
     pullCloud(); pollSrv();
   }
