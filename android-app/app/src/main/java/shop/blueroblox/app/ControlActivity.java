@@ -278,7 +278,7 @@ public class ControlActivity extends Activity {
         mini.addView(miniBtn("⤢", Ui.L("Hiện thanh", "Show bars"), () -> { autoFull = false; setFull(false); }));
         mini.setVisibility(View.GONE);
         stage.addView(mini, new FrameLayout.LayoutParams(-2, Ui.dp(48), Gravity.TOP | Gravity.START));
-        {
+        if (pc) {
             TextView kbFab = Ui.text(this, "⌨️", 18, Color.WHITE, false);
             kbFab.setGravity(Gravity.CENTER);
             kbFab.setBackground(Ui.round(Color.argb(190, 14, 22, 46), 24, Color.argb(160, 90, 175, 255)));
