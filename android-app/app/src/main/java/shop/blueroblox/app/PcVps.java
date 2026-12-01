@@ -1268,7 +1268,7 @@ final class PcVps {
                     cb.setEnabled(true); inp.setText("");
                     JSONObject o = res instanceof JSONObject ? (JSONObject) res : new JSONObject();
                     if (!o.optBoolean("ok", true)) { Ui.toast(a, Ui.L("Mã không đúng hoặc đã hết hạn.", "Invalid or expired code.")); return; }
-                    Ui.toast(a, Ui.L("✓ Đã nhận VPS "" + o.optString("name", "VPS") + ""!", "✓ Claimed VPS!"));
+                    Ui.toast(a, Ui.L("✓ Đã nhận VPS “" + o.optString("name", "VPS") + "”!", "✓ Claimed VPS!"));
                     vshAt = 0; mineAt = 0; VmNvme.mineAt = 0; a.refresh();
                 }, m -> { cb.setEnabled(true); Ui.toast(a, m); });
             });

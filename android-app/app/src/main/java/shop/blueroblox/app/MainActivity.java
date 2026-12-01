@@ -1580,24 +1580,6 @@ public class MainActivity extends Activity {
         String s = code.getText().toString().toUpperCase(Locale.US).replaceAll("[^A-Z0-9]", "");
         if (s.length() < 4) { Ui.toast(this, Ui.L("Nhập mã tặng máy (12 ký tự) hoặc mã chia sẻ / chuyển nhượng (8 ký tự).", "Enter a gift code (12 characters) or a share / transfer code (8 characters).")); return; }
         b.setEnabled(false);
-        if (s.length() != 8) {        // MÃ TẶNG MÁY (SQL v23 — luôn ≥ 10 ký tự): nhận 1 máy miễn phí đúng cấu hình admin đặt
-            Api.bg(() -> Api.rpc("promo_redeem_gift", new JSONObject().put("p_code", s)), r -> {
-                b.setEnabled(true);
-                JSONObject o = r instanceof JSONObject ? (JSONObject) r : new JSONObject();
-                if (!o.optBoolean("ok")) {
-                    String e = o.optString("err", "PROMO_INVALID");
-                    boolean keep = e.equals("SERVER_OFFLINE") || e.equals("MAINTENANCE") || e.equals("OUT_OF_CAPACITY") || e.equals("OUT_OF_STOCK") || e.equals("MAX_PER_USER") || e.equals("BAD_ANDROID");
-                    Ui.toast(this, Api.friendly(new Exception(e)) + (keep ? Ui.L(" Mã của bạn vẫn còn nguyên — thử lại sau.", " Your code is still valid — try again later.") : ""));
-                    return;
-                }
-                code.setText("");
-                Ui.toast(this, Ui.L("🎁 Nhận máy tặng thành công — máy đang được tạo (Android " + o.optString("android") + " · " + o.optInt("ram") + "GB · " + o.optInt("cpu") + " nhân · " + o.optInt("days") + " ngày).",
-                        "🎁 Gift phone claimed — it's being created (Android " + o.optString("android") + " · " + o.optInt("ram") + "GB · " + o.optInt("cpu") + " cores · " + o.optInt("days") + " days)."));
-                phonesSig = null;
-                refresh();
-            }, msg -> { b.setEnabled(true); Ui.toast(this, msg); });
-            return;
-        }
         if (s.toUpperCase(java.util.Locale.US).startsWith("V") && s.length() >= 6) {
             Api.bg(() -> Api.rpc("pc_share_claim", new JSONObject().put("p_code", s.toUpperCase(java.util.Locale.US))), r -> {
                 b.setEnabled(true);
@@ -1612,6 +1594,24 @@ public class MainActivity extends Activity {
                         ? Ui.L("🎉 VPS “" + nm + "” giờ là của bạn!", "🎉 VPS “" + nm + "” is now yours!")
                         : Ui.L("✓ Đã thêm VPS “" + nm + "” được chia sẻ cho bạn.", "✓ Added shared VPS “" + nm + "”."));
                 PcVps.mineAt = 0; VmNvme.mineAt = 0; PcVps.vshAt = 0;
+                phonesSig = null;
+                refresh();
+            }, msg -> { b.setEnabled(true); Ui.toast(this, msg); });
+            return;
+        }
+        if (s.length() != 8) {        // MÃ TẶNG MÁY (SQL v23 — luôn ≥ 10 ký tự): nhận 1 máy miễn phí đúng cấu hình admin đặt
+            Api.bg(() -> Api.rpc("promo_redeem_gift", new JSONObject().put("p_code", s)), r -> {
+                b.setEnabled(true);
+                JSONObject o = r instanceof JSONObject ? (JSONObject) r : new JSONObject();
+                if (!o.optBoolean("ok")) {
+                    String e = o.optString("err", "PROMO_INVALID");
+                    boolean keep = e.equals("SERVER_OFFLINE") || e.equals("MAINTENANCE") || e.equals("OUT_OF_CAPACITY") || e.equals("OUT_OF_STOCK") || e.equals("MAX_PER_USER") || e.equals("BAD_ANDROID");
+                    Ui.toast(this, Api.friendly(new Exception(e)) + (keep ? Ui.L(" Mã của bạn vẫn còn nguyên — thử lại sau.", " Your code is still valid — try again later.") : ""));
+                    return;
+                }
+                code.setText("");
+                Ui.toast(this, Ui.L("🎁 Nhận máy tặng thành công — máy đang được tạo (Android " + o.optString("android") + " · " + o.optInt("ram") + "GB · " + o.optInt("cpu") + " nhân · " + o.optInt("days") + " ngày).",
+                        "🎁 Gift phone claimed — it's being created (Android " + o.optString("android") + " · " + o.optInt("ram") + "GB · " + o.optInt("cpu") + " cores · " + o.optInt("days") + " days)."));
                 phonesSig = null;
                 refresh();
             }, msg -> { b.setEnabled(true); Ui.toast(this, msg); });
