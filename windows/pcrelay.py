@@ -183,7 +183,7 @@ class Source:
         self.H, self.link, self.pid = H, link, pid
         self.name = str(auth.get("name") or "Máy PC")[:80]; self.code = str(auth.get("code") or "")[:24]
         self.hello = info                              # máy tự báo lúc chào: {"w","h","enc","ver"}
-        self.viewer = None; self.sid = 0; self.closed = False; self.why = ""
+        self.viewers = set(); self.sid = 0; self.closed = False; self.why = ""
         self.t0 = time.time(); self.last_rx = time.time(); self.stray = 0; self.t_stop = 0.0; self.frames = 0
         self.peeks = set(); self.pv_on = False; self.info = {}; self.t_pvfail = 0.0; self.pv_err = ""   # 22/11b: ô xem trước · đang phát luồng nhỏ · thông số phiên đang phát
 
@@ -198,11 +198,25 @@ class Source:
             asyncio.ensure_future(self.link.close()); return False
         self.link.send_nowait(t, payload); return True
 
+    @property
+    def viewer(self):
+        return next(iter(self.viewers), None)
+
     def start(self, v):
-        """Có người xem → bảo máy PC bật bộ quay màn hình cho phiên số sid."""
+        """Có người xem → bảo máy PC bật bộ quay màn hình cho phiên số sid (hoặc ghép chung luồng nếu đang phát cho chủ/người chia sẻ)."""
+        v.src = self; v.got_info = False; v.wait_key = True; v.t_req = time.time()
+        already_live = (not self.pv_on) and bool(self.viewers) and self.sid > 0
+        self.viewers.add(v)
+        if already_live:
+            v.sid = self.sid
+            if self.info and self.info.get("sid") == self.sid:
+                v.on_info(self.info)
+                kf = getattr(self.H, "C_KEYFRAME", None)
+                if kf is not None: self.tell(kf, b"")
+            return True
         self.sid = self.sid % 0x7FFFFFF0 + 1; self.pv_on = False; self.info = {}
         for pk in self.peeks: pk.on_switch()                   # 22/11b: ô xem trước chuyển sang nhận khung khoá của phiên điều khiển
-        self.viewer = v; v.src = self; v.sid = self.sid; v.got_info = False; v.wait_key = True; v.t_req = time.time()
+        v.sid = self.sid
         h = v.hello
         req = {"sid": self.sid, "q": v.q, "fps": _int(h.get("fps"), 1, 240), "maxh": _int(h.get("maxh"), 160, 16384),
                "kbps": _int(h.get("kbps"), 100, 200000), "net": str(h.get("net") or "")[:2], "dl": _int(h.get("dl"), 0, 10 ** 6),
@@ -210,11 +224,12 @@ class Source:
         return self.tell(R_START, json.dumps(req).encode())
 
     def stop(self, v):
-        if self.viewer is v:
-            self.viewer = None
-            nxt = VIEWERS.get(self.pid)
-            if self.peeks and (nxt is None or nxt is v or nxt.closed): self.start_pv()   # 22/11b: còn ô xem trước → về luồng nhỏ, không tắt bộ quay
-            else: self.idle()
+        if v in self.viewers:
+            self.viewers.discard(v)
+            if not self.viewers:
+                nxt = [x for x in (VIEWERS.get(self.pid) or ()) if x is not v and not x.closed]
+                if self.peeks and not nxt: self.start_pv()
+                else: self.idle()
 
     def idle(self):
         """Hết người xem (cả ô xem trước) → máy PC tắt bộ quay."""
@@ -234,7 +249,7 @@ class Source:
 
     def ensure_pv(self):
         """Gọi đều đặn từ ô xem trước: không ai điều khiển, chưa phát luồng nhỏ → xin luồng nhỏ (trừ khi người điều khiển mới đang vào)."""
-        if self.closed or self.viewer is not None or self.pv_on or not self.peeks: return
+        if self.closed or self.viewers or self.pv_on or not self.peeks: return
         if time.time() - self.t_pvfail < PV_FAIL_S: return
         c = VIEWERS.get(self.pid)
         if c is not None and not c.closed: return
@@ -242,7 +257,7 @@ class Source:
 
     def drop_peek(self, pk):
         self.peeks.discard(pk)
-        if not self.peeks and self.viewer is None and self.pv_on and not self.closed: self.idle()
+        if not self.peeks and not self.viewers and self.pv_on and not self.closed: self.idle()
 
     def _on_info(self, p):
         if len(p) > 2048: return
@@ -250,8 +265,8 @@ class Source:
         except Exception: return
         if info.get("sid") != self.sid or not (info["w"] and info["h"]): return
         self.info = info
-        v = self.viewer
-        if v is not None and info.get("sid") == v.sid: v.on_info(info)
+        for v in list(self.viewers):
+            if info.get("sid") == v.sid: v.on_info(info)
         for pk in list(self.peeks): pk.on_info(info)
 
     async def run(self):
@@ -259,36 +274,43 @@ class Source:
         while not self.closed:
             t, p = await asyncio.wait_for(self.link.recv(), SRC_IDLE_S)
             self.last_rx = time.time()
-            v = self.viewer
+            vs = [v for v in list(self.viewers) if not v.closed]
             if t == S_VIDEO:
                 self.frames += 1
-                if v is not None or self.peeks:
+                if vs or self.peeks:
                     if len(p) > 9:
-                        if v is not None: v.on_video(p)
-                        for pk in list(self.peeks): pk.on_video(p, self.pv_on)      # 22/11b: luồng nhỏ → đủ khung · luồng điều khiển → chỉ khung khoá thưa
-                else:                                          # không ai xem mà máy vẫn gửi hình (lệnh dừng chưa tới) → nhắc dừng, 3 giây 1 lần
+                        for v in vs: v.on_video(p)
+                        for pk in list(self.peeks): pk.on_video(p, self.pv_on)
+                else:
                     self.stray += 1
                     if time.time() - self.t_stop > 3: self.t_stop = time.time(); self.tell(R_STOP, b"")
             elif t == C_PING: self.link.send_nowait(H.S_PONG, p[:8])
             elif t == P_INFO: self._on_info(p)
-            elif t == H.S_ERROR and v is None and self.pv_on and len(p) <= 2048:      # 22/11b: máy PC không bật được luồng nhỏ → báo các ô, lát nữa mới xin lại
+            elif t == H.S_ERROR and not vs and self.pv_on and len(p) <= 2048:
                 try: j = json.loads(p.decode("utf-8"))
                 except Exception: j = {}
                 self.pv_err = str((j if isinstance(j, dict) else {}).get("msg") or "")[:300] or "Máy PC chưa phát được hình — thử lại sau ít phút."
                 for pk in list(self.peeks): pk.err = Bye("OFFLINE", self.pv_err)
                 self.idle(); self.t_pvfail = time.time()
-            elif v is None or not v.got_info: continue
-            elif t == H.S_STATS: v.on_stats(p)
-            elif t == H.S_SIZE and len(p) <= 256: v.link.send_nowait(t, p)
-            elif t == H.S_CLIP and len(p) <= 256 * 1024: v.link.send_nowait(t, p)
-            elif t == H.S_ERROR and len(p) <= 2048: v.src_error(p)
+            else:
+                ready = [v for v in vs if v.got_info]
+                if not ready: continue
+                if t == H.S_STATS:
+                    for v in ready: v.on_stats(p)
+                elif t == H.S_SIZE and len(p) <= 256:
+                    for v in ready: v.link.send_nowait(t, p)
+                elif t == H.S_CLIP and len(p) <= 256 * 1024:
+                    for v in ready: v.link.send_nowait(t, p)
+                elif t == H.S_ERROR and len(p) <= 2048:
+                    for v in ready: v.src_error(p)
 
     async def finish(self):
         self.closed = True
         mine = SOURCES.get(self.pid) is self
         if mine: SOURCES.pop(self.pid, None)
-        v, self.viewer = self.viewer, None
-        if v is not None and v.src is self: v.src = None; v.t_nosrc = time.time()      # khách được giữ chờ máy nối lại (SRC_WAIT_BACK)
+        vs = list(self.viewers); self.viewers.clear()
+        for v in vs:
+            if v.src is self: v.src = None; v.t_nosrc = time.time()      # khách được giữ chờ máy nối lại (SRC_WAIT_BACK)
         for pk in list(self.peeks):                            # 22/11b: ô xem trước cũng được giữ chờ máy nối lại
             if pk.src is self: pk.src = None; pk.t_nosrc = time.time()
         self.peeks.clear(); self.pv_on = False
@@ -445,11 +467,11 @@ class Viewer:
             if self.err is not None: raise self.err
             src = SOURCES.get(self.pid)
             if src is not None and src.closed: src = None
-            if src is not self.src or (src is not None and src.viewer is not self):
+            if src is not self.src or (src is not None and self not in src.viewers):
                 if src is not None:                            # máy PC vừa nối (lại) vào trạm → gắn phiên này vào, xin hình
                     if self.src is not None or self.link.welcomed: H.log(f"  PC {self.tag}: máy nối lại → phát tiếp cho khách")
-                    old = src.viewer
-                    if old is not None and old is not self: await old.kick()
+                    for old in [x for x in list(src.viewers) if x is not self and x.me.get("uid") == self.me.get("uid")]:
+                        await old.kick()
                     src.start(self)
                 else:
                     self.src = None
@@ -499,7 +521,10 @@ class Viewer:
     async def finish(self):
         if self.closed: return
         self.closed = True
-        if VIEWERS.get(self.pid) is self: VIEWERS.pop(self.pid, None)
+        _vs = VIEWERS.get(self.pid)
+        if isinstance(_vs, set):
+            _vs.discard(self)
+            if not _vs: VIEWERS.pop(self.pid, None)
         src, self.src = self.src, None
         if src is not None: src.stop(self)                     # hết người xem → máy PC tắt bộ quay
         try: await asyncio.wait_for(self.link.w.drain(), 2)    # để lời báo (ERROR) kịp tới khách trước khi đóng
@@ -650,9 +675,10 @@ async def serve_viewer(H, link, hello):
             H.log(f"▫ PC {v.tag}: {str(me.get('uid'))[:8]}{' (admin)' if me.get('admin') else ''} mở ô xem trước ({link.kind}) · trạm có {len(PEEKS)} ô")
             await v.run(); return
         v = Viewer(H, link, me, pid, hello, grant)
-        old = VIEWERS.get(pid)
-        VIEWERS[pid] = v                                       # 22/11b: ghi người mới TRƯỚC khi đá người cũ → ô xem trước không bật luồng nhỏ xen giữa
-        if old is not None: await old.kick()                   # mỗi máy 1 người điều khiển: người mở sau đá người mở trước
+        cur_set = VIEWERS.setdefault(pid, set())
+        same_uid = [x for x in list(cur_set) if x is not v and x.me.get("uid") == v.me.get("uid")]
+        cur_set.add(v)
+        for old in same_uid: await old.kick()                  # chỉ đá phiên cũ của cùng tài khoản; chủ máy & người được chia sẻ mở dùng chung thoải mái
         H.log(f"▶ PC {v.tag}: {str(me.get('uid'))[:8]}{' (admin)' if me.get('admin') else ''} mở điều khiển ({link.kind}, {str(hello.get('client') or '?')[:12]})")
         await v.run()
     finally:
