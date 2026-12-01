@@ -1213,7 +1213,7 @@ final class PcVps {
         d.show();
     }
 
-    /** 01/12 · 🤝 Khối "VPS được chia sẻ cho bạn" (SQL v74 pc_share_state) — dùng chung cho cả VPS GPU và VPS Ảo hoá. */
+    /** 01/12 · 🤝 Khối "VPS được chia sẻ cho bạn" (SQL v74 pc_share_state) — chỉ hiện gọn khi thực sự có máy được chia sẻ. */
     static void sharedSection(final MainActivity a, LinearLayout body) {
         final LinearLayout box = Ui.col(a, 8);
         body.addView(box, Ui.fill());
@@ -1222,58 +1222,37 @@ final class PcVps {
             if (vsh == null) return;
             JSONArray arr = vsh.optJSONArray("shared");
             int n = arr == null ? 0 : arr.length();
-            if (n == 0 && live() == 0 && VmNvme.live() == 0) return;
+            if (n == 0) return;
             LinearLayout card = Ui.card(a);
-            card.addView(Ui.text(a, "🤝 " + Ui.L("VPS được chia sẻ cho bạn", "VPS shared with you") + (n > 0 ? (" · " + n) : ""), 15, Ui.FG, true));
-            if (n == 0) {
-                card.addView(Ui.muted(a, Ui.L("Chưa có VPS nào được chia sẻ — nhập mã V... bên dưới để nhận.", "No shared VPS yet — enter a V... code below.")));
-            } else {
-                for (int i = 0; i < n; i++) {
-                    JSONObject x = arr.optJSONObject(i); if (x == null) continue;
-                    final String pid = x.optString("pc", "");
-                    final String sid = x.optString("id", "");
-                    final String nm = x.optString("name", "VPS");
-                    boolean ok = !x.optBoolean("expired", false);
-                    LinearLayout r = Ui.row(a, 8);
-                    r.setGravity(Gravity.CENTER_VERTICAL);
-                    r.setPadding(Ui.dp(10), Ui.dp(9), Ui.dp(10), Ui.dp(9));
-                    r.setBackground(Ui.round(Ui.PANEL2, 12, Ui.LINE2));
-                    LinearLayout inf = Ui.col(a, 2);
-                    inf.addView(Ui.text(a, nm + ("vm".equals(x.optString("type")) ? " · VPS" : " · VPS GPU"), 14, Ui.FG, true));
-                    inf.addView(Ui.muted(a, ok ? Ui.L("🤝 Được chia sẻ", "🤝 Shared") : Ui.L("⛔ Máy đã hết hạn thuê", "⛔ Rental expired")));
-                    r.addView(inf, Ui.weight(1));
-                    if (ok && !pid.isEmpty()) {
-                        Button go = Ui.button(a, "▶ " + Ui.L("Mở", "Open"), 0);
-                        go.setOnClickListener(v -> control(a, pid, nm));
-                        r.addView(go, Ui.wrap());
-                    }
-                    if (!sid.isEmpty()) {
-                        Button lv = Ui.button(a, Ui.L("Rời", "Leave"), Ui.GHOST);
-                        lv.setOnClickListener(v -> Api.bg(() -> Api.rpc("pc_share_revoke", new JSONObject().put("p_id", sid)),
-                                res -> { Ui.toast(a, Ui.L("Đã rời máy.", "Left machine.")); vshAt = 0; a.refresh(); },
-                                m -> Ui.toast(a, m)));
-                        r.addView(lv, Ui.wrap());
-                    }
-                    card.addView(r, Ui.fill());
+            card.addView(Ui.text(a, "🤝 " + Ui.L("VPS được chia sẻ cho bạn", "VPS shared with you") + " · " + n, 15, Ui.FG, true));
+            for (int i = 0; i < n; i++) {
+                JSONObject x = arr.optJSONObject(i); if (x == null) continue;
+                final String pid = x.optString("pc", "");
+                final String sid = x.optString("id", "");
+                final String nm = x.optString("name", "VPS");
+                boolean ok = !x.optBoolean("expired", false);
+                LinearLayout r = Ui.row(a, 8);
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                r.setPadding(Ui.dp(10), Ui.dp(9), Ui.dp(10), Ui.dp(9));
+                r.setBackground(Ui.round(Ui.PANEL2, 12, Ui.LINE2));
+                LinearLayout inf = Ui.col(a, 2);
+                inf.addView(Ui.text(a, nm + ("vm".equals(x.optString("type")) ? " · VPS" : " · VPS GPU"), 14, Ui.FG, true));
+                inf.addView(Ui.muted(a, ok ? Ui.L("🤝 Được chia sẻ", "🤝 Shared") : Ui.L("⛔ Máy đã hết hạn thuê", "⛔ Rental expired")));
+                r.addView(inf, Ui.weight(1));
+                if (ok && !pid.isEmpty()) {
+                    Button go = Ui.button(a, "▶ " + Ui.L("Mở", "Open"), 0);
+                    go.setOnClickListener(v -> control(a, pid, nm));
+                    r.addView(go, Ui.wrap());
                 }
+                if (!sid.isEmpty()) {
+                    Button lv = Ui.button(a, Ui.L("Rời", "Leave"), Ui.GHOST);
+                    lv.setOnClickListener(v -> Api.bg(() -> Api.rpc("pc_share_revoke", new JSONObject().put("p_id", sid)),
+                            res -> { Ui.toast(a, Ui.L("Đã rời máy.", "Left machine.")); vshAt = 0; a.refresh(); },
+                            m -> Ui.toast(a, m)));
+                    r.addView(lv, Ui.wrap());
+                }
+                card.addView(r, Ui.fill());
             }
-            LinearLayout cr = Ui.row(a, 6);
-            EditText inp = Ui.input(a, Ui.L("Nhập mã chia sẻ VPS (V...)", "Enter VPS code (V...)"), android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-            Button cb = Ui.button(a, Ui.L("Nhập mã", "Claim"), 0);
-            cb.setOnClickListener(v -> {
-                String sc = inp.getText().toString().trim().toUpperCase(java.util.Locale.US);
-                if (sc.isEmpty()) return;
-                cb.setEnabled(false);
-                Api.bg(() -> Api.rpc("pc_share_claim", new JSONObject().put("p_code", sc)), res -> {
-                    cb.setEnabled(true); inp.setText("");
-                    JSONObject o = res instanceof JSONObject ? (JSONObject) res : new JSONObject();
-                    if (!o.optBoolean("ok", true)) { Ui.toast(a, Ui.L("Mã không đúng hoặc đã hết hạn.", "Invalid or expired code.")); return; }
-                    Ui.toast(a, Ui.L("✓ Đã nhận VPS “" + o.optString("name", "VPS") + "”!", "✓ Claimed VPS!"));
-                    vshAt = 0; mineAt = 0; VmNvme.mineAt = 0; a.refresh();
-                }, m -> { cb.setEnabled(true); Ui.toast(a, m); });
-            });
-            cr.addView(inp, Ui.weight(1)); cr.addView(cb, Ui.wrap());
-            card.addView(cr, Ui.fill());
             box.addView(card, Ui.fill());
         };
         if (vsh != null && System.currentTimeMillis() - vshAt < 60000) { paint.run(); return; }
@@ -1281,5 +1260,4 @@ final class PcVps {
             if (r instanceof JSONObject) { vsh = (JSONObject) r; vshAt = System.currentTimeMillis(); paint.run(); }
         }, m -> { });
     }
-
 }

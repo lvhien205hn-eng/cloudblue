@@ -327,11 +327,12 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
 
     /** true = sự kiện dùng để phóng to / kéo hình (không gửi máy PC). */
     private boolean zoomTouch(MotionEvent e) {
-        int need = inMode == IN_ZOOM2 ? 2 : 3, act = e.getActionMasked();
+        int need = (inMode == IN_ZOOM2 || inMode == IN_PHONE) ? 2 : 3, act = e.getActionMasked();
         if (!zooming) {
             if (act == MotionEvent.ACTION_POINTER_DOWN && e.getPointerCount() >= need) {
                 cancelAll(client);                                    // các ngón đã gửi máy → huỷ (không thành bấm / kéo)
                 tCancel();
+                if (phoneDown) { phoneDown = false; StreamClient cl0 = client; if (cl0 != null) cl0.mouse(2, 0, curX, curY); }
                 zooming = true;
                 zAnchor(e, -1);
                 return true;
@@ -582,19 +583,43 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
     }
 
     private boolean phoneDown = false;
+    private View touchDot;
+    private final Runnable hideDot = () -> { if (touchDot != null) touchDot.setVisibility(GONE); };
+    private void showTouchDot(float sx, float sy, boolean hold) {
+        if (touchDot == null) {
+            touchDot = new View(getContext());
+            android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
+            gd.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            gd.setColor(0x555AAFFF);
+            gd.setStroke(Math.round(dp(2)), 0xDDFFFFFF);
+            touchDot.setBackground(gd);
+            touchDot.setClickable(false);
+            touchDot.setFocusable(false);
+            addView(touchDot, new LayoutParams(Math.round(dp(34)), Math.round(dp(34))));
+        }
+        int sz = Math.round(dp(34)), l = Math.round(sx) - sz / 2, t = Math.round(sy) - sz / 2;
+        touchDot.setVisibility(VISIBLE);
+        touchDot.layout(l, t, l + sz, t + sz);
+        removeCallbacks(hideDot);
+        if (!hold) postDelayed(hideDot, 220);
+    }
     private boolean phoneTouch(MotionEvent e) {
         StreamClient c = client;
         if (c == null || vW <= 0 || vH <= 0) return true;
         int act = e.getActionMasked();
         float nx = Math.max(0f, Math.min(1f, (e.getX() - vX) / (float) vW));
         float ny = Math.max(0f, Math.min(1f, (e.getY() - vY) / (float) vH));
+        curX = nx; curY = ny;
         if (act == MotionEvent.ACTION_DOWN) {
             phoneDown = true;
+            showTouchDot(e.getX(), e.getY(), true);
             c.mouse(1, 0, nx, ny);
         } else if (act == MotionEvent.ACTION_MOVE && phoneDown) {
+            showTouchDot(e.getX(), e.getY(), true);
             tMove(nx, ny);
         } else if ((act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL || act == MotionEvent.ACTION_POINTER_DOWN) && phoneDown) {
             phoneDown = false;
+            showTouchDot(e.getX(), e.getY(), false);
             c.mouse(2, 0, nx, ny);
         }
         return true;

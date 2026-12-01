@@ -278,6 +278,15 @@ public class ControlActivity extends Activity {
         mini.addView(miniBtn("⤢", Ui.L("Hiện thanh", "Show bars"), () -> { autoFull = false; setFull(false); }));
         mini.setVisibility(View.GONE);
         stage.addView(mini, new FrameLayout.LayoutParams(-2, Ui.dp(48), Gravity.TOP | Gravity.START));
+        if (pc) {
+            TextView kbFab = Ui.text(this, "⌨️", 18, Color.WHITE, false);
+            kbFab.setGravity(Gravity.CENTER);
+            kbFab.setBackground(Ui.round(Color.argb(190, 14, 22, 46), 24, Color.argb(160, 90, 175, 255)));
+            kbFab.setOnClickListener(v -> kbShow(!(kbOpen && imeUp)));
+            FrameLayout.LayoutParams kbp = new FrameLayout.LayoutParams(Ui.dp(44), Ui.dp(44), Gravity.BOTTOM | Gravity.END);
+            kbp.setMargins(0, 0, Ui.dp(12), Ui.dp(14));
+            stage.addView(kbFab, kbp);
+        }
         paintBall();
         stage.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> {   // xoay điện thoại / đổi cỡ → đặt lại nút nổi đúng chỗ đã lưu
             if (r - l != or - ol || bt - t != ob - ot) h.post(() -> { restoreBall(); if (mini.getVisibility() == View.VISIBLE) placeMini(); });
@@ -1924,11 +1933,11 @@ public class ControlActivity extends Activity {
             TextView h3 = Ui.text(this, Ui.L("Bàn phím", "Keyboard"), 13, Ui.MUTED, true);      // 22/11 · tự bật bàn phím khi bấm vào ô nhập chữ trên máy PC
             h3.setPadding(0, Ui.dp(8), 0, 0);
             c.addView(h3);
-            boolean ak = pref.getBoolean("pc_autokb", true);
+            boolean ak = pref.getBoolean("pc_autokb", false);
             c.addView(pcOpt("⌨️", Ui.L("Tự bật bàn phím khi bấm vào ô nhập chữ", "Show the keyboard when you tap a text box"),
                     Ui.L("Máy PC báo đang gõ ở đâu → bàn phím điện thoại tự hiện / tự ẩn (cần máy PC bản 22.11b)",
                             "The PC tells the app when a text box is selected → your keyboard shows / hides by itself (PC software 22.11b)"), ak, () -> {
-                pref.edit().putBoolean("pc_autokb", !pref.getBoolean("pc_autokb", true)).apply();
+                pref.edit().putBoolean("pc_autokb", !pref.getBoolean("pc_autokb", false)).apply();
                 paint[0].run();
             }), Ui.fill());
         };
@@ -1942,13 +1951,13 @@ public class ControlActivity extends Activity {
     /** 22/11 · máy PC báo (ngay khi đổi) con trỏ đang đứng trong ô nhập chữ (on) / đã rời (off) → tự hiện / ẩn bàn phím như máy Android.
      *  Rời ô: 1,5 giây sau vẫn rời mới ẩn — bấm từ ô này sang ô khác / trang web vừa tải lại thì bàn phím không nháy. */
     private void pcIme(boolean on) {
-        if (!pref.getBoolean("pc_autokb", true)) return;
+        if (!pref.getBoolean("pc_autokb", false)) return;
         h.removeCallbacks(pcImeOff);
         if (on) { kbOff = 0; if (!remoteIme || !kbOpen) kbShow(true); remoteIme = true; }
         else { remoteIme = false; if (kbOpen) h.postDelayed(pcImeOff, 1500); }
     }
 
-    private final Runnable pcImeOff = () -> { if (pc && !remoteIme && kbOpen && pref.getBoolean("pc_autokb", true)) kbShow(false); };
+    private final Runnable pcImeOff = () -> { if (pc && !remoteIme && kbOpen && pref.getBoolean("pc_autokb", false)) kbShow(false); };
 
     /** Nút 🔄: đổi sang hướng kia. */
     private void quickRotate() { if (real) { realNo(); return; } rotateTo(!streamLand); }
