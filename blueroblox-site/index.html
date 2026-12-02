@@ -3480,7 +3480,8 @@ html[data-theme] .lwh-chips span.lk{background:linear-gradient(135deg,rgba(0,194
     <div class="dbody" id="pane-cust" hidden>
       <div class="tiles"><div><b id="k-users">0</b><span>Khách đã đăng ký (không tính admin)</span></div><div><b id="k-bal">0đ</b><span>Tổng số dư khách (không tính admin)</span></div><div><b id="k-rev">0đ</b><span>Đã nạp (100 lệnh gần nhất · không tính admin)</span></div></div>
       <div id="ctv-req"></div>
-      <input class="search" id="cq" placeholder="Tìm theo tên hoặc email…" style="width:100%">
+      <input class="search" id="cq" placeholder="Tìm theo tên, email hoặc mã khách — tìm trong tất cả khách" style="width:100%">
+      <div class="hint" id="cust-note" style="margin:4px 2px 0" hidden></div>
       <div class="tbl"><table><thead><tr><th>Khách</th><th>Email</th><th>Số dư</th><th>Trạng thái</th><th>CTV</th><th></th></tr></thead><tbody id="ctbl"></tbody></table></div>
     </div>
     <div class="dbody" id="pane-tx" hidden>
@@ -6746,11 +6747,94 @@ async function loadAdmin() {
     pP = sbGo(sb.from("orders").select(OC).eq("status", "pending").order("created_at"));
   renderTable();
   const u = await pU;                                       // khách hàng hiện NGAY khi có, không chờ các mục khác
-  if (u.data) { ADM.users = u.data; try { renderCust(); } catch (e) {} }
+  if (u.data) { CUSTX.fresh = new Set(u.data.map(x => x.id)); if (u.data.length < 1000) CUSTX.allDone = true; custMerge(u.data); try { renderCust(); } catch (e) {} }
   const [t, o, vm, pend] = await Promise.all([pT, pO, pV, pP, vsLoad()]);
   const seen = new Set(), orders = [...(pend.data || []), ...(o.data || [])].filter(x => !seen.has(x.id) && seen.add(x.id));
-  ADM = { users: u.data || ADM.users || [], topups: t.data || [], orders, vps: vm.data || ADM.vps || [] };
+  ADM = { users: ADM.users || [], topups: t.data || [], orders, vps: vm.data || ADM.vps || [] };
+  ADM_GEN++;
   renderCust(); renderTx(); renderOrd(); renderVps(); try { renderCpaTbl(); } catch (e) {}
+  custAfterLoad();                                          // không chờ: tổng khách / số dư tính trên máy chủ + hồ sơ còn thiếu (xem CUSTX)
+}
+/* ---------- web-3.16 (03/12) · SHOP QUÁ 1.000 KHÁCH ----------
+   Supabase trả tối đa 1.000 dòng / lần hỏi → trước đây trang quản trị chỉ biết 1.000 khách MỚI NHẤT: ô tìm không ra khách cũ, 3 ô số liệu đứng ở
+   1.000, đơn / lệnh nạp của khách cũ hiện tên "?", khách cũ xin làm CTV không hiện. Nay:
+     · CUSTX.map nhớ mọi hồ sơ đã tải (qua các lần tải lại); ADM.users = mọi hồ sơ đang nhớ, mới nhất trước — các nút Chi tiết / Cộng trừ / Khoá chạy như cũ
+     · gõ ô tìm → hỏi MÁY CHỦ (admin_cust_search: tên, email, mã khách — tìm trong TẤT CẢ khách), kết quả gộp vào sổ
+     · mở thẻ 👥 → tải dần khách cũ hơn ở nền (mỗi lượt 1.000) · 3 ô số liệu lấy từ admin_cust_summary (đếm trên máy chủ)
+     · sau mỗi lần tải lại: tải hồ sơ còn thiếu của người có đơn / lệnh nạp / VPS đang hiện, khách chờ duyệt CTV, khách vừa mở / vừa thao tác
+   Mọi thứ ở đây chỉ chạy khi isAdmin(); bảng profiles + 2 hàm admin_cust_* đều chặn ở máy chủ (RLS / is_admin()). */
+var ADM_GEN = 0;
+var CUSTX = { map: new Map(), fresh: new Set(), touch: new Set(), ids: null, q: "", more: false, busy: "", tmr: 0, sum: null, allDone: false, allBusy: false, dirty: false };
+function custMerge(rows) {
+  let n = 0;
+  for (const r of (Array.isArray(rows) ? rows : [])) if (r && r.id) { CUSTX.map.set(r.id, r); n++; }
+  if (typeof ADM !== "undefined" && ADM) ADM.users = [...CUSTX.map.values()].sort((a, b) => String(b.created_at || "") < String(a.created_at || "") ? -1 : String(b.created_at || "") > String(a.created_at || "") ? 1 : 0);
+  ADM_UM = null;
+  return n;
+}
+function custDrop(ids) { for (const id of ids || []) { CUSTX.map.delete(id); CUSTX.touch.delete(id); CUSTX.fresh.delete(id); } custMerge([]); }
+function custSoft() {                                      // vẽ lại bảng khách sau khi nền tải thêm — KHÔNG vẽ đè lúc admin đang gõ số tiền trong bảng
+  const a = document.activeElement;
+  if ((a && a.tagName === "INPUT" && a.closest("#ctbl")) || [...document.querySelectorAll('#ctbl input[id^="adj-"]')].some(i => i.value)
+      || document.querySelector('#ctbl input[type="checkbox"]:checked')) { CUSTX.dirty = true; return; }      // đang gõ số tiền / đang tích chọn nhiều khách → để yên
+  try { renderCust(); } catch (e) {}
+}
+async function custIds(ids) {                              // tải hồ sơ theo mã (mỗi lượt 100 mã) → số hồ sơ nhận được
+  let n = 0;
+  for (let i = 0; i < ids.length; i += 100) {
+    try { const r = await sbGo(sb.from("profiles").select("*").in("id", ids.slice(i, i + 100))); if (r && !r.error && Array.isArray(r.data)) n += custMerge(r.data); } catch (e) {}
+  }
+  return n;
+}
+async function custAfterLoad() {
+  if (!isAdmin()) return;
+  const gen = ADM_GEN;
+  try {
+    const r = await sbGo(sb.rpc("admin_cust_summary"));
+    if (gen === ADM_GEN && r && !r.error && r.data && typeof r.data === "object" && r.data.users != null) { CUSTX.sum = { users: +r.data.users || 0, balance: +r.data.balance || 0 }; custSoft(); }
+  } catch (e) {}
+  let got = 0;
+  try {
+    const need = new Set();
+    for (const x of [...(ADM.topups || []), ...(ADM.orders || []), ...(ADM.vps || [])]) if (x && x.user_id && !CUSTX.map.has(x.user_id)) need.add(x.user_id);
+    for (const id of CUSTX.touch) if (!CUSTX.fresh.has(id)) need.add(id);          // khách cũ vừa mở / vừa cộng trừ / khoá → lấy số mới
+    if (need.size) got += await custIds([...need].slice(0, 600));
+    const r = await sbGo(sb.from("profiles").select("*").eq("ctv_status", "pending").limit(200));
+    if (r && !r.error && Array.isArray(r.data) && r.data.some(x => !CUSTX.map.has(x.id))) got += custMerge(r.data);
+  } catch (e) {}
+  if (got && gen === ADM_GEN) { custSoft(); try { renderTx(); renderOrd(); renderVps(); } catch (e) {} try { renderCpaTbl(); } catch (e) {} }
+}
+async function custAll() {                                 // tải dần khách cũ hơn 1.000 khách mới nhất — 1 lần mỗi phiên quản trị
+  if (CUSTX.allBusy || CUSTX.allDone || !isAdmin()) return;
+  CUSTX.allBusy = true;
+  try {
+    for (let pg = 1; pg <= 40; pg++) {
+      const r = await sbGo(sb.from("profiles").select("*").order("created_at", { ascending: false }).range(pg * 1000, pg * 1000 + 999));
+      if (!r || r.error || !Array.isArray(r.data)) break;
+      if (r.data.length) { custMerge(r.data); custSoft(); }
+      if (r.data.length < 1000) { CUSTX.allDone = true; break; }
+    }
+  } catch (e) {}
+  CUSTX.allBusy = false; custSoft();
+}
+function custFind() {                                      // gõ ô tìm → 0,35 giây sau hỏi máy chủ (tìm trong TẤT CẢ khách, kể cả theo mã khách / email đăng nhập)
+  clearTimeout(CUSTX.tmr);
+  const q = $("cq").value.trim();
+  if (q.length < 2) { CUSTX.ids = null; CUSTX.q = ""; CUSTX.busy = ""; return; }
+  CUSTX.busy = q;
+  CUSTX.tmr = setTimeout(async () => {
+    let rows = null;
+    try { const r = await sbGo(sb.rpc("admin_cust_search", { p_q: q, p_limit: 200, p_offset: 0 })); if (r && !r.error && Array.isArray(r.data)) rows = r.data; } catch (e) {}
+    if (rows === null) {                                   // Supabase chưa có hàm tìm (SQL v80) → hỏi thẳng bảng: tên / email chứa chữ đó
+      const w = q.replace(/[,()*%\\"]/g, " ").trim();
+      try { const r = await sbGo(sb.from("profiles").select("*").or("username.ilike.*" + w + "*,email.ilike.*" + w + "*").limit(200)); if (r && !r.error && Array.isArray(r.data)) rows = r.data; } catch (e) {}
+    }
+    if ($("cq").value.trim() !== q) return;                // đã gõ tiếp → bỏ kết quả của chữ cũ
+    CUSTX.busy = "";
+    if (rows) { custMerge(rows); CUSTX.q = q.toLowerCase(); CUSTX.ids = new Set(rows.map(r => r.id)); CUSTX.more = rows.length >= 200; }
+    else { CUSTX.ids = null; CUSTX.q = ""; }
+    try { renderCust(); } catch (e) {}
+  }, 350);
 }
 var ADM_UM = null, ADM_UM_SRC = null;
 function admU(id) {                                        // khách theo id — Map dựng lại khi danh sách khách đổi
@@ -6774,17 +6858,23 @@ function renderTable() {
 var CUST_STEP = 200, CUST_LIM = 200, CUST_DIRTY = false;   // bảng khách: chỉ vẽ khi đang mở thẻ 👥 + mỗi lần 200 dòng (900+ dòng làm trang quản trị đứng 1–2 giây trên điện thoại)
 function renderCust() {
   const cu = ADM.users.filter(u => u.role !== "admin");              // SQL v68: tiền / tài khoản admin (nạp, mua, cộng thử) không tính
-  $("k-users").textContent = cu.length; $("k-bal").textContent = vnd(cu.reduce((s, u) => s + (+u.balance || 0), 0));
+  const sm = CUSTX.sum, total = sm ? Math.max(sm.users, cu.length) : cu.length;      // web-3.16: đếm trên máy chủ (shop quá 1.000 khách); chưa có thì đếm số đã tải
+  $("k-users").textContent = total.toLocaleString("vi-VN") + (!sm && !CUSTX.allDone ? "+" : ""); $("k-bal").textContent = vnd(sm ? sm.balance : cu.reduce((s, u) => s + (+u.balance || 0), 0));
   $("k-rev").textContent = vnd(ADM.topups.filter(t => t.status === "done" && !uIsAdm(t.user_id)).reduce((s, t) => s + (+t.amount || 0), 0));
   const pane = $("pane-cust"); if (pane && pane.hidden) { CUST_DIRTY = true; return; }
-  CUST_DIRTY = false;
-  const q = $("cq").value.trim().toLowerCase(), us = ADM.users.filter(u => !q || String(u.username || "").toLowerCase().includes(q) || String(u.email || "").toLowerCase().includes(q));     // tài khoản thiếu email/tên không làm hỏng ô tìm
+  CUST_DIRTY = false; CUSTX.dirty = false;
+  if (!CUSTX.allDone && !CUSTX.allBusy) custAll();                    // web-3.16: thẻ 👥 đang mở → tải dần khách cũ hơn ở nền
+  const q = $("cq").value.trim().toLowerCase(), hit = q && CUSTX.ids && CUSTX.q === q ? CUSTX.ids : null;
+  const us = ADM.users.filter(u => !q || (hit && hit.has(u.id)) || String(u.username || "").toLowerCase().includes(q) || String(u.email || "").toLowerCase().includes(q));     // tài khoản thiếu email/tên không làm hỏng ô tìm
+  const note = q ? (CUSTX.busy ? "⏳ Đang tìm trong tất cả khách…" : hit ? "Đã tìm trong TẤT CẢ " + total.toLocaleString("vi-VN") + " khách (tên · email · mã khách)" + (CUSTX.more ? " — còn kết quả khác, gõ thêm chữ để thu hẹp" : "") : "")
+    : (CUSTX.allBusy ? "⏳ Đang tải thêm khách cũ hơn… (đã có " + ADM.users.length.toLocaleString("vi-VN") + ")" : "");
   const sh = us.length > CUST_LIM ? us.slice(0, CUST_LIM) : us;
   $("ctbl").innerHTML = us.length ? sh.map(u => `<tr><td><b>${esc(u.username)}</b>${u.role === "admin" ? ' <span class="pill wt">ADMIN</span>' : ""}<div class="hint">${ago(u.created_at)}</div></td><td>${esc(u.email)}</td>
     <td class="num">${vnd(u.balance)}</td><td>${u.locked ? '<span class="pill bad">Đã khoá</span>' : '<span class="pill ok">Hoạt động</span>'}</td><td>${ctvCell(u)}</td>
     <td style="white-space:nowrap;text-align:right"><input class="in" style="width:110px;display:inline-block;padding:5px 8px" type="number" step="1000" placeholder="± số tiền" id="adj-${u.id}" aria-label="Điều chỉnh số dư">
     <button class="btn ghost sm" data-adj="${u.id}">Cộng/trừ</button> <button class="btn ghost sm" data-sa="audit" data-id="${u.id}" data-n="${esc(u.username)}" title="Soát gian lận">🔍</button> <button class="btn okb sm" data-cust="${u.id}">Chi tiết</button>${u.id === profile.id ? "" : ` <button class="btn ${u.locked ? "ghost" : "danger"} sm" data-lock="${u.id}" data-to="${u.locked ? 0 : 1}">${u.locked ? "Mở khoá" : "Khoá"}</button>`}</td></tr>`).join("") + (us.length > sh.length ? `<tr><td colspan="6" style="text-align:center;padding:12px"><button type="button" class="btn ghost sm" data-custmore="1">Hiện thêm khách · đang hiện ${sh.length}/${us.length}</button></td></tr>` : "")
-    : `<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:24px">Chưa có khách nào.</td></tr>`;
+    : `<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:24px">${q ? (CUSTX.busy ? "⏳ Đang tìm trong tất cả khách…" : "Không có khách nào khớp “" + esc(q) + "”.") : "Chưa có khách nào."}</td></tr>`;
+  const nt = $("cust-note"); if (nt) { const t = !us.length && q && hit ? "Không có khách nào khớp “" + q + "” (đã tìm trong tất cả khách)." : note; nt.textContent = t; nt.hidden = !t; }
 }
 document.addEventListener("click", e => { if (!e.target.closest("[data-custmore]")) return; CUST_LIM += CUST_STEP; renderCust(); });
 function txMethod(t) {
@@ -6905,9 +6995,10 @@ async function pollPending() {
   if (!$("drawer").hidden && (count || 0) !== prev) loadAdmin();
 }
 setInterval(pollPending, 30000);
-$("cq").oninput = () => { CUST_LIM = CUST_STEP; renderCust(); };
+$("cq").oninput = () => { CUST_LIM = CUST_STEP; custFind(); renderCust(); };
 $("ctbl").onclick = async e => {
   const a = e.target.closest("[data-adj]"), l = e.target.closest("[data-lock]"), c = e.target.closest("[data-cust]");
+  { const tid = (c && c.dataset.cust) || (a && a.dataset.adj) || (l && l.dataset.lock); if (tid) CUSTX.touch.add(tid); }
   if (c) return openCust(c.dataset.cust);
   if (a) { const v = Math.round(+$("adj-" + a.dataset.adj).value || 0); if (!v) return;
     await busy(a, async () => { const { error } = await sb.rpc("admin_adjust_balance", { p_user: a.dataset.adj, p_delta: v }); if (error) return toast(errMsg(error), 1); toast((v > 0 ? "Đã cộng " : "Đã trừ ") + vnd(Math.abs(v))); await loadAdmin(); if (a.dataset.adj === profile.id) { await loadProfile(); renderUser(); } }); }
@@ -7918,7 +8009,8 @@ $("vmd-del").onclick = () => busy($("vmd-del"), async () => {
 });
 $("vcf") && ($("vcf").onsubmit = e => { e.preventDefault(); busy($("vc-save"), async () => {
   const un = $("vc-user").value.trim().toLowerCase();
-  const u = ADM.users.find(x => x.username.toLowerCase() === un);
+  let u = ADM.users.find(x => String(x.username || "").toLowerCase() === un);
+  if (!u && un) { try { const r = await sbGo(sb.rpc("admin_cust_search", { p_q: un, p_limit: 50, p_offset: 0 })); if (r && !r.error && Array.isArray(r.data)) { custMerge(r.data); u = r.data.find(x => String(x.username || "").toLowerCase() === un); } } catch (e) {} }
   if (!u) { $("vc-err").textContent = "Không tìm thấy khách tên này."; return; }
   const { error } = await sb.rpc("admin_vps_create", { p_user: u.id, p_name: $("vc-name").value.trim(), p_days: +$("vc-days").value || 30, p_product_name: $("vc-prod").value.trim() || "VPS" });
   if (error) { $("vc-err").textContent = errMsg(error); return; }
@@ -10376,7 +10468,18 @@ async function nodeBulk(act) {
         if (error) throw new Error(/pause_hard/.test(error.message || "") ? "Cần chạy SQL v39 trong Supabase trước." : errMsg(error));
         nodeJobSet(n.id, "ok", `✅ ${name}: xong`);
       } else if (act === "update") {
-        const r = await cpapiCall("admin/node", { method: "POST", json: { do: "update" }, base: nrbNodeBase(n) });
+        let r;
+        try { r = await cpapiCall("admin/node", { method: "POST", json: { do: "update" }, base: nrbNodeBase(n) }); }
+        catch (e) {
+          // web-3.16 (03/12): không gọi được công cụ máy NGAY LÚC NÀY. Hay gặp nhất: máy chủ đó đang TỰ cập nhật sẵn (tự theo máy chủ khác) — giữa chừng
+          // nó bật lại công cụ máy ~2–10 giây nên lệnh gọi rớt, bản cũ báo đỏ "Không kết nối được" dù máy vẫn cập nhật xong. Hỏi lại dòng máy chủ trước khi kết luận.
+          if (e && e.status) throw e;
+          const sw = async () => { try { const q = await sb.from("cloud_nodes").select("metrics").eq("id", n.id).maybeSingle(); return (q.data && q.data.metrics && q.data.metrics.sw) || {}; } catch (x) { return {}; } };
+          let st = await sw();
+          if (!st.run) { await new Promise(ok => setTimeout(ok, 9000)); st = await sw(); }
+          if (st.run) { nodeJobSet(n.id, "ok", "⏳ Máy chủ đang tự cập nhật sẵn (công cụ máy đang bật lại) — theo dõi ở dòng “Phần mềm máy chủ”"); return true; }
+          r = await cpapiCall("admin/node", { method: "POST", json: { do: "update" }, base: nrbNodeBase(n) });      // thử lại 1 lần; vẫn rớt → báo lỗi như cũ
+        }
         nodeJobSet(n.id, "ok", `✅ Đã ra lệnh cập nhật${r && r.ver ? " lên bản " + r.ver : ""} (1–3 phút) — theo dõi ở dòng “Phần mềm máy chủ”`);
       } else {
         const r = await nodeApiJob(nrbNodeBase(n), { do: act, confirm: act === "restart" ? n.id : "" }, t => { nodeJobSet(n.id, "run", "⏳ " + t); renderNodes(); });
@@ -11423,7 +11526,7 @@ $("pf-trall") && ($("pf-trall").onclick = () => busy($("pf-trall"), async () => 
 }));
 
 document.addEventListener("click", e => { const b = e.target.closest("[data-cpcust]"); if (!b) return;
-  const id = b.dataset.cpcust; if (!ADM.users.some(x => x.id === id) && CPA_U.has(id)) ADM.users.push(CPA_U.get(id)); openCust(id); });
+  const id = b.dataset.cpcust; if (!ADM.users.some(x => x.id === id) && CPA_U.has(id) && !CPA_U.get(id).missing) custMerge([CPA_U.get(id)]); CUSTX.touch.add(id); openCust(id); });
 
 // ---- Admin: cài APK vào nhiều máy khách cùng lúc (qua cpapi trên máy chủ) ----
 const CPAPI = "https://phone.cloudblue.vn/cpapi";
@@ -12556,7 +12659,7 @@ function secDel(id, name) {
     const { data, error } = await sb.rpc("admin_user_delete", { p_user: id, p_confirm: $("dl-name").value.trim() });
     if (error) { $("dl-err").innerHTML = V29_MISS(error) ? V29_TXT : esc(errMsg(error)); return; }
     m.hidden = true; toast(`Đã xoá tài khoản ${data.user}${data.phones ? ` · ${data.phones} máy đang được máy chủ xoá` : ""}.`);
-    ADM.users = ADM.users.filter(u => u.id !== id); secRefreshAll(); try { await loadAdmin(); } catch (e) {}
+    custDrop([id]); secRefreshAll(); try { await loadAdmin(); } catch (e) {}
   });
 }
 async function secHold(id, hold) {
@@ -13019,7 +13122,7 @@ function bkDel(users, done) {
     try {
       const r = await bkUsers("delete", ids, { confirm: "XOA HET", prog: bkProg("bd-pv") });
       m.hidden = true; toast(`Đã xoá ${r.ok} tài khoản${r.phones ? ` · ${r.phones} máy đang được máy chủ xoá` : ""}${bkFailTxt(r.fail)}.`);
-      const gone = new Set(ids.filter(id => !r.fail.some(f => f.id === id))); ADM.users = (ADM.users || []).filter(u => !gone.has(u.id));
+      const gone = new Set(ids.filter(id => !r.fail.some(f => f.id === id))); custDrop([...gone]);
       bkRefresh(true); if (done) done();
     } catch (er) { $("bd-err").innerHTML = V29B_MISS(er) ? V29B_TXT : esc(errMsg(er)); }
   });
