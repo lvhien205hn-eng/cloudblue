@@ -30,13 +30,22 @@
       if (table === "pc_settings" && F.v42) sets();                   // cột v42 có giá trị mặc định (NOT NULL) như cơ sở dữ liệu thật
       let rows = (F.db[table] || []).filter(r => st.eq.every(([c, v]) => String(r[c]) === String(v)) && st.flt.every(f => f(r)));
       if (st.order) { const [c, asc] = st.order; rows = rows.slice().sort((a, b) => (a[c] > b[c] ? 1 : a[c] < b[c] ? -1 : 0) * (asc ? 1 : -1)); }
+      if (st.range) rows = rows.slice(st.range[0], st.range[1] + 1);          // 03/12: .range(a, b) như PostgREST
       if (st.limit != null) rows = rows.slice(0, st.limit);
+      if (F.maxRows && !st.one) rows = rows.slice(0, F.maxRows);             // 03/12: Supabase trả tối đa max-rows dòng / lần hỏi (bộ thử đặt F.maxRows = 1000)
       return st.one ? { data: clone(rows[0]) || null, error: null } : { data: clone(rows), error: null, count: rows.length };
     };
     const api = {
       select(c) { st.cols = String(c || ""); return p; }, eq(c, v) { st.eq.push([c, v]); return p; }, order(c, o) { st.order = [c, !(o && o.ascending === false)]; return p; },
       limit(n) { st.limit = n; return p; }, maybeSingle() { st.one = true; return p; }, single() { st.one = true; return p; },
       not(c, op, v) { if (op === "is" && v === null) st.flt.push(r => r[c] != null); return p; },          // 28/11: .not(cột, "is", null)
+      // 03/12: .in / .range / .or CHỈ lọc thật khi bộ thử bật F.strict (test_web_khach1000) — các bộ thử cũ viết lúc 3 lệnh này bị bỏ qua, giữ nguyên
+      in(c, vs) { if (!F.strict) return p; const set = new Set((Array.isArray(vs) ? vs : []).map(String)); st.flt.push(r => set.has(String(r[c]))); return p; },
+      range(a, b) { if (F.strict) st.range = [+a || 0, +b || 0]; return p; },
+      or(expr) {                                                          // chỉ dạng "cột.ilike.*chữ*,cột.ilike.*chữ*"
+        if (!F.strict) return p;
+        const parts = String(expr || "").split(",").map(x => { const i = x.indexOf("."), j = x.indexOf(".", i + 1); return [x.slice(0, i), x.slice(i + 1, j), x.slice(j + 1)]; });
+        st.flt.push(r => parts.some(([c, op, v]) => op === "ilike" && String(r[c] == null ? "" : r[c]).toLowerCase().includes(v.replace(/\*/g, "").toLowerCase()))); return p; },
       gte(c, v) { st.flt.push(r => { const a = Date.parse(r[c]), b = Date.parse(v); return r[c] != null && (isNaN(a) || isNaN(b) ? String(r[c]) >= String(v) : a >= b); }); return p; },
       insert() { st.op = "insert"; return p; }, update() { st.op = "update"; return p; }, upsert() { st.op = "upsert"; return p; }, delete() { st.op = "delete"; return p; },
       then(a, b) { return later(run()).then(a, b); },                    // như supabase-js thật: chỉ có .then — KHÔNG có .catch / .finally
