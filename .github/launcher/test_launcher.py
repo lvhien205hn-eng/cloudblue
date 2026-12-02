@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""03/12 · thử CloudBlue Home (cblauncher.apk) trên máy ảo Android thật của GitHub: cài → đặt làm màn hình chính → bấm Home → mở tất cả ứng dụng →
+   tìm → mở app → Home / Back. Chụp ảnh từng bước vào thư mục ảnh (để xem giao diện).
+   python3 .github/launcher/test_launcher.py <cblauncher.apk> <thư mục ảnh> <API>"""
+import os, re, subprocess, sys, time
+
+APK, SHOTS, API = sys.argv[1], sys.argv[2], sys.argv[3]
+PKG, HOME = "vn.cloudblue.launcher", "vn.cloudblue.launcher/.Home"
+OK = [0, 0]
+os.makedirs(SHOTS, exist_ok=True)
+
+
+def ck(name, cond, extra=""):
+    OK[1] += 1
+    if cond: OK[0] += 1; print("  ✓", name, flush=True)
+    else: print("  ✗", name, "→", str(extra)[:900], flush=True)
+
+
+def adb(*a, t=120):
+    try: return subprocess.run(["adb"] + list(a), capture_output=True, text=True, timeout=t, errors="replace")
+    except subprocess.TimeoutExpired: return subprocess.CompletedProcess(a, 1, "", "timeout")
+
+
+def sh(c, t=60): return (adb("shell", c, t=t).stdout or "").strip()
+
+
+def shot(name):
+    try:
+        png = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout
+        if png[:4] == b"\x89PNG": open(os.path.join(SHOTS, "%s-api%s.png" % (name, API)), "wb").write(png)
+    except Exception as e: print("   (chụp ảnh lỗi:", e, ")")
+
+
+def top():
+    o = sh("dumpsys activity activities | grep -E 'ResumedActivity' | head -4")
+    return o
+
+
+def dump():
+    sh("uiautomator dump /sdcard/cbl.xml >/dev/null 2>&1", t=90)
+    return sh("cat /sdcard/cbl.xml", t=60)
+
+
+def bounds(xml, pat):
+    m = re.search(pat + r'[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def tap(b): sh("input tap %d %d" % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)); time.sleep(1.5)
+
+
+print("== CloudBlue Home trên Android API", API)
+sh("input keyevent 82")                                           # mở khoá màn hình nếu có
+r = adb("install", "-r", APK, t=300)
+ck("cài được APK", "Success" in (r.stdout or ""), (r.stdout or "") + (r.stderr or ""))
+o = sh("cmd package set-home-activity %s" % HOME)
+ck("đặt làm màn hình chính mặc định (cmd package set-home-activity)", "uccess" in o, o)
+sh("input keyevent 3"); time.sleep(5)
+t1 = top()
+ck("bấm Home → CloudBlue Home đứng trên cùng", HOME in t1 or PKG + "/vn.cloudblue.launcher.Home" in t1, t1)
+shot("1-man-chinh")
+x1 = dump()
+ck("màn chính có nhãn CloudBlue + ô tìm + đồng hồ (dạng HH:mm)", "CloudBlue" in x1 and ("Search apps" in x1 or "Tìm ứng dụng" in x1) and re.search(r'text="\d{1,2}:\d{2}"', x1) is not None, x1[:600])
+ck("màn chính có sẵn app được ghim (Settings / Cài đặt)", "Settings" in x1 or "Cài đặt" in x1, re.findall(r'content-desc="([^"]+)"', x1)[:20])
+m = re.search(r"(\d+)x(\d+)", sh("wm size")); W, H = (int(m.group(1)), int(m.group(2))) if m else (1080, 1920)
+sh("input swipe %d %d %d %d 220" % (W // 2, int(H * 0.72), W // 2, int(H * 0.22))); time.sleep(2.5)
+x2 = dump()
+ck("vuốt lên → mở 'tất cả ứng dụng' (có ô nhập tìm + dòng đếm số ứng dụng)", "android.widget.EditText" in x2 and re.search(r"\d+ (apps|ứng dụng)", x2) is not None, x2[:500])
+shot("2-tat-ca-ung-dung")
+eb = bounds(x2, r'class="android\.widget\.EditText"')
+if eb:
+    tap(eb); sh("input text sett"); time.sleep(2)
+    x3 = dump()
+    ck("gõ 'sett' → chỉ còn app khớp (Settings), có dòng số kết quả", ("Settings" in x3 or "Cài đặt" in x3) and re.search(r"\d+ (result|kết quả)", x3) is not None and "Camera" not in x3, re.findall(r'content-desc="([^"]+)"', x3)[:12])
+    shot("3-tim")
+    sb = bounds(x3, r'content-desc="Settings"') or bounds(x3, r'text="Settings"')
+    if sb:
+        tap(sb); time.sleep(3)
+        ck("chạm vào kết quả → mở app Settings", "com.android.settings" in top(), top())
+        sh("input keyevent 3"); time.sleep(3)
+        ck("bấm Home → về CloudBlue Home", PKG in top(), top())
+else:
+    ck("thấy ô nhập tìm trong 'tất cả ứng dụng'", False, x2[:400])
+sh("input keyevent 4"); time.sleep(1.5); sh("input keyevent 4"); time.sleep(1.5); sh("input keyevent 4"); time.sleep(1.5)
+t2 = top(); x4 = dump()
+ck("bấm Back nhiều lần → vẫn ở CloudBlue Home (màn hình chính không thoát), tấm ứng dụng đã đóng", PKG in t2 and "android.widget.EditText" not in x4, t2)
+shot("4-sau-back")
+crash = sh("logcat -d -b crash 2>/dev/null | grep -c '%s'" % PKG)
+ck("không có lỗi văng app (logcat crash)", crash in ("", "0"), sh("logcat -d -b crash 2>/dev/null | tail -30"))
+ck("tiến trình CloudBlue Home còn sống", sh("pidof %s" % PKG) != "")
+print("\n%d/%d đạt" % (OK[0], OK[1]))
+sys.exit(0 if OK[0] == OK[1] else 1)
