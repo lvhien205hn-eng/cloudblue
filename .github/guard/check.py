@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""🛡 CloudBlue guard — chống tải nhầm BẢN CŨ của file máy chủ lên nhánh main.
+
+30/11 và 02/12: file sửa trên bản cũ bị tải đè cả file lên GitHub → mất lớp chặn "khách vào nhầm máy của khách khác" (30/11e).
+Mỗi lần main đổi, lệnh này kiểm từng file máy chủ:
+  · còn đủ các LỚP BẢO VỆ PHẢI CÓ (MUST) không;
+  · "số đời" (dòng  cb-gen: <số>) không được NHỎ HƠN bản trước đó;
+  · không có file tải nhầm thư mục (STRAY).
+Sai → (với --restore) lấy lại bản tốt gần nhất của ĐÚNG file đó trong lịch sử / xoá file nhầm thư mục, ghi lời giải thích vào /tmp/guard-msg.txt
+để workflow commit.
+
+Muốn sửa các file này: tải bản MỚI NHẤT từ GitHub về rồi sửa trên đó — giữ dòng cb-gen và các hàm trong MUST.
+Bỏ hẳn 1 lớp bảo vệ (có chủ ý): sửa MUST ở đây trong CÙNG lần đẩy.
+
+  python3 .github/guard/check.py            chỉ kiểm (lỗi → mã thoát 1)
+  python3 .github/guard/check.py --restore  kiểm + tự lấy lại bản tốt (lấy lại được hết → mã thoát 0)
+"""
+import os, re, subprocess, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+GEN0 = 2026120301                                   # đời đầu tiên có số đời — mọi file dưới đây phải ≥
+MUST = {
+    "cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
+    "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local("),
+    "windows/bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe("),
+    "windows/panel.py": ("def ask_identity(",),
+    "windows/phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app("),
+    "windows/pcrelay.py": ("self.adm_told", "def _recheck("),
+    "windows/vnrelay.py": ('VNRELAY_VER = "',),
+    "windows/sua-tat-ca.py": ("def node_fix(", "def relay_step(", "MUST = {", "def gen_of(", "cloudblue-sua-tat-ca"),
+}
+# File tải NHẦM THƯ MỤC (kéo cả thư mục giải nén vào GitHub, gõ sai tên thư mục…): nằm ở đây thì web / app / máy chủ KHÔNG dùng tới — người tải
+# tưởng đã cập nhật mà không có gì đổi (02/12: trang quản trị "vẫn báo 1000 khách"). Guard xoá và ghi rõ thư mục đúng trong lời commit.
+STRAY = ((r"^CloudBlue-[^/]*/", "thư mục giải nén — tải từng file vào đúng thư mục của nó"),
+         (r"^blueroblox-sit(?!e/)[^/]*/", "sai tên thư mục — trang web nằm ở blueroblox-site/"),
+         (r"^blueroblox-site/(blueroblox-site|CloudBlue-[^/]*)/", "lồng thư mục — file web nằm ngay trong blueroblox-site/"),
+         (r"^blueroblox-site/android-app/", "app Android nằm ở android-app/ (gốc kho mã), không nằm trong trang web"),
+         (r"^blueroblox-site/pc-client/", "app PC nằm ở pc-client/ (gốc kho mã), không nằm trong trang web"),
+         (r"^blueroblox-site/(windows|winpc)/", "file máy chủ nằm ở windows/ hoặc winpc/ (gốc kho mã), không nằm trong trang web"),
+         (r"^app/src/main/java/shop/blueroblox/", "app Android nằm ở android-app/app/src/…"))
+GEN_RX = re.compile(rb"cb-gen:\s*(\d{8,12})")
+HISTORY = 80                                        # tìm bản tốt trong chừng này lần đổi gần nhất của file
+
+
+def gen_of(data):
+    m = GEN_RX.search(data or b"")
+    return int(m.group(1)) if m else 0
+
+
+def lack_of(path, data):
+    return [m for m in MUST[path] if m.encode("utf-8") not in (data or b"")]
+
+
+def git(*a):
+    r = subprocess.run(["git", "-C", ROOT] + list(a), capture_output=True)
+    return r.stdout if r.returncode == 0 else None
+
+
+def verdict(path, data, prev_gen):
+    """→ '' (tốt) hoặc lý do (chuỗi)."""
+    if data is None: return "file bị xoá"
+    lack = lack_of(path, data)
+    if lack: return "thiếu lớp bảo vệ: " + ", ".join(lack)
+    g = gen_of(data)
+    if g < max(prev_gen, GEN0): return f"số đời {g} nhỏ hơn bản trước ({max(prev_gen, GEN0)}) — bản cũ bị tải đè lên"
+    return ""
+
+
+def history(path):
+    """Các bản trước của file (mới → cũ, bỏ bản đang đứng): [(mã commit, nội dung)]."""
+    out = git("log", f"-n{HISTORY + 1}", "--format=%H", "--", path) or b""
+    hs = out.decode().split()[1:]
+    return [(h, d) for h, d in ((h, git("show", f"{h}:{path}")) for h in hs) if d is not None]
+
+
+def strays():
+    """→ [(đường dẫn, lời nhắc thư mục đúng)] các file đang nằm nhầm thư mục."""
+    out = []
+    for p in (git("ls-files", "-z") or b"").decode("utf-8", "replace").split("\0"):
+        for rx, hint in STRAY:
+            if p and re.search(rx, p): out.append((p, hint)); break
+    return out
+
+
+def main(argv):
+    restore = "--restore" in argv
+    bad, fixed, notes = [], [], []
+    st = strays()
+    if st:
+        tops = {}
+        for p, hint in st: tops.setdefault(re.search(next(rx for rx, h in STRAY if re.search(rx, p)), p).group(0), [hint, 0])[1] += 1
+        for top, (hint, n) in sorted(tops.items()):
+            print(f"  ✗ {top} ({n} file): tải nhầm thư mục — {hint}")
+            if restore and git("rm", "-r", "-q", "--", top.rstrip("/")) is not None:
+                fixed.append(top); notes.append(f"- {top} ({n} file): tải NHẦM THƯ MỤC nên không có tác dụng → đã xoá. Đúng: {hint}")
+            else: bad.append(top)
+    for path in sorted(MUST):
+        fp = os.path.join(ROOT, path)
+        try: data = open(fp, "rb").read()
+        except OSError: data = None
+        hist = history(path)
+        prev_gen = max([gen_of(d) for _h, d in hist if not lack_of(path, d)] or [0])
+        why = verdict(path, data, prev_gen)
+        if not why: print(f"  ✓ {path} (số đời {gen_of(data)})"); continue
+        print(f"  ✗ {path}: {why}")
+        good = [(h, d) for h, d in hist if not lack_of(path, d) and gen_of(d) >= max(prev_gen, GEN0)]
+        if restore and good:
+            h, d = good[0]
+            os.makedirs(os.path.dirname(fp), exist_ok=True)
+            with open(fp, "wb") as f: f.write(d)
+            fixed.append(path); notes.append(f"- {path}: {why} → lấy lại bản ở commit {h[:7]}")
+            print(f"    → đã lấy lại bản tốt gần nhất (commit {h[:7]}, số đời {gen_of(d)})")
+        else:
+            bad.append(path); notes.append(f"- {path}: {why} → KHÔNG tìm được bản tốt để lấy lại")
+    if fixed:
+        with open("/tmp/guard-msg.txt", "w", encoding="utf-8") as f:
+            f.write(f"🛡 Tự khôi phục / dọn {len(fixed)} mục vừa tải sai lên main (bản cũ, thiếu lớp bảo vệ hoặc nhầm thư mục)\n\n" + "\n".join(notes) + "\n\n"
+                    "File vừa tải lên được sửa trên một BẢN CŨ nên làm mất lớp bảo vệ đang chạy trên các máy chủ (chặn khách vào nhầm máy của khách khác,\n"
+                    "không cài bản cũ…). Muốn thêm / sửa tính năng trong các file này: tải bản MỚI NHẤT của chính file đó từ GitHub về rồi sửa trên đó,\n"
+                    "giữ dòng cb-gen và các hàm bảo vệ. Chi tiết: .github/guard/check.py\n")
+    if bad:
+        print(f"\n✗ {len(bad)} mục sai" + (" mà không tự sửa được" if restore else " (chạy --restore để tự sửa)") + ": " + ", ".join(bad)); return 1
+    print("\n" + (f"🛡 đã sửa {len(fixed)} mục: " + ", ".join(fixed) if fixed else "✓ đủ lớp bảo vệ, không có bản cũ, không có file nhầm thư mục"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
