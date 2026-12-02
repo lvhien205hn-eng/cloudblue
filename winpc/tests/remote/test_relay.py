@@ -280,20 +280,40 @@ async def main():
     m = await s.recv(1.5)
     ck("không ai xem mà máy vẫn gửi hình → trạm nhắc R_STOP (3 giây 1 lần)", m == (R_STOP, b""), m)
 
-    print("7. Người mở sau đá người mở trước · admin")
+    print("7. Xem chung (03/12a): cùng tài khoản mở lại → đá phiên cũ · admin vào chung → máy PC được báo, khách không bị đá")
     v1 = await viewer(port, PC1, "jwt-a"); st1 = json.loads(await s.want(R_START))
     s.send(P_INFO, {"sid": st1["sid"], "w": 1920, "h": 1080}); await v1.want(S_WELCOME)
-    v2 = await viewer(port, PC1, "jwt-adm")
+    s.send(S_VIDEO, vid(True, 28)); m = await v1.recv()
+    ck("khách đang xem bình thường", m == (S_VIDEO, vid(True, 28)), m)
+    v1b = await viewer(port, PC1, "jwt-a")
     m = await v1.recv()
-    ck("người đang xem nhận KICKED", m and m[0] == S_ERROR and json.loads(m[1])["code"] == "KICKED" and await v1.closed(), m); v1.close()
+    ck("CÙNG tài khoản mở ở nơi khác → phiên cũ nhận KICKED", m and m[0] == S_ERROR and json.loads(m[1])["code"] == "KICKED" and await v1.closed(), m); v1.close()
     m1, m2 = await s.recv(), await s.recv()
-    st2 = json.loads(m2[1]) if m2 and m2[0] == R_START else {}
-    ck("máy PC nhận R_STOP rồi R_START phiên mới (số phiên tăng, admin = true)", m1 == (R_STOP, b"") and st2.get("sid", 0) > st1["sid"] and st2.get("admin") is True and st2.get("owner") is False, (m1, m2))
-    s.send(S_VIDEO, vid(True, 30)); s.send(P_INFO, {"sid": st1["sid"], "w": 640, "h": 480})
-    ck("hình / P_INFO của phiên CŨ không lọt sang người mới", await v2.recv(0.4) is None)
-    s.send(P_INFO, {"sid": st2["sid"], "w": 1920, "h": 1080}); s.send(S_VIDEO, vid(True, 31))
-    wel = json.loads(await v2.want(S_WELCOME)); m = await v2.recv()
-    ck("admin mở được máy của khách (WELCOME + hình)", wel["name"] == "Máy 14-85" and m == (S_VIDEO, vid(True, 31)), m)
+    st1b = json.loads(m2[1]) if m2 and m2[0] == R_START else {}
+    ck("… máy PC nhận R_STOP rồi R_START phiên mới của chính khách đó (số phiên tăng, không phải admin)",
+       m1 == (R_STOP, b"") and st1b.get("sid", 0) > st1["sid"] and st1b.get("admin") is False and st1b.get("owner") is True, (m1, m2))
+    s.send(P_INFO, {"sid": st1b["sid"], "w": 1920, "h": 1080}); await v1b.want(S_WELCOME)
+    s.send(S_VIDEO, vid(False, 29)); s.send(S_VIDEO, vid(True, 30)); m = await v1b.recv()
+    ck("… phiên mới chờ đúng khung khoá rồi mới nhận hình", m == (S_VIDEO, vid(True, 30)), m)
+    ck("… trạm chỉ còn 1 phiên của tài khoản đó", len(R.VIEWERS.get(PC1) or ()) == 1 and len(R.SOURCES[PC1].viewers) == 1)
+    v2 = await viewer(port, PC1, "jwt-adm")
+    m = await s.recv()
+    st2 = json.loads(m[1]) if m and m[0] == R_START else {}
+    ck("admin vào chung → máy PC nhận R_START phiên mới (admin = true, không phải chủ) → máy hiện lời báo 'quản trị viên đang hỗ trợ'",
+       st2.get("sid", 0) > st1b["sid"] and st2.get("admin") is True and st2.get("owner") is False, m)
+    s.send(S_VIDEO, vid(True, 31)); s.send(P_INFO, {"sid": st1b["sid"], "w": 640, "h": 480})
+    ck("hình / P_INFO của phiên CŨ không lọt sang ai", await v2.recv(0.4) is None and await v1b.recv(0.2) is None)
+    s.send(P_INFO, {"sid": st2["sid"], "w": 1920, "h": 1080}); s.send(S_VIDEO, vid(False, 32)); s.send(S_VIDEO, vid(True, 33))
+    wel = json.loads(await v2.want(S_WELCOME) or b"{}"); m = await v2.recv(); mk = await v1b.recv()
+    ck("admin mở được máy của khách (WELCOME + hình từ khung khoá)", wel.get("name") == "Máy 14-85" and m == (S_VIDEO, vid(True, 33)), m)
+    ck("khách KHÔNG bị đá: vẫn nhận hình (từ khung khoá của phiên mới, cùng cỡ → không SIZE)", mk == (S_VIDEO, vid(True, 33)), mk)
+    ck("… 2 người cùng xem 1 máy", len(R.VIEWERS.get(PC1) or ()) == 2 and len(R.SOURCES[PC1].viewers) == 2)
+    v1b.send(C_TOUCH, b"\x00\x00\x01\x00\x02\x00\x03"); m = await s.recv()
+    ck("cả 2 đều điều khiển được (gói bấm của khách tới máy PC)", m is not None and m[0] == C_TOUCH, m)
+    v1b.send(C_BYE)
+    ck("1 người rời, người kia còn xem → máy PC KHÔNG nhận R_STOP", await v1b.closed() and await s.recv(0.6) is None and len(R.SOURCES[PC1].viewers) == 1); v1b.close()
+    s.send(S_VIDEO, vid(False, 34)); m = await v2.recv()
+    ck("… người còn lại xem tiếp", m == (S_VIDEO, vid(False, 34)), m)
 
     print("8. Máy PC nối lại / mất kết nối trong lúc khách đang xem")
     s_new, m = await source(port, PC1, "tok-1", w=1280, h=720)
@@ -391,7 +411,7 @@ async def main():
         s.send(S_VIDEO, vid(i % 30 == 0, 1000 + i, big)); n += 1
         if i % 20 == 19: await s.w.drain(); await asyncio.sleep(0.02)
     await s.w.drain(); await asyncio.sleep(0.5)
-    vw = R.VIEWERS.get(PC1)
+    vw = next(iter(R.VIEWERS.get(PC1) or ()), None)                 # 03/12a: VIEWERS[pid] là tập người điều khiển
     ck("trạm bỏ khung thay vì giữ hết trong bộ nhớ", vw is not None and vw.drop > 100 and R._buf(vw.link) < 4 * 1024 * 1024, vw and (vw.drop, vw.sent, R._buf(vw.link)))
     m = await s.want(R_SLOW, 2)
     ck("trạm báo máy PC 'khách nhận chậm' (R_SLOW) để máy tự hạ bitrate", m is not None and json.loads(m).get("n", 0) >= 1, m)
@@ -408,7 +428,7 @@ async def main():
     v.send(C_BYE); await s.want(R_STOP); v.close()
 
     print("11b. Ô xem trước máy PC (22/11b · ▦ Xem tất cả VPS GPU)")
-    ck("bản trạm 22/11b, bật ô xem trước", R.PCRELAY_VER == "22/11b" and R.PEEK is True and R._peek_on(H))
+    ck("bản trạm 03/12a, bật ô xem trước", R.PCRELAY_VER == "03/12a" and R.PEEK is True and R._peek_on(H))
     p1 = await viewer(port, PC1, "jwt-a", mode="preview", maxh=400, client="pc")
     m = await s.recv()
     pv = json.loads(m[1]) if m and m[0] == R_START else {}
@@ -469,14 +489,14 @@ async def main():
     v.send(C_TOUCH, struct.pack(">BBHH", 0, 0, 9, 9)); m = await s.recv()
     ck("chuột của người điều khiển vẫn tới máy PC bình thường", m == (C_TOUCH, struct.pack(">BBHH", 0, 0, 9, 9)), m)
     adm = await viewer(port, PC1, "jwt-adm")
-    m = await v.want(S_ERROR, 3)
-    ck("admin mở điều khiển → người điều khiển cũ bị đá (KICKED) như trước", m and json.loads(m)["code"] == "KICKED", m); v.close()
-    m1, m2 = await s.recv(), await s.recv()
-    st_a = json.loads(m2[1]) if m2 and m2[0] == R_START else {}
-    ck("… máy PC nhận R_STOP rồi R_START phiên của admin — KHÔNG bật luồng nhỏ xen giữa", m1 == (R_STOP, b"") and st_a.get("admin") is True and not st_a.get("preview")
-       and await s.recv(0.6) is None, (m1, m2))
-    ck("… ô xem trước vẫn mở", await p1.recv(0.2) is None and not p1.w.is_closing())
+    m = await s.recv()
+    st_a = json.loads(m[1]) if m and m[0] == R_START else {}
+    ck("admin mở điều khiển lúc khách đang xem (03/12a) → máy PC nhận R_START phiên của admin — không R_STOP, KHÔNG bật luồng nhỏ xen giữa",
+       st_a.get("admin") is True and st_a.get("owner") is False and not st_a.get("preview") and await s.recv(0.6) is None, m)
     s.send(P_INFO, {"sid": st_a["sid"], "w": 1920, "h": 1080}); await adm.want(S_WELCOME)
+    ck("… khách đang điều khiển KHÔNG bị đá, ô xem trước vẫn mở", not v.w.is_closing() and len(R.SOURCES[PC1].viewers) == 2 and await p1.recv(0.2) is None and not p1.w.is_closing())
+    v.send(C_BYE)
+    ck("khách đóng, admin còn điều khiển → máy PC không nhận gì (không tắt bộ quay, không về luồng nhỏ)", await v.closed() and await s.recv(0.6) is None); v.close()
     adm.send(C_BYE)
     m = await s.recv()
     pv2 = json.loads(m[1]) if m and m[0] == R_START else {}
