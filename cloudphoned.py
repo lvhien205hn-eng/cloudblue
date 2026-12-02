@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# cb-gen: 2026120301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -1526,7 +1527,7 @@ def _bg_apps():
 # KHÁCH NHẤT — mọi máy chủ đọc cùng bảng nên cùng chọn 1 máy) tự cài (hỏi GitHub 15 phút / lần). Chạy ổn đủ thời gian chờ → các máy chủ
 # khác tự theo như trên. Bản thử hỏng (2 lần) → dừng ở đó, báo Telegram, các máy chủ khác KHÔNG cài bản đó.
 # Tắt cho mọi máy chủ: web admin (settings.data.node_update.auto = false) · tắt riêng máy chủ này: TU_CAP_NHAT=0 trong cloudphone.conf.
-CPD_VER = "30/11e"
+CPD_VER = "03/12a"
 SW_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 SW_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SW_TRIES_F = os.path.join(HOME, "logs", "cap-nhat-tu-dong.json")
@@ -1614,8 +1615,25 @@ def sua_fetch(get=None):
         if data and len(data) > 20000 and b"cloudblue-sua-tat-ca" in data and m:
             try: compile(data.decode("utf-8"), "sua-tat-ca.py", "exec")
             except Exception: continue
+            g, g0 = gen_of(data), sua_gen_local()
+            if g < g0:                                   # 03/12a: có người tải nhầm bản CŨ lên GitHub (đã bị 30/11 + 02/12) → không chạy, không hạ lớp bảo vệ
+                raise RuntimeError(f"sua-tat-ca.py trên GitHub là bản CŨ HƠN bản máy này đã chạy (số đời {g} < {g0}) — không chạy; tải lại bản mới lên GitHub")
             return data, m.group(1).decode()
     raise RuntimeError("chưa tải được sua-tat-ca.py từ GitHub")
+
+GEN0 = 2026120301                                  # đời đầu tiên có số đời — sua-tat-ca.py trên GitHub phải ≥ (bản cũ hơn không có dòng cb-gen)
+GEN_RX = re.compile(rb"cb-gen:\s*(\d{8,12})")
+def gen_of(data):
+    """03/12a · số đời ghi trong file máy chủ (dòng "cb-gen: <số>") — file cũ chưa có dòng này = 0."""
+    m = GEN_RX.search(data or b"")
+    return int(m.group(1)) if m else 0
+
+def sua_gen_local():
+    """Số đời của sua-tat-ca.py máy này chạy gần nhất (file nằm cạnh cloudphoned.py) · chưa có / đọc lỗi / bản cũ chưa có số đời → GEN0."""
+    try:
+        with open(SUA_FILE, "rb") as h: return max(GEN0, gen_of(h.read(200000)))
+    except OSError:
+        return GEN0
 
 def _tries_load():
     try:
@@ -3280,7 +3298,7 @@ def _mv_loop():
 if __name__ == "__main__":
     try: sys.stdout.reconfigure(line_buffering=True)   # in log ngay để xem bằng journalctl
     except Exception: pass
-    print(f"cloudphoned bản 30/11e chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
+    print(f"cloudphoned bản 03/12a chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
           + (f" Đổi Android gặp máy chủ đầy → giữ đơn chờ chỗ trống tối đa {SW_WAIT_MIN:g} phút." if SW_WAIT_MIN > 0 else "")
           + " Khách đổi máy chủ (SQL v67) → máy mới không tạo lại ở máy chủ cũ."
           + (f" Đơn mới / đổi Android → máy chủ trống nhất nhận (nhường {PREFER_S:g} giây)." if PREFER_S > 0 else ""))
