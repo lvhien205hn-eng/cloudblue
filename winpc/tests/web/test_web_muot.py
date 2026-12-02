@@ -101,7 +101,8 @@ def main():
         cs = s.calls(0)
         ck("admin_stats chỉ gọi 1 lần (trước: 2 lần — ô số liệu về 'Đang tải…' rồi tải lại)", sum(c["k"] == "admin_stats" for c in cs) == 1, [c["k"] for c in cs if c["k"] == "admin_stats"])
         pu = [c for c in cs if c["k"] == "from:profiles" and "*" in c["cols"]]
-        t0 = pu[-1]["t"] if pu else None
+        tp = [c for c in cs if c["k"] == "from:topups"]                # 03/12 (web-3.16): sau lượt chính còn vài truy vấn hồ sơ chạy nền (khách chờ duyệt CTV,
+        t0 = min(pu, key=lambda c: abs(c["t"] - tp[0]["t"]))["t"] if pu and tp else None      # tên khách còn thiếu) → lấy truy vấn khách CÙNG LƯỢT với lệnh nạp
         grp = [c for c in cs if t0 is not None and c["k"] in ("from:topups", "from:orders", "from:vps_machines") and abs(c["t"] - t0) < DELAY / 2]
         ck("khách · nạp tiền · đơn hàng · đơn chờ · máy VPS gửi cùng lượt (trước: chờ danh sách khách + vẽ bảng xong mới gửi)", t0 is not None and len(grp) >= 4,
            [(c["k"], round(c["t"] - (t0 or 0))) for c in cs if c["k"] in ("from:profiles", "from:topups", "from:orders", "from:vps_machines")])
