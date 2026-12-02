@@ -3478,7 +3478,7 @@ html[data-theme] .lwh-chips span.lk{background:linear-gradient(135deg,rgba(0,194
       </details>
     </div>
     <div class="dbody" id="pane-cust" hidden>
-      <div class="tiles"><div><b id="k-users">0</b><span>Khách đã đăng ký (không tính admin)</span></div><div><b id="k-bal">0đ</b><span>Tổng số dư khách (không tính admin)</span></div><div><b id="k-rev">0đ</b><span>Đã nạp (100 lệnh gần nhất · không tính admin)</span></div></div>
+      <div class="tiles"><div><b id="k-users">0</b><span>Khách đã đăng ký (không tính admin · v16)</span></div><div><b id="k-bal">0đ</b><span>Tổng số dư khách (không tính admin)</span></div><div><b id="k-rev">0đ</b><span>Đã nạp (100 lệnh gần nhất · không tính admin)</span></div></div>
       <div id="ctv-req"></div>
       <input class="search" id="cq" placeholder="Tìm theo tên hoặc email…" style="width:100%">
       <div class="tbl"><table><thead><tr><th>Khách</th><th>Email</th><th>Số dư</th><th>Trạng thái</th><th>CTV</th><th></th></tr></thead><tbody id="ctbl"></tbody></table></div>
@@ -6754,7 +6754,8 @@ async function loadAdmin() {
     pV = sbGo(sb.from("vps_machines").select("*").order("expires_at")),
     pP = sbGo(sb.from("orders").select(OC).eq("status", "pending").order("created_at"));
   renderTable();
-  const u = await pU;                                       // khách hàng hiện NGAY khi có, không chờ các mục khác
+  const [u, cs] = await Promise.all([pU, sbGo(sb.rpc("admin_cust_summary")).catch(() => null)]);
+  window._ADM_CSUM = (cs && !cs.error && cs.data && typeof cs.data === "object") ? cs.data : null;
   if (u.data) { ADM.users = u.data; try { renderCust(); } catch (e) {} }
   const [t, o, vm, pend] = await Promise.all([pT, pO, pV, pP, vsLoad()]);
   const seen = new Set(), orders = [...(pend.data || []), ...(o.data || [])].filter(x => !seen.has(x.id) && seen.add(x.id));
@@ -6783,7 +6784,9 @@ function renderTable() {
 var CUST_STEP = 200, CUST_LIM = 200, CUST_DIRTY = false;   // bảng khách: chỉ vẽ khi đang mở thẻ 👥 + mỗi lần 200 dòng (900+ dòng làm trang quản trị đứng 1–2 giây trên điện thoại)
 function renderCust() {
   const cu = ADM.users.filter(u => u.role !== "admin");              // SQL v68: tiền / tài khoản admin (nạp, mua, cộng thử) không tính
-  $("k-users").textContent = cu.length; $("k-bal").textContent = vnd(cu.reduce((s, u) => s + (+u.balance || 0), 0));
+  const csum = window._ADM_CSUM;
+  $("k-users").textContent = (csum && csum.users != null) ? +csum.users : cu.length;
+  $("k-bal").textContent = vnd((csum && csum.balance != null) ? +csum.balance : cu.reduce((s, u) => s + (+u.balance || 0), 0));
   $("k-rev").textContent = vnd(ADM.topups.filter(t => t.status === "done" && !uIsAdm(t.user_id)).reduce((s, t) => s + (+t.amount || 0), 0));
   const pane = $("pane-cust"); if (pane && pane.hidden) { CUST_DIRTY = true; return; }
   CUST_DIRTY = false;
@@ -6801,25 +6804,30 @@ document.addEventListener("input", e => {
   if (!e.target || e.target.id !== "cq") return;
   const q = e.target.value.trim();
   clearTimeout(_cqT);
-  if (q.length < 3) return;
+  if (q.length < 2) { _cqLast = ""; return; }
   _cqT = setTimeout(async () => {
     if (!isAdmin() || q === _cqLast) return;
-    const ql = q.toLowerCase();
-    const hit = (ADM.users || []).some(u => String(u.username || "").toLowerCase().includes(ql) || String(u.email || "").toLowerCase().includes(ql));
-    if (hit) return;
     _cqLast = q;
     try {
-      const safe = q.replace(/[%_,()]/g, "");
-      if (!safe) return;
-      const r = await sbGo(sb.from("profiles").select("*").or(`email.ilike.%${safe}%,username.ilike.%${safe}%`).limit(50));
-      if (r && Array.isArray(r.data) && r.data.length) {
+      let rows = null;
+      const rpcRes = await sbGo(sb.rpc("admin_cust_search", { p_q: q, p_limit: 100, p_offset: 0 })).catch(() => null);
+      if (rpcRes && !rpcRes.error && Array.isArray(rpcRes.data)) {
+        rows = rpcRes.data;
+      } else {
+        const safe = q.replace(/[%_,()]/g, "");
+        if (safe) {
+          const r = await sbGo(sb.from("profiles").select("*").or(`email.ilike.%${safe}%,username.ilike.%${safe}%`).limit(50));
+          if (r && Array.isArray(r.data)) rows = r.data;
+        }
+      }
+      if (rows && rows.length) {
         const have = new Set((ADM.users || []).map(x => x.id));
         let added = false;
-        for (const u of r.data) if (u && u.id && !have.has(u.id)) { ADM.users.push(u); have.add(u.id); added = true; }
+        for (const u of rows) if (u && u.id && !have.has(u.id)) { ADM.users.push(u); have.add(u.id); added = true; }
         if (added) { ADM_UM = null; renderCust(); }
       }
     } catch (er) {}
-  }, 300);
+  }, 250);
 });
 function txMethod(t) {
   const c = String(t.coin || "").toLowerCase();
