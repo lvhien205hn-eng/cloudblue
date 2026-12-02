@@ -6649,18 +6649,28 @@ async function openOrders() {
   $("or-list").innerHTML = `<div class="empty">${L("Đang tải…", "Loading…")}</div>`; show("orders");
   /* 30/11a · KHÔNG tải cột items của đơn đã giao trong danh sách: hàng đã giao (clone kèm cookie) nặng tới hàng chục MB / khách → mỗi lần mở
      "Đơn hàng" máy dữ liệu phải gom cả trăm MB (máy dữ liệu 1 GB RAM treo 30/11 09:12). Nội dung hàng chỉ tải khi bấm Tải .txt / Copy / Xem. */
-  const [o, t, pi] = await Promise.all([
+  const [o, t, pi, ps] = await Promise.all([
     sb.from("orders").select(ORD_COLS).eq("user_id", profile.id).order("created_at", { ascending: false }).limit(100),
     sb.from("topups").select("*").eq("user_id", profile.id).order("created_at", { ascending: false }).limit(50),
-    sb.from("orders").select("id,status,items").eq("user_id", profile.id).neq("status", "done").order("created_at", { ascending: false }).limit(100)]);
+    sb.from("orders").select("id,status,items").eq("user_id", profile.id).neq("status", "done").order("created_at", { ascending: false }).limit(100),
+    sb.rpc("order_partial_status").then(r => (r && !r.error && r.data) ? r.data : {}, () => ({}))]);
   const note = {}; for (const x of (pi && pi.data) || []) if (x && x.status !== "done") note[x.id] = x.items || "";      // đơn chờ / đã hoàn: ghi chú ngắn
-  myOrders = (o.data || []).map(x => { const r = { ...x }; delete r.items; if (r.status !== "done") r.items = note[r.id] || ""; return r; });
+  const pmap = (ps && typeof ps === "object") ? ps : {};
+  myOrders = (o.data || []).map(x => { const r = { ...x }; delete r.items; if (r.status !== "done") r.items = note[r.id] || ""; r._ps = pmap[r.id] || null; return r; });
   const rows = [...myOrders.map(x => {
-    const done = x.status === "done", vw = x.status === "pending" && vsAuto(x.product_id);
+    const done = x.status === "done", vw = x.status === "pending" && vsAuto(x.product_id), pst = x._ps;
     const body = done
-      ? `<div class="oacts"><span class="okt">✓ ${L("Đã giao", "Delivered")}</span><button class="btn okb sm" data-dl="${x.id}">⬇ ${L("Tải .txt", "Download .txt")}</button><button class="btn ghost sm" data-cp="${x.id}">📋 Copy</button><button class="btn ghost sm" data-view="${x.id}">👁 ${L("Xem", "View")}</button></div><pre id="opre-${x.id}" hidden></pre>`
+      ? `<div class="oacts"><span class="okt">✓ ${L("Đã giao", "Delivered")}</span><button class="btn okb sm" data-dl="${x.id}">⬇ ${L("Tải .txt", "Download .txt")}</button><button class="btn ghost sm" data-cp="${x.id}">📋 Copy</button><button class="btn ghost sm" data-view="${x.id}">👁 ${L("Xem", "View")}</button></div><pre class="opre" id="opre-${x.id}" hidden></pre>`
       : (() => { let m = null; try { m = localStorage.getItem("br_vmsg_" + x.id); } catch (e) {}
-          return `<div class="hint">${esc(vw ? vsWaitText(x.items) : x.items || "")}</div>` + (m && x.status === "pending" ? `<div class="oacts"><span class="hint" style="margin-right:auto">${L("Mã thanh toán", "Payment code")}: <b style="color:var(--gold-hi)">${esc(payCode(x))}</b></span><button class="btn sm" data-cpmsg="${x.id}">📋 ${L("Copy tin nhắn gửi shop", "Copy message for the shop")}</button></div>` : ""); })();
+          const have = pst ? (+pst.have || 0) : 0, need = pst ? (+pst.need || 0) : 0, nr = pst ? (+pst.new_ready || 0) : 0, tk = pst ? (+pst.taken || 0) : 0;
+          const partialUi = (x.status === "pending" && have > 0)
+            ? `<div class="oacts" style="margin-top:6px"><span class="okt" style="color:var(--gold-hi,#ffd666)">📦 ${L(`Đã có ${have}/${x.qty} · thiếu ${need}`, `Ready ${have}/${x.qty} · missing ${need}`)}</span>`
+              + (nr > 0 && tk > 0 ? `<button class="btn okb sm" data-pnew="${x.id}">✨ ${L(`Tải ${nr} mới về`, `Download ${nr} new`)}</button>` : "")
+              + `<button class="btn okb sm" data-pdl="${x.id}">⬇ ${L(`Lấy trước (${have})`, `Take ready (${have})`)}</button>`
+              + `<button class="btn ghost sm" data-pcp="${x.id}">📋 Copy</button>`
+              + `<button class="btn ghost sm" data-pview="${x.id}">👁 ${L("Xem", "View")}</button></div><pre class="opre" id="opre-${x.id}" hidden></pre>`
+            : "";
+          return `<div class="hint">${esc(vw ? vsWaitText(x.items) : x.items || "")}</div>` + partialUi + (m && x.status === "pending" ? `<div class="oacts"><button class="btn ghost sm" data-cpmsg="${x.id}">${L("📋 Copy tin nhắn cho shop", "📋 Copy message for shop")}</button></div>` : ""); })();
     return { t: x.created_at, h: `<div class="oi"><div class="h"><b>${esc(x.product_name)} × ${x.qty}</b><span style="color:${x.status === "refunded" ? "var(--muted)" : "var(--bad)"};font-family:var(--mono)">${x.status === "refunded" ? L("Đã hoàn", "Refunded") : "−" + fmt(x.total)}</span></div><div class="hint">${ago(x.created_at)} · ${vw ? vsPill() : ordPill(x.status)}</div>${body}</div>` };
   }),
     ...(t.data || []).map(x => ({ t: x.created_at, h: `<div class="oi"><div class="h"><b>${L("Nạp tiền", "Top-up")} · ${esc(x.memo)}</b><span style="color:${x.status === "done" ? "var(--ok)" : x.status === "reversed" ? "var(--muted)" : "var(--gold)"};font-family:var(--mono)">${x.status === "done" ? "+" : ""}${fmt(x.amount)}</span></div><div class="hint">${ago(x.created_at)}${x.via === "play" ? " · ▶️ Google Play" : ""} · ${x.status === "done" ? L("Thành công", "Completed") : x.status === "reversed" ? L("Google Play đã hoàn tiền — đã trừ lại", "Refunded by Google Play — deducted") : L("Đang chờ chuyển khoản", "Waiting for payment")}</div></div>` }))]
@@ -6672,6 +6682,38 @@ $("or-list").onclick = async e => {
   const cm = e.target.closest("[data-cpmsg]");
   if (cm) { let m = ""; try { m = localStorage.getItem("br_vmsg_" + cm.dataset.cpmsg) || ""; } catch (er) {}
     try { await navigator.clipboard.writeText(m); cm.textContent = L("✓ Đã copy", "✓ Copied"); setTimeout(() => cm.textContent = L("📋 Copy tin nhắn gửi shop", "📋 Copy message for the shop"), 1800); } catch (er) { toast(L("Không copy được, hãy mở lại đơn.", "Could not copy, reopen the order."), 1); } return; }
+  const pdl = e.target.closest("[data-pdl]"), pcp = e.target.closest("[data-pcp]"), pvw = e.target.closest("[data-pview]"), pnew = e.target.closest("[data-pnew]"), pbtn = pdl || pcp || pvw || pnew;
+  if (pbtn) {
+    const pid = pbtn.dataset.pdl || pbtn.dataset.pcp || pbtn.dataset.pview || pbtn.dataset.pnew;
+    const po = myOrders.find(x => x.id === pid); if (!po) return;
+    const ppre = $("opre-" + po.id);
+    if (pvw && ppre && !ppre.hidden) { ppre.hidden = true; pvw.textContent = "👁 " + L("Xem", "View"); return; }
+    const oldT = pbtn.textContent; pbtn.disabled = true; pbtn.textContent = L("Đang lấy…", "Loading…");
+    try {
+      const { data: pr, error: pe } = await sb.rpc("order_take_ready", { p_order: po.id, p_only_new: !!pnew });
+      if (pe) throw pe;
+      const ptxt = (pr && pr.items) || "";
+      const pcnt = (pr && +pr.count) || 0;
+      if (!ptxt || !pcnt) { toast(L("Chưa có thêm hàng mới trong đơn này.", "No new ready items yet."), 1); return; }
+      if (ppre) {
+        ppre.textContent = ptxt.length > ORD_SHOW ? ptxt.slice(0, ORD_SHOW) + "\n… " + L(`(còn nữa — bấm Lấy trước để tải đủ ${pcnt} dòng)`, `(more — download .txt for all ${pcnt} lines)`) : ptxt;
+      }
+      if (pdl || pnew) {
+        downloadTxt(`CLOUDBLUE-${safeName(po.product_name)}-${pnew ? "moi-" : "laytruoc-"}${pcnt}-${Date.now()}.txt`, ptxt);
+        toast(L(`Đã tải ${pcnt} tài khoản! Phần thiếu (${(pr && pr.need) || 0}) sẽ tự giao tiếp khi nhập kho.`, `Downloaded ${pcnt} item(s)! Remaining (${(pr && pr.need) || 0}) will auto-deliver on restock.`));
+      } else if (pcp) {
+        await navigator.clipboard.writeText(ptxt);
+        pcp.textContent = L("✓ Đã copy", "✓ Copied"); setTimeout(() => pcp.textContent = "📋 Copy", 1800);
+      } else if (pvw && ppre) {
+        ppre.hidden = false; pvw.textContent = "🙈 " + L("Ẩn", "Hide");
+      }
+    } catch (er) {
+      toast(L("Chưa lấy được phần hàng đã có: ", "Could not load ready items: ") + errMsg(er), 1);
+    } finally {
+      pbtn.disabled = false; if (pbtn !== pvw && pbtn !== pcp) pbtn.textContent = oldT;
+    }
+    return;
+  }
   const dl = e.target.closest("[data-dl]"), cp = e.target.closest("[data-cp]"), vw = e.target.closest("[data-view]"), btn = dl || cp || vw;
   if (!btn) return;
   const o = myOrders.find(x => x.id === (btn.dataset.dl || btn.dataset.cp || btn.dataset.view)); if (!o) return;
