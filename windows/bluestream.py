@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# cb-gen: 2026120301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -171,7 +172,7 @@ RATE_HOLD_MIN, RATE_HOLD_MAX, RATE_MEM_S = 40.0, 600.0, 900.0
 LAG_DROP_MS = {"direct": max(150, _int_conf("STREAM_LAG_MS", 350)), "ws": max(150, _int_conf("STREAM_WS_LAG_MS", 700))}
 RATE_DOWN_GAP, RATE_UP_GAP, CONG_REPEAT, CONG_WIN = 8.0, 45.0, 3, 20.0
 BS_VER = "11/12b"
-BS_SUB = "30/11e"                         # 28/11f: tải tệp từ GitHub thêm chứng chỉ gốc Mozilla (Windows 10 1511 Lite thiếu chứng chỉ) · bản phụ (giữ BS_VER cho capnhat-ngu.ps1 / kiemlag.py): 17/11e dán vào Termux + hết kẹt hình vỡ sau mạng yếu
+BS_SUB = "03/12a"                         # 28/11f: tải tệp từ GitHub thêm chứng chỉ gốc Mozilla (Windows 10 1511 Lite thiếu chứng chỉ) · bản phụ (giữ BS_VER cho capnhat-ngu.ps1 / kiemlag.py): 17/11e dán vào Termux + hết kẹt hình vỡ sau mạng yếu
                                           # · 27/11e ANDROID 9 MƯỢT: hình ≤ 960, khung I thưa, bỏ khung → bật lại bộ nén ngay, khó bỏ khung oan,
                                           #   không dumpsys sau mỗi cú bấm; Thông số có "bộ nén Android ra … khung/s" + bỏ khung vì đâu (máy MuMu không đổi)
                                           # · 21/11a TRẠM TRUNG CHUYỂN máy PC cho thuê (pcrelay.py) — phần máy điện thoại KHÔNG đổi
@@ -2628,7 +2629,8 @@ class Session:
             except Exception: bad, v = False, None
             if self.closed: return
             if bad and not self.gfx:
-                log(f"🎨 {self.name}: màn hình thật NHIỄU (độ nhiễu {v:.2f}, đứng yên) — giả lập vẽ hỏng → nhắc khách khởi động lại máy")
+                log(f"🎨 {self.name}: màn hình thật NHIỄU (độ nhiễu {v:.2f}) — giả lập vẽ hỏng → nhắc khách khởi động lại máy")
+                gfx_event(self.name, v)                            # 03/12a: phonectl đếm — máy lặp lại thì lần bật kế đổi chế độ vẽ
             elif not bad and self.gfx:
                 log(f"🎨 {self.name}: màn hình hết nhiễu" + (f" (độ nhiễu {v:.2f})" if v is not None else ""))
             self.gfx = 1 if bad else 0
@@ -4945,7 +4947,6 @@ def _noise_txt(v):
 GFX_CHECK = (C.get("GFX_CHECK") or "1").strip() != "0"   # 28/11b: tự canh màn thật bị vẽ hỏng trong phiên khách (GFX_CHECK=0: tắt)
 GFX_BAD = float(C.get("GFX_BAD") or 0.30)                  # ngưỡng độ nhiễu để NHẮC khách (cao hơn NOISE_BAD cho chắc — không nhắc nhầm)
 GFX_SEVERE = float(C.get("GFX_SEVERE") or 0.42)            # 02/12: nhiễu rác GPU nặng (kẻ sọc vỡ màu cả khi game đang chạy/nhấp nháy)
-GFX_AUTO_HEAL = (C.get("GFX_AUTO_HEAL") or "1").strip() != "0"
 GFX_FIRST_S = 6.0                                          # mở máy xong chờ chừng này giây (màn kịp vẽ) rồi mới đo lần đầu
 GFX_EVERY_S = float(C.get("GFX_EVERY_S") or 180)           # đo lại mỗi chừng này giây khi khách còn mở máy
 
@@ -4964,6 +4965,27 @@ def _same_frac(a, b, step=12):
         return same / tot if tot else 0.0
     except Exception:
         return 0.0
+
+
+GFX_LOG = os.path.join(B, "logs", "gfx-events.log")           # 03/12a: chung với phonectl (gfx_count: máy bị lặp lại → lần bật kế đổi chế độ vẽ)
+
+
+def gfx_event(name, v, where="phien"):
+    """03/12a: ghi 1 lần bắt được màn vẽ hỏng (giờ · máy · độ nhiễu · lúc nào · % VRAM card đầy nhất) vào logs\\gfx-events.log. Lỗi → bỏ qua."""
+    try:
+        vr = ""
+        try:
+            r = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True,
+                               timeout=15, creationflags=NOWIN)
+            pc = [float(a) * 100 / float(b) for a, b in (ln.split(",")[:2] for ln in (r.stdout or "").strip().splitlines() if ln.count(",") >= 1) if float(b) > 0]
+            vr = f"{max(pc):.0f}" if pc else ""
+        except Exception:
+            pass
+        os.makedirs(os.path.dirname(GFX_LOG), exist_ok=True)
+        with open(GFX_LOG, "a", encoding="utf-8") as h:
+            h.write(f"{int(time.time())}\t{name}\t{(v or 0):.2f}\t{where}\t{vr}\n")
+    except Exception:
+        pass
 
 
 def gfx_probe(serial, pause=3.0):
@@ -5297,6 +5319,8 @@ async def main():
     log("bản 28/11e: 📱 mở được điện thoại THẬT cắm USB (BlueReal, SQL v70) — hình + điều khiển thẳng qua adb theo số máy")
     log("bản 30/11e: chỉ vào máy nằm trên CHÍNH máy chủ này (tên máy có trong danh sách, cổng theo danh sách) — 2 máy chủ trùng NODE_ID không còn"
         " đưa khách vào nhầm máy khách khác · máy bị cloudphoned báo trùng tên thì thôi ghi địa chỉ lên web")
+    log("bản 03/12a: màn bị giả lập vẽ hỏng — rác nặng (≥ %g) bắt cả khi game đang chạy · mỗi lần bắt được ghi logs\\gfx-events.log (kèm %% VRAM) để"
+        " phonectl tự đổi chế độ vẽ cho máy bị lặp lại · máy PC: chủ máy + người được chia sẻ xem chung 1 luồng" % GFX_SEVERE)
     log("bản 30/11a: VPS trung chuyển nội địa — " + ((f"web / iPhone đi {RELAY_HOST}" + (" · app thêm đường thẳng qua VPS" if RELAY_DIRECT else ""))
                                                     if RELAY_WSS else "chưa đặt (vnrelay.py tự cài khi web có cấu hình — SQL v73)")
         + " · cloudphone.conf đổi thì tự đọc lại, không phải khởi động lại phát hình")

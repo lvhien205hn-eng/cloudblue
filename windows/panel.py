@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# cb-gen: 2026120301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  panel.py — BẢNG ĐIỀU KHIỂN CloudBlue trên Windows (LDPlayer 9 · MuMu · MEmu)
 #  Mở: bấm đúp biểu tượng "BlueRoblox" trên Desktop  (hoặc: pythonw C:\blue\panel.py)
