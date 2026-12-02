@@ -46,6 +46,12 @@
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- có biểu tượng trong danh sách app của màn hình chính gốc: cài tay xong chạm vào là mở được, rồi bấm dải "Đặt làm màn hình chính mặc định".
+                 (CloudBlue Home tự ẩn chính nó khỏi danh sách của mình.) -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
         </activity>
     </application>
 </manifest>
