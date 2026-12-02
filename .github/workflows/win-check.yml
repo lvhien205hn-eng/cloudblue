@@ -56,6 +56,10 @@ jobs:
         run: python3 .github/win-check/test_2811h.py
       - name: VPS trung chuyển nội địa tự cài (vnrelay.py) · bluestream tự đọc lại RELAY_* · bước 3d của sua-tat-ca (30/11a)
         run: python3 .github/win-check/test_3011a.py
+      - name: Trùng tên máy chủ + không vào máy theo số cổng (30/11e)
+        run: python3 .github/win-check/test_3011e.py
+      - name: Không cài bản cũ / mất lớp bảo vệ (số đời + MUST + guard) · màn bị giả lập vẽ hỏng · lọc dữ liệu CloudBlueClick (03/12a)
+        run: python3 .github/win-check/test_0312a.py
 
   emu:
     needs: sim

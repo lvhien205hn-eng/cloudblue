@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# cb-gen: 2026120301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # vnrelay.py — 30/11a · VPS TRUNG CHUYỂN NỘI ĐỊA (đường trong nước cho web / iPhone) — MÁY CHỦ TỰ CÀI, không phải dán lệnh từng máy.
 #
 # VPS trong nước chạy frps + Caddy (tên miền mây xám). Mỗi máy chủ Windows chạy frpc.exe (tác vụ "CloudBlue-FRP", tự chạy khi Windows

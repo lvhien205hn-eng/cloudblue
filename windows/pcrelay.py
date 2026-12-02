@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# cb-gen: 2026120301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  pcrelay.py — TRẠM TRUNG CHUYỂN cho MÁY PC CHO THUÊ (đợt 2), chạy BÊN TRONG bluestream.py
 #
@@ -26,7 +27,7 @@
 # =====================================================================================================
 import asyncio, collections, json, re, time, urllib.error
 
-PCRELAY_VER = "22/11b"
+PCRELAY_VER = "03/12a"
 P_HELLO, P_INFO = 0x02, 0x03                          # máy PC → trạm: chào (JSON) · thông số hình của phiên đang phát (JSON)
 R_OK, R_START, R_STOP, R_SLOW = 0x90, 0x91, 0x92, 0x93   # trạm → máy PC: đã nhận máy · có người xem, bật hình · hết người xem · người xem nhận chậm
 C_MOUSE = 0x1B                                        # khách → máy PC: chuột thật (rê không bấm, nút phải / giữa) — xem docs/STREAM-PROTOCOL.md mục 6
@@ -62,7 +63,7 @@ PV_BUF_HIGH = 96 * 1024                               # bộ đệm gửi tới 
 PV_FAIL_S = 15                                        # máy PC báo lỗi khi bật luồng nhỏ → chừng này giây sau mới xin lại
 
 SOURCES = {}                                          # mã máy PC → Source (máy đang nối vào trạm này)
-VIEWERS = {}                                          # mã máy PC → Viewer (người đang điều khiển)
+VIEWERS = {}                                          # mã máy PC → TẬP Viewer đang điều khiển (chủ máy + người được chia sẻ; mỗi tài khoản 1 phiên)
 PEEKS = set()                                         # 22/11b: mọi ô xem trước đang mở trên trạm này
 _FAILS = {}                                           # IP → deque(lúc sai mã)
 _state = {"beat": None, "nosql": 0.0, "said": 0.0}
@@ -184,7 +185,7 @@ class Source:
         self.H, self.link, self.pid = H, link, pid
         self.name = str(auth.get("name") or "Máy PC")[:80]; self.code = str(auth.get("code") or "")[:24]
         self.hello = info                              # máy tự báo lúc chào: {"w","h","enc","ver"}
-        self.viewers = set(); self.sid = 0; self.closed = False; self.why = ""
+        self.viewers = set(); self.sid = 0; self.closed = False; self.why = ""; self.adm_told = False
         self.t0 = time.time(); self.last_rx = time.time(); self.stray = 0; self.t_stop = 0.0; self.frames = 0
         self.peeks = set(); self.pv_on = False; self.info = {}; self.t_pvfail = 0.0; self.pv_err = ""   # 22/11b: ô xem trước · đang phát luồng nhỏ · thông số phiên đang phát
 
@@ -206,7 +207,10 @@ class Source:
     def start(self, v):
         """Có người xem → bảo máy PC bật bộ quay màn hình cho phiên số sid (hoặc ghép chung luồng nếu đang phát cho chủ/người chia sẻ)."""
         v.src = self; v.got_info = False; v.wait_key = True; v.t_req = time.time()
-        already_live = (not self.pv_on) and bool(self.viewers) and self.sid > 0
+        adm = bool(v.me.get("admin")) and not v.owner
+        # 03/12a: admin (không phải chủ máy) vào CHUNG lúc khách đang xem → KHÔNG ghép lặng lẽ: mở phiên mới để máy PC hiện lời báo
+        # "quản trị viên đang hỗ trợ" (bản 02/12 ghép thẳng → admin xem máy khách mà máy không báo gì). Người đang xem được giữ, chỉ nhận lại khung khoá.
+        already_live = (not self.pv_on) and bool(self.viewers) and self.sid > 0 and not (adm and not self.adm_told)
         self.viewers.add(v)
         if already_live:
             v.sid = self.sid
@@ -215,9 +219,10 @@ class Source:
                 kf = getattr(self.H, "C_KEYFRAME", None)
                 if kf is not None: self.tell(kf, b"")
             return True
-        self.sid = self.sid % 0x7FFFFFF0 + 1; self.pv_on = False; self.info = {}
+        self.sid = self.sid % 0x7FFFFFF0 + 1; self.pv_on = False; self.info = {}; self.adm_told = adm
         for pk in self.peeks: pk.on_switch()                   # 22/11b: ô xem trước chuyển sang nhận khung khoá của phiên điều khiển
-        v.sid = self.sid
+        for x in self.viewers:                                 # người đang xem chung (nếu có) chuyển theo phiên mới: chờ P_INFO + khung khoá của phiên này
+            x.sid = self.sid; x.got_info = False; x.wait_key = True; x.t_req = time.time()
         h = v.hello
         req = {"sid": self.sid, "q": v.q, "fps": _int(h.get("fps"), 1, 240), "maxh": _int(h.get("maxh"), 160, 16384),
                "kbps": _int(h.get("kbps"), 100, 200000), "net": str(h.get("net") or "")[:2], "dl": _int(h.get("dl"), 0, 10 ** 6),
@@ -252,8 +257,7 @@ class Source:
         """Gọi đều đặn từ ô xem trước: không ai điều khiển, chưa phát luồng nhỏ → xin luồng nhỏ (trừ khi người điều khiển mới đang vào)."""
         if self.closed or self.viewers or self.pv_on or not self.peeks: return
         if time.time() - self.t_pvfail < PV_FAIL_S: return
-        c = VIEWERS.get(self.pid)
-        if c is not None and not c.closed: return
+        if any(not c.closed for c in (VIEWERS.get(self.pid) or ())): return     # 03/12a: VIEWERS[pid] là TẬP người điều khiển (bản 02/12 còn coi là 1 người → ô xem trước văng lỗi)
         self.start_pv()
 
     def drop_peek(self, pk):

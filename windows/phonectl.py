@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# cb-gen: 2026120301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -650,8 +651,8 @@ def _mumu_start(idx, timeout, locked=False):
         v = _mumu_list().get(int(idx)) or {}
         if v.get("running"): return None
         fps = want[1] if want and want[0] == str(v.get("name", "")) else None      # đúng máy đó (số máy không bị đổi giữa chừng) mới ghi
-        if MUMU_PERF or fps:
-            try: _mumu_perf(idx, fps)                     # giữ app chạy nền / không tự hạ FPS / card rời / FPS khách chọn — ghi lúc máy đang tắt
+        if MUMU_PERF or fps or MUMU_RENDERER or GFX_DX_AFTER:
+            try: _mumu_perf(idx, fps, str(v.get("name", "")))   # giữ app chạy nền / không tự hạ FPS / card rời / FPS khách chọn — ghi lúc máy đang tắt
             except Exception: pass
         return _mumurun(["control", "-v", idx, "launch"], timeout)
     if locked:                                            # đường cũ (trong khoá): gửi lệnh rồi chờ ngắn trong khoá
@@ -692,10 +693,17 @@ def _mumu_stop(idx, timeout, locked=False):
         if not _mumu_is_on(idx): break
         time.sleep(2)
     return _ok("stop ok")
-def _mumu_perf(idx, fps=None):
-    """Ghi MUMU_PERF (+ FPS khách chọn, nếu có) cho 1 máy MuMu (máy phải đang tắt). Trả số khoá vừa ghi (0 = đã đúng sẵn)."""
+def _mumu_perf(idx, fps=None, name=""):
+    """Ghi MUMU_PERF (+ FPS khách chọn, nếu có · 03/12a: + chế độ vẽ) cho 1 máy MuMu (máy phải đang tắt). Trả số khoá vừa ghi (0 = đã đúng sẵn)."""
     cur = _mumu_json(_mumurun(["setting", "-v", idx, "-a"], 60).stdout) or {}
     want = {k: val for k, val in MUMU_PERF.items() if k in cur and str(cur.get(k)).strip().lower() != val}
+    rnd = None
+    if "renderer_mode" in cur:
+        r0 = str(cur.get("renderer_mode")).strip().lower(); rnd, why = gfx_renderer(name, r0)
+        if rnd and rnd != r0:
+            want["renderer_mode"] = rnd
+            print(f"   (máy #{idx}: chế độ vẽ {r0 or '?'} → {rnd} — {why})", flush=True)
+        else: rnd = None
     if fps and MUMU_FPS_CAP > 0 and int(fps) > MUMU_FPS_CAP:
         print(f"   (máy #{idx}: FPS khách chọn {int(fps)} → ghi {MUMU_FPS_CAP} theo MUMU_FPS_CAP)", flush=True); fps = MUMU_FPS_CAP
     if fps:
@@ -704,6 +712,9 @@ def _mumu_perf(idx, fps=None):
             want["fps"] = int(fps)
             print(f"   (máy #{idx}: khung/giây trong máy {cur.get(fk)} → {int(fps)} theo lựa chọn của khách)", flush=True)
     if want: _MUMU_KEYS.pop(str(idx), None); _mumu_set(str(idx), want)
+    if rnd:                                                # MuMu không nhận giá trị → nói rõ (không để tưởng đã đổi)
+        got = str((_mumu_json(_mumurun(["setting", "-v", idx, "-a"], 60).stdout) or {}).get("renderer_mode", "")).strip().lower()
+        if got != rnd: print(f"   ⚠ máy #{idx}: MuMu không nhận chế độ vẽ {rnd} (đang là {got or '?'})", flush=True)
     return len(want)
 def _mumu_create_variants(ver):
     """24/11 · Các cách gọi lệnh TẠO MÁY MỚI của MuMu, thử lần lượt (cách trước MuMu không nhận thì cách sau):
@@ -939,7 +950,7 @@ def _stop_marks(iv):
 # `phonectl quyen` xem quyền từng máy · `phonectl quyen --sua` (Admin) khởi động lại đúng các máy đang chạy sai quyền. Tắt: PRIV_GUARD=0
 PRIV_GUARD = str(CONF.get("PRIV_GUARD", "1")).strip() != "0"
 PRIV_VER = "17/11e2"          # 17/11e2: chỉ chặn khi người gõ lệnh · thấy cả MuMuVMMSVC · --sua tắt êm cùng lúc, bật theo lượt, kiểm lại
-PCTL_SUB = "28/11h"           # 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
+PCTL_SUB = "03/12a"           # 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
                               # 17/11e3: danh sách máy không bao giờ bị ghi đè khi đọc lỗi · đặt lại tên máy bị mất tên · quyen không đếm trùng
                               # 17/11e4: kiểm / sửa lẫn quyền chỉ trên máy chủ MuMu (LDPlayer / MEmu không có lỗi này → không đụng máy)
                               # 17/11f: máy chủ bật lại → bật máy khách SONG SONG, máy có khách đang chờ lên trước, máy treo lúc bật tự bật lại ·
@@ -1824,17 +1835,25 @@ MUMU_PERF = {} if CONF.get("MUMU_PERF", "1") == "0" else {
     "app_keptlive": "false", "dynamic_adjust_frame_rate": "false", "force_discrete_graphics": "true", "vertical_sync": "false", "prevent_sleep": "true",
     # root_permission = "Enable root" (Developer options) của MuMu: BẬT cho mọi máy — máy nào bật lại (start / ramfix / khoidonglai /
     # perfset lúc tắt) là có root (09/11: nhiều máy bấm "Root máy" không ăn vì MuMu chỉ cho ghi lúc máy TẮT).
-    "root_permission": "true",
-    # 02/12 · CHỐNG VỠ ẢNH / RÁC MÀU GPU TRONG MUMU (máy 12GB / 16GB chạy nhiều tab Roblox trên RTX):
-    # Chuyển từ Vulkan sang DirectX + tắt ASTC texture cache + bật tối ưu bộ nhớ GPU (chỉ ghi những khoá bản MuMu có hỗ trợ).
-    **({} if CONF.get("MUMU_FIX_GPU", "1") == "0" else {
-        "renderer_mode": CONF.get("MUMU_RENDERER", "directx"),
-        "graphics_render_mode": CONF.get("MUMU_RENDERER", "directx"),
-        "enable_astc_texture": "false",
-        "astc_texture": "false",
-        "gpu_memory_optimization": "true",
-        "graphics_memory_optimization": "true",
-    })}
+    "root_permission": "true"}
+# ---------- 03/12a: MÀN BỊ GIẢ LẬP VẼ HỎNG (rác màu: hình nền / icon / ảnh thành nhiễu, chữ vẫn nét) ----------
+# 28/11 đã đo: ảnh chụp thẳng trong Android cũng rác → lỗi VẼ của giả lập (card), không phải bộ nén / mạng; tắt hẳn rồi bật lại là hết.
+# Bản 02/12 ghi các khoá không có trong MuMu (graphics_render_mode, astc_texture, gpu_memory_optimization…) và renderer_mode = "directx"
+# (MuMu chỉ có "vk" = Speed+ / Vulkan và "dx" = Compatible+ / DirectX) → không sửa được gì. Bản này:
+#   · máy vừa bật mà màn đã rác → TỰ tắt hẳn rồi bật lại (khách chưa kịp dùng), tối đa GFX_BOOT_TRIES lần     (tắt: GFX_BOOT_CHECK=0)
+#   · máy bị lặp lại ≥ GFX_DX_AFTER lần trong GFX_DAYS ngày → lần bật kế chuyển RIÊNG máy đó sang "dx" — cách MuMu khuyên khi lỗi hiển thị
+#     (0 = không tự chuyển) · ép mọi máy: MUMU_RENDERER=dx (hoặc vk) trong cloudphone.conf
+#   · mỗi lần bắt được ghi 1 dòng vào logs\gfx-events.log (giờ, máy, độ nhiễu, lúc nào, % VRAM) để biết có đi theo card đầy hay không
+def _cnum(k, d, lo, hi, cast=float):
+    try: return max(lo, min(hi, cast(CONF.get(k, "") or d)))
+    except (TypeError, ValueError): return d
+MUMU_RENDERER = {"dx": "dx", "directx": "dx", "vk": "vk", "vulkan": "vk"}.get(str(CONF.get("MUMU_RENDERER", "")).strip().lower(), "")
+GFX_BOOT = CONF.get("GFX_BOOT_CHECK", "1") != "0"
+GFX_BAD = _cnum("GFX_BAD", 0.30, 0.05, 1.0)
+GFX_BOOT_TRIES = _cnum("GFX_BOOT_TRIES", 2, 0, 3, int)
+GFX_DX_AFTER = _cnum("GFX_DX_AFTER", 2, 0, 99, int)
+GFX_DAYS = 7
+GFX_LOG = os.path.join(HOME, "logs", "gfx-events.log")
 # ---------- 18/11 → 19/11: BỘ NHỚ MÁY KHÁCH THEO CẤU HÌNH ----------
 # Khách báo máy chỉ còn 3GB. MuMu: máy mẫu tpl_a12 / tpl_a15 tạo ở "chế độ ổ nhỏ" (mini_disk) → máy nhân bản ra đều vậy: /data là ext4
 # 2,9GB nằm trên phân vùng đã lớn sẵn (sdc3: 128GB Android 12 · 931GB Android 15). Chỉ tắt mini_disk rồi khởi động lại KHÔNG nới (thử
@@ -2365,9 +2384,221 @@ def _guest_sync(idx):
     try: adb("-s", f"127.0.0.1:{port_of(idx)}", "shell", "sync", timeout=6)
     except Exception: pass
 
+def _gfx_shot(s_):
+    """Chụp màn THẬT của Android dạng thô (RGBA) → (rộng, cao, bytes) hoặc None — y như bluestream._raw_shot."""
+    try:
+        import struct
+        p = subprocess.run([ADB, "-s", s_, "exec-out", "screencap"], capture_output=True, timeout=20, creationflags=NOWIN if os.name == "nt" else 0)
+        raw = p.stdout or b""
+        if p.returncode != 0 or len(raw) < 16: return None
+        w, h = struct.unpack("<II", raw[:8]); n = w * h * 4
+        if not (0 < w <= 4096 and 0 < h <= 4096) or len(raw) < n + 12: return None
+        return w, h, raw[len(raw) - n:]
+    except Exception:
+        return None
+
+
+def gfx_noise(w, h, px, step=6):
+    """Độ nhiễu 0–1 của 1 khung = tỉ lệ điểm "lởm chởm" (độ sáng lệch hẳn 2 điểm kề, ngang hoặc dọc). Màn thường < 0,10 · màn vẽ hỏng > 0,3."""
+    try:
+        if w < 16 or h < 16 or len(px) < w * h * 4: return None
+        g = px[1::4]; rough = tot = 0
+        for y in range(4, h - 4, step):
+            r0 = y * w; up = g[r0 - w: r0]; row = g[r0: r0 + w]; dn = g[r0 + w: r0 + 2 * w]
+            for x in range(2, w - 2, 2):
+                c2 = row[x] * 2; tot += 1
+                if abs(c2 - row[x - 1] - row[x + 1]) > 60 or abs(c2 - up[x] - dn[x]) > 60: rough += 1
+        return rough / tot if tot else None
+    except Exception:
+        return None
+
+
+def gfx_same(a, b, step=12):
+    """Tỉ lệ điểm lấy mẫu gần như KHÔNG đổi giữa 2 ảnh chụp thô cùng cỡ (màn đứng yên ≈ 1)."""
+    try:
+        (w, h, p), (w2, h2, q) = a, b
+        if (w, h) != (w2, h2) or len(p) < w * h * 4 or len(q) < w * h * 4: return 0.0
+        g1, g2 = p[1::4], q[1::4]; same = tot = 0
+        for y in range(0, h, step):
+            r = y * w
+            for x in range(0, w, step):
+                tot += 1
+                if abs(g1[r + x] - g2[r + x]) <= 10: same += 1
+        return same / tot if tot else 0.0
+    except Exception:
+        return 0.0
+
+
+def gfx_probe(s_, pause=2.0):
+    """Màn THẬT đang bị vẽ hỏng? 2 ảnh cách `pause` giây: cả 2 nhiễu ≥ GFX_BAD VÀ gần như đứng yên → (True, độ nhiễu). Còn lại (False, số đo / None)."""
+    a = _gfx_shot(s_); v1 = gfx_noise(*a) if a else None
+    if v1 is None or v1 < GFX_BAD: return False, v1
+    time.sleep(pause)
+    b = _gfx_shot(s_); v2 = gfx_noise(*b) if b else None
+    if v2 is None or v2 < GFX_BAD: return False, v2
+    return gfx_same(a, b) >= 0.75, min(v1, v2)
+
+
+def _gfx_vram():
+    """% VRAM đang dùng của card đầy nhất (để biết lỗi vẽ có đi theo card đầy không). Không đo được → ''."""
+    try:
+        r = subprocess.run([_smi_exe(), "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True,
+                           timeout=15, creationflags=NOWIN if os.name == "nt" else 0)
+        pc = [float(a) * 100 / float(b) for a, b in (ln.split(",")[:2] for ln in (r.stdout or "").strip().splitlines() if ln.count(",") >= 1) if float(b) > 0]
+        return f"{max(pc):.0f}" if pc else ""
+    except Exception:
+        return ""
+
+
+def gfx_event(name, v, where):
+    """Ghi 1 lần bắt được màn vẽ hỏng: giờ · máy · độ nhiễu · lúc nào (boot / restart / phien) · % VRAM. File quá 512 KB → giữ nửa sau."""
+    try:
+        os.makedirs(os.path.dirname(GFX_LOG), exist_ok=True)
+        if os.path.isfile(GFX_LOG) and os.path.getsize(GFX_LOG) > 512 * 1024:
+            keep = open(GFX_LOG, "rb").read()[-256 * 1024:]
+            with open(GFX_LOG + ".new", "wb") as h: h.write(keep[keep.find(b"\n") + 1:])
+            os.replace(GFX_LOG + ".new", GFX_LOG)
+        with open(GFX_LOG, "a", encoding="utf-8") as h:
+            h.write(f"{int(time.time())}\t{name}\t{(v or 0):.2f}\t{where}\t{_gfx_vram()}\n")
+    except Exception:
+        pass
+
+
+def gfx_count(name, days=None, now_t=None):
+    """Số lần máy `name` bị bắt vẽ hỏng trong `days` ngày gần đây (đọc gfx-events.log — bluestream cũng ghi vào file này)."""
+    try:
+        t_min = (now_t or time.time()) - (days or GFX_DAYS) * 86400; n = 0
+        with open(GFX_LOG, encoding="utf-8", errors="replace") as h:
+            for ln in h:
+                f_ = ln.rstrip("\n").split("\t")
+                if len(f_) >= 2 and f_[1] == name and f_[0].isdigit() and int(f_[0]) >= t_min: n += 1
+        return n
+    except Exception:
+        return 0
+
+
+GFX_DX_F = os.path.join(HOME, "redroid", "gfx-dx.json")       # máy nào đã được TỰ chuyển sang dx: {tên: {"t": lúc chuyển, "ok": Android đã lên lại?, "bad": dx không lên được}}
+GFX_DX_GRACE_S = 900
+
+
+def _dx_state(name=None, **kv):
+    """Đọc sổ gfx-dx.json; có kv → ghi cho máy `name` (ghi qua file tạm). Lỗi đọc / ghi → coi như sổ trống, không ném lỗi."""
+    try:
+        with open(GFX_DX_F, encoding="utf-8") as h: d = json.load(h)
+        if not isinstance(d, dict): d = {}
+    except Exception:
+        d = {}
+    if name and kv:
+        try:
+            d[name] = dict(d.get(name) if isinstance(d.get(name), dict) else {}, **kv)
+            os.makedirs(os.path.dirname(GFX_DX_F), exist_ok=True)
+            with open(GFX_DX_F + ".new", "w", encoding="utf-8") as h: json.dump(d, h)
+            os.replace(GFX_DX_F + ".new", GFX_DX_F)
+        except Exception:
+            pass
+    return d
+
+
+def gfx_renderer(name, cur, now_t=None):
+    """Chế độ vẽ nên ghi cho máy MuMu lúc bật → (giá trị, lý do) · (None, "") = để nguyên. cur = giá trị đang có (chữ thường).
+       Máy được tự chuyển sang dx mà sau GFX_DX_GRACE_S giây Android vẫn chưa lần nào lên lại (dx không hợp máy chủ này) → trả về vk, thôi thử dx."""
+    if MUMU_RENDERER: return MUMU_RENDERER, "theo MUMU_RENDERER trong cloudphone.conf"
+    st = (_dx_state().get(name) if name else None) or {}
+    t = now_t or time.time()
+    if cur == "dx" and st.get("t") and not st.get("ok") and not st.get("bad") and t - float(st.get("t") or 0) > GFX_DX_GRACE_S:
+        _dx_state(name, bad=1)
+        return "vk", "đã thử chế độ dx nhưng Android chưa lên lại lần nào → trả về vk"
+    if GFX_DX_AFTER and name and cur != "dx" and not st.get("bad") and gfx_count(name, now_t=t) >= GFX_DX_AFTER:
+        _dx_state(name, t=int(t), ok=0)
+        return "dx", f"màn bị vẽ hỏng ≥ {GFX_DX_AFTER} lần trong {GFX_DAYS} ngày → chế độ tương thích"
+    if cur not in ("vk", "dx"): return "vk", "giá trị cũ không có trong MuMu"
+    return None, ""
+
+
+def gfx_boot_fix(name, port, where="boot"):
+    """Máy VỪA BẬT (khách chưa kịp dùng) mà màn đã bị vẽ hỏng → tự tắt hẳn rồi bật lại, tối đa GFX_BOOT_TRIES lần. → True = màn sạch / không đo
+       được · False = vẫn hỏng (đã ghi nhật ký) · None = bật lại không lên. Không bao giờ ném lỗi ra ngoài."""
+    try:
+        if (_dx_state().get(name) or {}).get("t") and not (_dx_state().get(name) or {}).get("ok"): _dx_state(name, ok=1)   # Android đã lên dưới chế độ dx
+    except Exception: pass
+    if not GFX_BOOT: return True
+    s_ = f"127.0.0.1:{port}"
+    try:
+        for k in range(GFX_BOOT_TRIES + 1):
+            android_ready(port, 45); time.sleep(4)
+            bad, v = gfx_probe(s_)
+            if not bad:
+                if k: print(f"   🎨 {name}: bật lại xong — màn đã sạch", flush=True)
+                return True
+            gfx_event(name, v, where)
+            if k >= GFX_BOOT_TRIES: break
+            p = rec(name)
+            if not p: print(f"   ⚠ {name}: màn bị vẽ hỏng (độ nhiễu {v:.2f}) nhưng máy chưa có trong danh sách → không tự bật lại", flush=True); return False
+            i = IDX(p)
+            if i is None or _op_busy(i): return False              # lệnh khác đang tắt / bật máy này → không chen (lần bật sau kiểm lại)
+            print(f"   🎨 {name}: máy vừa bật mà màn đã bị vẽ hỏng (độ nhiễu {v:.2f}) → tự tắt hẳn rồi bật lại ({k + 1}/{GFX_BOOT_TRIES})", flush=True)
+            _pre_slot(p)                                           # xin lượt bật trước rồi mới tắt (như ép khởi động lại)
+            with _cycle():
+                _restart_mark(name); adb("disconnect", s_, timeout=15)
+                ok, how = force_stop(p)
+                if not ok: print(f"   ⚠ {name}: chưa tắt được máy để bật lại ({how})", flush=True); return False
+                time.sleep(3); r = start_phone(p)
+                if r is None or _start_failed(r): time.sleep(10); r = start_phone(p)
+            if r is None or _start_failed(r): print(f"   ⚠ {name}: bật lại không được", flush=True); return None
+            up = _wait_android(name, port, why="sau khi bật lại vì màn vẽ hỏng"); _boot_done(name)
+            if not up: return None
+        print(f"   ⚠ {name}: màn VẪN bị vẽ hỏng sau {GFX_BOOT_TRIES} lần bật lại — card đồ hoạ của máy chủ đang quá tải (xem % VRAM) hoặc driver lỗi; "
+              f"nhật ký: logs\\gfx-events.log", flush=True)
+        return False
+    except Exception as e:
+        print(f"   (kiểm màn lúc bật lỗi: {type(e).__name__}: {e})", flush=True); return True
+
+
+def _gfx_later(name):
+    """Lệnh nền (tách khỏi lệnh đang chạy): chờ Android của máy vừa khởi động lại lên → kiểm màn, hỏng thì tự bật lại (gfxboot TÊN)."""
+    if not GFX_BOOT: return False
+    for fl in (0x00000008 | 0x00000200 | NOWIN, 0) if os.name == "nt" else (0,):
+        try:
+            subprocess.Popen([sys.executable, os.path.abspath(__file__), "gfxboot", name], cwd=HOME, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=fl, close_fds=True)
+            return True
+        except OSError: continue
+    return False
+
+
+def cmd_gfxboot(a):
+    """gfxboot TÊN — (lệnh nền sau khi khách / admin khởi động lại máy) chờ Android lên rồi kiểm màn; hỏng → tự tắt hẳn + bật lại, xong bật lại proxy.
+       gfxboot --xem — in 30 dòng cuối của nhật ký lỗi vẽ + số lần của từng máy trong 7 ngày."""
+    if a.xem or not a.name:
+        try: ls = open(GFX_LOG, encoding="utf-8", errors="replace").read().splitlines()
+        except OSError: ls = []
+        if not ls: print("Chưa bắt được lần màn vẽ hỏng nào (logs\\gfx-events.log trống)."); return
+        cnt = {}
+        for ln in ls:
+            f_ = ln.split("\t")
+            if len(f_) >= 2 and f_[0].isdigit() and int(f_[0]) >= time.time() - GFX_DAYS * 86400: cnt[f_[1]] = cnt.get(f_[1], 0) + 1
+        for ln in ls[-30:]:
+            f_ = (ln.split("\t") + [""] * 5)[:5]
+            print((time.strftime("%d/%m %H:%M", time.localtime(int(f_[0]))) if f_[0].isdigit() else "?") + f" · {f_[1]} · độ nhiễu {f_[2]} · {f_[3]}" + (f" · VRAM {f_[4]}%" if f_[4] else ""))
+        print(f"== {GFX_DAYS} ngày gần đây: " + (", ".join(f"{k} ×{n}" for k, n in sorted(cnt.items(), key=lambda x: -x[1])) or "không có"))
+        return
+    p = rec(a.name)
+    if not p: return
+    t0 = time.time()
+    while time.time() - t0 < BOOT_WAIT and not booted(p["port"]):
+        time.sleep(4); adb_connect(p["port"])
+    if not booted(p["port"]): return
+    i = IDX(p)
+    if i is None or _op_busy(i): return                       # lệnh khác đang tắt / bật máy này → không chen
+    n0 = gfx_count(a.name)
+    gfx_boot_fix(a.name, p["port"], where="restart")
+    if p.get("proxy") and gfx_count(a.name) > n0: _proxy_later(a.name)         # vừa tự bật lại → proxy của máy cần bật lại
+
+
 def wait_boot(name, port, apps=True):
     ok = _wait_android(name, port, why="lúc máy vừa bật")   # 16/11k2: canh + sửa sổ khoá ngay trong lúc chờ (giữ suất khởi động)
     _boot_done(name)                                     # Android lên (hoặc quá giờ) → trả suất khởi động cho máy khác
+    if ok and gfx_boot_fix(name, port) is None: ok = False      # 03/12a: màn vừa bật đã vẽ hỏng → tự bật lại TRƯỚC khi tối ưu / giao máy
     if ok:
         try: set_wallpaper(name, port)
         except Exception as e: print("   (ảnh nền lỗi:", e, ")")
@@ -3267,6 +3498,7 @@ def cmd_restart(a):
     with _cycle():
         hard, force = _restart_body(a, p)
     if p.get("proxy"): _proxy_later(p["name"])                   # 22/11: máy có 🌐 proxy → bật lại proxy ngay khi Android lên (không chờ vòng 5 phút)
+    _gfx_later(p["name"])                                        # 03/12a: Android lên mà màn vẫn vẽ hỏng → tự tắt hẳn + bật lại
     print("✅ Đã khởi động lại (máy treo — đã tắt hẳn rồi bật)" if hard else "✅ Đã ép khởi động lại" if force else "✅ Đã khởi động lại")
 def _restart_body(a, p):
     _restart_mark(a.name); adb("disconnect", serial(p), timeout=15)
@@ -6325,6 +6557,7 @@ def main():
     pk.set_defaults(f=cmd_proxykeep)
     gg = s.add_parser("gfxget"); gg.add_argument("name"); gg.set_defaults(f=cmd_gfxget)
     rd = s.add_parser("render"); rd.add_argument("name"); rd.add_argument("mode", choices=["opengl", "directx"]); rd.set_defaults(f=cmd_render)
+    gb = s.add_parser("gfxboot"); gb.add_argument("name", nargs="?", default=""); gb.add_argument("--xem", action="store_true"); gb.set_defaults(f=cmd_gfxboot)
     wp = s.add_parser("wallpaper"); wp.add_argument("name", nargs="?", default=""); wp.add_argument("--all", action="store_true"); wp.add_argument("--force", action="store_true"); wp.set_defaults(f=cmd_wallpaper)
     tp = s.add_parser("template"); tp.add_argument("name", nargs="?", default=""); tp.add_argument("--apply", action="store_true"); tp.set_defaults(f=cmd_template)
     hd = s.add_parser("hide"); hd.add_argument("name", nargs="?", default=""); hd.set_defaults(f=cmd_hide)

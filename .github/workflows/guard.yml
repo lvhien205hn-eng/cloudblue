@@ -1,0 +1,32 @@
+name: guard
+# 🛡 Chống tải nhầm BẢN CŨ của file máy chủ lên main (30/11 và 02/12 đã bị): file thiếu lớp bảo vệ / có số đời (cb-gen) nhỏ hơn bản trước
+# → tự lấy lại bản tốt gần nhất của đúng file đó · file tải nhầm thư mục → xoá — rồi commit kèm lời giải thích. Chi tiết: .github/guard/check.py
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: guard-main
+  cancel-in-progress: false
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Kiểm lớp bảo vệ + số đời (tự lấy lại bản tốt nếu sai)
+        run: python3 .github/guard/check.py --restore
+      - name: Đẩy bản khôi phục (nếu có)
+        run: |
+          if git diff --quiet && git diff --cached --quiet; then echo "không có gì phải khôi phục"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -F /tmp/guard-msg.txt
+          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && break; sleep 5; done
+      - name: Kiểm lại sau khi khôi phục
+        run: python3 .github/guard/check.py
