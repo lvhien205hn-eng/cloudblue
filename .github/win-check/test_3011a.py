@@ -336,7 +336,7 @@ ck("cloudphoned: báo web trạng thái gọn (st · n · t · ver · msg ≤ 16
    and set(ri) == {"st", "n", "t", "ver", "msg"}, ri)
 ck("cloudphoned 30/11a: ~3 phút sau khi bật rồi ~30 phút / lần (luồng riêng) · tắt riêng bằng RELAY_AUTO=0 · heartbeat ghi metrics.relay",
    'if WIN and RELAY_AUTO and (n == 12 or n % 120 == 72):' in CPD and 'bg_job("relay", _bg_relay)' in CPD and 'CFG.get("RELAY_AUTO", "1")' in CPD
-   and 'if _ri: metrics["relay"] = _ri' in CPD and 'CPD_VER = "03/12b"' in CPD and "cloudphoned bản 03/12b chạy" in CPD)
+   and 'if _ri: metrics["relay"] = _ri' in CPD and 'CPD_VER = "03/12c"' in CPD and "cloudphoned bản 03/12c chạy" in CPD)
 shutil.rmtree(td, ignore_errors=True)
 
 td = tempfile.mkdtemp(prefix="bs-rl-"); cf = os.path.join(td, "cloudphone.conf"); open(cf, "w").write("NODE_ID=sv-7\n")
@@ -364,9 +364,9 @@ os.environ["CB_HOME"] = td2 = tempfile.mkdtemp(prefix="sua-rl-")
 sua = importlib.util.module_from_spec(spec)
 with contextlib.redirect_stdout(io.StringIO()): spec.loader.exec_module(sua)
 ck("sua-tat-ca 30/11a: tải vnrelay.py (file mới, cài kèm cloudphoned) + bluestream / cloudphoned 30/11a + phonectl 28/11h giữ nguyên",
-   sua.VER == "03/12b" and ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "30/11a"', None) in sua.FILES and sua.NEW_WITH.get("vnrelay.py") == "cloudphoned.py"
-   and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "03/12a"', "bluestream") in sua.FILES and ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12b", "cloudphoned") in sua.FILES
-   and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12b"', None) in sua.FILES and 'VNRELAY_VER = "30/11a"' in VNR)
+   sua.VER == "03/12c" and ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "30/11a"', None) in sua.FILES and sua.NEW_WITH.get("vnrelay.py") == "cloudphoned.py"
+   and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "03/12a"', "bluestream") in sua.FILES and ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12c", "cloudphoned") in sua.FILES
+   and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12c"', None) in sua.FILES and 'VNRELAY_VER = "30/11a"' in VNR)
 ck("dấu bản + dòng khởi động có thật trong file mới (không còn cảnh 'GitHub CHƯA có bản mới')",
    all(mark in {"cloudphoned.py": CPD, "bluestream.py": BSS, "vnrelay.py": VNR}[local] for gp, local, mark, svc in sua.FILES if local in ("cloudphoned.py", "bluestream.py", "vnrelay.py"))
    and sua.MARK_RUN["bluestream"] == "bản 03/12a: màn bị giả lập vẽ hỏng" and 'log("' + sua.MARK_RUN["bluestream"] in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
@@ -407,9 +407,9 @@ ck("admin tự ghi CAP_RAM=<số> → dùng đúng số đó (kể cả 0 = bỏ
 ck("không đọc được RAM thật → giữ mức 112 GB", caps_ns(0, 0)["cap_ram"]() == 112.0 and caps_ns(0, 0)["cap_ram"](0) == 112.0)
 ck("cloudphoned 30/11b: CAP_RAM không ghi trong cloudphone.conf mới tự tính · báo web metrics.ram_rule · dòng khởi động ghi trần đang dùng",
    'CAP_RAM_AUTO = str(CFG.get("CAP_RAM", "") or "").strip() == ""' in CPD and 'metrics["ram_rule"] = [round(cap_ram(), 1), CAP_RAM_PCT if CAP_RAM_AUTO else 0]' in CPD
-   and "{cap_ram():g}GB RAM" in CPD and 'CPD_VER = "03/12b"' in CPD and "cap_r = cap_ram(t_r)" in CPD)
+   and "{cap_ram():g}GB RAM" in CPD and 'CPD_VER = "03/12c"' in CPD and "cap_r = cap_ram(t_r)" in CPD)
 ck("sua-tat-ca 30/11b: dòng kiểm 'đã cấp … (trần …)' cũng tính trần theo RAM thật khi không đặt CAP_RAM", 'if not str(c.get("CAP_RAM") or "").strip():' in SUA
-   and "TotalPhysicalMemory / 1GB" in SUA and sua.VER == "03/12b")
+   and "TotalPhysicalMemory / 1GB" in SUA and sua.VER == "03/12c")
 
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)
