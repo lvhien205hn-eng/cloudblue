@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120307 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120308 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -661,7 +661,22 @@ def _busy_pct(k, d, lo, hi):
     except (TypeError, ValueError): v = d
     return 0 if v <= 0 else max(lo, min(hi, v))
 GPU_BUSY = _busy_pct("GPU_BUSY_PCT", 85, 30, 100)    # card đồ hoạ dùng ≥ 85% (TB 5 phút) → ngừng nhận máy mới, đơn sang máy chủ khác
-VRAM_BUSY = _busy_pct("VRAM_BUSY_PCT", 90, 50, 99)   # bộ nhớ card (VRAM) ≥ 90% (TB 5 phút) → ngừng nhận máy mới
+VRAM_BUSY = _busy_pct("VRAM_BUSY_PCT", 90, 50, 99)   # bộ nhớ card (VRAM) ≥ 90% (TB 5 phút) → ngừng nhận máy mới — từ 03/12h: chỉ khi card cũng đang bận (xem dưới)
+# 03/12h · VRAM "ĐẦY" CHO CHUẨN (chủ shop 03/12: "nhiều máy chưa đầy vram mà cứ báo đầy làm máy bị ngừng nhận đơn"). Số VRAM card báo trên Windows gồm
+#   cả phần các máy đang nghỉ giữ làm bộ đệm — Windows tự dọn khi máy khác cần — nên KHÔNG tỉ lệ với số máy (đo 03/12: máy chủ 8 máy báo 93%, máy chủ
+#   17 máy chỉ 65%). VRAM 90–96% mà card còn rảnh không phải hết chỗ. Từ bản này chỉ ngừng nhận khi:
+#     • VRAM (TB 5 phút) ≥ VRAM_FULL_PCT (97) — hết thật, hoặc
+#     • VRAM ≥ VRAM_BUSY_PCT (90) VÀ card đang bận ≥ VRAM_GPU_PCT (60%) — vừa chật bộ nhớ vừa đang phải làm nhiều.
+#   Card bận ≥ GPU_BUSY_PCT (85%) thì ngừng như cũ. VRAM_GPU_PCT=0 = luật cũ (VRAM ≥ VRAM_BUSY_PCT là ngừng).
+VRAM_GPU = _busy_pct("VRAM_GPU_PCT", 60, 10, 100)
+VRAM_FULL = _busy_pct("VRAM_FULL_PCT", 97, 60, 100)
+def gpu_why(u, v):
+    """Hàm thuần (bộ thử gọi thẳng): % card TB 5 phút, % VRAM TB 5 phút → "gpu" / "vram" / "" (vẫn nhận máy)."""
+    if GPU_BUSY and u is not None and u >= GPU_BUSY: return "gpu"
+    if VRAM_BUSY and v is not None:
+        if VRAM_FULL and v >= max(VRAM_FULL, VRAM_BUSY): return "vram"
+        if v >= VRAM_BUSY and (not VRAM_GPU or (u is not None and u >= VRAM_GPU)): return "vram"
+    return ""
 _gpu_hist = []                                       # (giờ, % card cao nhất, % VRAM cao nhất) — đo mỗi 30 giây ở luồng báo cáo
 def gpu_avg5(sample=None):
     """(% card đồ hoạ TB ~5 phút, % VRAM TB ~5 phút) — máy nhiều card lấy card cao nhất; chưa đo được → None.
@@ -678,9 +693,7 @@ def gpu_avg5(sample=None):
 def gpu_busy():
     """Card đồ hoạ quá tải → "gpu" (dùng ≥ GPU_BUSY_PCT) / "vram" (VRAM ≥ VRAM_BUSY_PCT) / "" (bình thường)."""
     u, v = gpu_avg5()
-    if GPU_BUSY and u is not None and u >= GPU_BUSY: return "gpu"
-    if VRAM_BUSY and v is not None and v >= VRAM_BUSY: return "vram"
-    return ""
+    return gpu_why(u, v)
 def disk_full():
     try:
         d = shutil.disk_usage(os.path.join(HOME, "redroid")); return 100 * d.used / d.total >= DISK_BUSY or d.free < 15 * 1073741824
@@ -1527,7 +1540,7 @@ def _bg_apps():
 # KHÁCH NHẤT — mọi máy chủ đọc cùng bảng nên cùng chọn 1 máy) tự cài (hỏi GitHub 15 phút / lần). Chạy ổn đủ thời gian chờ → các máy chủ
 # khác tự theo như trên. Bản thử hỏng (2 lần) → dừng ở đó, báo Telegram, các máy chủ khác KHÔNG cài bản đó.
 # Tắt cho mọi máy chủ: web admin (settings.data.node_update.auto = false) · tắt riêng máy chủ này: TU_CAP_NHAT=0 trong cloudphone.conf.
-CPD_VER = "03/12g"
+CPD_VER = "03/12h"
 SW_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 SW_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SW_TRIES_F = os.path.join(HOME, "logs", "cap-nhat-tu-dong.json")
@@ -1577,7 +1590,7 @@ def sw_info():
     tu, iv = sw_tune(st)
     return {"ver": st.get("ver"), "at": st.get("at"), "upd": bool(st.get("upd")), "ok": bool(st.get("ok")), "auto": bool(st.get("auto")),
             "run": sw_running(st), "last": last, "cpd": CPD_VER, "follow": FOLLOW_ON, "first": True, "win": WIN, "tune": tu, "inv": iv,
-            "home": home_info(), "brand": brand_info()}
+            "home": home_info(), "brand": brand_info(), "feat": (_small(st.get("feat"), 700) if isinstance(st.get("feat"), dict) else None)}   # 03/12h: công tắc chức năng (sua-tat-ca tự bật lại)
 
 # 03/12b · 🏠 CLOUDBLUE HOME (màn hình chính riêng trong máy khách) + 🔒 tách ổ chung của giả lập + 🔎 quét nhãn giả lập:
 #   công tắc web admin settings.data.launcher_on:
@@ -2387,7 +2400,8 @@ def heartbeat():
         f_ram, f_cpu, stop = (ram_t * RAM_OVER if c_ram > a_ram else c_ram), c_cpu, float(LIMIT_PCT)
     fill = 100 * max(a_ram / f_ram if f_ram > 0 else 1.0, a_cpu / f_cpu if f_cpu > 0 else 1.0)
     metrics = {"cpu_pct": cp_now, "cpu_avg5": avg5, "cpu_over": CPU_OVER, "cpu_busy_pct": CPU_BUSY, "cpu_busy": busy, "ram_over": RAM_OVER, "ram_pct": ram_pct, "ram_busy_pct": RAM_BUSY, "ram_busy": ram_busy, "disk_busy": disk_busy, "disk_busy_pct": DISK_BUSY, "load": [round(x, 2) for x in os.getloadavg()], "cpu_temp": cpu_temp(),
-               "ram_used": round(ram_t - ram_avail, 1), "gpus": g_list, "gpu_avg5": g_avg, "vram_avg5": v_avg, "gpu_busy_pct": GPU_BUSY, "vram_busy_pct": VRAM_BUSY, "gpu_busy": g_why == "gpu", "vram_busy": g_why == "vram", "disk_data": disk(DATA_ROOT), "disk_root": disk("/"),
+               "ram_used": round(ram_t - ram_avail, 1), "gpus": g_list, "gpu_avg5": g_avg, "vram_avg5": v_avg, "gpu_busy_pct": GPU_BUSY, "vram_busy_pct": VRAM_BUSY, "gpu_busy": g_why == "gpu", "vram_busy": g_why == "vram",
+               "vram_gpu_pct": VRAM_GPU, "vram_full_pct": VRAM_FULL, "vram_tight": bool(VRAM_BUSY and v_avg is not None and v_avg >= VRAM_BUSY and g_why != "vram"), "disk_data": disk(DATA_ROOT), "disk_root": disk("/"),
                "running": running, "sleeping": sum(1 for p in st if p.get("sleep") and p.get("hold")), "uptime_h": up_h, "base": BASE, "primary": PRIMARY, "renew_v": 2}     # renew_v 2: gia hạn chỉ xoá ngày chờ khi đã ghi được
     if WIN: metrics.update(ram_over=WIN_RAM_OVER, sleep_gb=round(zz, 1), sleep_full_gb=round(zz_full, 1), sleep_pct=round(100 * ram_ratio() / WIN_RAM_OVER))   # web: máy ngủ giữ bao nhiêu RAM
     metrics.update(cap_ram_full=round(f_ram, 1), cap_cpu_full=round(f_cpu, 1), full_pct=stop, fill_pct=round(min(100.0, fill), 1))   # web: % đầy cho khách (SQL v33)
@@ -3412,7 +3426,7 @@ def _mv_loop():
 if __name__ == "__main__":
     try: sys.stdout.reconfigure(line_buffering=True)   # in log ngay để xem bằng journalctl
     except Exception: pass
-    print(f"cloudphoned bản 03/12g chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
+    print(f"cloudphoned bản 03/12h chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
           + (f" Đổi Android gặp máy chủ đầy → giữ đơn chờ chỗ trống tối đa {SW_WAIT_MIN:g} phút." if SW_WAIT_MIN > 0 else "")
           + " Khách đổi máy chủ (SQL v67) → máy mới không tạo lại ở máy chủ cũ."
           + (f" Đơn mới / đổi Android → máy chủ trống nhất nhận (nhường {PREFER_S:g} giây)." if PREFER_S > 0 else ""))
