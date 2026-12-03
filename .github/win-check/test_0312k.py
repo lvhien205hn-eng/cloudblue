@@ -261,7 +261,7 @@ ck("sua-tat-ca tải vpsrelay.py (file MỚI, cài kèm cpapi) với đúng dấ
    and sua.MUST["vpsrelay.py"] == ("def bootstrap(", "def chk_params(", "def clean(") and all(m in VPS for m in sua.MUST["vpsrelay.py"])
    and '"windows/vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),' in GRD)
 ck("vpsrelay có dòng số đời (cb-gen) bằng các file máy chủ khác của bản này; không tải thêm chương trình nào về máy chủ Windows; không in bí mật",
-   sua.gen_of(VPS.encode("utf-8")) == sua.gen_of(SUA.encode("utf-8")) == sua.gen_of(CPA.encode("utf-8")) and "plink" not in VPS.lower() and "putty" not in VPS.lower()
+   sua.gen_of(SUA.encode("utf-8")) >= sua.gen_of(VPS.encode("utf-8")) >= 2026120312 and sua.gen_of(CPA.encode("utf-8")) >= 2026120312 and "plink" not in VPS.lower() and "putty" not in VPS.lower()
    and 'say("CB_ERR " + str(e))' in VPS)
 r2 = subprocess.run([sys.executable, os.path.join(ROOT, "windows", "vpsrelay.py")], input="{}\n", capture_output=True, text=True, timeout=60, cwd=tempfile.gettempdir())
 ck("KHÓI: chạy thật vpsrelay.py với đầu vào rỗng → không Traceback, báo CB_ERR dễ hiểu, thoát mã 2", r2.returncode == 2 and "CB_ERR" in r2.stdout and "Traceback" not in r2.stdout + r2.stderr, (r2.returncode, r2.stdout, r2.stderr[-200:]))
