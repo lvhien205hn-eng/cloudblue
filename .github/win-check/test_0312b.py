@@ -120,7 +120,7 @@ def phones(): return {"phones": [{"name": "cp_%d" % p, "port": p} for p in sorte
 G = {"os": os, "re": re, "json": json, "time": time, "hashlib": hashlib, "HOME": home, "CONF": {}, "adb": adb, "_HOME_CACHE": {},
      "HOMES": {PKG, "com.mumu.launcher", "com.android.launcher3"}, "CPSU_API": "https://api.invalid/", "CPSU_RAW": "https://raw.invalid/",
      "vms": lambda: {}, "load": phones, "is_running": lambda n, p=None, v=None: True, "booted": lambda port: DEVS[port].booted,
-     "CONF": {}, "adb_connect": lambda port: None, "EMU": "mumu", "PCTL_SUB": "03/12g", "android_ready": lambda *a: True}
+     "CONF": {}, "adb_connect": lambda port: None, "EMU": "mumu", "PCTL_SUB": "03/12h", "android_ready": lambda *a: True}
 pick(PCS, {"LCH_DIR", "LCH_APK", "LCH_JSON", "LCH_FLAG", "LCH_PKG", "LCH_HOME", "LCH_SYNC_S", "_CMP_RX", "launcher_on", "launcher_file", "_lch_get", "launcher_sync",
            "_lch_state", "set_launcher", "unset_launcher", "cmd_launcher", "BRAND_F", "BRAND_RX", "brand_scan", "cmd_brandscan", "HOME_ST_F",
            "SHARE_LOCK", "SHARE_FS", "SHARE_SRC_RX", "SHARE_SKIP_F", "SHARE_SKIP_S", "SHARE_DIRS", "share_mps", "_share_skip", "share_lock",
@@ -349,7 +349,7 @@ DEVS[16416].sdk = "35"; DEVS[16448].sdk = "32"
 for d in DEVS.values(): d.log.clear()
 (_, out) = quiet(G["cmd_brandscan"], types.SimpleNamespace(quiet=True))
 j = json.load(open(G["BRAND_F"], encoding="utf-8"))
-ck("mỗi bản Android quét 1 máy (2 bản → 2 lượt), ghi logs/brand-scan.json kèm bản phonectl", "BRAND_KQ ban_android=2" in out and [x["sdk"] for x in j["scans"]] == ["32", "35"] and j["pctl"] == "03/12g" and DEVS[16448].log == [["shell", "getprop ro.build.version.sdk"]], (out, j.get("scans"), DEVS[16448].log))
+ck("mỗi bản Android quét 1 máy (2 bản → 2 lượt), ghi logs/brand-scan.json kèm bản phonectl", "BRAND_KQ ban_android=2" in out and [x["sdk"] for x in j["scans"]] == ["32", "35"] and j["pctl"] == "03/12h" and DEVS[16448].log == [["shell", "getprop ro.build.version.sdk"]], (out, j.get("scans"), DEVS[16448].log))
 ck("thấy đúng chỗ còn tên giả lập (nhãn ổ đĩa trong app Files, app hệ thống)", "MuMu Shared Folder" in j["scans"][0]["mount"] and "com.mumu.store" in j["scans"][0]["pkgs"], j["scans"][0])
 ck("địa chỉ IP trong kết quả bị che", "192.0.2.44" not in json.dumps(j) and "x.x.x.x" in j["scans"][0]["props"], j["scans"][0]["props"])
 cmds = " ¦ ".join(" ".join(x) for d in DEVS.values() for x in d.log)
@@ -360,7 +360,7 @@ ck("KHÔNG đọc app / file / tài khoản của khách, không ghi gì vào m�
 print("5. cloudphoned · công tắc web + canh + báo kết quả quét")
 RUNS = []; SITE = {"data": {}}
 fsub = types.SimpleNamespace(run=lambda a, **k: (RUNS.append(a[2:]), types.SimpleNamespace(stdout="BRAND_KQ ban_android=2\n", stderr=""))[1])
-pctl_f = os.path.join(home, "phonectl.py"); open(pctl_f, "w", encoding="utf-8").write('PCTL_SUB = "03/12g"\n')
+pctl_f = os.path.join(home, "phonectl.py"); open(pctl_f, "w", encoding="utf-8").write('PCTL_SUB = "03/12h"\n')
 DB = {"profiles": [{"id": "u-admin"}], "phones": [{"container": "cp_ad1", "user_id": "u-admin"}, {"container": "cp_kh1", "user_id": "u-khach"},
                                                   {"container": "cp_ad2", "user_id": "u-admin"}, {"container": "x; rm", "user_id": "u-admin"}, {"container": None, "user_id": "u-admin"}]}
 ASK = []
@@ -412,7 +412,7 @@ SITE["data"] = {}; RUNS.clear(); quiet(C["_bg_home"])
 ck("web tắt (không gỡ) → thôi canh, máy đã cài giữ nguyên", RUNS == [], RUNS)
 os.remove(C["BRAND_F"]); C["_lch"]["scan"] = 0.0; RUNS.clear(); quiet(C["_bg_home"]); quiet(C["_bg_home"])
 ck("chưa có kết quả quét của bản phonectl này → tự quét 1 lần (6 giờ mới hỏi lại)", RUNS == [["brandscan", "--quiet"]], RUNS)
-json.dump({"at": int(time.time()), "pctl": "03/12g", "scans": [{"sdk": "32", "mount": "fsLabel=MuMu Shared Folder " * 400, "props": "p" * 5000, "pkgs": "com.mumu.store", "ime": ""},
+json.dump({"at": int(time.time()), "pctl": "03/12h", "scans": [{"sdk": "32", "mount": "fsLabel=MuMu Shared Folder " * 400, "props": "p" * 5000, "pkgs": "com.mumu.store", "ime": ""},
                                                                 {"sdk": "35", "mount": "m" * 9000, "props": "q" * 9000}]}, open(C["BRAND_F"], "w", encoding="utf-8"))
 b = C["brand_info"]()
 ck("brand_info: báo lên web gọn (≤ ~9 KB), giữ đủ từng bản Android, bỏ mục rỗng", b and len(json.dumps(b, ensure_ascii=False)) < 9600 and [x["sdk"] for x in b["scans"]] == ["32", "35"]
@@ -428,14 +428,102 @@ ck("ngôn ngữ đi bằng broadcast tới đúng app (không kéo màn chính l
    and H["home_cmd"]("lang", "en").endswith("--es cb_lang en >/dev/null 2>&1") and H["home_cmd"]("lang", "en; reboot") is None and H["home_cmd"]("lang", "") is None)
 ck("to / nhỏ hơn = đúng 1 nấc, mở màn chính cho khách thấy; việc lạ → từ chối", H["home_cmd"]("bigger") == "am start -n vn.cloudblue.launcher/.Home --ei cb_scale_step 1 >/dev/null 2>&1"
    and "--ei cb_scale_step -1 " in H["home_cmd"]("smaller") and H["home_cmd"]("rm -rf") is None and H["home_cmd"]("") is None)
-ck("máy chưa có giao diện CloudBlue (máy cũ) → trả home:false, không gửi lệnh nào vào máy; cpapi bản 03/12g",
-   'if act == "home":' in CPA and 'return self.send_json(200, {"home": False})' in CPA and 'CPAPI_VER = "03/12g"' in CPA and "cpapi bản 03/12g chạy" in CPA)
+ck("máy chưa có giao diện CloudBlue (máy cũ) → trả home:false, không gửi lệnh nào vào máy; cpapi bản 03/12h",
+   'if act == "home":' in CPA and 'return self.send_json(200, {"home": False})' in CPA and 'CPAPI_VER = "03/12h"' in CPA and "cpapi bản 03/12h chạy" in CPA)
 
 ck("03/12f cpapi /density: máy có cb_dpi_default → 'Cỡ mặc định' trả về mức đó; giá trị lạ / không có → như cũ",
    pick(CPA, {"dens_default"}, {"re": re}, "cpapi.py")["dens_default"]("Physical density: 320\nCBD=256\n") == 256
    and [pick(CPA, {"dens_default"}, {"re": re}, "cpapi.py")["dens_default"](x) for x in ("CBD=null", "CBD=", "CBD=9999", "CBD=50", "")] == [0] * 5 and "if cbd: dd = cbd" in CPA)
 
-print("6. dấu bản 03/12g · số đời · lớp bảo vệ")
+print("5b. 03/12h — VRAM 'đầy' cho chuẩn · tự bật đủ chức năng · chạy thử phonectl vừa thay")
+def GW(**o):
+    g = {"GPU_BUSY": 85, "VRAM_BUSY": 90, "VRAM_GPU": 60, "VRAM_FULL": 97}; g.update(o)
+    return pick(CPD, {"gpu_why"}, g, "cloudphoned.py")["gpu_why"]
+gw = GW()
+ck("VRAM 93% mà card chỉ bận 16% (máy chủ 8 máy, đo thật 03/12) → VẪN NHẬN máy; VRAM 90% + card 55% → vẫn nhận",
+   gw(15.6, 92.8) == "" and gw(55.1, 90.2) == "" and gw(None, 92.0) == "")
+ck("VRAM ≥ 90% VÀ card bận ≥ 60% → ngừng (vừa chật vừa đang làm nhiều); VRAM ≥ 97% → ngừng dù card rảnh; card ≥ 85% → ngừng như cũ",
+   gw(82.1, 90.0) == "vram" and gw(60.0, 90.0) == "vram" and gw(10.0, 97.0) == "vram" and gw(None, 98.0) == "vram" and gw(85.0, 50.0) == "gpu" and gw(84.9, 89.9) == "")
+ck("… VRAM_GPU_PCT=0 = luật cũ (VRAM ≥ 90% là ngừng) · VRAM_BUSY_PCT=0 = không xét VRAM · chưa đo được → vẫn nhận",
+   GW(VRAM_GPU=0)(10.0, 90.0) == "vram" and GW(VRAM_BUSY=0)(10.0, 99.9) == "" and gw(None, None) == "" and GW(VRAM_FULL=0)(10.0, 99.0) == "")
+ck("cloudphoned: thêm khoá mới KHÔNG làm mất các khoá cùng dòng (disk_data / disk_root vẫn được gửi lên web)",
+   re.search(r'"vram_tight": [^\n#]*\), "disk_data": disk\(DATA_ROOT\), "disk_root": disk\("/"\),', CPD) is not None)
+ck("cloudphoned: gpu_busy() dùng gpu_why · báo web ngưỡng mới + vram_tight (VRAM qua ngưỡng mà vẫn nhận) + metrics.sw.feat",
+   "return gpu_why(u, v)" in CPD and '"vram_gpu_pct": VRAM_GPU, "vram_full_pct": VRAM_FULL, "vram_tight":' in CPD and '"feat": (_small(st.get("feat"), 700)' in CPD
+   and 'VRAM_GPU = _busy_pct("VRAM_GPU_PCT", 60, 10, 100)' in CPD and 'VRAM_FULL = _busy_pct("VRAM_FULL_PCT", 97, 60, 100)' in CPD)
+SF = pick(SUA, {"FEATS", "FEAT_OFF", "FEAT_NUM", "feat_plan", "smoke_bad"}, {"time": time}, "sua-tat-ca.py")
+conf_txt = "\ufeffNODE_ID=win9\r\nSUPABASE_KEY=bi-mat\r\nGPU_FAIR=0\r\n# WAKE_ON_OPEN=0\r\nWAKE_ON_OPEN = \"off\"\r\nRELAY_AUTO=1\r\nMOVE=0\r\nGIU_TAT=move\r\nSICK_MIN=0\r\nVRAM_BUSY_PCT=92\r\nLAUNCHER=0\r\nPRIMARY=0\r\n"
+(ln, on, kept, zero) = SF["feat_plan"](conf_txt, "03/12 11:00")
+ck("cloudphone.conf có chức năng bị tắt tay (KHOÁ=0 / off) → đổi thành dòng ghi chú (về mặc định BẬT); dòng khác + khoá bí mật giữ nguyên từng chữ",
+   on == ["GPU_FAIR", "WAKE_ON_OPEN", "LAUNCHER"] and "# [tự bật lại 03/12 11:00] GPU_FAIR=0" in ln and '# [tự bật lại 03/12 11:00] WAKE_ON_OPEN = "off"' in ln
+   and "SUPABASE_KEY=bi-mat" in ln and "RELAY_AUTO=1" in ln and "# WAKE_ON_OPEN=0" in ln and "PRIMARY=0" in ln and len(ln) == len(conf_txt.splitlines()), (on, ln))
+ck("… GIU_TAT=KHOÁ → admin cố ý giữ tắt, không đụng; NGƯỠNG = 0 chỉ báo, không tự đổi; ngưỡng khác 0 không báo",
+   kept == ["MOVE"] and "MOVE=0" in ln and zero == ["SICK_MIN"] and "SICK_MIN=0" in ln and "VRAM_BUSY_PCT=92" in ln, (kept, zero))
+ck("… máy chủ không có dòng tắt nào → không đổi gì (file giữ nguyên)", SF["feat_plan"]("NODE_ID=a\nGPU_FAIR=1\nTU_CAP_NHAT=\n", "x")[1:] == ([], [], []))
+ck("mọi khoá trong FEATS là công tắc có thật trong code máy chủ (mặc định BẬT, '0' = tắt)",
+   all(('"%s"' % k) in (CPD + PCS + rd("windows/bluestream.py")) for k in SF["FEATS"]), [k for k in SF["FEATS"] if ('"%s"' % k) not in (CPD + PCS + rd("windows/bluestream.py"))])
+ck("sua-tat-ca: tự bật chức năng chạy TRƯỚC khi bật lại dịch vụ (dịch vụ nhận cài đặt mới) + ghi sổ cho web; không in giá trị dòng nào",
+   SUA.index("if feat_fix():") < SUA.index("p = restart_services(changed") and 'if RUN.get("feat"): d["feat"] = RUN["feat"]' in SUA)
+sb_ = SF["smoke_bad"]
+ck("chạy thử phonectl vừa thay: thoát 0 → ổn; mã lỗi / có Traceback (lỗi lúc nạp như bản 03/12f) → KHÔNG ổn; quá giờ vì máy bận → không coi là hỏng (không trả lại bản cũ oan)",
+   sb_(0, "usage: phonectl ...") is False and sb_(1, "") is True and sb_(-1, "quá giờ") is False and sb_(2, "lỗi") is True and sb_(0, "Traceback (most recent call last):\nNameError: name '_cf' is not defined") is True)
+ck("sua-tat-ca: giữ bản vừa chạy (.truoc) mỗi lượt thay file · chạy thử ngay sau khi thay, hỏng → trả lại bản trước + tính là lượt cập nhật CHƯA xong",
+   'open(lp + ".truoc", "wb")' in SUA and "p = list(p) + pctl_smoke(changed)" in SUA and SUA.index("pctl_smoke(changed)") < SUA.index("p = restart_services(changed")
+   and 'os.replace(PHONECTL, PHONECTL + ".hong")' in SUA)
+
+# --- chạy THẬT 2 bước mới của sua-tat-ca trong thư mục tạm (file thật, lệnh thật)
+import importlib.util as _iu
+_old_home = os.environ.get("CB_HOME"); os.environ["CB_HOME"] = sh = tempfile.mkdtemp(prefix="sua0312h-")
+_sp_ = _iu.spec_from_file_location("sua_h", os.path.join(ROOT, "windows", "sua-tat-ca.py")); sua_h = _iu.module_from_spec(_sp_)
+with contextlib.redirect_stdout(io.StringIO()): _sp_.loader.exec_module(sua_h)
+if _old_home is None: os.environ.pop("CB_HOME", None)
+else: os.environ["CB_HOME"] = _old_home
+cf = os.path.join(sh, "cloudphone.conf"); open(cf, "wb").write(conf_txt.encode("utf-8"))
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf): did = sua_h.feat_fix(cf)
+new_cf = open(cf, "rb").read().decode("utf-8"); baks = [f for f in os.listdir(sh) if f.startswith("cloudphone.conf.truoc-bat-")]
+ck("feat_fix chạy thật: ghi file mới (giữ kiểu xuống dòng CRLF, không BOM), giữ bản cũ, trả đúng khoá vừa bật, ghi sổ cho web; KHÔNG in giá trị khoá bí mật",
+   did == ["GPU_FAIR", "WAKE_ON_OPEN", "LAUNCHER"] and "# [tự bật lại" in new_cf and "\r\nSUPABASE_KEY=bi-mat\r\n" in new_cf and not new_cf.startswith("\ufeff") and len(baks) == 1
+   and open(os.path.join(sh, baks[0]), "rb").read() == conf_txt.encode("utf-8") and sua_h.RUN["feat"]["on"] == did and sua_h.RUN["feat"]["keep"] == ["MOVE"]
+   and sua_h.RUN["feat"]["zero"] == ["SICK_MIN"] and "bi-mat" not in buf.getvalue() and "ĐÃ BẬT LẠI 3 chức năng" in buf.getvalue(), (did, buf.getvalue()[-300:]))
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf): did2 = sua_h.feat_fix(cf)
+ck("… chạy lại lần 2 → không đổi gì nữa (không tạo thêm bản lưu), báo đủ", did2 == [] and len([f for f in os.listdir(sh) if f.startswith("cloudphone.conf.truoc-bat-")]) == 1
+   and "công tắc đều đang BẬT" in buf.getvalue() and sua_h.RUN["feat"]["on"] == [], buf.getvalue()[-300:])
+pf = os.path.join(sh, "phonectl.py"); sua_h.PHONECTL = pf
+open(pf + ".truoc", "w", encoding="utf-8").write("import sys\nprint('usage: ban cu chay tot')\n")
+open(pf, "w", encoding="utf-8").write("X = int(_cf('HOME_SW', 450))\n")                      # đúng kiểu lỗi của bản 03/12f
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf): pr = sua_h.pctl_smoke(["phonectl.py", "cloudphoned"])
+ck("pctl_smoke chạy thật: phonectl mới lỗi lúc nạp (NameError như 03/12f) → TRẢ LẠI bản trước (chạy được), giữ bản hỏng .hong, báo lỗi cho lượt cập nhật",
+   len(pr) == 1 and "đã trả lại bản trước" in pr[0] and "ban cu chay tot" in open(pf, encoding="utf-8").read() and os.path.isfile(pf + ".hong") and "ĐÃ TRẢ LẠI bản trước" in buf.getvalue(), (pr, buf.getvalue()[-300:]))
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf): pr2 = sua_h.pctl_smoke(["phonectl.py"]); pr3 = sua_h.pctl_smoke(["cloudphoned"])
+ck("… phonectl mới chạy được → không báo gì; lượt không thay phonectl → không chạy thử", pr2 == [] and pr3 == [] and buf.getvalue().count("chạy thử được") == 1, buf.getvalue())
+
+adv = ("001e# service=git-upload-pack\n0000015a" + "a" * 40 + " HEAD\x00multi_ack side-band-64k agent=git/github\n003d" + "b" * 40 + " refs/heads/boot-0312\n0038"
+       + "c" * 40 + " refs/heads/main\n003f" + "d" * 40 + " refs/heads/main-old\n003e" + "e" * 40 + " refs/pull/1/head\n0000")
+ck("03/12h tải đúng bản mới nhất: đọc mã SHA của nhánh main từ trả lời máy chủ git (không lấy nhầm nhánh main-old / HEAD); trả lời lạ → '' (dùng cách cũ)",
+   sua_h.sha_of(adv) == "c" * 40 and sua_h.sha_of("") == "" and sua_h.sha_of("x" * 40 + " refs/heads/main") == "" and sua_h.sha_of("d" * 40 + " refs/heads/main-old\n") == "")
+_got = []
+class _R:
+    def __init__(s, d): s.d = d
+    def read(s, n=-1): return s.d
+    def __enter__(s): return s
+    def __exit__(s, *a): return False
+def _open(req, timeout=0):
+    _got.append(req.full_url)
+    if "info/refs" in req.full_url: return _R(adv.encode("latin-1"))
+    if ("/" + "c" * 40 + "/") in req.full_url: return _R(b"# ban theo ma SHA\n" + b"x" * 3000)
+    raise OSError("không được gọi tới đây")
+_uo = sua_h.urllib.request.urlopen; sua_h.urllib.request.urlopen = _open; sua_h._SHA["v"] = None
+try: d1 = sua_h.gh_get("windows/phonectl.py"); d2 = sua_h.gh_get("cpapi.py")
+finally: sua_h.urllib.request.urlopen = _uo
+ck("gh_get: hỏi mã SHA 1 lần cho cả lượt rồi tải TỪNG file theo mã đó trước tiên (không đụng API bị giới hạn lượt, không dính bộ đệm 5 phút của raw)",
+   d1.startswith(b"# ban theo ma SHA") and d2 == d1 and len([u for u in _got if "info/refs" in u]) == 1 and not any("api.github.com" in u for u in _got)
+   and _got[1].endswith("/" + "c" * 40 + "/windows/phonectl.py") and _got[2].endswith("/" + "c" * 40 + "/cpapi.py"), _got)
+
+print("6. dấu bản 03/12h · số đời · lớp bảo vệ")
 import subprocess as _sp, tempfile as _tf
 _r = _sp.run([sys.executable, os.path.abspath(os.path.join(ROOT, "windows", "phonectl.py")), "--help"], capture_output=True, text=True, timeout=60, cwd=_tf.gettempdir())
 ck("03/12g KHÓI: chạy THẬT 'phonectl.py --help' (mọi dòng cấp module đều chạy) → thoát 0, không Traceback — bản 03/12f hỏng ở đây (HOME_SW gọi _cf chưa định nghĩa)",
@@ -444,9 +532,9 @@ ck("… HOME_SW đọc thẳng CONF (không gọi hàm định nghĩa phía sau)
    '_cf("HOME_SW"' not in PCS and G["HOME_SW"] == 450
    and [pick(PCS, {"HOME_SW"}, {"re": re, "CONF": {"HOME_SW": x}}, "phonectl.py")["HOME_SW"] for x in ("0", "400", "abc", "", "-5")] == [0, 400, 450, 450, 450])
 GEN = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
-ck("3 file đổi trong bản này tăng số đời (cb-gen 2026120304) → máy chủ nhận, bản 03/12a tải đè lên sẽ bị từ chối", GEN(PCS) == GEN(SUA) == GEN(CPD) == GEN(CPA) == 2026120307)
-ck("sua-tat-ca VER 03/12d · dấu bản phonectl + cloudphoned khớp file thật", re.search(r'^VER = "03/12g"$', SUA, re.M) and 'PCTL_SUB = "03/12g"' in PCS and 'CPD_VER = "03/12g"' in CPD
-   and "cloudphoned bản 03/12g chạy" in CPD and '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12g"', None)''' in SUA and '"cloudphoned bản 03/12g", "cloudphoned")' in SUA)
+ck("3 file đổi trong bản này tăng số đời (cb-gen 2026120304) → máy chủ nhận, bản 03/12a tải đè lên sẽ bị từ chối", GEN(PCS) == GEN(SUA) == GEN(CPD) == GEN(CPA) == 2026120308)
+ck("sua-tat-ca VER 03/12d · dấu bản phonectl + cloudphoned khớp file thật", re.search(r'^VER = "03/12h"$', SUA, re.M) and 'PCTL_SUB = "03/12h"' in PCS and 'CPD_VER = "03/12h"' in CPD
+   and "cloudphoned bản 03/12h chạy" in CPD and '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12h"', None)''' in SUA and '"cloudphoned bản 03/12h", "cloudphoned")' in SUA)
 ck("lớp bảo vệ mới (def set_launcher / def share_lock / def _bg_home) nằm trong MUST của CẢ sua-tat-ca lẫn guard", all(SUA.count(x) >= 1 and CHK.count(x) >= 1 for x in ('"def set_launcher("', '"def share_lock("', '"def _bg_home("')))
 ck("máy bật lên: chỉ cài khi công tắc bật, đặt sau bước ảnh nền, lỗi không làm hỏng lượt bật máy",
    re.search(r"set_wallpaper\(name, port\)\n\s+except Exception as e: print\(\"   \(ảnh nền lỗi:\", e, \"\)\"\)\n\s+if launcher_on\(name\):.*\n\s+try:\n\s+launcher_sync\(\); android_ready\(port, 60\); set_launcher\(name, port, quiet=True\)\n\s+except Exception.*\n\s+try: share_lock\(name, port, quiet=True\)\n\s+except Exception", PCS) is not None)
