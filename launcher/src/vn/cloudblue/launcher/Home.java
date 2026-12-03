@@ -155,6 +155,7 @@ public class Home extends Activity {
         }
     }
     static Home self;
+    int sysDpi;
 
     /** Ngôn ngữ: MẶC ĐỊNH TIẾNG VIỆT; trang web CloudBlue báo "en" khi khách dùng web tiếng Anh (khách nước ngoài); khách tự đổi được trong Tuỳ chỉnh. */
     static boolean isVi(SharedPreferences sp) { return !"en".equals(sp.getString("lang", "")); }
@@ -169,7 +170,7 @@ public class Home extends Activity {
         super.onCreate(b);
         sp = getSharedPreferences(PREF, MODE_PRIVATE);
         dp = getResources().getDisplayMetrics().density;
-        vi = isVi(sp); self = this;
+        vi = isVi(sp); self = this; sysDpi = android.content.res.Resources.getSystem().getDisplayMetrics().densityDpi;
         Window w = getWindow();
         w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
         w.setStatusBarColor(Color.TRANSPARENT); w.setNavigationBarColor(Color.TRANSPARENT);
@@ -220,6 +221,8 @@ public class Home extends Activity {
 
     @Override public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
+        int sys = android.content.res.Resources.getSystem().getDisplayMetrics().densityDpi;
+        if (sysDpi != 0 && sys != sysDpi) { sysDpi = sys; recreate(); return; }      // khách đổi DPI của máy (nút Hiển thị to / nhỏ) → dựng lại theo cỡ mới
         dp = getResources().getDisplayMetrics().density;
         applyGrid();
     }
