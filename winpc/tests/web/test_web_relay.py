@@ -51,6 +51,18 @@ for _n, _r in (("win55", {"st": "on", "n": 55, "t": 1, "ver": "30/11a", "msg": "
                ("win60", {"st": "err", "n": 60, "msg": "n60: đường qua VPS chưa thông — mã FRP không khớp với VPS <b>x</b>"}),
                ("win61", {"st": "err", "n": 61, "parked": 1, "msg": "n61: đường qua VPS không thông 2 lượt liền → TẠM quay về đường cũ"})):
     next(x for x in NODES if x["id"] == _n)["metrics"] = dict(next(x for x in NODES if x["id"] == _n)["metrics"], relay=_r)
+# web-3.30 · máy chủ 03/12m: số đo đường tới VPS + sổ khởi động lại + sổ đường nối (máy chủ tự báo trong metrics)
+import time as _time
+_NOW = int(_time.time())
+NODES.append({"id": "win70", "name": "Server 12", "enabled": True, "updated_at": iso(-10), "created_at": iso(-5e5), "alloc_cpu": 10, "alloc_ram": 10, "cap_cpu": 108, "cap_ram": 112,
+              "cpu_total": 56, "ram_total": 127.9, "limit_pct": 90, "phones": 2,
+              "metrics": dict(OLD, base="https://s5.cloudblue.vn", relay={"st": "on", "n": 70, "t": 1, "ver": "03/12m", "rtt": 190.4, "mbps": 8.5, "rtt_max": 260, "mbps_min": 3.2},
+                              rs={"n24": 0, "n1": 0, "m24": 0, "op24": 0}, routes={"t": _NOW, "v": {"cf": 2}, "pc": {"lan": 3}})})
+_n55 = next(x for x in NODES if x["id"] == "win55")
+_n55["metrics"] = dict(_n55["metrics"], relay={"st": "on", "n": 55, "t": 1, "ver": "03/12m", "msg": "đang đi r1.example.net (n55)", "rtt": 18.4, "mbps": 86.2, "rtt_max": 35.0, "mbps_min": 61.0},
+                       rs={"n24": 37, "n1": 6, "m24": 9, "op24": 3, "top": [["watch/_ks_tick", 30], ["restart/_restart_body", 6], ["la/ham_la<b>", 1]], "otop": [["idle/cmd_idle", 3]],
+                           "last": [[_NOW - 60, "may<i>7", "watch/_ks_tick"], [_NOW - 600, "m9", "restart/_restart_body"]]},
+                       routes={"t": _NOW, "v": {"vps": 3, "lan": 1}, "v2h": {"vps": 9, "lan": 2, "pub": 1}, "pc": {"lan": 2, "vps": 1}, "dok": _NOW - 5 * 3600})
 INIT = """
 window.__FAKE_INIT = %s;
 window.__RL = { set: true, enabled: true, host: 'r1.example.net', port: 7000, has_token: true, has_addr: true, frp_ver: '0.61.1',
@@ -98,6 +110,23 @@ def main():
         print("1. thẻ máy chủ")
         a, b, c, d = card("win55"), card("win60"), card("win61"), card("win82")
         ck("máy chủ đang đi VPS: dòng '🛰 VPS trong nước … đang đi · n55'", a and "🛰 VPS trong nước" in a["t"] and "đang đi · n55" in a["t"], a and a["t"][:500])
+        e = card("win70")
+        ck("web-3.30 · kèm số đo đường tới VPS: 'đang đi · n55 · trễ 18 ms · 86 Mbps'; chú thích có mức tệ nhất 24 giờ",
+           "đang đi · n55 · trễ 18 ms · 86 Mbps" in a["t"] and "24 giờ qua: trễ cao nhất 35 ms · tốc độ thấp nhất 61 Mbps" in a["tips"], a["t"][:700])
+        ck("  … đường qua VPS đang chậm (8,5 Mbps · trễ 190 ms) → chữ đỏ + chú thích nói rõ là nghẽn",
+           e and "đang đi · n70 · trễ 190 ms · 8.5 Mbps" in e["t"] and "color:var(--bad)" in e["html"].split("🛰 VPS trong nước")[1][:200] and "nghẽn" in e["tips"], e and e["t"][:600])
+        ck("web-3.30 · 🔁 sổ khởi động lại: 37 lần · 9 máy · 1 giờ qua 6 → cảnh báo, nêu thủ phạm bằng chữ dễ hiểu",
+           "🔁 Khởi động lại 24 giờ — chống kẹt tự khởi động lại ×30, bấm Khởi động lại ×6" in a["t"] and "37 lần · 9 máy · 1 giờ qua 6" in a["t"], a["t"][:900])
+        ck("  … chú thích: các lần gần nhất (giờ:phút máy — lý do) + số lần tắt / cho ngủ; chữ lạ từ máy chủ được thoát ký tự",
+           "m9 — bấm Khởi động lại" in a["tips"] and "Tắt / cho ngủ (không bật lại ngay): 3 lần — cmd_idle (idle) ×3" in a["tips"] and "<i>" not in a["html"] and "ham_la<b>" not in a["html"], a["tips"][-600:])
+        ck("  … máy chủ không có lần nào → 'không có' (biết là sổ đang chạy) · máy chủ bản cũ → không có dòng này",
+           "🔁 Khởi động lại 24 giờ không có" in e["t"] and "Khởi động lại 24 giờ" not in d["t"], e["t"][:600])
+        ck("web-3.30 · 🧭 đường nối: khách + máy PC cho thuê theo từng đường; có máy PC không đi mạng nhà → cảnh báo đỏ",
+           "🧭 Đường nối khách: 1 mạng nhà · 3 qua VPS — máy PC: 2 mạng nhà · 1 qua VPS" in a["t"] and "KHÔNG đi trong mạng nhà" in a["tips"]
+           and "Lượt mở máy 2 giờ qua: 2 mạng nhà · 1 IP công khai · 9 qua VPS" in a["tips"] and "lần gần nhất có máy ngoài mạng nối thẳng là 5 giờ trước" in a["tips"], a["t"][:900])
+        ck("  … máy PC đều đi mạng nhà → không cảnh báo; chưa từng có máy ngoài nối thẳng → chú thích nói rõ; máy chủ bản cũ → không có dòng",
+           "🧭 Đường nối khách: 2 vòng Cloudflare — máy PC: 3 mạng nhà" in e["t"] and "KHÔNG đi trong mạng nhà" not in e["tips"] and "CHƯA từng có máy ngoài mạng nối thẳng được" in e["tips"]
+           and "Đường nối" not in d["t"], e["t"][:700])
         ck("máy chủ chưa thông: dòng cảnh báo kèm lý do máy chủ báo", b and "🛰 VPS trong nước chưa thông — n60: đường qua VPS chưa thông — mã FRP không khớp" in b["t"], b and b["t"][:700])
         ck("lời máy chủ báo được thoát ký tự (không chèn được thẻ HTML)", b and "<b>x</b>" not in b["html"] and "&lt;b&gt;x&lt;/b&gt;" in b["html"])
         ck("VPS hỏng nhiều lượt: 'tạm về đường cũ'", c and "🛰 VPS trong nước tạm về đường cũ" in c["t"], c and c["t"][:700])

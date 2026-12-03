@@ -72,7 +72,8 @@ def main():
         z2 = s.page.evaluate("() => getComputedStyle(document.querySelector('#grid .m3-row:not(.feat)')).scale")
         ck("web-3.28: rê chuột vào thẻ sản phẩm → thẻ phóng to; rời chuột → về như cũ", z1 == "1.06" and (z2 == "none" or abs(float(z2) - 1) < .01), (z1, z2))
         s.page.emulate_media(reduced_motion="reduce"); s.page.wait_for_timeout(200)
-        ck("máy bật 'giảm chuyển động' → đứng yên", all(r["anim"] == "none" for r in s.page.evaluate(ROWS)))
+        ck("web-3.30: máy bật 'giảm chuyển động' (Windows tắt Animation effects) → thẻ VẪN bay + neon vẫn chạy (shop muốn luôn bật; tắt bằng nút ✨ Hiệu ứng)",
+           all("sk-float2" in r["anim"] and "nrun2" in r["anim"] for r in s.page.evaluate(ROWS)), s.page.evaluate(ROWS)[:1])
         s.page.emulate_media(reduced_motion="no-preference")
         s.page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }"); s.page.wait_for_timeout(200)
         ck("chế độ tối: chữ trên thẻ vẫn màu đậm", all(r["nameColor"] == "rgb(23, 51, 92)" for r in s.page.evaluate(ROWS)), s.page.evaluate(ROWS)[:1])

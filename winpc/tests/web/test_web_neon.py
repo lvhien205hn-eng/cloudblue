@@ -91,8 +91,9 @@ def main():
         s.close()
 
         print("3. Máy tắt hoạt ảnh / chế độ nhẹ → viền sáng, vệt đứng yên")
+        s = Page(b); Page_ref = s.st(); s.close()
         s = Page(b, reduce=True); t = s.st()
-        ck("máy tắt hoạt ảnh: vẫn có vệt sáng nhưng KHÔNG chạy", t["run"] and (t["rowAfter"] or {}).get("content") == '""' and t["rowAfter"]["anim"] == "none", t["rowAfter"])
+        ck("web-3.30: máy tắt hoạt ảnh (Windows tắt Animation effects) → vệt sáng VẪN chạy như máy thường", t["run"] and t["rowAfter"] == Page_ref["rowAfter"], (t["rowAfter"], Page_ref["rowAfter"]))
         s.close()
         s = Page(b, lite="1"); t = s.st()
         ck("chế độ nhẹ: neon bật, vệt đứng yên", t["run"] and t["rowAfter"]["anim"] == "none", t["rowAfter"])
