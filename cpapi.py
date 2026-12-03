@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120310 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120311 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -828,7 +828,7 @@ def out(r):
 #   POST {do: "update"} → tải sua-tat-ca.py mới nhất từ GitHub rồi chạy `--tu-dong` TÁCH RỜI (nó sẽ tắt + bật lại chính cpapi) — y như lệnh A
 #   POST {do: <việc>}   → chỉ các việc ghi sẵn trong NODE_ACTS (không nhận lệnh tự gõ); việc mất dữ liệu / tắt máy phải gõ đúng mã máy chủ.
 # Các nút cần khoá bí mật (Supabase, Cloudflare, mật khẩu Windows) KHÔNG có ở đây — chỉ làm tại bảng CloudBlue trên máy chủ.
-CPAPI_VER = "03/12j"
+CPAPI_VER = "03/12k"
 NODE_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 NODE_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SUA_FILE = os.path.join(HOME, "sua-tat-ca.py")
@@ -946,6 +946,39 @@ VIEWERS, VLOCK = {}, threading.Lock()      # cổng máy → nơi đang xem (mã
 
 
 PCTL_LONG = 2400        # 16/11e: giây tối đa cho lệnh tắt → bật lại 1 máy (phonectl chờ lượt bật / chờ nhân bản máy khác xong khi máy chủ bận)
+
+
+# ---------- 03/12k · 🛰 THAY VPS TRUNG CHUYỂN BẰNG SSH (web admin › 🛠 Quản lý › 🛰 › "Thay VPS") ----------
+# cpapi chỉ CHUYỂN thứ admin nhập cho vpsrelay.py qua STDIN (mật khẩu SSH không nằm trên dòng lệnh, không ghi nhật ký, không lưu ở đâu) rồi đưa các
+# dòng tiến độ của nó (đã bỏ mọi chuỗi bí mật) về web. Kiểm dạng kỹ + mọi việc trên VPS nằm ở vpsrelay.py.
+def relay_add_params(b):
+    """Hàm thuần: thân yêu cầu của web → 1 dòng JSON cho vpsrelay.py · chuỗi (không phải JSON) = lời báo lỗi cho admin."""
+    b = b if isinstance(b, dict) else {}
+    if b.get("back") is True: return json.dumps({"do": "back"})          # ↩ quay lại VPS trước — không cần SSH / mật khẩu
+    host, pw = str(b.get("host") or "").strip(), b.get("pass")
+    if not host or len(host) > 255: return "Chưa nhập địa chỉ VPS."
+    if not isinstance(pw, str) or not pw or len(pw) > 200 or "\n" in pw or "\r" in pw: return "Chưa nhập mật khẩu SSH (1 dòng, tối đa 200 ký tự)."
+    try: port = int(str(b.get("port") or 22).strip())
+    except ValueError: return "Cổng SSH phải là số."
+    return json.dumps({"host": host, "port": port, "user": str(b.get("user") or "root").strip()[:32], "pass": pw, "domain": str(b.get("domain") or "").strip()[:255]}, ensure_ascii=False)
+
+
+def relay_add_run(j, line, popen=None):
+    """Chạy vpsrelay.py, đưa tiến độ vào JOBS[j] (msg = bước đang làm, out = các dòng đã in). Lỗi → RuntimeError(lời báo của vpsrelay)."""
+    p = (popen or subprocess.Popen)([sys.executable, "-u", os.path.join(HOME, "vpsrelay.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    cwd=HOME, creationflags=0x08000000 if IS_WIN else 0)
+    p.stdin.write((line + "\n").encode("utf-8")); p.stdin.close()
+    buf, err, done = [], "", ""
+    for raw in p.stdout:
+        ln = raw.decode("utf-8", "replace").rstrip()
+        if not ln: continue
+        buf.append(ln[:300]); JOBS[j]["out"] = "\n".join(buf)[-6000:]
+        if ln.startswith("CB_STEP "): JOBS[j]["msg"] = ln[8:][:200]
+        elif ln.startswith("CB_ERR "): err = ln[7:][:380]
+        elif ln.startswith("CB_DONE "): done = ln[8:][:380]
+    rc = p.wait(timeout=1800)
+    if rc or err or not done: raise RuntimeError(err or "Chưa thay được VPS (mã %s) — xem khung bên dưới." % rc)
+    return done
 
 
 def new_job(owner, title):
@@ -2981,6 +3014,22 @@ class H(BaseHTTPRequestHandler):
                         _REBOOT["t"] = 0; raise
                 run_job(jid, work)
                 return self.send_json(200, {"job": jid})
+            if act == "relay-add" and self.command == "POST":       # 03/12k · 🛰 thay VPS trung chuyển bằng SSH
+                if not IS_WIN: return self.send_json(400, {"error": "Chỉ làm được trên máy chủ Windows."})
+                if not os.path.isfile(os.path.join(HOME, "vpsrelay.py")): return self.send_json(409, {"error": "Máy chủ này chưa có vpsrelay.py — bấm Cập nhật máy chủ trước."})
+                pj = relay_add_params(self.jbody())
+                if not pj.startswith("{"): return self.send_json(400, {"error": pj})
+                if node_updating(): return self.send_json(409, {"error": "Máy chủ đang cập nhật — chờ xong rồi bấm lại."})
+                with JLOCK:
+                    if _NODEJOB["do"] and time.time() - _NODEJOB["t"] < 7200: return self.send_json(409, {"error": "Máy chủ này đang làm việc khác (" + _NODEJOB["do"] + ") — chờ xong."})
+                    _NODEJOB.update(t=time.time(), do="thay VPS trung chuyển")
+                jid = new_job(me["uid"], "Thay VPS trung chuyển · " + NODE_ID)
+                log("admin thay VPS trung chuyển:", me["uid"])
+                def work(j):
+                    try: return relay_add_run(j, pj)
+                    finally: _NODEJOB.update(t=0, do="")
+                run_job(jid, work)
+                return self.send_json(200, {"job": jid})
             if act == "node" and self.command == "GET":             # 23/11f · 🛠 quản lý máy chủ: bản đang chạy + lượt cập nhật gần nhất
                 st = node_state()
                 return self.send_json(200, {"node": NODE_ID, "win": IS_WIN, "cpapi": CPAPI_VER, "updating": node_updating(st),
@@ -3867,6 +3916,6 @@ if __name__ == "__main__":
     for f in os.listdir(UP_DIR):          # dọn file tải dở từ lần chạy trước
         try: os.remove(os.path.join(UP_DIR, f))
         except OSError: pass
-    log(f"cpapi bản 03/12j chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
+    log(f"cpapi bản 03/12k chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
         + f" · khởi động lại / đổi cấu hình chờ tối đa {PCTL_LONG // 60} phút")
     Server(LISTEN, H).serve_forever()

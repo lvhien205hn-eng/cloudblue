@@ -118,7 +118,7 @@ def adb_calls(): return [c for c in RUNS if "adb" in c]
 
 
 print("1. bản cpapi + đồ phụ")
-ck("CPAPI_VER 28/11f · dòng khởi động khớp", cp.CPAPI_VER == "03/12j" and b"cpapi b\xe1\xba\xa3n 03/12j ch\xe1\xba\xa1y" in open(os.path.join(ROOT, "cpapi.py"), "rb").read())
+ck("CPAPI_VER 28/11f · dòng khởi động khớp", cp.CPAPI_VER == "03/12k" and b"cpapi b\xe1\xba\xa3n 03/12k ch\xe1\xba\xa1y" in open(os.path.join(ROOT, "cpapi.py"), "rb").read())
 s1 = cp.RealSerial("R58M12ABCDE")
 ck("port_key(): cổng máy ảo → số · số máy USB → giữ nguyên chuỗi (khoá bảng nhớ)", cp.port_key(16384) == 16384 and cp.port_key("16384") == 16384 and cp.port_key(s1) == "R58M12ABCDE")
 ck("is_memu(): cổng ≥ 21500 là MEmu · máy thật không bao giờ là MEmu", cp.is_memu(21503) and not cp.is_memu(16384) and not cp.is_memu(s1))
