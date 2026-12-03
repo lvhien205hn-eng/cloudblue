@@ -40,7 +40,10 @@ STRAY = ((r"^CloudBlue-[^/]*/", "thư mục giải nén — tải từng file v�
          (r"^blueroblox-site/android-app/", "app Android nằm ở android-app/ (gốc kho mã), không nằm trong trang web"),
          (r"^blueroblox-site/pc-client/", "app PC nằm ở pc-client/ (gốc kho mã), không nằm trong trang web"),
          (r"^blueroblox-site/(windows|winpc)/", "file máy chủ nằm ở windows/ hoặc winpc/ (gốc kho mã), không nằm trong trang web"),
-         (r"^app/src/main/java/shop/blueroblox/", "app Android nằm ở android-app/app/src/…"))
+         (r"^app/src/main/java/shop/blueroblox/", "app Android nằm ở android-app/app/src/…"),
+         # 04/12: gói tải về có kèm công cụ chạy trên máy tính + giấy hướng dẫn của gói — để trong blueroblox-site/ là bị đăng công khai lên web
+         (r"^(blueroblox-site/)?tool-quet-[^/]*/", "công cụ chạy trên máy tính Windows — giữ trên máy, không tải lên GitHub (thư mục web là công khai)"),
+         (r"^blueroblox-site/README-TONG[^/]*\.txt$", "giấy hướng dẫn của gói tải về — chỉ đọc trên máy, không cần tải lên"))
 GEN_RX = re.compile(rb"cb-gen:\s*(\d{8,12})")
 HISTORY = 80                                        # tìm bản tốt trong chừng này lần đổi gần nhất của file
 
