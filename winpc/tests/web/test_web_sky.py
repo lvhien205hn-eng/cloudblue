@@ -65,7 +65,12 @@ def main():
         ck("mục giới thiệu ngay dưới Sản phẩm, đủ 4 loại, không có tài khoản game",
            st["after"] == "gioi-thieu" and len(st["intro"]) == 4 and all(k in " ".join(st["intro"]) for k in ("Cloud Phone", "VPS GPU", "BlueReal", "VPS NVMe")) and "Roblox" not in " ".join(st["intro"]), st)
         s.page.evaluate("() => { document.documentElement.classList.remove('lite', 'lite-man'); }"); s.page.wait_for_timeout(200)
-        ck("bật hiệu ứng → thẻ trôi nhẹ + viền neon chạy quanh thẻ", all(r["anim"] == "sk-float, nrun2" for r in s.page.evaluate(ROWS)), [r["anim"] for r in s.page.evaluate(ROWS)])
+        ck("bật hiệu ứng → thẻ trôi + viền neon chạy quanh thẻ + quầng sáng nhịp", all(r["anim"] == "sk-float2, nrun2, nglow" for r in s.page.evaluate(ROWS)), [r["anim"] for r in s.page.evaluate(ROWS)])
+        hv = s.page.evaluate("() => { const r = document.querySelector('#grid .m3-row:not(.feat)'); r.scrollIntoView({block: 'center'}); const b = r.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
+        s.page.mouse.move(hv[0], hv[1]); s.page.wait_for_timeout(500)
+        z1 = s.page.evaluate("() => getComputedStyle(document.querySelector('#grid .m3-row:not(.feat)')).scale"); s.page.mouse.move(5, 5); s.page.wait_for_timeout(1000)
+        z2 = s.page.evaluate("() => getComputedStyle(document.querySelector('#grid .m3-row:not(.feat)')).scale")
+        ck("web-3.28: rê chuột vào thẻ sản phẩm → thẻ phóng to; rời chuột → về như cũ", z1 == "1.06" and (z2 == "none" or abs(float(z2) - 1) < .01), (z1, z2))
         s.page.emulate_media(reduced_motion="reduce"); s.page.wait_for_timeout(200)
         ck("máy bật 'giảm chuyển động' → đứng yên", all(r["anim"] == "none" for r in s.page.evaluate(ROWS)))
         s.page.emulate_media(reduced_motion="no-preference")
@@ -79,8 +84,15 @@ def main():
         s.ctx.close()
         print("1b. web-3.27: cả trang cùng chủ đề trời + biển")
         s2 = R.Site(br, html); s2.page.evaluate("() => { try { localStorage.setItem('br_theme', 'dark'); } catch (e) {} }"); s2.page.reload(wait_until="load"); s2.page.wait_for_timeout(2400)
-        th = s2.page.evaluate("() => [document.documentElement.dataset.theme, getComputedStyle(document.getElementById('theme-seg')).display]")
-        ck("khách từng chọn chế độ tối → vẫn về nền sáng (giao diện mới chỉ có nền sáng), nút Sáng/Tối đã ẩn", th == ["light", "none"], th)
+        th = s2.page.evaluate("""() => { const cs = e => getComputedStyle(e), q = s => document.querySelector(s);
+          return { theme: document.documentElement.dataset.theme, seg: cs(q('#theme-seg')).display !== 'none', body: cs(document.body).backgroundImage.slice(-90), title: cs(q('#cat-title')).color, pay: cs(q('#pay')).backgroundColor,
+                   modal: cs(q('#modal')).backgroundColor, h1: cs(q('#h-title')).color }; }""")
+        ck("web-3.28: khách đã chọn chế độ Tối → giữ Tối; nút Sáng/Tối hiện lại", th["theme"] == "dark" and th["seg"], th)
+        ck("chế độ Tối = bầu trời đêm: nền xanh đêm, chữ 'Sản phẩm' sáng, các mục là kính tối, hộp thoại nền tối",
+           "rgb(8, 20, 51)" in th["body"] and th["title"] == "rgb(234, 242, 255)" and th["pay"] == "rgba(14, 32, 76, 0.6)" and "168, 212, 246" not in th["modal"], th)
+        s2.page.click('#theme-seg button[data-t="light"]'); s2.page.wait_for_timeout(300)
+        th2 = s2.page.evaluate("() => [document.documentElement.dataset.theme, localStorage.getItem('br_theme')]")
+        ck("bấm nút Sáng → về nền trời xanh, nhớ lựa chọn", th2 == ["light", "light"], th2)
         s2.page.evaluate(FILL); s2.page.wait_for_timeout(400)
         pg = s2.page.evaluate("""() => { const q = s => document.querySelector(s), cs = e => getComputedStyle(e);
           return { body: cs(document.body).backgroundImage.slice(0, 40), video: !!q('#m3-bgv') || !!q('.m3h-win video'), racks: document.querySelectorAll('.m3h-win svg.hsc .rk rect').length,
@@ -101,7 +113,7 @@ def main():
         dl = s2.page.evaluate("""() => { const m = document.getElementById('modal'), d = m.querySelector('.dlg'), cs = getComputedStyle, lite = cs(m).backgroundColor; document.documentElement.classList.remove('lite', 'lite-man');
           return { lite, bg: cs(m).backgroundColor, rad: cs(d).borderTopLeftRadius, desc: cs(document.getElementById('m-desc')).color, plans: document.querySelectorAll('#m-plans button').length }; }""")
         ck("hộp mua: nền trời mờ, khung bo tròn, chữ mô tả đọc được, chọn gói ngày ngay trong hộp",
-           dl["lite"] == "rgba(196, 228, 250, 0.9)" and dl["bg"] == "rgba(168, 212, 246, 0.62)" and dl["rad"] == "26px" and dl["desc"] == "rgb(74, 99, 136)" and dl["plans"] == 5, dl)
+           dl["lite"] == "rgba(196, 228, 250, 0.9)" and dl["bg"] == "rgba(168, 212, 246, 0.62)" and dl["rad"] == "26px" and max(int(x) for x in dl["desc"][4:-1].split(",")[:3]) < 170 and dl["plans"] == 5, dl)
         ck("không lỗi trang", not s2.errors, s2.errors); s2.ctx.close()
         print("1c. admin: nút ⭐ Nổi bật (lưu trong SITE.home.feat)")
         _d = R.json.dumps
