@@ -59,6 +59,8 @@ EXACT = {
 "Mở lại vừa khung": "Refit to window",
 "Cửa sổ to hơn": "Bigger window",
 "Cửa sổ nhỏ hơn": "Smaller window",
+"Giao diện to hơn": "Bigger interface",
+"Giao diện nhỏ hơn": "Smaller interface",
 "Màn ngang rộng": "Wide landscape",
 "Màn dọc như cũ": "Normal portrait",
 "Đang cho cửa sổ to hơn…": "Making the window bigger…",

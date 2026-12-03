@@ -284,13 +284,13 @@ print("4. dấu bản khớp · bảng CloudBlue · thẻ máy chủ trên web")
 src = {"cloudphoned.py": CPD, "windows/bluestream.py": BSS, "cpapi.py": CPA, "windows/panel.py": PAN, "windows/vnrelay.py": rd("windows", "vnrelay.py"),
        "windows/pcrelay.py": rd("windows", "pcrelay.py"), "windows/phonectl.py": rd("windows", "phonectl.py")}
 miss = [(gp, mark) for gp, local, mark, svc in sua.FILES if mark not in src.get(gp, "")]
-ck("sua-tat-ca 30/11e: MỌI dấu bản trong FILES đều có trong file trên GitHub (không còn dấu cũ làm lượt cập nhật báo 'GitHub chưa có bản mới')", sua.VER == "03/12d" and not miss, miss)
+ck("sua-tat-ca 30/11e: MỌI dấu bản trong FILES đều có trong file trên GitHub (không còn dấu cũ làm lượt cập nhật báo 'GitHub chưa có bản mới')", sua.VER == "03/12e" and not miss, miss)
 ck("  … đủ file: cloudphoned 30/11e · bluestream 30/11e · vnrelay 30/11a · pcrelay · panel 30/11e · phonectl 28/11h · cpapi 30/11e",
    [(gp, mark) for gp, local, mark, svc in sua.FILES] == [("cloudphoned.py", "cloudphoned bản 03/12d"), ("windows/bluestream.py", 'BS_SUB = "03/12a"'),
                                                           ("windows/vnrelay.py", 'VNRELAY_VER = "30/11a"'), ("windows/pcrelay.py", 'PCRELAY_VER = "03/12a"'),
-                                                          ("windows/panel.py", 'PANEL_SUB = "30/11e"'), ("windows/phonectl.py", 'PCTL_SUB = "03/12d"'), ("cpapi.py", "cpapi bản 03/12a")], sua.FILES)
+                                                          ("windows/panel.py", 'PANEL_SUB = "30/11e"'), ("windows/phonectl.py", 'PCTL_SUB = "03/12e"'), ("cpapi.py", "cpapi bản 03/12e")], sua.FILES)
 ck("  … dòng khởi động chờ sau khi bật lại có thật trong từng dịch vụ", sua.MARK_RUN["cloudphoned"] in CPD and 'log("' + sua.MARK_RUN["bluestream"] in BSS
-   and sua.MARK_RUN["cpapi"] + " chạy ở" in CPA and 'CPAPI_VER = "03/12a"' in CPA)
+   and sua.MARK_RUN["cpapi"] + " chạy ở" in CPA and 'CPAPI_VER = "03/12e"' in CPA)
 ck("  … còn nguyên phần 30/11a / 30/11b (VPS trung chuyển, trần RAM theo RAM thật)", "def relay_step(c):" in SUA and sua.NEW_WITH.get("vnrelay.py") == "cloudphoned.py"
    and "TotalPhysicalMemory / 1GB" in SUA)
 ck("bảng CloudBlue: KHÔNG còn tự điền NODE_ID=win1 / tên miền máy chủ 1 khi thiếu dòng — hỏi tên, không nhận tên đang có máy khác dùng",

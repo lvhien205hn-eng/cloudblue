@@ -53,5 +53,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- máy chủ CloudBlue gửi ngôn ngữ / cỡ hiển thị của khách (chỉ các giá trị đó, không có gì nhạy cảm) mà không kéo màn chính lên trước -->
+        <receiver android:name=".Home$Cfg" android:exported="true">
+            <intent-filter><action android:name="vn.cloudblue.launcher.CFG" /></intent-filter>
+        </receiver>
     </application>
 </manifest>

@@ -124,19 +124,52 @@ public class Home extends Activity {
 
     /** Công cụ của CloudBlue chỉnh hộ khách: am start -n vn.cloudblue.launcher/.Home --ei cb_scale 0..3 [--ei cb_bg 0..2]. Chỉ là cỡ + nền — không có gì nhạy cảm. */
     void extras(Intent i) {
-        if (i == null) return;
-        try {
-            int k = i.getIntExtra("cb_scale", -1), g = i.getIntExtra("cb_bg", -1);
-            if (g >= 0 && g <= 2 && g != bgMode()) { sp.edit().putInt("bg", g).commit(); applyGrid(); }
-            if (k >= 0 && k < SCALES.length && k != sp.getInt("scale", 1)) { sp.edit().putInt("scale", k).commit(); recreate(); }
-        } catch (Throwable e) { }
+        try { if (applyCfg(sp, i)) recreate(); } catch (Throwable e) { }
     }
+
+    /** Ghi cài đặt gửi từ ngoài (chỉ cỡ / nền / ngôn ngữ, giá trị ngoài khoảng bị bỏ). true = có đổi → màn chính cần dựng lại.
+     *  cb_lang vi|en · cb_scale 0..3 · cb_scale_step ±1 · cb_bg 0..2 */
+    static boolean applyCfg(SharedPreferences sp, Intent i) {
+        if (i == null || sp == null) return false;
+        boolean ch = false; SharedPreferences.Editor e = sp.edit();
+        String lang = i.getStringExtra("cb_lang");
+        if (("vi".equals(lang) || "en".equals(lang)) && !lang.equals(sp.getString("lang", ""))) { e.putString("lang", lang); ch = true; }
+        int cur = Math.max(0, Math.min(SCALES.length - 1, sp.getInt("scale", 1))), k = i.getIntExtra("cb_scale", -1), st = i.getIntExtra("cb_scale_step", 0);
+        if (st == 1 || st == -1) k = Math.max(0, Math.min(SCALES.length - 1, cur + st));
+        if (k >= 0 && k < SCALES.length && k != cur) { e.putInt("scale", k); ch = true; }
+        int g = i.getIntExtra("cb_bg", -1), bg = sp.contains("bg") ? sp.getInt("bg", 1) : 1;
+        if (g >= 0 && g <= 2 && g != bg) { e.putInt("bg", g); ch = true; }
+        if (ch) e.commit();
+        return ch;
+    }
+
+    /** Máy chủ CloudBlue gửi cài đặt mà KHÔNG kéo màn chính lên trước (khách đang mở app không bị gián đoạn):
+     *  am broadcast -a vn.cloudblue.launcher.CFG -n 'vn.cloudblue.launcher/.Home$Cfg' --es cb_lang vi */
+    public static class Cfg extends BroadcastReceiver {
+        @Override public void onReceive(Context c, Intent i) {
+            try {
+                if (!applyCfg(c.getSharedPreferences(PREF, MODE_PRIVATE), i)) return;
+                final Home h = self;
+                if (h != null) h.ui.post(new Runnable() { @Override public void run() { try { h.recreate(); } catch (Throwable e) { } } });
+            } catch (Throwable e) { }
+        }
+    }
+    static Home self;
+
+    /** Ngôn ngữ: MẶC ĐỊNH TIẾNG VIỆT; trang web CloudBlue báo "en" khi khách dùng web tiếng Anh (khách nước ngoài); khách tự đổi được trong Tuỳ chỉnh. */
+    static boolean isVi(SharedPreferences sp) { return !"en".equals(sp.getString("lang", "")); }
+    void paintDate() {
+        if (dateTv == null) return;
+        try { dateTv.setText(new java.text.SimpleDateFormat("EEEE, d MMMM", vi ? new Locale("vi", "VN") : Locale.ENGLISH).format(new java.util.Date())); } catch (Throwable e) { }
+    }
+    TextView dateTv;
+    final BroadcastReceiver tickRx = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { paintDate(); } };
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         sp = getSharedPreferences(PREF, MODE_PRIVATE);
         dp = getResources().getDisplayMetrics().density;
-        vi = "vi".equals(Locale.getDefault().getLanguage());
+        vi = isVi(sp); self = this;
         Window w = getWindow();
         w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
         w.setStatusBarColor(Color.TRANSPARENT); w.setNavigationBarColor(Color.TRANSPARENT);
@@ -148,6 +181,7 @@ public class Home extends Activity {
         try {
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(pkgRx, f, 2 /* RECEIVER_EXPORTED: tin của hệ thống */); else registerReceiver(pkgRx, f);
         } catch (Exception e) { /* không đăng ký được thì onResume vẫn tải lại */ }
+        try { IntentFilter tf = new IntentFilter(Intent.ACTION_TIME_TICK); tf.addAction(Intent.ACTION_DATE_CHANGED); tf.addAction(Intent.ACTION_TIMEZONE_CHANGED); registerReceiver(tickRx, tf); } catch (Exception e) { }
         loadApps();
         extras(getIntent());
         if (reopenSettings) { reopenSettings = false; ui.post(new Runnable() { @Override public void run() { try { settings(); } catch (Throwable e) { } } }); }
@@ -155,13 +189,15 @@ public class Home extends Activity {
 
     @Override protected void onDestroy() {
         try { unregisterReceiver(pkgRx); } catch (Exception e) { }
+        try { unregisterReceiver(tickRx); } catch (Exception e) { }
+        if (self == this) self = null;
         super.onDestroy();
     }
 
     @Override protected void onResume() {
         super.onResume();
         if (loadedOnce && android.os.SystemClock.elapsedRealtime() - lastLoad > 45000) loadApps();     // lưới an toàn: lỡ hụt tin "app vừa cài / gỡ"
-        showBanner();
+        showBanner(); paintDate();
     }
 
     @Override protected void onNewIntent(Intent i) {              // bấm nút Home lúc đang ở màn chính
@@ -267,7 +303,7 @@ public class Home extends Activity {
         clock.setTextColor(Color.WHITE); clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 54); clock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         clock.setShadowLayer(px(6), 0, px(2), 0x66000000); clock.setPadding(px(22), 0, px(22), 0); clock.setIncludeFontPadding(false);
         homeBox.addView(clock);
-        TextClock date = new TextClock(this); date.setFormat24Hour("EEEE, d MMMM"); date.setFormat12Hour("EEEE, d MMMM");
+        TextView date = dateTv = new TextView(this); paintDate();          // thứ / ngày theo ngôn ngữ của GIAO DIỆN (máy để tiếng Anh vẫn hiện "Thứ Năm, 3 tháng 12")
         date.setTextColor(0xE6FFFFFF); date.setTextSize(15); date.setShadowLayer(px(4), 0, px(1), 0x66000000); date.setPadding(px(24), px(2), px(22), px(12));
         homeBox.addView(date);
 
@@ -583,6 +619,7 @@ public class Home extends Activity {
                 t("Tên ứng dụng: ", "App names: ") + (on("labels", true) ? t("Hiện", "Shown") : t("Ẩn", "Hidden")),
                 t("Nền: ", "Background: ") + (bgMode() == 1 ? t("Hình nền của máy", "Device wallpaper") : bgMode() == 2 ? t("Màu CloudBlue", "CloudBlue colour") : t("Ảnh CloudBlue", "CloudBlue picture")),
                 t("App mới cài tự ra màn chính: ", "Add new apps to home: ") + (on("auto_add", true) ? t("Bật", "On") : t("Tắt", "Off")),
+                vi ? "Ngôn ngữ: Tiếng Việt  (bấm để đổi sang English)" : "Language: English  (tap for Tiếng Việt)",
         };
         new AlertDialog.Builder(this).setTitle(t("Tuỳ chỉnh màn hình chính", "Home settings")).setItems(items, new android.content.DialogInterface.OnClickListener() {
             @Override public void onClick(android.content.DialogInterface d, int which) {
@@ -593,6 +630,7 @@ public class Home extends Activity {
                 else if (which == 3) e.putBoolean("labels", !on("labels", true));
                 else if (which == 4) e.putInt("bg", (bgMode() + 2) % 3);                          // 1 → 0 → 2 → 1
                 else if (which == 5) e.putBoolean("auto_add", !on("auto_add", true));
+                else if (which == 6) { e.putString("lang", vi ? "en" : "vi").commit(); reopenSettings = true; recreate(); return; }
                 e.apply();
                 if (which == 1) loadApps();                        // cỡ biểu tượng đổi → vẽ lại ảnh biểu tượng
                 applyGrid(); settings();

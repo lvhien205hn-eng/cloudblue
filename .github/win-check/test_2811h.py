@@ -280,10 +280,10 @@ P["ctypes"] = types.SimpleNamespace(**{n: getattr(C, n) for n in ("Structure", "
 v2 = P["_cpu_pct"](0.01)
 ck("không đọc được từng nhóm → cách cũ (GetSystemTimes), lỗi → 0 (không chặn bật máy)", v2 == 0.0, v2)
 fw.ex_ok = True
-ck("phonectl PCTL_SUB 28/11h", 'PCTL_SUB = "03/12d"' in PCS)
+ck("phonectl PCTL_SUB 28/11h", 'PCTL_SUB = "03/12e"' in PCS)
 ck("sua-tat-ca VER 28/11h + tải cloudphoned / phonectl 28/11h + chờ dòng khởi động 28/11h",
-   re.search(r'^VER = "03/12d"$', SUA, re.M) and '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12d", "cloudphoned")' in SUA
-   and '("windows/phonectl.py", "phonectl.py", \'PCTL_SUB = "03/12d"\', None)' in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 03/12d"' in SUA)
+   re.search(r'^VER = "03/12e"$', SUA, re.M) and '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12d", "cloudphoned")' in SUA
+   and '("windows/phonectl.py", "phonectl.py", \'PCTL_SUB = "03/12e"\', None)' in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 03/12d"' in SUA)
 
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)

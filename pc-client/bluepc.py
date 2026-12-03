@@ -7670,6 +7670,11 @@ class ToolsDlg(Dlg):
         r = tk.Frame(f, bg=BG); r.pack(fill="x", pady=(8, 0))                                      # 23/11c · khách tự cho cửa sổ to / nhỏ
         self.app.btn(r, "Cửa sổ to hơn", lambda: self.win("grow"), "soft").pack(side="left")
         self.app.btn(r, "Cửa sổ nhỏ hơn", lambda: self.win("shrink"), "soft").pack(side="left", padx=(8, 0))
+        r = tk.Frame(f, bg=BG); r.pack(fill="x", pady=(8, 0))                                      # 03/12e · màn hình chính CloudBlue trong máy to / nhỏ hơn
+        self.app.btn(r, "Giao diện to hơn", lambda: self.home_ui("bigger"), "soft").pack(side="left")
+        self.app.btn(r, "Giao diện nhỏ hơn", lambda: self.home_ui("smaller"), "soft").pack(side="left", padx=(8, 0))
+        try: self.bg(lambda: self.cp.json("POST", "home", {"do": "lang", "lang": L("vi", "en")}, timeout=30), lambda j: None, lambda m: None)   # báo ngôn ngữ của khách cho màn hình chính
+        except Exception: pass
         r = tk.Frame(f, bg=BG); r.pack(fill="x", pady=(8, 0))                                      # 23/11c · màn ngang rộng (600 dp + khoá ngang)
         self.app.btn(r, "Màn ngang rộng", self.win_wide, "soft").pack(side="left")
         self.app.btn(r, "Màn dọc như cũ", lambda: self.win("narrow"), "soft").pack(side="left", padx=(8, 0))
@@ -7694,6 +7699,14 @@ class ToolsDlg(Dlg):
         self.app.btn(r, "Đặt", self.custom_density).pack(side="left")
         self.sw_reset = self.app.btn(r, "Trả về mặc định", lambda: self.set_density(0, True), "soft"); self.sw_reset.pack(side="right")
         self.dens_msg = self.msg(f)
+
+    def home_ui(self, do):
+        """03/12e · 🏠 màn hình chính CloudBlue trong máy: to / nhỏ hơn 1 nấc (cpapi /home). Máy cũ chưa có giao diện này → home: false."""
+        def ok(j):
+            if not j.get("home"): return self.say(self.win_msg, L("Máy này chưa dùng giao diện CloudBlue.", "This phone doesn't use the CloudBlue interface yet."), WARN)
+            self.say(self.win_msg, "✓ " + (L("Giao diện đã to hơn 1 nấc — bấm lần nữa để to thêm.", "Interface is one step bigger — click again for more.") if do == "bigger"
+                                          else L("Giao diện đã nhỏ hơn 1 nấc — bấm lần nữa để nhỏ thêm.", "Interface is one step smaller — click again for more.")), OK)
+        self.bg(lambda: self.cp.json("POST", "home", {"do": do}, timeout=40), ok, lambda m: self.say(self.win_msg, "✗ " + missing(m), BAD))
 
     def win(self, what):
         """🗗 Tab cửa sổ nhỏ: thu nhỏ app đang mở / sắp xếp / phóng to / mở lại vừa khung (cpapi /win)."""

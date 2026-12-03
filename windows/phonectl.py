@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120304 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120305 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -950,7 +950,7 @@ def _stop_marks(iv):
 # `phonectl quyen` xem quyền từng máy · `phonectl quyen --sua` (Admin) khởi động lại đúng các máy đang chạy sai quyền. Tắt: PRIV_GUARD=0
 PRIV_GUARD = str(CONF.get("PRIV_GUARD", "1")).strip() != "0"
 PRIV_VER = "17/11e2"          # 17/11e2: chỉ chặn khi người gõ lệnh · thấy cả MuMuVMMSVC · --sua tắt êm cùng lúc, bật theo lượt, kiểm lại
-PCTL_SUB = "03/12d"           # 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
+PCTL_SUB = "03/12e"           # 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
                               # 17/11e3: danh sách máy không bao giờ bị ghi đè khi đọc lỗi · đặt lại tên máy bị mất tên · quyen không đếm trùng
                               # 17/11e4: kiểm / sửa lẫn quyền chỉ trên máy chủ MuMu (LDPlayer / MEmu không có lỗi này → không đụng máy)
                               # 17/11f: máy chủ bật lại → bật máy khách SONG SONG, máy có khách đang chờ lên trước, máy treo lúc bật tự bật lại ·
@@ -2704,7 +2704,8 @@ def share_lock(name, port, quiet=False):
         m, _, v = (adb("-s", s_, "shell", "cat /proc/mounts; echo '#VOLS#'; sm list-volumes all 2>/dev/null", timeout=25).stdout or "").partition("#VOLS#")
         return share_mps(m), share_vols(v)
     mps, vols = look()
-    if not mps and not vols: return False
+    if not mps and not vols:                                   # đã riêng từ lượt trước — còn nợ mục "… Shared Folder" trong app Files thì xử lý nốt
+        return files_root_hide(name, s_) if _share_lbl().get(name) else False
     one = lambda m: f"umount -l '{m}' 2>/dev/null || su -c \"umount -l '{m}'\" 2>/dev/null || su 0 umount -l '{m}' 2>/dev/null"
     vol1 = lambda v: f"sm unmount '{v}' 2>/dev/null || su -c \"sm unmount '{v}'\" 2>/dev/null"
     adb("-s", s_, "shell", "; ".join([vol1(v) for v in vols] + [one(m) for m in mps]) + "; true", timeout=120)
@@ -2728,8 +2729,31 @@ def share_lock(name, port, quiet=False):
         + "for p in com.android.externalstorage com.android.documentsui com.google.android.documentsui; do am force-stop $p 2>/dev/null; done; true", timeout=40)
     lbl = share_labels(s_)
     _share_lbl(name, lbl or [])
+    if lbl and files_root_hide(name, s_): lbl = []
     print(f"   🔒 {name}: đã tách khỏi ổ chung của giả lập ({len(mps)} điểm gắn, {len(vols)} ổ ảo) — Tải xuống / Ảnh… giờ là bộ nhớ riêng của máy"
           + ("" if not lbl else " · ⚠ app Files vẫn còn mục: " + ", ".join(lbl)), flush=True)
+    return True
+
+
+# ---------- 03/12e: Android 12 của giả lập — mục "… Shared Folder" trong app Files ----------
+#   Kết quả quét máy thật: mục đó do CHÍNH app hệ thống com.android.externalstorage của giả lập tự thêm (root_id=MuMuShared, tên nằm trong app đó,
+#   có cả bản tiếng Pháp / Đức) → gỡ ổ chung + bỏ thư mục gắn xong nó VẪN hiện. Không sửa app của giả lập → TẮT app đó (pm disable-user, bật lại được
+#   bằng launcher --off). Đổi lại: app Files mất mục duyệt TOÀN BỘ bộ nhớ máy — vẫn còn Tải xuống / Ảnh / Video / Nhạc / Tài liệu; app quản lý file
+#   khách tự cài vẫn duyệt bình thường. Không muốn đánh đổi: FILES_ROOT_HIDE=0 trong cloudphone.conf.
+FILES_ROOT_HIDE = str(CONF.get("FILES_ROOT_HIDE", "1")).strip() != "0"
+FILES_PROV = "com.android.externalstorage"
+
+
+def files_root_hide(name, s_):
+    if not FILES_ROOT_HIDE: return False
+    o = adb("-s", s_, "shell", f"(pm disable-user --user 0 {FILES_PROV} >/dev/null 2>&1 || su -c 'pm disable-user --user 0 {FILES_PROV}' >/dev/null 2>&1); "
+            f"grep -q -x {FILES_PROV} /data/local/tmp/.cb_hidden 2>/dev/null || echo {FILES_PROV} >> /data/local/tmp/.cb_hidden; "
+            "for p in com.android.documentsui com.google.android.documentsui; do am force-stop $p 2>/dev/null; done; "
+            f"echo OFF=$(pm list packages -d 2>/dev/null | grep -c -x 'package:{FILES_PROV}')", timeout=60).stdout or ""
+    if "OFF=1" not in o:
+        print(f"   ⚠ {name}: chưa ẩn được mục ổ chung của giả lập trong app Files", flush=True); return False
+    _share_lbl(name, [])
+    print(f"   🙈 {name}: đã ẩn mục ổ đĩa mang tên giả lập trong app Files (Tải xuống / Ảnh / Video vẫn còn)", flush=True)
     return True
 
 
@@ -2748,7 +2772,7 @@ def brand_hide(name, port):
 
 def brand_unhide(s_):
     o = adb("-s", s_, "shell", "cat /data/local/tmp/.cb_hidden 2>/dev/null", timeout=15).stdout or ""
-    back = [p for p in BRAND_APPS if p in o.split()]
+    back = [p for p in BRAND_APPS + (FILES_PROV,) if p in o.split()]
     if back: adb("-s", s_, "shell", "; ".join(f"pm enable {p} >/dev/null 2>&1" for p in back) + "; rm -f /data/local/tmp/.cb_hidden", timeout=40)
     return back
 
