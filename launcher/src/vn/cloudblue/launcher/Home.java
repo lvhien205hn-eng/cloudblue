@@ -100,7 +100,8 @@ public class Home extends Activity {
     final ArrayList<App> all = new ArrayList<>(), pins = new ArrayList<>(), dock = new ArrayList<>();
     final Handler ui = new Handler(Looper.getMainLooper());
     Root root; Bg bg; LinearLayout homeBox, dockRow; View drawer; GridView homeGrid, drawerGrid; GridAdapter homeAd, drawerAd; EditText search;
-    TextView banner, drawerCount, emptyHint;
+    TextView banner, drawerCount, emptyHint, brandPill;
+    Bitmap wallFit; int wallW, wallH; boolean wallMissing;
     int iconPx, loadSeq;
     long lastLoad;
     boolean drawerOpen, loadedOnce;
@@ -148,6 +149,11 @@ public class Home extends Activity {
         return super.onKeyDown(code, e);
     }
 
+    @Override public void onTrimMemory(int level) {                // máy thiếu RAM lúc màn chính không hiện → trả ảnh nền, lần hiện sau dựng lại
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_BACKGROUND && wallFit != null) { wallFit.recycle(); wallFit = null; wallW = wallH = 0; if (bg != null) bg.invalidate(); }
+    }
+
     @Override public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
         dp = getResources().getDisplayMetrics().density;
@@ -163,6 +169,37 @@ public class Home extends Activity {
     int px(float v) { return Math.round(v * dp); }
     String t(String a, String b) { return vi ? a : b; }
     boolean on(String k, boolean d) { return sp.getBoolean(k, d); }
+    /** nền: 0 = ảnh CloudBlue (ảnh nền quen thuộc của máy, nằm sẵn trong app) · 1 = hình nền của máy · 2 = nền màu CloudBlue */
+    int bgMode() { return sp.contains("bg") ? sp.getInt("bg", 0) : (on("sys_wall", false) ? 1 : 0); }
+    boolean hasWall() { return !wallMissing && getResources().getIdentifier("cb_wall", "drawable", getPackageName()) != 0; }
+    /** Ảnh CloudBlue đã cắt + co vừa khít màn w×h (giữ sẵn, đổi cỡ màn mới làm lại). Không có ảnh / hết bộ nhớ → null (vẽ nền màu). */
+    Bitmap wallFor(int w, int h) {
+        if (wallFit != null && wallW == w && wallH == h) return wallFit;
+        if (wallMissing || w <= 0 || h <= 0) return null;
+        try {
+            int id = getResources().getIdentifier("cb_wall", "drawable", getPackageName());
+            Bitmap src = id == 0 ? null : android.graphics.BitmapFactory.decodeResource(getResources(), id);
+            if (src == null) { wallMissing = true; return null; }
+            float sc = Math.max(w / (float) src.getWidth(), h / (float) src.getHeight());
+            int cw = Math.max(1, Math.min(src.getWidth(), Math.round(w / sc))), ch = Math.max(1, Math.min(src.getHeight(), Math.round(h / sc)));
+            Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(out);
+            int sx = (src.getWidth() - cw) / 2, sy = (src.getHeight() - ch) / 2;
+            c.drawBitmap(src, new android.graphics.Rect(sx, sy, sx + cw, sy + ch), new android.graphics.Rect(0, 0, w, h), new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG));
+            src.recycle();
+            if (wallFit != null && wallFit != out) wallFit.recycle();
+            wallFit = out; wallW = w; wallH = h;
+            return out;
+        } catch (Throwable e) { wallMissing = true; return null; }
+    }
+    /** Chỉ kiểu "hình nền của máy" mới cần hệ thống vẽ lớp hình nền phía sau; 2 kiểu còn lại cửa sổ che kín → bớt 1 lớp phải ghép mỗi khung hình. */
+    void applyWindowBg() {
+        try {
+            Window w = getWindow();
+            if (bgMode() == 1) { w.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER); w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)); }
+            else { w.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER); w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(NAVY)); }
+        } catch (Throwable e) { }
+    }
     int iconDp() { int s = sp.getInt("icon", 1); return s == 0 ? 44 : s == 2 ? 62 : 52; }
     static String fold(String s) {
         String n = Normalizer.normalize(s == null ? "" : s, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
@@ -190,7 +227,7 @@ public class Home extends Activity {
         LinearLayout top = new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL); top.setPadding(px(20), px(10), px(8), 0);
         TextView brand = new TextView(this); brand.setText("CloudBlue"); brand.setTextColor(Color.WHITE); brand.setTextSize(13); brand.setTypeface(Typeface.DEFAULT_BOLD);
         brand.setLetterSpacing(0.04f); brand.setPadding(px(12), px(5), px(12), px(5)); brand.setBackground(pill(0x332B6BFF, px(14)));
-        top.addView(brand);
+        top.addView(brand); brandPill = brand;
         View gap = new View(this); top.addView(gap, new LinearLayout.LayoutParams(0, 1, 1));
         Dots more = new Dots(this); more.setContentDescription(t("Tuỳ chọn", "Options"));
         more.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { mainMenu(v); } });
@@ -304,6 +341,8 @@ public class Home extends Activity {
         int c = columns();
         if (homeGrid != null) { homeGrid.setNumColumns(c); drawerGrid.setNumColumns(c); homeAd.notifyDataSetChanged(); drawerAd.notifyDataSetChanged(); }
         if (bg != null) bg.invalidate();
+        if (brandPill != null) brandPill.setVisibility(bgMode() == 0 && hasWall() ? View.INVISIBLE : View.VISIBLE);     // ảnh nền đã có chữ CloudBlue
+        applyWindowBg();
         fillDock();
     }
 
@@ -315,6 +354,7 @@ public class Home extends Activity {
             @Override public void run() {
                 final ArrayList<App> list = new ArrayList<>();
                 try {
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
                     PackageManager pm = getPackageManager();
                     Intent q = new Intent(Intent.ACTION_MAIN, null); q.addCategory(Intent.CATEGORY_LAUNCHER);
                     List<ResolveInfo> ris = pm.queryIntentActivities(q, 0);
@@ -499,7 +539,7 @@ public class Home extends Activity {
     void wallpaper() {
         try {
             startActivity(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), t("Đổi hình nền", "Change wallpaper")));
-            sp.edit().putBoolean("sys_wall", true).apply(); bg.invalidate();       // chọn hình riêng → hiện hình nền của máy thay nền CloudBlue
+            sp.edit().putInt("bg", 1).apply(); applyGrid();                        // chọn hình riêng → hiện hình nền của máy thay ảnh CloudBlue
         } catch (Exception e) { toast(t("Máy này không có trình chọn hình nền", "No wallpaper picker on this device")); }
     }
 
@@ -510,7 +550,7 @@ public class Home extends Activity {
                 t("Cỡ biểu tượng: ", "Icon size: ") + sizes[Math.max(0, Math.min(2, sp.getInt("icon", 1)))],
                 t("Số cột: ", "Columns: ") + (cols == 0 ? t("Tự động", "Auto") : String.valueOf(cols)),
                 t("Tên ứng dụng: ", "App names: ") + (on("labels", true) ? t("Hiện", "Shown") : t("Ẩn", "Hidden")),
-                t("Nền: ", "Background: ") + (on("sys_wall", false) ? t("Hình nền của máy", "Device wallpaper") : "CloudBlue"),
+                t("Nền: ", "Background: ") + (bgMode() == 1 ? t("Hình nền của máy", "Device wallpaper") : bgMode() == 2 ? t("Màu CloudBlue", "CloudBlue colour") : t("Ảnh CloudBlue", "CloudBlue picture")),
                 t("App mới cài tự ra màn chính: ", "Add new apps to home: ") + (on("auto_add", true) ? t("Bật", "On") : t("Tắt", "Off")),
         };
         new AlertDialog.Builder(this).setTitle(t("Tuỳ chỉnh màn hình chính", "Home settings")).setItems(items, new android.content.DialogInterface.OnClickListener() {
@@ -519,7 +559,7 @@ public class Home extends Activity {
                 if (which == 0) e.putInt("icon", (sp.getInt("icon", 1) + 1) % 3);
                 else if (which == 1) { int c = sp.getInt("cols", 0); e.putInt("cols", c == 0 ? 4 : c >= 6 ? 0 : c + 1); }
                 else if (which == 2) e.putBoolean("labels", !on("labels", true));
-                else if (which == 3) e.putBoolean("sys_wall", !on("sys_wall", false));
+                else if (which == 3) e.putInt("bg", (bgMode() + 1) % 3);
                 else if (which == 4) e.putBoolean("auto_add", !on("auto_add", true));
                 e.apply();
                 if (which == 0) loadApps();                        // cỡ biểu tượng đổi → vẽ lại ảnh biểu tượng
@@ -546,8 +586,9 @@ public class Home extends Activity {
         if (drawer == null) return;
         if (!drawerOpen) {
             drawerOpen = true;
-            drawer.setVisibility(View.VISIBLE); drawer.setAlpha(0f); drawer.setTranslationY(root.getHeight() * 0.25f);
-            drawer.animate().alpha(1f).translationY(0).setDuration(170).withEndAction(new Runnable() {
+            drawer.animate().cancel();
+            drawer.setVisibility(View.VISIBLE); drawer.setAlpha(0f); drawer.setTranslationY(root.getHeight() * 0.08f);
+            drawer.animate().alpha(1f).translationY(0).setDuration(110).withLayer().withEndAction(new Runnable() {
                 @Override public void run() { if (drawerOpen) homeBox.setVisibility(View.INVISIBLE); }       // tấm đã che kín → khỏi vẽ / khỏi đọc màn chính phía sau
             }).start();
             drawerGrid.setSelection(0);
@@ -563,7 +604,8 @@ public class Home extends Activity {
     void closeDrawer() {
         if (!drawerOpen) return;
         drawerOpen = false; hideKeys(); homeBox.setVisibility(View.VISIBLE);
-        drawer.animate().alpha(0f).translationY(root.getHeight() * 0.25f).setDuration(150).withEndAction(new Runnable() {
+        drawer.animate().cancel();
+        drawer.animate().alpha(0f).translationY(root.getHeight() * 0.08f).setDuration(90).withLayer().withEndAction(new Runnable() {
             @Override public void run() { if (!drawerOpen) { drawer.setVisibility(View.GONE); search.setText(""); search.clearFocus(); } }
         }).start();
     }
@@ -639,7 +681,10 @@ public class Home extends Activity {
         @Override protected void onDraw(Canvas c) {
             int w = getWidth(), h = getHeight();
             if (w <= 0 || h <= 0) return;
-            if (on("sys_wall", false)) {                          // hình nền của máy: chỉ phủ mờ nhẹ trên / dưới cho chữ dễ đọc
+            int mode = bgMode();
+            Bitmap b = mode == 0 ? wallFor(w, h) : null;
+            if (b != null) { p.setShader(null); c.drawBitmap(b, 0, 0, null); }      // ảnh CloudBlue đã cắt + co sẵn đúng cỡ màn
+            if (mode == 1 || b != null) {                         // ảnh / hình nền của máy: phủ mờ nhẹ trên + dưới cho đồng hồ và thanh dưới dễ đọc
                 p.setShader(new LinearGradient(0, 0, 0, h, new int[]{0x55000000, 0x00000000, 0x00000000, 0x66000000}, new float[]{0f, 0.28f, 0.7f, 1f}, Shader.TileMode.CLAMP));
                 c.drawRect(0, 0, w, h, p); p.setShader(null); return;
             }
