@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120313 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120314 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  pcrelay.py — TRẠM TRUNG CHUYỂN cho MÁY PC CHO THUÊ (đợt 2), chạy BÊN TRONG bluestream.py
 #
@@ -27,7 +27,7 @@
 # =====================================================================================================
 import asyncio, collections, json, re, time, urllib.error
 
-PCRELAY_VER = "03/12m"
+PCRELAY_VER = "03/12n"
 ROUTE_VI = {"lan": "trong mạng nhà", "pub": "IP công khai (cổng modem)", "vps": "qua VPS trung chuyển", "cf": "vòng Cloudflare"}   # 03/12m
 P_HELLO, P_INFO = 0x02, 0x03                          # máy PC → trạm: chào (JSON) · thông số hình của phiên đang phát (JSON)
 R_OK, R_START, R_STOP, R_SLOW = 0x90, 0x91, 0x92, 0x93   # trạm → máy PC: đã nhận máy · có người xem, bật hình · hết người xem · người xem nhận chậm
@@ -67,7 +67,15 @@ SOURCES = {}                                          # mã máy PC → Source (
 VIEWERS = {}                                          # mã máy PC → TẬP Viewer đang điều khiển (chủ máy + người được chia sẻ; mỗi tài khoản 1 phiên)
 PEEKS = set()                                         # 22/11b: mọi ô xem trước đang mở trên trạm này
 _FAILS = {}                                           # IP → deque(lúc sai mã)
-_state = {"beat": None, "nosql": 0.0, "said": 0.0}
+_state = {"beat": None, "nosql": 0.0, "said": 0.0, "nudge": None}
+# 03/12n · NHẮC ĐỔI ĐƯỜNG. Máy PC cho thuê (VPS ảo hoá / VPS GPU) nằm ngay trong mạng nhà nhưng vào trạm bằng đường XA (vòng Cloudflare · qua VPS ·
+# IP công khai): thường do nối lại đúng lúc trạm vừa khởi động — cả loạt máy cùng nối, đường mạng nhà chỉ chờ 1,5 giây nên không kịp — rồi Ở LUÔN
+# đường đó vì kết nối không đứt nữa (03/12: sau 1 lượt cập nhật, 20/20 máy đi vòng Cloudflare → hình của máy đi 2 chặng xa, để 1920×1080 là giật).
+# Cách sửa: máy đang RẢNH (không ai xem, không ô xem trước) mà đi đường xa → trạm đóng kết nối của TỪNG máy một (mỗi nhịp 1 máy) cho nó tự nối lại;
+# lúc này trạm rảnh nên máy vào được đường mạng nhà. Nối lại vẫn đường xa → giãn dần 1 · 5 · 15 · 60 phút. Tắt: PC_ROUTE_NUDGE=0 trong cloudphone.conf.
+NUDGE_S = (60, 300, 900, 3600)                        # đã nối bao lâu thì nhắc: lần 1 · 2 · 3 · các lần sau
+NUDGE_TICK_S = 12                                     # mỗi nhịp nhắc nhiều nhất 1 máy (không dồn cả loạt nối lại cùng lúc)
+_nudged = {}                                          # mã máy → số lần nhắc liên tiếp mà máy vẫn chưa về đường mạng nhà
 
 
 class Bye(Exception):
@@ -178,6 +186,51 @@ async def _beat_loop(H):
 def _ensure_beat(H):
     t = _state["beat"]
     if t is None or t.done(): _state["beat"] = asyncio.ensure_future(_beat_loop(H))
+    t = _state["nudge"]
+    if _nudge_on(H) and (t is None or t.done()): _state["nudge"] = asyncio.ensure_future(_nudge_loop(H))
+
+
+def _nudge_on(H):
+    try: return str((getattr(H, "C", None) or {}).get("PC_ROUTE_NUDGE", "1")).strip().lower() not in ("0", "off", "false", "no")
+    except Exception: return True
+
+
+def _nudge_pick(now=None):
+    """Máy PC nên được nhắc nối lại lúc này (đang rảnh + đi đường xa + đã nối đủ lâu) — máy nối lâu nhất trước; không có → None."""
+    now = now or time.time(); best = None
+    for s in list(SOURCES.values()):
+        if s.closed or getattr(s, "route", "") in ("", "lan") or s.viewers or s.peeks or s.pv_on: continue
+        try:
+            if s.link.dead(): continue
+        except Exception: continue
+        if now - s.t0 < NUDGE_S[min(_nudged.get(s.pid, 0), len(NUDGE_S) - 1)]: continue
+        if best is None or s.t0 < best.t0: best = s
+    return best
+
+
+async def _nudge_one(H, now=None):
+    """1 nhịp: nhắc nhiều nhất 1 máy. Trả máy vừa nhắc hoặc None. Không ném lỗi."""
+    try:
+        s = _nudge_pick(now)
+        if s is None: return None
+        n = _nudged[s.pid] = _nudged.get(s.pid, 0) + 1
+        way = ROUTE_VI.get(s.route, s.route)
+        s.why = s.why or f"trạm nhắc nối lại bằng đường gần hơn (đang đi {way})"
+        H.log(f"🧭 máy PC {s.tag} đang rảnh mà đi {way} → đóng kết nối cho máy tự nối lại bằng đường gần hơn (lần {n})")
+        s.closed = True
+        await s.link.close()
+        return s
+    except Exception:
+        return None
+
+
+async def _nudge_loop(H):
+    idle = 0
+    while idle < 50:                                          # ~10 phút không còn máy PC nào → dừng (máy sau nối tới thì bật lại)
+        await asyncio.sleep(NUDGE_TICK_S)
+        if not SOURCES: idle += 1; continue
+        idle = 0
+        await _nudge_one(H)
 
 
 # ================================================================== MÁY PC (nguồn hình)
@@ -358,6 +411,7 @@ async def serve_source(H, link, payload):
     src = Source(H, link, pid, r, info)
     try: src.route = str(getattr(H, "link_route", lambda _l: "")(link) or "")     # 03/12m: máy PC vào trạm bằng đường nào (lan · pub · vps · cf) → thẻ máy chủ trên web admin
     except Exception: src.route = ""
+    if src.route == "lan": _nudged.pop(pid, None)             # 03/12n: đã về đường mạng nhà → lần sau lạc đường xa thì nhắc lại từ đầu (1 phút)
     old = SOURCES.get(pid); SOURCES[pid] = src
     if old is not None:                                        # chính máy đó nối lại (mạng chập chờn) → bỏ kết nối cũ; khách đang xem được chuyển sang kết nối mới
         old.why = old.why or "máy nối lại bằng kết nối khác"; old.closed = True
