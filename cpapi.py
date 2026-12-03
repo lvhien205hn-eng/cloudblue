@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120305 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120306 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -828,7 +828,7 @@ def out(r):
 #   POST {do: "update"} → tải sua-tat-ca.py mới nhất từ GitHub rồi chạy `--tu-dong` TÁCH RỜI (nó sẽ tắt + bật lại chính cpapi) — y như lệnh A
 #   POST {do: <việc>}   → chỉ các việc ghi sẵn trong NODE_ACTS (không nhận lệnh tự gõ); việc mất dữ liệu / tắt máy phải gõ đúng mã máy chủ.
 # Các nút cần khoá bí mật (Supabase, Cloudflare, mật khẩu Windows) KHÔNG có ở đây — chỉ làm tại bảng CloudBlue trên máy chủ.
-CPAPI_VER = "03/12e"
+CPAPI_VER = "03/12f"
 NODE_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 NODE_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SUA_FILE = os.path.join(HOME, "sua-tat-ca.py")
@@ -2103,6 +2103,12 @@ def win_refit(sh, t, sdk, sleep=time.sleep, dpi=320, geo=None):
         if helper: sh("am force-stop com.android.settings", 15)
 
 
+def dens_default(txt):
+    """Hàm thuần: dòng "CBD=<số>" (cài đặt Android cb_dpi_default) → mật độ mặc định riêng của máy (120–640) · 0 = không có."""
+    m = re.search(r"^CBD=(\d{2,3})\s*$", txt or "", re.M)
+    return int(m.group(1)) if m and 120 <= int(m.group(1)) <= 640 else 0
+
+
 HOME_PKG = "vn.cloudblue.launcher"
 def home_cmd(do, lang=""):
     """Hàm thuần (bộ thử gọi thẳng): việc web nhờ cho màn hình chính CloudBlue → lệnh gửi vào máy · None = yêu cầu sai.
@@ -3232,7 +3238,7 @@ class H(BaseHTTPRequestHandler):
 
         if act == "density":                                  # ĐỘ RỘNG NHỎ NHẤT (Smallest width): số dp càng lớn → chữ / biểu tượng càng nhỏ, màn chứa được nhiều hơn
             def screen_now():
-                o = out(shell(port, "wm size; wm density", 15))
+                o = out(shell(port, "wm size; wm density; echo CBD=$(settings get global cb_dpi_default 2>/dev/null)", 15))
                 size = {k: (int(a), int(b)) for k, a, b in re.findall(r"(Physical|Override) size:\s*(\d+)x(\d+)", o)}
                 den = {k: int(v) for k, v in re.findall(r"(Physical|Override) density:\s*(\d+)", o)}
                 w, h = size.get("Override") or size.get("Physical") or (0, 0)
@@ -3240,7 +3246,9 @@ class H(BaseHTTPRequestHandler):
                 # đổi độ phân giải không khởi động lại (phonectl liveres) đặt wm size + wm density theo cỡ mới → mặc định = mật độ đó,
                 # KHÔNG phải mật độ lúc tạo máy (wm density reset lúc đó làm chữ / biểu tượng bé tí)
                 dd = max(160, min(640, round(short / 2.25))) if ("Override" in size and short) else pd
-                return {"w": w, "h": h, "density": d, "physical": pd, "default": dd, "size_override": "Override" in size, "override": d != dd,
+                cbd = dens_default(o)                             # 03/12f: máy dùng giao diện CloudBlue có mức mặc định riêng (phonectl home_dpi ghi cb_dpi_default)
+                if cbd: dd = cbd
+                return {"w": w, "h": h, "density": d, "physical": pd, "default": dd, "size_override": "Override" in size or bool(cbd), "override": d != dd,
                         "sw": round(short * 160 / d) if d and short else 0, "sw_default": round(short * 160 / dd) if dd and short else 0}
             c = screen_now()
             if not c["density"] or not min(c["w"], c["h"]): return self.send_json(500, {"error": "Chưa đọc được màn hình máy — thử lại sau giây lát."})
@@ -3859,6 +3867,6 @@ if __name__ == "__main__":
     for f in os.listdir(UP_DIR):          # dọn file tải dở từ lần chạy trước
         try: os.remove(os.path.join(UP_DIR, f))
         except OSError: pass
-    log(f"cpapi bản 03/12e chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
+    log(f"cpapi bản 03/12f chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
         + f" · khởi động lại / đổi cấu hình chờ tối đa {PCTL_LONG // 60} phút")
     Server(LISTEN, H).serve_forever()

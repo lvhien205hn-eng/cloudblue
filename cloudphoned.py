@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120304 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120306 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -1527,7 +1527,7 @@ def _bg_apps():
 # KHÁCH NHẤT — mọi máy chủ đọc cùng bảng nên cùng chọn 1 máy) tự cài (hỏi GitHub 15 phút / lần). Chạy ổn đủ thời gian chờ → các máy chủ
 # khác tự theo như trên. Bản thử hỏng (2 lần) → dừng ở đó, báo Telegram, các máy chủ khác KHÔNG cài bản đó.
 # Tắt cho mọi máy chủ: web admin (settings.data.node_update.auto = false) · tắt riêng máy chủ này: TU_CAP_NHAT=0 trong cloudphone.conf.
-CPD_VER = "03/12d"
+CPD_VER = "03/12f"
 SW_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 SW_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SW_TRIES_F = os.path.join(HOME, "logs", "cap-nhat-tu-dong.json")
@@ -1586,6 +1586,9 @@ def sw_info():
 #     "admin"  → THỬ TRƯỚC: chỉ các máy của tài khoản admin nằm trên máy chủ này (launcher.on ghi tên các máy đó)
 #     "new"    → 03/12d · CHỈ MÁY MỚI: máy được TẠO (mua mới / đổi máy) từ mốc settings.data.launcher_since trở đi; máy cũ của khách không đụng.
 #                Máy mới có giao diện trong ~2 phút sau khi tạo xong (lượt canh kế tiếp), các lần bật sau cài ngay lúc bật.
+#     "boot"   → 03/12f · MÁY MỚI + MÁY KHỞI ĐỘNG LẠI: mọi máy được đổi sang giao diện mới ở LẦN BẬT KẾ TIẾP (mua mới, đổi Android, khách khởi động
+#                lại, máy ngủ được bật lại) — launcher.on = "*" (phonectl làm lúc máy bật) + lượt canh "--since <mốc>" bắt các lần khởi động lại không
+#                qua phonectl (theo số giây Android đã chạy). Máy cũ ĐANG CHẠY từ trước mốc launcher_since không bị đụng cho tới khi khởi động lại.
 #     "remove" → gỡ khỏi mọi máy, trả màn hình chính gốc · còn lại → không đụng.
 #   LAUNCHER=1 / 0 trong cloudphone.conf thắng công tắc web (máy chủ luôn dùng / không dùng).
 #   brandscan (chỉ đọc thông tin hệ thống): chạy 1 lần cho mỗi bản phonectl, kết quả báo lên metrics.sw.brand trong 3 ngày rồi tự thôi báo.
@@ -1594,7 +1597,7 @@ _lch = {"mode": None, "scan": 0.0, "names": None}
 def launcher_mode(site):
     """Hàm thuần (bộ thử gọi thẳng): settings.data → "on" | "admin" | "remove" | "" (không đụng)."""
     v = (site or {}).get("launcher_on")
-    return "on" if v is True else v if v in ("admin", "remove", "new") else ""
+    return "on" if v is True else v if v in ("admin", "remove", "new", "boot") else ""
 _SINCE_RX = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})")
 def launcher_since(site):
     """Mốc "máy mới" (giờ ISO do web ghi lúc admin chọn Chỉ máy mới). Thiếu / sai dạng → "" (không máy nào được tính là mới — an toàn)."""
@@ -1639,16 +1642,21 @@ def _bg_home():
     if mode != _lch["mode"]:
         if _lch["mode"] is not None or mode:
             print("🏠 CloudBlue Home: " + {"on": "BẬT cho MỌI máy — máy đang chạy được cài ngay, máy bật sau tự cài, khách đổi / gỡ thì tự đặt lại; tách ổ chung của giả lập",
-                                          "admin": "THỬ trên máy của tài khoản admin", "new": "CHỈ MÁY MỚI (máy tạo / đổi từ mốc admin chọn) — máy cũ của khách không đụng", "remove": "GỠ — trả màn hình chính gốc cho mọi máy"}.get(mode, "thôi canh (máy đã cài giữ nguyên)"))
+                                          "admin": "THỬ trên máy của tài khoản admin", "new": "CHỈ MÁY MỚI (máy tạo / đổi từ mốc admin chọn) — máy cũ của khách không đụng",
+                                          "boot": "MÁY MỚI + MÁY KHỞI ĐỘNG LẠI — máy cũ đang chạy giữ nguyên tới lần khởi động lại kế tiếp", "remove": "GỠ — trả màn hình chính gốc cho mọi máy"}.get(mode, "thôi canh (máy đã cài giữ nguyên)"))
         _lch["mode"] = mode
     names = None
     if mode in ("admin", "new") and conf not in ("0", "1"):
         try: names = _home_names(mode, since)
         except Exception as e: print("lỗi đọc danh sách máy áp dụng:", e); names = _lch["names"] or []
         _lch["names"] = names
-    _home_flag("*" if mode == "on" else names if mode in ("admin", "new") and names else None)
+    _home_flag("*" if mode in ("on", "boot") else names if mode in ("admin", "new") and names else None)
     if conf == "0": pass
     elif conf == "1" or mode == "on": _home_run(["--all", "--guard"])
+    elif mode == "boot":
+        try: ep = int(parse_dt(since).timestamp()) if since else 0
+        except Exception: ep = 0
+        if ep > 0: _home_run(["--all", "--guard", "--since", str(ep)])     # chưa có mốc → chỉ đổi lúc máy bật qua phonectl (launcher.on = "*")
     elif mode in ("admin", "new"):
         if names: _home_run(["--all", "--flagged", "--guard"])     # 1 lượt cho mọi máy có tên trong launcher.on
     elif mode == "remove": _home_run(["--all", "--off", "--guard"])
@@ -3404,7 +3412,7 @@ def _mv_loop():
 if __name__ == "__main__":
     try: sys.stdout.reconfigure(line_buffering=True)   # in log ngay để xem bằng journalctl
     except Exception: pass
-    print(f"cloudphoned bản 03/12d chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
+    print(f"cloudphoned bản 03/12f chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
           + (f" Đổi Android gặp máy chủ đầy → giữ đơn chờ chỗ trống tối đa {SW_WAIT_MIN:g} phút." if SW_WAIT_MIN > 0 else "")
           + " Khách đổi máy chủ (SQL v67) → máy mới không tạo lại ở máy chủ cũ."
           + (f" Đơn mới / đổi Android → máy chủ trống nhất nhận (nhường {PREFER_S:g} giây)." if PREFER_S > 0 else ""))
