@@ -11,3 +11,6 @@
 /api/index.html
 /api/*.sql
 /api/vercel.json
+/tool-*
+/README-TONG*.txt
+*.bat
