@@ -231,7 +231,7 @@ JOBS = {"j1": {"msg": "", "out": ""}}
 class FakeP:
     def __init__(s, lines, rc): s.stdin = io.BytesIO(); s._w = b""; s.stdout = [l.encode("utf-8") + b"\n" for l in lines]; s.rc = rc; s.stdin.close = lambda: setattr(s, "_w", s.stdin.getvalue())
     def wait(s, timeout=None): return s.rc
-C = pick(CPA, {"relay_add_params", "relay_add_run"}, {"json": json, "os": os, "sys": sys, "subprocess": subprocess, "HOME": home, "IS_WIN": False, "JOBS": JOBS}, "cpapi.py")
+C = pick(CPA, {"relay_add_params", "relay_add_run", "TOOL_ENV"}, {"json": json, "os": os, "sys": sys, "subprocess": subprocess, "HOME": home, "IS_WIN": False, "JOBS": JOBS}, "cpapi.py")
 line = C["relay_add_params"]({"host": " 203.0.113.10 ", "port": "2222", "pass": PW, "domain": "", "la": "x" * 9999})
 ck("cpapi chuyển đúng 5 trường cho vpsrelay (1 dòng JSON), bỏ trường lạ; thiếu địa chỉ / mật khẩu / cổng không phải số → lời báo, không chạy gì",
    json.loads(line) == {"host": "203.0.113.10", "port": 2222, "user": "root", "pass": PW, "domain": ""} and "\n" not in line
@@ -257,7 +257,7 @@ print("8. cài file mới + lớp bảo vệ")
 spec2 = importlib.util.spec_from_file_location("sua_k", os.path.join(ROOT, "windows", "sua-tat-ca.py")); sua = importlib.util.module_from_spec(spec2)
 with contextlib.redirect_stdout(io.StringIO()): spec2.loader.exec_module(sua)
 ck("sua-tat-ca tải vpsrelay.py (file MỚI, cài kèm cpapi) với đúng dấu bản có thật trong file; lớp bảo vệ của nó có ở CẢ sua-tat-ca lẫn guard và giống nhau",
-   ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12k"', None) in sua.FILES and 'VPSRELAY_VER = "03/12k"' in VPS and sua.NEW_WITH.get("vpsrelay.py") == "cpapi.py"
+   ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None) in sua.FILES and 'VPSRELAY_VER = "03/12l"' in VPS and sua.NEW_WITH.get("vpsrelay.py") == "cpapi.py"
    and sua.MUST["vpsrelay.py"] == ("def bootstrap(", "def chk_params(", "def clean(") and all(m in VPS for m in sua.MUST["vpsrelay.py"])
    and '"windows/vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),' in GRD)
 ck("vpsrelay có dòng số đời (cb-gen) bằng các file máy chủ khác của bản này; không tải thêm chương trình nào về máy chủ Windows; không in bí mật",
