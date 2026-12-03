@@ -40,7 +40,7 @@ class Dev:
     def __init__(s, sdk="32"):
         s.pkgs = set(); s.files = {}; s.home = STOCK; s.top = "com.mumu.launcher"; s.log = []; s.keys = 0; s.am = []; s.fail = []; s.sdk = sdk; s.booted = True
         s.mounts = ["/dev/block/vda /data ext4 rw 0 0"]; s.root = True; s.bad = set(); s.fixable = True
-        s.vols = ["private mounted null", "emulated;0 mounted null"]; s.sm_ok = True; s.roots = ["Internal storage"]; s.brand = set(); s.cmds = []; s.disabled = set(); s.can_off = True; s.uptime = 500000; s.adbroot = False; s.root_sticks = True; s.wm = "Physical size: 720x1280\nPhysical density: 320\n"
+        s.vols = ["private mounted null", "emulated;0 mounted null"]; s.sm_ok = True; s.roots = ["Internal storage"]; s.brand = set(); s.cmds = []; s.disabled = set(); s.can_off = True; s.uptime = 500000; s.adbroot = False; s.root_sticks = True; s.hidden_share = False; s.vol_sticky = False; s.can_off_root = True; s.fix_root = True; s.wm = "Physical size: 720x1280\nPhysical density: 320\n"
 
 
 DEVS = {16384: Dev()}
@@ -75,7 +75,12 @@ def adb(*a, timeout=None):
         elif "query-activities" in c and "category.HOME" in c: out = "2 activities found:\n  %s/.Home\n  %s\n" % (PKG, STOCK)
         elif c.startswith("rm -f /data/local/tmp/.cb_home"): D.files.clear()
         elif c.startswith("am start -n"): D.am.append(c)
-        elif c.startswith("cat /proc/mounts; echo '#VOLS#'"): out = "\n".join(D.mounts) + "\n#VOLS#\n" + "\n".join(D.vols) + "\n"
+        elif c.startswith("cat /proc/mounts; echo '#VOLS#'"):
+            is_mp = D.hidden_share or any(m.split()[1] == "/mnt/shared/MuMuShared" for m in D.mounts)       # stat: số thiết bị khác thư mục cha = là điểm gắn
+            out = "\n".join(D.mounts) + "\n#VOLS#\n" + "\n".join(D.vols) + "\n#DEV#\n" + ("10 77 " if is_mp else "10 10 ")
+        elif c.startswith("grep -q -x " + FILESP + " /data/local/tmp/.cb_hidden"):                      # files_root_hide: kiểm lại sau khi tắt bằng root
+            if FILESP not in D.files.get(".cb_hidden", ""): D.files[".cb_hidden"] = D.files.get(".cb_hidden", "") + FILESP + "\n"
+            out = "OFF=%d\n" % (1 if FILESP in D.disabled else 0)
         elif c.startswith(("umount -l ", "sm unmount ")):
             D.cmds.append(c)
             if D.root:
@@ -124,19 +129,27 @@ def phones(): return {"phones": [{"name": "cp_%d" % p, "port": p} for p in sorte
 G = {"os": os, "re": re, "json": json, "time": time, "hashlib": hashlib, "HOME": home, "CONF": {}, "adb": adb, "_HOME_CACHE": {},
      "HOMES": {PKG, "com.mumu.launcher", "com.android.launcher3"}, "CPSU_API": "https://api.invalid/", "CPSU_RAW": "https://raw.invalid/",
      "vms": lambda: {}, "load": phones, "is_running": lambda n, p=None, v=None: True, "booted": lambda port: DEVS[port].booted,
-     "CONF": {}, "adb_connect": lambda port: None, "EMU": "mumu", "PCTL_SUB": "03/12i", "android_ready": lambda *a: True}
+     "CONF": {}, "adb_connect": lambda port: None, "EMU": "mumu", "PCTL_SUB": "03/12j", "android_ready": lambda *a: True}
 pick(PCS, {"LCH_DIR", "LCH_APK", "LCH_JSON", "LCH_FLAG", "LCH_PKG", "LCH_HOME", "LCH_SYNC_S", "_CMP_RX", "launcher_on", "launcher_file", "_lch_get", "launcher_sync",
            "_lch_state", "set_launcher", "unset_launcher", "cmd_launcher", "BRAND_F", "BRAND_RX", "brand_scan", "cmd_brandscan", "HOME_ST_F",
            "SHARE_LOCK", "SHARE_FS", "SHARE_SRC_RX", "SHARE_SKIP_F", "SHARE_SKIP_S", "SHARE_DIRS", "share_mps", "_share_skip", "share_lock",
            "share_vols", "SHARE_LBL_F", "SHARE_LBL_RX", "_share_lbl", "share_labels", "BRAND_APPS", "brand_hide", "brand_unhide", "_LCH_E",
-           "FILES_ROOT_HIDE", "FILES_PROV", "files_root_hide", "_LCH_U", "HOME_SW", "home_dpi_plan", "home_dpi", "SHARE_ROOT_F", "_share_tries"}, G, "phonectl.py")
+           "FILES_ROOT_HIDE", "FILES_PROV", "files_root_hide", "_LCH_U", "HOME_SW", "home_dpi_plan", "home_dpi", "SHARE_ROOT_F", "_share_tries", "SHARE_TOP", "LOOK_CMD", "_SHARE_WHY"}, G, "phonectl.py")
 def _dg_root_fake(port, script, timeout=900):
     """Giả _dg_root của phonectl: máy cho "adb root" (D.adbroot) → chạy script bằng root; không → None."""
     D = DEVS[port]; D.cmds.append("ROOT: " + script)
     if not D.adbroot: return None
+    if script.startswith("pm disable-user --user 0 " + FILESP):
+        if D.can_off_root: D.disabled.add(FILESP)
+        return "ok DG_END"
+    if script.startswith("ref=/data/media/0/Documents"):
+        if D.fix_root: D.bad.clear()
+        return "ok DG_END"
     if D.root_sticks:
         gone = set(re.findall(r"umount -l (\S+?);", script)); D.mounts = [m for m in D.mounts if m.split()[1] not in gone]
-        gv = set(re.findall(r"sm unmount (\S+?);", script)); D.vols = [v for v in D.vols if v.split()[0] not in gv]
+        if "/mnt/shared/MuMuShared" in gone: D.hidden_share = False
+        if not D.vol_sticky:
+            gv = set(re.findall(r"sm unmount (\S+?);", script)); D.vols = [v for v in D.vols if v.split()[0] not in gv]
     return "ok DG_END"
 G["_dg_root"] = _dg_root_fake
 
@@ -333,13 +346,17 @@ ck("… máy mới: gỡ ổ chung + ẩn mục ngay trong CÙNG lượt", r is 
 S.disabled.clear()
 S.mounts = list(MNT[:10]); S.roots = ["Internal storage"]; (r, out) = quiet(G["share_lock"], "cp_16500", 16500)
 ck("… lần sau app Files đã sạch → xoá khỏi sổ", r is True and "vẫn còn mục" not in out and "cp_16500" not in G["_share_lbl"](), out)
-A15 = DEVS[16600] = Dev(sdk="35"); A15.root = False; A15.vols = A15.vols + ["MuMuShared mounted 41217664-9172"]
+A15 = DEVS[16600] = Dev(sdk="35"); A15.root = False; A15.vols = A15.vols + ["MuMuShared mounted 41217664-9172"]; A15.roots = ["SM-A156E", "MuMu Shared Files"]
 (r, out) = quiet(G["share_lock"], "cp_16600", 16600)
-ck("Android 15 máy thật (KHÔNG có root, ổ chung là ổ ảo MuMuShared): sm unmount → mục ổ chung biến khỏi app Files; không hỏi được nhãn thì không báo bừa",
-   r is True and not any("MuMuShared" in v for v in A15.vols) and any(c.startswith("sm unmount 'MuMuShared'") for c in A15.cmds) and "vẫn còn mục" not in out and "0 điểm gắn, 1 ổ ảo" in out, (r, out, A15.cmds))
+ck("máy chỉ còn BẢN GHI ổ ảo MuMuShared (không điểm gắn) mà bản giả lập đó cho gỡ bằng lệnh của Android: sm unmount (không root) → mục ổ chung biến khỏi app Files, không phải tắt app hệ thống",
+   r is True and not any("MuMuShared" in v for v in A15.vols) and any(c.startswith("sm unmount 'MuMuShared'") for c in A15.cmds) and FILESP not in A15.disabled
+   and "0 điểm gắn, 1 ổ ảo" in out and not [c for c in A15.cmds if c.startswith("ROOT: ")], (r, out, A15.cmds))
 A15.vols.append("MuMuShared mounted 41217664-9172"); A15.sm_ok = False
 (r, out) = quiet(G["share_lock"], "cp_16600", 16600)
-ck("… máy không cho gỡ ổ ảo → ⚠ nói rõ còn ổ ảo, lượt sau thử lại", r is None and "1/1 ổ ảo" in out, (r, out))
+ck("… bản giả lập KHÔNG cho gỡ bản ghi ổ ảo (Android 15 máy thật) → không báo 'còn gắn', không dùng root để gỡ nó; ẩn mục trong Files bằng cách tắt app hệ thống hiện mục đó → 🙈",
+   r is True and FILESP in A15.disabled and "🙈" in out and "ổ ảo —" not in out and not [c for c in A15.cmds if "umount" in c and c.startswith("ROOT: ")], (r, out))
+A15.roots = ["SM-A156E"]; A15.disabled.clear(); A15.log.clear(); (r, out) = quiet(G["share_lock"], "cp_16600", 16600)
+ck("… máy không có mục nào mang tên giả lập trong Files → không làm gì (2 lệnh hỏi, không lệnh sửa)", r is False and out == "" and len(A15.log) <= 3, (r, A15.log))
 del DEVS[16600]
 B = DEVS[16700] = Dev(); B.brand = {"com.mumu.store", "com.netease.mumu.cloner"}
 (r, out) = quiet(G["set_launcher"], "cp_16700", 16700)
@@ -362,7 +379,7 @@ DEVS[16416].sdk = "35"; DEVS[16448].sdk = "32"
 for d in DEVS.values(): d.log.clear()
 (_, out) = quiet(G["cmd_brandscan"], types.SimpleNamespace(quiet=True))
 j = json.load(open(G["BRAND_F"], encoding="utf-8"))
-ck("mỗi bản Android quét 1 máy (2 bản → 2 lượt), ghi logs/brand-scan.json kèm bản phonectl", "BRAND_KQ ban_android=2" in out and [x["sdk"] for x in j["scans"]] == ["32", "35"] and j["pctl"] == "03/12i" and DEVS[16448].log == [["shell", "getprop ro.build.version.sdk"]], (out, j.get("scans"), DEVS[16448].log))
+ck("mỗi bản Android quét 1 máy (2 bản → 2 lượt), ghi logs/brand-scan.json kèm bản phonectl", "BRAND_KQ ban_android=2" in out and [x["sdk"] for x in j["scans"]] == ["32", "35"] and j["pctl"] == "03/12j" and DEVS[16448].log == [["shell", "getprop ro.build.version.sdk"]], (out, j.get("scans"), DEVS[16448].log))
 ck("thấy đúng chỗ còn tên giả lập (nhãn ổ đĩa trong app Files, app hệ thống)", "MuMu Shared Folder" in j["scans"][0]["mount"] and "com.mumu.store" in j["scans"][0]["pkgs"], j["scans"][0])
 ck("địa chỉ IP trong kết quả bị che", "192.0.2.44" not in json.dumps(j) and "x.x.x.x" in j["scans"][0]["props"], j["scans"][0]["props"])
 cmds = " ¦ ".join(" ".join(x) for d in DEVS.values() for x in d.log)
@@ -373,7 +390,7 @@ ck("KHÔNG đọc app / file / tài khoản của khách, không ghi gì vào m�
 print("5. cloudphoned · công tắc web + canh + báo kết quả quét")
 RUNS = []; SITE = {"data": {}}
 fsub = types.SimpleNamespace(run=lambda a, **k: (RUNS.append(a[2:]), types.SimpleNamespace(stdout="BRAND_KQ ban_android=2\n", stderr=""))[1])
-pctl_f = os.path.join(home, "phonectl.py"); open(pctl_f, "w", encoding="utf-8").write('PCTL_SUB = "03/12i"\n')
+pctl_f = os.path.join(home, "phonectl.py"); open(pctl_f, "w", encoding="utf-8").write('PCTL_SUB = "03/12j"\n')
 DB = {"profiles": [{"id": "u-admin"}], "phones": [{"container": "cp_ad1", "user_id": "u-admin"}, {"container": "cp_kh1", "user_id": "u-khach"},
                                                   {"container": "cp_ad2", "user_id": "u-admin"}, {"container": "x; rm", "user_id": "u-admin"}, {"container": None, "user_id": "u-admin"}]}
 ASK = []
@@ -425,7 +442,7 @@ SITE["data"] = {}; RUNS.clear(); quiet(C["_bg_home"])
 ck("web tắt (không gỡ) → thôi canh, máy đã cài giữ nguyên", RUNS == [], RUNS)
 os.remove(C["BRAND_F"]); C["_lch"]["scan"] = 0.0; RUNS.clear(); quiet(C["_bg_home"]); quiet(C["_bg_home"])
 ck("chưa có kết quả quét của bản phonectl này → tự quét 1 lần (6 giờ mới hỏi lại)", RUNS == [["brandscan", "--quiet"]], RUNS)
-json.dump({"at": int(time.time()), "pctl": "03/12i", "scans": [{"sdk": "32", "mount": "fsLabel=MuMu Shared Folder " * 400, "props": "p" * 5000, "pkgs": "com.mumu.store", "ime": ""},
+json.dump({"at": int(time.time()), "pctl": "03/12j", "scans": [{"sdk": "32", "mount": "fsLabel=MuMu Shared Folder " * 400, "props": "p" * 5000, "pkgs": "com.mumu.store", "ime": ""},
                                                                 {"sdk": "35", "mount": "m" * 9000, "props": "q" * 9000}]}, open(C["BRAND_F"], "w", encoding="utf-8"))
 b = C["brand_info"]()
 ck("brand_info: báo lên web gọn (≤ ~9 KB), giữ đủ từng bản Android, bỏ mục rỗng", b and len(json.dumps(b, ensure_ascii=False)) < 9600 and [x["sdk"] for x in b["scans"]] == ["32", "35"]
@@ -441,8 +458,8 @@ ck("ngôn ngữ đi bằng broadcast tới đúng app (không kéo màn chính l
    and H["home_cmd"]("lang", "en").endswith("--es cb_lang en >/dev/null 2>&1") and H["home_cmd"]("lang", "en; reboot") is None and H["home_cmd"]("lang", "") is None)
 ck("to / nhỏ hơn = đúng 1 nấc, mở màn chính cho khách thấy; việc lạ → từ chối", H["home_cmd"]("bigger") == "am start -n vn.cloudblue.launcher/.Home --ei cb_scale_step 1 >/dev/null 2>&1"
    and "--ei cb_scale_step -1 " in H["home_cmd"]("smaller") and H["home_cmd"]("rm -rf") is None and H["home_cmd"]("") is None)
-ck("máy chưa có giao diện CloudBlue (máy cũ) → trả home:false, không gửi lệnh nào vào máy; cpapi bản 03/12i",
-   'if act == "home":' in CPA and 'return self.send_json(200, {"home": False})' in CPA and 'CPAPI_VER = "03/12i"' in CPA and "cpapi bản 03/12i chạy" in CPA)
+ck("máy chưa có giao diện CloudBlue (máy cũ) → trả home:false, không gửi lệnh nào vào máy; cpapi bản 03/12j",
+   'if act == "home":' in CPA and 'return self.send_json(200, {"home": False})' in CPA and 'CPAPI_VER = "03/12j"' in CPA and "cpapi bản 03/12j chạy" in CPA)
 
 ck("03/12f cpapi /density: máy có cb_dpi_default → 'Cỡ mặc định' trả về mức đó; giá trị lạ / không có → như cũ",
    pick(CPA, {"dens_default"}, {"re": re}, "cpapi.py")["dens_default"]("Physical density: 320\nCBD=256\n") == 256
@@ -496,6 +513,53 @@ try: (r, out) = quiet(G["share_lock"], "cp_16700", 16700)
 finally: G["adb"] = _adb0; time.sleep = _sl0
 ck("vừa adb root xong mà máy không trả lời → KHÔNG coi là 'đã gỡ hết' (không báo 🔒 sai), hỏi lại 4 lần rồi để lượt sau; không ghi sổ bỏ qua",
    r is None and "🔒" not in out and "chưa trả lời lại" in out and A.offline == 4 and not G["_share_skip"]("cp_16700"), (r, out, A.offline))
+del DEVS[16700]
+
+print("3d. 03/12j — Android 15 theo SỐ ĐO MÁY THẬT: kiểu ổ khác, bản ghi ổ ảo không gỡ được, mục trong Files phải ẩn bằng root")
+ck("share_mps nhận ổ chung với MỌI kiểu ổ (Android 15 không dùng mumuvmmsf): theo tên nguồn MuMuShared + theo điểm gắn /mnt/shared/MuMuShared; ổ riêng / ổ thường / tmpfs không đụng",
+   G["share_mps"]("MuMuShared /mnt/shared/MuMuShared mumufs9 rw 0 0\nMuMuShared /data/media/0/Download mumufs9 rw 0 0\nnone /mnt/shared/MuMuShared weirdfs rw 0 0\n"
+                  "private_shared /mnt/shared/private_shared mumufs9 rw 0 0\ninstall_apk /mnt/shared/install_apk mumufs9 rw 0 0\ntmpfs /mnt/shared tmpfs rw 0 0\n"
+                  "/dev/block/vda /data ext4 rw 0 0\n/dev/fuse /storage/emulated fuse rw 0 0\n") == ["/data/media/0/Download", "/mnt/shared/MuMuShared"])
+R15_M = ["/dev/block/vda /data ext4 rw 0 0", "MuMuShared /mnt/shared/MuMuShared mumufs9 rw,relatime 0 0", "private_shared /mnt/shared/private_shared mumufs9 rw 0 0"]
+def r15(**o):
+    kw = dict(mounts=list(R15_M), vol_sticky=True, can_off=False); kw.update(o)
+    d = a15(**kw); d.roots = ["SM-A156E", "Tệp chia sẻ MuMu"]; G["_SHARE_WHY"].clear(); return d
+A = r15()
+(r, out) = quiet(G["share_lock"], "cp_16700", 16700)
+rs = [c for c in A.cmds if c.startswith("ROOT: ")]
+ck("máy Android 15 THẬT (kiểu ổ lạ, 'sm unmount' vô tác dụng kể cả bằng root, 'pm disable' thường bị từ chối): gỡ ĐIỂM GẮN bằng root → dữ liệu riêng → 🔒; bản ghi ổ ảo còn lại KHÔNG tính là còn gắn, không vào sổ bỏ qua",
+   r is True and "🔒" in out and "vẫn còn gắn" not in out and [m.split()[1] for m in A.mounts if "mumufs9" in m] == ["/mnt/shared/private_shared"]
+   and any(v.startswith("MuMuShared mounted") for v in A.vols) and not G["_share_skip"]("cp_16700"), (r, out, rs))
+ck("… mục mang tên giả lập trong app Files (kể cả tên tiếng Việt 'Tệp chia sẻ MuMu') → tắt app hệ thống hiện mục đó BẰNG ROOT khi lệnh thường bị từ chối → 🙈, ghi sổ để launcher --off bật lại; không còn lý do treo",
+   FILESP in A.disabled and "🙈" in out and any(c.startswith("ROOT: pm disable-user --user 0 " + FILESP) for c in rs) and FILESP in A.files.get(".cb_hidden", "")
+   and "cp_16700" not in G["_share_lbl"]() and "cp_16700" not in G["_SHARE_WHY"], (rs, G["_SHARE_WHY"]))
+n_root = len(rs); A.log.clear(); (r, out) = quiet(G["share_lock"], "cp_16700", 16700)
+ck("… lượt canh sau: không còn điểm gắn (bản ghi ổ ảo vẫn 'mounted') → KHÔNG gọi root lần nào nữa, không báo gì (không khựng máy khách 2 phút / lần)",
+   r is False and out == "" and len([c for c in A.cmds if c.startswith("ROOT: ")]) == n_root, (r, out, A.log))
+A = r15(mounts=["/dev/block/vda /data ext4 rw 0 0"], hidden_share=True)
+(r, out) = quiet(G["share_lock"], "cp_16700", 16700)
+ck("/proc/mounts không kể tên ổ chung nhưng /mnt/shared/MuMuShared LÀ điểm gắn (số thiết bị khác thư mục cha) → vẫn nhận ra và gỡ bằng root",
+   r is True and A.hidden_share is False and any("umount -l /mnt/shared/MuMuShared" in c for c in A.cmds if c.startswith("ROOT: ")), (r, out))
+A = r15(can_off_root=False)
+(r, out) = quiet(G["share_lock"], "cp_16700", 16700)
+ck("gỡ được điểm gắn nhưng KHÔNG tắt được app hiện mục (cả lệnh thường lẫn root) → vẫn 🔒 (dữ liệu đã riêng), nói rõ còn mục nào + ghi lý do 'chua-an-nhan' cho web admin",
+   r is True and "app Files vẫn còn mục: Tệp chia sẻ MuMu" in out and G["_SHARE_WHY"].get("cp_16700") == "chua-an-nhan" and G["_share_lbl"]().get("cp_16700") == ["Tệp chia sẻ MuMu"], (r, out, G["_SHARE_WHY"]))
+A = r15(root_sticks=False)
+(r, out) = quiet(G["share_lock"], "cp_16700", 16700)
+ck("root rồi mà ĐIỂM GẮN vẫn còn → ⚠ + sổ bỏ qua 7 ngày + lý do 'root-con-gan:1+0'; vẫn cố ẩn mục mang tên giả lập trong Files",
+   r is None and G["_share_skip"]("cp_16700") is True and G["_SHARE_WHY"].get("cp_16700") == "root-con-gan:1+0" and FILESP in A.disabled, (r, out, G["_SHARE_WHY"]))
+(r, out) = quiet(G["share_lock"], "cp_16700", 16700)
+ck("… lượt sau: máy trong sổ bỏ qua → lý do 'bo-qua-7-ngay' (web admin thấy, không còn bị đếm là 'đã riêng')", r is False and G["_SHARE_WHY"].get("cp_16700") == "bo-qua-7-ngay")
+A = r15(); A.bad = {"Download"}; A.fixable = False
+(r, out) = quiet(G["share_lock"], "cp_16700", 16700)
+ck("gỡ xong mà Tải xuống riêng chưa ghi được, máy không có su → sửa chủ / quyền thư mục BẰNG ROOT → 🔒", r is True and A.bad == set() and any(c.startswith("ROOT: ref=/data/media/0/Documents") for c in A.cmds), (r, out))
+A = r15(can_off_root=False, mounts=["/dev/block/vda /data ext4 rw 0 0"])
+for _ in range(5): quiet(G["share_lock"], "cp_16700", 16700)
+ck("không ẩn được mục (root cũng bị từ chối): root để ẩn chỉ thử tối đa 2 lần / giờ / máy — không khởi động lại adbd 2 phút / lần trên máy khách",
+   len([c for c in A.cmds if c.startswith("ROOT: pm disable-user")]) == 2 and G["_SHARE_WHY"].get("cp_16700") == "chua-an-nhan", [c[:40] for c in A.cmds if c.startswith("ROOT")])
+ck("sổ bỏ qua đổi tên file (share-skip2.json) → máy bản 03/12i lỡ đưa vào sổ được thử lại; lượt canh ghi 'why' vào sổ trạng thái, máy trong sổ bỏ qua không đếm là đã riêng",
+   G["SHARE_SKIP_F"].endswith("share-skip2.json") and '"why": dict(list(_SHARE_WHY.items())[:6])' in PCS and 'elif not _share_skip(p["name"]): sh_ok += 1' in PCS
+   and '"lbl_bad", "lbl", "why")' in CPD and '"mnts": q("grep -E' in PCS)
 del DEVS[16700]
 
 print("5b. 03/12h — VRAM 'đầy' cho chuẩn · tự bật đủ chức năng · chạy thử phonectl vừa thay")
@@ -605,7 +669,7 @@ ck("gh_get: hỏi mã SHA 1 lần cho cả lượt rồi tải TỪNG file theo 
    d1.startswith(b"# ban theo ma SHA") and d2 == d1 and len([u for u in _got if "info/refs" in u]) == 1 and not any("api.github.com" in u for u in _got)
    and _got[1].endswith("/" + "c" * 40 + "/windows/phonectl.py") and _got[2].endswith("/" + "c" * 40 + "/cpapi.py"), _got)
 
-print("6. dấu bản 03/12i · số đời · lớp bảo vệ")
+print("6. dấu bản 03/12j · số đời · lớp bảo vệ")
 import subprocess as _sp, tempfile as _tf
 _r = _sp.run([sys.executable, os.path.abspath(os.path.join(ROOT, "windows", "phonectl.py")), "--help"], capture_output=True, text=True, timeout=60, cwd=_tf.gettempdir())
 ck("03/12g KHÓI: chạy THẬT 'phonectl.py --help' (mọi dòng cấp module đều chạy) → thoát 0, không Traceback — bản 03/12f hỏng ở đây (HOME_SW gọi _cf chưa định nghĩa)",
@@ -614,9 +678,9 @@ ck("… HOME_SW đọc thẳng CONF (không gọi hàm định nghĩa phía sau)
    '_cf("HOME_SW"' not in PCS and G["HOME_SW"] == 450
    and [pick(PCS, {"HOME_SW"}, {"re": re, "CONF": {"HOME_SW": x}}, "phonectl.py")["HOME_SW"] for x in ("0", "400", "abc", "", "-5")] == [0, 400, 450, 450, 450])
 GEN = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
-ck("3 file đổi trong bản này tăng số đời (cb-gen 2026120304) → máy chủ nhận, bản 03/12a tải đè lên sẽ bị từ chối", GEN(PCS) == GEN(SUA) == GEN(CPD) == GEN(CPA) == 2026120309)
-ck("sua-tat-ca VER 03/12d · dấu bản phonectl + cloudphoned khớp file thật", re.search(r'^VER = "03/12i"$', SUA, re.M) and 'PCTL_SUB = "03/12i"' in PCS and 'CPD_VER = "03/12i"' in CPD
-   and "cloudphoned bản 03/12i chạy" in CPD and '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12i"', None)''' in SUA and '"cloudphoned bản 03/12i", "cloudphoned")' in SUA)
+ck("3 file đổi trong bản này tăng số đời (cb-gen 2026120304) → máy chủ nhận, bản 03/12a tải đè lên sẽ bị từ chối", GEN(PCS) == GEN(SUA) == GEN(CPD) == GEN(CPA) == 2026120310)
+ck("sua-tat-ca VER 03/12d · dấu bản phonectl + cloudphoned khớp file thật", re.search(r'^VER = "03/12j"$', SUA, re.M) and 'PCTL_SUB = "03/12j"' in PCS and 'CPD_VER = "03/12j"' in CPD
+   and "cloudphoned bản 03/12j chạy" in CPD and '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12j"', None)''' in SUA and '"cloudphoned bản 03/12j", "cloudphoned")' in SUA)
 ck("lớp bảo vệ mới (def set_launcher / def share_lock / def _bg_home) nằm trong MUST của CẢ sua-tat-ca lẫn guard", all(SUA.count(x) >= 1 and CHK.count(x) >= 1 for x in ('"def set_launcher("', '"def share_lock("', '"def _bg_home("')))
 ck("máy bật lên: chỉ cài khi công tắc bật, đặt sau bước ảnh nền, lỗi không làm hỏng lượt bật máy",
    re.search(r"set_wallpaper\(name, port\)\n\s+except Exception as e: print\(\"   \(ảnh nền lỗi:\", e, \"\)\"\)\n\s+if launcher_on\(name\):.*\n\s+try:\n\s+launcher_sync\(\); android_ready\(port, 60\); set_launcher\(name, port, quiet=True\)\n\s+except Exception.*\n\s+try: share_lock\(name, port, quiet=True\)\n\s+except Exception", PCS) is not None)
