@@ -10112,6 +10112,14 @@ function nodeTune(s) {
   const tu = s && s.tune && typeof s.tune === "object" ? s.tune : null, iv = s && s.inv && typeof s.inv === "object" ? s.inv : null;
   const A = x => Array.isArray(x) ? x.filter(y => typeof y === "string" && y) : [];
   let out = "";
+  /* web-3.22 · máy chủ 03/12h: mỗi lượt cập nhật tự BẬT LẠI các chức năng bị tắt tay trong cloudphone.conf (metrics.sw.feat) */
+  const ft = s && s.feat && typeof s.feat === "object" ? s.feat : null;
+  if (ft) {
+    const on = A(ft.on), kp = A(ft.keep), zr = A(ft.zero);
+    const t = (on.length ? "vừa bật lại: " + on.join(" · ") : "✓ đủ" + (+ft.n > 0 ? " — " + (+ft.n) + " công tắc đều bật" : ""))
+      + (kp.length ? " · admin giữ tắt: " + kp.join(" · ") : "") + (zr.length ? " · ngưỡng = 0: " + zr.join(" · ") : "");
+    out += `<div class="nr"${kp.length || zr.length ? ' style="color:var(--gold-hi)"' : ""} title="Mỗi lượt cập nhật, máy chủ tự bật lại mọi chức năng bị tắt tay trong cloudphone.conf (dòng KHOÁ=0). Muốn giữ tắt ở 1 máy chủ: thêm dòng GIU_TAT=TÊN_KHOÁ. Ngưỡng đặt = 0 chỉ báo, không tự đổi."><span>Chức năng</span><em>${esc(t)}</em></div>`;
+  }
   if (tu && tu.ok) {
     const miss = A(tu.miss), did = A(tu.did), av = A(tu.av);
     const txt = miss.length ? "còn thiếu: " + miss.join(" · ") : did.length ? "✓ vừa làm: " + did.join(" · ") : "✓ đủ";
@@ -10374,7 +10382,7 @@ function renderNodes() {
       </div>
       <div class="nc gpu">
         ${g}
-        ${"gpu_busy_pct" in m && (m.gpus || []).length ? nRow(`TB 5 phút · ${m.gpu_busy_pct ? "ngừng nhận ≥ " + m.gpu_busy_pct + "%" : "không chặn"}${m.vram_busy_pct ? " · VRAM ≥ " + m.vram_busy_pct + "%" : ""}`, `${m.gpu_avg5 ?? "?"}% · VRAM ${m.vram_avg5 ?? "?"}%`, m.gpu_avg5, m.gpu_busy_pct || 0, "Card đồ hoạ trung bình 5 phút — ngưỡng ngừng nhận máy mới") : ""}
+        ${"gpu_busy_pct" in m && (m.gpus || []).length ? nRow(`TB 5 phút · ${m.gpu_busy_pct ? "ngừng nhận ≥ " + m.gpu_busy_pct + "%" : "không chặn"}${m.vram_busy_pct ? " · VRAM ≥ " + m.vram_busy_pct + "%" + (m.vram_gpu_pct ? " khi card ≥ " + m.vram_gpu_pct + "%" + (m.vram_full_pct ? " (hoặc VRAM ≥ " + m.vram_full_pct + "%)" : "") : "") : ""}`, `${m.gpu_avg5 ?? "?"}% · VRAM ${m.vram_avg5 ?? "?"}%`, m.gpu_avg5, m.gpu_busy_pct || 0, "Card đồ hoạ trung bình 5 phút — ngưỡng ngừng nhận máy mới") : ""}
         ${(m.gpu_other || []).length ? `<div class="nr" title="Tiến trình KHÔNG phải máy khách đang dùng card (đo ~1 phút/lần) — vd máy ảo mồ côi / phần mềm lạ. Kiểm tra trên máy chủ nếu không rõ."><span>⚠ Ngoài máy khách: ${m.gpu_other.slice(0, 3).map(x => esc(x.n) + " " + Math.round(+x.p || 0) + "%").join(" · ")}</span><em></em></div>` : ""}
         ${(m.gpu_top || []).length ? `<div class="nr" title="Máy khách ăn card đồ hoạ nhiều nhất (đo ~1 phút/lần). ⬇ = ăn quá phần chia đều lúc card bận → máy chủ đã hạ ưu tiên card của máy đó để các máy khác chạy mượt; hết ăn quá phần 10 phút thì tự trả lại.${m.gpu_held ? " Phần đã hạ không tính là card quá tải." : ""}"><span>🎮 ${m.gpu_top.slice(0, 3).map(x => esc(x.n) + " " + Math.round(+x.p || 0) + "%" + (x.lv ? " ⬇" : "")).join(" · ")}</span><em>${m.gpu_held ? "đã hạ " + Math.round(m.gpu_held) + "%" : m.gpu_fair ? "chia đều ~" + Math.round(m.gpu_fair) + "%/máy" : ""}</em></div>` : ""}
       </div>
