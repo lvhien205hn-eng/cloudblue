@@ -59,6 +59,12 @@ def main():
         ck("chọn Tắt → launcher_on = false", data().get("launcher_on") is False, data())
         page.evaluate("() => { SITE.launcher_on = 'bậy'; nmgRender(); }")
         ck("giá trị lạ trong cài đặt → coi như Tắt, không lỗi trang", page.input_value("#nmg-home") == "" and not errors, errors)
+        tn = lambda o: page.evaluate("o => nodeTune(o)", o)
+        ck("web 3.22 thẻ máy chủ › dòng Chức năng: đủ → '✓ đủ — 26 công tắc đều bật'; vừa bật lại → kể tên; giữ tắt / ngưỡng 0 → kể riêng",
+           "Chức năng" in tn({"feat": {"n": 26, "on": [], "keep": [], "zero": []}}) and "✓ đủ — 26 công tắc đều bật" in tn({"feat": {"n": 26, "on": []}})
+           and "vừa bật lại: GPU_FAIR · MOVE" in tn({"feat": {"n": 26, "on": ["GPU_FAIR", "MOVE"]}})
+           and "admin giữ tắt: MOVE" in tn({"feat": {"n": 26, "on": [], "keep": ["MOVE"], "zero": ["SICK_MIN"]}}) and "ngưỡng = 0: SICK_MIN" in tn({"feat": {"n": 26, "keep": ["MOVE"], "zero": ["SICK_MIN"]}}))
+        ck("… máy chủ bản cũ (chưa báo feat) → không hiện dòng nào thêm, không lỗi trang", "Chức năng" not in tn({}) and "Chức năng" not in tn({"feat": "bậy"}) and not errors, errors)
         br.close()
     print("\n%d/%d đạt" % (OK, OK + FAIL)); sys.exit(1 if FAIL else 0)
 
