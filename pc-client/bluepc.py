@@ -66,6 +66,16 @@ def ui_scale():
     return max(UI_MIN, min(UI_MAX, v))
 
 
+# 03/12 · MÀU GIAO DIỆN (🎨 Giao diện): "dark" = Thuỷ đêm (như trước) · "light" = Trời xanh (nền trời sáng, đồng bộ web 3.27). Nhớ theo máy, đổi xong app mở lại.
+#   Chưa chọn → Tối (bản Sáng mới ra, chủ shop xem duyệt rồi mới đặt làm mặc định). LIGHT đọc 1 lần lúc mở app — mọi hằng màu bên dưới theo nó.
+def ui_theme():
+    v = str(prefs().get("theme") or "")
+    return v if v in ("light", "dark") else "dark"
+
+
+LIGHT = ui_theme() == "light"
+
+
 # 16/11c · TIẾNG VIỆT / ENGLISH: khách chọn ở 🌐 (màn đăng nhập · dưới "Máy của tôi" · 🎨 Giao diện) → nhớ trong settings.json.
 #   Chưa chọn → theo Windows: ngôn ngữ hiển thị / định dạng / vùng là Việt Nam → tiếng Việt, còn lại → English.
 #   English: bluepc_en.py dịch mọi chữ Tk (nhãn, nút, menu, hộp thoại, tiêu đề) + chữ cửa sổ máy (T()). Thiếu file → tiếng Việt như cũ.
@@ -1775,7 +1785,7 @@ def run_viewer(pid, dock=None, ipc=None, tok=None, pc=False):
 #     · Entry                                    → ô nhập bo tròn, viền xanh khi đang gõ
 #     · Scrollbar                                → thanh cuộn mảnh · Checkbutton → công tắc gạt
 #   Ảnh tự vẽ bằng Python thuần (PNG, có khử răng cưa) nên không cần thêm thư viện nào; mọi thứ khác (Tk, Canvas, Menu…) lấy thẳng từ tkinter.
-SUNK, SKY = "#06112a", "#8cc4ff"                   # nền ô nhập (lõm xuống) · xanh trời (chip Làm mới / Blue)
+SUNK, SKY = ("#eaf3fc", "#1f6fd0") if LIGHT else ("#06112a", "#8cc4ff")                   # nền ô nhập (lõm xuống) · xanh trời (chip Làm mới / Blue)
 BTN_TOP, BTN_BOT = "#5c9dff", "#2b6ef0"            # nút chính: bóng chuyển màu trên → dưới (giống nút "▶ Điều khiển" trên điện thoại)
 
 
@@ -1941,7 +1951,7 @@ class Skin:
                 import ctypes
                 hwnd = ctypes.windll.user32.GetParent(win.winfo_id()) or win.winfo_id()
                 dwm = ctypes.windll.dwmapi.DwmSetWindowAttribute
-                one = ctypes.c_int(1)
+                one = ctypes.c_int(0 if LIGHT else 1)                                                   # 03/12: giao diện Sáng → thanh tiêu đề sáng
                 if dwm(hwnd, 20, ctypes.byref(one), 4) != 0: dwm(hwnd, 19, ctypes.byref(one), 4)       # DWMWA_USE_IMMERSIVE_DARK_MODE
                 r, g, b = self.rgb(BG); col = ctypes.c_int(r | (g << 8) | (b << 16))
                 dwm(hwnd, 35, ctypes.byref(col), 4)                                                    # Windows 11: màu thanh tiêu đề = nền app
@@ -2068,7 +2078,7 @@ class Skin:
                     out = sk.bg_of(p.master); k = p._kind; f = p._fill; ring = None; t = 0
                     if f is not None and k == "primary" and str(f).lower() == LINE: f = None       # app tô nút chính màu "khoá" → vẫn là nút chính (mờ đi khi khoá)
                     if p._tint:
-                        top = bot = sk.mix(p._tint, out, .13); ring = sk.mix(p._tint, out, .45); t = 1; fg = p._fg or p._tint
+                        top = bot = sk.mix(p._tint, out, .13); ring = sk.mix(p._tint, out, .45); t = 1; fg = p._fg or (sk.mix(p._tint, "#0b1b3a", .6) if LIGHT else p._tint)
                     elif f is not None and str(f).lower() not in (ACC, LINE, CARD):          # app tự tô màu riêng (nút vòng quay, nhãn gói…)
                         top = bot = str(f); fg = p._fg or TXT
                         if p._t and p._ring and str(p._ring).lower() != str(f).lower(): ring, t = str(p._ring), p._t
@@ -2090,7 +2100,7 @@ class Skin:
                         if ring: ring = sk.mix(ring, out, .5)
                     elif p._down: top, bot = sk.mix("#000000", top, .14), sk.mix("#000000", bot, .14)
                     elif p._hot and (is_btn or p._cur == "hand2"):
-                        top, bot = sk.mix("#ffffff", top, .09), sk.mix("#ffffff", bot, .09)
+                        top, bot = sk.mix("#16408f" if LIGHT else "#ffffff", top, .09), sk.mix("#16408f" if LIGHT else "#ffffff", bot, .09)
                         if ring: ring = sk.mix("#ffffff", ring, .25)
                     if p._foc and is_btn and p._state != "disabled": ring, t = sk.mix("#ffffff", ACC, .45), max(t, 1)
                     return out, top, bot, ring, sk.ring(t), fg
@@ -2502,12 +2512,18 @@ def install_modals(app):
 
 # ================================================================ CỬA SỔ DANH SÁCH (tkinter)
 # 17/11c: bảng màu "Thuỷ đêm" của app điện thoại (nền xanh đêm · tấm nổi · viền xanh mờ · chữ trắng xanh)
-BG, CARD, LINE, TXT, DIM, ACC, OK, WARN, BAD = "#071226", "#0d1d3d", "#244978", "#e8f1ff", "#9fb4d8", "#3d86ff", "#3ce0b0", "#ffd666", "#ff6b81"
-MONEY = "#a7f3ff"          # 28/11 bản 5 "Arctic Glow" · màu BĂNG cho TIỀN & ƯU ĐÃI (giá, tổng, số dư, % giảm) — đúng màu giá của web
+# 03/12: bảng "Trời xanh" (LIGHT) — nền trời nhạt · tấm trắng · viền xanh nhạt · chữ xanh đậm; màu trạng thái đậm hơn cho đủ tương phản trên nền sáng
+BG, CARD, LINE, TXT, DIM, ACC, OK, WARN, BAD = (("#d8ecff", "#ffffff", "#b4cfee", "#17335c", "#4a6388", "#2a6df4", "#0b8457", "#a86200", "#cf3b45") if LIGHT else
+                                               ("#071226", "#0d1d3d", "#244978", "#e8f1ff", "#9fb4d8", "#3d86ff", "#3ce0b0", "#ffd666", "#ff6b81"))
+MONEY = "#0f3fb3" if LIGHT else "#a7f3ff"          # 28/11 bản 5 "Arctic Glow" · màu BĂNG cho TIỀN & ƯU ĐÃI (giá, tổng, số dư, % giảm) — đúng màu giá của web
 def deal_badge(t):         # nhãn gói nói về GIÁ (Giá tốt, Rẻ, Tiết kiệm, Giảm…) = xanh ngọc #00c2ff như nhãn ưu đãi của web; nhãn khác (Bán chạy, Đề xuất, Mới…) = xanh điện #0b5fff như HOT / MỚI
     s = str(t or "").lower()
     return any(k in s for k in ("giá", "rẻ", "tiết kiệm", "giảm", "sale", "%", "best value", "saver", "cheap"))
-BRAND = "#4f95ff"          # màu chữ "Blue" trong tên CloudBlue
+SEL_A, SEL_B = ("#dbe8ff", "#dbe8ff") if LIGHT else ("#1c3f93", "#17336f")                                   # 03/12: nền ô ĐANG CHỌN (hệ điều hành, gói, số ngày…)
+SEL_FG, SEL_SUB, SEL_RING = ("#17335c", "#2a5fd0", "#2a6df4") if LIGHT else ("#ffffff", "#cfe4ff", "#7cbcff")    # chữ chính · chữ phụ · viền của ô đang chọn
+D_TXT, D_WARN = "#e8f1ff", "#ffd666"       # chữ / màu chờ SÁNG cố định — cho băng nổi nền tối (VPS GPU, VPS NVMe) ở cả 2 giao diện
+D_OK, D_BAD = "#3ce0b0", "#ff6b81"          # 03/12: màu trạng thái SÁNG cố định — cho chữ nằm trên nền tối cố định (hộp vòng quay) ở cả 2 giao diện
+BRAND = "#2a6df4" if LIGHT else "#4f95ff"          # màu chữ "Blue" trong tên CloudBlue
 STATUS = {"active": ("Đang chạy", OK), "pending": ("Đang tạo…", WARN), "expired": ("Hết hạn — chờ gia hạn", BAD), "error": ("Lỗi", BAD)}
 
 
@@ -2846,11 +2862,11 @@ class AndTiles:
         cur = self.get()
         for v, hint, t, inner, k, n, h in self.tiles:
             w = self.why(v) if self.why else ""; off = bool(w); on = (v == cur) and not off
-            bg = "#1c3f93" if on else CARD
-            t.config(bg=bg, highlightthickness=2 if on else 1, highlightbackground="#7cbcff" if on else LINE, cursor="arrow" if off else "hand2")
+            bg = SEL_A if on else CARD
+            t.config(bg=bg, highlightthickness=2 if on else 1, highlightbackground=SEL_RING if on else LINE, cursor="arrow" if off else "hand2")
             inner.config(bg=bg)
-            k.config(bg=bg, text="✓ Android" if on else "Android", fg="#cfe4ff" if on else ("#55607a" if off else DIM))
-            n.config(bg=bg, fg="#ffffff" if on else ("#55607a" if off else TXT))
+            k.config(bg=bg, text="✓ Android" if on else "Android", fg=SEL_SUB if on else ("#55607a" if off else DIM))
+            n.config(bg=bg, fg=SEL_FG if on else ("#55607a" if off else TXT))
             h.config(bg=bg, text=("Bảo trì" if w == "off" else "Hết chỗ") if off else hint, fg=BAD if off else WARN)
 
 
@@ -4670,9 +4686,9 @@ class VpsBuyDlg(Dlg):
         hb = self.HERO; edge = _mix("#7cbcff", hb, .55)
         hero = tk.Frame(self.body, bg=hb, highlightthickness=2, highlightbackground=edge, radius=22); hero.pack(fill="x", padx=18, pady=(14, 4))
         top = tk.Frame(hero, bg=hb); top.pack(fill="x", padx=20, pady=(18, 6))
-        tk.Label(top, text="🖥", font=("Segoe UI Emoji", 30), bg=hb, fg=TXT).pack(side="left", padx=(0, 14))
+        tk.Label(top, text="🖥", font=("Segoe UI Emoji", 30), bg=hb, fg=D_TXT).pack(side="left", padx=(0, 14))
         tk.Label(top, text=("⚡ " + L("Có máy sẵn", "In stock")) if ready else ("⏳ " + L("Đặt trước", "Pre-order")), font=("Segoe UI", 9, "bold"),
-                 tint=OK if ready else WARN, padx=10, pady=3).pack(side="right", anchor="n", padx=(8, 0))
+                 tint=D_OK if ready else D_WARN, fg=D_OK if ready else D_WARN, padx=10, pady=3).pack(side="right", anchor="n", padx=(8, 0))
         mid = tk.Frame(top, bg=hb); mid.pack(side="left", fill="x", expand=True)
         fitwrap(tk.Label(mid, text=nm, font=("Segoe UI", 19, "bold"), fg="#ffffff", bg=hb, anchor="w", justify="left")).pack(fill="x")
         fitwrap(tk.Label(mid, text=L("Máy PC thật · 1 cấu hình · tự giao + tự cài Windows", "Real PC · one configuration · auto delivery + Windows setup"),
@@ -4776,17 +4792,17 @@ class VpsBuyDlg(Dlg):
         if not self.alive or not hasattr(self, "rows"): return
         ready = bool((self.info or {}).get("ready"))
         for o, t, inner, a1, a2, a3 in self.tiles:
-            on = o["id"] == self.os; bg = "#1c3f93" if on else CARD
-            t.config(bg=bg, highlightthickness=2 if on else 1, highlightbackground="#7cbcff" if on else LINE)
+            on = o["id"] == self.os; bg = SEL_A if on else CARD
+            t.config(bg=bg, highlightthickness=2 if on else 1, highlightbackground=SEL_RING if on else LINE)
             for w in (inner, a1, a2, a3): w.config(bg=bg)
-            a1.config(text=("✓ " if on else "") + os_split(o)[0], fg="#cfe4ff" if on else DIM); a2.config(fg="#ffffff" if on else TXT)
+            a1.config(text=("✓ " if on else "") + os_split(o)[0], fg=SEL_SUB if on else DIM); a2.config(fg=SEL_FG if on else TXT)
         for d, r, chk, ws in self.rows:
-            on = d == self.days; bg = "#17336f" if on else CARD
-            r.config(highlightthickness=2 if on else 1, highlightbackground="#7cbcff" if on else LINE)
+            on = d == self.days; bg = SEL_B if on else CARD
+            r.config(highlightthickness=2 if on else 1, highlightbackground=SEL_RING if on else LINE)
             for w in ws:
                 try: w.config(bg=bg)
                 except Exception: pass
-            chk.config(text="✓" if on else "○", fg="#7cbcff" if on else DIM)
+            chk.config(text="✓" if on else "○", fg=SEL_RING if on else DIM)
         o = next((x for x in self.oss if x["id"] == self.os), {})
         rdy = o.get("ready") if isinstance(o.get("ready"), bool) else ready
         lin = vps_lin(o.get("id"))
@@ -5276,10 +5292,10 @@ def vm_hero(app, parent, info):
     ps = vm_plans(info); free = any(p.get("free") for p in ps); low = vm_low_day(info); mt = vm_maint_msg(info, getattr(app, "prof", None))
     hero = tk.Frame(parent, bg=hb, highlightthickness=2, highlightbackground=edge, radius=22)
     top = tk.Frame(hero, bg=hb); top.pack(fill="x", padx=18, pady=(14, 4))
-    tk.Label(top, text="⚡", font=("Segoe UI Emoji", 26), bg=hb, fg=TXT).pack(side="left", padx=(0, 12))
+    tk.Label(top, text="⚡", font=("Segoe UI Emoji", 26), bg=hb, fg=D_TXT).pack(side="left", padx=(0, 12))
     rt = tk.Frame(top, bg=hb); rt.pack(side="right", anchor="n")
     tk.Label(rt, text=("🛠 " + L("Bảo trì", "Maintenance")) if mt else ("⚡ " + L("Còn chỗ", "Available")) if free else ("⏳ " + L("Tạm hết chỗ", "Sold out")),
-             font=("Segoe UI", 9, "bold"), tint=WARN if mt or not free else OK, padx=10, pady=3).pack(anchor="e")
+             font=("Segoe UI", 9, "bold"), tint=D_WARN if mt or not free else D_OK, fg=D_WARN if mt or not free else D_OK, padx=10, pady=3).pack(anchor="e")
     if low:
         pr = tk.Frame(rt, bg=hb); pr.pack(anchor="e", pady=(6, 0))
         tk.Label(pr, text=L("chỉ từ ", "from "), font=app.f_s, fg="#cbdcff", bg=hb).pack(side="left", anchor="s", pady=(0, 3))
@@ -5539,16 +5555,16 @@ class VmBuyDlg(Dlg):
         if not self.alive or not hasattr(self, "tiles"): return
         b, info = self.b, self.info
         for x, t, ws in self.tiles:
-            on = not b["cust"] and x["id"] == b["plan"]; bg = "#17336f" if on else CARD
-            t.config(highlightthickness=2 if on else 1, highlightbackground="#7cbcff" if on else LINE)
+            on = not b["cust"] and x["id"] == b["plan"]; bg = SEL_B if on else CARD
+            t.config(highlightthickness=2 if on else 1, highlightbackground=SEL_RING if on else LINE)
             for w in ws:
                 try: w.config(bg=bg)
                 except Exception: pass
             try: ws[1].config(text=("✓ " if on else "") + str(x.get("name") or x["id"])[:24])
             except Exception: pass
         if self.cust_t:
-            t, ws = self.cust_t; on = b["cust"]; bg = "#17336f" if on else CARD
-            t.config(highlightthickness=2 if on else 1, highlightbackground="#7cbcff" if on else LINE)
+            t, ws = self.cust_t; on = b["cust"]; bg = SEL_B if on else CARD
+            t.config(highlightthickness=2 if on else 1, highlightbackground=SEL_RING if on else LINE)
             for w in ws:
                 try: w.config(bg=bg)
                 except Exception: pass
@@ -5567,11 +5583,11 @@ class VmBuyDlg(Dlg):
             self.label(self.os_box, L("Chưa có bản Windows nào sẵn sàng — nhắn shop.", "No Windows image is ready yet."), self.app.f_s, WARN).pack(fill="x")
         for k, i in enumerate(shown):
             self.os_box.grid_columnconfigure(k % 3, weight=1, uniform="vmo")
-            can = i in ok; on = can and i["id"] == b["image"]; bg = "#1c3f93" if on else CARD
-            t = tk.Frame(self.os_box, bg=bg, highlightthickness=2 if on else 1, highlightbackground="#7cbcff" if on else LINE, cursor="hand2" if can else "arrow", radius=14)
+            can = i in ok; on = can and i["id"] == b["image"]; bg = SEL_A if on else CARD
+            t = tk.Frame(self.os_box, bg=bg, highlightthickness=2 if on else 1, highlightbackground=SEL_RING if on else LINE, cursor="hand2" if can else "arrow", radius=14)
             t.grid(row=k // 3, column=k % 3, sticky="nsew", padx=(0 if k % 3 == 0 else 6, 0), pady=3)
             k0, k1 = vm_os_key(i.get("name"))
-            ls = [tk.Label(t, text=("✓ " if on else "") + k0, font=("Segoe UI", 9, "bold"), bg=bg, fg="#cfe4ff" if on else DIM),
+            ls = [tk.Label(t, text=("✓ " if on else "") + k0, font=("Segoe UI", 9, "bold"), bg=bg, fg=SEL_SUB if on else DIM),
                   tk.Label(t, text=k1, font=("Segoe UI", 15, "bold"), bg=bg, fg=("#ffffff" if on else TXT) if can else DIM),
                   tk.Label(t, text=("⚡ " + L("có sẵn", "ready")) if can else (L(f"cần gói từ {vm_gb(i.get('min_ram'))} RAM", f"needs {vm_gb(i.get('min_ram'))} RAM") if num(i.get("min_ram")) > ram
                                                                               else L(f"cần ổ từ {int(num(i.get('min_disk')))} GB", f"needs a {int(num(i.get('min_disk')))} GB disk")),
@@ -5587,8 +5603,8 @@ class VmBuyDlg(Dlg):
         prs = [(d, self.price_for(d)) for d in ds]; base = (prs[0][1] / prs[0][0]) if prs else 0
         for k, (d, pr) in enumerate(prs):
             self.days_box.grid_columnconfigure(k, weight=1, uniform="vmd")
-            on = d == b["days"]; bg = "#17336f" if on else CARD; pd = pr / d
-            t = tk.Frame(self.days_box, bg=bg, highlightthickness=2 if on else 1, highlightbackground="#7cbcff" if on else LINE, cursor="hand2", radius=14)
+            on = d == b["days"]; bg = SEL_B if on else CARD; pd = pr / d
+            t = tk.Frame(self.days_box, bg=bg, highlightthickness=2 if on else 1, highlightbackground=SEL_RING if on else LINE, cursor="hand2", radius=14)
             t.grid(row=0, column=k, sticky="nsew", padx=(0 if k == 0 else 6, 0), pady=3)
             sv = round((1 - pd / base) * 100) if base > 0 else 0
             ls = [tk.Label(t, text=("✓ " if on else "") + f"{d} " + L("ngày", "days"), font=("Segoe UI", 11, "bold"), bg=bg, fg=TXT),
@@ -6518,7 +6534,7 @@ class WheelDlg(Dlg):
             if s.get("can_buy"): self.ask()
             return
         self.luck = lucky; self.pz = wheel_luck_slices(s) if lucky else wheel_order(s.get("prizes"))
-        self.busy = True; self.mys = True; self.win_i = -1; self.err_l.config(text="", fg=BAD); self.buttons(); self.draw(); self.fill_luck()   # ẨN hết số + màu ô
+        self.busy = True; self.mys = True; self.win_i = -1; self.err_l.config(text="", fg=D_BAD); self.buttons(); self.draw(); self.fill_luck()   # ẨN hết số + màu ô
         if lucky: args = {"p_lucky": True, "p_price": k["price"], "p_terms": s.get("terms")}
         elif left > 0: args = {}                                                            # còn lượt miễn phí → máy chủ dùng lượt đó, không trừ tiền
         else:
@@ -6527,7 +6543,7 @@ class WheelDlg(Dlg):
         self.bg(lambda: self.app.auth.rpc("wheel_spin", args), self._spun, self._fail)
 
     def _fail(self, m):
-        self.busy = False; self.mys = False; self.luck = False; self.err_l.config(text=m, fg=BAD); self.render()
+        self.busy = False; self.mys = False; self.luck = False; self.err_l.config(text=m, fg=D_BAD); self.render()
         self.bg(lambda: wheel_load(self.app.auth), lambda s: self._reloaded(s))                 # giá đổi / hết lượt… → đọc lại
 
     def _reloaded(self, s):
@@ -6714,7 +6730,7 @@ class WheelDlg(Dlg):
     def copy(self, v):
         try: self.app.root.clipboard_clear(); self.app.root.clipboard_append(v)
         except Exception: pass
-        try: self.err_l.config(text=f"✓ Đã chép mã {v}", fg=OK)
+        try: self.err_l.config(text=f"✓ Đã chép mã {v}", fg=D_OK)
         except Exception: pass
 
     def toggle_rules(self):
@@ -7480,7 +7496,7 @@ class RealRenewDlg(Dlg):
 class LookDlg(Dlg):
     """16/11 · 🎨 Giao diện: thanh chỉnh CỠ CHỮ 80–130% (bấm Áp dụng → app mở lại với cỡ mới, nhớ theo máy) · ẩn / hiện ô ưu đãi đầu danh sách."""
     def __init__(self, app):
-        super().__init__(app, "Giao diện", 520, 520)
+        super().__init__(app, "Giao diện", 520, 574)
         tk = app.tk; self.cur = ui_scale()
         self.label(self.body, "🔍 Cỡ chữ của app", app.f_h2).pack(fill="x", padx=18, pady=(16, 0))
         self.val = self.label(self.body, "", app.f_t, TXT); self.val.pack(fill="x", padx=18, pady=(4, 0))
@@ -7501,6 +7517,13 @@ class LookDlg(Dlg):
             b = app.btn(lr, ("✓ " if LANG == code else "") + name, lambda c=code: self.app.set_lang(c), "soft" if LANG == code else "ghost", dim=False)
             b.pack(side="right", padx=(6, 0))
             if LANG == code: b.config(state="disabled")
+        tr = tk.Frame(self.body, bg=BG); tr.pack(fill="x", padx=18, pady=(12, 0))            # 03/12: 🌙 Tối (Thuỷ đêm) / ☀ Sáng (Trời xanh)
+        self.label(tr, L("🎨 Màu giao diện", "🎨 Colour theme"), app.f_h2).pack(side="left")
+        for code, name in (("light", L("☀ Sáng (mới)", "☀ Light (new)")), ("dark", L("🌙 Tối", "🌙 Dark"))):
+            cur = (code == "light") == LIGHT
+            b = app.btn(tr, ("✓ " if cur else "") + name, lambda c=code: self.app.set_theme(c), "soft" if cur else "ghost", dim=False)
+            b.pack(side="right", padx=(6, 0))
+            if cur: b.config(state="disabled")
         self.pv = tk.BooleanVar(value=not prefs().get("promo_hide"))
         tk.Checkbutton(self.body, text="Hiện ô ưu đãi · vòng quay ở đầu danh sách máy", variable=self.pv, command=self.promo, font=app.f_t,
                        fg=TXT, bg=BG, selectcolor=CARD, activebackground=BG, activeforeground=TXT, anchor="w", cursor="hand2",
@@ -10132,6 +10155,11 @@ class Launcher:
         """16/11c · 🌐 đổi Tiếng Việt / English → nhớ theo máy, mở lại app (cửa sổ máy đang mở giữ nguyên, mở lại máy là theo ngôn ngữ mới)."""
         if code not in ("vi", "en") or code == LANG: return
         prefs({"lang": code}); self.restart_ui()
+
+    def set_theme(self, code):
+        """03/12 · 🎨 đổi màu giao diện Sáng (Trời xanh) / Tối (Thuỷ đêm) → nhớ theo máy, mở lại app (như đổi ngôn ngữ)."""
+        if code not in ("light", "dark") or (code == "light") == LIGHT: return
+        prefs({"theme": code}); self.restart_ui()
 
     def restart_ui(self):
         """16/11 · mở lại app (tiến trình mới) để áp dụng cỡ chữ mới — cửa sổ máy đang mở là tiến trình riêng nên không bị đóng."""

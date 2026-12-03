@@ -6,9 +6,10 @@
 import os, sys, tempfile, time, json
 os.environ["APPDATA"] = tempfile.mkdtemp()
 LANG = (sys.argv[3] if len(sys.argv) > 3 else "vi").lower()
-PFX = "" if LANG == "vi" else LANG + "-"
+THEME = (sys.argv[4] if len(sys.argv) > 4 else "").lower()          # 03/12: "light" → chụp giao diện Sáng "Trời xanh" (ảnh sang-pc-*.png)
+PFX = ("" if LANG == "vi" else LANG + "-") + ("sang-" if THEME == "light" else "")
 _d = os.path.join(os.environ["APPDATA"], "BlueRobloxPC"); os.makedirs(_d, exist_ok=True)
-with open(os.path.join(_d, "settings.json"), "w", encoding="utf-8") as _f: json.dump({"lang": LANG}, _f)      # ngôn ngữ app (không theo Windows của máy CI)
+with open(os.path.join(_d, "settings.json"), "w", encoding="utf-8") as _f: json.dump(dict({"lang": LANG}, **({"theme": THEME} if THEME in ("light", "dark") else {})), _f)      # ngôn ngữ app (không theo Windows của máy CI)
 sys.path.insert(0, os.path.abspath(sys.argv[1]))
 OUT = os.path.abspath(sys.argv[2]); os.makedirs(OUT, exist_ok=True)
 try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")
