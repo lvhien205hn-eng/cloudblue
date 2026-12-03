@@ -2843,6 +2843,35 @@ def _lch_state(s_):
     return kv.get("M", "").strip(), "package:" in kv.get("P", ""), (cur if _CMP_RX.fullmatch(cur) and not cur.startswith("android/") else "")
 
 
+# 03/12f · CỠ HIỂN THỊ MẶC ĐỊNH của máy dùng giao diện CloudBlue: "độ rộng nhỏ nhất" ~450 dp (chủ shop chọn — vừa mắt hơn mức gốc 360 dp).
+#   Đặt 1 LẦN lúc máy được chuyển sang giao diện mới; máy khách ĐÃ tự chỉnh cỡ thì giữ cỡ của khách. Ghi mốc vào cài đặt Android cb_dpi_default
+#   để nút "Cỡ mặc định" (cpapi /density) trả về đúng mức này. Sau đó khách chỉnh to / nhỏ tuỳ ý. HOME_SW=0 = không đổi cỡ.
+HOME_SW = int(_cf("HOME_SW", 450))
+
+
+def home_dpi_plan(txt, sw=None):
+    """Hàm thuần: kết quả "wm size; wm density" → (mật độ mặc định mới, có đặt luôn không). None = không đọc được / tắt.
+       Không đặt khi khách đã tự chỉnh (mật độ đang dùng khác mức gốc của máy)."""
+    sw = HOME_SW if sw is None else sw
+    size = {k: (int(a), int(b)) for k, a, b in re.findall(r"(Physical|Override) size:\s*(\d+)x(\d+)", txt or "")}
+    den = {k: int(v) for k, v in re.findall(r"(Physical|Override) density:\s*(\d+)", txt or "")}
+    w, h = size.get("Override") or size.get("Physical") or (0, 0)
+    short = min(w, h); pd = den.get("Physical") or 0; cur = den.get("Override") or pd
+    if not sw or not short or not cur: return None
+    base = max(160, min(640, round(short / 2.25))) if "Override" in size else pd       # mức gốc — cùng cách tính với cpapi /density
+    d = max(120, min(640, round(short * 160 / sw)))
+    return d, (cur == base and d != cur)
+
+
+def home_dpi(name, s_):
+    p = home_dpi_plan(adb("-s", s_, "shell", "wm size; wm density", timeout=20).stdout)
+    if not p: return False
+    d, do = p
+    adb("-s", s_, "shell", f"settings put global cb_dpi_default {d}" + (f"; wm density {d}" if do else ""), timeout=25)
+    if do: print(f"   📐 {name}: cỡ hiển thị mặc định mới ({HOME_SW} dp)", flush=True)
+    return do
+
+
 def set_launcher(name, port, force=False, quiet=False, st=None):
     """Cài (hoặc cập nhật) CloudBlue Home + đặt làm màn hình chính mặc định. True = vừa cài / vừa đặt lại · False = đã đúng sẵn · None = không làm được."""
     fp, ver = launcher_file()
@@ -2862,6 +2891,9 @@ def set_launcher(name, port, force=False, quiet=False, st=None):
             print(f"   ⚠ {name}: chưa cài được CloudBlue Home — {out.strip()[-160:]}", flush=True); return None
         adb("-s", s_, "shell", f"echo {ver} > /data/local/tmp/.cb_home", timeout=15)
         did = "cài lại (khách đã gỡ)" if mark and not have else "cài"
+        if not mark:                                           # lần ĐẦU máy này dùng giao diện CloudBlue → cỡ hiển thị mặc định mới (khách đã tự chỉnh thì giữ)
+            try: home_dpi(name, s_)
+            except Exception as e: print(f"   (cỡ hiển thị mặc định lỗi: {type(e).__name__}: {e})", flush=True)
         cur = _lch_state(s_)[2]                                # vừa gỡ bản thử thì Android bỏ luôn lựa chọn mặc định → hỏi lại rồi mới quyết
     if not cur.startswith(LCH_PKG + "/"):
         if cur: adb("-s", s_, "shell", f"[ -s /data/local/tmp/.cb_home_old ] || echo '{cur}' > /data/local/tmp/.cb_home_old", timeout=15)   # để --off trả đúng cái cũ
