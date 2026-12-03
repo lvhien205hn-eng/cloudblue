@@ -60,6 +60,8 @@ jobs:
         run: python3 .github/win-check/test_3011e.py
       - name: Không cài bản cũ / mất lớp bảo vệ (số đời + MUST + guard) · màn bị giả lập vẽ hỏng · lọc dữ liệu CloudBlueClick (03/12a)
         run: python3 .github/win-check/test_0312a.py
+      - name: 03/12b — CloudBlue Home (cài, khoá, gỡ) + quét nhãn giả lập (máy giả)
+        run: python3 .github/win-check/test_0312b.py
 
   emu:
     needs: sim
