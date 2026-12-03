@@ -299,9 +299,9 @@ ck("gpus() ghi cờ stuck + chia đơn dùng % mới; Telegram có lời báo K�
    and "card đồ hoạ KẸT XUNG NGHỈ" in CPD and 'sk = [g for g in g_list if g.get("stuck")]' in CPD and 'CPD_VER = "03/12f"' in CPD
    and "cloudphoned bản 03/12f chạy" in CPD)
 ck("sua-tat-ca 28/11f: dấu cloudphoned 28/11f + bluestream 28/11f + cpapi 28/11f + phonectl 28/11f + panel mới (cài + nhật ký khởi động)", ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12f", "cloudphoned") in sua.FILES
-   and sua.MARK_RUN["cloudphoned"] == "cloudphoned bản 03/12f" and ("cpapi.py", "cpapi.py", "cpapi bản 03/12e", "cpapi") in sua.FILES
+   and sua.MARK_RUN["cloudphoned"] == "cloudphoned bản 03/12f" and ("cpapi.py", "cpapi.py", "cpapi bản 03/12f", "cpapi") in sua.FILES
    and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "03/12a"', "bluestream") in sua.FILES and sua.MARK_RUN["bluestream"] in BSS
-   and sua.MARK_RUN["cpapi"] == "cpapi bản 03/12e" and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12f"', None) in sua.FILES
+   and sua.MARK_RUN["cpapi"] == "cpapi bản 03/12f" and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12f"', None) in sua.FILES
    and ("windows/panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel") in sua.FILES)
 ck("27/11l · gpus() gọi nvidia-smi qua smi_bin() (không còn gọi trần 'nvidia-smi' → win54 driver 466.77 hết 'không đọc được card')",
    '[smi_bin(), "--query-gpu=" + q' in CPD and 'subprocess.run(["nvidia-smi"' not in CPD and "NVSMI\\nvidia-smi.exe" in CPD and "DriverStore" in CPD)

@@ -40,7 +40,7 @@ class Dev:
     def __init__(s, sdk="32"):
         s.pkgs = set(); s.files = {}; s.home = STOCK; s.top = "com.mumu.launcher"; s.log = []; s.keys = 0; s.am = []; s.fail = []; s.sdk = sdk; s.booted = True
         s.mounts = []; s.root = True; s.bad = set(); s.fixable = True
-        s.vols = ["private mounted null", "emulated;0 mounted null"]; s.sm_ok = True; s.roots = ["Internal storage"]; s.brand = set(); s.cmds = []; s.disabled = set(); s.can_off = True; s.uptime = 500000
+        s.vols = ["private mounted null", "emulated;0 mounted null"]; s.sm_ok = True; s.roots = ["Internal storage"]; s.brand = set(); s.cmds = []; s.disabled = set(); s.can_off = True; s.uptime = 500000; s.wm = "Physical size: 720x1280\nPhysical density: 320\n"
 
 
 DEVS = {16384: Dev()}
@@ -104,6 +104,8 @@ def adb(*a, timeout=None):
         elif c.startswith("for d in Download"): out = "".join("BAD=%s\n" % d for d in sorted(D.bad)) + "W_END\n"
         elif c.startswith("sh -c 'ref=/data/media/0/Documents"):
             if D.fixable: D.bad.clear()
+        elif c == "wm size; wm density": out = D.wm
+        elif c.startswith("settings put global cb_dpi_default"): D.cmds.append(c)
         elif c == "getprop ro.build.version.sdk": out = D.sdk
         elif c.startswith("getprop |"): out = "[ro.product.manufacturer]: [Netease]\n[nemud.player_ip]: [192.0.2.44]\n[ro.build.display.id]: [MuMu 12]"
         elif c.startswith("pm list packages -s"): out = "com.mumu.launcher\ncom.mumu.store\ncom.netease.mumu.cloner"
@@ -118,12 +120,12 @@ def phones(): return {"phones": [{"name": "cp_%d" % p, "port": p} for p in sorte
 G = {"os": os, "re": re, "json": json, "time": time, "hashlib": hashlib, "HOME": home, "CONF": {}, "adb": adb, "_HOME_CACHE": {},
      "HOMES": {PKG, "com.mumu.launcher", "com.android.launcher3"}, "CPSU_API": "https://api.invalid/", "CPSU_RAW": "https://raw.invalid/",
      "vms": lambda: {}, "load": phones, "is_running": lambda n, p=None, v=None: True, "booted": lambda port: DEVS[port].booted,
-     "adb_connect": lambda port: None, "EMU": "mumu", "PCTL_SUB": "03/12f", "android_ready": lambda *a: True}
+     "_cf": lambda k, d: d, "adb_connect": lambda port: None, "EMU": "mumu", "PCTL_SUB": "03/12f", "android_ready": lambda *a: True}
 pick(PCS, {"LCH_DIR", "LCH_APK", "LCH_JSON", "LCH_FLAG", "LCH_PKG", "LCH_HOME", "LCH_SYNC_S", "_CMP_RX", "launcher_on", "launcher_file", "_lch_get", "launcher_sync",
            "_lch_state", "set_launcher", "unset_launcher", "cmd_launcher", "BRAND_F", "BRAND_RX", "brand_scan", "cmd_brandscan", "HOME_ST_F",
            "SHARE_LOCK", "SHARE_FS", "SHARE_SRC_RX", "SHARE_SKIP_F", "SHARE_SKIP_S", "SHARE_DIRS", "share_mps", "_share_skip", "share_lock",
            "share_vols", "SHARE_LBL_F", "SHARE_LBL_RX", "_share_lbl", "share_labels", "BRAND_APPS", "brand_hide", "brand_unhide", "_LCH_E",
-           "FILES_ROOT_HIDE", "FILES_PROV", "files_root_hide", "_LCH_U"}, G, "phonectl.py")
+           "FILES_ROOT_HIDE", "FILES_PROV", "files_root_hide", "_LCH_U", "HOME_SW", "home_dpi_plan", "home_dpi"}, G, "phonectl.py")
 
 
 def fake_get(fn):
@@ -219,6 +221,21 @@ open(G["LCH_FLAG"], "w").write("cp_16448"); DEVS[16448].booted = True
 ck("03/12d launcher --all --flagged: CHỈ máy có tên trong launcher.on được cài (máy mới / máy thử) — tổng kết đếm đúng 1 máy",
    PKG in DEVS[16448].pkgs and "LAUNCHER_KQ may=1 xong=1 doi=1" in out, out)
 quiet(G["unset_launcher"], "cp_16448", 16448); DEVS[16448].booted = False; DEVS[16448].log.clear(); DEVS[16448].files.clear()
+# --- 03/12f: cỡ hiển thị mặc định của máy dùng giao diện CloudBlue (450 dp)
+hp = G["home_dpi_plan"]
+ck("03/12f home_dpi_plan: máy 720×1280 mật độ gốc 320 (360 dp) → mặc định mới 256 (450 dp), có đặt; máy 1080×1920 gốc 480 → 384",
+   hp("Physical size: 720x1280\nPhysical density: 320\n") == (256, True) and hp("Physical size: 1080x1920\nPhysical density: 480\n") == (384, True))
+ck("… khách ĐÃ tự chỉnh cỡ (mật độ đang dùng khác mức gốc) → KHÔNG đổi cỡ của khách, chỉ ghi mốc mặc định; máy đổi độ phân giải (mức gốc tính theo cỡ mới) chưa chỉnh → đặt",
+   hp("Physical size: 720x1280\nPhysical density: 320\nOverride density: 280\n") == (256, False)
+   and hp("Physical size: 720x1280\nOverride size: 1080x1920\nPhysical density: 320\nOverride density: 480\n") == (384, True))
+ck("… không đọc được màn / HOME_SW=0 → không làm gì", hp("") is None and hp("Physical size: 720x1280\nPhysical density: 320\n", sw=0) is None)
+DP = DEVS[16810] = Dev()
+(r, out) = quiet(G["set_launcher"], "cp_16810", 16810)
+ck("máy LẦN ĐẦU dùng giao diện CloudBlue → đặt cỡ mặc định mới + ghi cb_dpi_default (nút Cỡ mặc định trả về mức này)",
+   r is True and DP.cmds == ["settings put global cb_dpi_default 256; wm density 256"] and "📐" in out, (DP.cmds, out))
+DP.cmds.clear(); v3 = publish(9, "2.0"); quiet(G["launcher_sync"], force=True); quiet(G["set_launcher"], "cp_16810", 16810)
+ck("… lần sau app chỉ CẬP NHẬT bản mới → không đụng cỡ khách đang dùng", DP.cmds == [] and DP.files[".cb_home"] == v3, DP.cmds)
+quiet(G["unset_launcher"], "cp_16810", 16810); del DEVS[16810]
 # --- 03/12f: chế độ "máy mới + máy khởi động lại"
 OLD = DEVS[16800] = Dev(); OLD.uptime = 90000                       # máy cũ: bật từ hơn 1 ngày trước, chưa từng có giao diện mới
 NEWB = DEVS[16801] = Dev(); NEWB.uptime = 120                       # máy vừa khởi động lại 2 phút trước
@@ -411,12 +428,16 @@ ck("ngôn ngữ đi bằng broadcast tới đúng app (không kéo màn chính l
    and H["home_cmd"]("lang", "en").endswith("--es cb_lang en >/dev/null 2>&1") and H["home_cmd"]("lang", "en; reboot") is None and H["home_cmd"]("lang", "") is None)
 ck("to / nhỏ hơn = đúng 1 nấc, mở màn chính cho khách thấy; việc lạ → từ chối", H["home_cmd"]("bigger") == "am start -n vn.cloudblue.launcher/.Home --ei cb_scale_step 1 >/dev/null 2>&1"
    and "--ei cb_scale_step -1 " in H["home_cmd"]("smaller") and H["home_cmd"]("rm -rf") is None and H["home_cmd"]("") is None)
-ck("máy chưa có giao diện CloudBlue (máy cũ) → trả home:false, không gửi lệnh nào vào máy; cpapi bản 03/12e",
-   'if act == "home":' in CPA and 'return self.send_json(200, {"home": False})' in CPA and 'CPAPI_VER = "03/12e"' in CPA and "cpapi bản 03/12e chạy" in CPA)
+ck("máy chưa có giao diện CloudBlue (máy cũ) → trả home:false, không gửi lệnh nào vào máy; cpapi bản 03/12f",
+   'if act == "home":' in CPA and 'return self.send_json(200, {"home": False})' in CPA and 'CPAPI_VER = "03/12f"' in CPA and "cpapi bản 03/12f chạy" in CPA)
 
-print("6. dấu bản 03/12e · số đời · lớp bảo vệ")
+ck("03/12f cpapi /density: máy có cb_dpi_default → 'Cỡ mặc định' trả về mức đó; giá trị lạ / không có → như cũ",
+   pick(CPA, {"dens_default"}, {"re": re}, "cpapi.py")["dens_default"]("Physical density: 320\nCBD=256\n") == 256
+   and [pick(CPA, {"dens_default"}, {"re": re}, "cpapi.py")["dens_default"](x) for x in ("CBD=null", "CBD=", "CBD=9999", "CBD=50", "")] == [0] * 5 and "if cbd: dd = cbd" in CPA)
+
+print("6. dấu bản 03/12f · số đời · lớp bảo vệ")
 GEN = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
-ck("3 file đổi trong bản này tăng số đời (cb-gen 2026120304) → máy chủ nhận, bản 03/12a tải đè lên sẽ bị từ chối", GEN(PCS) == GEN(SUA) == GEN(CPD) == 2026120306 and GEN(CPA) == 2026120305)
+ck("3 file đổi trong bản này tăng số đời (cb-gen 2026120304) → máy chủ nhận, bản 03/12a tải đè lên sẽ bị từ chối", GEN(PCS) == GEN(SUA) == GEN(CPD) == GEN(CPA) == 2026120306)
 ck("sua-tat-ca VER 03/12d · dấu bản phonectl + cloudphoned khớp file thật", re.search(r'^VER = "03/12f"$', SUA, re.M) and 'PCTL_SUB = "03/12f"' in PCS and 'CPD_VER = "03/12f"' in CPD
    and "cloudphoned bản 03/12f chạy" in CPD and '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12f"', None)''' in SUA and '"cloudphoned bản 03/12f", "cloudphoned")' in SUA)
 ck("lớp bảo vệ mới (def set_launcher / def share_lock / def _bg_home) nằm trong MUST của CẢ sua-tat-ca lẫn guard", all(SUA.count(x) >= 1 and CHK.count(x) >= 1 for x in ('"def set_launcher("', '"def share_lock("', '"def _bg_home("')))

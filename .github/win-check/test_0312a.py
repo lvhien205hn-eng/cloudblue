@@ -98,8 +98,8 @@ if pr:
     ck("… vùng 'exact' ở chỗ không có nút → độ khớp thấp hẳn", cp._macro_find_tpl(bd, W, H, g, 0.15, 0.15, 0.2, 0.2, 10, "exact")[0] < s_ - 10)
     ck("mẫu sai cỡ → 0%, không lỗi", cp._macro_find_tpl(bd, W, H, [1, 2, 3], 0.5, 0.5)[0] == 0.0)
 ck("lớp 30/11e còn nguyên trong cpapi (bản 02/12 tải đè làm mất): local_row · port_owners · _macro_alive · phone_of kiểm máy nằm trên máy chủ này",
-   all(x in CPA for x in ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_still(", "if not local_row(p):")) and 'CPAPI_VER = "03/12e"' in CPA
-   and "cpapi bản 03/12e chạy ở" in CPA)
+   all(x in CPA for x in ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_still(", "if not local_row(p):")) and 'CPAPI_VER = "03/12f"' in CPA
+   and "cpapi bản 03/12f chạy ở" in CPA)
 ck("canh hình: tối đa 40 hình / 60 kịch bản con · mức sàn giữa 2 lần chụp màn (MACRO_WATCH_S) · luật đi qua _macro_rule",
    "[:MACRO_RULES_MAX]" in CPA and "[:MACRO_SUB_MAX]" in CPA and "MACRO_WATCH_S" in CPA and CPA.count("_macro_rule(") >= 3 and cp.MACRO_G_MAX == 16)
 

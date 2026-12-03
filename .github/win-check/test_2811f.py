@@ -406,7 +406,7 @@ for nm, b in (("panel (bảng trên máy chủ)", pb), ("cpapi (nút trên web)"
        and b.index("Get-Command Add-MpPreference") < b.index("Add-MpPreference -ExclusionPath") and "'C:\\Program Files\\Netease'" in b
        and "w32tm /resync /force" in b and "SchUseStrongCrypto" in b and "MuMuVMMHeadless.exe" in b)
 ck("panel và cpapi dùng CÙNG 1 đoạn script", pb.strip() == cb.strip())
-ck("cpapi 28/11f (dòng khởi động)", 'CPAPI_VER = "03/12e"' in CPA and "cpapi bản 03/12e chạy" in CPA)
+ck("cpapi 28/11f (dòng khởi động)", 'CPAPI_VER = "03/12f"' in CPA and "cpapi bản 03/12f chạy" in CPA)
 oi = ISO[ISO.index("function Optimize-Windows"):ISO.index("function Get-PanelProcs")]
 ck("ISO máy chủ (cài máy mới): Optimize-Windows kiểm Defender trước + đồng bộ giờ + TLS 1.2 · bản 28.11f · chữ ASCII",
    "if (Get-Command Add-MpPreference -ErrorAction SilentlyContinue) {" in oi and oi.index("Get-Command Add-MpPreference") < oi.index("Add-MpPreference -ExclusionPath")
