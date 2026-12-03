@@ -8,6 +8,7 @@ on:
     paths:
       - "launcher/**"
       - ".github/launcher/**"
+      - "windows/wallpaper.png"
       - ".github/workflows/launcher-app.yml"
   workflow_dispatch:
 permissions:
