@@ -1,0 +1,16 @@
+TOOL QUET & MO LICH SU CLAUDE — BAN HOAN CHINH v3
+=================================================
+
+1. CACH MO TOOL:
+   - Giai nen toan bo thu muc ra may tinh.
+   - Bam dup file: MO_TOOL_CLAUDE.bat
+   (Neu can xem thong bao loi, chay file MO_TOOL_CLAUDE_DEBUG.bat)
+
+2. TINH NANG CHINH:
+   - Tu dong quet lich su claude.ai tren Google Chrome, Edge, Brave, Coc Coc
+     (du moi Profile, doc ten that tung Profile, quet duoc NGAY CA KHI CHROME DANG MO).
+   - Tu dong quet them Claude Code (.claude/projects/*.jsonl) va file Export tu claude.ai.
+   - Loc nhanh: Chi chat claude.ai / Tat ca / Trinh duyet / Claude Code / File Export.
+   - Bam dup 1 dong (hoac bam "Mo tren Chrome") -> mo dung Profile Chrome & cuoc tro chuyen do.
+   - Nut "Them thu muc / Chrome Portable..." tu ghi nho cho cac lan sau.
+   - Ho tro Copy link, Luu .txt va Xuat danh sach ra file Excel .csv.
