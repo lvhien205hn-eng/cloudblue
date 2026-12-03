@@ -90,6 +90,11 @@ def main():
         ck("web-3.28: khách đã chọn chế độ Tối → giữ Tối; nút Sáng/Tối hiện lại", th["theme"] == "dark" and th["seg"], th)
         ck("chế độ Tối = bầu trời đêm: nền xanh đêm, chữ 'Sản phẩm' sáng, các mục là kính tối, hộp thoại nền tối",
            "rgb(8, 20, 51)" in th["body"] and th["title"] == "rgb(234, 242, 255)" and th["pay"] == "rgba(14, 32, 76, 0.6)" and "168, 212, 246" not in th["modal"], th)
+        s2.page.evaluate(FILL); s2.page.wait_for_timeout(300)
+        rs = s2.page.evaluate("""() => { const r = document.querySelector('#grid .m3-row'), d = document.createElement('div'); d.className = 'restock'; d.innerHTML = 'Hàng mới về sau <b>1 ngày 09:41:38</b>'; r.querySelector('.info').appendChild(d);
+          const cs = getComputedStyle, lum = c => { const m = c.match(/[\\d.]+/g).map(Number); return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
+          return { t: lum(cs(d).color), b: lum(cs(d.querySelector('b')).color), price: lum(cs(document.querySelector('#grid .m3-row .price')).color), goldhi: cs(document.getElementById('shop')).getPropertyValue('--gold-hi').trim() !== cs(document.documentElement).getPropertyValue('--gold-hi').trim() }; }""")
+        ck("web-3.29: chế độ Tối — chữ trong thẻ sản phẩm (ô hẹn giờ về hàng, giá) vẫn đậm, đọc được trên nền trắng", rs["t"] < .45 and rs["b"] < .3 and rs["price"] < .3 and rs["goldhi"], rs)
         s2.page.click('#theme-seg button[data-t="light"]'); s2.page.wait_for_timeout(300)
         th2 = s2.page.evaluate("() => [document.documentElement.dataset.theme, localStorage.getItem('br_theme')]")
         ck("bấm nút Sáng → về nền trời xanh, nhớ lựa chọn", th2 == ["light", "light"], th2)
