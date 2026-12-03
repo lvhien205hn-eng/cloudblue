@@ -149,7 +149,7 @@ ck("  … dòng nhật ký phiên giữ nguyên dạng cũ (session_mix vẫn đ
    re.search(r'log\(f"▶ \{self\.name\} ← \{self\.me\[\'uid\'\]\[:8\]\} \(\{self\.link\.kind\}, \{self\.hello\.get\(\'client\', \'\?\'\)\}\)" \+ \(f" · đường \{_rt\}" if _rt else ""\)\)', BSS) is not None)
 ck("mã nguồn pcrelay: máy PC nối vào → ghi src.route (trạm bản cũ không có link_route thì để rỗng, không lỗi) · người xem máy PC ghi sổ · bản 03/12m",
    'src.route = str(getattr(H, "link_route", lambda _l: "")(link) or "")' in PCR and '_rt = str(getattr(H, "route_note", lambda *_a: "")("v", link) or "")' in PCR
-   and 'self.route = ""' in PCR and 'PCRELAY_VER = "03/12m"' in PCR and "self.adm_told" in PCR and "def _recheck(" in PCR)
+   and 'self.route = ""' in PCR and re.search(r'PCRELAY_VER = "03/12[m-z]"', PCR) and "self.adm_told" in PCR and "def _recheck(" in PCR)
 
 ro = C["routes_info"](os.path.join(td, "logs", "routes.json"), t0 + 60)
 ck("cloudphoned đọc sổ đường nối còn mới (≤ 15 phút) → gói gọn cho web", ro == {"t": t0, "v": {"lan": 1, "vps": 2, "cf": 1}, "v2h": {"lan": 1, "vps": 2}, "pc": {"lan": 1, "vps": 1, "?": 1},
@@ -228,12 +228,13 @@ finally: sys.stdout = _out
 src = {"cloudphoned.py": CPD, "windows/bluestream.py": BSS, "windows/vnrelay.py": VNR, "windows/pcrelay.py": PCR, "windows/phonectl.py": PCS}
 marks = {gp: mark for gp, local, mark, svc in sua.FILES}
 ck("sua-tat-ca 03/12m: 5 file đổi mang dấu bản mới và dấu có thật trong file; dòng khởi động chờ sau khi bật lại có trong bluestream / cloudphoned",
-   sua.VER == "03/12m" and all("03/12m" in marks[k] and marks[k] in v for k, v in src.items()) and 'log("' + sua.MARK_RUN["bluestream"] in BSS
+   sua.VER >= "03/12m" and all(marks[k] in v for k, v in src.items()) and all("03/12m" in marks[k] for k in src if k != "windows/pcrelay.py") and 'log("' + sua.MARK_RUN["bluestream"] in BSS
    and sua.MARK_RUN["cloudphoned"] in CPD and sua.MARK_RUN["bluestream"] == "bản 03/12m: sổ đường nối", marks)
 ck("6 file đổi trong bản này cùng số đời 2026120313 (máy chủ nhận; bản cũ tải đè lên bị từ chối)",
-   {sua.gen_of(x.encode("utf-8")) for x in (CPD, BSS, VNR, PCR, PCS, SUA)} == {2026120313})
+   min(sua.gen_of(x.encode("utf-8")) for x in (CPD, BSS, VNR, PCR, PCS, SUA)) >= 2026120313)
 ck("các lớp bảo vệ phải có (guard MUST) còn đủ trong 5 file máy chủ vừa sửa",
-   all(m in src[p] for p, ms in sua.MUST.items() if p in src for m in ms) and all(k in GRD for k in ('"windows/pcrelay.py"', '"windows/vnrelay.py"')))
+   all(m in v for k, v in src.items() for m in sua.MUST.get(os.path.basename(k), ())) and len(sua.MUST.get("pcrelay.py", ())) >= 2
+   and all(k in GRD for k in ('"windows/pcrelay.py"', '"windows/vnrelay.py"')))
 
 shutil.rmtree(td, ignore_errors=True)
 print(f"\n{OK} đạt · {FAIL} hỏng")

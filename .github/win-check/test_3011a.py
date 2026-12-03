@@ -364,7 +364,7 @@ os.environ["CB_HOME"] = td2 = tempfile.mkdtemp(prefix="sua-rl-")
 sua = importlib.util.module_from_spec(spec)
 with contextlib.redirect_stdout(io.StringIO()): spec.loader.exec_module(sua)
 ck("sua-tat-ca 30/11a: tải vnrelay.py (file mới, cài kèm cloudphoned) + bluestream / cloudphoned 30/11a + phonectl 28/11h giữ nguyên",
-   sua.VER == "03/12m" and ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "03/12m"', None) in sua.FILES and sua.NEW_WITH.get("vnrelay.py") == "cloudphoned.py"
+   sua.VER == "03/12n" and ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "03/12m"', None) in sua.FILES and sua.NEW_WITH.get("vnrelay.py") == "cloudphoned.py"
    and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "03/12m"', "bluestream") in sua.FILES and ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12m", "cloudphoned") in sua.FILES
    and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12m"', None) in sua.FILES and 'VNRELAY_VER = "03/12m"' in VNR)
 ck("dấu bản + dòng khởi động có thật trong file mới (không còn cảnh 'GitHub CHƯA có bản mới')",
@@ -409,7 +409,7 @@ ck("cloudphoned 30/11b: CAP_RAM không ghi trong cloudphone.conf mới tự tín
    'CAP_RAM_AUTO = str(CFG.get("CAP_RAM", "") or "").strip() == ""' in CPD and 'metrics["ram_rule"] = [round(cap_ram(), 1), CAP_RAM_PCT if CAP_RAM_AUTO else 0]' in CPD
    and "{cap_ram():g}GB RAM" in CPD and 'CPD_VER = "03/12m"' in CPD and "cap_r = cap_ram(t_r)" in CPD)
 ck("sua-tat-ca 30/11b: dòng kiểm 'đã cấp … (trần …)' cũng tính trần theo RAM thật khi không đặt CAP_RAM", 'if not str(c.get("CAP_RAM") or "").strip():' in SUA
-   and "TotalPhysicalMemory / 1GB" in SUA and sua.VER == "03/12m")
+   and "TotalPhysicalMemory / 1GB" in SUA and sua.VER == "03/12n")
 
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)
