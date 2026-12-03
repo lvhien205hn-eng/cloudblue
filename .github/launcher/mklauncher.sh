@@ -15,7 +15,16 @@ echo "build-tools: $BT · android.jar: $PLAT · bản $VN ($VC)"
 mkdir -p "$W/cls" "$W/dex"
 javac -nowarn -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$PLAT" -d "$W/cls" $(find "$SRC/src" -name '*.java')
 "$BT/d8" --release --min-api 24 --lib "$PLAT" --output "$W/dex" $(find "$W/cls" -name '*.class')
-"$BT/aapt2" compile --dir "$SRC/res" -o "$W/res.zip"
+# tài nguyên = launcher/res + ẢNH NỀN CLOUDBLUE lấy thẳng từ windows/wallpaper.png (đúng ảnh máy chủ đang đặt cho máy khách; đổi ảnh đó → bản dựng sau đổi theo)
+mkdir -p "$W/res/drawable-nodpi"; cp -r "$SRC/res/." "$W/res/"
+WP="$ROOT/windows/wallpaper.png"
+if [ -s "$WP" ]; then
+  if head -c 8 "$WP" | grep -q PNG; then cp "$WP" "$W/res/drawable-nodpi/cb_wall.png"; else cp "$WP" "$W/res/drawable-nodpi/cb_wall.webp"; fi   # file tên .png nhưng ruột là WebP
+  ls -l "$W/res/drawable-nodpi"
+else
+  echo "::warning::khong thay windows/wallpaper.png - app dung nen mau"
+fi
+"$BT/aapt2" compile --dir "$W/res" -o "$W/res.zip"
 "$BT/aapt2" link -o "$W/b.apk" -I "$PLAT" --manifest "$SRC/AndroidManifest.xml" --min-sdk-version 24 --target-sdk-version 33 \
   --version-code "$VC" --version-name "$VN" "$W/res.zip"
 (cd "$W/dex" && zip -q "$W/b.apk" classes.dex)
@@ -32,5 +41,7 @@ else
 fi
 "$BT/apksigner" verify "$OUT"
 "$BT/aapt2" dump badging "$OUT" | grep -E "^package:|^sdkVersion|^targetSdkVersion|^application-label:|^uses-permission" || true
+"$BT/aapt2" dump resources "$OUT" | grep -E "drawable/(cb_wall|ic_launcher)" || true
+if [ -s "$WP" ] && ! "$BT/aapt2" dump resources "$OUT" | grep -q "drawable/cb_wall"; then echo "::error::APK thieu anh nen cb_wall"; exit 1; fi
 ls -l "$OUT" && sha256sum "$OUT"
 rm -rf "$W"
