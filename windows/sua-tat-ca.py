@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120304 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120305 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        03/12e — Android 12: mục "… Shared Folder" trong app Files do app hệ thống com.android.externalstorage của giả lập tự thêm → tắt app đó
+#                 (launcher --off bật lại; FILES_ROOT_HIDE=0 = không tắt). cpapi 03/12e: /home — web báo ngôn ngữ của khách cho màn hình chính
+#                 CloudBlue (Việt / Anh tự theo web) + nút giao diện to / nhỏ hơn.
 #        03/12d — công tắc có thêm "new" = CHỈ MÁY MỚI: máy tạo (mua mới / đổi máy) từ mốc settings.data.launcher_since mới có giao diện CloudBlue +
 #                 tách ổ chung; máy cũ của khách giữ nguyên. cloudphoned ghi tên các máy đó vào launcher.on, gọi "launcher --all --flagged --guard".
 #        03/12c — theo kết quả quét máy thật: Android 15 ổ chung là Ổ ẢO "MuMuShared" (mục "… Shared Files" trong app Files) → sm unmount;
@@ -270,7 +273,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "03/12d"
+VER = "03/12e"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -294,8 +297,8 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12d", "cloud
          ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "30/11a"', None),               # file MỚI (VPS trung chuyển nội địa) — xem NEW_WITH
          ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "03/12a"', "bluestream"),      # file MỚI của bluestream (trạm máy PC) — xem NEW_WITH
          ("windows/panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel"),
-         ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12d"', None),
-         ("cpapi.py", "cpapi.py", "cpapi bản 03/12a", "cpapi")]
+         ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12e"', None),
+         ("cpapi.py", "cpapi.py", "cpapi bản 03/12e", "cpapi")]
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
@@ -311,7 +314,7 @@ def gen_of(data):
     m = GEN_RX.search(data or b"")
     return int(m.group(1)) if m else 0
 NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
-MARK_RUN = {"cloudphoned": "cloudphoned bản 03/12d", "bluestream": "bản 03/12a: màn bị giả lập vẽ hỏng", "cpapi": "cpapi bản 03/12a"}   # dòng khởi động của bản mới (trong nhật ký)
+MARK_RUN = {"cloudphoned": "cloudphoned bản 03/12d", "bluestream": "bản 03/12a: màn bị giả lập vẽ hỏng", "cpapi": "cpapi bản 03/12e"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}
 SVC_VN = {"cloudphoned": "nhận đơn (cloudphoned)", "bluestream": "phát hình (bluestream)", "cpapi": "công cụ máy (cpapi)"}
