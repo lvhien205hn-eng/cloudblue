@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120305 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -828,7 +828,7 @@ def out(r):
 #   POST {do: "update"} → tải sua-tat-ca.py mới nhất từ GitHub rồi chạy `--tu-dong` TÁCH RỜI (nó sẽ tắt + bật lại chính cpapi) — y như lệnh A
 #   POST {do: <việc>}   → chỉ các việc ghi sẵn trong NODE_ACTS (không nhận lệnh tự gõ); việc mất dữ liệu / tắt máy phải gõ đúng mã máy chủ.
 # Các nút cần khoá bí mật (Supabase, Cloudflare, mật khẩu Windows) KHÔNG có ở đây — chỉ làm tại bảng CloudBlue trên máy chủ.
-CPAPI_VER = "03/12a"
+CPAPI_VER = "03/12e"
 NODE_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 NODE_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SUA_FILE = os.path.join(HOME, "sua-tat-ca.py")
@@ -2101,6 +2101,17 @@ def win_refit(sh, t, sdk, sleep=time.sleep, dpi=320, geo=None):
         return None
     finally:
         if helper: sh("am force-stop com.android.settings", 15)
+
+
+HOME_PKG = "vn.cloudblue.launcher"
+def home_cmd(do, lang=""):
+    """Hàm thuần (bộ thử gọi thẳng): việc web nhờ cho màn hình chính CloudBlue → lệnh gửi vào máy · None = yêu cầu sai.
+       Ngôn ngữ đi bằng broadcast (KHÔNG kéo màn chính lên trước, khách đang mở app không bị gián đoạn); to / nhỏ hơn thì mở màn chính cho khách thấy."""
+    if do == "lang" and lang in ("vi", "en"):
+        return "am broadcast -a vn.cloudblue.launcher.CFG -n 'vn.cloudblue.launcher/.Home$Cfg' --es cb_lang " + lang + " >/dev/null 2>&1"
+    if do in ("bigger", "smaller"):
+        return f"am start -n {HOME_PKG}/.Home --ei cb_scale_step {1 if do == 'bigger' else -1} >/dev/null 2>&1"
+    return None
 
 
 def win_run(sh, do, sleep=time.sleep, inst=None, memo=None):
@@ -3462,6 +3473,14 @@ class H(BaseHTTPRequestHandler):
             run_job(jid, work)
             return self.send_json(200, {"job": jid})
 
+        if act == "home":                                      # 03/12e · 🏠 CloudBlue Home: web báo ngôn ngữ của khách (Việt / Anh) + nút giao diện to / nhỏ hơn
+            b = self.jbody(); do = str(b.get("do") or ""); cmd = home_cmd(do, str(b.get("lang") or ""))
+            if not cmd: return self.send_json(400, {"error": "Thiếu việc cần làm (ngôn ngữ / to hơn / nhỏ hơn)."})
+            if "package:" not in out(shell(port, f"pm path {HOME_PKG} 2>/dev/null | head -1", 20)):
+                return self.send_json(200, {"home": False})         # máy này chưa dùng giao diện CloudBlue (máy cũ) → web ẩn 2 nút
+            shell(port, cmd, 25)
+            return self.send_json(200, {"home": True, "do": do})
+
         if act == "win":                                       # 🗗 TAB CỬA SỔ NHỎ (23/11): thu nhỏ app đang mở / sắp xếp / phóng to (xem win_run)
             do = "list" if self.command == "GET" else str(self.jbody().get("do") or "")
             if do not in ("list", "mini", "tile", "full", "refit", "grow", "shrink", "wide", "narrow"):
@@ -3840,6 +3859,6 @@ if __name__ == "__main__":
     for f in os.listdir(UP_DIR):          # dọn file tải dở từ lần chạy trước
         try: os.remove(os.path.join(UP_DIR, f))
         except OSError: pass
-    log(f"cpapi bản 03/12a chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
+    log(f"cpapi bản 03/12e chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
         + f" · khởi động lại / đổi cấu hình chờ tối đa {PCTL_LONG // 60} phút")
     Server(LISTEN, H).serve_forever()
