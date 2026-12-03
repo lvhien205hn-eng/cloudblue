@@ -8,7 +8,12 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
@@ -50,11 +55,12 @@ public final class Ui {
     public static void apply(boolean light) {
         LIGHT = light;
         if (light) {
-            BG = Color.rgb(243, 247, 252); PANEL = Color.rgb(255, 255, 255); PANEL2 = Color.rgb(238, 245, 255);
+            // 03/12: giao diện Sáng = "Trời xanh" (đồng bộ web 3.27) — nền trời nhạt, tấm trắng, chữ xanh đậm; màu trạng thái đậm hơn cho dễ đọc
+            BG = Color.rgb(216, 236, 255); PANEL = Color.rgb(255, 255, 255); PANEL2 = Color.rgb(238, 246, 255);
             LINE = Color.argb(41, 43, 110, 240); LINE2 = Color.argb(77, 43, 110, 240);
-            FG = Color.rgb(10, 26, 58); MUTED = Color.rgb(74, 93, 130); BLUE = Color.rgb(43, 110, 240); SKY = Color.rgb(15, 63, 179);
-            OK = Color.rgb(14, 159, 116); WAIT = Color.rgb(178, 107, 0); BAD = Color.rgb(224, 53, 79); MONEY = Color.rgb(11, 95, 255);
-            SUNK = Color.rgb(238, 244, 252); RING = Color.argb(77, 70, 165, 255); HINT = Color.argb(150, 74, 93, 130);
+            FG = Color.rgb(23, 51, 92); MUTED = Color.rgb(74, 99, 136); BLUE = Color.rgb(42, 109, 244); SKY = Color.rgb(15, 63, 179);
+            OK = Color.rgb(11, 132, 87); WAIT = Color.rgb(168, 98, 0); BAD = Color.rgb(207, 59, 69); MONEY = Color.rgb(11, 95, 255);
+            SUNK = Color.rgb(234, 243, 252); RING = Color.argb(77, 70, 165, 255); HINT = Color.argb(150, 74, 99, 136);
         } else {
             BG = Color.rgb(7, 18, 38); PANEL = Color.rgb(13, 29, 61); PANEL2 = Color.rgb(16, 36, 74);
             LINE = Color.argb(56, 90, 175, 255); LINE2 = Color.argb(92, 90, 175, 255);
@@ -153,6 +159,7 @@ public final class Ui {
     /** Nền "bảng bong bóng" như logo: chấm tròn nhỏ lặp lại, vẽ 1 lần, rất nhẹ. */
     private static BitmapDrawable bubbles;
     public static Drawable bubbles(Context c) {
+        if (LIGHT) return new Sky();                                   // 03/12: giao diện Sáng → nền trời + mây + sóng biển (web 3.27)
         if (bubbles == null) {
             int s = Math.max(24, dp(30));
             Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
@@ -167,6 +174,45 @@ public final class Ui {
             bubbles.setTileModeXY(Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
         }
         return bubbles.getConstantState().newDrawable(c.getResources());
+    }
+
+    /** 03/12 · Nền "Trời xanh" của giao diện Sáng (đồng bộ web 3.27): trời chuyển màu, vài đám mây, 3 lớp sóng biển ở đáy màn.
+     *  Vẽ bằng Path (không cần ảnh, nhẹ); đáy màn có thanh thẻ nổi nên sóng nằm ngay sau thanh đó. */
+    static final class Sky extends Drawable {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        @Override public void draw(Canvas cv) {
+            Rect b = getBounds(); float w = b.width(), h = b.height(); if (w <= 0 || h <= 0) return;
+            p.setShader(new LinearGradient(0, b.top, 0, b.bottom, new int[]{Color.rgb(191, 228, 255), Color.rgb(220, 240, 255), Color.rgb(232, 245, 255)},
+                    new float[]{0f, .55f, 1f}, Shader.TileMode.CLAMP));
+            cv.drawRect(b, p); p.setShader(null);
+            float u = dp(1);
+            cloud(cv, b.left + w * .60f, b.top + u * 30, u * 1.2f, 235);
+            cloud(cv, b.left + w * .05f, b.top + u * 150, u * .8f, 190);
+            cloud(cv, b.left + w * .74f, b.top + h * .40f, u * .9f, 150);
+            wave(cv, b, h - u * 150, u * 9, 3, Color.argb(140, 143, 216, 223));
+            wave(cv, b, h - u * 118, u * 8, 4, Color.rgb(159, 223, 230));
+            wave(cv, b, h - u * 82, u * 7, 5, Color.rgb(105, 191, 204));
+        }
+        private void cloud(Canvas cv, float x, float y, float k, int alpha) {          // cùng hình đám mây của web (khung 120 × 60)
+            path.reset(); path.moveTo(x + 20 * k, y + 52 * k);
+            path.cubicTo(x + 6 * k, y + 52 * k, x + 2 * k, y + 36 * k, x + 16 * k, y + 32 * k);
+            path.cubicTo(x + 14 * k, y + 16 * k, x + 38 * k, y + 10 * k, x + 46 * k, y + 24 * k);
+            path.cubicTo(x + 54 * k, y + 8 * k, x + 84 * k, y + 10 * k, x + 84 * k, y + 30 * k);
+            path.cubicTo(x + 102 * k, y + 26 * k, x + 112 * k, y + 46 * k, x + 96 * k, y + 52 * k);
+            path.close(); p.setColor(Color.argb(alpha, 255, 255, 255)); cv.drawPath(path, p);
+        }
+        private void wave(Canvas cv, Rect b, float y, float amp, int n, int color) {
+            float seg = b.width() / (float) n; path.reset(); path.moveTo(b.left, b.top + y);
+            for (int i = 0; i < n; i++) {
+                float x0 = b.left + seg * i, sg = (i % 2 == 0) ? -1f : 1f;
+                path.cubicTo(x0 + seg / 3f, b.top + y + amp * sg, x0 + seg * 2f / 3f, b.top + y + amp * sg, x0 + seg, b.top + y);
+            }
+            path.lineTo(b.right, b.bottom); path.lineTo(b.left, b.bottom); path.close(); p.setColor(color); cv.drawPath(path, p);
+        }
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(ColorFilter cf) { }
+        @Override public int getOpacity() { return PixelFormat.OPAQUE; }
     }
 
     /** Logo cá voi Cloud Blue (ảnh nét). */
