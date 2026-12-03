@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120312 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120313 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -1540,7 +1540,7 @@ def _bg_apps():
 # KHÁCH NHẤT — mọi máy chủ đọc cùng bảng nên cùng chọn 1 máy) tự cài (hỏi GitHub 15 phút / lần). Chạy ổn đủ thời gian chờ → các máy chủ
 # khác tự theo như trên. Bản thử hỏng (2 lần) → dừng ở đó, báo Telegram, các máy chủ khác KHÔNG cài bản đó.
 # Tắt cho mọi máy chủ: web admin (settings.data.node_update.auto = false) · tắt riêng máy chủ này: TU_CAP_NHAT=0 trong cloudphone.conf.
-CPD_VER = "03/12l"
+CPD_VER = "03/12m"
 SW_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 SW_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SW_TRIES_F = os.path.join(HOME, "logs", "cap-nhat-tu-dong.json")
@@ -1889,6 +1889,61 @@ def relay_info(path=None):
     if not isinstance(d, dict) or not d.get("st"): return None
     out = {k: d[k] for k in ("st", "n", "t", "ver", "parked") if d.get(k) is not None}
     if d.get("msg"): out["msg"] = str(d["msg"])[:160]
+    for k in ("rtt", "mbps", "rtt_max", "mbps_min"):          # 03/12m: số đo đường máy chủ ↔ VPS (vnrelay đo mỗi lượt) — chỉ nhận SỐ
+        if isinstance(d.get(k), (int, float)) and not isinstance(d.get(k), bool) and 0 <= d[k] < 1e6: out[k] = round(float(d[k]), 1)
+    return out
+
+# ---------------- 03/12m · SỔ KHỞI ĐỘNG LẠI + SỔ ĐƯỜNG NỐI → thẻ máy chủ trên web admin ----------------
+# phonectl ghi logs/restarts.jsonl (mỗi lần 1 máy bị tắt-bật lại: lúc, tên máy, lệnh, hàm ra lệnh) · bluestream ghi logs/routes.json (khách / máy PC
+# cho thuê đang vào trạm bằng đường nào). Ở đây chỉ ĐỌC + tóm tắt gọn để gửi web — không đổi cách chạy máy.
+RS_LOG_F = os.path.join(HOME, "logs", "restarts.jsonl")
+ROUTES_F = os.path.join(HOME, "logs", "routes.json")
+ROUTE_KEYS = ("lan", "pub", "vps", "cf", "?")
+
+def restart_info(path=None, now=None):
+    """Tóm tắt 24 giờ: {n24 lần khởi động lại, n1 trong 1 giờ qua, m24 số máy khác nhau, op24 lần tắt/cho ngủ (không kèm bật lại),
+       top [[lệnh/hàm, số lần]…≤5], otop [[lệnh/hàm, số lần]…≤3], last [[lúc, máy, lệnh/hàm]…≤6 — mới trước]}. Chưa có sổ → số 0."""
+    now = now or time.time(); rs = []; ops = []
+    try:
+        with open(path or RS_LOG_F, "rb") as f:
+            try: f.seek(-150000, 2)
+            except OSError: f.seek(0)
+            raw = f.read().decode("utf-8", "replace")
+    except OSError: raw = ""
+    for ln in raw.splitlines():
+        try: d = json.loads(ln)
+        except ValueError: continue
+        if not isinstance(d, dict): continue
+        try: t = float(d.get("t") or 0)
+        except (TypeError, ValueError): continue
+        if not (0 <= now - t <= 86400): continue
+        why = "/".join(x for x in (re.sub(r"[^A-Za-z0-9_.-]", "", str(d.get("c") or ""))[:24], re.sub(r"[^A-Za-z0-9_.-]", "", str(d.get("f") or ""))[:32]) if x) or "?"
+        if d.get("k") == "op": ops.append(why)
+        else: rs.append((t, re.sub(r"[^A-Za-z0-9_.#-]", "", str(d.get("n") or ""))[:80], why))
+    def top(xs, k):
+        c = {}
+        for x in xs: c[x] = c.get(x, 0) + 1
+        return [[w, n] for w, n in sorted(c.items(), key=lambda kv: (-kv[1], kv[0]))[:k]]
+    out = {"n24": len(rs), "n1": sum(1 for t, _, _ in rs if now - t <= 3600), "m24": len({n for _, n, _ in rs}), "op24": len(ops)}
+    if rs: out["top"] = top([w for _, _, w in rs], 5); out["last"] = [[int(t), n, w] for t, n, w in rs[-6:]][::-1]
+    if ops: out["otop"] = top(ops, 3)
+    return out
+
+def routes_info(path=None, now=None):
+    """Sổ đường nối của phát hình (≤ 15 phút) → {t, v: khách đang xem theo đường, v2h: lượt mở 2 giờ qua, pc: máy PC cho thuê theo đường, dok}. Không có / cũ → None."""
+    now = now or time.time()
+    try:
+        with open(path or ROUTES_F, encoding="utf-8") as f: d = json.load(f)
+        t = float(d.get("t") or 0)
+    except Exception: return None
+    if not (0 <= now - t <= 900): return None
+    out = {"t": int(t)}
+    for k in ("v", "v2h", "pc"):
+        c = d.get(k)
+        if isinstance(c, dict):
+            c = {r: int(c[r]) for r in ROUTE_KEYS if isinstance(c.get(r), (int, float)) and not isinstance(c.get(r), bool) and 0 < c[r] < 1e6}
+            if c: out[k] = c
+    if isinstance(d.get("dok"), (int, float)) and not isinstance(d.get("dok"), bool) and d["dok"] > 0: out["dok"] = int(d["dok"])
     return out
 
 def _bg_relay(run=None):
@@ -2426,6 +2481,13 @@ def heartbeat():
         _ri = relay_info()                                 # 30/11a: VPS trung chuyển nội địa (bật / lỗi / tắt) → web: thẻ máy chủ
         if _ri: metrics["relay"] = _ri
     except Exception: pass
+    if WIN:                                             # 03/12m: sổ khởi động lại (lệnh nào, mấy lần) + khách / máy PC cho thuê đang đi đường nào → thẻ máy chủ
+        try: metrics["rs"] = restart_info()
+        except Exception: pass
+        try:
+            _ro = routes_info()
+            if _ro: metrics["routes"] = _ro
+        except Exception: pass
     metrics["move"] = 1 if (MV_ON and mv_support()) else 0           # 27/11n: web chỉ cho chọn máy chủ đích đã có phần chuyển máy
     try:                                                # 28/11f: đồng hồ lệch (đã tự bù) · bản Windows (< 18362 = không có WGC → dễ lag) · điểm lag
         metrics["clock_off_s"] = round(clock_off()); metrics["lag_pen"] = lag_pen()
@@ -3427,7 +3489,7 @@ def _mv_loop():
 if __name__ == "__main__":
     try: sys.stdout.reconfigure(line_buffering=True)   # in log ngay để xem bằng journalctl
     except Exception: pass
-    print(f"cloudphoned bản 03/12l chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
+    print(f"cloudphoned bản 03/12m chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
           + (f" Đổi Android gặp máy chủ đầy → giữ đơn chờ chỗ trống tối đa {SW_WAIT_MIN:g} phút." if SW_WAIT_MIN > 0 else "")
           + " Khách đổi máy chủ (SQL v67) → máy mới không tạo lại ở máy chủ cũ."
           + (f" Đơn mới / đổi Android → máy chủ trống nhất nhận (nhường {PREFER_S:g} giây)." if PREFER_S > 0 else ""))
