@@ -34,7 +34,7 @@ def main():
         data = lambda: page.evaluate("() => { const c = window.__FAKE.calls.filter(c => c.kind === 'from' && c.table === 'settings' && c.op === 'update').pop(); return (c && c.val && c.val.data) || {}; }")
         st = lambda: page.inner_text("#nmg-home-st")
         ck("hộp Quản lý có công tắc 🏠, mặc định Tắt, 5 lựa chọn (web-3.18: thêm Chỉ máy mới)", page.is_visible("#nmg-home") and page.input_value("#nmg-home") == ""
-           and page.evaluate("() => [...document.querySelectorAll('#nmg-home option')].map(o => o.value)") == ["", "admin", "new", "on", "remove"])
+           and page.evaluate("() => [...document.querySelectorAll('#nmg-home option')].map(o => o.value)") == ["", "admin", "new", "boot", "on", "remove"])
         ck("đang Tắt: chỉ nhắc máy chủ nào chưa lên bản 03/12b", "1 máy chủ chưa lên bản 03/12b" in st() and "Lượt canh" not in st(), st())
         page.select_option("#nmg-home", "admin"); page.wait_for_timeout(700)
         d = data()
@@ -49,6 +49,10 @@ def main():
            d1.get("launcher_on") == "new" and _re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z", d1.get("launcher_since") or "") and "Máy cũ của khách không đổi" in st(), (d1, st()))
         page.wait_for_timeout(1100); page.evaluate("() => nmgSaveHome()"); page.wait_for_timeout(700)
         ck("… lưu lại khi đang ở chế độ này → GIỮ mốc cũ (máy mua sau mốc đầu vẫn được tính là máy mới)", data().get("launcher_since") == d1.get("launcher_since"), (data(), d1))
+        page.select_option("#nmg-home", "boot"); page.wait_for_timeout(700)
+        d2 = data()
+        ck("web-3.21 chọn Máy mới + máy khởi động lại → launcher_on = \"boot\", GIỮ mốc đang có (đổi từ Chỉ máy mới sang không dời mốc); nói rõ máy cũ đang chạy giữ nguyên",
+           d2.get("launcher_on") == "boot" and d2.get("launcher_since") == d1.get("launcher_since") and "giữ nguyên tới khi khởi động lại" in st(), (d2, st()))
         page.select_option("#nmg-home", "remove"); page.wait_for_timeout(700)
         ck("chọn Gỡ → launcher_on = \"remove\", nhắc gỡ xong chuyển về Tắt", data().get("launcher_on") == "remove" and "chuyển về Tắt" in st(), (data(), st()))
         page.select_option("#nmg-home", ""); page.wait_for_timeout(700)
