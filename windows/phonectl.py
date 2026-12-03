@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120308 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120309 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -950,7 +950,7 @@ def _stop_marks(iv):
 # `phonectl quyen` xem quyền từng máy · `phonectl quyen --sua` (Admin) khởi động lại đúng các máy đang chạy sai quyền. Tắt: PRIV_GUARD=0
 PRIV_GUARD = str(CONF.get("PRIV_GUARD", "1")).strip() != "0"
 PRIV_VER = "17/11e2"          # 17/11e2: chỉ chặn khi người gõ lệnh · thấy cả MuMuVMMSVC · --sua tắt êm cùng lúc, bật theo lượt, kiểm lại
-PCTL_SUB = "03/12h"           # 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
+PCTL_SUB = "03/12i"           # 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
                               # 17/11e3: danh sách máy không bao giờ bị ghi đè khi đọc lỗi · đặt lại tên máy bị mất tên · quyen không đếm trùng
                               # 17/11e4: kiểm / sửa lẫn quyền chỉ trên máy chủ MuMu (LDPlayer / MEmu không có lỗi này → không đụng máy)
                               # 17/11f: máy chủ bật lại → bật máy khách SONG SONG, máy có khách đang chờ lên trước, máy treo lúc bật tự bật lại ·
@@ -2690,26 +2690,72 @@ def _share_lbl(name=None, titles=None):
 
 
 def share_labels(s_):
-    """Tên các mục (ổ) app Files đang hiện mà còn mang tên giả lập. [] = sạch · None = không hỏi được (máy không có root)."""
-    o = adb("-s", s_, "shell", "su -c 'content query --uri content://com.android.externalstorage.documents/root --projection title' 2>&1 | head -12", timeout=30).stdout or ""
+    """Tên các mục (ổ) app Files đang hiện mà còn mang tên giả lập. [] = sạch · None = không hỏi được."""
+    q = "content query --uri content://com.android.externalstorage.documents/root --projection title"
+    o = adb("-s", s_, "shell", f"su -c '{q}' 2>&1 | head -12", timeout=30).stdout or ""
+    if "title=" not in o and "Could not find provider" not in o:   # 03/12i: Android 15 của giả lập (adb không có su) — quyền thường của adb cũng đọc được danh sách này
+        o = adb("-s", s_, "shell", f"{q} 2>&1 | head -12", timeout=30).stdout or ""
     if "title=" not in o: return None
     return [t.strip()[:40] for t in re.findall(r"title=([^,\r\n]*)", o) if SHARE_LBL_RX.search(t)]
+
+
+# 03/12i · ANDROID 15 của giả lập (KernelSU — adb không có su): lệnh thường KHÔNG gỡ được ổ chung ("sm unmount" / "umount" bị từ chối) → máy chủ báo
+#   "chưa tách được" và app Files vẫn hiện mục "… Shared Files" (chủ shop gặp 03/12 10:47 trên máy Android 15). Giờ: lệnh thường không được thì
+#   dùng root qua "adb root" ĐÚNG 1 LỆNH rồi "adb unroot" (cùng cách đang dùng để nới bộ nhớ máy Android 15 — _dg_root). adbd khởi động lại nên chạm
+#   của khách có thể khựng 1–2 giây → chống lặp: root rồi mà ổ vẫn còn gắn, hoặc ổ tự gắn lại quá 3 lần / giờ → 7 ngày không đụng máy đó nữa.
+SHARE_ROOT_F = os.path.join(HOME, "redroid", "share-root.json")
+
+
+def _share_tries(name):
+    """Số lần đã phải dùng root để tách máy này trong 1 giờ qua (tính cả lần này)."""
+    try:
+        with open(SHARE_ROOT_F, encoding="utf-8") as h: d = json.load(h)
+    except (OSError, ValueError): d = {}
+    now_ = time.time()
+    d = {k: [t for t in v if now_ - float(t) < 3600] for k, v in d.items() if isinstance(v, list)}
+    d = {k: v for k, v in d.items() if v}
+    d.setdefault(name, []).append(int(now_))
+    try:
+        with open(SHARE_ROOT_F + ".new", "w", encoding="utf-8") as h: json.dump(d, h)
+        os.replace(SHARE_ROOT_F + ".new", SHARE_ROOT_F)
+    except OSError: pass
+    return len(d[name])
 
 
 def share_lock(name, port, quiet=False):
     """Tách máy khỏi ổ chung của giả lập. True = vừa tách · False = đang riêng sẵn / không áp dụng · None = chưa tách được (đã in lý do)."""
     if EMU != "mumu" or not SHARE_LOCK or _share_skip(name): return False
     s_ = f"127.0.0.1:{port}"
-    def look():
-        m, _, v = (adb("-s", s_, "shell", "cat /proc/mounts; echo '#VOLS#'; sm list-volumes all 2>/dev/null", timeout=25).stdout or "").partition("#VOLS#")
-        return share_mps(m), share_vols(v)
-    mps, vols = look()
+    def look():                                                # 03/12i: adb chưa trả lời (vừa adb root / unroot, máy đang bận) KHÔNG được hiểu là "đã gỡ hết" → hỏi lại vài lần, vẫn không được → None
+        for _ in range(4):
+            m, sep, v = (adb("-s", s_, "shell", "cat /proc/mounts; echo '#VOLS#'; sm list-volumes all 2>/dev/null", timeout=25).stdout or "").partition("#VOLS#")
+            if sep and m.strip(): return share_mps(m), share_vols(v)
+            time.sleep(2)
+        return None
+    st0 = look()
+    if st0 is None: return False                               # chưa hỏi được máy → lượt canh sau
+    mps, vols = st0
     if not mps and not vols:                                   # đã riêng từ lượt trước — còn nợ mục "… Shared Folder" trong app Files thì xử lý nốt
         return files_root_hide(name, s_) if _share_lbl().get(name) else False
     one = lambda m: f"umount -l '{m}' 2>/dev/null || su -c \"umount -l '{m}'\" 2>/dev/null || su 0 umount -l '{m}' 2>/dev/null"
     vol1 = lambda v: f"sm unmount '{v}' 2>/dev/null || su -c \"sm unmount '{v}'\" 2>/dev/null"
     adb("-s", s_, "shell", "; ".join([vol1(v) for v in vols] + [one(m) for m in mps]) + "; true", timeout=120)
-    lm, lv = look()
+    lm, lv = look() or (mps, vols)
+    if lm or lv:                                               # 03/12i: Android 15 — lệnh thường bị từ chối → root đúng 1 lệnh (adb root … adb unroot)
+        try: ro = _dg_root(port, "; ".join([f"sm unmount {v}" for v in lv] + [f"umount -l {m}" for m in lm]) + "; echo DG_END", timeout=120)
+        except Exception: ro = None
+        if ro is not None:
+            st1 = look()
+            if st1 is None:
+                print(f"   ⚠ {name}: vừa dùng quyền root để tách ổ chung nhưng máy chưa trả lời lại — lượt canh sau kiểm tiếp", flush=True); return None
+            lm, lv = st1
+            if lm or lv:
+                _share_skip(name, add=True)
+                print(f"   ⚠ {name}: đã dùng quyền root mà ổ chung của giả lập vẫn còn gắn (còn {len(lm)} điểm gắn, {len(lv)} ổ ảo) — 7 ngày tới không đụng máy này nữa (tránh làm khựng máy khách nhiều lần)", flush=True)
+                return None
+            if _share_tries(name) > 3:
+                _share_skip(name, add=True)
+                print(f"   ⚠ {name}: ổ chung của giả lập tự gắn lại nhiều lần trong 1 giờ — lần này vẫn tách, 7 ngày tới không đụng máy này nữa", flush=True)
     if lm or lv:
         print(f"   ⚠ {name}: chưa tách được khỏi ổ chung của giả lập (còn {len(lm)}/{len(mps)} điểm gắn, {len(lv)}/{len(vols)} ổ ảo — adb của máy này chưa có quyền root?)", flush=True); return None
     wt = "for d in " + " ".join(SHARE_DIRS) + "; do mkdir -p /sdcard/$d 2>/dev/null; f=/sdcard/$d/.cb_w$$; echo x > $f 2>/dev/null && rm -f $f || echo BAD=$d; done; echo W_END"
