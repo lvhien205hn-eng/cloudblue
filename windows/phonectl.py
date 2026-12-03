@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120302 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -950,7 +950,7 @@ def _stop_marks(iv):
 # `phonectl quyen` xem quyền từng máy · `phonectl quyen --sua` (Admin) khởi động lại đúng các máy đang chạy sai quyền. Tắt: PRIV_GUARD=0
 PRIV_GUARD = str(CONF.get("PRIV_GUARD", "1")).strip() != "0"
 PRIV_VER = "17/11e2"          # 17/11e2: chỉ chặn khi người gõ lệnh · thấy cả MuMuVMMSVC · --sua tắt êm cùng lúc, bật theo lượt, kiểm lại
-PCTL_SUB = "03/12a"           # 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
+PCTL_SUB = "03/12b"           # 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
                               # 17/11e3: danh sách máy không bao giờ bị ghi đè khi đọc lỗi · đặt lại tên máy bị mất tên · quyen không đếm trùng
                               # 17/11e4: kiểm / sửa lẫn quyền chỉ trên máy chủ MuMu (LDPlayer / MEmu không có lỗi này → không đụng máy)
                               # 17/11f: máy chủ bật lại → bật máy khách SONG SONG, máy có khách đang chờ lên trước, máy treo lúc bật tự bật lại ·
@@ -2595,6 +2595,300 @@ def cmd_gfxboot(a):
     if p.get("proxy") and gfx_count(a.name) > n0: _proxy_later(a.name)         # vừa tự bật lại → proxy của máy cần bật lại
 
 
+# ---------- 03/12b: 🏠 CLOUDBLUE HOME — màn hình chính riêng (khách không còn thấy màn hình chính / cửa hàng của giả lập) ----------
+#   App: windows/cblauncher.apk + cblauncher.json trên GitHub (dựng + thử tự động ở .github/launcher — Android 9 / 12 / 15; chạy Android 7 → 15).
+#   Máy chủ tự tải về redroid\ (đối chiếu sha256 ghi trong cblauncher.json — file lạ / tải dở không bao giờ được cài vào máy khách).
+#   BẬT cho mọi máy: công tắc trên web (cloudphoned ghi C:\blue\launcher.on) hoặc LAUNCHER=1 trong cloudphone.conf · LAUNCHER=0 = máy chủ này không dùng.
+#   Bật rồi: máy nào bật lên cũng được cài + đặt làm màn hình chính mặc định; ~2 phút / lần cloudphoned gọi "launcher --all --guard":
+#   khách đổi lại màn hình chính cũ / gỡ app → tự đặt lại (KHOÁ). Màn hình chính gốc của giả lập KHÔNG bị gỡ / tắt
+#   (nút đa nhiệm của Android 10+ có thể chạy nhờ nó — "brandscan" bên dưới đọc cho biết) — nó chỉ không còn là mặc định + bị ẩn khỏi danh sách app.
+#   Tay:  phonectl launcher                    xem file + công tắc
+#         phonectl launcher TÊN | --all [--force]      cài + đặt cho máy đang chạy
+#         phonectl launcher TÊN | --all --off          trả màn hình chính gốc + gỡ app
+#         phonectl launcher TÊN --size 0..3            cỡ hiển thị của khách: 0 Nhỏ · 1 Vừa · 2 To · 3 Rất to
+LCH_DIR = os.path.join(HOME, "redroid"); LCH_APK = os.path.join(LCH_DIR, "cblauncher.apk"); LCH_JSON = os.path.join(LCH_DIR, "cblauncher.json")
+HOME_ST_F = os.path.join(HOME, "logs", "home-status.json")
+LCH_FLAG = os.path.join(HOME, "launcher.on"); LCH_PKG = "vn.cloudblue.launcher"; LCH_HOME = LCH_PKG + "/.Home"; LCH_SYNC_S = 1200
+_CMP_RX = re.compile(r"[A-Za-z][\w.]*/[\w.$]+")
+
+
+def launcher_on(name=None):
+    """Công tắc: LAUNCHER=1 / 0 trong conf thắng · còn lại theo file launcher.on do cloudphoned ghi: "*" = mọi máy · danh sách tên = chỉ các máy đó (chế độ thử)."""
+    v = str(CONF.get("LAUNCHER", "")).strip()
+    if v in ("0", "1"): return v == "1"
+    try:
+        with open(LCH_FLAG, encoding="utf-8") as h: t = h.read().split()
+    except OSError: return False
+    return not t or "*" in t or "1" in t or (name is not None and name in t)
+
+
+# ---------- 03/12b: 🔒 Ổ CHUNG CỦA GIẢ LẬP — mỗi máy chỉ thấy dữ liệu của chính mình ----------
+#   MuMu gắn MỘT thư mục Windows (Documents\MuMuSharedFolder) vào MỌI máy trên máy chủ, đè lên Tải xuống / Ảnh / Phim / Nhạc của Android
+#   → khách thấy file của khách khác (baomat.py chỉ dọn được file cũ hơn 30 phút, và file khách tải về cũng mất theo).
+#   Ở đây: gỡ các điểm gắn ổ chung NGAY TRONG máy (cần quyền root của adb) → Tải xuống / Ảnh… trở về bộ nhớ RIÊNG của máy đó.
+#   Chỉ đụng điểm gắn có nguồn là ổ chung (MuMuShared…); ổ riêng từng máy (private_shared) và ổ của trình cài (install_apk, keymap_config, products) để nguyên.
+#   MuMu gắn lại mỗi lần máy bật → wait_boot + lượt canh --guard làm lại. Máy gỡ xong mà thư mục riêng không ghi được → ghi sổ, 7 ngày không đụng máy đó
+#   (khởi động lại máy là về như cũ). Tắt cả tính năng: SHARE_LOCK=0.
+SHARE_LOCK = str(CONF.get("SHARE_LOCK", "1")).strip() != "0"
+SHARE_FS = ("mumuvmmsf", "vboxsf")
+SHARE_SRC_RX = re.compile(r"(?i)^(mumu)?shared?(folder)?$|^mumushared")
+SHARE_SKIP_F = os.path.join(HOME, "redroid", "share-skip.json"); SHARE_SKIP_S = 7 * 86400
+SHARE_DIRS = ("Download", "Pictures", "DCIM", "Movies", "Music")
+
+
+def share_mps(mounts):
+    """Hàm thuần: nội dung /proc/mounts → các điểm gắn Ổ CHUNG (dài trước — gỡ từ trong ra ngoài)."""
+    out = set()
+    for ln in (mounts or "").splitlines():
+        p = ln.split()
+        if len(p) >= 3 and p[2] in SHARE_FS and SHARE_SRC_RX.search(p[0].rsplit("/", 1)[-1]) and "private" not in p[1].lower() and re.fullmatch(r"/[\w./+-]+", p[1]): out.add(p[1])
+    return sorted(out, key=lambda x: (-len(x), x))
+
+
+def _share_skip(name=None, add=False):
+    try:
+        with open(SHARE_SKIP_F, encoding="utf-8") as h: d = json.load(h)
+    except (OSError, ValueError): d = {}
+    d = {k: v for k, v in d.items() if time.time() - float(v or 0) < SHARE_SKIP_S}
+    if add and name:
+        d[name] = int(time.time())
+        try:
+            with open(SHARE_SKIP_F + ".new", "w", encoding="utf-8") as h: json.dump(d, h)
+            os.replace(SHARE_SKIP_F + ".new", SHARE_SKIP_F)
+        except OSError: pass
+    return name in d if name else d
+
+
+def share_lock(name, port, quiet=False):
+    """Tách máy khỏi ổ chung của giả lập. True = vừa tách · False = đang riêng sẵn / không áp dụng · None = chưa tách được (đã in lý do)."""
+    if EMU != "mumu" or not SHARE_LOCK or _share_skip(name): return False
+    s_ = f"127.0.0.1:{port}"
+    mps = share_mps(adb("-s", s_, "shell", "cat /proc/mounts", timeout=20).stdout)
+    if not mps: return False
+    one = lambda m: f"umount -l '{m}' 2>/dev/null || su -c \"umount -l '{m}'\" 2>/dev/null || su 0 umount -l '{m}' 2>/dev/null"
+    adb("-s", s_, "shell", "; ".join(one(m) for m in mps) + "; true", timeout=90)
+    left = share_mps(adb("-s", s_, "shell", "cat /proc/mounts", timeout=20).stdout)
+    if left:
+        print(f"   ⚠ {name}: chưa tách được khỏi ổ chung của giả lập (còn {len(left)}/{len(mps)} điểm gắn — adb của máy này chưa có quyền root?)", flush=True); return None
+    wt = "for d in " + " ".join(SHARE_DIRS) + "; do mkdir -p /sdcard/$d 2>/dev/null; f=/sdcard/$d/.cb_w$$; echo x > $f 2>/dev/null && rm -f $f || echo BAD=$d; done; echo W_END"
+    o = adb("-s", s_, "shell", wt, timeout=40).stdout or ""
+    if "BAD=" in o and "W_END" in o:                             # thư mục riêng nằm dưới điểm gắn do giả lập tạo bằng root → cho đúng chủ / quyền như thư mục chuẩn bên cạnh
+        fix = ("ref=/data/media/0/Documents; [ -d $ref ] || ref=/data/media/0/Alarms; [ -d $ref ] || ref=/data/media/0/Android; "
+               "og=$(stat -c %u:%g $ref); md=$(stat -c %a $ref); for d in " + " ".join(SHARE_DIRS) + "; do p=/data/media/0/$d; [ -d $p ] || mkdir -p $p; chown $og $p; chmod $md $p; restorecon $p 2>/dev/null; done")
+        adb("-s", s_, "shell", f"sh -c '{fix}' 2>/dev/null || su -c '{fix}' 2>/dev/null; true", timeout=40)
+        o = adb("-s", s_, "shell", wt, timeout=40).stdout or ""
+    if "W_END" not in o or "BAD=" in o:
+        bad = ", ".join(re.findall(r"BAD=(\w+)", o)) or "không kiểm được"
+        _share_skip(name, add=True)
+        print(f"   ⚠ {name}: đã tách khỏi ổ chung nhưng thư mục riêng chưa ghi được ({bad}) — 7 ngày tới không đụng máy này; khởi động lại máy là về như cũ", flush=True); return None
+    print(f"   🔒 {name}: đã tách khỏi ổ chung của giả lập ({len(mps)} điểm gắn) — Tải xuống / Ảnh… giờ là bộ nhớ riêng của máy", flush=True)
+    return True
+
+
+def launcher_file():
+    """(đường dẫn APK, mã bản 12 ký tự) khi cblauncher.apk khớp sha256 ghi trong cblauncher.json — thiếu / lệch / sai gói → (None, "")."""
+    try:
+        with open(LCH_JSON, encoding="utf-8") as h: j = json.load(h)
+        want = str(j.get("sha256", "")).lower()
+        if len(want) != 64 or j.get("pkg") != LCH_PKG: return None, ""
+        with open(LCH_APK, "rb") as h: d = h.read()
+        if not (20000 < len(d) < 20000000) or hashlib.sha256(d).hexdigest() != want: return None, ""
+        return LCH_APK, want[:12]
+    except Exception:
+        return None, ""
+
+
+def _lch_get(fn):
+    import urllib.request
+    for url, hdr in ((CPSU_API + fn, {"Accept": "application/vnd.github.raw", "User-Agent": "BlueRoblox"}),
+                     (CPSU_RAW + fn + f"?t={int(time.time())}", {"User-Agent": "BlueRoblox", "Cache-Control": "no-cache"})):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=90) as r: return r.read()
+        except Exception: pass
+    return None
+
+
+def launcher_sync(force=False):
+    """Bản CloudBlue Home mới nhất trên GitHub → thư mục redroid (hỏi tối đa 20 phút / lần). Chỉ thay file khi APK tải về KHỚP sha256 trong cblauncher.json."""
+    chk = LCH_JSON + ".chk"
+    try:
+        if not force and time.time() - os.path.getmtime(chk) < LCH_SYNC_S: return launcher_file()
+    except OSError: pass
+    try:
+        os.makedirs(LCH_DIR, exist_ok=True)
+        with open(chk, "w") as h: h.write(str(int(time.time())))
+    except OSError: pass
+    try:
+        raw = _lch_get("cblauncher.json"); j = json.loads(raw.decode("utf-8")) if raw else None
+        want = str((j or {}).get("sha256", "")).lower()
+        if j and len(want) == 64 and j.get("pkg") == LCH_PKG and launcher_file()[1] != want[:12]:
+            d = _lch_get("cblauncher.apk")
+            if d and hashlib.sha256(d).hexdigest() == want:
+                with open(LCH_APK + ".tmp", "wb") as h: h.write(d)
+                os.replace(LCH_APK + ".tmp", LCH_APK)
+                with open(LCH_JSON + ".tmp", "wb") as h: h.write(raw)
+                os.replace(LCH_JSON + ".tmp", LCH_JSON)
+                print(f"   🏠 đã tải CloudBlue Home bản {j.get('ver')} ({want[:12]})", flush=True)
+    except Exception as e:
+        print(f"   (chưa tải được CloudBlue Home: {type(e).__name__}: {e})", flush=True)
+    return launcher_file()
+
+
+def _lch_state(s_):
+    """1 lệnh adb: (bản đã cài theo dấu, app còn trong máy?, màn hình chính mặc định hiện tại "gói/lớp" hoặc "")."""
+    o = adb("-s", s_, "shell", f"echo M=$(cat /data/local/tmp/.cb_home 2>/dev/null); echo P=$(pm path {LCH_PKG} 2>/dev/null | head -1); "
+            "echo H=$(cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -1)", timeout=25).stdout or ""
+    kv = dict(ln.split("=", 1) for ln in o.splitlines() if "=" in ln)
+    cur = kv.get("H", "").strip()
+    return kv.get("M", "").strip(), "package:" in kv.get("P", ""), (cur if _CMP_RX.fullmatch(cur) and not cur.startswith("android/") else "")
+
+
+def set_launcher(name, port, force=False, quiet=False):
+    """Cài (hoặc cập nhật) CloudBlue Home + đặt làm màn hình chính mặc định. True = vừa cài / vừa đặt lại · False = đã đúng sẵn · None = không làm được."""
+    fp, ver = launcher_file()
+    if not fp:
+        if not quiet: print(f"   ⚠ {name}: máy chủ chưa có cblauncher.apk hợp lệ (phonectl launcher để tải)", flush=True)
+        return None
+    s_ = f"127.0.0.1:{port}"
+    mark, have, cur = _lch_state(s_)
+    did = ""
+    if force or not have or mark != ver:
+        def inst():
+            r = adb("-s", s_, "install", "-r", fp, timeout=240); return (r.stdout or "") + (r.stderr or "")
+        out = inst()
+        if "Success" not in out and re.search(r"UPDATE_INCOMPATIBLE|signatures do not match|VERSION_DOWNGRADE", out):
+            adb("-s", s_, "uninstall", LCH_PKG, timeout=60); out = inst()       # bản thử ký khoá khác / bản cao hơn → gỡ rồi cài (chỉ mất cách xếp biểu tượng)
+        if "Success" not in out:
+            print(f"   ⚠ {name}: chưa cài được CloudBlue Home — {out.strip()[-160:]}", flush=True); return None
+        adb("-s", s_, "shell", f"echo {ver} > /data/local/tmp/.cb_home", timeout=15)
+        did = "cài lại (khách đã gỡ)" if mark and not have else "cài"
+        cur = _lch_state(s_)[2]                                # vừa gỡ bản thử thì Android bỏ luôn lựa chọn mặc định → hỏi lại rồi mới quyết
+    if not cur.startswith(LCH_PKG + "/"):
+        if cur: adb("-s", s_, "shell", f"[ -s /data/local/tmp/.cb_home_old ] || echo '{cur}' > /data/local/tmp/.cb_home_old", timeout=15)   # để --off trả đúng cái cũ
+        o2 = (adb("-s", s_, "shell", f"cmd package set-home-activity {LCH_HOME} 2>&1", timeout=30).stdout or "")
+        if "uccess" not in o2:
+            print(f"   ⚠ {name}: đã cài CloudBlue Home nhưng chưa đặt được làm màn hình chính — {o2.strip()[-120:]}", flush=True); return None
+        did = (did + " + " if did else "") + ("đặt lại làm màn hình chính (bị đổi sang " + cur.split("/")[0] + ")" if mark and have else "đặt làm màn hình chính")
+        top = (adb("-s", s_, "shell", "dumpsys activity activities 2>/dev/null | grep -m1 -E 'ResumedActivity|mFocusedApp'", timeout=20).stdout or "").lower()
+        if any(h in top for h in HOMES if h != LCH_PKG) or (cur and cur.split("/")[0].lower() in top):
+            adb("-s", s_, "shell", "input keyevent 3", timeout=15)   # đang đứng ở màn hình chính cũ → về màn mới. Đang mở app của khách thì KHÔNG đụng.
+        _HOME_CACHE.pop(port, None)
+    if did: print(f"   🏠 {name}: CloudBlue Home {ver} — {did}", flush=True)
+    return bool(did)
+
+
+def unset_launcher(name, port, quiet=False):
+    """Trả màn hình chính gốc của giả lập + gỡ CloudBlue Home. False = máy không có app (không đụng gì)."""
+    s_ = f"127.0.0.1:{port}"
+    mark, have, cur = _lch_state(s_)
+    if not have and not mark: return False
+    old = (adb("-s", s_, "shell", "cat /data/local/tmp/.cb_home_old 2>/dev/null", timeout=15).stdout or "").strip()
+    if not _CMP_RX.fullmatch(old) or old.startswith(LCH_PKG):
+        ls = (adb("-s", s_, "shell", "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null", timeout=20).stdout or "")
+        old = next((x.strip() for x in ls.splitlines() if _CMP_RX.fullmatch(x.strip()) and not x.strip().startswith((LCH_PKG, "android/", "com.android.settings"))), "")
+    if old: adb("-s", s_, "shell", f"cmd package set-home-activity {old} 2>&1", timeout=30)
+    adb("-s", s_, "uninstall", LCH_PKG, timeout=60)
+    adb("-s", s_, "shell", "rm -f /data/local/tmp/.cb_home /data/local/tmp/.cb_home_old", timeout=15)
+    _HOME_CACHE.pop(port, None)
+    print(f"   {name}: đã gỡ CloudBlue Home" + (f", màn hình chính về {old.split('/')[0]}" if old else ""), flush=True)
+    return True
+
+
+def cmd_launcher(a):
+    fp, ver = launcher_sync(force=not a.guard)
+    if not a.name and not a.all:
+        print("CloudBlue Home: " + (f"file hợp lệ, bản {ver}" if fp else "CHƯA có file hợp lệ trên máy chủ (GitHub chưa có windows/cblauncher.apk?)")
+              + " · công tắc: " + ("BẬT (máy bật lên tự cài, ~2 phút canh 1 lần)" if launcher_on() else "tắt")); return
+    v = vms(); n = ok = ch = sh_ok = sh_bad = 0
+    for p in load()["phones"]:
+        if not ((a.all or p["name"] == a.name) and is_running(p["name"], p, v)): continue
+        if a.guard and not booted(p["port"]): continue             # máy đang lên: wait_boot sẽ lo
+        n += 1; adb_connect(p["port"])
+        try:
+            if a.size is not None and not a.off:
+                adb("-s", f"127.0.0.1:{p['port']}", "shell", f"am start -n {LCH_HOME} --ei cb_scale {max(0, min(3, a.size))}", timeout=30); r = True
+            else:
+                r = unset_launcher(p["name"], p["port"], quiet=a.guard) if a.off else set_launcher(p["name"], p["port"], force=a.force, quiet=a.guard)
+        except Exception as e: r = None; print(f"   ⚠ {p['name']}: {type(e).__name__}: {e}", flush=True)
+        if r is not None: ok += 1
+        if r: ch += 1
+        if not a.off and a.size is None:                           # 🔒 cùng lượt: tách máy khỏi ổ chung của giả lập
+            try: sh = share_lock(p["name"], p["port"], quiet=a.guard)
+            except Exception as e: sh = None; print(f"   ⚠ {p['name']}: ổ chung {type(e).__name__}: {e}", flush=True)
+            if sh is None: sh_bad += 1
+            else: sh_ok += 1
+            if sh: ch += 1
+    if not a.off and a.size is None and (a.all or n):
+        try:
+            os.makedirs(os.path.dirname(HOME_ST_F), exist_ok=True)
+            with open(HOME_ST_F + ".new", "w", encoding="utf-8") as h:
+                json.dump({"at": int(time.time()), "all": bool(a.all), "n": n, "ok": ok, "ver": ver, "sh_ok": sh_ok, "sh_bad": sh_bad, "skip": len(_share_skip())}, h)
+            os.replace(HOME_ST_F + ".new", HOME_ST_F)
+        except OSError: pass
+    if not a.guard or ch or n != ok or sh_bad: print(f"LAUNCHER_KQ may={n} xong={ok} doi={ch} loi={n - ok} o_chung_loi={sh_bad}" + (" (go)" if a.off else ""))
+
+
+# ---------- 03/12b: 🔎 QUÉT NHÃN GIẢ LẬP — chỉ ĐỌC thông tin HỆ THỐNG của máy đang chạy ----------
+#   Để biết chính xác còn chỗ nào trong Android hiện tên giả lập (ổ đĩa "… Shared Folder" trong app Files, app hệ thống, bàn phím, hình khởi động…)
+#   trước khi viết phần ẩn / đổi tên. KHÔNG đọc app / file / tài khoản của khách: chỉ gói HỆ THỐNG, ổ đĩa, thuộc tính máy có tên giả lập; địa chỉ IP bị che.
+BRAND_F = os.path.join(HOME, "logs", "brand-scan.json")
+BRAND_RX = "mumu|nemu|netease|microvirt|memu|ldmnq|ldplayer|leidian|bignox|bluestacks"
+
+
+def brand_scan(port):
+    s_ = f"127.0.0.1:{port}"
+    def q(cmd, n=1400, t=30):
+        try: o = (adb("-s", s_, "shell", cmd, timeout=t).stdout or "").strip()
+        except Exception as e: o = f"(lỗi {type(e).__name__})"
+        return re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "x.x.x.x", o)[:n]
+    g = f"grep -i -E '{BRAND_RX}'"
+    return {
+        "sdk": q("getprop ro.build.version.sdk", 8),
+        "pkgs": q(f"pm list packages -s 2>/dev/null | {g} | sed 's/^package://' | head -40"),
+        "icons": q(f"cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER 2>/dev/null | grep / | {g} | head -12"),
+        "homes": q("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | grep / | head -8", 500),
+        "recents": q("dumpsys activity recents 2>/dev/null | grep -m3 -i -E 'mRecentsComponent|mRecentsUid'; settings get secure navigation_mode", 400),
+        "vols": q("sm list-volumes all 2>/dev/null | head -12", 600),
+        "mount": q("dumpsys mount 2>/dev/null | grep -i -E 'VolumeInfo|DiskInfo|VolumeRecord|fsLabel|fsUuid|description|nickname|internalPath| path=|type=' | head -50", 2600),
+        "roots": q("content query --uri content://com.android.externalstorage.documents/root 2>&1 | cut -c1-260 | head -8", 1800),
+        "docprov": q("dumpsys activity providers 2>/dev/null | grep -i document | cut -c1-160 | head -10", 1000),
+        "storage": q("ls -d /storage/* /mnt/shared/* 2>/dev/null | head -14; ls -d /sdcard/*[Mm]u[Mm]u* 2>/dev/null | head -8", 700),
+        "ime": q("ime list -s 2>/dev/null | head -6", 400),
+        "bootanim": q("ls -l /system/media/bootanimation.zip /product/media/bootanimation.zip /system/product/media/bootanimation.zip /oem/media/bootanimation.zip 2>/dev/null | cut -c1-120", 500),
+        "props": q(f"getprop | {g} | cut -c1-120 | head -40", 3000),
+        "sets": q(f"for t in global secure system; do settings list $t 2>/dev/null | {g} | cut -c1-110 | sed \"s/^/$t: /\"; done | head -16", 1400),
+        "overlay": q(f"cmd overlay list 2>/dev/null | {g} | head -8", 500),
+        "shares": q("grep -E ' (mumuvmmsf|vboxsf|9p|virtiofs) ' /proc/mounts | cut -d' ' -f1-3 | head -30; id | cut -c1-60", 1800),
+        "sys_rw": q("getprop ro.boot.verifiedbootstate; mount | grep -E ' /(system|product|vendor) ' | cut -c1-110 | head -4; (su -c id || su 0 id) 2>&1 | cut -c1-60", 500),
+    }
+
+
+def cmd_brandscan(a):
+    """brandscan — quét 1 máy đang chạy cho MỖI bản Android trên máy chủ này (tối đa 3), ghi logs\\brand-scan.json (cloudphoned báo lên web cho admin). Chỉ đọc."""
+    v = vms(); seen = set(); scans = []
+    for p in load()["phones"]:
+        if len(seen) >= 3: break
+        if not is_running(p["name"], p, v) or not booted(p["port"]): continue
+        adb_connect(p["port"])
+        sdk = (adb("-s", f"127.0.0.1:{p['port']}", "shell", "getprop ro.build.version.sdk", timeout=15).stdout or "").strip()
+        if not sdk.isdigit() or sdk in seen: continue
+        seen.add(sdk)
+        try: scans.append(brand_scan(p["port"]))
+        except Exception as e: scans.append({"sdk": sdk, "err": f"{type(e).__name__}: {e}"})
+    out = {"at": int(time.time()), "emu": EMU, "pctl": PCTL_SUB, "scans": scans}
+    try:
+        os.makedirs(os.path.dirname(BRAND_F), exist_ok=True)
+        with open(BRAND_F + ".new", "w", encoding="utf-8") as h: json.dump(out, h, ensure_ascii=False)
+        os.replace(BRAND_F + ".new", BRAND_F)
+    except Exception as e: print(f"(không ghi được brand-scan.json: {e})")
+    if not a.quiet:
+        for sc in scans:
+            print(f"== Android SDK {sc.get('sdk')}")
+            for k, val in sc.items():
+                if k != "sdk" and val: print(f"-- {k}\n{val}")
+    print(f"BRAND_KQ ban_android={len(scans)}")
+
+
 def wait_boot(name, port, apps=True):
     ok = _wait_android(name, port, why="lúc máy vừa bật")   # 16/11k2: canh + sửa sổ khoá ngay trong lúc chờ (giữ suất khởi động)
     _boot_done(name)                                     # Android lên (hoặc quá giờ) → trả suất khởi động cho máy khác
@@ -2602,6 +2896,12 @@ def wait_boot(name, port, apps=True):
     if ok:
         try: set_wallpaper(name, port)
         except Exception as e: print("   (ảnh nền lỗi:", e, ")")
+        if launcher_on(name):                                  # 03/12b: 🏠 màn hình chính CloudBlue + 🔒 tách ổ chung (công tắc trên web / LAUNCHER=1)
+            try:
+                launcher_sync(); android_ready(port, 60); set_launcher(name, port, quiet=True)
+            except Exception as e: print(f"   (CloudBlue Home lỗi: {type(e).__name__}: {e})", flush=True)
+            try: share_lock(name, port, quiet=True)
+            except Exception as e: print(f"   (tách ổ chung lỗi: {type(e).__name__}: {e})", flush=True)
         sp0 = _ss_pid(port) if EMU != "ld" else ""
         try: hide_window(name)
         except Exception: pass
@@ -5295,7 +5595,7 @@ IDLE_IGNORE = {x for x in re.split(r"[\s,;]+", CONF.get("IDLE_IGNORE", "")) if x
 IDLE_BATCH = 3                                # mỗi lượt cho ngủ tối đa 3 máy (đo sai → không tắt hàng loạt; 12/11: 6 máy/lượt dồn lệnh tắt vào MuMu)
 IDLE_F = os.path.join(HOME, "redroid", "idle.json")
 VIEW_F = os.path.join(HOME, "redroid", "viewers.json")
-HOMES = {"com.mumu.launcher", "com.android.launcher3", "com.android.launcher", "com.android.launcher2", "com.microvirt.launcher",
+HOMES = {"vn.cloudblue.launcher", "com.mumu.launcher", "com.android.launcher3", "com.android.launcher", "com.android.launcher2", "com.microvirt.launcher",
          "com.microvirt.launcher2", "com.google.android.apps.nexuslauncher"}
 _FG_RE = re.compile(r"\bu\d+\s+([A-Za-z][\w.]*)/")
 _HOME_CACHE = {}
@@ -6557,6 +6857,10 @@ def main():
     pk.set_defaults(f=cmd_proxykeep)
     gg = s.add_parser("gfxget"); gg.add_argument("name"); gg.set_defaults(f=cmd_gfxget)
     rd = s.add_parser("render"); rd.add_argument("name"); rd.add_argument("mode", choices=["opengl", "directx"]); rd.set_defaults(f=cmd_render)
+    lc = s.add_parser("launcher"); lc.add_argument("name", nargs="?", default=""); lc.add_argument("--all", action="store_true"); lc.add_argument("--force", action="store_true")
+    lc.add_argument("--off", action="store_true"); lc.add_argument("--guard", action="store_true"); lc.add_argument("--size", type=int, default=None); lc.set_defaults(f=cmd_launcher)
+    # launcher còn làm cùng lượt: 🔒 share_lock — tách máy khỏi ổ chung của giả lập (mỗi máy chỉ thấy dữ liệu của mình)
+    bsn = s.add_parser("brandscan"); bsn.add_argument("--quiet", action="store_true"); bsn.set_defaults(f=cmd_brandscan)
     gb = s.add_parser("gfxboot"); gb.add_argument("name", nargs="?", default=""); gb.add_argument("--xem", action="store_true"); gb.set_defaults(f=cmd_gfxboot)
     wp = s.add_parser("wallpaper"); wp.add_argument("name", nargs="?", default=""); wp.add_argument("--all", action="store_true"); wp.add_argument("--force", action="store_true"); wp.set_defaults(f=cmd_wallpaper)
     tp = s.add_parser("template"); tp.add_argument("name", nargs="?", default=""); tp.add_argument("--apply", action="store_true"); tp.set_defaults(f=cmd_template)

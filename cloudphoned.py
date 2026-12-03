@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120302 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -1527,7 +1527,7 @@ def _bg_apps():
 # KHÁCH NHẤT — mọi máy chủ đọc cùng bảng nên cùng chọn 1 máy) tự cài (hỏi GitHub 15 phút / lần). Chạy ổn đủ thời gian chờ → các máy chủ
 # khác tự theo như trên. Bản thử hỏng (2 lần) → dừng ở đó, báo Telegram, các máy chủ khác KHÔNG cài bản đó.
 # Tắt cho mọi máy chủ: web admin (settings.data.node_update.auto = false) · tắt riêng máy chủ này: TU_CAP_NHAT=0 trong cloudphone.conf.
-CPD_VER = "03/12a"
+CPD_VER = "03/12b"
 SW_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 SW_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SW_TRIES_F = os.path.join(HOME, "logs", "cap-nhat-tu-dong.json")
@@ -1576,7 +1576,98 @@ def sw_info():
     st = sw_state(); last = st.get("last") if isinstance(st.get("last"), dict) else None
     tu, iv = sw_tune(st)
     return {"ver": st.get("ver"), "at": st.get("at"), "upd": bool(st.get("upd")), "ok": bool(st.get("ok")), "auto": bool(st.get("auto")),
-            "run": sw_running(st), "last": last, "cpd": CPD_VER, "follow": FOLLOW_ON, "first": True, "win": WIN, "tune": tu, "inv": iv}
+            "run": sw_running(st), "last": last, "cpd": CPD_VER, "follow": FOLLOW_ON, "first": True, "win": WIN, "tune": tu, "inv": iv,
+            "home": home_info(), "brand": brand_info()}
+
+# 03/12b · 🏠 CLOUDBLUE HOME (màn hình chính riêng trong máy khách) + 🔒 tách ổ chung của giả lập + 🔎 quét nhãn giả lập:
+#   công tắc web admin settings.data.launcher_on:
+#     true     → MỌI máy: ghi C:\blue\launcher.on ("*", phonectl làm lúc máy bật) + ~2 phút / lần "phonectl launcher --all --guard"
+#                (máy chưa có / khách gỡ / khách đổi lại màn hình chính cũ → cài + đặt lại; máy còn gắn ổ chung → tách)
+#     "admin"  → THỬ TRƯỚC: chỉ các máy của tài khoản admin nằm trên máy chủ này (launcher.on ghi tên các máy đó)
+#     "remove" → gỡ khỏi mọi máy, trả màn hình chính gốc · còn lại → không đụng.
+#   LAUNCHER=1 / 0 trong cloudphone.conf thắng công tắc web (máy chủ luôn dùng / không dùng).
+#   brandscan (chỉ đọc thông tin hệ thống): chạy 1 lần cho mỗi bản phonectl, kết quả báo lên metrics.sw.brand trong 3 ngày rồi tự thôi báo.
+LCH_FLAG = os.path.join(HOME, "launcher.on"); BRAND_F = os.path.join(HOME, "logs", "brand-scan.json"); HOME_ST_F = os.path.join(HOME, "logs", "home-status.json")
+_lch = {"mode": None, "scan": 0.0, "names": None}
+def launcher_mode(site):
+    """Hàm thuần (bộ thử gọi thẳng): settings.data → "on" | "admin" | "remove" | "" (không đụng)."""
+    v = (site or {}).get("launcher_on")
+    return "on" if v is True else v if v in ("admin", "remove") else ""
+def _home_names():
+    """Chế độ thử: tên máy ảo (đang hoạt động, nằm trên máy chủ này) của các tài khoản admin — tối đa 20 máy."""
+    ads = {r.get("id") for r in (sb("GET", "profiles?role=eq.admin&select=id") or [])}
+    rows = sb("GET", f"cloud_phones?node=eq.{urllib.parse.quote(NODE_ID, safe='')}&status=eq.active&select=container,user_id") or []
+    return sorted({r["container"] for r in rows if r.get("container") and r.get("user_id") in ads and re.fullmatch(r"[\w.-]{1,64}", r["container"])})[:20]
+def _home_flag(want):
+    """want: None = không có file · "*" = mọi máy · [tên…] = chỉ các máy đó."""
+    txt = None if want is None else want if isinstance(want, str) else "\n".join(want)
+    try:
+        try:
+            with open(LCH_FLAG, encoding="utf-8") as h: cur = h.read()
+        except OSError: cur = None
+        if txt is None:
+            if cur is not None: os.remove(LCH_FLAG)
+        elif cur != txt:
+            with open(LCH_FLAG + ".new", "w", encoding="utf-8") as h: h.write(txt)
+            os.replace(LCH_FLAG + ".new", LCH_FLAG)
+    except OSError as e: print("lỗi ghi công tắc CloudBlue Home:", e)
+def _home_run(args):
+    try:
+        r = subprocess.run(["python3", PHONECTL, "launcher"] + args, capture_output=True, text=True, timeout=1500)
+        for ln in ((r.stdout or "") + (r.stderr or "")).splitlines():
+            if ln.strip().startswith(("🏠", "🔒", "⚠", "LAUNCHER_KQ")) or "CloudBlue Home" in ln: print("[home]", ln.strip())
+    except Exception as e: print("lỗi canh CloudBlue Home:", e)
+def _bg_home():
+    conf = str(CFG.get("LAUNCHER", "") or "").strip()
+    try: mode = launcher_mode((sb("GET", "settings?id=eq.1&select=data") or [{}])[0].get("data") or {})
+    except Exception as e: print("lỗi đọc công tắc CloudBlue Home:", e); mode = _lch["mode"] or ""
+    if mode != _lch["mode"]:
+        if _lch["mode"] is not None or mode:
+            print("🏠 CloudBlue Home: " + {"on": "BẬT cho MỌI máy — máy đang chạy được cài ngay, máy bật sau tự cài, khách đổi / gỡ thì tự đặt lại; tách ổ chung của giả lập",
+                                          "admin": "THỬ trên máy của tài khoản admin", "remove": "GỠ — trả màn hình chính gốc cho mọi máy"}.get(mode, "thôi canh (máy đã cài giữ nguyên)"))
+        _lch["mode"] = mode
+    names = None
+    if mode == "admin" and conf not in ("0", "1"):
+        try: names = _home_names()
+        except Exception as e: print("lỗi đọc máy của admin:", e); names = _lch["names"] or []
+        _lch["names"] = names
+    _home_flag("*" if mode == "on" else names if mode == "admin" and names else None)
+    if conf == "0": pass
+    elif conf == "1" or mode == "on": _home_run(["--all", "--guard"])
+    elif mode == "admin":
+        for nm in names or []: _home_run([nm, "--guard"])
+    elif mode == "remove": _home_run(["--all", "--off", "--guard"])
+    if time.time() - _lch["scan"] > 21600:                      # 6 giờ hỏi lại 1 lần: chưa có kết quả của bản phonectl này → quét
+        _lch["scan"] = time.time()
+        try:
+            try:
+                with open(BRAND_F, encoding="utf-8") as h: old = json.load(h)
+            except (OSError, ValueError): old = {}
+            with open(PHONECTL, encoding="utf-8") as h: m = re.search(r'^PCTL_SUB = "([^"]+)"', h.read(), re.M)
+            if m and (old.get("pctl") != m.group(1) or not old.get("scans")):
+                r = subprocess.run(["python3", PHONECTL, "brandscan", "--quiet"], capture_output=True, text=True, timeout=600)
+                print("[quét nhãn]", ((r.stdout or "").strip().splitlines() or ["(không có kết quả)"])[-1])
+        except Exception as e: print("lỗi quét nhãn:", e)
+def home_info(now=None):
+    """Tình trạng CloudBlue Home + tách ổ chung cho web admin (metrics.sw.home): chế độ + kết quả lượt canh gần nhất (≤ 15 phút)."""
+    d = {"mode": _lch["mode"] or ""}
+    try:
+        with open(HOME_ST_F, encoding="utf-8") as h: j = json.load(h)
+        if (now or time.time()) - float(j.get("at", 0)) < 900:
+            d.update({k: j.get(k) for k in ("at", "all", "n", "ok", "ver", "sh_ok", "sh_bad", "skip")})
+    except Exception: pass
+    return d
+def brand_info(now=None):
+    """Kết quả brandscan cho web admin (metrics.sw.brand) — chỉ báo trong 3 ngày sau khi quét, cắt gọn ≤ ~9 KB."""
+    try:
+        with open(BRAND_F, encoding="utf-8") as h: j = json.load(h)
+        if (now or time.time()) - float(j.get("at", 0)) > 259200: return None
+        sc = [{k: str(v)[:900] for k, v in (x or {}).items() if v} for x in (j.get("scans") or [])[:3]]
+        while len(json.dumps(sc, ensure_ascii=False)) > 9000 and any(len(v) > 200 for x in sc for v in x.values()):
+            sc = [{k: v[:max(200, len(v) * 2 // 3)] for k, v in x.items()} for x in sc]
+        return {"at": int(j.get("at", 0)), "scans": sc}
+    except Exception:
+        return None
 
 def follow_conf(site=None):
     """(đang bật tự theo?, số phút bản mới phải chạy ổn) — web admin đặt ở settings.data.node_update; chưa đặt: bật, 20 phút."""
@@ -3298,7 +3389,7 @@ def _mv_loop():
 if __name__ == "__main__":
     try: sys.stdout.reconfigure(line_buffering=True)   # in log ngay để xem bằng journalctl
     except Exception: pass
-    print(f"cloudphoned bản 03/12a chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
+    print(f"cloudphoned bản 03/12b chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
           + (f" Đổi Android gặp máy chủ đầy → giữ đơn chờ chỗ trống tối đa {SW_WAIT_MIN:g} phút." if SW_WAIT_MIN > 0 else "")
           + " Khách đổi máy chủ (SQL v67) → máy mới không tạo lại ở máy chủ cũ."
           + (f" Đơn mới / đổi Android → máy chủ trống nhất nhận (nhường {PREFER_S:g} giây)." if PREFER_S > 0 else ""))
@@ -3392,6 +3483,8 @@ if __name__ == "__main__":
             bg_job("follow", _bg_follow)
         if WIN and RELAY_AUTO and (n == 12 or n % 120 == 72):   # 30/11a · ~3 phút sau khi bật rồi ~30 phút / lần: VPS trung chuyển (vnrelay.py)
             bg_job("relay", _bg_relay)
+        if WIN and n % 8 == 5:              # 03/12b · ~2 phút: 🏠 CloudBlue Home (công tắc web, canh khách đổi / gỡ) + 🔎 quét nhãn giả lập
+            bg_job("home", _bg_home)
         if n % 20 == 9:                     # 28/11f · ~5 phút: 🧹 tự dọn máy kẹt (SQL v71) + 💤 máy không mở N ngày + 🕒 đồng hồ lệch
             bg_job("clean", _bg_clean)
         alive_mark()                        # 28/11f: mốc "máy chủ còn chạy" (máy chủ tắt bao lâu thì không tính vào thời gian máy không dùng)
