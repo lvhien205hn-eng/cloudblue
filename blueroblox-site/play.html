@@ -74,6 +74,55 @@ h1{font-size:26px;line-height:1.2;margin:0 0 6px;letter-spacing:-.5px}
 .ph .go{grid-column:2;grid-row:1/span 3}
 .empty{color:var(--muted);text-align:center;padding:28px 12px}
 .foot{margin-top:22px;color:var(--muted);font-size:13px;text-align:center}
+/* ---------- v17: Lưới "Tất cả máy" xem trực tiếp chất lượng thấp (không kích người khác) ---------- */
+#v-list .wrap{max-width:960px}
+body.preview #cv{pointer-events:none}
+body.preview .ovl{background:#02040c}
+body.preview #mc-bar,body.preview #stats,body.preview #netw{display:none!important}
+body.tile #mc-bar{transform:scale(.82);transform-origin:top center;padding:3px 7px;font-size:11px}
+.wbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 14px}
+.wbar .wtt{flex:1;min-width:190px;line-height:1.3}
+.wbar .wtt h2{margin:0;font-size:18px;font-weight:800;letter-spacing:-.01em}
+.wbar .wtt small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.wbar .wacts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.wpill{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line2);border-radius:999px;background:rgba(143,208,255,.08);color:var(--fg);font-size:12.5px;font-weight:700;padding:7px 12px;min-height:34px;white-space:nowrap}
+.wpill:hover{border-color:var(--sky);background:rgba(143,208,255,.15)}
+.wpill.ok{border-color:rgba(60,224,176,.55);background:rgba(60,224,176,.14);color:var(--ok)}
+.wpill.on{border-color:var(--sky);background:rgba(46,115,255,.22);color:#fff}
+.wsec{font-size:14px;font-weight:700;color:var(--fg);margin:14px 0 8px;display:flex;align-items:center;gap:6px}
+.wgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.wgrid.pc{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (min-width:640px){.wgrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.wgrid.pc{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:900px){.wgrid{grid-template-columns:repeat(5,minmax(0,1fr))}.wgrid.pc{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.wtile{display:flex;flex-direction:column;gap:4px;min-width:0}
+.wbox{position:relative;aspect-ratio:9/16;border-radius:12px;overflow:hidden;background:#02040c;border:1.5px solid rgba(60,224,176,.42);cursor:pointer;transition:transform .14s,border-color .14s}
+.wbox.pc{aspect-ratio:16/9}
+.wbox.off{border-color:rgba(255,93,108,.35);cursor:default}
+.wbox:not(.off):hover{border-color:var(--sky);transform:translateY(-1px)}
+.wbox iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;pointer-events:none;background:#02040c}
+.wcov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;text-align:center;background:linear-gradient(180deg,#050a18,#02040c);transition:opacity .25s}
+.wbox.live .wcov{opacity:0;pointer-events:none}
+.wcov .wic{font-size:22px;line-height:1}
+.wcov .wst{font-size:11.5px;font-weight:700;color:var(--ok)}
+.wcov .wst.bad{color:var(--bad)}
+.wcov .wst.wait{color:var(--warn)}
+.wcov .whint{font-size:10.5px;color:var(--muted);line-height:1.25}
+.wdot{position:absolute;top:5px;right:7px;z-index:3;font-size:10px;line-height:1;color:var(--ok);text-shadow:0 1px 3px #000}
+.wdot.bad{color:var(--bad)}
+.wdot.wait{color:var(--warn)}
+.whit{position:absolute;inset:0;z-index:4;background:transparent}
+.wnm{font-size:12.5px;font-weight:700;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.25}
+.wexp{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.25}
+.wexp.soon{color:var(--warn)}
+.msheet .sec{margin:14px 0 7px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.msheet .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.msheet .seg.pc{grid-template-columns:repeat(5,1fr)}
+.msheet .seg button{border:1px solid var(--line2);border-radius:10px;background:#0a1230;color:var(--muted);font-size:12.5px;font-weight:600;padding:9px 4px;min-height:38px}
+.msheet .seg button.on{border-color:var(--sky);background:rgba(46,115,255,.22);color:#fff}
+.msheet .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+.msheet .grid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);border-radius:12px;background:#0a1230;color:var(--fg);font-size:11.5px;padding:10px 4px;min-height:74px;text-align:center;line-height:1.2}
+.msheet .grid button:active{border-color:var(--sky);background:rgba(46,115,255,.16)}
+
 
 /* ---------- màn điều khiển ---------- */
 body[data-view="v-play"]{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none;background:#000;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -296,8 +345,7 @@ body.pcm #menu [data-a="store"], body.pcm #menu [data-a="root"], body.pcm #menu 
 /* 28/11 · SQL v70: 📱 máy THẬT (BlueReal) — không có Root / Proxy riêng / kho app / khởi động lại / cửa sổ tab (các nút này dùng phần giả lập) */
 body.realm #menu [data-a="store"], body.realm #menu [data-a="root"], body.realm #menu [data-a="proxy"], body.realm #menu [data-a="reboot"], body.realm #menu [data-a^="win"],
 body.realm #menu [data-a="rotate"], body.realm .bar [data-a="winmini"], body.realm #win-sec, body.realm #win-d, body.realm #win-grid{display:none!important}   /* xoay: máy thật tự xoay theo app */
-body.pcm #win-sec, body.pcm #win-d, body.pcm #win-grid, body.pcm .bar [data-a="winmini"]{display:none!important}
-body.pcm #dpi-sec, body.pcm #dpi-d, body.pcm #dpi-grid, body.realm #dpi-sec, body.realm #dpi-d, body.realm #dpi-grid{display:none!important}   /* web-3.20 📐 cỡ hiển thị (DPI): chỉ Cloud Phone */   /* 23/11 🗗 tab cửa sổ nhỏ: chỉ Cloud Phone */
+body.pcm #win-sec, body.pcm #win-d, body.pcm #win-grid, body.pcm .bar [data-a="winmini"]{display:none!important}   /* 23/11 🗗 tab cửa sổ nhỏ: chỉ Cloud Phone */
 body.pcm #cv{cursor:default}
 /* web-2.2 (21.11k): máy PC — thêm mức Siêu nét + tự chọn khung hình/giây · Nhiều máy PC cùng lúc */
 body:not(.pcm) .pc-only{display:none!important}
@@ -462,6 +510,7 @@ body.pcpad #pc-cur{display:block}
     <button type="button" data-m="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/></svg></button>
     <button type="button" data-m="recents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg></button>
     <button type="button" data-m="type"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M7 14h10"/></svg></button>
+    <button type="button" data-m="macro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 3L5.5 13.5h5.5L10 21l8.5-10.5H13z"/></svg></button>
     <button type="button" data-m="more"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button>
   </nav>
 </section>
@@ -516,13 +565,6 @@ body.pcpad #pc-cur{display:block}
       <button type="button" data-a="winshrink"><i data-ic="winshrink"></i>Cửa sổ nhỏ hơn</button>
       <button type="button" data-a="winwide"><i data-ic="winwide"></i>Màn ngang rộng</button>
       <button type="button" data-a="winnarrow"><i data-ic="winnarrow"></i>Màn dọc như cũ</button>
-    </div>
-    <div class="sec" id="dpi-sec">Cỡ hiển thị của máy (DPI)</div>
-    <small class="pcin-d" id="dpi-d">Chữ và biểu tượng của CẢ máy to hơn / nhỏ hơn (như chỉnh DPI). App đang mở sẽ tự vẽ lại, game có thể tải lại.</small>
-    <div class="grid" id="dpi-grid">
-      <button type="button" data-a="dpibig"><i data-ic="wingrow"></i>Hiển thị to hơn</button>
-      <button type="button" data-a="dpismall"><i data-ic="winshrink"></i>Hiển thị nhỏ hơn</button>
-      <button type="button" data-a="dpireset"><i data-ic="winnarrow"></i>Cỡ mặc định</button>
     </div>
     <div class="sec">Công cụ</div>
     <div class="grid">
@@ -703,6 +745,7 @@ const PCM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.te
    ?tile=1  → 1 ô trong lưới: chỉ còn màn máy; nói chuyện với trang cha qua postMessage — chỉ nhận tin của ĐÚNG trang cha, cùng nguồn gốc
               (web đã cấm trang khác nhúng trang này: X-Frame-Options SAMEORIGIN). */
 const TILE = Q.get("tile") === "1" && window.parent !== window;
+const PREVIEW = TILE && Q.get("preview") === "1";                                           // v17: ô xem trước chất lượng thấp — chỉ xem, KHÔNG kích người đang điều khiển
 const MULTI = !TILE && (Q.get("multi") === "1" || Q.get("multi") === "pc");      // web-2.2: ?multi=pc → nhiều MÁY PC (VPS GPU) cùng lúc
 const T_MAXH = TILE ? Math.max(0, Math.min(1920, parseInt(Q.get("mh"), 10) || 0)) : 0;      // ô nhỏ (lưới ≥ 5 máy): cạnh dài hình ≤ 640
 const Q_MAXH = TILE ? 0 : Math.max(0, Math.min(1920, parseInt(Q.get("mh"), 10) || 0));     // web-2.5: ?mh=800 (không phải ô) → xin hình cạnh dài ≤ 800 (đo / máy yếu)
@@ -710,6 +753,7 @@ const Q_CBV = TILE ? "" : ({ "1": "1", "0": "0" })[Q.get("cbv") || ""] || "";   
 const T_FPS = TILE ? Math.max(10, Math.min(30, parseInt(Q.get("tf"), 10) || 30)) : 0;
 const T_KBPS = TILE ? Math.max(0, Math.min(3000, parseInt(Q.get("tk"), 10) || 0)) : 0;
 if (TILE) document.body.classList.add("tile");
+if (PREVIEW) document.body.classList.add("preview");
 const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const STANDALONE = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
 // WebKit = MỌI trình duyệt trên iPhone/iPad (kể cả Chrome iOS) + Safari trên Mac
@@ -783,6 +827,7 @@ async function session() {
 function view(v) {
   for (const id of ["v-login", "v-list", "v-play", "v-multi"]) $(id).hidden = id !== v;
   if (v !== "v-multi" && document.body.dataset.view === "v-multi") muStop();      // web-1.8: rời màn Nhiều máy → đóng các ô
+  if (v !== "v-list" && document.body.dataset.view === "v-list") wallStop();        // v17: rời màn Tất cả máy → tắt các ô xem trước
   document.body.dataset.view = v;
   if (v !== "v-play") { $("menu").hidden = true; $("dlg").hidden = true; }
   if (v === "v-play" || v === "v-multi" || isRot()) fitApp();                                // 17/11f: rời màn điều khiển → bỏ xoay ngang
@@ -819,6 +864,143 @@ $("lf").addEventListener("submit", async e => {
 const ST = { active: ["Đang chạy", "ok"], pending: ["Đang tạo máy…", "wait"], creating: ["Đang tạo máy…", "wait"], expired: ["Đã hết hạn — gia hạn trên web", "bad"],
              error: ["Máy lỗi — liên hệ hỗ trợ", "bad"], cancelling: ["Đang huỷ", "bad"] };
 const fmtT = s => { try { return new Date(s).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" }); } catch { return ""; } };
+const WALL = { rows: [], vps: [], obs: null, mode: lsGet("cb_list_mode") || "grid", frames: new Map() };
+function wallLeft(iso) {
+  if (!iso) return ["", false];
+  const ms = new Date(iso).getTime() - Date.now();
+  if (!Number.isFinite(ms)) return ["", false];
+  if (ms <= 0) return [L("Đã hết hạn", "Expired"), true];
+  const m = Math.floor(ms / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  const txt = d > 0 ? L(`Còn ${d} ngày ${h % 24} g`, `${d}d ${h % 24}h left`) : h > 0 ? L(`Còn ${h} giờ ${m % 60} p`, `${h}h ${m % 60}m left`) : L(`Còn ${Math.max(1, m)} phút`, `${Math.max(1, m)}m left`);
+  return [txt, ms < 86400000];
+}
+function wallStop() {
+  if (WALL.obs) { try { WALL.obs.disconnect(); } catch {} WALL.obs = null; }
+  for (const fr of WALL.frames.values()) { try { fr.src = "about:blank"; fr.remove(); } catch {} }
+  WALL.frames.clear();
+}
+function wallAttach(box) {
+  const id = box.dataset.wid, kind = box.dataset.wkind || "";
+  if (!id || WALL.frames.has(id) || box.dataset.noprev === "1") return;
+  const qs = new URLSearchParams(Object.assign(kind === "pc" ? { pc: id } : { id }, { tile: "1", preview: "1", mh: "360" }));
+  const fr = document.createElement("iframe");
+  fr.title = box.dataset.wname || "Preview";
+  fr.src = location.pathname + "?" + qs;
+  box.insertBefore(fr, box.firstChild);
+  WALL.frames.set(id, fr);
+}
+function wallDetach(box) {
+  const id = box.dataset.wid;
+  const fr = WALL.frames.get(id);
+  if (fr) { try { fr.src = "about:blank"; fr.remove(); } catch {} WALL.frames.delete(id); box.classList.remove("live"); }
+}
+function wallRender() {
+  wallStop();
+  const box = $("list"), rows = WALL.rows, vps = WALL.vps;
+  const total = rows.length + vps.length;
+  if (!total) { box.innerHTML = '<div class="card empty">Bạn chưa có máy nào.<br><a class="btn" href="/" style="margin-top:14px">Thuê máy trên cloudblue.vn</a></div>'; return; }
+  const canPhone = p => p.status === "active" && !(p.locked && (!p.locked_until || new Date(p.locked_until) > new Date()));
+  const canPc = x => x && x.state === "active" && x.pc && UUID.test(x.pc.id) && x.pc.online && x.pc.remote !== false && !x.pc.lock;
+  const runPhones = rows.filter(canPhone).length, runVps = vps.filter(canPc).length, runAll = runPhones + runVps;
+  const paused = rows.filter(p => p.status === "expired").length;
+  const isGrid = WALL.mode !== "list";
+  const topHtml = `<div class="wbar" data-noi18n>
+    <div class="wtt">
+      <h2>${esc(L("Tất cả máy (" + total + ")", "All machines (" + total + ")"))}</h2>
+      <small>● ${runAll} ${esc(L("đang chạy", "running"))}${paused ? " · ⏸ " + paused + " " + esc(L("tạm dừng", "paused")) : ""} · ${esc(isGrid ? L("xem trực tiếp chất lượng thấp (không kích người khác) · bấm ô: điều khiển", "low-res live preview (won't kick others) · tap to control") : L("bấm Mở máy để điều khiển", "tap Open to control"))}</small>
+    </div>
+    <div class="wacts">
+      ${runPhones >= 2 ? `<button type="button" class="wpill ok" id="mu-open">🎮 ${esc(L("Điều khiển", "Control"))}</button>` : ""}
+      ${runVps >= 2 ? `<button type="button" class="wpill ok" id="mu-open-pc">🖥 ${esc(L("Nhiều VPS", "Multi VPS"))}</button>` : ""}
+      <button type="button" class="wpill${isGrid ? " on" : ""}" id="w-mode">${isGrid ? "☰ " + esc(L("Danh sách", "List")) : "▦ " + esc(L("Xem lưới trực tiếp", "Live grid"))}</button>
+      <button type="button" class="wpill" id="w-ref" title="${esc(L("Làm mới", "Refresh"))}">↻</button>
+    </div>
+  </div>`;
+  if (!isGrid) {
+    let body = topHtml;
+    if (runPhones >= 2)
+      body += `<button type="button" class="mrow" id="mu-open2" data-noi18n><i>🎮</i><span><b>${esc(L("Điều khiển nhiều máy cùng lúc", "Control several phones at once"))}</b><small>${esc(L("Chia ô các máy · vuốt qua máy khác · 🔗 đồng bộ thao tác", "Grid of phones · swipe to switch · 🔗 mirror your taps"))}</small></span><u>›</u></button>`;
+    if (vps.length) {
+      body += `<div class="wsec">🖥 VPS GPU (${vps.length})</div>` + vps.map(x => {
+        const pc = x.pc || {}, ok = canPc(x), [lt] = wallLeft(x.until);
+        return `<div class="card ph">
+          <h3>${esc(pc.name || "VPS GPU")}</h3>
+          <div class="meta">${esc(x.os_name || "Windows")}${lt ? " · ⏱ " + esc(lt) : ""}</div>
+          <div class="st ${ok ? "ok" : "wait"}">${esc(ok ? L("Đang chạy", "Running") : L("Chưa sẵn sàng", "Offline"))}</div>
+          <div class="go">${ok ? `<button class="btn" type="button" data-open="${esc(pc.id)}" data-kind="pc">${esc(L("Mở máy", "Open"))}</button>` : ""}</div></div>`;
+      }).join("");
+    }
+    body += rows.map(p => {
+      const locked = p.locked && (!p.locked_until || new Date(p.locked_until) > new Date());
+      const st = locked ? ["Máy đang bị khoá" + (p.lock_reason ? ": " + p.lock_reason : ""), "bad"] : (ST[p.status] || [p.status, "wait"]);
+      const can = p.status === "active" && !locked;
+      return `<div class="card ph">
+        <h3>${esc(p.name || "Máy")}</h3>
+        <div class="meta">Android ${esc(p.android || "9")} · ${esc(p.ram)}GB · ${esc(p.cpu)} nhân${p.expires_at ? " · hết hạn " + esc(fmtT(p.expires_at)) : ""}${p.shared ? " · được chia sẻ" : ""}</div>
+        <div class="st ${st[1]}">${esc(st[0])}</div>
+        <div class="go">${can ? `<button class="btn" type="button" data-open="${esc(p.id)}">Mở máy</button>` : ""}</div></div>`;
+    }).join("");
+    box.innerHTML = body;
+    return;
+  }
+  let body = topHtml;
+  if (vps.length) {
+    if (rows.length) body += `<div class="wsec">🖥 VPS GPU (${vps.length})</div>`;
+    body += `<div class="wgrid pc">` + vps.map(x => {
+      const pc = x.pc || {}, ok = canPc(x), [lt, soon] = wallLeft(x.until);
+      return `<div class="wtile">
+        <div class="wbox pc${ok ? "" : " off"}" ${ok ? `data-wid="${esc(pc.id)}" data-wkind="pc" data-wname="${esc(pc.name || "VPS GPU")}" data-open="${esc(pc.id)}" data-kind="pc"` : ""}>
+          <div class="wcov"><div class="wic">🖥</div><div class="wst ${ok ? "" : "wait"}">● ${esc(ok ? L("Đang chạy", "Running") : L("Chưa sẵn sàng", "Offline"))}</div><div class="whint">${esc(ok ? L("Bấm để điều khiển", "Tap to control") : "")}</div></div>
+          <span class="wdot${ok ? "" : " wait"}">${ok ? "●" : "○"}</span>
+          ${ok ? '<div class="whit"></div>' : ""}
+        </div>
+        <div class="wnm">${esc(pc.name || "VPS GPU")}</div>
+        ${lt ? `<div class="wexp${soon ? " soon" : ""}">⏱ ${esc(lt)}</div>` : ""}
+      </div>`;
+    }).join("") + `</div>`;
+  }
+  if (rows.length) {
+    if (vps.length) body += `<div class="wsec">📱 Cloud Phone (${rows.length})</div>`;
+    body += `<div class="wgrid">` + rows.map(p => {
+      const locked = p.locked && (!p.locked_until || new Date(p.locked_until) > new Date());
+      const st = locked ? [L("Đang bị khoá", "Locked"), "bad"] : (ST[p.status] || [p.status, "wait"]);
+      const ok = p.status === "active" && !locked;
+      const [lt, soon] = wallLeft(p.expires_at);
+      return `<div class="wtile">
+        <div class="wbox${ok ? "" : " off"}" ${ok ? `data-wid="${esc(p.id)}" data-wkind="" data-wname="${esc(p.name || "Máy")}" data-open="${esc(p.id)}"` : ""}>
+          <div class="wcov"><div class="wic">📱</div><div class="wst ${ok ? "" : st[1]}">${ok ? "● " + esc(L("Đang chạy", "Running")) : esc(st[0])}</div><div class="whint">${esc(ok ? L("Bấm để điều khiển", "Tap to control") : "")}</div></div>
+          <span class="wdot${ok ? "" : " " + st[1]}">${ok ? "●" : "○"}</span>
+          ${ok ? '<div class="whit"></div>' : ""}
+        </div>
+        <div class="wnm">${esc(p.name || "Máy")}</div>
+        ${lt ? `<div class="wexp${soon ? " soon" : ""}">⏱ ${esc(lt)}</div>` : ""}
+      </div>`;
+    }).join("") + `</div>`;
+  }
+  box.innerHTML = body;
+  const boxes = [...box.querySelectorAll(".wbox[data-wid]")];
+  if ("IntersectionObserver" in window) {
+    WALL.obs = new IntersectionObserver(ents => {
+      for (const e of ents) {
+        if (e.isIntersecting) wallAttach(e.target);
+        else wallDetach(e.target);
+      }
+    }, { rootMargin: "120px" });
+    boxes.forEach(b => WALL.obs.observe(b));
+  } else {
+    boxes.slice(0, 12).forEach(wallAttach);
+  }
+}
+if (!TILE) {
+  addEventListener("message", ev => {
+    if (ev.origin !== location.origin || document.body.dataset.view !== "v-list") return;
+    const d = ev.data; if (!d || d.cb !== "tile" || !d.id) return;
+    const bx = $("list") && $("list").querySelector(`.wbox[data-wid="${CSS.escape ? CSS.escape(d.id) : d.id}"]`);
+    if (!bx) return;
+    if (d.k === "st" && d.first) bx.classList.add("live");
+    else if (d.k === "noprev") { bx.dataset.noprev = "1"; wallDetach(bx); }
+  });
+}
 async function showList() {
   if (TILE) { stopPlay(); tilePost({ k: "gone" }); return; }                    // web-1.8: đang là 1 ô → trang cha đóng ô này
   stopPlay();
@@ -828,30 +1010,28 @@ async function showList() {
   const box = $("list"); box.innerHTML = '<div class="empty">Đang tải…</div>';
   const s = await session(); if (!s) return showLogin();
   $("who").textContent = s.user && s.user.email ? s.user.email : "";
-  let rows = [];
+  let rows = [], vps = [];
   try {
-    const [own, sh] = await Promise.all([
+    const [own, sh, pcRes] = await Promise.all([
       sb.from("cloud_phones").select("id,name,android,ram,cpu,status,expires_at,locked,locked_until,lock_reason").eq("user_id", s.user.id)
         .in("status", ["active", "pending", "creating", "expired", "error"]).order("created_at", { ascending: false }),
-      sb.rpc("cp_shared_with_me").then(r => r, () => ({}))]);
+      sb.rpc("cp_shared_with_me").then(r => r, () => ({})),
+      sb.rpc("pc_my_vps").then(r => r, () => ({}))]);
     if (own.error) throw own.error;
     rows = (own.data || []).concat(Array.isArray(sh && sh.data) ? sh.data.map(x => Object.assign({}, x, { shared: true })) : []);
+    vps = ((pcRes && pcRes.data && pcRes.data.items) || []).filter(x => x && x.pc && UUID.test(x.pc.id));
   } catch (e) { box.innerHTML = `<div class="empty">${sysDown(e.message || e) ? esc(sysDown(e.message || e)) : `Không tải được danh sách máy (${esc(e.message || e)}).`}<br><button class="btn ghost" type="button" id="re">Thử lại</button></div>`; $("re").onclick = showList; return; }
-  if (!rows.length) { box.innerHTML = '<div class="card empty">Bạn chưa có máy nào.<br><a class="btn" href="/" style="margin-top:14px">Thuê máy trên cloudblue.vn</a></div>'; return; }
-  box.innerHTML = rows.map(p => {
-    const locked = p.locked && (!p.locked_until || new Date(p.locked_until) > new Date());
-    const st = locked ? ["Máy đang bị khoá" + (p.lock_reason ? ": " + p.lock_reason : ""), "bad"] : (ST[p.status] || [p.status, "wait"]);
-    const can = p.status === "active" && !locked;
-    return `<div class="card ph">
-      <h3>${esc(p.name || "Máy")}</h3>
-      <div class="meta">Android ${esc(p.android || "9")} · ${esc(p.ram)}GB · ${esc(p.cpu)} nhân${p.expires_at ? " · hết hạn " + esc(fmtT(p.expires_at)) : ""}${p.shared ? " · được chia sẻ" : ""}</div>
-      <div class="st ${st[1]}">${esc(st[0])}</div>
-      <div class="go">${can ? `<button class="btn" type="button" data-open="${esc(p.id)}">Mở máy</button>` : ""}</div></div>`;
-  }).join("");
-  if (rows.filter(p => p.status === "active" && !(p.locked && (!p.locked_until || new Date(p.locked_until) > new Date()))).length >= 2)      // web-1.8
-    box.insertAdjacentHTML("afterbegin", `<button type="button" class="mrow" id="mu-open" data-noi18n><i>🎮</i><span><b>${esc(L("Điều khiển nhiều máy cùng lúc", "Control several phones at once"))}</b><small>${esc(L("Chia ô các máy · vuốt qua máy khác · 🔗 đồng bộ thao tác", "Grid of phones · swipe to switch · 🔗 mirror your taps"))}</small></span><u>›</u></button>`);
+  WALL.rows = rows; WALL.vps = vps;
+  wallRender();
 }
-$("list").addEventListener("click", e => { if (e.target.closest("#mu-open")) return showMulti(); const b = e.target.closest("[data-open]"); if (b) openPhone(b.dataset.open); });
+$("list").addEventListener("click", e => {
+  if (e.target.closest("#mu-open") || e.target.closest("#mu-open2")) { wallStop(); return showMulti(undefined, ""); }
+  if (e.target.closest("#mu-open-pc")) { wallStop(); return showMulti(undefined, "pc"); }
+  if (e.target.closest("#w-mode")) { WALL.mode = WALL.mode === "list" ? "grid" : "list"; lsSet("cb_list_mode", WALL.mode); return wallRender(); }
+  if (e.target.closest("#w-ref")) return showList();
+  const b = e.target.closest("[data-open]");
+  if (b) { wallStop(); openPhone(b.dataset.open, b.dataset.kind || ""); }
+});
 $("a2hs-x").onclick = () => { $("a2hs").hidden = true; lsSet("cb_a2hs_off", "1"); };
 $("logout").onclick = async () => { try { await sb.auth.signOut(); } catch {} showLogin(); };
 
@@ -880,9 +1060,9 @@ const P = {
 };
 if (TILE) P.q = "eco";                                                // web-1.8: ô trong lưới luôn dùng mức Tiết kiệm (không đụng lựa chọn đã nhớ của khách)
 
-function openPhone(id) {
+function openPhone(id, kind) {
   if (!UUID.test(id)) return showList();
-  P.kind = id === PCM ? "pc" : "";
+  P.kind = (kind === "pc" || id === PCM) ? "pc" : "";
   if (!TEST && !TILE) history.replaceState(null, "", location.pathname + (P.kind === "pc" ? "?pc=" : "?id=") + encodeURIComponent(id));
   pcMode(P.kind === "pc");
   if (P.kind === "pc" && !TILE) { P.q = lsGet("cb_pcq") || "auto"; P.pcf = Math.max(0, Math.min(120, parseInt(lsGet("cb_pcf"), 10) || 0)); }     // web-2.2: máy PC nhớ riêng độ nét + FPS
@@ -892,7 +1072,6 @@ function openPhone(id) {
                      bcT: 0, bcN: 0, bcOk: 0, bcDone: false, decErr: 0, lastErr: "",
                      rounds: 0, noOpen: 0, hangs: 0, silent: 0, helpOn: false, rlAsked: false, lastFail: "", httpOk: null, httpT: 0, epT: 0, epStale: false, epOld: false, ovlHelp: false, waitT: 0,
                      sm: null, fixing: false, lastVid: 0, ovl: [], sst: null });
-  for (const ms of [9000, 30000]) setTimeout(() => { if (P.id === id) homeSync(); }, ms);      // web-3.19: máy vừa mở → báo ngôn ngữ của khách cho màn hình chính CloudBlue
   setQ(P.q, false); layout(); wake();
   P.sw = HAS_WASM && (!HAS_WC || SW_PREF());           // web-1.5: không có WebCodecs / lần trước WebCodecs hỏng trên máy này → giải mã phần mềm
   if (!HAS_WC && !HAS_WASM) return overlay("err", IS_IOS ? "iPhone / iPad này quá cũ để mở máy trên trình duyệt. Vào Cài đặt → Cài đặt chung → Cập nhật phần mềm, hoặc dùng app CloudBlue trên máy tính / Android."
@@ -1115,10 +1294,13 @@ async function connect() {
   }
   if (P.wantRoot && ep.status === "active") { P.wantRoot = false; openRoot(); }
   if (P.wantProxy && ep.status === "active" && P.kind !== "pc") { P.wantProxy = false; openProxy(); }
+  if (P.wantStore && ep.status === "active" && P.kind !== "pc") { P.wantStore = false; openStore(); }
+  if (P.wantApkFile && ep.status === "active" && P.kind !== "pc") { P.wantApkFile = false; setTimeout(() => { try { $("apkf").click(); } catch {} }, 180); }
   if (P.kind !== "pc") $("m-sub").textContent = ep.android ? "Android " + ep.android : "";
   if (ep.status && ep.status !== "active") { P.fatal = true; P.epStale = true; return overlay("err", statusMsg(ep.status) || "Máy chưa chạy.", [["Thử lại", retryNow], ["Về danh sách", toList]]); }
   if (P.kind !== "pc") bluePlay();
   if (!GEO.known) { await GEO.ready; if (!mine()) return; }       // web-3.0: lượt mở đầu tiên chờ tối đa 1,5 giây để biết khách trong / ngoài nước
+  if (PREVIEW && (!ep.stream || !ep.stream.preview)) { P.fatal = true; tilePost({ k: "noprev" }); return overlay("idle", L("Chưa hỗ trợ xem trước", "Preview unavailable"), []); }
   const cands = P.cands = buildCands(ep);
   if (!cands.length) { P.epStale = true; return retryLater("Máy chủ đang bảo trì hoặc tạm offline — tự thử lại…", 8000); }
   // "online" chỉ là nhịp báo của phần nhận đơn; phần phát hình có thể vẫn chạy → cứ thử nối (máy chủ tự báo OFFLINE nếu không giữ máy này)
@@ -1135,7 +1317,7 @@ function linkUp(c, ws, token) {            // 1 đường vừa mở được �
   ws.onmessage = ev => { if (P.ws === ws) onMsg(ev.data); };
   ws.onclose = () => { if (P.ws === ws) linkLost("kết nối bị đóng"); };
   ws.onerror = () => {};
-  sendJSON(T.HELLO, Object.assign({ v: 2, token, ...(P.kind === "pc" ? { pc: P.id } : { phone: P.id }), client: "web", ver: VER, q: P.q, fps: TILE ? T_FPS : (IS_WEBKIT || P.fps30 || P.sw ? 30 : 60), maxh: Math.min(T_MAXH || Q_MAXH || 9999, P.sw ? Math.min(maxH(), SW_MAXH) : maxH()), via: c.k }, Q_CBV ? { cbv: Q_CBV } : {}, P.sw ? { dec: "sw" } : {}, P.kind === "pc" && P.pcf ? { fpsx: P.pcf } : {}, netHint()));   // Safari/iPhone / máy yếu: 30 hình/s
+  sendJSON(T.HELLO, Object.assign({ v: 2, token, ...(P.kind === "pc" ? { pc: P.id } : { phone: P.id }), client: "web", ver: VER, q: PREVIEW ? "eco" : P.q, fps: PREVIEW ? 10 : (TILE ? T_FPS : (IS_WEBKIT || P.fps30 || P.sw ? 30 : 60)), maxh: PREVIEW ? (T_MAXH || 360) : Math.min(T_MAXH || Q_MAXH || 9999, P.sw ? Math.min(maxH(), SW_MAXH) : maxH()), via: c.k }, PREVIEW ? { mode: "preview" } : {}, Q_CBV ? { cbv: Q_CBV } : {}, P.sw ? { dec: "sw" } : {}, P.kind === "pc" && P.pcf ? { fpsx: P.pcf } : {}, netHint()));   // Safari/iPhone / máy yếu: 30 hình/s
   startTimers();
 }
 /* Gợi ý cho máy chủ BẮT ĐẦU NHẸ khi mạng yếu rõ ràng (Chrome / Edge / Android; Safari không có → không gửi gì, máy chủ tự dò như cũ).
@@ -1362,7 +1544,7 @@ function syRelease(src) {                      // tắt đồng bộ / ô kia r�
   });
 }
 function tileReport() {                        // báo trang cha: tên máy · cỡ hình (chia lại lưới khi máy xoay) · tình trạng (chấm màu trên ô)
-  const o = { k: "st", name: P.name || "", vw: P.vw, vh: P.vh, s: $("ovl").hidden ? "ok" : (P.ovlKind || "wait") };
+  const o = { k: "st", name: P.name || "", vw: P.vw, vh: P.vh, first: !!P.first, s: $("ovl").hidden ? "ok" : (P.ovlKind || "wait") };
   const j = JSON.stringify(o); if (j !== SY.last) { SY.last = j; tilePost(o); }
 }
 if (TILE) {
@@ -1378,6 +1560,16 @@ if (TILE) {
     else if (d.k === "type") { if (typeof d.s === "string" && d.s && d.s.length <= 200 && !P.stopped) syDo(() => typeText(d.s)); }      // phím gõ lúc tiêu điểm đang ở trang cha
     else if (d.k === "pause") { if (!P.stopped) { syRelease(null); stopPlay(); P.paused = true; overlay("idle", L("Đang tạm nghỉ", "Paused"), []); } }
     else if (d.k === "resume" || d.k === "retry") { if (P.paused || d.k === "retry") { P.paused = false; P.stopped = false; retryNow(); } }
+    else if (d.k === "quality" && !PREVIEW) { setQ(String(d.q || "auto"), true); }
+    else if (d.k === "stats" && !PREVIEW) { $("stats").hidden = !$("stats").hidden; tick(); }
+    else if (d.k === "rotate" && !PREVIEW) { rotDo(); }
+    else if (d.k === "win" && !PREVIEW && P.kind !== "pc") { winDo(String(d.what || "mini")); }
+    else if (d.k === "apkurl" && !PREVIEW && P.kind !== "pc" && d.url) {
+      api(P.id + "/apk-url", { json: { url: String(d.url) } }).then(r => { if (r && r.job_id) watchJob(r.job_id, "Cài APK"); }).catch(() => {});
+    }
+    else if (d.k === "reboot" && !PREVIEW && P.kind !== "pc") {
+      api(P.id + "/reboot", { json: {} }).then(r => { if (r && r.job_id) watchJob(r.job_id, "Khởi động lại"); }).catch(() => {});
+    }
   });
   cv.addEventListener("pointerdown", () => {                               // khách chạm ô này → bàn phím máy tính gõ vào ô này + trang cha tô viền "đang chọn"
     try { window.focus(); } catch {}
@@ -1399,6 +1591,7 @@ function askKey() { if (Date.now() - P.lastAsk > 1000) { P.lastAsk = Date.now();
 const c01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 const i16 = v => Math.max(-32768, Math.min(32767, v | 0));
 function touch(action, ptr, x, y, _fromMacro) {
+  if (PREVIEW) return;
   const nx = c01(x), ny = c01(y);
   if (!_fromMacro && window._mcIntercept && window._mcIntercept(action, ptr, nx, ny)) return;
   const b = new Uint8Array(6), d = new DataView(b.buffer);
@@ -1407,6 +1600,7 @@ function touch(action, ptr, x, y, _fromMacro) {
   syOut(["t", action, ptr, nx, ny]);
 }
 function keyAct(action, code, meta) {
+  if (PREVIEW) return;
   const b = new Uint8Array(9), d = new DataView(b.buffer);
   b[0] = action; d.setUint32(1, code >>> 0); d.setUint32(5, (meta || 0) >>> 0);
   send(T.KEY, b);
@@ -2018,10 +2212,7 @@ document.addEventListener("click", e => {
     case "back": case "home": case "recents": case "volup": case "voldown": case "power": case "notif": return cmd(a);
     case "rotate": return rotDo();                       // 23/11d: xoay qua máy chủ (máy bỏ qua khoá xoay của Android → cửa sổ phủ ép màn ngang)
     case "kb": return document.activeElement === kb ? kbHide() : kbShow();
-    case "menu": kbHide(); $("menu").hidden = false; homeSync(); return;
-    case "dpibig": return dpiStep(1);                    // web-3.20: cỡ hiển thị của CẢ máy (DPI) to / nhỏ hơn 1 nấc, về mặc định
-    case "dpismall": return dpiStep(-1);
-    case "dpireset": return dpiStep(0);
+    case "menu": kbHide(); $("menu").hidden = false; return;
     case "pcin": kbHide(); $("menu").hidden = false; setTimeout(() => { const x = $("pcin-box"); if (x) x.scrollIntoView({ block: "start", behavior: "smooth" }); }, 60); return;
     case "close": $("menu").hidden = true; return;
     case "list": return toList();
@@ -2147,33 +2338,6 @@ async function watchJob(id, label) {
   }
 }
 /* ---------- 🗗 TAB CỬA SỔ NHỎ (23/11, như Redfinger): app trong máy → cửa sổ nhỏ ngay trên màn máy · sắp xếp · phóng to (cpapi /win) ---------- */
-/* web-3.19 (03/12e) · 🏠 GIAO DIỆN CLOUDBLUE TRONG MÁY: báo ngôn ngữ của khách cho màn hình chính (trang web tiếng Việt → màn chính tiếng Việt,
-   tiếng Anh → tiếng Anh; không kéo màn chính lên, app đang mở không bị gián đoạn) + 2 nút Giao diện to / nhỏ hơn.
-   Máy chủ trả home:false = máy này chưa dùng giao diện CloudBlue (máy cũ) → ẩn 2 nút. Mỗi máy hỏi 1 lần / ngôn ngữ; lỗi (máy chủ chưa có 03/12e) → im lặng. */
-const HOME = { id: "", lang: "", on: false, busy: false };
-async function homeSync() {
-  if (P.kind === "pc" || !P.id || HOME.busy || (HOME.id === P.id && HOME.lang === LANG)) return;
-  HOME.busy = true; const id = P.id, lang = LANG;
-  try { const j = await api(id + "/home", { json: { do: "lang", lang } }); if (P.id === id) { HOME.id = id; HOME.lang = lang; HOME.on = !!(j && j.home); } }
-  catch (e) { if (P.id === id) HOME.on = false; }
-  HOME.busy = false;
-}
-/* web-3.20 (03/12) · 📐 CỠ HIỂN THỊ CỦA MÁY (DPI): to hơn / nhỏ hơn 1 nấc (~12%) / về mặc định — đổi "độ rộng nhỏ nhất" của Android qua /density
-   (có sẵn trên mọi máy chủ, máy cũ lẫn máy mới đều dùng được). dp càng NHỎ → chữ / biểu tượng càng TO. Giới hạn 240–1600 dp như máy chủ. */
-const DPI_STEP = 1.12;
-async function dpiStep(dir) {
-  if (P.kind === "pc" || !P.id) return;
-  toast(dir ? L("Đang đổi cỡ hiển thị…", "Changing the display size…") : L("Đang trả cỡ hiển thị mặc định…", "Restoring the default display size…"), null, 2500);
-  try {
-    if (!dir) { await api(P.id + "/density", { json: { reset: true } }); return toast(L("Đã về cỡ hiển thị mặc định.", "Back to the default display size."), null, 6000); }
-    const c = await api(P.id + "/density", { method: "GET" }), cur = Math.round(+c.sw) || 360;
-    const sw = Math.max(240, Math.min(1600, Math.round(dir > 0 ? cur / DPI_STEP : cur * DPI_STEP)));
-    if (sw === cur) return toast(dir > 0 ? L("Đã ở mức to nhất.", "Already at the biggest size.") : L("Đã ở mức nhỏ nhất.", "Already at the smallest size."), null, 5000);
-    await api(P.id + "/density", { json: { sw } });
-    toast(dir > 0 ? L("Chữ và biểu tượng đã to hơn — bấm lần nữa để to thêm.", "Text and icons are bigger — tap again for more.")
-                  : L("Chữ và biểu tượng đã nhỏ hơn — bấm lần nữa để nhỏ thêm.", "Text and icons are smaller — tap again for more."), null, 6000);
-  } catch (e) { toast(jobT(String(e.message || e)), null, 7000); }
-}
 async function winDo(what) {
   if (P.kind === "pc" || !P.id) return;
   toast(what === "mini" ? L("Đang thu nhỏ tab…", "Minimizing the tab…") : what === "tile" ? L("Đang sắp xếp tab…", "Arranging tabs…")
@@ -2488,7 +2652,7 @@ function muNote(text, btn, fn) {
 function muText() {                            // chữ cố định của màn này (theo ngôn ngữ đang dùng)
   const A = (id, t) => { $(id).title = t; $(id).setAttribute("aria-label", t); };
   A("mu-back", L("Về danh sách máy", "Back to phones")); A("mu-bar", L("Nút gửi cho máy đang chọn", "Buttons for the selected phone")); $("mu-sh-x").textContent = L("Đóng", "Close");
-  const T2 = { back: L("Quay lại", "Back"), home: L("Màn hình chính", "Home"), recents: L("Ứng dụng gần đây", "Recents"), type: L("Gõ chữ vào máy", "Type into phone"), more: L("Thêm", "More") };
+  const T2 = { back: L("Quay lại", "Back"), home: L("Màn hình chính", "Home"), recents: L("Ứng dụng gần đây", "Recents"), type: L("Gõ chữ vào máy", "Type into phone"), macro: L("Tự động click", "Auto click"), more: L("Bảng công cụ", "Tools") };
   $("mu-bar").querySelectorAll("[data-m]").forEach(b => { b.title = T2[b.dataset.m]; b.setAttribute("aria-label", T2[b.dataset.m]); });
 }
 async function showMulti(first, kind) {
@@ -2600,7 +2764,8 @@ function muLayout() {                          // chia cột / hàng sao cho t�
 function muPaint() {
   const lv = muLive(), n = lv.length, on = MU.sync && n > 1, a = lv[MU.act];
   $("mu-title").textContent = n ? L("Nhiều máy (" + n + ")", "Multi-control (" + n + ")") : L("Nhiều máy", "Multi-control");
-  $("mu-sub").textContent = !n ? "" : on ? L("Đồng bộ: thao tác 1 máy → cả " + n + " máy", "Sync: one phone → all " + n)
+  $("mu-sub").textContent = !n ? "" : on ? (MU.one ? L("Full 1 máy (" + (a ? a.name : "") + ") · đang đồng bộ cả " + n + " máy · bấm ▦ xem lưới", "Full (" + (a ? a.name : "") + ") · syncing all " + n + " · tap ▦ for grid")
+    : L("Đồng bộ: thao tác 1 máy → cả " + n + " máy", "Sync: one phone → all " + n))
     : MU.one ? L("Vuốt lên / xuống ở thanh số để qua máy khác", "Swipe the number rail to switch") : L("Đang chọn: ", "Selected: ") + (a ? a.name : "");
   const sp = $("mu-sync"); sp.hidden = n < 2; sp.classList.toggle("on", on); sp.textContent = "🔗 " + (on ? L("Đồng bộ: BẬT", "Sync: ON") : L("Đồng bộ: tắt", "Sync: off"));
   sp.setAttribute("aria-pressed", on ? "true" : "false");
@@ -2638,10 +2803,14 @@ function muOne(on, t) {
 function muGo(i) { const n = muLive().length; if (!n) return; MU.act = ((i % n) + n) % n; muApply(); muPaint(); }
 function muSync(on, quiet) {
   on = !!on && muLive().length > 1; if (on === MU.sync) return;
-  MU.sync = on; muLive().forEach(t => muSend(t, { k: "sync", on })); muApply(); muPaint();
-  if (!quiet) toast(on ? L("Đã BẬT đồng bộ — thao tác 1 máy, mọi máy làm theo.", "Sync ON — all phones follow.") : L("Đã tắt đồng bộ.", "Sync off."));
+  MU.sync = on;
+  if (on && !MU.one) MU.one = true;                                         // v18: bật Đồng bộ → tự phóng full 1 máy đang chọn cho dễ thao tác, vẫn giữ đồng bộ LIVE với tất cả máy còn lại (bấm ▦ để xem lại lưới bất cứ lúc nào)
+  muLive().forEach(t => muSend(t, { k: "sync", on })); muApply(); muPaint(); muLayout();
+  if (!quiet) toast(on ? L("Đã BẬT đồng bộ & phóng to 1 máy — mọi thao tác tự gửi sang cả " + muLive().length + " máy (bấm ▦ để xem lưới).",
+                           "Sync ON & full-screen — every action mirrors to all " + muLive().length + " machines (tap ▦ for grid).")
+                       : L("Đã tắt đồng bộ.", "Sync off."));
 }
-function muAlone(t) { if (t && !t.gone) openPhone(t.id); }                  // mở riêng 1 máy (đủ công cụ) — rời màn Nhiều máy
+function muAlone(t) { if (t && !t.gone) openPhone(t.id, MU.kind === "pc" ? "pc" : ""); }                  // mở riêng 1 máy (đủ công cụ) — rời màn Nhiều máy
 function muCmd(name) {
   const l = muTargets().filter(t => t.st === "ok");
   if (!l.length) return toast(muLive().length ? L("Máy đang kết nối, thử lại sau giây lát.", "Still connecting, try again in a moment.") : L("Chưa có máy nào đang mở.", "No phone is open."));
@@ -2697,16 +2866,90 @@ function muChoose() {
     row.appendChild(ok); box.appendChild(row); upd();
   });
 }
+function muSendTargets(msg, doneTxt) {
+  const l = muTargets().filter(t => t.st === "ok");
+  if (!l.length) return toast(muLive().length ? L("Máy đang kết nối, thử lại sau giây lát.", "Still connecting, try again in a moment.") : L("Chưa có máy nào đang mở.", "No phone is open."));
+  l.forEach(t => muSend(t, msg));
+  if (doneTxt) toast(doneTxt + (l.length > 1 ? " (" + l.length + " " + L("máy", "phones") + ")" : ""));
+}
+function muOpenWith(flag) {
+  const t = muLive()[MU.act]; if (!t || t.gone) return;
+  P[flag] = true;
+  openPhone(t.id, MU.kind === "pc" ? "pc" : "");
+}
+function muApkLink() {
+  muSheet("🔗 " + L("Cài APK từ link", "Install APK from URL"), (box, close) => {
+    const all = MU.sync && muLive().length > 1;
+    box.appendChild(muEl("p", "", all ? L("Đang đồng bộ: cài link APK lên TẤT CẢ máy đang mở.", "Sync is on: installs the APK link on ALL open phones.") : L("Cài link APK lên máy đang chọn.", "Installs the APK link on the selected phone.")));
+    const inp = muEl("input"); inp.type = "url"; inp.placeholder = "https://.../app.apk"; inp.style.cssText = "width:100%;margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--line2);background:#070c22;color:var(--fg);font:inherit";
+    box.appendChild(inp);
+    const row = muEl("div", "row"), ok = muEl("button", "btn", L("Cài ngay", "Install"));
+    ok.onclick = () => {
+      const u = inp.value.trim(); if (!/^https?:\/\//i.test(u)) return toast(L("Nhập link bắt đầu bằng http:// hoặc https://", "Enter a valid http(s):// link."));
+      close(); muSendTargets({ k: "apkurl", url: u }, L("Đã gửi lệnh cài APK", "Sent APK install"));
+    };
+    row.appendChild(ok); box.appendChild(row); setTimeout(() => inp.focus(), 60);
+  });
+}
 function muMore() {
-  muSheet(L("Thêm", "More"), (box, close) => {
-    const all = MU.sync && muLive().length > 1, g = muEl("div", "grid");
-    const it = (ic, label, fn) => { const b = muEl("button"); b.append(ICO[ic] ? icoEl(ic) : muEl("i", "", ic), document.createTextNode(label)); b.onclick = () => { close(); fn(); }; g.appendChild(b); };
-    it("voldown", L("Nhỏ tiếng", "Vol −"), () => muCmd("voldown")); it("volup", L("To tiếng", "Vol +"), () => muCmd("volup"));
-    it("power", L("Nút nguồn", "Power"), () => muCmd("power")); it("notif", L("Thông báo", "Notifications"), () => muCmd("notif"));
-    it("choose", L("Chọn máy", "Choose phones"), muChoose); it("alone", L("Mở riêng máy này", "Open alone"), () => muAlone(muLive()[MU.act]));
-    it("retry", L("Nối lại tất cả", "Reconnect all"), () => muLive().forEach(t => { if (!t.paused) muSend(t, { k: "retry" }); })); it("help", L("Cách dùng", "How to use"), muHelp);
-    box.appendChild(muEl("p", "", all ? L("Đang đồng bộ: 4 nút đầu gửi cho mọi máy.", "Sync is on: the first four go to every phone.") : L("4 nút đầu gửi cho máy đang chọn (ô có viền xanh).", "The first four go to the selected phone (blue border).")));
-    box.appendChild(g);
+  muSheet(L("Bảng công cụ", "Toolkit"), (box, close) => {
+    const isPc = MU.kind === "pc", all = MU.sync && muLive().length > 1;
+    const mkSec = t => box.appendChild(muEl("div", "sec", t));
+    const mkGrid = () => { const g = muEl("div", "grid"); box.appendChild(g); return g; };
+    const addIt = (g, ic, label, fn) => { const b = muEl("button"); b.append(ICO[ic] ? icoEl(ic) : muEl("i", "", ic), document.createTextNode(label)); b.onclick = () => { close(); fn(); }; g.appendChild(b); };
+    box.appendChild(muEl("p", "", all ? L("Đang đồng bộ: lệnh áp dụng cho TẤT CẢ máy đang mở.", "Sync is on: actions apply to ALL open machines.") : L("Áp dụng cho máy đang chọn (ô có viền xanh).", "Applies to the selected machine (blue border).")));
+    mkSec(L("Chất lượng hình", "Video quality"));
+    const seg = muEl("div", "seg" + (isPc ? " pc" : ""));
+    const qs = isPc ? [["auto", L("Tự động", "Auto")], ["eco", L("Tiết kiệm", "Eco")], ["bal", L("Cân bằng", "Balanced")], ["hd", L("Nét", "HD")], ["uhd", L("Siêu nét", "UHD")]]
+                    : [["auto", L("Tự động", "Auto")], ["eco", L("Tiết kiệm", "Eco")], ["bal", L("Cân bằng", "Balanced")], ["hd", L("Nét", "HD")]];
+    const curQ = lsGet(isPc ? "cb_pcq" : "cb_q") || "auto";
+    for (const [qv, ql] of qs) {
+      const qb = muEl("button", qv === curQ ? "on" : "", ql);
+      qb.onclick = () => { lsSet(isPc ? "cb_pcq" : "cb_q", qv); close(); muSendTargets({ k: "quality", q: qv }, L("Chất lượng: ", "Quality: ") + ql); };
+      seg.appendChild(qb);
+    }
+    box.appendChild(seg);
+    mkSec(L("Nút của máy", "Device controls"));
+    const g1 = mkGrid();
+    addIt(g1, "voldown", L("Nhỏ tiếng", "Vol −"), () => muCmd("voldown"));
+    addIt(g1, "volup", L("To tiếng", "Vol +"), () => muCmd("volup"));
+    if (!isPc) addIt(g1, "rotate", L("Xoay màn", "Rotate"), () => muSendTargets({ k: "rotate" }));
+    addIt(g1, "notif", L("Thông báo", "Notifications"), () => muCmd("notif"));
+    addIt(g1, "power", L("Nút nguồn", "Power"), () => muCmd("power"));
+    addIt(g1, "paste", L("Dán chữ", "Paste text"), muType);
+    addIt(g1, "stats", L("Thông số", "Stats"), () => muSendTargets({ k: "stats" }));
+    addIt(g1, "full", L("Toàn màn hình", "Fullscreen"), toggleFull);
+    if (!isPc) {
+      mkSec(L("Tab cửa sổ nhỏ", "Floating windows"));
+      const gW = mkGrid();
+      addIt(gW, "winmini", L("Thu nhỏ tab", "Minimize tab"), () => muSendTargets({ k: "win", what: "mini" }));
+      addIt(gW, "wintile", L("Sắp xếp tab", "Tile tabs"), () => muSendTargets({ k: "win", what: "tile" }));
+      addIt(gW, "winfull", L("Phóng to tab", "Maximize tab"), () => muSendTargets({ k: "win", what: "full" }));
+      addIt(gW, "winrefit", L("Mở lại vừa khung", "Refit window"), () => muSendTargets({ k: "win", what: "refit" }));
+      addIt(gW, "wingrow", L("Cửa sổ to hơn", "Larger"), () => muSendTargets({ k: "win", what: "grow" }));
+      addIt(gW, "winshrink", L("Cửa sổ nhỏ hơn", "Smaller"), () => muSendTargets({ k: "win", what: "shrink" }));
+      addIt(gW, "winwide", L("Màn ngang rộng", "Wide mode"), () => muSendTargets({ k: "win", what: "wide" }));
+      addIt(gW, "winnarrow", L("Màn dọc như cũ", "Portrait mode"), () => muSendTargets({ k: "win", what: "narrow" }));
+    }
+    mkSec(L("Công cụ", "Tools"));
+    const g2 = mkGrid();
+    addIt(g2, "macro", L("Tự động click", "Auto click"), () => MC.open());
+    if (!isPc) {
+      addIt(g2, "apkfile", L("Cài file APK", "Install APK"), () => muOpenWith("wantApkFile"));
+      addIt(g2, "apklink", L("Cài APK từ link", "APK from URL"), muApkLink);
+      addIt(g2, "store", L("Kho app", "App store"), () => muOpenWith("wantStore"));
+      addIt(g2, "root", L("Root", "Root"), () => muOpenWith("wantRoot"));
+      addIt(g2, "proxy", L("Proxy", "Proxy"), () => muOpenWith("wantProxy"));
+      addIt(g2, "reboot", L("Khởi động lại", "Reboot"), () => {
+        if (confirm(L("Khởi động lại máy đang chọn" + (all ? " (tất cả máy đang đồng bộ)" : "") + "?", "Reboot selected machine(s)?")))
+          muSendTargets({ k: "reboot" }, L("Đã gửi lệnh khởi động lại", "Sent reboot"));
+      });
+    }
+    addIt(g2, "list", L("Tất cả máy", "All machines"), showList);
+    addIt(g2, "choose", L("Chọn máy", "Choose phones"), muChoose);
+    addIt(g2, "alone", L("Mở riêng máy này", "Open alone"), () => muAlone(muLive()[MU.act]));
+    addIt(g2, "retry", L("Nối lại tất cả", "Reconnect all"), () => muLive().forEach(t => { if (!t.paused) muSend(t, { k: "retry" }); }));
+    addIt(g2, "help", L("Cách dùng", "How to use"), muHelp);
   });
 }
 $("mu-back").onclick = () => { if (MU.kind === "pc") { muStop(); location.href = "/#pcs-mine"; return; } showList(); };
@@ -2753,7 +2996,7 @@ $("mu-sync").onclick = () => {
 };
 $("mu-bar").addEventListener("click", e => {
   const b = e.target.closest("[data-m]"); if (!b) return; b.blur();
-  const m = b.dataset.m; if (m === "type") muType(); else if (m === "more") muMore(); else muCmd(m);
+  const m = b.dataset.m; if (m === "type") muType(); else if (m === "macro") MC.open(); else if (m === "more") muMore(); else muCmd(m);
 });
 {                                              // thanh số (kiểu 1 máy to): vuốt LÊN = máy kế · XUỐNG = máy trước · bấm số = tới máy đó
   const rl = $("mu-rail"); let y0 = null, moved = false, pid = -1;
@@ -3970,7 +4213,7 @@ function srvEn(s, job, fb) {
 
 /* ===== 16/11c — ENGLISH: lớp dịch giao diện I18X (giống web): từ điển (nguyên câu) · câu ghép (đầu / đuôi) · mẫu (bảng Thông số…) ·
    câu máy chủ. Không khớp → giữ nguyên. Đổi lại Tiếng Việt → trả nguyên chữ cũ. Bỏ qua ô nhập, [data-noi18n]. ===== */
-const I18X = {"App trong máy đi Internet qua proxy của bạn": "Apps on the phone reach the Internet through your proxy", "Proxy mới": "New proxy", "Tự nhận": "Auto", "Dán 1 trong các dạng: IP:Port · IP:Port:User:Pass · User:Pass@IP:Port · socks5://… · http://… — “Tự nhận” tự thử SOCKS5 rồi HTTP.": "Paste one of: IP:Port · IP:Port:User:Pass · User:Pass@IP:Port · socks5://… · http://… — “Auto” tries SOCKS5, then HTTP.", "Proxy chết hoặc sai mật khẩu → máy tự đi mạng thường (không mất mạng), proxy sống lại thì tự dùng lại. Web, app và game kết nối TCP đi qua proxy; gọi video / game dùng UDP vẫn đi mạng máy chủ. Đổi Android là máy mới — nhập lại proxy.": "If the proxy is down or the password is wrong, the phone falls back to the normal network (it never loses Internet) and switches back when the proxy works again. Web, apps and games over TCP go through the proxy; video calls / UDP games still use the server's network. Switching Android creates a new phone — enter the proxy again.", "Tắt proxy": "Turn off", "Áp dụng lại": "Re-apply", "Lưu & bật": "Save", "Proxy mới (IP:Port:User:Pass)": "New proxy (IP:Port:User:Pass)", "Kiểu proxy": "Proxy type", "CloudBlue – Điều khiển máy": "CloudBlue – Phone control", "Đăng nhập để mở máy": "Log in to open your phones", "Dùng cùng tài khoản trên cloudblue.vn.": "Use the same account as on cloudblue.vn.", "Mật khẩu": "Password", "Đăng nhập": "Log in", "Chưa có tài khoản?": "No account yet?", "Đăng ký trên cloudblue.vn": "Sign up on cloudblue.vn", "Đăng xuất": "Log out", "Máy của tôi": "My phones", "Mở CloudBlue như một app: bấm nút": "Use CloudBlue like an app: tap", "Chia sẻ": "Share", "của Safari, chọn": "in Safari, choose", "Thêm vào MH chính": "Add to Home Screen", ". Lần sau bấm biểu tượng là vào thẳng, toàn màn hình.": ". Next time tap the icon to go straight in, full screen.", "Thuê thêm máy · gia hạn · nạp tiền trên cloudblue.vn": "Rent more phones · renew · top up on cloudblue.vn", "Ẩn mẹo": "Hide tip", "Không tải được thư viện đăng nhập — kiểm tra mạng rồi tải lại trang.": "Couldn't load the login library — check your network and reload the page.", "Sai email hoặc mật khẩu.": "Wrong email or password.", "Email chưa xác nhận — mở hộp thư để xác nhận trước.": "Email not confirmed yet — open your inbox to confirm it first.", "Đang chạy": "Running", "Đang tạo máy…": "Creating…", "Đã hết hạn — gia hạn trên web": "Expired — renew on the website", "Máy lỗi — liên hệ hỗ trợ": "Error — contact support", "Đang huỷ": "Cancelling", "Đang tải…": "Loading…", "Thử lại": "Retry", "Bạn chưa có máy nào.": "You don't have any phones yet.", "Thuê máy trên cloudblue.vn": "Rent a phone on cloudblue.vn", "Máy đang bị khoá": "This phone is locked", "Mở máy": "Open phone", "Máy": "Phone", "màn hình đen": "black screen", "iPhone / iPad cần iOS 16.4 trở lên để mở máy trên trình duyệt. Vào Cài đặt → Cài đặt chung → Cập nhật phần mềm.": "iPhone / iPad needs iOS 16.4 or later to open phones in the browser. Go to Settings → General → Software Update.", "Trình duyệt này chưa xem được máy. Hãy dùng Chrome, Edge hoặc Safari bản mới, hoặc tải app trên cloudblue.vn.": "This browser can't show the phone yet. Use an up-to-date Chrome, Edge or Safari, or get the app on cloudblue.vn.", "Màn hình máy": "Phone screen", "Điều khiển": "Controls", "Về danh sách máy": "Back to my phones", "Danh sách máy": "My phones", "Quay lại": "Back", "Màn hình chính": "Home", "Ứng dụng gần đây": "Recent apps", "Bàn phím": "Keyboard", "Thêm": "More", "Gõ chữ vào máy": "Type on the phone", "Về danh sách": "Back to list", "Khởi động lại máy": "Restart phone", "Khởi động lại máy?": "Restart this phone?", "Khởi động lại": "Restart", "Thôi": "Cancel", "Máy tắt rồi bật lại trong 1–3 phút. App đang mở trong máy sẽ bị đóng, dữ liệu giữ nguyên.": "The phone turns off and back on in 1–3 minutes. Open apps will close; your data is kept.", "Mở lại máy": "Reopen phone", "Đang khởi động lại máy… (1–3 phút)": "Restarting the phone… (1–3 minutes)", "Đang khởi động lại máy… (1–3 phút). Bạn có thể đóng trang — máy vẫn tự khởi động, mở lại là vào.": "Restarting the phone… (1–3 minutes). You can close this page — it keeps restarting; open it again to get in.", "Máy đang được tạo, chờ thêm chút…": "The phone is being created, please wait…", "Máy đã hết hạn — gia hạn trên cloudblue.vn rồi mở lại.": "This phone has expired — renew it on cloudblue.vn and reopen.", "Máy đang lỗi — liên hệ hỗ trợ.": "This phone has an error — contact support.", "Máy đang bị huỷ.": "This phone is being cancelled.", "Đang nối lại…": "Reconnecting…", "Đang mở máy…": "Opening phone…", "Máy thử": "Test phone", "Mạng chậm — đang thử lại…": "Slow network — retrying…", "Phiên đăng nhập hết hạn, hãy đăng nhập lại.": "Your session expired, please log in again.", "Không thấy máy này trong tài khoản của bạn.": "This phone isn't in your account.", "Không lấy được thông tin máy — tự thử lại…": "Couldn't get the phone's details — retrying…", "Máy chưa chạy.": "The phone isn't running.", "Máy chủ đang bảo trì hoặc tạm offline — tự thử lại…": "The server is under maintenance or offline — retrying…", "Máy chủ đang tạm offline — tự thử lại…": "The server is offline for now — retrying…", "Mất kết nối — đang nối lại…": "Connection lost — reconnecting…", "Chưa nối được tới máy — vẫn đang tự thử lại…": "Can't reach the phone yet — still retrying…", "Tải lại trang": "Reload page", "iPhone / iPad: tắt Wi-Fi, dùng 4G / 5G rồi mở lại — hoặc mở cloudblue.vn bằng Chrome. Đang bật iCloud Private Relay (Chuyển tiếp bảo mật) thì tắt cho mạng này.": "iPhone / iPad: turn off Wi-Fi and use 4G / 5G, then reopen — or open cloudblue.vn in Chrome. If iCloud Private Relay is on, turn it off for this network.", "Kiểm tra mạng, tắt VPN / proxy (nếu có) rồi thử lại. Vẫn không được: dùng app CloudBlue trên máy tính / Android.": "Check your network, turn off any VPN / proxy and try again. Still not working? Use the CloudBlue app on PC / Android.", "Đang tải lại trang để nối lại…": "Reloading the page to reconnect…", "⏳ Mạng chậm — đang chờ hình…": "⏳ Slow network — waiting for video…", "📶 Mạng yếu — đã giảm nét cho hình mượt": "📶 Weak network — quality lowered to stay smooth", "Chép": "Copy", "Lỗi kết nối.": "Connection error.", "Đang làm mới phiên đăng nhập…": "Refreshing your session…", "Máy đang được mở ở nơi khác (app hoặc trình duyệt khác).": "This phone is open somewhere else (another app or browser).", "Mở lại ở đây": "Open here", "Thiết bị giải mã chưa kịp — đã chuyển sang 30 hình/giây cho mượt.": "Your device couldn't keep up — switched to 30 fps to stay smooth.", "Đóng": "Close", "Chất lượng hình": "Picture quality", "Tự động": "Auto", "Tiết kiệm": "Saver", "Cân bằng": "Balanced", "Nét": "Sharp", "Siêu nét": "Ultra", "Khung hình / giây": "Frame rate", "Mặc định": "Default", "Nút của máy": "Phone buttons", "Nhỏ tiếng": "Volume down", "To tiếng": "Volume up", "Thông báo": "Notifications", "Nút nguồn": "Power", "Dán chữ": "Paste text", "Thông số": "Stats", "Toàn màn hình": "Full screen", "Máy chủ chưa nhận kết nối (đang bật lại phần phát hình hoặc đang bận). Trang tự nối lại, thường dưới 1–2 phút — bạn không cần làm gì. Quá 3 phút: gửi ảnh màn hình này cho hỗ trợ.": "The server isn't accepting connections yet (restarting its streaming service, or busy). This page reconnects by itself, usually within 1–2 minutes — nothing for you to do. Over 3 minutes? Send this screenshot to support.", "Đang kiểm tra vì sao chưa vào được…": "Checking why it can't get in…", "Tự hiện màn ngang": "Auto landscape", "Máy đang ngang (game) → hình tự xoay ngang to hết màn, cầm ngang điện thoại là chơi — khỏi bật xoay màn hình rồi xoay điện thoại mỗi lần vào": "When the phone is in landscape (games), the picture turns sideways to fill your screen — just hold your phone sideways, no need to unlock rotation every time", "⇅ Hình bị ngược? Đảo chiều màn ngang": "⇅ Upside down? Flip landscape", "Máy đang ngang → hình đã xoay ngang cho to hết màn. Cầm ngang điện thoại để chơi · tắt / đảo chiều trong ⋯": "The phone is in landscape → the picture was turned sideways to fill your screen. Hold your phone sideways · turn off / flip in ⋯", "Bật: máy ngang thì hình tự xoay ngang — cầm ngang điện thoại để chơi.": "On: when the phone is in landscape, the picture turns sideways — hold your phone sideways.", "Tắt: hình xoay theo cách bạn cầm điện thoại.": "Off: the picture follows how you hold your phone.", "Đã đảo chiều màn ngang.": "Landscape flipped.", "Công cụ": "Tools", "Cài file APK": "Install APK file", "Cài APK từ link": "Install APK from link", "Đã chép vào bộ nhớ tạm.": "Copied to the clipboard.", "Dán chữ vào máy": "Paste text into the phone", "Dán (hoặc gõ) chữ vào ô dưới, bấm OK — chữ được dán vào ô đang chọn trong máy.": "Paste (or type) text below and tap OK — it goes into the field selected on the phone.", "Dán link tải file .apk (bắt đầu bằng https://). Máy chủ tải về rồi cài vào máy.": "Paste a link to an .apk file (starting with https://). The server downloads and installs it.", "Chữ máy vừa sao chép": "Text copied on the phone", "Giữ tay vào ô dưới → Chọn tất cả → Sao chép.": "Press and hold the box below → Select all → Copy.", "Đã dán vào máy.": "Pasted into the phone.", "Link phải bắt đầu bằng http:// hoặc https://": "The link must start with http:// or https://", "Đang tải và cài app…": "Downloading and installing the app…", "Cài app": "Install app", "Phiên đăng nhập hết hạn.": "Session expired.", "Đang khởi động lại máy…": "Restarting the phone…", "Giữ trang này mở tới khi xong.": "Keep this page open until it's done.", "Đang cài…": "Installing…", "Cài lại": "Reinstall", "Cài": "Install", "✓ Đã cài": "✓ Installed", "Máy chủ chưa cập nhật bản có Kho app — báo admin cập nhật.": "The server doesn't have the app store yet — ask the admin to update.", "MT Manager (bản 2)": "MT Manager (v2)", "Máy đang tắt hoặc mất kết nối — vẫn lưu được, máy bật lên tự áp dụng.": "The phone is off or offline — you can still save; it applies when the phone is on.", "Bấm Lưu để bật root.": "Tap Save to turn root on.", "Bấm Lưu để tắt root.": "Tap Save to turn root off.", "Máy chưa bật root gốc — bấm Lưu: máy tự khởi động lại khoảng 1 phút để bật root, rồi mới cài cho app đã chọn.": "Root isn't enabled on this phone yet — tap Save: the phone restarts for about 1 minute to enable root, then sets it up for the chosen apps.", "Đã bật nhưng chưa chạy — bấm Lưu để chạy lại.": "On but not running — tap Save to start it again.", "Đang tắt — không app nào dùng được lệnh su.": "Off — no app can use su.", "⚠ Máy này đang bật SELinux Enforcing — root theo app có thể chưa dùng được. Báo hỗ trợ nếu app vẫn báo không có su.": "⚠ This phone has SELinux Enforcing on — per-app root may not work yet. Contact support if the app still says there's no su.", "Chưa có app nào do bạn cài. Cài app (vd Termux) rồi mở lại mục này.": "No apps installed by you yet. Install one (e.g. Termux), then reopen this.", "Đang đọc…": "Reading…", "Đang tải danh sách app…": "Loading apps…", "Máy chủ chưa có tính năng này — báo admin cập nhật.": "The server doesn't have this feature yet — ask the admin to update.", "Chưa chọn app nào — bật root nhưng mọi app xin root sẽ bị từ chối. Vẫn lưu?": "No app selected — root will be on but every root request will be denied. Save anyway?", "Đang lưu…": "Saving…", "Lưu": "Save", "Chỉ app được bật mới dùng được lệnh su": "Only enabled apps can use su", "Bật root cho máy này": "Enable root on this phone", "Vừa xin root (chưa được bật)": "Just asked for root (not enabled)", "Ứng dụng trong máy": "Apps on the phone", "Một số game và app (vd Roblox) có thể phát hiện máy đã root. Chỉ bật cho app thật sự cần, như Termux.": "Some games and apps (e.g. Roblox) can detect a rooted phone. Only enable it for apps that really need it, like Termux.", "Tải từ trang chính chủ · cài 1 chạm": "From the official sites · one-tap install", "Huỷ": "Cancel", "Termux lấy từ GitHub chính thức, MT Manager từ mt.cc, ZArchiver từ zdevs.ru. Lần đầu máy chủ tải mất vài chục giây, máy sau cài ngay. Cần root cho Termux / MT Manager → mở 🔓 Root và bật cho app đó.": "Termux comes from its official GitHub, MT Manager from mt.cc, ZArchiver from zdevs.ru. The first download takes the server a few dozen seconds; later phones install instantly. Need root for Termux / MT Manager → open 🔓 Root and turn it on for that app.", "máy chủ bận": "server busy.", "⚠️ Hệ thống đang bảo trì nên tạm thời chưa đăng nhập / tải dữ liệu được. Vui lòng thử lại sau ít phút.": "⚠️ The system is under maintenance, so signing in and loading data are paused. Please try again in a few minutes.", "Xoay": "Rotate", "Kho app": "App store", "Tab cửa sổ nhỏ": "Small tab windows", "Cỡ hiển thị của máy (DPI)": "Display size (DPI)", "Hiển thị to hơn": "Bigger display", "Hiển thị nhỏ hơn": "Smaller display", "Cỡ mặc định": "Default size", "Chữ và biểu tượng của CẢ máy to hơn / nhỏ hơn (như chỉnh DPI). App đang mở sẽ tự vẽ lại, game có thể tải lại.": "Makes text and icons bigger / smaller on the whole phone (like changing DPI). Open apps redraw; games may reload.", "Thu nhỏ tab": "Minimize tab", "Sắp xếp tab": "Arrange tabs", "Phóng to tab": "Maximize tab", "Thu nhỏ tab (giữ: sắp xếp / phóng to)": "Minimize tab (hold: arrange / maximize)", "Mở app rồi bấm Thu nhỏ tab → app thành cửa sổ nhỏ ngay trên màn hình máy, vẫn chạy và bấm được. Game kiểu cũ được mở lại 1 lần để vẽ vừa cửa sổ. Mở tab khác rồi thu nhỏ tiếp. Kéo thanh trên cùng của cửa sổ để dời. Bấm vào 1 cửa sổ rồi bấm Cửa sổ to hơn / nhỏ hơn để đổi cỡ. Màn ngang rộng: màn chính nằm ngang, chữ nhỏ lại, xếp được nhiều tab clone. Hình game chưa vừa cửa sổ (hoặc vừa đổi cỡ cửa sổ): bấm vào cửa sổ đó rồi bấm Mở lại vừa khung (game khởi động lại, vẽ đúng cỡ cửa sổ).": "Open an app, then tap Minimize tab → it becomes a small window right on the phone's screen, still running and tappable. Older games reopen once so they draw at the window's size. Open another tab and minimize it too. Drag a window's top bar to move it. Tap a window, then Bigger / Smaller window to resize it. Wide landscape: the home screen turns landscape, text gets smaller and more clone tabs fit. A game doesn't fit its window (or you just resized it)? Tap that window, then Refit to window (the game restarts and draws at the window's size).", "Cửa sổ to hơn": "Bigger window", "Cửa sổ nhỏ hơn": "Smaller window", "Màn ngang rộng": "Wide landscape", "Màn dọc như cũ": "Normal portrait", "Mở lại vừa khung": "Refit to window", "🛍 Kho app": "🛍 App store", "Đang khởi động lại máy… Cứ đóng trang — máy vẫn tự khởi động.": "Restarting the phone… You can close this page — it keeps restarting.", "Điều khiển điện thoại đám mây CloudBlue ngay trên trình duyệt (iPhone, iPad, Mac, máy tính).": "Control CloudBlue cloud phones right in your browser (iPhone, iPad, Mac, computer).", "Khởi động lại máy? Máy tắt rồi bật lại trong 1–3 phút, app đang mở sẽ bị đóng.": "Restart this phone? It turns off and back on in 1–3 minutes; open apps will close.", "Đã chuyển sang chế độ tương thích cho trình duyệt này — hình vẫn chạy bình thường.": "Switched to compatibility mode for this browser — the picture keeps running normally.", "iPhone / iPad này quá cũ để mở máy trên trình duyệt. Vào Cài đặt → Cài đặt chung → Cập nhật phần mềm, hoặc dùng app CloudBlue trên máy tính / Android.": "This iPhone / iPad is too old to open phones in the browser. Go to Settings → General → Software Update, or use the CloudBlue app on a computer / Android."};
+const I18X = {"App trong máy đi Internet qua proxy của bạn": "Apps on the phone reach the Internet through your proxy", "Proxy mới": "New proxy", "Tự nhận": "Auto", "Dán 1 trong các dạng: IP:Port · IP:Port:User:Pass · User:Pass@IP:Port · socks5://… · http://… — “Tự nhận” tự thử SOCKS5 rồi HTTP.": "Paste one of: IP:Port · IP:Port:User:Pass · User:Pass@IP:Port · socks5://… · http://… — “Auto” tries SOCKS5, then HTTP.", "Proxy chết hoặc sai mật khẩu → máy tự đi mạng thường (không mất mạng), proxy sống lại thì tự dùng lại. Web, app và game kết nối TCP đi qua proxy; gọi video / game dùng UDP vẫn đi mạng máy chủ. Đổi Android là máy mới — nhập lại proxy.": "If the proxy is down or the password is wrong, the phone falls back to the normal network (it never loses Internet) and switches back when the proxy works again. Web, apps and games over TCP go through the proxy; video calls / UDP games still use the server's network. Switching Android creates a new phone — enter the proxy again.", "Tắt proxy": "Turn off", "Áp dụng lại": "Re-apply", "Lưu & bật": "Save", "Proxy mới (IP:Port:User:Pass)": "New proxy (IP:Port:User:Pass)", "Kiểu proxy": "Proxy type", "CloudBlue – Điều khiển máy": "CloudBlue – Phone control", "Đăng nhập để mở máy": "Log in to open your phones", "Dùng cùng tài khoản trên cloudblue.vn.": "Use the same account as on cloudblue.vn.", "Mật khẩu": "Password", "Đăng nhập": "Log in", "Chưa có tài khoản?": "No account yet?", "Đăng ký trên cloudblue.vn": "Sign up on cloudblue.vn", "Đăng xuất": "Log out", "Máy của tôi": "My phones", "Mở CloudBlue như một app: bấm nút": "Use CloudBlue like an app: tap", "Chia sẻ": "Share", "của Safari, chọn": "in Safari, choose", "Thêm vào MH chính": "Add to Home Screen", ". Lần sau bấm biểu tượng là vào thẳng, toàn màn hình.": ". Next time tap the icon to go straight in, full screen.", "Thuê thêm máy · gia hạn · nạp tiền trên cloudblue.vn": "Rent more phones · renew · top up on cloudblue.vn", "Ẩn mẹo": "Hide tip", "Không tải được thư viện đăng nhập — kiểm tra mạng rồi tải lại trang.": "Couldn't load the login library — check your network and reload the page.", "Sai email hoặc mật khẩu.": "Wrong email or password.", "Email chưa xác nhận — mở hộp thư để xác nhận trước.": "Email not confirmed yet — open your inbox to confirm it first.", "Đang chạy": "Running", "Đang tạo máy…": "Creating…", "Đã hết hạn — gia hạn trên web": "Expired — renew on the website", "Máy lỗi — liên hệ hỗ trợ": "Error — contact support", "Đang huỷ": "Cancelling", "Đang tải…": "Loading…", "Thử lại": "Retry", "Bạn chưa có máy nào.": "You don't have any phones yet.", "Thuê máy trên cloudblue.vn": "Rent a phone on cloudblue.vn", "Máy đang bị khoá": "This phone is locked", "Mở máy": "Open phone", "Máy": "Phone", "màn hình đen": "black screen", "iPhone / iPad cần iOS 16.4 trở lên để mở máy trên trình duyệt. Vào Cài đặt → Cài đặt chung → Cập nhật phần mềm.": "iPhone / iPad needs iOS 16.4 or later to open phones in the browser. Go to Settings → General → Software Update.", "Trình duyệt này chưa xem được máy. Hãy dùng Chrome, Edge hoặc Safari bản mới, hoặc tải app trên cloudblue.vn.": "This browser can't show the phone yet. Use an up-to-date Chrome, Edge or Safari, or get the app on cloudblue.vn.", "Màn hình máy": "Phone screen", "Điều khiển": "Controls", "Về danh sách máy": "Back to my phones", "Danh sách máy": "My phones", "Quay lại": "Back", "Màn hình chính": "Home", "Ứng dụng gần đây": "Recent apps", "Bàn phím": "Keyboard", "Thêm": "More", "Gõ chữ vào máy": "Type on the phone", "Về danh sách": "Back to list", "Khởi động lại máy": "Restart phone", "Khởi động lại máy?": "Restart this phone?", "Khởi động lại": "Restart", "Thôi": "Cancel", "Máy tắt rồi bật lại trong 1–3 phút. App đang mở trong máy sẽ bị đóng, dữ liệu giữ nguyên.": "The phone turns off and back on in 1–3 minutes. Open apps will close; your data is kept.", "Mở lại máy": "Reopen phone", "Đang khởi động lại máy… (1–3 phút)": "Restarting the phone… (1–3 minutes)", "Đang khởi động lại máy… (1–3 phút). Bạn có thể đóng trang — máy vẫn tự khởi động, mở lại là vào.": "Restarting the phone… (1–3 minutes). You can close this page — it keeps restarting; open it again to get in.", "Máy đang được tạo, chờ thêm chút…": "The phone is being created, please wait…", "Máy đã hết hạn — gia hạn trên cloudblue.vn rồi mở lại.": "This phone has expired — renew it on cloudblue.vn and reopen.", "Máy đang lỗi — liên hệ hỗ trợ.": "This phone has an error — contact support.", "Máy đang bị huỷ.": "This phone is being cancelled.", "Đang nối lại…": "Reconnecting…", "Đang mở máy…": "Opening phone…", "Máy thử": "Test phone", "Mạng chậm — đang thử lại…": "Slow network — retrying…", "Phiên đăng nhập hết hạn, hãy đăng nhập lại.": "Your session expired, please log in again.", "Không thấy máy này trong tài khoản của bạn.": "This phone isn't in your account.", "Không lấy được thông tin máy — tự thử lại…": "Couldn't get the phone's details — retrying…", "Máy chưa chạy.": "The phone isn't running.", "Máy chủ đang bảo trì hoặc tạm offline — tự thử lại…": "The server is under maintenance or offline — retrying…", "Máy chủ đang tạm offline — tự thử lại…": "The server is offline for now — retrying…", "Mất kết nối — đang nối lại…": "Connection lost — reconnecting…", "Chưa nối được tới máy — vẫn đang tự thử lại…": "Can't reach the phone yet — still retrying…", "Tải lại trang": "Reload page", "iPhone / iPad: tắt Wi-Fi, dùng 4G / 5G rồi mở lại — hoặc mở cloudblue.vn bằng Chrome. Đang bật iCloud Private Relay (Chuyển tiếp bảo mật) thì tắt cho mạng này.": "iPhone / iPad: turn off Wi-Fi and use 4G / 5G, then reopen — or open cloudblue.vn in Chrome. If iCloud Private Relay is on, turn it off for this network.", "Kiểm tra mạng, tắt VPN / proxy (nếu có) rồi thử lại. Vẫn không được: dùng app CloudBlue trên máy tính / Android.": "Check your network, turn off any VPN / proxy and try again. Still not working? Use the CloudBlue app on PC / Android.", "Đang tải lại trang để nối lại…": "Reloading the page to reconnect…", "⏳ Mạng chậm — đang chờ hình…": "⏳ Slow network — waiting for video…", "📶 Mạng yếu — đã giảm nét cho hình mượt": "📶 Weak network — quality lowered to stay smooth", "Chép": "Copy", "Lỗi kết nối.": "Connection error.", "Đang làm mới phiên đăng nhập…": "Refreshing your session…", "Máy đang được mở ở nơi khác (app hoặc trình duyệt khác).": "This phone is open somewhere else (another app or browser).", "Mở lại ở đây": "Open here", "Thiết bị giải mã chưa kịp — đã chuyển sang 30 hình/giây cho mượt.": "Your device couldn't keep up — switched to 30 fps to stay smooth.", "Đóng": "Close", "Chất lượng hình": "Picture quality", "Tự động": "Auto", "Tiết kiệm": "Saver", "Cân bằng": "Balanced", "Nét": "Sharp", "Siêu nét": "Ultra", "Khung hình / giây": "Frame rate", "Mặc định": "Default", "Nút của máy": "Phone buttons", "Nhỏ tiếng": "Volume down", "To tiếng": "Volume up", "Thông báo": "Notifications", "Nút nguồn": "Power", "Dán chữ": "Paste text", "Thông số": "Stats", "Toàn màn hình": "Full screen", "Máy chủ chưa nhận kết nối (đang bật lại phần phát hình hoặc đang bận). Trang tự nối lại, thường dưới 1–2 phút — bạn không cần làm gì. Quá 3 phút: gửi ảnh màn hình này cho hỗ trợ.": "The server isn't accepting connections yet (restarting its streaming service, or busy). This page reconnects by itself, usually within 1–2 minutes — nothing for you to do. Over 3 minutes? Send this screenshot to support.", "Đang kiểm tra vì sao chưa vào được…": "Checking why it can't get in…", "Tự hiện màn ngang": "Auto landscape", "Máy đang ngang (game) → hình tự xoay ngang to hết màn, cầm ngang điện thoại là chơi — khỏi bật xoay màn hình rồi xoay điện thoại mỗi lần vào": "When the phone is in landscape (games), the picture turns sideways to fill your screen — just hold your phone sideways, no need to unlock rotation every time", "⇅ Hình bị ngược? Đảo chiều màn ngang": "⇅ Upside down? Flip landscape", "Máy đang ngang → hình đã xoay ngang cho to hết màn. Cầm ngang điện thoại để chơi · tắt / đảo chiều trong ⋯": "The phone is in landscape → the picture was turned sideways to fill your screen. Hold your phone sideways · turn off / flip in ⋯", "Bật: máy ngang thì hình tự xoay ngang — cầm ngang điện thoại để chơi.": "On: when the phone is in landscape, the picture turns sideways — hold your phone sideways.", "Tắt: hình xoay theo cách bạn cầm điện thoại.": "Off: the picture follows how you hold your phone.", "Đã đảo chiều màn ngang.": "Landscape flipped.", "Công cụ": "Tools", "Cài file APK": "Install APK file", "Cài APK từ link": "Install APK from link", "Đã chép vào bộ nhớ tạm.": "Copied to the clipboard.", "Dán chữ vào máy": "Paste text into the phone", "Dán (hoặc gõ) chữ vào ô dưới, bấm OK — chữ được dán vào ô đang chọn trong máy.": "Paste (or type) text below and tap OK — it goes into the field selected on the phone.", "Dán link tải file .apk (bắt đầu bằng https://). Máy chủ tải về rồi cài vào máy.": "Paste a link to an .apk file (starting with https://). The server downloads and installs it.", "Chữ máy vừa sao chép": "Text copied on the phone", "Giữ tay vào ô dưới → Chọn tất cả → Sao chép.": "Press and hold the box below → Select all → Copy.", "Đã dán vào máy.": "Pasted into the phone.", "Link phải bắt đầu bằng http:// hoặc https://": "The link must start with http:// or https://", "Đang tải và cài app…": "Downloading and installing the app…", "Cài app": "Install app", "Phiên đăng nhập hết hạn.": "Session expired.", "Đang khởi động lại máy…": "Restarting the phone…", "Giữ trang này mở tới khi xong.": "Keep this page open until it's done.", "Đang cài…": "Installing…", "Cài lại": "Reinstall", "Cài": "Install", "✓ Đã cài": "✓ Installed", "Máy chủ chưa cập nhật bản có Kho app — báo admin cập nhật.": "The server doesn't have the app store yet — ask the admin to update.", "MT Manager (bản 2)": "MT Manager (v2)", "Máy đang tắt hoặc mất kết nối — vẫn lưu được, máy bật lên tự áp dụng.": "The phone is off or offline — you can still save; it applies when the phone is on.", "Bấm Lưu để bật root.": "Tap Save to turn root on.", "Bấm Lưu để tắt root.": "Tap Save to turn root off.", "Máy chưa bật root gốc — bấm Lưu: máy tự khởi động lại khoảng 1 phút để bật root, rồi mới cài cho app đã chọn.": "Root isn't enabled on this phone yet — tap Save: the phone restarts for about 1 minute to enable root, then sets it up for the chosen apps.", "Đã bật nhưng chưa chạy — bấm Lưu để chạy lại.": "On but not running — tap Save to start it again.", "Đang tắt — không app nào dùng được lệnh su.": "Off — no app can use su.", "⚠ Máy này đang bật SELinux Enforcing — root theo app có thể chưa dùng được. Báo hỗ trợ nếu app vẫn báo không có su.": "⚠ This phone has SELinux Enforcing on — per-app root may not work yet. Contact support if the app still says there's no su.", "Chưa có app nào do bạn cài. Cài app (vd Termux) rồi mở lại mục này.": "No apps installed by you yet. Install one (e.g. Termux), then reopen this.", "Đang đọc…": "Reading…", "Đang tải danh sách app…": "Loading apps…", "Máy chủ chưa có tính năng này — báo admin cập nhật.": "The server doesn't have this feature yet — ask the admin to update.", "Chưa chọn app nào — bật root nhưng mọi app xin root sẽ bị từ chối. Vẫn lưu?": "No app selected — root will be on but every root request will be denied. Save anyway?", "Đang lưu…": "Saving…", "Lưu": "Save", "Chỉ app được bật mới dùng được lệnh su": "Only enabled apps can use su", "Bật root cho máy này": "Enable root on this phone", "Vừa xin root (chưa được bật)": "Just asked for root (not enabled)", "Ứng dụng trong máy": "Apps on the phone", "Một số game và app (vd Roblox) có thể phát hiện máy đã root. Chỉ bật cho app thật sự cần, như Termux.": "Some games and apps (e.g. Roblox) can detect a rooted phone. Only enable it for apps that really need it, like Termux.", "Tải từ trang chính chủ · cài 1 chạm": "From the official sites · one-tap install", "Huỷ": "Cancel", "Termux lấy từ GitHub chính thức, MT Manager từ mt.cc, ZArchiver từ zdevs.ru. Lần đầu máy chủ tải mất vài chục giây, máy sau cài ngay. Cần root cho Termux / MT Manager → mở 🔓 Root và bật cho app đó.": "Termux comes from its official GitHub, MT Manager from mt.cc, ZArchiver from zdevs.ru. The first download takes the server a few dozen seconds; later phones install instantly. Need root for Termux / MT Manager → open 🔓 Root and turn it on for that app.", "máy chủ bận": "server busy.", "⚠️ Hệ thống đang bảo trì nên tạm thời chưa đăng nhập / tải dữ liệu được. Vui lòng thử lại sau ít phút.": "⚠️ The system is under maintenance, so signing in and loading data are paused. Please try again in a few minutes.", "Xoay": "Rotate", "Kho app": "App store", "Tab cửa sổ nhỏ": "Small tab windows", "Thu nhỏ tab": "Minimize tab", "Sắp xếp tab": "Arrange tabs", "Phóng to tab": "Maximize tab", "Thu nhỏ tab (giữ: sắp xếp / phóng to)": "Minimize tab (hold: arrange / maximize)", "Mở app rồi bấm Thu nhỏ tab → app thành cửa sổ nhỏ ngay trên màn hình máy, vẫn chạy và bấm được. Game kiểu cũ được mở lại 1 lần để vẽ vừa cửa sổ. Mở tab khác rồi thu nhỏ tiếp. Kéo thanh trên cùng của cửa sổ để dời. Bấm vào 1 cửa sổ rồi bấm Cửa sổ to hơn / nhỏ hơn để đổi cỡ. Màn ngang rộng: màn chính nằm ngang, chữ nhỏ lại, xếp được nhiều tab clone. Hình game chưa vừa cửa sổ (hoặc vừa đổi cỡ cửa sổ): bấm vào cửa sổ đó rồi bấm Mở lại vừa khung (game khởi động lại, vẽ đúng cỡ cửa sổ).": "Open an app, then tap Minimize tab → it becomes a small window right on the phone's screen, still running and tappable. Older games reopen once so they draw at the window's size. Open another tab and minimize it too. Drag a window's top bar to move it. Tap a window, then Bigger / Smaller window to resize it. Wide landscape: the home screen turns landscape, text gets smaller and more clone tabs fit. A game doesn't fit its window (or you just resized it)? Tap that window, then Refit to window (the game restarts and draws at the window's size).", "Cửa sổ to hơn": "Bigger window", "Cửa sổ nhỏ hơn": "Smaller window", "Màn ngang rộng": "Wide landscape", "Màn dọc như cũ": "Normal portrait", "Mở lại vừa khung": "Refit to window", "🛍 Kho app": "🛍 App store", "Đang khởi động lại máy… Cứ đóng trang — máy vẫn tự khởi động.": "Restarting the phone… You can close this page — it keeps restarting.", "Điều khiển điện thoại đám mây CloudBlue ngay trên trình duyệt (iPhone, iPad, Mac, máy tính).": "Control CloudBlue cloud phones right in your browser (iPhone, iPad, Mac, computer).", "Khởi động lại máy? Máy tắt rồi bật lại trong 1–3 phút, app đang mở sẽ bị đóng.": "Restart this phone? It turns off and back on in 1–3 minutes; open apps will close.", "Đã chuyển sang chế độ tương thích cho trình duyệt này — hình vẫn chạy bình thường.": "Switched to compatibility mode for this browser — the picture keeps running normally.", "iPhone / iPad này quá cũ để mở máy trên trình duyệt. Vào Cài đặt → Cài đặt chung → Cập nhật phần mềm, hoặc dùng app CloudBlue trên máy tính / Android.": "This iPhone / iPad is too old to open phones in the browser. Go to Settings → General → Software Update, or use the CloudBlue app on a computer / Android."};
 const I18X_PRE = [["Trình duyệt không giải mã được hình của máy (", "The browser can't decode the phone's video ("], ["Trình duyệt chưa giải mã được hình của máy (", "The browser can't decode the phone's video yet ("], ["Không tải được danh sách máy (", "Couldn't load your phones ("], ["Không khởi động lại được: ", "Couldn't restart: "], ["Khởi động lại chưa được: ", "Couldn't restart yet: "], ["Đã gửi xong — đang cài ", "Uploaded — installing "], ["Không đăng nhập được: ", "Couldn't log in: "], ["App shop thêm sẵn · ", "Shop's app · "], ["Khởi động lại xong: ", "Restart done: "], ["Không mở được kho: ", "Couldn't open the app store: "], ["Máy vừa sao chép: “", "The phone copied: “"], ["Khởi động lại lỗi: ", "Restart failed: "], ["Máy đang bị khoá: ", "This phone is locked: "], ["Chất lượng hình: ", "Picture quality: "], ["Không cài được: ", "Couldn't install: "], ["Không đọc được: ", "Couldn't read: "], ["Không lưu được: ", "Couldn't save: "], ["Không cài được ", "Couldn't install "], ["Khởi động lại: ", "Restart: "], ["Gửi file lỗi: ", "Upload failed: "], ["Đang chuẩn bị ", "Preparing "], ["Cài app xong: ", "App installed: "], ["Cài app lỗi: ", "App install failed: "], ["Đang bật · ", "On · "], ["Đang gửi ", "Uploading "], ["Cài app: ", "Install app: "], ["Lỗi ", "Error "]];
 const I18X_SUF = [["). Hãy cập nhật iOS / trình duyệt rồi thử lại, hoặc dùng app CloudBlue trên máy tính / Android.", "). Update iOS / your browser and try again, or use the CloudBlue app on PC / Android."], ["). Hãy thử Safari / Chrome bản mới, hoặc dùng app CloudBlue trên máy tính / Android.", "). Try the latest Safari / Chrome, or use the CloudBlue app on a computer / Android."], ["). Hãy cập nhật iOS / trình duyệt rồi thử lại.", "). Update iOS / your browser and try again."], [" Thử lại sau ít phút hoặc báo hỗ trợ.", " Try again in a few minutes or contact support."], [" — nhiệm vụ mở máy hôm nay", " — today's open-a-phone mission"], [" app được dùng su", " apps can use su"], [" Tự thử lại…", " Retrying…"], [" (mạng chậm)", " (slow network)"], [" dùng root", " uses root"]];
 const I18X_TOK = [["hỏi web chậm → nối theo địa chỉ máy đã biết", "slow web lookup → using the known phone address"], ["được — máy chủ từ chối nối (phát hình đang bật lại / bận)", "OK — the server refused the connection (stream restarting / busy)"], ["chưa kiểm tra được phiên đăng nhập (mạng chậm)", "couldn't check the session (slow network)"], ["vào được máy nhưng không nhận được hình", "got in but no video"], ["không tải được bộ giải mã phần mềm", "couldn't load the software decoder"], ["nối được nhưng máy chủ chưa trả lời", "connected but the server hasn't answered"], ["vừa không vào được — thử sau cùng", "just failed — tried last"], ["được — chỉ WebSocket không vào", "OK — only WebSocket is blocked"], ["màn hình đen dù đã đổi cách vẽ", "black screen even after switching render mode"], ["đã nối, máy chủ đang bật hình", "connected, server is starting video"], ["không chạy được luồng giải mã", "couldn't start the decoder thread"], ["máy chủ chưa bật đường thẳng", "server has no direct path"], ["màn hình đen → đổi cách vẽ (", "black screen → switching render mode ("], ["chưa lấy được thông tin máy", "couldn't get the phone's details"], ["không nhận được gì 6 giây", "nothing received for 6 s"], ["đã vào máy, đang chờ hình", "in, waiting for video"], ["không đường nào nối được", "no path connected"], ["vẽ (giải mã phần mềm) · ", "draw (software decoder) · "], ["] · không ra hình sau ", "] · no picture after "], ["có hình, đang giải mã", "video arriving, decoding"], ["treo ở bước nối (quá ", "stuck connecting (over "], ["mạng yếu → đang phát", "weak network → streaming"], ["HTTP tới máy chủ: ", "HTTP to server: "], ["không ra hình sau ", "no picture after "], ["không vào được (", "couldn't get in ("], ["giải mã phần mềm", "software decoder"], ["treo ở bước nối", "stuck connecting"], ["kết nối bị đóng", "connection closed"], [" · được chia sẻ", " · shared"], ["luồng giải mã: ", "decoder thread: "], [" → vẽ bằng CPU", " → drawing on CPU"], ["không mở được", "couldn't open"], ["nối được sau ", "connected after "], ["đang giải mã ", "decoding "], ["đường thẳng ", "direct path "], ["gửi khung · ", "send frame · "], ["máy chủ gửi", "server sends"], ["thẳng khung", "direct frame"], ["đang nối · ", "connecting · "], ["vẽ khung · ", "draw frame · "], ["Annex-B gọn", "lean Annex-B"], [" · hết hạn ", " · expires "], ["không được", "failed"], ["tạo ảnh · ", "make bitmap · "], ["đang nối…", "connecting…"], ["cấu hình ", "config "], ["gửi khung", "send frame"], ["trễ mạng", "latency"], ["chưa thử", "not tried"], ["Hết hạn ", "Expires "], ["avcC gọn", "lean avcC"], ["xin lúc ", "asked at "], ["phần mềm", "software"], ["khung/s", "fps"], ["đường: ", "path: "], ["qua ảnh", "via bitmap"], ["giải mã", "decoder"], [" · lỗi ", " · errors "], ["đã thử ", "tried "], [" → thử ", " → trying "], ["giữ chỗ", "placeholder"], [" · bỏ ", " · dropped "], [" khung", " frames"], ["đường ", "path "], [" lượt", " rounds"], [" giây", " s"], ["thẳng", "direct"], ["trung chuyển", "relay"], [" nhân", " cores"], [" cách", " modes"], ["nén: ", "codec: "], ["vẽ: ", "render: "], ["còn ", "left "], ["bộ nén Android ra ", "Android encoder: "], [" · bật lại ×", " · restarts ×"], [" (chờ khoá ×", " (for keyframes ×"], ["; bỏ vì: ", "; dropped by: "], ["app chậm ", "slow app "], ["nghẽn ", "backlog "], ["chờ khoá ", "key wait "], ["hàng đầy ", "queue full "], ["thiếu lát ", "partial frame "], [" · đọc hình ", " · read "], [" · đổi màu ", " · convert "], [" · xin khoá ×", " · key requests ×"], ["cbvideo: màn ảo ", "cbvideo: display "], [" → nạp ", " → fed "], [" → ra ", " → out "], [" · nén: bộ nén Android", " · encoder: Android"], [" · nén ", " · encode "]];
@@ -4034,7 +4277,6 @@ function langPaint() {
 document.addEventListener("click", e => {
   const b = e.target.closest(".langb"); if (!b) return;
   LANG = LANG === "en" ? "vi" : "en"; try { localStorage.setItem("br_lang", LANG); } catch {}
-  try { homeSync(); } catch (e) {}
   langPaint(); if (LANG === "en") i18xScan(document.body); else i18xRestore();
 });
 langPaint(); if (LANG === "en") { i18xScan(document.body); setTimeout(() => i18xScan(document.body), 500); }
