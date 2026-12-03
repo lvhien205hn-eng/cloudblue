@@ -80,7 +80,7 @@ import java.util.regex.Pattern;
  */
 public class Home extends Activity {
     static final String PREF = "cb_home";
-    static final String[] HIDE_PREFIX = {"vn.cloudblue.launcher", "vn.cloudblue.wp", "com.mumu.", "com.netease.mumu", "com.netease.nemu", "com.microvirt.",
+    static final String[] HIDE_PREFIX = {"vn.cloudblue.launcher", "vn.cloudblue.wp", "com.mumu.", "com.netease.mumu", "com.netease.nemu", "com.nemu.", "app.lawnchair", "com.microvirt.",
             "com.ldmnq.", "com.android.ld.", "com.changzhi.ld", "com.vphone.", "com.bignox.", "com.bluestacks.", "com.android.launcher3", "com.android.launcher"};
     static final Pattern BRAND = Pattern.compile("(?i)(mumu|ld ?player|ld ?store|memu|\\bnox\\b|bluestacks)");
     static final String[] DEF_DOCK = {"com.android.chrome", "com.android.browser", "org.chromium.chrome", "com.android.vending", "com.android.documentsui",
