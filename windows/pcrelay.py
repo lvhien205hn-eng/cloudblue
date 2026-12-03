@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120313 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  pcrelay.py — TRẠM TRUNG CHUYỂN cho MÁY PC CHO THUÊ (đợt 2), chạy BÊN TRONG bluestream.py
 #
@@ -27,7 +27,8 @@
 # =====================================================================================================
 import asyncio, collections, json, re, time, urllib.error
 
-PCRELAY_VER = "03/12a"
+PCRELAY_VER = "03/12m"
+ROUTE_VI = {"lan": "trong mạng nhà", "pub": "IP công khai (cổng modem)", "vps": "qua VPS trung chuyển", "cf": "vòng Cloudflare"}   # 03/12m
 P_HELLO, P_INFO = 0x02, 0x03                          # máy PC → trạm: chào (JSON) · thông số hình của phiên đang phát (JSON)
 R_OK, R_START, R_STOP, R_SLOW = 0x90, 0x91, 0x92, 0x93   # trạm → máy PC: đã nhận máy · có người xem, bật hình · hết người xem · người xem nhận chậm
 C_MOUSE = 0x1B                                        # khách → máy PC: chuột thật (rê không bấm, nút phải / giữa) — xem docs/STREAM-PROTOCOL.md mục 6
@@ -188,6 +189,7 @@ class Source:
         self.viewers = set(); self.sid = 0; self.closed = False; self.why = ""; self.adm_told = False
         self.t0 = time.time(); self.last_rx = time.time(); self.stray = 0; self.t_stop = 0.0; self.frames = 0
         self.peeks = set(); self.pv_on = False; self.info = {}; self.t_pvfail = 0.0; self.pv_err = ""   # 22/11b: ô xem trước · đang phát luồng nhỏ · thông số phiên đang phát
+        self.route = ""                                # 03/12m: đường máy PC vào trạm (lan · pub · vps · cf)
 
     @property
     def tag(self): return (self.code + " · " if self.code else "") + self.name
@@ -354,6 +356,8 @@ async def serve_source(H, link, payload):
                      "NO_SQL": ("BUSY", "Hệ thống chưa bật điều khiển máy PC.")}.get(err, ("BUSY", "Trạm chưa kiểm được mã máy — thử lại sau."))
         return await _refuse(H, link, code, msg)
     src = Source(H, link, pid, r, info)
+    try: src.route = str(getattr(H, "link_route", lambda _l: "")(link) or "")     # 03/12m: máy PC vào trạm bằng đường nào (lan · pub · vps · cf) → thẻ máy chủ trên web admin
+    except Exception: src.route = ""
     old = SOURCES.get(pid); SOURCES[pid] = src
     if old is not None:                                        # chính máy đó nối lại (mạng chập chờn) → bỏ kết nối cũ; khách đang xem được chuyển sang kết nối mới
         old.why = old.why or "máy nối lại bằng kết nối khác"; old.closed = True
@@ -363,7 +367,7 @@ async def serve_source(H, link, payload):
     link.send_nowait(R_OK, json.dumps({"ok": True, "name": src.name, "node": H.NODE_ID, "ping_s": PING_S, "ver": PCRELAY_VER}, ensure_ascii=False).encode())
     _ensure_beat(H)
     H.log(f"🖥 máy PC {src.tag} nối vào trạm ({link.kind}" + (f", màn {info['w']}x{info['h']}" if info["w"] else "")
-          + (f", bản {info['ver']}" if info.get("ver") else "") + f") · đang có {len(SOURCES)} máy")
+          + (f", bản {info['ver']}" if info.get("ver") else "") + ")" + (f" · đường {ROUTE_VI.get(src.route, src.route)}" if src.route else "") + f" · đang có {len(SOURCES)} máy")
     try:
         await src.run()
     except asyncio.TimeoutError:
@@ -686,7 +690,10 @@ async def serve_viewer(H, link, hello):
         same_uid = [x for x in list(cur_set) if x is not v and x.me.get("uid") == v.me.get("uid")]
         cur_set.add(v)
         for old in same_uid: await old.kick()                  # chỉ đá phiên cũ của cùng tài khoản; chủ máy & người được chia sẻ mở dùng chung thoải mái
-        H.log(f"▶ PC {v.tag}: {str(me.get('uid'))[:8]}{' (admin)' if me.get('admin') else ''} mở điều khiển ({link.kind}, {str(hello.get('client') or '?')[:12]})")
+        try: _rt = str(getattr(H, "route_note", lambda *_a: "")("v", link) or "")     # 03/12m: sổ đường nối của khách
+        except Exception: _rt = ""
+        H.log(f"▶ PC {v.tag}: {str(me.get('uid'))[:8]}{' (admin)' if me.get('admin') else ''} mở điều khiển ({link.kind}, {str(hello.get('client') or '?')[:12]})"
+              + (f" · đường {ROUTE_VI.get(_rt, _rt)}" if _rt else ""))
         await v.run()
     finally:
         ka.cancel()

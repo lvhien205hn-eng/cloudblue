@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120313 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -172,7 +172,7 @@ RATE_HOLD_MIN, RATE_HOLD_MAX, RATE_MEM_S = 40.0, 600.0, 900.0
 LAG_DROP_MS = {"direct": max(150, _int_conf("STREAM_LAG_MS", 350)), "ws": max(150, _int_conf("STREAM_WS_LAG_MS", 700))}
 RATE_DOWN_GAP, RATE_UP_GAP, CONG_REPEAT, CONG_WIN = 8.0, 45.0, 3, 20.0
 BS_VER = "11/12b"
-BS_SUB = "03/12a"                         # 28/11f: tải tệp từ GitHub thêm chứng chỉ gốc Mozilla (Windows 10 1511 Lite thiếu chứng chỉ) · bản phụ (giữ BS_VER cho capnhat-ngu.ps1 / kiemlag.py): 17/11e dán vào Termux + hết kẹt hình vỡ sau mạng yếu
+BS_SUB = "03/12m"                         # 03/12m: sổ đường nối (khách / máy PC cho thuê vào trạm bằng đường nào → thẻ máy chủ trên web admin) · 28/11f: tải tệp từ GitHub thêm chứng chỉ gốc Mozilla (Windows 10 1511 Lite thiếu chứng chỉ) · bản phụ (giữ BS_VER cho capnhat-ngu.ps1 / kiemlag.py): 17/11e dán vào Termux + hết kẹt hình vỡ sau mạng yếu
                                           # · 27/11e ANDROID 9 MƯỢT: hình ≤ 960, khung I thưa, bỏ khung → bật lại bộ nén ngay, khó bỏ khung oan,
                                           #   không dumpsys sau mỗi cú bấm; Thông số có "bộ nén Android ra … khung/s" + bỏ khung vì đâu (máy MuMu không đổi)
                                           # · 21/11a TRẠM TRUNG CHUYỂN máy PC cho thuê (pcrelay.py) — phần máy điện thoại KHÔNG đổi
@@ -2383,6 +2383,76 @@ def _global_ip(host):
         return False
 
 
+# 03/12m · SỔ ĐƯỜNG NỐI — khách và máy PC cho thuê (VPS ảo hoá / VPS GPU) đang vào trạm này bằng ĐƯỜNG NÀO:
+#   lan = trong mạng nhà · pub = IP công khai (cổng modem) · vps = VPS trung chuyển trong nước (frpc đưa vào từ 127.0.0.1) · cf = vòng Cloudflare.
+# Ghi logs/routes.json mỗi phút → cloudphoned gửi web → thẻ máy chủ (admin) hiện. Chỉ ĐẾM — không đổi cách nối / cách phát hình.
+ROUTES_F = os.path.join(B, "logs", "routes.json")
+ROUTE_KEEP_S = 7200
+_ROUTES = collections.deque(maxlen=6000)                      # (lúc, "v" khách mở máy, đường)
+
+
+def link_route(link):
+    """Kết nối này vào trạm bằng đường nào → "lan" · "pub" · "vps" · "cf" · "" (không rõ)."""
+    k = getattr(link, "kind", "")
+    if k == "ws": return "cf"
+    if getattr(link, "via_relay", False): return "vps"
+    try: host = (link.w.get_extra_info("peername") or ("",))[0]
+    except Exception: host = ""
+    try:
+        import ipaddress
+        ip = ipaddress.ip_address(str(host).split("%")[0])
+        if getattr(ip, "ipv4_mapped", None): ip = ip.ipv4_mapped
+    except ValueError:
+        return ""
+    if ip.is_loopback: return "vps"                           # frpc của máy này đưa kết nối từ VPS vào
+    return "pub" if ip.is_global else "lan"
+
+
+def route_note(kind, link, now=None):
+    """Ghi 1 lượt mở máy (kind "v") theo đường của kết nối; trả tên đường. KHÔNG bao giờ ném lỗi (đang nằm trên đường mở máy của khách)."""
+    try:
+        r = link_route(link)
+        if r: _ROUTES.append((now or time.time(), kind, r))
+        return r
+    except Exception:
+        return ""
+
+
+def route_state(now=None):
+    """{t, v: khách ĐANG xem theo đường, v2h: lượt mở 2 giờ qua, pc: máy PC đang nối vào trạm theo đường, dok: lần gần nhất có máy ngoài mạng nối thẳng}."""
+    now = now or time.time(); out = {"t": int(now)}
+    live = collections.Counter()
+    try:
+        for x in list(SESSIONS.values()):
+            if not getattr(x, "closed", False): live[link_route(x.link) or "?"] += 1
+    except Exception: pass
+    pc = collections.Counter()
+    try:
+        if PCRELAY:
+            for src in list(PCRELAY.SOURCES.values()):
+                if getattr(src, "closed", False): continue
+                pc[getattr(src, "route", "") or "?"] += 1
+                for v in list(getattr(src, "viewers", ())): live[link_route(v.link) or "?"] += 1
+    except Exception: pass
+    v2h = collections.Counter(r for t, k, r in list(_ROUTES) if k == "v" and 0 <= now - t <= ROUTE_KEEP_S)
+    if live: out["v"] = dict(live)
+    if v2h: out["v2h"] = dict(v2h)
+    if pc: out["pc"] = dict(pc)
+    if _direct_ok_t > 0: out["dok"] = int(_direct_ok_t)
+    return out
+
+
+def routes_write(path=None, now=None):
+    try:
+        path = path or ROUTES_F
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".tmp", "w", encoding="utf-8") as f: json.dump(route_state(now), f)
+        os.replace(path + ".tmp", path)
+        return True
+    except Exception:
+        return False
+
+
 def note_direct_peer(writer):
     """Có kết nối vào cổng phát hình từ IP công khai → cổng modem chắc chắn đã mở."""
     global _direct_ok_t
@@ -2483,6 +2553,7 @@ class WSLink(Link):
                       f"Sec-WebSocket-Accept: {acc}\r\n\r\n").encode())
         await writer.drain()
         lk = WSLink(reader, writer)
+        lk.via_relay = via_relay                                   # 03/12m: sổ đường nối (link_route) phân biệt VPS trung chuyển ↔ nối thẳng
         if direct or via_relay: lk.kind = "wsd"                    # web đi THẲNG hoặc VPS VN: ngưỡng chậm / bitrate như app đi thẳng
         if not direct:
             xff = (hdr.get("x-forwarded-for") or "").split(",", 1)[0].strip()
@@ -2918,7 +2989,8 @@ class Session:
         SESSIONS[self.pid] = self
         mark_seen(self.phone, write=True)                    # máy có người xem → phonectl idle không cho ngủ
         if old and old is not self: await old.kick()
-        log(f"▶ {self.name} ← {self.me['uid'][:8]} ({self.link.kind}, {self.hello.get('client', '?')})")
+        _rt = route_note("v", self.link)                     # 03/12m: sổ đường nối (thẻ máy chủ trên web admin)
+        log(f"▶ {self.name} ← {self.me['uid'][:8]} ({self.link.kind}, {self.hello.get('client', '?')})" + (f" · đường {_rt}" if _rt else ""))
         if WAKE_ON_OPEN:
             try: await asyncio.wait_for(asyncio.to_thread(self._wake), 15)
             except Exception: pass
@@ -4011,6 +4083,7 @@ def public_ip():
 def publish_loop(fp):
     warned = False; last = None
     while True:
+        routes_write()                                    # 03/12m: sổ đường nối (không lỗi ra ngoài)
         try:
             direct = []
             relay_now()                                   # 30/11a: vnrelay.py vừa ghi RELAY_* → dùng ngay ở vòng này
@@ -5321,6 +5394,8 @@ async def main():
         " đưa khách vào nhầm máy khách khác · máy bị cloudphoned báo trùng tên thì thôi ghi địa chỉ lên web")
     log("bản 03/12a: màn bị giả lập vẽ hỏng — rác nặng (≥ %g) bắt cả khi game đang chạy · mỗi lần bắt được ghi logs\\gfx-events.log (kèm %% VRAM) để"
         " phonectl tự đổi chế độ vẽ cho máy bị lặp lại · máy PC: chủ máy + người được chia sẻ xem chung 1 luồng" % GFX_SEVERE)
+    log("bản 03/12m: sổ đường nối — đếm khách / máy PC cho thuê vào trạm bằng đường nào (mạng nhà · IP công khai · VPS trung chuyển · vòng Cloudflare),"
+        " ghi logs\\routes.json mỗi phút → thẻ máy chủ trên web admin. Chỉ đếm, không đổi cách phát hình")
     log("bản 30/11a: VPS trung chuyển nội địa — " + ((f"web / iPhone đi {RELAY_HOST}" + (" · app thêm đường thẳng qua VPS" if RELAY_DIRECT else ""))
                                                     if RELAY_WSS else "chưa đặt (vnrelay.py tự cài khi web có cấu hình — SQL v73)")
         + " · cloudphone.conf đổi thì tự đọc lại, không phải khởi động lại phát hình")
