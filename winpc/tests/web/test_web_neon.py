@@ -70,23 +70,23 @@ def main():
         s = Page(b); t = s.st()
         ck("có lớp neonrun ngay khi mở trang, không có nút ⚡ Neon ở đầu trang + nút 'Neon chạy' ở cuối trang", t["run"] and t["btn"] is None and t["foot"] is None, t)
         ck("không còn chữ 'Neon' nào trên thanh đầu trang / cuối trang", not s.js("() => /neon/i.test((document.querySelector('header.top .acct') || {}).innerText || '') || /neon/i.test((document.querySelector('.fxbar') || {}).innerText || '')"))
-        ck("thẻ máy có vệt sáng chạy (hoạt ảnh nrun); web-3.26: thẻ SẢN PHẨM đổi sang kiểu khinh khí cầu nên không còn vệt neon",
-           (t["cardAfter"] or {}).get("anim") == "nrun" and t["rowAfter"]["anim"] == "none" and t["rowAfter"]["pad"] == "0px", t)
-        ck("web-3.26: thẻ sản phẩm dùng bóng đổ màu pastel theo loại (không còn quầng neon #00c2ff)", "rgba(0, 194, 255" not in t["rowShadow"] and "rgba(" in t["rowShadow"], t["rowShadow"])
+        ck("thẻ sản phẩm + thẻ máy có vệt sáng chạy (hoạt ảnh nrun), 1 vòng ~6,5 giây, viền 2,5px",
+           all((x or {}).get("anim") == "nrun" for x in (t["rowAfter"], t["cardAfter"])) and t["rowAfter"]["dur"] == "6.5s" and t["rowAfter"]["pad"] == "2.5px", t)
+        ck("thẻ sản phẩm có quầng neon xanh ngọc (28/11 bản 5 Arctic Glow: #00c2ff + xanh điện #0b5fff)", "rgba(0, 194, 255" in t["rowShadow"], t["rowShadow"])
         ck("thẻ máy đang chạy giữ màu trạng thái (xanh lá) cho neon", "rgba(60, 224, 176" in t["cardShadow"] and "run" in t["cardCls"], (t["cardCls"], t["cardShadow"]))
         ck("hộp thoại có quầng neon (không chạy)", "rgba(0, 194, 255" in t["dlgShadow"], t["dlgShadow"])
-        s.js("() => (document.querySelector('.m3m-card.run') || document.querySelector('.m3m-card')).scrollIntoView({ block: 'center' })"); s.page.wait_for_timeout(600)      # 28/11g: vệt neon chỉ chạy ở khung đang thấy trên màn hình
-        a1 = s.js("() => getComputedStyle(document.querySelector('.m3m-card.run') || document.querySelector('.m3m-card'), '::after').getPropertyValue('--nr')"); s.page.wait_for_timeout(700)
-        a2 = s.js("() => getComputedStyle(document.querySelector('.m3m-card.run') || document.querySelector('.m3m-card'), '::after').getPropertyValue('--nr')")
-        ck("vệt sáng thật sự di chuyển trên thẻ máy (góc --nr đổi theo thời gian; web-3.26: thẻ sản phẩm không còn neon)", a1 != a2 and a1.endswith("deg"), (a1, a2))
+        s.js("() => document.querySelector('.m3-row').scrollIntoView({ block: 'center' })"); s.page.wait_for_timeout(600)      # 28/11g: vệt neon chỉ chạy ở khung đang thấy trên màn hình
+        a1 = s.js("() => getComputedStyle(document.querySelector('.m3-row'), '::after').getPropertyValue('--nr')"); s.page.wait_for_timeout(700)
+        a2 = s.js("() => getComputedStyle(document.querySelector('.m3-row'), '::after').getPropertyValue('--nr')")
+        ck("vệt sáng thật sự di chuyển (góc --nr đổi theo thời gian)", a1 != a2 and a1.endswith("deg"), (a1, a2))
         s.page.screenshot(path=os.path.join(SHOTS, "neon-1-luon-bat.png"))
         s.page.reload(wait_until="load"); s.page.wait_for_timeout(1500); t = s.st()
-        ck("tải lại trang → vẫn bật", t["run"] and (t["cardAfter"] or {}).get("anim") == "nrun", t)
+        ck("tải lại trang → vẫn bật", t["run"] and (t["rowAfter"] or {}).get("anim") == "nrun", t)
         ck("không có lỗi JS", not s.errors, s.errors); s.close()
 
         print("2. Khách từng TẮT neon ở bản cũ (br_neon = 0) → giờ vẫn bật, lựa chọn cũ được xoá")
         s = Page(b, neon="0"); t = s.st()
-        ck("br_neon = 0 → vẫn có neonrun + vệt chạy; br_neon bị xoá khỏi máy", t["run"] and (t["cardAfter"] or {}).get("anim") == "nrun" and t["ls"] is None, t)
+        ck("br_neon = 0 → vẫn có neonrun + vệt chạy; br_neon bị xoá khỏi máy", t["run"] and (t["rowAfter"] or {}).get("anim") == "nrun" and t["ls"] is None, t)
         ck("BRsetNeon(false) (mã cũ gọi) → vẫn bật", s.js("() => { window.BRsetNeon(false); return document.documentElement.classList.contains('neonrun'); }"))
         s.close()
 
@@ -100,7 +100,7 @@ def main():
 
         print("4. Sáng / tiếng Anh / điện thoại")
         s = Page(b, theme="light"); t = s.st()
-        ck("chế độ sáng: vẫn bật lớp neonrun cho thẻ máy; web-3.26: thẻ sản phẩm không còn neon", t["run"] and "rgba(0, 150, 215" not in t["rowShadow"] and t["rowAfter"]["anim"] == "none", t["rowShadow"])
+        ck("chế độ sáng: neon xanh ngọc đậm + xanh điện (28/11 bản 5) + vệt chạy", t["run"] and "rgba(0, 150, 215" in t["rowShadow"] and t["rowAfter"]["anim"] == "nrun", t["rowShadow"])
         s.page.screenshot(path=os.path.join(SHOTS, "neon-2-sang.png")); s.close()
         s = Page(b, lang="en"); t = s.st()
         ck("tiếng Anh: neon bật, không có chữ 'Running neon' nào", t["run"] and not s.js("() => document.body.innerText.includes('Running neon')"), t)
