@@ -1,0 +1,135 @@
+name: launcher-app
+# CloudBlue Home (launcher/ → windows/cblauncher.apk): màn hình chính riêng của điện thoại đám mây.
+#   · nhánh launcher-*  : dựng + thử trên máy ảo Android thật + lưu APK thử và ảnh chụp vào nhánh launcher-shots (KHÔNG đụng main)
+#   · nhánh main        : như trên, đạt thì ghi windows/cblauncher.apk + windows/cblauncher.json (máy chủ chỉ cài khi admin bật — xem phonectl)
+on:
+  push:
+    branches: [main, "launcher-**"]
+    paths:
+      - "launcher/**"
+      - ".github/launcher/**"
+      - "windows/wallpaper.png"
+      - ".github/workflows/launcher-app.yml"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: launcher-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  VER_CODE: ${{ github.run_number }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Khoá ký
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            printf '%s' "$KS_B64" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/ks.jks" && echo "KEYSTORE_FILE=$RUNNER_TEMP/ks.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Khong co secret ANDROID_KEYSTORE_B64 - ky bang khoa tam (chi de thu)"
+          fi
+      - name: Dựng cblauncher.apk
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          LAUNCHER_VERSION_CODE: ${{ env.VER_CODE }}
+        run: |
+          mkdir -p out
+          bash .github/launcher/mklauncher.sh "$PWD/out/cblauncher.apk"
+          python3 -c 'import hashlib, json, os, time; b = open("out/cblauncher.apk", "rb").read(); json.dump({"ver": "1." + os.environ["VER_CODE"], "code": int(os.environ["VER_CODE"]), "sha256": hashlib.sha256(b).hexdigest(), "size": len(b), "pkg": "vn.cloudblue.launcher", "home": "vn.cloudblue.launcher/.Home", "at": int(time.time())}, open("out/cblauncher.json", "w"))'
+          cat out/cblauncher.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cblauncher
+          path: out
+
+  emu:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28, 31, 35]         # bản đang bán: Android 9 · 12 · 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cblauncher
+          path: out
+      - name: Bật KVM cho máy ảo Android
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android API ${{ matrix.api }} — cài, đặt làm màn hình chính, mở / tìm / Back
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: python3 .github/launcher/test_launcher.py out/cblauncher.apk shots ${{ matrix.api }}
+      - name: Giữ ảnh
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-shots-${{ matrix.api }}
+          path: shots
+          if-no-files-found: ignore
+
+  shots:
+    needs: [build, emu]
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cblauncher
+          path: keep
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: launcher-shots-*
+          path: keep
+          merge-multiple: true
+      - name: Lưu APK thử + ảnh chụp vào nhánh launcher-shots (ghi đè mỗi lần)
+        run: |
+          ls -la keep
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan launcher-shots-tmp
+          git rm -rfq --cached . >/dev/null 2>&1 || true
+          git add -f keep
+          git commit -q -m "CloudBlue Home ban thu $VER_CODE (${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}) - emu: ${{ needs.emu.result }}"
+          git push -f origin HEAD:launcher-shots
+
+  publish:
+    needs: [build, emu]
+    if: github.ref == 'refs/heads/main' && needs.emu.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cblauncher
+          path: out
+      - name: Ghi windows/cblauncher.apk + cblauncher.json vào main
+        run: |
+          cp out/cblauncher.apk windows/cblauncher.apk
+          cp out/cblauncher.json windows/cblauncher.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add windows/cblauncher.apk windows/cblauncher.json
+          git commit -q -m "CloudBlue Home 1.$VER_CODE (windows/cblauncher.apk) - dung tu launcher/ (CI, da thu tren Android 9 / 12 / 15)" || exit 0
+          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done
