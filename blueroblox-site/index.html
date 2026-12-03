@@ -11896,11 +11896,29 @@ async function cpNodeHosts() {               // admin: danh sách server đang c
   if (!Object.keys(out).length) out.main = CP_MAIN;
   return out;
 }
+/* web-3.31 · mã đăng nhập chỉ sống 1 giờ. Tab để nền lâu (nhất là điện thoại) → biến session còn giữ mã CŨ → mọi máy chủ trả 401
+   "Phiên đăng nhập hết hạn" (03/12: admin bấm ⬆ Cập nhật máy chủ → "0/12 máy chủ xong"; khách bấm Khởi động lại / mở máy cũng dính).
+   Giờ: mã sắp / đã hết hạn → xin mã mới TRƯỚC khi gọi; máy chủ vẫn trả 401 → xin mã mới rồi gọi lại đúng 1 lần. */
+async function cpapiToken(force) {
+  const now = Date.now() / 1000, left = x => x && x.access_token ? ((+x.expires_at || 0) ? +x.expires_at - now : 3600) : -1;
+  if (!force && left(session) > 90) return session.access_token;
+  try {
+    let x = null;
+    if (!force) { const r = await sb.auth.getSession(); x = r && r.data && r.data.session; }
+    if (force || left(x) <= 90) { const r = await sb.auth.refreshSession(); if (r && r.data && r.data.session) x = r.data.session; }
+    if (x && x.access_token) { session = x; return x.access_token; }
+  } catch (e) {}
+  return (session && session.access_token) || "";
+}
 async function cpapiCall(path, { method = "GET", json, body, headers = {}, base } = {}) {
-  const tk = session && session.access_token; if (!tk) throw new Error("Phiên đăng nhập hết hạn, tải lại trang.");
-  const h = { Authorization: "Bearer " + tk, ...headers }; if (json) h["Content-Type"] = "application/json";
+  let tk = await cpapiToken(false); if (!tk) throw new Error("Phiên đăng nhập hết hạn, tải lại trang.");
+  const go = t => { const h = { Authorization: "Bearer " + t, ...headers }; if (json) h["Content-Type"] = "application/json";
+    return fetch((base ? base + "/cpapi" : CPAPI) + "/" + path, { method, headers: h, body: json ? JSON.stringify(json) : body }); };
   let r;
-  try { r = await fetch((base ? base + "/cpapi" : CPAPI) + "/" + path, { method, headers: h, body: json ? JSON.stringify(json) : body }); }
+  try {
+    r = await go(tk);
+    if (r.status === 401) { const t2 = await cpapiToken(true); if (t2 && t2 !== tk) { tk = t2; r = await go(tk); } }
+  }
   catch (e) { throw new Error("Không kết nối được máy chủ điện thoại (server tắt hoặc chưa cập nhật cpapi.py)."); }
   let j = {}; try { j = await r.json(); } catch (e) {}
   if (!r.ok) { const err = new Error(j.error || (r.status === 404 ? "Máy chủ chưa có chức năng này — chạy: cloudphone update" : "Lỗi " + r.status)); err.status = r.status; err.data = j; throw err; }
