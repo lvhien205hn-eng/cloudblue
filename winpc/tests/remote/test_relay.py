@@ -428,7 +428,7 @@ async def main():
     v.send(C_BYE); await s.want(R_STOP); v.close()
 
     print("11b. Ô xem trước máy PC (22/11b · ▦ Xem tất cả VPS GPU)")
-    ck("bản trạm 03/12a, bật ô xem trước", R.PCRELAY_VER == "03/12a" and R.PEEK is True and R._peek_on(H))
+    ck("bản trạm 03/12a, bật ô xem trước", R.PCRELAY_VER == "03/12m" and R.PEEK is True and R._peek_on(H))
     p1 = await viewer(port, PC1, "jwt-a", mode="preview", maxh=400, client="pc")
     m = await s.recv()
     pv = json.loads(m[1]) if m and m[0] == R_START else {}
