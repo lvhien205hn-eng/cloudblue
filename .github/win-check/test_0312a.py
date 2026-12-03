@@ -398,8 +398,13 @@ ck("… sau khi dọn guard lại xanh", guard()[0] == 0)
 WF = rd(".github", "workflows", "guard.yml")
 ck("workflow guard chạy mỗi lần main đổi, có quyền ghi, tự commit bản khôi phục / dọn rồi kiểm lại", "branches: [main]" in WF and "contents: write" in WF
    and "check.py --restore" in WF and "git commit -q -F /tmp/guard-msg.txt" in WF and "paths:" not in WF and WF.rstrip().endswith("python3 .github/guard/check.py"))
+ck("04/12: công cụ quét lịch sử + giấy hướng dẫn gói tải về nằm trong thư mục web → guard coi là tải nhầm (web công khai)",
+   all(any(re.search(rx, x) for rx, _h in GUARD.STRAY) for x in ("blueroblox-site/tool-quet-claude/quet_lich_su_claude.py", "tool-quet-claude/MO_TOOL_CLAUDE.bat", "blueroblox-site/README-TONG.txt"))
+   and not any(re.search(rx, x) for rx, _h in GUARD.STRAY for x in ("blueroblox-site/HUONG-DAN.md", "blueroblox-site/index.html", "blueroblox-site/api/x.js", "blueroblox-site/play.html")))
+VI = rd("blueroblox-site", ".vercelignore")
+ck("04/12: Vercel không đăng công cụ / giấy hướng dẫn / file .bat lỡ tải lên", all(x in VI.split("\n") for x in ("/tool-*", "/README-TONG*.txt", "*.bat")))
 st_now = GUARD.strays()
-ck("kho mã thật: liệt kê đúng các file Gemini / người dùng tải nhầm chỗ (guard sẽ dọn khi bản này vào main) — hoặc đã sạch", all(re.match(r"^(CloudBlue-|blueroblox-sit/|blueroblox-site/(blueroblox-site|CloudBlue-|android-app|pc-client)|app/src/main/java/)", p) for p, _h in st_now), st_now[:5])
+ck("kho mã thật: liệt kê đúng các file Gemini / người dùng tải nhầm chỗ (guard sẽ dọn khi bản này vào main) — hoặc đã sạch", all(re.match(r"^(CloudBlue-|blueroblox-sit/|blueroblox-site/(blueroblox-site|CloudBlue-|android-app|pc-client|tool-quet-|README-TONG)|tool-quet-|app/src/main/java/)", p) for p, _h in st_now), st_now[:5])
 
 # ------------------------------------------------------------------ 6. pcrelay
 print("6. pcrelay · xem chung máy PC")
