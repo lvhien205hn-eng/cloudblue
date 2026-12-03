@@ -25,7 +25,7 @@
 # =====================================================================================================
 import base64, collections, hashlib, json, os, queue, random, re, socket, ssl, struct, subprocess, sys, threading, time, urllib.parse, zlib
 
-REMOTE_VER = "28.11g"
+REMOTE_VER = "03.12a"                                             # 03.12a: đổi số bản + tạo lại manifest — bản kê 28.11g (công bố 28/11) giữ mã kiểm của pcremote.py CŨ, file này đổi ngày 01/12 mà chưa tạo lại → máy chưa lên 28.11g tải về bị "sai mã kiểm", kẹt mãi ở bản cũ (máy ảo 23.11c quay 30 khung/giây liên tục → 1920×1080 giật)
 IME_ON = True                                                    # 22.11b: theo dõi ô nhập chữ → app điện thoại tự bật bàn phím (cb.json "ime": false = tắt)
 WIN = os.name == "nt"
 HERE = os.path.dirname(os.path.abspath(__file__))
