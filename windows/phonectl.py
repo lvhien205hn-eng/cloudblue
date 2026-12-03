@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120305 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120306 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -950,7 +950,7 @@ def _stop_marks(iv):
 # `phonectl quyen` xem quyền từng máy · `phonectl quyen --sua` (Admin) khởi động lại đúng các máy đang chạy sai quyền. Tắt: PRIV_GUARD=0
 PRIV_GUARD = str(CONF.get("PRIV_GUARD", "1")).strip() != "0"
 PRIV_VER = "17/11e2"          # 17/11e2: chỉ chặn khi người gõ lệnh · thấy cả MuMuVMMSVC · --sua tắt êm cùng lúc, bật theo lượt, kiểm lại
-PCTL_SUB = "03/12e"           # 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
+PCTL_SUB = "03/12f"           # 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
                               # 17/11e3: danh sách máy không bao giờ bị ghi đè khi đọc lỗi · đặt lại tên máy bị mất tên · quyen không đếm trùng
                               # 17/11e4: kiểm / sửa lẫn quyền chỉ trên máy chủ MuMu (LDPlayer / MEmu không có lỗi này → không đụng máy)
                               # 17/11f: máy chủ bật lại → bật máy khách SONG SONG, máy có khách đang chờ lên trước, máy treo lúc bật tự bật lại ·
@@ -2608,7 +2608,7 @@ def cmd_gfxboot(a):
 #         phonectl launcher TÊN --size 0..3            cỡ hiển thị của khách: 0 Nhỏ · 1 Vừa · 2 To · 3 Rất to
 LCH_DIR = os.path.join(HOME, "redroid"); LCH_APK = os.path.join(LCH_DIR, "cblauncher.apk"); LCH_JSON = os.path.join(LCH_DIR, "cblauncher.json")
 HOME_ST_F = os.path.join(HOME, "logs", "home-status.json")
-LCH_FLAG = os.path.join(HOME, "launcher.on"); LCH_PKG = "vn.cloudblue.launcher"; LCH_HOME = LCH_PKG + "/.Home"; LCH_SYNC_S = 1200
+LCH_FLAG = os.path.join(HOME, "launcher.on"); LCH_PKG = "vn.cloudblue.launcher"; LCH_HOME = LCH_PKG + "/.Home"; LCH_SYNC_S = 300
 _CMP_RX = re.compile(r"[A-Za-z][\w.]*/[\w.$]+")
 
 
@@ -2826,6 +2826,7 @@ def launcher_sync(force=False):
     return launcher_file()
 
 
+_LCH_U = {}                                   # máy → số giây Android đã chạy từ lần bật gần nhất (None = không đọc được) — cho chế độ "máy khởi động lại mới đổi"
 _LCH_E = {}                                   # máy → còn app của giả lập (BRAND_APPS) đang bật không — _lch_state hỏi luôn trong cùng lệnh adb
 
 
@@ -2833,21 +2834,52 @@ def _lch_state(s_):
     """1 lệnh adb: (bản đã cài theo dấu, app còn trong máy?, màn hình chính mặc định hiện tại "gói/lớp" hoặc "")."""
     o = adb("-s", s_, "shell", f"echo M=$(cat /data/local/tmp/.cb_home 2>/dev/null); echo P=$(pm path {LCH_PKG} 2>/dev/null | head -1); "
             "echo H=$(cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -1); "
-            "echo E=$(pm list packages -e 2>/dev/null | grep -c -E '^package:(" + "|".join(p.replace(".", "[.]") for p in BRAND_APPS) + ")$')", timeout=25).stdout or ""
+            "echo E=$(pm list packages -e 2>/dev/null | grep -c -E '^package:(" + "|".join(p.replace(".", "[.]") for p in BRAND_APPS) + ")$'); "
+            "echo U=$(cut -d. -f1 /proc/uptime 2>/dev/null)", timeout=25).stdout or ""
     kv = dict(ln.split("=", 1) for ln in o.splitlines() if "=" in ln)
     cur = kv.get("H", "").strip()
     _LCH_E[s_] = kv.get("E", "").strip() not in ("", "0")
+    _LCH_U[s_] = int(kv["U"]) if kv.get("U", "").strip().isdigit() else None
     return kv.get("M", "").strip(), "package:" in kv.get("P", ""), (cur if _CMP_RX.fullmatch(cur) and not cur.startswith("android/") else "")
 
 
-def set_launcher(name, port, force=False, quiet=False):
+# 03/12f · CỠ HIỂN THỊ MẶC ĐỊNH của máy dùng giao diện CloudBlue: "độ rộng nhỏ nhất" ~450 dp (chủ shop chọn — vừa mắt hơn mức gốc 360 dp).
+#   Đặt 1 LẦN lúc máy được chuyển sang giao diện mới; máy khách ĐÃ tự chỉnh cỡ thì giữ cỡ của khách. Ghi mốc vào cài đặt Android cb_dpi_default
+#   để nút "Cỡ mặc định" (cpapi /density) trả về đúng mức này. Sau đó khách chỉnh to / nhỏ tuỳ ý. HOME_SW=0 = không đổi cỡ.
+HOME_SW = int(_cf("HOME_SW", 450))
+
+
+def home_dpi_plan(txt, sw=None):
+    """Hàm thuần: kết quả "wm size; wm density" → (mật độ mặc định mới, có đặt luôn không). None = không đọc được / tắt.
+       Không đặt khi khách đã tự chỉnh (mật độ đang dùng khác mức gốc của máy)."""
+    sw = HOME_SW if sw is None else sw
+    size = {k: (int(a), int(b)) for k, a, b in re.findall(r"(Physical|Override) size:\s*(\d+)x(\d+)", txt or "")}
+    den = {k: int(v) for k, v in re.findall(r"(Physical|Override) density:\s*(\d+)", txt or "")}
+    w, h = size.get("Override") or size.get("Physical") or (0, 0)
+    short = min(w, h); pd = den.get("Physical") or 0; cur = den.get("Override") or pd
+    if not sw or not short or not cur: return None
+    base = max(160, min(640, round(short / 2.25))) if "Override" in size else pd       # mức gốc — cùng cách tính với cpapi /density
+    d = max(120, min(640, round(short * 160 / sw)))
+    return d, (cur == base and d != cur)
+
+
+def home_dpi(name, s_):
+    p = home_dpi_plan(adb("-s", s_, "shell", "wm size; wm density", timeout=20).stdout)
+    if not p: return False
+    d, do = p
+    adb("-s", s_, "shell", f"settings put global cb_dpi_default {d}" + (f"; wm density {d}" if do else ""), timeout=25)
+    if do: print(f"   📐 {name}: cỡ hiển thị mặc định mới ({HOME_SW} dp)", flush=True)
+    return do
+
+
+def set_launcher(name, port, force=False, quiet=False, st=None):
     """Cài (hoặc cập nhật) CloudBlue Home + đặt làm màn hình chính mặc định. True = vừa cài / vừa đặt lại · False = đã đúng sẵn · None = không làm được."""
     fp, ver = launcher_file()
     if not fp:
         if not quiet: print(f"   ⚠ {name}: máy chủ chưa có cblauncher.apk hợp lệ (phonectl launcher để tải)", flush=True)
         return None
     s_ = f"127.0.0.1:{port}"
-    mark, have, cur = _lch_state(s_)
+    mark, have, cur = st or _lch_state(s_)
     did = ""
     if force or not have or mark != ver:
         def inst():
@@ -2859,6 +2891,9 @@ def set_launcher(name, port, force=False, quiet=False):
             print(f"   ⚠ {name}: chưa cài được CloudBlue Home — {out.strip()[-160:]}", flush=True); return None
         adb("-s", s_, "shell", f"echo {ver} > /data/local/tmp/.cb_home", timeout=15)
         did = "cài lại (khách đã gỡ)" if mark and not have else "cài"
+        if not mark:                                           # lần ĐẦU máy này dùng giao diện CloudBlue → cỡ hiển thị mặc định mới (khách đã tự chỉnh thì giữ)
+            try: home_dpi(name, s_)
+            except Exception as e: print(f"   (cỡ hiển thị mặc định lỗi: {type(e).__name__}: {e})", flush=True)
         cur = _lch_state(s_)[2]                                # vừa gỡ bản thử thì Android bỏ luôn lựa chọn mặc định → hỏi lại rồi mới quyết
     if not cur.startswith(LCH_PKG + "/"):
         if cur: adb("-s", s_, "shell", f"[ -s /data/local/tmp/.cb_home_old ] || echo '{cur}' > /data/local/tmp/.cb_home_old", timeout=15)   # để --off trả đúng cái cũ
@@ -2905,12 +2940,19 @@ def cmd_launcher(a):
         if not ((a.all or p["name"] == a.name) and is_running(p["name"], p, v)): continue
         if a.flagged and not launcher_on(p["name"]): continue      # 03/12d: chế độ "chỉ máy mới" / "thử" — máy không có tên trong launcher.on thì không đụng
         if a.guard and not booted(p["port"]): continue             # máy đang lên: wait_boot sẽ lo
-        n += 1; adb_connect(p["port"])
+        adb_connect(p["port"]); st = None
+        if a.since and not a.off and a.size is None:               # 03/12f · chế độ "máy mới + máy khởi động lại": máy cũ ĐANG CHẠY từ trước mốc → bỏ qua
+            s1 = f"127.0.0.1:{p['port']}"
+            try: st = _lch_state(s1)
+            except Exception: continue
+            up = _LCH_U.get(s1)
+            if not (st[0] or st[1]) and (up is None or time.time() - up < a.since): continue      # chưa từng dùng giao diện mới + bật từ TRƯỚC mốc
+        n += 1
         try:
             if a.size is not None and not a.off:
                 adb("-s", f"127.0.0.1:{p['port']}", "shell", f"am start -n {LCH_HOME} --ei cb_scale {max(0, min(3, a.size))}", timeout=30); r = True
             else:
-                r = unset_launcher(p["name"], p["port"], quiet=a.guard) if a.off else set_launcher(p["name"], p["port"], force=a.force, quiet=a.guard)
+                r = unset_launcher(p["name"], p["port"], quiet=a.guard) if a.off else set_launcher(p["name"], p["port"], force=a.force, quiet=a.guard, st=st)
         except Exception as e: r = None; print(f"   ⚠ {p['name']}: {type(e).__name__}: {e}", flush=True)
         if r is not None: ok += 1
         if r: ch += 1
@@ -6966,7 +7008,8 @@ def main():
     rd = s.add_parser("render"); rd.add_argument("name"); rd.add_argument("mode", choices=["opengl", "directx"]); rd.set_defaults(f=cmd_render)
     lc = s.add_parser("launcher"); lc.add_argument("name", nargs="?", default=""); lc.add_argument("--all", action="store_true"); lc.add_argument("--force", action="store_true")
     lc.add_argument("--off", action="store_true"); lc.add_argument("--guard", action="store_true"); lc.add_argument("--size", type=int, default=None)
-    lc.add_argument("--flagged", action="store_true"); lc.set_defaults(f=cmd_launcher)      # 03/12d: --all --flagged = chỉ các máy có tên trong launcher.on (máy mới / máy thử)
+    lc.add_argument("--flagged", action="store_true"); lc.add_argument("--since", type=int, default=0); lc.set_defaults(f=cmd_launcher)
+    # 03/12f: --all --guard --since <giây epoch> = máy đã dùng giao diện mới (canh / khoá) + máy BẬT / KHỞI ĐỘNG LẠI từ mốc đó; máy cũ đang chạy từ trước mốc không đụng      # 03/12d: --all --flagged = chỉ các máy có tên trong launcher.on (máy mới / máy thử)
     # launcher còn làm cùng lượt: 🔒 share_lock — tách máy khỏi ổ chung của giả lập (mỗi máy chỉ thấy dữ liệu của mình)
     bsn = s.add_parser("brandscan"); bsn.add_argument("--quiet", action="store_true"); bsn.set_defaults(f=cmd_brandscan)
     gb = s.add_parser("gfxboot"); gb.add_argument("name", nargs="?", default=""); gb.add_argument("--xem", action="store_true"); gb.set_defaults(f=cmd_gfxboot)

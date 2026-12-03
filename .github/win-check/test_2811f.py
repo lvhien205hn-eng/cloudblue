@@ -227,8 +227,8 @@ quiet(G7["alive_mark"], True)
 ck("khởi động lại nhanh (2 phút) → không tính là tắt", len(json.load(open(G7["DOWN_F"]))) == 1)
 ck("_down_overlap: chỉ phần nằm trong khoảng hỏi", G7["_down_overlap"](dn[0][0] - 100, dn[0][0] + 100) == 100.0)
 ck("vòng chính: ~5 phút bg_job('clean') + alive_mark mỗi vòng · lúc bật alive_mark(start=True) · bản 28/11f → nay 28/11h",
-   'bg_job("clean", _bg_clean)' in CPD and "alive_mark()" in CPD and "alive_mark(start=True)" in CPD and 'CPD_VER = "03/12d"' in CPD
-   and "cloudphoned bản 03/12d chạy" in CPD)
+   'bg_job("clean", _bg_clean)' in CPD and "alive_mark()" in CPD and "alive_mark(start=True)" in CPD and 'CPD_VER = "03/12f"' in CPD
+   and "cloudphoned bản 03/12f chạy" in CPD)
 ck("_bg_dondep dùng --mocoi; phonectl cũ không hiểu → chạy lại như cũ", 'phonectl(["dondep", "--xoa", "--mocoi"])' in CPD
    and '"unrecognized arguments" in ((r.stdout or "") + (r.stderr or "")): r = phonectl(["dondep", "--xoa"])' in CPD)
 
@@ -304,7 +304,7 @@ ck("chưa có cbwp.apk đúng md5 (chưa ghim / tải lỗi) → None, không c�
 ck("set_wallpaper: Android 12+ (sdk ≥ 31 · 02/12, trước là 13+) → app trợ giúp trước, lỗi mới về cách chép file cũ · WALLPAPER_APP=0 tắt · Android cũ hơn giữ cách cũ",
    'if CONF.get("WALLPAPER_APP", "1") == "1" and sdk >= 31:' in PCS and "r = _wp_by_app(name, s_, ver, force)" in PCS
    and "if r is not None: return r" in PCS and re.search(r'WPA_FILE = \("cbwp\.apk", "([0-9a-f]{32})?"\)', PCS))
-ck("phonectl 28/11f → nay 28/11h (sua-tat-ca cài theo dấu này)", 'PCTL_SUB = "03/12e"' in PCS)
+ck("phonectl 28/11f → nay 28/11h (sua-tat-ca cài theo dấu này)", 'PCTL_SUB = "03/12f"' in PCS)
 
 # ============================================================== 5. sua-tat-ca
 print("5. sua-tat-ca · 3b đồng bộ giờ / TLS 1.2 / Windows 1511 · tải qua PowerShell · chứng chỉ gốc")
@@ -391,7 +391,7 @@ for f, nm in (("cloudphoned.py", "cloudphoned"), ("windows/phonectl.py", "phonec
        and r"C:\CloudBluePC\os\cacert.pem" in src and '"pip._vendor.certifi"' in src)
 BSS = open(os.path.join(ROOT, "windows", "bluestream.py"), encoding="utf-8").read()
 ck("sua-tat-ca 28/11f: dấu đủ 5 file + dòng khởi động bluestream 28/11f có trong bluestream.py",
-   sua.VER == "03/12e" and sua.MARK_RUN["bluestream"] in BSS and 'BS_SUB = "03/12a"' in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
+   sua.VER == "03/12f" and sua.MARK_RUN["bluestream"] in BSS and 'BS_SUB = "03/12a"' in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
 
 # ============================================================== 6. Tối ưu Windows
 print("6. panel / cpapi / ISO máy chủ · Tối ưu Windows không lỗi khi không có Defender")
@@ -406,7 +406,7 @@ for nm, b in (("panel (bảng trên máy chủ)", pb), ("cpapi (nút trên web)"
        and b.index("Get-Command Add-MpPreference") < b.index("Add-MpPreference -ExclusionPath") and "'C:\\Program Files\\Netease'" in b
        and "w32tm /resync /force" in b and "SchUseStrongCrypto" in b and "MuMuVMMHeadless.exe" in b)
 ck("panel và cpapi dùng CÙNG 1 đoạn script", pb.strip() == cb.strip())
-ck("cpapi 28/11f (dòng khởi động)", 'CPAPI_VER = "03/12e"' in CPA and "cpapi bản 03/12e chạy" in CPA)
+ck("cpapi 28/11f (dòng khởi động)", 'CPAPI_VER = "03/12f"' in CPA and "cpapi bản 03/12f chạy" in CPA)
 oi = ISO[ISO.index("function Optimize-Windows"):ISO.index("function Get-PanelProcs")]
 ck("ISO máy chủ (cài máy mới): Optimize-Windows kiểm Defender trước + đồng bộ giờ + TLS 1.2 · bản 28.11f · chữ ASCII",
    "if (Get-Command Add-MpPreference -ErrorAction SilentlyContinue) {" in oi and oi.index("Get-Command Add-MpPreference") < oi.index("Add-MpPreference -ExclusionPath")

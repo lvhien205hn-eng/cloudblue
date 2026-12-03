@@ -4258,6 +4258,7 @@ html[data-theme] .lwh-chips span.lk{background:linear-gradient(135deg,rgba(0,194
         <option value="">Tắt — không đụng máy nào</option>
         <option value="admin">Thử trước — chỉ máy của tài khoản admin</option>
         <option value="new">Chỉ máy mới — máy khách mua / đổi từ lúc chọn (máy cũ giữ nguyên)</option>
+        <option value="boot">Máy mới + máy khởi động lại — máy cũ đang chạy giữ nguyên tới khi khởi động lại</option>
         <option value="on">Bật cho mọi máy</option>
         <option value="remove">Gỡ khỏi mọi máy — trả giao diện cũ</option>
       </select>
@@ -11318,7 +11319,7 @@ function nmgRender() {
 /* web-3.17 (03/12) · 🏠 GIAO DIỆN CLOUDBLUE TRONG MÁY KHÁCH + 🔒 mỗi máy chỉ thấy dữ liệu của mình: settings.data.launcher_on =
    true (mọi máy) | "admin" (thử trên máy của tài khoản admin) | "remove" (gỡ) | false. cloudphoned 03/12b đọc ~2 phút / lần rồi tự cài / canh / gỡ,
    báo lại ở metrics.sw.home {mode, n, ok, sh_ok, sh_bad} (bảng cloud_nodes chỉ admin đọc được). Web chỉ lưu công tắc + cộng số các máy chủ báo. */
-const homeMode = () => { const v = SITE && SITE.launcher_on; return v === true ? "on" : (v === "admin" || v === "remove" || v === "new") ? v : ""; };
+const homeMode = () => { const v = SITE && SITE.launcher_on; return v === true ? "on" : (v === "admin" || v === "remove" || v === "new" || v === "boot") ? v : ""; };
 /* web-3.18: "new" = CHỈ MÁY MỚI — máy tạo (mua mới / đổi máy) từ mốc settings.data.launcher_since (giờ ISO, ghi lúc admin chọn) mới có giao diện mới; cần máy chủ 03/12d */
 const homeSince = () => { const s = String((SITE && SITE.launcher_since) || ""); return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/.test(s) ? s : ""; };
 function nmgHomeRender() {
@@ -11332,7 +11333,10 @@ function nmgHomeRender() {
   }
   const p = [];
   if (old) p.push(`${old} máy chủ chưa lên bản 03/12b — bấm ⬆ Cập nhật máy chủ (hoặc đợi tự cập nhật) thì công tắc này mới có tác dụng ở đó.`);
-  if (mode === "new") { const t = homeSince();
+  if (mode === "boot") { const t = homeSince();       // web-3.21: máy nào BẬT / KHỞI ĐỘNG LẠI từ mốc cũng đổi sang giao diện mới (cần máy chủ 03/12f)
+    p.push(`Mọi máy được đổi sang giao diện mới ở lần bật kế tiếp (mua mới, đổi Android, khách khởi động lại) tính từ ${t ? new Date(t).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "lúc chọn"}. Máy cũ đang chạy giữ nguyên tới khi khởi động lại. Cần máy chủ bản 03/12f.`
+      + (n ? ` Lượt canh gần nhất: ${ok}/${n} máy đã có giao diện mới` + (bad ? ` · ${bad} máy chưa tách được ổ chung` : "") + "." : "")); }
+  else if (mode === "new") { const t = homeSince();
     p.push(`Máy khách mua mới / đổi máy từ ${t ? new Date(t).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "lúc chọn"} trở đi có giao diện mới (khoảng 2 phút sau khi tạo xong). Máy cũ của khách không đổi. Cần máy chủ bản 03/12d.`
       + (n ? ` Lượt canh gần nhất: ${ok}/${n} máy mới đã có giao diện mới` + (bad ? ` · ${bad} máy chưa tách được ổ chung` : "") + "." : "")); }
   else if (mode === "on" || mode === "admin") p.push(n ? `Lượt canh gần nhất: ${ok}/${n} máy đang chạy đã dùng giao diện mới` + (bad ? ` · ${bad} máy chưa tách được ổ chung (xem nhật ký máy chủ)` : " · dữ liệu từng máy đã riêng") + "."
@@ -11342,11 +11346,12 @@ function nmgHomeRender() {
 }
 function nmgSaveHome() {
   const v = $("nmg-home").value;
-  const patch = { launcher_on: v === "on" ? true : v === "admin" || v === "remove" || v === "new" ? v : false };
-  if (v === "new") patch.launcher_since = (homeMode() === "new" && homeSince()) || new Date().toISOString();      // đang ở chế độ này rồi thì GIỮ mốc cũ
+  const patch = { launcher_on: v === "on" ? true : v === "admin" || v === "remove" || v === "new" || v === "boot" ? v : false };
+  if (v === "new" || v === "boot") patch.launcher_since = ((homeMode() === "new" || homeMode() === "boot") && homeSince()) || new Date().toISOString();      // đang ở 1 trong 2 chế độ này rồi thì GIỮ mốc cũ
   saveSettings(patch, null,
     v === "on" ? "Đã bật cho mọi máy — máy đang chạy có giao diện mới trong khoảng 2 phút, máy bật sau tự có." : v === "admin" ? "Đang thử trên máy của tài khoản admin — khoảng 2 phút."
       : v === "new" ? "Đã bật cho MÁY MỚI — máy khách mua / đổi từ bây giờ có giao diện mới, máy cũ giữ nguyên."
+      : v === "boot" ? "Đã bật: máy mua mới, đổi Android hoặc khởi động lại từ bây giờ đều chạy giao diện mới; máy cũ đang chạy giữ nguyên."
       : v === "remove" ? "Máy chủ sẽ gỡ khỏi mọi máy trong khoảng 2 phút." : "Đã tắt — máy đã cài giữ nguyên, máy chủ thôi cài / canh.").then(nmgHomeRender, nmgHomeRender);
 }
 async function nmgLoad(quiet) {
