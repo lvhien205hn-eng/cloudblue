@@ -22,10 +22,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 GEN0 = 2026120301                                   # đời đầu tiên có số đời — mọi file dưới đây phải ≥
 MUST = {
     "cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
-    "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local("),
+    "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home("),
     "windows/bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe("),
     "windows/panel.py": ("def ask_identity(",),
-    "windows/phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app("),
+    "windows/phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock("),
     "windows/pcrelay.py": ("self.adm_told", "def _recheck("),
     "windows/vnrelay.py": ('VNRELAY_VER = "',),
     "windows/sua-tat-ca.py": ("def node_fix(", "def relay_step(", "MUST = {", "def gen_of(", "cloudblue-sua-tat-ca"),
