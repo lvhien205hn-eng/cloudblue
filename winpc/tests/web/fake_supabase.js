@@ -19,7 +19,7 @@
   function query(table) {
     const st = { table, eq: [], flt: [], one: false, order: null, limit: null, op: "select", cols: "" };
     const run = () => {
-      F.calls.push({ kind: "from", table, op: st.op, eq: st.eq.slice(), cols: st.cols });
+      F.calls.push({ kind: "from", table, op: st.op, eq: st.eq.slice(), cols: st.cols, val: st.op === "update" ? st.val : undefined });   // web-3.17: bài thử đọc được nội dung vừa lưu
       if ((INIT.noTables || []).includes(table)) return noTable(table);   // cơ sở dữ liệu chưa chạy file SQL tạo bảng này (vd cp_moves — v65)
       if (isPc(table) && !F.v41) return noTable(table);
       if (isPc(table) && !F.v42 && st.op === "select" && /\b(rent_until|renter|rent_warn_min|rent_remind_min|notify_at)\b/.test(st.cols))        // chưa chạy v42: PostgREST báo thiếu cột
@@ -47,7 +47,7 @@
         const parts = String(expr || "").split(",").map(x => { const i = x.indexOf("."), j = x.indexOf(".", i + 1); return [x.slice(0, i), x.slice(i + 1, j), x.slice(j + 1)]; });
         st.flt.push(r => parts.some(([c, op, v]) => op === "ilike" && String(r[c] == null ? "" : r[c]).toLowerCase().includes(v.replace(/\*/g, "").toLowerCase()))); return p; },
       gte(c, v) { st.flt.push(r => { const a = Date.parse(r[c]), b = Date.parse(v); return r[c] != null && (isNaN(a) || isNaN(b) ? String(r[c]) >= String(v) : a >= b); }); return p; },
-      insert() { st.op = "insert"; return p; }, update() { st.op = "update"; return p; }, upsert() { st.op = "upsert"; return p; }, delete() { st.op = "delete"; return p; },
+      insert() { st.op = "insert"; return p; }, update(v) { st.op = "update"; st.val = v; return p; }, upsert() { st.op = "upsert"; return p; }, delete() { st.op = "delete"; return p; },
       then(a, b) { return later(run()).then(a, b); },                    // như supabase-js thật: chỉ có .then — KHÔNG có .catch / .finally
     };
     const p = new Proxy(api, { get(t, k) { if (k in t) return t[k]; if (typeof k === "symbol" || k === "catch" || k === "finally") return undefined; return () => p; } });
