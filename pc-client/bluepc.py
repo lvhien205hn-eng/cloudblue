@@ -2519,6 +2519,9 @@ MONEY = "#0f3fb3" if LIGHT else "#a7f3ff"          # 28/11 bản 5 "Arctic Glow"
 def deal_badge(t):         # nhãn gói nói về GIÁ (Giá tốt, Rẻ, Tiết kiệm, Giảm…) = xanh ngọc #00c2ff như nhãn ưu đãi của web; nhãn khác (Bán chạy, Đề xuất, Mới…) = xanh điện #0b5fff như HOT / MỚI
     s = str(t or "").lower()
     return any(k in s for k in ("giá", "rẻ", "tiết kiệm", "giảm", "sale", "%", "best value", "saver", "cheap"))
+SEL_A, SEL_B = ("#dbe8ff", "#dbe8ff") if LIGHT else ("#1c3f93", "#17336f")                                   # 03/12: nền ô ĐANG CHỌN (hệ điều hành, gói, số ngày…)
+SEL_FG, SEL_SUB, SEL_RING = ("#17335c", "#2a5fd0", "#2a6df4") if LIGHT else ("#ffffff", "#cfe4ff", "#7cbcff")    # chữ chính · chữ phụ · viền của ô đang chọn
+D_TXT, D_WARN = "#e8f1ff", "#ffd666"       # chữ / màu chờ SÁNG cố định — cho băng nổi nền tối (VPS GPU, VPS NVMe) ở cả 2 giao diện
 D_OK, D_BAD = "#3ce0b0", "#ff6b81"          # 03/12: màu trạng thái SÁNG cố định — cho chữ nằm trên nền tối cố định (hộp vòng quay) ở cả 2 giao diện
 BRAND = "#2a6df4" if LIGHT else "#4f95ff"          # màu chữ "Blue" trong tên CloudBlue
 STATUS = {"active": ("Đang chạy", OK), "pending": ("Đang tạo…", WARN), "expired": ("Hết hạn — chờ gia hạn", BAD), "error": ("Lỗi", BAD)}
@@ -2859,11 +2862,11 @@ class AndTiles:
         cur = self.get()
         for v, hint, t, inner, k, n, h in self.tiles:
             w = self.why(v) if self.why else ""; off = bool(w); on = (v == cur) and not off
-            bg = "#1c3f93" if on else CARD
-            t.config(bg=bg, highlightthickness=2 if on else 1, highlightbackground="#7cbcff" if on else LINE, cursor="arrow" if off else "hand2")
+            bg = SEL_A if on else CARD
+            t.config(bg=bg, highlightthickness=2 if on else 1, highlightbackground=SEL_RING if on else LINE, cursor="arrow" if off else "hand2")
             inner.config(bg=bg)
-            k.config(bg=bg, text="✓ Android" if on else "Android", fg="#cfe4ff" if on else ("#55607a" if off else DIM))
-            n.config(bg=bg, fg="#ffffff" if on else ("#55607a" if off else TXT))
+            k.config(bg=bg, text="✓ Android" if on else "Android", fg=SEL_SUB if on else ("#55607a" if off else DIM))
+            n.config(bg=bg, fg=SEL_FG if on else ("#55607a" if off else TXT))
             h.config(bg=bg, text=("Bảo trì" if w == "off" else "Hết chỗ") if off else hint, fg=BAD if off else WARN)
 
 
@@ -4683,9 +4686,9 @@ class VpsBuyDlg(Dlg):
         hb = self.HERO; edge = _mix("#7cbcff", hb, .55)
         hero = tk.Frame(self.body, bg=hb, highlightthickness=2, highlightbackground=edge, radius=22); hero.pack(fill="x", padx=18, pady=(14, 4))
         top = tk.Frame(hero, bg=hb); top.pack(fill="x", padx=20, pady=(18, 6))
-        tk.Label(top, text="🖥", font=("Segoe UI Emoji", 30), bg=hb, fg=TXT).pack(side="left", padx=(0, 14))
+        tk.Label(top, text="🖥", font=("Segoe UI Emoji", 30), bg=hb, fg=D_TXT).pack(side="left", padx=(0, 14))
         tk.Label(top, text=("⚡ " + L("Có máy sẵn", "In stock")) if ready else ("⏳ " + L("Đặt trước", "Pre-order")), font=("Segoe UI", 9, "bold"),
-                 tint=OK if ready else WARN, padx=10, pady=3).pack(side="right", anchor="n", padx=(8, 0))
+                 tint=D_OK if ready else D_WARN, fg=D_OK if ready else D_WARN, padx=10, pady=3).pack(side="right", anchor="n", padx=(8, 0))
         mid = tk.Frame(top, bg=hb); mid.pack(side="left", fill="x", expand=True)
         fitwrap(tk.Label(mid, text=nm, font=("Segoe UI", 19, "bold"), fg="#ffffff", bg=hb, anchor="w", justify="left")).pack(fill="x")
         fitwrap(tk.Label(mid, text=L("Máy PC thật · 1 cấu hình · tự giao + tự cài Windows", "Real PC · one configuration · auto delivery + Windows setup"),
@@ -4789,17 +4792,17 @@ class VpsBuyDlg(Dlg):
         if not self.alive or not hasattr(self, "rows"): return
         ready = bool((self.info or {}).get("ready"))
         for o, t, inner, a1, a2, a3 in self.tiles:
-            on = o["id"] == self.os; bg = "#1c3f93" if on else CARD
-            t.config(bg=bg, highlightthickness=2 if on else 1, highlightbackground="#7cbcff" if on else LINE)
+            on = o["id"] == self.os; bg = SEL_A if on else CARD
+            t.config(bg=bg, highlightthickness=2 if on else 1, highlightbackground=SEL_RING if on else LINE)
             for w in (inner, a1, a2, a3): w.config(bg=bg)
-            a1.config(text=("✓ " if on else "") + os_split(o)[0], fg="#cfe4ff" if on else DIM); a2.config(fg="#ffffff" if on else TXT)
+            a1.config(text=("✓ " if on else "") + os_split(o)[0], fg=SEL_SUB if on else DIM); a2.config(fg=SEL_FG if on else TXT)
         for d, r, chk, ws in self.rows:
-            on = d == self.days; bg = "#17336f" if on else CARD
-            r.config(highlightthickness=2 if on else 1, highlightbackground="#7cbcff" if on else LINE)
+            on = d == self.days; bg = SEL_B if on else CARD
+            r.config(highlightthickness=2 if on else 1, highlightbackground=SEL_RING if on else LINE)
             for w in ws:
                 try: w.config(bg=bg)
                 except Exception: pass
-            chk.config(text="✓" if on else "○", fg="#7cbcff" if on else DIM)
+            chk.config(text="✓" if on else "○", fg=SEL_RING if on else DIM)
         o = next((x for x in self.oss if x["id"] == self.os), {})
         rdy = o.get("ready") if isinstance(o.get("ready"), bool) else ready
         lin = vps_lin(o.get("id"))
@@ -5289,10 +5292,10 @@ def vm_hero(app, parent, info):
     ps = vm_plans(info); free = any(p.get("free") for p in ps); low = vm_low_day(info); mt = vm_maint_msg(info, getattr(app, "prof", None))
     hero = tk.Frame(parent, bg=hb, highlightthickness=2, highlightbackground=edge, radius=22)
     top = tk.Frame(hero, bg=hb); top.pack(fill="x", padx=18, pady=(14, 4))
-    tk.Label(top, text="⚡", font=("Segoe UI Emoji", 26), bg=hb, fg=TXT).pack(side="left", padx=(0, 12))
+    tk.Label(top, text="⚡", font=("Segoe UI Emoji", 26), bg=hb, fg=D_TXT).pack(side="left", padx=(0, 12))
     rt = tk.Frame(top, bg=hb); rt.pack(side="right", anchor="n")
     tk.Label(rt, text=("🛠 " + L("Bảo trì", "Maintenance")) if mt else ("⚡ " + L("Còn chỗ", "Available")) if free else ("⏳ " + L("Tạm hết chỗ", "Sold out")),
-             font=("Segoe UI", 9, "bold"), tint=WARN if mt or not free else OK, padx=10, pady=3).pack(anchor="e")
+             font=("Segoe UI", 9, "bold"), tint=D_WARN if mt or not free else D_OK, fg=D_WARN if mt or not free else D_OK, padx=10, pady=3).pack(anchor="e")
     if low:
         pr = tk.Frame(rt, bg=hb); pr.pack(anchor="e", pady=(6, 0))
         tk.Label(pr, text=L("chỉ từ ", "from "), font=app.f_s, fg="#cbdcff", bg=hb).pack(side="left", anchor="s", pady=(0, 3))
@@ -5552,16 +5555,16 @@ class VmBuyDlg(Dlg):
         if not self.alive or not hasattr(self, "tiles"): return
         b, info = self.b, self.info
         for x, t, ws in self.tiles:
-            on = not b["cust"] and x["id"] == b["plan"]; bg = "#17336f" if on else CARD
-            t.config(highlightthickness=2 if on else 1, highlightbackground="#7cbcff" if on else LINE)
+            on = not b["cust"] and x["id"] == b["plan"]; bg = SEL_B if on else CARD
+            t.config(highlightthickness=2 if on else 1, highlightbackground=SEL_RING if on else LINE)
             for w in ws:
                 try: w.config(bg=bg)
                 except Exception: pass
             try: ws[1].config(text=("✓ " if on else "") + str(x.get("name") or x["id"])[:24])
             except Exception: pass
         if self.cust_t:
-            t, ws = self.cust_t; on = b["cust"]; bg = "#17336f" if on else CARD
-            t.config(highlightthickness=2 if on else 1, highlightbackground="#7cbcff" if on else LINE)
+            t, ws = self.cust_t; on = b["cust"]; bg = SEL_B if on else CARD
+            t.config(highlightthickness=2 if on else 1, highlightbackground=SEL_RING if on else LINE)
             for w in ws:
                 try: w.config(bg=bg)
                 except Exception: pass
@@ -5580,11 +5583,11 @@ class VmBuyDlg(Dlg):
             self.label(self.os_box, L("Chưa có bản Windows nào sẵn sàng — nhắn shop.", "No Windows image is ready yet."), self.app.f_s, WARN).pack(fill="x")
         for k, i in enumerate(shown):
             self.os_box.grid_columnconfigure(k % 3, weight=1, uniform="vmo")
-            can = i in ok; on = can and i["id"] == b["image"]; bg = "#1c3f93" if on else CARD
-            t = tk.Frame(self.os_box, bg=bg, highlightthickness=2 if on else 1, highlightbackground="#7cbcff" if on else LINE, cursor="hand2" if can else "arrow", radius=14)
+            can = i in ok; on = can and i["id"] == b["image"]; bg = SEL_A if on else CARD
+            t = tk.Frame(self.os_box, bg=bg, highlightthickness=2 if on else 1, highlightbackground=SEL_RING if on else LINE, cursor="hand2" if can else "arrow", radius=14)
             t.grid(row=k // 3, column=k % 3, sticky="nsew", padx=(0 if k % 3 == 0 else 6, 0), pady=3)
             k0, k1 = vm_os_key(i.get("name"))
-            ls = [tk.Label(t, text=("✓ " if on else "") + k0, font=("Segoe UI", 9, "bold"), bg=bg, fg="#cfe4ff" if on else DIM),
+            ls = [tk.Label(t, text=("✓ " if on else "") + k0, font=("Segoe UI", 9, "bold"), bg=bg, fg=SEL_SUB if on else DIM),
                   tk.Label(t, text=k1, font=("Segoe UI", 15, "bold"), bg=bg, fg=("#ffffff" if on else TXT) if can else DIM),
                   tk.Label(t, text=("⚡ " + L("có sẵn", "ready")) if can else (L(f"cần gói từ {vm_gb(i.get('min_ram'))} RAM", f"needs {vm_gb(i.get('min_ram'))} RAM") if num(i.get("min_ram")) > ram
                                                                               else L(f"cần ổ từ {int(num(i.get('min_disk')))} GB", f"needs a {int(num(i.get('min_disk')))} GB disk")),
@@ -5600,8 +5603,8 @@ class VmBuyDlg(Dlg):
         prs = [(d, self.price_for(d)) for d in ds]; base = (prs[0][1] / prs[0][0]) if prs else 0
         for k, (d, pr) in enumerate(prs):
             self.days_box.grid_columnconfigure(k, weight=1, uniform="vmd")
-            on = d == b["days"]; bg = "#17336f" if on else CARD; pd = pr / d
-            t = tk.Frame(self.days_box, bg=bg, highlightthickness=2 if on else 1, highlightbackground="#7cbcff" if on else LINE, cursor="hand2", radius=14)
+            on = d == b["days"]; bg = SEL_B if on else CARD; pd = pr / d
+            t = tk.Frame(self.days_box, bg=bg, highlightthickness=2 if on else 1, highlightbackground=SEL_RING if on else LINE, cursor="hand2", radius=14)
             t.grid(row=0, column=k, sticky="nsew", padx=(0 if k == 0 else 6, 0), pady=3)
             sv = round((1 - pd / base) * 100) if base > 0 else 0
             ls = [tk.Label(t, text=("✓ " if on else "") + f"{d} " + L("ngày", "days"), font=("Segoe UI", 11, "bold"), bg=bg, fg=TXT),
