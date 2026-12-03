@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120311 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120312 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # vpsrelay.py — 03/12k · THAY VPS TRUNG CHUYỂN NỘI ĐỊA BẰNG SSH (chủ shop 03/12: "nhập root, mật khẩu và ssh — nó tự kết nối và cài, làm y cái r1;
 #               nếu con r1 bị sao thì thay thế con khác vào").
 #
@@ -19,7 +19,7 @@
 import os, sys, re, json, time, socket, ssl, secrets, shutil, tempfile, subprocess
 import urllib.request, urllib.error, urllib.parse
 
-VPSRELAY_VER = "03/12k"
+VPSRELAY_VER = "03/12l"
 WIN = os.name == "nt"
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 CONF_F = os.path.join(B, "cloudphone.conf")
@@ -33,6 +33,10 @@ IP4_RX = r"(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)"
 
 class Stop(Exception):
     pass
+
+
+try: sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)   # 03/12l: Windows — chữ Việt qua pipe của cpapi không văng UnicodeEncodeError
+except Exception: pass
 
 
 def say(*a): print(*a, flush=True)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120311 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120312 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -828,7 +828,7 @@ def out(r):
 #   POST {do: "update"} → tải sua-tat-ca.py mới nhất từ GitHub rồi chạy `--tu-dong` TÁCH RỜI (nó sẽ tắt + bật lại chính cpapi) — y như lệnh A
 #   POST {do: <việc>}   → chỉ các việc ghi sẵn trong NODE_ACTS (không nhận lệnh tự gõ); việc mất dữ liệu / tắt máy phải gõ đúng mã máy chủ.
 # Các nút cần khoá bí mật (Supabase, Cloudflare, mật khẩu Windows) KHÔNG có ở đây — chỉ làm tại bảng CloudBlue trên máy chủ.
-CPAPI_VER = "03/12k"
+CPAPI_VER = "03/12l"
 NODE_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 NODE_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SUA_FILE = os.path.join(HOME, "sua-tat-ca.py")
@@ -951,6 +951,44 @@ PCTL_LONG = 2400        # 16/11e: giây tối đa cho lệnh tắt → bật l�
 # ---------- 03/12k · 🛰 THAY VPS TRUNG CHUYỂN BẰNG SSH (web admin › 🛠 Quản lý › 🛰 › "Thay VPS") ----------
 # cpapi chỉ CHUYỂN thứ admin nhập cho vpsrelay.py qua STDIN (mật khẩu SSH không nằm trên dòng lệnh, không ghi nhật ký, không lưu ở đâu) rồi đưa các
 # dòng tiến độ của nó (đã bỏ mọi chuỗi bí mật) về web. Kiểm dạng kỹ + mọi việc trên VPS nằm ở vpsrelay.py.
+TOOL_ENV = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", PYTHONUNBUFFERED="1")   # 03/12l: công cụ con in chữ Việt qua pipe (Windows mặc định cp125x → văng lỗi)
+
+
+def real_check_args(b):
+    """Hàm thuần: thân yêu cầu của web → tham số cho maythat.py (list), hoặc lời báo lỗi (chuỗi). Mặc định CHỈ KIỂM; fix = true mới chỉnh máy."""
+    b = b if isinstance(b, dict) else {}
+    a = ["--web"] + ([] if b.get("fix") is True else ["--chi-kiem"])
+    sr = b.get("serial")
+    if sr not in (None, ""):
+        if not isinstance(sr, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", sr): return "Số máy không hợp lệ."
+        a += ["--may", sr]
+    return a
+
+
+def real_check_run(j, args, popen=None):
+    """03/12l · 📱 chạy maythat.py (kiểm / chuẩn bị mọi điện thoại thật đang cắm): CB_STEP k/N → msg + done/total · CB_JSON → data (bản gọn cho web) ·
+       các dòng còn lại → out. Lỗi → RuntimeError(lời báo của maythat)."""
+    p = (popen or subprocess.Popen)([sys.executable, "-u", os.path.join(HOME, "maythat.py")] + list(args), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, cwd=HOME, creationflags=0x08000000 if IS_WIN else 0, env=TOOL_ENV)
+    buf, err, done = [], "", ""
+    for raw in p.stdout:
+        ln = raw.decode("utf-8", "replace").rstrip()
+        if not ln: buf.append(""); continue
+        if ln.startswith("CB_STEP "):
+            JOBS[j]["msg"] = ln[8:][:200]; m = re.match(r"(\d+)/(\d+)", ln[8:])
+            if m: JOBS[j]["done"], JOBS[j]["total"] = int(m.group(1)), int(m.group(2))
+        elif ln.startswith("CB_JSON "):
+            try: d = json.loads(ln[8:])
+            except ValueError: d = None
+            if isinstance(d, dict): JOBS[j]["data"] = d
+        elif ln.startswith("CB_ERR "): err = ln[7:][:380]
+        elif ln.startswith("CB_DONE "): done = ln[8:][:380]
+        else: buf.append(ln[:300]); JOBS[j]["out"] = "\n".join(buf)[-20000:]
+    rc = p.wait(timeout=900)
+    if rc or err or not done: raise RuntimeError(err or "Chưa kiểm được (mã %s)." % rc)
+    return done
+
+
 def relay_add_params(b):
     """Hàm thuần: thân yêu cầu của web → 1 dòng JSON cho vpsrelay.py · chuỗi (không phải JSON) = lời báo lỗi cho admin."""
     b = b if isinstance(b, dict) else {}
@@ -966,7 +1004,7 @@ def relay_add_params(b):
 def relay_add_run(j, line, popen=None):
     """Chạy vpsrelay.py, đưa tiến độ vào JOBS[j] (msg = bước đang làm, out = các dòng đã in). Lỗi → RuntimeError(lời báo của vpsrelay)."""
     p = (popen or subprocess.Popen)([sys.executable, "-u", os.path.join(HOME, "vpsrelay.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    cwd=HOME, creationflags=0x08000000 if IS_WIN else 0)
+                                    cwd=HOME, creationflags=0x08000000 if IS_WIN else 0, env=TOOL_ENV)
     p.stdin.write((line + "\n").encode("utf-8")); p.stdin.close()
     buf, err, done = [], "", ""
     for raw in p.stdout:
@@ -979,6 +1017,9 @@ def relay_add_run(j, line, popen=None):
     rc = p.wait(timeout=1800)
     if rc or err or not done: raise RuntimeError(err or "Chưa thay được VPS (mã %s) — xem khung bên dưới." % rc)
     return done
+
+
+_REALJOB = {"t": 0}              # 03/12l: 1 lượt kiểm máy thật / máy chủ / lúc
 
 
 def new_job(owner, title):
@@ -2909,7 +2950,7 @@ class H(BaseHTTPRequestHandler):
         if parts and parts[0] == "job":
             j = JOBS.get(q.get("id", ""))
             if not j or (j["owner"] != me["uid"] and not me["admin"]): return self.send_json(404, {"error": "Không có việc này."})
-            return self.send_json(200, {k: j[k] for k in ("state", "msg", "title", "file", "done", "total", "fails", "out") if k in j})
+            return self.send_json(200, {k: j[k] for k in ("state", "msg", "title", "file", "done", "total", "fails", "out", "data") if k in j})
 
         if parts and parts[0] == "admin":
             if not me["admin"]: return self.send_json(403, {"error": "Chỉ admin."})
@@ -3013,6 +3054,19 @@ class H(BaseHTTPRequestHandler):
                     except Exception:
                         _REBOOT["t"] = 0; raise
                 run_job(jid, work)
+                return self.send_json(200, {"job": jid})
+            if act == "real-check" and self.command == "POST":      # 03/12l · 📱 kiểm / chuẩn bị mọi điện thoại thật (box phone) đang cắm vào máy chủ này
+                if not os.path.isfile(os.path.join(HOME, "maythat.py")): return self.send_json(409, {"error": "Máy chủ này chưa có maythat.py — bấm Cập nhật máy chủ trước."})
+                ra = real_check_args(self.jbody())
+                if isinstance(ra, str): return self.send_json(400, {"error": ra})
+                with JLOCK:
+                    if _REALJOB["t"] and time.time() - _REALJOB["t"] < 900: return self.send_json(409, {"error": "Máy chủ này đang kiểm máy thật — chờ lượt đó xong."})
+                    _REALJOB["t"] = time.time()
+                jid = new_job(me["uid"], "Kiểm máy thật · " + NODE_ID)
+                def rwork(j):
+                    try: return real_check_run(j, ra)
+                    finally: _REALJOB["t"] = 0
+                run_job(jid, rwork)
                 return self.send_json(200, {"job": jid})
             if act == "relay-add" and self.command == "POST":       # 03/12k · 🛰 thay VPS trung chuyển bằng SSH
                 if not IS_WIN: return self.send_json(400, {"error": "Chỉ làm được trên máy chủ Windows."})
@@ -3916,6 +3970,6 @@ if __name__ == "__main__":
     for f in os.listdir(UP_DIR):          # dọn file tải dở từ lần chạy trước
         try: os.remove(os.path.join(UP_DIR, f))
         except OSError: pass
-    log(f"cpapi bản 03/12k chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
+    log(f"cpapi bản 03/12l chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
         + f" · khởi động lại / đổi cấu hình chờ tối đa {PCTL_LONG // 60} phút")
     Server(LISTEN, H).serve_forever()
