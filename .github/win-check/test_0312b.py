@@ -532,7 +532,7 @@ ck("chạy thử phonectl vừa thay: thoát 0 → ổn; mã lỗi / có Traceba
    sb_(0, "usage: phonectl ...") is False and sb_(1, "") is True and sb_(-1, "quá giờ") is False and sb_(2, "lỗi") is True and sb_(0, "Traceback (most recent call last):\nNameError: name '_cf' is not defined") is True)
 ck("sua-tat-ca: giữ bản vừa chạy (.truoc) mỗi lượt thay file · chạy thử ngay sau khi thay, hỏng → trả lại bản trước + tính là lượt cập nhật CHƯA xong",
    'open(lp + ".truoc", "wb")' in SUA and "p = list(p) + pctl_smoke(changed)" in SUA and SUA.index("pctl_smoke(changed)") < SUA.index("p = restart_services(changed")
-   and 'os.replace(PHONECTL, PHONECTL + ".hong")' in SUA)
+   and 'open(PHONECTL + ".hong", "wb")' in SUA and "put_file(PHONECTL, a.read())" in SUA)
 
 # --- chạy THẬT 2 bước mới của sua-tat-ca trong thư mục tạm (file thật, lệnh thật)
 import importlib.util as _iu
@@ -563,6 +563,25 @@ ck("pctl_smoke chạy thật: phonectl mới lỗi lúc nạp (NameError như 03
 buf = io.StringIO()
 with contextlib.redirect_stdout(buf): pr2 = sua_h.pctl_smoke(["phonectl.py"]); pr3 = sua_h.pctl_smoke(["cloudphoned"])
 ck("… phonectl mới chạy được → không báo gì; lượt không thay phonectl → không chạy thử", pr2 == [] and pr3 == [] and buf.getvalue().count("chạy thử được") == 1, buf.getvalue())
+
+# --- 03/12i: Windows từ chối đổi tên đè lên file đang có chương trình khác mở đọc ("không ghi được phonectl.py" trên Server 5-156, 3 lượt liền)
+tf = os.path.join(sh, "phonectl.py"); open(tf, "wb").write(b"ban cu\n"); _rep = os.replace; calls = {"n": 0, "fail": 3}
+def _rep_busy(a, b):
+    if b == tf:
+        calls["n"] += 1
+        if calls["n"] <= calls["fail"]: raise PermissionError(13, "The process cannot access the file because it is being used by another process")
+    return _rep(a, b)
+sua_h.os.replace = _rep_busy
+try:
+    how1 = sua_h.put_file(tf, b"ban moi 1\n", wait=0)
+    ok1 = open(tf, "rb").read() == b"ban moi 1\n" and not os.path.exists(tf + ".new")
+    calls.update(n=0, fail=999); how2 = sua_h.put_file(tf, b"ban moi 2\n", wait=0)
+    ok2 = open(tf, "rb").read() == b"ban moi 2\n" and not os.path.exists(tf + ".new")
+finally: sua_h.os.replace = _rep
+ck("put_file: file đích đang bị mở → đổi tên bị từ chối vài lần rồi được (thử lại) → 'replace'; bị từ chối MÃI → ghi đè tại chỗ → 'inplace'; cả 2 đều ra đúng nội dung mới, không để lại file .new",
+   how1 == "replace" and ok1 and how2 == "inplace" and ok2 and calls["n"] == sua_h.PUT_TRIES, (how1, how2, calls))
+ck("update_files dùng put_file cho mọi file (không còn os.replace trần → hết cảnh 'không ghi được phonectl.py' vì file đang bận)",
+   "how = put_file(lp, data)" in SUA and SUA.count('os.replace(lp + ".new", lp)') == 1)
 
 adv = ("001e# service=git-upload-pack\n0000015a" + "a" * 40 + " HEAD\x00multi_ack side-band-64k agent=git/github\n003d" + "b" * 40 + " refs/heads/boot-0312\n0038"
        + "c" * 40 + " refs/heads/main\n003f" + "d" * 40 + " refs/heads/main-old\n003e" + "e" * 40 + " refs/pull/1/head\n0000")
