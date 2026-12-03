@@ -504,6 +504,7 @@ public class ControlActivity extends Activity {
             JSONObject s = ep.optJSONObject("stream");
             String a = s == null || s.isNull("api") ? "" : s.optString("api", "").trim();
             api = a.startsWith("https://") ? a : "";
+            if (!pc && !real && id != null && !api.isEmpty()) WinTab.homeLang(api, id);      // 03/12e: báo ngôn ngữ của khách cho màn hình chính CloudBlue trong máy
             if (macro != null) macro.pollServerStatus();
             Api.direct(api, s);                          // công cụ máy (cài APK, clone, khởi động lại…) đi thẳng tới máy chủ, không cần tên miền
         }
@@ -990,6 +991,8 @@ public class ControlActivity extends Activity {
                 {"🖼️", Ui.L("Vừa khung", "Refit"), (Runnable) () -> { if (!pc && id != null) WinTab.refit(this, api, id); }},   // 23/11b
                 {"➕", Ui.L("Cửa sổ to", "Bigger"), (Runnable) () -> winTab("grow")},                                             // 23/11c
                 {"➖", Ui.L("Cửa sổ nhỏ", "Smaller"), (Runnable) () -> winTab("shrink")},
+                {"🔎", Ui.L("Giao diện to", "Bigger UI"), (Runnable) () -> homeUi(true)},                                        // 03/12e: màn hình chính CloudBlue trong máy to / nhỏ hơn
+                {"🔍", Ui.L("Giao diện nhỏ", "Smaller UI"), (Runnable) () -> homeUi(false)},
                 {"🖥", Ui.L("Màn rộng", "Wide"), (Runnable) () -> { if (!pc && id != null) WinTab.wide(this, api, id); }},
                 {"📍", Ui.L("Vị trí GPS", "GPS"), (Runnable) this::gps},
                 {"🔓", "Root", (Runnable) this::root},
@@ -1023,6 +1026,7 @@ public class ControlActivity extends Activity {
 
     // ---------------- 🗗 Tab cửa sổ nhỏ (23/11): app trong máy thành cửa sổ nhỏ / sắp xếp / phóng to — xem WinTab ----------------
     private void winTab(String what) { if (real) { realNo(); return; } if (!pc && id != null) WinTab.run(this, api, id, what); }
+    private void homeUi(boolean bigger) { if (real) { realNo(); return; } if (!pc && id != null) WinTab.home(this, api, id, bigger); }
 
     /** 📱 Máy thật bấm vào công cụ chỉ giả lập mới có (Root, Proxy, khởi động lại, xoay, tab cửa sổ nhỏ, kho app, clone, GPS…). */
     private void realNo() {

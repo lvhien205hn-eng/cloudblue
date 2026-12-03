@@ -75,6 +75,24 @@ final class WinTab {
     }
 
     /** Máy chủ chưa lên bản có tab cửa sổ nhỏ → nói rõ. */
+    /** 03/12e · 🏠 màn hình chính CloudBlue trong máy: to / nhỏ hơn 1 nấc (cpapi /home). Máy cũ chưa có giao diện này → máy chủ trả home:false. */
+    static void home(Activity a, String base, String pid, boolean bigger) {
+        JSONObject b = new JSONObject();
+        try { b.put("do", bigger ? "bigger" : "smaller"); } catch (Exception ignored) { }
+        Api.bg(() -> Api.cpAt(base, "POST", pid + "/home", b),
+                j -> Ui.toast(a, !j.optBoolean("home") ? Ui.L("Máy này chưa dùng giao diện CloudBlue.", "This phone doesn't use the CloudBlue interface yet.")
+                        : bigger ? Ui.L("Giao diện đã to hơn 1 nấc — bấm lần nữa để to thêm.", "Interface is one step bigger — tap again for more.")
+                        : Ui.L("Giao diện đã nhỏ hơn 1 nấc — bấm lần nữa để nhỏ thêm.", "Interface is one step smaller — tap again for more.")),
+                m -> Ui.toast(a, missing(m)));
+    }
+
+    /** 03/12e · báo ngôn ngữ của khách (theo ngôn ngữ app) cho màn hình chính CloudBlue trong máy — im lặng, lỗi cũng thôi (máy cũ / máy chủ chưa có). */
+    static void homeLang(String base, String pid) {
+        JSONObject b = new JSONObject();
+        try { b.put("do", "lang"); b.put("lang", Ui.L("vi", "en")); } catch (Exception ignored) { }
+        Api.bg(() -> Api.cpAt(base, "POST", pid + "/home", b), j -> { }, m -> { });
+    }
+
     static String missing(String m) {
         return m != null && (m.contains("Không có chức năng") || m.contains("feature isn't available"))
                 ? Ui.L("Máy chủ của máy này chưa có tính năng này — đang được cập nhật, thử lại sau.", "This phone's server doesn't have this feature yet — try again later.")
