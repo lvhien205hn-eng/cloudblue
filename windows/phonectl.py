@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120302 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120303 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -950,7 +950,7 @@ def _stop_marks(iv):
 # `phonectl quyen` xem quyền từng máy · `phonectl quyen --sua` (Admin) khởi động lại đúng các máy đang chạy sai quyền. Tắt: PRIV_GUARD=0
 PRIV_GUARD = str(CONF.get("PRIV_GUARD", "1")).strip() != "0"
 PRIV_VER = "17/11e2"          # 17/11e2: chỉ chặn khi người gõ lệnh · thấy cả MuMuVMMSVC · --sua tắt êm cùng lúc, bật theo lượt, kiểm lại
-PCTL_SUB = "03/12b"           # 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
+PCTL_SUB = "03/12c"           # 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
                               # 17/11e3: danh sách máy không bao giờ bị ghi đè khi đọc lỗi · đặt lại tên máy bị mất tên · quyen không đếm trùng
                               # 17/11e4: kiểm / sửa lẫn quyền chỉ trên máy chủ MuMu (LDPlayer / MEmu không có lỗi này → không đụng máy)
                               # 17/11f: máy chủ bật lại → bật máy khách SONG SONG, máy có khách đang chờ lên trước, máy treo lúc bật tự bật lại ·
@@ -2659,17 +2659,58 @@ def _share_skip(name=None, add=False):
     return name in d if name else d
 
 
+def share_vols(txt):
+    """Hàm thuần: kết quả "sm list-volumes all" → id các Ổ ẢO / ổ rời ĐANG GẮN là ổ chung của giả lập
+       (Android 15: ổ STUB tên MuMuShared — chính là mục "… Shared Files" trong app Files). Bộ nhớ trong (private, emulated;0) không bao giờ đụng."""
+    out = []
+    for ln in (txt or "").splitlines():
+        p = ln.split()
+        if (len(p) >= 2 and p[1] == "mounted" and not p[0].startswith(("private", "emulated")) and re.fullmatch(r"[\w:,.-]{1,64}", p[0])
+                and (SHARE_SRC_RX.search(p[0]) or p[0].startswith(("stub", "public")))): out.append(p[0])
+    return out
+
+
+SHARE_LBL_F = os.path.join(HOME, "redroid", "share-lbl.json")
+SHARE_LBL_RX = re.compile(r"(?i)mumu|nemu|netease|shared f")
+
+
+def _share_lbl(name=None, titles=None):
+    """Sổ "app Files của máy nào còn mục mang tên giả lập" (để web admin thấy). Gọi có name → ghi; trả cả sổ."""
+    try:
+        with open(SHARE_LBL_F, encoding="utf-8") as h: d = json.load(h)
+    except (OSError, ValueError): d = {}
+    if name is not None:
+        if titles: d[name] = list(titles)[:3]
+        else: d.pop(name, None)
+        try:
+            with open(SHARE_LBL_F + ".new", "w", encoding="utf-8") as h: json.dump(d, h, ensure_ascii=False)
+            os.replace(SHARE_LBL_F + ".new", SHARE_LBL_F)
+        except OSError: pass
+    return d
+
+
+def share_labels(s_):
+    """Tên các mục (ổ) app Files đang hiện mà còn mang tên giả lập. [] = sạch · None = không hỏi được (máy không có root)."""
+    o = adb("-s", s_, "shell", "su -c 'content query --uri content://com.android.externalstorage.documents/root --projection title' 2>&1 | head -12", timeout=30).stdout or ""
+    if "title=" not in o: return None
+    return [t.strip()[:40] for t in re.findall(r"title=([^,\r\n]*)", o) if SHARE_LBL_RX.search(t)]
+
+
 def share_lock(name, port, quiet=False):
     """Tách máy khỏi ổ chung của giả lập. True = vừa tách · False = đang riêng sẵn / không áp dụng · None = chưa tách được (đã in lý do)."""
     if EMU != "mumu" or not SHARE_LOCK or _share_skip(name): return False
     s_ = f"127.0.0.1:{port}"
-    mps = share_mps(adb("-s", s_, "shell", "cat /proc/mounts", timeout=20).stdout)
-    if not mps: return False
+    def look():
+        m, _, v = (adb("-s", s_, "shell", "cat /proc/mounts; echo '#VOLS#'; sm list-volumes all 2>/dev/null", timeout=25).stdout or "").partition("#VOLS#")
+        return share_mps(m), share_vols(v)
+    mps, vols = look()
+    if not mps and not vols: return False
     one = lambda m: f"umount -l '{m}' 2>/dev/null || su -c \"umount -l '{m}'\" 2>/dev/null || su 0 umount -l '{m}' 2>/dev/null"
-    adb("-s", s_, "shell", "; ".join(one(m) for m in mps) + "; true", timeout=90)
-    left = share_mps(adb("-s", s_, "shell", "cat /proc/mounts", timeout=20).stdout)
-    if left:
-        print(f"   ⚠ {name}: chưa tách được khỏi ổ chung của giả lập (còn {len(left)}/{len(mps)} điểm gắn — adb của máy này chưa có quyền root?)", flush=True); return None
+    vol1 = lambda v: f"sm unmount '{v}' 2>/dev/null || su -c \"sm unmount '{v}'\" 2>/dev/null"
+    adb("-s", s_, "shell", "; ".join([vol1(v) for v in vols] + [one(m) for m in mps]) + "; true", timeout=120)
+    lm, lv = look()
+    if lm or lv:
+        print(f"   ⚠ {name}: chưa tách được khỏi ổ chung của giả lập (còn {len(lm)}/{len(mps)} điểm gắn, {len(lv)}/{len(vols)} ổ ảo — adb của máy này chưa có quyền root?)", flush=True); return None
     wt = "for d in " + " ".join(SHARE_DIRS) + "; do mkdir -p /sdcard/$d 2>/dev/null; f=/sdcard/$d/.cb_w$$; echo x > $f 2>/dev/null && rm -f $f || echo BAD=$d; done; echo W_END"
     o = adb("-s", s_, "shell", wt, timeout=40).stdout or ""
     if "BAD=" in o and "W_END" in o:                             # thư mục riêng nằm dưới điểm gắn do giả lập tạo bằng root → cho đúng chủ / quyền như thư mục chuẩn bên cạnh
@@ -2681,8 +2722,35 @@ def share_lock(name, port, quiet=False):
         bad = ", ".join(re.findall(r"BAD=(\w+)", o)) or "không kiểm được"
         _share_skip(name, add=True)
         print(f"   ⚠ {name}: đã tách khỏi ổ chung nhưng thư mục riêng chưa ghi được ({bad}) — 7 ngày tới không đụng máy này; khởi động lại máy là về như cũ", flush=True); return None
-    print(f"   🔒 {name}: đã tách khỏi ổ chung của giả lập ({len(mps)} điểm gắn) — Tải xuống / Ảnh… giờ là bộ nhớ riêng của máy", flush=True)
+    top = sorted({m for m in mps if re.fullmatch(r"/mnt/shared/[\w.-]+", m)})
+    # thư mục gắn (giờ rỗng) + bộ nhớ đệm danh sách ổ của app Files → bỏ, để mục "… Shared Folder" không còn chỗ bám; Android tự dựng lại danh sách khi khách mở Files
+    adb("-s", s_, "shell", "".join(f"su -c \"rmdir '{m}'\" 2>/dev/null; " for m in top)
+        + "for p in com.android.externalstorage com.android.documentsui com.google.android.documentsui; do am force-stop $p 2>/dev/null; done; true", timeout=40)
+    lbl = share_labels(s_)
+    _share_lbl(name, lbl or [])
+    print(f"   🔒 {name}: đã tách khỏi ổ chung của giả lập ({len(mps)} điểm gắn, {len(vols)} ổ ảo) — Tải xuống / Ảnh… giờ là bộ nhớ riêng của máy"
+          + ("" if not lbl else " · ⚠ app Files vẫn còn mục: " + ", ".join(lbl)), flush=True)
     return True
+
+
+# ---------- 03/12c: app của giả lập có BIỂU TƯỢNG mang tên giả lập (cửa hàng, nhân bản app) → TẮT (không gỡ, không sửa file); launcher --off bật lại ----------
+BRAND_APPS = ("com.mumu.store", "com.netease.mumu.cloner")
+
+
+def brand_hide(name, port):
+    s_ = f"127.0.0.1:{port}"
+    o = adb("-s", s_, "shell", "for p in " + " ".join(BRAND_APPS) + "; do pm list packages -e $p 2>/dev/null | grep -q \"^package:$p$\" && pm disable-user --user 0 $p >/dev/null 2>&1 "
+            "&& echo HID=$p && echo $p >> /data/local/tmp/.cb_hidden; done; true", timeout=60).stdout or ""
+    hid = [p for p in re.findall(r"HID=([\w.]+)", o) if p in BRAND_APPS]
+    if hid: print(f"   🙈 {name}: đã tắt app của giả lập: " + ", ".join(hid), flush=True)
+    return hid
+
+
+def brand_unhide(s_):
+    o = adb("-s", s_, "shell", "cat /data/local/tmp/.cb_hidden 2>/dev/null", timeout=15).stdout or ""
+    back = [p for p in BRAND_APPS if p in o.split()]
+    if back: adb("-s", s_, "shell", "; ".join(f"pm enable {p} >/dev/null 2>&1" for p in back) + "; rm -f /data/local/tmp/.cb_hidden", timeout=40)
+    return back
 
 
 def launcher_file():
@@ -2734,12 +2802,17 @@ def launcher_sync(force=False):
     return launcher_file()
 
 
+_LCH_E = {}                                   # máy → còn app của giả lập (BRAND_APPS) đang bật không — _lch_state hỏi luôn trong cùng lệnh adb
+
+
 def _lch_state(s_):
     """1 lệnh adb: (bản đã cài theo dấu, app còn trong máy?, màn hình chính mặc định hiện tại "gói/lớp" hoặc "")."""
     o = adb("-s", s_, "shell", f"echo M=$(cat /data/local/tmp/.cb_home 2>/dev/null); echo P=$(pm path {LCH_PKG} 2>/dev/null | head -1); "
-            "echo H=$(cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -1)", timeout=25).stdout or ""
+            "echo H=$(cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -1); "
+            "echo E=$(pm list packages -e 2>/dev/null | grep -c -E '^package:(" + "|".join(p.replace(".", "[.]") for p in BRAND_APPS) + ")$')", timeout=25).stdout or ""
     kv = dict(ln.split("=", 1) for ln in o.splitlines() if "=" in ln)
     cur = kv.get("H", "").strip()
+    _LCH_E[s_] = kv.get("E", "").strip() not in ("", "0")
     return kv.get("M", "").strip(), "package:" in kv.get("P", ""), (cur if _CMP_RX.fullmatch(cur) and not cur.startswith("android/") else "")
 
 
@@ -2774,6 +2847,9 @@ def set_launcher(name, port, force=False, quiet=False):
             adb("-s", s_, "shell", "input keyevent 3", timeout=15)   # đang đứng ở màn hình chính cũ → về màn mới. Đang mở app của khách thì KHÔNG đụng.
         _HOME_CACHE.pop(port, None)
     if did: print(f"   🏠 {name}: CloudBlue Home {ver} — {did}", flush=True)
+    if _LCH_E.get(s_):
+        if brand_hide(name, port): did = did or "ẩn app"
+        _LCH_E[s_] = False
     return bool(did)
 
 
@@ -2787,6 +2863,7 @@ def unset_launcher(name, port, quiet=False):
         ls = (adb("-s", s_, "shell", "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null", timeout=20).stdout or "")
         old = next((x.strip() for x in ls.splitlines() if _CMP_RX.fullmatch(x.strip()) and not x.strip().startswith((LCH_PKG, "android/", "com.android.settings"))), "")
     if old: adb("-s", s_, "shell", f"cmd package set-home-activity {old} 2>&1", timeout=30)
+    brand_unhide(s_)
     adb("-s", s_, "uninstall", LCH_PKG, timeout=60)
     adb("-s", s_, "shell", "rm -f /data/local/tmp/.cb_home /data/local/tmp/.cb_home_old", timeout=15)
     _HOME_CACHE.pop(port, None)
@@ -2822,7 +2899,8 @@ def cmd_launcher(a):
         try:
             os.makedirs(os.path.dirname(HOME_ST_F), exist_ok=True)
             with open(HOME_ST_F + ".new", "w", encoding="utf-8") as h:
-                json.dump({"at": int(time.time()), "all": bool(a.all), "n": n, "ok": ok, "ver": ver, "sh_ok": sh_ok, "sh_bad": sh_bad, "skip": len(_share_skip())}, h)
+                json.dump({"at": int(time.time()), "all": bool(a.all), "n": n, "ok": ok, "ver": ver, "sh_ok": sh_ok, "sh_bad": sh_bad, "skip": len(_share_skip()),
+                           "lbl_bad": len(_share_lbl()), "lbl": sorted({t for v in _share_lbl().values() for t in v})[:3]}, h)
             os.replace(HOME_ST_F + ".new", HOME_ST_F)
         except OSError: pass
     if not a.guard or ch or n != ok or sh_bad: print(f"LAUNCHER_KQ may={n} xong={ok} doi={ch} loi={n - ok} o_chung_loi={sh_bad}" + (" (go)" if a.off else ""))
@@ -2858,6 +2936,10 @@ def brand_scan(port):
         "props": q(f"getprop | {g} | cut -c1-120 | head -40", 3000),
         "sets": q(f"for t in global secure system; do settings list $t 2>/dev/null | {g} | cut -c1-110 | sed \"s/^/$t: /\"; done | head -16", 1400),
         "overlay": q(f"cmd overlay list 2>/dev/null | {g} | head -8", 500),
+        "roots_su": q("su -c 'content query --uri content://com.android.externalstorage.documents/root --projection root_id:title:flags' 2>&1 | cut -c1-200 | head -8", 1200),
+        "strs": q("for p in com.android.externalstorage com.android.documentsui com.google.android.documentsui com.android.providers.media.module; do a=$(pm path $p 2>/dev/null | head -1 | cut -d: -f2); "
+                  "[ -n \"$a\" ] && echo \"$p $(unzip -p $a resources.arsc 2>/dev/null | tr -d '\\000' | grep -a -o -i 'mumu[ A-Za-z]\\{0,24\\}' | sort -u | head -4 | tr '\\n' '|')\"; done", 900, 60),
+        "mntdir": q("ls -la /mnt/shared/ 2>&1 | cut -c1-90 | head -10", 700),
         "shares": q("grep -E ' (mumuvmmsf|vboxsf|9p|virtiofs) ' /proc/mounts | cut -d' ' -f1-3 | head -30; id | cut -c1-60", 1800),
         "sys_rw": q("getprop ro.boot.verifiedbootstate; mount | grep -E ' /(system|product|vendor) ' | cut -c1-110 | head -4; (su -c id || su 0 id) 2>&1 | cut -c1-60", 500),
     }
@@ -5595,7 +5677,7 @@ IDLE_IGNORE = {x for x in re.split(r"[\s,;]+", CONF.get("IDLE_IGNORE", "")) if x
 IDLE_BATCH = 3                                # mỗi lượt cho ngủ tối đa 3 máy (đo sai → không tắt hàng loạt; 12/11: 6 máy/lượt dồn lệnh tắt vào MuMu)
 IDLE_F = os.path.join(HOME, "redroid", "idle.json")
 VIEW_F = os.path.join(HOME, "redroid", "viewers.json")
-HOMES = {"vn.cloudblue.launcher", "com.mumu.launcher", "com.android.launcher3", "com.android.launcher", "com.android.launcher2", "com.microvirt.launcher",
+HOMES = {"vn.cloudblue.launcher", "app.lawnchair", "com.mumu.launcher", "com.android.launcher3", "com.android.launcher", "com.android.launcher2", "com.microvirt.launcher",
          "com.microvirt.launcher2", "com.google.android.apps.nexuslauncher"}
 _FG_RE = re.compile(r"\bu\d+\s+([A-Za-z][\w.]*)/")
 _HOME_CACHE = {}
