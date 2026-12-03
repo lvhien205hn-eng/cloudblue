@@ -98,8 +98,8 @@ if pr:
     ck("… vùng 'exact' ở chỗ không có nút → độ khớp thấp hẳn", cp._macro_find_tpl(bd, W, H, g, 0.15, 0.15, 0.2, 0.2, 10, "exact")[0] < s_ - 10)
     ck("mẫu sai cỡ → 0%, không lỗi", cp._macro_find_tpl(bd, W, H, [1, 2, 3], 0.5, 0.5)[0] == 0.0)
 ck("lớp 30/11e còn nguyên trong cpapi (bản 02/12 tải đè làm mất): local_row · port_owners · _macro_alive · phone_of kiểm máy nằm trên máy chủ này",
-   all(x in CPA for x in ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_still(", "if not local_row(p):")) and 'CPAPI_VER = "03/12j"' in CPA
-   and "cpapi bản 03/12j chạy ở" in CPA)
+   all(x in CPA for x in ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_still(", "if not local_row(p):")) and 'CPAPI_VER = "03/12k"' in CPA
+   and "cpapi bản 03/12k chạy ở" in CPA)
 ck("canh hình: tối đa 40 hình / 60 kịch bản con · mức sàn giữa 2 lần chụp màn (MACRO_WATCH_S) · luật đi qua _macro_rule",
    "[:MACRO_RULES_MAX]" in CPA and "[:MACRO_SUB_MAX]" in CPA and "MACRO_WATCH_S" in CPA and CPA.count("_macro_rule(") >= 3 and cp.MACRO_G_MAX == 16)
 
@@ -112,7 +112,7 @@ SAY = []
 sua.say = lambda *a, **k: SAY.append(" ".join(str(x) for x in a))
 REPO = {gp: open(os.path.join(ROOT, gp), "rb").read() for gp, _l, _m, _s in sua.FILES}
 miss = [(gp, mark) for gp, local, mark, svc in sua.FILES if mark.encode("utf-8") not in REPO[gp]]
-ck("VER 03/12a · MỌI dấu bản trong FILES có thật trong file (không còn cảnh 'GitHub CHƯA có bản mới' như bản 30/11j tải đè)", sua.VER == "03/12j" and not miss, miss)
+ck("VER 03/12a · MỌI dấu bản trong FILES có thật trong file (không còn cảnh 'GitHub CHƯA có bản mới' như bản 30/11j tải đè)", sua.VER == "03/12k" and not miss, miss)
 ck("… dòng khởi động chờ sau khi bật lại có thật trong từng dịch vụ", sua.MARK_RUN["cloudphoned"] + " chạy" in CPD and 'log("' + sua.MARK_RUN["bluestream"] in BSS
    and sua.MARK_RUN["cpapi"] + " chạy ở" in CPA)
 ck("… mọi lớp bảo vệ trong MUST có thật trong file đang đứng + mọi file có số đời ≥ GEN0", all(m.encode() in REPO[gp] for gp, local, _m, _s in sua.FILES for m in sua.MUST.get(local, ()))
@@ -160,7 +160,7 @@ sd = tempfile.mkdtemp(prefix="cpd0312-"); SF = os.path.join(sd, "sua-tat-ca.py")
 G = pick(CPD, {"sua_fetch", "gen_of", "sua_gen_local", "GEN_RX", "GEN0", "SUA_URLS"}, {"re": re, "os": os, "urllib": __import__("urllib.request").request and __import__("urllib"), "SUA_FILE": SF})
 real = open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), "rb").read()
 d, v = G["sua_fetch"](get=lambda u, h: real)
-ck("bản 03/12a trên GitHub, máy chưa có file sua-tat-ca.py → nhận (số đời = GEN0)", v == "03/12j" and d == real and G["sua_gen_local"]() == GEN0 and G["gen_of"](real) >= GEN0)
+ck("bản 03/12a trên GitHub, máy chưa có file sua-tat-ca.py → nhận (số đời = GEN0)", v == "03/12k" and d == real and G["sua_gen_local"]() == GEN0 and G["gen_of"](real) >= GEN0)
 old_upd = subprocess.run(["git", "-C", ROOT, "show", "6e24bf2:windows/sua-tat-ca.py"], capture_output=True).stdout
 if len(old_upd) < 20000: old_upd = regen(real, kill=True)           # CI lấy nông không có commit cũ → giả bản cũ bằng cách bỏ số đời
 try: G["sua_fetch"](get=lambda u, h: old_upd); refused = ""
@@ -171,8 +171,8 @@ try: G["sua_fetch"](get=lambda u, h: real); refused = ""
 except RuntimeError as e: refused = str(e)
 ck("máy đã chạy bản số đời cao hơn → bản thấp hơn trên GitHub không được chạy", "CŨ HƠN" in refused and G["sua_gen_local"]() == G["gen_of"](real) + 9, refused)
 d, v = G["sua_fetch"](get=lambda u, h: regen(real, 9))
-ck("… bản bằng / cao hơn thì nhận", v == "03/12j")
-ck("cloudphoned bản 03/12j · còn node_guard (30/11e)", 'CPD_VER = "03/12j"' in CPD and "cloudphoned bản 03/12j chạy" in CPD and "def node_guard(" in CPD)
+ck("… bản bằng / cao hơn thì nhận", v == "03/12k")
+ck("cloudphoned bản 03/12k · còn node_guard (30/11e)", 'CPD_VER = "03/12k"' in CPD and "cloudphoned bản 03/12k chạy" in CPD and "def node_guard(" in CPD)
 
 # ------------------------------------------------------------------ 4. phonectl
 print("4. phonectl · màn bị giả lập vẽ hỏng: đo, tự bật lại, chế độ vẽ MuMu")
@@ -323,7 +323,7 @@ g = fix_env([img_garbage()] * 4); g["android_ready"] = lambda *a: 1 / 0
 ck("lỗi bất ngờ trong lúc kiểm → không làm hỏng lệnh bật máy (trả True)", g["gfx_boot_fix"]("cp_y", 16384) is True)
 ck("wait_boot kiểm màn TRƯỚC khi tối ưu / đặt ảnh nền / giao máy · khởi động lại thì kiểm ở lệnh nền gfxboot · bluestream ghi chung nhật ký",
    "if ok and gfx_boot_fix(name, port) is None: ok = False" in PCS and "_gfx_later(p[\"name\"])" in PCS and 's.add_parser("gfxboot")' in PCS
-   and "gfx_event(self.name, v)" in BSS and 'GFX_LOG = os.path.join(B, "logs", "gfx-events.log")' in BSS and 'PCTL_SUB = "03/12j"' in PCS and 'BS_SUB = "03/12a"' in BSS
+   and "gfx_event(self.name, v)" in BSS and 'GFX_LOG = os.path.join(B, "logs", "gfx-events.log")' in BSS and 'PCTL_SUB = "03/12k"' in PCS and 'BS_SUB = "03/12a"' in BSS
    and "GFX_AUTO_HEAL" not in BSS)
 
 # ------------------------------------------------------------------ 5. guard
