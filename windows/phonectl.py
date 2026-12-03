@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120312 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120313 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -871,13 +871,49 @@ def _restart_mark(name):
        16/11e: CHỈ GHI LÚC TẮT THẬT (lệnh tắt được gửi). Trước: ghi ngay lúc nhận lệnh → lệnh còn xếp hàng (chờ máy chủ tạo máy khác
        xong, chờ lượt bật) mà máy vẫn chạy, khách đã bị báo "đang khởi động lại" và không vào được máy."""
     if not name or not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", str(name)): return
+    _RS_WHY[name] = _rs_caller()
     if name not in _RS_PEND: _RS_PEND.append(name)
 def _restart_write(name):
+    try: _restart_log(name, _RS_WHY.pop(name, "") or _rs_caller())
+    except Exception: pass
     try:
         os.makedirs(os.path.join(HOME, "redroid"), exist_ok=True)
         ct = _proc_ct(os.getpid())
         with open(os.path.join(HOME, "redroid", f"restart_{name}.json"), "w", encoding="utf-8") as f:
             json.dump(dict({"t": time.time(), "pid": os.getpid()}, **({"ct": int(ct)} if ct else {})), f)
+    except (OSError, TypeError, ValueError): pass
+# 03/12m · SỔ KHỞI ĐỘNG LẠI: mỗi lần 1 máy bị tắt-bật lại ghi 1 dòng {lúc, tên máy, lệnh phonectl, hàm ra lệnh} vào logs/restarts.jsonl.
+# cloudphoned đọc sổ → thẻ máy chủ trên web admin hiện "24 giờ qua khởi động lại mấy lần, do lệnh nào" (bắt đúng thứ làm nhiều máy
+# cùng báo "đang khởi động lại"). Chỉ GHI THÊM — không đổi cách khởi động lại.
+RS_LOG_F = os.path.join(HOME, "logs", "restarts.jsonl")
+RS_LOG_MAX = 300000
+_RS_WHY = {}
+def _rs_caller():
+    """Tên hàm đã gọi _restart_mark / _restart_write (bỏ qua các hàm trung gian của chính phần dấu)."""
+    try:
+        f = sys._getframe(2)
+        while f is not None and f.f_code.co_name in ("_restart_mark", "_restart_write", "_stop_marks"): f = f.f_back
+        return f.f_code.co_name[:32] if f is not None else ""
+    except Exception: return ""
+def _rs_cmd(argv=None):
+    """Lệnh phonectl đang chạy (từ đầu tiên không phải cờ): restart · ksfix · resize · watch…"""
+    for a in (sys.argv[1:] if argv is None else argv):
+        if a and not a.startswith("-"): return re.sub(r"[^A-Za-z0-9_.-]", "", a)[:24]
+    return ""
+def _restart_log(name, fn, path=None, now=None, kind=""):
+    path = path or RS_LOG_F
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        try:
+            if os.path.getsize(path) > RS_LOG_MAX:                 # sổ dài quá → giữ nửa sau (không để phình mãi)
+                with open(path, "rb") as f: tail = f.read()[-RS_LOG_MAX // 2:]
+                tail = tail[tail.find(b"\n") + 1:]
+                with open(path + ".tmp", "wb") as f: f.write(tail)
+                os.replace(path + ".tmp", path)
+        except OSError: pass
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(dict({"t": int(now or time.time()), "n": str(name)[:80], "c": _rs_cmd(), "f": str(fn or "")[:32]},
+                                    **({"k": str(kind)[:8]} if kind else {}))) + "\n")
     except (OSError, TypeError, ValueError): pass
 def _op_file(iv): return os.path.join(HOME, "redroid", f"op_{iv}.mark")
 _OP_MINE = set()
@@ -939,6 +975,9 @@ def _stop_marks(iv):
     """Gọi ĐÚNG LÚC gửi lệnh tắt máy số iv (đã có khoá giả lập): dấu "lệnh đang làm dở" + dấu "đang khởi động lại" của máy chờ
        + cờ khởi động lại gọn (nếu đang trong khối _cycle)."""
     _op_mark(iv)
+    if not _RS_PEND:                                           # 03/12m: tắt máy KHÔNG kèm bật lại (cho ngủ, tắt, đổi cấu hình…) → cũng ghi sổ (loại "op")
+        try: _restart_log("#" + str(iv), _rs_caller(), kind="op")
+        except Exception: pass
     while _RS_PEND: _restart_write(_RS_PEND.pop(0))
     if _CYC["on"]: _cyc_set()
 # ---------------------------------------------------------------- 17/11e: QUYỀN ADMIN CỦA GIẢ LẬP
@@ -950,7 +989,7 @@ def _stop_marks(iv):
 # `phonectl quyen` xem quyền từng máy · `phonectl quyen --sua` (Admin) khởi động lại đúng các máy đang chạy sai quyền. Tắt: PRIV_GUARD=0
 PRIV_GUARD = str(CONF.get("PRIV_GUARD", "1")).strip() != "0"
 PRIV_VER = "17/11e2"          # 17/11e2: chỉ chặn khi người gõ lệnh · thấy cả MuMuVMMSVC · --sua tắt êm cùng lúc, bật theo lượt, kiểm lại
-PCTL_SUB = "03/12l"           # 03/12l: chỉ đổi dấu bản (cùng lượt với maythat.py — kiểm / chuẩn bị máy thật) · 03/12k: chỉ đổi dấu bản (cùng lượt với cpapi 03/12k — thay VPS trung chuyển bằng SSH) · 03/12j: Android 15 — nhận ổ chung theo tên / điểm gắn (mọi kiểu ổ), ẩn mục trong Files bằng root, báo lý do · 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
+PCTL_SUB = "03/12m"           # 03/12m: sổ khởi động lại (logs/restarts.jsonl — máy nào bị tắt-bật lại, lệnh nào, lúc nào → thẻ máy chủ trên web admin) · 03/12l: chỉ đổi dấu bản (cùng lượt với maythat.py — kiểm / chuẩn bị máy thật) · 03/12k: chỉ đổi dấu bản (cùng lượt với cpapi 03/12k — thay VPS trung chuyển bằng SSH) · 03/12j: Android 15 — nhận ổ chung theo tên / điểm gắn (mọi kiểu ổ), ẩn mục trong Files bằng root, báo lý do · 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
                               # 17/11e3: danh sách máy không bao giờ bị ghi đè khi đọc lỗi · đặt lại tên máy bị mất tên · quyen không đếm trùng
                               # 17/11e4: kiểm / sửa lẫn quyền chỉ trên máy chủ MuMu (LDPlayer / MEmu không có lỗi này → không đụng máy)
                               # 17/11f: máy chủ bật lại → bật máy khách SONG SONG, máy có khách đang chờ lên trước, máy treo lúc bật tự bật lại ·

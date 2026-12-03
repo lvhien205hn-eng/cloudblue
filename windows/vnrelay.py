@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120313 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # vnrelay.py — 30/11a · VPS TRUNG CHUYỂN NỘI ĐỊA (đường trong nước cho web / iPhone) — MÁY CHỦ TỰ CÀI, không phải dán lệnh từng máy.
 #
 # VPS trong nước chạy frps + Caddy (tên miền mây xám). Mỗi máy chủ Windows chạy frpc.exe (tác vụ "CloudBlue-FRP", tự chạy khi Windows
@@ -17,10 +17,10 @@
 #   • VPS hỏng 2 lượt liền → tạm quay về đường cũ, VPS sống lại → tự bật lại.
 # Ai gọi: sua-tat-ca.py (mỗi lần cập nhật) · cloudphoned (30 phút / lần, --tu-dong) · tay: python vnrelay.py   (--chi-kiem = chỉ xem).
 # KHÔNG BAO GIỜ in mã FRP / địa chỉ VPS ra màn hình hay nhật ký.
-import os, sys, re, io, json, time, hashlib, subprocess, zipfile
+import os, sys, re, io, json, time, hashlib, socket, subprocess, zipfile
 import urllib.request, urllib.error, urllib.parse
 
-VNRELAY_VER = "30/11a"
+VNRELAY_VER = "03/12m"
 WIN = os.name == "nt"
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 FRP_DIR = os.path.join(B, "frp")
@@ -345,6 +345,73 @@ def probe(host, n, path="/v2/stream", t=8):
         return False
 
 
+# ------------------------------------------------------------------ 03/12m · ĐO đường máy chủ ↔ VPS (mỗi lượt, 30 phút / lần)
+# Thẻ máy chủ trên web admin hiện: độ trễ tới VPS + tốc độ CẢ VÒNG máy chủ → VPS → máy chủ, và mức TỆ NHẤT trong 24 giờ — để biết VPS / đường lên
+# có nghẽn không trước khi tính thêm VPS thứ hai. Chỉ ĐO — không đổi cấu hình. Không in mã đo, không in địa chỉ.
+NET_KEEP_S = 86400
+NET_KB = 2048
+
+
+def tcp_rtt(addr, port, tries=3, t=4, conn=None):
+    """Độ trễ tới VPS (ms) = thời gian bắt tay TCP tới cổng frps, lấy lần nhanh nhất. Không nối được → None."""
+    best = None
+    for _ in range(tries):
+        t0 = time.perf_counter()
+        try:
+            sk = (conn or socket.create_connection)((str(addr), int(port)), timeout=t); sk.close()
+        except (OSError, ValueError, TypeError): continue
+        ms = (time.perf_counter() - t0) * 1000
+        best = ms if best is None else min(best, ms)
+    return None if best is None else round(best, 1)
+
+
+def speed_token(c):
+    """Mã đo tốc độ — GIỐNG SPEED_TOKEN trong bluestream.py (băm từ khoá máy chủ; không in ra)."""
+    node = (c.get("NODE_ID") or "").strip() or socket.gethostname()
+    return hashlib.sha256(((c.get("SUPABASE_SERVICE_KEY") or "") + "|" + node + "|cb-speed").encode()).hexdigest()[:24]
+
+
+def loop_speed(host, n, tok, kb=NET_KB, t=20, opener=None):
+    """Tốc độ CẢ VÒNG máy chủ → VPS → máy chủ (Mbps): tải kb KB từ chính phát hình của máy này qua VPS (/nN/v2/speed).
+       ≈ phần băng thông VPS + đường lên của máy chủ còn trống cho khách. Bản phát hình cũ / đang có người đo / lỗi → None."""
+    try:
+        req = urllib.request.Request("https://%s/n%d/v2/speed?kb=%d&t=%s" % (host, n, kb, tok), headers={"User-Agent": UA})
+        t0 = time.perf_counter(); got = first = 0; t1 = None
+        with (opener or urllib.request.urlopen)(req, timeout=t) as r:
+            if getattr(r, "status", 200) != 200: return None
+            while True:
+                b = r.read(65536)
+                if not b: break
+                got += len(b)
+                if t1 is None: t1 = time.perf_counter(); first = len(b)
+                if time.perf_counter() - t0 > t: break
+        dt = time.perf_counter() - (t1 or t0)
+        if got < kb * 1024 * 0.5 or got - first <= 0 or dt <= 0: return None
+        return round((got - first) * 8 / dt / 1e6, 1)
+    except Exception:
+        return None
+
+
+def net_measure(row, host, n, c, prev, now=None, rtt_fn=None, speed_fn=None):
+    """→ {rtt, mbps, rtt_max, mbps_min, nh} (thiếu số nào bỏ số đó). nh = các lần đo 24 giờ gần nhất [[lúc, ms, Mbps]…] (giữ trong sổ, không gửi web)."""
+    out = {}
+    try:
+        now = int(now or time.time())
+        rtt = (rtt_fn or tcp_rtt)(row.get("addr"), row.get("port"))
+        mb = (speed_fn or loop_speed)(host, n, speed_token(c))
+        hist = [h for h in (prev.get("nh") or []) if isinstance(h, list) and len(h) == 3 and isinstance(h[0], (int, float)) and 0 <= now - h[0] <= NET_KEEP_S][-59:]
+        if rtt is not None or mb is not None: hist.append([now, rtt, mb])
+        if rtt is not None: out["rtt"] = rtt
+        if mb is not None: out["mbps"] = mb
+        rs = [h[1] for h in hist if isinstance(h[1], (int, float))]; ms = [h[2] for h in hist if isinstance(h[2], (int, float))]
+        if rs: out["rtt_max"] = max(rs)
+        if ms: out["mbps_min"] = min(ms)
+        if hist: out["nh"] = hist
+    except Exception:
+        pass
+    return out
+
+
 # ------------------------------------------------------------------ trạng thái + khoá 1 lượt
 def state_read():
     try:
@@ -430,6 +497,7 @@ def step():
 
     def done(st, msg, **kw):
         d = dict({"t": int(time.time()), "ver": VNRELAY_VER, "st": st, "msg": msg[:240]}, **kw)
+        if "nh" not in d and isinstance(prev.get("nh"), list): d["nh"] = prev["nh"][-60:]      # 03/12m: giữ các lần đo cũ qua lượt lỗi / lượt chỉ kiểm
         if not ONLY_CHECK: state_write(d)
         say("   " + {"on": "✓", "off": "=", "none": "-", "nosql": "-", "err": "✗"}.get(st, "·") + " VPS trung chuyển: " + msg)
         return d
@@ -531,7 +599,11 @@ def step():
                     **({"parked": 1} if prev.get("parked") and c_diff else {}))
     if c_diff:
         conf_set(c_diff); did.append("ghi RELAY_WSS / RELAY_DIRECT (phát hình tự đọc lại ≤ 1 phút)")
-    return done("on", f"đang đi {host} (n{n})" + (" — vừa làm: " + ", ".join(x for x in did if x) if did else ""), n=n, rev=rev)
+    net = net_measure(row, host, n, c, prev)                       # 03/12m: đo độ trễ + tốc độ cả vòng qua VPS → thẻ máy chủ trên web admin
+    if net.get("rtt") is not None or net.get("mbps") is not None:
+        say("   · đường tới VPS: " + " · ".join(x for x in (("trễ %s ms" % net["rtt"]) if net.get("rtt") is not None else "",
+                                                             ("cả vòng %s Mbps" % net["mbps"]) if net.get("mbps") is not None else "") if x))
+    return done("on", f"đang đi {host} (n{n})" + (" — vừa làm: " + ", ".join(x for x in did if x) if did else ""), n=n, rev=rev, **net)
 
 
 def main():
