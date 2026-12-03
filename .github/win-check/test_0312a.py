@@ -112,7 +112,7 @@ SAY = []
 sua.say = lambda *a, **k: SAY.append(" ".join(str(x) for x in a))
 REPO = {gp: open(os.path.join(ROOT, gp), "rb").read() for gp, _l, _m, _s in sua.FILES}
 miss = [(gp, mark) for gp, local, mark, svc in sua.FILES if mark.encode("utf-8") not in REPO[gp]]
-ck("VER 03/12a · MỌI dấu bản trong FILES có thật trong file (không còn cảnh 'GitHub CHƯA có bản mới' như bản 30/11j tải đè)", sua.VER == "03/12m" and not miss, miss)
+ck("VER 03/12a · MỌI dấu bản trong FILES có thật trong file (không còn cảnh 'GitHub CHƯA có bản mới' như bản 30/11j tải đè)", sua.VER == "03/12n" and not miss, miss)
 ck("… dòng khởi động chờ sau khi bật lại có thật trong từng dịch vụ", sua.MARK_RUN["cloudphoned"] + " chạy" in CPD and 'log("' + sua.MARK_RUN["bluestream"] in BSS
    and sua.MARK_RUN["cpapi"] + " chạy ở" in CPA)
 ck("… mọi lớp bảo vệ trong MUST có thật trong file đang đứng + mọi file có số đời ≥ GEN0", all(m.encode() in REPO[gp] for gp, local, _m, _s in sua.FILES for m in sua.MUST.get(local, ()))
@@ -160,7 +160,7 @@ sd = tempfile.mkdtemp(prefix="cpd0312-"); SF = os.path.join(sd, "sua-tat-ca.py")
 G = pick(CPD, {"sua_fetch", "gen_of", "sua_gen_local", "GEN_RX", "GEN0", "SUA_URLS"}, {"re": re, "os": os, "urllib": __import__("urllib.request").request and __import__("urllib"), "SUA_FILE": SF})
 real = open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), "rb").read()
 d, v = G["sua_fetch"](get=lambda u, h: real)
-ck("bản 03/12a trên GitHub, máy chưa có file sua-tat-ca.py → nhận (số đời = GEN0)", v == "03/12m" and d == real and G["sua_gen_local"]() == GEN0 and G["gen_of"](real) >= GEN0)
+ck("bản 03/12a trên GitHub, máy chưa có file sua-tat-ca.py → nhận (số đời = GEN0)", v == "03/12n" and d == real and G["sua_gen_local"]() == GEN0 and G["gen_of"](real) >= GEN0)
 old_upd = subprocess.run(["git", "-C", ROOT, "show", "6e24bf2:windows/sua-tat-ca.py"], capture_output=True).stdout
 if len(old_upd) < 20000: old_upd = regen(real, kill=True)           # CI lấy nông không có commit cũ → giả bản cũ bằng cách bỏ số đời
 try: G["sua_fetch"](get=lambda u, h: old_upd); refused = ""
@@ -171,7 +171,7 @@ try: G["sua_fetch"](get=lambda u, h: real); refused = ""
 except RuntimeError as e: refused = str(e)
 ck("máy đã chạy bản số đời cao hơn → bản thấp hơn trên GitHub không được chạy", "CŨ HƠN" in refused and G["sua_gen_local"]() == G["gen_of"](real) + 9, refused)
 d, v = G["sua_fetch"](get=lambda u, h: regen(real, 9))
-ck("… bản bằng / cao hơn thì nhận", v == "03/12m")
+ck("… bản bằng / cao hơn thì nhận", v == "03/12n")
 ck("cloudphoned bản 03/12m · còn node_guard (30/11e)", 'CPD_VER = "03/12m"' in CPD and "cloudphoned bản 03/12m chạy" in CPD and "def node_guard(" in CPD)
 
 # ------------------------------------------------------------------ 4. phonectl
@@ -404,7 +404,7 @@ ck("kho mã thật: liệt kê đúng các file Gemini / người dùng tải nh
 # ------------------------------------------------------------------ 6. pcrelay
 print("6. pcrelay · xem chung máy PC")
 ck("VIEWERS[pid] là TẬP: không còn chỗ nào coi là 1 người (bản 02/12: ô xem trước gọi c.closed trên tập → văng lỗi)",
-   "c = VIEWERS.get(self.pid)" not in PCR and "if any(not c.closed for c in (VIEWERS.get(self.pid) or ())): return" in PCR and 'PCRELAY_VER = "03/12m"' in PCR)
+   "c = VIEWERS.get(self.pid)" not in PCR and "if any(not c.closed for c in (VIEWERS.get(self.pid) or ())): return" in PCR and 'PCRELAY_VER = "03/12n"' in PCR)
 ck("admin (không phải chủ máy) vào chung lúc khách đang xem → mở phiên mới có admin = true (máy PC hiện lời báo), người đang xem được giữ",
    "already_live = (not self.pv_on) and bool(self.viewers) and self.sid > 0 and not (adm and not self.adm_told)" in PCR and "self.adm_told = adm" in PCR
    and "x.sid = self.sid; x.got_info = False; x.wait_key = True" in PCR)

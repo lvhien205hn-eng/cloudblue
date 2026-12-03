@@ -68,6 +68,8 @@ jobs:
         run: python3 .github/win-check/test_0312l.py
       - name: 03/12m — chẩn đoán lag / đang khởi động lại (sổ khởi động lại · sổ đường nối · đo đường tới VPS trung chuyển)
         run: python3 .github/win-check/test_0312m.py
+      - name: 03/12n — nhắc máy PC cho thuê đổi về đường mạng nhà (pcrelay)
+        run: python3 .github/win-check/test_0312n.py
 
   emu:
     needs: sim
