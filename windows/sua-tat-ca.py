@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120308 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120309 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
 #        03/12f — công tắc có thêm "boot" = MÁY MỚI + MÁY KHỞI ĐỘNG LẠI: mọi máy đổi sang giao diện CloudBlue ở lần bật kế tiếp (mua mới, đổi Android,
@@ -277,7 +277,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "03/12h"
+VER = "03/12i"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -296,13 +296,13 @@ RUN = {"changed": [], "p_upd": [], "p_rst": [], "probs": [], "done": False}
 ENV = dict(os.environ, PATH=os.path.join(B, "platform-tools") + os.pathsep + os.environ.get("PATH", ""), PYTHONIOENCODING="utf-8",
            PYTHONUTF8="1", ADB_LOCAL_TRANSPORT_MAX_PORT="5553")
 # (đường dẫn trên GitHub, tên file trên máy chủ, dấu chắc chắn của bản mới, dịch vụ)
-FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12h", "cloudphoned"),
+FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12i", "cloudphoned"),
          ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "03/12a"', "bluestream"),
          ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "30/11a"', None),               # file MỚI (VPS trung chuyển nội địa) — xem NEW_WITH
          ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "03/12a"', "bluestream"),      # file MỚI của bluestream (trạm máy PC) — xem NEW_WITH
          ("windows/panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel"),
-         ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12h"', None),
-         ("cpapi.py", "cpapi.py", "cpapi bản 03/12h", "cpapi")]
+         ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12i"', None),
+         ("cpapi.py", "cpapi.py", "cpapi bản 03/12i", "cpapi")]
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
@@ -318,7 +318,7 @@ def gen_of(data):
     m = GEN_RX.search(data or b"")
     return int(m.group(1)) if m else 0
 NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
-MARK_RUN = {"cloudphoned": "cloudphoned bản 03/12h", "bluestream": "bản 03/12a: màn bị giả lập vẽ hỏng", "cpapi": "cpapi bản 03/12h"}   # dòng khởi động của bản mới (trong nhật ký)
+MARK_RUN = {"cloudphoned": "cloudphoned bản 03/12i", "bluestream": "bản 03/12a: màn bị giả lập vẽ hỏng", "cpapi": "cpapi bản 03/12i"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}
 SVC_VN = {"cloudphoned": "nhận đơn (cloudphoned)", "bluestream": "phát hình (bluestream)", "cpapi": "công cụ máy (cpapi)"}
@@ -536,6 +536,22 @@ def wait_no_cycles(limit=300):
         time.sleep(10)
     return True
 
+# 03/12i · GHI FILE MỚI CHO CHẮC. 03/12: Server 5-156 báo "không ghi được phonectl.py" 3 lượt liền, Server 2 hai lượt — Windows từ chối ĐỔI TÊN đè lên
+# file đang được chương trình khác mở đọc, mà phonectl (lúc đó là bản hỏng 03/12f) bị các dịch vụ gọi đi gọi lại liên tục nên gần như lúc nào cũng có
+# người đang đọc. Giờ: đổi tên bị từ chối → thử lại vài giây; vẫn không được → GHI ĐÈ TẠI CHỖ (Windows cho ghi vào file đang có người mở đọc).
+PUT_TRIES = 12
+def put_file(lp, data, wait=0.5):
+    """→ "replace" (đổi tên, an toàn nhất) | "inplace" (ghi đè tại chỗ). Không ghi được kiểu nào → ném lỗi cho nơi gọi báo."""
+    with open(lp + ".new", "wb") as f: f.write(data)
+    for i in range(PUT_TRIES):
+        try: os.replace(lp + ".new", lp); return "replace"
+        except PermissionError:
+            if i < PUT_TRIES - 1: time.sleep(wait)
+    with open(lp, "wb") as f: f.write(data)
+    try: os.remove(lp + ".new")
+    except OSError: pass
+    return "inplace"
+
 def update_files():
     changed = []; problems = []
     say("1/6 Cập nhật bản sửa từ GitHub")
@@ -568,8 +584,8 @@ def update_files():
                 with open(lp, "rb") as a, open(bak, "wb") as b: b.write(a.read())
             if os.path.isfile(lp):                              # 03/12h: giữ BẢN VỪA CHẠY (ghi đè mỗi lượt) → bản mới hỏng thì trả lại được ngay (pctl_smoke)
                 with open(lp, "rb") as a, open(lp + ".truoc", "wb") as b: b.write(a.read())
-            with open(lp + ".new", "wb") as f: f.write(data)
-            os.replace(lp + ".new", lp)
+            how = put_file(lp, data)
+            if how == "inplace": say(f"   (… {local} đang bị chương trình khác mở liên tục → đã ghi đè tại chỗ)")
             say(f"   ✓ {local}: " + ("đã thay bản mới (bản cũ: " + os.path.basename(bak) + ")" if os.path.isfile(bak) else "đã thêm file mới" if local in NEW_WITH else "đã thay bản mới"))
             changed.append(svc or local)
         except Exception as e:
@@ -676,8 +692,8 @@ def pctl_smoke(changed):
     prev = PHONECTL + ".truoc"
     if os.path.isfile(prev):
         try:
-            os.replace(PHONECTL, PHONECTL + ".hong")
-            with open(prev, "rb") as a, open(PHONECTL, "wb") as b: b.write(a.read())
+            with open(PHONECTL, "rb") as a, open(PHONECTL + ".hong", "wb") as b: b.write(a.read())
+            with open(prev, "rb") as a: put_file(PHONECTL, a.read())
             rc2, out2 = pctl("--help", t=90)
             if not smoke_bad(rc2, out2):
                 say(f"   ✗✗ phonectl bản MỚI trên GitHub KHÔNG CHẠY ĐƯỢC ({err}) → ĐÃ TRẢ LẠI bản trước, máy chủ vẫn làm việc bình thường. Báo người sửa code (bản hỏng: phonectl.py.hong)")
