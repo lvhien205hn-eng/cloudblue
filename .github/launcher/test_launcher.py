@@ -37,8 +37,12 @@ def top():
 
 
 def dump():
-    sh("uiautomator dump /sdcard/cbl.xml >/dev/null 2>&1", t=90)
-    return sh("cat /sdcard/cbl.xml", t=60)
+    for _ in range(3):                                            # máy ảo chậm: lệnh dump có lúc hụt → KHÔNG đọc lại file của lần trước
+        sh("rm -f /sdcard/cbl.xml; uiautomator dump /sdcard/cbl.xml >/dev/null 2>&1", t=90)
+        x = sh("cat /sdcard/cbl.xml 2>/dev/null", t=60)
+        if "<hierarchy" in x: return x
+        time.sleep(2)
+    return ""
 
 
 def bounds(xml, pat):
@@ -89,15 +93,26 @@ shot("4-sau-back")
 CLK = r'text="\d{1,2}:\d{2}"'
 hgt = lambda x: (lambda b: (b[3] - b[1]) if b else 0)(bounds(x, CLK))
 h1 = hgt(x4) or hgt(x1)
-sh("am start -n %s --ei cb_scale 3 --ei cb_bg 0" % HOME); time.sleep(6)
-x5 = dump(); shot("5-rat-to")
+
+
+def wait_h(pred):                                                 # màn chính dựng lại theo cỡ mới mất vài giây trên máy ảo chậm → chờ tới khi đồng hồ đổi cỡ (tối đa ~25 giây)
+    x = ""
+    for _ in range(8):
+        x = dump()
+        if pred(hgt(x)): break
+        time.sleep(2.5)
+    return x
+
+
+sh("am start -n %s --ei cb_scale 3 --ei cb_bg 0" % HOME); time.sleep(4)
+x5 = wait_h(lambda h: h > h1 * 1.15); shot("5-rat-to")
 ck("cỡ hiển thị 'Rất to' + nền ảnh CloudBlue → màn chính dựng lại, vẫn đứng trên cùng", PKG in top() and hgt(x5) > 0, top())
 ck("'Rất to' → đồng hồ to hơn hẳn bản thường", h1 > 0 and hgt(x5) > h1 * 1.15, (h1, hgt(x5)))
-sh("am start -n %s --ei cb_scale 0" % HOME); time.sleep(6)
-x6 = dump(); shot("6-nho")
+sh("am start -n %s --ei cb_scale 0" % HOME); time.sleep(4)
+x6 = wait_h(lambda h: 0 < h < h1 * 0.95); shot("6-nho")
 ck("'Nhỏ' → đồng hồ nhỏ hơn bản thường", h1 > 0 and 0 < hgt(x6) < h1 * 0.95, (h1, hgt(x6)))
-sh("am start -n %s --ei cb_scale 1 --ei cb_bg 1" % HOME); time.sleep(5)
-x7 = dump()
+sh("am start -n %s --ei cb_scale 1 --ei cb_bg 1" % HOME); time.sleep(4)
+x7 = wait_h(lambda h: h1 > 0 and abs(h - h1) <= 2)
 ck("về cỡ 'Vừa' + hình nền của máy → đồng hồ về đúng cỡ cũ, còn nhãn CloudBlue", h1 > 0 and abs(hgt(x7) - h1) <= 2 and "CloudBlue" in x7, (h1, hgt(x7)))
 crash = sh("logcat -d -b crash 2>/dev/null | grep -c '%s'" % PKG)
 ck("không có lỗi văng app (logcat crash)", crash in ("", "0"), sh("logcat -d -b crash 2>/dev/null | tail -30"))
