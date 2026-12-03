@@ -77,12 +77,17 @@ final class WinTab {
     /** Máy chủ chưa lên bản có tab cửa sổ nhỏ → nói rõ. */
     /** 03/12e · 🏠 màn hình chính CloudBlue trong máy: to / nhỏ hơn 1 nấc (cpapi /home). Máy cũ chưa có giao diện này → máy chủ trả home:false. */
     static void home(Activity a, String base, String pid, boolean bigger) {
-        JSONObject b = new JSONObject();
-        try { b.put("do", bigger ? "bigger" : "smaller"); } catch (Exception ignored) { }
-        Api.bg(() -> Api.cpAt(base, "POST", pid + "/home", b),
-                j -> Ui.toast(a, !j.optBoolean("home") ? Ui.L("Máy này chưa dùng giao diện CloudBlue.", "This phone doesn't use the CloudBlue interface yet.")
-                        : bigger ? Ui.L("Giao diện đã to hơn 1 nấc — bấm lần nữa để to thêm.", "Interface is one step bigger — tap again for more.")
-                        : Ui.L("Giao diện đã nhỏ hơn 1 nấc — bấm lần nữa để nhỏ thêm.", "Interface is one step smaller — tap again for more.")),
+        // 03/12: đổi cỡ hiển thị của CẢ máy (DPI) 1 nấc ~12% qua /density (dp càng nhỏ → chữ / biểu tượng càng to; giới hạn 240–1600 dp như máy chủ)
+        Ui.toast(a, Ui.L("Đang đổi cỡ hiển thị…", "Changing the display size…"));
+        Api.bg(() -> {
+                    JSONObject c = Api.cpAt(base, "GET", pid + "/density", null);
+                    int cur = c.optInt("sw", 360), sw = Math.max(240, Math.min(1600, (int) Math.round(bigger ? cur / 1.12 : cur * 1.12)));
+                    if (sw == cur) return new JSONObject().put("edge", true);
+                    return Api.cpAt(base, "POST", pid + "/density", new JSONObject().put("sw", sw));
+                },
+                j -> Ui.toast(a, j.optBoolean("edge") ? (bigger ? Ui.L("Đã ở mức to nhất.", "Already at the biggest size.") : Ui.L("Đã ở mức nhỏ nhất.", "Already at the smallest size."))
+                        : bigger ? Ui.L("Chữ và biểu tượng đã to hơn — bấm lần nữa để to thêm.", "Text and icons are bigger — tap again for more.")
+                        : Ui.L("Chữ và biểu tượng đã nhỏ hơn — bấm lần nữa để nhỏ thêm.", "Text and icons are smaller — tap again for more.")),
                 m -> Ui.toast(a, missing(m)));
     }
 
