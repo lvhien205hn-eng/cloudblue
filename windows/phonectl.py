@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120303 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120304 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -950,7 +950,7 @@ def _stop_marks(iv):
 # `phonectl quyen` xem quyền từng máy · `phonectl quyen --sua` (Admin) khởi động lại đúng các máy đang chạy sai quyền. Tắt: PRIV_GUARD=0
 PRIV_GUARD = str(CONF.get("PRIV_GUARD", "1")).strip() != "0"
 PRIV_VER = "17/11e2"          # 17/11e2: chỉ chặn khi người gõ lệnh · thấy cả MuMuVMMSVC · --sua tắt êm cùng lúc, bật theo lượt, kiểm lại
-PCTL_SUB = "03/12c"           # 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
+PCTL_SUB = "03/12d"           # 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
                               # 17/11e3: danh sách máy không bao giờ bị ghi đè khi đọc lỗi · đặt lại tên máy bị mất tên · quyen không đếm trùng
                               # 17/11e4: kiểm / sửa lẫn quyền chỉ trên máy chủ MuMu (LDPlayer / MEmu không có lỗi này → không đụng máy)
                               # 17/11f: máy chủ bật lại → bật máy khách SONG SONG, máy có khách đang chờ lên trước, máy treo lúc bật tự bật lại ·
@@ -2879,6 +2879,7 @@ def cmd_launcher(a):
     v = vms(); n = ok = ch = sh_ok = sh_bad = 0
     for p in load()["phones"]:
         if not ((a.all or p["name"] == a.name) and is_running(p["name"], p, v)): continue
+        if a.flagged and not launcher_on(p["name"]): continue      # 03/12d: chế độ "chỉ máy mới" / "thử" — máy không có tên trong launcher.on thì không đụng
         if a.guard and not booted(p["port"]): continue             # máy đang lên: wait_boot sẽ lo
         n += 1; adb_connect(p["port"])
         try:
@@ -6940,7 +6941,8 @@ def main():
     gg = s.add_parser("gfxget"); gg.add_argument("name"); gg.set_defaults(f=cmd_gfxget)
     rd = s.add_parser("render"); rd.add_argument("name"); rd.add_argument("mode", choices=["opengl", "directx"]); rd.set_defaults(f=cmd_render)
     lc = s.add_parser("launcher"); lc.add_argument("name", nargs="?", default=""); lc.add_argument("--all", action="store_true"); lc.add_argument("--force", action="store_true")
-    lc.add_argument("--off", action="store_true"); lc.add_argument("--guard", action="store_true"); lc.add_argument("--size", type=int, default=None); lc.set_defaults(f=cmd_launcher)
+    lc.add_argument("--off", action="store_true"); lc.add_argument("--guard", action="store_true"); lc.add_argument("--size", type=int, default=None)
+    lc.add_argument("--flagged", action="store_true"); lc.set_defaults(f=cmd_launcher)      # 03/12d: --all --flagged = chỉ các máy có tên trong launcher.on (máy mới / máy thử)
     # launcher còn làm cùng lượt: 🔒 share_lock — tách máy khỏi ổ chung của giả lập (mỗi máy chỉ thấy dữ liệu của mình)
     bsn = s.add_parser("brandscan"); bsn.add_argument("--quiet", action="store_true"); bsn.set_defaults(f=cmd_brandscan)
     gb = s.add_parser("gfxboot"); gb.add_argument("name", nargs="?", default=""); gb.add_argument("--xem", action="store_true"); gb.set_defaults(f=cmd_gfxboot)

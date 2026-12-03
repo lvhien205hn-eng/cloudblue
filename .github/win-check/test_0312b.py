@@ -5,7 +5,7 @@
    2. phonectl brandscan: chỉ đọc thông tin hệ thống, che địa chỉ IP, mỗi bản Android 1 máy
    3. cloudphoned: công tắc web (true / "remove" / còn lại), MẶC ĐỊNH TẮT, canh ~2 phút, báo kết quả quét có hạn + cắt gọn
    4. 🔒 tách ổ chung của giả lập: mỗi máy chỉ thấy Tải xuống / Ảnh… của chính mình; ổ riêng từng máy và ổ của trình cài để nguyên
-   5. dấu bản / số đời / lớp bảo vệ của bản 03/12c
+   5. dấu bản / số đời / lớp bảo vệ của bản 03/12d
 """
 import ast, hashlib, io, json, os, re, sys, tempfile, time, types, contextlib
 
@@ -108,7 +108,7 @@ def phones(): return {"phones": [{"name": "cp_%d" % p, "port": p} for p in sorte
 G = {"os": os, "re": re, "json": json, "time": time, "hashlib": hashlib, "HOME": home, "CONF": {}, "adb": adb, "_HOME_CACHE": {},
      "HOMES": {PKG, "com.mumu.launcher", "com.android.launcher3"}, "CPSU_API": "https://api.invalid/", "CPSU_RAW": "https://raw.invalid/",
      "vms": lambda: {}, "load": phones, "is_running": lambda n, p=None, v=None: True, "booted": lambda port: DEVS[port].booted,
-     "adb_connect": lambda port: None, "EMU": "mumu", "PCTL_SUB": "03/12c", "android_ready": lambda *a: True}
+     "adb_connect": lambda port: None, "EMU": "mumu", "PCTL_SUB": "03/12d", "android_ready": lambda *a: True}
 pick(PCS, {"LCH_DIR", "LCH_APK", "LCH_JSON", "LCH_FLAG", "LCH_PKG", "LCH_HOME", "LCH_SYNC_S", "_CMP_RX", "launcher_on", "launcher_file", "_lch_get", "launcher_sync",
            "_lch_state", "set_launcher", "unset_launcher", "cmd_launcher", "BRAND_F", "BRAND_RX", "brand_scan", "cmd_brandscan", "HOME_ST_F",
            "SHARE_LOCK", "SHARE_FS", "SHARE_SRC_RX", "SHARE_SKIP_F", "SHARE_SKIP_S", "SHARE_DIRS", "share_mps", "_share_skip", "share_lock",
@@ -136,7 +136,7 @@ def quiet(fn, *a, **k):
     return r, buf.getvalue()
 
 
-A = lambda **k: types.SimpleNamespace(**dict(dict(name="", all=False, force=False, off=False, guard=False, size=None), **k))
+A = lambda **k: types.SimpleNamespace(**dict(dict(name="", all=False, force=False, off=False, guard=False, size=None, flagged=False), **k))
 
 # ------------------------------------------------------------------ 1. file app + tự tải
 print("1. phonectl · file CloudBlue Home trên máy chủ: phải khớp sha256 mới dùng, tự tải bản mới")
@@ -203,6 +203,11 @@ st = json.load(open(G["HOME_ST_F"], encoding="utf-8"))
 ck("… ghi logs/home-status.json cho web admin (số máy, bản app, tình trạng ổ chung)", st["n"] == 2 and st["ok"] == 2 and st["all"] is True and st["ver"] == v2 and st["sh_ok"] == 2 and st["sh_bad"] == 0, st)
 (_, out) = quiet(G["cmd_launcher"], A(all=True, guard=True))
 ck("… lượt canh sau không có gì đổi → không in gì (nhật ký máy chủ không bị rác)", out == "", out)
+open(G["LCH_FLAG"], "w").write("cp_16448"); DEVS[16448].booted = True
+(_, out) = quiet(G["cmd_launcher"], A(all=True, flagged=True, guard=True)); os.remove(G["LCH_FLAG"])
+ck("03/12d launcher --all --flagged: CHỈ máy có tên trong launcher.on được cài (máy mới / máy thử) — tổng kết đếm đúng 1 máy",
+   PKG in DEVS[16448].pkgs and "LAUNCHER_KQ may=1 xong=1 doi=1" in out, out)
+quiet(G["unset_launcher"], "cp_16448", 16448); DEVS[16448].booted = False; DEVS[16448].log.clear(); DEVS[16448].files.clear()
 (_, out) = quiet(G["cmd_launcher"], A(name="cp_16416", size=7))
 ck("launcher TÊN --size: gửi cỡ hiển thị cho đúng máy đó, số ngoài khoảng bị kẹp về 0..3", DEVS[16416].am == ["am start -n %s/.Home --ei cb_scale 3" % PKG] and DEVS[16384].am == [], DEVS[16416].am)
 (_, out) = quiet(G["cmd_launcher"], A())
@@ -246,8 +251,8 @@ ck("… máy đang trong sổ bỏ qua → không gửi lệnh nào vào máy", 
 json.dump({"cp_16500": int(time.time()) - 8 * 86400}, open(G["SHARE_SKIP_F"], "w")); S.bad = set()
 (r, out) = quiet(G["share_lock"], "cp_16500", 16500)
 ck("… quá 7 ngày → thử lại", r is True, (r, out))
-# --- 03/12c: theo kết quả quét máy thật
-ck("03/12c share_vols: chỉ lấy Ổ ẢO / ổ rời đang gắn (MuMuShared, stub:…), không bao giờ lấy bộ nhớ trong; ổ chưa gắn bỏ qua",
+# --- 03/12d: theo kết quả quét máy thật
+ck("03/12d share_vols: chỉ lấy Ổ ẢO / ổ rời đang gắn (MuMuShared, stub:…), không bao giờ lấy bộ nhớ trong; ổ chưa gắn bỏ qua",
    G["share_vols"]("private mounted null\nemulated;0 mounted null\nMuMuShared mounted 4121-aa\npublic:8,1 unmounted x\nstub:7 mounted y\nla;x mounted z") == ["MuMuShared", "stub:7"])
 ck("… Android 12 máy thật: gỡ xong thì bỏ thư mục gắn /mnt/shared/MuMuShared (không đụng private_shared…) + cho app Files đọc lại danh sách ổ",
    any("rmdir '/mnt/shared/MuMuShared'" in c and "private_shared" not in c and "am force-stop $p" in c for c in S.cmds), S.cmds[-2:])
@@ -286,7 +291,7 @@ DEVS[16416].sdk = "35"; DEVS[16448].sdk = "32"
 for d in DEVS.values(): d.log.clear()
 (_, out) = quiet(G["cmd_brandscan"], types.SimpleNamespace(quiet=True))
 j = json.load(open(G["BRAND_F"], encoding="utf-8"))
-ck("mỗi bản Android quét 1 máy (2 bản → 2 lượt), ghi logs/brand-scan.json kèm bản phonectl", "BRAND_KQ ban_android=2" in out and [x["sdk"] for x in j["scans"]] == ["32", "35"] and j["pctl"] == "03/12c" and DEVS[16448].log == [["shell", "getprop ro.build.version.sdk"]], (out, j.get("scans"), DEVS[16448].log))
+ck("mỗi bản Android quét 1 máy (2 bản → 2 lượt), ghi logs/brand-scan.json kèm bản phonectl", "BRAND_KQ ban_android=2" in out and [x["sdk"] for x in j["scans"]] == ["32", "35"] and j["pctl"] == "03/12d" and DEVS[16448].log == [["shell", "getprop ro.build.version.sdk"]], (out, j.get("scans"), DEVS[16448].log))
 ck("thấy đúng chỗ còn tên giả lập (nhãn ổ đĩa trong app Files, app hệ thống)", "MuMu Shared Folder" in j["scans"][0]["mount"] and "com.mumu.store" in j["scans"][0]["pkgs"], j["scans"][0])
 ck("địa chỉ IP trong kết quả bị che", "192.0.2.44" not in json.dumps(j) and "x.x.x.x" in j["scans"][0]["props"], j["scans"][0]["props"])
 cmds = " ¦ ".join(" ".join(x) for d in DEVS.values() for x in d.log)
@@ -297,19 +302,20 @@ ck("KHÔNG đọc app / file / tài khoản của khách, không ghi gì vào m�
 print("5. cloudphoned · công tắc web + canh + báo kết quả quét")
 RUNS = []; SITE = {"data": {}}
 fsub = types.SimpleNamespace(run=lambda a, **k: (RUNS.append(a[2:]), types.SimpleNamespace(stdout="BRAND_KQ ban_android=2\n", stderr=""))[1])
-pctl_f = os.path.join(home, "phonectl.py"); open(pctl_f, "w", encoding="utf-8").write('PCTL_SUB = "03/12c"\n')
+pctl_f = os.path.join(home, "phonectl.py"); open(pctl_f, "w", encoding="utf-8").write('PCTL_SUB = "03/12d"\n')
 DB = {"profiles": [{"id": "u-admin"}], "phones": [{"container": "cp_ad1", "user_id": "u-admin"}, {"container": "cp_kh1", "user_id": "u-khach"},
                                                   {"container": "cp_ad2", "user_id": "u-admin"}, {"container": "x; rm", "user_id": "u-admin"}, {"container": None, "user_id": "u-admin"}]}
 ASK = []
 def fsb(m, path, *a, **k):
     ASK.append(path)
+    if "created_at=gte." in path: return DB["new"]
     return [dict(SITE)] if path.startswith("settings") else DB["profiles"] if path.startswith("profiles") else DB["phones"]
 C = {"os": os, "json": json, "re": re, "time": time, "subprocess": fsub, "HOME": home, "CFG": {}, "PHONECTL": pctl_f, "sb": fsb}
 C.update({"urllib": __import__("urllib.parse").parse and __import__("urllib"), "NODE_ID": "win-a"})
-pick(CPD, {"LCH_FLAG", "BRAND_F", "HOME_ST_F", "_lch", "launcher_mode", "_home_names", "_home_flag", "_home_run", "_bg_home", "brand_info", "home_info"}, C, "cloudphoned.py")
+pick(CPD, {"LCH_FLAG", "BRAND_F", "HOME_ST_F", "_lch", "launcher_mode", "_SINCE_RX", "launcher_since", "_home_names", "_home_flag", "_home_run", "_bg_home", "brand_info", "home_info"}, C, "cloudphoned.py")
 lm = C["launcher_mode"]
-ck("launcher_mode: chỉ true (kiểu bool) = bật · \"admin\" = thử · \"remove\" = gỡ · thiếu / false / \"true\" (chữ) / 1 → không đụng",
-   lm({"launcher_on": True}) == "on" and lm({"launcher_on": "remove"}) == "remove" and lm({"launcher_on": "admin"}) == "admin"
+ck("launcher_mode: chỉ true (kiểu bool) = bật · \"admin\" = thử · \"new\" = chỉ máy mới · \"remove\" = gỡ · thiếu / false / \"true\" (chữ) / 1 → không đụng",
+   lm({"launcher_on": True}) == "on" and lm({"launcher_on": "remove"}) == "remove" and lm({"launcher_on": "admin"}) == "admin" and lm({"launcher_on": "new"}) == "new"
    and [lm(x) for x in ({}, None, {"launcher_on": False}, {"launcher_on": "true"}, {"launcher_on": 1})] == [""] * 5)
 quiet(C["_bg_home"])
 ck("MẶC ĐỊNH (web chưa bật): không gọi phonectl launcher, không tạo launcher.on; kết quả quét của bản này đã có → không quét lại",
@@ -318,8 +324,19 @@ SITE["data"] = {"launcher_on": True}; (_, out) = quiet(C["_bg_home"])
 ck("web bật → ghi launcher.on = \"*\" (phonectl cài lúc máy bật) + gọi launcher --all --guard", open(C["LCH_FLAG"]).read() == "*" and RUNS == [["launcher", "--all", "--guard"]] and "BẬT" in out, (RUNS, out))
 SITE["data"] = {"launcher_on": "admin"}; RUNS.clear(); ASK.clear(); (_, out) = quiet(C["_bg_home"])
 ck("web chọn THỬ → chỉ máy của tài khoản admin trên máy chủ này (tên lạ bị bỏ): launcher.on ghi 2 tên, gọi launcher TÊN --guard từng máy; máy của khách không bị gọi",
-   open(C["LCH_FLAG"]).read() == "cp_ad1\ncp_ad2" and RUNS == [["launcher", "cp_ad1", "--guard"], ["launcher", "cp_ad2", "--guard"]] and "THỬ" in out
+   open(C["LCH_FLAG"]).read() == "cp_ad1\ncp_ad2" and RUNS == [["launcher", "--all", "--flagged", "--guard"]] and "THỬ" in out
    and any(p.startswith("cloud_phones?node=eq.win-a&status=eq.active") for p in ASK), (RUNS, out, ASK))
+DB["new"] = [{"container": "cp_moi1"}, {"container": "cp_moi2"}, {"container": "x y"}]
+SITE["data"] = {"launcher_on": "new", "launcher_since": "2026-12-03T01:30:00.000Z"}; RUNS.clear(); ASK.clear(); (_, out) = quiet(C["_bg_home"])
+ck("03/12d web chọn CHỈ MÁY MỚI → hỏi đúng máy tạo từ mốc launcher_since trên máy chủ này; launcher.on ghi tên máy mới; gọi 1 lượt --flagged; máy cũ không có tên",
+   open(C["LCH_FLAG"]).read() == "cp_moi1\ncp_moi2" and RUNS == [["launcher", "--all", "--flagged", "--guard"]] and "CHỈ MÁY MỚI" in out
+   and any("node=eq.win-a&status=eq.active&created_at=gte.2026-12-03T01%3A30%3A00.000Z" in p for p in ASK), (RUNS, out, ASK))
+ls = C["launcher_since"]
+ck("… mốc thiếu / sai dạng / có ký tự lạ → không máy nào được tính là mới (không gọi gì, không để lại launcher.on)",
+   [ls({"launcher_since": x}) for x in (None, "", "hôm nay", "2026-12-03", "2026-12-03T01:30:00Z&or=(id.gt.0)", 5)] == [""] * 6 and ls({"launcher_since": "2026-12-03T08:30:00+07:00"}) != "")
+SITE["data"] = {"launcher_on": "new"}; RUNS.clear(); quiet(C["_bg_home"])
+ck("… chọn Chỉ máy mới mà chưa có mốc → không đụng máy nào", RUNS == [] and not os.path.isfile(C["LCH_FLAG"]), RUNS)
+SITE["data"] = {"launcher_on": "admin"}
 DB["phones"] = [DB["phones"][1]]; RUNS.clear(); quiet(C["_bg_home"])
 ck("… máy chủ không có máy nào của admin → không gọi gì, không để lại launcher.on", RUNS == [] and not os.path.isfile(C["LCH_FLAG"]), RUNS)
 SITE["data"] = {"launcher_on": True}; quiet(C["_bg_home"])
@@ -331,7 +348,7 @@ SITE["data"] = {}; RUNS.clear(); quiet(C["_bg_home"])
 ck("web tắt (không gỡ) → thôi canh, máy đã cài giữ nguyên", RUNS == [], RUNS)
 os.remove(C["BRAND_F"]); C["_lch"]["scan"] = 0.0; RUNS.clear(); quiet(C["_bg_home"]); quiet(C["_bg_home"])
 ck("chưa có kết quả quét của bản phonectl này → tự quét 1 lần (6 giờ mới hỏi lại)", RUNS == [["brandscan", "--quiet"]], RUNS)
-json.dump({"at": int(time.time()), "pctl": "03/12c", "scans": [{"sdk": "32", "mount": "fsLabel=MuMu Shared Folder " * 400, "props": "p" * 5000, "pkgs": "com.mumu.store", "ime": ""},
+json.dump({"at": int(time.time()), "pctl": "03/12d", "scans": [{"sdk": "32", "mount": "fsLabel=MuMu Shared Folder " * 400, "props": "p" * 5000, "pkgs": "com.mumu.store", "ime": ""},
                                                                 {"sdk": "35", "mount": "m" * 9000, "props": "q" * 9000}]}, open(C["BRAND_F"], "w", encoding="utf-8"))
 b = C["brand_info"]()
 ck("brand_info: báo lên web gọn (≤ ~9 KB), giữ đủ từng bản Android, bỏ mục rỗng", b and len(json.dumps(b, ensure_ascii=False)) < 9600 and [x["sdk"] for x in b["scans"]] == ["32", "35"]
@@ -340,11 +357,11 @@ ck("… quá 3 ngày thì thôi báo (không để mãi trên web)", C["brand_in
 open(C["BRAND_F"], "w").write("{hỏng"); ck("… file hỏng → None, không văng lỗi", C["brand_info"]() is None)
 
 # ------------------------------------------------------------------ 6. dấu bản
-print("6. dấu bản 03/12c · số đời · lớp bảo vệ")
+print("6. dấu bản 03/12d · số đời · lớp bảo vệ")
 GEN = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
-ck("3 file đổi trong bản này tăng số đời (cb-gen 2026120303) → máy chủ nhận, bản 03/12a tải đè lên sẽ bị từ chối", GEN(PCS) == GEN(CPD) == GEN(SUA) == 2026120303)
-ck("sua-tat-ca VER 03/12c · dấu bản phonectl + cloudphoned khớp file thật", re.search(r'^VER = "03/12c"$', SUA, re.M) and 'PCTL_SUB = "03/12c"' in PCS and 'CPD_VER = "03/12c"' in CPD
-   and "cloudphoned bản 03/12c chạy" in CPD and '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12c"', None)''' in SUA and '"cloudphoned bản 03/12c", "cloudphoned")' in SUA)
+ck("3 file đổi trong bản này tăng số đời (cb-gen 2026120304) → máy chủ nhận, bản 03/12a tải đè lên sẽ bị từ chối", GEN(PCS) == GEN(CPD) == GEN(SUA) == 2026120304)
+ck("sua-tat-ca VER 03/12d · dấu bản phonectl + cloudphoned khớp file thật", re.search(r'^VER = "03/12d"$', SUA, re.M) and 'PCTL_SUB = "03/12d"' in PCS and 'CPD_VER = "03/12d"' in CPD
+   and "cloudphoned bản 03/12d chạy" in CPD and '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12d"', None)''' in SUA and '"cloudphoned bản 03/12d", "cloudphoned")' in SUA)
 ck("lớp bảo vệ mới (def set_launcher / def share_lock / def _bg_home) nằm trong MUST của CẢ sua-tat-ca lẫn guard", all(SUA.count(x) >= 1 and CHK.count(x) >= 1 for x in ('"def set_launcher("', '"def share_lock("', '"def _bg_home("')))
 ck("máy bật lên: chỉ cài khi công tắc bật, đặt sau bước ảnh nền, lỗi không làm hỏng lượt bật máy",
    re.search(r"set_wallpaper\(name, port\)\n\s+except Exception as e: print\(\"   \(ảnh nền lỗi:\", e, \"\)\"\)\n\s+if launcher_on\(name\):.*\n\s+try:\n\s+launcher_sync\(\); android_ready\(port, 60\); set_launcher\(name, port, quiet=True\)\n\s+except Exception.*\n\s+try: share_lock\(name, port, quiet=True\)\n\s+except Exception", PCS) is not None)
@@ -353,10 +370,10 @@ ck("KHÔNG tắt / gỡ màn hình chính gốc app.lawnchair (nút đa nhiệm 
 ck("vòng chính cloudphoned gọi canh ~2 phút / lần ở luồng nền + báo metrics.sw.home / brand", 'bg_job("home", _bg_home)' in CPD and '"brand": brand_info()' in CPD and '"home": home_info()' in CPD)
 json.dump({"at": int(time.time()), "all": True, "n": 9, "ok": 9, "ver": "abc", "sh_ok": 8, "sh_bad": 1, "skip": 1, "la": "x", "lbl_bad": 2, "lbl": ["MuMu Shared Folder"]}, open(C["HOME_ST_F"], "w"))
 hi = C["home_info"]()
-ck("home_info: chế độ + kết quả lượt canh gần nhất (không quá 15 phút), chỉ các mục đã biết (03/12c: + máy nào app Files còn tên giả lập)", hi.get("n") == 9 and hi.get("sh_bad") == 1 and "la" not in hi and "mode" in hi
+ck("home_info: chế độ + kết quả lượt canh gần nhất (không quá 15 phút), chỉ các mục đã biết (03/12d: + máy nào app Files còn tên giả lập)", hi.get("n") == 9 and hi.get("sh_bad") == 1 and "la" not in hi and "mode" in hi
    and hi.get("lbl_bad") == 2 and hi.get("lbl") == ["MuMu Shared Folder"]
    and "n" not in C["home_info"](now=time.time() + 1000), hi)
-ck("lệnh mới có trong phonectl: launcher (--all --force --off --guard --size) + brandscan", all(x in PCS for x in ('s.add_parser("launcher")', '"--guard"', '"--size"', 's.add_parser("brandscan")')))
+ck("lệnh mới có trong phonectl: launcher (--all --force --off --guard --size --flagged) + brandscan", all(x in PCS for x in ('s.add_parser("launcher")', '"--guard"', '"--size"', '"--flagged"', 's.add_parser("brandscan")')))
 
 print("\n%d/%d đạt" % (OK[0], OK[1]))
 sys.exit(0 if OK[0] == OK[1] else 1)

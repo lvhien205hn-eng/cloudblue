@@ -33,8 +33,8 @@ def main():
         page.evaluate("""() => document.querySelector('#cpa-nodes .node[data-node="win55"] [data-nmanage]').click()"""); page.wait_for_timeout(900)
         data = lambda: page.evaluate("() => { const c = window.__FAKE.calls.filter(c => c.kind === 'from' && c.table === 'settings' && c.op === 'update').pop(); return (c && c.val && c.val.data) || {}; }")
         st = lambda: page.inner_text("#nmg-home-st")
-        ck("hộp Quản lý có công tắc 🏠, mặc định Tắt, 4 lựa chọn", page.is_visible("#nmg-home") and page.input_value("#nmg-home") == ""
-           and page.evaluate("() => [...document.querySelectorAll('#nmg-home option')].map(o => o.value)") == ["", "admin", "on", "remove"])
+        ck("hộp Quản lý có công tắc 🏠, mặc định Tắt, 5 lựa chọn (web-3.18: thêm Chỉ máy mới)", page.is_visible("#nmg-home") and page.input_value("#nmg-home") == ""
+           and page.evaluate("() => [...document.querySelectorAll('#nmg-home option')].map(o => o.value)") == ["", "admin", "new", "on", "remove"])
         ck("đang Tắt: chỉ nhắc máy chủ nào chưa lên bản 03/12b", "1 máy chủ chưa lên bản 03/12b" in st() and "Lượt canh" not in st(), st())
         page.select_option("#nmg-home", "admin"); page.wait_for_timeout(700)
         d = data()
@@ -42,6 +42,13 @@ def main():
         ck("… cộng số các máy chủ báo: 4/5 máy đã có giao diện mới, 1 máy chưa tách được ổ chung", "4/5 máy" in st() and "1 máy chưa tách được ổ chung" in st(), st())
         page.select_option("#nmg-home", "on"); page.wait_for_timeout(700)
         ck("chọn Bật cho mọi máy → launcher_on = true (kiểu bool — máy chủ chỉ nhận đúng true)", data().get("launcher_on") is True, data())
+        import re as _re
+        page.select_option("#nmg-home", "new"); page.wait_for_timeout(700)
+        d1 = data()
+        ck("web-3.18 chọn Chỉ máy mới → launcher_on = \"new\" + launcher_since = giờ ISO lúc chọn; dòng trạng thái nói rõ máy cũ không đổi",
+           d1.get("launcher_on") == "new" and _re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z", d1.get("launcher_since") or "") and "Máy cũ của khách không đổi" in st(), (d1, st()))
+        page.wait_for_timeout(1100); page.evaluate("() => nmgSaveHome()"); page.wait_for_timeout(700)
+        ck("… lưu lại khi đang ở chế độ này → GIỮ mốc cũ (máy mua sau mốc đầu vẫn được tính là máy mới)", data().get("launcher_since") == d1.get("launcher_since"), (data(), d1))
         page.select_option("#nmg-home", "remove"); page.wait_for_timeout(700)
         ck("chọn Gỡ → launcher_on = \"remove\", nhắc gỡ xong chuyển về Tắt", data().get("launcher_on") == "remove" and "chuyển về Tắt" in st(), (data(), st()))
         page.select_option("#nmg-home", ""); page.wait_for_timeout(700)

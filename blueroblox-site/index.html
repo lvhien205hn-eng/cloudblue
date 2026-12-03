@@ -4257,6 +4257,7 @@ html[data-theme] .lwh-chips span.lk{background:linear-gradient(135deg,rgba(0,194
       <select class="in" id="nmg-home" aria-label="Giao diện CloudBlue trong máy khách">
         <option value="">Tắt — không đụng máy nào</option>
         <option value="admin">Thử trước — chỉ máy của tài khoản admin</option>
+        <option value="new">Chỉ máy mới — máy khách mua / đổi từ lúc chọn (máy cũ giữ nguyên)</option>
         <option value="on">Bật cho mọi máy</option>
         <option value="remove">Gỡ khỏi mọi máy — trả giao diện cũ</option>
       </select>
@@ -11317,7 +11318,9 @@ function nmgRender() {
 /* web-3.17 (03/12) · 🏠 GIAO DIỆN CLOUDBLUE TRONG MÁY KHÁCH + 🔒 mỗi máy chỉ thấy dữ liệu của mình: settings.data.launcher_on =
    true (mọi máy) | "admin" (thử trên máy của tài khoản admin) | "remove" (gỡ) | false. cloudphoned 03/12b đọc ~2 phút / lần rồi tự cài / canh / gỡ,
    báo lại ở metrics.sw.home {mode, n, ok, sh_ok, sh_bad} (bảng cloud_nodes chỉ admin đọc được). Web chỉ lưu công tắc + cộng số các máy chủ báo. */
-const homeMode = () => { const v = SITE && SITE.launcher_on; return v === true ? "on" : (v === "admin" || v === "remove") ? v : ""; };
+const homeMode = () => { const v = SITE && SITE.launcher_on; return v === true ? "on" : (v === "admin" || v === "remove" || v === "new") ? v : ""; };
+/* web-3.18: "new" = CHỈ MÁY MỚI — máy tạo (mua mới / đổi máy) từ mốc settings.data.launcher_since (giờ ISO, ghi lúc admin chọn) mới có giao diện mới; cần máy chủ 03/12d */
+const homeSince = () => { const s = String((SITE && SITE.launcher_since) || ""); return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/.test(s) ? s : ""; };
 function nmgHomeRender() {
   const el = $("nmg-home"), st = $("nmg-home-st"); if (!el || !st) return;
   const mode = homeMode(); if (document.activeElement !== el) el.value = mode;
@@ -11329,15 +11332,21 @@ function nmgHomeRender() {
   }
   const p = [];
   if (old) p.push(`${old} máy chủ chưa lên bản 03/12b — bấm ⬆ Cập nhật máy chủ (hoặc đợi tự cập nhật) thì công tắc này mới có tác dụng ở đó.`);
-  if (mode === "on" || mode === "admin") p.push(n ? `Lượt canh gần nhất: ${ok}/${n} máy đang chạy đã dùng giao diện mới` + (bad ? ` · ${bad} máy chưa tách được ổ chung (xem nhật ký máy chủ)` : " · dữ liệu từng máy đã riêng") + "."
+  if (mode === "new") { const t = homeSince();
+    p.push(`Máy khách mua mới / đổi máy từ ${t ? new Date(t).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "lúc chọn"} trở đi có giao diện mới (khoảng 2 phút sau khi tạo xong). Máy cũ của khách không đổi. Cần máy chủ bản 03/12d.`
+      + (n ? ` Lượt canh gần nhất: ${ok}/${n} máy mới đã có giao diện mới` + (bad ? ` · ${bad} máy chưa tách được ổ chung` : "") + "." : "")); }
+  else if (mode === "on" || mode === "admin") p.push(n ? `Lượt canh gần nhất: ${ok}/${n} máy đang chạy đã dùng giao diện mới` + (bad ? ` · ${bad} máy chưa tách được ổ chung (xem nhật ký máy chủ)` : " · dữ liệu từng máy đã riêng") + "."
     : srv ? (mode === "admin" ? "Đang thử trên máy của tài khoản admin — bật máy lên, khoảng 2 phút là có giao diện mới." : "Máy chủ đang cài cho các máy đang chạy — khoảng 2 phút.") : "");
   else if (mode === "remove") p.push("Máy chủ đang gỡ khỏi các máy đang chạy và trả giao diện cũ (khoảng 2 phút). Gỡ xong nên chuyển về Tắt.");
   st.textContent = p.filter(Boolean).join(" ");
 }
 function nmgSaveHome() {
   const v = $("nmg-home").value;
-  saveSettings({ launcher_on: v === "on" ? true : v === "admin" || v === "remove" ? v : false }, null,
+  const patch = { launcher_on: v === "on" ? true : v === "admin" || v === "remove" || v === "new" ? v : false };
+  if (v === "new") patch.launcher_since = (homeMode() === "new" && homeSince()) || new Date().toISOString();      // đang ở chế độ này rồi thì GIỮ mốc cũ
+  saveSettings(patch, null,
     v === "on" ? "Đã bật cho mọi máy — máy đang chạy có giao diện mới trong khoảng 2 phút, máy bật sau tự có." : v === "admin" ? "Đang thử trên máy của tài khoản admin — khoảng 2 phút."
+      : v === "new" ? "Đã bật cho MÁY MỚI — máy khách mua / đổi từ bây giờ có giao diện mới, máy cũ giữ nguyên."
       : v === "remove" ? "Máy chủ sẽ gỡ khỏi mọi máy trong khoảng 2 phút." : "Đã tắt — máy đã cài giữ nguyên, máy chủ thôi cài / canh.").then(nmgHomeRender, nmgHomeRender);
 }
 async function nmgLoad(quiet) {
