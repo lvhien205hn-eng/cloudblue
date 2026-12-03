@@ -43,6 +43,13 @@ def pick(src, names, g, fname="x.py"):
 CPD, BSS, SUA, CPA, PCS, PCR = (rd("cloudphoned.py"), rd("windows", "bluestream.py"), rd("windows", "sua-tat-ca.py"), rd("cpapi.py"),
                                 rd("windows", "phonectl.py"), rd("windows", "pcrelay.py"))
 GEN0 = 2026120301
+GRX = re.compile(rb"cb-gen:\s*(\d{8,12})")
+
+
+def regen(b, delta=0, kill=False):
+    """Đổi số đời của 1 file (bản sau 03/12a mỗi file có số đời riêng): +delta, hoặc kill = xoá dòng số đời."""
+    m = GRX.search(b)
+    return b[:m.start()] + (b"cb-g3n: 0" if kill else b"cb-gen: %d" % (int(m.group(1)) + delta)) + b[m.end():]
 
 # ------------------------------------------------------------------ 1. cpapi
 print("1. cpapi · lọc dữ liệu ⚡ tự động click / CloudBlueClick khách gửi")
@@ -105,7 +112,7 @@ SAY = []
 sua.say = lambda *a, **k: SAY.append(" ".join(str(x) for x in a))
 REPO = {gp: open(os.path.join(ROOT, gp), "rb").read() for gp, _l, _m, _s in sua.FILES}
 miss = [(gp, mark) for gp, local, mark, svc in sua.FILES if mark.encode("utf-8") not in REPO[gp]]
-ck("VER 03/12a · MỌI dấu bản trong FILES có thật trong file (không còn cảnh 'GitHub CHƯA có bản mới' như bản 30/11j tải đè)", sua.VER == "03/12a" and not miss, miss)
+ck("VER 03/12a · MỌI dấu bản trong FILES có thật trong file (không còn cảnh 'GitHub CHƯA có bản mới' như bản 30/11j tải đè)", sua.VER == "03/12b" and not miss, miss)
 ck("… dòng khởi động chờ sau khi bật lại có thật trong từng dịch vụ", sua.MARK_RUN["cloudphoned"] + " chạy" in CPD and 'log("' + sua.MARK_RUN["bluestream"] in BSS
    and sua.MARK_RUN["cpapi"] + " chạy ở" in CPA)
 ck("… mọi lớp bảo vệ trong MUST có thật trong file đang đứng + mọi file có số đời ≥ GEN0", all(m.encode() in REPO[gp] for gp, local, _m, _s in sua.FILES for m in sua.MUST.get(local, ()))
@@ -136,12 +143,12 @@ ch, pr, now = run_update(dict(REPO, **{"cpapi.py": stale}), CUR)
 ck("cpapi.py trên GitHub mất lớp 'chỉ đụng máy nằm trên máy chủ này' (dấu bản vẫn khớp) → KHÔNG cài, giữ bản đang chạy, báo rõ",
    "cpapi" not in ch and now["cpapi.py"] == CUR["cpapi.py"] and any("thiếu lớp bảo vệ" in p for p in pr) and any("THIẾU lớp bảo vệ" in x and "local_row" in x for x in SAY), (ch, pr))
 # (b) file đủ lớp bảo vệ nhưng số đời nhỏ hơn file đang chạy (bản cũ của chính đời có số đời)
-newer = {l: b.replace(b"cb-gen: %d" % GEN0, b"cb-gen: %d" % (GEN0 + 5)) for l, b in CUR.items()}
+newer = {l: regen(b, 5) for l, b in CUR.items()}
 ch, pr, now = run_update(REPO, newer)
 ck("máy chủ đang chạy bản số đời cao hơn bản trên GitHub → KHÔNG hạ bản (cả 7 file), báo 'CŨ HƠN bản đang chạy'",
    not ch and all(now[l] == newer[l] for l in newer) and len([p for p in pr if "là bản cũ" in p]) == len(sua.FILES), (ch, pr[:3]))
 # (c) file trên GitHub bị xoá dòng số đời
-nogen = REPO["windows/phonectl.py"].replace(b"cb-gen: %d" % GEN0, b"cb-g3n: 0")
+nogen = regen(REPO["windows/phonectl.py"], kill=True)
 ch, pr, now = run_update(dict(REPO, **{"windows/phonectl.py": nogen}), OLD)
 ck("phonectl.py trên GitHub không có số đời (bản trước 03/12a bị tải đè, dấu bản sửa tay cho khớp) → KHÔNG cài kể cả máy chủ đang chạy bản cũ",
    now["phonectl.py"] == OLD["phonectl.py"] and any("phonectl.py trên GitHub là bản cũ" in p for p in pr), pr)
@@ -153,19 +160,19 @@ sd = tempfile.mkdtemp(prefix="cpd0312-"); SF = os.path.join(sd, "sua-tat-ca.py")
 G = pick(CPD, {"sua_fetch", "gen_of", "sua_gen_local", "GEN_RX", "GEN0", "SUA_URLS"}, {"re": re, "os": os, "urllib": __import__("urllib.request").request and __import__("urllib"), "SUA_FILE": SF})
 real = open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), "rb").read()
 d, v = G["sua_fetch"](get=lambda u, h: real)
-ck("bản 03/12a trên GitHub, máy chưa có file sua-tat-ca.py → nhận (số đời = GEN0)", v == "03/12a" and d == real and G["sua_gen_local"]() == GEN0 and G["gen_of"](real) == GEN0)
+ck("bản 03/12a trên GitHub, máy chưa có file sua-tat-ca.py → nhận (số đời = GEN0)", v == "03/12b" and d == real and G["sua_gen_local"]() == GEN0 and G["gen_of"](real) >= GEN0)
 old_upd = subprocess.run(["git", "-C", ROOT, "show", "6e24bf2:windows/sua-tat-ca.py"], capture_output=True).stdout
-if len(old_upd) < 20000: old_upd = real.replace(b"cb-gen: %d" % GEN0, b"cb-g3n: 0")           # CI lấy nông không có commit cũ → giả bản cũ bằng cách bỏ số đời
+if len(old_upd) < 20000: old_upd = regen(real, kill=True)           # CI lấy nông không có commit cũ → giả bản cũ bằng cách bỏ số đời
 try: G["sua_fetch"](get=lambda u, h: old_upd); refused = ""
 except RuntimeError as e: refused = str(e)
 ck("sua-tat-ca.py bản CŨ (30/11e, chưa có số đời) bị tải đè lên GitHub → cloudphoned KHÔNG chạy, nói rõ lý do", "CŨ HƠN" in refused and "không chạy" in refused, refused)
-open(SF, "wb").write(real.replace(b"cb-gen: %d" % GEN0, b"cb-gen: %d" % (GEN0 + 9)))
+open(SF, "wb").write(regen(real, 9))
 try: G["sua_fetch"](get=lambda u, h: real); refused = ""
 except RuntimeError as e: refused = str(e)
-ck("máy đã chạy bản số đời cao hơn → bản thấp hơn trên GitHub không được chạy", "CŨ HƠN" in refused and G["sua_gen_local"]() == GEN0 + 9, refused)
-d, v = G["sua_fetch"](get=lambda u, h: real.replace(b"cb-gen: %d" % GEN0, b"cb-gen: %d" % (GEN0 + 9)))
-ck("… bản bằng / cao hơn thì nhận", v == "03/12a")
-ck("cloudphoned bản 03/12a · còn node_guard (30/11e)", 'CPD_VER = "03/12a"' in CPD and "cloudphoned bản 03/12a chạy" in CPD and "def node_guard(" in CPD)
+ck("máy đã chạy bản số đời cao hơn → bản thấp hơn trên GitHub không được chạy", "CŨ HƠN" in refused and G["sua_gen_local"]() == G["gen_of"](real) + 9, refused)
+d, v = G["sua_fetch"](get=lambda u, h: regen(real, 9))
+ck("… bản bằng / cao hơn thì nhận", v == "03/12b")
+ck("cloudphoned bản 03/12b · còn node_guard (30/11e)", 'CPD_VER = "03/12b"' in CPD and "cloudphoned bản 03/12b chạy" in CPD and "def node_guard(" in CPD)
 
 # ------------------------------------------------------------------ 4. phonectl
 print("4. phonectl · màn bị giả lập vẽ hỏng: đo, tự bật lại, chế độ vẽ MuMu")
@@ -316,7 +323,7 @@ g = fix_env([img_garbage()] * 4); g["android_ready"] = lambda *a: 1 / 0
 ck("lỗi bất ngờ trong lúc kiểm → không làm hỏng lệnh bật máy (trả True)", g["gfx_boot_fix"]("cp_y", 16384) is True)
 ck("wait_boot kiểm màn TRƯỚC khi tối ưu / đặt ảnh nền / giao máy · khởi động lại thì kiểm ở lệnh nền gfxboot · bluestream ghi chung nhật ký",
    "if ok and gfx_boot_fix(name, port) is None: ok = False" in PCS and "_gfx_later(p[\"name\"])" in PCS and 's.add_parser("gfxboot")' in PCS
-   and "gfx_event(self.name, v)" in BSS and 'GFX_LOG = os.path.join(B, "logs", "gfx-events.log")' in BSS and 'PCTL_SUB = "03/12a"' in PCS and 'BS_SUB = "03/12a"' in BSS
+   and "gfx_event(self.name, v)" in BSS and 'GFX_LOG = os.path.join(B, "logs", "gfx-events.log")' in BSS and 'PCTL_SUB = "03/12b"' in PCS and 'BS_SUB = "03/12a"' in BSS
    and "GFX_AUTO_HEAL" not in BSS)
 
 # ------------------------------------------------------------------ 5. guard
@@ -365,14 +372,14 @@ ck("--restore: lấy lại ĐÚNG bản tốt gần nhất của 2 file đó (fi
 sh("commit", "-q", "-a", "-m", "khoi phuc")
 ck("… sau khi khôi phục guard lại xanh", guard()[0] == 0)
 b = open(os.path.join(gd, "windows", "phonectl.py"), "rb").read()
-open(os.path.join(gd, "windows", "phonectl.py"), "wb").write(b.replace(b"cb-gen: %d" % GEN0, b"cb-gen: %d" % (GEN0 + 1)) + b"# sua tiep tren ban moi\n")
+open(os.path.join(gd, "windows", "phonectl.py"), "wb").write(regen(b, 1) + b"# sua tiep tren ban moi\n")
 sh("commit", "-q", "-a", "-m", "sua dung cach")
 ck("sửa tiếp trên bản MỚI NHẤT (giữ lớp bảo vệ, số đời tăng) → guard không cản", guard()[0] == 0)
 open(os.path.join(gd, "windows", "phonectl.py"), "wb").write(b)
 sh("commit", "-q", "-a", "-m", "tai de ban doi truoc")
 rc, out = guard("--restore")
 ck("tải đè bản đời trước (đủ lớp bảo vệ nhưng số đời nhỏ hơn) → cũng bị lấy lại bản đời mới", rc == 0 and "nhỏ hơn bản trước" in out
-   and b"cb-gen: %d" % (GEN0 + 1) in open(os.path.join(gd, "windows", "phonectl.py"), "rb").read(), out[-400:])
+   and GRX.search(open(os.path.join(gd, "windows", "phonectl.py"), "rb").read()).group(1) == GRX.search(regen(b, 1)).group(1), out[-400:])
 for p in ("blueroblox-sit/index.html", "CloudBlue-WebFix-v15c/blueroblox-site/index.html", "blueroblox-site/blueroblox-site/play.html", "blueroblox-site/pc-client/bluepc.py",
           "blueroblox-site/android-app/app/src/A.java", "app/src/main/java/shop/blueroblox/app/MacroTool.java", "blueroblox-site/index.html", "android-app/app/src/A.java",
           "pc-client/bluepc.py", "blueroblox-site/api/x.js"):
