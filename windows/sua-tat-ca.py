@@ -536,6 +536,22 @@ def wait_no_cycles(limit=300):
         time.sleep(10)
     return True
 
+# 03/12i · GHI FILE MỚI CHO CHẮC. 03/12: Server 5-156 báo "không ghi được phonectl.py" 3 lượt liền, Server 2 hai lượt — Windows từ chối ĐỔI TÊN đè lên
+# file đang được chương trình khác mở đọc, mà phonectl (lúc đó là bản hỏng 03/12f) bị các dịch vụ gọi đi gọi lại liên tục nên gần như lúc nào cũng có
+# người đang đọc. Giờ: đổi tên bị từ chối → thử lại vài giây; vẫn không được → GHI ĐÈ TẠI CHỖ (Windows cho ghi vào file đang có người mở đọc).
+PUT_TRIES = 12
+def put_file(lp, data, wait=0.5):
+    """→ "replace" (đổi tên, an toàn nhất) | "inplace" (ghi đè tại chỗ). Không ghi được kiểu nào → ném lỗi cho nơi gọi báo."""
+    with open(lp + ".new", "wb") as f: f.write(data)
+    for i in range(PUT_TRIES):
+        try: os.replace(lp + ".new", lp); return "replace"
+        except PermissionError:
+            if i < PUT_TRIES - 1: time.sleep(wait)
+    with open(lp, "wb") as f: f.write(data)
+    try: os.remove(lp + ".new")
+    except OSError: pass
+    return "inplace"
+
 def update_files():
     changed = []; problems = []
     say("1/6 Cập nhật bản sửa từ GitHub")
@@ -568,8 +584,8 @@ def update_files():
                 with open(lp, "rb") as a, open(bak, "wb") as b: b.write(a.read())
             if os.path.isfile(lp):                              # 03/12h: giữ BẢN VỪA CHẠY (ghi đè mỗi lượt) → bản mới hỏng thì trả lại được ngay (pctl_smoke)
                 with open(lp, "rb") as a, open(lp + ".truoc", "wb") as b: b.write(a.read())
-            with open(lp + ".new", "wb") as f: f.write(data)
-            os.replace(lp + ".new", lp)
+            how = put_file(lp, data)
+            if how == "inplace": say(f"   (… {local} đang bị chương trình khác mở liên tục → đã ghi đè tại chỗ)")
             say(f"   ✓ {local}: " + ("đã thay bản mới (bản cũ: " + os.path.basename(bak) + ")" if os.path.isfile(bak) else "đã thêm file mới" if local in NEW_WITH else "đã thay bản mới"))
             changed.append(svc or local)
         except Exception as e:
@@ -676,8 +692,8 @@ def pctl_smoke(changed):
     prev = PHONECTL + ".truoc"
     if os.path.isfile(prev):
         try:
-            os.replace(PHONECTL, PHONECTL + ".hong")
-            with open(prev, "rb") as a, open(PHONECTL, "wb") as b: b.write(a.read())
+            with open(PHONECTL, "rb") as a, open(PHONECTL + ".hong", "wb") as b: b.write(a.read())
+            with open(prev, "rb") as a: put_file(PHONECTL, a.read())
             rc2, out2 = pctl("--help", t=90)
             if not smoke_bad(rc2, out2):
                 say(f"   ✗✗ phonectl bản MỚI trên GitHub KHÔNG CHẠY ĐƯỢC ({err}) → ĐÃ TRẢ LẠI bản trước, máy chủ vẫn làm việc bình thường. Báo người sửa code (bản hỏng: phonectl.py.hong)")
