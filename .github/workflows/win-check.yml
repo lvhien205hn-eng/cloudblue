@@ -64,6 +64,8 @@ jobs:
         run: python3 .github/win-check/test_0312b.py
       - name: 03/12k — thay VPS trung chuyển bằng SSH (vpsrelay.py · chạy thử kịch bản cài VPS trong thư mục gốc giả)
         run: python3 .github/win-check/test_0312k.py
+      - name: 03/12l — máy thật + box phone (maythat.py · adb giả 40 máy · Android 10 / 12 / 15) + chữ Việt qua pipe
+        run: python3 .github/win-check/test_0312l.py
 
   emu:
     needs: sim
