@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120307 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120308 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
 #        03/12f — công tắc có thêm "boot" = MÁY MỚI + MÁY KHỞI ĐỘNG LẠI: mọi máy đổi sang giao diện CloudBlue ở lần bật kế tiếp (mua mới, đổi Android,
@@ -277,7 +277,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "03/12g"
+VER = "03/12h"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -296,13 +296,13 @@ RUN = {"changed": [], "p_upd": [], "p_rst": [], "probs": [], "done": False}
 ENV = dict(os.environ, PATH=os.path.join(B, "platform-tools") + os.pathsep + os.environ.get("PATH", ""), PYTHONIOENCODING="utf-8",
            PYTHONUTF8="1", ADB_LOCAL_TRANSPORT_MAX_PORT="5553")
 # (đường dẫn trên GitHub, tên file trên máy chủ, dấu chắc chắn của bản mới, dịch vụ)
-FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12g", "cloudphoned"),
+FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12h", "cloudphoned"),
          ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "03/12a"', "bluestream"),
          ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "30/11a"', None),               # file MỚI (VPS trung chuyển nội địa) — xem NEW_WITH
          ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "03/12a"', "bluestream"),      # file MỚI của bluestream (trạm máy PC) — xem NEW_WITH
          ("windows/panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel"),
-         ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12g"', None),
-         ("cpapi.py", "cpapi.py", "cpapi bản 03/12g", "cpapi")]
+         ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12h"', None),
+         ("cpapi.py", "cpapi.py", "cpapi bản 03/12h", "cpapi")]
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
@@ -318,7 +318,7 @@ def gen_of(data):
     m = GEN_RX.search(data or b"")
     return int(m.group(1)) if m else 0
 NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
-MARK_RUN = {"cloudphoned": "cloudphoned bản 03/12g", "bluestream": "bản 03/12a: màn bị giả lập vẽ hỏng", "cpapi": "cpapi bản 03/12g"}   # dòng khởi động của bản mới (trong nhật ký)
+MARK_RUN = {"cloudphoned": "cloudphoned bản 03/12h", "bluestream": "bản 03/12a: màn bị giả lập vẽ hỏng", "cpapi": "cpapi bản 03/12h"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}
 SVC_VN = {"cloudphoned": "nhận đơn (cloudphoned)", "bluestream": "phát hình (bluestream)", "cpapi": "công cụ máy (cpapi)"}
@@ -443,13 +443,36 @@ def state_end():
              files=fn, last={"ver": VER, "at": now, "upd": upd, "auto": AUTO})
     if RUN.get("tune"): d["tune"] = RUN["tune"]           # 27/11j: tối ưu như ISO + phần mềm trên máy (web đọc sau)
     if RUN.get("inv"): d["inv"] = RUN["inv"]
+    if RUN.get("feat"): d["feat"] = RUN["feat"]            # 03/12h: công tắc chức năng (web: thẻ máy chủ › dòng Chức năng)
     state_write(d)
 
 # ------------------------------------------------------------------ 1. cập nhật file
+# 03/12h · TẢI ĐÚNG BẢN MỚI NHẤT. 03/12 10:31: 2 / 12 máy chủ cập nhật lên 03/12g mà vẫn nhận phonectl CŨ — API GitHub giới hạn 60 lượt / giờ cho mỗi
+# địa chỉ mạng (nhiều máy chủ chung 1 đường mạng, mỗi lượt cập nhật hỏi 7 file) → hết lượt thì rơi xuống raw.githubusercontent, nơi giữ bản cũ tới
+# 5 phút sau khi đẩy code. Giờ: hỏi thẳng máy chủ git mã (SHA) mới nhất của nhánh main (không giới hạn kiểu API, không có bộ đệm) rồi tải file THEO
+# MÃ ĐÓ — nội dung theo mã không bao giờ đổi nên không thể là bản cũ, và mọi file trong 1 lượt cùng thuộc 1 lần đẩy code. Không hỏi được → cách cũ.
+_SHA = {"v": None}
+def sha_of(text):
+    """Hàm thuần: trả lời của "<repo>.git/info/refs?service=git-upload-pack" → mã SHA của refs/heads/main ('' = không thấy)."""
+    m = re.search(r"([0-9a-f]{40}) refs/heads/main(?![\w/.-])", text or "")   # mỗi dòng trả lời: 4 ký tự độ dài DÍNH LIỀN trước mã → không dùng \\b
+    return m.group(1) if m else ""
+
+def gh_sha():
+    if _SHA["v"] is None:
+        _SHA["v"] = ""
+        try:
+            req = urllib.request.Request("https://github.com/%s.git/info/refs?service=git-upload-pack" % REPO, headers={"User-Agent": "git/2.40.0"})
+            with urllib.request.urlopen(req, timeout=30) as r: _SHA["v"] = sha_of(r.read(1500000).decode("latin-1"))
+        except Exception:
+            pass
+    return _SHA["v"]
+
 def gh_get(path):
-    """Tải 1 file từ GitHub (nhánh main): API (không bị bộ đệm) → raw → curl.exe. None = không tải được."""
+    """Tải 1 file từ GitHub (nhánh main): theo mã SHA mới nhất (03/12h) → API (không bị bộ đệm) → raw → curl.exe. None = không tải được."""
     tries = [("https://api.github.com/repos/%s/contents/%s?ref=main" % (REPO, path), {"Accept": "application/vnd.github.raw"}),
              ("https://raw.githubusercontent.com/%s/main/%s?t=%d" % (REPO, path, int(time.time())), {})]
+    sha = gh_sha()
+    if sha: tries.insert(0, ("https://raw.githubusercontent.com/%s/%s/%s" % (REPO, sha, path), {}))
     for url, h in tries:
         try:
             req = urllib.request.Request(url, headers=dict({"User-Agent": "cloudblue-sua-tat-ca", "Cache-Control": "no-cache"}, **h))
@@ -543,6 +566,8 @@ def update_files():
             bak = lp + ".truoc-2111a"
             if os.path.isfile(lp) and not os.path.isfile(bak):
                 with open(lp, "rb") as a, open(bak, "wb") as b: b.write(a.read())
+            if os.path.isfile(lp):                              # 03/12h: giữ BẢN VỪA CHẠY (ghi đè mỗi lượt) → bản mới hỏng thì trả lại được ngay (pctl_smoke)
+                with open(lp, "rb") as a, open(lp + ".truoc", "wb") as b: b.write(a.read())
             with open(lp + ".new", "wb") as f: f.write(data)
             os.replace(lp + ".new", lp)
             say(f"   ✓ {local}: " + ("đã thay bản mới (bản cũ: " + os.path.basename(bak) + ")" if os.path.isfile(bak) else "đã thêm file mới" if local in NEW_WITH else "đã thay bản mới"))
@@ -630,6 +655,106 @@ def nf_plan(node, host, local, lrows, old_rows, nodes, now_ts, base_now=""):
                why=why0 + f"; {top[0][1]} máy khách đang nằm ở đây thuộc {to}, dòng {to} do chính máy {host} báo lần cuối và đã thôi báo {int((now_ts - upd) // 60)} phút")
     return res
 
+
+# ------------------------------------------------------------------ 1a. 03/12h: chạy thử phonectl vừa thay
+# Bản 03/12f có 1 dòng cấp file gọi hàm định nghĩa phía sau → phonectl lỗi NGAY LÚC NẠP, mọi lệnh hỏng (tạo máy mới lỗi, không bật được máy ngủ) trên cả
+# 12 máy chủ cho tới khi ra bản sửa. ast.parse (good_py) không bắt được loại lỗi này. Giờ: vừa thay phonectl.py → chạy thử THẬT 1 lệnh vô hại
+# ("--help"); không chạy được → TRẢ LẠI bản vừa chạy trước đó (phonectl.py.truoc) rồi báo ✗ — máy chủ vẫn làm việc bình thường với bản cũ.
+def smoke_bad(rc, out):
+    """Hàm thuần: kết quả chạy thử 'phonectl.py --help' → True = phonectl KHÔNG chạy được (Python báo lỗi). Mã -1 = quá giờ / không gọi được lệnh
+       (máy chủ đang rất bận) → KHÔNG coi là hỏng: không trả lại bản cũ chỉ vì máy chậm."""
+    return "Traceback (most recent call last)" in (out or "") or rc not in (0, -1)
+
+def pctl_smoke(changed):
+    """→ [dòng lỗi cho phần cập nhật] (rỗng = ổn / lượt này không thay phonectl)."""
+    if "phonectl.py" not in changed or not os.path.isfile(PHONECTL): return []
+    rc, out = pctl("--help", t=90)
+    if not smoke_bad(rc, out):
+        say("   ✓ phonectl bản mới: chạy thử được" if rc == 0 else "   ⚠ chưa chạy thử được phonectl bản mới (quá giờ — máy chủ đang bận), bỏ qua bước này"); return []
+    tx = [x for x in (out or "").strip().splitlines() if x.strip()]
+    err = (tx[-1].strip()[:160] if tx else f"mã thoát {rc}")
+    prev = PHONECTL + ".truoc"
+    if os.path.isfile(prev):
+        try:
+            os.replace(PHONECTL, PHONECTL + ".hong")
+            with open(prev, "rb") as a, open(PHONECTL, "wb") as b: b.write(a.read())
+            rc2, out2 = pctl("--help", t=90)
+            if not smoke_bad(rc2, out2):
+                say(f"   ✗✗ phonectl bản MỚI trên GitHub KHÔNG CHẠY ĐƯỢC ({err}) → ĐÃ TRẢ LẠI bản trước, máy chủ vẫn làm việc bình thường. Báo người sửa code (bản hỏng: phonectl.py.hong)")
+                return ["phonectl bản mới trên GitHub không chạy được — đã trả lại bản trước (" + err[:80] + ")"]
+        except Exception as e:
+            say(f"   (trả lại phonectl bản trước lỗi: {type(e).__name__}: {str(e)[:100]})")
+    say(f"   ✗✗ phonectl KHÔNG CHẠY ĐƯỢC ({err}) và không trả lại được bản trước — tạo máy mới / bật máy sẽ lỗi cho tới khi có bản sửa")
+    return ["phonectl không chạy được: " + err[:120]]
+
+# ------------------------------------------------------------------ 1a2. 03/12h: TỰ BẬT ĐỦ CHỨC NĂNG (chủ shop 03/12: "khi update là nó cũng sẽ tự
+# bật full hết chức năng, sợ vài máy nó thiếu hoặc quên không bật"). Mọi chức năng mặc định BẬT khi cloudphone.conf KHÔNG có dòng của nó; máy chủ nào
+# có dòng "KHOÁ=0" là có người tắt tay ở riêng máy đó (thử nghiệm / sửa tạm rồi quên). Mỗi lượt cập nhật: đổi các dòng đó thành ghi chú (→ về mặc định
+# BẬT), giữ bản cũ của file, rồi bật lại dịch vụ. Muốn GIỮ TẮT 1 chức năng ở 1 máy chủ: thêm dòng GIU_TAT=KHOÁ1,KHOÁ2. Các NGƯỠNG đặt = 0 (tắt phần
+# canh đó) chỉ BÁO, không tự đổi — đổi ngưỡng có thể làm máy chủ ngừng nhận đơn. Không bao giờ in GIÁ TRỊ của dòng nào khác (file có khoá bí mật).
+FEATS = {"TU_CAP_NHAT": "tự cập nhật theo máy chủ khác", "TUSUA": "tự sửa máy kẹt", "AUTO_CLEAN": "tự dọn đơn kẹt", "CLOCK_FIX": "tự chỉnh giờ Windows",
+         "RELAY_AUTO": "VPS trung chuyển trong nước", "NODE_GUARD": "chống trùng tên máy chủ", "GPU_FAIR": "chia đều card đồ hoạ",
+         "MOVE": "chuyển máy sang máy chủ khác", "REAL": "máy thật", "MUMU_MAIN_FIX": "tự mở lại MuMu", "PRIV_GUARD": "canh quyền chạy",
+         "GFX_BOOT_CHECK": "kiểm hình lúc bật máy", "DISK_FIX": "tự nới ổ máy khách", "KS_FIX": "tự sửa phím / chuột", "BOOT_FIX": "tự cứu máy bật không lên",
+         "SHARE_LOCK": "tách ổ chung (dữ liệu riêng từng khách)", "FILES_ROOT_HIDE": "ẩn mục ổ chung trong Files", "HOST_MUTE": "tắt tiếng máy chủ",
+         "LAUNCHER": "giao diện CloudBlue", "PC_RELAY": "trạm máy PC", "PASTE_TERMUX": "dán vào Termux", "BOOT_IF_OFF": "tự bật máy đang tắt khi khách mở",
+         "WAKE_ON_OPEN": "đánh thức máy ngủ khi khách mở", "DISPLAY_FIX": "tự sửa màn hình lệch", "WS_NUDGE": "giữ kết nối điều khiển", "GFX_CHECK": "canh hình bị vỡ"}
+FEAT_OFF = ("0", "off", "false", "no")
+FEAT_NUM = ("IDLE_STOP_MIN", "POOL_SIZE", "BOOT_MAX", "SICK_MIN", "STUCK_MIN", "GPU_BUSY_PCT", "VRAM_BUSY_PCT", "NEAR_PCT", "BOOT_RESCUE_S", "HOME_SW")
+
+def feat_plan(raw, stamp=""):
+    """Hàm thuần: nội dung cloudphone.conf → (các dòng mới, [khoá vừa bật lại], [khoá admin giữ tắt bằng GIU_TAT], [ngưỡng đang = 0])."""
+    def kv_(l):
+        if "=" not in l or l.lstrip().startswith("#"): return None, ""
+        k, v = l.split("=", 1)
+        return k.strip().lstrip("\ufeff"), v.strip().strip('"').strip("'").strip().lower()
+    keep = set()
+    for l in raw.splitlines():
+        k, v = kv_(l)
+        if k == "GIU_TAT": keep = {x.strip().upper() for x in v.replace(";", ",").split(",") if x.strip()}
+    out, on, kept, zero = [], [], [], []
+    for l in raw.splitlines():
+        k, v = kv_(l)
+        if k in FEATS and v in FEAT_OFF:
+            if k in keep: kept.append(k)
+            else:
+                on.append(k); l = "# [tự bật lại%s] %s" % ((" " + stamp) if stamp else "", l.strip().lstrip("\ufeff"))
+        elif k in FEAT_NUM:
+            try:
+                if float(v) == 0: zero.append(k)
+            except ValueError: pass
+        out.append(l)
+    return out, on, kept, zero
+
+def feat_fix(path=None):
+    """→ [khoá vừa bật lại] (rỗng = không đổi gì). Ghi RUN["feat"] cho web (thẻ máy chủ › dòng Chức năng)."""
+    path = path or os.path.join(B, "cloudphone.conf")
+    try: data = open(path, "rb").read()
+    except OSError: return []
+    raw = data.decode("utf-8-sig", "replace")
+    lines, on, kept, zero = feat_plan(raw, time.strftime("%d/%m %H:%M"))
+    RUN["feat"] = {"n": len(FEATS), "on": on[:12], "keep": kept[:12], "zero": zero[:12], "at": int(time.time())}
+    name = lambda ks: ", ".join(f"{FEATS.get(k, k)} ({k})" for k in ks)
+    done = []
+    if on and ONLY_CHECK:
+        say(f"   ⚠ {len(on)} chức năng đang bị TẮT ở máy chủ này: {name(on)} — lượt cập nhật thật sẽ tự bật lại")
+    elif on:
+        try:
+            nl = "\r\n" if "\r\n" in raw else "\n"
+            bak = path + ".truoc-bat-" + time.strftime("%Y%m%d-%H%M%S")
+            with open(bak, "wb") as f: f.write(data)
+            with open(path + ".moi", "wb") as f: f.write((nl.join(lines) + nl).encode("utf-8"))
+            os.replace(path + ".moi", path); done = list(on)
+            say(f"   ✓ ĐÃ BẬT LẠI {len(on)} chức năng đang bị tắt ở máy chủ này: {name(on)}")
+            say(f"     (bản cũ: {os.path.basename(bak)} · muốn GIỮ TẮT ở máy chủ này: thêm dòng GIU_TAT=TÊN_KHOÁ vào cloudphone.conf)")
+        except Exception as e:
+            RUN["feat"]["on"] = []
+            say(f"   ✗ chưa bật lại được chức năng đang tắt ({name(on)}): {type(e).__name__}: {str(e)[:100]}")
+    else:
+        say(f"   ✓ chức năng: {len(FEATS)} công tắc đều đang BẬT" + (" (trừ phần admin giữ tắt)" if kept else ""))
+    if kept: say(f"   ⚠ admin GIỮ TẮT (dòng GIU_TAT): {name(kept)}")
+    if zero: say(f"   ⚠ ngưỡng đang đặt = 0 (tắt phần canh đó) — KHÔNG tự đổi: {', '.join(zero)}")
+    return done
 
 def conf_write(want, path=None):
     """Sửa / thêm KHOÁ=GIÁ_TRỊ trong cloudphone.conf, giữ nguyên mọi dòng khác. Khoá có đuôi "?" = chỉ thêm khi đang thiếu. Dòng trùng khoá:
@@ -2145,13 +2270,21 @@ def main():
         RUN["probs"] = ["dừng: " + g]
         return
     if g: say("   ⚠ " + g)
-    changed, p = update_files(); probs += p
+    changed, p = update_files()
+    try: p = list(p) + pctl_smoke(changed)                  # 03/12h: phonectl vừa thay phải CHẠY ĐƯỢC — không thì trả lại bản trước ngay
+    except Exception as e_: say(f"   (chạy thử phonectl lỗi: {type(e_).__name__}: {str(e_)[:120]})")
+    probs += p
     try:                                                    # 30/11e: tên máy chủ sai (trùng tên máy chủ khác) → sửa cloudphone.conf TRƯỚC khi bật lại dịch vụ
         if node_fix(c):
             c = conf(); node = c.get("NODE_ID") or node
             changed = list(changed) + [x for x in ("cloudphoned", "bluestream", "cpapi") if x not in changed]
     except Exception as e_: say(f"   (kiểm tên máy chủ lỗi: {type(e_).__name__}: {str(e_)[:120]})")
     if NF["line"].startswith(("✗", "⚠")): probs.append("tên máy chủ: " + NF["line"].lstrip("✗⚠ ")[:200])
+    try:                                                    # 03/12h: máy chủ nào có chức năng bị tắt tay (KHOÁ=0) → bật lại hết, rồi bật lại dịch vụ để nhận
+        if feat_fix():
+            c = conf()
+            changed = list(changed) + [x for x in ("cloudphoned", "bluestream", "cpapi") if x not in changed]
+    except Exception as e_: say(f"   (kiểm công tắc chức năng lỗi: {type(e_).__name__}: {str(e_)[:120]})")
     RUN["changed"], RUN["p_upd"] = list(changed), list(p)
     probs += ld_fix(c, changed)
     p = restart_services(changed, {svc for gp, local, mark, svc in FILES if svc and os.path.isfile(os.path.join(B, local))
