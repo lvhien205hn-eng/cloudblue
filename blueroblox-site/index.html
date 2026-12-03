@@ -673,6 +673,7 @@ html[data-theme] .nbulk>.nacts{background:var(--sunk)}
 .dlg label.nmg-auto{display:flex;flex-direction:row;gap:8px;align-items:flex-start;margin-top:10px;font-size:13px;line-height:1.9;cursor:pointer;color:var(--fg)}
 .dlg label.nmg-auto input[type=checkbox]{margin:7px 0 0;flex:none;width:auto}.dlg label.nmg-auto>span{flex:1;min-width:0}
 .dlg label.nmg-auto .in{width:74px;display:inline-block;padding:4px 6px;margin:0 2px}
+.dlg .nmg-home{margin-top:12px;font-size:13px;line-height:1.6}.dlg .nmg-home label{display:block;color:var(--fg)}.dlg .nmg-home select{margin:6px 0 4px;width:100%;max-width:360px}
 .dlg .rl-tok{display:flex;gap:8px;margin:4px 0 0 21px}.dlg .rl-tok .in{flex:1;min-width:0}
 .vsh-claim{display:flex;gap:8px;margin:10px 0 0}.vsh-claim .in{flex:1;min-width:0;text-transform:uppercase}
 .nmg-out{max-height:min(40vh,300px);overflow:auto;background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:10px;padding:10px;font:12px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;margin:10px 0 0}
@@ -4251,6 +4252,16 @@ html[data-theme] .lwh-chips span.lk{background:linear-gradient(135deg,rgba(0,194
       <button type="button" data-nmg="update" title="Tải bản mới nhất từ GitHub rồi cài — giống chạy lệnh A trên máy chủ (không kiểm / sửa máy khách)">⬆ Cập nhật máy chủ</button><button type="button" data-nmg="refresh">🔄 Xem lại</button>
     </div>
     <label class="nmg-auto"><input type="checkbox" id="nmg-auto"><span><b>Tự cập nhật</b>: bản mới trên GitHub tự cài thử ở 1 máy chủ ít khách nhất, chạy ổn <input class="in" id="nmg-soak" type="number" min="5" max="1440" step="5" inputmode="numeric" aria-label="Số phút bản mới phải chạy ổn"> phút thì các máy chủ khác tự theo <span class="hint">(áp dụng cho mọi máy chủ · cần bản 24/11b)</span></span></label>
+    <div class="nmg-home">
+      <label for="nmg-home"><b>🏠 Giao diện CloudBlue trong máy khách</b> <span class="hint">(màn hình chính riêng, khoá không cho quay lại giao diện cũ · mỗi máy chỉ thấy dữ liệu của mình · chung cho mọi máy chủ · cần bản 03/12b)</span></label>
+      <select class="in" id="nmg-home" aria-label="Giao diện CloudBlue trong máy khách">
+        <option value="">Tắt — không đụng máy nào</option>
+        <option value="admin">Thử trước — chỉ máy của tài khoản admin</option>
+        <option value="on">Bật cho mọi máy</option>
+        <option value="remove">Gỡ khỏi mọi máy — trả giao diện cũ</option>
+      </select>
+      <div class="hint" id="nmg-home-st" role="status"></div>
+    </div>
     <div id="nmg-rl" hidden>
       <label class="nmg-auto"><input type="checkbox" id="rl-on"><span><b>🛰 VPS trung chuyển trong nước</b>: <span id="rl-st">đang đọc…</span> <span class="hint">(chung cho mọi máy chủ · máy chủ tự cài / tự đổi theo trong ≤ 30 phút · cần bản 30/11a)</span></span></label>
       <div class="rl-tok"><input class="in" id="rl-tok" type="password" autocomplete="new-password" spellcheck="false" placeholder="Mã FRP mới — chỉ nhập khi VPS vừa đổi mã" aria-label="Mã FRP mới"><button class="btn ghost" type="button" id="rl-save">Lưu mã</button></div>
@@ -11301,6 +11312,33 @@ function nmgRender() {
   const nu = (SITE && SITE.node_update) || {};
   if (document.activeElement !== $("nmg-soak")) $("nmg-soak").value = +nu.soak_min >= 5 ? +nu.soak_min : 20;
   $("nmg-auto").checked = nu.auto !== false;
+  nmgHomeRender();
+}
+/* web-3.17 (03/12) · 🏠 GIAO DIỆN CLOUDBLUE TRONG MÁY KHÁCH + 🔒 mỗi máy chỉ thấy dữ liệu của mình: settings.data.launcher_on =
+   true (mọi máy) | "admin" (thử trên máy của tài khoản admin) | "remove" (gỡ) | false. cloudphoned 03/12b đọc ~2 phút / lần rồi tự cài / canh / gỡ,
+   báo lại ở metrics.sw.home {mode, n, ok, sh_ok, sh_bad} (bảng cloud_nodes chỉ admin đọc được). Web chỉ lưu công tắc + cộng số các máy chủ báo. */
+const homeMode = () => { const v = SITE && SITE.launcher_on; return v === true ? "on" : (v === "admin" || v === "remove") ? v : ""; };
+function nmgHomeRender() {
+  const el = $("nmg-home"), st = $("nmg-home-st"); if (!el || !st) return;
+  const mode = homeMode(); if (document.activeElement !== el) el.value = mode;
+  let n = 0, ok = 0, bad = 0, old = 0, srv = 0;
+  for (const x of (typeof NODES !== "undefined" && NODES) || []) {
+    const h = x.metrics && x.metrics.sw && x.metrics.sw.home;
+    if (!h || typeof h !== "object") { if (x.metrics && x.metrics.sw && x.metrics.sw.win !== false) old++; continue; }
+    srv++; if (h.at) { n += +h.n || 0; ok += +h.ok || 0; bad += +h.sh_bad || 0; }
+  }
+  const p = [];
+  if (old) p.push(`${old} máy chủ chưa lên bản 03/12b — bấm ⬆ Cập nhật máy chủ (hoặc đợi tự cập nhật) thì công tắc này mới có tác dụng ở đó.`);
+  if (mode === "on" || mode === "admin") p.push(n ? `Lượt canh gần nhất: ${ok}/${n} máy đang chạy đã dùng giao diện mới` + (bad ? ` · ${bad} máy chưa tách được ổ chung (xem nhật ký máy chủ)` : " · dữ liệu từng máy đã riêng") + "."
+    : srv ? (mode === "admin" ? "Đang thử trên máy của tài khoản admin — bật máy lên, khoảng 2 phút là có giao diện mới." : "Máy chủ đang cài cho các máy đang chạy — khoảng 2 phút.") : "");
+  else if (mode === "remove") p.push("Máy chủ đang gỡ khỏi các máy đang chạy và trả giao diện cũ (khoảng 2 phút). Gỡ xong nên chuyển về Tắt.");
+  st.textContent = p.filter(Boolean).join(" ");
+}
+function nmgSaveHome() {
+  const v = $("nmg-home").value;
+  saveSettings({ launcher_on: v === "on" ? true : v === "admin" || v === "remove" ? v : false }, null,
+    v === "on" ? "Đã bật cho mọi máy — máy đang chạy có giao diện mới trong khoảng 2 phút, máy bật sau tự có." : v === "admin" ? "Đang thử trên máy của tài khoản admin — khoảng 2 phút."
+      : v === "remove" ? "Máy chủ sẽ gỡ khỏi mọi máy trong khoảng 2 phút." : "Đã tắt — máy đã cài giữ nguyên, máy chủ thôi cài / canh.").then(nmgHomeRender, nmgHomeRender);
 }
 async function nmgLoad(quiet) {
   const n = NODES.find(x => x.id === nmgNode); if (!n) return null;
@@ -11419,6 +11457,7 @@ $("rl-save") && ($("rl-save").onclick = async () => { const v = $("rl-tok").valu
   if (await rlSet({ token: v }, "Đã lưu mã FRP mới — các máy chủ tự đổi theo trong ≤ 30 phút.")) $("rl-tok").value = ""; });
 $("nmg-confirm") && ($("nmg-confirm").oninput = nmgRender);
 $("nmg-auto") && ($("nmg-auto").onchange = nmgSaveAuto);
+$("nmg-home") && ($("nmg-home").onchange = nmgSaveHome);
 $("nmg-soak") && ($("nmg-soak").onchange = nmgSaveAuto);
 $("nmg-close") && ($("nmg-close").onclick = () => { clearTimeout(nmgT); show("nmgdlg", false); });
 $("nmgdlg") && $("nmgdlg").addEventListener("click", e => { const b = e.target.closest("[data-nmg]"); if (b && !b.disabled) nmgDo(b.dataset.nmg); });
