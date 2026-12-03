@@ -107,6 +107,31 @@ public class Home extends Activity {
     boolean drawerOpen, loadedOnce;
 
     // ------------------------------------------------------------------ vòng đời
+    static final float[] SCALES = {0.86f, 1f, 1.16f, 1.34f};      // cỡ hiển thị: Nhỏ · Vừa · To · Rất to
+    static boolean reopenSettings;
+
+    @Override protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        try {
+            int k = base.getSharedPreferences(PREF, MODE_PRIVATE).getInt("scale", 1);
+            if (k != 1 && k >= 0 && k < SCALES.length) {
+                Configuration c = new Configuration();
+                c.densityDpi = Math.max(80, Math.round(base.getResources().getConfiguration().densityDpi * SCALES[k]));
+                applyOverrideConfiguration(c);
+            }
+        } catch (Throwable e) { /* không đổi được thì giữ cỡ của máy */ }
+    }
+
+    /** Công cụ của CloudBlue chỉnh hộ khách: am start -n vn.cloudblue.launcher/.Home --ei cb_scale 0..3 [--ei cb_bg 0..2]. Chỉ là cỡ + nền — không có gì nhạy cảm. */
+    void extras(Intent i) {
+        if (i == null) return;
+        try {
+            int k = i.getIntExtra("cb_scale", -1), g = i.getIntExtra("cb_bg", -1);
+            if (g >= 0 && g <= 2 && g != bgMode()) { sp.edit().putInt("bg", g).commit(); applyGrid(); }
+            if (k >= 0 && k < SCALES.length && k != sp.getInt("scale", 1)) { sp.edit().putInt("scale", k).commit(); recreate(); }
+        } catch (Throwable e) { }
+    }
+
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         sp = getSharedPreferences(PREF, MODE_PRIVATE);
@@ -124,6 +149,8 @@ public class Home extends Activity {
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(pkgRx, f, 2 /* RECEIVER_EXPORTED: tin của hệ thống */); else registerReceiver(pkgRx, f);
         } catch (Exception e) { /* không đăng ký được thì onResume vẫn tải lại */ }
         loadApps();
+        extras(getIntent());
+        if (reopenSettings) { reopenSettings = false; ui.post(new Runnable() { @Override public void run() { try { settings(); } catch (Throwable e) { } } }); }
     }
 
     @Override protected void onDestroy() {
@@ -139,6 +166,7 @@ public class Home extends Activity {
 
     @Override protected void onNewIntent(Intent i) {              // bấm nút Home lúc đang ở màn chính
         super.onNewIntent(i);
+        extras(i);
         if (drawerOpen) closeDrawer(); else if (homeGrid != null) homeGrid.smoothScrollToPosition(0);
     }
 
@@ -169,8 +197,8 @@ public class Home extends Activity {
     int px(float v) { return Math.round(v * dp); }
     String t(String a, String b) { return vi ? a : b; }
     boolean on(String k, boolean d) { return sp.getBoolean(k, d); }
-    /** nền: 0 = ảnh CloudBlue (ảnh nền quen thuộc của máy, nằm sẵn trong app) · 1 = hình nền của máy · 2 = nền màu CloudBlue */
-    int bgMode() { return sp.contains("bg") ? sp.getInt("bg", 0) : (on("sys_wall", false) ? 1 : 0); }
+    /** nền: 1 = hình nền của máy (MẶC ĐỊNH — máy chủ đặt sẵn ảnh CloudBlue, khách tự đổi thì giữ ảnh của khách) · 0 = ảnh CloudBlue nằm sẵn trong app · 2 = nền màu CloudBlue */
+    int bgMode() { return sp.contains("bg") ? sp.getInt("bg", 1) : 1; }
     boolean hasWall() { return !wallMissing && getResources().getIdentifier("cb_wall", "drawable", getPackageName()) != 0; }
     /** Ảnh CloudBlue đã cắt + co vừa khít màn w×h (giữ sẵn, đổi cỡ màn mới làm lại). Không có ảnh / hết bộ nhớ → null (vẽ nền màu). */
     Bitmap wallFor(int w, int h) {
@@ -546,7 +574,10 @@ public class Home extends Activity {
     void settings() {
         final String[] sizes = {t("Nhỏ", "Small"), t("Vừa", "Medium"), t("Lớn", "Large")};
         int cols = sp.getInt("cols", 0);
+        final String[] scales = {t("Nhỏ", "Small"), t("Vừa", "Medium"), t("To", "Large"), t("Rất to", "Extra large")};
+        final int sc = Math.max(0, Math.min(3, sp.getInt("scale", 1)));
         String[] items = {
+                t("Cỡ hiển thị: ", "Display size: ") + scales[sc],
                 t("Cỡ biểu tượng: ", "Icon size: ") + sizes[Math.max(0, Math.min(2, sp.getInt("icon", 1)))],
                 t("Số cột: ", "Columns: ") + (cols == 0 ? t("Tự động", "Auto") : String.valueOf(cols)),
                 t("Tên ứng dụng: ", "App names: ") + (on("labels", true) ? t("Hiện", "Shown") : t("Ẩn", "Hidden")),
@@ -556,13 +587,14 @@ public class Home extends Activity {
         new AlertDialog.Builder(this).setTitle(t("Tuỳ chỉnh màn hình chính", "Home settings")).setItems(items, new android.content.DialogInterface.OnClickListener() {
             @Override public void onClick(android.content.DialogInterface d, int which) {
                 SharedPreferences.Editor e = sp.edit();
-                if (which == 0) e.putInt("icon", (sp.getInt("icon", 1) + 1) % 3);
-                else if (which == 1) { int c = sp.getInt("cols", 0); e.putInt("cols", c == 0 ? 4 : c >= 6 ? 0 : c + 1); }
-                else if (which == 2) e.putBoolean("labels", !on("labels", true));
-                else if (which == 3) e.putInt("bg", (bgMode() + 1) % 3);
-                else if (which == 4) e.putBoolean("auto_add", !on("auto_add", true));
+                if (which == 0) { e.putInt("scale", (sc + 1) % 4).commit(); reopenSettings = true; recreate(); return; }      // dựng lại cả màn theo cỡ mới rồi mở lại bảng này
+                else if (which == 1) e.putInt("icon", (sp.getInt("icon", 1) + 1) % 3);
+                else if (which == 2) { int c = sp.getInt("cols", 0); e.putInt("cols", c == 0 ? 4 : c >= 6 ? 0 : c + 1); }
+                else if (which == 3) e.putBoolean("labels", !on("labels", true));
+                else if (which == 4) e.putInt("bg", (bgMode() + 2) % 3);                          // 1 → 0 → 2 → 1
+                else if (which == 5) e.putBoolean("auto_add", !on("auto_add", true));
                 e.apply();
-                if (which == 0) loadApps();                        // cỡ biểu tượng đổi → vẽ lại ảnh biểu tượng
+                if (which == 1) loadApps();                        // cỡ biểu tượng đổi → vẽ lại ảnh biểu tượng
                 applyGrid(); settings();
             }
         }).setPositiveButton(t("Xong", "Done"), null).show();
