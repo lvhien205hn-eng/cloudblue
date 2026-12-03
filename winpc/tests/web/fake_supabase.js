@@ -26,6 +26,7 @@
         return { data: null, error: { code: "42703", message: "column " + table + "." + (table === "pc_settings" ? "rent_warn_min" : "rent_until") + " does not exist" }, count: null };
       if (table === "pc_machines" && !F.v43 && st.op === "select" && /\b(user_id|remote)\b/.test(st.cols))
         return { data: null, error: { code: "42703", message: "column pc_machines.user_id does not exist" }, count: null };
+      if (st.op === "update" && table === "settings" && F.db.settings) { F.db.settings.filter(r => st.eq.every(([c, v]) => String(r[c]) === String(v))).forEach(r => Object.assign(r, clone(st.val))); return { data: null, error: null }; }   // web-3.27: bộ thử có bơm bảng settings thì lệnh sửa được ghi thật (thử nút ⭐ Nổi bật)
       if (st.op !== "select") return { data: null, error: null };
       if (table === "pc_settings" && F.v42) sets();                   // cột v42 có giá trị mặc định (NOT NULL) như cơ sở dữ liệu thật
       let rows = (F.db[table] || []).filter(r => st.eq.every(([c, v]) => String(r[c]) === String(v)) && st.flt.every(f => f(r)));

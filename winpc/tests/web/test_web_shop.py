@@ -547,10 +547,10 @@ def main():
             ck(f"{tag}: 26/11 · chữ CẤU HÌNH của VPS GPU nổi bật (nhãn 'Cấu hình', chữ đậm 800, cỡ ≥ 12,5px)", sp and sp["fl"] == "Cấu hình" and sp["chips"] == ["2686V4", "RAM 128GB"] and sp["fs"] >= 12.5 and sp["fw"] >= 800, sp)
             s.page.wait_for_timeout(300)
             s.page.screenshot(path=os.path.join(SHOTS, "shop-12-bang-gia%s.png" % ("-mobile" if mob else "")))
-            s.page.click('#grid .m3-plan[data-days="15"][data-buy="%s"]' % PROD); s.page.wait_for_timeout(600)
+            s.page.click('#grid .m3-row .btn.main[data-buy="%s"]' % PROD); s.page.wait_for_timeout(500); s.page.click("#m-plans button[data-d='15']"); s.page.wait_for_timeout(300)   # web-3.27: thẻ gọn, gói ngày chọn trong hộp mua
             md = s.js("""() => ({ open: !document.getElementById('modal').hidden, on: [...document.querySelectorAll('#m-plans button.on')].map(b => b.dataset.d),
                           best: [...document.querySelectorAll('#m-plans button.best')].map(b => b.dataset.d), t: [...document.querySelectorAll('#m-plans button')].map(b => b.innerText.replace(/\\s+/g, ' ')) })""")
-            ck(f"{tag}: bấm gói 15 ngày → mở hộp mua chọn sẵn 15 ngày; trong hộp gói 15 ngày cũng có nhãn 'Rẻ nhất'",
+            ck(f"{tag}: bấm Thuê ngay → hộp mua, chọn gói 15 ngày; trong hộp gói 15 ngày có nhãn 'Rẻ nhất'",
                md["open"] and md["on"] == ["15"] and md["best"] == ["15"] and any("Rẻ nhất" in x for x in md["t"] if x.startswith("15")), md)
             if not mob: s.page.screenshot(path=os.path.join(SHOTS, "shop-12c-hop-mua-15-ngay.png"))
             s.js("() => closeBuy()"); s.page.wait_for_timeout(200)

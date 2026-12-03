@@ -61,9 +61,9 @@ def state(s):
                cp: one('m3v-cp'), vps: one('m3v-vps') } }""")
 
 
-def hero(s):
-    return s.js("""() => { const v = document.querySelector('.m3-bgv'); if (!v) return null;
-        return { src: v.getAttribute('src') || '', paused: v.paused, muted: v.muted, loop: v.loop, poster: v.getAttribute('poster') || '', wall: !!document.querySelector('.m3-col, #m3-wall') }; }""")
+def hero(s):          # web-3.27: nền đầu trang = cảnh máy chủ trên mây vẽ SVG (thay video cảnh quay)
+    return s.js("""() => { const w = document.querySelector('.m3h-win'); if (!w) return null;
+        return { video: !!w.querySelector('video') || !!document.getElementById('m3-bgv'), scene: !!w.querySelector('svg.hsc'), racks: w.querySelectorAll('svg.hsc .rk rect').length, wall: !!document.querySelector('.m3-col, #m3-wall') }; }""")
 
 
 def scroll_to(s, id="m3v-cp", wait=2500):
@@ -84,23 +84,19 @@ def main():
            and st0["cp"]["top"] < st0["vps"]["top"], st0)
         ck("chưa kéo tới: chưa tải video hướng dẫn nào", st0["cp"]["src"] == "" and st0["vps"]["src"] == "", st0)
         hv = hero(s)
-        ck("nền đầu trang: video cảnh quay thật (bản 1280) đang chạy, tắt tiếng, lặp, có ảnh chờ — không còn tường điện thoại vẽ SVG",
-           hv and hv["src"] == "/video/nen-dau-trang.mp4" and not hv["paused"] and hv["muted"] and hv["loop"] and hv["poster"] == "/video/nen-dau-trang.jpg" and not hv["wall"], hv)
-        ck("trạng thái giảm chuyển động: nền video đầu trang VẪN chạy (không bị tắt)", hv and not hv["paused"], hv)
+        ck("web-3.27: nền đầu trang là cảnh máy chủ trên mây (SVG) — không còn video nền, không còn tường điện thoại", hv and hv["scene"] and hv["racks"] >= 4 and not hv["video"] and not hv["wall"], hv)
         s.js("() => document.querySelector('#grid .m3-row.vps').scrollIntoView({ block: 'center' })"); s.page.wait_for_timeout(1200)
         vr = s.js("""() => { const t = document.querySelector('#grid .m3-row.vps .thumb'), c = t && t.querySelector('canvas'), o = document.querySelector('#grid .m3-row:not(.vps) .thumb');
                     if (!t || !c || !o) return null; const a = t.getBoundingClientRect(), b = c.getBoundingClientRect(), r = o.getBoundingClientRect();
                     return { video: !!t.querySelector('video'), n: document.querySelectorAll('#grid video').length, fill: Math.abs(a.width - b.width) < 2 && Math.abs(a.height - b.height) < 2,
                              ratio: Math.round(a.width / a.height * 100) / 100, other: Math.round(r.width / r.height * 100) / 100 }; }""")
-        ck("hàng VPS GPU về như cũ: ô ảnh pop-it giống các sản phẩm khác (16:9, ảnh phủ kín ô), không có video nền", vr and not vr["video"] and vr["n"] == 0 and vr["fill"]
-           and abs(vr["ratio"] - vr["other"]) < .02, vr)
+        ck("thẻ VPS GPU: ô ảnh tròn giống các sản phẩm khác, không có video nền", vr and not vr["video"] and vr["n"] == 0 and abs(vr["ratio"] - 1) < .02 and abs(vr["ratio"] - vr["other"]) < .02, vr)
         s.js("() => window.scrollTo(0, 0)"); s.page.wait_for_timeout(900)
         scroll_to(s, "m3v-cp")
         st = state(s)
         ck("kéo tới video trên → tự phát Cloud Phone (tắt tiếng) + nút 🔊 Bật tiếng; video dưới chưa chạy", st["cp"]["src"] == "/video/cloud-phone.mp4" and not st["cp"]["paused"] and st["cp"]["muted"]
            and st["cp"]["on"] and st["cp"]["snd"] and (st["vps"]["paused"] or st["vps"]["src"] == ""), st)
         ck("6 chương Cloud Phone, mốc đúng (0:00 … 0:54)", len(st["cp"]["ch"]) == 6 and st["cp"]["ch"][0].startswith("0:00") and st["cp"]["ch"][5].startswith("0:54"), st["cp"]["ch"])
-        ck("kéo xuống khỏi đầu trang → video nền dừng (đỡ tốn máy)", hero(s)["paused"], hero(s))
         s.page.screenshot(path=os.path.join(SHOTS, "video-1-cp.png"))
         scroll_to(s, "m3v-vps")
         st = state(s)
@@ -116,7 +112,6 @@ def main():
         s.js("() => window.scrollTo(0, 0)"); s.page.wait_for_timeout(1200)
         st = state(s)
         ck("kéo đi chỗ khác → cả 2 video dừng", st["cp"]["paused"] and st["vps"]["paused"], st)
-        ck("kéo về đầu trang → video nền chạy lại", not hero(s)["paused"], hero(s))
         s.js("() => { const v = document.querySelector('#m3v-vps video'); v.currentTime = v.duration - .3; }"); scroll_to(s, "m3v-vps", 3000)
         ck("xem hết VPS GPU → video dừng ở cuối, không tự nhảy sang video khác", state(s)["vps"]["ended"] or state(s)["vps"]["paused"], state(s)["vps"])
         s.js("() => window.scrollTo(0, 0)"); s.page.wait_for_timeout(1000); scroll_to(s, "m3v-vps")
