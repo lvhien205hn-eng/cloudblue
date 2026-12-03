@@ -678,6 +678,7 @@ html[data-theme] .nbulk>.nacts{background:var(--sunk)}
 .dlg .nmg-home{margin-top:12px;font-size:13px;line-height:1.6}.dlg .nmg-home label{display:block;color:var(--fg)}.dlg .nmg-home select{margin:6px 0 4px;width:100%;max-width:360px}
 .dlg .rl-tok{display:flex;gap:8px;margin:4px 0 0 21px}.dlg .rl-tok .in{flex:1;min-width:0}
 .vsh-claim{display:flex;gap:8px;margin:10px 0 0}.vsh-claim .in{flex:1;min-width:0;text-transform:uppercase}
+.rlk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 8px}.rlk .in{width:auto;max-width:100%}.rlk .nmg-out{flex-basis:100%;margin:0}
 .nmg-out{max-height:min(40vh,300px);overflow:auto;background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:10px;padding:10px;font:12px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;margin:10px 0 0}
 #nmgdlg .amts button:disabled{opacity:.45;cursor:not-allowed}
 .nrb-one{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px}.nrb-one summary{cursor:pointer;font-weight:600;font-size:14px}.nrb-one #nrb-q{margin-top:10px}
@@ -19441,7 +19442,96 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const box = $i("rla"); if (!box || !isAdmin()) return;
     const { data, error } = await sb.rpc("admin_real_state");
     if (error) { box.innerHTML = /admin_real_state|schema cache|Could not find/i.test(error.message || "") ? `<div class="hint">⚠️ Chưa chạy <b>SQL v70</b> (BlueReal — máy thật) trên Supabase — chạy xong bấm làm mới.</div>` : `<div class="hint">${esc(errMsg(error))}</div>`; return; }
-    RS.adm = data; admDraw();
+    RS.adm = data;
+    if (!(typeof NODES !== "undefined" && A(NODES).length) && !RLK.nodes.length) {      // chưa mở tab Máy chủ → tự đọc danh sách máy chủ (tên + địa chỉ)
+      try { const q = await sb.from("cloud_nodes").select("id,name,metrics"); if (q && Array.isArray(q.data)) RLK.nodes = q.data; } catch (e) {}
+    }
+    admDraw();
+  }
+  /* web-3.24 · máy chủ 03/12l: 📦 BOX PHONE / NHIỀU MÁY — kiểm + chuẩn bị mọi máy đang cắm (cpapi admin/real-check chạy maythat.py trên đúng máy chủ đó)
+     và thêm TẤT CẢ máy đang cắm vào kho 1 lần (tự chọn mẫu theo bản Android từng máy). Trạng thái giữ ở RLK để vẽ lại không mất. */
+  const RLK = { node: "", model: "", busy: false, st: "", out: "", data: {}, arm: 0, nodes: [] };
+  function rlkNodeList() { return (typeof NODES !== "undefined" && A(NODES).length) ? NODES : RLK.nodes; }
+  function rlkNodes(dv, seen) {
+    const cnt = {}; A(seen).forEach(s => { cnt[s.node] = (cnt[s.node] || 0) + 1; });
+    const ids = [...new Set([...A(seen).map(s => s.node), ...A(dv).map(x => x.node)].filter(Boolean))];
+    const all = rlkNodeList(), name = id => { const n = all.find(x => x.id === id); return (n && n.name) || id; };
+    const rest = all.filter(n => !ids.includes(n.id) && n.metrics && n.metrics.sw && n.metrics.sw.win).map(n => n.id);
+    const res = [...ids, ...rest].map(id => ({ id, name: name(id), n: cnt[id] || 0 }));
+    if (!RLK.node || !res.some(x => x.id === RLK.node)) RLK.node = res.length ? res[0].id : "";
+    return res;
+  }
+  function rlkInfo(serial) {
+    const k = RLK.data[serial]; if (!k) return "";
+    return `<div class="hint">${k.a ? "Android " + esc(k.a) : ""}${k.ram ? " · " + N(k.ram) + " GB" : ""}${k.ok ? " · ✓ sẵn sàng" : ` · ✗ còn ${N(k.n) || 1} việc phải làm trên máy (xem khung kiểm)`}</div>`;
+  }
+  function rlkBtns() { ["rlk-fix", "rlk-chk", "rlk-all"].forEach(i => { const b = $i(i); if (b) b.disabled = RLK.busy; }); }
+  function rlkSay(t) { RLK.st = t; const e = $i("rlk-st"); if (e) e.textContent = t; rlkBtns(); }
+  function rlkWire() {
+    const f = $i("rlk-fix"); if (!f) return;
+    f.onclick = () => rlkRun(true); $i("rlk-chk").onclick = () => rlkRun(false);
+    $i("rlk-node").onchange = e => { RLK.node = e.target.value; };
+    if ($i("rlk-model")) $i("rlk-model").onchange = e => { RLK.model = e.target.value; RLK.arm = 0; };
+    if ($i("rlk-all")) $i("rlk-all").onclick = rlkAddAll;
+    rlkBtns();
+  }
+  async function rlkRun(fix) {
+    if (RLK.busy) return;
+    const id = ($i("rlk-node") || {}).value || RLK.node, n = rlkNodeList().find(x => x.id === id), base = n && nrbNodeBase(n);
+    if (!base) return toast("Chưa biết địa chỉ máy chủ này (máy chủ phải đang chạy và đã lên bản 03/12l).", 1);
+    RLK.busy = true; RLK.node = id; RLK.out = ""; rlkSay("⏳ Đang kiểm các máy đang cắm ở " + (n.name || id) + "…");
+    try {
+      const j = await cpapiCall("admin/real-check", { method: "POST", json: { fix: !!fix }, base }), t0 = Date.now(); let s = null;
+      while (Date.now() - t0 < 16 * 60 * 1000) {
+        await new Promise(r => setTimeout(r, 2000));
+        try { s = await cpapiCall("job?id=" + encodeURIComponent(j.job), { base }); } catch (e) { if (e.status === 404) throw new Error("Mất theo dõi (công cụ máy vừa bật lại) — bấm lại."); continue; }
+        if (s.out) { RLK.out = s.out; const o = $i("rlk-out"); if (o) { o.hidden = false; o.textContent = s.out; } }
+        if (s.state === "running" && s.msg) rlkSay("⏳ " + s.msg);
+        if (s.state === "done") break;
+        if (s.state === "error") throw new Error(s.msg);
+      }
+      if (!s || s.state !== "done") throw new Error("Quá lâu chưa xong — bấm lại.");
+      if (s.data && typeof s.data === "object") RLK.data = Object.assign({}, RLK.data, s.data);
+      RLK.busy = false; rlkSay("✅ " + s.msg); await admLoad();
+    } catch (e) { RLK.busy = false; rlkSay("❌ " + String((e && e.message) || e)); }
+  }
+  function rlkPlan() {              // máy đang cắm (đã nối) → danh sách sẽ thêm vào kho + lý do bỏ qua
+    const d = RS.adm || {}, ms = A(d.models), dv = A(d.devices), pick = RLK.model, ver = v => String(v == null ? "" : v).trim().split(".")[0];
+    const num = {}; dv.forEach(x => { const m = /#\s*(\d+)\s*$/.exec(x.label || ""); num[x.model_id] = Math.max(num[x.model_id] || 0, m ? +m[1] : 0, 0); });
+    const cnt = {}; dv.forEach(x => { cnt[x.model_id] = (cnt[x.model_id] || 0) + 1; });
+    const add = [], skip = { bad: 0, nochk: 0, nomodel: {} };
+    for (const s of A(d.seen)) {
+      if (s.state !== "device") continue;
+      const k = RLK.data[s.serial];
+      if (k && !k.ok) { skip.bad++; continue; }
+      let m = pick ? ms.find(x => x.id === pick) : null;
+      if (!pick) {
+        if (!k || !k.a) { skip.nochk++; continue; }
+        m = ms.find(x => ver(x.android) === ver(k.a) && x.active) || ms.find(x => ver(x.android) === ver(k.a));
+        if (!m) { skip.nomodel[k.a] = (skip.nomodel[k.a] || 0) + 1; continue; }
+      }
+      if (!m) continue;
+      num[m.id] = Math.max(num[m.id] || 0, cnt[m.id] || 0) + 1; cnt[m.id] = (cnt[m.id] || 0) + 1;
+      add.push({ model_id: m.id, label: (m.name + " #" + String(num[m.id]).padStart(2, "0")).slice(0, 40), node: s.node, serial: s.serial, status: "ready" });
+    }
+    const why = [skip.bad ? `${skip.bad} máy còn việc phải làm tay` : "", skip.nochk ? `${skip.nochk} máy chưa kiểm (chưa biết bản Android)` : "",
+                 ...Object.keys(skip.nomodel).map(a => `${skip.nomodel[a]} máy Android ${a} chưa có mẫu`)].filter(Boolean).join(" · ");
+    return { add, why };
+  }
+  async function rlkAddAll() {
+    if (RLK.busy) return;
+    const btn = $i("rlk-all"), { add, why } = rlkPlan();
+    if (!add.length) return toast("Chưa thêm được máy nào: " + (why || "không có máy nào đang nối") + ".", 1);
+    if (Date.now() - RLK.arm > 8000) { RLK.arm = Date.now(); btn.textContent = `Bấm lần nữa để thêm ${add.length} máy vào kho`; rlkSay(why ? "Bỏ qua: " + why : ""); return; }
+    RLK.arm = 0; RLK.busy = true; rlkBtns(); let ok = 0, fail = 0, last = "";
+    for (const p of add) {
+      const { error } = await sb.rpc("admin_real_device_save", { p });
+      if (error) { fail++; last = rerr(error); } else ok++;
+      rlkSay(`⏳ Đang thêm ${ok + fail}/${add.length}…`);
+    }
+    RLK.busy = false;
+    rlkSay(`✅ Đã thêm ${ok} máy vào kho` + (fail ? ` · ${fail} máy lỗi (${last})` : "") + (why ? " · bỏ qua: " + why : ""));
+    await admLoad();
   }
   function admDraw() {
     const d = RS.adm, box = $i("rla"); if (!d || !box) return;
@@ -19478,15 +19568,28 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           <td style="white-space:nowrap;text-align:right">${x.phone_id ? "" : `${x.status !== "ready" ? `<button class="btn okb sm" type="button" data-rlst="ready">✅ Sẵn sàng</button> ` : ""}${x.status !== "maint" ? `<button class="btn ghost sm" type="button" data-rlst="maint">🛠 Bảo trì</button> ` : ""}${x.status !== "off" ? `<button class="btn ghost sm" type="button" data-rlst="off">⛔ Tắt</button> ` : ""}`}
             <button class="btn ghost sm" type="button" data-rlren="1">✏️</button>${x.phone_id ? "" : ` <button class="btn danger sm" type="button" data-rldel="1">🗑️</button>`}</td></tr>`; }).join("")
         : `<tr><td colspan="6" class="hint" style="text-align:center;padding:14px">Chưa có máy nào trong kho — cắm điện thoại vào máy chủ (xem hướng dẫn dưới), máy sẽ hiện ở mục "Máy đang cắm".</td></tr>`}</tbody></table></div>
-      <h3 style="margin:14px 0 4px">🔌 Máy đang cắm, chưa thêm vào kho</h3>
+      <h3 style="margin:14px 0 4px">🔌 Máy đang cắm, chưa thêm vào kho${seen.length ? ` (${seen.length})` : ""}</h3>
+      <div class="rlk" id="rlk">
+        <select class="in" id="rlk-node" aria-label="Máy chủ đang cắm máy thật">${rlkNodes(dv, seen).map(x => `<option value="${esc(x.id)}"${x.id === RLK.node ? " selected" : ""}>${esc(x.name)}${x.n ? ` · ${x.n} máy` : ""}</option>`).join("") || '<option value="">(chưa có máy chủ)</option>'}</select>
+        <button class="btn sm" type="button" id="rlk-fix">🛠 Kiểm + chuẩn bị mọi máy đang cắm</button>
+        <button class="btn ghost sm" type="button" id="rlk-chk">🔎 Chỉ kiểm</button>
+        <span class="hint" id="rlk-st" role="status">${esc(RLK.st)}</span>
+        <pre class="nmg-out" id="rlk-out"${RLK.out ? "" : " hidden"}>${esc(RLK.out)}</pre>
+      </div>
+      ${seen.some(s => s.state === "device") ? `<div class="rlk">
+        <select class="in" id="rlk-model" aria-label="Mẫu máy cho các máy thêm vào kho"><option value="">Tự chọn mẫu theo bản Android của từng máy</option>${mOpt(RLK.model)}</select>
+        <button class="btn okb sm" type="button" id="rlk-all">➕ Thêm tất cả vào kho (${seen.filter(s => s.state === "device").length})</button>
+        <span class="hint">Tên tự đặt = tên mẫu + số thứ tự. "Tự chọn mẫu" cần bấm Kiểm trước (để biết bản Android từng máy) và đã có mẫu cho bản Android đó.</span></div>` : ""}
       <div class="tbl"><table><thead><tr><th>Máy chủ · số máy</th><th>Loại máy (adb)</th><th>Trạng thái</th><th>Thêm vào kho</th></tr></thead><tbody>
-      ${seen.length ? seen.map(s => `<tr data-rlseen="${esc(s.node)}|${esc(s.serial)}"><td>${esc(s.node)}<div class="hint">${esc(s.serial)}</div></td><td>${esc(s.model || "?")}${s.battery != null ? ` · 🔋 ${N(s.battery)}%` : ""}</td>
+      ${seen.length ? seen.map(s => `<tr data-rlseen="${esc(s.node)}|${esc(s.serial)}"><td>${esc(s.node)}<div class="hint">${esc(s.serial)}</div></td><td>${esc(s.model || "?")}${s.battery != null ? ` · 🔋 ${N(s.battery)}%` : ""}${rlkInfo(s.serial)}</td>
           <td>${s.state === "device" ? '<span class="pill ok">Kết nối</span>' : `<span class="pill bad">${esc(s.state || "?")}</span><div class="hint">bấm "Cho phép gỡ lỗi USB" trên điện thoại</div>`}</td>
           <td style="white-space:nowrap"><select class="in" data-k="model" style="width:auto">${mOpt("")}</select> <input class="in" data-k="label" maxlength="40" placeholder="tên, vd S10 #1" style="width:120px"> <button class="btn okb sm" type="button" data-rladd="1">➕ Thêm</button></td></tr>`).join("")
         : `<tr><td colspan="4" class="hint" style="text-align:center;padding:12px">Chưa thấy điện thoại nào đang cắm (máy chủ báo mỗi 30 giây).</td></tr>`}</tbody></table></div>
       <div class="hint" style="margin-top:8px">🔌 <b>Cắm máy</b>: cáp USB vào máy chủ (cài CloudBlue bản 28/11e trở lên) → trên điện thoại bật <b>Tuỳ chọn nhà phát triển › Gỡ lỗi USB</b>, bấm <b>Cho phép</b> (tick "luôn cho phép") → sau ~30 giây máy hiện ở mục trên.
         Nên tắt khoá màn hình (không đặt mật khẩu). Máy chủ chỉ để cắm điện thoại (không chạy giả lập): bấm "Ngừng nhận máy" ở thẻ máy chủ — máy thật vẫn giao bình thường.
-        Khách trả máy → máy chủ tự gỡ app + xoá file của khách, máy về 🧹 Cần reset: khôi phục cài đặt gốc nếu cần rồi bấm ✅ Sẵn sàng.</div>`;
+        Khách trả máy → máy chủ tự gỡ app + xoá file của khách, máy về 🧹 Cần reset: khôi phục cài đặt gốc nếu cần rồi bấm ✅ Sẵn sàng.<br>
+        📦 <b>Box phone / nhiều máy</b>: cắm nguồn + cáp USB của box vào máy chủ → mọi máy hiện cùng lúc → bấm <b>🛠 Kiểm + chuẩn bị</b> (biết từng máy Android mấy, còn thiếu gì) → tạo mẫu cho từng bản Android (10 · 12 · 15) ở bảng Mẫu máy → <b>➕ Thêm tất cả vào kho</b>.</div>`;
+    rlkWire();
     $i("rla-save").onclick = () => saveSettings({ real_name: $i("rla-name").value.trim() || "BlueReal", real_on: $i("rla-on").checked ? "true" : "false" }, $i("rla-save"), "Đã lưu — khách thấy ngay.");
     $i("rla-add").onclick = () => busy($i("rla-add"), async () => {
       const nm = $i("rla-nm").value.trim(); if (!nm) return toast("Nhập tên mẫu máy.", 1);
