@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120313 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120314 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        03/12n — pcrelay: NHẮC ĐỔI ĐƯỜNG. Số đo 03/12m cho thấy sau 1 lượt cập nhật, 20/20 máy PC cho thuê (VPS ảo hoá / VPS GPU) vào trạm bằng
+#                 đường vòng Cloudflare rồi ở luôn đường đó (hình đi 2 chặng xa → 1920×1080 giật). Máy đang rảnh mà đi đường xa → trạm đóng kết nối
+#                 từng máy một cho nó nối lại bằng đường mạng nhà; vẫn đường xa thì giãn dần 1 · 5 · 15 · 60 phút. Tắt: PC_ROUTE_NUDGE=0.
 #        03/12m — CHẨN ĐOÁN lag / "đang khởi động lại" (chỉ ĐO + GHI SỔ, không đổi cách chạy máy): phonectl ghi sổ khởi động lại (logs/restarts.jsonl:
 #                 máy nào, lệnh nào, lúc nào); bluestream + pcrelay ghi sổ đường nối (logs/routes.json: khách / máy PC cho thuê vào trạm qua mạng nhà ·
 #                 IP công khai · VPS trung chuyển · vòng Cloudflare); vnrelay đo độ trễ + tốc độ cả vòng tới VPS mỗi 30 phút. cloudphoned gửi cả ba
@@ -281,7 +284,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "03/12m"
+VER = "03/12n"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -303,7 +306,7 @@ ENV = dict(os.environ, PATH=os.path.join(B, "platform-tools") + os.pathsep + os.
 FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12m", "cloudphoned"),
          ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "03/12m"', "bluestream"),
          ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "03/12m"', None),               # file MỚI (VPS trung chuyển nội địa) — xem NEW_WITH
-         ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "03/12m"', "bluestream"),      # file MỚI của bluestream (trạm máy PC) — xem NEW_WITH
+         ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "03/12n"', "bluestream"),      # file MỚI của bluestream (trạm máy PC) — xem NEW_WITH
          ("windows/panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel"),
          ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12m"', None),
          ("cpapi.py", "cpapi.py", "cpapi bản 03/12l", "cpapi"),
