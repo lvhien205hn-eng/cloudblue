@@ -3898,6 +3898,7 @@ html[data-theme] .lwh-chips span.lk{background:linear-gradient(135deg,rgba(0,194
         <label class="full">⏳ Ưu đãi kéo dài (số ngày — web hiện đồng hồ đếm ngược, hết giờ khách không nhận máy miễn phí được nữa)<input id="fr-until" type="number" min="0" step="0.25" placeholder="VD 3 = 3 ngày · 0.5 = 12 giờ · để trống = giữ nguyên"><small id="fr-until-now" class="hint" style="display:block;margin-top:4px"></small></label>
         <label>RAM tối đa (GB)<input id="fr-ram" type="number" min="1" inputmode="numeric" value="4"></label>
         <label>CPU tối đa (nhân)<input id="fr-cpu" type="number" min="1" inputmode="numeric" value="4"></label>
+        <label class="full">🤖 Bản Android của máy miễn phí <span class="hint">(VD 12 — khách nhận máy miễn phí chỉ được bản này · để trống = khách tự chọn)</span><input id="fr-android" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="VD 12"></label>
         <label class="full">Dòng chữ chạy — tiếng Việt (để trống = tự viết)<input id="fr-msg" maxlength="200" placeholder="VD: 🎁 Miễn phí thuê điện thoại đám mây 3 ngày — nhận ngay!"></label>
         <label class="full">Dòng chữ chạy — tiếng Anh, khách chọn English sẽ thấy (để trống = tự viết)<input id="fr-msg-en" maxlength="200" placeholder="VD: 🎁 FREE Cloud Phone for 1 day — claim yours now!"></label>
         <div class="hint full">Bật: khách nhận máy <b>0đ</b> (đúng số ngày trên), web hiện dòng chữ chạy. Hết số ngày → máy tự tắt, 30 phút sau tự xoá. Máy miễn phí không gia hạn được.<br><b>Tắt: quay lại tính phí và XOÁ SẠCH mọi máy miễn phí đã phát.</b></div>
@@ -8623,6 +8624,7 @@ function cpCheck() {
     if (cpSel.ram > +p.free_max_ram) return L(`Máy miễn phí tối đa ${p.free_max_ram}GB RAM.`, `Free phones: max ${p.free_max_ram}GB RAM.`);
     if (cpSel.cpu > +p.free_max_cpu) return L(`Máy miễn phí tối đa ${p.free_max_cpu} nhân.`, `Free phones: max ${p.free_max_cpu} cores.`);
     if (cpSel.qty > 1) return L("Mỗi tài khoản chỉ được dùng thử 1 máy miễn phí.", "Only 1 free trial phone per account.");
+    { const fa = cpFreeAnd(); if (fa && String(cpSel.android) !== fa) return L(`Máy miễn phí chỉ có Android ${fa}.`, `Free phones come with Android ${fa} only.`); }
     { const te = cbTrialErr(); if (te) return te; }                // v35: chưa nạp đủ / đã dùng thử rồi
   }
   if (!(cpSel.ram >= p.min_ram && cpSel.ram <= p.max_ram)) return `RAM phải từ ${p.min_ram} đến ${p.max_ram} GB.`;
@@ -8816,7 +8818,15 @@ const cpAndList = () => { const l = String((CPpricing && CPpricing.android_versi
 const CP_AND_HINT = { "9": ["Ổn định · phổ biến", "Stable · popular"], "12": ["Mới", "New"], "15": ["Mới nhất", "Newest"], "7": ["Nhẹ", "Light"] };
 /* Chỗ trống từng bản Android — RPC cloudphone_status trả android: {"9": {online, free_ram, free_cpu}, "12": {…}} */
 const cpAndMap = () => CPstatus && CPstatus.android && typeof CPstatus.android === "object" ? CPstatus.android : null;
-function cpAndWhy(v) {        // "" = còn chỗ · "off" = máy chủ bản này bảo trì / chưa có · "full" = không đủ RAM/CPU cho cấu hình đang chọn
+/* web-3.25 · SQL v82: máy MIỄN PHÍ / dùng thử chỉ có 1 bản Android do admin đặt (cloudphone_pricing.free_android; trống = khách tự chọn).
+   Web khoá các bản khác khi khách đang nhận máy miễn phí; máy chủ (SQL) vẫn tự ép đúng bản đó kể cả khi gọi thẳng. Admin thử máy: không khoá. */
+function cpFreeAnd() {
+  const a = String(CPpricing && CPpricing.free_android != null ? CPpricing.free_android : "").trim();
+  return a && typeof cpSel === "object" && cpSel && cpSel.free && !isAdmin() && cpAndList().includes(a) ? a : "";
+}
+function cbFreeAndTxt(p, en) { const a = String(p && p.free_android != null ? p.free_android : "").trim(); return a ? ` · Android ${a}` : ""; }
+function cpAndWhy(v) {        // "" = còn chỗ · "off" = máy chủ bản này bảo trì / chưa có · "full" = không đủ RAM/CPU cho cấu hình đang chọn · "free" = máy miễn phí không có bản này
+  { const fa = cpFreeAnd(); if (fa && String(v) !== fa) return "free"; }
   const m = cpAndMap(); if (!m) return "";            // máy chủ chưa báo theo từng bản → không chặn (SQL vẫn kiểm tra)
   const a = m[v]; if (!a || a.online === false) return "off";
   const l = cpAndLim(v), q = cpSel.qty || 1;          // chuyển sang bản v thì RAM/CPU tự kẹp theo trần của bản v → so với cấu hình SAU khi kẹp
@@ -8854,7 +8864,8 @@ function cpAndChips() {       // vẽ lại mỗi lần đổi cấu hình (cpOr
   const lb = $("cp-and-l"); if (lb) lb.textContent = L("Hệ điều hành", "Operating system");
   box.innerHTML = l0.map(v => {
     const why = cpAndWhy(v), h = CP_AND_HINT[v], on = v === cpSel.android, a = (cpAndMap() || {})[v] || {};
-    const tip = why === "off" ? L("Máy chủ bản Android này đang bảo trì", "The server for this Android version is under maintenance")
+    const tip = why === "free" ? L(`Máy miễn phí chỉ có Android ${cpFreeAnd()}`, `Free phones come with Android ${cpFreeAnd()} only`)
+      : why === "off" ? L("Máy chủ bản Android này đang bảo trì", "The server for this Android version is under maintenance")
       : why === "full" ? L(`Chỉ còn trống ${Math.floor(+a.free_ram || 0)}GB RAM · ${Math.floor(+a.free_cpu || 0)} nhân`, `Only ${Math.floor(+a.free_ram || 0)}GB RAM · ${Math.floor(+a.free_cpu || 0)} cores free`) : "";
     return `<button type="button" data-and="${v}" class="${on ? "on" : ""}${why ? " off" : ""}" aria-pressed="${on}"${why && !isAdmin() ? " disabled" : ""}${tip ? ` title="${esc(tip)}"` : ""}>Android ${v}${why ? ` <small>${L("Hết chỗ", "Unavailable")}</small>` : h ? ` <small>${L(h[0], h[1])}</small>` : ""}</button>`;
   }).join("");
@@ -12042,6 +12053,7 @@ function cpSetFree(on) {
   const p = CPpricing || {};
   cpSel.free = !!on;
   if (on && !isAdmin()) {
+    { const fa = cpFreeAnd(); if (fa && cpSel.android !== fa) { cpSel.android = fa; try { cpRamCpu(); } catch (e) {} } }      // web-3.25: máy miễn phí chỉ có bản Android admin đặt
     cpSel.ram = Math.min(cpSel.ram, +p.free_max_ram || cpSel.ram); cpSel.cpu = Math.min(cpSel.cpu, +p.free_max_cpu || cpSel.cpu);
     cpSel.qty = 1; cpSel.days = +p.free_days || 1;
     [["cp-ram", "ram"], ["cp-cpu", "cpu"], ["cp-qty", "qty"]].forEach(([id, k]) => $(id).querySelectorAll("button").forEach(z => z.classList.toggle("on", +z.dataset.v === cpSel[k])));
@@ -12060,13 +12072,17 @@ function frFill(pr) {
   for (const [id, k] of [["fr-hours", "free_hours"], ["fr-need", "free_need_topup"]]) { const el = $(id); if (!el) continue;
     el.disabled = pr[k] == null; el.value = pr[k] == null ? "" : +pr[k]; if (pr[k] == null) el.placeholder = "Cần chạy file SQL cloud-phones-v35.sql"; }
   if ($("fr-until")) { $("fr-until").value = ""; $("fr-until-now").textContent = pr.free_until ? (Date.parse(pr.free_until) > Date.now() ? "Đang đếm ngược: còn " + cdText(pr.free_until) + " — nhập số mới để đổi, nhập 0 = không giới hạn." : "Đã hết giờ ưu đãi (khách không nhận máy miễn phí được nữa) — nhập số ngày mới để chạy lại.") : "Không giới hạn thời gian."; }
+  { const el = $("fr-android"); if (el) { const miss = pr.free_android === undefined; el.disabled = miss; el.value = miss || pr.free_android == null ? "" : String(pr.free_android); el.placeholder = miss ? "Cần chạy SQL v82 trên Supabase" : "VD 12"; } }
   $("fr-ram").value = pr.free_max_ram || 4; $("fr-cpu").value = pr.free_max_cpu || 4; $("fr-msg").value = pr.free_msg || ""; if ($("fr-msg-en")) $("fr-msg-en").value = pr.free_msg_en || "";
   const n = (CPA_ROWS || []).filter(r => r.is_free && r.status !== "cancelled").length;
   $("fr-state").innerHTML = pr.free_on == null ? "⚠️ Chưa chạy file SQL <b>cloud-phones-v12.sql</b> trên Supabase."
-    : pr.free_on ? `🟢 <b>ĐANG BẬT</b> — khách nhận máy 0đ ${+pr.free_hours > 0 ? +pr.free_hours + " giờ" : pr.free_days + " ngày"}${+pr.free_need_topup > 0 ? " · chỉ tài khoản đã nạp 1 lần từ " + vnd(pr.free_need_topup) : ""}. Đang có <b>${n}</b> máy miễn phí.` : `⚪ Đang tắt (tính phí bình thường).`;
+    : pr.free_on ? `🟢 <b>ĐANG BẬT</b> — khách nhận máy 0đ ${+pr.free_hours > 0 ? +pr.free_hours + " giờ" : pr.free_days + " ngày"}${+pr.free_need_topup > 0 ? " · chỉ tài khoản đã nạp 1 lần từ " + vnd(pr.free_need_topup) : ""} · tối đa ${+pr.free_max_ram || "?"}GB RAM / ${+pr.free_max_cpu || "?"} nhân${pr.free_android ? " · chỉ Android " + esc(String(pr.free_android)) : ""}. Đang có <b>${n}</b> máy miễn phí.` : `⚪ Đang tắt (tính phí bình thường).`;
 }
 $("fr-on") && ($("fr-on").onclick = () => busy($("fr-on"), async () => {
   const n = id => Math.max(1, Math.floor(+$(id).value || 1));
+  const fa = $("fr-android") && !$("fr-android").disabled ? $("fr-android").value.trim() : null;       // web-3.25: bản Android của máy miễn phí (null = chưa có cột → không đụng)
+  if (fa && !String((CPpricing && CPpricing.android_versions) || "").split(",").map(x => x.trim()).includes(fa))
+    return toast(`Bản Android "${fa}" không có trong danh sách đang bán (${(CPpricing && CPpricing.android_versions) || "?"}) — nhập lại hoặc để trống.`, 1);
   const { error } = await sb.rpc("cloudphone_free_set", { p_on: true, p_days: n("fr-days"), p_max_ram: n("fr-ram"), p_max_cpu: n("fr-cpu"), p_per_user: 1, p_msg: $("fr-msg").value });
   if (error) return toast(/cloudphone_free_set|function/.test(error.message || "") ? "Chưa chạy file SQL cloud-phones-v12.sql trên Supabase." : errMsg(error), 1);
   if ($("fr-msg-en")) { const { error: e2 } = await sb.from("cloudphone_pricing").update({ free_msg_en: $("fr-msg-en").value.trim() || null }).eq("id", 1); if (e2 && $("fr-msg-en").value.trim()) toast("Dòng chữ tiếng Anh chưa lưu được — chạy file SQL cloud-phones-v13.sql (web vẫn tự viết bản tiếng Anh).", 1); }
@@ -12078,6 +12094,7 @@ $("fr-on") && ($("fr-on").onclick = () => busy($("fr-on"), async () => {
       free_need_topup: Math.max(0, Math.min(100000000, Math.floor(+$("fr-need").value || 0))) }).eq("id", 1);
     if (e4) toast("Chưa lưu được số giờ dùng thử / mức nạp — chạy file SQL cloud-phones-v35.sql trên Supabase.", 1);
   }
+  if (fa !== null) { const { error: e5 } = await sb.from("cloudphone_pricing").update({ free_android: fa || null }).eq("id", 1); if (e5) toast("Chưa lưu được bản Android của máy miễn phí — chạy SQL v82 trên Supabase.", 1); }
   try { CPpricing = null; await cpLoadPricing(); promoLoad(); } catch (e) {}
   toast("🎁 Đã BẬT ưu đãi miễn phí — web đang hiện dòng chữ chạy."); notifyTg && notifyTg(`🎁 Bật ưu đãi miễn phí ${n("fr-days")} ngày`);
   await loadCloudAdm();
@@ -13682,9 +13699,10 @@ cpAndChips = function () {                    // bước 1: ô hệ điều hàn
   box.className = "cpand cpav"; box.style.setProperty("--n", Math.max(1, Math.min(l0.length, 4)));
   box.innerHTML = l0.map(v => {
     const why = cpAndWhy(v), h = CP_AND_HINT[v], on = v === cpSel.android, a = (cpAndMap() || {})[v] || {};
-    const tip = why === "off" ? L("Máy chủ bản Android này đang bảo trì", "The server for this Android version is under maintenance")
+    const tip = why === "free" ? L(`Máy miễn phí chỉ có Android ${cpFreeAnd()}`, `Free phones come with Android ${cpFreeAnd()} only`)
+      : why === "off" ? L("Máy chủ bản Android này đang bảo trì", "The server for this Android version is under maintenance")
       : why === "full" ? L(`Chỉ còn trống ${Math.floor(+a.free_ram || 0)}GB RAM · ${Math.floor(+a.free_cpu || 0)} nhân`, `Only ${Math.floor(+a.free_ram || 0)}GB RAM · ${Math.floor(+a.free_cpu || 0)} cores free`) : "";
-    const hint = why ? L("Hết chỗ", "Unavailable") : h ? L(h[0], h[1]) : "", hp = hint.split(" · ");      // điện thoại chỉ hiện ý đầu (VD "Ổn định")
+    const hint = why === "free" ? L("Không có ở máy miễn phí", "Not for free phones") : why ? L("Hết chỗ", "Unavailable") : h ? L(h[0], h[1]) : "", hp = hint.split(" · ");      // điện thoại chỉ hiện ý đầu (VD "Ổn định")
     return `<button type="button" data-and="${esc(v)}" class="${on ? "on" : ""}${why ? " off" : ""}" aria-pressed="${on}"${why && !isAdmin() ? " disabled" : ""}${tip ? ` title="${esc(tip)}"` : ""}>`
       + `<span class="av-name">Android <em>${esc(v)}</em></span>${hint ? `<small class="av-h">${esc(hp[0])}${hp.length > 1 ? `<span class="av-h2"> · ${esc(hp.slice(1).join(" · "))}</span>` : ""}</small>` : ""}<i class="av-ck" aria-hidden="true">✓</i></button>`;
   }).join("");
@@ -13855,22 +13873,22 @@ function cbTicker() {
 function cbBarGo() { const m = $("freebar").dataset.mode; if (m === "promo") openOffers(); else if (m !== "note") openFree(); }
 function cbFreeText(p) {
   const need = cbNeed(), h = cbFreeDur(p);
-  return L(`🎁 Dùng thử cloud phone MIỄN PHÍ ${h}${need ? ` — tài khoản đã nạp từ ${vnd(need)}` : ""} (tối đa ${p.free_max_ram}GB RAM · ${p.free_max_cpu} nhân). Bấm để nhận máy!`,
-           `🎁 Try a cloud phone FREE for ${h}${need ? ` — for accounts that topped up ${vnd(need)}+` : ""} (up to ${p.free_max_ram}GB RAM · ${p.free_max_cpu} cores). Tap to claim!`);
+  return L(`🎁 Dùng thử cloud phone MIỄN PHÍ ${h}${need ? ` — tài khoản đã nạp từ ${vnd(need)}` : ""} (tối đa ${p.free_max_ram}GB RAM · ${p.free_max_cpu} nhân${cbFreeAndTxt(p)}). Bấm để nhận máy!`,
+           `🎁 Try a cloud phone FREE for ${h}${need ? ` — for accounts that topped up ${vnd(need)}+` : ""} (up to ${p.free_max_ram}GB RAM · ${p.free_max_cpu} cores${cbFreeAndTxt(p)}). Tap to claim!`);
 }
 
 /* ----- 📱 dùng thử: chữ trong hộp Thuê máy ----- */
 function cbTrialSmall(p) {
   const need = cbNeed(), h = cbFreeDur(p);
-  return L(`Tối đa ${p.free_max_ram}GB RAM · ${p.free_max_cpu} nhân · mỗi tài khoản 1 máy${need ? ` · dành cho tài khoản đã nạp 1 lần từ ${vnd(need)}` : ""}. Hết ${h} (tính từ lúc máy chạy) máy và dữ liệu tự xoá, không gia hạn được — muốn dùng tiếp thì thuê máy.${isAdmin() ? " <b style=\"color:#8fd0ff\">(Admin: không giới hạn)</b>" : ""}`,
-           `Up to ${p.free_max_ram}GB RAM · ${p.free_max_cpu} cores · 1 per account${need ? ` · for accounts that topped up ${vnd(need)}+ at once` : ""}. After ${h} (from when it starts) the phone and its data are deleted; it can't be renewed.`);
+  return L(`Tối đa ${p.free_max_ram}GB RAM · ${p.free_max_cpu} nhân${cbFreeAndTxt(p)} · mỗi tài khoản 1 máy${need ? ` · dành cho tài khoản đã nạp 1 lần từ ${vnd(need)}` : ""}. Hết ${h} (tính từ lúc máy chạy) máy và dữ liệu tự xoá, không gia hạn được — muốn dùng tiếp thì thuê máy.${isAdmin() ? " <b style=\"color:#8fd0ff\">(Admin: không giới hạn)</b>" : ""}`,
+           `Up to ${p.free_max_ram}GB RAM · ${p.free_max_cpu} cores${cbFreeAndTxt(p)} · 1 per account${need ? ` · for accounts that topped up ${vnd(need)}+ at once` : ""}. After ${h} (from when it starts) the phone and its data are deleted; it can't be renewed.`);
 }
 function cbFreeBtn(p) { return cbHours(p) > 0 ? L("🎁 Nhận máy dùng thử", "🎁 Get trial phone") : L("🎁 Nhận máy miễn phí", "🎁 Get free phone"); }
 function cbFreeName(p) { return cbHours(p) > 0 ? L("Máy dùng thử", "Trial phone") : L("Máy miễn phí", "Free phone"); }
 function cbTrialLim(p) {
   const h = cbFreeDur(p);
-  return L(`Máy dùng thử: tối đa ${p.free_max_ram}GB RAM · ${p.free_max_cpu} nhân · ${h}. Hết ${h} máy tự xoá, không gia hạn được.`,
-           `Trial phone: max ${p.free_max_ram}GB RAM · ${p.free_max_cpu} cores · ${h}. Deleted when time is up; can't be renewed.`);
+  return L(`Máy dùng thử: tối đa ${p.free_max_ram}GB RAM · ${p.free_max_cpu} nhân${cbFreeAndTxt(p)} · ${h}. Hết ${h} máy tự xoá, không gia hạn được.`,
+           `Trial phone: max ${p.free_max_ram}GB RAM · ${p.free_max_cpu} cores${cbFreeAndTxt(p)} · ${h}. Deleted when time is up; can't be renewed.`);
 }
 function cbFreeQty(on) {                          // dùng thử chỉ 1 máy → ẩn ô chọn số máy (admin vẫn thấy)
   const q = $("cp-qty"), qf = q && q.closest(".cpf"); if (!qf) return;
