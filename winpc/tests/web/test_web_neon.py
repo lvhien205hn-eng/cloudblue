@@ -74,7 +74,7 @@ def main():
            (t["cardAfter"] or {}).get("anim") == "nrun" and t["rowAfter"]["anim"] == "none" and t["rowAfter"]["pad"] == "0px", t)
         ck("web-3.26: thẻ sản phẩm dùng bóng đổ màu pastel theo loại (không còn quầng neon #00c2ff)", "rgba(0, 194, 255" not in t["rowShadow"] and "rgba(" in t["rowShadow"], t["rowShadow"])
         ck("thẻ máy đang chạy giữ màu trạng thái (xanh lá) cho neon", "rgba(60, 224, 176" in t["cardShadow"] and "run" in t["cardCls"], (t["cardCls"], t["cardShadow"]))
-        ck("web-3.27: hộp thoại có quầng sáng màu trời (không chạy)", "rgba(42, 140, 244" in t["dlgShadow"], t["dlgShadow"])
+        ck("hộp thoại có quầng sáng (Tối: neon cũ · Sáng: màu trời), không chạy", "rgba(0, 194, 255" in t["dlgShadow"] or "rgba(42, 140, 244" in t["dlgShadow"], t["dlgShadow"])
         s.js("() => (document.querySelector('.m3m-card.run') || document.querySelector('.m3m-card')).scrollIntoView({ block: 'center' })"); s.page.wait_for_timeout(600)      # 28/11g: vệt neon chỉ chạy ở khung đang thấy trên màn hình
         a1 = s.js("() => getComputedStyle(document.querySelector('.m3m-card.run') || document.querySelector('.m3m-card'), '::after').getPropertyValue('--nr')"); s.page.wait_for_timeout(700)
         a2 = s.js("() => getComputedStyle(document.querySelector('.m3m-card.run') || document.querySelector('.m3m-card'), '::after').getPropertyValue('--nr')")

@@ -1819,7 +1819,7 @@ html[data-theme] .shmode button.on{border-color:var(--blue);background:var(--sof
 @media (max-width:520px){.f.mtbox.prf{grid-template-columns:1fr}}
 
 </style>
-<script>/* chế độ Sáng/Tối: nhớ lựa chọn (br_theme), lần đầu theo máy khách */(function(){var t=null;try{t=localStorage.getItem("br_theme")}catch(e){}/* web-3.27 (sky327): giao diện trời + biển chỉ có nền sáng → luôn "light"; nút Sáng/Tối đã ẩn */t="light";try{localStorage.setItem("br_theme","light")}catch(e){}document.documentElement.dataset.theme=t;document.documentElement.classList.add("neonrun");})();</script>
+<script>/* chế độ Sáng/Tối: nhớ lựa chọn (br_theme), lần đầu theo máy khách */(function(){var t=null;try{t=localStorage.getItem("br_theme")}catch(e){}/* web-3.28 (sky328): có lại chế độ Tối (bầu trời đêm); khách chưa chọn → Sáng */if(t!=="light"&&t!=="dark")t="light";document.documentElement.dataset.theme=t;document.documentElement.classList.add("neonrun");})();</script>
 <script>
 /* CHẾ ĐỘ NHẸ (tắt hiệu ứng nặng: trống 3D xoay, cá koi, sao nền, ảnh 3D sản phẩm, làm mờ nền).
    28/11: shop muốn hiệu ứng LUÔN BẬT với mọi khách (kể cả điện thoại / máy yếu / trang hơi giật) → không tự chuyển nữa.
@@ -3008,13 +3008,12 @@ html.lite #shop .m3-row,html.lite .sk-cl,html.lite .sk-bal,html.lite .sk-whale,h
 
 /* web-3.27 · sky327 · CẢ TRANG cùng chủ đề trời + biển: nền trời, các mục là tấm kính trắng, chân trang là biển, hộp thoại nền trời mờ */
 html[data-theme=light] body{background:linear-gradient(180deg,#bfe4ff 0,#d8eeff 1400px,#e6f4ff 100%)!important}
-#theme-seg{display:none!important}
 #shop.m3s{background:none!important;overflow:visible!important}
 .dz{position:relative;isolation:isolate}.dk-deco{position:absolute;inset:0;z-index:-1;pointer-events:none}.dk-deco svg{position:absolute}.dk-deco .sk-cl path{fill:#fff}
 section#m3v,section#pay,section#policy,section#gioi-thieu{background:rgba(255,255,255,.6);border:1px solid #fff;border-radius:28px;padding:26px clamp(14px,2.4vw,30px)!important;margin-block:26px;box-shadow:0 30px 60px -40px rgba(40,110,180,.55)}
 footer{position:relative;overflow:hidden;padding-top:0!important;background:linear-gradient(180deg,rgba(134,211,220,0) 0,#86d3dc 228px,#69bfcc 100%)!important;border:0!important}
 footer .sk-sea{margin:0 0 10px!important}
-footer p,footer ul,footer ul a,footer .copy,footer #fx-hint{color:#12405a!important}footer h5{color:#0b2f44!important}   /* chữ chân trang đậm cho dễ đọc trên nền biển */
+html[data-theme=light] footer p,html[data-theme=light] footer ul,html[data-theme=light] footer ul a,html[data-theme=light] footer .copy,html[data-theme=light] footer #fx-hint{color:#12405a!important}html[data-theme=light] footer h5{color:#0b2f44!important}   /* chữ chân trang đậm cho dễ đọc trên nền biển */
 /* thẻ sản phẩm: ảnh tròn không méo · thẻ "Nổi bật" (admin chọn) to hơn, khinh khí cầu to hơn */
 #shop .m3-row .thumb canvas{object-fit:cover}
 #shop .m3-row::before,#shop .m3-row::after{pointer-events:none}
@@ -3023,24 +3022,50 @@ footer p,footer ul,footer ul a,footer .copy,footer #fx-hint{color:#12405a!import
   #shop .m3-row.feat::before{top:-168px;width:98px;height:139px;margin-left:-49px}#shop .m3-row.feat::after{top:-40px;height:40px}}
 /* viền đèn neon chạy quanh thẻ theo màu từng sản phẩm */
 @property --na{syntax:'<angle>';inherits:false;initial-value:0deg}@keyframes nrun2{to{--na:360deg}}
-#shop .m3-row{border:2.5px solid transparent!important;background:linear-gradient(180deg,var(--af) 0,var(--af) 140px,#fff 232px) padding-box,conic-gradient(from var(--na),var(--a) 0deg,#fff 50deg,var(--a) 110deg,var(--ad) 200deg,#fff 250deg,var(--a) 360deg) border-box!important;
-  box-shadow:0 0 20px -2px var(--a),0 0 64px -16px var(--a),0 30px 50px -28px var(--ash)!important}
-#shop .m3-row.feat{box-shadow:0 0 28px 0 var(--a),0 0 84px -12px var(--a),0 36px 60px -26px var(--ash)!important}
+#shop .m3-row{border:3px solid transparent!important;background:linear-gradient(180deg,var(--af) 0,var(--af) 140px,#fff 232px) padding-box,conic-gradient(from var(--na),var(--a) 0deg,#fff 40deg,var(--a) 85deg,var(--ad) 180deg,var(--a) 215deg,#fff 255deg,var(--a) 300deg,var(--ad) 360deg) border-box!important;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.6),0 0 var(--ng) -2px var(--a),0 0 64px -16px var(--a),0 30px 50px -28px var(--ash)!important}
+#shop .m3-row.feat{box-shadow:inset 0 0 0 1px rgba(255,255,255,.6),0 0 calc(var(--ng) + 8px) 0 var(--a),0 0 84px -12px var(--a),0 36px 60px -26px var(--ash)!important}
 #shop .m3-row .m3-box>.btn.main{box-shadow:0 0 18px -4px var(--a),inset 0 1px 0 rgba(255,255,255,.3)!important}#shop .m3-row .thumb{box-shadow:0 0 0 3px var(--a),0 0 22px -2px var(--a)!important}
 /* đầu trang: cảnh máy chủ trên mây + biển thay cho video nền */
 .m3h-win::before,.m3h-win::after,.m3h-stage::before,.m3h-stage::after{display:none!important}.m3h-logo{zoom:.7}.m3h-win{background:#bfe4ff!important;filter:none!important}
 .m3h-win .hsc{position:absolute;inset:0;width:100%;height:100%;display:block}@keyframes hled{50%{opacity:.25}}
-@media (prefers-reduced-motion:no-preference){#shop .m3-row{animation:sk-float 6s ease-in-out infinite,nrun2 5s linear infinite!important}
+@media (prefers-reduced-motion:no-preference){#shop .m3-row{animation:sk-float2 5s ease-in-out infinite,nrun2 3.2s linear infinite,nglow 2.6s ease-in-out infinite!important}
   .hsc .led{animation:hled 1.2s steps(2) infinite}.hsc .rk{animation:sk-float 6s ease-in-out infinite}.hsc .hc1{animation:sk-drift 12s ease-in-out infinite}.hsc .hc2{animation:sk-drift 17s ease-in-out infinite reverse}
   .hsc .hw{animation:sk-wave 8s ease-in-out infinite}.hsc .hw2{animation:sk-wave 6s ease-in-out infinite reverse}}
 html.lite #shop .m3-row,html.lite .hsc *{animation:none!important}
 #shop .m3-row.nr-off,html.nr-scroll #shop .m3-row{animation-play-state:paused!important}   /* thẻ ngoài màn hình / đang cuộn → tạm dừng cho mượt */
 /* hộp thoại (mua hàng, thuê máy, nạp tiền, đơn hàng…): nền trời mờ, khung trắng bo tròn có mây */
-.modal{background:rgba(168,212,246,.62)!important;backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}html.lite .modal{background:rgba(196,228,250,.9)!important}
+html[data-theme=light] .modal{background:rgba(168,212,246,.62)!important;backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}html[data-theme=light].lite .modal{background:rgba(196,228,250,.9)!important}
 html[data-theme=light] .modal>.dlg{border-radius:26px;border:2.5px solid #fff;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60'%3E%3Cpath d='M20,52%20C6,52%202,36%2016,32%20C14,16%2038,10%2046,24%20C54,8%2084,10%2084,30%20C102,26%20112,46%2096,52%20Z' fill='%23fff'/%3E%3C/svg%3E") no-repeat right 70px top 8px/110px auto,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60'%3E%3Cpath d='M20,52%20C6,52%202,36%2016,32%20C14,16%2038,10%2046,24%20C54,8%2084,10%2084,30%20C102,26%20112,46%2096,52%20Z' fill='%23fff'/%3E%3C/svg%3E") no-repeat left 42% top 30px/60px auto,linear-gradient(180deg,#cfeaff 0,#eef8ff 90px,#fff 190px);
   box-shadow:0 0 26px -4px rgba(42,140,244,.55),0 40px 80px -34px rgba(20,60,120,.6);color:#17335c}
 /* admin › Hiển thị ở trang chủ: nút ⭐ Nổi bật */
 .hm-seg .hm-ft{margin-left:5px}.hm-seg .hm-ft.on{background:#ffe9a8;color:#6b4a00}
+
+/* web-3.28 · sky328 · rê chuột / chạm vào thẻ sản phẩm → thẻ phóng to, nhả ra về như cũ; chuyển động rõ hơn; bớt răng cưa */
+@property --ng{syntax:'<length>';inherits:false;initial-value:20px}@keyframes nglow{50%{--ng:42px}}@keyframes sk-float2{0%,100%{translate:0 0}50%{translate:0 -12px}}
+#shop .m3-row{transition:scale .28s cubic-bezier(.2,.8,.2,1)}
+@media (hover:hover){#shop .m3-row:hover{scale:1.06;z-index:4}.sk-ic:hover{scale:1.035}}
+#shop .m3-row:has(:focus-visible){scale:1.06;z-index:4}#shop .m3-row:active{scale:1.07;z-index:4}.sk-ic{transition:scale .25s cubic-bezier(.2,.8,.2,1)}
+#shop .m3-row:hover,#shop .m3-row:focus-within{animation-play-state:paused,running,running}
+@media (prefers-reduced-motion:reduce){#shop .m3-row,.sk-ic{transition:none}}
+#shop .m3-row::after{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 36' preserveAspectRatio='none'%3E%3Cpath d='M1,35 L50,1 L99,35' fill='none' stroke='%238a6a4a' stroke-width='1.6' stroke-linejoin='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center/100% 100% no-repeat!important}
+.sk-rays{background:repeating-conic-gradient(rgba(255,240,190,.6) 0 4.4deg,rgba(255,240,190,0) 5.4deg 19deg,rgba(255,240,190,.6) 20deg)}
+/* dòng chữ chạy + ô Vòng quay: màu biển cho hợp nền sáng (chế độ Tối giữ màu đêm sẵn có) */
+html[data-theme=light] .freebar{background:linear-gradient(90deg,#1a5fd0,#0f8fb0 50%,#1a5fd0);border-bottom-color:rgba(255,255,255,.5);box-shadow:0 2px 14px rgba(20,110,190,.35)}
+html[data-theme=light] .freebar:hover{background:linear-gradient(90deg,#2068dc,#129bbd 50%,#2068dc)}
+html[data-theme=light] .lwhome{background:radial-gradient(120% 150% at 0% 0%,#2a7be6 0%,#1a5fd0 46%,#0f8fb0 100%);border-color:rgba(255,255,255,.75);box-shadow:0 18px 44px -18px rgba(26,95,208,.7),inset 0 1px 0 rgba(255,255,255,.3)}
+/* CHẾ ĐỘ TỐI = bầu trời đêm + biển đêm (thẻ sản phẩm vẫn sáng, neon nổi hơn) */
+html[data-theme=dark] body{background:radial-gradient(1.5px 1.5px at 12% 8%,#fff 50%,transparent 51%) 0 0/620px 460px,radial-gradient(1px 1px at 31% 42%,#dfe9ff 50%,transparent 51%) 0 0/620px 460px,radial-gradient(1.5px 1.5px at 58% 16%,#fff 50%,transparent 51%) 0 0/620px 460px,radial-gradient(1px 1px at 77% 67%,#cfe0ff 50%,transparent 51%) 0 0/620px 460px,radial-gradient(1.2px 1.2px at 90% 30%,#fff 50%,transparent 51%) 0 0/620px 460px,radial-gradient(1px 1px at 45% 86%,#dfe9ff 50%,transparent 51%) 0 0/620px 460px,linear-gradient(180deg,#081433 0,#0e2350 1400px,#0b1c44 100%)!important}
+html[data-theme=dark] section#m3v,html[data-theme=dark] section#pay,html[data-theme=dark] section#policy,html[data-theme=dark] section#gioi-thieu{background:rgba(14,32,76,.6);border-color:rgba(140,180,255,.22);box-shadow:0 30px 60px -40px rgba(0,0,0,.7)}
+html[data-theme=dark] footer{background:linear-gradient(180deg,rgba(15,63,90,0) 0,#134a66 228px,#0e3a52 100%)!important}
+html[data-theme=dark] footer p,html[data-theme=dark] footer ul,html[data-theme=dark] footer ul a,html[data-theme=dark] footer .copy,html[data-theme=dark] footer #fx-hint{color:#d6ecf5!important}html[data-theme=dark] footer h5{color:#fff!important}
+html[data-theme=dark] .sk-sea{filter:brightness(.55) saturate(1.15)}html[data-theme=dark] .dk-deco{opacity:.55}html[data-theme=dark] .sk-cl{opacity:.2!important}html[data-theme=dark] .sk-brd path{stroke:#b9c8ee}
+html[data-theme=dark] .sk-sun{background:radial-gradient(circle,#ffffff,#e9eeff 60%,#cfd9f5);box-shadow:0 0 70px 20px rgba(190,210,255,.45)}html[data-theme=dark] .sk-rays{display:none}
+html[data-theme=dark] #shop #cat-title,html[data-theme=dark] #shop .m3-subh,html[data-theme=dark] #shop .m3-empty{color:#eaf2ff}
+html[data-theme=dark] #shop .m3-row::after{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 36' preserveAspectRatio='none'%3E%3Cpath d='M1,35 L50,1 L99,35' fill='none' stroke='%23d9b98c' stroke-width='1.6' stroke-linejoin='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E")!important}
+#shop .m3-li .price{color:#0f3fb3}   /* dòng sản phẩm gọn: giá luôn màu đậm trên nền trắng (chế độ Tối từng bị nhạt) */
+html[data-theme=dark] .m3h-win{background:#0f2456!important}html[data-theme=dark] .hsc>rect{fill:#0f2456}html[data-theme=dark] .hsc>circle{fill:#e9eeff}
+html[data-theme=dark] .hsc .hc1 path,html[data-theme=dark] .hsc .hc2 path{fill:#b9c8ee;opacity:.3}html[data-theme=dark] .hsc .hw{fill:#1b5a7a}html[data-theme=dark] .hsc .hw2{fill:#134a66}html[data-theme=dark] .hsc .rk path[fill='#fff']{fill:#c7d5f4}
 </style>
 <section class="wrap shop m3s" id="shop">
   <div class='sk-scene' aria-hidden='true'><i class='sk-rays'></i><i class='sk-sun'></i><svg class='sk-cl' style='left:6%;top:118px;width:120px' viewBox='0 0 120 60'><path d='M20,52 C6,52 2,36 16,32 C14,16 38,10 46,24 C54,8 84,10 84,30 C102,26 112,46 96,52 Z'/></svg><svg class='sk-cl' style='left:30%;top:84px;width:86px;opacity:.7' viewBox='0 0 120 60'><path d='M20,52 C6,52 2,36 16,32 C14,16 38,10 46,24 C54,8 84,10 84,30 C102,26 112,46 96,52 Z'/></svg><svg class='sk-cl' style='left:52%;top:128px;width:140px' viewBox='0 0 120 60'><path d='M20,52 C6,52 2,36 16,32 C14,16 38,10 46,24 C54,8 84,10 84,30 C102,26 112,46 96,52 Z'/></svg><svg class='sk-cl' style='left:74%;top:96px;width:100px;opacity:.7' viewBox='0 0 120 60'><path d='M20,52 C6,52 2,36 16,32 C14,16 38,10 46,24 C54,8 84,10 84,30 C102,26 112,46 96,52 Z'/></svg><svg class='sk-cl' style='left:88%;top:170px;width:120px' viewBox='0 0 120 60'><path d='M20,52 C6,52 2,36 16,32 C14,16 38,10 46,24 C54,8 84,10 84,30 C102,26 112,46 96,52 Z'/></svg><svg class='sk-brd' style='left:41%;top:150px;width:96px' viewBox='0 0 120 40'><path d='M4,20 q8,-10 16,0 q8,-10 16,0 M50,10 q6,-8 12,0 q6,-8 12,0 M84,26 q6,-8 12,0 q6,-8 12,0'/></svg></div>
@@ -3134,7 +3159,7 @@ html[data-theme=light] .modal>.dlg{border-radius:26px;border:2.5px solid #fff;ba
     <h3 id="m-title" data-i18n="buy_title">Mua sản phẩm</h3>
     <div id="m-name" style="color:var(--muted);font-size:14px"></div>
     <div id="m-feats" class="feats spec" hidden></div>
-    <div id="m-desc" style="font-size:13px;line-height:1.6;color:#4a6388;white-space:pre-line;margin:4px 0 2px"></div>
+    <div id="m-desc" style="font-size:13px;line-height:1.6;color:var(--muted);white-space:pre-line;margin:4px 0 2px"></div>
     <div id="m-plans-box" hidden style="display:grid;gap:8px"><span style="font-size:13px;color:var(--muted)" data-i18n="rent_period">Chọn thời gian thuê</span><div class="amts plans" id="m-plans"></div></div>
     <div id="m-more" class="vps-more" hidden></div>
     <div id="m-vps" class="vps-pick" hidden>
