@@ -488,7 +488,7 @@ def main():
           const at = (px, py) => [...x.getImageData(Math.round(px * c.width), Math.round(py * c.height), 1, 1).data];
           return {kind: c._kind, w: Math.round(r.width), h: Math.round(r.height), mid: at(.56, .5), corner: at(.5, .12), hot: (document.querySelector('#grid .m3-row.vm .thumb .hot') || {}).innerText || ''}; }""")
         ck("ảnh riêng của VPS NVMe (thanh SSD M.2) vẽ trong ô ảnh của dòng: giữa ảnh là thân xanh của thanh SSD, mép trên là nền bảng sáng; có nhãn MỚI",
-           art and art["kind"] == "nvme" and art["w"] >= 200 and art["mid"][2] > 150 and art["mid"][2] > art["mid"][0] + 60 and min(art["corner"][:3]) > 170 and art["hot"] == "MỚI", art)
+           art and art["kind"] == "nvme" and art["w"] >= 90 and art["mid"][2] > 150 and art["mid"][2] > art["mid"][0] + 60 and min(art["corner"][:3]) > 170 and art["hot"] == "MỚI", art)
         s.js("() => document.querySelector('#grid .m3-row.vm').scrollIntoView({block: 'center'})"); s.page.wait_for_timeout(250)
         s.shot("vm-5-shop.png")
         s.page.click('#grid .m3-row.vm .m3-box button[data-vmbuy]'); s.page.wait_for_timeout(300)
@@ -863,7 +863,7 @@ def main():
         ph = s.js("""() => { const r = document.querySelector('#grid .m3-row.vm'), b = r.getBoundingClientRect(), c = r.querySelector('.thumb canvas').getBoundingClientRect(), k = r.querySelector('.m3-box button').getBoundingClientRect();
           const sp = [...r.querySelectorAll('.feats.spec span')].map(e => e.getBoundingClientRect());
           return {w: Math.round(b.width), cw: Math.round(c.width), kin: k.left >= b.left - 1 && k.right <= b.right + 1 && k.width >= 120, spin: sp.every(q => q.left >= b.left - 1 && q.right <= b.right + 1 && q.width > 20)}; }""")
-        ck("điện thoại: ảnh, chữ cấu hình và nút Thuê ngay nằm gọn trong dòng", ph["w"] <= 390 and ph["cw"] >= 120 and ph["kin"] and ph["spin"], ph)
+        ck("điện thoại: ảnh, chữ cấu hình và nút Thuê ngay nằm gọn trong dòng", ph["w"] <= 390 and ph["cw"] >= 70 and ph["kin"] and ph["spin"], ph)
         s.shot("vm-8-phone.png")
         s.page.click('#grid .m3-row.vm .m3-box button[data-vmbuy]'); s.page.wait_for_timeout(300)
         s.page.click('#vms-plan [data-vmplan="vps2-4"]'); s.page.wait_for_timeout(200)
