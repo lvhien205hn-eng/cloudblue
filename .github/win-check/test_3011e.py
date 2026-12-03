@@ -167,7 +167,7 @@ ck("heartbeat: đỗ thì không ghi dòng máy chủ · máy thật gửi metri
 ck("vòng chính + vòng huỷ đơn treo / máy thật / chuyển máy: máy đỗ không làm gì (vẫn tự cập nhật)",
    CPD.count('if _ng["park"]: time.sleep(30); continue') == 3 and 'if _ng["park"]:                             # 30/11e' in CPD
    and 'if WIN and FOLLOW_ON and n % 100 == 17: bg_job("follow", _bg_follow)' in CPD)
-ck("cloudphoned: bản 30/11e · đọc cloudphone.conf có dấu BOM", 'CPD_VER = "03/12f"' in CPD and "cloudphoned bản 03/12f chạy" in CPD
+ck("cloudphoned: bản 30/11e · đọc cloudphone.conf có dấu BOM", 'CPD_VER = "03/12g"' in CPD and "cloudphoned bản 03/12g chạy" in CPD
    and 'open(CONF, encoding="utf-8-sig", errors="replace")' in CPD and 'open(CONF, encoding="utf-8-sig", errors="replace")' in CPA)
 
 print("3. sua-tat-ca · bước 0: tìm đúng tên máy chủ theo máy khách đang nằm ở đây → sửa cloudphone.conf")
@@ -284,13 +284,13 @@ print("4. dấu bản khớp · bảng CloudBlue · thẻ máy chủ trên web")
 src = {"cloudphoned.py": CPD, "windows/bluestream.py": BSS, "cpapi.py": CPA, "windows/panel.py": PAN, "windows/vnrelay.py": rd("windows", "vnrelay.py"),
        "windows/pcrelay.py": rd("windows", "pcrelay.py"), "windows/phonectl.py": rd("windows", "phonectl.py")}
 miss = [(gp, mark) for gp, local, mark, svc in sua.FILES if mark not in src.get(gp, "")]
-ck("sua-tat-ca 30/11e: MỌI dấu bản trong FILES đều có trong file trên GitHub (không còn dấu cũ làm lượt cập nhật báo 'GitHub chưa có bản mới')", sua.VER == "03/12f" and not miss, miss)
+ck("sua-tat-ca 30/11e: MỌI dấu bản trong FILES đều có trong file trên GitHub (không còn dấu cũ làm lượt cập nhật báo 'GitHub chưa có bản mới')", sua.VER == "03/12g" and not miss, miss)
 ck("  … đủ file: cloudphoned 30/11e · bluestream 30/11e · vnrelay 30/11a · pcrelay · panel 30/11e · phonectl 28/11h · cpapi 30/11e",
-   [(gp, mark) for gp, local, mark, svc in sua.FILES] == [("cloudphoned.py", "cloudphoned bản 03/12f"), ("windows/bluestream.py", 'BS_SUB = "03/12a"'),
+   [(gp, mark) for gp, local, mark, svc in sua.FILES] == [("cloudphoned.py", "cloudphoned bản 03/12g"), ("windows/bluestream.py", 'BS_SUB = "03/12a"'),
                                                           ("windows/vnrelay.py", 'VNRELAY_VER = "30/11a"'), ("windows/pcrelay.py", 'PCRELAY_VER = "03/12a"'),
-                                                          ("windows/panel.py", 'PANEL_SUB = "30/11e"'), ("windows/phonectl.py", 'PCTL_SUB = "03/12f"'), ("cpapi.py", "cpapi bản 03/12f")], sua.FILES)
+                                                          ("windows/panel.py", 'PANEL_SUB = "30/11e"'), ("windows/phonectl.py", 'PCTL_SUB = "03/12g"'), ("cpapi.py", "cpapi bản 03/12g")], sua.FILES)
 ck("  … dòng khởi động chờ sau khi bật lại có thật trong từng dịch vụ", sua.MARK_RUN["cloudphoned"] in CPD and 'log("' + sua.MARK_RUN["bluestream"] in BSS
-   and sua.MARK_RUN["cpapi"] + " chạy ở" in CPA and 'CPAPI_VER = "03/12f"' in CPA)
+   and sua.MARK_RUN["cpapi"] + " chạy ở" in CPA and 'CPAPI_VER = "03/12g"' in CPA)
 ck("  … còn nguyên phần 30/11a / 30/11b (VPS trung chuyển, trần RAM theo RAM thật)", "def relay_step(c):" in SUA and sua.NEW_WITH.get("vnrelay.py") == "cloudphoned.py"
    and "TotalPhysicalMemory / 1GB" in SUA)
 ck("bảng CloudBlue: KHÔNG còn tự điền NODE_ID=win1 / tên miền máy chủ 1 khi thiếu dòng — hỏi tên, không nhận tên đang có máy khác dùng",
