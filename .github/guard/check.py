@@ -28,6 +28,7 @@ MUST = {
     "windows/phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock("),
     "windows/pcrelay.py": ("self.adm_told", "def _recheck("),
     "windows/vnrelay.py": ('VNRELAY_VER = "',),
+    "windows/vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),
     "windows/sua-tat-ca.py": ("def node_fix(", "def relay_step(", "MUST = {", "def gen_of(", "cloudblue-sua-tat-ca"),
 }
 # File tải NHẦM THƯ MỤC (kéo cả thư mục giải nén vào GitHub, gõ sai tên thư mục…): nằm ở đây thì web / app / máy chủ KHÔNG dùng tới — người tải
