@@ -66,6 +66,16 @@ def ui_scale():
     return max(UI_MIN, min(UI_MAX, v))
 
 
+# 03/12 · MÀU GIAO DIỆN (🎨 Giao diện): "dark" = Thuỷ đêm (như trước) · "light" = Trời xanh (nền trời sáng, đồng bộ web 3.27). Nhớ theo máy, đổi xong app mở lại.
+#   Chưa chọn → Tối (bản Sáng mới ra, chủ shop xem duyệt rồi mới đặt làm mặc định). LIGHT đọc 1 lần lúc mở app — mọi hằng màu bên dưới theo nó.
+def ui_theme():
+    v = str(prefs().get("theme") or "")
+    return v if v in ("light", "dark") else "dark"
+
+
+LIGHT = ui_theme() == "light"
+
+
 # 16/11c · TIẾNG VIỆT / ENGLISH: khách chọn ở 🌐 (màn đăng nhập · dưới "Máy của tôi" · 🎨 Giao diện) → nhớ trong settings.json.
 #   Chưa chọn → theo Windows: ngôn ngữ hiển thị / định dạng / vùng là Việt Nam → tiếng Việt, còn lại → English.
 #   English: bluepc_en.py dịch mọi chữ Tk (nhãn, nút, menu, hộp thoại, tiêu đề) + chữ cửa sổ máy (T()). Thiếu file → tiếng Việt như cũ.
@@ -1775,7 +1785,7 @@ def run_viewer(pid, dock=None, ipc=None, tok=None, pc=False):
 #     · Entry                                    → ô nhập bo tròn, viền xanh khi đang gõ
 #     · Scrollbar                                → thanh cuộn mảnh · Checkbutton → công tắc gạt
 #   Ảnh tự vẽ bằng Python thuần (PNG, có khử răng cưa) nên không cần thêm thư viện nào; mọi thứ khác (Tk, Canvas, Menu…) lấy thẳng từ tkinter.
-SUNK, SKY = "#06112a", "#8cc4ff"                   # nền ô nhập (lõm xuống) · xanh trời (chip Làm mới / Blue)
+SUNK, SKY = ("#eaf3fc", "#1f6fd0") if LIGHT else ("#06112a", "#8cc4ff")                   # nền ô nhập (lõm xuống) · xanh trời (chip Làm mới / Blue)
 BTN_TOP, BTN_BOT = "#5c9dff", "#2b6ef0"            # nút chính: bóng chuyển màu trên → dưới (giống nút "▶ Điều khiển" trên điện thoại)
 
 
@@ -1941,7 +1951,7 @@ class Skin:
                 import ctypes
                 hwnd = ctypes.windll.user32.GetParent(win.winfo_id()) or win.winfo_id()
                 dwm = ctypes.windll.dwmapi.DwmSetWindowAttribute
-                one = ctypes.c_int(1)
+                one = ctypes.c_int(0 if LIGHT else 1)                                                   # 03/12: giao diện Sáng → thanh tiêu đề sáng
                 if dwm(hwnd, 20, ctypes.byref(one), 4) != 0: dwm(hwnd, 19, ctypes.byref(one), 4)       # DWMWA_USE_IMMERSIVE_DARK_MODE
                 r, g, b = self.rgb(BG); col = ctypes.c_int(r | (g << 8) | (b << 16))
                 dwm(hwnd, 35, ctypes.byref(col), 4)                                                    # Windows 11: màu thanh tiêu đề = nền app
@@ -2068,7 +2078,7 @@ class Skin:
                     out = sk.bg_of(p.master); k = p._kind; f = p._fill; ring = None; t = 0
                     if f is not None and k == "primary" and str(f).lower() == LINE: f = None       # app tô nút chính màu "khoá" → vẫn là nút chính (mờ đi khi khoá)
                     if p._tint:
-                        top = bot = sk.mix(p._tint, out, .13); ring = sk.mix(p._tint, out, .45); t = 1; fg = p._fg or p._tint
+                        top = bot = sk.mix(p._tint, out, .13); ring = sk.mix(p._tint, out, .45); t = 1; fg = p._fg or (sk.mix(p._tint, "#0b1b3a", .6) if LIGHT else p._tint)
                     elif f is not None and str(f).lower() not in (ACC, LINE, CARD):          # app tự tô màu riêng (nút vòng quay, nhãn gói…)
                         top = bot = str(f); fg = p._fg or TXT
                         if p._t and p._ring and str(p._ring).lower() != str(f).lower(): ring, t = str(p._ring), p._t
@@ -2090,7 +2100,7 @@ class Skin:
                         if ring: ring = sk.mix(ring, out, .5)
                     elif p._down: top, bot = sk.mix("#000000", top, .14), sk.mix("#000000", bot, .14)
                     elif p._hot and (is_btn or p._cur == "hand2"):
-                        top, bot = sk.mix("#ffffff", top, .09), sk.mix("#ffffff", bot, .09)
+                        top, bot = sk.mix("#16408f" if LIGHT else "#ffffff", top, .09), sk.mix("#16408f" if LIGHT else "#ffffff", bot, .09)
                         if ring: ring = sk.mix("#ffffff", ring, .25)
                     if p._foc and is_btn and p._state != "disabled": ring, t = sk.mix("#ffffff", ACC, .45), max(t, 1)
                     return out, top, bot, ring, sk.ring(t), fg
@@ -2502,12 +2512,15 @@ def install_modals(app):
 
 # ================================================================ CỬA SỔ DANH SÁCH (tkinter)
 # 17/11c: bảng màu "Thuỷ đêm" của app điện thoại (nền xanh đêm · tấm nổi · viền xanh mờ · chữ trắng xanh)
-BG, CARD, LINE, TXT, DIM, ACC, OK, WARN, BAD = "#071226", "#0d1d3d", "#244978", "#e8f1ff", "#9fb4d8", "#3d86ff", "#3ce0b0", "#ffd666", "#ff6b81"
-MONEY = "#a7f3ff"          # 28/11 bản 5 "Arctic Glow" · màu BĂNG cho TIỀN & ƯU ĐÃI (giá, tổng, số dư, % giảm) — đúng màu giá của web
+# 03/12: bảng "Trời xanh" (LIGHT) — nền trời nhạt · tấm trắng · viền xanh nhạt · chữ xanh đậm; màu trạng thái đậm hơn cho đủ tương phản trên nền sáng
+BG, CARD, LINE, TXT, DIM, ACC, OK, WARN, BAD = (("#d8ecff", "#ffffff", "#b4cfee", "#17335c", "#4a6388", "#2a6df4", "#0b8457", "#a86200", "#cf3b45") if LIGHT else
+                                               ("#071226", "#0d1d3d", "#244978", "#e8f1ff", "#9fb4d8", "#3d86ff", "#3ce0b0", "#ffd666", "#ff6b81"))
+MONEY = "#0f3fb3" if LIGHT else "#a7f3ff"          # 28/11 bản 5 "Arctic Glow" · màu BĂNG cho TIỀN & ƯU ĐÃI (giá, tổng, số dư, % giảm) — đúng màu giá của web
 def deal_badge(t):         # nhãn gói nói về GIÁ (Giá tốt, Rẻ, Tiết kiệm, Giảm…) = xanh ngọc #00c2ff như nhãn ưu đãi của web; nhãn khác (Bán chạy, Đề xuất, Mới…) = xanh điện #0b5fff như HOT / MỚI
     s = str(t or "").lower()
     return any(k in s for k in ("giá", "rẻ", "tiết kiệm", "giảm", "sale", "%", "best value", "saver", "cheap"))
-BRAND = "#4f95ff"          # màu chữ "Blue" trong tên CloudBlue
+D_OK, D_BAD = "#3ce0b0", "#ff6b81"          # 03/12: màu trạng thái SÁNG cố định — cho chữ nằm trên nền tối cố định (hộp vòng quay) ở cả 2 giao diện
+BRAND = "#2a6df4" if LIGHT else "#4f95ff"          # màu chữ "Blue" trong tên CloudBlue
 STATUS = {"active": ("Đang chạy", OK), "pending": ("Đang tạo…", WARN), "expired": ("Hết hạn — chờ gia hạn", BAD), "error": ("Lỗi", BAD)}
 
 
@@ -6518,7 +6531,7 @@ class WheelDlg(Dlg):
             if s.get("can_buy"): self.ask()
             return
         self.luck = lucky; self.pz = wheel_luck_slices(s) if lucky else wheel_order(s.get("prizes"))
-        self.busy = True; self.mys = True; self.win_i = -1; self.err_l.config(text="", fg=BAD); self.buttons(); self.draw(); self.fill_luck()   # ẨN hết số + màu ô
+        self.busy = True; self.mys = True; self.win_i = -1; self.err_l.config(text="", fg=D_BAD); self.buttons(); self.draw(); self.fill_luck()   # ẨN hết số + màu ô
         if lucky: args = {"p_lucky": True, "p_price": k["price"], "p_terms": s.get("terms")}
         elif left > 0: args = {}                                                            # còn lượt miễn phí → máy chủ dùng lượt đó, không trừ tiền
         else:
@@ -6527,7 +6540,7 @@ class WheelDlg(Dlg):
         self.bg(lambda: self.app.auth.rpc("wheel_spin", args), self._spun, self._fail)
 
     def _fail(self, m):
-        self.busy = False; self.mys = False; self.luck = False; self.err_l.config(text=m, fg=BAD); self.render()
+        self.busy = False; self.mys = False; self.luck = False; self.err_l.config(text=m, fg=D_BAD); self.render()
         self.bg(lambda: wheel_load(self.app.auth), lambda s: self._reloaded(s))                 # giá đổi / hết lượt… → đọc lại
 
     def _reloaded(self, s):
@@ -6714,7 +6727,7 @@ class WheelDlg(Dlg):
     def copy(self, v):
         try: self.app.root.clipboard_clear(); self.app.root.clipboard_append(v)
         except Exception: pass
-        try: self.err_l.config(text=f"✓ Đã chép mã {v}", fg=OK)
+        try: self.err_l.config(text=f"✓ Đã chép mã {v}", fg=D_OK)
         except Exception: pass
 
     def toggle_rules(self):
@@ -7480,7 +7493,7 @@ class RealRenewDlg(Dlg):
 class LookDlg(Dlg):
     """16/11 · 🎨 Giao diện: thanh chỉnh CỠ CHỮ 80–130% (bấm Áp dụng → app mở lại với cỡ mới, nhớ theo máy) · ẩn / hiện ô ưu đãi đầu danh sách."""
     def __init__(self, app):
-        super().__init__(app, "Giao diện", 520, 520)
+        super().__init__(app, "Giao diện", 520, 574)
         tk = app.tk; self.cur = ui_scale()
         self.label(self.body, "🔍 Cỡ chữ của app", app.f_h2).pack(fill="x", padx=18, pady=(16, 0))
         self.val = self.label(self.body, "", app.f_t, TXT); self.val.pack(fill="x", padx=18, pady=(4, 0))
@@ -7501,6 +7514,13 @@ class LookDlg(Dlg):
             b = app.btn(lr, ("✓ " if LANG == code else "") + name, lambda c=code: self.app.set_lang(c), "soft" if LANG == code else "ghost", dim=False)
             b.pack(side="right", padx=(6, 0))
             if LANG == code: b.config(state="disabled")
+        tr = tk.Frame(self.body, bg=BG); tr.pack(fill="x", padx=18, pady=(12, 0))            # 03/12: 🌙 Tối (Thuỷ đêm) / ☀ Sáng (Trời xanh)
+        self.label(tr, L("🎨 Màu giao diện", "🎨 Colour theme"), app.f_h2).pack(side="left")
+        for code, name in (("light", L("☀ Sáng (mới)", "☀ Light (new)")), ("dark", L("🌙 Tối", "🌙 Dark"))):
+            cur = (code == "light") == LIGHT
+            b = app.btn(tr, ("✓ " if cur else "") + name, lambda c=code: self.app.set_theme(c), "soft" if cur else "ghost", dim=False)
+            b.pack(side="right", padx=(6, 0))
+            if cur: b.config(state="disabled")
         self.pv = tk.BooleanVar(value=not prefs().get("promo_hide"))
         tk.Checkbutton(self.body, text="Hiện ô ưu đãi · vòng quay ở đầu danh sách máy", variable=self.pv, command=self.promo, font=app.f_t,
                        fg=TXT, bg=BG, selectcolor=CARD, activebackground=BG, activeforeground=TXT, anchor="w", cursor="hand2",
@@ -10132,6 +10152,11 @@ class Launcher:
         """16/11c · 🌐 đổi Tiếng Việt / English → nhớ theo máy, mở lại app (cửa sổ máy đang mở giữ nguyên, mở lại máy là theo ngôn ngữ mới)."""
         if code not in ("vi", "en") or code == LANG: return
         prefs({"lang": code}); self.restart_ui()
+
+    def set_theme(self, code):
+        """03/12 · 🎨 đổi màu giao diện Sáng (Trời xanh) / Tối (Thuỷ đêm) → nhớ theo máy, mở lại app (như đổi ngôn ngữ)."""
+        if code not in ("light", "dark") or (code == "light") == LIGHT: return
+        prefs({"theme": code}); self.restart_ui()
 
     def restart_ui(self):
         """16/11 · mở lại app (tiến trình mới) để áp dụng cỡ chữ mới — cửa sổ máy đang mở là tiến trình riêng nên không bị đóng."""
