@@ -33,7 +33,7 @@ class FakeCli:
 v = B.Viewer("22222222-2222-4222-8222-222222222222", None, pc=True)
 cli = FakeCli()
 v._cx = lambda: cli; v._tool_at = lambda pos: None; v._norm = lambda pos: (0.25, 0.5); v._clamp = lambda pos: (0.25, 0.5)
-v.state = ("connected", ""); v.docked = False; v.notice_rect = None; v.notice = None
+v.state = ("connected", ""); v.docked = False; v.notice_rect = None; v.notice = None; v.macro = None          # 03/12: bộ thử này không dựng cửa sổ thật (không có gpu / win) → tắt thanh macro, chỉ thử phím + chuột
 E = lambda **k: types.SimpleNamespace(**k)
 import time
 v._input(E(type=1, pos=(10, 10)), pg); time.sleep(0.01)
