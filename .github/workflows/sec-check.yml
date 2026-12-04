@@ -26,6 +26,10 @@ jobs:
         api: [31, 35]     # 31 = Android 12 (MuMu 12) · 35 = Android 15 (MuMu 15)
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4       # d8 (build-tools 34) vỡ với JDK mới của máy CI → Java 17
+        with:
+          distribution: temurin
+          java-version: "17"
       - name: Dựng scrcpy-server 2.4 + bản vá cbsec
         run: |
           set -e
@@ -37,7 +41,8 @@ jobs:
           J=/tmp/scrcpy/server/src/main/java/com/genymobile/scrcpy
           cp .github/sec-check/scrcpy/ScreenCapture.java .github/sec-check/scrcpy/CbSec.java "$J/"
           cp .github/sec-check/scrcpy/SurfaceControl.java "$J/wrappers/"
-          (cd /tmp/scrcpy/server && ANDROID_HOME="$SDK" BUILD_DIR=/tmp/scb bash ./build_without_gradle.sh > /tmp/scb.log 2>&1) || { tail -40 /tmp/scb.log; exit 1; }
+          BTV=$(ls "$SDK/build-tools" | sort -V | tail -1); echo "build-tools: $BTV · java: $(java -version 2>&1 | head -1)"
+          (cd /tmp/scrcpy/server && ANDROID_HOME="$SDK" ANDROID_BUILD_TOOLS="$BTV" BUILD_DIR=/tmp/scb bash ./build_without_gradle.sh > /tmp/scb.log 2>&1) || { grep -v "^\s*at " /tmp/scb.log | tail -40; exit 1; }
           cp /tmp/scb/scrcpy-server "$GITHUB_WORKSPACE/scrcpy-server-cbsec"
           curl -sSL -o stock.jar https://github.com/Genymobile/scrcpy/releases/download/v2.4/scrcpy-server-v2.4
           ls -l scrcpy-server-cbsec stock.jar && md5sum scrcpy-server-cbsec stock.jar
