@@ -304,7 +304,7 @@ ck("chưa có cbwp.apk đúng md5 (chưa ghim / tải lỗi) → None, không c�
 ck("set_wallpaper: Android 12+ (sdk ≥ 31 · 02/12, trước là 13+) → app trợ giúp trước, lỗi mới về cách chép file cũ · WALLPAPER_APP=0 tắt · Android cũ hơn giữ cách cũ",
    'if CONF.get("WALLPAPER_APP", "1") == "1" and sdk >= 31:' in PCS and "r = _wp_by_app(name, s_, ver, force)" in PCS
    and "if r is not None: return r" in PCS and re.search(r'WPA_FILE = \("cbwp\.apk", "([0-9a-f]{32})?"\)', PCS))
-ck("phonectl 28/11f → nay 28/11h (sua-tat-ca cài theo dấu này)", 'PCTL_SUB = "03/12m"' in PCS)
+ck("phonectl 28/11f → nay 28/11h (sua-tat-ca cài theo dấu này)", 'PCTL_SUB = "04/12f"' in PCS)
 
 # ============================================================== 5. sua-tat-ca
 print("5. sua-tat-ca · 3b đồng bộ giờ / TLS 1.2 / Windows 1511 · tải qua PowerShell · chứng chỉ gốc")
@@ -391,7 +391,7 @@ for f, nm in (("cloudphoned.py", "cloudphoned"), ("windows/phonectl.py", "phonec
        and r"C:\CloudBluePC\os\cacert.pem" in src and '"pip._vendor.certifi"' in src)
 BSS = open(os.path.join(ROOT, "windows", "bluestream.py"), encoding="utf-8").read()
 ck("sua-tat-ca 28/11f: dấu đủ 5 file + dòng khởi động bluestream 28/11f có trong bluestream.py",
-   sua.VER == "04/12b" and sua.MARK_RUN["bluestream"] in BSS and 'BS_SUB = "04/12b"' in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
+   sua.VER == "04/12f" and sua.MARK_RUN["bluestream"] in BSS and 'BS_SUB = "04/12b"' in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
 
 # ============================================================== 6. Tối ưu Windows
 print("6. panel / cpapi / ISO máy chủ · Tối ưu Windows không lỗi khi không có Defender")
@@ -406,7 +406,7 @@ for nm, b in (("panel (bảng trên máy chủ)", pb), ("cpapi (nút trên web)"
        and b.index("Get-Command Add-MpPreference") < b.index("Add-MpPreference -ExclusionPath") and "'C:\\Program Files\\Netease'" in b
        and "w32tm /resync /force" in b and "SchUseStrongCrypto" in b and "MuMuVMMHeadless.exe" in b)
 ck("panel và cpapi dùng CÙNG 1 đoạn script", pb.strip() == cb.strip())
-ck("cpapi 28/11f (dòng khởi động)", 'CPAPI_VER = "03/12l"' in CPA and "cpapi bản 03/12l chạy" in CPA)
+ck("cpapi 28/11f (dòng khởi động)", 'CPAPI_VER = "04/12c"' in CPA and "cpapi bản 04/12c chạy" in CPA)
 oi = ISO[ISO.index("function Optimize-Windows"):ISO.index("function Get-PanelProcs")]
 ck("ISO máy chủ (cài máy mới): Optimize-Windows kiểm Defender trước + đồng bộ giờ + TLS 1.2 · bản 28.11f · chữ ASCII",
    "if (Get-Command Add-MpPreference -ErrorAction SilentlyContinue) {" in oi and oi.index("Get-Command Add-MpPreference") < oi.index("Add-MpPreference -ExclusionPath")

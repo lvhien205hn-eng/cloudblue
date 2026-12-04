@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 04/12e · Android 10+ (màn hình chính theo vai trò HOME): màn hình chính PHẢI chạy được trước khi mở khoá — không thì Android 15 của MuMu
+     chọn nó lúc khởi động rồi từ chối mở ("not encryption aware") → không bao giờ khởi động xong (màn đen). -->
+<resources>
+    <bool name="cb_dba">true</bool>
+</resources>

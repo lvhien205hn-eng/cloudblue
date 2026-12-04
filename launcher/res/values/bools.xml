@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 04/12e · Android 9 (API 28): màn hình chính KHÔNG chạy trước khi mở khoá. Nếu chạy được, Android 9 thu hẹp lựa chọn "màn hình chính
+     mặc định" theo danh sách lúc khoá rồi tự xoá nó khi mở khoá → khách thấy bảng "Use … as Home" mỗi lần khởi động lại (đo trên máy ảo CI). -->
+<resources>
+    <bool name="cb_dba">false</bool>
+</resources>

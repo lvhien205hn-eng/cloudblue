@@ -73,6 +73,12 @@ jobs:
         run: python3 .github/win-check/test_0312n.py
       - name: 04/12a+b — app chặn chụp màn không còn đen (cả Android 15) (logic bluestream, .github/sec-check/test_seclogic.py)
         run: python3 .github/sec-check/test_seclogic.py
+      - name: 04/12c — Cửa hàng Play hết bị cấm chạy nền (hết văng) · máy đang bị cấm tự trả lại (chạy thật trong sh)
+        run: python3 .github/win-check/test_0412c.py
+      - name: 04/12e — máy Android 15 kẹt khởi động vì CloudBlue Home bản cũ → tự trả màn hình chính gốc + khởi động lại (adb giả)
+        run: python3 .github/win-check/test_0412e.py
+      - name: 04/12f — cứu máy kẹt khởi động — tắt hẳn CloudBlue Home bản cũ, lên xong bật lại + cài bản mới (adb giả)
+        run: python3 .github/win-check/test_0412f.py
 
   emu:
     needs: sim

@@ -4926,6 +4926,8 @@ def vps_state(x):
                                                                           "Expired without renewal — the machine was reclaimed and wiped.") if x.get("end_why") == "expired" else "")
     if job:
         jn, jl = vps_os_name(job.get("os")), vps_lin(job.get("os"))
+        if job.get("state") == "queued" and pc.get("online") is False:
+            return "inst", L("⏸ Chờ bật máy để cài lại", "⏸ Waiting to power on"), WARN, ""
         return "inst", (L("⚙ Đang cài Linux CachyOS", "⚙ Installing Linux CachyOS") if jl else L("⚙ Đang cài Windows", "⚙ Installing Windows")), WARN, (
             L(f"Máy đang cài {jn} ({vps_inst_time(job.get('os'))}), xong là vào được.", f"Installing {jn} ({vps_inst_time(job.get('os'))}).")
             if job.get("state") == "sent" else L(f"Máy sắp khởi động lại để cài {jn}…", f"The machine will restart to install {jn}…"))
@@ -5168,10 +5170,23 @@ def vps_progress(app, parent, x, inst):
     """21/11f · Thanh tiến độ + đồng hồ đếm (mỗi giây) cho VPS đang cài Windows / đang chờ máy. % ước tính theo thời gian thường mất
        (cài ~25 phút · chờ ~10 phút); lâu bất thường → vàng + nút 📋 Báo admin (như web / app điện thoại)."""
     tk = app.tk; pc = x.get("pc") or {}; job = pc.get("job") or {}
-    t0 = parse_iso(job.get("at") if inst else x.get("created_at")) or now_utc()
+    box = tk.Frame(parent, bg=CARD); box.pack(fill="x", padx=16, pady=(8, 0))
+    if inst and job.get("state") == "queued":
+        if pc.get("online") is False:
+            lbl = tk.Label(box, text="⏸ " + L("Máy đang tắt — chưa nhận lệnh cài lại, nhắn shop bật máy",
+                                              "Machine is off — reinstall command not received yet, contact the shop to turn it on"),
+                           font=app.f_s, fg=WARN, bg=CARD, anchor="w", justify="left")
+            lbl.pack(fill="x"); fitwrap(lbl)
+            app.btn(box, "📋 " + L("Báo admin", "Report to the admin"), lambda: VpsReportDlg(app, x), "ghost", padx=12, pady=5,
+                    font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(6, 0))
+        else:
+            lbl = tk.Label(box, text="⏳ " + L("Đang gửi lệnh tới máy…", "Sending command to the machine…"),
+                           font=app.f_s, fg=DIM, bg=CARD, anchor="w", justify="left")
+            lbl.pack(fill="x"); fitwrap(lbl)
+        return box
+    t0 = parse_iso((job.get("sent") or job.get("at")) if inst else x.get("created_at")) or now_utc()
     lin = inst and vps_lin(job.get("os"))
     exp = (45 if lin else 25 if inst else 10) * 60; osu = str(job.get("os") or "").upper()
-    box = tk.Frame(parent, bg=CARD); box.pack(fill="x", padx=16, pady=(8, 0))
     cv = tk.Canvas(box, height=max(6, tk.px(8)), bg=CARD, highlightthickness=0); cv.pack(fill="x")
     lbl = tk.Label(box, text="", font=app.f_s, fg=DIM, bg=CARD, anchor="w", justify="left"); lbl.pack(fill="x", pady=(4, 0)); fitwrap(lbl)
     rep = app.btn(box, "📋 " + L("Báo admin", "Report to the admin"), lambda: VpsReportDlg(app, x), "ghost", padx=12, pady=5, font=("Segoe UI", 9, "bold"))
@@ -5211,7 +5226,8 @@ def vps_report_text(app, x):
         d = parse_iso(t)
         return mmss((now_utc() - d).total_seconds()) if d else "?"
     what = ((L("Cài lại hệ điều hành bị LỖI", "OS reinstall FAILED") + (f": {lj.get('msg')}" if lj.get("msg") else "")) if code == "warn"
-            else (L("Cài lại ", "Reinstall ") + vps_os_name(job.get("os")) + L(" — đã chạy ", " — running for ") + el(job.get("at")) + L(" chưa xong", "")) if code == "inst"
+            else (L("Máy đang tắt — lệnh cài lại chưa tới máy (đã chờ ", "Machine is off — reinstall command not received yet (waited ") + el(job.get("at")) + ")") if code == "inst" and job.get("state") == "queued" and pc.get("online") is False
+            else (L("Cài lại ", "Reinstall ") + vps_os_name(job.get("os")) + L(" — đã chạy ", " — running for ") + el(job.get("sent") or job.get("at")) + L(" chưa xong", "")) if code == "inst"
             else (L("Chờ giao máy — đã chờ ", "Waiting for a machine — ") + el(x.get("created_at"))) if code == "wait"
             else st)
     prof = getattr(app, "prof", None) or {}
