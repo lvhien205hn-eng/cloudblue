@@ -1,0 +1,269 @@
+/* Theme b15: Noel duoi dai duong (Underwater Christmas Reef) */
+
+/* Crisp ocean-aqua glow on hero window (preserves untouched .m3h-logo) */
+html.nx15 .m3h-win {
+  box-shadow:
+    0 18px 42px -12px rgba(8, 145, 178, 0.34),
+    inset 0 0 0 2px rgba(103, 232, 249, 0.6) !important;
+}
+
+/* Underwater ocean scene inside .m3h-win (z-index 1, strictly behind untouched .m3h-logo) */
+.nx15-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 85% 42% at 50% 0%, rgba(165, 243, 252, 0.44), transparent 72%),
+    linear-gradient(180deg, rgba(6, 182, 212, 0.16) 0%, rgba(14, 165, 233, 0.14) 52%, rgba(8, 145, 178, 0.32) 100%);
+}
+
+/* Soft shimmering sunlight rays filtering from the ocean surface */
+.nx15-rays {
+  position: absolute;
+  top: -12px;
+  left: -10%;
+  width: 120%;
+  height: 62%;
+  pointer-events: none;
+  z-index: 1;
+  background: repeating-linear-gradient(
+    108deg,
+    transparent 0px,
+    rgba(255, 255, 255, 0.22) 26px,
+    transparent 62px,
+    rgba(165, 243, 252, 0.18) 92px,
+    transparent 138px
+  );
+  filter: blur(4px);
+  transform-origin: top center;
+  animation: nx15-rays-sway 7.5s ease-in-out infinite;
+}
+
+/* Seabed with decorated coral Christmas trees, Santa-hat starfish & swaying seaweed */
+.nx15-seabed {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 132px;
+  pointer-events: none;
+  z-index: 2;
+}
+.nx15-kelp {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: nx15-kelp-sway var(--d, 4.4s) ease-in-out var(--dl, 0s) infinite;
+}
+.nx15-starfish {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: nx15-star-bob 3.6s ease-in-out infinite;
+}
+.nx15-bauble-glow {
+  animation: nx15-glow-pulse 2.6s ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Glossy water bubbles rising inside .m3h-win */
+.nx15-bubble {
+  position: absolute;
+  bottom: 20px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 28%, rgba(255, 255, 255, 0.98) 0%, rgba(186, 230, 253, 0.56) 44%, rgba(14, 165, 233, 0.24) 82%, rgba(255, 255, 255, 0.85) 100%);
+  border: 1.5px solid rgba(14, 165, 233, 0.55);
+  box-shadow: inset -2px -2px 4px rgba(14, 116, 144, 0.28), 0 0 6px rgba(255, 255, 255, 0.7);
+  pointer-events: none;
+  z-index: 2;
+  animation: nx15-bubble-up var(--d, 6.4s) linear var(--dl, 0s) infinite;
+}
+
+/* Underwater #shop ocean ambiance & Santa-hat fish swimming horizontally */
+.nx15-shop-ocean {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 75% 220px at 50% 0%, rgba(103, 232, 249, 0.24), transparent 74%),
+    linear-gradient(180deg, rgba(186, 230, 253, 0.16) 0%, rgba(103, 232, 249, 0.08) 55%, rgba(56, 189, 248, 0.16) 100%);
+}
+.nx15-fish {
+  position: absolute;
+  top: var(--y, 82px);
+  left: 0;
+  width: var(--w, 72px);
+  height: var(--h, 48px);
+  pointer-events: none;
+  filter: drop-shadow(0 5px 8px rgba(8, 145, 178, 0.22));
+}
+.nx15-fish-ltr {
+  animation: nx15-swim-ltr var(--d, 13s) linear var(--dl, 0s) infinite;
+}
+.nx15-fish-rtl {
+  animation: nx15-swim-rtl var(--d, 14s) linear var(--dl, 0s) infinite;
+}
+.nx15-fish svg {
+  animation: nx15-fish-bob 2.2s ease-in-out var(--bdl, 0s) infinite;
+}
+
+/* Cute Santa-hat starfish icon beside #cat-title */
+html.nx15 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 10px;
+}
+.nx15-title-star {
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(8, 145, 178, 0.25));
+  animation: nx15-star-bob 3.2s ease-in-out infinite;
+}
+
+/* Product cards: cool aqua ocean glow + rising water bubbles along edges + corner coral bauble */
+html.nx15 article.m3-row {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(165, 243, 252, 0.85),
+    0 0 0 2px rgba(6, 182, 212, 0.26),
+    0 18px 34px -16px rgba(8, 145, 178, 0.34) !important;
+}
+html.nx15 article.m3-row .thumb {
+  position: relative;
+  z-index: 5;
+}
+html.nx15 article.m3-row span.hot {
+  z-index: 6 !important;
+}
+
+/* Rising bubbles hugging the left & right borders of each product card */
+.nx15-card-bubbles {
+  position: absolute;
+  inset: -6px;
+  pointer-events: none;
+  z-index: 4;
+  overflow: visible;
+}
+.nx15-cbub {
+  position: absolute;
+  bottom: var(--by, 12%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 28%, #ffffff 0%, rgba(165, 243, 252, 0.65) 48%, rgba(6, 182, 212, 0.26) 84%, rgba(255, 255, 255, 0.9) 100%);
+  border: 1.4px solid rgba(14, 165, 233, 0.6);
+  box-shadow: 0 0 7px rgba(34, 211, 238, 0.55);
+  pointer-events: none;
+  animation: nx15-card-bub-rise var(--d, 4.8s) linear var(--dl, 0s) infinite;
+}
+
+/* Tiny festive reef-starfish charm at top-right corner of each card */
+.nx15-card-star {
+  position: absolute;
+  top: -12px;
+  right: 6px;
+  width: 40px;
+  height: 40px;
+  pointer-events: none;
+  z-index: 5;
+  filter: drop-shadow(0 4px 6px rgba(8, 145, 178, 0.28));
+  animation: nx15-star-bob 3.8s ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes nx15-rays-sway {
+  0%, 100% { transform: skewX(-6deg) translateX(-10px); opacity: 0.55; }
+  50%      { transform: skewX(6deg) translateX(12px); opacity: 0.85; }
+}
+@keyframes nx15-kelp-sway {
+  0%, 100% { transform: rotate(-6deg) skewX(-3deg); }
+  50%      { transform: rotate(7deg) skewX(4deg); }
+}
+@keyframes nx15-star-bob {
+  0%, 100% { transform: translateY(0px) rotate(-4deg); }
+  50%      { transform: translateY(-3px) rotate(4deg); }
+}
+@keyframes nx15-glow-pulse {
+  0%, 100% { opacity: 0.72; }
+  50%      { opacity: 1; }
+}
+@keyframes nx15-bubble-up {
+  0%   { transform: translate3d(0, 0, 0) scale(0.7); opacity: 0; }
+  12%  { opacity: 0.88; }
+  50%  { transform: translate3d(var(--dx, 10px), -200px, 0) scale(1); }
+  88%  { opacity: 0.82; }
+  100% { transform: translate3d(calc(var(--dx, 10px) * -0.6), -410px, 0) scale(1.1); opacity: 0; }
+}
+@keyframes nx15-card-bub-rise {
+  0%   { transform: translate3d(0, 0, 0) scale(0.7); opacity: 0; }
+  16%  { opacity: 0.9; }
+  55%  { transform: translate3d(var(--dx, 5px), -72px, 0) scale(1.02); }
+  88%  { opacity: 0.8; }
+  100% { transform: translate3d(calc(var(--dx, 5px) * -0.5), -145px, 0) scale(1.1); opacity: 0; }
+}
+@keyframes nx15-swim-ltr {
+  0%   { transform: translate3d(-90px, 0, 0); opacity: 0; }
+  7%   { opacity: 0.95; }
+  93%  { opacity: 0.95; }
+  100% { transform: translate3d(1240px, -12px, 0); opacity: 0; }
+}
+@keyframes nx15-swim-rtl {
+  0%   { transform: translate3d(1240px, 0, 0) scaleX(-1); opacity: 0; }
+  7%   { opacity: 0.95; }
+  93%  { opacity: 0.95; }
+  100% { transform: translate3d(-90px, -10px, 0) scaleX(-1); opacity: 0; }
+}
+@keyframes nx15-fish-bob {
+  0%, 100% { transform: translateY(0px) rotate(-2deg); }
+  50%      { transform: translateY(-6px) rotate(3deg); }
+}
+
+@media (max-width: 600px) {
+  .nx15-seabed {
+    height: 66px;
+  }
+  .nx15-bubble.nx15-mob-hide,
+  .nx15-fish.nx15-mob-hide,
+  .nx15-cbub.nx15-mob-hide {
+    display: none;
+  }
+  .nx15-fish {
+    width: 52px;
+    height: 36px;
+  }
+  .nx15-fish.nx15-fm1 { top: 196px !important; }
+  .nx15-fish.nx15-fm2 { top: 232px !important; }
+  .nx15-fish-ltr {
+    animation: nx15-swim-mob-ltr var(--d, 9.5s) linear var(--dl, 0s) infinite;
+  }
+  .nx15-fish-rtl {
+    animation: nx15-swim-mob-rtl var(--d, 10.5s) linear var(--dl, 0s) infinite;
+  }
+  .nx15-card-star {
+    width: 32px;
+    height: 32px;
+    top: -10px;
+    right: 4px;
+  }
+  .nx15-title-star {
+    width: 32px;
+    height: 32px;
+  }
+  @keyframes nx15-bubble-up {
+    0%   { transform: translate3d(0, 0, 0) scale(0.7); opacity: 0; }
+    15%  { opacity: 0.85; }
+    100% { transform: translate3d(var(--dx, 6px), -210px, 0) scale(1.05); opacity: 0; }
+  }
+  @keyframes nx15-swim-mob-ltr {
+    0%   { transform: translate3d(-65px, 0, 0); opacity: 0; }
+    10%  { opacity: 0.95; }
+    90%  { opacity: 0.95; }
+    100% { transform: translate3d(420px, -8px, 0); opacity: 0; }
+  }
+  @keyframes nx15-swim-mob-rtl {
+    0%   { transform: translate3d(420px, 0, 0) scaleX(-1); opacity: 0; }
+    10%  { opacity: 0.95; }
+    90%  { opacity: 0.95; }
+    100% { transform: translate3d(-65px, -8px, 0) scaleX(-1); opacity: 0; }
+  }
+}

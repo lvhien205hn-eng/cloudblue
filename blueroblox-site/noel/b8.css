@@ -1,0 +1,174 @@
+/* Theme b8: Nha banh gung (Gingerbread House) */
+
+/* Hero window warm gingerbread sky & candy-drop arena (behind untouched .m3h-logo) */
+.nx8-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background: radial-gradient(ellipse 85% 65% at 50% 0%, rgba(255, 224, 184, 0.34), transparent 70%);
+}
+.nx8-roof {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 52px;
+  pointer-events: none;
+  z-index: 2;
+}
+.nx8-candy {
+  position: absolute;
+  top: -26px;
+  pointer-events: none;
+  z-index: 1;
+  animation: nx8-candy-fall var(--d, 6.8s) linear var(--dl, 0s) infinite;
+}
+
+/* Cookie border & glossy icing drips on every product card (preserves ::before balloon & ::after ropes) */
+html.nx8 article.m3-row {
+  box-shadow:
+    0 0 0 2px #f6d5a8,
+    0 14px 28px -14px rgba(122, 58, 18, 0.42) !important;
+}
+html.nx8 article.m3-row .thumb {
+  position: relative;
+  z-index: 5;
+}
+html.nx8 article.m3-row span.hot {
+  z-index: 6 !important;
+}
+.nx8-cookie-rim {
+  position: absolute;
+  inset: -3px;
+  border-radius: 26px;
+  border: 4px solid #a85a24;
+  box-shadow: inset 0 0 0 2px #d98c4a;
+  pointer-events: none;
+  z-index: 1;
+}
+.nx8-icing {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  right: -3px;
+  height: 38px;
+  pointer-events: none;
+  z-index: 2;
+  overflow: visible;
+}
+.nx8-dots {
+  position: absolute;
+  inset: -4px;
+  pointer-events: none;
+  z-index: 3;
+}
+.nx8-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid #fffdf8;
+  box-shadow: 0 1px 3px rgba(90, 38, 10, 0.35), inset 1.5px 1.5px 2px rgba(255, 255, 255, 0.65);
+  pointer-events: none;
+  animation: nx8-gumdrop-glow 3.4s ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Gingerbread person waving beside #cat-title */
+html.nx8 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 10px;
+  overflow: visible;
+}
+.nx8-ginger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 52px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 6px rgba(114, 52, 16, 0.25));
+  animation: nx8-bob 2.8s ease-in-out infinite;
+}
+.nx8-ginger .nx8-arm {
+  transform-origin: 41px 28px;
+  animation: nx8-wave 1.15s ease-in-out infinite;
+}
+
+/* Subtle festive cookie awning along #shop top edge */
+.nx8-shop-trim {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 26px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.92;
+}
+
+/* Small corner gingerbread friend in hero bottom-left of .m3h-win */
+.nx8-win-house {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 76px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+@keyframes nx8-candy-fall {
+  0%   { transform: translate3d(0, -24px, 0) rotate(0deg); opacity: 0; }
+  10%  { opacity: 0.95; }
+  88%  { opacity: 0.95; }
+  100% { transform: translate3d(var(--dx, 18px), 470px, 0) rotate(var(--rot, 240deg)); opacity: 0; }
+}
+@keyframes nx8-wave {
+  0%, 100% { transform: rotate(-16deg); }
+  50%      { transform: rotate(28deg); }
+}
+@keyframes nx8-bob {
+  0%, 100% { transform: translateY(0px); }
+  50%      { transform: translateY(-3px); }
+}
+@keyframes nx8-gumdrop-glow {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.16); }
+}
+
+@media (max-width: 600px) {
+  .nx8-roof {
+    height: 30px;
+  }
+  .nx8-win-house {
+    height: 42px;
+  }
+  .nx8-candy.nx8-mob-hide {
+    display: none;
+  }
+  .nx8-ginger {
+    width: 38px;
+    height: 42px;
+  }
+  .nx8-icing {
+    height: 26px;
+  }
+  .nx8-cookie-rim {
+    border-radius: 22px;
+    border-width: 3.5px;
+  }
+  .nx8-dot {
+    width: 8px;
+    height: 8px;
+  }
+  @keyframes nx8-candy-fall {
+    0%   { transform: translate3d(0, -20px, 0) rotate(0deg); opacity: 0; }
+    10%  { opacity: 0.95; }
+    88%  { opacity: 0.95; }
+    100% { transform: translate3d(var(--dx, 12px), 240px, 0) rotate(var(--rot, 200deg)); opacity: 0; }
+  }
+}
