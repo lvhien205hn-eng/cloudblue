@@ -84,7 +84,18 @@ ck("stopStream gọi macro.stopAll(true) (im lặng)", "macro.stopAll(true)" in 
 switch_code = go_fn + "\n" + do_go_fn + "\n" + sw_step + "\n" + sw_pick
 ck('TUYỆT ĐỐI không gửi "stop" trong toàn bộ đường chuyển máy', '"stop"' not in switch_code)
 
-print("5. Danh sách máy (ĐT + VPS) và cân bằng ngoặc cơ bản")
+print("5. Nhãn tên máy kế tiếp (3.21b) — VLabel, swrSync, xoay -90°, SwrTouch")
+swr_sync = extract_method(ctrl, "private void swrSync()")
+ck("ControlActivity có lớp tĩnh class VLabel extends View", "class VLabel extends View" in ctrl)
+ck("có import android.text.TextPaint và android.text.TextUtils",
+   "import android.text.TextPaint;" in ctrl and "import android.text.TextUtils;" in ctrl)
+ck("VLabel dùng canvas.rotate(-90 và TextUtils.ellipsize",
+   ("canvas.rotate(-90" in ctrl or "rotate(-90f" in ctrl) and "TextUtils.ellipsize(" in ctrl)
+ck("swrSync có swrNx.setText( để cập nhật/xoá tên máy kế tiếp", "swrNx.setText(" in swr_sync, swr_sync)
+ck("SwrTouch bật/tắt sáng nhãn swrNx.setHot(true/false)",
+   "swrNx.setHot(true)" in swr_touch and "swrNx.setHot(false)" in swr_touch)
+
+print("6. Danh sách máy (ĐT + VPS) và cân bằng ngoặc cơ bản")
 swr_ref = extract_method(ctrl, "private void swrRefresh(")
 ck("ĐT dùng Api.phones() lọc active + !MainActivity.locked(p); PC dùng pc_my_vps",
    "Api.phones()" in swr_ref and "MainActivity.locked(p)" in swr_ref and '"pc_my_vps"' in swr_ref)

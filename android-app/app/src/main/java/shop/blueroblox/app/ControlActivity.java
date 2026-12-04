@@ -29,7 +29,10 @@ import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.TextPaint;
+import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyEvent;
@@ -128,6 +131,7 @@ public class ControlActivity extends Activity {
     private final List<JSONObject> swrList = new ArrayList<>();
     private LinearLayout swr, swrCard;
     private TextView swrBtn, swrCnt, swrPill, swrCardTitle, swrCardSub;
+    private VLabel swrNx;
     private final Rect swrExcl = new Rect();
 
     @Override
@@ -319,6 +323,10 @@ public class ControlActivity extends Activity {
         LinearLayout.LayoutParams cntLp = new LinearLayout.LayoutParams(-1, -2);
         cntLp.topMargin = Ui.dp(6);
         swr.addView(swrCnt, cntLp);
+        swrNx = new VLabel(this);
+        LinearLayout.LayoutParams nxLp = new LinearLayout.LayoutParams(-2, -2);
+        nxLp.topMargin = Ui.dp(6);
+        swr.addView(swrNx, nxLp);
         swr.setVisibility(View.GONE);
         swr.setOnTouchListener(new SwrTouch());
         stage.addView(swr, new FrameLayout.LayoutParams(Ui.dp(SWR_W_DP), FrameLayout.LayoutParams.MATCH_PARENT, Gravity.START | Gravity.FILL_VERTICAL));
@@ -1376,11 +1384,22 @@ public class ControlActivity extends Activity {
             screen.setLayoutParams(lp);
             screen.requestLayout();
         }
-        if (show && swrCnt != null) {
+        if (show) {
             int idx = swrCurIdx();
-            swrCnt.setText((idx >= 0 ? idx + 1 : 1) + "/" + swrList.size());
-        } else if (!show && swrCard != null) {
-            swrCard.setVisibility(View.GONE);
+            if (swrCnt != null) swrCnt.setText((idx >= 0 ? idx + 1 : 1) + "/" + swrList.size());
+            if (swrNx != null) {
+                int nxt = swrWrapIdx(idx >= 0 ? idx : 0, 1, swrList.size());
+                String nm = nxt >= 0 ? swrList.get(nxt).optString("name", pc ? "VPS GPU" : Ui.L("Máy", "Phone")) : "";
+                swrNx.setText(nm.isEmpty() ? "" : "▲ " + nm);
+                swrNx.setVisibility(nm.isEmpty() ? View.GONE : View.VISIBLE);
+            }
+        } else {
+            if (swrNx != null) {
+                swrNx.setText("");
+                swrNx.setHot(false);
+                swrNx.setVisibility(View.GONE);
+            }
+            if (swrCard != null) swrCard.setVisibility(View.GONE);
         }
     }
 
@@ -1557,6 +1576,7 @@ public class ControlActivity extends Activity {
                 case MotionEvent.ACTION_DOWN:
                     downX = e.getRawX(); downY = e.getRawY(); lastDy = 0f;
                     downT = SystemClock.uptimeMillis(); moved = false;
+                    if (swrNx != null) swrNx.setHot(true);
                     if (screen != null) screen.animate().cancel();
                     return true;
                 case MotionEvent.ACTION_MOVE: {
@@ -1584,6 +1604,7 @@ public class ControlActivity extends Activity {
                 case MotionEvent.ACTION_CANCEL: {
                     long dt = Math.max(1L, SystemClock.uptimeMillis() - downT);
                     float dyDp = lastDy / dens;
+                    if (swrNx != null) swrNx.setHot(false);
                     if (swrCard != null) swrCard.setVisibility(View.GONE);
                     if (act == MotionEvent.ACTION_CANCEL) { swrSnapBack(); return true; }
                     if (!moved && Math.abs(dyDp) < 8f && dt < 250L) {
@@ -1602,6 +1623,76 @@ public class ControlActivity extends Activity {
                 default:
                     return true;
             }
+        }
+    }
+
+    /** Nhãn chữ dọc đọc từ dưới lên (xoay -90°) trên dải vuốt: hiện tên máy kế tiếp, tự cắt dấu "…". */
+    static final class VLabel extends View {
+        private final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private String text = "";
+        private boolean hot = false;
+
+        VLabel(Context c) {
+            super(c);
+            paint.setColor(Ui.MUTED);
+            paint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, Ui.sp(10f), c.getResources().getDisplayMetrics()));
+            paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        }
+
+        void setText(String s) {
+            String v = s == null ? "" : s;
+            if (v.equals(text)) return;
+            text = v;
+            requestLayout();
+            invalidate();
+        }
+
+        void setHot(boolean on) {
+            if (hot == on) return;
+            hot = on;
+            paint.setColor(on ? Color.WHITE : Ui.MUTED);
+            invalidate();
+        }
+
+        @Override protected void onMeasure(int wSpec, int hSpec) {
+            if (text.isEmpty()) {
+                setMeasuredDimension(0, 0);
+                return;
+            }
+            Paint.FontMetrics fm = paint.getFontMetrics();
+            int w = (int) Math.ceil(fm.descent - fm.ascent) + Ui.dp(2);
+            int wantH = (int) Math.ceil(paint.measureText(text)) + Ui.dp(4);
+            int hMode = MeasureSpec.getMode(hSpec);
+            int hSize = MeasureSpec.getSize(hSpec);
+            int avail = (hMode != MeasureSpec.UNSPECIFIED && hSize > 0) ? hSize
+                    : (getParent() instanceof View && ((View) getParent()).getHeight() > 0 ? ((View) getParent()).getHeight() : 0);
+            int maxH = avail > 0 ? Math.max(Ui.dp(24), Math.round(avail * 0.45f)) : Ui.dp(200);
+            int h = Math.min(wantH, maxH);
+            if (hMode == MeasureSpec.AT_MOST && hSize > 0) h = Math.min(h, hSize);
+            else if (hMode == MeasureSpec.EXACTLY) h = hSize;
+            int wMode = MeasureSpec.getMode(wSpec);
+            int wSize = MeasureSpec.getSize(wSpec);
+            if (wMode == MeasureSpec.AT_MOST && wSize > 0) w = Math.min(w, wSize);
+            else if (wMode == MeasureSpec.EXACTLY) w = wSize;
+            setMeasuredDimension(Math.max(0, w), Math.max(0, h));
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            if (text.isEmpty()) return;
+            int w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float pad = Ui.dp(2);
+            float avail = Math.max(0f, h - Ui.dp(4));
+            if (avail <= 0f) return;
+            CharSequence shown = TextUtils.ellipsize(text, paint, avail, TextUtils.TruncateAt.END);
+            if (shown == null || shown.length() == 0) return;
+            Paint.FontMetrics fm = paint.getFontMetrics();
+            float baseline = w / 2f - (fm.ascent + fm.descent) / 2f;
+            canvas.save();
+            canvas.translate(0f, h);
+            canvas.rotate(-90f);
+            canvas.drawText(shown, 0, shown.length(), pad, baseline, paint);
+            canvas.restore();
         }
     }
 

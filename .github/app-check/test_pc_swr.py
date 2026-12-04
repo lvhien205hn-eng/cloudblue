@@ -69,6 +69,11 @@ off_big = B.swr_drag_offset(-9999, 800)
 off_pos = B.swr_drag_offset(9999, 800)
 ck("lực cản giữ dấu và không vượt 40% chiều cao khung hình",
    off_big < 0 and abs(off_big) <= 800 * 0.4 and off_pos > 0 and abs(off_pos) <= 800 * 0.4, (off_big, off_pos))
+three = [{"id": P1, "name": "May 1"}, {"id": P2, "name": "May 2"}, {"id": P3, "name": "May 3"}]
+ck("swr_next_name: [] → '' · 1 máy → '' · thiếu name → ''",
+   B.swr_next_name([], 0) == "" and B.swr_next_name(three[:1], 0) == "" and B.swr_next_name([{"id": P1}, {"id": P2}], 0) == "")
+ck("swr_next_name: 3 máy, cur=0 → May 2, cur=2 → May 1, cur=-1 → May 2",
+   (B.swr_next_name(three, 0), B.swr_next_name(three, 2), B.swr_next_name(three, -1)) == ("May 2", "May 1", "May 2"))
 
 print("2. _video_rect chừa đúng 28px bên trái khi dải bật, 0px khi tắt / máy thật / < 2 máy")
 v = B.Viewer(P1, None, pc=False)
@@ -214,13 +219,22 @@ class _Rend:
     def get_height(self): return 14
     def get_rect(self, **kw): return (0, 0, 40, 14)
 class _Font:
-    def render(self, *a, **kw): return _Rend()
+    def __init__(self): self.rendered = []
+    def render(self, txt, *a, **kw):
+        self.rendered.append(str(txt))
+        return _Rend()
     def size(self, s): return (len(str(s)) * 7, 14)
     def get_height(self): return 14
 class _Surf:
     def blit(self, *a, **kw): pass
     def fill(self, *a, **kw): pass
-pgd = types.SimpleNamespace(draw=_Draw(), SRCALPHA=65536, Surface=lambda *a, **kw: _Surf())
+rot_angles = []
+pgd = types.SimpleNamespace(
+    draw=_Draw(),
+    SRCALPHA=65536,
+    Surface=lambda *a, **kw: _Surf(),
+    transform=types.SimpleNamespace(rotate=lambda surf, ang: (rot_angles.append(ang), surf)[1]),
+)
 v.font = _Font(); v.font_s = _Font(); v.font_b = _Font()
 v.swr_drag = {"x0": 10, "y0": 300, "t0": 0.0, "dy": -70.0, "moved": True}
 v.swr_pick = True
@@ -230,6 +244,21 @@ try:
 except Exception as ex:
     draw_err = repr(ex)
 ck("_draw_swr vẽ dải + thẻ kéo + bảng chọn + hộp xác nhận không lỗi", draw_err is None and pgd.draw.n > 10 and len(v.swr_pick_rects) == 3, (draw_err, pgd.draw.n))
+# Tên máy kế tiếp rất dài (200 ký tự) phải được cắt kèm "…" và xoay 90° không lỗi
+v.swr_drag = None; v.swr_pick = False; v.swr_confirm = None
+v.pid = P1
+long_name = "Phuoc_" + ("X" * 194)
+v.swr_list = [{"id": P1, "name": "M1", "until": ""}, {"id": P2, "name": long_name, "until": ""}]
+v.font_s.rendered.clear(); rot_angles.clear()
+try:
+    v._draw_swr(pgd, _Surf(), 500, 800); long_err = None
+except Exception as ex:
+    long_err = repr(ex)
+nx_rendered = [t for t in v.font_s.rendered if t.startswith("▲ ")]
+ck("_draw_swr với tên máy kế tiếp 200 ký tự: không lỗi, cắt '…' <= 45% H, xoay 90°",
+   long_err is None and len(nx_rendered) == 1 and nx_rendered[0].endswith("…")
+   and v.font_s.size(nx_rendered[0])[0] <= int(0.45 * 800) and 90 in rot_angles,
+   (long_err, nx_rendered, rot_angles))
 for vi in ["Dải máy", "Chuyển nhanh máy", "Thả tay để chuyển máy", "Kéo thêm để chuyển máy",
            "Đã bật dải vuốt chuyển máy (hiện khi có ≥ 2 máy chạy).", "Đã tắt dải vuốt chuyển máy.",
            "Đang mở Phone 2…", "Chuyển máy sẽ dừng ghi thao tác. Vẫn chuyển?"]:

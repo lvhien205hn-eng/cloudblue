@@ -620,6 +620,19 @@ def swr_wrap_idx(cur, delta, total):
     return ((cur + delta) % total + total) % total
 
 
+def swr_next_name(lst, cur) -> str:
+    """Tên máy kế tiếp trên dải vuốt (vuốt LÊN = idx + 1, quay vòng); rỗng khi dưới 2 máy."""
+    if not lst or len(lst) < 2:
+        return ""
+    nxt = swr_wrap_idx(cur if isinstance(cur, int) and cur >= 0 else 0, 1, len(lst))
+    if nxt < 0 or nxt >= len(lst):
+        return ""
+    item = lst[nxt]
+    if not isinstance(item, dict):
+        return ""
+    return str(item.get("name") or "")
+
+
 def swr_should_switch(dy, dt_ms):
     """Ngưỡng chuyển máy: quãng >= 56px, hoặc >= 24px kèm vận tốc >= 0,5 px/ms. Vuốt lên (dy < 0) = +1, xuống = -1."""
     dist = abs(float(dy))
@@ -1418,7 +1431,9 @@ class Viewer:
         W, H = self._size()
         with self.lock: arr = self.frame
         surf_v = pygame.image.frombuffer(arr if arr.flags["C_CONTIGUOUS"] else arr.tobytes(), (arr.shape[1], arr.shape[0]), "RGB") if arr is not None else None
-        swr_key = (self._sw(), len(self.swr_list), self._swr_cur_idx(),
+        cur_swr = self._swr_cur_idx()
+        swr_key = (self._sw(), len(self.swr_list), cur_swr, swr_next_name(self.swr_list, cur_swr),
+                   self.swr_drag is not None,
                    bool(self.swr_drag and self.swr_drag.get("moved")),
                    int(round(self.swr_drag["dy"] / 4)) if (self.swr_drag and self.swr_drag.get("moved")) else 0,
                    self.swr_pick, bool(self.swr_confirm), self.swr_on)
@@ -1604,6 +1619,23 @@ class Viewer:
             idx = self._swr_cur_idx()
             cnt = self.font_s.render(f"{idx + 1 if idx >= 0 else 1}/{len(self.swr_list)}", True, C_TXT if hot else C_DIM)
             s.blit(cnt, cnt.get_rect(center=(cx, cy + 20)))
+            nx = swr_next_name(self.swr_list, idx)
+            if nx:
+                lbl = "▲ " + nx
+                max_len = min(int(0.45 * H), max(0, H - (cy + 34)))
+                if max_len > 0:
+                    if self.font_s.size(lbl)[0] > max_len:
+                        lo, hi = 0, len(lbl)
+                        while lo < hi:
+                            mid = (lo + hi + 1) // 2
+                            if self.font_s.size(lbl[:mid] + "…")[0] <= max_len:
+                                lo = mid
+                            else:
+                                hi = mid - 1
+                        lbl = (lbl[:lo] + "…") if lo > 0 else "…"
+                    nsurf = self.font_s.render(lbl, True, C_TXT if hot else C_DIM)
+                    rot = pygame.transform.rotate(nsurf, 90)
+                    s.blit(rot, rot.get_rect(midtop=(cx, cy + 32)))
         aw = max(1, W - self._bw() - sw)
         if self.swr_drag and self.swr_drag.get("moved") and len(self.swr_list) >= 2:
             dy = self.swr_drag["dy"]
