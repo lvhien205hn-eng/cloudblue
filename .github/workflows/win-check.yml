@@ -71,7 +71,7 @@ jobs:
         run: python3 .github/win-check/test_0312m.py
       - name: 03/12n — nhắc máy PC cho thuê đổi về đường mạng nhà (pcrelay)
         run: python3 .github/win-check/test_0312n.py
-      - name: 04/12a — app chặn chụp màn không còn đen (logic bluestream, .github/sec-check/test_seclogic.py)
+      - name: 04/12a+b — app chặn chụp màn không còn đen (cả Android 15) (logic bluestream, .github/sec-check/test_seclogic.py)
         run: python3 .github/sec-check/test_seclogic.py
 
   emu:

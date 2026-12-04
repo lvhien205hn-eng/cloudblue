@@ -282,7 +282,7 @@ ck("không đọc được từng nhóm → cách cũ (GetSystemTimes), lỗi �
 fw.ex_ok = True
 ck("phonectl PCTL_SUB 28/11h", 'PCTL_SUB = "03/12m"' in PCS)
 ck("sua-tat-ca VER 28/11h + tải cloudphoned / phonectl 28/11h + chờ dòng khởi động 28/11h",
-   re.search(r'^VER = "04/12a"$', SUA, re.M) and '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12m", "cloudphoned")' in SUA
+   re.search(r'^VER = "04/12b"$', SUA, re.M) and '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12m", "cloudphoned")' in SUA
    and '("windows/phonectl.py", "phonectl.py", \'PCTL_SUB = "03/12m"\', None)' in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 03/12m"' in SUA)
 
 print(f"\n{OK[0]}/{OK[1]} đạt")
