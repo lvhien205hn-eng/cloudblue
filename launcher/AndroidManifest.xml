@@ -27,8 +27,11 @@
         android:hardwareAccelerated="true"
         android:supportsRtl="true">
 
+        <!-- 04/12e · directBootAware: màn hình chính PHẢI mở được lúc máy đang khởi động (người dùng chưa mở khoá) — không thì Android 15 (MuMu)
+             chọn nó rồi từ chối mở ("not encryption aware") → không bao giờ khởi động xong, màn đen. Lúc đó Home chỉ hiện màn chờ (xem lockedScreen). -->
         <activity
             android:name=".Home"
+            android:directBootAware="true"
             android:exported="true"
             android:label="CloudBlue"
             android:theme="@android:style/Theme.DeviceDefault.Wallpaper.NoTitleBar"

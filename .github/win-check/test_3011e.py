@@ -284,11 +284,11 @@ print("4. dấu bản khớp · bảng CloudBlue · thẻ máy chủ trên web")
 src = {"cloudphoned.py": CPD, "windows/bluestream.py": BSS, "cpapi.py": CPA, "windows/panel.py": PAN, "windows/vnrelay.py": rd("windows", "vnrelay.py"),
        "windows/pcrelay.py": rd("windows", "pcrelay.py"), "windows/phonectl.py": rd("windows", "phonectl.py"), "windows/vpsrelay.py": rd("windows", "vpsrelay.py"), "windows/maythat.py": rd("windows", "maythat.py")}
 miss = [(gp, mark) for gp, local, mark, svc in sua.FILES if mark not in src.get(gp, "")]
-ck("sua-tat-ca 30/11e: MỌI dấu bản trong FILES đều có trong file trên GitHub (không còn dấu cũ làm lượt cập nhật báo 'GitHub chưa có bản mới')", sua.VER == "04/12c" and not miss, miss)
+ck("sua-tat-ca 30/11e: MỌI dấu bản trong FILES đều có trong file trên GitHub (không còn dấu cũ làm lượt cập nhật báo 'GitHub chưa có bản mới')", sua.VER == "04/12e" and not miss, miss)
 ck("  … đủ file: cloudphoned 30/11e · bluestream 30/11e · vnrelay 30/11a · pcrelay · panel 30/11e · phonectl 28/11h · cpapi 30/11e",
    [(gp, mark) for gp, local, mark, svc in sua.FILES] == [("cloudphoned.py", "cloudphoned bản 03/12m"), ("windows/bluestream.py", 'BS_SUB = "04/12b"'),
                                                           ("windows/vnrelay.py", 'VNRELAY_VER = "03/12m"'), ("windows/pcrelay.py", 'PCRELAY_VER = "03/12n"'),
-                                                          ("windows/panel.py", 'PANEL_SUB = "30/11e"'), ("windows/phonectl.py", 'PCTL_SUB = "04/12c"'), ("cpapi.py", "cpapi bản 04/12c"),
+                                                          ("windows/panel.py", 'PANEL_SUB = "30/11e"'), ("windows/phonectl.py", 'PCTL_SUB = "04/12e"'), ("cpapi.py", "cpapi bản 04/12c"),
                                                           ("windows/vpsrelay.py", 'VPSRELAY_VER = "03/12l"'), ("windows/maythat.py", 'MAYTHAT_VER = "03/12l"')], sua.FILES)
 ck("  … dòng khởi động chờ sau khi bật lại có thật trong từng dịch vụ", sua.MARK_RUN["cloudphoned"] in CPD and 'log("' + sua.MARK_RUN["bluestream"] in BSS
    and sua.MARK_RUN["cpapi"] + " chạy ở" in CPA and 'CPAPI_VER = "04/12c"' in CPA)

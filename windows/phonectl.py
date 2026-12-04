@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120401 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120410 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -989,7 +989,7 @@ def _stop_marks(iv):
 # `phonectl quyen` xem quyền từng máy · `phonectl quyen --sua` (Admin) khởi động lại đúng các máy đang chạy sai quyền. Tắt: PRIV_GUARD=0
 PRIV_GUARD = str(CONF.get("PRIV_GUARD", "1")).strip() != "0"
 PRIV_VER = "17/11e2"          # 17/11e2: chỉ chặn khi người gõ lệnh · thấy cả MuMuVMMSVC · --sua tắt êm cùng lúc, bật theo lượt, kiểm lại
-PCTL_SUB = "04/12c"           # 04/12c: Cửa hàng Play hết bị cấm chạy nền (cấm làm Play văng / tải treo — PLAY_FREE_SH; máy đang bị cấm tự trả lại qua perms 5 phút / lần) · 03/12m: sổ khởi động lại (logs/restarts.jsonl — máy nào bị tắt-bật lại, lệnh nào, lúc nào → thẻ máy chủ trên web admin) · 03/12l: chỉ đổi dấu bản (cùng lượt với maythat.py — kiểm / chuẩn bị máy thật) · 03/12k: chỉ đổi dấu bản (cùng lượt với cpapi 03/12k — thay VPS trung chuyển bằng SSH) · 03/12j: Android 15 — nhận ổ chung theo tên / điểm gắn (mọi kiểu ổ), ẩn mục trong Files bằng root, báo lý do · 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
+PCTL_SUB = "04/12e"           # 04/12e: máy Android 15 KẸT KHỞI ĐỘNG vì CloudBlue Home bản cũ (màn đen, khởi động lại vẫn kẹt) → lượt canh launcher tự trả màn hình chính gốc + khởi động lại Android; chưa có bản mới thì không đặt lại (home_heal) · 04/12c: Cửa hàng Play hết bị cấm chạy nền (cấm làm Play văng / tải treo — PLAY_FREE_SH; máy đang bị cấm tự trả lại qua perms 5 phút / lần) · 03/12m: sổ khởi động lại (logs/restarts.jsonl — máy nào bị tắt-bật lại, lệnh nào, lúc nào → thẻ máy chủ trên web admin) · 03/12l: chỉ đổi dấu bản (cùng lượt với maythat.py — kiểm / chuẩn bị máy thật) · 03/12k: chỉ đổi dấu bản (cùng lượt với cpapi 03/12k — thay VPS trung chuyển bằng SSH) · 03/12j: Android 15 — nhận ổ chung theo tên / điểm gắn (mọi kiểu ổ), ẩn mục trong Files bằng root, báo lý do · 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
                               # 17/11e3: danh sách máy không bao giờ bị ghi đè khi đọc lỗi · đặt lại tên máy bị mất tên · quyen không đếm trùng
                               # 17/11e4: kiểm / sửa lẫn quyền chỉ trên máy chủ MuMu (LDPlayer / MEmu không có lỗi này → không đụng máy)
                               # 17/11f: máy chủ bật lại → bật máy khách SONG SONG, máy có khách đang chờ lên trước, máy treo lúc bật tự bật lại ·
@@ -3026,6 +3026,7 @@ def set_launcher(name, port, force=False, quiet=False, st=None):
     if not fp:
         if not quiet: print(f"   ⚠ {name}: máy chủ chưa có cblauncher.apk hợp lệ (phonectl launcher để tải)", flush=True)
         return None
+    if not force and heal_hold(name, ver): return False     # 04/12e: máy vừa kẹt khởi động với ĐÚNG bản này → giữ màn hình chính gốc tới khi có bản mới
     s_ = f"127.0.0.1:{port}"
     mark, have, cur = st or _lch_state(s_)
     did = ""
@@ -3060,21 +3061,99 @@ def set_launcher(name, port, force=False, quiet=False, st=None):
     return bool(did)
 
 
+def _home_old(s_):
+    """Màn hình chính gốc để trả lại: dấu .cb_home_old (set_launcher ghi lúc đổi), không có thì màn hình chính khác đầu tiên của máy. "" = không thấy."""
+    old = (adb("-s", s_, "shell", "cat /data/local/tmp/.cb_home_old 2>/dev/null", timeout=15).stdout or "").strip()
+    if not _CMP_RX.fullmatch(old) or old.startswith(LCH_PKG):
+        ls = (adb("-s", s_, "shell", "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null", timeout=20).stdout or "")
+        old = next((x.strip() for x in ls.splitlines() if _CMP_RX.fullmatch(x.strip()) and not x.strip().startswith((LCH_PKG, "android/", "com.android.settings"))), "")
+    return old
+
+
 def unset_launcher(name, port, quiet=False):
     """Trả màn hình chính gốc của giả lập + gỡ CloudBlue Home. False = máy không có app (không đụng gì)."""
     s_ = f"127.0.0.1:{port}"
     mark, have, cur = _lch_state(s_)
     if not have and not mark: return False
-    old = (adb("-s", s_, "shell", "cat /data/local/tmp/.cb_home_old 2>/dev/null", timeout=15).stdout or "").strip()
-    if not _CMP_RX.fullmatch(old) or old.startswith(LCH_PKG):
-        ls = (adb("-s", s_, "shell", "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null", timeout=20).stdout or "")
-        old = next((x.strip() for x in ls.splitlines() if _CMP_RX.fullmatch(x.strip()) and not x.strip().startswith((LCH_PKG, "android/", "com.android.settings"))), "")
+    old = _home_old(s_)
     if old: adb("-s", s_, "shell", f"cmd package set-home-activity {old} 2>&1", timeout=30)
     brand_unhide(s_)
     adb("-s", s_, "uninstall", LCH_PKG, timeout=60)
     adb("-s", s_, "shell", "rm -f /data/local/tmp/.cb_home /data/local/tmp/.cb_home_old", timeout=15)
     _HOME_CACHE.pop(port, None)
     print(f"   {name}: đã gỡ CloudBlue Home" + (f", màn hình chính về {old.split('/')[0]}" if old else ""), flush=True)
+    return True
+
+
+# ---------- 04/12e: 🩹 MÁY KẸT KHỞI ĐỘNG VÌ CLOUDBLUE HOME BẢN CŨ (Android 15 MuMu — màn đen, chỉ có thanh trạng thái) ----------
+#   CloudBlue Home tới bản 1.16 không "directBootAware". Android 15 của MuMu chọn màn hình chính lúc người dùng CHƯA mở khoá (đang khởi động)
+#   rồi từ chối mở nó ("Package vn.cloudblue.launcher is not encryption aware") → không màn hình chính nào chạy → Android không bao giờ khởi
+#   động xong (sys.boot_completed rỗng mãi, người dùng 0 kẹt BOOTING); khách bấm khởi động lại vẫn kẹt (2/3 lần bật). Bản 1.17 sửa ở app.
+#   Máy ĐANG kẹt: lượt canh ~2 phút ("launcher --all --guard") thấy Android chạy > HEAL_S giây mà chưa xong + màn hình chính là CloudBlue Home
+#   bản cũ → trả màn hình chính gốc → khởi động lại Android (lên bình thường). Lên xong lượt canh cài bản mới rồi mới đặt lại; máy chủ còn đúng
+#   bản cũ thì KHÔNG đặt lại cho máy đó (khỏi kẹt lần bật sau). Mỗi máy tối đa 1 lần / HEAL_GAP giây; lệnh khác đang tắt / bật máy → không chen.
+HEAL_S = max(240, BOOT_WAIT + 30); HEAL_GAP = 1200; HEAL_F = os.path.join(HOME, "redroid", "home_heal.json")
+
+
+def _heal_load():
+    try:
+        with open(HEAL_F, encoding="utf-8") as h: d = json.load(h)
+        return d if isinstance(d, dict) else {}
+    except Exception: return {}
+
+
+def _heal_put(name, ver):
+    try:
+        d = _heal_load(); d[name] = {"t": int(time.time()), "ver": ver}
+        os.makedirs(os.path.dirname(HEAL_F), exist_ok=True); tmp = HEAL_F + ".%d.tmp" % os.getpid()
+        with open(tmp, "w", encoding="utf-8") as h: json.dump(d, h)
+        os.replace(tmp, HEAL_F)
+    except OSError: pass
+
+
+def heal_hold(name, ver):
+    """True = máy này vừa được cứu khỏi kẹt khởi động với ĐÚNG bản CloudBlue Home đang có trên máy chủ → chưa đặt lại (chờ bản mới)."""
+    r = _heal_load().get(name)
+    return bool(ver) and isinstance(r, dict) and r.get("ver") == ver
+
+
+def heal_need(kv, wait=None):
+    """Hàm thuần: kết quả lệnh kiểm (B = sys.boot_completed · U = số giây Android đã chạy · H = chủ màn hình chính · D = số dòng DIRECT_BOOT_AWARE
+       của CloudBlue Home · S = trạng thái người dùng 0) → có phải máy kẹt khởi động vì CloudBlue Home bản cũ không."""
+    wait = HEAL_S if wait is None else wait
+    u = str(kv.get("U", "")).strip()
+    return (str(kv.get("B", "")).strip() != "1" and u.isdigit() and int(u) >= wait and LCH_PKG + "/" in str(kv.get("H", ""))
+            and str(kv.get("D", "")).strip() in ("", "0") and "RUNNING_UNLOCKED" not in str(kv.get("S", "")))
+
+
+def home_heal(name, port, p=None):
+    """Máy kẹt khởi động vì CloudBlue Home bản cũ → trả màn hình chính gốc + khởi động lại Android. True = vừa cứu (không chờ máy lên)."""
+    r0 = _heal_load().get(name)
+    if isinstance(r0, dict) and time.time() - (r0.get("t") or 0) < HEAL_GAP: return False
+    if p is not None:
+        i = IDX(p)
+        if i is not None and _op_busy(i): return False
+    s_ = f"127.0.0.1:{port}"
+    adb_connect(port)
+    o = adb("-s", s_, "shell", "echo B=$(getprop sys.boot_completed); echo U=$(cut -d. -f1 /proc/uptime 2>/dev/null); "
+            "echo H=$(cmd role get-role-holders --user 0 android.app.role.HOME 2>/dev/null; "
+            "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -1); "
+            f"echo D=$(dumpsys package {LCH_PKG} 2>/dev/null | grep -c DIRECT_BOOT_AWARE); "
+            "echo S=$(am get-started-user-state 0 2>&1 | head -1); echo M=$(cat /data/local/tmp/.cb_home 2>/dev/null)", timeout=45).stdout or ""
+    kv = dict(ln.split("=", 1) for ln in o.splitlines() if "=" in ln)
+    if not heal_need(kv): return False
+    old = _home_old(s_)
+    if not old:
+        print(f"   ⚠ {name}: kẹt khởi động (CloudBlue Home bản cũ) nhưng không thấy màn hình chính gốc để trả lại", flush=True); return False
+    r = adb("-s", s_, "shell", f"cmd package set-home-activity {old} 2>&1", timeout=30)
+    if "uccess" not in (r.stdout or ""):
+        print(f"   ⚠ {name}: kẹt khởi động — chưa trả được màn hình chính gốc: {((r.stdout or '') + (r.stderr or '')).strip()[-120:]}", flush=True); return False
+    _heal_put(name, kv.get("M", "").strip())
+    _restart_write(name)                                       # khách đang mở máy thấy "đang khởi động lại" + sổ khởi động lại ghi đúng lý do
+    adb("-s", s_, "reboot", timeout=30)
+    _HOME_CACHE.pop(port, None)
+    print(f"   🩹 {name}: kẹt khởi động {kv.get('U', '?').strip()} giây (CloudBlue Home bản cũ, {kv.get('S', '').strip() or '?'}) → "
+          f"trả màn hình chính {old.split('/')[0]} + khởi động lại Android", flush=True)
     return True
 
 
@@ -3086,8 +3165,12 @@ def cmd_launcher(a):
     v = vms(); n = ok = ch = sh_ok = sh_bad = 0
     for p in load()["phones"]:
         if not ((a.all or p["name"] == a.name) and is_running(p["name"], p, v)): continue
+        if a.guard and not booted(p["port"]):                      # máy đang lên: wait_boot sẽ lo — 04/12e: trừ máy KẸT khởi động vì CloudBlue Home bản cũ
+            if not a.off and a.size is None:
+                try: home_heal(p["name"], p["port"], p)
+                except Exception as e: print(f"   ⚠ {p['name']}: cứu kẹt khởi động lỗi {type(e).__name__}: {e}", flush=True)
+            continue
         if a.flagged and not launcher_on(p["name"]): continue      # 03/12d: chế độ "chỉ máy mới" / "thử" — máy không có tên trong launcher.on thì không đụng
-        if a.guard and not booted(p["port"]): continue             # máy đang lên: wait_boot sẽ lo
         adb_connect(p["port"]); st = None
         if a.since and not a.off and a.size is None:               # 03/12f · chế độ "máy mới + máy khởi động lại": máy cũ ĐANG CHẠY từ trước mốc → bỏ qua
             s1 = f"127.0.0.1:{p['port']}"

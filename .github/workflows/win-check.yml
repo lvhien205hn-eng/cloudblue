@@ -75,6 +75,8 @@ jobs:
         run: python3 .github/sec-check/test_seclogic.py
       - name: 04/12c — Cửa hàng Play hết bị cấm chạy nền (hết văng) · máy đang bị cấm tự trả lại (chạy thật trong sh)
         run: python3 .github/win-check/test_0412c.py
+      - name: 04/12e — máy Android 15 kẹt khởi động vì CloudBlue Home bản cũ → tự trả màn hình chính gốc + khởi động lại (adb giả)
+        run: python3 .github/win-check/test_0412e.py
 
   emu:
     needs: sim

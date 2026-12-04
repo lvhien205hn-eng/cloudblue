@@ -75,9 +75,9 @@ ro = os.path.join(td, "khong-co", "thu-muc-con")
 open(os.path.join(td, "khong-co"), "w").write("file chắn đường")
 P["_restart_log"]("x", "f", path=os.path.join(ro, "a.jsonl"))
 ck("không ghi được sổ (ổ đầy / sai đường dẫn) → im lặng, KHÔNG làm hỏng lệnh khởi động lại", True)
-ck("mã nguồn: 14 chỗ ra lệnh khởi động lại vẫn đi qua _restart_mark (10) / _restart_write (4); chỉ THÊM ghi sổ (không đổi điều kiện tắt-bật)",
-   len(re.findall(r"(?<!def )_restart_mark\(", PCS)) == 10 and len(re.findall(r"(?<!def )_restart_write\((?!_RS_PEND)", PCS)) == 4 and "_RS_WHY[name] = _rs_caller()" in PCS and 'try: _restart_log(name, _RS_WHY.pop(name, "") or _rs_caller())' in PCS
-   and 'RS_LOG_F = os.path.join(HOME, "logs", "restarts.jsonl")' in PCS and 'PCTL_SUB = "04/12c"' in PCS)
+ck("mã nguồn: 15 chỗ ra lệnh khởi động lại vẫn đi qua _restart_mark (10) / _restart_write (5 — 04/12e thêm home_heal); chỉ THÊM ghi sổ (không đổi điều kiện tắt-bật)",
+   len(re.findall(r"(?<!def )_restart_mark\(", PCS)) == 10 and len(re.findall(r"(?<!def )_restart_write\((?!_RS_PEND)", PCS)) == 5 and "_RS_WHY[name] = _rs_caller()" in PCS and 'try: _restart_log(name, _RS_WHY.pop(name, "") or _rs_caller())' in PCS
+   and 'RS_LOG_F = os.path.join(HOME, "logs", "restarts.jsonl")' in PCS and 'PCTL_SUB = "04/12e"' in PCS)
 
 # ------------------------------------------------------------------ 2. cloudphoned: tóm tắt sổ khởi động lại
 print("2. cloudphoned — tóm tắt 24 giờ cho web")

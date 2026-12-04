@@ -140,6 +140,29 @@ for lg in ("en", "vi"):
 xc = wait_h(lambda h: h > 0)
 ck("… rồi đổi tiếng 2 lần (màn dựng lại 2 lần) → cỡ GIỮ NGUYÊN, không tự to thêm", hb > 0 and abs(hgt(xc) - hb) <= 2, (hb, hgt(xc)))
 sh("am start -n %s --ei cb_scale 1" % HOME); time.sleep(4)
+# 04/12e: KHỞI ĐỘNG LẠI máy với CloudBlue Home là màn chính. Lỗi đo trên MuMu Android 15: Home không chạy được trước khi mở khoá ("not
+# encryption aware") → Android không bao giờ khởi động xong (màn đen). Giờ Home chạy được lúc chưa mở khoá (màn chờ) rồi tự dựng lại đầy đủ.
+dba = sh("dumpsys package %s | grep -m2 -i -e DIRECT_BOOT_AWARE -e directBootAware" % PKG)
+ck("CloudBlue Home được chạy trước khi mở khoá (PARTIALLY_DIRECT_BOOT_AWARE)", "DIRECT_BOOT_AWARE" in dba.upper(), dba)
+pins0 = "Settings" in x9 or "Cài đặt" in x9
+adb("reboot", t=60); time.sleep(8)
+adb("wait-for-device", t=240)
+t0 = time.time(); bc = ""
+while time.time() - t0 < 240:
+    bc = sh("getprop sys.boot_completed", t=15)
+    if bc == "1": break
+    time.sleep(3)
+ck("khởi động lại với CloudBlue Home là màn chính → máy KHỞI ĐỘNG XONG (sys.boot_completed=1)", bc == "1", "sau %d giây: %r" % (time.time() - t0, bc))
+sh("input keyevent 82"); time.sleep(3); sh("input keyevent 3"); time.sleep(4)
+xr = ""
+for _ in range(8):
+    xr = dump()
+    if "Tìm ứng dụng" in xr or "Search apps" in xr: break
+    time.sleep(3)
+shot("8-sau-khoi-dong-lai")
+ck("… màn chính CloudBlue đầy đủ sau khi mở khoá (ô tìm app), KHÔNG kẹt ở màn chờ", PKG in top() and ("Tìm ứng dụng" in xr or "Search apps" in xr)
+   and "Đang khởi động" not in xr, (top(), re.findall(r'text="([^"]{2,40})"', xr)[:12]))
+ck("… app đã ghim vẫn còn (khởi động lại không làm mất cách xếp của khách)", not pins0 or "Settings" in xr or "Cài đặt" in xr, re.findall(r'text="([^"]{2,40})"', xr)[:16])
 crash = sh("logcat -d -b crash 2>/dev/null | grep -c '%s'" % PKG)
 ck("không có lỗi văng app (logcat crash)", crash in ("", "0"), sh("logcat -d -b crash 2>/dev/null | tail -30"))
 ck("tiến trình CloudBlue Home còn sống", sh("pidof %s" % PKG) != "")

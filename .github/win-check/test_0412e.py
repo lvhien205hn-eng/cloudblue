@@ -1,0 +1,130 @@
+# -*- coding: utf-8 -*-
+"""04/12e · MÁY ANDROID 15 ĐEN MÀN, KHỞI ĐỘNG LẠI VẪN KHÔNG LÊN — windows/phonectl.py (home_heal) + launcher/ (CloudBlue Home 1.17).
+   Nguyên nhân (dựng lại được trên MuMu 15): CloudBlue Home ≤ 1.16 không directBootAware → Android 15 chọn nó làm màn hình chính lúc người
+   dùng chưa mở khoá rồi từ chối mở ("not encryption aware") → không bao giờ khởi động xong. App 1.17: directBootAware + màn chờ.
+   Máy ĐANG kẹt: lượt canh launcher trả màn hình chính gốc + khởi động lại Android. Ở đây chạy ĐÚNG các hàm của phonectl với adb giả.
+   python3 .github/win-check/test_0412e.py"""
+import ast, json, os, re, sys, tempfile, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+OK = FAIL = 0
+def ck(name, cond, extra=""):
+    global OK, FAIL
+    if cond: OK += 1; print("  ✓", name)
+    else: FAIL += 1; print("  ✗", name, "→", str(extra)[:900])
+def rd(p): return open(os.path.join(ROOT, p), encoding="utf-8").read()
+
+PCS, SUA = rd("windows/phonectl.py"), rd("windows/sua-tat-ca.py")
+MAN, HOME_J = rd("launcher/AndroidManifest.xml"), rd("launcher/src/vn/cloudblue/launcher/Home.java")
+TL = rd(".github/launcher/test_launcher.py")
+gen = lambda s: int((re.search(r"^# cb-gen: (\d+)", s, re.M) or [0, 0])[1])
+
+FN = ("_home_old", "_heal_load", "_heal_put", "heal_hold", "heal_need", "home_heal")
+src = {}
+mod = ast.parse(PCS)
+for node in mod.body:
+    if isinstance(node, ast.FunctionDef) and node.name in FN: src[node.name] = node
+    if isinstance(node, ast.FunctionDef) and node.name in ("set_launcher", "cmd_launcher"): src[node.name] = ast.get_source_segment(PCS, node)
+
+print("== mã nguồn phonectl")
+ck("có đủ hàm " + ", ".join(FN), all(k in src for k in FN), [k for k in FN if k not in src])
+ck("HEAL_S = max(240, BOOT_WAIT + 30) (không chen lúc wait_boot còn chờ) · HEAL_GAP 20 phút · sổ redroid/home_heal.json",
+   'HEAL_S = max(240, BOOT_WAIT + 30); HEAL_GAP = 1200; HEAL_F = os.path.join(HOME, "redroid", "home_heal.json")' in PCS)
+CL = src.get("cmd_launcher", "")
+ck("lượt canh (--guard): máy CHƯA khởi động xong → home_heal (kể cả máy không có tên trong launcher.on) rồi bỏ qua như cũ",
+   re.search(r'if a\.guard and not booted\(p\["port"\]\):.*?\n\s+if not a\.off and a\.size is None:\n\s+try: home_heal\(p\["name"\], p\["port"\], p\)'
+             r'.*?\n\s+continue\n\s+if a\.flagged and not launcher_on', CL, re.S) is not None)
+SL = src.get("set_launcher", "")
+ck("set_launcher: máy vừa được cứu với ĐÚNG bản đang có → không đặt lại (trừ --force)",
+   "if not force and heal_hold(name, ver): return False" in SL and SL.index("heal_hold") < SL.index("_lch_state"))
+ck("unset_launcher + home_heal dùng chung _home_old", "old = _home_old(s_)" in PCS and PCS.count("def _home_old(") == 1)
+HH = ast.get_source_segment(PCS, src["home_heal"]) if "home_heal" in src else ""
+ck("lệnh kiểm trong máy: grep chữ đơn giản (toybox grep -i -E bị Segmentation fault trên MuMu 15)",
+   "grep -c DIRECT_BOOT_AWARE" in HH and " -E" not in HH and "grep -i" not in HH)
+ck("khởi động lại bằng adb reboot (không tắt máy ảo) + ghi dấu đang khởi động lại cho khách đang mở máy",
+   '"reboot", timeout=30' in HH and "_restart_write(name)" in HH and HH.index("_restart_write") < HH.index('"reboot"'))
+
+print("== heal_need (hàm thuần)")
+NS = {"LCH_PKG": "vn.cloudblue.launcher", "HEAL_S": 330}
+if "heal_need" in src: exec(compile(ast.Module(body=[src["heal_need"]], type_ignores=[]), "phonectl.py", "exec"), NS)
+need = NS.get("heal_need", lambda kv, wait=None: None)
+K = {"B": "", "U": "612", "H": "vn.cloudblue.launcher vn.cloudblue.launcher/.Home", "D": "0", "S": "BOOTING", "M": "f108f5800000"}
+ck("kẹt thật (chưa xong, 612 giây, chủ màn hình chính là CloudBlue Home bản cũ, BOOTING) → cứu", need(dict(K)) is True)
+ck("Android 9 (không có dịch vụ role) mà resolve-activity ra CloudBlue Home → cứu", need(dict(K, H="vn.cloudblue.launcher/.Home")) is True)
+ck("đã khởi động xong → không", need(dict(K, B="1")) is False)
+ck("mới chạy 200 giây (đang lên bình thường) → không", need(dict(K, U="200")) is False)
+ck("đọc được giờ chạy → không đoán (U rỗng)", need(dict(K, U="")) is False)
+ck("màn hình chính là app khác (lawnchair) → không", need(dict(K, H="app.lawnchair app.lawnchair/.LawnchairLauncher")) is False)
+ck("chỉ có chữ tên gói, không ra thành phần (com.android.settings/.FallbackHome) → không", need(dict(K, H="com.android.settings/.FallbackHome")) is False)
+ck("CloudBlue Home bản MỚI (directBootAware) → không — kẹt vì lý do khác thì đổi màn hình chính không giúp gì", need(dict(K, D="2")) is False)
+ck("người dùng đã mở khoá (RUNNING_UNLOCKED) → không", need(dict(K, S="RUNNING_UNLOCKED")) is False)
+ck("RUNNING_LOCKED (Android 12) → cứu", need(dict(K, S="RUNNING_LOCKED")) is True)
+
+print("== home_heal với adb giả (chạy đúng hàm của phonectl)")
+tmp = tempfile.mkdtemp()
+class R:
+    def __init__(s, o="", e=""): s.stdout, s.stderr = o, e
+def make(kv_out, old="app.lawnchair/.LawnchairLauncher", set_ok=True, busy=False):
+    calls = []; wrote = []
+    def adb(*a, timeout=None):
+        calls.append(a); c = a[-1] if a else ""
+        if a[-1:] == ("reboot",): return R()
+        if "echo B=" in c: return R(kv_out)
+        if "cat /data/local/tmp/.cb_home_old" in c: return R(old + "\n")
+        if "query-activities" in c: return R("vn.cloudblue.launcher/.Home\napp.lawnchair/.LawnchairLauncher\ncom.android.settings/.FallbackHome\n")
+        if "set-home-activity" in c: return R("Success\n" if set_ok else "Error: x\n")
+        return R()
+    g = {"adb": adb, "adb_connect": lambda port: None, "IDX": lambda p: 3, "_op_busy": lambda i: busy, "_restart_write": wrote.append,
+         "_HOME_CACHE": {}, "LCH_PKG": "vn.cloudblue.launcher", "_CMP_RX": re.compile(r"[A-Za-z][\w.]*/[\w.$]+"), "HEAL_S": 330, "HEAL_GAP": 1200,
+         "HEAL_F": os.path.join(tmp, "redroid", "home_heal.json"), "time": time, "json": json, "os": os, "print": lambda *a, **k: None}
+    exec(compile(ast.Module(body=[src[k] for k in FN if k in src], type_ignores=[]), "phonectl.py", "exec"), g)
+    return g, calls, wrote
+STUCK = "B=\nU=612\nH=vn.cloudblue.launcher vn.cloudblue.launcher/.Home\nD=0\nS=BOOTING\nM=f108f5800000\n"
+if all(k in src for k in FN):
+    g, calls, wrote = make(STUCK)
+    r = g["home_heal"]("cp_x", 16416, {"name": "cp_x"})
+    sh = [c[-1] for c in calls]
+    ck("máy kẹt → trả màn hình chính gốc (.cb_home_old) rồi adb reboot · True", r is True
+       and any("set-home-activity app.lawnchair/.LawnchairLauncher" in x for x in sh) and calls[-1][-1] == "reboot"
+       and [i for i, x in enumerate(sh) if "set-home-activity" in x][0] < len(sh) - 1, sh)
+    ck("ghi dấu khởi động lại + sổ cứu (bản đã cài f108f5800000)", wrote == ["cp_x"] and g["_heal_load"]().get("cp_x", {}).get("ver") == "f108f5800000")
+    ck("set_launcher giữ màn gốc khi máy chủ vẫn đúng bản cũ · bản mới thì đặt lại", g["heal_hold"]("cp_x", "f108f5800000") is True
+       and g["heal_hold"]("cp_x", "aaaaaaaaaaaa") is False and g["heal_hold"]("cp_y", "f108f5800000") is False and g["heal_hold"]("cp_x", "") is False)
+    n0 = len(calls); r2 = g["home_heal"]("cp_x", 16416, {"name": "cp_x"})
+    ck("vừa cứu < 20 phút → không làm gì (không cả adb)", r2 is False and len(calls) == n0)
+    g, calls, wrote = make(STUCK, old="")
+    g["home_heal"]("cp_z", 16416, None)
+    ck("không có .cb_home_old → lấy màn hình chính khác đầu tiên (bỏ CloudBlue Home / FallbackHome)",
+       any("set-home-activity app.lawnchair/.LawnchairLauncher" in c[-1] for c in calls))
+    g, calls, wrote = make(STUCK, set_ok=False)
+    r = g["home_heal"]("cp_w", 16416, None)
+    ck("đổi màn hình chính không được → KHÔNG khởi động lại, không ghi sổ", r is False and not any(c[-1:] == ("reboot",) for c in calls) and not wrote
+       and "cp_w" not in g["_heal_load"]())
+    g, calls, wrote = make(STUCK, busy=True)
+    r = g["home_heal"]("cp_b", 16416, {"name": "cp_b"})
+    ck("lệnh khác đang tắt / bật máy đó → không chen (không cả adb)", r is False and not calls)
+    g, calls, wrote = make(STUCK.replace("U=612", "U=120"))
+    r = g["home_heal"]("cp_n", 16416, None)
+    ck("máy đang lên bình thường → chỉ 1 lệnh kiểm, không đổi gì", r is False and len(calls) == 1 and not wrote)
+    g, calls, wrote = make(STUCK.replace("D=0", "D=1"))
+    ck("CloudBlue Home bản mới → không đụng", g["home_heal"]("cp_m", 16416, None) is False and not any(c[-1:] == ("reboot",) for c in calls))
+
+print("== CloudBlue Home 1.17 (launcher/)")
+ck("AndroidManifest: activity .Home có android:directBootAware=\"true\"",
+   re.search(r'<activity\s+android:name="\.Home"\s+android:directBootAware="true"', MAN) is not None)
+ck("Home.java: chưa mở khoá → màn chờ, KHÔNG đọc cài đặt / danh sách app (bộ nhớ chính chưa mở được)",
+   "if (!unlocked(this)) { lockedScreen(); return; }" in HOME_J and "if (!unlocked(base)) return;" in HOME_J
+   and "isUserUnlocked()" in HOME_J and "ACTION_USER_UNLOCKED" in HOME_J)
+ck("Home.java: mở khoá xong → dựng lại màn thật (recreate qua ui.post — Android 12 bỏ qua recreate trong onCreate)",
+   re.search(r"void afterUnlock\(\) \{.*?ui\.post\(", HOME_J, re.S) is not None)
+ck("thử launcher trên máy ảo CI: khởi động lại Android với CloudBlue Home làm mặc định → phải lên xong + giữ app đã ghim",
+   '"reboot"' in TL and "sys.boot_completed" in TL and "DIRECT_BOOT_AWARE" in TL)
+
+print("== dấu bản (sua-tat-ca cài theo dấu này)")
+ck("phonectl PCTL_SUB 04/12e · số đời 2026120410", 'PCTL_SUB = "04/12e"' in PCS and gen(PCS) >= 2026120410)
+ck("sua-tat-ca VER 04/12e · số đời 2026120411 · FILES theo dấu phonectl mới · có dòng giải thích",
+   re.search(r'^VER = "04/12e"$', SUA, re.M) and gen(SUA) >= 2026120411
+   and """("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "04/12e"', None)""" in SUA and "04/12e — phonectl: MÁY ANDROID 15 ĐEN MÀN" in SUA)
+
+print(f"\n{OK} đạt · {FAIL} hỏng")
+sys.exit(1 if FAIL else 0)

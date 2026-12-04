@@ -364,9 +364,9 @@ os.environ["CB_HOME"] = td2 = tempfile.mkdtemp(prefix="sua-rl-")
 sua = importlib.util.module_from_spec(spec)
 with contextlib.redirect_stdout(io.StringIO()): spec.loader.exec_module(sua)
 ck("sua-tat-ca 30/11a: tải vnrelay.py (file mới, cài kèm cloudphoned) + bluestream / cloudphoned 30/11a + phonectl 28/11h giữ nguyên",
-   sua.VER == "04/12c" and ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "03/12m"', None) in sua.FILES and sua.NEW_WITH.get("vnrelay.py") == "cloudphoned.py"
+   sua.VER == "04/12e" and ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "03/12m"', None) in sua.FILES and sua.NEW_WITH.get("vnrelay.py") == "cloudphoned.py"
    and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "04/12b"', "bluestream") in sua.FILES and ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12m", "cloudphoned") in sua.FILES
-   and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "04/12c"', None) in sua.FILES and 'VNRELAY_VER = "03/12m"' in VNR)
+   and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "04/12e"', None) in sua.FILES and 'VNRELAY_VER = "03/12m"' in VNR)
 ck("dấu bản + dòng khởi động có thật trong file mới (không còn cảnh 'GitHub CHƯA có bản mới')",
    all(mark in {"cloudphoned.py": CPD, "bluestream.py": BSS, "vnrelay.py": VNR}[local] for gp, local, mark, svc in sua.FILES if local in ("cloudphoned.py", "bluestream.py", "vnrelay.py"))
    and sua.MARK_RUN["bluestream"] == "bản 04/12b: app chặn chụp màn" and 'log("' + sua.MARK_RUN["bluestream"] in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
@@ -409,7 +409,7 @@ ck("cloudphoned 30/11b: CAP_RAM không ghi trong cloudphone.conf mới tự tín
    'CAP_RAM_AUTO = str(CFG.get("CAP_RAM", "") or "").strip() == ""' in CPD and 'metrics["ram_rule"] = [round(cap_ram(), 1), CAP_RAM_PCT if CAP_RAM_AUTO else 0]' in CPD
    and "{cap_ram():g}GB RAM" in CPD and 'CPD_VER = "03/12m"' in CPD and "cap_r = cap_ram(t_r)" in CPD)
 ck("sua-tat-ca 30/11b: dòng kiểm 'đã cấp … (trần …)' cũng tính trần theo RAM thật khi không đặt CAP_RAM", 'if not str(c.get("CAP_RAM") or "").strip():' in SUA
-   and "TotalPhysicalMemory / 1GB" in SUA and sua.VER == "04/12c")
+   and "TotalPhysicalMemory / 1GB" in SUA and sua.VER == "04/12e")
 
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)
