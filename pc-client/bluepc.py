@@ -579,12 +579,12 @@ PC_QUALITIES = [("auto", "Tự động"), ("uhd", "Siêu nét"), ("hd", "Nét"),
 PC_FPS = [0, 30, 60, 120]
 TOOLS = [("back", "Quay lại"), ("home", "Màn chính"), ("recents", "Đa nhiệm"), ("volup", "Âm +"), ("voldown", "Âm −"),
          ("rotate", "Xoay"), ("winmini", "Thu nhỏ tab"), ("wintile", "Sắp xếp tab"), ("shot", "Chụp màn"), ("paste", "Dán chữ"),
-         ("macro", "Auto click"), ("tools", "Công cụ"), ("quality", "Chất lượng"), ("swr", "Dải chuyển máy"), ("full", "Toàn màn"), ("hide", "Ẩn thanh"), ("info", "Thông số")]
+         ("macro", "Auto click"), ("tools", "Công cụ"), ("quality", "Chất lượng"), ("swr", "Dải máy"), ("full", "Toàn màn"), ("hide", "Ẩn thanh"), ("info", "Thông số")]
 REAL_TOOLS = [t for t in TOOLS if t[0] not in ("rotate", "winmini", "wintile", "swr")]     # 28/11 · 📱 máy thật: tự xoay theo app, không tab cửa sổ nhỏ, không dải chuyển máy
 # 23/11 · 🗗 TAB CỬA SỔ NHỎ (như Redfinger): winmini = app đang mở trong máy thành cửa sổ nhỏ ngay trên màn máy · wintile = xếp mọi cửa sổ
 # 21/11 · MÁY PC THẬT (VPS GPU): thanh công cụ có phím Windows thay cho nút Android
 PC_TOOLS = [("back", "Esc"), ("win", "Windows"), ("recents", "Win+Tab"), ("alttab", "Alt+Tab"), ("taskmgr", "Task Mgr"), ("macro", "Tự động"), ("paste", "Dán chữ"),
-            ("quality", "Chất lượng"), ("fps", "FPS"), ("swr", "Dải chuyển máy"), ("full", "Toàn màn"), ("hide", "Ẩn thanh"), ("info", "Thông số")]
+            ("quality", "Chất lượng"), ("fps", "FPS"), ("swr", "Dải máy"), ("full", "Toàn màn"), ("hide", "Ẩn thanh"), ("info", "Thông số")]
 
 
 def pc_keymap(pg):
@@ -1181,7 +1181,7 @@ class Viewer:
         threading.Thread(target=self._connect_bg, daemon=True).start()
         clock = pygame.time.Clock(); running = True; dirty = True
         while running:
-            evs = [pygame.event.wait(250)] + pygame.event.get()
+            evs = [pygame.event.wait(16 if self.swr_snap_anim is not None else 250)] + pygame.event.get()   # app-3.21: đang trượt hình về chỗ cũ → vẽ ~60 khung/giây cho mượt
             for e in evs:
                 if e.type in (pygame.QUIT, getattr(pygame, "WINDOWCLOSE", -1)): running = False
                 elif e.type == self.EV_FRAME: dirty = True
@@ -1590,7 +1590,7 @@ class Viewer:
         """Vẽ dải vuốt chuyển máy ở mép TRÁI, thẻ xem trước khi kéo, bảng chọn nhanh và hộp xác nhận macro cục bộ."""
         sw = self._sw()
         if sw > 0:
-            hot = self.hover == "swr" or self.swr_drag is not None
+            hot = self.hover == "swr_strip" or self.swr_drag is not None
             pygame.draw.rect(s, (6, 10, 28, 255), (0, 0, sw, H))
             pygame.draw.line(s, (90, 175, 255, 80), (sw - 1, 0), (sw - 1, H), 1)
             cx, cy = sw // 2, H // 2 - 12
@@ -1626,7 +1626,7 @@ class Viewer:
                 s.blit(r2, r2.get_rect(center=(bx + cw // 2, by + ch - 10 - r2.get_height() // 2)))
         self.swr_pick_rects = []; self.swr_pick_box = None; self.swr_pick_close = None
         if self.swr_pick:
-            pygame.draw.rect(s, (0, 0, 0, 155), (0, 0, W, H))
+            dim = pygame.Surface((W, H), pygame.SRCALPHA); dim.fill((0, 0, 0, 155)); s.blit(dim, (0, 0))    # hoà màu (không xoá thanh công cụ)
             items = self.swr_list
             bw = min(max(220, W - 40), 360)
             row_h = 44
@@ -1634,38 +1634,38 @@ class Viewer:
             bh = 52 + max_rows * row_h + 14
             bx, by = (W - bw) // 2, (H - bh) // 2
             self.swr_pick_box = (bx, by, bw, bh)
-            pygame.draw.rect(s, (10, 22, 46, 245), (bx, by, bw, bh), border_radius=14)
-            pygame.draw.rect(s, (90, 175, 255, 130), (bx, by, bw, bh), 1, border_radius=14)
+            pygame.draw.rect(s, (10, 22, 46, 255), (bx, by, bw, bh), border_radius=14)
+            pygame.draw.rect(s, (52, 98, 150, 255), (bx, by, bw, bh), 1, border_radius=14)
             ht = self.font_b.render(L("Chuyển nhanh máy", "Quick switch"), True, C_TXT)
             s.blit(ht, (bx + 16, by + 14))
-            cl = self.font_s.render("✕ " + L("Đóng", "Close"), True, C_DIM)
+            cl = self.font_s.render(L("Đóng (Esc)", "Close (Esc)"), True, C_DIM)
             cr = (bx + bw - cl.get_width() - 22, by + 12, cl.get_width() + 14, 24)
             self.swr_pick_close = cr
-            pygame.draw.rect(s, (255, 255, 255, 24), cr, border_radius=8)
+            pygame.draw.rect(s, (28, 44, 78, 255), cr, border_radius=8)
             s.blit(cl, (cr[0] + 7, cr[1] + 4))
             cur_pid = str(self.pid or "").lower()
             for i, it in enumerate(items[:max_rows]):
                 ry = by + 48 + i * row_h
                 rc = (bx + 12, ry, bw - 24, row_h - 6)
                 me = it["id"] == cur_pid
-                pygame.draw.rect(s, (61, 134, 255, 95) if me else (20, 38, 76, 210), rc, border_radius=10)
+                pygame.draw.rect(s, (30, 62, 132, 255) if me else (20, 38, 76, 255), rc, border_radius=10)
                 if me: pygame.draw.rect(s, C_ACC + (220,), rc, 1, border_radius=10)
                 nm = f"{i + 1}. {it['name']}" + (f" ({L('đang mở', 'active')})" if me else "")
                 nt = self.font.render(nm[:34], True, C_TXT)
                 s.blit(nt, (rc[0] + 10, rc[1] + 3))
                 lt = swr_fmt_left(it.get("until"))
-                st_txt = ("⏱ " + lt) if lt else L("Đang chạy", "Running")
+                st_txt = (lt if lt == L("Đã hết hạn", "Expired") else L("Còn ", "") + lt + L("", " left")) if lt else L("Đang chạy", "Running")
                 s.blit(self.font_s.render(st_txt, True, C_DIM), (rc[0] + 10, rc[1] + 21))
                 self.swr_pick_rects.append((rc, i, it))
         if self.swr_confirm:
-            pygame.draw.rect(s, (0, 0, 0, 165), (0, 0, W, H))
+            dim = pygame.Surface((W, H), pygame.SRCALPHA); dim.fill((0, 0, 0, 165)); s.blit(dim, (0, 0))
             bw = min(max(240, W - 40), 380)
             lines = wrap_text(self.font, self.swr_confirm["msg"], bw - 32)[:4]
             lh = self.font.get_height() + 4
             bh = 36 + len(lines) * lh + 54
             bx, by = (W - bw) // 2, (H - bh) // 2
             self.swr_confirm["box_rect"] = (bx, by, bw, bh)
-            pygame.draw.rect(s, (10, 22, 46, 248), (bx, by, bw, bh), border_radius=14)
+            pygame.draw.rect(s, (10, 22, 46, 255), (bx, by, bw, bh), border_radius=14)
             pygame.draw.rect(s, C_ACC + (180,), (bx, by, bw, bh), 1, border_radius=14)
             for i, ln in enumerate(lines):
                 t = self.font.render(ln, True, C_TXT)
@@ -1675,7 +1675,7 @@ class Viewer:
             yes_r = (bx + 26 + btn_w, by + bh - 44, btn_w, 32)
             self.swr_confirm["no_rect"] = no_r
             self.swr_confirm["yes_rect"] = yes_r
-            pygame.draw.rect(s, (30, 50, 88, 230), no_r, border_radius=10)
+            pygame.draw.rect(s, (30, 50, 88, 255), no_r, border_radius=10)
             pygame.draw.rect(s, C_ACC + (240,), yes_r, border_radius=10)
             tn = self.font.render(L("Huỷ", "Cancel"), True, C_TXT)
             ty = self.font.render(L("Chuyển máy", "Switch"), True, (255, 255, 255))
@@ -2066,7 +2066,7 @@ class Viewer:
                     self.swr_snap_anim = None
                 return True
             if t == pygame.MOUSEMOTION and e.pos[0] < sw:
-                ch = self.hover != "swr"; self.hover = "swr"
+                ch = self.hover != "swr_strip"; self.hover = "swr_strip"
                 return ch
             if t == pygame.MOUSEBUTTONUP and e.pos[0] < sw:
                 return False

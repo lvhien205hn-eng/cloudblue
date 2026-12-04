@@ -3365,7 +3365,7 @@ TPL.extend([
 
 # app-3.21 · Dải vuốt chuyển máy ở mép trái (cửa sổ máy pygame)
 EXACT.update({
-"Dải chuyển máy": "Switch strip",
+"Dải máy": "Phone strip",
 "Dải vuốt chuyển máy": "Swipe switcher strip",
 "Chuyển nhanh máy": "Quick switch",
 "Thả tay để chuyển máy": "Release to switch",

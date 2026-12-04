@@ -219,7 +219,8 @@ class _Font:
     def get_height(self): return 14
 class _Surf:
     def blit(self, *a, **kw): pass
-pgd = types.SimpleNamespace(draw=_Draw())
+    def fill(self, *a, **kw): pass
+pgd = types.SimpleNamespace(draw=_Draw(), SRCALPHA=65536, Surface=lambda *a, **kw: _Surf())
 v.font = _Font(); v.font_s = _Font(); v.font_b = _Font()
 v.swr_drag = {"x0": 10, "y0": 300, "t0": 0.0, "dy": -70.0, "moved": True}
 v.swr_pick = True
@@ -229,7 +230,7 @@ try:
 except Exception as ex:
     draw_err = repr(ex)
 ck("_draw_swr vẽ dải + thẻ kéo + bảng chọn + hộp xác nhận không lỗi", draw_err is None and pgd.draw.n > 10 and len(v.swr_pick_rects) == 3, (draw_err, pgd.draw.n))
-for vi in ["Dải chuyển máy", "Chuyển nhanh máy", "Thả tay để chuyển máy", "Kéo thêm để chuyển máy",
+for vi in ["Dải máy", "Chuyển nhanh máy", "Thả tay để chuyển máy", "Kéo thêm để chuyển máy",
            "Đã bật dải vuốt chuyển máy (hiện khi có ≥ 2 máy chạy).", "Đã tắt dải vuốt chuyển máy.",
            "Đang mở Phone 2…", "Chuyển máy sẽ dừng ghi thao tác. Vẫn chuyển?"]:
     en = EN.tr(vi)
