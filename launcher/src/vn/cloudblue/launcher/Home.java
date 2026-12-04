@@ -127,6 +127,7 @@ public class Home extends Activity {
     } };
     void lockedScreen() {
         locked = true;
+        try { android.util.Log.i("CBHome", "locked"); } catch (Throwable e) { }
         try {
             Window w = getWindow();
             w.setStatusBarColor(Color.TRANSPARENT); w.setNavigationBarColor(Color.TRANSPARENT);
@@ -145,6 +146,7 @@ public class Home extends Activity {
     void afterUnlock() {
         if (!locked) return;
         locked = false;
+        try { android.util.Log.i("CBHome", "unlocked"); } catch (Throwable e) { }
         ui.removeCallbacks(unlockPoll);
         try { unregisterReceiver(unlockRx); } catch (Throwable e) { }
         ui.post(new Runnable() { @Override public void run() { try { if (!isFinishing() && !isDestroyed()) recreate(); } catch (Throwable e) { } } });
@@ -532,6 +534,7 @@ public class Home extends Activity {
         homeAd.filter(""); drawerAd.filter(search == null ? "" : search.getText().toString());
         fillDock(); countLabel();
         emptyHint.setVisibility(pins.isEmpty() ? View.VISIBLE : View.GONE);
+        try { android.util.Log.i("CBHome", "loaded apps=" + all.size() + " pins=" + pins.size() + " dock=" + dock.size()); } catch (Throwable e) { }   // chỉ đếm (thử tự động đọc)
     }
 
     ArrayList<String> defaults(String[] pkgs, boolean plusUser) {

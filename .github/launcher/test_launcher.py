@@ -147,20 +147,18 @@ if int(API) >= 29:
     ck("Android 10+: CloudBlue Home được chạy trước khi mở khoá (PARTIALLY_DIRECT_BOOT_AWARE)", "DIRECT_BOOT_AWARE" in dba.upper(), dba)
 else:
     ck("Android 9: CloudBlue Home KHÔNG chạy trước khi mở khoá (bật thì Android 9 xoá 'mặc định' sau khởi động lại)", "DIRECT_BOOT_AWARE" not in dba.upper(), dba)
-pins0 = "Settings" in x9 or "Cài đặt" in x9
 
 
-def dump2():
-    """Đọc màn sau khởi động lại: ghi vào /data/local/tmp (bộ nhớ /sdcard có lúc chưa sẵn ngay sau khi lên) + giữ lời báo lỗi của uiautomator."""
-    e = ""
-    for _ in range(3):
-        e = sh("rm -f /data/local/tmp/cbl2.xml; uiautomator dump /data/local/tmp/cbl2.xml 2>&1", t=90)
-        x = sh("cat /data/local/tmp/cbl2.xml 2>/dev/null", t=60)
-        if "<hierarchy" in x: return x, ""
-        time.sleep(2)
-    return "", e
+def cblog():
+    """Dòng nhật ký CloudBlue Home (chỉ số đếm: apps / pins / dock · locked / unlocked) — đọc màn bằng uiautomator ngay sau khởi động
+       lại trên máy ảo CI hay lỗi "null root node", nên kiểm bằng chính lời Home ghi."""
+    return [l.split("CBHome", 1)[1].lstrip(" :").strip() for l in sh("logcat -d -s CBHome:I 2>/dev/null", t=30).splitlines() if "CBHome" in l]
 
 
+sh("am start -n %s" % HOME); time.sleep(5)
+pre = [l for l in cblog() if l.startswith("loaded")]
+pre = pre[-1] if pre else ""
+ck("trước khi khởi động lại: CloudBlue Home ghi nhật ký danh sách app (apps / pins / dock)", pre.startswith("loaded apps="), cblog()[-5:])
 adb("reboot", t=60); time.sleep(8)
 adb("wait-for-device", t=240)
 t0 = time.time(); bc = ""
@@ -172,16 +170,17 @@ ck("khởi động lại với CloudBlue Home là màn chính → máy KHỞI Đ
 time.sleep(6); sh("input keyevent 82"); time.sleep(3); sh("input keyevent 3"); time.sleep(4)
 dflt = sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -1")
 ck("… CloudBlue Home VẪN là màn hình chính mặc định (không hiện bảng 'Use … as Home')", dflt == HOME and "ResolverActivity" not in top(), (dflt, top()))
-xr = ""; err = ""
-for _ in range(8):
-    xr, err = dump2()
-    if "Tìm ứng dụng" in xr or "Search apps" in xr: break
+lg = []
+for _ in range(20):
+    lg = cblog()
+    if any(l.startswith("loaded") for l in lg): break
     time.sleep(3)
 shot("8-sau-khoi-dong-lai")
-ck("… màn chính CloudBlue đầy đủ sau khi mở khoá (ô tìm app), KHÔNG kẹt ở màn chờ", PKG in top() and ("Tìm ứng dụng" in xr or "Search apps" in xr)
-   and "Đang khởi động" not in xr, (top(), re.findall(r'text="([^"]{2,40})"', xr)[:12], err[-200:]))
-ck("… app đã ghim vẫn còn (khởi động lại không làm mất cách xếp của khách)", not pins0 or "Settings" in xr or "Cài đặt" in xr,
-   (re.findall(r'text="([^"]{2,40})"', xr)[:16], err[-200:]))
+post = [l for l in lg if l.startswith("loaded")]
+print("   (nhật ký CloudBlue Home sau khởi động lại: %s)" % " · ".join(lg[:8]))
+ck("… màn chính CloudBlue dựng ĐẦY ĐỦ sau khi mở khoá (đã nạp danh sách app), không kẹt ở màn chờ", PKG in top() and bool(post) and (lg[-1] != "locked"), (top(), lg[-6:]))
+ck("… app đã ghim + thanh dưới giữ nguyên số lượng (khởi động lại không làm mất cách xếp của khách)",
+   bool(post) and re.findall(r"(pins|dock)=(\d+)", post[-1]) == re.findall(r"(pins|dock)=(\d+)", pre) if pre else bool(post), (pre, post[-1:] if post else lg[-4:]))
 crash = sh("logcat -d -b crash 2>/dev/null | grep -c '%s'" % PKG)
 ck("không có lỗi văng app (logcat crash)", crash in ("", "0"), sh("logcat -d -b crash 2>/dev/null | tail -30"))
 ck("tiến trình CloudBlue Home còn sống", sh("pidof %s" % PKG) != "")
