@@ -53,7 +53,7 @@ _n2 = _cls.switch_note(_me, {"android": "15", "node": "wait-old", "replaces": "p
 _n3 = _cls.switch_note(_me, {"android": "12", "node": None, "avoid_node": "n1", "replaces": "p-1"})
 ck("chờ xoá máy cũ: đổi máy chủ ghi 'ở máy chủ khác', đổi Android thường thì không",
    "Android 12 ở máy chủ khác (2–5 phút)" in _n1 and "ở máy chủ khác" not in _n2 and "Máy cũ đã xoá — đang tạo máy Android 12 ở máy chủ khác" in _n3, (_n1, _n2, _n3))
-ck("lỗi NO_OTHER_SERVER + SWITCH_LIMIT (3 lần / 24 giờ) có câu dễ hiểu", "NO_OTHER_SERVER" in SRC and "tối đa 3 lần trong 24 giờ" in SRC)
+ck("lỗi NO_OTHER_SERVER + SWITCH_LIMIT (số lượt admin đặt, không ghi cứng số) có câu dễ hiểu", "NO_OTHER_SERVER" in SRC and "dùng hết lượt đổi Android / máy chủ trong 24 giờ" in SRC and "tối đa 3 lần trong 24 giờ" not in SRC)
 ck("máy chủ chưa có hàm (web chưa chạy SQL v67) → 'Tính năng đang cập nhật'", "Tính năng đang cập nhật — thử lại sau ít phút." in SRC)
 
 print("3. tiếng Anh")
@@ -64,7 +64,7 @@ for vi in ["Đổi Android / máy chủ — Máy farm", "🔀 Giữ Android 12 �
            "🔄 Đang xoá máy cũ… xoá xong tự tạo máy Android 12 ở máy chủ khác (2–5 phút).",
            "🔄 Máy cũ đã xoá — đang tạo máy Android 12 ở máy chủ khác (2–5 phút).",
            "Hiện chưa có máy chủ khác còn chỗ cho bản Android này — máy của bạn vẫn giữ nguyên, thử lại sau ít phút.",
-           "Mỗi tài khoản đổi Android / máy chủ tối đa 3 lần trong 24 giờ — bạn đã đổi đủ, thử lại sau.",
+           "Tài khoản đã dùng hết lượt đổi Android / máy chủ trong 24 giờ — thử lại sau.",
            "Tính năng đang cập nhật — thử lại sau ít phút."]:
     en = EN.tr(vi)
     ck(f"EN: {vi[:46]}… → {en[:46]}…", not EN.has_vi(en.replace("Máy farm", "")), en)
