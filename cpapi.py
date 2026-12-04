@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120312 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120404 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -828,7 +828,7 @@ def out(r):
 #   POST {do: "update"} → tải sua-tat-ca.py mới nhất từ GitHub rồi chạy `--tu-dong` TÁCH RỜI (nó sẽ tắt + bật lại chính cpapi) — y như lệnh A
 #   POST {do: <việc>}   → chỉ các việc ghi sẵn trong NODE_ACTS (không nhận lệnh tự gõ); việc mất dữ liệu / tắt máy phải gõ đúng mã máy chủ.
 # Các nút cần khoá bí mật (Supabase, Cloudflare, mật khẩu Windows) KHÔNG có ở đây — chỉ làm tại bảng CloudBlue trên máy chủ.
-CPAPI_VER = "03/12l"
+CPAPI_VER = "04/12c"
 NODE_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 NODE_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SUA_FILE = os.path.join(HOME, "sua-tat-ca.py")
@@ -838,6 +838,7 @@ _NODEJOB = {"t": 0, "do": ""}  # việc quản lý máy chủ đang chạy (1 vi
 # việc: (tên hiện cho admin, lệnh — chạy bằng python của máy chủ trong thư mục CloudBlue, số giây tối đa, phải gõ mã máy chủ?)
 NODE_ACTS = {
     "list": ("Danh sách máy", ["phonectl.py", "list"], 180, False),
+    "diag": ("Chẩn đoán máy kẹt khởi động (chỉ đọc · 04/12c)", ["phonectl.py", "diag"], 900, False),   # 04/12c: màn đen Android 15, khởi động lại vẫn không lên
     "wallpaper": ("Đặt ảnh nền CloudBlue cho các máy đang chạy (máy chưa có)", ["phonectl.py", "wallpaper", "--all"], 1800, False),
     "hide": ("Cho cửa sổ giả lập chạy ngầm", ["phonectl.py", "hide"], 300, False),
     "test": ("Tạo máy thử test1 (4GB RAM · 4 nhân)", ["phonectl.py", "create", "test1", "--ram", "4", "--cpu", "4"], 1800, False),
@@ -3970,6 +3971,6 @@ if __name__ == "__main__":
     for f in os.listdir(UP_DIR):          # dọn file tải dở từ lần chạy trước
         try: os.remove(os.path.join(UP_DIR, f))
         except OSError: pass
-    log(f"cpapi bản 03/12l chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
+    log(f"cpapi bản 04/12c chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
         + f" · khởi động lại / đổi cấu hình chờ tối đa {PCTL_LONG // 60} phút")
     Server(LISTEN, H).serve_forever()
