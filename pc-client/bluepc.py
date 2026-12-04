@@ -1923,7 +1923,7 @@ class Viewer:
                 else:
                     uid = getattr(self.auth, "uid", None)
                     if not uid: return
-                    own = self.auth.rest(f"cloud_phones?user_id=eq.{uid}&status=eq.active&select=id,name,expires_at,locked,locked_until&order=created_at.asc") or []
+                    own = self.auth.rest(f"cloud_phones?user_id=eq.{uid}&status=eq.active&select=id,name,status,expires_at,locked,locked_until&order=created_at.asc") or []
                     raw = list(own)
                     try:
                         for p in self.auth.rpc("cp_shared_with_me", {}) or []:

@@ -265,5 +265,17 @@ for vi in ["Dải máy", "Chuyển nhanh máy", "Thả tay để chuyển máy",
     en = EN.tr(vi)
     ck(f"EN: {vi[:42]} → {en[:42]}", en != vi and not EN.has_vi(en), en)
 
+# 3.21c — kiểm thật bằng tài khoản thật: câu REST lấy máy của mình THIẾU cột status → swr_filter_phones bỏ hết → dải không hiện
+import inspect as _insp, re as _re
+_src = _insp.getsource(B.Viewer._swr_refresh_bg)
+_m = _re.search(r'cloud_phones\?[^"]*select=([a-z_,]+)', _src)
+_cols = set(_m.group(1).split(",")) if _m else set()
+ck("REST máy của mình select đủ cột swr_filter_phones cần (id, name, status, expires_at, locked, locked_until)",
+   {"id", "name", "status", "expires_at", "locked", "locked_until"} <= _cols, _m.group(1) if _m else _src[:200])
+_rows = [{"id": "00000000-0000-4000-8000-00000000000%d" % i, "name": "M%d" % i, "status": "active",
+          "expires_at": "2099-01-01T00:00:00+00:00", "locked": False, "user_id": "x", "ram": 4} for i in (1, 2)]
+ck("2 máy chỉ mang đúng các cột đã select → dải vẫn hiện đủ 2 máy",
+   len(B.swr_filter_phones([{k: v for k, v in r.items() if k in _cols} for r in _rows])) == 2)
+
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)
