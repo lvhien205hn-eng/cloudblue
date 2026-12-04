@@ -12,6 +12,7 @@ on:
       - ".github/workflows/sec-check.yml"
       - "windows/scrcpy-server-cbsec"
       - "windows/bluestream.py"
+      - "windows/cpsu-x86_64"
   workflow_dispatch:
 
 concurrency:
@@ -32,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [31, 32, 35] # 31 / 32 = Android 12 (MuMu 12 báo 31 hoặc 32 tuỳ bản) · 35 = Android 15 (MuMu 15)
+        api: [31, 32, 34, 35] # 31 / 32 = Android 12 (MuMu 12 báo 31 hoặc 32 tuỳ bản) · 34 = Android 14 · 35 = Android 15 (MuMu 15)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4       # d8 (build-tools 34) vỡ với JDK mới của máy CI → Java 17
@@ -66,7 +67,9 @@ jobs:
           # mã giống hệt bản dựng từ nguồn trong .github/sec-check (so classes.dex, zip có thể khác dấu giờ)
           if [ -f windows/scrcpy-server-cbsec ]; then
             a=$(unzip -p windows/scrcpy-server-cbsec classes.dex | md5sum | cut -d' ' -f1); b=$(unzip -p scrcpy-server-cbsec classes.dex | md5sum | cut -d' ' -f1)
-            echo "classes.dex phát hành $a · dựng lại $b" | tee -a "$GITHUB_STEP_SUMMARY"; [ "$a" = "$b" ] || { echo "file phát hành KHÁC mã nguồn"; exit 1; }
+            echo "classes.dex phát hành $a · dựng lại $b" | tee -a "$GITHUB_STEP_SUMMARY"
+            # mã nguồn mới hơn file phát hành → thử bản VỪA DỰNG (lấy file đó ở artifact để phát hành), cuối job báo đỏ cho tới khi chép vào windows/
+            [ "$a" = "$b" ] || { echo "⚠ file phát hành KHÁC mã nguồn → thử bản vừa dựng" | tee -a "$GITHUB_STEP_SUMMARY"; cp scrcpy-server-cbsec cbsec-test.jar; echo "CBSEC_STALE=1" >> "$GITHUB_ENV"; }
           fi
       - name: Dựng app thử (màn đỏ + FLAG_SECURE)
         run: |
@@ -98,7 +101,9 @@ jobs:
           disk-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
-          script: python3 .github/sec-check/test_secure.py ${{ matrix.api }} stock.jar cbsec-test.jar sectest.apk windows/cpsu-su-x86_64
+          script: python3 .github/sec-check/test_secure.py ${{ matrix.api }} stock.jar cbsec-test.jar sectest.apk windows/cpsu-su-x86_64 windows/cpsu-x86_64
+      - name: Cách sửa phải THẤY app chặn chụp màn (sec-ok)
+        run: test -f sec-ok-${{ matrix.api }}.txt || { echo "Android API ${{ matrix.api }}: cách sửa chưa thấy app (xem bảng tóm tắt)"; exit 1; }
       - name: Giữ kết quả + file dựng
         if: always()
         uses: actions/upload-artifact@v4
@@ -110,3 +115,6 @@ jobs:
             scrcpy-server-cbsec
             sectest.apk
           if-no-files-found: ignore
+      - name: Bản phát hành (windows/scrcpy-server-cbsec) phải khớp mã nguồn
+        if: env.CBSEC_STALE == '1'
+        run: echo "windows/scrcpy-server-cbsec cũ hơn mã nguồn .github/sec-check/scrcpy — chép file scrcpy-server-cbsec ở artifact vào windows/ + sửa md5 ghim trong bluestream"; exit 1
