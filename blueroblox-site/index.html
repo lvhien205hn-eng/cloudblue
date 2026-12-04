@@ -3916,14 +3916,12 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
         <div class="hint" id="swc-msg">Bấm Kiểm tra để xem.</div>
         <div class="tbl" id="swc-tblbox" hidden><table><thead><tr><th>Máy mới</th><th>Khách</th><th>Tình trạng</th><th></th></tr></thead><tbody id="swc-tb"></tbody></table></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">
-          <b style="font-size:13.5px">🤖 Khách đổi Android trong 24 giờ:</b>
-          <label class="hint" style="margin:0;display:flex;gap:6px;align-items:center">tối thiểu <input id="swl-day" class="in" type="number" min="1" max="999" step="1" inputmode="numeric" style="width:76px" placeholder="3"> lần / tài khoản</label>
-          <label class="hint" style="margin:0;display:flex;gap:6px;align-items:center">· mỗi máy đang thuê <input id="swl-pp" class="in" type="number" min="0" max="99" step="1" inputmode="numeric" style="width:66px" placeholder="1"> lần</label>
-          <label class="hint" style="margin:0;display:flex;gap:6px;align-items:center">· nhưng tối đa <input id="swl-max" class="in" type="number" min="1" max="999" step="1" inputmode="numeric" style="width:66px" placeholder="5"> lần</label>
+          <b style="font-size:13.5px">🔁 Lượt đổi máy của khách (đổi Android + đổi máy chủ):</b>
+          <label class="hint" style="margin:0;display:flex;gap:6px;align-items:center">tối đa <input id="swl-lim" class="in" type="number" min="1" max="50" step="1" inputmode="numeric" style="width:70px" placeholder="3"> lần / tài khoản / 24 giờ</label>
           <button class="btn sm" type="button" id="swl-save">Lưu</button>
           <span class="hint" id="swl-msg" style="margin:0"></span>
         </div>
-        <div class="hint" style="margin-top:4px">Khách được đổi = số lớn hơn giữa <b>tối thiểu</b> và <b>số máy đang thuê × mỗi máy</b>, nhưng <b>không quá tối đa</b>. Mặc định 3 · 1 · 5: khách 1 máy → 3 lần, khách 5 máy trở lên → 5 lần. Khách đang có máy đổi dở (máy cũ chưa xoá xong / máy mới chưa tạo xong) phải đợi xong mới đổi tiếp được. Để trống = mặc định. Admin không bị giới hạn. Cần chạy SQL v39.</div>
+        <div class="hint" style="margin-top:4px">Tính chung cả đổi Android lẫn đổi máy chủ, đếm trong 24 giờ gần nhất. Nhập 1–50, để trống = mặc định 3. Lưu xong có hiệu lực ngay: máy chủ chặn đúng số này, khách thấy "Còn x/y lượt đổi" theo số mới. Admin không bị giới hạn.</div>
       </div>
       <div class="gpubox" id="clnbox">
         <div class="gph"><h3 style="margin:0">🧹 Tự dọn máy kẹt · hết hạn · lâu không mở</h3><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost sm" type="button" id="cln-load">🔎 Xem sổ dọn</button><button class="btn sm" type="button" id="cln-go">🧹 Dọn ngay</button></span></div>
@@ -9236,6 +9234,12 @@ Object.assign(ERR_EN, { NO_PHONE: "Phone not found.", SWITCH_EXPIRING: "Less tha
   SWITCH_SAME: "The phone already runs this Android version.", SWITCH_LIMIT: "Each account can switch Android / server up to 3 times in 24 hours — you've used them all; try again later or contact support.", SWITCH_NOT_STUCK: "This phone isn't stuck.",
   REF_INVALID: "Invalid invite code.", REF_SELF: "You can't invite yourself.", REF_TOO_LATE: "Only new accounts (under 7 days old, no top-ups yet) can accept an invite.",
   REF_ALREADY: "This account has already accepted an invite." });
+/* Lượt đổi Android / máy chủ trong 24 giờ — khớp SQL v67 _switch_limit(): settings.switch_limit 1–50, để trống / sai = 3 */
+function swLimNow() { return /^\s*\d{1,2}\s*$/.test(String(SITE.switch_limit ?? "")) ? Math.max(1, Math.min(50, +SITE.switch_limit)) : 3; }
+Object.defineProperty(ERR, "SWITCH_LIMIT", { enumerable: true, configurable: true,
+  get: () => `Mỗi tài khoản đổi Android / máy chủ tối đa ${swLimNow()} lần trong 24 giờ — bạn đã đổi đủ, thử lại sau hoặc nhắn shop để được hỗ trợ.` });
+Object.defineProperty(ERR_EN, "SWITCH_LIMIT", { enumerable: true, configurable: true,
+  get: () => `Each account can switch Android / server up to ${swLimNow()} times in 24 hours — you've used them all; try again later or contact support.` });
 function cpSwNote(p) {                      // máy MỚI của lệnh đổi Android (SQL v28: xoá máy cũ TRƯỚC rồi mới tạo)
   const v = esc(p.android || ""), old = myCloud.find(x => x.id === p.replaces && ["active", "expired"].includes(x.status));
   if (old) return L(`Máy mới đổi sang Android ${v} — đang tạo (2–5 phút). Xong thì máy cũ tự xoá.`, `New Android ${v} phone — being created (2–5 min). The old phone is removed when it is ready.`);
@@ -9276,7 +9280,7 @@ async function cpSwitch(id) {
   if (!m) { m = document.createElement("div"); m.className = "modal"; m.id = "cpswdlg"; m.hidden = true; document.body.appendChild(m);
     m.addEventListener("click", e => { if (e.target === m || e.target.closest("[data-swx]")) m.hidden = true; }); }
   const expTxt = p.expires_at ? new Date(p.expires_at).toLocaleString(LANG === "en" ? "en-GB" : "vi-VN") : "";
-  const swLim = /^\s*\d{1,2}\s*$/.test(String(SITE.switch_limit ?? "")) ? Math.max(1, Math.min(50, +SITE.switch_limit)) : 3;      // SQL v67: 3 lần / 24 giờ
+  const swLim = swLimNow();                                                                                                      // SQL v67: settings.switch_limit, mặc định 3 lần / 24 giờ
   const swUsed = Math.max(swN || 0, myCloud.filter(x => x.replaces && Date.now() - Date.parse(x.created_at || "") < 86400e3).length), swLeft = Math.max(0, swLim - swUsed);
   const go = async () => {
     if (going || !ok) return; going = true;
@@ -12843,16 +12847,16 @@ $("am-save") && ($("am-save").onclick = () => busy($("am-save"), async () => {
 }));
 { const _lc23 = loadCloudAdm; loadCloudAdm = async function () { const r = await _lc23.apply(this, arguments); try { amFill(); } catch (e) {} return r; }; }
 
-/* ===================== ADMIN: 🤖 GIỚI HẠN ĐỔI ANDROID (settings.switch_day / switch_per_phone — SQL v32) ===================== */
-const SWL_F = [["swl-day", "switch_day"], ["swl-pp", "switch_per_phone"], ["swl-max", "switch_max"]];
+/* ===================== ADMIN: 🔁 LƯỢT ĐỔI MÁY / 24 GIỜ (settings.switch_limit — SQL v67 _switch_limit(); các khoá cũ switch_day / switch_per_phone / switch_max đã không còn hàm nào đọc) ===================== */
+const SWL_F = [["swl-lim", "switch_limit"]];
 function swlFill(force) { for (const [id, k] of SWL_F) { const el = $(id); if (el && (force || !el.dataset.dirty)) el.value = SITE[k] ?? ""; } }
 SWL_F.forEach(([id]) => { const el = $(id); if (el) el.addEventListener("input", () => { el.dataset.dirty = "1"; }); });
 $("swl-save") && ($("swl-save").onclick = () => busy($("swl-save"), async () => {
-  const d = $("swl-day").value.trim(), pp = $("swl-pp").value.trim(), mx = $("swl-max") ? $("swl-max").value.trim() : "";
-  if ((d && !/^\d{1,3}$/.test(d)) || (d && +d < 1) || (pp && !/^\d{1,2}$/.test(pp)) || (mx && (!/^\d{1,3}$/.test(mx) || +mx < 1))) return toast("Nhập số nguyên: tối thiểu 1–999 lần, mỗi máy 0–99 lần, tối đa 1–999 lần (để trống = mặc định 3 · 1 · 5).", 1);
+  const v = $("swl-lim").value.trim();
+  if (v && (!/^\d{1,2}$/.test(v) || +v < 1 || +v > 50)) return toast("Nhập số nguyên từ 1 đến 50 (để trống = mặc định 3).", 1);
   try { const { data, error } = await sb.from("settings").select("data").eq("id", 1).maybeSingle(); if (!error && data && data.data) SITE = { ...DEF_SITE, ...data.data }; } catch (e) {}   // đọc lại trước khi ghi → không đè thay đổi khác
   const before = SITE;
-  await saveSettings({ switch_day: d, switch_per_phone: pp, switch_max: mx }, null, "Đã lưu — khách đổi Android theo giới hạn mới ngay (cần SQL v39).");
+  await saveSettings({ switch_limit: v ? String(+v) : "" }, null, `Đã lưu — mỗi tài khoản đổi máy tối đa ${v ? +v : 3} lần / 24 giờ, có hiệu lực ngay.`);
   if (SITE !== before) { SWL_F.forEach(([id]) => { delete $(id).dataset.dirty; }); swlFill(true); $("swl-msg").textContent = "✓ Đã lưu lúc " + new Date().toLocaleTimeString("vi-VN"); }
 }));
 { const _lc32 = loadCloudAdm; loadCloudAdm = async function () { const r = await _lc32.apply(this, arguments); try { swlFill(); } catch (e) {} return r; }; }
