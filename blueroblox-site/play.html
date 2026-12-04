@@ -26,6 +26,7 @@
   --font:"Be Vietnam Pro",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
   --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px); --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
   --app-h:100dvh;
+  --swr-w:30px; --swr-l:0px; --swr-r:0px; --swr-t:0px; --swr-b:0px;
   color-scheme:dark;
 }
 *,*::before,*::after{box-sizing:border-box}
@@ -90,13 +91,14 @@ body.tile #mc-bar{transform:scale(.82);transform-origin:top center;padding:3px 7
 .wpill.ok{border-color:rgba(60,224,176,.55);background:rgba(60,224,176,.14);color:var(--ok)}
 .wpill.on{border-color:var(--sky);background:rgba(46,115,255,.22);color:#fff}
 .wsec{font-size:14px;font-weight:700;color:var(--fg);margin:14px 0 8px;display:flex;align-items:center;gap:6px}
-.wgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.wgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row dense;gap:10px}
 .wgrid.pc{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media (min-width:640px){.wgrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.wgrid.pc{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (min-width:900px){.wgrid{grid-template-columns:repeat(5,minmax(0,1fr))}.wgrid.pc{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .wtile{display:flex;flex-direction:column;gap:4px;min-width:0}
+.wtile.land{grid-column:span 2}
 .wbox{position:relative;aspect-ratio:9/16;border-radius:12px;overflow:hidden;background:#02040c;border:1.5px solid rgba(60,224,176,.42);cursor:pointer;transition:transform .14s,border-color .14s}
-.wbox.pc{aspect-ratio:16/9}
+.wbox.pc,.wbox.land{aspect-ratio:16/9}
 .wbox.off{border-color:rgba(255,93,108,.35);cursor:default}
 .wbox:not(.off):hover{border-color:var(--sky);transform:translateY(-1px)}
 .wbox iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;pointer-events:none;background:#02040c}
@@ -128,7 +130,7 @@ body.tile #mc-bar{transform:scale(.82);transform-origin:top center;padding:3px 7
 body[data-view="v-play"]{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none;background:#000;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #v-play{position:fixed;left:0;right:0;top:0;height:var(--app-h);display:flex;flex-direction:column;background:#000}
 .stage{position:relative;flex:1;min-height:0;min-width:0;display:flex;align-items:center;justify-content:center;overflow:hidden;
-  padding:var(--sat) var(--sar) 0 var(--sal)}
+  padding:calc(var(--sat) + var(--swr-t)) calc(var(--sar) + var(--swr-r)) var(--swr-b) calc(var(--sal) + var(--swr-l))}
 #cv{display:block;background:#05070f;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:default}
 .bar{flex:none;display:flex;align-items:center;justify-content:space-around;gap:4px;background:var(--bg2);border-top:1px solid var(--line);
   padding:4px calc(8px + var(--sar)) calc(4px + var(--sab)) calc(8px + var(--sal))}
@@ -139,7 +141,7 @@ body[data-view="v-play"]{position:fixed;inset:0;overflow:hidden;overscroll-behav
 .bar .dot.ok{background:var(--ok)} .bar .dot.bad{background:var(--bad)}
 @media (orientation:landscape) and (max-height:560px){
   #v-play{flex-direction:row}
-  .stage{padding:var(--sat) 0 var(--sab) var(--sal)}
+  .stage{padding:calc(var(--sat) + var(--swr-t)) var(--swr-r) calc(var(--sab) + var(--swr-b)) calc(var(--sal) + var(--swr-l))}
   .bar{flex-direction:column;border-top:0;border-left:1px solid var(--line);padding:calc(6px + var(--sat)) calc(4px + var(--sar)) calc(6px + var(--sab)) 4px}
   .bar button{width:46px;height:46px}
 }
@@ -149,7 +151,7 @@ body.rot{right:auto;bottom:auto;transform-origin:0 0;
   --sat:env(safe-area-inset-right,0px); --sar:env(safe-area-inset-bottom,0px); --sab:env(safe-area-inset-left,0px); --sal:env(safe-area-inset-top,0px)}
 body.rot.ccw{--sat:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-right,0px); --sal:env(safe-area-inset-bottom,0px)}
 body.rot #v-play{flex-direction:row}
-body.rot .stage{padding:var(--sat) 0 var(--sab) var(--sal)}
+body.rot .stage{padding:calc(var(--sat) + var(--swr-t)) var(--swr-r) calc(var(--sab) + var(--swr-b)) calc(var(--sal) + var(--swr-l))}
 body.rot .bar{flex-direction:column;border-top:0;border-left:1px solid var(--line);padding:calc(6px + var(--sat)) calc(4px + var(--sar)) calc(6px + var(--sab)) 4px}
 body.rot .bar button{width:46px;height:46px}
 body.rot .sheet{align-items:center}
@@ -157,8 +159,9 @@ body.rot .sheet .in{border-radius:18px;border-bottom:1px solid var(--line2);padd
 body.rot .toast{bottom:calc(14px + var(--sab))}
 #kb{position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;border:0;padding:0;font-size:16px;color:transparent;background:transparent;caret-color:transparent;resize:none;z-index:-1}
 
-.ovl{position:absolute;inset:0;display:grid;place-items:center;padding:24px;background:rgba(3,6,16,.62);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
-.ovl .box{max-width:340px;text-align:center}
+.ovl{position:absolute;inset:0;display:grid;place-items:center;padding:24px;background:rgba(3,6,16,.62);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);overflow:hidden}
+.ovl-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.35;pointer-events:none;z-index:0}
+.ovl .box{position:relative;z-index:1;max-width:340px;text-align:center}
 .ovl .nm{font-weight:700;font-size:17px;margin-bottom:4px}
 .ovl p{margin:10px 0 0;color:#d5def8;font-size:15px}
 .ovl .acts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px}
@@ -167,9 +170,9 @@ body.rot .toast{bottom:calc(14px + var(--sab))}
 .spin{width:34px;height:34px;margin:0 auto;border-radius:50%;border:3px solid rgba(143,208,255,.2);border-top-color:var(--sky);animation:sp 0.9s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:2.5s}}
-.stats{position:absolute;left:calc(8px + var(--sal));top:calc(8px + var(--sat));z-index:12;pointer-events:auto;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;
+.stats{position:absolute;left:calc(8px + var(--sal) + var(--swr-l));top:calc(8px + var(--sat) + var(--swr-t));z-index:12;pointer-events:auto;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;
   color:#e7f0ff;background:rgba(0,0,0,.55);border-radius:8px;padding:6px 8px;white-space:pre-wrap;max-width:calc(100vw - 40px);overflow-wrap:anywhere}
-.netw{position:absolute;right:calc(8px + var(--sar));top:calc(8px + var(--sat));z-index:13;pointer-events:auto;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;max-width:calc(100% - 16px - var(--sal) - var(--sar));
+.netw{position:absolute;right:calc(8px + var(--sar) + var(--swr-r));top:calc(8px + var(--sat) + var(--swr-t));z-index:13;pointer-events:auto;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;max-width:calc(100% - 16px - var(--sal) - var(--sar) - var(--swr-l) - var(--swr-r));
   padding:5px 11px;border-radius:999px;background:rgba(6,10,28,.78);border:1px solid rgba(255,196,107,.5);color:#ffdcaa;font-size:12.5px;font-weight:600;line-height:1.35}
 
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(74px + var(--sab));max-width:min(92vw,460px);z-index:30;
@@ -402,6 +405,52 @@ body.pcpad #pc-cur{display:block}
 .mcbox-lbl{position:absolute;left:0;top:-20px;background:rgba(6,12,34,.88);color:#7ee787;font-size:11px;font-weight:600;padding:1px 6px;border-radius:5px;white-space:nowrap;border:1px solid rgba(48,209,88,.5)}
 .mcpt-ov{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:2px solid #ff453a;background:rgba(255,69,58,.24);box-shadow:0 0 10px rgba(255,69,58,.6)}
 .mcpt-ov::after{content:"";position:absolute;left:7px;top:7px;width:4px;height:4px;border-radius:50%;background:#fff}
+
+/* ---------- web-3.21 · DẢI VUỐT CHUYỂN MÁY (mép trái/phải theo mắt khách trong cả 3 chế độ thường / rot / rot.ccw) ---------- */
+body.swr-wide{--swr-w:40px}
+/* body.rot chỉ xoay cả trang để khách CẦM NGANG điện thoại → theo mắt khách, mép trái vẫn là mép trái DOM (giống hàm rel()) */
+body.swr-on:not(.swr-r){--swr-l:var(--swr-w)}
+body.swr-on.swr-r{--swr-r:var(--swr-w)}
+#swr{position:absolute;left:var(--sal);top:var(--sat);bottom:0;width:var(--swr-w);z-index:25;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  background:rgba(6,10,28,.92);border-right:1px solid var(--line);touch-action:none;-webkit-user-select:none;user-select:none;cursor:ns-resize}
+body.swr-r #swr{left:auto;right:var(--sar);border-right:0;border-left:1px solid var(--line)}
+@media (orientation:landscape) and (max-height:560px){
+  #swr{bottom:var(--sab)}
+  body.swr-r #swr{right:0}
+}
+body.rot #swr{bottom:var(--sab)}
+body.rot.swr-r #swr{right:0}
+#swr .swr-btn{width:24px;height:24px;border-radius:50%;border:1px solid var(--line2);background:rgba(61,123,255,.24);color:#eef3ff;font-size:13px;font-weight:700;line-height:1;padding:0;display:grid;place-items:center;touch-action:none;flex:none}
+#swr .swr-btn:active{background:var(--blue);border-color:var(--sky)}
+body.swr-wide #swr .swr-btn{width:30px;height:30px;font-size:15px}
+#swr .swr-cnt{font-size:10px;font-weight:700;color:var(--muted);line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.02em;pointer-events:none;white-space:nowrap}
+body.swr-wide #swr .swr-cnt{font-size:11px}
+#swr .swr-nx{writing-mode:vertical-rl;transform:rotate(180deg);max-height:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;font-weight:600;color:var(--muted);pointer-events:none;line-height:1.2}
+body.swr-wide #swr .swr-nx{font-size:11px}
+#swr:hover .swr-nx,#swr.drag .swr-nx{color:var(--fg)}
+body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
+.swpill{position:absolute;top:calc(10px + var(--sat));left:50%;transform:translateX(-50%);z-index:28;pointer-events:none;padding:6px 14px;border-radius:999px;
+  background:rgba(7,12,34,.92);border:1px solid var(--line2);color:#fff;font-size:13px;font-weight:700;white-space:nowrap;max-width:78%;overflow:hidden;text-overflow:ellipsis;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+.swcard{position:absolute;inset:0;z-index:20;pointer-events:none;display:grid;place-items:center;background:rgba(4,8,22,.56);overflow:hidden}
+.swcard img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.35}
+.swcard .swci{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:5px;padding:14px 20px;border-radius:16px;
+  background:rgba(10,18,48,.88);border:1px solid var(--line2);box-shadow:0 12px 32px rgba(0,0,0,.55);max-width:78%;text-align:center}
+.swcard .swci.go{border-color:var(--sky);background:rgba(20,38,94,.92)}
+.swcard .swcn{display:flex;align-items:center;gap:7px;font-size:16px;font-weight:800;color:#fff}
+.swcard .swcn i{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block;flex:none}
+.swcard .swcs{font-size:12px;color:var(--muted)}
+.swrow{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);background:#0b1438;border-radius:12px;padding:11px 12px;color:var(--fg)}
+.swrow:active{background:#16224f}
+.swrow.cur{border-color:var(--sky);background:rgba(61,123,255,.18)}
+.swrow .swi{width:24px;height:24px;border-radius:50%;background:rgba(143,208,255,.12);color:var(--sky);font-size:12px;font-weight:700;display:grid;place-items:center;flex:none}
+.swrow.cur .swi{background:var(--blue);color:#fff}
+.swrow .swn{flex:1;min-width:0}
+.swrow .swn b{display:block;font-size:14.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.swrow .swn small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.swrow .swn small.soon{color:var(--warn)}
+.swrow .swd{color:var(--ok);font-size:11px;flex:none}
+.seg.s2{grid-template-columns:repeat(2,1fr)}
+.swr-opts{display:flex;flex-direction:column;gap:6px;margin-top:6px}
 </style>
 </head>
 <body data-view="">
@@ -452,6 +501,7 @@ body.pcpad #pc-cur{display:block}
     <div class="netw" id="netw" role="status" hidden></div>
     <div class="mcbar" id="mc-bar" hidden><i class="mcdot"></i><span class="mct" id="mc-bt">Đang ghi 00:00</span><button type="button" id="mc-bo" title="Hiện / Ẩn khung trên màn hình" hidden>👁</button><button type="button" id="mc-bp">⏸</button><button type="button" class="stop" id="mc-bs">⏹ Dừng</button></div>
     <div class="ovl" id="ovl">
+      <img class="ovl-bg" id="ovl-bg" alt="" hidden>
       <div class="box">
         <div class="spin" id="ovl-spin"></div>
         <div class="nm" id="ovl-nm"></div>
@@ -460,6 +510,20 @@ body.pcpad #pc-cur{display:block}
         <div class="dg" id="ovl-g" hidden></div>
         <div class="acts" id="ovl-acts"></div>
       </div>
+    </div>
+    <!-- web-3.21: thẻ máy kế tiếp lúc kéo + nhãn tên máy giữa mép trên + dải vuốt chuyển máy -->
+    <div class="swcard" id="sw-card" hidden data-noi18n>
+      <img id="sw-card-img" alt="" hidden>
+      <div class="swci" id="sw-card-in">
+        <div class="swcn"><i></i><span id="sw-card-nm"></span></div>
+        <div class="swcs" id="sw-card-sub"></div>
+      </div>
+    </div>
+    <div class="swpill" id="sw-pill" role="status" hidden data-noi18n></div>
+    <div id="swr" hidden data-noi18n>
+      <button type="button" class="swr-btn" id="swr-btn" aria-label="Chuyển máy">⇅</button>
+      <span class="swr-cnt" id="swr-cnt"></span>
+      <span class="swr-nx" id="swr-nx"></span>
     </div>
   </div>
   <nav class="bar" aria-label="Điều khiển">
@@ -555,6 +619,20 @@ body.pcpad #pc-cur{display:block}
     </div>
     <label class="rsw" for="m-land" id="m-land-row" hidden style="margin-top:8px"><span><b>Tự hiện màn ngang</b><small>Máy đang ngang (game) → hình tự xoay ngang to hết màn, cầm ngang điện thoại là chơi — khỏi bật xoay màn hình rồi xoay điện thoại mỗi lần vào</small></span><input type="checkbox" class="tg" id="m-land" role="switch"></label>
     <button type="button" class="lnk" data-a="landflip" id="m-land-flip" hidden>⇅ Hình bị ngược? Đảo chiều màn ngang</button>
+    <!-- web-3.21: cài đặt dải vuốt chuyển máy (lưu cb_swr) -->
+    <div id="m-swr-box" data-noi18n style="margin-top:8px">
+      <label class="rsw" for="m-swr-on"><span><b id="m-swr-t">Dải vuốt chuyển máy</b><small id="m-swr-d">Vuốt lên / xuống ở mép màn hình để qua máy khác nhanh</small></span><input type="checkbox" class="tg" id="m-swr-on" role="switch"></label>
+      <div class="swr-opts" id="m-swr-opts">
+        <div class="seg s2" id="swr-side-seg">
+          <button type="button" data-swr-side="l">Mép trái</button>
+          <button type="button" data-swr-side="r">Mép phải</button>
+        </div>
+        <div class="seg s2" id="swr-wide-seg">
+          <button type="button" data-swr-wide="0">Hẹp (30px)</button>
+          <button type="button" data-swr-wide="1">Rộng (40px)</button>
+        </div>
+      </div>
+    </div>
     <div class="sec" id="win-sec">Tab cửa sổ nhỏ</div>
     <small class="pcin-d" id="win-d">Mở app rồi bấm Thu nhỏ tab → app thành cửa sổ nhỏ ngay trên màn hình máy, vẫn chạy và bấm được. Game kiểu cũ được mở lại 1 lần để vẽ vừa cửa sổ. Mở tab khác rồi thu nhỏ tiếp. Kéo thanh trên cùng của cửa sổ để dời. Bấm vào 1 cửa sổ rồi bấm Cửa sổ to hơn / nhỏ hơn để đổi cỡ. Màn ngang rộng: màn chính nằm ngang, chữ nhỏ lại, xếp được nhiều tab clone. Hình game chưa vừa cửa sổ (hoặc vừa đổi cỡ cửa sổ): bấm vào cửa sổ đó rồi bấm Mở lại vừa khung (game khởi động lại, vẽ đúng cỡ cửa sổ).</small>
     <div class="grid" id="win-grid">
@@ -728,6 +806,14 @@ body.pcpad #pc-cur{display:block}
   </div>
 </div>
 
+<!-- web-3.21: bảng chọn nhanh máy từ dải vuốt -->
+<div class="sheet" id="sw-sheet" hidden data-noi18n>
+  <div class="in" role="dialog" aria-modal="true" aria-labelledby="sw-sh-t">
+    <div class="hd"><div><b id="sw-sh-t"></b><br><small id="sw-sh-sub"></small></div><button class="lnk" type="button" id="sw-sh-x"></button></div>
+    <div class="rlist" id="sw-sh-list"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" hidden><span id="toast-t"></span></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -837,7 +923,8 @@ function view(v) {
   if (v !== "v-multi" && document.body.dataset.view === "v-multi") muStop();      // web-1.8: rời màn Nhiều máy → đóng các ô
   if (v !== "v-list" && document.body.dataset.view === "v-list") wallStop();        // v17: rời màn Tất cả máy → tắt các ô xem trước
   document.body.dataset.view = v;
-  if (v !== "v-play") { $("menu").hidden = true; $("dlg").hidden = true; }
+  if (v !== "v-play") { $("menu").hidden = true; $("dlg").hidden = true; if ($("sw-sheet")) $("sw-sheet").hidden = true; }
+  if (typeof swrSync === "function") swrSync(true);                                         // web-3.21: chỉ hiện dải vuốt ở màn điều khiển 1 máy
   if (v === "v-play" || v === "v-multi" || isRot()) fitApp();                                // 17/11f: rời màn điều khiển → bỏ xoay ngang
 }
 let toastT = 0;
@@ -873,6 +960,9 @@ const ST = { active: ["Đang chạy", "ok"], pending: ["Đang tạo máy…", "w
              error: ["Máy lỗi — liên hệ hỗ trợ", "bad"], cancelling: ["Đang huỷ", "bad"] };
 const fmtT = s => { try { return new Date(s).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" }); } catch { return ""; } };
 const WALL = { rows: [], vps: [], obs: null, mode: lsGet("cb_list_mode") || "grid", frames: new Map() };
+/* web-3.21: tách điều kiện máy chạy được để dùng chung cho lưới Tất cả máy + dải vuốt chuyển máy */
+const canPhone = p => !!(p && UUID.test(p.id) && p.status === "active" && !(p.locked && (!p.locked_until || new Date(p.locked_until) > new Date())));
+const canPc = x => !!(x && x.state === "active" && x.pc && UUID.test(x.pc.id) && x.pc.online && x.pc.remote !== false && !x.pc.lock);
 function wallLeft(iso) {
   if (!iso) return ["", false];
   const ms = new Date(iso).getTime() - Date.now();
@@ -907,8 +997,6 @@ function wallRender() {
   const box = $("list"), rows = WALL.rows, vps = WALL.vps;
   const total = rows.length + vps.length;
   if (!total) { box.innerHTML = '<div class="card empty">Bạn chưa có máy nào.<br><a class="btn" href="/" style="margin-top:14px">Thuê máy trên cloudblue.vn</a></div>'; return; }
-  const canPhone = p => p.status === "active" && !(p.locked && (!p.locked_until || new Date(p.locked_until) > new Date()));
-  const canPc = x => x && x.state === "active" && x.pc && UUID.test(x.pc.id) && x.pc.online && x.pc.remote !== false && !x.pc.lock;
   const runPhones = rows.filter(canPhone).length, runVps = vps.filter(canPc).length, runAll = runPhones + runVps;
   const paused = rows.filter(p => p.status === "expired").length;
   const isGrid = WALL.mode !== "list";
@@ -974,8 +1062,9 @@ function wallRender() {
       const st = locked ? [L("Đang bị khoá", "Locked"), "bad"] : (ST[p.status] || [p.status, "wait"]);
       const ok = p.status === "active" && !locked;
       const [lt, soon] = wallLeft(p.expires_at);
-      return `<div class="wtile">
-        <div class="wbox${ok ? "" : " off"}" ${ok ? `data-wid="${esc(p.id)}" data-wkind="" data-wname="${esc(p.name || "Máy")}" data-open="${esc(p.id)}"` : ""}>
+      const land = lsGet("cb_wor_" + p.id) === "l";                      // web-3.21: nhớ hướng ngang/dọc lần trước để khỏi nhảy khung lúc mở trang
+      return `<div class="wtile${land ? " land" : ""}">
+        <div class="wbox${land ? " land" : ""}${ok ? "" : " off"}" ${ok ? `data-wid="${esc(p.id)}" data-wkind="" data-wname="${esc(p.name || "Máy")}" data-open="${esc(p.id)}"` : ""}>
           <div class="wcov"><div class="wic">📱</div><div class="wst ${ok ? "" : st[1]}">${ok ? "● " + esc(L("Đang chạy", "Running")) : esc(st[0])}</div><div class="whint">${esc(ok ? L("Bấm để điều khiển", "Tap to control") : "")}</div></div>
           <span class="wdot${ok ? "" : " " + st[1]}">${ok ? "●" : "○"}</span>
           ${ok ? '<div class="whit"></div>' : ""}
@@ -1005,9 +1094,51 @@ if (!TILE) {
     const d = ev.data; if (!d || d.cb !== "tile" || !d.id) return;
     const bx = $("list") && $("list").querySelector(`.wbox[data-wid="${CSS.escape ? CSS.escape(d.id) : d.id}"]`);
     if (!bx) return;
-    if (d.k === "st" && d.first) bx.classList.add("live");
+    if (d.k === "st") {
+      if (d.first) bx.classList.add("live");
+      // web-3.21: cập nhật hướng ngang/dọc cho ô Cloud Phone theo kích thước hình thật (VPS giữ 16:9)
+      if (d.first && !bx.classList.contains("pc") && d.vw > 0 && d.vh > 0) {
+        const tl = bx.closest(".wtile");
+        if (d.vw > d.vh * 1.1) {
+          bx.classList.add("land");
+          if (tl) tl.classList.add("land");
+          lsSet("cb_wor_" + d.id, "l");
+        } else if (d.vh > d.vw * 1.1) {
+          bx.classList.remove("land");
+          if (tl) tl.classList.remove("land");
+          lsSet("cb_wor_" + d.id, "p");
+        }
+      }
+    }
     else if (d.k === "noprev") { bx.dataset.noprev = "1"; wallDetach(bx); }
   });
+}
+/* web-3.21: tách phần tải danh sách máy từ showList() để dải vuốt gọi nền khi mở thẳng ?id= (KHÔNG vẽ) */
+async function loadMine() {
+  if (TEST) {
+    const ids = (Q.get("ids") || "").split(",").map(x => x.trim()).filter(x => UUID.test(x));
+    const isPc = P.kind === "pc" || !!PCM;
+    if (isPc) {
+      WALL.vps = ids.map((id, i) => ({ state: "active", until: "", os_name: "Windows", pc: { id, name: "VPS thử " + (i + 1), online: true, remote: true, lock: false } }));
+      WALL.rows = [];
+    } else {
+      WALL.rows = ids.map((id, i) => ({ id, name: "Máy thử " + (i + 1), status: "active", locked: false, android: "12", ram: 4, cpu: 4 }));
+      WALL.vps = [];
+    }
+    return { rows: WALL.rows, vps: WALL.vps };
+  }
+  const s = await session();
+  if (!s || !sb) return null;
+  const [own, sh, pcRes] = await Promise.all([
+    sb.from("cloud_phones").select("id,name,android,ram,cpu,status,expires_at,locked,locked_until,lock_reason").eq("user_id", s.user.id)
+      .in("status", ["active", "pending", "creating", "expired", "error"]).order("created_at", { ascending: false }),
+    sb.rpc("cp_shared_with_me").then(r => r, () => ({})),
+    sb.rpc("pc_my_vps").then(r => r, () => ({}))]);
+  if (own.error) throw own.error;
+  const rows = (own.data || []).concat(Array.isArray(sh && sh.data) ? sh.data.map(x => Object.assign({}, x, { shared: true })) : []);
+  const vps = ((pcRes && pcRes.data && pcRes.data.items) || []).filter(x => x && x.pc && UUID.test(x.pc.id));
+  WALL.rows = rows; WALL.vps = vps;
+  return { rows, vps };
 }
 async function showList() {
   if (TILE) { stopPlay(); tilePost({ k: "gone" }); return; }                    // web-1.8: đang là 1 ô → trang cha đóng ô này
@@ -1018,18 +1149,9 @@ async function showList() {
   const box = $("list"); box.innerHTML = '<div class="empty">Đang tải…</div>';
   const s = await session(); if (!s) return showLogin();
   $("who").textContent = s.user && s.user.email ? s.user.email : "";
-  let rows = [], vps = [];
   try {
-    const [own, sh, pcRes] = await Promise.all([
-      sb.from("cloud_phones").select("id,name,android,ram,cpu,status,expires_at,locked,locked_until,lock_reason").eq("user_id", s.user.id)
-        .in("status", ["active", "pending", "creating", "expired", "error"]).order("created_at", { ascending: false }),
-      sb.rpc("cp_shared_with_me").then(r => r, () => ({})),
-      sb.rpc("pc_my_vps").then(r => r, () => ({}))]);
-    if (own.error) throw own.error;
-    rows = (own.data || []).concat(Array.isArray(sh && sh.data) ? sh.data.map(x => Object.assign({}, x, { shared: true })) : []);
-    vps = ((pcRes && pcRes.data && pcRes.data.items) || []).filter(x => x && x.pc && UUID.test(x.pc.id));
+    await loadMine();
   } catch (e) { box.innerHTML = `<div class="empty">${sysDown(e.message || e) ? esc(sysDown(e.message || e)) : `Không tải được danh sách máy (${esc(e.message || e)}).`}<br><button class="btn ghost" type="button" id="re">Thử lại</button></div>`; $("re").onclick = showList; return; }
-  WALL.rows = rows; WALL.vps = vps;
   wallRender();
 }
 $("list").addEventListener("click", e => {
@@ -1068,18 +1190,44 @@ const P = {
 };
 if (TILE) P.q = "eco";                                                // web-1.8: ô trong lưới luôn dùng mức Tiết kiệm (không đụng lựa chọn đã nhớ của khách)
 
-function openPhone(id, kind) {
+function openPhone(id, kind, opts) {
   if (!UUID.test(id)) return showList();
-  P.kind = (kind === "pc" || id === PCM) ? "pc" : "";
-  if (!TEST && !TILE) history.replaceState(null, "", location.pathname + (P.kind === "pc" ? "?pc=" : "?id=") + encodeURIComponent(id));
+  const prevKind = P.kind;
+  P.kind = (kind === "pc" || (!opts && id === PCM)) ? "pc" : "";
+  if (!TILE) {
+    if (TEST) {                                                         // web-3.21: chế độ test giữ nguyên ?test=1&ids=… nhưng đổi ?id= / ?pc=
+      const qs = new URLSearchParams(location.search);
+      qs.set(P.kind === "pc" ? "pc" : "id", id);
+      history.replaceState(null, "", location.pathname + "?" + qs.toString());
+    } else {
+      history.replaceState(null, "", location.pathname + (P.kind === "pc" ? "?pc=" : "?id=") + encodeURIComponent(id));
+    }
+  }
   pcMode(P.kind === "pc");
-  if (P.kind === "pc" && !TILE) { P.q = lsGet("cb_pcq") || "auto"; P.pcf = Math.max(0, Math.min(120, parseInt(lsGet("cb_pcf"), 10) || 0)); }     // web-2.2: máy PC nhớ riêng độ nét + FPS
+  if (!TILE) {
+    if (P.kind === "pc") { P.q = lsGet("cb_pcq") || "auto"; P.pcf = Math.max(0, Math.min(120, parseInt(lsGet("cb_pcf"), 10) || 0)); }     // web-2.2: máy PC nhớ riêng độ nét + FPS
+    else { P.q = lsGet("cb_q") || "auto"; P.pcf = 0; }
+  }
   setQ(P.q, false); fPaint();
-  view("v-play");
-  Object.assign(P, { id, stopped: false, kicked: false, fatal: false, authRetry: false, tries: 0, first: false, name: "", android: "",
+  // web-3.21: xoá sạch trạng thái của máy cũ trước khi mở máy mới (không lẫn P.vw/vh gây xoay sai, không lẫn P.name / P.real / P.ep)
+  document.body.classList.remove("realm");
+  if ($("m-sub")) $("m-sub").textContent = "";
+  if (typeof HOME !== "undefined") { HOME.id = ""; HOME.on = false; }
+  const wor = P.kind === "pc" ? "" : lsGet("cb_wor_" + id);                 // hướng máy đã biết (từ lưới / lần mở trước)
+  const dim0 = P.kind === "pc" ? (prevKind === "pc" && P.vw > 0 && P.vh > 0 ? [P.vw, P.vh] : [1280, 720])
+             : wor === "l" ? [960, 540] : wor === "p" ? [540, 960]
+             : (prevKind !== "pc" && P.vw > 0 && P.vh > 0 ? [P.vw, P.vh] : [540, 960]);
+  Object.assign(P, { id, stopped: false, kicked: false, fatal: false, authRetry: false, tries: 0, first: false, name: (opts && opts.name) || "", android: "",
+                     vw: dim0[0], vh: dim0[1],
+                     ep: null, epId: "", srv: null, real: false, gfxOn: false, weakOn: false,
+                     frames: 0, bytes: 0, f0: 0, b0: 0, fps: 0, kbps: 0, rtt: null,
+                     swAt: opts && opts.fromSwitch ? Date.now() : 0,
                      bcT: 0, bcN: 0, bcOk: 0, bcDone: false, decErr: 0, lastErr: "",
                      rounds: 0, noOpen: 0, hangs: 0, silent: 0, helpOn: false, rlAsked: false, lastFail: "", httpOk: null, httpT: 0, epT: 0, epStale: false, epOld: false, ovlHelp: false, waitT: 0,
                      sm: null, fixing: false, lastVid: 0, ovl: [], sst: null });
+  view("v-play");
+  if (P.name) setName(P.name, "");
+  if (typeof swrSync === "function") swrSync();
   for (const ms of [9000, 30000]) setTimeout(() => { if (P.id === id) homeSync(); }, ms);      // web-3.19: máy vừa mở → báo ngôn ngữ của khách cho màn hình chính CloudBlue
   setQ(P.q, false); layout(); wake();
   P.sw = HAS_WASM && (!HAS_WC || SW_PREF());           // web-1.5: không có WebCodecs / lần trước WebCodecs hỏng trên máy này → giải mã phần mềm
@@ -1096,9 +1244,10 @@ const toList = () => { stopPlay(); if (P.kind === "pc") { location.href = "/#pcs
 
 /* ---------- trạng thái / lớp phủ ---------- */
 function overlay(kind, msg, acts, tip) {
-  const o = $("ovl");
-  if (!kind) { o.hidden = true; P.ovlKind = ""; return; }
+  const o = $("ovl"), bg = $("ovl-bg");
+  if (!kind) { o.hidden = true; P.ovlKind = ""; if (bg) { bg.hidden = true; bg.removeAttribute("src"); } return; }
   o.hidden = false; $("ovl-spin").hidden = kind !== "wait"; P.ovlKind = kind;
+  if (bg && kind !== "wait") { bg.hidden = true; bg.removeAttribute("src"); }
   $("ovl-nm").textContent = P.name || ""; $("ovl-t").textContent = msg || "";
   const d = $("ovl-d"); d.textContent = tip || ""; d.hidden = !tip; diagLine(""); P.ovlHelp = false;
   const a = $("ovl-acts"); a.innerHTML = "";
@@ -1279,7 +1428,10 @@ async function connect() {
   P.fixing = false;
   if (!P.helpOn && !(P.sm && Date.now() - P.sm.t < 90000)) overlay("wait", P.first ? "Đang nối lại…" : "Đang mở máy…");
   let token = "test", ep;
-  if (TEST) ep = { online: true, status: "active", name: Q.get("name") || "Máy thử", android: "?", stream: { ws: Q.get("ws") || "ws://127.0.0.1:8020/v2/stream", wss: Q.get("wss") || undefined, api: Q.get("api") || "" } };
+  if (TEST) {
+    const swIt = typeof swList === "function" ? swList().find(x => x.id === P.id) : null;
+    ep = { online: true, status: "active", name: Q.get("name") || (swIt && swIt.name) || "Máy thử", android: "?", stream: { ws: Q.get("ws") || "ws://127.0.0.1:8020/v2/stream", wss: Q.get("wss") || undefined, api: Q.get("api") || "" } };
+  }
   else {
     const s0 = await timed(session(), 8000); if (!mine()) return;
     if (s0.timeout) return roundFail("chưa kiểm tra được phiên đăng nhập (mạng chậm)", "Mạng chậm — đang thử lại…");
@@ -1402,9 +1554,10 @@ function reconnectSoon(msg) {
   P.rounds++; clearTimeout(P.timer);
   // Safari: mọi WebSocket đều treo / không mở được → tải lại trang là cách duy nhất gỡ (chỉ khi HTTP vẫn chạy, tối đa 1 lần / 3 phút)
   if (IS_WEBKIT && !P.rlAsked && ((P.hangs >= 1 && P.rounds >= 2) || (P.noOpen >= 2 && P.rounds >= 3))) { P.rlAsked = true; autoReload(d); return; }
-  const help = P.rounds >= 3 || (P.waitT && Date.now() - P.waitT > HELP_AFTER);
+  const swGrace = P.swAt && Date.now() - P.swAt < 3000;                                     // web-3.21: 3 giây đầu sau khi chuyển máy không hiện chữ lỗi dài
+  const help = !swGrace && (P.rounds >= 3 || (P.waitT && Date.now() - P.waitT > HELP_AFTER));
   if (help) helpShow();
-  else overlay("wait", msg || (P.ep && P.ep.online === false && !P.first ? "Máy chủ đang tạm offline — tự thử lại…" : "Mất kết nối — đang nối lại…"));
+  else overlay("wait", swGrace ? L("Đang mở máy…", "Opening phone…") : (msg || (P.ep && P.ep.online === false && !P.first ? "Máy chủ đang tạm offline — tự thử lại…" : "Mất kết nối — đang nối lại…")));
   P.timer = setTimeout(connect, help ? Math.max(d, 3000) : d);
 }
 /* Thử 3 lượt chưa vào → KHÔNG quay mãi không chữ: nói rõ cách tự gỡ + lý do (khách chụp màn hình gửi là biết kẹt ở đâu); vẫn tự thử lại */
@@ -2034,7 +2187,7 @@ function blackCheck() {
 }
 function shown() {
   if (!$("ovl").hidden) overlay(null);
-  if (!P.first) { P.first = true; DM_TRIED = 0; try { localStorage.setItem("cb_dm", String(DM)); } catch {} }
+  if (!P.first) { P.first = true; P.swAt = 0; DM_TRIED = 0; try { localStorage.setItem("cb_dm", String(DM)); } catch {} if (typeof swrBgLoad === "function") swrBgLoad(); }
   P.tries = 0; P.authRetry = false; P.decErr = 0; setDot("ok");
   P.rounds = 0; P.silent = 0; P.helpOn = false; P.waitT = 0; P.sm = null;
   if (P.cx && !P.cx.ok) { P.cx.ok = true; pathGood(P.cx.c); }
@@ -2157,7 +2310,15 @@ kb.addEventListener("input", () => {            // so chữ trước/sau → g�
   if (v.length > 48 || v.includes("\n") || !v.startsWith(SENT)) { kb.value = SENT; kbPrev = SENT; } else kbPrev = v;
 });
 document.addEventListener("keydown", e => {
-  if (document.body.dataset.view !== "v-play" || !$("menu").hidden || !$("dlg").hidden) return;
+  if (document.body.dataset.view !== "v-play" || !$("menu").hidden || !$("dlg").hidden || ($("sw-sheet") && !$("sw-sheet").hidden)) return;
+  // web-3.21: phím tắt chuyển máy Alt+PageDown (máy kế) / Alt+PageUp (máy trước) — không gửi phím này xuống máy cloud
+  if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "PageDown" || e.key === "PageUp")) {
+    if (!TILE && typeof swList === "function" && swList().length >= 2) {
+      e.preventDefault(); e.stopPropagation();
+      swrStep(e.key === "PageDown" ? 1 : -1);
+      return;
+    }
+  }
   if (P.kind === "pc" && pcKey(e, 0)) return;                        // web-2.0: máy PC — phím thật (nhấn / nhả riêng, cả Ctrl / Alt / Shift / F1–F12)
   const inKb = e.target === kb;
   if (e.target !== document.body && !inKb && e.target.closest && e.target.closest("input,textarea,select")) return;
@@ -2177,6 +2338,7 @@ document.addEventListener("keydown", e => {
   if (!inKb && e.key.length === 1 && !e.altKey && !mod) { e.preventDefault(); typeText(e.key); }
 });
 document.addEventListener("keyup", e => {
+  if (document.body.dataset.view === "v-play" && e.altKey && (e.key === "PageDown" || e.key === "PageUp") && !TILE && typeof swList === "function" && swList().length >= 2) { e.preventDefault(); return; }
   if (document.body.dataset.view === "v-play" && P.kind === "pc" && pcKey(e, 1)) return;
   if (document.body.dataset.view !== "v-play" || KMAP[e.key] === undefined) return;
   if (e.target === kb && (e.key === "Backspace" || e.key === "Enter")) return;
@@ -3518,11 +3680,14 @@ const MC = (() => {
   }
 
   async function pollSrv() {
-    if (!P.id || P.kind === "pc" || P.stopped) return;
+    if (!P.id || P.kind === "pc" || P.stopped || TEST) return;
+    const pid = P.id;
     try {
-      const r = await macroApi("", P.id + "/macro", { method: "GET" });
+      const r = await macroApi("", pid + "/macro", { method: "GET" });
+      if (P.id !== pid || P.stopped) return;                                   // web-3.21: đã chuyển sang máy khác → bỏ kết quả máy cũ
       if (r && r.running) {
         st.mode = r.kind === "img" ? "img" : "play"; st.srvPlay = true; st.paused = !!r.paused; st.playLoop = r.loop || 0; st.srvName = r.name || "";
+        st.srvTargets = [{ id: pid, base: "" }];
         updateBar();
         if (!st.srvPoll) st.srvPoll = setInterval(pollSrv, 3000);
       } else if (st.srvPlay) {
@@ -4226,7 +4391,378 @@ const MC = (() => {
     if ($("mc-wcfg")) $("mc-wcfg").hidden = true;
     toast("✅ Đã lưu thiết lập chạy CloudBlueClick!");
   }
-  return { open, tab, recStart, cfgPreset, cfgSave, pickGo, imgPickStart, imgPickTarget, imgTestDraft, toggleOvl, toggleWCfg, saveWCfg, imgSave, imgToggle, exportAll, importAll, stopAll, pollSrv };
+  /* web-3.21: hỗ trợ chuyển máy an toàn — hỏi trước nếu có macro cục bộ, GIỮ NGUYÊN macro 24/7 chạy trên máy chủ */
+  function localBusy() {
+    if (st.mode === "rec") return "rec";
+    if ((st.mode === "play" || st.mode === "img") && !st.srvPlay) return st.mode;
+    if (st.mode === "pick" || st.mode === "pickxy") return "pick";
+    return "";
+  }
+  function detachForSwitch() {
+    clearTimeout(st.playTimer); st.playTimer = 0;
+    clearInterval(st.tickTimer); st.tickTimer = 0;
+    clearInterval(st.imgTimer); st.imgTimer = 0;
+    clearInterval(st.srvPoll); st.srvPoll = 0;
+    clearTimeout(st._reT); st._reT = 0;
+    st.playRunId++;
+    const was = st.mode;
+    if (was === "rec") {
+      const dur = Math.max(0, Math.round(performance.now() - st.recT0 - st.recPauseSum - (st.paused ? performance.now() - st.recPauseT : 0)));
+      const ev = st.recEv.slice();
+      st.mode = ""; st.paused = false; st.recEv = [];
+      if (ev.length) {
+        const item = { id: "m_" + Date.now(), name: "Lịch sử thao tác " + nowStr().slice(5, 16), created: Date.now(), dur, src_w: cv.width || 0, src_h: cv.height || 0, ev, cfg: defCfg() };
+        list.unshift(item); saveList();
+      }
+    } else if (was === "play" && !st.srvPlay) {
+      releaseHeld();
+    }
+    // TUYỆT ĐỐI không gửi {do:"stop"} lên máy chủ: macro 24/7 của máy cũ vẫn chạy bình thường
+    st.srvPlay = false; st.srvTargets = []; st.srvName = "";
+    st.mode = ""; st.paused = false; st.showOvl = false;
+    setBar(false); paintOvl();
+    if ($("mcdlg")) $("mcdlg").hidden = true;
+  }
+  function reattach() {
+    clearInterval(st.srvPoll); st.srvPoll = 0;
+    clearTimeout(st._reT); st._reT = 0;
+    st.srvPlay = false; st.srvTargets = []; st.srvName = "";
+    if (!localBusy()) { st.mode = ""; st.paused = false; setBar(false); paintOvl(); }
+    if (TEST || TILE || P.kind === "pc") return;
+    const pid = P.id;
+    pullCloud();
+    st._reT = setTimeout(() => { if (P.id === pid && !P.stopped) pollSrv(); }, 1800);
+  }
+  return { open, tab, recStart, cfgPreset, cfgSave, pickGo, imgPickStart, imgPickTarget, imgTestDraft, toggleOvl, toggleWCfg, saveWCfg, imgSave, imgToggle, exportAll, importAll, stopAll, pollSrv, localBusy, detachForSwitch, reattach };
+})();
+window.cbMacroReattach = MC.reattach;
+
+/* =====================================================================================================
+   web-3.21 · DẢI VUỐT CHUYỂN MÁY Ở MÉP MÀN HÌNH (điều khiển 1 máy)
+   - Hiện khi có >= 2 máy đang chạy cùng loại (không hiện ở TILE/PREVIEW hay Nhiều máy).
+   - Cắt 1 khung hình ở mép trái/phải theo mắt nhìn (kể cả body.rot / body.rot.ccw) bằng padding .stage.
+   - Vuốt lên = máy kế tiếp, vuốt xuống = máy trước (vòng tròn); chạm ⇅ = bảng chọn nhanh; lăn chuột; Alt+PageUp/Down.
+   ===================================================================================================== */
+function swrWrapIdx(cur, delta, len) {
+  if (len <= 0) return -1;
+  return (((cur + delta) % len) + len) % len;
+}
+function swrShouldSwitch(dy, dtMs) {
+  const dist = Math.abs(dy), vel = dtMs > 0 ? dist / dtMs : 0;
+  if (dist >= 56 || (dist >= 24 && vel >= 0.5)) return dy < 0 ? 1 : -1;
+  return 0;
+}
+function swrCvTransform(offPx) {                                          // #cv nằm trong body (kể cả khi body.rot) → luôn trượt theo trục Y của DOM = trục dọc theo mắt khách
+  if (!offPx) return "";
+  return `translateY(${Math.round(offPx)}px)`;
+}
+function swrDelta(cx, cy, rot, ccw) {                                       // độ dời con trỏ (toạ độ màn) → toạ độ DOM theo mắt khách (khớp rel())
+  if (!rot) return [cx, cy];
+  return ccw ? [-cy, cx] : [cy, -cx];
+}
+function swrViewH() { const st = $("stage"); return (st && st.clientHeight) || (isRot() ? vpSize()[0] : vpSize()[1]); }
+function swrDragOffset(dy, viewH) {
+  const lim = Math.max(80, Math.round((viewH || 600) * 0.4));
+  const a = Math.abs(dy);
+  return (dy < 0 ? -1 : 1) * (a * lim) / (a + lim);
+}
+const SWR = {
+  cfg: (() => {
+    try {
+      const j = JSON.parse(lsGet("cb_swr") || "null");
+      if (j && typeof j === "object") return { on: j.on !== false, side: j.side === "r" ? "r" : "l", wide: !!j.wide };
+    } catch {}
+    return { on: true, side: "l", wide: false };
+  })(),
+  busy: false, lastGo: 0, wheelT: 0, pillT: 0, loaded: false, loading: false, drag: null
+};
+function swrSaveCfg() { lsSet("cb_swr", JSON.stringify(SWR.cfg)); }
+function swList() {
+  if (TILE) return [];
+  if (TEST) {
+    const ids = (Q.get("ids") || "").split(",").map(x => x.trim()).filter(x => UUID.test(x));
+    const isPc = P.kind === "pc";
+    return ids.map((id, i) => ({ id, kind: isPc ? "pc" : "", name: (isPc ? "VPS thử " : "Máy thử ") + (i + 1), until: "" }));
+  }
+  if (P.kind === "pc") {
+    return WALL.vps.filter(canPc).map(x => ({ id: x.pc.id, kind: "pc", name: x.pc.name || "VPS GPU", until: x.until || "" }));
+  }
+  return WALL.rows.filter(canPhone).map(p => ({ id: p.id, kind: "", name: p.name || L("Máy", "Phone"), until: p.expires_at || "" }));
+}
+function swrSnapTake(id) {
+  if (!id || !cv.width || !cv.height) return;
+  try {
+    const sc = Math.min(1, 360 / Math.max(cv.width, cv.height));
+    const w = Math.max(1, Math.round(cv.width * sc)), h = Math.max(1, Math.round(cv.height * sc));
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    c.getContext("2d").drawImage(cv, 0, 0, w, h);
+    const url = c.toDataURL("image/jpeg", 0.5);
+    if (url && url.length < 150000) sessionStorage.setItem("cb_snap_" + id, url);
+  } catch {}
+}
+function swrSnapGet(id) {
+  if (!id) return "";
+  try { return sessionStorage.getItem("cb_snap_" + id) || ""; } catch { return ""; }
+}
+function swrBgLoad() {
+  if (TILE || TEST || SWR.loaded || SWR.loading) return;
+  if (P.kind === "pc" ? WALL.vps.length : WALL.rows.length) { SWR.loaded = true; swrSync(); return; }
+  SWR.loading = true;
+  loadMine().then(() => { SWR.loaded = true; swrSync(); }, () => {}).finally(() => { SWR.loading = false; });
+}
+function swrLangPaint() {
+  const t = $("m-swr-t"), d = $("m-swr-d"), bt = $("swr-btn");
+  if (t) t.textContent = L("Dải vuốt chuyển máy", "Swipe switcher strip");
+  if (d) d.textContent = L("Vuốt lên / xuống ở mép màn hình để qua máy khác nhanh", "Swipe up or down on the edge to switch phones quickly");
+  const sL = document.querySelector('#swr-side-seg [data-swr-side="l"]'), sR = document.querySelector('#swr-side-seg [data-swr-side="r"]');
+  if (sL) sL.textContent = L("Mép trái", "Left edge");
+  if (sR) sR.textContent = L("Mép phải", "Right edge");
+  const w0 = document.querySelector('#swr-wide-seg [data-swr-wide="0"]'), w1 = document.querySelector('#swr-wide-seg [data-swr-wide="1"]');
+  if (w0) w0.textContent = L("Hẹp (30px)", "Narrow (30px)");
+  if (w1) w1.textContent = L("Rộng (40px)", "Wide (40px)");
+  if (bt) {
+    const lbl = L("Chuyển máy (vuốt lên / xuống hoặc chạm)", "Switch phone (swipe up/down or tap)");
+    bt.title = lbl; bt.setAttribute("aria-label", lbl);
+  }
+}
+function swrCfgPaint() {
+  const onEl = $("m-swr-on"), optsEl = $("m-swr-opts"), box = $("m-swr-box");
+  if (box) box.hidden = TILE;
+  if (onEl) onEl.checked = !!SWR.cfg.on;
+  if (optsEl) optsEl.hidden = !SWR.cfg.on;
+  document.querySelectorAll("#swr-side-seg [data-swr-side]").forEach(b => b.classList.toggle("on", b.dataset.swrSide === SWR.cfg.side));
+  document.querySelectorAll("#swr-wide-seg [data-swr-wide]").forEach(b => b.classList.toggle("on", (b.dataset.swrWide === "1") === !!SWR.cfg.wide));
+  swrLangPaint();
+}
+function swrSync(skipLayout) {
+  const el = $("swr"); if (!el) return;
+  const list = swList();
+  const inPlay = document.body.dataset.view === "v-play" && !TILE && !PREVIEW;
+  const show = inPlay && !!SWR.cfg.on && list.length >= 2;
+  const wasOn = document.body.classList.contains("swr-on");
+  const wasR = document.body.classList.contains("swr-r");
+  const wasW = document.body.classList.contains("swr-wide");
+  document.body.classList.toggle("swr-on", show);
+  document.body.classList.toggle("swr-r", SWR.cfg.side === "r");
+  document.body.classList.toggle("swr-wide", !!SWR.cfg.wide);
+  el.hidden = !show;
+  const nxEl = $("swr-nx");
+  if (show) {
+    const idx = list.findIndex(x => x.id === P.id);
+    const cnt = $("swr-cnt");
+    if (cnt) cnt.textContent = (idx >= 0 ? idx + 1 : 1) + "/" + list.length;
+    if (nxEl) {
+      const nx = list[(idx >= 0 ? idx + 1 : 1) % list.length];
+      const nm = nx && nx.name ? String(nx.name) : "";
+      nxEl.textContent = nm ? "▲ " + nm : "";
+      nxEl.title = nm;
+    }
+  } else {
+    if (nxEl) { nxEl.textContent = ""; nxEl.title = ""; }
+    el.classList.remove("drag");
+    swrCardHide();
+    if ($("sw-pill") && !inPlay) $("sw-pill").hidden = true;
+  }
+  swrCfgPaint();
+  if (!skipLayout && inPlay && (wasOn !== show || wasR !== (SWR.cfg.side === "r") || wasW !== !!SWR.cfg.wide)) layout();
+}
+function swrPillShow(text) {
+  const p = $("sw-pill"); if (!p) return;
+  clearTimeout(SWR.pillT);
+  p.textContent = text;
+  p.hidden = false;
+  SWR.pillT = setTimeout(() => { p.hidden = true; }, 1600);
+}
+function swrCardShow(target, idx, total, dir, progress, ready) {
+  const c = $("sw-card"), im = $("sw-card-img"), inn = $("sw-card-in"), nm = $("sw-card-nm"), sub = $("sw-card-sub");
+  if (!c || !target) return;
+  const snap = swrSnapGet(target.id);
+  if (snap) { if (im.src !== snap) im.src = snap; im.hidden = false; }
+  else { im.hidden = true; im.removeAttribute("src"); }
+  nm.textContent = `${dir > 0 ? "▲ " : "▼ "}${target.name} · ${idx + 1}/${total}`;
+  sub.textContent = ready ? L("Thả tay để chuyển máy", "Release to switch") : L("Kéo thêm để chuyển máy", "Swipe further to switch");
+  inn.classList.toggle("go", !!ready);
+  c.style.opacity = String(Math.max(0.15, Math.min(1, progress)));
+  c.hidden = false;
+}
+function swrCardHide() {
+  const c = $("sw-card"); if (!c) return;
+  c.hidden = true; c.style.opacity = "";
+}
+function swrResetCv(animate) {
+  if (typeof PCIN !== "undefined" && PCIN.s > 1.001) return;
+  if (animate) {
+    cv.style.transition = "transform .15s ease-out";
+    cv.style.transform = "";
+    setTimeout(() => { if (!SWR.drag && !SWR.busy) cv.style.transition = ""; }, 170);
+  } else {
+    cv.style.transition = "";
+    cv.style.transform = "";
+  }
+}
+function swrOpenPicker() {
+  const list = swList(); if (list.length < 2) return;
+  kbHide();
+  $("menu").hidden = true;
+  $("sw-sh-t").textContent = L("Chuyển nhanh máy", "Quick switch");
+  $("sw-sh-sub").textContent = L(`Đang có ${list.length} máy chạy · chạm để chuyển ngay`, `${list.length} running · tap to switch`);
+  $("sw-sh-x").textContent = L("Đóng", "Close");
+  const curIdx = list.findIndex(x => x.id === P.id);
+  const box = $("sw-sh-list"); box.textContent = "";
+  list.forEach((it, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "swrow" + (it.id === P.id ? " cur" : "");
+    b.dataset.swId = it.id;
+    const [lt, soon] = wallLeft(it.until);
+    const badge = document.createElement("span"); badge.className = "swi"; badge.textContent = String(i + 1);
+    const info = document.createElement("span"); info.className = "swn";
+    const title = document.createElement("b"); title.textContent = it.name + (it.id === P.id ? " (" + L("đang mở", "active") + ")" : "");
+    const sm = document.createElement("small");
+    if (soon) sm.className = "soon";
+    sm.textContent = lt ? "⏱ " + lt : L("Đang chạy", "Running");
+    info.append(title, sm);
+    const dot = document.createElement("span"); dot.className = "swd"; dot.textContent = "●";
+    b.append(badge, info, dot);
+    b.onclick = () => {
+      $("sw-sheet").hidden = true;
+      if (it.id !== P.id) swGo(it.id, curIdx >= 0 && i < curIdx ? -1 : 1);
+    };
+    box.appendChild(b);
+  });
+  $("sw-sheet").hidden = false;
+}
+function swrStep(dir) {
+  const list = swList(); if (list.length < 2) return false;
+  const curIdx = list.findIndex(x => x.id === P.id);
+  const nextIdx = swrWrapIdx(curIdx >= 0 ? curIdx : 0, dir > 0 ? 1 : -1, list.length);
+  if (nextIdx < 0) return false;
+  return swGo(list[nextIdx].id, dir > 0 ? 1 : -1);
+}
+function swGo(id, dir) {
+  if (TILE || !UUID.test(id) || id === P.id) return false;
+  const list = swList();
+  if (list.length < 2) return false;
+  const idx = list.findIndex(x => x.id === id);
+  if (idx < 0) return false;
+  const now = Date.now();
+  if (SWR.busy || now - SWR.lastGo < 700) return false;
+  // Kiểm tra macro cục bộ trước khi rời máy; macro 24/7 trên máy chủ KHÔNG bị hỏi / không bị dừng
+  const loc = typeof MC !== "undefined" && MC.localBusy ? MC.localBusy() : "";
+  if (loc) {
+    const what = loc === "rec" ? L("ghi thao tác", "macro recording")
+               : loc === "img" ? L("canh hình cục bộ", "local image watch")
+               : loc === "pick" ? L("chọn vùng canh hình", "picking a watch area")
+               : L("tự động click cục bộ", "local auto-click");
+    if (!confirm(L(`Chuyển máy sẽ dừng ${what}. Vẫn chuyển?`, `Switching phones will stop ${what}. Switch anyway?`))) return false;
+  }
+  const target = list[idx];
+  SWR.busy = true; SWR.lastGo = now;
+  if (P.id && P.first) {
+    swrSnapTake(P.id);
+    if (P.kind !== "pc" && P.vw > 0 && P.vh > 0) lsSet("cb_wor_" + P.id, P.vw > P.vh * 1.1 ? "l" : "p");
+  }
+  if (typeof MC !== "undefined" && MC.detachForSwitch) MC.detachForSwitch();
+  for (const sid of ["menu", "dlg", "rootdlg", "pxdlg", "storedlg", "mcdlg", "sw-sheet"]) { const se = $(sid); if (se) se.hidden = true; }
+  swrPillShow(`${target.name} · ${idx + 1}/${list.length}`);
+  const d = dir < 0 ? -1 : 1;
+  const outDist = Math.max(240, Math.round(swrViewH() * 0.9));
+  cv.style.transition = "transform .18s ease-out";
+  cv.style.transform = swrCvTransform(-d * outDist);
+  setTimeout(() => {
+    try {
+      swrCardHide();
+      swrResetCv(false);
+      stopPlay();
+      try { ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height); } catch {}
+      openPhone(id, target.kind, { fromSwitch: true, name: target.name });
+      const snap = swrSnapGet(id), bg = $("ovl-bg");
+      if (bg) {
+        if (snap) { bg.src = snap; bg.hidden = false; }
+        else { bg.hidden = true; bg.removeAttribute("src"); }
+      }
+      if (typeof window.cbMacroReattach === "function") window.cbMacroReattach();
+    } finally { SWR.busy = false; }                                         // lỗi giữa chừng cũng không khoá dải vĩnh viễn
+  }, 180);
+  return true;
+}
+/* Gắn sự kiện cử chỉ trên dải #swr, bảng chọn nhanh #sw-sheet, và cài đặt trong menu ⋯ */
+(() => {
+  const swr = $("swr"); if (!swr) return;
+  for (const ev of ["touchstart", "touchmove", "touchend", "mousedown", "click", "contextmenu", "dblclick"]) {
+    swr.addEventListener(ev, e => { e.stopPropagation(); if (ev !== "click") e.preventDefault(); }, { passive: false });
+  }
+  if ($("swr-btn")) $("swr-btn").addEventListener("keydown", e => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); swrOpenPicker(); }
+  });
+  swr.addEventListener("pointerdown", e => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    if (SWR.busy || swList().length < 2) return;
+    try { swr.setPointerCapture(e.pointerId); } catch {}
+    SWR.drag = { pid: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), dy: 0, moved: false, fromBtn: !!(e.target && e.target.closest("#swr-btn")) };
+    swr.classList.add("drag");
+    cv.style.transition = "none";
+  }, { passive: false });
+  swr.addEventListener("pointermove", e => {
+    const d = SWR.drag; if (!d || e.pointerId !== d.pid) return;
+    e.preventDefault(); e.stopPropagation();
+    const [dx, dy] = swrDelta(e.clientX - d.x0, e.clientY - d.y0, isRot(), LCCW);
+    d.dy = dy;
+    if (!d.moved && Math.hypot(dx, dy) >= 8) d.moved = true;
+    if (!d.moved) return;
+    const list = swList(); if (list.length < 2) return;
+    const curIdx = list.findIndex(x => x.id === P.id);
+    const dir = dy < 0 ? 1 : -1;
+    const nextIdx = swrWrapIdx(curIdx >= 0 ? curIdx : 0, dir, list.length);
+    const off = swrDragOffset(dy, swrViewH());
+    if (typeof PCIN === "undefined" || PCIN.s <= 1.001) cv.style.transform = swrCvTransform(off);
+    swrCardShow(list[nextIdx], nextIdx, list.length, dir, Math.abs(dy) / 80, Math.abs(dy) >= 56);
+  }, { passive: false });
+  const endDrag = e => {
+    const d = SWR.drag; if (!d || e.pointerId !== d.pid) return;
+    e.preventDefault(); e.stopPropagation();
+    try { swr.releasePointerCapture(e.pointerId); } catch {}
+    swr.classList.remove("drag");
+    SWR.drag = null;
+    const dt = performance.now() - d.t0;
+    if (e.type === "pointercancel") { swrCardHide(); swrResetCv(true); return; }
+    if (!d.moved && Math.abs(d.dy) < 8 && dt < 250) {
+      swrCardHide(); swrResetCv(false);
+      swrOpenPicker();
+      return;
+    }
+    const dir = swrShouldSwitch(d.dy, dt);
+    if (dir !== 0) {
+      const ok = swrStep(dir);
+      if (!ok) { swrCardHide(); swrResetCv(true); }
+    } else {
+      swrCardHide(); swrResetCv(true);
+    }
+  };
+  swr.addEventListener("pointerup", endDrag, { passive: false });
+  swr.addEventListener("pointercancel", endDrag, { passive: false });
+  swr.addEventListener("wheel", e => {
+    e.preventDefault(); e.stopPropagation();
+    const now = Date.now();
+    if (SWR.busy || now - SWR.wheelT < 600 || Math.abs(e.deltaY) < 4) return;
+    SWR.wheelT = now;
+    swrStep(e.deltaY > 0 ? 1 : -1);
+  }, { passive: false });
+  if ($("sw-sh-x")) $("sw-sh-x").onclick = () => { $("sw-sheet").hidden = true; };
+  if ($("sw-sheet")) $("sw-sheet").addEventListener("click", e => { if (e.target === $("sw-sheet")) $("sw-sheet").hidden = true; });
+  if ($("m-swr-on")) $("m-swr-on").addEventListener("change", e => {
+    SWR.cfg.on = !!e.target.checked; swrSaveCfg(); swrSync();
+  });
+  if ($("swr-side-seg")) $("swr-side-seg").addEventListener("click", e => {
+    const b = e.target.closest("[data-swr-side]"); if (!b) return;
+    SWR.cfg.side = b.dataset.swrSide === "r" ? "r" : "l"; swrSaveCfg(); swrSync();
+  });
+  if ($("swr-wide-seg")) $("swr-wide-seg").addEventListener("click", e => {
+    const b = e.target.closest("[data-swr-wide]"); if (!b) return;
+    SWR.cfg.wide = b.dataset.swrWide === "1"; swrSaveCfg(); swrSync();
+  });
+  swrCfgPaint();
 })();
 
 boot();
@@ -4311,6 +4847,7 @@ new MutationObserver(ms => {
 function langPaint() {
   document.documentElement.lang = LANG; document.title = LANG === "en" ? "CloudBlue – Phone control" : "CloudBlue – Điều khiển máy";
   { const mm = document.getElementById("m-multi-t"); if (mm) mm.textContent = LANG === "en" ? "Multi" : "Nhiều máy"; }
+  if (typeof swrLangPaint === "function") swrLangPaint();
   document.querySelectorAll(".langb").forEach(b => { b.textContent = LANG === "en" ? "🌐 Tiếng Việt" : "🌐 English"; b.setAttribute("aria-label", LANG === "en" ? "Chuyển sang tiếng Việt" : "Switch to English"); });
 }
 document.addEventListener("click", e => {
