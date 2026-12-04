@@ -4,9 +4,9 @@
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
 #        04/12e — phonectl: MÁY ANDROID 15 ĐEN MÀN, KHỞI ĐỘNG LẠI VẪN KHÔNG LÊN. CloudBlue Home tới bản 1.16 không chạy được lúc Android
 #                 đang khởi động (chưa "mở khoá") → Android 15 của MuMu chọn nó làm màn hình chính rồi từ chối mở → không bao giờ khởi động
-#                 xong (2/3 lần bật — đã dựng lại được trên MuMu 15). CloudBlue Home 1.17 sửa ở app (directBootAware + màn chờ). Máy ĐANG kẹt:
+#                 xong (2/3 lần bật — đã dựng lại được trên MuMu 15). CloudBlue Home bản mới (sau 1.16) sửa ở app (directBootAware + màn chờ). Máy ĐANG kẹt:
 #                 lượt canh launcher ~2 phút thấy Android chạy > 5 phút 30 giây chưa xong + màn hình chính là bản cũ → trả màn hình chính gốc
-#                 + khởi động lại Android; lên xong cài bản mới rồi đặt lại (máy chủ chưa có bản mới thì giữ màn gốc). 1 lần / 20 phút / máy.
+#                 + khởi động lại máy; lên xong cài bản mới rồi đặt lại (máy chủ chưa có bản mới thì giữ màn gốc). 1 lần / 20 phút / máy.
 #        04/12c — phonectl: CỬA HÀNG PLAY HẾT VĂNG. Bản cũ cấm Play chạy nền (appops RUN_ANY_IN_BACKGROUND ignore) cho khỏi tự cập nhật app →
 #                 Android chặn dịch vụ tải / cài / khôi phục app của Play mỗi lần Play không ở màn trước (Android 12+: Play văng; Android 9: tải
 #                 treo) — khách báo "vô CH Play nó toàn văng" Android 9 / 12 / 15. Nay không cấm nữa; máy đang bị cấm tự trả lại (5 phút / lần

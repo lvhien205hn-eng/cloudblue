@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""04/12e · MÁY ANDROID 15 ĐEN MÀN, KHỞI ĐỘNG LẠI VẪN KHÔNG LÊN — windows/phonectl.py (home_heal) + launcher/ (CloudBlue Home 1.17).
+"""04/12e · MÁY ANDROID 15 ĐEN MÀN, KHỞI ĐỘNG LẠI VẪN KHÔNG LÊN — windows/phonectl.py (home_heal) + launcher/ (CloudBlue Home bản mới).
    Nguyên nhân (dựng lại được trên MuMu 15): CloudBlue Home ≤ 1.16 không directBootAware → Android 15 chọn nó làm màn hình chính lúc người
-   dùng chưa mở khoá rồi từ chối mở ("not encryption aware") → không bao giờ khởi động xong. App 1.17: directBootAware + màn chờ.
+   dùng chưa mở khoá rồi từ chối mở ("not encryption aware") → không bao giờ khởi động xong. App bản mới (sau 1.16): directBootAware + màn chờ.
    Máy ĐANG kẹt: lượt canh launcher trả màn hình chính gốc + khởi động lại Android. Ở đây chạy ĐÚNG các hàm của phonectl với adb giả.
    python3 .github/win-check/test_0412e.py"""
 import ast, json, os, re, sys, tempfile, time
@@ -20,6 +20,7 @@ TL = rd(".github/launcher/test_launcher.py")
 gen = lambda s: int((re.search(r"^# cb-gen: (\d+)", s, re.M) or [0, 0])[1])
 
 FN = ("_home_old", "_heal_load", "_heal_put", "heal_hold", "heal_need", "home_heal")
+BG = []
 src = {}
 mod = ast.parse(PCS)
 for node in mod.body:
@@ -41,8 +42,9 @@ ck("unset_launcher + home_heal dùng chung _home_old", "old = _home_old(s_)" in 
 HH = ast.get_source_segment(PCS, src["home_heal"]) if "home_heal" in src else ""
 ck("lệnh kiểm trong máy: grep chữ đơn giản (toybox grep -i -E bị Segmentation fault trên MuMu 15)",
    "grep -c DIRECT_BOOT_AWARE" in HH and " -E" not in HH and "grep -i" not in HH)
-ck("khởi động lại bằng adb reboot (không tắt máy ảo) + ghi dấu đang khởi động lại cho khách đang mở máy",
-   '"reboot", timeout=30' in HH and "_restart_write(name)" in HH and HH.index("_restart_write") < HH.index('"reboot"'))
+ck("khởi động lại như khách bấm (lệnh nền 'phonectl restart TÊN' — tắt-bật máy ảo); không chạy được lệnh nền mới dùng adb reboot + ghi dấu",
+   '_bg_pctl("restart", name)' in HH and HH.index('_bg_pctl("restart"') < HH.index('"reboot"') and "_restart_write(name); adb(" in HH
+   and "def _bg_pctl(*args):" in PCS)
 
 print("== heal_need (hàm thuần)")
 NS = {"LCH_PKG": "vn.cloudblue.launcher", "HEAL_S": 330}
@@ -66,8 +68,8 @@ print("== home_heal với adb giả (chạy đúng hàm của phonectl)")
 tmp = tempfile.mkdtemp()
 class R:
     def __init__(s, o="", e=""): s.stdout, s.stderr = o, e
-def make(kv_out, old="app.lawnchair/.LawnchairLauncher", set_ok=True, busy=False):
-    calls = []; wrote = []
+def make(kv_out, old="app.lawnchair/.LawnchairLauncher", set_ok=True, busy=False, bg_ok=True):
+    calls = []; wrote = []; BG.clear()
     def adb(*a, timeout=None):
         calls.append(a); c = a[-1] if a else ""
         if a[-1:] == ("reboot",): return R()
@@ -77,7 +79,7 @@ def make(kv_out, old="app.lawnchair/.LawnchairLauncher", set_ok=True, busy=False
         if "set-home-activity" in c: return R("Success\n" if set_ok else "Error: x\n")
         return R()
     g = {"adb": adb, "adb_connect": lambda port: None, "IDX": lambda p: 3, "_op_busy": lambda i: busy, "_restart_write": wrote.append,
-         "_HOME_CACHE": {}, "LCH_PKG": "vn.cloudblue.launcher", "_CMP_RX": re.compile(r"[A-Za-z][\w.]*/[\w.$]+"), "HEAL_S": 330, "HEAL_GAP": 1200,
+         "_HOME_CACHE": {}, "_bg_pctl": lambda *a: (BG.append(a), bg_ok)[1], "LCH_PKG": "vn.cloudblue.launcher", "_CMP_RX": re.compile(r"[A-Za-z][\w.]*/[\w.$]+"), "HEAL_S": 330, "HEAL_GAP": 1200,
          "HEAL_F": os.path.join(tmp, "redroid", "home_heal.json"), "time": time, "json": json, "os": os, "print": lambda *a, **k: None}
     exec(compile(ast.Module(body=[src[k] for k in FN if k in src], type_ignores=[]), "phonectl.py", "exec"), g)
     return g, calls, wrote
@@ -86,21 +88,23 @@ if all(k in src for k in FN):
     g, calls, wrote = make(STUCK)
     r = g["home_heal"]("cp_x", 16416, {"name": "cp_x"})
     sh = [c[-1] for c in calls]
-    ck("máy kẹt → trả màn hình chính gốc (.cb_home_old) rồi adb reboot · True", r is True
-       and any("set-home-activity app.lawnchair/.LawnchairLauncher" in x for x in sh) and calls[-1][-1] == "reboot"
-       and [i for i, x in enumerate(sh) if "set-home-activity" in x][0] < len(sh) - 1, sh)
-    ck("ghi dấu khởi động lại + sổ cứu (bản đã cài f108f5800000)", wrote == ["cp_x"] and g["_heal_load"]().get("cp_x", {}).get("ver") == "f108f5800000")
+    ck("máy kẹt → trả màn hình chính gốc (.cb_home_old) rồi lệnh nền 'restart cp_x' · True · không adb reboot", r is True
+       and "set-home-activity app.lawnchair/.LawnchairLauncher" in sh[-1] and BG == [("restart", "cp_x")] and not any(c[-1:] == ("reboot",) for c in calls), (sh, BG))
+    ck("ghi sổ cứu (bản đã cài f108f5800000); dấu khởi động lại do lệnh restart tự ghi", not wrote and g["_heal_load"]().get("cp_x", {}).get("ver") == "f108f5800000")
     ck("set_launcher giữ màn gốc khi máy chủ vẫn đúng bản cũ · bản mới thì đặt lại", g["heal_hold"]("cp_x", "f108f5800000") is True
        and g["heal_hold"]("cp_x", "aaaaaaaaaaaa") is False and g["heal_hold"]("cp_y", "f108f5800000") is False and g["heal_hold"]("cp_x", "") is False)
     n0 = len(calls); r2 = g["home_heal"]("cp_x", 16416, {"name": "cp_x"})
     ck("vừa cứu < 20 phút → không làm gì (không cả adb)", r2 is False and len(calls) == n0)
+    g, calls, wrote = make(STUCK, bg_ok=False)
+    r = g["home_heal"]("cp_q", 16416, None)
+    ck("không chạy được lệnh nền → adb reboot + tự ghi dấu khởi động lại", r is True and calls[-1][-1] == "reboot" and wrote == ["cp_q"])
     g, calls, wrote = make(STUCK, old="")
     g["home_heal"]("cp_z", 16416, None)
     ck("không có .cb_home_old → lấy màn hình chính khác đầu tiên (bỏ CloudBlue Home / FallbackHome)",
        any("set-home-activity app.lawnchair/.LawnchairLauncher" in c[-1] for c in calls))
     g, calls, wrote = make(STUCK, set_ok=False)
     r = g["home_heal"]("cp_w", 16416, None)
-    ck("đổi màn hình chính không được → KHÔNG khởi động lại, không ghi sổ", r is False and not any(c[-1:] == ("reboot",) for c in calls) and not wrote
+    ck("đổi màn hình chính không được → KHÔNG khởi động lại, không ghi sổ", r is False and not any(c[-1:] == ("reboot",) for c in calls) and not wrote and not BG
        and "cp_w" not in g["_heal_load"]())
     g, calls, wrote = make(STUCK, busy=True)
     r = g["home_heal"]("cp_b", 16416, {"name": "cp_b"})
@@ -109,9 +113,9 @@ if all(k in src for k in FN):
     r = g["home_heal"]("cp_n", 16416, None)
     ck("máy đang lên bình thường → chỉ 1 lệnh kiểm, không đổi gì", r is False and len(calls) == 1 and not wrote)
     g, calls, wrote = make(STUCK.replace("D=0", "D=1"))
-    ck("CloudBlue Home bản mới → không đụng", g["home_heal"]("cp_m", 16416, None) is False and not any(c[-1:] == ("reboot",) for c in calls))
+    ck("CloudBlue Home bản mới → không đụng", g["home_heal"]("cp_m", 16416, None) is False and not any(c[-1:] == ("reboot",) for c in calls) and not BG)
 
-print("== CloudBlue Home 1.17 (launcher/)")
+print("== CloudBlue Home bản mới (launcher/)")
 BV, BV29 = rd("launcher/res/values/bools.xml"), rd("launcher/res/values-v29/bools.xml")
 ck("AndroidManifest: .Home directBootAware theo bản Android — Android 10+ BẬT (values-v29) · Android 9 TẮT (bật thì mất 'mặc định' sau khởi động lại)",
    re.search(r'<activity\s+android:name="\.Home"\s+android:directBootAware="@bool/cb_dba"', MAN) is not None
