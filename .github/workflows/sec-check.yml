@@ -103,7 +103,8 @@ jobs:
           disable-animations: true
           script: python3 .github/sec-check/test_secure.py ${{ matrix.api }} stock.jar cbsec-test.jar sectest.apk windows/cpsu-su-x86_64 windows/cpsu-x86_64
       - name: Cách sửa phải THẤY app chặn chụp màn (sec-ok)
-        run: test -f sec-ok-${{ matrix.api }}.txt || { echo "Android API ${{ matrix.api }}: cách sửa chưa thấy app (xem bảng tóm tắt)"; exit 1; }
+        run: |
+          test -f sec-ok-${{ matrix.api }}.txt || { echo "Android API ${{ matrix.api }} — cách sửa chưa thấy app (xem bảng tóm tắt)"; exit 1; }
       - name: Giữ kết quả + file dựng
         if: always()
         uses: actions/upload-artifact@v4
@@ -117,4 +118,6 @@ jobs:
           if-no-files-found: ignore
       - name: Bản phát hành (windows/scrcpy-server-cbsec) phải khớp mã nguồn
         if: env.CBSEC_STALE == '1'
-        run: echo "windows/scrcpy-server-cbsec cũ hơn mã nguồn .github/sec-check/scrcpy — chép file scrcpy-server-cbsec ở artifact vào windows/ + sửa md5 ghim trong bluestream"; exit 1
+        run: |
+          echo "windows/scrcpy-server-cbsec cũ hơn mã nguồn .github/sec-check/scrcpy — chép file scrcpy-server-cbsec ở artifact vào windows/ + sửa md5 ghim trong bluestream"
+          exit 1
