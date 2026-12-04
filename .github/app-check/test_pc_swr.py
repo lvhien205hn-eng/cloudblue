@@ -115,6 +115,11 @@ v.swr_last_go = 0.0; v.swr_wheel_t = 0.0
 v._input(E(type=pg.MOUSEWHEEL, x=0, y=-1), pg)
 ck("chuột kéo / chạm / lăn trong dải: client giả nhận 0 sự kiện chạm/cuộn",
    cli.ev == [] and picked_open and picked_closed and v.pid == P2, (cli.ev, picked_open, picked_closed, v.pid))
+# 3.21c: Esc khi bảng chọn đang mở → đóng bảng, trả True (vòng chính vẽ lại), KHÔNG gửi Esc xuống máy
+v.swr_pick = True; n_ev = len(cli.ev)
+esc_r = v._input(E(type=pg.KEYDOWN, key=pg.K_ESCAPE, mod=0, unicode=""), pg)
+ck("Esc đóng bảng chọn nhanh: trả True để vẽ lại, swr_pick = False, máy không nhận phím",
+   esc_r is True and v.swr_pick is False and len(cli.ev) == n_ev, (esc_r, v.swr_pick, cli.ev[n_ev:]))
 
 print("4. _switch KHÔNG gửi 'stop', tăng gen, đổi pid, giữ macro 24/7, hỏi khi macro cục bộ bận")
 v2 = B.Viewer(P1, None, pc=False)
