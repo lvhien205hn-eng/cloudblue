@@ -425,6 +425,9 @@ body.rot.swr-r #swr{right:0}
 body.swr-wide #swr .swr-btn{width:30px;height:30px;font-size:15px}
 #swr .swr-cnt{font-size:10px;font-weight:700;color:var(--muted);line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.02em;pointer-events:none;white-space:nowrap}
 body.swr-wide #swr .swr-cnt{font-size:11px}
+#swr .swr-nx{writing-mode:vertical-rl;transform:rotate(180deg);max-height:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;font-weight:600;color:var(--muted);pointer-events:none;line-height:1.2}
+body.swr-wide #swr .swr-nx{font-size:11px}
+#swr:hover .swr-nx,#swr.drag .swr-nx{color:var(--fg)}
 body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
 .swpill{position:absolute;top:calc(10px + var(--sat));left:50%;transform:translateX(-50%);z-index:28;pointer-events:none;padding:6px 14px;border-radius:999px;
   background:rgba(7,12,34,.92);border:1px solid var(--line2);color:#fff;font-size:13px;font-weight:700;white-space:nowrap;max-width:78%;overflow:hidden;text-overflow:ellipsis;box-shadow:0 6px 20px rgba(0,0,0,.5)}
@@ -520,6 +523,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
     <div id="swr" hidden data-noi18n>
       <button type="button" class="swr-btn" id="swr-btn" aria-label="Chuyển máy">⇅</button>
       <span class="swr-cnt" id="swr-cnt"></span>
+      <span class="swr-nx" id="swr-nx"></span>
     </div>
   </div>
   <nav class="bar" aria-label="Điều khiển">
@@ -4542,11 +4546,20 @@ function swrSync(skipLayout) {
   document.body.classList.toggle("swr-r", SWR.cfg.side === "r");
   document.body.classList.toggle("swr-wide", !!SWR.cfg.wide);
   el.hidden = !show;
+  const nxEl = $("swr-nx");
   if (show) {
     const idx = list.findIndex(x => x.id === P.id);
     const cnt = $("swr-cnt");
     if (cnt) cnt.textContent = (idx >= 0 ? idx + 1 : 1) + "/" + list.length;
+    if (nxEl) {
+      const nx = list[(idx >= 0 ? idx + 1 : 1) % list.length];
+      const nm = nx && nx.name ? String(nx.name) : "";
+      nxEl.textContent = nm ? "▲ " + nm : "";
+      nxEl.title = nm;
+    }
   } else {
+    if (nxEl) { nxEl.textContent = ""; nxEl.title = ""; }
+    el.classList.remove("drag");
     swrCardHide();
     if ($("sw-pill") && !inPlay) $("sw-pill").hidden = true;
   }
@@ -4688,6 +4701,7 @@ function swGo(id, dir) {
     if (SWR.busy || swList().length < 2) return;
     try { swr.setPointerCapture(e.pointerId); } catch {}
     SWR.drag = { pid: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), dy: 0, moved: false, fromBtn: !!(e.target && e.target.closest("#swr-btn")) };
+    swr.classList.add("drag");
     cv.style.transition = "none";
   }, { passive: false });
   swr.addEventListener("pointermove", e => {
@@ -4709,6 +4723,7 @@ function swGo(id, dir) {
     const d = SWR.drag; if (!d || e.pointerId !== d.pid) return;
     e.preventDefault(); e.stopPropagation();
     try { swr.releasePointerCapture(e.pointerId); } catch {}
+    swr.classList.remove("drag");
     SWR.drag = null;
     const dt = performance.now() - d.t0;
     if (e.type === "pointercancel") { swrCardHide(); swrResetCv(true); return; }
