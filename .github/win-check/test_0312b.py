@@ -678,7 +678,7 @@ ck("… HOME_SW đọc thẳng CONF (không gọi hàm định nghĩa phía sau)
    '_cf("HOME_SW"' not in PCS and G["HOME_SW"] == 450
    and [pick(PCS, {"HOME_SW"}, {"re": re, "CONF": {"HOME_SW": x}}, "phonectl.py")["HOME_SW"] for x in ("0", "400", "abc", "", "-5")] == [0, 400, 450, 450, 450])
 GEN = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
-ck("3 file đổi trong bản này tăng số đời (cb-gen 2026120304) → máy chủ nhận, bản 03/12a tải đè lên sẽ bị từ chối", GEN(PCS) == GEN(CPD) == 2026120313 and GEN(SUA) >= 2026120313 and GEN(CPA) >= 2026120312)
+ck("3 file đổi trong bản này tăng số đời (cb-gen 2026120304) → máy chủ nhận, bản 03/12a tải đè lên sẽ bị từ chối", GEN(PCS) >= 2026120313 and GEN(CPD) >= 2026120313 and GEN(SUA) >= 2026120313 and GEN(CPA) >= 2026120312)
 ck("sua-tat-ca VER 03/12d · dấu bản phonectl + cloudphoned khớp file thật", re.search(r'^VER = "04/12c"$', SUA, re.M) and 'PCTL_SUB = "04/12c"' in PCS and 'CPD_VER = "03/12m"' in CPD
    and "cloudphoned bản 03/12m chạy" in CPD and '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "04/12c"', None)''' in SUA and '"cloudphoned bản 03/12m", "cloudphoned")' in SUA)
 ck("lớp bảo vệ mới (def set_launcher / def share_lock / def _bg_home) nằm trong MUST của CẢ sua-tat-ca lẫn guard", all(SUA.count(x) >= 1 and CHK.count(x) >= 1 for x in ('"def set_launcher("', '"def share_lock("', '"def _bg_home("')))

@@ -228,7 +228,7 @@ finally: sys.stdout = _out
 src = {"cloudphoned.py": CPD, "windows/bluestream.py": BSS, "windows/vnrelay.py": VNR, "windows/pcrelay.py": PCR, "windows/phonectl.py": PCS}
 marks = {gp: mark for gp, local, mark, svc in sua.FILES}
 ck("sua-tat-ca 03/12m: 5 file đổi mang dấu bản mới và dấu có thật trong file; dòng khởi động chờ sau khi bật lại có trong bluestream / cloudphoned",
-   sua.VER >= "03/12m" and all(marks[k] in v for k, v in src.items()) and all("03/12m" in marks[k] for k in src if k not in ("windows/pcrelay.py", "windows/bluestream.py")) and 'log("' + sua.MARK_RUN["bluestream"] in BSS
+   sua.VER >= "03/12m" and all(marks[k] in v for k, v in src.items()) and all("03/12m" in marks[k] for k in src if k not in ("windows/pcrelay.py", "windows/bluestream.py", "windows/phonectl.py")) and marks["windows/phonectl.py"] >= 'PCTL_SUB = "03/12m"' and 'log("' + sua.MARK_RUN["bluestream"] in BSS
    and sua.MARK_RUN["cloudphoned"] in CPD and sua.MARK_RUN["bluestream"] == "bản 04/12b: app chặn chụp màn", marks)
 ck("6 file đổi trong bản này cùng số đời 2026120313 (máy chủ nhận; bản cũ tải đè lên bị từ chối)",
    min(sua.gen_of(x.encode("utf-8")) for x in (CPD, BSS, VNR, PCR, PCS, SUA)) >= 2026120313)
