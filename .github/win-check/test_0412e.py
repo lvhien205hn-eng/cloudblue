@@ -92,7 +92,7 @@ if all(k in src for k in FN):
     r = g["home_heal"]("cp_x", 16416, {"name": "cp_x"})
     sh = [c[-1] for c in calls]
     ck("máy kẹt → trả màn hình chính gốc (.cb_home_old) rồi lệnh nền 'restart cp_x' · True · không adb reboot", r is True
-       and "set-home-activity app.lawnchair/.LawnchairLauncher" in sh[-1] and BG == [("restart", "cp_x")] and not any(c[-1:] == ("reboot",) for c in calls), (sh, BG))
+       and any("set-home-activity app.lawnchair/.LawnchairLauncher" in x for x in sh) and BG == [("restart", "cp_x")] and not any(c[-1:] == ("reboot",) for c in calls), (sh, BG))
     ck("ghi sổ cứu (bản đã cài f108f5800000); dấu khởi động lại do lệnh restart tự ghi", not wrote and g["_heal_load"]().get("cp_x", {}).get("ver") == "f108f5800000")
     ck("set_launcher giữ màn gốc khi máy chủ vẫn đúng bản cũ · bản mới thì đặt lại", g["heal_hold"]("cp_x", "f108f5800000") is True
        and g["heal_hold"]("cp_x", "aaaaaaaaaaaa") is False and g["heal_hold"]("cp_y", "f108f5800000") is False and g["heal_hold"]("cp_x", "") is False)
@@ -107,7 +107,7 @@ if all(k in src for k in FN):
        any("set-home-activity app.lawnchair/.LawnchairLauncher" in c[-1] for c in calls))
     g, calls, wrote = make(STUCK, set_ok=False)
     r = g["home_heal"]("cp_w", 16416, None)
-    ck("đổi màn hình chính không được → KHÔNG khởi động lại, không ghi sổ", r is False and not any(c[-1:] == ("reboot",) for c in calls) and not wrote and not BG
+    ck("đổi màn hình chính không được (và không tắt được bản cũ) → KHÔNG khởi động lại, không ghi sổ", r is False and not any(c[-1:] == ("reboot",) for c in calls) and not wrote and not BG
        and "cp_w" not in g["_heal_load"]())
     g, calls, wrote = make(STUCK, busy=True)
     r = g["home_heal"]("cp_b", 16416, {"name": "cp_b"})
@@ -129,7 +129,8 @@ def run_set(top, up, cur="vn.cloudblue.launcher/.Home", mark="f108f5800000", hol
     g = {"adb": adb, "launcher_file": lambda: ("x.apk", "f108f5800000"), "heal_hold": lambda n, v: hold, "LCH_PKG": "vn.cloudblue.launcher",
          "LCH_HOME": "vn.cloudblue.launcher/.Home", "HOMES": {"vn.cloudblue.launcher", "app.lawnchair", "com.mumu.launcher", "com.android.launcher3"},
          "_HOME_CACHE": {}, "_LCH_E": {}, "_LCH_U": {"127.0.0.1:16416": up}, "HOME_NUDGE_S": 1200, "re": re, "print": lambda *a, **k: None,
-         "_lch_state": lambda s_: (mark, True, cur), "home_dpi": lambda *a: False, "brand_hide": lambda *a: False}
+         "_lch_state": lambda s_: (mark, True, cur), "home_dpi": lambda *a: False, "brand_hide": lambda *a: False,
+         "_heal_load": lambda: {}, "_heal_put": lambda *a, **k: None}
     exec(compile(ast.Module(body=[SLN], type_ignores=[]), "phonectl.py", "exec"), g)
     g["_LCH_U"]["127.0.0.1:16416"] = up
     r = g["set_launcher"]("cp_x", 16416, st=(mark, True, cur))
@@ -162,10 +163,10 @@ ck("thử launcher trên máy ảo CI: khởi động lại Android với CloudB
    '"reboot"' in TL and "sys.boot_completed" in TL and "DIRECT_BOOT_AWARE" in TL)
 
 print("== dấu bản (sua-tat-ca cài theo dấu này)")
-ck("phonectl PCTL_SUB 04/12e · số đời 2026120410", 'PCTL_SUB = "04/12e"' in PCS and gen(PCS) >= 2026120410)
-ck("sua-tat-ca VER 04/12e · số đời 2026120411 · FILES theo dấu phonectl mới · có dòng giải thích",
-   re.search(r'^VER = "04/12e"$', SUA, re.M) and gen(SUA) >= 2026120411
-   and """("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "04/12e"', None)""" in SUA and "04/12e — phonectl: MÁY ANDROID 15 ĐEN MÀN" in SUA)
+ck("phonectl PCTL_SUB 04/12e trở lên · số đời >= 2026120410", re.search(r'^PCTL_SUB = "04/12[e-z]"', PCS, re.M) and gen(PCS) >= 2026120410)
+ck("sua-tat-ca VER 04/12e trở lên · số đời >= 2026120411 · FILES theo dấu phonectl mới · có dòng giải thích",
+   re.search(r'^VER = "04/12[e-z]"$', SUA, re.M) and gen(SUA) >= 2026120411
+   and re.search(r"""\("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "04/12[e-z]"', None\)""", SUA) and "04/12e — phonectl: MÁY ANDROID 15 ĐEN MÀN" in SUA)
 
 print(f"\n{OK} đạt · {FAIL} hỏng")
 sys.exit(1 if FAIL else 0)

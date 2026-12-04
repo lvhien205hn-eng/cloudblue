@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120411 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120502 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        04/12f — phonectl: cứu máy kẹt khởi động chắc hơn. Đo 05/12 trên 2 máy khách: bản 04/12e đã tự cứu (đổi màn hình chính + khởi
+#                 động lại) nhưng lần bật sau Android VẪN mở CloudBlue Home bản cũ → vẫn kẹt. Nay tắt hẳn bản cũ (pm disable-user) trước khi
+#                 khởi động lại — app đã tắt thì Android không chọn được; lên xong lượt canh bật lại + cài bản mới 1.22 rồi đặt lại.
+#                 Máy đã cứu bằng 04/12e được cứu lại ngay (không chờ 20 phút). + diag in màn hình chính (vai trò / lựa chọn / app đã tắt).
 #        04/12e — phonectl: MÁY ANDROID 15 ĐEN MÀN, KHỞI ĐỘNG LẠI VẪN KHÔNG LÊN. CloudBlue Home tới bản 1.16 không chạy được lúc Android
 #                 đang khởi động (chưa "mở khoá") → Android 15 của MuMu chọn nó làm màn hình chính rồi từ chối mở → không bao giờ khởi động
 #                 xong (2/3 lần bật — đã dựng lại được trên MuMu 15). CloudBlue Home bản mới (sau 1.16) sửa ở app (directBootAware + màn chờ). Máy ĐANG kẹt:
@@ -304,7 +308,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "04/12e"
+VER = "04/12f"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -328,7 +332,7 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12m", "cloud
          ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "03/12m"', None),               # file MỚI (VPS trung chuyển nội địa) — xem NEW_WITH
          ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "03/12n"', "bluestream"),      # file MỚI của bluestream (trạm máy PC) — xem NEW_WITH
          ("windows/panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel"),
-         ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "04/12e"', None),
+         ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "04/12f"', None),
          ("cpapi.py", "cpapi.py", "cpapi bản 04/12c", "cpapi"),
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
          ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None)]              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
