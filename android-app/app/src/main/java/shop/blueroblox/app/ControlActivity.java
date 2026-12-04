@@ -127,6 +127,7 @@ public class ControlActivity extends Activity {
     private static final float SWR_FAST_DP = 24f;
     private static final float SWR_VEL_DP_MS = 0.5f;
     private boolean swrOn = true, swrLoading = false, swrBusy = false, swrFirstLoaded = false;
+    private boolean keepOn = true;                                   // 04/12d · giữ kết nối máy vừa rời 5 phút (StreamPool)
     private long swrLastGo = 0L;
     private final List<JSONObject> swrList = new ArrayList<>();
     private LinearLayout swr, swrCard;
@@ -171,6 +172,8 @@ public class ControlActivity extends Activity {
         showStats = pref.getBoolean("stats", false);
         autoRot = pref.getBoolean("auto_rot", true);
         swrOn = pref.getBoolean("swr_on", true);
+        StreamPool.init(this);                                       // 04/12d · theo dõi nền/hiện cho bể giữ kết nối
+        keepOn = StreamPool.isEnabled(this);
 
         LinearLayout root = Ui.col(this, 0);
         root.setBackgroundColor(Color.BLACK);
@@ -469,6 +472,7 @@ public class ControlActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        keepOn = StreamPool.isEnabled(this);
         Reboots.visible++;
         if (loaded && !kicked && !stopped && client == null && !fixing) connect();     // đang khởi động lại máy → chờ xong mới nối (fixReboot)
         h.removeCallbacks(kbPoll);
@@ -488,7 +492,8 @@ public class ControlActivity extends Activity {
         h.removeCallbacks(kbPoll);
         h.removeCallbacks(netTick);
         h.removeCallbacks(swrPoll);
-        stopStream();                            // rời màn hình → đóng phiên (BYE); quay lại tự nối lại
+        if (isChangingConfigurations()) stopStream();                // 04/12d · rời màn / ra nền → đậu vào StreamPool giữ 5 phút
+        else parkStream();
     }
 
     @Override protected void onDestroy() {
@@ -496,22 +501,34 @@ public class ControlActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33 && backCb != null)
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCb);
         h.removeCallbacksAndMessages(null);
-        stopStream();
+        if (isChangingConfigurations()) stopStream();
+        else parkStream();
+        if (isTaskRoot() && isFinishing() && !isChangingConfigurations()) StreamPool.closeAll();
         if (screen != null) screen.release();
         super.onDestroy();
     }
 
     // ---------------- Kết nối ----------------
     private void load() {
-        stopStream();
+        parkStream();                                                // 04/12d · chuyển máy → đậu máy cũ vào StreamPool thay vì đóng
         loaded = false;
         kicked = false;
         stopped = false;
         api = "";
         fixing = false; srvMsg = ""; probN = 0;          // 16/11: đổi sang máy khác → bỏ trạng thái "đang khởi động lại" của máy trước
         real = false;                                    // 28/11: biết lại khi đọc xong máy mới (máy thật / ĐT đám mây)
-        showVeil(Ui.L("Đang mở máy…", "Opening phone…"), true, null, null);
         final String pid = id;
+        if (!pc && keepOn && !Reboots.running(pid)) {    // 04/12d · máy đang đậu sống trong bể → nhận lại ngay, bỏ màn "Đang mở máy…"
+            StreamPool.Entry pe = StreamPool.peek(pid);
+            if (pe != null && pe.phoneMeta != null && pid.equals(pe.phoneMeta.optString("id"))) {
+                applyPhoneMeta(pe.phoneMeta);
+                loaded = true;
+                veil.setVisibility(View.GONE);
+                if (resumed) connect();
+                return;
+            }
+        }
+        showVeil(Ui.L("Đang mở máy…", "Opening phone…"), true, null, null);
         if (pc) {                                // 21/11: máy PC — không có dòng cloud_phones; tên lấy từ danh sách, máy chủ phát hình báo lại tên thật
             String nm = getIntent().getStringExtra("name");
             try { phone = new JSONObject().put("name", nm == null || nm.isEmpty() ? Ui.L("Máy PC", "PC") : nm).put("status", "active"); } catch (Exception ignored) { }
@@ -542,19 +559,7 @@ public class ControlActivity extends Activity {
             return a.getJSONObject(0);
         }, p -> {
             if (!pid.equals(id) || isFinishing()) return;
-            phone = p;
-            title.setText(phone.optString("name"));
-            String res = phone.optString("res", "720x1280");
-            try {
-                String[] wh = res.split("x");
-                if (wh.length == 2) screen.setVideoSize(Integer.parseInt(wh[0].trim()), Integer.parseInt(wh[1].trim()));   // đoán tỉ lệ trước khi có hình
-            } catch (Exception ignored) { }
-            real = RealPhone.isReal(phone);
-            swrSync();
-            info.setText(real ? RealPhone.info(phone)
-                    : phone.optInt("ram") + "GB · " + phone.optInt("cpu") + Ui.L(" nhân · ", " cores · ") + res + " · " + phone.optInt("fps", 30) + " FPS");
-            if (winTop != null) winTop.setVisibility(real ? View.GONE : View.VISIBLE);
-            if (winMini != null) winMini.setVisibility(real ? View.GONE : View.VISIBLE);
+            applyPhoneMeta(p);
             if (!"active".equals(phone.optString("status"))) { fail(Ui.L("Máy chưa chạy (đang tạo hoặc đã hết hạn).", "This phone is not running.")); return; }
             loaded = true;
             if (Reboots.running(pid)) { waitReboot(); return; }      // 16/11c: máy đang khởi động lại (app đang theo dõi) → chờ xong rồi tự vào
@@ -562,7 +567,24 @@ public class ControlActivity extends Activity {
         }, m -> { if (pid.equals(id)) fail(m); });
     }
 
-    /** Mở phiên phát hình mới (đóng phiên cũ nếu có). */
+    /** 04/12d · Điền tiêu đề / thông số / chế độ máy thật từ JSON máy (dùng chung cho load mới và nhận lại phiên đậu). */
+    private void applyPhoneMeta(JSONObject p) {
+        phone = p;
+        title.setText(phone.optString("name"));
+        String res = phone.optString("res", "720x1280");
+        try {
+            String[] wh = res.split("x");
+            if (wh.length == 2) screen.setVideoSize(Integer.parseInt(wh[0].trim()), Integer.parseInt(wh[1].trim()));   // đoán tỉ lệ trước khi có hình
+        } catch (Exception ignored) { }
+        real = RealPhone.isReal(phone);
+        swrSync();
+        info.setText(real ? RealPhone.info(phone)
+                : phone.optInt("ram") + "GB · " + phone.optInt("cpu") + Ui.L(" nhân · ", " cores · ") + res + " · " + phone.optInt("fps", 30) + " FPS");
+        if (winTop != null) winTop.setVisibility(real ? View.GONE : View.VISIBLE);
+        if (winMini != null) winMini.setVisibility(real ? View.GONE : View.VISIBLE);
+    }
+
+    /** Mở phiên phát hình (04/12d · ưu tiên nhận lại phiên đang đậu trong StreamPool; chưa có thì nối mới). */
     private void connect() {
         if (id == null) return;
         if (!loaded) { load(); return; }
@@ -570,12 +592,59 @@ public class ControlActivity extends Activity {
         kicked = false;
         stopped = false;
         srvMsg = ""; probN = 0; weakOn = false;
+        if (!pc && keepOn && !rebooting()) {
+            StreamPool.Entry e = StreamPool.take(id);
+            if (e != null) { adopt(e); return; }
+        }
         if (!rebooting()) showVeil(Ui.L("Đang kết nối…", "Connecting…"), true, null, null);
         client = new StreamClient(this, id, quality, net);
         client.setPc(pc);
         if (pc) client.fpsx(pcf);
         screen.attach(client);
         client.start();
+    }
+
+    /** 04/12d · Đóng hẳn (cả phiên đậu nếu có) rồi nối mới từ đầu — dùng cho nút "Mở lại" / "Tải lại hình" / khởi động lại. */
+    private void forceConnect() {
+        if (id != null) StreamPool.drop(id);
+        stopStream();
+        connect();
+    }
+
+    /** 04/12d · Nhận lại phiên đang đậu trong StreamPool: gắn lại màn hình, trả mức nét, xin khung khoá, phát lại endpoint/welcome. */
+    private void adopt(StreamPool.Entry e) {
+        client = e.client;
+        client.setParked(false);
+        client.setListener(net);
+        screen.attach(client);
+        int w = client.lastWidth() > 0 ? client.lastWidth() : e.w;
+        int hh = client.lastHeight() > 0 ? client.lastHeight() : e.h;
+        if (w > 0 && hh > 0) screen.onVideoFormat(w, hh);
+        client.limit(0, 0);
+        if (!quality.equals(client.quality())) client.quality(quality);
+        client.requestKeyframe();
+        if (e.ep != null) net.onEndpoint(e.ep);
+        JSONObject wel = client.lastWelcome() != null ? client.lastWelcome() : e.welcome;
+        if (wel != null) net.onWelcome(wel, client.lastDirect());
+        veil.setVisibility(View.GONE);
+        if (!real) {
+            if (!swrFirstLoaded) { swrFirstLoaded = true; swrRefresh(null); }
+            h.removeCallbacks(swrPoll);
+            h.postDelayed(swrPoll, 60000L);
+        }
+    }
+
+    /** 04/12d · Đậu phiên đang sống vào StreamPool (giữ 5 phút) nếu hợp lệ; còn lại đóng hẳn bằng stopStream(). */
+    private void parkStream() {
+        if (macro != null) macro.stopAll(true);
+        StreamClient c = client;
+        if (c != null && !pc && !kicked && !stopped && !fixing && !rebooting() && keepOn && c.isLive()
+                && StreamPool.park(this, c.phoneId(), c, phone)) {
+            client = null;
+            if (screen != null) screen.attach(null);
+            return;
+        }
+        stopStream();
     }
 
     private void stopStream() {
@@ -590,7 +659,7 @@ public class ControlActivity extends Activity {
             if (attempt > 0 && srvRecent()) { showSrv(); return; }     // máy chủ vừa nói rõ tình trạng → giữ câu đó (không nháy qua lại)
             if (attempt <= 0) showVeil(Ui.L("Đang kết nối…", "Connecting…"), true, null, null);
             else showVeil(Ui.L("Đang kết nối lại… (lần " + attempt + ")", "Reconnecting… (attempt " + attempt + ")")
-                    + (why == null || why.isEmpty() ? "" : "\n" + why), true, Ui.L("Mở lại", "Reopen"), ControlActivity.this::connect);
+                    + (why == null || why.isEmpty() ? "" : "\n" + why), true, Ui.L("Mở lại", "Reopen"), ControlActivity.this::forceConnect);
         }
 
         @Override public void onEndpoint(JSONObject ep) {
@@ -651,16 +720,16 @@ public class ControlActivity extends Activity {
             kicked = true;
             showVeil("📱 " + Ui.L("Máy đang được mở ở nơi khác", "This phone is open somewhere else") + "\n\n"
                             + Ui.L("Mỗi máy chỉ xem được ở 1 nơi (app, máy tính…) để hình luôn mượt.", "A phone can only be viewed in one place at a time."),
-                    false, Ui.L("Mở lại tại đây", "Open here"), this::connect);
+                    false, Ui.L("Mở lại tại đây", "Open here"), this::forceConnect);
             return;
         }
-        if ("LOGIN".equals(code)) { Api.logout(); toLogin(); return; }
+        if ("LOGIN".equals(code)) { StreamPool.closeAll(); Api.logout(); toLogin(); return; }
         stopped = true;
         if ("AUTH".equals(code)) {
-            showVeil(Ui.srv(msg), false, Ui.L("Đăng nhập lại", "Log in again"), () -> { Api.logout(); toLogin(); });
+            showVeil(Ui.srv(msg), false, Ui.L("Đăng nhập lại", "Log in again"), () -> { StreamPool.closeAll(); Api.logout(); toLogin(); });
             return;
         }
-        showVeil(Ui.srv(msg), false, Ui.L("Thử lại", "Retry"), this::connect);
+        showVeil(Ui.srv(msg), false, Ui.L("Thử lại", "Retry"), this::forceConnect);
     }
 
     private void toLogin() {
@@ -735,13 +804,14 @@ public class ControlActivity extends Activity {
         Reboots.unlisten(this.rbWatch);
         h.removeCallbacks(rbTick);
         fixing = false;
-        if (ok) { if (resumed && loaded) connect(); }
+        if (ok) { if (resumed && loaded) forceConnect(); }
         else showVeil(Ui.L("Chưa khởi động lại được: ", "Couldn't restart: ") + msg + "\n" + Ui.L("Bấm Thử lại; vẫn lỗi thì báo hỗ trợ kèm tên máy.", "Tap Retry; if it keeps failing, contact support with the phone name."),
-                false, Ui.L("Thử lại", "Retry"), this::connect);
+                false, Ui.L("Thử lại", "Retry"), this::forceConnect);
     };
     /** 16/11c: máy đang khởi động lại → màn chờ có giây đếm + nút về danh sách; xong tự vào (rbWatch). */
     private void waitReboot() {
         fixing = true; srvMsg = ""; probN = 0;
+        if (id != null) StreamPool.drop(id);
         stopStream();
         Reboots.listen(rbWatch);
         h.removeCallbacks(rbTick);
@@ -1071,6 +1141,7 @@ public class ControlActivity extends Activity {
                 {"⏻", Ui.L("Tắt/mở màn", "Power"), (Runnable) () -> cmd("power")},
                 {"🔄", Ui.L("Xoay màn", "Rotate"), (Runnable) this::rotateMenu},
                 {"⇅", Ui.L("Dải vuốt: " + (swrOn ? "BẬT" : "TẮT"), "Swipe bar: " + (swrOn ? "ON" : "OFF")), (Runnable) this::toggleSwr},
+                {"🔋", Ui.L("Giữ kết nối 5p: " + (keepOn ? "BẬT" : "TẮT"), "Keep 5m: " + (keepOn ? "ON" : "OFF")), (Runnable) this::toggleKeep},
                 {"📐", Ui.L("Độ rộng nhỏ nhất", "Smallest width"), (Runnable) this::smallestWidth},
                 {"🔔", Ui.L("Thông báo", "Notifications"), (Runnable) () -> cmd("notif")},
                 {"📷", Ui.L("Chụp màn", "Screenshot"), (Runnable) this::shot},
@@ -1103,7 +1174,7 @@ public class ControlActivity extends Activity {
                 {"📱", Ui.L("Đổi máy", "Switch"), (Runnable) this::switchPhone},
                 {"🎮", Ui.L("Nhiều máy", "Multi"), (Runnable) this::openMulti},
                 {"🤖", Ui.L("Đổi Android / máy chủ", "Android / server"), (Runnable) this::switchAndroid},
-                {"↻", Ui.L("Tải lại hình", "Reload"), (Runnable) this::connect},
+                {"↻", Ui.L("Tải lại hình", "Reload"), (Runnable) this::forceConnect},
                 {"⚡", Ui.L("Khởi động lại", "Reboot"), (Runnable) this::reboot},
         };
         java.util.Set<String> noReal = new java.util.HashSet<>(java.util.Arrays.asList(          // 28/11 · 📱 máy thật: mục chỉ giả lập mới có
@@ -1235,7 +1306,7 @@ public class ControlActivity extends Activity {
 
     private final Runnable afterReboot = () -> {
         rebootUntil = 0;
-        if (resumed && loaded) connect();
+        if (resumed && loaded) forceConnect();
     };
 
     private void pickQuality() {
@@ -1420,6 +1491,15 @@ public class ControlActivity extends Activity {
         Ui.toast(this, swrOn
                 ? Ui.L("Đã bật dải vuốt chuyển máy (hiện khi có ≥ 2 máy chạy).", "Swipe switcher strip ON (shown with 2+ running phones).")
                 : Ui.L("Đã tắt dải vuốt chuyển máy.", "Swipe switcher strip OFF."));
+    }
+
+    /** 04/12d · Công tắc "Giữ kết nối máy vừa rời 5 phút" (mặc định BẬT; tắt → đóng hết các máy đang đậu). */
+    private void toggleKeep() {
+        keepOn = !keepOn;
+        StreamPool.setEnabled(this, keepOn);
+        Ui.toast(this, keepOn
+                ? Ui.L("Đã bật: Giữ kết nối máy vừa rời 5 phút.", "Keep recently left phones connected (5 min): ON.")
+                : Ui.L("Đã tắt: Giữ kết nối máy vừa rời 5 phút.", "Keep recently left phones connected (5 min): OFF."));
     }
 
     private final Runnable swrPoll = new Runnable() {
@@ -2296,6 +2376,7 @@ public class ControlActivity extends Activity {
     /** Máy chủ báo cỡ hình. Đổi hướng (ngang ↔ dọc) → app xoay theo (nếu bật) — khỏi phải nghiêng đầu xem màn ngang. */
     private void videoSized(int w, int h) {
         if (w <= 0 || h <= 0) return;
+        if (!pc && id != null) WallGrid.saveOrient(this, id, w, h);  // 04/12d · nhớ hướng cho lưới "Xem tất cả"
         boolean land = w > h;
         if (haveSize && land == streamLand) return;                 // chỉ đổi độ nét (cùng hướng) → thôi
         haveSize = true;

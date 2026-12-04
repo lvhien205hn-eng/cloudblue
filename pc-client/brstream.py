@@ -222,9 +222,14 @@ class StreamClient:
         self.mode = mode                           # 17/11d: "preview" = ô xem trước (hình nhỏ, chỉ xem — máy chủ không đá phiên điều khiển đang mở)
         self.prefer = prefer                       # (kind, desc) lần trước nối được
         self.direct_fail_t = 0.0                   # lúc đường trực tiếp vừa hỏng trong phiên này (nối lại trong 5 phút thì đi Cloudflare luôn)
-        self.conn = None; self.stop_flag = False; self.thread = None
+        self.conn = None; self.stop_flag = False; self.parked = False; self.thread = None  # 04/12d: parked = đậu nền 5 phút, đứt mạng là dừng hẳn không nối lại
         self.last_rx = 0.0; self.hello_t = 0.0; self.path = ""; self.fails = 0; self.auth_retry = False
         self.moves = {}; self.mlock = threading.Lock(); self.last_pts = 0; self.acked = 0
+
+    @property
+    def alive(self):
+        """04/12d · Phiên đang sống (chưa đóng và còn socket kết nối)."""
+        return not self.stop_flag and self.conn is not None
 
     # ---------- vòng nối / nối lại ----------
     def start(self):
@@ -285,7 +290,7 @@ class StreamClient:
                 got_video = self._loop(self.conn)
                 if got_video: attempt = 0
             except Fatal as f:
-                if f.code == "AUTH" and not self.auth_retry:
+                if f.code == "AUTH" and not self.auth_retry and not self.parked:
                     self.auth_retry = True; self._emit("state", ("reconnecting", "Đang làm mới đăng nhập…"))
                     try: self.token_fn(force=True)
                     except Exception: pass
@@ -295,12 +300,14 @@ class StreamClient:
                 self.stop_flag = True; break
             except Exception as e:
                 if self.stop_flag: break
+                if self.parked:                        # 04/12d: đang đậu nền → đứt mạng là dừng hẳn, KHÔNG nối lại (HELLO có thể đá phiên mở nơi khác)
+                    self.stop_flag = True; break
                 self._emit("state", ("reconnecting", f"Mất kết nối ({str(e)[:80]}) — đang nối lại…"))
             finally:
                 if self.conn: self.conn.close()
                 self.conn = None
                 self.hello_t = 0.0      # 22/11: hết phiên → hết "đang chờ máy chủ cho vào" (trước đây giữ giờ của phiên CŨ → app tưởng máy đang được bật lên)
-            if self.stop_flag: break
+            if self.stop_flag or self.parked: break    # 04/12d: đang đậu nền tuyệt đối không vòng lại gửi HELLO
             time.sleep(backoff[min(attempt, len(backoff) - 1)] * (0.8 + random.random() * 0.4)); attempt += 1
         self._emit("state", ("closed", "Đã đóng"))
 
@@ -316,7 +323,7 @@ class StreamClient:
                 flags, pts = struct.unpack(">BQ", p[:9]); self.last_pts = pts
                 if flags & 1: self._ack()
                 if not got_video: got_video = True; self.auth_retry = False; self._emit("state", ("connected", self.path))
-                self._emit("video", (flags, pts, p[9:]))
+                if not self.parked: self._emit("video", (flags, pts, p[9:]))     # 04/12d: đang đậu nền → bỏ hình (vẫn giữ last_pts + ACK + PING)
             elif t == S_WELCOME: self._emit("welcome", json.loads(p.decode("utf-8")))
             elif t == S_SIZE: self._emit("size", json.loads(p.decode("utf-8")))
             elif t == S_CLIP: self._emit("clip", p.decode("utf-8", "replace"))
@@ -352,7 +359,9 @@ class StreamClient:
                 self._send(C_TOUCH, struct.pack(">BBHH", 2, ptr, x, y))
 
     def _emit(self, k, d):
-        try: self.on_event(k, d)
+        cb = self.on_event
+        if cb is None: return
+        try: cb(k, d)
         except Exception: pass
 
     def _send(self, t, p=b""):

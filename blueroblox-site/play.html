@@ -633,6 +633,10 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
         </div>
       </div>
     </div>
+    <!-- 04/12d: giữ kết nối máy vừa rời 5 phút (lưu cb_keep, mặc định bật) -->
+    <div id="m-keep-box" data-noi18n style="margin-top:8px">
+      <label class="rsw" for="m-keep-on"><span><b id="m-keep-t">Giữ kết nối máy vừa rời 5 phút</b><small id="m-keep-d">Chuyển máy hoặc về danh sách rồi quay lại sẽ vào ngay, không phải kết nối lại (tối đa 3 máy)</small></span><input type="checkbox" class="tg" id="m-keep-on" role="switch"></label>
+    </div>
     <div class="sec" id="win-sec">Tab cửa sổ nhỏ</div>
     <small class="pcin-d" id="win-d">Mở app rồi bấm Thu nhỏ tab → app thành cửa sổ nhỏ ngay trên màn hình máy, vẫn chạy và bấm được. Game kiểu cũ được mở lại 1 lần để vẽ vừa cửa sổ. Mở tab khác rồi thu nhỏ tiếp. Kéo thanh trên cùng của cửa sổ để dời. Bấm vào 1 cửa sổ rồi bấm Cửa sổ to hơn / nhỏ hơn để đổi cỡ. Màn ngang rộng: màn chính nằm ngang, chữ nhỏ lại, xếp được nhiều tab clone. Hình game chưa vừa cửa sổ (hoặc vừa đổi cỡ cửa sổ): bấm vào cửa sổ đó rồi bấm Mở lại vừa khung (game khởi động lại, vẽ đúng cỡ cửa sổ).</small>
     <div class="grid" id="win-grid">
@@ -827,7 +831,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.15";                // web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.22";                // 04/12d: giữ kết nối máy vừa rời 5 phút (đỗ nền) + nhớ hướng ngang/dọc từ phiên điều khiển · web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -939,7 +943,7 @@ function toast(msg, btn, ms) {
 /* ---------------- đăng nhập ---------------- */
 function showLogin(msg) {
   if (TILE) { stopPlay(); tilePost({ k: "login" }); return; }                   // web-1.8: đang là 1 ô → trang cha lo đăng nhập
-  stopPlay();
+  stopPlay(); parkCloseAll();                                                   // 04/12d: đăng xuất / hết phiên → đóng hết kết nối đỗ nền
   view("v-login"); $("lerr").textContent = msg || "";
   setTimeout(() => $("le").focus(), 50);
 }
@@ -1204,6 +1208,7 @@ function openPhone(id, kind, opts) {
     }
   }
   pcMode(P.kind === "pc");
+  if (typeof keepCfgPaint === "function") keepCfgPaint();
   if (!TILE) {
     if (P.kind === "pc") { P.q = lsGet("cb_pcq") || "auto"; P.pcf = Math.max(0, Math.min(120, parseInt(lsGet("cb_pcf"), 10) || 0)); }     // web-2.2: máy PC nhớ riêng độ nét + FPS
     else { P.q = lsGet("cb_q") || "auto"; P.pcf = 0; }
@@ -1240,7 +1245,174 @@ function stopPlay() {
   P.stopped = true; clearTimeout(P.timer);
   send(T.BYE); detach(); resetDecoder(); dropHeld(); unwake(); kbHide(); swStop();
 }
-const toList = () => { stopPlay(); if (P.kind === "pc") { location.href = "/#pcs-mine"; return; } showList(); };
+/* 04/12d · nhớ hướng ngang/dọc của máy (vùng trễ 1.1 để tránh nhảy khung khi gần vuông) */
+function worSave(id, w, h) {
+  if (!id || P.kind === "pc" || !(w > 0 && h > 0)) return;
+  if (w > h * 1.1) lsSet("cb_wor_" + id, "l");
+  else if (h > w * 1.1) lsSet("cb_wor_" + id, "p");
+}
+/* 04/12d · GIỮ KẾT NỐI MÁY VỪA RỜI 5 PHÚT (đỗ nền — chuyển máy / về danh sách rồi quay lại vào ngay)
+   Khi rời máy đang chạy tốt: không gửi BYE, hạ chế độ nhẹ (10 fps, 300 kbps), giữ PING 2s + ACK, bỏ giải mã hình.
+   Kết nối đỗ nền TUYỆT ĐỐI không tự nối lại và không hiện thông báo khi bị đóng / bị kích. */
+const PARK = new Map(), PARK_TTL = 5 * 60 * 1000, PARK_MAX = 3, PARK_SWEEP_MS = 15000;
+let parkSweepT = 0;
+const keepOn = () => !TILE && !PREVIEW && lsGet("cb_keep") !== "0";
+function wsSend(w, type, payload) {
+  if (!w || w.readyState !== 1) return false;
+  const p = payload || new Uint8Array(0), b = new Uint8Array(1 + p.length);
+  b[0] = type; b.set(p, 1);
+  try { w.send(b); return true; } catch { return false; }
+}
+const wsSendJSON = (w, t, o) => wsSend(w, t, enc.encode(JSON.stringify(o)));
+function parkCan() {
+  return keepOn() && P.kind !== "pc" && !!P.id && !P.stopped && !P.kicked && !P.fatal && !P.fixing
+    && (P.first || !!(P.cx && P.cx.adopted)) && !!P.ws && P.ws.readyState === 1;
+}
+function parkClearTimers(e) {
+  if (!e) return;
+  if (e.pingT) { clearInterval(e.pingT); e.pingT = 0; }
+  if (e.ackIv) { clearInterval(e.ackIv); e.ackIv = 0; }
+}
+function parkDrop(id, sendBye, expect) {              // 04/12d: bỏ 1 kết nối đỗ nền (im lặng — không báo khách, không nối lại)
+  const e = PARK.get(id);
+  if (!e || (expect && e !== expect)) return;
+  PARK.delete(id);
+  parkClearTimers(e);
+  if (sendBye) wsSend(e.ws, T.BYE);
+  quiet(e.ws);
+  if (!PARK.size && parkSweepT) { clearInterval(parkSweepT); parkSweepT = 0; }
+}
+function parkSweep() {                                // 04/12d: dọn máy đỗ nền quá 5 phút hoặc đã đứt
+  const now = Date.now();
+  for (const [id, e] of [...PARK]) {
+    if (!e.ws || e.ws.readyState !== 1) parkDrop(id, false, e);
+    else if (now - e.t >= PARK_TTL) parkDrop(id, true, e);
+    else if (document.visibilityState !== "hidden" && now - e.lastRx > 15000) parkDrop(id, false, e);
+  }
+}
+function parkEnsureSweep() {
+  if (!parkSweepT && PARK.size) parkSweepT = setInterval(parkSweep, PARK_SWEEP_MS);
+}
+function parkCloseAll() {                             // 04/12d: đóng tab / đăng xuất / tắt công tắc → gửi BYE tất cả máy đỗ nền
+  for (const id of [...PARK.keys()]) parkDrop(id, true);
+  if (parkSweepT) { clearInterval(parkSweepT); parkSweepT = 0; }
+}
+function parkOnMsg(e, buf) {                          // 04/12d: xử lý gói cho kết nối đỗ nền — bỏ video, nhớ SIZE + pts để ACK, lỗi → xoá im lặng
+  if (PARK.get(e.id) !== e) return;
+  if (!(buf instanceof ArrayBuffer) || !buf.byteLength) return;
+  e.lastRx = Date.now();
+  const u8 = new Uint8Array(buf), t = u8[0], p = u8.subarray(1);
+  if (t === T.VIDEO) {
+    if (p.length >= 9) {
+      e.pts = new DataView(p.buffer, p.byteOffset + 1, 8).getBigUint64(0);
+      e.newVid = true;
+      const now = performance.now();
+      if ((p[0] & 1) === 1 || now - e.ackT >= 100) { e.newVid = false; e.ackT = now; wsSend(e.ws, T.ACK, u64(e.pts)); }
+    }
+    return;
+  }
+  if (t === T.SIZE) {
+    const j = json(p);
+    if (j.w && j.h) { e.vw = j.w; e.vh = j.h; worSave(e.id, j.w, j.h); }
+    return;
+  }
+  if (t === T.STATS) { const j = json(p); e.sst = j; e.srv = Object.assign(e.srv || {}, j); return; }
+  if (t === T.ERROR) { parkDrop(e.id, false, e); return; }
+}
+function parkCurrent() {                              // 04/12d: đỗ kết nối hiện tại vào PARK thay vì gửi BYE
+  const id = P.id, ws = P.ws, c = P.cx ? P.cx.c : null, now = Date.now();
+  if (P.first) { swrSnapTake(id); worSave(id, P.vw, P.vh); }
+  const e = {
+    id, ws, c,
+    ep: P.ep, epT: P.epT, name: P.name, android: P.android,
+    vw: P.vw, vh: P.vh, path: P.path, pathWhy: P.pathWhy,
+    srv: P.srv, sst: P.sst, real: !!P.real, wfps: P.wfps || 0,
+    q: P.q, pts: P.pts || 0n, newVid: false, ackT: 0, lastRx: P.lastRx || now, t: now,
+    pingT: 0, ackIv: 0,
+  };
+  P.stopped = true; clearTimeout(P.timer);
+  P.ws = null;                                        // tách khỏi P trước khi detach() để KHÔNG đóng socket và KHÔNG gửi BYE
+  detach(); resetDecoder(); dropHeld(); unwake(); kbHide(); swStop();
+  if (PARK.has(id)) parkDrop(id, true);
+  ws.onmessage = ev => parkOnMsg(e, ev.data);
+  ws.onclose = () => parkDrop(id, false, e);
+  ws.onerror = () => parkDrop(id, false, e);
+  wsSendJSON(ws, T.QUALITY, { q: e.q, fps: 10, kbps: 300 });
+  e.pingT = setInterval(() => {
+    if (PARK.get(id) !== e || e.ws.readyState !== 1) return parkDrop(id, false, e);
+    wsSend(e.ws, T.PING, u64(Date.now()));
+  }, 2000);
+  e.ackIv = setInterval(() => {
+    if (PARK.get(id) !== e || e.ws.readyState !== 1) return parkDrop(id, false, e);
+    if (e.newVid) { e.newVid = false; e.ackT = performance.now(); wsSend(e.ws, T.ACK, u64(e.pts)); }
+  }, 200);
+  PARK.set(id, e);
+  while (PARK.size > PARK_MAX) {                      // vượt 3 máy → đóng máy đỗ lâu nhất (gửi BYE)
+    let oldId = "", oldT = Infinity;
+    for (const [k, v] of PARK) if (v.t < oldT) { oldT = v.t; oldId = k; }
+    if (!oldId) break;
+    parkDrop(oldId, true);
+  }
+  parkEnsureSweep();
+}
+function parkOrStop() {                               // 04/12d: rời máy (swGo / toList) — đủ điều kiện thì đỗ nền, không thì đóng như cũ
+  if (parkCan()) parkCurrent();
+  else stopPlay();
+}
+function parkAdopt(id) {                              // 04/12d: nhận lại kết nối đang đỗ nền nếu còn sống & trong hạn 5 phút
+  if (!keepOn() || P.kind === "pc" || !id) return false;
+  const e = PARK.get(id);
+  if (!e) return false;
+  PARK.delete(id);
+  parkClearTimers(e);
+  if (!PARK.size && parkSweepT) { clearInterval(parkSweepT); parkSweepT = 0; }
+  const now = Date.now();
+  if (!e.ws || e.ws.readyState !== 1 || now - e.t >= PARK_TTL || now - e.lastRx > 15000) {
+    if (e.ws && e.ws.readyState === 1) wsSend(e.ws, T.BYE);
+    quiet(e.ws);
+    return false;
+  }
+  const ws = e.ws;
+  P.ep = e.ep; P.epId = id; P.epT = e.epT || now; P.epStale = false; P.epOld = false;
+  P.name = e.name || P.name; P.android = e.android || "";
+  if (e.vw > 0 && e.vh > 0) { P.vw = e.vw; P.vh = e.vh; }
+  P.path = e.path || ""; P.pathWhy = e.pathWhy || "";
+  P.srv = e.srv || null; P.sst = e.sst || null; P.wfps = e.wfps || (e.srv && +e.srv.fps) || 0;
+  P.real = !!e.real; P.pts = e.pts || 0n; P.newVid = false; P.ackT = 0;
+  P.ws = ws; P.lastRx = now; P.lastVid = 0; P.noOpen = 0; P.hangs = 0; P.tries = 0; P.rounds = 0; P.waitT = 0; P.sm = null; P.fixing = false;
+  const c = e.c || { k: P.path || "trung chuyển", url: "", direct: false, res: "" };
+  P.cands = [c];
+  P.cx = { c, direct: !!c.direct, openedAt: now, f0: P.frames, welAt: now, vidAt: 0, ok: true, adopted: true };
+  setName(P.name, P.android);
+  $("m-sub").textContent = P.android ? "Android " + P.android : "";
+  document.body.classList.toggle("realm", !!P.real);
+  if (P.vw > 0 && P.vh > 0) {
+    if (cv.width !== P.vw || cv.height !== P.vh) { cv.width = P.vw; cv.height = P.vh; }
+    worSave(id, P.vw, P.vh);
+    layout();
+  }
+  if (P.wantRoot) { P.wantRoot = false; openRoot(); }
+  if (P.wantProxy) { P.wantProxy = false; openProxy(); }
+  if (P.wantStore) { P.wantStore = false; openStore(); }
+  if (P.wantApkFile) { P.wantApkFile = false; setTimeout(() => { try { $("apkf").click(); } catch {} }, 180); }
+  resetDecoder(); swFlush(); P.needKey = true; P.sps = null; P.pps = null;
+  overlay(null); setDot("ok");                        // bỏ màn "Đang mở máy…", giữ ảnh chụp gần nhất tới khi có khung hình mới
+  const snap = swrSnapGet(id);
+  if (snap) {
+    const im = new Image();
+    im.onload = () => { if (P.id === id && !P.first && !P.stopped) { try { ctx.drawImage(im, 0, 0, cv.width, cv.height); } catch {} } };
+    im.src = snap;
+  }
+  ws.onmessage = ev => { if (P.ws === ws) onMsg(ev.data); };
+  ws.onclose = () => { if (P.ws === ws) linkLost("kết nối bị đóng"); };
+  ws.onerror = () => {};
+  startTimers();
+  sendJSON(T.QUALITY, { q: P.q, fps: IS_WEBKIT || P.fps30 || P.sw ? 30 : 60 });
+  P.lastAsk = 0; askKey();
+  send(T.PING, u64(Date.now()));
+  return true;
+}
+const toList = () => { parkOrStop(); if (P.kind === "pc") { location.href = "/#pcs-mine"; return; } showList(); };
 
 /* ---------- trạng thái / lớp phủ ---------- */
 function overlay(kind, msg, acts, tip) {
@@ -1266,7 +1438,7 @@ function retryLater(msg, ms) {
   overlay("wait", msg);
   P.timer = setTimeout(connect, ms || 5000);
 }
-const retryNow = () => { P.fatal = false; P.kicked = false; P.tries = 0; P.decErr = 0; DM_TRIED = 0; P.sm = null; P.fixing = false;
+const retryNow = () => { parkDrop(P.id, true); P.fatal = false; P.kicked = false; P.tries = 0; P.decErr = 0; DM_TRIED = 0; P.sm = null; P.fixing = false;
   P.rounds = 0; P.noOpen = 0; P.hangs = 0; P.silent = 0; P.helpOn = false; P.rlAsked = false; P.epStale = true; P.waitT = 0; connect(); };
 /* web-1.4 — máy chủ đã nói rõ tình trạng (máy đang được bật lại, Android chưa trả lời, chưa lấy được hình…): GIỮ câu đó trên màn hình
    trong lúc tự thử lại (trước đây cứ 5 giây lại nháy về "Đang mở máy…" → khách chỉ thấy quay mãi). Máy chủ gợi ý fix=reboot → có nút
@@ -1284,7 +1456,7 @@ function fixAsk() {
 async function fixReboot() {
   const my = ++P.cseq, mine = () => my === P.cseq && !P.stopped;     // bấm Về danh sách / Thử lại giữa chừng → thôi theo dõi (máy vẫn khởi động lại)
   const fail = m => { P.fixing = false; overlay("err", m, [["Thử lại", fixAsk], ["Mở lại máy", retryNow], ["Về danh sách", toList]]); };
-  P.fixing = true; P.sm = null; clearTimeout(P.timer); detach();
+  parkDrop(P.id, true); P.fixing = true; P.sm = null; clearTimeout(P.timer); detach();
   overlay("wait", "Đang khởi động lại máy… (1–3 phút). Bạn có thể đóng trang — máy vẫn tự khởi động, mở lại là vào.", [["Về danh sách", toList]]);
   let j;
   try { j = await api(P.id + "/reboot"); rbMark(P.id, true); } catch (e) { if (mine()) fail("Không khởi động lại được: " + e.message); return; }
@@ -1424,6 +1596,7 @@ async function connect() {
   clearTimeout(P.timer); detach();
   if (P.stopped) return;
   const my = ++P.cseq, mine = () => my === P.cseq && !P.stopped;     // gọi chồng lên nhau (quay lại tab, bấm Thử lại) → chỉ lượt mới nhất chạy tiếp
+  if (parkAdopt(P.id)) return;                                        // 04/12d: máy vừa rời còn sống trong 5 phút → nhận lại ngay, bỏ qua màn "Đang mở máy…"
   if (!P.waitT) P.waitT = Date.now();                              // khách bắt đầu chờ từ lúc này (ra hình thì xoá)
   P.fixing = false;
   if (!P.helpOn && !(P.sm && Date.now() - P.sm.t < 90000)) overlay("wait", P.first ? "Đang nối lại…" : "Đang mở máy…");
@@ -1497,7 +1670,7 @@ function netHint() {
 }
 function linkLost(why, blame) {            // kết nối đang dùng đứt / không ra hình → nối lại (đường chưa ra được khung nào thì lượt sau thử đường khác trước)
   const cx = P.cx;
-  if (cx && P.frames === cx.f0) {
+  if (cx && P.frames === cx.f0 && !cx.adopted) {
     cx.c.res = why; P.lastFail = cx.c.k + ": " + why;
     if (blame || Date.now() - cx.openedAt < 15000) pathBad(cx.c, cx.direct ? 30 : 10);
   }
@@ -1740,12 +1913,7 @@ if (TILE) {
   setInterval(tileReport, 400);
 }
 
-function send(type, payload) {
-  const w = P.ws; if (!w || w.readyState !== 1) return false;
-  const p = payload || new Uint8Array(0), b = new Uint8Array(1 + p.length);
-  b[0] = type; b.set(p, 1);
-  try { w.send(b); return true; } catch { return false; }
-}
+function send(type, payload) { return wsSend(P.ws, type, payload); }
 const sendJSON = (t, o) => send(t, enc.encode(JSON.stringify(o)));
 function u64(n) { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n)); return b; }
 function sendAck() { P.newVid = false; P.ackT = performance.now(); send(T.ACK, u64(P.pts)); }
@@ -1790,10 +1958,10 @@ function onMsg(buf) {
   P.lastRx = Date.now();
   const u8 = new Uint8Array(buf), t = u8[0], p = u8.subarray(1);
   if (t === T.VIDEO) { P.lastVid = P.lastRx; if (P.cx && !P.cx.vidAt) P.cx.vidAt = P.lastRx; return onVideo(p); }
-  if (t === T.WELCOME) { if (P.cx) P.cx.welAt = Date.now(); const j = json(p); P.srv = j; P.wfps = +j.fps || 0; if (j.w && j.h) { P.vw = j.w; P.vh = j.h; layout(); } setName(j.name, j.android); if (j.android && P.kind !== "pc") $("m-sub").textContent = "Android " + j.android;
+  if (t === T.WELCOME) { if (P.cx) P.cx.welAt = Date.now(); const j = json(p); P.srv = j; P.wfps = +j.fps || 0; if (j.w && j.h) { P.vw = j.w; P.vh = j.h; worSave(P.id, j.w, j.h); layout(); } setName(j.name, j.android); if (j.android && P.kind !== "pc") $("m-sub").textContent = "Android " + j.android;
     if (TILE && T_KBPS) sendJSON(T.QUALITY, { q: P.q, fps: T_FPS, kbps: T_KBPS });                // web-1.8: ô nhỏ (lưới ≥ 5 máy) → trần băng thông
     return; }
-  if (t === T.SIZE) { const j = json(p); if (j.w && j.h) { P.vw = j.w; P.vh = j.h; layout(); } P.needKey = true; return; }
+  if (t === T.SIZE) { const j = json(p); if (j.w && j.h) { P.vw = j.w; P.vh = j.h; worSave(P.id, j.w, j.h); layout(); } P.needKey = true; return; }
   if (t === T.CLIPBOARD) { const s = dec8.decode(p); if (s && isOwnClip(s)) return; if (s) toast("Máy vừa sao chép: “" + s.slice(0, 120) + (s.length > 120 ? "…" : "") + "”", ["Chép", () => copyOut(s)]); return; }
   if (t === T.PONG) { if (p.length >= 8) P.rtt = Math.max(0, Date.now() - Number(new DataView(p.buffer, p.byteOffset, 8).getBigUint64(0))); return; }
   if (t === T.ERROR) return onErr(json(p));
@@ -2037,7 +2205,7 @@ function swPaint() {
   const dw = cut ? z.w : W, dh = cut ? z.h : H;
   try {
     const yuv = new Uint8Array(m.buf, 0, m.length || (W * H * 3 >> 1));
-    if (cv.width !== dw || cv.height !== dh) { cv.width = dw; cv.height = dh; P.vw = dw; P.vh = dh; layout(); }
+    if (cv.width !== dw || cv.height !== dh) { cv.width = dw; cv.height = dh; P.vw = dw; P.vh = dh; worSave(P.id, dw, dh); layout(); }
     if (swGL(yuv, W, H, dw, dh)) ctx.drawImage(SW.glc, 0, 0, dw, dh); else swCPU(yuv, W, H, dw, dh);
     shown();
   } catch (e) { P.lastErr = "vẽ (giải mã phần mềm) · " + errText(e); if (SW.gl) SW.gl = false; }
@@ -2115,7 +2283,7 @@ function draw() {
   const f = P.pend; if (!f) return; P.pend = null;
   const w = f.displayWidth, h = f.displayHeight;
   if (!w || !h) { try { f.close(); } catch {} return; }
-  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; P.vw = w; P.vh = h; layout(); }
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; P.vw = w; P.vh = h; worSave(P.id, w, h); layout(); }
   if (P.rmode === 0) {
     try {
       ctx.drawImage(f, 0, 0, w, h);
@@ -2827,6 +2995,7 @@ let wl = null;
 async function wake() { try { if (navigator.wakeLock && !wl && document.visibilityState === "visible") { wl = await navigator.wakeLock.request("screen"); wl.addEventListener("release", () => { wl = null; }); } } catch {} }
 function unwake() { try { wl && wl.release(); } catch {} wl = null; }
 function onBack() {                                           // quay lại tab / mở lại app → nối lại ngay nếu đường đã chết
+  if (document.visibilityState === "visible") parkSweep();    // 04/12d: dọn kết nối đỗ nền đã quá hạn / đứt khi quay lại tab
   if (document.visibilityState !== "visible" || P.stopped) return;
   wake(); fitApp();
   if (P.kicked || P.fatal || P.race || P.fixing) return;    // đang nối dở / đang hỏi · đang khởi động lại máy → để yên
@@ -2834,7 +3003,7 @@ function onBack() {                                           // quay lại tab 
 }
 document.addEventListener("visibilitychange", onBack);
 addEventListener("pageshow", e => { if (e.persisted) onBack(); });
-addEventListener("pagehide", () => { if (!P.stopped) send(T.BYE); });
+addEventListener("pagehide", () => { if (!P.stopped) send(T.BYE); parkCloseAll(); });
 
 /* =====================================================================================================
    18/11b · 🎮 NHIỀU MÁY (trang cha): lưới các ô + 🔗 đồng bộ + thanh nút gửi cho máy đang chọn
@@ -4660,7 +4829,7 @@ function swGo(id, dir) {
   SWR.busy = true; SWR.lastGo = now;
   if (P.id && P.first) {
     swrSnapTake(P.id);
-    if (P.kind !== "pc" && P.vw > 0 && P.vh > 0) lsSet("cb_wor_" + P.id, P.vw > P.vh * 1.1 ? "l" : "p");
+    worSave(P.id, P.vw, P.vh);
   }
   if (typeof MC !== "undefined" && MC.detachForSwitch) MC.detachForSwitch();
   for (const sid of ["menu", "dlg", "rootdlg", "pxdlg", "storedlg", "mcdlg", "sw-sheet"]) { const se = $(sid); if (se) se.hidden = true; }
@@ -4673,12 +4842,12 @@ function swGo(id, dir) {
     try {
       swrCardHide();
       swrResetCv(false);
-      stopPlay();
+      parkOrStop();                                                           // 04/12d: giữ kết nối máy vừa rời 5 phút (nếu đủ điều kiện)
       try { ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height); } catch {}
       openPhone(id, target.kind, { fromSwitch: true, name: target.name });
       const snap = swrSnapGet(id), bg = $("ovl-bg");
       if (bg) {
-        if (snap) { bg.src = snap; bg.hidden = false; }
+        if (snap && !$("ovl").hidden) { bg.src = snap; bg.hidden = false; }
         else { bg.hidden = true; bg.removeAttribute("src"); }
       }
       if (typeof window.cbMacroReattach === "function") window.cbMacroReattach();
@@ -4764,6 +4933,27 @@ function swGo(id, dir) {
   });
   swrCfgPaint();
 })();
+/* 04/12d · công tắc "Giữ kết nối máy vừa rời 5 phút" trong menu ⋯ (cb_keep, mặc định bật) */
+function keepLangPaint() {
+  const t = $("m-keep-t"), d = $("m-keep-d");
+  if (t) t.textContent = L("Giữ kết nối máy vừa rời 5 phút", "Keep recent phones connected (5 min)");
+  if (d) d.textContent = L("Chuyển máy hoặc về danh sách rồi quay lại sẽ vào ngay, không phải kết nối lại (tối đa 3 máy)",
+                           "Switch phones or return from the list instantly without reconnecting (up to 3 phones)");
+}
+function keepCfgPaint() {
+  const box = $("m-keep-box"), el = $("m-keep-on");
+  if (box) box.hidden = TILE || P.kind === "pc";
+  if (el) el.checked = keepOn();
+  keepLangPaint();
+}
+if ($("m-keep-on")) $("m-keep-on").addEventListener("change", e => {
+  const on = !!e.target.checked;
+  lsSet("cb_keep", on ? "1" : "0");
+  if (!on) parkCloseAll();
+  toast(on ? L("Bật: giữ kết nối máy vừa rời trong 5 phút.", "On: keep recently left phones connected for 5 minutes.")
+           : L("Tắt: đóng kết nối ngay khi rời máy.", "Off: close connections immediately when leaving a phone."));
+});
+keepCfgPaint();
 
 boot();
 </script>
@@ -4848,6 +5038,7 @@ function langPaint() {
   document.documentElement.lang = LANG; document.title = LANG === "en" ? "CloudBlue – Phone control" : "CloudBlue – Điều khiển máy";
   { const mm = document.getElementById("m-multi-t"); if (mm) mm.textContent = LANG === "en" ? "Multi" : "Nhiều máy"; }
   if (typeof swrLangPaint === "function") swrLangPaint();
+  if (typeof keepLangPaint === "function") keepLangPaint();
   document.querySelectorAll(".langb").forEach(b => { b.textContent = LANG === "en" ? "🌐 Tiếng Việt" : "🌐 English"; b.setAttribute("aria-label", LANG === "en" ? "Chuyển sang tiếng Việt" : "Switch to English"); });
 }
 document.addEventListener("click", e => {

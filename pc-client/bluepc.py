@@ -581,6 +581,7 @@ TOOLS = [("back", "Quay lại"), ("home", "Màn chính"), ("recents", "Đa nhi�
          ("rotate", "Xoay"), ("winmini", "Thu nhỏ tab"), ("wintile", "Sắp xếp tab"), ("shot", "Chụp màn"), ("paste", "Dán chữ"),
          ("macro", "Auto click"), ("tools", "Công cụ"), ("quality", "Chất lượng"), ("swr", "Dải máy"), ("full", "Toàn màn"), ("hide", "Ẩn thanh"), ("info", "Thông số")]
 REAL_TOOLS = [t for t in TOOLS if t[0] not in ("rotate", "winmini", "wintile", "swr")]     # 28/11 · 📱 máy thật: tự xoay theo app, không tab cửa sổ nhỏ, không dải chuyển máy
+KEEP_TTL, KEEP_MAX, KEEP_SWEEP = 300.0, 3, 15.0        # 04/12d: giữ kết nối máy vừa rời 5 phút · tối đa 3 máy · quét mỗi 15 giây
 # 23/11 · 🗗 TAB CỬA SỔ NHỎ (như Redfinger): winmini = app đang mở trong máy thành cửa sổ nhỏ ngay trên màn máy · wintile = xếp mọi cửa sổ
 # 21/11 · MÁY PC THẬT (VPS GPU): thanh công cụ có phím Windows thay cho nút Android
 PC_TOOLS = [("back", "Esc"), ("win", "Windows"), ("recents", "Win+Tab"), ("alttab", "Alt+Tab"), ("taskmgr", "Task Mgr"), ("macro", "Tự động"), ("paste", "Dán chữ"),
@@ -1036,8 +1037,11 @@ class Viewer:
         self.sy = None                                    # 18/11b: 🔗 đồng bộ thao tác với các máy đang mở cùng trong app (SyLink)
         # Dải vuốt chuyển máy ở mép TRÁI (giống web PR #157)
         self.swr_on = prefs().get("swr_on", True) is not False
+        self.keep_on = prefs().get("keep_alive", True) is not False   # 04/12d: giữ kết nối máy vừa rời 5 phút (mặc định BẬT)
+        self.parked = {}; self._park_lock = threading.Lock(); self._park_sweep_t = 0.0
+        self._wel_fps = 0; self._last_wh = (0, 0); self._wor_last = None; self._prefs_mt = self._prefs_mtime()
         self.swr_raw = None; self.swr_list = []; self.dock_open = set()
-        self.swr_drag = None; self.swr_pick = False; self.swr_pick_rects = []; self.swr_pick_box = None; self.swr_pick_close = None
+        self.swr_drag = None; self.swr_pick = False; self.swr_pick_rects = []; self.swr_pick_box = None; self.swr_pick_close = None; self.swr_pick_keep = None
         self.swr_confirm = None; self.swr_snap_anim = None
         self.swr_last_go = 0.0; self.swr_wheel_t = 0.0; self.swr_list_t = 0.0; self.swr_loading = False
         self.swr_alt_pg = set()
@@ -1087,7 +1091,22 @@ class Viewer:
         elif k == "welcome":
             self.name = d.get("name") or self.name; self._reset_decoder(); self._post()
             if self.docked and self.dock is not None: self.dock.send("title", name=self.name)
-        elif k == "size": self._reset_decoder(); self._post()        # máy xoay / đổi cỡ: cửa sổ tự xoay theo khi có khung hình mới (run)
+            if isinstance(d, dict):                        # 04/12d: nhớ fps + cỡ hình + hướng máy cho lưới Xem tất cả & phiên đậu nền
+                if d.get("fps"):
+                    try: self._wel_fps = int(d["fps"])
+                    except (TypeError, ValueError): pass
+                if d.get("w") and d.get("h"):
+                    try:
+                        w, h = int(d["w"]), int(d["h"]); self._last_wh = (w, h)
+                        if not self.pc: self._save_wor(w, h)
+                    except (TypeError, ValueError): pass
+        elif k == "size":
+            self._reset_decoder(); self._post()        # máy xoay / đổi cỡ: cửa sổ tự xoay theo khi có khung hình mới (run)
+            if isinstance(d, dict) and d.get("w") and d.get("h"):     # 04/12d: lưu hướng mới vào wor_<pid>
+                try:
+                    w, h = int(d["w"]), int(d["h"]); self._last_wh = (w, h)
+                    if not self.pc: self._save_wor(w, h)
+                except (TypeError, ValueError): pass
         elif k == "clip": clip_put(d)
         elif k == "stats":
             w = bool(d.get("weak")) if isinstance(d, dict) else False        # 16/11: máy chủ đang phải giảm nét vì mạng của khách yếu
@@ -1147,6 +1166,8 @@ class Viewer:
         for fr in frames:
             arr = fr.to_ndarray(format="rgb24")
             with self.lock: self.frame = arr; self.vw, self.vh = fr.width, fr.height
+            self._last_wh = (fr.width, fr.height)
+            if not self.pc: self._save_wor(fr.width, fr.height)
             self.fps_n += 1
             self._post(new_frame=True)
 
@@ -1217,6 +1238,7 @@ class Viewer:
         if self.sy is not None:
             try: self.sy.close()
             except Exception: pass
+        self._park_close_all()                             # 04/12d: thoát cửa sổ → gửi BYE đóng hết phiên đậu nền
         if self.cli: self.cli.close()
         pygame.quit()
 
@@ -1308,6 +1330,17 @@ class Viewer:
         if slow != self.slow: self.slow = slow; ch = True
         if self.swr_list_t and not self.real and now - self.swr_list_t >= 60.0:
             self._swr_refresh_bg()
+        mnow = time.monotonic()                            # 04/12d: quét đóng phiên đậu nền quá 5 phút mỗi 15 giây + đọc lại cài đặt nếu vừa đổi ở Giao diện
+        if mnow - self._park_sweep_t >= KEEP_SWEEP:
+            self._park_sweep_t = mnow
+            mt = self._prefs_mtime()
+            if mt and mt != self._prefs_mt:
+                self._prefs_mt = mt
+                nk = prefs().get("keep_alive", True) is not False
+                if nk != self.keep_on:
+                    self.keep_on = nk; ch = True
+                    if not nk: self._park_close_all()
+            if self.parked: self._park_sweep(mnow)
         return ch
 
     def _fix_click(self):
@@ -1327,6 +1360,7 @@ class Viewer:
         if self.fixing: return
         self.fixing = True; self.notice = None; self.auto_at = 0.0; self.err_x = {}
         old, self.cli = self.cli, None; self.gen += 1
+        self._park_drop(self.pid)                          # 04/12d: khởi động lại → bỏ cả phiên đậu nền (nếu có)
         if old: threading.Thread(target=old.close, daemon=True).start()
         self.kicked = False; self.state = ("connecting", "Đang khởi động lại máy… (1–2 phút)"); self.need_key = True; self._post()
         def job():
@@ -1436,7 +1470,7 @@ class Viewer:
                    self.swr_drag is not None,
                    bool(self.swr_drag and self.swr_drag.get("moved")),
                    int(round(self.swr_drag["dy"] / 4)) if (self.swr_drag and self.swr_drag.get("moved")) else 0,
-                   self.swr_pick, bool(self.swr_confirm), self.swr_on)
+                   self.swr_pick, bool(self.swr_confirm), self.swr_on, self.keep_on)
         key = (W, H, self.hover, self.q, tuple(self.state[:2]), self.show_info, surf_v is not None,
                int(self.fps_show) if self.show_info else 0, self.stats.get("kbps") if self.show_info else 0, self.ping if self.show_info else 0, self.path,
                self.bar_on, (self.notice or ("",))[0], self.slow, self.err_x.get("fix"), self.err_x.get("boot"), self.weak if self.show_info else 0,
@@ -1542,6 +1576,11 @@ class Viewer:
                 pygame.draw.polygon(s, sc_, [(cx - 4, cy - r), (cx - 8, cy - r + 5), (cx, cy - r + 5)])
                 pygame.draw.line(s, sc_, (cx + 4, cy - r + 2), (cx + 4, cy + r - 2), 2)
                 pygame.draw.polygon(s, sc_, [(cx + 4, cy + r), (cx, cy + r - 5), (cx + 8, cy + r - 5)])
+            elif name == "keep":                                   # 04/12d: ⏱ bật / tắt giữ kết nối máy vừa rời 5 phút
+                kc_ = C_HOT if (getattr(self, "keep_on", True) or hot) else C_DIM
+                pygame.draw.circle(s, kc_, (cx, cy), r, 2)
+                pygame.draw.line(s, kc_, (cx, cy), (cx, cy - max(3, r - 3)), 2)
+                pygame.draw.line(s, kc_, (cx, cy), (cx + max(3, r - 4), cy + 2), 2)
             elif name == "hide":                                   # » = thu thanh sang phải
                 for off in (-4, 3):
                     pygame.draw.lines(s, c, False, [(cx + off - 3, cy - r + 2), (cx + off + 3, cy), (cx + off - 3, cy + r - 2)], 2)
@@ -1656,14 +1695,15 @@ class Viewer:
                 pygame.draw.rect(s, C_ACC + (220 if ready else 120,), (bx, by, cw, ch), 2 if ready else 1, border_radius=14)
                 s.blit(r1, r1.get_rect(center=(bx + cw // 2, by + 10 + r1.get_height() // 2)))
                 s.blit(r2, r2.get_rect(center=(bx + cw // 2, by + ch - 10 - r2.get_height() // 2)))
-        self.swr_pick_rects = []; self.swr_pick_box = None; self.swr_pick_close = None
+        self.swr_pick_rects = []; self.swr_pick_box = None; self.swr_pick_close = None; self.swr_pick_keep = None
         if self.swr_pick:
             dim = pygame.Surface((W, H), pygame.SRCALPHA); dim.fill((0, 0, 0, 155)); s.blit(dim, (0, 0))    # hoà màu (không xoá thanh công cụ)
             items = self.swr_list
             bw = min(max(220, W - 40), 360)
             row_h = 44
-            max_rows = max(2, min(len(items), (H - 120) // row_h))
-            bh = 52 + max_rows * row_h + 14
+            keep_h = 34 if not self.pc else 0
+            max_rows = max(2, min(len(items), (H - 120 - keep_h) // row_h))
+            bh = 52 + max_rows * row_h + keep_h + 14
             bx, by = (W - bw) // 2, (H - bh) // 2
             self.swr_pick_box = (bx, by, bw, bh)
             pygame.draw.rect(s, (10, 22, 46, 255), (bx, by, bw, bh), border_radius=14)
@@ -1689,6 +1729,15 @@ class Viewer:
                 st_txt = (lt if lt == L("Đã hết hạn", "Expired") else L("Còn ", "") + lt + L("", " left")) if lt else L("Đang chạy", "Running")
                 s.blit(self.font_s.render(st_txt, True, C_DIM), (rc[0] + 10, rc[1] + 21))
                 self.swr_pick_rects.append((rc, i, it))
+            if keep_h:                                     # 04/12d: công tắc bật / tắt giữ kết nối 5 phút ngay dưới danh sách chuyển máy
+                kr = (bx + 12, by + 48 + min(len(items), max_rows) * row_h + 4, bw - 24, 28)
+                self.swr_pick_keep = kr
+                pygame.draw.rect(s, (22, 46, 88, 255) if self.keep_on else (18, 30, 56, 255), kr, border_radius=8)
+                kt = self.font_s.render(
+                    L("● Giữ kết nối máy vừa rời 5 phút: BẬT", "● Keep left phone 5 min: ON") if self.keep_on
+                    else L("○ Giữ kết nối máy vừa rời 5 phút: TẮT", "○ Keep left phone 5 min: OFF"),
+                    True, C_TXT if self.keep_on else C_DIM)
+                s.blit(kt, (kr[0] + 10, kr[1] + 7))
         if self.swr_confirm:
             dim = pygame.Surface((W, H), pygame.SRCALPHA); dim.fill((0, 0, 0, 165)); s.blit(dim, (0, 0))
             bw = min(max(240, W - 40), 380)
@@ -1762,6 +1811,8 @@ class Viewer:
             if not self.docked and not self.full: self.fit = None
             self._say(L("Đã bật dải vuốt chuyển máy (hiện khi có ≥ 2 máy chạy).", "Swipe switcher strip ON (shown with 2+ running phones).") if self.swr_on
                       else L("Đã tắt dải vuốt chuyển máy.", "Swipe switcher strip OFF."), 3)
+        elif name == "keep":
+            self._toggle_keep()
         elif name in ("hide", "showbar"): self._toggle_bar(pygame)
         elif name == "tools":
             if self.docked and self.dock is not None: self.dock.send("tools", pid=self.pid)    # máy đang gắn trong app → trang Công cụ mở ngay bên trái
@@ -1884,9 +1935,126 @@ class Viewer:
     def _reload(self):
         """F5 — TẢI LẠI HÌNH: đóng luồng hình đang có, nối lại từ đầu (hình đứng / mờ lâu)."""
         old, self.cli = self.cli, None; self.gen += 1                    # bỏ mọi sự kiện còn lại của luồng cũ
+        self._park_drop(self.pid)                                        # 04/12d: tải lại → nối mới hoàn toàn
         if old: threading.Thread(target=old.close, daemon=True).start()
         self.kicked = False; self.state = ("connecting", "Đang tải lại hình…"); self.need_key = True; self._post()
         threading.Thread(target=self._connect_bg, daemon=True).start()
+
+    # ---------- 04/12d: nhớ hướng máy + đậu kết nối nền 5 phút ----------
+    @staticmethod
+    def _prefs_mtime():
+        try: return os.path.getmtime(PREFS)
+        except OSError: return 0.0
+
+    @staticmethod
+    def _cli_alive(cli):
+        if cli is None or getattr(cli, "stop_flag", False) or getattr(cli, "closed", False): return False
+        return bool(cli.alive) if hasattr(cli, "alive") else True
+
+    @staticmethod
+    def _close_async(c):
+        if c is None: return
+        try: c.stop_flag = True
+        except Exception: pass
+        threading.Thread(target=c.close, daemon=True).start()
+
+    def _save_wor(self, w, h):
+        """04/12d · Nhớ hướng ngang/dọc của máy vào cài đặt (wor_<pid>) để lưới Xem tất cả mở đúng hình."""
+        pid = str(self.pid or "").strip().lower()
+        if not pid or not w or not h: return
+        prev = self._wor_last[1] if (self._wor_last and self._wor_last[0] == pid) else None
+        land = orient_of(w, h, wor_get(pid) if prev is None else prev)
+        if self._wor_last != (pid, land):
+            self._wor_last = (pid, land)
+            wor_save(pid, w, h, land)
+
+    def _toggle_keep(self):
+        """04/12d · Bật / tắt giữ kết nối máy vừa rời 5 phút; tắt thì đóng ngay các phiên đang đậu."""
+        self.keep_on = not self.keep_on
+        prefs({"keep_alive": self.keep_on}); self._prefs_mt = self._prefs_mtime()
+        if not self.keep_on: self._park_close_all()
+        self._say(L("Đã bật giữ kết nối máy vừa rời 5 phút.", "Keep left phone connected for 5 min: ON.") if self.keep_on
+                  else L("Đã tắt giữ kết nối máy vừa rời 5 phút.", "Keep left phone connected for 5 min: OFF."), 3)
+
+    def _on_parked_event(self, pid, cli, k, d):
+        """04/12d · Sự kiện của phiên đậu nền: chỉ theo dõi lỗi / đá / đóng (gỡ im lặng) và đổi cỡ hình."""
+        if k == "state" and d and d[0] in ("kicked", "error", "closed"):
+            with self._park_lock:
+                cur = self.parked.get(pid)
+                if cur is not None and cur["cli"] is cli: self.parked.pop(pid, None)
+        elif k == "size" and isinstance(d, dict) and d.get("w") and d.get("h"):
+            try: w, h = int(d["w"]), int(d["h"])
+            except (TypeError, ValueError): return
+            with self._park_lock:
+                cur = self.parked.get(pid)
+                if cur is not None and cur["cli"] is cli: cur["wh"] = (w, h)
+            wor_save(pid, w, h)
+
+    def _park_cur(self, now=None):
+        """04/12d · Đậu phiên Cloud Phone đang sống vào bể nền (nhẹ 10fps/300kbps, tối đa 3 máy). Trả True nếu đã đậu."""
+        cli = self.cli
+        if not self.keep_on or self.pc or cli is None or self.state[0] != "connected" or self.kicked or not self._cli_alive(cli):
+            return False
+        pid = str(self.pid or "").strip().lower()
+        if not pid: return False
+        now = time.monotonic() if now is None else float(now)
+        self.cli = None
+        try: cli.parked = True
+        except Exception: pass
+        wh = (self.vw, self.vh) if (self.vw and self.vh) else self._last_wh
+        entry = {"cli": cli, "t": now, "cp": self.cp, "real": self.real, "node": getattr(self, "node", None),
+                 "name": self.name, "path": self.path, "wh": wh, "fps": self._wel_fps, "q": self.q}
+        cli.on_event = lambda k, d, p=pid, c=cli: self._on_parked_event(p, c, k, d)
+        evict = []
+        with self._park_lock:
+            prev = self.parked.pop(pid, None)
+            if prev is not None and prev["cli"] is not cli: evict.append(prev["cli"])
+            self.parked[pid] = entry
+            while len(self.parked) > KEEP_MAX:
+                oldest = min((p for p in self.parked if p != pid), key=lambda p: self.parked[p]["t"])
+                evict.append(self.parked.pop(oldest)["cli"])
+        for c in evict: self._close_async(c)
+        try:
+            if hasattr(cli, "quality"): cli.quality(self.q, fps=10, kbps=300)
+        except Exception: pass
+        return True
+
+    def _park_take(self, pid, now=None):
+        """04/12d · Nhận lại phiên đậu nền nếu còn sống trong hạn 5 phút; quá hạn / đã chết thì đóng và trả None."""
+        pid = str(pid or "").strip().lower()
+        now = time.monotonic() if now is None else float(now)
+        with self._park_lock: e = self.parked.pop(pid, None)
+        if e is None: return None
+        if now - e["t"] >= KEEP_TTL or not self._cli_alive(e["cli"]):
+            self._close_async(e["cli"])
+            return None
+        return e
+
+    def _park_sweep(self, now=None):
+        """04/12d · Quét đóng các phiên đậu nền quá 5 phút hoặc đã ngắt."""
+        now = time.monotonic() if now is None else float(now)
+        drop = []
+        with self._park_lock:
+            for pid in list(self.parked):
+                e = self.parked[pid]
+                if now - e["t"] >= KEEP_TTL or not self._cli_alive(e["cli"]):
+                    drop.append(self.parked.pop(pid)["cli"])
+        for c in drop: self._close_async(c)
+        return len(drop)
+
+    def _park_drop(self, pid):
+        pid = str(pid or "").strip().lower()
+        with self._park_lock: e = self.parked.pop(pid, None)
+        if e is not None: self._close_async(e["cli"])
+
+    def _park_close_all(self):
+        """04/12d · Đóng hết các phiên đang đậu (gửi BYE) khi thoát cửa sổ hoặc tắt tính năng."""
+        with self._park_lock:
+            clis = [e["cli"] for e in self.parked.values()]
+            self.parked.clear()
+        for c in clis:
+            try: c.close()
+            except Exception: pass
 
     # ---------- dải vuốt chuyển máy ----------
     def _swr_cur_idx(self):
@@ -1989,21 +2157,49 @@ class Viewer:
                 try: self.cli.touch(1, 0, 0.5, 0.5)
                 except Exception: pass
             self.mouse_down = False
+        if not self._park_cur():                                # 04/12d: máy đang chạy → đậu nền 5 phút; còn lại đóng như cũ
+            old, self.cli = self.cli, None
+            if old is not None: self._close_async(old)
         self.pid = pid
-        if name: self.name = name
-        self.real = None; self.cp = None; self.err_x = {}
-        self.fix_arm = 0.0; self.fixing = False; self.auto_at = 0.0; self.auto_n = 0
+        self.gen += 1; g = self.gen
+        self.err_x = {}; self.fix_arm = 0.0; self.fixing = False; self.auto_at = 0.0; self.auto_n = 0
         self.weak = False; self.stall = False; self.slow = False; self.gfx_on = False; self.kicked = False
-        with self.lock: self.frame = None
         self.need_key = True
         try: self._reset_decoder()
         except Exception: self.dec = None
-        old, self.cli = self.cli, None
-        self.gen += 1
-        if old is not None: threading.Thread(target=old.close, daemon=True).start()
-        self.state = ("connecting", L("Đang mở ", "Opening ") + f"{self.name}…")
+        adopted = self._park_take(pid) if (self.keep_on and not self.pc) else None
+        if adopted is not None:                                 # 04/12d: máy đang đậu nền còn sống → nhận lại ngay, bỏ qua "Đang kết nối…"
+            cli = adopted["cli"]
+            self.cp = adopted.get("cp"); self.real = adopted.get("real"); self.node = adopted.get("node")
+            self.name = adopted.get("name") or name or self.name
+            self.path = adopted.get("path") or ""
+            self._wel_fps = int(adopted.get("fps") or 0)
+            wh = adopted.get("wh") or (0, 0)
+            self._last_wh = wh
+            with self.lock:
+                self.frame = None
+                self.vw, self.vh = (wh[0], wh[1]) if (wh[0] and wh[1]) else (0, 0)
+            try: cli.parked = False
+            except Exception: pass
+            cli.on_event = lambda k, d, g=g: self.on_event(k, d) if g == self.gen else None
+            self.cli = cli
+            self.state = ("connected", self.path)
+            try:
+                if hasattr(cli, "quality"): cli.quality(self.q, fps=max(60, self._wel_fps))
+            except Exception: pass
+            try:
+                if hasattr(cli, "keyframe"): cli.keyframe()
+            except Exception: pass
+        else:
+            if name: self.name = name
+            self.real = None; self.cp = None; self.node = None; self._wel_fps = 0; self._last_wh = (0, 0)
+            with self.lock: self.frame = None; self.vw = self.vh = 0
+            self.state = ("connecting", L("Đang mở ", "Opening ") + f"{self.name}…")
         if self.docked and self.dock is not None:
             self.dock.send("pid", pid=self.pid, name=self.name)
+            if adopted is not None:
+                self.dock.send("title", name=self.name)
+                self.dock.send("state", st="connected", text=str(self.path)[:120])
         else:
             title = f"{self.name} — CloudBlue"
             try:
@@ -2016,7 +2212,10 @@ class Viewer:
         idx = self._swr_cur_idx()
         if idx >= 0 and len(self.swr_list) >= 2: self._say(f"{self.name} · {idx + 1}/{len(self.swr_list)}", 1.6)
         else: self._say(self.name, 1.6)
-        threading.Thread(target=self._connect_bg, daemon=True).start()
+        if adopted is None:
+            threading.Thread(target=self._connect_bg, daemon=True).start()
+        else:
+            self._post()
         return True
 
     @staticmethod
@@ -2048,6 +2247,7 @@ class Viewer:
                 return False
             if t == pygame.MOUSEBUTTONDOWN and getattr(e, "button", 0) == 1:
                 if self._hit(self.swr_pick_close, e.pos): self.swr_pick = False; return True
+                if self._hit(self.swr_pick_keep, e.pos): self._toggle_keep(); return True   # 04/12d
                 cur = self._swr_cur_idx()
                 for rc, idx, it in list(self.swr_pick_rects):
                     if self._hit(rc, e.pos):
@@ -7995,7 +8195,7 @@ class RealRenewDlg(Dlg):
 class LookDlg(Dlg):
     """16/11 · 🎨 Giao diện: thanh chỉnh CỠ CHỮ 80–130% (bấm Áp dụng → app mở lại với cỡ mới, nhớ theo máy) · ẩn / hiện ô ưu đãi đầu danh sách."""
     def __init__(self, app):
-        super().__init__(app, "Giao diện", 520, 574)
+        super().__init__(app, "Giao diện", 520, 616)
         tk = app.tk; self.cur = ui_scale()
         self.label(self.body, "🔍 Cỡ chữ của app", app.f_h2).pack(fill="x", padx=18, pady=(16, 0))
         self.val = self.label(self.body, "", app.f_t, TXT); self.val.pack(fill="x", padx=18, pady=(4, 0))
@@ -8031,6 +8231,11 @@ class LookDlg(Dlg):
         tk.Checkbutton(self.body, text=L("Mở máy ngay trong cửa sổ app (ô bên phải, mở nhiều máy cùng lúc được) — tắt để mở cửa sổ riêng như trước",
                                          "Open phones inside the app window (right panel, several at once) — off = separate windows"),
                        variable=self.dv, command=lambda: prefs({"dock": bool(self.dv.get())}), font=app.f_t, fg=TXT, bg=BG, anchor="w",
+                       cursor="hand2", wraplength=440, justify="left").pack(fill="x", padx=14, pady=(0, 12))
+        self.kv = tk.BooleanVar(value=prefs().get("keep_alive", True) is not False)    # 04/12d
+        tk.Checkbutton(self.body, text=L("Giữ kết nối máy vừa rời 5 phút (chuyển lại máy cũ tức thì, tối đa 3 máy)",
+                                         "Keep left phone connected for 5 min (instant switch back, up to 3 phones)"),
+                       variable=self.kv, command=lambda: prefs({"keep_alive": bool(self.kv.get())}), font=app.f_t, fg=TXT, bg=BG, anchor="w",
                        cursor="hand2", wraplength=440, justify="left").pack(fill="x", padx=14, pady=(0, 12))
         bb = tk.Frame(self.foot, bg=CARD); bb.pack(fill="x", padx=16, pady=12)
         app.btn(bb, "Đóng", self.close, "soft").pack(side="left")
@@ -9240,6 +9445,58 @@ def fit_box(fw, fh, bw, bh):
     return max(2, int(fw * s) // 2 * 2), max(2, int(fh * s) // 2 * 2)
 
 
+def orient_of(w, h, prev=False):
+    """04/12d · Ngang (True) khi w > h * 1.1, dọc (False) khi h > w * 1.1, còn lại giữ hướng cũ (hysteresis)."""
+    try: w, h = float(w or 0), float(h or 0)
+    except (TypeError, ValueError): return bool(prev)
+    if w <= 0 or h <= 0: return bool(prev)
+    if w > h * 1.1: return True
+    if h > w * 1.1: return False
+    return bool(prev)
+
+
+def res_wh(res):
+    """04/12d · '720x1280' → (720, 1280); sai dạng → (0, 0)."""
+    m = re.match(r"^\s*(\d+)\s*[xX×]\s*(\d+)\s*$", str(res or ""))
+    return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+
+
+def wor_key(pid): return "wor_" + str(pid or "").strip().lower()
+
+
+def wor_get(pid, res=None):
+    """04/12d · Hướng ban đầu của ô máy: nhớ trong cài đặt (wor_<pid>) → cỡ res đã mua → dọc."""
+    v = prefs().get(wor_key(pid))
+    if v == "l": return True
+    if v == "p": return False
+    w, h = res_wh(res)
+    return orient_of(w, h, False) if w and h else False
+
+
+def wor_save(pid, w, h, prev=None):
+    """04/12d · Nhớ hướng ngang/dọc ('l'/'p') của máy vào cài đặt theo cỡ hình mới; trả về land (bool)."""
+    if not pid: return bool(prev)
+    cur = wor_get(pid) if prev is None else bool(prev)
+    land = orient_of(w, h, cur)
+    val = "l" if land else "p"
+    k = wor_key(pid)
+    if prefs().get(k) != val: prefs({k: val})
+    return land
+
+
+def wall_pack(lands, cols):
+    """04/12d · Xếp ô lưới Xem tất cả theo thứ tự: dọc 1 cột · ngang 2 cột (hoặc cả hàng khi chỉ có 1–2 cột); không vừa thì xuống hàng."""
+    cols = max(1, int(cols or 1))
+    out = []; r = c = 0
+    for land in lands:
+        span = min(2, cols) if land else 1
+        if c + span > cols: r += 1; c = 0
+        out.append((r, c, span))
+        c += span
+        if c >= cols: r += 1; c = 0
+    return out
+
+
 def short_left(iso):
     """'còn 5 ngày' / 'còn 3 giờ' (ô nhỏ: chỉ đơn vị lớn nhất)."""
     t = fmt_left(iso).split(" · ")[0]
@@ -9261,7 +9518,20 @@ class LiveTile:
         self.cli = None; self.dec = None; self.need_key = True; self.kf_t = 0.0; self.gen = 0
         self.lock = threading.Lock(); self.pending = None; self.frames = 0
         self.ended = ""; self.err = ""; self.playing = False; self.seen_t = 0.0; self.retry_at = 0.0
-        self.box_wh = (180, 320)                          # cỡ khung hình trong ô (luồng giao diện cập nhật)
+        self.land = wor_get(self.pid, p.get("res") if isinstance(p, dict) else None)  # 04/12d: theo hướng nhớ sẵn / res mua
+        self._wor_saved = None
+        self.box_wh = (320, 180) if self.land else (180, 320)                         # cỡ khung hình trong ô (luồng giao diện cập nhật)
+
+    def _note_size(self, w, h):
+        """04/12d · Cập nhật hướng ngang/dọc từ welcome / size / khung hình giải mã; đổi hướng thì báo lưới xếp lại."""
+        if not w or not h: return
+        nl = orient_of(w, h, self.land)
+        ch = nl != self.land
+        self.land = nl
+        if ch or self._wor_saved != nl:
+            self._wor_saved = nl
+            wor_save(self.pid, w, h, nl)
+        if ch: self.wall.orient_changed()
 
     def play(self):
         if self.playing or self.ended or time.time() < self.retry_at: return
@@ -9295,6 +9565,8 @@ class LiveTile:
     def _ev(self, g, k, d):
         if g != self.gen: return
         if k == "video": self._decode(*d)
+        elif k in ("welcome", "size") and isinstance(d, dict):     # 04/12d: nắm ngay hướng máy trước / khi xoay
+            self._note_size(d.get("w"), d.get("h"))
         elif k == "state" and d and d[0] == "error":
             code = d[2] if len(d) > 2 else ""
             if code in ("PREVIEW_LIMIT", "NO_PREVIEW", "KICKED", "NOT_ACTIVE", "NOT_ALLOWED", "NOT_FOUND", "APP_OUTDATED"): self.ended = str(d[1])
@@ -9322,6 +9594,7 @@ class LiveTile:
         self.need_key = False
         if not frames: return
         fr = frames[-1]
+        self._note_size(fr.width, fr.height)               # 04/12d: theo cỡ khung hình thật (ngang / dọc)
         tw, th = fit_box(fr.width, fr.height, *self.box_wh)
         try: arr = fr.reformat(width=tw, height=th, format="rgb24").to_ndarray()
         except Exception as e:
@@ -9338,6 +9611,8 @@ class LiveTile:
 class PcTile(LiveTile):
     """22.11c · Ô xem trước 1 VPS GPU (máy PC thật): hình nhỏ CHỈ XEM qua trạm máy PC (máy chủ bản 22/11b) — không đá người đang điều khiển,
        máy PC không phải cài thêm gì. Máy chủ chưa lên bản có ô xem trước → ô hiện chữ, bấm vẫn điều khiển được."""
+
+    def _note_size(self, w, h): pass                       # 04/12d: VPS GPU luôn ngang 16:9, không ghi wor_ / không xếp lại lưới ĐT
 
     def _start(self, g):
         try:
@@ -9387,7 +9662,7 @@ class WallDlg(Dlg):
         super().__init__(app, L("Xem tất cả máy", "All machines"), 1180, 800)
         tk = app.tk; self.tk = tk; self.tiles = {}; self.cells = {}; self.ppm = ppm_ok(app.root)
         self.kind = kind if kind in ("all", "pc", "phone") else "all"
-        self.rows = []; self.pcs = []; self.sig = None; self.t_vis = 0.0; self._dirty = False; self._wait = None
+        self.rows = []; self.pcs = []; self.sig = None; self.t_vis = 0.0; self._dirty = False; self._orient_dirty = False; self._wait = None
         self.lay = {"pc": (0, 0), "phone": (0, 0)}         # mỗi lưới: (số cột, bề ngang ô)
         self.chips = tk.Frame(self.body, bg=BG)
         self.sum = self.label(self.body, "", app.f_t, DIM)
@@ -9431,6 +9706,13 @@ class WallDlg(Dlg):
         self.sig = None; self.app.refresh(quiet=True); self.update_rows(self.rows); self.t_vis = 0.0
 
     def dirty(self): self._dirty = True                  # luồng khác báo ô đổi trạng thái → luồng giao diện vẽ lại ô
+    def orient_changed(self): self._orient_dirty = True; self._dirty = True   # 04/12d: ô xoay dọc ↔ ngang → _tick xếp lại không dựng lại lưới
+
+    def _tile_land(self, pid, p=None):
+        """04/12d · Hướng hiện tại của ô Cloud Phone: luồng xem trước đang chạy → cài đặt wor_<pid> → res mua → dọc."""
+        t = self.tiles.get(pid)
+        if t is not None: return bool(t.land)
+        return wor_get(pid, p.get("res") if isinstance(p, dict) else None)
 
     def _counts(self, show_ph, show_pc):
         run_ph = sum(1 for p in self.rows if phone_live(self.app, p)) if show_ph else 0
@@ -9557,20 +9839,38 @@ class WallDlg(Dlg):
             if W < 50: continue
             cols = max(1, min(mx, int((W + gap) // (int(mn * dp) + gap))))
             tw = (W - gap * (cols - 1)) // cols
-            if (cols, tw) == self.lay.get(kind): continue
-            self.lay[kind] = (cols, tw)
-            th = int(tw * ratio)
-            for j in range(6): grid.grid_columnconfigure(j, weight=1 if j < cols else 0, uniform=("wall" + kind) if j < cols else "")
-            ids = [str(x["pc"]["id"]) for x in self.pcs] if kind == "pc" else [str(p.get("id")) for p in self.rows]
-            i = 0
-            for pid in ids:
-                c = self.cells.get(pid)
-                if c is None or c.get("kind") != kind: continue
-                c["cell"].grid(row=i // cols, column=i % cols, sticky="new", padx=(0 if i % cols == 0 else gap // 2, 0 if i % cols == cols - 1 else gap // 2), pady=(0, gap + 4))
-                c["box"].configure(height=th)
-                t = self.tiles.get(pid)
-                if t is not None: t.box_wh = (max(40, tw - 8), max(40, th - 8))
-                i += 1
+            if kind == "phone":                            # 04/12d: ô ngang chiếm 2 cột (tỉ lệ 16:9), ô dọc 1 cột (9:16), không dựng lại ô
+                items = [(str(p.get("id")), p) for p in self.rows if (self.cells.get(str(p.get("id"))) or {}).get("kind") == "phone"]
+                lands = tuple(self._tile_land(pid, p) for pid, p in items)
+                key = (cols, tw, lands)
+                if key == self.lay.get(kind): continue
+                self.lay[kind] = key
+                for j in range(6): grid.grid_columnconfigure(j, weight=1 if j < cols else 0, uniform=("wall" + kind) if j < cols else "")
+                for (pid, _p), land, (r, col, span) in zip(items, lands, wall_pack(lands, cols)):
+                    c = self.cells[pid]
+                    bw = tw * span + gap * (span - 1)
+                    bh = int(bw * (9 / 16 if land else 16 / 9))
+                    c["bw"] = bw; c["land"] = land
+                    c["cell"].grid(row=r, column=col, columnspan=span, sticky="new",
+                                   padx=(0 if col == 0 else gap // 2, 0 if col + span >= cols else gap // 2), pady=(0, gap + 4))
+                    c["box"].configure(height=bh)
+                    t = self.tiles.get(pid)
+                    if t is not None: t.box_wh = (max(40, bw - 8), max(40, bh - 8))
+            else:
+                if (cols, tw) == self.lay.get(kind): continue
+                self.lay[kind] = (cols, tw)
+                th = int(tw * ratio)
+                for j in range(6): grid.grid_columnconfigure(j, weight=1 if j < cols else 0, uniform=("wall" + kind) if j < cols else "")
+                ids = [str(x["pc"]["id"]) for x in self.pcs]
+                i = 0
+                for pid in ids:
+                    c = self.cells.get(pid)
+                    if c is None or c.get("kind") != kind: continue
+                    c["cell"].grid(row=i // cols, column=i % cols, sticky="new", padx=(0 if i % cols == 0 else gap // 2, 0 if i % cols == cols - 1 else gap // 2), pady=(0, gap + 4))
+                    c["box"].configure(height=th)
+                    t = self.tiles.get(pid)
+                    if t is not None: t.box_wh = (max(40, tw - 8), max(40, th - 8))
+                    i += 1
 
     # ---------- phát hình ----------
     def _visible(self):
@@ -9597,6 +9897,8 @@ class WallDlg(Dlg):
 
     def _tick(self):
         if not self.alive: return
+        if self._orient_dirty:                             # 04/12d: có ô xoay dọc ↔ ngang → xếp lại trên luồng giao diện
+            self._orient_dirty = False; self.lay["phone"] = (0, 0); self._relayout()
         now = time.time()
         if now - self.t_vis > 1.0 or self._dirty:
             self.t_vis = now; self._dirty = False
@@ -9638,7 +9940,7 @@ class WallDlg(Dlg):
                 try: c["scr"].place_forget(); c["cover"].place(x=0, y=0, relwidth=1, relheight=1); c["cover"].tkraise(); c["dot"].tkraise()
                 except Exception: pass
         try:
-            tw = self.lay.get(c.get("kind") or "phone", (0, 0))[1]
+            tw = c.get("bw") or self.lay.get(c.get("kind") or "phone", (0, 0))[1]
             c["s2"].config(text=msg if msg else L("Bấm để điều khiển", "Click to control") if not t.playing else L("Đang lấy hình…", "Loading…"),
                            wraplength=max(80, tw - 24))
         except Exception: pass

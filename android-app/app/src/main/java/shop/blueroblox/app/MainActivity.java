@@ -59,6 +59,8 @@ public class MainActivity extends Activity {
     private Dialog gridDlg = null;                  // màn hình "Xem tất cả máy"
     private LinearLayout gridRoot = null;           // nội dung "Xem tất cả" (vẽ lại tại chỗ khi dữ liệu đổi)
     private ScrollView gridSv = null, phonesSv = null;
+    private WallGrid phoneWall = null;              // 04/12d · lưới các ô Cloud Phone tự đổi ngang / dọc theo máy
+    private final java.util.HashMap<String, View> gridCells = new java.util.HashMap<>();
     private boolean resumed = false, destroyed = false;
 
     // Ô xem trước trực tiếp: mỗi máy đang chạy 1 ô, dùng lại giữa thẻ máy và "Xem tất cả". Chỉ ô đang hiện trên màn hình mới phát hình.
@@ -173,6 +175,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Ui.init(this);
+        StreamPool.init(this);                      // 04/12d · đăng ký theo dõi nền/hiện cho bể giữ kết nối 5 phút
         if (!Api.loggedIn()) { toLogin(); return; }
         Ui.edgeToEdge(this);
 
@@ -295,9 +298,12 @@ public class MainActivity extends Activity {
         Dialog d = gridDlg;
         gridDlg = null;
         gridRoot = null;
+        phoneWall = null;
+        gridCells.clear();
         for (LivePreview lp : previews.values()) lp.pause();     // tắt hết trước (song song) rồi mới đóng cửa sổ lưới
         if (d != null) { d.setOnDismissListener(null); try { d.dismiss(); } catch (Exception ignored) { } }
         releasePreviews();
+        if (isFinishing() && !isChangingConfigurations()) StreamPool.closeAll();   // 04/12d · thoát hẳn app → đóng hết máy đang đậu
         super.onDestroy();
     }
 
@@ -749,14 +755,34 @@ public class MainActivity extends Activity {
         LivePreview lp = previews.get(id);
         if (lp == null) {
             int[] wh = resWH(p);
-            lp = new LivePreview(this, id, wh[0], wh[1], "c".equals(StreamClient.netTag(this)) ? 320 : 480);   // 4G/5G → ô nhỏ hơn, đỡ tốn dữ liệu
+            // 04/12d · Khởi tạo đúng hướng đã nhớ ("wor_<id>") để hình khớp khung ngay trước khi WELCOME tới
+            boolean land = WallGrid.initialLand(this, id, p);
+            int w = land ? Math.max(wh[0], wh[1]) : Math.min(wh[0], wh[1]);
+            int hh = land ? Math.min(wh[0], wh[1]) : Math.max(wh[0], wh[1]);
+            lp = new LivePreview(this, id, w, hh, "c".equals(StreamClient.netTag(this)) ? 320 : 480);   // 4G/5G → ô nhỏ hơn, đỡ tốn dữ liệu
             previews.put(id, lp);
         }
+        lp.setSizeListener(this::onPreviewSize);
         lp.setCover(phoneTile(p, iconSp));
         ViewParent vp = lp.getParent();
         if (vp instanceof ViewGroup) ((ViewGroup) vp).removeView(lp);
         lp.hiddenAt = 0;
         return lp;
+    }
+
+    /** 04/12d · Ô xem trước nhận cỡ hình mới (WELCOME / SIZE): nhớ "wor_<id>" + đổi ngang/dọc ô tại chỗ, không dựng lại lưới. */
+    private void onPreviewSize(String pid, boolean isPc, int w, int hh) {
+        if (destroyed || isPc || pid == null || w <= 0 || hh <= 0) return;
+        WallGrid wg = phoneWall;
+        View cell = gridCells.get(pid);
+        Boolean saved = WallGrid.savedOrient(this, pid);
+        boolean prev = (wg != null && cell != null) ? wg.isLand(cell) : (saved != null && saved);
+        boolean land = WallGrid.orientOf(w, hh, prev);
+        WallGrid.saveOrient(this, pid, w, hh);
+        if (wg != null && cell != null && wg.setLand(cell, land)) {
+            h.removeCallbacks(vis);
+            if (resumed) h.postDelayed(vis, 300);
+        }
     }
 
     private void prunePreviews(java.util.Set<String> keep) {
@@ -919,6 +945,8 @@ public class MainActivity extends Activity {
             gridDlg = null;
             gridRoot = null;
             gridSv = null;
+            phoneWall = null;
+            gridCells.clear();
             gridTicks.clear();
             if (!isFinishing() && tab == 0) renderPhones();     // ô xem trước về lại thẻ máy trong danh sách
         });
@@ -1004,31 +1032,44 @@ public class MainActivity extends Activity {
             row = null;
             if (phones.length() > 0) grid.addView(Ui.text(this, "📱 Cloud Phone (" + phones.length() + ")", 15, Ui.FG, true), Ui.fill());
         }
-        for (int i = 0; i < phones.length(); i++) {
-            final JSONObject p = phones.optJSONObject(i);
-            if (i % cols == 0) { row = Ui.row(this, gap); grid.addView(row, Ui.fill()); }
-            final String pid = p.optString("id");
-            boolean live = canCtl(p);
-            LinearLayout cell = Ui.col(this, 4);
-            FrameLayout box = new FrameLayout(this);
-            box.setBackground(Ui.round(Color.rgb(2, 4, 12), 8, live ? Color.argb(90, 61, 220, 132) : Color.argb(70, 255, 93, 108)));
-            int bz = Ui.dp(3.5f);
-            box.setPadding(bz, bz, bz, bz);                              // viền bo góc bao quanh hình (góc hình vuông nằm gọn trong viền)
-            box.addView(live ? livePreview(p, 24) : phoneTile(p, 24), new FrameLayout.LayoutParams(-1, -1));   // máy đang chạy: phát hình trực tiếp
-            TextView dot = Ui.text(this, live ? "●" : "○", 12, live ? Ui.OK : Ui.BAD, true);
-            dot.setShadowLayer(3, 0, 0, Color.BLACK);                     // nổi trên nền hình
-            FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
-            dlp.setMargins(0, Ui.dp(4), Ui.dp(6), 0);
-            box.addView(dot, dlp);
-            if (live) box.setOnClickListener(v -> startActivity(new Intent(this, ControlActivity.class).putExtra("id", pid)));   // bấm: vào điều khiển
-            cell.addView(box, new LinearLayout.LayoutParams(-1, cellH));
-            TextView nm = Ui.text(this, p.optString("name", Ui.L("Máy", "Phone")), 12, Ui.FG, true);
-            nm.setSingleLine(true); nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            cell.addView(nm, Ui.fill());
-            if (parseTime(p.optString("expires_at")) > 0) cell.addView(expiryText(p, false, gridTicks), Ui.fill());
-            row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
+        phoneWall = null;
+        gridCells.clear();
+        if (phones.length() > 0) {                                       // 04/12d · ô Cloud Phone dùng WallGrid: tự theo hướng dọc / ngang bên trong máy
+            WallGrid wall = new WallGrid(this, cols, gap);
+            phoneWall = wall;
+            for (int i = 0; i < phones.length(); i++) {
+                final JSONObject p = phones.optJSONObject(i);
+                final String pid = p.optString("id");
+                boolean live = canCtl(p);
+                boolean land = WallGrid.initialLand(this, pid, p);
+                LivePreview prevLp = previews.get(pid);
+                if (prevLp != null && prevLp.lastW > 0 && prevLp.lastH > 0)
+                    land = WallGrid.orientOf(prevLp.lastW, prevLp.lastH, land);
+                int span = land ? Math.min(2, cols) : 1;
+                int boxW = span * cellW + gap * (span - 1);
+                int boxH = land ? (boxW * 9 / 16) : cellH;
+                LinearLayout cell = Ui.col(this, 4);
+                FrameLayout box = new FrameLayout(this);
+                box.setBackground(Ui.round(Color.rgb(2, 4, 12), 8, live ? Color.argb(90, 61, 220, 132) : Color.argb(70, 255, 93, 108)));
+                int bz = Ui.dp(3.5f);
+                box.setPadding(bz, bz, bz, bz);                          // viền bo góc bao quanh hình (góc hình vuông nằm gọn trong viền)
+                box.addView(live ? livePreview(p, 24) : phoneTile(p, 24), new FrameLayout.LayoutParams(-1, -1));   // máy đang chạy: phát hình trực tiếp
+                TextView dot = Ui.text(this, live ? "●" : "○", 12, live ? Ui.OK : Ui.BAD, true);
+                dot.setShadowLayer(3, 0, 0, Color.BLACK);                 // nổi trên nền hình
+                FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+                dlp.setMargins(0, Ui.dp(4), Ui.dp(6), 0);
+                box.addView(dot, dlp);
+                if (live) box.setOnClickListener(v -> startActivity(new Intent(this, ControlActivity.class).putExtra("id", pid)));   // bấm: vào điều khiển
+                cell.addView(box, new LinearLayout.LayoutParams(-1, boxH));
+                TextView nm = Ui.text(this, p.optString("name", Ui.L("Máy", "Phone")), 12, Ui.FG, true);
+                nm.setSingleLine(true); nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                cell.addView(nm, Ui.fill());
+                if (parseTime(p.optString("expires_at")) > 0) cell.addView(expiryText(p, false, gridTicks), Ui.fill());
+                wall.addCell(cell, box, land);
+                gridCells.put(pid, cell);
+            }
+            grid.addView(wall, Ui.fill());
         }
-        if (row != null) for (int k = phones.length() % cols; k > 0 && k < cols; k++) row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));   // ô trống cho hàng cuối thẳng cột
         final ScrollView sv = new ScrollView(this);
         sv.addView(grid);
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -2540,7 +2581,7 @@ public class MainActivity extends Activity {
 
         Button out = Ui.button(this, Ui.L("Đăng xuất", "Log out"), Ui.DANGER);
         out.setOnClickListener(v -> Ui.confirm(this, Ui.L("Đăng xuất?", "Log out?"), Ui.L("Máy của bạn vẫn chạy bình thường.", "Your phones keep running."),
-                Ui.L("Đăng xuất", "Log out"), () -> { ExpiryAlarm.cancelAll(this); Api.logout(); toLogin(); }));
+                Ui.L("Đăng xuất", "Log out"), () -> { StreamPool.closeAll(); ExpiryAlarm.cancelAll(this); Api.logout(); toLogin(); }));
         body.addView(out, Ui.fill());
         Button upd = Ui.button(this, "🔄 " + Ui.L("Kiểm tra cập nhật", "Check for updates"), Ui.GHOST);
         upd.setOnClickListener(v -> Updater.check(this, true));

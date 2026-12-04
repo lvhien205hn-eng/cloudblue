@@ -113,11 +113,15 @@ public final class StreamClient {
     private volatile int fpsx = 0;                   // 21.11k: máy PC — khung hình/giây khách tự chọn (0 = theo mức nét)
     public StreamClient fpsx(int v) { fpsx = Math.max(0, Math.min(120, v)); return this; }
     public boolean isPc() { return pc; }
-    private final Listener ui;
+    private volatile Listener ui;                    // 04/12d · đổi được listener khi đậu / nhận lại từ StreamPool
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile String q;
     private volatile VideoSink sink;
     private volatile boolean closed = false;
+    private volatile boolean parked = false;         // 04/12d · phiên đang đậu trong StreamPool: tuyệt đối không tự nối lại
+    private volatile JSONObject lastEp, lastWelcome; // 04/12d · nhớ thông tin phiên gần nhất để phát lại khi nhận lại phiên đậu
+    private volatile boolean lastDirect = false;
+    private volatile int lastW = 0, lastH = 0;
     private volatile Session cur;
     private volatile Socket dialing;               // socket đang nối dở (close() đóng luôn cho nhanh)
     private volatile long lastKeyReq = 0;
@@ -140,6 +144,24 @@ public final class StreamClient {
     }
 
     public void setVideoSink(VideoSink s) { sink = s; }
+
+    /** 04/12d · Đổi nơi nhận sự kiện (khi đậu vào StreamPool hoặc nhận lại vào ControlActivity). */
+    public void setListener(Listener listener) { ui = listener; }
+
+    /** 04/12d · Đánh dấu phiên đang đậu (giữ kết nối nền): mất mạng / lỗi sẽ kết thúc im lặng, KHÔNG tự nối lại. */
+    public void setParked(boolean v) {
+        parked = v;
+        if (!v) lastKeyReq = 0;                      // nhận lại phiên → cho phép xin khung khoá ngay
+    }
+
+    public boolean isParked() { return parked; }
+    public String phoneId() { return phone; }
+    public String quality() { return q; }
+    public JSONObject lastEndpoint() { return lastEp; }
+    public JSONObject lastWelcome() { return lastWelcome; }
+    public boolean lastDirect() { return lastDirect; }
+    public int lastWidth() { return lastW; }
+    public int lastHeight() { return lastH; }
 
     /** Chế độ ô xem trước (danh sách máy / "Xem tất cả"): hình nhỏ (cạnh dài ≤ maxh, 160–480), ~8 khung/giây, chỉ xem — không đá
      *  phiên điều khiển đang mở, không bị phiên điều khiển đá. Gọi trước start(). Máy chủ chưa hỗ trợ → onStopped("NO_PREVIEW"). */
@@ -329,9 +351,10 @@ public final class StreamClient {
         int attempt = 0;
         String why = "";
         while (!closed) {
+            if (parked) { stop("PARKED_LOST", ""); break; }          // 04/12d · phiên đang đậu không bao giờ tự nối lại
             final int a = attempt;
             final String w = why;
-            post(() -> ui.onConnecting(a, w));
+            post(l -> l.onConnecting(a, w));
             long delay = bo[Math.min(attempt, bo.length - 1)];
             boolean opened = false;
             hadVideo = false;
@@ -339,15 +362,18 @@ public final class StreamClient {
                 if (ep == null || refetch) {
                     ep = endpoint();
                     refetch = false;
+                    lastEp = ep;
                     final JSONObject e = ep;
-                    post(() -> ui.onEndpoint(e));
+                    post(l -> l.onEndpoint(e));
                 }
                 String token = token();
                 Session s = open(ep);
                 opened = true;
                 session(s, token);
+                if (parked) { stop("PARKED_LOST", ""); break; }      // 04/12d · đứt lúc đang đậu → bỏ khỏi bể, không nối lại
                 why = Ui.L("Mất kết nối với máy chủ.", "Lost connection to the server.");
             } catch (Stop e) {
+                if (parked) { stop(e.code, e.msg); break; }          // 04/12d · bị đá (KICKED) / lỗi hẳn lúc đang đậu → xoá im lặng
                 if (!"AUTH".equals(e.code) || authRetried) { stop(e.code, e.msg); break; }
                 authRetried = true;                                    // mã đăng nhập hết hạn → làm mới 1 lần rồi nối lại ngay
                 boolean fresh = false;
@@ -361,19 +387,22 @@ public final class StreamClient {
                 }
                 if (fresh) { why = ""; continue; }
             } catch (Retry e) {
+                if (parked) { stop("PARKED_LOST", ""); break; }      // 04/12d · lỗi tạm lúc đang đậu → không thử lại
                 if (e.refetch) refetch = true;
                 if (e.delay > 0) delay = preview ? Math.max(delay, e.delay) : e.delay;
                 why = e.msg;
                 final String c = e.code, m = e.msg;
                 final JSONObject x = e.extra;
-                post(() -> ui.onProblemX(c, m, x));
+                post(l -> l.onProblemX(c, m, x));
             } catch (Exception e) {
                 if (closed) break;
+                if (parked) { stop("PARKED_LOST", ""); break; }      // 04/12d · mất mạng lúc đang đậu → không nối lại
                 if (!opened) refetch = true;                          // không nối được đường nào → lần sau hỏi lại máy chủ
                 why = opened ? Ui.L("Mất kết nối với máy chủ.", "Lost connection to the server.")
                         : Ui.L("Không nối được máy chủ phát hình — kiểm tra mạng.", "Can't reach the stream server — check your network.");
             }
             if (closed) break;
+            if (parked) { stop("PARKED_LOST", ""); break; }
             if (hadVideo) { attempt = 0; authRetried = false; delay = bo[0]; }
             try { Thread.sleep(delay); } catch (InterruptedException ie) { if (closed) break; }
             attempt++;
@@ -381,7 +410,7 @@ public final class StreamClient {
     }
 
     private void stop(String code, String msg) {
-        post(() -> ui.onStopped(code, msg));
+        post(l -> l.onStopped(code, msg));
     }
 
     /** Ô xem trước chạy nền (nhường giao diện + phiên điều khiển); phiên điều khiển ưu tiên như luồng vẽ. */
@@ -709,7 +738,7 @@ public final class StreamClient {
                     final int fps = (int) Math.round(frames * 1000.0 / dt), kbps = (int) (bytes * 8 / dt), ping = s.ping;
                     final boolean direct = !s.ws;
                     final JSONObject sv = s.server;
-                    post(() -> ui.onStats(fps, kbps, ping, direct, sv));
+                    post(l -> l.onStats(fps, kbps, ping, direct, sv));
                     statT = now;
                     frames = 0;
                     bytes = 0;
@@ -726,25 +755,29 @@ public final class StreamClient {
             case S_WELCOME: {
                 final JSONObject j = json(m);
                 int w = j.optInt("w", 0), h = j.optInt("h", 0);
+                final boolean direct = !s.ws;
+                lastWelcome = j;                                           // 04/12d · nhớ welcome + cỡ hình cho phiên đậu
+                lastDirect = direct;
+                if (w > 0 && h > 0) { lastW = w; lastH = h; }
                 VideoSink vs = sink;
                 if (vs != null && w > 0 && h > 0 && !closed) vs.onVideoFormat(w, h);
                 s.ready = true;
                 try { prefs.edit().putString(pathKey(), s.key).apply(); } catch (Exception ignored) { }
                 if (!preview && (tileKbps > 0 || limitPending)) { limitPending = false; sendLimit(); }   // 18/11: ô "nhiều máy" có trần kbps (HELLO không có trường này)
-                final boolean direct = !s.ws;
-                post(() -> ui.onWelcome(j, direct));
+                post(l -> l.onWelcome(j, direct));
                 break;
             }
             case S_SIZE: {
                 JSONObject j = json(m);
                 int w = j.optInt("w", 0), h = j.optInt("h", 0);
+                if (w > 0 && h > 0) { lastW = w; lastH = h; }              // 04/12d · cập nhật cỡ hình kể cả lúc đang đậu
                 VideoSink vs = sink;
                 if (vs != null && w > 0 && h > 0 && !closed) vs.onVideoFormat(w, h);
                 break;
             }
             case S_CLIP: {
                 final String t = new String(m, 1, m.length - 1, StandardCharsets.UTF_8);
-                post(() -> ui.onClipboard(t));
+                post(l -> l.onClipboard(t));
                 break;
             }
             case S_PONG: {
@@ -754,14 +787,14 @@ public final class StreamClient {
                 }
                 break;
             }
-            case S_MACRO: { final JSONObject r = json(m); post(() -> ui.onMacro(r)); break; }
+            case S_MACRO: { final JSONObject r = json(m); post(l -> l.onMacro(r)); break; }
             case S_STATS: {
                 JSONObject j = json(m);
                 s.server = j;
                 if (j.has("ime")) {                                        // 22/11 · máy PC: ô nhập chữ được chọn / bỏ chọn → báo ngay để bật / tắt bàn phím
                     final int on = j.optInt("ime", 0) == 1 ? 1 : 0;
                     final boolean pw = j.optInt("pw", 0) == 1;
-                    if (on != s.ime) { s.ime = on; post(() -> ui.onRemoteIme(on == 1, pw)); }
+                    if (on != s.ime) { s.ime = on; post(l -> l.onRemoteIme(on == 1, pw)); }
                 }
                 break;
             }
@@ -978,8 +1011,13 @@ public final class StreamClient {
         try { s.close(); } catch (Exception ignored) { }
     }
 
-    private void post(Runnable r) {
-        main.post(() -> { if (!closed) r.run(); });
+    private interface UiCall { void run(Listener l); }
+
+    private void post(UiCall r) {
+        main.post(() -> {
+            Listener l = ui;
+            if (!closed && l != null) r.run(l);
+        });
     }
 
     // ================================================================ tiện ích
