@@ -956,6 +956,7 @@ public class MultiActivity extends Activity {
 
         @Override public void onVideoSize(int w, int hh) {
             if (w <= 0 || hh <= 0) return;
+            if (!pcMode && id != null) WallGrid.saveOrient(MultiActivity.this, id, w, hh);   // 04/12d · nhớ hướng cho lưới "Xem tất cả"
             float n = w / (float) hh;
             if (Math.abs(n - ar) < 0.01f) return;
             ar = n;                                          // máy xoay ngang / dọc → chia lại lưới

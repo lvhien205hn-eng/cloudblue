@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 04/12d · Bản web (cloudblue.vn): dịch vụ nền giữ kết nối máy vừa rời 5 phút khi app ra nền (chống Android 12+ đóng băng).
+     Bản CH Play chưa khai báo foregroundServiceType trên Play Console nên KHÔNG khai báo ở src/main hay src/play. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
+    <application>
+        <service
+            android:name="shop.blueroblox.app.KeepService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+    </application>
+</manifest>

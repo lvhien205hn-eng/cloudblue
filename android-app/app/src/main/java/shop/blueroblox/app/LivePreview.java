@@ -17,10 +17,15 @@ import org.json.JSONObject;
 final class LivePreview extends FrameLayout implements StreamClient.Listener, StreamView.Events {
     final String id;
     final boolean pc;
+    /** 04/12d · Báo cỡ hình thật của luồng xem trước (luồng giao diện) để lưới "Xem tất cả" tự xoay ô theo máy. */
+    interface SizeListener { void onVideoSize(String id, boolean pc, int w, int h); }
+
     private final StreamView screen;
     private final FrameLayout cover;
     private final int maxh;
     private StreamClient client;
+    private SizeListener sizeListener;
+    int lastW = 0, lastH = 0;                                        // 04/12d · cỡ hình thật gần nhất nhận từ WELCOME / SIZE
     private boolean ended = false, released = false, frame = false;
     /** Lúc ô bắt đầu khuất khỏi màn hình (0 = đang hiện) — MainActivity tạm dừng ô khuất lâu. */
     long hiddenAt = 0;
@@ -41,6 +46,9 @@ final class LivePreview extends FrameLayout implements StreamClient.Listener, St
         cover.setBackgroundColor(Color.rgb(2, 4, 12));
         addView(cover, new LayoutParams(-1, -1));
     }
+
+    /** 04/12d · Đăng ký nơi nhận cỡ hình (MainActivity cập nhật ô trong lưới "Xem tất cả"). */
+    void setSizeListener(SizeListener l) { sizeListener = l; }
 
     /** Nội dung ô tĩnh (vẽ theo trạng thái máy mỗi lần danh sách / lưới vẽ lại). */
     void setCover(View v) {
@@ -106,6 +114,14 @@ final class LivePreview extends FrameLayout implements StreamClient.Listener, St
     }
 
     @Override public void onTouchDown() { }
+
+    @Override public void onVideoSize(int w, int h) {                // 04/12d · máy xoay ngang / dọc → báo lên MainActivity
+        if (released || w <= 0 || h <= 0) return;
+        lastW = w;
+        lastH = h;
+        SizeListener sl = sizeListener;
+        if (sl != null) sl.onVideoSize(id, pc, w, h);
+    }
 
     // ---- StreamClient.Listener (luồng giao diện) ----
     @Override public void onConnecting(int attempt, String why) { }

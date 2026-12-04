@@ -85,7 +85,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_pc_swr.py .
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          python ..\.github\app-check\test_pc_keep.py .
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_android_swr.py ..
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python ..\.github\app-check\test_android_keep.py ..
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python ..\.github\app-check\test_web_keep.py ..
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python -m PyInstaller --noconfirm --clean --windowed --name CloudBluePC --collect-submodules av bluepc.py
           if ($LASTEXITCODE -ne 0) { exit 1 }
