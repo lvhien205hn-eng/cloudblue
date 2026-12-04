@@ -124,8 +124,14 @@ public class Home extends Activity {
 
     /** Công cụ của CloudBlue chỉnh hộ khách: am start -n vn.cloudblue.launcher/.Home --ei cb_scale 0..3 [--ei cb_bg 0..2]. Chỉ là cỡ + nền — không có gì nhạy cảm. */
     void extras(Intent i) {
-        try { if (applyCfg(sp, i)) recreate(); } catch (Throwable e) { }
+        try {
+            boolean ch = applyCfg(sp, i);
+            // 04/12c: dùng 1 lần rồi bỏ — Android giữ intent mở màn → mỗi lần dựng lại màn (recreate / đổi cỡ / đổi tiếng) lại cộng "To hơn" thêm 1
+            for (String k : CFG_KEYS) { if (i != null) i.removeExtra(k); Intent g = getIntent(); if (g != null) g.removeExtra(k); }
+            if (ch) recreate();
+        } catch (Throwable e) { }
     }
+    static final String[] CFG_KEYS = {"cb_lang", "cb_scale", "cb_scale_step", "cb_bg"};
 
     /** Ghi cài đặt gửi từ ngoài (chỉ cỡ / nền / ngôn ngữ, giá trị ngoài khoảng bị bỏ). true = có đổi → màn chính cần dựng lại.
      *  cb_lang vi|en · cb_scale 0..3 · cb_scale_step ±1 · cb_bg 0..2 */
@@ -184,7 +190,7 @@ public class Home extends Activity {
         } catch (Exception e) { /* không đăng ký được thì onResume vẫn tải lại */ }
         try { IntentFilter tf = new IntentFilter(Intent.ACTION_TIME_TICK); tf.addAction(Intent.ACTION_DATE_CHANGED); tf.addAction(Intent.ACTION_TIMEZONE_CHANGED); registerReceiver(tickRx, tf); } catch (Exception e) { }
         loadApps();
-        extras(getIntent());
+        if (b == null) extras(getIntent());      // 04/12c: màn dựng lại (b != null — recreate / hệ thống mở lại sau khi tắt app vì thiếu RAM) → KHÔNG áp lại lệnh cũ
         if (reopenSettings) { reopenSettings = false; ui.post(new Runnable() { @Override public void run() { try { settings(); } catch (Throwable e) { } } }); }
     }
 
@@ -437,14 +443,14 @@ public class Home extends Activity {
                         x.system = a.applicationInfo != null && (a.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0
                                 && (a.applicationInfo.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0;
                         if (hidden(x.pkg, x.label, a.applicationInfo != null && (a.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0)) continue;
-                        Drawable d = null; try { d = r.loadIcon(pm); } catch (Exception e) { }
-                        if (d == null) d = pm.getDefaultActivityIcon();
-                        x.icon = bitmap(d, ipx);
+                        // 04/12c: Throwable (cả OutOfMemoryError của app có biểu tượng cực to) → biểu tượng mặc định, KHÔNG làm hỏng cả lượt tải
+                        Drawable d = null; try { d = r.loadIcon(pm); } catch (Throwable e) { }
+                        try { x.icon = bitmap(d != null ? d : pm.getDefaultActivityIcon(), ipx); } catch (Throwable e) { x.icon = null; }
                         list.add(x);
                     }
                     final Collator co = Collator.getInstance();
                     Collections.sort(list, new Comparator<App>() { @Override public int compare(App p, App q2) { return co.compare(p.label, q2.label); } });
-                } catch (Throwable e) { /* lần sau tải lại */ }
+                } catch (Throwable e) { list.clear(); /* 04/12c: danh sách dở dang → bỏ (onLoaded giữ danh sách cũ, không ghi đè app đã ghim) — lần sau tải lại */ }
                 ui.post(new Runnable() { @Override public void run() { if (seq == loadSeq) onLoaded(list); } });
             }
         }, "cb-apps").start();

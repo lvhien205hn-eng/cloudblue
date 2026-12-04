@@ -127,6 +127,19 @@ sh("am broadcast -a vn.cloudblue.launcher.CFG -n 'vn.cloudblue.launcher/.Home$Cf
 x9 = wait_h(lambda h: h > h1 * 1.1)
 ck("… gửi lại tiếng Việt + to hơn 1 nấc → đổi cả hai", "Tìm ứng dụng" in x9 and hgt(x9) > h1 * 1.1, (h1, hgt(x9)))
 sh("am broadcast -a vn.cloudblue.launcher.CFG -n 'vn.cloudblue.launcher/.Home$Cfg' --ei cb_scale_step -1"); time.sleep(4)
+# 04/12c: màn chính đang TẮT (thiếu RAM) mà web bấm "To hơn" → am start kèm cb_scale_step 1 mở màn lạnh. Bản cũ: Android giữ intent mở màn →
+# mỗi lần dựng lại màn (đổi tiếng / cỡ) lại cộng thêm 1 nấc → kẹt ở "Rất to".
+xa = wait_h(lambda h: h1 > 0 and abs(h - h1) <= 2)
+sh("am force-stop %s" % PKG); time.sleep(2)
+sh("am start -n %s --ei cb_scale_step 1" % HOME); time.sleep(6)
+xb = wait_h(lambda h: h > h1 * 1.1); hb = hgt(xb)
+ck("màn chính đang tắt + 'To hơn' 1 nấc → to hơn ĐÚNG 1 nấc ('To', chưa tới 'Rất to')",
+   h1 > 0 and abs(hgt(xa) - h1) <= 2 and h1 * 1.1 < hb < hgt(x5) * 0.95, (h1, hgt(xa), hb, hgt(x5)))
+for lg in ("en", "vi"):
+    sh("am broadcast -a vn.cloudblue.launcher.CFG -n 'vn.cloudblue.launcher/.Home$Cfg' --es cb_lang %s" % lg); time.sleep(5)
+xc = wait_h(lambda h: h > 0)
+ck("… rồi đổi tiếng 2 lần (màn dựng lại 2 lần) → cỡ GIỮ NGUYÊN, không tự to thêm", hb > 0 and abs(hgt(xc) - hb) <= 2, (hb, hgt(xc)))
+sh("am start -n %s --ei cb_scale 1" % HOME); time.sleep(4)
 crash = sh("logcat -d -b crash 2>/dev/null | grep -c '%s'" % PKG)
 ck("không có lỗi văng app (logcat crash)", crash in ("", "0"), sh("logcat -d -b crash 2>/dev/null | tail -30"))
 ck("tiến trình CloudBlue Home còn sống", sh("pidof %s" % PKG) != "")
