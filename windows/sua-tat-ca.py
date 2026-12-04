@@ -1,7 +1,13 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120402 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120403 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        04/12c — phonectl: CỬA HÀNG PLAY HẾT VĂNG. Bản cũ cấm Play chạy nền (appops RUN_ANY_IN_BACKGROUND ignore) cho khỏi tự cập nhật app →
+#                 Android chặn dịch vụ tải / cài / khôi phục app của Play mỗi lần Play không ở màn trước (Android 12+: Play văng; Android 9: tải
+#                 treo) — khách báo "vô CH Play nó toàn văng" Android 9 / 12 / 15. Nay không cấm nữa; máy đang bị cấm tự trả lại (5 phút / lần
+#                 qua phonectl perms, Play đang mở ở màn trước thì để lượt sau; đổi ignore → allow không tắt Play — đo trên MuMu 15).
+#                 + 🩺 phonectl diag / cpapi do=diag (web admin): CHỈ ĐỌC — máy Android chưa khởi động xong (màn đen, khởi động lại vẫn
+#                 không lên) in thuộc tính khởi động · người dùng · cửa sổ tiêu điểm · logcat crash + lỗi dịch vụ khởi động.
 #        04/12b — bluestream: HẾT ĐEN CẢ ANDROID 15. MuMu 15 KHÔNG debuggable → disable_secure_windows của 04/12a bị Android bỏ qua (khách báo
 #                 ExpressVPN bấm Sign in là đen). Nay Android 15 cũng dùng màn ảo bảo mật (bản vá cbsec mới: DisplayControl + Transaction)
 #                 chạy bằng uid 1000 qua daemon cpsu (máy chủ bật bằng adb root 1 lần / lần máy khởi động, rồi adb unroot; không cài su
@@ -293,7 +299,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "04/12b"
+VER = "04/12c"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -317,8 +323,8 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12m", "cloud
          ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "03/12m"', None),               # file MỚI (VPS trung chuyển nội địa) — xem NEW_WITH
          ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "03/12n"', "bluestream"),      # file MỚI của bluestream (trạm máy PC) — xem NEW_WITH
          ("windows/panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel"),
-         ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "03/12m"', None),
-         ("cpapi.py", "cpapi.py", "cpapi bản 03/12l", "cpapi"),
+         ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "04/12c"', None),
+         ("cpapi.py", "cpapi.py", "cpapi bản 04/12c", "cpapi"),
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
          ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None)]              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
 #              # 03/12k · file MỚI (thay VPS trung chuyển bằng SSH) — cài kèm cpapi, xem NEW_WITH
@@ -339,7 +345,7 @@ def gen_of(data):
     m = GEN_RX.search(data or b"")
     return int(m.group(1)) if m else 0
 NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py", "vpsrelay.py": "cpapi.py", "maythat.py": "cpapi.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
-MARK_RUN = {"cloudphoned": "cloudphoned bản 03/12m", "bluestream": "bản 04/12b: app chặn chụp màn", "cpapi": "cpapi bản 03/12l"}   # dòng khởi động của bản mới (trong nhật ký)
+MARK_RUN = {"cloudphoned": "cloudphoned bản 03/12m", "bluestream": "bản 04/12b: app chặn chụp màn", "cpapi": "cpapi bản 04/12c"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}
 SVC_VN = {"cloudphoned": "nhận đơn (cloudphoned)", "bluestream": "phát hình (bluestream)", "cpapi": "công cụ máy (cpapi)"}

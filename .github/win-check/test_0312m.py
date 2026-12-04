@@ -77,7 +77,7 @@ P["_restart_log"]("x", "f", path=os.path.join(ro, "a.jsonl"))
 ck("không ghi được sổ (ổ đầy / sai đường dẫn) → im lặng, KHÔNG làm hỏng lệnh khởi động lại", True)
 ck("mã nguồn: 14 chỗ ra lệnh khởi động lại vẫn đi qua _restart_mark (10) / _restart_write (4); chỉ THÊM ghi sổ (không đổi điều kiện tắt-bật)",
    len(re.findall(r"(?<!def )_restart_mark\(", PCS)) == 10 and len(re.findall(r"(?<!def )_restart_write\((?!_RS_PEND)", PCS)) == 4 and "_RS_WHY[name] = _rs_caller()" in PCS and 'try: _restart_log(name, _RS_WHY.pop(name, "") or _rs_caller())' in PCS
-   and 'RS_LOG_F = os.path.join(HOME, "logs", "restarts.jsonl")' in PCS and 'PCTL_SUB = "03/12m"' in PCS)
+   and 'RS_LOG_F = os.path.join(HOME, "logs", "restarts.jsonl")' in PCS and 'PCTL_SUB = "04/12c"' in PCS)
 
 # ------------------------------------------------------------------ 2. cloudphoned: tóm tắt sổ khởi động lại
 print("2. cloudphoned — tóm tắt 24 giờ cho web")
@@ -228,7 +228,7 @@ finally: sys.stdout = _out
 src = {"cloudphoned.py": CPD, "windows/bluestream.py": BSS, "windows/vnrelay.py": VNR, "windows/pcrelay.py": PCR, "windows/phonectl.py": PCS}
 marks = {gp: mark for gp, local, mark, svc in sua.FILES}
 ck("sua-tat-ca 03/12m: 5 file đổi mang dấu bản mới và dấu có thật trong file; dòng khởi động chờ sau khi bật lại có trong bluestream / cloudphoned",
-   sua.VER >= "03/12m" and all(marks[k] in v for k, v in src.items()) and all("03/12m" in marks[k] for k in src if k not in ("windows/pcrelay.py", "windows/bluestream.py")) and 'log("' + sua.MARK_RUN["bluestream"] in BSS
+   sua.VER >= "03/12m" and all(marks[k] in v for k, v in src.items()) and all("03/12m" in marks[k] for k in src if k not in ("windows/pcrelay.py", "windows/bluestream.py", "windows/phonectl.py")) and marks["windows/phonectl.py"] >= 'PCTL_SUB = "03/12m"' and 'log("' + sua.MARK_RUN["bluestream"] in BSS
    and sua.MARK_RUN["cloudphoned"] in CPD and sua.MARK_RUN["bluestream"] == "bản 04/12b: app chặn chụp màn", marks)
 ck("6 file đổi trong bản này cùng số đời 2026120313 (máy chủ nhận; bản cũ tải đè lên bị từ chối)",
    min(sua.gen_of(x.encode("utf-8")) for x in (CPD, BSS, VNR, PCR, PCS, SUA)) >= 2026120313)

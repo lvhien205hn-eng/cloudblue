@@ -206,12 +206,12 @@ print("8. cài file mới + lớp bảo vệ + máy chủ")
 spec2 = importlib.util.spec_from_file_location("sua_l", os.path.join(ROOT, "windows", "sua-tat-ca.py")); sua = importlib.util.module_from_spec(spec2)
 with contextlib.redirect_stdout(io.StringIO()): spec2.loader.exec_module(sua)
 ck("sua-tat-ca 03/12l tải maythat.py (file MỚI, cài kèm cpapi) + vpsrelay bản vá; dấu bản có thật trong file; lớp bảo vệ ở CẢ sua-tat-ca lẫn guard",
-   sua.VER == "04/12b" and ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None) in sua.FILES and ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None) in sua.FILES
+   sua.VER == "04/12c" and ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None) in sua.FILES and ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None) in sua.FILES
    and 'MAYTHAT_VER = "03/12l"' in MT and 'VPSRELAY_VER = "03/12l"' in VPS and sua.NEW_WITH.get("maythat.py") == "cpapi.py"
    and sua.MUST["maythat.py"] == ("def check_all(", "def plan_of(", "def list_devs(") and all(m in MT for m in sua.MUST["maythat.py"])
    and '"windows/maythat.py": ("def check_all(", "def plan_of(", "def list_devs("),' in GRD)
 ck("các file đổi trong bản này cùng số đời 2026120312 (máy chủ nhận, bản cũ tải đè bị từ chối)",
-   {sua.gen_of(x.encode("utf-8")) for x in (MT, VPS, CPA)} == {2026120312} and min(sua.gen_of(x.encode("utf-8")) for x in (CPD, SUA, rd("windows/phonectl.py"))) >= 2026120312)
+   {sua.gen_of(x.encode("utf-8")) for x in (MT, VPS)} == {2026120312} and sua.gen_of(CPA.encode("utf-8")) >= 2026120312 and min(sua.gen_of(x.encode("utf-8")) for x in (CPD, SUA, rd("windows/phonectl.py"))) >= 2026120312)
 ck("cloudphoned: lúc giao máy thật cũng đặt 'không thu hồi quyền gỡ lỗi USB sau 7 ngày' (Android 11+), các bước giao cũ còn nguyên",
    '("shell", "settings put global adb_allowed_connection_time 0")' in CPD and '("shell", "svc power stayon usb")' in CPD and '("shell", "wm dismiss-keyguard")' in CPD)
 ck("maythat không tải / cài gì về máy chủ, không xoá gì trên điện thoại, chỉ ĐỌC bảng trên web",

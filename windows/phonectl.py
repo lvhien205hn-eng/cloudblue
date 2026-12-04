@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120313 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120401 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -989,7 +989,7 @@ def _stop_marks(iv):
 # `phonectl quyen` xem quyền từng máy · `phonectl quyen --sua` (Admin) khởi động lại đúng các máy đang chạy sai quyền. Tắt: PRIV_GUARD=0
 PRIV_GUARD = str(CONF.get("PRIV_GUARD", "1")).strip() != "0"
 PRIV_VER = "17/11e2"          # 17/11e2: chỉ chặn khi người gõ lệnh · thấy cả MuMuVMMSVC · --sua tắt êm cùng lúc, bật theo lượt, kiểm lại
-PCTL_SUB = "03/12m"           # 03/12m: sổ khởi động lại (logs/restarts.jsonl — máy nào bị tắt-bật lại, lệnh nào, lúc nào → thẻ máy chủ trên web admin) · 03/12l: chỉ đổi dấu bản (cùng lượt với maythat.py — kiểm / chuẩn bị máy thật) · 03/12k: chỉ đổi dấu bản (cùng lượt với cpapi 03/12k — thay VPS trung chuyển bằng SSH) · 03/12j: Android 15 — nhận ổ chung theo tên / điểm gắn (mọi kiểu ổ), ẩn mục trong Files bằng root, báo lý do · 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
+PCTL_SUB = "04/12c"           # 04/12c: Cửa hàng Play hết bị cấm chạy nền (cấm làm Play văng / tải treo — PLAY_FREE_SH; máy đang bị cấm tự trả lại qua perms 5 phút / lần) · 03/12m: sổ khởi động lại (logs/restarts.jsonl — máy nào bị tắt-bật lại, lệnh nào, lúc nào → thẻ máy chủ trên web admin) · 03/12l: chỉ đổi dấu bản (cùng lượt với maythat.py — kiểm / chuẩn bị máy thật) · 03/12k: chỉ đổi dấu bản (cùng lượt với cpapi 03/12k — thay VPS trung chuyển bằng SSH) · 03/12j: Android 15 — nhận ổ chung theo tên / điểm gắn (mọi kiểu ổ), ẩn mục trong Files bằng root, báo lý do · 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
                               # 17/11e3: danh sách máy không bao giờ bị ghi đè khi đọc lỗi · đặt lại tên máy bị mất tên · quyen không đếm trùng
                               # 17/11e4: kiểm / sửa lẫn quyền chỉ trên máy chủ MuMu (LDPlayer / MEmu không có lỗi này → không đụng máy)
                               # 17/11f: máy chủ bật lại → bật máy khách SONG SONG, máy có khách đang chờ lên trước, máy treo lúc bật tự bật lại ·
@@ -1617,9 +1617,20 @@ def ashell(name, script, port=None, timeout=60):
 BROWSERS = ("com.android.chrome org.mozilla.firefox com.brave.browser com.google.android.gm com.google.android.documentsui "
             "com.android.documentsui com.google.android.apps.nbu.files com.kiwibrowser.browser com.opera.browser "
             "com.microsoft.emmx mark.via.gp com.sec.android.app.sbrowser com.mi.android.globalFileexplorer com.UCMobile.intl")
+# 04/12c · CỬA HÀNG PLAY HẾT VĂNG. Bản cũ (TUNE) cấm Play chạy nền (appops RUN_ANY_IN_BACKGROUND ignore + nhóm restricted) cho Play khỏi tự
+#   cập nhật app. Play là app hệ thống nằm sẵn trong danh sách miễn tiết kiệm pin (dumpsys deviceidle whitelist: "system-excidle,com.android.vending")
+#   — Cài đặt của Android KHÔNG BAO GIỜ cho khách cấm app như vậy, chỉ lệnh adb đặt được → Play rơi vào trạng thái nó không lường trước:
+#   dịch vụ tải / cài / khôi phục app của Play (RestoreServiceV2, tải app…) bị Android chặn mỗi lần Play không đứng ở màn trước
+#   (Android 12+: ForegroundServiceStartNotAllowedException → Play văng; Android 9: lệnh bật dịch vụ bị bỏ ngầm → tải / cài treo).
+#   Khách báo 04/12: "vô CH Play nó toàn văng", Android 9 / 12 / 15 đều vậy. Nay: KHÔNG cấm nữa + máy đang bị cấm thì TRẢ LẠI 1 lần
+#   (chỉ khi thấy "ignore"; Play đang ở màn trước thì để lượt sau — 5 phút / lần qua `phonectl perms`, và mỗi lần máy bật qua TUNE).
+#   Đo trên MuMu Android 15: đổi ignore → allow không tắt Play (pid giữ nguyên).
+PLAY_FREE_SH = ("case \"$(cmd appops get com.android.vending RUN_ANY_IN_BACKGROUND 2>/dev/null)\" in *ignore*) "
+                "dumpsys window 2>/dev/null | grep mCurrentFocus | grep -q com.android.vending || "
+                "{ cmd appops set com.android.vending RUN_ANY_IN_BACKGROUND allow; am set-standby-bucket com.android.vending active; } >/dev/null 2>&1;; esac")
 PERM_SH = ("for p in " + BROWSERS + "; do pm path $p >/dev/null 2>&1 || continue; "
            "case \"$(appops get $p REQUEST_INSTALL_PACKAGES 2>/dev/null)\" in *allow*) ;; "
-           "*) appops set $p REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1;; esac; done; true")
+           "*) appops set $p REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1;; esac; done; " + PLAY_FREE_SH + "; true")
 
 TUNE = (# CLONE TAB cần Android cho phép nhiều người dùng (máy ảo mặc định chỉ 1) — mất khi khởi động lại nên đặt lại mỗi lần
         "[ \"$(getprop fw.max_users)\" = 8 ] || setprop fw.max_users 8; "
@@ -1650,10 +1661,8 @@ TUNE = (# CLONE TAB cần Android cho phép nhiều người dùng (máy ảo m�
         "settings put global cached_apps_freezer disabled; "
         # 23/11b: tab nhỏ nằm dưới app khác (bị che → Android coi là chạy nền) — nới số app chạy nền Android được giữ (mặc định 32)
         "device_config put activity_manager max_cached_processes 64 >/dev/null 2>&1; "
-        # Cửa hàng Play KHÔNG tự cập nhật app chạy nền (đỡ lag, đỡ tốn mạng); khách mở Play vẫn tải/cập nhật tay được.
-        # Chỉ đặt khi chưa đặt — đổi quyền của app làm Android tắt app đó, đặt lặp lại sẽ văng Play khi đang dùng.
-        "case \"$(cmd appops get com.android.vending RUN_ANY_IN_BACKGROUND 2>/dev/null)\" in *ignore*) ;; *) "
-        "cmd appops set com.android.vending RUN_ANY_IN_BACKGROUND ignore; am set-standby-bucket com.android.vending restricted;; esac; "
+        # 04/12c: KHÔNG còn cấm Cửa hàng Play chạy nền (cấm làm Play văng / tải treo — xem PLAY_FREE_SH); máy đang bị cấm → trả lại
+        + PLAY_FREE_SH + "; "
         "settings put global package_verifier_user_consent -1; settings put global upload_apk_enable 0; "
         "settings put global verifier_verify_adb_installs 0; settings put global stay_on_while_plugged_in 7; "
         "settings put system screen_off_timeout 2147483647; svc power stayon true; "
@@ -4519,6 +4528,66 @@ def cmd_perms(a):
     for p in load()["phones"]:
         if is_running(p["name"], p, v): grant_perms(p["name"])
 
+# ---------- 04/12c · 🩺 CHẨN ĐOÁN MÁY KẸT KHỞI ĐỘNG (web admin: công cụ máy chủ → do=diag) ----------
+#   Khách báo 04/12: máy Android 15 màn đen (chỉ còn thanh trạng thái), khởi động lại vẫn không lên — sys.boot_completed không bao giờ = 1.
+#   heal không kiểm sâu được Android 15 (KernelSU: adb không có su) → admin không có cách xem trong máy đang kẹt ở đâu.
+#   Lệnh này CHỈ ĐỌC, KHÔNG root, không tắt / bật / sửa gì: thuộc tính khởi động · người dùng Android · cửa sổ đang giữ tiêu điểm · logcat
+#   (bộ crash + dòng lỗi của các dịch vụ khởi động). Lọc trong Python (toybox grep -E nhiều nhánh bị Segmentation fault trên MuMu 15).
+#   phonectl diag            → mọi máy đang chạy mà Android CHƯA khởi động xong
+#   phonectl diag TÊN [TÊN…] → đúng các máy đó (kể cả máy đang chạy bình thường)
+DIAG_PROPS = ("ro.build.version.release", "sys.boot_completed", "dev.bootcomplete", "sys.user.0.ce_available", "init.svc.bootanim",
+              "service.bootanim.exit", "ro.crypto.state", "persist.sys.safemode", "init.svc.keystore2", "init.svc.vold")
+DIAG_TAGS = re.compile(r"\b(ActivityManager|ActivityTaskManager|AndroidRuntime|UserController|LockSettings\w*|SyntheticPassword\w*|keystore2|"
+                       r"vold|StorageManager\w*|SystemServer\w*|Watchdog|PackageManager|WindowManager|FallbackHome|Zygote|init|libc|DEBUG|"
+                       r"SystemUi\w*|KeyguardViewMediator|BootReceiver|ksud|KernelSU)\b")
+DIAG_SKIP = re.compile(r"Displayed |START u0|Start proc |Killing \d+:|has died|chatty|Background concurrent|Skipped \d+ frames")
+
+
+def diag_text(o, n_crash=60, n_err=60):
+    """Hàm thuần: chữ adb trả về (các khối ---TÊN) → bản tóm tắt ngắn cho admin (crash cuối + dòng E/F/W của dịch vụ khởi động)."""
+    parts, cur = {}, None
+    for ln in (o or "").splitlines():
+        m = re.match(r"^---([A-Z]+)\s*$", ln.strip())
+        if m: cur = m.group(1); parts.setdefault(cur, []); continue
+        if cur: parts[cur].append(ln.rstrip())
+    out = []
+    for k in ("PROP", "USERS", "FOCUS"):
+        out += [f"  [{k}] " + x.strip() for x in parts.get(k, []) if x.strip()][:14]
+    cr = [x for x in parts.get("CRASH", []) if x.strip() and "beginning of" not in x]
+    if cr: out.append("  [CRASH] (cuối)"); out += ["    " + x[:200] for x in cr[-n_crash:]]
+    lg = [x for x in parts.get("LOG", []) if re.search(r"\s[EFW]\s", x) and DIAG_TAGS.search(x) and not DIAG_SKIP.search(x)]
+    # máy kẹt khởi động hay lặp 1 lỗi hàng trăm lần → gộp dòng trùng (bỏ giờ / pid / tid), giữ lần cuối + số lần
+    # (cpapi chỉ giữ 12000 ký tự cuối của việc máy chủ)
+    seen = {}
+    for x in lg:
+        k = re.sub(r"^\d\d-\d\d \d\d:\d\d:\d\d\.\d+\s+\d+\s+\d+\s+", "", x.strip())
+        seen[k] = (seen.pop(k, (0, ""))[0] + 1, x)
+    lg = [(f"(×{c}) " if c > 1 else "") + x.strip() for c, x in seen.values()]
+    if lg: out.append("  [LOG] dòng lỗi / cảnh báo của dịch vụ khởi động (cuối)"); out += ["    " + x[:200] for x in lg[-n_err:]]
+    return "\n".join(out)
+
+
+def cmd_diag(a):
+    v = vms(); want = set(a.names or [])
+    sh = ("echo ---PROP; for k in " + " ".join(DIAG_PROPS) + "; do echo \"$k=$(getprop $k)\"; done; echo \"uptime=$(cut -d' ' -f1 /proc/uptime)\"; "
+          "echo ---USERS; pm list users 2>&1 | head -n 8; "
+          "echo ---FOCUS; dumpsys window 2>/dev/null | grep mCurrentFocus | head -n 2; dumpsys window 2>/dev/null | grep mFocusedApp | head -n 2; "
+          "echo ---CRASH; logcat -d -b crash -t 400 2>&1; echo ---LOG; logcat -d -b main,system -t 6000 2>&1; echo ---END")
+    n = 0
+    for p in load()["phones"]:
+        nm = p["name"]
+        if (want and nm not in want) or not is_running(nm, p, v): continue
+        s_ = f"127.0.0.1:{p['port']}"
+        try: bc = (adb("-s", s_, "shell", "getprop sys.boot_completed", timeout=15).stdout or "").strip()
+        except Exception as e: bc = f"lỗi adb {type(e).__name__}"
+        if not want and bc == "1": continue
+        n += 1
+        print(f"=== {nm} · cổng {p['port']} · boot_completed={bc!r}", flush=True)
+        try: o = adb("-s", s_, "shell", sh, timeout=120).stdout or ""
+        except Exception as e: print(f"  (không đọc được: {type(e).__name__}: {e})", flush=True); continue
+        print((diag_text(o) if want else diag_text(o, 20, 30)) or "  (máy không trả lời gì — adb chưa nối được?)", flush=True)   # quét mọi máy → ngắn lại
+    print(f"DIAG_DONE {n} máy" + ("" if n or want else " — không có máy nào đang kẹt khởi động"), flush=True)
+
 def cmd_quyen(a):
     """17/11e: xem quyền Admin của bảng CloudBlue, tiến trình chung của giả lập và từng máy đang chạy. --sua (phải chạy Admin): mở lại
        chương trình chính chạy sai quyền + tắt êm rồi bật lại ĐÚNG các máy khách đang chạy sai quyền. Dòng cuối (lệnh A đọc):
@@ -7186,6 +7255,7 @@ def main():
     rs.add_argument("--delay", type=int, default=15); rs.set_defaults(f=cmd_rebootserver)
     rs = s.add_parser("shutdownserver"); rs.add_argument("--wait", type=int, default=120)      # 23/11f: web admin → ⏻ Tắt máy chủ
     rs.add_argument("--delay", type=int, default=15); rs.set_defaults(f=cmd_shutdownserver)
+    dg = s.add_parser("diag"); dg.add_argument("names", nargs="*"); dg.set_defaults(f=cmd_diag)          # 04/12c: chẩn đoán máy kẹt khởi động (chỉ đọc)
     for nm, fn in (("connect-all", cmd_connect_all), ("reap", cmd_reap), ("perms", cmd_perms), ("capacity", cmd_capacity), ("list", cmd_list),
                    ("memfix", cmd_noop), ("boost", cmd_noop), ("gpuinfo", cmd_noop)):
         s.add_parser(nm).set_defaults(f=fn)
