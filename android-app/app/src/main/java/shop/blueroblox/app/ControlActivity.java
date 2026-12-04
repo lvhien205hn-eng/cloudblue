@@ -12,7 +12,10 @@ import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.database.Cursor;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -26,7 +29,10 @@ import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.TextPaint;
+import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyEvent;
@@ -54,6 +60,9 @@ import org.json.JSONObject;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URLEncoder;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 import java.util.regex.Pattern;
@@ -111,6 +120,19 @@ public class ControlActivity extends Activity {
     private int kbOff = 0;
     // chữ app vừa dán sang máy (máy báo copy lại đúng chữ đó thì không đưa về điện thoại)
     private final java.util.LinkedHashMap<String, Long> sentClips = new java.util.LinkedHashMap<>();
+    // Dải vuốt chuyển máy ở mép TRÁI (giống web PR #157)
+    private static final int SWR_W_DP = 30;
+    private static final long SWR_LOCK_MS = 700L;
+    private static final float SWR_DIST_DP = 56f;
+    private static final float SWR_FAST_DP = 24f;
+    private static final float SWR_VEL_DP_MS = 0.5f;
+    private boolean swrOn = true, swrLoading = false, swrBusy = false, swrFirstLoaded = false;
+    private long swrLastGo = 0L;
+    private final List<JSONObject> swrList = new ArrayList<>();
+    private LinearLayout swr, swrCard;
+    private TextView swrBtn, swrCnt, swrPill, swrCardTitle, swrCardSub;
+    private VLabel swrNx;
+    private final Rect swrExcl = new Rect();
 
     @Override
     protected void onCreate(Bundle b) {
@@ -148,6 +170,7 @@ public class ControlActivity extends Activity {
         }
         showStats = pref.getBoolean("stats", false);
         autoRot = pref.getBoolean("auto_rot", true);
+        swrOn = pref.getBoolean("swr_on", true);
 
         LinearLayout root = Ui.col(this, 0);
         root.setBackgroundColor(Color.BLACK);
@@ -257,6 +280,78 @@ public class ControlActivity extends Activity {
         veil.addView(veilBtn, Ui.wrap());
         stage.addView(veil, new FrameLayout.LayoutParams(-1, -1));
 
+        // Dải vuốt chuyển máy ở mép TRÁI (30dp): không đè hình, chặn cử chỉ Quay lại của Android 10+ (200dp quanh nút ⇅)
+        swr = new LinearLayout(this) {
+            private final Paint borderP = new Paint();
+            {
+                setWillNotDraw(false);
+                borderP.setColor(Color.argb(72, 90, 175, 255));
+                borderP.setStyle(Paint.Style.FILL);
+            }
+            @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+                super.onLayout(changed, l, t, r, b);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    int hPx = b - t, wPx = r - l, maxH = Ui.dp(200);
+                    int cy = hPx / 2;
+                    int top = Math.max(0, cy - maxH / 2);
+                    int bot = Math.min(hPx, top + maxH);
+                    swrExcl.set(0, top, wPx, bot);
+                    setSystemGestureExclusionRects(Collections.singletonList(swrExcl));
+                }
+            }
+            @Override protected void onDraw(Canvas cv) {
+                super.onDraw(cv);
+                int w = getWidth(), hPx = getHeight();
+                if (w > 0 && hPx > 0) cv.drawRect(w - Math.max(1, Ui.dp(1)), 0, w, hPx, borderP);
+            }
+        };
+        swr.setOrientation(LinearLayout.VERTICAL);
+        swr.setGravity(Gravity.CENTER);
+        swr.setBackgroundColor(Color.rgb(6, 10, 28));
+        swr.setContentDescription(Ui.L("Dải vuốt chuyển máy — vuốt lên / xuống hoặc chạm", "Swipe switcher strip — swipe up/down or tap"));
+        swrBtn = Ui.text(this, "⇅", 13, Color.WHITE, true);
+        swrBtn.setGravity(Gravity.CENTER);
+        GradientDrawable swrBg = new GradientDrawable();
+        swrBg.setShape(GradientDrawable.OVAL);
+        swrBg.setColor(Color.argb(65, Color.red(Ui.BLUE), Color.green(Ui.BLUE), Color.blue(Ui.BLUE)));
+        swrBg.setStroke(Math.max(1, Ui.dp(1)), Color.argb(135, Color.red(Ui.SKY), Color.green(Ui.SKY), Color.blue(Ui.SKY)));
+        swrBtn.setBackground(swrBg);
+        swr.addView(swrBtn, new LinearLayout.LayoutParams(Ui.dp(24), Ui.dp(24)));
+        swrCnt = Ui.text(this, "", 10, Ui.MUTED, true);
+        swrCnt.setGravity(Gravity.CENTER);
+        swrCnt.setSingleLine(true);
+        LinearLayout.LayoutParams cntLp = new LinearLayout.LayoutParams(-1, -2);
+        cntLp.topMargin = Ui.dp(6);
+        swr.addView(swrCnt, cntLp);
+        swrNx = new VLabel(this);
+        LinearLayout.LayoutParams nxLp = new LinearLayout.LayoutParams(-2, -2);
+        nxLp.topMargin = Ui.dp(6);
+        swr.addView(swrNx, nxLp);
+        swr.setVisibility(View.GONE);
+        swr.setOnTouchListener(new SwrTouch());
+        stage.addView(swr, new FrameLayout.LayoutParams(Ui.dp(SWR_W_DP), FrameLayout.LayoutParams.MATCH_PARENT, Gravity.START | Gravity.FILL_VERTICAL));
+
+        swrCard = Ui.col(this, 4);
+        swrCard.setGravity(Gravity.CENTER);
+        swrCard.setPadding(Ui.dp(16), Ui.dp(10), Ui.dp(16), Ui.dp(10));
+        swrCard.setBackground(Ui.round(Color.argb(228, 10, 18, 38), 16, Color.argb(150, 90, 175, 255)));
+        swrCardTitle = Ui.text(this, "", 14, Color.WHITE, true);
+        swrCardTitle.setGravity(Gravity.CENTER);
+        swrCardSub = Ui.text(this, "", 12, Ui.MUTED, false);
+        swrCardSub.setGravity(Gravity.CENTER);
+        swrCard.addView(swrCardTitle, Ui.wrap());
+        swrCard.addView(swrCardSub, Ui.wrap());
+        swrCard.setVisibility(View.GONE);
+        stage.addView(swrCard, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+
+        swrPill = Ui.text(this, "", 13, Color.WHITE, true);
+        swrPill.setBackground(Ui.round(Color.argb(222, 10, 22, 46), 99, Color.argb(165, 90, 175, 255)));
+        swrPill.setPadding(Ui.dp(14), Ui.dp(6), Ui.dp(14), Ui.dp(6));
+        swrPill.setVisibility(View.GONE);
+        FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        pillLp.topMargin = Ui.dp(12);
+        stage.addView(swrPill, pillLp);
+
         // Nút nổi (khi ẩn thanh): tròn, hiện độ trễ mạng như app cloud phone lớn · bấm = hiện/ẩn thanh nút nhỏ · giữ kéo = dời chỗ
         ball = Ui.text(this, "", 11, Color.WHITE, true);
         ball.setGravity(Gravity.CENTER);
@@ -289,13 +384,7 @@ public class ControlActivity extends Activity {
         kbFab.post(() -> restorePos(kbFab, "kbfab", 0.96f, 0.94f));
         paintBall();
         stage.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> {   // xoay điện thoại / đổi cỡ → đặt lại các nút nổi đúng chỗ đã lưu
-            if (r - l != or - ol || bt - t != ob - ot) h.post(() -> {
-                restoreBall();
-                restorePos(kbFab, "kbfab", 0.96f, 0.94f);
-                restorePos(stats, "stats", 0.02f, 0.02f);
-                restorePos(netChip, "netchip", 0.5f, 0.02f);
-                if (mini.getVisibility() == View.VISIBLE) placeMini();
-            });
+            if (r - l != or - ol || bt - t != ob - ot) h.post(this::restoreFloats);
         });
         stage.setOnApplyWindowInsetsListener((v, in) -> {      // biết bàn phím điện thoại đang hiện hay không
             imeUp = Build.VERSION.SDK_INT >= 30 ? in.isVisible(WindowInsets.Type.ime()) : in.getSystemWindowInsetBottom() > Ui.dp(120);
@@ -386,6 +475,8 @@ public class ControlActivity extends Activity {
         h.postDelayed(kbPoll, 1500);
         h.removeCallbacks(netTick);
         h.postDelayed(netTick, 1000);
+        h.removeCallbacks(swrPoll);
+        if (swrFirstLoaded && !real) h.postDelayed(swrPoll, 60000L);
         Api.onOutdated = () -> { if (!isFinishing()) Updater.check(this, false); };   // máy chủ báo app cũ → hộp bắt buộc cập nhật
         Updater.check(this, false);
     }
@@ -396,6 +487,7 @@ public class ControlActivity extends Activity {
         Reboots.visible = Math.max(0, Reboots.visible - 1);
         h.removeCallbacks(kbPoll);
         h.removeCallbacks(netTick);
+        h.removeCallbacks(swrPoll);
         stopStream();                            // rời màn hình → đóng phiên (BYE); quay lại tự nối lại
     }
 
@@ -458,6 +550,7 @@ public class ControlActivity extends Activity {
                 if (wh.length == 2) screen.setVideoSize(Integer.parseInt(wh[0].trim()), Integer.parseInt(wh[1].trim()));   // đoán tỉ lệ trước khi có hình
             } catch (Exception ignored) { }
             real = RealPhone.isReal(phone);
+            swrSync();
             info.setText(real ? RealPhone.info(phone)
                     : phone.optInt("ram") + "GB · " + phone.optInt("cpu") + Ui.L(" nhân · ", " cores · ") + res + " · " + phone.optInt("fps", 30) + " FPS");
             if (winTop != null) winTop.setVisibility(real ? View.GONE : View.VISIBLE);
@@ -587,6 +680,11 @@ public class ControlActivity extends Activity {
         srvMsg = ""; probN = 0;
         veil.setVisibility(View.GONE);
         Blue.playTask(this);                     // 💎 nhiệm vụ "mở máy đám mây" (SQL v27) — mỗi ngày 1 lần, im lặng nếu đã nhận / chưa bật
+        if (!real) {
+            if (!swrFirstLoaded) { swrFirstLoaded = true; swrRefresh(null); }
+            h.removeCallbacks(swrPoll);
+            h.postDelayed(swrPoll, 60000L);
+        }
     }
 
     private boolean rebooting() { return rebootUntil > SystemClock.uptimeMillis(); }
@@ -944,6 +1042,7 @@ public class ControlActivity extends Activity {
         int w = (getResources().getDisplayMetrics().widthPixels - Ui.dp(64)) / 4;
         Object[][] items = pc ? new Object[][]{           // 21/11: máy PC thật — phím Windows thay cho công cụ Android
                 {"🖐", Ui.L("Kiểu chạm · xoay", "Touch & rotate"), (Runnable) this::pcView},
+                {"⇅", Ui.L("Dải vuốt: " + (swrOn ? "BẬT" : "TẮT"), "Swipe bar: " + (swrOn ? "ON" : "OFF")), (Runnable) this::toggleSwr},
                 {"⊞", Ui.L("Nút Windows", "Windows key"), (Runnable) () -> cmd("win")},
                 {"⇄", "Alt + Tab", (Runnable) () -> cmd("alttab")},
                 {"✕", "Alt + F4", (Runnable) () -> cmd("altf4")},
@@ -971,6 +1070,7 @@ public class ControlActivity extends Activity {
                 {"🔉", Ui.L("Giảm âm", "Vol −"), (Runnable) () -> cmd("voldown")},
                 {"⏻", Ui.L("Tắt/mở màn", "Power"), (Runnable) () -> cmd("power")},
                 {"🔄", Ui.L("Xoay màn", "Rotate"), (Runnable) this::rotateMenu},
+                {"⇅", Ui.L("Dải vuốt: " + (swrOn ? "BẬT" : "TẮT"), "Swipe bar: " + (swrOn ? "ON" : "OFF")), (Runnable) this::toggleSwr},
                 {"📐", Ui.L("Độ rộng nhỏ nhất", "Smallest width"), (Runnable) this::smallestWidth},
                 {"🔔", Ui.L("Thông báo", "Notifications"), (Runnable) () -> cmd("notif")},
                 {"📷", Ui.L("Chụp màn", "Screenshot"), (Runnable) this::shot},
@@ -1013,7 +1113,7 @@ public class ControlActivity extends Activity {
                 Ui.L("Đổi Android / máy chủ", "Android / server"), Ui.L("Khởi động lại", "Reboot")));
         for (Object[] it : items) {
             if (Api.PLAY && ("Clone tab".equals(it[1]) || "Root".equals(it[1]) || "Proxy".equals(it[1]))) continue;   // bản CH Play: ẩn Clone + Root + Proxy (đặt proxy trên web)
-            if (real && !pc && noReal.contains((String) it[1])) continue;
+            if (real && !pc && (noReal.contains((String) it[1]) || "⇅".equals(it[0]))) continue;
             Runnable r = (Runnable) it[2];
             LinearLayout t = Ui.tool(this, (String) it[0], (String) it[1], v -> { if (d[0] != null) d[0].dismiss(); r.run(); });
             t.setLayoutParams(new FrameLayout.LayoutParams(w, -2));
@@ -1240,32 +1340,386 @@ public class ControlActivity extends Activity {
         } catch (Exception e) { Ui.toast(this, Ui.L("Chưa mở được màn nhiều máy — cập nhật app rồi thử lại.", "Couldn't open multi-control — update the app and try again.")); }
     }
 
+    // ---------------- Dải vuốt chuyển máy (giống web PR #157) ----------------
+    private static int swrWrapIdx(int cur, int delta, int len) {
+        if (len <= 0) return -1;
+        return (((cur + delta) % len) + len) % len;
+    }
+
+    private static int swrShouldSwitchDp(float dyDp, long dtMs) {
+        float dist = Math.abs(dyDp);
+        float vel = dtMs > 0 ? dist / (float) dtMs : 0f;
+        if (dist >= SWR_DIST_DP || (dist >= SWR_FAST_DP && vel >= SWR_VEL_DP_MS)) return dyDp < 0 ? 1 : -1;
+        return 0;
+    }
+
+    private static float swrDragOffset(float dyPx, int viewH) {
+        float lim = Math.max(Ui.dp(80), (viewH > 0 ? viewH : Ui.dp(600)) * 0.4f);
+        float a = Math.abs(dyPx);
+        return (dyPx < 0 ? -1f : 1f) * (a * lim) / (a + lim);
+    }
+
+    private int swrCurIdx() {
+        for (int i = 0; i < swrList.size(); i++) {
+            String cid = cleanId(swrList.get(i).optString("id"));
+            if (cid != null && cid.equals(id)) return i;
+        }
+        return -1;
+    }
+
+    private void swrSync() {
+        if (swr == null || screen == null) return;
+        boolean show = swrOn && !real && swrList.size() >= 2;
+        swr.setVisibility(show ? View.VISIBLE : View.GONE);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) screen.getLayoutParams();
+        int want = show ? Ui.dp(SWR_W_DP) : 0;
+        if (lp.leftMargin != want) {
+            lp.leftMargin = want;
+            screen.setLayoutParams(lp);
+            screen.requestLayout();
+            h.post(this::restoreFloats);
+        }
+        if (show) {
+            int idx = swrCurIdx();
+            if (swrCnt != null) swrCnt.setText((idx >= 0 ? idx + 1 : 1) + "/" + swrList.size());
+            if (swrNx != null) {
+                int nxt = swrWrapIdx(idx >= 0 ? idx : 0, 1, swrList.size());
+                String nm = nxt >= 0 ? swrList.get(nxt).optString("name", pc ? "VPS GPU" : Ui.L("Máy", "Phone")) : "";
+                swrNx.setText(nm.isEmpty() ? "" : "▲ " + nm);
+                swrNx.setVisibility(nm.isEmpty() ? View.GONE : View.VISIBLE);
+            }
+        } else {
+            if (swrNx != null) {
+                swrNx.setText("");
+                swrNx.setHot(false);
+                swrNx.setVisibility(View.GONE);
+            }
+            if (swrCard != null) swrCard.setVisibility(View.GONE);
+        }
+    }
+
+    private final Runnable swrPillHide = () -> { if (swrPill != null) swrPill.setVisibility(View.GONE); };
+
+    private void swrShowPill(String text) {
+        if (swrPill == null) return;
+        h.removeCallbacks(swrPillHide);
+        swrPill.setText(text);
+        swrPill.setVisibility(View.VISIBLE);
+        h.postDelayed(swrPillHide, 1600L);
+    }
+
+    private void swrSnapBack() {
+        if (swrCard != null) swrCard.setVisibility(View.GONE);
+        if (screen != null) screen.animate().translationY(0f).setDuration(150).start();
+    }
+
+    private void toggleSwr() {
+        swrOn = !swrOn;
+        pref.edit().putBoolean("swr_on", swrOn).apply();
+        swrSync();
+        Ui.toast(this, swrOn
+                ? Ui.L("Đã bật dải vuốt chuyển máy (hiện khi có ≥ 2 máy chạy).", "Swipe switcher strip ON (shown with 2+ running phones).")
+                : Ui.L("Đã tắt dải vuốt chuyển máy.", "Swipe switcher strip OFF."));
+    }
+
+    private final Runnable swrPoll = new Runnable() {
+        @Override public void run() {
+            if (!resumed || isFinishing() || real) return;
+            swrRefresh(null);
+            h.postDelayed(this, 60000L);
+        }
+    };
+
+    private void swrRefresh(Api.Cb<List<JSONObject>> onDone) {
+        if (real) {
+            swrList.clear();
+            swrSync();
+            if (onDone != null) onDone.ok(swrList);
+            return;
+        }
+        if (swrLoading && onDone == null) return;
+        swrLoading = true;
+        final boolean isPc = pc;
+        Api.<List<JSONObject>>bg(() -> {
+            List<JSONObject> out = new ArrayList<>();
+            if (isPc) {
+                Object o = Api.rpc("pc_my_vps", new JSONObject());
+                JSONArray it = o instanceof JSONObject ? ((JSONObject) o).optJSONArray("items") : null;
+                for (int i = 0; it != null && i < it.length(); i++) {
+                    JSONObject x = it.optJSONObject(i), p = x == null ? null : x.optJSONObject("pc");
+                    if (p == null || !"active".equals(x.optString("state"))) continue;
+                    String cid = cleanId(p.optString("id"));
+                    if (cid == null || !p.optBoolean("online") || p.optBoolean("lock") || !p.optBoolean("remote", true)) continue;
+                    out.add(new JSONObject().put("id", cid).put("name", p.optString("name", "VPS GPU")).put("until", x.optString("until", "")));
+                }
+            } else {
+                JSONArray list = Api.phones();
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject p = list.optJSONObject(i);
+                    if (p == null) continue;
+                    String cid = cleanId(p.optString("id"));
+                    if (cid == null || !"active".equals(p.optString("status")) || MainActivity.locked(p)) continue;
+                    out.add(p);
+                }
+            }
+            return out;
+        }, ok -> {
+            swrLoading = false;
+            if (isFinishing()) return;
+            swrList.clear();
+            swrList.addAll(ok);
+            swrSync();
+            if (onDone != null) onDone.ok(swrList);
+        }, m -> {
+            swrLoading = false;
+            if (onDone != null && !isFinishing()) {
+                if (!swrList.isEmpty()) onDone.ok(swrList);
+                else Ui.toast(this, m);
+            }
+        });
+    }
+
+    private boolean swrStep(int dir) {
+        if (swrList.size() < 2) return false;
+        int cur = swrCurIdx();
+        int nxt = swrWrapIdx(cur >= 0 ? cur : 0, dir > 0 ? 1 : -1, swrList.size());
+        if (nxt < 0) return false;
+        JSONObject t = swrList.get(nxt);
+        String nid = cleanId(t.optString("id"));
+        if (nid == null) return false;
+        return goPhone(nid, t.optString("name", pc ? "VPS GPU" : Ui.L("Máy", "Phone")), dir > 0 ? 1 : -1);
+    }
+
+    /** Đổi máy tại chỗ (dùng chung cho bảng chọn nhanh & dải vuốt): kiểm tra macro cục bộ, trượt màn, khoá 700ms, KHÔNG gửi stop lên máy chủ. */
+    private boolean goPhone(String nid, String name, int dir) {
+        nid = cleanId(nid);
+        if (nid == null || nid.equals(id)) return false;
+        long now = SystemClock.uptimeMillis();
+        if (swrBusy || now - swrLastGo < SWR_LOCK_MS) return false;
+        final String fid = nid;
+        final String fname = (name == null || name.isEmpty()) ? (pc ? "VPS GPU" : Ui.L("Máy", "Phone")) : name;
+        final int fdir = dir;
+        String loc = macro != null ? macro.localBusy() : "";
+        if (!loc.isEmpty()) {
+            swrSnapBack();
+            String what = "rec".equals(loc) ? Ui.L("ghi thao tác", "macro recording")
+                    : "img".equals(loc) ? Ui.L("canh hình cục bộ", "local image watch")
+                    : "pick".equals(loc) ? Ui.L("chọn vùng canh hình", "picking a watch area")
+                    : Ui.L("tự động click cục bộ", "local auto-click");
+            Ui.confirm(this, Ui.L("Chuyển máy?", "Switch phone?"),
+                    Ui.L("Chuyển máy sẽ dừng " + what + ". Vẫn chuyển?", "Switching phones will stop " + what + ". Switch anyway?"),
+                    Ui.L("Chuyển máy", "Switch"),
+                    () -> doGoPhone(fid, fname, fdir));
+            return true;
+        }
+        doGoPhone(fid, fname, fdir);
+        return true;
+    }
+
+    private void doGoPhone(String nid, String name, int dir) {
+        long now = SystemClock.uptimeMillis();
+        if (swrBusy || now - swrLastGo < SWR_LOCK_MS) return;
+        swrBusy = true;
+        swrLastGo = now;
+        if (swrCard != null) swrCard.setVisibility(View.GONE);
+        int idx = -1;
+        for (int i = 0; i < swrList.size(); i++) {
+            String cid = cleanId(swrList.get(i).optString("id"));
+            if (nid.equals(cid)) { idx = i; break; }
+        }
+        if (idx >= 0 && swrList.size() >= 2) swrShowPill(name + " · " + (idx + 1) + "/" + swrList.size());
+        else swrShowPill(name);
+        Runnable finishGo = () -> {
+            try {
+                if (isFinishing()) return;
+                if (kbOpen) kbShow(false);
+                resetSink();
+                remoteIme = false;
+                id = nid;
+                getIntent().putExtra(pc ? "pc" : "id", nid).putExtra("name", name);
+                swrSync();
+                load();
+                if (screen != null) {
+                    screen.animate().cancel();
+                    screen.setTranslationY(0f);
+                }
+            } finally {
+                swrBusy = false;
+            }
+        };
+        if (dir != 0 && stage != null && stage.getHeight() > 0 && screen != null) {
+            float dist = Math.max(Ui.dp(240), stage.getHeight() * 0.9f);
+            float targetY = (dir > 0 ? -1f : 1f) * dist;
+            screen.animate().translationY(targetY).setDuration(150).start();
+            h.postDelayed(finishGo, 155L);
+        } else {
+            if (screen != null) screen.setTranslationY(0f);
+            finishGo.run();
+        }
+    }
+
+    private final class SwrTouch implements View.OnTouchListener {
+        private float downX, downY, lastDy;
+        private long downT;
+        private boolean moved;
+
+        @Override public boolean onTouch(View v, MotionEvent e) {
+            int act = e.getActionMasked();
+            float dens = getResources().getDisplayMetrics().density;
+            if (dens <= 0f) dens = 1f;
+            switch (act) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = e.getRawX(); downY = e.getRawY(); lastDy = 0f;
+                    downT = SystemClock.uptimeMillis(); moved = false;
+                    if (swrNx != null) swrNx.setHot(true);
+                    if (screen != null) screen.animate().cancel();
+                    return true;
+                case MotionEvent.ACTION_MOVE: {
+                    if (swrBusy || swrList.size() < 2) return true;
+                    float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+                    lastDy = dy;
+                    if (!moved && Math.hypot(dx, dy) / dens >= 8f) moved = true;
+                    if (!moved) return true;
+                    int dir = dy < 0 ? 1 : -1;
+                    int cur = swrCurIdx();
+                    int nxt = swrWrapIdx(cur >= 0 ? cur : 0, dir, swrList.size());
+                    if (screen != null) screen.setTranslationY(swrDragOffset(dy, stage != null ? stage.getHeight() : 0));
+                    if (nxt >= 0 && swrCard != null) {
+                        JSONObject target = swrList.get(nxt);
+                        String nm = target.optString("name", pc ? "VPS GPU" : Ui.L("Máy", "Phone"));
+                        boolean ready = Math.abs(dy / dens) >= SWR_DIST_DP;
+                        swrCardTitle.setText((dir > 0 ? "▲ " : "▼ ") + nm + " · " + (nxt + 1) + "/" + swrList.size());
+                        swrCardSub.setText(ready ? Ui.L("Thả tay để chuyển máy", "Release to switch")
+                                : Ui.L("Kéo thêm để chuyển máy", "Swipe further to switch"));
+                        swrCard.setVisibility(View.VISIBLE);
+                    }
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL: {
+                    long dt = Math.max(1L, SystemClock.uptimeMillis() - downT);
+                    float dyDp = lastDy / dens;
+                    if (swrNx != null) swrNx.setHot(false);
+                    if (swrCard != null) swrCard.setVisibility(View.GONE);
+                    if (act == MotionEvent.ACTION_CANCEL) { swrSnapBack(); return true; }
+                    if (!moved && Math.abs(dyDp) < 8f && dt < 250L) {
+                        if (screen != null) screen.setTranslationY(0f);
+                        switchPhone();
+                        return true;
+                    }
+                    int dir = swrShouldSwitchDp(dyDp, dt);
+                    if (dir != 0) {
+                        if (!swrStep(dir)) swrSnapBack();
+                    } else {
+                        swrSnapBack();
+                    }
+                    return true;
+                }
+                default:
+                    return true;
+            }
+        }
+    }
+
+    /** Nhãn chữ dọc đọc từ dưới lên (xoay -90°) trên dải vuốt: hiện tên máy kế tiếp, tự cắt dấu "…". */
+    static final class VLabel extends View {
+        private final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private String text = "";
+        private boolean hot = false;
+
+        VLabel(Context c) {
+            super(c);
+            paint.setColor(Ui.MUTED);
+            paint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, Ui.sp(10f), c.getResources().getDisplayMetrics()));
+            paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        }
+
+        void setText(String s) {
+            String v = s == null ? "" : s;
+            if (v.equals(text)) return;
+            text = v;
+            requestLayout();
+            invalidate();
+        }
+
+        void setHot(boolean on) {
+            if (hot == on) return;
+            hot = on;
+            paint.setColor(on ? Color.WHITE : Ui.MUTED);
+            invalidate();
+        }
+
+        @Override protected void onMeasure(int wSpec, int hSpec) {
+            if (text.isEmpty()) {
+                setMeasuredDimension(0, 0);
+                return;
+            }
+            Paint.FontMetrics fm = paint.getFontMetrics();
+            int w = (int) Math.ceil(fm.descent - fm.ascent) + Ui.dp(2);
+            int wantH = (int) Math.ceil(paint.measureText(text)) + Ui.dp(4);
+            int hMode = MeasureSpec.getMode(hSpec);
+            int hSize = MeasureSpec.getSize(hSpec);
+            int avail = (hMode != MeasureSpec.UNSPECIFIED && hSize > 0) ? hSize
+                    : (getParent() instanceof View && ((View) getParent()).getHeight() > 0 ? ((View) getParent()).getHeight() : 0);
+            int maxH = avail > 0 ? Math.max(Ui.dp(24), Math.round(avail * 0.45f)) : Ui.dp(200);
+            int h = Math.min(wantH, maxH);
+            if (hMode == MeasureSpec.AT_MOST && hSize > 0) h = Math.min(h, hSize);
+            else if (hMode == MeasureSpec.EXACTLY) h = hSize;
+            int wMode = MeasureSpec.getMode(wSpec);
+            int wSize = MeasureSpec.getSize(wSpec);
+            if (wMode == MeasureSpec.AT_MOST && wSize > 0) w = Math.min(w, wSize);
+            else if (wMode == MeasureSpec.EXACTLY) w = wSize;
+            setMeasuredDimension(Math.max(0, w), Math.max(0, h));
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            if (text.isEmpty()) return;
+            int w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float pad = Ui.dp(2);
+            float avail = Math.max(0f, h - Ui.dp(4));
+            if (avail <= 0f) return;
+            CharSequence shown = TextUtils.ellipsize(text, paint, avail, TextUtils.TruncateAt.END);
+            if (shown == null || shown.length() == 0) return;
+            Paint.FontMetrics fm = paint.getFontMetrics();
+            float baseline = w / 2f - (fm.ascent + fm.descent) / 2f;
+            canvas.save();
+            canvas.translate(0f, h);
+            canvas.rotate(-90f);
+            canvas.drawText(shown, 0, shown.length(), pad, baseline, paint);
+            canvas.restore();
+        }
+    }
+
     private void switchPhone() {
-        Api.bg(Api::phones, list -> {
+        swrRefresh(list -> {
             LinearLayout c = Ui.col(this, 10);
             final Dialog[] d = new Dialog[1];
-            for (int i = 0; i < list.length(); i++) {
-                JSONObject p = list.optJSONObject(i);
-                if (!"active".equals(p.optString("status")) || MainActivity.locked(p)) continue;
-                boolean me = p.optString("id").equals(id);
-                Button b = Ui.button(this, (me ? "● " : "") + p.optString("name") + " · " + p.optInt("ram") + "GB", me ? Ui.PRIMARY : Ui.GHOST);
+            int curIdx = swrCurIdx();
+            for (int i = 0; i < list.size(); i++) {
+                JSONObject p = list.get(i);
+                String cid = cleanId(p.optString("id"));
+                if (cid == null) continue;
+                boolean me = cid.equals(id);
+                String nm = p.optString("name", pc ? "VPS GPU" : Ui.L("Máy", "Phone"));
+                String untilStr = p.optString("expires_at", p.optString("until", ""));
+                long expMs = MainActivity.parseTime(untilStr);
+                String extra = "";
+                if (!pc && p.optInt("ram") > 0) extra += " · " + p.optInt("ram") + "GB";
+                if (expMs > 0) extra += " · ⏱ " + MainActivity.left(expMs);
+                final int rowIdx = i;
+                Button b = Ui.button(this, (me ? "● " : (i + 1) + ". ") + nm + extra, me ? Ui.PRIMARY : Ui.GHOST);
                 b.setOnClickListener(v -> {
-                    d[0].dismiss();
+                    if (d[0] != null) d[0].dismiss();
                     if (me) return;
-                    String nid = cleanId(p.optString("id"));
-                    if (nid == null) return;
-                    if (kbOpen) kbShow(false);
-                    resetSink();
-                    remoteIme = false;
-                    id = nid;
-                    load();
+                    goPhone(cid, nm, curIdx >= 0 && rowIdx < curIdx ? -1 : 1);
                 });
                 c.addView(b, Ui.fill());
             }
             if (c.getChildCount() == 0) c.addView(Ui.muted(this, Ui.L("Không có máy nào đang chạy.", "No running phones.")));
-            d[0] = Ui.sheet(this, Ui.L("Chọn máy", "Choose phone"), c);
+            d[0] = Ui.sheet(this, Ui.L("Chuyển nhanh máy", "Quick switch"), c);
             d[0].show();
-        }, m -> Ui.toast(this, m));
+        });
     }
 
     private void apps() {
@@ -2107,7 +2561,7 @@ public class ControlActivity extends Activity {
     private void restoreBall() {
         int bs = Ui.dp(48), W = stage.getWidth() - bs, H = stage.getHeight() - bs;
         if (W <= 0 || H <= 0) return;
-        ball.setX(W * Math.max(0f, Math.min(1f, pref.getFloat("ball_x", 0f))));
+        ball.setX(swrClampX(ball, W * Math.max(0f, Math.min(1f, pref.getFloat("ball_x", 0f)))));
         ball.setY(H * Math.max(0f, Math.min(1f, pref.getFloat("ball_y", 0.3f))));
     }
 
@@ -2122,8 +2576,30 @@ public class ControlActivity extends Activity {
         int vh = v.getHeight() > 0 ? v.getHeight() : Ui.dp(44);
         int W = stage.getWidth() - vw, H = stage.getHeight() - vh;
         if (W <= 0 || H <= 0) return;
-        v.setX(W * Math.max(0f, Math.min(1f, pref.getFloat(key + "_x", defX))));
+        v.setX(swrClampX(v, W * Math.max(0f, Math.min(1f, pref.getFloat(key + "_x", defX)))));
         v.setY(H * Math.max(0f, Math.min(1f, pref.getFloat(key + "_y", defY))));
+    }
+
+    /** Đặt lại mọi nút / chữ nổi đúng chỗ đã lưu (xoay máy, đổi cỡ, bật / tắt dải vuốt). */
+    private void restoreFloats() {
+        if (stage == null) return;
+        if (ball != null) restoreBall();
+        restorePos(kbFab, "kbfab", 0.96f, 0.94f);
+        restorePos(stats, "stats", 0.02f, 0.02f);
+        restorePos(netChip, "netchip", 0.5f, 0.02f);
+        if (mini != null && mini.getVisibility() == View.VISIBLE) placeMini();
+    }
+
+    /** 3.21c: bề rộng mép trái đang dành cho dải vuốt (0 khi dải ẩn). */
+    private int swrLeft() {
+        return swr != null && swr.getVisibility() == View.VISIBLE ? Ui.dp(SWR_W_DP) : 0;
+    }
+
+    /** 3.21c: toạ độ X của nút nổi — không đè lên dải vuốt mép trái, không lọt ra ngoài mép phải. */
+    private float swrClampX(View v, float x) {
+        int w = v.getWidth() > 0 ? v.getWidth() : Ui.dp(44);
+        float max = Math.max(0, stage.getWidth() - w);
+        return Math.max(Math.min(swrLeft(), max), Math.min(max, x));
     }
 
     private void savePos(View v, String key) {
@@ -2161,7 +2637,7 @@ public class ControlActivity extends Activity {
                     float dx = e.getRawX() - sx, dy = e.getRawY() - sy;
                     if (!moved && Math.hypot(dx, dy) < ViewConfiguration.get(ControlActivity.this).getScaledTouchSlop()) return true;
                     moved = true;
-                    v.setX(Math.max(0, Math.min(Math.max(0, stage.getWidth() - v.getWidth()), ox + dx)));
+                    v.setX(swrClampX(v, ox + dx));
                     v.setY(Math.max(0, Math.min(Math.max(0, stage.getHeight() - v.getHeight()), oy + dy)));
                     return true;
                 }
@@ -2218,7 +2694,7 @@ public class ControlActivity extends Activity {
                     float dx = e.getRawX() - sx, dy = e.getRawY() - sy;
                     if (!moved && Math.hypot(dx, dy) < ViewConfiguration.get(ControlActivity.this).getScaledTouchSlop()) return true;
                     moved = true;
-                    v.setX(Math.max(0, Math.min(Math.max(0, stage.getWidth() - v.getWidth()), ox + dx)));
+                    v.setX(swrClampX(v, ox + dx));
                     v.setY(Math.max(0, Math.min(Math.max(0, stage.getHeight() - v.getHeight()), oy + dy)));
                     if (mini.getVisibility() == View.VISIBLE) { placeMini(); armMini(); }
                     return true;

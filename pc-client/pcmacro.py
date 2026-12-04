@@ -331,6 +331,14 @@ class MacroController:
                     self._release_held()
         self._post()
 
+    def local_busy(self):
+        """Đang ghi / chạy macro / canh hình / chọn vùng CỤC BỘ (không tính macro 24/7 trên máy chủ)."""
+        with self.lock:
+            if self.mode == "rec": return "rec"
+            if self.mode in ("play", "img") and not self._srv_play: return self.mode
+            if self.mode == "pick": return "pick"
+            return ""
+
     def stop_all(self, silent=False):
         reopen = False
         with self.lock:

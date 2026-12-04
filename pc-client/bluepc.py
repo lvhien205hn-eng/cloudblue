@@ -579,12 +579,12 @@ PC_QUALITIES = [("auto", "Tự động"), ("uhd", "Siêu nét"), ("hd", "Nét"),
 PC_FPS = [0, 30, 60, 120]
 TOOLS = [("back", "Quay lại"), ("home", "Màn chính"), ("recents", "Đa nhiệm"), ("volup", "Âm +"), ("voldown", "Âm −"),
          ("rotate", "Xoay"), ("winmini", "Thu nhỏ tab"), ("wintile", "Sắp xếp tab"), ("shot", "Chụp màn"), ("paste", "Dán chữ"),
-         ("macro", "Auto click"), ("tools", "Công cụ"), ("quality", "Chất lượng"), ("full", "Toàn màn"), ("hide", "Ẩn thanh"), ("info", "Thông số")]
-REAL_TOOLS = [t for t in TOOLS if t[0] not in ("rotate", "winmini", "wintile")]     # 28/11 · 📱 máy thật: tự xoay theo app, không tab cửa sổ nhỏ
+         ("macro", "Auto click"), ("tools", "Công cụ"), ("quality", "Chất lượng"), ("swr", "Dải máy"), ("full", "Toàn màn"), ("hide", "Ẩn thanh"), ("info", "Thông số")]
+REAL_TOOLS = [t for t in TOOLS if t[0] not in ("rotate", "winmini", "wintile", "swr")]     # 28/11 · 📱 máy thật: tự xoay theo app, không tab cửa sổ nhỏ, không dải chuyển máy
 # 23/11 · 🗗 TAB CỬA SỔ NHỎ (như Redfinger): winmini = app đang mở trong máy thành cửa sổ nhỏ ngay trên màn máy · wintile = xếp mọi cửa sổ
 # 21/11 · MÁY PC THẬT (VPS GPU): thanh công cụ có phím Windows thay cho nút Android
 PC_TOOLS = [("back", "Esc"), ("win", "Windows"), ("recents", "Win+Tab"), ("alttab", "Alt+Tab"), ("taskmgr", "Task Mgr"), ("macro", "Tự động"), ("paste", "Dán chữ"),
-            ("quality", "Chất lượng"), ("fps", "FPS"), ("full", "Toàn màn"), ("hide", "Ẩn thanh"), ("info", "Thông số")]
+            ("quality", "Chất lượng"), ("fps", "FPS"), ("swr", "Dải máy"), ("full", "Toàn màn"), ("hide", "Ẩn thanh"), ("info", "Thông số")]
 
 
 def pc_keymap(pg):
@@ -609,8 +609,106 @@ def pc_keymap(pg):
 
 
 PC_BTN = {1: 0, 3: 1, 2: 2, 6: 3, 7: 4}            # nút chuột pygame → nút của giao thức (trái · phải · giữa · 2 nút phụ)
-BAR, BAR_MIN = 72, 14              # thanh công cụ bên phải · khi ẩn còn dải mỏng (bấm để hiện lại)
+BAR, BAR_MIN, SWR_W = 72, 14, 28   # thanh công cụ bên phải · khi ẩn còn dải mỏng · dải vuốt chuyển máy bên trái
 C_BG, C_BAR, C_ICON, C_HOT, C_TXT, C_DIM, C_ACC = (7, 18, 38), (13, 29, 61), (214, 228, 250), (61, 134, 255), (232, 241, 255), (159, 180, 216), (61, 134, 255)   # 17/11c: tông "Thuỷ đêm" như danh sách máy
+SWR_UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+
+def swr_wrap_idx(cur, delta, total):
+    """Chỉ số quay vòng trên danh sách máy của dải vuốt."""
+    if total <= 0: return -1
+    return ((cur + delta) % total + total) % total
+
+
+def swr_next_name(lst, cur) -> str:
+    """Tên máy kế tiếp trên dải vuốt (vuốt LÊN = idx + 1, quay vòng); rỗng khi dưới 2 máy."""
+    if not lst or len(lst) < 2:
+        return ""
+    nxt = swr_wrap_idx(cur if isinstance(cur, int) and cur >= 0 else 0, 1, len(lst))
+    if nxt < 0 or nxt >= len(lst):
+        return ""
+    item = lst[nxt]
+    if not isinstance(item, dict):
+        return ""
+    return str(item.get("name") or "")
+
+
+def swr_should_switch(dy, dt_ms):
+    """Ngưỡng chuyển máy: quãng >= 56px, hoặc >= 24px kèm vận tốc >= 0,5 px/ms. Vuốt lên (dy < 0) = +1, xuống = -1."""
+    dist = abs(float(dy))
+    vel = dist / float(dt_ms) if dt_ms > 0 else 0.0
+    if dist >= 56.0 or (dist >= 24.0 and vel >= 0.5):
+        return 1 if dy < 0 else -1
+    return 0
+
+
+def swr_drag_offset(dy, view_h):
+    """Độ lệch trượt hình khi kéo trên dải (có lực cản, tối đa 40% chiều cao khung hình)."""
+    lim = max(80.0, float(view_h or 600) * 0.4)
+    a = abs(float(dy))
+    return (-1.0 if dy < 0 else 1.0) * (a * lim) / (a + lim)
+
+
+def swr_phone_locked(p, now=None):
+    """Máy ĐT đang bị khoá nếu locked=True và (locked_until rỗng hoặc > hiện tại)."""
+    if not isinstance(p, dict) or not p.get("locked"): return False
+    lu = p.get("locked_until")
+    if not lu: return True
+    dt = parse_iso(lu)
+    if dt is None: return True
+    now = now or now_utc()
+    if dt.tzinfo is None: dt = dt.replace(tzinfo=datetime.timezone.utc)
+    return dt > now
+
+
+def swr_filter_phones(rows, cur_pid="", dock_open=None, now=None):
+    """Lọc danh sách ĐT đám mây chạy được: active · UUID · không bị khoá · bỏ máy đang mở ở ô dock khác."""
+    cur = str(cur_pid or "").strip().lower()
+    opened = {str(x).strip().lower() for x in (dock_open or ()) if x}
+    out, seen = [], set()
+    for p in rows or []:
+        if not isinstance(p, dict): continue
+        pid = str(p.get("id") or "").strip().lower()
+        if not pid or pid in seen or not SWR_UUID_RE.match(pid): continue
+        if str(p.get("status") or "") != "active": continue
+        if swr_phone_locked(p, now=now): continue
+        if pid != cur and pid in opened: continue
+        seen.add(pid)
+        out.append({"id": pid, "name": str(p.get("name") or L("Máy", "Phone")), "until": str(p.get("expires_at") or "")})
+    return out
+
+
+def swr_filter_vps(items, cur_pid="", dock_open=None):
+    """Lọc danh sách VPS chạy được: state == active · online · remote != False · không lock · bỏ máy đang mở ở ô dock khác."""
+    cur = str(cur_pid or "").strip().lower()
+    opened = {str(x).strip().lower() for x in (dock_open or ()) if x}
+    out, seen = [], set()
+    for x in items or []:
+        if not isinstance(x, dict): continue
+        if str(x.get("state") or "") != "active": continue
+        pc = x.get("pc")
+        if not isinstance(pc, dict): continue
+        pid = str(pc.get("id") or "").strip().lower()
+        if not pid or pid in seen or not SWR_UUID_RE.match(pid): continue
+        if not pc.get("online") or pc.get("lock") or pc.get("remote") is False: continue
+        if pid != cur and pid in opened: continue
+        seen.add(pid)
+        out.append({"id": pid, "name": str(pc.get("name") or "VPS GPU"), "until": str(x.get("until") or "")})
+    return out
+
+
+def swr_fmt_left(iso):
+    """Thời hạn còn lại gọn cho bảng chọn nhanh."""
+    if not iso: return ""
+    dt = parse_iso(iso)
+    if dt is None: return ""
+    if dt.tzinfo is None: dt = dt.replace(tzinfo=datetime.timezone.utc)
+    s = (dt - now_utc()).total_seconds()
+    if s <= 0: return L("Đã hết hạn", "Expired")
+    dd, hh, mm = int(s // 86400), int(s % 86400 // 3600), int(s % 3600 // 60)
+    if dd >= 1: return L(f"{dd} ngày {hh} giờ", f"{dd}d {hh}h")
+    if hh >= 1: return L(f"{hh} giờ {mm} phút", f"{hh}h {mm}m")
+    return L(f"{mm} phút", f"{mm}m")
 
 
 # ================================================================ 🔗 ĐỒNG BỘ THAO TÁC giữa các máy đang mở trong app (18/11b)
@@ -936,6 +1034,13 @@ class Viewer:
         self.err_x = {}; self.fix_arm = 0.0; self.fixing = False; self.auto_at = 0.0; self.auto_n = 0
         self.weak = False; self.stall = False; self.slow = False      # mạng yếu (máy chủ đã giảm nét) · đang đứng hình · chờ máy chủ lâu
         self.sy = None                                    # 18/11b: 🔗 đồng bộ thao tác với các máy đang mở cùng trong app (SyLink)
+        # Dải vuốt chuyển máy ở mép TRÁI (giống web PR #157)
+        self.swr_on = prefs().get("swr_on", True) is not False
+        self.swr_raw = None; self.swr_list = []; self.dock_open = set()
+        self.swr_drag = None; self.swr_pick = False; self.swr_pick_rects = []; self.swr_pick_box = None; self.swr_pick_close = None
+        self.swr_confirm = None; self.swr_snap_anim = None
+        self.swr_last_go = 0.0; self.swr_wheel_t = 0.0; self.swr_list_t = 0.0; self.swr_loading = False
+        self.swr_alt_pg = set()
         try:
             import pcmacro; self.macro = pcmacro.MacroController(self, DATA)
         except Exception: self.macro = None
@@ -962,6 +1067,7 @@ class Viewer:
         if self.real is None and not self.pc:            # 28/11 · SQL v70: máy THẬT → thanh công cụ bỏ Xoay / Thu nhỏ tab / Sắp xếp tab
             try: self.real = bool(((self.auth.rest(f"cloud_phones?id=eq.{self.pid}&select=real_device") or [{}])[0] or {}).get("real_device"))
             except Exception: self.real = None        # web chưa chạy SQL v70 (chưa có cột) / lỗi mạng → như ĐT đám mây, lần nối sau hỏi lại
+            if self.real: self._swr_apply_filter()
         pref = prefs().get("path_" + str(ep.get("node")))
         self.gen += 1; g = self.gen
         cli = brstream.StreamClient(ep, lambda force=False: self.auth.token(force), self.pid,
@@ -1010,6 +1116,8 @@ class Viewer:
                 if not getattr(self, "_blue_tried", False):            # 💎 nhiệm vụ "mở máy đám mây" (SQL v27) — mỗi ngày 1 lần
                     self._blue_tried = True
                     threading.Thread(target=blue_play_task, args=(self.auth, lambda t: self._say(t, 5.0)), daemon=True).start()
+                if not self.real:
+                    self._swr_refresh_bg(force=not bool(self.swr_list_t))
             if d[0] in ("reconnecting", "connecting"): self.need_key = True
             if d[0] == "kicked": self.kicked = True
             if self.docked and self.dock is not None: self.dock.send("state", st=d[0], text=str(d[1])[:120])
@@ -1072,7 +1180,7 @@ class Viewer:
         try:
             from pygame._sdl2.video import Window, Renderer, Texture
             self.Texture = Texture
-            self.win = Window(t0, size=(vw + self._bw(), vh), resizable=True, hidden=self.dock is not None)
+            self.win = Window(t0, size=(vw + self._bw() + self._sw(), vh), resizable=True, hidden=self.dock is not None)
             if icon is not None:
                 try: self.win.set_icon(icon)
                 except Exception as e: log("icon:", e)
@@ -1080,13 +1188,13 @@ class Viewer:
             self.gpu = True
         except Exception as e:
             log("GPU renderer không dùng được, dùng CPU:", e)
-            self.screen = pygame.display.set_mode((vw + self._bw(), vh), pygame.RESIZABLE)
+            self.screen = pygame.display.set_mode((vw + self._bw() + self._sw(), vh), pygame.RESIZABLE)
         if self.dock is not None: self._dock_start(t0)
         pygame.key.start_text_input()
         threading.Thread(target=self._connect_bg, daemon=True).start()
         clock = pygame.time.Clock(); running = True; dirty = True
         while running:
-            evs = [pygame.event.wait(250)] + pygame.event.get()
+            evs = [pygame.event.wait(16 if self.swr_snap_anim is not None else 250)] + pygame.event.get()   # app-3.21: đang trượt hình về chỗ cũ → vẽ ~60 khung/giây cho mượt
             for e in evs:
                 if e.type in (pygame.QUIT, getattr(pygame, "WINDOWCLOSE", -1)): running = False
                 elif e.type == self.EV_FRAME: dirty = True
@@ -1101,6 +1209,7 @@ class Viewer:
                 elif r: dirty = True
             n = self.notice                                   # thông báo do luồng khác đặt / xoá → đọc 1 lần
             if n and time.time() >= n[1]: self.notice = None; dirty = True
+            if self.swr_snap_anim is not None: dirty = True
             dirty |= self._watch()
             if dirty: self._draw(pygame); dirty = False
             clock.tick(500)
@@ -1118,9 +1227,12 @@ class Viewer:
         for c in self.dock.sync():
             k = c.get("cmd")
             if k in ("gone", "close"): return "quit"
-            elif k == "left": self.docked = False; self.fit = None; dirty = True; self._sync_set({})
-            elif k == "undock": self._undock(c); dirty = True; self._sync_set({})
+            elif k == "left": self.docked = False; self.fit = None; self.dock_open = set(); self._swr_apply_filter(); dirty = True; self._sync_set({})
+            elif k == "undock": self._undock(c); self.dock_open = set(); self._swr_apply_filter(); dirty = True; self._sync_set({})
             elif k == "sync": self._sync_set(c); dirty = True      # 18/11b: app bật / tắt 🔗 đồng bộ, hoặc nhóm máy đang mở vừa đổi
+            elif k == "open":
+                self.dock_open = {str(x).strip().lower() for x in (c.get("pids") or ()) if x}
+                self._swr_apply_filter(); dirty = True
             elif k == "focus": self.dock.focus()
             elif k == "full": self.full = bool(c.get("on"))          # 17/11e: app thôi toàn màn cho máy này (máy khác vừa xin / ô đóng)
         if self.docked and self.dock is not None and self.vw and (self.vw, self.vh) != getattr(self, "_ar_sent", None):
@@ -1194,6 +1306,8 @@ class Viewer:
         ht = getattr(c, "hello_t", 0) if c is not None else 0
         slow = bool(st in ("connecting", "reconnecting") and not self.fixing and ht and now - ht > 8 and rx and now - rx < 5)
         if slow != self.slow: self.slow = slow; ch = True
+        if self.swr_list_t and not self.real and now - self.swr_list_t >= 60.0:
+            self._swr_refresh_bg()
         return ch
 
     def _fix_click(self):
@@ -1281,7 +1395,7 @@ class Viewer:
         if not vw or not vh: return
         prev, self.fit = self.fit, (vw, vh)
         try:
-            bw = self._bw()
+            bw = self._bw() + self._sw()
             if self.gpu: (x, y), (W, H) = self.win.position, self.win.size
             else: (x, y), (W, H) = (0, 0), self.screen.get_size()
             cur = (x, y, W, H)
@@ -1299,40 +1413,58 @@ class Viewer:
 
     def _bw(self): return BAR if self.bar_on else BAR_MIN
 
+    def _sw(self):
+        return SWR_W if (self.swr_on and not self.real and len(self.swr_list) >= 2) else 0
+
     def _size(self):
         if self.gpu: return self.win.size
         return self.screen.get_size()
 
     def _video_rect(self):
-        W, H = self._size(); aw = max(1, W - self._bw())
-        if not self.vw: return (0, 0, aw, H)
+        W, H = self._size(); sw = self._sw(); aw = max(1, W - self._bw() - sw)
+        if not self.vw: return (sw, 0, aw, H)
         sc = min(aw / self.vw, H / self.vh); w, h = int(self.vw * sc), int(self.vh * sc)
-        return ((aw - w) // 2, (H - h) // 2, w, h)
+        return (sw + (aw - w) // 2, (H - h) // 2, w, h)
 
     # ---------- vẽ ----------
     def _draw(self, pygame):
         W, H = self._size()
         with self.lock: arr = self.frame
         surf_v = pygame.image.frombuffer(arr if arr.flags["C_CONTIGUOUS"] else arr.tobytes(), (arr.shape[1], arr.shape[0]), "RGB") if arr is not None else None
+        cur_swr = self._swr_cur_idx()
+        swr_key = (self._sw(), len(self.swr_list), cur_swr, swr_next_name(self.swr_list, cur_swr),
+                   self.swr_drag is not None,
+                   bool(self.swr_drag and self.swr_drag.get("moved")),
+                   int(round(self.swr_drag["dy"] / 4)) if (self.swr_drag and self.swr_drag.get("moved")) else 0,
+                   self.swr_pick, bool(self.swr_confirm), self.swr_on)
         key = (W, H, self.hover, self.q, tuple(self.state[:2]), self.show_info, surf_v is not None,
                int(self.fps_show) if self.show_info else 0, self.stats.get("kbps") if self.show_info else 0, self.ping if self.show_info else 0, self.path,
                self.bar_on, (self.notice or ("",))[0], self.slow, self.err_x.get("fix"), self.err_x.get("boot"), self.weak if self.show_info else 0,
-               (round(self._info_pos[0], 3), round(self._info_pos[1], 3)) if self.show_info else None, self.macro.ui_key() if self.macro else None)
+               (round(self._info_pos[0], 3), round(self._info_pos[1], 3)) if self.show_info else None, self.macro.ui_key() if self.macro else None, swr_key)
         if key != self._ui_key:                          # lớp nút / chữ chỉ vẽ lại khi có thay đổi (đỡ tốn CPU mỗi khung)
             ui = pygame.Surface((W, H), pygame.SRCALPHA); ui.fill((0, 0, 0, 0))
             self._draw_bar(pygame, ui, W, H)
             self._draw_overlay(pygame, ui, W, H, surf_v is not None)
+            self._draw_swr(pygame, ui, W, H)
             self._ui_surf = ui; self._ui_key = key
             self._ui_tex = self.Texture.from_surface(self.ren, ui) if self.gpu else None
         x, y, w, h = self._video_rect()
+        drag_y = 0
+        if self.swr_drag and self.swr_drag.get("moved"):
+            drag_y = int(round(swr_drag_offset(self.swr_drag["dy"], H)))
+        elif self.swr_snap_anim is not None:
+            off0, t0 = self.swr_snap_anim
+            p = (time.monotonic() - t0) / 0.15
+            if p >= 1.0: self.swr_snap_anim = None; drag_y = 0
+            else: drag_y = int(round(off0 * (1.0 - p)))
         if self.gpu:
             r = self.ren; r.draw_color = C_BG; r.clear()
-            if surf_v is not None: self.Texture.from_surface(r, surf_v).draw(dstrect=(x, y, w, h))
+            if surf_v is not None: self.Texture.from_surface(r, surf_v).draw(dstrect=(x, y + drag_y, w, h))
             self._ui_tex.draw(dstrect=(0, 0, W, H))
             r.present()
         else:
             s = self.screen; s.fill(C_BG)
-            if surf_v is not None: s.blit(pygame.transform.smoothscale(surf_v, (w, h)) if (w, h) != surf_v.get_size() else surf_v, (x, y))
+            if surf_v is not None: s.blit(pygame.transform.smoothscale(surf_v, (w, h)) if (w, h) != surf_v.get_size() else surf_v, (x, y + drag_y))
             s.blit(self._ui_surf, (0, 0)); pygame.display.flip()
         if time.time() - self.fps_t >= 1:
             self.fps_show = self.fps_n / (time.time() - self.fps_t); self.fps_n = 0; self.fps_t = time.time()
@@ -1340,8 +1472,9 @@ class Viewer:
     def _tool_rects(self, W, H):
         if not self.bar_on: return []
         tl = PC_TOOLS if self.pc else REAL_TOOLS if self.real else TOOLS
-        n = len(tl); step = max(22, min(64, (H - 16) // n)); top = max(6, (H - step * n) // 2)
-        return [(name, label, (W - BAR + 6, top + i * step, BAR - 12, step - 6)) for i, (name, label) in enumerate(tl)]
+        n = len(tl); gap = 4 if (H - 16) // n - 6 < 38 else 6
+        step = max(22, min(64, (H - (6 if gap == 4 else 16)) // n)); top = max(3 if gap == 4 else 6, (H - step * n) // 2)
+        return [(name, label, (W - BAR + 6, top + i * step, BAR - 12, step - gap)) for i, (name, label) in enumerate(tl)]
 
     def _draw_bar(self, pygame, s, W, H):
         if not self.bar_on:                              # thanh đang ẩn: dải mỏng có mũi tên ‹ — bấm vào để hiện lại
@@ -1403,6 +1536,12 @@ class Viewer:
                 q, h2 = max(4, r - 1), max(3, r - 3)
                 for dx, dy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
                     pygame.draw.rect(s, c, (cx + (1 if dx > 0 else -q - 1), cy + (1 if dy > 0 else -h2 - 1), q, h2), 2, border_radius=2)
+            elif name == "swr":                                    # ⇅ bật / tắt dải vuốt chuyển máy
+                sc_ = C_HOT if (self.swr_on or hot) else C_DIM
+                pygame.draw.line(s, sc_, (cx - 4, cy + r - 2), (cx - 4, cy - r + 2), 2)
+                pygame.draw.polygon(s, sc_, [(cx - 4, cy - r), (cx - 8, cy - r + 5), (cx, cy - r + 5)])
+                pygame.draw.line(s, sc_, (cx + 4, cy - r + 2), (cx + 4, cy + r - 2), 2)
+                pygame.draw.polygon(s, sc_, [(cx + 4, cy + r), (cx, cy + r - 5), (cx + 8, cy + r - 5)])
             elif name == "hide":                                   # » = thu thanh sang phải
                 for off in (-4, 3):
                     pygame.draw.lines(s, c, False, [(cx + off - 3, cy - r + 2), (cx + off + 3, cy), (cx + off - 3, cy + r - 2)], 2)
@@ -1412,13 +1551,13 @@ class Viewer:
             s.blit(lb, lb.get_rect(center=(x + w // 2, y + int(h * 0.80))))
 
     def _draw_overlay(self, pygame, s, W, H, has_video):
-        st = self.state[0]; aw = W - self._bw()
+        st = self.state[0]; sw = self._sw(); aw = max(1, W - self._bw() - sw)
         self.notice_rect = None; n = self.notice
         if n:                                            # thông báo nhỏ phía dưới hình (VD "Đang xoay ngang…", "Đã lưu ảnh…")
             lines = [ln for ln in wrap_text(self.font, T(n[0]), max(120, min(aw - 60, 560))) if ln][:3]
             if lines:
                 lh = self.font.get_height() + 4; bw_ = max(self.font.size(ln)[0] for ln in lines) + 28; bh = lh * len(lines) + 16
-                x0, y0 = max(4, (aw - bw_) // 2), max(4, H - bh - 30)
+                x0, y0 = sw + max(4, (aw - bw_) // 2), max(4, H - bh - 30)
                 pygame.draw.rect(s, (6, 17, 42, 228), (x0, y0, bw_, bh), border_radius=12)
                 if n[2]: pygame.draw.rect(s, C_ACC + (200,), (x0, y0, bw_, bh), 1, border_radius=12)   # bấm được → có viền
                 for i, ln in enumerate(lines):
@@ -1443,10 +1582,10 @@ class Viewer:
                 f_ = self.font_b if i == 0 else self.font
                 rows += [(f_, w, C_TXT if i == 0 else C_DIM) for w in wrap_text(f_, T(ln), bw - 32) if w]
             rows = rows[:7]; box_h = 30 + 26 * len(rows)
-            pygame.draw.rect(s, (6, 17, 42, 215), ((aw - bw) // 2, H // 2 - box_h // 2, bw, box_h), border_radius=14)
+            pygame.draw.rect(s, (6, 17, 42, 215), (sw + (aw - bw) // 2, H // 2 - box_h // 2, bw, box_h), border_radius=14)
             for i, (f_, ln, col) in enumerate(rows):
                 t = f_.render(ln, True, col)
-                s.blit(t, t.get_rect(center=(aw // 2, H // 2 - box_h // 2 + 26 + 26 * i)))
+                s.blit(t, t.get_rect(center=(sw + aw // 2, H // 2 - box_h // 2 + 26 + 26 * i)))
         self._info_rect = None
         if self.show_info and st == "connected":
             d = self.stats
@@ -1456,11 +1595,124 @@ class Viewer:
             if d.get("drop"): txt += T(f" · bỏ {d['drop']}")
             t = self.font_s.render(txt, True, C_TXT)
             iw, ih = t.get_width() + 14, t.get_height() + 8
-            ix = int(round(6 + max(0, aw - iw - 12) * max(0.0, min(1.0, self._info_pos[0]))))
+            ix = int(round(sw + 6 + max(0, aw - iw - 12) * max(0.0, min(1.0, self._info_pos[0]))))
             iy = int(round(6 + max(0, H - ih - 12) * max(0.0, min(1.0, self._info_pos[1]))))
             self._info_rect = (ix, iy, iw, ih)
             pygame.draw.rect(s, (0, 0, 0, 150), self._info_rect, border_radius=8); s.blit(t, (ix + 7, iy + 4))
-        if self.macro: self.macro.draw_bar(pygame, s, aw, self.font_s)
+        if self.macro: self.macro.draw_bar(pygame, s, W - self._bw(), self.font_s)
+
+    def _draw_swr(self, pygame, s, W, H):
+        """Vẽ dải vuốt chuyển máy ở mép TRÁI, thẻ xem trước khi kéo, bảng chọn nhanh và hộp xác nhận macro cục bộ."""
+        sw = self._sw()
+        if sw > 0:
+            hot = self.hover == "swr_strip" or self.swr_drag is not None
+            pygame.draw.rect(s, (6, 10, 28, 255), (0, 0, sw, H))
+            pygame.draw.line(s, (90, 175, 255, 80), (sw - 1, 0), (sw - 1, H), 1)
+            cx, cy = sw // 2, H // 2 - 12
+            pygame.draw.circle(s, (61, 134, 255, 115 if hot else 65), (cx, cy), 10)
+            pygame.draw.circle(s, (140, 196, 255, 170), (cx, cy), 10, 1)
+            ac = C_TXT if hot else C_ICON
+            pygame.draw.line(s, ac, (cx - 3, cy + 4), (cx - 3, cy - 4), 1)
+            pygame.draw.polygon(s, ac, [(cx - 3, cy - 6), (cx - 6, cy - 2), (cx, cy - 2)])
+            pygame.draw.line(s, ac, (cx + 3, cy - 4), (cx + 3, cy + 4), 1)
+            pygame.draw.polygon(s, ac, [(cx + 3, cy + 6), (cx, cy + 2), (cx + 6, cy + 2)])
+            idx = self._swr_cur_idx()
+            cnt = self.font_s.render(f"{idx + 1 if idx >= 0 else 1}/{len(self.swr_list)}", True, C_TXT if hot else C_DIM)
+            s.blit(cnt, cnt.get_rect(center=(cx, cy + 20)))
+            nx = swr_next_name(self.swr_list, idx)
+            if nx:
+                lbl = "▲ " + nx
+                max_len = min(int(0.45 * H), max(0, H - (cy + 34)))
+                if max_len > 0:
+                    if self.font_s.size(lbl)[0] > max_len:
+                        lo, hi = 0, len(lbl)
+                        while lo < hi:
+                            mid = (lo + hi + 1) // 2
+                            if self.font_s.size(lbl[:mid] + "…")[0] <= max_len:
+                                lo = mid
+                            else:
+                                hi = mid - 1
+                        lbl = (lbl[:lo] + "…") if lo > 0 else "…"
+                    nsurf = self.font_s.render(lbl, True, C_TXT if hot else C_DIM)
+                    rot = pygame.transform.rotate(nsurf, 90)
+                    s.blit(rot, rot.get_rect(midtop=(cx, cy + 32)))
+        aw = max(1, W - self._bw() - sw)
+        if self.swr_drag and self.swr_drag.get("moved") and len(self.swr_list) >= 2:
+            dy = self.swr_drag["dy"]
+            direction = 1 if dy < 0 else -1
+            cur = self._swr_cur_idx()
+            nxt = swr_wrap_idx(cur if cur >= 0 else 0, direction, len(self.swr_list))
+            if nxt >= 0:
+                target = self.swr_list[nxt]
+                ready = abs(dy) >= 56.0
+                t1 = f"{'▲ ' if direction > 0 else '▼ '}{target['name']} · {nxt + 1}/{len(self.swr_list)}"
+                t2 = L("Thả tay để chuyển máy", "Release to switch") if ready else L("Kéo thêm để chuyển máy", "Swipe further to switch")
+                r1 = self.font_b.render(t1, True, C_TXT)
+                r2 = self.font_s.render(t2, True, (140, 196, 255) if ready else C_DIM)
+                cw = max(r1.get_width(), r2.get_width()) + 32
+                ch = r1.get_height() + r2.get_height() + 24
+                bx, by = sw + (aw - cw) // 2, (H - ch) // 2
+                pygame.draw.rect(s, (6, 17, 42, 232), (bx, by, cw, ch), border_radius=14)
+                pygame.draw.rect(s, C_ACC + (220 if ready else 120,), (bx, by, cw, ch), 2 if ready else 1, border_radius=14)
+                s.blit(r1, r1.get_rect(center=(bx + cw // 2, by + 10 + r1.get_height() // 2)))
+                s.blit(r2, r2.get_rect(center=(bx + cw // 2, by + ch - 10 - r2.get_height() // 2)))
+        self.swr_pick_rects = []; self.swr_pick_box = None; self.swr_pick_close = None
+        if self.swr_pick:
+            dim = pygame.Surface((W, H), pygame.SRCALPHA); dim.fill((0, 0, 0, 155)); s.blit(dim, (0, 0))    # hoà màu (không xoá thanh công cụ)
+            items = self.swr_list
+            bw = min(max(220, W - 40), 360)
+            row_h = 44
+            max_rows = max(2, min(len(items), (H - 120) // row_h))
+            bh = 52 + max_rows * row_h + 14
+            bx, by = (W - bw) // 2, (H - bh) // 2
+            self.swr_pick_box = (bx, by, bw, bh)
+            pygame.draw.rect(s, (10, 22, 46, 255), (bx, by, bw, bh), border_radius=14)
+            pygame.draw.rect(s, (52, 98, 150, 255), (bx, by, bw, bh), 1, border_radius=14)
+            ht = self.font_b.render(L("Chuyển nhanh máy", "Quick switch"), True, C_TXT)
+            s.blit(ht, (bx + 16, by + 14))
+            cl = self.font_s.render(L("Đóng (Esc)", "Close (Esc)"), True, C_DIM)
+            cr = (bx + bw - cl.get_width() - 22, by + 12, cl.get_width() + 14, 24)
+            self.swr_pick_close = cr
+            pygame.draw.rect(s, (28, 44, 78, 255), cr, border_radius=8)
+            s.blit(cl, (cr[0] + 7, cr[1] + 4))
+            cur_pid = str(self.pid or "").lower()
+            for i, it in enumerate(items[:max_rows]):
+                ry = by + 48 + i * row_h
+                rc = (bx + 12, ry, bw - 24, row_h - 6)
+                me = it["id"] == cur_pid
+                pygame.draw.rect(s, (30, 62, 132, 255) if me else (20, 38, 76, 255), rc, border_radius=10)
+                if me: pygame.draw.rect(s, C_ACC + (220,), rc, 1, border_radius=10)
+                nm = f"{i + 1}. {it['name']}" + (f" ({L('đang mở', 'active')})" if me else "")
+                nt = self.font.render(nm[:34], True, C_TXT)
+                s.blit(nt, (rc[0] + 10, rc[1] + 3))
+                lt = swr_fmt_left(it.get("until"))
+                st_txt = (lt if lt == L("Đã hết hạn", "Expired") else L("Còn ", "") + lt + L("", " left")) if lt else L("Đang chạy", "Running")
+                s.blit(self.font_s.render(st_txt, True, C_DIM), (rc[0] + 10, rc[1] + 21))
+                self.swr_pick_rects.append((rc, i, it))
+        if self.swr_confirm:
+            dim = pygame.Surface((W, H), pygame.SRCALPHA); dim.fill((0, 0, 0, 165)); s.blit(dim, (0, 0))
+            bw = min(max(240, W - 40), 380)
+            lines = wrap_text(self.font, self.swr_confirm["msg"], bw - 32)[:4]
+            lh = self.font.get_height() + 4
+            bh = 36 + len(lines) * lh + 54
+            bx, by = (W - bw) // 2, (H - bh) // 2
+            self.swr_confirm["box_rect"] = (bx, by, bw, bh)
+            pygame.draw.rect(s, (10, 22, 46, 255), (bx, by, bw, bh), border_radius=14)
+            pygame.draw.rect(s, C_ACC + (180,), (bx, by, bw, bh), 1, border_radius=14)
+            for i, ln in enumerate(lines):
+                t = self.font.render(ln, True, C_TXT)
+                s.blit(t, t.get_rect(center=(bx + bw // 2, by + 22 + i * lh)))
+            btn_w = (bw - 40) // 2
+            no_r = (bx + 14, by + bh - 44, btn_w, 32)
+            yes_r = (bx + 26 + btn_w, by + bh - 44, btn_w, 32)
+            self.swr_confirm["no_rect"] = no_r
+            self.swr_confirm["yes_rect"] = yes_r
+            pygame.draw.rect(s, (30, 50, 88, 255), no_r, border_radius=10)
+            pygame.draw.rect(s, C_ACC + (240,), yes_r, border_radius=10)
+            tn = self.font.render(L("Huỷ", "Cancel"), True, C_TXT)
+            ty = self.font.render(L("Chuyển máy", "Switch"), True, (255, 255, 255))
+            s.blit(tn, tn.get_rect(center=(no_r[0] + no_r[2] // 2, no_r[1] + no_r[3] // 2)))
+            s.blit(ty, ty.get_rect(center=(yes_r[0] + yes_r[2] // 2, yes_r[1] + yes_r[3] // 2)))
 
     # ---------- chuột / bàn phím ----------
     def _norm(self, pos):
@@ -1505,6 +1757,11 @@ class Viewer:
             self._say((L(f"Khung hình: {self.fpsx} FPS", f"Frame rate: {self.fpsx} FPS") + (L(" · mạng yếu tự hạ", " · lowered on weak networks") if self.q == "auto" else ""))
                       if self.fpsx else L("Khung hình: theo mức nét", "Frame rate: per quality"), 2)
         elif name == "full": self._toggle_full(pygame)
+        elif name == "swr":
+            self.swr_on = not self.swr_on; prefs({"swr_on": self.swr_on})
+            if not self.docked and not self.full: self.fit = None
+            self._say(L("Đã bật dải vuốt chuyển máy (hiện khi có ≥ 2 máy chạy).", "Swipe switcher strip ON (shown with 2+ running phones).") if self.swr_on
+                      else L("Đã tắt dải vuốt chuyển máy.", "Swipe switcher strip OFF."), 3)
         elif name in ("hide", "showbar"): self._toggle_bar(pygame)
         elif name == "tools":
             if self.docked and self.dock is not None: self.dock.send("tools", pid=self.pid)    # máy đang gắn trong app → trang Công cụ mở ngay bên trái
@@ -1631,7 +1888,233 @@ class Viewer:
         self.kicked = False; self.state = ("connecting", "Đang tải lại hình…"); self.need_key = True; self._post()
         threading.Thread(target=self._connect_bg, daemon=True).start()
 
+    # ---------- dải vuốt chuyển máy ----------
+    def _swr_cur_idx(self):
+        cur = str(self.pid or "").strip().lower()
+        for i, it in enumerate(self.swr_list):
+            if it.get("id") == cur: return i
+        return -1
+
+    def _swr_apply_filter(self):
+        if self.real:
+            lst = []
+        elif self.swr_raw is None:
+            lst = list(self.swr_list)
+        elif self.pc:
+            lst = swr_filter_vps(self.swr_raw, cur_pid=self.pid, dock_open=self.dock_open)
+        else:
+            lst = swr_filter_phones(self.swr_raw, cur_pid=self.pid, dock_open=self.dock_open)
+        prev_sw = self._sw()
+        self.swr_list = lst
+        if self._sw() != prev_sw and not self.docked and not self.full:
+            self.fit = None
+        self._post()
+
+    def _swr_refresh_bg(self, force=False):
+        if self.real or self.swr_loading: return
+        now = time.time()
+        if not force and now - self.swr_list_t < 60.0: return
+        self.swr_loading = True
+        def job():
+            try:
+                if self.pc:
+                    res = self.auth.rpc("pc_my_vps", {}) or {}
+                    raw = res.get("items") or [] if isinstance(res, dict) else []
+                else:
+                    uid = getattr(self.auth, "uid", None)
+                    if not uid: return
+                    own = self.auth.rest(f"cloud_phones?user_id=eq.{uid}&status=eq.active&select=id,name,status,expires_at,locked,locked_until&order=created_at.asc") or []
+                    raw = list(own)
+                    try:
+                        for p in self.auth.rpc("cp_shared_with_me", {}) or []:
+                            if isinstance(p, dict): raw.append(p)
+                    except Exception: pass
+                self.swr_raw = raw
+                self.swr_list_t = time.time()
+                self._swr_apply_filter()
+            except Exception as e:
+                log("swr refresh:", e)
+            finally:
+                self.swr_loading = False
+        threading.Thread(target=job, daemon=True).start()
+
+    def _swr_open_picker(self):
+        if len(self.swr_list) < 2: return
+        self.swr_pick = True
+        self._swr_refresh_bg(force=True)
+        self._post()
+
+    def _swr_step(self, direction):
+        if len(self.swr_list) < 2: return False
+        cur = self._swr_cur_idx()
+        nxt = swr_wrap_idx(cur if cur >= 0 else 0, 1 if direction > 0 else -1, len(self.swr_list))
+        if nxt < 0: return False
+        target = self.swr_list[nxt]
+        return self._switch(target["id"], target["name"], 1 if direction > 0 else -1)
+
+    def _switch(self, pid, name="", dir=0, force=False):
+        """Chuyển sang máy khác tại chỗ (mẫu _reload): kiểm macro cục bộ, khoá 700ms, KHÔNG gửi stop lên máy chủ."""
+        pid = str(pid or "").strip().lower()
+        if not pid or not SWR_UUID_RE.match(pid) or pid == str(self.pid or "").strip().lower():
+            return False
+        now = time.monotonic()
+        if not force and now - self.swr_last_go < 0.7:
+            return False
+        if not force and self.macro is not None and hasattr(self.macro, "local_busy"):
+            loc = self.macro.local_busy()
+            if loc:
+                what = {"rec": L("ghi thao tác", "macro recording"),
+                        "img": L("canh hình cục bộ", "local image watch"),
+                        "pick": L("chọn vùng canh hình", "picking a watch area")}.get(loc, L("tự động click cục bộ", "local auto-click"))
+                self.swr_confirm = {
+                    "msg": L(f"Chuyển máy sẽ dừng {what}. Vẫn chuyển?", f"Switching phones will stop {what}. Switch anyway?"),
+                    "pid": pid, "name": name or ("VPS GPU" if self.pc else L("Máy", "Phone")), "dir": dir,
+                    "yes_rect": None, "no_rect": None, "box_rect": None,
+                }
+                self._post()
+                return True
+        return self._do_switch(pid, name, dir)
+
+    def _do_switch(self, pid, name="", dir=0):
+        self.swr_confirm = None; self.swr_pick = False; self.swr_drag = None; self.swr_snap_anim = None
+        self.swr_last_go = time.monotonic()
+        if self.macro is not None:
+            try: self.macro.stop_all(silent=True)               # im lặng: KHÔNG gửi {"do": "stop"} lên máy chủ
+            except Exception: pass
+        if self.pc:
+            try: self._pc_release()
+            except Exception: pass
+        else:
+            if self.mouse_down and self.cli:
+                try: self.cli.touch(1, 0, 0.5, 0.5)
+                except Exception: pass
+            self.mouse_down = False
+        self.pid = pid
+        if name: self.name = name
+        self.real = None; self.cp = None; self.err_x = {}
+        self.fix_arm = 0.0; self.fixing = False; self.auto_at = 0.0; self.auto_n = 0
+        self.weak = False; self.stall = False; self.slow = False; self.gfx_on = False; self.kicked = False
+        with self.lock: self.frame = None
+        self.need_key = True
+        try: self._reset_decoder()
+        except Exception: self.dec = None
+        old, self.cli = self.cli, None
+        self.gen += 1
+        if old is not None: threading.Thread(target=old.close, daemon=True).start()
+        self.state = ("connecting", L("Đang mở ", "Opening ") + f"{self.name}…")
+        if self.docked and self.dock is not None:
+            self.dock.send("pid", pid=self.pid, name=self.name)
+        else:
+            title = f"{self.name} — CloudBlue"
+            try:
+                if getattr(self, "gpu", False) and getattr(self, "win", None) is not None: self.win.title = title
+                else:
+                    import pygame
+                    if pygame.display.get_init(): pygame.display.set_caption(title)
+            except Exception: pass
+        self._swr_apply_filter()
+        idx = self._swr_cur_idx()
+        if idx >= 0 and len(self.swr_list) >= 2: self._say(f"{self.name} · {idx + 1}/{len(self.swr_list)}", 1.6)
+        else: self._say(self.name, 1.6)
+        threading.Thread(target=self._connect_bg, daemon=True).start()
+        return True
+
+    @staticmethod
+    def _hit(rect, pos):
+        return bool(rect and rect[0] <= pos[0] <= rect[0] + rect[2] and rect[1] <= pos[1] <= rect[1] + rect[3])
+
+    def _swr_input(self, e, pygame):
+        """Xử lý toàn bộ sự kiện của dải vuốt / bảng chọn / hộp xác nhận / Alt+PageUp/Down TRƯỚC khi gửi xuống máy."""
+        t = e.type
+        if self.swr_confirm is not None:
+            if t == pygame.KEYDOWN:
+                if e.key == getattr(pygame, "K_ESCAPE", 27):
+                    self.swr_confirm = None; return True
+                if e.key in (getattr(pygame, "K_RETURN", 13), getattr(pygame, "K_KP_ENTER", 1073741912)):
+                    cf = self.swr_confirm; self._do_switch(cf["pid"], cf["name"], cf["dir"]); return True
+                return False
+            if t == pygame.MOUSEBUTTONDOWN and getattr(e, "button", 0) == 1:
+                cf = self.swr_confirm
+                if self._hit(cf.get("yes_rect"), e.pos):
+                    self._do_switch(cf["pid"], cf["name"], cf["dir"]); return True
+                if self._hit(cf.get("no_rect"), e.pos) or not self._hit(cf.get("box_rect"), e.pos):
+                    self.swr_confirm = None; return True
+                return True
+            if t in (pygame.KEYUP, pygame.TEXTINPUT, pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEWHEEL):
+                return False
+        if self.swr_pick:
+            if t == pygame.KEYDOWN:
+                if e.key == getattr(pygame, "K_ESCAPE", 27): self.swr_pick = False; return True
+                return False
+            if t == pygame.MOUSEBUTTONDOWN and getattr(e, "button", 0) == 1:
+                if self._hit(self.swr_pick_close, e.pos): self.swr_pick = False; return True
+                cur = self._swr_cur_idx()
+                for rc, idx, it in list(self.swr_pick_rects):
+                    if self._hit(rc, e.pos):
+                        self.swr_pick = False
+                        if it["id"] != str(self.pid or "").lower():
+                            self._switch(it["id"], it["name"], -1 if (cur >= 0 and idx < cur) else 1)
+                        return True
+                if not self._hit(self.swr_pick_box, e.pos): self.swr_pick = False; return True
+                return True
+            if t in (pygame.KEYUP, pygame.TEXTINPUT, pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEWHEEL):
+                return False
+        pgup = getattr(pygame, "K_PAGEUP", None); pgdn = getattr(pygame, "K_PAGEDOWN", None)
+        sw = self._sw()
+        if t == pygame.KEYDOWN and e.key in (pgup, pgdn) and e.key is not None and (pygame.key.get_mods() & pygame.KMOD_ALT):
+            if sw > 0:
+                self.swr_alt_pg.add(e.key)
+                self._swr_step(1 if e.key == pgdn else -1)
+                return True
+        if t == pygame.KEYUP and e.key in self.swr_alt_pg:
+            self.swr_alt_pg.discard(e.key)
+            return False
+        if self.swr_drag is not None:
+            if t == pygame.MOUSEMOTION:
+                dx = e.pos[0] - self.swr_drag["x0"]; dy = e.pos[1] - self.swr_drag["y0"]
+                self.swr_drag["dy"] = dy
+                if not self.swr_drag["moved"] and (dx * dx + dy * dy) ** 0.5 >= 8.0: self.swr_drag["moved"] = True
+                return True
+            if t == pygame.MOUSEBUTTONUP and getattr(e, "button", 0) == 1:
+                d = self.swr_drag; self.swr_drag = None
+                dt_ms = (time.monotonic() - d["t0"]) * 1000.0
+                if not d["moved"] and abs(d["dy"]) < 8.0 and dt_ms < 250.0:
+                    self._swr_open_picker(); return True
+                direction = swr_should_switch(d["dy"], dt_ms)
+                if direction != 0:
+                    if not self._swr_step(direction):
+                        H = self._size()[1] if (getattr(self, "win", None) or getattr(self, "screen", None)) else 600
+                        self.swr_snap_anim = (swr_drag_offset(d["dy"], H), time.monotonic())
+                elif d["moved"]:
+                    H = self._size()[1] if (getattr(self, "win", None) or getattr(self, "screen", None)) else 600
+                    self.swr_snap_anim = (swr_drag_offset(d["dy"], H), time.monotonic())
+                return True
+            if t in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+                return False
+        if sw > 0 and not self._info_drag:
+            if t == pygame.MOUSEBUTTONDOWN and e.pos[0] < sw:
+                if getattr(e, "button", 0) == 1:
+                    self.swr_drag = {"x0": e.pos[0], "y0": e.pos[1], "t0": time.monotonic(), "dy": 0.0, "moved": False}
+                    self.swr_snap_anim = None
+                return True
+            if t == pygame.MOUSEMOTION and e.pos[0] < sw:
+                ch = self.hover != "swr_strip"; self.hover = "swr_strip"
+                return ch
+            if t == pygame.MOUSEBUTTONUP and e.pos[0] < sw:
+                return False
+            if t == pygame.MOUSEWHEEL:
+                mpos = pygame.mouse.get_pos()
+                if mpos and mpos[0] < sw:
+                    now = time.monotonic()
+                    if now - self.swr_wheel_t >= 0.6 and getattr(e, "y", 0) != 0:
+                        self.swr_wheel_t = now
+                        self._swr_step(1 if e.y < 0 else -1)
+                    return True
+        return None
+
     def _input(self, e, pygame):
+        swr_r = self._swr_input(e, pygame)
+        if swr_r is not None: return swr_r
         c = self._cx(); t = e.type
         if t == getattr(pygame, "WINDOWFOCUSGAINED", -2) and self.docked and self.dock is not None:   # 17/11e: máy này nhận bàn phím → app tô viền ô này
             self._act_t = time.time(); self.dock.send("act"); return False
@@ -9449,6 +9932,7 @@ class DockPanel:
             else: self._relabel(); self._place()
             return False
         self._activate(s)
+        self._open_push()
         self._kick(); self.app._dock_changed()
         return True
 
@@ -9521,6 +10005,7 @@ class DockPanel:
         if self.sync:                                     # 18/11b: nhóm đồng bộ bớt 1 máy → báo các máy còn lại · còn dưới 2 máy → tắt
             if len(self.live()) < 2: self.set_sync(False)
             else: self._sync_push()
+        self._open_push()
 
     def _after(self):
         """Sau khi bớt ô: chia lại lưới · hết máy → thu ô, trả cỡ cửa sổ · báo danh sách máy / Xem tất cả."""
@@ -9603,6 +10088,12 @@ class DockPanel:
         lv = self.live(); on = bool(self.sync) and len(lv) >= 2
         for s in lv:
             ipc_put(self.ipc, ipc_name(f"to-{s.tok}-"), {"cmd": "sync", "on": on, "peers": [x.tok for x in lv if x is not s] if on else []})
+
+    def _open_push(self):
+        """Báo từng cửa sổ máy danh sách pid đang mở trong các ô dock để dải vuốt bỏ các máy đang mở ở ô khác."""
+        lv = self.live(); pids = [x.pid for x in lv]
+        for s in lv:
+            ipc_put(self.ipc, ipc_name(f"to-{s.tok}-"), {"cmd": "open", "pids": pids})
 
     def toggle_list(self):
         self.set_list(self.list_off)
@@ -9822,6 +10313,7 @@ class DockPanel:
             try: s.child = int(m.get("hwnd") or 0) or s.child
             except (TypeError, ValueError): pass
             s.ok = True; self._fit_child(s)
+            if on: self._open_push()
             if self.sync and on: self._sync_push()             # 18/11b: đang đồng bộ mà mở thêm máy → máy mới vào nhóm
         elif k == "undocked" and on:                                       # máy không gắn được / tự tách → cửa sổ riêng
             s.undock_at = 0.0; self._lost(s)
@@ -9836,6 +10328,20 @@ class DockPanel:
             s.name = str(m["name"])[:40]
             try: s.name_l.config(text=s.name)
             except Exception: pass
+        elif k == "pid":
+            npid = str(m.get("pid") or "").strip()
+            if npid:
+                s.pid = npid
+                if m.get("name"): s.name = str(m["name"])[:40]
+                else:
+                    r = self._row(npid)
+                    if r and r.get("name"): s.name = str(r["name"])[:40]
+                try: s.name_l.config(text=s.name)
+                except Exception: pass
+                self._open_push()
+                if self.sync: self._sync_push()
+                try: self.app._dock_changed()
+                except Exception: pass
         elif k == "full":
             if m.get("on"): self.set_full(s)
             elif self.full is s: self.set_full(None)

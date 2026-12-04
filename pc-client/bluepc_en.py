@@ -3363,6 +3363,27 @@ TPL.extend([
 ["🏷️ Mã {0}: −{1}", "🏷️ Code {0}: −{1}"],
 ])
 
+# app-3.21 · Dải vuốt chuyển máy ở mép trái (cửa sổ máy pygame)
+EXACT.update({
+"Dải máy": "Phone strip",
+"Dải vuốt chuyển máy": "Swipe switcher strip",
+"Chuyển nhanh máy": "Quick switch",
+"Thả tay để chuyển máy": "Release to switch",
+"Kéo thêm để chuyển máy": "Swipe further to switch",
+"Chuyển máy": "Switch",
+"đang mở": "active",
+"Đã bật dải vuốt chuyển máy (hiện khi có ≥ 2 máy chạy).": "Swipe switcher strip ON (shown with 2+ running phones).",
+"Đã tắt dải vuốt chuyển máy.": "Swipe switcher strip OFF.",
+"ghi thao tác": "macro recording",
+"canh hình cục bộ": "local image watch",
+"chọn vùng canh hình": "picking a watch area",
+"tự động click cục bộ": "local auto-click",
+})
+TPL.extend([
+["Đang mở {0}…", "Opening {0}…"],
+["Chuyển máy sẽ dừng {0}. Vẫn chuyển?", "Switching phones will stop {0}. Switch anyway?"],
+])
+
 
 def _tpl():
     global _T

@@ -615,6 +615,14 @@ final class MacroTool {
         }
     }
 
+    /** Đang ghi / chạy macro / canh hình / chọn vùng CỤC BỘ (không tính macro 24/7 trên máy chủ). */
+    String localBusy() {
+        if ("rec".equals(mode)) return "rec";
+        if (("play".equals(mode) || "img".equals(mode)) && !srvPlay) return mode;
+        if ("pick".equals(mode) || "pickxy".equals(mode)) return "pick";
+        return "";
+    }
+
     void stopAll(boolean silent) {
         h.removeCallbacks(tickRec);
         playRunId++;
