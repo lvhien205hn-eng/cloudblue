@@ -406,39 +406,28 @@ body.pcpad #pc-cur{display:block}
 .mcpt-ov{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:2px solid #ff453a;background:rgba(255,69,58,.24);box-shadow:0 0 10px rgba(255,69,58,.6)}
 .mcpt-ov::after{content:"";position:absolute;left:7px;top:7px;width:4px;height:4px;border-radius:50%;background:#fff}
 
-/* ---------- web-3.21 · DẢI VUỐT CHUYỂN MÁY (mép trái/phải theo mắt nhìn trong cả 3 chế độ thường / rot / rot.ccw) ---------- */
+/* ---------- web-3.21 · DẢI VUỐT CHUYỂN MÁY (mép trái/phải theo mắt khách trong cả 3 chế độ thường / rot / rot.ccw) ---------- */
 body.swr-wide{--swr-w:40px}
-body.swr-on:not(.rot):not(.swr-r){--swr-l:var(--swr-w)}
-body.swr-on:not(.rot).swr-r{--swr-r:var(--swr-w)}
-body.swr-on.rot:not(.ccw):not(.swr-r){--swr-b:var(--swr-w)}
-body.swr-on.rot:not(.ccw).swr-r{--swr-t:var(--swr-w)}
-body.swr-on.rot.ccw:not(.swr-r){--swr-t:var(--swr-w)}
-body.swr-on.rot.ccw.swr-r{--swr-b:var(--swr-w)}
+/* body.rot chỉ xoay cả trang để khách CẦM NGANG điện thoại → theo mắt khách, mép trái vẫn là mép trái DOM (giống hàm rel()) */
+body.swr-on:not(.swr-r){--swr-l:var(--swr-w)}
+body.swr-on.swr-r{--swr-r:var(--swr-w)}
 #swr{position:absolute;left:var(--sal);top:var(--sat);bottom:0;width:var(--swr-w);z-index:25;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
   background:rgba(6,10,28,.92);border-right:1px solid var(--line);touch-action:none;-webkit-user-select:none;user-select:none;cursor:ns-resize}
-body.swr-r:not(.rot) #swr{left:auto;right:var(--sar);border-right:0;border-left:1px solid var(--line)}
+body.swr-r #swr{left:auto;right:var(--sar);border-right:0;border-left:1px solid var(--line)}
 @media (orientation:landscape) and (max-height:560px){
   #swr{bottom:var(--sab)}
-  body.swr-r:not(.rot) #swr{right:0}
+  body.swr-r #swr{right:0}
 }
-/* Xoay 90° CW: DOM (x,y) → màn (W−y, x) ⇒ mép TRÁI màn = mép DƯỚI DOM · mép PHẢI màn = mép TRÊN DOM */
-body.rot:not(.ccw):not(.swr-r) #swr{left:var(--sal);right:0;top:auto;bottom:var(--sab);width:auto;height:var(--swr-w);flex-direction:row;border-right:0;border-top:1px solid var(--line)}
-body.rot:not(.ccw).swr-r #swr{left:var(--sal);right:0;top:var(--sat);bottom:auto;width:auto;height:var(--swr-w);flex-direction:row;border-right:0;border-bottom:1px solid var(--line)}
-/* Xoay −90° CCW: DOM (x,y) → màn (y, H−x) ⇒ mép TRÁI màn = mép TRÊN DOM · mép PHẢI màn = mép DƯỚI DOM */
-body.rot.ccw:not(.swr-r) #swr{left:var(--sal);right:0;top:var(--sat);bottom:auto;width:auto;height:var(--swr-w);flex-direction:row-reverse;border-right:0;border-bottom:1px solid var(--line)}
-body.rot.ccw.swr-r #swr{left:var(--sal);right:0;top:auto;bottom:var(--sab);width:auto;height:var(--swr-w);flex-direction:row-reverse;border-right:0;border-top:1px solid var(--line)}
+body.rot #swr{bottom:var(--sab)}
+body.rot.swr-r #swr{right:0}
 #swr .swr-btn{width:24px;height:24px;border-radius:50%;border:1px solid var(--line2);background:rgba(61,123,255,.24);color:#eef3ff;font-size:13px;font-weight:700;line-height:1;padding:0;display:grid;place-items:center;touch-action:none;flex:none}
 #swr .swr-btn:active{background:var(--blue);border-color:var(--sky)}
 body.swr-wide #swr .swr-btn{width:30px;height:30px;font-size:15px}
 #swr .swr-cnt{font-size:10px;font-weight:700;color:var(--muted);line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.02em;pointer-events:none;white-space:nowrap}
 body.swr-wide #swr .swr-cnt{font-size:11px}
-body.rot:not(.ccw) #swr .swr-btn,body.rot:not(.ccw) #swr .swr-cnt{transform:rotate(-90deg)}
-body.rot.ccw #swr .swr-btn,body.rot.ccw #swr .swr-cnt{transform:rotate(90deg)}
 body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
 .swpill{position:absolute;top:calc(10px + var(--sat));left:50%;transform:translateX(-50%);z-index:28;pointer-events:none;padding:6px 14px;border-radius:999px;
   background:rgba(7,12,34,.92);border:1px solid var(--line2);color:#fff;font-size:13px;font-weight:700;white-space:nowrap;max-width:78%;overflow:hidden;text-overflow:ellipsis;box-shadow:0 6px 20px rgba(0,0,0,.5)}
-body.rot:not(.ccw) .swpill{top:50%;left:calc(24px + var(--sal));transform:translate(-50%,-50%) rotate(-90deg)}
-body.rot.ccw .swpill{top:50%;left:auto;right:24px;transform:translate(50%,-50%) rotate(90deg)}
 .swcard{position:absolute;inset:0;z-index:20;pointer-events:none;display:grid;place-items:center;background:rgba(4,8,22,.56);overflow:hidden}
 .swcard img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.35}
 .swcard .swci{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:5px;padding:14px 20px;border-radius:16px;
@@ -447,8 +436,6 @@ body.rot.ccw .swpill{top:50%;left:auto;right:24px;transform:translate(50%,-50%) 
 .swcard .swcn{display:flex;align-items:center;gap:7px;font-size:16px;font-weight:800;color:#fff}
 .swcard .swcn i{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block;flex:none}
 .swcard .swcs{font-size:12px;color:var(--muted)}
-body.rot:not(.ccw) .swcard .swci{transform:rotate(-90deg)}
-body.rot.ccw .swcard .swci{transform:rotate(90deg)}
 .swrow{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);background:#0b1438;border-radius:12px;padding:11px 12px;color:var(--fg)}
 .swrow:active{background:#16224f}
 .swrow.cur{border-color:var(--sky);background:rgba(61,123,255,.18)}
@@ -1201,6 +1188,7 @@ if (TILE) P.q = "eco";                                                // web-1.8
 
 function openPhone(id, kind, opts) {
   if (!UUID.test(id)) return showList();
+  const prevKind = P.kind;
   P.kind = (kind === "pc" || (!opts && id === PCM)) ? "pc" : "";
   if (!TILE) {
     if (TEST) {                                                         // web-3.21: chế độ test giữ nguyên ?test=1&ids=… nhưng đổi ?id= / ?pc=
@@ -1221,8 +1209,12 @@ function openPhone(id, kind, opts) {
   document.body.classList.remove("realm");
   if ($("m-sub")) $("m-sub").textContent = "";
   if (typeof HOME !== "undefined") { HOME.id = ""; HOME.on = false; }
+  const wor = P.kind === "pc" ? "" : lsGet("cb_wor_" + id);                 // hướng máy đã biết (từ lưới / lần mở trước)
+  const dim0 = P.kind === "pc" ? (prevKind === "pc" && P.vw > 0 && P.vh > 0 ? [P.vw, P.vh] : [1280, 720])
+             : wor === "l" ? [960, 540] : wor === "p" ? [540, 960]
+             : (prevKind !== "pc" && P.vw > 0 && P.vh > 0 ? [P.vw, P.vh] : [540, 960]);
   Object.assign(P, { id, stopped: false, kicked: false, fatal: false, authRetry: false, tries: 0, first: false, name: (opts && opts.name) || "", android: "",
-                     vw: P.kind === "pc" ? 1280 : 540, vh: P.kind === "pc" ? 720 : 960,
+                     vw: dim0[0], vh: dim0[1],
                      ep: null, epId: "", srv: null, real: false, gfxOn: false, weakOn: false,
                      frames: 0, bytes: 0, f0: 0, b0: 0, fps: 0, kbps: 0, rtt: null,
                      swAt: opts && opts.fromSwitch ? Date.now() : 0,
@@ -4456,12 +4448,15 @@ function swrShouldSwitch(dy, dtMs) {
   if (dist >= 56 || (dist >= 24 && vel >= 0.5)) return dy < 0 ? 1 : -1;
   return 0;
 }
-function swrCvTransform(offPx, rot, ccw) {
+function swrCvTransform(offPx) {                                          // #cv nằm trong body (kể cả khi body.rot) → luôn trượt theo trục Y của DOM = trục dọc theo mắt khách
   if (!offPx) return "";
-  const v = Math.round(offPx);
-  if (!rot) return `translateY(${v}px)`;
-  return `translateX(${ccw ? -v : v}px)`;
+  return `translateY(${Math.round(offPx)}px)`;
 }
+function swrDelta(cx, cy, rot, ccw) {                                       // độ dời con trỏ (toạ độ màn) → toạ độ DOM theo mắt khách (khớp rel())
+  if (!rot) return [cx, cy];
+  return ccw ? [-cy, cx] : [cy, -cx];
+}
+function swrViewH() { const st = $("stage"); return (st && st.clientHeight) || (isRot() ? vpSize()[0] : vpSize()[1]); }
 function swrDragOffset(dy, viewH) {
   const lim = Math.max(80, Math.round((viewH || 600) * 0.4));
   const a = Math.abs(dy);
@@ -4650,27 +4645,31 @@ function swGo(id, dir) {
   }
   const target = list[idx];
   SWR.busy = true; SWR.lastGo = now;
-  if (P.id && P.first) swrSnapTake(P.id);
+  if (P.id && P.first) {
+    swrSnapTake(P.id);
+    if (P.kind !== "pc" && P.vw > 0 && P.vh > 0) lsSet("cb_wor_" + P.id, P.vw > P.vh * 1.1 ? "l" : "p");
+  }
   if (typeof MC !== "undefined" && MC.detachForSwitch) MC.detachForSwitch();
   for (const sid of ["menu", "dlg", "rootdlg", "pxdlg", "storedlg", "mcdlg", "sw-sheet"]) { const se = $(sid); if (se) se.hidden = true; }
   swrPillShow(`${target.name} · ${idx + 1}/${list.length}`);
   const d = dir < 0 ? -1 : 1;
-  const outDist = Math.max(240, Math.round(vpSize()[1] * 0.9));
+  const outDist = Math.max(240, Math.round(swrViewH() * 0.9));
   cv.style.transition = "transform .18s ease-out";
-  cv.style.transform = swrCvTransform(-d * outDist, isRot(), LCCW);
+  cv.style.transform = swrCvTransform(-d * outDist);
   setTimeout(() => {
-    swrCardHide();
-    swrResetCv(false);
-    stopPlay();
-    try { ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height); } catch {}
-    openPhone(id, target.kind, { fromSwitch: true, name: target.name });
-    const snap = swrSnapGet(id), bg = $("ovl-bg");
-    if (bg) {
-      if (snap) { bg.src = snap; bg.hidden = false; }
-      else { bg.hidden = true; bg.removeAttribute("src"); }
-    }
-    if (typeof window.cbMacroReattach === "function") window.cbMacroReattach();
-    SWR.busy = false;
+    try {
+      swrCardHide();
+      swrResetCv(false);
+      stopPlay();
+      try { ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height); } catch {}
+      openPhone(id, target.kind, { fromSwitch: true, name: target.name });
+      const snap = swrSnapGet(id), bg = $("ovl-bg");
+      if (bg) {
+        if (snap) { bg.src = snap; bg.hidden = false; }
+        else { bg.hidden = true; bg.removeAttribute("src"); }
+      }
+      if (typeof window.cbMacroReattach === "function") window.cbMacroReattach();
+    } finally { SWR.busy = false; }                                         // lỗi giữa chừng cũng không khoá dải vĩnh viễn
   }, 180);
   return true;
 }
@@ -4694,7 +4693,7 @@ function swGo(id, dir) {
   swr.addEventListener("pointermove", e => {
     const d = SWR.drag; if (!d || e.pointerId !== d.pid) return;
     e.preventDefault(); e.stopPropagation();
-    const dy = e.clientY - d.y0, dx = e.clientX - d.x0;
+    const [dx, dy] = swrDelta(e.clientX - d.x0, e.clientY - d.y0, isRot(), LCCW);
     d.dy = dy;
     if (!d.moved && Math.hypot(dx, dy) >= 8) d.moved = true;
     if (!d.moved) return;
@@ -4702,8 +4701,8 @@ function swGo(id, dir) {
     const curIdx = list.findIndex(x => x.id === P.id);
     const dir = dy < 0 ? 1 : -1;
     const nextIdx = swrWrapIdx(curIdx >= 0 ? curIdx : 0, dir, list.length);
-    const off = swrDragOffset(dy, vpSize()[1]);
-    if (typeof PCIN === "undefined" || PCIN.s <= 1.001) cv.style.transform = swrCvTransform(off, isRot(), LCCW);
+    const off = swrDragOffset(dy, swrViewH());
+    if (typeof PCIN === "undefined" || PCIN.s <= 1.001) cv.style.transform = swrCvTransform(off);
     swrCardShow(list[nextIdx], nextIdx, list.length, dir, Math.abs(dy) / 80, Math.abs(dy) >= 56);
   }, { passive: false });
   const endDrag = e => {
