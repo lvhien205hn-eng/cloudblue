@@ -14,6 +14,7 @@ public class ScreenCapture extends SurfaceCapture implements Device.RotationList
     private final Device device;
     private IBinder display;
     private VirtualDisplay virtualDisplay;
+    private boolean cbSecure; // CloudBlue: display do CbSec tạo (Android 14+: token DisplayControl — huỷ bằng DisplayControl)
 
     public ScreenCapture(Device device) {
         this.device = device;
@@ -36,12 +37,23 @@ public class ScreenCapture extends SurfaceCapture implements Device.RotationList
         int layerStack = device.getLayerStack();
 
         if (display != null) {
-            SurfaceControl.destroyDisplay(display);
+            destroyDisplay(display, cbSecure);
             display = null;
         }
         if (virtualDisplay != null) {
             virtualDisplay.release();
             virtualDisplay = null;
+        }
+
+        // CloudBlue (cbsec): Android 11+ chạy bằng uid system → màn ảo BẢO MẬT, app FLAG_SECURE không còn đen (xem CbSec.java).
+        // Không được → null → y như scrcpy gốc bên dưới.
+        cbSecure = false;
+        if (CbSec.privileged()) {
+            display = CbSec.open("scrcpy", surface, videoRotation, contentRect, unlockedVideoRect, layerStack);
+            if (display != null) {
+                cbSecure = true;
+                return;
+            }
         }
 
         try {
@@ -67,7 +79,7 @@ public class ScreenCapture extends SurfaceCapture implements Device.RotationList
         device.setRotationListener(null);
         device.setFoldListener(null);
         if (display != null) {
-            SurfaceControl.destroyDisplay(display);
+            destroyDisplay(display, cbSecure);
         }
     }
 
@@ -97,14 +109,15 @@ public class ScreenCapture extends SurfaceCapture implements Device.RotationList
         // On Android 12 preview, SDK_INT is still R (not S), but CODENAME is "S".
         boolean secure = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || (Build.VERSION.SDK_INT == Build.VERSION_CODES.R && !"S".equals(
                 Build.VERSION.CODENAME));
-        // CloudBlue (cbsec): Android 11–13 chạy bằng uid system → màn ảo BẢO MẬT, app FLAG_SECURE không còn đen (xem CbSec.java)
-        if (!secure && CbSec.privileged()) {
-            IBinder d = CbSec.createSecure("scrcpy");
-            if (d != null) {
-                return d;
-            }
-        }
         return SurfaceControl.createDisplay("scrcpy", secure);
+    }
+
+    private static void destroyDisplay(IBinder display, boolean cbSecure) {
+        if (cbSecure) {
+            CbSec.destroy(display);
+        } else {
+            SurfaceControl.destroyDisplay(display);
+        }
     }
 
     private static void setDisplaySurface(IBinder display, Surface surface, int orientation, Rect deviceRect, Rect displayRect, int layerStack) {
