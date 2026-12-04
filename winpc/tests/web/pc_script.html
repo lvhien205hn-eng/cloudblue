@@ -66,7 +66,8 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
     BAD_STATUS: "Trạng thái không hợp lệ.", BAD_AGENT: "Bản kê agent không hợp lệ.", BAD_CMD: "Lệnh không hợp lệ.", BAD_ARGS: "Tham số lệnh không hợp lệ.",
     BAD_PATCH: "Dữ liệu gửi lên không hợp lệ.", BAD_POLL: "Chu kỳ báo sống phải từ 10 đến 600 giây.", BAD_HOURS: "Số giờ gia hạn không hợp lệ (mỗi lần tối đa 366 ngày).",
     BAD_UNTIL: "Thời điểm hết hạn không hợp lệ (phải ở tương lai, xa nhất 2 năm).", BAD_WARN: "Số phút cảnh báo không hợp lệ.",
-    NO_USER: "Không thấy tài khoản này — gõ đúng tên đăng nhập hoặc email của khách.", MANY_USERS: "Có nhiều tài khoản trùng tên này — gõ email của khách." };
+    NO_USER: "Không thấy tài khoản này — gõ đúng tên đăng nhập hoặc email của khách.", MANY_USERS: "Có nhiều tài khoản trùng tên này — gõ email của khách.",
+    OFFLINE: "Máy đang offline — lệnh không tới được máy. Bật nguồn máy tại chỗ rồi thử lại." };
   // v42: null = chưa biết (thử đọc cột mới) · true = đã chạy cloud-pc-v42.sql · false = chưa chạy (đọc kiểu cũ, không thử lại cho tới khi bấm Tải lại / mở lại thẻ)
   const P = window.PCA = { list: [], orders: [], set: null, miss: false, loaded: false, cur: null, busy: false, again: false, wait: null, loads: 0, v42: null, v44: null, kickAt: 0 };
   // info / result do MÁY CHO THUÊ gửi lên (khách có quyền admin trên máy đó) → coi là dữ liệu lạ: ép kiểu, cắt ngắn, luôn esc() khi in
@@ -330,8 +331,16 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
   function orderCell(m) {
     const op = openOf(m.id)[0], last = lastOf(m.id);
     if (op) {
-      const t = op.state === "queued" ? "chờ máy nhận lệnh" : "máy đang làm", kind = "cmd-" + (["reinstall", "reboot", "update", "shutdown"].includes(op.cmd) ? op.cmd : "x");
-      return `<span class="pill wt">⏳ ${esc(cmdName(op))}</span><div class="hint">${t}</div>`        // 21/11f · thanh tiến độ có đếm giờ (pc_shop.html tự chạy mỗi giây)
+      if (op.state === "queued") {
+        const ct = op.created_at ? new Date(op.created_at).getTime() : NaN;
+        const waited = isNaN(ct) ? "" : " · đã chờ " + spanTxt(Date.now() - ct);
+        const h = online(m) ? "đang gửi tới máy…"
+          : "⏸ máy đang offline" + (m.last_seen ? " (" + ago(m.last_seen) + ")" : "") + " — lệnh CHƯA tới máy. Bật nguồn máy tại chỗ thì máy mới nhận lệnh.";
+        return `<span class="pill wt">⏳ ${esc(cmdName(op))}</span><div class="hint" style="white-space:normal;max-width:240px">${esc(h + waited)}</div>`
+          + `<button class="btn ghost sm" type="button" data-pca="cancel" data-o="${+op.id}" style="margin-top:6px">Huỷ lệnh</button>`;
+      }
+      const kind = "cmd-" + (["reinstall", "reboot", "update", "shutdown"].includes(op.cmd) ? op.cmd : "x");
+      return `<span class="pill wt">⏳ ${esc(cmdName(op))}</span><div class="hint">máy đang làm</div>`        // 21/11f · thanh tiến độ có đếm giờ (pc_shop.html tự chạy mỗi giây)
         + `<div class="pcs-prog" data-pk="${kind}" data-t0="${esc(S(op.sent_at || op.created_at, 40))}" data-os="${esc(S(O(op.args).os, 12))}" style="margin-top:5px;min-width:170px"><div class="pp-bar"><i></i></div><div class="pp-t"></div></div>`
         + `<button class="btn ghost sm" type="button" data-pca="cancel" data-o="${+op.id}" style="margin-top:6px">Huỷ lệnh</button>`;
     }
@@ -399,13 +408,16 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
     if (a === "reboot" || a === "shutdown") return power(m, a, b);
   };
 
-  // ---- Khởi động lại / Tắt máy: nút ở từng dòng + trong hộp Sửa. Hỏi lại rõ ràng (máy đang có khách / đang offline) rồi gửi lệnh cho agent.
+  // ---- Khởi động lại / Tắt máy: nút ở từng dòng + trong hộp Sửa. Máy đang offline thì chặn ngay; online thì hỏi lại rõ ràng rồi gửi lệnh cho agent.
   async function power(m, a, b) {
+    if (!online(m)) {
+      alert(`Máy ${m.name} đang offline — lệnh Tắt máy / Khởi động lại không tới được máy (lệnh cũ để chờ sẽ chạy nhầm lúc máy bật lại). Bật nguồn máy tại chỗ.`);
+      return false;
+    }
     const rent = m.status === "rented" && (untilOf(m) || 0) > Date.now();
     const q = `${a === "reboot" ? "KHỞI ĐỘNG LẠI" : "TẮT"} máy "${m.name}"?`
       + (a === "shutdown" ? "\n\nMáy tắt rồi thì phải có người bấm nút nguồn mới bật lại được." : "")
-      + (rent ? (a === "reboot" ? "\n\nMáy đang có khách thuê — khách bị ngắt khoảng 1–2 phút rồi dùng tiếp." : "\n\nMáy đang có khách thuê — khách KHÔNG dùng được cho tới khi máy được bật lại.") : "")
-      + (online(m) ? "" : "\n\nMáy đang offline — lệnh sẽ chạy khi máy online lại.");
+      + (rent ? (a === "reboot" ? "\n\nMáy đang có khách thuê — khách bị ngắt khoảng 1–2 phút rồi dùng tiếp." : "\n\nMáy đang có khách thuê — khách KHÔNG dùng được cho tới khi máy được bật lại.") : "");
     if (!confirm(q)) return false;
     return !!(await call("pc_admin_order", { p_id: m.id, p_cmd: a, p_args: {} }, `Đã gửi lệnh ${a === "reboot" ? "khởi động lại" : "tắt"} máy ${m.name}.`, b));
   }
