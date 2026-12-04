@@ -1,0 +1,86 @@
+# 04/12 · MÀN ĐEN Ở APP CHẶN CHỤP MÀN (FLAG_SECURE) — máy chủ lấy hình THẲNG từ Android (scrcpy-server 2.4: mọi máy MuMu trên Windows 10
+#   bản cũ không quay được cửa sổ) → scrcpy tạo màn ảo KHÔNG bảo mật từ Android 11 → app ngân hàng / ví / nhiều game, app chat… hiện ĐEN.
+#   Job này: dựng scrcpy-server 2.4 + bản vá cbsec (.github/sec-check/scrcpy — màn ảo BẢO MẬT khi chạy bằng uid system), dựng app thử
+#   (màn đỏ + FLAG_SECURE), chạy trên máy ảo Android 12 (như MuMu 12) và 15 (như MuMu 15): so cách cũ / cách sửa. Chỉ đo — không đụng máy chủ.
+name: Check secure-window capture
+
+on:
+  push:
+    branches: ["manden-*"]
+    paths:
+      - ".github/sec-check/**"
+      - ".github/workflows/sec-check.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: sec-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [31, 35]     # 31 = Android 12 (MuMu 12) · 35 = Android 15 (MuMu 15)
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dựng scrcpy-server 2.4 + bản vá cbsec
+        run: |
+          set -e
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ ! -f "$SDK/platforms/android-34/android.jar" ] || [ ! -x "$SDK/build-tools/34.0.0/d8" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          fi
+          git clone -q --depth 1 --branch v2.4 https://github.com/Genymobile/scrcpy /tmp/scrcpy
+          J=/tmp/scrcpy/server/src/main/java/com/genymobile/scrcpy
+          cp .github/sec-check/scrcpy/ScreenCapture.java .github/sec-check/scrcpy/CbSec.java "$J/"
+          cp .github/sec-check/scrcpy/SurfaceControl.java "$J/wrappers/"
+          (cd /tmp/scrcpy/server && ANDROID_HOME="$SDK" BUILD_DIR=/tmp/scb bash ./build_without_gradle.sh > /tmp/scb.log 2>&1) || { tail -40 /tmp/scb.log; exit 1; }
+          cp /tmp/scb/scrcpy-server "$GITHUB_WORKSPACE/scrcpy-server-cbsec"
+          curl -sSL -o stock.jar https://github.com/Genymobile/scrcpy/releases/download/v2.4/scrcpy-server-v2.4
+          ls -l scrcpy-server-cbsec stock.jar && md5sum scrcpy-server-cbsec stock.jar
+          unzip -l scrcpy-server-cbsec | tail -3
+      - name: Dựng app thử (màn đỏ + FLAG_SECURE)
+        run: |
+          set -e
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"; BT="$SDK/build-tools/34.0.0"; PLAT="$SDK/platforms/android-34/android.jar"
+          A=.github/sec-check/app; T=/tmp/st; rm -rf $T && mkdir -p $T/cls $T/dex
+          "$BT/aapt2" link -o $T/base.apk --manifest $A/AndroidManifest.xml -I "$PLAT"
+          javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -nowarn -bootclasspath "$PLAT" -d $T/cls $A/Main.java
+          "$BT/d8" --release --min-api 21 --lib "$PLAT" --output $T/dex $(find $T/cls -name '*.class')
+          cp $T/base.apk $T/u.apk && (cd $T/dex && zip -q $T/u.apk classes.dex)
+          "$BT/zipalign" -f 4 $T/u.apk $T/a.apk
+          keytool -genkeypair -keystore $T/k.jks -storepass android -keypass android -alias k -keyalg RSA -keysize 2048 -validity 1000 -dname CN=t > /dev/null 2>&1
+          "$BT/apksigner" sign --ks $T/k.jks --ks-pass pass:android --key-pass pass:android --out sectest.apk $T/a.apk
+          ls -l sectest.apk
+      - name: ffmpeg (giải mã khung thử)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null && ffmpeg -version | head -1
+      - name: Bật KVM cho máy ảo Android
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android API ${{ matrix.api }} — app chặn chụp màn có hiện không
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          cores: 4
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: python3 .github/sec-check/test_secure.py ${{ matrix.api }} stock.jar scrcpy-server-cbsec sectest.apk windows/cpsu-su-x86_64
+      - name: Giữ kết quả + file dựng
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sec-${{ matrix.api }}
+          path: |
+            sec-*.json
+            sec-ok-*.txt
+            scrcpy-server-cbsec
+            sectest.apk
+          if-no-files-found: ignore

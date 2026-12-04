@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App thử của CI sec-check: 1 màn ĐỎ có FLAG_SECURE (như app ngân hàng / ví chặn chụp màn). Chỉ dùng trong máy ảo CI. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.cloudblue.sectest" android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
+    <application android:label="SecTest" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <activity android:name=".Main" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
