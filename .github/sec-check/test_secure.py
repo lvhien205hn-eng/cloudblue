@@ -161,8 +161,12 @@ def main():
     print(f"[{API}] {r['case']}: {r['color']} {r['rgb']} · {r['bytes']} byte")
     sh("settings delete secure disable_secure_windows")
     with open(f"sec-{API}.json", "w", encoding="utf-8") as f: json.dump(out, f, ensure_ascii=False, indent=1)
+    # Cách sửa: Android 11–13 → cbsec chạy bằng uid 1000 · Android 14+ → disable_secure_windows (cbsec chạy như bản gốc, không được sập)
     fix = [c for c in out["cases"] if c["wrap"] == "sys"]
-    if fix and all(c["color"] == "ĐỎ" for c in fix):
+    dsw = [c for c in out["cases"] if "disable_secure_windows" in c["case"]]
+    ok = (all(c["color"] == "ĐỎ" for c in fix) if int(API) < 34 else
+          (dsw and dsw[0]["color"] == "ĐỎ" and all(c["bytes"] > 0 and c["alive"] for c in fix)))
+    if fix and ok:
         with open(f"sec-ok-{API}.txt", "w") as f: f.write("ok\n")
     summ = os.environ.get("GITHUB_STEP_SUMMARY")
     if summ:

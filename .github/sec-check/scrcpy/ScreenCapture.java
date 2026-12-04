@@ -97,7 +97,7 @@ public class ScreenCapture extends SurfaceCapture implements Device.RotationList
         // On Android 12 preview, SDK_INT is still R (not S), but CODENAME is "S".
         boolean secure = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || (Build.VERSION.SDK_INT == Build.VERSION_CODES.R && !"S".equals(
                 Build.VERSION.CODENAME));
-        // CloudBlue (cbsec): chạy bằng uid system / graphics (Android 15: cả root) → màn ảo BẢO MẬT, app FLAG_SECURE không còn đen
+        // CloudBlue (cbsec): Android 11–13 chạy bằng uid system → màn ảo BẢO MẬT, app FLAG_SECURE không còn đen (xem CbSec.java)
         if (!secure && CbSec.privileged()) {
             IBinder d = CbSec.createSecure("scrcpy");
             if (d != null) {
