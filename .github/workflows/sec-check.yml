@@ -10,6 +10,8 @@ on:
     paths:
       - ".github/sec-check/**"
       - ".github/workflows/sec-check.yml"
+      - "windows/scrcpy-server-cbsec"
+      - "windows/bluestream.py"
   workflow_dispatch:
 
 concurrency:
@@ -17,13 +19,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  logic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Logic máy chủ (bluestream) — chọn cách theo Android, lệnh chạy, quay về cách cũ khi lỗi
+        run: python3 .github/sec-check/test_seclogic.py
+
   emu:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        api: [31, 35]     # 31 = Android 12 (MuMu 12) · 35 = Android 15 (MuMu 15)
+        api: [31, 32, 35] # 31 / 32 = Android 12 (MuMu 12 báo 31 hoặc 32 tuỳ bản) · 35 = Android 15 (MuMu 15)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4       # d8 (build-tools 34) vỡ với JDK mới của máy CI → Java 17
@@ -47,6 +56,18 @@ jobs:
           curl -sSL -o stock.jar https://github.com/Genymobile/scrcpy/releases/download/v2.4/scrcpy-server-v2.4
           ls -l scrcpy-server-cbsec stock.jar && md5sum scrcpy-server-cbsec stock.jar
           unzip -l scrcpy-server-cbsec | tail -3
+      - name: Chọn bản thử — file ĐANG PHÁT HÀNH (windows/scrcpy-server-cbsec, md5 ghim trong bluestream) nếu có, không thì bản vừa dựng
+        run: |
+          if [ -f windows/scrcpy-server-cbsec ]; then cp windows/scrcpy-server-cbsec cbsec-test.jar; echo "thử file phát hành"; else cp scrcpy-server-cbsec cbsec-test.jar; fi
+          md5sum cbsec-test.jar scrcpy-server-cbsec | tee -a "$GITHUB_STEP_SUMMARY"
+          pin=$(grep -o 'SEC_FILE = ("scrcpy-server-cbsec", "[0-9a-f]*")' windows/bluestream.py | grep -o '[0-9a-f]\{32\}' || true)
+          echo "md5 ghim trong bluestream: ${pin:-chưa có}" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -f windows/scrcpy-server-cbsec ] && [ "$pin" != "$(md5sum < windows/scrcpy-server-cbsec | cut -d' ' -f1)" ]; then echo "md5 ghim KHÔNG khớp file phát hành"; exit 1; fi
+          # mã giống hệt bản dựng từ nguồn trong .github/sec-check (so classes.dex, zip có thể khác dấu giờ)
+          if [ -f windows/scrcpy-server-cbsec ]; then
+            a=$(unzip -p windows/scrcpy-server-cbsec classes.dex | md5sum | cut -d' ' -f1); b=$(unzip -p scrcpy-server-cbsec classes.dex | md5sum | cut -d' ' -f1)
+            echo "classes.dex phát hành $a · dựng lại $b" | tee -a "$GITHUB_STEP_SUMMARY"; [ "$a" = "$b" ] || { echo "file phát hành KHÁC mã nguồn"; exit 1; }
+          fi
       - name: Dựng app thử (màn đỏ + FLAG_SECURE)
         run: |
           set -e
@@ -77,7 +98,7 @@ jobs:
           disk-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
-          script: python3 .github/sec-check/test_secure.py ${{ matrix.api }} stock.jar scrcpy-server-cbsec sectest.apk windows/cpsu-su-x86_64
+          script: python3 .github/sec-check/test_secure.py ${{ matrix.api }} stock.jar cbsec-test.jar sectest.apk windows/cpsu-su-x86_64
       - name: Giữ kết quả + file dựng
         if: always()
         uses: actions/upload-artifact@v4

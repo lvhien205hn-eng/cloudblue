@@ -23,6 +23,7 @@ on:
       - "windows/panel.py"
       - "windows/bluestream.py"
       - ".github/win-check/**"
+      - ".github/sec-check/test_seclogic.py"
       - ".github/workflows/win-check.yml"
   workflow_dispatch:
 
@@ -70,6 +71,8 @@ jobs:
         run: python3 .github/win-check/test_0312m.py
       - name: 03/12n — nhắc máy PC cho thuê đổi về đường mạng nhà (pcrelay)
         run: python3 .github/win-check/test_0312n.py
+      - name: 04/12a — app chặn chụp màn không còn đen (logic bluestream, .github/sec-check/test_seclogic.py)
+        run: python3 .github/sec-check/test_seclogic.py
 
   emu:
     needs: sim
