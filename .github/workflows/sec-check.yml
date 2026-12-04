@@ -41,6 +41,7 @@ jobs:
           J=/tmp/scrcpy/server/src/main/java/com/genymobile/scrcpy
           cp .github/sec-check/scrcpy/ScreenCapture.java .github/sec-check/scrcpy/CbSec.java "$J/"
           cp .github/sec-check/scrcpy/SurfaceControl.java "$J/wrappers/"
+          sed -i 's#"$BUILD_TOOLS_DIR/aidl" -o#"$BUILD_TOOLS_DIR/aidl" -I. -o#' /tmp/scrcpy/server/build_without_gradle.sh   # aidl mới đòi đường dẫn import
           BTV=$(ls "$SDK/build-tools" | sort -V | tail -1); echo "build-tools: $BTV · java: $(java -version 2>&1 | head -1)"
           (cd /tmp/scrcpy/server && ANDROID_HOME="$SDK" ANDROID_BUILD_TOOLS="$BTV" BUILD_DIR=/tmp/scb bash ./build_without_gradle.sh > /tmp/scb.log 2>&1) || { grep -v "^\s*at " /tmp/scb.log | tail -40; exit 1; }
           cp /tmp/scb/scrcpy-server "$GITHUB_WORKSPACE/scrcpy-server-cbsec"
