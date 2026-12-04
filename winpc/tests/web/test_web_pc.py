@@ -182,7 +182,7 @@ def tour(site, tabs):
 def main():
     base, new = read(BASE_HTML), read(NEW_HTML)
     with sync_playwright() as pw:
-        br = pw.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True, args=["--no-sandbox", "--disable-gpu"])
+        br = pw.chromium.launch(executable_path=os.environ.get("CHROME") or ("/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") else None), headless=True, args=["--no-sandbox", "--disable-gpu"])
         TABS0 = ["stats", "ord", "prod", "cust", "tx", "sec", "cloud", "vps", "biz", "promo", "site"]       # trang gốc (trước 24/11)
         TABS = ["stats", "ord", "prod", "cust", "tx", "sec", "cloud", "vm", "promo", "site"]              # 24/11: bỏ Máy VPS + Dàn máy nội bộ, thêm 🧩 VPS ảo hoá
 

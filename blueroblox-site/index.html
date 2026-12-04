@@ -15314,7 +15314,8 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
     BAD_STATUS: "Trạng thái không hợp lệ.", BAD_AGENT: "Bản kê agent không hợp lệ.", BAD_CMD: "Lệnh không hợp lệ.", BAD_ARGS: "Tham số lệnh không hợp lệ.",
     BAD_PATCH: "Dữ liệu gửi lên không hợp lệ.", BAD_POLL: "Chu kỳ báo sống phải từ 10 đến 600 giây.", BAD_HOURS: "Số giờ gia hạn không hợp lệ (mỗi lần tối đa 366 ngày).",
     BAD_UNTIL: "Thời điểm hết hạn không hợp lệ (phải ở tương lai, xa nhất 2 năm).", BAD_WARN: "Số phút cảnh báo không hợp lệ.",
-    NO_USER: "Không thấy tài khoản này — gõ đúng tên đăng nhập hoặc email của khách.", MANY_USERS: "Có nhiều tài khoản trùng tên này — gõ email của khách." };
+    NO_USER: "Không thấy tài khoản này — gõ đúng tên đăng nhập hoặc email của khách.", MANY_USERS: "Có nhiều tài khoản trùng tên này — gõ email của khách.",
+    OFFLINE: "Máy đang offline — lệnh không tới được máy. Bật nguồn máy tại chỗ rồi thử lại." };
   // v42: null = chưa biết (thử đọc cột mới) · true = đã chạy cloud-pc-v42.sql · false = chưa chạy (đọc kiểu cũ, không thử lại cho tới khi bấm Tải lại / mở lại thẻ)
   const P = window.PCA = { list: [], orders: [], set: null, miss: false, loaded: false, cur: null, busy: false, again: false, wait: null, loads: 0, v42: null, v44: null, kickAt: 0 };
   // info / result do MÁY CHO THUÊ gửi lên (khách có quyền admin trên máy đó) → coi là dữ liệu lạ: ép kiểu, cắt ngắn, luôn esc() khi in
@@ -15625,8 +15626,16 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
   function orderCell(m) {
     const op = openOf(m.id)[0], last = lastOf(m.id);
     if (op) {
-      const t = op.state === "queued" ? "chờ máy nhận lệnh" : "máy đang làm", kind = "cmd-" + (["reinstall", "reboot", "update", "shutdown"].includes(op.cmd) ? op.cmd : "x");
-      return `<span class="pill wt">⏳ ${esc(cmdName(op))}</span><div class="hint">${t}</div>`        // 21/11f · thanh tiến độ có đếm giờ (pc_shop.html tự chạy mỗi giây)
+      if (op.state === "queued") {
+        const ct = op.created_at ? new Date(op.created_at).getTime() : NaN;
+        const waited = isNaN(ct) ? "" : " · đã chờ " + spanTxt(Date.now() - ct);
+        const h = online(m) ? "đang gửi tới máy…"
+          : "⏸ máy đang offline" + (m.last_seen ? " (" + ago(m.last_seen) + ")" : "") + " — lệnh CHƯA tới máy. Bật nguồn máy tại chỗ thì máy mới nhận lệnh.";
+        return `<span class="pill wt">⏳ ${esc(cmdName(op))}</span><div class="hint" style="white-space:normal;max-width:240px">${esc(h + waited)}</div>`
+          + `<button class="btn ghost sm" type="button" data-pca="cancel" data-o="${+op.id}" style="margin-top:6px">Huỷ lệnh</button>`;
+      }
+      const kind = "cmd-" + (["reinstall", "reboot", "update", "shutdown"].includes(op.cmd) ? op.cmd : "x");
+      return `<span class="pill wt">⏳ ${esc(cmdName(op))}</span><div class="hint">máy đang làm</div>`        // 21/11f · thanh tiến độ có đếm giờ (pc_shop.html tự chạy mỗi giây)
         + `<div class="pcs-prog" data-pk="${kind}" data-t0="${esc(S(op.sent_at || op.created_at, 40))}" data-os="${esc(S(O(op.args).os, 12))}" style="margin-top:5px;min-width:170px"><div class="pp-bar"><i></i></div><div class="pp-t"></div></div>`
         + `<button class="btn ghost sm" type="button" data-pca="cancel" data-o="${+op.id}" style="margin-top:6px">Huỷ lệnh</button>`;
     }
@@ -15697,13 +15706,16 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
     if (a === "reboot" || a === "shutdown") return power(m, a, b);
   };
 
-  // ---- Khởi động lại / Tắt máy: nút ở từng dòng + trong hộp Sửa. Hỏi lại rõ ràng (máy đang có khách / đang offline) rồi gửi lệnh cho agent.
+  // ---- Khởi động lại / Tắt máy: nút ở từng dòng + trong hộp Sửa. Máy đang offline thì chặn ngay; online thì hỏi lại rõ ràng rồi gửi lệnh cho agent.
   async function power(m, a, b) {
+    if (!online(m)) {
+      alert(`Máy ${m.name} đang offline — lệnh Tắt máy / Khởi động lại không tới được máy (lệnh cũ để chờ sẽ chạy nhầm lúc máy bật lại). Bật nguồn máy tại chỗ.`);
+      return false;
+    }
     const rent = m.status === "rented" && (untilOf(m) || 0) > Date.now();
     const q = `${a === "reboot" ? "KHỞI ĐỘNG LẠI" : "TẮT"} máy "${m.name}"?`
       + (a === "shutdown" ? "\n\nMáy tắt rồi thì phải có người bấm nút nguồn mới bật lại được." : "")
-      + (rent ? (a === "reboot" ? "\n\nMáy đang có khách thuê — khách bị ngắt khoảng 1–2 phút rồi dùng tiếp." : "\n\nMáy đang có khách thuê — khách KHÔNG dùng được cho tới khi máy được bật lại.") : "")
-      + (online(m) ? "" : "\n\nMáy đang offline — lệnh sẽ chạy khi máy online lại.");
+      + (rent ? (a === "reboot" ? "\n\nMáy đang có khách thuê — khách bị ngắt khoảng 1–2 phút rồi dùng tiếp." : "\n\nMáy đang có khách thuê — khách KHÔNG dùng được cho tới khi máy được bật lại.") : "");
     if (!confirm(q)) return false;
     return !!(await call("pc_admin_order", { p_id: m.id, p_cmd: a, p_args: {} }, `Đã gửi lệnh ${a === "reboot" ? "khởi động lại" : "tắt"} máy ${m.name}.`, b));
   }
@@ -16450,7 +16462,9 @@ header.top nav a#nav-vm{cursor:pointer}
   function repMsg(it) {
     const pc = O(it.pc), st = stateOf(it), job = O(pc.job), lj = O(pc.last_job), u = me() || {};
     const what = st[0] === "warn" ? L("Cài lại hệ điều hành bị LỖI", "OS reinstall FAILED") + (S(lj.msg, 120) ? ": " + S(lj.msg, 120) : "")
-      : st[0] === "inst" ? L(`Cài lại Windows ${S(job.os, 12).toUpperCase()} — đã chạy ${mmss((Date.now() - (T(job.at) || Date.now())) / 1000)} chưa xong`, `Reinstall ${S(job.os, 12).toUpperCase()} still running`)
+      : st[0] === "inst" ? (job.state === "queued" && pc.online === false
+        ? L(`Máy đang tắt — lệnh cài lại chưa tới máy (đã chờ ${mmss((Date.now() - (T(job.at) || Date.now())) / 1000)})`, `Machine is off — reinstall command not received yet (waited ${mmss((Date.now() - (T(job.at) || Date.now())) / 1000)})`)
+        : L(`Cài lại Windows ${S(job.os, 12).toUpperCase()} — đã chạy ${mmss((Date.now() - (T(job.sent || job.at) || Date.now())) / 1000)} chưa xong`, `Reinstall ${S(job.os, 12).toUpperCase()} still running`))
       : st[0] === "wait" ? L(`Chờ giao máy — đã chờ ${mmss((Date.now() - (T(it.created_at) || Date.now())) / 1000)}`, "Still waiting for a machine")
       : String(st[1]).replace(/^[^\p{L}\p{N}]+/u, "");
     return LANG === "en"
@@ -16528,6 +16542,7 @@ header.top nav a#nav-vm{cursor:pointer}
     if (it.state === "cancelled") return ["end", "✕ " + L("Đã huỷ", "Cancelled"), L("Đơn đã huỷ. Tiền hoàn (nếu có) đã cộng vào số dư.", "Order cancelled. Any refund went to your balance.")];
     if (it.state === "ended") return ["end", "■ " + L("Đã kết thúc", "Ended"), it.end_why === "expired" ? L("Hết hạn không gia hạn — máy đã được thu hồi và xoá sạch. Muốn dùng tiếp: thuê máy mới ở mục VPS GPU.", "Expired without renewal — the machine was reclaimed and wiped. Rent a new one to continue.") : ""];
     if (job.state) { const jn = osName(S(job.os, 20)), jl = isLin(job.os);
+      if (job.state === "queued" && pc.online === false) return ["inst", "⏸ " + L("Chờ bật máy để cài lại", "Waiting to power on"), ""];
       return ["inst", "⚙️ " + L("Đang cài ", "Installing ") + (jl ? "Linux CachyOS" : "Windows"), job.state === "sent" ? L(`Máy đang cài ${jn} (${instTime(job.os)}). Xong là vào được.`, `Installing ${jn} (${instTime(job.os)}).`)
         : L(`Máy sắp khởi động lại để cài ${jn}…`, `The machine will restart to install ${jn}…`)]; }
     const gu = T(it.grace_until);                                  // v44: hết hạn nhưng máy còn giữ cho khách tới lúc này (gia hạn là tự mở lại)
@@ -16545,7 +16560,7 @@ header.top nav a#nav-vm{cursor:pointer}
     const pc = O(it.pc), st = stateOf(it), ms = left(it.until), max = +O(PC.mine).reinstall_max || 2;
     const soon = st[0] === "run" && ms !== null && ms < 864e5;
     const mt = pcMaint(), canPow = (st[0] === "run" || st[0] === "warn") && !mt, canCtl = canPow || (st[0] === "boot" && !mt);   // đang khởi động lại: vẫn mở được (máy lên là vào)
-    const pw = st[0] === "boot" || st[0] === "down" || st[0] === "offd";
+    const pw = st[0] === "boot" || st[0] === "down" || st[0] === "offd", job = O(pc.job), instQ = st[0] === "inst" && job.state === "queued", instOff = instQ && pc.online === false;
     const gpu = isLin(pc.os) ? "" : A(pc.gpus).map(g => S(g, 40)).filter(Boolean)[0] || "";
     const spec = [S(it.os_name, 40), gpu, pc.ram_gb ? Math.round(+pc.ram_gb) + "GB RAM" : ""].filter(Boolean).join(" · ");
     const acts = it.rental === null && !it.pc ? "" : [
@@ -16557,13 +16572,16 @@ header.top nav a#nav-vm{cursor:pointer}
       O(PC.mine).power && it.state === "active" && pc.id ? `<button class="btn ghost sm" type="button" data-pcspow="${esc(S(pc.id, 40))}"${canPow ? "" : " disabled"} title="${esc(L("Khởi động lại / tắt máy", "Restart / shut down"))}">⏻ ${L("Nguồn", "Power")}</button>` : "",
       O(PC.mine).cancel && it.state === "active" && pc.id ? `<button class="btn danger sm pcs-cxl" type="button" data-pcscxl="${esc(S(pc.id, 40))}" title="${esc(L("Trả máy cho shop: xoá sạch dữ liệu, không hoàn tiền", "Give the machine back: all data erased, no refund"))}">🗑 ${L("Huỷ máy", "Cancel")}</button>` : ""
     ].join("");
-    return `<div class="m3m-card pcs-card${st[0] === "run" ? " run" : ""}${soon || st[0] === "exp" || st[0] === "wait" || pw ? " soon" : ""}">
+    return `<div class="m3m-card pcs-card${st[0] === "run" ? " run" : ""}${soon || st[0] === "exp" || st[0] === "wait" || pw || instOff ? " soon" : ""}">
       <div class="m3m-top"><span class="pill${st[0] === "run" ? " ok" : st[0] === "exp" || st[0] === "warn" ? " bad" : ""}">${esc(st[1])}</span>${pc.code ? `<span class="pill">№ ${esc(S(pc.code, 24))}</span>` : ""}</div>
       <b class="m3m-nm">${esc(S(it.label, 40) || S(pc.name, 40) || L("VPS GPU", "GPU VPS"))}${O(PC.mine).rename === true && it.state === "active" && pc.id ? `<button type="button" class="m3m-ren" data-pcsren="${esc(S(pc.id, 40))}" title="${esc(L("Đổi tên máy", "Rename machine"))}" aria-label="${esc(L("Đổi tên máy", "Rename machine"))}">✏️</button>` : ""}${S(it.label, 40) && S(pc.name, 40) ? `<small>${esc(S(pc.name, 30))}</small>` : it.days ? `<small>${+it.days} ${L("ngày", "days")}</small>` : ""}</b>
       <small class="m3m-spec">${esc(spec)}</small>
       ${st[2] ? `<div class="pcs-st${st[0] === "exp" || st[0] === "warn" ? " bad" : st[0] === "off" || pw ? " warn" : ""}">${esc(st[2])}${st[0] === "warn" && S(O(pc.last_job).msg, 120) ? " — " + esc(S(O(pc.last_job).msg, 120)) : ""}</div>` : ""}
       ${st[0] === "end" && T(it.hide_at) !== null ? `<div class="hint pcs-hide">🕒 ${L("Thẻ này tự ẩn lúc", "This card disappears at")} ${hm(T(it.hide_at))}</div>` : ""}
-      ${st[0] === "inst" ? progHTML("inst", O(pc.job).at, S(O(pc.job).os, 12), it) : st[0] === "wait" ? progHTML("wait", it.created_at, "", it) : ""}
+      ${st[0] === "inst" ? (instOff
+        ? `<div class="pcs-how pcs-cx-warn">⏸ ${L("Máy đang tắt nên CHƯA nhận được lệnh cài lại. Nhắn shop bật máy giúp bạn (kèm tên máy).", "The machine is off and hasn't received the reinstall command yet. Contact the shop to turn it on (include the machine name).")}</div><button class="btn ghost sm pcs-rep" type="button" data-pcsrep="${esc(String(it.rental || ""))}">📋 ${L("Báo admin (copy nội dung gửi shop)", "Report to the admin")}</button>`
+        : instQ ? `<div class="hint">⏳ ${L("Đang gửi lệnh tới máy…", "Sending command to the machine…")}</div>`
+        : progHTML("inst", job.sent || job.at, S(job.os, 12), it)) : st[0] === "wait" ? progHTML("wait", it.created_at, "", it) : ""}
       ${st[0] === "warn" ? `<button class="btn ghost sm pcs-rep" type="button" data-pcsrep="${esc(String(it.rental || ""))}">📋 ${L("Báo admin (copy nội dung gửi shop)", "Report to the admin")}</button>` : ""}
       ${st[0] === "exp" && T(it.grace_until) !== null && T(it.grace_until) > Date.now() ? `<div class="m3m-exp warn">⏳ ${L("Còn", "")} <b data-cd="${esc(S(it.grace_until, 40))}">${typeof cdText === "function" ? cdText(it.grace_until) : ""}</b> ${L("để gia hạn giữ máy", "left to renew")}</div>` : ""}
       ${it.state === "active" && ms !== null && ms > 0 ? `<div class="m3m-exp${soon ? " warn" : ""}">${L("Còn", "")} <b data-cd="${esc(S(it.until, 40))}">${typeof cdText === "function" ? cdText(it.until) : ""}</b>${L("", " left")}</div>` : ""}
@@ -16655,7 +16673,7 @@ header.top nav a#nav-vm{cursor:pointer}
     if (pcMaint()) { toast(pcMaintMsg(), 1); return; }
     const lh = vshLockH(), msL = left(it.until);                     // 30/11b (SQL v74): sắp hết hạn → không cài lại / đổi hệ điều hành
     if (lh > 0 && msL !== null && msL > 0 && msL < lh * 36e5) { toast(L(`🔒 Máy còn dưới ${lh} giờ là hết hạn nên tạm khoá cài lại / đổi hệ điều hành. Gia hạn trước — xong là cài lại được ngay.`, `🔒 Under ${lh} hours left — reinstall is locked. Renew first.`), 1); return; }
-    const pc = O(it.pc), can = Array.isArray(pc.can) ? pc.can : null;                    // v50: máy đổi được sang bản nào
+    const pc = O(it.pc), can = Array.isArray(pc.can) ? pc.can : null, off = pc.online === false;                    // v50: máy đổi được sang bản nào
     const os = A(O(PC.mine).os).filter(o => o && (can ? can.includes(o.id) || o.id === it.os : !isLin(o.id)));
     PC.reid = id; PC.reos = it.os && os.some(o => o.id === it.os) ? it.os : (os[0] || {}).id;
     const anyLin = os.some(o => isLin(o.id)) || isLin(pc.os);
@@ -16663,8 +16681,8 @@ header.top nav a#nav-vm{cursor:pointer}
       <div class="hint">${L("Máy", "Machine")} <b>${esc(S(O(it.pc).name, 40))}</b> · ${L("còn", "")} <b>${+it.left}/${+O(PC.mine).reinstall_max || 2}</b> ${L("lượt trong lượt thuê này", "left in this rental")}</div>
       <div class="vps-opts">${os.map(o => `<button type="button" data-pcsreos="${esc(o.id)}" class="${o.id === PC.reos ? "on" : ""}"><b>${esc(S(o.name, 60))}</b><small>${o.id === it.os ? L("bản đang dùng — cài lại sạch", "current — clean reinstall") : L("đổi sang bản này", "switch to this")}</small></button>`).join("")}</div>
       <div class="pcs-how" id="pcs-re-how">${reHow(PC.reos, pc.os)}</div>
-      <div class="err" id="pcs-re-err"></div>
-      <div class="acts"><button class="btn ghost" type="button" data-pcsx="1">${L("Huỷ", "Cancel")}</button><button class="btn" type="button" data-pcsgo2="1">${L("Cài lại ngay", "Reinstall now")}</button></div>`);
+      <div class="err" id="pcs-re-err">${off ? esc(L(ERR.OFFLINE[0], ERR.OFFLINE[1])) : ""}</div>
+      <div class="acts"><button class="btn ghost" type="button" data-pcsx="1">${L("Huỷ", "Cancel")}</button><button class="btn" type="button" data-pcsgo2="1"${off ? " disabled" : ""}>${L("Cài lại ngay", "Reinstall now")}</button></div>`);
   }
   function reHow(to, cur) {                                          // lời cảnh báo theo bản đang chọn
     const sys = isLin(cur) ? L("phần hệ điều hành <b>Linux</b>", "the <b>Linux</b> system") : L("<b>ổ C: (Windows)</b>", "<b>drive C: (Windows)</b>");
@@ -16673,6 +16691,7 @@ header.top nav a#nav-vm{cursor:pointer}
   }
   async function reGo(b) {
     const it = itemOf(PC.reid); if (!it || !PC.reos) return;
+    if (O(it.pc).online === false) { const x = $i("pcs-re-err"); if (x) x.textContent = L(ERR.OFFLINE[0], ERR.OFFLINE[1]); return; }
     const rn = osName(PC.reos), cl = isLin(O(it.pc).os);
     if (!confirm(L(`Cài lại máy ${S(O(it.pc).name, 40)} sang ${rn}?\n\n${cl ? "Phần hệ điều hành Linux" : "Ổ C:"} bị xoá, không lấy lại được.`, `Reinstall ${S(O(it.pc).name, 40)} with ${rn}?\n\n${cl ? "The Linux system" : "Drive C:"} will be erased.`))) return;
     await busy(b, async () => {
