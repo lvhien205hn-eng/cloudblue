@@ -136,7 +136,7 @@ pick(PCS, {"LCH_DIR", "LCH_APK", "LCH_JSON", "LCH_FLAG", "LCH_PKG", "LCH_HOME", 
            "SHARE_LOCK", "SHARE_FS", "SHARE_SRC_RX", "SHARE_SKIP_F", "SHARE_SKIP_S", "SHARE_DIRS", "share_mps", "_share_skip", "share_lock",
            "share_vols", "SHARE_LBL_F", "SHARE_LBL_RX", "_share_lbl", "share_labels", "BRAND_APPS", "brand_hide", "brand_unhide", "_LCH_E",
            "FILES_ROOT_HIDE", "FILES_PROV", "files_root_hide", "_LCH_U", "HOME_SW", "home_dpi_plan", "home_dpi", "SHARE_ROOT_F", "_share_tries", "SHARE_TOP", "LOOK_CMD", "_SHARE_WHY",
-           "HEAL_S", "HEAL_GAP", "HEAL_F", "_heal_load", "_heal_put", "heal_hold", "heal_need", "home_heal", "_home_old"}, G, "phonectl.py")
+           "HEAL_S", "HEAL_GAP", "HEAL_F", "HOME_NUDGE_S", "_heal_load", "_heal_put", "heal_hold", "heal_need", "home_heal", "_home_old"}, G, "phonectl.py")
 def _dg_root_fake(port, script, timeout=900):
     """Giả _dg_root của phonectl: máy cho "adb root" (D.adbroot) → chạy script bằng root; không → None."""
     D = DEVS[port]; D.cmds.append("ROOT: " + script)

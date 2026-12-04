@@ -3054,6 +3054,15 @@ def set_launcher(name, port, force=False, quiet=False, st=None):
         if any(h in top for h in HOMES if h != LCH_PKG) or (cur and cur.split("/")[0].lower() in top):
             adb("-s", s_, "shell", "input keyevent 3", timeout=15)   # đang đứng ở màn hình chính cũ → về màn mới. Đang mở app của khách thì KHÔNG đụng.
         _HOME_CACHE.pop(port, None)
+    elif (_LCH_U.get(s_) or 0) < HOME_NUDGE_S:
+        # 04/12e: Android 10+ lúc khởi động chọn màn hình chính TRƯỚC khi dịch vụ vai trò (RoleService) nạp xong → có lần mở màn hình chính GỐC
+        # của giả lập (MuMu: cửa hàng, nhân bản app, quảng cáo game) dù mặc định đã là CloudBlue Home (đo trên MuMu 15, ~1/3 lần bật) — khách
+        # thấy tới khi tự bấm Home. Máy vừa bật (< HOME_NUDGE_S giây) mà đang đứng ở màn hình chính gốc → về CloudBlue Home. App của khách: không đụng.
+        top = (adb("-s", s_, "shell", "dumpsys activity activities 2>/dev/null | grep -m1 -E 'ResumedActivity|mFocusedApp'", timeout=20).stdout or "").lower()
+        if any(h.lower() + "/" in top for h in HOMES if h != LCH_PKG):
+            adb("-s", s_, "shell", "input keyevent 3", timeout=15)
+            did = (did + " + " if did else "") + "về màn chính CloudBlue (lúc bật máy Android mở màn chính gốc)"
+            _HOME_CACHE.pop(port, None)
     if did: print(f"   🏠 {name}: CloudBlue Home {ver} — {did}", flush=True)
     if _LCH_E.get(s_):
         if brand_hide(name, port): did = did or "ẩn app"
@@ -3093,6 +3102,7 @@ def unset_launcher(name, port, quiet=False):
 #   bản cũ → trả màn hình chính gốc → khởi động lại máy (lên bình thường). Lên xong lượt canh cài bản mới rồi mới đặt lại; máy chủ còn đúng
 #   bản cũ thì KHÔNG đặt lại cho máy đó (khỏi kẹt lần bật sau). Mỗi máy tối đa 1 lần / HEAL_GAP giây; lệnh khác đang tắt / bật máy → không chen.
 HEAL_S = max(240, BOOT_WAIT + 30); HEAL_GAP = 1200; HEAL_F = os.path.join(HOME, "redroid", "home_heal.json")
+HOME_NUDGE_S = 1200                                          # set_launcher: máy bật chưa tới 20 phút mà đứng ở màn chính gốc → về CloudBlue Home
 
 
 def _heal_load():
@@ -3124,7 +3134,7 @@ def heal_need(kv, wait=None):
     wait = HEAL_S if wait is None else wait
     u, v = str(kv.get("U", "")).strip(), str(kv.get("V", "")).strip()
     return (str(kv.get("B", "")).strip() != "1" and u.isdigit() and int(u) >= wait and v.isdigit() and int(v) >= 29    # Android 9: màn chính không cần chạy trước mở khoá
-            and LCH_PKG + "/" in str(kv.get("H", ""))
+            and re.search(r"(?:^|\s)" + re.escape(LCH_PKG) + r"(?:/|\s|$)", str(kv.get("H", "")).strip()) is not None   # vai trò HOME (tên gói) hoặc resolve (gói/lớp)
             and str(kv.get("D", "")).strip() in ("", "0") and "RUNNING_UNLOCKED" not in str(kv.get("S", "")))
 
 
@@ -3174,6 +3184,13 @@ def _bg_pctl(*args):
 
 
 def cmd_launcher(a):
+    if getattr(a, "wait", False) and a.name:                        # 04/12e: lệnh nền sau "restart" — chờ Android lên rồi mới canh (về CloudBlue Home ngay)
+        p0 = rec(a.name)
+        if p0:
+            t0 = time.time()
+            while time.time() - t0 < BOOT_WAIT and not booted(p0["port"]):
+                adb_connect(p0["port"]); time.sleep(4)
+            if booted(p0["port"]): android_ready(p0["port"], 60)
     fp, ver = launcher_sync(force=not a.guard)
     if not a.name and not a.all:
         print("CloudBlue Home: " + (f"file hợp lệ, bản {ver}" if fp else "CHƯA có file hợp lệ trên máy chủ (GitHub chưa có windows/cblauncher.apk?)")
@@ -4194,6 +4211,7 @@ def cmd_restart(a):
     _pre_slot(p)                                              # 16/11e: xin lượt bật trước (máy còn chạy) → tắt xong bật liền
     with _cycle():
         hard, force = _restart_body(a, p)
+    if launcher_on(p["name"]): _bg_pctl("launcher", p["name"], "--guard", "--wait")   # 04/12e: lên xong → đúng màn CloudBlue Home ngay (không chờ lượt canh 2 phút)
     if p.get("proxy"): _proxy_later(p["name"])                   # 22/11: máy có 🌐 proxy → bật lại proxy ngay khi Android lên (không chờ vòng 5 phút)
     _gfx_later(p["name"])                                        # 03/12a: Android lên mà màn vẫn vẽ hỏng → tự tắt hẳn + bật lại
     print("✅ Đã khởi động lại (máy treo — đã tắt hẳn rồi bật)" if hard else "✅ Đã ép khởi động lại" if force else "✅ Đã khởi động lại")
@@ -7316,6 +7334,7 @@ def main():
     rd = s.add_parser("render"); rd.add_argument("name"); rd.add_argument("mode", choices=["opengl", "directx"]); rd.set_defaults(f=cmd_render)
     lc = s.add_parser("launcher"); lc.add_argument("name", nargs="?", default=""); lc.add_argument("--all", action="store_true"); lc.add_argument("--force", action="store_true")
     lc.add_argument("--off", action="store_true"); lc.add_argument("--guard", action="store_true"); lc.add_argument("--size", type=int, default=None)
+    lc.add_argument("--wait", action="store_true")              # 04/12e: chờ máy (TÊN) khởi động xong rồi mới canh
     lc.add_argument("--flagged", action="store_true"); lc.add_argument("--since", type=int, default=0); lc.set_defaults(f=cmd_launcher)
     # 03/12f: --all --guard --since <giây epoch> = máy đã dùng giao diện mới (canh / khoá) + máy BẬT / KHỞI ĐỘNG LẠI từ mốc đó; máy cũ đang chạy từ trước mốc không đụng      # 03/12d: --all --flagged = chỉ các máy có tên trong launcher.on (máy mới / máy thử)
     # launcher còn làm cùng lượt: 🔒 share_lock — tách máy khỏi ổ chung của giả lập (mỗi máy chỉ thấy dữ liệu của mình)
