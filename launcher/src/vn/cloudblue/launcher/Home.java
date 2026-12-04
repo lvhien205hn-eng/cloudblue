@@ -128,7 +128,8 @@ public class Home extends Activity {
             boolean ch = applyCfg(sp, i);
             // 04/12c: dùng 1 lần rồi bỏ — Android giữ intent mở màn → mỗi lần dựng lại màn (recreate / đổi cỡ / đổi tiếng) lại cộng "To hơn" thêm 1
             for (String k : CFG_KEYS) { if (i != null) i.removeExtra(k); Intent g = getIntent(); if (g != null) g.removeExtra(k); }
-            if (ch) recreate();
+            // dựng lại SAU khi màn mở xong: Android 12 bỏ qua recreate() gọi ngay trong onCreate (màn mở lạnh giữ cỡ cũ — đo 04/12 trên API 31)
+            if (ch) ui.post(new Runnable() { @Override public void run() { try { if (!isFinishing() && !isDestroyed()) recreate(); } catch (Throwable e) { } } });
         } catch (Throwable e) { }
     }
     static final String[] CFG_KEYS = {"cb_lang", "cb_scale", "cb_scale_step", "cb_bg"};
