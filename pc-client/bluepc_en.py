@@ -3280,8 +3280,8 @@ EXACT.update({
 "Tính năng đang cập nhật — thử lại sau ít phút.": "This option is being updated — try again in a few minutes.",
 "⚠ Đổi Android hoặc đổi máy chủ sẽ XOÁ SẠCH toàn bộ dữ liệu trong máy: app, game, tài khoản đã đăng nhập, ảnh, file — không khôi phục được.":
     "⚠ Switching Android or server ERASES ALL data on this phone: apps, games, logged-in accounts, photos, files — it cannot be undone.",
-"Mỗi tài khoản đổi Android / máy chủ tối đa 3 lần trong 24 giờ — bạn đã đổi đủ, thử lại sau.":
-    "Each account can switch Android / server up to 3 times in 24 hours — you've used them all, try again later.",
+"Tài khoản đã dùng hết lượt đổi Android / máy chủ trong 24 giờ — thử lại sau.":
+    "You've used all Android / server switches allowed in 24 hours — try again later.",
 "Hiện chưa có máy chủ khác còn chỗ cho bản Android này — máy của bạn vẫn giữ nguyên, thử lại sau ít phút.":
     "No other server has room for this Android version right now — your phone is unchanged; try again in a few minutes.",
 })

@@ -184,8 +184,8 @@ final class SwitchAndroid {
         ok.setTextSize(Ui.sp(14));
         ok.setButtonTintList(ColorStateList.valueOf(Ui.BAD));
         c.addView(ok, Ui.fill());
-        c.addView(Ui.muted(a, Ui.L("Miễn phí · giữ nguyên hạn còn lại · tối đa 3 lần / 24 giờ (đổi Android và đổi máy chủ tính chung). Máy mới tự vào máy chủ còn trống nhất, có sau khoảng 2–5 phút.",
-                "Free · keeps the remaining time · up to 3 times / 24 hours (Android and server switches count together). The new phone goes to the emptiest server, ready in about 2–5 minutes.")));
+        c.addView(Ui.muted(a, Ui.L("Miễn phí · giữ nguyên hạn còn lại · tối đa " + limit(Api.siteData) + " lần / 24 giờ (đổi Android và đổi máy chủ tính chung). Máy mới tự vào máy chủ còn trống nhất, có sau khoảng 2–5 phút.",
+                "Free · keeps the remaining time · up to " + limit(Api.siteData) + " times / 24 hours (Android and server switches count together). The new phone goes to the emptiest server, ready in about 2–5 minutes.")));
         TextView err = Ui.text(a, "", 13, Ui.BAD, false);
         err.setVisibility(View.GONE);
         c.addView(err, Ui.fill());
