@@ -140,6 +140,47 @@ for lg in ("en", "vi"):
 xc = wait_h(lambda h: h > 0)
 ck("… rồi đổi tiếng 2 lần (màn dựng lại 2 lần) → cỡ GIỮ NGUYÊN, không tự to thêm", hb > 0 and abs(hgt(xc) - hb) <= 2, (hb, hgt(xc)))
 sh("am start -n %s --ei cb_scale 1" % HOME); time.sleep(4)
+# 04/12e: KHỞI ĐỘNG LẠI máy với CloudBlue Home là màn chính. Lỗi đo trên MuMu Android 15: Home không chạy được trước khi mở khoá ("not
+# encryption aware") → Android không bao giờ khởi động xong (màn đen). Giờ Home chạy được lúc chưa mở khoá (màn chờ) rồi tự dựng lại đầy đủ.
+dba = sh("dumpsys package %s | grep -m2 -i -e DIRECT_BOOT_AWARE -e directBootAware" % PKG)
+if int(API) >= 29:
+    ck("Android 10+: CloudBlue Home được chạy trước khi mở khoá (PARTIALLY_DIRECT_BOOT_AWARE)", "DIRECT_BOOT_AWARE" in dba.upper(), dba)
+else:
+    ck("Android 9: CloudBlue Home KHÔNG chạy trước khi mở khoá (bật thì Android 9 xoá 'mặc định' sau khởi động lại)", "DIRECT_BOOT_AWARE" not in dba.upper(), dba)
+
+
+def cblog():
+    """Dòng nhật ký CloudBlue Home (chỉ số đếm: apps / pins / dock · locked / unlocked) — đọc màn bằng uiautomator ngay sau khởi động
+       lại trên máy ảo CI hay lỗi "null root node", nên kiểm bằng chính lời Home ghi."""
+    return [l.split("CBHome", 1)[1].lstrip(" :").strip() for l in sh("logcat -d -s CBHome:I 2>/dev/null", t=30).splitlines() if "CBHome" in l]
+
+
+sh("am start -n %s" % HOME); time.sleep(5)
+pre = [l for l in cblog() if l.startswith("loaded")]
+pre = pre[-1] if pre else ""
+ck("trước khi khởi động lại: CloudBlue Home ghi nhật ký danh sách app (apps / pins / dock)", pre.startswith("loaded apps="), cblog()[-5:])
+adb("reboot", t=60); time.sleep(8)
+adb("wait-for-device", t=240)
+t0 = time.time(); bc = ""
+while time.time() - t0 < 240:
+    bc = sh("getprop sys.boot_completed", t=15)
+    if bc == "1": break
+    time.sleep(3)
+ck("khởi động lại với CloudBlue Home là màn chính → máy KHỞI ĐỘNG XONG (sys.boot_completed=1)", bc == "1", "sau %d giây: %r" % (time.time() - t0, bc))
+time.sleep(6); sh("input keyevent 82"); time.sleep(3); sh("input keyevent 3"); time.sleep(4)
+dflt = sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -1")
+ck("… CloudBlue Home VẪN là màn hình chính mặc định (không hiện bảng 'Use … as Home')", dflt == HOME and "ResolverActivity" not in top(), (dflt, top()))
+lg = []
+for _ in range(20):
+    lg = cblog()
+    if any(l.startswith("loaded") for l in lg): break
+    time.sleep(3)
+shot("8-sau-khoi-dong-lai")
+post = [l for l in lg if l.startswith("loaded")]
+print("   (nhật ký CloudBlue Home sau khởi động lại: %s)" % " · ".join(lg[:8]))
+ck("… màn chính CloudBlue dựng ĐẦY ĐỦ sau khi mở khoá (đã nạp danh sách app), không kẹt ở màn chờ", PKG in top() and bool(post) and (lg[-1] != "locked"), (top(), lg[-6:]))
+ck("… app đã ghim + thanh dưới giữ nguyên số lượng (khởi động lại không làm mất cách xếp của khách)",
+   bool(post) and re.findall(r"(pins|dock)=(\d+)", post[-1]) == re.findall(r"(pins|dock)=(\d+)", pre) if pre else bool(post), (pre, post[-1:] if post else lg[-4:]))
 crash = sh("logcat -d -b crash 2>/dev/null | grep -c '%s'" % PKG)
 ck("không có lỗi văng app (logcat crash)", crash in ("", "0"), sh("logcat -d -b crash 2>/dev/null | tail -30"))
 ck("tiến trình CloudBlue Home còn sống", sh("pidof %s" % PKG) != "")

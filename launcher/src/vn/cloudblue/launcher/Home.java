@@ -110,8 +110,51 @@ public class Home extends Activity {
     static final float[] SCALES = {0.86f, 1f, 1.16f, 1.34f};      // cỡ hiển thị: Nhỏ · Vừa · To · Rất to
     static boolean reopenSettings;
 
+    // 04/12e · MÁY ĐANG KHỞI ĐỘNG (người dùng 0 CHƯA mở khoá). Đo 04/12 trên MuMu Android 15: CloudBlue Home là màn hình chính mà KHÔNG được chạy
+    // trước khi mở khoá → Android vẫn chọn nó lúc khởi động, rồi từ chối mở ("Package vn.cloudblue.launcher is not encryption aware!") → không có
+    // màn chính nào → Android không bao giờ khởi động xong (sys.boot_completed rỗng, màn đen chỉ còn thanh trạng thái, khởi động lại vẫn vậy).
+    // Giờ màn chính chạy được trước khi mở khoá (directBootAware trong AndroidManifest): lúc đó CHỈ hiện màn chờ (không đọc / ghi cài đặt —
+    // vùng nhớ đó chưa mở; không liệt kê app — danh sách lúc này thiếu app, ghi lại sẽ mất app đã ghim) → Android khởi động xong, mở khoá →
+    // màn chính tự dựng lại đầy đủ.
+    static boolean unlocked(Context c) {
+        try { return ((android.os.UserManager) c.getSystemService(Context.USER_SERVICE)).isUserUnlocked(); } catch (Throwable e) { return true; }
+    }
+    boolean locked;
+    final BroadcastReceiver unlockRx = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { afterUnlock(); } };
+    final Runnable unlockPoll = new Runnable() { @Override public void run() {
+        if (!locked || isFinishing()) return;
+        if (unlocked(Home.this)) afterUnlock(); else ui.postDelayed(this, 1500);     // lưới an toàn: lỡ hụt tin "đã mở khoá"
+    } };
+    void lockedScreen() {
+        locked = true;
+        try { android.util.Log.i("CBHome", "locked"); } catch (Throwable e) { }
+        try {
+            Window w = getWindow();
+            w.setStatusBarColor(Color.TRANSPARENT); w.setNavigationBarColor(Color.TRANSPARENT);
+            TextView t = new TextView(this);
+            t.setText("CloudBlue\n\nĐang khởi động…");
+            t.setTextColor(Color.WHITE); t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18); t.setGravity(Gravity.CENTER);
+            t.setBackgroundColor(Color.rgb(4, 10, 26));
+            setContentView(t);
+        } catch (Throwable e) { }
+        try {
+            IntentFilter f = new IntentFilter(Intent.ACTION_USER_UNLOCKED);
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(unlockRx, f, 2 /* RECEIVER_EXPORTED: tin của hệ thống */); else registerReceiver(unlockRx, f);
+        } catch (Throwable e) { }
+        ui.postDelayed(unlockPoll, 1500);
+    }
+    void afterUnlock() {
+        if (!locked) return;
+        locked = false;
+        try { android.util.Log.i("CBHome", "unlocked"); } catch (Throwable e) { }
+        ui.removeCallbacks(unlockPoll);
+        try { unregisterReceiver(unlockRx); } catch (Throwable e) { }
+        ui.post(new Runnable() { @Override public void run() { try { if (!isFinishing() && !isDestroyed()) recreate(); } catch (Throwable e) { } } });
+    }
+
     @Override protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
+        if (!unlocked(base)) return;                               // 04/12e: chưa mở khoá → không đọc cài đặt (cỡ hiển thị mặc định của máy)
         try {
             int k = base.getSharedPreferences(PREF, MODE_PRIVATE).getInt("scale", 1);
             if (k != 1 && k >= 0 && k < SCALES.length) {
@@ -175,6 +218,7 @@ public class Home extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (!unlocked(this)) { lockedScreen(); return; }           // 04/12e: máy đang khởi động → màn chờ, mở khoá xong tự dựng lại
         sp = getSharedPreferences(PREF, MODE_PRIVATE);
         dp = getResources().getDisplayMetrics().density;
         vi = isVi(sp); self = this; sysDpi = android.content.res.Resources.getSystem().getDisplayMetrics().densityDpi;
@@ -196,6 +240,8 @@ public class Home extends Activity {
     }
 
     @Override protected void onDestroy() {
+        ui.removeCallbacks(unlockPoll);
+        if (locked) { try { unregisterReceiver(unlockRx); } catch (Throwable e) { } }
         try { unregisterReceiver(pkgRx); } catch (Exception e) { }
         try { unregisterReceiver(tickRx); } catch (Exception e) { }
         if (self == this) self = null;
@@ -204,12 +250,14 @@ public class Home extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (locked) { if (unlocked(this)) afterUnlock(); return; }
         if (loadedOnce && android.os.SystemClock.elapsedRealtime() - lastLoad > 45000) loadApps();     // lưới an toàn: lỡ hụt tin "app vừa cài / gỡ"
         showBanner(); paintDate();
     }
 
     @Override protected void onNewIntent(Intent i) {              // bấm nút Home lúc đang ở màn chính
         super.onNewIntent(i);
+        if (locked) return;
         extras(i);
         if (drawerOpen) closeDrawer(); else if (homeGrid != null) homeGrid.smoothScrollToPosition(0);
     }
@@ -217,7 +265,7 @@ public class Home extends Activity {
     @Override public void onBackPressed() { if (drawerOpen) closeDrawer(); }      // màn hình chính không thoát
 
     @Override public boolean onKeyDown(int code, KeyEvent e) {
-        if (code == KeyEvent.KEYCODE_MENU) { mainMenu(root); return true; }
+        if (code == KeyEvent.KEYCODE_MENU && !locked) { mainMenu(root); return true; }
         return super.onKeyDown(code, e);
     }
 
@@ -228,6 +276,7 @@ public class Home extends Activity {
 
     @Override public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
+        if (locked) return;
         int sys = android.content.res.Resources.getSystem().getDisplayMetrics().densityDpi;
         if (sysDpi != 0 && sys != sysDpi) { sysDpi = sys; recreate(); return; }      // khách đổi DPI của máy (nút Hiển thị to / nhỏ) → dựng lại theo cỡ mới
         dp = getResources().getDisplayMetrics().density;
@@ -485,6 +534,7 @@ public class Home extends Activity {
         homeAd.filter(""); drawerAd.filter(search == null ? "" : search.getText().toString());
         fillDock(); countLabel();
         emptyHint.setVisibility(pins.isEmpty() ? View.VISIBLE : View.GONE);
+        try { android.util.Log.i("CBHome", "loaded apps=" + all.size() + " pins=" + pins.size() + " dock=" + dock.size()); } catch (Throwable e) { }   // chỉ đếm (thử tự động đọc)
     }
 
     ArrayList<String> defaults(String[] pkgs, boolean plusUser) {

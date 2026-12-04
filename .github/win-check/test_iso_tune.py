@@ -265,7 +265,7 @@ try: os.remove(sua.STATE_F)
 except OSError: pass
 sua.state_begin(); sua.state_end(); st = json.load(open(sua.STATE_F, encoding="utf-8"))
 ck("sổ logs/cap-nhat.json ghi kèm tune + inv (web đọc sau)", st.get("tune", {}).get("did") == ["tắt Game DVR"] and st.get("inv", {}).get("adb") == "35.0.2", st)
-ck("bản sua-tat-ca 28/11h", sua.VER == "04/12c")
+ck("bản sua-tat-ca 28/11h", sua.VER == "04/12e")
 reset(); sua.RUN.update(done=True); sua.RUN["tune"] = {"ok": True, "did": ["chế độ điện hiệu năng cao nhất", "tắt Game DVR"], "miss": []}
 os.remove(sua.STATE_F); sua.state_begin(); sua.state_end(); st = json.load(open(sua.STATE_F, encoding="utf-8"))
 fx = st.get("tune_fix") or {}
@@ -301,7 +301,7 @@ ck("gpus() ghi cờ stuck + chia đơn dùng % mới; Telegram có lời báo K�
 ck("sua-tat-ca 28/11f: dấu cloudphoned 28/11f + bluestream 28/11f + cpapi 28/11f + phonectl 28/11f + panel mới (cài + nhật ký khởi động)", ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12m", "cloudphoned") in sua.FILES
    and sua.MARK_RUN["cloudphoned"] == "cloudphoned bản 03/12m" and ("cpapi.py", "cpapi.py", "cpapi bản 04/12c", "cpapi") in sua.FILES
    and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "04/12b"', "bluestream") in sua.FILES and sua.MARK_RUN["bluestream"] in BSS
-   and sua.MARK_RUN["cpapi"] == "cpapi bản 04/12c" and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "04/12c"', None) in sua.FILES
+   and sua.MARK_RUN["cpapi"] == "cpapi bản 04/12c" and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "04/12e"', None) in sua.FILES
    and ("windows/panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel") in sua.FILES)
 ck("27/11l · gpus() gọi nvidia-smi qua smi_bin() (không còn gọi trần 'nvidia-smi' → win54 driver 466.77 hết 'không đọc được card')",
    '[smi_bin(), "--query-gpu=" + q' in CPD and 'subprocess.run(["nvidia-smi"' not in CPD and "NVSMI\\nvidia-smi.exe" in CPD and "DriverStore" in CPD)
@@ -341,7 +341,7 @@ print("8. phonectl 27/11l · chia đều card đo % card bằng nvidia-smi tìm 
 PC = open(os.path.join(ROOT, "windows", "phonectl.py"), encoding="utf-8").read()
 ck("_nv_util gọi nvidia-smi qua _smi_exe() (PATH → System32 → NVSMI → kho driver) · PCTL_SUB 28/11f · sua-tat-ca cài theo dấu 28/11f",
    "exe = _smi_exe()" in PC and 'subprocess.run([exe, "--query-gpu=" + q' in PC and 'subprocess.run(["nvidia-smi"' not in PC.split("def _nv_util")[1].split("def gpufair_plan")[0]
-   and 'PCTL_SUB = "04/12c"' in PC and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "04/12c"', None) in sua.FILES)
+   and 'PCTL_SUB = "04/12e"' in PC and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "04/12e"', None) in sua.FILES)
 pm = ast.parse(PC); G2 = {"shutil": _sh, "glob": __import__("glob"), "os": os}
 for node in pm.body:
     if isinstance(node, ast.FunctionDef) and node.name == "_smi_exe":
