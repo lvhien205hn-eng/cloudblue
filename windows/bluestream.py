@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120313 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120401 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -172,7 +172,7 @@ RATE_HOLD_MIN, RATE_HOLD_MAX, RATE_MEM_S = 40.0, 600.0, 900.0
 LAG_DROP_MS = {"direct": max(150, _int_conf("STREAM_LAG_MS", 350)), "ws": max(150, _int_conf("STREAM_WS_LAG_MS", 700))}
 RATE_DOWN_GAP, RATE_UP_GAP, CONG_REPEAT, CONG_WIN = 8.0, 45.0, 3, 20.0
 BS_VER = "11/12b"
-BS_SUB = "03/12m"                         # 03/12m: sổ đường nối (khách / máy PC cho thuê vào trạm bằng đường nào → thẻ máy chủ trên web admin) · 28/11f: tải tệp từ GitHub thêm chứng chỉ gốc Mozilla (Windows 10 1511 Lite thiếu chứng chỉ) · bản phụ (giữ BS_VER cho capnhat-ngu.ps1 / kiemlag.py): 17/11e dán vào Termux + hết kẹt hình vỡ sau mạng yếu
+BS_SUB = "04/12a"                         # 04/12a: app chặn chụp màn (ngân hàng / ví / game…) không còn ĐEN khi lấy hình thẳng từ Android · 03/12m: sổ đường nối (khách / máy PC cho thuê vào trạm bằng đường nào → thẻ máy chủ trên web admin) · 28/11f: tải tệp từ GitHub thêm chứng chỉ gốc Mozilla (Windows 10 1511 Lite thiếu chứng chỉ) · bản phụ (giữ BS_VER cho capnhat-ngu.ps1 / kiemlag.py): 17/11e dán vào Termux + hết kẹt hình vỡ sau mạng yếu
                                           # · 27/11e ANDROID 9 MƯỢT: hình ≤ 960, khung I thưa, bỏ khung → bật lại bộ nén ngay, khó bỏ khung oan,
                                           #   không dumpsys sau mỗi cú bấm; Thông số có "bộ nén Android ra … khung/s" + bỏ khung vì đâu (máy MuMu không đổi)
                                           # · 21/11a TRẠM TRUNG CHUYỂN máy PC cho thuê (pcrelay.py) — phần máy điện thoại KHÔNG đổi
@@ -244,6 +244,25 @@ CBV_STATS = max(0, _int_conf("STREAM_CBV_STATS_S", 5))                  # cbvide
 CBV_KEY_GAP = 0.25                                                       # xin khung khoá tối đa 4 lần / giây
 CBV_KEY_MAX_S = 2.5                                                      # xin rồi mà quá chừng này giây chưa có khung khoá → bật lại bộ nén như cũ
 CBV_BAD_S = 1800                                                         # cbvideo lỗi ở 1 máy → máy đó dùng scrcpy 30 phút
+# 04/12 — APP CHẶN CHỤP MÀN BỊ ĐEN. Hình lấy THẲNG từ Android (mọi máy MuMu ở máy chủ Windows 10 bản cũ — không quay được cửa sổ — và
+# máy nào quay cửa sổ lỗi): scrcpy-server 2.4 tạo màn ảo KHÔNG bảo mật từ Android 11 (quyền shell không được tạo màn ảo bảo mật) → mọi
+# cửa sổ FLAG_SECURE (app ngân hàng, ví, nhiều game / app chat, ô mật khẩu…) hiện ĐEN trên web dù trong máy vẫn chạy bình thường.
+# Đo trong CI sec-check (máy ảo Android thật + app thử màn đỏ có FLAG_SECURE): cách cũ → ĐEN ở cả Android 12 lẫn 15.
+#   · Android 11–13 (MuMu 12): SurfaceFlinger chỉ cho uid system (1000) tạo màn ảo bảo mật → máy có root (su -c · su 0 sh -c · adb root):
+#     chạy scrcpy-server 2.4 + bản vá cbsec (windows/scrcpy-server-cbsec · nguồn .github/sec-check/scrcpy) bằng uid 1000 qua cpsu-su
+#     (windows/cpsu-su-x86_64 — đã là root thì đổi sang uid 1000 rồi chạy lệnh) → CI: THẤY app (cả khi xoay màn). Bản vá chỉ đổi đúng chỗ
+#     chọn "màn ảo bảo mật"; giao thức y nguyên. Không root / không cho → như cũ; lỗi → máy đó dùng cách cũ SEC_BAD_S.
+#   · Android 14+ (MuMu 15): Android bỏ cách tạo màn ảo trên → bật cài đặt hệ thống disable_secure_windows (máy debuggable như máy ảo
+#     MuMu; không cần root, giữ qua khởi động lại) → CI Android 15: THẤY app với scrcpy gốc. Máy không debuggable → Android bỏ qua (như cũ).
+# Tắt: STREAM_SECURE=0 trong cloudphone.conf (máy đã bật disable_secure_windows thì giữ nguyên — gỡ: settings delete secure disable_secure_windows).
+SEC_ON = str(C.get("STREAM_SECURE", "1")).strip().lower() not in ("0", "off", "false", "no")
+SEC_FILE = ("scrcpy-server-cbsec", "c2c69fa6e85598d15ec1b849866faac9")                                # md5 ghim: file lạ / sai bản không bao giờ chạy trong máy khách
+SEC_DEV = "/data/local/tmp/cb-scrsec-" + SEC_FILE[1][:8] + ".jar"
+SU_FILE = ("cpsu-su-x86_64", "510c22af304ad95f6e733da4d60ce250")              # cùng file + md5 với phonectl (CPSU_FILES["su"])
+SU_DEV = "/data/local/tmp/cb-su-" + SU_FILE[1][:8]
+SEC_ROOTS = ("su -c", "su 0 sh -c", "")                                    # su kiểu MuMu / Magisk / cpsu · su kiểu AOSP · adb đã là root
+SEC_RECHECK_S = 1800                                                     # hỏi lại root / Android của 1 máy sau chừng này giây
+SEC_BAD_S = 6 * 3600                                                     # cách mới lỗi ở 1 máy → máy đó dùng cách cũ 6 giờ
 # 16/11 — MẠNG YẾU VẪN MƯỢT. Máy lấy hình bằng scrcpy (Android 12/15): scrcpy 2.4 đặt KEY_FRAME_RATE = 60 nên bộ nén trong máy ĐẾM KHUNG
 # — "khung khoá mỗi 1 giây" thật ra là mỗi 60 khung: phát 30 khung/giây → 2 giây, 20 khung/giây (mạng yếu) → 3 giây, màn đứng yên
 # (lặp 10 khung/giây) → 6 giây. Mạng khách giật 1 nhịp = máy chủ bỏ khung tới khung khoá kế = ĐỨNG HÌNH 2–6 giây. Nay khoảng khung khoá
@@ -1354,6 +1373,127 @@ def cbv_ok_for(serial):
     return A9_CBV and _CBV_BAD.get(serial, 0) < time.time()
 
 
+_SECF = {"ok": None, "t": 0.0, "lock": threading.Lock(), "bg": False}
+_SEC = {}                                         # serial → {"t": lúc hỏi, "root": cách chạy root ("su -c" / "su 0 sh -c" / "") | None, "why": lý do}
+_SEC_BAD = {}                                     # serial → lúc hết "cách mới lỗi ở máy này"
+_SEC_SAID = {}                                    # (serial, việc) → lúc đã ghi nhật ký (mỗi việc 1 lần / 6 giờ)
+_SEC_LOCK = threading.Lock()
+_SEC_LOCKS = {}                                   # serial → khoá riêng (máy này hỏi thì máy khác không phải chờ)
+
+
+def _sec_say(serial, key, msg):
+    k = (serial, key)
+    if time.time() - _SEC_SAID.get(k, 0.0) < SEC_BAD_S: return
+    _SEC_SAID[k] = time.time(); log(msg)
+
+
+def ensure_sec_files(wait=True):
+    """scrcpy-server-cbsec + cpsu-su trên máy chủ (tải từ GitHub nếu thiếu / sai md5 — md5 ghim ở SEC_FILE / SU_FILE). Lỗi → 10 phút sau thử lại.
+       wait=False: chưa có thì tải ở luồng nền rồi trả False ngay (khách đang mở máy không phải chờ tải)."""
+    if not SEC_ON or len(SEC_FILE[1]) != 32: return False
+    if _SECF["ok"] and all(os.path.isfile(os.path.join(RTC, f[0])) for f in (SEC_FILE, SU_FILE)): return True
+    if not wait:
+        if all(_md5_file(os.path.join(RTC, fn)) == want for fn, want in (SEC_FILE, SU_FILE)): _SECF["ok"] = True; return True
+        if not _SECF["bg"]:
+            _SECF["bg"] = True
+            def bg():
+                try: ensure_sec_files(True)
+                finally: _SECF["bg"] = False
+            threading.Thread(target=bg, daemon=True).start()
+        return False
+    with _SECF["lock"]:
+        if _SECF["ok"] is False and time.time() - _SECF["t"] < 600: return False
+        _SECF["t"] = time.time()
+        for fn, want in (SEC_FILE, SU_FILE):
+            fp = os.path.join(RTC, fn)
+            if _md5_file(fp) == want: continue
+            got = False
+            for url, hdr in ((CBV_API + fn, {"Accept": "application/vnd.github.raw", "User-Agent": "BlueRoblox"}),
+                             (CBV_RAW + fn + f"?t={int(time.time())}", {"User-Agent": "BlueRoblox", "Cache-Control": "no-cache"})):
+                try:
+                    with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=60) as r: d = r.read()
+                    if hashlib.md5(d).hexdigest() == want:
+                        with open(fp + ".tmp", "wb") as f: f.write(d)
+                        os.replace(fp + ".tmp", fp); got = True
+                        log(f"hình app chặn chụp màn: đã tải {fn} ({len(d)} byte)")
+                        break
+                except Exception: pass
+            if not got:
+                _SECF["ok"] = False
+                log(f"hình app chặn chụp màn: chưa tải được {fn} đúng bản (md5 {want[:8]}…) → như cũ, 10 phút sau thử lại")
+                return False
+        _SECF["ok"] = True
+        return True
+
+
+def sec_wrap(root, cmd):
+    """Lệnh adb shell chạy cmd bằng uid 1000 (system): root → cpsu-su 1000. cmd không được có dấu nháy."""
+    inner = f'{SU_DEV} 1000 -c "{cmd}"'
+    return inner if root == "" else f"{root} '{inner}'"
+
+
+def sec_root_kill(serial, root, pat):
+    """Dọn tiến trình chạy bằng uid 1000 (shell không giết được) — chạy nền, không chờ."""
+    c = f"pkill -f {pat}"
+    threading.Thread(target=adb, args=(serial, "shell", c if root == "" else f"{root} '{c}'"), kwargs={"timeout": 8}, daemon=True).start()
+
+
+def sec_plan(serial, probe=True):
+    """Máy này lấy hình bằng màn ảo BẢO MẬT được không → cách chạy root (chuỗi, có thể "" = adb đã là root) · None = dùng cách cũ.
+       probe=False (bật lại nhanh giữa phiên): chỉ dùng kết quả đã hỏi, không gọi adb."""
+    if not SEC_ON or SELFTEST or _SEC_BAD.get(serial, 0) > time.time(): return None
+    st = _SEC.get(serial)
+    if not probe: return st["root"] if st else None                    # bật lại nhanh giữa phiên: giữ đúng cách đang chạy (không hết hạn giữa phiên)
+    if st and time.time() - st["t"] < SEC_RECHECK_S: return st["root"]
+    with _SEC_LOCK: lk = _SEC_LOCKS.setdefault(serial, threading.Lock())
+    with lk:
+        st = _SEC.get(serial)
+        if st and time.time() - st["t"] < SEC_RECHECK_S: return st["root"]
+        st = {"t": time.time(), "root": None, "why": ""}; _SEC[serial] = st
+        code, out, _ = adb(serial, "shell", "getprop ro.build.version.sdk; getprop ro.debuggable; settings get secure disable_secure_windows", timeout=8)
+        ln = (out.strip().splitlines() + ["", "", ""])[:3]
+        sdk = int(ln[0].strip()) if code == 0 and ln[0].strip().isdigit() else 0
+        if sdk and sdk < 30: st["why"] = f"Android SDK {sdk} (đã có màn ảo bảo mật)"; return None
+        if not sdk: st["t"] = time.time() - SEC_RECHECK_S + 60; return None          # adb chưa trả lời → 1 phút sau hỏi lại
+        if sdk >= 34:                                                    # Android 14+: cài đặt hệ thống, không cần root, scrcpy gốc
+            dbg = ln[1].strip() == "1"
+            if ln[2].strip() != "1":
+                adb(serial, "shell", "settings put secure disable_secure_windows 1", timeout=8)
+                _sec_say(serial, "dsw", f"  [hình {serial}] Android SDK {sdk}: bật disable_secure_windows → app chặn chụp màn không còn đen"
+                         + ("" if dbg else " (máy KHÔNG debuggable — Android có thể bỏ qua)"))
+            st["why"] = "Android 14+: disable_secure_windows"
+            return None
+        if not ensure_sec_files(wait=False): st["t"] = time.time() - SEC_RECHECK_S + 60; return None     # đang tải ở luồng nền → lần mở sau
+        root = None
+        for m in SEC_ROOTS:
+            code, out, _ = adb(serial, "shell", "id -u" if m == "" else f"{m} 'id -u'", timeout=5)
+            if code == 0 and out.strip().splitlines()[-1:] == ["0"]: root = m; break
+            if code == -1: break                                         # su treo (VD đang chờ bấm cho phép) → thôi, khách không phải chờ thêm
+        if root is None:
+            st["why"] = "không có quyền root cho adb"
+            _sec_say(serial, "noroot", f"  [hình {serial}] Android SDK {sdk}: máy không cho máy chủ quyền root → app chặn chụp màn vẫn hiện đen (cần su / adb root)")
+            return None
+        try:
+            _push_pinned(serial, os.path.join(RTC, SEC_FILE[0]), SEC_DEV, "scrcpy-cbsec")
+            _push_pinned(serial, os.path.join(RTC, SU_FILE[0]), SU_DEV, "cpsu-su")
+        except Exception as e:
+            st["why"] = f"chép file lỗi {e}"[:120]; st["t"] = time.time() - SEC_RECHECK_S + 300; return None
+        code, out, _ = adb(serial, "shell", f"chmod 755 {SU_DEV}; " + sec_wrap(root, "id -u"), timeout=10)
+        if out.strip().splitlines()[-1:] != ["1000"]:
+            st["why"] = "không đổi được sang uid 1000: " + " ".join(out.split())[:80]
+            _sec_say(serial, "nouid", f"  [hình {serial}] {st['why']} → như cũ")
+            return None
+        st["root"] = root
+        _sec_say(serial, "plan", f"  [hình {serial}] Android SDK {sdk} · root qua \"{root or 'adb root'}\" → lấy hình bằng màn ảo BẢO MẬT (app chặn chụp màn không còn đen)")
+        return root
+
+
+def sec_bad(serial, why):
+    """Cách mới lỗi ở máy này → cách cũ SEC_BAD_S."""
+    _SEC_BAD[serial] = time.time() + SEC_BAD_S; _SEC.pop(serial, None)
+    _sec_say(serial, "bad", f"  [hình {serial}] màn ảo bảo mật: {why} → máy này dùng cách cũ {SEC_BAD_S // 3600} giờ")
+
+
 def _recv_exact(s, n):
     b = bytearray()
     while len(b) < n:
@@ -1586,6 +1726,7 @@ class ScrcpyVideo:
         self.scid = 0; self.pk_in = 0; self.cont_in = 0; self.multi = False; self.layout = None   # 16/11k: gói / lát tiếp theo / khung nhiều lát
         self.cut_in = 0; self._lay_c = None; self._lay_n = 0; self._cut_run = 0                  # 17/11f: khung thiếu lát đã bỏ · cách chia đang kiểm
         self._prev = ""; self._mem_t = 0.0; self._var = False; self._cut_to = False              # khung trước: "emit" đã gửi · "cut" đã bỏ · chia lát không cố định
+        self.sec = None                                                  # 04/12: cách chạy root khi lấy hình bằng màn ảo BẢO MẬT (uid 1000) · None = cách cũ
 
     def start(self):
         """Bật scrcpy-server + nối socket hình → (rộng, cao) THẬT của hình. Lỗi → RuntimeError."""
@@ -1599,6 +1740,18 @@ class ScrcpyVideo:
             else:
                 if not ensure_jar(): raise RuntimeError("thiếu scrcpy-server")
                 push_jar(self.serial)
+        if self.kind == "scrcpy": self.sec = sec_plan(self.serial, probe=not self.quick)    # 04/12: app chặn chụp màn không còn đen
+        try:
+            return self._launch()
+        except AdbGone:
+            raise
+        except Exception as e:
+            if self.sec is None or self.stopped: raise
+            sec_bad(self.serial, f"không ra hình ({str(e).strip()[:120] or type(e).__name__})")
+            self.sec = None; self._swept = False                        # chạy lại NGAY bằng cách cũ (khách không thấy lỗi)
+            return self._launch()
+
+    def _launch(self):
         scid = random.randint(1, 0x7FFFFFFF); self.scid = scid
         if self.kind == "cbv":
             if self.oh264 is None: self.oh264 = ensure_cbv_lib()            # bật lại nhanh (quick): file đã có trong máy từ lần trước
@@ -1606,11 +1759,12 @@ class ScrcpyVideo:
                    f"max_fps={self.fps} video_bit_rate={self.kbps * 1000} i_frame={self.iframe:g} stats={CBV_STATS}"
                    + (f" lib={CBV_LIB_DEV} enc_threads={CBV_THREADS}" if self.oh264 else ""))
         else:
-            cmd = (f"CLASSPATH={JAR_DEV} app_process / com.genymobile.scrcpy.Server 2.4 scid={scid:08x} log_level=warn "
+            cmd = (f"CLASSPATH={SEC_DEV if self.sec is not None else JAR_DEV} app_process / com.genymobile.scrcpy.Server 2.4 scid={scid:08x} log_level=warn "
                    "video=true audio=false control=false tunnel_forward=true send_device_meta=false send_dummy_byte=true "
                    "send_codec_meta=true send_frame_meta=true cleanup=false power_on=false video_codec=h264 "
                    f"max_size={self.max_size} max_fps={self.fps} video_bit_rate={self.kbps * 1000} video_codec_options="
                    + ("i-frame-interval=1" if abs(self.iframe - 1.0) < 1e-6 else f"i-frame-interval:float={self.iframe:g}"))
+            if self.sec is not None: cmd = sec_wrap(self.sec, cmd)      # 04/12: uid 1000 → màn ảo bảo mật
         with self.lock:
             if self.stopped: raise RuntimeError("đã dừng")
             self.proc = subprocess.Popen([ADB, "-s", self.serial, "shell", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -1656,6 +1810,10 @@ class ScrcpyVideo:
         try:
             for ln in iter(p.stdout.readline, b""):
                 t = ln.decode("utf-8", "replace").strip()
+                if t and "CBSEC " in t:                                   # 04/12: bản vá cbsec báo màn ảo bảo mật có tạo được không (1 dòng / tiến trình)
+                    if "CBSEC on" in t: _sec_say(self.serial, "on", f"  [hình {self.serial}] ✓ màn ảo BẢO MẬT đang chạy — {t.split('CBSEC on', 1)[1].strip()[:90]}")
+                    elif "CBSEC off" in t and self.sec is not None: sec_bad(self.serial, "máy không cho tạo — " + t.split("CBSEC off", 1)[1].strip()[:110])
+                    continue
                 if t and self.kind == "cbv" and t.startswith("cbvideo stats:"):
                     cs = _cbv_stat(t)
                     if cs: self.cstat = cs
@@ -1780,6 +1938,7 @@ class ScrcpyVideo:
         if p is not None and self.scid and not getattr(self, "_swept", False):   # 16/11k: dọn hẳn bộ scrcpy này TRONG máy (không để 2 bộ nén chạy chồng)
             self._swept = True
             threading.Thread(target=adb, args=(self.serial, "shell", f"pkill -f scid={self.scid:08x}"), kwargs={"timeout": 8}, daemon=True).start()
+            if self.sec is not None: sec_root_kill(self.serial, self.sec, f"scid={self.scid:08x}")   # chạy bằng uid 1000 → shell không giết được
         try:
             if s: s.shutdown(socket.SHUT_RDWR)
         except Exception: pass
@@ -5394,6 +5553,10 @@ async def main():
         " đưa khách vào nhầm máy khách khác · máy bị cloudphoned báo trùng tên thì thôi ghi địa chỉ lên web")
     log("bản 03/12a: màn bị giả lập vẽ hỏng — rác nặng (≥ %g) bắt cả khi game đang chạy · mỗi lần bắt được ghi logs\\gfx-events.log (kèm %% VRAM) để"
         " phonectl tự đổi chế độ vẽ cho máy bị lặp lại · máy PC: chủ máy + người được chia sẻ xem chung 1 luồng" % GFX_SEVERE)
+    log("bản 04/12a: app chặn chụp màn (FLAG_SECURE: ngân hàng, ví, nhiều game / app chat) không còn ĐEN khi lấy hình thẳng từ Android — "
+        + ("TẮT (STREAM_SECURE=0)" if not SEC_ON else
+           f"Android 12/13 có root: màn ảo bảo mật (scrcpy-cbsec md5 {SEC_FILE[1][:8]} chạy bằng uid 1000) · Android 14+: bật disable_secure_windows"))
+    if SEC_ON and not SELFTEST: ensure_sec_files(wait=False)          # tải sẵn ở luồng nền (khách mở máy đầu tiên không phải chờ)
     log("bản 03/12m: sổ đường nối — đếm khách / máy PC cho thuê vào trạm bằng đường nào (mạng nhà · IP công khai · VPS trung chuyển · vòng Cloudflare),"
         " ghi logs\\routes.json mỗi phút → thẻ máy chủ trên web admin. Chỉ đếm, không đổi cách phát hình")
     log("bản 30/11a: VPS trung chuyển nội địa — " + ((f"web / iPhone đi {RELAY_HOST}" + (" · app thêm đường thẳng qua VPS" if RELAY_DIRECT else ""))

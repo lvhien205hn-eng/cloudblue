@@ -1,7 +1,12 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120314 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120401 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        04/12a — bluestream: APP CHẶN CHỤP MÀN KHÔNG CÒN ĐEN. Máy MuMu lấy hình thẳng từ Android (máy chủ Windows 10 bản cũ không quay được
+#                 cửa sổ) dùng màn ảo KHÔNG bảo mật → app ngân hàng / ví / nhiều game, app chat (FLAG_SECURE) hiện màn đen trên web. Android 12/13
+#                 có root: chạy scrcpy-server bản vá cbsec bằng uid 1000 (màn ảo bảo mật) · Android 14+: bật disable_secure_windows. Đã đo trong
+#                 CI sec-check (máy ảo Android 12 + 15, app thử màn đỏ có FLAG_SECURE): cách cũ ĐEN → cách mới THẤY app. Lỗi → máy đó về cách cũ
+#                 6 giờ, khách không thấy lỗi. Tắt: STREAM_SECURE=0. File mới bluestream tự tải từ GitHub theo md5 ghim (scrcpy-server-cbsec).
 #        03/12n — pcrelay: NHẮC ĐỔI ĐƯỜNG. Số đo 03/12m cho thấy sau 1 lượt cập nhật, 20/20 máy PC cho thuê (VPS ảo hoá / VPS GPU) vào trạm bằng
 #                 đường vòng Cloudflare rồi ở luôn đường đó (hình đi 2 chặng xa → 1920×1080 giật). Máy đang rảnh mà đi đường xa → trạm đóng kết nối
 #                 từng máy một cho nó nối lại bằng đường mạng nhà; vẫn đường xa thì giãn dần 1 · 5 · 15 · 60 phút. Tắt: PC_ROUTE_NUDGE=0.
@@ -284,7 +289,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "03/12n"
+VER = "04/12a"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -304,7 +309,7 @@ ENV = dict(os.environ, PATH=os.path.join(B, "platform-tools") + os.pathsep + os.
            PYTHONUTF8="1", ADB_LOCAL_TRANSPORT_MAX_PORT="5553")
 # (đường dẫn trên GitHub, tên file trên máy chủ, dấu chắc chắn của bản mới, dịch vụ)
 FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12m", "cloudphoned"),
-         ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "03/12m"', "bluestream"),
+         ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "04/12a"', "bluestream"),
          ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "03/12m"', None),               # file MỚI (VPS trung chuyển nội địa) — xem NEW_WITH
          ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "03/12n"', "bluestream"),      # file MỚI của bluestream (trạm máy PC) — xem NEW_WITH
          ("windows/panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel"),
@@ -316,7 +321,7 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12m", "cloud
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
-        "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe("),
+        "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan("),
         "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home("),
         "panel.py": ("def ask_identity(",),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock("),
@@ -330,7 +335,7 @@ def gen_of(data):
     m = GEN_RX.search(data or b"")
     return int(m.group(1)) if m else 0
 NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py", "vpsrelay.py": "cpapi.py", "maythat.py": "cpapi.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
-MARK_RUN = {"cloudphoned": "cloudphoned bản 03/12m", "bluestream": "bản 03/12m: sổ đường nối", "cpapi": "cpapi bản 03/12l"}   # dòng khởi động của bản mới (trong nhật ký)
+MARK_RUN = {"cloudphoned": "cloudphoned bản 03/12m", "bluestream": "bản 04/12a: app chặn chụp màn", "cpapi": "cpapi bản 03/12l"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}
 SVC_VN = {"cloudphoned": "nhận đơn (cloudphoned)", "bluestream": "phát hình (bluestream)", "cpapi": "công cụ máy (cpapi)"}
