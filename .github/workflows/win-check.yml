@@ -77,7 +77,7 @@ jobs:
         run: python3 .github/win-check/test_0412c.py
       - name: 04/12e — máy Android 15 kẹt khởi động vì CloudBlue Home bản cũ → tự trả màn hình chính gốc + khởi động lại (adb giả)
         run: python3 .github/win-check/test_0412e.py
-      - name: 04/12f — cứu máy kẹt khởi động: tắt hẳn CloudBlue Home bản cũ, lên xong bật lại + cài bản mới (adb giả)
+      - name: 04/12f — cứu máy kẹt khởi động — tắt hẳn CloudBlue Home bản cũ, lên xong bật lại + cài bản mới (adb giả)
         run: python3 .github/win-check/test_0412f.py
 
   emu:
