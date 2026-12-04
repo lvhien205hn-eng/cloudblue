@@ -48,9 +48,9 @@ print("== heal_need (hàm thuần)")
 NS = {"LCH_PKG": "vn.cloudblue.launcher", "HEAL_S": 330}
 if "heal_need" in src: exec(compile(ast.Module(body=[src["heal_need"]], type_ignores=[]), "phonectl.py", "exec"), NS)
 need = NS.get("heal_need", lambda kv, wait=None: None)
-K = {"B": "", "U": "612", "H": "vn.cloudblue.launcher vn.cloudblue.launcher/.Home", "D": "0", "S": "BOOTING", "M": "f108f5800000"}
+K = {"B": "", "V": "35", "U": "612", "H": "vn.cloudblue.launcher vn.cloudblue.launcher/.Home", "D": "0", "S": "BOOTING", "M": "f108f5800000"}
 ck("kẹt thật (chưa xong, 612 giây, chủ màn hình chính là CloudBlue Home bản cũ, BOOTING) → cứu", need(dict(K)) is True)
-ck("Android 9 (không có dịch vụ role) mà resolve-activity ra CloudBlue Home → cứu", need(dict(K, H="vn.cloudblue.launcher/.Home")) is True)
+ck("chỉ resolve-activity ra CloudBlue Home (dịch vụ role không trả lời) → cứu", need(dict(K, H="vn.cloudblue.launcher/.Home")) is True)
 ck("đã khởi động xong → không", need(dict(K, B="1")) is False)
 ck("mới chạy 200 giây (đang lên bình thường) → không", need(dict(K, U="200")) is False)
 ck("đọc được giờ chạy → không đoán (U rỗng)", need(dict(K, U="")) is False)
@@ -58,7 +58,9 @@ ck("màn hình chính là app khác (lawnchair) → không", need(dict(K, H="app
 ck("chỉ có chữ tên gói, không ra thành phần (com.android.settings/.FallbackHome) → không", need(dict(K, H="com.android.settings/.FallbackHome")) is False)
 ck("CloudBlue Home bản MỚI (directBootAware) → không — kẹt vì lý do khác thì đổi màn hình chính không giúp gì", need(dict(K, D="2")) is False)
 ck("người dùng đã mở khoá (RUNNING_UNLOCKED) → không", need(dict(K, S="RUNNING_UNLOCKED")) is False)
-ck("RUNNING_LOCKED (Android 12) → cứu", need(dict(K, S="RUNNING_LOCKED")) is True)
+ck("RUNNING_LOCKED (Android 12) → cứu", need(dict(K, S="RUNNING_LOCKED", V="31")) is True)
+ck("Android 9 (API 28) → không (Android 9 không chọn màn chính lúc khoá; bản mới cũng không directBootAware ở đó)", need(dict(K, V="28")) is False)
+ck("không đọc được API → không đoán", need(dict(K, V="")) is False)
 
 print("== home_heal với adb giả (chạy đúng hàm của phonectl)")
 tmp = tempfile.mkdtemp()
@@ -79,7 +81,7 @@ def make(kv_out, old="app.lawnchair/.LawnchairLauncher", set_ok=True, busy=False
          "HEAL_F": os.path.join(tmp, "redroid", "home_heal.json"), "time": time, "json": json, "os": os, "print": lambda *a, **k: None}
     exec(compile(ast.Module(body=[src[k] for k in FN if k in src], type_ignores=[]), "phonectl.py", "exec"), g)
     return g, calls, wrote
-STUCK = "B=\nU=612\nH=vn.cloudblue.launcher vn.cloudblue.launcher/.Home\nD=0\nS=BOOTING\nM=f108f5800000\n"
+STUCK = "B=\nV=35\nU=612\nH=vn.cloudblue.launcher vn.cloudblue.launcher/.Home\nD=0\nS=BOOTING\nM=f108f5800000\n"
 if all(k in src for k in FN):
     g, calls, wrote = make(STUCK)
     r = g["home_heal"]("cp_x", 16416, {"name": "cp_x"})
@@ -110,8 +112,10 @@ if all(k in src for k in FN):
     ck("CloudBlue Home bản mới → không đụng", g["home_heal"]("cp_m", 16416, None) is False and not any(c[-1:] == ("reboot",) for c in calls))
 
 print("== CloudBlue Home 1.17 (launcher/)")
-ck("AndroidManifest: activity .Home có android:directBootAware=\"true\"",
-   re.search(r'<activity\s+android:name="\.Home"\s+android:directBootAware="true"', MAN) is not None)
+BV, BV29 = rd("launcher/res/values/bools.xml"), rd("launcher/res/values-v29/bools.xml")
+ck("AndroidManifest: .Home directBootAware theo bản Android — Android 10+ BẬT (values-v29) · Android 9 TẮT (bật thì mất 'mặc định' sau khởi động lại)",
+   re.search(r'<activity\s+android:name="\.Home"\s+android:directBootAware="@bool/cb_dba"', MAN) is not None
+   and '<bool name="cb_dba">false</bool>' in BV and '<bool name="cb_dba">true</bool>' in BV29)
 ck("Home.java: chưa mở khoá → màn chờ, KHÔNG đọc cài đặt / danh sách app (bộ nhớ chính chưa mở được)",
    "if (!unlocked(this)) { lockedScreen(); return; }" in HOME_J and "if (!unlocked(base)) return;" in HOME_J
    and "isUserUnlocked()" in HOME_J and "ACTION_USER_UNLOCKED" in HOME_J)

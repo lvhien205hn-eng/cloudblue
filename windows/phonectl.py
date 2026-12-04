@@ -3119,10 +3119,12 @@ def heal_hold(name, ver):
 
 def heal_need(kv, wait=None):
     """Hàm thuần: kết quả lệnh kiểm (B = sys.boot_completed · U = số giây Android đã chạy · H = chủ màn hình chính · D = số dòng DIRECT_BOOT_AWARE
-       của CloudBlue Home · S = trạng thái người dùng 0) → có phải máy kẹt khởi động vì CloudBlue Home bản cũ không."""
+       của CloudBlue Home · S = trạng thái người dùng 0 · V = API Android) → có phải máy kẹt khởi động vì CloudBlue Home bản cũ không.
+       Chỉ Android 10+ (API 29+): Android 9 không chọn màn hình chính lúc khoá (bản mới cũng KHÔNG directBootAware trên Android 9)."""
     wait = HEAL_S if wait is None else wait
-    u = str(kv.get("U", "")).strip()
-    return (str(kv.get("B", "")).strip() != "1" and u.isdigit() and int(u) >= wait and LCH_PKG + "/" in str(kv.get("H", ""))
+    u, v = str(kv.get("U", "")).strip(), str(kv.get("V", "")).strip()
+    return (str(kv.get("B", "")).strip() != "1" and u.isdigit() and int(u) >= wait and v.isdigit() and int(v) >= 29    # Android 9: màn chính không cần chạy trước mở khoá
+            and LCH_PKG + "/" in str(kv.get("H", ""))
             and str(kv.get("D", "")).strip() in ("", "0") and "RUNNING_UNLOCKED" not in str(kv.get("S", "")))
 
 
@@ -3135,7 +3137,7 @@ def home_heal(name, port, p=None):
         if i is not None and _op_busy(i): return False
     s_ = f"127.0.0.1:{port}"
     adb_connect(port)
-    o = adb("-s", s_, "shell", "echo B=$(getprop sys.boot_completed); echo U=$(cut -d. -f1 /proc/uptime 2>/dev/null); "
+    o = adb("-s", s_, "shell", "echo B=$(getprop sys.boot_completed); echo V=$(getprop ro.build.version.sdk); echo U=$(cut -d. -f1 /proc/uptime 2>/dev/null); "
             "echo H=$(cmd role get-role-holders --user 0 android.app.role.HOME 2>/dev/null; "
             "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -1); "
             f"echo D=$(dumpsys package {LCH_PKG} 2>/dev/null | grep -c DIRECT_BOOT_AWARE); "
