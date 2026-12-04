@@ -384,13 +384,7 @@ public class ControlActivity extends Activity {
         kbFab.post(() -> restorePos(kbFab, "kbfab", 0.96f, 0.94f));
         paintBall();
         stage.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> {   // xoay điện thoại / đổi cỡ → đặt lại các nút nổi đúng chỗ đã lưu
-            if (r - l != or - ol || bt - t != ob - ot) h.post(() -> {
-                restoreBall();
-                restorePos(kbFab, "kbfab", 0.96f, 0.94f);
-                restorePos(stats, "stats", 0.02f, 0.02f);
-                restorePos(netChip, "netchip", 0.5f, 0.02f);
-                if (mini.getVisibility() == View.VISIBLE) placeMini();
-            });
+            if (r - l != or - ol || bt - t != ob - ot) h.post(this::restoreFloats);
         });
         stage.setOnApplyWindowInsetsListener((v, in) -> {      // biết bàn phím điện thoại đang hiện hay không
             imeUp = Build.VERSION.SDK_INT >= 30 ? in.isVisible(WindowInsets.Type.ime()) : in.getSystemWindowInsetBottom() > Ui.dp(120);
@@ -1383,6 +1377,7 @@ public class ControlActivity extends Activity {
             lp.leftMargin = want;
             screen.setLayoutParams(lp);
             screen.requestLayout();
+            h.post(this::restoreFloats);
         }
         if (show) {
             int idx = swrCurIdx();
@@ -2566,7 +2561,7 @@ public class ControlActivity extends Activity {
     private void restoreBall() {
         int bs = Ui.dp(48), W = stage.getWidth() - bs, H = stage.getHeight() - bs;
         if (W <= 0 || H <= 0) return;
-        ball.setX(W * Math.max(0f, Math.min(1f, pref.getFloat("ball_x", 0f))));
+        ball.setX(swrClampX(ball, W * Math.max(0f, Math.min(1f, pref.getFloat("ball_x", 0f)))));
         ball.setY(H * Math.max(0f, Math.min(1f, pref.getFloat("ball_y", 0.3f))));
     }
 
@@ -2581,8 +2576,30 @@ public class ControlActivity extends Activity {
         int vh = v.getHeight() > 0 ? v.getHeight() : Ui.dp(44);
         int W = stage.getWidth() - vw, H = stage.getHeight() - vh;
         if (W <= 0 || H <= 0) return;
-        v.setX(W * Math.max(0f, Math.min(1f, pref.getFloat(key + "_x", defX))));
+        v.setX(swrClampX(v, W * Math.max(0f, Math.min(1f, pref.getFloat(key + "_x", defX)))));
         v.setY(H * Math.max(0f, Math.min(1f, pref.getFloat(key + "_y", defY))));
+    }
+
+    /** Đặt lại mọi nút / chữ nổi đúng chỗ đã lưu (xoay máy, đổi cỡ, bật / tắt dải vuốt). */
+    private void restoreFloats() {
+        if (stage == null) return;
+        if (ball != null) restoreBall();
+        restorePos(kbFab, "kbfab", 0.96f, 0.94f);
+        restorePos(stats, "stats", 0.02f, 0.02f);
+        restorePos(netChip, "netchip", 0.5f, 0.02f);
+        if (mini != null && mini.getVisibility() == View.VISIBLE) placeMini();
+    }
+
+    /** 3.21c: bề rộng mép trái đang dành cho dải vuốt (0 khi dải ẩn). */
+    private int swrLeft() {
+        return swr != null && swr.getVisibility() == View.VISIBLE ? Ui.dp(SWR_W_DP) : 0;
+    }
+
+    /** 3.21c: toạ độ X của nút nổi — không đè lên dải vuốt mép trái, không lọt ra ngoài mép phải. */
+    private float swrClampX(View v, float x) {
+        int w = v.getWidth() > 0 ? v.getWidth() : Ui.dp(44);
+        float max = Math.max(0, stage.getWidth() - w);
+        return Math.max(Math.min(swrLeft(), max), Math.min(max, x));
     }
 
     private void savePos(View v, String key) {
@@ -2620,7 +2637,7 @@ public class ControlActivity extends Activity {
                     float dx = e.getRawX() - sx, dy = e.getRawY() - sy;
                     if (!moved && Math.hypot(dx, dy) < ViewConfiguration.get(ControlActivity.this).getScaledTouchSlop()) return true;
                     moved = true;
-                    v.setX(Math.max(0, Math.min(Math.max(0, stage.getWidth() - v.getWidth()), ox + dx)));
+                    v.setX(swrClampX(v, ox + dx));
                     v.setY(Math.max(0, Math.min(Math.max(0, stage.getHeight() - v.getHeight()), oy + dy)));
                     return true;
                 }
@@ -2677,7 +2694,7 @@ public class ControlActivity extends Activity {
                     float dx = e.getRawX() - sx, dy = e.getRawY() - sy;
                     if (!moved && Math.hypot(dx, dy) < ViewConfiguration.get(ControlActivity.this).getScaledTouchSlop()) return true;
                     moved = true;
-                    v.setX(Math.max(0, Math.min(Math.max(0, stage.getWidth() - v.getWidth()), ox + dx)));
+                    v.setX(swrClampX(v, ox + dx));
                     v.setY(Math.max(0, Math.min(Math.max(0, stage.getHeight() - v.getHeight()), oy + dy)));
                     if (mini.getVisibility() == View.VISIBLE) { placeMini(); armMini(); }
                     return true;

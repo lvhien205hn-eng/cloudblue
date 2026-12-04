@@ -95,6 +95,16 @@ ck("swrSync có swrNx.setText( để cập nhật/xoá tên máy kế tiếp", "
 ck("SwrTouch bật/tắt sáng nhãn swrNx.setHot(true/false)",
    "swrNx.setHot(true)" in swr_touch and "swrNx.setHot(false)" in swr_touch)
 
+print("5b. Nút / chữ nổi không đè lên dải vuốt (3.21c — thấy trên MuMu: vòng ms nằm đè dải khi màn ngang)")
+ck("có swrLeft() + swrClampX(View, float)", "private int swrLeft()" in ctrl and "private float swrClampX(View v, float x)" in ctrl)
+ck("restorePos / restoreBall đặt X qua swrClampX",
+   "v.setX(swrClampX(v, W *" in extract_method(ctrl, "private void restorePos(") and "ball.setX(swrClampX(ball," in extract_method(ctrl, "private void restoreBall()"))
+ck("FreeDrag và BallDrag kéo X qua swrClampX (2 chỗ), không còn kẹp mép 0 kiểu cũ",
+   ctrl.count("v.setX(swrClampX(v, ox + dx));") == 2 and "v.setX(Math.max(0, Math.min(Math.max(0, stage.getWidth() - v.getWidth()), ox + dx)));" not in ctrl)
+ck("swrSync đổi lề dải → h.post(this::restoreFloats)", "h.post(this::restoreFloats);" in swr_sync)
+ck("restoreFloats đặt lại đủ ball / kbfab / stats / netchip",
+   all(x in extract_method(ctrl, "private void restoreFloats()") for x in ("restoreBall()", '"kbfab"', '"stats"', '"netchip"')))
+
 print("6. Danh sách máy (ĐT + VPS) và cân bằng ngoặc cơ bản")
 swr_ref = extract_method(ctrl, "private void swrRefresh(")
 ck("ĐT dùng Api.phones() lọc active + !MainActivity.locked(p); PC dùng pc_my_vps",
