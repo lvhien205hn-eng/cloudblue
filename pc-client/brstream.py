@@ -12,8 +12,8 @@ Sự kiện gửi về on_event(kind, data):
 import base64, hashlib, json, os, random, socket, ssl, struct, threading, time, urllib.parse
 
 C_HELLO, C_TOUCH, C_KEY, C_TEXT, C_SCROLL, C_CMD, C_PING, C_QUALITY, C_KEYFRAME, C_CLIP, C_BYE, C_ACK = 0x01, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A
-C_MOUSE, C_MACRO = 0x1B, 0x1C                      # 21/11: chuột thật · 01/12: Tự động click 24/7 trên VPS
-S_WELCOME, S_VIDEO, S_SIZE, S_CLIP, S_PONG, S_ERROR, S_STATS, S_MACRO = 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88
+C_MOUSE, C_MACRO, C_AUDIO_CTL = 0x1B, 0x1C, 0x1D   # 21/11: chuột thật · 01/12: macro VPS · 05/12c · H: 0x1D AUDIO_CTL (khách bật / tắt tiếng)
+S_WELCOME, S_VIDEO, S_SIZE, S_CLIP, S_PONG, S_ERROR, S_STATS, S_MACRO, S_AUDIO_INFO, S_AUDIO = 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8A
 VERSION = "1.0.0"
 
 
@@ -214,12 +214,13 @@ class WSConn:
 
 # ------------------------------------------------------------------ máy khách
 class StreamClient:
-    def __init__(self, endpoint, token_fn, phone_id, on_event, q="auto", client="pc", fps=None, maxh=None, prefer=None, mode=None, kind="phone", fpsx=None):
+    def __init__(self, endpoint, token_fn, phone_id, on_event, q="auto", client="pc", fps=None, maxh=None, prefer=None, mode=None, kind="phone", fpsx=None, audio=False):
         self.ep, self.token_fn, self.phone, self.on_event = endpoint or {}, token_fn, phone_id, on_event
         self.kind = "pc" if kind == "pc" else "phone"   # 21/11: "pc" = máy PC thật (VPS GPU) — chào máy chủ bằng "pc" thay cho "phone"
         self.q, self.client, self.fps, self.maxh = q, client, fps, maxh
         self.fpsx = fpsx                                   # 21.11k: máy PC — khung hình/giây khách tự chọn (agent 21.11g)
         self.mode = mode                           # 17/11d: "preview" = ô xem trước (hình nhỏ, chỉ xem — máy chủ không đá phiên điều khiển đang mở)
+        self.audio = bool(audio) and self.kind != "pc" and self.mode != "preview"   # 05/12c · H: gửi HELLO audio:1
         self.prefer = prefer                       # (kind, desc) lần trước nối được
         self.direct_fail_t = 0.0                   # lúc đường trực tiếp vừa hỏng trong phiên này (nối lại trong 5 phút thì đi Cloudflare luôn)
         self.conn = None; self.stop_flag = False; self.parked = False; self.thread = None  # 04/12d: parked = đậu nền 5 phút, đứt mạng là dừng hẳn không nối lại
@@ -315,6 +316,7 @@ class StreamClient:
                 if self.maxh: hello["maxh"] = int(self.maxh)
                 if self.fpsx: hello["fpsx"] = int(self.fpsx)
                 if self.mode: hello["mode"] = str(self.mode)
+                if self.audio: hello["audio"] = 1
                 self.conn.send(C_HELLO, json.dumps(hello).encode())
                 self.conn.settimeout(6)
                 self.last_rx = self.hello_t = time.time()      # hello_t: lúc bắt đầu chờ máy chủ cho vào (chờ lâu = máy đang được bật)
@@ -362,6 +364,9 @@ class StreamClient:
             elif t == S_CLIP: self._emit("clip", p.decode("utf-8", "replace"))
             elif t == S_STATS: self._emit("stats", json.loads(p.decode("utf-8")))
             elif t == S_MACRO: self._on_macro(json.loads(p.decode("utf-8")))
+            elif t == S_AUDIO_INFO: self._emit("audio_info", json.loads(p.decode("utf-8") or "{}"))
+            elif t == S_AUDIO and len(p) > 8:
+                if not self.parked: self._emit("audio", (struct.unpack(">Q", p[:8])[0], p[8:]))
             elif t == S_PONG and len(p) >= 8: self._emit("ping", max(0, int(time.time() * 1000) - struct.unpack(">Q", p[:8])[0]))
             elif t == S_ERROR:
                 j = json.loads(p.decode("utf-8") or "{}")
@@ -434,6 +439,9 @@ class StreamClient:
         if fpsx is not None: self.fpsx = int(fpsx) or None; j["fpsx"] = int(fpsx)      # 21.11k: 0 = về theo mức nét
         self._send(C_QUALITY, json.dumps(j).encode())
     def keyframe(self): self._send(C_KEYFRAME)
+    def audio_ctl(self, on):
+        """05/12c · H: báo máy chủ bật (True) / tắt gửi tiếng (False) cho phiên điện thoại."""
+        if self.kind != "pc": self._send(C_AUDIO_CTL, bytes([1 if on else 0]))
     def _on_macro(self, j):
         if isinstance(j, dict) and j.get("_req") is not None:
             lk = getattr(self, "_m_lock", None)

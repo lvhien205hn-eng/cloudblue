@@ -87,6 +87,8 @@ jobs:
         run: python3 .github/win-check/test_iso_maythat.py
       - name: 05/12b — MuMu hết vỡ hình khi chơi game — khai đúng số khung/giây thật cho bộ nén scrcpy (decl_fps)
         run: python3 .github/win-check/test_0512b.py
+      - name: 05/12c — H: khoá âm thanh (ScrcpyAudio 0x1C/0x89/0x8A, H1 mute_cmds/parse_mute_status, 05/12c + MUST/guard)
+        run: python3 .github/win-check/test_0512c.py
 
   emu:
     needs: sim

@@ -18,6 +18,13 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioManager;
+import android.media.AudioTrack;
+import android.media.MediaCodec;
+import android.media.MediaFormat;
+import android.util.Base64;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -60,6 +67,9 @@ import org.json.JSONObject;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URLEncoder;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -98,6 +108,11 @@ public class ControlActivity extends Activity {
     private boolean pc = false;              // 21/11: điều khiển MÁY PC THẬT (VPS GPU) — extra "pc" hoặc link blueroblox://pc/<mã>
     private boolean real = false;            // 28/11 · SQL v70: 📱 điện thoại THẬT (BlueReal) — không Root / Proxy / khởi động lại / tab cửa sổ nhỏ…
     private View winTop, winMini;            // nút 🗗 thu nhỏ tab (thanh trên + thanh nổi) — máy thật thì ẩn
+    // 05/12c · H: âm thanh Opus từ máy (MediaCodec → AudioTrack, nút 🔊/🔇 nhớ trong SharedPreferences)
+    private TextView audioTop, audioMini;
+    private boolean audioOn = true;
+    private String audioOffMsg = "";
+    private AudioPlayer audioPlayer;
     private String api = "";                 // stream.api của máy chủ đang giữ máy (rỗng = máy chủ mặc định)
     private String quality = "bal";
     private boolean full = false, loaded = false, resumed = false, kicked = false, stopped = false, showStats = false;
@@ -152,7 +167,9 @@ public class ControlActivity extends Activity {
         if (id == null) { Ui.toast(this, Ui.L("Link máy không hợp lệ.", "Invalid phone link.")); finish(); return; }
         Ui.edgeToEdge(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);           // 05/12c · H: phím âm lượng điện thoại khách chỉnh to nhỏ tiếng máy
         pref = getSharedPreferences("control", MODE_PRIVATE);
+        audioOn = pref.getBoolean("audio_on", true);
         // Điện thoại: mặc định TỰ ĐỘNG — máy chủ đo mạng thật (app báo đã nhận khung nào) rồi tự chọn độ nét + khung/giây:
         // 4G yếu → nhẹ, ít trễ; wifi khoẻ → 60 FPS. Bản cũ đang để Cân bằng (mặc định trước đây) → chuyển sang Tự động 1 lần;
         // khách đã tự chọn Tiết kiệm / Siêu nét thì giữ nguyên.
@@ -199,6 +216,8 @@ public class ControlActivity extends Activity {
         q.setOnClickListener(v -> pickQuality());
         q.setTag("q");
         topBar.addView(q, Ui.wrap());
+        if (!pc) topBar.addView(audioTop = barBtn(audioOn ? "🔊" : "🔇", Ui.L("Âm thanh máy", "Phone audio"), v -> toggleAudio()),   // 05/12c · H
+                new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40)));
         if (!pc) topBar.addView(winTop = WinTab.button(this, Ui.FG, v -> winTab("mini"), v -> { winMenu(); return true; }),   // 23/11: 🗗 thu nhỏ tab (app trong máy)
                 new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40)));
         topBar.addView(barBtn("⛶", Ui.L("Ẩn thanh — hình to hết màn", "Hide bars — full screen"), v -> { autoFull = false; setFull(true); }),
@@ -371,6 +390,7 @@ public class ControlActivity extends Activity {
         mini.addView(miniBtn(pc ? "⊞" : "○", pc ? Ui.L("Nút Windows", "Windows key") : Ui.L("Màn chính", "Home"), () -> cmd(pc ? "win" : "home")));
         mini.addView(miniBtn("▢", pc ? Ui.L("Chuyển cửa sổ (Win+Tab)", "Switch windows") : Ui.L("Đa nhiệm", "Recents"), () -> cmd("recents")));
         mini.addView(miniBtn(pc ? "🖐" : "🔄", pc ? Ui.L("Kiểu chạm · xoay màn", "Touch & rotation") : Ui.L("Xoay ngang / dọc", "Rotate"), () -> { if (pc) pcView(); else quickRotate(); }));
+        if (!pc) mini.addView(audioMini = miniBtn(audioOn ? "🔊" : "🔇", Ui.L("Âm thanh máy", "Phone audio"), this::toggleAudio));
         if (!pc) mini.addView(winMini = miniBtn("↙", Ui.L("Thu nhỏ tab", "Minimize tab"), () -> winTab("mini")));
         mini.addView(miniBtn("⋯", Ui.L("Công cụ", "Tools"), () -> { hideMini(); tools(); }));
         mini.addView(miniBtn("⤢", Ui.L("Hiện thanh", "Show bars"), () -> { autoFull = false; setFull(false); }));
@@ -600,6 +620,7 @@ public class ControlActivity extends Activity {
         client = new StreamClient(this, id, quality, net);
         client.setPc(pc);
         if (pc) client.fpsx(pcf);
+        if (!pc) startAudio(client);                                 // 05/12c · H
         screen.attach(client);
         client.start();
     }
@@ -616,6 +637,7 @@ public class ControlActivity extends Activity {
         client = e.client;
         client.setParked(false);
         client.setListener(net);
+        if (!pc) { startAudio(client); client.audioCtl(audioOn); }   // 05/12c · H: nhận lại phiên đậu → bật lại gửi tiếng (nếu khách không tắt)
         screen.attach(client);
         int w = client.lastWidth() > 0 ? client.lastWidth() : e.w;
         int hh = client.lastHeight() > 0 ? client.lastHeight() : e.h;
@@ -636,8 +658,10 @@ public class ControlActivity extends Activity {
 
     /** 04/12d · Đậu phiên đang sống vào StreamPool (giữ 5 phút) nếu hợp lệ; còn lại đóng hẳn bằng stopStream(). */
     private void parkStream() {
+        stopAudio();
         if (macro != null) macro.stopAll(true);
         StreamClient c = client;
+        if (c != null && !pc) c.audioCtl(false);                     // 05/12c · H: phiên đậu (không ai nghe) → máy chủ thôi gửi tiếng
         if (c != null && !pc && !kicked && !stopped && !fixing && !rebooting() && keepOn && c.isLive()
                 && StreamPool.park(this, c.phoneId(), c, phone)) {
             client = null;
@@ -648,6 +672,7 @@ public class ControlActivity extends Activity {
     }
 
     private void stopStream() {
+        stopAudio();
         if (macro != null) macro.stopAll(true);
         if (client != null) { client.close(); client = null; }
         if (screen != null) screen.attach(null);
@@ -672,6 +697,7 @@ public class ControlActivity extends Activity {
         }
 
         @Override public void onWelcome(JSONObject w, boolean direct) {
+            if (!pc && !audioOn && client != null) client.audioCtl(false);   // 05/12c · H: khách đang tắt tiếng → báo máy chủ thôi gửi
             if (stats.getVisibility() == View.VISIBLE) stats.setText(direct ? Ui.L("trực tiếp", "direct") : Ui.L("trung chuyển", "relay"));   // 28/11: không nêu nhà cung cấp
             // màn chờ ẩn khi khung hình đầu tiên hiện (StreamView báo)
         }
@@ -713,6 +739,262 @@ public class ControlActivity extends Activity {
 
         @Override public void onStopped(String code, String msg) { streamStopped(code, msg); }
     };
+
+
+    // ------------------------------------------------------------------ 05/12c · H: phát âm thanh Opus (MediaCodec → AudioTrack)
+    private void updateAudioUi() {
+        String ic = audioOn ? "🔊" : "🔇";
+        String desc = audioOn ? Ui.L("Tắt tiếng máy", "Mute phone audio") : Ui.L("Bật tiếng máy", "Unmute phone audio");
+        if (audioTop != null) {
+            audioTop.setText(ic);
+            audioTop.setAlpha(audioOffMsg.isEmpty() ? 1f : 0.45f);
+            audioTop.setContentDescription(desc);
+        }
+        if (audioMini != null) {
+            audioMini.setText(ic);
+            audioMini.setAlpha(audioOffMsg.isEmpty() ? 1f : 0.45f);
+            audioMini.setContentDescription(desc);
+        }
+    }
+
+    private void toggleAudio() {
+        if (!audioOffMsg.isEmpty()) {
+            Ui.toast(this, audioOffMsg);
+            return;
+        }
+        audioOn = !audioOn;
+        if (pref != null) pref.edit().putBoolean("audio_on", audioOn).apply();
+        updateAudioUi();
+        if (client != null) client.audioCtl(audioOn);
+        if (audioPlayer != null) audioPlayer.setEnabled(audioOn);
+        Ui.toast(this, audioOn ? Ui.L("🔊 Đã bật âm thanh máy", "🔊 Phone audio ON") : Ui.L("🔇 Đã tắt âm thanh máy", "🔇 Phone audio muted"));
+    }
+
+    private void startAudio(StreamClient c) {
+        stopAudio();
+        if (pc || c == null) return;
+        audioOffMsg = "";
+        updateAudioUi();
+        audioPlayer = new AudioPlayer(audioOn, off -> h.post(() -> {
+            audioOffMsg = off == null ? "" : off;
+            updateAudioUi();
+        }));
+        c.setAudio(true);
+        c.setAudioSink(audioPlayer);
+    }
+
+    private void stopAudio() {
+        AudioPlayer ap = audioPlayer;
+        audioPlayer = null;
+        if (ap != null) ap.release();
+    }
+
+    /** 05/12c · H: Giải mã Opus bằng MediaCodec("audio/opus") + phát qua AudioTrack (USAGE_GAME / CONTENT_TYPE_MUSIC, 48 kHz stereo).
+     *  Trễ > 300 ms tự bỏ bớt gói cho đuổi kịp; mọi lỗi giải mã chỉ tắt tiếng phiên này, tuyệt đối không làm hỏng luồng hình. */
+    private static final class AudioPlayer implements StreamClient.AudioSink {
+        private static final byte[] DEFAULT_OPUS_HEAD = new byte[]{
+                'O', 'p', 'u', 's', 'H', 'e', 'a', 'd', 1, 2, 0x38, 1, (byte) 0x80, (byte) 0xbb, 0, 0, 0, 0, 0
+        };
+        private static final long SEEK_PREROLL_NS = 80_000_000L;     // 80 ms seek pre-roll (little-endian)
+        private static final long MAX_LAG_MS = 300L;                 // trễ > 300 ms → bỏ bớt gói cho đuổi kịp
+        private static final int MAX_Q = 18;
+
+        interface OffCb { void onOff(String reason); }
+
+        private static final class Pkt {
+            final long ptsUs, atMs;
+            final byte[] data;
+            Pkt(long p, long a, byte[] d) { ptsUs = p; atMs = a; data = d; }
+        }
+
+        private final Object lock = new Object();
+        private final ArrayDeque<Pkt> q = new ArrayDeque<>();
+        private final OffCb offCb;
+        private volatile boolean enabled;
+        private volatile boolean closed = false;
+        private volatile boolean dead = false;
+        private JSONObject pendingCfg = null;
+        private Thread worker;
+        private MediaCodec codec;
+        private AudioTrack track;
+
+        AudioPlayer(boolean enabled, OffCb offCb) {
+            this.enabled = enabled;
+            this.offCb = offCb;
+        }
+
+        void setEnabled(boolean on) {
+            enabled = on;
+            if (!on) {
+                synchronized (lock) { q.clear(); }
+                AudioTrack t = track;
+                if (t != null) { try { t.pause(); t.flush(); } catch (Throwable ignored) { } }
+            } else {
+                AudioTrack t = track;
+                if (t != null) { try { t.play(); } catch (Throwable ignored) { } }
+            }
+        }
+
+        @Override public void onAudioInfo(JSONObject info) {
+            if (closed || dead || info == null) return;
+            String off = info.optString("off", "");
+            if (!off.isEmpty()) {
+                dead = true;
+                if (offCb != null) offCb.onOff(off);
+                release();
+                return;
+            }
+            if (offCb != null) offCb.onOff("");
+            synchronized (lock) {
+                pendingCfg = info;
+                q.clear();
+                if (worker == null && !closed) {
+                    worker = new Thread(this::loop, "BRS-audio");
+                    worker.start();
+                }
+                lock.notifyAll();
+            }
+        }
+
+        @Override public void onAudioFrame(long ptsUs, byte[] buf, int off, int len) {
+            if (closed || dead || !enabled || len <= 0) return;
+            byte[] copy = new byte[len];
+            System.arraycopy(buf, off, copy, 0, len);
+            long now = SystemClock.uptimeMillis();
+            synchronized (lock) {
+                while (q.size() >= MAX_Q) q.pollFirst();
+                q.addLast(new Pkt(ptsUs, now, copy));
+                lock.notifyAll();
+            }
+        }
+
+        private static ByteBuffer leLong(long v) {
+            ByteBuffer b = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN);
+            b.putLong(v);
+            b.flip();
+            return b;
+        }
+
+        private void configure(JSONObject info) throws Exception {
+            closeCodec();
+            int rate = info.optInt("rate", 48000);
+            int ch = info.optInt("ch", 2);
+            if (rate <= 0) rate = 48000;
+            if (ch < 1 || ch > 2) ch = 2;
+            byte[] head = DEFAULT_OPUS_HEAD;
+            String h64 = info.optString("head", "");
+            if (!h64.isEmpty()) {
+                try {
+                    byte[] dec = Base64.decode(h64, Base64.DEFAULT);
+                    if (dec != null && dec.length >= 19) head = dec;
+                } catch (Throwable ignored) { }
+            }
+            long preSkipSamples = 312L;
+            if (head.length >= 12) {
+                preSkipSamples = ((head[10] & 0xFFL) | ((head[11] & 0xFFL) << 8));
+            }
+            long preSkipNs = (preSkipSamples * 1_000_000_000L) / 48000L;
+
+            MediaFormat fmt = MediaFormat.createAudioFormat("audio/opus", rate, ch);
+            fmt.setByteBuffer("csd-0", ByteBuffer.wrap(head));
+            fmt.setByteBuffer("csd-1", leLong(preSkipNs));
+            fmt.setByteBuffer("csd-2", leLong(SEEK_PREROLL_NS));
+            MediaCodec mc = MediaCodec.createDecoderByType("audio/opus");
+            mc.configure(fmt, null, null, 0);
+            mc.start();
+
+            int chMask = ch == 1 ? AudioFormat.CHANNEL_OUT_MONO : AudioFormat.CHANNEL_OUT_STEREO;
+            int minBuf = AudioTrack.getMinBufferSize(rate, chMask, AudioFormat.ENCODING_PCM_16BIT);
+            int bufSize = Math.max(Math.max(minBuf, 4096), rate * ch * 2 / 10);
+            AudioTrack tr = new AudioTrack.Builder()
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_GAME)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build())
+                    .setAudioFormat(new AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(rate)
+                            .setChannelMask(chMask)
+                            .build())
+                    .setBufferSizeInBytes(bufSize)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build();
+            if (enabled) tr.play();
+            codec = mc;
+            track = tr;
+        }
+
+        private void loop() {
+            MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
+            try {
+                while (!closed && !dead) {
+                    JSONObject cfg = null;
+                    Pkt pkt = null;
+                    synchronized (lock) {
+                        while (!closed && !dead && pendingCfg == null && q.isEmpty()) {
+                            lock.wait(200);
+                        }
+                        if (closed || dead) break;
+                        if (pendingCfg != null) { cfg = pendingCfg; pendingCfg = null; }
+                        else {
+                            long now = SystemClock.uptimeMillis();
+                            while (q.size() > 1 && now - q.peekFirst().atMs > MAX_LAG_MS) q.pollFirst();
+                            pkt = q.pollFirst();
+                        }
+                    }
+                    if (cfg != null) { configure(cfg); continue; }
+                    if (pkt == null || !enabled || codec == null || track == null) continue;
+                    if (SystemClock.uptimeMillis() - pkt.atMs > MAX_LAG_MS) continue;
+                    int inIdx = codec.dequeueInputBuffer(15000);
+                    if (inIdx >= 0) {
+                        ByteBuffer inBuf = codec.getInputBuffer(inIdx);
+                        if (inBuf != null) {
+                            inBuf.clear();
+                            inBuf.put(pkt.data, 0, Math.min(pkt.data.length, inBuf.remaining()));
+                            codec.queueInputBuffer(inIdx, 0, Math.min(pkt.data.length, inBuf.capacity()), pkt.ptsUs, 0);
+                        }
+                    }
+                    while (!closed && !dead) {
+                        int outIdx = codec.dequeueOutputBuffer(bi, 2000);
+                        if (outIdx >= 0) {
+                            if (bi.size > 0 && enabled) {
+                                ByteBuffer outBuf = codec.getOutputBuffer(outIdx);
+                                if (outBuf != null) {
+                                    outBuf.position(bi.offset);
+                                    outBuf.limit(bi.offset + bi.size);
+                                    byte[] pcm = new byte[bi.size];
+                                    outBuf.get(pcm);
+                                    track.write(pcm, 0, pcm.length);
+                                }
+                            }
+                            codec.releaseOutputBuffer(outIdx, false);
+                        } else {
+                            break;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+                dead = true;                                         // lỗi giải mã → chỉ tắt tiếng phiên này, hình vẫn chạy
+            } finally {
+                closeCodec();
+            }
+        }
+
+        private void closeCodec() {
+            MediaCodec mc = codec; codec = null;
+            if (mc != null) { try { mc.stop(); } catch (Throwable ignored) { } try { mc.release(); } catch (Throwable ignored) { } }
+            AudioTrack tr = track; track = null;
+            if (tr != null) { try { tr.stop(); } catch (Throwable ignored) { } try { tr.release(); } catch (Throwable ignored) { } }
+        }
+
+        void release() {
+            closed = true;
+            synchronized (lock) { q.clear(); lock.notifyAll(); }
+            Thread w = worker; worker = null;
+            if (w != null) w.interrupt();
+            closeCodec();
+        }
+    }
 
     private void streamStopped(String code, String msg) {
         stopStream();

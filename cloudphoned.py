@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120505 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120508 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -2914,6 +2914,11 @@ def real_prepare(sr):
                 ("shell", "settings put system screen_off_timeout 1800000"),
                 ("shell", "settings put global adb_allowed_connection_time 0")):       # 03/12l: Android 11+ không tự thu hồi quyền gỡ lỗi USB sau 7 ngày (máy đang thuê rớt adb)
         real_adb(sr, *cmd, timeout=12)
+    if REAL_MUTE and realphone is not None:                       # 05/12c · H1: giao máy → tắt hết loa + rung của máy thật
+        try:
+            real_devobj(sr).mute(full=True)                       # giao máy: chặn rung lại MỌI gói (khách trước có thể đã gỡ / cài lại)
+            _rl["mute_t"][sr] = time.time()
+        except Exception as e: print("   máy thật: lỗi khoá âm thanh lúc giao máy:", e)
 
 def real_wipe(sr):
     """Dọn máy sau khi khách trả: gỡ mọi app khách cài (pm list packages -3, trừ REAL_KEEP) · xoá ảnh / video / file tải về · xoá dữ liệu
@@ -3030,8 +3035,11 @@ REAL_AUTO_READY = REAL_AUTO and _f("REAL_AUTO_READY", 0) > 0     # 05/12: máy m
 # khách tắt Gỡ lỗi USB → tự bật lại · chặn khôi phục cài đặt gốc. REAL_GUARD=0 tắt. Máy ở trạng thái 🚫 Tắt → gỡ cbguard (admin tắt hẳn được).
 REAL_GUARD = REAL_AUTO and _f("REAL_GUARD", 1) > 0
 REAL_PERF_PCT = int(max(50, min(100, _f("REAL_PERF_PCT", 85))))
+# 05/12c · H1: máy thật im tuyệt đối (tắt loa + tắt rung, định kỳ ≤ 5 phút / lần cho máy đã giao; REAL_MUTE=0 để tắt)
+REAL_MUTE = REAL_ON and _f("REAL_MUTE", 1) > 0
+REAL_MUTE_EVERY = 240                                            # 4 phút / lần (≤ 5 phút)
 if realphone is not None:
-    realphone.GUARD_ON = REAL_GUARD; realphone.PERF_PCT = REAL_PERF_PCT
+    realphone.GUARD_ON = REAL_GUARD; realphone.PERF_PCT = REAL_PERF_PCT; realphone.MUTE_ON = REAL_MUTE
 AUTO_ROOT = REAL_AUTO and _f("AUTO_ROOT", 1) > 0
 REAL_BUSY_F = os.path.join(HOME, "logs", "real-busy.json")       # 05/12: cpapi ghi cờ bận (VD reboot) để real_tick / real_auto_tick không đụng
 REAL_ROOTALL_F = os.path.join(HOME, "logs", "real-rootall.json") # 05/12 · F: cờ root toàn máy của máy thật (cpapi ghi, cloudphoned đồng bộ mỗi ~30 giây + xoá khi dọn)
@@ -3052,7 +3060,7 @@ _rl = {
     "busy": {}, "lock": threading.Lock(), "slept": set(),
     "prep_try": {}, "add_try": {},
     "rooting": None, "root_try": {}, "root_chk": {}, "root_warned": set(),
-    "guard_t": {}, "guard_off": set(), "rootall_t": {},
+    "guard_t": {}, "guard_off": set(), "rootall_t": {}, "mute_t": {},
 }
 
 def _real_ext_busy(sr):
@@ -3465,6 +3473,11 @@ def real_auto_tick(seen, devs):
         if REAL_GUARD and b.get("baseline") and st in ("new", "ready", "rented", "maint") and time.time() - _rl["guard_t"].get(sr, 0) >= 600:
             _rl["guard_t"][sr] = time.time(); _rl["guard_off"].discard(sr)
             real_job(sr, "guard", lambda sr=sr: real_devobj(sr).install_guard()); continue
+        # 05/12c · H1: máy thật im tuyệt đối (loa + rung + VIBRATE ignore cho app mới cài) — định kỳ ≤ 5 phút / lần.
+        # CHỈ áp cho máy đã giao (rented); KHÔNG đụng máy chưa giao (new / ready), đang root, đang dọn (maint / busy).
+        if REAL_MUTE and st == "rented" and d.get("phone_id") and _rl.get("rooting") != sr and time.time() - _rl["mute_t"].get(sr, 0) >= REAL_MUTE_EVERY:
+            _rl["mute_t"][sr] = time.time()
+            real_job(sr, "mute", lambda sr=sr: real_devobj(sr).mute()); continue
         # 05/12 · F: root toàn máy — máy đang thuê có cờ → thêm policy ALLOW cho app mới cài mỗi vòng (~30 giây) — Magisk 31.1 từ chối im lặng uid chưa có policy, không hỏi app
         if st == "rented" and d.get("phone_id") and time.time() - _rl["rootall_t"].get(sr, 0) >= 25:
             try:
@@ -4099,7 +4112,8 @@ if __name__ == "__main__":
               + ("" if REAL_WIPE else " · TỰ DỌN MÁY: TẮT (REAL_WIPE=0)")
               + (" · tự động: thêm kho / chuẩn bị / ngủ đông / xoá sạch mềm + tự kiểm" if REAL_AUTO else " · tự động: TẮT")
               + (" · REAL_AUTO_READY=1 (tự đẩy Sẵn sàng)" if REAL_AUTO_READY else " · REAL_AUTO_READY=0 (chờ admin duyệt)")
-              + (f" · chống phá máy (cbguard): BẬT — tắt nguồn → khởi động lại, CPU/GPU ≤ {REAL_PERF_PCT}%" if REAL_GUARD else " · cbguard: TẮT"))
+              + (f" · chống phá máy (cbguard): BẬT — tắt nguồn → khởi động lại, CPU/GPU ≤ {REAL_PERF_PCT}%" if REAL_GUARD else " · cbguard: TẮT")
+              + (" · khoá âm thanh máy thật: BẬT (REAL_MUTE=1, loa + rung = 0)" if REAL_MUTE else " · khoá âm thanh máy thật: TẮT (REAL_MUTE=0)"))
         print(real_root_banner())
     alive_mark(start=True)                                     # 28/11f: máy chủ vừa tắt bao lâu → không tính vào thời gian máy khách không dùng
     print("🧹 Tự dọn máy kẹt (28/11f, SQL v71): " + ("BẬT — ~5 phút / lần" if CLEAN_ON else "TẮT (AUTO_CLEAN=0)")

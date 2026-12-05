@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120507 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120508 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -178,7 +178,7 @@ RATE_HOLD_MIN, RATE_HOLD_MAX, RATE_MEM_S = 40.0, 600.0, 900.0
 LAG_DROP_MS = {"direct": max(150, _int_conf("STREAM_LAG_MS", 350)), "ws": max(150, _int_conf("STREAM_WS_LAG_MS", 700))}
 RATE_DOWN_GAP, RATE_UP_GAP, CONG_REPEAT, CONG_WIN = 8.0, 45.0, 3, 20.0
 BS_VER = "11/12b"
-BS_SUB = "05/12b"                         # 05/12b: MuMu hết "vỡ hình" khi chơi game — khai đúng số khung/giây thật cho bộ nén trong máy (trước: scrcpy khai 60 → bộ nén phần mềm chỉ dùng 1/4–1/2 bitrate) · 04/12b: app chặn chụp màn hết đen cả Android 15 (MuMu 15 không debuggable → daemon cpsu + DisplayControl) · 04/12a: app chặn chụp màn (ngân hàng / ví / game…) không còn ĐEN khi lấy hình thẳng từ Android · 03/12m: sổ đường nối (khách / máy PC cho thuê vào trạm bằng đường nào → thẻ máy chủ trên web admin) · 28/11f: tải tệp từ GitHub thêm chứng chỉ gốc Mozilla (Windows 10 1511 Lite thiếu chứng chỉ) · bản phụ (giữ BS_VER cho capnhat-ngu.ps1 / kiemlag.py): 17/11e dán vào Termux + hết kẹt hình vỡ sau mạng yếu
+BS_SUB = "05/12c"                         # 05/12c · H: truyền âm thanh Opus về máy khách (0x1D / 0x89 / 0x8A, Android ≥ 11) · 05/12b: MuMu hết "vỡ hình" khi chơi game — khai đúng số khung/giây thật cho bộ nén trong máy (trước: scrcpy khai 60 → bộ nén phần mềm chỉ dùng 1/4–1/2 bitrate) · 04/12b: app chặn chụp màn hết đen cả Android 15 (MuMu 15 không debuggable → daemon cpsu + DisplayControl) · 04/12a: app chặn chụp màn (ngân hàng / ví / game…) không còn ĐEN khi lấy hình thẳng từ Android · 03/12m: sổ đường nối (khách / máy PC cho thuê vào trạm bằng đường nào → thẻ máy chủ trên web admin) · 28/11f: tải tệp từ GitHub thêm chứng chỉ gốc Mozilla (Windows 10 1511 Lite thiếu chứng chỉ) · bản phụ (giữ BS_VER cho capnhat-ngu.ps1 / kiemlag.py): 17/11e dán vào Termux + hết kẹt hình vỡ sau mạng yếu
                                           # · 27/11e ANDROID 9 MƯỢT: hình ≤ 960, khung I thưa, bỏ khung → bật lại bộ nén ngay, khó bỏ khung oan,
                                           #   không dumpsys sau mỗi cú bấm; Thông số có "bộ nén Android ra … khung/s" + bỏ khung vì đâu (máy MuMu không đổi)
                                           # · 21/11a TRẠM TRUNG CHUYỂN máy PC cho thuê (pcrelay.py) — phần máy điện thoại KHÔNG đổi
@@ -329,6 +329,16 @@ def decl_learn(serial, got, now=None):
 def key_every(kbps):
     """Hệ số khoảng khung khoá theo bitrate: 1 (bình thường) · 2 khi bitrate rất thấp."""
     return 2.0 if 0 < int(kbps or 0) < LOW_KEY_KBPS else 1.0
+# 05/12c · H — TRUYỀN ÂM THANH VỀ MÁY KHÁCH (Opus qua scrcpy-server 2.4, Android ≥ 11).
+# Khách gửi HELLO "audio":1 → máy chủ chạy ScrcpyAudio riêng (audio_source=output, opus 64 kbps), gửi AUDIO_INFO (0x89) + AUDIO (0x8A).
+# Khách tắt tiếng ở phía mình → gửi AUDIO_CTL (0x1D, 0) → máy chủ thôi GỬI nhưng vẫn giữ bắt tiếng để loa máy im. Tắt: STREAM_AUDIO=0.
+AUDIO_ON = str(C.get("STREAM_AUDIO", "1")).strip().lower() not in ("0", "off", "false", "no")
+AUDIO_BITRATE = max(16000, min(256000, _int_conf("STREAM_AUDIO_BITRATE", 64000)))
+AUDIO_QMAX = 25                           # ≤ 25 gói ≈ 0,5 giây — đầy thì bỏ gói CŨ nhất (không làm chậm hình)
+AUDIO_RETRY_MAX = 3                       # tối đa 3 lần thử lại / 10 phút rồi báo off (không làm hỏng luồng hình)
+AUDIO_RETRY_WIN = 600.0
+AUDIO_CODEC_OPUS = 0x6F707573             # "opus" (scrcpy-server 2.4)
+AUDIO_DEFAULT_HEAD = b"OpusHead\x01\x02\x38\x01\x80\xbb\x00\x00\x00\x00\x00"   # 48 kHz stereo, pre-skip 312
 # 16/11c — HÌNH SẠCH KHI LƯỚT (máy chủ nén bằng ffmpeg: NVENC / x264). Đo trên video cuộn trang web 540x960 · 30 khung · 1500 kbps
 # (SSIM lúc cuộn, 1 = y hệt gốc): x264 ultrafast (cũ) 0,938 · khung xấu nhất 0,870 → superfast 0,962 · xấu nhất 0,929 — CÙNG cỡ khung,
 # cùng độ trễ (CPU +36%, ~3 ms/khung). Khung khoá 2 giây / bộ đệm to hơn còn đẹp thêm (0,975) nhưng thử mạng giật: đứng hình nhiều
@@ -397,8 +407,8 @@ _RATE_MEM = {}                            # (uid, mã máy, loại đường) �
 KEYCODE = {"back": 4, "home": 3, "recents": 187, "power": 26, "volup": 24, "voldown": 25, "menu": 82}
 
 # loại tin nhắn (docs/STREAM-PROTOCOL.md)
-C_HELLO, C_TOUCH, C_KEY, C_TEXT, C_SCROLL, C_CMD, C_PING, C_QUALITY, C_KEYFRAME, C_CLIP, C_BYE, C_ACK = 0x01, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A
-S_WELCOME, S_VIDEO, S_SIZE, S_CLIP, S_PONG, S_ERROR, S_STATS = 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87
+C_HELLO, C_TOUCH, C_KEY, C_TEXT, C_SCROLL, C_CMD, C_PING, C_QUALITY, C_KEYFRAME, C_CLIP, C_BYE, C_ACK, C_AUDIO_CTL = 0x01, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1D
+S_WELCOME, S_VIDEO, S_SIZE, S_CLIP, S_PONG, S_ERROR, S_STATS, S_AUDIO_INFO, S_AUDIO = 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x89, 0x8A
 
 
 # ================================================================ Supabase (khoá service — chỉ nằm trên máy chủ)
@@ -1528,6 +1538,44 @@ def scrcpy_short_cmd(jar, scid, max_size, fps, kbps, iframe=1.0, decl=0):
     return f"CLASSPATH={jar} " + args
 
 
+def scrcpy_audio_cmd(jar, scid, bitrate=64000, short=False):
+    """05/12c · H: lệnh scrcpy-server 2.4 chỉ bắt tiếng Opus (video=false audio=true control=false).
+       short=True (điện thoại thật): phần đối số sau CLASSPATH=… luôn ≤ SCRCPY_ARGS_MAX byte."""
+    br = max(16000, min(256000, int(bitrate or 64000)))
+    if short:
+        args = (f"app_process / com.genymobile.scrcpy.Server 2.4 scid={int(scid) & 0xFFFFFFFF:08x} log_level=warn "
+                "video=false audio=true control=false tunnel_forward=true send_device_meta=false send_dummy_byte=true "
+                f"cleanup=false audio_codec=opus audio_bit_rate={br} audio_source=output")
+        if len(args) > SCRCPY_ARGS_MAX:
+            args = args.replace(" log_level=warn", "", 1)
+        return f"CLASSPATH={jar} " + args
+    return (f"CLASSPATH={jar} app_process / com.genymobile.scrcpy.Server 2.4 scid={int(scid) & 0xFFFFFFFF:08x} log_level=warn "
+            "video=false audio=true control=false tunnel_forward=true send_device_meta=false send_dummy_byte=true "
+            f"send_codec_meta=true send_frame_meta=true cleanup=false audio_codec=opus audio_bit_rate={br} audio_source=output")
+
+
+def android_major(val, serial=None):
+    """05/12c · H: số bản Android lớn (VD '12L' → 12, '9' → 9, '8.0' → 8). Không rõ + có serial → hỏi ro.build.version.sdk."""
+    m = re.match(r"^\s*(\d{1,2})", str(val or ""))
+    if m:
+        return int(m.group(1))
+    if serial:
+        code, out, _ = adb(serial, "shell", "getprop ro.build.version.sdk", timeout=6)
+        ln = (out or "").strip().splitlines()[-1:] or [""]
+        if code == 0 and ln[0].strip().isdigit():
+            sdk = int(ln[0].strip())
+            if sdk >= 35: return 15
+            if sdk == 34: return 14
+            if sdk == 33: return 13
+            if sdk in (31, 32): return 12
+            if sdk == 30: return 11
+            if sdk == 29: return 10
+            if sdk == 28: return 9
+            if sdk in (26, 27): return 8
+            return 7 if sdk > 0 else 0
+    return 0
+
+
 def sec_wrap(root, cmd):
     """Lệnh adb shell chạy cmd bằng uid 1000 (system): root → cpsu-su 1000. cmd không được có dấu nháy."""
     inner = f'{SU_DEV} 1000 -c "{cmd}"'
@@ -2145,6 +2193,183 @@ LATE_UP = 0.35       # nhả tay tới máy chủ trễ hơn mức này (không 
 # Sau mỗi cú bấm (1,2 giây) + 15 giây/lần: app thường nào nằm ở màn khác #0 → đưa về màn chính. DISPLAY_FIX=0 để tắt.
 DISPLAY_FIX = str(C.get("DISPLAY_FIX", "1")).strip().lower() not in ("0", "off", "false", "no")
 _TASK_RE = re.compile(r"\s+\* Task\{\S+ #(\d+) type=standard A=\d+:(\S+)")
+
+
+
+_AUDIO_ACTIVE = {}                        # 05/12c · H: serial → ScrcpyAudio đang chạy (phiên mới đóng cái cũ của cùng máy)
+_AUDIO_LOCK = threading.Lock()
+
+
+class ScrcpyAudio:
+    """05/12c · H: bắt tiếng Opus từ Android ≥ 11 bằng tiến trình scrcpy-server 2.4 riêng (video=false audio=true control=false).
+       Luồng scrcpy: 1 byte giả (0x00) → codec id u32 (0x6f707573 = opus · 0 = tắt tiếng · 1 = lỗi) → mỗi gói 12 byte đầu
+       (pts_flags u64: bit63 = gói cấu hình OpusHead, size u32) + dữ liệu. Gói cấu hình → on_info · gói thường → on_pkt.
+       Máy thật (H1 lựa chọn b): sau khi REMOTE_SUBMIX nối xong mới nâng STREAM_MUSIC từ 0 lên mức nghe được (loa máy đã tự im),
+       lúc dừng thì đặt STREAM_MUSIC về 0 TRƯỚC khi tắt scrcpy để tuyệt đối không lọt tiếng ra loa."""
+
+    def __init__(self, serial, on_info, on_pkt, on_end=None, bitrate=AUDIO_BITRATE, real=False):
+        self.serial = serial
+        self.on_info = on_info
+        self.on_pkt = on_pkt
+        self.on_end = on_end
+        self.bitrate = max(16000, min(256000, int(bitrate or AUDIO_BITRATE)))
+        self.real = bool(real) or scrcpy_short_args(serial)
+        self.proc = None; self.sock = None; self.fport = None; self.stopped = False
+        self.lock = threading.Lock(); self.scid = 0; self.pk_in = 0; self.head = None
+        self.off_reason = ""; self.started = 0.0; self._vol_raised = False; self._swept = False
+
+    def start(self):
+        self.started = time.time()
+        with _AUDIO_LOCK:
+            old = _AUDIO_ACTIVE.get(self.serial)
+            _AUDIO_ACTIVE[self.serial] = self
+        if old is not None and old is not self:
+            try: old.stop()
+            except Exception: pass
+        if not ensure_jar(): raise RuntimeError("thiếu scrcpy-server")
+        push_jar(self.serial)
+        return self._launch()
+
+    def _launch(self):
+        scid = random.randint(1, 0x7FFFFFFF); self.scid = scid
+        cmd = scrcpy_audio_cmd(JAR_DEV, scid, self.bitrate, short=self.real)
+        with self.lock:
+            if self.stopped: raise RuntimeError("đã dừng")
+            self.proc = subprocess.Popen([ADB, "-s", self.serial, "shell", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                         stdin=subprocess.DEVNULL, creationflags=NOWIN)
+        threading.Thread(target=self._srvlog, args=(self.proc,), daemon=True).start()
+        code, out, err = adb(self.serial, "forward", "tcp:0", f"localabstract:scrcpy_{scid:08x}", timeout=10)
+        with self.lock: self.fport = int(out.strip()) if out.strip().isdigit() else None
+        if not self.fport:
+            self._kill()
+            raise RuntimeError("forward tiếng: " + (err or out)[-160:])
+        t0 = time.time(); sock = None
+        while time.time() - t0 < 8 and not self.stopped:
+            if self.proc.poll() is not None: break
+            try:
+                s = socket.create_connection(("127.0.0.1", self.fport), timeout=2); s.settimeout(3)
+                if s.recv(1) == b"\x00": sock = s; break
+                s.close()
+            except OSError: pass
+            time.sleep(0.15)
+        if not sock:
+            self._kill(); raise RuntimeError("scrcpy (tiếng) không nối được")
+        return self.attach(sock)
+
+    def _real_music_vol(self, up):
+        """05/12c · H1(b): máy thật giữ STREAM_MUSIC = 0 khi không ai nghe; lúc REMOTE_SUBMIX đang mở (loa máy đã tự im) nâng lên mức nghe được,
+           lúc dừng đặt lại 0 TRƯỚC khi tắt scrcpy."""
+        if not self.real or SELFTEST: return
+        try:
+            if up:
+                _, out, _ = adb(self.serial, "shell", "cmd media_session volume --stream 3 --get 2>/dev/null || media volume --stream 3 --get 2>/dev/null", timeout=5)
+                m = re.search(r"volume\s+is\s+(\d+)", out or "", re.IGNORECASE)
+                if not m or int(m.group(1)) == 0:
+                    adb(self.serial, "shell", "cmd media_session volume --stream 3 --set 10 2>/dev/null || media volume --stream 3 --set 10 2>/dev/null || true", timeout=5)
+                    self._vol_raised = True
+            elif self._vol_raised:
+                self._vol_raised = False
+                adb(self.serial, "shell", "cmd media_session volume --stream 3 --set 0 2>/dev/null || media volume --stream 3 --set 0 2>/dev/null || true", timeout=5)
+        except Exception:
+            pass
+
+    def attach(self, sock, start_thread=True):
+        """Đọc mã codec u32 (0x6f707573 = opus · 0 = tắt tiếng · 1 = lỗi) rồi chạy luồng đọc gói Opus. Trả True nếu bắt được tiếng."""
+        try:
+            sock.settimeout(8)
+            codec = struct.unpack(">I", _recv_exact(sock, 4))[0]
+            if codec == 0:
+                self.off_reason = "Máy không bật thu âm (codec=0)"
+                self._emit_info({"off": self.off_reason})
+                try: sock.close()
+                except Exception: pass
+                self._kill()
+                return False
+            if codec == 1:
+                self.off_reason = "Máy báo lỗi cấu hình thu âm (codec=1)"
+                self._emit_info({"off": self.off_reason})
+                try: sock.close()
+                except Exception: pass
+                self._kill()
+                return False
+            if codec != AUDIO_CODEC_OPUS:
+                raise RuntimeError(f"scrcpy gửi mã tiếng lạ {codec:#x}")
+            sock.settimeout(None)
+        except Exception:
+            try: sock.close()
+            except Exception: pass
+            self._kill(); raise
+        with self.lock: self.sock = sock
+        if self.real and self.proc is not None:
+            self._real_music_vol(True)
+        if start_thread:
+            threading.Thread(target=self._reader, args=(sock,), daemon=True).start()
+        return True
+
+    def _emit_info(self, info):
+        if self.on_info:
+            try: self.on_info(info)
+            except Exception: pass
+
+    def _srvlog(self, p):
+        try:
+            for ln in iter(p.stdout.readline, b""):
+                t = ln.decode("utf-8", "replace").strip()
+                if t and not self.stopped: log(f"  [scrcpy tiếng {self.serial}] {t[:200]}")
+        except Exception: pass
+
+    def _reader(self, s):
+        err = None
+        try:
+            while not self.stopped:
+                pf, n = struct.unpack(">QI", _recv_exact(s, 12))
+                if n > 256 * 1024: raise ValueError(f"gói tiếng quá lớn ({n})")
+                data = _recv_exact(s, n) if n else b""
+                if pf & (1 << 63):                                   # gói cấu hình OpusHead → gửi qua AUDIO_INFO.head (base64)
+                    self.head = data
+                    self._emit_info({"codec": "opus", "rate": 48000, "ch": 2, "head": base64.b64encode(data).decode("ascii")})
+                    continue
+                if self.head is None:
+                    self.head = AUDIO_DEFAULT_HEAD
+                    self._emit_info({"codec": "opus", "rate": 48000, "ch": 2, "head": base64.b64encode(self.head).decode("ascii")})
+                pts_us = pf & ((1 << 62) - 1)
+                self.pk_in += 1
+                if self.on_pkt and data:
+                    self.on_pkt(pts_us, data)
+        except Exception as e:
+            err = e
+        if not self.stopped:
+            self._kill()
+            if self.on_end:
+                try: self.on_end(err)
+                except Exception: pass
+
+    def _kill(self):
+        if self._vol_raised:
+            self._real_music_vol(False)                              # đặt STREAM_MUSIC=0 TRƯỚC khi tắt scrcpy → không lọt tiếng ra loa
+        with self.lock:
+            s, p, fp = self.sock, self.proc, self.fport
+            self.sock = None; self.fport = None
+        with _AUDIO_LOCK:
+            if _AUDIO_ACTIVE.get(self.serial) is self:
+                _AUDIO_ACTIVE.pop(self.serial, None)
+        if p is not None and self.scid and not self._swept:          # dọn tiến trình scrcpy tiếng trong máy (không để mồ côi)
+            self._swept = True
+            threading.Thread(target=adb, args=(self.serial, "shell", f"pkill -f scid={self.scid:08x}"), kwargs={"timeout": 8}, daemon=True).start()
+        try:
+            if s: s.shutdown(socket.SHUT_RDWR)
+        except Exception: pass
+        try:
+            if s: s.close()
+        except Exception: pass
+        try:
+            if p and p.poll() is None: p.kill()
+        except Exception: pass
+        if fp: threading.Thread(target=adb, args=(self.serial, "forward", "--remove", f"tcp:{fp}"), daemon=True).start()
+
+    def stop(self):
+        with self.lock: self.stopped = True
+        self._kill()
 
 
 def fix_displays(serial):
@@ -3019,6 +3244,11 @@ class Session:
         self.a9 = str(phone.get("android") or "").strip() == "9"     # Android 9 = LDPlayer 9 (bộ nén phần mềm, không lặp khung)
         self._wk_t = 0.0; self.n_keyfix = 0  # lúc bắt đầu chờ khung khoá · số lần bật lại bộ nén để lấy khung khoá
         self.gfx = 0                         # 28/11b: 1 = màn thật đang bị giả lập vẽ hỏng (rác màu) → S_STATS gfx → web / app nhắc khởi động lại
+        # 05/12c · H: âm thanh (Opus, chỉ bật khi HELLO có "audio":1 và không phải ô xem trước)
+        self.want_audio = bool(hello.get("audio")) and not self.is_preview
+        self.audio_on = True; self.aud = None; self.aud_q = collections.deque(maxlen=AUDIO_QMAX); self.aud_ev = asyncio.Event()
+        self.aud_sent = 0; self._aud_fails = collections.deque(); self._aud_drop_until = 0.0
+        self._aud_retry_at = 0.0; self._aud_off_sent = False; self._aud_starting = False
 
     def _gfx_watch(self):
         """28/11b: (luồng nền của phiên điều khiển) canh màn THẬT bị giả lập vẽ hỏng — 28/11 Máy 12GB: hình nền / icon / ảnh thành rác màu, khách
@@ -3036,6 +3266,117 @@ class Session:
                 log(f"🎨 {self.name}: màn hình hết nhiễu" + (f" (độ nhiễu {v:.2f})" if v is not None else ""))
             self.gfx = 1 if bad else 0
             t_next = time.time() + GFX_EVERY_S
+
+    # ---------- 05/12c · H: âm thanh (Opus, không bao giờ làm chậm / hỏng luồng hình) ----------
+    def _audio_send_info(self, info):
+        if self.closed: return
+        try: self.link.send_nowait(S_AUDIO_INFO, json.dumps(info, ensure_ascii=False).encode("utf-8"))
+        except Exception: pass
+
+    def _audio_enqueue(self, pts_us, data):
+        """Bỏ gói tiếng vào hàng đợi riêng nhỏ (≤ AUDIO_QMAX). Đầy thì bỏ gói CŨ nhất; mạng nghẽn thì bỏ tiếng trước hình."""
+        if self.closed or not self.audio_on: return
+        if time.time() < self._aud_drop_until or self._behind_ms() > 250 or self.aq.qsize() > 8: return
+        if len(self.aud_q) >= AUDIO_QMAX:
+            self.aud_q.popleft()
+        self.aud_q.append((int(pts_us), data))
+        if self.aud_ev is not None: self.aud_ev.set()
+
+    def _on_audio_info(self, gen, info):
+        def apply():
+            if self.closed: return                     # KHÔNG so self.gen: gen đổi theo mỗi lần bật lại bộ nén HÌNH — luồng tiếng độc lập
+            if isinstance(info, dict) and info.get("off"): self._aud_off_sent = True
+            self._audio_send_info(info)
+        try: self.loop.call_soon_threadsafe(apply)
+        except RuntimeError: pass
+
+    def _on_audio_pkt(self, gen, pts_us, data):
+        if self.closed or not self.audio_on: return
+        try: self.loop.call_soon_threadsafe(self._audio_enqueue, pts_us, data)
+        except RuntimeError: pass
+
+    def _on_audio_end(self, gen, err):
+        def apply():
+            if self.closed or self._aud_off_sent: return
+            now = time.time()
+            self._aud_fails.append(now)
+            while self._aud_fails and now - self._aud_fails[0] > AUDIO_RETRY_WIN:
+                self._aud_fails.popleft()
+            if len(self._aud_fails) < AUDIO_RETRY_MAX:
+                self._aud_retry_at = now + 2.0 * len(self._aud_fails)
+                log(f"  [tiếng {self.name}] luồng tiếng dừng ({str(err)[:80] if err else 'EOF'}) → thử lại lần {len(self._aud_fails) + 1}/{AUDIO_RETRY_MAX}")
+            else:
+                self._aud_off_sent = True
+                self._aud_retry_at = 0.0
+                log(f"  [tiếng {self.name}] lỗi bắt tiếng {AUDIO_RETRY_MAX} lần / 10 phút → tắt tiếng phiên này")
+                self._audio_send_info({"off": "Không bật được âm thanh trên máy này"})
+        try: self.loop.call_soon_threadsafe(apply)
+        except RuntimeError: pass
+
+    def _audio_decide(self):
+        """Kiểm tra có bật tiếng không → (True, '') hoặc (False, lý do tiếng Việt; rỗng = im lặng không gửi gì)."""
+        if self.is_preview or not self.want_audio: return False, ""
+        if not AUDIO_ON: return False, "Máy chủ đang tắt truyền tiếng"
+        maj = android_major(self.phone.get("android"), None if SELFTEST else self.serial)
+        if self.a9 or (0 < maj < 11):
+            return False, "Máy Android <11 chưa hỗ trợ truyền tiếng"
+        return True, ""
+
+    def _audio_start_bg(self):
+        if self.closed or self._aud_starting or self._aud_off_sent: return
+        self._aud_starting = True
+        try:
+            ok, why = self._audio_decide()
+            if not ok:
+                if why:
+                    self._aud_off_sent = True
+                    try: self.loop.call_soon_threadsafe(self._audio_send_info, {"off": why})
+                    except RuntimeError: pass
+                return
+            if SELFTEST: return
+            g = self.gen
+            old = self.aud
+            if old is not None:
+                try: old.stop()
+                except Exception: pass
+            a = ScrcpyAudio(self.serial, lambda inf, g=g: self._on_audio_info(g, inf),
+                            lambda pts, d, g=g: self._on_audio_pkt(g, pts, d),
+                            lambda e, g=g: self._on_audio_end(g, e),
+                            bitrate=AUDIO_BITRATE, real=bool(self.phone.get("real")))
+            self.aud = a
+            if self.closed: a.stop(); return
+            if not a.start():
+                self._aud_off_sent = True
+        except Exception as e:
+            if not self.closed:
+                self._on_audio_end(self.gen, e)
+        finally:
+            self._aud_starting = False
+
+    async def _audio_sender(self):
+        """Gửi gói tiếng từ hàng đợi riêng; nếu bộ đệm ghi đang đầy thì bỏ tiếng để không bao giờ làm chậm hình."""
+        try:
+            while not self.closed:
+                if not self.aud_q:
+                    self.aud_ev.clear()
+                    await self.aud_ev.wait()
+                    continue
+                pts_us, data = self.aud_q.popleft()
+                if not self.audio_on or time.time() < self._aud_drop_until: continue
+                try:
+                    w = getattr(self.link, "w", None)
+                    tr = getattr(w, "transport", None)
+                    if tr is not None and tr.get_write_buffer_size() > 65536:
+                        continue                                     # bộ đệm gửi đang đầy → bỏ tiếng trước hình
+                    self.link.send_nowait(S_AUDIO, struct.pack(">Q", pts_us) + data)
+                    self.aud_sent += 1
+                except Exception:
+                    pass
+                await asyncio.sleep(0)
+        except asyncio.CancelledError:
+            pass
+        except Exception:
+            pass
 
     # ---------- hình ----------
     def _kbps_start(self):
@@ -3355,9 +3696,14 @@ class Session:
                                                       "android": str(self.phone.get("android") or ""), "q": self.q}, ensure_ascii=False).encode())
         if GFX_CHECK and not self.is_preview:                  # 28/11b: canh màn thật bị vẽ hỏng (luồng nền, tự dừng khi phiên đóng)
             threading.Thread(target=self._gfx_watch, daemon=True).start()
+        aud_task = None
+        if self.want_audio and not self.is_preview:            # 05/12c · H: bật luồng tiếng tách riêng (không bao giờ kéo chết luồng hình)
+            aud_task = asyncio.create_task(self._audio_sender())
+            threading.Thread(target=self._audio_start_bg, daemon=True).start()
         tasks = [asyncio.create_task(x) for x in (self._sender(), self._receiver(), self._monitor())]
         done, pend = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for t in pend: t.cancel()
+        if aud_task is not None: aud_task.cancel()
         for t in done:
             ex = t.exception() if not t.cancelled() else None
             if ex and not isinstance(ex, (asyncio.TimeoutError, asyncio.IncompleteReadError, ConnectionError, EOFError, OSError, ssl.SSLError, Closed)):
@@ -3578,6 +3924,8 @@ class Session:
            3 lần đứng hình mới hạ); tải dư mà vẫn chậm (giật ngắn) → rất khó hạ (hạ không giúp gì, chỉ thêm 1 lần bật lại bộ nén);
            chậm thưa nhưng dai dẳng (≥ 4 lần / 2 phút) → cũng hạ. Mức vừa làm nghẽn được nhớ làm TRẦN (xem _raise_to)."""
         now = time.time(); self.congest.append(now); self.calm_since = now
+        self._aud_drop_until = now + 2.0
+        if getattr(self, "aud_q", None): self.aud_q.clear()        # 05/12c · H: mạng nghẽn → bỏ tiếng trước hình
         ev20 = sum(1 for t in self.congest if now - t <= CONG_WIN and t > self.rate_t)
         ev120 = sum(1 for t in self.congest if now - t <= 120 and t > self.rate_t)
         est = self._link_est(now)
@@ -3668,13 +4016,16 @@ class Session:
                         if self._rate_forget(): log(f"  {self.name}: khách tự chọn chất lượng → bỏ mức mạng yếu đã nhớ, dò lại từ đầu")
                     else:
                         self.ceil_kbps = 0; self._rate_load()    # app tự xin 30 khung (máy khách giải mã không kịp) → giữ mức đã dò
+                elif t == C_AUDIO_CTL and len(p) >= 1:      # 05/12c · H: khách tắt/bật tiếng phía mình (máy chủ giữ bắt tiếng để loa máy im)
+                    self.audio_on = bool(p[0])
+                    if not self.audio_on: self.aud_q.clear()
                 elif t == C_BYE:
                     return
             except (ValueError, TypeError, struct.error, json.JSONDecodeError, AttributeError):
                 pass
 
     async def _monitor(self):
-        t_stat = time.time(); s0 = b0 = 0; i0 = self.n_in
+        t_stat = time.time(); s0 = b0 = 0; i0 = self.n_in; a0 = getattr(self, "aud_sent", 0)
         while not self.closed:
             await asyncio.sleep(0.25)
             if time.time() - self.last_rx > 15: self.why = self.why or "15 giây app không gửi gì"; return
@@ -3748,6 +4099,8 @@ class Session:
                       and time.time() - self._wk_t > kw and time.time() - self.last_restart > max(2.0, kw)):
                     self.restart_req = "key"; self.n_keyfix += 1; self._wk_t = time.time()   # bỏ khung rồi chờ khung khoá quá lâu → bật lại bộ nén
                 if not self.is_preview and getattr(self.enc, "enc", "") == "scrcpy": self._fps_watch()
+                if getattr(self, "_aud_retry_at", 0.0) and time.time() >= self._aud_retry_at and not self._aud_starting and not self._aud_off_sent:
+                    self._aud_retry_at = 0.0; threading.Thread(target=self._audio_start_bg, daemon=True).start()
                 if self.restart_req and time.time() - self.last_restart > 1.0:
                     self.restart_req = None; await self.restart_video()
                 if not self.is_preview and self._early_down(time.time()): continue      # nhịp sau bật lại bộ nén ở mức mới
@@ -3795,13 +4148,14 @@ class Session:
                     st["efps"] = round((self.n_in - i0) / dt, 1)       # 27/11e: bộ nén ra bao nhiêu khung/giây (kể cả khung bị bỏ)
                     st["rs"] = self.n_restart; st["rk"] = self.n_keyfix   # số lần bật lại bộ nén · trong đó vì chờ khung khoá
                     if int(getattr(self.enc, "decl", 0) or 0) > 0: st["dfps"] = self.enc.decl   # 05/12b: số khung/giây đang khai cho bộ nén
+                    if getattr(self, "aud", None) is not None or getattr(self, "aud_sent", 0) > a0: st["au"] = round((self.aud_sent - a0) / dt, 1)   # 05/12c · H: gói tiếng/giây
                     if self.dr: st["dr"] = dict(self.dr)              # bỏ khung vì đâu (lag / q / wk / full / cut)
                     if self.a9: st["a9"] = 1
                     if self.n_kreq: st["kq"] = self.n_kreq            # 27/11f: số lần xin khung khoá cbvideo
                     cs = getattr(self.enc, "cstat", None) if self._cbv() else None
                     if cs: st["cbs"] = cs                              # 27/11g: cbvideo — khung vào / nạp / ra mỗi giây + ms đọc hình / đổi màu
                 self.link.send_nowait(S_STATS, json.dumps(st).encode())
-                t_stat = time.time(); s0, b0, i0 = self.sent, self.bytes, self.n_in
+                t_stat = time.time(); s0, b0, i0, a0 = self.sent, self.bytes, self.n_in, getattr(self, "aud_sent", 0)
 
     def _on_clip(self, text):                                  # luồng điều khiển → vòng chính
         if not self.closed:
@@ -3818,7 +4172,7 @@ class Session:
         self.closed = True
         if SESSIONS.get(self.pid) is self: SESSIONS.pop(self.pid, None)
         mark_seen(self.phone, write=True)                    # lúc rời máy = mốc tính "rảnh" của máy
-        objs = [x for x in (self.enc, self.src, self.ctl) if x]
+        objs = [x for x in (self.enc, self.src, self.ctl, getattr(self, "aud", None)) if x]
         def stop_all():
             for x in objs:
                 try: x.stop()
@@ -5782,6 +6136,8 @@ async def main():
     log("bản 05/12b: khai đúng số khung/giây thật cho bộ nén trong máy ảo (MuMu hết vỡ hình khi chơi game) — "
         + (f"chưa đo khai {DECL_DEF}, đo lúc màn chuyển động rồi nhớ theo máy {DECL_MEM_S / 60:g} phút, lệch ×{DECL_RATIO:g} thì bật lại bộ nén"
            " (cách nhau ≥ %g giây) · máy thật / Android 9 / ô xem trước không đổi" % DECL_GAP if DECL_ON else "TẮT (STREAM_DECL_FPS=0)"))
+    log("bản 05/12c: truyền âm thanh Opus về máy khách (0x1D / 0x89 / 0x8A, Android ≥ 11) — "
+        + (f"BẬT ({AUDIO_BITRATE // 1000} kbps, hàng đợi ≤ {AUDIO_QMAX} gói, nghẽn bỏ tiếng trước hình) · ô xem trước / máy PC không đụng" if AUDIO_ON else "TẮT (STREAM_AUDIO=0)"))
     if SEC_ON and not SELFTEST: ensure_sec_files(wait=False)          # tải sẵn ở luồng nền (khách mở máy đầu tiên không phải chờ)
     log("bản 03/12m: sổ đường nối — đếm khách / máy PC cho thuê vào trạm bằng đường nào (mạng nhà · IP công khai · VPS trung chuyển · vòng Cloudflare),"
         " ghi logs\\routes.json mỗi phút → thẻ máy chủ trên web admin. Chỉ đếm, không đổi cách phát hình")

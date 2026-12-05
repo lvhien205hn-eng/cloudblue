@@ -206,7 +206,7 @@ print("8. cài file mới + lớp bảo vệ + máy chủ")
 spec2 = importlib.util.spec_from_file_location("sua_l", os.path.join(ROOT, "windows", "sua-tat-ca.py")); sua = importlib.util.module_from_spec(spec2)
 with contextlib.redirect_stdout(io.StringIO()): spec2.loader.exec_module(sua)
 ck("sua-tat-ca 03/12l tải maythat.py (file MỚI, cài kèm cpapi) + vpsrelay bản vá; dấu bản có thật trong file; lớp bảo vệ ở CẢ sua-tat-ca lẫn guard",
-   sua.VER == "05/12b" and ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None) in sua.FILES and ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None) in sua.FILES
+   sua.VER == "05/12c" and ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None) in sua.FILES and ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None) in sua.FILES
    and 'MAYTHAT_VER = "03/12l"' in MT and 'VPSRELAY_VER = "03/12l"' in VPS and sua.NEW_WITH.get("maythat.py") == "cpapi.py"
    and sua.MUST["maythat.py"] == ("def check_all(", "def plan_of(", "def list_devs(") and all(m in MT for m in sua.MUST["maythat.py"])
    and '"windows/maythat.py": ("def check_all(", "def plan_of(", "def list_devs("),' in GRD)
