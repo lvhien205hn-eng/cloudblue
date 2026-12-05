@@ -669,5 +669,77 @@ ck("MUST bluestream có 'def silence_plan(' và sua-tat-ca khớp .github/guard/
    and tuple(sua.MUST["bluestream.py"]) == tuple(grd.MUST["windows/bluestream.py"]),
    (sua.MUST["bluestream.py"], grd.MUST["windows/bluestream.py"]))
 
+# ========================================================================= 11. (nghiệm thu, tin 23:09) dịch vụ không lên lại sau tự cập nhật
+print("11. sua-tat-ca: bảng CloudBlue không bật lại dịch vụ (win54 / win82 mất 'nhận đơn' sau tự cập nhật) → sua-tat-ca TỰ bật")
+class _Clock:
+    def __init__(self): self.t = time.time()
+    def time(self): return self.t
+    def sleep(self, d): self.t += d
+    def strftime(self, *a): return time.strftime(*a)
+def _sua_run(state, panel_back_at=None, mark_at=3.0):
+    """state: {svc: 'old' | 'dead' | 'new'}; panel_back_at: giây sau khi tắt thì bảng bật lại (None = bảng không bật)."""
+    td = tempfile.mkdtemp(prefix="cb_sua_0512d_")
+    os.makedirs(os.path.join(td, "logs"), exist_ok=True)
+    for f in ("cloudphoned.py", "bluestream.py", "cpapi.py", "run.py"):
+        open(os.path.join(td, f), "w").write("#\n")
+    clk = _Clock(); ev = []; alive = {k: (v != "dead") for k, v in state.items()}; killed_at = {}; started = {}
+    py = r"C:\Py\python.exe"
+    PID = {"cloudphoned": 101, "bluestream": 102, "cpapi": 103}
+    def procs(rx):
+        for svc in state:
+            if svc + r"\.py" in rx:
+                if svc in started: return [(9000, 1)]
+                if alive[svc]: return [(PID[svc], 99999 if state[svc] == "old" else 1)]
+                if panel_back_at is not None and svc in killed_at and clk.t - killed_at[svc] >= panel_back_at: return [(200, 1)]
+                return []
+        return []
+    def ps(script, t=90):
+        for svc in state:
+            if svc + r"\.py" in script and alive[svc]:
+                return f'"{py}" -u run.py {svc}.py' if svc != "bluestream" else f'"{py}" -u bluestream.py'
+        if "(cloudphoned|bluestream|cpapi)" in script:
+            return "\n".join(f'"{py}" -u run.py {k}.py' for k in state if alive[k])
+        return ""
+    def kill(pid):
+        for svc in state:
+            if alive[svc] and pid == PID[svc]: alive[svc] = False; killed_at[svc] = clk.t; ev.append(("kill", svc)); break
+    def log_new(svc, since):
+        t0 = started.get(svc)
+        if t0 is None and panel_back_at is not None and svc in killed_at: t0 = killed_at[svc] + panel_back_at
+        return sua.MARK_RUN[svc] if (t0 is not None and clk.t - t0 >= mark_at) else ""
+    class _Popen:
+        def __init__(self, cmd, **kw):
+            svc = next(k for k in state if (k + ".py") in " ".join(cmd))
+            started[svc] = clk.t; ev.append(("start", svc, list(cmd), kw.get("cwd"))); self.pid = 9000
+    says = []
+    saved = {k: getattr(sua, k) for k in ("procs", "ps", "kill", "log_size", "log_new", "time", "say", "wait_not_creating", "wait_no_cycles", "B", "LOGS", "ONLY_CHECK")}
+    try:
+        sua.procs, sua.ps, sua.kill, sua.log_new = procs, ps, kill, log_new
+        sua.log_size = lambda svc: 0; sua.time = clk; sua.say = lambda *a: says.append(" ".join(str(x) for x in a))
+        sua.wait_not_creating = lambda *a, **k: True; sua.wait_no_cycles = lambda *a, **k: True
+        sua.B, sua.LOGS, sua.ONLY_CHECK = td, os.path.join(td, "logs"), False
+        with mock.patch.object(sua.subprocess, "Popen", _Popen), mock.patch.object(sua.os.path, "isfile", side_effect=lambda q: q == py or os.path.exists(q)):
+            probs = sua.restart_services({k for k, v in state.items() if v == "old"})
+        logtxt = open(os.path.join(td, "logs", "cloudphoned.log"), encoding="utf-8").read() if os.path.exists(os.path.join(td, "logs", "cloudphoned.log")) else ""
+        return ev, probs, says, logtxt
+    finally:
+        for k, v in saved.items(): setattr(sua, k, v)
+        shutil.rmtree(td, ignore_errors=True)
+ev, probs, says, lg = _sua_run({"cloudphoned": "old", "bluestream": "new", "cpapi": "new"}, panel_back_at=None)
+st = [e for e in ev if e[0] == "start"]
+ck("bảng KHÔNG bật lại cloudphoned sau khi tắt bản cũ → sau 45 giây sua-tat-ca tự bật (cùng python cũ, run.py cloudphoned.py, đúng thư mục) → không báo lỗi",
+   ev[0] == ("kill", "cloudphoned") and len(st) == 1 and st[0][2] == [r"C:\Py\python.exe", "-u", "run.py", "cloudphoned.py"] and st[0][3] and not probs
+   and any("tự bật" in x for x in says) and "bảng CloudBlue không bật lại cloudphoned" in lg, (ev, probs, says[-4:]))
+ev, probs, says, lg = _sua_run({"cloudphoned": "dead", "bluestream": "new", "cpapi": "new"})
+st = [e for e in ev if e[0] == "start"]
+ck("cloudphoned ĐÃ CHẾT từ lượt trước (cpapi + bluestream vẫn chạy — đúng cảnh win54 / win82) → tự bật ngay, không báo lỗi",
+   not [e for e in ev if e[0] == "kill"] and len(st) == 1 and st[0][2][-1] == "cloudphoned.py" and not probs, (ev, probs, says[-3:]))
+ev, probs, says, lg = _sua_run({"cloudphoned": "old", "bluestream": "new", "cpapi": "new"}, panel_back_at=6.0)
+ck("bảng bật lại kịp (6 giây) → sua-tat-ca KHÔNG tự bật thêm (không chạy 2 bản nhận đơn)",
+   ("kill", "cloudphoned") in ev and not [e for e in ev if e[0] == "start"] and not probs, (ev, probs))
+ev, probs, says, lg = _sua_run({"cloudphoned": "dead", "bluestream": "dead", "cpapi": "dead"})
+ck("KHÔNG dịch vụ nào chạy → giữ cách cũ (bước 3 mở lại bảng kiểu tự bật A→Z), không tự bật lẻ từng dịch vụ",
+   not [e for e in ev if e[0] == "start"] and any("bước 3 mở lại bảng" in x for x in says), (ev, says))
+
 print(f"\n{OK}/{OK + FAIL} đạt")
 sys.exit(1 if FAIL else 0)

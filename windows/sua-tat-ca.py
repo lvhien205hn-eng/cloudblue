@@ -6,6 +6,8 @@
 #                 (nhạc 0 · báo thức / cuộc gọi / trợ năng 1 · chặn PLAY_AUDIO app đồng hồ), không đụng đường remote_submix đang bắt;
 #                 luồng nền im mọi máy mỗi 120 giây (bluestream) · máy thật mọi trạng thái mỗi 180 giây (cloudphoned) ·
 #                 tắt mute mọi loa Windows đang hoạt động mỗi 120 giây (phonectl) · chặn phím âm lượng vào máy (nút âm lượng chỉnh máy khách).
+#                 + Dịch vụ không lên lại sau tự cập nhật (05/12: win54 + win82 mất "nhận đơn", máy vẫn chạy): bảng CloudBlue không bật lại
+#                 trong 45 giây (bảng tắt / treo) → sua-tat-ca TỰ bật (cùng python, tách rời); dịch vụ chết sẵn mà dịch vụ khác vẫn chạy → tự bật luôn.
 #        05/12c — Khoá âm thanh (H): máy thật + cloud phone im tuyệt đối (tắt loa + tắt rung), tiếng chỉ phát về máy khách
 #                 (app PC / app Android / web play.html — Opus qua scrcpy-server 2.4, Android ≥ 11; 0x1C / 0x89 / 0x8A).
 #                 Khách tự chỉnh to / nhỏ / tắt ở phía mình. Tắt truyền tiếng: STREAM_AUDIO=0 · tắt im máy thật: REAL_MUTE=0.
@@ -1082,6 +1084,46 @@ def log_new(svc, since):
     except OSError:
         return ""
 
+SVC_ARGS = {"cloudphoned": ["-u", "run.py", "cloudphoned.py"], "bluestream": ["-u", "bluestream.py"], "cpapi": ["-u", "run.py", "cpapi.py"]}
+SVC_WAIT_PANEL = 45                                # 05/12d: chờ bảng CloudBlue bật lại tối đa 45 giây — quá thì sua-tat-ca TỰ bật
+
+def svc_cmdlines(rx):
+    """05/12d · dòng lệnh đầy đủ của các chương trình python* khớp rx (để bật lại ĐÚNG như cũ: cùng python, cùng tham số)."""
+    out = ps("Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'python*' -and $_.CommandLine -match '%s' } | "
+             "ForEach-Object { $_.CommandLine }" % rx.replace("'", "''"), 60)
+    return [ln.strip() for ln in out.splitlines() if ln.strip()]
+
+def svc_python(saved=None):
+    """05/12d · python dùng để bật dịch vụ: lấy từ dòng lệnh cũ của chính dịch vụ / dịch vụ khác đang chạy; không có thì python đang chạy file này."""
+    for cl in (saved or []) + svc_cmdlines(r"(cloudphoned|bluestream|cpapi)\.py\W*$"):
+        m = re.match(r'^\s*"([^"]+?python[w]?\.exe)"', cl, re.I) or re.match(r"^\s*(\S+?python[w]?\.exe)\b", cl, re.I)
+        if m and os.path.isfile(m.group(1)):
+            return re.sub(r"pythonw\.exe$", "python.exe", m.group(1), flags=re.I)
+    return os.path.join(os.path.dirname(sys.executable), "python.exe") if sys.executable.lower().endswith("pythonw.exe") else sys.executable
+
+def svc_start_direct(svc, saved=None):
+    """05/12d · bảng CloudBlue không bật lại dịch vụ (bảng đã tắt / treo — 05/12 win54 + win82 mất "nhận đơn" sau lượt tự cập nhật, máy vẫn chạy)
+       → TỰ bật, TÁCH RỜI khỏi sua-tat-ca, nhật ký ghi tiếp vào logs/<dịch vụ>.log như bảng. Bảng bật lại sau đó thì bảng tự tắt bản thừa (đã có từ 14/11)."""
+    if procs(SVC_RX[svc]): return "đã chạy"
+    cmd = [svc_python(saved)] + SVC_ARGS[svc]
+    os.makedirs(LOGS, exist_ok=True)
+    lf = open(os.path.join(LOGS, SVC_LOG[svc]), "ab")
+    try:
+        lf.write(("\n" + time.strftime("%H:%M:%S ") + f"[sua-tat-ca {VER}] bảng CloudBlue không bật lại {svc} → tự bật: " + " ".join(cmd[1:]) + "\n").encode("utf-8"))
+        lf.flush()
+        base = (0x00000008 | 0x00000200 | 0x00008000) if os.name == "nt" else 0         # tách rời + nhóm riêng + ưu tiên trên mức thường (như bảng)
+        last = None
+        for fl in ((base | 0x01000000, base) if os.name == "nt" else (0,)):            # thử thoát khỏi Job của tiến trình cha trước (cha tắt không kéo theo)
+            try:
+                p = subprocess.Popen(cmd, cwd=B, env=ENV, stdout=lf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, close_fds=True,
+                                     **({"creationflags": fl} if os.name == "nt" else {"start_new_session": True}))
+                return f"pid {p.pid}"
+            except OSError as e:
+                last = e
+        return f"lỗi: {last}"
+    finally:
+        lf.close()
+
 def restart_services(changed, done_new=()):
     say("2/6 Bật lại dịch vụ (bản mới chạy ngay)")
     probs = []
@@ -1092,7 +1134,20 @@ def restart_services(changed, done_new=()):
         if not os.path.isfile(fp): continue
         pr = procs(SVC_RX[svc])
         if not pr:
-            say(f"   ⚠ {SVC_VN[svc]} đang KHÔNG chạy — bước 3 mở lại bảng CloudBlue"); continue
+            others = [o for o in ("cloudphoned", "bluestream", "cpapi") if o != svc and procs(SVC_RX[o])]
+            if not others:
+                say(f"   ⚠ {SVC_VN[svc]} đang KHÔNG chạy — bước 3 mở lại bảng CloudBlue"); continue
+            # 05/12d: dịch vụ khác vẫn chạy (bước 3 sẽ KHÔNG mở lại bảng) → tự bật đúng dịch vụ đang chết
+            since = log_size(svc); r = svc_start_direct(svc)
+            say(f"   ⚠ {SVC_VN[svc]} đang KHÔNG chạy (dịch vụ khác vẫn chạy) → tự bật: {r}")
+            t0 = time.time(); ok = False
+            while time.time() - t0 < 90:
+                time.sleep(3)
+                if MARK_RUN[svc] in log_new(svc, since): ok = True; break
+            if ok: say(f"   ✓ {SVC_VN[svc]}: đã chạy lại sau {time.time() - t0:.0f} giây")
+            elif procs(SVC_RX[svc]): say(f"   ✓ {SVC_VN[svc]}: đã chạy lại — chưa thấy dòng khởi động trong nhật ký, xem lại sau 1 phút")
+            else: say(f"   ✗ {SVC_VN[svc]}: tự bật không lên — mở bảng CloudBlue bấm ▶ Bật tất cả"); probs.append(f"{SVC_VN[svc]} chưa chạy lại")
+            continue
         try: age_file = time.time() - os.path.getmtime(fp)
         except OSError: age_file = 0
         old = svc in changed or any(age > age_file + 5 for _, age in pr)          # chạy từ TRƯỚC khi file được thay → đang chạy bản cũ
@@ -1107,12 +1162,16 @@ def restart_services(changed, done_new=()):
             probs.append("công cụ máy chưa chạy bản mới (khách đang khởi động lại máy) — chạy lại lệnh sau"); continue
         if svc == "bluestream": say("   … phát hình bật lại: khách đang xem bị ngắt ~10 giây rồi app tự nối lại")
         since = log_size(svc); t0 = time.time()
+        saved = svc_cmdlines(SVC_RX[svc])                    # 05/12d: nhớ dòng lệnh cũ (cùng python) để tự bật nếu bảng không bật lại
         for pid, _ in pr: kill(pid)
         say(f"   … {SVC_VN[svc]}: đã tắt bản cũ (pid {', '.join(str(p) for p, _ in pr)}) — chờ bảng CloudBlue bật lại bản mới")
-        ok = False
-        while time.time() - t0 < 90:
+        ok = False; self_started = False
+        while time.time() - t0 < 90 + (SVC_WAIT_PANEL if self_started else 0):
             time.sleep(3)
             if MARK_RUN[svc] in log_new(svc, since): ok = True; break
+            if not self_started and time.time() - t0 >= SVC_WAIT_PANEL and not procs(SVC_RX[svc]):
+                self_started = True                          # 05/12d: bảng không bật lại sau 45 giây (bảng tắt / treo) → tự bật
+                say(f"   ⚠ {SVC_VN[svc]}: bảng CloudBlue chưa bật lại sau {SVC_WAIT_PANEL} giây → tự bật: {svc_start_direct(svc, saved)}")
         newp = [p for p, _ in procs(SVC_RX[svc])]
         if ok:
             say(f"   ✓ {SVC_VN[svc]}: bản mới đã chạy sau {time.time() - t0:.0f} giây")
