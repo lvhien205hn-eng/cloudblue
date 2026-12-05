@@ -7921,14 +7921,30 @@ class FpsDlg(Dlg):
 
 
 # ---------- 28/11 · 📱 BLUEREAL — THUÊ ĐIỆN THOẠI THẬT (SQL v70) ----------
-_REAL_CAT = {"t": 0.0, "v": None}
+_REAL_CAT = {"t": 0.0, "v": None, "q": None}
 def real_catalog(app, force=False):
     """Danh sách mẫu máy thật + giá / ngày + còn máy (realphone_catalog) — nhớ 60 giây. Web chưa chạy SQL v70 → None."""
     if force or _REAL_CAT["v"] is None or time.time() - _REAL_CAT["t"] > 60:
         try: _REAL_CAT["v"] = app.auth.rpc("realphone_catalog", {}) or None
         except Exception: pass
+        try:                                     # 05/12: số lượng HIỆN do admin nhập trên web (settings.real_qty) — web + app Android đọc cùng chỗ
+            rows = app.auth.rest("settings?id=eq.1&select=q:data->real_qty") or []
+            q = rows[0].get("q") if rows and isinstance(rows[0], dict) else None
+            _REAL_CAT["q"] = q if isinstance(q, dict) else None
+        except Exception: pass
         _REAL_CAT["t"] = time.time()
     return _REAL_CAT["v"]
+
+def real_shown(m):
+    """05/12 · Số "còn N máy" khách thấy: admin nhập ở web (trống = số máy thật · 0 = hết máy). Máy thật hết → luôn 0.
+    Số máy tối đa / đơn vẫn theo máy thật (stock)."""
+    r = max(0, int(num((m or {}).get("stock"))))
+    if r <= 0: return 0
+    q = _REAL_CAT.get("q")
+    v = q.get(str((m or {}).get("id"))) if isinstance(q, dict) else None
+    if v is None or str(v).strip() == "": return r
+    try: return max(0, int(round(float(v))))
+    except Exception: return r
 
 def real_model_name(mid):
     for m in ((_REAL_CAT["v"] or {}).get("models") or []):
@@ -7971,7 +7987,11 @@ class RealOrderDlg(Dlg):
                        self.app.f_t, DIM, wraplength=540).pack(fill="x", padx=18, pady=18)
             self.app.btn(self.foot, "Đóng", self.close, "soft").pack(side="left", padx=16, pady=12); return
         self.ms = ms; self.adm = (self.prof or {}).get("role") == "admin"
-        self.m = next((m["id"] for m in ms if num(m.get("stock")) > 0), ms[0]["id"])
+        if (self.cat or {}).get("on") is False and not self.adm:          # 05/12: admin gạt TẮT "Đang cho thuê" trên web → app PC cũng ngừng
+            self.clear()
+            self.label(self.body, "Tạm ngừng cho thuê máy thật — quay lại sau nhé.", self.app.f_t, DIM, wraplength=540).pack(fill="x", padx=18, pady=18)
+            self.app.btn(self.foot, "Đóng", self.close, "soft").pack(side="left", padx=16, pady=12); return
+        self.m = next((m["id"] for m in ms if real_shown(m) > 0), ms[0]["id"])
         self.mx = max(1, min(90, int(num((self.cat or {}).get("max_days")) or 90)))
         self.build()
 
@@ -7987,9 +8007,9 @@ class RealOrderDlg(Dlg):
         self.step(1, "Chọn mẫu máy", "Chạy game / app y như máy thật, điều khiển bằng app này, web hoặc app Android.")
         s = self.section("Mẫu máy")
         self.rows.append(Chips(self.app, s, [(m["id"], f"{m.get('name')}\nAndroid {m.get('android')} · {int(num(m.get('ram')))}GB · {vnd(ctv(self.prof, num(m.get('price_day'))))}/ngày · "
-                                                       + (f"còn {int(num(m.get('stock')))} máy" if num(m.get("stock")) else "hết máy")) for m in ms],
+                                                       + (f"còn {real_shown(m)} máy" if real_shown(m) else "hết máy")) for m in ms],
                                lambda: self.m, self._set_model, self.upd,
-                               why=lambda x: None if adm or num(next(m for m in ms if m["id"] == x).get("stock")) > 0 else "Hết máy", wrap=2))
+                               why=lambda x: None if adm or real_shown(next(m for m in ms if m["id"] == x)) > 0 else "Hết máy", wrap=2))
         self.rows[-1].frame.pack(fill="x")
         nt = str(self._md().get("note") or "").strip()
         if nt: self.label(s, nt, self.app.f_s, DIM, wraplength=540).pack(fill="x", pady=(4, 0))
@@ -8054,7 +8074,7 @@ class RealOrderDlg(Dlg):
 
     def check(self):
         md = self._md()
-        if not num(md.get("stock")) and not self.adm: return "Mẫu máy này vừa hết máy — chọn mẫu khác hoặc quay lại sau ít phút."
+        if not real_shown(md) and not self.adm: return "Mẫu máy này vừa hết máy — chọn mẫu khác hoặc quay lại sau ít phút."
         if not 1 <= self.days <= self.mx: return f"Số ngày phải từ 1 đến {self.mx}."
         if self.qty > self.qmax(): return f"Mẫu này chỉ còn {self.qmax()} máy rảnh — giảm số máy."
         return ""

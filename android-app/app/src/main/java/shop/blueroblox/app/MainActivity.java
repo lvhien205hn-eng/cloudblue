@@ -361,7 +361,7 @@ public class MainActivity extends Activity {
     private String realSig = null;
     void realChanged() {
         if (destroyed) return;
-        String sig = String.valueOf(RealPhone.cat);
+        String sig = String.valueOf(RealPhone.cat) + "|" + RealPhone.qtyMap;      // 05/12: admin đổi số lượng hiện → vẽ lại
         if (sig.equals(realSig)) return;
         realSig = sig;
         if (!loaded) return;
