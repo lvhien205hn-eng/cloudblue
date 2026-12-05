@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120505 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120507 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -178,7 +178,7 @@ RATE_HOLD_MIN, RATE_HOLD_MAX, RATE_MEM_S = 40.0, 600.0, 900.0
 LAG_DROP_MS = {"direct": max(150, _int_conf("STREAM_LAG_MS", 350)), "ws": max(150, _int_conf("STREAM_WS_LAG_MS", 700))}
 RATE_DOWN_GAP, RATE_UP_GAP, CONG_REPEAT, CONG_WIN = 8.0, 45.0, 3, 20.0
 BS_VER = "11/12b"
-BS_SUB = "04/12b"                         # 04/12b: app chặn chụp màn hết đen cả Android 15 (MuMu 15 không debuggable → daemon cpsu + DisplayControl) · 04/12a: app chặn chụp màn (ngân hàng / ví / game…) không còn ĐEN khi lấy hình thẳng từ Android · 03/12m: sổ đường nối (khách / máy PC cho thuê vào trạm bằng đường nào → thẻ máy chủ trên web admin) · 28/11f: tải tệp từ GitHub thêm chứng chỉ gốc Mozilla (Windows 10 1511 Lite thiếu chứng chỉ) · bản phụ (giữ BS_VER cho capnhat-ngu.ps1 / kiemlag.py): 17/11e dán vào Termux + hết kẹt hình vỡ sau mạng yếu
+BS_SUB = "05/12b"                         # 05/12b: MuMu hết "vỡ hình" khi chơi game — khai đúng số khung/giây thật cho bộ nén trong máy (trước: scrcpy khai 60 → bộ nén phần mềm chỉ dùng 1/4–1/2 bitrate) · 04/12b: app chặn chụp màn hết đen cả Android 15 (MuMu 15 không debuggable → daemon cpsu + DisplayControl) · 04/12a: app chặn chụp màn (ngân hàng / ví / game…) không còn ĐEN khi lấy hình thẳng từ Android · 03/12m: sổ đường nối (khách / máy PC cho thuê vào trạm bằng đường nào → thẻ máy chủ trên web admin) · 28/11f: tải tệp từ GitHub thêm chứng chỉ gốc Mozilla (Windows 10 1511 Lite thiếu chứng chỉ) · bản phụ (giữ BS_VER cho capnhat-ngu.ps1 / kiemlag.py): 17/11e dán vào Termux + hết kẹt hình vỡ sau mạng yếu
                                           # · 27/11e ANDROID 9 MƯỢT: hình ≤ 960, khung I thưa, bỏ khung → bật lại bộ nén ngay, khó bỏ khung oan,
                                           #   không dumpsys sau mỗi cú bấm; Thông số có "bộ nén Android ra … khung/s" + bỏ khung vì đâu (máy MuMu không đổi)
                                           # · 21/11a TRẠM TRUNG CHUYỂN máy PC cho thuê (pcrelay.py) — phần máy điện thoại KHÔNG đổi
@@ -293,6 +293,39 @@ SEC_FILES = (SEC_FILE, SU_FILE, CPSU_FILE)                               # tải
 # Bộ nén của máy nào không nhận kiểu này (scrcpy chết khi chưa ra khung nào) → máy đó tự quay về kiểu cũ 6 giờ.
 SCR_KEY_S = max(0.0, min(5.0, _float_conf("SCRCPY_KEY_EVERY_S", 1.0)))
 LOW_KEY_KBPS = _int_conf("STREAM_LOW_KEY_KBPS", 450)        # dưới mức này khung khoá thưa gấp đôi (mỗi khung khoá ăn gần hết 1 giây dữ liệu → hình khựng từng giây)
+# 05/12b — BỘ NÉN TRONG MÁY THIẾU BIT = "VỠ HÌNH" KHI CHƠI GAME TRÊN MuMu (khách gửi ảnh Roblox 05/12: khối nhoè, bóng hình cũ, chữ vẫn nét).
+# scrcpy 2.4 LUÔN khai KEY_FRAME_RATE = 60 cho bộ nén ("không ảnh hưởng FPS thật") — đúng với bộ nén phần cứng, SAI với bộ nén PHẦN MỀM
+# c2.android.avc.encoder (bộ nén mặc định của MuMu 12 / 15): nó chia bitrate theo SỐ KHUNG KHAI BÁO, mỗi khung = bitrate / 60.
+# Đo CI (.github/a9-check/test_rate.py, máy ảo Android 15, cùng 1500 kbps): khung P ~3 KB khi khai 60 · 5,7 KB khai 30 · 10,9 KB khai 15;
+# khoảng khung khoá = i-frame-interval × số khung khai. Máy ảo bận (game) chỉ ra 15–30 khung/giây → khách chỉ nhận 1/4–1/2 bitrate.
+# Nay (chỉ máy ảo, không đụng máy thật / Android 9 / ô xem trước): khai frame-rate = số khung bộ nén ra THẬT lúc màn chuyển động
+# (đo mỗi 4 giây, nhớ theo máy 30 phút; chưa đo → DECL_DEF), khoảng khung khoá tính theo số khung khai (vẫn ~SCR_KEY_S giây). Lệch
+# ≥ DECL_RATIO lần, ≥ 5 khung, 3 lần đo liền (~12 giây) → bật lại bộ nén 1 lần với số mới (cách nhau ≥ DECL_GAP giây). Máy nào scrcpy
+# không chạy được khi khai → tự về cách cũ 6 giờ. Tắt: STREAM_DECL_FPS=0 · số khai khi chưa đo: STREAM_DECL_DEF.
+DECL_ON = str(C.get("STREAM_DECL_FPS", "1")).strip() != "0"
+DECL_DEF = max(10, min(60, _int_conf("STREAM_DECL_DEF", 30)))
+DECL_MIN = 10                             # không khai dưới 10 (màn đứng yên scrcpy vẫn lặp ~10 khung/giây)
+DECL_MOVE = 12.0                          # lần đo có ≥ chừng này khung/giây mới tính là "màn đang chuyển động"
+DECL_RATIO, DECL_HITS, DECL_GAP, DECL_MEM_S = 1.5, 3, 90.0, 1800.0
+_DECL_MEM = {}                            # "127.0.0.1:cổng" → [số khung/giây lúc chuyển động (trung bình trượt), lúc đo]
+_DECL_BAD = {}                            # "127.0.0.1:cổng" → tới lúc nào thôi khai (scrcpy không ra hình khi khai frame-rate)
+def decl_fps(serial, fps, now=None):
+    """05/12b: số khung/giây KHAI cho bộ nén scrcpy của máy `serial` (xin `fps`). 0 = không khai (scrcpy khai 60 như cũ)."""
+    now = time.time() if now is None else now
+    if not DECL_ON or now < _DECL_BAD.get(serial, 0): return 0
+    m = _DECL_MEM.get(serial)
+    est = m[0] if m and now - m[1] < DECL_MEM_S else DECL_DEF
+    try: top = int(fps or 60)
+    except (TypeError, ValueError): top = 60
+    return int(max(DECL_MIN, min(max(DECL_MIN, top), round(est))))
+def decl_learn(serial, got, now=None):
+    """05/12b: ghi số khung/giây bộ nén ra lúc màn chuyển động (trung bình trượt) → lần bật bộ nén sau khai đúng. → trung bình mới."""
+    now = time.time() if now is None else now
+    m = _DECL_MEM.get(serial)
+    v = float(got) if not m or now - m[1] >= DECL_MEM_S else m[0] * 0.7 + float(got) * 0.3
+    if len(_DECL_MEM) > 4000: _DECL_MEM.clear()
+    _DECL_MEM[serial] = [v, now]
+    return v
 def key_every(kbps):
     """Hệ số khoảng khung khoá theo bitrate: 1 (bình thường) · 2 khi bitrate rất thấp."""
     return 2.0 if 0 < int(kbps or 0) < LOW_KEY_KBPS else 1.0
@@ -1483,10 +1516,11 @@ def scrcpy_short_args(serial):
 SCRCPY_ARGS_MAX = 255      # 05/12: S10 (Android 12) đo thật: 245 / 255 byte chạy, 265 sập "stack corruption detected"
 
 
-def scrcpy_short_cmd(jar, scid, max_size, fps, kbps, iframe=1.0):
+def scrcpy_short_cmd(jar, scid, max_size, fps, kbps, iframe=1.0, decl=0):
     """05/12: lệnh scrcpy-server 2.4 RÚT GỌN cho điện thoại thật — chỉ ghi tuỳ chọn KHÁC mặc định (video / codec h264 / gửi meta… là mặc
        định). cleanup=false: không thì server TỰ XOÁ file jar sau lần chạy đầu. Phần đối số sau CLASSPATH=… phải ≤ SCRCPY_ARGS_MAX byte."""
     iv = "i-frame-interval=1" if abs(float(iframe) - 1.0) < 1e-6 else f"i-frame-interval:float={round(float(iframe), 2):g}"
+    if int(decl or 0) > 0: iv += f",frame-rate={int(decl)}"                 # 05/12b
     args = (f"app_process / com.genymobile.scrcpy.Server 2.4 scid={int(scid) & 0xFFFFFFFF:08x} log_level=warn "
             "audio=false control=false tunnel_forward=true send_device_meta=false cleanup=false "
             f"max_size={int(max_size)} max_fps={int(fps)} video_bit_rate={int(kbps) * 1000} video_codec_options={iv}")
@@ -1835,8 +1869,9 @@ class ScrcpyVideo:
     """Hình lấy THẲNG từ Android: scrcpy-server 2.4 (video=true, control=false) mã hoá H.264 ngay trong máy → từng khung Annex-B → on_au.
        Dùng khi Windows không quay được cửa sổ giả lập (Windows 10 trước 1903: PrintWindow chỉ ra màn ĐEN với MEmu).
        Cùng giao diện với Encoder (start / stop / proc / enc / failed_early). Khung khoá mỗi ~1 giây; máy xoay → on_size(rộng, cao)."""
-    def __init__(self, serial, max_size, fps, kbps, on_au, on_size=None, iframe=1.0, quick=False, ready_wait=12.0, kind="scrcpy"):
+    def __init__(self, serial, max_size, fps, kbps, on_au, on_size=None, iframe=1.0, quick=False, ready_wait=12.0, kind="scrcpy", decl=0):
         self.serial, self.max_size, self.fps, self.kbps, self.on_au, self.on_size = serial, int(max_size), int(fps), int(kbps), on_au, on_size
+        self.decl = max(0, int(decl or 0)) if kind != "cbv" else 0       # 05/12b: số khung/giây khai cho bộ nén (0 = scrcpy khai 60 như cũ)
         self.quick, self.ready_wait = bool(quick), float(ready_wait)   # quick: phiên này vừa chạy scrcpy tốt → bật lại khỏi hỏi adb / kiểm file (đỡ ~0,3 giây đứng hình)
         try: self.iframe = max(0.1, min(5.0, float(iframe)))
         except (TypeError, ValueError): self.iframe = 1.0
@@ -1882,13 +1917,14 @@ class ScrcpyVideo:
         elif self.sec is None and scrcpy_short_args(self.serial):
             # 05/12: điện thoại THẬT Samsung (S10 Android 12 đo thật): app_process SẬP "stack corruption detected" trong
             # ACodec::reconfigEncoder4OtherApps khi tổng đối số ≥ ~260 byte (245 / 255 chạy, 265 sập; xấu nhất ở đây 254) → chỉ ghi tuỳ chọn KHÁC mặc định.
-            cmd = scrcpy_short_cmd(JAR_DEV, scid, self.max_size, self.fps, self.kbps, self.iframe)
+            cmd = scrcpy_short_cmd(JAR_DEV, scid, self.max_size, self.fps, self.kbps, self.iframe, self.decl)
         else:
             cmd = (f"CLASSPATH={SEC_DEV if self.sec is not None else JAR_DEV} app_process / com.genymobile.scrcpy.Server 2.4 scid={scid:08x} log_level=warn "
                    "video=true audio=false control=false tunnel_forward=true send_device_meta=false send_dummy_byte=true "
                    "send_codec_meta=true send_frame_meta=true cleanup=false power_on=false video_codec=h264 "
                    f"max_size={self.max_size} max_fps={self.fps} video_bit_rate={self.kbps * 1000} video_codec_options="
-                   + ("i-frame-interval=1" if abs(self.iframe - 1.0) < 1e-6 else f"i-frame-interval:float={self.iframe:g}"))
+                   + ("i-frame-interval=1" if abs(self.iframe - 1.0) < 1e-6 else f"i-frame-interval:float={self.iframe:g}")
+                   + (f",frame-rate={self.decl}" if self.decl > 0 else ""))           # 05/12b: khai đúng số khung thật (bộ nén phần mềm chia bit theo số khung khai)
             if self.sec is not None: cmd = sec_wrap(self.sec, cmd)      # 04/12: uid 1000 → màn ảo bảo mật
         with self.lock:
             if self.stopped: raise RuntimeError("đã dừng")
@@ -3143,12 +3179,18 @@ class Session:
         if self.aq.qsize() > 240: self.drop += 1; self._dropx("full"); self.wait_key = True; return     # app không đọc nữa → đừng tích hình vô hạn
         self.aq.put_nowait(it)
 
-    def _iframe(self, fps, kbps=0):
+    def _decl(self, fps, now=None):
+        """05/12b: số khung/giây khai cho bộ nén scrcpy của phiên này (0 = như cũ). Không khai: máy thật, Android 9, ô xem trước."""
+        if self.is_preview or self.a9 or (getattr(self, "phone", None) or {}).get("real"): return 0
+        return decl_fps(self.serial, fps, now)
+
+    def _iframe(self, fps, kbps=0, decl=0):
         """Khoảng khung khoá đưa cho scrcpy — tính bằng "giây ở 60 khung/giây" (scrcpy 2.4 đặt KEY_FRAME_RATE = 60, bộ nén đếm KHUNG).
            Android 9: SCR_IFRAME_A9 · xem trước: như cũ · còn lại: khung khoá mỗi SCR_KEY_S giây THẬT ở số khung/giây đang phát."""
         if self.is_preview: return SCR_IFRAME
         if self.a9: return SCR_IFRAME_A9
         if SCR_KEY_S <= 0 or self.kf_legacy: return SCR_IFRAME
+        if decl > 0: return max(0.1, min(5.0, SCR_KEY_S * key_every(kbps)))                   # 05/12b: bộ nén đếm theo số khung KHAI → giây thật
         return max(0.1, min(5.0, SCR_KEY_S * key_every(kbps) * max(10, int(fps)) / 60.0))       # 16/11c: trần 5 (trước SCR_IFRAME = 1 → 60 khung)
 
     def _start_video_scrcpy(self):
@@ -3172,8 +3214,9 @@ class Session:
         self.vid_ok_t = 0.0                                    # bật lỗi → lần sau kiểm adb + file đầy đủ
         msz = _scr_max(self.src.cw, self.src.ch, max(ow, oh))       # 16/11k: cả hai cạnh hình chia hết 16
         def mk(kd, qk):
+            dc = self._decl(fps) if kd != "cbv" else 0                 # 05/12b
             return ScrcpyVideo(self.serial, msz, fps, kbps, lambda d, k, c, p: self._on_au(g, d, k, c, p), lambda w, h: self._on_vsize(g, w, h),
-                               iframe=self._iframe(fps, kbps), quick=qk, ready_wait=wait, kind=kd)
+                               iframe=self._iframe(fps, kbps, dc), quick=qk, ready_wait=wait, kind=kd, decl=dc)
         enc = mk(kind, quick)
         if quick and kind == "cbv": enc.oh264 = getattr(old_enc, "oh264", None)    # 27/11h: bật lại nhanh → đúng bộ nén lần trước (libcbenc đã chép vào máy hay chưa)
         self.enc = enc
@@ -3365,7 +3408,9 @@ class Session:
             if isinstance(err, NoWindow) and SELFTEST: raise err
             if not gone:
                 e_ = self.enc                                  # scrcpy lỗi với khoảng khung khoá kiểu mới → lần sau thử kiểu cũ
-                if (getattr(e_, "enc", "") == "scrcpy" and not self.kf_legacy and not self.a9
+                if getattr(e_, "enc", "") == "scrcpy" and int(getattr(e_, "decl", 0) or 0) > 0:
+                    _DECL_BAD[self.serial] = time.time() + 6 * 3600    # 05/12b: lỗi khi khai frame-rate → máy này về cách cũ 6 giờ
+                elif (getattr(e_, "enc", "") == "scrcpy" and not self.kf_legacy and not self.a9
                         and abs(getattr(e_, "iframe", SCR_IFRAME) - SCR_IFRAME) > 1e-6):
                     self.kf_legacy = self.kf_probe = True
                 if n < FIRST_TRIES and time.time() - t0 < FIRST_NEW_TRY_S:
@@ -3500,11 +3545,30 @@ class Session:
         got = (n - w[2]) / (now - w[1]); want = max(1, int(getattr(e, "fps", 0) or 30))
         hits = w[3] + 1 if got > want * 1.35 else 0
         self._fw = [e, now, n, hits]
+        self._decl_watch(e, got, now)                          # 05/12b
         if hits >= 2 and got / want > (self.fps_over or 1.0) + 0.2:
             self.fps_over = round(min(4.0, got / want), 2)
             log(f"  {self.name}: Android gửi ~{got:.0f} khung/giây dù xin {want} (bộ nén trong máy bỏ qua giới hạn) → mỗi khung ít dữ liệu"
                 f" hơn ×{self.fps_over} → chọn độ phân giải theo đó")
             self.restart_req = self.restart_req or "quality"
+
+    def _decl_watch(self, e, got, now):
+        """05/12b: bộ nén scrcpy ra `got` khung/giây (đo 4 giây). Màn đang chuyển động → nhớ cho máy này; số khai lệch số thật ≥ DECL_RATIO
+           lần (và ≥ 5 khung) 3 lần liền → bật lại bộ nén 1 lần với số mới (cách nhau ≥ DECL_GAP giây — mỗi lần bật lại đứng hình ~1 giây)."""
+        d = int(getattr(e, "decl", 0) or 0)
+        if got < DECL_MOVE or getattr(e, "enc", "") != "scrcpy" or d <= 0 and self._decl(getattr(e, "fps", 30), now) <= 0:   # chỉ đo bộ nén TRONG máy (WGC / ffmpeg ra đều số khung)
+            self._dw = 0; return
+        est = decl_learn(self.serial, got, now)
+        if d <= 0: self._dw = 0; return
+        far = max(d, got) / max(1.0, min(d, got)) >= DECL_RATIO and abs(d - got) >= 5
+        self._dw = (getattr(self, "_dw", 0) or 0) + 1 if far else 0
+        new = self._decl(getattr(e, "fps", 30), now)
+        if (self._dw >= DECL_HITS and new != d and abs(new - d) >= 5 and not self.restart_req
+                and now - (getattr(self, "_decl_t", 0.0) or 0.0) > DECL_GAP and now - self.last_restart > 10):
+            self._decl_t = now; self._dw = 0
+            log(f"  {self.name}: bộ nén trong máy ra ~{got:.0f} khung/giây (trung bình {est:.0f}) nhưng đang khai {d} → khai lại {new} "
+                f"(đủ bit cho mỗi khung, hết vỡ hình)")
+            self.restart_req = "fps"
 
     def _congested(self, hard=False):
         """Mạng khách không kịp: hạ bitrate theo tốc độ app THẬT SỰ nhận được (đo bằng ACK).
@@ -3657,7 +3721,10 @@ class Session:
                         log(f"  {self.name}: cbvideo dừng khi chưa ra hình → lấy hình bằng scrcpy {CBV_BAD_S // 60} phút")
                         await self.restart_video(); continue
                     if self.sent == 0 and getattr(self.enc, "enc", "") == "scrcpy":
-                        if (not self.kf_legacy and not self.a9 and not self.is_preview
+                        if int(getattr(self.enc, "decl", 0) or 0) > 0:
+                            _DECL_BAD[self.serial] = time.time() + 6 * 3600     # 05/12b: khai frame-rate mà scrcpy dừng khi chưa ra khung → cách cũ 6 giờ
+                            log(f"  {self.name}: scrcpy dừng khi chưa ra khung (đang khai {self.enc.decl} khung/giây) → máy này về cách cũ 6 giờ rồi bật lại")
+                        elif (not self.kf_legacy and not self.a9 and not self.is_preview
                                 and abs(getattr(self.enc, "iframe", SCR_IFRAME) - SCR_IFRAME) > 1e-6):
                             self.kf_legacy = True; _KF_LEGACY[self.serial] = time.time() + 6 * 3600     # có thể bộ nén không nhận khoảng khung khoá kiểu mới
                             log(f"  {self.name}: scrcpy dừng khi chưa ra khung nào → máy này dùng lại khoảng khung khoá kiểu cũ 6 giờ rồi bật lại")
@@ -3727,6 +3794,7 @@ class Session:
                     st["ctl"] = self.ctl.mode if self.ctl and self.ctl.ready.is_set() else "…"
                     st["efps"] = round((self.n_in - i0) / dt, 1)       # 27/11e: bộ nén ra bao nhiêu khung/giây (kể cả khung bị bỏ)
                     st["rs"] = self.n_restart; st["rk"] = self.n_keyfix   # số lần bật lại bộ nén · trong đó vì chờ khung khoá
+                    if int(getattr(self.enc, "decl", 0) or 0) > 0: st["dfps"] = self.enc.decl   # 05/12b: số khung/giây đang khai cho bộ nén
                     if self.dr: st["dr"] = dict(self.dr)              # bỏ khung vì đâu (lag / q / wk / full / cut)
                     if self.a9: st["a9"] = 1
                     if self.n_kreq: st["kq"] = self.n_kreq            # 27/11f: số lần xin khung khoá cbvideo
@@ -5711,6 +5779,9 @@ async def main():
         + ("TẮT (STREAM_SECURE=0)" if not SEC_ON else
            f"Android 12 + 15: màn ảo bảo mật (scrcpy-cbsec md5 {SEC_FILE[1][:8]} chạy bằng uid 1000 qua su, hoặc daemon cpsu — MuMu 15 bật bằng "
            + ("adb root 1 lần" if SEC_ADBROOT else "adb root: TẮT (STREAM_SECURE_ADBROOT=0)") + ") · báo số máy lên web (stream.sec)"))
+    log("bản 05/12b: khai đúng số khung/giây thật cho bộ nén trong máy ảo (MuMu hết vỡ hình khi chơi game) — "
+        + (f"chưa đo khai {DECL_DEF}, đo lúc màn chuyển động rồi nhớ theo máy {DECL_MEM_S / 60:g} phút, lệch ×{DECL_RATIO:g} thì bật lại bộ nén"
+           " (cách nhau ≥ %g giây) · máy thật / Android 9 / ô xem trước không đổi" % DECL_GAP if DECL_ON else "TẮT (STREAM_DECL_FPS=0)"))
     if SEC_ON and not SELFTEST: ensure_sec_files(wait=False)          # tải sẵn ở luồng nền (khách mở máy đầu tiên không phải chờ)
     log("bản 03/12m: sổ đường nối — đếm khách / máy PC cho thuê vào trạm bằng đường nào (mạng nhà · IP công khai · VPS trung chuyển · vòng Cloudflare),"
         " ghi logs\\routes.json mỗi phút → thẻ máy chủ trên web admin. Chỉ đếm, không đổi cách phát hình")

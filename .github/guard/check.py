@@ -23,7 +23,7 @@ GEN0 = 2026120301                                   # đời đầu tiên có s�
 MUST = {
     "cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
     "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home("),
-    "windows/bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up("),
+    "windows/bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps("),
     "windows/panel.py": ("def ask_identity(",),
     "windows/phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock("),
     "windows/pcrelay.py": ("self.adm_told", "def _recheck("),
