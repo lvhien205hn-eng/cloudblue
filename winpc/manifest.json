@@ -2,7 +2,7 @@
  "base": "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main/winpc",
  "files": {
   "agent/cbpc.cmd": "466e346f0683a34b37d794dee3c7372828f616264ee313d35153e7990524e49f",
-  "agent/pcagent.py": "39e8be646fae0019b42d92342e256f0884ba90eb76b410f89b629b2538b98d60",
+  "agent/pcagent.py": "a74adec23d9120bb8bb021bac42d0b344d6199df3230a303915254eebf7602a3",
   "agent/pcremote.py": "e8082664ba70445594a2b669e129de39918605116c4ad7b7733bd191f483c688",
   "agent/watch.cmd": "675a88201f21bc46e8883a5cec3455c0d9fec43f34d6707b5201010eef5b143b",
   "lib/cbcore.py": "2e80c65e35a725efe2a89bd778c3a94420cacb5e31d24b4b636d184cac13c148",
@@ -18,7 +18,7 @@
  "linux": {
   "linux/cb-install.sh": "2c3e832fb1cde277e8374c1ba1f574a293df7e8d3c1e06fae22f080977df69b6",
   "linux/cb-post.sh": "d201cc0ae18fe63086930528023e36e8d0bf9cb105c1d85e652b3a9f57bae66b",
-  "linux/cbagent.py": "46e0a8179aebd4ad73421c9d900f6781b5c931a153802807a794c3ebebc12676",
+  "linux/cbagent.py": "ce4ae11914fbec49e48ce9b3418c8fde4f670cb0f1253837cefbff1e22578b20",
   "linux/cbcap.py": "2675f2fc066925780e96ce02f43ec05cf3953682d88666e116024ffb8aff4bf8",
   "linux/cbremote.py": "11d3f5bb76582b3802e3ad21270f2148de301228a4de9c5978b3f5e8e5246ff9",
   "linux/grub.cfg": "9bc7d842c0b3786e3520bb8c7b6dda06067958326b7e6adfe06a7153b4f0cb98"
@@ -26,7 +26,7 @@
  "sha256": {
   "CAI-DAT.cmd": "27c94610547e0ef1a6189dfb07eaa148f269bd125ed1f96169649f8fa18d90de",
   "agent/cbpc.cmd": "466e346f0683a34b37d794dee3c7372828f616264ee313d35153e7990524e49f",
-  "agent/pcagent.py": "39e8be646fae0019b42d92342e256f0884ba90eb76b410f89b629b2538b98d60",
+  "agent/pcagent.py": "a74adec23d9120bb8bb021bac42d0b344d6199df3230a303915254eebf7602a3",
   "agent/pcremote.py": "e8082664ba70445594a2b669e129de39918605116c4ad7b7733bd191f483c688",
   "agent/watch.cmd": "675a88201f21bc46e8883a5cec3455c0d9fec43f34d6707b5201010eef5b143b",
   "boot/winpeshl.ini": "df803083d1620a7830dea8883404fb50cb7a63562d46c2009551a96281e8ec6a",
@@ -36,7 +36,7 @@
   "lib/cbsys.py": "fe70e283b63de04cd118c74fd5524b4058e42f9d36cbf493eb7c8943c149a813",
   "linux/cb-install.sh": "2c3e832fb1cde277e8374c1ba1f574a293df7e8d3c1e06fae22f080977df69b6",
   "linux/cb-post.sh": "d201cc0ae18fe63086930528023e36e8d0bf9cb105c1d85e652b3a9f57bae66b",
-  "linux/cbagent.py": "46e0a8179aebd4ad73421c9d900f6781b5c931a153802807a794c3ebebc12676",
+  "linux/cbagent.py": "ce4ae11914fbec49e48ce9b3418c8fde4f670cb0f1253837cefbff1e22578b20",
   "linux/cbcap.py": "2675f2fc066925780e96ce02f43ec05cf3953682d88666e116024ffb8aff4bf8",
   "linux/cbremote.py": "11d3f5bb76582b3802e3ad21270f2148de301228a4de9c5978b3f5e8e5246ff9",
   "linux/grub.cfg": "9bc7d842c0b3786e3520bb8c7b6dda06067958326b7e6adfe06a7153b4f0cb98",
@@ -52,5 +52,5 @@
   "pe/start.cmd": "fb7b89eafc3df010800db0179c9eda44165d18fd53d58caf71b09e44316ab19c",
   "tao-iso.ps1": "9aeddea5c8e8e202c73c053bad0c63f10b95c14a6845c796660a962dbc5feabb"
  },
- "ver": "03.12a"
+ "ver": "05.12a"
 }

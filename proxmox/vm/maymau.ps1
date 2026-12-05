@@ -1,5 +1,5 @@
 # =====================================================================================================
-#  cloudblue-may-mau  (ban 26.11a) - chay TRONG may mau VPS ao hoa (Windows Server 2012 R2 / 2016 / 2019 / 2022, Windows 10 LTSC).
+#  cloudblue-may-mau  (ban 05.12a) - chay TRONG may mau VPS ao hoa (Windows Server 2012 R2 / 2016 / 2019 / 2022, Windows 10 LTSC).
 #  ISO may mau (proxmox/tao-iso-may-mau.ps1) chep file nay vao C:\CloudBluePC\vm\ . Windows PowerShell 4.0 tro len.
 #
 #  Buoc 1 - SetupComplete.cmd goi (SYSTEM, Windows vua cai xong, truoc man hinh dang nhap):
@@ -7,14 +7,14 @@
 #     tu dang nhap, mui gio, chinh cho Server, tac vu "CloudBlue May Mau" chay buoc 2.
 #  Buoc 2 - tac vu "CloudBlue May Mau" goi (SYSTEM: luc tai khoan khach dang nhap / bat may / 4 phut sau buoc 1):
 #     Python chua chay (2012 R2 vua cai ban va) -> khoi dong lai (toi da 3 lan). Roi cai phan mem CloudBlue (cb_provision.py specialize + system),
-#     khoa moi tai khoan khac (mat khau ngau nhien + tat), kiem, don, go tac vu, bat agent (CHUA dang ky - cho may chu dua ve).
+#     cai Google Chrome, khoa moi tai khoan khac (mat khau ngau nhien + tat), kiem, don, go tac vu, bat agent (CHUA dang ky - cho may chu dua ve).
 #  Xong: may de chay cho -> web > VPS ao hoa > Ban Windows (bang dieu khien may mau) hoac Shutdown + Convert to template.
 #  Nhat ky: C:\CloudBluePC\logs\maymau.log . Khong in mat khau nao.
 # =====================================================================================================
 param([int]$Buoc = 1, [switch]$Thu)      # -Thu: chay thu tren may CI (khong khoa tai khoan khac, khong bat agent, khong hop bao)
 
 $ErrorActionPreference = "Continue"
-$VER = "26.11a"
+$VER = "05.12a"
 $Base = "C:\CloudBluePC"
 $VmDir = Join-Path $Base "vm"
 $LogDir = Join-Path $Base "logs"
@@ -297,6 +297,124 @@ function Prov([string]$phase) {
   foreach ($ln in ($o -split "`r?`n")) { if (("" + $ln).Trim()) { Log ("   " + ("" + $ln).Trim()) } }
 }
 
+function Install-Chrome {
+  # Cai Google Chrome cho may mau VPS ao hoa (PS 4.0+ / Server 2012 R2 tro len). Loi -> ghi nhat ky roi bo qua, KHONG lam hong may mau.
+  try {
+    $chr1 = "C:\Program Files\Google\Chrome\Application\chrome.exe"
+    $chr2 = "C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"
+    if ((Test-Path -LiteralPath $chr1) -or (Test-Path -LiteralPath $chr2)) {
+      Log "Google Chrome da co - bo qua"
+      return
+    }
+    $build = 0
+    try {
+      $cv = Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion" -ErrorAction Stop
+      if ($cv.CurrentBuildNumber) { $build = [int]$cv.CurrentBuildNumber }
+      elseif ($cv.CurrentBuild) { $build = [int]$cv.CurrentBuild }
+    } catch { }
+    if ($build -le 0) {
+      try { $build = [int][Environment]::OSVersion.Version.Build } catch { $build = 0 }
+    }
+    if ($build -ge 10240) {
+      $url = "https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi"
+      $dst = Join-Path $env:TEMP "cb-chrome.msi"
+      $isMsi = $true
+    } else {
+      $url = "https://dl.google.com/chrome/install/latest/chrome_installer.exe"
+      $dst = Join-Path $env:TEMP "cb-chrome-installer.exe"
+      $isMsi = $false
+      Log "2012 R2: Chrome 109 (Google ngung cap nhat cho Windows nay)"
+    }
+    Remove-Item -LiteralPath $dst -Force -ErrorAction SilentlyContinue
+    try {
+      # Ep TLS 1.2 (3072) cho PowerShell 4.0 tren 2012 R2
+      try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 } catch { }
+      $dlOk = $false
+      $wc = $null
+      try {
+        Log ("tai Google Chrome tu " + $url)
+        $wc = New-Object Net.WebClient
+        $wc.Headers.Add("User-Agent", ("CloudBlueMayMau/" + $VER))
+        $wc.DownloadFile($url, $dst)
+        $dlOk = (Test-Path -LiteralPath $dst) -and ((Get-Item -LiteralPath $dst).Length -gt 1048576)
+      } catch {
+        Log ("PowerShell tai Chrome loi :: " + (Short ("" + $_)))
+        $dlOk = $false
+      } finally {
+        if ($wc) { try { $wc.Dispose() } catch { } }
+      }
+      if ((-not $dlOk) -and (Test-Path -LiteralPath $Py)) {
+        Log "thu tai lai Google Chrome bang Python (urllib + certifi / cacert.pem)"
+        Remove-Item -LiteralPath $dst -Force -ErrorAction SilentlyContinue
+        $ca = Join-Path $Base "os\cacert.pem"
+        $pyTmp = Join-Path $env:TEMP "cb-dlchrome.py"
+        $pyLines = @(
+          'import os, ssl, sys, urllib.request',
+          'ctx = ssl.create_default_context()',
+          'ca = ""',
+          'try:',
+          '    import certifi',
+          '    ca = certifi.where()',
+          'except Exception:',
+          '    pass',
+          'if (not ca or not os.path.isfile(ca)) and len(sys.argv) > 3 and os.path.isfile(sys.argv[3]):',
+          '    ca = sys.argv[3]',
+          'if ca and os.path.isfile(ca):',
+          '    ctx.load_verify_locations(ca)',
+          'req = urllib.request.Request(sys.argv[1], headers={"User-Agent": "CloudBlueMayMau"})',
+          'with urllib.request.urlopen(req, timeout=300, context=ctx) as r, open(sys.argv[2], "wb") as f:',
+          '    while True:',
+          '        b = r.read(262144)',
+          '        if not b:',
+          '            break',
+          '        f.write(b)'
+        )
+        try {
+          [IO.File]::WriteAllText($pyTmp, ($pyLines -join "`r`n"))
+          $rcPy = Run $Py @("-I", "-B", $pyTmp, $url, $dst, $ca) "tai Google Chrome bang Python"
+          $dlOk = ($rcPy -eq 0) -and (Test-Path -LiteralPath $dst) -and ((Get-Item -LiteralPath $dst).Length -gt 1048576)
+        } finally {
+          Remove-Item -LiteralPath $pyTmp -Force -ErrorAction SilentlyContinue
+        }
+      }
+      if (-not $dlOk) {
+        Log "LOI tai Google Chrome that bai hoac file <= 1 MB - bo qua"
+        return
+      }
+      $len = (Get-Item -LiteralPath $dst).Length
+      if ($len -le 1048576) {
+        Log ("LOI file cai Google Chrome qua nho (" + $len + " byte) - bo qua")
+        return
+      }
+      $sig = Get-AuthenticodeSignature -FilePath $dst
+      $subj = ""
+      if ($sig -and $sig.SignerCertificate) { $subj = "" + $sig.SignerCertificate.Subject }
+      if ((-not $sig) -or (("" + $sig.Status) -ne "Valid") -or ($subj -notmatch "Google")) {
+        Log ("LOI chu ky Authenticode file Chrome khong hop le (Status=" + ("" + $sig.Status) + ", Subject=" + (Short $subj 120) + ") - bo qua")
+        return
+      }
+      Log ("ok  kiem file Chrome hop le (" + [math]::Round($len / 1048576, 1) + " MB, chu ky Google Valid)")
+      if ($isMsi) {
+        $rc = Run-Wait "msiexec.exe" ('/i "' + $dst + '" /qn /norestart') "cai Google Chrome (MSI)" 1200
+      } else {
+        $rc = Run-Wait $dst "/silent /install" "cai Google Chrome 109 (2012 R2)" 1200
+      }
+      if ((Test-Path -LiteralPath $chr1) -or (Test-Path -LiteralPath $chr2)) {
+        $pol = "HKLM:\SOFTWARE\Policies\Google\Chrome"
+        [void](Set-Reg $pol "PromotionalTabsEnabled" 0 "DWord")
+        [void](Set-Reg $pol "DefaultBrowserSettingEnabled" 0 "DWord")
+        Log ("ok  da cai Google Chrome (ma " + $rc + ") + dat chinh sach nhe")
+      } else {
+        Log ("LOI cai Google Chrome xong (ma " + $rc + ") nhung chua thay chrome.exe - bo qua")
+      }
+    } finally {
+      Remove-Item -LiteralPath $dst -Force -ErrorAction SilentlyContinue
+    }
+  } catch {
+    Log ("LOI cai Google Chrome (bo qua) :: " + (Short ("" + $_)))
+  }
+}
+
 function Lock-Others {
   # Moi tai khoan khac (Administrator co san + tai khoan nguoi dung bo cai / nguoi dung tao) -> mat khau ngau nhien khong ai biet + tat:
   # moi VPS nhan ban tu may mau nay KHONG con chung 1 mat khau quan tri nao (khach VPS nay khong vao duoc VPS khac).
@@ -378,6 +496,7 @@ function Do-Buoc2 {
   Touch-Mark "firstlogon.start"
   Touch-Mark "firstlogon.done"
   Prov "system"
+  Install-Chrome
   if ($Thu) { Log "(che do thu) KHONG khoa tai khoan khac" } else { Lock-Others }
   $bad = @(Check-All)
   if ($bad.Count -gt 0) { Fail ($bad -join "; "); return }

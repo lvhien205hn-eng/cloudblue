@@ -277,6 +277,24 @@ ck("maymau.ps1: Python chưa chạy (vừa cài bản vá UCRT) → khởi độ
 ck("maymau.ps1: KHÔNG xoá seed.json / identity.json (bảng điều khiển máy mẫu: máy chủ đưa vé vào để admin điều khiển; lúc lưu mẫu máy chủ tự xoá mã máy)",
    not re.search(r'Remove-Item[^\n]*(seed|identity)\.json', mm) and "seed.json" in mm)
 ck("maymau.ps1: không bao giờ tự tắt máy mẫu khi xong (để điều khiển / chỉnh tiếp)", not re.search(r'shutdown\.exe"\s*@\("/s"', mm) and 'shutdown.exe" @("/r"' in mm)
+b2 = mm[mm.index("function Do-Buoc2"):]
+ck("maymau.ps1: hàm Install-Chrome chạy ở bước 2 sau Prov system, trước Clean-Up; kiểm sẵn chrome.exe (64-bit và x86)",
+   "function Install-Chrome" in mm and b2.index('Prov "system"') < b2.index("Install-Chrome") < b2.index("Clean-Up")
+   and r"C:\Program Files\Google\Chrome\Application\chrome.exe" in mm and r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe" in mm)
+ck("maymau.ps1: build >= 10240 tải MSI + msiexec /qn /norestart (1200s); 2012 R2 tải chrome_installer.exe /silent /install + ghi nhật ký Chrome 109",
+   "10240" in mm and "googlechromestandaloneenterprise64.msi" in mm and "/qn /norestart" in mm and "1200" in mm
+   and "chrome_installer.exe" in mm and "/silent /install" in mm and "2012 R2: Chrome 109 (Google ngung cap nhat cho Windows nay)" in mm)
+ck("maymau.ps1: ép TLS 1.2 + tải lại bằng Python ($Py + urllib + certifi), kiểm > 1 MB + chữ ký Authenticode Google, đặt 2 chính sách nhẹ",
+   "SecurityProtocol" in mm and "urllib.request" in mm and "certifi" in mm and "1048576" in mm
+   and "Get-AuthenticodeSignature" in mm and '"Valid"' in mm and '"Google"' in mm
+   and r"HKLM:\SOFTWARE\Policies\Google\Chrome" in mm and "PromotionalTabsEnabled" in mm and "DefaultBrowserSettingEnabled" in mm)
+lv = open(os.path.join(ROOT, "vm", "linux-vm.sh"), encoding="utf-8").read()
+ck("linux-vm.sh: thêm Google Chrome (kho APT Google + gpg --dearmor + CB_NO_CHROME=1 + lối tắt + chrome=co trong maymau.done), giữ Firefox, lỗi không fail",
+   "https://dl.google.com/linux/linux_signing_key.pub" in lv and "gpg --dearmor" in lv and "/etc/apt/keyrings/google-chrome.gpg" in lv
+   and "deb [arch=amd64 signed-by=/etc/apt/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main" in lv
+   and "google-chrome-stable" in lv and "CB_NO_CHROME" in lv and "packages.mozilla.org" in lv
+   and 'mk google-chrome "Google Chrome" "google-chrome" google-chrome' in lv and "chrome=$(" in lv
+   and "fail" not in lv[lv.index("CB_NO_CHROME:-0"):lv.index("# ---- agent CloudBlue")])
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d/%d đạt" % (OK[0], OK[1]))
