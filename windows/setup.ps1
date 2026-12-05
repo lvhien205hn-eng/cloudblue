@@ -371,7 +371,7 @@ $PIPPKG = if ($NO_EMU) { @("pillow", "numpy", "cryptography") } else { @("pillow
 & { $ErrorActionPreference = "Continue"; & $PY -m pip install --quiet --disable-pip-version-check @PIPPKG 2>&1 | Out-Null }   # phát hình app: quay cửa sổ + chứng chỉ TLS
 if ($LASTEXITCODE -ne 0) { Warn "pip chua cai du thu vien (ma $LASTEXITCODE) - chay lai lenh cai sau it phut" }
 foreach ($f in "cloudphoned.py", "cpapi.py") { Get "$RAW/$f" "$B\$f" }
-foreach ($f in "phonectl.py", "run.py", "remake.py", "keep.bat", "start-blue.bat", "panel.py", "wallpaper.png", "donweb.py", "kiemtra.py", "suachua.ps1", "bluestream.py", "pcrelay.py", "doi-ten-mien.py", "baomat.py", "maythat.py", "realphone.py", "realtools.py", "vnrelay.py") { Get "$RAW/windows/$f" "$B\$f" }
+foreach ($f in "phonectl.py", "run.py", "remake.py", "keep.bat", "start-blue.bat", "panel.py", "wallpaper.png", "donweb.py", "kiemtra.py", "suachua.ps1", "bluestream.py", "pcrelay.py", "doi-ten-mien.py", "baomat.py", "maythat.py", "realphone.py", "realtools.py", "vnrelay.py", "bang-may-that.pyw") { Get "$RAW/windows/$f" "$B\$f" }
 Ok "Da tai phonectl / cloudphoned / cpapi / bluestream / maythat / bang dieu khien"
 
 Step ("7/8 Gia lap + cau hinh may chu" + $(if ($KNOWN) { " ($Node - $PubHost)" } else { "" }))
@@ -473,6 +473,11 @@ if ($CONFOK -and -not $IS_MAY_CHINH) {
            Where-Object { "$($_.Name)" -eq "BlueRobloxServer.exe" -or "$($_.CommandLine)" -match 'panel\.py' })   # bảng chạy bằng Python hoặc bằng BlueRobloxServer.exe
   if ($pan.Count) { Ok "Bang CloudBlue dang mo san" }
   else { Start-Process -FilePath $PYW -ArgumentList "`"$B\panel.py`"" -WorkingDirectory $B; Ok "Da mo bang CloudBlue (quyen Admin)" } }
+elseif ($CONFOK -and $IS_MAY_CHINH -and (Test-Path "$B\bang-may-that.pyw")) {
+  # 06/12: máy tính cá nhân chạy máy thật — bảng nhỏ "CloudBlue Máy Thật" (bật / tắt / tự canh cpapi · cloudphoned · bluestream · đường hầm,
+  # tự bật khi đăng nhập Windows, công tắc chỉ admin thử). KHÔNG dùng bảng MuMu (panel.py) trên máy cá nhân.
+  & $PY "$B\bang-may-that.pyw" --lap-dat | Out-Null
+  Ok "MAY_CHINH=1: loi tat Desktop 'CloudBlue May That' + tu bat khi dang nhap Windows (bang may that, khong phai bang MuMu)" }
 elseif ($CONFOK -and $IS_MAY_CHINH) {
   Ok "MAY_CHINH=1: khong tao loi tat Startup, khong tu mo bang (chay bang windows\chay-may-that.bat)" }
 
