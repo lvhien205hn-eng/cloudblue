@@ -240,15 +240,34 @@ for act, method, body, tok in (
         wait_job(j["job"], tok=tok)
 ck("05/12 · mọi act ở B1 trên máy thật KHÔNG còn 400 real:true", not opened_bad, opened_bad)
 
-# rootcfg với khách thường → 403 (khi settings.real_root_apps tắt — không chạy adb)
+# 05/12 (chủ shop chốt): khách MẶC ĐỊNH được bật root trên máy thật — settings chưa đặt → 200
 SETTINGS_DATA.clear()
 cp._real_root_cache["t"] = 0.0; cp._real_root_cache["v"] = False
+c, j = call(REAL + "/rootcfg", tok="t-owner", method="GET")
+ck("05/12 · settings.real_root_apps CHƯA đặt → khách GET rootcfg máy thật 200 (mặc định cho phép)",
+   c == 200 and j.get("su") == "magisk" and cp._real_root_cache["v"] is True, (c, j, cp._real_root_cache))
+for _v in ("", None):
+    SETTINGS_DATA["real_root_apps"] = _v
+    cp._real_root_cache["t"] = 0.0
+    ck(f"05/12 · real_root_apps={_v!r} → coi như chưa đặt → cho phép", cp.real_root_apps_on() is True, cp._real_root_cache)
+
+# admin tắt rõ trên web → khách 403 (không chạy adb); mọi kiểu giá trị tắt
+for _off in ("false", False, 0, "0", "off", "OFF"):
+    SETTINGS_DATA["real_root_apps"] = _off
+    cp._real_root_cache["t"] = 0.0
+    ck(f"05/12 · real_root_apps={_off!r} → chặn khách", cp.real_root_apps_on() is False, cp._real_root_cache)
+SETTINGS_DATA["real_root_apps"] = "false"
+cp._real_root_cache["t"] = 0.0
 RUNS.clear(); c, j = call(REAL + "/rootcfg", tok="t-owner", method="GET")
-ck("rootcfg GET máy thật với khách thường (tắt) → 403 + không chạy adb",
-   c == 403 and "chủ shop chưa mở quyền root" in j.get("error", "").lower() and not adb_calls(), (c, j, RUNS))
+ck("rootcfg GET máy thật với khách thường (admin đã tắt) → 403 + không chạy adb",
+   c == 403 and "tạm chặn quyền root" in j.get("error", "").lower() and not adb_calls(), (c, j, RUNS))
 RUNS.clear(); c, j = call(REAL + "/rootcfg", tok="t-owner", method="POST", body={"on": True, "apps": ["com.roblox.client"]})
-ck("rootcfg POST máy thật với khách thường (tắt) → 403 + không chạy adb",
+ck("rootcfg POST máy thật với khách thường (admin đã tắt) → 403 + không chạy adb",
    c == 403 and not adb_calls(), (c, j, RUNS))
+# REAL_ROOT_APPS=1 trong conf ép cho phép dù web tắt
+cp.REAL_ROOT_APPS = True
+ck("05/12 · REAL_ROOT_APPS=1 (conf) ép cho phép dù web tắt", cp.real_root_apps_on() is True)
+cp.REAL_ROOT_APPS = False
 
 # 05/12 · E: bật settings.real_root_apps="true" → khách được dùng rootcfg + cache 60s + lỗi mạng giữ giá trị cũ + admin luôn được
 SETTINGS_DATA["real_root_apps"] = "true"

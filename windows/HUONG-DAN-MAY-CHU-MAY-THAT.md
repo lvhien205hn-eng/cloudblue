@@ -138,7 +138,7 @@ ISO đóng sẵn cho máy chủ chuyên cắm điện thoại thật (`EMU=none`
 | `BRANCH` | `may-chu.conf` | `main` | Nhánh GitHub dùng khi cài từ ISO; `may-chu-iso.ps1` tự truyền `CB_REPO_RAW` cho `setup.ps1` và ghi `REPO_RAW` vào `cloudphone.conf` (tự quay về `main` nếu nhánh bị xoá). |
 | `REPO_RAW` | `cloudphone.conf` | `.../cloudblue/main` | Nguồn raw theo nhánh cho `sua-tat-ca`, `cloudphoned`, `cpapi`, `panel`, `capnhat-ngu`, `bluestream`, `phonectl` (quay về `main` khi 404). |
 | `REAL_AUTO_READY` | `cloudphone.conf` | `0` | Đặt `1` để máy thật 🆕 sau khi chuẩn bị + tự kiểm đạt (có root nếu hỗ trợ) tự chuyển sang ✅ Sẵn sàng. |
-| `REAL_ROOT_APPS` | `cloudphone.conf` | `0` | Bảo mật máy thật: mặc định `0` — chỉ admin mới dùng được **Root theo app** (`rootcfg`), khách thường nhận HTTP 403. Chỉ đặt `1` nếu muốn mở cho khách. |
+| `REAL_ROOT_APPS` | `cloudphone.conf` | `0` | Khách **mặc định được** dùng **Root theo app** (`rootcfg`) trên máy thật; chủ shop chặn / mở bằng công tắc trên web (mục 8.2). Đặt `1` = ép luôn cho phép trên máy chủ này, bỏ qua công tắc web. `0` không chặn gì. |
 | `REAL_GUARD` | `cloudphone.conf` | `1` | Chống phá máy thuê (cbguard, mục 7). Đặt `0` để tắt hẳn trên máy chủ này. |
 | `REAL_PERF_PCT` | `cloudphone.conf` | `85` | % hiệu năng tối đa khi web **chưa** đặt mức (50–100). Mức đặt trên web (mục 7.2) được ưu tiên. |
 
@@ -152,7 +152,7 @@ Máy chủ tự cài một script chạy nền có quyền root lên từng đi�
 - **Khách bấm TẮT NGUỒN** (từ menu nguồn, bảng thông báo, Cài đặt hay hẹn giờ tắt) → máy **tự khởi động lại** thay vì tắt. S10 khởi động lại qua recovery để không mất root.
   - Tắt vì **quá nóng** hoặc **hết pin** thì vẫn để máy tắt, để bảo vệ phần cứng.
 - **Khởi động lại** từ trang Cloud Phone: khách làm được, nhưng tối đa **1 lần / 5 phút** (lần thứ hai báo lỗi 429). Admin không bị giới hạn.
-- **CPU + GPU chỉ chạy tối đa X %** (mặc định 85%). Khách không có quyền root (Magisk chỉ cho ADB), nên không ép xung được.
+- **CPU + GPU chỉ chạy tối đa X %** (mặc định 85%). Khi khách chưa bật 🔓 Root cho app nào thì Magisk chỉ cho ADB, nên khách không ép xung được. Khách đã tự bật root cho app (mặc định được phép, mục 8) thì có thể vượt giới hạn — xem rủi ro ở mục 8.3.
   - CPU: script đặt lại mức 30 giây một lần.
   - GPU: dịch vụ `epic` của Samsung cứ vài giây lại nhả khoá GPU, nên script đặt lại trong vòng 0,5 giây.
 - **Script rất nhẹ**: đo trên S10 thật khoảng 1,4% một nhân (chưa tới 0,2% tổng CPU).
@@ -198,14 +198,14 @@ Lối tắt: menu **Công cụ › ⌨️ Root Termux** (cả màn 1 máy lẫn 
   - App khác chưa được chọn vẫn bị từ chối.
 
 ### 8.2 Công tắc quản trị trên web
-Trên **máy thật**, quyền bật **🔓 Root** cho app mặc định **TẮT** đối với khách (trả HTTP 403). Chủ shop bật/tắt tập trung không cần sửa tệp cấu hình trên từng máy chủ:
-- Vào **Admin › 📱 Máy thật** › bật công tắc **🔓 Cho khách bật root app (Termux…) trên máy thật** → xác nhận cảnh báo → bấm **Lưu**.
-- Giá trị lưu vào `settings.real_root_apps` (`"true"` / `"false"`). `cpapi` đọc và nhớ bộ đệm **60 giây** (lỗi mạng giữ nguyên giá trị cũ; mặc định tắt). Khoá `REAL_ROOT_APPS=1` trong `cloudphone.conf` vẫn hoạt động (nếu bật một trong hai là cho phép).
+Trên **máy thật**, khách **mặc định được toàn quyền bật 🔓 Root** cho app (Root Termux, chọn app trong hộp 🔓 Root) — chủ shop chốt 05/12. Khi cần tạm chặn, chủ shop làm tập trung trên web, không cần sửa tệp cấu hình trên từng máy chủ:
+- Vào **Admin › 📱 Máy thật** › bỏ chọn **🔓 Khách được bật root (🔓 Root / Root Termux) trên máy thật** → bấm **Lưu** → khách nhận HTTP 403 "chủ shop đang tạm chặn quyền root". Chọn lại + Lưu để mở.
+- Giá trị lưu vào `settings.real_root_apps` (`"true"` / `"false"`). Chưa đặt = **cho phép**; chỉ `false` / `"false"` / `0` / `"off"` mới chặn. `cpapi` đọc và nhớ bộ đệm **60 giây** (lỗi mạng giữ nguyên giá trị cũ). Khoá `REAL_ROOT_APPS=1` trong `cloudphone.conf` ép luôn cho phép, bỏ qua công tắc web.
 - **Admin luôn dùng được 🔓 Root** bất kể công tắc đang bật hay tắt.
 
 ### 8.3 Rủi ro bảo mật
 - Khi khách có quyền root trong Termux (hoặc app khác), khách có thể chạy lệnh `su` để **tắt chống phá (`cbguard`)**, **ép xung CPU/GPU**, **tắt nguồn**, chỉnh hệ thống hoặc làm hỏng phần mềm máy thật.
-- Chỉ nên bật cho khách đáng tin cậy. Để giảm rủi ro, máy chủ vẫn tự kiểm tra và cài lại `cbguard` mỗi **10 phút / lần** (kể cả máy đang thuê).
+- Chủ shop đã chọn cho khách toàn quyền bật root (mặc định bật). Để giảm rủi ro, máy chủ vẫn tự kiểm tra và cài lại `cbguard` mỗi **10 phút / lần** (kể cả máy đang thuê), và hết lượt thuê tự thu hồi root (mục 8.4). Thấy khách phá máy → bỏ chọn công tắc ở mục 8.2 để tạm chặn.
 
 ### 8.4 Tự thu hồi root khi hết lượt thuê
 - Ngay khi đơn thuê kết thúc (hết hạn quá thời gian gia hạn hoặc bị huỷ), máy chủ chạy quy trình dọn máy (`cloudphoned.real_do_wipe` → `realphone.soft_wipe` + `prep`, và cả nhánh dự phòng `real_wipe` khi `REAL_AUTO=0`):

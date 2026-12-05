@@ -2898,7 +2898,7 @@ async function openRoot() {
   }
 }
 /* 05/12 · menu Công cụ › ⌨️ Root Termux (máy ảo + máy thật): mở hộp 🔓 Root rồi tự chạy "Root cho Termux" 1 chạm.
-   Máy thật khi chủ shop chưa mở root cho khách → hộp Root hiện lời báo 403, không làm gì thêm. */
+   Máy thật: khách mặc định được dùng; chỉ khi chủ shop tạm chặn → hộp Root hiện lời báo 403, không làm gì thêm. */
 function openTermuxRoot() { return openRoot().then(() => { if (R.cfg && !R.busy) return termuxRoot(); }); }
 async function termuxRoot() {
   if (R.busy || !R.cfg) return;
