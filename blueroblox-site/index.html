@@ -742,6 +742,22 @@ html[data-theme] .nbulk>.nacts{background:var(--sunk)}
 .ctvreq .rq input{width:70px;padding:5px 8px}
 .oldp{font-size:12px;color:var(--muted);text-decoration:line-through;font-family:var(--body);margin-right:4px}
 .ctvtag{font-size:10.5px;font-weight:700;color:var(--ok);border:1px solid rgba(60,224,176,.4);border-radius:6px;padding:1px 5px;margin-left:4px;font-family:var(--body);vertical-align:middle}
+/* 05/12 · G · Giảm giá theo số lượng (thẻ khách + hộp mua + bảng quản trị) */
+.qd-tag{display:inline-block;font-size:11px;font-weight:700;color:var(--ok);background:rgba(60,224,176,.12);border:1px solid rgba(60,224,176,.35);border-radius:99px;padding:2px 8px;line-height:1.35;white-space:nowrap}
+.qd-tag.sm{font-size:10.5px;padding:1px 6px;margin-left:4px;vertical-align:middle}
+.qd-box{display:grid;gap:4px;padding:8px 11px;border-radius:10px;border:1px solid rgba(60,224,176,.32);background:rgba(60,224,176,.08);font-size:12.5px;line-height:1.45}
+.qd-box[hidden]{display:none}
+.qd-box .qd-hit{color:var(--ok);font-weight:700}
+.qd-box .qd-nxt{color:var(--gold-hi)}
+.qda-warn{padding:11px 14px;border-radius:12px;border:1px solid rgba(245,196,81,.48);background:rgba(245,196,81,.12);color:var(--gold-hi);font-size:13px;line-height:1.5;font-weight:600}
+.qda-warn[hidden]{display:none}
+.qda-list{display:grid;gap:10px}
+.qda-row{border:1px solid var(--line2);border-radius:12px;background:var(--panel);padding:12px 14px;display:grid;gap:8px}
+.qda-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.qda-head b{font-size:14.5px}
+.qda-tiers{display:grid;gap:6px}
+.qda-tier{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.qda-tier input.in{width:96px;padding:6px 8px}
 .cpabar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .cpabar .search{flex:1;min-width:200px}
 .cpabar select{width:auto}
@@ -3178,6 +3194,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
       <div class="note" id="m-vps-note"></div>
     </div>
     <div class="qty"><span style="margin-right:auto" data-i18n="quantity">Số lượng</span><button id="m-minus" aria-label="Giảm">−</button><input id="m-qty" type="number" min="1" value="1" aria-label="Số lượng"><button id="m-plus" aria-label="Tăng">+</button></div>
+    <div id="m-qd" class="qd-box" hidden></div>
     <div class="promo"><div class="prow"><span aria-hidden="true">🏷️</span><input class="in" id="m-promo" data-promo="buy" maxlength="40" autocomplete="off" spellcheck="false" aria-label="Mã giảm giá" placeholder="Mã giảm giá (nếu có)" data-ph="promo_ph"><button class="btn ghost sm" type="button" data-papply="buy" data-i18n="promo_apply">Áp dụng</button></div><div class="pres" id="m-pres"></div></div>
     <div class="sum"><span data-i18n="total">Tổng thanh toán</span><b id="m-total"></b></div>
     <div class="sum"><span data-i18n="cur_bal">Số dư hiện tại</span><span id="m-bal" style="font-family:var(--mono)"></span></div>
@@ -3550,7 +3567,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
     <div class="admalert" id="adm-alert" hidden></div>
     <div class="xp-host" id="pca-rentbar" hidden></div>
     <div class="tabs" id="adm-tabs">
-      <button class="on" data-tab="stats">📊 Tổng quan</button><button data-tab="ord">🛒 Đơn hàng <span class="badge" id="ord-badge" hidden></span></button><button data-tab="prod">📦 Sản phẩm</button><i class="tsep" aria-hidden="true"></i><button data-tab="cust">👥 Khách hàng</button><button data-tab="tx">💳 Nạp tiền <span class="badge" id="tx-badge" hidden></span></button><button data-tab="sec">🛡️ Bảo mật <span class="badge" id="sec-badge" hidden></span></button><i class="tsep" aria-hidden="true"></i><button data-tab="cloud">📱 ĐT đám mây <span class="badge" id="cp-adm-badge" hidden>!</span></button><button data-tab="pc">💻 Máy PC <span class="badge" id="pc-badge" hidden></span></button><button data-tab="vm">🧩 VPS ảo hoá <span class="badge" id="vm-badge" hidden></span></button><button data-tab="px">🌐 Proxy <span class="badge" id="px-badge" hidden></span></button><button data-tab="real">📱 Máy thật <span class="badge" id="real-badge" hidden></span></button><i class="tsep" aria-hidden="true"></i><button data-tab="promo">🎁 Khuyến mãi</button><button data-tab="site">⚙️ Cài đặt</button>
+      <button class="on" data-tab="stats">📊 Tổng quan</button><button data-tab="ord">🛒 Đơn hàng <span class="badge" id="ord-badge" hidden></span></button><button data-tab="prod">📦 Sản phẩm</button><button data-tab="qtydisc">🏷️ Giảm theo số lượng</button><i class="tsep" aria-hidden="true"></i><button data-tab="cust">👥 Khách hàng</button><button data-tab="tx">💳 Nạp tiền <span class="badge" id="tx-badge" hidden></span></button><button data-tab="sec">🛡️ Bảo mật <span class="badge" id="sec-badge" hidden></span></button><i class="tsep" aria-hidden="true"></i><button data-tab="cloud">📱 ĐT đám mây <span class="badge" id="cp-adm-badge" hidden>!</span></button><button data-tab="pc">💻 Máy PC <span class="badge" id="pc-badge" hidden></span></button><button data-tab="vm">🧩 VPS ảo hoá <span class="badge" id="vm-badge" hidden></span></button><button data-tab="px">🌐 Proxy <span class="badge" id="px-badge" hidden></span></button><button data-tab="real">📱 Máy thật <span class="badge" id="real-badge" hidden></span></button><i class="tsep" aria-hidden="true"></i><button data-tab="promo">🎁 Khuyến mãi</button><button data-tab="site">⚙️ Cài đặt</button>
     </div>
     <div class="dbody" id="pane-stats" hidden>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">Tổng quan cửa hàng</h3><span class="hint" id="st-time"></span><button class="btn ghost sm" id="st-reload" style="margin-left:auto">Tải lại</button></div>
@@ -3637,6 +3654,21 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
           <div class="acts full"><button class="btn ghost sm" type="button" id="xo-add">+ Thêm mục</button><button class="btn" type="button" id="xo-save">💾 Lưu mục chọn thêm</button><button class="btn ghost sm" type="button" id="xo-reset">↺ Bỏ thay đổi</button><span class="hint" id="xo-msg"></span></div>
         </div>
       </details>
+    </div>
+    <!-- 05/12 · G · Quản trị: Giảm giá theo số lượng (settings.data.qty_disc) -->
+    <div class="dbody" id="pane-qtydisc" hidden>
+      <div style="display:flex;align-items:baseline;gap:8px 12px;flex-wrap:wrap">
+        <h3 style="margin:0">🏷️ Giảm giá theo số lượng</h3>
+        <span class="hint">Tối đa 5 bậc / sản phẩm · Số lượng từ 2–1000 · Giảm 1–90% · Không cộng dồn (mua đủ bậc nào giảm theo bậc cao nhất đạt được).</span>
+      </div>
+      <div class="qda-warn" id="qda-warn" hidden>⚠️ Cần chạy SQL v86 thì khách mới được giảm — trước đó khách vẫn thấy giá cũ (bạn vẫn có thể nhập và lưu cấu hình trước).</div>
+      <div class="hint">Giá thẻ sản phẩm luôn hiện <b>giá thấp nhất có thể</b> (sau bậc giảm cao nhất) kèm nhãn ưu đãi. Các dịch vụ không chọn số lượng (VPS GPU, VPS NVMe, gia hạn) không áp dụng.</div>
+      <div class="qda-list" id="qda-list"><div class="hint">Đang tải…</div></div>
+      <div class="hm-acts">
+        <button class="btn" type="button" id="qda-save">💾 Lưu cấu hình giảm giá</button>
+        <button class="btn ghost sm" type="button" id="qda-reload">↺ Tải lại</button>
+        <span class="hm-msg" id="qda-msg" role="status"></span>
+      </div>
     </div>
     <div class="dbody" id="pane-cust" hidden>
       <div class="tiles"><div><b id="k-users">0</b><span>Khách đã đăng ký (không tính admin)</span></div><div><b id="k-bal">0đ</b><span>Tổng số dư khách (không tính admin)</span></div><div><b id="k-rev">0đ</b><span>Đã nạp (100 lệnh gần nhất · không tính admin)</span></div></div>
@@ -4341,6 +4373,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
         <div class="cppick" id="cp-pick"></div>
         <div class="hint" id="cp-lim"></div>
         <div class="sum"><span>Cách tính</span><span id="cp-calc"></span></div>
+        <div id="cp-qd" class="qd-box" hidden></div>
         <div class="promo" id="cp-promo-box"><div class="prow"><span aria-hidden="true">🏷️</span><input class="in" id="cp-promo" data-promo="cpn" maxlength="40" autocomplete="off" spellcheck="false" aria-label="Mã giảm giá" placeholder="Mã giảm giá (nếu có)" data-ph="promo_ph"><button class="btn ghost sm" type="button" data-papply="cpn" data-i18n="promo_apply">Áp dụng</button></div><div class="pres" id="cp-pres"></div><div class="cbpick" data-pick="cpn" hidden></div></div>
         <div class="bluepay" id="cp-bluebox" hidden></div>
         <div class="ar-row" id="cp-ar-box"><div class="ar-l"><b>🔄 Tự động gia hạn</b><small>Tự trừ số dư ví trước khi hết hạn (cần nạp tiền sẵn)</small></div><label class="ar-sw"><input type="checkbox" id="cp-ar-cb" onchange="window._arGuard&&window._arGuard(this)"><span class="ar-sl"></span></label></div>
@@ -5318,6 +5351,72 @@ $("lang-vi").onclick = () => setLang("vi"); $("lang-en").onclick = () => setLang
 const plansOf = p => (Array.isArray(p.plans) ? p.plans : []).filter(x => +x.days > 0 && +x.price >= 0).sort((a, b) => a.days - b.days);
 const minPrice = p => { const pl = plansOf(p); return pl.length ? Math.min(...pl.map(x => +x.price)) : +p.price; };
 const minPerDay = p => { const pl = plansOf(p); return pl.length ? Math.min(...pl.map(x => +x.price / Math.max(1, +x.days))) : +p.price; };   // 26/11: giá mồi = mức rẻ nhất tính theo NGÀY (gói dài ngày)
+/* 05/12 · G · Giảm giá theo số lượng (settings.data.qty_disc · bật khi settings.data.qty_disc_v >= 86) */
+const qdOn = () => !!(typeof SITE !== "undefined" && SITE && Number(SITE.qty_disc_v) >= 86);
+function qdRawTiers(key) {
+  const m = typeof SITE !== "undefined" && SITE && SITE.qty_disc;
+  const arr = key && m && typeof m === "object" && !Array.isArray(m) ? m[key] : null;
+  if (!Array.isArray(arr)) return [];
+  const byQ = new Map();
+  for (const x of arr) {
+    if (!x || typeof x !== "object") continue;
+    const q = x.q, p = x.p;
+    if (typeof q !== "number" || typeof p !== "number" || !Number.isInteger(q) || !Number.isInteger(p)) continue;
+    if (q < 2 || q > 1000 || p < 1 || p > 90) continue;
+    byQ.set(q, p);
+  }
+  return [...byQ.entries()].sort((a, b) => a[0] - b[0]).slice(0, 5).map(([q, p]) => ({ q, p }));
+}
+function qdTiers(key) { return qdOn() ? qdRawTiers(key) : []; }
+function qdPct(key, qty) {
+  const n = Math.floor(+qty || 0); if (n < 2) return 0;
+  let pct = 0;
+  for (const t of qdTiers(key)) if (t.q <= n) pct = t.p;
+  return pct;
+}
+function qdBest(key) {
+  let b = null;
+  for (const t of qdTiers(key)) if (!b || t.p > b.p || (t.p === b.p && t.q < b.q)) b = t;
+  return b;
+}
+function qdNext(key, qty) {
+  const n = Math.max(1, Math.floor(+qty || 1));
+  return qdTiers(key).find(t => t.q > n) || null;
+}
+function qdApply(sub, key, qty) {
+  const s = Math.max(0, Math.round(+sub || 0)), p = qdPct(key, qty);
+  return p > 0 ? Math.floor(s * (100 - p) / 100) : s;
+}
+function qdLow(v, key) {
+  const b = qdBest(key);
+  return b ? (+v || 0) * (100 - b.p) / 100 : (+v || 0);
+}
+const prodQdKey = p => !p || (typeof window.isAutoPc === "function" && window.isAutoPc(p)) ? "" : "prod:" + p.id;
+function qdBadgeHtml(key, sm) {
+  const ts = qdTiers(key), b = qdBest(key);
+  if (!b) return "";
+  const tip = ts.map(x => `≥ ${x.q}: −${x.p}%`).join(" · ");
+  const txt = ts.length > 1
+    ? L(`Mua nhiều giảm đến ${b.p}%`, `Buy more save up to ${b.p}%`)
+    : L(`Mua ≥ ${b.q} giảm ${b.p}%`, `Buy ${b.q}+ save ${b.p}%`);
+  return `<span class="qd-tag${sm ? " sm" : ""}" title="${esc(tip)}">🏷️ ${esc(txt)}</span>`;
+}
+function qdOrderHintHtml(key, qty, sub0, moneyFn) {
+  const ts = qdTiers(key); if (!ts.length) return "";
+  const n = Math.max(1, Math.floor(+qty || 1)), f = moneyFn || fmt;
+  let hit = null; for (const t of ts) if (t.q <= n) hit = t;
+  const nxt = ts.find(t => t.q > n && (!hit || t.p > hit.p)) || null;
+  const out = [];
+  if (hit) {
+    const after = qdApply(sub0, key, n), saved = Math.max(0, Math.round(+sub0 || 0) - after);
+    out.push(`<div class="qd-hit">🏷️ ${esc(L(`Giảm ${hit.p}% (mua ≥ ${hit.q})`, `${hit.p}% off (buy ${hit.q}+)`))}${saved > 0 ? `: −${esc(f(saved))}` : ""}</div>`);
+  }
+  if (nxt) {
+    const need = nxt.q - n;
+    out.push(`<div class="qd-nxt">💡 ${esc(L(`Mua thêm ${need} để được giảm ${nxt.p}%`, `Add ${need} more to get ${nxt.p}% off`))}</div>`);
+  }
+  return out.join("");
+}
 /* 21.11l · xác minh 2 bước: admin đã bật mà phiên chưa nhập mã 6 số (aal1) → chưa coi là admin (máy chủ cũng chặn — SQL v47) */
 const MFA = { need: false, on: false, fid: null };
 const isAdmin = () => !!(profile && profile.role === "admin" && !profile.locked && !MFA.need);
@@ -5562,7 +5661,8 @@ function m3RowCloud() {
     <div class="info"><span class="cat">${esc(L("Điện thoại đám mây", "Cloud phone"))}</span><h3>${esc(c.name)}</h3>
       <p class="pdesc">${esc(c.desc)}</p>
       <div class="feats">${c.feats.map(f => `<span>${esc(f)}</span>`).join("")}</div></div>
-    <div class="m3-box"><div class="m3p"><small>${t("từ", "from")}</small><span class="price">${priceHtml(m3From())}</span><small>/${L("ngày", "day")}</small></div>
+    <div class="m3-box"><div class="m3p"><small>${t("từ", "from")}</small><span class="price">${priceHtml(qdLow(m3From(), "cp"))}</span><small>/${L("ngày", "day")}</small></div>
+      ${qdBadgeHtml("cp")}
       <span class="stock ${st[0]}">${esc(st[1])}</span>
       <button class="btn main" type="button" data-cpbuy="1"${ok ? "" : " disabled"}>${ok ? L("Thuê ngay", "Rent now") : esc(st[1])}</button>
       ${m3AppBtn()}</div></article>`;
@@ -5576,7 +5676,8 @@ function m3Plans(p, pl, s) {
       + `<b>${+x.days} ${L("ngày", "days")}</b><span class="pp">${esc(fmt(cv(+x.price)))}</span><small>${esc(fmt(d))}/${L("ngày", "day")}${sv >= 1 ? ` · <em>−${sv}%</em>` : ""}</small></button>`; }).join("")}</div>`;
 }
 function m3RowProd(p) {
-  const st = m3Stock(p), pl = plansOf(p), s = +p.stock || 0, fe = pFeats(p);
+  const st = m3Stock(p), pl = plansOf(p), s = +p.stock || 0, fe = pFeats(p), qk = prodQdKey(p), qb = qk ? qdBest(qk) : null;
+  const rawP = pl.length ? minPerDay(p) : minPrice(p), showP = qb ? qdLow(rawP, qk) : rawP;
   return `<article class="m3-row ${esc(p.cat)}">
     <div class="thumb">${m3Thumb({ p }, true)}${p.hot ? '<span class="hot">HOT</span>' : ""}</div>
     <div class="info"><span class="cat">${esc(catName(p.cat))}</span><h3>${esc(pName(p))}</h3>
@@ -5584,25 +5685,27 @@ function m3RowProd(p) {
       ${fe.length ? `<div class="feats${p.cat === "vps" ? " spec" : ""}">${p.cat === "vps" ? `<b class="fl">${L("Cấu hình", "Specs")}</b>` : ""}${fe.map(f => `<span>${esc(f)}</span>`).join("")}</div>` : ""}
       ${pl.length ? m3Plans(p, pl, s) : ""}
       ${m3Restock(p)}</div>
-    <div class="m3-box"><div class="m3p">${pl.length ? `<small>${t("từ", "from")}</small>` : ""}<span class="price">${priceHtml(pl.length ? minPerDay(p) : minPrice(p))}</span>${pl.length ? `<small>/${L("ngày", "day")}</small>` : ""}</div>
+    <div class="m3-box"><div class="m3p">${pl.length || qb ? `<small>${t("từ", "from")}</small>` : ""}<span class="price">${priceHtml(showP)}</span>${pl.length ? `<small>/${L("ngày", "day")}</small>` : ""}</div>
+      ${qk ? qdBadgeHtml(qk) : ""}
       <span class="stock ${st[0]}">${esc(st[1])}</span>
       <button class="btn main" type="button" data-buy="${esc(p.id)}"${s === 0 ? " disabled" : ""}>${s === 0 ? t("Hết hàng", "sold_out") : p.cat === "vps" ? L("Thuê ngay", "Rent now") : t("Mua ngay", "buy_now")}</button></div></article>`;
 }
 function m3LiCloud() {
   const c = cpCardShow(), st = m3CloudSt(), ok = st[0] === "ok" || isAdmin();
   return `<div class="m3-li" data-cpbuy="1" style="cursor:pointer"><div class="thumb">${m3Thumb({ cloud: true }, false)}</div>
-    <div class="nm"><b>${esc(c.name)}</b><i>${esc(L("ĐT đám mây", "Cloud phone"))}</i></div>
+    <div class="nm"><b>${esc(c.name)}</b><i>${esc(L("ĐT đám mây", "Cloud phone"))}</i>${qdBadgeHtml("cp", 1)}</div>
     <div class="st"><span class="stock ${st[0]}">${esc(st[1])}</span></div>
-    <span class="price"><small style="font-size:12px;color:var(--muted);font-family:var(--body)">${t("từ", "from")} </small>${priceHtml(m3From())}<small style="font-size:12px;color:var(--muted);font-family:var(--body)">/${L("ngày", "day")}</small></span>
+    <span class="price"><small style="font-size:12px;color:var(--muted);font-family:var(--body)">${t("từ", "from")} </small>${priceHtml(qdLow(m3From(), "cp"))}<small style="font-size:12px;color:var(--muted);font-family:var(--body)">/${L("ngày", "day")}</small></span>
     <button class="btn sm" type="button" data-cpbuy="1"${ok ? "" : " disabled"}>${ok ? L("Thuê ngay", "Rent now") : esc(st[1])}</button></div>`;
 }
 function m3LiProd(p) {
-  const st = m3Stock(p), pl = plansOf(p), s = +p.stock || 0, fe = pFeats(p);
+  const st = m3Stock(p), pl = plansOf(p), s = +p.stock || 0, fe = pFeats(p), qk = prodQdKey(p), qb = qk ? qdBest(qk) : null;
+  const rawP = pl.length ? minPerDay(p) : minPrice(p), showP = qb ? qdLow(rawP, qk) : rawP;
   const status = restockOn(p) ? m3Restock(p) : `<span class="stock ${st[0]}">${esc(st[1])}</span>${fe.length ? `<span> · ${esc(fe.slice(0, 2).join(" · "))}</span>` : ""}`;
   return `<div class="m3-li"><div class="thumb">${m3Thumb({ p }, false)}</div>
-    <div class="nm"><b>${esc(pName(p))}</b><i>${esc(catName(p.cat))}</i>${p.hot ? '<i class="hot">HOT</i>' : ""}</div>
+    <div class="nm"><b>${esc(pName(p))}</b><i>${esc(catName(p.cat))}</i>${p.hot ? '<i class="hot">HOT</i>' : ""}${qk ? qdBadgeHtml(qk, 1) : ""}</div>
     <div class="st">${status}</div>
-    <span class="price">${pl.length ? `<small style="font-size:12px;color:var(--muted);font-family:var(--body)">${t("từ", "from")} </small>` : ""}${priceHtml(pl.length ? minPerDay(p) : minPrice(p))}${pl.length ? `<small style="font-size:12px;color:var(--muted);font-family:var(--body)">/${L("ngày", "day")}</small>` : ""}</span>
+    <span class="price">${pl.length || qb ? `<small style="font-size:12px;color:var(--muted);font-family:var(--body)">${t("từ", "from")} </small>` : ""}${priceHtml(showP)}${pl.length ? `<small style="font-size:12px;color:var(--muted);font-family:var(--body)">/${L("ngày", "day")}</small>` : ""}</span>
     <button class="btn sm${s === 0 ? " ghost" : ""}" type="button" data-buy="${esc(p.id)}"${s === 0 ? " disabled" : ""}>${s === 0 ? t("Hết hàng", "sold_out") : p.cat === "vps" ? L("Thuê ngay", "Rent now") : t("Mua ngay", "buy_now")}</button></div>`;
 }
 function renderGrid() {
@@ -5610,7 +5713,7 @@ function renderGrid() {
   renderCats();
   let l = hmItems().filter(it => it.tier !== "hide" && (cat === "all" || it.cat === cat));
   if (q) l = l.filter(it => (it.cloud ? cpCardShow().name + " cloud phone điện thoại đám mây" : it.vm ? "vps nvme blue windows máy ảo vps ảo hoá virtual" : it.px ? "proxy dân cư ipv6 ipv4 socks5 http residential" : it.real ? "bluereal máy thật điện thoại thật samsung galaxy s9 s10 real phone" : String(it.p.name) + " " + (it.p.name_en || "")).toLowerCase().includes(q));
-  const pr = it => it.cloud ? m3From() : it.vm ? VMSHOP.from() : it.px ? PXSHOP.from() : it.real ? REALSHOP.from() : minPerDay(it.p);
+  const pr = it => it.cloud ? qdLow(m3From(), "cp") : it.vm ? VMSHOP.from() : it.px ? PXSHOP.from() : it.real ? REALSHOP.from() : qdLow(minPerDay(it.p), prodQdKey(it.p));
   if (so === "asc") l.sort((a, b) => pr(a) - pr(b)); else if (so === "desc") l.sort((a, b) => pr(b) - pr(a));
   $("cat-title").textContent = t("Sản phẩm", "products");
   try { m3Facts(); } catch (e) {}
@@ -5632,10 +5735,10 @@ function renderGrid() {
 function m3Facts() {
   const el = $("hf-price"); if (!el) return;
   const pr = typeof CPpricing !== "undefined" ? CPpricing : null;
-  el.innerHTML = pr ? esc(fmt(cv(cpPerDay(pr.min_ram, pr.min_cpu)))) + `<small>/${L("ngày", "day")}</small>` : "…";
+  el.innerHTML = pr ? esc(fmt(cv(qdLow(cpPerDay(pr.min_ram, pr.min_cpu), "cp")))) + `<small>/${L("ngày", "day")}</small>` : "…";
   const av = [...new Set(String((pr && pr.android_versions) || "9,12,15").split(",").map(s => s.trim()).filter(v => /^\d{1,2}$/.test(v)).map(Number))].sort((a, b) => a - b);
   if ($("hf-and")) $("hf-and").textContent = av.join(" · ");
-  if ($("st-price")) $("st-price").innerHTML = pr ? esc(fmt(cv(cpPerDay(pr.min_ram, pr.min_cpu)))) + L("/ngày", "/day") : "…";
+  if ($("st-price")) $("st-price").innerHTML = pr ? esc(fmt(cv(qdLow(cpPerDay(pr.min_ram, pr.min_cpu), "cp")))) + L("/ngày", "/day") : "…";
   const sa = $("st-app"); if (sa) sa.innerHTML = m3AppBtn().replace('class="btn ghost appdl"', 'class="btn ghost"') || `<a class="btn ghost" href="#shop">${L("Xem sản phẩm", "See products")}</a>`;
   heroStatsPaint();
 }
@@ -5805,8 +5908,10 @@ prmDef("buy", { inp: "m-promo", out: "m-pres", upd: () => upd(),
   scope: () => isVps(selP()) ? "vps_new" : "product",
   ctx: () => { const p = selP(); return p ? { p_product: p.id, p_days: plansOf(p).length ? +selDays : null, p_qty: buyQty(p) } : null; } });
 function upd() {
-  const p = selP(); if (!p) return; const tot0 = unitPrice(p) * Math.max(1, +$("m-qty").value || 1);
-  prmChanged("buy"); const tot = prmPrice("buy", tot0);             // có mã giảm giá đúng cho đơn này → tổng sau giảm
+  const p = selP(); if (!p) return; const q = Math.max(1, Math.floor(+$("m-qty").value || 1)), tot0 = unitPrice(p) * q, qk = prodQdKey(p);
+  const afterQd = qk ? qdApply(tot0, qk, q) : tot0;                  // 05/12 · G: giảm theo số lượng trước mã giảm giá
+  const qel = $("m-qd"); if (qel) { const qh = qk ? qdOrderHintHtml(qk, q, tot0) : ""; qel.innerHTML = qh; qel.hidden = !qh; }
+  prmChanged("buy"); const tot = prmPrice("buy", afterQd);           // có mã giảm giá đúng cho đơn này → tổng sau giảm
   $("m-total").innerHTML = prmTot(tot, tot0);
   const u = profile; $("m-bal").textContent = u ? fmt(u.balance) : t("Chưa đăng nhập","not_logged");
   $("m-err").textContent = u && u.balance < tot ? L("Số dư không đủ. Cần nạp thêm ", "Not enough balance. Top up ") + fmt(tot - u.balance) + "." : "";
@@ -5878,10 +5983,10 @@ async function doBuy() {
   const miss = isVps(p) ? moreMissing() : null;
   if (miss) { const nm = miss.map(i => xoTitle(moreG[i])); $("m-err").textContent = L("Chọn " + nm.join(" hoặc ") + " trước khi thanh toán.", "Choose " + nm.join(" or ") + " before paying."); return; }
   const vpsInfo = isVps(p) ? { m: "", pin: "", x: moreChosen() } : null;
-  const q = buyQty(p), tot0 = unitPrice(p) * q;
+  const q = buyQty(p), tot0 = unitPrice(p) * q, qk = prodQdKey(p), afterQd = qk ? qdApply(tot0, qk, q) : tot0;
   await busy($("m-ok"), async () => {
     if (!(await prmEnsure("buy", "m-err"))) return;                 // ô mã có chữ → phải là mã hợp lệ (ô trống = mua bình thường)
-    const tot = prmPrice("buy", tot0), code = prmCode("buy");
+    const tot = prmPrice("buy", afterQd), code = prmCode("buy");
     if (profile.balance < tot) { closeBuy(); openTopup(Math.max(+SITE.minTop || 10000, Math.ceil((tot - profile.balance) / 1000) * 1000)); return; }
     const { data: ord, error } = await sb.rpc("buy_product", { p_product: p.id, p_qty: q, p_days: plansOf(p).length ? selDays : null, ...(code ? { p_promo: code } : {}) });
     if (error) { prmFail("buy", error); $("m-err").textContent = errMsg(error); return; }
@@ -9082,13 +9187,16 @@ function cpOrderUpd() {
   const price = cpPrice(), p = cpP(), bad = cpCheck();
   const pb = $("cp-promo-box"); if (pb) pb.hidden = !!cpSel.free;
   if (cpSel.free) { blueRow("cp-bluebox", "cpn", 0, true);
+    if ($("cp-qd")) $("cp-qd").hidden = true;
     $("cp-calc").textContent = L(`🎁 Dùng thử miễn phí ${cbFreeDur(p)}`, `🎁 Free trial · ${cbFreeDur(p)}`) + (cpSel.qty > 1 ? ` × ${cpSel.qty} máy` : "");
     $("cp-total").textContent = bad ? "—" : "0đ"; $("cp-bal").textContent = profile ? fmt(profile.balance) : "—";
     $("cp-err").textContent = bad || ""; $("cp-obuy").textContent = cbFreeBtn(p);
     $("cp-lim").innerHTML = cbHours(p) > 0 ? cbTrialLim(p) : L(`Máy miễn phí: tối đa ${p.free_max_ram}GB RAM · ${p.free_max_cpu} nhân · ${p.free_days} ngày. Hết hạn máy tự tắt, không gia hạn được.`, `Free phone: max ${p.free_max_ram}GB RAM · ${p.free_max_cpu} cores · ${p.free_days} day(s). Stops when it expires; can't be renewed.`);
     return;
   }
-  prmChanged("cpn"); const pay0 = prmPrice("cpn", price);          // có mã giảm giá đúng cho cấu hình này → tổng sau giảm
+  const afterQd = qdApply(price, "cp", cpSel.qty || 1);            // 05/12 · G: giảm theo số lượng trước mã giảm giá & Blue
+  { const qel = $("cp-qd"); if (qel) { const qh = qdOrderHintHtml("cp", cpSel.qty || 1, price, fmt); qel.innerHTML = qh; qel.hidden = !qh; } }
+  prmChanged("cpn"); const pay0 = prmPrice("cpn", afterQd);        // có mã giảm giá đúng cho cấu hình này → tổng sau giảm
   const bu = blueRow("cp-bluebox", "cpn", bad ? 0 : pay0, !!bad), pay = pay0 - bu;     // 💎 trả bằng Blue → phần còn lại trừ số dư
   $("cp-calc").textContent = `(${cpSel.ram}GB×${vnd(p.price_ram_gb_day)} + ${cpSel.cpu} nhân×${vnd(p.price_cpu_day)}) × ${cpSel.days} ngày` + (isCtv() ? ` − ${ctvPct()}% CTV` : "") + (cpSel.qty > 1 ? ` × ${cpSel.qty} máy` : "");
   $("cp-total").innerHTML = bad ? "—" : prmTot(pay, price);
@@ -9103,7 +9211,8 @@ async function cpBuy() {
   const bad = cpCheck(); if (bad) { $("cp-err").textContent = bad; return; }
   const free = !!cpSel.free;
   if (!free && !(await prmEnsure("cpn", "cp-err"))) return;         // ô mã có chữ → phải là mã hợp lệ (ô trống = mua bình thường)
-  const price = free ? cpPrice() : prmPrice("cpn", cpPrice()), code = free ? null : prmCode("cpn");     // KHÔNG gửi mã cho máy miễn phí
+  const sub0 = cpPrice(), afterQd = free ? sub0 : qdApply(sub0, "cp", cpSel.qty || 1);
+  const price = free ? sub0 : prmPrice("cpn", afterQd), code = free ? null : prmCode("cpn");     // KHÔNG gửi mã cho máy miễn phí
   const bu = free ? 0 : blueUse("cpn", price), cash = price - bu;                                     // 💎 Blue trừ trước, còn lại trừ số dư
   if (!free && profile.balance < cash) { show("cporderdlg", false); openTopup(Math.max(+SITE.minTop || 10000, Math.ceil((cash - profile.balance) / 1000) * 1000)); return; }
   if (isAdmin() && cpSel.node) {                                                   // 16/11e: % đầy mới nhất → máy đã chọn gần đầy thì sang máy trống nhất
@@ -10014,7 +10123,7 @@ function cloudGridCard() {
     <div class="body"><h4>${esc(c.name)}</h4>
     <div class="feats">${c.feats.map(f => `<span>${esc(f)}</span>`).join("")}</div>
     <p class="pdesc">${esc(c.desc)}</p>
-    <div class="row"><span class="price"><small style="font-size:12px;color:var(--muted);font-family:var(--body)">từ </small>${priceHtml(from)}<small style="font-size:12px;color:var(--muted);font-family:var(--body)">/ngày</small></span><span class="stock ${st[0]}">${st[1]}</span></div>
+    <div class="row"><span class="price"><small style="font-size:12px;color:var(--muted);font-family:var(--body)">từ </small>${priceHtml(qdLow(from, "cp"))}<small style="font-size:12px;color:var(--muted);font-family:var(--body)">/ngày</small>${qdBadgeHtml("cp", 1)}</span><span class="stock ${st[0]}">${st[1]}</span></div>
     <button class="btn" data-cpbuy="1"${st[0] !== "ok" && !isAdmin() ? " disabled" : ""}>${st[0] === "ok" || isAdmin() ? L("Thuê ngay", "Rent now") : st[1]}</button>
     ${APP_INFO ? (APP_INFO.ios ? `<a class="btn ghost appdl" href="#" data-iosguide="1">📱 ${L("Cài app lên iPhone", "Install on iPhone")}</a>` : `<a class="btn ghost appdl" href="/download/blueroblox-cloud.apk" download="CloudBlue.apk">📱 ${L("Tải app Android", "Get Android app")}</a>`) : ""}</div></article>`;
 }
@@ -13759,7 +13868,7 @@ const cptAndHtml = t => { const a = cpTierAnds(t);
   return a.length ? a.map(x => `<em class="${x.why ? "off" : ""}" title="Android ${esc(x.v)}${x.why === "off" ? " — " + L("máy chủ đang bảo trì", "under maintenance") : x.why === "full" ? " — " + L("tạm hết chỗ cho gói này", "full for this plan") : ""}">${esc(x.v)}</em>`).join("")
     : `<em class="off">${L("Vượt trần cấu hình", "Over the limit")}</em>`; };
 function cpTierCard(t) {
-  const P = CPpricing || CP_DEF, per = (+t.ram) * (+P.price_ram_gb_day || 0) + (+t.cpu) * (+P.price_cpu_day || 0), on = cpTierIs(t);
+  const P = CPpricing || CP_DEF, per = (+t.ram) * (+P.price_ram_gb_day || 0) + (+t.cpu) * (+P.price_cpu_day || 0), on = cpTierIs(t), perLow = qdLow(per, "cp"), qdb = qdBest("cp");
   const fit = (LANG === "en" && Array.isArray(t.fen) && t.fen.length ? t.fen : t.fvi) || [];
   return `<div class="cpt${on ? " on" : ""}" style="--t:${cptColor(t)}" data-tier="${esc(String(t.id))}" role="listitem">
     ${t.badge ? `<span class="cpt-badge">${esc(t.badge)}</span>` : ""}
@@ -13768,7 +13877,7 @@ function cpTierCard(t) {
     <div class="cpt-spec"><span><i aria-hidden="true">⚙️</i><b>${+t.cpu}</b>${L("nhân", "cores")}</span><span><i aria-hidden="true">🧠</i><b>${+t.ram}GB</b>RAM</span><span><i aria-hidden="true">🎞️</i><b>${+t.fps || 30}</b>FPS</span></div>
     <div class="cpt-sec"><small>Android</small><div class="cpt-and">${cptAndHtml(t)}</div></div>
     ${fit.length ? `<ul class="cpt-fit">${fit.slice(0, 3).map(f => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
-    <div class="cpt-foot"><div class="cpt-price"><b>${vnd(per)}</b><span> / ${L("ngày", "day")}</span><small>≈ ${vnd(per * 30)} / 30 ${L("ngày", "days")}</small></div>
+    <div class="cpt-foot"><div class="cpt-price">${qdb ? `<span>${L("từ", "from")} </span>` : ""}<b>${vnd(perLow)}</b><span> / ${L("ngày", "day")}</span><small>≈ ${vnd(perLow * 30)} / 30 ${L("ngày", "days")}</small>${qdBadgeHtml("cp", 1)}</div>
       <button type="button" class="cpt-btn" aria-pressed="${on}">${on ? "✓ " + L("Đã chọn", "Selected") : L("Chọn gói này", "Choose")}</button></div>
   </div>`;
 }
@@ -16201,6 +16310,7 @@ header.top nav a#nav-vm{cursor:pointer}
     PC.infoAt = Date.now(); return PC.info;
   }
   const autoP = p => !!p && !!PC.info && PC.info.on === true && S(PC.info.product, 40) === S(p.id, 40);
+  window.isAutoPc = autoP;                                           // 05/12 · G: VPS GPU (pc_buy) không có số lượng → không áp giảm số lượng
 
   // ---------------------------------------------------------------- MUA: hộp "Mua sản phẩm" của VPS GPU tự động
   function osBox() {
@@ -18874,7 +18984,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     return { mt, ok, cls: !mt && anyStock() ? "ok" : "out", stock: mt ? "🛠️ " + L("Đang bảo trì", "Maintenance") : anyStock() ? L("Còn hàng", "In stock") : L("Tạm hết", "Sold out"),
       btn: ok ? L("Mua ngay", "Buy now") : mt ? L("Đang bảo trì", "Maintenance") : L("Tạm hết", "Sold out") }; };
   function rowHtml() {
-    const { ok, cls, stock, btn, mt } = rowSt(), low = lowDay(), I = O(PX.info);
+    const { ok, cls, stock, btn, mt } = rowSt(), low = typeof qdLow === "function" ? qdLow(lowDay(), "px") : lowDay(), I = O(PX.info);
     return `<article class="m3-row px"${ok ? ' data-pxbuy="*" style="cursor:pointer"' : ""}>
       <div class="thumb"><canvas data-id="proxy-dan-cu" data-c="proxy" data-big="1"></canvas><span class="hot">${L("MỚI", "NEW")}</span></div>
       <div class="info"><span class="cat">Proxy</span><h3>${L("Proxy dân cư", "Residential proxy")}</h3>
@@ -18884,14 +18994,15 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           "Real ISP (residential) IPs — one IP per proxy, or shared by 2–5 for less. User / password, works in browsers, apps and phones."))}</p>
         <div class="feats">${feats().map(f => `<span>${esc(f)}</span>`).join("")}</div></div>
       <div class="m3-box"><div class="m3p">${low ? `<small>${L("từ", "from")}</small><span class="price">${typeof priceHtml === "function" ? priceHtml(low) : esc(money(low))}</span><small>/${L("ngày", "day")}</small>` : ""}</div>
+        ${typeof qdBadgeHtml === "function" ? qdBadgeHtml("px") : ""}
         <span class="stock ${cls}">${stock}</span>
         <button class="btn main" type="button" data-pxbuy="*"${ok ? "" : " disabled"}>${btn}</button>
         <button class="btn ghost sm pxc-rowbtn" type="button" data-pxchk="*">🔎 ${L("Kiểm tra proxy", "Check proxies")}</button></div></article>`;
   }
   function liHtml() {
-    const { ok, cls, stock, btn } = rowSt(), low = lowDay();
+    const { ok, cls, stock, btn } = rowSt(), low = typeof qdLow === "function" ? qdLow(lowDay(), "px") : lowDay();
     return `<div class="m3-li"${ok ? ' data-pxbuy="*" style="cursor:pointer"' : ""}><div class="thumb"><canvas data-id="proxy-dan-cu" data-c="proxy" data-static="1"></canvas></div>
-      <div class="nm"><b>${L("Proxy dân cư", "Residential proxy")}</b><i>Proxy</i></div>
+      <div class="nm"><b>${L("Proxy dân cư", "Residential proxy")}</b><i>Proxy</i>${typeof qdBadgeHtml === "function" ? qdBadgeHtml("px", 1) : ""}</div>
       <div class="st"><span class="stock ${cls}">${stock}</span></div>
       <span class="price">${low ? (typeof priceHtml === "function" ? priceHtml(low) : esc(money(low))) : ""}</span>
       <button class="btn sm" type="button" data-pxbuy="*"${ok ? "" : " disabled"}>${btn}</button></div>`;
@@ -18912,6 +19023,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       <div class="pxb-st"><b>③ ${L("Thời gian", "Duration")}</b></div><div class="pxb-opts" id="pxb-d"></div>
       <div class="pxb-st"><b>④ ${L("Số lượng", "Quantity")}</b><small id="pxb-qn"></small></div>
       <div class="pxb-qty"><button class="btn ghost" type="button" data-pxq="-1" aria-label="${esc(L("Bớt", "Less"))}">−</button><input class="in" id="pxb-q" type="number" min="1" max="${N(O(PX.info).max_qty) || 20}" value="1" inputmode="numeric"><button class="btn ghost" type="button" data-pxq="1" aria-label="${esc(L("Thêm", "More"))}">+</button></div>
+      <div id="pxb-qd" class="qd-box" hidden></div>
       <label class="vmb-promo"><span aria-hidden="true">🏷️</span><input class="in" id="pxb-promo" maxlength="40" autocomplete="off" spellcheck="false" placeholder="${esc(L("Mã giảm giá (nếu có)", "Promo code (optional)"))}"></label>
       <div class="pxb-sum"><span id="pxb-sum-t"></span><b id="pxb-sum"></b></div>
       <div class="err" id="pxd-err"></div>
@@ -18929,14 +19041,15 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const box = (id, html) => { const e = $i(id); if (e) e.innerHTML = html; };
     box("pxb-k", kindsOf().map(k => { const st = sharesOf(k).reduce((a, s) => a + stockOf(k, s), 0);
       return `<button type="button" class="pxb-opt${k === b.k ? " on" : ""}" data-pxk="${k}"><b>${KN(k)}</b><small>${st > 0 ? L("còn hàng", "in stock") : L("tạm hết", "sold out")}</small></button>`; }).join(""));
-    box("pxb-s", sharesOf(b.k).map(s => { const st = stockOf(b.k, s), lo = Math.min(...daysOf(b.k, s).map(d => N(prOf(b.k, s)[String(d)]) / d));
+    box("pxb-s", sharesOf(b.k).map(s => { const st = stockOf(b.k, s), lo0 = Math.min(...daysOf(b.k, s).map(d => N(prOf(b.k, s)[String(d)]) / d)), lo = typeof qdLow === "function" ? qdLow(lo0, "px") : lo0;
       return `<button type="button" class="pxb-opt${s === b.s ? " on" : ""}" data-pxs="${s}"${st > 0 || isAdm() ? "" : " disabled"}><b>${esc(SN(s))}</b><small>${st > 0 ? L("còn " + st, st + " left") : L("hết", "sold out")} · ${esc(money(lo))}/${L("ngày", "day")}</small></button>`; }).join(""));
     box("pxb-d", ds.map(d => `<button type="button" class="pxb-opt${d === b.d ? " on" : ""}" data-pxd="${d}"><b>${d === 30 ? L("1 tháng", "1 month") : d + " " + L("ngày", "days")}</b><small>${esc(money(prOf(b.k, b.s)[String(d)]))}</small></button>`).join(""));
     const q = $i("pxb-q"); if (q) { q.max = String(mx); if (document.activeElement !== q) q.value = String(b.q); }
     box("pxb-qn", esc(L(`tối đa ${mx}`, `max ${mx}`)));
-    const unit = N(prOf(b.k, b.s)[String(b.d)]);
+    const unit = N(prOf(b.k, b.s)[String(b.d)]), sub0 = unit * b.q, tot = typeof qdApply === "function" ? qdApply(sub0, "px", b.q) : sub0;
+    const qel = $i("pxb-qd"); if (qel) { const qh = typeof qdOrderHintHtml === "function" ? qdOrderHintHtml("px", b.q, sub0, money) : ""; qel.innerHTML = qh; qel.hidden = !qh; }
     box("pxb-sum-t", esc(`${KN(b.k)} · ${SN(b.s)} · ${b.d} ${L("ngày", "days")} × ${b.q}`));
-    box("pxb-sum", esc(money(unit * b.q)));
+    box("pxb-sum", tot < sub0 ? `<s class="oldp">${esc(money(sub0))}</s>${esc(money(tot))}` : esc(money(tot)));
     const pay = $i("pxb-pay"); if (pay) pay.disabled = !(stockOf(b.k, b.s) >= b.q || isAdm());
   }
   async function buyPay(btn) {
@@ -19460,7 +19573,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const on = (() => { try { return typeof paneOn === "function" ? paneOn("pane-px") : !$i("pane-px").hidden; } catch (e) { return false; } })();
     if (on) admLoad(true);
   }, 20000);
-  PX.rowOn = rowOn; PX.row = rowHtml; PX.li = liHtml; PX.from = lowDay; PX.load = admLoad; PX.mineLoad = mine; PX.check = chkOpen;
+  PX.rowOn = rowOn; PX.row = rowHtml; PX.li = liHtml; PX.from = () => typeof qdLow === "function" ? qdLow(lowDay(), "px") : lowDay(); PX.load = admLoad; PX.mineLoad = mine; PX.check = chkOpen;
   window.addEventListener("hashchange", () => chkHash(0)); setTimeout(() => chkHash(0), 800);
   setTimeout(() => { try { auth(); } catch (e) {} }, 0);
 })();
@@ -19519,16 +19632,17 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       <div class="info"><span class="cat">${esc(L("Điện thoại thật", "Real phone"))}</span><h3>📱 ${esc(pname())}</h3>
         <p class="pdesc">${esc(desc())}</p>
         <div class="feats">${models().map(m => `<span>${esc(m.name)} · Android ${esc(m.android)} · ${N(m.ram)}GB · ${shown(m) ? esc(L(`còn ${shown(m)}`, `${shown(m)} left`)) : esc(L("hết", "out"))}</span>`).join("")}</div></div>
-      <div class="m3-box"><div class="m3p"><small>${t("từ", "from")}</small><span class="price">${priceHtml(lowDay())}</span><small>/${L("ngày", "day")}</small></div>
+      <div class="m3-box"><div class="m3p"><small>${t("từ", "from")}</small><span class="price">${priceHtml(typeof qdLow === "function" ? qdLow(lowDay(), "real") : lowDay())}</span><small>/${L("ngày", "day")}</small></div>
+        ${typeof qdBadgeHtml === "function" ? qdBadgeHtml("real") : ""}
         <span class="stock ${st[0]}">${esc(st[1])}</span>
         <button class="btn main" type="button" data-realbuy="1"${ok ? "" : " disabled"}>${ok ? L("Thuê máy thật", "Rent a real phone") : esc(st[1])}</button></div></article>`;
   }
   function liHtml() {
     const st = stBadge(), ok = st[0] === "ok" || isAdmin();
     return `<div class="m3-li" data-realbuy="1" style="cursor:pointer"><div class="thumb"><canvas data-id="bluereal" data-c="phone" data-static="1"></canvas></div>
-      <div class="nm"><b>📱 ${esc(pname())}</b><i>${esc(L("Điện thoại thật", "Real phone"))}</i></div>
+      <div class="nm"><b>📱 ${esc(pname())}</b><i>${esc(L("Điện thoại thật", "Real phone"))}</i>${typeof qdBadgeHtml === "function" ? qdBadgeHtml("real", 1) : ""}</div>
       <div class="st"><span class="stock ${st[0]}">${esc(st[1])}</span></div>
-      <span class="price"><small style="font-size:12px;color:var(--muted);font-family:var(--body)">${t("từ", "from")} </small>${priceHtml(lowDay())}<small style="font-size:12px;color:var(--muted);font-family:var(--body)">/${L("ngày", "day")}</small></span>
+      <span class="price"><small style="font-size:12px;color:var(--muted);font-family:var(--body)">${t("từ", "from")} </small>${priceHtml(typeof qdLow === "function" ? qdLow(lowDay(), "real") : lowDay())}<small style="font-size:12px;color:var(--muted);font-family:var(--body)">/${L("ngày", "day")}</small></span>
       <button class="btn sm" type="button" data-realbuy="1"${ok ? "" : " disabled"}>${ok ? L("Thuê ngay", "Rent now") : esc(st[1])}</button></div>`;
   }
   function dlg(id) {
@@ -19586,11 +19700,13 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const base = () => N(md().price_day) * days * qty;
     const sum = () => {
       if (!$i("rl-go")) return;
-      const tot = okD() ? cv(base()) : 0, bal = N(profile && profile.balance), out = !shown(md()) && !isAdmin();     // giá thường = giá CTV (như máy chủ)
+      const sub0 = okD() ? cv(base()) : 0, tot = okD() && typeof qdApply === "function" ? qdApply(sub0, "real", qty) : sub0;    // 05/12 · G: giảm theo số lượng trước mã giảm giá & Blue
+      const bal = N(profile && profile.balance), out = !shown(md()) && !isAdmin();     // giá thường = giá CTV (như máy chủ)
+      const qel = $i("rl-qd"); if (qel) { const qh = okD() && typeof qdOrderHintHtml === "function" ? qdOrderHintHtml("real", qty, sub0, fmt) : ""; qel.innerHTML = qh; qel.hidden = !qh; }
       prmChanged("rln"); const pay0 = okD() ? prmPrice("rln", tot) : 0;
       const bu = blueRow("rl-bluebox", "rln", pay0, !okD() || out), pay = pay0 - bu;            // 💎 Blue trừ trước, còn lại trừ số dư
       $i("rl-calc").innerHTML = `${fmt(cv(N(md().price_day)))} × ${days} ${L("ngày", "days")}${qty > 1 ? ` × ${qty} ${L("máy", "phones")}` : ""}`;
-      $i("rl-total").innerHTML = okD() ? prmTot(pay, tot) : "—";
+      $i("rl-total").innerHTML = okD() ? prmTot(pay, sub0) : "—";
       $i("rl-bal").textContent = fmt(bal);
       $i("rl-err").textContent = out ? RERR.REAL_OUT : !okD() ? L(`Số ngày 1–${mx} · số máy 1–${qmax()}.`, `Days 1–${mx} · phones 1–${qmax()}.`)
         : bal < pay ? L("Số dư không đủ. Cần nạp thêm ", "Not enough balance. Top up ") + fmt(pay - bal) + "." : "";
@@ -19602,8 +19718,9 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       if (qty > qmax()) qty = qmax();
       rlCss();
       const card = x => {
-        const so = !shown(x), dis = so && !isAdmin(), on = x.id === mid;
-        const h = [`Android ${x.android}`, `${N(x.ram)}GB RAM`, `${fmt(cv(N(x.price_day)))}/${L("ngày", "day")}`, so ? L("Hết máy", "Sold out") : L(`Còn ${shown(x)} máy`, `${shown(x)} left`)];
+        const so = !shown(x), dis = so && !isAdmin(), on = x.id === mid, qb = typeof qdBest === "function" ? qdBest("real") : null;
+        const pDay = typeof qdLow === "function" ? qdLow(cv(N(x.price_day)), "real") : cv(N(x.price_day));
+        const h = [`Android ${x.android}`, `${N(x.ram)}GB RAM`, `${qb ? L("từ ", "from ") : ""}${fmt(pDay)}/${L("ngày", "day")}`, so ? L("Hết máy", "Sold out") : L(`Còn ${shown(x)} máy`, `${shown(x)} left`)];
         return `<button type="button" data-rlm="${esc(x.id)}" class="${on ? "on" : ""}${so ? " off" : ""}" aria-pressed="${on}"${dis ? " disabled" : ""}>`
           + `<span class="av-name"><em>${esc(x.name)}</em></span><small class="av-h">${esc(h[2])} · ${esc(h[3])}<span class="av-h2"> · ${esc(h[0])} · ${esc(h[1])}</span></small><i class="av-ck" aria-hidden="true">✓</i></button>`;
       };
@@ -19627,6 +19744,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           <div class="cpsum">
             <div class="cpp" style="--t:#7cbcff"><span class="cpp-ic" aria-hidden="true">📱</span><span class="cpp-t"><b>${esc(d.name)}</b><small>Android ${esc(d.android)} · ${N(d.ram)}GB RAM · ${L("điện thoại thật", "real phone")}</small></span></div>
             <div class="sum"><span>${L("Cách tính", "Price")}</span><span id="rl-calc"></span></div>
+            <div id="rl-qd" class="qd-box" hidden></div>
             ${prmRowHtml("rln")}
             <div class="bluepay" id="rl-bluebox" hidden></div>
             <div class="sum"><span>${L("Tổng thanh toán", "Total")}</span><b id="rl-total"></b></div>
@@ -19655,7 +19773,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       going = true;
       try {
         if (!(await prmEnsure("rln", "rl-err"))) return;
-        const d = md(), tot = cv(base()), pay0 = prmPrice("rln", tot), code = prmCode("rln"), bu = blueUse("rln", pay0), pay = pay0 - bu, bal = N(profile.balance);
+        const d = md(), sub0 = cv(base()), tot = typeof qdApply === "function" ? qdApply(sub0, "real", qty) : sub0, pay0 = prmPrice("rln", tot), code = prmCode("rln"), bu = blueUse("rln", pay0), pay = pay0 - bu, bal = N(profile.balance);
         if (bal < pay) { m.hidden = true; return openTopup(Math.max(+SITE.minTop || 10000, Math.ceil((pay - bal) / 1000) * 1000)); }
         const { error } = await sb.rpc("realphone_order", { p_model: mid, p_days: days, p_name: (nm || "").trim() || null,
           ...(qty > 1 ? { p_qty: qty } : {}), ...(code ? { p_promo: code } : {}), ...(bu > 0 ? { p_blue: true } : {}) });
@@ -19957,8 +20075,98 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         if (error) return toast(rerr(error), 1); toast("Đã thêm " + label + " — ✅ Sẵn sàng cho thuê."); admLoad(); }); }
   });
   if (typeof setTab === "function") { const _st = setTab; setTab = function (t) { _st(t); try { show("pane-real", t === "real"); if (t === "real") admLoad(); } catch (e) {} }; }
-  RS.rowOn = rowOn; RS.row = rowHtml; RS.li = liHtml; RS.from = lowDay; RS.load = cat; RS.buy = buyOpen; RS.renew = renew; RS.isReal = isReal; RS.tag = tag; RS.admLoad = admLoad; RS.mName = mName;
+  RS.rowOn = rowOn; RS.row = rowHtml; RS.li = liHtml; RS.from = () => typeof qdLow === "function" ? qdLow(lowDay(), "real") : lowDay(); RS.load = cat; RS.buy = buyOpen; RS.renew = renew; RS.isReal = isReal; RS.tag = tag; RS.admLoad = admLoad; RS.mName = mName;
   cat().then(() => { try { if (rowOn()) renderGrid(); } catch (e) {} });
+})();
+</script>
+<script>
+/* ===== 05/12 · G · ADMIN: 🏷️ Giảm giá theo số lượng (settings.data.qty_disc) ===== */
+(() => {
+  const $i = id => document.getElementById(id);
+  const qdItems = () => {
+    const out = [
+      { key: "cp", name: "📱 Điện thoại đám mây (Cloud Phone)", cat: "ĐT đám mây" },
+      { key: "real", name: "📱 Máy thật (BlueReal)", cat: "Máy thật" },
+      { key: "px", name: "🌐 Proxy dân cư", cat: "Proxy" }
+    ];
+    for (const p of (typeof P !== "undefined" && Array.isArray(P) ? P : [])) {
+      if (!p || !p.id || (typeof window.isAutoPc === "function" && window.isAutoPc(p))) continue;
+      out.push({ key: "prod:" + p.id, name: "📦 " + (p.name || p.id), cat: typeof catName === "function" ? catName(p.cat) : (p.cat || "") });
+    }
+    return out;
+  };
+  const tierHtml = (q, p) => `<div class="qda-tier" data-qdt="1">
+    <label>Số lượng từ <input class="in" data-q="1" type="number" min="2" max="1000" step="1" inputmode="numeric" placeholder="VD 5" value="${q == null ? "" : esc(String(q))}"></label>
+    <label>Giảm % <input class="in" data-p="1" type="number" min="1" max="90" step="1" inputmode="numeric" placeholder="VD 10" value="${p == null ? "" : esc(String(p))}"></label>
+    <button class="btn ghost sm" type="button" data-qddel="1" title="Xoá bậc này">✕</button></div>`;
+  function syncAdd(row) {
+    const n = row.querySelectorAll("[data-qdt]").length, b = row.querySelector("[data-qdadd]");
+    if (b) b.disabled = n >= 5;
+  }
+  function qdAdmLoad() {
+    const box = $i("qda-list"), warn = $i("qda-warn"), msg = $i("qda-msg");
+    if (!box || !isAdmin()) return;
+    if (warn) warn.hidden = typeof qdOn === "function" && qdOn();
+    if (msg) { msg.textContent = ""; msg.className = "hm-msg"; }
+    const items = qdItems();
+    box.innerHTML = items.map(it => {
+      const ts = typeof qdRawTiers === "function" ? qdRawTiers(it.key) : [];
+      return `<div class="qda-row" data-qdkey="${esc(it.key)}" data-qdname="${esc(it.name)}">
+        <div class="qda-head"><b>${esc(it.name)}</b><span class="pill">${esc(it.cat)}</span>
+          <button class="btn ghost sm" type="button" data-qdadd="1" style="margin-left:auto"${ts.length >= 5 ? " disabled" : ""}>➕ Thêm bậc</button></div>
+        <div class="qda-tiers">${ts.map(t => tierHtml(t.q, t.p)).join("")}</div></div>`;
+    }).join("");
+  }
+  async function qdAdmSave() {
+    const box = $i("qda-list"), msg = $i("qda-msg"), btn = $i("qda-save");
+    if (!box || !isAdmin()) return;
+    const out = {}, errs = [];
+    box.querySelectorAll("[data-qdkey]").forEach(row => {
+      const key = row.dataset.qdkey, nm = row.dataset.qdname || key;
+      const rows = [...row.querySelectorAll("[data-qdt]")];
+      if (rows.length > 5) { errs.push(`${nm}: tối đa 5 bậc.`); return; }
+      const byQ = new Map();
+      rows.forEach((tr, idx) => {
+        const qs = tr.querySelector("[data-q]").value.trim(), ps = tr.querySelector("[data-p]").value.trim();
+        if (!qs && !ps) return;
+        if (!qs || !ps) { errs.push(`${nm} (bậc ${idx + 1}): cần nhập đủ cả Số lượng từ và Giảm %.`); return; }
+        if (!/^\d+$/.test(qs) || +qs < 2 || +qs > 1000) { errs.push(`${nm} (bậc ${idx + 1}): Số lượng từ phải là số nguyên 2–1000.`); return; }
+        if (!/^\d+$/.test(ps) || +ps < 1 || +ps > 90) { errs.push(`${nm} (bậc ${idx + 1}): Giảm % phải là số nguyên 1–90.`); return; }
+        byQ.set(+qs, +ps);                                           // trùng q thì giữ bậc sau
+      });
+      const list = [...byQ.entries()].sort((a, b) => a[0] - b[0]).slice(0, 5).map(([q, p]) => ({ q, p }));
+      if (list.length) out[key] = list;
+    });
+    if (errs.length) {
+      if (msg) { msg.className = "hm-msg bad"; msg.innerHTML = errs.map(e => "✗ " + esc(e)).join("<br>"); }
+      toast(errs[0], 1); return;
+    }
+    await saveSettings({ qty_disc: out }, btn, "Đã lưu cấu hình giảm giá theo số lượng.");
+    try { renderGrid(); } catch (e) {}
+    qdAdmLoad();
+    if (msg) { msg.className = "hm-msg ok"; msg.textContent = "✓ Đã lưu " + Object.keys(out).length + " sản phẩm có bậc giảm giá." + (qdOn() ? "" : " (Chưa chạy SQL v86 nên khách vẫn thấy giá cũ.)"); }
+  }
+  const pane = $i("pane-qtydisc");
+  if (pane) pane.addEventListener("click", e => {
+    const add = e.target.closest("[data-qdadd]");
+    if (add) {
+      const row = add.closest("[data-qdkey]"), tb = row && row.querySelector(".qda-tiers");
+      if (tb && tb.querySelectorAll("[data-qdt]").length < 5) { tb.insertAdjacentHTML("beforeend", tierHtml("", "")); syncAdd(row); }
+      return;
+    }
+    const del = e.target.closest("[data-qddel]");
+    if (del) {
+      const row = del.closest("[data-qdkey]"), tr = del.closest("[data-qdt]");
+      if (tr) tr.remove();
+      if (row) syncAdd(row);
+    }
+  });
+  if ($i("qda-save")) $i("qda-save").onclick = qdAdmSave;
+  if ($i("qda-reload")) $i("qda-reload").onclick = async () => { await loadSettings(); qdAdmLoad(); toast("Đã tải lại cấu hình giảm giá."); };
+  if (typeof setTab === "function") {
+    const _st = setTab;
+    setTab = function (t) { _st(t); try { show("pane-qtydisc", t === "qtydisc"); if (t === "qtydisc") qdAdmLoad(); } catch (e) {} };
+  }
 })();
 </script>
 <script>
@@ -19969,7 +20177,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   const tabs = document.getElementById("adm-tabs"); if (!tabs || document.getElementById("adm-grp")) return;
   const G = [
     { id: "home", ic: "📊", t: "Tổng quan", ac: "#3d86ff", m: ["stats"], d: "Doanh thu · đơn · sản phẩm bán chạy" },
-    { id: "sell", ic: "🛒", t: "Bán hàng", ac: "#f59e0b", m: ["ord", "prod", "promo"] },
+    { id: "sell", ic: "🛒", t: "Bán hàng", ac: "#f59e0b", m: ["ord", "prod", "qtydisc", "promo"] },
     { id: "cust", ic: "👥", t: "Khách & tiền", ac: "#10b981", m: ["cust", "tx", "sec"] },
     { id: "mach", ic: "🖥️", t: "Máy cho thuê", ac: "#8b5cf6", m: ["cloud", "pc", "vm", "px", "real"] },
     { id: "set", ic: "⚙️", t: "Cài đặt", ac: "#06b6d4", m: ["site", "bank"] }

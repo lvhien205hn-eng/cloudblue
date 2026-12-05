@@ -46,6 +46,7 @@ final class RealPhone {
                 JSONObject row = q instanceof JSONArray ? ((JSONArray) q).optJSONObject(0) : null;
                 qtyMap = row == null ? null : row.optJSONObject("q");
             } catch (Exception ignored) { }
+            QtyDisc.fetch(false);                    // 05/12 · G: tải bậc giảm theo số lượng (nhớ 60 giây)
         } catch (Exception e) {
             String m = String.valueOf(e.getMessage());
             if (m.contains("realphone_catalog") || m.contains("schema cache") || m.contains("Could not find")) cat = null;
@@ -163,14 +164,18 @@ final class RealPhone {
         final int st = stock();
         r1.addView(Ui.pill(a, st > 0 ? Ui.L("Còn " + st + " máy", st + " left") : Ui.L("Hết máy", "Sold out"), st > 0 ? Ui.OK : Ui.BAD), Ui.wrap());
         c.addView(r1, Ui.fill());
+        String qdb = QtyDisc.badge("real");          // 05/12 · G: nhãn giảm giá theo số lượng
+        if (!qdb.isEmpty()) c.addView(Ui.pill(a, qdb, Ui.OK), Ui.wrap());
         c.addView(Ui.muted(a, desc()), Ui.fill());
+        boolean hasQd = QtyDisc.best("real") != null;
         for (JSONObject m : models()) {
             int s = shown(m);
+            double pd = QtyDisc.low(m.optDouble("price_day", 0), "real");
             c.addView(Ui.text(a, "• " + m.optString("name") + " · Android " + m.optString("android") + " · " + m.optInt("ram") + "GB — "
-                    + Ui.vnd(m.optDouble("price_day", 0)) + Ui.L("/ngày", "/day") + " · " + left(s), 13.5f, s > 0 ? Ui.FG : Ui.MUTED, false), Ui.fill());
+                    + (hasQd ? Ui.L("từ ", "from ") : "") + Ui.vnd(pd) + Ui.L("/ngày", "/day") + " · " + left(s), 13.5f, s > 0 ? Ui.FG : Ui.MUTED, false), Ui.fill());
         }
         boolean ok = st > 0 || a.isAdmin();
-        Button b = Ui.button(a, ok ? "📲 " + Ui.L("Thuê máy thật · từ ", "Rent a real phone · from ") + Ui.vnd(lowDay()) + Ui.L("/ngày", "/day")
+        Button b = Ui.button(a, ok ? "📲 " + Ui.L("Thuê máy thật · từ ", "Rent a real phone · from ") + Ui.vnd(QtyDisc.low(lowDay(), "real")) + Ui.L("/ngày", "/day")
                 : Ui.L("Hết máy — quay lại sau ít phút", "Sold out — check back soon"), Ui.PRIMARY);
         b.setEnabled(ok);
         b.setAlpha(ok ? 1f : .45f);
@@ -240,10 +245,13 @@ final class RealPhone {
         // Khung tổng tiền
         final TextView sumL = Ui.text(a, "", 12, Ui.MUTED, true);
         final TextView total = Ui.text(a, "", 22, Ui.MONEY, true);
+        final TextView qdTxt = Ui.text(a, "", 12, Ui.OK, true);
+        qdTxt.setVisibility(View.GONE);
         final TextView calc = Ui.text(a, "", 11.5f, Ui.MUTED, false);
         LinearLayout sb = Ui.card(a);
         sb.addView(sumL);
         sb.addView(total);
+        sb.addView(qdTxt);
         sb.addView(calc);
         sb.addView(Ui.muted(a, Ui.L("Hạn tính từ lúc máy giao cho bạn (thường dưới 1 phút). Hết hạn máy tạm dừng; không gia hạn trong 30 phút thì app + dữ liệu của bạn bị xoá, máy về lại shop.",
                 "Time starts when the phone is handed to you (usually under a minute). When it expires it pauses; if not renewed within 30 minutes your apps and data are wiped.")));
@@ -271,7 +279,8 @@ final class RealPhone {
             boolean hasNote = !n.isEmpty() && !"null".equals(n);
             note.setText(hasNote ? n : "");
             note.setVisibility(hasNote ? View.VISIBLE : View.GONE);
-            double per = md.optDouble("price_day", 0), t0 = a.ctv(per * days[0] * qty[0]);
+            double per = md.optDouble("price_day", 0), sub0 = a.ctv(per * days[0] * qty[0]);
+            double t0 = QtyDisc.apply(sub0, "real", qty[0]);            // 05/12 · G: giảm theo số lượng trước mã & Blue
             boolean out = shown(md) <= 0 && !admin;
             if (pr[0] != null) pr[0].onOrderChanged();
             double pay = pr[0] == null ? t0 : pr[0].price(t0);
@@ -280,8 +289,12 @@ final class RealPhone {
             double t = pay - bu;
             sumL.setText(md.optString("name") + " · Android " + md.optString("android") + " · " + days[0] + Ui.L(" ngày", "d") + (qty[0] > 1 ? " × " + qty[0] + Ui.L(" máy", "") : ""));
             total.setText(Ui.vnd(t));
+            String qh = QtyDisc.hint("real", qty[0], sub0);
+            qdTxt.setText(qh);
+            qdTxt.setVisibility(qh.isEmpty() ? View.GONE : View.VISIBLE);
             calc.setText(Ui.vnd(per) + Ui.L(" / ngày × ", " / day × ") + days[0] + Ui.L(" ngày", " days") + (qty[0] > 1 ? " × " + qty[0] + Ui.L(" máy", " phones") : "")
                     + (a.isCtv() ? " − " + prof.optInt("ctv_discount") + "% CTV" : "")
+                    + (t0 < sub0 ? "  ·  🏷️ −" + Ui.vnd(sub0 - t0) : "")
                     + "\n" + Ui.L("Số dư: ", "Balance: ") + Ui.vnd(bal)
                     + (pay < t0 ? "  ·  🏷️ −" + Ui.vnd(t0 - pay) : "") + (bu > 0 ? "  ·  💎 −" + Blue.n(bu) + " Blue" : ""));
             String e = out ? Ui.L("Mẫu này vừa hết máy — chọn mẫu khác hoặc quay lại sau ít phút.", "This model just sold out — pick another or come back later.")
@@ -295,10 +308,12 @@ final class RealPhone {
             go.setEnabled(can);
             go.setAlpha(can ? 1f : .45f);
         };
+        boolean hasQd = QtyDisc.best("real") != null;
         for (JSONObject m : ms) {
             int s = shown(m);
+            double pd = QtyDisc.low(a.ctv(m.optDouble("price_day", 0)), "real");
             TextView ch = Ui.chip(a, m.optString("name") + "\nAndroid " + m.optString("android") + " · " + m.optInt("ram") + "GB · "
-                    + Ui.vnd(a.ctv(m.optDouble("price_day", 0))) + Ui.L("/ngày", "/day") + " · " + left(s), false);
+                    + (hasQd ? Ui.L("từ ", "from ") : "") + Ui.vnd(pd) + Ui.L("/ngày", "/day") + " · " + left(s), false);
             ch.setTextSize(Ui.sp(13));
             ch.setTag(m.optString("id"));
             boolean en = s > 0 || admin;
@@ -313,7 +328,8 @@ final class RealPhone {
             Runnable run = () -> {
                 final JSONObject md = pick(ms, sel[0]);
                 final int dd = days[0], qq = qty[0];
-                final double t0 = a.ctv(md.optDouble("price_day", 0) * dd * qq);
+                final double sub0 = a.ctv(md.optDouble("price_day", 0) * dd * qq);
+                final double t0 = QtyDisc.apply(sub0, "real", qq);
                 final double pay = pr[0] == null ? t0 : pr[0].price(t0);
                 final long bu = bp[0] == null ? 0 : bp[0].use(pay);
                 final double t = pay - bu;
@@ -322,6 +338,7 @@ final class RealPhone {
                 final String mid = sel[0], nmv = nm.getText().toString().trim();
                 Ui.confirm(a, Ui.L("Xác nhận thuê máy thật", "Confirm"),
                         md.optString("name") + " · Android " + md.optString("android") + " · " + qq + Ui.L(" máy · ", " phone(s) · ") + dd + Ui.L(" ngày", " days") + "\n"
+                                + (t0 < sub0 ? "🏷️ " + Ui.L("Giảm số lượng: −", "Bulk discount: −") + Ui.vnd(sub0 - t0) + "\n" : "")
                                 + (code != null ? "🏷️ " + code + "  −" + Ui.vnd(t0 - pay) + "\n" : "")
                                 + (bu > 0 ? "💎 " + Ui.L("Trả ", "Pay ") + Blue.n(bu) + " Blue\n" : "")
                                 + Ui.L("Trừ ", "Charge ") + Ui.vnd(t) + Ui.L(" từ số dư.", " from balance."),
