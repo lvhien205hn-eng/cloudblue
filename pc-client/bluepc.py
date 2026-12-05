@@ -6510,7 +6510,10 @@ class VmReDlg(Dlg):
     def _loaded(self, info, data):
         tk = self.app.tk; app = self.app; v = self.v; self.clear()
         rd = {i.get("id") for i in ((info or {}).get("images") or []) if isinstance(i, dict) and i.get("ready")}
-        self.os = [i for i in vm_os_for((data or {}).get("images") or [], v.get("ram_mb"), v.get("disk_gb")) if not rd or i["id"] in rd or i["id"] == v.get("image")]
+        mi = (data or {}).get("images") or []
+        has_rd = any(isinstance(i, dict) and "ready" in i for i in mi)          # 05/12 (SQL v84): vm_my tự báo bản nào có máy mẫu
+        self.os = [i for i in vm_os_for(mi, v.get("ram_mb"), v.get("disk_gb"))
+                   if (i.get("ready") is True if has_rd else (not rd or i["id"] in rd or i["id"] == v.get("image")))]
         if not any(i["id"] == self.image for i in self.os): self.image = self.os[0]["id"] if self.os else None
         self.label(self.body, L(f"Còn {int(num(v.get('left')))} lần cài lại trong lượt thuê này.", f"{int(num(v.get('left')))} reinstalls left."), app.f_t, DIM).pack(fill="x", padx=18, pady=(16, 0))
         f = self.section(L("Cài bản Windows", "Install Windows"))

@@ -3222,12 +3222,19 @@ class H(BaseHTTPRequestHandler):
         if act == "text" and self.command == "POST":
             t = str(self.jbody().get("text") or "")[:2000]
             if not t: return self.send_json(400, {"error": "Chưa nhập chữ."})
-            if any(ord(ch) > 126 or (ord(ch) < 32 and ch != "\n") for ch in t):
-                return self.send_json(400, {"error": "Chỉ dán được chữ KHÔNG DẤU. Chữ có dấu hãy gõ trực tiếp trên màn hình máy."})
+            # 05/12: trước đây chữ có dấu bị TỪ CHỐI ("Chỉ dán được chữ KHÔNG DẤU") → khách không dán được gì. Đường này là dự phòng
+            # (adb `input text` chỉ gõ được ASCII; đường chính dán qua bộ nhớ copy của scrcpy, giữ nguyên dấu) → nay bỏ dấu rồi vẫn dán.
+            import unicodedata
+            raw = t
+            t = unicodedata.normalize("NFD", t.replace("đ", "d").replace("Đ", "D").replace("\r\n", "\n").replace("\r", "\n"))
+            t = "".join(ch for ch in t if unicodedata.category(ch) != "Mn" and (32 <= ord(ch) < 127 or ch in "\n\t")).replace("\t", " ")
+            if not t.strip(): return self.send_json(400, {"error": "Chữ này không dán được ở chế độ dự phòng (chỉ có biểu tượng / ký tự đặc biệt)."})
             for i, line in enumerate(t.split("\n")):
                 if i: shell(port, "input keyevent 66", 10)
                 if line: shell(port, "input text " + shlex.quote(line.replace("%", "").replace(" ", "%s")), 30)
-            return self.send_json(200, {"ok": True})
+            folded = t != raw.replace("\r\n", "\n").replace("\r", "\n").replace("\t", " ")
+            return self.send_json(200, {"ok": True, "folded": folded,
+                                        "note": "Đã dán (bỏ dấu tiếng Việt — đường dự phòng không gõ được chữ có dấu)." if folded else ""})
 
         if act == "url" and self.command == "POST":
             link = str(self.jbody().get("url") or "").strip()

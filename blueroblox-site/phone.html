@@ -771,7 +771,7 @@ async function pasteToPhone(t) {
     catch (e) { toast(L("Đã chép vào bộ nhớ của máy — nhấn giữ ô nhập trên máy rồi chọn Dán.", "Copied to the phone's clipboard — press and hold the text field on the phone, then tap Paste."), 0); }
     return true;
   }
-  try { await api(cur.id + "/text", { method: "POST", json: { text: t } }); toast(L("Đã dán vào máy (chữ không dấu).", "Pasted into the phone.")); return true; }
+  try { const r = await api(cur.id + "/text", { method: "POST", json: { text: t } }); toast(r && r.note ? L(r.note, "Pasted (accents removed — fallback path).") : L("Đã dán vào máy.", "Pasted into the phone.")); return true; }   // 05/12: chữ có dấu nay được dán (bỏ dấu) thay vì báo lỗi
   catch (e) { toast(e.message, 1); return false; }
 }
 

@@ -535,10 +535,20 @@ final class VmNvme {
     /** 💿 Cài lại / đổi Windows: XOÁ SẠCH ổ rồi dựng lại (vài phút), giới hạn số lần mỗi lượt thuê; tick "Tôi hiểu" mới bấm được. */
     private static void reinstall(MainActivity a, JSONObject v) {
         JSONArray im = mine == null ? null : mine.optJSONArray("images");
+        // 05/12: chỉ hiện bản Windows / Linux ĐANG CÓ máy mẫu (trước đây hiện hết → khách chọn nhầm bản chưa có → VPS lỗi).
+        // SQL v84: vm_my có cờ "ready"; máy chủ cũ chưa có thì lấy cờ ready của vm_shop_info (info); không biết gì thì hiện như cũ.
+        boolean hasRd = false;
+        if (im != null) for (int i = 0; i < im.length(); i++) { JSONObject o = im.optJSONObject(i); if (o != null && o.has("ready")) { hasRd = true; break; } }
+        final java.util.HashSet<String> rd = new java.util.HashSet<>();
+        JSONArray si = info == null ? null : info.optJSONArray("images");
+        if (si != null) for (int i = 0; i < si.length(); i++) { JSONObject o = si.optJSONObject(i); if (o != null && o.optBoolean("ready")) rd.add(o.optString("id")); }
         final java.util.ArrayList<JSONObject> os = new java.util.ArrayList<>();
         if (im != null) for (int i = 0; i < im.length(); i++) {
             JSONObject o = im.optJSONObject(i);
-            if (o != null && !o.optString("id").isEmpty() && o.optDouble("min_ram", 0) <= v.optDouble("ram_mb", 0) && o.optDouble("min_disk", 0) <= v.optDouble("disk_gb", 0)) os.add(o);
+            if (o == null || o.optString("id").isEmpty()) continue;
+            String id = o.optString("id");
+            boolean ok = hasRd ? o.optBoolean("ready") : (rd.isEmpty() || rd.contains(id) || id.equals(v.optString("image")));
+            if (ok && o.optDouble("min_ram", 0) <= v.optDouble("ram_mb", 0) && o.optDouble("min_disk", 0) <= v.optDouble("disk_gb", 0)) os.add(o);
         }
         if (os.isEmpty()) { Ui.toast(a, Ui.L("Chưa có bản Windows nào dùng được — nhắn shop.", "No Windows image available — contact the shop.")); return; }
         final String[] pick = {v.optString("image", os.get(0).optString("id"))};
