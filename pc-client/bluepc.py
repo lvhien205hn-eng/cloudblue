@@ -577,7 +577,9 @@ QUALITIES = [("auto", "Tự động"), ("hd", "Siêu nét"), ("bal", "Cân bằn
 # 21.11k · máy PC (VPS GPU): thêm Siêu nét (2K, 16 Mbps — agent 21.11g) + khách tự chọn khung hình/giây (0 = theo mức nét)
 PC_QUALITIES = [("auto", "Tự động"), ("uhd", "Siêu nét"), ("hd", "Nét"), ("bal", "Cân bằng"), ("eco", "Tiết kiệm")]
 PC_FPS = [0, 30, 60, 120]
-TOOLS = [("back", "Quay lại"), ("home", "Màn chính"), ("recents", "Đa nhiệm"), ("volup", "Âm +"), ("voldown", "Âm −"), ("audio", "Âm thanh"),
+# 05/12c · máy chính bị tắt tiếng tuyệt đối → 2 nút "Âm + / Âm −" (phím âm lượng của MÁY) không còn tác dụng → gộp thành 1 nút 🔊 Âm thanh
+#   (tiếng phát ở máy khách: bấm = thanh âm lượng · chuột phải = tắt / bật tiếng) — 16 nút, màn 720 px nút vẫn đủ cao để có chữ
+TOOLS = [("back", "Quay lại"), ("home", "Màn chính"), ("recents", "Đa nhiệm"), ("audio", "Âm thanh"),
          ("rotate", "Xoay"), ("winmini", "Thu nhỏ tab"), ("wintile", "Sắp xếp tab"), ("shot", "Chụp màn"), ("paste", "Dán chữ"),
          ("macro", "Auto click"), ("tools", "Công cụ"), ("quality", "Chất lượng"), ("swr", "Dải máy"), ("full", "Toàn màn"), ("hide", "Ẩn thanh"), ("info", "Thông số")]
 REAL_TOOLS = [t for t in TOOLS if t[0] not in ("rotate", "winmini", "wintile", "swr")]     # 28/11 · 📱 máy thật: tự xoay theo app, không tab cửa sổ nhỏ, không dải chuyển máy
@@ -2642,6 +2644,9 @@ class Viewer:
                 pt = self._clamp(e.pos)
                 if not (self.macro and self.macro.on_touch(1, 0, *pt)): c.touch(1, 0, *pt)
             self.mouse_down = False; return False
+        if t == pygame.MOUSEWHEEL and not self.pc and getattr(e, "y", 0) and (self.audio_pop or self._tool_at(pygame.mouse.get_pos()) == "audio"):
+            self._audio_set_vol(self.audio_vol + (5 if e.y > 0 else -5), save=True); self._post()     # 05/12c: lăn chuột trên nút 🔊 = to / nhỏ (máy khách)
+            return True
         if t == pygame.MOUSEWHEEL and c:
             p = self._norm(pygame.mouse.get_pos())
             if p: c.scroll(p[0], p[1], int(-e.x * 120), int(e.y * 120))

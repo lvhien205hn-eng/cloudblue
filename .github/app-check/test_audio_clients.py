@@ -217,5 +217,10 @@ ck("PC: bộ trộn tiếng đặt 48 kHz TRƯỚC pygame.init() · giải mã t
    "pygame.mixer.pre_init(48000, -16, 2, 1024)" in BPC and "fr, sz, chs = pygame.mixer.get_init()" in BPC
    and 'av.AudioResampler(format="s16", layout="stereo" if chs >= 2 else "mono", rate=int(fr))' in BPC)
 
+
+ck("PC: máy chính im tuyệt đối → bỏ 2 nút phím âm lượng của MÁY, gộp thành 1 nút 🔊 Âm thanh (tiếng ở máy khách) · lăn chuột trên nút = to / nhỏ · 16 nút: màn 720 px nút vẫn cao ≥ 38 px",
+   '("recents", "Đa nhiệm"), ("audio", "Âm thanh"),' in BPC and '("volup", "Âm +")' not in BPC
+   and 'self._audio_set_vol(self.audio_vol + (5 if e.y > 0 else -5), save=True)' in BPC)
+
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)
