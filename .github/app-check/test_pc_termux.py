@@ -89,8 +89,48 @@ ck("thẻ Root có nút ⌨ Root cho Termux + rootfill mở khoá nút", '"⌨ R
 ck("cảnh báo SELinux bỏ qua khi su = magisk (máy thật)", 'j.get("selinux") == "Enforcing" and j.get("su") != "magisk"' in SRC)
 for s in ("⌨ Root cho Termux (1 chạm)", "Đang làm Root cho Termux…", "Đang cài Termux (tải từ GitHub chính chủ)…",
           "Đang bật root cho Termux…", "✅ Termux đã có root — mở Termux gõ: su",
-          "Tự cài Termux nếu máy chưa có → bật root → cho Termux (và Termux:API / Boot / Widget nếu đã cài) dùng lệnh su."):
+          "Tự cài Termux nếu máy chưa có → bật root → cho Termux (và Termux:API / Boot / Widget nếu đã cài) dùng lệnh su.",
+          "🔓 Root toàn máy (1 chạm)", "  Mọi app được dùng root (tự đồng ý)", "Đang bật root toàn máy…",
+          "Bấm Lưu để bật root toàn máy.", "Đang bật toàn máy — mọi app được dùng su",
+          "✅ Đã bật root toàn máy — mọi app xin root được tự đồng ý (kể cả app cài sau)."):
     ck(f"có bản tiếng Anh: {s[:40]}", not EN.has_vi(EN.tr(s)), EN.tr(s))
+
+print("6. 05/12 · F: Root toàn máy (1 chạm) — chỉ chạy khi GET rootcfg có khoá 'all'")
+o = mk({"on": False, "all": False, "apps": [], "installed": ["com.termux"], "su": "magisk", "online": True})
+o.rt_all_btn = Btn()
+o.root_all()
+seq = [(m, p) for m, p, _ in o.cp.calls]
+ck("root_all() gửi POST rootcfg {on:true, all:true, apps:[]} → chờ job → báo ✅ + đọc lại",
+   seq == [("POST", "rootcfg"), ("WAIT", "j2")]
+   and o.cp.calls[0][2] == {"on": True, "all": True, "apps": []}
+   and o.said[-1].startswith("✅ Đã bật root toàn máy") and o.reloaded
+   and o.rt_all_btn.state == "normal" and o.rt_tx.state == "normal" and not o.jobs_on, (o.cp.calls, o.said, o.rt_all_btn.state))
+
+o = mk({"on": False, "apps": [], "installed": ["com.termux"], "su": True, "online": True})
+o.rt_all_btn = Btn()
+o.root_all()
+ck("máy ảo (không có khoá 'all') → root_all() không gọi máy chủ", not o.cp.calls)
+
+o = mk({"on": False, "all": False, "apps": [], "installed": ["com.termux"], "su": "magisk", "online": True},
+       fail=("rootcfg", "POST", "Máy thật: chủ shop đang tạm chặn quyền root cho khách — liên hệ CloudBlue để được mở."))
+o.rt_all_btn = Btn()
+o.root_all()
+ck("root_all() bị 403 → báo lỗi, mở khoá nút", o.said[-1].startswith("✗") and "tạm chặn" in o.said[-1]
+   and not o.reloaded and o.rt_all_btn.state == "normal" and not o.jobs_on, (o.said, o.rt_all_btn.state))
+
+class _Var:
+    def __init__(self, v): self.v = v
+    def get(self): return self.v
+o = mk({"on": False, "all": False, "apps": [], "installed": ["com.termux"], "su": "magisk", "online": True})
+o.rt_on = _Var(True); o.rt_all = _Var(True); o.rt_vars = [("com.termux", _Var(False))]; o.win = None
+o.save_root()
+ck("save_root() khi tick 'Mọi app được dùng root' gửi {on:true, apps:[], all:true} không hỏi xác nhận trống app",
+   o.cp.calls and o.cp.calls[0][2] == {"on": True, "apps": [], "all": True}, o.cp.calls)
+
+ck("mã nguồn PC có nút 🔓 Root toàn máy (1 chạm) + ô chọn chỉ hiện khi 'all' in j",
+   '"🔓 Root toàn máy (1 chạm)", self.root_all' in SRC
+   and '"  Mọi app được dùng root (tự đồng ý)"' in SRC
+   and 'has_all = "all" in j' in SRC)
 
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)

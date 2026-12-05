@@ -690,6 +690,8 @@ def verify_report(state: dict) -> dict:
         if app_uids:
             preview = ", ".join(str(u) for u in app_uids[:5]) + ("..." if len(app_uids) > 5 else "")
             issues.append(f"Magisk vẫn còn {len(app_uids)} quyền root cho app (uid {preview})")
+        if st.get("magisk_prefs_auto_allow"):
+            issues.append("Magisk prefs vẫn còn su_auto_response=2 (tự đồng ý root)")
 
     # 05/12 · B2: kiểm các thay đổi khách có thể để lại sau khi dùng công cụ máy
     if st.get("size_override"):
@@ -831,7 +833,7 @@ class Dev:
         }
 
     def _magisk_lockdown(self, clear_policies: bool = True):
-        """05/12 · B0: khoá Magisk chỉ cho ADB (root_access=2), tự từ chối app (su_auto_response=1), xoá policies app."""
+        """05/12 · B0 + F: khoá Magisk chỉ cho ADB (root_access=2), tự từ chối app (su_auto_response=1), xoá policies app + bỏ tự đồng ý trong prefs."""
         c0, o0 = self._sh("su -c 'command -v magisk'", timeout=15)
         if _magisk_missing_out(c0, o0) or (c0 != 0 and not o0.strip()):
             self.log("[realphone] không có lệnh magisk — bỏ qua khoá Magisk")
@@ -846,6 +848,11 @@ class Dev:
             _magisk_sql_cmd(f"REPLACE INTO settings (key,value) VALUES('su_auto_response',{MAGISK_SU_AUTO_DENY})"),
             timeout=15,
         )
+        try:                                       # 05/12 · F: prefs app Magisk về "1" (tự từ chối) — bỏ root toàn máy của khách trước
+            import realtools as _rt
+            self._sh(_rt.build_magisk_autoresp_cmd(False), timeout=20)
+        except Exception as e:
+            self.log(f"[realphone] chưa đặt lại prefs Magisk (tự từ chối): {e!r}")
         if _magisk_missing_out(c1, o1) or _magisk_missing_out(c2, o2):
             return False, "không có lệnh magisk để khoá bảo mật root"
         return True, ""
@@ -1230,6 +1237,14 @@ class Dev:
                     state["magisk_root_access"] = parse_magisk_int(o1)
                     state["magisk_auto_response"] = parse_magisk_int(o2)
                     state["magisk_app_uids"] = parse_magisk_uids(o3)
+                _, o4 = self._sh(
+                    'su -c \'grep -q "name=\\"su_auto_response\\">2<" '
+                    '/data/user_de/0/com.topjohnwu.magisk/shared_prefs/com.topjohnwu.magisk_preferences.xml '
+                    "2>/dev/null && echo AUTO_ALLOW'",
+                    timeout=15,
+                )
+                if "AUTO_ALLOW" in (o4 or ""):
+                    state["magisk_prefs_auto_allow"] = True
             if GUARD_ON:
                 state["guard_dead"] = not self.guard_status()["alive"]     # 05/12 15:01
 

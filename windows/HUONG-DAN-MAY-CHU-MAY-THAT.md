@@ -213,3 +213,14 @@ Trên **máy thật**, khách **mặc định được toàn quyền bật 🔓 
   - Xoá toàn bộ quyền root của app trong Magisk (`DELETE FROM policies WHERE uid >= 10000`).
   - Khoá Magisk về lại chế độ chỉ ADB (`root_access=2`, `su_auto_response=1`).
   - Tự kiểm tra (`verify`): nếu còn sót quyền root app hoặc sai `root_access`, máy sẽ không tự chuyển sang ✅ Sẵn sàng mà giữ ở trạng thái bảo trì và báo admin.
+
+### 8.5 Root toàn máy
+Chế độ 1 chạm cho phép **mọi ứng dụng trên máy thật** (kể cả app khách cài thêm sau) dùng quyền `su` mà không cần chọn từng app hay bấm hộp thoại xác nhận Magisk.
+- **Cách bật:**
+  - Trên web (`play.html`) › menu **Công cụ › 🔓 Root toàn máy** (có cả ở màn Nhiều máy), hoặc trong hộp **🔓 Root** bật công tắc **Mọi app được dùng root (tự đồng ý, kể cả app cài sau)** rồi bấm **Lưu**.
+  - Trên app Android › menu **Công cụ › 🔓 Root toàn máy**, hoặc bật công tắc trong màn **🔓 Root**.
+  - Trên app PC › **Công cụ › thẻ Root** › bấm **🔓 Root toàn máy (1 chạm)** hoặc tick **Mọi app được dùng root (tự đồng ý)** rồi bấm **Lưu**.
+  - Nút và công tắc chỉ hiện khi máy chủ trả khoá `all` trong `GET /rootcfg` (chỉ có với máy thật). Vẫn chịu kiểm soát của công tắc chặn root trên web (mục 8.2 — trả HTTP 403 khi chủ shop tạm chặn).
+- **Tự thêm app mới (~30 giây):** khi bật, `cpapi` cấp policy `ALLOW` cho toàn bộ gói có `uid >= 10000` (trừ Magisk và CloudBlue Home), đặt `su_auto_response="2"` trong tệp preferences của app Magisk (`/data/user_de/0/com.topjohnwu.magisk/shared_prefs/com.topjohnwu.magisk_preferences.xml`, giữ nguyên chủ sở hữu, quyền `660`, nhãn SELinux rồi `am force-stop com.topjohnwu.magisk`), và ghi cờ vào `logs/real-rootall.json`. Mỗi vòng (~30 giây), `cloudphoned` quét các máy thật đang thuê có bật cờ và gọi `real_rootall_sync` để bổ sung policy `ALLOW` cho các app khách mới cài thêm — app mới cài xin root ngay trong 30 giây đầu có thể bị từ chối 1 lần, bấm lại sau ít giây là được. Lưu ý Magisk 31.1: daemon **từ chối im lặng** mọi app chưa có dòng `policies` (không hỏi app Magisk, khoá `su_auto_response` chỉ còn tác dụng với Magisk cũ) — nên chính policy `ALLOW` + vòng đồng bộ mới là thứ cấp root.
+- **Hết thuê tự thu hồi:** khi kết thúc lượt thuê, quy trình dọn máy (`real_do_wipe` → `soft_wipe` / `_magisk_lockdown`, và cả `real_wipe` khi `REAL_AUTO=0`) tự động xoá toàn bộ policies (`uid >= 10000`), đặt lại `root_access=2`, `su_auto_response=1`, đặt `su_auto_response="1"` trong tệp preferences của Magisk (tự từ chối, bỏ tự đồng ý), và xoá cờ trong `logs/real-rootall.json`. Bước tự kiểm (`verify`) sẽ chặn đưa máy về ✅ Sẵn sàng nếu còn sót quyền root hoặc cấu hình tự đồng ý.
+- **Rủi ro:** khi bật root toàn máy, **bất kỳ app nào** trên máy đều có thể lấy quyền root (`uid=0`), bao gồm tắt `cbguard`, vượt giới hạn % hiệu năng CPU/GPU, tắt nguồn hoặc sửa hệ thống. Chủ shop có thể tạm chặn toàn bộ quyền root máy thật bất cứ lúc nào bằng công tắc trên web ở mục 8.2.

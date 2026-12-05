@@ -297,6 +297,7 @@ def real_root_apps_on():
 REAL_BUSY_F = os.path.join(HOME, "logs", "real-busy.json")
 REAL_FPS_F = os.path.join(HOME, "logs", "real-fps.json")
 REAL_PROXY_F = os.path.join(HOME, "logs", "real-proxy.json")
+REAL_ROOTALL_F = os.path.join(HOME, "logs", "real-rootall.json")
 REAL_REBOOT_WAIT = 180
 REAL_REBOOT_POLL = 5
 REAL_REBOOT_GAP = 300          # 05/12 15:01: khách khởi động lại máy thật tối đa 1 lần / 5 phút (chống phá) — admin không giới hạn
@@ -3907,20 +3908,33 @@ class H(BaseHTTPRequestHandler):
                     return self.send_json(403, {"error": "Máy thật: chủ shop đang tạm chặn quyền root cho khách — liên hệ CloudBlue để được mở."})
                 sh_r = lambda c, t=20: out(shell(port, c, t))
                 if self.command == "GET":
-                    return self.send_json(200, realtools.real_rootcfg_get(sh_r, skip_pkgs=(BR_PKG,)))
+                    return self.send_json(200, realtools.real_rootcfg_get(
+                        sh_r, skip_pkgs=(BR_PKG,), all_on=realtools.real_rootall_get(REAL_ROOTALL_F, str(port))
+                    ))
                 if self.command != "POST": return self.send_json(405, {"error": "Chỉ GET hoặc POST."})
                 b = self.jbody(); on = b.get("on"); apps = b.get("apps") if b.get("apps") is not None else []
+                all_apps = bool(b.get("all"))
                 if not isinstance(on, bool): return self.send_json(400, {"error": "Thiếu bật / tắt root."})
                 if not isinstance(apps, list) or len(apps) > 300 or any(not isinstance(x, str) or not PKG.match(x) for x in apps):
                     return self.send_json(400, {"error": "Danh sách app không hợp lệ."})
                 if pid in _rootbusy: return self.send_json(409, {"error": "Đang lưu cấu hình root của máy này, đợi vài giây."})
                 _rootbusy.add(pid)
-                jid = new_job(me["uid"], "Root theo app")
+                jid = new_job(me["uid"], "Root toàn máy" if (on and all_apps) else "Root theo app")
                 def work_rc(j):
                     try:
-                        JOBS[j]["msg"] = "Đang áp dụng cấu hình Magisk trên máy thật…"
-                        ok_c, msg_c = realtools.real_rootcfg_set(sh_r, on, list(dict.fromkeys(apps)))
-                        if ok_c: return msg_c
+                        JOBS[j]["msg"] = "Đang bật root toàn máy trên máy thật…" if (on and all_apps) else "Đang áp dụng cấu hình Magisk trên máy thật…"
+                        if on and all_apps:
+                            ok_c, msg_c = realtools.real_rootcfg_set(sh_r, True, [], all_apps=True)
+                            if ok_c:
+                                try: realtools.real_rootall_set(REAL_ROOTALL_F, str(port), True)
+                                except Exception: pass
+                                return msg_c
+                            raise RuntimeError(msg_c)
+                        ok_c, msg_c = realtools.real_rootcfg_set(sh_r, on, list(dict.fromkeys(apps)), all_apps=False)
+                        if ok_c:
+                            try: realtools.real_rootall_set(REAL_ROOTALL_F, str(port), False)
+                            except Exception: pass
+                            return msg_c
                         raise RuntimeError(msg_c)
                     finally: _rootbusy.discard(pid)
                 run_job(jid, work_rc)

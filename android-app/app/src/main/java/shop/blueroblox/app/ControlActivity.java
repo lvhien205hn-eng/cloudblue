@@ -779,6 +779,10 @@ public class ControlActivity extends Activity {
 
     private void fixAsk() {
         if (real) { realNo(); return; }
+        rebootAsk();
+    }
+
+    private void rebootAsk() {
         Ui.confirm(this, Ui.L("Khởi động lại máy?", "Restart this phone?"),
                 Ui.L("Máy tắt rồi bật lại, khoảng 1–2 phút. App đang mở trong máy sẽ tắt — dữ liệu vẫn giữ nguyên.",
                         "The phone restarts in 1–2 minutes. Running apps will close — your data is kept."),
@@ -1167,6 +1171,7 @@ public class ControlActivity extends Activity {
                 {"🖥", Ui.L("Màn rộng", "Wide"), (Runnable) () -> { if (!pc && id != null) WinTab.wide(this, api, id); }},
                 {"📍", Ui.L("Vị trí GPS", "GPS"), (Runnable) this::gps},
                 {"🔓", "Root", (Runnable) this::root},
+                {"🔓", Ui.L("Root toàn máy", "Root all apps"), (Runnable) this::rootAll},
                 {"🌐", "Proxy", (Runnable) this::proxy},
                 {"✨", Ui.L("Chất lượng", "Quality"), (Runnable) this::pickQuality},
                 {"📊", Ui.L("Thông số", "Stats"), (Runnable) this::toggleStats},
@@ -1177,13 +1182,12 @@ public class ControlActivity extends Activity {
                 {"↻", Ui.L("Tải lại hình", "Reload"), (Runnable) this::forceConnect},
                 {"⚡", Ui.L("Khởi động lại", "Reboot"), (Runnable) this::reboot},
         };
-        java.util.Set<String> noReal = new java.util.HashSet<>(java.util.Arrays.asList(          // 28/11 · 📱 máy thật: mục chỉ giả lập mới có
-                Ui.L("Xoay màn", "Rotate"), Ui.L("Độ rộng nhỏ nhất", "Smallest width"), Ui.L("Kho app", "App store"), "Clone tab",
-                Ui.L("Thu nhỏ tab", "Minimize tab"), Ui.L("Sắp xếp tab", "Arrange tabs"), Ui.L("Phóng to tab", "Maximize tab"), Ui.L("Vừa khung", "Refit"),
-                Ui.L("Cửa sổ to", "Bigger"), Ui.L("Cửa sổ nhỏ", "Smaller"), Ui.L("Màn rộng", "Wide"), Ui.L("Vị trí GPS", "GPS"), "Root", "Proxy",
-                Ui.L("Đổi Android / máy chủ", "Android / server"), Ui.L("Khởi động lại", "Reboot")));
+        java.util.Set<String> noReal = new java.util.HashSet<>(java.util.Arrays.asList(          // 05/12 · 📱 máy thật: chỉ ẩn Đổi Android / máy chủ
+                Ui.L("Đổi Android / máy chủ", "Android / server")));
+        final String rootAllLabel = Ui.L("Root toàn máy", "Root all apps");
         for (Object[] it : items) {
-            if (Api.PLAY && ("Clone tab".equals(it[1]) || "Root".equals(it[1]) || "Proxy".equals(it[1]))) continue;   // bản CH Play: ẩn Clone + Root + Proxy (đặt proxy trên web)
+            if (Api.PLAY && ("Clone tab".equals(it[1]) || "Root".equals(it[1]) || rootAllLabel.equals(it[1]) || "Proxy".equals(it[1]))) continue;   // bản CH Play: ẩn Clone + Root + Proxy (đặt proxy trên web)
+            if ((!real || pc) && rootAllLabel.equals(it[1])) continue;     // 05/12 · F: Root toàn máy chỉ có ở máy thật (Magisk)
             if (real && !pc && (noReal.contains((String) it[1]) || "⇅".equals(it[0]))) continue;
             Runnable r = (Runnable) it[2];
             LinearLayout t = Ui.tool(this, (String) it[0], (String) it[1], v -> { if (d[0] != null) d[0].dismiss(); r.run(); });
@@ -1196,16 +1200,16 @@ public class ControlActivity extends Activity {
     }
 
     // ---------------- 🗗 Tab cửa sổ nhỏ (23/11): app trong máy thành cửa sổ nhỏ / sắp xếp / phóng to — xem WinTab ----------------
-    private void winTab(String what) { if (real) { realNo(); return; } if (!pc && id != null) WinTab.run(this, api, id, what); }
-    private void homeUi(boolean bigger) { if (real) { realNo(); return; } if (!pc && id != null) WinTab.home(this, api, id, bigger); }
+    private void winTab(String what) { if (!pc && id != null) WinTab.run(this, api, id, what); }
+    private void homeUi(boolean bigger) { if (!pc && id != null) WinTab.home(this, api, id, bigger); }
 
-    /** 📱 Máy thật bấm vào công cụ chỉ giả lập mới có (Root, Proxy, khởi động lại, xoay, tab cửa sổ nhỏ, kho app, clone, GPS…). */
+    /** 📱 Máy thật bấm vào công cụ chỉ giả lập mới có (Đổi Android / máy chủ…). */
     private void realNo() {
-        Ui.toast(this, Ui.L("📱 Máy thật không dùng được mục này — máy tự xoay theo app (game ngang tự xoay ngang).",
-                "📱 Not available on real phones — the phone rotates with the app by itself."));
+        Ui.toast(this, Ui.L("📱 Máy thật không dùng được mục này.",
+                "📱 This feature is not available on real phones."));
     }
 
-    private void winMenu() { if (real) { realNo(); return; } if (!pc && id != null) WinTab.menu(this, api, id); }
+    private void winMenu() { if (!pc && id != null) WinTab.menu(this, api, id); }
 
     private void toggleStats() {
         showStats = !showStats;
@@ -1302,7 +1306,7 @@ public class ControlActivity extends Activity {
                 });
     }
 
-    private void reboot() { fixAsk(); }         // 16/11: cùng 1 đường với nút trên màn chờ — chờ máy chủ làm xong rồi tự vào (hết đoán 45 giây)
+    private void reboot() { rebootAsk(); }      // 05/12: chạy được cả máy thật (cpapi trả 429 khi < 5 phút → hiện lỗi qua Reboots)
 
     private final Runnable afterReboot = () -> {
         rebootUntil = 0;
@@ -1838,7 +1842,6 @@ public class ControlActivity extends Activity {
 
     // ---------------- 🛍 Kho app: Termux, MT Manager, ZArchiver… — máy chủ tải từ trang CHÍNH CHỦ rồi cài 1 chạm ----------------
     private void store() {
-        if (real) { realNo(); return; }
         Dialog[] pd = progress(Ui.L("Đang mở kho app…", "Opening the app store…"));
         final String base = api, pid = id;
         Api.bg(() -> Api.cpAt(base, "GET", pid + "/store", null), j -> { pd[0].dismiss(); storeSheet(j); },
@@ -1907,7 +1910,6 @@ public class ControlActivity extends Activity {
 
     // ---------------- Clone tab: chạy thêm bản của 1 app (game…) để đăng nhập acc khác ----------------
     private void cloneTab() {
-        if (real) { realNo(); return; }
         Dialog[] pd = progress(Ui.L("Đang tải danh sách app…", "Loading apps…"));
         final String base = api, pid = id;
         Api.bg(() -> new JSONObject[]{Api.cpAt(base, "GET", pid + "/apps", null), Api.cpAt(base, "GET", pid + "/clone", null)}, js -> {
@@ -1986,7 +1988,6 @@ public class ControlActivity extends Activity {
 
     // ---------------- Vị trí GPS giả ----------------
     private void gps() {
-        if (real) { realNo(); return; }
         String last = getSharedPreferences("cp", MODE_PRIVATE).getString("gps_" + id, "");
         LinearLayout c = Ui.col(this, 10);
         c.addView(Ui.muted(this, Ui.L("Nhập toạ độ dạng: vĩ độ, kinh độ (lấy trên Google Maps: giữ tay vào 1 điểm → copy số). VD Hà Nội: 21.0285, 105.8542",
@@ -2035,15 +2036,35 @@ public class ControlActivity extends Activity {
     }
 
     private void root() {
-        if (real) { realNo(); return; }
         Dialog[] pd = progress(Ui.L("Đang đọc cấu hình root…", "Loading root settings…"));
         final String base = api, pid = id;
         Api.bg(() -> Api.cpAt(base, "GET", pid + "/rootcfg", null), j -> { pd[0].dismiss(); rootSheet(j); },
                 m -> { pd[0].dismiss(); Ui.toast(this, m); });
     }
 
+    private void rootAll() {
+        Dialog[] pd = progress(Ui.L("Đang kiểm tra root toàn máy…", "Checking full-device root…"));
+        final String base = api, pid = id;
+        Api.<String>bg(() -> {
+            JSONObject cur = Api.cpAt(base, "GET", pid + "/rootcfg", null);
+            if (!cur.has("all")) return null;
+            Api.ui(() -> setProgress(pd, Ui.L("Đang bật root toàn máy…", "Enabling full-device root…")));
+            JSONObject rr = Api.cpAt(base, "POST", pid + "/rootcfg", new JSONObject().put("on", true).put("all", true).put("apps", new JSONArray()));
+            String rjob = rr.optString("job");
+            if (rjob.isEmpty()) throw new Exception(Ui.L("Không tạo được việc bật root toàn máy.", "Could not start full-device root job."));
+            String jmsg = waitJob(base, rjob, pd);
+            return jmsg != null && !jmsg.isEmpty() ? jmsg
+                    : Ui.L("✅ Đã bật root toàn máy — mọi app xin root được tự đồng ý", "✅ Full-device root enabled — all apps asking for root are auto-allowed");
+        }, msg -> {
+            pd[0].dismiss();
+            if (msg == null) { root(); return; }
+            Ui.toast(this, msg);
+        }, m -> { pd[0].dismiss(); Ui.toast(this, m); });
+    }
+
     private void rootSheet(JSONObject j) {
         final boolean wasOn = j.optBoolean("on"), online = j.optBoolean("online"), running = j.optBoolean("running");
+        final boolean hasAll = j.has("all"), wasAll = hasAll && j.optBoolean("all");
         final boolean noSu = j.has("su") && !j.isNull("su") && !j.optBoolean("su", true);     // máy chưa bật root gốc (MuMu "Enable root")
         final java.util.LinkedHashSet<String> allow = new java.util.LinkedHashSet<>();
         JSONArray ja = j.optJSONArray("apps");
@@ -2063,6 +2084,23 @@ public class ControlActivity extends Activity {
         sw.addView(main, Ui.wrap());
         sw.setOnClickListener(v -> main.toggle());
         c.addView(sw, Ui.fill());
+
+        final android.widget.Switch allSw;
+        if (hasAll) {
+            LinearLayout swAll = Ui.row(this, 12);
+            swAll.setBackground(Ui.round(Ui.PANEL2, 14, Ui.LINE));
+            swAll.setPadding(Ui.dp(14), Ui.dp(12), Ui.dp(14), Ui.dp(12));
+            LinearLayout txAll = Ui.col(this, 2);
+            txAll.addView(Ui.text(this, Ui.L("Mọi app được dùng root (tự đồng ý)", "Allow all apps to use root (auto-grant)"), 15, Ui.FG, true));
+            txAll.addView(Ui.text(this, Ui.L("Tự đồng ý mọi app xin su, kể cả app cài sau.", "Auto-grants su to every app, including newly installed ones."), 12.5f, Ui.MUTED, false));
+            swAll.addView(txAll, Ui.weight(1));
+            allSw = toggle(wasAll, Ui.L("Mọi app được dùng root (tự đồng ý)", "Allow all apps to use root (auto-grant)"));
+            swAll.addView(allSw, Ui.wrap());
+            swAll.setOnClickListener(v -> allSw.toggle());
+            c.addView(swAll, Ui.fill());
+        } else {
+            allSw = null;
+        }
         Button termux = Ui.button(this, Ui.L("⌨️ Root cho Termux (1 chạm)", "⌨️ Root for Termux (1 tap)"), Ui.PRIMARY);
         c.addView(termux, Ui.fill());
         c.addView(Ui.text(this, Ui.L(
@@ -2104,16 +2142,29 @@ public class ControlActivity extends Activity {
 
         Runnable paint = () -> {
             boolean on = main.isChecked();
+            boolean allOn = allSw != null && on && allSw.isChecked();
             st.setText(!online ? Ui.L("Máy đang tắt hoặc mất kết nối — vẫn lưu được, máy bật lên tự áp dụng.", "Phone is off — settings apply when it starts.")
                     : on && noSu ? Ui.L("Máy chưa bật root gốc — bấm Lưu: máy tự khởi động lại khoảng 1 phút để bật root, rồi cài cho app đã chọn.",
                                         "Root isn't enabled on this phone yet — tap Save: it restarts (~1 min) to enable root.")
-                    : on != wasOn ? (on ? Ui.L("Bấm Lưu để bật root.", "Tap Save to turn root on.") : Ui.L("Bấm Lưu để tắt root.", "Tap Save to turn root off."))
+                    : (on != wasOn || allOn != wasAll) ? (allOn ? Ui.L("Bấm Lưu để bật root toàn máy.", "Tap Save to enable full-device root.")
+                                                                : on ? Ui.L("Bấm Lưu để bật root.", "Tap Save to turn root on.") : Ui.L("Bấm Lưu để tắt root.", "Tap Save to turn root off."))
+                    : allOn ? (running ? Ui.L("Đang bật toàn máy — mọi app được dùng su", "Full-device root on — all apps can use su")
+                                       : Ui.L("Đã bật nhưng chưa chạy — bấm Lưu để chạy lại.", "On but not running — tap Save."))
                     : on ? (running ? Ui.L("Đang bật · " + allow.size() + " app được dùng su", "On · " + allow.size() + " app(s) can use su")
                                     : Ui.L("Đã bật nhưng chưa chạy — bấm Lưu để chạy lại.", "On but not running — tap Save."))
                     : Ui.L("Đang tắt — không app nào dùng được lệnh su.", "Off — no app can use su."));
-            list.setAlpha(on ? 1f : 0.5f);
+            list.setAlpha((on && !allOn) ? 1f : 0.45f);
         };
-        main.setOnCheckedChangeListener((b, on) -> paint.run());
+        main.setOnCheckedChangeListener((b, on) -> {
+            if (!on && allSw != null && allSw.isChecked()) allSw.setChecked(false);
+            paint.run();
+        });
+        if (allSw != null) {
+            allSw.setOnCheckedChangeListener((b, on) -> {
+                if (on && !main.isChecked()) main.setChecked(true);
+                paint.run();
+            });
+        }
         paint.run();
 
         LinearLayout acts = Ui.row(this, 10);
@@ -2130,19 +2181,23 @@ public class ControlActivity extends Activity {
         });
         save.setOnClickListener(v -> {
             final boolean on = main.isChecked();
+            final boolean allOn = allSw != null && on && allSw.isChecked();
             final JSONArray sel = new JSONArray();
-            for (int i = 0; i < rows.size(); i++) if (rows.get(i).isChecked()) sel.put(pkgs.get(i));
+            if (!allOn) for (int i = 0; i < rows.size(); i++) if (rows.get(i).isChecked()) sel.put(pkgs.get(i));
             Runnable go = () -> {
                 d.dismiss();
-                Dialog[] pd = progress(on ? (noSu ? Ui.L("Đang bật root — máy khởi động lại khoảng 1 phút…", "Enabling root — the phone restarts (~1 min)…")
-                                                  : Ui.L("Đang bật root cho app đã chọn…", "Turning root on…")) : Ui.L("Đang tắt root…", "Turning root off…"));
+                Dialog[] pd = progress(allOn ? Ui.L("Đang bật root toàn máy…", "Enabling full-device root…")
+                        : on ? (noSu ? Ui.L("Đang bật root — máy khởi động lại khoảng 1 phút…", "Enabling root — the phone restarts (~1 min)…")
+                                     : Ui.L("Đang bật root cho app đã chọn…", "Turning root on…")) : Ui.L("Đang tắt root…", "Turning root off…"));
                 final String base = api, pid = id;
                 Api.bg(() -> {
-                    JSONObject r = Api.cpAt(base, "POST", pid + "/rootcfg", new JSONObject().put("on", on).put("apps", sel));
+                    JSONObject body = new JSONObject().put("on", on).put("apps", sel);
+                    if (hasAll) body.put("all", allOn);
+                    JSONObject r = Api.cpAt(base, "POST", pid + "/rootcfg", body);
                     return waitJob(base, r.optString("job"), pd);
                 }, msg -> { pd[0].dismiss(); Ui.toast(this, msg); }, m -> { pd[0].dismiss(); Ui.toast(this, m); });
             };
-            if (on && sel.length() == 0)
+            if (on && !allOn && sel.length() == 0)
                 Ui.confirm(this, Ui.L("Chưa chọn app nào", "No app selected"), Ui.L("Bật root nhưng mọi app xin root sẽ bị từ chối. Vẫn lưu?",
                         "Root will be on but every app asking for it is refused. Save anyway?"), Ui.L("Lưu", "Save"), go::run);
             else go.run();
@@ -2196,7 +2251,6 @@ public class ControlActivity extends Activity {
     // ---------------- 🌐 PROXY RIÊNG CỦA MÁY (22/11 · cpapi <máy>/proxy → phonectl proxy → cbproxy trong máy) ----------------
     // Chỉ chủ máy (người được chia sẻ: máy chủ trả 403). Mật khẩu proxy không bao giờ trả về app (máy chủ chỉ trả user + ••••).
     private void proxy() {
-        if (real) { realNo(); return; }
         Dialog[] pd = progress(Ui.L("Đang đọc proxy…", "Loading proxy…"));
         final String base = api, pid = id;
         Api.bg(() -> Api.cpAt(base, "GET", pid + "/proxy", null), j -> { pd[0].dismiss(); proxySheet(j); },
@@ -2562,7 +2616,7 @@ public class ControlActivity extends Activity {
     private final Runnable pcImeOff = () -> { if (pc && !remoteIme && kbOpen && pref.getBoolean("pc_autokb", false)) kbShow(false); };
 
     /** Nút 🔄: đổi sang hướng kia. */
-    private void quickRotate() { if (real) { realNo(); return; } rotateTo(!streamLand); }
+    private void quickRotate() { rotateTo(!streamLand); }
 
     /** Khoá màn máy cloud ngang / dọc qua cổng công cụ (mọi máy chủ đều có); không tới được thì gửi qua luồng hình. */
     private void rotateTo(boolean land) {
@@ -2596,7 +2650,6 @@ public class ControlActivity extends Activity {
     }
 
     private void rotateMenu() {
-        if (real) { realNo(); return; }
         LinearLayout c = Ui.col(this, 10);
         final Dialog[] d = new Dialog[1];
         c.addView(Ui.muted(this, Ui.L("Khoá màn máy cloud theo hướng bạn chọn (giữ luôn cả khi tắt app). Game cần màn ngang vẫn tự xoay ngang.",
@@ -2622,7 +2675,6 @@ public class ControlActivity extends Activity {
 
     // ---------------- Độ rộng nhỏ nhất (Smallest width / DPI) ----------------
     private void smallestWidth() {
-        if (real) { realNo(); return; }
         if (id == null) return;
         Dialog[] pd = progress(Ui.L("Đang đọc màn hình máy…", "Reading the screen…"));
         final String base = api, pid = id;

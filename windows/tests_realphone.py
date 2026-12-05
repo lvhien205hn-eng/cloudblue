@@ -242,6 +242,7 @@ class FakePhone:
         self.magisk_root_access = 2
         self.magisk_auto_response = 1
         self.magisk_app_uids = []
+        self.magisk_prefs_auto_allow = False
         self.wm_size_out = "Physical size: 1440x3040"
         self.wm_density_out = "Physical density: 560"
         self.cb_dpi_default = "null"
@@ -318,6 +319,12 @@ class FakePhone:
 
         if c == "pm list packages -U -3":
             return 0, "\n".join(f"package:{p} uid:{10100 + i}" for i, p in enumerate(self.user_pkgs))
+
+        if c == "pm list packages -U":
+            lines = ["package:android uid:1000", "package:com.android.chrome uid:10050", "package:com.topjohnwu.magisk uid:10099"]
+            for i, p in enumerate(self.user_pkgs):
+                lines.append(f"package:{p} uid:{10100 + i}")
+            return 0, "\n".join(lines)
 
         if c == "pm list packages -d":
             return 0, "\n".join(f"package:{p}" for p in self.disabled_pkgs)
@@ -412,6 +419,19 @@ class FakePhone:
             if not self.rooted:
                 return 127, "sh: su: not found"
             return (0, "/system/bin/magisk") if self.has_magisk_cmd else (127, "magisk: not found")
+
+        if "com.topjohnwu.magisk_preferences.xml" in c:
+            if not self.rooted:
+                return 127, "sh: su: not found"
+            if "AUTO_ALLOW" in c:
+                return (0, "AUTO_ALLOW") if self.magisk_prefs_auto_allow else (1, "")
+            if "su_auto_response" in c and ">2<" in c:
+                self.magisk_prefs_auto_allow = True
+                return 0, ""
+            if "grep -v" in c and "su_auto_response" in c:
+                self.magisk_prefs_auto_allow = False
+                return 0, ""
+            return 0, ""
 
         if "magisk --sqlite" in c:
             if not self.rooted:
@@ -1165,6 +1185,222 @@ class TestDevLifecycle(unittest.TestCase):
         self.assertTrue(any("DELETE FROM policies WHERE uid >= 10000" in c for c in phone.cmds))
         self.assertTrue(any("VALUES('root_access',2)" in c for c in phone.cmds))
         self.assertTrue(dev.verify({"user_pkgs": ["vn.cloudblue.launcher"]})["ok"])
+
+
+class TestRootAll(unittest.TestCase):
+    """05/12 · F: chế độ root toàn máy trên máy thật (Magisk 31.1)."""
+
+    def test_build_rootcfg_cmds_all_apps(self):
+        import realtools as rt
+        cmds_all = rt.build_rootcfg_cmds(True, [10050, 10123, 999, 10123], all_apps=True)
+        joined = "\n".join(cmds_all)
+        self.assertIn("DELETE FROM policies WHERE uid >= 10000", joined)
+        self.assertIn(f"VALUES('root_access',{rt.MAGISK_ROOT_APPS_AND_ADB})", joined)
+        self.assertIn(f"VALUES('su_auto_response',{rt.MAGISK_SU_AUTO_ALLOW})", joined)
+        self.assertIn("VALUES(10050,2,0,1,0)", joined)
+        self.assertIn("VALUES(10123,2,0,1,0)", joined)
+        self.assertNotIn("VALUES(999,", joined)
+
+        # Tắt (on=False) giữ nguyên như cũ kể cả khi truyền all_apps=True
+        cmds_off = rt.build_rootcfg_cmds(False, [10123], all_apps=True)
+        joined_off = "\n".join(cmds_off)
+        self.assertIn(f"VALUES('root_access',{rt.MAGISK_ROOT_ADB_ONLY})", joined_off)
+        self.assertIn(f"VALUES('su_auto_response',{rt.MAGISK_SU_AUTO_DENY})", joined_off)
+        self.assertNotIn("INTO policies", joined_off)
+
+    def test_build_magisk_autoresp_cmd_contents(self):
+        import realtools as rt
+        c_on = rt.build_magisk_autoresp_cmd(True)
+        c_off = rt.build_magisk_autoresp_cmd(False)
+        for c in (c_on, c_off):
+            self.assertTrue(c.startswith("su -c '") and c.endswith("'"))
+            self.assertIn(rt.MAGISK_PREFS, c)
+            self.assertIn("chown", c)
+            self.assertIn("chmod 660", c)
+            self.assertIn("restorecon", c)
+            self.assertIn("am force-stop com.topjohnwu.magisk", c)
+        self.assertIn("su_auto_response", c_on)
+        self.assertIn(">2<", c_on)
+        self.assertIn("grep -v", c_off)
+
+    def test_build_magisk_autoresp_cmd_runs_on_xml(self):
+        import realtools as rt
+        sh_bin = shutil.which("sh") or next(
+            (p for p in (r"C:\Program Files\Git\bin\sh.exe", r"C:\Program Files\Git\usr\bin\sh.exe") if os.path.isfile(p)),
+            None,
+        )
+        if not sh_bin:
+            self.skipTest("cần sh để chạy thử lệnh sửa prefs XML")
+        root = tempfile.mkdtemp(prefix="magisk_prefs_")
+        try:
+            prefs = os.path.join(root, "shared_prefs", "com.topjohnwu.magisk_preferences.xml")
+            prefs_sh = prefs.replace("\\", "/")
+            bin_dir = os.path.join(root, "bin")
+            os.makedirs(bin_dir, exist_ok=True)
+            for name in ("chown", "restorecon", "am"):
+                fp = os.path.join(bin_dir, name)
+                with open(fp, "w", newline="\n", encoding="utf-8") as f:
+                    f.write("#!/bin/sh\nexit 0\n")
+                os.chmod(fp, 0o755)
+            env = dict(os.environ, PATH=bin_dir + os.pathsep + os.environ.get("PATH", ""))
+
+            def run_inner(allow):
+                cmd = rt.build_magisk_autoresp_cmd(allow, prefs_path=prefs_sh)
+                inner = cmd[len("su -c '"):-1]
+                r = subprocess.run([sh_bin, "-c", inner], env=env, capture_output=True, text=True, timeout=30)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                with open(prefs, encoding="utf-8") as rf:
+                    return rf.read()
+
+            # 1. Tệp chưa có → tự tạo XML hợp lệ có su_auto_response=2
+            xml1 = run_inner(True)
+            self.assertIn('<?xml version="1.0" encoding="utf-8" standalone="yes" ?>', xml1)
+            self.assertIn('<string name="su_auto_response">2</string>', xml1)
+            self.assertIn("</map>", xml1)
+
+            # 2. Tệp đã có nhưng CHƯA có khoá → chèn trước </map> và giữ khoá cũ
+            with open(prefs, "w", newline="\n", encoding="utf-8") as f:
+                f.write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n    <boolean name=\"dark_theme\" value=\"true\" />\n</map>\n")
+            xml2 = run_inner(True)
+            self.assertIn('name="dark_theme"', xml2)
+            self.assertIn('<string name="su_auto_response">2</string>', xml2)
+            self.assertLess(xml2.index("su_auto_response"), xml2.index("</map>"))
+
+            # 3. Tệp đã có khoá giá trị cũ (0) → thay thành 2, không nhân đôi dòng
+            with open(prefs, "w", newline="\n", encoding="utf-8") as f:
+                f.write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n    <string name=\"su_auto_response\">0</string>\n</map>\n")
+            xml3 = run_inner(True)
+            self.assertEqual(xml3.count('name="su_auto_response"'), 1)
+            self.assertIn('<string name="su_auto_response">2</string>', xml3)
+
+            # 4. Tắt (allow=False) → su_auto_response = 1 (tự từ chối), giữ khoá khác, không nhân đôi
+            with open(prefs, "w", newline="\n", encoding="utf-8") as f:
+                f.write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n    <boolean name=\"dark_theme\" value=\"true\" />\n    <string name=\"su_auto_response\">2</string>\n</map>\n")
+            xml4 = run_inner(False)
+            self.assertIn('name="dark_theme"', xml4)
+            self.assertEqual(xml4.count('name="su_auto_response"'), 1)
+            self.assertIn('<string name="su_auto_response">1</string>', xml4)
+
+            # 5. Tệp rỗng dạng Android "<map />" (đúng như S10 thật) → ghi XML đầy đủ có khoá
+            with open(prefs, "w", newline="\n", encoding="utf-8") as f:
+                f.write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map />\n")
+            xml5 = run_inner(True)
+            self.assertIn("<map>", xml5)
+            self.assertIn('<string name="su_auto_response">2</string>', xml5)
+            self.assertNotIn("<map />", xml5)
+
+            # 6. Ghi ĐÈ TẠI CHỖ (giữ inode → giữ chủ / quyền / nhãn SELinux app), không để lại tệp tạm
+            ino = os.stat(prefs).st_ino
+            run_inner(False)
+            if ino:
+                self.assertEqual(os.stat(prefs).st_ino, ino)
+            self.assertEqual([n for n in os.listdir(os.path.dirname(prefs)) if n != os.path.basename(prefs)], [])
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_real_all_uids_filters_magisk_and_launcher(self):
+        import realtools as rt
+        out = "\n".join([
+            "package:android uid:1000",
+            "package:com.android.shell uid:2000",
+            "package:com.android.chrome uid:10050",
+            "package:com.topjohnwu.magisk uid:10099",
+            "package:vn.cloudblue.launcher uid:10100",
+            "package:com.termux uid:10123",
+            "package:com.roblox.client uid:10124",
+            "package:com.shared.b uid:10124",
+        ])
+        uids = rt.real_all_uids(lambda cmd, t=25: out if cmd == "pm list packages -U" else "")
+        self.assertEqual(uids, [10050, 10123, 10124])
+
+    def test_real_rootall_get_set_and_corrupt_file(self):
+        import realtools as rt
+        d = tempfile.mkdtemp(prefix="ra_store_")
+        try:
+            fp = os.path.join(d, "logs", "real-rootall.json")
+            self.assertFalse(rt.real_rootall_get(fp, "SER1"))
+            rt.real_rootall_set(fp, "SER1", True)
+            self.assertTrue(rt.real_rootall_get(fp, "SER1"))
+            self.assertFalse(rt.real_rootall_get(fp, "SER2"))
+            rt.real_rootall_set(fp, "SER1", False)
+            self.assertFalse(rt.real_rootall_get(fp, "SER1"))
+            # Tệp hỏng → False, không văng
+            with open(fp, "w", encoding="utf-8") as f:
+                f.write("{hỏng json")
+            self.assertFalse(rt.real_rootall_get(fp, "SER1"))
+            # Ghi lại sau khi hỏng vẫn hoạt động bình thường
+            rt.real_rootall_set(fp, "SER2", True)
+            self.assertTrue(rt.real_rootall_get(fp, "SER2"))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_real_rootall_sync_only_adds_missing_uids(self):
+        import realtools as rt
+        phone = FakePhone(
+            model="SM-G973F",
+            rooted=True,
+            user_pkgs=["vn.cloudblue.launcher", "com.termux", "com.new.app"],
+        )
+        # Giả sử 10050 (chrome) và 10101 (termux) đã có policy, chỉ thiếu 10102 (com.new.app)
+        phone.magisk_app_uids = [10050, 10101]
+        sh_rt = lambda cmd, t=20: phone.sh(cmd, t)[1]
+        added = rt.real_rootall_sync(sh_rt)
+        self.assertEqual(added, 1)
+        self.assertEqual(sorted(phone.magisk_app_uids), [10050, 10101, 10102])
+        # Chỉ có đúng 1 lệnh REPLACE INTO policies cho 10102 (không ghi lại 10050 / 10101)
+        ins = [c for c in phone.cmds if "INTO policies" in c]
+        self.assertEqual(len(ins), 1)
+        self.assertIn("VALUES(10102,2,0,1,0)", ins[0])
+        # Chạy lần 2: không thêm gì nữa
+        phone.cmds.clear()
+        self.assertEqual(rt.real_rootall_sync(sh_rt), 0)
+        self.assertFalse(any("INTO policies" in c for c in phone.cmds))
+
+    def test_wipe_clears_rootall_flag_and_magisk_autoresp_and_verify_catches_leftover(self):
+        import realtools as rt
+        d = tempfile.mkdtemp(prefix="ra_wipe_")
+        try:
+            ra_fp = os.path.join(d, "real-rootall.json")
+            phone = FakePhone(
+                model="SM-G973F",
+                rooted=True,
+                all_pkgs=rp.parse_pkgs(SAMPLE_PM_LIST_ALL) + ["com.termux"],
+                user_pkgs=["vn.cloudblue.launcher", "com.termux"],
+            )
+            sh_rt = lambda cmd, t=20: phone.sh(cmd, t)[1]
+            ok, msg = rt.real_rootcfg_set(sh_rt, True, [], all_apps=True)
+            self.assertTrue(ok)
+            self.assertIn("root toàn máy", msg)
+            rt.real_rootall_set(ra_fp, "R58M12ABCDE", True)
+            self.assertTrue(phone.magisk_prefs_auto_allow)
+            self.assertEqual(phone.magisk_auto_response, 2)
+            self.assertIn(10050, phone.magisk_app_uids)
+            self.assertIn(10101, phone.magisk_app_uids)
+            self.assertNotIn(10099, phone.magisk_app_uids)   # bỏ Magisk
+            self.assertNotIn(10100, phone.magisk_app_uids)   # bỏ launcher
+
+            # Trước khi dọn: verify() bắt đủ lỗi (root_access=3, su_auto_response=2, policies, prefs auto allow)
+            dev = rp.Dev(phone.sh, model="SM-G973F", log=lambda *a: None)
+            v_before = dev.verify({"user_pkgs": ["vn.cloudblue.launcher"]})
+            self.assertFalse(v_before["ok"])
+            joined = " | ".join(v_before["issues"])
+            self.assertIn("root_access=3", joined)
+            self.assertIn("su_auto_response=2", joined)
+            self.assertIn("Magisk prefs", joined)
+
+            # Dọn máy: soft_wipe + xoá cờ
+            rt.real_rootall_set(ra_fp, "R58M12ABCDE", False)
+            rep = dev.soft_wipe({"user_pkgs": ["vn.cloudblue.launcher"], "model": "SM-G973F"})
+            self.assertEqual(rep["issues"], [])
+            self.assertFalse(rt.real_rootall_get(ra_fp, "R58M12ABCDE"))
+            self.assertFalse(phone.magisk_prefs_auto_allow)
+            self.assertEqual(phone.magisk_app_uids, [])
+            self.assertEqual(phone.magisk_root_access, 2)
+            self.assertEqual(phone.magisk_auto_response, 1)
+            self.assertTrue(any("com.topjohnwu.magisk_preferences.xml" in c and "grep -v" in c for c in phone.cmds))
+            self.assertTrue(dev.verify({"user_pkgs": ["vn.cloudblue.launcher"]})["ok"])
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
 
 
 class TestGuard(unittest.TestCase):

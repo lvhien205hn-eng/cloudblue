@@ -2928,11 +2928,16 @@ def real_wipe(sr):
     real_adb(sr, "shell", "rm -rf " + " ".join(f"/sdcard/{d}/*" for d in REAL_DIRS), timeout=120)
     for pk in ("com.android.chrome", "com.sec.android.app.sbrowser"):
         real_adb(sr, "shell", f"pm clear {pk}", timeout=30)
+    try:
+        import realtools as _rt
+        _rt.real_rootall_set(REAL_ROOTALL_F, sr, False)
+    except Exception:
+        pass
     _, o_id, _ = real_adb(sr, "shell", "su -c id", timeout=15)
-    if "uid=0" in o_id:                                       # 05/12 · E: hết lượt thuê thu hồi root app cả khi REAL_AUTO=0
+    if "uid=0" in o_id:                                       # 05/12 · E + F: hết lượt thuê thu hồi root app + bỏ tự đồng ý cả khi REAL_AUTO=0
         try:
             import realtools as _rt
-            cmds = _rt.build_rootcfg_cmds(False, [])
+            cmds = _rt.build_rootcfg_cmds(False, []) + [_rt.build_magisk_autoresp_cmd(False)]
         except Exception:
             cmds = [
                 'su -c "magisk --sqlite \\"DELETE FROM policies WHERE uid >= 10000\\""',
@@ -2940,7 +2945,7 @@ def real_wipe(sr):
                 'su -c "magisk --sqlite \\"REPLACE INTO settings (key,value) VALUES(\'su_auto_response\',1)\\""',
             ]
         for c in cmds:
-            real_adb(sr, "shell", c, timeout=15)
+            real_adb(sr, "shell", c, timeout=20)
     return gone
 
 def real_create(row):
@@ -3029,6 +3034,7 @@ if realphone is not None:
     realphone.GUARD_ON = REAL_GUARD; realphone.PERF_PCT = REAL_PERF_PCT
 AUTO_ROOT = REAL_AUTO and _f("AUTO_ROOT", 1) > 0
 REAL_BUSY_F = os.path.join(HOME, "logs", "real-busy.json")       # 05/12: cpapi ghi cờ bận (VD reboot) để real_tick / real_auto_tick không đụng
+REAL_ROOTALL_F = os.path.join(HOME, "logs", "real-rootall.json") # 05/12 · F: cờ root toàn máy của máy thật (cpapi ghi, cloudphoned đồng bộ mỗi ~30 giây + xoá khi dọn)
 ROMTOOL_DIR = (CFG.get("ROMTOOL_DIR") or "").strip() or next(
     (p for p in (os.path.join(HOME, "romtool"), os.path.join(HOME, "CloudBlue-ROM-Magisk-Tool"))
      if os.path.isfile(os.path.join(p, "romtool.py"))),
@@ -3046,7 +3052,7 @@ _rl = {
     "busy": {}, "lock": threading.Lock(), "slept": set(),
     "prep_try": {}, "add_try": {},
     "rooting": None, "root_try": {}, "root_chk": {}, "root_warned": set(),
-    "guard_t": {}, "guard_off": set(),
+    "guard_t": {}, "guard_off": set(), "rootall_t": {},
 }
 
 def _real_ext_busy(sr):
@@ -3184,10 +3190,12 @@ def real_do_prep(d, sr):
 def real_do_wipe(d):
     """Xoá sạch mềm sau khi khách trả → khởi động lại → chuẩn bị lại → tự kiểm → ✅ Sẵn sàng / 🧹 kèm lý do."""
     sr = d["serial"]; lb = d.get("label") or sr
-    try:                                                    # 05/12: proxy (có mật khẩu) của khách trước KHÔNG được sang khách sau
+    try:                                                    # 05/12: proxy (có mật khẩu) + cờ root toàn máy của khách trước KHÔNG được sang khách sau
         import realtools as _rt
         _rt.real_px_store_set(os.path.join(HOME, "logs", "real-proxy.json"), sr, None)
-    except Exception as e: print(f"[máy thật] {lb}: chưa xoá được proxy đã lưu: {e!r}")
+        _rt.real_rootall_set(REAL_ROOTALL_F, sr, False)
+    except Exception as e: print(f"[máy thật] {lb}: chưa xoá được proxy / rootall đã lưu: {e!r}")
+    _rl["rootall_t"].pop(sr, None)
     dev = real_devobj(sr)
     base = (_rbase_get(sr).get("baseline") or {})
     rooted = _real_root(sr, dev)
@@ -3457,6 +3465,23 @@ def real_auto_tick(seen, devs):
         if REAL_GUARD and b.get("baseline") and st in ("new", "ready", "rented", "maint") and time.time() - _rl["guard_t"].get(sr, 0) >= 600:
             _rl["guard_t"][sr] = time.time(); _rl["guard_off"].discard(sr)
             real_job(sr, "guard", lambda sr=sr: real_devobj(sr).install_guard()); continue
+        # 05/12 · F: root toàn máy — máy đang thuê có cờ → thêm policy ALLOW cho app mới cài mỗi vòng (~30 giây) — Magisk 31.1 từ chối im lặng uid chưa có policy, không hỏi app
+        if st == "rented" and d.get("phone_id") and time.time() - _rl["rootall_t"].get(sr, 0) >= 25:
+            try:
+                import realtools as _rt
+                if _rt.real_rootall_get(REAL_ROOTALL_F, sr):
+                    _rl["rootall_t"][sr] = time.time()
+                    def _sync_ra(sr=sr, _rt=_rt):
+                        try:
+                            sh_r = lambda c, t=20: real_adb(sr, "shell", c, timeout=t)[1]
+                            n_add = _rt.real_rootall_sync(sh_r)
+                            if n_add:
+                                print(f"[máy thật] 🔓 {sr}: tự thêm quyền root cho {n_add} app mới")
+                        except Exception as e:
+                            print(f"[máy thật] lỗi đồng bộ root toàn máy {sr}: {e!r}")
+                    real_job(sr, "rootall", _sync_ra); continue
+            except Exception as e:
+                print(f"   máy thật: lỗi kiểm cờ root toàn máy {sr}: {e}")
         if REAL_AUTO and st == "off" and not d.get("phone_id") and sr not in _rl["guard_off"]:
             _rl["guard_off"].add(sr); _rl["guard_t"].pop(sr, None)
             real_job(sr, "guard_off", lambda sr=sr: real_devobj(sr).remove_guard()); continue

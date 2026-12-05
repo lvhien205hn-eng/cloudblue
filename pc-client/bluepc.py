@@ -8835,13 +8835,18 @@ class ToolsDlg(Dlg):
         self.muted(f, "Chỉ app được bật bên dưới mới dùng được lệnh su (vd Termux). App khác xin root sẽ bị từ chối và hiện ở mục \"Vừa xin root\".")
         sw = tk.Frame(f, bg=CARD, highlightbackground=LINE, highlightthickness=1); sw.pack(fill="x", pady=(8, 0))
         self.rt_on = tk.BooleanVar(value=False)
-        self.rt_cb = tk.Checkbutton(sw, text="  Bật root cho máy này", variable=self.rt_on, command=self.paint_root, font=("Segoe UI", 11, "bold"),
+        self.rt_cb = tk.Checkbutton(sw, text="  Bật root cho máy này", variable=self.rt_on, command=self._on_rt_on, font=("Segoe UI", 11, "bold"),
                                     fg=TXT, bg=CARD, selectcolor=BG, activebackground=CARD, activeforeground=TXT, anchor="w", cursor="hand2", state="disabled")
         self.rt_cb.pack(fill="x", padx=10, pady=(8, 0))
         self.rt_st = self.label(sw, "Đang đọc…", self.app.f_s, DIM, wraplength=560); self.rt_st.pack(fill="x", padx=36, pady=(0, 8))
-        tr = tk.Frame(f, bg=BG); tr.pack(fill="x", pady=(8, 0))         # 05/12 · ⌨️ Root cho Termux 1 chạm (giống web + app Android)
+        self.rt_all = tk.BooleanVar(value=False)
+        self.rt_all_cb = tk.Checkbutton(sw, text="  Mọi app được dùng root (tự đồng ý)", variable=self.rt_all, command=self._on_rt_all, font=("Segoe UI", 10, "bold"),
+                                        fg=TXT, bg=CARD, selectcolor=BG, activebackground=CARD, activeforeground=TXT, anchor="w", cursor="hand2", state="disabled")
+        tr = tk.Frame(f, bg=BG); tr.pack(fill="x", pady=(8, 0))         # 05/12 · ⌨️ Root cho Termux + 🔓 Root toàn máy 1 chạm (giống web + app Android)
         self.rt_tx = self.app.btn(tr, "⌨ Root cho Termux (1 chạm)", self.termux_root); self.rt_tx.pack(side="left")
         self.rt_tx.config(state="disabled")
+        self.rt_all_btn = self.app.btn(tr, "🔓 Root toàn máy (1 chạm)", self.root_all)
+        self.rt_all_btn.config(state="disabled")
         self.muted(f, "Tự cài Termux nếu máy chưa có → bật root → cho Termux (và Termux:API / Boot / Widget nếu đã cài) dùng lệnh su.")
         self.rt_warn = self.label(f, "", self.app.f_s, WARN, wraplength=580)
         self.rt_box = tk.Frame(f, bg=BG); self.rt_box.pack(fill="x", pady=(8, 0))
@@ -8860,10 +8865,31 @@ class ToolsDlg(Dlg):
             else: self.say(self.rt_st, "✗ Không đọc được: " + m, BAD)
         self.bg(lambda: self.cp.json("GET", "rootcfg", timeout=90), self.draw_root, fail)
 
+    def _on_rt_on(self):
+        if not self.rt_on.get() and getattr(self, "rt_all", None): self.rt_all.set(False)
+        self.paint_root()
+
+    def _on_rt_all(self):
+        if getattr(self, "rt_all", None) and self.rt_all.get(): self.rt_on.set(True)
+        self.paint_root()
+
     def draw_root(self, j):
         tk = self.app.tk; self.rt_cfg = j
-        allow = list(j.get("apps") or []); aset = set(allow)
+        allow = list(j.get("apps") or []); aset = set(allow); has_all = "all" in j
         self.rt_on.set(bool(j.get("on"))); self.rt_cb.config(state="normal"); self.rt_tx.config(state="normal")
+        if getattr(self, "rt_all", None) is not None: self.rt_all.set(bool(j.get("all")) if has_all else False)
+        if getattr(self, "rt_all_cb", None) is not None:
+            if has_all:
+                self.rt_all_cb.config(state="normal")
+                if not self.rt_all_cb.winfo_ismapped(): self.rt_all_cb.pack(fill="x", padx=10, pady=(0, 8))
+            else:
+                self.rt_all_cb.config(state="disabled"); self.rt_all_cb.pack_forget()
+        if getattr(self, "rt_all_btn", None) is not None:
+            if has_all:
+                self.rt_all_btn.config(state="normal")
+                if not self.rt_all_btn.winfo_ismapped(): self.rt_all_btn.pack(side="left", padx=(8, 0))
+            else:
+                self.rt_all_btn.config(state="disabled"); self.rt_all_btn.pack_forget()
         for w in self.rt_box.winfo_children(): w.destroy()
         self.rt_vars = []
         asked = [a for a in (j.get("asked") or []) if a.get("pkg") not in aset]
@@ -8891,10 +8917,13 @@ class ToolsDlg(Dlg):
         self.paint_root()
 
     def paint_root(self):
-        j = self.rt_cfg or {}; on = self.rt_on.get()
+        j = self.rt_cfg or {}; on = self.rt_on.get(); has_all = "all" in j
+        all_on = bool(has_all and on and getattr(self, "rt_all", None) is not None and self.rt_all.get())
         if not j.get("online"): t = "Máy đang tắt hoặc mất kết nối — vẫn lưu được, máy bật lên tự áp dụng."
         elif on and j.get("su") is False: t = "Máy chưa bật root gốc — bấm Lưu: máy tự khởi động lại khoảng 1 phút để bật root, rồi cài cho app đã chọn."
-        elif on != bool(j.get("on")): t = "Bấm Lưu để bật root." if on else "Bấm Lưu để tắt root."
+        elif on != bool(j.get("on")) or all_on != bool(has_all and j.get("all")):
+            t = "Bấm Lưu để bật root toàn máy." if all_on else ("Bấm Lưu để bật root." if on else "Bấm Lưu để tắt root.")
+        elif all_on: t = ("Đang bật toàn máy — mọi app được dùng su" if j.get("running") else "Đã bật nhưng chưa chạy — bấm Lưu để chạy lại.")
         elif on: t = (f"Đang bật · {len(j.get('apps') or [])} app được dùng su" if j.get("running") else "Đã bật nhưng chưa chạy — bấm Lưu để chạy lại.")
         else: t = "Đang tắt — không app nào dùng được lệnh su."
         self.say(self.rt_st, t, DIM)
@@ -8902,20 +8931,49 @@ class ToolsDlg(Dlg):
     def save_root(self):
         import tkinter.messagebox as mb
         if self.rt_cfg is None or self.rt_msg in self.jobs_on: return
-        on = bool(self.rt_on.get()); apps = [p for p, v in self.rt_vars if v.get()]
-        if on and not apps and not mb.askyesno("Root", "Chưa chọn app nào — bật root nhưng mọi app xin root sẽ bị từ chối. Vẫn lưu?", parent=self.win): return
-        lbl = self.rt_msg; self.jobs_on.add(lbl); self.say(lbl, "Đang lưu cấu hình root…", WARN)
+        on = bool(self.rt_on.get()); has_all = "all" in (self.rt_cfg or {})
+        all_on = bool(has_all and on and getattr(self, "rt_all", None) is not None and self.rt_all.get())
+        apps = [] if all_on else [p for p, v in self.rt_vars if v.get()]
+        if on and not all_on and not apps and not mb.askyesno("Root", "Chưa chọn app nào — bật root nhưng mọi app xin root sẽ bị từ chối. Vẫn lưu?", parent=self.win): return
+        lbl = self.rt_msg; self.jobs_on.add(lbl); self.say(lbl, "Đang bật root toàn máy…" if all_on else "Đang lưu cấu hình root…", WARN)
         def job():
             try:
                 if on and (self.rt_cfg or {}).get("su") is False:
                     self.app.ui(lambda: self.say(lbl, "Đang bật root — máy khởi động lại khoảng 1 phút…", WARN))
-                j = self.cp.json("POST", "rootcfg", {"on": on, "apps": list(dict.fromkeys(apps))}, timeout=60)
+                body = {"on": on, "apps": list(dict.fromkeys(apps))}
+                if has_all: body["all"] = all_on
+                j = self.cp.json("POST", "rootcfg", body, timeout=60)
                 msg = self.cp.wait_job(j["job"], lambda m: self.app.ui(lambda: self.say(lbl, m, WARN))) if j.get("job") else (j.get("msg") or "Đã lưu.")
                 self.app.ui(lambda: (self.say(lbl, "✓ " + msg, OK), self.load_root()))
             except Exception as e:
                 m = str(e) or "Có lỗi."; log("root:", m); self.app.ui(lambda: self.say(lbl, "✗ " + missing(m), BAD))
             finally:
                 self.app.ui(lambda: self.jobs_on.discard(lbl))
+        threading.Thread(target=job, daemon=True).start()
+
+    def root_all(self):
+        """05/12 · 🔓 Root toàn máy (1 chạm): bật root cho mọi app trên máy thật (POST rootcfg {on:true, all:true, apps:[]})."""
+        if self.rt_cfg is None or "all" not in self.rt_cfg or self.rt_msg in self.jobs_on: return
+        lbl = self.rt_msg; self.jobs_on.add(lbl)
+        if getattr(self, "rt_all_btn", None) is not None: self.rt_all_btn.config(state="disabled")
+        if getattr(self, "rt_tx", None) is not None: self.rt_tx.config(state="disabled")
+        self.say(lbl, "Đang bật root toàn máy…", WARN)
+        def job():
+            try:
+                j = self.cp.json("POST", "rootcfg", {"on": True, "all": True, "apps": []}, timeout=60)
+                msg = self.cp.wait_job(j["job"], lambda m: self.app.ui(lambda: self.say(lbl, m, WARN))) if j.get("job") else (j.get("msg") or "")
+                done = msg if (msg and msg.startswith("✅")) else "✅ Đã bật root toàn máy — mọi app xin root được tự đồng ý (kể cả app cài sau)."
+                self.app.ui(lambda: (self.say(lbl, done, OK), self.load_root()))
+            except Exception as e:
+                m = str(e) or "Có lỗi."; log("root-all:", m); self.app.ui(lambda: self.say(lbl, "✗ " + missing(m), BAD))
+            finally:
+                def _fin():
+                    self.jobs_on.discard(lbl)
+                    st = "normal" if self.rt_cfg is not None else "disabled"
+                    if getattr(self, "rt_tx", None) is not None: self.rt_tx.config(state=st)
+                    if getattr(self, "rt_all_btn", None) is not None:
+                        self.rt_all_btn.config(state=st if (self.rt_cfg is not None and "all" in self.rt_cfg) else "disabled")
+                self.app.ui(_fin)
         threading.Thread(target=job, daemon=True).start()
 
     def termux_root(self):
