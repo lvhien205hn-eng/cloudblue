@@ -316,6 +316,9 @@ class FakePhone:
         if c == "pm list packages -3":
             return 0, "\n".join(f"package:{p}" for p in self.user_pkgs)
 
+        if c == "pm list packages -U -3":
+            return 0, "\n".join(f"package:{p} uid:{10100 + i}" for i, p in enumerate(self.user_pkgs))
+
         if c == "pm list packages -d":
             return 0, "\n".join(f"package:{p}" for p in self.disabled_pkgs)
 
@@ -417,6 +420,13 @@ class FakePhone:
                 return 127, "magisk: not found"
             if "DELETE FROM policies" in c:
                 self.magisk_app_uids = []
+                return 0, ""
+            if "INTO policies" in c:
+                m = re.search(r"VALUES\((\d+),", c)
+                if m:
+                    u = int(m.group(1))
+                    if u not in self.magisk_app_uids:
+                        self.magisk_app_uids.append(u)
                 return 0, ""
             if "VALUES('root_access'," in c:
                 m = re.search(r"VALUES\('root_access',(\d+)\)", c)
@@ -1131,6 +1141,30 @@ class TestDevLifecycle(unittest.TestCase):
         dev2.soft_wipe({"user_pkgs": ["vn.cloudblue.launcher"], "model": "SM-G960F"})
         self.assertIn("wm density 450", phone2.cmds)
         self.assertTrue(dev2.verify({"user_pkgs": ["vn.cloudblue.launcher"]})["ok"])
+
+    def test_e_termux_root_revoked_on_soft_wipe(self):
+        # 05/12 · E: khách cài Termux + bật root (realtools.real_rootcfg_set) → hết thuê soft_wipe thu hồi hoàn toàn (policies uid>=10000 + root_access=2)
+        import realtools as rt
+        phone = FakePhone(
+            model="SM-G973F",
+            rooted=True,
+            all_pkgs=rp.parse_pkgs(SAMPLE_PM_LIST_ALL) + ["com.termux"],
+            user_pkgs=["vn.cloudblue.launcher", "com.termux"],
+        )
+        ok_s, _ = rt.real_rootcfg_set(lambda cmd, timeout=20: phone.sh(cmd, timeout)[1], True, ["com.termux"])
+        self.assertTrue(ok_s)
+        self.assertEqual(phone.magisk_root_access, 3)
+        self.assertEqual(phone.magisk_app_uids, [10101])
+
+        dev = rp.Dev(phone.sh, model="SM-G973F", log=lambda *a: None)
+        rep = dev.soft_wipe({"user_pkgs": ["vn.cloudblue.launcher"], "model": "SM-G973F"})
+        self.assertIn("com.termux", rep["removed"])
+        self.assertEqual(phone.magisk_app_uids, [])
+        self.assertEqual(phone.magisk_root_access, 2)
+        self.assertEqual(phone.magisk_auto_response, 1)
+        self.assertTrue(any("DELETE FROM policies WHERE uid >= 10000" in c for c in phone.cmds))
+        self.assertTrue(any("VALUES('root_access',2)" in c for c in phone.cmds))
+        self.assertTrue(dev.verify({"user_pkgs": ["vn.cloudblue.launcher"]})["ok"])
 
 
 class TestGuard(unittest.TestCase):

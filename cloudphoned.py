@@ -2917,7 +2917,7 @@ def real_prepare(sr):
 
 def real_wipe(sr):
     """Dọn máy sau khi khách trả: gỡ mọi app khách cài (pm list packages -3, trừ REAL_KEEP) · xoá ảnh / video / file tải về · xoá dữ liệu
-       trình duyệt. Máy chưa root thì adb không khôi phục cài đặt gốc được → admin tự làm nếu cần (web để máy ở 🧹 Cần reset). Trả số app đã gỡ."""
+       trình duyệt · thu hồi quyền root của mọi app (Magisk: xoá policies uid >= 10000 + root_access=2). Trả số app đã gỡ."""
     _, out, _ = real_adb(sr, "shell", "pm list packages -3", timeout=30)
     gone = 0
     for ln in out.splitlines():
@@ -2928,6 +2928,19 @@ def real_wipe(sr):
     real_adb(sr, "shell", "rm -rf " + " ".join(f"/sdcard/{d}/*" for d in REAL_DIRS), timeout=120)
     for pk in ("com.android.chrome", "com.sec.android.app.sbrowser"):
         real_adb(sr, "shell", f"pm clear {pk}", timeout=30)
+    _, o_id, _ = real_adb(sr, "shell", "su -c id", timeout=15)
+    if "uid=0" in o_id:                                       # 05/12 · E: hết lượt thuê thu hồi root app cả khi REAL_AUTO=0
+        try:
+            import realtools as _rt
+            cmds = _rt.build_rootcfg_cmds(False, [])
+        except Exception:
+            cmds = [
+                'su -c "magisk --sqlite \\"DELETE FROM policies WHERE uid >= 10000\\""',
+                'su -c "magisk --sqlite \\"REPLACE INTO settings (key,value) VALUES(\'root_access\',2)\\""',
+                'su -c "magisk --sqlite \\"REPLACE INTO settings (key,value) VALUES(\'su_auto_response\',1)\\""',
+            ]
+        for c in cmds:
+            real_adb(sr, "shell", c, timeout=15)
     return gone
 
 def real_create(row):

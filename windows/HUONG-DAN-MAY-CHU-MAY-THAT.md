@@ -179,3 +179,37 @@ Gỡ tay ngay (khi máy chủ chưa cập nhật bản mới), chạy trên máy
 C:\blue\platform-tools\adb.exe -s <SERIAL> shell "su -c 'kill $(cat /data/adb/cbguard.pid) $(cat /data/adb/cbguard.wpid); rm -f /data/adb/service.d/cbguard.sh /data/adb/cbguard.pid /data/adb/cbguard.wpid /data/adb/cbguard.fifo; pm set-user-restriction no_factory_reset 0'"
 ```
 Gỡ tay thì CPU/GPU vẫn giữ mức cũ cho tới lần khởi động lại sau. Gỡ bằng ⛔ Tắt thì máy chủ trả xung về gốc ngay.
+
+---
+
+## 8. Root cho Termux
+
+### 8.1 Nút 1 chạm "⌨️ Root cho Termux (1 chạm)"
+Trong bảng điều khiển Cloud Phone (trên web `play.html` và ứng dụng Android) › **🔓 Root**, nút **⌨️ Root cho Termux (1 chạm)** tự động làm trọn gói:
+1. Nếu máy chưa có `com.termux`, tự tải và cài **Termux** chính chủ từ GitHub qua Kho app (`POST /store {"id":"termux"}`).
+2. Giữ nguyên danh sách app đã cấp root trước đó, thêm `com.termux` cùng các gói mở rộng đã cài trên máy (`com.termux.api`, `com.termux.boot`, `com.termux.widget`).
+3. Bật root và cấp quyền `su` (`POST /rootcfg {"on":true,"apps":[...]}`), rồi báo **✅ Termux đã có root — mở Termux gõ: su**.
+
+Lối tắt: menu **Công cụ › ⌨️ Root Termux** (cả màn 1 máy lẫn màn Nhiều máy) mở hộp 🔓 Root rồi tự chạy nút trên.
+- Máy thật (Magisk) bật SELinux Enforcing là bình thường. Hộp Root **không** hiện cảnh báo SELinux cho máy Magisk.
+- Đã thử thật trên S10 (05/12):
+  - Trước khi bật: Termux gọi `su` bị từ chối.
+  - Sau khi bật: Termux gọi `su` được `uid=0(root)`.
+  - App khác chưa được chọn vẫn bị từ chối.
+
+### 8.2 Công tắc quản trị trên web
+Trên **máy thật**, quyền bật **🔓 Root** cho app mặc định **TẮT** đối với khách (trả HTTP 403). Chủ shop bật/tắt tập trung không cần sửa tệp cấu hình trên từng máy chủ:
+- Vào **Admin › 📱 Máy thật** › bật công tắc **🔓 Cho khách bật root app (Termux…) trên máy thật** → xác nhận cảnh báo → bấm **Lưu**.
+- Giá trị lưu vào `settings.real_root_apps` (`"true"` / `"false"`). `cpapi` đọc và nhớ bộ đệm **60 giây** (lỗi mạng giữ nguyên giá trị cũ; mặc định tắt). Khoá `REAL_ROOT_APPS=1` trong `cloudphone.conf` vẫn hoạt động (nếu bật một trong hai là cho phép).
+- **Admin luôn dùng được 🔓 Root** bất kể công tắc đang bật hay tắt.
+
+### 8.3 Rủi ro bảo mật
+- Khi khách có quyền root trong Termux (hoặc app khác), khách có thể chạy lệnh `su` để **tắt chống phá (`cbguard`)**, **ép xung CPU/GPU**, **tắt nguồn**, chỉnh hệ thống hoặc làm hỏng phần mềm máy thật.
+- Chỉ nên bật cho khách đáng tin cậy. Để giảm rủi ro, máy chủ vẫn tự kiểm tra và cài lại `cbguard` mỗi **10 phút / lần** (kể cả máy đang thuê).
+
+### 8.4 Tự thu hồi root khi hết lượt thuê
+- Ngay khi đơn thuê kết thúc (hết hạn quá thời gian gia hạn hoặc bị huỷ), máy chủ chạy quy trình dọn máy (`cloudphoned.real_do_wipe` → `realphone.soft_wipe` + `prep`, và cả nhánh dự phòng `real_wipe` khi `REAL_AUTO=0`):
+  - Gỡ Termux và mọi app khách đã cài.
+  - Xoá toàn bộ quyền root của app trong Magisk (`DELETE FROM policies WHERE uid >= 10000`).
+  - Khoá Magisk về lại chế độ chỉ ADB (`root_access=2`, `su_auto_response=1`).
+  - Tự kiểm tra (`verify`): nếu còn sót quyền root app hoặc sai `root_access`, máy sẽ không tự chuyển sang ✅ Sẵn sàng mà giữ ở trạng thái bảo trì và báo admin.

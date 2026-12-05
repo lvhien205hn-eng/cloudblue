@@ -59,8 +59,13 @@ DEVICES = {DEV: {"serial": "R58M12ABCDE", "node": "win-a"}, DEV_FAR: {"serial": 
 GETS = []
 
 
+SETTINGS_DATA = {}
+
+
 def fake_sb_get(path, token=None):
     GETS.append(path)
+    if path.startswith("/rest/v1/settings?id=eq.1"):
+        return [{"data": dict(SETTINGS_DATA)}]
     if path.startswith("/rest/v1/cloud_phones?id=eq."):
         pid = path.split("id=eq.", 1)[1].split("&", 1)[0]
         p = PHONES.get(pid)
@@ -235,11 +240,44 @@ for act, method, body, tok in (
         wait_job(j["job"], tok=tok)
 ck("05/12 · mọi act ở B1 trên máy thật KHÔNG còn 400 real:true", not opened_bad, opened_bad)
 
-# rootcfg với khách thường → 403
+# rootcfg với khách thường → 403 (khi settings.real_root_apps tắt — không chạy adb)
+SETTINGS_DATA.clear()
+cp._real_root_cache["t"] = 0.0; cp._real_root_cache["v"] = False
+RUNS.clear(); c, j = call(REAL + "/rootcfg", tok="t-owner", method="GET")
+ck("rootcfg GET máy thật với khách thường (tắt) → 403 + không chạy adb",
+   c == 403 and "chủ shop chưa mở quyền root" in j.get("error", "").lower() and not adb_calls(), (c, j, RUNS))
+RUNS.clear(); c, j = call(REAL + "/rootcfg", tok="t-owner", method="POST", body={"on": True, "apps": ["com.roblox.client"]})
+ck("rootcfg POST máy thật với khách thường (tắt) → 403 + không chạy adb",
+   c == 403 and not adb_calls(), (c, j, RUNS))
+
+# 05/12 · E: bật settings.real_root_apps="true" → khách được dùng rootcfg + cache 60s + lỗi mạng giữ giá trị cũ + admin luôn được
+SETTINGS_DATA["real_root_apps"] = "true"
+cp._real_root_cache["t"] = 0.0; cp._real_root_cache["v"] = False
+s_before = len([g for g in GETS if "settings?id=eq.1" in g])
 c, j = call(REAL + "/rootcfg", tok="t-owner", method="GET")
-ck("rootcfg GET máy thật với khách thường → 403 bảo mật", c == 403 and "bảo mật" in j.get("error", "").lower(), (c, j))
-c, j = call(REAL + "/rootcfg", tok="t-owner", method="POST", body={"on": True, "apps": ["com.roblox.client"]})
-ck("rootcfg POST máy thật với khách thường → 403 bảo mật", c == 403, (c, j))
+ck("05/12 · E: real_root_apps='true' → khách GET rootcfg máy thật được 200", c == 200 and j.get("su") == "magisk", (c, j))
+RUNS.clear(); c, j = call(REAL + "/rootcfg", tok="t-owner", method="POST", body={"on": True, "apps": ["com.roblox.client"]})
+jr = wait_job(j.get("job", ""), tok="t-owner") if c == 200 else {}
+s_after = len([g for g in GETS if "settings?id=eq.1" in g])
+ck("05/12 · E: real_root_apps='true' → khách POST rootcfg máy thật 200 + job done + cache 60s (gọi 2 lần chỉ đọc 1 lần)",
+   c == 200 and jr.get("state") == "done" and (s_after - s_before) == 1, (c, j, jr, s_after - s_before))
+# lỗi mạng khi hết hạn cache → giữ giá trị cũ (True)
+cp._real_root_cache["t"] = 0.0
+_sb_orig = cp.sb_get
+def _sb_fail_settings(path, token=None):
+    if "settings?id=eq.1" in path: raise OSError("mất mạng settings")
+    return _sb_orig(path, token)
+cp.sb_get = _sb_fail_settings
+c, j = call(REAL + "/rootcfg", tok="t-owner", method="GET")
+cp.sb_get = _sb_orig
+ck("05/12 · E: sb_get settings lỗi mạng → giữ giá trị cũ (True → vẫn 200)", c == 200 and cp._real_root_cache["v"] is True, (c, j, cp._real_root_cache))
+# tắt lại settings → khách về 403, admin vẫn luôn được 200
+SETTINGS_DATA["real_root_apps"] = "false"
+cp._real_root_cache["t"] = 0.0
+RUNS.clear(); c, j = call(REAL + "/rootcfg", tok="t-owner", method="GET")
+ck("05/12 · E: tắt real_root_apps='false' → khách quay lại 403 (không chạy adb)", c == 403 and not adb_calls(), (c, j))
+c, j = call(REAL + "/rootcfg", tok="t-admin", method="GET")
+ck("05/12 · E: admin luôn được dùng rootcfg dù settings tắt", c == 200 and j.get("su") == "magisk", (c, j))
 
 # rootcfg với admin → 200 GET cùng định dạng + POST bật / tắt Magisk
 c, j = call(REAL + "/rootcfg", tok="t-admin", method="GET")
@@ -289,6 +327,17 @@ c, j = call(REAL + "/store", tok="t-owner", method="POST", body={"name": "bundle
 jr = wait_job(j.get("job", "")) if c == 200 else {}
 ck("store máy thật (.apks nhiều tệp) dùng adb -s SERIAL install-multiple, KHÔNG docker cp/rm",
    jr.get("state") == "done" and any("install-multiple" in r and "R58M12ABCDE" in r for r in RUNS) and no_docker_stage(RUNS), (jr, RUNS))
+# 05/12 · E: store {id:"termux"} trên máy thật chạy qua realtools.install_pkg_direct (adb install -r -g, không docker cp)
+kd = cp.kho_dir()
+tfp = os.path.join(kd, "termux-0.118.1-arm64-v8a.apk")
+open(tfp, "wb").write(b"PK\x03\x04termux")
+json.dump({"file": "termux-0.118.1-arm64-v8a.apk", "ver": "v0.118.1", "abi": "arm64-v8a", "checked": _t.time()},
+          open(os.path.join(kd, "termux.json"), "w", encoding="utf-8"))
+RUNS.clear()
+c, j = call(REAL + "/store", tok="t-owner", method="POST", body={"id": "termux"})
+jr = wait_job(j.get("job", "")) if c == 200 else {}
+ck("05/12 · E: store máy thật {id:'termux'} cài thẳng bằng adb -s SERIAL install -r -g, KHÔNG docker cp/rm",
+   c == 200 and jr.get("state") == "done" and any("install" in r and "R58M12ABCDE" in r and "termux-0.118.1-arm64-v8a.apk" in r[-1] for r in RUNS) and no_docker_stage(RUNS), (c, j, jr, RUNS))
 
 # clone bị Samsung chặn → báo lỗi rõ, không gọi docker exec cont
 RUNS.clear()

@@ -2018,7 +2018,7 @@ public class ControlActivity extends Activity {
             {"com.termux", "Termux"}, {"com.roblox.client", "Roblox"}, {"com.android.chrome", "Chrome"}, {"org.mozilla.firefox", "Firefox"},
             {"com.facebook.katana", "Facebook"}, {"com.zing.zalo", "Zalo"}, {"org.telegram.messenger", "Telegram"}, {"com.discord", "Discord"},
             {"com.google.android.youtube", "YouTube"}, {"com.whatsapp", "WhatsApp"}, {"com.ss.android.ugc.trill", "TikTok"},
-            {"bin.mt.plus", "MT Manager"}, {"com.termux.api", "Termux:API"}, {"com.termux.boot", "Termux:Boot"}};
+            {"bin.mt.plus", "MT Manager"}, {"com.termux.api", "Termux:API"}, {"com.termux.boot", "Termux:Boot"}, {"com.termux.widget", "Termux:Widget"}};
     private static String appName(String pkg) {
         for (String[] a : APP_NAMES) if (a[0].equals(pkg)) return a[1];
         String last = pkg.substring(pkg.lastIndexOf('.') + 1);
@@ -2063,7 +2063,13 @@ public class ControlActivity extends Activity {
         sw.addView(main, Ui.wrap());
         sw.setOnClickListener(v -> main.toggle());
         c.addView(sw, Ui.fill());
-        if ("Enforcing".equals(j.optString("selinux")))
+        Button termux = Ui.button(this, Ui.L("⌨️ Root cho Termux (1 chạm)", "⌨️ Root for Termux (1 tap)"), Ui.PRIMARY);
+        c.addView(termux, Ui.fill());
+        c.addView(Ui.text(this, Ui.L(
+                "Tự cài Termux nếu máy chưa có → bật root → cho Termux (và Termux:API / Boot / Widget nếu đã cài) dùng lệnh su.",
+                "Auto-installs Termux if missing → turns root on → allows Termux (and Termux:API / Boot / Widget if installed) to use su."),
+                12, Ui.MUTED, false), Ui.fill());
+        if ("Enforcing".equals(j.optString("selinux")) && !"magisk".equals(j.optString("su")))   // máy thật (Magisk): Enforcing là bình thường
             c.addView(Ui.text(this, Ui.L("⚠ Máy đang bật SELinux Enforcing — root theo app có thể chưa dùng được. Báo hỗ trợ nếu app vẫn báo không có su.",
                     "⚠ SELinux is Enforcing on this phone — per-app root may not work yet."), 12.5f, Ui.WAIT, false), Ui.fill());
 
@@ -2118,6 +2124,10 @@ public class ControlActivity extends Activity {
         c.addView(acts, Ui.fill());
         Dialog d = Ui.sheet(this, "🔓 Root", c);
         close.setOnClickListener(v -> d.dismiss());
+        termux.setOnClickListener(v -> {
+            d.dismiss();
+            termuxRoot(j);
+        });
         save.setOnClickListener(v -> {
             final boolean on = main.isChecked();
             final JSONArray sel = new JSONArray();
@@ -2138,6 +2148,49 @@ public class ControlActivity extends Activity {
             else go.run();
         });
         d.show();
+    }
+
+    private void termuxRoot(JSONObject cfg) {
+        Dialog[] pd = progress(Ui.L("Đang chuẩn bị Root cho Termux…", "Setting up root for Termux…"));
+        final String base = api, pid = id;
+        Api.bg(() -> {
+            JSONObject cur = cfg;
+            java.util.LinkedHashSet<String> have = new java.util.LinkedHashSet<>();
+            JSONArray ja0 = cur.optJSONArray("apps");
+            if (ja0 != null) for (int i = 0; i < ja0.length(); i++) have.add(ja0.optString(i));
+            JSONArray ji0 = cur.optJSONArray("installed");
+            if (ji0 != null) for (int i = 0; i < ji0.length(); i++) have.add(ji0.optString(i));
+            if (!have.contains("com.termux")) {
+                Api.ui(() -> setProgress(pd, Ui.L("Đang cài Termux…", "Installing Termux…")));
+                JSONObject sr = Api.cpAt(base, "POST", pid + "/store", new JSONObject().put("id", "termux"));
+                String sjob = sr.optString("job");
+                if (sjob.isEmpty()) throw new Exception(Ui.L("Không tạo được việc cài Termux.", "Could not start Termux install."));
+                waitJob(base, sjob, pd);
+                Api.ui(() -> setProgress(pd, Ui.L("Đang đọc lại danh sách app…", "Reloading apps…")));
+                cur = Api.cpAt(base, "GET", pid + "/rootcfg", null);
+            }
+            java.util.LinkedHashSet<String> installed = new java.util.LinkedHashSet<>();
+            JSONArray ji = cur.optJSONArray("installed");
+            if (ji != null) for (int i = 0; i < ji.length(); i++) installed.add(ji.optString(i));
+            java.util.LinkedHashSet<String> apps = new java.util.LinkedHashSet<>();
+            JSONArray ja = cur.optJSONArray("apps");
+            if (ja != null) for (int i = 0; i < ja.length(); i++) {
+                String p = ja.optString(i);
+                if (!p.isEmpty()) apps.add(p);
+            }
+            apps.add("com.termux");
+            for (String extra : new String[]{"com.termux.api", "com.termux.boot", "com.termux.widget"}) {
+                if (installed.contains(extra)) apps.add(extra);
+            }
+            JSONArray sel = new JSONArray();
+            for (String p : apps) sel.put(p);
+            Api.ui(() -> setProgress(pd, Ui.L("Đang bật root cho Termux…", "Enabling root for Termux…")));
+            JSONObject rr = Api.cpAt(base, "POST", pid + "/rootcfg", new JSONObject().put("on", true).put("apps", sel));
+            String rjob = rr.optString("job");
+            if (rjob.isEmpty()) throw new Exception(Ui.L("Không tạo được việc bật root.", "Could not start root job."));
+            waitJob(base, rjob, pd);
+            return Ui.L("✅ Termux đã có root — mở Termux gõ: su", "✅ Termux has root — open Termux and run: su");
+        }, msg -> { pd[0].dismiss(); Ui.toast(this, msg); }, m -> { pd[0].dismiss(); Ui.toast(this, m); });
     }
 
     // ---------------- 🌐 PROXY RIÊNG CỦA MÁY (22/11 · cpapi <máy>/proxy → phonectl proxy → cbproxy trong máy) ----------------

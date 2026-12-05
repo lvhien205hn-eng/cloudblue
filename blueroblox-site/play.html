@@ -344,7 +344,7 @@ html.ios body.rot .sheet .in::before{display:none}
 @media (prefers-reduced-motion:reduce){html.ios .sheet,html.ios .sheet .in{animation:none}html.ios .grid button{transition:none}}
 /* web-2.0: chế độ máy PC thật — ẩn các nút chỉ dành cho điện thoại Android */
 body.pcm #menu [data-a="rotate"], body.pcm #menu [data-a="notif"], body.pcm #menu [data-a="power"], body.pcm #menu [data-a="apkfile"], body.pcm #menu [data-a="apklink"],
-body.pcm #menu [data-a="store"], body.pcm #menu [data-a="root"], body.pcm #menu [data-a="proxy"], body.pcm #menu [data-a="reboot"], body.pcm #m-land-row, body.pcm #m-land-flip{display:none!important}
+body.pcm #menu [data-a="store"], body.pcm #menu [data-a="root"], body.pcm #menu [data-a="termux"], body.pcm #menu [data-a="proxy"], body.pcm #menu [data-a="reboot"], body.pcm #m-land-row, body.pcm #m-land-flip{display:none!important}
 /* 05/12 · 📱 máy THẬT (BlueReal): mở đủ công cụ cloud phone (kho app, xoay, DPI, tab cửa sổ nhỏ, Root, Proxy, khởi động lại); chỉ ẩn chế độ hình (GPU thật) */
 body.realm #menu [data-a="gfx"], body.realm [data-a="gfx"]{display:none!important}
 body.pcm #win-sec, body.pcm #win-d, body.pcm #win-grid, body.pcm .bar [data-a="winmini"]{display:none!important}
@@ -662,6 +662,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
       <button type="button" data-a="apklink"><i data-ic="apklink"></i>Cài APK từ link</button>
       <button type="button" data-a="store"><i data-ic="store"></i>Kho app</button>
       <button type="button" data-a="root"><i data-ic="root"></i>Root</button>
+      <button type="button" data-a="termux"><i data-ic="termux"></i>Root Termux</button>
       <button type="button" data-a="proxy"><i data-ic="proxy"></i>Proxy</button>
       <button type="button" data-a="reboot"><i data-ic="reboot"></i>Khởi động lại</button>
       <button type="button" data-a="multi" data-noi18n><i data-ic="multi"></i><span id="m-multi-t">Nhiều máy</span></button>
@@ -760,6 +761,10 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
   <div class="in" role="dialog" aria-modal="true" aria-labelledby="r-t">
     <div class="hd"><div><b id="r-t">🔓 Root</b><br><small>Chỉ app được bật mới dùng được lệnh su</small></div><button class="lnk" type="button" data-a="rclose">Đóng</button></div>
     <label class="rsw" for="r-on"><span><b>Bật root cho máy này</b><small id="r-st">Đang đọc…</small></span><input type="checkbox" class="tg" id="r-on" role="switch" disabled></label>
+    <div style="margin-top:10px">
+      <button class="btn" type="button" data-a="rtermux" id="r-termux" style="width:100%" disabled>⌨️ Root cho Termux (1 chạm)</button>
+      <p class="rnote" style="margin-top:6px">Tự cài Termux nếu máy chưa có → bật root → cho Termux (và Termux:API / Boot / Widget nếu đã cài) dùng lệnh su.</p>
+    </div>
     <p class="rnote warn" id="r-warn" hidden></p>
     <div id="r-body">
       <div class="sec" id="r-ask-h" hidden>Vừa xin root (chưa được bật)</div>
@@ -869,6 +874,7 @@ const ICO = {
   apklink: ["#30b0c7", '<path d="M10.5 13.5a3.8 3.8 0 0 0 5.4 0l2.7-2.7a3.8 3.8 0 0 0-5.4-5.4l-.9.9"/><path d="M13.5 10.5a3.8 3.8 0 0 0-5.4 0l-2.7 2.7a3.8 3.8 0 0 0 5.4 5.4l.9-.9"/>'],
   store: ["#bf5af2", '<path d="M5 8.5h14l-1.2 11.5H6.2z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/>'],
   root: ["#ff9f0a", '<rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8.5 11V7.5a3.5 3.5 0 0 1 6.6-1.6"/>'],
+  termux: ["#30d158", '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7.5 10l3 2.5-3 2.5M12.5 15.5h4"/>'],
   proxy: ["#64d2ff", '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.3 3.5 5.1 3.5 8.5s-1.2 6.2-3.5 8.5c-2.3-2.3-3.5-5.1-3.5-8.5s1.2-6.2 3.5-8.5z"/>'],
   reboot: ["#ff453a", '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5V9H9"/>'],
   macro: ["#ff9f0a", '<path d="M13 3L5.5 13.5h5.5L10 21l8.5-10.5H13z"/>'],
@@ -1391,6 +1397,7 @@ function parkAdopt(id) {                              // 04/12d: nhận lại k�
     layout();
   }
   if (P.wantRoot) { P.wantRoot = false; openRoot(); }
+  if (P.wantTermux) { P.wantTermux = false; openTermuxRoot(); }
   if (P.wantProxy) { P.wantProxy = false; openProxy(); }
   if (P.wantStore) { P.wantStore = false; openStore(); }
   if (P.wantApkFile) { P.wantApkFile = false; setTimeout(() => { try { $("apkf").click(); } catch {} }, 180); }
@@ -1626,6 +1633,7 @@ async function connect() {
     ep.status = "active";
   }
   if (P.wantRoot && ep.status === "active") { P.wantRoot = false; openRoot(); }
+  if (P.wantTermux && ep.status === "active") { P.wantTermux = false; openTermuxRoot(); }
   if (P.wantProxy && ep.status === "active" && P.kind !== "pc") { P.wantProxy = false; openProxy(); }
   if (P.wantStore && ep.status === "active" && P.kind !== "pc") { P.wantStore = false; openStore(); }
   if (P.wantApkFile && ep.status === "active" && P.kind !== "pc") { P.wantApkFile = false; setTimeout(() => { try { $("apkf").click(); } catch {} }, 180); }
@@ -2604,6 +2612,8 @@ document.addEventListener("click", e => {
       return winDo("wide");
     case "winnarrow": return winDo("narrow");
     case "root": return openRoot();
+    case "rtermux": return termuxRoot();
+    case "termux": return openTermuxRoot();
     case "store": return openStore();
     case "sclose": $("storedlg").hidden = true; return;
     case "rclose": $("rootdlg").hidden = true; return;
@@ -2844,13 +2854,14 @@ function rootPaint() {
     : on && j.su === false ? "Máy chưa bật root gốc — bấm Lưu: máy tự khởi động lại khoảng 1 phút để bật root, rồi mới cài cho app đã chọn."
     : on ? (j.running ? "Đang bật · " + allow.size + " app được dùng su" : "Đã bật nhưng chưa chạy — bấm Lưu để chạy lại.")
          : "Đang tắt — không app nào dùng được lệnh su.";
-  const w = $("r-warn"); w.hidden = j.selinux !== "Enforcing";
+  const w = $("r-warn"); w.hidden = j.selinux !== "Enforcing" || j.su === "magisk";      // máy thật (Magisk): Enforcing là bình thường, root theo app vẫn chạy
   w.textContent = "⚠ Máy này đang bật SELinux Enforcing — root theo app có thể chưa dùng được. Báo hỗ trợ nếu app vẫn báo không có su.";
   $("r-body").classList.toggle("off", !on);
 }
 function rootFill(j) {
   R.cfg = j; const allow = new Set(j.apps || []);
-  $("r-on").checked = !!j.on; $("r-on").disabled = false; $("r-save").disabled = false;
+  $("r-on").checked = !!j.on; $("r-on").disabled = false; $("r-save").disabled = R.busy;
+  if ($("r-termux")) $("r-termux").disabled = R.busy;
   const asked = (j.asked || []).filter(a => !allow.has(a.pkg));
   const ak = $("r-ask"); ak.innerHTML = ""; $("r-ask-h").hidden = !asked.length;
   for (const a of asked) ak.appendChild(rootRow(a.pkg, false, a));
@@ -2873,7 +2884,9 @@ async function realCheck(id) {
   document.body.classList.toggle("realm", !!P.real);
 }
 async function openRoot() {
+  R.cfg = null;
   $("rootdlg").hidden = false; $("r-on").disabled = true; $("r-save").disabled = true;
+  if ($("r-termux")) $("r-termux").disabled = true;
   $("r-st").textContent = "Đang đọc…"; $("r-warn").hidden = true;
   $("r-ask").innerHTML = ""; $("r-ask-h").hidden = true; $("r-apps").innerHTML = '<div class="rempty">Đang tải danh sách app…</div>';
   try { rootFill(await api(P.id + "/rootcfg", { method: "GET" })); }
@@ -2884,19 +2897,63 @@ async function openRoot() {
     $("r-apps").innerHTML = "";
   }
 }
+/* 05/12 · menu Công cụ › ⌨️ Root Termux (máy ảo + máy thật): mở hộp 🔓 Root rồi tự chạy "Root cho Termux" 1 chạm.
+   Máy thật khi chủ shop chưa mở root cho khách → hộp Root hiện lời báo 403, không làm gì thêm. */
+function openTermuxRoot() { return openRoot().then(() => { if (R.cfg && !R.busy) return termuxRoot(); }); }
+async function termuxRoot() {
+  if (R.busy || !R.cfg) return;
+  R.busy = true;
+  const bt = $("r-termux"), oldTxt = bt ? bt.textContent : "";
+  if (bt) { bt.disabled = true; bt.textContent = "Đang làm…"; }
+  $("r-save").disabled = true;
+  let needReload = false;
+  try {
+    const have = new Set([...(R.cfg.installed || []), ...(R.cfg.apps || [])]);
+    if (!have.has("com.termux")) {
+      const sj = await api(P.id + "/store", { json: { id: "termux" } });
+      toast("Đang cài Termux…");
+      const sr = await watchJob(sj.job, "Cài Termux");
+      if (!sr || sr.state !== "done") {
+        if (!sr) toast("Cài Termux chưa xong — thử lại sau.");
+        return;
+      }
+      rootFill(await api(P.id + "/rootcfg", { method: "GET" }));
+    }
+    const inst = R.cfg.installed || [];
+    const apps = [...new Set([...(R.cfg.apps || []), "com.termux", ...["com.termux.api", "com.termux.boot", "com.termux.widget"].filter(p => inst.includes(p))])];
+    const rj = await api(P.id + "/rootcfg", { json: { on: true, apps } });
+    const rr = await watchJob(rj.job, "Root cho Termux");
+    if (rr && rr.state === "done") {
+      toast("✅ Termux đã có root — mở Termux gõ: su", null, 8000);
+      needReload = true;
+    } else if (!rr) {
+      toast("Root cho Termux chưa xong — thử lại sau.");
+    } else if (!$("rootdlg").hidden) {
+      needReload = true;
+    }
+  } catch (e) {
+    if (e.status === 403) $("r-st").textContent = e.message;
+    else toast("Không bật được root cho Termux: " + e.message);
+  } finally {
+    R.busy = false;
+    if (bt) { bt.textContent = oldTxt || "⌨️ Root cho Termux (1 chạm)"; bt.disabled = !R.cfg; }
+    $("r-save").disabled = !R.cfg;
+  }
+  if (needReload && !$("rootdlg").hidden) openRoot();
+}
 async function saveRoot() {
   if (R.busy || !R.cfg) return;
   const on = $("r-on").checked;
   const apps = [...document.querySelectorAll("#rootdlg input.tg[data-pkg]")].filter(c => c.checked).map(c => c.dataset.pkg);
   if (on && !apps.length && !confirm(L("Chưa chọn app nào — bật root nhưng mọi app xin root sẽ bị từ chối. Vẫn lưu?", "No app selected — root will be on but every app asking for root will be denied. Save anyway?"))) return;
-  R.busy = true; $("r-save").disabled = true; $("r-save").textContent = "Đang lưu…";
+  R.busy = true; $("r-save").disabled = true; if ($("r-termux")) $("r-termux").disabled = true; $("r-save").textContent = "Đang lưu…";
   try {
     const j = await api(P.id + "/rootcfg", { json: { on, apps: [...new Set(apps)] } });
     const r = await watchJob(j.job, "Root");
     if (r && r.state === "done") { $("rootdlg").hidden = true; }
     else if (!$("rootdlg").hidden) openRoot();
   } catch (e) { toast("Không lưu được: " + e.message); }
-  finally { R.busy = false; $("r-save").disabled = false; $("r-save").textContent = "Lưu"; }
+  finally { R.busy = false; $("r-save").disabled = !R.cfg; if ($("r-termux")) $("r-termux").disabled = !R.cfg; $("r-save").textContent = "Lưu"; }
 }
 $("r-on").addEventListener("change", rootPaint);
 
@@ -3308,6 +3365,7 @@ function muMore() {
       addIt(g2, "apklink", L("Cài APK từ link", "APK from URL"), muApkLink);
       addIt(g2, "store", L("Kho app", "App store"), () => muOpenWith("wantStore"));
       addIt(g2, "root", L("Root", "Root"), () => muOpenWith("wantRoot"));
+      addIt(g2, "termux", L("Root Termux", "Root Termux"), () => muOpenWith("wantTermux"));
       addIt(g2, "proxy", L("Proxy", "Proxy"), () => muOpenWith("wantProxy"));
       addIt(g2, "reboot", L("Khởi động lại", "Reboot"), () => {
         if (confirm(L("Khởi động lại máy đang chọn" + (all ? " (tất cả máy đang đồng bộ)" : "") + "?", "Reboot selected machine(s)?")))

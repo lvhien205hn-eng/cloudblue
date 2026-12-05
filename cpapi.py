@@ -260,6 +260,35 @@ except Exception as _rte:
     print("⚠ máy thật: thiếu windows/realtools.py:", _rte)
 
 REAL_ROOT_APPS = str(CFG.get("REAL_ROOT_APPS", "0")).strip().lower() in ("1", "true", "yes", "on")   # 05/12: mở rootcfg cho khách (mặc định tắt — chỉ admin)
+_real_root_cache = {"t": 0.0, "v": False}
+_real_root_lock = threading.Lock()
+REAL_ROOT_CACHE_S = 60
+
+
+def real_root_apps_on():
+    """05/12 · Khách có được bật 🔓 Root cho app (Termux…) trên máy thật không.
+    True nếu REAL_ROOT_APPS=1 (cloudphone.conf) HOẶC settings.real_root_apps bật trên web (cache 60 giây, lỗi mạng giữ giá trị cũ)."""
+    if REAL_ROOT_APPS:
+        return True
+    with _real_root_lock:
+        now = time.time()
+        if now - _real_root_cache["t"] < REAL_ROOT_CACHE_S:
+            return _real_root_cache["v"]
+        try:
+            rows = sb_get("/rest/v1/settings?id=eq.1&select=data") or []
+            data = (rows[0].get("data") if rows and isinstance(rows[0], dict) else None) or {}
+            raw = data.get("real_root_apps") if isinstance(data, dict) else None
+            if isinstance(raw, bool):
+                val = raw
+            elif isinstance(raw, int):
+                val = raw == 1
+            else:
+                val = str(raw or "").strip().lower() in ("true", "1", "on")
+            _real_root_cache["v"] = val
+            _real_root_cache["t"] = time.time()
+        except Exception:
+            _real_root_cache["t"] = time.time()
+        return _real_root_cache["v"]
 REAL_BUSY_F = os.path.join(HOME, "logs", "real-busy.json")
 REAL_FPS_F = os.path.join(HOME, "logs", "real-fps.json")
 REAL_PROXY_F = os.path.join(HOME, "logs", "real-proxy.json")
@@ -3861,9 +3890,9 @@ class H(BaseHTTPRequestHandler):
             return self.send_json(200, {"job": jid})
 
         if act == "rootcfg":                                 # ROOT THEO TỪNG APP (🔓 Root trong bảng Công cụ): công tắc + danh sách app được dùng su
-            if p.get("real_device") and realtools:           # 05/12 · B1: máy thật CHỈ admin (trừ khi REAL_ROOT_APPS=1)
-                if not me["admin"] and not REAL_ROOT_APPS:
-                    return self.send_json(403, {"error": "Vì bảo mật máy thật, chỉ quản trị viên mới được cấp quyền root cho app (máy thật mặc định chỉ cho phép root qua ADB)."})
+            if p.get("real_device") and realtools:           # 05/12 · B1/E: máy thật CHỈ admin (trừ khi REAL_ROOT_APPS=1 hoặc settings.real_root_apps bật)
+                if not me["admin"] and not real_root_apps_on():
+                    return self.send_json(403, {"error": "Máy thật: chủ shop chưa mở quyền root cho khách — liên hệ CloudBlue để được bật."})
                 sh_r = lambda c, t=20: out(shell(port, c, t))
                 if self.command == "GET":
                     return self.send_json(200, realtools.real_rootcfg_get(sh_r, skip_pkgs=(BR_PKG,)))
