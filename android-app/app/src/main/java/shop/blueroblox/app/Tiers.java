@@ -208,7 +208,7 @@ final class Tiers {
                 bl.bottomMargin = Ui.dp(3);
                 pr.addView(b, bl);
             }
-            TextView p = Ui.text(c, Ui.vnd(perDay), 17, Ui.MONEY, true);
+            TextView p = Ui.text(c, (QtyDisc.best("cp") != null ? Ui.L("từ ", "from ") : "") + Ui.vnd(perDay), 17, Ui.MONEY, true);
             p.setGravity(Gravity.END);
             pr.addView(p, Ui.wrap());
             TextView pd = Ui.text(c, Ui.L("/ ngày", "/ day"), 11.5f, Ui.MUTED, false);

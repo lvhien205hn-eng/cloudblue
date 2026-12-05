@@ -1,0 +1,146 @@
+package shop.blueroblox.app;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+/** 05/12 · G · Giảm giá theo số lượng (settings.data.qty_disc · bật khi settings.data.qty_disc_v >= 86).
+ *  Tải từ settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v — nhớ 60 giây.
+ *  Quy tắc: tối đa 5 bậc / khoá · q nguyên 2–1000 · p nguyên 1–90 · sắp q tăng dần · trùng q giữ bậc sau. */
+final class QtyDisc {
+    private QtyDisc() { }
+
+    static final class Tier {
+        final int q, p;
+        Tier(int q, int p) { this.q = q; this.p = p; }
+    }
+
+    static volatile JSONObject cfg = null;
+    static volatile int ver = 0;
+    static volatile long at = 0;
+
+    static boolean on() { return ver >= 86; }
+
+    static String sig() { return ver + "|" + String.valueOf(cfg); }
+
+    /** Tải cấu hình giảm giá (nhớ 60 giây). Gọi ở luồng nền. */
+    static void fetch(boolean force) {
+        if (!force && at > 0 && System.currentTimeMillis() - at < 60_000L) return;
+        try {
+            Object r = Api.get("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v");
+            JSONObject row = r instanceof JSONArray ? ((JSONArray) r).optJSONObject(0) : null;
+            if (row != null) {
+                cfg = row.optJSONObject("q");
+                ver = row.optInt("v", 0);
+            }
+            at = System.currentTimeMillis();
+        } catch (Exception ignored) { }
+    }
+
+    static void load(Runnable done) {
+        Api.bg(() -> { fetch(false); return Boolean.TRUE; }, r -> { if (done != null) done.run(); }, m -> { if (done != null) done.run(); });
+    }
+
+    private static int intVal(Object o) {
+        if (!(o instanceof Number)) return -1;
+        double d = ((Number) o).doubleValue();
+        if (!Double.isFinite(d) || d != Math.floor(d)) return -1;
+        return (int) d;
+    }
+
+    /** Danh sách bậc hợp lệ (đã sắp theo q tăng dần, tối đa 5 bậc). Trả rỗng nếu chưa bật v86. */
+    static List<Tier> tiers(String key) {
+        List<Tier> out = new ArrayList<>();
+        if (!on() || cfg == null || key == null || key.isEmpty()) return out;
+        JSONArray a = cfg.optJSONArray(key);
+        if (a == null) return out;
+        TreeMap<Integer, Integer> map = new TreeMap<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o == null) continue;
+            int q = intVal(o.opt("q")), p = intVal(o.opt("p"));
+            if (q < 2 || q > 1000 || p < 1 || p > 90) continue;
+            map.put(q, p);                                           // trùng q thì giữ bậc sau
+        }
+        for (Map.Entry<Integer, Integer> e : map.entrySet()) {
+            if (out.size() >= 5) break;
+            out.add(new Tier(e.getKey(), e.getValue()));
+        }
+        return out;
+    }
+
+    /** % giảm của đơn (0 nếu chưa bật hoặc không đạt bậc nào). */
+    static int pct(String key, int qty) {
+        if (qty < 2) return 0;
+        int pct = 0;
+        for (Tier t : tiers(key)) if (t.q <= qty) pct = t.p;
+        return pct;
+    }
+
+    /** Bậc giảm cao nhất (dùng cho giá "từ …" và nhãn ưu đãi). */
+    static Tier best(String key) {
+        Tier b = null;
+        for (Tier t : tiers(key)) if (b == null || t.p > b.p || (t.p == b.p && t.q < b.q)) b = t;
+        return b;
+    }
+
+    /** Bậc kế tiếp có % cao hơn bậc đang đạt (để gợi ý "Mua thêm …"). */
+    static Tier next(String key, int qty) {
+        int n = Math.max(1, qty);
+        Tier hit = null;
+        List<Tier> ts = tiers(key);
+        for (Tier t : ts) if (t.q <= n) hit = t;
+        for (Tier t : ts) if (t.q > n && (hit == null || t.p > hit.p)) return t;
+        return null;
+    }
+
+    /** Áp giảm theo số lượng lên tạm tính (làm tròn xuống đồng — khớp máy chủ & web). */
+    static double apply(double sub, String key, int qty) {
+        long s = Math.max(0L, Math.round(sub));
+        int p = pct(key, qty);
+        return p > 0 ? (double) ((s * (100L - p)) / 100L) : (double) s;
+    }
+
+    /** Giá thấp nhất sau bậc giảm cao nhất (cho hiển thị "từ …"). */
+    static double low(double v, String key) {
+        Tier b = best(key);
+        return b != null ? v * (100 - b.p) / 100.0 : v;
+    }
+
+    /** Nhãn ngắn trên thẻ sản phẩm: "🏷️ Mua ≥ 5 giảm 10%" / "🏷️ Mua nhiều giảm đến 12%". */
+    static String badge(String key) {
+        List<Tier> ts = tiers(key);
+        Tier b = best(key);
+        if (b == null) return "";
+        return ts.size() > 1
+                ? Ui.L("🏷️ Mua nhiều giảm đến " + b.p + "%", "🏷️ Bulk save up to " + b.p + "%")
+                : Ui.L("🏷️ Mua ≥ " + b.q + " giảm " + b.p + "%", "🏷️ Buy " + b.q + "+ save " + b.p + "%");
+    }
+
+    /** Gợi ý trong hộp đặt mua: dòng giảm đang đạt + gợi ý bậc kế tiếp. */
+    static String hint(String key, int qty, double sub0) {
+        List<Tier> ts = tiers(key);
+        if (ts.isEmpty()) return "";
+        int n = Math.max(1, qty);
+        Tier hit = null;
+        for (Tier t : ts) if (t.q <= n) hit = t;
+        Tier nxt = next(key, n);
+        StringBuilder sb = new StringBuilder();
+        if (hit != null) {
+            double after = apply(sub0, key, n);
+            long saved = Math.max(0L, Math.round(sub0) - Math.round(after));
+            sb.append("🏷️ ").append(Ui.L("Giảm " + hit.p + "% (mua ≥ " + hit.q + ")", hit.p + "% off (buy " + hit.q + "+)"));
+            if (saved > 0) sb.append(": −").append(Ui.vnd(saved));
+        }
+        if (nxt != null) {
+            if (sb.length() > 0) sb.append("\n");
+            int need = nxt.q - n;
+            sb.append("💡 ").append(Ui.L("Mua thêm " + need + " để được giảm " + nxt.p + "%", "Add " + need + " more to get " + nxt.p + "% off"));
+        }
+        return sb.toString();
+    }
+}
