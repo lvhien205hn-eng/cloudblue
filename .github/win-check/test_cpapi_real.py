@@ -120,6 +120,9 @@ def fake_run(cmd, *a, **k):
     if "ro.product.model" in s: return _R(b"SM-G973F\n")
     if "pm create-user" in s: return _R(b"LIMIT1 Error: couldn't create User.\nDONE0\n")
     if "pm list packages -U -3" in s: return _R(b"package:com.roblox.client uid:10123\npackage:com.zing.zalo uid:10124\n")
+    if "pm list packages -U" in s: return _R(b"package:android uid:1000\npackage:com.android.chrome uid:10050\npackage:com.topjohnwu.magisk uid:10099\npackage:vn.cloudblue.launcher uid:10100\npackage:com.roblox.client uid:10123\npackage:com.zing.zalo uid:10124\n")
+    if "phonectl.py" in s and "rootcfg" in s and "--get" in s:
+        return _R('ROOTCFG {"on":false,"apps":[],"running":true,"selinux":"Permissive","asked":[],"installed":["com.termux"],"online":true,"su":true}\n', 0, "")
     if "pm list packages -3" in s: return _R(b"package:com.roblox.client\npackage:com.zing.zalo\n")
     if "pm list packages" in s: return _R(b"package:com.roblox.client\npackage:com.zing.zalo\n")
     if "exec-out screencap -p" in s: return _R(PNG)
@@ -311,6 +314,36 @@ jr = wait_job(j.get("job", ""), tok="t-admin") if c == 200 else {}
 all_s = "\n".join(" ".join(r) for r in RUNS)
 ck("rootcfg POST tắt (admin) → DELETE policies uid>=10000 + root_access=2",
    jr.get("state") == "done" and "DELETE FROM policies WHERE uid >= 10000" in all_s and "'root_access',2" in all_s, (jr, all_s))
+
+# 05/12 · F: root toàn máy trên máy thật (GET có 'all', POST {on:true, all:true} bật cờ + prefs, POST {on:false} tắt cờ, chặn 403, máy ảo không có 'all')
+SETTINGS_DATA["real_root_apps"] = "true"
+cp._real_root_cache["t"] = 0.0
+c, j = call(REAL + "/rootcfg", tok="t-owner", method="GET")
+ck("05/12 · F: GET rootcfg máy thật có khoá 'all' (mặc định False)", c == 200 and "all" in j and j["all"] is False, (c, j))
+RUNS.clear(); c, j = call(REAL + "/rootcfg", tok="t-owner", method="POST", body={"on": True, "all": True, "apps": []})
+jr = wait_job(j.get("job", ""), tok="t-owner") if c == 200 else {}
+all_s = "\n".join(" ".join(r) for r in RUNS)
+c2, j2 = call(REAL + "/rootcfg", tok="t-owner", method="GET")
+ck("05/12 · F: POST {on:true, all:true} → all_apps=True (su_auto_response=2, prefs XML, uid hệ thống >=10000) + cờ bật + GET all=True",
+   c == 200 and jr.get("state") == "done" and "root toàn máy" in jr.get("msg", "")
+   and "'su_auto_response',2" in all_s and "VALUES(10050,2,0,1,0)" in all_s and "VALUES(10099," not in all_s
+   and "com.topjohnwu.magisk_preferences.xml" in all_s
+   and cp.realtools.real_rootall_get(cp.REAL_ROOTALL_F, "R58M12ABCDE") is True
+   and c2 == 200 and j2.get("all") is True, (c, jr, j2, all_s))
+RUNS.clear(); c, j = call(REAL + "/rootcfg", tok="t-owner", method="POST", body={"on": False, "apps": []})
+jr = wait_job(j.get("job", ""), tok="t-owner") if c == 200 else {}
+c3, j3 = call(REAL + "/rootcfg", tok="t-owner", method="GET")
+ck("05/12 · F: POST {on:false} → tắt cờ root toàn máy + GET all=False",
+   c == 200 and jr.get("state") == "done"
+   and cp.realtools.real_rootall_get(cp.REAL_ROOTALL_F, "R58M12ABCDE") is False
+   and c3 == 200 and j3.get("all") is False, (c, jr, j3))
+SETTINGS_DATA["real_root_apps"] = "false"
+cp._real_root_cache["t"] = 0.0
+RUNS.clear(); c, j = call(REAL + "/rootcfg", tok="t-owner", method="POST", body={"on": True, "all": True, "apps": []})
+ck("05/12 · F: chủ shop chặn (real_root_apps='false') → 403 kể cả {on:true, all:true} (không chạy adb)",
+   c == 403 and not adb_calls(), (c, j, RUNS))
+c_v, j_v = call(CLOUD + "/rootcfg", tok="t-owner", method="GET")
+ck("05/12 · F: máy ảo GET rootcfg KHÔNG có khoá 'all'", c_v == 200 and "all" not in j_v, (c_v, j_v))
 
 # root POST → chỉ kiểm su -c id
 RUNS.clear(); c, j = call(REAL + "/root", tok="t-owner", method="POST", body={})

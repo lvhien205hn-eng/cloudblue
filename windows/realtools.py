@@ -34,7 +34,10 @@ _REPO_RAW_RX = re.compile(
 MAGISK_ROOT_ADB_ONLY = 2       # ROOT_ACCESS_ADB_ONLY
 MAGISK_ROOT_APPS_AND_ADB = 3   # ROOT_ACCESS_APPS_AND_ADB
 MAGISK_SU_AUTO_DENY = 1        # SU_AUTO_DENY
+MAGISK_SU_AUTO_ALLOW = 2       # SU_AUTO_ALLOW
 MAGISK_POLICY_ALLOW = 2        # SuPolicy::Allow
+MAGISK_PREFS = "/data/user_de/0/com.topjohnwu.magisk/shared_prefs/com.topjohnwu.magisk_preferences.xml"
+_ROOTALL_SKIP = {"com.topjohnwu.magisk", "vn.cloudblue.launcher"}
 
 # cbproxy (dựng từ cbproxy/main.go bằng Go 1.24.7)
 CBPX_FILE_X86_64 = ("cbproxy-x86_64", "ec037c9bdd3bce2d432e3de07516e79c")
@@ -216,12 +219,13 @@ def real_root_check(sh):
     return False, "Máy thật chưa có quyền root (su -c id không trả về uid=0). Kiểm tra Magisk hoặc khởi động lại qua recovery (S10)."
 
 
-def build_rootcfg_cmds(on: bool, uids: list) -> list:
+def build_rootcfg_cmds(on: bool, uids: list, all_apps: bool = False) -> list:
     """05/12 · Hàm thuần dựng danh sách lệnh Magisk SQLite cho rootcfg máy thật."""
     cmds = [magisk_sql_cmd("DELETE FROM policies WHERE uid >= 10000")]
     if on:
         cmds.append(magisk_sql_cmd(f"REPLACE INTO settings (key,value) VALUES('root_access',{MAGISK_ROOT_APPS_AND_ADB})"))
-        cmds.append(magisk_sql_cmd(f"REPLACE INTO settings (key,value) VALUES('su_auto_response',{MAGISK_SU_AUTO_DENY})"))
+        auto_val = MAGISK_SU_AUTO_ALLOW if all_apps else MAGISK_SU_AUTO_DENY
+        cmds.append(magisk_sql_cmd(f"REPLACE INTO settings (key,value) VALUES('su_auto_response',{auto_val})"))
         for u in sorted({int(x) for x in uids if int(x) >= 10000}):
             cmds.append(
                 magisk_sql_cmd(
@@ -234,9 +238,81 @@ def build_rootcfg_cmds(on: bool, uids: list) -> list:
     return cmds
 
 
-def real_rootcfg_get(sh, skip_pkgs=()) -> dict:
-    """05/12 · Đọc cấu hình root Magisk trên máy thật (cùng định dạng JSON với phonectl rootcfg --get)."""
-    skip = set(skip_pkgs or ()) | {"com.topjohnwu.magisk", "vn.cloudblue.launcher"}
+def build_magisk_autoresp_cmd(allow: bool, prefs_path: str = MAGISK_PREFS) -> str:
+    """05/12 · Lệnh su -c đặt su_auto_response trong prefs XML của app Magisk: allow → "2" (tự đồng ý), không → "1" (tự từ chối).
+    CHỈ để tương thích Magisk cũ (≤ v27 hỏi app qua khoá <string> này). Magisk 31.1 (S7/S9/S10) không còn khoá đó: daemon từ chối
+    IM LẶNG mọi uid chưa có dòng policies → cơ chế thật của root toàn máy là policy ALLOW cho mọi uid + real_rootall_sync mỗi ~30 giây. Tệp đã có → ghi ĐÈ TẠI CHỖ (cat > "$F", giữ inode) để giữ chủ u0_aXXX,
+    quyền 660 và nhãn SELinux riêng của app (…:c59,c257,c512,c768) — mv tệp mới sẽ mất nhãn → app Magisk không đọc được prefs.
+    Tệp chưa có → tạo mới, chown theo thư mục dữ liệu app + restorecon. Cuối cùng force-stop Magisk để app đọc lại prefs."""
+    f = str(prefs_path or MAGISK_PREFS)
+    v = MAGISK_SU_AUTO_ALLOW if allow else MAGISK_SU_AUTO_DENY
+    line = f'<string name=\\"su_auto_response\\">{v}</string>'
+    full = f'<?xml version=\\"1.0\\" encoding=\\"utf-8\\" standalone=\\"yes\\" ?>\\n<map>\\n    {line}\\n</map>\\n'
+    sc = (
+        f'F="{f}"; D=$(dirname "$F"); T="$F.cbtmp"; '
+        'if [ -f "$F" ]; then '
+        'if grep -q "name=\\"su_auto_response\\"" "$F" 2>/dev/null; then '
+        f'sed "s|<string name=\\"su_auto_response\\">[^<]*</string>|{line}|g" "$F" > "$T"; '
+        'elif grep -q "</map>" "$F" 2>/dev/null; then '
+        f'(grep -v "</map>" "$F"; printf "    {line}\\n</map>\\n") > "$T"; '
+        'else '
+        f'printf "{full}" > "$T"; '
+        'fi; '
+        '[ -s "$T" ] && cat "$T" > "$F"; rm -f "$T"; '
+        'elif [ -d "$(dirname "$D")" ]; then '
+        'U=$(stat -c %u:%g "$(dirname "$D")" 2>/dev/null); '
+        'mkdir -p "$D"; '
+        f'printf "{full}" > "$F"; '
+        '[ -n "$U" ] && chown "$U" "$D" "$F"; '
+        'chmod 771 "$D"; chmod 660 "$F"; '
+        'restorecon -R "$D" 2>/dev/null; '
+        'fi; '
+        'am force-stop com.topjohnwu.magisk 2>/dev/null; true'
+    )
+    return "su -c '" + sc + "'"
+
+
+def real_all_uids(sh) -> list:
+    """05/12 · Mọi UID >= 10000 của tất cả gói trên máy (`pm list packages -U`), bỏ Magisk và CloudBlue launcher."""
+    pkg_uids = parse_pkg_uids(sh("pm list packages -U", 25) or "")
+    return sorted({u for pk, u in pkg_uids.items() if u >= 10000 and pk not in _ROOTALL_SKIP})
+
+
+def real_rootall_get(path: str, serial: str) -> bool:
+    """05/12 · Kiểm cờ 'root toàn máy' của máy thật trong logs/real-rootall.json (lỗi đọc → False)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            j = json.load(f)
+        return bool(j.get(str(serial))) if isinstance(j, dict) else False
+    except Exception:
+        return False
+
+
+def real_rootall_set(path: str, serial: str, on: bool):
+    """05/12 · Ghi / xoá cờ 'root toàn máy' của máy thật (ghi nguyên tử)."""
+    d = os.path.dirname(path)
+    if d:
+        os.makedirs(d, exist_ok=True)
+    try:
+        with open(path, encoding="utf-8") as f:
+            j = json.load(f)
+        if not isinstance(j, dict):
+            j = {}
+    except Exception:
+        j = {}
+    if on:
+        j[str(serial)] = True
+    else:
+        j.pop(str(serial), None)
+    tmp = f"{path}.{os.getpid()}.{secrets.token_hex(3)}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(j, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def real_rootcfg_get(sh, skip_pkgs=(), all_on: bool = False) -> dict:
+    """05/12 · Đọc cấu hình root Magisk trên máy thật (cùng định dạng JSON với phonectl rootcfg --get, thêm khoá 'all')."""
+    skip = set(skip_pkgs or ()) | _ROOTALL_SKIP
     has_root = "uid=0" in (sh("su -c id", 15) or "")
     selinux = (sh("getenforce", 10) or "").strip() or "?"
     pkg_uids = parse_pkg_uids(sh("pm list packages -U -3", 25) or "")
@@ -265,6 +341,7 @@ def real_rootcfg_get(sh, skip_pkgs=()) -> dict:
     return {
         "on": on,
         "apps": apps,
+        "all": bool(all_on),
         "running": has_root,
         "selinux": selinux,
         "asked": [],
@@ -275,13 +352,16 @@ def real_rootcfg_get(sh, skip_pkgs=()) -> dict:
     }
 
 
-def real_rootcfg_set(sh, on: bool, apps: list):
-    """05/12 · Áp dụng cấu hình root theo app bằng Magisk SQLite trên máy thật."""
+def real_rootcfg_set(sh, on: bool, apps: list, all_apps: bool = False):
+    """05/12 · Áp dụng cấu hình root theo app (hoặc toàn máy) bằng Magisk SQLite + prefs trên máy thật."""
     ok_r, msg_r = real_root_check(sh)
     if not ok_r:
         return False, msg_r
+    use_all = bool(on and all_apps)
     uids = []
-    if on and apps:
+    if use_all:
+        uids = real_all_uids(sh)
+    elif on and apps:
         pkg_uids = parse_pkg_uids(sh("pm list packages -U -3", 25) or "")
         for pk in apps:
             if not _PKG_RE.match(pk):
@@ -289,14 +369,46 @@ def real_rootcfg_set(sh, on: bool, apps: list):
             u = pkg_uids.get(pk)
             if u and u >= 10000:
                 uids.append(u)
-    for cmd in build_rootcfg_cmds(bool(on), uids):
+    for cmd in build_rootcfg_cmds(bool(on), uids, all_apps=use_all):
         o = sh(cmd, 15) or ""
         low = o.lower()
         if "not found" in low or "inaccessible" in low:
             return False, "Máy thật chưa có lệnh magisk để chỉnh quyền root theo app."
+    sh(build_magisk_autoresp_cmd(use_all), 20)
+    if use_all:
+        return True, "Đã bật root toàn máy — mọi app xin root được tự đồng ý (kể cả app cài sau)."
     if on:
         return True, f"Đã bật root (Magisk) cho {len(set(uids))} ứng dụng đã chọn."
     return True, "Đã tắt root cho app (chỉ giữ quyền ADB cho máy chủ)."
+
+
+def real_rootall_sync(sh) -> int:
+    """05/12 · Đồng bộ root toàn máy: chỉ thêm policy ALLOW cho uid >= 10000 mới chưa có trong Magisk policies."""
+    ok_r, _ = real_root_check(sh)
+    if not ok_r:
+        return 0
+    all_uids = real_all_uids(sh)
+    if not all_uids:
+        return 0
+    cur = set(
+        parse_magisk_uids(
+            sh(magisk_sql_cmd(f"SELECT uid FROM policies WHERE policy={MAGISK_POLICY_ALLOW} AND uid >= 10000"), 15) or ""
+        )
+    )
+    missing = [u for u in all_uids if u not in cur]
+    added = 0
+    for u in missing:
+        o = sh(
+            magisk_sql_cmd(
+                f"REPLACE INTO policies (uid,policy,until,logging,notification) VALUES({u},{MAGISK_POLICY_ALLOW},0,1,0)"
+            ),
+            15,
+        ) or ""
+        low = o.lower()
+        if "not found" in low or "inaccessible" in low:
+            break
+        added += 1
+    return added
 
 
 # ---------------------------------------------------------------------------
