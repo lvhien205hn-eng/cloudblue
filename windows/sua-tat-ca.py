@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120508 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120509 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        05/12d — Im loa máy chính tuyệt đối (làm lại): đọc dumpsys audio theo từng thiết bị ra, giữ loa luôn ở Min của luồng
+#                 (nhạc 0 · báo thức / cuộc gọi / trợ năng 1 · chặn PLAY_AUDIO app đồng hồ), không đụng đường remote_submix đang bắt;
+#                 luồng nền im mọi máy mỗi 120 giây (bluestream) · máy thật mọi trạng thái mỗi 180 giây (cloudphoned) ·
+#                 tắt mute mọi loa Windows đang hoạt động mỗi 120 giây (phonectl) · chặn phím âm lượng vào máy (nút âm lượng chỉnh máy khách).
 #        05/12c — Khoá âm thanh (H): máy thật + cloud phone im tuyệt đối (tắt loa + tắt rung), tiếng chỉ phát về máy khách
 #                 (app PC / app Android / web play.html — Opus qua scrcpy-server 2.4, Android ≥ 11; 0x1C / 0x89 / 0x8A).
 #                 Khách tự chỉnh to / nhỏ / tắt ở phía mình. Tắt truyền tiếng: STREAM_AUDIO=0 · tắt im máy thật: REAL_MUTE=0.
@@ -318,7 +322,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "05/12c"
+VER = "05/12d"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -338,7 +342,7 @@ ENV = dict(os.environ, PATH=os.path.join(B, "platform-tools") + os.pathsep + os.
            PYTHONUTF8="1", ADB_LOCAL_TRANSPORT_MAX_PORT="5553")
 # (đường dẫn trên GitHub, tên file trên máy chủ, dấu chắc chắn của bản mới, dịch vụ)
 FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12m", "cloudphoned"),
-         ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "05/12c"', "bluestream"),
+         ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "05/12d"', "bluestream"),
          ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "03/12m"', None),               # file MỚI (VPS trung chuyển nội địa) — xem NEW_WITH
          ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "03/12n"', "bluestream"),      # file MỚI của bluestream (trạm máy PC) — xem NEW_WITH
          ("windows/panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel"),
@@ -350,7 +354,7 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12m", "cloud
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
-        "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio"),
+        "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan("),
         "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home("),
         "panel.py": ("def ask_identity(",),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock("),
@@ -364,7 +368,7 @@ def gen_of(data):
     m = GEN_RX.search(data or b"")
     return int(m.group(1)) if m else 0
 NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py", "vpsrelay.py": "cpapi.py", "maythat.py": "cpapi.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
-MARK_RUN = {"cloudphoned": "cloudphoned bản 03/12m", "bluestream": "bản 05/12c: truyền âm thanh", "cpapi": "cpapi bản 04/12c"}   # dòng khởi động của bản mới (trong nhật ký)
+MARK_RUN = {"cloudphoned": "cloudphoned bản 03/12m", "bluestream": "bản 05/12d: im loa máy chính", "cpapi": "cpapi bản 04/12c"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}
 SVC_VN = {"cloudphoned": "nhận đơn (cloudphoned)", "bluestream": "phát hình (bluestream)", "cpapi": "công cụ máy (cpapi)"}

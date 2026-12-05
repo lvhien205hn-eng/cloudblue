@@ -173,7 +173,12 @@ const pillBeforeTap = !$("aud-unmute").hidden;
 audResume();
 const pillAfterTap = !$("aud-unmute").hidden;
 audSetVol(45);
+audStepVol(10);   // 05/12d: nút To tiếng chỉnh AUD +10% (→ 55%) + toast "🔊 55%"
+const volAfterUp = AUD.vol, toastAfterUp = toasts[toasts.length - 1];
+audStepVol(-10);  // về 45%
 audToggle();   // tắt tiếng → gửi 0x1D [0]
+audStepVol(10);   // đang tắt tiếng → báo "Máy chính luôn im…"
+const toastWhenMuted = toasts[toasts.length - 1];
 audToggle();   // bật lại → gửi 0x1D [1]
 const pkt = new Uint8Array(12);
 new DataView(pkt.buffer).setBigUint64(0, 20000n);
@@ -186,6 +191,7 @@ console.log(JSON.stringify({
   cfgDescLen: decCalls[0] && decCalls[0].c.description && decCalls[0].c.description.length,
   pillBeforeTap, pillAfterTap,
   vol: AUD.vol, lsVol: store.cb_aud_vol, gain: AUD.gain && AUD.gain.gain.value,
+  volAfterUp, toastAfterUp, toastWhenMuted,
   sent,
   decCount: decCalls.filter(x => x.op === "dec").length,
   off: AUD.off,
@@ -207,6 +213,9 @@ console.log(JSON.stringify({
        res.get("vol") == 45 and res.get("lsVol") == "45" and abs((res.get("gain") or 0) - 0.45) < 1e-6
        and res.get("sent") == [[0x1D, [0]], [0x1D, [1]]]
        and res.get("decCount") == 1 and "<11" in (res.get("off") or ""), res)
+    ck("Node (05/12d): audStepVol(±10) chỉnh AUD + hiện '🔊 55%' · tắt tiếng → báo 'Máy chính luôn im…'",
+       res.get("volAfterUp") == 55 and res.get("toastAfterUp") == "🔊 55%"
+       and "Máy chính luôn im" in (res.get("toastWhenMuted") or ""), res)
 
 
 # 05/12c · duyệt của Claude
@@ -221,6 +230,25 @@ ck("PC: bộ trộn tiếng đặt 48 kHz TRƯỚC pygame.init() · giải mã t
 ck("PC: máy chính im tuyệt đối → bỏ 2 nút phím âm lượng của MÁY, gộp thành 1 nút 🔊 Âm thanh (tiếng ở máy khách) · lăn chuột trên nút = to / nhỏ · 16 nút: màn 720 px nút vẫn cao ≥ 38 px",
    '("recents", "Đa nhiệm"), ("audio", "Âm thanh"),' in BPC and '("volup", "Âm +")' not in BPC
    and 'self._audio_set_vol(self.audio_vol + (5 if e.y > 0 else -5), save=True)' in BPC)
+
+# 05/12d · máy khách không còn gửi volup / voldown xuống máy chính
+MA = rd("android-app", "app", "src", "main", "java", "shop", "blueroblox", "app", "MultiActivity.java")
+ck("05/12d Web (play.html): bỏ volup / voldown khỏi SY_CMDS, nút To/Nhỏ tiếng & bảng nhiều máy chỉnh AUD ±10% (không gửi xuống máy)",
+   'const SY_CMDS = ["back", "home", "recents", "power", "notif"];' in WEB
+   and 'case "volup": return audStepVol(10);' in WEB
+   and 'case "voldown": return audStepVol(-10);' in WEB
+   and 'muCmd("volup")' not in WEB and 'muCmd("voldown")' not in WEB)
+ck("05/12d Web (nghiệm thu): màn Nhiều máy — To/Nhỏ tiếng gửi {k:'vol'} vào TỪNG ô (ô chỉnh âm lượng phát của chính nó, chặn ±50)",
+   'muSendTargets({ k: "vol", d: 10 })' in WEB and 'muSendTargets({ k: "vol", d: -10 })' in WEB
+   and 'else if (d.k === "vol" && !PREVIEW) { const dv = Math.max(-50, Math.min(50, Math.round(Number(d.d) || 0))); if (dv) audStepVol(dv); }' in WEB)
+ck("05/12d Android (ControlActivity + MultiActivity): nút Tăng/Giảm âm chỉnh AudioManager.STREAM_MUSIC trên máy khách, KHÔNG gửi cmd('volup'/'voldown')",
+   'cmd("volup")' not in CA and 'cmd("voldown")' not in CA
+   and 'cmd("volup")' not in MA and 'cmd("voldown")' not in MA
+   and "adjustStreamVolume(AudioManager.STREAM_MUSIC" in CA
+   and "AudioManager.ADJUST_RAISE" in CA and "AudioManager.ADJUST_LOWER" in CA and "AudioManager.FLAG_SHOW_UI" in CA)
+ck("05/12d PC (bluepc.py): không còn volup / voldown trong SY_CMDS hay _tool",
+   'SY_CMDS = ("back", "home", "recents")' in BPC
+   and '"volup"' not in BPC.split("def _tool", 1)[1].split("\n    def ", 1)[0])
 
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)

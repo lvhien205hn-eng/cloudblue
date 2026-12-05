@@ -643,11 +643,33 @@ def parse_guard_status(out: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# 05/12c · H1 — MÁY THẬT IM TUYỆT ĐỐI (tắt hết loa + rung, không đụng cbguard 0,5s)
+# 05/12d · 05/12c · H1 — MÁY THẬT IM TUYỆT ĐỐI (tắt hết loa + rung, không đụng cbguard 0,5s)
 # ---------------------------------------------------------------------------
 MUTE_ON = True             # cloudphoned đặt theo REAL_MUTE trong cloudphone.conf (mặc định 1)
-MUTE_STREAMS_BASE = (1, 2, 4, 5, 8)    # system(1), ring(2), alarm(4), notification(5), dtmf(8)
-MUTE_STREAM_MUSIC = 3                  # music/game(3) — H1(b): 0 khi không ai nghe, ScrcpyAudio nâng khi đang bắt REMOTE_SUBMIX
+MUTE_STREAMS_BASE = (1, 2, 4, 5, 8)    # tương thích cũ (system 1, ring 2, alarm 4, notification 5, dtmf 8)
+MUTE_STREAMS_ZERO = (1, 2, 5, 8)       # 05/12d: luồng có Min = 0 (system, ring, notification, dtmf)
+MUTE_STREAMS_ONE = (0, 4, 10)          # 05/12d: luồng có Min = 1 (voice_call, alarm, accessibility — --set 0 bị Android từ chối)
+MUTE_STREAM_MUSIC = 3                  # music/game(3) — 0 khi không ai nghe, ScrcpyAudio nâng khi đang bắt remote_submix
+CLOCK_PKGS = (
+    "com.sec.android.app.clockpackage",
+    "com.google.android.deskclock",
+    "com.android.deskclock",
+    "com.oneplus.deskclock",
+    "com.android.alarmclock",
+)
+SILENCE_STREAMS = (
+    ("VOICE_CALL", 0),
+    ("SYSTEM", 1),
+    ("RING", 2),
+    ("MUSIC", 3),
+    ("ALARM", 4),
+    ("NOTIFICATION", 5),
+    ("DTMF", 8),
+    ("ACCESSIBILITY", 10),
+)
+SILENCE_DUMPSYS_CMD = "dumpsys audio | grep -E '^- STREAM_|Muted:|Min:|Max:|streamVolume:|Current:|Devices:'"
+SILENCE_PGREP_PAT = "com[.]genymobile[.]scrcpy[.]Server.*audio=true"
+_SID_NAME = {sid: name.lower() for name, sid in SILENCE_STREAMS}
 MUTE_SYS_KEYS = (
     "haptic_feedback_enabled",
     "vibrate_when_ringing",
@@ -665,43 +687,125 @@ MUTE_SYS_KEYS = (
 )
 
 
-def _vol_cmd_expr(sdk: int, stream_var: str) -> str:
-    """05/12c · H1: chọn thứ tự lệnh chỉnh âm lượng theo bản Android (Android 8/10 ưu tiên `media`, Android 11+ ưu tiên `cmd media_session`)."""
+def audio_streams_parse(text: str) -> dict:
+    """05/12d: đọc phần 'Stream volumes' của `dumpsys audio` (cùng logic với bluestream.audio_streams_parse)."""
+    out = {}
+    cur_blk = None
+    for raw in (text or "").splitlines():
+        s = raw.strip()
+        if not s:
+            continue
+        m_hd = re.match(r"^-\s+(STREAM_[A-Z0-9_]+)\s*:", s)
+        if m_hd:
+            cur_blk = {"muted": False, "min": 0, "max": 15, "vol": None, "cur": {}, "devs": []}
+            out[m_hd.group(1)] = cur_blk
+            continue
+        if cur_blk is None:
+            continue
+        m_mut = re.match(r"^Muted:\s*(true|false)\b", s, re.IGNORECASE)
+        if m_mut:
+            cur_blk["muted"] = m_mut.group(1).lower() == "true"
+            continue
+        m_min = re.match(r"^Min:\s*(-?\d+)\b", s)
+        if m_min:
+            cur_blk["min"] = int(m_min.group(1))
+            continue
+        m_max = re.match(r"^Max:\s*(-?\d+)\b", s)
+        if m_max:
+            cur_blk["max"] = int(m_max.group(1))
+            continue
+        m_vol = re.match(r"^streamVolume:\s*(-?\d+)\b", s)
+        if m_vol:
+            cur_blk["vol"] = int(m_vol.group(1))
+            continue
+        if s.startswith("Current:"):
+            rest = s.split(":", 1)[1]
+            for m_c in re.finditer(r"\(([^)]+)\)\s*:\s*(-?\d+)(?:\\\d+)?", rest):
+                cur_blk["cur"][m_c.group(1).strip()] = int(m_c.group(2))
+            continue
+        if s.startswith("Devices:"):
+            rest = s.split(":", 1)[1].strip()
+            cur_blk["devs"] = [d for d in re.split(r"[,\s]+", rest) if d and d.lower() != "none"]
+            continue
+    return out
+
+
+def silence_plan(streams: dict) -> list:
+    """05/12d: lập danh sách (stream_id, min_level) cần hạ (cùng logic với bluestream.silence_plan)."""
+    if not isinstance(streams, dict):
+        return []
+    plan = []
+    for name, sid in SILENCE_STREAMS:
+        info = streams.get("STREAM_" + name) or streams.get(name)
+        if not isinstance(info, dict):
+            continue
+        devs = list(info.get("devs") or ())
+        if "remote_submix" in devs:
+            continue
+        cur = info.get("cur") or {}
+        vol = info.get("vol")
+        lv = None
+        if devs:
+            d0 = devs[0]
+            if d0 in cur:
+                lv = cur[d0]
+            elif vol is not None:
+                lv = vol
+        else:
+            if vol is not None:
+                lv = vol
+            elif "speaker" in cur:
+                lv = cur["speaker"]
+        if lv is None:
+            continue
+        mn = int(info.get("min", 0) or 0)
+        if int(lv) > mn:
+            plan.append((sid, mn))
+    return plan
+
+
+def _vol_cmd_expr(sdk: int, stream_var: str, level: str = "0") -> str:
+    """05/12d · 05/12c: chọn thứ tự lệnh chỉnh âm lượng theo bản Android (Android 8/10 ưu tiên `media`, Android 11+ ưu tiên `cmd media_session`)."""
     if sdk and int(sdk) < 30:
-        return f"media volume --stream {stream_var} --set 0 2>/dev/null || cmd media_session volume --stream {stream_var} --set 0 2>/dev/null"
-    return f"cmd media_session volume --stream {stream_var} --set 0 2>/dev/null || media volume --stream {stream_var} --set 0 2>/dev/null"
+        return f"media volume --stream {stream_var} --set {level} 2>/dev/null || cmd media_session volume --stream {stream_var} --set {level} 2>/dev/null"
+    return f"cmd media_session volume --stream {stream_var} --set {level} 2>/dev/null || media volume --stream {stream_var} --set {level} 2>/dev/null"
 
 
 VIB_DONE_F = "/data/local/tmp/.cbvib"   # gói đã chặn rung (mỗi dòng 1 gói) — lượt định kỳ chỉ xử lý gói MỚI cài
 
 
 def mute_cmds(sdk: int = 0, mute_music: bool = True, full: bool = False) -> list:
-    """05/12c · H1: hàm thuần trả danh sách lệnh shell chạy bằng root (`su -c ...`) để máy thật IM TUYỆT ĐỐI:
-    1) Tắt mọi cài đặt rung & âm chạm / khoá màn / bàn phím số / sạc + chế độ im lặng.
-    2) Đặt âm lượng = 0 cho hệ thống (1), chuông (2), báo thức (4), thông báo (5), DTMF (8).
-    3) H1(b): đặt STREAM_MUSIC (3) = 0 khi KHÔNG có tiến trình scrcpy audio=true đang chạy (tránh làm câm khách đang nghe qua REMOTE_SUBMIX).
-    4) Chặn quyền rung (`cmd appops set <pkg> VIBRATE ignore`) cho MỌI gói trên máy. full=True (chuẩn bị / giao máy): làm lại hết;
-       full=False (định kỳ 4 phút): chỉ gói chưa có trong VIB_DONE_F (app mới cài) — không chạy ~300 lệnh mỗi lượt khi khách đang dùng máy.
+    """05/12d · 05/12c: hàm thuần trả danh sách lệnh shell chạy bằng root (`su -c ...`) để máy thật IM TUYỆT ĐỐI:
+    1) Tắt mọi cài đặt rung & âm chạm / khoá màn / bàn phím số / sạc + chế độ im lặng + chặn PLAY_AUDIO các app đồng hồ có cài.
+    2) Đặt âm lượng về Min: 0 cho hệ thống (1), chuông (2), thông báo (5), DTMF (8); 1 cho cuộc gọi (0), báo thức (4), trợ năng (10).
+    3) Đặt STREAM_MUSIC (3) = 0 khi KHÔNG có tiến trình scrcpy audio=true đang chạy (mẫu `com[.]genymobile...` chống pgrep tự khớp sh).
+    4) Chặn quyền rung (`cmd appops set <pkg> VIBRATE ignore`) cho MỌI gói trên máy (tăng dần qua `.cbvib`).
     """
     try:
         s = int(sdk or 0)
     except (TypeError, ValueError):
         s = 0
     keys = " ".join(MUTE_SYS_KEYS)
+    clocks = " ".join(CLOCK_PKGS)
     c_settings = (
         f"su -c 'for k in {keys}; do settings put system $k 0 2>/dev/null; done; "
+        "settings put secure charging_sounds_enabled 0 2>/dev/null; "
         "settings put global charging_sounds_enabled 0 2>/dev/null; "
-        "settings put global mode_ringer 0 2>/dev/null; true'"
+        "settings put global mode_ringer 0 2>/dev/null; "
+        f'for p in {clocks}; do pm path "$p" >/dev/null 2>&1 && '
+        '{ cmd appops set "$p" PLAY_AUDIO ignore || appops set "$p" PLAY_AUDIO ignore; } >/dev/null 2>&1; done; true\''
     )
-    st_list = " ".join(str(x) for x in MUTE_STREAMS_BASE)
-    vol_s = _vol_cmd_expr(s, "$s")
-    c_streams = f"su -c 'for s in {st_list}; do {vol_s}; done; true'"
+    st_zero = " ".join(str(x) for x in MUTE_STREAMS_ZERO)
+    st_one = " ".join(str(x) for x in MUTE_STREAMS_ONE)
+    vol_s0 = _vol_cmd_expr(s, "$s", "0")
+    vol_s1 = _vol_cmd_expr(s, "$s", "1")
+    c_streams = f"su -c 'for s in {st_zero}; do {vol_s0}; done; for s in {st_one}; do {vol_s1}; done; true'"
     cmds = [c_settings, c_streams]
     if mute_music:
-        # Chỉ đưa STREAM_MUSIC về 0 khi không ai đang bắt tiếng REMOTE_SUBMIX (scrcpy audio=true đã tự cắt loa ngoài)
-        vol_m = _vol_cmd_expr(s, str(MUTE_STREAM_MUSIC))
+        # Chỉ đưa STREAM_MUSIC về 0 khi không ai đang bắt tiếng remote_submix (dấu [.] để pgrep không tự khớp sh)
+        vol_m = _vol_cmd_expr(s, str(MUTE_STREAM_MUSIC), "0")
         c_music = (
-            'su -c \'pgrep -f "com.genymobile.scrcpy.Server.*audio=true" >/dev/null 2>&1 '
+            f"su -c 'pgrep -f \"{SILENCE_PGREP_PAT}\" >/dev/null 2>&1 "
             f"|| ({vol_m}); true'"
         )
         cmds.append(c_music)
@@ -716,21 +820,11 @@ def mute_cmds(sdk: int = 0, mute_music: bool = True, full: bool = False) -> list
 
 
 def mute_status_cmd(sdk: int = 0) -> str:
-    """05/12c · H1: lệnh đọc trạng thái tắt loa / tắt rung của máy thật (đưa kết quả vào `parse_mute_status`)."""
-    try:
-        s = int(sdk or 0)
-    except (TypeError, ValueError):
-        s = 0
-    get_v = (
-        "media volume --stream $s --get 2>/dev/null || cmd media_session volume --stream $s --get 2>/dev/null"
-        if (s and s < 30)
-        else "cmd media_session volume --stream $s --get 2>/dev/null || media volume --stream $s --get 2>/dev/null"
-    )
+    """05/12d · 05/12c: lệnh đọc trạng thái tắt loa / tắt rung của máy thật (đưa kết quả vào `parse_mute_status`)."""
     return (
         'for k in haptic_feedback_enabled vibrate_when_ringing vibrate_on sound_effects_enabled lockscreen_sounds_enabled dtmf_tone; '
         'do echo "$k=$(settings get system $k 2>/dev/null)"; done; '
-        f'for s in 1 2 3 4 5 8; do v=$({get_v} | grep -oE "volume is [0-9]+" | head -n 1 | awk \'{{print $3}}\'); '
-        'echo "stream_$s=$v"; done; '
+        f'{SILENCE_DUMPSYS_CMD} 2>/dev/null; '
         'ig=0; al=0; for p in $(pm list packages -3 2>/dev/null | cut -d: -f2 | head -n 40); do '
         'o=$(appops get "$p" VIBRATE 2>/dev/null); '
         'case "$o" in *ignore*) ig=$((ig+1));; *allow*) al=$((al+1));; esac; done; '
@@ -739,12 +833,14 @@ def mute_status_cmd(sdk: int = 0) -> str:
 
 
 def parse_mute_status(out: str) -> dict:
-    """05/12c · H1: hàm thuần phân tích kết quả kiểm im lặng máy thật → dict {'ok', 'settings', 'streams', 'vib_ignored', 'vib_allowed', 'issues'}."""
+    """05/12d · 05/12c: phân tích kết quả kiểm im lặng máy thật → dict {'ok', 'settings', 'streams', 'vib_ignored', 'vib_allowed', 'issues'}.
+       Đọc khối `dumpsys audio` (Current / Devices) như bluestream; ok=False nếu không đọc được luồng nào hoặc loa của luồng nào > Min
+       (bỏ qua luồng đang ra remote_submix). `issues` ghi rõ kiểu 'music 11>0 (speaker)'."""
     settings = {}
     streams = {}
     vib_ignored = 0
     vib_allowed = 0
-    found_any = False
+    issues = []
 
     def _to_int(v):
         v = (v or "").strip()
@@ -752,48 +848,87 @@ def parse_mute_status(out: str) -> dict:
             return int(v)
         return None
 
+    parsed_audio = audio_streams_parse(out or "")
+    streams_read = 0
+
     for raw in (out or "").splitlines():
         ln = raw.strip()
         if not ln:
             continue
         m_st = re.match(r"^stream_(\d+)\s*=\s*(\d+)$", ln)
-        if m_st:
+        if m_st and not parsed_audio:
             streams[int(m_st.group(1))] = int(m_st.group(2))
-            found_any = True
+            streams_read += 1
             continue
         m_vol = re.search(r"\[stream\s*(\d+)\].*?volume\s+is\s+(\d+)", ln, re.IGNORECASE)
-        if m_vol:
+        if m_vol and not parsed_audio:
             streams[int(m_vol.group(1))] = int(m_vol.group(2))
-            found_any = True
+            streams_read += 1
             continue
         m_kv = re.match(r"^([a-z0-9_]+)\s*=\s*(.*)$", ln)
         if m_kv:
             k, v = m_kv.group(1), m_kv.group(2).strip()
             iv = _to_int(v)
             if k == "vib_ignored" and iv is not None:
-                vib_ignored = iv; found_any = True
+                vib_ignored = iv
             elif k == "vib_allowed" and iv is not None:
-                vib_allowed = iv; found_any = True
+                vib_allowed = iv
             elif k in MUTE_SYS_KEYS:
-                settings[k] = iv; found_any = True
+                settings[k] = iv
             continue
         if re.search(r"\bVIBRATE\s*:\s*ignore\b", ln, re.IGNORECASE):
-            vib_ignored += 1; found_any = True
+            vib_ignored += 1
         elif re.search(r"\bVIBRATE\s*:\s*allow\b", ln, re.IGNORECASE):
-            vib_allowed += 1; found_any = True
+            vib_allowed += 1
 
-    issues = []
+    if parsed_audio:
+        for name, sid in SILENCE_STREAMS:
+            info = parsed_audio.get("STREAM_" + name)
+            if not isinstance(info, dict):
+                continue
+            devs = list(info.get("devs") or ())
+            if "remote_submix" in devs:
+                streams_read += 1
+                continue
+            cur = info.get("cur") or {}
+            vol = info.get("vol")
+            dev_name, lv = "speaker", None
+            if devs:
+                d0 = devs[0]
+                if d0 in cur:
+                    dev_name, lv = d0, cur[d0]
+                elif vol is not None:
+                    dev_name, lv = d0, vol
+            else:
+                if vol is not None:
+                    dev_name, lv = "speaker", vol
+                elif "speaker" in cur:
+                    dev_name, lv = "speaker", cur["speaker"]
+            if lv is None:
+                continue
+            streams[sid] = int(lv)
+            streams_read += 1
+            mn = int(info.get("min", 0) or 0)
+            if int(lv) > mn:
+                issues.append(f"{name.lower()} {int(lv)}>{mn} ({dev_name})")
+    elif streams:
+        for s_id, lv in sorted(streams.items()):
+            mn = 1 if s_id in MUTE_STREAMS_ONE else 0
+            if lv > mn:
+                nm = _SID_NAME.get(s_id, f"stream_{s_id}")
+                issues.append(f"{nm} {lv}>{mn} (speaker)")
+
+    if streams_read == 0:
+        issues.append("không đọc được luồng âm lượng nào")
+
     for k in ("haptic_feedback_enabled", "vibrate_when_ringing", "vibrate_on", "sound_effects_enabled", "lockscreen_sounds_enabled", "dtmf_tone"):
         if settings.get(k) not in (None, 0):
             issues.append(f"{k}={settings[k]} (phải = 0)")
-    for s_id in MUTE_STREAMS_BASE:
-        if streams.get(s_id) not in (None, 0):
-            issues.append(f"stream {s_id} âm lượng={streams[s_id]} (phải = 0)")
     if vib_allowed > 0:
         issues.append(f"còn {vib_allowed} app được phép rung (VIBRATE=allow)")
 
     return {
-        "ok": bool(found_any) and len(issues) == 0,
+        "ok": streams_read > 0 and len(issues) == 0,
         "settings": settings,
         "streams": streams,
         "vib_ignored": vib_ignored,
