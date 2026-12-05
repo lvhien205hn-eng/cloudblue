@@ -3338,9 +3338,9 @@ class H(BaseHTTPRequestHandler):
         if act == "ime" and self.command == "GET":           # máy đang mở bàn phím (khách bấm vào ô nhập)? → app điện thoại tự bật bàn phím
             if p.get("real_device"):
                 # 06/12 (tin chủ shop 04:51, ảnh: hiện CẢ 2 bàn phím): máy thật có bàn phím RIÊNG (Samsung, gõ tiếng Việt sẵn) hiện ngay trong hình
-                # → app không tự bật thêm bàn phím của điện thoại khách (bàn phím thứ 2 che nửa màn + ép hình máy co nhỏ). 501 = app thôi hỏi
+                # → app không tự bật thêm bàn phím của điện thoại khách (bàn phím thứ 2 che nửa màn + ép hình máy co nhỏ). 404 = app thôi hỏi
                 # (kbDead, như máy PC) — khách vẫn bấm ⌨️ tay được, không bị tự đóng. Máy ảo (không có bàn phím hiện trong hình) giữ như cũ.
-                return self.send_json(501, {"error": "Máy thật dùng bàn phím của chính máy.", "own_keyboard": True})
+                return self.send_json(404, {"error": "Máy thật dùng bàn phím của chính máy.", "own_keyboard": True})
             o = out(shell(port, "dumpsys input_method | grep -m2 -E 'mInputShown|mShowRequested'", 10))
             return self.send_json(200, {"shown": "mInputShown=true" in o or "mShowRequested=true" in o})
 
