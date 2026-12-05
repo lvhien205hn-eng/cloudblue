@@ -8899,8 +8899,8 @@ function renderCloud() {
         ${canRenew && p.status === "active" && !rl && cpDiskShop(p) ? (+p.pending_disk > 0 ? `<button class="btn ghost sm" disabled>⏳ ${L("Đang nới bộ nhớ…", "Expanding…")}</button>` : `<button class="btn ghost sm" type="button" data-cpdisk="${p.id}">💾 ${L("Thêm bộ nhớ", "More storage")}</button>`) : ""}
         ${!p.shared && !rl && p.status === "active" && !locked && !cpSwitchingTo(p) ? `<button class="btn ghost sm" data-cpswitch="${p.id}" title="${esc(L("Đổi sang Android khác, hoặc giữ Android này mà sang máy chủ khác — máy mới, giữ hạn, dữ liệu cũ bị xoá", "Switch to another Android, or keep this Android on another server — new phone, same expiry, old data erased"))}">🤖 ${L("Đổi Android / máy chủ", "Switch Android / server")}</button>` : ""}
         ${!p.shared && !rl && p.status === "active" && !locked && !cpSwitchingTo(p) ? `<button class="btn ghost sm" type="button" data-cpfps="${p.id}" title="${esc(L("Đổi số khung hình/giây của máy — không tạo máy mới, không mất dữ liệu, không tốn tiền", "Change this phone's frames per second — same phone, data kept, free"))}">🎞 ${L("Đổi FPS", "Change FPS")}</button>` : ""}
-        ${lk && !rl ? `<a class="btn ghost sm" href="${cpWebLink(p.id)}&root=1" title="${esc(L("Bật / tắt root và chọn app được dùng lệnh su (vd Termux)", "Turn root on/off and pick which apps may use su (e.g. Termux)"))}">🔓 ${L("Root", "Root")}</a>` : ""}
-        ${lk && !p.shared && !rl ? `<a class="btn ghost sm" href="${cpWebLink(p.id)}&proxy=1" title="${esc(L("Proxy riêng của máy: dán IP:Port:User:Pass — app trong máy đi Internet qua proxy của bạn", "This phone's own proxy: paste IP:Port:User:Pass — apps on the phone go online through your proxy"))}">🌐 Proxy</a>` : ""}
+        ${lk ? `<a class="btn ghost sm" href="${cpWebLink(p.id)}&root=1" title="${esc(L("Bật / tắt root và chọn app được dùng lệnh su (vd Termux)", "Turn root on/off and pick which apps may use su (e.g. Termux)"))}">🔓 ${L("Root", "Root")}</a>` : ""}
+        ${lk && !p.shared ? `<a class="btn ghost sm" href="${cpWebLink(p.id)}&proxy=1" title="${esc(L("Proxy riêng của máy: dán IP:Port:User:Pass — app trong máy đi Internet qua proxy của bạn", "This phone's own proxy: paste IP:Port:User:Pass — apps on the phone go online through your proxy"))}">🌐 Proxy</a>` : ""}
         ${p.shared ? `<button class="btn ghost sm" data-shleave="${p.share_id}">🚪 ${L("Rời máy", "Leave")}</button>` : `
         ${["active", "pending"].includes(p.status) && !locked ? `<button class="btn ghost sm" data-cpshare="${p.id}">👥 ${L("Chia sẻ", "Share")}</button>` : ""}
         <button class="btn ghost sm" data-cprename="${p.id}">✏️ Đổi tên</button>
@@ -19733,6 +19733,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
 
   /* ---- admin: Máy cho thuê › 📱 Máy thật ---- */
   const ago2 = s => { if (!s) return "chưa thấy"; const m = Math.floor((Date.now() - Date.parse(s)) / 60000); return m < 1 ? "vừa xong" : m < 60 ? m + " phút trước" : Math.floor(m / 60) + " giờ trước"; };
+  const realPerfPct = () => { const v = parseInt(typeof SITE !== "undefined" && SITE ? SITE.real_perf_pct : "", 10); return v >= 50 && v <= 100 ? v : 85; };
   const slug = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24) || "may";
   async function admLoad() {
     const box = $i("rla"); if (!box || !isAdmin()) return;
@@ -19840,6 +19841,10 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <label>Tên sản phẩm (khách thấy)<input class="in" id="rla-name" maxlength="40" value="${esc(d.name || "BlueReal")}"></label>
         <label class="sw"><input type="checkbox" id="rla-on"${d.on !== false ? " checked" : ""}> Đang cho thuê</label>
         <button class="btn" type="button" id="rla-save">Lưu</button></div>
+      <div class="f" style="grid-template-columns:auto 1fr auto;align-items:end;margin-top:8px">
+        <label>⚡ Hiệu năng tối đa (%)<input class="in" id="rla-perf" type="number" min="50" max="100" step="1" inputmode="numeric" style="width:96px" value="${esc(String(realPerfPct()))}"></label>
+        <div class="hint">CPU + GPU của mọi máy thật chỉ chạy tối đa mức này (mặc định 85%) — khách không ép xung được. 100 = không giới hạn, thấp nhất 50. Máy chủ áp lại trong khoảng 1 phút, kể cả máy đang có khách thuê. Khách bấm tắt nguồn → máy tự khởi động lại.</div>
+        <button class="btn" type="button" id="rla-perf-save">Lưu</button></div>
       <h3 style="margin:12px 0 4px">📋 Mẫu máy · 1 ô giá / ngày</h3>
       <div class="hint">Khách thuê N ngày = giá / ngày × N (gia hạn cũng vậy). Giá = 0 → mẫu đó chưa mở bán. Còn máy = máy ✅ Sẵn sàng, chưa ai thuê, máy chủ vừa thấy (≤ 3 phút).</div>
       <div class="tbl"><table><thead><tr><th>Mẫu</th><th>Android</th><th class="num">RAM</th><th class="num">Nhân</th><th class="num">Giá / ngày</th><th>Bán</th><th class="num">Còn / máy</th><th></th></tr></thead><tbody>
@@ -19887,6 +19892,11 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         📦 <b>Box phone / nhiều máy</b>: cắm nguồn + cáp USB của box vào máy chủ → mọi máy hiện cùng lúc → bấm <b>🛠 Kiểm + chuẩn bị</b> (biết từng máy Android mấy, còn thiếu gì) → tạo mẫu cho từng bản Android (10 · 12 · 15) ở bảng Mẫu máy → <b>➕ Thêm tất cả vào kho</b>.</div>`;
     rlkWire();
     $i("rla-save").onclick = () => saveSettings({ real_name: $i("rla-name").value.trim() || "BlueReal", real_on: $i("rla-on").checked ? "true" : "false" }, $i("rla-save"), "Đã lưu — khách thấy ngay.");
+    $i("rla-perf-save").onclick = () => {      // 05/12 15:15: giới hạn hiệu năng máy thật (settings.real_perf_pct) — cloudphoned đọc mỗi phút, áp lại cbguard mọi máy
+      const v = Math.round(+$i("rla-perf").value);
+      if (!(v >= 50 && v <= 100)) return toast("Nhập số từ 50 đến 100 (100 = không giới hạn).", 1);
+      saveSettings({ real_perf_pct: v }, $i("rla-perf-save"), `Đã lưu — máy thật chạy tối đa ${v}% (máy chủ áp trong khoảng 1 phút).`);
+    };
     $i("rla-add").onclick = () => busy($i("rla-add"), async () => {
       const nm = $i("rla-nm").value.trim(); if (!nm) return toast("Nhập tên mẫu máy.", 1);
       const body = { id: slug(nm), name: nm, android: $i("rla-na").value.trim() || "12", ram: $i("rla-nr").value.trim() || "8", cpu: $i("rla-nc").value.trim() || "8", price_day: ($i("rla-np").value.trim() || "0").replace(/[.,\s]/g, "") };

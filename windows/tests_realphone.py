@@ -4,9 +4,13 @@ tests_realphone.py — Unit test cho windows/realphone.py (KHÔNG gọi adb th�
 Chạy: python windows/tests_realphone.py -v
 """
 
+import base64
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -233,6 +237,26 @@ class FakePhone:
         self.hidden_icons = []
         self.adb_ok = True        # 05/12: False = adb chập chờn (máy offline / đang khởi động)
         self.booting = False      # 05/12: True = Android chưa lên hẳn (chưa có system_server)
+        # 05/12 · B0 + B2: trạng thái mặc định sạch cho Magisk và các công cụ máy thật
+        self.has_magisk_cmd = True
+        self.magisk_root_access = 2
+        self.magisk_auto_response = 1
+        self.magisk_app_uids = []
+        self.wm_size_out = "Physical size: 1440x3040"
+        self.wm_density_out = "Physical density: 560"
+        self.cb_dpi_default = "null"
+        self.accel_rot = "1"
+        self.user_rot = "0"
+        self.xoay_running = False
+        self.gps_mock_loc = ""
+        self.gps_mock_appop = "mock_location: default"
+        self.http_proxy = "null"
+        self.cbproxy_running = False
+        self.cbproxy_leftover_chk = ""
+        self.users = [0]
+        self.freeform = "0"
+        self.guard = True         # 05/12 15:01: cbguard đang chạy đúng bản
+        self.guard_pct = rp.PERF_PCT
 
     def install(self, apk_path):
         self.installs.append(apk_path)
@@ -246,6 +270,24 @@ class FakePhone:
         self.cmds.append(cmd)
         c = cmd.strip()
 
+        # 05/12 15:01 · cbguard
+        if "GUARD_ST" in c:
+            if not self.rooted:
+                return 1, "sh: su: not found"
+            return 0, ("GUARD_OK\n" if self.guard else "") + f"cbguard {rp.GUARD_VER}\nPCT={self.guard_pct}\nGUARD_ST"
+        if "GW_OK" in c:
+            m = re.search(r"echo ([A-Za-z0-9+/=]+) \| base64 -d", c)
+            body = base64.b64decode(m.group(1)).decode() if m else ""
+            pm = re.search(r"^PCT=(\d+)", body, re.M)
+            self.guard_pct = int(pm.group(1)) if pm else 0
+            return 0, "GW_OK"
+        if "setsid sh /data/adb/service.d/cbguard.sh" in c:
+            self.guard = True
+            return 0, ""
+        if "GR_OK" in c:
+            self.guard = False
+            return 0, "GR_OK"
+
         if c == "su -c id":
             return (0, "uid=0(root) gid=0(root) groups=0(root)") if self.rooted else (127, "sh: su: not found")
 
@@ -255,7 +297,12 @@ class FakePhone:
         if c == "ps -A":
             if self.booting:
                 return 0, "USER PID PPID VSZ RSS WCHAN ADDR S NAME\nroot 1 0 1 1 0 0 S init\n"
-            return 0, (SAMPLE_PS_WITH_MAGISK if self.magiskd else SAMPLE_PS_NO_MAGISK)
+            out_ps = SAMPLE_PS_WITH_MAGISK if self.magiskd else SAMPLE_PS_NO_MAGISK
+            if self.xoay_running:
+                out_ps += "u0_a120 4100 800 1000 500 0 0 S vn.cloudblue.xoay\n"
+            if self.cbproxy_running:
+                out_ps += "root 4200 1 1000 500 0 0 S cbproxy\n"
+            return 0, out_ps
 
         if c == "getprop ro.product.model":
             return 0, self.model
@@ -356,6 +403,103 @@ class FakePhone:
 
         if c.startswith("ls -A /sdcard/"):
             return 0, self.sdcard_sub
+
+        # 05/12 · B0 + B2: giả lập Magisk, wm size/density, xoay, GPS, proxy/cbproxy, clone user, freeform
+        if c == "su -c 'command -v magisk'":
+            if not self.rooted:
+                return 127, "sh: su: not found"
+            return (0, "/system/bin/magisk") if self.has_magisk_cmd else (127, "magisk: not found")
+
+        if "magisk --sqlite" in c:
+            if not self.rooted:
+                return 127, "sh: su: not found"
+            if not self.has_magisk_cmd:
+                return 127, "magisk: not found"
+            if "DELETE FROM policies" in c:
+                self.magisk_app_uids = []
+                return 0, ""
+            if "VALUES('root_access'," in c:
+                m = re.search(r"VALUES\('root_access',(\d+)\)", c)
+                if m:
+                    self.magisk_root_access = int(m.group(1))
+                return 0, ""
+            if "VALUES('su_auto_response'," in c:
+                m = re.search(r"VALUES\('su_auto_response',(\d+)\)", c)
+                if m:
+                    self.magisk_auto_response = int(m.group(1))
+                return 0, ""
+            if "SELECT value FROM settings WHERE key='root_access'" in c:
+                return 0, f"value={self.magisk_root_access}"
+            if "SELECT value FROM settings WHERE key='su_auto_response'" in c:
+                return 0, f"value={self.magisk_auto_response}"
+            if "SELECT uid FROM policies" in c:
+                return 0, "\n".join(f"uid={u}" for u in self.magisk_app_uids)
+            return 0, ""
+
+        if c == "wm size":
+            return 0, self.wm_size_out
+        if c == "wm size reset":
+            self.wm_size_out = "Physical size: 1440x3040"
+            return 0, ""
+        if c == "wm density":
+            return 0, self.wm_density_out
+        if c == "wm density reset":
+            self.wm_density_out = "Physical density: 560"
+            return 0, ""
+        if c.startswith("wm density "):
+            self.wm_density_out = f"Physical density: 560\nOverride density: {c.rsplit(None, 1)[1]}"
+            return 0, ""
+        if c == "settings get global cb_dpi_default":
+            return 0, self.cb_dpi_default
+        if c == "settings get system accelerometer_rotation":
+            return 0, self.accel_rot
+        if c.startswith("settings put system accelerometer_rotation "):
+            self.accel_rot = c.rsplit(None, 1)[1]
+            return 0, ""
+        if c == "settings get system user_rotation":
+            return 0, self.user_rot
+        if c.startswith("settings put system user_rotation "):
+            self.user_rot = c.rsplit(None, 1)[1]
+            return 0, ""
+        if c.startswith("am force-stop vn.cloudblue.xoay"):
+            self.xoay_running = False
+            return 0, ""
+        if "remove-test-provider" in c:
+            self.gps_mock_loc = ""
+            return 0, ""
+        if c == "appops set com.android.shell android:mock_location default":
+            self.gps_mock_appop = "mock_location: default"
+            return 0, ""
+        if c.startswith("dumpsys location"):
+            return 0, self.gps_mock_loc
+        if c == "appops get com.android.shell android:mock_location":
+            return 0, self.gps_mock_appop
+        if c == "settings get global http_proxy":
+            return 0, self.http_proxy
+        if c == "settings delete global http_proxy":
+            self.http_proxy = "null"
+            return 0, ""
+        if "cbproxy down" in c and "iptables" in c:
+            self.cbproxy_running = False
+            self.cbproxy_leftover_chk = ""
+            return 0, ""
+        if "[ -d /data/adb/cbproxy ]" in c:
+            return 0, self.cbproxy_leftover_chk
+        if c == "pm list users":
+            lines = ["Users:"] + [f"  UserInfo{{{u}:{'Owner' if u == 0 else 'CloneTab'}:c13}} running" for u in self.users]
+            return 0, "\n".join(lines)
+        if c.startswith("pm remove-user ") or c.startswith("su -c 'pm remove-user "):
+            m = re.search(r"pm remove-user (\d+)", c)
+            if m:
+                uid = int(m.group(1))
+                if uid in self.users:
+                    self.users.remove(uid)
+            return 0, "Success: removed user"
+        if c == "settings get global enable_freeform_support":
+            return 0, self.freeform
+        if c.startswith("settings put global enable_freeform_support "):
+            self.freeform = c.rsplit(None, 1)[1]
+            return 0, ""
 
         return 0, ""
 
@@ -894,6 +1038,256 @@ class TestDevLifecycle(unittest.TestCase):
         p_boot = FakePhone(rooted=False, magiskd=False, all_pkgs=no_magisk_pkgs)
         p_boot.booting = True
         self.assertEqual(rp.Dev(p_boot.sh, log=lambda *a: None).root_state(), "unknown")
+
+    def test_b0_magisk_lockdown_in_prep_and_verify(self):
+        # 05/12 · B0: prep() đặt root_access=2 + su_auto_response=1 + xoá policies app
+        phone = FakePhone(rooted=True)
+        phone.magisk_root_access = 3
+        phone.magisk_auto_response = 0
+        phone.magisk_app_uids = [10123, 10200]
+        dev = rp.Dev(phone.sh, model="SM-G973F", log=lambda *a: None)
+        res = dev.prep()
+        self.assertTrue(res["magisk_locked"])
+        self.assertEqual(phone.magisk_root_access, 2)
+        self.assertEqual(phone.magisk_auto_response, 1)
+        self.assertEqual(phone.magisk_app_uids, [])
+        self.assertTrue(any("VALUES('root_access',2)" in c for c in phone.cmds))
+        self.assertTrue(any("VALUES('su_auto_response',1)" in c for c in phone.cmds))
+        self.assertTrue(dev.verify({"user_pkgs": ["vn.cloudblue.launcher"]})["ok"])
+
+        # verify() bắt lỗi khi root_access / su_auto_response / policies sai
+        phone.magisk_root_access = 3
+        phone.magisk_auto_response = 0
+        phone.magisk_app_uids = [10199]
+        v_bad = dev.verify({"user_pkgs": ["vn.cloudblue.launcher"]})
+        self.assertFalse(v_bad["ok"])
+        joined = " | ".join(v_bad["issues"])
+        self.assertIn("root_access=3", joined)
+        self.assertIn("su_auto_response=0", joined)
+        self.assertIn("10199", joined)
+
+        # Không có lệnh magisk → bỏ qua, không crash, verify ghi issue
+        phone_nm = FakePhone(rooted=True)
+        phone_nm.has_magisk_cmd = False
+        dev_nm = rp.Dev(phone_nm.sh, model="SM-G973F", log=lambda *a: None)
+        res_nm = dev_nm.prep()
+        self.assertFalse(res_nm["magisk_locked"])
+        v_nm = dev_nm.verify({"user_pkgs": ["vn.cloudblue.launcher"]})
+        self.assertFalse(v_nm["ok"])
+        self.assertIn("không có lệnh magisk", " | ".join(v_nm["issues"]))
+
+    def test_b2_soft_wipe_resets_all_customer_tools_and_verify_catches_leftovers(self):
+        # 05/12 · B2: máy bẩn đủ mọi mục khách đổi (kích thước, DPI, xoay, GPS, http_proxy, cbproxy, clone user, freeform, Magisk)
+        phone = FakePhone(model="SM-G973F", rooted=True)
+        phone.wm_size_out = "Physical size: 1440x3040\nOverride size: 720x1520"
+        phone.wm_density_out = "Physical density: 560\nOverride density: 320"
+        phone.accel_rot = "0"
+        phone.user_rot = "1"
+        phone.xoay_running = True
+        phone.gps_mock_loc = "TestProvider gps enabled=true"
+        phone.gps_mock_appop = "mock_location: allow"
+        phone.http_proxy = "1.2.3.4:8080"
+        phone.cbproxy_running = True
+        phone.cbproxy_leftover_chk = "DIR\n-N CBPX"
+        phone.users = [0, 10, 11]
+        phone.freeform = "1"
+        phone.magisk_root_access = 3
+        phone.magisk_auto_response = 0
+        phone.magisk_app_uids = [10123]
+
+        dev = rp.Dev(phone.sh, model="SM-G973F", log=lambda *a: None)
+        # Trước khi xoá sạch → verify phải bắt đủ hết mọi mục sót
+        v_before = dev.verify({"user_pkgs": ["vn.cloudblue.launcher"]})
+        self.assertFalse(v_before["ok"])
+        j_before = " | ".join(v_before["issues"])
+        for kw in (
+            "wm size", "wm density", "xoay màn hình", "GPS mock",
+            "http_proxy", "cbproxy", "người dùng clone", "freeform",
+            "root_access=3", "su_auto_response=0", "10123",
+        ):
+            self.assertIn(kw, j_before, f"verify() bỏ sót mục: {kw}")
+
+        # Chạy soft_wipe → trả sạch mọi mục
+        rep = dev.soft_wipe({"user_pkgs": ["vn.cloudblue.launcher"], "model": "SM-G973F"})
+        self.assertEqual(rep["issues"], [])
+        self.assertIn("wm size reset", phone.cmds)
+        self.assertIn("wm density reset", phone.cmds)
+        self.assertIn("pm remove-user 10", phone.cmds)
+        self.assertIn("pm remove-user 11", phone.cmds)
+        self.assertIn("settings delete global http_proxy", phone.cmds)
+        self.assertIn("settings put global enable_freeform_support 0", phone.cmds)
+        self.assertIn("appops set com.android.shell android:mock_location default", phone.cmds)
+        self.assertEqual(phone.users, [0])
+
+        # Sau soft_wipe → verify đạt 100%
+        v_after = dev.verify({"user_pkgs": ["vn.cloudblue.launcher"]})
+        self.assertTrue(v_after["ok"], v_after)
+
+        # Kiểm trường hợp có cb_dpi_default → trả về đúng mức đó thay vì reset
+        phone2 = FakePhone(model="SM-G960F", rooted=True)
+        phone2.cb_dpi_default = "450"
+        phone2.wm_density_out = "Physical density: 560\nOverride density: 320"
+        dev2 = rp.Dev(phone2.sh, model="SM-G960F", log=lambda *a: None)
+        dev2.soft_wipe({"user_pkgs": ["vn.cloudblue.launcher"], "model": "SM-G960F"})
+        self.assertIn("wm density 450", phone2.cmds)
+        self.assertTrue(dev2.verify({"user_pkgs": ["vn.cloudblue.launcher"]})["ok"])
+
+
+class TestGuard(unittest.TestCase):
+    """05/12 15:01 · cbguard: chặn tắt nguồn (→ khởi động lại) · CPU/GPU ≤ 85% · giữ Gỡ lỗi USB · chặn khôi phục gốc."""
+
+    def test_guard_script_pure(self):
+        s10 = rp.guard_script(85, "SM-G973F")
+        self.assertIn("RB=reboot,recovery", s10)                 # S10: root qua recovery → khởi động lại vào recovery (giữ Magisk)
+        s9 = rp.guard_script(85, "SM-G960F")
+        self.assertIn("RB=reboot,cbguard", s9)
+        self.assertIn("PCT=85", s9)
+        self.assertIn("PCT=50", rp.guard_script(30, "SM-G960F"))   # kẹp 50–100
+        self.assertIn("PCT=100", rp.guard_script(120, "SM-G960F"))
+        self.assertIn("sys.shutdown.requested", s9)
+        self.assertIn("0*thermal*|0*battery*) ;;", s9)          # tắt vì nóng / hết pin: KHÔNG đổi
+        self.assertIn("settings put global adb_enabled 1", s9)
+        self.assertEqual(rp.parse_guard_status("GUARD_OK\ncbguard 05.12a\nPCT=85\nGUARD_ST"), {"alive": True, "ver": "05.12a", "pct": 85})
+        self.assertFalse(rp.parse_guard_status("cbguard 05.12a\nGUARD_ST")["alive"])
+
+    def test_prep_installs_guard_when_missing(self):
+        phone = FakePhone(model="SM-G973F", rooted=True)
+        phone.guard = False
+        dev = rp.Dev(phone.sh, model="SM-G973F", log=lambda *a: None)
+        res = dev.prep()
+        self.assertTrue(res["guard"])
+        w = [c for c in phone.cmds if "base64 -d > /data/adb/service.d/cbguard.sh.new" in c]
+        self.assertEqual(len(w), 1)
+        body = base64.b64decode(re.search(r"echo ([A-Za-z0-9+/=]+) \| base64 -d", w[0]).group(1)).decode()
+        self.assertIn("RB=reboot,recovery", body)
+        self.assertTrue(any("setsid sh /data/adb/service.d/cbguard.sh" in c for c in phone.cmds))
+        self.assertIn("su -c 'pm set-user-restriction no_factory_reset 1'", phone.cmds)
+        assert_safe_commands(self, phone.cmds, allow_reboot=False)   # lệnh khởi động lại chỉ nằm TRONG script (base64), không chạy ngay
+
+    def test_prep_skips_guard_when_current(self):
+        phone = FakePhone(model="SM-G960F", rooted=True)
+        dev = rp.Dev(phone.sh, model="SM-G960F", log=lambda *a: None)
+        self.assertTrue(dev.prep()["guard"])
+        self.assertFalse(any("base64 -d" in c for c in phone.cmds))   # đúng bản + đúng PCT + đang chạy → không ghi lại
+
+    def test_prep_reinstalls_when_pct_changes(self):
+        phone = FakePhone(model="SM-G960F", rooted=True)
+        old = rp.PERF_PCT
+        try:
+            rp.PERF_PCT = 70
+            rp.Dev(phone.sh, model="SM-G960F", log=lambda *a: None).prep()
+        finally:
+            rp.PERF_PCT = old
+        self.assertTrue(any("base64 -d" in c for c in phone.cmds))
+
+    def test_no_root_no_guard(self):
+        phone = FakePhone(model="SM-G960F", rooted=False, magiskd=False)
+        res = rp.Dev(phone.sh, model="SM-G960F", log=lambda *a: None).prep()
+        self.assertFalse(res["guard"])
+        self.assertFalse(any("cbguard" in c for c in phone.cmds))
+
+    def test_verify_flags_dead_guard_and_remove(self):
+        phone = FakePhone(model="SM-G960F", rooted=True)
+        dev = rp.Dev(phone.sh, model="SM-G960F", log=lambda *a: None)
+        self.assertTrue(dev.verify({"user_pkgs": ["vn.cloudblue.launcher"]})["ok"])
+        self.assertTrue(dev.remove_guard())
+        self.assertIn("su -c 'pm set-user-restriction no_factory_reset 0'", phone.cmds)
+        rm = next(c for c in phone.cmds if "GR_OK" in c)                  # gỡ: tắt cbguard TRƯỚC rồi chạy 1 vòng bản 100% để trả xung về gốc
+        b = base64.b64decode(re.search(r"echo ([A-Za-z0-9+/=]+) \| base64 -d", rm).group(1)).decode()
+        self.assertIn("PCT=100", b)
+        self.assertLess(rm.index("kill $p"), rm.index("CBG_ONCE=1 sh"))
+        v = dev.verify({"user_pkgs": ["vn.cloudblue.launcher"]})
+        self.assertFalse(v["ok"])
+        self.assertTrue(any("cbguard" in i for i in v["issues"]))
+
+    @unittest.skipUnless(shutil.which("sh"), "cần sh để chạy thử script")
+    def test_guard_script_runs(self):
+        """Chạy THẬT cbguard.sh 1 vòng (CBG_ONCE) với sysfs giả + getprop / setprop / settings giả."""
+        def run(req, model="SM-G973F", pct=85, gtab="gpu_available_frequencies", capped=False):
+            root = tempfile.mkdtemp(prefix="cbg_")
+            try:
+                for pol, mx, av in (("policy0", 1950000, "442000 1053000 1456000 1690000 1950000"),
+                                    ("policy4", 2730000, "520000 1872000 2314000 2730000")):
+                    d = os.path.join(root, "sys", "devices", "system", "cpu", "cpufreq", pol)
+                    os.makedirs(d)
+                    for n, v in (("cpuinfo_max_freq", mx), ("scaling_max_freq", 1053000 if capped else mx), ("scaling_available_frequencies", av)):
+                        open(os.path.join(d, n), "w", newline="\n").write(f"{v}\n")
+                g = os.path.join(root, "sys", "kernel", "gpu"); os.makedirs(g)
+                open(os.path.join(g, gtab), "w", newline="\n").write("702000 650000 572000 455000\n")
+                open(os.path.join(g, "gpu_max_clock"), "w", newline="\n").write("455000\n" if capped else "702000\n")
+                os.makedirs(os.path.join(root, "data", "adb"))
+                b = os.path.join(root, "bin"); os.makedirs(b)
+                stubs = {"getprop": f'echo "{req}"', "setprop": f'echo "$*" >> "{root}/setprop.txt"',
+                         "settings": f'[ "$1" = get ] && echo 0; [ "$1" = put ] && echo "$*" >> "{root}/settings.txt"; true'}
+                for n, body in stubs.items():
+                    fp = os.path.join(b, n)
+                    open(fp, "w", newline="\n").write("#!/bin/sh\n" + body + "\n")
+                    os.chmod(fp, 0o755)
+                sc = os.path.join(root, "cbguard.sh")
+                open(sc, "w", newline="\n").write(rp.guard_script(pct, model))
+                env = dict(os.environ, CBG_ROOT=root.replace("\\", "/"), CBG_ONCE="1",
+                           PATH=b + os.pathsep + os.environ.get("PATH", ""))
+                r = subprocess.run([shutil.which("sh"), sc], env=env, capture_output=True, text=True, timeout=60)
+                rd = lambda *p: (open(os.path.join(root, *p)).read().strip() if os.path.exists(os.path.join(root, *p)) else "")
+                return r, rd
+            finally:
+                pass
+        r, rd = run("0userrequested")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(rd("setprop.txt"), "sys.powerctl reboot,recovery")          # tắt nguồn → khởi động lại (S10 qua recovery)
+        self.assertEqual(rd("sys", "devices", "system", "cpu", "cpufreq", "policy0", "scaling_max_freq"), "1456000")   # ≤ 85% × 1950000
+        self.assertEqual(rd("sys", "devices", "system", "cpu", "cpufreq", "policy4", "scaling_max_freq"), "2314000")   # ≤ 85% × 2730000
+        self.assertEqual(rd("sys", "kernel", "gpu", "gpu_max_clock"), "572000")                                       # ≤ 85% × 702000
+        self.assertIn("put global adb_enabled 1", rd("settings.txt"))
+        r, rd = run("", pct=100, capped=True, gtab="gpu_freq_table")               # admin đổi lên 100% trên web: TRẢ xung về gốc
+        self.assertEqual(rd("sys", "devices", "system", "cpu", "cpufreq", "policy0", "scaling_max_freq"), "1950000")
+        self.assertEqual(rd("sys", "devices", "system", "cpu", "cpufreq", "policy4", "scaling_max_freq"), "2730000")
+        self.assertEqual(rd("sys", "kernel", "gpu", "gpu_max_clock"), "702000")
+        r, rd = run("", pct=85, capped=True)                                       # 70% → 85%: nâng lên đúng mức mới
+        self.assertEqual(rd("sys", "devices", "system", "cpu", "cpufreq", "policy0", "scaling_max_freq"), "1456000")
+        r, rd = run("", gtab="gpu_freq_table")                                     # Exynos (S10 thật): bảng xung GPU tên gpu_freq_table
+        self.assertEqual(rd("sys", "kernel", "gpu", "gpu_max_clock"), "572000")
+        r, rd = run("0thermal-shutdown")
+        self.assertEqual(rd("setprop.txt"), "")                                     # quá nóng: để máy tắt (bảo vệ phần cứng)
+        r, rd = run("1reboot", model="SM-G960F")
+        self.assertEqual(rd("setprop.txt"), "")                                     # đang khởi động lại sẵn: không đụng
+        r, rd = run("", model="SM-G960F", pct=100)
+        self.assertEqual(rd("sys", "devices", "system", "cpu", "cpufreq", "policy4", "scaling_max_freq"), "2730000")   # 100% = không giới hạn
+        r, rd = run("0userrequested", model="SM-G960F")
+        self.assertEqual(rd("setprop.txt"), "sys.powerctl reboot,cbguard")
+
+    @unittest.skipUnless(shutil.which("sh"), "cần sh để chạy thử script")
+    def test_guard_holds_gpu_lock(self):
+        """05/12 · S10 thật: dịch vụ epic của Samsung nhả khoá gpu_max_clock vài giây / lần → cbguard đặt lại trong ≤ 0,5 giây."""
+        import time as _t
+        root = tempfile.mkdtemp(prefix="cbg_")
+        d = os.path.join(root, "sys", "devices", "system", "cpu", "cpufreq", "policy0"); os.makedirs(d)
+        for n, v in (("cpuinfo_max_freq", 1950000), ("scaling_max_freq", 1950000), ("scaling_available_frequencies", "1456000 1950000")):
+            open(os.path.join(d, n), "w", newline="\n").write(f"{v}\n")
+        g = os.path.join(root, "sys", "kernel", "gpu"); os.makedirs(g)
+        open(os.path.join(g, "gpu_freq_table"), "w", newline="\n").write("156000 260000 572000 650000 702000 \n")
+        gmc = os.path.join(g, "gpu_max_clock")
+        open(gmc, "w", newline="\n").write("702000\n")
+        os.makedirs(os.path.join(root, "data", "adb"))
+        b = os.path.join(root, "bin"); os.makedirs(b)
+        for n, body in {"getprop": "echo", "setprop": "true", "settings": '[ "$1" = get ] && echo 1; true'}.items():
+            fp = os.path.join(b, n); open(fp, "w", newline="\n").write("#!/bin/sh\n" + body + "\n"); os.chmod(fp, 0o755)
+        sc = os.path.join(root, "cbguard.sh")
+        open(sc, "w", newline="\n").write(rp.guard_script(85, "SM-G973F"))
+        env = dict(os.environ, CBG_ROOT=root.replace("\\", "/"), PATH=b + os.pathsep + os.environ.get("PATH", ""))
+        pr = subprocess.Popen([shutil.which("sh"), sc], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            rd = lambda: open(gmc).read().strip()
+            t0 = _t.time()
+            while rd() != "572000" and _t.time() - t0 < 15: _t.sleep(0.1)
+            self.assertEqual(rd(), "572000")                                     # vòng đầu: kẹp GPU ≤ 85%
+            open(gmc, "w", newline="\n").write("702000\n")                        # giả epic nhả khoá
+            t0 = _t.time()
+            while rd() != "572000" and _t.time() - t0 < 15: _t.sleep(0.1)
+            self.assertEqual(rd(), "572000")                                     # cbguard đặt lại ngay (không đợi 30 giây)
+            self.assertLess(_t.time() - t0, 10)
+        finally:
+            pr.kill(); pr.wait(timeout=10)
 
 
 if __name__ == "__main__":

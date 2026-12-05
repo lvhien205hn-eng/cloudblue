@@ -1,9 +1,11 @@
 # cloudblue-may-chu-iso
 # =====================================================================================================
-#  may-chu-iso.ps1 - TU CAI MAY CHU CLOUD PHONE sau khi cai Windows tu "ISO may chu CloudBlue"   (ban 28.11f)
+#  may-chu-iso.ps1 - TU CAI MAY CHU CLOUD PHONE sau khi cai Windows tu "ISO may chu CloudBlue"   (ban 05.12a)
 #  Tac vu "CloudBlue cai may chu" goi script nay moi lan dang nhap, cho toi khi XONG: tu lam tiep cho dang do, tu khoi dong lai khi can.
 #  Cau hinh: C:\blue\iso\may-chu.conf (bo tao ISO ghi - CO KHOA BI MAT: khong gui ai, khong dua len mang):
-#     DOMAIN  SUPABASE_URL  SUPABASE_SERVICE_KEY  CF_API_TOKEN (tuy chon)  CF_DNS_TOKEN (tuy chon)  LE_AGREE  EMU (mumu | ld)  NODE (tuy chon)
+#     DOMAIN  SUPABASE_URL  SUPABASE_SERVICE_KEY  CF_API_TOKEN (tuy chon)  CF_DNS_TOKEN (tuy chon)  LE_AGREE  EMU (mumu | ld | none)  NODE (tuy chon)
+#     BRANCH (tuy chon, mac dinh main - quay ve main khi nhanh mat)  REAL_AUTO_READY  AUTO_ROOT  REAL_ROOT_APPS (tuy chon, che do may that)
+#  05/12: nguon tai theo nhanh BRANCH (tinh truoc tu cap nhat), che do EMU=none tu chuyen ROM Tool + cai driver Samsung + chep khoa may that.
 #  Lam lan luot (phan nao xong roi thi tu bo qua):
 #     1. cho bo cai Windows lam xong + cho mang          2. TEN MAY CHU = SO trong ten go luc cai Windows (54 / win54 / "54 cp" -> win54);
 #                                                           khong co so / so dang bi dung -> tu lay so ke tiep. KHONG hoi (23.11m).
@@ -25,7 +27,7 @@
 param([switch]$Lib)
 $Conf = ''                     # -Conf <tep>: doc tay (ban 23.11k-m goi lai chinh no bang "-Conf" khong gia tri -> khong duoc bao loi tham so)
 for ($ai = 0; $ai -lt $args.Count; $ai++) { if ((("" + $args[$ai]) -eq '-Conf') -and (($ai + 1) -lt $args.Count)) { $Conf = "" + $args[$ai + 1] } }
-$MC_VER = '28.11f'
+$MC_VER = '05.12a'
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
 $B = 'C:\blue'
@@ -36,7 +38,9 @@ $PROV = 'C:\CloudBluePC\logs'
 $PY = 'C:\Program Files\Python312\python.exe'
 $PYW = 'C:\Program Files\Python312\pythonw.exe'
 $TASK = 'CloudBlue cai may chu'
-$RAWB = 'https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main'
+$RAW_MAIN = 'https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main'
+$BRANCH = 'main'
+$RAWB = $RAW_MAIN
 $CFAPI = 'https://api.cloudflare.com/client/v4'
 $SELF_REL = 'winpc/maychu/may-chu-iso.ps1'
 $SECRETS = New-Object System.Collections.ArrayList
@@ -362,6 +366,31 @@ function Get-Url([string]$url, [string]$dst) {
   return ((Test-Path -LiteralPath $dst) -and ((Get-Item -LiteralPath $dst).Length -gt 0))
 }
 
+function Get-Branch([string]$b) {
+  # 05/12: ten nhanh GitHub hop le (sai hoac trong -> main)
+  $t = ("" + $b).Trim()
+  if ($t -match '^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$') { return $t }
+  return 'main'
+}
+
+function Get-RawBase([string]$b) {
+  # 05/12: base URL raw.githubusercontent theo nhanh hop le
+  return ('https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/' + (Get-Branch $b))
+}
+
+function Get-Raw([string]$rel, [string]$dst) {
+  # 05/12: tai tep theo nhanh $RAWB; neu nhanh khac main va tai hong (nhanh da xoa / 404) -> tu quay ve main
+  $p = ("" + $rel).TrimStart('/')
+  $sep = if ($p.Contains('?')) { '&t=' } else { '?t=' }
+  $q = $sep + (Get-Random)
+  if (Get-Url ($RAWB + '/' + $p + $q) $dst) { return $true }
+  if ($RAWB -ne $RAW_MAIN) {
+    Say ('   (tai tu nhanh ' + $BRANCH + ' hong: ' + $p + ' -> thu lai tu main)') 'DarkGray'
+    if (Get-Url ($RAW_MAIN + '/' + $p + $q) $dst) { return $true }
+  }
+  return $false
+}
+
 function Test-Marker([string]$path, [string]$mark, [int]$minLen = 2000) {
   try {
     if ((Get-Item -LiteralPath $path -ErrorAction Stop).Length -lt $minLen) { return $false }
@@ -621,7 +650,7 @@ function Update-Phonectl {
   $f = Join-Path $B 'phonectl.py'
   if ((Test-Path -LiteralPath $f) -and (Select-String -LiteralPath $f -Pattern '_mumu_create_variants' -SimpleMatch -Quiet)) { return $true }
   $new = Join-Path $B 'phonectl.moi'
-  if (-not (Get-Url ($RAWB + '/windows/phonectl.py?t=' + (Get-Random)) $new)) { Say '   (chua tai duoc phonectl.py moi - dung ban dang co)' 'DarkGray'; return $false }
+  if (-not (Get-Raw 'windows/phonectl.py' $new)) { Say '   (chua tai duoc phonectl.py moi - dung ban dang co)' 'DarkGray'; return $false }
   $okNew = $false
   if (Test-Marker $new '_mumu_create_variants' 5000) {
     $chk = "import sys; compile(open(sys.argv[1], encoding='utf-8').read(), 'phonectl.py', 'exec'); print('OK')"
@@ -826,7 +855,7 @@ function Update-Self([string]$self) {
   # Lay ban moi nhat cua script nay tren GitHub (sua loi ma khong phai tao lai ISO). Tra ve true khi da thay tep (can chay lai).
   if ($env:CB_ISO_SELF -eq '1') { return $false }
   $new = Join-Path $ISO 'may-chu-iso.moi.ps1'
-  if (-not (Get-Url ($RAWB + '/' + $SELF_REL + '?t=' + (Get-Random)) $new)) { return $false }
+  if (-not (Get-Raw $SELF_REL $new)) { return $false }
   if (-not ((Test-Marker $new 'cloudblue-may-chu-iso' 8000) -and (Test-Ps1 $new))) { Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue; return $false }
   $same = $false
   try { $same = ((Get-FileHash -Algorithm SHA256 -LiteralPath $new).Hash -eq (Get-FileHash -Algorithm SHA256 -LiteralPath $self).Hash) } catch {}
@@ -872,6 +901,10 @@ function Main {
   $sbKey = ("" + $cfg['SUPABASE_SERVICE_KEY']).Trim()
   $cfTok = ("" + $cfg['CF_API_TOKEN']).Trim()
   $dnsTok = ("" + $cfg['CF_DNS_TOKEN']).Trim(); if (-not $dnsTok) { $dnsTok = $cfTok }
+  # 05/12: tinh nhanh + $RAWB TRUOC buoc tu cap nhat (Update-Self) de ban moi cung lay tu dung nhanh
+  $script:BRANCH = Get-Branch ("" + $cfg['BRANCH'])
+  $script:RAWB = Get-RawBase $script:BRANCH
+  if ($BRANCH -ne 'main') { Say ('   Nguon tai theo nhanh: ' + $BRANCH + ' (tu quay ve main neu nhanh khong con)') 'DarkGray' }
   $st = Get-State
   $confPath = Join-Path $B 'cloudphone.conf'
 
@@ -945,9 +978,10 @@ function Main {
   # ------------------------------------------------------------------ 4. setup.ps1
   Step '4/11 Cai dat CloudBlue (setup.ps1 - lan dau 10-15 phut)'
   $sp = Join-Path $B 'setup.ps1'
-  if (-not ((Get-Url ($RAWB + '/windows/setup.ps1?t=' + (Get-Random)) $sp) -and ((Get-Item -LiteralPath $sp).Length -gt 5000))) {
+  if (-not ((Get-Raw 'windows/setup.ps1' $sp) -and ((Get-Item -LiteralPath $sp).Length -gt 5000))) {
     Say '!! Chua tai duoc setup.ps1 tu GitHub (mang?) - 2 phut nua thu lai.' 'Red'; Start-Sleep 120; $script:RC = 2; return
   }
+  $env:CB_REPO_RAW = $RAWB
   for ($try = 1; $try -le 2; $try++) {
     try {
       if ($em.kind -eq 'none') {
@@ -965,13 +999,68 @@ function Main {
   }
   $mtDst = Join-Path $B 'maythat.py'
   if (-not (Test-Path -LiteralPath $mtDst)) {
-    if (Get-Url ($RAWB + '/windows/maythat.py?t=' + (Get-Random)) $mtDst) { Say '   OK - da tai windows/maythat.py ve C:\blue' 'Green' }
+    if (Get-Raw 'windows/maythat.py' $mtDst) { Say '   OK - da tai windows/maythat.py ve C:\blue' 'Green' }
   }
   $todo = @(Get-Content (Join-Path $B 'logs\viec-lam-tay.txt') -ErrorAction SilentlyContinue)
   if ([regex]::IsMatch(($todo -join "`n"), 'KHOI DONG LAI')) { if (Restart-Now $st 'Windows vua tat Hyper-V / can khoi dong lai') { $script:RC = 3; return } }
   if ((-not (Test-Path -LiteralPath $confPath)) -or (-not (Test-Path -LiteralPath $PY))) {
     Say '!! Cai dat chua xong (xem cac dong [!] o tren + C:\blue\logs\viec-lam-tay.txt). 3 phut nua script thu lai.' 'Red'
     Start-Sleep 180; $script:RC = 2; return
+  }
+  if ($BRANCH -ne 'main') { Set-KV $confPath 'REPO_RAW' $RAWB }
+
+  # 05/12: che do may that (EMU=none) -> chuyen ROM Tool + cai driver Samsung + chep khoa may that
+  $rtOk = $false; $romCount = 0; $drvOk = $false
+  if ($em.kind -eq 'none') {
+    Step '4b/11 May that: ROM Tool + driver Samsung'
+    $rtSrc = Join-Path $SRC 'romtool'
+    $rtDst = Join-Path $B 'romtool'
+    # 05/12 (Claude): chuyen DO DANG (mat dien giua chung: romtool.py da sang, kho-rom chua) -> lan sau van chuyen tiep phan con lai
+    if ((Test-Path -LiteralPath $rtSrc) -and @(Get-ChildItem -LiteralPath $rtSrc -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1).Count) {
+      New-Item -ItemType Directory -Force $rtDst | Out-Null
+      & robocopy.exe $rtSrc $rtDst /E /MOVE /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+      if ($LASTEXITCODE -lt 8) { $rtOk = $true; Say '   OK - da chuyen ROM Tool sang C:\blue\romtool' 'Green' }
+      else { Say ('   (!) chuyen ROM Tool chua tron ven (robocopy ma ' + $LASTEXITCODE + ')') 'Yellow' }
+    } elseif (Test-Path -LiteralPath (Join-Path $rtDst 'romtool.py')) {
+      $rtOk = $true; Say '   OK - da co ROM Tool tai C:\blue\romtool' 'Green'
+    } else {
+      Say '   (!) chua co ROM Tool -> tat tu root' 'Yellow'
+    }
+    if ($rtOk) {
+      $curC = Read-KV $confPath
+      if (-not ("" + $curC['ROMTOOL_DIR']).Trim()) { Set-KV $confPath 'ROMTOOL_DIR' 'C:\blue\romtool' }
+      if (-not ("" + $curC['ROM_REPO']).Trim()) { Set-KV $confPath 'ROM_REPO' 'C:\blue\romtool\kho-rom' }
+      try {
+        $ws = New-Object -ComObject WScript.Shell
+        $sc = $ws.CreateShortcut('C:\Users\Public\Desktop\CloudBlue ROM Tool.lnk')
+        $sc.TargetPath = 'C:\blue\romtool\Chay-ROMTool.bat'
+        $sc.WorkingDirectory = 'C:\blue\romtool'
+        $sc.Save()
+      } catch { Say ('   (!) chua tao duoc loi tat ROM Tool: ' + $_.Exception.Message) 'Yellow' }
+      $khoDir = Join-Path $rtDst 'kho-rom'
+      if (Test-Path -LiteralPath $khoDir) { $romCount = @(Get-ChildItem -LiteralPath $khoDir -Directory -ErrorAction SilentlyContinue).Count }
+    }
+    $drvSrc = Join-Path $SRC 'samsung-usb'
+    $drvDone = Join-Path $B 'logs\samsung-usb.done'
+    if (Test-Path -LiteralPath $drvDone) {
+      $drvOk = $true; Say '   OK - driver Samsung da cai tu truoc' 'Green'
+    } elseif (Test-Path -LiteralPath $drvSrc) {
+      & pnputil.exe /add-driver (Join-Path $drvSrc '*.inf') /subdirs /install 2>&1 | ForEach-Object { Say ('      ' + $_) 'DarkGray' }
+      $prc = $LASTEXITCODE
+      if ($prc -in @(0, 3010, 259)) {
+        $drvOk = $true
+        try { Set-Content -LiteralPath $drvDone -Value (Get-Date -Format s) -Encoding ascii } catch {}
+        Say ('   OK - da cai driver Samsung (ma ' + $prc + ')') 'Green'
+      } else {
+        Say ('   (!) cai driver Samsung chua dat (ma ' + $prc + ') - ghi log va tiep tuc') 'Yellow'
+      }
+    } else {
+      Say '   (khong co thu muc driver Samsung trong ISO - bo qua)' 'DarkGray'
+    }
+    foreach ($rk in 'REAL_AUTO_READY', 'AUTO_ROOT', 'REAL_ROOT_APPS') {
+      $rv = ("" + $cfg[$rk]).Trim()
+      if ($rv -ne '') { Set-KV $confPath $rk $rv }
+    }
   }
 
   # ------------------------------------------------------------------ 5. khoa Supabase
@@ -1051,7 +1140,7 @@ function Main {
   Step '10/11 Duong thang web + lenh A + kiem RAM + cong modem'
   $mtDst10 = Join-Path $B 'maythat.py'
   if (-not (Test-Path -LiteralPath $mtDst10)) {
-    [void](Get-Url ($RAWB + '/windows/maythat.py?t=' + (Get-Random)) $mtDst10)
+    [void](Get-Raw 'windows/maythat.py' $mtDst10)
   }
   $c2 = Read-KV $confPath
   if ($c2['CF_DNS_TOKEN'] -and ($c2['LE_AGREE'] -eq '1')) {
@@ -1059,7 +1148,7 @@ function Main {
     if ($LASTEXITCODE -eq 0) { Say '   OK - duong thang web' 'Green' } else { Say ('   Duong thang web CHUA bat (ma ' + $LASTEXITCODE + ') - web van di Cloudflare; lam lai sau: bluestream.py --webdirect') 'Yellow' }
   } else { Say '   (bo qua duong thang web: ISO khong kem ma Cloudflare DNS / chua dong y Let''s Encrypt - web van chay qua Cloudflare; bat sau: bluestream.py --webdirect)' 'DarkGray' }
   $sa = Join-Path $B 'sua-tat-ca.py'
-  if ((Get-Url ($RAWB + '/windows/sua-tat-ca.py?t=' + (Get-Random)) $sa) -and (Test-Marker $sa 'cloudblue-sua-tat-ca' 20000)) {
+  if ((Get-Raw 'windows/sua-tat-ca.py' $sa) -and (Test-Marker $sa 'cloudblue-sua-tat-ca' 20000)) {
     & $PY -u $sa 2>&1 | ForEach-Object { Say ('   ' + $_) 'Gray' }
   } else { Say '   (!) Chua tai duoc sua-tat-ca.py - chay lenh A sau.' 'Yellow' }
   $whea = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-WHEA-Logger'; Id = 47 } -MaxEvents 200 -ErrorAction SilentlyContinue).Count
@@ -1077,6 +1166,12 @@ function Main {
   $sum = New-Object System.Collections.ArrayList
   [void]$sum.Add('CloudBlue - may chu win' + $Num + ' (cai tu ISO, ' + (Get-Date -Format 'dd/MM/yyyy HH:mm') + ')')
   [void]$sum.Add('Gia lap: ' + $emuName + ' | ' + $sub + '.' + $domain + ' | ' + $ssub + '.' + $domain)
+  if ($em.kind -eq 'none') {
+    $okCh = [char]0x2713; $noCh = [char]0x2717; $dotCh = [char]0x00B7
+    $rtMark = if ($rtOk) { $okCh } else { $noCh }
+    $drvMark = if ($drvOk) { $okCh } else { $noCh }
+    [void]$sum.Add('May that: ROM Tool ' + $rtMark + ' ' + $dotCh + ' kho ROM ' + $romCount + ' ' + $dotCh + ' driver Samsung ' + $drvMark)
+  }
   if ($live) { [void]$sum.Add('DA LEN WEB: Bang quan tri > May chu > win' + $Num + ' (nut ghi "Nhan may lai" thi bam de bat dau nhan don).') }
   else { [void]$sum.Add('CHUA thay tren web sau 3 phut - xem bang CloudBlue (tab cloudphoned).') }
   if ($missTpl.Count) { [void]$sum.Add('CON THIEU may mau MuMu: ' + ($missTpl -join ', ') + ' (tao trong MuMu Multi-instance, doi ten, de TAT).') }

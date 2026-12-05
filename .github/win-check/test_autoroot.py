@@ -475,6 +475,60 @@ with tempfile.TemporaryDirectory(prefix="cb_ar_test_") as td:
        and nt_jobs == [("SER_NOTOOL", "prep"), ("SER_NOTOOL", "prep")],
        (nt_notifs, nt_notes, nt_jobs))
 
+    # ---- 05/12 15:01 (Claude): cbguard — chặn tắt nguồn · CPU/GPU ≤ 85% · gỡ khi admin đặt 🚫 Tắt
+    ck("cbguard mặc định BẬT, REAL_PERF_PCT=85 và đã truyền sang realphone",
+       cpd.REAL_GUARD is True and cpd.REAL_PERF_PCT == 85 and cpd.realphone.GUARD_ON is True and cpd.realphone.PERF_PCT == 85)
+    g_jobs = []
+    d_rent = {"id": "id-g1", "serial": "SER_G1", "status": "rented", "phone_id": "ph-1", "label": "S10 · G1"}
+    d_off = {"id": "id-g2", "serial": "SER_G2", "status": "off", "phone_id": None, "label": "S10 · G2"}
+    seen_g = {"SER_G1": {"state": "device", "model": "SM-G973F"}, "SER_G2": {"state": "device", "model": "SM-G973F"}}
+    with mock.patch.object(cpd, "_rbase_get", return_value={"baseline": {"model": "SM-G973F"}}), \
+         mock.patch.object(cpd, "_site_data", return_value={}), \
+         mock.patch.object(cpd, "real_job", side_effect=lambda sr, what, fn: g_jobs.append((sr, what)) or True):
+        cpd._rl["guard_t"].clear(); cpd._rl["guard_off"].clear()
+        cpd.real_auto_tick(seen_g, {"id-g1": d_rent, "id-g2": d_off})
+        n1 = list(g_jobs)
+        cpd.real_auto_tick(seen_g, {"id-g1": d_rent, "id-g2": d_off})     # lượt 2 ngay sau: không kiểm lại (10 phút / lần), không gỡ lại
+    ck("cbguard: máy ĐANG THUÊ vẫn được kiểm / cài (10 phút 1 lần) · máy 🚫 Tắt → gỡ cbguard 1 lần",
+       ("SER_G1", "guard") in n1 and ("SER_G2", "guard_off") in n1
+       and g_jobs.count(("SER_G1", "guard")) == 1 and g_jobs.count(("SER_G2", "guard_off")) == 1, g_jobs)
+
+    import realtools as _rt
+    pxf = os.path.join(cpd.HOME, "logs", "real-proxy.json")
+    _rt.real_px_store_set(pxf, "SER_PX", {"kind": "socks5", "host": "1.2.3.4", "port": 1080, "user": "u", "pass": "p"})
+    _rt.real_px_store_set(pxf, "SER_KEEP", {"kind": "http", "host": "5.6.7.8", "port": 8080, "user": "", "pass": ""})
+    class _DevW:
+        def soft_wipe(self, *a, **k): raise RuntimeError("dừng sau bước xoá proxy")
+    with mock.patch.object(cpd, "real_devobj", return_value=_DevW()), mock.patch.object(cpd, "_rbase_get", return_value={"baseline": {}}), \
+         mock.patch.object(cpd, "_real_root", return_value=True):
+        try: cpd.real_do_wipe({"id": "id-px", "serial": "SER_PX", "label": "S10 · PX"})
+        except RuntimeError: pass
+    ck("dọn máy sau lượt thuê → xoá proxy (có mật khẩu) đã lưu của khách trước, không đụng máy khác",
+       _rt.real_px_store_get(pxf, "SER_PX") is None and (_rt.real_px_store_get(pxf, "SER_KEEP") or {}).get("host") == "5.6.7.8")
+
+    # ---- 05/12 15:15 (Claude): % hiệu năng chỉnh trên web (settings.real_perf_pct) → realphone.PERF_PCT + kiểm lại cbguard mọi máy ngay
+    def _pp(site, before_t=True):
+        cpd.realphone.PERF_PCT = 85; cpd._rl["guard_t"].clear()
+        if before_t: cpd._rl["guard_t"]["SER_G1"] = time.time()
+        with mock.patch.object(cpd, "_site_data", return_value=site):
+            cpd._real_perf_sync()
+        return cpd.realphone.PERF_PCT, dict(cpd._rl["guard_t"])
+    p70, gt70 = _pp({"real_perf_pct": 70})
+    p_str, _ = _pp({"real_perf_pct": "90"})
+    p_lo, _ = _pp({"real_perf_pct": 20})
+    p_hi, _ = _pp({"real_perf_pct": 150})
+    p_bad, gt_bad = _pp({"real_perf_pct": "abc"})
+    p_none, _ = _pp({})
+    ck("web đặt 70% → máy chủ áp 70% và kiểm lại cbguard mọi máy ngay (không đợi 10 phút)", p70 == 70 and gt70 == {}, (p70, gt70))
+    ck("web: '90' → 90 · 20 → 50 (thấp nhất) · 150 → 100 · hỏng / chưa đặt → 85 của cloudphone.conf, không cài lại vô cớ",
+       (p_str, p_lo, p_hi, p_bad, p_none) == (90, 50, 100, 85, 85) and "SER_G1" in gt_bad, (p_str, p_lo, p_hi, p_bad, p_none, gt_bad))
+    j_sd = []
+    with mock.patch.object(cpd, "sb", side_effect=lambda *a, **k: j_sd.append(a[1]) or [{"data": {"real_perf_pct": 75}}]):
+        cpd._clean["site_t"] = time.time() - 61
+        v75 = cpd.real_perf_pct()
+    ck("máy chủ đọc % từ bảng settings (id=1) tối đa 1 phút / lần", v75 == 75 and any("settings?id=eq.1" in x for x in j_sd), (v75, j_sd))
+    cpd.realphone.PERF_PCT = 85; cpd._clean["site_t"] = 0.0; cpd._clean["site"] = {}
+
     # Kiểm tài liệu hướng dẫn có mục Tự root máy mới
     guide_txt = open(os.path.join(ROOT, "windows", "HUONG-DAN-MAY-CHU-MAY-THAT.md"), encoding="utf-8").read()
     ck("HUONG-DAN-MAY-CHU-MAY-THAT.md có mục Tự root máy mới đủ cấu hình & chốt an toàn",

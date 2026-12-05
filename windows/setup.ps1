@@ -16,22 +16,42 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"   # Windows PowerShell 5.1: thanh tiến độ làm Invoke-WebRequest / Expand-Archive chậm gấp nhiều lần
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12   # Windows cũ mặc định TLS 1.0 → GitHub/Google từ chối
 $B = "C:\blue"
-$RAW = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main"   # thêm ?t=… để luôn lấy bản mới nhất (không bị giới hạn lượt như api.github.com)
+$RAW_MAIN = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main"
+# 05/12: nguồn tải theo nhánh (CB_REPO_RAW từ may-chu-iso.ps1 hoặc REPO_RAW trong cloudphone.conf); sai / trống → main
+$RAW_RX = '^https://raw\.githubusercontent\.com/lvhien205hn-eng/cloudblue/([A-Za-z0-9][A-Za-z0-9._-]{0,60})/?$'
+$RAW = $RAW_MAIN
+if ($env:CB_REPO_RAW -and ($env:CB_REPO_RAW.Trim() -match $RAW_RX)) {
+  $RAW = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/$($Matches[1])"
+}
 function Ok($m)   { Write-Host "  [OK] $m" -ForegroundColor Green }
 function Warn($m) { Write-Host "  [!] $m" -ForegroundColor Yellow }
 function Step($m) { Write-Host "`n== $m ==" -ForegroundColor Cyan }
 function Get($url, $out) {
   $ErrorActionPreference = "Continue"   # bảng CloudBlue chạy bộ cài kèm *>&1 → dòng lỗi của curl không được làm dừng cả bộ cài (throw dưới vẫn dừng)
   $cu = [bool](Get-Command curl.exe -ErrorAction SilentlyContinue)   # 23/11: Windows 10 bản cũ (1511…) chưa có curl.exe → tải bằng PowerShell; curl lỗi cũng thử lại bằng PowerShell
-  # File của BlueRoblox: lấy qua api.github.com TRƯỚC (luôn là bản mới nhất — raw.githubusercontent hay trả bản cũ vài phút),
-  # api hết lượt (60 lần/giờ) thì dùng raw.githubusercontent
-  if ($url -like "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main/*") {
-    $api = $url -replace "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main", "https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents"
-    if ($cu) {
-      & curl.exe -fsL -H "Accept: application/vnd.github.raw" -H "User-Agent: BlueRoblox-setup" -o $out $api   # hết lượt (403) → im lặng, lấy raw
-      if ($LASTEXITCODE -eq 0) { return } }
-    else { try { Invoke-WebRequest -UseBasicParsing -UserAgent "BlueRoblox-setup" -Headers @{ Accept = "application/vnd.github.raw" } -Uri $api -OutFile $out -ErrorAction Stop; return } catch {} }
-    $url = $url + "?t=" + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+  # 05/12: File của CloudBlue: lấy qua api.github.com TRƯỚC (kèm ?ref=<nhánh>, giữ query sẵn có); nhánh khác main tải hỏng → tự quay về main
+  if ($url -match '^https://raw\.githubusercontent\.com/lvhien205hn-eng/cloudblue/([A-Za-z0-9][A-Za-z0-9._-]{0,60})/(.+)$') {
+    $br0 = $Matches[1]; $rel0 = $Matches[2]
+    $qIdx = $rel0.IndexOf('?')
+    $pathPart = if ($qIdx -ge 0) { $rel0.Substring(0, $qIdx) } else { $rel0 }
+    $origQ = if ($qIdx -ge 0) { $rel0.Substring($qIdx + 1) } else { "" }
+    $branches = if ($br0 -ne "main") { @($br0, "main") } else { @("main") }
+    foreach ($br in $branches) {
+      $api = "https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/${pathPart}?ref=$br" + $(if ($origQ) { "&$origQ" } else { "" })
+      if ($cu) {
+        & curl.exe -fsL -H "Accept: application/vnd.github.raw" -H "User-Agent: BlueRoblox-setup" -o $out $api   # hết lượt (403) → im lặng, lấy raw
+        if ($LASTEXITCODE -eq 0) { return } }
+      else { try { Invoke-WebRequest -UseBasicParsing -UserAgent "BlueRoblox-setup" -Headers @{ Accept = "application/vnd.github.raw" } -Uri $api -OutFile $out -ErrorAction Stop; return } catch {} }
+      $ts = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+      $rawU = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/$br/$pathPart" + $(if ($origQ) { "?$origQ&t=$ts" } else { "?t=$ts" })
+      if ($cu) {
+        & curl.exe -fsSL -H "Cache-Control: no-cache" -o $out $rawU
+        if ($LASTEXITCODE -eq 0) { return } }
+      for ($i = 1; $i -le 3; $i++) {
+        try { Invoke-WebRequest -UseBasicParsing -UserAgent "BlueRoblox-setup" -Uri $rawU -OutFile $out -ErrorAction Stop; return } catch { Start-Sleep 2 } }
+      if (PyGet $rawU $out) { return }
+    }
+    throw "Tải lỗi: $url" }
   if ($cu) {
     & curl.exe -fsSL -H "Cache-Control: no-cache" -o $out $url
     if ($LASTEXITCODE -eq 0) { return } }
@@ -76,6 +96,10 @@ function ConfVal($k) {   # đọc 1 dòng KHOÁ=giá trị trong cloudphone.conf
   return "" }
 $IS_MAY_CHINH = [bool]$MayChinh -or ((ConfVal "MAY_CHINH") -match '^(1|true|yes|on)$')
 $NO_EMU = [bool]$KhongGiaLap -or $IS_MAY_CHINH -or ((ConfVal "EMU").ToLower() -eq "none")
+$CONF_RAW = ConfVal "REPO_RAW"
+if ($RAW -eq $RAW_MAIN -and $CONF_RAW -and ($CONF_RAW.Trim() -match $RAW_RX)) {
+  $RAW = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/$($Matches[1])"
+}
 # DNS Cloudflare + Google (IPv4 + IPv6): DNS của modem/nhà mạng hay nhớ "không có tên" → tên miền phoneN.cloudblue.vn mới tạo không vào được
 if ($IS_MAY_CHINH) { Ok "MAY_CHINH=1: giu nguyen DNS cua may tinh" }
 else { try { Get-NetAdapter | Where-Object Status -eq Up | ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ServerAddresses ("1.1.1.1","8.8.8.8","2606:4700:4700::1111","2001:4860:4860::8888") }; ipconfig /flushdns | Out-Null } catch {} }
@@ -347,7 +371,7 @@ $PIPPKG = if ($NO_EMU) { @("pillow", "numpy", "cryptography") } else { @("pillow
 & { $ErrorActionPreference = "Continue"; & $PY -m pip install --quiet --disable-pip-version-check @PIPPKG 2>&1 | Out-Null }   # phát hình app: quay cửa sổ + chứng chỉ TLS
 if ($LASTEXITCODE -ne 0) { Warn "pip chua cai du thu vien (ma $LASTEXITCODE) - chay lai lenh cai sau it phut" }
 foreach ($f in "cloudphoned.py", "cpapi.py") { Get "$RAW/$f" "$B\$f" }
-foreach ($f in "phonectl.py", "run.py", "remake.py", "keep.bat", "start-blue.bat", "panel.py", "wallpaper.png", "donweb.py", "kiemtra.py", "suachua.ps1", "bluestream.py", "pcrelay.py", "doi-ten-mien.py", "baomat.py", "maythat.py") { Get "$RAW/windows/$f" "$B\$f" }
+foreach ($f in "phonectl.py", "run.py", "remake.py", "keep.bat", "start-blue.bat", "panel.py", "wallpaper.png", "donweb.py", "kiemtra.py", "suachua.ps1", "bluestream.py", "pcrelay.py", "doi-ten-mien.py", "baomat.py", "maythat.py", "realphone.py", "realtools.py") { Get "$RAW/windows/$f" "$B\$f" }
 Ok "Da tai phonectl / cloudphoned / cpapi / bluestream / maythat / bang dieu khien"
 
 Step ("7/8 Gia lap + cau hinh may chu" + $(if ($KNOWN) { " ($Node - $PubHost)" } else { "" }))
@@ -388,6 +412,7 @@ $MAXC = if ($LDP) { "8" } elseif ($ISMUMU) { "32" } else { "16" }
 $EMUL = if ($NO_EMU) { "EMU=none`nANDROIDS=-`nCAPTURE=scrcpy`nREAL=1" } elseif ($LDP) { "EMU=ld`nANDROIDS=9`nCAPTURE=scrcpy" } elseif ($ISMUMU) { "EMU=mumu`nANDROIDS=12,15`nCAPTURE=scrcpy" } else { "EMU=memu`nANDROIDS=7" }
 $POOL = if ($NO_EMU -or $ISMUMU) { "0" } else { "1" }
 $EXTRA_MC = if ($IS_MAY_CHINH) { "`nMAY_CHINH=1`nTU_CAP_NHAT=0`nHOST_MUTE=0`nUPNP=0`nCLOCK_FIX=0" } else { "" }
+$EXTRA_RAW = if ($RAW -ne $RAW_MAIN) { "`nREPO_RAW=$RAW" } else { "" }
 # PUBLIC_BASE / STREAM_WS / CPAPI_ORIGINS / NOTIFY_URL: giống doi-ten-mien.py <tên miền> <phoneN>
 @"
 # CloudBlue — cấu hình máy chủ (KHÔNG đưa file này lên GitHub)
@@ -411,7 +436,7 @@ MEMU_MAX_CPU=$MAXC
 MEMU_RENDER=1
 MEMU_GMEM_OPT=1
 POOL_SIZE=$POOL
-STREAM_PORT=$SPORT$EXTRA_MC
+STREAM_PORT=$SPORT$EXTRA_MC$EXTRA_RAW
 "@ | Set-Content -Encoding utf8 "$B\cloudphone.conf"
     $CONFNEW = $true; Ok "Da tao cloudphone.conf" } }
 $CONFOK = Test-Path "$B\cloudphone.conf"

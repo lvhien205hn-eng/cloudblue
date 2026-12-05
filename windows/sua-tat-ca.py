@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120503 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120505 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
 #        04/12f — phonectl: cứu máy kẹt khởi động chắc hơn. Đo 05/12 trên 2 máy khách: bản 04/12e đã tự cứu (đổi màn hình chính + khởi
@@ -487,28 +487,65 @@ def state_end():
 # địa chỉ mạng (nhiều máy chủ chung 1 đường mạng, mỗi lượt cập nhật hỏi 7 file) → hết lượt thì rơi xuống raw.githubusercontent, nơi giữ bản cũ tới
 # 5 phút sau khi đẩy code. Giờ: hỏi thẳng máy chủ git mã (SHA) mới nhất của nhánh main (không giới hạn kiểu API, không có bộ đệm) rồi tải file THEO
 # MÃ ĐÓ — nội dung theo mã không bao giờ đổi nên không thể là bản cũ, và mọi file trong 1 lượt cùng thuộc 1 lần đẩy code. Không hỏi được → cách cũ.
-_SHA = {"v": None}
-def sha_of(text):
-    """Hàm thuần: trả lời của "<repo>.git/info/refs?service=git-upload-pack" → mã SHA của refs/heads/main ('' = không thấy)."""
-    m = re.search(r"([0-9a-f]{40}) refs/heads/main(?![\w/.-])", text or "")   # mỗi dòng trả lời: 4 ký tự độ dài DÍNH LIỀN trước mã → không dùng \\b
+_REPO_RAW_MAIN = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main"
+_REPO_RAW_RX = re.compile(r"^https://raw\.githubusercontent\.com/lvhien205hn-eng/cloudblue/([A-Za-z0-9][A-Za-z0-9._-]{0,60})$")
+
+def repo_raw(cfg=None):
+    """05/12 · nguồn tải theo nhánh (REPO_RAW trong cloudphone.conf); sai hoặc trống → main."""
+    v = (cfg.get("REPO_RAW") if isinstance(cfg, dict) else cfg) or ""
+    v = str(v).strip().rstrip("/")
+    return v if _REPO_RAW_RX.fullmatch(v) else _REPO_RAW_MAIN
+
+def raw_candidates(base, path):
+    """05/12 · danh sách URL raw [nhánh, main] (bỏ trùng khi base là main)."""
+    b = repo_raw(base)
+    p = str(path or "").lstrip("/")
+    urls = [f"{b}/{p}"]
+    m = f"{_REPO_RAW_MAIN}/{p}"
+    if m not in urls:
+        urls.append(m)
+    return urls
+
+def _raw_branch(base):
+    m = _REPO_RAW_RX.fullmatch(repo_raw(base))
+    return m.group(1) if m else "main"
+
+_SHA = {}
+def sha_of(text, branch="main"):
+    """Hàm thuần: trả lời của "<repo>.git/info/refs?service=git-upload-pack" → mã SHA của refs/heads/<branch> ('' = không thấy)."""
+    br = branch if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}", str(branch or "")) else "main"
+    m = re.search(r"([0-9a-f]{40}) refs/heads/" + re.escape(br) + r"(?![\w/.-])", text or "")   # mỗi dòng trả lời: 4 ký tự độ dài DÍNH LIỀN trước mã → không dùng \\b
     return m.group(1) if m else ""
 
-def gh_sha():
-    if _SHA["v"] is None:
-        _SHA["v"] = ""
+def gh_sha(branch=None):
+    br = branch or _raw_branch(conf())
+    if br not in _SHA:
+        _SHA[br] = ""
         try:
             req = urllib.request.Request("https://github.com/%s.git/info/refs?service=git-upload-pack" % REPO, headers={"User-Agent": "git/2.40.0"})
-            with urllib.request.urlopen(req, timeout=30) as r: _SHA["v"] = sha_of(r.read(1500000).decode("latin-1"))
+            with urllib.request.urlopen(req, timeout=30) as r:
+                txt = r.read(1500000).decode("latin-1")
+            _SHA[br] = sha_of(txt, br)
+            if br != "main" and "main" not in _SHA:
+                _SHA["main"] = sha_of(txt, "main")
         except Exception:
             pass
-    return _SHA["v"]
+    return _SHA[br]
 
 def gh_get(path):
-    """Tải 1 file từ GitHub (nhánh main): theo mã SHA mới nhất (03/12h) → API (không bị bộ đệm) → raw → curl.exe. None = không tải được."""
-    tries = [("https://api.github.com/repos/%s/contents/%s?ref=main" % (REPO, path), {"Accept": "application/vnd.github.raw"}),
-             ("https://raw.githubusercontent.com/%s/main/%s?t=%d" % (REPO, path, int(time.time())), {})]
-    sha = gh_sha()
-    if sha: tries.insert(0, ("https://raw.githubusercontent.com/%s/%s/%s" % (REPO, sha, path), {}))
+    """05/12 · Tải 1 file từ GitHub theo nhánh REPO_RAW (quay về main nếu nhánh mất): SHA → API (?ref=) → raw → curl.exe. None = không tải được."""
+    base = repo_raw(conf())
+    br0 = _raw_branch(base)
+    p = str(path or "").lstrip("/")
+    branches = [br0, "main"] if br0 != "main" else ["main"]
+    tries = []
+    ts = int(time.time())
+    for br in branches:
+        sha = gh_sha(br)
+        if sha:
+            tries.append(("https://raw.githubusercontent.com/%s/%s/%s" % (REPO, sha, p), {}))
+        tries.append(("https://api.github.com/repos/%s/contents/%s?ref=%s" % (REPO, p, br), {"Accept": "application/vnd.github.raw"}))
+        tries.append(("https://raw.githubusercontent.com/%s/%s/%s?t=%d" % (REPO, br, p, ts), {}))
     for url, h in tries:
         try:
             req = urllib.request.Request(url, headers=dict({"User-Agent": "cloudblue-sua-tat-ca", "Cache-Control": "no-cache"}, **h))

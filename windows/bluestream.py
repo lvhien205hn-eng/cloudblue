@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120503 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120505 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -244,7 +244,13 @@ CBV_LIB = ("libcbenc-x86_64.so", "198d3f7a1972a3f79abb4db79cd23a85")
 CBV_LIB_DEV = "/data/local/tmp/cb-libcbenc-" + CBV_LIB[1][:8] + ".so"
 CBV_ENC = str(C.get("STREAM_CBV_ENC", "oh264")).strip().lower()              # oh264 (mặc định) · omx = bộ nén của Android như 27/11g
 CBV_THREADS = max(1, min(4, _int_conf("STREAM_CBV_THREADS", 1)))          # số luồng openh264 (1 = ít tranh CPU với app trong máy)
-CBV_RAW = (C.get("REPO_RAW") or "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main").rstrip("/") + "/windows/"
+_REPO_RAW_MAIN = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main"
+_REPO_RAW_RX = re.compile(r"^https://raw\.githubusercontent\.com/lvhien205hn-eng/cloudblue/([A-Za-z0-9][A-Za-z0-9._-]{0,60})$")
+def _norm_repo_raw(v):
+    s = str(v or "").strip().rstrip("/")
+    return s if _REPO_RAW_RX.fullmatch(s) else _REPO_RAW_MAIN
+CBV_RAW = _norm_repo_raw(C.get("REPO_RAW")) + "/windows/"
+REAL_FPS_F = os.path.join(B, "logs", "real-fps.json")          # 05/12: cpapi /display ghi FPS mới cho máy thật → mở lại luồng hình ngay
 CBV_API = (C.get("REPO_API") or "https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents").rstrip("/") + "/windows/"
 CBV_STATS = max(0, _int_conf("STREAM_CBV_STATS_S", 5))                  # cbvideo báo thống kê mỗi chừng này giây → Thông số web (nhật ký chỉ ghi 10 phút / lần)
 CBV_KEY_GAP = 0.25                                                       # xin khung khoá tối đa 4 lần / giây
@@ -2943,6 +2949,7 @@ class Session:
         self.dead = 0                      # số lần scrcpy chết khi CHƯA gửi được khung nào
         self._wn, self._wn_t = -1, time.time()   # số khung cửa sổ lần trước + lúc đổi (canh cửa sổ ngừng ra hình)
         self.t_auth = time.time()          # lần kiểm lại quyền gần nhất (REAUTH_S)
+        self._rfps_t = time.time()         # 05/12: mốc đọc logs/real-fps.json cho máy thật
         self.t_start = time.time(); self.why = ""   # lúc mở phiên · lý do đóng (ghi nhật ký cho kiemlag.py)
         self.fail_n = 0; self.fail_t = 0.0  # bật lại hình lỗi liên tiếp (thử lại tại chỗ, không đóng phiên)
         self.a9 = str(phone.get("android") or "").strip() == "9"     # Android 9 = LDPlayer 9 (bộ nén phần mềm, không lặp khung)
@@ -3585,6 +3592,20 @@ class Session:
                     if d:
                         log(f"  {self.name}: hết quyền ({d.code}) → ngắt phiên của {str(self.me.get('uid'))[:8]}")
                         raise d
+                if self.phone.get("real"):                       # 05/12 · B1: cpapi /display đổi FPS máy thật → mở lại luồng hình theo FPS mới
+                    try:
+                        if os.path.isfile(REAL_FPS_F) and os.path.getmtime(REAL_FPS_F) > self._rfps_t:
+                            j_rf = json.load(open(REAL_FPS_F, encoding="utf-8"))
+                            rec_rf = j_rf.get(str(self.pid)) if isinstance(j_rf, dict) else None
+                            if isinstance(rec_rf, dict) and float(rec_rf.get("t") or 0) > self._rfps_t:
+                                self._rfps_t = float(rec_rf.get("t") or time.time())
+                                new_fps = int(rec_rf.get("fps") or 0)
+                                if new_fps >= 10 and new_fps != int(self.phone.get("fps") or 0):
+                                    self.phone["fps"] = new_fps
+                                    self.restart_req = "quality"
+                                    log(f"  {self.name}: máy thật đổi FPS → {new_fps} FPS, mở lại luồng hình")
+                    except Exception:
+                        pass
                 if self.src and (self.src.resized() or getattr(self.src, "closed", False)):
                     if self.src.resized():
                         await asyncio.sleep(0.35)               # chờ cửa sổ xoay xong

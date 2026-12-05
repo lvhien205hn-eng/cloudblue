@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120503 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120505 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  panel.py — BẢNG ĐIỀU KHIỂN CloudBlue trên Windows (LDPlayer 9 · MuMu · MEmu)
 #  Mở: bấm đúp biểu tượng "BlueRoblox" trên Desktop  (hoặc: pythonw C:\blue\panel.py)
@@ -17,7 +17,47 @@ if FROZEN: TASK_EXE, TASK_ARG = sys.executable, "--auto"
 else: TASK_EXE, TASK_ARG = os.path.join(os.path.dirname(sys.executable), "pythonw.exe"), '"C:\\blue\\panel.py" --auto'
 LOGS = os.path.join(B, "logs"); os.makedirs(LOGS, exist_ok=True)
 CONF = os.path.join(B, "cloudphone.conf")
-RAW = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main"
+_REPO_RAW_MAIN = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main"
+_REPO_RAW_RX = re.compile(r"^https://raw\.githubusercontent\.com/lvhien205hn-eng/cloudblue/([A-Za-z0-9][A-Za-z0-9._-]{0,60})$")
+RAW = _REPO_RAW_MAIN
+
+def repo_raw(cfg=None):
+    """05/12 · nguồn tải theo nhánh (REPO_RAW trong cloudphone.conf); sai hoặc trống → main."""
+    v = (cfg.get("REPO_RAW") if isinstance(cfg, dict) else cfg) or ""
+    v = str(v).strip().rstrip("/")
+    return v if _REPO_RAW_RX.fullmatch(v) else _REPO_RAW_MAIN
+
+def raw_candidates(base, path):
+    """05/12 · danh sách URL raw [nhánh, main] (bỏ trùng khi base là main)."""
+    b = repo_raw(base)
+    p = str(path or "").lstrip("/")
+    urls = [f"{b}/{p}"]
+    m = f"{_REPO_RAW_MAIN}/{p}"
+    if m not in urls:
+        urls.append(m)
+    return urls
+
+def _setup_ps_cmd():
+    """05/12 · lệnh PowerShell tải setup.ps1 theo REPO_RAW (quay về main nếu nhánh mất) + truyền CB_REPO_RAW."""
+    base = repo_raw(conf())
+    m = _REPO_RAW_RX.fullmatch(base)
+    br = m.group(1) if m else "main"
+    ts = int(time.time())
+    cands = raw_candidates(base, "windows/setup.ps1")
+    lines = ["Set-Location C:\\", f"$env:CB_REPO_RAW = '{base}'", "Remove-Item C:\\blue\\setup.ps1 -Force -ErrorAction SilentlyContinue"]
+    brs = [br, "main"] if br != "main" else ["main"]
+    for b, ru in zip(brs, cands):
+        lines.append(
+            f"if (-not (Test-Path C:\\blue\\setup.ps1) -or (Get-Item C:\\blue\\setup.ps1).Length -lt 5000) {{ "
+            f"curl.exe -fsSL -H \"Accept: application/vnd.github.raw\" -H \"User-Agent: BlueRoblox\" -o C:\\blue\\setup.ps1 "
+            f"\"https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/windows/setup.ps1?ref={b}\" }}"
+        )
+        lines.append(
+            f"if (-not (Test-Path C:\\blue\\setup.ps1) -or (Get-Item C:\\blue\\setup.ps1).Length -lt 5000) {{ "
+            f"curl.exe -fsSL -o C:\\blue\\setup.ps1 \"{ru}?t={ts}\" }}"
+        )
+    lines.append("& C:\\blue\\setup.ps1")
+    return "\n".join(lines)
 NOWIN = 0x08000000
 HIPRI = NOWIN | 0x00008000   # ABOVE_NORMAL — trình phát hình/cpapi/adb luôn được ưu tiên (Task Scheduler mặc định chạy THẤP → giật hình)
 def _boost_self():
@@ -840,7 +880,7 @@ Write-Host '[OK] Khong ngu, khong tat man hinh'
         log = os.path.join(LOGS, "setup.log")
         try: os.remove(log)
         except OSError: pass
-        run_admin(f"Set-Location C:\\\ncurl.exe -fsSL -H \"Accept: application/vnd.github.raw\" -H \"User-Agent: BlueRoblox\" -o C:\\blue\\setup.ps1 \"https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/windows/setup.ps1\"; if ($LASTEXITCODE -ne 0) {{ curl.exe -fsSL -o C:\\blue\\setup.ps1 \"{RAW}/windows/setup.ps1?t={int(time.time())}\" }}\n& C:\\blue\\setup.ps1", log)
+        run_admin(_setup_ps_cmd(), log)
         self.tail(log, "Cài đặt / Cập nhật")
 
     def choose_emu(self, first=False):
@@ -1118,7 +1158,7 @@ Write-Host '[OK] PowerShell / .NET dung TLS 1.2 (Windows cu het loi SSL/TLS)'
                 self.stop_all(); log = os.path.join(LOGS, "setup.log")
                 try: os.remove(log)
                 except OSError: pass
-                run_admin(f"Set-Location C:\\\ncurl.exe -fsSL -H \"Accept: application/vnd.github.raw\" -H \"User-Agent: BlueRoblox\" -o C:\\blue\\setup.ps1 \"https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/windows/setup.ps1\"; if ($LASTEXITCODE -ne 0) {{ curl.exe -fsSL -o C:\\blue\\setup.ps1 \"{RAW}/windows/setup.ps1?t={int(time.time())}\" }}\n& C:\\blue\\setup.ps1", log)
+                run_admin(_setup_ps_cmd(), log)
                 self.tail(log, "Cài đặt", 3600, wait=True)
             ok = os.path.isfile(os.path.join(B, "ws-scrcpy", "dist", "index.js"))
             step("1/6 Cài đặt phần mềm", ok, "" if ok else "cài chưa xong — xem tab Việc đang làm")

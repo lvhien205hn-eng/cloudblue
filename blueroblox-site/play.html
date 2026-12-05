@@ -345,11 +345,10 @@ html.ios body.rot .sheet .in::before{display:none}
 /* web-2.0: chế độ máy PC thật — ẩn các nút chỉ dành cho điện thoại Android */
 body.pcm #menu [data-a="rotate"], body.pcm #menu [data-a="notif"], body.pcm #menu [data-a="power"], body.pcm #menu [data-a="apkfile"], body.pcm #menu [data-a="apklink"],
 body.pcm #menu [data-a="store"], body.pcm #menu [data-a="root"], body.pcm #menu [data-a="proxy"], body.pcm #menu [data-a="reboot"], body.pcm #m-land-row, body.pcm #m-land-flip{display:none!important}
-/* 28/11 · SQL v70: 📱 máy THẬT (BlueReal) — không có Root / Proxy riêng / kho app / khởi động lại / cửa sổ tab (các nút này dùng phần giả lập) */
-body.realm #menu [data-a="store"], body.realm #menu [data-a="root"], body.realm #menu [data-a="proxy"], body.realm #menu [data-a="reboot"], body.realm #menu [data-a^="win"],
-body.realm #menu [data-a="rotate"], body.realm .bar [data-a="winmini"], body.realm #win-sec, body.realm #win-d, body.realm #win-grid{display:none!important}   /* xoay: máy thật tự xoay theo app */
+/* 05/12 · 📱 máy THẬT (BlueReal): mở đủ công cụ cloud phone (kho app, xoay, DPI, tab cửa sổ nhỏ, Root, Proxy, khởi động lại); chỉ ẩn chế độ hình (GPU thật) */
+body.realm #menu [data-a="gfx"], body.realm [data-a="gfx"]{display:none!important}
 body.pcm #win-sec, body.pcm #win-d, body.pcm #win-grid, body.pcm .bar [data-a="winmini"]{display:none!important}
-body.pcm #dpi-sec, body.pcm #dpi-d, body.pcm #dpi-grid, body.realm #dpi-sec, body.realm #dpi-d, body.realm #dpi-grid{display:none!important}   /* web-3.20 📐 cỡ hiển thị (DPI): chỉ Cloud Phone */   /* 23/11 🗗 tab cửa sổ nhỏ: chỉ Cloud Phone */
+body.pcm #dpi-sec, body.pcm #dpi-d, body.pcm #dpi-grid{display:none!important}   /* web-3.20 📐 cỡ hiển thị (DPI): chỉ điện thoại Android */
 body.pcm #cv{cursor:default}
 /* web-2.2 (21.11k): máy PC — thêm mức Siêu nét + tự chọn khung hình/giây · Nhiều máy PC cùng lúc */
 body:not(.pcm) .pc-only{display:none!important}
@@ -2874,13 +2873,14 @@ async function realCheck(id) {
   document.body.classList.toggle("realm", !!P.real);
 }
 async function openRoot() {
-  if (P.real) return toast(L("Máy thật không có Root riêng.", "Real phones have no root option."));
   $("rootdlg").hidden = false; $("r-on").disabled = true; $("r-save").disabled = true;
   $("r-st").textContent = "Đang đọc…"; $("r-warn").hidden = true;
   $("r-ask").innerHTML = ""; $("r-ask-h").hidden = true; $("r-apps").innerHTML = '<div class="rempty">Đang tải danh sách app…</div>';
   try { rootFill(await api(P.id + "/rootcfg", { method: "GET" })); }
   catch (e) {
-    $("r-st").textContent = e.status === 409 && e.j && e.j.old ? "Máy chủ chưa có tính năng này — báo admin cập nhật." : "Không đọc được: " + e.message;
+    $("r-st").textContent = e.status === 403 ? e.message
+      : e.status === 409 && e.j && e.j.old ? "Máy chủ chưa có tính năng này — báo admin cập nhật."
+      : "Không đọc được: " + e.message;
     $("r-apps").innerHTML = "";
   }
 }
@@ -2939,7 +2939,6 @@ async function pxLoad() {
   }
 }
 function openProxy() {
-  if (P.real) return toast(L("Máy thật không đặt proxy riêng ở đây.", "Real phones have no per-phone proxy."));
   $("pxdlg").hidden = false; PX.cfg = null; pxPaint();
   $("px-save").disabled = false; $("px-in").disabled = false; $("px-in").value = ""; PX.touched = false; pxKind("auto");
   pxLoad(); clearInterval(PX.t); PX.t = setInterval(() => { if ($("pxdlg").hidden) clearInterval(PX.t); else if (!PX.busy) pxLoad(); }, 15000);

@@ -97,3 +97,85 @@ Khi cắm điện thoại Samsung thật **S7 / S9 / S10** (`SM-G930`, `G935`, `
 | `ROMTOOL_DIR` | Tự tìm `HOME\romtool` rồi `HOME\CloudBlue-ROM-Magisk-Tool` | Đường dẫn thư mục chứa `romtool.py`. Nếu không thấy ROM Tool, máy chủ chỉ báo 1 lần rồi chuẩn bị máy như cũ. |
 | `ROM_REPO` | *(trống — dùng `kho-rom` mặc định của ROM Tool)* | Đường dẫn kho chứa ROM gốc Samsung (truyền `--repo`). |
 | `AUTO_ROOT_WAIT_H` | `3` (giờ) | Thời gian tối đa chờ người thao tác trên điện thoại trước khi dừng lượt thử (thử lại sau tối thiểu 6 giờ nếu vẫn chưa xong). |
+
+---
+
+## 6. Cài bằng ISO `CloudBlue-MayChu-MayThat.iso` (05/12)
+
+ISO đóng sẵn cho máy chủ chuyên cắm điện thoại thật (`EMU=none`), đã tích hợp sẵn ROM Tool, kho ROM Samsung và driver Samsung USB.
+
+### 6.1 Ghi USB bằng Rufus
+1. Cắm USB dung lượng tối thiểu **16 GB** và mở **Rufus**.
+2. Chọn tệp **`CloudBlue-MayChu-MayThat.iso`**.
+3. Chọn hệ thống tệp **NTFS** (bắt buộc — vì trong ISO có tệp ảnh ROM lớn hơn 4 GB, FAT32 không ghi được; Rufus thường tự chọn NTFS).
+4. Bấm **START** và chờ ghi xong.
+
+### 6.2 Cài Windows và chờ tự cấu hình
+1. Khởi động máy chủ từ USB vừa ghi, chọn ổ cài Windows.
+2. Khi bộ cài hỏi tên máy, gõ số máy chủ (ví dụ **`61`** → hệ thống tự đặt `win61`, tên miền `phone61.cloudblue.vn` / `stream61.cloudblue.vn`).
+3. Để máy tự cài đặt (có thể tự khởi động lại vài lần — không đóng cửa sổ PowerShell `may-chu-iso.ps1`):
+   - Bỏ qua hoàn toàn giả lập (`EMU=none`).
+   - Tự cài `setup.ps1` theo nhánh `BRANCH` trong `may-chu.conf` (tự quay về `main` nếu nhánh đã được gộp và xoá).
+   - Tự chuyển gói **ROM Tool** sang `C:\blue\romtool`, tạo lối tắt **`CloudBlue ROM Tool`** trên Desktop và ghi `ROMTOOL_DIR` / `ROM_REPO` vào `C:\blue\cloudphone.conf`.
+   - Tự cài **driver Samsung USB** bằng `pnputil /subdirs /install` (đánh dấu xong ở `C:\blue\logs\samsung-usb.done`).
+   - Tự chép các khoá máy thật (`REAL_AUTO_READY`, `AUTO_ROOT`, `REAL_ROOT_APPS`) sang `C:\blue\cloudphone.conf` và bật dịch vụ.
+
+### 6.3 Cắm điện thoại thật để tự nhận → tự root → tự lên kho
+1. Trên từng điện thoại: vào *Tùy chọn nhà phát triển* → bật **Gỡ lỗi USB (USB debugging)** (và bật **Mở khoá OEM** + kết nối Wi-Fi nếu máy chưa root).
+2. Cắm cáp USB vào máy chủ → bấm **Cho phép (Allow)** trên màn hình điện thoại (tick *Luôn cho phép máy tính này*).
+3. Vòng đời tự động trên máy chủ:
+   - Máy tự được thêm vào kho ở trạng thái **🆕 Mới (`new`)**.
+   - Nếu mẫu máy hỗ trợ (S7/S9/S10) và chưa root → tự gọi ROM Tool để root (riêng bước **mở khoá bootloader** vẫn bắt buộc bấm phím cứng trên điện thoại; máy chủ sẽ nhắn Telegram nhắc).
+   - Root xong → tự chuẩn bị máy (chỉ giữ Chrome + CH Play, đặt màn chính CloudBlue, khoá quyền root Magisk ở chế độ chỉ ADB, ẩn biểu tượng Magisk) → tự kiểm (`verify`).
+   - Khi bật `REAL_AUTO_READY=1` và tự kiểm đạt (đủ root nếu mẫu máy hỗ trợ) → máy tự chuyển sang **✅ Sẵn sàng (`ready`)** và báo Telegram. Nếu chưa đạt, máy giữ trạng thái 🆕 và ghi rõ lý do ở cột ghi chú (`note`).
+
+### 6.4 Công tắc bán máy thật trên web quản trị
+- Vào **Admin › 📱 Máy thật**: dù máy đã ở trạng thái **✅ Sẵn sàng**, công tắc bán máy thật (`real_on`) trên web vẫn là chốt cuối cùng quyết định khách có thuê được hay không.
+
+### 6.5 Các khoá cấu hình mới (05/12)
+| Khoá | Nơi đặt | Mặc định | Ý nghĩa |
+|---|---|---|---|
+| `BRANCH` | `may-chu.conf` | `main` | Nhánh GitHub dùng khi cài từ ISO; `may-chu-iso.ps1` tự truyền `CB_REPO_RAW` cho `setup.ps1` và ghi `REPO_RAW` vào `cloudphone.conf` (tự quay về `main` nếu nhánh bị xoá). |
+| `REPO_RAW` | `cloudphone.conf` | `.../cloudblue/main` | Nguồn raw theo nhánh cho `sua-tat-ca`, `cloudphoned`, `cpapi`, `panel`, `capnhat-ngu`, `bluestream`, `phonectl` (quay về `main` khi 404). |
+| `REAL_AUTO_READY` | `cloudphone.conf` | `0` | Đặt `1` để máy thật 🆕 sau khi chuẩn bị + tự kiểm đạt (có root nếu hỗ trợ) tự chuyển sang ✅ Sẵn sàng. |
+| `REAL_ROOT_APPS` | `cloudphone.conf` | `0` | Bảo mật máy thật: mặc định `0` — chỉ admin mới dùng được **Root theo app** (`rootcfg`), khách thường nhận HTTP 403. Chỉ đặt `1` nếu muốn mở cho khách. |
+| `REAL_GUARD` | `cloudphone.conf` | `1` | Chống phá máy thuê (cbguard, mục 7). Đặt `0` để tắt hẳn trên máy chủ này. |
+| `REAL_PERF_PCT` | `cloudphone.conf` | `85` | % hiệu năng tối đa khi web **chưa** đặt mức (50–100). Mức đặt trên web (mục 7.2) được ưu tiên. |
+
+---
+
+## 7. Chống phá máy thuê — cbguard (05/12)
+
+Máy chủ tự cài một script chạy nền có quyền root lên từng điện thoại đã root: `/data/adb/service.d/cbguard.sh`, ghi nhật ký ở `/data/adb/cbguard.log`. Magisk tự chạy lại script này mỗi lần máy bật. Cứ 10 phút máy chủ kiểm lại một lần, kể cả máy đang có khách thuê (việc kiểm không làm gián đoạn khách). Nếu script thiếu, sai bản hoặc sai mức % thì máy chủ cài lại.
+
+### 7.1 Script làm gì
+- **Khách bấm TẮT NGUỒN** (từ menu nguồn, bảng thông báo, Cài đặt hay hẹn giờ tắt) → máy **tự khởi động lại** thay vì tắt. S10 khởi động lại qua recovery để không mất root.
+  - Tắt vì **quá nóng** hoặc **hết pin** thì vẫn để máy tắt, để bảo vệ phần cứng.
+- **Khởi động lại** từ trang Cloud Phone: khách làm được, nhưng tối đa **1 lần / 5 phút** (lần thứ hai báo lỗi 429). Admin không bị giới hạn.
+- **CPU + GPU chỉ chạy tối đa X %** (mặc định 85%). Khách không có quyền root (Magisk chỉ cho ADB), nên không ép xung được.
+  - CPU: script đặt lại mức 30 giây một lần.
+  - GPU: dịch vụ `epic` của Samsung cứ vài giây lại nhả khoá GPU, nên script đặt lại trong vòng 0,5 giây.
+- **Script rất nhẹ**: đo trên S10 thật khoảng 1,4% một nhân (chưa tới 0,2% tổng CPU).
+  - Việc canh tắt nguồn do một tiến trình con đảm nhận: nó dùng `resetprop -w` của Magisk để chờ, không tốn CPU khi chờ.
+  - Vòng lặp chính ngủ bằng `read -t` trên fifo `/data/adb/cbguard.fifo` thay cho `sleep`.
+  - Máy không có `resetprop` thì tự quay về cách hỏi liên tục.
+- Khách tắt **Gỡ lỗi USB / Tuỳ chọn nhà phát triển** → script tự bật lại, để máy chủ không mất máy.
+- Chặn **Khôi phục cài đặt gốc** trong Cài đặt (`no_factory_reset`).
+
+### 7.2 Chỉnh % hiệu năng trên web
+**Admin › 📱 Máy thật › ⚡ Hiệu năng tối đa (%)** → nhập số từ 50 đến 100 → bấm **Lưu**.
+- `100` = không giới hạn; thấp nhất là `50`.
+- Giá trị được lưu vào `settings.real_perf_pct` (bảng `settings` có sẵn, **không cần chạy SQL**).
+- Máy chủ đọc lại mỗi phút. Khi thấy mức mới, máy chủ áp lại cbguard cho **mọi máy** ngay, kể cả máy đang thuê.
+- Mức % áp theo từng bậc xung có sẵn của chip: chọn bậc cao nhất không vượt X %. Ví dụ S10 thật ở mức 85%:
+  - CPU 1950 → 1586 MHz, 2314 → 1898 MHz, 2730 → 2236 MHz;
+  - GPU 702 → 572 MHz.
+
+### 7.3 Admin cần tắt hẳn 1 máy
+Đặt máy sang **⛔ Tắt** trong Admin › 📱 Máy thật → máy chủ tự gỡ cbguard (và bỏ chặn khôi phục gốc). Sau đó tắt nguồn như bình thường.
+
+Gỡ tay ngay (khi máy chủ chưa cập nhật bản mới), chạy trên máy chủ:
+```
+C:\blue\platform-tools\adb.exe -s <SERIAL> shell "su -c 'kill $(cat /data/adb/cbguard.pid) $(cat /data/adb/cbguard.wpid); rm -f /data/adb/service.d/cbguard.sh /data/adb/cbguard.pid /data/adb/cbguard.wpid /data/adb/cbguard.fifo; pm set-user-restriction no_factory_reset 0'"
+```
+Gỡ tay thì CPU/GPU vẫn giữ mức cũ cho tới lần khởi động lại sau. Gỡ bằng ⛔ Tắt thì máy chủ trả xung về gốc ngay.

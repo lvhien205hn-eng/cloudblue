@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120503 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120505 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -4956,7 +4956,12 @@ def cmd_rootfix(a):
 # adb là root thì gắn đè thêm lên /system/xbin/su, /system/bin/su. Tắt root = "cpsu uninstall". KHÔNG giấu root với app khác.
 CPSU_DIR = os.path.join(HOME, "cpsu")
 CPSU_FILES = {"cpsu": ("cpsu-x86_64", "4841f76b387938f1762486376b6ac8a2"), "su": ("cpsu-su-x86_64", "510c22af304ad95f6e733da4d60ce250")}
-CPSU_RAW = (CONF.get("REPO_RAW") or "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main").rstrip("/") + "/windows/"
+_REPO_RAW_MAIN = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main"
+_REPO_RAW_RX = re.compile(r"^https://raw\.githubusercontent\.com/lvhien205hn-eng/cloudblue/([A-Za-z0-9][A-Za-z0-9._-]{0,60})$")
+def _norm_repo_raw(v):
+    s = str(v or "").strip().rstrip("/")
+    return s if _REPO_RAW_RX.fullmatch(s) else _REPO_RAW_MAIN
+CPSU_RAW = _norm_repo_raw(CONF.get("REPO_RAW")) + "/windows/"
 CPSU_API = (CONF.get("REPO_API") or "https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents").rstrip("/") + "/windows/"
 CPSU_DEV = "/data/adb/cpsu"
 CPSU_BINDS = "/system/xbin/su,/system/bin/su"
@@ -5358,6 +5363,7 @@ def _root_keep(p, port=None):
 # lành thì quay lại. UDP 443 (QUIC) chặn để app chuyển sang TCP. Trạng thái công khai /data/local/tmp/cbproxy.json (adb thường đọc,
 # không có mật khẩu). Cấu hình (có mật khẩu) chỉ nằm ở phones.json của máy chủ + trong máy của chính khách — KHÔNG lên web.
 CBPX_FILE = ("cbproxy-x86_64", "ec037c9bdd3bce2d432e3de07516e79c")
+CBPX_FILE_ARM64 = ("cbproxy-arm64", "82861a911215441cd6a157d120c5933a")   # 05/12 · dựng từ cbproxy/main.go (Go 1.24.7, GOARCH=arm64) cho máy thật ARM64
 CBPX_VER = "27.11a"                       # bản cbproxy trong file trên: máy đang chạy bản khác → vòng canh thay bản mới
 CBPX_DEV = "/data/adb/cbproxy"
 CBPX_PUB = "/data/local/tmp/cbproxy.json"

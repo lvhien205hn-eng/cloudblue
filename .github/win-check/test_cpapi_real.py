@@ -31,7 +31,12 @@ PJ = os.path.join(home, "redroid", "phones.json")
 json.dump({"phones": [{"name": "cp_abc", "port": 16384}, {"name": "cp_doicong", "port": 16416}]}, open(PJ, "w"))
 cp = load("cpapi_real", "cpapi.py")
 
-OWNER, OTHER = "33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444"
+OWNER, OTHER, ADMIN, SHARED = (
+    "33333333-3333-4333-8333-333333333333",
+    "44444444-4444-4444-8444-444444444444",
+    "55555555-5555-4555-8555-555555555555",
+    "66666666-6666-4666-8666-666666666666",
+)
 REAL, REAL_FAR, CLOUD = "aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002", "aaaaaaaa-0000-4000-8000-000000000003"
 ELSE_, STALE, MAKING = "aaaaaaaa-0000-4000-8000-000000000004", "aaaaaaaa-0000-4000-8000-000000000005", "aaaaaaaa-0000-4000-8000-000000000006"
 DEV, DEV_FAR = "dddddddd-0000-4000-8000-000000000001", "dddddddd-0000-4000-8000-000000000002"
@@ -72,12 +77,21 @@ def fake_sb_get(path, token=None):
     return []
 
 
-TOK = {"t-owner": {"uid": OWNER, "admin": False}, "t-other": {"uid": OTHER, "admin": False}}
+TOK = {
+    "t-owner": {"uid": OWNER, "admin": False},
+    "t-other": {"uid": OTHER, "admin": False},
+    "t-admin": {"uid": ADMIN, "admin": True},
+    "t-shared": {"uid": SHARED, "admin": False},
+}
+PATCHES = []
 cp.whoami = lambda t: TOK.get(t)
 cp.sb_get = fake_sb_get
-cp.share_users = lambda pid: set()
+cp.sb_patch = lambda path, body: PATCHES.append((path, dict(body)))
+cp.share_users = lambda pid: {SHARED} if pid == REAL else set()
 cp.maint = lambda: {}
 cp.log = lambda *a: None
+cp.REAL_REBOOT_POLL = 0.01
+cp.REAL_REBOOT_WAIT = 2
 RUNS = []
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 
@@ -86,15 +100,43 @@ class _R:
     def __init__(self, out=b"", code=0, err=b""): self.stdout, self.stderr, self.returncode = out, err, code
 
 
+ROT = [0]
+
+
 def fake_run(cmd, *a, **k):
     RUNS.append([str(x) for x in cmd])
     s = " ".join(str(x) for x in cmd)
+    if "user_rotation 1" in s: ROT[0] = 1
+    elif "user_rotation 0" in s: ROT[0] = 0
     if "get-state" in s: return _R(b"device\n")
     if "sys.boot_completed" in s: return _R(b"1\n")
+    if "ro.build.version.sdk" in s and "#S" not in s: return _R(b"31\n")
+    if "ro.product.cpu.abi" in s: return _R(b"arm64-v8a\n")
+    if "ro.product.model" in s: return _R(b"SM-G973F\n")
+    if "pm create-user" in s: return _R(b"LIMIT1 Error: couldn't create User.\nDONE0\n")
+    if "pm list packages -U -3" in s: return _R(b"package:com.roblox.client uid:10123\npackage:com.zing.zalo uid:10124\n")
     if "pm list packages -3" in s: return _R(b"package:com.roblox.client\npackage:com.zing.zalo\n")
+    if "pm list packages" in s: return _R(b"package:com.roblox.client\npackage:com.zing.zalo\n")
     if "exec-out screencap -p" in s: return _R(PNG)
     if "exec-out screencap" in s: return _R(b"", 1)
     if "mInputShown" in s: return _R(b"mInputShown=true\n")
+    if "wm size; wm density" in s: return _R(b"Physical size: 1440x3040\nPhysical density: 560\nCBD=null\n")
+    if "wm size" in s and "wm size " not in s: return _R(b"Physical size: 1440x3040\n")
+    if "com.google.android.gsf.gservices" in s: return _R(b"Row: 0 name=android_id, value=1234567890123456\n")
+    if "cmd location providers" in s and "DONE" in s: return _R(b"DONE\n")
+    if "pm list users" in s: return _R(b"Users:\n  UserInfo{0:Owner:c13} running\n")
+    if "#S" in s and "#D" in s:
+        wh = "3040x1440" if ROT[0] else "1440x3040"
+        b2 = "[0,0][3040,1440]" if ROT[0] else "[0,0][1440,3040]"
+        return _R(f"31\n#S\nRootTask id=1 bounds={b2} displayId=0\n  taskId=10: com.roblox.client/.Main bounds={b2} visible=true userId=0 mode=fullscreen\n#D\nDisplay 0 init={wh} 560dpi cur={wh} app={wh} rng=1440x1440-3040x3040\n#W\n#F\n0\n#R\n0\n0\n".encode())
+    if "su -c id" in s: return _R(b"uid=0(root) gid=0(root)\n")
+    if "getenforce" in s: return _R(b"Enforcing\n")
+    if "SELECT value FROM settings WHERE key='root_access'" in s: return _R(b"value=2\n")
+    if "SELECT uid FROM policies" in s: return _R(b"")
+    if "cbproxy up" in s: return _R(b'{"ok":true,"state":{"mode":"proxy","kind":"socks5","ip":"1.2.3.4","ms":45}}\nPX_END\n')
+    if "cbproxy down" in s or "iptables -t nat -D OUTPUT -j CBPX" in s: return _R(b"PX_END\n")
+    if "cat /data/local/tmp/cbproxy.json" in s: return _R(b"\nNOW=1700000000\n")
+    if " install " in s or "install-multiple" in s: return _R(b"Success\n")
     return _R(b"ok\n")
 
 
@@ -151,14 +193,151 @@ ck("chụp màn hình (PNG) — nhớ ảnh theo số máy USB, không lỗi int
    and any(isinstance(k, tuple) and k[0] == "R58M12ABCDE" for k in cp.SHOTS), (c, list(cp.SHOTS)[:3]))
 c, j = call(REAL + "/ime", method="GET")
 ck("máy đang mở bàn phím? (app điện thoại tự bật bàn phím)", c == 200 and j.get("shown") is True, (c, j))
-bad = {}
-for act, method, body in (("rotate", "POST", {"to": "land"}), ("density", "GET", None), ("reboot", "POST", {}), ("rootcfg", "GET", None),
-                          ("proxy", "GET", None), ("win", "POST", {"do": "mini"}), ("clone", "GET", None), ("gps", "POST", {"lat": 1, "lng": 2}),
-                          ("store", "GET", None), ("display", "POST", {"res": "1080x1920"}), ("gsf", "GET", None), ("gfx", "GET", None), ("root", "POST", {})):
-    RUNS.clear(); c, j = call(REAL + "/" + act, body=body, method=method)
-    if not (c == 400 and j.get("real") is True and "Máy thật" in j.get("error", "") and not adb_calls()): bad[act] = (c, j, RUNS[:2])
-ck("Root · Proxy · xoay · độ rộng · khởi động lại · tab cửa sổ · clone · GPS · kho app · đổi màn · Google · chế độ hình → 400 báo rõ, KHÔNG chạy adb",
-   not bad, bad)
+# 05/12 · B1: chỉ còn gfx bị chặn 400 real:true; mọi act khác ở B1 đều mở cho máy thật
+import time as _t, zipfile as _zf
+
+def wait_job(jid, tok="t-owner", limit=5.0):
+    t0 = _t.time()
+    while _t.time() - t0 < limit:
+        _, jj = call("job?id=" + jid, tok=tok, method="GET")
+        if jj.get("state") in ("done", "error"): return jj
+        _t.sleep(0.02)
+    return {}
+
+RUNS.clear(); c, j = call(REAL + "/gfx", method="GET")
+ck("gfx GET trên máy thật vẫn 400 real:true + giải thích GPU thật", c == 400 and j.get("real") is True and "GPU thật" in j.get("error", "") and not adb_calls(), (c, j))
+RUNS.clear(); c, j = call(REAL + "/gfx", method="POST", body={"mode": "opengl"})
+ck("gfx POST trên máy thật vẫn 400 real:true", c == 400 and j.get("real") is True and not adb_calls(), (c, j))
+
+# Kiểm tất cả act ở B1 KHÔNG còn 400 real:true
+opened_bad = {}
+for act, method, body, tok in (
+    ("rotate", "POST", {"to": "land"}, "t-owner"),
+    ("density", "GET", None, "t-owner"),
+    ("density", "POST", {"sw": 420}, "t-owner"),
+    ("gsf", "GET", None, "t-owner"),
+    ("gfix", "POST", {}, "t-owner"),
+    ("store", "GET", None, "t-owner"),
+    ("gps", "POST", {"lat": 21.0285, "lng": 105.8542}, "t-owner"),
+    ("gps", "POST", {"off": True}, "t-owner"),
+    ("clone", "GET", None, "t-owner"),
+    ("win", "GET", None, "t-owner"),
+    ("display", "POST", {"res": "1080x2280", "fps": 60}, "t-owner"),
+    ("root", "POST", {}, "t-owner"),
+    ("rootcfg", "GET", None, "t-admin"),
+    ("proxy", "GET", None, "t-owner"),
+    ("reboot", "POST", {}, "t-owner"),
+):
+    c, j = call(REAL + "/" + act, tok=tok, body=body, method=method)
+    if c == 400 and j.get("real") is True:
+        opened_bad[f"{method} {act}"] = (c, j)
+    if isinstance(j, dict) and j.get("job"):
+        wait_job(j["job"], tok=tok)
+ck("05/12 · mọi act ở B1 trên máy thật KHÔNG còn 400 real:true", not opened_bad, opened_bad)
+
+# rootcfg với khách thường → 403
+c, j = call(REAL + "/rootcfg", tok="t-owner", method="GET")
+ck("rootcfg GET máy thật với khách thường → 403 bảo mật", c == 403 and "bảo mật" in j.get("error", "").lower(), (c, j))
+c, j = call(REAL + "/rootcfg", tok="t-owner", method="POST", body={"on": True, "apps": ["com.roblox.client"]})
+ck("rootcfg POST máy thật với khách thường → 403 bảo mật", c == 403, (c, j))
+
+# rootcfg với admin → 200 GET cùng định dạng + POST bật / tắt Magisk
+c, j = call(REAL + "/rootcfg", tok="t-admin", method="GET")
+ck("rootcfg GET máy thật (admin) → cùng định dạng (on/apps/running/installed/su)", c == 200 and j.get("su") == "magisk" and "com.roblox.client" in (j.get("installed") or []), (c, j))
+RUNS.clear(); c, j = call(REAL + "/rootcfg", tok="t-admin", method="POST", body={"on": True, "apps": ["com.roblox.client"]})
+jr = wait_job(j.get("job", ""), tok="t-admin") if c == 200 else {}
+all_s = "\n".join(" ".join(r) for r in RUNS)
+ck("rootcfg POST bật (admin) → root_access=3, su_auto_response=1, policies uid 10123 policy=2",
+   jr.get("state") == "done" and "'root_access',3" in all_s and "'su_auto_response',1" in all_s and "VALUES(10123,2,0,1,0)" in all_s and "phonectl" not in all_s, (jr, all_s))
+RUNS.clear(); c, j = call(REAL + "/rootcfg", tok="t-admin", method="POST", body={"on": False, "apps": []})
+jr = wait_job(j.get("job", ""), tok="t-admin") if c == 200 else {}
+all_s = "\n".join(" ".join(r) for r in RUNS)
+ck("rootcfg POST tắt (admin) → DELETE policies uid>=10000 + root_access=2",
+   jr.get("state") == "done" and "DELETE FROM policies WHERE uid >= 10000" in all_s and "'root_access',2" in all_s, (jr, all_s))
+
+# root POST → chỉ kiểm su -c id
+RUNS.clear(); c, j = call(REAL + "/root", tok="t-owner", method="POST", body={})
+jr = wait_job(j.get("job", "")) if c == 200 else {}
+ck("root POST máy thật chỉ kiểm su -c id → ✅ Máy thật đã root (Magisk)", jr.get("state") == "done" and "Máy thật đã root (Magisk)" in jr.get("msg", "") and not any("phonectl" in " ".join(r) for r in RUNS), (jr, RUNS))
+
+# proxy với người được chia sẻ → 403 · chủ máy dùng cbproxy-arm64 theo SERIAL
+c, j = call(REAL + "/proxy", tok="t-shared", method="GET")
+ck("proxy GET máy thật với người được chia sẻ → 403", c == 403, (c, j))
+c, j = call(REAL + "/proxy", tok="t-shared", method="POST", body={"do": "set", "url": "1.2.3.4:8080"})
+ck("proxy POST máy thật với người được chia sẻ → 403", c == 403, (c, j))
+RUNS.clear()
+c, j = call(REAL + "/proxy", tok="t-owner", method="POST", body={"do": "set", "url": "1.2.3.4:8080:u:p", "kind": "socks5"})
+jr = wait_job(j.get("job", "")) if c == 200 else {}
+all_s = "\n".join(" ".join(r) for r in RUNS)
+ck("proxy POST set máy thật dùng cbproxy-arm64 theo SERIAL (không gọi phonectl)",
+   jr.get("state") == "done" and "cbproxy-arm64" in all_s and "R58M12ABCDE" in all_s and "phonectl" not in all_s, (jr, all_s))
+
+# store trên máy thật dùng adb install / install-multiple, KHÔNG gọi docker
+pre = cp.pre_dir()
+open(os.path.join(pre, "demo.apk"), "wb").write(b"PK\x03\x04dummy")
+with _zf.ZipFile(os.path.join(pre, "bundle.apks"), "w") as zf:
+    zf.writestr("base.apk", b"a")
+    zf.writestr("split_arm64.apk", b"b")
+no_docker_stage = lambda rs: not any(r[:2] == ["docker", "cp"] or (r[:2] == ["docker", "exec"] and "adb" not in r) for r in rs)
+RUNS.clear()
+c, j = call(REAL + "/store", tok="t-owner", method="POST", body={"name": "demo.apk"})
+jr = wait_job(j.get("job", "")) if c == 200 else {}
+ck("store máy thật (.apk) dùng adb -s SERIAL install thẳng từ tệp máy chủ, KHÔNG docker cp/rm",
+   jr.get("state") == "done" and any("install" in r and "R58M12ABCDE" in r and "demo.apk" in r[-1] for r in RUNS) and no_docker_stage(RUNS), (jr, RUNS))
+RUNS.clear()
+c, j = call(REAL + "/store", tok="t-owner", method="POST", body={"name": "bundle.apks"})
+jr = wait_job(j.get("job", "")) if c == 200 else {}
+ck("store máy thật (.apks nhiều tệp) dùng adb -s SERIAL install-multiple, KHÔNG docker cp/rm",
+   jr.get("state") == "done" and any("install-multiple" in r and "R58M12ABCDE" in r for r in RUNS) and no_docker_stage(RUNS), (jr, RUNS))
+
+# clone bị Samsung chặn → báo lỗi rõ, không gọi docker exec cont
+RUNS.clear()
+c, j = call(REAL + "/clone", tok="t-owner", method="POST", body={"pkg": "com.roblox.client", "n": 1})
+jr = wait_job(j.get("job", "")) if c == 200 else {}
+ck("clone máy thật bị chặn → báo lỗi rõ về Samsung/Knox, KHÔNG gọi docker exec cont",
+   jr.get("state") == "error" and "Samsung" in jr.get("msg", "") and no_docker_stage(RUNS), (jr, RUNS))
+
+# display dùng wm size + sb_patch + reset + chặn vượt kích thước thật
+PATCHES.clear(); RUNS.clear()
+c, j = call(REAL + "/display", tok="t-owner", method="POST", body={"res": "720x1520", "fps": 45})
+jr = wait_job(j.get("job", "")) if c == 200 else {}
+all_s = "\n".join(" ".join(r) for r in RUNS)
+ck("display máy thật dùng wm size 720x1520 + sb_patch res/fps (không phonectl)",
+   jr.get("state") == "done" and "wm size 720x1520" in all_s and "phonectl" not in all_s
+   and any(pt[1].get("res") == "720x1520" and pt[1].get("fps") == 45 for pt in PATCHES)
+   and os.path.isfile(cp.REAL_FPS_F), (jr, PATCHES, all_s))
+c, j = call(REAL + "/display", tok="t-owner", method="POST", body={"res": "2000x4000", "fps": 30})
+ck("display máy thật từ chối kích thước vượt quá màn thật (1440x3040)", c == 400 and "vượt quá" in j.get("error", ""), (c, j))
+RUNS.clear()
+c, j = call(REAL + "/display", tok="t-owner", method="POST", body={"reset": True, "fps": 30})
+jr = wait_job(j.get("job", "")) if c == 200 else {}
+ck("display máy thật reset → wm size reset", jr.get("state") == "done" and any("wm size reset" in " ".join(r) for r in RUNS), (jr, RUNS))
+
+# reboot đánh dấu bận trong lúc chạy + dùng adb -s SERIAL reboot + force dùng cùng đường
+SEEN_BUSY = []
+_orig_fake_run = cp.subprocess.run
+def _spy_reboot_run(cmd, *a, **k):
+    if any(x == "reboot" for x in cmd):
+        SEEN_BUSY.append((REAL in cp._busy, os.path.isfile(cp.REAL_BUSY_F) and "R58M12ABCDE" in open(cp.REAL_BUSY_F, encoding="utf-8").read()))
+    return _orig_fake_run(cmd, *a, **k)
+cp.subprocess.run = _spy_reboot_run
+RUNS.clear()
+c, j = call(REAL + "/reboot", tok="t-admin", method="POST", body={"force": True})
+jr = wait_job(j.get("job", ""), tok="t-admin") if c == 200 else {}
+cp.subprocess.run = _orig_fake_run
+ck("reboot máy thật (cả force) chạy adb -s SERIAL reboot, đánh dấu bận (_busy + real-busy.json) và gỡ sau khi xong",
+   jr.get("state") == "done" and SEEN_BUSY == [(True, True)] and REAL not in cp._busy
+   and any("R58M12ABCDE" in r and "reboot" in r for r in RUNS) and not any("phonectl" in " ".join(r) for r in RUNS)
+   and not any("input keyevent 223" in " ".join(r) for r in RUNS), (jr, SEEN_BUSY, RUNS))
+ck("05/12 · S10 (root qua recovery) khởi động lại bằng 'reboot recovery' — giữ Magisk",
+   any(r[-2:] == ["reboot", "recovery"] for r in RUNS), RUNS)
+RUNS.clear(); c, j = call(REAL + "/reboot", tok="t-owner", method="POST", body={})
+ck("05/12 15:01 · khách khởi động lại máy thật lần 2 trong 5 phút → 429, không chạy adb reboot (chống phá)",
+   c == 429 and "phút" in j.get("error", "") and not any("reboot" in r for r in RUNS), (c, j, RUNS))
+c, j = call(REAL + "/reboot", tok="t-admin", method="POST", body={})
+jr = wait_job(j.get("job", ""), tok="t-admin") if c == 200 else {}
+ck("05/12 15:01 · admin không bị giới hạn số lần khởi động lại", c == 200 and jr.get("state") == "done", (c, j, jr))
+
 RUNS.clear(); c, j = call(REAL + "/macro", method="GET")
 ck("05/12 · ⚡ Tự động click mở cho máy thật: xem trạng thái → 200 (trước đây 400)", c == 200 and j.get("running") is False, (c, j))
 RUNS.clear(); c, j = call(REAL + "/home", body={"do": "lang", "lang": "vi"}, method="POST")

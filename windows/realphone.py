@@ -11,6 +11,7 @@ Ràng buộc an toàn:
 - Tắt app bằng `pm disable-user --user 0` (đảo được), không đụng các gói hệ thống trong NEVER_TOUCH.
 """
 
+import base64
 import re
 import shlex
 import time
@@ -161,6 +162,19 @@ _MEDIA_JUNK = (".thumbnails", ".nomedia")
 _MEDIA_JUNK_PREFIX = (".pending-", ".trashed-")
 
 _ALLOWED_SDCARD_TOP = set(STANDARD_SDCARD_DIRS) | {"Android", ".", ".."}
+
+# 05/12 · Hằng số bảo mật Magisk (đối chiếu mã nguồn topjohnwu/Magisk v31.0 Config.kt & native/src/core/db.rs;
+# từ v31.1 SuPolicy mặc định là Deny nhưng ghi settings vẫn tương thích Magisk ≤ 31.0 và giữ làm dấu kiểm)
+MAGISK_ROOT_DISABLED = 0       # ROOT_ACCESS_DISABLED
+MAGISK_ROOT_APPS_ONLY = 1      # ROOT_ACCESS_APPS_ONLY
+MAGISK_ROOT_ADB_ONLY = 2       # ROOT_ACCESS_ADB_ONLY — chỉ ADB shell (uid 2000), chặn app xin root
+MAGISK_ROOT_APPS_AND_ADB = 3   # ROOT_ACCESS_APPS_AND_ADB
+MAGISK_SU_PROMPT = 0           # SU_PROMPT
+MAGISK_SU_AUTO_DENY = 1        # SU_AUTO_DENY — tự từ chối, không hiện hộp thoại cho khách bấm
+MAGISK_SU_AUTO_ALLOW = 2       # SU_AUTO_ALLOW
+MAGISK_POLICY_DENY = 1         # SuPolicy::Deny
+MAGISK_POLICY_ALLOW = 2        # SuPolicy::Allow
+ROT_HELPER_PKG = "vn.cloudblue.xoay"
 
 _S10_RE = re.compile(r"^(?:SM-)?G97[0357]", re.IGNORECASE)
 # Các dòng Samsung S7 / S9 / S10 được CloudBlue ROM Tool hỗ trợ tự root
@@ -419,6 +433,214 @@ def root_supported(model: str) -> bool:
     return any(m.startswith(p) for p in ROOT_MODELS)
 
 
+def parse_users(out: str) -> list:
+    """05/12 · Đọc danh sách user ID từ `pm list users` (UserInfo{id:name:flags})."""
+    ids = []
+    for m in re.finditer(r"UserInfo\{(\d+):", out or ""):
+        u = int(m.group(1))
+        if u not in ids:
+            ids.append(u)
+    return sorted(ids)
+
+
+def parse_magisk_int(out: str):
+    """05/12 · Đọc 1 số nguyên từ kết quả `magisk --sqlite "SELECT value ..."` (dạng `value=2` hoặc `2`)."""
+    for raw in (out or "").splitlines():
+        s = raw.strip()
+        if not s:
+            continue
+        m = re.search(r"(?:^|\|)value=(-?\d+)(?:\||$)", s)
+        if m:
+            return int(m.group(1))
+        if re.fullmatch(r"-?\d+", s):
+            return int(s)
+    return None
+
+
+def parse_magisk_uids(out: str) -> list:
+    """05/12 · Đọc danh sách UID >= 10000 từ `magisk --sqlite "SELECT uid FROM policies WHERE uid >= 10000"`."""
+    uids = []
+    for raw in (out or "").splitlines():
+        s = raw.strip()
+        if not s:
+            continue
+        m = re.search(r"(?:^|\|)uid=(\d+)(?:\||$)", s)
+        if m:
+            u = int(m.group(1))
+        elif re.fullmatch(r"\d+", s):
+            u = int(s)
+        else:
+            continue
+        if u >= 10000 and u not in uids:
+            uids.append(u)
+    return sorted(uids)
+
+
+def parse_wm_size_override(out: str) -> bool:
+    """05/12 · True nếu `wm size` đang có `Override size:`."""
+    return bool(re.search(r"Override\s+size:\s*\d+x\d+", out or "", re.IGNORECASE))
+
+
+def parse_wm_density_override(out: str, default_dpi: int = 0) -> bool:
+    """05/12 · True nếu `wm density` có Override density khác mức mặc định của CloudBlue (default_dpi)."""
+    m = re.search(r"Override\s+density:\s*(\d+)", out or "", re.IGNORECASE)
+    if not m:
+        return False
+    ov = int(m.group(1))
+    return not (default_dpi and ov == int(default_dpi))
+
+
+def _magisk_sql_cmd(sql: str) -> str:
+    """05/12 · Dựng lệnh chạy `magisk --sqlite` qua `su -c`."""
+    escaped = sql.replace("\\", "\\\\").replace('"', '\\"')
+    return f'su -c "magisk --sqlite \\"{escaped}\\""'
+
+
+def _magisk_missing_out(code: int, out: str) -> bool:
+    low = (out or "").lower()
+    return code == 127 or "not found" in low or "inaccessible" in low
+
+
+# ---------------------------------------------------------------------------
+# 05/12 15:01 (Claude) · CHỐNG PHÁ MÁY THUÊ — cbguard: script root chạy nền trên điện thoại (Magisk service.d → tự chạy lại mỗi lần bật máy)
+#   · khách bấm TẮT NGUỒN (menu nguồn, bảng thông báo, Cài đặt, hẹn giờ tắt…) → đổi thành KHỞI ĐỘNG LẠI: Android đặt
+#     sys.shutdown.requested="0<lý do>" ngay đầu quá trình tắt (vài giây trước khi tắt hẳn) → cbguard đặt sys.powerctl=reboot.
+#     Tắt vì quá nóng / hết pin (lý do có "thermal" / "battery") thì KHÔNG đổi (bảo vệ phần cứng). S10: khởi động lại qua recovery (giữ root).
+#   · CPU + GPU tối đa PERF_PCT % (mặc định 85) — ghi lại mỗi 30 giây (Samsung hay tự nâng lại); khách không có root (Magisk chỉ ADB) nên không ép xung được.
+#   · khách tắt Gỡ lỗi USB / Tuỳ chọn nhà phát triển → tự bật lại (máy chủ không mất máy).
+#   · user restriction no_factory_reset: chặn khôi phục cài đặt gốc trong Cài đặt (mất root + Gỡ lỗi USB = máy chết với cửa hàng).
+# Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
+# ---------------------------------------------------------------------------
+GUARD_VER = "05.12e"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_DEV = "/data/adb/service.d/cbguard.sh"
+GUARD_PID = "/data/adb/cbguard.pid"
+GUARD_WPID = "/data/adb/cbguard.wpid"   # tiến trình con canh tắt nguồn (resetprop -w)
+GUARD_ON = True            # cloudphoned đặt theo REAL_GUARD trong cloudphone.conf
+PERF_PCT = 85              # cloudphoned đặt theo REAL_PERF_PCT (50–100; 100 = không giới hạn)
+
+_GUARD_SH = """#!/system/bin/sh
+# cbguard __VER__ (CloudBlue) - may that cho thue: TAT NGUON -> KHOI DONG LAI; giu Go loi USB; CPU/GPU toi da __PCT__%
+PCT=__PCT__
+RB=__RB__
+R=${CBG_ROOT:-}
+PF=$R/data/adb/cbguard.pid
+WF=$R/data/adb/cbguard.wpid
+FF=$R/data/adb/cbguard.fifo
+LG=$R/data/adb/cbguard.log
+lg() { [ -f $LG ] && [ $(wc -c < $LG) -gt 65536 ] && : > $LG; echo "$(date '+%d/%m %H:%M:%S') $*" >> $LG; }
+sd() {
+  case "$1" in
+    0*thermal*|0*battery*) ;;
+    0*) lg "khach TAT NGUON ($1) -> khoi dong lai"; setprop sys.powerctl "$RB"; return 1 ;;
+  esac
+  return 0
+}
+if [ "$1" = "--watch" ]; then
+  # tien trinh canh tat nguon: resetprop -w cho sys.shutdown.requested doi (khong ton CPU khi cho)
+  rp=
+  trap 'kill $rp 2>/dev/null; exit 0' TERM INT
+  fast=0
+  while true; do
+    s=$(getprop sys.shutdown.requested)
+    sd "$s" || sleep 5
+    t=$SECONDS
+    resetprop -w sys.shutdown.requested "$s" >/dev/null 2>&1 &
+    rp=$!; wait $rp; rp=
+    if [ $((SECONDS - t)) -lt 1 ]; then fast=$((fast + 1)); else fast=0; fi
+    [ $fast -gt 5 ] && sleep 1
+  done
+fi
+if [ -z "$CBG_ONCE" ] && [ -f $PF ]; then
+  o=$(cat $PF 2>/dev/null)
+  if [ -n "$o" ] && [ "$o" != "$$" ] && grep -q cbguard /proc/$o/cmdline 2>/dev/null; then exit 0; fi
+fi
+echo $$ > $PF
+ZF=0
+if [ -z "$CBG_ONCE" ]; then
+  [ -p $FF ] || { rm -f $FF; mkfifo $FF 2>/dev/null; }
+  if [ -p $FF ]; then s0=$SECONDS; read -t 2 _z <> $FF; [ $((SECONDS - s0)) -ge 1 ] && ZF=1; fi
+fi
+zz() { if [ $ZF = 1 ]; then read -t $1 _z <> $FF; else sleep $1; fi; }
+WATCH=0
+start_watch() {
+  command -v resetprop >/dev/null 2>&1 || return 1
+  sh $0 --watch </dev/null >/dev/null 2>&1 &
+  echo $! > $WF; WATCH=1
+}
+best_le() { b=0; for f in $2; do [ "$f" -le "$1" ] 2>/dev/null && [ "$f" -gt "$b" ] && b=$f; done; echo $b; }
+GF=; GT=
+cap() {
+  GF=; GT=
+  for p in $R/sys/devices/system/cpu/cpufreq/policy*; do
+    [ -f $p/cpuinfo_max_freq ] || continue
+    mx=$(cat $p/cpuinfo_max_freq); lim=$((mx * PCT / 100))
+    b=$(best_le $lim "$(cat $p/scaling_available_frequencies 2>/dev/null)")
+    [ "$b" -gt 0 ] || b=$lim
+    [ "$(cat $p/scaling_max_freq 2>/dev/null)" = "$b" ] || echo $b > $p/scaling_max_freq 2>/dev/null
+  done
+  g=$R/sys/kernel/gpu
+  gt=$g/gpu_available_frequencies; [ -f $gt ] || gt=$g/gpu_freq_table
+  if [ -f $g/gpu_max_clock ] && [ -f $gt ]; then
+    fs=$(cat $gt); mx=0
+    for f in $fs; do [ "$f" -gt "$mx" ] 2>/dev/null && mx=$f; done
+    b=$(best_le $((mx * PCT / 100)) "$fs")
+    [ "$b" -gt 0 ] && [ "$(cat $g/gpu_max_clock)" != "$b" ] && echo $b > $g/gpu_max_clock 2>/dev/null
+    [ "$b" -gt 0 ] && [ "$b" -lt "$mx" ] && { GF=$g/gpu_max_clock; GT=$b; }
+  fi
+  k=$R/sys/class/kgsl/kgsl-3d0/devfreq
+  if [ -f $k/max_freq ] && [ -f $k/available_frequencies ]; then
+    fs=$(cat $k/available_frequencies); mx=0
+    for f in $fs; do [ "$f" -gt "$mx" ] 2>/dev/null && mx=$f; done
+    b=$(best_le $((mx * PCT / 100)) "$fs")
+    [ "$b" -gt 0 ] && [ "$(cat $k/max_freq)" != "$b" ] && echo $b > $k/max_freq 2>/dev/null
+    [ -z "$GT" ] && [ "$b" -gt 0 ] && [ "$b" -lt "$mx" ] && { GF=$k/max_freq; GT=$b; }
+  fi
+  return 0
+}
+keep_adb() {
+  case "$(getprop sys.usb.config)" in *adb*) return 0 ;; esac
+  [ "$(settings get global development_settings_enabled)" = "1" ] || settings put global development_settings_enabled 1
+  [ "$(settings get global adb_enabled)" = "1" ] || { settings put global adb_enabled 1; lg "bat lai Go loi USB"; }
+}
+[ -z "$CBG_ONCE" ] && start_watch
+lg "chay ban __VER__ (PCT=$PCT RB=$RB canh=$WATCH ngu=$ZF)"
+n=0
+while true; do
+  if [ "$WATCH" != 1 ]; then sd "$(getprop sys.shutdown.requested)" || { [ -n "$CBG_ONCE" ] || sleep 5; }; fi
+  if [ $((n % 60)) -eq 0 ]; then
+    cap; keep_adb
+    if [ "$WATCH" = 1 ]; then
+      w=$(cat $WF 2>/dev/null)
+      if [ -z "$w" ] || ! grep -q cbguard /proc/$w/cmdline 2>/dev/null; then lg "tien trinh canh tat nguon da dung -> chay lai"; start_watch; fi
+    fi
+  fi
+  # GPU: dich vu epic cua Samsung nha khoa gpu_max_clock vai giay / lan -> dat lai ngay (read la lenh san cua shell, khong tao tien trinh)
+  if [ -n "$GT" ]; then gv=; read gv < $GF 2>/dev/null; [ "$gv" = "$GT" ] || echo $GT > $GF 2>/dev/null; fi
+  [ -n "$CBG_ONCE" ] && exit 0
+  n=$((n + 1)); zz 0.5
+done
+"""
+
+
+def guard_script(perf_pct=PERF_PCT, model: str = "") -> str:
+    """Hàm thuần: nội dung cbguard.sh. S10 (root qua recovery) khởi động lại vào recovery để giữ Magisk."""
+    try:
+        pct = int(perf_pct)
+    except (TypeError, ValueError):
+        pct = 85
+    pct = max(50, min(100, pct))
+    rb = "reboot,recovery" if model_root_via_recovery(model) else "reboot,cbguard"
+    return _GUARD_SH.replace("__VER__", GUARD_VER).replace("__PCT__", str(pct)).replace("__RB__", rb)
+
+
+def parse_guard_status(out: str) -> dict:
+    """Hàm thuần: kết quả lệnh kiểm cbguard → {'alive': bool, 'ver': str}."""
+    s = out or ""
+    m = re.search(r"cbguard ([0-9][0-9A-Za-z.]*)", s)
+    p = re.search(r"^PCT=(\d+)\s*$", s, re.M)
+    return {"alive": "GUARD_OK" in s, "ver": m.group(1) if m else "", "pct": int(p.group(1)) if p else 0}
+
+
 def verify_report(state: dict) -> dict:
     """Đánh giá trạng thái máy sau khi xoá sạch -> `{"ok": bool, "issues": [chuỗi tiếng Việt]}`."""
     st = state or {}
@@ -455,6 +677,41 @@ def verify_report(state: dict) -> dict:
     is_cb_home = home == LAUNCHER_PKG or home.startswith(LAUNCHER_PKG + "/")
     if not is_cb_home:
         issues.append(f"màn chính không phải CloudBlue ({home or 'trống'})")
+
+    # 05/12 · B0: bảo mật Magisk (chỉ kiểm khi khóa được truyền từ verify() của máy có root)
+    if st.get("magisk_missing"):
+        issues.append("không có lệnh magisk để kiểm tra bảo mật root")
+    else:
+        if "magisk_root_access" in st and st["magisk_root_access"] != MAGISK_ROOT_ADB_ONLY:
+            issues.append(f"Magisk root_access={st['magisk_root_access']} (phải là {MAGISK_ROOT_ADB_ONLY} = chỉ ADB)")
+        if "magisk_auto_response" in st and st["magisk_auto_response"] != MAGISK_SU_AUTO_DENY:
+            issues.append(f"Magisk su_auto_response={st['magisk_auto_response']} (phải là {MAGISK_SU_AUTO_DENY} = tự từ chối)")
+        app_uids = list(st.get("magisk_app_uids") or ())
+        if app_uids:
+            preview = ", ".join(str(u) for u in app_uids[:5]) + ("..." if len(app_uids) > 5 else "")
+            issues.append(f"Magisk vẫn còn {len(app_uids)} quyền root cho app (uid {preview})")
+
+    # 05/12 · B2: kiểm các thay đổi khách có thể để lại sau khi dùng công cụ máy
+    if st.get("size_override"):
+        issues.append("màn hình vẫn còn override kích thước (wm size)")
+    if st.get("density_override"):
+        issues.append("mật độ hiển thị chưa trả về mặc định (wm density)")
+    if st.get("rotation_dirty"):
+        issues.append("xoay màn hình chưa trả về mặc định")
+    if st.get("gps_mock"):
+        issues.append("vẫn còn vị trí giả (GPS mock)")
+    hp = (st.get("http_proxy") or "").strip()
+    if hp and hp.lower() not in ("null", "none", ":0"):
+        issues.append(f"vẫn còn cấu hình http_proxy toàn cục ({hp})")
+    if st.get("cbproxy_leftover"):
+        issues.append("còn sót cbproxy hoặc luật iptables CBPX")
+    extra_users = [u for u in (st.get("extra_users") or ()) if int(u) != 0]
+    if extra_users:
+        issues.append(f"còn sót {len(extra_users)} người dùng clone (user {', '.join(str(u) for u in extra_users[:5])})")
+    if st.get("freeform_on"):
+        issues.append("vẫn đang bật chế độ cửa sổ tự do (freeform)")
+    if st.get("guard_dead"):                                    # 05/12 15:01
+        issues.append("chưa chạy bảo vệ máy cbguard (chặn tắt nguồn / giới hạn hiệu năng 85%)")
 
     return {"ok": len(issues) == 0, "issues": issues}
 
@@ -573,6 +830,92 @@ class Dev:
             "model": model,
         }
 
+    def _magisk_lockdown(self, clear_policies: bool = True):
+        """05/12 · B0: khoá Magisk chỉ cho ADB (root_access=2), tự từ chối app (su_auto_response=1), xoá policies app."""
+        c0, o0 = self._sh("su -c 'command -v magisk'", timeout=15)
+        if _magisk_missing_out(c0, o0) or (c0 != 0 and not o0.strip()):
+            self.log("[realphone] không có lệnh magisk — bỏ qua khoá Magisk")
+            return False, "không có lệnh magisk để khoá bảo mật root"
+        if clear_policies:
+            self._sh(_magisk_sql_cmd("DELETE FROM policies WHERE uid >= 10000"), timeout=15)
+        c1, o1 = self._sh(
+            _magisk_sql_cmd(f"REPLACE INTO settings (key,value) VALUES('root_access',{MAGISK_ROOT_ADB_ONLY})"),
+            timeout=15,
+        )
+        c2, o2 = self._sh(
+            _magisk_sql_cmd(f"REPLACE INTO settings (key,value) VALUES('su_auto_response',{MAGISK_SU_AUTO_DENY})"),
+            timeout=15,
+        )
+        if _magisk_missing_out(c1, o1) or _magisk_missing_out(c2, o2):
+            return False, "không có lệnh magisk để khoá bảo mật root"
+        return True, ""
+
+    def _cb_dpi_default(self) -> int:
+        _, out = self._sh("settings get global cb_dpi_default")
+        s = (out or "").strip()
+        if s.isdigit():
+            v = int(s)
+            if 72 <= v <= 640:
+                return v
+        return 0
+
+    def guard_status(self) -> dict:
+        """05/12 · cbguard đang chạy không + bản nào (cần root)."""
+        _, out = self._sh(
+            f"su -c 'p=$(cat {GUARD_PID} 2>/dev/null); [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && echo GUARD_OK; "
+            f"head -n 2 {GUARD_DEV} 2>/dev/null | grep -o \"cbguard [0-9][0-9A-Za-z.]*\"; grep -m1 \"^PCT=\" {GUARD_DEV} 2>/dev/null; echo GUARD_ST'",
+            timeout=15,
+        )
+        return parse_guard_status(out)
+
+    def install_guard(self, perf_pct=None, model: str = "") -> bool:
+        """05/12 · Cài / cập nhật cbguard vào Magisk service.d rồi chạy ngay (tách khỏi phiên adb). Đã đúng bản + đang chạy → bỏ qua."""
+        if not GUARD_ON or not self.has_root():
+            return False
+        want_pct = max(50, min(100, int(PERF_PCT if perf_pct is None else perf_pct)))
+        st = self.guard_status()
+        if st["alive"] and st["ver"] == GUARD_VER and st["pct"] == want_pct:
+            return True
+        model = model or self._resolve_model(self.model)
+        body = guard_script(want_pct, model)
+        b64 = base64.b64encode(body.encode("utf-8")).decode("ascii")
+        _, out = self._sh(
+            f"su -c 'mkdir -p /data/adb/service.d && echo {b64} | base64 -d > {GUARD_DEV}.new && chmod 755 {GUARD_DEV}.new "
+            f"&& mv -f {GUARD_DEV}.new {GUARD_DEV} && echo GW_OK'",
+            timeout=30,
+        )
+        if "GW_OK" not in out:
+            self.log(f"[realphone] chưa ghi được cbguard: {out.strip()[:120]}")
+            return False
+        self._sh(
+            f"su -c 'for f in {GUARD_PID} {GUARD_WPID}; do p=$(cat $f 2>/dev/null); [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && kill $p; done; "
+            f"rm -f {GUARD_PID} {GUARD_WPID}; setsid sh {GUARD_DEV} </dev/null >/dev/null 2>&1 &'",
+            timeout=20,
+        )
+        self._sh("su -c 'pm set-user-restriction no_factory_reset 1'", timeout=20)
+        for _ in range(6):
+            if self.guard_status()["alive"]:
+                return True
+            time.sleep(0.5)
+        self.log("[realphone] cbguard chưa chạy sau khi cài")
+        return False
+
+    def remove_guard(self) -> bool:
+        """05/12 · Gỡ cbguard (admin cần TẮT HẲN máy / đem máy đi) + bỏ chặn khôi phục gốc."""
+        if not self.has_root():
+            return False
+        # tắt cbguard trước, rồi chạy 1 vòng bản 100% (CBG_ONCE) để trả CPU / GPU về xung gốc — không thì máy kẹt ở X % tới lần khởi động lại sau
+        b64 = base64.b64encode(guard_script(100, "").encode("utf-8")).decode("ascii")
+        tmp = "/data/local/tmp/cbg-uncap.sh"
+        _, out = self._sh(
+            f"su -c 'for f in {GUARD_PID} {GUARD_WPID}; do p=$(cat $f 2>/dev/null); [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && kill $p; done; "
+            f"echo {b64} | base64 -d > {tmp} && CBG_ONCE=1 sh {tmp} </dev/null >/dev/null 2>&1; "
+            f"rm -f {tmp} {GUARD_PID} {GUARD_WPID} /data/adb/cbguard.fifo {GUARD_DEV}; echo GR_OK'",
+            timeout=30,
+        )
+        self._sh("su -c 'pm set-user-restriction no_factory_reset 0'", timeout=20)
+        return "GR_OK" in out
+
     def prep(self, launcher_apk=None) -> dict:
         """Chuẩn bị máy cho thuê (chạy lại nhiều lần vô hại)."""
         lock = self._get_lock()
@@ -585,6 +928,9 @@ class Dev:
         self._sh("settings put system screen_off_timeout 60000")
         self._sh("settings put global stay_on_while_plugged_in 0")
         self._sh("settings put global protect_battery 1")   # 05/12 (Claude): Samsung "Bảo vệ pin" sạc tối đa 85% — máy cắm USB 24/7
+        # 05/12 · B2: xoay về mặc định (tự xoay bật, user_rotation=0)
+        self._sh("settings put system accelerometer_rotation 1")
+        self._sh("settings put system user_rotation 0")
 
         # 1b. 05/12 (Claude): khách / lần trước lỡ tắt Chrome, CH Play hay màn chính CloudBlue → bật lại
         _, out_d0 = self._sh("pm list packages -d")
@@ -621,22 +967,30 @@ class Dev:
             else:
                 self.log(f"[realphone] không tắt được {pkg}: {out.strip()[:80]}")
 
-        # 3b. 05/12 (Claude): ẩn biểu tượng Magisk (cần root; không có root thì bỏ qua)
+        # 3b. 05/12 (Claude): ẩn biểu tượng Magisk + B0 khoá Magisk chỉ ADB / tự từ chối (cần root; không có root thì bỏ qua)
         hidden_icons = []
+        rooted = self.has_root()
         todo_icons = [c for c in HIDE_ICON if c.split("/", 1)[0] in all_pkgs]
-        if todo_icons and self.has_root():
+        if todo_icons and rooted:
             for comp in todo_icons:
                 code, out = self._sh(f"su -c 'pm disable {comp}'", timeout=20)
                 if code == 0 and "disabled" in out.lower() and "exception" not in out.lower():
                     hidden_icons.append(comp)
                 else:
                     self.log(f"[realphone] không ẩn được biểu tượng {comp}: {out.strip()[:80]}")
+        magisk_locked = False
+        guard = False
+        if rooted:
+            magisk_locked, _ = self._magisk_lockdown(clear_policies=True)
+            guard = self.install_guard()          # 05/12 15:01: chặn tắt nguồn · CPU/GPU ≤ 85% · giữ Gỡ lỗi USB · chặn khôi phục gốc
 
         # 4. Chụp baseline và trả kết quả
         snap = self.snapshot()
         return {
             "disabled": disabled,
             "hidden_icons": hidden_icons,
+            "magisk_locked": magisk_locked,
+            "guard": guard,
             "home": snap["home"],
             "baseline": snap,
         }
@@ -736,6 +1090,42 @@ class Dev:
         if self._get_lock() == "secure":
             issues.append("khách đặt mã khoá màn hình — cần admin xử lý")
 
+        # 6b. 05/12 · B2: trả lại mọi thiết lập khách có thể đã đổi (kích thước, DPI, xoay, GPS, proxy/cbproxy, clone user, freeform, Magisk)
+        self._sh("wm size reset")
+        cbd = self._cb_dpi_default()
+        self._sh(f"wm density {cbd}" if cbd else "wm density reset")
+        self._sh(f"am force-stop {ROT_HELPER_PKG} >/dev/null 2>&1")
+        self._sh("wm user-rotation free >/dev/null 2>&1")
+        self._sh("settings put system accelerometer_rotation 1")
+        self._sh("settings put system user_rotation 0")
+        self._sh("for P in gps network fused; do cmd location providers remove-test-provider $P >/dev/null 2>&1; done; true")
+        self._sh("appops set com.android.shell android:mock_location default")
+        self._sh("settings delete global http_proxy")
+        self._sh("settings delete global global_http_proxy_host")
+        self._sh("settings delete global global_http_proxy_port")
+        if rooted:
+            self._sh(
+                "su -c '[ -x /data/adb/cbproxy/cbproxy ] && /data/adb/cbproxy/cbproxy down -d /data/adb/cbproxy; "
+                "rm -rf /data/adb/cbproxy /data/local/tmp/cbproxy.json; "
+                "iptables -t nat -D OUTPUT -j CBPX 2>/dev/null; iptables -t nat -F CBPX 2>/dev/null; iptables -t nat -X CBPX 2>/dev/null; "
+                "iptables -D OUTPUT -j CBPXF 2>/dev/null; iptables -F CBPXF 2>/dev/null; iptables -X CBPXF 2>/dev/null; "
+                "ip6tables -D OUTPUT -j CBPX6 2>/dev/null; ip6tables -F CBPX6 2>/dev/null; ip6tables -X CBPX6 2>/dev/null; true'",
+                timeout=40,
+            )
+        _, users_out = self._sh("pm list users")
+        for uid in parse_users(users_out):
+            if uid != 0:
+                c_u, o_u = self._sh(f"pm remove-user {uid}")
+                if rooted and (c_u != 0 or "Error" in o_u or "Exception" in o_u):
+                    self._sh(f"su -c 'pm remove-user {uid}'")
+        self._sh("settings put global enable_freeform_support 0")
+        self._sh("settings put global force_resizable_activities 0")
+        self._sh("settings put global enable_non_resizable_multi_window 0")
+        if rooted:
+            ok_mg, mg_err = self._magisk_lockdown(clear_policies=True)
+            if not ok_mg and mg_err:
+                issues.append(mg_err)
+
         # 7. Chạy lại prep() (màn chính, tắt lại app bị bật)
         self.prep()
 
@@ -772,15 +1162,78 @@ class Dev:
 
         home = self._get_home()
 
-        return verify_report(
-            {
-                "extra_pkgs": extra_pkgs,
-                "accounts": accounts,
-                "lock": lock,
-                "sdcard_files": sdcard_files,
-                "home": home,
-            }
+        # 05/12 · B2: kiểm kích thước, mật độ, xoay, GPS mock, proxy/cbproxy, clone user, freeform
+        _, wm_sz = self._sh("wm size")
+        _, wm_den = self._sh("wm density")
+        cbd = self._cb_dpi_default()
+        _, acc_rot = self._sh("settings get system accelerometer_rotation")
+        _, usr_rot = self._sh("settings get system user_rotation")
+        _, ps_out = self._sh("ps -A", timeout=15)
+        rot_dirty = (
+            (acc_rot or "").strip() == "0"
+            or (usr_rot or "").strip() not in ("", "0", "null")
+            or bool(re.search(r"\bvn\.cloudblue\.xoay\b", ps_out or ""))
         )
+
+        _, loc_out = self._sh("dumpsys location | grep -i -m5 -E 'TestProvider|test provider|mock'")
+        _, mock_op = self._sh("appops get com.android.shell android:mock_location")
+        gps_mock = (
+            bool(re.search(r"TestProvider|test provider", loc_out or "", re.IGNORECASE))
+            or bool(re.search(r"mock_location:\s*allow\b", mock_op or "", re.IGNORECASE))
+        )
+
+        _, http_px = self._sh("settings get global http_proxy")
+        _, users_out = self._sh("pm list users")
+        extra_users = [u for u in parse_users(users_out) if u != 0]
+        _, ff_out = self._sh("settings get global enable_freeform_support")
+        freeform_on = (ff_out or "").strip() == "1"
+
+        rooted = self.has_root()
+        cbproxy_leftover = bool(re.search(r"\bcbproxy\b", ps_out or ""))
+        if rooted and not cbproxy_leftover:
+            _, px_chk = self._sh(
+                "su -c '[ -d /data/adb/cbproxy ] && echo DIR; iptables -t nat -S CBPX 2>/dev/null | head -n 1; "
+                "iptables -S CBPXF 2>/dev/null | head -n 1; ip6tables -S CBPX6 2>/dev/null | head -n 1'",
+                timeout=15,
+            )
+            if re.search(r"\bDIR\b|\bCBPX", px_chk or ""):
+                cbproxy_leftover = True
+
+        state = {
+            "extra_pkgs": extra_pkgs,
+            "accounts": accounts,
+            "lock": lock,
+            "sdcard_files": sdcard_files,
+            "home": home,
+            "size_override": parse_wm_size_override(wm_sz),
+            "density_override": parse_wm_density_override(wm_den, default_dpi=cbd),
+            "rotation_dirty": rot_dirty,
+            "gps_mock": gps_mock,
+            "http_proxy": (http_px or "").strip(),
+            "cbproxy_leftover": cbproxy_leftover,
+            "extra_users": extra_users,
+            "freeform_on": freeform_on,
+        }
+
+        # 05/12 · B0: kiểm bảo mật Magisk (chỉ khi máy có root)
+        if rooted:
+            c_m, o_m = self._sh("su -c 'command -v magisk'", timeout=15)
+            if _magisk_missing_out(c_m, o_m) or (c_m != 0 and not o_m.strip()):
+                state["magisk_missing"] = True
+            else:
+                c1, o1 = self._sh(_magisk_sql_cmd("SELECT value FROM settings WHERE key='root_access'"), timeout=15)
+                c2, o2 = self._sh(_magisk_sql_cmd("SELECT value FROM settings WHERE key='su_auto_response'"), timeout=15)
+                c3, o3 = self._sh(_magisk_sql_cmd("SELECT uid FROM policies WHERE uid >= 10000"), timeout=15)
+                if _magisk_missing_out(c1, o1) or _magisk_missing_out(c2, o2):
+                    state["magisk_missing"] = True
+                else:
+                    state["magisk_root_access"] = parse_magisk_int(o1)
+                    state["magisk_auto_response"] = parse_magisk_int(o2)
+                    state["magisk_app_uids"] = parse_magisk_uids(o3)
+            if GUARD_ON:
+                state["guard_dead"] = not self.guard_status()["alive"]     # 05/12 15:01
+
+        return verify_report(state)
 
     def ensure_root(self, model: str = ""):
         """Đảm bảo máy đang có Magisk root:
