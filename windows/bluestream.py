@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120402 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120503 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -82,6 +82,12 @@ def load_conf():
 
 
 C = load_conf()
+def may_chinh(c=None):
+    c = C if c is None else c
+    return str(c.get("MAY_CHINH", "")).strip().lower() in ("1", "true", "yes", "on")
+def emu_none(c=None):
+    c = C if c is None else c
+    return str(c.get("EMU", "")).strip().lower() == "none" or may_chinh(c)
 SB = (C.get("SUPABASE_URL") or "").rstrip("/")
 KEY = C.get("SUPABASE_SERVICE_KEY") or ""
 NODE_ID = C.get("NODE_ID") or socket.gethostname()
@@ -973,6 +979,7 @@ def video_mode():
     if _VMODE["v"] is None:
         c = (C.get("CAPTURE") or "").strip().lower()
         if SELFTEST or not WIN: v = "scrcpy" if c == "scrcpy" else "fake"
+        elif emu_none(C): v = "scrcpy"
         elif c in ("scrcpy", "gdi"): v = c
         # 17/11a: máy chủ LDPlayer (EMU=ld) không ghi CAPTURE → lấy thẳng từ Android. Quay cửa sổ LDPlayer: quảng cáo LDPlayer lọt vào
         # hình của khách (win1 13/11) + Windows có thể đóng phiên quay ngay → khách mở máy chỉ thấy OFFLINE (win8 17/11). Ép quay cửa sổ: CAPTURE=wgc
@@ -986,6 +993,7 @@ def video_mode():
 
 def make_source(name, fps=60):
     """Bộ quay hình cho 1 máy: Windows Graphics Capture (Windows 10 1903+) · PrintWindow (Windows cũ) · hình giả (chạy thử)."""
+    if emu_none(C): raise RuntimeError("EMU=none: không quay cửa sổ giả lập (máy thật dùng scrcpy)")
     if SELFTEST or not WIN: return FakeSource(name)
     return WindowSource(name) if wgc_ok() else GdiSource(name, fps)
 
@@ -1439,6 +1447,26 @@ def ensure_sec_files(wait=True):
         return True
 
 
+def scrcpy_short_args(serial):
+    """05/12: máy thật cắm USB (không phải máy ảo 127.0.0.1:… / emulator-… / localhost:…) → dùng đối số scrcpy rút gọn."""
+    sr = str(serial or "")
+    return bool(sr) and not sr.startswith(("127.0.0.1:", "localhost:", "emulator-", "[::1]:"))
+
+
+SCRCPY_ARGS_MAX = 255      # 05/12: S10 (Android 12) đo thật: 245 / 255 byte chạy, 265 sập "stack corruption detected"
+
+
+def scrcpy_short_cmd(jar, scid, max_size, fps, kbps, iframe=1.0):
+    """05/12: lệnh scrcpy-server 2.4 RÚT GỌN cho điện thoại thật — chỉ ghi tuỳ chọn KHÁC mặc định (video / codec h264 / gửi meta… là mặc
+       định). cleanup=false: không thì server TỰ XOÁ file jar sau lần chạy đầu. Phần đối số sau CLASSPATH=… phải ≤ SCRCPY_ARGS_MAX byte."""
+    iv = "i-frame-interval=1" if abs(float(iframe) - 1.0) < 1e-6 else f"i-frame-interval:float={round(float(iframe), 2):g}"
+    args = (f"app_process / com.genymobile.scrcpy.Server 2.4 scid={int(scid) & 0xFFFFFFFF:08x} log_level=warn "
+            "audio=false control=false tunnel_forward=true send_device_meta=false cleanup=false "
+            f"max_size={int(max_size)} max_fps={int(fps)} video_bit_rate={int(kbps) * 1000} video_codec_options={iv}")
+    if len(args) > SCRCPY_ARGS_MAX: args = args.replace(" log_level=warn", "", 1)     # vẫn dài → bỏ mức nhật ký (mặc định info)
+    return f"CLASSPATH={jar} " + args
+
+
 def sec_wrap(root, cmd):
     """Lệnh adb shell chạy cmd bằng uid 1000 (system): root → cpsu-su 1000. cmd không được có dấu nháy."""
     inner = f'{SU_DEV} 1000 -c "{cmd}"'
@@ -1824,6 +1852,10 @@ class ScrcpyVideo:
             cmd = (f"CLASSPATH={CBV_DEV} app_process / com.cloudblue.A9Video scid={scid:08x} max_size={self.max_size} "
                    f"max_fps={self.fps} video_bit_rate={self.kbps * 1000} i_frame={self.iframe:g} stats={CBV_STATS}"
                    + (f" lib={CBV_LIB_DEV} enc_threads={CBV_THREADS}" if self.oh264 else ""))
+        elif self.sec is None and scrcpy_short_args(self.serial):
+            # 05/12: điện thoại THẬT Samsung (S10 Android 12 đo thật): app_process SẬP "stack corruption detected" trong
+            # ACodec::reconfigEncoder4OtherApps khi tổng đối số ≥ ~260 byte (245 / 255 chạy, 265 sập; xấu nhất ở đây 254) → chỉ ghi tuỳ chọn KHÁC mặc định.
+            cmd = scrcpy_short_cmd(JAR_DEV, scid, self.max_size, self.fps, self.kbps, self.iframe)
         else:
             cmd = (f"CLASSPATH={SEC_DEV if self.sec is not None else JAR_DEV} app_process / com.genymobile.scrcpy.Server 2.4 scid={scid:08x} log_level=warn "
                    "video=true audio=false control=false tunnel_forward=true send_device_meta=false send_dummy_byte=true "
@@ -4725,7 +4757,7 @@ def firewall():
 # Làm lúc chạy + mỗi 30 phút (gia hạn, modem khởi động lại, máy đổi IP LAN: cổng cũ mang tên "CloudBlue <NODE_ID>" tự xoá rồi mở lại).
 # Nhật ký chỉ ghi khi kết quả đổi ("UPnP: ✓ …" / "UPnP: ✗ …"). Tắt: UPNP=0 trong cloudphone.conf.
 # Thử tay (không chạy máy chủ):  python bluestream.py --upnp
-UPNP = str(C.get("UPNP", "1")).strip().lower() not in ("0", "off", "false", "no")
+UPNP = (not may_chinh(C)) and str(C.get("UPNP", "1")).strip().lower() not in ("0", "off", "false", "no")
 UPNP_EVERY = 30 * 60                 # mở được → làm lại sau 30 phút
 UPNP_RETRY = 120                     # chưa được → thử lại sau 2, 4, 8, 16 phút… (tối đa 30) — mới bật máy, modem đang khởi động lại
 UPNP_BUDGET = 18.0                   # 1 lần thử tối đa ~18 giây (mỗi lần gọi modem ≤ 4 giây)
@@ -4969,6 +5001,7 @@ def _upnp_open(port, lan, target, wait, pub):
 
 def upnp_loop():
     """Luồng nền (main): mở cổng lúc chạy + mỗi 30 phút; chưa được thì thử lại sớm hơn. Nhật ký chỉ ghi khi kết quả đổi. Không bao giờ ném lỗi."""
+    if may_chinh(C) or not UPNP: return
     last, fails = None, 0
     while True:
         try: ok, msg = upnp_open()
@@ -5581,17 +5614,18 @@ async def main():
     if not SELFTEST and (not SB or not KEY):
         log("THIẾU SUPABASE_URL / SUPABASE_SERVICE_KEY trong cloudphone.conf"); sys.exit(1)
     if WIN:
-        try: import numpy, windows_capture  # noqa: F401
-        except ModuleNotFoundError:
-            log("cài thư viện quay cửa sổ (windows-capture, numpy)…")
-            subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "windows-capture", "numpy"], creationflags=NOWIN)
-        except ImportError:
-            pass                                         # Windows 10 trước bản 1903: không có Windows Graphics Capture → quay bằng PrintWindow
+        if not emu_none(C):
+            try: import numpy, windows_capture  # noqa: F401
+            except ModuleNotFoundError:
+                log("cài thư viện quay cửa sổ (windows-capture, numpy)…")
+                subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "windows-capture", "numpy"], creationflags=NOWIN)
+            except ImportError:
+                pass                                         # Windows 10 trước bản 1903: không có Windows Graphics Capture → quay bằng PrintWindow
         video_mode()                                     # ghi nhật ký cách lấy hình đang dùng (wgc / scrcpy / gdi)
         await asyncio.to_thread(ensure_ffmpeg)
         threading.Thread(target=ensure_jar, daemon=True).start()
     fp = ensure_cert()
-    firewall()
+    if not may_chinh(C): firewall()
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.load_cert_chain(CERT, CKEY)
     ctx.sni_callback = sni_pick                           # trình duyệt hỏi dN.<miền> → chứng chỉ Let's Encrypt (đường thẳng web)
@@ -5658,8 +5692,8 @@ async def main():
     if not SELFTEST and WEB_DIRECT and CF_TOKEN: threading.Thread(target=web_direct_loop, daemon=True).start()
     elif not SELFTEST: log(f"đường thẳng web: chưa bật — chạy 1 lần: python bluestream.py --webdirect (web / iPhone đang đi Cloudflare)")
     seen_task = None if SELFTEST else asyncio.create_task(seen_loop())          # ghi máy nào đang có người xem (máy ngủ) — giữ biến: task không bị dọn
-    if not SELFTEST and UPNP: threading.Thread(target=upnp_loop, daemon=True).start()        # tự mở cổng TCP PORT trên modem (UPnP)
-    elif not SELFTEST: log(f"UPnP: tắt (UPNP=0) — nhớ mở cổng TCP {PORT} về máy này bằng tay trong trang modem")
+    if not SELFTEST and UPNP and not may_chinh(C): threading.Thread(target=upnp_loop, daemon=True).start()        # tự mở cổng TCP PORT trên modem (UPnP)
+    elif not SELFTEST: log(f"UPnP: tắt ({'MAY_CHINH=1' if may_chinh(C) else 'UPNP=0'}) — không tự mở cổng trên modem")
     async with srv1, srv2:
         await asyncio.gather(srv1.serve_forever(), srv2.serve_forever())
 

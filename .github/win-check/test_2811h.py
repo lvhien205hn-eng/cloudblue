@@ -232,7 +232,8 @@ HB.update({"json": json, "os": os, "time": _tm, "subprocess": types.SimpleNamesp
            "_alert": {"none": False, "full": None}, "notify": lambda t: None, "sb": lambda m, p, b=None, h=None: POST.append((m, p, b)),
            "now": lambda: __import__("datetime").datetime.now(), "BASE": "https://phone99.cloudblue.vn", "PRIMARY": False, "CPU_BUSY": 85,
            "win_cpu_info": lambda force=False: {"threads": 72, "groups": 2, "sockets": 2, "cores": 36, "name": "Intel(R) Xeon(R) CPU E5-2686 v4 @ 2.30GHz", "pk": []},
-           "_CPU": {"sock": [5.1, 8.4], "grp": [5.1, 8.4]}, "win_swap": lambda: (0.5, 24.0), "cpu_temp": lambda: None})
+           "_CPU": {"sock": [5.1, 8.4], "grp": [5.1, 8.4]}, "win_swap": lambda: (0.5, 24.0), "cpu_temp": lambda: None,
+           "emu_none": lambda cfg=None: False})   # 05/12: heartbeat bỏ qua docker khi máy chủ chỉ máy thật (EMU=none)
 pick(CPM, ("caps_stop", "cap_ram", "win_caps", "heartbeat"), HB, "cloudphoned.py")    # chép lại để dùng đồ giả của HB
 buf = io.StringIO()
 with contextlib.redirect_stdout(buf): HB["heartbeat"]()

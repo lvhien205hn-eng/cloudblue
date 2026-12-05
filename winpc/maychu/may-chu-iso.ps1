@@ -690,15 +690,18 @@ function Register-Panel {
   return [bool](Get-ScheduledTask -TaskName 'BlueRoblox' -ErrorAction SilentlyContinue)
 }
 
-function Optimize-Windows([string]$emuDir) {
+function Optimize-Windows([string]$emuDir, [string]$emuKind = '') {
   & powercfg.exe -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61 2>$null | Out-Null
   $u = (& powercfg.exe -list | Select-String 'Ultimate' | Select-Object -First 1)
   if ($u) { & powercfg.exe -setactive ((("" + $u) -split '\s+')[3]) | Out-Null } else { & powercfg.exe -setactive SCHEME_MIN | Out-Null }
   & powercfg.exe /hibernate off 2>$null | Out-Null
   # 28.11f: Windows ban rut gon (1511 Lite) khong co Windows Defender -> Add-MpPreference khong ton tai (truoc: loi, bo luon phan con lai)
   if (Get-Command Add-MpPreference -ErrorAction SilentlyContinue) {
-    foreach ($d in @($B, $emuDir)) { if ($d -and (Test-Path -LiteralPath $d)) { Add-MpPreference -ExclusionPath $d -ErrorAction SilentlyContinue } }
-    foreach ($x in 'adb.exe', 'node.exe', 'MuMuVMMHeadless.exe', 'MuMuNxDevice.exe', 'dnplayer.exe', 'Ld9BoxHeadless.exe') { Add-MpPreference -ExclusionProcess $x -ErrorAction SilentlyContinue }
+    $isNone = (("" + $emuKind).Trim().ToLower() -eq 'none')
+    $exDirs = if ($isNone) { @($B) } else { @($B, $emuDir) }
+    foreach ($d in $exDirs) { if ($d -and (Test-Path -LiteralPath $d)) { Add-MpPreference -ExclusionPath $d -ErrorAction SilentlyContinue } }
+    $exProcs = if ($isNone) { @('adb.exe', 'node.exe') } else { @('adb.exe', 'node.exe', 'MuMuVMMHeadless.exe', 'MuMuNxDevice.exe', 'dnplayer.exe', 'Ld9BoxHeadless.exe') }
+    foreach ($x in $exProcs) { Add-MpPreference -ExclusionProcess $x -ErrorAction SilentlyContinue }
   }
   & reg.exe add HKCU\System\GameConfigStore /v GameDVR_Enabled /t REG_DWORD /d 0 /f | Out-Null
   & reg.exe add HKLM\SOFTWARE\Policies\Microsoft\Windows\GameDVR /v AllowGameDVR /t REG_DWORD /d 0 /f | Out-Null
@@ -833,6 +836,10 @@ function Update-Self([string]$self) {
 
 function Write-MumuConf([int]$n, [string]$domain, [string]$sbUrl, [string]$mu) {
   # setup.ps1 khong nhan ra MuMu (ban MuMu moi dat tep lenh cho khac) -> tu ghi cau hinh nhu may-moi.ps1
+  # Khong ghi EMU=mumu khi cau hinh ISO hoac cloudphone.conf da ghi EMU=none
+  $curEmu = ("" + (Read-KV (Join-Path $B 'cloudphone.conf'))['EMU']).Trim().ToLower()
+  $isoEmu = ("" + (Read-KV (Join-Path $ISO 'may-chu.conf'))['EMU']).Trim().ToLower()
+  if (($curEmu -eq 'none') -or ($isoEmu -eq 'none')) { return }
   $port = 8188 + $n
   @('# CloudBlue - cau hinh may chu (KHONG dua file nay len GitHub)', ('SUPABASE_URL=' + $sbUrl), 'SUPABASE_SERVICE_KEY=DAN_SERVICE_ROLE_KEY_VAO_DAY',
     ('PUBLIC_BASE=https://phone' + $n + '.' + $domain), ('STREAM_WS=wss://stream' + $n + '.' + $domain + '/v2/stream'), ('CPAPI_ORIGINS=https://' + $domain + ',https://www.' + $domain),
@@ -907,25 +914,33 @@ function Main {
   Say ('   win' + $Num + '  |  ' + $sub + '.' + $domain + '  |  ' + $ssub + '.' + $domain + '  |  cong phat hinh TCP ' + $port) 'White'
 
   # ------------------------------------------------------------------ 3. gia lap
-  Step '3/11 Gia lap Android'
-  $em = Find-Emu
-  if (-not $em.kind) {
-    $ek = ("" + $cfg['EMU']).Trim().ToLower(); if ($ek -ne 'ld') { $ek = 'mumu' }
-    $exe = ''
-    foreach ($k in @($ek, 'mumu', 'ld')) { $c = Find-Payload ($k + '-setup.exe'); if ((-not $exe) -and $c) { $exe = $c; $ek = $k } }
-    if ($exe) { Install-Emu $ek $exe; $st.emu_new = 1; Save-State $st }
-    else {
-      Say '   ISO nay KHONG kem bo cai gia lap.' 'Yellow'
-      Say '   >>> Cai MuMu Player (mumuplayer.com) hoac LDPlayer 9 (ldplayer.net) - de thu muc mac dinh. Cai xong script TU LAM TIEP.' 'Yellow'
-      $cnt = 0
-      while (-not (Find-Emu).kind) { Start-Sleep 15; $cnt++; if (($cnt % 20) -eq 0) { Say '   ... van cho cai gia lap' 'Yellow' } }
-      Say '   Da thay gia lap. DONG HAN gia lap (bieu tuong goc phai man hinh > Exit) - cho 60 giay roi lam tiep.' 'Yellow'
-      Start-Sleep 60
-    }
+  $ekCfg = ("" + $cfg['EMU']).Trim().ToLower()
+  if ($ekCfg -eq 'none') {
+    Step '3/11 Gia lap Android: KHONG gia lap (EMU=none - chi may that)'
+    $em = @{ kind = 'none'; dir = '' }
+    $emuName = 'Khong gia lap (chi may that)'
+    Say '   OK - che do chi phuc vu dien thoai that (EMU=none), bo qua cai gia lap' 'Green'
+  } else {
+    Step '3/11 Gia lap Android'
     $em = Find-Emu
+    if (-not $em.kind) {
+      $ek = $ekCfg; if ($ek -ne 'ld') { $ek = 'mumu' }
+      $exe = ''
+      foreach ($k in @($ek, 'mumu', 'ld')) { $c = Find-Payload ($k + '-setup.exe'); if ((-not $exe) -and $c) { $exe = $c; $ek = $k } }
+      if ($exe) { Install-Emu $ek $exe; $st.emu_new = 1; Save-State $st }
+      else {
+        Say '   ISO nay KHONG kem bo cai gia lap.' 'Yellow'
+        Say '   >>> Cai MuMu Player (mumuplayer.com) hoac LDPlayer 9 (ldplayer.net) - de thu muc mac dinh. Cai xong script TU LAM TIEP.' 'Yellow'
+        $cnt = 0
+        while (-not (Find-Emu).kind) { Start-Sleep 15; $cnt++; if (($cnt % 20) -eq 0) { Say '   ... van cho cai gia lap' 'Yellow' } }
+        Say '   Da thay gia lap. DONG HAN gia lap (bieu tuong goc phai man hinh > Exit) - cho 60 giay roi lam tiep.' 'Yellow'
+        Start-Sleep 60
+      }
+      $em = Find-Emu
+    }
+    $emuName = 'MuMu'; if ($em.kind -eq 'ld') { $emuName = 'LDPlayer 9' }
+    Say ('   OK - ' + $emuName + ': ' + $em.dir) 'Green'
   }
-  $emuName = 'MuMu'; if ($em.kind -eq 'ld') { $emuName = 'LDPlayer 9' }
-  Say ('   OK - ' + $emuName + ': ' + $em.dir) 'Green'
 
   # ------------------------------------------------------------------ 4. setup.ps1
   Step '4/11 Cai dat CloudBlue (setup.ps1 - lan dau 10-15 phut)'
@@ -934,13 +949,23 @@ function Main {
     Say '!! Chua tai duoc setup.ps1 tu GitHub (mang?) - 2 phut nua thu lai.' 'Red'; Start-Sleep 120; $script:RC = 2; return
   }
   for ($try = 1; $try -le 2; $try++) {
-    try { & $sp -Node ('win' + $Num) -PubHost ($sub + '.' + $domain) *>&1 | ForEach-Object { Say ('   ' + $_) 'DarkGray' } } catch { Say ('   (!) setup.ps1 dung giua chung: ' + $_.Exception.Message) 'Yellow' }
+    try {
+      if ($em.kind -eq 'none') {
+        & $sp -Node ('win' + $Num) -PubHost ($sub + '.' + $domain) -KhongGiaLap *>&1 | ForEach-Object { Say ('   ' + $_) 'DarkGray' }
+      } else {
+        & $sp -Node ('win' + $Num) -PubHost ($sub + '.' + $domain) *>&1 | ForEach-Object { Say ('   ' + $_) 'DarkGray' }
+      }
+    } catch { Say ('   (!) setup.ps1 dung giua chung: ' + $_.Exception.Message) 'Yellow' }
     Set-Location $B
     if (Test-Path -LiteralPath $confPath) { break }
     if (($try -eq 1) -and ($em.kind -eq 'mumu') -and (Test-Path -LiteralPath (Join-Path $B 'platform-tools\adb.exe'))) {
       Say '   Bo cai chua nhan MuMu -> tu tao cau hinh roi chay lai.' 'Yellow'
       Write-MumuConf $Num $domain $sbUrl $em.dir
     }
+  }
+  $mtDst = Join-Path $B 'maythat.py'
+  if (-not (Test-Path -LiteralPath $mtDst)) {
+    if (Get-Url ($RAWB + '/windows/maythat.py?t=' + (Get-Random)) $mtDst) { Say '   OK - da tai windows/maythat.py ve C:\blue' 'Green' }
   }
   $todo = @(Get-Content (Join-Path $B 'logs\viec-lam-tay.txt') -ErrorAction SilentlyContinue)
   if ([regex]::IsMatch(($todo -join "`n"), 'KHOI DONG LAI')) { if (Restart-Now $st 'Windows vua tat Hyper-V / can khoi dong lai') { $script:RC = 3; return } }
@@ -966,7 +991,10 @@ function Main {
 
   # ------------------------------------------------------------------ 6. may mau MuMu
   $missTpl = @()
-  if ($em.kind -eq 'mumu') {
+  if ($em.kind -eq 'none') {
+    Step '6/11 May mau: khong gia lap (chi may that) - bo qua'
+    if ($st.emu_new -eq 1) { $st.emu_new = 0; Save-State $st }
+  } elseif ($em.kind -eq 'mumu') {
     Step '6/11 May mau MuMu (tu tao tpl_a12 = Android 12 + tpl_a15 = Android 15)'
     $missTpl = @(Add-Templates $em.dir)
     if ($missTpl.Count) {
@@ -994,7 +1022,7 @@ function Main {
   # ------------------------------------------------------------------ 8. tu chay + toi uu
   Step '8/11 Bang CloudBlue tu chay quyen Admin + khong ngu + toi uu Windows'
   try { if (Register-Panel) { Say '   OK - bang CloudBlue tu mo quyen Admin khi dang nhap' 'Green' } } catch { Say ('   (!) chua tao duoc tac vu tu chay: ' + $_.Exception.Message) 'Yellow' }
-  try { Optimize-Windows $em.dir; Say '   OK - che do hieu nang cao, Defender bo qua thu muc gia lap + CloudBlue' 'Green' } catch {}
+  try { Optimize-Windows $em.dir $em.kind; Say ('   OK - che do hieu nang cao, Defender bo qua ' + $(if ($em.kind -eq 'none') { 'CloudBlue' } else { 'thu muc gia lap + CloudBlue' })) 'Green' } catch {}
   $al = "" + (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -ErrorAction SilentlyContinue).AutoAdminLogon
   if ($al -ne '1') { Say '   (!) Windows CHUA tu dang nhap -> trong bang bam "Tu dang nhap + tu chay" (go mat khau Windows NGAY TRONG BANG).' 'Yellow' }
 
@@ -1015,10 +1043,16 @@ function Main {
     Start-Sleep $POLL
   }
   Say '   OK - dich vu dang chay (nhan don + phat hinh), cloudflared dang chay' 'Green'
-  try { & $PY (Join-Path $B 'phonectl.py') hide 2>$null | Out-Null } catch {}
+  if ($em.kind -ne 'none') {
+    try { & $PY (Join-Path $B 'phonectl.py') hide 2>$null | Out-Null } catch {}
+  }
 
   # ------------------------------------------------------------------ 10. duong thang web + lenh A + RAM + modem
   Step '10/11 Duong thang web + lenh A + kiem RAM + cong modem'
+  $mtDst10 = Join-Path $B 'maythat.py'
+  if (-not (Test-Path -LiteralPath $mtDst10)) {
+    [void](Get-Url ($RAWB + '/windows/maythat.py?t=' + (Get-Random)) $mtDst10)
+  }
   $c2 = Read-KV $confPath
   if ($c2['CF_DNS_TOKEN'] -and ($c2['LE_AGREE'] -eq '1')) {
     & $PY (Join-Path $B 'bluestream.py') --webdirect 2>&1 | ForEach-Object { Say ('   ' + $_) 'DarkGray' }

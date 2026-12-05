@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120501 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120503 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -63,16 +63,22 @@ def _conf():
     except FileNotFoundError: pass
     return c
 CONF = _conf()
+def may_chinh(c=None):
+    c = CONF if c is None else c
+    return str(c.get("MAY_CHINH", "")).strip().lower() in ("1", "true", "yes", "on")
+def emu_none(c=None):
+    c = CONF if c is None else c
+    return str(c.get("EMU", "")).strip().lower() == "none" or may_chinh(c)
 try: BOOT_WAIT = max(30, int(float(CONF.get("BOOT_WAIT_S") or BOOT_WAIT)))      # 17/11f: BOOT_WAIT_S trong cloudphone.conf (mặc định 300 giây)
 except (TypeError, ValueError): pass
 RESERVE = float(CONF.get("WIN_RAM_RESERVE", "4") or 4)          # GB RAM Windows luôn chừa lại
 MEMU_DIRS = [CONF.get("MEMU_DIR", ""), os.environ.get("MEMU_DIR", ""), r"C:\Program Files\Microvirt\MEmu", r"D:\Program Files\Microvirt\MEmu",
              r"C:\Microvirt\MEmu", r"D:\Microvirt\MEmu", r"C:\Program Files (x86)\Microvirt\MEmu"]
-MEMU = next((d for d in MEMU_DIRS if d and os.path.isfile(os.path.join(d, "memuc.exe"))), "")
+MEMU = "" if emu_none(CONF) else next((d for d in MEMU_DIRS if d and os.path.isfile(os.path.join(d, "memuc.exe"))), "")
 # ---------- LDPlayer 9 (thay MEmu): có ldconsole.exe mà KHÔNG có MEmu, hoặc conf EMU=ld ----------
 LD_DIRS = [CONF.get("LD_DIR", ""), r"C:\LDPlayer\LDPlayer9", r"D:\LDPlayer\LDPlayer9", r"C:\Program Files\LDPlayer\LDPlayer9",
            r"C:\leidian\LDPlayer9", r"D:\leidian\LDPlayer9"]
-LD = next((d for d in LD_DIRS if d and os.path.isfile(os.path.join(d, "ldconsole.exe"))), "")
+LD = "" if emu_none(CONF) else next((d for d in LD_DIRS if d and os.path.isfile(os.path.join(d, "ldconsole.exe"))), "")
 # ---------- MuMu (NetEase, Android 12 / Android 7): MuMuManager.exe / mumu-cli.exe ----------
 MUMU_DIRS = [CONF.get("MUMU_DIR", ""), os.environ.get("MUMU_DIR", ""), r"C:\Program Files\Netease\MuMuPlayer-12.0", r"D:\Program Files\Netease\MuMuPlayer-12.0",
              r"C:\Program Files\Netease\MuMu Player 12", r"D:\Program Files\Netease\MuMu Player 12", r"C:\Program Files\Netease\MuMuPlayer",
@@ -176,18 +182,27 @@ def _find_mumu(deep=True):
             except OSError: pass
             return _mumu_root(f), f
     return "", ""
-_E = CONF.get("EMU", "").lower()
-MUMU, MUMU_CLI = _find_mumu(deep=_E == "mumu" or (not _E and not LD and not MEMU))   # máy chủ LDPlayer/MEmu: khỏi dò MuMu sâu
-if _E in ("ld", "mumu", "memu"): EMU = _E
-elif LD and not MEMU and not MUMU: EMU = "ld"
-elif MUMU and not MEMU and not LD: EMU = "mumu"
-else: EMU = "ld" if LD and not MEMU else ("memu" if MEMU else ("mumu" if MUMU else "ld"))
-if EMU == "ld": MEMU = LD                  # các chỗ kiểm tra "có giả lập chưa" dùng chung biến MEMU
-if EMU == "mumu": MEMU = MUMU
-EMU_NAME = {"ld": "LDPlayer 9", "mumu": "MuMu", "memu": "MEmu"}[EMU]
-# Các bản Android máy chủ này bán (đơn khách chọn bản nào thì tạo bản đó). LDPlayer 9 = Android 9.
-ANDROIDS = [x.strip() for x in (CONF.get("ANDROIDS") or {"ld": "9", "mumu": "12,7", "memu": "7"}[EMU]).split(",") if x.strip()]
-DEF_ANDROID = ANDROIDS[0] if ANDROIDS else "9"
+_E = "none" if emu_none(CONF) else CONF.get("EMU", "").strip().lower()
+if _E == "none":
+    MUMU, MUMU_CLI = "", ""
+    EMU = "none"
+    MEMU = ""
+else:
+    MUMU, MUMU_CLI = _find_mumu(deep=_E == "mumu" or (not _E and not LD and not MEMU))   # máy chủ LDPlayer/MEmu: khỏi dò MuMu sâu
+    if _E in ("ld", "mumu", "memu"): EMU = _E
+    elif LD and not MEMU and not MUMU: EMU = "ld"
+    elif MUMU and not MEMU and not LD: EMU = "mumu"
+    else: EMU = "ld" if LD and not MEMU else ("memu" if MEMU else ("mumu" if MUMU else "ld"))
+    if EMU == "ld": MEMU = LD                  # các chỗ kiểm tra "có giả lập chưa" dùng chung biến MEMU
+    if EMU == "mumu": MEMU = MUMU
+EMU_NAME = {"ld": "LDPlayer 9", "mumu": "MuMu", "memu": "MEmu", "none": "Không giả lập (chỉ máy thật)"}[EMU]
+# Các bản Android máy chủ này bán (đơn khách chọn bản nào thì tạo bản đó). LDPlayer 9 = Android 9 · EMU=none = "-" (chỉ máy thật).
+if EMU == "none":
+    ANDROIDS = ["-"]
+    DEF_ANDROID = "-"
+else:
+    ANDROIDS = [x.strip() for x in (CONF.get("ANDROIDS") or {"ld": "9", "mumu": "12,7", "memu": "7"}[EMU]).split(",") if x.strip()]
+    DEF_ANDROID = ANDROIDS[0] if ANDROIDS else "9"
 MEMU_CODES = {"5": "51", "7": "76", "9": "96"}          # memuc create <mã>: 76 = Android 7.1 64-bit · 96 = Android 9 64-bit
 def tpl_name(ver):
     """Máy MẪU cho 1 bản Android (admin tạo tay 1 lần trong giả lập, đặt tên tpl_a12 / tpl_a7…) → máy khách được NHÂN BẢN từ máy mẫu."""
@@ -1268,6 +1283,8 @@ def memuc(*a, timeout=300):
     """memuc chỉ xử lý 1 lệnh một lúc (chạy chồng → "read failed: 233") → xếp hàng bằng khoá + thử lại.
        memuc gặp số máy KHÔNG CÓ (VD "-i 7" khi không có máy 7, hay "-i None") thì làm NHẦM SANG MÁY #0 (đã thấy: rename -i 7 đổi tên máy #0)
        → chặn số máy sai ở đây; remove / rename còn kiểm tra máy số đó đang có trong listvms ngay trước khi chạy."""
+    if EMU == "none" or emu_none():
+        return subprocess.CompletedProcess([], 1, "", "không có giả lập (EMU=none)")
     iv = None
     if "-i" in a:
         k = a.index("-i"); iv = str(a[k + 1]).strip() if k + 1 < len(a) else ""
@@ -1538,6 +1555,7 @@ def IDX(p, _v=None):
 
 def vms():
     """{index: {name, running}} theo memuc listvms (index,tên,cửa sổ,đang chạy,pid,dung lượng)."""
+    if EMU == "none" or emu_none(): return {}
     out = {}
     for line in (memuc("listvms", timeout=60).stdout or "").splitlines():
         p = line.split(",")
@@ -5853,7 +5871,7 @@ def _recent_restart(nm, win=360):
 # gửi tiếng) nên tắt tiếng Windows không ảnh hưởng khách. CHỈ bật nút "tắt tiếng" (mute) của loa mặc định Windows — không đổi mức âm
 # lượng, không đụng cài đặt giả lập / máy khách. Chống kẹt (bảng gọi ~2 phút / lần) kiểm 10 phút 1 lần: đang có tiếng thì tắt.
 # Thôi tự tắt: HOST_MUTE=0 trong cloudphone.conf (python phonectl.py setconf HOST_MUTE=0). Bật tiếng lại: python phonectl.py tattieng --bat
-HOST_MUTE = str(CONF.get("HOST_MUTE", "1")).strip() != "0"
+HOST_MUTE = (not may_chinh(CONF)) and (not emu_none(CONF)) and str(CONF.get("HOST_MUTE", "1")).strip() != "0"
 HOST_MUTE_F = os.path.join(HOME, "redroid", "hostmute.json")
 HOST_MUTE_EVERY = 600
 _HM_CS = ('using System; using System.Runtime.InteropServices; '
@@ -5898,6 +5916,7 @@ def _host_mute(force=False):
     """Tắt tiếng loa Windows của máy chủ nếu đang bật. Không force: HOST_MUTE=0 thì thôi; tối đa 1 lần / HOST_MUTE_EVERY giây (dấu
        redroid/hostmute.json). Trả kết quả _hm_run, hoặc None (chưa tới lượt / đã tắt tính năng). Không bao giờ ném lỗi."""
     try:
+        if may_chinh() or emu_none(): return "skip"
         if not force:
             if not HOST_MUTE: return None
             try:
@@ -6011,6 +6030,9 @@ def cmd_tattieng(a):
          phonectl tattieng         → tắt tiếng ngay
          phonectl tattieng --bat   → bật tiếng lại (máy chủ sẽ tự tắt lại sau ≤ 10 phút; muốn giữ bật: phonectl setconf HOST_MUTE=0)
        Bình thường KHÔNG cần gọi: chống kẹt tự kiểm 10 phút / lần."""
+    if may_chinh() or EMU == "none" or emu_none():
+        print("TATTIENG skip — không có giả lập (EMU=none / MAY_CHINH=1)", flush=True)
+        return
     if getattr(a, "bat", False):
         r = _hm_run(unmute=True)
         print("TATTIENG " + r + " — " + ("đã BẬT tiếng máy chủ" + (" · máy chủ sẽ tự tắt lại sau ≤ 10 phút — muốn giữ bật: python phonectl.py setconf HOST_MUTE=0" if HOST_MUTE else "")
@@ -7230,6 +7252,9 @@ def cmd_engine(a):
     """Cho cloudphoned biết máy chủ này chạy giả lập gì + bán bản Android nào (JSON 1 dòng).
        Chỉ báo bản Android TẠO ĐƯỢC THẬT: MEmu bản có sẵn (5/7/9) hoặc có máy mẫu tpl_aN · MuMu bản mặc định hoặc có máy mẫu.
        (VD khai ANDROIDS=7,12 mà chưa tạo máy mẫu tpl_a12 → chỉ báo 7 → web không bán Android 12 ở máy chủ này, khỏi tạo hỏng rồi hoàn tiền.)"""
+    if EMU == "none" or emu_none():
+        print(json.dumps({"emu": "none", "androids": [], "default": "-", "found": False, "missing_tpl": []}))
+        return
     av, miss = list(ANDROIDS), []
     if EMU in ("memu", "mumu") and MEMU:
         try:
@@ -7245,6 +7270,10 @@ def cmd_engine(a):
 
 def cmd_probe(a):
     """In thông tin giả lập để kiểm tra / gửi hỗ trợ khi cài máy chủ mới."""
+    if EMU == "none" or emu_none():
+        print(f"Giả lập: {EMU_NAME} (EMU=none) · chỉ phục vụ điện thoại thật cắm USB")
+        print("Bản Android bán ở máy chủ này: - (không có giả lập)")
+        return
     print(f"Giả lập: {EMU_NAME} (EMU={EMU}) · thư mục: {MEMU or 'KHÔNG THẤY'}" + (f" · lệnh: {MUMU_CLI}" if EMU == "mumu" else ""))
     print(f"Bản Android bán ở máy chủ này: {', '.join(ANDROIDS)} (mặc định {DEF_ANDROID}) · máy mẫu: {', '.join(tpl_name(x) for x in ANDROIDS)}")
     print(f"1 máy tối đa: {MAX_RAM:g}GB RAM · {MAX_CPU} nhân (đổi bằng MEMU_MAX_RAM / MEMU_MAX_CPU trong cloudphone.conf)")
@@ -7394,6 +7423,12 @@ def main():
                    ("memfix", cmd_noop), ("boost", cmd_noop), ("gpuinfo", cmd_noop)):
         s.add_parser(nm).set_defaults(f=fn)
     a = ap.parse_args()
+    # EMU=none / MAY_CHINH=1: mọi lệnh đụng giả lập trả về ngay "không có giả lập", KHÔNG gọi chương trình giả lập nào
+    _NO_EMU_OK = {"engine", "setconf", "capacity", "serverinfo", "probe", "memfix", "boost", "gpuinfo"}
+    if (EMU == "none" or emu_none()) and a.c not in _NO_EMU_OK:
+        print("không có giả lập (EMU=none)", flush=True)
+        if a.c in ("list", "connect-all", "reap", "perms", "diag"): return      # chỉ đọc / dọn: không có gì để làm = xong
+        sys.exit(3)                                                             # 05/12 (soát lỗi): lệnh tạo / xoá / bật… KHÔNG được báo thành công
     global PRIO
     PRIO = a.f in (cmd_create, cmd_wake, cmd_restart, cmd_waitboot, cmd_resize, cmd_reconfig, cmd_ramfix, cmd_renew, cmd_render, cmd_rootcfg) \
         or (a.f is cmd_rootfix and not getattr(a, "all", False))   # khách / admin đang chờ (16/11e: + đổi chế độ vẽ, root theo app, root 1 máy)

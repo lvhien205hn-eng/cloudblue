@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120404 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120503 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -53,6 +53,7 @@ PUBLIC_HOST = urllib.parse.urlparse(CFG["PUBLIC_BASE"]).netloc or "phone.cloudbl
 SELF_ORIGIN = "https://" + PUBLIC_HOST
 # Đường thẳng (không qua Cloudflare): FAST_BASE=https://fast.blueroblox.shop:8443 trong ~/cloudphone.conf (do fast-route.sh ghi)
 FAST_ORIGIN = (CFG.get("FAST_BASE") or "").strip().rstrip("/")
+MAY_CHINH = str(CFG.get("MAY_CHINH", "")).strip().lower() in ("1", "true", "yes", "on")   # 05/12: node chạy trên máy tính cá nhân của chủ shop
 NODE_ID = CFG.get("NODE_ID") or socket.gethostname()      # nhiều server: mỗi server chỉ phục vụ máy của mình
 PRIMARY = CFG.get("PRIMARY", "1") == "1"
 def on_node(p):
@@ -248,7 +249,8 @@ class RealSerial(str):
     """Số máy USB (serial adb) của điện thoại thật — dùng thay cho cổng máy ảo ở mọi chỗ gọi adb(port, …) / shell(port, …)."""
 
 
-REAL_ACTS = ("info", "key", "ime", "text", "url", "shot", "apps", "launch", "stop", "uninstall", "clear", "upload", "fromurl", "play")
+# 05/12: + "home" (S10 dùng màn chính CloudBlue) · "macro" (⚡ Tự động click — _macro_alive kiểm đúng máy thật + đúng số máy USB mỗi 30 giây)
+REAL_ACTS = ("info", "key", "ime", "text", "url", "shot", "apps", "launch", "stop", "uninstall", "clear", "upload", "fromurl", "play", "home", "macro")
 _rcache = {}
 
 
@@ -433,7 +435,10 @@ def _macro_alive(pid, port):
     try: rows = sb_get(f"/rest/v1/cloud_phones?id=eq.{pid}&select=id,status,node,container,port,locked,locked_until,real_device")
     except Exception: return True
     p = (rows or [None])[0]
-    if not p or p.get("status") != "active" or p.get("real_device") or not on_node(p) or is_locked(p): return False
+    if not p or p.get("status") != "active" or not on_node(p) or is_locked(p): return False
+    if p.get("real_device"):                        # 05/12: máy THẬT — còn đúng điện thoại đó (số máy USB) gắn với máy chủ này
+        return isinstance(port, RealSerial) and real_serial(p) == str(port)
+    if isinstance(port, RealSerial): return False
     return bool(local_row(p)) and str(p.get("port")) == str(port)
 
 
@@ -3094,6 +3099,8 @@ class H(BaseHTTPRequestHandler):
             if act == "node" and self.command == "POST":
                 b = self.jbody(); do = str(b.get("do") or "")
                 if not IS_WIN: return self.send_json(400, {"error": "Chỉ quản lý được máy chủ Windows từ web."})
+                if MAY_CHINH and do not in ("list", "diag"):        # 05/12 (soát lỗi): máy tính cá nhân — không tối ưu / cập nhật / khởi động lại / tắt từ web
+                    return self.send_json(400, {"error": f"{NODE_ID} là MÁY TÍNH CÁ NHÂN (MAY_CHINH=1) — việc này không chạy từ web, làm tay tại máy."})
                 sure = str(b.get("confirm") or "").strip().lower() == str(NODE_ID).strip().lower()
                 if do == "update":
                     try: ver = node_update_start()

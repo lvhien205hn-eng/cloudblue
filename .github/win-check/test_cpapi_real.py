@@ -159,6 +159,10 @@ for act, method, body in (("rotate", "POST", {"to": "land"}), ("density", "GET",
     if not (c == 400 and j.get("real") is True and "Máy thật" in j.get("error", "") and not adb_calls()): bad[act] = (c, j, RUNS[:2])
 ck("Root · Proxy · xoay · độ rộng · khởi động lại · tab cửa sổ · clone · GPS · kho app · đổi màn · Google · chế độ hình → 400 báo rõ, KHÔNG chạy adb",
    not bad, bad)
+RUNS.clear(); c, j = call(REAL + "/macro", method="GET")
+ck("05/12 · ⚡ Tự động click mở cho máy thật: xem trạng thái → 200 (trước đây 400)", c == 200 and j.get("running") is False, (c, j))
+RUNS.clear(); c, j = call(REAL + "/home", body={"do": "lang", "lang": "vi"}, method="POST")
+ck("05/12 · 🏠 CloudBlue Home cho máy thật: lệnh đi đúng số máy USB", c == 200 and adb_calls() and all("R58M12ABCDE" in " ".join(r) for r in adb_calls()), (c, j, RUNS))
 
 print("3. không đụng nhầm máy")
 RUNS.clear(); c, j = call(REAL_FAR + "/key", body={"code": 3})
@@ -211,6 +215,15 @@ PHONES[CLOUD]["locked"] = False
 _old = cp.sb_get; cp.sb_get = lambda *a, **k: (_ for _ in ()).throw(OSError("mất mạng"))
 ck("_macro_alive: mất mạng tạm → coi như còn (lượt sau hỏi lại)", cp._macro_alive(CLOUD, 16384) is True)
 cp.sb_get = _old
+# 05/12: máy THẬT — còn đúng điện thoại (số máy USB) gắn máy chủ này thì chạy; hết thuê / sai máy / máy chủ khác thì dừng
+cp._rcache.clear(); S1 = cp.RealSerial("R58M12ABCDE")
+ck("_macro_alive (máy thật): đúng máy, đúng số máy USB → còn", cp._macro_alive(REAL, S1) is True)
+ck("_macro_alive (máy thật): số máy USB khác / số cổng → dừng", cp._macro_alive(REAL, cp.RealSerial("R58MKHAC000")) is False and cp._macro_alive(REAL, 16384) is False)
+PHONES[REAL]["status"] = "cancelled"
+ck("_macro_alive (máy thật): hết thuê / huỷ → dừng (không bấm tiếp khi máy đang xoá sạch cho khách sau)", cp._macro_alive(REAL, S1) is False)
+PHONES[REAL]["status"] = "active"
+ck("_macro_alive (máy thật) gắn máy chủ khác → dừng", cp._macro_alive(REAL_FAR, cp.RealSerial("R58M99ZZZZZ")) is False)
+ck("_macro_alive: ĐT đám mây không nhận số máy USB", cp._macro_alive(CLOUD, S1) is False)
 job = {"stop": False, "paused": False, "pid": STALE, "port": 16384}
 ck("_macro_sleep: việc đang giữ cổng cũ → dừng ngay ở lần hỏi lại đầu tiên", cp._macro_sleep(job, 0.2) is False and job["stop"] is True)
 job = {"stop": False, "paused": False, "pid": CLOUD, "port": 16384}

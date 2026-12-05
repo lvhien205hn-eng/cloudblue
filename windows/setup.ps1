@@ -10,7 +10,7 @@
 #  KHÔNG có -Node thì không tạo cloudphone.conf mới (tránh máy mới tự nhận là win1). Máy đã có conf: tên máy / tên miền lấy theo conf
 #  (bảng CloudBlue chạy bộ cài không kèm tham số); -Node khác NODE_ID trong conf → dừng, không đụng gì.
 # =====================================================================
-param([string]$Node = "win1", [string]$PubHost = "phone.cloudblue.vn")
+param([string]$Node = "win1", [string]$PubHost = "phone.cloudblue.vn", [switch]$KhongGiaLap, [switch]$MayChinh)
 $SETUP_VER = "2026-11-24a"
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"   # Windows PowerShell 5.1: thanh tiến độ làm Invoke-WebRequest / Expand-Archive chậm gấp nhiều lần
@@ -74,8 +74,11 @@ function ConfVal($k) {   # đọc 1 dòng KHOÁ=giá trị trong cloudphone.conf
   if (-not (Test-Path "$B\cloudphone.conf")) { return "" }
   foreach ($l in (Get-Content "$B\cloudphone.conf" -Encoding UTF8)) { if ($l -match "^\s*$k\s*=\s*(.*)$") { return $Matches[1].Trim() } }
   return "" }
+$IS_MAY_CHINH = [bool]$MayChinh -or ((ConfVal "MAY_CHINH") -match '^(1|true|yes|on)$')
+$NO_EMU = [bool]$KhongGiaLap -or $IS_MAY_CHINH -or ((ConfVal "EMU").ToLower() -eq "none")
 # DNS Cloudflare + Google (IPv4 + IPv6): DNS của modem/nhà mạng hay nhớ "không có tên" → tên miền phoneN.cloudblue.vn mới tạo không vào được
-try { Get-NetAdapter | Where-Object Status -eq Up | ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ServerAddresses ("1.1.1.1","8.8.8.8","2606:4700:4700::1111","2001:4860:4860::8888") }; ipconfig /flushdns | Out-Null } catch {}
+if ($IS_MAY_CHINH) { Ok "MAY_CHINH=1: giu nguyen DNS cua may tinh" }
+else { try { Get-NetAdapter | Where-Object Status -eq Up | ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ServerAddresses ("1.1.1.1","8.8.8.8","2606:4700:4700::1111","2001:4860:4860::8888") }; ipconfig /flushdns | Out-Null } catch {} }
 $WG = [bool](Get-Command winget -ErrorAction SilentlyContinue)   # Windows 10 bản cũ / Server không có winget → tải thẳng bộ cài chính thức
 # winget có mà HỎNG (máy mới cài: App Installer cũ / đang tự cập nhật, nguồn lỗi…) → in vài dòng lỗi, bước đó tự tải thẳng bộ cài chính thức
 function WgInstall($id) {
@@ -182,33 +185,44 @@ function EmuDiag {   # không thấy giả lập → ghi lại đã tìm ở đ�
   } catch {} }
 
 Step "0/8 Windows: gio may, Hyper-V, ao hoa"
-& tzutil /s "SE Asia Standard Time"
-[TimeZoneInfo]::ClearCachedData()   # PowerShell nhớ múi giờ CŨ → không xoá thì Set-Date ghi giờ lệch đúng bằng chênh lệch 2 múi giờ
-try {   # giờ máy sai → web báo máy chủ "Mất kết nối" (win3 từng lệch 7 tiếng; w32tm /resync hay treo → lấy giờ theo Google)
-  $hd = [string](Invoke-WebRequest -UseBasicParsing -Method Head -TimeoutSec 20 -Uri "https://www.google.com").Headers["Date"]
-  $gu = [DateTime]::Parse($hd, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)   # giờ UTC của Google
-  $off = ([DateTime]::UtcNow - $gu).TotalSeconds
-  if ([Math]::Abs($off) -gt 60) { Set-Date $gu.ToLocalTime() | Out-Null; Ok ("Da chinh gio may (truoc do lech " + [int]$off + " giay)") } else { Ok "Gio may dung" }
-} catch { Warn "Chua kiem duoc gio may (khong vao duoc google.com)" }
+if ($IS_MAY_CHINH) {
+  Ok "MAY_CHINH=1: khong doi mui gio, dong ho, Hyper-V / VBS"
+} else {
+  & tzutil /s "SE Asia Standard Time"
+  [TimeZoneInfo]::ClearCachedData()   # PowerShell nhớ múi giờ CŨ → không xoá thì Set-Date ghi giờ lệch đúng bằng chênh lệch 2 múi giờ
+  try {   # giờ máy sai → web báo máy chủ "Mất kết nối" (win3 từng lệch 7 tiếng; w32tm /resync hay treo → lấy giờ theo Google)
+    $hd = [string](Invoke-WebRequest -UseBasicParsing -Method Head -TimeoutSec 20 -Uri "https://www.google.com").Headers["Date"]
+    $gu = [DateTime]::Parse($hd, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)   # giờ UTC của Google
+    $off = ([DateTime]::UtcNow - $gu).TotalSeconds
+    if ([Math]::Abs($off) -gt 60) { Set-Date $gu.ToLocalTime() | Out-Null; Ok ("Da chinh gio may (truoc do lech " + [int]$off + " giay)") } else { Ok "Gio may dung" }
+  } catch { Warn "Chua kiem duoc gio may (khong vao duoc google.com)" }
+}
 # Hyper-V bật → giả lập chạy chậm / không chạy. Tắt rồi phải KHỞI ĐỘNG LẠI máy mới có tác dụng.
 $HVOFF = @(); $HVFAIL = @()
-foreach ($f in "Microsoft-Hyper-V-All", "VirtualMachinePlatform", "HypervisorPlatform") {
-  $st = ""
-  try { $st = "$((Get-WindowsOptionalFeature -Online -FeatureName $f -ErrorAction Stop).State)" } catch {}   # Windows Home: không có Hyper-V → bỏ qua
-  if ($st -like "Enable*") {
-    Write-Host "  dang tat $f (1-2 phut)..." -ForegroundColor DarkGray
-    try { Disable-WindowsOptionalFeature -Online -FeatureName $f -NoRestart -ErrorAction Stop | Out-Null; $HVOFF += $f }
-    catch { $HVFAIL += $f; Warn "Chua tat duoc ${f}: $($_.Exception.Message)" } }
-  elseif ($st -eq "DisablePending") { $HVOFF += $f } }
-if ($HVOFF.Count) { Warn "Vua tat $($HVOFF -join ', ') - can KHOI DONG LAI may" } elseif (-not $HVFAIL.Count) { Ok "Hyper-V da tat" }
 $VBS = $false; $VTOFF = $false
-try { $VBS = @((Get-CimInstance -Namespace "root\Microsoft\Windows\DeviceGuard" -ClassName Win32_DeviceGuard -ErrorAction Stop).SecurityServicesRunning) -contains 2 } catch {}   # 2 = Memory integrity đang chạy
-try { $VTOFF = (-not (Get-CimInstance Win32_ComputerSystem).HypervisorPresent) -and ((Get-CimInstance Win32_Processor | Select-Object -First 1).VirtualizationFirmwareEnabled -eq $false) } catch {}
-if ($VTOFF) { Warn "Ao hoa (VT-x / SVM) dang TAT trong BIOS - gia lap se khong chay" }
-$EM = FindEmu; $LDP = $EM.LDP; $MEMU = $EM.MEMU; $MUMU = $EM.MUMU
-$EMUS = @($LDP, $MEMU, $MUMU) | Where-Object { $_ } | Select-Object -Unique
-if ($EMUS) { Ok "Gia lap: $EMUS" }
-else { Warn "Chua thay gia lap. Trong luc cho cai: cai MuMu Player (trang chinh thuc mumuplayer.com) + tao 2 may mau tpl_a12, tpl_a15 - gan cuoi bo cai se kiem lai" }
+if (-not $IS_MAY_CHINH -and -not $NO_EMU) {
+  foreach ($f in "Microsoft-Hyper-V-All", "VirtualMachinePlatform", "HypervisorPlatform") {
+    $st = ""
+    try { $st = "$((Get-WindowsOptionalFeature -Online -FeatureName $f -ErrorAction Stop).State)" } catch {}   # Windows Home: không có Hyper-V → bỏ qua
+    if ($st -like "Enable*") {
+      Write-Host "  dang tat $f (1-2 phut)..." -ForegroundColor DarkGray
+      try { Disable-WindowsOptionalFeature -Online -FeatureName $f -NoRestart -ErrorAction Stop | Out-Null; $HVOFF += $f }
+      catch { $HVFAIL += $f; Warn "Chua tat duoc ${f}: $($_.Exception.Message)" } }
+    elseif ($st -eq "DisablePending") { $HVOFF += $f } }
+  if ($HVOFF.Count) { Warn "Vua tat $($HVOFF -join ', ') - can KHOI DONG LAI may" } elseif (-not $HVFAIL.Count) { Ok "Hyper-V da tat" }
+  try { $VBS = @((Get-CimInstance -Namespace "root\Microsoft\Windows\DeviceGuard" -ClassName Win32_DeviceGuard -ErrorAction Stop).SecurityServicesRunning) -contains 2 } catch {}   # 2 = Memory integrity đang chạy
+  try { $VTOFF = (-not (Get-CimInstance Win32_ComputerSystem).HypervisorPresent) -and ((Get-CimInstance Win32_Processor | Select-Object -First 1).VirtualizationFirmwareEnabled -eq $false) } catch {}
+  if ($VTOFF) { Warn "Ao hoa (VT-x / SVM) dang TAT trong BIOS - gia lap se khong chay" }
+}
+if ($NO_EMU) {
+  $LDP = $null; $MEMU = $null; $MUMU = $null; $EMUS = @()
+  Ok "Che do KHONG gia lap (EMU=none): chi phuc vu dien thoai that, khong do gia lap"
+} else {
+  $EM = FindEmu; $LDP = $EM.LDP; $MEMU = $EM.MEMU; $MUMU = $EM.MUMU
+  $EMUS = @($LDP, $MEMU, $MUMU) | Where-Object { $_ } | Select-Object -Unique
+  if ($EMUS) { Ok "Gia lap: $EMUS" }
+  else { Warn "Chua thay gia lap. Trong luc cho cai: cai MuMu Player (trang chinh thuc mumuplayer.com) + tao 2 may mau tpl_a12, tpl_a15 - gan cuoi bo cai se kiem lai" }
+}
 
 Step "1/8 Python"
 # Python 3.12 (64-bit) đã cài CHỖ KHÁC (win4: C:\Python312; hoặc cài riêng cho tài khoản) → bộ cài python.org thấy "đã có" nên thoát mã 0
@@ -220,18 +234,36 @@ function FindPy312 {
   $c += "C:\Python312", "$env:LOCALAPPDATA\Programs\Python\Python312"
   $c | Where-Object { $_ -and (Test-Path (Join-Path $_ "python.exe")) } | ForEach-Object { "$_".TrimEnd("\") } |
     Where-Object { ($_ -ne "C:\Program Files\Python312") -and (Is64 $_) } | Select-Object -First 1 }
-if (-not (Test-Path $PY) -and -not (FindPy312)) { WgInstall "Python.Python.3.12" }
-if (-not (Test-Path $PY) -and -not (FindPy312)) {   # 3.12.10 = bản 3.12 cuối cùng có bộ cài Windows
-  Write-Host "  tai Python 3.12.10 tu python.org (1-3 phut)..." -ForegroundColor DarkGray
-  Get "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe" "$B\py-setup.exe"
-  $rc = (Start-Process -Wait -PassThru "$B\py-setup.exe" -ArgumentList '/quiet InstallAllUsers=1 PrependPath=1 Include_test=0 TargetDir="C:\Program Files\Python312" /log C:\blue\logs\py-setup.log').ExitCode
-  Remove-Item "$B\py-setup.exe" -ErrorAction SilentlyContinue; RefreshPath }
-if (-not (Test-Path $PY)) {
-  $op = FindPy312
-  if ($op) { Write-Host "  may da co Python 3.12 o $op -> chep sang C:\Program Files\Python312" -ForegroundColor DarkGray
-             & robocopy $op "C:\Program Files\Python312" /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null } }
-if (-not (Test-Path $PY)) { throw "Chua cai duoc Python 3.12 (ma $rc; 1618 = Windows dang cai thu khac, cho 10 phut roi chay lai). Nhat ky: C:\blue\logs\py-setup*.log" }
-Ok $PY
+if ($IS_MAY_CHINH) {
+  # MAY_CHINH=1: không chép Python của người dùng sang Program Files — tạo venv riêng C:\blue\venv từ Python 3.12 có sẵn
+  $basePy = if (Test-Path $PY) { $PY } else {
+    $op = FindPy312
+    if ($op) { Join-Path $op "python.exe" }
+    else {
+      $gp = Get-Command python -ErrorAction SilentlyContinue
+      if ($gp -and (& $gp.Source -c "import sys,struct; print(sys.version_info[:2]==(3,12) and struct.calcsize('P')*8==64)" 2>$null).Trim() -eq "True") { $gp.Source } else { "" } } }
+  if (-not $basePy) { throw "MAY_CHINH=1: chua thay Python 3.12 (64-bit) tren may. Cai Python 3.12 truoc roi chay lai -MayChinh (bo cai khong tu chep sang Program Files)." }
+  if (-not (Test-Path "$B\venv\Scripts\python.exe")) {
+    Write-Host "  MAY_CHINH=1: tao moi truong rieng $B\venv tu $basePy..." -ForegroundColor DarkGray
+    & $basePy -m venv "$B\venv"
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$B\venv\Scripts\python.exe")) { throw "Khong tao duoc venv $B\venv tu $basePy" } }
+  $PY = "$B\venv\Scripts\python.exe"
+  $PYW = if (Test-Path "$B\venv\Scripts\pythonw.exe") { "$B\venv\Scripts\pythonw.exe" } else { $PY }
+  Ok "$PY (venv rieng, khong dung Python he thong)"
+} else {
+  if (-not (Test-Path $PY) -and -not (FindPy312)) { WgInstall "Python.Python.3.12" }
+  if (-not (Test-Path $PY) -and -not (FindPy312)) {   # 3.12.10 = bản 3.12 cuối cùng có bộ cài Windows
+    Write-Host "  tai Python 3.12.10 tu python.org (1-3 phut)..." -ForegroundColor DarkGray
+    Get "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe" "$B\py-setup.exe"
+    $rc = (Start-Process -Wait -PassThru "$B\py-setup.exe" -ArgumentList '/quiet InstallAllUsers=1 PrependPath=1 Include_test=0 TargetDir="C:\Program Files\Python312" /log C:\blue\logs\py-setup.log').ExitCode
+    Remove-Item "$B\py-setup.exe" -ErrorAction SilentlyContinue; RefreshPath }
+  if (-not (Test-Path $PY)) {
+    $op = FindPy312
+    if ($op) { Write-Host "  may da co Python 3.12 o $op -> chep sang C:\Program Files\Python312" -ForegroundColor DarkGray
+               & robocopy $op "C:\Program Files\Python312" /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null } }
+  if (-not (Test-Path $PY)) { throw "Chua cai duoc Python 3.12 (ma $rc; 1618 = Windows dang cai thu khac, cho 10 phut roi chay lai). Nhat ky: C:\blue\logs\py-setup*.log" }
+  Ok $PY
+}
 
 Step "2/8 Node.js (de chay trinh phat hinh ws-scrcpy)"
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { WgInstall "OpenJS.NodeJS.LTS" }
@@ -252,11 +284,17 @@ if (-not (Test-Path "$B\platform-tools\adb.exe")) {
 # adb không tự dò emulator-55xx (LDPlayer hiện mỗi máy 2 lần). Ghi THẲNG registry, KHÔNG dùng [Environment]::SetEnvironmentVariable(…, "Machine"):
 # lệnh đó báo WM_SETTINGCHANGE cho TỪNG cửa sổ (mỗi cửa sổ chờ tới 1 giây) → máy chủ nhiều cửa sổ giả lập đứng 10–15 phút (win1 10/11).
 # panel.py / phonectl.py / baomat.py vẫn tự đặt biến này khi chạy.
-$ENVK = "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment"
-if ("$((Get-ItemProperty -Path $ENVK -Name ADB_LOCAL_TRANSPORT_MAX_PORT -ErrorAction SilentlyContinue).ADB_LOCAL_TRANSPORT_MAX_PORT)" -ne "5553") {
-  try { Set-ItemProperty -Path $ENVK -Name ADB_LOCAL_TRANSPORT_MAX_PORT -Value "5553" -ErrorAction Stop } catch { Warn "Chua ghi duoc bien ADB_LOCAL_TRANSPORT_MAX_PORT (khong sao - chuong trinh tu dat)" } }
-$env:ADB_LOCAL_TRANSPORT_MAX_PORT = "5553"
-Ok "$B\platform-tools\adb.exe"
+if ($IS_MAY_CHINH) {
+  # MAY_CHINH=1: chỉ đặt biến môi trường cho tiến trình CloudBlue, KHÔNG ghi biến máy (HKLM)
+  $env:ADB_LOCAL_TRANSPORT_MAX_PORT = "5553"
+  Ok "$B\platform-tools\adb.exe (MAY_CHINH: khong ghi bien moi truong he thong)"
+} else {
+  $ENVK = "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment"
+  if ("$((Get-ItemProperty -Path $ENVK -Name ADB_LOCAL_TRANSPORT_MAX_PORT -ErrorAction SilentlyContinue).ADB_LOCAL_TRANSPORT_MAX_PORT)" -ne "5553") {
+    try { Set-ItemProperty -Path $ENVK -Name ADB_LOCAL_TRANSPORT_MAX_PORT -Value "5553" -ErrorAction Stop } catch { Warn "Chua ghi duoc bien ADB_LOCAL_TRANSPORT_MAX_PORT (khong sao - chuong trinh tu dat)" } }
+  $env:ADB_LOCAL_TRANSPORT_MAX_PORT = "5553"
+  Ok "$B\platform-tools\adb.exe"
+}
 
 Step ("4/8 cloudflared" + $(if ($KNOWN) { " (duong ham $PubHost)" } else { "" }))
 $CFX = "C:\Program Files (x86)\cloudflared\cloudflared.exe"   # nơi bộ cài .msi chính thức đặt cloudflared (bảng CloudBlue tìm ở đây nếu PATH không có)
@@ -297,50 +335,59 @@ Ok "$B\ws-scrcpy\dist"
 Get-ChildItem "$B\ws-scrcpy\dist" -Recurse -Filter *.js -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\node_modules\\' } | ForEach-Object {
   $t = [IO.File]::ReadAllText($_.FullName)
   if ($t -match 'videoSettings\.maxFps\s*/\s*10') { [IO.File]::WriteAllText($_.FullName, ($t -replace 'videoSettings\.maxFps\s*/\s*10', 'videoSettings.maxFps*0')); Ok "it tre: $($_.Name)" } }   # giữ "this." phía trước → vẫn đúng cú pháp
-# chặn máy khác trong mạng vào thẳng cổng 8000 (chỉ đi qua cpapi 8010 + Cloudflare)
-netsh advfirewall firewall delete rule name="BlueRoblox chan 8000" | Out-Null
-netsh advfirewall firewall add rule name="BlueRoblox chan 8000" dir=in action=block protocol=TCP localport=8000,8010 remoteip=localsubnet | Out-Null
+if (-not $IS_MAY_CHINH) {
+  # chặn máy khác trong mạng vào thẳng cổng 8000 (chỉ đi qua cpapi 8010 + Cloudflare)
+  netsh advfirewall firewall delete rule name="BlueRoblox chan 8000" | Out-Null
+  netsh advfirewall firewall add rule name="BlueRoblox chan 8000" dir=in action=block protocol=TCP localport=8000,8010 remoteip=localsubnet | Out-Null
+}
 
 Step "6/8 Tai chuong trinh CloudBlue"
 Write-Host "  cai thu vien Python (1-2 phut)..." -ForegroundColor DarkGray
-& { $ErrorActionPreference = "Continue"; & $PY -m pip install --quiet --disable-pip-version-check pillow windows-capture numpy cryptography 2>&1 | Out-Null }   # phát hình app: quay cửa sổ + chứng chỉ TLS
+$PIPPKG = if ($NO_EMU) { @("pillow", "numpy", "cryptography") } else { @("pillow", "windows-capture", "numpy", "cryptography") }
+& { $ErrorActionPreference = "Continue"; & $PY -m pip install --quiet --disable-pip-version-check @PIPPKG 2>&1 | Out-Null }   # phát hình app: quay cửa sổ + chứng chỉ TLS
 if ($LASTEXITCODE -ne 0) { Warn "pip chua cai du thu vien (ma $LASTEXITCODE) - chay lai lenh cai sau it phut" }
 foreach ($f in "cloudphoned.py", "cpapi.py") { Get "$RAW/$f" "$B\$f" }
-foreach ($f in "phonectl.py", "run.py", "remake.py", "keep.bat", "start-blue.bat", "panel.py", "wallpaper.png", "donweb.py", "kiemtra.py", "suachua.ps1", "bluestream.py", "pcrelay.py", "doi-ten-mien.py", "baomat.py") { Get "$RAW/windows/$f" "$B\$f" }
-Ok "Da tai phonectl / cloudphoned / cpapi / bluestream / bang dieu khien"
+foreach ($f in "phonectl.py", "run.py", "remake.py", "keep.bat", "start-blue.bat", "panel.py", "wallpaper.png", "donweb.py", "kiemtra.py", "suachua.ps1", "bluestream.py", "pcrelay.py", "doi-ten-mien.py", "baomat.py", "maythat.py") { Get "$RAW/windows/$f" "$B\$f" }
+Ok "Da tai phonectl / cloudphoned / cpapi / bluestream / maythat / bang dieu khien"
 
 Step ("7/8 Gia lap + cau hinh may chu" + $(if ($KNOWN) { " ($Node - $PubHost)" } else { "" }))
-$EM = FindEmu; $LDP = $EM.LDP; $MEMU = $EM.MEMU; $MUMU = $EM.MUMU
-$EMUS = @($LDP, $MEMU, $MUMU) | Where-Object { $_ } | Select-Object -Unique
-$EMUOK = [bool]$EMUS
-if (-not $EMUOK) { EmuDiag }
-if ($EMUOK) {
-  # Giả lập kèm adb.exe cũ → 2 bản adb tranh nhau làm rớt máy → thay bằng bản của Google (giữ bản cũ .bak)
-  $ADBD = @()
-  if ($LDP) { $ADBD += $LDP } elseif ($MEMU) { $ADBD += $MEMU }
-  if ($MUMU) { $MR = $MUMU -replace '\\nx_device\\.*$', ''   # MuMu mới: thư mục gốc nằm trên nx_device\<bản>
-              $ADBD += @(Get-ChildItem -LiteralPath $MR -Recurse -Depth 3 -File -Filter adb.exe -ErrorAction SilentlyContinue | ForEach-Object { $_.DirectoryName } | Select-Object -Unique) }
-  Get-Process adb -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-  foreach ($D in $ADBD) {
-    foreach ($f in "adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll") {
-      try {
-        if ((Test-Path "$D\$f") -and -not (Test-Path "$D\$f.bak")) { Copy-Item "$D\$f" "$D\$f.bak" }
-        Copy-Item -Force "$B\platform-tools\$f" "$D\$f"
-      } catch { Warn "Chua thay duoc $D\$f (gia lap dang mo?) - tat gia lap roi chay lai neu may hay rot" } } }
-  Ok "Gia lap: $EMUS (da dung chung adb cua Google)" }
-else { Warn "Chua thay gia lap (LDPlayer 9 / MuMu / MEmu) - chua tao cau hinh" }
+if ($NO_EMU) {
+  $LDP = $null; $MEMU = $null; $MUMU = $null; $EMUS = @(); $EMUOK = $false
+  Ok "Che do KHONG gia lap (EMU=none): bo qua do va thay adb cua gia lap"
+} else {
+  $EM = FindEmu; $LDP = $EM.LDP; $MEMU = $EM.MEMU; $MUMU = $EM.MUMU
+  $EMUS = @($LDP, $MEMU, $MUMU) | Where-Object { $_ } | Select-Object -Unique
+  $EMUOK = [bool]$EMUS
+  if (-not $EMUOK) { EmuDiag }
+  if ($EMUOK) {
+    # Giả lập kèm adb.exe cũ → 2 bản adb tranh nhau làm rớt máy → thay bằng bản của Google (giữ bản cũ .bak)
+    $ADBD = @()
+    if ($LDP) { $ADBD += $LDP } elseif ($MEMU) { $ADBD += $MEMU }
+    if ($MUMU) { $MR = $MUMU -replace '\\nx_device\\.*$', ''   # MuMu mới: thư mục gốc nằm trên nx_device\<bản>
+                $ADBD += @(Get-ChildItem -LiteralPath $MR -Recurse -Depth 3 -File -Filter adb.exe -ErrorAction SilentlyContinue | ForEach-Object { $_.DirectoryName } | Select-Object -Unique) }
+    Get-Process adb -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    foreach ($D in $ADBD) {
+      foreach ($f in "adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll") {
+        try {
+          if ((Test-Path "$D\$f") -and -not (Test-Path "$D\$f.bak")) { Copy-Item "$D\$f" "$D\$f.bak" }
+          Copy-Item -Force "$B\platform-tools\$f" "$D\$f"
+        } catch { Warn "Chua thay duoc $D\$f (gia lap dang mo?) - tat gia lap roi chay lai neu may hay rot" } } }
+    Ok "Gia lap: $EMUS (da dung chung adb cua Google)" }
+  else { Warn "Chua thay gia lap (LDPlayer 9 / MuMu / MEmu) - chua tao cau hinh" }
+}
 $NEEDNODE = $false; $CONFNEW = $false
-if (-not (Test-Path "$B\cloudphone.conf") -and $EMUOK) {
+if (-not (Test-Path "$B\cloudphone.conf") -and ($EMUOK -or $NO_EMU)) {
   if (-not $PSBoundParameters.ContainsKey("Node")) { $NEEDNODE = $true; Warn "Chua tao cloudphone.conf: lenh cai thieu ten may chu (-Node winN)" }
   else {
 $PRI = if ($Node -eq "win1") { "1" } else { "0" }
-$ISMUMU = (-not $LDP) -and $MUMU -and (-not $MEMU)
+$ISMUMU = (-not $NO_EMU) -and (-not $LDP) -and $MUMU -and (-not $MEMU)
 $MAXR = if ($LDP) { "8" } else { "16" }     # 1 máy tối đa: Android 9 (LDPlayer 9) = 8GB · 8 nhân · MuMu (Android 12 / 15) = 16GB · 32 nhân · MEmu = 16 · 16
 $MAXC = if ($LDP) { "8" } elseif ($ISMUMU) { "32" } else { "16" }
 # MuMu: bán Android 12 + 15 (cần máy mẫu tpl_a12 / tpl_a15), không dựng máy sẵn, hình lấy thẳng từ Android (MuMu ẩn cửa sổ thì ngừng vẽ → không quay cửa sổ được)
 # 17/11a: LDPlayer cũng lấy hình THẲNG từ Android (CAPTURE=scrcpy) — quay cửa sổ LDPlayer: khách mở máy chỉ thấy OFFLINE (win8) / thấy quảng cáo LDPlayer (win1)
-$EMUL = if ($LDP) { "EMU=ld`nANDROIDS=9`nCAPTURE=scrcpy" } elseif ($ISMUMU) { "EMU=mumu`nANDROIDS=12,15`nCAPTURE=scrcpy" } else { "EMU=memu`nANDROIDS=7" }
-$POOL = if ($ISMUMU) { "0" } else { "1" }
+$EMUL = if ($NO_EMU) { "EMU=none`nANDROIDS=-`nCAPTURE=scrcpy`nREAL=1" } elseif ($LDP) { "EMU=ld`nANDROIDS=9`nCAPTURE=scrcpy" } elseif ($ISMUMU) { "EMU=mumu`nANDROIDS=12,15`nCAPTURE=scrcpy" } else { "EMU=memu`nANDROIDS=7" }
+$POOL = if ($NO_EMU -or $ISMUMU) { "0" } else { "1" }
+$EXTRA_MC = if ($IS_MAY_CHINH) { "`nMAY_CHINH=1`nTU_CAP_NHAT=0`nHOST_MUTE=0`nUPNP=0`nCLOCK_FIX=0" } else { "" }
 # PUBLIC_BASE / STREAM_WS / CPAPI_ORIGINS / NOTIFY_URL: giống doi-ten-mien.py <tên miền> <phoneN>
 @"
 # CloudBlue — cấu hình máy chủ (KHÔNG đưa file này lên GitHub)
@@ -364,7 +411,7 @@ MEMU_MAX_CPU=$MAXC
 MEMU_RENDER=1
 MEMU_GMEM_OPT=1
 POOL_SIZE=$POOL
-STREAM_PORT=$SPORT
+STREAM_PORT=$SPORT$EXTRA_MC
 "@ | Set-Content -Encoding utf8 "$B\cloudphone.conf"
     $CONFNEW = $true; Ok "Da tao cloudphone.conf" } }
 $CONFOK = Test-Path "$B\cloudphone.conf"
@@ -373,20 +420,22 @@ if ($CONFOK) {
   Ok "$B\cloudphone.conf  ($nl)" }
 
 Step "8/8 Tuong lua + tu chay khi bat may"
-# Windows hỏi "cho Python dùng mạng?" mà bấm Cancel → Windows tạo luật CHẶN Python → app không vào thẳng được máy (đã gặp ở win3)
-try {
-  $blk = @(Get-NetFirewallApplicationFilter -ErrorAction Stop | Where-Object { "$($_.Program)" -match '\\pythonw?\.exe$' } |
-           Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object { "$($_.Action)" -eq "Block" -and "$($_.Direction)" -eq "Inbound" })
-  if ($blk.Count) { $blk | Remove-NetFirewallRule -ErrorAction SilentlyContinue; Ok "Da go $($blk.Count) luat tuong lua CHAN Python" } } catch {}
-foreach ($p in $PY, $PYW) {   # cho phép sẵn → Windows khỏi hỏi (giống bấm "Allow access")
-  $fn = "CloudBlue " + (Split-Path $p -Leaf)
-  netsh advfirewall firewall delete rule name="$fn" | Out-Null
-  netsh advfirewall firewall add rule name="$fn" dir=in action=allow program="$p" enable=yes | Out-Null }
+if (-not $IS_MAY_CHINH) {
+  # Windows hỏi "cho Python dùng mạng?" mà bấm Cancel → Windows tạo luật CHẶN Python → app không vào thẳng được máy (đã gặp ở win3)
+  try {
+    $blk = @(Get-NetFirewallApplicationFilter -ErrorAction Stop | Where-Object { "$($_.Program)" -match '\\pythonw?\.exe$' } |
+             Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object { "$($_.Action)" -eq "Block" -and "$($_.Direction)" -eq "Inbound" })
+    if ($blk.Count) { $blk | Remove-NetFirewallRule -ErrorAction SilentlyContinue; Ok "Da go $($blk.Count) luat tuong lua CHAN Python" } } catch {}
+  foreach ($p in $PY, $PYW) {   # cho phép sẵn → Windows khỏi hỏi (giống bấm "Allow access")
+    $fn = "CloudBlue " + (Split-Path $p -Leaf)
+    netsh advfirewall firewall delete rule name="$fn" | Out-Null
+    netsh advfirewall firewall add rule name="$fn" dir=in action=allow program="$p" enable=yes | Out-Null }
+}
 $SP = ConfVal "STREAM_PORT"; if (-not $SP) { $SP = "$SPORT" }
 netsh advfirewall firewall delete rule name="BlueRoblox Stream TCP" | Out-Null
 netsh advfirewall firewall add rule name="BlueRoblox Stream TCP" dir=in action=allow protocol=TCP "localport=$SP" | Out-Null
-Ok "Tuong lua: mo cong TCP $SP (phat hinh), Python khong bi chan"
-if ($CONFOK) {
+Ok ("Tuong lua: mo cong TCP $SP (phat hinh)" + $(if ($IS_MAY_CHINH) { " (MAY_CHINH: chi mo cong stream)" } else { ", Python khong bi chan" }))
+if ($CONFOK -and -not $IS_MAY_CHINH) {
   $lnk = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp\BlueRoblox.lnk"
   $ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut($lnk)
   if (Get-ScheduledTask -TaskName "BlueRoblox" -ErrorAction SilentlyContinue) { Remove-Item $lnk -ErrorAction SilentlyContinue }   # đã có tự chạy quyền Admin (nút 🔑)
@@ -399,6 +448,8 @@ if ($CONFOK) {
            Where-Object { "$($_.Name)" -eq "BlueRobloxServer.exe" -or "$($_.CommandLine)" -match 'panel\.py' })   # bảng chạy bằng Python hoặc bằng BlueRobloxServer.exe
   if ($pan.Count) { Ok "Bang CloudBlue dang mo san" }
   else { Start-Process -FilePath $PYW -ArgumentList "`"$B\panel.py`"" -WorkingDirectory $B; Ok "Da mo bang CloudBlue (quyen Admin)" } }
+elseif ($CONFOK -and $IS_MAY_CHINH) {
+  Ok "MAY_CHINH=1: khong tao loi tat Startup, khong tu mo bang (chay bang windows\chay-may-that.bat)" }
 
 # ===================== VIỆC LÀM TAY còn lại (đúng thứ tự nên làm) =====================
 $TODO = New-Object System.Collections.ArrayList
@@ -410,13 +461,14 @@ try { if (@(Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Obje
 if ($HVFAIL.Count) { Todo "Tat tay: Control Panel > Programs > Turn Windows features on or off > bo chon Hyper-V, Virtual Machine Platform, Windows Hypervisor Platform > OK (bo cai chua tat duoc: $($HVFAIL -join ', '))" }
 if ($VBS) { Todo "Tat Memory integrity: Windows Security > Device security > Core isolation details > Memory integrity = Off (gia lap chay nhanh hon)" }
 if ($HVOFF.Count -or $HVFAIL.Count -or $VBS) { Todo "KHOI DONG LAI may - xong mo PowerShell Admin, chay lai lenh cai de kiem tra:   $RERUN" }
-if (-not $EMUOK -and -not $CONFOK) {
+if (-not $EMUOK -and -not $CONFOK -and -not $NO_EMU) {
   Todo "Cai MuMu Player tu trang chinh thuc mumuplayer.com -> mo MuMu Multi-instance -> tao 1 may Android 12 + 1 may Android 15 -> doi ten thanh tpl_a12 va tpl_a15 -> de TAT ca 2"
   Todo "Chay lai lenh cai (tu tao cau hinh, tu chay, mo bang):   $RERUN" }
 elseif ($NEEDNODE) { Todo "Chay lai lenh cai KEM TEN MAY CHU (N = so may):   Set-ExecutionPolicy -Scope Process Bypass -Force; & C:\blue\setup.ps1 -Node winN -PubHost phoneN.cloudblue.vn" }
 else {
   $FRESH = $CONFNEW
-  if (-not $EMUOK) { Todo "Bo cai khong tim thay thu muc gia lap (cloudphone.conf ghi EMU=$(ConfVal 'EMU')). Gia lap cai o cho khac: trong bang bam 'Chon gia lap' de chi dung thu muc" }
+  if ($NO_EMU) { }
+  elseif (-not $EMUOK) { Todo "Bo cai khong tim thay thu muc gia lap (cloudphone.conf ghi EMU=$(ConfVal 'EMU')). Gia lap cai o cho khac: trong bang bam 'Chon gia lap' de chi dung thu muc" }
   else {
     try {   # máy mẫu còn thiếu (phonectl engine: chỉ tính bản Android tạo được thật)
       $ej = & { $ErrorActionPreference = "Continue"; & $PY "$B\phonectl.py" engine 2>$null } | Select-Object -Last 1 | ConvertFrom-Json
@@ -433,10 +485,12 @@ else {
   try { $LAN = "$(@((Get-NetIPConfiguration -ErrorAction SilentlyContinue | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' } | Select-Object -First 1).IPv4Address)[0].IPAddress)" } catch {}
   if (-not $LAN) { $LAN = "IP LAN cua may nay (go ipconfig)" }
   Todo "Modem/router (neu chua lam): gan IP co dinh $LAN cho may nay (theo dia chi MAC) + mo cong NAT / Port Forwarding TCP $SPORT -> $LAN (chi mo dung cong nay) - app noi thang vao may, it tre hon"
-  if (-not (Get-ScheduledTask -TaskName "BlueRoblox" -ErrorAction SilentlyContinue)) { $FRESH = $true
+  if (-not $IS_MAY_CHINH -and -not (Get-ScheduledTask -TaskName "BlueRoblox" -ErrorAction SilentlyContinue)) { $FRESH = $true
     Todo "Bang CloudBlue: bam 'Tu dang nhap + tu chay' (go mat khau Windows NGAY TRONG BANG) - bat may la bang tu chay quyen Admin" }
   if ($FRESH) {
-    Todo "Bang CloudBlue: bam 'Toi uu Windows', 'An cua so gia lap', roi 'TU DONG A->Z' -> phai ra 'XONG: moi thu da chay'"
+    if ($IS_MAY_CHINH) { Todo "Chay node may that bang windows\chay-may-that.bat (va dung bang windows\dung-may-that.bat)" }
+    elseif ($NO_EMU) { Todo "Bang CloudBlue: bam 'Toi uu Windows' roi 'TU DONG A->Z' -> cam dien thoai that (bat Go loi USB)" }
+    else { Todo "Bang CloudBlue: bam 'Toi uu Windows', 'An cua so gia lap', roi 'TU DONG A->Z' -> phai ra 'XONG: moi thu da chay'" }
     Todo "Web quan tri > danh sach may chu: $Node phai hien 'Dang chay'; nut cua no ghi 'Nhan may lai' thi bam de bat dau nhan don" } }
 
 Set-Location $B

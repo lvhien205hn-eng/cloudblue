@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120502 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120503 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
 #        04/12f — phonectl: cứu máy kẹt khởi động chắc hơn. Đo 05/12 trên 2 máy khách: bản 04/12e đã tự cứu (đổi màn hình chính + khởi
@@ -588,10 +588,22 @@ def put_file(lp, data, wait=0.5):
     except OSError: pass
     return "inplace"
 
-def update_files():
+def may_chinh(c=None):
+    c = conf() if c is None else c
+    return str(c.get("MAY_CHINH", "")).strip().lower() in ("1", "true", "yes", "on")
+
+def emu_none(c=None):
+    c = conf() if c is None else c
+    return str(c.get("EMU", "")).strip().lower() == "none" or may_chinh(c)
+
+def update_files(c=None):
     changed = []; problems = []
     say("1/6 Cập nhật bản sửa từ GitHub")
     if NO_UPDATE: say("   (bỏ qua — chỉ kiểm)"); return changed, problems
+    c = conf() if c is None else c
+    if may_chinh(c):                      # 05/12 (soát lỗi): chỉ máy chính bỏ qua; TU_CAP_NHAT=0 vẫn cập nhật tay như cũ
+        say("   (bỏ qua cập nhật từ GitHub — MAY_CHINH=1: máy tính cá nhân, cập nhật tay bằng file)")
+        return changed, problems
     todo = []
     for gp, local, mark, svc in FILES:
         lp = os.path.join(B, local)
@@ -761,14 +773,21 @@ def feat_plan(raw, stamp=""):
         k, v = l.split("=", 1)
         return k.strip().lstrip("\ufeff"), v.strip().strip('"').strip("'").strip().lower()
     keep = set()
+    is_mc = False
+    is_none = False
     for l in raw.splitlines():
         k, v = kv_(l)
         if k == "GIU_TAT": keep = {x.strip().upper() for x in v.replace(";", ",").split(",") if x.strip()}
+        elif k == "MAY_CHINH" and v in ("1", "true", "yes", "on"): is_mc = True
+        elif k == "EMU" and v == "none": is_none = True
+    if is_mc: is_none = True
+    EMU_ONLY_FEATS = {"MUMU_MAIN_FIX", "PRIV_GUARD", "GFX_BOOT_CHECK", "DISK_FIX", "KS_FIX", "BOOT_FIX",
+                      "SHARE_LOCK", "FILES_ROOT_HIDE", "HOST_MUTE", "LAUNCHER", "GPU_FAIR", "MOVE", "BOOT_IF_OFF", "WAKE_ON_OPEN"}
     out, on, kept, zero = [], [], [], []
     for l in raw.splitlines():
         k, v = kv_(l)
         if k in FEATS and v in FEAT_OFF:
-            if k in keep: kept.append(k)
+            if is_mc or k in keep or (is_none and k in EMU_ONLY_FEATS): kept.append(k)
             else:
                 on.append(k); l = "# [tự bật lại%s] %s" % ((" " + stamp) if stamp else "", l.strip().lstrip("\ufeff"))
         elif k in FEAT_NUM:
@@ -920,11 +939,12 @@ def node_fix(c):
 def ld_fix(c, changed):
     """Máy chủ LDPlayer (Android 9): (1) hình phải lấy THẲNG từ Android — quay cửa sổ LDPlayer thì khách mở máy chỉ thấy OFFLINE (Windows
        đóng phiên quay ngay, win8 17/11) hoặc thấy quảng cáo LDPlayer (win1 13/11) → ghi CAPTURE=scrcpy + bật lại phát hình;
-       (2) LDPlayer phải có ít nhất 1 máy (máy gốc) thì mới tạo được máy khách → chưa có thì tạo. Máy chủ MuMu / MEmu: không làm gì.
+       (2) LDPlayer phải có ít nhất 1 máy (máy gốc) thì mới tạo được máy khách → chưa có thì tạo. Máy chủ MuMu / MEmu / none: không làm gì.
        --chi-kiem: chỉ báo. Trả [dòng cho phần TÓM TẮT]."""
     probs = []
+    if emu_none(c): return probs
     e = (c.get("EMU") or "").strip().lower()
-    if e in ("mumu", "memu"): return probs
+    if e in ("mumu", "memu", "none"): return probs
     if e != "ld":                                            # cấu hình cũ không ghi EMU → hỏi phonectl (chỉ đọc)
         rc, out = pctl("engine", t=120)
         try: e = str(json.loads((out or "").strip().splitlines()[-1]).get("emu") or "") if rc == 0 else ""
@@ -971,7 +991,7 @@ def mumu_tpl(c):
        Đọc danh sách máy lỗi → không tạo gì (không tạo trùng). --chi-kiem: chỉ báo. Máy chủ LDPlayer / MEmu: không làm gì.
        Trả [dòng cho phần TÓM TẮT]."""
     probs = []
-    if (c.get("EMU") or "").strip().lower() != "mumu": return probs
+    if emu_none(c) or (c.get("EMU") or "").strip().lower() != "mumu": return probs
     want = [v.strip() for v in (c.get("ANDROIDS") or "12,15").split(",") if v.strip() in MUMU_TPL_VERS]
     if not want: return probs
     rc, out = pctl("vmlist", t=180)
@@ -1610,8 +1630,8 @@ def fix_phones(res, extra):
     return done, final
 
 def mute_host(c):
-    """17/11h: tắt tiếng loa Windows của máy chủ (`phonectl tattieng`). --chi-kiem hoặc HOST_MUTE=0 → không đụng. Trả câu cho TÓM TẮT ('' = không có)."""
-    if ONLY_CHECK or str(c.get("HOST_MUTE", "1")).strip() == "0": return ""
+    """17/11h: tắt tiếng loa Windows của máy chủ (`phonectl tattieng`). --chi-kiem, MAY_CHINH=1, EMU=none hoặc HOST_MUTE=0 → không đụng. Trả câu cho TÓM TẮT ('' = không có)."""
+    if ONLY_CHECK or may_chinh(c) or emu_none(c) or str(c.get("HOST_MUTE", "1")).strip() == "0": return ""
     code, out = pctl("tattieng", t=150)
     m = re.search(r"TATTIENG (\S+) — (.*)", out)
     if not m: return ""                                      # phonectl cũ chưa có lệnh này
@@ -1849,12 +1869,14 @@ def emu_kind(d):
 
 def emu_procs():
     """Đường dẫn các chương trình giả lập / chỉnh xung card ĐANG CHẠY (biết giả lập cài ở đâu + có phần mềm hãm card không)."""
+    if emu_none(): return []
     if HW["procs"] is None:
         HW["procs"] = [ln.strip() for ln in ps(EMU_PROC_PS, 60).splitlines() if ln.strip()]
     return HW["procs"]
 
 def emu_roots(c, running=()):
     """[(loại, thư mục cài)] giả lập trên máy: cloudphone.conf → chỗ phonectl dò được lần trước → giả lập đang chạy → chỗ cài mặc định."""
+    if emu_none(c): return []
     cands = [c.get(v, "") for v in EMU_CONF.values()]
     try: cands.append(open(os.path.join(B, "redroid", "mumu_dir.txt"), encoding="utf-8").read().strip())
     except (OSError, ValueError): pass
@@ -2025,12 +2047,15 @@ def mlines(out):
 
 def iso_tune(c):
     """3b · tối ưu Windows như máy cài từ ISO (CHỈ KIỂM: chỉ báo còn thiếu gì). Trả các dòng ✗ cho phần TÓM TẮT."""
+    if may_chinh(c):
+        say("3b/6 Tối ưu Windows: bỏ qua (MAY_CHINH=1 — không đổi nguồn điện / Defender / Game DVR / Windows Update / đồng hồ / TLS)")
+        return []
     apply = not ONLY_CHECK
     say("3b/6 Tối ưu Windows như máy cài từ ISO" + ("" if apply else " (chỉ kiểm)"))
-    roots = emu_roots(c, emu_procs())
+    roots = [] if emu_none(c) else emu_roots(c, emu_procs())
     kinds = sorted({k for k, _ in roots})
     paths = [B] + [d for _, d in roots]
-    procs = list(ISO_PROCS)
+    procs = ["adb.exe", "node.exe"] if emu_none(c) else list(ISO_PROCS)
     for k in kinds: procs += [x for x in EMU_PROCS[k] if x.lower() not in {p.lower() for p in procs}]
     scr = (ISO_TUNE_PS.replace("__APPLY__", "$true" if apply else "$false")
            .replace("__PATHS__", ", ".join(ps_q(p) for p in paths)).replace("__PROCS__", ", ".join(ps_q(p) for p in procs)))
@@ -2342,17 +2367,19 @@ def main():
     p = restart_services(changed, {svc for gp, local, mark, svc in FILES if svc and os.path.isfile(os.path.join(B, local))
                                    and mark.encode() in open(os.path.join(B, local), "rb").read()})
     probs += p; RUN["p_rst"] = list(p)
-    probs += fix_autostart()
+    if not may_chinh(c): probs += fix_autostart()
     try: probs += iso_tune(c)                               # 27/11j: tối ưu Windows như máy cài từ ISO (mỗi lần chạy, đủ rồi thì không đổi gì)
     except Exception as e_: say(f"   (tối ưu như ISO lỗi: {e_})")
     try: probs += hw_report(c)                              # 27/11j: phần mềm trên máy (so với máy ISO) + card kẹt xung nghỉ
     except Exception as e_: say(f"   (đọc phần mềm / card lỗi: {e_})")
-    try: relay_step(c)                                      # 30/11a: VPS trung chuyển nội địa (sau 3b: thư mục CloudBlue đã nằm trong ngoại lệ Defender)
-    except Exception as e_: say(f"   (VPS trung chuyển lỗi: {type(e_).__name__})")
-    e = ensure_running(c)
+    if not may_chinh(c):
+        try: relay_step(c)                                  # 30/11a: VPS trung chuyển nội địa (sau 3b: thư mục CloudBlue đã nằm trong ngoại lệ Defender)
+        except Exception as e_: say(f"   (VPS trung chuyển lỗi: {type(e_).__name__})")
+    e = ""
+    if not may_chinh(c): e = ensure_running(c)               # 05/12: máy chính (MAY_CHINH=1) không tự mở lại bảng / dịch vụ
     if e and e != "LAUNCHED": probs.append(e)
     probs += check_net(c)
-    if e != "LAUNCHED":                                     # bảng vừa mở lại đang bật máy khách → để lượt sau (không chen lệnh vào giả lập)
+    if e != "LAUNCHED" and not emu_none(c):                 # bảng vừa mở lại đang bật máy khách → để lượt sau (không chen lệnh vào giả lập)
         try: probs += mumu_tpl(c)
         except Exception as e_: say(f"   (kiểm máy mẫu MuMu lỗi: {e_})")
     hm = ""
@@ -2364,6 +2391,9 @@ def main():
             "    10 phút nữa chạy lại lệnh này để kiểm từng máy.")
         res, extra, done, final = [], {}, [], []
         probs.append("vừa mở lại bảng — 10 phút nữa chạy lại lệnh để kiểm máy khách")
+    elif emu_none(c):
+        say("5/6 · 6/6 Bỏ qua kiểm / sửa máy ảo — chế độ chỉ máy thật (EMU=none).")
+        res, extra, done, final = [], {}, [], []
     elif AUTO:
         say("5/6 · 6/6 Bỏ qua kiểm / sửa máy khách — đây là lượt TỰ CẬP NHẬT (chỉ thay bản mới + bật lại dịch vụ). Cần kiểm từng máy: chạy lệnh A bằng tay.")
         res, extra, done, final = [], {}, [], []

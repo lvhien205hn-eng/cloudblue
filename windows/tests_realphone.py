@@ -1,0 +1,838 @@
+# -*- coding: utf-8 -*-
+"""
+tests_realphone.py — Unit test cho windows/realphone.py (KHÔNG gọi adb thật).
+Chạy: python windows/tests_realphone.py -v
+"""
+
+import os
+import re
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import realphone as rp  # noqa: E402
+
+
+# ---------------------------------------------------------------------------
+# Mẫu output chuẩn Samsung Android 12 / AOSP
+# ---------------------------------------------------------------------------
+
+SAMPLE_PM_LIST_ALL = """\
+package:android
+package:com.android.chrome
+package:com.android.vending
+package:com.android.settings
+package:com.android.systemui
+package:com.android.shell
+package:com.android.phone
+package:com.android.server.telecom
+package:com.android.permissioncontroller
+package:com.google.android.packageinstaller
+package:com.android.providers.settings
+package:com.android.providers.media.module
+package:com.samsung.android.providers.media
+package:com.google.android.gms
+package:com.google.android.gsf
+package:com.google.android.webview
+package:com.google.android.trichromelibrary_567213533
+package:com.samsung.android.honeyboard
+package:com.sec.imsservice
+package:com.samsung.android.wifi.resources
+package:com.android.bluetooth
+package:com.android.nfc
+package:com.android.telephony.ims
+package:com.topjohnwu.magisk
+package:vn.cloudblue.launcher
+package:vn.cloudblue.realguard
+package:com.sec.android.app.launcher
+package:com.sec.android.app.sbrowser
+package:com.sec.android.app.samsungapps
+package:com.samsung.android.bixby.agent
+package:com.samsung.android.game.gamehome
+package:com.samsung.android.arzone
+package:com.sec.android.app.shealth
+package:com.samsung.android.voc
+package:com.samsung.android.oneconnect
+package:com.samsung.android.app.spage
+package:com.microsoft.skydrive
+package:com.facebook.katana
+package:com.wssyncmldm
+package:com.sec.android.soagent
+package:com.sec.android.gallery3d
+package:com.sec.android.app.camera
+"""
+
+SAMPLE_QUERY_LAUNCHER = """\
+Activity #0:
+  priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+  com.android.chrome/com.google.android.apps.chrome.Main
+Activity #1:
+  priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+  com.android.vending/.AssetBrowserActivity
+Activity #2:
+  priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+  com.android.settings/.Settings
+Activity #3:
+  priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+  com.sec.android.app.sbrowser/.SBrowserMainActivity
+Activity #4:
+  priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+  com.sec.android.gallery3d/.app.GalleryActivity
+Activity #5:
+  priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+  com.sec.android.app.camera/.Camera
+Activity #6:
+  priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+  com.topjohnwu.magisk/.ui.MainActivity
+"""
+
+SAMPLE_DUMPSYS_ACCOUNT_2 = """\
+User UserInfo{0:Owner:c13}:
+  Accounts: 2
+    Account {name=khach01@gmail.com, type=com.google}
+    Account {name=0912345678, type=com.osp.app.signin}
+  AccountId, Action_Type, timestamp, UID, TableName, Key
+  Accounts History
+  1, action_account_add, 2026-12-01 10:15:00, 10123, accounts, 1
+
+  Active Sessions:
+
+  RegisteredServicesCache: 10 services
+    ServiceInfo: AuthenticatorDescription {type=com.google}, ComponentInfo{com.google.android.gms/.auth.GetToken}, uid 10055
+
+  Account visibility:
+    Account {name=khach01@gmail.com, type=com.google}
+      com.android.chrome:1
+      com.android.vending:1
+    Account {name=0912345678, type=com.osp.app.signin}
+      com.sec.android.app.samsungapps:1
+"""
+
+SAMPLE_DUMPSYS_ACCOUNT_0 = """\
+User UserInfo{0:Owner:c13}:
+  Accounts: 0
+  AccountId, Action_Type, timestamp, UID, TableName, Key
+  Accounts History
+
+  Active Sessions:
+"""
+
+SAMPLE_KEYGUARD_NOT_SECURE = """\
+  KeyguardServiceDelegate
+    showing=false
+    showingAndNotOccluded=false
+    inputRestricted=false
+    occluded=false
+    secure=false
+    dreaming=false
+    systemIsReady=true
+    deviceHasKeyguard=true
+"""
+
+SAMPLE_KEYGUARD_SECURE = """\
+  KeyguardServiceDelegate
+    showing=true
+    showingAndNotOccluded=true
+    inputRestricted=true
+    occluded=false
+    secure=true
+    dreaming=false
+    systemIsReady=true
+    deviceHasKeyguard=true
+"""
+
+SAMPLE_WIFI_LIST = """\
+Network Id      SSID                         Security type
+0               CloudBlue_Shop_5G            wpa2-psk
+1               Khach Home WiFi              wpa2-psk
+2               Coffee Free                  open
+3               "Quoted Cafe"                wpa3-sae
+"""
+
+SAMPLE_WIFI_STATUS_CONNECTED = """\
+Wifi is enabled
+Wifi is connected to "CloudBlue_Shop_5G"
+WifiInfo: SSID: "CloudBlue_Shop_5G", BSSID: aa:bb:cc:dd:ee:ff, MAC: 02:00:00:00:00:00
+"""
+
+SAMPLE_RESOLVE_HOME_CB = """\
+priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+vn.cloudblue.launcher/.Home
+"""
+
+SAMPLE_RESOLVE_HOME_SAMSUNG = """\
+priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+com.sec.android.app.launcher/.activities.LauncherActivity
+"""
+
+SAMPLE_PS_WITH_MAGISK = """\
+USER           PID  PPID     VSZ    RSS WCHAN            ADDR S NAME
+root             1     0   38420   4120 do_epoll_wait       0 S init
+root           512     1   28100   3892 do_epoll_wait       0 S magiskd
+u0_a101       3420   800 1842312 112400 do_epoll_wait       0 S vn.cloudblue.launcher
+"""
+
+SAMPLE_PS_NO_MAGISK = """\
+USER           PID  PPID     VSZ    RSS WCHAN            ADDR S NAME
+root             1     0   38420   4120 do_epoll_wait       0 S init
+u0_a101       3420   800 1842312 112400 do_epoll_wait       0 S vn.cloudblue.launcher
+"""
+
+
+# ---------------------------------------------------------------------------
+# Giả lập thiết bị có kịch bản (ghi lại mọi lệnh sh đã phát)
+# ---------------------------------------------------------------------------
+
+class FakePhone:
+    def __init__(
+        self,
+        *,
+        model="SM-G973F",
+        android="12",
+        rooted=True,
+        magiskd=True,
+        all_pkgs=None,
+        user_pkgs=None,
+        disabled_pkgs=None,
+        launcher_out=SAMPLE_QUERY_LAUNCHER,
+        home=rp.LAUNCHER_HOME,
+        accounts_out=SAMPLE_DUMPSYS_ACCOUNT_0,
+        lock_disabled="true",
+        keyguard_out=SAMPLE_KEYGUARD_NOT_SECURE,
+        wifi_on="1",
+        wifi_status=SAMPLE_WIFI_STATUS_CONNECTED,
+        wifi_list=SAMPLE_WIFI_LIST,
+        sdcard_top=None,
+        sdcard_sub="",
+        device_admin_pkgs=(),
+    ):
+        self.model = model
+        self.android = android
+        self.rooted = rooted
+        self.magiskd = magiskd
+        self.all_pkgs = list(all_pkgs if all_pkgs is not None else rp.parse_pkgs(SAMPLE_PM_LIST_ALL))
+        self.user_pkgs = list(user_pkgs if user_pkgs is not None else ["vn.cloudblue.launcher"])
+        self.disabled_pkgs = list(disabled_pkgs or [])
+        self.launcher_out = launcher_out
+        self.home = home
+        self.accounts_out = accounts_out
+        self.lock_disabled = lock_disabled
+        self.keyguard_out = keyguard_out
+        self.wifi_on = wifi_on
+        self.wifi_status = wifi_status
+        self.wifi_list = wifi_list
+        self.sdcard_top = list(
+            sdcard_top if sdcard_top is not None else (["Android"] + list(rp.STANDARD_SDCARD_DIRS))
+        )
+        self.sdcard_sub = sdcard_sub
+        self.device_admin_pkgs = set(device_admin_pkgs)
+        self.cmds = []
+        self.installs = []
+        self.hidden_icons = []
+
+    def install(self, apk_path):
+        self.installs.append(apk_path)
+        if rp.LAUNCHER_PKG not in self.all_pkgs:
+            self.all_pkgs.append(rp.LAUNCHER_PKG)
+        if rp.LAUNCHER_PKG not in self.user_pkgs:
+            self.user_pkgs.append(rp.LAUNCHER_PKG)
+        return 0, "Success"
+
+    def sh(self, cmd, timeout=30):
+        self.cmds.append(cmd)
+        c = cmd.strip()
+
+        if c == "su -c id":
+            return (0, "uid=0(root) gid=0(root) groups=0(root)") if self.rooted else (127, "sh: su: not found")
+
+        if c == "ps -A":
+            return 0, (SAMPLE_PS_WITH_MAGISK if self.magiskd else SAMPLE_PS_NO_MAGISK)
+
+        if c == "getprop ro.product.model":
+            return 0, self.model
+
+        if c == "getprop ro.build.version.release":
+            return 0, self.android
+
+        if c == "pm list packages":
+            return 0, "\n".join(f"package:{p}" for p in self.all_pkgs)
+
+        if c == "pm list packages -3":
+            return 0, "\n".join(f"package:{p}" for p in self.user_pkgs)
+
+        if c == "pm list packages -d":
+            return 0, "\n".join(f"package:{p}" for p in self.disabled_pkgs)
+
+        if c.startswith("cmd package query-activities"):
+            return 0, self.launcher_out
+
+        if c.startswith("cmd package resolve-activity"):
+            return 0, f"priority=0 preferredOrder=0 match=0x108000\n{self.home}\n"
+
+        if c.startswith("cmd package set-home-activity "):
+            self.home = c.split("set-home-activity ", 1)[1].strip()
+            return 0, "Success"
+
+        if c.startswith("su -c 'pm disable ") and c.endswith("'"):
+            if not self.rooted:
+                return 127, "sh: su: not found"
+            comp = c[len("su -c 'pm disable "):-1]
+            if comp not in self.hidden_icons:
+                self.hidden_icons.append(comp)
+            return 0, "Component {" + comp + "} new state: disabled"
+
+        if c.startswith("pm disable-user --user 0 "):
+            pkg = c.rsplit(None, 1)[1]
+            if pkg not in self.disabled_pkgs:
+                self.disabled_pkgs.append(pkg)
+            return 0, f"Package {pkg} new state: disabled-user"
+
+        if c.startswith("pm uninstall --user 0 ") or c.startswith("pm uninstall "):
+            pkg = c.rsplit(None, 1)[1]
+            if pkg in self.device_admin_pkgs:
+                return 1, "Failure [DELETE_FAILED_DEVICE_POLICY_MANAGER]"
+            if pkg in self.user_pkgs:
+                self.user_pkgs.remove(pkg)
+                if pkg in self.all_pkgs:
+                    self.all_pkgs.remove(pkg)
+                return 0, "Success"
+            return 1, "Failure [DELETE_FAILED_INTERNAL_ERROR]"
+
+        if c.startswith("pm clear "):
+            return 0, "Success"
+
+        if c == "dumpsys account":
+            return 0, self.accounts_out
+
+        if c == "locksettings get-disabled":
+            return 0, self.lock_disabled
+
+        if c.startswith("locksettings set-disabled "):
+            self.lock_disabled = c.rsplit(None, 1)[1]
+            return 0, ""
+
+        if c.startswith("dumpsys window"):
+            return 0, self.keyguard_out
+
+        if c == "settings get global wifi_on":
+            return 0, self.wifi_on
+
+        if c == "svc wifi disable":
+            self.wifi_on = "0"
+            self.wifi_status = "Wifi is disabled"
+            return 0, ""
+
+        if c == "svc wifi enable":
+            self.wifi_on = "1"
+            self.wifi_status = SAMPLE_WIFI_STATUS_CONNECTED
+            return 0, ""
+
+        if c == "cmd wifi status":
+            return 0, self.wifi_status
+
+        if c == "cmd wifi list-networks":
+            return 0, self.wifi_list
+
+        if c.startswith("cmd wifi forget-network "):
+            return 0, "Forget successful"
+
+        if c == "ls -A /sdcard":
+            return 0, "\n".join(self.sdcard_top)
+
+        if c.startswith("ls -A /sdcard/"):
+            return 0, self.sdcard_sub
+
+        return 0, ""
+
+
+def assert_safe_commands(testcase: unittest.TestCase, cmds, *, allow_reboot=False):
+    """Đảm bảo KHÔNG BAO GIỜ phát lệnh khôi phục cài đặt gốc / wipe / MASTER_CLEAR (và reboot khi không cần)."""
+    for cmd in cmds:
+        low = cmd.lower()
+        testcase.assertNotIn("wipe_data", low, f"Cấm lệnh wipe_data: {cmd}")
+        testcase.assertNotIn("master_clear", low, f"Cấm lệnh MASTER_CLEAR: {cmd}")
+        testcase.assertIsNone(re.search(r"\bwipe\b", low), f"Cấm lệnh wipe: {cmd}")
+        if not allow_reboot:
+            testcase.assertIsNone(re.search(r"\breboot\b", low), f"Không được reboot khi không cần: {cmd}")
+
+
+# ---------------------------------------------------------------------------
+# Test hàm thuần
+# ---------------------------------------------------------------------------
+
+class TestPureFunctions(unittest.TestCase):
+    def test_parse_pkgs(self):
+        out = "package:com.android.chrome\r\npackage:com.zalo.app  \n\nnot_a_pkg\npackage:com.android.chrome\n"
+        self.assertEqual(rp.parse_pkgs(out), ["com.android.chrome", "com.zalo.app"])
+        self.assertEqual(rp.parse_pkgs(""), [])
+        self.assertEqual(rp.parse_pkgs(None), [])
+
+    def test_parse_launcher_pkgs(self):
+        pkgs = rp.parse_launcher_pkgs(SAMPLE_QUERY_LAUNCHER)
+        self.assertEqual(
+            pkgs,
+            [
+                "com.android.chrome",
+                "com.android.settings",
+                "com.android.vending",
+                "com.sec.android.app.camera",
+                "com.sec.android.app.sbrowser",
+                "com.sec.android.gallery3d",
+                "com.topjohnwu.magisk",
+            ],
+        )
+        self.assertEqual(rp.parse_launcher_pkgs("No activities found\n"), [])
+
+    def test_parse_home_activity(self):
+        self.assertEqual(rp.parse_home_activity(SAMPLE_RESOLVE_HOME_CB), "vn.cloudblue.launcher/.Home")
+        self.assertEqual(
+            rp.parse_home_activity(SAMPLE_RESOLVE_HOME_SAMSUNG),
+            "com.sec.android.app.launcher/.activities.LauncherActivity",
+        )
+        self.assertEqual(rp.parse_home_activity(""), "")
+
+    def test_plan_disable_includes_bloat_and_ota_and_excludes_disabled(self):
+        launcher = rp.parse_launcher_pkgs(SAMPLE_QUERY_LAUNCHER)
+        all_pkgs = rp.parse_pkgs(SAMPLE_PM_LIST_ALL)
+        already = ["com.sec.android.app.shealth", "com.sec.android.gallery3d"]
+        plan = rp.plan_disable(launcher, all_pkgs, already)
+
+        # Có app có icon không thuộc NEVER_TOUCH
+        self.assertIn("com.sec.android.app.camera", plan)
+        self.assertIn("com.sec.android.app.sbrowser", plan)
+        # Có Samsung bloat + 2 gói OTA dù không có icon màn chính
+        self.assertIn("com.wssyncmldm", plan)
+        self.assertIn("com.sec.android.soagent", plan)
+        self.assertIn("com.samsung.android.bixby.agent", plan)
+        self.assertIn("com.sec.android.app.samsungapps", plan)
+        self.assertIn("com.facebook.katana", plan)
+        self.assertIn("com.microsoft.skydrive", plan)
+        # Bỏ qua gói đã tắt
+        self.assertNotIn("com.sec.android.app.shealth", plan)
+        self.assertNotIn("com.sec.android.gallery3d", plan)
+        # Sắp xếp ổn định
+        self.assertEqual(plan, sorted(plan))
+
+    def test_plan_disable_never_returns_never_touch(self):
+        wildcard_protected = [
+            "com.google.android.trichromelibrary_567213533",
+            "com.android.providers.settings",
+            "com.android.providers.downloads",
+            "com.samsung.android.providers.media",
+            "com.sec.imsservice",
+            "com.android.telephony.ims",
+            "com.samsung.android.wifi.resources",
+            "com.android.bluetooth",
+            "com.android.nfc",
+            "com.samsung.android.nfc.agent",
+        ]
+        all_protected = sorted(rp.NEVER_TOUCH | set(wildcard_protected))
+        plan = rp.plan_disable(all_protected, all_protected, [])
+        self.assertEqual(plan, [])
+
+    def test_plan_uninstall(self):
+        now = [
+            "vn.cloudblue.launcher",
+            "com.topjohnwu.magisk",
+            "com.android.chrome",
+            "com.shop.pinned",
+            "com.khach.game",
+            "com.khach.tiktok",
+            "com.example.wifihelper",
+        ]
+        baseline = ["vn.cloudblue.launcher"]
+        res = rp.plan_uninstall(now, baseline, keep=["com.shop.pinned"])
+        self.assertEqual(res, ["com.khach.game", "com.khach.tiktok"])
+
+    def test_parse_accounts(self):
+        # Không đếm trùng phần Account visibility
+        self.assertEqual(rp.parse_accounts(SAMPLE_DUMPSYS_ACCOUNT_2), 2)
+        self.assertEqual(rp.parse_accounts(SAMPLE_DUMPSYS_ACCOUNT_0), 0)
+        self.assertEqual(rp.parse_accounts(""), 0)
+
+        multi_user = (
+            "User UserInfo{0:Owner:c13}:\n"
+            "  Accounts: 1\n"
+            "    Account {name=a@gmail.com, type=com.google}\n"
+            "  Active Sessions:\n"
+            "User UserInfo{10:Work:30}:\n"
+            "  Accounts: 1\n"
+            "    Account {name=work@corp.com, type=com.google}\n"
+            "  Account visibility:\n"
+            "    Account {name=work@corp.com, type=com.google}\n"
+        )
+        self.assertEqual(rp.parse_accounts(multi_user), 2)
+
+    def test_parse_lock(self):
+        self.assertEqual(rp.parse_lock("true\n", SAMPLE_KEYGUARD_NOT_SECURE), "none")
+        self.assertEqual(rp.parse_lock("false\n", SAMPLE_KEYGUARD_NOT_SECURE), "swipe")
+        self.assertEqual(rp.parse_lock("false\n", SAMPLE_KEYGUARD_SECURE), "secure")
+        self.assertEqual(rp.parse_lock("true\n", SAMPLE_KEYGUARD_SECURE), "secure")
+        self.assertEqual(rp.parse_lock("", "mIsSecure=true"), "secure")
+        self.assertEqual(rp.parse_lock("false", "User 0:\n  CredentialType: PIN"), "secure")
+        self.assertEqual(rp.parse_lock("false", "User 0:\n  CredentialType: NONE"), "swipe")
+        self.assertEqual(rp.parse_lock("false", "User 0:\n  Quality: 0x20000"), "secure")
+        self.assertEqual(rp.parse_lock("false", ""), "unknown")
+        self.assertEqual(rp.parse_lock("", ""), "unknown")
+
+    def test_parse_wifi_networks(self):
+        self.assertEqual(
+            rp.parse_wifi_networks(SAMPLE_WIFI_LIST),
+            [
+                (0, "CloudBlue_Shop_5G"),
+                (1, "Khach Home WiFi"),
+                (2, "Coffee Free"),
+                (3, "Quoted Cafe"),
+            ],
+        )
+        self.assertEqual(rp.parse_wifi_networks("No networks\n"), [])
+        long_ssid = "Network Id      SSID                         Security type\n4               VeryLongCustomerWifiNetworkName32 wpa2-psk\n"
+        self.assertEqual(rp.parse_wifi_networks(long_ssid), [(4, "VeryLongCustomerWifiNetworkName32")])
+
+    def test_model_root_via_recovery(self):
+        for m in ("SM-G970F", "SM-G973F", "SM-G975N", "SM-G977B", "G973U", "sm-g973f/ds"):
+            self.assertTrue(rp.model_root_via_recovery(m), f"Phải True cho {m}")
+        for m in ("SM-G960F", "SM-G980F", "SM-G971F", "SM-S908B", "Pixel 6", "", None):
+            self.assertFalse(rp.model_root_via_recovery(m), f"Phải False cho {m}")
+
+    def test_parse_sdcard_ls(self):
+        top_clean = "\n".join(["Android"] + list(rp.STANDARD_SDCARD_DIRS))
+        sub_clean = "\n\n".join(f"/sdcard/{d}:" for d in rp.STANDARD_SDCARD_DIRS)
+        self.assertEqual(rp.parse_sdcard_ls(top_clean, sub_clean), [])
+
+        top_dirty = top_clean + "\nbackup_khach.zip\n"
+        sub_dirty = "/sdcard/DCIM:\n\n/sdcard/Download:\nhoadon.pdf\n"
+        self.assertEqual(
+            rp.parse_sdcard_ls(top_dirty, sub_dirty),
+            ["backup_khach.zip", "/sdcard/Download/hoadon.pdf"],
+        )
+
+        # 05/12 — mẫu thật S10 Android 12: Audiobooks / Recordings là thư mục chuẩn, .thumbnails / .pending-* do hệ thống tạo
+        top_s10 = "Alarms\nAndroid\nAudiobooks\nDCIM\nDocuments\nDownload\nMovies\nMusic\nNotifications\nPictures\nPodcasts\nRecordings\nRingtones\n"
+        sub_s10 = ("/sdcard/Movies:\n.thumbnails\n\n/sdcard/Music:\n.thumbnails\n\n"
+                   "/sdcard/Pictures:\n.pending-1733400000-anh.jpg\n.trashed-1733400000-cu.jpg\n")
+        self.assertEqual(rp.parse_sdcard_ls(top_s10, sub_s10), [])
+        self.assertEqual(rp.parse_sdcard_ls(top_s10, "/sdcard/Music:\n.thumbnails\nbai-hat-khach.mp3\n"),
+                         ["/sdcard/Music/bai-hat-khach.mp3"])
+
+    def test_verify_report_pass_and_fail(self):
+        ok_state = {
+            "extra_pkgs": [],
+            "accounts": 0,
+            "lock": "none",
+            "sdcard_files": [],
+            "home": "vn.cloudblue.launcher/.Home",
+        }
+        r = rp.verify_report(ok_state)
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["issues"], [])
+
+        # Khoá kiểu vuốt vẫn không phải khoá bảo mật -> đạt
+        r_swipe = rp.verify_report(dict(ok_state, lock="swipe"))
+        self.assertTrue(r_swipe["ok"])
+
+        # Đủ 5 lỗi
+        bad_state = {
+            "extra_pkgs": ["com.khach.app"],
+            "accounts": 2,
+            "lock": "secure",
+            "sdcard_files": ["/sdcard/Download/a.jpg"],
+            "home": "com.sec.android.app.launcher/.activities.LauncherActivity",
+        }
+        rb = rp.verify_report(bad_state)
+        self.assertFalse(rb["ok"])
+        self.assertEqual(len(rb["issues"]), 5)
+        joined = " | ".join(rb["issues"])
+        self.assertIn("app lạ", joined)
+        self.assertIn("2 tài khoản", joined)
+        self.assertIn("khoá bảo mật", joined)
+        self.assertIn("/sdcard", joined)
+        self.assertIn("CloudBlue", joined)
+
+        # sdcard_files dạng số nguyên > 0 & lock unknown
+        r_int = rp.verify_report(dict(ok_state, sdcard_files=3, lock="unknown"))
+        self.assertFalse(r_int["ok"])
+        self.assertEqual(len(r_int["issues"]), 2)
+
+
+# ---------------------------------------------------------------------------
+# Test lớp Dev với sh giả
+# ---------------------------------------------------------------------------
+
+class TestDevLifecycle(unittest.TestCase):
+    def test_has_root_and_magisk_up(self):
+        p_yes = FakePhone(rooted=True, magiskd=True)
+        dev_yes = rp.Dev(p_yes.sh, model="SM-G973F", log=lambda *a: None)
+        self.assertTrue(dev_yes.has_root())
+        self.assertTrue(dev_yes.magisk_up())
+
+        p_no = FakePhone(rooted=False, magiskd=False)
+        dev_no = rp.Dev(p_no.sh, model="SM-G973F", log=lambda *a: None)
+        self.assertFalse(dev_no.has_root())
+        self.assertFalse(dev_no.magisk_up())
+
+    def test_snapshot(self):
+        phone = FakePhone(
+            model="SM-G973F",
+            android="12",
+            user_pkgs=["vn.cloudblue.launcher"],
+            disabled_pkgs=["com.wssyncmldm"],
+            home=rp.LAUNCHER_HOME,
+        )
+        dev = rp.Dev(phone.sh, log=lambda *a: None)
+        snap = dev.snapshot()
+        self.assertEqual(snap["user_pkgs"], ["vn.cloudblue.launcher"])
+        self.assertEqual(snap["disabled"], ["com.wssyncmldm"])
+        self.assertEqual(snap["home"], rp.LAUNCHER_HOME)
+        self.assertEqual(snap["wifi_ssid"], "CloudBlue_Shop_5G")
+        self.assertEqual(snap["android"], "12")
+        self.assertEqual(snap["model"], "SM-G973F")
+        assert_safe_commands(self, phone.cmds, allow_reboot=False)
+
+    def test_prep_installs_launcher_and_idempotent(self):
+        pkgs_no_launcher = [p for p in rp.parse_pkgs(SAMPLE_PM_LIST_ALL) if p != rp.LAUNCHER_PKG]
+        phone = FakePhone(
+            all_pkgs=pkgs_no_launcher,
+            user_pkgs=[],
+            home="com.sec.android.app.launcher/.activities.LauncherActivity",
+            lock_disabled="false",
+            keyguard_out=SAMPLE_KEYGUARD_NOT_SECURE,
+        )
+        dev = rp.Dev(phone.sh, install=phone.install, model="SM-G973F", log=lambda *a: None)
+
+        res1 = dev.prep(launcher_apk=r"C:\blue\cblauncher.apk")
+        self.assertEqual(phone.installs, [r"C:\blue\cblauncher.apk"])
+        self.assertEqual(res1["home"], rp.LAUNCHER_HOME)
+        self.assertIn("com.wssyncmldm", res1["disabled"])
+        self.assertIn("com.sec.android.soagent", res1["disabled"])
+        self.assertIn("com.sec.android.app.sbrowser", res1["disabled"])
+        self.assertNotIn("com.android.chrome", res1["disabled"])
+        self.assertNotIn("com.android.vending", res1["disabled"])
+        self.assertIn("settings put global adb_allowed_connection_time 0", phone.cmds)
+        self.assertIn("locksettings set-disabled true", phone.cmds)
+        self.assertIn("settings put global ota_disable_automatic_update 1", phone.cmds)
+        self.assertIn("settings put system screen_off_timeout 60000", phone.cmds)
+        self.assertIn("settings put global stay_on_while_plugged_in 0", phone.cmds)
+        self.assertIn(f"cmd package set-home-activity {rp.LAUNCHER_HOME}", phone.cmds)
+        self.assertEqual(res1["baseline"]["model"], "SM-G973F")
+
+        # Chạy lại lần 2 -> không cài lại APK, không tắt thêm app nào
+        res2 = dev.prep(launcher_apk=r"C:\blue\cblauncher.apk")
+        self.assertEqual(len(phone.installs), 1)
+        self.assertEqual(res2["disabled"], [])
+        assert_safe_commands(self, phone.cmds, allow_reboot=False)
+
+    def test_prep_hides_magisk_icon_only_with_root(self):
+        # 05/12: có Magisk + root → tắt đúng activity biểu tượng (không tắt cả gói Magisk)
+        pkgs = sorted(set(rp.parse_pkgs(SAMPLE_PM_LIST_ALL)) | {"com.topjohnwu.magisk"})
+        phone = FakePhone(all_pkgs=pkgs)
+        dev = rp.Dev(phone.sh, model="SM-G973F", log=lambda *a: None)
+        res = dev.prep()
+        self.assertEqual(res["hidden_icons"], ["com.topjohnwu.magisk/.ui.MainActivity"])
+        self.assertEqual(phone.hidden_icons, ["com.topjohnwu.magisk/.ui.MainActivity"])
+        self.assertNotIn("com.topjohnwu.magisk", res["disabled"])
+        self.assertFalse(any(c.startswith("pm disable-user --user 0 com.topjohnwu.magisk") for c in phone.cmds))
+        assert_safe_commands(self, phone.cmds, allow_reboot=False)
+
+        # không root → không gọi su pm disable, prep vẫn chạy xong
+        phone2 = FakePhone(all_pkgs=pkgs, rooted=False)
+        res2 = rp.Dev(phone2.sh, model="SM-G973F", log=lambda *a: None).prep()
+        self.assertEqual(res2["hidden_icons"], [])
+        self.assertFalse(any("pm disable com.topjohnwu" in c for c in phone2.cmds))
+
+        # máy không có Magisk → không đụng gì
+        phone3 = FakePhone(all_pkgs=[x for x in rp.parse_pkgs(SAMPLE_PM_LIST_ALL) if x != "com.topjohnwu.magisk"])
+        res3 = rp.Dev(phone3.sh, model="SM-G973F", log=lambda *a: None).prep()
+        self.assertEqual(res3["hidden_icons"], [])
+
+    def test_prep_skips_locksettings_when_secure(self):
+        phone = FakePhone(lock_disabled="false", keyguard_out=SAMPLE_KEYGUARD_SECURE)
+        dev = rp.Dev(phone.sh, model="SM-G973F", log=lambda *a: None)
+        dev.prep()
+        self.assertNotIn("locksettings set-disabled true", phone.cmds)
+        assert_safe_commands(self, phone.cmds, allow_reboot=False)
+
+    def test_sleep_and_wake_commands(self):
+        phone = FakePhone(wifi_on="1")
+        dev = rp.Dev(phone.sh, model="SM-G973F", log=lambda *a: None)
+
+        # sleep mặc định (wifi_off=False)
+        self.assertTrue(dev.sleep())
+        self.assertIn("svc power stayon false", phone.cmds)
+        self.assertIn("settings put system screen_off_timeout 15000", phone.cmds)
+        self.assertIn("input keyevent 223", phone.cmds)
+        self.assertNotIn("svc wifi disable", phone.cmds)
+
+        # sleep(wifi_off=True)
+        phone.cmds.clear()
+        self.assertTrue(dev.sleep(wifi_off=True))
+        self.assertIn("svc wifi disable", phone.cmds)
+        self.assertEqual(phone.wifi_on, "0")
+
+        # wake(stay=True) khi wifi đang tắt -> phải bật wifi + stayon usb
+        phone.cmds.clear()
+        self.assertTrue(dev.wake(stay=True))
+        self.assertIn("svc wifi enable", phone.cmds)
+        self.assertIn("input keyevent 224", phone.cmds)
+        self.assertIn("wm dismiss-keyguard", phone.cmds)
+        self.assertIn("svc power stayon usb", phone.cmds)
+        self.assertIn("settings put system screen_off_timeout 600000", phone.cmds)
+
+        # wake(stay=False) khi wifi đã bật -> không bật lại wifi, không stayon usb
+        phone.cmds.clear()
+        self.assertTrue(dev.wake(stay=False))
+        self.assertNotIn("svc wifi enable", phone.cmds)
+        self.assertNotIn("svc power stayon usb", phone.cmds)
+        self.assertIn("input keyevent 224", phone.cmds)
+        self.assertIn("wm dismiss-keyguard", phone.cmds)
+        assert_safe_commands(self, phone.cmds, allow_reboot=False)
+
+    def test_soft_wipe_rooted_s10_reboots_recovery(self):
+        base_pkgs = rp.parse_pkgs(SAMPLE_PM_LIST_ALL)
+        phone = FakePhone(
+            model="SM-G973F",
+            rooted=True,
+            all_pkgs=base_pkgs + ["com.khach.game", "com.khach.chat", "com.shop.keep"],
+            user_pkgs=["vn.cloudblue.launcher", "com.khach.game", "com.khach.chat", "com.shop.keep"],
+            accounts_out=SAMPLE_DUMPSYS_ACCOUNT_2,
+        )
+        dev = rp.Dev(phone.sh, model="SM-G973F", log=lambda *a: None)
+        baseline = {"user_pkgs": ["vn.cloudblue.launcher"], "model": "SM-G973F"}
+
+        rep = dev.soft_wipe(baseline, keep=["com.shop.keep"], shop_ssid="CloudBlue_Shop_5G")
+
+        self.assertEqual(rep["removed"], ["com.khach.chat", "com.khach.game"])
+        self.assertTrue(rep["need_reboot"])
+        self.assertEqual(rep["issues"], [])
+
+        # Kiểm tra lệnh quan trọng
+        self.assertIn("am force-stop com.khach.game", phone.cmds)
+        self.assertIn("pm uninstall --user 0 com.khach.game", phone.cmds)
+        self.assertIn("pm uninstall com.khach.game", phone.cmds)
+        self.assertNotIn("pm uninstall --user 0 com.shop.keep", phone.cmds)
+
+        for pkg in rp.CLEAR_PKGS:
+            self.assertIn(f"pm clear {pkg}", phone.cmds)
+
+        self.assertTrue(
+            any("rm -f /data/system_ce/0/accounts_ce.db*" in c and c.startswith("su -c") for c in phone.cmds)
+        )
+        self.assertTrue(
+            any(
+                "find /data/media/0 -mindepth 1 -maxdepth 1 ! -name Android -exec rm -rf {} +" in c
+                and c.startswith("su -c")
+                for c in phone.cmds
+            )
+        )
+        self.assertTrue(any(c.startswith("mkdir -p /sdcard/DCIM") and "/sdcard/Podcasts" in c for c in phone.cmds))
+
+        # Wi-Fi: quên mạng khác shop_ssid, KHÔNG quên shop_ssid (id 0)
+        self.assertNotIn("cmd wifi forget-network 0", phone.cmds)
+        self.assertIn("cmd wifi forget-network 1", phone.cmds)
+        self.assertIn("cmd wifi forget-network 2", phone.cmds)
+        self.assertIn("cmd wifi forget-network 3", phone.cmds)
+
+        # S10 -> reboot recovery (không phải reboot thường)
+        self.assertIn("reboot recovery", phone.cmds)
+        self.assertNotIn("reboot", phone.cmds)
+        assert_safe_commands(self, phone.cmds, allow_reboot=True)
+
+    def test_soft_wipe_rooted_non_s10_reboots_normal(self):
+        phone = FakePhone(model="SM-G960F", rooted=True)
+        dev = rp.Dev(phone.sh, model="SM-G960F", log=lambda *a: None)
+        rep = dev.soft_wipe({"user_pkgs": ["vn.cloudblue.launcher"], "model": "SM-G960F"})
+
+        self.assertTrue(rep["need_reboot"])
+        self.assertIn("reboot", phone.cmds)
+        self.assertNotIn("reboot recovery", phone.cmds)
+        # shop_ssid=None -> không quên wifi nào
+        self.assertFalse(any("forget-network" in c for c in phone.cmds))
+        assert_safe_commands(self, phone.cmds, allow_reboot=True)
+
+    def test_soft_wipe_non_root_no_su_no_reboot_and_reports_issues(self):
+        phone = FakePhone(
+            model="SM-G973F",
+            rooted=False,
+            magiskd=False,
+            all_pkgs=rp.parse_pkgs(SAMPLE_PM_LIST_ALL) + ["com.khach.app", "com.khach.admin"],
+            user_pkgs=["vn.cloudblue.launcher", "com.khach.app", "com.khach.admin"],
+            accounts_out=SAMPLE_DUMPSYS_ACCOUNT_2,
+            lock_disabled="false",
+            keyguard_out=SAMPLE_KEYGUARD_SECURE,
+            sdcard_top=["Android", "DCIM", "Download", "My Folder (1)", "note.txt"],
+            device_admin_pkgs={"com.khach.admin"},
+        )
+        dev = rp.Dev(phone.sh, model="SM-G973F", log=lambda *a: None)
+        rep = dev.soft_wipe({"user_pkgs": ["vn.cloudblue.launcher"]})
+
+        self.assertEqual(rep["removed"], ["com.khach.app"])
+        self.assertFalse(rep["need_reboot"])
+
+        # Không có bất kỳ lệnh su nào ngoài bước kiểm tra has_root() (`su -c id`)
+        non_probe_su = [c for c in phone.cmds if c != "su -c id" and re.search(r"\bsu\b", c)]
+        self.assertEqual(non_probe_su, [], f"Không root nhưng vẫn phát lệnh su: {non_probe_su}")
+
+        # Không reboot vì need_reboot=False, không cố phá khoá
+        assert_safe_commands(self, phone.cmds, allow_reboot=False)
+        self.assertNotIn("locksettings set-disabled true", phone.cmds)
+
+        # Xoá từng mục trong /sdcard trừ Android, có quote tên chứa khoảng trắng
+        self.assertIn("rm -rf '/sdcard/My Folder (1)'", phone.cmds)
+        self.assertIn("rm -rf /sdcard/note.txt", phone.cmds)
+        self.assertFalse(any("/sdcard/Android" in c and "rm -rf" in c for c in phone.cmds))
+
+        # Có đủ 3 issue: device admin, tài khoản, khoá màn hình
+        joined = " | ".join(rep["issues"])
+        self.assertIn("device admin", joined)
+        self.assertIn("còn tài khoản — cần admin xoá tay", joined)
+        self.assertIn("khách đặt mã khoá màn hình — cần admin xử lý", joined)
+
+    def test_verify_clean_and_dirty(self):
+        clean_phone = FakePhone(
+            user_pkgs=["vn.cloudblue.launcher"],
+            accounts_out=SAMPLE_DUMPSYS_ACCOUNT_0,
+            lock_disabled="true",
+            keyguard_out=SAMPLE_KEYGUARD_NOT_SECURE,
+            home=rp.LAUNCHER_HOME,
+        )
+        dev_ok = rp.Dev(clean_phone.sh, model="SM-G973F", log=lambda *a: None)
+        r_ok = dev_ok.verify({"user_pkgs": ["vn.cloudblue.launcher"]})
+        self.assertTrue(r_ok["ok"])
+        self.assertEqual(r_ok["issues"], [])
+
+        dirty_phone = FakePhone(
+            user_pkgs=["vn.cloudblue.launcher", "com.khach.leftover"],
+            accounts_out=SAMPLE_DUMPSYS_ACCOUNT_2,
+            lock_disabled="false",
+            keyguard_out=SAMPLE_KEYGUARD_SECURE,
+            sdcard_sub="/sdcard/Download:\nsecret.pdf\n",
+            home="com.sec.android.app.launcher/.activities.LauncherActivity",
+        )
+        dev_bad = rp.Dev(dirty_phone.sh, model="SM-G973F", log=lambda *a: None)
+        r_bad = dev_bad.verify({"user_pkgs": ["vn.cloudblue.launcher"]})
+        self.assertFalse(r_bad["ok"])
+        self.assertEqual(len(r_bad["issues"]), 5)
+
+    def test_ensure_root(self):
+        # 1. Đã có magiskd -> True, không reboot
+        p1 = FakePhone(model="SM-G973F", magiskd=True)
+        d1 = rp.Dev(p1.sh, model="SM-G973F", log=lambda *a: None)
+        self.assertIs(d1.ensure_root("SM-G973F"), True)
+        assert_safe_commands(self, p1.cmds, allow_reboot=False)
+
+        # 2. S10 chưa có magiskd -> reboot recovery -> "rebooting"
+        p2 = FakePhone(model="SM-G973F", magiskd=False)
+        d2 = rp.Dev(p2.sh, model="SM-G973F", log=lambda *a: None)
+        self.assertEqual(d2.ensure_root("SM-G973F"), "rebooting")
+        self.assertIn("reboot recovery", p2.cmds)
+        assert_safe_commands(self, p2.cmds, allow_reboot=True)
+
+        # 3. Máy khác chưa có magiskd -> False, không reboot
+        p3 = FakePhone(model="SM-G960F", magiskd=False)
+        d3 = rp.Dev(p3.sh, model="SM-G960F", log=lambda *a: None)
+        self.assertIs(d3.ensure_root("SM-G960F"), False)
+        assert_safe_commands(self, p3.cmds, allow_reboot=False)
+
+
+if __name__ == "__main__":
+    unittest.main()
