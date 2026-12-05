@@ -419,7 +419,7 @@ def _sb4(method, path, body=None, extra=None):
     return [{"id": "x"}] if method == "PATCH" else []
 G4.update(age_s=lambda row: row.get("_age", 0), others_for=lambda row: S["others"], android_ok=lambda row: S["aok"], live_nodes=lambda: [],
           refund=lambda row, msg: S["refunds"].append(msg), notify=lambda t: None, sb=_sb4, node_enabled=lambda: S["enabled"],
-          handover=lambda row: False, busy_boot=lambda: "", sick_why=lambda: "", want=lambda row: (4.0, 4.0), prefer_other=lambda row: False,
+          handover=lambda row: False, emu_none=lambda: False, busy_boot=lambda: "", sick_why=lambda: "", want=lambda row: (4.0, 4.0), prefer_other=lambda row: False,
           local_load=lambda: (0.5, 8.0 if S["room"] else 0.0, 8.0 if S["room"] else 0.0))
 def R(**k): return dict({"id": "NEW-1", "status": "pending", "android": "15", "replaces": "OLD-1", "_age": 100}, **k)
 def run(f, *a):
