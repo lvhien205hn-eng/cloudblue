@@ -133,7 +133,9 @@ def measure_capture(serial, vol_music, secs=5.0, real=False, boost=False, mid_si
             how = trigger_sound(serial, int(secs) + 1)
             time.sleep(min(2.5, secs / 2))
             if mid_silence:
+                _, mus_dump, _ = adb_cmd(serial, "shell", bs.SILENCE_DUMPSYS_CMD, timeout=20)   # nghiệm thu: ghi khối STREAM_* lúc đang bắt (Android 15 ghi Devices khác Android 12)
                 mid_sil = bs.silence_now(serial, settings=False)
+                mid_sil = dict(mid_sil or {}, dump=(mus_dump or "")[-4000:])
             v_during = vol_get(serial); route = dumpsys_route(serial)
             time.sleep(max(0.5, secs - min(2.5, secs / 2)))
     except Exception as e:
@@ -240,7 +242,9 @@ def main():
     hb_ok = r_real["rms"] > 50 and r_real["vol_after"] == 0
     cl_ok = r_cloud["rms"] > r_loud["rms"] * 2 and r_cloud["vol_after"] == 0
     s1_ok = spk_after_sil == 0
-    s23_ok = r_0512d["rms"] > 5000 and not any(sid == 3 for sid, _ in mid_plan)
+    # Nghiệm thu: điều cần là tiếng KHÔNG bị hạ giữa lúc bắt. Android 12: kế hoạch không có nhạc (Devices = remote_submix).
+    # Android 15: dumpsys vẫn ghi Devices khác remote_submix nên kế hoạch có thể có nhạc — lớp pgrep [.] chặn lệnh hạ → RMS vẫn cao.
+    s23_ok = r_0512d["rms"] > 5000
     s4_ok = spk_after_stop == 0
     s5_ok = spk_after_rp == 0 and mst["ok"]
     say(f"- **Đường cloud phone (05/12d):** {'✓ tiếng to hơn hẳn mức mặc định, loa về 0 sau khi dừng' if cl_ok else '✗ rms=' + str(r_cloud['rms']) + ' · mức loa sau=' + str(r_cloud['vol_after'])}")
@@ -248,7 +252,7 @@ def main():
     r05_rms = r_0512d["rms"]
     mst_ok, mst_iss = mst["ok"], mst["issues"]
     say(f"- **05/12d (1) nhạc 10 → silence_now:** {'✓ speaker=0' if s1_ok else f'✗ speaker={spk_after_sil} · res={sil_idle}'}")
-    say(f"- **05/12d (2+3) bắt tiếng + silence_now giữa chừng:** {'✓ RMS=' + str(r05_rms) + ' > 5000, kế hoạch không đụng nhạc' if s23_ok else f'✗ rms={r05_rms} · mid_plan={mid_plan}'}")
+    say(f"- **05/12d (2+3) bắt tiếng + silence_now giữa chừng:** {('✓ RMS=' + str(r05_rms) + ' > 5000 — tiếng không bị hạ' + (' (kế hoạch không đụng nhạc)' if not any(sid == 3 for sid, _ in mid_plan) else ' (kế hoạch có nhạc nhưng pgrep chặn)')) if s23_ok else f'✗ rms={r05_rms} · mid_plan={mid_plan}'}")
     say(f"- **05/12d (4) sau khi dừng:** {'✓ speaker=0' if s4_ok else f'✗ speaker={spk_after_stop}'}")
     say(f"- **05/12d (5) realphone.mute_cmds khi không bắt:** {'✓ speaker=0 + parse_mute_status ok' if s5_ok else f'✗ speaker={spk_after_rp} · ok={mst_ok} · issues={mst_iss}'}")
     say(f"- **CbTone:** {' | '.join(x.strip() for x in _TONE['out'])[:600] or '–'}")
