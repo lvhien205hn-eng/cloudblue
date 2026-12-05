@@ -19847,9 +19847,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <label>⚡ Hiệu năng tối đa (%)<input class="in" id="rla-perf" type="number" min="50" max="100" step="1" inputmode="numeric" style="width:96px" value="${esc(String(realPerfPct()))}"></label>
         <div class="hint">CPU + GPU của mọi máy thật chỉ chạy tối đa mức này (mặc định 85%) — khách không ép xung được. 100 = không giới hạn, thấp nhất 50. Máy chủ áp lại trong khoảng 1 phút, kể cả máy đang có khách thuê. Khách bấm tắt nguồn → máy tự khởi động lại.</div>
         <button class="btn" type="button" id="rla-perf-save">Lưu</button></div>
-      <div class="f" style="grid-template-columns:auto 1fr auto;align-items:center;margin-top:8px">
-        <label class="sw"><input type="checkbox" id="rla-root"${realRootOn() ? " checked" : ""}> 🔓 Khách được bật root (🔓 Root / Root Termux) trên máy thật</label>
-        <div class="hint">Mặc định BẬT — khách được toàn quyền bật root cho app. Lưu ý: app có root có thể tắt chống phá (cbguard), bỏ giới hạn % ở trên, ép xung hoặc làm hỏng máy. Máy chủ tự cài lại cbguard 10 phút / lần; hết lượt thuê tự thu hồi root của mọi app. Bỏ chọn rồi Lưu để tạm chặn khách. Admin luôn dùng được 🔓 Root.</div>
+      <div class="f" style="grid-template-columns:1fr auto;align-items:center;margin-top:8px">
+        <label class="mtrow"><span class="sw"><input type="checkbox" id="rla-root"${realRootOn() ? " checked" : ""}><i></i></span><span><b>🔓 Khách được bật root (🔓 Root / Root Termux) trên máy thật</b><small>Mặc định BẬT — khách được toàn quyền bật root cho app. Lưu ý: app có root có thể tắt chống phá (cbguard), bỏ giới hạn % ở trên, ép xung hoặc làm hỏng máy. Máy chủ tự cài lại cbguard 10 phút / lần; hết lượt thuê tự thu hồi root của mọi app. Gạt tắt rồi Lưu để tạm chặn khách. Admin luôn dùng được 🔓 Root.</small></span></label>
         <button class="btn" type="button" id="rla-root-save">Lưu</button></div>
       <h3 style="margin:12px 0 4px">📋 Mẫu máy · 1 ô giá / ngày</h3>
       <div class="hint">Khách thuê N ngày = giá / ngày × N (gia hạn cũng vậy). Giá = 0 → mẫu đó chưa mở bán. Còn máy = máy ✅ Sẵn sàng, chưa ai thuê, máy chủ vừa thấy (≤ 3 phút).</div>
