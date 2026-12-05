@@ -725,7 +725,8 @@ def audio_streams_parse(text: str) -> dict:
             continue
         if s.startswith("Devices:"):
             rest = s.split(":", 1)[1].strip()
-            cur_blk["devs"] = [d for d in re.split(r"[,\s]+", rest) if d and d.lower() != "none"]
+            # Android 12: "Devices: remote_submix" · Android 15: "Devices: remote_submix(8000)" / "speaker(2)" → bỏ hậu tố (mã hex)
+            cur_blk["devs"] = [d2 for d2 in (re.sub(r"\([0-9A-Fa-fx]*\)$", "", d) for d in re.split(r"[,\s]+", rest)) if d2 and d2.lower() != "none"]
             continue
     return out
 

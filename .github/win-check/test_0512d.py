@@ -145,6 +145,17 @@ ck("bluestream và realphone cho kết quả audio_streams_parse + silence_plan 
        for t in (s10_idle, s10_cap, s10_after, s10_loa11, s10_alarm11, a9_sample)))
 
 # ========================================================================= 2. silence_cmd
+# Nghiệm thu: mẫu THẬT Android 15 (máy ảo CI audio-check, lúc đang bắt tiếng) — "Devices: remote_submix(8000)" / "speaker(2)"
+a15_cap = rd(".github", "win-check", "fixtures", "a15-emu-dumpsys-audio-capture.txt")
+for _m in (bs, rp):
+    _st = _m.audio_streams_parse(a15_cap)
+    ck(f"{_m.__name__}: Android 15 'remote_submix(8000)' / 'speaker(2)' → bỏ hậu tố mã hex",
+       _st["STREAM_MUSIC"]["devs"] == ["remote_submix"] and _st["STREAM_ALARM"]["devs"] == ["speaker"], _st)
+    ck(f"{_m.__name__}: Android 15 đang bắt → kế hoạch KHÔNG đụng nhạc (báo thức / thông báo đã ở Min)",
+       _m.silence_plan(_st) == [], _m.silence_plan(_st))
+_a15_loud = a15_cap.replace("Current: 2 (speaker): 1, 40000000 (default): 6", "Current: 2 (speaker): 5, 40000000 (default): 6")
+ck("Android 15: báo thức loa 5 → hạ về Min 1 (Devices speaker(2))", (4, 1) in bs.silence_plan(bs.audio_streams_parse(_a15_loud)))
+
 print("2. silence_cmd: bảo vệ đua pgrep [.], Min=1 cho luồng 4, PLAY_AUDIO cho CLOCK_PKGS")
 cmd_basic = bs.silence_cmd([(3, 0), (4, 1)], settings=False)
 cmd_full = bs.silence_cmd([(3, 0), (4, 1)], settings=True)

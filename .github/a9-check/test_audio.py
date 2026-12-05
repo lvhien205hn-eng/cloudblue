@@ -242,9 +242,8 @@ def main():
     hb_ok = r_real["rms"] > 50 and r_real["vol_after"] == 0
     cl_ok = r_cloud["rms"] > r_loud["rms"] * 2 and r_cloud["vol_after"] == 0
     s1_ok = spk_after_sil == 0
-    # Nghiệm thu: điều cần là tiếng KHÔNG bị hạ giữa lúc bắt. Android 12: kế hoạch không có nhạc (Devices = remote_submix).
-    # Android 15: dumpsys vẫn ghi Devices khác remote_submix nên kế hoạch có thể có nhạc — lớp pgrep [.] chặn lệnh hạ → RMS vẫn cao.
-    s23_ok = r_0512d["rms"] > 5000
+    # Nghiệm thu: tiếng KHÔNG bị hạ giữa lúc bắt + kế hoạch không có nhạc (Android 15 ghi "Devices: remote_submix(8000)" — đã bỏ hậu tố khi đọc)
+    s23_ok = r_0512d["rms"] > 5000 and not any(sid == 3 for sid, _ in mid_plan)
     s4_ok = spk_after_stop == 0
     s5_ok = spk_after_rp == 0 and mst["ok"]
     say(f"- **Đường cloud phone (05/12d):** {'✓ tiếng to hơn hẳn mức mặc định, loa về 0 sau khi dừng' if cl_ok else '✗ rms=' + str(r_cloud['rms']) + ' · mức loa sau=' + str(r_cloud['vol_after'])}")
