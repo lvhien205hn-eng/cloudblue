@@ -724,7 +724,7 @@ import mmap, struct, zlib                                  # noqa: E402
 SY_N, SY_REC, SY_DATA = 1024, 64, 48                       # số ô của sổ · cỡ 1 ô (byte) · phần dữ liệu trong 1 ô
 SY_TOUCH, SY_KEY, SY_SCROLL, SY_CMD, SY_TEXT, SY_CLIP = 1, 2, 3, 4, 5, 6
 SY_MOUSE = 7                                               # 21.11k: chuột máy PC (rê / nhấn / nhả) — chỉ máy PC làm theo
-SY_CMDS = ("back", "home", "recents", "volup", "voldown")
+SY_CMDS = ("back", "home", "recents")
 SY_TEXT_MAX = 16000                                        # chữ dán dài hơn (byte) → chỉ dán ở máy đang thao tác
 SY_TOK = re.compile(r"[0-9A-Za-z]{4,40}")
 
@@ -1965,7 +1965,7 @@ class Viewer:
             return
         if self.real and name in ("rotate", "winmini", "wintile"):     # 28/11: máy thật tự xoay theo app, không có tab cửa sổ nhỏ
             return self._say(L("📱 Máy thật không dùng được mục này — máy tự xoay theo app.", "📱 Not available on real phones — the phone rotates with the app."), 4)
-        if name in ("back", "home", "recents", "volup", "voldown") and c: c.cmd(name)
+        if name in ("back", "home", "recents") and c: c.cmd(name)
         elif name == "rotate": self._rotate()
         elif name in ("winmini", "wintile"): self._win("mini" if name == "winmini" else "tile")
         elif name == "shot": self._shot()

@@ -10,6 +10,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.Typeface;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -628,14 +629,21 @@ public class MultiActivity extends Activity {
         e.requestFocus();
     }
 
+    private void adjustClientVolume(int dir) {
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI);
+        } catch (Throwable ignored) {}
+    }
+
     private void more() {
         Ui.Wrap g = new Ui.Wrap(this, 6);
         final Dialog[] d = new Dialog[1];
         int w = (getResources().getDisplayMetrics().widthPixels - Ui.dp(64)) / 4;
         Object[][] items = {
                 {"⚡", Ui.L("Tự động click", "Auto click"), (Runnable) () -> { if (macro != null) macro.openSheet(); }},
-                {"🔊", Ui.L("Tăng âm", "Vol +"), (Runnable) () -> cmd("volup")},
-                {"🔉", Ui.L("Giảm âm", "Vol −"), (Runnable) () -> cmd("voldown")},
+                {"🔊", Ui.L("Tăng âm", "Vol +"), (Runnable) () -> adjustClientVolume(AudioManager.ADJUST_RAISE)},
+                {"🔉", Ui.L("Giảm âm", "Vol −"), (Runnable) () -> adjustClientVolume(AudioManager.ADJUST_LOWER)},
                 {"⏻", Ui.L("Tắt/mở màn", "Power"), (Runnable) () -> cmd("power")},
                 {"🔔", Ui.L("Thông báo", "Notifications"), (Runnable) () -> cmd("notif")},
                 {"☑", Ui.L("Chọn máy", "Choose phones"), (Runnable) this::choose},

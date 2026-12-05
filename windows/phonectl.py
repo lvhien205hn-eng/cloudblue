@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120505 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120509 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -5879,7 +5879,7 @@ def _recent_restart(nm, win=360):
 # Thôi tự tắt: HOST_MUTE=0 trong cloudphone.conf (python phonectl.py setconf HOST_MUTE=0). Bật tiếng lại: python phonectl.py tattieng --bat
 HOST_MUTE = (not may_chinh(CONF)) and (not emu_none(CONF)) and str(CONF.get("HOST_MUTE", "1")).strip() != "0"
 HOST_MUTE_F = os.path.join(HOME, "redroid", "hostmute.json")
-HOST_MUTE_EVERY = 600
+HOST_MUTE_EVERY = 120
 _HM_CS = ('using System; using System.Runtime.InteropServices; '
           '[Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IAudioEndpointVolume { '
           'int f(); int g(); int h(); int i(); int SetMasterVolumeLevelScalar(float fLevel, ref Guid ctx); int j(); '
@@ -5887,17 +5887,27 @@ _HM_CS = ('using System; using System.Runtime.InteropServices; '
           '[PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, ref Guid ctx); [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool pbMute); } '
           '[Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IMMDevice { '
           '[PreserveSig] int Activate(ref Guid id, int clsCtx, IntPtr activationParams, out IAudioEndpointVolume aev); } '
+          '[Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IMMDeviceCollection { '
+          '[PreserveSig] int GetCount(out int pcDevices); [PreserveSig] int Item(int nDevice, out IMMDevice ppDevice); } '
           '[Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IMMDeviceEnumerator { '
-          'int f(); [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint); } '
+          '[PreserveSig] int EnumAudioEndpoints(int dataFlow, int dwStateMask, out IMMDeviceCollection ppDevices); '
+          '[PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint); } '
           '[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorComObject { } '
-          'public class CbAudio { static IAudioEndpointVolume Vol() { var e = new MMDeviceEnumeratorComObject() as IMMDeviceEnumerator; IMMDevice dev = null; '
-          'Marshal.ThrowExceptionForHR(e.GetDefaultAudioEndpoint(0, 1, out dev)); IAudioEndpointVolume v = null; var id = typeof(IAudioEndpointVolume).GUID; '
-          'Marshal.ThrowExceptionForHR(dev.Activate(ref id, 23, IntPtr.Zero, out v)); return v; } '
-          'public static bool Mute { get { bool m; Marshal.ThrowExceptionForHR(Vol().GetMute(out m)); return m; } '
-          'set { var g = Guid.Empty; Marshal.ThrowExceptionForHR(Vol().SetMute(value, ref g)); } } }')
+          'public class CbAudio { '
+          'public static string SetAll(bool mute) { var e = new MMDeviceEnumeratorComObject() as IMMDeviceEnumerator; '
+          'IMMDeviceCollection col = null; Marshal.ThrowExceptionForHR(e.EnumAudioEndpoints(0, 1, out col)); '
+          'int cnt = 0; Marshal.ThrowExceptionForHR(col.GetCount(out cnt)); '
+          'if (cnt <= 0) return "HM_ERR 0x80070490 not found"; '
+          'int changed = 0; var id = typeof(IAudioEndpointVolume).GUID; '
+          'for (int i = 0; i < cnt; i++) { IMMDevice dev = null; if (col.Item(i, out dev) != 0 || dev == null) continue; '
+          'IAudioEndpointVolume v = null; if (dev.Activate(ref id, 23, IntPtr.Zero, out v) != 0 || v == null) continue; '
+          'bool cur = false; if (v.GetMute(out cur) == 0 && cur == mute) continue; '
+          'var g = Guid.Empty; if (v.SetMute(mute, ref g) == 0) changed++; } '
+          'if (!mute) return "HM_UNMUTED"; '
+          'return changed > 0 ? ("HM_DONE n=" + changed) : "HM_ALREADY"; } }')
 def _hm_ps(unmute=False):
-    """Lệnh PowerShell: nạp lớp CbAudio (Core Audio của Windows) → tắt / bật nút mute của loa mặc định. In đúng 1 dấu HM_…"""
-    act = "[CbAudio]::Mute = $false; 'HM_UNMUTED'" if unmute else "if ([CbAudio]::Mute) { 'HM_ALREADY' } else { [CbAudio]::Mute = $true; 'HM_DONE' }"
+    """05/12d: PowerShell nạp lớp CbAudio (Core Audio) → tắt / bật nút mute của MỌI thiết bị phát đang hoạt động (EnumAudioEndpoints eRender=0, ACTIVE=1). In HM_DONE n=… / HM_ALREADY / HM_UNMUTED."""
+    act = "[CbAudio]::SetAll($false)" if unmute else "[CbAudio]::SetAll($true)"
     return ("$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; try { Add-Type -TypeDefinition '" + _HM_CS + "'; " + act
             + " } catch { 'HM_ERR ' + $_.Exception.Message }")
 def _hm_run(unmute=False):

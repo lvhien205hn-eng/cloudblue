@@ -144,7 +144,7 @@ ck("ghi logs/routes.json (ghi file tạm rồi đổi tên)", B["routes_write"](
 ck("không ghi được → trả False, không ném lỗi (vòng báo web chạy tiếp)", B["routes_write"](path=os.path.join(td, "khong-co", "x", "r.json")) is False)
 ck("mã nguồn bluestream: ghi sổ mỗi vòng báo web (60 giây) · phiên khách mở máy ghi đường · WSLink nhớ via_relay · dòng khởi động 03/12m",
    "        routes_write()                                    # 03/12m" in BSS and '_rt = route_note("v", self.link)' in BSS and "lk.via_relay = via_relay" in BSS
-   and 'log("bản 03/12m: sổ đường nối' in BSS and 'BS_SUB = "05/12c"' in BSS)
+   and 'log("bản 03/12m: sổ đường nối' in BSS and 'BS_SUB = "05/12d"' in BSS)
 ck("  … dòng nhật ký phiên giữ nguyên dạng cũ (session_mix vẫn đọc được), chỉ thêm đuôi '· đường …'",
    re.search(r'log\(f"▶ \{self\.name\} ← \{self\.me\[\'uid\'\]\[:8\]\} \(\{self\.link\.kind\}, \{self\.hello\.get\(\'client\', \'\?\'\)\}\)" \+ \(f" · đường \{_rt\}" if _rt else ""\)\)', BSS) is not None)
 ck("mã nguồn pcrelay: máy PC nối vào → ghi src.route (trạm bản cũ không có link_route thì để rỗng, không lỗi) · người xem máy PC ghi sổ · bản 03/12m",
@@ -229,7 +229,7 @@ src = {"cloudphoned.py": CPD, "windows/bluestream.py": BSS, "windows/vnrelay.py"
 marks = {gp: mark for gp, local, mark, svc in sua.FILES}
 ck("sua-tat-ca 03/12m: 5 file đổi mang dấu bản mới và dấu có thật trong file; dòng khởi động chờ sau khi bật lại có trong bluestream / cloudphoned",
    sua.VER >= "03/12m" and all(marks[k] in v for k, v in src.items()) and all("03/12m" in marks[k] for k in src if k not in ("windows/pcrelay.py", "windows/bluestream.py", "windows/phonectl.py")) and marks["windows/phonectl.py"] >= 'PCTL_SUB = "03/12m"' and 'log("' + sua.MARK_RUN["bluestream"] in BSS
-   and sua.MARK_RUN["cloudphoned"] in CPD and sua.MARK_RUN["bluestream"] == "bản 05/12c: truyền âm thanh", marks)
+   and sua.MARK_RUN["cloudphoned"] in CPD and sua.MARK_RUN["bluestream"] == "bản 05/12d: im loa máy chính", marks)
 ck("6 file đổi trong bản này cùng số đời 2026120313 (máy chủ nhận; bản cũ tải đè lên bị từ chối)",
    min(sua.gen_of(x.encode("utf-8")) for x in (CPD, BSS, VNR, PCR, PCS, SUA)) >= 2026120313)
 ck("các lớp bảo vệ phải có (guard MUST) còn đủ trong 5 file máy chủ vừa sửa",

@@ -1874,7 +1874,7 @@ function waitNote(now) {                   // chờ quá 5 giây → ghi rõ đa
 /* ---------- gửi ---------- */
 /* ---------- 18/11b · 🔗 đồng bộ (phía 1 Ô trong lưới "Nhiều máy"): thao tác của khách ở ô này → báo trang cha · thao tác từ ô khác → làm theo ----------
    Chỉ chạy khi trang mở trong khung với ?tile=1. Chỉ nhận tin của ĐÚNG trang cha, cùng nguồn gốc (trang khác không nhúng / không điều khiển được). */
-const SY_CMDS = ["back", "home", "recents", "volup", "voldown", "power", "notif"];
+const SY_CMDS = ["back", "home", "recents", "power", "notif"];
 const SY = { on: false, inj: false, down: new Map(), mdown: new Map(), actT: 0, last: "" };
 function tilePost(o) { if (!TILE) return; try { parent.postMessage(Object.assign({ cb: "tile", id: P.id }, o), location.origin); } catch {} }
 function syOut(e) { if (TILE && SY.on && !SY.inj) tilePost({ k: "ev", e }); }
@@ -1930,6 +1930,7 @@ if (TILE) {
     else if (d.k === "quality" && !PREVIEW) { setQ(String(d.q || "auto"), true); }
     else if (d.k === "stats" && !PREVIEW) { $("stats").hidden = !$("stats").hidden; tick(); }
     else if (d.k === "rotate" && !PREVIEW) { rotDo(); }
+    else if (d.k === "vol" && !PREVIEW) { const dv = Math.max(-50, Math.min(50, Math.round(Number(d.d) || 0))); if (dv) audStepVol(dv); }   // 05/12d: To / Nhỏ tiếng = âm lượng phát trên máy khách (không gửi phím vào máy)
     else if (d.k === "win" && !PREVIEW && P.kind !== "pc") { winDo(String(d.what || "mini")); }
     else if (d.k === "apkurl" && !PREVIEW && P.kind !== "pc" && d.url) {
       api(P.id + "/apk-url", { json: { url: String(d.url) } }).then(r => { if (r && r.job_id) watchJob(r.job_id, "Cài APK"); }).catch(() => {});
@@ -2114,6 +2115,14 @@ function audSetVol(v) {
   lsSet("cb_aud_vol", String(AUD.vol));
   if (AUD.gain) AUD.gain.gain.value = AUD.on ? AUD.vol / 100 : 0;
   audSyncUi();
+}
+function audStepVol(delta) {
+  if (!HAS_AUD || AUD.off || !AUD.on) {
+    toast(L("Máy chính luôn im — tiếng chỉ phát trên máy của bạn", "Host speaker is always muted — sound plays only on your device"));
+    return;
+  }
+  audSetVol(AUD.vol + delta);
+  toast("🔊 " + AUD.vol + "%");
 }
 function audToggle() {
   if (AUD.off) { toast(AUD.off); return; }
@@ -2783,7 +2792,9 @@ document.addEventListener("click", e => {
   if (b.closest(".bar")) b.blur();                                     // không giữ tiêu điểm trên nút (Enter/Space gõ vào máy, không bấm lại nút)
   if (b.closest("#menu") && a !== "close") $("menu").hidden = true;
   switch (a) {
-    case "back": case "home": case "recents": case "volup": case "voldown": case "power": case "notif": return cmd(a);
+    case "back": case "home": case "recents": case "power": case "notif": return cmd(a);
+    case "volup": return audStepVol(10);
+    case "voldown": return audStepVol(-10);
     case "rotate": return rotDo();                       // 23/11d: xoay qua máy chủ (máy bỏ qua khoá xoay của Android → cửa sổ phủ ép màn ngang)
     case "kb": return document.activeElement === kb ? kbHide() : kbShow();
     case "aud": return audToggle();
@@ -3640,8 +3651,8 @@ function muMore() {
     box.appendChild(seg);
     mkSec(L("Nút của máy", "Device controls"));
     const g1 = mkGrid();
-    addIt(g1, "voldown", L("Nhỏ tiếng", "Vol −"), () => muCmd("voldown"));
-    addIt(g1, "volup", L("To tiếng", "Vol +"), () => muCmd("volup"));
+    addIt(g1, "voldown", L("Nhỏ tiếng", "Vol −"), () => muSendTargets({ k: "vol", d: -10 }));     // 05/12d: chỉnh tiếng phát ở máy khách trong từng ô
+    addIt(g1, "volup", L("To tiếng", "Vol +"), () => muSendTargets({ k: "vol", d: 10 }));
     if (!isPc) addIt(g1, "rotate", L("Xoay màn", "Rotate"), () => muSendTargets({ k: "rotate" }));
     addIt(g1, "notif", L("Thông báo", "Notifications"), () => muCmd("notif"));
     addIt(g1, "power", L("Nút nguồn", "Power"), () => muCmd("power"));

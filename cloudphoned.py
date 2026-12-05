@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120508 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120509 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -2897,7 +2897,28 @@ def real_tick():
         try: real_auto_tick(seen, devs)
         except Exception as e: print("   máy thật: lỗi tự động:", e)
 
+def real_mute_boot():
+    """05/12d: lượt im máy thật đầu tiên ngay khi cloudphoned khởi động cho mọi máy trong kho đang cắm (trừ máy đang có việc)."""
+    if not (REAL_ON and REAL_MUTE and realphone is not None):
+        return
+    try:
+        seen = real_list(fresh=True)
+        devs = real_devs()
+        for d in devs.values():
+            sr = d.get("serial")
+            if not sr or seen.get(sr, {}).get("state") != "device":
+                continue
+            if _rl["busy"].get(sr) or _rl.get("rooting") == sr or _real_ext_busy(sr):
+                continue
+            if time.time() - _rl["mute_t"].get(sr, 0) >= REAL_MUTE_EVERY:
+                _rl["mute_t"][sr] = time.time()
+                real_job(sr, "mute", lambda sr=sr: real_devobj(sr).mute())
+    except Exception as e:
+        print("   máy thật: lỗi im máy lúc khởi động:", e)
+
 def _real_loop():
+    if not _ng["park"]:
+        real_mute_boot()                                # 05/12d: lượt im đầu ngay khi khởi động cho mọi máy
     while True:
         if _ng["park"]: time.sleep(30); continue        # 30/11e
         try: real_tick()
@@ -3035,9 +3056,9 @@ REAL_AUTO_READY = REAL_AUTO and _f("REAL_AUTO_READY", 0) > 0     # 05/12: máy m
 # khách tắt Gỡ lỗi USB → tự bật lại · chặn khôi phục cài đặt gốc. REAL_GUARD=0 tắt. Máy ở trạng thái 🚫 Tắt → gỡ cbguard (admin tắt hẳn được).
 REAL_GUARD = REAL_AUTO and _f("REAL_GUARD", 1) > 0
 REAL_PERF_PCT = int(max(50, min(100, _f("REAL_PERF_PCT", 85))))
-# 05/12c · H1: máy thật im tuyệt đối (tắt loa + tắt rung, định kỳ ≤ 5 phút / lần cho máy đã giao; REAL_MUTE=0 để tắt)
+# 05/12d · 05/12c: máy thật im tuyệt đối (tắt loa + tắt rung + chặn PLAY_AUDIO đồng hồ, định kỳ 180 giây cho MỌI máy trong kho đang cắm; REAL_MUTE=0 để tắt)
 REAL_MUTE = REAL_ON and _f("REAL_MUTE", 1) > 0
-REAL_MUTE_EVERY = 240                                            # 4 phút / lần (≤ 5 phút)
+REAL_MUTE_EVERY = 180                                            # 3 phút / lần (05/12d: giảm từ 240 xuống 180 giây)
 if realphone is not None:
     realphone.GUARD_ON = REAL_GUARD; realphone.PERF_PCT = REAL_PERF_PCT; realphone.MUTE_ON = REAL_MUTE
 AUTO_ROOT = REAL_AUTO and _f("AUTO_ROOT", 1) > 0
@@ -3466,16 +3487,20 @@ def real_auto_tick(seen, devs):
                 elif dec == "wait":
                     continue
         if st in ("new", "ready") and not d.get("phone_id") and not b.get("baseline"):
-            if time.time() - _rl["prep_try"].get(sr, 0) < 1800: continue
-            _rl["prep_try"][sr] = time.time()
-            real_job(sr, "prep", lambda d=d, sr=sr: real_do_prep(d, sr)); continue
+            if time.time() - _rl["prep_try"].get(sr, 0) >= 1800:
+                _rl["prep_try"][sr] = time.time()
+                real_job(sr, "prep", lambda d=d, sr=sr: real_do_prep(d, sr)); continue
         # 05/12 15:01: cbguard — 10 phút kiểm 1 lần (đúng bản + đang chạy thì chỉ 1 lệnh đọc), kể cả máy đang thuê: không làm gián đoạn khách
         if REAL_GUARD and b.get("baseline") and st in ("new", "ready", "rented", "maint") and time.time() - _rl["guard_t"].get(sr, 0) >= 600:
             _rl["guard_t"][sr] = time.time(); _rl["guard_off"].discard(sr)
             real_job(sr, "guard", lambda sr=sr: real_devobj(sr).install_guard()); continue
-        # 05/12c · H1: máy thật im tuyệt đối (loa + rung + VIBRATE ignore cho app mới cài) — định kỳ ≤ 5 phút / lần.
-        # CHỈ áp cho máy đã giao (rented); KHÔNG đụng máy chưa giao (new / ready), đang root, đang dọn (maint / busy).
-        if REAL_MUTE and st == "rented" and d.get("phone_id") and _rl.get("rooting") != sr and time.time() - _rl["mute_t"].get(sr, 0) >= REAL_MUTE_EVERY:
+        if REAL_AUTO and st == "off" and not d.get("phone_id") and sr not in _rl["guard_off"]:
+            _rl["guard_off"].add(sr); _rl["guard_t"].pop(sr, None)
+            real_job(sr, "guard_off", lambda sr=sr: real_devobj(sr).remove_guard()); continue
+        # 05/12d: máy thật im tuyệt đối (loa + rung + PLAY_AUDIO đồng hồ) cho MỌI máy trong kho đang cắm
+        # (new / ready / rented / maint / off), mỗi REAL_MUTE_EVERY (180 giây). CHỈ bỏ qua máy đang có việc (_rl["busy"] / _rl["rooting"] / _real_ext_busy).
+        # Nghiệm thu: đặt TRƯỚC khối root toàn máy — khối đó `continue` mỗi vòng 30 giây với máy thuê có cờ nên khối im loa đặt sau sẽ không bao giờ tới.
+        if REAL_MUTE and _rl.get("rooting") != sr and time.time() - _rl["mute_t"].get(sr, 0) >= REAL_MUTE_EVERY:
             _rl["mute_t"][sr] = time.time()
             real_job(sr, "mute", lambda sr=sr: real_devobj(sr).mute()); continue
         # 05/12 · F: root toàn máy — máy đang thuê có cờ → thêm policy ALLOW cho app mới cài mỗi vòng (~30 giây) — Magisk 31.1 từ chối im lặng uid chưa có policy, không hỏi app
@@ -3495,9 +3520,6 @@ def real_auto_tick(seen, devs):
                     real_job(sr, "rootall", _sync_ra); continue
             except Exception as e:
                 print(f"   máy thật: lỗi kiểm cờ root toàn máy {sr}: {e}")
-        if REAL_AUTO and st == "off" and not d.get("phone_id") and sr not in _rl["guard_off"]:
-            _rl["guard_off"].add(sr); _rl["guard_t"].pop(sr, None)
-            real_job(sr, "guard_off", lambda sr=sr: real_devobj(sr).remove_guard()); continue
         if st in ("new", "ready", "maint", "off") and not d.get("phone_id") and sr not in _rl["slept"]:
             _rl["slept"].add(sr)
             real_job(sr, "sleep", lambda sr=sr: real_devobj(sr).sleep())

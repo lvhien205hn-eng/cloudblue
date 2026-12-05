@@ -89,6 +89,8 @@ jobs:
         run: python3 .github/win-check/test_0512b.py
       - name: 05/12c — khoá âm thanh — ScrcpyAudio 0x1D / 0x89 / 0x8A, tắt tiếng + rung máy thật (mute_cmds / parse_mute_status), MUST / guard
         run: python3 .github/win-check/test_0512c.py
+      - name: 05/12d — im loa máy chính — audio_streams_parse / silence_plan / pgrep [.] / chặn phím âm lượng / EnumAudioEndpoints
+        run: python3 .github/win-check/test_0512d.py
 
   emu:
     needs: sim

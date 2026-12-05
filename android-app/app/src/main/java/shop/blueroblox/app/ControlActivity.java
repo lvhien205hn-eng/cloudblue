@@ -1392,6 +1392,13 @@ public class ControlActivity extends Activity {
     }
 
     // ---------------- Công cụ ----------------
+    private void adjustClientVolume(int dir) {
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI);
+        } catch (Throwable ignored) {}
+    }
+
     private void tools() {
         Ui.Wrap g = new Ui.Wrap(this, 6);
         final Dialog[] d = new Dialog[1];
@@ -1408,8 +1415,8 @@ public class ControlActivity extends Activity {
                 {"🖥", Ui.L("Màn hình nền", "Desktop"), (Runnable) () -> cmd("desktop")},
                 {"↵", "Enter", (Runnable) () -> cmd("enter")},
                 {"🔇", Ui.L("Tắt tiếng", "Mute"), (Runnable) () -> cmd("mute")},
-                {"🔊", Ui.L("Tăng âm", "Vol +"), (Runnable) () -> cmd("volup")},
-                {"🔉", Ui.L("Giảm âm", "Vol −"), (Runnable) () -> cmd("voldown")},
+                {"🔊", Ui.L("Tăng âm", "Vol +"), (Runnable) () -> adjustClientVolume(AudioManager.ADJUST_RAISE)},
+                {"🔉", Ui.L("Giảm âm", "Vol −"), (Runnable) () -> adjustClientVolume(AudioManager.ADJUST_LOWER)},
                 {"⌨️", Ui.L("Bàn phím", "Keyboard"), (Runnable) () -> kbShow(!(kbOpen && imeUp))},
                 {"🔘", Ui.L("Nút ⌨️ nổi", "Floating ⌨️"), (Runnable) this::toggleKbFab},
                 {"📋", Ui.L("Dán chữ vào máy", "Paste into PC"), (Runnable) this::pasteFromPhone},
@@ -1422,8 +1429,8 @@ public class ControlActivity extends Activity {
                 {"↻", Ui.L("Tải lại hình", "Reload"), (Runnable) this::connect},
         } : new Object[][]{
                 {"⚡", Ui.L("Tự động click", "Auto click"), (Runnable) () -> { if (macro != null) macro.openSheet(); }},
-                {"🔊", Ui.L("Tăng âm", "Vol +"), (Runnable) () -> cmd("volup")},
-                {"🔉", Ui.L("Giảm âm", "Vol −"), (Runnable) () -> cmd("voldown")},
+                {"🔊", Ui.L("Tăng âm", "Vol +"), (Runnable) () -> adjustClientVolume(AudioManager.ADJUST_RAISE)},
+                {"🔉", Ui.L("Giảm âm", "Vol −"), (Runnable) () -> adjustClientVolume(AudioManager.ADJUST_LOWER)},
                 {"⏻", Ui.L("Tắt/mở màn", "Power"), (Runnable) () -> cmd("power")},
                 {"🔄", Ui.L("Xoay màn", "Rotate"), (Runnable) this::rotateMenu},
                 {"⇅", Ui.L("Dải vuốt: " + (swrOn ? "BẬT" : "TẮT"), "Swipe bar: " + (swrOn ? "ON" : "OFF")), (Runnable) this::toggleSwr},

@@ -1,0 +1,21 @@
+- STREAM_MUSIC:
+   Muted: false
+   Min: 0
+   Max: 15
+   streamVolume:15
+   Current: 2 (speaker): 0, 8000 (remote_submix): 15, 40000000 (default): 5
+   Devices: remote_submix(8000)
+- STREAM_ALARM:
+   Muted: false
+   Min: 1
+   Max: 7
+   streamVolume:1
+   Current: 2 (speaker): 1, 40000000 (default): 6
+   Devices: speaker(2)
+- STREAM_NOTIFICATION:
+   Muted: true
+   Min: 0
+   Max: 7
+   streamVolume:0
+   Current: 2 (speaker): 0, 40000000 (default): 5
+   Devices: speaker(2)

@@ -159,11 +159,11 @@ cmds31 = rp.mute_cmds(31)
 cmds26 = rp.mute_cmds(26)
 cmds_nomus = rp.mute_cmds(31, mute_music=False)
 all31 = "\n".join(cmds31)
-ck("mute_cmds(31): đủ settings rung/âm + streams 1/2/4/5/8 + stream 3 có điều kiện scrcpy + appops VIBRATE ignore",
+ck("mute_cmds(31): đủ settings rung/âm + streams 1/2/5/8 (=0) & 0/4/10 (=1) + stream 3 có điều kiện scrcpy + appops VIBRATE ignore",
    len(cmds31) == 4 and all(k in all31 for k in (
        "haptic_feedback_enabled", "vibrate_when_ringing", "vibrate_on", "sound_effects_enabled",
-       "lockscreen_sounds_enabled", "dtmf_tone", "cmd media_session volume", "for s in 1 2 4 5 8",
-       "audio=true", "--stream 3 --set 0", "appops set", "VIBRATE ignore"))
+       "lockscreen_sounds_enabled", "dtmf_tone", "cmd media_session volume", "for s in 1 2 5 8", "for s in 0 4 10",
+       "com[.]genymobile[.]scrcpy[.]Server.*audio=true", "--stream 3 --set 0", "PLAY_AUDIO ignore", "appops set", "VIBRATE ignore"))
    and all(c.startswith("su -c '") for c in cmds31), cmds31)
 ck("mute_cmds(26) Android 8 ưu tiên `media volume` có dự phòng `cmd media_session`",
    "media volume --stream $s --set 0" in cmds26[1] and "cmd media_session volume" in cmds26[1], cmds26[1])
@@ -184,20 +184,20 @@ ck("parse_mute_status: còn rung / loa chuông > 0 / app VIBRATE allow → ok=Fa
    (not st_bad["ok"]) and len(st_bad["issues"]) == 3, st_bad)
 
 ck("parse_mute_status: trống → ok=False", not rp.parse_mute_status("")["ok"])
-ck("cloudphoned.py: công tắc REAL_MUTE (mặc định 1), gọi mute khi giao máy + định kỳ ≤ 5 phút chỉ máy đã giao (rented)",
+ck("cloudphoned.py: công tắc REAL_MUTE (mặc định 1), gọi mute khi giao máy + định kỳ 180s cho mọi máy đang cắm (trừ đang root)",
    'REAL_MUTE = REAL_ON and _f("REAL_MUTE", 1) > 0' in CPD
-   and "REAL_MUTE_EVERY = 240" in CPD
-   and 'st == "rented" and d.get("phone_id")' in CPD
+   and "REAL_MUTE_EVERY = 180" in CPD
+   and 'REAL_MUTE and _rl.get("rooting") != sr' in CPD
    and 'real_devobj(sr).mute()' in CPD)
 
-print("6. phát hành 05/12c + MUST + guard + tài liệu giao thức")
+print("6. phát hành 05/12d (kế thừa 05/12c) + MUST + guard + tài liệu giao thức")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
-ck("bluestream BS_SUB 05/12c · số đời ≥ 2026120508 · dòng log khởi động",
-   'BS_SUB = "05/12c"' in BSS and gen(BSS) >= 2026120508 and 'log("bản 05/12c: truyền âm thanh' in BSS)
-ck("sua-tat-ca VER 05/12c · số đời ≥ 2026120508 · FILES + MARK_RUN + ghi chú đầu file",
-   sua.VER == "05/12c" and gen(SUA) >= 2026120508
-   and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "05/12c"', "bluestream") in sua.FILES
-   and sua.MARK_RUN["bluestream"] == "bản 05/12c: truyền âm thanh"
+ck("bluestream BS_SUB 05/12d · số đời ≥ 2026120509 · dòng log khởi động",
+   'BS_SUB = "05/12d"' in BSS and gen(BSS) >= 2026120509 and 'log("bản 05/12c: truyền âm thanh' in BSS and 'log("bản 05/12d: im loa máy chính' in BSS)
+ck("sua-tat-ca VER 05/12d · số đời ≥ 2026120509 · FILES + MARK_RUN + ghi chú đầu file",
+   sua.VER == "05/12d" and gen(SUA) >= 2026120509
+   and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "05/12d"', "bluestream") in sua.FILES
+   and sua.MARK_RUN["bluestream"] == "bản 05/12d: im loa máy chính"
    and "#        05/12c — Khoá âm thanh" in SUA)
 ck("MUST bluestream có 'class ScrcpyAudio' — sua-tat-ca và .github/guard/check.py GIỐNG HỆT NHAU",
    "class ScrcpyAudio" in sua.MUST["bluestream.py"]
@@ -241,8 +241,8 @@ _sa, _up, _down = _vol_run(True, "volume is 25 in range [0..25]")
 ck("máy thật đã ở mức tối đa (0..25) → không đặt lại lúc bắt, nhưng VẪN hạ về 0 khi dừng",
    not any("--set" in c for c in _up) and any("--set 0" in c for c in _down), (_up, _down))
 _sa, _up, _down = _vol_run(False, "volume is 5 in range [0..15]")
-ck("cloud phone (MuMu): mức mặc định 5/15 → nâng lên 15 lúc bắt · KHÔNG hạ khi dừng (loa Windows máy chủ đã tắt, mức loa máy không đổi)",
-   any("--set 15" in c for c in _up) and not _down, (_up, _down))
+ck("cloud phone (MuMu, 05/12d): mức mặc định 5/15 → nâng lên 15 lúc bắt · cũng hạ về 0 khi dừng",
+   any("--set 15" in c for c in _up) and any("--set 0" in c for c in _down), (_up, _down))
 _sa, _up, _down = _vol_run(False, "lỗi lạ")
 ck("máy không báo mức → dùng mức dự phòng AUDIO_VOL_TOP = 15", bs.AUDIO_VOL_TOP == 15 and any("--set 15" in c for c in _up), _up)
 _sa = bs.ScrcpyAudio("emulator-5554", None, None, real=True, boost=False)
