@@ -335,6 +335,7 @@ def key_every(kbps):
 AUDIO_ON = str(C.get("STREAM_AUDIO", "1")).strip().lower() not in ("0", "off", "false", "no")
 AUDIO_BITRATE = max(16000, min(256000, _int_conf("STREAM_AUDIO_BITRATE", 64000)))
 AUDIO_QMAX = 25                           # ≤ 25 gói ≈ 0,5 giây — đầy thì bỏ gói CŨ nhất (không làm chậm hình)
+AUDIO_VOL_TOP = 15                        # mức tối đa STREAM_MUSIC dự phòng (máy không báo "in range [0..N]")
 AUDIO_RETRY_MAX = 3                       # tối đa 3 lần thử lại / 10 phút rồi báo off (không làm hỏng luồng hình)
 AUDIO_RETRY_WIN = 600.0
 AUDIO_CODEC_OPUS = 0x6F707573             # "opus" (scrcpy-server 2.4)
@@ -2204,10 +2205,10 @@ class ScrcpyAudio:
     """05/12c · H: bắt tiếng Opus từ Android ≥ 11 bằng tiến trình scrcpy-server 2.4 riêng (video=false audio=true control=false).
        Luồng scrcpy: 1 byte giả (0x00) → codec id u32 (0x6f707573 = opus · 0 = tắt tiếng · 1 = lỗi) → mỗi gói 12 byte đầu
        (pts_flags u64: bit63 = gói cấu hình OpusHead, size u32) + dữ liệu. Gói cấu hình → on_info · gói thường → on_pkt.
-       Máy thật (H1 lựa chọn b): sau khi REMOTE_SUBMIX nối xong mới nâng STREAM_MUSIC từ 0 lên mức nghe được (loa máy đã tự im),
+       Sau khi REMOTE_SUBMIX nối xong: nâng mức đường bắt tiếng lên tối đa (loa máy đã tự im · máy thật bị tắt tiếng thì bắt được câm) — máy thật,
        lúc dừng thì đặt STREAM_MUSIC về 0 TRƯỚC khi tắt scrcpy để tuyệt đối không lọt tiếng ra loa."""
 
-    def __init__(self, serial, on_info, on_pkt, on_end=None, bitrate=AUDIO_BITRATE, real=False):
+    def __init__(self, serial, on_info, on_pkt, on_end=None, bitrate=AUDIO_BITRATE, real=False, boost=True):
         self.serial = serial
         self.on_info = on_info
         self.on_pkt = on_pkt
@@ -2217,6 +2218,7 @@ class ScrcpyAudio:
         self.proc = None; self.sock = None; self.fport = None; self.stopped = False
         self.lock = threading.Lock(); self.scid = 0; self.pk_in = 0; self.head = None
         self.off_reason = ""; self.started = 0.0; self._vol_raised = False; self._swept = False
+        self.boost = bool(boost); self.vol_set = 0                 # boost: nâng mức đường bắt tiếng lúc REMOTE_SUBMIX mở (đo CI: mặc định chỉ ≈ −33 dB)
 
     def start(self):
         self.started = time.time()
@@ -2257,16 +2259,25 @@ class ScrcpyAudio:
         return self.attach(sock)
 
     def _real_music_vol(self, up):
-        """05/12c · H1(b): máy thật giữ STREAM_MUSIC = 0 khi không ai nghe; lúc REMOTE_SUBMIX đang mở (loa máy đã tự im) nâng lên mức nghe được,
-           lúc dừng đặt lại 0 TRƯỚC khi tắt scrcpy."""
-        if not self.real or SELFTEST: return
+        """05/12c · đo thật trên máy ảo CI (audio-check, Android 12 + 15):
+           · STREAM_MUSIC = 0 → tiếng bắt qua REMOTE_SUBMIX câm hẳn (RMS 0) → phải nâng mức lúc bắt tiếng.
+           · Android giữ âm lượng RIÊNG cho từng đường ra: lúc REMOTE_SUBMIX mở, đổi âm lượng chỉ đổi mức của đường bắt tiếng
+             (mức loa máy giữ nguyên; loa đã tự im vì scrcpy `audio_source=output` chuyển hết tiếng sang REMOTE_SUBMIX).
+           · Mức mặc định của đường bắt tiếng (5/15) chỉ ≈ −33 dB → khách nghe rất nhỏ.
+           → Lúc bắt tiếng: nâng đường bắt tiếng lên TỐI ĐA (tiếng gốc của game; khách tự chỉnh to / nhỏ ở máy khách).
+           → Máy thật: lúc dừng đặt lại 0 TRƯỚC khi tắt scrcpy (tắt tiếng luồng nhạc). Cloud phone MuMu: loa Windows máy chủ đã tắt → không cần hạ."""
+        if SELFTEST or not self.boost: return
         try:
             if up:
                 _, out, _ = adb(self.serial, "shell", "cmd media_session volume --stream 3 --get 2>/dev/null || media volume --stream 3 --get 2>/dev/null", timeout=5)
                 m = re.search(r"volume\s+is\s+(\d+)", out or "", re.IGNORECASE)
-                if not m or int(m.group(1)) == 0:
-                    adb(self.serial, "shell", "cmd media_session volume --stream 3 --set 10 2>/dev/null || media volume --stream 3 --set 10 2>/dev/null || true", timeout=5)
-                    self._vol_raised = True
+                mx = re.search(r"range\s*\[\s*\d+\s*\.\.\s*(\d+)\s*\]", out or "", re.IGNORECASE)
+                top = int(mx.group(1)) if mx else AUDIO_VOL_TOP
+                if not 1 <= top <= 100: top = AUDIO_VOL_TOP
+                self._vol_raised = self.real                         # máy thật: luôn hạ về 0 khi dừng (kể cả khi mức đã tối đa sẵn)
+                if not m or int(m.group(1)) < top:
+                    adb(self.serial, "shell", f"cmd media_session volume --stream 3 --set {top} 2>/dev/null || media volume --stream 3 --set {top} 2>/dev/null || true", timeout=5)
+                    self.vol_set = top
             elif self._vol_raised:
                 self._vol_raised = False
                 adb(self.serial, "shell", "cmd media_session volume --stream 3 --set 0 2>/dev/null || media volume --stream 3 --set 0 2>/dev/null || true", timeout=5)
@@ -2300,7 +2311,7 @@ class ScrcpyAudio:
             except Exception: pass
             self._kill(); raise
         with self.lock: self.sock = sock
-        if self.real and self.proc is not None:
+        if self.boost and self.proc is not None:
             self._real_music_vol(True)
         if start_thread:
             threading.Thread(target=self._reader, args=(sock,), daemon=True).start()

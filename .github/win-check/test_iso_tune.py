@@ -543,10 +543,10 @@ G7 = {"re": re, "time": _tm, "datetime": _dt, "urllib": __import__("urllib.reque
       "age_s": lambda row: row.get("_age", 0), "maint_state": lambda: {"on": False, "off_at": None},
       # 05/12: cloudphoned máy thật thêm cờ bận (tự root / cpapi khởi động lại) — real_tick / real_create đọc 2 thứ này
       "_rl": {"busy": {}, "lock": __import__("threading").Lock(), "slept": set(), "prep_try": {}, "add_try": {}, "rooting": None, "root_try": {},
-              "root_chk": {}, "root_warned": set(), "guard_t": {}, "guard_off": set(), "rootall_t": {}},
+              "root_chk": {}, "root_warned": set(), "guard_t": {}, "guard_off": set(), "rootall_t": {}, "mute_t": {}},
       "_real_ext_busy": lambda sr: "",
       # 05/12: tự chuẩn bị / tự root / cbguard máy thật (bản sau) — TẮT trong bài này (có bài riêng test_autoroot.py / tests_realphone.py)
-      "REAL_AUTO": False, "REAL_AUTO_ADD": False, "REAL_AUTO_READY": False, "AUTO_ROOT": False, "REAL_GUARD": False,
+      "REAL_AUTO": False, "REAL_AUTO_ADD": False, "REAL_AUTO_READY": False, "AUTO_ROOT": False, "REAL_GUARD": False, "REAL_MUTE": False, "REAL_MUTE_EVERY": 240,
       "json": __import__("json"), "os": os, "sys": sys, "threading": __import__("threading")}
 import urllib.error as _ue; G7["urllib"] = __import__("urllib"); G7["urllib"].error = _ue
 for node in mod.body:

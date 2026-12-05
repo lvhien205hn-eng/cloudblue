@@ -218,5 +218,36 @@ _i = BSS.index("    def _on_audio_info(self, gen, info):"); _body = BSS[_i:BSS.i
 ck("AUDIO_INFO không bị bỏ khi hình vừa bật lại bộ nén (không so self.gen — luồng tiếng độc lập với gen của hình)",
    "gen != self.gen" not in _body and "if self.closed: return" in _body, _body)
 
+
+print("9. mức tiếng lúc bắt (đo CI audio-check: music 0 → câm · âm lượng riêng từng đường ra · mặc định ≈ −33 dB)")
+def _vol_run(real, get_out):
+    calls = []
+    def fake_adb(serial, *a, **k):
+        calls.append(" ".join(str(x) for x in a))
+        return (0, get_out if "--get" in calls[-1] else "", "")
+    old_adb, old_st = bs.adb, bs.SELFTEST
+    bs.adb, bs.SELFTEST = fake_adb, False
+    try:
+        sa = bs.ScrcpyAudio("emulator-5554", None, None, real=real)
+        sa._real_music_vol(True); up = list(calls); calls.clear()
+        sa._real_music_vol(False); down = list(calls)
+        return sa, up, down
+    finally:
+        bs.adb, bs.SELFTEST = old_adb, old_st
+_sa, _up, _down = _vol_run(True, "volume is 0 in range [0..15]")
+ck("máy thật: lúc bắt tiếng nâng đường bắt tiếng lên TỐI ĐA theo máy báo (0..15 → 15) · lúc dừng hạ về 0",
+   any("--set 15" in c for c in _up) and any("--set 0" in c for c in _down) and _sa.vol_set == 15, (_up, _down))
+_sa, _up, _down = _vol_run(True, "volume is 25 in range [0..25]")
+ck("máy thật đã ở mức tối đa (0..25) → không đặt lại lúc bắt, nhưng VẪN hạ về 0 khi dừng",
+   not any("--set" in c for c in _up) and any("--set 0" in c for c in _down), (_up, _down))
+_sa, _up, _down = _vol_run(False, "volume is 5 in range [0..15]")
+ck("cloud phone (MuMu): mức mặc định 5/15 → nâng lên 15 lúc bắt · KHÔNG hạ khi dừng (loa Windows máy chủ đã tắt, mức loa máy không đổi)",
+   any("--set 15" in c for c in _up) and not _down, (_up, _down))
+_sa, _up, _down = _vol_run(False, "lỗi lạ")
+ck("máy không báo mức → dùng mức dự phòng AUDIO_VOL_TOP = 15", bs.AUDIO_VOL_TOP == 15 and any("--set 15" in c for c in _up), _up)
+_sa = bs.ScrcpyAudio("emulator-5554", None, None, real=True, boost=False)
+ck("boost=False (bài đo CI) → không đụng âm lượng", _sa.boost is False and "if SELFTEST or not self.boost: return" in BSS)
+ck("attach: nâng mức cho MỌI máy bắt được tiếng (không chỉ máy thật)", "if self.boost and self.proc is not None:\n            self._real_music_vol(True)" in BSS.replace("\r\n", "\n"))
+
 print(f"\n{OK}/{OK + FAIL} đạt")
 sys.exit(1 if FAIL else 0)

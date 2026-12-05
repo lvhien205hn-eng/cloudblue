@@ -116,14 +116,14 @@ def dumpsys_route(serial):
     return (out or "")[-3000:]
 
 
-def measure_capture(serial, vol_music, secs=5.0, real=False):
+def measure_capture(serial, vol_music, secs=5.0, real=False, boost=False):
     """Đặt STREAM_MUSIC = vol_music, chạy ScrcpyAudio thật, phát tiếng, thu gói Opus + đo năng lượng RMS PCM.
        real=True: đi đúng đường máy thật (ScrcpyAudio tự nâng STREAM_MUSIC khi REMOTE_SUBMIX mở, hạ về 0 khi dừng)."""
     adb_cmd(serial, "shell", f"cmd media_session volume --stream 3 --set {int(vol_music)} 2>/dev/null || media volume --stream 3 --set {int(vol_music)}", timeout=10)
     time.sleep(0.5)
     v_before = vol_get(serial)
     infos, pkts = [], []
-    sa = bs.ScrcpyAudio(serial, lambda i: infos.append(i), lambda pts, d: pkts.append(d), bitrate=64000, real=real)
+    sa = bs.ScrcpyAudio(serial, lambda i: infos.append(i), lambda pts, d: pkts.append(d), bitrate=64000, real=real, boost=boost)
     err = ""; how = ""; v_during = -1; route = ""
     try:
         ok = sa.start()
@@ -143,7 +143,7 @@ def measure_capture(serial, vol_music, secs=5.0, real=False):
     v_after = vol_get(serial)
     samples, rms = decode_rms(pkts)
     return {
-        "vol_music": vol_music, "real": real, "vol_before": v_before, "vol_during": v_during, "vol_after": v_after,
+        "vol_music": vol_music, "real": real, "boost": boost, "vol_set": getattr(sa, "vol_set", 0), "vol_before": v_before, "vol_during": v_during, "vol_after": v_after,
         "packets": len(pkts),
         "bytes": sum(len(x) for x in pkts),
         "has_head": any(isinstance(i, dict) and bool(i.get("head")) for i in infos),
@@ -178,7 +178,9 @@ def main():
     time.sleep(1.0)
     r_zero = measure_capture(serial, 0, secs=5.0)
     time.sleep(1.0)
-    r_real = measure_capture(serial, 0, secs=5.0, real=True)       # đường máy thật H1(b): music 0 → tự nâng khi bắt tiếng → hạ 0 khi dừng
+    r_real = measure_capture(serial, 0, secs=5.0, real=True, boost=True)    # đường máy thật: music 0 → nâng đường bắt tiếng lên tối đa → hạ 0 khi dừng
+    time.sleep(1.0)
+    r_cloud = measure_capture(serial, 10, secs=5.0, real=False, boost=True) # đường cloud phone: loa 10 → nâng ĐƯỜNG BẮT TIẾNG, mức loa phải giữ 10
 
     # 2. Kiểm tra mute_cmds trên máy ảo (chạy trực tiếp bằng root adbd, bỏ vỏ `su -c '...'` nếu máy ảo không có binary su)
     mute_errs = []
@@ -198,18 +200,20 @@ def main():
     say("")
     say("| Kịch bản | Gói Opus | Tổng byte | OpusHead | Mẫu PCM | Năng lượng RMS | Lỗi |")
     say("|---|---:|---:|:---:|---:|---:|---|")
-    for label, r in (("STREAM_MUSIC = 10", r_loud), ("STREAM_MUSIC = 0", r_zero), ("máy thật H1(b): 0 → tự nâng", r_real)):
+    for label, r in (("STREAM_MUSIC = 10", r_loud), ("STREAM_MUSIC = 0", r_zero), ("máy thật: 0 → nâng tối đa", r_real), ("cloud phone: loa 10 → nâng đường bắt tiếng", r_cloud)):
         say(f"| {label} (âm lượng trước/giữa/sau {r['vol_before']}/{r['vol_during']}/{r['vol_after']} · {r['sound']}) | {r['packets']} | {r['bytes']} | {'✓' if r['has_head'] else '✗'} | {r['pcm_samples']} | **{r['rms']}** | {r['err'] or '–'} |")
     say("")
     say(f"- **Kết luận đo H1:** {dep_h1}")
     hb_ok = r_real["rms"] > 50 and r_real["vol_after"] == 0
+    cl_ok = r_cloud["rms"] > r_loud["rms"] * 2 and r_cloud["vol_after"] == 10
+    say(f"- **Đường cloud phone (âm lượng riêng từng đường ra):** {'✓ tiếng to hơn hẳn mức mặc định, mức LOA vẫn 10 sau khi dừng' if cl_ok else '✗ rms=' + str(r_cloud['rms']) + ' · mức loa sau=' + str(r_cloud['vol_after'])}")
     say(f"- **Đường máy thật H1(b):** {'✓ có tiếng khi bắt, âm lượng về 0 sau khi dừng' if hb_ok else '✗ rms=' + str(r_real['rms']) + ' · âm lượng sau=' + str(r_real['vol_after'])}")
     say(f"- **CbTone:** {' | '.join(x.strip() for x in _TONE['out'])[:600] or '–'}")
     say(f"- **Lệnh `mute_cmds({API})`:** {'✓ chạy sạch' if not mute_errs else '✗ ' + '; '.join(mute_errs)}")
     say(f"- **Trạng thái `parse_mute_status`:** ok={mst['ok']} · vib_ignored={mst['vib_ignored']} · vib_allowed={mst['vib_allowed']} · streams={mst['streams']} · issues={mst['issues']}")
     say("")
 
-    res = {"api": API, "android": rel.strip(), "loud": r_loud, "zero": r_zero, "real": r_real, "tone": _TONE["out"], "h1_verdict": dep_h1, "mute_errs": mute_errs, "mute_status": mst}
+    res = {"api": API, "android": rel.strip(), "loud": r_loud, "zero": r_zero, "real": r_real, "cloud": r_cloud, "tone": _TONE["out"], "h1_verdict": dep_h1, "mute_errs": mute_errs, "mute_status": mst}
     with open(os.path.join(ROOT, f"audio-{API}.json"), "w", encoding="utf-8") as fh:
         json.dump(res, fh, ensure_ascii=False, indent=2)
     p = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -217,7 +221,7 @@ def main():
         with open(p, "a", encoding="utf-8") as fh:
             fh.write("\n".join(OUT) + "\n")
 
-    ok_all = (r_loud["packets"] > 0) and (not mute_errs) and mst["ok"]
+    ok_all = (r_loud["packets"] > 0) and (not mute_errs) and mst["ok"] and hb_ok and cl_ok
     return 0 if ok_all else 1
 
 

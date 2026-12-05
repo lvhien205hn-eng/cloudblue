@@ -27,5 +27,6 @@ public class CbTone {
         t.stop();
         t.release();
         System.out.println("cbtone ok");
+        System.exit(0);
     }
 }
