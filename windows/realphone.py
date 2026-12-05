@@ -1,0 +1,1250 @@
+# -*- coding: utf-8 -*-
+"""
+realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
+
+Mọi hàm giao tiếp thiết bị đều nhận callable `sh(cmd, timeout=30) -> (code, out)` (và tuỳ chọn
+`install(apk_path) -> (code, out)`), KHÔNG tự gọi `adb` / `subprocess`.
+
+Ràng buộc an toàn:
+- KHÔNG BAO GIỜ khôi phục cài đặt gốc (mất Gỡ lỗi USB / root, dính FRP).
+- KHÔNG vượt FRP / KG / mật khẩu khoá màn hình của khách.
+- Tắt app bằng `pm disable-user --user 0` (đảo được), không đụng các gói hệ thống trong NEVER_TOUCH.
+"""
+
+import base64
+import re
+import shlex
+import time
+
+# ---------------------------------------------------------------------------
+# Hằng số gói ứng dụng & màn chính
+# ---------------------------------------------------------------------------
+
+LAUNCHER_PKG = "vn.cloudblue.launcher"
+LAUNCHER_HOME = "vn.cloudblue.launcher/.Home"
+
+# Khách chỉ thấy các app này (+ app khách tự cài)
+KEEP_VISIBLE = {
+    "com.android.chrome",
+    "com.android.vending",
+}
+
+# 05/12 (Claude): chỉ ẩn BIỂU TƯỢNG (tắt đúng 1 activity, cần root) — app vẫn chạy ngầm. Magisk: khách mở ra tắt quyền root của shell
+# là máy không tự xoá sạch được nữa. Mở lại khi cần: adb shell su -c 'pm enable com.topjohnwu.magisk/.ui.MainActivity'
+HIDE_ICON = ("com.topjohnwu.magisk/.ui.MainActivity",)
+
+# Gói tuyệt đối không tắt / không gỡ (tên chính xác)
+NEVER_TOUCH = KEEP_VISIBLE | {
+    # Android cốt lõi / SystemUI / Settings / màn chính dự phòng
+    "android",
+    "com.android.systemui",
+    "com.android.settings",
+    "com.sec.android.app.launcher",  # giữ làm dự phòng nếu CloudBlue Home lỗi
+    # GMS / GSF / WebView
+    "com.google.android.gms",
+    "com.google.android.gsf",
+    "com.google.android.gsf.login",
+    "com.google.android.webview",
+    "com.android.webview",
+    "com.google.android.trichromelibrary",
+    # Bàn phím
+    "com.samsung.android.honeyboard",
+    "com.google.android.inputmethod.latin",
+    "com.sec.android.inputmethod",
+    # Điện thoại / Telecom / Shell
+    "com.android.phone",
+    "com.android.server.telecom",
+    "com.android.telecom",
+    "com.android.shell",
+    # Root / CloudBlue / Quyền / Trình cài đặt gói
+    "com.topjohnwu.magisk",
+    "vn.cloudblue.launcher",
+    "vn.cloudblue.realguard",
+    "com.android.permissioncontroller",
+    "com.google.android.permissioncontroller",
+    "com.google.android.packageinstaller",
+    "com.android.packageinstaller",
+}
+
+# Tiền tố gói tuyệt đối không đụng
+NEVER_TOUCH_PREFIXES = (
+    "com.google.android.trichromelibrary",
+    "com.android.providers.",
+    "com.samsung.android.providers.",
+)
+
+# Từ khoá trong tên gói tuyệt đối không đụng (radio / mạng / kết nối)
+NEVER_TOUCH_KEYWORDS = (
+    "ims",
+    "telephony",
+    "wifi",
+    "bluetooth",
+    "nfc",
+)
+
+# Gói rác Samsung + 2 gói cập nhật OTA (OTA ghi đè recovery đã vá -> mất root)
+SAMSUNG_BLOAT = {
+    # Bixby
+    "com.samsung.android.bixby.agent",
+    "com.samsung.android.bixby.agent.dummy",
+    "com.samsung.android.bixby.service",
+    "com.samsung.android.bixby.wakeup",
+    "com.samsung.android.bixbyvision.framework",
+    "com.samsung.android.visionintelligence",
+    "com.samsung.android.app.routines",
+    "com.samsung.systemui.bixby2",
+    # Galaxy Store
+    "com.sec.android.app.samsungapps",
+    "com.sec.android.app.billing",
+    # Samsung Pay / Pass
+    "com.samsung.android.spay",
+    "com.samsung.android.spayfw",
+    "com.samsung.android.samsungpass",
+    "com.samsung.android.samsungpassautofill",
+    # Facebook cài sẵn
+    "com.facebook.katana",
+    "com.facebook.system",
+    "com.facebook.appmanager",
+    "com.facebook.services",
+    # OneDrive
+    "com.microsoft.skydrive",
+    # Game Launcher / Game Tools / GOS
+    "com.samsung.android.game.gamehome",
+    "com.samsung.android.game.gametools",
+    "com.samsung.android.game.gos",
+    # AR Zone
+    "com.samsung.android.arzone",
+    "com.samsung.android.aremoji",
+    "com.samsung.android.ardrawing",
+    "com.samsung.android.livestickers",
+    # Samsung Health
+    "com.sec.android.app.shealth",
+    # Samsung Members
+    "com.samsung.android.voc",
+    # SmartThings
+    "com.samsung.android.oneconnect",
+    # Samsung Free / Samsung Daily / Bixby Home
+    "com.samsung.android.app.spage",
+    # Samsung Internet
+    "com.sec.android.app.sbrowser",
+    # Cập nhật phần mềm OTA (chặn để tránh mất recovery đã vá Magisk)
+    "com.wssyncmldm",
+    "com.sec.android.soagent",
+}
+
+# Các gói cần `pm clear` khi xoá sạch mềm
+CLEAR_PKGS = (
+    "com.android.chrome",
+    "com.android.vending",
+    "com.google.android.gms",
+    "com.google.android.gsf",
+    "com.sec.android.app.sbrowser",
+)
+
+# Thư mục chuẩn trên /sdcard cần giữ / tạo lại sau khi dọn
+STANDARD_SDCARD_DIRS = (
+    "DCIM",
+    "Download",
+    "Pictures",
+    "Movies",
+    "Music",
+    "Documents",
+    "Alarms",
+    "Notifications",
+    "Ringtones",
+    "Podcasts",
+    "Audiobooks",
+    "Recordings",
+)
+
+# Mục do hệ thống / thư viện ảnh tự tạo trong thư mục chuẩn — không phải file khách (05/12, đo trên S10 thật)
+_MEDIA_JUNK = (".thumbnails", ".nomedia")
+_MEDIA_JUNK_PREFIX = (".pending-", ".trashed-")
+
+_ALLOWED_SDCARD_TOP = set(STANDARD_SDCARD_DIRS) | {"Android", ".", ".."}
+
+# 05/12 · Hằng số bảo mật Magisk (đối chiếu mã nguồn topjohnwu/Magisk v31.0 Config.kt & native/src/core/db.rs;
+# từ v31.1 SuPolicy mặc định là Deny nhưng ghi settings vẫn tương thích Magisk ≤ 31.0 và giữ làm dấu kiểm)
+MAGISK_ROOT_DISABLED = 0       # ROOT_ACCESS_DISABLED
+MAGISK_ROOT_APPS_ONLY = 1      # ROOT_ACCESS_APPS_ONLY
+MAGISK_ROOT_ADB_ONLY = 2       # ROOT_ACCESS_ADB_ONLY — chỉ ADB shell (uid 2000), chặn app xin root
+MAGISK_ROOT_APPS_AND_ADB = 3   # ROOT_ACCESS_APPS_AND_ADB
+MAGISK_SU_PROMPT = 0           # SU_PROMPT
+MAGISK_SU_AUTO_DENY = 1        # SU_AUTO_DENY — tự từ chối, không hiện hộp thoại cho khách bấm
+MAGISK_SU_AUTO_ALLOW = 2       # SU_AUTO_ALLOW
+MAGISK_POLICY_DENY = 1         # SuPolicy::Deny
+MAGISK_POLICY_ALLOW = 2        # SuPolicy::Allow
+ROT_HELPER_PKG = "vn.cloudblue.xoay"
+
+_S10_RE = re.compile(r"^(?:SM-)?G97[0357]", re.IGNORECASE)
+# Các dòng Samsung S7 / S9 / S10 được CloudBlue ROM Tool hỗ trợ tự root
+ROOT_MODELS = ("SM-G930", "SM-G935", "SM-G960", "SM-G965", "SM-G970", "SM-G973", "SM-G975", "SM-G977")
+_PKG_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.]*$")
+_ACCOUNT_LINE_RE = re.compile(r"^Account\s*\{name=.*,\s*type=.*\}$")
+_ACCOUNTS_HDR_RE = re.compile(r"^Accounts:\s*\d*$")
+_WIFI_SEC_RE = re.compile(
+    r"^(?:open|none|wep|owe|wpa\d?|eap|sae|psk|dpp|passpoint|osen|ft|unknown)",
+    re.IGNORECASE,
+)
+
+
+# ---------------------------------------------------------------------------
+# Hàm thuần (KHÔNG gọi sh)
+# ---------------------------------------------------------------------------
+
+def is_never_touch(pkg: str) -> bool:
+    """True nếu gói thuộc danh sách tuyệt đối không tắt / không gỡ."""
+    if not pkg:
+        return True
+    p = pkg.strip()
+    if p in NEVER_TOUCH:
+        return True
+    if p.startswith(NEVER_TOUCH_PREFIXES):
+        return True
+    low = p.lower()
+    return any(kw in low for kw in NEVER_TOUCH_KEYWORDS)
+
+
+def parse_pkgs(out: str) -> list:
+    """Đọc danh sách tên gói từ output `pm list packages` (đã sắp xếp, bỏ trùng)."""
+    pkgs = set()
+    for ln in (out or "").splitlines():
+        s = ln.strip()
+        if s.startswith("package:"):
+            pkg = s.split(":", 1)[1].strip()
+            if pkg:
+                pkgs.add(pkg)
+    return sorted(pkgs)
+
+
+def parse_launcher_pkgs(out: str) -> list:
+    """Đọc các gói có biểu tượng màn chính từ `cmd package query-activities --brief -a MAIN -c LAUNCHER`."""
+    pkgs = set()
+    for ln in (out or "").splitlines():
+        s = ln.strip()
+        if "/" in s and " " not in s and not s.startswith(("Activity", "priority")):
+            pkg = s.split("/", 1)[0].strip()
+            if "." in pkg and _PKG_RE.fullmatch(pkg):
+                pkgs.add(pkg)
+    return sorted(pkgs)
+
+
+def parse_home_activity(out: str) -> str:
+    """Đọc component màn chính từ `cmd package resolve-activity --brief -a MAIN -c HOME`."""
+    for ln in reversed((out or "").splitlines()):
+        s = ln.strip()
+        if "/" in s and " " not in s and not s.startswith(("Activity", "priority", "No")):
+            pkg = s.split("/", 1)[0].strip()
+            if "." in pkg and _PKG_RE.fullmatch(pkg):
+                return s
+    return ""
+
+
+def plan_disable(launcher_pkgs, all_pkgs, already_disabled=()) -> list:
+    """Danh sách gói cần `pm disable-user --user 0`:
+    (launcher_pkgs ∪ (SAMSUNG_BLOAT ∩ all_pkgs)) − NEVER_TOUCH − already_disabled.
+    """
+    candidates = set(launcher_pkgs or ()) | (SAMSUNG_BLOAT & set(all_pkgs or ()))
+    dis = set(already_disabled or ())
+    return sorted(p for p in candidates if not is_never_touch(p) and p not in dis)
+
+
+def plan_uninstall(user_pkgs_now, baseline_user_pkgs, keep=()) -> list:
+    """Danh sách app khách tự cài cần gỡ: `pm list packages -3` hiện tại − ảnh gốc − keep − NEVER_TOUCH."""
+    base = set(baseline_user_pkgs or ())
+    kp = set(keep or ())
+    return sorted(
+        p
+        for p in set(user_pkgs_now or ())
+        if p not in base and p not in kp and not is_never_touch(p)
+    )
+
+
+def parse_accounts(dumpsys_account_out: str) -> int:
+    """Đếm số tài khoản từ `dumpsys account`, chỉ tính các dòng `Account {name=..., type=...}` trong phần `Accounts:`."""
+    count = 0
+    in_accounts = False
+    for raw in (dumpsys_account_out or "").splitlines():
+        s = raw.strip()
+        if not s:
+            in_accounts = False
+            continue
+        if _ACCOUNTS_HDR_RE.match(s):
+            in_accounts = True
+            continue
+        if in_accounts:
+            if _ACCOUNT_LINE_RE.match(s):
+                count += 1
+            else:
+                in_accounts = False
+    return count
+
+
+def parse_lock(out_locksettings_get_disabled: str, out_dumpsys_lock: str) -> str:
+    """Xác định trạng thái khoá màn hình: 'none' | 'swipe' | 'secure' | 'unknown'."""
+    disabled = None
+    for raw in reversed((out_locksettings_get_disabled or "").splitlines()):
+        s = raw.strip().lower()
+        if not s:
+            continue
+        if s == "true":
+            disabled = True
+            break
+        if s == "false":
+            disabled = False
+            break
+
+    dl = out_dumpsys_lock or ""
+    if disabled is None:
+        m_dis = re.search(r"\blockscreen\.disabled\s*[:=]\s*(1|0|true|false)\b", dl, re.IGNORECASE)
+        if m_dis:
+            val = m_dis.group(1).lower()
+            disabled = val in ("1", "true")
+
+    secure = None
+    sec_matches = re.findall(
+        r"\b(?:secure|mIsSecure|isSecure|isKeyguardSecure|isDeviceSecure)\s*[:=]\s*(true|false)\b",
+        dl,
+        re.IGNORECASE,
+    )
+    if sec_matches:
+        lows = [v.lower() for v in sec_matches]
+        secure = True if "true" in lows else False
+
+    if secure is None:
+        m_cred = re.search(
+            r"\bCredentialType\s*[:=]\s*(PIN|PASSWORD|PATTERN|NONE|-1|\d+)\b",
+            dl,
+            re.IGNORECASE,
+        )
+        if m_cred:
+            v = m_cred.group(1).upper()
+            if v in ("NONE", "-1", "0"):
+                secure = False
+            else:
+                secure = True
+
+    if secure is None:
+        m_qual = re.search(r"\bQuality\s*[:=]\s*(?:0x)?([0-9a-fA-F]+)\b", dl)
+        if m_qual:
+            secure = int(m_qual.group(1), 16) > 0
+
+    if secure is True:
+        return "secure"
+    if disabled is True:
+        return "none"
+    if disabled is False and secure is False:
+        return "swipe"
+    return "unknown"
+
+
+def parse_wifi_networks(out: str) -> list:
+    """Đọc danh sách `[(id, ssid)]` từ `cmd wifi list-networks`."""
+    nets = []
+    for raw in (out or "").splitlines():
+        s = raw.strip()
+        if not s:
+            continue
+        low = s.lower()
+        if low.startswith(("network id", "no networks", "error", "exception")):
+            continue
+        m = re.match(r"^(\d+)\s+(.+)$", s)
+        if not m:
+            continue
+        net_id = int(m.group(1))
+        rest = m.group(2).strip()
+        # Định dạng chuẩn AOSP: "%-15d %-32s %s" -> cột SSID và Security type cách nhau >= 2 khoảng trắng
+        parts = re.split(r"\s{2,}", rest)
+        if len(parts) >= 2:
+            ssid = parts[0].strip()
+        else:
+            tokens = rest.rsplit(None, 1)
+            if len(tokens) == 2 and _WIFI_SEC_RE.match(tokens[1]):
+                ssid = tokens[0].strip()
+            else:
+                ssid = rest
+        if len(ssid) >= 2 and ssid[0] == '"' and ssid[-1] == '"':
+            ssid = ssid[1:-1]
+        nets.append((net_id, ssid))
+    return nets
+
+
+def parse_current_wifi_ssid(out: str) -> str:
+    """Đọc SSID Wi-Fi đang kết nối từ `cmd wifi status` (hoặc `dumpsys wifi`)."""
+    text = out or ""
+    m = re.search(r'Wifi is connected to "([^"]+)"', text)
+    if m:
+        return m.group(1)
+    if "Wifi is disabled" in text or "Wifi is not connected" in text:
+        return ""
+    m = re.search(r'\bSSID:\s*"([^"]+)"', text)
+    if m:
+        ssid = m.group(1).strip()
+        return "" if ssid.lower() in ("<unknown ssid>", "none") else ssid
+    m = re.search(r"\bSSID:\s*([^,\r\n]+)", text)
+    if m:
+        ssid = m.group(1).strip().strip('"')
+        return "" if ssid.lower() in ("<unknown ssid>", "none") else ssid
+    return ""
+
+
+def parse_sdcard_ls(top_out: str, sub_out: str = "") -> list:
+    """Tìm file / thư mục khách còn sót trên /sdcard (ngoài `Android` và các thư mục chuẩn rỗng)."""
+    leftovers = []
+    for raw in (top_out or "").splitlines():
+        name = raw.strip()
+        if not name or name in _ALLOWED_SDCARD_TOP:
+            continue
+        if name.startswith("ls:"):
+            continue
+        leftovers.append(name)
+
+    cur_dir = ""
+    for raw in (sub_out or "").splitlines():
+        s = raw.strip()
+        if not s:
+            continue
+        if s.startswith("ls:"):
+            continue
+        if s.endswith(":"):
+            cur_dir = s[:-1].rstrip("/")
+            continue
+        if s in (".", ".."):
+            continue
+        if s in _MEDIA_JUNK or s.startswith(_MEDIA_JUNK_PREFIX):
+            continue
+        leftovers.append(f"{cur_dir}/{s}" if cur_dir else s)
+
+    return leftovers
+
+
+def model_root_via_recovery(model: str) -> bool:
+    """True cho dòng Galaxy S10 (SM-G970*, G973*, G975*, G977*) chỉ có root khi khởi động qua recovery."""
+    return bool(_S10_RE.match((model or "").strip()))
+
+
+def root_supported(model: str) -> bool:
+    """True nếu mẫu máy thuộc dòng Samsung S7 / S9 / S10 được ROM Tool hỗ trợ tự root."""
+    m = (model or "").strip().upper().replace("_", "-")
+    if not m:
+        return False
+    if not m.startswith("SM-"):
+        m = "SM-" + m
+    return any(m.startswith(p) for p in ROOT_MODELS)
+
+
+def parse_users(out: str) -> list:
+    """05/12 · Đọc danh sách user ID từ `pm list users` (UserInfo{id:name:flags})."""
+    ids = []
+    for m in re.finditer(r"UserInfo\{(\d+):", out or ""):
+        u = int(m.group(1))
+        if u not in ids:
+            ids.append(u)
+    return sorted(ids)
+
+
+def parse_magisk_int(out: str):
+    """05/12 · Đọc 1 số nguyên từ kết quả `magisk --sqlite "SELECT value ..."` (dạng `value=2` hoặc `2`)."""
+    for raw in (out or "").splitlines():
+        s = raw.strip()
+        if not s:
+            continue
+        m = re.search(r"(?:^|\|)value=(-?\d+)(?:\||$)", s)
+        if m:
+            return int(m.group(1))
+        if re.fullmatch(r"-?\d+", s):
+            return int(s)
+    return None
+
+
+def parse_magisk_uids(out: str) -> list:
+    """05/12 · Đọc danh sách UID >= 10000 từ `magisk --sqlite "SELECT uid FROM policies WHERE uid >= 10000"`."""
+    uids = []
+    for raw in (out or "").splitlines():
+        s = raw.strip()
+        if not s:
+            continue
+        m = re.search(r"(?:^|\|)uid=(\d+)(?:\||$)", s)
+        if m:
+            u = int(m.group(1))
+        elif re.fullmatch(r"\d+", s):
+            u = int(s)
+        else:
+            continue
+        if u >= 10000 and u not in uids:
+            uids.append(u)
+    return sorted(uids)
+
+
+def parse_wm_size_override(out: str) -> bool:
+    """05/12 · True nếu `wm size` đang có `Override size:`."""
+    return bool(re.search(r"Override\s+size:\s*\d+x\d+", out or "", re.IGNORECASE))
+
+
+def parse_wm_density_override(out: str, default_dpi: int = 0) -> bool:
+    """05/12 · True nếu `wm density` có Override density khác mức mặc định của CloudBlue (default_dpi)."""
+    m = re.search(r"Override\s+density:\s*(\d+)", out or "", re.IGNORECASE)
+    if not m:
+        return False
+    ov = int(m.group(1))
+    return not (default_dpi and ov == int(default_dpi))
+
+
+def _magisk_sql_cmd(sql: str) -> str:
+    """05/12 · Dựng lệnh chạy `magisk --sqlite` qua `su -c`."""
+    escaped = sql.replace("\\", "\\\\").replace('"', '\\"')
+    return f'su -c "magisk --sqlite \\"{escaped}\\""'
+
+
+def _magisk_missing_out(code: int, out: str) -> bool:
+    low = (out or "").lower()
+    return code == 127 or "not found" in low or "inaccessible" in low
+
+
+# ---------------------------------------------------------------------------
+# 05/12 15:01 (Claude) · CHỐNG PHÁ MÁY THUÊ — cbguard: script root chạy nền trên điện thoại (Magisk service.d → tự chạy lại mỗi lần bật máy)
+#   · khách bấm TẮT NGUỒN (menu nguồn, bảng thông báo, Cài đặt, hẹn giờ tắt…) → đổi thành KHỞI ĐỘNG LẠI: Android đặt
+#     sys.shutdown.requested="0<lý do>" ngay đầu quá trình tắt (vài giây trước khi tắt hẳn) → cbguard đặt sys.powerctl=reboot.
+#     Tắt vì quá nóng / hết pin (lý do có "thermal" / "battery") thì KHÔNG đổi (bảo vệ phần cứng). S10: khởi động lại qua recovery (giữ root).
+#   · CPU + GPU tối đa PERF_PCT % (mặc định 85) — ghi lại mỗi 30 giây (Samsung hay tự nâng lại); khách không có root (Magisk chỉ ADB) nên không ép xung được.
+#   · khách tắt Gỡ lỗi USB / Tuỳ chọn nhà phát triển → tự bật lại (máy chủ không mất máy).
+#   · user restriction no_factory_reset: chặn khôi phục cài đặt gốc trong Cài đặt (mất root + Gỡ lỗi USB = máy chết với cửa hàng).
+# Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
+# ---------------------------------------------------------------------------
+GUARD_VER = "05.12e"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_DEV = "/data/adb/service.d/cbguard.sh"
+GUARD_PID = "/data/adb/cbguard.pid"
+GUARD_WPID = "/data/adb/cbguard.wpid"   # tiến trình con canh tắt nguồn (resetprop -w)
+GUARD_ON = True            # cloudphoned đặt theo REAL_GUARD trong cloudphone.conf
+PERF_PCT = 85              # cloudphoned đặt theo REAL_PERF_PCT (50–100; 100 = không giới hạn)
+
+_GUARD_SH = """#!/system/bin/sh
+# cbguard __VER__ (CloudBlue) - may that cho thue: TAT NGUON -> KHOI DONG LAI; giu Go loi USB; CPU/GPU toi da __PCT__%
+PCT=__PCT__
+RB=__RB__
+R=${CBG_ROOT:-}
+PF=$R/data/adb/cbguard.pid
+WF=$R/data/adb/cbguard.wpid
+FF=$R/data/adb/cbguard.fifo
+LG=$R/data/adb/cbguard.log
+lg() { [ -f $LG ] && [ $(wc -c < $LG) -gt 65536 ] && : > $LG; echo "$(date '+%d/%m %H:%M:%S') $*" >> $LG; }
+sd() {
+  case "$1" in
+    0*thermal*|0*battery*) ;;
+    0*) lg "khach TAT NGUON ($1) -> khoi dong lai"; setprop sys.powerctl "$RB"; return 1 ;;
+  esac
+  return 0
+}
+if [ "$1" = "--watch" ]; then
+  # tien trinh canh tat nguon: resetprop -w cho sys.shutdown.requested doi (khong ton CPU khi cho)
+  rp=
+  trap 'kill $rp 2>/dev/null; exit 0' TERM INT
+  fast=0
+  while true; do
+    s=$(getprop sys.shutdown.requested)
+    sd "$s" || sleep 5
+    t=$SECONDS
+    resetprop -w sys.shutdown.requested "$s" >/dev/null 2>&1 &
+    rp=$!; wait $rp; rp=
+    if [ $((SECONDS - t)) -lt 1 ]; then fast=$((fast + 1)); else fast=0; fi
+    [ $fast -gt 5 ] && sleep 1
+  done
+fi
+if [ -z "$CBG_ONCE" ] && [ -f $PF ]; then
+  o=$(cat $PF 2>/dev/null)
+  if [ -n "$o" ] && [ "$o" != "$$" ] && grep -q cbguard /proc/$o/cmdline 2>/dev/null; then exit 0; fi
+fi
+echo $$ > $PF
+ZF=0
+if [ -z "$CBG_ONCE" ]; then
+  [ -p $FF ] || { rm -f $FF; mkfifo $FF 2>/dev/null; }
+  if [ -p $FF ]; then s0=$SECONDS; read -t 2 _z <> $FF; [ $((SECONDS - s0)) -ge 1 ] && ZF=1; fi
+fi
+zz() { if [ $ZF = 1 ]; then read -t $1 _z <> $FF; else sleep $1; fi; }
+WATCH=0
+start_watch() {
+  command -v resetprop >/dev/null 2>&1 || return 1
+  sh $0 --watch </dev/null >/dev/null 2>&1 &
+  echo $! > $WF; WATCH=1
+}
+best_le() { b=0; for f in $2; do [ "$f" -le "$1" ] 2>/dev/null && [ "$f" -gt "$b" ] && b=$f; done; echo $b; }
+GF=; GT=
+cap() {
+  GF=; GT=
+  for p in $R/sys/devices/system/cpu/cpufreq/policy*; do
+    [ -f $p/cpuinfo_max_freq ] || continue
+    mx=$(cat $p/cpuinfo_max_freq); lim=$((mx * PCT / 100))
+    b=$(best_le $lim "$(cat $p/scaling_available_frequencies 2>/dev/null)")
+    [ "$b" -gt 0 ] || b=$lim
+    [ "$(cat $p/scaling_max_freq 2>/dev/null)" = "$b" ] || echo $b > $p/scaling_max_freq 2>/dev/null
+  done
+  g=$R/sys/kernel/gpu
+  gt=$g/gpu_available_frequencies; [ -f $gt ] || gt=$g/gpu_freq_table
+  if [ -f $g/gpu_max_clock ] && [ -f $gt ]; then
+    fs=$(cat $gt); mx=0
+    for f in $fs; do [ "$f" -gt "$mx" ] 2>/dev/null && mx=$f; done
+    b=$(best_le $((mx * PCT / 100)) "$fs")
+    [ "$b" -gt 0 ] && [ "$(cat $g/gpu_max_clock)" != "$b" ] && echo $b > $g/gpu_max_clock 2>/dev/null
+    [ "$b" -gt 0 ] && [ "$b" -lt "$mx" ] && { GF=$g/gpu_max_clock; GT=$b; }
+  fi
+  k=$R/sys/class/kgsl/kgsl-3d0/devfreq
+  if [ -f $k/max_freq ] && [ -f $k/available_frequencies ]; then
+    fs=$(cat $k/available_frequencies); mx=0
+    for f in $fs; do [ "$f" -gt "$mx" ] 2>/dev/null && mx=$f; done
+    b=$(best_le $((mx * PCT / 100)) "$fs")
+    [ "$b" -gt 0 ] && [ "$(cat $k/max_freq)" != "$b" ] && echo $b > $k/max_freq 2>/dev/null
+    [ -z "$GT" ] && [ "$b" -gt 0 ] && [ "$b" -lt "$mx" ] && { GF=$k/max_freq; GT=$b; }
+  fi
+  return 0
+}
+keep_adb() {
+  case "$(getprop sys.usb.config)" in *adb*) return 0 ;; esac
+  [ "$(settings get global development_settings_enabled)" = "1" ] || settings put global development_settings_enabled 1
+  [ "$(settings get global adb_enabled)" = "1" ] || { settings put global adb_enabled 1; lg "bat lai Go loi USB"; }
+}
+[ -z "$CBG_ONCE" ] && start_watch
+lg "chay ban __VER__ (PCT=$PCT RB=$RB canh=$WATCH ngu=$ZF)"
+n=0
+while true; do
+  if [ "$WATCH" != 1 ]; then sd "$(getprop sys.shutdown.requested)" || { [ -n "$CBG_ONCE" ] || sleep 5; }; fi
+  if [ $((n % 60)) -eq 0 ]; then
+    cap; keep_adb
+    if [ "$WATCH" = 1 ]; then
+      w=$(cat $WF 2>/dev/null)
+      if [ -z "$w" ] || ! grep -q cbguard /proc/$w/cmdline 2>/dev/null; then lg "tien trinh canh tat nguon da dung -> chay lai"; start_watch; fi
+    fi
+  fi
+  # GPU: dich vu epic cua Samsung nha khoa gpu_max_clock vai giay / lan -> dat lai ngay (read la lenh san cua shell, khong tao tien trinh)
+  if [ -n "$GT" ]; then gv=; read gv < $GF 2>/dev/null; [ "$gv" = "$GT" ] || echo $GT > $GF 2>/dev/null; fi
+  [ -n "$CBG_ONCE" ] && exit 0
+  n=$((n + 1)); zz 0.5
+done
+"""
+
+
+def guard_script(perf_pct=PERF_PCT, model: str = "") -> str:
+    """Hàm thuần: nội dung cbguard.sh. S10 (root qua recovery) khởi động lại vào recovery để giữ Magisk."""
+    try:
+        pct = int(perf_pct)
+    except (TypeError, ValueError):
+        pct = 85
+    pct = max(50, min(100, pct))
+    rb = "reboot,recovery" if model_root_via_recovery(model) else "reboot,cbguard"
+    return _GUARD_SH.replace("__VER__", GUARD_VER).replace("__PCT__", str(pct)).replace("__RB__", rb)
+
+
+def parse_guard_status(out: str) -> dict:
+    """Hàm thuần: kết quả lệnh kiểm cbguard → {'alive': bool, 'ver': str}."""
+    s = out or ""
+    m = re.search(r"cbguard ([0-9][0-9A-Za-z.]*)", s)
+    p = re.search(r"^PCT=(\d+)\s*$", s, re.M)
+    return {"alive": "GUARD_OK" in s, "ver": m.group(1) if m else "", "pct": int(p.group(1)) if p else 0}
+
+
+def verify_report(state: dict) -> dict:
+    """Đánh giá trạng thái máy sau khi xoá sạch -> `{"ok": bool, "issues": [chuỗi tiếng Việt]}`."""
+    st = state or {}
+    issues = []
+
+    extra = list(st.get("extra_pkgs") or ())
+    if extra:
+        preview = ", ".join(extra[:5]) + ("..." if len(extra) > 5 else "")
+        issues.append(f"còn {len(extra)} app lạ chưa gỡ: {preview}")
+
+    accounts = st.get("accounts", 0)
+    if accounts is None:
+        issues.append("không đọc được danh sách tài khoản")
+    elif accounts > 0:
+        issues.append(f"còn {accounts} tài khoản trên máy")
+
+    lock = st.get("lock", "unknown")
+    if lock == "secure":
+        issues.append("máy vẫn còn khoá bảo mật (PIN/mật khẩu/hình vẽ)")
+    elif lock not in ("none", "swipe"):
+        issues.append(f"không xác định được trạng thái khoá màn hình ({lock})")
+
+    sd = st.get("sdcard_files", ())
+    if isinstance(sd, int):
+        if sd > 0:
+            issues.append(f"/sdcard còn {sd} file khách")
+    else:
+        sd_list = list(sd or ())
+        if sd_list:
+            preview = ", ".join(sd_list[:5]) + ("..." if len(sd_list) > 5 else "")
+            issues.append(f"/sdcard còn {len(sd_list)} file/thư mục khách: {preview}")
+
+    home = (st.get("home") or "").strip()
+    is_cb_home = home == LAUNCHER_PKG or home.startswith(LAUNCHER_PKG + "/")
+    if not is_cb_home:
+        issues.append(f"màn chính không phải CloudBlue ({home or 'trống'})")
+
+    # 05/12 · B0: bảo mật Magisk (chỉ kiểm khi khóa được truyền từ verify() của máy có root)
+    if st.get("magisk_missing"):
+        issues.append("không có lệnh magisk để kiểm tra bảo mật root")
+    else:
+        if "magisk_root_access" in st and st["magisk_root_access"] != MAGISK_ROOT_ADB_ONLY:
+            issues.append(f"Magisk root_access={st['magisk_root_access']} (phải là {MAGISK_ROOT_ADB_ONLY} = chỉ ADB)")
+        if "magisk_auto_response" in st and st["magisk_auto_response"] != MAGISK_SU_AUTO_DENY:
+            issues.append(f"Magisk su_auto_response={st['magisk_auto_response']} (phải là {MAGISK_SU_AUTO_DENY} = tự từ chối)")
+        app_uids = list(st.get("magisk_app_uids") or ())
+        if app_uids:
+            preview = ", ".join(str(u) for u in app_uids[:5]) + ("..." if len(app_uids) > 5 else "")
+            issues.append(f"Magisk vẫn còn {len(app_uids)} quyền root cho app (uid {preview})")
+
+    # 05/12 · B2: kiểm các thay đổi khách có thể để lại sau khi dùng công cụ máy
+    if st.get("size_override"):
+        issues.append("màn hình vẫn còn override kích thước (wm size)")
+    if st.get("density_override"):
+        issues.append("mật độ hiển thị chưa trả về mặc định (wm density)")
+    if st.get("rotation_dirty"):
+        issues.append("xoay màn hình chưa trả về mặc định")
+    if st.get("gps_mock"):
+        issues.append("vẫn còn vị trí giả (GPS mock)")
+    hp = (st.get("http_proxy") or "").strip()
+    if hp and hp.lower() not in ("null", "none", ":0"):
+        issues.append(f"vẫn còn cấu hình http_proxy toàn cục ({hp})")
+    if st.get("cbproxy_leftover"):
+        issues.append("còn sót cbproxy hoặc luật iptables CBPX")
+    extra_users = [u for u in (st.get("extra_users") or ()) if int(u) != 0]
+    if extra_users:
+        issues.append(f"còn sót {len(extra_users)} người dùng clone (user {', '.join(str(u) for u in extra_users[:5])})")
+    if st.get("freeform_on"):
+        issues.append("vẫn đang bật chế độ cửa sổ tự do (freeform)")
+    if st.get("guard_dead"):                                    # 05/12 15:01
+        issues.append("chưa chạy bảo vệ máy cbguard (chặn tắt nguồn / giới hạn hiệu năng 85%)")
+
+    return {"ok": len(issues) == 0, "issues": issues}
+
+
+def _baseline_user_pkgs(baseline) -> list:
+    if isinstance(baseline, dict):
+        if "user_pkgs" in baseline:
+            return list(baseline.get("user_pkgs") or ())
+        if "third" in baseline:
+            return list(baseline.get("third") or ())
+        return []
+    if baseline:
+        return list(baseline)
+    return []
+
+
+# ---------------------------------------------------------------------------
+# Lớp Dev (mọi thao tác đều đi qua `sh` / `install`)
+# ---------------------------------------------------------------------------
+
+class Dev:
+    """Điều khiển vòng đời 1 điện thoại thật thông qua hàm `sh` (không tự gọi adb)."""
+
+    def __init__(self, sh, install=None, model="", log=print):
+        self.sh = sh
+        self.install = install
+        self.model = model or ""
+        self.log = log or (lambda *a, **kw: None)
+
+    def _sh(self, cmd: str, timeout: int = 30):
+        res = self.sh(cmd, timeout)
+        if isinstance(res, tuple) and len(res) == 2:
+            return int(res[0]), "" if res[1] is None else str(res[1])
+        return 0, "" if res is None else str(res)
+
+    def _get_lock(self) -> str:
+        _, out_ls = self._sh("locksettings get-disabled")
+        _, out_kg = self._sh("dumpsys window | grep -A10 KeyguardServiceDelegate")
+        return parse_lock(out_ls, out_kg)
+
+    def _get_home(self) -> str:
+        _, out = self._sh(
+            "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME"
+        )
+        return parse_home_activity(out)
+
+    def _get_wifi_ssid(self) -> str:
+        code, out = self._sh("cmd wifi status")
+        ssid = parse_current_wifi_ssid(out)
+        if ssid or "Wifi is disabled" in out or "Wifi is not connected" in out:
+            return ssid
+        if code != 0 or not out.strip():
+            _, d_out = self._sh("dumpsys wifi | grep -m1 mWifiInfo")
+            return parse_current_wifi_ssid(d_out)
+        return ""
+
+    def _wifi_enabled(self) -> bool:
+        _, out = self._sh("settings get global wifi_on")
+        val = out.strip()
+        if val == "0":
+            return False
+        if val in ("1", "2"):
+            return True
+        _, st_out = self._sh("cmd wifi status")
+        return "wifi is disabled" not in st_out.lower()
+
+    def _resolve_model(self, fallback: str = "") -> str:
+        m = (self.model or fallback or "").strip()
+        if not m:
+            _, out = self._sh("getprop ro.product.model")
+            m = out.strip()
+        return m
+
+    def has_root(self) -> bool:
+        """Kiểm tra quyền root qua `su -c id`."""
+        _, out = self._sh("su -c id", timeout=15)
+        return "uid=0" in out
+
+    def magisk_up(self) -> bool:
+        """Kiểm tra daemon `magiskd` đang chạy qua `ps -A`."""
+        _, out = self._sh("ps -A", timeout=15)
+        return bool(re.search(r"\bmagiskd\b", out))
+
+    def root_state(self) -> str:
+        """Trạng thái root của máy: 'root' | 'magisk_no_root' | 'none' | 'unknown'.
+        05/12 (Claude): adb chập chờn / máy đang khởi động → 'unknown' (KHÔNG coi là chưa root — tránh đem máy đã root đi nạp lại)."""
+        code, out = self._sh("echo cbok", timeout=10)
+        if code != 0 or "cbok" not in out:
+            return "unknown"
+        if self.has_root():
+            return "root"
+        code, out = self._sh("pm path com.topjohnwu.magisk", timeout=15)
+        if "package:" in out or self.magisk_up():
+            return "magisk_no_root"
+        _, ps = self._sh("ps -A", timeout=15)
+        if not re.search(r"\bsystem_server\b", ps or ""):
+            return "unknown"                     # chưa đọc được danh sách tiến trình (Android chưa lên hẳn) → chưa kết luận
+        return "none"
+
+    def snapshot(self) -> dict:
+        """Chụp trạng thái máy dùng làm ảnh gốc (baseline)."""
+        _, out_third = self._sh("pm list packages -3")
+        _, out_dis = self._sh("pm list packages -d")
+        _, out_rel = self._sh("getprop ro.build.version.release")
+        _, out_model = self._sh("getprop ro.product.model")
+        model = out_model.strip() or self.model
+        if model and not self.model:
+            self.model = model
+        return {
+            "at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "user_pkgs": parse_pkgs(out_third),
+            "disabled": parse_pkgs(out_dis),
+            "home": self._get_home(),
+            "wifi_ssid": self._get_wifi_ssid(),
+            "android": out_rel.strip(),
+            "model": model,
+        }
+
+    def _magisk_lockdown(self, clear_policies: bool = True):
+        """05/12 · B0: khoá Magisk chỉ cho ADB (root_access=2), tự từ chối app (su_auto_response=1), xoá policies app."""
+        c0, o0 = self._sh("su -c 'command -v magisk'", timeout=15)
+        if _magisk_missing_out(c0, o0) or (c0 != 0 and not o0.strip()):
+            self.log("[realphone] không có lệnh magisk — bỏ qua khoá Magisk")
+            return False, "không có lệnh magisk để khoá bảo mật root"
+        if clear_policies:
+            self._sh(_magisk_sql_cmd("DELETE FROM policies WHERE uid >= 10000"), timeout=15)
+        c1, o1 = self._sh(
+            _magisk_sql_cmd(f"REPLACE INTO settings (key,value) VALUES('root_access',{MAGISK_ROOT_ADB_ONLY})"),
+            timeout=15,
+        )
+        c2, o2 = self._sh(
+            _magisk_sql_cmd(f"REPLACE INTO settings (key,value) VALUES('su_auto_response',{MAGISK_SU_AUTO_DENY})"),
+            timeout=15,
+        )
+        if _magisk_missing_out(c1, o1) or _magisk_missing_out(c2, o2):
+            return False, "không có lệnh magisk để khoá bảo mật root"
+        return True, ""
+
+    def _cb_dpi_default(self) -> int:
+        _, out = self._sh("settings get global cb_dpi_default")
+        s = (out or "").strip()
+        if s.isdigit():
+            v = int(s)
+            if 72 <= v <= 640:
+                return v
+        return 0
+
+    def guard_status(self) -> dict:
+        """05/12 · cbguard đang chạy không + bản nào (cần root)."""
+        _, out = self._sh(
+            f"su -c 'p=$(cat {GUARD_PID} 2>/dev/null); [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && echo GUARD_OK; "
+            f"head -n 2 {GUARD_DEV} 2>/dev/null | grep -o \"cbguard [0-9][0-9A-Za-z.]*\"; grep -m1 \"^PCT=\" {GUARD_DEV} 2>/dev/null; echo GUARD_ST'",
+            timeout=15,
+        )
+        return parse_guard_status(out)
+
+    def install_guard(self, perf_pct=None, model: str = "") -> bool:
+        """05/12 · Cài / cập nhật cbguard vào Magisk service.d rồi chạy ngay (tách khỏi phiên adb). Đã đúng bản + đang chạy → bỏ qua."""
+        if not GUARD_ON or not self.has_root():
+            return False
+        want_pct = max(50, min(100, int(PERF_PCT if perf_pct is None else perf_pct)))
+        st = self.guard_status()
+        if st["alive"] and st["ver"] == GUARD_VER and st["pct"] == want_pct:
+            return True
+        model = model or self._resolve_model(self.model)
+        body = guard_script(want_pct, model)
+        b64 = base64.b64encode(body.encode("utf-8")).decode("ascii")
+        _, out = self._sh(
+            f"su -c 'mkdir -p /data/adb/service.d && echo {b64} | base64 -d > {GUARD_DEV}.new && chmod 755 {GUARD_DEV}.new "
+            f"&& mv -f {GUARD_DEV}.new {GUARD_DEV} && echo GW_OK'",
+            timeout=30,
+        )
+        if "GW_OK" not in out:
+            self.log(f"[realphone] chưa ghi được cbguard: {out.strip()[:120]}")
+            return False
+        self._sh(
+            f"su -c 'for f in {GUARD_PID} {GUARD_WPID}; do p=$(cat $f 2>/dev/null); [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && kill $p; done; "
+            f"rm -f {GUARD_PID} {GUARD_WPID}; setsid sh {GUARD_DEV} </dev/null >/dev/null 2>&1 &'",
+            timeout=20,
+        )
+        self._sh("su -c 'pm set-user-restriction no_factory_reset 1'", timeout=20)
+        for _ in range(6):
+            if self.guard_status()["alive"]:
+                return True
+            time.sleep(0.5)
+        self.log("[realphone] cbguard chưa chạy sau khi cài")
+        return False
+
+    def remove_guard(self) -> bool:
+        """05/12 · Gỡ cbguard (admin cần TẮT HẲN máy / đem máy đi) + bỏ chặn khôi phục gốc."""
+        if not self.has_root():
+            return False
+        # tắt cbguard trước, rồi chạy 1 vòng bản 100% (CBG_ONCE) để trả CPU / GPU về xung gốc — không thì máy kẹt ở X % tới lần khởi động lại sau
+        b64 = base64.b64encode(guard_script(100, "").encode("utf-8")).decode("ascii")
+        tmp = "/data/local/tmp/cbg-uncap.sh"
+        _, out = self._sh(
+            f"su -c 'for f in {GUARD_PID} {GUARD_WPID}; do p=$(cat $f 2>/dev/null); [ -n \"$p\" ] && grep -q cbguard /proc/$p/cmdline 2>/dev/null && kill $p; done; "
+            f"echo {b64} | base64 -d > {tmp} && CBG_ONCE=1 sh {tmp} </dev/null >/dev/null 2>&1; "
+            f"rm -f {tmp} {GUARD_PID} {GUARD_WPID} /data/adb/cbguard.fifo {GUARD_DEV}; echo GR_OK'",
+            timeout=30,
+        )
+        self._sh("su -c 'pm set-user-restriction no_factory_reset 0'", timeout=20)
+        return "GR_OK" in out
+
+    def prep(self, launcher_apk=None) -> dict:
+        """Chuẩn bị máy cho thuê (chạy lại nhiều lần vô hại)."""
+        lock = self._get_lock()
+
+        # 1. Cài đặt hệ thống
+        self._sh("settings put global adb_allowed_connection_time 0")
+        if lock != "secure":
+            self._sh("locksettings set-disabled true")
+        self._sh("settings put global ota_disable_automatic_update 1")
+        self._sh("settings put system screen_off_timeout 60000")
+        self._sh("settings put global stay_on_while_plugged_in 0")
+        self._sh("settings put global protect_battery 1")   # 05/12 (Claude): Samsung "Bảo vệ pin" sạc tối đa 85% — máy cắm USB 24/7
+        # 05/12 · B2: xoay về mặc định (tự xoay bật, user_rotation=0)
+        self._sh("settings put system accelerometer_rotation 1")
+        self._sh("settings put system user_rotation 0")
+
+        # 1b. 05/12 (Claude): khách / lần trước lỡ tắt Chrome, CH Play hay màn chính CloudBlue → bật lại
+        _, out_d0 = self._sh("pm list packages -d")
+        for pkg in sorted((KEEP_VISIBLE | {LAUNCHER_PKG}) & set(parse_pkgs(out_d0))):
+            self._sh(f"pm enable {pkg}")
+
+        # 2. Launcher CloudBlue
+        _, out_all = self._sh("pm list packages")
+        all_pkgs = parse_pkgs(out_all)
+        if LAUNCHER_PKG not in all_pkgs and launcher_apk and self.install:
+            code, out = self.install(launcher_apk)
+            if code == 0:
+                all_pkgs.append(LAUNCHER_PKG)
+            else:
+                self.log(f"[realphone] cài launcher thất bại: {out}")
+
+        self._sh(f"cmd package set-home-activity {LAUNCHER_HOME}")
+        if LAUNCHER_PKG in all_pkgs:
+            self._sh(
+                f"am broadcast -a vn.cloudblue.launcher.CFG -n '{LAUNCHER_PKG}/.Home$Cfg' --es cb_lang vi --ei cb_bg 0"
+            )
+
+        # 3. Tắt app thừa theo plan_disable
+        _, out_launch = self._sh(
+            "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER"
+        )
+        _, out_dis = self._sh("pm list packages -d")
+        todo = plan_disable(parse_launcher_pkgs(out_launch), all_pkgs, parse_pkgs(out_dis))
+        disabled = []
+        for pkg in todo:
+            code, out = self._sh(f"pm disable-user --user 0 {pkg}")
+            if code == 0 and "Failure" not in out and "Exception" not in out:
+                disabled.append(pkg)
+            else:
+                self.log(f"[realphone] không tắt được {pkg}: {out.strip()[:80]}")
+
+        # 3b. 05/12 (Claude): ẩn biểu tượng Magisk + B0 khoá Magisk chỉ ADB / tự từ chối (cần root; không có root thì bỏ qua)
+        hidden_icons = []
+        rooted = self.has_root()
+        todo_icons = [c for c in HIDE_ICON if c.split("/", 1)[0] in all_pkgs]
+        if todo_icons and rooted:
+            for comp in todo_icons:
+                code, out = self._sh(f"su -c 'pm disable {comp}'", timeout=20)
+                if code == 0 and "disabled" in out.lower() and "exception" not in out.lower():
+                    hidden_icons.append(comp)
+                else:
+                    self.log(f"[realphone] không ẩn được biểu tượng {comp}: {out.strip()[:80]}")
+        magisk_locked = False
+        guard = False
+        if rooted:
+            magisk_locked, _ = self._magisk_lockdown(clear_policies=True)
+            guard = self.install_guard()          # 05/12 15:01: chặn tắt nguồn · CPU/GPU ≤ 85% · giữ Gỡ lỗi USB · chặn khôi phục gốc
+
+        # 4. Chụp baseline và trả kết quả
+        snap = self.snapshot()
+        return {
+            "disabled": disabled,
+            "hidden_icons": hidden_icons,
+            "magisk_locked": magisk_locked,
+            "guard": guard,
+            "home": snap["home"],
+            "baseline": snap,
+        }
+
+    def sleep(self, wifi_off: bool = False) -> bool:
+        """Ngủ đông khi không có khách (tắt màn, giảm timeout, ép Doze; tuỳ chọn tắt Wi-Fi)."""
+        self._sh("svc power stayon false")
+        self._sh("settings put system screen_off_timeout 15000")
+        if wifi_off:
+            self._sh("svc wifi disable")
+        self._sh("input keyevent 223")
+        self._sh("cmd deviceidle force-idle")
+        return True
+
+    def wake(self, stay: bool = True) -> bool:
+        """Đánh thức máy khi có khách (bật lại Wi-Fi nếu tắt, bật màn, mở khoá vuốt)."""
+        self._sh("cmd deviceidle unforce")
+        if not self._wifi_enabled():
+            self._sh("svc wifi enable")
+        self._sh("input keyevent 224")
+        self._sh("wm dismiss-keyguard")
+        if stay:
+            self._sh("svc power stayon usb")
+        self._sh("settings put system screen_off_timeout 600000")
+        return True
+
+    def soft_wipe(self, baseline, keep=(), shop_ssid=None) -> dict:
+        """Xoá sạch mềm dữ liệu khách (KHÔNG factory reset). Trả `{removed, need_reboot, issues}`."""
+        rooted = self.has_root()
+        removed = []
+        issues = []
+        need_reboot = False
+
+        # 1. Force-stop + gỡ app khách tự cài
+        _, out_third = self._sh("pm list packages -3")
+        to_remove = plan_uninstall(parse_pkgs(out_third), _baseline_user_pkgs(baseline), keep=keep)
+        for pkg in to_remove:
+            self._sh(f"am force-stop {pkg}")
+            c1, o1 = self._sh(f"pm uninstall --user 0 {pkg}")
+            c2, o2 = self._sh(f"pm uninstall {pkg}")
+            ok1 = (c1 == 0 and "Failure" not in o1 and "DELETE_FAILED" not in o1 and "Exception" not in o1) or ("Success" in o1)
+            ok2 = (c2 == 0 and "Failure" not in o2 and "DELETE_FAILED" not in o2 and "Exception" not in o2) or ("Success" in o2)
+            if ok1 or ok2:
+                removed.append(pkg)
+            else:
+                err = (o2 or o1).strip()
+                if "DEVICE_POLICY" in err.upper() or "admin" in err.lower():
+                    issues.append(f"không gỡ được {pkg} (app là device admin — cần admin gỡ tay)")
+                else:
+                    issues.append(f"không gỡ được {pkg}: {err[:80]}")
+
+        # 2. pm clear Chrome, CH Play, GMS, GSF, Samsung Internet (nếu có)
+        _, out_all = self._sh("pm list packages")
+        all_pkgs = set(parse_pkgs(out_all))
+        for pkg in CLEAR_PKGS:
+            if pkg in all_pkgs:
+                code, out = self._sh(f"pm clear {pkg}")
+                if rooted and (code != 0 or "Failed" in out):
+                    self._sh(f"su -c 'pm clear {pkg}'")
+
+        # 3. Tài khoản
+        if rooted:
+            code, out = self._sh(
+                "su -c 'rm -f /data/system_ce/0/accounts_ce.db* /data/system_de/0/accounts_de.db*'"
+            )
+            if code == 0:
+                need_reboot = True
+            else:
+                issues.append(f"xoá database tài khoản thất bại: {out.strip()[:80]}")
+        else:
+            _, acc_out = self._sh("dumpsys account")
+            if parse_accounts(acc_out) > 0:
+                issues.append("còn tài khoản — cần admin xoá tay")
+
+        # 4. File trên /sdcard
+        if rooted:
+            self._sh("su -c 'find /data/media/0 -mindepth 1 -maxdepth 1 ! -name Android -exec rm -rf {} +'")
+        else:
+            _, ls_out = self._sh("ls -A /sdcard")
+            for raw in ls_out.splitlines():
+                name = raw.strip()
+                if not name or name in (".", "..", "Android") or name.startswith("ls:"):
+                    continue
+                target = shlex.quote(f"/sdcard/{name}")
+                self._sh(f"rm -rf {target}")
+        dirs_arg = " ".join(f"/sdcard/{d}" for d in STANDARD_SDCARD_DIRS)
+        self._sh(f"mkdir -p {dirs_arg}")
+
+        # 5. Wi-Fi: quên mọi mạng khác shop_ssid (không biết shop_ssid -> không quên gì)
+        if shop_ssid:
+            _, wifi_out = self._sh("cmd wifi list-networks")
+            for net_id, ssid in parse_wifi_networks(wifi_out):
+                if ssid != shop_ssid:
+                    self._sh(f"cmd wifi forget-network {net_id}")
+
+        # 6. Khoá màn hình: nếu secure -> báo issue, KHÔNG cố phá
+        if self._get_lock() == "secure":
+            issues.append("khách đặt mã khoá màn hình — cần admin xử lý")
+
+        # 6b. 05/12 · B2: trả lại mọi thiết lập khách có thể đã đổi (kích thước, DPI, xoay, GPS, proxy/cbproxy, clone user, freeform, Magisk)
+        self._sh("wm size reset")
+        cbd = self._cb_dpi_default()
+        self._sh(f"wm density {cbd}" if cbd else "wm density reset")
+        self._sh(f"am force-stop {ROT_HELPER_PKG} >/dev/null 2>&1")
+        self._sh("wm user-rotation free >/dev/null 2>&1")
+        self._sh("settings put system accelerometer_rotation 1")
+        self._sh("settings put system user_rotation 0")
+        self._sh("for P in gps network fused; do cmd location providers remove-test-provider $P >/dev/null 2>&1; done; true")
+        self._sh("appops set com.android.shell android:mock_location default")
+        self._sh("settings delete global http_proxy")
+        self._sh("settings delete global global_http_proxy_host")
+        self._sh("settings delete global global_http_proxy_port")
+        if rooted:
+            self._sh(
+                "su -c '[ -x /data/adb/cbproxy/cbproxy ] && /data/adb/cbproxy/cbproxy down -d /data/adb/cbproxy; "
+                "rm -rf /data/adb/cbproxy /data/local/tmp/cbproxy.json; "
+                "iptables -t nat -D OUTPUT -j CBPX 2>/dev/null; iptables -t nat -F CBPX 2>/dev/null; iptables -t nat -X CBPX 2>/dev/null; "
+                "iptables -D OUTPUT -j CBPXF 2>/dev/null; iptables -F CBPXF 2>/dev/null; iptables -X CBPXF 2>/dev/null; "
+                "ip6tables -D OUTPUT -j CBPX6 2>/dev/null; ip6tables -F CBPX6 2>/dev/null; ip6tables -X CBPX6 2>/dev/null; true'",
+                timeout=40,
+            )
+        _, users_out = self._sh("pm list users")
+        for uid in parse_users(users_out):
+            if uid != 0:
+                c_u, o_u = self._sh(f"pm remove-user {uid}")
+                if rooted and (c_u != 0 or "Error" in o_u or "Exception" in o_u):
+                    self._sh(f"su -c 'pm remove-user {uid}'")
+        self._sh("settings put global enable_freeform_support 0")
+        self._sh("settings put global force_resizable_activities 0")
+        self._sh("settings put global enable_non_resizable_multi_window 0")
+        if rooted:
+            ok_mg, mg_err = self._magisk_lockdown(clear_policies=True)
+            if not ok_mg and mg_err:
+                issues.append(mg_err)
+
+        # 7. Chạy lại prep() (màn chính, tắt lại app bị bật)
+        self.prep()
+
+        # 8. Khởi động lại nếu cần (S10 dùng reboot recovery để giữ root)
+        if need_reboot:
+            base_model = baseline.get("model", "") if isinstance(baseline, dict) else ""
+            model = self._resolve_model(fallback=base_model)
+            if model_root_via_recovery(model):
+                self._sh("reboot recovery")
+            else:
+                self._sh("reboot")
+
+        # 9. Trả báo cáo
+        return {
+            "removed": removed,
+            "need_reboot": need_reboot,
+            "issues": issues,
+        }
+
+    def verify(self, baseline, keep=()) -> dict:
+        """Kiểm tra máy sau khi xoá sạch mềm -> kết quả `verify_report`."""
+        _, out_third = self._sh("pm list packages -3")
+        extra_pkgs = plan_uninstall(parse_pkgs(out_third), _baseline_user_pkgs(baseline), keep=keep)
+
+        _, acc_out = self._sh("dumpsys account")
+        accounts = parse_accounts(acc_out)
+
+        lock = self._get_lock()
+
+        _, top_out = self._sh("ls -A /sdcard")
+        dirs_arg = " ".join(f"/sdcard/{d}" for d in STANDARD_SDCARD_DIRS)
+        _, sub_out = self._sh(f"ls -A {dirs_arg}")
+        sdcard_files = parse_sdcard_ls(top_out, sub_out)
+
+        home = self._get_home()
+
+        # 05/12 · B2: kiểm kích thước, mật độ, xoay, GPS mock, proxy/cbproxy, clone user, freeform
+        _, wm_sz = self._sh("wm size")
+        _, wm_den = self._sh("wm density")
+        cbd = self._cb_dpi_default()
+        _, acc_rot = self._sh("settings get system accelerometer_rotation")
+        _, usr_rot = self._sh("settings get system user_rotation")
+        _, ps_out = self._sh("ps -A", timeout=15)
+        rot_dirty = (
+            (acc_rot or "").strip() == "0"
+            or (usr_rot or "").strip() not in ("", "0", "null")
+            or bool(re.search(r"\bvn\.cloudblue\.xoay\b", ps_out or ""))
+        )
+
+        _, loc_out = self._sh("dumpsys location | grep -i -m5 -E 'TestProvider|test provider|mock'")
+        _, mock_op = self._sh("appops get com.android.shell android:mock_location")
+        gps_mock = (
+            bool(re.search(r"TestProvider|test provider", loc_out or "", re.IGNORECASE))
+            or bool(re.search(r"mock_location:\s*allow\b", mock_op or "", re.IGNORECASE))
+        )
+
+        _, http_px = self._sh("settings get global http_proxy")
+        _, users_out = self._sh("pm list users")
+        extra_users = [u for u in parse_users(users_out) if u != 0]
+        _, ff_out = self._sh("settings get global enable_freeform_support")
+        freeform_on = (ff_out or "").strip() == "1"
+
+        rooted = self.has_root()
+        cbproxy_leftover = bool(re.search(r"\bcbproxy\b", ps_out or ""))
+        if rooted and not cbproxy_leftover:
+            _, px_chk = self._sh(
+                "su -c '[ -d /data/adb/cbproxy ] && echo DIR; iptables -t nat -S CBPX 2>/dev/null | head -n 1; "
+                "iptables -S CBPXF 2>/dev/null | head -n 1; ip6tables -S CBPX6 2>/dev/null | head -n 1'",
+                timeout=15,
+            )
+            if re.search(r"\bDIR\b|\bCBPX", px_chk or ""):
+                cbproxy_leftover = True
+
+        state = {
+            "extra_pkgs": extra_pkgs,
+            "accounts": accounts,
+            "lock": lock,
+            "sdcard_files": sdcard_files,
+            "home": home,
+            "size_override": parse_wm_size_override(wm_sz),
+            "density_override": parse_wm_density_override(wm_den, default_dpi=cbd),
+            "rotation_dirty": rot_dirty,
+            "gps_mock": gps_mock,
+            "http_proxy": (http_px or "").strip(),
+            "cbproxy_leftover": cbproxy_leftover,
+            "extra_users": extra_users,
+            "freeform_on": freeform_on,
+        }
+
+        # 05/12 · B0: kiểm bảo mật Magisk (chỉ khi máy có root)
+        if rooted:
+            c_m, o_m = self._sh("su -c 'command -v magisk'", timeout=15)
+            if _magisk_missing_out(c_m, o_m) or (c_m != 0 and not o_m.strip()):
+                state["magisk_missing"] = True
+            else:
+                c1, o1 = self._sh(_magisk_sql_cmd("SELECT value FROM settings WHERE key='root_access'"), timeout=15)
+                c2, o2 = self._sh(_magisk_sql_cmd("SELECT value FROM settings WHERE key='su_auto_response'"), timeout=15)
+                c3, o3 = self._sh(_magisk_sql_cmd("SELECT uid FROM policies WHERE uid >= 10000"), timeout=15)
+                if _magisk_missing_out(c1, o1) or _magisk_missing_out(c2, o2):
+                    state["magisk_missing"] = True
+                else:
+                    state["magisk_root_access"] = parse_magisk_int(o1)
+                    state["magisk_auto_response"] = parse_magisk_int(o2)
+                    state["magisk_app_uids"] = parse_magisk_uids(o3)
+            if GUARD_ON:
+                state["guard_dead"] = not self.guard_status()["alive"]     # 05/12 15:01
+
+        return verify_report(state)
+
+    def ensure_root(self, model: str = ""):
+        """Đảm bảo máy đang có Magisk root:
+        - đã có magiskd -> True;
+        - S10 chưa có magiskd -> `reboot recovery` -> 'rebooting';
+        - máy khác -> False.
+        """
+        if self.magisk_up():
+            return True
+        m = (model or "").strip() or self._resolve_model()
+        if model_root_via_recovery(m):
+            self._sh("reboot recovery")
+            return "rebooting"
+        return False

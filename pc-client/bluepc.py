@@ -8839,6 +8839,10 @@ class ToolsDlg(Dlg):
                                     fg=TXT, bg=CARD, selectcolor=BG, activebackground=CARD, activeforeground=TXT, anchor="w", cursor="hand2", state="disabled")
         self.rt_cb.pack(fill="x", padx=10, pady=(8, 0))
         self.rt_st = self.label(sw, "Đang đọc…", self.app.f_s, DIM, wraplength=560); self.rt_st.pack(fill="x", padx=36, pady=(0, 8))
+        tr = tk.Frame(f, bg=BG); tr.pack(fill="x", pady=(8, 0))         # 05/12 · ⌨️ Root cho Termux 1 chạm (giống web + app Android)
+        self.rt_tx = self.app.btn(tr, "⌨ Root cho Termux (1 chạm)", self.termux_root); self.rt_tx.pack(side="left")
+        self.rt_tx.config(state="disabled")
+        self.muted(f, "Tự cài Termux nếu máy chưa có → bật root → cho Termux (và Termux:API / Boot / Widget nếu đã cài) dùng lệnh su.")
         self.rt_warn = self.label(f, "", self.app.f_s, WARN, wraplength=580)
         self.rt_box = tk.Frame(f, bg=BG); self.rt_box.pack(fill="x", pady=(8, 0))
         self.muted(f, "Một số game và app có thể phát hiện máy đã root. Chỉ bật cho app thật sự cần.")
@@ -8859,7 +8863,7 @@ class ToolsDlg(Dlg):
     def draw_root(self, j):
         tk = self.app.tk; self.rt_cfg = j
         allow = list(j.get("apps") or []); aset = set(allow)
-        self.rt_on.set(bool(j.get("on"))); self.rt_cb.config(state="normal")
+        self.rt_on.set(bool(j.get("on"))); self.rt_cb.config(state="normal"); self.rt_tx.config(state="normal")
         for w in self.rt_box.winfo_children(): w.destroy()
         self.rt_vars = []
         asked = [a for a in (j.get("asked") or []) if a.get("pkg") not in aset]
@@ -8880,7 +8884,7 @@ class ToolsDlg(Dlg):
         if not apps and not asked:
             self.label(self.rt_box, "Chưa có app nào do bạn cài. Cài app (vd Termux) rồi bấm Đọc lại.", self.app.f_t, DIM, wraplength=580).pack(fill="x")
         for x in apps: row(x, x in aset)
-        if j.get("selinux") == "Enforcing":
+        if j.get("selinux") == "Enforcing" and j.get("su") != "magisk":      # máy thật dùng Magisk: su chạy được cả khi Enforcing
             self.rt_warn.config(text="⚠ Máy đang bật SELinux Enforcing — root theo app có thể chưa dùng được. Báo hỗ trợ nếu app vẫn báo không có su.")
             self.rt_warn.pack(fill="x", pady=(6, 0), before=self.rt_box)
         else: self.rt_warn.pack_forget()
@@ -8912,6 +8916,32 @@ class ToolsDlg(Dlg):
                 m = str(e) or "Có lỗi."; log("root:", m); self.app.ui(lambda: self.say(lbl, "✗ " + missing(m), BAD))
             finally:
                 self.app.ui(lambda: self.jobs_on.discard(lbl))
+        threading.Thread(target=job, daemon=True).start()
+
+    def termux_root(self):
+        """05/12 · ⌨️ Root cho Termux 1 chạm: chưa có Termux → cài qua Kho app (cpapi <máy>/store) → bật root + cho Termux dùng su (rootcfg)."""
+        if self.rt_cfg is None or self.rt_msg in self.jobs_on: return
+        lbl = self.rt_msg; self.jobs_on.add(lbl); self.rt_tx.config(state="disabled"); self.say(lbl, "Đang làm Root cho Termux…", WARN)
+        def job():
+            try:
+                cfg = self.rt_cfg or {}
+                have = set(cfg.get("installed") or []) | set(cfg.get("apps") or [])
+                if "com.termux" not in have:
+                    self.app.ui(lambda: self.say(lbl, "Đang cài Termux (tải từ GitHub chính chủ)…", WARN))
+                    j = self.cp.json("POST", "store", {"id": "termux"}, timeout=60)
+                    if j.get("job"): self.cp.wait_job(j["job"], lambda m: self.app.ui(lambda: self.say(lbl, m, WARN)))
+                    cfg = self.cp.json("GET", "rootcfg", timeout=90)
+                inst = set(cfg.get("installed") or [])
+                apps = list(dict.fromkeys(list(cfg.get("apps") or []) + ["com.termux"]
+                                          + [p for p in ("com.termux.api", "com.termux.boot", "com.termux.widget") if p in inst]))
+                self.app.ui(lambda: self.say(lbl, "Đang bật root cho Termux…", WARN))
+                j = self.cp.json("POST", "rootcfg", {"on": True, "apps": apps}, timeout=60)
+                if j.get("job"): self.cp.wait_job(j["job"], lambda m: self.app.ui(lambda: self.say(lbl, m, WARN)))
+                self.app.ui(lambda: (self.say(lbl, "✅ Termux đã có root — mở Termux gõ: su", OK), self.load_root()))
+            except Exception as e:
+                m = str(e) or "Có lỗi."; log("termux-root:", m); self.app.ui(lambda: self.say(lbl, "✗ " + missing(m), BAD))
+            finally:
+                self.app.ui(lambda: (self.jobs_on.discard(lbl), self.rt_tx.config(state="normal" if self.rt_cfg is not None else "disabled")))
         threading.Thread(target=job, daemon=True).start()
 
     # ================= thẻ 🌐 PROXY: proxy riêng của máy (cpapi <máy>/proxy, 22/11) — CHỈ chủ máy; mật khẩu không bao giờ trả về app =================

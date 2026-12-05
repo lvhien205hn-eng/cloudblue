@@ -64,6 +64,12 @@ def _conf():
     except OSError: pass
     return c
 CONF = _conf()
+def may_chinh(c=None):
+    c = CONF if c is None else c
+    return str(c.get("MAY_CHINH", "")).strip().lower() in ("1", "true", "yes", "on")
+def emu_none(c=None):
+    c = CONF if c is None else c
+    return str(c.get("EMU", "")).strip().lower() == "none" or may_chinh(c)
 def _on(k, d="1"): return str(CONF.get(k, d)).strip().lower() not in ("0", "false", "no", "off")
 def _num(k, d):
     try: return float(CONF.get(k, d))
@@ -123,11 +129,13 @@ def _gb(b): return f"{b / 2**30:.2f}GB" if b >= 2**30 else f"{b / 2**20:.1f}MB"
 
 # ====================================================================== GIẢ LẬP: thư mục cài
 def _ld_dir():
+    if emu_none(): return ""
     for d in (CONF.get("LD_DIR", ""), r"C:\LDPlayer\LDPlayer9", r"D:\LDPlayer\LDPlayer9", r"C:\Program Files\LDPlayer\LDPlayer9",
               r"C:\leidian\LDPlayer9", r"D:\leidian\LDPlayer9"):
         if d and os.path.isfile(os.path.join(d, "ldconsole.exe")): return d
     return ""
 def _mumu_dir():
+    if emu_none(): return ""
     c = [CONF.get("MUMU_DIR", "")]
     try:
         with open(os.path.join(RED, "mumu_dir.txt"), encoding="utf-8") as f: c.append(f.read().strip())
@@ -141,6 +149,7 @@ def _mumu_dir():
             return d
     return ""
 def emu_kind():
+    if emu_none(): return "none"
     e = (CONF.get("EMU") or "").strip().lower()
     if e in ("ld", "mumu", "memu"): return e
     return "mumu" if _mumu_dir() else ("ld" if _ld_dir() else "?")
@@ -236,6 +245,7 @@ def _safe_share(p, docs_k):
 
 def share_dirs():
     """[(đường dẫn, loại)] — thư mục chia sẻ CHUNG của giả lập trên máy chủ này."""
+    if emu_none(): return []
     found = []
     docs = _docs_dirs()
     for d in docs:
@@ -509,6 +519,9 @@ def _take_mutex(wait_s=60):
 
 # ====================================================================== CANH GÁC (chạy nền)
 def guard():
+    if emu_none():
+        log("bỏ qua canh gác (EMU=none / MAY_CHINH=1 — không khoá clipboard, không dọn thư mục chia sẻ, không đặt luật tường lửa giả lập)")
+        return
     if not WIN: print("Canh gác chỉ chạy trên Windows."); return
     mtx = _take_mutex(60)
     if not mtx: log("canh gác cũ chưa tắt sau 60 giây — bản này thôi"); return
@@ -591,6 +604,7 @@ def guard():
 def start_guard(force=False):
     """Bật canh gác chạy nền (pythonw, tách khỏi tiến trình gọi). Đang có bản cũ (hoặc force) → ra lệnh tắt bản cũ;
        bản mới tự chờ bản cũ tắt (≤60 giây) rồi chạy và tự xoá lệnh tắt."""
+    if emu_none(): return "bỏ qua (EMU=none / MAY_CHINH)"
     if not WIN: return "chỉ chạy trên Windows"
     if guard_alive():
         if not force and (_read_json(STATE_F) or {}).get("ver") == VER: return "đang chạy"
@@ -723,6 +737,7 @@ def _exe_path(pid):
 
 def vmm_exes():
     """Đường dẫn file chạy MÁY ẢO của giả lập: đang chạy (đường dẫn thật) + tìm trong thư mục cài."""
+    if emu_none(): return []
     found = []
     for pid, exe in procs().items():
         if HEADLESS_RE.match(exe or ""):
@@ -747,6 +762,7 @@ def _fw_has(name):
 def fw_apply(force=False):
     """Đặt luật tường lửa CHẶN máy ảo giả lập gọi vào mạng nhà (chừa DNS). force: xoá + đặt lại.
        Luật của file máy ảo lần này không thấy (giả lập đang tắt) nhưng file vẫn còn → GIỮ. → (số file máy ảo, số luật vừa đặt, lỗi cuối)"""
+    if emu_none(): return 0, 0, ""
     if not WIN: return 0, 0, ""
     rec = _read_json(FW_F, {}) or {}
     if rec.get("disabled") and not force: return 0, 0, "tạm tắt (lần trước máy khách mất internet khi chặn — chạy baomat.py để thử lại)"
@@ -815,6 +831,7 @@ def host_net():
 def net_protect(force=False):
     """Bảo vệ mạng (canh gác chạy mỗi 10 phút, baomat.py chạy ngay): ws-scrcpy chỉ nghe 127.0.0.1 + luật tường lửa.
        → dict kết quả cho báo cáo"""
+    if emu_none(): return {"ws": "skip", "ws_killed": 0, "fw": (0, 0, "")}
     r = {"ws": ws_patch(), "ws_killed": 0, "fw": (0, 0, "")}
     if r["ws"] in ("ok", "moi"): r["ws_killed"] = ws_restart_if_open()
     try: r["fw"] = fw_apply(force)
@@ -825,6 +842,7 @@ def net_protect(force=False):
 # ====================================================================== 3) ĐỒ HOẠ
 def gpu_prefs():
     """Windows: ưu tiên card rời (High performance) cho mọi file chạy của giả lập. → (số file, số file vừa đặt)"""
+    if emu_none(): return 0, 0
     if not WIN: return 0, 0
     exes = []
     for d in (_mumu_dir(), _ld_dir(), r"C:\Program Files\ldplayer9box", r"C:\Program Files\ldplayerbox", r"C:\Program Files\LDPlayer"):
@@ -935,6 +953,9 @@ def phonectl(*args, timeout=600):
     return _run([sys.executable, PHONECTL] + list(args), timeout)
 
 def cmd_check():
+    if emu_none():
+        print(f"===== CloudBlue BẢO MẬT {VER} · EMU=none / MAY_CHINH=1 — bỏ qua (không dò giả lập, không khoá clipboard, không dọn thư mục chia sẻ, không luật tường lửa giả lập) =====", flush=True)
+        return
     t0 = time.time()
     node = CONF.get("NODE_ID") or os.environ.get("COMPUTERNAME", "?")
     kind = emu_kind()
@@ -1081,6 +1102,8 @@ def cmd_check():
 
 def cmd_khoidonglai():
     """MuMu: khởi động lại lần lượt máy khách đang chạy để ăn cài đặt đồ hoạ (mỗi máy ~1 phút mất kết nối)."""
+    if emu_none():
+        print("không có giả lập (EMU=none)"); return
     _c, out, _e = phonectl("list", timeout=300)
     names = [ln.split()[0] for ln in out.splitlines() if ln.strip().endswith("chạy") and ln.split()[0].startswith("cp_")]
     print(f"Khởi động lại {len(names)} máy khách đang chạy (lần lượt từng máy)…", flush=True)

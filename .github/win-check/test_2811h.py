@@ -232,7 +232,8 @@ HB.update({"json": json, "os": os, "time": _tm, "subprocess": types.SimpleNamesp
            "_alert": {"none": False, "full": None}, "notify": lambda t: None, "sb": lambda m, p, b=None, h=None: POST.append((m, p, b)),
            "now": lambda: __import__("datetime").datetime.now(), "BASE": "https://phone99.cloudblue.vn", "PRIMARY": False, "CPU_BUSY": 85,
            "win_cpu_info": lambda force=False: {"threads": 72, "groups": 2, "sockets": 2, "cores": 36, "name": "Intel(R) Xeon(R) CPU E5-2686 v4 @ 2.30GHz", "pk": []},
-           "_CPU": {"sock": [5.1, 8.4], "grp": [5.1, 8.4]}, "win_swap": lambda: (0.5, 24.0), "cpu_temp": lambda: None})
+           "_CPU": {"sock": [5.1, 8.4], "grp": [5.1, 8.4]}, "win_swap": lambda: (0.5, 24.0), "cpu_temp": lambda: None,
+           "emu_none": lambda cfg=None: False})   # 05/12: heartbeat bỏ qua docker khi máy chủ chỉ máy thật (EMU=none)
 pick(CPM, ("caps_stop", "cap_ram", "win_caps", "heartbeat"), HB, "cloudphoned.py")    # chép lại để dùng đồ giả của HB
 buf = io.StringIO()
 with contextlib.redirect_stdout(buf): HB["heartbeat"]()
@@ -282,7 +283,7 @@ ck("không đọc được từng nhóm → cách cũ (GetSystemTimes), lỗi �
 fw.ex_ok = True
 ck("phonectl PCTL_SUB 28/11h", 'PCTL_SUB = "04/12f"' in PCS)
 ck("sua-tat-ca VER 28/11h + tải cloudphoned / phonectl 28/11h + chờ dòng khởi động 28/11h",
-   re.search(r'^VER = "04/12f"$', SUA, re.M) and '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12m", "cloudphoned")' in SUA
+   re.search(r'^VER = "05/12a"$', SUA, re.M) and '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12m", "cloudphoned")' in SUA
    and '("windows/phonectl.py", "phonectl.py", \'PCTL_SUB = "04/12f"\', None)' in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 03/12m"' in SUA)
 
 print(f"\n{OK[0]}/{OK[1]} đạt")

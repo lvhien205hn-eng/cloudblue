@@ -38,8 +38,8 @@
 #     duong ham Cloudflare phoneN + streamN, tu chay khi bat may, lenh A -> may chu hien tren web quan tri. Nguoi cai CHI go TEN MAY (win9 hoac 9).
 #     Tai khoan Windows giu quyen Admin + tu dang nhap; KHONG dung ma dang ky may PC (may chu khong bao gio vao kho may PC cho thue).
 #     Script hoi (chi nhap vao cua so, KHONG gui ai): khoa Supabase service_role, ma Cloudflare (tuy chon), gia lap + bo cai gia lap (keo tha).
-#     -TenMien cloudblue.vn   -GiaLap mumu | ld   -BoCai "D:\MuMuInstaller.exe","D:\tpl_a15.mumudata"   -MayChuConf "D:\may-chu.conf" (tep KHOA=gia tri soan san)
-#     ISO ghi ra: CloudBlue-MayChu-MuMu.iso / CloudBlue-MayChu-LD.iso (co -GiaLap) hoac CloudBlue-MayChu.iso ; doi bang -Out.
+#     -TenMien cloudblue.vn   -GiaLap mumu | ld | none   -BoCai "D:\MuMuInstaller.exe","D:\tpl_a15.mumudata"   -MayChuConf "D:\may-chu.conf" (tep KHOA=gia tri soan san)
+#     ISO ghi ra: CloudBlue-MayChu-MuMu.iso / CloudBlue-MayChu-LD.iso / CloudBlue-MayChu-MayThat.iso (co -GiaLap) hoac CloudBlue-MayChu.iso ; doi bang -Out.
 #     ISO may chu CO CHUA KHOA BI MAT: khong gui ai, khong dua len mang.
 #  23.11m - ISO may chu: may cai xong KHONG hoi so may chu nua (lay SO trong ten go luc cai: "54 cp" -> win54; khong co so -> so ke tiep);
 #     dieu khien tu xa nam o web > DT dam may > May chu (o Cai dat > Dieu khien), khong con o May cho thue; Windows ban cu loi TLS
@@ -848,8 +848,11 @@ function Save-McConf([string]$path, $conf) {
   } catch { return $false }
 }
 
-function Get-EmuDrop([string]$p) {
+function Get-EmuDrop([string]$p, [string]$emu = "") {
   # Tep keo tha cho ISO may chu -> ten trong bo cai: mumu-setup.exe | ld-setup.exe | tpl_a12.mumudata | tpl_a15.mumudata ; khong nhan -> why
+  if (("" + $emu).Trim().ToLower() -eq "none") {
+    return @{ name = ""; why = "che do khong gia lap (EMU=none) khong kem bo cai gia lap" }
+  }
   $n = ("" + (Split-Path -Leaf $p)).ToLower()
   if ($n -match '\.mumudata$') {
     if ($n -match '(?<![0-9])(12|15)(?![0-9])') { return @{ name = ("tpl_a" + $Matches[1] + ".mumudata"); why = "" } }
@@ -961,6 +964,7 @@ try {
     $glName = ("" + $GiaLap).Trim().ToLower()
     if ($glName -eq "ld") { $outName = "\CloudBlue-MayChu-LD.iso" }
     elseif ($glName -eq "mumu") { $outName = "\CloudBlue-MayChu-MuMu.iso" }
+    elseif ($glName -eq "none") { $outName = "\CloudBlue-MayChu-MayThat.iso" }
   }
   if (-not $Out) { $Out = Join-Path (Split-Path -Qualifier $Work) $outName }
   $Out = Clean-Path $Out
@@ -1242,33 +1246,37 @@ try {
     } else { Note "ISO may chu KHONG co dieu khien tu xa (can khoa Supabase de bao ma may chu len web)." }
     if ($GiaLap) { $Mc.emu = $GiaLap.Trim().ToLower() }
     if ((-not $Mc.emu) -and (-not $KhongHoi)) {
-      Say "   GIA LAP cua may chu:  1 = MuMu (Android 12 + 15 - de xuat)   2 = LDPlayer 9 (Android 9)" "White"
+      Say "   GIA LAP cua may chu:  1 = MuMu (Android 12 + 15 - de xuat)   2 = LDPlayer 9 (Android 9)   3 = Khong gia lap (chi may that)" "White"
       $eIn = ("" + (Read-Host "   Go so roi Enter (Enter trong = 1)")).Trim()
-      if ($eIn -eq "2") { $Mc.emu = "ld" } else { $Mc.emu = "mumu" }
+      if ($eIn -eq "2") { $Mc.emu = "ld" } elseif ($eIn -eq "3") { $Mc.emu = "none" } else { $Mc.emu = "mumu" }
     }
-    if ($Mc.emu -ne "ld") { $Mc.emu = "mumu" }
-    $bcList = @($BoCai | ForEach-Object { if (Test-Link $_) { Resolve-Link $_ } else { Clean-Path $_ } } | Where-Object { $_ })
-    if (-not $KhongHoi) {
-      Say "   BO CAI GIA LAP kem vao ISO (may chu tu chay bo cai nay): keo tha file .exe tai tu mumuplayer.com / ldplayer.net vao cua so roi Enter (hoac dan LINK tai)." "White"
-      Say "   Them duoc tep may mau MuMu (tpl_a12.mumudata / tpl_a15.mumudata - xuat tu may chu dang chay). Enter trong = het / khong kem." "DarkGray"
-      while ($true) {
-        $lineB = "" + (Read-Host ("   Tep thu " + ($bcList.Count + 1) + " (Enter trong = het)"))
-        if (-not $lineB.Trim()) { break }
-        $bcand = @()
-        if (Test-Link $lineB) { $bcand = @(Resolve-Link $lineB) } else { $bcand = @(Split-Paths $lineB) }
-        foreach ($bp in $bcand) { if ($bcList -notcontains $bp) { $bcList += $bp } }
+    if (($Mc.emu -ne "ld") -and ($Mc.emu -ne "none")) { $Mc.emu = "mumu" }
+    if ($Mc.emu -eq "none") {
+      Say "   Che do CHI MAY THAT (EMU=none): khong kem bo cai gia lap vao ISO." "Green"
+    } else {
+      $bcList = @($BoCai | ForEach-Object { if (Test-Link $_) { Resolve-Link $_ } else { Clean-Path $_ } } | Where-Object { $_ })
+      if (-not $KhongHoi) {
+        Say "   BO CAI GIA LAP kem vao ISO (may chu tu chay bo cai nay): keo tha file .exe tai tu mumuplayer.com / ldplayer.net vao cua so roi Enter (hoac dan LINK tai)." "White"
+        Say "   Them duoc tep may mau MuMu (tpl_a12.mumudata / tpl_a15.mumudata - xuat tu may chu dang chay). Enter trong = het / khong kem." "DarkGray"
+        while ($true) {
+          $lineB = "" + (Read-Host ("   Tep thu " + ($bcList.Count + 1) + " (Enter trong = het)"))
+          if (-not $lineB.Trim()) { break }
+          $bcand = @()
+          if (Test-Link $lineB) { $bcand = @(Resolve-Link $lineB) } else { $bcand = @(Split-Paths $lineB) }
+          foreach ($bp in $bcand) { if ($bcList -notcontains $bp) { $bcList += $bp } }
+        }
       }
+      foreach ($bp in $bcList) {
+        if (-not (Test-There $bp)) { Stop-Build ("Khong thay tep: " + $bp) }
+        $gd = Get-EmuDrop $bp $Mc.emu
+        if ($gd.why) { Stop-Build ("Tep kem cho may chu - " + $gd.why + ": " + $bp) }
+        $McFiles = @($McFiles | Where-Object { $_.name -ne $gd.name })
+        $McFiles += @{ src = $bp; name = $gd.name }
+        Say ("      + " + $gd.name + "  <-  " + (Split-Path -Leaf $bp) + "  (" + [math]::Round((Get-Item -LiteralPath $bp).Length / 1MB) + " MB)") "DarkGray"
+      }
+      $haveSetup = @($McFiles | Where-Object { $_.name -eq ($Mc.emu + "-setup.exe") }).Count
+      if (-not $haveSetup) { Note ("ISO may chu KHONG kem bo cai " + $Mc.emu + ": cai xong Windows, may chu se CHO ban cai gia lap bang tay roi tu lam tiep.") }
     }
-    foreach ($bp in $bcList) {
-      if (-not (Test-There $bp)) { Stop-Build ("Khong thay tep: " + $bp) }
-      $gd = Get-EmuDrop $bp
-      if ($gd.why) { Stop-Build ("Tep kem cho may chu - " + $gd.why + ": " + $bp) }
-      $McFiles = @($McFiles | Where-Object { $_.name -ne $gd.name })
-      $McFiles += @{ src = $bp; name = $gd.name }
-      Say ("      + " + $gd.name + "  <-  " + (Split-Path -Leaf $bp) + "  (" + [math]::Round((Get-Item -LiteralPath $bp).Length / 1MB) + " MB)") "DarkGray"
-    }
-    $haveSetup = @($McFiles | Where-Object { $_.name -eq ($Mc.emu + "-setup.exe") }).Count
-    if (-not $haveSetup) { Note ("ISO may chu KHONG kem bo cai " + $Mc.emu + ": cai xong Windows, may chu se CHO ban cai gia lap bang tay roi tu lam tiep.") }
     if (-not $Mc.key) { Note "ISO may chu KHONG kem khoa Supabase: cai xong phai dan khoa trong bang CloudBlue tren may chu (nut 2)." }
     if (-not $Mc.cf) { Note "ISO may chu KHONG kem ma Cloudflare: cai xong phai tao + noi duong ham Cloudflare bang tay (nut 3 trong bang CloudBlue)." }
   }

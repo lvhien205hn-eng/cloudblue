@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120404 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120505 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -53,6 +53,7 @@ PUBLIC_HOST = urllib.parse.urlparse(CFG["PUBLIC_BASE"]).netloc or "phone.cloudbl
 SELF_ORIGIN = "https://" + PUBLIC_HOST
 # Đường thẳng (không qua Cloudflare): FAST_BASE=https://fast.blueroblox.shop:8443 trong ~/cloudphone.conf (do fast-route.sh ghi)
 FAST_ORIGIN = (CFG.get("FAST_BASE") or "").strip().rstrip("/")
+MAY_CHINH = str(CFG.get("MAY_CHINH", "")).strip().lower() in ("1", "true", "yes", "on")   # 05/12: node chạy trên máy tính cá nhân của chủ shop
 NODE_ID = CFG.get("NODE_ID") or socket.gethostname()      # nhiều server: mỗi server chỉ phục vụ máy của mình
 PRIMARY = CFG.get("PRIMARY", "1") == "1"
 def on_node(p):
@@ -248,7 +249,64 @@ class RealSerial(str):
     """Số máy USB (serial adb) của điện thoại thật — dùng thay cho cổng máy ảo ở mọi chỗ gọi adb(port, …) / shell(port, …)."""
 
 
-REAL_ACTS = ("info", "key", "ime", "text", "url", "shot", "apps", "launch", "stop", "uninstall", "clear", "upload", "fromurl", "play")
+# 05/12 · B1: mở đủ công cụ cloud phone cho máy thật (chỉ chặn gfx — GPU thật không có chế độ hình)
+try:
+    for _rtd in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"), os.path.dirname(os.path.abspath(__file__))):
+        if os.path.isfile(os.path.join(_rtd, "realtools.py")) and _rtd not in sys.path:
+            sys.path.insert(0, _rtd)
+    import realtools
+except Exception as _rte:
+    realtools = None
+    print("⚠ máy thật: thiếu windows/realtools.py:", _rte)
+
+REAL_ROOT_APPS = str(CFG.get("REAL_ROOT_APPS", "0")).strip().lower() in ("1", "true", "yes", "on")   # 05/12: =1 ép luôn cho khách bật root (bỏ qua công tắc web)
+_real_root_cache = {"t": 0.0, "v": True}
+_real_root_lock = threading.Lock()
+REAL_ROOT_CACHE_S = 60
+_REAL_ROOT_OFF = ("false", "0", "off", "no")
+
+
+def real_root_apps_on():
+    """05/12 · Khách có được bật 🔓 Root cho app (Termux…) trên máy thật không.
+    MẶC ĐỊNH CÓ (chủ shop chốt: khách được toàn quyền bật root). Chỉ chặn khi admin tắt rõ trên web
+    (settings.real_root_apps = false / "false" / 0 / "off"). REAL_ROOT_APPS=1 (cloudphone.conf) ép luôn cho phép.
+    Cache 60 giây, lỗi mạng giữ giá trị cũ."""
+    if REAL_ROOT_APPS:
+        return True
+    with _real_root_lock:
+        now = time.time()
+        if now - _real_root_cache["t"] < REAL_ROOT_CACHE_S:
+            return _real_root_cache["v"]
+        try:
+            rows = sb_get("/rest/v1/settings?id=eq.1&select=data") or []
+            data = (rows[0].get("data") if rows and isinstance(rows[0], dict) else None) or {}
+            raw = data.get("real_root_apps") if isinstance(data, dict) else None
+            if raw is None or raw == "":
+                val = True                       # chưa đặt → cho phép
+            elif isinstance(raw, bool):
+                val = raw
+            elif isinstance(raw, (int, float)):
+                val = raw != 0
+            else:
+                val = str(raw).strip().lower() not in _REAL_ROOT_OFF
+            _real_root_cache["v"] = val
+            _real_root_cache["t"] = time.time()
+        except Exception:
+            _real_root_cache["t"] = time.time()
+        return _real_root_cache["v"]
+REAL_BUSY_F = os.path.join(HOME, "logs", "real-busy.json")
+REAL_FPS_F = os.path.join(HOME, "logs", "real-fps.json")
+REAL_PROXY_F = os.path.join(HOME, "logs", "real-proxy.json")
+REAL_REBOOT_WAIT = 180
+REAL_REBOOT_POLL = 5
+REAL_REBOOT_GAP = 300          # 05/12 15:01: khách khởi động lại máy thật tối đa 1 lần / 5 phút (chống phá) — admin không giới hạn
+_real_reboot_t = {}
+
+REAL_ACTS = (
+    "info", "key", "ime", "text", "url", "shot", "apps", "launch", "stop", "uninstall", "clear",
+    "upload", "fromurl", "play", "home", "macro",
+    "rotate", "density", "gsf", "gfix", "store", "gps", "clone", "win", "display", "root", "rootcfg", "proxy", "reboot",
+)
 _rcache = {}
 
 
@@ -433,7 +491,10 @@ def _macro_alive(pid, port):
     try: rows = sb_get(f"/rest/v1/cloud_phones?id=eq.{pid}&select=id,status,node,container,port,locked,locked_until,real_device")
     except Exception: return True
     p = (rows or [None])[0]
-    if not p or p.get("status") != "active" or p.get("real_device") or not on_node(p) or is_locked(p): return False
+    if not p or p.get("status") != "active" or not on_node(p) or is_locked(p): return False
+    if p.get("real_device"):                        # 05/12: máy THẬT — còn đúng điện thoại đó (số máy USB) gắn với máy chủ này
+        return isinstance(port, RealSerial) and real_serial(p) == str(port)
+    if isinstance(port, RealSerial): return False
     return bool(local_row(p)) and str(p.get("port")) == str(port)
 
 
@@ -832,6 +893,35 @@ CPAPI_VER = "04/12c"
 NODE_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 NODE_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SUA_FILE = os.path.join(HOME, "sua-tat-ca.py")
+_REPO_RAW_MAIN = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main"
+_REPO_RAW_RX = re.compile(r"^https://raw\.githubusercontent\.com/lvhien205hn-eng/cloudblue/([A-Za-z0-9][A-Za-z0-9._-]{0,60})$")
+
+def repo_raw(cfg=None):
+    """05/12 · nguồn tải theo nhánh (REPO_RAW trong cloudphone.conf); sai hoặc trống → main."""
+    v = (cfg.get("REPO_RAW") if isinstance(cfg, dict) else cfg) or ""
+    v = str(v).strip().rstrip("/")
+    return v if _REPO_RAW_RX.fullmatch(v) else _REPO_RAW_MAIN
+
+def raw_candidates(base, path):
+    """05/12 · danh sách URL raw [nhánh, main] (bỏ trùng khi base là main)."""
+    b = repo_raw(base)
+    p = str(path or "").lstrip("/")
+    urls = [f"{b}/{p}"]
+    m = f"{_REPO_RAW_MAIN}/{p}"
+    if m not in urls:
+        urls.append(m)
+    return urls
+
+def _sua_urls(cfg=None):
+    base = repo_raw(CFG if cfg is None else cfg)
+    res = []
+    for ru in raw_candidates(base, "windows/sua-tat-ca.py"):
+        m = _REPO_RAW_RX.match(ru.rsplit("/windows/", 1)[0])
+        br = m.group(1) if m else "main"
+        res.append((f"https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/windows/sua-tat-ca.py?ref={br}", {"Accept": "application/vnd.github.raw"}))
+        res.append((ru, {}))
+    return tuple(res)
+
 SUA_URLS = (("https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/windows/sua-tat-ca.py?ref=main", {"Accept": "application/vnd.github.raw"}),
             ("https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main/windows/sua-tat-ca.py", {}))
 _NODEJOB = {"t": 0, "do": ""}  # việc quản lý máy chủ đang chạy (1 việc / lúc)
@@ -902,7 +992,7 @@ def sua_fetch(get=None):
     def _get(url, h):
         req = urllib.request.Request(url, headers=dict({"User-Agent": "cloudblue-sua-tat-ca", "Cache-Control": "no-cache"}, **h))
         with urllib.request.urlopen(req, timeout=60) as r: return r.read()
-    for url, h in SUA_URLS:
+    for url, h in (_sua_urls(CFG) if "_sua_urls" in globals() and "CFG" in globals() else SUA_URLS):
         try: data = (get or _get)(url, h)
         except Exception: continue
         m = re.search(rb'^VER = "([0-9a-z/]{3,12})"', data or b"", re.M)
@@ -1177,6 +1267,21 @@ def deliver(port, path, name, jid=None):
         if e2 and ext in ("", "bin", "zip", "tmp", "download"): name = (name.rsplit(".", 1)[0] if ext else name) + "." + e2; ext = e2
     tmp = "/tmp/cpup_" + secrets.token_hex(6) + ("." + ext if ext else "")   # adb install bắt buộc tên file đuôi .apk
     try:
+        if isinstance(port, RealSerial):                      # 05/12: máy thật cài / đẩy thẳng từ máy chủ, không dùng docker
+            if ext in ("apk", "apks", "xapk", "apkm"):
+                if jid: JOBS[jid]["msg"] = "Đang cài ứng dụng…"
+                o = realtools.install_pkg_direct(lambda args, timeout=1200: out(adb(port, args, timeout=timeout)), path, name, UP_DIR, timeout=1200)
+                if "Success" not in o: raise RuntimeError(install_err(o))
+                obb = push_obb(port, path, jid) if ext in ("apks", "xapk", "apkm") else 0
+                return f"Đã cài xong {name}" + (f" (kèm {obb} file dữ liệu game)" if obb else "")
+            if jid: JOBS[jid]["msg"] = "Đang chép vào máy…"
+            dest = "/sdcard/Download/" + name
+            r = push_sd(port, path, dest, timeout=1200)
+            if not pushed_ok(r):
+                if "No space" in out(r): raise RuntimeError("Máy hết bộ nhớ — xoá bớt file / gỡ bớt app rồi thử lại.")
+                raise RuntimeError("Không chép được file vào máy: " + out(r)[-200:])
+            shell(port, "am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d " + shlex.quote("file://" + dest), 30)
+            return f"Đã lưu vào thư mục Download: {name}"
         if ext in ("apks", "xapk", "apkm"):              # gói nhiều phần (game tải từ APKPure… hay dùng .xapk)
             if jid: JOBS[jid]["msg"] = "Đang giải nén gói ứng dụng…"
             files, dst = stage_pkg(path, name)
@@ -1206,7 +1311,8 @@ def deliver(port, path, name, jid=None):
         shell(port, "am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d " + shlex.quote("file://" + dest), 30)
         return f"Đã lưu vào thư mục Download: {name}"
     finally:
-        subprocess.run(["docker", "exec", WSNAME, "rm", "-f", tmp], capture_output=True, timeout=60)
+        if not isinstance(port, RealSerial):
+            subprocess.run(["docker", "exec", WSNAME, "rm", "-f", tmp], capture_output=True, timeout=60)
         try: os.remove(path)
         except OSError: pass
 
@@ -2048,6 +2154,15 @@ def rot_install(port):
     """Cài app trợ giúp xoay màn vào máy (người dùng chính; khác chữ ký với bản cũ → gỡ rồi cài lại). Trả True nếu cài được."""
     apk = rot_apk()
     if not apk: return False
+    if isinstance(port, RealSerial):                          # 05/12: cbxoay.apk là Java thuần (chạy được trên ARM) — cài thẳng bằng adb install
+        try:
+            o = out(adb(port, ["install", "-r", "--user", "0", apk], timeout=180))
+            if "Success" not in o and "UPDATE_INCOMPATIBLE" in o:
+                shell(port, f"pm uninstall {ROT_PKG}", 60); o = out(adb(port, ["install", "-r", "--user", "0", apk], timeout=180))
+            if "Success" not in o: log("cài app xoay màn lỗi:", o[-200:])
+            return "Success" in o
+        except Exception as e:
+            log("cài app xoay màn lỗi:", e); return False
     tmp = "/tmp/cbxoay_" + secrets.token_hex(4) + ".apk"
     try:
         r = subprocess.run(["docker", "cp", apk, f"{WSNAME}:{tmp}"], capture_output=True, timeout=120)
@@ -3094,6 +3209,8 @@ class H(BaseHTTPRequestHandler):
             if act == "node" and self.command == "POST":
                 b = self.jbody(); do = str(b.get("do") or "")
                 if not IS_WIN: return self.send_json(400, {"error": "Chỉ quản lý được máy chủ Windows từ web."})
+                if MAY_CHINH and do not in ("list", "diag"):        # 05/12 (soát lỗi): máy tính cá nhân — không tối ưu / cập nhật / khởi động lại / tắt từ web
+                    return self.send_json(400, {"error": f"{NODE_ID} là MÁY TÍNH CÁ NHÂN (MAY_CHINH=1) — việc này không chạy từ web, làm tay tại máy."})
                 sure = str(b.get("confirm") or "").strip().lower() == str(NODE_ID).strip().lower()
                 if do == "update":
                     try: ver = node_update_start()
@@ -3190,7 +3307,9 @@ class H(BaseHTTPRequestHandler):
         p = phone_of(me, pid)
         if not p: return self.send_json(404, {"error": "Không tìm thấy máy của bạn."})
         port, cont = p.get("port"), p.get("container")
-        if p.get("real_device") and act not in REAL_ACTS:     # 28/11e: Root, Proxy, xoay, tab cửa sổ, clone, GPS, kho app, khởi động lại… chỉ giả lập có
+        if p.get("real_device") and act == "gfx":             # 05/12: chỉ chặn chế độ hình (máy thật dùng GPU thật)
+            return self.send_json(400, {"error": "Máy thật dùng GPU thật — không có chế độ hình.", "real": True})
+        if p.get("real_device") and act not in REAL_ACTS:
             return self.send_json(400, {"error": "Máy thật không dùng được chức năng này (chỉ ĐT đám mây mới có).", "real": True})
         locked = is_locked(p) and not me["admin"]
         if locked and act != "info": return self.send_json(423, {"error": lock_text(p), "locked": True})
@@ -3337,7 +3456,13 @@ class H(BaseHTTPRequestHandler):
             if not lk.acquire(timeout=40): return self.send_json(409, {"error": "Đang xếp tab của máy này, đợi vài giây."})
             try:
                 st = win_state(sh_)
-                if not st["ok"]: return self.send_json(500, {"error": "Chưa xoay được — máy chưa sẵn sàng, thử lại sau giây lát."})
+                if not st["ok"]:
+                    if p.get("real_device") and realtools:    # 05/12: đường dự phòng cho máy thật nếu am stack list khác định dạng
+                        d = 1 if to == "land" or (to != "port" and bool(b.get("dir"))) else 0
+                        sh_(realtools.build_rotate_cmd(d), 20)
+                        msg = "Đã xoay màn NGANG." if d else "Đã về màn DỌC."
+                        return self.send_json(200, {"ok": True, "to": "land" if d else "port", "turned": True, "msg": msg})
+                    return self.send_json(500, {"error": "Chưa xoay được — máy chưa sẵn sàng, thử lại sau giây lát."})
                 land = st["geo"]["w"] > st["geo"]["h"]
                 d = 1 if to == "land" or (to != "port" and (b.get("dir") or (not to and not land))) else 0
                 st2, turned = win_rot(sh_, d, time.sleep, lambda: rot_install(port))
@@ -3465,9 +3590,12 @@ class H(BaseHTTPRequestHandler):
                 say(f"Đang chuẩn bị {app['name']}…")
                 fp = kho_fetch(app, _kho_abis(port), say)
                 say(f"Đang cài {app['name']} vào máy…")
-                files, dst = stage_pkg(fp, os.path.basename(fp))
-                try: o = out(adb(port, ["install", "-r", "-g", files[0]], timeout=900))
-                finally: subprocess.run(["docker", "exec", WSNAME, "rm", "-rf", dst], capture_output=True, timeout=60)
+                if isinstance(port, RealSerial) and realtools:   # 05/12: máy thật cài thẳng bằng adb install (không docker cp)
+                    o = realtools.install_pkg_direct(lambda args, timeout=900: out(adb(port, args, timeout=timeout)), fp, os.path.basename(fp), UP_DIR, timeout=900)
+                else:
+                    files, dst = stage_pkg(fp, os.path.basename(fp))
+                    try: o = out(adb(port, ["install", "-r", "-g", files[0]], timeout=900))
+                    finally: subprocess.run(["docker", "exec", WSNAME, "rm", "-rf", dst], capture_output=True, timeout=60)
                 if "Success" not in o: raise RuntimeError(install_err(o))
                 return f"✅ Đã cài {app['name']} — mở trên màn hình chính của máy."
             run_job(jid, work)
@@ -3478,12 +3606,15 @@ class H(BaseHTTPRequestHandler):
             jid = new_job(me["uid"], "Cài " + n)
             def work(j):
                 JOBS[j]["msg"] = "Đang cài " + n + "…"
-                files, dst = stage_pkg(fp, n)
-                try:
-                    args = (["install", "-r", "-g", files[0]] if len(files) == 1 else ["install-multiple", "-r", "-g"] + files)
-                    o = out(adb(port, args, timeout=900))
-                finally:
-                    subprocess.run(["docker", "exec", WSNAME, "rm", "-rf", dst], capture_output=True, timeout=60)
+                if isinstance(port, RealSerial) and realtools:   # 05/12: máy thật cài thẳng bằng adb install / install-multiple (không docker)
+                    o = realtools.install_pkg_direct(lambda args, timeout=900: out(adb(port, args, timeout=timeout)), fp, n, UP_DIR, timeout=900)
+                else:
+                    files, dst = stage_pkg(fp, n)
+                    try:
+                        args = (["install", "-r", "-g", files[0]] if len(files) == 1 else ["install-multiple", "-r", "-g"] + files)
+                        o = out(adb(port, args, timeout=900))
+                    finally:
+                        subprocess.run(["docker", "exec", WSNAME, "rm", "-rf", dst], capture_output=True, timeout=60)
                 if "Success" not in o: raise RuntimeError(install_err(o))
                 return "✅ Đã cài " + n
             run_job(jid, work)
@@ -3564,24 +3695,30 @@ class H(BaseHTTPRequestHandler):
             jid = new_job(me["uid"], f"Clone {pkg} ×{n}")
             def work(j):
                 JOBS[j]["msg"] = f"Đang tạo {n} bản clone (mỗi bản ~20 giây)…"
-                if cont and not str(cont).startswith("cloudgpu"):   # máy ảo mặc định chỉ cho 1 người dùng → mở thêm (cần quyền root của server)
+                if cont and not str(cont).startswith("cloudgpu") and not p.get("real_device"):   # máy ảo mặc định chỉ cho 1 người dùng → mở thêm (cần quyền root của server)
                     subprocess.run(["docker", "exec", cont, "/system/bin/sh", "-c", "setprop fw.max_users 10"], capture_output=True, timeout=20)
                 q = shlex.quote(pkg)
                 o = out(shell(port, f"pm path {q} >/dev/null 2>&1 || {{ echo NOPKG; exit 0; }}; "
                                     f"i=1; while [ $i -le {n} ]; do NM=CloneTab; [ $i -gt 1 ] && NM=CloneTab$i; "
                                     f"U=$(pm list users | sed -n \"s/.*UserInfo{{\\([0-9]*\\):$NM:.*/\\1/p\" | head -1); "
-                                    f"[ -n \"$U\" ] || U=$(pm create-user --profileOf 0 --managed $NM 2>&1 | sed -n 's/.*created user id \\([0-9]*\\).*/\\1/p'); "
-                                    f"[ -n \"$U\" ] || {{ echo LIMIT$i; break; }}; am start-user $U >/dev/null 2>&1; "
+                                    f"if [ -z \"$U\" ]; then CU=$(pm create-user --profileOf 0 --managed $NM 2>&1); "
+                                    f"U=$(printf '%s' \"$CU\" | sed -n 's/.*created user id \\([0-9]*\\).*/\\1/p'); "
+                                    f"[ -n \"$U\" ] || {{ echo \"LIMIT$i $CU\"; break; }}; fi; am start-user $U >/dev/null 2>&1; "
                                     f"pm install-existing --user $U {q} >/dev/null 2>&1; i=$((i+1)); done; "
                                     f"settings put global package_verifier_enable 0; "
                                     f"C=0; for U in $(pm list users | sed -n 's/.*UserInfo{{\\([0-9]*\\):CloneTab[0-9]*:.*/\\1/p'); do "
                                     f"pm list packages --user $U | grep -qx package:{q} && C=$((C+1)); done; echo DONE$C", 60 + 60 * n))
                 if "NOPKG" in o: raise RuntimeError("Máy chưa cài app này — cài bản chính trước rồi mới clone.")
                 m = re.search(r"DONE(\d+)", o); done = int(m.group(1)) if m else 0
-                lim = re.search(r"LIMIT(\d+)", o)
+                lim = re.search(r"LIMIT(\d+)(.*)", o)
                 if lim and done < n:
-                    if done == 0: raise RuntimeError("Android trong máy không cho tạo hồ sơ clone.")
-                    mc = cont and subprocess.run(["docker", "exec", cont, "/system/bin/sh", "-c", "[ -f /system/overlay/BlueRobloxMultiClone.apk ] && echo Y"],
+                    detail = lim.group(2).strip()[:120]
+                    if done == 0:
+                        if p.get("real_device"):
+                            raise RuntimeError("Máy thật (Samsung/Android) chặn tạo hồ sơ clone (pm create-user bị giới hạn bởi Knox / số hồ sơ Công việc)"
+                                               + (f": {detail}" if detail else "."))
+                        raise RuntimeError("Android trong máy không cho tạo hồ sơ clone.")
+                    mc = (not p.get("real_device")) and cont and subprocess.run(["docker", "exec", cont, "/system/bin/sh", "-c", "[ -f /system/overlay/BlueRobloxMultiClone.apk ] && echo Y"],
                                                  capture_output=True, text=True, timeout=20).stdout.strip() == "Y"
                     if mc: raise RuntimeError(f"Đã có {done} bản clone. Máy cần KHỞI ĐỘNG LẠI 1 lần để mở thêm bản clone — bấm \"Khởi động lại\" rồi clone lại.")
                     raise RuntimeError(f"Đã có {done} bản clone — máy này chỉ cho tối đa {done} bản. Cần thêm acc thì thuê thêm máy và dùng Nhiều máy + Đồng bộ.")
@@ -3608,6 +3745,8 @@ class H(BaseHTTPRequestHandler):
             if not lk.acquire(timeout=40): return self.send_json(409, {"error": "Đang xếp tab của máy này, đợi vài giây."})
             try: code, j = win_run(lambda c, t=30: out(shell(port, c, t)), do, inst=lambda: rot_install(port), memo=WIN_MEMO.setdefault(port_key(port), {}))
             finally: lk.release()
+            if p.get("real_device") and code == 409 and do != "list" and "cửa sổ nhỏ" in str(j.get("error") or ""):
+                j = dict(j, error="Máy thật chưa bật hỗ trợ cửa sổ tự do (freeform) trên Android — thử khởi động lại máy 1 lần hoặc bật trong Tuỳ chọn nhà phát triển.")
             return self.send_json(code, j)
 
         if act == "apps":
@@ -3666,6 +3805,47 @@ class H(BaseHTTPRequestHandler):
 
         if act == "display" and self.command == "POST":
             b = self.jbody(); lo, hi = fps_limits()
+            if p.get("real_device") and realtools:            # 05/12 · B1: máy thật đổi kích thước bằng wm size (không khởi động lại), FPS là FPS luồng hình
+                reset_sz = bool(b.get("reset"))
+                try: fps = int(b.get("fps") or p.get("fps") or 30)
+                except Exception: return self.send_json(400, {"error": "FPS không hợp lệ."})
+                if not (lo <= fps <= hi): return self.send_json(400, {"error": f"FPS phải từ {lo} đến {hi}."})
+                sizes = realtools.parse_wm_sizes(out(shell(port, "wm size", 15)))
+                phys = sizes.get("physical")
+                if reset_sz:
+                    res = f"{phys[0]}x{phys[1]}" if phys else str(p.get("res") or "")
+                else:
+                    res = re.sub(r"\s", "", str(b.get("res") or p.get("res") or (f"{phys[0]}x{phys[1]}" if phys else "720x1280"))).lower().replace("*", "x").replace("×", "x")
+                    m = re.match(r"^(\d{3,4})x(\d{3,4})$", res)
+                    if not m: return self.send_json(400, {"error": "Độ phân giải phải dạng rộng x cao, VD 1080x1920."})
+                    w_, h_ = int(m.group(1)), int(m.group(2))
+                    ok_sz, err_sz = realtools.validate_real_size(w_, h_, phys)
+                    if not ok_sz: return self.send_json(400, {"error": err_sz})
+                if pid in _busy: return self.send_json(409, {"error": "Máy đang được đổi cấu hình, đợi chút."})
+                jid = new_job(me["uid"], "Mặc định màn hình" if reset_sz else f"{res} · {fps} FPS")
+                def work_real(j):
+                    _busy.add(pid)
+                    try:
+                        JOBS[j]["msg"] = "Đang đặt kích thước màn hình máy thật…"
+                        if reset_sz:
+                            shell(port, realtools.build_display_cmd(reset=True), 20)
+                            cur = realtools.parse_wm_sizes(out(shell(port, "wm size", 15))).get("physical") or phys
+                            res_out = f"{cur[0]}x{cur[1]}" if cur else res
+                        else:
+                            w_i, h_i = [int(x) for x in res.split("x", 1)]
+                            shell(port, realtools.build_display_cmd(w_i, h_i, reset=False), 20)
+                            res_out = f"{w_i}x{h_i}"
+                        patch_body = {"fps": fps}
+                        if res_out: patch_body["res"] = res_out
+                        sb_patch(f"/rest/v1/cloud_phones?id=eq.{pid}", patch_body)
+                        realtools.write_real_fps_hint(REAL_FPS_F, pid, fps)
+                        if reset_sz:
+                            return f"Đã trả kích thước màn hình về mặc định ({res_out or 'gốc'}) · {fps} FPS (không cần khởi động lại)."
+                        return f"Đã đổi sang {res_out} · {fps} FPS (không cần khởi động lại; FPS áp dụng cho hình truyền)."
+                    finally:
+                        _busy.discard(pid)
+                run_job(jid, work_real)
+                return self.send_json(200, {"job": jid})
             try: fps = int(b.get("fps") or p.get("fps") or 30)
             except Exception: return self.send_json(400, {"error": "FPS không hợp lệ."})
             res = re.sub(r"\s", "", str(b.get("res") or p.get("res") or "720x1280")).lower().replace("*", "x").replace("×", "x")
@@ -3699,6 +3879,15 @@ class H(BaseHTTPRequestHandler):
             return self.send_json(200, {"job": jid})
 
         if act == "root" and self.command == "POST":        # khách bấm "Root máy": kiểm tra + bật root (su) cho máy
+            if p.get("real_device") and realtools:          # 05/12 · B1: máy thật chỉ KIỂM tra `su -c id`, không cài gì
+                jid = new_job(me["uid"], "Kiểm tra root")
+                def work_r(j):
+                    JOBS[j]["msg"] = "Đang kiểm tra quyền root (Magisk)…"
+                    ok_r, msg_r = realtools.real_root_check(lambda c, t=15: out(shell(port, c, t)))
+                    if ok_r: return msg_r
+                    raise RuntimeError(msg_r)
+                run_job(jid, work_r)
+                return self.send_json(200, {"job": jid})
             if not cont: return self.send_json(409, {"error": "Không xác định được máy."})
             jid = new_job(me["uid"], "Root máy")
             def work(j):
@@ -3713,6 +3902,29 @@ class H(BaseHTTPRequestHandler):
             return self.send_json(200, {"job": jid})
 
         if act == "rootcfg":                                 # ROOT THEO TỪNG APP (🔓 Root trong bảng Công cụ): công tắc + danh sách app được dùng su
+            if p.get("real_device") and realtools:           # 05/12: máy thật — khách mặc định ĐƯỢC bật root; chỉ chặn khi admin tắt settings.real_root_apps
+                if not me["admin"] and not real_root_apps_on():
+                    return self.send_json(403, {"error": "Máy thật: chủ shop đang tạm chặn quyền root cho khách — liên hệ CloudBlue để được mở."})
+                sh_r = lambda c, t=20: out(shell(port, c, t))
+                if self.command == "GET":
+                    return self.send_json(200, realtools.real_rootcfg_get(sh_r, skip_pkgs=(BR_PKG,)))
+                if self.command != "POST": return self.send_json(405, {"error": "Chỉ GET hoặc POST."})
+                b = self.jbody(); on = b.get("on"); apps = b.get("apps") if b.get("apps") is not None else []
+                if not isinstance(on, bool): return self.send_json(400, {"error": "Thiếu bật / tắt root."})
+                if not isinstance(apps, list) or len(apps) > 300 or any(not isinstance(x, str) or not PKG.match(x) for x in apps):
+                    return self.send_json(400, {"error": "Danh sách app không hợp lệ."})
+                if pid in _rootbusy: return self.send_json(409, {"error": "Đang lưu cấu hình root của máy này, đợi vài giây."})
+                _rootbusy.add(pid)
+                jid = new_job(me["uid"], "Root theo app")
+                def work_rc(j):
+                    try:
+                        JOBS[j]["msg"] = "Đang áp dụng cấu hình Magisk trên máy thật…"
+                        ok_c, msg_c = realtools.real_rootcfg_set(sh_r, on, list(dict.fromkeys(apps)))
+                        if ok_c: return msg_c
+                        raise RuntimeError(msg_c)
+                    finally: _rootbusy.discard(pid)
+                run_job(jid, work_rc)
+                return self.send_json(200, {"job": jid})
             if not cont: return self.send_json(409, {"error": "Không xác định được máy."})
             pc_ = os.path.join(HOME, "phonectl.py")
             if self.command == "GET":
@@ -3747,9 +3959,43 @@ class H(BaseHTTPRequestHandler):
             return self.send_json(200, {"job": jid})
 
         if act == "proxy":                                   # 🌐 PROXY RIÊNG CỦA MÁY (22/11): khách tự điền IP:cổng:user:pass — CHỈ chủ máy / admin
-            if not cont: return self.send_json(409, {"error": "Không xác định được máy."})
             if not me["admin"] and p.get("user_id") != me["uid"]:      # người được chia sẻ không xem / đổi proxy (proxy là của chủ máy)
                 return self.send_json(403, {"error": "Chỉ chủ máy mới xem / đặt được proxy của máy này."})
+            if p.get("real_device") and realtools:           # 05/12 · B1: proxy trên máy thật dùng cbproxy-arm64/x86_64 theo SERIAL
+                sh_p = lambda c, t=20: out(shell(port, c, t))
+                push_p = lambda src, dst, t=120: adb(port, ["push", src, dst], timeout=t)
+                if self.command == "GET":
+                    return self.send_json(200, realtools.real_px_get(sh_p, REAL_PROXY_F, str(port)))
+                if self.command != "POST": return self.send_json(405, {"error": "Chỉ GET hoặc POST."})
+                b = self.jbody(); mode = str(b.get("do") or "")
+                if mode not in ("set", "off", "again"): return self.send_json(400, {"error": "Thiếu việc cần làm (lưu / tắt / áp dụng lại)."})
+                url = str(b.get("url") or "").strip(); kind = str(b.get("kind") or "auto").strip().lower()
+                px_new = None
+                if mode == "set":
+                    if not url or len(url) > 600 or any(ord(ch) < 32 for ch in url): return self.send_json(400, {"error": "Proxy không hợp lệ."})
+                    if kind not in ("auto", "socks5", "http"): return self.send_json(400, {"error": "Kiểu proxy không hợp lệ."})
+                    try: px_new = realtools.px_parse(url, kind)
+                    except ValueError as e: return self.send_json(400, {"error": str(e)})
+                elif mode == "again":
+                    px_new = realtools.real_px_store_get(REAL_PROXY_F, str(port))
+                    if not px_new: return self.send_json(400, {"error": "Máy chưa đặt proxy."})
+                if pid in _pxbusy: return self.send_json(409, {"error": "Đang áp dụng proxy cho máy này, đợi vài giây."})
+                _pxbusy.add(pid)
+                jid = new_job(me["uid"], "Proxy")
+                def work_px(j):
+                    try:
+                        JOBS[j]["msg"] = {"set": "Đang bật proxy trên máy thật (~10–30 giây)…", "off": "Đang tắt proxy…", "again": "Đang áp dụng lại proxy…"}[mode]
+                        if mode == "set":
+                            realtools.real_px_store_set(REAL_PROXY_F, str(port), px_new)
+                        elif mode == "off":
+                            realtools.real_px_store_set(REAL_PROXY_F, str(port), None)
+                        ok_px, msg_px, _ = realtools.real_px_apply(sh_p, push_p, None if mode == "off" else px_new, HOME, CFG)
+                        if ok_px: return msg_px
+                        raise RuntimeError(msg_px)
+                    finally: _pxbusy.discard(pid)
+                run_job(jid, work_px)
+                return self.send_json(200, {"job": jid})
+            if not cont: return self.send_json(409, {"error": "Không xác định được máy."})
             pc_ = os.path.join(HOME, "phonectl.py")
             old_ = lambda r: r.returncode == 2 and "proxy" in (r.stderr or "") and "invalid choice" in (r.stderr or "")
             if self.command == "GET":
@@ -3804,8 +4050,45 @@ class H(BaseHTTPRequestHandler):
             return self.send_json(200, {"job": jid})
 
         if act == "reboot" and self.command == "POST":
-            if not cont: return self.send_json(409, {"error": "Không xác định được máy."})
             force = bool(self.jbody().get("force")) and me["admin"]    # admin ÉP khởi động lại: tắt hẳn (máy treo → tắt cưỡng bức) rồi bật
+            if p.get("real_device"):                          # 05/12 · B1: máy thật chạy `adb -s SERIAL reboot` + chờ boot_completed, đánh dấu bận
+                if force and is_locked(p): return self.send_json(409, {"error": "Máy đang bị khoá — mở khoá trước rồi hãy ép khởi động lại."})
+                if pid in _busy: return self.send_json(409, {"error": "Máy đang khởi động lại / đổi cấu hình — đợi xong rồi thử lại."})
+                gap = REAL_REBOOT_GAP - (time.time() - _real_reboot_t.get(pid, 0))
+                if not me["admin"] and gap > 0:
+                    return self.send_json(429, {"error": f"Máy thật vừa khởi động lại — đợi {int(gap // 60) + 1} phút nữa rồi thử lại."})
+                _real_reboot_t[pid] = time.time()
+                jid = new_job(me["uid"], "Ép khởi động lại" if force else "Khởi động lại")
+                _busy.add(pid)
+                if realtools: realtools.real_busy_set(REAL_BUSY_F, str(port), "reboot", ttl=REAL_REBOOT_WAIT + 30)
+                def work_rb(j):
+                    try:
+                        JOBS[j]["msg"] = "Đang khởi động lại điện thoại thật…"
+                        # 05/12: S10 chỉ có root (Magisk) khi khởi động qua recovery → "reboot recovery" (khởi động thường là mất root)
+                        mdl = out(shell(port, "getprop ro.product.model", 10)).strip()
+                        via_rec = bool(re.match(r"^(?:SM-)?G97[0357]", mdl, re.I))
+                        r = adb(port, ["reboot", "recovery"] if via_rec else ["reboot"], timeout=30)
+                        if r.returncode: raise RuntimeError("Không khởi động lại được: " + out(r)[-200:])
+                        JOBS[j]["msg"] = "Đang chờ điện thoại khởi động xong (tối đa 3 phút)…"
+                        t0 = time.time()
+                        booted = False
+                        while time.time() - t0 < REAL_REBOOT_WAIT:
+                            time.sleep(REAL_REBOOT_POLL)
+                            if out(adb(port, ["get-state"], 10)).strip() == "device":
+                                if out(shell(port, "getprop sys.boot_completed", 10)).strip() == "1":
+                                    booted = True; break
+                        if booted:
+                            # máy đang thuê: giữ màn hình thức, KHÔNG cho ngủ lại
+                            for c_ in ("svc power stayon usb", "input keyevent 224", "wm dismiss-keyguard"):
+                                shell(port, c_, 10)
+                            return "Máy thật đã khởi động lại xong."
+                        return "Máy thật đã khởi động lại, đang kết nối lại…"
+                    finally:
+                        _busy.discard(pid)
+                        if realtools: realtools.real_busy_clear(REAL_BUSY_F, str(port))
+                run_job(jid, work_rb)
+                return self.send_json(200, {"job": jid})
+            if not cont: return self.send_json(409, {"error": "Không xác định được máy."})
             if force and is_locked(p): return self.send_json(409, {"error": "Máy đang bị khoá — mở khoá trước rồi hãy ép khởi động lại."})
             if force and pid in _busy: return self.send_json(409, {"error": "Máy đang khởi động lại / đổi cấu hình — đợi xong rồi thử lại."})
             jid = new_job(me["uid"], "Ép khởi động lại" if force else "Khởi động lại")

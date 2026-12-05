@@ -165,7 +165,7 @@ ck("thử launcher trên máy ảo CI: khởi động lại Android với CloudB
 print("== dấu bản (sua-tat-ca cài theo dấu này)")
 ck("phonectl PCTL_SUB 04/12e trở lên · số đời >= 2026120410", re.search(r'^PCTL_SUB = "04/12[e-z]"', PCS, re.M) and gen(PCS) >= 2026120410)
 ck("sua-tat-ca VER 04/12e trở lên · số đời >= 2026120411 · FILES theo dấu phonectl mới · có dòng giải thích",
-   re.search(r'^VER = "04/12[e-z]"$', SUA, re.M) and gen(SUA) >= 2026120411
+   re.search(r'^VER = "(04/12[e-z]|05/12[a-z])"$', SUA, re.M) and gen(SUA) >= 2026120411
    and re.search(r"""\("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "04/12[e-z]"', None\)""", SUA) and "04/12e — phonectl: MÁY ANDROID 15 ĐEN MÀN" in SUA)
 
 print(f"\n{OK} đạt · {FAIL} hỏng")

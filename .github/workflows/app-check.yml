@@ -46,14 +46,21 @@ jobs:
         with:
           go-version: "1.24.7"
           cache: false
-      - name: cbproxy - dựng lại từ mã nguồn phải ra đúng file windows/cbproxy-x86_64 (md5 ghim trong phonectl)
+      - name: cbproxy - dựng lại từ mã nguồn phải ra đúng file windows/cbproxy-x86_64 và windows/cbproxy-arm64 (md5 ghim)
         working-directory: cbproxy
         run: |
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" -o /tmp/cbproxy-x86_64 .
           want=$(grep -oP 'CBPX_FILE = \("cbproxy-x86_64", "\K[0-9a-f]{32}' ../windows/phonectl.py)
-          echo "md5 ghim: $want"; md5sum /tmp/cbproxy-x86_64 ../windows/cbproxy-x86_64
+          echo "md5 ghim x86_64: $want"; md5sum /tmp/cbproxy-x86_64 ../windows/cbproxy-x86_64
           test "$(md5sum < ../windows/cbproxy-x86_64 | cut -c1-32)" = "$want"
           test "$(md5sum < /tmp/cbproxy-x86_64 | cut -c1-32)" = "$want"
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" -o /tmp/cbproxy-arm64 .
+          want64=$(grep -oP 'CBPX_FILE_ARM64 = \("cbproxy-arm64", "\K[0-9a-f]{32}' ../windows/phonectl.py)
+          want64_rt=$(grep -oP 'CBPX_FILE_ARM64 = \("cbproxy-arm64", "\K[0-9a-f]{32}' ../windows/realtools.py)
+          echo "md5 ghim arm64: $want64 (realtools: $want64_rt)"; md5sum /tmp/cbproxy-arm64 ../windows/cbproxy-arm64
+          test "$want64" = "$want64_rt"
+          test "$(md5sum < ../windows/cbproxy-arm64 | cut -c1-32)" = "$want64"
+          test "$(md5sum < /tmp/cbproxy-arm64 | cut -c1-32)" = "$want64"
       - name: cbproxy trong mạng giả (iptables thật, root)
         run: |
           cp windows/cbproxy-x86_64 /tmp/cbproxy-run && chmod 755 /tmp/cbproxy-run     # tải lên qua web GitHub thì file không có quyền chạy

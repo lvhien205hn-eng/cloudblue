@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120505 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  panel.py — BẢNG ĐIỀU KHIỂN CloudBlue trên Windows (LDPlayer 9 · MuMu · MEmu)
 #  Mở: bấm đúp biểu tượng "BlueRoblox" trên Desktop  (hoặc: pythonw C:\blue\panel.py)
@@ -17,7 +17,47 @@ if FROZEN: TASK_EXE, TASK_ARG = sys.executable, "--auto"
 else: TASK_EXE, TASK_ARG = os.path.join(os.path.dirname(sys.executable), "pythonw.exe"), '"C:\\blue\\panel.py" --auto'
 LOGS = os.path.join(B, "logs"); os.makedirs(LOGS, exist_ok=True)
 CONF = os.path.join(B, "cloudphone.conf")
-RAW = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main"
+_REPO_RAW_MAIN = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main"
+_REPO_RAW_RX = re.compile(r"^https://raw\.githubusercontent\.com/lvhien205hn-eng/cloudblue/([A-Za-z0-9][A-Za-z0-9._-]{0,60})$")
+RAW = _REPO_RAW_MAIN
+
+def repo_raw(cfg=None):
+    """05/12 · nguồn tải theo nhánh (REPO_RAW trong cloudphone.conf); sai hoặc trống → main."""
+    v = (cfg.get("REPO_RAW") if isinstance(cfg, dict) else cfg) or ""
+    v = str(v).strip().rstrip("/")
+    return v if _REPO_RAW_RX.fullmatch(v) else _REPO_RAW_MAIN
+
+def raw_candidates(base, path):
+    """05/12 · danh sách URL raw [nhánh, main] (bỏ trùng khi base là main)."""
+    b = repo_raw(base)
+    p = str(path or "").lstrip("/")
+    urls = [f"{b}/{p}"]
+    m = f"{_REPO_RAW_MAIN}/{p}"
+    if m not in urls:
+        urls.append(m)
+    return urls
+
+def _setup_ps_cmd():
+    """05/12 · lệnh PowerShell tải setup.ps1 theo REPO_RAW (quay về main nếu nhánh mất) + truyền CB_REPO_RAW."""
+    base = repo_raw(conf())
+    m = _REPO_RAW_RX.fullmatch(base)
+    br = m.group(1) if m else "main"
+    ts = int(time.time())
+    cands = raw_candidates(base, "windows/setup.ps1")
+    lines = ["Set-Location C:\\", f"$env:CB_REPO_RAW = '{base}'", "Remove-Item C:\\blue\\setup.ps1 -Force -ErrorAction SilentlyContinue"]
+    brs = [br, "main"] if br != "main" else ["main"]
+    for b, ru in zip(brs, cands):
+        lines.append(
+            f"if (-not (Test-Path C:\\blue\\setup.ps1) -or (Get-Item C:\\blue\\setup.ps1).Length -lt 5000) {{ "
+            f"curl.exe -fsSL -H \"Accept: application/vnd.github.raw\" -H \"User-Agent: BlueRoblox\" -o C:\\blue\\setup.ps1 "
+            f"\"https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/windows/setup.ps1?ref={b}\" }}"
+        )
+        lines.append(
+            f"if (-not (Test-Path C:\\blue\\setup.ps1) -or (Get-Item C:\\blue\\setup.ps1).Length -lt 5000) {{ "
+            f"curl.exe -fsSL -o C:\\blue\\setup.ps1 \"{ru}?t={ts}\" }}"
+        )
+    lines.append("& C:\\blue\\setup.ps1")
+    return "\n".join(lines)
 NOWIN = 0x08000000
 HIPRI = NOWIN | 0x00008000   # ABOVE_NORMAL — trình phát hình/cpapi/adb luôn được ưu tiên (Task Scheduler mặc định chạy THẤP → giật hình)
 def _boost_self():
@@ -70,6 +110,14 @@ def conf():
     except FileNotFoundError: pass
     return d
 
+def may_chinh(c=None):
+    c = conf() if c is None else c
+    return str(c.get("MAY_CHINH", "")).strip().lower() in ("1", "true", "yes", "on")
+
+def emu_none(c=None):
+    c = conf() if c is None else c
+    return str(c.get("EMU", "")).strip().lower() == "none" or may_chinh(c)
+
 
 def node_taken(node, host=None):
     """Tên máy chủ `node` đang được MÁY KHÁC báo cáo trên web (≤ 3 phút)? → tên máy Windows của máy đó · không / không hỏi được web → ''."""
@@ -106,7 +154,7 @@ def set_conf(key, val):
     if not done: lines.append(f"{key}={val}")
     open(CONF, "w", encoding="utf-8").write("\n".join(lines) + "\n")
 
-EMUS = {"ld": ("LDPlayer 9", "9"), "mumu": ("MuMu", "12,7"), "memu": ("MEmu", "7,12")}
+EMUS = {"ld": ("LDPlayer 9", "9"), "mumu": ("MuMu", "12,7"), "memu": ("MEmu", "7,12"), "none": ("Không giả lập (chỉ máy thật)", "-")}
 MUMU_DIRS = [r"C:\Program Files\Netease\MuMuPlayer-12.0", r"D:\Program Files\Netease\MuMuPlayer-12.0", r"C:\Program Files\Netease\MuMu Player 12",
              r"D:\Program Files\Netease\MuMu Player 12", r"C:\Program Files\Netease\MuMuPlayer", r"D:\Program Files\Netease\MuMuPlayer",
              r"C:\Program Files\MuMuPlayerGlobal-12.0", r"D:\Program Files\MuMuPlayerGlobal-12.0", r"C:\Program Files\Netease\MuMuPlayerGlobal-12.0",
@@ -190,6 +238,7 @@ def mumu_guess():
 
 def find_mumu(c, deep=True):
     """Thư mục MuMu ("" = chưa thấy). Dò sâu tối đa 2 phút/lần; thấy rồi thì ghi nhớ."""
+    if emu_none(c): return ""
     for d in [c.get("MUMU_DIR", "")] + MUMU_DIRS:
         f = mumu_cli(d)
         if f: return mumu_root(f)
@@ -214,8 +263,10 @@ def find_mumu(c, deep=True):
     return _MU["d"]
 
 def find_emu(c=None):
-    """(thư mục giả lập, chữ hiện trên đèn) theo loại đã chọn ở cloudphone.conf (EMU=ld|mumu|memu)."""
-    c = c or conf(); e = (c.get("EMU") or "").lower()
+    """(thư mục giả lập, chữ hiện trên đèn) theo loại đã chọn ở cloudphone.conf (EMU=ld|mumu|memu|none)."""
+    c = c or conf()
+    if emu_none(c): return "none", "Không giả lập (chỉ máy thật)"
+    e = (c.get("EMU") or "").lower()
     ld = next((d for d in [c.get("LD_DIR", ""), r"C:\LDPlayer\LDPlayer9", r"D:\LDPlayer\LDPlayer9", r"C:\leidian\LDPlayer9", r"D:\leidian\LDPlayer9"]
                if d and os.path.isfile(os.path.join(d, "ldconsole.exe"))), "")
     mm = next((d for d in [c.get("MEMU_DIR", ""), r"C:\Program Files\Microvirt\MEmu", r"D:\Program Files\Microvirt\MEmu"]
@@ -287,12 +338,15 @@ def kill_tree(pid):
 
 PORTS = {"ws-scrcpy": 8000, "cpapi": 8010, "duong-thang": 8443, "phat-hinh": int(conf().get("STREAM_PORT") or 8189)}
 def free_port(port):
-    """Tắt chương trình CŨ còn giữ cổng (vd ws-scrcpy cũ mất kết nối adb → web đen màn, bản mới không mở được cổng: EADDRINUSE)."""
+    """Tắt chương trình CŨ còn giữ cổng (vd ws-scrcpy cũ mất kết nối adb → web đen màn, bản mới không mở được cổng: EADDRINUSE).
+       MAY_CHINH=1: chỉ báo cổng đang bận (trả về số âm), KHÔNG tắt tiến trình khác."""
     out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, creationflags=NOWIN).stdout or ""
     pids = {ln.split()[-1] for ln in out.splitlines() if "LISTENING" in ln and re.search(rf"[:.]{port}\s", ln)}
+    pids = {pid for pid in pids if pid.isdigit() and int(pid) not in (0, os.getpid())}
+    if not pids: return 0
+    if may_chinh(): return -len(pids)
     for pid in pids:
-        if pid.isdigit() and int(pid) not in (0, os.getpid()):
-            kill_tree(pid)
+        kill_tree(pid)
     return len(pids)
 def cmd_pids(rx):
     """PID các chương trình python đang chạy có dòng lệnh khớp biểu thức rx (VD bản nhận đơn cloudphoned.py), trừ chính bảng này."""
@@ -323,10 +377,17 @@ class Svc:
         if self.p and self.p.poll() is None: return
         cwd, cmd = SERVICES[self.name]
         if not os.path.isdir(cwd): self.ui.say(self.name, f"✗ Chưa cài ({cwd}) — bấm Cài đặt trước"); return
-        if self.name in PORTS and free_port(PORTS[self.name]): self.ui.say(self.name, f"♻ Đã tắt bản cũ còn giữ cổng {PORTS[self.name]}"); time.sleep(1)
+        if self.name in PORTS:
+            fp = free_port(PORTS[self.name])
+            if fp < 0:
+                self.ui.say(self.name, f"⚠ Cổng {PORTS[self.name]} đang bận ({-fp} tiến trình) — MAY_CHINH=1 không tự tắt tiến trình khác"); return
+            if fp > 0:
+                self.ui.say(self.name, f"♻ Đã tắt bản cũ còn giữ cổng {PORTS[self.name]}"); time.sleep(1)
         if self.name == "ws-scrcpy": self.ui.adb_seen = adb_pid()
         if self.name == "cloudphoned":                 # 14/11: bảng cũ bị tắt ngang → bản nhận đơn cũ còn chạy → 2 bản cùng nhận đơn
             old = cmd_pids(r"cloudphoned\.py\W*$")
+            if old and may_chinh():
+                self.ui.say(self.name, f"⚠ Đang có {len(old)} bản cloudphoned.py khác chạy — MAY_CHINH=1 không tự tắt tiến trình khác"); return
             for pid in old: subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, creationflags=NOWIN)
             if old: self.ui.say(self.name, f"♻ Đã tắt {len(old)} bản nhận đơn cũ còn chạy (tránh 2 bản cùng nhận đơn)"); time.sleep(1)
         try:
@@ -442,7 +503,7 @@ class App:
         except Exception: pass
         if auto: r.after(1500, self.boot_auto)          # Windows khởi động lại → tự bật A→Z
         else: r.after(4000, self._auto_if_idle)         # 14/11: bảng mở KHÔNG kèm --auto mà chưa chạy gì → cũng tự bật A→Z
-        if not conf().get("EMU") and not auto: r.after(1200, self.choose_emu)    # lần đầu: hỏi máy chủ này chạy LDPlayer hay MuMu/MEmu
+        if not conf().get("EMU") and not may_chinh() and not auto: r.after(1200, self.choose_emu)    # lần đầu: hỏi máy chủ này chạy LDPlayer hay MuMu/MEmu/không giả lập
 
     # ---------- nhật ký ----------
     def say(self, tab, line): self.q.put((tab, line))
@@ -487,21 +548,23 @@ class App:
         threading.Thread(target=lambda: (sv.stop(), time.sleep(2), sv.start()), daemon=True).start()
     def _heal(self, n, c):
         if self.booting: return
+        no_emu = emu_none(c)
         on = lambda name: self.svcs[name].want
         # hộp thoại lỗi của MEmu ("MEmu start error"…) chặn MEmu tới khi có người bấm OK → tự đóng + ghi lại
-        try:
-            u = ctypes.windll.user32
-            for t in ("MEmu start error", "MEmu error", "Error"):
-                h = u.FindWindowW(None, t)
-                if h:
-                    n_ = u.GetWindowTextLengthW(h); buf = ctypes.create_unicode_buffer(n_ + 1); u.GetWindowTextW(h, buf, n_ + 1)
-                    pid = ctypes.c_ulong(); u.GetWindowThreadProcessId(h, ctypes.byref(pid))
-                    exe = ""
-                    try: exe = subprocess.run(["tasklist", "/FI", f"PID eq {pid.value}", "/FO", "CSV", "/NH"], capture_output=True, text=True, creationflags=NOWIN).stdout.lower()
-                    except Exception: pass
-                    if "memu" in exe:
-                        u.PostMessageW(h, 0x0010, 0, 0); self._fix(f"đóng hộp thoại lỗi MEmu: {buf.value}")
-        except Exception: pass
+        if not no_emu:
+            try:
+                u = ctypes.windll.user32
+                for t in ("MEmu start error", "MEmu error", "Error"):
+                    h = u.FindWindowW(None, t)
+                    if h:
+                        n_ = u.GetWindowTextLengthW(h); buf = ctypes.create_unicode_buffer(n_ + 1); u.GetWindowTextW(h, buf, n_ + 1)
+                        pid = ctypes.c_ulong(); u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+                        exe = ""
+                        try: exe = subprocess.run(["tasklist", "/FI", f"PID eq {pid.value}", "/FO", "CSV", "/NH"], capture_output=True, text=True, creationflags=NOWIN).stdout.lower()
+                        except Exception: pass
+                        if "memu" in exe:
+                            u.PostMessageW(h, 0x0010, 0, 0); self._fix(f"đóng hộp thoại lỗi MEmu: {buf.value}")
+            except Exception: pass
         # adb server do CHÍNH bảng giữ (không làm "con" của dịch vụ nào → tắt/bật dịch vụ không kéo adb chết theo)
         if n % 2 == 0 and on("ws-scrcpy") and not adb_pid():
             subprocess.run([os.path.join(B, "platform-tools", "adb.exe"), "start-server"], capture_output=True, creationflags=HIPRI, env=ENV, timeout=30)
@@ -532,61 +595,63 @@ class App:
                     self._cf_rs = time.time()
                     self._fix("web không vào được (cổng trong máy vẫn tốt) → khởi động lại đường hầm Cloudflare")
                     subprocess.run(["powershell", "-NoProfile", "-Command", "Restart-Service cloudflared -Force; Start-Sleep 2; Start-Service cloudflared"], capture_output=True, creationflags=NOWIN, timeout=120)
-        # ~1 phút: lệnh MEmu treo quá 3 phút → tắt; máy khách mất kết nối điều khiển → nối lại
-        if n % 15 == 5 and on("cloudphoned") and not getattr(self, "_stuckjob", False):
-            def sj():
-                self._stuckjob = True
-                try:
-                    ps = ("Get-CimInstance Win32_Process -Filter \"name='memuc.exe'\" | Where-Object { $_.CreationDate -lt (Get-Date).AddMinutes(-3) } | "
-                          "ForEach-Object { Stop-Process -Id $_.ProcessId -Force; 'X' }; "
-                          # lệnh phonectl ngắn (list / connect-all / show…) chạy quá 5 phút = treo → tắt (nó giữ khoá MEmu, chặn đơn khách)
-                          "Get-CimInstance Win32_Process -Filter \"name='python.exe'\" | Where-Object { $_.CommandLine -match 'phonectl\\.py\" (connect-all|list|show|hide|capacity|perms)|phonectl\\.py (connect-all|list|show|hide|capacity|perms)' "
-                          "-and $_.CreationDate -lt (Get-Date).AddMinutes(-5) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force; 'X' }")
-                    out = runq(["powershell", "-NoProfile", "-Command", ps], 60)
-                    if "X" in out: self._fix(f"tắt {out.count('X')} lệnh MEmu bị treo")
-                    r = runq([PY, "phonectl.py", "connect-all"], 180)
-                    k = r.count("nối lại")
-                    if k: self._fix(f"nối lại điều khiển {k} máy khách")
-                except Exception as e: self.say("Tổng quan", f"🩺 gỡ treo lỗi: {e}")
-                finally: self._stuckjob = False
-            threading.Thread(target=sj, daemon=True).start()
-        # ~1 phút: máy khách còn hạn mà đang TẮT ngoài ý muốn (bấm Close trong Multiple Instance Manager, MEmu văng…) → tự bật lại
-        if n % 15 == 7 and on("cloudphoned") and not getattr(self, "_bootjob", False):
-            def bj():
-                self._bootjob = True
-                try:
-                    r = runq([PY, "phonectl.py", "bootall", "--quiet"], 1800)
-                    for ln in r.splitlines():
-                        if ln.strip() and ("▶" in ln or "✅" in ln or "✗" in ln or "⚠" in ln): self._fix(ln.strip())
-                except Exception as e: self.say("Tổng quan", f"🩺 tự bật máy lỗi: {e}")
-                finally: self._bootjob = False
-            threading.Thread(target=bj, daemon=True).start()
-        # ~2 phút: CHỐNG KẸT — máy chạy mà Android không lên → khởi động lại; kẹt mãi → xoá máy hỏng + tạo lại máy khách; dọn giả lập cp_ thừa
-        if n % 30 == 22 and on("cloudphoned") and not getattr(self, "_healjob", False):
-            def hj():
-                self._healjob = True
-                try:
-                    r = runq([PY, "phonectl.py", "heal", "--orphans"], 1200)
-                    for ln in r.splitlines():
-                        if ln.startswith(("KHOI_DONG_LAI", "XOA_HONG", "XOA_THUA", "Đã xoá")): self._fix(ln.split(" ", 1)[-1] if ln.startswith(("KHOI", "XOA")) else ln)
-                    if "XOA_HONG" in r:
-                        self._fix("tạo lại máy khách vừa xoá (giữ chủ máy, cấu hình, hạn dùng)")
-                        runq([PY, "run.py", "remake.py", "all"], 3600)
-                except Exception as e: self.say("Tổng quan", f"🩺 chống kẹt lỗi: {e}")
-                finally: self._healjob = False
-            threading.Thread(target=hj, daemon=True).start()
-        # ~1 phút: giữ sẵn máy dựng trước (khách mua → có máy sau ~1 phút thay vì 4–5 phút)
-        if n % 15 == 10 and on("cloudphoned") and not getattr(self, "_pooljob", False):
-            def pj():
-                self._pooljob = True
-                try:
-                    r = runq([PY, "phonectl.py", "pool"], 1500)
-                    for ln in r.splitlines():
-                        if ln.startswith(("DUNG_SAN", "SAN_SANG", "LỖI", "XOA_DO")):
-                            self.say("Tổng quan", "⚡ Máy dựng sẵn: " + ln.split(" ", 1)[-1] + f"  ({time.strftime('%H:%M:%S')})")
-                except Exception as e: self.say("Tổng quan", f"⚡ dựng máy sẵn lỗi: {e}")
-                finally: self._pooljob = False
-            threading.Thread(target=pj, daemon=True).start()
+        # Các việc giả lập (gỡ treo memuc, connect-all, bootall, heal, pool): bỏ qua hoàn toàn khi EMU=none
+        if not no_emu:
+            # ~1 phút: lệnh MEmu treo quá 3 phút → tắt; máy khách mất kết nối điều khiển → nối lại
+            if n % 15 == 5 and on("cloudphoned") and not getattr(self, "_stuckjob", False):
+                def sj():
+                    self._stuckjob = True
+                    try:
+                        ps = ("Get-CimInstance Win32_Process -Filter \"name='memuc.exe'\" | Where-Object { $_.CreationDate -lt (Get-Date).AddMinutes(-3) } | "
+                              "ForEach-Object { Stop-Process -Id $_.ProcessId -Force; 'X' }; "
+                              # lệnh phonectl ngắn (list / connect-all / show…) chạy quá 5 phút = treo → tắt (nó giữ khoá MEmu, chặn đơn khách)
+                              "Get-CimInstance Win32_Process -Filter \"name='python.exe'\" | Where-Object { $_.CommandLine -match 'phonectl\\.py\" (connect-all|list|show|hide|capacity|perms)|phonectl\\.py (connect-all|list|show|hide|capacity|perms)' "
+                              "-and $_.CreationDate -lt (Get-Date).AddMinutes(-5) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force; 'X' }")
+                        out = runq(["powershell", "-NoProfile", "-Command", ps], 60)
+                        if "X" in out: self._fix(f"tắt {out.count('X')} lệnh MEmu bị treo")
+                        r = runq([PY, "phonectl.py", "connect-all"], 180)
+                        k = r.count("nối lại")
+                        if k: self._fix(f"nối lại điều khiển {k} máy khách")
+                    except Exception as e: self.say("Tổng quan", f"🩺 gỡ treo lỗi: {e}")
+                    finally: self._stuckjob = False
+                threading.Thread(target=sj, daemon=True).start()
+            # ~1 phút: máy khách còn hạn mà đang TẮT ngoài ý muốn (bấm Close trong Multiple Instance Manager, MEmu văng…) → tự bật lại
+            if n % 15 == 7 and on("cloudphoned") and not getattr(self, "_bootjob", False):
+                def bj():
+                    self._bootjob = True
+                    try:
+                        r = runq([PY, "phonectl.py", "bootall", "--quiet"], 1800)
+                        for ln in r.splitlines():
+                            if ln.strip() and ("▶" in ln or "✅" in ln or "✗" in ln or "⚠" in ln): self._fix(ln.strip())
+                    except Exception as e: self.say("Tổng quan", f"🩺 tự bật máy lỗi: {e}")
+                    finally: self._bootjob = False
+                threading.Thread(target=bj, daemon=True).start()
+            # ~2 phút: CHỐNG KẸT — máy chạy mà Android không lên → khởi động lại; kẹt mãi → xoá máy hỏng + tạo lại máy khách; dọn giả lập cp_ thừa
+            if n % 30 == 22 and on("cloudphoned") and not getattr(self, "_healjob", False):
+                def hj():
+                    self._healjob = True
+                    try:
+                        r = runq([PY, "phonectl.py", "heal", "--orphans"], 1200)
+                        for ln in r.splitlines():
+                            if ln.startswith(("KHOI_DONG_LAI", "XOA_HONG", "XOA_THUA", "Đã xoá")): self._fix(ln.split(" ", 1)[-1] if ln.startswith(("KHOI", "XOA")) else ln)
+                        if "XOA_HONG" in r:
+                            self._fix("tạo lại máy khách vừa xoá (giữ chủ máy, cấu hình, hạn dùng)")
+                            runq([PY, "run.py", "remake.py", "all"], 3600)
+                    except Exception as e: self.say("Tổng quan", f"🩺 chống kẹt lỗi: {e}")
+                    finally: self._healjob = False
+                threading.Thread(target=hj, daemon=True).start()
+            # ~1 phút: giữ sẵn máy dựng trước (khách mua → có máy sau ~1 phút thay vì 4–5 phút)
+            if n % 15 == 10 and on("cloudphoned") and not getattr(self, "_pooljob", False):
+                def pj():
+                    self._pooljob = True
+                    try:
+                        r = runq([PY, "phonectl.py", "pool"], 1500)
+                        for ln in r.splitlines():
+                            if ln.startswith(("DUNG_SAN", "SAN_SANG", "LỖI", "XOA_DO")):
+                                self.say("Tổng quan", "⚡ Máy dựng sẵn: " + ln.split(" ", 1)[-1] + f"  ({time.strftime('%H:%M:%S')})")
+                    except Exception as e: self.say("Tổng quan", f"⚡ dựng máy sẵn lỗi: {e}")
+                    finally: self._pooljob = False
+                threading.Thread(target=pj, daemon=True).start()
         # ~5 phút: ổ đĩa sắp đầy → cảnh báo
         if n % 75 == 40:
             import shutil
@@ -594,12 +659,19 @@ class App:
             if free < 15: self.say("Tổng quan", f"⚠ Ổ C: chỉ còn {free:.0f} GB trống — máy mới có thể không tạo được. Xoá bớt máy hết hạn / file rác.")
 
     def cleanup(self):
+        if emu_none():
+            self.say("Tổng quan", "ℹ EMU=none: không có giả lập để dọn."); return
         if messagebox.askyesno("Dọn giả lập thừa", "XOÁ mọi giả lập trong MEmu KHÔNG thuộc danh sách CloudBlue (giả lập cũ, tạo dở, bị kẹt)?\n"
                                "Máy khách đang thuê và máy test1 được GIỮ NGUYÊN."):
             self.job("Dọn giả lập thừa", [PY, "phonectl.py", "cleanup"])
 
     # ================= TỰ ĐĂNG NHẬP WINDOWS + TỰ CHẠY QUYỀN ADMIN =================
     def autologon(self):
+        if may_chinh():
+            self.say("Tổng quan", "ℹ MAY_CHINH=1: không bật tự đăng nhập Windows / không bỏ Windows Hello trên máy tính cá nhân.")
+            try: messagebox.showinfo("Chế độ máy chính", "Đang bật MAY_CHINH=1: bỏ qua tự đăng nhập Windows và cài đặt nguồn điện.")
+            except Exception: pass
+            return
         user = os.environ.get("USERNAME", ""); dom = os.environ.get("USERDOMAIN", "") or os.environ.get("COMPUTERNAME", "")
         if not messagebox.askyesno("Tự đăng nhập + tự chạy",
                 f"Bật 3 thứ để mất điện / khởi động lại là TỰ chạy lại hết, không cần ai bấm:\n\n"
@@ -688,12 +760,13 @@ Write-Host '[OK] Khong ngu, khong tat man hinh'
                 try: socket.create_connection(("1.1.1.1", 443), 5).close(); break
                 except OSError: time.sleep(5)
             time.sleep(15)
-            stepmsg("2/5 Dọn lệnh MEmu kẹt từ lần trước…")
-            for im in ("memuc.exe",): subprocess.run(["taskkill", "/F", "/IM", im], capture_output=True, creationflags=NOWIN)
-            for fn in os.listdir(os.path.join(B, "redroid")) if os.path.isdir(os.path.join(B, "redroid")) else []:
-                if fn.endswith(".lock"):
-                    try: os.remove(os.path.join(B, "redroid", fn))
-                    except OSError: pass
+            if not emu_none():
+                stepmsg("2/5 Dọn lệnh MEmu kẹt từ lần trước…")
+                for im in ("memuc.exe",): subprocess.run(["taskkill", "/F", "/IM", im], capture_output=True, creationflags=NOWIN)
+                for fn in os.listdir(os.path.join(B, "redroid")) if os.path.isdir(os.path.join(B, "redroid")) else []:
+                    if fn.endswith(".lock"):
+                        try: os.remove(os.path.join(B, "redroid", fn))
+                        except OSError: pass
             stepmsg("3/5 Bật trình phát hình + cổng bảo vệ + nhận đơn…")
             self.root.after(0, self.start_all)
             t0 = time.time()
@@ -701,8 +774,12 @@ Write-Host '[OK] Khong ngu, khong tat man hinh'
             q = subprocess.run(["sc", "query", "cloudflared"], capture_output=True, text=True, creationflags=NOWIN).stdout or ""
             if "SERVICE_NAME" in q and "RUNNING" not in q:
                 subprocess.run(["sc", "start", "cloudflared"], capture_output=True, creationflags=NOWIN)
-            stepmsg("4/5 Bật lại các máy khách còn hạn (mỗi máy ~1–2 phút)…")
-            code, out = self.job("Bật lại máy khách sau khi khởi động", [PY, "phonectl.py", "bootall"], wait=True)
+            if emu_none():
+                code = 0
+                stepmsg("4/5 Chế độ chỉ máy thật (EMU=none): bỏ qua bật máy ảo…")
+            else:
+                stepmsg("4/5 Bật lại các máy khách còn hạn (mỗi máy ~1–2 phút)…")
+                code, out = self.job("Bật lại máy khách sau khi khởi động", [PY, "phonectl.py", "bootall"], wait=True)
             stepmsg("5/5 Kiểm tra đủ đèn xanh…")
             t0 = time.time()
             while time.time() - t0 < 180 and not all(self.state.get(x) for x in self.NAMES): time.sleep(4)
@@ -803,7 +880,7 @@ Write-Host '[OK] Khong ngu, khong tat man hinh'
         log = os.path.join(LOGS, "setup.log")
         try: os.remove(log)
         except OSError: pass
-        run_admin(f"Set-Location C:\\\ncurl.exe -fsSL -H \"Accept: application/vnd.github.raw\" -H \"User-Agent: BlueRoblox\" -o C:\\blue\\setup.ps1 \"https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/windows/setup.ps1\"; if ($LASTEXITCODE -ne 0) {{ curl.exe -fsSL -o C:\\blue\\setup.ps1 \"{RAW}/windows/setup.ps1?t={int(time.time())}\" }}\n& C:\\blue\\setup.ps1", log)
+        run_admin(_setup_ps_cmd(), log)
         self.tail(log, "Cài đặt / Cập nhật")
 
     def choose_emu(self, first=False):
@@ -814,13 +891,17 @@ Write-Host '[OK] Khong ngu, khong tat man hinh'
                          "Mỗi máy chủ chỉ cài 1 loại. Chọn sai thì bấm 🎛 Chọn giả lập để đổi.", fg=MUTED, bg=BG, font=("Segoe UI", 10), justify="left").pack(padx=24)
         cur = (conf().get("EMU") or "").lower()
         def pick(e, av):
-            set_conf("EMU", e); set_conf("ANDROIDS", av); w.destroy()
+            set_conf("EMU", e); set_conf("ANDROIDS", av)
+            if e == "none":
+                set_conf("POOL_SIZE", "0"); set_conf("CAPTURE", "scrcpy"); set_conf("REAL", "1")
+            w.destroy()
             self.say("Tổng quan", f"✓ Máy chủ này: {EMUS[e][0]} · nhận đơn Android {av}. Đang bật lại phần nhận đơn…")
             if e == "mumu":                                    # dò MuMu ở nền (không treo bảng); không thấy → mở hộp chọn thư mục
                 threading.Thread(target=lambda: find_mumu(conf()) or self.root.after(0, self.pick_mumu_dir), daemon=True).start()
             if self.svcs["cloudphoned"].alive(): threading.Thread(target=lambda: self._restart_svc("cloudphoned"), daemon=True).start()
         for e, (nm, av), desc in (("ld", EMUS["ld"], "Android 9 · ổn định, nhẹ"), ("mumu", EMUS["mumu"], "Android 12 + Android 7 (cần máy mẫu tpl_a7 nếu MuMu mặc định là 12)"),
-                                  ("memu", EMUS["memu"], "Android 7 + Android 12 (Android 12 cần máy mẫu tpl_a12)")):
+                                  ("memu", EMUS["memu"], "Android 7 + Android 12 (Android 12 cần máy mẫu tpl_a12)"),
+                                  ("none", EMUS["none"], "Chỉ phục vụ điện thoại thật cắm USB (POOL_SIZE=0, không đụng giả lập)")):
             b = tk.Button(w, text=f"{nm}  —  {desc}" + ("   ✓ đang dùng" if cur == e else ""), command=lambda e=e, av=av: pick(e, av),
                           bg=BLUE if cur == e else CARD, fg="white" if cur == e else FG, relief="flat", font=("Segoe UI", 11, "bold"),
                           padx=14, pady=10, anchor="w", cursor="hand2", bd=0)
@@ -917,10 +998,14 @@ Write-Host '[OK] Khong ngu, khong tat man hinh'
         for s in self.svcs.values(): s.stop()
 
     def test_phone(self):
+        if emu_none():
+            self.say("Tổng quan", "ℹ EMU=none: không tạo máy thử giả lập."); return
         if not messagebox.askyesno("Tạo máy thử", "Tạo máy MEmu tên 'test1' (4GB RAM, 4 nhân) để thử? Mất 1–3 phút."): return
         self.job("Tạo máy thử test1", [PY, "phonectl.py", "create", "test1", "--ram", "4", "--cpu", "4"])
 
     def remake(self):
+        if emu_none():
+            self.say("Tổng quan", "ℹ EMU=none: không có máy ảo để làm mới."); return
         def ask(code):
             txt = self.texts["Việc đang làm"].get("1.0", "end")
             m = re.findall(r"cần làm mới trên Windows: (\d+)", txt)
@@ -931,6 +1016,11 @@ Write-Host '[OK] Khong ngu, khong tat man hinh'
         self.job("Máy khách cần làm mới", [PY, "run.py", "remake.py", "list"], done=ask)
 
     def optimize(self):
+        if may_chinh():
+            self.say("Tổng quan", "ℹ MAY_CHINH=1: bỏ qua tối ưu Windows (không đổi nguồn điện / Defender / Game DVR / giờ / TLS trên máy tính cá nhân).")
+            try: messagebox.showinfo("Chế độ máy chính", "Đang bật MAY_CHINH=1: không chạy tối ưu Windows trên máy tính cá nhân.")
+            except Exception: pass
+            return
         if not messagebox.askyesno("Tối ưu Windows", "Bật chế độ hiệu năng cao, không cho máy ngủ, cho Windows Defender bỏ qua thư mục giả lập + CloudBlue "
                                    "(đỡ giật ổ cứng — máy không có Defender thì bỏ qua), tắt quay màn hình nền của Xbox Game Bar, bật đồng bộ giờ, "
                                    "TLS 1.2 cho PowerShell?\nWindows sẽ hỏi quyền Admin."): return
@@ -1068,7 +1158,7 @@ Write-Host '[OK] PowerShell / .NET dung TLS 1.2 (Windows cu het loi SSL/TLS)'
                 self.stop_all(); log = os.path.join(LOGS, "setup.log")
                 try: os.remove(log)
                 except OSError: pass
-                run_admin(f"Set-Location C:\\\ncurl.exe -fsSL -H \"Accept: application/vnd.github.raw\" -H \"User-Agent: BlueRoblox\" -o C:\\blue\\setup.ps1 \"https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/windows/setup.ps1\"; if ($LASTEXITCODE -ne 0) {{ curl.exe -fsSL -o C:\\blue\\setup.ps1 \"{RAW}/windows/setup.ps1?t={int(time.time())}\" }}\n& C:\\blue\\setup.ps1", log)
+                run_admin(_setup_ps_cmd(), log)
                 self.tail(log, "Cài đặt", 3600, wait=True)
             ok = os.path.isfile(os.path.join(B, "ws-scrcpy", "dist", "index.js"))
             step("1/6 Cài đặt phần mềm", ok, "" if ok else "cài chưa xong — xem tab Việc đang làm")
@@ -1099,16 +1189,19 @@ Write-Host '[OK] PowerShell / .NET dung TLS 1.2 (Windows cu het loi SSL/TLS)'
             while time.time() - t0 < 90 and not (port_open(8000) and port_open(8010)): time.sleep(2)
             okd = port_open(8000) and port_open(8010) and self.svcs["cloudphoned"].alive()
             step("4/6 Bật trình phát hình + cổng bảo vệ + nhận đơn", okd, "" if okd else "xem tab ws-scrcpy / cpapi / cloudphoned")
-            # 5) thử MEmu
-            code, out = self.job("Danh sách máy", [PY, "phonectl.py", "list"], wait=True)
-            if "chưa có máy nào" in out:
-                S("5/6 Đang tạo máy thử test1 trên MEmu (1–3 phút)…")
-                code, out = self.job("Tạo máy thử test1", [PY, "phonectl.py", "create", "test1", "--ram", "4", "--cpu", "4"], wait=True)
-                okm = code == 0 and "✅" in out and "sẵn sàng" in out
-                step("5/6 Tạo + điều khiển máy MEmu", okm, "" if okm else "lỗi tạo máy — chụp tab Việc đang làm gửi hỗ trợ")
-                if okm: self.job("Xoá máy thử", [PY, "phonectl.py", "delete", "test1"], wait=True)
+            # 5) thử MEmu (bỏ khi EMU=none)
+            if emu_none():
+                step("5/6 Chế độ chỉ máy thật (EMU=none)", True, "bỏ qua tạo máy thử test1")
             else:
-                step("5/6 Máy MEmu", True, "đã có máy đang chạy")
+                code, out = self.job("Danh sách máy", [PY, "phonectl.py", "list"], wait=True)
+                if "chưa có máy nào" in out:
+                    S("5/6 Đang tạo máy thử test1 trên MEmu (1–3 phút)…")
+                    code, out = self.job("Tạo máy thử test1", [PY, "phonectl.py", "create", "test1", "--ram", "4", "--cpu", "4"], wait=True)
+                    okm = code == 0 and "✅" in out and "sẵn sàng" in out
+                    step("5/6 Tạo + điều khiển máy MEmu", okm, "" if okm else "lỗi tạo máy — chụp tab Việc đang làm gửi hỗ trợ")
+                    if okm: self.job("Xoá máy thử", [PY, "phonectl.py", "delete", "test1"], wait=True)
+                else:
+                    step("5/6 Máy MEmu", True, "đã có máy đang chạy")
             # 6) web
             okw, note = False, ""
             try:

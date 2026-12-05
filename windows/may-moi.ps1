@@ -16,7 +16,7 @@
 #     GIU MuMu + may mau (tpl_...) + may goc #0 + may rieng khong phai cp_/spare_. Web con may khach dang thue o may chu do -> DUNG.
 #     Phai go dung "XOA SACH <ten may chu cu>" moi xoa. Khoa Supabase cu duoc dung lai (khoi dan lai).
 # =====================================================================================================
-param([int]$N = 0, [switch]$XoaSach)
+param([int]$N = 0, [switch]$XoaSach, [switch]$KhongGiaLap, [switch]$MayChinh)
 $ErrorActionPreference = 'Continue'
 $B = 'C:\blue'
 $PY = 'C:\Program Files\Python312\python.exe'
@@ -199,20 +199,26 @@ if ($cur -and ($XoaSach -or $cur -ne $Node)) {
     if (-not ((@(Invoke-XoaSach $cur))[-1] -eq $true)) { return }      # chi tin gia tri CUOI (ham PowerShell tra ca chu da in)
 }
 Write-Host "`n== 1/6 Cai dat (setup.ps1 - lan dau 10-15 phut) ==" -ForegroundColor Cyan
+$noEmu = [bool]$KhongGiaLap -or [bool]$MayChinh -or ((Get-Conf 'EMU').ToLower() -eq 'none') -or ((Get-Conf 'MAY_CHINH') -match '^(1|true|yes|on)$')
 $MU = $null
-try {
-    $MU = @(@("C:\Program Files\Netease\MuMuPlayer", "D:\Program Files\Netease\MuMuPlayer") +
-            @(Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
-              Where-Object { "$($_.DisplayName)" -match 'mumu' } | ForEach-Object { "$($_.InstallLocation)".TrimEnd('\') }) |
-          Where-Object { $_ -and ((Test-Path "$_\nx_main\mumu-cli.exe") -or (Test-Path "$_\nx_main\MuMuManager.exe") -or (Test-Path "$_\shell\MuMuManager.exe")) })[0]
-} catch {}
+if (-not $noEmu) {
+    try {
+        $MU = @(@("C:\Program Files\Netease\MuMuPlayer", "D:\Program Files\Netease\MuMuPlayer") +
+                @(Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
+                  Where-Object { "$($_.DisplayName)" -match 'mumu' } | ForEach-Object { "$($_.InstallLocation)".TrimEnd('\') }) |
+              Where-Object { $_ -and ((Test-Path "$_\nx_main\mumu-cli.exe") -or (Test-Path "$_\nx_main\MuMuManager.exe") -or (Test-Path "$_\shell\MuMuManager.exe")) })[0]
+    } catch {}
+}
 Remove-Item "$B\setup.ps1" -ErrorAction SilentlyContinue
 curl.exe -fsSL -H "Accept: application/vnd.github.raw" -o "$B\setup.ps1" "$R/windows/setup.ps1"
 if (-not (Test-Path "$B\setup.ps1") -or (Get-Item "$B\setup.ps1").Length -lt 5000) { curl.exe -fsSL -o "$B\setup.ps1" "$W/windows/setup.ps1?t=$(Get-Random)" }
 if (-not (Test-Path "$B\setup.ps1") -or (Get-Item "$B\setup.ps1").Length -lt 5000) { Write-Host 'Chua tai duoc setup.ps1 tu GitHub (mang?) - thu lai sau 1 phut.' -ForegroundColor Red; return }
 Set-ExecutionPolicy -Scope Process Bypass -Force
-& "$B\setup.ps1" -Node $Node -PubHost $Pub
-if (-not (Test-Path "$B\cloudphone.conf") -and $MU) {
+$setupArgs = @{ Node = $Node; PubHost = $Pub }
+if ($KhongGiaLap -or $noEmu) { $setupArgs['KhongGiaLap'] = $true }
+if ($MayChinh) { $setupArgs['MayChinh'] = $true }
+& "$B\setup.ps1" @setupArgs
+if (-not $noEmu -and -not (Test-Path "$B\cloudphone.conf") -and $MU) {
     Write-Host "`n== Bo cai chua nhan MuMu -> tu tao cau hinh $Node (MuMu: $MU) roi chay lai ==" -ForegroundColor Cyan
     @("# CloudBlue - cau hinh may chu (KHONG dua file nay len GitHub)", "SUPABASE_URL=https://nprftgodswlpzomcttal.supabase.co", "SUPABASE_SERVICE_KEY=DAN_SERVICE_ROLE_KEY_VAO_DAY",
       "PUBLIC_BASE=https://$Pub", "STREAM_WS=wss://$Strm/v2/stream", "CPAPI_ORIGINS=https://cloudblue.vn,https://www.cloudblue.vn", "NOTIFY_URL=https://cloudblue.vn/api/notify-admin",

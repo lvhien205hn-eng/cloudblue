@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120313 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120505 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -56,6 +56,14 @@ def load_conf():
     return c
 
 CFG = load_conf()
+def may_chinh(cfg=None):
+    cfg = CFG if cfg is None else cfg
+    return str(cfg.get("MAY_CHINH", "")).strip().lower() in ("1", "true", "yes", "on")
+def emu_none(cfg=None):
+    cfg = CFG if cfg is None else cfg
+    return str(cfg.get("EMU", "")).strip().lower() == "none" or may_chinh(cfg)
+MAY_CHINH = may_chinh(CFG)
+EMU_NONE = emu_none(CFG)
 SB = CFG["SUPABASE_URL"].rstrip("/")
 KEY = CFG["SUPABASE_SERVICE_KEY"]
 BASE = CFG["PUBLIC_BASE"].rstrip("/")
@@ -269,6 +277,9 @@ def engine(refresh=False):
             time.sleep(ENG_RETRY_S); _engine_read()
     return _eng
 def _engine_read():
+    if emu_none():
+        _eng.update(emu="none", androids=[], none=True, missing=[], t=time.time(), bad=0)
+        return
     try:
         r = phonectl(["engine"]); j = json.loads((r.stdout or "").strip().splitlines()[-1])
         av = [str(x) for x in j.get("androids") or []]
@@ -299,8 +310,9 @@ def eng_due(t_now=None):
 KNOWN_ANDROIDS = ("7", "9", "12", "13", "14", "15", "16")
 def android_ok(row):
     """Đơn này đúng bản Android máy chủ này bán? (đơn cũ không ghi bản / máy chủ chưa khai báo → nhận như cũ)"""
+    if emu_none(): return False             # EMU=none / MAY_CHINH=1: chỉ máy thật, không nhận đơn máy ảo
     e = engine()
-    if e.get("none"): return False          # có giả lập mà không bản nào tạo được (thiếu máy mẫu) → không nhận đơn nào
+    if e.get("none") or e.get("emu") == "none": return False          # có giả lập mà không bản nào tạo được (thiếu máy mẫu) → không nhận đơn nào
     av = e["androids"]
     if not av: return True
     v = str(row.get("android") or "").strip()
@@ -594,7 +606,9 @@ def claim(row):
     if n:                                           # đã có server nhận rồi (admin chọn / máy chủ khác)
         if n != NODE_ID: return False
         if row.get("real_device"): return REAL_ON   # 28/11e (SQL v70): máy thật cắm ở máy chủ này → không chuyển đi đâu được
+        if emu_none(): return False                 # EMU=none: không bán máy ảo (kể cả đơn chỉ định node này)
         return not handover(row)                    # 16/11e: admin chọn máy chủ này mà nó gần đầy → chuyển sang máy chủ trống nhất
+    if emu_none(): return False                     # EMU=none: chỉ nhận đơn máy thật đã ghi node này
     if row.get("avoid_node") and row.get("avoid_node") == NODE_ID:   # 28/11d (SQL v67): khách ĐỔI MÁY CHỦ → máy mới phải sang máy chủ khác
         if PRIMARY: refund_unserved(row)
         return False
@@ -1381,15 +1395,15 @@ def _bg_dondep():
 #    định 8 ngày, 0 = tắt) → cp_purge_idle → máy chủ xoá vĩnh viễn, KHÔNG hoàn tiền. Máy treo game / có người xem không bao giờ ngủ → không bị xoá.
 #    Thời gian máy chủ TẮT không tính (khách không mở được). Máy chủ ghi cloud_phones.idle_since → thẻ máy của khách báo trước.
 CLEAN_ON = CFG.get("AUTO_CLEAN", "1") != "0"
-CLOCK_FIX = CFG.get("CLOCK_FIX", "1") != "0"
+CLOCK_FIX = (not MAY_CHINH) and (CFG.get("CLOCK_FIX", "1") != "0")
 IDLE_H_CFG = max(0.0, _f("IDLE_STOP_H", 18))
 ALIVE_F = os.path.join(HOME, "logs", "cpd_alive.json")
 DOWN_F = os.path.join(HOME, "logs", "cpd_down.json")
 _clean = {"next": 0.0, "idle_next": 0.0, "site": {}, "site_t": 0.0, "down": None, "alive_t": 0.0, "said": {}}
 
-def _site_data():
-    """settings.data (đọc 5 phút / lần)."""
-    if time.time() - _clean["site_t"] > 300:
+def _site_data(max_age=300):
+    """settings.data (đọc 5 phút / lần; max_age nhỏ hơn → đọc mới hơn)."""
+    if time.time() - _clean["site_t"] > max_age:
         try: _clean["site"] = ((sb("GET", "settings?id=eq.1&select=data") or [{}])[0].get("data") or {}); _clean["site_t"] = time.time()
         except Exception: pass
     return _clean["site"]
@@ -1545,9 +1559,39 @@ SW_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 SW_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SW_TRIES_F = os.path.join(HOME, "logs", "cap-nhat-tu-dong.json")
 SUA_FILE = os.path.join(HOME, "sua-tat-ca.py")
+_REPO_RAW_MAIN = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main"
+_REPO_RAW_RX = re.compile(r"^https://raw\.githubusercontent\.com/lvhien205hn-eng/cloudblue/([A-Za-z0-9][A-Za-z0-9._-]{0,60})$")
+
+def repo_raw(cfg=None):
+    """05/12 · nguồn tải theo nhánh (REPO_RAW trong cloudphone.conf); sai hoặc trống → main."""
+    v = (cfg.get("REPO_RAW") if isinstance(cfg, dict) else cfg) or ""
+    v = str(v).strip().rstrip("/")
+    return v if _REPO_RAW_RX.fullmatch(v) else _REPO_RAW_MAIN
+
+def raw_candidates(base, path):
+    """05/12 · danh sách URL raw [nhánh, main] (bỏ trùng khi base là main)."""
+    b = repo_raw(base)
+    p = str(path or "").lstrip("/")
+    urls = [f"{b}/{p}"]
+    m = f"{_REPO_RAW_MAIN}/{p}"
+    if m not in urls:
+        urls.append(m)
+    return urls
+
+def _sua_urls(cfg=None):
+    """05/12 · danh sách URL tải sua-tat-ca.py theo nhánh REPO_RAW (quay về main nếu nhánh mất)."""
+    base = repo_raw(CFG if cfg is None else cfg)
+    out = []
+    for ru in raw_candidates(base, "windows/sua-tat-ca.py"):
+        m = _REPO_RAW_RX.match(ru.rsplit("/windows/", 1)[0])
+        br = m.group(1) if m else "main"
+        out.append((f"https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/windows/sua-tat-ca.py?ref={br}", {"Accept": "application/vnd.github.raw"}))
+        out.append((ru, {}))
+    return tuple(out)
+
 SUA_URLS = (("https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/windows/sua-tat-ca.py?ref=main", {"Accept": "application/vnd.github.raw"}),
             ("https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main/windows/sua-tat-ca.py", {}))
-FOLLOW_ON = (CFG.get("TU_CAP_NHAT", "1") or "1").strip() != "0"
+FOLLOW_ON = (not MAY_CHINH) and ((CFG.get("TU_CAP_NHAT", "1") or "1").strip() != "0")
 FOLLOW_JITTER = _f("TU_CAP_NHAT_LECH_S", 600)     # lệch giờ ngẫu nhiên (giây) giữa các máy chủ
 FOLLOW_TRIES = 2
 FOLLOW_SKIP_S = 1800                              # GitHub chưa có đúng bản đó → 30 phút sau mới đối chiếu lại (không hỏi GitHub mỗi 5 phút)
@@ -1735,7 +1779,7 @@ def sua_fetch(get=None):
     def _get(url, h):
         req = urllib.request.Request(url, headers=dict({"User-Agent": "cloudblue-sua-tat-ca", "Cache-Control": "no-cache"}, **h))
         with urllib.request.urlopen(req, timeout=60) as r: return r.read()
-    for url, h in SUA_URLS:
+    for url, h in (_sua_urls(CFG) if "_sua_urls" in globals() and "CFG" in globals() else SUA_URLS):
         try: data = (get or _get)(url, h)
         except Exception: continue
         m = re.search(rb'^VER = "([0-9a-z/]{3,12})"', data or b"", re.M)
@@ -1879,7 +1923,7 @@ def _bg_follow():
 RELAY_FILE = os.path.join(HOME, "vnrelay.py")
 RELAY_STATE_F = os.path.join(HOME, "logs", "relay.json")
 RELAY_LOG_F = os.path.join(HOME, "logs", "relay.log")
-RELAY_AUTO = (CFG.get("RELAY_AUTO", "1") or "1").strip() != "0"
+RELAY_AUTO = (CFG.get("RELAY_AUTO", "1") or "1").strip() != "0" and not may_chinh(CFG)   # 05/12: máy chính (MAY_CHINH=1) không cài VPS trung chuyển
 
 def relay_info(path=None):
     """Trạng thái VPS trung chuyển của máy chủ này (vnrelay.py ghi logs/relay.json) → web (thẻ máy chủ). Chưa có gì → None."""
@@ -2414,13 +2458,16 @@ def heartbeat():
     a_ram = sum(float(p.get("ram", 0)) for p in st); a_cpu = sum(float(p.get("cpu", 0)) for p in st)
     c_ram, c_cpu = ram_t * LIMIT_PCT / 100 * RAM_OVER, cpu_t * CPU_OVER
     rn = None                                           # tên các máy đang chạy (Windows: đo RAM thật 1 máy chạy dùng)
-    try:
-        rn = {l for l in subprocess.run(["docker", "ps", "--format", "{{.Names}}"], capture_output=True, text=True, timeout=15).stdout.split() if l.startswith("cp_")}
-        running = len(rn)
-        running += len([p for p in st if p.get("kind") == "gpu" and
-                        subprocess.run(["systemctl", "is-active", "-q", f"cloudgpu@{p['name']}"]).returncode == 0])
-    except Exception:
-        running = None
+    if emu_none():
+        rn = set(); running = 0
+    else:
+        try:
+            rn = {l for l in subprocess.run(["docker", "ps", "--format", "{{.Names}}"], capture_output=True, text=True, timeout=15).stdout.split() if l.startswith("cp_")}
+            running = len(rn)
+            running += len([p for p in st if p.get("kind") == "gpu" and
+                            subprocess.run(["systemctl", "is-active", "-q", f"cloudgpu@{p['name']}"]).returncode == 0])
+        except Exception:
+            running = None
     try: up_h = round(float(open("/proc/uptime").read().split()[0]) / 3600, 1)
     except Exception: up_h = None
     cp_now = cpu_pct(); avg5 = cpu_avg5(cp_now)
@@ -2510,7 +2557,7 @@ def heartbeat():
     metrics["missing_tpl"] = list(eng.get("missing") or [])                      # web: thẻ máy chủ báo thiếu máy mẫu
     if eng["emu"] and not _hb_old["v"]:
         body.update(engine=eng["emu"], androids=",".join(eng["androids"]) or ("-" if eng.get("none") else ""))   # "-" = không bán bản nào (KHÔNG phải Android 9)
-    if bool(eng.get("none")) != bool(_alert["none"]) and (_alert["none"] is not None or eng.get("none")):
+    if not emu_none() and bool(eng.get("none")) != bool(_alert["none"]) and (_alert["none"] is not None or eng.get("none")):
         notify(f"⚠️ <b>{NODE_ID}</b>: giả lập {eng['emu']} thiếu máy mẫu {', '.join(eng.get('missing') or []) or '?'} → máy chủ này KHÔNG bán được bản Android nào, "
                f"web không chia đơn vào đây. Tạo máy mẫu (đúng tên, để tắt) là tự bán lại sau ~2 phút." if eng.get("none") else
                f"✅ <b>{NODE_ID}</b>: đã có máy mẫu — bán lại Android {', '.join(eng['androids'])}.")
@@ -2602,7 +2649,7 @@ def do_locks():
 
 # 27/11a · CHIA ĐỀU CARD ĐỒ HOẠ: ~1 phút / lần "phonectl gpufair" — đo % card từng máy, máy ăn quá phần lúc card bận → hạ ưu tiên card
 #          (máy khác được card trước). Kết quả báo web (gpu_top) + phần card của máy đã bị hạ ưu tiên KHÔNG tính là "card quá tải".
-GF_ON = WIN and _f("GPU_FAIR", 1) > 0
+GF_ON = WIN and (not EMU_NONE) and _f("GPU_FAIR", 1) > 0
 _gfair = {"t": 0.0, "res": None, "said": 0.0}
 def _gf_loop():
     while True:
@@ -2625,7 +2672,7 @@ def gf_fresh():
     """Kết quả chia đều card gần nhất (≤ 5 phút) hoặc None."""
     return _gfair["res"] if _gfair["res"] and time.time() - _gfair["t"] <= 300 else None
 
-IDLE_ON = WIN and _f("IDLE_STOP_MIN", 30) > 0          # Windows: máy rảnh lâu tự NGỦ (phonectl idle) · IDLE_STOP_MIN=0 → tắt
+IDLE_ON = WIN and (not EMU_NONE) and _f("IDLE_STOP_MIN", 30) > 0          # Windows: máy rảnh lâu tự NGỦ (phonectl idle) · IDLE_STOP_MIN=0 → tắt
 _idle = {"th": None, "old": 0.0, "skip": 0.0}
 def idle_job():
     """~2 phút/lần: máy khách đứng ở MÀN HÌNH CHÍNH, không ai xem, CPU thấp liền IDLE_STOP_MIN phút → phonectl cho NGỦ (tắt êm,
@@ -2823,7 +2870,7 @@ def real_tick():
     if not seen and not devs: return
     iso = now().isoformat()
     for sr, v in seen.items():
-        if v["state"] != "device": continue
+        if v["state"] != "device" or _rl["busy"].get(sr) == "root": continue
         b = _real["bat"].get(sr)
         if not b or time.time() - b[1] > 300:
             _, out, _ = real_adb(sr, "shell", "dumpsys battery", timeout=10)
@@ -2838,6 +2885,7 @@ def real_tick():
         except Exception as e: print("   máy thật: lỗi báo máy đang cắm:", e)
     for d in devs.values():
         sr = d.get("serial")
+        if sr and (_rl["busy"].get(sr) == "root" or _real_ext_busy(sr)): continue       # 05/12: đang tự root / khởi động lại (cpapi) — không coi là mất kết nối
         if sr and seen.get(sr, {}).get("state") == "device":
             try: sb("PATCH", f"real_devices?id=eq.{d['id']}", {"last_seen": iso, "battery": bat(sr)}, {"Prefer": "return=minimal"})
             except Exception: pass
@@ -2845,6 +2893,9 @@ def real_tick():
             st = seen.get(sr, {}).get("state") if sr else None
             notify(f"📵 <b>{NODE_ID}</b>: máy thật <b>{d.get('label') or sr}</b> đang có khách thuê mà mất kết nối"
                    + (f" (adb báo: {st} — bấm 'Cho phép' gỡ lỗi USB trên điện thoại)" if st else " (kiểm tra cáp USB / nguồn)") + ".")
+    if REAL_AUTO:
+        try: real_auto_tick(seen, devs)
+        except Exception as e: print("   máy thật: lỗi tự động:", e)
 
 def _real_loop():
     while True:
@@ -2855,6 +2906,10 @@ def _real_loop():
 
 def real_prepare(sr):
     """Trước khi giao: đánh thức · cắm sạc USB thì màn hình luôn sáng · mở màn khoá (máy không đặt mật khẩu) · tắt màn sau 30 phút không dùng."""
+    if REAL_AUTO:                                                 # 05/12: máy đang NGỦ ĐÔNG (Doze + có thể tắt Wi-Fi) → đánh thức đủ bước
+        try: real_devobj(sr).wake(stay=True)
+        except Exception as e: print("   máy thật: lỗi đánh thức:", e)
+        _rl["slept"].discard(sr)
     for cmd in (("shell", "svc power stayon usb"), ("shell", "input keyevent 224"), ("shell", "wm dismiss-keyguard"),
                 ("shell", "settings put system screen_off_timeout 1800000"),
                 ("shell", "settings put global adb_allowed_connection_time 0")):       # 03/12l: Android 11+ không tự thu hồi quyền gỡ lỗi USB sau 7 ngày (máy đang thuê rớt adb)
@@ -2862,7 +2917,7 @@ def real_prepare(sr):
 
 def real_wipe(sr):
     """Dọn máy sau khi khách trả: gỡ mọi app khách cài (pm list packages -3, trừ REAL_KEEP) · xoá ảnh / video / file tải về · xoá dữ liệu
-       trình duyệt. Máy chưa root thì adb không khôi phục cài đặt gốc được → admin tự làm nếu cần (web để máy ở 🧹 Cần reset). Trả số app đã gỡ."""
+       trình duyệt · thu hồi quyền root của mọi app (Magisk: xoá policies uid >= 10000 + root_access=2). Trả số app đã gỡ."""
     _, out, _ = real_adb(sr, "shell", "pm list packages -3", timeout=30)
     gone = 0
     for ln in out.splitlines():
@@ -2873,6 +2928,19 @@ def real_wipe(sr):
     real_adb(sr, "shell", "rm -rf " + " ".join(f"/sdcard/{d}/*" for d in REAL_DIRS), timeout=120)
     for pk in ("com.android.chrome", "com.sec.android.app.sbrowser"):
         real_adb(sr, "shell", f"pm clear {pk}", timeout=30)
+    _, o_id, _ = real_adb(sr, "shell", "su -c id", timeout=15)
+    if "uid=0" in o_id:                                       # 05/12 · E: hết lượt thuê thu hồi root app cả khi REAL_AUTO=0
+        try:
+            import realtools as _rt
+            cmds = _rt.build_rootcfg_cmds(False, [])
+        except Exception:
+            cmds = [
+                'su -c "magisk --sqlite \\"DELETE FROM policies WHERE uid >= 10000\\""',
+                'su -c "magisk --sqlite \\"REPLACE INTO settings (key,value) VALUES(\'root_access\',2)\\""',
+                'su -c "magisk --sqlite \\"REPLACE INTO settings (key,value) VALUES(\'su_auto_response\',1)\\""',
+            ]
+        for c in cmds:
+            real_adb(sr, "shell", c, timeout=15)
     return gone
 
 def real_create(row):
@@ -2910,6 +2978,13 @@ def real_renew(row):
 def real_finish(row, why):
     """Khách trả máy (hết hạn quá GRACE_MIN / huỷ): dọn máy rồi huỷ đơn → web để máy ở 🧹 Cần reset."""
     d = real_dev(row); lb = (d or {}).get("label") or row.get("name") or "?"
+    if REAL_AUTO and d and d.get("serial") and REAL_WIPE and row.get("expires_at"):
+        # 05/12: huỷ đơn trước (trigger _real_release → máy về 'maint'), rồi xoá sạch mềm bằng root + tự kiểm ở luồng riêng.
+        _rbase_set(d["serial"], wipe_pending=True, wipe_dev=d["id"])
+        patch(row["id"], {"status": "cancelled", "error": why})
+        print(f"[máy thật] trả {lb} (đơn {row['id'][:8]}) → dọn sạch tự động")
+        real_job(d["serial"], "wipe", lambda: real_do_wipe(d))
+        return
     gone = None
     if d and d.get("serial") and REAL_WIPE and row.get("expires_at"):
         if real_list().get(d["serial"], {}).get("state") == "device":
@@ -2931,6 +3006,464 @@ def real_expiry(row):
         print(f"[máy thật] đơn {row['id'][:8]} hết hạn → tạm dừng, chờ gia hạn {GRACE_MIN} phút")
         patch(row["id"], {"status": "expired"})
 
+# ---------- 05/12 · 📱 VÒNG ĐỜI MÁY THẬT TỰ ĐỘNG (windows/realphone.py) ----------
+# Cắm máy (đã bật Gỡ lỗi USB + 'Cho phép') → tự thêm vào kho ở trạng thái 🆕 Mới (CHƯA bán — admin bấm ✅ Sẵn sàng) nếu nhận ra mẫu máy ·
+# tự chuẩn bị (chỉ còn Chrome + CH Play, màn chính CloudBlue, chặn cập nhật OTA) · rảnh thì NGỦ ĐÔNG · có khách thì đánh thức ·
+# khách trả → xoá sạch mềm bằng root (app / tài khoản / file / Wi-Fi lạ; KHÔNG khôi phục cài đặt gốc) → khởi động lại → tự kiểm →
+# đạt thì tự về ✅ Sẵn sàng, chưa đạt thì để 🧹 kèm lý do (cột note). cloudphone.conf: REAL_AUTO=0 tắt · REAL_AUTO_ADD=0 không tự thêm kho.
+try:
+    for _d in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"), os.path.dirname(os.path.abspath(__file__))):
+        if os.path.isfile(os.path.join(_d, "realphone.py")) and _d not in sys.path: sys.path.insert(0, _d)   # repo: windows/ · máy chủ: thư mục cài đặt (phẳng)
+    import realphone
+except Exception as _e:
+    realphone = None
+    print("⚠ máy thật: thiếu windows/realphone.py → chạy kiểu cũ:", _e)
+REAL_AUTO = REAL_ON and realphone is not None and _f("REAL_AUTO", 1) > 0
+REAL_AUTO_ADD = _f("REAL_AUTO_ADD", 1) > 0
+REAL_AUTO_READY = REAL_AUTO and _f("REAL_AUTO_READY", 0) > 0     # 05/12: máy mới (new) chuẩn bị + tự kiểm đạt → tự chuyển ✅ Sẵn sàng (mặc định tắt)
+# 05/12 15:01: cbguard trên điện thoại — khách TẮT NGUỒN → tự khởi động lại · CPU/GPU tối đa REAL_PERF_PCT % (mặc định 85, khách không ép xung được) ·
+# khách tắt Gỡ lỗi USB → tự bật lại · chặn khôi phục cài đặt gốc. REAL_GUARD=0 tắt. Máy ở trạng thái 🚫 Tắt → gỡ cbguard (admin tắt hẳn được).
+REAL_GUARD = REAL_AUTO and _f("REAL_GUARD", 1) > 0
+REAL_PERF_PCT = int(max(50, min(100, _f("REAL_PERF_PCT", 85))))
+if realphone is not None:
+    realphone.GUARD_ON = REAL_GUARD; realphone.PERF_PCT = REAL_PERF_PCT
+AUTO_ROOT = REAL_AUTO and _f("AUTO_ROOT", 1) > 0
+REAL_BUSY_F = os.path.join(HOME, "logs", "real-busy.json")       # 05/12: cpapi ghi cờ bận (VD reboot) để real_tick / real_auto_tick không đụng
+ROMTOOL_DIR = (CFG.get("ROMTOOL_DIR") or "").strip() or next(
+    (p for p in (os.path.join(HOME, "romtool"), os.path.join(HOME, "CloudBlue-ROM-Magisk-Tool"))
+     if os.path.isfile(os.path.join(p, "romtool.py"))),
+    "",
+)
+ROM_REPO = (CFG.get("ROM_REPO") or "").strip()
+AUTO_ROOT_WAIT_H = _f("AUTO_ROOT_WAIT_H", 3)
+AUTO_ROOT_POLL_S = 5.0
+AUTO_ROOT_DEV_POLL_S = 30.0
+REAL_BASE_F = os.path.join(HOME, "logs", "real-baseline.json")
+REAL_LAUNCHER_APK = next((x for x in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows", "cblauncher.apk"),
+                                      os.path.join(HOME, "redroid", "cblauncher.apk")) if os.path.isfile(x)), None)
+REAL_MODEL_MAP = (("SM-G97", "s10"), ("SM-G96", "s9"))       # mã máy adb → real_models.id (chỉ tự thêm kho mẫu đã biết)
+_rl = {
+    "busy": {}, "lock": threading.Lock(), "slept": set(),
+    "prep_try": {}, "add_try": {},
+    "rooting": None, "root_try": {}, "root_chk": {}, "root_warned": set(),
+    "guard_t": {}, "guard_off": set(),
+}
+
+def _real_ext_busy(sr):
+    """05/12 · kiểm cờ bận do tiến trình khác (cpapi reboot) ghi vào logs/real-busy.json."""
+    if not sr:
+        return ""
+    try:
+        with open(REAL_BUSY_F, encoding="utf-8") as f:
+            j = json.load(f)
+        if not isinstance(j, dict):
+            return ""
+        rec = j.get(sr)
+        if isinstance(rec, dict) and float(rec.get("until") or 0) > time.time():
+            return str(rec.get("what") or "busy")
+    except Exception:
+        pass
+    return ""
+
+def _romtool_ok():
+    return bool(ROMTOOL_DIR) and os.path.isfile(os.path.join(ROMTOOL_DIR, "romtool.py"))
+
+def real_root_banner():
+    if AUTO_ROOT and _romtool_ok():
+        return f"máy thật: tự root máy mới = BẬT (ROM Tool: {ROMTOOL_DIR})"
+    if not REAL_AUTO:
+        why = "REAL_AUTO=0 hoặc thiếu realphone.py"
+    elif _f("AUTO_ROOT", 1) <= 0:
+        why = "AUTO_ROOT=0"
+    else:
+        why = "chưa thấy ROM Tool (đặt ROMTOOL_DIR trong cloudphone.conf)"
+    return f"máy thật: tự root máy mới = TẮT ({why})"
+
+def _rbase_all():
+    try:
+        with open(REAL_BASE_F, encoding="utf-8") as f: j = json.load(f)
+        return j if isinstance(j, dict) else {}
+    except Exception: return {}
+
+def _rbase_get(sr):
+    v = _rbase_all().get(sr)
+    return v if isinstance(v, dict) else {}
+
+def _rbase_set(sr, **kw):
+    with _rl["lock"]:
+        j = _rbase_all(); cur = j.get(sr) if isinstance(j.get(sr), dict) else {}
+        cur.update(kw); j[sr] = cur
+        os.makedirs(os.path.dirname(REAL_BASE_F), exist_ok=True)
+        tmp = REAL_BASE_F + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f: json.dump(j, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, REAL_BASE_F)
+
+def real_devobj(sr, model=""):
+    def sh(cmd, timeout=30):
+        c, o, e = real_adb(sr, "shell", cmd, timeout=timeout)
+        return c, (o or "") + (("\n" + e) if (e and c != 0) else "")
+    def inst(apk):
+        c, o, e = real_adb(sr, "install", "-r", apk, timeout=240)
+        return c, (o or "") + (e or "")
+    return realphone.Dev(sh, install=inst, model=model, log=print)
+
+def real_job(sr, what, fn):
+    """1 việc nặng / máy / lúc, chạy ở luồng riêng (không chặn vòng 30 giây)."""
+    with _rl["lock"]:
+        if _rl["busy"].get(sr): return False
+        _rl["busy"][sr] = what
+    def run():
+        try: fn()
+        except Exception as e: print(f"[máy thật] lỗi {what} {sr}: {e!r}")
+        finally:
+            with _rl["lock"]:
+                _rl["busy"].pop(sr, None)
+                if what == "root" and _rl.get("rooting") == sr:
+                    _rl["rooting"] = None
+    threading.Thread(target=run, daemon=True, name=f"real-{what}-{sr}").start()
+    return True
+
+def _real_model_id(model):
+    m = (model or "").strip().upper().replace("_", "-")
+    if not m.startswith("SM-"): m = "SM-" + m if m.startswith("G9") else m
+    return next((mid for pre, mid in REAL_MODEL_MAP if m.startswith(pre)), None)
+
+def _real_set(did, body, cond=""):
+    try: sb("PATCH", f"real_devices?id=eq.{did}{cond}", {**body, "updated_at": now().isoformat()}, {"Prefer": "return=minimal"})
+    except Exception as e: print("   máy thật: lỗi ghi kho:", e)
+
+def _real_wait_boot(sr, max_s=600):
+    """Chờ máy khởi động lại xong (adb 'device' + sys.boot_completed=1)."""
+    t0 = time.time(); time.sleep(25)
+    while time.time() - t0 < max_s:
+        if real_list(fresh=True).get(sr, {}).get("state") == "device":
+            _, o, _ = real_adb(sr, "shell", "getprop sys.boot_completed", timeout=10)
+            if o.strip() == "1": time.sleep(15); return True
+        time.sleep(10)
+    return False
+
+def _real_root(sr, dev):
+    """S10: root chỉ có khi khởi động qua recovery → chưa có magiskd thì 'reboot recovery' 1 lần rồi chờ."""
+    try:
+        r = dev.ensure_root()
+        if r == "rebooting":
+            print(f"[máy thật] {sr}: chưa có root → khởi động lại qua recovery (S10)")
+            _real_wait_boot(sr); return dev.magisk_up()
+        return bool(r)
+    except Exception: return False
+
+def real_do_prep(d, sr):
+    """Chuẩn bị máy lần đầu (hoặc sau khi admin bấm ✅ mà chưa có ảnh gốc) → lưu ảnh gốc → tự kiểm lên ✅ (nếu REAL_AUTO_READY=1) → ngủ đông."""
+    dev = real_devobj(sr)
+    _real_root(sr, dev)
+    r = dev.prep(launcher_apk=REAL_LAUNCHER_APK)
+    _rbase_set(sr, baseline=r["baseline"], prepped=now().isoformat())
+    lb = d.get("label") or sr
+    print(f"[máy thật] ✓ chuẩn bị {lb}: tắt {len(r['disabled'])} app, màn chính {r['home'] or '?'}")
+    # 05/12 · A3: REAL_AUTO_READY=1 → tự kiểm cho máy 🆕 mới chưa có đơn; đạt → ✅ Sẵn sàng, chưa đạt → ghi lý do vào note (giữ 🆕)
+    if REAL_AUTO_READY and d.get("status") == "new" and not d.get("phone_id"):
+        issues = []
+        model = (r.get("baseline") or {}).get("model") or d.get("model") or ""
+        if realphone and realphone.root_supported(model) and not dev.has_root():
+            issues.append("máy chưa có root (Magisk)")
+        v = dev.verify(r["baseline"], keep=REAL_KEEP)
+        for it in (v.get("issues") or []):
+            if it not in issues:
+                issues.append(it)
+        if not issues and v.get("ok"):
+            _real_set(d["id"], {"status": "ready", "note": None}, "&status=eq.new&phone_id=is.null")
+            print(f"[máy thật] ✅ {lb}: tự kiểm đạt → Sẵn sàng")
+            notify(f"✅ Máy thật <b>{lb}</b> ({NODE_ID}) tự kiểm đạt → Sẵn sàng")
+        else:
+            note = ("⚠ Tự kiểm chưa đạt: " + "; ".join(issues or ["không rõ lý do"]))[:400]
+            _real_set(d["id"], {"note": note}, "&status=eq.new&phone_id=is.null")
+            print(f"[máy thật] ⚠ {lb}: {note}")
+    if d.get("status") != "rented":
+        dev.sleep(); _rl["slept"].add(sr)
+
+def real_do_wipe(d):
+    """Xoá sạch mềm sau khi khách trả → khởi động lại → chuẩn bị lại → tự kiểm → ✅ Sẵn sàng / 🧹 kèm lý do."""
+    sr = d["serial"]; lb = d.get("label") or sr
+    try:                                                    # 05/12: proxy (có mật khẩu) của khách trước KHÔNG được sang khách sau
+        import realtools as _rt
+        _rt.real_px_store_set(os.path.join(HOME, "logs", "real-proxy.json"), sr, None)
+    except Exception as e: print(f"[máy thật] {lb}: chưa xoá được proxy đã lưu: {e!r}")
+    dev = real_devobj(sr)
+    base = (_rbase_get(sr).get("baseline") or {})
+    rooted = _real_root(sr, dev)
+    r = dev.soft_wipe(base, keep=REAL_KEEP, shop_ssid=base.get("wifi_ssid") or None)
+    if r.get("need_reboot"): _real_wait_boot(sr)
+    if realphone.model_root_via_recovery(base.get("model") or ""): _real_root(sr, dev)
+    dev.prep(launcher_apk=REAL_LAUNCHER_APK)
+    v = dev.verify(base, keep=REAL_KEEP)
+    issues = list(r.get("issues") or []) + [x for x in v.get("issues") or [] if x not in (r.get("issues") or [])]
+    _rbase_set(sr, wipe_pending=False, wiped=now().isoformat(), wipe_ok=bool(v.get("ok")))
+    if v.get("ok"):
+        _real_set(d["id"], {"status": "ready", "note": None}, "&status=eq.maint&phone_id=is.null")
+        print(f"[máy thật] ✅ {lb}: đã dọn sạch + kiểm đạt → Sẵn sàng (gỡ {len(r.get('removed') or [])} app)")
+        notify(f"✅ Máy thật <b>{lb}</b> ({NODE_ID}) đã dọn sạch + tự kiểm đạt → tự về Sẵn sàng.")
+    else:
+        note = ("🧹 Dọn tự động chưa đạt: " + "; ".join(issues))[:400]
+        _real_set(d["id"], {"note": note}, "&status=eq.maint")
+        print(f"[máy thật] ⚠ {lb}: {note}")
+        notify(f"🧹 Máy thật <b>{lb}</b> ({NODE_ID}) dọn xong nhưng CHƯA đạt: " + "; ".join(issues)[:300]
+               + (" · máy chưa root nên không xoá được tài khoản" if not rooted else "") + ". Xử lý tay rồi bấm ✅ Sẵn sàng.")
+    dev.sleep(); _rl["slept"].add(sr)
+
+def real_root_decide(d, seen_v, root_state, now_ts, rl, auto_root, romtool_ok):
+    """Hàm thuần quyết định tự root cho máy chưa có ảnh gốc: 'root' | 'prep' | 'warn_no_tool' | 'wait'."""
+    if not isinstance(d, dict) or d.get("phone_id") or d.get("baseline"):
+        return "wait"
+    st = d.get("status")
+    if st == "ready":
+        return "prep"
+    if st != "new":
+        return "wait"
+    if not auto_root:
+        return "prep"
+    model = (seen_v or {}).get("model") or ""
+    if root_state not in ("none", "root", "magisk_no_root"):
+        return "wait"                                    # 05/12: chưa đọc chắc được (adb chập chờn) → chờ lượt sau, không quyết bừa
+    if root_state != "none" or not (realphone and realphone.root_supported(model)):
+        return "prep"
+    sr = d.get("serial") or ""
+    warned = (rl or {}).get("root_warned") or ()
+    if not romtool_ok:
+        return "prep" if sr in warned else "warn_no_tool"
+    if (rl or {}).get("rooting") is not None:
+        return "wait"
+    last_try = ((rl or {}).get("root_try") or {}).get(sr, 0)
+    if last_try and (now_ts - last_try) < 6 * 3600:
+        return "wait"
+    return "root"
+
+def _real_check_root(sr):
+    """Đọc trạng thái root trong luồng nền để không chặn vòng 30 giây."""
+    try:
+        rs = real_devobj(sr).root_state()
+        _rl["root_chk"][sr] = (rs, time.time())
+    except Exception as e:
+        print(f"[máy thật] lỗi kiểm root {sr}: {e}")
+
+def real_do_root(d, sr):
+    """Chạy ROM Tool --auto-headless để tự root máy mới (S7/S9/S10), theo dõi tiến độ & báo Telegram khi cần người."""
+    lb = d.get("label") or sr
+    with _rl["lock"]:
+        _rl["rooting"] = sr
+    log_fp = None
+    try:
+        logs_dir = os.path.join(HOME, "logs")
+        os.makedirs(logs_dir, exist_ok=True)
+        st_path = os.path.join(logs_dir, f"autoroot-{sr}.json")
+        cancel_path = st_path + ".cancel"
+        log_path = os.path.join(logs_dir, f"autoroot-{sr}.log")
+        for old_f in (cancel_path, st_path):
+            try: os.remove(old_f)
+            except FileNotFoundError: pass
+            except OSError: pass
+
+        cmd = [
+            sys.executable, "-X", "utf8",
+            os.path.join(ROMTOOL_DIR, "romtool.py"),
+            "--auto-headless", sr,
+            "--status", st_path,
+            "--max-wait-s", str(int(AUTO_ROOT_WAIT_H * 3600)),
+        ]
+        if ROM_REPO:
+            cmd += ["--repo", ROM_REPO]
+
+        env = dict(os.environ)
+        env["CB_ADB"] = shutil.which("adb") or "adb"
+        env["PYTHONIOENCODING"] = "utf-8"
+
+        print(f"[máy thật] 🔓 bắt đầu tự root {lb} ({sr}) bằng ROM Tool…")
+        log_fp = open(log_path, "a", encoding="utf-8", errors="replace")
+        proc = subprocess.Popen(cmd, cwd=ROMTOOL_DIR, env=env, stdout=log_fp, stderr=subprocess.STDOUT)
+
+        t0 = time.time()
+        last_dev_t = t0
+        last_state = None
+        last_msg = ""
+        alerted = set()
+        cancel_sent = False
+        max_total_s = (AUTO_ROOT_WAIT_H + 1.0) * 3600
+
+        def _poll_status(allow_note=True):
+            nonlocal last_state, last_msg
+            try:
+                with open(st_path, "r", encoding="utf-8") as sf:
+                    st = json.load(sf)
+            except Exception:
+                return
+            if not isinstance(st, dict):
+                return
+            phase = str(st.get("phase") or "")
+            step_i = st.get("step_i", 0)
+            msg = str(st.get("msg") or "").strip()
+            if msg:
+                last_msg = msg
+            if allow_note and not st.get("done") and msg and (phase, step_i, msg) != last_state:
+                last_state = (phase, step_i, msg)
+                _real_set(d["id"], {"note": f"🔓 Tự root {step_i}/5: {msg}"[:400]}, "&status=eq.new")
+            for b in (st.get("blockers") or []):
+                if isinstance(b, dict) and b.get("human"):
+                    code = str(b.get("code") or "").strip()
+                    if code and code not in alerted:
+                        alerted.add(code)
+                        bmsg = str(b.get("msg") or "").strip()
+                        notify(f"🔓 <b>{lb}</b> ({NODE_ID}) cần bạn: {bmsg}")
+
+        while True:
+            _poll_status(allow_note=True)
+            rc = proc.poll()
+            if rc is not None:
+                break
+            now_t = time.time()
+            if (now_t - t0) > max_total_s:
+                last_msg = last_msg or f"quá thời gian tối đa ({AUTO_ROOT_WAIT_H + 1:g} giờ)"
+                print(f"[máy thật] ⚠ {lb}: tự root quá hạn → dừng tiến trình ROM Tool")
+                try: proc.kill()
+                except Exception: pass
+                try: proc.wait(timeout=15)
+                except Exception: pass
+                rc = proc.returncode if proc.returncode is not None else 1
+                break
+            if not cancel_sent and (now_t - last_dev_t) >= AUTO_ROOT_DEV_POLL_S:
+                last_dev_t = now_t
+                cur_devs = real_devs(force=True)
+                cur = cur_devs.get(d["id"]) if isinstance(cur_devs, dict) else None
+                # 05/12: web lỗi / chưa đọc được kho (danh sách rỗng) → KHÔNG huỷ (đang nạp dở mà huỷ là máy kẹt Download mode)
+                if cur_devs and (cur is None or cur.get("status") != "new" or cur.get("phone_id")):
+                    cancel_sent = True
+                    try:
+                        with open(cancel_path, "w", encoding="utf-8") as cf:
+                            cf.write("cancel\n")
+                    except Exception:
+                        pass
+                    print(f"[máy thật] {lb}: admin đổi trạng thái → tạo file huỷ tự root")
+            time.sleep(AUTO_ROOT_POLL_S)
+
+        _poll_status(allow_note=False)
+        _rl["root_chk"].pop(sr, None)
+
+        if rc == 0:
+            _real_set(d["id"], {"note": "✅ Đã tự root (Magisk) — đang chuẩn bị máy"}, "&status=eq.new")
+            print(f"[máy thật] ✅ {lb}: đã tự root (Magisk) — đang chuẩn bị máy")
+            notify(f"✅ Máy thật <b>{lb}</b> ({NODE_ID}) đã tự root (Magisk) xong — đang chuẩn bị máy.")
+            real_do_prep(d, sr)
+        elif rc in (5, 6):
+            # 05/12: máy này / máy khác đang được 1 tiến trình ROM Tool khác root (VD cloudphoned vừa khởi động lại) → 10 phút nữa xem lại
+            _rl["root_try"][sr] = time.time() - 6 * 3600 + 600
+            _real_set(d["id"], {"note": f"🔓 Chờ lượt tự root: {last_msg or 'đang có tiến trình root khác'}"[:400]}, "&status=eq.new")
+            print(f"[máy thật] {lb}: chờ lượt tự root (mã {rc}) — 10 phút nữa xem lại")
+        else:
+            _rl["root_try"][sr] = time.time()
+            why = last_msg or f"mã thoát {rc}"
+            note = f"⚠ Tự root chưa xong: {why}"[:400]
+            _real_set(d["id"], {"note": note}, "&status=eq.new")
+            print(f"[máy thật] ⚠ {lb}: {note}")
+            notify(f"⚠ Máy thật <b>{lb}</b> ({NODE_ID}) tự root chưa xong (mã {rc}): {why[:250]}")
+    except Exception as e:
+        _rl["root_chk"].pop(sr, None)
+        _rl["root_try"][sr] = time.time()
+        note = f"⚠ Tự root chưa xong: {e}"[:400]
+        _real_set(d["id"], {"note": note}, "&status=eq.new")
+        print(f"[máy thật] ⚠ {lb}: lỗi chạy tự root: {e!r}")
+        notify(f"⚠ Máy thật <b>{lb}</b> ({NODE_ID}) lỗi khởi chạy tự root: {str(e)[:200]}")
+    finally:
+        if log_fp is not None:
+            try: log_fp.close()
+            except Exception: pass
+        with _rl["lock"]:
+            if _rl.get("rooting") == sr:
+                _rl["rooting"] = None
+
+def real_perf_pct():
+    """05/12 15:15: % hiệu năng tối đa của máy thật — admin chỉnh trên web (Máy thật › ⚡ Hiệu năng tối đa → settings.real_perf_pct, 50–100).
+    Web chưa đặt / giá trị hỏng → REAL_PERF_PCT trong cloudphone.conf (mặc định 85)."""
+    v = _site_data(60).get("real_perf_pct")
+    try:
+        if v not in (None, "", True, False): return int(max(50, min(100, round(float(v)))))
+    except (TypeError, ValueError): pass
+    return REAL_PERF_PCT
+
+def _real_perf_sync():
+    """Mức % trên web đổi → đặt lại realphone.PERF_PCT + kiểm lại cbguard mọi máy ngay lượt này (install_guard thấy khác % → cài lại)."""
+    if realphone is None or not REAL_GUARD: return
+    p = real_perf_pct()
+    if realphone.PERF_PCT != p:
+        print(f"[máy thật] ⚡ hiệu năng tối đa {realphone.PERF_PCT}% → {p}% — áp lại cbguard cho mọi máy")
+        realphone.PERF_PCT = p; _rl["guard_t"].clear()
+
+def real_auto_tick(seen, devs):
+    """Gọi từ real_tick (30 giây / lần)."""
+    try: _real_perf_sync()
+    except Exception as e: print("   máy thật: lỗi đọc % hiệu năng trên web:", e)
+    by_sr = {d.get("serial"): d for d in devs.values() if d.get("serial")}
+    # a) cắm máy mới chưa có trong kho → tự thêm ở trạng thái 🆕 Mới (chưa bán)
+    if REAL_AUTO_ADD:
+        for sr, v in seen.items():
+            if v.get("state") != "device" or sr in by_sr or _rl["busy"].get(sr) == "root": continue
+            if time.time() - _rl["add_try"].get(sr, 0) < 600: continue
+            _rl["add_try"][sr] = time.time()
+            mid = _real_model_id(v.get("model"))
+            if not mid: continue
+            try:
+                if sb("GET", f"real_devices?serial=eq.{urllib.parse.quote(sr, safe='')}&select=id,node"): continue   # đã có ở máy chủ khác
+                lab = {"s10": "Galaxy S10", "s9": "Galaxy S9"}.get(mid, mid) + " · " + sr[-5:]
+                sb("POST", "real_devices", {"model_id": mid, "label": lab, "node": NODE_ID, "serial": sr, "status": "new",
+                                            "note": "Tự thêm khi cắm máy (05/12) — kiểm rồi bấm ✅ Sẵn sàng"}, {"Prefer": "return=minimal"})
+                print(f"[máy thật] 🆕 tự thêm vào kho: {lab} ({mid})")
+                notify(f"🆕 <b>{NODE_ID}</b>: đã tự thêm máy thật <b>{lab}</b> vào kho (trạng thái Mới — chưa bán). Kiểm rồi bấm ✅ Sẵn sàng.")
+                real_devs(force=True)
+            except Exception as e: print("   máy thật: lỗi tự thêm kho:", e)
+    # b) máy trong kho đang cắm: làm tiếp việc dọn dở · tự root máy mới · chuẩn bị lần đầu · ngủ đông khi rảnh
+    for d in devs.values():
+        sr = d.get("serial")
+        if not sr or seen.get(sr, {}).get("state") != "device" or _rl["busy"].get(sr) or _real_ext_busy(sr): continue
+        st = d.get("status"); b = _rbase_get(sr)
+        if st == "maint" and not d.get("phone_id") and b.get("wipe_pending") and REAL_WIPE:
+            real_job(sr, "wipe", lambda d=d: real_do_wipe(d)); continue
+        if st == "new" and not d.get("phone_id") and not b.get("baseline") and AUTO_ROOT:
+            sv = seen.get(sr) or {}
+            if realphone and realphone.root_supported(sv.get("model") or ""):
+                now_ts = time.time()
+                chk = _rl["root_chk"].get(sr)
+                if not chk or (now_ts - chk[1]) >= 600:
+                    real_job(sr, "rchk", lambda sr=sr: _real_check_root(sr)); continue
+                dec = real_root_decide(d, sv, chk[0], now_ts, _rl, AUTO_ROOT, _romtool_ok())
+                if dec == "root":
+                    with _rl["lock"]:
+                        if _rl.get("rooting") is not None:
+                            continue
+                        _rl["rooting"] = sr
+                    if not real_job(sr, "root", lambda d=d, sr=sr: real_do_root(d, sr)):
+                        with _rl["lock"]:
+                            if _rl.get("rooting") == sr:
+                                _rl["rooting"] = None
+                    continue
+                if dec == "warn_no_tool":
+                    _rl["root_warned"].add(sr)
+                    lb = d.get("label") or sr
+                    _real_set(d["id"], {"note": "⚠ Máy chưa root — máy chủ chưa có ROM Tool (ROMTOOL_DIR)"}, "&status=eq.new")
+                    notify(f"⚠ Máy thật <b>{lb}</b> ({NODE_ID}) chưa root — máy chủ chưa có ROM Tool (ROMTOOL_DIR).")
+                elif dec == "wait":
+                    continue
+        if st in ("new", "ready") and not d.get("phone_id") and not b.get("baseline"):
+            if time.time() - _rl["prep_try"].get(sr, 0) < 1800: continue
+            _rl["prep_try"][sr] = time.time()
+            real_job(sr, "prep", lambda d=d, sr=sr: real_do_prep(d, sr)); continue
+        # 05/12 15:01: cbguard — 10 phút kiểm 1 lần (đúng bản + đang chạy thì chỉ 1 lệnh đọc), kể cả máy đang thuê: không làm gián đoạn khách
+        if REAL_GUARD and b.get("baseline") and st in ("new", "ready", "rented", "maint") and time.time() - _rl["guard_t"].get(sr, 0) >= 600:
+            _rl["guard_t"][sr] = time.time(); _rl["guard_off"].discard(sr)
+            real_job(sr, "guard", lambda sr=sr: real_devobj(sr).install_guard()); continue
+        if REAL_AUTO and st == "off" and not d.get("phone_id") and sr not in _rl["guard_off"]:
+            _rl["guard_off"].add(sr); _rl["guard_t"].pop(sr, None)
+            real_job(sr, "guard_off", lambda sr=sr: real_devobj(sr).remove_guard()); continue
+        if st in ("new", "ready", "maint", "off") and not d.get("phone_id") and sr not in _rl["slept"]:
+            _rl["slept"].add(sr)
+            real_job(sr, "sleep", lambda sr=sr: real_devobj(sr).sleep())
+
 def tick_orders():
     """Việc cần làm ngay (mỗi 3 giây): tạo máy mới, huỷ máy."""
     for row in get_pending("pending"):
@@ -2950,17 +3483,19 @@ def tick():
         if not mine(row): continue
         try: do_renew(row)
         except Exception as e: print("lỗi gia hạn:", e)
-    for row in get_upgrade():
-        if not mine(row): continue
-        try: do_upgrade(row)
-        except Exception as e: print("lỗi nâng cấp:", e)
-    bg_job("disk", _bg_disk)        # 19/11: khách mua thêm bộ nhớ / nâng RAM lên bậc cao hơn → nới (luồng riêng)
+    if not emu_none():
+        for row in get_upgrade():
+            if not mine(row): continue
+            try: do_upgrade(row)
+            except Exception as e: print("lỗi nâng cấp:", e)
+        bg_job("disk", _bg_disk)        # 19/11: khách mua thêm bộ nhớ / nâng RAM lên bậc cao hơn → nới (luồng riêng)
     for row in get_live():
         if not mine(row): continue
         try: do_expiry(row)
         except Exception as e: print("lỗi hết hạn:", e)
-    try: release_switch_waits()
-    except Exception as e: print("lỗi đổi Android chờ máy cũ:", e)
+    if not emu_none():
+        try: release_switch_waits()
+        except Exception as e: print("lỗi đổi Android chờ máy cũ:", e)
 
 # ---------- 27/11n · 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC (giữ nguyên dữ liệu) — SQL v65 (bảng cp_moves) · phonectl / cpapi 27/11n ----------
 # Admin bấm "🚚 Chuyển hết máy" trên thẻ máy chủ → mỗi máy khách thành 1 việc. Luồng riêng (_mv_loop, 5–15 giây / lần) làm cả 2 vai:
@@ -2971,7 +3506,7 @@ def tick():
 #   máy chủ CŨ: máy đích sẵn sàng → cp_move_lock (khoá máy khách "🚚 Đang chuyển…") → moveout (dấu "đang chuyển" → tắt êm → mở file)
 #     → done: movedrop (xoá bản cũ) · lỗi / máy chủ đích im quá MOVE_STALL_S giây: moveback (bật lại như cũ) + cp_move_unlock (trả khoá cũ).
 # cloudphone.conf: MOVE=0 tắt · MOVE_PAR (máy chuyển đi cùng lúc, mặc định 2) · MOVE_IN_PAR (máy nhận cùng lúc, 1) · MOVE_STALL_S (900)
-MV_ON = WIN and _f("MOVE", 1) > 0
+MV_ON = WIN and (not EMU_NONE) and _f("MOVE", 1) > 0
 MV_PAR = max(1, min(4, int(_f("MOVE_PAR", 2))))
 MV_IN_PAR = max(1, min(3, int(_f("MOVE_IN_PAR", 1))))
 MV_STALL_S = max(300.0, _f("MOVE_STALL_S", 900))
@@ -3510,46 +4045,52 @@ if __name__ == "__main__":
                   + (f" · {ci['name']}" if ci.get("name") else "") + f" · RAM chính {t_r0:.0f} GB — bán máy theo RAM chính + luồng của mọi CPU; "
                   "card / ổ / CPU nóng làm ngừng nhận thì web ghi rõ lý do (không còn hiện CPU / RAM đầy giả)")
         except Exception as e: print("lỗi đọc CPU:", e)
-    try:                                    # nới RAM cho máy đang chạy (chống văng app khi hết RAM)
-        r = phonectl(["memfix"]); print(r.stdout.strip())
-    except Exception as e: print("lỗi memfix:", e)
-    print(f"Server: {NODE_ID} ({'CHÍNH' if PRIMARY else 'phụ'}) · {BASE}")
+    if not emu_none():
+        try:                                    # nới RAM cho máy đang chạy (chống văng app khi hết RAM)
+            r = phonectl(["memfix"]); print(r.stdout.strip())
+        except Exception as e: print("lỗi memfix:", e)
+    print(f"Server: {NODE_ID} ({'CHÍNH' if PRIMARY else 'phụ'}) · {BASE}" + (" · CHẾ ĐỘ CHỈ MÁY THẬT (EMU=none)" if emu_none() else "") + (" · MAY_CHINH=1" if may_chinh() else ""))
     print("Ngừng nhận máy mới khi: đã cấp ≥ %g%% sức chứa (%s) · CPU TB 5 phút ≥ %d%% · RAM ≥ %d%% · ổ cứng ≥ %d%% · card đồ hoạ TB 5 phút %s · VRAM %s (GPU_BUSY_PCT / VRAM_BUSY_PCT, 0 = tắt)"
           % (FULL_PCT if WIN else LIMIT_PCT, "FULL_PCT" if WIN else "LIMIT_PCT", CPU_BUSY, RAM_BUSY, DISK_BUSY, "≥ %d%%" % GPU_BUSY if GPU_BUSY else "TẮT", "≥ %d%%" % VRAM_BUSY if VRAM_BUSY else "TẮT"))
     e = engine(); print(f"Giả lập: {e['emu'] or '?'} · nhận đơn Android: "
-                        + (f"KHÔNG bản nào — thiếu máy mẫu {', '.join(e.get('missing') or []) or '?'} (tạo trong giả lập, đúng tên, để tắt)"
-                           if e.get("none") else (', '.join(e['androids']) or 'mọi bản')))
-    if WIN: print(f"Máy rảnh tự ngủ (IDLE_STOP_MIN={_f('IDLE_STOP_MIN', 30):g}): " + ("máy ở màn hình chính, không ai xem, CPU thấp liền ngần ấy phút → tắt; khách mở máy tự bật lại" if IDLE_ON else "TẮT"))
-    if WIN:
+                        + ("CHỈ MÁY THẬT (EMU=none, không bán máy ảo)" if emu_none() else
+                           (f"KHÔNG bản nào — thiếu máy mẫu {', '.join(e.get('missing') or []) or '?'} (tạo trong giả lập, đúng tên, để tắt)"
+                            if e.get("none") else (', '.join(e['androids']) or 'mọi bản'))))
+    if WIN and not emu_none(): print(f"Máy rảnh tự ngủ (IDLE_STOP_MIN={_f('IDLE_STOP_MIN', 30):g}): " + ("máy ở màn hình chính, không ai xem, CPU thấp liền ngần ấy phút → tắt; khách mở máy tự bật lại" if IDLE_ON else "TẮT"))
+    if WIN and not emu_none():
         _rr_load()
         print(f"Máy ngủ giữ RAM (SLEEP_RAM): bằng RAM thật 1 máy đang chạy dùng (mức cao nhất {RATIO_HOURS} giờ, tối thiểu "
               f"{RATIO_FLOOR:.0%} RAM cấp) ÷ RAM_OVER {WIN_RAM_OVER:g} → hiện giữ {ram_ratio() / WIN_RAM_OVER:.0%} RAM cấp của máy ngủ")
     print("🪪 Gác trùng tên máy chủ (30/11e): " + (f"BẬT — máy khác cũng báo cáo với NODE_ID={NODE_ID} mà máy khách cũ của tên đó không nằm ở đây → máy này tự dừng + tự sửa tên"
                                                     if NODE_GUARD else "TẮT (NODE_GUARD=0)"))
-    adopt_old()
+    if not emu_none(): adopt_old()
     n = 0; last = 0.0; _rootjob = [None]
     threading.Thread(target=_hb_loop, daemon=True).start()     # báo "còn sống" lên web ở luồng riêng
-    if GF_ON: threading.Thread(target=_gf_loop, daemon=True).start()   # 27/11a: chia đều card đồ hoạ giữa các máy khách
-    threading.Thread(target=_stuck_loop, daemon=True).start()  # 16/11f: đơn tạo máy treo quá lâu → tự huỷ + hoàn tiền (luồng riêng)
+    if GF_ON and not emu_none(): threading.Thread(target=_gf_loop, daemon=True).start()   # 27/11a: chia đều card đồ hoạ giữa các máy khách
+    if not emu_none(): threading.Thread(target=_stuck_loop, daemon=True).start()  # 16/11f: đơn tạo máy treo quá lâu → tự huỷ + hoàn tiền (luồng riêng)
     if REAL_ON:
         threading.Thread(target=_real_loop, daemon=True).start()   # 28/11e: 📱 máy thật cắm USB — báo máy đang cắm, pin, lần thấy
         print("📱 Máy thật (BlueReal, SQL v70): BẬT — điện thoại cắm USB (bật Gỡ lỗi USB) tự hiện ở admin › 📱 Máy thật"
-              + ("" if REAL_WIPE else " · TỰ DỌN MÁY: TẮT (REAL_WIPE=0)"))
+              + ("" if REAL_WIPE else " · TỰ DỌN MÁY: TẮT (REAL_WIPE=0)")
+              + (" · tự động: thêm kho / chuẩn bị / ngủ đông / xoá sạch mềm + tự kiểm" if REAL_AUTO else " · tự động: TẮT")
+              + (" · REAL_AUTO_READY=1 (tự đẩy Sẵn sàng)" if REAL_AUTO_READY else " · REAL_AUTO_READY=0 (chờ admin duyệt)")
+              + (f" · chống phá máy (cbguard): BẬT — tắt nguồn → khởi động lại, CPU/GPU ≤ {REAL_PERF_PCT}%" if REAL_GUARD else " · cbguard: TẮT"))
+        print(real_root_banner())
     alive_mark(start=True)                                     # 28/11f: máy chủ vừa tắt bao lâu → không tính vào thời gian máy khách không dùng
     print("🧹 Tự dọn máy kẹt (28/11f, SQL v71): " + ("BẬT — ~5 phút / lần" if CLEAN_ON else "TẮT (AUTO_CLEAN=0)")
           + (f" · 💤 máy không ai mở quá N ngày (admin đặt, mặc định 8) → xoá vĩnh viễn, không hoàn tiền" if WIN and IDLE_ON else "")
           + " · 🕒 đồng hồ lệch: tự bù" + (" + tự chỉnh giờ Windows" if WIN and CLOCK_FIX else ""))
-    if MV_ON:
+    if MV_ON and not emu_none():
         threading.Thread(target=_mv_loop, daemon=True).start()     # 27/11n: 🚚 chuyển máy khách sang máy chủ khác (giữ dữ liệu)
         print(f"🚚 Chuyển máy sang máy chủ khác (27/11n): BẬT — chuyển đi {MV_PAR} máy / nhận {MV_IN_PAR} máy cùng lúc"
               + ("" if mv_support() else " · ⚠ phonectl / cpapi máy này chưa có phần chuyển máy (chạy lệnh A cập nhật)"))
-    if TS_ON:
+    if TS_ON and not emu_none():
         _ts_load(); _loop_t[0] = time.time()
         threading.Thread(target=_ts_loop, daemon=True).start()
         print(f"Tự kiểm · tự sửa (TUSUA): lệnh phonectl có hạn chờ · phần nhận đơn đứng quá {TS_STUCK_MIN:g} phút → tự khởi động lại"
               + (" · phát hình đóng cổng ~3 phút → bật lại · màn hình máy khách tắt → bật sáng" if WIN else "") + " · nhật ký: 🩺 tự sửa (14/11)")
     else:
-        print("Tự kiểm · tự sửa: TẮT (TUSUA=0)")
+        print("Tự kiểm · tự sửa: TẮT (EMU=none / TUSUA=0)")
     while True:
         _loop_t[0] = time.time()
         if _ng["park"]:                             # 30/11e: 🪪 máy khác mới là chủ tên NODE_ID → không nhận đơn / khoá / dọn / đụng máy nào;
@@ -3564,31 +4105,32 @@ if __name__ == "__main__":
         last = time.time()
         try: tick()
         except Exception as e: print("lỗi vòng lặp:", e)
-        bg_job("connect", _bg_connect)      # mỗi 15 giây: máy nào rớt kết nối thì nối lại (tránh màn xám) — luồng riêng (13/11)
-        if n % 2 == 0:                      # ~30 giây: khoá / mở khoá / bật lại máy (báo cáo tài nguyên chạy ở luồng riêng _hb_loop)
-            try: do_locks()
-            except Exception as e: print("lỗi khoá máy:", e)
-        if IDLE_ON and n % 8 == 3:          # ~2 phút: máy rảnh lâu → cho NGỦ (luồng riêng, không chặn việc nhận đơn)
-            if _idle["th"] is None or not _idle["th"].is_alive():
-                _idle["th"] = threading.Thread(target=idle_job, daemon=True); _idle["th"].start()
+        if not emu_none():
+            bg_job("connect", _bg_connect)      # mỗi 15 giây: máy nào rớt kết nối thì nối lại (tránh màn xám) — luồng riêng (13/11)
+            if n % 2 == 0:                      # ~30 giây: khoá / mở khoá / bật lại máy (báo cáo tài nguyên chạy ở luồng riêng _hb_loop)
+                try: do_locks()
+                except Exception as e: print("lỗi khoá máy:", e)
+            if IDLE_ON and n % 8 == 3:          # ~2 phút: máy rảnh lâu → cho NGỦ (luồng riêng, không chặn việc nhận đơn)
+                if _idle["th"] is None or not _idle["th"].is_alive():
+                    _idle["th"] = threading.Thread(target=idle_job, daemon=True); _idle["th"].start()
         if n % 4 == 1:                      # ~1 phút: 🛡️ bot gác bảo mật — nhắn Telegram cảnh báo, quét 5 phút / lần
             try: sec_tick()
             except Exception as e: print("lỗi bot gác:", e)
-        if n % 20 == 5:                     # ~5 phút: cài app còn thiếu (máy nào lỡ) + mở quyền cài APK cho app khách mới cài
+        if not emu_none() and n % 20 == 5:                     # ~5 phút: cài app còn thiếu (máy nào lỡ) + mở quyền cài APK cho app khách mới cài
             bg_job("apps", _bg_apps)        # luồng riêng (13/11): trước chạy ở vòng chính → 1 máy cài APK treo (chờ tới 15 phút / file)
                                             # là cả máy chủ không nhận đơn
-        if WIN and (n == 4 or n % 40 == 20): # 17/11f: tự dọn máy đã huỷ — ~1 phút sau khi bật (máy chủ vừa khởi động lại: máy khách huỷ lúc
+        if WIN and not emu_none() and (n == 4 or n % 40 == 20): # 17/11f: tự dọn máy đã huỷ — ~1 phút sau khi bật (máy chủ vừa khởi động lại: máy khách huỷ lúc
             bg_job("dondep", _bg_dondep)    #   máy chủ tắt được xoá ngay) rồi ~10 phút / lần (trước 30 phút): xoá hẳn máy web đã huỷ còn sót
         if WIN and FOLLOW_ON and n % 20 == 17:   # 23/11f · ~5 phút: máy chủ khác đã chạy ổn bản mới → tự cập nhật theo (luồng riêng)
             bg_job("follow", _bg_follow)
         if WIN and RELAY_AUTO and (n == 12 or n % 120 == 72):   # 30/11a · ~3 phút sau khi bật rồi ~30 phút / lần: VPS trung chuyển (vnrelay.py)
             bg_job("relay", _bg_relay)
-        if WIN and n % 8 == 5:              # 03/12b · ~2 phút: 🏠 CloudBlue Home (công tắc web, canh khách đổi / gỡ) + 🔎 quét nhãn giả lập
+        if WIN and not emu_none() and n % 8 == 5:              # 03/12b · ~2 phút: 🏠 CloudBlue Home (công tắc web, canh khách đổi / gỡ) + 🔎 quét nhãn giả lập
             bg_job("home", _bg_home)
-        if n % 20 == 9:                     # 28/11f · ~5 phút: 🧹 tự dọn máy kẹt (SQL v71) + 💤 máy không mở N ngày + 🕒 đồng hồ lệch
+        if not emu_none() and n % 20 == 9:                     # 28/11f · ~5 phút: 🧹 tự dọn máy kẹt (SQL v71) + 💤 máy không mở N ngày + 🕒 đồng hồ lệch
             bg_job("clean", _bg_clean)
         alive_mark()                        # 28/11f: mốc "máy chủ còn chạy" (máy chủ tắt bao lâu thì không tính vào thời gian máy không dùng)
-        if n % 20 == 12:                    # ~5 phút: máy nào chưa root → tự root (chạy nền, không chặn việc nhận đơn)
+        if not emu_none() and n % 20 == 12:                    # ~5 phút: máy nào chưa root → tự root (chạy nền, không chặn việc nhận đơn)
             try:
                 if _rootjob[0] is None or _rootjob[0].poll() is not None:
                     _rootjob[0] = subprocess.Popen(["python3", PHONECTL, "rootfix", "--all"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

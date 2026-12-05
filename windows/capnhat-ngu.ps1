@@ -45,7 +45,16 @@ if ($QuayLai) {
 }
 
 $R = 'https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents'
-$W = 'https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main'
+$W_MAIN = 'https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main'
+# 05/12: doc REPO_RAW trong cloudphone.conf (sai hoac trong -> main; nhanh mat -> quay ve main)
+$BR = 'main'
+$rawLn = (Select-String -Path cloudphone.conf -Pattern '^\s*REPO_RAW\s*=' -ErrorAction SilentlyContinue | Select-Object -First 1)
+if ($rawLn) {
+    $rv = (($rawLn.Line -replace '^\s*REPO_RAW\s*=', '').Trim().TrimEnd('/'))
+    if ($rv -match '^https://raw\.githubusercontent\.com/lvhien205hn-eng/cloudblue/([A-Za-z0-9][A-Za-z0-9._-]{0,60})$') { $BR = $Matches[1] }
+}
+$W = 'https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/' + $BR
+$BRS = if ($BR -ne 'main') { @($BR, 'main') } else { @('main') }
 $F = @(
     @('windows/phonectl.py', 'phonectl.py', 'def _mumu_main_fix'),
     @('windows/bluestream.py', 'bluestream.py', 'BS_VER = "11/12b"'),
@@ -55,11 +64,15 @@ $new = @(); $bad = 0
 foreach ($f in $F) {
     $src = $f[0]; $dst = $f[1]; $mark = $f[2]; $tmp = "$dst.new"
     if (Select-String -Path $dst -Pattern $mark -SimpleMatch -Quiet -ErrorAction SilentlyContinue) { continue }
-    curl.exe -sSL -H "Accept: application/vnd.github.raw" -o $tmp "$R/$src`?ref=main"
-    if (-not (Select-String -Path $tmp -Pattern $mark -SimpleMatch -Quiet -ErrorAction SilentlyContinue)) {
-        curl.exe -sSL -o $tmp "$W/$src`?t=$(Get-Random)"
+    $got = $false
+    foreach ($b in $BRS) {
+        curl.exe -sSL -H "Accept: application/vnd.github.raw" -o $tmp "$R/$src`?ref=$b"
+        if (Select-String -Path $tmp -Pattern $mark -SimpleMatch -Quiet -ErrorAction SilentlyContinue) { $got = $true; break }
+        $wb = 'https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/' + $b
+        curl.exe -sSL -o $tmp "$wb/$src`?t=$(Get-Random)"
+        if (Select-String -Path $tmp -Pattern $mark -SimpleMatch -Quiet -ErrorAction SilentlyContinue) { $got = $true; break }
     }
-    if (Select-String -Path $tmp -Pattern $mark -SimpleMatch -Quiet -ErrorAction SilentlyContinue) { $new += $dst }
+    if ($got) { $new += $dst }
     else { $bad++; Write-Host "$n - CHUA TAI DUOC $dst (GitHub chua co ban moi?)" -ForegroundColor Yellow }
 }
 if ($bad) {

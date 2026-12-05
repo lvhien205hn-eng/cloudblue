@@ -391,7 +391,7 @@ for f, nm in (("cloudphoned.py", "cloudphoned"), ("windows/phonectl.py", "phonec
        and r"C:\CloudBluePC\os\cacert.pem" in src and '"pip._vendor.certifi"' in src)
 BSS = open(os.path.join(ROOT, "windows", "bluestream.py"), encoding="utf-8").read()
 ck("sua-tat-ca 28/11f: dấu đủ 5 file + dòng khởi động bluestream 28/11f có trong bluestream.py",
-   sua.VER == "04/12f" and sua.MARK_RUN["bluestream"] in BSS and 'BS_SUB = "04/12b"' in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
+   sua.VER == "05/12a" and sua.MARK_RUN["bluestream"] in BSS and 'BS_SUB = "04/12b"' in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
 
 # ============================================================== 6. Tối ưu Windows
 print("6. panel / cpapi / ISO máy chủ · Tối ưu Windows không lỗi khi không có Defender")
@@ -408,9 +408,9 @@ for nm, b in (("panel (bảng trên máy chủ)", pb), ("cpapi (nút trên web)"
 ck("panel và cpapi dùng CÙNG 1 đoạn script", pb.strip() == cb.strip())
 ck("cpapi 28/11f (dòng khởi động)", 'CPAPI_VER = "04/12c"' in CPA and "cpapi bản 04/12c chạy" in CPA)
 oi = ISO[ISO.index("function Optimize-Windows"):ISO.index("function Get-PanelProcs")]
-ck("ISO máy chủ (cài máy mới): Optimize-Windows kiểm Defender trước + đồng bộ giờ + TLS 1.2 · bản 28.11f · chữ ASCII",
+ck("ISO máy chủ (cài máy mới): Optimize-Windows kiểm Defender trước + đồng bộ giờ + TLS 1.2 · bản 28.11f+ (05.12a máy thật) · chữ ASCII",
    "if (Get-Command Add-MpPreference -ErrorAction SilentlyContinue) {" in oi and oi.index("Get-Command Add-MpPreference") < oi.index("Add-MpPreference -ExclusionPath")
-   and "w32tm.exe /resync /force" in oi and "SchUseStrongCrypto" in oi and "$MC_VER = '28.11f'" in ISO and all(ord(ch) < 128 for ch in oi))
+   and "w32tm.exe /resync /force" in oi and "SchUseStrongCrypto" in oi and re.search(r"\$MC_VER = '(28\.11f|05\.12[a-z])'", ISO) and all(ord(ch) < 128 for ch in oi))
 
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)

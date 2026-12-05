@@ -1,0 +1,655 @@
+# -*- coding: utf-8 -*-
+"""
+05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
+
+Tách khỏi `cpapi.py` để:
+- Mọi logic cho máy thật đi thẳng qua `sh(cmd, timeout)` / `adb(args, timeout)` theo số máy USB (KHÔNG gọi `phonectl.py <cont>` hay `docker`).
+- Có thể kiểm thử đầy đủ bằng FakePhone / mock mà không chạm vào điện thoại thật.
+"""
+
+import hashlib
+import ipaddress
+import json
+import os
+import re
+import secrets
+import shlex
+import shutil
+import socket
+import tempfile
+import time
+import urllib.request
+import zipfile
+
+# ---------------------------------------------------------------------------
+# Nguồn tải theo nhánh (A1) & hằng số
+# ---------------------------------------------------------------------------
+
+_REPO_RAW_MAIN = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main"
+_REPO_RAW_RX = re.compile(
+    r"^https://raw\.githubusercontent\.com/lvhien205hn-eng/cloudblue/([A-Za-z0-9][A-Za-z0-9._-]{0,60})$"
+)
+
+# Hằng số Magisk (đối chiếu topjohnwu/Magisk v31.0 Config.kt & native/src/core/db.rs)
+MAGISK_ROOT_ADB_ONLY = 2       # ROOT_ACCESS_ADB_ONLY
+MAGISK_ROOT_APPS_AND_ADB = 3   # ROOT_ACCESS_APPS_AND_ADB
+MAGISK_SU_AUTO_DENY = 1        # SU_AUTO_DENY
+MAGISK_POLICY_ALLOW = 2        # SuPolicy::Allow
+
+# cbproxy (dựng từ cbproxy/main.go bằng Go 1.24.7)
+CBPX_FILE_X86_64 = ("cbproxy-x86_64", "ec037c9bdd3bce2d432e3de07516e79c")
+CBPX_FILE_ARM64 = ("cbproxy-arm64", "82861a911215441cd6a157d120c5933a")
+CBPX_VER = "27.11a"
+CBPX_DEV = "/data/adb/cbproxy"
+CBPX_PUB = "/data/local/tmp/cbproxy.json"
+
+_PX_HOST = re.compile(
+    r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
+)
+_PX_SAFE = re.compile(r"^[^\x00-\x1f\x7f]{0,255}$")
+_PKG_RE = re.compile(r"^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$")
+
+
+def repo_raw(cfg=None) -> str:
+    """05/12 · Nguồn raw theo nhánh (REPO_RAW trong cloudphone.conf); sai hoặc trống → main."""
+    v = (cfg.get("REPO_RAW") if isinstance(cfg, dict) else cfg) or ""
+    v = str(v).strip().rstrip("/")
+    return v if _REPO_RAW_RX.fullmatch(v) else _REPO_RAW_MAIN
+
+
+def raw_candidates(base, path: str) -> list:
+    """05/12 · Danh sách URL raw [nhánh, main] (bỏ trùng khi base là main)."""
+    b = repo_raw(base)
+    p = str(path or "").lstrip("/")
+    urls = [f"{b}/{p}"]
+    m = f"{_REPO_RAW_MAIN}/{p}"
+    if m not in urls:
+        urls.append(m)
+    return urls
+
+
+# ---------------------------------------------------------------------------
+# Xoay màn hình & Màn hình (display: wm size)
+# ---------------------------------------------------------------------------
+
+def build_rotate_cmd(rot: int) -> str:
+    """05/12 · Lệnh xoay màn hình trực tiếp cho máy thật (0 = dọc, 1 = ngang)."""
+    d = 1 if int(rot) else 0
+    return (
+        f"settings put system accelerometer_rotation 0; "
+        f"settings put system user_rotation {d}; "
+        f"wm user-rotation lock {d} >/dev/null 2>&1; true"
+    )
+
+
+def parse_wm_sizes(out: str) -> dict:
+    """05/12 · Đọc Physical / Override size từ `wm size` -> {'physical': (w, h) | None, 'override': (w, h) | None}."""
+    res = {"physical": None, "override": None}
+    for kind, a, b in re.findall(r"(Physical|Override)\s+size:\s*(\d+)x(\d+)", out or "", re.IGNORECASE):
+        res[kind.lower()] = (int(a), int(b))
+    return res
+
+
+def validate_real_size(w: int, h: int, physical=None):
+    """05/12 · Kiểm kích thước wm size cho máy thật (tối đa bằng kích thước vật lý)."""
+    if not (320 <= w <= 4096 and 320 <= h <= 4096):
+        return False, "Độ phân giải phải dạng rộng x cao, VD 1080x1920."
+    if physical and physical[0] > 0 and physical[1] > 0:
+        pw, ph = physical
+        if min(w, h) > min(pw, ph) or max(w, h) > max(pw, ph):
+            return False, f"Kích thước {w}x{h} vượt quá màn hình thật của máy ({pw}x{ph})."
+    return True, ""
+
+
+def build_display_cmd(w: int = 0, h: int = 0, reset: bool = False) -> str:
+    """05/12 · Lệnh đổi kích thước màn hình bằng `wm size` (không cần khởi động lại)."""
+    if reset:
+        return "wm size reset"
+    return f"wm size {int(w)}x{int(h)}"
+
+
+def write_real_fps_hint(path: str, pid: str, fps: int):
+    """05/12 · Ghi mốc FPS mới cho máy thật để bluestream tự mở lại luồng hình theo FPS mới."""
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            if not isinstance(data, dict):
+                data = {}
+        except Exception:
+            data = {}
+        data[str(pid)] = {"fps": int(fps), "t": time.time()}
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, path)
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------------------
+# Cài APK / XAPK / APKS trực tiếp qua adb (KHÔNG dùng docker)
+# ---------------------------------------------------------------------------
+
+def install_pkg_direct(adb_fn, path: str, name: str, tmp_dir: str, timeout: int = 900) -> str:
+    """05/12 · Cài trực tiếp .apk hoặc gói nhiều phần (.apks/.xapk/.apkm) bằng `adb install` / `install-multiple`."""
+    if name.lower().endswith(".apk"):
+        return adb_fn(["install", "-r", "-g", path], timeout)
+    os.makedirs(tmp_dir, exist_ok=True)
+    d = tempfile.mkdtemp(prefix="realpkg_", dir=tmp_dir)
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = [n for n in z.namelist() if n.lower().endswith(".apk") and "/" not in n.strip("/")]
+            if not names:
+                raise RuntimeError("Gói không có file .apk bên trong.")
+            files = []
+            for n in names:
+                z.extract(n, d)
+                files.append(os.path.join(d, n))
+        args = ["install", "-r", "-g", files[0]] if len(files) == 1 else ["install-multiple", "-r", "-g"] + files
+        return adb_fn(args, timeout)
+    except zipfile.BadZipFile:
+        raise RuntimeError("File gói hỏng hoặc bị mã hoá.")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------
+# Root check (POST /root) & Root theo app qua Magisk (GET/POST /rootcfg)
+# ---------------------------------------------------------------------------
+
+def magisk_sql_cmd(sql: str) -> str:
+    """05/12 · Dựng lệnh chạy `magisk --sqlite` qua `su -c`."""
+    escaped = sql.replace("\\", "\\\\").replace('"', '\\"')
+    return f'su -c "magisk --sqlite \\"{escaped}\\""'
+
+
+def parse_magisk_int(out: str):
+    """05/12 · Đọc số nguyên từ output `magisk --sqlite`."""
+    for raw in (out or "").splitlines():
+        s = raw.strip()
+        if not s:
+            continue
+        m = re.search(r"(?:^|\|)value=(-?\d+)(?:\||$)", s)
+        if m:
+            return int(m.group(1))
+        if re.fullmatch(r"-?\d+", s):
+            return int(s)
+    return None
+
+
+def parse_magisk_uids(out: str) -> list:
+    """05/12 · Đọc danh sách UID >= 10000 từ `magisk --sqlite`."""
+    uids = []
+    for raw in (out or "").splitlines():
+        s = raw.strip()
+        if not s:
+            continue
+        m = re.search(r"(?:^|\|)uid=(\d+)(?:\||$)", s)
+        if m:
+            u = int(m.group(1))
+        elif re.fullmatch(r"\d+", s):
+            u = int(s)
+        else:
+            continue
+        if u >= 10000 and u not in uids:
+            uids.append(u)
+    return sorted(uids)
+
+
+def parse_pkg_uids(out: str) -> dict:
+    """05/12 · Đọc ánh xạ {package: uid} từ `pm list packages -U -3`."""
+    res = {}
+    for raw in (out or "").splitlines():
+        m = re.match(r"^\s*package:(\S+)\s+uid:(\d+)", raw)
+        if m:
+            res[m.group(1).strip()] = int(m.group(2))
+    return res
+
+
+def real_root_check(sh):
+    """05/12 · Chỉ KIỂM tra root trên máy thật qua `su -c id` (không cài gì)."""
+    out = sh("su -c id", 15) or ""
+    if "uid=0" in out:
+        return True, "✅ Máy thật đã root (Magisk)."
+    return False, "Máy thật chưa có quyền root (su -c id không trả về uid=0). Kiểm tra Magisk hoặc khởi động lại qua recovery (S10)."
+
+
+def build_rootcfg_cmds(on: bool, uids: list) -> list:
+    """05/12 · Hàm thuần dựng danh sách lệnh Magisk SQLite cho rootcfg máy thật."""
+    cmds = [magisk_sql_cmd("DELETE FROM policies WHERE uid >= 10000")]
+    if on:
+        cmds.append(magisk_sql_cmd(f"REPLACE INTO settings (key,value) VALUES('root_access',{MAGISK_ROOT_APPS_AND_ADB})"))
+        cmds.append(magisk_sql_cmd(f"REPLACE INTO settings (key,value) VALUES('su_auto_response',{MAGISK_SU_AUTO_DENY})"))
+        for u in sorted({int(x) for x in uids if int(x) >= 10000}):
+            cmds.append(
+                magisk_sql_cmd(
+                    f"REPLACE INTO policies (uid,policy,until,logging,notification) VALUES({u},{MAGISK_POLICY_ALLOW},0,1,0)"
+                )
+            )
+    else:
+        cmds.append(magisk_sql_cmd(f"REPLACE INTO settings (key,value) VALUES('root_access',{MAGISK_ROOT_ADB_ONLY})"))
+        cmds.append(magisk_sql_cmd(f"REPLACE INTO settings (key,value) VALUES('su_auto_response',{MAGISK_SU_AUTO_DENY})"))
+    return cmds
+
+
+def real_rootcfg_get(sh, skip_pkgs=()) -> dict:
+    """05/12 · Đọc cấu hình root Magisk trên máy thật (cùng định dạng JSON với phonectl rootcfg --get)."""
+    skip = set(skip_pkgs or ()) | {"com.topjohnwu.magisk", "vn.cloudblue.launcher"}
+    has_root = "uid=0" in (sh("su -c id", 15) or "")
+    selinux = (sh("getenforce", 10) or "").strip() or "?"
+    pkg_uids = parse_pkg_uids(sh("pm list packages -U -3", 25) or "")
+    if not pkg_uids:
+        for ln in (sh("pm list packages -3", 25) or "").splitlines():
+            if ln.startswith("package:"):
+                pk = ln.split(":", 1)[1].strip()
+                if pk:
+                    pkg_uids[pk] = 0
+    installed = sorted(pk for pk in pkg_uids if pk not in skip)
+    uid_to_pkgs = {}
+    for pk, uid in pkg_uids.items():
+        if uid >= 10000 and pk not in skip:
+            uid_to_pkgs.setdefault(uid, []).append(pk)
+    on = False
+    apps = []
+    if has_root:
+        ra = parse_magisk_int(sh(magisk_sql_cmd("SELECT value FROM settings WHERE key='root_access'"), 15) or "")
+        on = ra == MAGISK_ROOT_APPS_AND_ADB
+        uids = parse_magisk_uids(
+            sh(magisk_sql_cmd(f"SELECT uid FROM policies WHERE policy={MAGISK_POLICY_ALLOW} AND uid >= 10000"), 15) or ""
+        )
+        for u in uids:
+            apps.extend(uid_to_pkgs.get(u, []))
+        apps = sorted(set(apps))
+    return {
+        "on": on,
+        "apps": apps,
+        "running": has_root,
+        "selinux": selinux,
+        "asked": [],
+        "installed": installed,
+        "online": True,
+        "su": "magisk" if has_root else None,
+        "real": True,
+    }
+
+
+def real_rootcfg_set(sh, on: bool, apps: list):
+    """05/12 · Áp dụng cấu hình root theo app bằng Magisk SQLite trên máy thật."""
+    ok_r, msg_r = real_root_check(sh)
+    if not ok_r:
+        return False, msg_r
+    uids = []
+    if on and apps:
+        pkg_uids = parse_pkg_uids(sh("pm list packages -U -3", 25) or "")
+        for pk in apps:
+            if not _PKG_RE.match(pk):
+                return False, f"Tên app không hợp lệ: {pk[:60]}"
+            u = pkg_uids.get(pk)
+            if u and u >= 10000:
+                uids.append(u)
+    for cmd in build_rootcfg_cmds(bool(on), uids):
+        o = sh(cmd, 15) or ""
+        low = o.lower()
+        if "not found" in low or "inaccessible" in low:
+            return False, "Máy thật chưa có lệnh magisk để chỉnh quyền root theo app."
+    if on:
+        return True, f"Đã bật root (Magisk) cho {len(set(uids))} ứng dụng đã chọn."
+    return True, "Đã tắt root cho app (chỉ giữ quyền ADB cho máy chủ)."
+
+
+# ---------------------------------------------------------------------------
+# Proxy riêng cho máy thật (cbproxy-arm64 / cbproxy-x86_64 theo ABI)
+# ---------------------------------------------------------------------------
+
+def px_parse(text: str, kind: str = "auto") -> dict:
+    """05/12 · Đọc chuỗi proxy khách dán (cùng luật với phonectl._px_parse)."""
+    s = str(text or "").strip()
+    kind = str(kind or "auto").strip().lower()
+    if kind not in ("auto", "socks5", "http"):
+        raise ValueError("Kiểu proxy phải là Tự nhận / SOCKS5 / HTTP.")
+    if not s:
+        raise ValueError("Chưa nhập proxy.")
+    if len(s) > 600 or any(ord(ch) < 32 for ch in s):
+        raise ValueError("Proxy có ký tự lạ.")
+    m = re.match(r"^(socks5h?|socks|http|https)://(.*)$", s, re.I)
+    if m:
+        sc = m.group(1).lower()
+        if sc == "https":
+            raise ValueError("Chưa hỗ trợ proxy HTTPS (mã hoá tới proxy) — dùng HTTP hoặc SOCKS5.")
+        kind = "http" if sc == "http" else "socks5"
+        s = m.group(2).rstrip("/")
+    user = pw = ""
+    if "@" in s:
+        cred, _, hp = s.rpartition("@")
+        user, _, pw = cred.partition(":")
+        s = hp
+        if s.startswith("["):
+            h, _, rest = s[1:].partition("]")
+            port = rest.lstrip(":")
+        else:
+            h, _, port = s.rpartition(":")
+    else:
+        if s.startswith("["):
+            raise ValueError("Chưa hỗ trợ proxy IPv6 — dùng địa chỉ IPv4 hoặc tên miền.")
+        parts = s.split(":")
+        if len(parts) < 2:
+            raise ValueError("Thiếu cổng — nhập dạng IP:cổng hoặc IP:cổng:user:pass.")
+        if (
+            len(parts) == 4
+            and not parts[1].strip().isdigit()
+            and parts[3].strip().isdigit()
+            and re.match(r"^\d{1,3}(\.\d{1,3}){3}$", parts[2].strip())
+        ):
+            parts = [parts[2], parts[3], parts[0], parts[1]]
+        h, port = parts[0], parts[1]
+        if len(parts) >= 3:
+            user = parts[2]
+            pw = ":".join(parts[3:])
+    h = h.strip().strip("[]")
+    try:
+        port = int(str(port).strip())
+    except ValueError:
+        raise ValueError("Cổng proxy phải là số (1–65535).")
+    if not 1 <= port <= 65535:
+        raise ValueError("Cổng proxy phải từ 1 đến 65535.")
+    try:
+        ip = ipaddress.ip_address(h)
+    except ValueError:
+        ip = None
+    if ip is not None:
+        if ip.version == 6:
+            raise ValueError("Chưa hỗ trợ proxy IPv6 — dùng địa chỉ IPv4 hoặc tên miền.")
+        if ip.is_loopback or ip.is_unspecified or ip.is_multicast:
+            raise ValueError("Địa chỉ proxy không hợp lệ.")
+    elif not _PX_HOST.match(h) or re.match(r"^[\d.]+$", h):
+        raise ValueError("Địa chỉ proxy không hợp lệ (IP hoặc tên miền).")
+    if not (_PX_SAFE.match(user) and _PX_SAFE.match(pw)):
+        raise ValueError("User / mật khẩu proxy quá dài hoặc có ký tự lạ.")
+    return {"kind": kind, "host": h, "port": port, "user": user, "pass": pw}
+
+
+def px_mask(px) -> str:
+    if not px:
+        return ""
+    hp = f"[{px['host']}]" if ":" in px["host"] else px["host"]
+    return f"{hp}:{px['port']}" + (f":{px['user']}:••••" if px.get("user") or px.get("pass") else "")
+
+
+def px_resolve(host: str) -> list:
+    try:
+        ip = ipaddress.ip_address(host)
+        return [str(ip)] if ip.version == 4 else []
+    except ValueError:
+        pass
+    out = []
+    try:
+        for _, _, _, _, sa in socket.getaddrinfo(host, None, socket.AF_INET, socket.SOCK_STREAM):
+            if sa[0] not in out:
+                out.append(sa[0])
+    except OSError:
+        pass
+    return out[:4]
+
+
+def cbpx_select_file(abi: str):
+    """05/12 · Chọn gói cbproxy (tên tệp, md5 ghim) theo `ro.product.cpu.abi`."""
+    a = (abi or "").strip().lower()
+    if "arm64" in a or "aarch64" in a:
+        return CBPX_FILE_ARM64
+    if "x86_64" in a or "amd64" in a:
+        return CBPX_FILE_X86_64
+    raise RuntimeError(f"Chưa có bản cbproxy cho kiến trúc CPU này ({abi or '?'}).")
+
+
+def _file_md5(fp: str) -> str:
+    try:
+        with open(fp, "rb") as f:
+            return hashlib.md5(f.read()).hexdigest()
+    except OSError:
+        return ""
+
+
+def cbpx_local_binary(abi: str, home: str, cfg=None):
+    """05/12 · Tìm tệp cbproxy đúng md5 trên máy chủ (thiếu thì tự tải theo REPO_RAW → main)."""
+    fn, want = cbpx_select_file(abi)
+    here = os.path.dirname(os.path.abspath(__file__))
+    for d in (os.path.join(home, "cpsu"), home, here, os.path.join(here, "windows")):
+        fp = os.path.join(d, fn)
+        if _file_md5(fp) == want:
+            return fp, want
+    dst_dir = os.path.join(home, "cpsu")
+    os.makedirs(dst_dir, exist_ok=True)
+    fp = os.path.join(dst_dir, fn)
+    base = repo_raw(cfg)
+    for ru in raw_candidates(base, f"windows/{fn}"):
+        m = _REPO_RAW_RX.match(ru.rsplit("/windows/", 1)[0])
+        br = m.group(1) if m else "main"
+        tries = (
+            (
+                f"https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/windows/{fn}?ref={br}",
+                {"Accept": "application/vnd.github.raw", "User-Agent": "BlueRoblox"},
+            ),
+            (ru + f"?t={int(time.time())}", {"User-Agent": "BlueRoblox", "Cache-Control": "no-cache"}),
+        )
+        for url, hdr in tries:
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=120) as r:
+                    d = r.read()
+                if hashlib.md5(d).hexdigest() == want:
+                    with open(fp + ".tmp", "wb") as f:
+                        f.write(d)
+                    os.replace(fp + ".tmp", fp)
+                    return fp, want
+            except Exception:
+                pass
+    raise RuntimeError(f"Máy chủ chưa có file {fn} đúng bản (md5 {want[:8]}…).")
+
+
+def real_px_store_get(store_path: str, serial: str):
+    try:
+        with open(store_path, encoding="utf-8") as f:
+            j = json.load(f)
+        v = j.get(str(serial)) if isinstance(j, dict) else None
+        return v if isinstance(v, dict) else None
+    except Exception:
+        return None
+
+
+def real_px_store_set(store_path: str, serial: str, px):
+    os.makedirs(os.path.dirname(store_path), exist_ok=True)
+    try:
+        with open(store_path, encoding="utf-8") as f:
+            j = json.load(f)
+        if not isinstance(j, dict):
+            j = {}
+    except Exception:
+        j = {}
+    if px is None:
+        j.pop(str(serial), None)
+    else:
+        j[str(serial)] = px
+    tmp = store_path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(j, f, ensure_ascii=False)
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    os.replace(tmp, store_path)
+
+
+def real_px_state(sh):
+    """05/12 · Đọc trạng thái cbproxy trên máy thật từ /data/local/tmp/cbproxy.json."""
+    o = sh(f"cat {CBPX_PUB} 2>/dev/null; echo; echo NOW=$(date +%s)", 20) or ""
+    now = re.search(r"NOW=(\d+)", o)
+    j = None
+    for ln in o.splitlines():
+        ln = ln.strip()
+        if ln.startswith("{"):
+            try:
+                j = json.loads(ln)
+            except ValueError:
+                j = None
+    if not isinstance(j, dict):
+        return None
+    age = (int(now.group(1)) - int(j.get("beat") or 0)) if now and j.get("beat") else None
+    j["age"] = age
+    j["alive"] = bool(age is not None and age < 30 and j.get("mode") in ("proxy", "direct"))
+    return {
+        k: j.get(k)
+        for k in (
+            "mode", "kind", "ip", "ms", "err", "since", "ok_at", "fail_at",
+            "via", "direct", "refused", "rules", "alive", "age", "ver",
+        )
+    }
+
+
+def real_px_get(sh, store_path: str, serial: str) -> dict:
+    px = real_px_store_get(store_path, serial)
+    return {
+        "set": bool(px),
+        "kind": (px or {}).get("kind") or "auto",
+        "show": px_mask(px),
+        "host": (px or {}).get("host") or "",
+        "port": (px or {}).get("port") or 0,
+        "user": (px or {}).get("user") or "",
+        "has_pass": bool((px or {}).get("pass")),
+        "online": True,
+        "state": real_px_state(sh),
+    }
+
+
+def build_px_down_cmd() -> str:
+    """05/12 · Lệnh tắt cbproxy + gỡ /data/adb/cbproxy + dọn luật iptables CBPX*."""
+    return (
+        "su -c '"
+        f"D={CBPX_DEV}; "
+        "[ -x $D/cbproxy ] && $D/cbproxy down -d $D; "
+        f"rm -rf $D {CBPX_PUB}; "
+        "iptables -t nat -D OUTPUT -j CBPX 2>/dev/null; iptables -t nat -F CBPX 2>/dev/null; iptables -t nat -X CBPX 2>/dev/null; "
+        "iptables -D OUTPUT -j CBPXF 2>/dev/null; iptables -F CBPXF 2>/dev/null; iptables -X CBPXF 2>/dev/null; "
+        "ip6tables -D OUTPUT -j CBPX6 2>/dev/null; ip6tables -F CBPX6 2>/dev/null; ip6tables -X CBPX6 2>/dev/null; "
+        "echo PX_END'"
+    )
+
+
+def real_px_apply(sh, push_fn, px, home: str, cfg=None, bin_path=None, bin_md5=None):
+    """05/12 · Bật / tắt cbproxy trên máy thật qua `su -c` (chọn bản theo `ro.product.cpu.abi`)."""
+    ok_r, msg_r = real_root_check(sh)
+    if not ok_r:
+        return False, "Máy thật chưa có quyền root để bật / tắt proxy — kiểm tra Magisk.", None
+    if not px:
+        o = sh(build_px_down_cmd(), 60) or ""
+        if "PX_END" not in o:
+            return False, "Chưa tắt được proxy trên máy thật.", None
+        return True, "Đã TẮT proxy — máy đi mạng thường.", None
+    ips = px_resolve(px["host"])
+    if not ips:
+        return False, f"Không tìm được IP của proxy {px['host']} — kiểm tra lại địa chỉ.", None
+    if not bin_path or not bin_md5:
+        abi = (sh("getprop ro.product.cpu.abi", 15) or "").strip()
+        bin_path, bin_md5 = cbpx_local_binary(abi, home, cfg)
+    conf = {
+        "kind": px.get("kind") or "auto",
+        "host": px["host"],
+        "ips": ips,
+        "port": int(px["port"]),
+        "user": px.get("user") or "",
+        "pass": px.get("pass") or "",
+    }
+    fd, cf = tempfile.mkstemp(suffix=".json")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(conf, f)
+    tag = secrets.token_hex(4)
+    rdir = f"/data/local/tmp/cbpx_{tag}"
+    try:
+        sh(f"mkdir -p {rdir}", 15)
+        push_fn(bin_path, f"{rdir}/up_cbproxy", 120)
+        push_fn(cf, f"{rdir}/conf.json", 30)
+        sc = (
+            f"D={CBPX_DEV}; T={rdir}; mkdir -p $D; chmod 700 $D; "
+            f"if [ \"$(md5sum $D/cbproxy 2>/dev/null | cut -d' ' -f1)\" != \"{bin_md5}\" ]; then "
+            "cp $T/up_cbproxy $D/cbproxy.new && chmod 755 $D/cbproxy.new && mv -f $D/cbproxy.new $D/cbproxy; fi; "
+            "cp $T/conf.json $D/conf.json && chmod 600 $D/conf.json; "
+            "rm -rf $T; "
+            "$D/cbproxy up -c $D/conf.json -d $D; echo PX_END"
+        )
+        o = sh("su -c " + shlex.quote(sc), 120) or ""
+    finally:
+        try:
+            os.remove(cf)
+        except OSError:
+            pass
+        try:
+            sh(f"rm -rf {rdir}", 15)
+        except Exception:
+            pass
+    if "PX_END" not in o:
+        return False, "Máy thật chưa chạy được lệnh bật proxy (kiểm tra quyền root Magisk).", None
+    j = None
+    for ln in o.splitlines():
+        ln = ln.strip()
+        if ln.startswith("{") and '"ok"' in ln:
+            try:
+                j = json.loads(ln)
+            except ValueError:
+                pass
+    if not isinstance(j, dict):
+        tail = (o.replace("PX_END", "").strip().splitlines() or ["máy không trả lời"])[-1][:200]
+        return False, "Chưa bật được proxy: " + tail, None
+    stt = j.get("state") or {}
+    if not j.get("ok"):
+        return False, "Chưa bật được proxy: " + str(j.get("err") or stt.get("err") or "lỗi lạ")[:200], stt
+    if stt.get("mode") == "proxy":
+        msg = f"Đã BẬT proxy — IP ra: {stt.get('ip') or '?'} · {int(stt.get('ms') or 0)} ms"
+    else:
+        msg = (
+            "Đã lưu proxy nhưng proxy CHƯA dùng được ("
+            + str(stt.get("err") or "không nối được")[:160]
+            + ") — máy đang đi mạng thường, tự thử lại mỗi 15 giây."
+        )
+    return True, msg, stt
+
+
+# ---------------------------------------------------------------------------
+# Cờ bận cho máy thật (reboot) — chia sẻ giữa cpapi & cloudphoned
+# ---------------------------------------------------------------------------
+
+def real_busy_set(path: str, serial: str, what: str = "reboot", ttl: int = 210):
+    """05/12 · Đánh dấu máy thật đang bận (VD reboot) trong logs/real-busy.json để cloudphoned không coi là bị rút."""
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        try:
+            with open(path, encoding="utf-8") as f:
+                j = json.load(f)
+            if not isinstance(j, dict):
+                j = {}
+        except Exception:
+            j = {}
+        now_t = time.time()
+        j = {k: v for k, v in j.items() if isinstance(v, dict) and float(v.get("until") or 0) > now_t}
+        j[str(serial)] = {"what": str(what), "until": now_t + int(ttl)}
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(j, f, ensure_ascii=False)
+        os.replace(tmp, path)
+    except Exception:
+        pass
+
+
+def real_busy_clear(path: str, serial: str):
+    """05/12 · Gỡ cờ bận sau khi máy thật khởi động lại xong."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            j = json.load(f)
+        if not isinstance(j, dict) or str(serial) not in j:
+            return
+        j.pop(str(serial), None)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(j, f, ensure_ascii=False)
+        os.replace(tmp, path)
+    except Exception:
+        pass
