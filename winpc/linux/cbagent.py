@@ -12,9 +12,9 @@
 #      (pacman, gst-plugin-pipewire, systemd-boot, phân vùng cứu hộ), tự đăng nhập qua LightDM; cài lại / bật tắt do máy chủ Proxmox (cbhost) lo
 #  Lệnh:  cbagent.py run | status | selfcheck | reinstall <bản> [all|disk|system]
 # =====================================================================================================
-import fcntl, hashlib, json, os, re, shutil, socket, subprocess, sys, threading, time, traceback
+import fcntl, hashlib, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, traceback
 
-LINUX_VER = "27.11b"
+LINUX_VER = "05.12a"
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASE = os.environ.get("CB_BASE") or os.path.abspath(os.path.join(HERE, ".."))          # /opt/cloudblue
 for _p in (os.path.join(BASE, "lib"), os.path.join(BASE, "agent")):
@@ -30,6 +30,11 @@ POWER_UNIT = "cloudblue-power"
 DM_CONF = {"plasmalogin": "/etc/plasmalogin.conf.d/autologin.conf", "sddm": "/etc/sddm.conf.d/autologin.conf",
            "lightdm": "/etc/lightdm/lightdm.conf.d/50-cloudblue-autologin.conf"}           # 27.11a: máy ảo Ubuntu + XFCE
 VM_MARK = "/etc/cloudblue-vm"                                     # 27.11a: máy ảo VPS NVMe Linux (linux-vm.sh tạo)
+CHROME_KEY_URL = "https://dl.google.com/linux/linux_signing_key.pub"
+CHROME_KEYRING = "/etc/apt/keyrings/google-chrome.gpg"
+CHROME_LIST = "/etc/apt/sources.list.d/google-chrome.list"
+CHROME_REPO = "deb [arch=amd64 signed-by=/etc/apt/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main\n"
+CHROME_MAX_TRIES = pcagent.CHROME_MAX_TRIES
 
 
 def is_vm(): return os.path.exists(VM_MARK)
@@ -73,6 +78,77 @@ def read(p, default=""):
         with open(p, encoding="utf-8", errors="replace") as f: return f.read()
     except OSError:
         return default
+
+
+# ====================================================================================== 05.12a · Google Chrome cho VPS ảo hoá Linux
+def chrome_have():
+    """Đã có google-chrome trên máy chưa."""
+    return bool(shutil.which("google-chrome"))
+
+
+def chrome_ver():
+    """Đọc số bản Google Chrome đang cài (vd '131.0.6778.85'). Không có → ''."""
+    rc, out = sh(["google-chrome", "--version"], 15)
+    m = re.search(r"(\d+\.\d+\.\d+\.\d+)", out) if rc == 0 else None
+    return m.group(1) if m else ""
+
+
+def chrome_shortcut(user):
+    """Tạo lối tắt Google Chrome ở màn hình nền khách nếu đã có thư mục Desktop (VPS cũ đã chạy cloudblue-desk từ trước)."""
+    if not user: return
+    desk = os.path.join("/home", user, "Desktop")
+    if not os.path.isdir(desk): return
+    f = os.path.join(desk, "google-chrome.desktop")
+    if os.path.exists(f): return
+    try:
+        content = "[Desktop Entry]\nType=Application\nName=Google Chrome\nExec=google-chrome\nIcon=google-chrome\nTerminal=false\n"
+        with open(f, "w", encoding="utf-8") as fh: fh.write(content)
+        os.chmod(f, 0o755)
+        sh(["chown", "%s:%s" % (user, user), f], 10)
+        sha = hashlib.sha256(content.encode("utf-8")).hexdigest()
+        sh(["runuser", "-u", user, "--", "gio", "set", f, "metadata::xfce-exe-checksum", sha], 15)
+    except Exception:
+        pass
+
+
+def chrome_install(log=lambda m: None, user=""):
+    """05.12a · Cài Google Chrome trên VPS ảo hoá Linux (Ubuntu): khoá Google → gpg --dearmor → /etc/apt/keyrings/google-chrome.gpg
+       → nguồn APT → apt-get update + install google-chrome-stable (có timeout). → (ok, ver_hoac_loi). Không ném lỗi."""
+    pub = os.path.join(tempfile.gettempdir(), "cb-google-chrome.pub")
+    try:
+        os.makedirs(os.path.dirname(CHROME_KEYRING), mode=0o755, exist_ok=True)
+        if not shutil.which("gpg"):
+            sh(["env", "DEBIAN_FRONTEND=noninteractive", "NEEDRESTART_MODE=a",
+                "apt-get", "-o", "DPkg::Lock::Timeout=600", "update", "-q"], 300)
+            sh(["env", "DEBIAN_FRONTEND=noninteractive", "NEEDRESTART_MODE=a",
+                "apt-get", "-o", "DPkg::Lock::Timeout=600", "install", "-y", "-q", "gnupg"], 300)
+        log("Google Chrome: đang tải khoá kho APT của Google")
+        rc, out = sh(["curl", "-fsSL", "--retry", "3", CHROME_KEY_URL, "-o", pub], 120)
+        if rc != 0: return False, "tai khoa Google loi: " + " ".join(out.split())[-140:]
+        rc, out = sh(["gpg", "--dearmor", "--yes", "-o", CHROME_KEYRING, pub], 60)
+        if rc != 0: return False, "gpg dearmor loi: " + " ".join(out.split())[-140:]
+        try: os.chmod(CHROME_KEYRING, 0o644)
+        except OSError: pass
+        os.makedirs(os.path.dirname(CHROME_LIST), mode=0o755, exist_ok=True)
+        with open(CHROME_LIST, "w", encoding="utf-8") as f: f.write(CHROME_REPO)
+        try: os.chmod(CHROME_LIST, 0o644)
+        except OSError: pass
+        rc, out = sh(["env", "DEBIAN_FRONTEND=noninteractive", "NEEDRESTART_MODE=a",
+                      "apt-get", "-o", "DPkg::Lock::Timeout=600", "update", "-q"], 300)
+        if rc != 0: return False, "apt-get update loi: " + " ".join(out.split())[-140:]
+        log("Google Chrome: đang cài gói google-chrome-stable")
+        rc, out = sh(["env", "DEBIAN_FRONTEND=noninteractive", "NEEDRESTART_MODE=a",
+                      "apt-get", "-o", "DPkg::Lock::Timeout=600", "install", "-y", "-q", "google-chrome-stable"], 1200)
+        if rc != 0 or not chrome_have():
+            return False, "cai google-chrome-stable loi (ma %s): %s" % (rc, " ".join(out.split())[-140:])
+        chrome_shortcut(user)
+        return True, chrome_ver()
+    except Exception as e:
+        return False, "%s: %s" % (type(e).__name__, str(e)[:160])
+    finally:
+        try:
+            if os.path.exists(pub): os.remove(pub)
+        except OSError: pass
 
 
 # ====================================================================================== công cụ quay màn hình (GStreamer PipeWire)
@@ -755,6 +831,56 @@ class LinuxAgent(pcagent.Agent):
             return r
         except Exception as e:
             self.log("tham số nhân: lỗi %r" % (e,)); return None
+
+    def chrome_heal(self, installer=None, exists_fn=None):
+        """05.12a · VPS ảo hoá Linux (có VM_MARK = /etc/cloudblue-vm): chưa có google-chrome và chưa có logs/chrome.done → cài ở luồng nền.
+           Máy CachyOS (không có VM_MARK) → không làm gì. Khách gỡ sau khi đã ghi logs/chrome.done (ok=true) → không cài lại. Lỗi 3 lần → thôi."""
+        try:
+            if self.chrome_checked: return self.chrome_status or "done"
+            self.chrome_checked = True
+            if not is_vm():
+                self.chrome_status = "not_vm"; return "not_vm"
+            done_path = self.p("logs/chrome.done")
+            done = C.load_json(self.s, done_path)
+            chk = exists_fn or chrome_have
+            have = bool(chk())
+            st = pcagent.chrome_state(done, have)
+            if st == "present":
+                if done is None:
+                    try: C.save_json(self.s, done_path, {"ok": True, "ver": chrome_ver() if exists_fn is None else "", "tries": 0, "ts": int(self.s.now()), "had": True})
+                    except Exception: pass
+                self.chrome_status = "present"; return "present"
+            if st in ("done", "give_up"):
+                self.chrome_status = st; return st
+            tries = int((done or {}).get("tries") or 0) + 1 if isinstance(done, dict) else 1
+            inst = installer or (lambda: chrome_install(self.log, user=self.h.user))
+            self.chrome_status = "busy"
+
+            def run():
+                try:
+                    ok, info = inst()
+                    rec = {"ok": bool(ok), "ver": info if ok else "", "tries": tries, "ts": int(self.s.now())}
+                    if not ok and info: rec["err"] = str(info)[:200]
+                    try: C.save_json(self.s, done_path, rec)
+                    except Exception: pass
+                    self.chrome_status = "ok" if ok else "fail"
+                    if ok:
+                        self.log("Google Chrome: đã cài xong (%s, lần %d)" % (info or "?", tries))
+                    else:
+                        self.log("Google Chrome: chưa cài được (lần %d/%d): %s%s"
+                                 % (tries, CHROME_MAX_TRIES, str(info)[:160], " — thôi không thử nữa" if tries >= CHROME_MAX_TRIES else ""))
+                except Exception as e:
+                    rec = {"ok": False, "ver": "", "tries": tries, "ts": int(self.s.now()), "err": str(e)[:200]}
+                    try: C.save_json(self.s, done_path, rec)
+                    except Exception: pass
+                    self.chrome_status = "fail"
+                    self.log("Google Chrome: lỗi luồng cài (lần %d/%d): %r" % (tries, CHROME_MAX_TRIES, e))
+            threading.Thread(target=run, name="chrome-heal", daemon=True).start()
+            return "start"
+        except Exception as e:
+            self.chrome_status = "err"
+            self.log("Google Chrome: lỗi xét cài đặt: %r" % (e,))
+            return "err"
 
     def tick(self):
         nap = super().tick()

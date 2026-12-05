@@ -426,6 +426,65 @@ ck("lỗi cũ hơn 1 ngày → không báo", "e" not in ag11.info()["rmt"], ag11
 os.remove(os.path.join(base, "logs", "remote.err"))
 ck("không có tệp lỗi → không báo, không lỗi", "e" not in ag11.info()["rmt"])
 
+print("6f. 05.12a · Tự cài Google Chrome trên VPS ảo hoá Linux (chỉ khi có VM_MARK; không đụng CachyOS; khách gỡ không cài lại; lỗi 3 lần thôi)")
+def _chr_join():
+    for t in _th.enumerate():
+        if t.name == "chrome-heal": t.join(10)
+
+_vm_mark0 = cbagent.VM_MARK
+_chr_dir = tempfile.mkdtemp()
+try:
+    # Không phải VPS (CachyOS, không có VM_MARK) → không làm gì
+    cbagent.VM_MARK = os.path.join(_chr_dir, "khong-co-vm-mark")
+    b_nv = os.path.join(_chr_dir, "nv"); os.makedirs(b_nv)
+    chr_calls = []
+    ag_nv = cbagent.LinuxAgent(cbagent.LinuxSys(), FakeHost("pc"), net, b_nv, lambda m: None, rec=rec)
+    r_nv = ag_nv.chrome_heal(installer=lambda: chr_calls.append(1) or (True, "131.0.0.0"), exists_fn=lambda: False)
+    ck("không phải VPS (không có VM_MARK) → không làm gì, không ghi logs/chrome.done",
+       r_nv == "not_vm" and not chr_calls and not os.path.exists(os.path.join(b_nv, "logs", "chrome.done")), (r_nv, chr_calls))
+
+    # Có VM_MARK (VPS ảo hoá Linux)
+    cbagent.VM_MARK = os.path.join(_chr_dir, "cloudblue-vm")
+    open(cbagent.VM_MARK, "w").write("2026-12-05\n")
+
+    # Đã có Chrome → không cài, ghi chrome.done; khách gỡ sau đó → không cài lại
+    b_hv = os.path.join(_chr_dir, "hv"); os.makedirs(b_hv)
+    ag_hv = cbagent.LinuxAgent(cbagent.LinuxSys(), FakeHost("vps"), net, b_hv, lambda m: None, rec=rec)
+    r_hv = ag_hv.chrome_heal(installer=lambda: chr_calls.append(1) or (True, "131.0.0.0"), exists_fn=lambda: True)
+    ag_hv2 = cbagent.LinuxAgent(cbagent.LinuxSys(), FakeHost("vps"), net, b_hv, lambda m: None, rec=rec)
+    r_hv2 = ag_hv2.chrome_heal(installer=lambda: chr_calls.append(1) or (True, "131.0.0.0"), exists_fn=lambda: False)
+    ck("VPS Linux đã có Chrome → không cài, ghi logs/chrome.done; khách gỡ sau đó → không cài lại",
+       r_hv == "present" and r_hv2 == "done" and not chr_calls and json.load(open(os.path.join(b_hv, "logs", "chrome.done")))["ok"] is True, (r_hv, r_hv2, chr_calls))
+
+    # Chưa có Chrome → cài nền 1 lần, ghi logs/chrome.done; lần sau khách gỡ → không cài lại
+    b_ok = os.path.join(_chr_dir, "ok"); os.makedirs(b_ok)
+    ag_ok = cbagent.LinuxAgent(cbagent.LinuxSys(), FakeHost("vps"), net, b_ok, lambda m: None, rec=rec)
+    r_ok = ag_ok.chrome_heal(installer=lambda: chr_calls.append("inst") or (True, "131.0.6778.85"), exists_fn=lambda: False)
+    _chr_join()
+    d_ok = json.load(open(os.path.join(b_ok, "logs", "chrome.done")))
+    ag_ok2 = cbagent.LinuxAgent(cbagent.LinuxSys(), FakeHost("vps"), net, b_ok, lambda m: None, rec=rec)
+    r_ok2 = ag_ok2.chrome_heal(installer=lambda: chr_calls.append("inst") or (True, "131.0.6778.85"), exists_fn=lambda: False)
+    ck("VPS Linux chưa có Chrome → cài nền 1 lần, ghi logs/chrome.done (ok, ver, tries, ts); khách gỡ → không cài lại",
+       r_ok == "start" and chr_calls == ["inst"] and d_ok.get("ok") is True and d_ok.get("ver") == "131.0.6778.85"
+       and d_ok.get("tries") == 1 and r_ok2 == "done", (r_ok, d_ok, r_ok2, chr_calls))
+
+    # Thất bại 3 lần qua 3 lần khởi động → lần 4 thôi
+    b_fl = os.path.join(_chr_dir, "fl"); os.makedirs(b_fl)
+    fl_calls = []
+    for _ in range(3):
+        ag_fl = cbagent.LinuxAgent(cbagent.LinuxSys(), FakeHost("vps"), net, b_fl, lambda m: None, rec=rec)
+        r_fl = ag_fl.chrome_heal(installer=lambda: fl_calls.append(1) or (False, "apt loi"), exists_fn=lambda: False)
+        _chr_join()
+        assert r_fl == "start"
+    d_fl = json.load(open(os.path.join(b_fl, "logs", "chrome.done")))
+    ag_fl4 = cbagent.LinuxAgent(cbagent.LinuxSys(), FakeHost("vps"), net, b_fl, lambda m: None, rec=rec)
+    r_fl4 = ag_fl4.chrome_heal(installer=lambda: fl_calls.append(1) or (True, "131.0.0.0"), exists_fn=lambda: False)
+    ck("VPS Linux cài lỗi 3 lần → ghi tries=3; lần 4 thôi không thử nữa",
+       len(fl_calls) == 3 and d_fl.get("ok") is False and d_fl.get("tries") == 3 and r_fl4 == "give_up", (len(fl_calls), d_fl, r_fl4))
+finally:
+    cbagent.VM_MARK = _vm_mark0
+    shutil.rmtree(_chr_dir, ignore_errors=True)
+
 print("7. Phần chạy được trên máy này (không cần máy CachyOS)")
 ck("đường dẫn kiểu Windows của lõi agent → Linux", cbagent.P("logs\\emu.json") == "logs/emu.json")
 ck("selfcheck", cbagent.main(["selfcheck"]) == 0)

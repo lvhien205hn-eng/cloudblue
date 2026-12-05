@@ -35,7 +35,7 @@
 #
 #  Lệnh tại máy (PowerShell Admin):   C:\CloudBluePC\cbpc.cmd status | reinstall <bản> [all|disk|system] | enroll | log
 # =====================================================================================================
-import hashlib, json, os, re, socket, ssl, subprocess, sys, time, traceback
+import hashlib, json, os, re, socket, ssl, subprocess, sys, tempfile, threading, time, traceback
 import urllib.error, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -48,7 +48,7 @@ import cbrec                                                     # noqa: E402
 import cbsys                                                     # noqa: E402
 from cbsys import BUS_EXTERNAL, WIN, WinSys                                    # noqa: E402
 
-AGENT_VER = "03.12a"
+AGENT_VER = "05.12a"
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
 UPDATE_REL = re.compile(r"^(agent|lib|os|pe)/[A-Za-z0-9_.-]{1,60}\.(py|cmd|xml|json|txt|pem|ini)$")
 UPDATE_BASE = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/"       # chỉ nhận bản cập nhật từ kho này
@@ -70,6 +70,14 @@ REMOTE_MUTEX = "Global\\CloudBluePCRemote" # khoá do pcremote.py giữ khi đan
 REMOTE_RETRY_S = 60                      # pcremote chưa chạy: mở lại, tối đa 1 lần / phút
 PE_NEXT_FILES = ("pe/cb_pe.py", "lib/cbcore.py", "lib/cbrec.py", "lib/cbsys.py")   # bộ cài WinPE (cb_pe.py) chỉ cần đúng 4 file này
 PE_NEXT_DIR = "cb\\pe-next\\"                # trên phân vùng cứu hộ — bộ cài 21.11d trở lên đọc next.json ở đây (cb_pe.NEXT_DIR)
+CHROME_URL_MSI = "https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi"
+CHROME_URL_2012 = "https://dl.google.com/chrome/install/latest/chrome_installer.exe"
+CHROME_MIN_BYTES = 1 << 20                   # bộ cài Chrome tải về phải > 1 MB
+CHROME_MAX_TRIES = 3                         # thất bại 3 lần (đếm qua các lần khởi động) → thôi
+CHROME_TIMEOUT_S = 1200                      # tối đa 20 phút cho msiexec / bộ cài Chrome
+CHROME_PATHS = (r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe")
+CHROME_POL_KEY = r"HKLM\SOFTWARE\Policies\Google\Chrome"
 
 
 # ====================================================================================== đọc phần cứng (không cần WMI)
@@ -345,6 +353,192 @@ def span_txt(sec):
     return "%d giay" % sec
 
 
+# ====================================================================================== 05.12a · Google Chrome cho VPS ảo hoá
+def is_vps_vm(paths):
+    """Hàm thuần: có dấu VPS ảo hoá (vm\\maymau.ps1 hoặc vm\\maymau.done) trong danh sách đường dẫn tồn tại?
+       Máy PC thật cho thuê / VPS GPU không có các dấu này → False."""
+    if not paths: return False
+    for p in paths:
+        s = str(p or "").replace("\\", "/").strip().lower().rstrip("/")
+        if s in ("vm/maymau.ps1", "vm/maymau.done") or s.endswith("/vm/maymau.ps1") or s.endswith("/vm/maymau.done"):
+            return True
+    return False
+
+
+def chrome_installer_for(build):
+    """Hàm thuần: chọn bộ cài Chrome theo số build Windows (int, chuỗi số, hoặc chuỗi phiên bản '10.0.14393.0').
+       Build >= 10240 → MSI 64-bit (Server 2016/2019/2022, Win10); 0 < build < 10240 → bản 2012 R2 (Chrome 109); không rõ → None."""
+    b = 0
+    if isinstance(build, int) and not isinstance(build, bool):
+        b = build
+    elif isinstance(build, str):
+        s = build.strip()
+        if s.isdigit(): b = int(s)
+        else:
+            parts = s.split(".")
+            if len(parts) >= 3 and parts[2].isdigit(): b = int(parts[2])
+    if b <= 0: return None
+    if b >= 10240:
+        return {"kind": "msi", "url": CHROME_URL_MSI, "file": "cb-chrome.msi", "note": ""}
+    return {"kind": "exe", "url": CHROME_URL_2012, "file": "cb-chrome-installer.exe",
+            "note": "2012 R2: Chrome 109 (Google ngừng cập nhật cho Windows này)"}
+
+
+def chrome_state(done_json, exists):
+    """Hàm thuần: xét trạng thái cài Google Chrome từ logs\\chrome.done (dict / JSON str / None) và chrome.exe đang tồn tại hay không.
+       → 'done' (đã cài xong — khách gỡ sau đó cũng không cài lại) | 'present' (đã có sẵn) | 'give_up' (đã lỗi 3 lần) | 'install'."""
+    d = None
+    if isinstance(done_json, dict):
+        d = done_json
+    elif isinstance(done_json, str) and done_json.strip():
+        try:
+            j = json.loads(done_json)
+            if isinstance(j, dict): d = j
+        except Exception:
+            d = None
+    if d and d.get("ok") is True:
+        return "done"
+    if exists:
+        return "present"
+    if d:
+        try: tries = int(d.get("tries") or 0)
+        except (TypeError, ValueError): tries = 0
+        if tries >= CHROME_MAX_TRIES:
+            return "give_up"
+    return "install"
+
+
+def chrome_exe_path(paths=CHROME_PATHS):
+    """Trả đường dẫn chrome.exe đầu tiên tồn tại trên máy, hoặc ''."""
+    for p in paths:
+        try:
+            if os.path.isfile(p): return p
+        except OSError: pass
+    return ""
+
+
+def chrome_version(exe_path):
+    """Đọc số bản Chrome từ tên thư mục con cạnh chrome.exe (vd 131.0.6778.86). Không có → ''."""
+    if not exe_path: return ""
+    try:
+        d = os.path.dirname(exe_path)
+        vers = [n for n in os.listdir(d) if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", n) and os.path.isdir(os.path.join(d, n))]
+        if vers:
+            vers.sort(key=lambda v: tuple(int(x) for x in v.split(".")))
+            return vers[-1]
+    except OSError: pass
+    return ""
+
+
+def chrome_ssl_ctx(base=BASE):
+    """Ngữ cảnh TLS cho tải Chrome (ưu tiên certifi nếu có + os\\cacert.pem kèm theo — tránh lỗi chứng chỉ gốc trên 2012 R2)."""
+    ctx = ssl.create_default_context()
+    ca = ""
+    try:
+        import certifi
+        ca = certifi.where()
+    except Exception:
+        ca = ""
+    if not ca or not os.path.isfile(ca):
+        ca = os.path.join(base, "os", "cacert.pem")
+    if ca and os.path.isfile(ca):
+        try: ctx.load_verify_locations(ca)
+        except Exception: pass
+    return ctx
+
+
+def chrome_download(url, dst, base=BASE, timeout=300, limit=300 << 20):
+    """Tải bộ cài Chrome bằng urllib (TLS chuẩn + certifi/cacert.pem), ghi từng khối tới `dst`. Lỗi / quá cỡ → ném lỗi."""
+    req = urllib.request.Request(url, headers={"User-Agent": "CloudBluePC/" + AGENT_VER})
+    ctx = chrome_ssl_ctx(base)
+    got = 0
+    with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r, open(dst, "wb") as f:
+        while True:
+            b = r.read(262144)
+            if not b: break
+            got += len(b)
+            if got > limit: raise ValueError("file Chrome qua lon")
+            f.write(b)
+    return got
+
+
+def chrome_verify_sig(path):
+    """Kiểm chữ ký Authenticode của file tải về (Status Valid, Subject chứa 'Google'), cửa sổ ẩn, timeout 60s. → (hợp lệ?, chi tiết)."""
+    ps = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    cmd = ("$s = Get-AuthenticodeSignature -FilePath $env:CB_SIG_PATH; "
+           "if ($s -and ('' + $s.Status) -eq 'Valid' -and $s.SignerCertificate -and ('' + $s.SignerCertificate.Subject) -match 'Google') "
+           "{ Write-Output 'OK' } else { Write-Output ('BAD:' + ('' + $s.Status)) }")
+    env = dict(os.environ, CB_SIG_PATH=str(path))
+    try:
+        r = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command", cmd],
+                           capture_output=True, timeout=60, env=env, creationflags=0x08000000 if WIN else 0)
+        out = ((r.stdout or b"") + (r.stderr or b"")).decode("utf-8", "replace").strip()
+        return (r.returncode == 0 and out.splitlines()[-1].strip() == "OK") if out else False, out[-160:]
+    except Exception as e:
+        return False, str(e)[:160]
+
+
+def chrome_set_policies():
+    """Đặt chính sách nhẹ cho Chrome ở HKLM\\SOFTWARE\\Policies\\Google\\Chrome (tắt tab quảng cáo + không hỏi trình duyệt mặc định)."""
+    flags = 0x08000000 if WIN else 0
+    for name in ("PromotionalTabsEnabled", "DefaultBrowserSettingEnabled"):
+        try:
+            subprocess.run(["reg.exe", "add", CHROME_POL_KEY, "/v", name, "/t", "REG_DWORD", "/d", "0", "/f"],
+                           capture_output=True, timeout=30, creationflags=flags)
+        except Exception: pass
+
+
+def chrome_run_inst(argv, timeout=CHROME_TIMEOUT_S):
+    """Chạy msiexec / bộ cài Chrome im lặng, cửa sổ ẩn, có timeout. → (mã thoát, chữ lỗi ngắn)."""
+    try:
+        r = subprocess.run([str(x) for x in argv], capture_output=True, timeout=timeout, creationflags=0x08000000 if WIN else 0)
+        return r.returncode, ((r.stdout or b"") + (r.stderr or b"")).decode("utf-8", "replace")[-200:]
+    except subprocess.TimeoutExpired:
+        return 124, "qua thoi gian (%ds)" % timeout
+    except Exception as e:
+        return 9009, str(e)[:200]
+
+
+def chrome_install_win(build, base=BASE, log=lambda m: None, download=None, verify_sig=None, run_inst=None, check_exists=None, set_policies=None):
+    """Tải + kiểm kích thước (> 1 MB) + kiểm chữ ký Google + cài Chrome (MSI hoặc bản 2012 R2) + đặt chính sách nhẹ.
+       → (ok, ver, err). Không bao giờ ném lỗi."""
+    plan = chrome_installer_for(build)
+    if not plan: return False, "", "khong ro build Windows (%s)" % build
+    if plan["note"]: log(plan["note"])
+    dl = download or (lambda u, d: chrome_download(u, d, base=base))
+    vsig = verify_sig or chrome_verify_sig
+    rinst = run_inst or chrome_run_inst
+    chk = check_exists or chrome_exe_path
+    pol = set_policies or chrome_set_policies
+    dst = os.path.join(tempfile.gettempdir(), plan["file"])
+    try:
+        try:
+            if os.path.exists(dst): os.remove(dst)
+        except OSError: pass
+        log("Google Chrome: đang tải %s" % plan["url"])
+        dl(plan["url"], dst)
+        sz = os.path.getsize(dst) if os.path.isfile(dst) else 0
+        if sz <= CHROME_MIN_BYTES:
+            return False, "", "file tai ve qua nho (%d byte)" % sz
+        ok_sig, detail = vsig(dst)
+        if not ok_sig:
+            return False, "", "chu ky Authenticode khong hop le (%s)" % (detail or "?")
+        argv = ["msiexec.exe", "/i", dst, "/qn", "/norestart"] if plan["kind"] == "msi" else [dst, "/silent", "/install"]
+        rc, out = rinst(argv, CHROME_TIMEOUT_S)
+        exe = chk()
+        if exe:
+            try: pol()
+            except Exception: pass
+            return True, chrome_version(exe) if isinstance(exe, str) else "", ""
+        return False, "", "cai xong (ma %s) nhung chua thay chrome.exe %s" % (rc, out.strip()[:80])
+    except Exception as e:
+        return False, "", "%s: %s" % (type(e).__name__, str(e)[:160])
+    finally:
+        try:
+            if os.path.exists(dst): os.remove(dst)
+        except OSError: pass
+
+
 # ====================================================================================== agent
 class Agent:
     def __init__(self, sysx, host, net, base=BASE, log=None):
@@ -385,6 +579,8 @@ class Agent:
         self.label_tries = 0
         self.remote_try = None              # lần gần nhất thử mở chương trình điều khiển từ xa
         self.remote_err = ""                # lỗi mở gần nhất (ghi nhật ký 1 lần / loại lỗi)
+        self.chrome_checked = False         # 05.12a: mỗi lần agent chạy xét tự cài Chrome (chỉ VPS ảo hoá) tối đa 1 lần
+        self.chrome_status = ""             # "" | "not_vm" | "present" | "done" | "give_up" | "busy" | "ok" | "fail" | "err"
 
     def p(self, rel): return self.base + "\\" + rel
     def log(self, m): self._log(m)
@@ -1136,10 +1332,69 @@ class Agent:
                  % ("BẬT" if want else "TẮT", "có quyền Admin" if want else "là tài khoản thường"))
         return True
 
+    def chrome_heal(self, installer=None, exists_fn=None):
+        """05.12a · VPS ảo hoá ĐANG CÓ: tự cài Google Chrome 1 lần ở luồng nền (không chặn vòng chính).
+           PC thật / VPS GPU (không có vm\\maymau.ps1 hoặc vm\\maymau.done) → không làm gì.
+           Khách tự gỡ Chrome sau khi đã có logs\\chrome.done (ok=true) → không cài lại. Thất bại 3 lần (qua các lần khởi động) → thôi."""
+        try:
+            if self.chrome_checked: return self.chrome_status or "done"
+            self.chrome_checked = True
+            markers = [p for p in (self.p("vm\\maymau.ps1"), self.p("vm\\maymau.done")) if self.s.exists(p)]
+            if not is_vps_vm(markers):
+                self.chrome_status = "not_vm"; return "not_vm"
+            done_path = self.p("logs\\chrome.done")
+            done = C.load_json(self.s, done_path)
+            chk = exists_fn or chrome_exe_path
+            exe = chk()
+            st = chrome_state(done, bool(exe))
+            if st == "present":
+                if done is None:
+                    ver = chrome_version(exe) if isinstance(exe, str) else ""
+                    try: C.save_json(self.s, done_path, {"ok": True, "ver": ver, "tries": 0, "ts": int(self.s.now()), "had": True})
+                    except Exception: pass
+                self.chrome_status = "present"; return "present"
+            if st in ("done", "give_up"):
+                self.chrome_status = st; return st
+            build = self.h.os_ver()
+            if not chrome_installer_for(build):
+                self.log("Google Chrome: không rõ số build Windows (%s) → bỏ qua" % build)
+                self.chrome_status = "err"; return "err"
+            tries = int((done or {}).get("tries") or 0) + 1 if isinstance(done, dict) else 1
+            inst = installer or (lambda b: chrome_install_win(b, base=self.base, log=self.log, check_exists=chk))
+            self.chrome_status = "busy"
+
+            def run():
+                try:
+                    ok, ver, err = inst(build)
+                    rec = {"ok": bool(ok), "ver": ver or "", "tries": tries, "ts": int(self.s.now())}
+                    if not ok and err: rec["err"] = str(err)[:200]
+                    try: C.save_json(self.s, done_path, rec)
+                    except Exception: pass
+                    self.chrome_status = "ok" if ok else "fail"
+                    if ok:
+                        self.log("Google Chrome: đã cài xong (%s, lần %d)" % (ver or "?", tries))
+                    else:
+                        self.log("Google Chrome: chưa cài được (lần %d/%d): %s%s"
+                                 % (tries, CHROME_MAX_TRIES, str(err)[:160], " — thôi không thử nữa" if tries >= CHROME_MAX_TRIES else ""))
+                except Exception as e:
+                    rec = {"ok": False, "ver": "", "tries": tries, "ts": int(self.s.now()), "err": str(e)[:200]}
+                    try: C.save_json(self.s, done_path, rec)
+                    except Exception: pass
+                    self.chrome_status = "fail"
+                    self.log("Google Chrome: lỗi luồng cài (lần %d/%d): %r" % (tries, CHROME_MAX_TRIES, e))
+            threading.Thread(target=run, name="chrome-heal", daemon=True).start()
+            return "start"
+        except Exception as e:
+            self.chrome_status = "err"
+            self.log("Google Chrome: lỗi xét cài đặt: %r" % (e,))
+            return "err"
+
     def tick(self):
         """1 nhịp làm việc. Trả số giây nghỉ trước nhịp sau."""
         nap = self._tick()
-        if not self.rebooting: self.remote_keep()
+        if not self.rebooting:
+            self.remote_keep()
+            self.chrome_heal()
         self.write_status()
         return nap
 

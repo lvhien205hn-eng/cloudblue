@@ -1,0 +1,270 @@
+# -*- coding: utf-8 -*-
+"""Thử tự cài Google Chrome cho VPS ảo hoá (pcagent.py + cbagent.py) KHÔNG cần Postgres / mạng / msiexec / apt.
+   Chạy mọi máy (Windows + Linux):  python winpc/tests/test_chrome.py"""
+import json, os, shutil, sys, tempfile, threading, types
+
+try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception: pass
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WINPC = os.path.dirname(HERE)
+for p in (HERE, os.path.join(WINPC, "lib"), os.path.join(WINPC, "agent"), os.path.join(WINPC, "linux")):
+    if p not in sys.path: sys.path.insert(0, p)
+
+import cbcore as C                                    # noqa: E402
+import pcagent                                        # noqa: E402
+from cbsys import GPT_DATA, GPT_ESP                   # noqa: E402
+from fakesys import FakeSys                           # noqa: E402
+
+if "fcntl" not in sys.modules:
+    try: import fcntl                                 # noqa: F401
+    except ImportError:
+        _fc = types.ModuleType("fcntl")
+        _fc.LOCK_EX = 2; _fc.LOCK_NB = 4; _fc.LOCK_UN = 8
+        _fc.flock = lambda fd, op: None
+        sys.modules["fcntl"] = _fc
+import cbagent                                        # noqa: E402
+
+OK = FAIL = 0
+
+
+def ck(name, cond, extra=""):
+    global OK, FAIL
+    if cond: OK += 1; print("  ✓", name)
+    else: FAIL += 1; print("  ✗", name, "→", str(extra)[:500])
+
+
+def join_chrome():
+    for t in threading.enumerate():
+        if t.name == "chrome-heal": t.join(10)
+
+
+class DummyHost:
+    def __init__(self, ver="10.0.14393.0", user="vps"):
+        self._ver, self.user = ver, user
+    def hostname(self): return "VPS-TEST"
+    def os_ver(self): return self._ver
+    def lan_ip(self): return "10.0.0.2"
+
+
+def mk_win_fs(marker=None):
+    fs = FakeSys("uefi")
+    d = fs.disk(0, 80, ssd=True, style="gpt")
+    d.add(260, GPT_ESP, "FAT32")
+    d.add(0, GPT_DATA, "NTFS", "Windows", "C", files={"windows\\system32\\config\\system": b"x", "cloudbluepc\\cb.json": "{}"})
+    if marker:
+        d.slots[1].vol.put("cloudbluepc\\" + marker, "ok")
+    return fs
+
+
+print("1. Hàm thuần (pcagent): is_vps_vm · chrome_installer_for · chrome_state")
+ck("is_vps_vm: vm\\maymau.ps1 và vm\\maymau.done (hoa/thường, / hoặc \\) → True; PC thật / rỗng → False",
+   pcagent.is_vps_vm([r"C:\CloudBluePC\vm\maymau.ps1"]) is True
+   and pcagent.is_vps_vm([r"C:\CloudBluePC\VM\MAYMAU.DONE"]) is True
+   and pcagent.is_vps_vm(["vm/maymau.ps1"]) is True
+   and pcagent.is_vps_vm(["vm/maymau.done"]) is True
+   and pcagent.is_vps_vm([r"C:\CloudBluePC\cb.json", r"C:\CloudBluePC\agent\pcagent.py"]) is False
+   and pcagent.is_vps_vm([]) is False and pcagent.is_vps_vm(None) is False)
+
+p16 = pcagent.chrome_installer_for(14393)
+p22 = pcagent.chrome_installer_for(20348)
+p10 = pcagent.chrome_installer_for("10.0.10240.0")
+p12 = pcagent.chrome_installer_for(9600)
+p12s = pcagent.chrome_installer_for("6.3.9600.17031")
+ck("chrome_installer_for: build >= 10240 → MSI; 9600 (2012 R2) → chrome_installer.exe + ghi chú Chrome 109; sai/0 → None",
+   p16["kind"] == "msi" and p16["url"] == pcagent.CHROME_URL_MSI and p16["note"] == ""
+   and p22["kind"] == "msi" and p10["kind"] == "msi"
+   and p12["kind"] == "exe" and p12["url"] == pcagent.CHROME_URL_2012 and "Chrome 109" in p12["note"]
+   and p12s["kind"] == "exe"
+   and pcagent.chrome_installer_for(0) is None and pcagent.chrome_installer_for(False) is None
+   and pcagent.chrome_installer_for("") is None and pcagent.chrome_installer_for("abc") is None,
+   (p16, p12))
+
+ck("chrome_state: mọi nhánh (install / present / done kể cả khi khách gỡ / give_up sau 3 lần / JSON lỗi)",
+   pcagent.chrome_state(None, False) == "install"
+   and pcagent.chrome_state(None, True) == "present"
+   and pcagent.chrome_state({"ok": True, "ver": "131.0.0.1", "tries": 1}, True) == "done"
+   and pcagent.chrome_state({"ok": True, "ver": "131.0.0.1", "tries": 1}, False) == "done"
+   and pcagent.chrome_state('{"ok": true}', False) == "done"
+   and pcagent.chrome_state({"ok": False, "tries": 1}, False) == "install"
+   and pcagent.chrome_state({"ok": False, "tries": 2}, False) == "install"
+   and pcagent.chrome_state({"ok": False, "tries": 3}, False) == "give_up"
+   and pcagent.chrome_state({"ok": False, "tries": 4}, False) == "give_up"
+   and pcagent.chrome_state({"ok": False, "tries": 3}, True) == "present"
+   and pcagent.chrome_state("{hong", False) == "install")
+
+print("2. Chuỗi tải + kiểm + cài (pcagent.chrome_install_win, dùng mock — không chạy msiexec thật)")
+tmp = tempfile.mkdtemp(prefix="cbchrome_")
+try:
+    fake_app = os.path.join(tmp, "Chrome", "Application")
+    os.makedirs(os.path.join(fake_app, "131.0.6778.86"))
+    fake_exe = os.path.join(fake_app, "chrome.exe")
+    open(fake_exe, "wb").write(b"MZ")
+
+    # 2a. MSI thành công (Server 2016 build 14393)
+    seen_msi = {}
+    def dl_big(url, dst):
+        seen_msi["url"] = url
+        with open(dst, "wb") as f: f.write(b"0" * (pcagent.CHROME_MIN_BYTES + 4096))
+    def run_msi(argv, timeout):
+        seen_msi["argv"] = argv; seen_msi["timeout"] = timeout
+        return 0, ""
+    pol_called = []
+    ok, ver, err = pcagent.chrome_install_win(
+        14393, download=dl_big, verify_sig=lambda p: (True, "OK"),
+        run_inst=run_msi, check_exists=lambda: fake_exe, set_policies=lambda: pol_called.append(1))
+    ck("build 14393: tải MSI, kiểm > 1 MB + chữ ký Google, gọi msiexec /i <msi> /qn /norestart (timeout 1200s), đặt chính sách, đọc bản Chrome",
+       ok is True and ver == "131.0.6778.86" and err == ""
+       and seen_msi["url"] == pcagent.CHROME_URL_MSI
+       and seen_msi["argv"][0] == "msiexec.exe" and "/qn" in seen_msi["argv"] and "/norestart" in seen_msi["argv"]
+       and seen_msi["timeout"] == 1200 and pol_called == [1], (ok, ver, err, seen_msi))
+
+    # 2b. Server 2012 R2 (build 9600)
+    seen_12 = {}; logs_12 = []
+    ok12, ver12, err12 = pcagent.chrome_install_win(
+        9600, log=logs_12.append,
+        download=lambda u, d: seen_12.update(url=u) or open(d, "wb").write(b"1" * (pcagent.CHROME_MIN_BYTES + 10)),
+        verify_sig=lambda p: (True, "OK"),
+        run_inst=lambda a, t: seen_12.update(argv=a) or (0, ""),
+        check_exists=lambda: fake_exe, set_policies=lambda: None)
+    ck("build 9600 (2012 R2): tải chrome_installer.exe, chạy /silent /install, ghi nhật ký Chrome 109",
+       ok12 is True and seen_12["url"] == pcagent.CHROME_URL_2012 and seen_12["argv"][1:] == ["/silent", "/install"]
+       and any("2012 R2: Chrome 109" in m for m in logs_12), (ok12, seen_12, logs_12))
+
+    # 2c. File <= 1 MB → chặn, không kiểm chữ ký, không chạy bộ cài
+    ran_bad = []
+    ok_sm, _, err_sm = pcagent.chrome_install_win(
+        14393, download=lambda u, d: open(d, "wb").write(b"nho"),
+        verify_sig=lambda p: ran_bad.append("sig") or (True, "OK"),
+        run_inst=lambda a, t: ran_bad.append("run") or (0, ""),
+        check_exists=lambda: "")
+    ck("file tải về <= 1 MB → từ chối, KHÔNG chạy bộ cài", not ok_sm and "nho" in err_sm and not ran_bad, (ok_sm, err_sm, ran_bad))
+
+    # 2d. Chữ ký Authenticode sai → chặn, không chạy bộ cài
+    ok_sg, _, err_sg = pcagent.chrome_install_win(
+        14393, download=dl_big, verify_sig=lambda p: (False, "BAD:NotSigned"),
+        run_inst=lambda a, t: ran_bad.append("run") or (0, ""),
+        check_exists=lambda: "")
+    ck("chữ ký không hợp lệ → từ chối, KHÔNG chạy bộ cài", not ok_sg and "Authenticode" in err_sg and not ran_bad, (ok_sg, err_sg, ran_bad))
+
+    print("3. Luồng Agent Windows (pcagent.Agent.chrome_heal)")
+    # 3a. PC thật (không có dấu VPS) → không làm gì
+    fs_pc = mk_win_fs(marker=None); calls = []
+    ag_pc = pcagent.Agent(fs_pc, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+    r_pc = ag_pc.chrome_heal(installer=lambda b: calls.append(b) or (True, "131.0.0.0", ""), exists_fn=lambda: "")
+    ck("PC thật / VPS GPU → not_vm, không cài, không ghi chrome.done",
+       r_pc == "not_vm" and not calls and not fs_pc.exists("C:\\CloudBluePC\\logs\\chrome.done"), (r_pc, calls))
+
+    # 3b. VPS đã có Chrome → không làm gì, ghi chrome.done; khách gỡ sau đó → không cài lại
+    fs_hv = mk_win_fs(marker="vm\\maymau.ps1")
+    ag_hv = pcagent.Agent(fs_hv, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+    r_hv = ag_hv.chrome_heal(installer=lambda b: calls.append(b) or (True, "131.0.0.0", ""), exists_fn=lambda: fake_exe)
+    d_hv = C.load_json(fs_hv, "C:\\CloudBluePC\\logs\\chrome.done")
+    ag_hv2 = pcagent.Agent(fs_hv, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+    r_hv2 = ag_hv2.chrome_heal(installer=lambda b: calls.append(b) or (True, "131.0.0.0", ""), exists_fn=lambda: "")
+    ck("VPS đã có Chrome → present, không tải/cài, ghi chrome.done; khách gỡ → done (không cài lại)",
+       r_hv == "present" and d_hv and d_hv.get("ok") is True and d_hv.get("ver") == "131.0.6778.86" and r_hv2 == "done" and not calls,
+       (r_hv, d_hv, r_hv2, calls))
+
+    # 3c. VPS chưa có Chrome → cài nền 1 lần; khách gỡ sau đó → không cài lại
+    fs_vm = mk_win_fs(marker="vm\\maymau.done")
+    ag_vm = pcagent.Agent(fs_vm, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+    r_vm = ag_vm.chrome_heal(installer=lambda b: calls.append(b) or (True, "131.0.6778.86", ""), exists_fn=lambda: "")
+    join_chrome()
+    d_vm = C.load_json(fs_vm, "C:\\CloudBluePC\\logs\\chrome.done")
+    ag_vm2 = pcagent.Agent(fs_vm, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+    r_vm2 = ag_vm2.chrome_heal(installer=lambda b: calls.append(b) or (True, "131.0.6778.86", ""), exists_fn=lambda: "")
+    ck("VPS chưa có Chrome → cài nền 1 lần, ghi chrome.done (ok, ver, tries=1, ts); khách gỡ → done",
+       r_vm == "start" and len(calls) == 1 and d_vm and d_vm["ok"] is True and d_vm["tries"] == 1 and r_vm2 == "done",
+       (r_vm, d_vm, r_vm2, calls))
+
+    # 3d. Thất bại 3 lần qua 3 lần khởi động → lần 4 thôi
+    fs_fl = mk_win_fs(marker="vm\\maymau.done"); fl_calls = []
+    for _ in range(3):
+        ag_fl = pcagent.Agent(fs_fl, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+        rf = ag_fl.chrome_heal(installer=lambda b: fl_calls.append(b) or (False, "", "loi mang"), exists_fn=lambda: "")
+        join_chrome()
+        assert rf == "start"
+    d_fl = C.load_json(fs_fl, "C:\\CloudBluePC\\logs\\chrome.done")
+    ag_fl4 = pcagent.Agent(fs_fl, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+    rf4 = ag_fl4.chrome_heal(installer=lambda b: fl_calls.append(b) or (True, "131.0.0.0", ""), exists_fn=lambda: "")
+    ck("thất bại 3 lần qua 3 lần khởi động → tries=3; lần 4 give_up không thử nữa",
+       len(fl_calls) == 3 and d_fl and d_fl["ok"] is False and d_fl["tries"] == 3 and rf4 == "give_up",
+       (len(fl_calls), d_fl, rf4))
+
+    print("4. Luồng Agent Linux (cbagent.chrome_install + LinuxAgent.chrome_heal, mock sh)")
+    _vm0, _kr0, _ls0, _sh0, _wh0 = cbagent.VM_MARK, cbagent.CHROME_KEYRING, cbagent.CHROME_LIST, cbagent.sh, cbagent.shutil.which
+    try:
+        # 4a. chrome_install với sh giả (không chạy apt thật)
+        cbagent.CHROME_KEYRING = os.path.join(tmp, "keyrings", "google-chrome.gpg")
+        cbagent.CHROME_LIST = os.path.join(tmp, "sources.list.d", "google-chrome.list")
+        sh_cmds = []; have_gc = [False]
+        def fake_sh(argv, timeout=60, input=None):
+            a = [str(x) for x in argv]; sh_cmds.append(a)
+            if a[0] == "curl": open(a[-1], "wb").write(b"PUBKEY"); return 0, ""
+            if a[0] == "gpg": open(cbagent.CHROME_KEYRING, "wb").write(b"GPG"); return 0, ""
+            if "google-chrome-stable" in a: have_gc[0] = True; return 0, ""
+            if a[:2] == ["google-chrome", "--version"]: return 0, "Google Chrome 131.0.6778.85"
+            return 0, ""
+        cbagent.sh = fake_sh
+        cbagent.shutil.which = lambda n: ("/usr/bin/" + n) if (n == "gpg" or (n == "google-chrome" and have_gc[0])) else None
+        ok_l, ver_l = cbagent.chrome_install(user="")
+        repo_txt = open(cbagent.CHROME_LIST, encoding="utf-8").read()
+        ck("chrome_install (Linux): curl khoá → gpg --dearmor → ghi nguồn APT → apt-get update + install google-chrome-stable",
+           ok_l is True and ver_l == "131.0.6778.85"
+           and any(c[0] == "curl" and cbagent.CHROME_KEY_URL in c for c in sh_cmds)
+           and any(c[:2] == ["gpg", "--dearmor"] for c in sh_cmds)
+           and "https://dl.google.com/linux/chrome/deb/ stable main" in repo_txt
+           and any("google-chrome-stable" in c for c in sh_cmds), (ok_l, ver_l, sh_cmds))
+
+        # 4b. Không phải VPS (CachyOS, không có VM_MARK) → không làm gì
+        cbagent.VM_MARK = os.path.join(tmp, "khong-co-vm")
+        bl_nv = os.path.join(tmp, "opt_nv"); os.makedirs(bl_nv)
+        lcalls = []
+        al_nv = cbagent.LinuxAgent(cbagent.LinuxSys(), DummyHost(), None, bl_nv, lambda m: None, rec=object())
+        rl_nv = al_nv.chrome_heal(installer=lambda: lcalls.append(1) or (True, "131.0.0.0"), exists_fn=lambda: False)
+        ck("Linux không có VM_MARK (CachyOS) → not_vm, không làm gì",
+           rl_nv == "not_vm" and not lcalls and not os.path.exists(os.path.join(bl_nv, "logs", "chrome.done")), (rl_nv, lcalls))
+
+        # 4c. VPS Linux có VM_MARK: đã có Chrome → không cài; khách gỡ → không cài lại
+        cbagent.VM_MARK = os.path.join(tmp, "cloudblue-vm"); open(cbagent.VM_MARK, "w").write("1\n")
+        bl_hv = os.path.join(tmp, "opt_hv"); os.makedirs(bl_hv)
+        al_hv = cbagent.LinuxAgent(cbagent.LinuxSys(), DummyHost(), None, bl_hv, lambda m: None, rec=object())
+        rl_hv = al_hv.chrome_heal(installer=lambda: lcalls.append(1) or (True, "131.0.0.0"), exists_fn=lambda: True)
+        al_hv2 = cbagent.LinuxAgent(cbagent.LinuxSys(), DummyHost(), None, bl_hv, lambda m: None, rec=object())
+        rl_hv2 = al_hv2.chrome_heal(installer=lambda: lcalls.append(1) or (True, "131.0.0.0"), exists_fn=lambda: False)
+        ck("VPS Linux đã có Chrome → present, không cài; khách gỡ → done",
+           rl_hv == "present" and rl_hv2 == "done" and not lcalls, (rl_hv, rl_hv2, lcalls))
+
+        # 4d. VPS Linux chưa có Chrome → cài nền 1 lần; khách gỡ → không cài lại
+        bl_ok = os.path.join(tmp, "opt_ok"); os.makedirs(bl_ok)
+        al_ok = cbagent.LinuxAgent(cbagent.LinuxSys(), DummyHost(), None, bl_ok, lambda m: None, rec=object())
+        rl_ok = al_ok.chrome_heal(installer=lambda: lcalls.append("l") or (True, "131.0.6778.85"), exists_fn=lambda: False)
+        join_chrome()
+        dl_ok = json.load(open(os.path.join(bl_ok, "logs", "chrome.done")))
+        al_ok2 = cbagent.LinuxAgent(cbagent.LinuxSys(), DummyHost(), None, bl_ok, lambda m: None, rec=object())
+        rl_ok2 = al_ok2.chrome_heal(installer=lambda: lcalls.append("l") or (True, "131.0.6778.85"), exists_fn=lambda: False)
+        ck("VPS Linux chưa có Chrome → cài nền 1 lần, ghi logs/chrome.done; khách gỡ → done",
+           rl_ok == "start" and lcalls == ["l"] and dl_ok["ok"] is True and dl_ok["tries"] == 1 and rl_ok2 == "done",
+           (rl_ok, dl_ok, rl_ok2, lcalls))
+
+        # 4e. VPS Linux lỗi 3 lần → lần 4 give_up
+        bl_fl = os.path.join(tmp, "opt_fl"); os.makedirs(bl_fl)
+        lfl = []
+        for _ in range(3):
+            al_fl = cbagent.LinuxAgent(cbagent.LinuxSys(), DummyHost(), None, bl_fl, lambda m: None, rec=object())
+            rf = al_fl.chrome_heal(installer=lambda: lfl.append(1) or (False, "apt loi"), exists_fn=lambda: False)
+            join_chrome()
+            assert rf == "start"
+        al_fl4 = cbagent.LinuxAgent(cbagent.LinuxSys(), DummyHost(), None, bl_fl, lambda m: None, rec=object())
+        rf4 = al_fl4.chrome_heal(installer=lambda: lfl.append(1) or (True, "131.0.0.0"), exists_fn=lambda: False)
+        ck("VPS Linux lỗi 3 lần → tries=3; lần 4 give_up không thử nữa",
+           len(lfl) == 3 and json.load(open(os.path.join(bl_fl, "logs", "chrome.done")))["tries"] == 3 and rf4 == "give_up",
+           (len(lfl), rf4))
+    finally:
+        cbagent.VM_MARK, cbagent.CHROME_KEYRING, cbagent.CHROME_LIST, cbagent.sh, cbagent.shutil.which = _vm0, _kr0, _ls0, _sh0, _wh0
+finally:
+    shutil.rmtree(tmp, ignore_errors=True)
+
+print(f"\n{OK}/{OK + FAIL} đạt")
+sys.exit(1 if FAIL else 0)

@@ -1,15 +1,15 @@
 #!/bin/bash
 # =====================================================================================================
-#  cloudblue-linux-vm (ban 27.11a) - DUNG MAY MAU VPS NVMe LINUX: Ubuntu 24.04 + giao dien XFCE + CloudBlue (dieu khien trong web / app) + OpenClaw.
+#  cloudblue-linux-vm (ban 05.12a) - DUNG MAY MAU VPS NVMe LINUX: Ubuntu 24.04 + giao dien XFCE + CloudBlue (dieu khien trong web / app) + OpenClaw.
 #  cbhost (may chu Proxmox) tao may ao tu anh Ubuntu cloud CHINH CHU, cloud-init ghi /opt/cloudblue/cb.json roi chay file nay (root, co mang).
 #    - tai khoan khach "vps" (sudo khong hoi mat khau, khong mat khau), tu dang nhap XFCE (LightDM), khong khoa / tat man hinh, 1920x1080
 #    - agent CloudBlue ban Linux (/opt/cloudblue, dich vu cloudblue) - CHUA dang ky: moi VPS nhan ban tu may mau nhan ve 1 lan tu cbhost
-#    - OpenClaw (bo cai chinh thuc openclaw.ai, --no-onboard) + loi tat "OpenClaw - cai dat" o man hinh nen; Firefox (kho APT cua Mozilla)
+#    - OpenClaw (bo cai chinh thuc openclaw.ai, --no-onboard) + loi tat "OpenClaw - cai dat" o man hinh nen; Firefox (kho APT cua Mozilla); Google Chrome (kho APT cua Google)
 #  Xong: ghi /var/lib/cloudblue/maymau.done (cbhost doc qua QEMU guest agent roi tu luu thanh may mau). Nhat ky: /var/log/cloudblue-maymau.log
-#  Bien: CB_RAW (kho file, mac dinh GitHub main) · CB_NO_OPENCLAW=1 · CB_NO_FIREFOX=1
+#  Bien: CB_RAW (kho file, mac dinh GitHub main) · CB_NO_OPENCLAW=1 · CB_NO_FIREFOX=1 · CB_NO_CHROME=1
 # =====================================================================================================
 set -u
-VER=27.11a
+VER=05.12a
 RAW=${CB_RAW:-https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main}
 U=vps
 O=/opt/cloudblue
@@ -27,7 +27,7 @@ apt_try() { for i in 1 2 3; do apt-get -o DPkg::Lock::Timeout=600 "$@" && return
 apt_try update -q || fail "apt-get update loi (chua co mang?)"
 PKGS="qemu-guest-agent xserver-xorg xserver-xorg-video-dummy xfce4 xfce4-terminal xfce4-notifyd thunar mousepad lightdm lightdm-gtk-greeter dbus-x11 dbus-user-session
  at-spi2-core gvfs x11-xserver-utils xdg-user-dirs ffmpeg python3 python3-xlib xclip fonts-noto-core fonts-noto-color-emoji fonts-dejavu-core
- curl ca-certificates sudo cloud-guest-utils"
+ curl ca-certificates gnupg sudo cloud-guest-utils"
 apt_try install -y -q --no-install-recommends $PKGS || fail "cai goi giao dien / cong cu loi"
 systemctl enable --now qemu-guest-agent >/dev/null 2>&1 || true
 say "da cai XFCE + LightDM + ffmpeg + python3-xlib + QEMU guest agent"
@@ -98,6 +98,18 @@ if [ "${CB_NO_FIREFOX:-0}" != 1 ]; then
   else say "!! khong tai duoc khoa kho Mozilla - bo qua Firefox"; fi
 fi
 
+# ---- Google Chrome (kho APT chinh thuc cua Google)
+if [ "${CB_NO_CHROME:-0}" != 1 ]; then
+  install -d -m 0755 /etc/apt/keyrings
+  if curl -fsSL --retry 3 https://dl.google.com/linux/linux_signing_key.pub -o /tmp/google-chrome.pub \
+     && gpg --dearmor --yes -o /etc/apt/keyrings/google-chrome.gpg /tmp/google-chrome.pub; then
+    chmod 644 /etc/apt/keyrings/google-chrome.gpg
+    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list
+    apt_try update -q && apt_try install -y -q google-chrome-stable && say "da cai Google Chrome (Google APT)" || say "!! chua cai duoc Google Chrome (bo qua)"
+  else say "!! khong tai duoc khoa kho Google Chrome - bo qua Chrome"; fi
+  rm -f /tmp/google-chrome.pub
+fi
+
 # ---- agent CloudBlue (ban Linux) - chua dang ky
 install -d -m 0700 "$O" "$O/agent" "$O/lib" "$O/linux" "$O/logs" "$O/os"
 for f in agent/pcagent.py agent/pcremote.py lib/cbcore.py lib/cbrec.py lib/cbsys.py linux/cbagent.py linux/cbremote.py linux/cbcap.py; do
@@ -137,6 +149,7 @@ mk() { f="$D/$1.desktop"; printf '%s\n' '[Desktop Entry]' 'Type=Application' "Na
        gio set "$f" metadata::xfce-exe-checksum "$(sha256sum "$f" | cut -d' ' -f1)" 2>/dev/null; }
 mk terminal "Terminal" "xfce4-terminal" org.xfce.terminal
 command -v firefox >/dev/null && mk firefox "Firefox" "firefox" firefox
+command -v google-chrome >/dev/null && mk google-chrome "Google Chrome" "google-chrome" google-chrome
 command -v openclaw >/dev/null && mk openclaw "OpenClaw - cài đặt" "xfce4-terminal --hold -T OpenClaw -e 'openclaw onboard --install-daemon'" org.xfce.terminal
 mkdir -p "$HOME/.config"; date > "$M"
 EOF
@@ -149,6 +162,6 @@ apt-get clean; rm -f /root/openclaw-install.sh
 systemctl start lightdm.service >/dev/null 2>&1
 for i in $(seq 1 45); do pgrep -u "$U" -x xfce4-session >/dev/null && break; sleep 2; done
 pgrep -u "$U" -x xfce4-session >/dev/null && say "XFCE cua khach $U da len" || say "!! XFCE chua len (van luu may mau - lan bat sau se len)"
-{ echo "ok $VER $(date '+%F %T')"; echo "openclaw=${OC:+co}"; echo "firefox=$(command -v firefox >/dev/null && echo co)"; } > "$D/maymau.done"
+{ echo "ok $VER $(date '+%F %T')"; echo "openclaw=${OC:+co}"; echo "firefox=$(command -v firefox >/dev/null && echo co)"; echo "chrome=$(command -v google-chrome >/dev/null && echo co)"; } > "$D/maymau.done"
 say "=== XONG may mau ($VER)"
 exit 0
