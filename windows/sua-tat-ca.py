@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120505 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120506 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        05/12a — copy / dán: dán tiếng Việt được cả khi phát hình rơi về đường dự phòng (adb input), trang cũ phone.html hết chặn chữ
+#                 có dấu (bluestream + cpapi). Máy thật (điện thoại thật cắm máy chủ EMU=none): đủ công cụ cloud phone, chống phá máy
+#                 thuê (cbguard), giới hạn % hiệu năng chỉnh trên web, khách được bật root cho app (Termux). Máy chủ MuMu: phần máy
+#                 thật tự bỏ qua (không có realtools.py / realphone.py) — chạy như cũ.
 #        04/12f — phonectl: cứu máy kẹt khởi động chắc hơn. Đo 05/12 trên 2 máy khách: bản 04/12e đã tự cứu (đổi màn hình chính + khởi
 #                 động lại) nhưng lần bật sau Android VẪN mở CloudBlue Home bản cũ → vẫn kẹt. Nay tắt hẳn bản cũ (pm disable-user) trước khi
 #                 khởi động lại — app đã tắt thì Android không chọn được; lên xong lượt canh bật lại + cài bản mới 1.22 rồi đặt lại.
@@ -308,7 +312,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "04/12f"
+VER = "05/12a"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
