@@ -1,0 +1,57 @@
+# 05/12 · ĐO NGÂN SÁCH BIT bộ nén trong máy Android 12 / 15 (c2.android.avc.encoder — như MuMu) qua scrcpy-server 2.4.
+#   Khách báo hình MuMu "vỡ" (khối nhoè, bóng hình cũ) khi chơi game. Giả thuyết: scrcpy khai 60 khung/giây cho bộ nén, máy ảo bận chỉ ra
+#   15–30 khung → bộ nén phần mềm chỉ dùng 1/4–1/2 bitrate. Đo khai 60 (như hiện nay) với khai đúng FPS (frame-rate=N), rảnh và bận CPU.
+#   Chỉ đo — không phát hành, không đụng máy chủ thật nào. Kết quả: bảng trong trang tóm tắt của lượt chạy + tệp đính kèm (ảnh khung giữa).
+name: Check stream bitrate (Android 12 / 15)
+
+on:
+  push:
+    branches: ["ratechk-*"]
+    paths:
+      - ".github/a9-check/test_rate.py"
+      - ".github/workflows/rate-check.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: rate-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [31, 35]     # 31 = Android 12 (như MuMu 12) · 35 = Android 15 (như MuMu 15)
+    steps:
+      - uses: actions/checkout@v4
+      - name: ffmpeg (ảnh khung giữa)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          ffmpeg -version | head -1
+      - name: Bật KVM cho máy ảo Android
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android API ${{ matrix.api }} — đo bitrate thật của bộ nén
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          cores: 4
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: false
+          script: python3 .github/a9-check/test_rate.py ${{ matrix.api }}
+      - name: Giữ số đo
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rate-${{ matrix.api }}
+          path: |
+            rate-*.json
+            rate-*.png
+          if-no-files-found: ignore

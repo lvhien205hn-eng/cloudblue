@@ -265,7 +265,7 @@ try: os.remove(sua.STATE_F)
 except OSError: pass
 sua.state_begin(); sua.state_end(); st = json.load(open(sua.STATE_F, encoding="utf-8"))
 ck("sổ logs/cap-nhat.json ghi kèm tune + inv (web đọc sau)", st.get("tune", {}).get("did") == ["tắt Game DVR"] and st.get("inv", {}).get("adb") == "35.0.2", st)
-ck("bản sua-tat-ca 28/11h", sua.VER == "05/12a")
+ck("bản sua-tat-ca 28/11h", sua.VER == "05/12b")
 reset(); sua.RUN.update(done=True); sua.RUN["tune"] = {"ok": True, "did": ["chế độ điện hiệu năng cao nhất", "tắt Game DVR"], "miss": []}
 os.remove(sua.STATE_F); sua.state_begin(); sua.state_end(); st = json.load(open(sua.STATE_F, encoding="utf-8"))
 fx = st.get("tune_fix") or {}
@@ -300,7 +300,7 @@ ck("gpus() ghi cờ stuck + chia đơn dùng % mới; Telegram có lời báo K�
    and "cloudphoned bản 03/12m chạy" in CPD)
 ck("sua-tat-ca 28/11f: dấu cloudphoned 28/11f + bluestream 28/11f + cpapi 28/11f + phonectl 28/11f + panel mới (cài + nhật ký khởi động)", ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12m", "cloudphoned") in sua.FILES
    and sua.MARK_RUN["cloudphoned"] == "cloudphoned bản 03/12m" and ("cpapi.py", "cpapi.py", "cpapi bản 04/12c", "cpapi") in sua.FILES
-   and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "04/12b"', "bluestream") in sua.FILES and sua.MARK_RUN["bluestream"] in BSS
+   and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "05/12b"', "bluestream") in sua.FILES and sua.MARK_RUN["bluestream"] in BSS
    and sua.MARK_RUN["cpapi"] == "cpapi bản 04/12c" and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "04/12f"', None) in sua.FILES
    and ("windows/panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel") in sua.FILES)
 ck("27/11l · gpus() gọi nvidia-smi qua smi_bin() (không còn gọi trần 'nvidia-smi' → win54 driver 466.77 hết 'không đọc được card')",
@@ -419,7 +419,7 @@ def _sb4(method, path, body=None, extra=None):
     return [{"id": "x"}] if method == "PATCH" else []
 G4.update(age_s=lambda row: row.get("_age", 0), others_for=lambda row: S["others"], android_ok=lambda row: S["aok"], live_nodes=lambda: [],
           refund=lambda row, msg: S["refunds"].append(msg), notify=lambda t: None, sb=_sb4, node_enabled=lambda: S["enabled"],
-          handover=lambda row: False, busy_boot=lambda: "", sick_why=lambda: "", want=lambda row: (4.0, 4.0), prefer_other=lambda row: False,
+          handover=lambda row: False, emu_none=lambda: False, busy_boot=lambda: "", sick_why=lambda: "", want=lambda row: (4.0, 4.0), prefer_other=lambda row: False,
           local_load=lambda: (0.5, 8.0 if S["room"] else 0.0, 8.0 if S["room"] else 0.0))
 def R(**k): return dict({"id": "NEW-1", "status": "pending", "android": "15", "replaces": "OLD-1", "_age": 100}, **k)
 def run(f, *a):
@@ -540,7 +540,14 @@ G7 = {"re": re, "time": _tm, "datetime": _dt, "urllib": __import__("urllib.reque
       "_real": {"t": 0.0, "devs": {}, "bat": {}, "said": {}, "off": 0.0, "seen": {}, "seen_t": 0.0},
       "_run_tf": _rtf, "sb": _rsb, "patch": lambda pid, f: S7["patch"].append((pid, f)), "refund": lambda row, msg: S7["refund"].append(msg),
       "notify": lambda t: S7["notify"].append(t), "now": lambda: _NOW, "parse_dt": lambda x: _dt.datetime.fromisoformat(x),
-      "age_s": lambda row: row.get("_age", 0), "maint_state": lambda: {"on": False, "off_at": None}}
+      "age_s": lambda row: row.get("_age", 0), "maint_state": lambda: {"on": False, "off_at": None},
+      # 05/12: cloudphoned máy thật thêm cờ bận (tự root / cpapi khởi động lại) — real_tick / real_create đọc 2 thứ này
+      "_rl": {"busy": {}, "lock": __import__("threading").Lock(), "slept": set(), "prep_try": {}, "add_try": {}, "rooting": None, "root_try": {},
+              "root_chk": {}, "root_warned": set(), "guard_t": {}, "guard_off": set(), "rootall_t": {}},
+      "_real_ext_busy": lambda sr: "",
+      # 05/12: tự chuẩn bị / tự root / cbguard máy thật (bản sau) — TẮT trong bài này (có bài riêng test_autoroot.py / tests_realphone.py)
+      "REAL_AUTO": False, "REAL_AUTO_ADD": False, "REAL_AUTO_READY": False, "AUTO_ROOT": False, "REAL_GUARD": False,
+      "json": __import__("json"), "os": os, "sys": sys, "threading": __import__("threading")}
 import urllib.error as _ue; G7["urllib"] = __import__("urllib"); G7["urllib"].error = _ue
 for node in mod.body:
     if isinstance(node, ast.FunctionDef) and node.name.startswith("real_"):
@@ -598,7 +605,7 @@ ck("tạo / huỷ / gia hạn / nâng cấp / hết hạn: nhánh máy thật đ
                           'if row.get("real_device"): return real_expiry(row)', 'if row.get("real_device"): return real_finish(row,')))
 ck("bluestream 28/11e: đơn máy thật → đọc số máy ở real_devices (đúng máy chủ) · luôn lấy hình thẳng từ Android · mất kết nối báo rõ, không bật giả lập",
    'if p.get("real_device"):' in BSS and 'self.serial = phone.get("serial") or f"127.0.0.1:{phone[\'port\']}"' in BSS
-   and 'self.from_android = bool(phone.get("real"))' in BSS and "Máy thật đang mất kết nối với máy chủ" in BSS and 'BS_SUB = "04/12b"' in BSS
+   and 'self.from_android = bool(phone.get("real"))' in BSS and "Máy thật đang mất kết nối với máy chủ" in BSS and 'BS_SUB = "05/12b"' in BSS
    and "select={cols},real_device" in BSS and "_REALCOL" in BSS)
 
 print("%d/%d dat" % (OK[0], OK[1]))
