@@ -199,8 +199,9 @@ ck("dừng app", c == 200 and any("am force-stop com.roblox.client" in " ".join(
 c, img = call(REAL + "/shot?fresh=1", method="GET", raw=True)
 ck("chụp màn hình (PNG) — nhớ ảnh theo số máy USB, không lỗi int(port)", c == 200 and isinstance(img, bytes) and img.startswith(b"\x89PNG")
    and any(isinstance(k, tuple) and k[0] == "R58M12ABCDE" for k in cp.SHOTS), (c, list(cp.SHOTS)[:3]))
-c, j = call(REAL + "/ime", method="GET")
-ck("máy đang mở bàn phím? (app điện thoại tự bật bàn phím)", c == 200 and j.get("shown") is True, (c, j))
+RUNS.clear(); c, j = call(REAL + "/ime", method="GET")
+ck("06/12 · máy thật: /ime trả 501 (app thôi tự bật bàn phím thứ 2 — dùng bàn phím Samsung trong hình), không chạy lệnh nào trên máy",
+   c == 501 and j.get("own_keyboard") is True and not RUNS, (c, j, RUNS[:2]))
 # 05/12 · B1: chỉ còn gfx bị chặn 400 real:true; mọi act khác ở B1 đều mở cho máy thật
 import time as _t, zipfile as _zf
 

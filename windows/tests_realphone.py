@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1525,6 +1526,68 @@ class TestGuard(unittest.TestCase):
         self.assertEqual(rd("sys", "devices", "system", "cpu", "cpufreq", "policy4", "scaling_max_freq"), "2730000")   # 100% = không giới hạn
         r, rd = run("0userrequested", model="SM-G960F")
         self.assertEqual(rd("setprop.txt"), "sys.powerctl reboot,cbguard")
+
+    @unittest.skipUnless(shutil.which("sh"), "cần sh để chạy thử script")
+    def test_guard_usb_reconnect(self):
+        """06/12a · tin chủ shop 04:39: máy chủ sập / khởi động lại → S10 có điện nhưng không nối lại USB (phải rút cáp) → cbguard tự rút-cắm mềm."""
+        self.assertEqual(rp.GUARD_VER, "06.12a")
+        self.assertIn("usb_fix", rp.guard_script(85, "SM-G973F"))
+
+        def run(online="1", state="not attached", soft=True, prev=None, android_usb=None):
+            root = tempfile.mkdtemp(prefix="cbgu_")
+            os.makedirs(os.path.join(root, "data", "adb"))
+            ps = os.path.join(root, "sys", "class", "power_supply", "usb"); os.makedirs(ps)
+            if online is not None:
+                open(os.path.join(ps, "online"), "w", newline="\n").write(online + "\n")
+            if state is not None:
+                u = os.path.join(root, "sys", "class", "udc", "10c00000.dwc3"); os.makedirs(u)
+                open(os.path.join(u, "state"), "w", newline="\n").write(state + "\n")
+                if soft:
+                    open(os.path.join(u, "soft_connect"), "w", newline="\n").write("")
+            if android_usb is not None:
+                a = os.path.join(root, "sys", "class", "android_usb", "android0"); os.makedirs(a)
+                open(os.path.join(a, "state"), "w", newline="\n").write(android_usb + "\n")
+            if prev is not None:                                   # (giây trước, số lần đã thử)
+                open(os.path.join(root, "data", "adb", "cbguard.usb"), "w", newline="\n").write(f"{int(time.time()) - prev[0]} {prev[1]}\n")
+            b = os.path.join(root, "bin"); os.makedirs(b)
+            for n, body in {"getprop": 'echo ""', "setprop": f'echo "$*" >> "{root}/setprop.txt"',
+                            "settings": '[ "$1" = get ] && echo 1; true'}.items():
+                fp = os.path.join(b, n); open(fp, "w", newline="\n").write("#!/bin/sh\n" + body + "\n"); os.chmod(fp, 0o755)
+            open(os.path.join(root, "data", "adb", "cbguard.log"), "w").write("")
+            sc = os.path.join(root, "cbguard.sh"); open(sc, "w", newline="\n").write(rp.guard_script(85, "SM-G973F"))
+            env = dict(os.environ, CBG_ROOT=root.replace("\\", "/"), CBG_ONCE="1", PATH=b + os.pathsep + os.environ.get("PATH", ""))
+            r = subprocess.run([shutil.which("sh"), sc], env=env, capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            rd = lambda *p: (open(os.path.join(root, *p)).read().strip() if os.path.exists(os.path.join(root, *p)) else None)
+            return rd
+
+        rd = run()                                                 # vừa thấy lỗi: chỉ ghi mốc, CHƯA đụng cổng (chờ đủ 60 giây)
+        self.assertEqual(rd("sys", "class", "udc", "10c00000.dwc3", "soft_connect"), "")
+        self.assertTrue((rd("data", "adb", "cbguard.usb") or "").endswith(" 0"))
+        rd = run(prev=(70, 0))                                     # có điện + chưa nối ≥ 60 giây → rút-cắm mềm
+        self.assertEqual(rd("sys", "class", "udc", "10c00000.dwc3", "soft_connect"), "connect")
+        self.assertTrue(rd("data", "adb", "cbguard.usb").endswith(" 1"))
+        self.assertIn("rut-cam lai cong USB (lan 1)", rd("data", "adb", "cbguard.log"))
+        self.assertIsNone(rd("setprop.txt"))
+        rd = run(prev=(30, 0))                                     # chưa đủ 60 giây: chờ tiếp
+        self.assertEqual(rd("sys", "class", "udc", "10c00000.dwc3", "soft_connect"), "")
+        for st in ("configured", "suspended"):                     # đang nối / máy tính cho cổng ngủ: KHÔNG đụng + xoá mốc
+            rd = run(state=st, prev=(500, 2))
+            self.assertEqual(rd("sys", "class", "udc", "10c00000.dwc3", "soft_connect"), "", st)
+            self.assertIsNone(rd("data", "adb", "cbguard.usb"), st)
+        rd = run(online="0", prev=(500, 2))                        # rút cáp / không có điện từ máy tính: không đụng
+        self.assertEqual(rd("sys", "class", "udc", "10c00000.dwc3", "soft_connect"), "")
+        self.assertIsNone(rd("data", "adb", "cbguard.usb"))
+        rd = run(prev=(120, 4))                                    # đã thử 4 lần: thưa ra 10 phút / lần
+        self.assertEqual(rd("sys", "class", "udc", "10c00000.dwc3", "soft_connect"), "")
+        rd = run(prev=(700, 4))
+        self.assertEqual(rd("sys", "class", "udc", "10c00000.dwc3", "soft_connect"), "connect")
+        rd = run(state=None, android_usb="DISCONNECTED", prev=(70, 0))   # máy cũ không có UDC soft_connect → tắt-bật sys.usb.config
+        self.assertEqual(rd("setprop.txt").splitlines(), ["sys.usb.config none", "sys.usb.config mtp,adb"])
+        rd = run(state=None, android_usb="CONFIGURED", prev=(70, 0))
+        self.assertIsNone(rd("setprop.txt"))
+        rd = run(online=None, prev=(70, 0))                        # không đọc được nguồn: không đụng
+        self.assertEqual(rd("sys", "class", "udc", "10c00000.dwc3", "soft_connect"), "")
 
     @unittest.skipUnless(shutil.which("sh"), "cần sh để chạy thử script")
     def test_guard_holds_gpu_lock(self):

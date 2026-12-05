@@ -509,9 +509,14 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #   · CPU + GPU tối đa PERF_PCT % (mặc định 85) — ghi lại mỗi 30 giây (Samsung hay tự nâng lại); khách không có root (Magisk chỉ ADB) nên không ép xung được.
 #   · khách tắt Gỡ lỗi USB / Tuỳ chọn nhà phát triển → tự bật lại (máy chủ không mất máy).
 #   · user restriction no_factory_reset: chặn khôi phục cài đặt gốc trong Cài đặt (mất root + Gỡ lỗi USB = máy chết với cửa hàng).
+#   · 06/12a TỰ NỐI LẠI USB (tin chủ shop 06/12 04:39): máy chủ (PC) sập / khởi động lại → cáp vẫn có điện nhưng điện thoại KHÔNG
+#     nối lại dữ liệu (S10 thật: 04:14 có điện, USB_STATE đứng ở DISCONNECTED 26 phút tới khi rút cáp cắm lại). Có điện từ máy tính
+#     (power_supply/usb/online=1) mà cổng USB chưa 'configured' liên tục ≥ 60 giây → ghi disconnect / connect vào soft_connect của
+#     UDC (máy cũ không có thì tắt-bật sys.usb.config). 4 lần đầu mỗi 60 giây, sau đó 10 phút / lần (cục sạc thường / PC tắt hẳn).
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "05.12e"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "06.12a"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+                       # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cắm cổng USB bằng phần mềm
 GUARD_DEV = "/data/adb/service.d/cbguard.sh"
 GUARD_PID = "/data/adb/cbguard.pid"
 GUARD_WPID = "/data/adb/cbguard.wpid"   # tiến trình con canh tắt nguồn (resetprop -w)
@@ -519,7 +524,7 @@ GUARD_ON = True            # cloudphoned đặt theo REAL_GUARD trong cloudphone
 PERF_PCT = 85              # cloudphoned đặt theo REAL_PERF_PCT (50–100; 100 = không giới hạn)
 
 _GUARD_SH = """#!/system/bin/sh
-# cbguard __VER__ (CloudBlue) - may that cho thue: TAT NGUON -> KHOI DONG LAI; giu Go loi USB; CPU/GPU toi da __PCT__%
+# cbguard __VER__ (CloudBlue) - may that cho thue: TAT NGUON -> KHOI DONG LAI; giu Go loi USB + tu noi lai USB; CPU/GPU toi da __PCT__%
 PCT=__PCT__
 RB=__RB__
 R=${CBG_ROOT:-}
@@ -602,13 +607,40 @@ keep_adb() {
   [ "$(settings get global development_settings_enabled)" = "1" ] || settings put global development_settings_enabled 1
   [ "$(settings get global adb_enabled)" = "1" ] || { settings put global adb_enabled 1; lg "bat lai Go loi USB"; }
 }
+UF=$R/data/adb/cbguard.usb
+usb_fix() {
+  # 06.12a: may chu sap / khoi dong lai -> cap co dien nhung dien thoai khong noi lai du lieu USB -> tu rut-cam cong USB bang phan mem
+  on=; st=; u=
+  read on < $R/sys/class/power_supply/usb/online 2>/dev/null
+  for u in $R/sys/class/udc/*; do [ -f $u/state ] && read st < $u/state 2>/dev/null; break; done
+  [ -z "$st" ] && read st < $R/sys/class/android_usb/android0/state 2>/dev/null
+  case "$on:$st" in
+    1:configured|1:CONFIGURED|1:suspended|1:) [ -f $UF ] && rm -f $UF; return 0 ;;
+    1:*) ;;
+    *) [ -f $UF ] && rm -f $UF; return 0 ;;
+  esac
+  now=$(date +%s); tl=; k=0
+  [ -f $UF ] && read tl k < $UF
+  [ -n "$tl" ] || { echo "$now 0" > $UF; return 0; }
+  k=${k:-0}; gap=60; [ $k -ge 4 ] && gap=600
+  [ $((now - tl)) -ge $gap ] || return 0
+  k=$((k + 1)); echo "$now $k" > $UF
+  if [ -n "$u" ] && [ -f $u/soft_connect ]; then
+    lg "co dien tu may chu nhung USB chua noi ($st) -> rut-cam lai cong USB (lan $k)"
+    echo disconnect > $u/soft_connect 2>/dev/null; sleep 2; echo connect > $u/soft_connect 2>/dev/null
+  else
+    c=$(getprop persist.sys.usb.config); case "$c" in *adb*) ;; *) c=mtp,adb ;; esac
+    lg "co dien tu may chu nhung USB chua noi ($st) -> bat lai cong USB $c (lan $k)"
+    setprop sys.usb.config none; sleep 2; setprop sys.usb.config "$c"
+  fi
+}
 [ -z "$CBG_ONCE" ] && start_watch
 lg "chay ban __VER__ (PCT=$PCT RB=$RB canh=$WATCH ngu=$ZF)"
 n=0
 while true; do
   if [ "$WATCH" != 1 ]; then sd "$(getprop sys.shutdown.requested)" || { [ -n "$CBG_ONCE" ] || sleep 5; }; fi
   if [ $((n % 60)) -eq 0 ]; then
-    cap; keep_adb
+    cap; keep_adb; usb_fix
     if [ "$WATCH" = 1 ]; then
       w=$(cat $WF 2>/dev/null)
       if [ -z "$w" ] || ! grep -q cbguard /proc/$w/cmdline 2>/dev/null; then lg "tien trinh canh tat nguon da dung -> chay lai"; start_watch; fi
