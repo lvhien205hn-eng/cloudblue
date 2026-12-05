@@ -232,6 +232,15 @@ def pub_probe(base):
     return (False, f"✗ khách KHÔNG vào được {host} — {why}")
 
 
+def local_time(iso):
+    """Giờ Supabase (UTC) → giờ máy này: '2026-12-12T12:59:00+00:00' → '12/12 19:59'."""
+    try:
+        from datetime import datetime
+        return datetime.fromisoformat(str(iso).replace("Z", "+00:00")).astimezone().strftime("%d/%m %H:%M")
+    except Exception:
+        return str(iso)[5:16].replace("T", " ")
+
+
 def ago(iso):
     if not iso: return "chưa từng"
     try:
@@ -456,7 +465,7 @@ class App:
             if a.get("state") == "unauthorized": usb = "⚠ bấm 'Cho phép' trên ĐT"
             kho = ST_VN.get(d.get("status"), d.get("status") or "chưa vào kho")
             who = (("admin thử" if d.get("who") == "admin" else "⚠ KHÁCH" if d.get("who") == "KHÁCH" else d.get("who") or "")
-                   + (" · hết " + d["exp"][5:16].replace("T", " ") if d.get("exp") else "")) if d.get("phone_id") else "—"
+                   + (" · hết " + local_time(d["exp"]) if d.get("exp") else "")) if d.get("phone_id") else "—"
             self.tv.insert("", "end", values=(d.get("label") or a.get("model") or "?", sr[-8:], usb, kho, who))
 
     def on_close(self):
