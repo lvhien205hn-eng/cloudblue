@@ -335,6 +335,7 @@ public class MainActivity extends Activity {
             if (System.currentTimeMillis() - Offers.at > 120_000L) Offers.load(this::offersChanged);
             if (Drop.on() && System.currentTimeMillis() - Drop.at > (Drop.live() ? 15_000L : 45_000L)) Drop.load(this::dropChanged);   // ⚡ đợt phát mã
             if (Api.SHOP && System.currentTimeMillis() - RealPhone.at > 60_000L) RealPhone.load(this::realChanged);   // 📱 máy thật (SQL v70)
+            if (Api.SHOP && System.currentTimeMillis() - QtyDisc.at > 60_000L) QtyDisc.load(this::qdChanged);        // 05/12 · G: giảm giá theo số lượng
             ExpiryAlarm.schedule(this, phones);
             if (tab == 0) {
                 if (phonesSig().equals(phonesSig)) tick();      // không có gì đổi → chỉ cập nhật chữ thời hạn (ô xem trước chạy liền, không nháy)
@@ -368,6 +369,16 @@ public class MainActivity extends Activity {
         boolean mine = false;
         for (int i = 0; i < phones.length(); i++) if (RealPhone.isReal(phones.optJSONObject(i))) mine = true;
         if (tab == 1) renderRent(); else if (tab == 0 && mine) renderPhones();
+    }
+
+    /** 05/12 · G: cấu hình giảm giá theo số lượng thay đổi → vẽ lại trang Thuê máy. */
+    private String qdSig = null;
+    void qdChanged() {
+        if (destroyed) return;
+        String sig = QtyDisc.sig();
+        if (sig.equals(qdSig)) return;
+        qdSig = sig;
+        if (loaded && tab == 1) renderRent();
     }
 
     /** Vừa thuê máy thật → về "Máy của tôi" xem máy đang chuẩn bị, tải lại vài lần cho tới khi máy chạy. */
@@ -1817,6 +1828,9 @@ public class MainActivity extends Activity {
         if (Api.SHOP) {                             // 28/11 · SQL v70: 📱 BlueReal — thuê điện thoại THẬT (admin mở bán ≥ 1 mẫu máy)
             if (RealPhone.on()) body.addView(RealPhone.card(this), Ui.fill());
             if (System.currentTimeMillis() - RealPhone.at > 60_000L) RealPhone.load(this::realChanged);
+            if (System.currentTimeMillis() - QtyDisc.at > 60_000L) QtyDisc.load(this::qdChanged);
+            String cpQd = QtyDisc.badge("cp");
+            if (!cpQd.isEmpty()) body.addView(Ui.pill(this, cpQd, Ui.OK), Ui.wrap());
         }
 
         int minR = price.optInt("min_ram", 1), minC = price.optInt("min_cpu", 1);
@@ -1845,6 +1859,9 @@ public class MainActivity extends Activity {
         final TextView andTip = Ui.text(this, "", 12.5f, Ui.WAIT, false);
 
         TextView total = Ui.text(this, "", 22, Ui.MONEY, true);
+        TextView qdTxt = Ui.text(this, "", 11.5f, Ui.OK, true);
+        qdTxt.setMaxLines(2);
+        qdTxt.setVisibility(View.GONE);
         TextView calc = Ui.text(this, "", 11.5f, Ui.MUTED, false);
         calc.setMaxLines(3);
         final TextView sumL = Ui.text(this, "", 12, Ui.MUTED, true);    // "Blue Plus · Android 9 · 7 ngày" / "Chưa chọn gói"
@@ -1873,6 +1890,7 @@ public class MainActivity extends Activity {
                 sumL.setText(Ui.L("Chưa chọn gói", "No plan yet"));
                 total.setTextSize(Ui.sp(15));
                 total.setText(Ui.L("Chọn 1 gói ở bước 2 để xem giá", "Pick a plan in step 2 to see the price"));
+                qdTxt.setVisibility(View.GONE);
                 calc.setVisibility(View.GONE);
                 err.setVisibility(View.GONE);
                 buy.setText(Ui.L("Chọn gói", "Pick a plan"));
@@ -1886,16 +1904,21 @@ public class MainActivity extends Activity {
             for (int i = 0; i < tl.size(); i++) if (tierOn(tl.get(i), minR, minC, minF, maxF)) { cur = tl.get(i); break; }
             sumL.setText((sFree ? Offers.freeName(price) : cur != null ? cur.name : Ui.L("⚙️ Tự chọn", "⚙️ Custom"))
                     + " · Android " + sAnd + " · " + (sFree ? Offers.dur(price) : sDays + Ui.L(" ngày", "d")) + (!sFree && sQty > 1 ? " × " + sQty + Ui.L(" máy", "") : ""));
-            double t0 = sFree ? 0 : ctv(perDay(sRam, sCpu) * sDays) * sQty, bal = prof.optDouble("balance", 0);
+            double sub0 = sFree ? 0 : ctv(perDay(sRam, sCpu) * sDays) * sQty, bal = prof.optDouble("balance", 0);
+            double t0 = sFree ? 0 : QtyDisc.apply(sub0, "cp", sQty);    // 05/12 · G: giảm theo số lượng trước mã & Blue
             if (prm[0] != null) { prm[0].view.setVisibility(sFree ? View.GONE : View.VISIBLE); rentPromo = prm[0].code; if (!sFree) prm[0].onOrderChanged(); }
             double pay = sFree || prm[0] == null ? t0 : prm[0].price(t0);
             long bu = sFree || bp[0] == null ? 0 : bp[0].use(pay);
             if (bp[0] != null) bp[0].paint(pay, sFree);
             double t = pay - bu;
             total.setText(Ui.vnd(t));
+            String qh = sFree ? "" : QtyDisc.hint("cp", sQty, sub0);
+            qdTxt.setText(qh);
+            qdTxt.setVisibility(qh.isEmpty() ? View.GONE : View.VISIBLE);
             calc.setText("(" + sRam + "GB × " + Ui.vnd(price.optDouble("price_ram_gb_day", 2500)) + " + " + sCpu + Ui.L(" nhân × ", " cores × ")
                     + Ui.vnd(price.optDouble("price_cpu_day", 2000)) + ") × " + sDays + Ui.L(" ngày", " days")
                     + (isCtv() ? " − " + prof.optInt("ctv_discount") + "% CTV" : "") + (sQty > 1 ? " × " + sQty + Ui.L(" máy", " phones") : "")
+                    + (t0 < sub0 ? "  ·  🏷️ −" + Ui.vnd(sub0 - t0) : "")
                     + "\n" + Ui.L("Số dư: ", "Balance: ") + Ui.vnd(bal)
                     + (pay < t0 ? "  ·  🏷️ −" + Ui.vnd(t0 - pay) : "") + (bu > 0 ? "  ·  💎 −" + Blue.n(bu) + " Blue" : ""));
             String bad = check();
@@ -1961,7 +1984,7 @@ public class MainActivity extends Activity {
             final Tiers.T t = tl.get(i);
             final java.util.List<String> ands = new java.util.ArrayList<>(), busy = new java.util.ArrayList<>();
             for (String v : avs) { int[] l2 = andLim(v); if (t.ram <= l2[0] && t.cpu <= l2[1]) { ands.add(v); if (!andWhy(v, t.ram, t.cpu).isEmpty()) busy.add(v); } }
-            Tiers.Card cd = new Tiers.Card(this, t, perDay(t.ram, t.cpu), ands, busy, ands.size() < avs.size() || !busy.isEmpty(), () -> pickTier(t, ands, busy));
+            Tiers.Card cd = new Tiers.Card(this, t, QtyDisc.low(perDay(t.ram, t.cpu), "cp"), ands, busy, ands.size() < avs.size() || !busy.isEmpty(), () -> pickTier(t, ands, busy));
             tcs.add(cd);
             s2.addView(cd.view, Ui.fill());
         }
@@ -2044,6 +2067,7 @@ public class MainActivity extends Activity {
         LinearLayout st = Ui.col(this, 0);
         st.addView(sumL);
         st.addView(total);
+        st.addView(qdTxt);
         st.addView(calc);
         sr.addView(st, Ui.weight(1));
         buy.setMinWidth(Ui.dp(124));
@@ -2072,7 +2096,8 @@ public class MainActivity extends Activity {
                 return;
             }
             Runnable go = () -> {
-                double t0 = sFree ? 0 : ctv(perDay(sRam, sCpu) * sDays) * sQty;
+                double sub0 = sFree ? 0 : ctv(perDay(sRam, sCpu) * sDays) * sQty;
+                double t0 = sFree ? 0 : QtyDisc.apply(sub0, "cp", sQty);
                 double pay = sFree || prm[0] == null ? t0 : prm[0].price(t0);
                 long bu = sFree || bp[0] == null ? 0 : bp[0].use(pay);
                 double t = pay - bu;
@@ -2080,6 +2105,7 @@ public class MainActivity extends Activity {
                 final String code = sFree || prm[0] == null ? null : prm[0].send();
                 Ui.confirm(this, Ui.L("Xác nhận thuê máy", "Confirm"),
                         "Android " + sAnd + " · " + sQty + Ui.L(" máy · ", " phone(s) · ") + sRam + "GB · " + sCpu + Ui.L(" nhân · ", " cores · ") + sDays + Ui.L(" ngày · ", " days · ") + sRes + " · " + sFps + " FPS\n"
+                                + (!sFree && t0 < sub0 ? "🏷️ " + Ui.L("Giảm số lượng: −", "Bulk discount: −") + Ui.vnd(sub0 - t0) + "\n" : "")
                                 + (code != null ? "🏷️ " + code + "  −" + Ui.vnd(t0 - pay) + "\n" : "")
                                 + (bu > 0 ? "💎 " + Ui.L("Trả ", "Pay ") + Blue.n(bu) + " Blue\n" : "")
                                 + Ui.L("Trừ ", "Charge ") + Ui.vnd(t) + Ui.L(" từ số dư.", " from balance."),

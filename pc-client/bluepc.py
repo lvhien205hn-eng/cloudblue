@@ -3604,6 +3604,125 @@ def set_web(u):
 
 SITE = {"d": {}}                                         # settings.data lần đọc gần nhất (Shop.site)
 
+# 05/12 · G · Giảm giá theo số lượng (settings.data.qty_disc · bật khi settings.data.qty_disc_v >= 86)
+_QD = {"t": 0.0, "q": None, "v": 0}
+
+
+def qd_load(app, force=False):
+    """Tải cấu hình giảm giá theo số lượng qua REST — nhớ 60 giây."""
+    if force or _QD["t"] <= 0.0 or time.time() - _QD["t"] > 60:
+        try:
+            rows = app.auth.rest("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v") or []
+            row = rows[0] if rows and isinstance(rows[0], dict) else {}
+            q, v = row.get("q"), row.get("v")
+            _QD["q"] = q if isinstance(q, dict) else None
+            if isinstance(v, bool): _QD["v"] = 0
+            elif isinstance(v, (int, float)) and v == v and abs(v) != float("inf"): _QD["v"] = int(v)
+            elif isinstance(v, str) and v.strip().isdigit(): _QD["v"] = int(v.strip())
+            else: _QD["v"] = 0
+        except Exception:
+            pass
+        _QD["t"] = time.time()
+    return _QD
+
+
+def qd_on():
+    """Chỉ bật khi máy chủ đã chạy SQL v86 (settings.data.qty_disc_v >= 86)."""
+    v = _QD.get("v")
+    try: return not isinstance(v, bool) and int(v) >= 86
+    except Exception: return False
+
+
+def _qd_int(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)): return None
+    if isinstance(v, float) and (v != v or abs(v) == float("inf") or not v.is_integer()): return None
+    return int(v)
+
+
+def qd_tiers(key):
+    """Danh sách bậc hợp lệ [(q, p), ...] (sắp q tăng dần, tối đa 5 bậc, trùng q giữ bậc sau)."""
+    if not qd_on() or not key: return []
+    cfg = _QD.get("q")
+    arr = cfg.get(key) if isinstance(cfg, dict) else None
+    if not isinstance(arr, list): return []
+    by_q = {}
+    for x in arr:
+        if not isinstance(x, dict): continue
+        q, p = _qd_int(x.get("q")), _qd_int(x.get("p"))
+        if q is None or p is None or not (2 <= q <= 1000) or not (1 <= p <= 90): continue
+        by_q[q] = p
+    return sorted(by_q.items())[:5]
+
+
+def qd_pct(key, qty):
+    """% giảm của đơn theo số lượng (0 nếu chưa bật hoặc chưa đạt bậc nào)."""
+    try: n = int(qty)
+    except Exception: return 0
+    if n < 2: return 0
+    pct = 0
+    for q, p in qd_tiers(key):
+        if q <= n: pct = p
+    return pct
+
+
+def qd_best(key):
+    """Bậc giảm cao nhất (q, p) hoặc None."""
+    best = None
+    for q, p in qd_tiers(key):
+        if best is None or p > best[1] or (p == best[1] and q < best[0]): best = (q, p)
+    return best
+
+
+def qd_next(key, qty):
+    """Bậc kế tiếp có % cao hơn bậc đang đạt (q, p) hoặc None."""
+    try: n = max(1, int(qty))
+    except Exception: n = 1
+    ts = qd_tiers(key); hit = None
+    for q, p in ts:
+        if q <= n: hit = (q, p)
+    for q, p in ts:
+        if q > n and (hit is None or p > hit[1]): return (q, p)
+    return None
+
+
+def qd_apply(sub, key, qty):
+    """Áp % giảm theo số lượng lên tạm tính (làm tròn xuống đồng — khớp máy chủ & web)."""
+    s = max(0, int(round(num(sub))))
+    p = qd_pct(key, qty)
+    return (s * (100 - p)) // 100 if p > 0 else s
+
+
+def qd_low(v, key):
+    """Giá thấp nhất sau bậc giảm cao nhất (cho hiển thị 'từ …')."""
+    b = qd_best(key)
+    return num(v) * (100 - b[1]) / 100.0 if b else num(v)
+
+
+def qd_badge(key):
+    """Nhãn ưu đãi theo số lượng (chuỗi rỗng nếu không có)."""
+    ts = qd_tiers(key); b = qd_best(key)
+    if not b: return ""
+    return f"🏷️ Mua nhiều giảm đến {b[1]}%" if len(ts) > 1 else f"🏷️ Mua ≥ {b[0]} giảm {b[1]}%"
+
+
+def qd_hint(key, qty, sub0):
+    """Dòng giảm đang đạt + gợi ý mua thêm để lên bậc kế tiếp."""
+    ts = qd_tiers(key)
+    if not ts: return ""
+    try: n = max(1, int(qty))
+    except Exception: n = 1
+    hit = None
+    for q, p in ts:
+        if q <= n: hit = (q, p)
+    nxt = qd_next(key, n)
+    parts = []
+    if hit:
+        after = qd_apply(sub0, key, n); saved = max(0, int(round(num(sub0))) - after)
+        parts.append(f"🏷️ Giảm {hit[1]}% (mua ≥ {hit[0]}): −{vnd(saved)}" if saved > 0 else f"🏷️ Giảm {hit[1]}% (mua ≥ {hit[0]})")
+    if nxt:
+        parts.append(f"💡 Mua thêm {nxt[0] - n} để được giảm {nxt[1]}%")
+    return "  ·  ".join(parts)
+
 
 def zalo_group_url():
     """23/11 · Link nhóm Zalo của shop (settings.data.joinZl — admin nhập trên web). Chỉ nhận link http(s) không có khoảng trắng; không có → ""."""
@@ -3830,15 +3949,15 @@ class TierList:
         sp = tk.Label(mid, text=spec, font=("Segoe UI", 9, "bold"), bg=bg, fg=TXT, anchor="w"); sp.pack(fill="x"); wl.append(sp)
         rt = tk.Frame(top, bg=bg); rt.pack(side="right", padx=(8, 0)); wl.append(rt)
         if t["badge"]: b = tk.Label(rt, text=t["badge"], font=("Segoe UI", 8, "bold"), bg="#00c2ff" if deal_badge(t["badge"]) else "#0b5fff", fg="#03203a" if deal_badge(t["badge"]) else "white", padx=8, pady=2, pill=True); b.pack(anchor="e"); wl.append(b)
-        per = per_day(self.dlg.pr, t["ram"], t["cpu"])
-        pr = tk.Label(rt, text=vnd(per), font=("Segoe UI", 13, "bold"), bg=bg, fg=MONEY, anchor="e"); pr.pack(anchor="e")
+        per0 = per_day(self.dlg.pr, t["ram"], t["cpu"]); per = qd_low(per0, "cp"); has_qd = qd_best("cp") is not None
+        pr = tk.Label(rt, text=(f"từ {vnd(per)}" if has_qd else vnd(per)), font=("Segoe UI", 13, "bold"), bg=bg, fg=MONEY, anchor="e"); pr.pack(anchor="e")
         pd = tk.Label(rt, text="/ ngày", font=("Segoe UI", 8), bg=bg, fg=DIM, anchor="e"); pd.pack(anchor="e"); wl += [pr, pd]
         btn = tk.Label(top, text="Chọn", font=("Segoe UI", 9, "bold"), bg=_mix(acc, CARD, .30), fg=TXT, padx=12, pady=5, cursor="hand2", pill=True)
         btn.pack(side="right", padx=(10, 0)); wl.append(btn)
         more = tk.Frame(body, bg=bg)
         mw = []
         for f in t["fit"]: y = tk.Label(more, text="✓  " + f, font=("Segoe UI", 9), bg=bg, fg=TXT, anchor="w"); y.pack(fill="x"); mw.append(y)
-        z = tk.Label(more, text=f"≈ {vnd(per * 30)} / 30 ngày", font=("Segoe UI", 8), bg=bg, fg=DIM, anchor="w"); z.pack(fill="x"); mw.append(z)
+        z = tk.Label(more, text=(f"≈ từ {vnd(per * 30)} / 30 ngày" if has_qd else f"≈ {vnd(per * 30)} / 30 ngày"), font=("Segoe UI", 8), bg=bg, fg=DIM, anchor="w"); z.pack(fill="x"); mw.append(z)
         def click(_e, t=t): self.dlg.pick_tier(t)
         for w in wl + [more] + mw: w.bind("<Button-1>", click)
         return t, c, btn, more, ic
@@ -4647,6 +4766,8 @@ class OrderDlg(Dlg):
             except Exception: site = {}
             try: offers_fresh(app.auth)                                     # 🎁 lượt dùng thử + mã của tôi (SQL v35)
             except Exception: pass
+            try: qd_load(app, True)                                         # 05/12 · G: bậc giảm giá theo số lượng
+            except Exception: pass
             return sh.pricing(), sh.status(), sh.profile(), sh.live_count(), site
         self.bg(load, self._loaded, lambda m: self.loading(m))
 
@@ -4692,6 +4813,9 @@ class OrderDlg(Dlg):
         if self.prof.get("role") == "admin" and (self.st.get("maint") or self.st.get("online") is False):
             self.label(self.body, "⚠ Đang bật BẢO TRÌ — khách không thuê được. Tài khoản admin vẫn thuê được (không giới hạn chỗ trống) để thử máy.",
                        ("Segoe UI", 10, "bold"), WARN, wraplength=540).pack(fill="x", padx=18, pady=(14, 0))
+        qdb = qd_badge("cp")
+        if qdb and not s["free"]:
+            self.label(self.body, qdb, ("Segoe UI", 10, "bold"), OK, wraplength=540).pack(fill="x", padx=18, pady=(10, 0))
         if free_live(p):
             fb = tk.Frame(self.body, bg=CARD, highlightbackground=WARN if s["free"] else LINE, highlightthickness=1); fb.pack(fill="x", padx=18, pady=(14, 0))
             v = tk.BooleanVar(value=s["free"])
@@ -4789,6 +4913,7 @@ class OrderDlg(Dlg):
         ft = self.foot
         self.pick_lbl = self.label(ft, "", ("Segoe UI", 10, "bold"), TXT); self.pick_lbl.pack(fill="x", padx=16, pady=(10, 0))
         self.calc = self.label(ft, "", self.app.f_s, DIM); self.calc.pack(fill="x", padx=16)
+        self.qd_lbl = self.label(ft, "", ("Segoe UI", 9, "bold"), OK, wraplength=540); self.qd_lbl.pack(fill="x", padx=16)
         r = tk.Frame(ft, bg=CARD); r.pack(fill="x", padx=16)
         self.total = self.label(r, "", ("Segoe UI", 18, "bold"), MONEY); self.total.pack(side="left")
         self.bal = self.label(r, "", self.app.f_t, DIM); self.bal.pack(side="right")
@@ -4850,9 +4975,13 @@ class OrderDlg(Dlg):
         if on: s["days"] = int(num(p.get("free_days"))) or 1
         self.build()
 
-    def price(self):
+    def price_raw(self):
         s = self.s
         return 0 if s["free"] else ctv(self.prof, per_day(self.pr, s["ram"], s["cpu"]) * s["days"]) * s["qty"]
+
+    def price(self):
+        s = self.s
+        return 0 if s["free"] else qd_apply(self.price_raw(), "cp", s["qty"])
 
     def check(self):
         p, s, st, adm = self.pr, self.s, self.st, self.prof.get("role") == "admin"
@@ -4905,6 +5034,7 @@ class OrderDlg(Dlg):
         if need:                                             # CHƯA chọn gói → không hiện số tiền nào
             self.pick_lbl.config(text="Chưa chọn gói", fg=DIM)
             self.calc.config(text="Bấm 1 gói ở bước 2 để xem giá.")
+            if getattr(self, "qd_lbl", None): self.qd_lbl.config(text="")
             self.total.config(text="—"); self.err.config(text="")
             self.go.config(text="Chọn gói trước", state="disabled", bg=LINE)
             return
@@ -4912,12 +5042,14 @@ class OrderDlg(Dlg):
         name = ("★ Máy dùng thử" if trial_hours(p) else "★ Máy miễn phí") if s["free"] else (f"{cur['icon']}  {cur['name']}" if cur else "⚙️ Cấu hình tự chọn")
         self.pick_lbl.config(fg=TXT, text=f"{name}   ·   Android {s['android']} · {s['cpu']} nhân · {s['ram']}GB · {s['fps']} FPS · "
                                           + (trial_dur(p) if s["free"] else f"{s['days']} ngày" + (f" × {s['qty']} máy" if s["qty"] > 1 else "")))
-        bad, price = self.check(), self.price()
+        bad, sub0, price = self.check(), self.price_raw(), self.price()
+        if getattr(self, "qd_lbl", None): self.qd_lbl.config(text="" if s["free"] else qd_hint("cp", s["qty"], sub0))
         if s["free"]:
             self.calc.config(text=f"Dùng thử miễn phí {trial_dur(p)} · Android {s['android']} · {s['ram']}GB · {s['cpu']} nhân")
         else:
             self.calc.config(text=f"({s['ram']}GB × {vnd(p.get('price_ram_gb_day'))} + {s['cpu']} nhân × {vnd(p.get('price_cpu_day'))}) × {s['days']} ngày"
-                                  + (f" − {int(num(self.prof.get('ctv_discount')))}% CTV" if is_ctv(self.prof) else "") + (f" × {s['qty']} máy" if s["qty"] > 1 else ""))
+                                  + (f" − {int(num(self.prof.get('ctv_discount')))}% CTV" if is_ctv(self.prof) else "") + (f" × {s['qty']} máy" if s["qty"] > 1 else "")
+                                  + (f"  ·  🏷️ −{vnd(sub0 - price)}" if price < sub0 else ""))
         pz, bp = getattr(self, "promo", None), getattr(self, "bpay", None)
         if pz: pz.order_changed(); self._promo_code = pz.code
         price0 = price; price = pz.price(price0) if pz and not s["free"] else price0
@@ -4950,13 +5082,14 @@ class OrderDlg(Dlg):
 
     def _buy(self):
         import tkinter.messagebox as mb
-        s, price0, bal = self.s, self.price(), num(self.prof.get("balance"))
+        s, sub0, price0, bal = self.s, self.price_raw(), self.price(), num(self.prof.get("balance"))
         pz, bp = (self.promo, self.bpay) if not s["free"] else (None, None)
         pay = pz.price(price0) if pz else price0; bu = bp.use(pay) if bp else 0; price = pay - bu; code = pz.send() if pz else None
         if not s["free"] and price > bal:
             need = price - bal; self.close(); self.app.open_topup(need); return
         what = f"Android {s['android']} · {s['qty']} máy · {s['ram']}GB · {s['cpu']} nhân · " + (f"{s['days']} ngày · " if not s["free"] else "") + f"{s['res']} · {s['fps']} FPS"
-        extra = (f"\n🏷️ Mã {code}: −{vnd(price0 - pay)}" if code else "") + (f"\n💎 Trả {blue_n(bu)} Blue" if bu > 0 else "")
+        extra = ((f"\n🏷️ Giảm số lượng: −{vnd(sub0 - price0)}" if not s["free"] and price0 < sub0 else "")
+                 + (f"\n🏷️ Mã {code}: −{vnd(price0 - pay)}" if code else "") + (f"\n💎 Trả {blue_n(bu)} Blue" if bu > 0 else ""))
         if not mb.askyesno("Xác nhận thuê máy", what + extra + ((f"\n\nMáy dùng thử {trial_dur(self.pr)} — không trừ tiền. Hết giờ máy và dữ liệu tự xoá." if trial_hours(self.pr) else "\n\nMáy miễn phí — không trừ tiền.") if s["free"] else f"\n\nTrừ {vnd(price)} từ số dư?"), parent=self.win): return
         self.go.config(state="disabled", text="Đang tạo đơn…")
         args = {"p_ram": s["ram"], "p_cpu": s["cpu"], "p_days": s["days"], "p_res": s["res"], "p_name": None, "p_fps": s["fps"],
@@ -8226,6 +8359,8 @@ class RealOrderDlg(Dlg):
         def load():
             try: offers_fresh(app.auth)                                     # 🎫 mã của tôi (SQL v35) cho ô mã giảm giá
             except Exception: pass
+            try: qd_load(app, True)                                         # 05/12 · G: bậc giảm giá theo số lượng
+            except Exception: pass
             return real_catalog(app, True), app.shop.profile()
         self.bg(load, self._loaded, lambda m: self.loading(m))
 
@@ -8254,10 +8389,14 @@ class RealOrderDlg(Dlg):
         if self.qty > self.qmax(): self.qty = self.qmax()
         self.label(self.body, f"📱 {(self.cat or {}).get('name') or 'BlueReal'} — điện thoại Samsung THẬT đặt tại shop, không phải giả lập", self.app.f_h2,
                    wraplength=560).pack(fill="x", padx=18, pady=(14, 0))
+        qdb = qd_badge("real")
+        if qdb: self.label(self.body, qdb, ("Segoe UI", 10, "bold"), OK, wraplength=540).pack(fill="x", padx=18, pady=(6, 0))
         # ① Chọn mẫu máy
         self.step(1, "Chọn mẫu máy", "Chạy game / app y như máy thật, điều khiển bằng app này, web hoặc app Android.")
         s = self.section("Mẫu máy")
-        self.rows.append(Chips(self.app, s, [(m["id"], f"{m.get('name')}\nAndroid {m.get('android')} · {int(num(m.get('ram')))}GB · {vnd(ctv(self.prof, num(m.get('price_day'))))}/ngày · "
+        has_qd = qd_best("real") is not None
+        self.rows.append(Chips(self.app, s, [(m["id"], f"{m.get('name')}\nAndroid {m.get('android')} · {int(num(m.get('ram')))}GB · "
+                                                       + ("từ " if has_qd else "") + f"{vnd(qd_low(ctv(self.prof, num(m.get('price_day'))), 'real'))}/ngày · "
                                                        + (f"còn {real_shown(m)} máy" if real_shown(m) else "hết máy")) for m in ms],
                                lambda: self.m, self._set_model, self.upd,
                                why=lambda x: None if adm or real_shown(next(m for m in ms if m["id"] == x)) > 0 else "Hết máy", wrap=2))
@@ -8299,6 +8438,7 @@ class RealOrderDlg(Dlg):
         ft = self.foot
         self.pick_lbl = self.label(ft, "", ("Segoe UI", 10, "bold"), TXT); self.pick_lbl.pack(fill="x", padx=16, pady=(10, 0))
         self.calc = self.label(ft, "", self.app.f_s, DIM); self.calc.pack(fill="x", padx=16)
+        self.qd_lbl = self.label(ft, "", ("Segoe UI", 9, "bold"), OK, wraplength=540); self.qd_lbl.pack(fill="x", padx=16)
         r = tk.Frame(ft, bg=CARD); r.pack(fill="x", padx=16)
         self.total = self.label(r, "", ("Segoe UI", 18, "bold"), MONEY); self.total.pack(side="left")
         self.bal = self.label(r, "", self.app.f_t, DIM); self.bal.pack(side="right")
@@ -8315,7 +8455,9 @@ class RealOrderDlg(Dlg):
         if self.bpay: self._blue_on = bool(self.bpay.var.get())
         self.app.root.after_idle(lambda: self.alive and self.build())     # số máy rảnh / ghi chú đổi theo mẫu → vẽ lại
 
-    def price(self): return ctv(self.prof, num(self._md().get("price_day")) * self.days * self.qty)
+    def price_raw(self): return ctv(self.prof, num(self._md().get("price_day")) * self.days * self.qty)
+
+    def price(self): return qd_apply(self.price_raw(), "real", self.qty)
 
     def pay(self):
         """(giá thường, giá sau mã, số Blue trừ, tiền trừ số dư)."""
@@ -8335,12 +8477,14 @@ class RealOrderDlg(Dlg):
         for r in self.rows: r.paint()
         md = self._md(); bal = num((self.prof or {}).get("balance"))
         if self.promo: self.promo.order_changed(); self._promo_code = self.promo.code
-        t0, p1, bu, tot = self.pay()
+        sub0 = self.price_raw(); t0, p1, bu, tot = self.pay()
         if self.bpay: self.bpay.paint(p1); self._blue_on = bool(self.bpay.var.get())
+        if getattr(self, "qd_lbl", None): self.qd_lbl.config(text=qd_hint("real", self.qty, sub0))
         self.pick_lbl.config(text=f"📱 {md.get('name')}   ·   Android {md.get('android')} · {int(num(md.get('ram')))}GB · {self.days} ngày"
                                   + (f" × {self.qty} máy" if self.qty > 1 else ""))
         self.calc.config(text=f"{vnd(num(md.get('price_day')))} × {self.days} ngày" + (f" × {self.qty} máy" if self.qty > 1 else "")
                               + (f" − {int(num(self.prof.get('ctv_discount')))}% CTV" if is_ctv(self.prof) else "")
+                              + (f"  ·  🏷️ −{vnd(sub0 - t0)}" if t0 < sub0 else "")
                               + (f"  ·  🏷️ −{vnd(t0 - p1)}" if p1 < t0 else "") + (f"  ·  💎 −{blue_n(bu)} Blue" if bu > 0 else ""))
         bad = self.check()
         self.total.config(text="—" if bad else vnd(tot)); self.bal.config(text="Số dư: " + vnd(bal))
@@ -8357,10 +8501,11 @@ class RealOrderDlg(Dlg):
 
     def _order(self):
         import tkinter.messagebox as mb
-        md = self._md(); t0, p1, bu, tot = self.pay(); bal = num((self.prof or {}).get("balance")); code = self.promo.send() if self.promo else None
+        md = self._md(); sub0 = self.price_raw(); t0, p1, bu, tot = self.pay(); bal = num((self.prof or {}).get("balance")); code = self.promo.send() if self.promo else None
         if tot > bal: self.close(); return self.app.open_topup(tot - bal)
         m, d, q = self.m, self.days, self.qty; nm = (self.nm.get() or "").strip()[:40] or None
-        extra = (f"\n🏷️ Mã {code}: −{vnd(t0 - p1)}" if code else "") + (f"\n💎 Trả {blue_n(bu)} Blue" if bu > 0 else "")
+        extra = ((f"\n🏷️ Giảm số lượng: −{vnd(sub0 - t0)}" if t0 < sub0 else "")
+                 + (f"\n🏷️ Mã {code}: −{vnd(t0 - p1)}" if code else "") + (f"\n💎 Trả {blue_n(bu)} Blue" if bu > 0 else ""))
         if not mb.askyesno("Xác nhận thuê máy", f"📱 {md.get('name')} · Android {md.get('android')} · {q} máy · {d} ngày" + extra + f"\n\nTrừ {vnd(tot)} từ số dư?", parent=self.win): return
         self.busy = True; self.err.config(text=""); self.upd()
         args = {"p_model": m, "p_days": d, "p_name": nm}

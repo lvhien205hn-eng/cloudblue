@@ -3415,6 +3415,20 @@ TPL.extend([
 ["Chuyển máy sẽ dừng {0}. Vẫn chuyển?", "Switching phones will stop {0}. Switch anyway?"],
 ])
 
+# 05/12 · G · Giảm giá theo số lượng
+TPL.extend([
+["🏷️ Mua ≥ {0} giảm {1}%", "🏷️ Buy {0}+ save {1}%"],
+["🏷️ Mua nhiều giảm đến {0}%", "🏷️ Bulk save up to {0}%"],
+["🏷️ Giảm {0}% (mua ≥ {1}): −{2}", "🏷️ {0}% off (buy {1}+): −{2}"],
+["🏷️ Giảm {0}% (mua ≥ {1})", "🏷️ {0}% off (buy {1}+)"],
+["💡 Mua thêm {0} để được giảm {1}%", "💡 Add {0} more to get {1}% off"],
+["🏷️ Giảm số lượng: −{0}", "🏷️ Bulk discount: −{0}"],
+["từ {0}", "from {0}"],
+["≈ từ {0} / 30 ngày", "≈ from {0} / 30 days"],
+["{0}\nAndroid {1} · {2}GB · từ {3}/ngày · còn {4} máy", "{0}\nAndroid {1} · {2}GB · from {3}/day · {4} left"],
+["{0}\nAndroid {1} · {2}GB · từ {3}/ngày · hết máy", "{0}\nAndroid {1} · {2}GB · from {3}/day · sold out"],
+])
+
 
 def _tpl():
     global _T
