@@ -432,37 +432,31 @@ try:
 finally:
     bs.adb, bs.silence_now, bs.SELFTEST, bs.IM_LOA = old_adb, old_sil, old_st2, old_im3
 
-print("5b. (nghiệm thu) ScrcpyAudio chỉ nâng mức khi nhạc ĐANG ra remote_submix — scrcpy chết / chưa nối thì không bật loa")
+print("5b. (nghiệm thu) ScrcpyAudio chỉ nâng mức khi phiên bắt tiếng CÒN SỐNG — scrcpy tiếng đã thoát thì không bật loa")
 old_adb_g, old_st_g = bs.adb, bs.SELFTEST
 try:
     bs.SELFTEST = False
-    def _route_run(dumps, wait=0.0):
-        calls, seq = [], list(dumps)
+    class _P:
+        def __init__(self, rc): self.rc = rc
+        def poll(self): return self.rc
+    def _alive_run(proc, dead=False, stopped=False):
+        calls = []
         def fake(sr, *a, **k):
             c = " ".join(str(x) for x in a); calls.append(c)
-            if "dumpsys audio" in c:
-                return (0, seq.pop(0) if len(seq) > 1 else seq[0], "")
-            if "--get" in c:
-                return (0, "volume is 11 in range [0..15]", "")
-            return (0, "", "")
+            return (0, "volume is 11 in range [0..15]", "") if "--get" in c else (0, "", "")
         bs.adb = fake
         sa_g = bs.ScrcpyAudio("SERIAL_S10", None, None, real=True, boost=True)
-        t0 = time.monotonic(); sa_g._real_music_vol(True, wait=wait); dt = time.monotonic() - t0
-        return sa_g, calls, dt
-    sa_g, c_g, _ = _route_run([s10_idle])
-    ck("nhạc đang ra LOA (mẫu S10 idle: Devices speaker) → KHÔNG --set, không đánh dấu đã nâng",
-       not any("--set" in c for c in c_g) and sa_g._vol_raised is False and sa_g.vol_set == 0, c_g)
-    sa_g, c_g, _ = _route_run([s10_cap])
-    ck("nhạc đang ra remote_submix (mẫu S10 capture) → nâng --set 15 như cũ",
-       any("--stream 3 --set 15" in c for c in c_g) and sa_g._vol_raised is True and sa_g.vol_set == 15, c_g)
-    sa_g, c_g, _ = _route_run(["lỗi đọc"])
-    ck("không đọc được danh sách thiết bị → giữ cách cũ (vẫn nâng)", any("--stream 3 --set 15" in c for c in c_g), c_g)
-    sa_g, c_g, dt_g = _route_run([s10_idle, s10_idle, s10_cap], wait=2.0)
-    ck("lúc vừa nối (wait=2.0): đọc lại tới khi nhạc chuyển sang remote_submix rồi mới nâng",
-       sum("dumpsys audio" in c for c in c_g) == 3 and any("--stream 3 --set 15" in c for c in c_g) and dt_g < 1.9, (c_g, round(dt_g, 2)))
-    sa_g, c_g, dt_g = _route_run([s10_idle], wait=0.7)
-    ck("hết thời gian chờ mà nhạc vẫn ra loa → KHÔNG nâng",
-       not any("--set" in c for c in c_g) and 0.6 <= dt_g < 2.5, (c_g, round(dt_g, 2)))
+        sa_g.proc = proc; sa_g._dead = dead; sa_g.stopped = stopped
+        sa_g._real_music_vol(True)
+        return sa_g, calls
+    sa_g, c_g = _alive_run(_P(None))
+    ck("scrcpy tiếng đang chạy → nâng --set 15 (đánh dấu đã nâng)", any("--stream 3 --set 15" in c for c in c_g) and sa_g._vol_raised is True, c_g)
+    sa_g, c_g = _alive_run(_P(1))
+    ck("scrcpy tiếng ĐÃ THOÁT (nhạc về loa) → KHÔNG đụng âm lượng, không đánh dấu đã nâng", not c_g and sa_g._vol_raised is False, c_g)
+    sa_g, c_g = _alive_run(_P(None), dead=True)
+    ck("phiên đã _kill (_dead) → KHÔNG nâng", not c_g and sa_g._vol_raised is False, c_g)
+    sa_g, c_g = _alive_run(_P(None), stopped=True)
+    ck("phiên đã stop() → KHÔNG nâng", not c_g and sa_g._vol_raised is False, c_g)
 finally:
     bs.adb, bs.SELFTEST = old_adb_g, old_st_g
 BSS_G = rd("windows", "bluestream.py")

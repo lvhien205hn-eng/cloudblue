@@ -2467,7 +2467,7 @@ class ScrcpyAudio:
             self._kill(); raise RuntimeError("scrcpy (tiếng) không nối được")
         return self.attach(sock)
 
-    def _real_music_vol(self, up, wait=0.0):
+    def _real_music_vol(self, up):
         """05/12d · 05/12c · đo thật trên máy ảo CI + S10 thật:
            · STREAM_MUSIC = 0 → tiếng bắt qua REMOTE_SUBMIX câm hẳn (RMS 0) → phải nâng mức lúc bắt tiếng.
            · Android giữ âm lượng RIÊNG cho từng đường ra: lúc REMOTE_SUBMIX mở, đổi âm lượng chỉ đổi mức của đường bắt tiếng.
@@ -2476,11 +2476,9 @@ class ScrcpyAudio:
         if SELFTEST or not self.boost: return
         try:
             if up:
-                # 05/12d (nghiệm thu): CHỈ nâng khi nhạc đang ra remote_submix. Nếu đọc được mà nhạc lại ra loa
-                # (scrcpy tiếng vừa chết / chưa nối) thì KHÔNG nâng — tránh bật loa máy lên tối đa. Không đọc được → giữ cách cũ.
-                if not self._music_on_submix(wait):
-                    if not self._vol_raised:
-                        log(f"  🔇 {self.serial}: nhạc chưa ra remote_submix → KHÔNG nâng mức (giữ loa im)")
+                # 05/12d (nghiệm thu): CHỈ nâng khi phiên bắt tiếng còn sống. scrcpy tiếng đã thoát (nhạc về loa) → KHÔNG nâng,
+                # tránh bật loa máy lên tối đa. Lúc đang bắt, đổi mức chỉ đổi đường remote_submix (đo S10 + CI Android 12 / 15).
+                if not self._capture_alive():
                     return
                 _, out, _ = adb(self.serial, "shell", "cmd media_session volume --stream 3 --get 2>/dev/null || media volume --stream 3 --get 2>/dev/null", timeout=5)
                 m = re.search(r"volume\s+is\s+(\d+)", out or "", re.IGNORECASE)
@@ -2497,23 +2495,16 @@ class ScrcpyAudio:
         except Exception:
             pass
 
-    def _music_on_submix(self, wait=0.0):
-        """05/12d (nghiệm thu): True nếu STREAM_MUSIC đang ra remote_submix hoặc không đọc được danh sách thiết bị (giữ cách cũ);
-           False nếu đọc được và nhạc đang ra thiết bị khác (loa) → lúc đó nâng mức sẽ làm loa máy kêu to.
-           wait > 0: đọc lại tới `wait` giây (lúc vừa nối, Android có thể chưa kịp chuyển đường nhạc sang remote_submix)."""
-        t_end = time.monotonic() + max(0.0, float(wait))
-        while True:
-            try:
-                _, out, _ = adb(self.serial, "shell", SILENCE_DUMPSYS_CMD, timeout=8)
-                info = audio_streams_parse(out).get("STREAM_MUSIC") or {}
-                devs = list(info.get("devs") or ())
-            except Exception:
-                return True
-            if not devs or "remote_submix" in devs:
-                return True
-            if self.stopped or self._dead or time.monotonic() >= t_end:
-                return False
-            time.sleep(0.3)
+    def _capture_alive(self):
+        """05/12d (nghiệm thu): phiên bắt tiếng còn sống (chưa dừng, tiến trình scrcpy tiếng chưa thoát).
+           Không dựa vào dòng `Devices:` của dumpsys audio: Android 15 (CI) vẫn ghi speaker dù tiếng đang đi remote_submix."""
+        if self.stopped or self._dead:
+            return False
+        p = self.proc
+        try:
+            return p is None or p.poll() is None
+        except Exception:
+            return False
 
     def _vol_watch(self):
         """05/12d: trong lúc đang bắt tiếng, cứ VOL_CHECK_EVERY (30 giây) kiểm lại mức remote_submix; nếu < tối đa thì đặt lại tối đa."""
@@ -2558,7 +2549,7 @@ class ScrcpyAudio:
             self._kill(); raise
         with self.lock: self.sock = sock
         if self.boost and self.proc is not None:
-            self._real_music_vol(True, wait=2.0)
+            self._real_music_vol(True)
         if start_thread:
             threading.Thread(target=self._reader, args=(sock,), daemon=True).start()
             if self.boost and not SELFTEST and self.proc is not None:

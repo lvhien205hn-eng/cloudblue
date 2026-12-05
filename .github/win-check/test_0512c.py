@@ -247,7 +247,7 @@ _sa, _up, _down = _vol_run(False, "lỗi lạ")
 ck("máy không báo mức → dùng mức dự phòng AUDIO_VOL_TOP = 15", bs.AUDIO_VOL_TOP == 15 and any("--set 15" in c for c in _up), _up)
 _sa = bs.ScrcpyAudio("emulator-5554", None, None, real=True, boost=False)
 ck("boost=False (bài đo CI) → không đụng âm lượng", _sa.boost is False and "if SELFTEST or not self.boost: return" in BSS)
-ck("attach: nâng mức cho MỌI máy bắt được tiếng (không chỉ máy thật) · 05/12d: chờ tới 2 giây cho nhạc chuyển sang remote_submix", "if self.boost and self.proc is not None:\n            self._real_music_vol(True, wait=2.0)" in BSS.replace("\r\n", "\n"))
+ck("attach: nâng mức cho MỌI máy bắt được tiếng (không chỉ máy thật)", "if self.boost and self.proc is not None:\n            self._real_music_vol(True)" in BSS.replace("\r\n", "\n"))
 
 print(f"\n{OK}/{OK + FAIL} đạt")
 sys.exit(1 if FAIL else 0)
