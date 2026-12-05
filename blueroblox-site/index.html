@@ -17939,8 +17939,9 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   }
   function reOpen(id) {
     const v = vOf(id); if (!v) return;
+    const mi = A(O(VM.mine).images), hasRd = mi.some(i => i && "ready" in i);          // 05/12 (SQL v84): vm_my tự báo bản nào có máy mẫu
     const rd = new Set(A(O(VM.info).images).filter(i => i.ready).map(i => i.id));     // 26/11: bản chưa có máy mẫu → ẩn tạm (không biết thì hiện hết như cũ)
-    const os = osFor(O(VM.mine).images, v.ram_mb, v.disk_gb).filter(i => !rd.size || rd.has(i.id) || i.id === v.image);
+    const os = osFor(mi, v.ram_mb, v.disk_gb).filter(i => hasRd ? i.ready === true : (!rd.size || rd.has(i.id) || i.id === v.image));
     VM.r = { id: N(id), image: S(v.image, 30) };
     dlg(`<h3>💿 ${L("Cài lại / đổi Windows", "Reinstall / switch Windows")}</h3>
       <div class="hint">${esc(S(v.label, 40) || S(v.name, 40))} · ${L(`còn ${N(v.left)} lần cài lại`, `${N(v.left)} reinstalls left`)}</div>
