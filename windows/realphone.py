@@ -163,6 +163,8 @@ _MEDIA_JUNK_PREFIX = (".pending-", ".trashed-")
 _ALLOWED_SDCARD_TOP = set(STANDARD_SDCARD_DIRS) | {"Android", ".", ".."}
 
 _S10_RE = re.compile(r"^(?:SM-)?G97[0357]", re.IGNORECASE)
+# Các dòng Samsung S7 / S9 / S10 được CloudBlue ROM Tool hỗ trợ tự root
+ROOT_MODELS = ("SM-G930", "SM-G935", "SM-G960", "SM-G965", "SM-G970", "SM-G973", "SM-G975", "SM-G977")
 _PKG_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.]*$")
 _ACCOUNT_LINE_RE = re.compile(r"^Account\s*\{name=.*,\s*type=.*\}$")
 _ACCOUNTS_HDR_RE = re.compile(r"^Accounts:\s*\d*$")
@@ -407,6 +409,16 @@ def model_root_via_recovery(model: str) -> bool:
     return bool(_S10_RE.match((model or "").strip()))
 
 
+def root_supported(model: str) -> bool:
+    """True nếu mẫu máy thuộc dòng Samsung S7 / S9 / S10 được ROM Tool hỗ trợ tự root."""
+    m = (model or "").strip().upper().replace("_", "-")
+    if not m:
+        return False
+    if not m.startswith("SM-"):
+        m = "SM-" + m
+    return any(m.startswith(p) for p in ROOT_MODELS)
+
+
 def verify_report(state: dict) -> dict:
     """Đánh giá trạng thái máy sau khi xoá sạch -> `{"ok": bool, "issues": [chuỗi tiếng Việt]}`."""
     st = state or {}
@@ -525,6 +537,22 @@ class Dev:
         """Kiểm tra daemon `magiskd` đang chạy qua `ps -A`."""
         _, out = self._sh("ps -A", timeout=15)
         return bool(re.search(r"\bmagiskd\b", out))
+
+    def root_state(self) -> str:
+        """Trạng thái root của máy: 'root' | 'magisk_no_root' | 'none' | 'unknown'.
+        05/12 (Claude): adb chập chờn / máy đang khởi động → 'unknown' (KHÔNG coi là chưa root — tránh đem máy đã root đi nạp lại)."""
+        code, out = self._sh("echo cbok", timeout=10)
+        if code != 0 or "cbok" not in out:
+            return "unknown"
+        if self.has_root():
+            return "root"
+        code, out = self._sh("pm path com.topjohnwu.magisk", timeout=15)
+        if "package:" in out or self.magisk_up():
+            return "magisk_no_root"
+        _, ps = self._sh("ps -A", timeout=15)
+        if not re.search(r"\bsystem_server\b", ps or ""):
+            return "unknown"                     # chưa đọc được danh sách tiến trình (Android chưa lên hẳn) → chưa kết luận
+        return "none"
 
     def snapshot(self) -> dict:
         """Chụp trạng thái máy dùng làm ảnh gốc (baseline)."""

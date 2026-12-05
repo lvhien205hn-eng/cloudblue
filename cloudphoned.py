@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120503 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120504 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -2840,7 +2840,7 @@ def real_tick():
     if not seen and not devs: return
     iso = now().isoformat()
     for sr, v in seen.items():
-        if v["state"] != "device": continue
+        if v["state"] != "device" or _rl["busy"].get(sr) == "root": continue
         b = _real["bat"].get(sr)
         if not b or time.time() - b[1] > 300:
             _, out, _ = real_adb(sr, "shell", "dumpsys battery", timeout=10)
@@ -2855,6 +2855,7 @@ def real_tick():
         except Exception as e: print("   máy thật: lỗi báo máy đang cắm:", e)
     for d in devs.values():
         sr = d.get("serial")
+        if sr and _rl["busy"].get(sr) == "root": continue       # 05/12: đang tự root (Download mode / khởi động lại) — không coi là mất kết nối
         if sr and seen.get(sr, {}).get("state") == "device":
             try: sb("PATCH", f"real_devices?id=eq.{d['id']}", {"last_seen": iso, "battery": bat(sr)}, {"Prefer": "return=minimal"})
             except Exception: pass
@@ -2976,11 +2977,39 @@ except Exception as _e:
     print("⚠ máy thật: thiếu windows/realphone.py → chạy kiểu cũ:", _e)
 REAL_AUTO = REAL_ON and realphone is not None and _f("REAL_AUTO", 1) > 0
 REAL_AUTO_ADD = _f("REAL_AUTO_ADD", 1) > 0
+AUTO_ROOT = REAL_AUTO and _f("AUTO_ROOT", 1) > 0
+ROMTOOL_DIR = (CFG.get("ROMTOOL_DIR") or "").strip() or next(
+    (p for p in (os.path.join(HOME, "romtool"), os.path.join(HOME, "CloudBlue-ROM-Magisk-Tool"))
+     if os.path.isfile(os.path.join(p, "romtool.py"))),
+    "",
+)
+ROM_REPO = (CFG.get("ROM_REPO") or "").strip()
+AUTO_ROOT_WAIT_H = _f("AUTO_ROOT_WAIT_H", 3)
+AUTO_ROOT_POLL_S = 5.0
+AUTO_ROOT_DEV_POLL_S = 30.0
 REAL_BASE_F = os.path.join(HOME, "logs", "real-baseline.json")
 REAL_LAUNCHER_APK = next((x for x in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows", "cblauncher.apk"),
                                       os.path.join(HOME, "redroid", "cblauncher.apk")) if os.path.isfile(x)), None)
 REAL_MODEL_MAP = (("SM-G97", "s10"), ("SM-G96", "s9"))       # mã máy adb → real_models.id (chỉ tự thêm kho mẫu đã biết)
-_rl = {"busy": {}, "lock": threading.Lock(), "slept": set(), "prep_try": {}, "add_try": {}}
+_rl = {
+    "busy": {}, "lock": threading.Lock(), "slept": set(),
+    "prep_try": {}, "add_try": {},
+    "rooting": None, "root_try": {}, "root_chk": {}, "root_warned": set(),
+}
+
+def _romtool_ok():
+    return bool(ROMTOOL_DIR) and os.path.isfile(os.path.join(ROMTOOL_DIR, "romtool.py"))
+
+def real_root_banner():
+    if AUTO_ROOT and _romtool_ok():
+        return f"máy thật: tự root máy mới = BẬT (ROM Tool: {ROMTOOL_DIR})"
+    if not REAL_AUTO:
+        why = "REAL_AUTO=0 hoặc thiếu realphone.py"
+    elif _f("AUTO_ROOT", 1) <= 0:
+        why = "AUTO_ROOT=0"
+    else:
+        why = "chưa thấy ROM Tool (đặt ROMTOOL_DIR trong cloudphone.conf)"
+    return f"máy thật: tự root máy mới = TẮT ({why})"
 
 def _rbase_all():
     try:
@@ -3019,7 +3048,10 @@ def real_job(sr, what, fn):
         try: fn()
         except Exception as e: print(f"[máy thật] lỗi {what} {sr}: {e!r}")
         finally:
-            with _rl["lock"]: _rl["busy"].pop(sr, None)
+            with _rl["lock"]:
+                _rl["busy"].pop(sr, None)
+                if what == "root" and _rl.get("rooting") == sr:
+                    _rl["rooting"] = None
     threading.Thread(target=run, daemon=True, name=f"real-{what}-{sr}").start()
     return True
 
@@ -3087,13 +3119,181 @@ def real_do_wipe(d):
                + (" · máy chưa root nên không xoá được tài khoản" if not rooted else "") + ". Xử lý tay rồi bấm ✅ Sẵn sàng.")
     dev.sleep(); _rl["slept"].add(sr)
 
+def real_root_decide(d, seen_v, root_state, now_ts, rl, auto_root, romtool_ok):
+    """Hàm thuần quyết định tự root cho máy chưa có ảnh gốc: 'root' | 'prep' | 'warn_no_tool' | 'wait'."""
+    if not isinstance(d, dict) or d.get("phone_id") or d.get("baseline"):
+        return "wait"
+    st = d.get("status")
+    if st == "ready":
+        return "prep"
+    if st != "new":
+        return "wait"
+    if not auto_root:
+        return "prep"
+    model = (seen_v or {}).get("model") or ""
+    if root_state not in ("none", "root", "magisk_no_root"):
+        return "wait"                                    # 05/12: chưa đọc chắc được (adb chập chờn) → chờ lượt sau, không quyết bừa
+    if root_state != "none" or not (realphone and realphone.root_supported(model)):
+        return "prep"
+    sr = d.get("serial") or ""
+    warned = (rl or {}).get("root_warned") or ()
+    if not romtool_ok:
+        return "prep" if sr in warned else "warn_no_tool"
+    if (rl or {}).get("rooting") is not None:
+        return "wait"
+    last_try = ((rl or {}).get("root_try") or {}).get(sr, 0)
+    if last_try and (now_ts - last_try) < 6 * 3600:
+        return "wait"
+    return "root"
+
+def _real_check_root(sr):
+    """Đọc trạng thái root trong luồng nền để không chặn vòng 30 giây."""
+    try:
+        rs = real_devobj(sr).root_state()
+        _rl["root_chk"][sr] = (rs, time.time())
+    except Exception as e:
+        print(f"[máy thật] lỗi kiểm root {sr}: {e}")
+
+def real_do_root(d, sr):
+    """Chạy ROM Tool --auto-headless để tự root máy mới (S7/S9/S10), theo dõi tiến độ & báo Telegram khi cần người."""
+    lb = d.get("label") or sr
+    with _rl["lock"]:
+        _rl["rooting"] = sr
+    log_fp = None
+    try:
+        logs_dir = os.path.join(HOME, "logs")
+        os.makedirs(logs_dir, exist_ok=True)
+        st_path = os.path.join(logs_dir, f"autoroot-{sr}.json")
+        cancel_path = st_path + ".cancel"
+        log_path = os.path.join(logs_dir, f"autoroot-{sr}.log")
+        for old_f in (cancel_path, st_path):
+            try: os.remove(old_f)
+            except FileNotFoundError: pass
+            except OSError: pass
+
+        cmd = [
+            sys.executable, "-X", "utf8",
+            os.path.join(ROMTOOL_DIR, "romtool.py"),
+            "--auto-headless", sr,
+            "--status", st_path,
+            "--max-wait-s", str(int(AUTO_ROOT_WAIT_H * 3600)),
+        ]
+        if ROM_REPO:
+            cmd += ["--repo", ROM_REPO]
+
+        env = dict(os.environ)
+        env["CB_ADB"] = shutil.which("adb") or "adb"
+        env["PYTHONIOENCODING"] = "utf-8"
+
+        print(f"[máy thật] 🔓 bắt đầu tự root {lb} ({sr}) bằng ROM Tool…")
+        log_fp = open(log_path, "a", encoding="utf-8", errors="replace")
+        proc = subprocess.Popen(cmd, cwd=ROMTOOL_DIR, env=env, stdout=log_fp, stderr=subprocess.STDOUT)
+
+        t0 = time.time()
+        last_dev_t = t0
+        last_state = None
+        last_msg = ""
+        alerted = set()
+        cancel_sent = False
+        max_total_s = (AUTO_ROOT_WAIT_H + 1.0) * 3600
+
+        def _poll_status(allow_note=True):
+            nonlocal last_state, last_msg
+            try:
+                with open(st_path, "r", encoding="utf-8") as sf:
+                    st = json.load(sf)
+            except Exception:
+                return
+            if not isinstance(st, dict):
+                return
+            phase = str(st.get("phase") or "")
+            step_i = st.get("step_i", 0)
+            msg = str(st.get("msg") or "").strip()
+            if msg:
+                last_msg = msg
+            if allow_note and not st.get("done") and msg and (phase, step_i, msg) != last_state:
+                last_state = (phase, step_i, msg)
+                _real_set(d["id"], {"note": f"🔓 Tự root {step_i}/5: {msg}"[:400]}, "&status=eq.new")
+            for b in (st.get("blockers") or []):
+                if isinstance(b, dict) and b.get("human"):
+                    code = str(b.get("code") or "").strip()
+                    if code and code not in alerted:
+                        alerted.add(code)
+                        bmsg = str(b.get("msg") or "").strip()
+                        notify(f"🔓 <b>{lb}</b> ({NODE_ID}) cần bạn: {bmsg}")
+
+        while True:
+            _poll_status(allow_note=True)
+            rc = proc.poll()
+            if rc is not None:
+                break
+            now_t = time.time()
+            if (now_t - t0) > max_total_s:
+                last_msg = last_msg or f"quá thời gian tối đa ({AUTO_ROOT_WAIT_H + 1:g} giờ)"
+                print(f"[máy thật] ⚠ {lb}: tự root quá hạn → dừng tiến trình ROM Tool")
+                try: proc.kill()
+                except Exception: pass
+                try: proc.wait(timeout=15)
+                except Exception: pass
+                rc = proc.returncode if proc.returncode is not None else 1
+                break
+            if not cancel_sent and (now_t - last_dev_t) >= AUTO_ROOT_DEV_POLL_S:
+                last_dev_t = now_t
+                cur_devs = real_devs(force=True)
+                cur = cur_devs.get(d["id"]) if isinstance(cur_devs, dict) else None
+                # 05/12: web lỗi / chưa đọc được kho (danh sách rỗng) → KHÔNG huỷ (đang nạp dở mà huỷ là máy kẹt Download mode)
+                if cur_devs and (cur is None or cur.get("status") != "new" or cur.get("phone_id")):
+                    cancel_sent = True
+                    try:
+                        with open(cancel_path, "w", encoding="utf-8") as cf:
+                            cf.write("cancel\n")
+                    except Exception:
+                        pass
+                    print(f"[máy thật] {lb}: admin đổi trạng thái → tạo file huỷ tự root")
+            time.sleep(AUTO_ROOT_POLL_S)
+
+        _poll_status(allow_note=False)
+        _rl["root_chk"].pop(sr, None)
+
+        if rc == 0:
+            _real_set(d["id"], {"note": "✅ Đã tự root (Magisk) — đang chuẩn bị máy"}, "&status=eq.new")
+            print(f"[máy thật] ✅ {lb}: đã tự root (Magisk) — đang chuẩn bị máy")
+            notify(f"✅ Máy thật <b>{lb}</b> ({NODE_ID}) đã tự root (Magisk) xong — đang chuẩn bị máy.")
+            real_do_prep(d, sr)
+        elif rc in (5, 6):
+            # 05/12: máy này / máy khác đang được 1 tiến trình ROM Tool khác root (VD cloudphoned vừa khởi động lại) → 10 phút nữa xem lại
+            _rl["root_try"][sr] = time.time() - 6 * 3600 + 600
+            _real_set(d["id"], {"note": f"🔓 Chờ lượt tự root: {last_msg or 'đang có tiến trình root khác'}"[:400]}, "&status=eq.new")
+            print(f"[máy thật] {lb}: chờ lượt tự root (mã {rc}) — 10 phút nữa xem lại")
+        else:
+            _rl["root_try"][sr] = time.time()
+            why = last_msg or f"mã thoát {rc}"
+            note = f"⚠ Tự root chưa xong: {why}"[:400]
+            _real_set(d["id"], {"note": note}, "&status=eq.new")
+            print(f"[máy thật] ⚠ {lb}: {note}")
+            notify(f"⚠ Máy thật <b>{lb}</b> ({NODE_ID}) tự root chưa xong (mã {rc}): {why[:250]}")
+    except Exception as e:
+        _rl["root_chk"].pop(sr, None)
+        _rl["root_try"][sr] = time.time()
+        note = f"⚠ Tự root chưa xong: {e}"[:400]
+        _real_set(d["id"], {"note": note}, "&status=eq.new")
+        print(f"[máy thật] ⚠ {lb}: lỗi chạy tự root: {e!r}")
+        notify(f"⚠ Máy thật <b>{lb}</b> ({NODE_ID}) lỗi khởi chạy tự root: {str(e)[:200]}")
+    finally:
+        if log_fp is not None:
+            try: log_fp.close()
+            except Exception: pass
+        with _rl["lock"]:
+            if _rl.get("rooting") == sr:
+                _rl["rooting"] = None
+
 def real_auto_tick(seen, devs):
     """Gọi từ real_tick (30 giây / lần)."""
     by_sr = {d.get("serial"): d for d in devs.values() if d.get("serial")}
     # a) cắm máy mới chưa có trong kho → tự thêm ở trạng thái 🆕 Mới (chưa bán)
     if REAL_AUTO_ADD:
         for sr, v in seen.items():
-            if v.get("state") != "device" or sr in by_sr: continue
+            if v.get("state") != "device" or sr in by_sr or _rl["busy"].get(sr) == "root": continue
             if time.time() - _rl["add_try"].get(sr, 0) < 600: continue
             _rl["add_try"][sr] = time.time()
             mid = _real_model_id(v.get("model"))
@@ -3107,13 +3307,38 @@ def real_auto_tick(seen, devs):
                 notify(f"🆕 <b>{NODE_ID}</b>: đã tự thêm máy thật <b>{lab}</b> vào kho (trạng thái Mới — chưa bán). Kiểm rồi bấm ✅ Sẵn sàng.")
                 real_devs(force=True)
             except Exception as e: print("   máy thật: lỗi tự thêm kho:", e)
-    # b) máy trong kho đang cắm: làm tiếp việc dọn dở · chuẩn bị lần đầu · ngủ đông khi rảnh
+    # b) máy trong kho đang cắm: làm tiếp việc dọn dở · tự root máy mới · chuẩn bị lần đầu · ngủ đông khi rảnh
     for d in devs.values():
         sr = d.get("serial")
         if not sr or seen.get(sr, {}).get("state") != "device" or _rl["busy"].get(sr): continue
         st = d.get("status"); b = _rbase_get(sr)
         if st == "maint" and not d.get("phone_id") and b.get("wipe_pending") and REAL_WIPE:
             real_job(sr, "wipe", lambda d=d: real_do_wipe(d)); continue
+        if st == "new" and not d.get("phone_id") and not b.get("baseline") and AUTO_ROOT:
+            sv = seen.get(sr) or {}
+            if realphone and realphone.root_supported(sv.get("model") or ""):
+                now_ts = time.time()
+                chk = _rl["root_chk"].get(sr)
+                if not chk or (now_ts - chk[1]) >= 600:
+                    real_job(sr, "rchk", lambda sr=sr: _real_check_root(sr)); continue
+                dec = real_root_decide(d, sv, chk[0], now_ts, _rl, AUTO_ROOT, _romtool_ok())
+                if dec == "root":
+                    with _rl["lock"]:
+                        if _rl.get("rooting") is not None:
+                            continue
+                        _rl["rooting"] = sr
+                    if not real_job(sr, "root", lambda d=d, sr=sr: real_do_root(d, sr)):
+                        with _rl["lock"]:
+                            if _rl.get("rooting") == sr:
+                                _rl["rooting"] = None
+                    continue
+                if dec == "warn_no_tool":
+                    _rl["root_warned"].add(sr)
+                    lb = d.get("label") or sr
+                    _real_set(d["id"], {"note": "⚠ Máy chưa root — máy chủ chưa có ROM Tool (ROMTOOL_DIR)"}, "&status=eq.new")
+                    notify(f"⚠ Máy thật <b>{lb}</b> ({NODE_ID}) chưa root — máy chủ chưa có ROM Tool (ROMTOOL_DIR).")
+                elif dec == "wait":
+                    continue
         if st in ("new", "ready") and not d.get("phone_id") and not b.get("baseline"):
             if time.time() - _rl["prep_try"].get(sr, 0) < 1800: continue
             _rl["prep_try"][sr] = time.time()
@@ -3731,6 +3956,7 @@ if __name__ == "__main__":
         print("📱 Máy thật (BlueReal, SQL v70): BẬT — điện thoại cắm USB (bật Gỡ lỗi USB) tự hiện ở admin › 📱 Máy thật"
               + ("" if REAL_WIPE else " · TỰ DỌN MÁY: TẮT (REAL_WIPE=0)")
               + (" · tự động: thêm kho / chuẩn bị / ngủ đông / xoá sạch mềm + tự kiểm" if REAL_AUTO else " · tự động: TẮT"))
+        print(real_root_banner())
     alive_mark(start=True)                                     # 28/11f: máy chủ vừa tắt bao lâu → không tính vào thời gian máy khách không dùng
     print("🧹 Tự dọn máy kẹt (28/11f, SQL v71): " + ("BẬT — ~5 phút / lần" if CLEAN_ON else "TẮT (AUTO_CLEAN=0)")
           + (f" · 💤 máy không ai mở quá N ngày (admin đặt, mặc định 8) → xoá vĩnh viễn, không hoàn tiền" if WIN and IDLE_ON else "")

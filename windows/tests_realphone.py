@@ -168,6 +168,7 @@ com.sec.android.app.launcher/.activities.LauncherActivity
 SAMPLE_PS_WITH_MAGISK = """\
 USER           PID  PPID     VSZ    RSS WCHAN            ADDR S NAME
 root             1     0   38420   4120 do_epoll_wait       0 S init
+system         900     1 4200100 210000 do_epoll_wait       0 S system_server
 root           512     1   28100   3892 do_epoll_wait       0 S magiskd
 u0_a101       3420   800 1842312 112400 do_epoll_wait       0 S vn.cloudblue.launcher
 """
@@ -175,6 +176,7 @@ u0_a101       3420   800 1842312 112400 do_epoll_wait       0 S vn.cloudblue.lau
 SAMPLE_PS_NO_MAGISK = """\
 USER           PID  PPID     VSZ    RSS WCHAN            ADDR S NAME
 root             1     0   38420   4120 do_epoll_wait       0 S init
+system         900     1 4200100 210000 do_epoll_wait       0 S system_server
 u0_a101       3420   800 1842312 112400 do_epoll_wait       0 S vn.cloudblue.launcher
 """
 
@@ -229,6 +231,8 @@ class FakePhone:
         self.cmds = []
         self.installs = []
         self.hidden_icons = []
+        self.adb_ok = True        # 05/12: False = adb chập chờn (máy offline / đang khởi động)
+        self.booting = False      # 05/12: True = Android chưa lên hẳn (chưa có system_server)
 
     def install(self, apk_path):
         self.installs.append(apk_path)
@@ -245,7 +249,12 @@ class FakePhone:
         if c == "su -c id":
             return (0, "uid=0(root) gid=0(root) groups=0(root)") if self.rooted else (127, "sh: su: not found")
 
+        if c == "echo cbok":
+            return (0, "cbok") if self.adb_ok else (1, "error: device offline")
+
         if c == "ps -A":
+            if self.booting:
+                return 0, "USER PID PPID VSZ RSS WCHAN ADDR S NAME\nroot 1 0 1 1 0 0 S init\n"
             return 0, (SAMPLE_PS_WITH_MAGISK if self.magiskd else SAMPLE_PS_NO_MAGISK)
 
         if c == "getprop ro.product.model":
@@ -262,6 +271,12 @@ class FakePhone:
 
         if c == "pm list packages -d":
             return 0, "\n".join(f"package:{p}" for p in self.disabled_pkgs)
+
+        if c.startswith("pm path "):
+            pkg = c.split("pm path ", 1)[1].strip()
+            if pkg in self.all_pkgs:
+                return 0, f"package:/data/app/{pkg}/base.apk"
+            return 1, ""
 
         if c.startswith("cmd package query-activities"):
             return 0, self.launcher_out
@@ -494,6 +509,21 @@ class TestPureFunctions(unittest.TestCase):
             self.assertTrue(rp.model_root_via_recovery(m), f"Phải True cho {m}")
         for m in ("SM-G960F", "SM-G980F", "SM-G971F", "SM-S908B", "Pixel 6", "", None):
             self.assertFalse(rp.model_root_via_recovery(m), f"Phải False cho {m}")
+
+    def test_root_supported(self):
+        self.assertEqual(
+            rp.ROOT_MODELS,
+            ("SM-G930", "SM-G935", "SM-G960", "SM-G965", "SM-G970", "SM-G973", "SM-G975", "SM-G977"),
+        )
+        for m in (
+            "SM-G930F", "SM-G930FD", "SM-G935F",
+            "SM-G960F", "SM-G965N",
+            "SM-G970F", "SM-G973F", "SM-G975F", "SM-G977B",
+            "SM_G973F", "g973f", "G960N", "g930fd", " sm_g965f ",
+        ):
+            self.assertTrue(rp.root_supported(m), f"Phải hỗ trợ tự root cho {m}")
+        for m in ("SM-G950F", "SM-G980F", "SM-G971F", "SM-S908B", "Pixel 6", "Redmi Note 10", "", None):
+            self.assertFalse(rp.root_supported(m), f"KHÔNG được hỗ trợ tự root cho {m}")
 
     def test_parse_sdcard_ls(self):
         top_clean = "\n".join(["Android"] + list(rp.STANDARD_SDCARD_DIRS))
@@ -832,6 +862,38 @@ class TestDevLifecycle(unittest.TestCase):
         d3 = rp.Dev(p3.sh, model="SM-G960F", log=lambda *a: None)
         self.assertIs(d3.ensure_root("SM-G960F"), False)
         assert_safe_commands(self, p3.cmds, allow_reboot=False)
+
+    def test_root_state(self):
+        no_magisk_pkgs = [p for p in rp.parse_pkgs(SAMPLE_PM_LIST_ALL) if p != "com.topjohnwu.magisk"]
+
+        # 1. Đã có root -> "root"
+        p_root = FakePhone(rooted=True, magiskd=True)
+        self.assertEqual(rp.Dev(p_root.sh, log=lambda *a: None).root_state(), "root")
+        assert_safe_commands(self, p_root.cmds, allow_reboot=False)
+
+        # 2. Chưa có su nhưng đã cài Magisk app -> "magisk_no_root"
+        p_apk = FakePhone(rooted=False, magiskd=False)
+        self.assertEqual(rp.Dev(p_apk.sh, log=lambda *a: None).root_state(), "magisk_no_root")
+
+        # 3. Chưa có su, không thấy Magisk app, nhưng magiskd đang chạy -> "magisk_no_root"
+        p_daemon = FakePhone(rooted=False, magiskd=True, all_pkgs=no_magisk_pkgs)
+        self.assertEqual(rp.Dev(p_daemon.sh, log=lambda *a: None).root_state(), "magisk_no_root")
+
+        # 4. Không root, không Magisk app, không magiskd -> "none"
+        p_none = FakePhone(rooted=False, magiskd=False, all_pkgs=no_magisk_pkgs)
+        self.assertEqual(rp.Dev(p_none.sh, log=lambda *a: None).root_state(), "none")
+        assert_safe_commands(self, p_none.cmds, allow_reboot=False)
+
+        # 5. 05/12: adb chập chờn -> "unknown" (KHÔNG coi là chưa root, không chạy su)
+        p_off = FakePhone(rooted=True, magiskd=True)
+        p_off.adb_ok = False
+        self.assertEqual(rp.Dev(p_off.sh, log=lambda *a: None).root_state(), "unknown")
+        self.assertNotIn("su -c id", p_off.cmds)
+
+        # 6. 05/12: Android chưa lên hẳn (chưa có system_server) + chưa đọc được Magisk -> "unknown"
+        p_boot = FakePhone(rooted=False, magiskd=False, all_pkgs=no_magisk_pkgs)
+        p_boot.booting = True
+        self.assertEqual(rp.Dev(p_boot.sh, log=lambda *a: None).root_state(), "unknown")
 
 
 if __name__ == "__main__":

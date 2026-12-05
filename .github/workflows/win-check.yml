@@ -79,6 +79,8 @@ jobs:
         run: python3 .github/win-check/test_0412e.py
       - name: 04/12f — cứu máy kẹt khởi động — tắt hẳn CloudBlue Home bản cũ, lên xong bật lại + cài bản mới (adb giả)
         run: python3 .github/win-check/test_0412f.py
+      - name: 05/12 — tự root máy thật mới (cloudphoned + realphone, Popen/adb giả)
+        run: python3 .github/win-check/test_autoroot.py
 
   emu:
     needs: sim
