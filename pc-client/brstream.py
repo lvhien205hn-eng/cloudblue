@@ -254,22 +254,55 @@ class StreamClient:
                 out.sort(key=lambda p: 0 if (p[0], f"{p[1]}:{p[2]}" if p[0] == "direct" else p[1]) == pk else 1)
         return out, cert
 
+    RACE_GAP = 0.5           # 05/12: nối SO LE như web (play.html RACE_GAP) — đường sau bắt đầu sau 0,5 giây, đường nào mở trước thì dùng
+
     def _connect(self):
+        """05/12: trước đây thử LẦN LƯỢT (LAN 0,4 s → IP công khai 2 s → Cloudflare) → máy chủ không mở cổng ra ngoài thì
+        lần vào nào cũng chờ 2–4 giây (web vào ngay vì nối so le). Nay: mở đường đầu, cứ 0,5 giây chưa xong thì mở thêm đường
+        kế (các đường trước đều hỏng thì mở ngay) — đường nào nối xong trước thắng, các đường thua tự đóng. Chưa gửi HELLO nên
+        đường thua không đá phiên nào."""
         paths, cert = self._paths()
         if not paths: raise Fatal("OFFLINE", "Máy chủ chưa mở đường phát hình (chưa cập nhật?).")
-        errs = []; dfail = False
-        for kind, a, port, to in paths:
+        cv = threading.Condition()
+        res = {"conn": None, "kind": None, "a": None, "done": 0, "errs": [], "dfail": False}
+
+        def dial(kind, a, port, to):
+            c = err = None
+            try: c = DirectConn(a, port, cert, to) if kind == "direct" else WSConn(a, to)
+            except Exception as e: err = e
+            with cv:
+                res["done"] += 1
+                won = c is not None and res["conn"] is None and not self.stop_flag
+                if won: res["conn"], res["kind"], res["a"] = c, kind, a
+                elif err is not None:
+                    res["errs"].append(f"{kind} {a}: {err}")
+                    if kind == "direct": res["dfail"] = True
+                cv.notify_all()
+            if c is not None and not won:
+                try: c.close()
+                except Exception: pass
+
+        started = 0
+        for i, (kind, a, port, to) in enumerate(paths):
             if self.stop_flag: break
-            try:
-                c = DirectConn(a, port, cert, to) if kind == "direct" else WSConn(a, to)
-                self.path = ("trực tiếp" if kind == "direct" else "trung chuyển")      # 28/11: không nêu nhà cung cấp đường vòng cho khách
-                self.prefer = (kind, c.desc if kind == "direct" else a)
-                if kind == "ws" and dfail: self.direct_fail_t = time.time()
-                return c
-            except Exception as e:
-                errs.append(f"{kind} {a}: {e}")
-                if kind == "direct": dfail = True
-        raise ConnectionError("; ".join(errs)[-300:] or "không nối được")
+            threading.Thread(target=dial, args=(kind, a, port, to), daemon=True).start(); started += 1
+            if i == len(paths) - 1: break
+            end = time.time() + self.RACE_GAP
+            with cv:
+                while res["conn"] is None and res["done"] < started and not self.stop_flag:
+                    left = end - time.time()
+                    if left <= 0: break
+                    cv.wait(left)
+                if res["conn"] is not None: break
+        with cv:
+            while res["conn"] is None and res["done"] < started and not self.stop_flag:
+                cv.wait(0.25)
+            c, kind, a = res["conn"], res["kind"], res["a"]
+            if c is None: raise ConnectionError("; ".join(res["errs"])[-300:] or "không nối được")
+            self.path = ("trực tiếp" if kind == "direct" else "trung chuyển")      # 28/11: không nêu nhà cung cấp đường vòng cho khách
+            self.prefer = (kind, c.desc if kind == "direct" else a)
+            if kind == "ws" and res["dfail"]: self.direct_fail_t = time.time()
+            return c
 
     def _run(self):
         backoff = [0.5, 1, 2, 4, 5]; attempt = 0

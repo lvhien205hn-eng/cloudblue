@@ -448,7 +448,7 @@ public final class StreamClient {
         }
     }
 
-    /** Thử lần lượt: LAN trực tiếp (400 ms) → IP công khai (2 s) → WebSocket (8 s); đường nối được lần trước thử đầu tiên. */
+    /** Nối SO LE (xem race): LAN trực tiếp (400 ms) → IP công khai / VPS trong nước (2 s) → WebSocket (8 s), cách nhau 0,5 giây; đường nối được lần trước thử đầu tiên. */
     private Session open(JSONObject ep) throws Exception {
         String st = str(ep, "status");
         if (pc) {                                   // máy PC: "status" là trạng thái trong kho (Đang thuê / Sẵn sàng…), máy chưa nối tới trạm → chờ
@@ -466,20 +466,71 @@ public final class StreamClient {
             throw new Retry("OFFLINE", Ui.L("Máy chủ đang bảo trì / offline", "Server under maintenance / offline"), true, 10000);
         if (preview && !truthy(stream.opt("preview")))                // máy chủ cũ: phiên xem trước sẽ đá phiên điều khiển → không mở
             throw new Stop("NO_PREVIEW", Ui.L("Máy chủ chưa hỗ trợ xem trước.", "This server has no live preview yet."));
-        Exception last = null; boolean dfail = false;
-        for (Path p : paths) {
+        return race(paths, cert);
+    }
+
+    /** 05/12: nối SO LE như web (play.html RACE_GAP) — trước đây thử LẦN LƯỢT (LAN 0,4 s → IP công khai 2 s → Cloudflare 8 s): máy chủ
+     *  không mở cổng ra ngoài thì lần vào máy đầu tiên (mỗi 6 giờ / mỗi loại mạng) chờ thêm 2–4 giây, web thì vào ngay. Nay: mở đường đầu,
+     *  cứ 0,5 giây chưa xong thì mở thêm đường kế (các đường trước đều hỏng thì mở ngay) — đường nào nối xong trước thắng, đường thua
+     *  tự đóng. Chưa gửi HELLO nên đường thua không đá phiên nào. */
+    private static final long RACE_GAP_MS = 500;
+
+    private Session race(final List<Path> paths, final String cert) throws Exception {
+        final Object lk = new Object();
+        final Session[] win = {null};
+        final Path[] winP = {null};
+        final int[] done = {0};
+        final boolean[] dfail = {false};
+        final Exception[] last = {null};
+        int started = 0;
+        for (int i = 0; i < paths.size(); i++) {
             if (closed) throw new IOException("closed");
-            try {
-                Session s = p.ws ? dialWs(p) : dialDirect(p, cert);
-                if (p.ws && dfail) {                    // đường trực tiếp vừa hỏng → 6 giờ tới đi Cloudflare trước (đỡ chờ ~2 giây mỗi lần nối)
-                    try { prefs.edit().putLong(failKey(), System.currentTimeMillis()).apply(); } catch (Exception ignored) { }
+            final Path p = paths.get(i);
+            Thread t = new Thread(() -> {
+                Session got = null;
+                Exception err = null;
+                try { got = p.ws ? dialWs(p) : dialDirect(p, cert); } catch (Exception e) { err = e; }
+                boolean won = false;
+                synchronized (lk) {
+                    done[0]++;
+                    if (got != null && win[0] == null && !closed) { win[0] = got; winP[0] = p; won = true; }
+                    else if (err != null) { last[0] = err; if (!p.ws) dfail[0] = true; }
+                    lk.notifyAll();
                 }
-                return s;
+                if (got != null && !won) kill(got);                     // đường thua / đã đóng → cắt ngay
+            }, "BRS-dial");
+            t.setDaemon(true);
+            t.start();
+            started++;
+            if (i == paths.size() - 1) break;
+            long end = System.currentTimeMillis() + RACE_GAP_MS;
+            synchronized (lk) {
+                while (win[0] == null && done[0] < started && !closed) {
+                    long left = end - System.currentTimeMillis();
+                    if (left <= 0) break;
+                    lk.wait(left);
+                }
+                if (win[0] != null) break;
             }
-            catch (Exception e) { last = e; if (!p.ws) dfail = true; }
         }
-        if (last instanceof IOException) throw (IOException) last;
-        throw new IOException(last == null ? "no path" : String.valueOf(last.getMessage()), last);
+        Session s;
+        boolean wsAfterFail;
+        Exception e;
+        synchronized (lk) {
+            while (win[0] == null && done[0] < started && !closed) lk.wait(250);
+            s = win[0];
+            wsAfterFail = s != null && winP[0].ws && dfail[0];
+            e = last[0];
+        }
+        if (s != null) {
+            if (wsAfterFail) {                      // đường trực tiếp vừa hỏng → 6 giờ tới đi Cloudflare trước
+                try { prefs.edit().putLong(failKey(), System.currentTimeMillis()).apply(); } catch (Exception ignored) { }
+            }
+            return s;
+        }
+        if (closed) throw new IOException("closed");
+        if (e instanceof IOException) throw (IOException) e;
+        throw new IOException(e == null ? "no path" : String.valueOf(e.getMessage()), e);
     }
 
     private List<Path> paths(JSONObject st, String cert) {
