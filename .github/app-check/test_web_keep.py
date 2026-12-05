@@ -59,7 +59,8 @@ def extract_fn(src, sig):
 
 print("1. Phiên bản và cú pháp <script> chính")
 ck("tìm thấy thẻ <script> chính của play.html", len(main_js) > 50000)
-ck('VER đã tăng lên "web-3.22"', 'const VER = "web-3.22";' in main_js)
+_m = re.search(r'const VER = "web-(\d+)\.(\d+)";', main_js)
+ck('VER ≥ "web-3.22"', bool(_m) and (int(_m.group(1)), int(_m.group(2))) >= (3, 22), _m and _m.group(0))
 
 node = shutil.which("node")
 if node:

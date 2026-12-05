@@ -614,6 +614,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
       <button type="button" data-a="notif"><i data-ic="notif"></i>Thông báo</button>
       <button type="button" data-a="power"><i data-ic="power"></i>Nút nguồn</button>
       <button type="button" data-a="paste"><i data-ic="paste"></i>Dán chữ</button>
+      <button type="button" data-a="copyin"><i data-ic="copyin"></i>Copy từ máy</button>
       <button type="button" data-a="stats"><i data-ic="stats"></i>Thông số</button>
       <button type="button" data-a="full" id="m-full"><i data-ic="full"></i>Toàn màn hình</button>
     </div>
@@ -804,6 +805,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
     <div class="hd"><b id="d-t"></b></div>
     <p class="sub" id="d-h" style="margin:0 4px 10px"></p>
     <textarea id="d-ta"></textarea>
+    <button type="button" class="btn ghost" data-a="dclip" id="d-clip" hidden style="width:100%;margin:6px 0 0">📋 Lấy chữ đã copy</button>
     <input id="d-in" type="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false">
     <div class="prog" id="d-prog" hidden><i></i></div>
     <div class="acts"><button class="btn ghost" type="button" data-a="dno">Huỷ</button><button class="btn" type="button" data-a="dok" id="d-ok">OK</button></div>
@@ -831,7 +833,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.22";                // 04/12d: giữ kết nối máy vừa rời 5 phút (đỗ nền) + nhớ hướng ngang/dọc từ phiên điều khiển · web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.23";                // 05/12: copy / dán — nút "Copy từ máy" (lúc nào cũng mở lại được), Ctrl+V dán qua sự kiện paste (không hỏi quyền, chạy Safari / Firefox), hộp dán có "Lấy chữ đã copy" + mở bàn phím ngay trên iPhone, báo lỗi khi mất kết nối thay vì báo "Đã dán" sai · 04/12d: giữ kết nối máy vừa rời 5 phút (đỗ nền) + nhớ hướng ngang/dọc từ phiên điều khiển · web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -863,6 +865,7 @@ const ICO = {
   rotate: ["#5e5ce6", '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5V9H15"/>'],
   notif: ["#ff453a", '<path d="M6.5 16.5v-5a5.5 5.5 0 0 1 11 0v5l1.5 1.5h-14z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>'],
   power: ["#8e8e93", '<path d="M12 3.5v8"/><path d="M7.2 6.7a7 7 0 1 0 9.6 0"/>'],
+  copyin: ["#64d2ff", '<rect x="8.5" y="8.5" width="11" height="12" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6.5a2 2 0 0 0-2 2v8.5a2 2 0 0 0 2 2h2"/>'],
   paste: ["#32ade6", '<rect x="6" y="5" width="12" height="15.5" rx="2"/><path d="M9.5 5V4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1M9.5 11h5M9.5 14.5h3.5"/>'],
   stats: ["#30d158", '<path d="M6 19v-6M12 19V5.5M18 19v-9.5"/>'],
   full: ["#0a84ff", '<path d="M4.5 9V4.5H9M19.5 9V4.5H15M4.5 15v4.5H9M19.5 15v4.5H15"/>'],
@@ -1949,9 +1952,21 @@ function scroll(x, y, h, v) {
   send(T.SCROLL, b);
   syOut(["s", c01(x), c01(y), i16(h), i16(v)]);
 }
-function setClip(text, paste) { ownClip(text); const t = enc.encode(text), b = new Uint8Array(1 + t.length); b[0] = paste === 2 ? 2 : paste ? 1 : 0; b.set(t, 1); send(T.CLIP, b); if (paste) syOut(["p", text]); }   // 2 = khách bấm Ctrl+Shift+V
+function setClip(text, paste) { if (PREVIEW) return false; text = String(text).replace(/\r\n?/g, "\n"); ownClip(text); const t = enc.encode(text), b = new Uint8Array(1 + t.length); b[0] = paste === 2 ? 2 : paste ? 1 : 0; b.set(t, 1); const ok = send(T.CLIP, b); if (ok && paste) syOut(["p", text]); return ok; }   // 2 = khách bấm Ctrl+S · 05/12: trả true/false (mất kết nối → báo khách, không báo "Đã dán" sai)
+const CLIP_IN = { s: "", at: 0, want: 0 };       // 05/12: chữ máy vừa sao chép (giữ lại cho nút "Copy từ máy" — toast cũ 9 giây, bị toast khác đè là mất)
+function clipAsk() { CLIP_IN.want = Date.now(); sendJSON(T.CMD, { cmd: "getclip" }); }   // máy chủ mới: máy bấm phím COPY → chữ đang bôi đen tự gửi về (máy chủ cũ bỏ qua)hift+V
 
 /* ---------- nhận ---------- */
+function onPhoneClip(s) {                         // 05/12: máy vừa sao chép chữ
+  const asked = Date.now() - CLIP_IN.want < 5000;  // khách vừa bấm Ctrl+C / Ctrl+X / "Copy từ máy" → không bỏ qua dù trùng chữ vừa dán
+  CLIP_IN.s = s; CLIP_IN.at = Date.now(); CLIP_IN.want = 0;
+  if (!$("dlg").hidden && DLG.kind === "show") { dlgShowText(s); return; }    // hộp "Copy từ máy" đang mở → hiện chữ mới luôn
+  if (!asked && isOwnClip(s)) return;
+  const tip = "Máy vừa sao chép: “" + s.slice(0, 120) + (s.length > 120 ? "…" : "") + "”";
+  if (asked && navigator.clipboard && navigator.clipboard.writeText && !IS_IOS)                // máy tính: chép thẳng vào bộ nhớ tạm (Chrome / Edge cho phép khi trang đang mở)
+    return navigator.clipboard.writeText(s).then(() => toast(L("Đã chép chữ từ máy vào máy tính.", "Copied the phone's text to this computer.")), () => toast(tip, ["Chép", () => copyOut(s)], 20000));
+  toast(tip, ["Chép", () => copyOut(s)], 20000);
+}
 function json(p) { try { return JSON.parse(dec8.decode(p)); } catch { return {}; } }
 function onMsg(buf) {
   if (!(buf instanceof ArrayBuffer) || !buf.byteLength) return;
@@ -1962,7 +1977,7 @@ function onMsg(buf) {
     if (TILE && T_KBPS) sendJSON(T.QUALITY, { q: P.q, fps: T_FPS, kbps: T_KBPS });                // web-1.8: ô nhỏ (lưới ≥ 5 máy) → trần băng thông
     return; }
   if (t === T.SIZE) { const j = json(p); if (j.w && j.h) { P.vw = j.w; P.vh = j.h; worSave(P.id, j.w, j.h); layout(); } P.needKey = true; return; }
-  if (t === T.CLIPBOARD) { const s = dec8.decode(p); if (s && isOwnClip(s)) return; if (s) toast("Máy vừa sao chép: “" + s.slice(0, 120) + (s.length > 120 ? "…" : "") + "”", ["Chép", () => copyOut(s)]); return; }
+  if (t === T.CLIPBOARD) { const s = dec8.decode(p); if (s) onPhoneClip(s); return; }
   if (t === T.PONG) { if (p.length >= 8) P.rtt = Math.max(0, Date.now() - Number(new DataView(p.buffer, p.byteOffset, 8).getBigUint64(0))); return; }
   if (t === T.ERROR) return onErr(json(p));
   if (t === T.STATS) { const j = json(p); P.sst = j; P.srv = Object.assign(P.srv || {}, j); gfxNote(j); return; }
@@ -2469,6 +2484,21 @@ let kbPrev = SENT;
 function kbShow() { kb.value = SENT; kbPrev = SENT; kb.focus({ preventScroll: true }); try { kb.setSelectionRange(kb.value.length, kb.value.length); } catch {} $("kb-btn").classList.add("on"); }
 function kbHide() { if (document.activeElement === kb) kb.blur(); $("kb-btn").classList.remove("on"); }
 kb.addEventListener("blur", () => $("kb-btn").classList.remove("on"));
+const PASTE = { at: 0, pm: true, kb: false };
+function pasteOut(t, pm) {                       // 05/12: dán qua bộ nhớ copy của máy — giữ nguyên dấu tiếng Việt, xuống dòng, chữ dài
+  if (!t) return;
+  if (!setClip(t, pm == null ? true : pm)) return toast(L("Chưa dán được — đang mất kết nối với máy. Chờ nối lại rồi thử lại.", "Couldn't paste — the phone is disconnected. Wait for it to reconnect and try again."));
+  if (t.length > 40 || t.includes("\n")) toast(L("Đã dán vào máy.", "Pasted into the phone."), null, 2000);
+}
+kb.addEventListener("paste", e => {
+  const t = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
+  if (!t && !PASTE.at) return;                    // không có chữ (vd ảnh) và không phải Ctrl+V của mình → để mặc
+  e.preventDefault();                              // không để chữ vào ô ẩn (tránh gõ lại lần 2 qua sự kiện input)
+  const pm = PASTE.at ? PASTE.pm : true, own = PASTE.at && !PASTE.kb;
+  PASTE.at = 0;
+  if (own) kbHide();                               // ô ẩn chỉ mượn để nhận Ctrl+V → trả lại như cũ
+  if (t) pasteOut(t, pm); else toast(L("Bộ nhớ tạm chưa có chữ để dán.", "There's no text on your clipboard to paste."));
+});
 kb.addEventListener("input", () => {            // so chữ trước/sau → gửi phần bị xoá + phần mới gõ (chạy với cả gõ tiếng Việt, gợi ý, dán)
   const v = kb.value;
   let i = 0; while (i < kbPrev.length && i < v.length && kbPrev[i] === v[i]) i++;
@@ -2491,13 +2521,21 @@ document.addEventListener("keydown", e => {
   const inKb = e.target === kb;
   if (e.target !== document.body && !inKb && e.target.closest && e.target.closest("input,textarea,select")) return;
   const mod = e.ctrlKey || e.metaKey;
-  if (mod && (e.key === "v" || e.key === "V") && !inKb) {           // Ctrl/⌘+V → dán chữ trong máy tính vào máy
-    e.preventDefault();
-    const pm = P.kind === "pc" && e.shiftKey ? 2 : true;              // 23/11b máy PC: Ctrl+Shift+V (Konsole của máy Linux…) → máy bấm đúng Ctrl+Shift+V
-    if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(t => { if (t) setClip(t, pm); }).catch(() => openDlg("paste"));
-    else openDlg("paste");
+  if (mod && !e.altKey && (e.key === "v" || e.key === "V")) {      // Ctrl/⌘+V → dán chữ trong máy tính vào máy
+    // 05/12: KHÔNG chặn phím — chuyển tiêu điểm sang ô ẩn, trình duyệt tự dán vào đó → bắt sự kiện "paste" (không hỏi quyền,
+    // chạy cả Safari / Firefox / iPad có bàn phím). Trước đây đọc navigator.clipboard → Safari / Firefox bị chặn → mở hộp dán tay.
+    PASTE.pm = P.kind === "pc" && e.shiftKey ? 2 : true;            // 23/11b máy PC: Ctrl+Shift+V (Konsole của máy Linux…) → máy bấm đúng Ctrl+Shift+V
+    PASTE.at = Date.now(); PASTE.kb = inKb;
+    if (!inKb) { kb.value = SENT; kbPrev = SENT; kb.focus({ preventScroll: true }); }
+    setTimeout(() => {                                              // trình duyệt không dán (bộ nhớ tạm là ảnh / bị chặn) → đường cũ
+      if (!PASTE.at || Date.now() - PASTE.at < 500) return;
+      PASTE.at = 0; if (!PASTE.kb) kbHide();
+      if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(t => { if (t) pasteOut(t, PASTE.pm); else openDlg("paste"); }).catch(() => openDlg("paste"));
+      else openDlg("paste");
+    }, 550);
     return;
   }
+  if (mod && !e.altKey && !e.shiftKey && (e.key === "c" || e.key === "C" || e.key === "x" || e.key === "X") && P.kind !== "pc") CLIP_IN.want = Date.now();   // Ctrl+C / Ctrl+X trong máy → chữ máy gửi về được chép thẳng sang máy tính
   if (mod && /^[a-z]$/i.test(e.key)) { e.preventDefault(); key(29 + e.key.toLowerCase().charCodeAt(0) - 97, 0x1000); return; }   // Ctrl+A/C/X/Z…
   if (KMAP[e.key] !== undefined) {
     if (inKb && (e.key === "Backspace" || e.key === "Enter")) return;  // ô gõ tự xử lý (để không xoá 2 lần)
@@ -2560,6 +2598,8 @@ document.addEventListener("click", e => {
     case "list": return toList();
     case "multi": return showMulti(P.id, P.kind === "pc" ? "pc" : "");     // web-1.8 · web-2.2: cả máy PC
     case "paste": return openDlg("paste");
+    case "copyin": clipAsk(); return openDlg("show", CLIP_IN.s);   // 05/12: chép chữ từ máy ra iPhone / máy tính — lúc nào cũng mở lại được
+    case "dclip": return dlgClipIn();
     case "apklink": return openDlg("link");
     case "apkfile":                                                     // web-1.9: iPhone / iPad — Safari không biết loại .apk nên bộ lọc làm mờ mọi file → bỏ lọc, nhắc chỗ bấm
       if (IS_IOS) { $("apkf").removeAttribute("accept"); toast(L("Bấm “Chọn tệp” → Duyệt → mục Tải về (hoặc nơi bạn lưu) → bấm file .apk.", "Tap “Choose File” → Browse → Downloads (or wherever you saved it) → tap the .apk file."), null, 7000); }
@@ -2626,9 +2666,27 @@ function toggleFull() {
   if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
   else (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
 }
-async function copyOut(s) {
+function copyLegacy(s) {                         // 05/12: dự phòng khi trình duyệt không có / chặn navigator.clipboard (trang trong app, iOS cũ)
+  const ta = document.createElement("textarea"); let ok = false;
+  ta.value = s; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;font-size:16px";
+  document.body.appendChild(ta); ta.focus({ preventScroll: true }); ta.select(); try { ta.setSelectionRange(0, s.length); } catch {}
+  try { ok = document.execCommand("copy"); } catch {}
+  ta.remove(); return ok;
+}
+async function copyOut(s) {                       // gọi NGAY trong lúc khách bấm (iPhone / iPad bắt buộc)
+  if (!navigator.clipboard || !navigator.clipboard.writeText) { if (copyLegacy(s)) toast("Đã chép vào bộ nhớ tạm."); else openDlg("show", s); return; }
   try { await navigator.clipboard.writeText(s); toast("Đã chép vào bộ nhớ tạm."); }
-  catch { openDlg("show", s); }
+  catch { if (copyLegacy(s)) toast("Đã chép vào bộ nhớ tạm."); else openDlg("show", s); }
+}
+function dlgShowText(s) {                         // hộp "Copy từ máy": hiện chữ + bật nút Chép
+  const ta = $("d-ta"), ok = $("d-ok");
+  ta.value = s || ""; ok.disabled = !s;
+  $("d-h").textContent = s ? L("Bấm “Chép” để chép sang máy này. Chép không được: giữ tay vào ô dưới → Chọn tất cả → Sao chép.", "Tap “Copy” to copy it to this device. If that fails: press and hold the box → Select all → Copy.")
+                           : L("Chưa có chữ. Trong máy: giữ tay vào chữ → Sao chép (Copy) — chữ tự hiện ở đây.", "No text yet. On the phone: press and hold the text → Copy — it shows up here.");
+}
+async function dlgClipIn() {                      // hộp dán: đọc bộ nhớ tạm NGAY trong lúc bấm (iPhone hiện bong bóng "Dán" → bấm là xong)
+  try { const t = await navigator.clipboard.readText(); if (t) { $("d-ta").value = t; $("d-ta").focus(); } else toast(L("Bộ nhớ tạm chưa có chữ.", "Your clipboard has no text.")); }
+  catch { toast(L("Trình duyệt không cho đọc bộ nhớ tạm — giữ tay vào ô trên → Dán.", "The browser blocked clipboard access — press and hold the box above → Paste.")); $("d-ta").focus(); }
 }
 
 /* ---------- hộp nhập: dán chữ / cài APK từ link / hiện chữ để chép tay ---------- */
@@ -2637,15 +2695,26 @@ function openDlg(kind, text) {
   kbHide(); DLG.kind = kind; DLG.busy = false;
   const ta = $("d-ta"), inp = $("d-in"); $("d-prog").hidden = true; $("d-ok").disabled = false;
   ta.hidden = kind === "link"; inp.hidden = kind !== "link";
+  $("d-ok").textContent = kind === "show" ? L("Chép", "Copy") : "OK";
+  $("d-clip").hidden = !(kind === "paste" && navigator.clipboard && navigator.clipboard.readText);
   if (kind === "paste") { $("d-t").textContent = "Dán chữ vào máy"; $("d-h").textContent = "Dán (hoặc gõ) chữ vào ô dưới, bấm OK — chữ được dán vào ô đang chọn trong máy."; ta.value = ""; ta.readOnly = false; }
   if (kind === "link") { $("d-t").textContent = "Cài APK từ link"; $("d-h").textContent = "Dán link tải file .apk (bắt đầu bằng https://). Máy chủ tải về rồi cài vào máy."; inp.value = ""; }
-  if (kind === "show") { $("d-t").textContent = "Chữ máy vừa sao chép"; $("d-h").textContent = "Giữ tay vào ô dưới → Chọn tất cả → Sao chép."; ta.value = text || ""; ta.readOnly = true; }
+  if (kind === "show") { $("d-t").textContent = "Chữ máy vừa sao chép"; ta.readOnly = true; dlgShowText(text); }
   $("dlg").hidden = false;
-  setTimeout(() => (kind === "link" ? inp : ta).focus(), 60);
+  const f = kind === "link" ? inp : ta;
+  if (kind !== "show") { try { f.focus(); } catch {} }               // 05/12: focus ngay trong lúc bấm → iPhone / iPad mở bàn phím luôn
+  setTimeout(() => { if (!$("dlg").hidden && document.activeElement !== f && kind !== "show") f.focus(); }, 60);
 }
 async function dlgOk() {
-  if (DLG.kind === "show") { $("dlg").hidden = true; return; }
-  if (DLG.kind === "paste") { const t = $("d-ta").value; if (t) { setClip(t, true); toast("Đã dán vào máy."); } $("dlg").hidden = true; return; }
+  if (DLG.kind === "show") {
+    const s = $("d-ta").value; if (!s) return;
+    $("dlg").hidden = true; return copyOut(s);
+  }
+  if (DLG.kind === "paste") {
+    const t = $("d-ta").value; if (!t) { $("dlg").hidden = true; return; }
+    if (!setClip(t, true)) { $("d-h").textContent = L("Chưa dán được — đang mất kết nối với máy. Chờ nối lại rồi bấm OK lần nữa.", "Couldn't paste — the phone is disconnected. Wait for it to reconnect, then tap OK again."); return; }
+    toast("Đã dán vào máy."); $("dlg").hidden = true; return;
+  }
   if (DLG.kind === "link") {
     const u = $("d-in").value.trim();
     if (!/^https?:\/\/\S+$/i.test(u)) { $("d-h").textContent = "Link phải bắt đầu bằng http:// hoặc https://"; return; }

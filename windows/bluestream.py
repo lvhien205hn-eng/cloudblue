@@ -500,6 +500,27 @@ def foreign_note(cont, unknown=False):
         except Exception: pass
 
 
+
+def _ascii_vi(s):
+    """05/12: bỏ dấu tiếng Việt (adb `input text` chỉ gõ được chữ ASCII): "Xin chào Đà Nẵng" → "Xin chao Da Nang"; ký tự khác ngoài ASCII bỏ."""
+    import unicodedata
+    s = unicodedata.normalize("NFD", s.replace("đ", "d").replace("Đ", "D"))
+    return "".join(ch for ch in s if unicodedata.category(ch) != "Mn" and (32 <= ord(ch) < 127 or ch in "\n\t"))
+
+
+def input_text_cmd(s):
+    """05/12: lệnh shell gõ chữ ở chế độ dự phòng (khi scrcpy hỏng). Trước: xuống dòng KHÔNG được thoát → dòng sau chạy thành
+       lệnh shell trên máy; chữ có dấu ra rác. Nay: mỗi đoạn bọc nháy đơn (shell không hiểu gì bên trong), xuống dòng = phím Enter (66),
+       tab = phím Tab (61), chữ có dấu → bỏ dấu, dấu cách → %s (cách của `input text`). Trả "" nếu không còn gì để gõ."""
+    out = []
+    for i, line in enumerate(_ascii_vi(str(s or "")).replace("\r\n", "\n").replace("\r", "\n").split("\n")):
+        if i: out.append("input keyevent 66")
+        for j, seg in enumerate(line.split("\t")):
+            if j: out.append("input keyevent 61")
+            if seg: out.append("input text '" + seg.replace("'", "'\\''").replace(" ", "%s") + "'")
+    return "; ".join(out[:400])
+
+
 class Deny(Exception):
     def __init__(self, code, msg, **extra): super().__init__(msg); self.code, self.msg, self.extra = code, msg, extra
 
@@ -2486,14 +2507,21 @@ class Control:
         if not s: return
         if self.mode != "input" and any(ord(ch) > 126 or (ord(ch) < 32 and ch not in "\n\t") for ch in s):
             self._put("paste", s); return                   # chữ có dấu (tiếng Việt…): scrcpy không gõ được → dán qua bộ nhớ copy
-        if self.mode == "input":
-            safe = re.sub(r"([\\\"'`$&|;<>()* ])", r"\\\1", s.replace("%", "\\%")).replace(" ", "%s")
-            self._shell(f"input text {safe}"); return
+        if self.mode == "input":                            # 05/12: chế độ dự phòng (adb input) — xem input_text_cmd
+            c = input_text_cmd(s)
+            if c: self._shell(c)
+            return
         b = s.encode("utf-8")
         while b:
             cut = min(len(b), 300)
             part, b = b[:cut], b[cut:]
             self._send(struct.pack(">BI", 1, len(part)) + part)
+
+    def get_clip(self):
+        """05/12: khách bấm "Copy từ máy" (web / iPhone) → máy bấm phím COPY (chép chữ đang bôi đen).
+           scrcpy đang bật clipboard_autosync → chữ mới tự gửi về khách qua S_CLIP. Chế độ dự phòng adb: không đọc được bộ nhớ copy."""
+        if self.mode == "input": return
+        self._send(bytes([8, 1]))                    # TYPE_GET_CLIPBOARD, copy_key = COPY
 
     def clip_set(self, s, paste):
         if self.mode == "input": self.text(s); return
@@ -3521,6 +3549,7 @@ class Session:
                     if cmd in KEYCODE: c.press(KEYCODE[cmd])
                     elif cmd == "rotate": c.rotate(jc.get("to"))
                     elif cmd == "notif": c.notif()
+                    elif cmd == "getclip" and hasattr(c, "get_clip"): c.get_clip()
                 elif t == C_CLIP and len(p) >= 1:
                     c.clip_set(p[1:].decode("utf-8", "replace"), bool(p[0]))
                 elif t == C_KEYFRAME:                       # khung khoá tự có mỗi ~1 giây; quá lâu chưa có thì mới bật lại bộ nén
