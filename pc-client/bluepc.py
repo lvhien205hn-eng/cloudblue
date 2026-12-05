@@ -9,7 +9,7 @@
 #  Mỗi cửa sổ máy là 1 tiến trình riêng (mở nhiều máy cùng lúc không giật nhau).
 #  Không chứa khoá bí mật nào: chỉ khoá công khai Supabase (giống web/app Android) + phiên đăng nhập của chính khách.
 # =====================================================================================================
-import datetime, hashlib, json, os, queue, re, secrets, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, webbrowser
+import collections, datetime, hashlib, json, os, queue, re, secrets, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, webbrowser
 
 APP_VER = "1.0.0"                                 # GitHub Actions ghi số bản thật (1.<số lần build>) trước khi đóng gói
 SB = "https://nprftgodswlpzomcttal.supabase.co"
@@ -577,7 +577,9 @@ QUALITIES = [("auto", "Tự động"), ("hd", "Siêu nét"), ("bal", "Cân bằn
 # 21.11k · máy PC (VPS GPU): thêm Siêu nét (2K, 16 Mbps — agent 21.11g) + khách tự chọn khung hình/giây (0 = theo mức nét)
 PC_QUALITIES = [("auto", "Tự động"), ("uhd", "Siêu nét"), ("hd", "Nét"), ("bal", "Cân bằng"), ("eco", "Tiết kiệm")]
 PC_FPS = [0, 30, 60, 120]
-TOOLS = [("back", "Quay lại"), ("home", "Màn chính"), ("recents", "Đa nhiệm"), ("volup", "Âm +"), ("voldown", "Âm −"),
+# 05/12c · máy chính bị tắt tiếng tuyệt đối → 2 nút "Âm + / Âm −" (phím âm lượng của MÁY) không còn tác dụng → gộp thành 1 nút 🔊 Âm thanh
+#   (tiếng phát ở máy khách: bấm = thanh âm lượng · chuột phải = tắt / bật tiếng) — 16 nút, màn 720 px nút vẫn đủ cao để có chữ
+TOOLS = [("back", "Quay lại"), ("home", "Màn chính"), ("recents", "Đa nhiệm"), ("audio", "Âm thanh"),
          ("rotate", "Xoay"), ("winmini", "Thu nhỏ tab"), ("wintile", "Sắp xếp tab"), ("shot", "Chụp màn"), ("paste", "Dán chữ"),
          ("macro", "Auto click"), ("tools", "Công cụ"), ("quality", "Chất lượng"), ("swr", "Dải máy"), ("full", "Toàn màn"), ("hide", "Ẩn thanh"), ("info", "Thông số")]
 REAL_TOOLS = [t for t in TOOLS if t[0] not in ("rotate", "winmini", "wintile", "swr")]     # 28/11 · 📱 máy thật: tự xoay theo app, không tab cửa sổ nhỏ, không dải chuyển máy
@@ -1007,6 +1009,147 @@ def sync_selftest():
         except Exception: pass
 
 
+
+class AudioPlayer:
+    """05/12c · H: Giải mã Opus bằng PyAV (`av.CodecContext.create('opus', 'r')`) → phát qua pygame-ce (`pygame.mixer` 48 kHz stereo).
+       Hàng đợi giới hạn ≤ 15 gói (~300 ms) — đầy tự bỏ gói cũ cho đuổi kịp; mọi lỗi chỉ tắt tiếng phiên này, không đụng hình."""
+
+    def __init__(self, volume=80, muted=False, max_q=15):
+        self.vol = max(0, min(100, int(volume)))
+        self.muted = bool(muted)
+        self.max_q = max(4, int(max_q))
+        self.q = collections.deque(maxlen=self.max_q)
+        self.lock = threading.Lock()
+        self.ev = threading.Event()
+        self.rate = 48000; self.ch = 2; self.off_reason = ""
+        self.dec = None; self.resamp = None; self.chan = None
+        self.mix = (48000, 2)                  # tần số + số kênh THẬT của pygame.mixer (app có thể đã mở ở 44,1 kHz) → giải mã ra đúng định dạng đó
+        self.closed = False; self.dead = False; self.worker = None
+
+    def set_volume(self, vol):
+        self.vol = max(0, min(100, int(vol)))
+        ch = self.chan
+        if ch is not None:
+            try: ch.set_volume(0.0 if self.muted else self.vol / 100.0)
+            except Exception: pass
+
+    def set_muted(self, muted):
+        self.muted = bool(muted)
+        if self.muted:
+            with self.lock: self.q.clear()
+            ch = self.chan
+            if ch is not None:
+                try: ch.stop()
+                except Exception: pass
+        else:
+            self.set_volume(self.vol)
+
+    def _init_dec(self):
+        import av
+        ctx = av.CodecContext.create("opus", "r")
+        ctx.sample_rate = self.rate
+        try: ctx.layout = "stereo" if self.ch >= 2 else "mono"
+        except Exception: pass
+        self.dec = ctx
+        fr, chs = self.mix
+        self.resamp = av.AudioResampler(format="s16", layout="stereo" if chs >= 2 else "mono", rate=int(fr))
+
+    def configure(self, info):
+        if not isinstance(info, dict): return
+        if info.get("off"):
+            self.off_reason = str(info.get("off"))
+            self.dead = True
+            with self.lock: self.q.clear()
+            return
+        self.off_reason = ""; self.dead = False
+        self.rate = int(info.get("rate") or 48000)
+        self.ch = max(1, min(2, int(info.get("ch") or 2)))
+        with self.lock:
+            self.dec = None; self.resamp = None; self.q.clear()
+        if self.worker is None and not self.closed:
+            self.worker = threading.Thread(target=self._loop, daemon=True)
+            self.worker.start()
+
+    def decode_packet(self, data):
+        """Giải mã 1 gói Opus → bytes PCM 16-bit 48 kHz stereo (dùng chung cho chạy thật + test)."""
+        import av
+        if self.dec is None: self._init_dec()
+        out = bytearray()
+        for fr in self.dec.decode(av.Packet(data)):
+            rfs = self.resamp.resample(fr) if self.resamp is not None else [fr]
+            if not isinstance(rfs, list): rfs = [rfs]
+            for rf in rfs:
+                arr = rf.to_ndarray()
+                out += arr.tobytes()
+        return bytes(out)
+
+    def feed(self, pts_us, data):
+        if self.closed or self.dead or self.muted or not data: return
+        with self.lock:
+            self.q.append((int(pts_us), data, time.monotonic()))
+        self.ev.set()
+
+    def _ensure_mixer(self):
+        if self.chan is not None: return True
+        try:
+            import pygame
+            if not pygame.mixer.get_init():
+                pygame.mixer.init(frequency=48000, size=-16, channels=2, buffer=1024)
+            fr, sz, chs = pygame.mixer.get_init()
+            if abs(int(sz)) != 16 or int(chs) not in (1, 2):
+                log("audio mixer: định dạng lạ", (fr, sz, chs)); return False
+            if (int(fr), int(chs)) != self.mix:
+                self.mix = (int(fr), int(chs)); self.dec = None; self.resamp = None    # giải mã lại theo đúng tần số / số kênh của bộ trộn
+            ch = pygame.mixer.Channel(0)
+            ch.set_volume(0.0 if self.muted else self.vol / 100.0)
+            self.chan = ch
+            return True
+        except Exception as e:
+            log("audio mixer:", e)
+            return False
+
+    def _loop(self):
+        buf = bytearray()
+        while not self.closed and not self.dead:
+            if not self.q:
+                self.ev.wait(0.1); self.ev.clear(); continue
+            now = time.monotonic()
+            item = None
+            with self.lock:
+                while len(self.q) > 1 and now - self.q[0][2] > 0.30:
+                    self.q.popleft()           # trễ > 300 ms → bỏ gói cũ cho đuổi kịp
+                if self.q: item = self.q.popleft()
+            if item is None or self.muted: continue
+            if now - item[2] > 0.30: continue
+            try:
+                if not self._ensure_mixer(): continue       # biết định dạng bộ trộn TRƯỚC khi giải mã
+                pcm = self.decode_packet(item[1])
+                if not pcm: continue
+                buf += pcm
+                chunk_bytes = self.mix[0] * self.mix[1] * 2 // 25     # ~40 ms (2 gói Opus 20 ms) → phát liền mạch qua pygame.mixer
+                if len(buf) < chunk_bytes: continue
+                import pygame
+                snd = pygame.mixer.Sound(buffer=bytes(buf))
+                buf.clear()
+                self.chan.set_volume(0.0 if self.muted else self.vol / 100.0)
+                if not self.chan.get_busy(): self.chan.play(snd)
+                elif self.chan.get_queue() is None: self.chan.queue(snd)
+                else:
+                    time.sleep(0.02)
+                    if self.chan.get_queue() is None: self.chan.queue(snd)
+            except Exception as e:
+                log("audio decode:", e)
+                self.dead = True; break
+
+    def close(self):
+        self.closed = True; self.ev.set()
+        with self.lock: self.q.clear()
+        ch = self.chan; self.chan = None
+        if ch is not None:
+            try: ch.stop()
+            except Exception: pass
+
+
 class Viewer:
     def __init__(self, pid, dock=None, pc=False):
         self.pid = pid; self.auth = Auth()
@@ -1045,6 +1188,12 @@ class Viewer:
         self.swr_confirm = None; self.swr_snap_anim = None
         self.swr_last_go = 0.0; self.swr_wheel_t = 0.0; self.swr_list_t = 0.0; self.swr_loading = False
         self.swr_alt_pg = set()
+        # 05/12c · H: âm thanh Opus từ máy (âm lượng 0–100% + tắt tiếng, lưu trong prefs)
+        self.audio_on = prefs().get("audio_on", True) is not False
+        self.audio_vol = max(0, min(100, int(num(prefs().get("audio_vol", 80)))))
+        self.audio_off = ""; self.audio_pop = False; self._aud_drag = False
+        self._aud_pop_rect = self._aud_sl_rect = self._aud_mut_rect = None
+        self.aud = None if self.pc else AudioPlayer(volume=self.audio_vol, muted=not self.audio_on)
         try:
             import pcmacro; self.macro = pcmacro.MacroController(self, DATA)
         except Exception: self.macro = None
@@ -1076,7 +1225,7 @@ class Viewer:
         self.gen += 1; g = self.gen
         cli = brstream.StreamClient(ep, lambda force=False: self.auth.token(force), self.pid,
                                     lambda k, d, g=g: self.on_event(k, d) if g == self.gen else None, q=self.q, client="pc", fpsx=(self.fpsx or None) if self.pc else None,
-                                    prefer=tuple(pref) if pref else None, kind="pc" if self.pc else "phone")
+                                    prefer=tuple(pref) if pref else None, kind="pc" if self.pc else "phone", audio=not self.pc)
         self.node = ep.get("node")
         old, self.cli = self.cli, cli                    # luôn chỉ 1 luồng hình: luồng cũ (nếu có) đóng hẳn, không chạy ngầm đá phiên mới
         if old is not None and old is not cli: threading.Thread(target=old.close, daemon=True).start()
@@ -1108,6 +1257,18 @@ class Viewer:
                     if not self.pc: self._save_wor(w, h)
                 except (TypeError, ValueError): pass
         elif k == "clip": clip_put(d)
+        elif k == "audio_info":
+            if isinstance(d, dict) and d.get("off"):
+                self.audio_off = str(d.get("off"))
+                if self.aud is not None: self.aud.configure(d)
+            else:
+                self.audio_off = ""
+                if self.aud is not None: self.aud.configure(d)
+                if not self.audio_on and self.cli is not None: self.cli.audio_ctl(False)
+            self._post()
+        elif k == "audio":
+            if self.audio_on and self.aud is not None and isinstance(d, tuple) and len(d) == 2:
+                self.aud.feed(d[0], d[1])
         elif k == "stats":
             w = bool(d.get("weak")) if isinstance(d, dict) else False        # 16/11: máy chủ đang phải giảm nét vì mạng của khách yếu
             if w and not self.weak: self._say("📶 Mạng yếu — đã giảm nét cho hình mượt.", 6)
@@ -1184,6 +1345,8 @@ class Viewer:
     # ---------- vòng chính ----------
     def run(self):
         import pygame
+        try: pygame.mixer.pre_init(48000, -16, 2, 1024)                    # 05/12c · H: bộ trộn tiếng 48 kHz stereo (Opus) — đặt TRƯỚC pygame.init()
+        except Exception: pass
         pygame.init()
         self.EV_FRAME = pygame.event.custom_type(); self.EV_UI = pygame.event.custom_type()
         try: pygame.scrap.init()
@@ -1237,6 +1400,9 @@ class Viewer:
         if self.docked and self.dock is not None: self.dock.send("bye")
         if self.sy is not None:
             try: self.sy.close()
+            except Exception: pass
+        if self.aud is not None:
+            try: self.aud.close()
             except Exception: pass
         self._park_close_all()                             # 04/12d: thoát cửa sổ → gửi BYE đóng hết phiên đậu nền
         if self.cli: self.cli.close()
@@ -1474,7 +1640,8 @@ class Viewer:
         key = (W, H, self.hover, self.q, tuple(self.state[:2]), self.show_info, surf_v is not None,
                int(self.fps_show) if self.show_info else 0, self.stats.get("kbps") if self.show_info else 0, self.ping if self.show_info else 0, self.path,
                self.bar_on, (self.notice or ("",))[0], self.slow, self.err_x.get("fix"), self.err_x.get("boot"), self.weak if self.show_info else 0,
-               (round(self._info_pos[0], 3), round(self._info_pos[1], 3)) if self.show_info else None, self.macro.ui_key() if self.macro else None, swr_key)
+               (round(self._info_pos[0], 3), round(self._info_pos[1], 3)) if self.show_info else None, self.macro.ui_key() if self.macro else None, swr_key,
+               self.audio_on, self.audio_vol, self.audio_pop, self.audio_off)
         if key != self._ui_key:                          # lớp nút / chữ chỉ vẽ lại khi có thay đổi (đỡ tốn CPU mỗi khung)
             ui = pygame.Surface((W, H), pygame.SRCALPHA); ui.fill((0, 0, 0, 0))
             self._draw_bar(pygame, ui, W, H)
@@ -1529,6 +1696,15 @@ class Viewer:
                 pygame.draw.polygon(s, c, [(cx - r, cy - 4), (cx - r // 2, cy - 4), (cx + 1, cy - r), (cx + 1, cy + r), (cx - r // 2, cy + 4), (cx - r, cy + 4)], 2)
                 pygame.draw.line(s, c, (cx + 5, cy), (cx + r + 3, cy), 2)
                 if name == "volup": pygame.draw.line(s, c, (cx + 5 + (r - 2) // 2, cy - (r - 2) // 2), (cx + 5 + (r - 2) // 2, cy + (r - 2) // 2), 2)
+            elif name == "audio":                                  # 05/12c · H: loa âm thanh máy khách (bật/tắt + thanh âm lượng)
+                ac = C_HOT if (self.audio_on and not self.audio_off) else C_DIM
+                pygame.draw.polygon(s, ac, [(cx - r, cy - 4), (cx - r // 2, cy - 4), (cx + 1, cy - r), (cx + 1, cy + r), (cx - r // 2, cy + 4), (cx - r, cy + 4)], 2)
+                if self.audio_on and not self.audio_off:
+                    pygame.draw.arc(s, ac, (cx + 1, cy - 6, 7, 12), -1.0, 1.0, 2)
+                    pygame.draw.arc(s, ac, (cx + 3, cy - 9, 9, 18), -1.0, 1.0, 2)
+                else:
+                    pygame.draw.line(s, (255, 90, 90), (cx + 4, cy - 5), (cx + r + 2, cy + 5), 2)
+                    pygame.draw.line(s, (255, 90, 90), (cx + r + 2, cy - 5), (cx + 4, cy + 5), 2)
             elif name == "rotate":
                 pygame.draw.arc(s, c, (cx - r, cy - r, 2 * r, 2 * r), 0.6, 5.6, 2); pygame.draw.polygon(s, c, [(cx + r - 1, cy - 7), (cx + r + 4, cy - 1), (cx + r - 6, cy - 1)])
             elif name == "paste":
@@ -1639,6 +1815,7 @@ class Viewer:
             self._info_rect = (ix, iy, iw, ih)
             pygame.draw.rect(s, (0, 0, 0, 150), self._info_rect, border_radius=8); s.blit(t, (ix + 7, iy + 4))
         if self.macro: self.macro.draw_bar(pygame, s, W - self._bw(), self.font_s)
+        self._draw_audio_pop(pygame, s, W, H)
 
     def _draw_swr(self, pygame, s, W, H):
         """Vẽ dải vuốt chuyển máy ở mép TRÁI, thẻ xem trước khi kéo, bảng chọn nhanh và hộp xác nhận macro cục bộ."""
@@ -1819,6 +1996,7 @@ class Viewer:
             else: spawn_tools(self.pid)
         elif name == "info": self.show_info = not self.show_info; prefs({"info": self.show_info})
         elif name == "macro" and self.macro: self.macro.open_dialog()
+        elif name == "audio": self.audio_pop = not self.audio_pop
 
     def _pc_release(self, c=None):
         """Nhả mọi phím + nút chuột còn đang giữ bên máy PC."""
@@ -1831,6 +2009,54 @@ class Viewer:
                 try: c.mouse(2, b, 0.5, 0.5)
                 except Exception: pass
         self.pc_keys.clear(); self.pc_down.clear()
+
+    def _audio_toggle(self):
+        """05/12c · H: bật / tắt tiếng máy phía khách (lưu prefs + gửi AUDIO_CTL)."""
+        if self.pc: return
+        if self.audio_off:
+            self._say(T(self.audio_off), 4); return
+        self.audio_on = not self.audio_on
+        prefs({"audio_on": self.audio_on})
+        if self.aud is not None: self.aud.set_muted(not self.audio_on)
+        if self.cli is not None: self.cli.audio_ctl(self.audio_on)
+        self._say("🔊 Đã bật âm thanh máy." if self.audio_on else "🔇 Đã tắt âm thanh máy.", 2.5)
+
+    def _audio_set_vol(self, pct, save=False):
+        v = max(0, min(100, int(pct)))
+        self.audio_vol = v
+        if self.aud is not None: self.aud.set_volume(v)
+        if save: prefs({"audio_vol": v})
+
+    def _draw_audio_pop(self, pygame, s, W, H):
+        """05/12c · H: khung chỉnh âm lượng 0–100% + nút tắt tiếng bên cạnh thanh công cụ."""
+        self._aud_pop_rect = self._aud_sl_rect = self._aud_mut_rect = None
+        if not self.audio_pop or self.pc: return
+        pw, ph = 216, (94 if not self.audio_off else 74)
+        px = max(8, W - self._bw() - pw - 10)
+        py = max(12, min(H - ph - 12, H // 2 - ph // 2))
+        self._aud_pop_rect = (px, py, pw, ph)
+        pygame.draw.rect(s, (10, 22, 48, 240), self._aud_pop_rect, border_radius=12)
+        pygame.draw.rect(s, C_ACC + (180,), self._aud_pop_rect, 1, border_radius=12)
+        hdr = self.font_s.render(T("Âm lượng") + (f" · {self.audio_vol}%" if not self.audio_off else ""), True, C_TXT)
+        s.blit(hdr, (px + 12, py + 10))
+        if self.audio_off:
+            lns = wrap_text(self.font_s, T(self.audio_off), pw - 24)[:2]
+            for i, ln in enumerate(lns):
+                s.blit(self.font_s.render(ln, True, C_DIM), (px + 12, py + 32 + i * 16))
+            return
+        mr = (px + pw - 78, py + 6, 66, 24)
+        self._aud_mut_rect = mr
+        pygame.draw.rect(s, (48, 125, 255, 190) if self.audio_on else (180, 60, 60, 190), mr, border_radius=8)
+        mt = self.font_s.render(T("Tắt tiếng" if self.audio_on else "Bật tiếng"), True, C_TXT)
+        s.blit(mt, mt.get_rect(center=(mr[0] + mr[2] // 2, mr[1] + mr[3] // 2)))
+        sx, sy, sw_, sh_ = px + 14, py + 52, pw - 28, 10
+        self._aud_sl_rect = (sx, sy - 8, sw_, sh_ + 16)
+        pygame.draw.rect(s, (50, 70, 110, 220), (sx, sy, sw_, sh_), border_radius=5)
+        fw = int(sw_ * self.audio_vol / 100.0)
+        if fw > 0:
+            pygame.draw.rect(s, C_HOT if self.audio_on else C_DIM, (sx, sy, fw, sh_), border_radius=5)
+        kx = sx + fw
+        pygame.draw.circle(s, C_TXT, (kx, sy + sh_ // 2), 7)
 
     def _say(self, text, secs=3.0, action=None):
         self.notice = (str(text), time.time() + secs, action); self._post()
@@ -2321,6 +2547,10 @@ class Viewer:
         if self.pc and t == getattr(pygame, "WINDOWFOCUSLOST", -3):          # rời cửa sổ giữa chừng → nhả hết phím / nút chuột đang giữ (không kẹt bên máy PC)
             self._pc_release(c); return False
         if t == pygame.MOUSEMOTION:
+            if self._aud_drag and self._aud_sl_rect:
+                sx, _, sw_, _ = self._aud_sl_rect
+                self._audio_set_vol(round((e.pos[0] - sx) * 100.0 / max(1, sw_)), save=False)
+                return True
             if self._info_drag and self._info_rect:
                 W, H = self._size(); aw = W - self._bw()
                 ox, oy = self._info_drag; _, _, iw, ih = self._info_rect
@@ -2350,7 +2580,23 @@ class Viewer:
                 ix, iy, iw, ih = self._info_rect
                 if ix <= e.pos[0] <= ix + iw and iy <= e.pos[1] <= iy + ih:
                     self._info_drag = (e.pos[0] - ix, e.pos[1] - iy); return True
+            if self.audio_pop and self._aud_pop_rect:
+                px, py, pw, ph = self._aud_pop_rect
+                if px <= e.pos[0] <= px + pw and py <= e.pos[1] <= py + ph:
+                    if e.button == 1 and self._aud_mut_rect:
+                        mx, my, mw, mh = self._aud_mut_rect
+                        if mx <= e.pos[0] <= mx + mw and my <= e.pos[1] <= my + mh:
+                            self._audio_toggle(); return True
+                    if e.button == 1 and self._aud_sl_rect:
+                        sx, sy, sw_, sh_ = self._aud_sl_rect
+                        if sx - 6 <= e.pos[0] <= sx + sw_ + 6 and sy <= e.pos[1] <= sy + sh_:
+                            self._aud_drag = True
+                            self._audio_set_vol(round((e.pos[0] - sx) * 100.0 / max(1, sw_)), save=True)
+                            return True
+                    return True
+                if self._tool_at(e.pos) != "audio": self.audio_pop = False
             tl = self._tool_at(e.pos)
+            if tl == "audio" and e.button == 3: self._audio_toggle(); return True
             if tl and e.button == 1: self._tool(tl, pygame); return True
             nr, n = self.notice_rect, self.notice
             if e.button == 1 and nr and n and n[2] and nr[0] <= e.pos[0] <= nr[0] + nr[2] and nr[1] <= e.pos[1] <= nr[1] + nr[3]:
@@ -2379,6 +2625,8 @@ class Viewer:
             if p and c: self.pc_down.add(PC_BTN[e.button]); c.mouse(1, PC_BTN[e.button], *p)
             return False
         if t == pygame.MOUSEBUTTONUP and e.button == 1:
+            if self._aud_drag:
+                self._aud_drag = False; self._audio_set_vol(self.audio_vol, save=True); return True
             if self._info_drag:
                 self._info_drag = None; prefs({"info_pos": [round(self._info_pos[0], 4), round(self._info_pos[1], 4)]}); return True
             if self.macro and self.macro.drag_bar_up():
@@ -2396,6 +2644,9 @@ class Viewer:
                 pt = self._clamp(e.pos)
                 if not (self.macro and self.macro.on_touch(1, 0, *pt)): c.touch(1, 0, *pt)
             self.mouse_down = False; return False
+        if t == pygame.MOUSEWHEEL and not self.pc and getattr(e, "y", 0) and (self.audio_pop or self._tool_at(pygame.mouse.get_pos()) == "audio"):
+            self._audio_set_vol(self.audio_vol + (5 if e.y > 0 else -5), save=True); self._post()     # 05/12c: lăn chuột trên nút 🔊 = to / nhỏ (máy khách)
+            return True
         if t == pygame.MOUSEWHEEL and c:
             p = self._norm(pygame.mouse.get_pos())
             if p: c.scroll(p[0], p[1], int(-e.x * 120), int(e.y * 120))

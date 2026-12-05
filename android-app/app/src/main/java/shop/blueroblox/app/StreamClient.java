@@ -58,8 +58,8 @@ import javax.net.ssl.X509TrustManager;
 public final class StreamClient {
     // ---- kiểu tin (xem STREAM-PROTOCOL.md mục 3) ----
     static final int C_HELLO = 0x01, C_TOUCH = 0x10, C_KEY = 0x11, C_TEXT = 0x12, C_SCROLL = 0x13, C_CMD = 0x14, C_PING = 0x15,
-            C_QUALITY = 0x16, C_KEYFRAME = 0x17, C_CLIP = 0x18, C_BYE = 0x19, C_ACK = 0x1A, C_MOUSE = 0x1B, C_MACRO = 0x1C;   // C_MOUSE: chuột thật (máy PC)
-    static final int S_WELCOME = 0x81, S_VIDEO = 0x82, S_SIZE = 0x83, S_CLIP = 0x84, S_PONG = 0x85, S_ERROR = 0x86, S_STATS = 0x87, S_MACRO = 0x88;
+            C_QUALITY = 0x16, C_KEYFRAME = 0x17, C_CLIP = 0x18, C_BYE = 0x19, C_ACK = 0x1A, C_MOUSE = 0x1B, C_MACRO = 0x1C, C_AUDIO_CTL = 0x1D;   // C_MACRO: máy PC · 05/12c · H: 0x1D AUDIO_CTL (khách bật / tắt tiếng)
+    static final int S_WELCOME = 0x81, S_VIDEO = 0x82, S_SIZE = 0x83, S_CLIP = 0x84, S_PONG = 0x85, S_ERROR = 0x86, S_STATS = 0x87, S_MACRO = 0x88, S_AUDIO_INFO = 0x89, S_AUDIO = 0x8A;
 
     public static final int TOUCH_DOWN = 0, TOUCH_UP = 1, TOUCH_MOVE = 2, TOUCH_CANCEL = 3;
     public static final int KEY_DOWN = 0, KEY_UP = 1;
@@ -96,6 +96,12 @@ public final class StreamClient {
         void onStopped(String code, String msg);
     }
 
+    /** 05/12c · H: Nơi nhận âm thanh (Opus). Gọi trên luồng mạng — phải trả về ngay. */
+    public interface AudioSink {
+        void onAudioInfo(JSONObject info);
+        void onAudioFrame(long ptsUs, byte[] buf, int off, int len);
+    }
+
     /** Nơi nhận hình (StreamView). Gọi trên luồng mạng — phải trả về ngay. */
     public interface VideoSink {
         /** WELCOME / SIZE: kích thước hình mới → bỏ trạng thái giải mã cũ, chờ khung khoá có SPS/PPS. */
@@ -117,6 +123,9 @@ public final class StreamClient {
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile String q;
     private volatile VideoSink sink;
+    private volatile AudioSink audioSink;
+    private volatile JSONObject lastAudioInfo;      // 05/12c · H: AUDIO_INFO gần nhất — gắn bộ phát mới (nhận lại phiên đậu) thì phát lại cho nó
+    private volatile boolean wantAudio = false;      // 05/12c · H: xin máy chủ truyền âm thanh (HELLO audio:1)
     private volatile boolean closed = false;
     private volatile boolean parked = false;         // 04/12d · phiên đang đậu trong StreamPool: tuyệt đối không tự nối lại
     private volatile JSONObject lastEp, lastWelcome; // 04/12d · nhớ thông tin phiên gần nhất để phát lại khi nhận lại phiên đậu
@@ -144,6 +153,15 @@ public final class StreamClient {
     }
 
     public void setVideoSink(VideoSink s) { sink = s; }
+    /** 05/12c · H: gắn bộ phát âm thanh và bật cờ HELLO "audio":1 (gọi trước start()). */
+    public void setAudioSink(AudioSink s) {
+        audioSink = s;
+        JSONObject j = lastAudioInfo;
+        if (s != null && j != null && !closed) s.onAudioInfo(j);
+    }
+    public StreamClient setAudio(boolean v) { wantAudio = v; return this; }
+    /** 05/12c · H: báo máy chủ bật (true) / tắt gửi tiếng (false) — máy chủ vẫn giữ bắt tiếng để loa máy im. */
+    public void audioCtl(boolean on) { if (!pc) send(C_AUDIO_CTL, new byte[]{(byte) (on ? 1 : 0)}); }
 
     /** 04/12d · Đổi nơi nhận sự kiện (khi đậu vào StreamPool hoặc nhận lại vào ControlActivity). */
     public void setListener(Listener listener) { ui = listener; }
@@ -747,6 +765,7 @@ public final class StreamClient {
             if (!preview && tileMaxh > 0) hello.put("maxh", tileMaxh);       // 18/11: ô "nhiều máy" — hình nhỏ hơn mức chất lượng
             if (!preview && tileFps > 0) hello.put("fps", tileFps);
             if (!preview && pc && fpsx > 0) hello.put("fpsx", fpsx);         // 21.11k: máy PC — FPS khách chọn (agent cũ bỏ qua)
+            if (!preview && !pc && wantAudio) hello.put("audio", 1);         // 05/12c · H: app hỗ trợ nhận tiếng Opus
             writeMsg(s, C_HELLO, hello.toString().getBytes(StandardCharsets.UTF_8));
             s.lastRx = SystemClock.uptimeMillis();
             Thread tx = new Thread(() -> writer(s), "BRS-tx");
@@ -779,6 +798,12 @@ public final class StreamClient {
                             bytes += m.length - 10;
                             VideoSink vs = sink;
                             if (vs != null && !closed) vs.onVideoFrame(m, 10, m.length - 10, key);
+                        }
+                    } else if (type == S_AUDIO) {
+                        if (m.length > 9 && !parked) {
+                            long pts = u64(m, 1);
+                            AudioSink as = audioSink;
+                            if (as != null && !closed) as.onAudioFrame(pts, m, 9, m.length - 9);
                         }
                     } else {
                         handle(s, type, m);
@@ -839,6 +864,13 @@ public final class StreamClient {
                 break;
             }
             case S_MACRO: { final JSONObject r = json(m); post(l -> l.onMacro(r)); break; }
+            case S_AUDIO_INFO: {
+                final JSONObject j = json(m);
+                lastAudioInfo = j;
+                AudioSink as = audioSink;
+                if (as != null && !closed) as.onAudioInfo(j);
+                break;
+            }
             case S_STATS: {
                 JSONObject j = json(m);
                 s.server = j;

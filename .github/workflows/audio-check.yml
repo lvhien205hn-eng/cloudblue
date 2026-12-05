@@ -1,0 +1,70 @@
+# 05/12c · H — Kiểm thử âm thanh THẬT trên máy ảo Android API 31 (Android 12) + API 35 (Android 15):
+#   · Chạy ScrcpyAudio thật, phát .wav → đếm gói Opus > 0.
+#   · Đo H1: STREAM_MUSIC = 0 vs 10 → so năng lượng RMS PCM (giải mã bằng PyAV).
+#   · Kiểm lệnh realphone.mute_cmds + parse_mute_status trên API 31 / 35.
+#   Chỉ chạy khi push nhánh `audiochk-*` hoặc chạy tay `workflow_dispatch`.
+name: Check audio stream & mute (Android 12 / 15)
+
+on:
+  push:
+    branches: ["audiochk-*"]
+    paths:
+      - "windows/bluestream.py"
+      - "windows/realphone.py"
+      - ".github/a9-check/test_audio.py"
+      - ".github/a9-check/CbTone.java"
+      - ".github/workflows/audio-check.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: audio-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [31, 35]     # 31 = Android 12 (MuMu 12 / S10) · 35 = Android 15 (MuMu 15)
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cài PyAV + numpy (giải mã Opus & đo RMS PCM)
+        run: |
+          python3 -m pip install --upgrade pip -q
+          python3 -m pip install av numpy -q
+      - name: Dựng CbTone.jar (phát tiếng 440 Hz qua STREAM_MUSIC bằng app_process)
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          PLAT=$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)
+          BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+          echo "platform=$PLAT build-tools=$BT"
+          mkdir -p /tmp/cbt/cls /tmp/cbt/dex
+          javac -source 8 -target 8 -Xlint:-options -cp "$PLAT/android.jar" -d /tmp/cbt/cls .github/a9-check/CbTone.java
+          "$BT/d8" --min-api 26 --output /tmp/cbt/dex /tmp/cbt/cls/CbTone.class
+          (cd /tmp/cbt/dex && zip -q /tmp/cbtone.jar classes.dex)
+          ls -l /tmp/cbtone.jar
+      - name: Bật KVM cho máy ảo Android
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android API ${{ matrix.api }} — thử ScrcpyAudio + đo H1 + mute_cmds
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          cores: 4
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: python3 .github/a9-check/test_audio.py ${{ matrix.api }}
+      - name: Giữ kết quả đo
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audio-${{ matrix.api }}
+          path: audio-*.json
+          if-no-files-found: ignore

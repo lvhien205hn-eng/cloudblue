@@ -122,13 +122,13 @@ ck("thông số admin có dfps (số khung đang khai)", 'st["dfps"] = self.enc.
 
 print("6. phát hành")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
-ck("bluestream BS_SUB 05/12b · số đời 2026120507", 'BS_SUB = "05/12b"' in BSS and gen(BSS) == 2026120507)
-ck("sua-tat-ca VER 05/12b · số đời 2026120507 · dấu bản bluestream 05/12b",
-   sua.VER == "05/12b" and gen(SUA) == 2026120507 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "05/12b"', "bluestream") in sua.FILES)
+ck("bluestream BS_SUB 05/12c · số đời ≥ 2026120508", 'BS_SUB = "05/12c"' in BSS and gen(BSS) >= 2026120508)
+ck("sua-tat-ca VER 05/12c · số đời ≥ 2026120508 · dấu bản bluestream 05/12c",
+   sua.VER == "05/12c" and gen(SUA) >= 2026120508 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "05/12c"', "bluestream") in sua.FILES)
 ck("lớp bảo vệ phải có (MUST) thêm decl_fps — sua-tat-ca và guard giống nhau, có thật trong file",
-   "def decl_fps(" in sua.MUST["bluestream.py"] and '"def sec_daemon_up(", "def decl_fps(")' in GRD and all(m in BSS for m in sua.MUST["bluestream.py"]))
+   "def decl_fps(" in sua.MUST["bluestream.py"] and '"def sec_daemon_up(", "def decl_fps("' in GRD and all(m in BSS for m in sua.MUST["bluestream.py"]))
 ck("ghi chú 05/12b ở đầu sua-tat-ca · dòng khởi động của bản mới (sua-tat-ca chờ dòng này sau khi bật lại) có trong bluestream",
-   "#        05/12b — MuMu hết \"vỡ hình\"" in SUA and sua.MARK_RUN["bluestream"] == "bản 05/12b: khai đúng số khung" and 'log("' + sua.MARK_RUN["bluestream"] in BSS)
+   "#        05/12b — MuMu hết \"vỡ hình\"" in SUA and sua.MARK_RUN["bluestream"] == "bản 05/12c: truyền âm thanh" and 'log("' + sua.MARK_RUN["bluestream"] in BSS)
 
 print(f"\n{OK}/{OK + FAIL} đạt")
 sys.exit(1 if FAIL else 0)

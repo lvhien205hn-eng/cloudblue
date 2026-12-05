@@ -641,6 +641,167 @@ def parse_guard_status(out: str) -> dict:
     return {"alive": "GUARD_OK" in s, "ver": m.group(1) if m else "", "pct": int(p.group(1)) if p else 0}
 
 
+
+# ---------------------------------------------------------------------------
+# 05/12c · H1 — MÁY THẬT IM TUYỆT ĐỐI (tắt hết loa + rung, không đụng cbguard 0,5s)
+# ---------------------------------------------------------------------------
+MUTE_ON = True             # cloudphoned đặt theo REAL_MUTE trong cloudphone.conf (mặc định 1)
+MUTE_STREAMS_BASE = (1, 2, 4, 5, 8)    # system(1), ring(2), alarm(4), notification(5), dtmf(8)
+MUTE_STREAM_MUSIC = 3                  # music/game(3) — H1(b): 0 khi không ai nghe, ScrcpyAudio nâng khi đang bắt REMOTE_SUBMIX
+MUTE_SYS_KEYS = (
+    "haptic_feedback_enabled",
+    "vibrate_when_ringing",
+    "vibrate_on",
+    "vibrate_in_silent",
+    "sound_effects_enabled",
+    "lockscreen_sounds_enabled",
+    "dtmf_tone",
+    "charging_sounds_enabled",
+    "notification_vibration_intensity",
+    "ring_vibration_intensity",
+    "haptic_feedback_intensity",
+    "media_vibration_intensity",
+    "alarm_vibration_intensity",
+)
+
+
+def _vol_cmd_expr(sdk: int, stream_var: str) -> str:
+    """05/12c · H1: chọn thứ tự lệnh chỉnh âm lượng theo bản Android (Android 8/10 ưu tiên `media`, Android 11+ ưu tiên `cmd media_session`)."""
+    if sdk and int(sdk) < 30:
+        return f"media volume --stream {stream_var} --set 0 2>/dev/null || cmd media_session volume --stream {stream_var} --set 0 2>/dev/null"
+    return f"cmd media_session volume --stream {stream_var} --set 0 2>/dev/null || media volume --stream {stream_var} --set 0 2>/dev/null"
+
+
+VIB_DONE_F = "/data/local/tmp/.cbvib"   # gói đã chặn rung (mỗi dòng 1 gói) — lượt định kỳ chỉ xử lý gói MỚI cài
+
+
+def mute_cmds(sdk: int = 0, mute_music: bool = True, full: bool = False) -> list:
+    """05/12c · H1: hàm thuần trả danh sách lệnh shell chạy bằng root (`su -c ...`) để máy thật IM TUYỆT ĐỐI:
+    1) Tắt mọi cài đặt rung & âm chạm / khoá màn / bàn phím số / sạc + chế độ im lặng.
+    2) Đặt âm lượng = 0 cho hệ thống (1), chuông (2), báo thức (4), thông báo (5), DTMF (8).
+    3) H1(b): đặt STREAM_MUSIC (3) = 0 khi KHÔNG có tiến trình scrcpy audio=true đang chạy (tránh làm câm khách đang nghe qua REMOTE_SUBMIX).
+    4) Chặn quyền rung (`cmd appops set <pkg> VIBRATE ignore`) cho MỌI gói trên máy. full=True (chuẩn bị / giao máy): làm lại hết;
+       full=False (định kỳ 4 phút): chỉ gói chưa có trong VIB_DONE_F (app mới cài) — không chạy ~300 lệnh mỗi lượt khi khách đang dùng máy.
+    """
+    try:
+        s = int(sdk or 0)
+    except (TypeError, ValueError):
+        s = 0
+    keys = " ".join(MUTE_SYS_KEYS)
+    c_settings = (
+        f"su -c 'for k in {keys}; do settings put system $k 0 2>/dev/null; done; "
+        "settings put global charging_sounds_enabled 0 2>/dev/null; "
+        "settings put global mode_ringer 0 2>/dev/null; true'"
+    )
+    st_list = " ".join(str(x) for x in MUTE_STREAMS_BASE)
+    vol_s = _vol_cmd_expr(s, "$s")
+    c_streams = f"su -c 'for s in {st_list}; do {vol_s}; done; true'"
+    cmds = [c_settings, c_streams]
+    if mute_music:
+        # Chỉ đưa STREAM_MUSIC về 0 khi không ai đang bắt tiếng REMOTE_SUBMIX (scrcpy audio=true đã tự cắt loa ngoài)
+        vol_m = _vol_cmd_expr(s, str(MUTE_STREAM_MUSIC))
+        c_music = (
+            'su -c \'pgrep -f "com.genymobile.scrcpy.Server.*audio=true" >/dev/null 2>&1 '
+            f"|| ({vol_m}); true'"
+        )
+        cmds.append(c_music)
+    c_vib = (
+        "su -c '" + ("rm -f " + VIB_DONE_F + "; " if full else "") + "f=" + VIB_DONE_F + "; touch $f; "
+        'for p in $(pm list packages 2>/dev/null | cut -d: -f2); do '
+        '[ -n "$p" ] || continue; grep -qx "$p" $f 2>/dev/null && continue; '
+        '{ cmd appops set "$p" VIBRATE ignore || appops set "$p" VIBRATE ignore; } >/dev/null 2>&1; echo "$p" >> $f; done; true\''
+    )
+    cmds.append(c_vib)
+    return cmds
+
+
+def mute_status_cmd(sdk: int = 0) -> str:
+    """05/12c · H1: lệnh đọc trạng thái tắt loa / tắt rung của máy thật (đưa kết quả vào `parse_mute_status`)."""
+    try:
+        s = int(sdk or 0)
+    except (TypeError, ValueError):
+        s = 0
+    get_v = (
+        "media volume --stream $s --get 2>/dev/null || cmd media_session volume --stream $s --get 2>/dev/null"
+        if (s and s < 30)
+        else "cmd media_session volume --stream $s --get 2>/dev/null || media volume --stream $s --get 2>/dev/null"
+    )
+    return (
+        'for k in haptic_feedback_enabled vibrate_when_ringing vibrate_on sound_effects_enabled lockscreen_sounds_enabled dtmf_tone; '
+        'do echo "$k=$(settings get system $k 2>/dev/null)"; done; '
+        f'for s in 1 2 3 4 5 8; do v=$({get_v} | grep -oE "volume is [0-9]+" | head -n 1 | awk \'{{print $3}}\'); '
+        'echo "stream_$s=$v"; done; '
+        'ig=0; al=0; for p in $(pm list packages -3 2>/dev/null | cut -d: -f2 | head -n 40); do '
+        'o=$(appops get "$p" VIBRATE 2>/dev/null); '
+        'case "$o" in *ignore*) ig=$((ig+1));; *allow*) al=$((al+1));; esac; done; '
+        'echo "vib_ignored=$ig"; echo "vib_allowed=$al"'
+    )
+
+
+def parse_mute_status(out: str) -> dict:
+    """05/12c · H1: hàm thuần phân tích kết quả kiểm im lặng máy thật → dict {'ok', 'settings', 'streams', 'vib_ignored', 'vib_allowed', 'issues'}."""
+    settings = {}
+    streams = {}
+    vib_ignored = 0
+    vib_allowed = 0
+    found_any = False
+
+    def _to_int(v):
+        v = (v or "").strip()
+        if re.fullmatch(r"-?\d+", v):
+            return int(v)
+        return None
+
+    for raw in (out or "").splitlines():
+        ln = raw.strip()
+        if not ln:
+            continue
+        m_st = re.match(r"^stream_(\d+)\s*=\s*(\d+)$", ln)
+        if m_st:
+            streams[int(m_st.group(1))] = int(m_st.group(2))
+            found_any = True
+            continue
+        m_vol = re.search(r"\[stream\s*(\d+)\].*?volume\s+is\s+(\d+)", ln, re.IGNORECASE)
+        if m_vol:
+            streams[int(m_vol.group(1))] = int(m_vol.group(2))
+            found_any = True
+            continue
+        m_kv = re.match(r"^([a-z0-9_]+)\s*=\s*(.*)$", ln)
+        if m_kv:
+            k, v = m_kv.group(1), m_kv.group(2).strip()
+            iv = _to_int(v)
+            if k == "vib_ignored" and iv is not None:
+                vib_ignored = iv; found_any = True
+            elif k == "vib_allowed" and iv is not None:
+                vib_allowed = iv; found_any = True
+            elif k in MUTE_SYS_KEYS:
+                settings[k] = iv; found_any = True
+            continue
+        if re.search(r"\bVIBRATE\s*:\s*ignore\b", ln, re.IGNORECASE):
+            vib_ignored += 1; found_any = True
+        elif re.search(r"\bVIBRATE\s*:\s*allow\b", ln, re.IGNORECASE):
+            vib_allowed += 1; found_any = True
+
+    issues = []
+    for k in ("haptic_feedback_enabled", "vibrate_when_ringing", "vibrate_on", "sound_effects_enabled", "lockscreen_sounds_enabled", "dtmf_tone"):
+        if settings.get(k) not in (None, 0):
+            issues.append(f"{k}={settings[k]} (phải = 0)")
+    for s_id in MUTE_STREAMS_BASE:
+        if streams.get(s_id) not in (None, 0):
+            issues.append(f"stream {s_id} âm lượng={streams[s_id]} (phải = 0)")
+    if vib_allowed > 0:
+        issues.append(f"còn {vib_allowed} app được phép rung (VIBRATE=allow)")
+
+    return {
+        "ok": bool(found_any) and len(issues) == 0,
+        "settings": settings,
+        "streams": streams,
+        "vib_ignored": vib_ignored,
+        "vib_allowed": vib_allowed,
+        "issues": issues,
+    }
+
+
 def verify_report(state: dict) -> dict:
     """Đánh giá trạng thái máy sau khi xoá sạch -> `{"ok": bool, "issues": [chuỗi tiếng Việt]}`."""
     st = state or {}
@@ -923,6 +1084,28 @@ class Dev:
         self._sh("su -c 'pm set-user-restriction no_factory_reset 0'", timeout=20)
         return "GR_OK" in out
 
+    def mute(self, sdk: int = 0, mute_music: bool = True, full: bool = False) -> bool:
+        """05/12c · H1: tắt toàn bộ loa + rung của máy thật (Android 8 / 10 / 12 / 15). Bỏ qua nếu MUTE_ON=False."""
+        if not MUTE_ON:
+            return False
+        s = int(sdk or 0)
+        if s <= 0:
+            _, out_sdk = self._sh("getprop ro.build.version.sdk", timeout=10)
+            s = int(out_sdk.strip()) if (out_sdk or "").strip().isdigit() else 0
+        rooted = self.has_root()
+        for cmd in mute_cmds(s, mute_music=mute_music, full=full):
+            if rooted:
+                self._sh(cmd, timeout=45)
+            else:
+                inner = cmd[7:-1] if cmd.startswith("su -c '") and cmd.endswith("'") else cmd
+                self._sh(inner, timeout=45)
+        return True
+
+    def mute_status(self, sdk: int = 0) -> dict:
+        """05/12c · H1: đọc + đánh giá trạng thái im lặng của máy thật."""
+        _, out = self._sh(mute_status_cmd(sdk), timeout=30)
+        return parse_mute_status(out)
+
     def prep(self, launcher_apk=None) -> dict:
         """Chuẩn bị máy cho thuê (chạy lại nhiều lần vô hại)."""
         lock = self._get_lock()
@@ -991,6 +1174,9 @@ class Dev:
             magisk_locked, _ = self._magisk_lockdown(clear_policies=True)
             guard = self.install_guard()          # 05/12 15:01: chặn tắt nguồn · CPU/GPU ≤ 85% · giữ Gỡ lỗi USB · chặn khôi phục gốc
 
+        # 3c. 05/12c · H1: tắt hết loa + rung của máy thật (chỉ phát tiếng qua máy khách)
+        muted = self.mute(full=True) if MUTE_ON else False
+
         # 4. Chụp baseline và trả kết quả
         snap = self.snapshot()
         return {
@@ -998,6 +1184,7 @@ class Dev:
             "hidden_icons": hidden_icons,
             "magisk_locked": magisk_locked,
             "guard": guard,
+            "muted": muted,
             "home": snap["home"],
             "baseline": snap,
         }

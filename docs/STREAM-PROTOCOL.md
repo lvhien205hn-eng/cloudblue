@@ -74,7 +74,7 @@ Remember which path worked last time per node and try it first next time (but ke
 
 | type | name | payload |
 |---|---|---|
-| `0x01` | HELLO | JSON, must be the **first** message (within 10 s): `{"v":2,"token":"<supabase access token>","phone":"<uuid>","client":"pc"\|"android","ver":"1.0.0","q":"auto"\|"eco"\|"bal"\|"hd","fps":60,"maxh":1280}` — `fps`, `maxh` optional |
+| `0x01` | HELLO | JSON, must be the **first** message (within 10 s): `{"v":2,"token":"<supabase access token>","phone":"<uuid>","client":"pc"\|"android"\|"web","ver":"1.0.0","q":"auto"\|"eco"\|"bal"\|"hd","fps":60,"maxh":1280,"audio":1}` — `fps`, `maxh`, `audio` optional (`"audio":1` = client can play Opus audio; omitted by old clients → server sends no audio) |
 | `0x10` | TOUCH | `action u8` (0 down · 1 up · 2 move · 3 cancel) · `pointer u8` (0–9) · `x u16` · `y u16` |
 | `0x11` | KEY | `action u8` (0 down · 1 up) · `keycode u32` (Android KeyEvent code) · `meta u32` (Android meta state) |
 | `0x12` | TEXT | UTF-8 text to type (server splits long text) |
@@ -86,6 +86,7 @@ Remember which path worked last time per node and try it first next time (but ke
 | `0x18` | CLIP_SET | `paste u8` (1 = paste right away) · UTF-8 text → sets the phone clipboard |
 | `0x19` | BYE | empty — client is closing on purpose |
 | `0x1A` | ACK | `pts_us u64` = the `pts_us` of the newest VIDEO message received so far. Send it every ~100 ms while video flows (and right after each keyframe). The server uses it to measure how far behind the client is and drops frames instead of building up delay. |
+| `0x1D` | AUDIO_CTL | (phone sessions, 05/12c) `on u8` — `1` = send Opus audio packets, `0` = client muted (server stops SENDING `AUDIO` packets but keeps capturing audio on Android so the phone speaker stays silent). (`0x1C` stays `C_MACRO` of PC relay sessions.) |
 
 * `x`,`y` are normalized over the **decoded video frame**: 0 = left/top, 65535 = right/bottom.
   The client letterboxes the video and must drop touches outside the picture.
@@ -103,7 +104,9 @@ Remember which path worked last time per node and try it first next time (but ke
 | `0x84` | CLIPBOARD | UTF-8 text the phone copied → put it on the PC/phone clipboard |
 | `0x85` | PONG | `client_ms u64` (echo of PING) |
 | `0x86` | ERROR | JSON `{"code":"AUTH"\|"NOT_YOURS"\|"OFFLINE"\|"LOCKED"\|"MAINT"\|"KICKED"\|"BUSY"\|"BAD"\|"INTERNAL","msg":"Vietnamese text for the user"}` — then the server closes |
-| `0x87` | STATS | JSON `{"fps":59.8,"kbps":2100,"drop":0,"enc":"nvenc","q":"bal"}` every 2 s |
+| `0x87` | STATS | JSON `{"fps":59.8,"kbps":2100,"drop":0,"enc":"nvenc","q":"bal"}` every 2 s (admin sessions add `"au"` = audio packets/s when audio is active) |
+| `0x89` | AUDIO_INFO | (05/12c) JSON `{"codec":"opus","rate":48000,"ch":2,"head":"<base64 OpusHead>"}` when audio starts, or `{"off":"<Vietnamese reason>"}` when audio is unavailable (e.g. Android < 11, server disabled `STREAM_AUDIO=0`, or capture failed). |
+| `0x8A` | AUDIO | (05/12c) `pts_us u64` · 1 raw Opus packet. Only sent when HELLO had `"audio":1` and client has not muted via `AUDIO_CTL 0`. |
 
 ### Rules
 
@@ -116,6 +119,7 @@ Remember which path worked last time per node and try it first next time (but ke
   The client treats 6 s without any server message as a dead link and reconnects (backoff 0.5 s, 1 s, 2 s, 4 s, max 5 s).
   On `AUTH`, refresh the Supabase token once and reconnect; if it fails again, go back to login.
 * After a reconnect the client must clear its decoder state and wait for the next keyframe.
+* **Audio (05/12c)**: only enabled for non-preview phone sessions when HELLO includes `"audio":1`, the phone runs Android ≥ 11, and `STREAM_AUDIO != 0`. Audio uses a small separate queue (≤ 25 packets ≈ 0.5 s, dropping oldest when full) and is dropped before video on network congestion so audio never delays or breaks video. Decode errors on the client must disable audio for that session without affecting video.
 
 ### Android key codes used
 
