@@ -3331,6 +3331,7 @@ EXACT.update({
 "Gia hạn thêm": "Extend by",
 "Đang gia hạn…": "Renewing…",
 "Chưa có mẫu máy thật nào mở bán — quay lại sau nhé.": "No real phone models for sale yet — check back soon.",
+"Tạm ngừng cho thuê máy thật — quay lại sau nhé.": "Real phone rental is paused — check back soon.",
 "📱 Máy thật: không nâng cấp / đổi Android / đổi FPS được": "📱 Real phone: no upgrade / Android switch / FPS change",
 "Trả máy sớm (huỷ — app, file của bạn sẽ bị xoá)": "Return early (cancel — your apps and files will be erased)",
 "Mẫu máy này tạm ngừng gia hạn — nhắn shop.": "Renewals for this model are paused — contact the shop.",

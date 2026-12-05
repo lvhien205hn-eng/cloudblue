@@ -23,6 +23,7 @@ final class RealPhone {
     private RealPhone() { }
 
     static volatile JSONObject cat = null;
+    static volatile JSONObject qtyMap = null;      // 05/12: số lượng HIỆN cho khách (admin tự nhập trên web, settings.real_qty = {mã mẫu: số})
     static volatile long at = 0;
     static final int[] DAYS = {1, 3, 7, 15, 30}, QTY = {1, 2, 3, 5, 10};
 
@@ -40,6 +41,11 @@ final class RealPhone {
         try {
             Object r = Api.rpc("realphone_catalog", new JSONObject());
             cat = r instanceof JSONObject ? (JSONObject) r : null;
+            try {                                    // 05/12: số lượng hiện do admin nhập (web + app PC đọc cùng chỗ) — lỗi đọc thì hiện số máy thật
+                Object q = Api.get("settings?id=eq.1&select=q:data->real_qty");
+                JSONObject row = q instanceof JSONArray ? ((JSONArray) q).optJSONObject(0) : null;
+                qtyMap = row == null ? null : row.optJSONObject("q");
+            } catch (Exception ignored) { }
         } catch (Exception e) {
             String m = String.valueOf(e.getMessage());
             if (m.contains("realphone_catalog") || m.contains("schema cache") || m.contains("Could not find")) cat = null;
@@ -85,7 +91,18 @@ final class RealPhone {
         return lo;
     }
 
-    static int stock() { int n = 0; for (JSONObject m : models()) n += Math.max(0, m.optInt("stock", 0)); return n; }
+    static int stock() { int n = 0; for (JSONObject m : models()) n += shown(m); return n; }
+
+    /** 05/12: số "Còn N máy" khách thấy — admin nhập ở web (trống = số máy thật · 0 = Hết máy). Máy thật hết thì luôn 0.
+     *  Số máy tối đa / đơn vẫn theo máy thật (stock). */
+    static int shown(JSONObject m) {
+        int r = m == null ? 0 : Math.max(0, m.optInt("stock", 0));
+        if (r <= 0) return 0;
+        JSONObject q = qtyMap;
+        if (q == null || !q.has(m.optString("id")) || q.isNull(m.optString("id"))) return r;
+        String v = q.optString(m.optString("id"), "").trim();
+        try { return v.isEmpty() ? r : Math.max(0, (int) Math.round(Double.parseDouble(v))); } catch (Exception e) { return r; }
+    }
 
     static JSONObject model(String id) {
         JSONObject c = cat;
@@ -144,11 +161,11 @@ final class RealPhone {
         LinearLayout r1 = Ui.row(a, 10);
         r1.addView(Ui.text(a, "📱 " + name(), 18, Ui.FG, true), Ui.weight(1));
         final int st = stock();
-        r1.addView(Ui.pill(a, st > 0 ? Ui.L("Còn máy", "Available") : Ui.L("Hết máy", "Sold out"), st > 0 ? Ui.OK : Ui.BAD), Ui.wrap());
+        r1.addView(Ui.pill(a, st > 0 ? Ui.L("Còn " + st + " máy", st + " left") : Ui.L("Hết máy", "Sold out"), st > 0 ? Ui.OK : Ui.BAD), Ui.wrap());
         c.addView(r1, Ui.fill());
         c.addView(Ui.muted(a, desc()), Ui.fill());
         for (JSONObject m : models()) {
-            int s = m.optInt("stock", 0);
+            int s = shown(m);
             c.addView(Ui.text(a, "• " + m.optString("name") + " · Android " + m.optString("android") + " · " + m.optInt("ram") + "GB — "
                     + Ui.vnd(m.optDouble("price_day", 0)) + Ui.L("/ngày", "/day") + " · " + left(s), 13.5f, s > 0 ? Ui.FG : Ui.MUTED, false), Ui.fill());
         }
@@ -181,8 +198,8 @@ final class RealPhone {
         final int mx = maxDays();
         final double bal = prof.optDouble("balance", 0);
         final String[] sel = {null};
-        for (JSONObject m : ms) if (m.optString("id").equals(pre) && m.optInt("stock", 0) > 0) sel[0] = pre;
-        if (sel[0] == null) for (JSONObject m : ms) if (m.optInt("stock", 0) > 0) { sel[0] = m.optString("id"); break; }
+        for (JSONObject m : ms) if (m.optString("id").equals(pre) && shown(m) > 0) sel[0] = pre;
+        if (sel[0] == null) for (JSONObject m : ms) if (shown(m) > 0) { sel[0] = m.optString("id"); break; }
         if (sel[0] == null) sel[0] = ms.get(0).optString("id");
         final int[] days = {Math.min(7, mx)}, qty = {1}, qmx = {0};
         final boolean[] busy = {false};
@@ -255,7 +272,7 @@ final class RealPhone {
             note.setText(hasNote ? n : "");
             note.setVisibility(hasNote ? View.VISIBLE : View.GONE);
             double per = md.optDouble("price_day", 0), t0 = a.ctv(per * days[0] * qty[0]);
-            boolean out = md.optInt("stock", 0) <= 0 && !admin;
+            boolean out = shown(md) <= 0 && !admin;
             if (pr[0] != null) pr[0].onOrderChanged();
             double pay = pr[0] == null ? t0 : pr[0].price(t0);
             long bu = bp[0] == null ? 0 : bp[0].use(pay);
@@ -279,7 +296,7 @@ final class RealPhone {
             go.setAlpha(can ? 1f : .45f);
         };
         for (JSONObject m : ms) {
-            int s = m.optInt("stock", 0);
+            int s = shown(m);
             TextView ch = Ui.chip(a, m.optString("name") + "\nAndroid " + m.optString("android") + " · " + m.optInt("ram") + "GB · "
                     + Ui.vnd(a.ctv(m.optDouble("price_day", 0))) + Ui.L("/ngày", "/day") + " · " + left(s), false);
             ch.setTextSize(Ui.sp(13));

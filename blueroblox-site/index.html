@@ -19502,9 +19502,14 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   const models = () => A(RS.cat && RS.cat.models).filter(m => N(m.price_day) > 0);
   const rowOn = () => !!(RS.cat && RS.cat.on !== false && models().length);
   const lowDay = () => { const p = models().map(m => N(m.price_day)); return p.length ? Math.min(...p) : 0; };
-  const stock = () => models().reduce((a, m) => a + N(m.stock), 0);
+  /* 05/12 · Số lượng HIỆN cho khách — admin tự nhập ở bảng Mẫu máy (settings.real_qty = {mã mẫu: số}; web + app Android + app PC cùng đọc).
+     Trống = số máy thật đang sẵn sàng. Máy thật hết thì vẫn "Hết máy" (không cho đặt máy không có). Số máy tối đa / đơn vẫn theo máy thật. */
+  const qtyOf = id => { const q = typeof SITE !== "undefined" && SITE ? SITE.real_qty : null, v = q && typeof q === "object" ? q[id] : null;
+    return v === undefined || v === null || v === "" || !isFinite(+v) ? null : Math.max(0, Math.round(+v)); };
+  const shown = m => { const r = N(m && m.stock); if (r <= 0) return 0; const v = qtyOf(m.id); return v === null ? r : v; };
+  const stock = () => models().reduce((a, m) => a + shown(m), 0);
   const pname = () => (RS.cat && RS.cat.name) || "BlueReal";
-  const stBadge = () => stock() > 0 ? ["ok", L("Còn máy", "Available")] : ["out", L("Hết máy", "Sold out")];
+  const stBadge = () => stock() > 0 ? ["ok", L(`Còn ${stock()} máy`, `${stock()} left`)] : ["out", L("Hết máy", "Sold out")];
   const desc = () => L("Thuê điện thoại Samsung THẬT đặt tại shop — không phải giả lập: chạy game / app y như máy thật, điều khiển qua web, app PC, app Android.",
                        "Rent a REAL Samsung phone hosted at our shop — not an emulator. Control it from the web, PC app or Android app.");
   function rowHtml() {
@@ -19513,7 +19518,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       <div class="thumb"><canvas data-id="bluereal" data-c="phone" data-big="1"></canvas><span class="hot">${L("MÁY THẬT", "REAL")}</span></div>
       <div class="info"><span class="cat">${esc(L("Điện thoại thật", "Real phone"))}</span><h3>📱 ${esc(pname())}</h3>
         <p class="pdesc">${esc(desc())}</p>
-        <div class="feats">${models().map(m => `<span>${esc(m.name)} · Android ${esc(m.android)} · ${N(m.ram)}GB${N(m.stock) ? "" : " · " + esc(L("hết", "out"))}</span>`).join("")}</div></div>
+        <div class="feats">${models().map(m => `<span>${esc(m.name)} · Android ${esc(m.android)} · ${N(m.ram)}GB · ${shown(m) ? esc(L(`còn ${shown(m)}`, `${shown(m)} left`)) : esc(L("hết", "out"))}</span>`).join("")}</div></div>
       <div class="m3-box"><div class="m3p"><small>${t("từ", "from")}</small><span class="price">${priceHtml(lowDay())}</span><small>/${L("ngày", "day")}</small></div>
         <span class="stock ${st[0]}">${esc(st[1])}</span>
         <button class="btn main" type="button" data-realbuy="1"${ok ? "" : " disabled"}>${ok ? L("Thuê máy thật", "Rent a real phone") : esc(st[1])}</button></div></article>`;
@@ -19573,7 +19578,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     await cat(true);
     const ms = models(); if (!ms.length) return toast(RS.miss ? L("Tính năng đang cập nhật — thử lại sau ít phút.", "Coming soon.") : RERR.REAL_NO_PRICE, 1);
     const mx = Math.max(1, Math.min(90, N(RS.cat.max_days) || 90));
-    let mid = (ms.find(x => x.id === pre && N(x.stock) > 0) || ms.find(x => N(x.stock) > 0) || ms[0]).id, days = 7, qty = 1, nm = "", going = false;
+    let mid = (ms.find(x => x.id === pre && shown(x) > 0) || ms.find(x => shown(x) > 0) || ms[0]).id, days = 7, qty = 1, nm = "", going = false;
     const m = dlg("rldlg");
     const md = () => ms.find(x => x.id === mid);
     const qmax = () => Math.max(1, Math.min(10, isAdmin() ? 10 : N(md().stock) || 1));
@@ -19581,7 +19586,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const base = () => N(md().price_day) * days * qty;
     const sum = () => {
       if (!$i("rl-go")) return;
-      const tot = okD() ? cv(base()) : 0, bal = N(profile && profile.balance), out = !N(md().stock) && !isAdmin();     // giá thường = giá CTV (như máy chủ)
+      const tot = okD() ? cv(base()) : 0, bal = N(profile && profile.balance), out = !shown(md()) && !isAdmin();     // giá thường = giá CTV (như máy chủ)
       prmChanged("rln"); const pay0 = okD() ? prmPrice("rln", tot) : 0;
       const bu = blueRow("rl-bluebox", "rln", pay0, !okD() || out), pay = pay0 - bu;            // 💎 Blue trừ trước, còn lại trừ số dư
       $i("rl-calc").innerHTML = `${fmt(cv(N(md().price_day)))} × ${days} ${L("ngày", "days")}${qty > 1 ? ` × ${qty} ${L("máy", "phones")}` : ""}`;
@@ -19593,12 +19598,12 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       $i("rl-go").textContent = okD() && bal < pay ? L("Nạp thêm tiền", "Top up") : L("Thuê ngay", "Rent now") + (okD() ? " · " + fmt(pay) : "");
     };
     const draw = () => {
-      const d = md(), out = !N(d.stock) && !isAdmin();
+      const d = md(), out = !shown(d) && !isAdmin();
       if (qty > qmax()) qty = qmax();
       rlCss();
       const card = x => {
-        const so = !N(x.stock), dis = so && !isAdmin(), on = x.id === mid;
-        const h = [`Android ${x.android}`, `${N(x.ram)}GB RAM`, `${fmt(cv(N(x.price_day)))}/${L("ngày", "day")}`, so ? L("Hết máy", "Sold out") : L(`Còn ${N(x.stock)} máy`, `${N(x.stock)} left`)];
+        const so = !shown(x), dis = so && !isAdmin(), on = x.id === mid;
+        const h = [`Android ${x.android}`, `${N(x.ram)}GB RAM`, `${fmt(cv(N(x.price_day)))}/${L("ngày", "day")}`, so ? L("Hết máy", "Sold out") : L(`Còn ${shown(x)} máy`, `${shown(x)} left`)];
         return `<button type="button" data-rlm="${esc(x.id)}" class="${on ? "on" : ""}${so ? " off" : ""}" aria-pressed="${on}"${dis ? " disabled" : ""}>`
           + `<span class="av-name"><em>${esc(x.name)}</em></span><small class="av-h">${esc(h[2])} · ${esc(h[3])}<span class="av-h2"> · ${esc(h[0])} · ${esc(h[1])}</span></small><i class="av-ck" aria-hidden="true">✓</i></button>`;
       };
@@ -19841,7 +19846,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     box.innerHTML = `
       <div class="f" style="grid-template-columns:2fr 1fr auto;align-items:end">
         <label>Tên sản phẩm (khách thấy)<input class="in" id="rla-name" maxlength="40" value="${esc(d.name || "BlueReal")}"></label>
-        <label class="sw"><input type="checkbox" id="rla-on"${d.on !== false ? " checked" : ""}> Đang cho thuê</label>
+        <label class="mtrow" style="align-self:center"><span class="sw bl"><input type="checkbox" id="rla-on"${d.on !== false ? " checked" : ""}><i></i></span><span><b>Đang cho thuê</b><small>Gạt là lưu ngay · tắt = ẩn sản phẩm ở web + app Android + app PC</small></span></label>
         <button class="btn" type="button" id="rla-save">Lưu</button></div>
       <div class="f" style="grid-template-columns:auto 1fr auto;align-items:end;margin-top:8px">
         <label>⚡ Hiệu năng tối đa (%)<input class="in" id="rla-perf" type="number" min="50" max="100" step="1" inputmode="numeric" style="width:96px" value="${esc(String(realPerfPct()))}"></label>
@@ -19851,18 +19856,19 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <label class="mtrow"><span class="sw"><input type="checkbox" id="rla-root"${realRootOn() ? " checked" : ""}><i></i></span><span><b>🔓 Khách được bật root (🔓 Root / Root Termux) trên máy thật</b><small>Mặc định BẬT — khách được toàn quyền bật root cho app. Lưu ý: app có root có thể tắt chống phá (cbguard), bỏ giới hạn % ở trên, ép xung hoặc làm hỏng máy. Máy chủ tự cài lại cbguard 10 phút / lần; hết lượt thuê tự thu hồi root của mọi app. Gạt tắt rồi Lưu để tạm chặn khách. Admin luôn dùng được 🔓 Root.</small></span></label>
         <button class="btn" type="button" id="rla-root-save">Lưu</button></div>
       <h3 style="margin:12px 0 4px">📋 Mẫu máy · 1 ô giá / ngày</h3>
-      <div class="hint">Khách thuê N ngày = giá / ngày × N (gia hạn cũng vậy). Giá = 0 → mẫu đó chưa mở bán. Còn máy = máy ✅ Sẵn sàng, chưa ai thuê, máy chủ vừa thấy (≤ 3 phút).</div>
-      <div class="tbl"><table><thead><tr><th>Mẫu</th><th>Android</th><th class="num">RAM</th><th class="num">Nhân</th><th class="num">Giá / ngày</th><th>Bán</th><th class="num">Còn / máy</th><th></th></tr></thead><tbody>
+      <div class="hint">Khách thuê N ngày = giá / ngày × N (gia hạn cũng vậy). Giá = 0 → mẫu đó chưa mở bán. Còn máy = máy ✅ Sẵn sàng, chưa ai thuê, máy chủ vừa thấy (≤ 3 phút).<br><b>Số lượng hiện</b> = số "Còn N máy" khách thấy ở web + app Android + app PC (bạn tự nhập, bấm Lưu của dòng đó) · để trống = hiện đúng số máy thật · nhập 0 = hiện Hết máy. Máy thật hết thì khách vẫn thấy Hết máy, và mỗi đơn chỉ đặt được tối đa số máy thật đang có.</div>
+      <div class="tbl"><table><thead><tr><th>Mẫu</th><th>Android</th><th class="num">RAM</th><th class="num">Nhân</th><th class="num">Giá / ngày</th><th>Bán</th><th class="num">Còn / máy</th><th class="num">Số lượng hiện</th><th></th></tr></thead><tbody>
       ${ms.map(m => `<tr data-rlmod="${esc(m.id)}"><td><input class="in" data-k="name" maxlength="40" value="${esc(m.name)}" style="min-width:130px"><div class="hint">${esc(m.id)}</div></td>
         <td><input class="in" data-k="android" maxlength="8" value="${esc(m.android)}" style="width:64px"></td>
         <td class="num"><input class="in" data-k="ram" inputmode="numeric" value="${N(m.ram)}" style="width:56px"></td><td class="num"><input class="in" data-k="cpu" inputmode="numeric" value="${N(m.cpu)}" style="width:56px"></td>
         <td class="num"><input class="in" data-k="price_day" inputmode="numeric" value="${N(m.price_day)}" style="width:110px;font-weight:700"><div class="hint">≈ ${vnd(N(m.price_day) * 30)} / 30 ngày</div></td>
-        <td><input type="checkbox" data-k="active"${m.active ? " checked" : ""} aria-label="Đang bán"></td>
+        <td><label class="mtrow" title="Gạt là lưu ngay"><span class="sw bl"><input type="checkbox" data-k="active"${m.active ? " checked" : ""} aria-label="Đang bán"><i></i></span></label></td>
         <td class="num"><b>${N(m.stock)}</b> / ${N(m.devices)}</td>
+        <td class="num"><input class="in" data-k="qty" inputmode="numeric" maxlength="6" placeholder="${N(m.stock)}" value="${qtyOf(m.id) === null ? "" : qtyOf(m.id)}" style="width:76px"><div class="hint">trống = số thật</div></td>
         <td style="white-space:nowrap;text-align:right"><button class="btn sm" type="button" data-rlmsave="${esc(m.id)}">Lưu</button> <button class="btn danger sm" type="button" data-rlmdel="${esc(m.id)}">Xoá</button></td></tr>`).join("")}
       <tr><td><input class="in" id="rla-nm" maxlength="40" placeholder="➕ Mẫu mới, vd Galaxy Note 10"></td><td><input class="in" id="rla-na" maxlength="8" placeholder="12" style="width:64px"></td>
         <td class="num"><input class="in" id="rla-nr" inputmode="numeric" placeholder="8" style="width:56px"></td><td class="num"><input class="in" id="rla-nc" inputmode="numeric" placeholder="8" style="width:56px"></td>
-        <td class="num"><input class="in" id="rla-np" inputmode="numeric" placeholder="giá / ngày" style="width:110px"></td><td></td><td></td>
+        <td class="num"><input class="in" id="rla-np" inputmode="numeric" placeholder="giá / ngày" style="width:110px"></td><td></td><td></td><td></td>
         <td style="text-align:right"><button class="btn okb sm" type="button" id="rla-add">Thêm mẫu</button></td></tr></tbody></table></div>
       <h3 style="margin:14px 0 4px">📱 Kho máy thật</h3>
       <div class="tbl"><table><thead><tr><th>Máy</th><th>Mẫu</th><th>Máy chủ · số máy</th><th>Trạng thái</th><th>Khách / hạn</th><th></th></tr></thead><tbody>
@@ -19897,6 +19903,12 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         📦 <b>Box phone / nhiều máy</b>: cắm nguồn + cáp USB của box vào máy chủ → mọi máy hiện cùng lúc → bấm <b>🛠 Kiểm + chuẩn bị</b> (biết từng máy Android mấy, còn thiếu gì) → tạo mẫu cho từng bản Android (10 · 12 · 15) ở bảng Mẫu máy → <b>➕ Thêm tất cả vào kho</b>.</div>`;
     rlkWire();
     $i("rla-save").onclick = () => saveSettings({ real_name: $i("rla-name").value.trim() || "BlueReal", real_on: $i("rla-on").checked ? "true" : "false" }, $i("rla-save"), "Đã lưu — khách thấy ngay.");
+    $i("rla-on").onchange = async () => {     // 05/12: gạt Đang cho thuê là lưu ngay (settings.real_on — realphone_catalog.on: web + app Android + app PC cùng ẩn / hiện)
+      const on = !!$i("rla-on").checked;
+      await saveSettings({ real_on: on ? "true" : "false" }, $i("rla-on"), on ? "Đã BẬT cho thuê máy thật — khách thấy ngay." : "Đã TẮT cho thuê máy thật — sản phẩm ẩn ở web + app.");
+      if (String(SITE && SITE.real_on) !== (on ? "true" : "false")) { $i("rla-on").checked = !on; return; }     // lưu lỗi (đã báo) → trả công tắc về như cũ
+      if (RS.adm) RS.adm.on = on; if (RS.cat) RS.cat.on = on; try { renderSite(); } catch (e) {}
+    };
     $i("rla-perf-save").onclick = () => {      // 05/12 15:15: giới hạn hiệu năng máy thật (settings.real_perf_pct) — cloudphoned đọc mỗi phút, áp lại cbguard mọi máy
       const v = Math.round(+$i("rla-perf").value);
       if (!(v >= 50 && v <= 100)) return toast("Nhập số từ 50 đến 100 (100 = không giới hạn).", 1);
@@ -19913,6 +19925,13 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       toast("Đã thêm mẫu " + nm); admLoad();
     });
   }
+  document.addEventListener("change", async e => {     // 05/12: công tắc Bán của từng mẫu máy — gạt là lưu ngay
+    const cb = e.target.closest && e.target.closest('[data-rlmod] [data-k="active"]'); if (!cb || !isAdmin()) return;
+    const tr = cb.closest("[data-rlmod]"), on = !!cb.checked;
+    await busy(cb, async () => { const { error } = await sb.rpc("admin_real_model_save", { p: { id: tr.dataset.rlmod, active: on } });
+      if (error) { cb.checked = !on; return toast(rerr(error), 1); }
+      toast(on ? "Đã BẬT bán mẫu này — khách thấy ngay." : "Đã TẮT bán mẫu này — ẩn ở web + app."); RS.catAt = 0; admLoad(); });
+  });
   document.addEventListener("click", async e => {
     if (!isAdmin()) return;
     const ms = e.target.closest("[data-rlmsave]"), md = e.target.closest("[data-rlmdel]"), st = e.target.closest("[data-rlst]"), rn = e.target.closest("[data-rlren]"),
@@ -19920,7 +19939,13 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (ms) { const tr = ms.closest("[data-rlmod]"), g = k => tr.querySelector(`[data-k="${k}"]`);
       return busy(ms, async () => { const body = { id: tr.dataset.rlmod, name: g("name").value.trim(), android: g("android").value.trim(), ram: g("ram").value.trim(), cpu: g("cpu").value.trim(),
         price_day: g("price_day").value.trim().replace(/[.,\s]/g, ""), active: g("active").checked };
-        const { error } = await sb.rpc("admin_real_model_save", { p: body }); if (error) return toast(rerr(error), 1); toast("Đã lưu " + body.name); admLoad(); }); }
+        const qv = g("qty") ? g("qty").value.trim().replace(/[.,\s]/g, "") : "";
+        if (qv !== "" && !/^\d{1,6}$/.test(qv)) return toast("Số lượng hiện: số nguyên từ 0 đến 999999, hoặc để trống = số máy thật.", 1);
+        const { error } = await sb.rpc("admin_real_model_save", { p: body }); if (error) return toast(rerr(error), 1);
+        let qm = {}; try { const r = await sb.from("settings").select("data").eq("id", 1).maybeSingle(); const q = r && r.data && r.data.data && r.data.data.real_qty; if (q && typeof q === "object") qm = { ...q }; } catch (e) {}
+        const was = JSON.stringify(qm); if (qv === "") delete qm[body.id]; else qm[body.id] = +qv;
+        if (JSON.stringify(qm) !== was) await saveSettings({ real_qty: qm }, null, "Đã lưu " + body.name + (qv === "" ? " · hiện đúng số máy thật" : ` · khách thấy còn ${qv} máy`));
+        else toast("Đã lưu " + body.name); admLoad(); }); }
     if (md) { if (!confirm("Xoá mẫu máy này?")) return; const { error } = await sb.rpc("admin_real_model_delete", { p_id: md.dataset.rlmdel }); if (error) return toast(rerr(error), 1); toast("Đã xoá mẫu."); return admLoad(); }
     const tr = e.target.closest("[data-rldev]");
     if (st && tr) return busy(st, async () => { const { error } = await sb.rpc("admin_real_device_save", { p: { id: tr.dataset.rldev, status: st.dataset.rlst } }); if (error) return toast(rerr(error), 1); admLoad(); });
