@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120605 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120606 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -183,7 +183,7 @@ RATE_HOLD_MIN, RATE_HOLD_MAX, RATE_MEM_S = 40.0, 600.0, 900.0
 LAG_DROP_MS = {"direct": max(150, _int_conf("STREAM_LAG_MS", 350)), "ws": max(150, _int_conf("STREAM_WS_LAG_MS", 700))}
 RATE_DOWN_GAP, RATE_UP_GAP, CONG_REPEAT, CONG_WIN = 8.0, 45.0, 3, 20.0
 BS_VER = "11/12b"
-BS_SUB = "06/12e"                         # 06/12e: đường UDP qua VPS trung chuyển — máy chủ không mở cổng UDP vẫn đi UDP (khách → VPS UDP → frp → cbrtc), báo thêm ứng viên VPS (ưu tiên thấp nhất, nối thẳng được thì vẫn đi thẳng) · 06/12b: đường UDP mượt mạng kém — cbrtc rải gói đều (pacing, hàng đệm 6 khung), web tự chỉnh bộ đệm chống giật 0..150 ms, số liệu admin thêm uq/uqdrop/upace_ms/ujb_t · 06/12a: đường UDP (WebRTC) cho web — cbrtc.exe (pion) đẩy hình RTP/UDP, chạm qua DataChannel, tự về TCP khi UDP không thông · 05/12d: im loa máy chính tuyệt đối (đọc dumpsys audio từng thiết bị ra, giữ loa ở Min, không đụng remote_submix, vòng nền 120s, im trước khi bật tiếng, chặn phím âm lượng) · 05/12c · H: truyền âm thanh Opus về máy khách (0x1D / 0x89 / 0x8A, Android ≥ 11) · 05/12b: MuMu hết "vỡ hình" khi chơi game — khai đúng số khung/giây thật cho bộ nén trong máy (trước: scrcpy khai 60 → bộ nén phần mềm chỉ dùng 1/4–1/2 bitrate) · 04/12b: app chặn chụp màn hết đen cả Android 15 (MuMu 15 không debuggable → daemon cpsu + DisplayControl) · 04/12a: app chặn chụp màn (ngân hàng / ví / game…) không còn ĐEN khi lấy hình thẳng từ Android · 03/12m: sổ đường nối (khách / máy PC cho thuê vào trạm bằng đường nào → thẻ máy chủ trên web admin) · 28/11f: tải tệp từ GitHub thêm chứng chỉ gốc Mozilla (Windows 10 1511 Lite thiếu chứng chỉ) · bản phụ (giữ BS_VER cho capnhat-ngu.ps1 / kiemlag.py): 17/11e dán vào Termux + hết kẹt hình vỡ sau mạng yếu
+BS_SUB = "06/12g"                         # 06/12g: 4G mượt — bộ nén scrcpy nhận lệnh TẠI CHỖ (scrcpy-server-cbsec + CbCmd): xin khung khoá "K" ra IDR sau ~20 ms, đổi bitrate "B" không bật lại bộ nén (trước: mỗi lần hạ / tăng mức hoặc mất gói = tắt / bật scrcpy, đứng hình 0,3–1 giây) · 06/12e: đường UDP qua VPS trung chuyển — máy chủ không mở cổng UDP vẫn đi UDP (khách → VPS UDP → frp → cbrtc), báo thêm ứng viên VPS (ưu tiên thấp nhất, nối thẳng được thì vẫn đi thẳng) · 06/12b: đường UDP mượt mạng kém — cbrtc rải gói đều (pacing, hàng đệm 6 khung), web tự chỉnh bộ đệm chống giật 0..150 ms, số liệu admin thêm uq/uqdrop/upace_ms/ujb_t · 06/12a: đường UDP (WebRTC) cho web — cbrtc.exe (pion) đẩy hình RTP/UDP, chạm qua DataChannel, tự về TCP khi UDP không thông · 05/12d: im loa máy chính tuyệt đối (đọc dumpsys audio từng thiết bị ra, giữ loa ở Min, không đụng remote_submix, vòng nền 120s, im trước khi bật tiếng, chặn phím âm lượng) · 05/12c · H: truyền âm thanh Opus về máy khách (0x1D / 0x89 / 0x8A, Android ≥ 11) · 05/12b: MuMu hết "vỡ hình" khi chơi game — khai đúng số khung/giây thật cho bộ nén trong máy (trước: scrcpy khai 60 → bộ nén phần mềm chỉ dùng 1/4–1/2 bitrate) · 04/12b: app chặn chụp màn hết đen cả Android 15 (MuMu 15 không debuggable → daemon cpsu + DisplayControl) · 04/12a: app chặn chụp màn (ngân hàng / ví / game…) không còn ĐEN khi lấy hình thẳng từ Android · 03/12m: sổ đường nối (khách / máy PC cho thuê vào trạm bằng đường nào → thẻ máy chủ trên web admin) · 28/11f: tải tệp từ GitHub thêm chứng chỉ gốc Mozilla (Windows 10 1511 Lite thiếu chứng chỉ) · bản phụ (giữ BS_VER cho capnhat-ngu.ps1 / kiemlag.py): 17/11e dán vào Termux + hết kẹt hình vỡ sau mạng yếu
                                           # · 27/11e ANDROID 9 MƯỢT: hình ≤ 960, khung I thưa, bỏ khung → bật lại bộ nén ngay, khó bỏ khung oan,
                                           #   không dumpsys sau mỗi cú bấm; Thông số có "bộ nén Android ra … khung/s" + bỏ khung vì đâu (máy MuMu không đổi)
                                           # · 21/11a TRẠM TRUNG CHUYỂN máy PC cho thuê (pcrelay.py) — phần máy điện thoại KHÔNG đổi
@@ -279,7 +279,17 @@ CBV_BAD_S = 1800                                                         # cbvid
 # Tắt: STREAM_SECURE=0 trong cloudphone.conf · chỉ tắt phần adb root (MuMu 15): STREAM_SECURE_ADBROOT=0.
 SEC_ON = str(C.get("STREAM_SECURE", "1")).strip().lower() not in ("0", "off", "false", "no")
 SEC_ADBROOT = str(C.get("STREAM_SECURE_ADBROOT", "1")).strip().lower() not in ("0", "off", "false", "no")
-SEC_FILE = ("scrcpy-server-cbsec", "bcb66acd86077c5b72b137c1d8202c54")                                # md5 ghim: file lạ / sai bản không bao giờ chạy trong máy khách
+# 06/12g · LỆNH TẠI CHỖ (CbCmd): scrcpy-server-cbsec nhận lệnh ngược trên socket hình — "K" khung khoá ngay, "B"+int32 đổi bitrate — không phải tắt / bật lại bộ nén
+#   (mỗi lần ~0,3–1 giây đứng hình; mạng 4G dao động → hạ / tăng mức + xin khung khoá liên tục = "lag kinh khủng"). Máy lấy hình bằng scrcpy
+#   (không phải điện thoại thật) dùng bản cbsec cả khi KHÔNG chạy màn ảo bảo mật (quyền shell → chạy y như scrcpy gốc + nhận lệnh).
+#   Bản cbsec không ra hình ở máy nào → máy đó về scrcpy gốc 6 giờ. Tắt: STREAM_CMD=0 trong cloudphone.conf.
+STREAM_CMD = (C.get("STREAM_CMD") or "1").strip().lower() not in ("0", "off", "false", "no")
+CMD_BAD_S = 6 * 3600
+DIMS_LAG_S = max(0.0, _float_conf("STREAM_DIMS_LAG_S", 20.0))      # 06/12g: hạ vì nghẽn → giữ cỡ hình, đổi cỡ sau 20 giây nếu mạng vẫn yếu
+RTC_IDLE_KEY_S = max(0.0, _float_conf("STREAM_RTC_IDLE_KEY_S", 0.0))   # 06/12g: TẮT mặc định — đo S10 thật: màn đứng yên Samsung không ra khung nên lệnh K chỉ biến lần chạm sau thành khung khoá ~300 KB (dồn gói, 4G lag); app / web nay dùng số "la" nên không cần giữ ≥ 1 khung/giây
+RTC_VUI = _int_conf("STREAM_RTC_VUI", 1) != 0                              # 06/12g: khung khoá đi UDP → SPS khai "không xếp lại khung" (bộ giải mã Android xuất khung ngay)
+CMD_DIE_S = 5.0                                    # 06/12g: bộ nén (bản cbsec) dừng trong 5 giây sau lệnh K / B → máy đó về scrcpy gốc CMD_BAD_S
+SEC_FILE = ("scrcpy-server-cbsec", "77e883ba28065b40d971efd278cf8040")                                # md5 ghim: file lạ / sai bản không bao giờ chạy trong máy khách
 SEC_DEV = "/data/local/tmp/cb-scrsec-" + SEC_FILE[1][:8] + ".jar"
 SU_FILE = ("cpsu-su-x86_64", "510c22af304ad95f6e733da4d60ce250")              # cùng file + md5 với phonectl (CPSU_FILES["su"])
 SU_DEV = "/data/local/tmp/cb-su-" + SU_FILE[1][:8]
@@ -383,6 +393,8 @@ NVENC_PRESET = str(C.get("NVENC_PRESET") or "p4").strip().lower() or "p4"       
 if not re.fullmatch(r"p[1-7]", NVENC_PRESET): NVENC_PRESET = "p4"
 _KF_LEGACY = {}                           # "127.0.0.1:cổng" → tới lúc nào máy đó dùng lại khoảng khung khoá kiểu cũ
 MIN_KBPS = max(120, _int_conf("STREAM_MIN_KBPS", 180))      # mức thấp nhất của Tự động (trước 16/11: 250)
+START_MIN_KBPS = max(MIN_KBPS + 120, _int_conf("STREAM_START_MIN_KBPS", 700))   # 06/12g: gợi ý tốc độ của app thấp → bắt đầu KHÔNG dưới mức này (854 · 24 FPS)
+# (06/12: Android 4G sóng yếu báo ~400–500 kbps → trước bắt đầu 300 kbps = 480 · 15 FPS mờ + giật, rồi leo dần qua 4–5 lần bật lại bộ nén)
 DL_HINT_MAX = 2500                        # app / web báo tốc độ tải ước lượng (kbps) dưới mức này → bắt đầu ~60% tốc độ đó (chỉ để BẮT ĐẦU nhẹ)
 CELL_LAG_MS = max(150, _int_conf("STREAM_CELL_LAG_MS", 500))   # khách dùng 4G/5G: ngưỡng "app chậm" tối thiểu (4G hay giật ngắn)
 # Trần vừa đo: hạ vì nghẽn ở mức X → trong CEIL_S giây không thử tăng quá 0,9·X (hết vòng tăng → nghẽn → hạ mỗi 1–2 phút); thử lại rồi
@@ -1413,6 +1425,9 @@ def push_jar(serial):
 
 _CBV = {"ok": None, "t": 0.0, "lock": threading.Lock()}
 _CBV_BAD = {}                                     # serial → lúc hết "cbvideo lỗi ở máy này" (dùng scrcpy tới lúc đó)
+_CMD_BAD = {}                                     # 06/12g · serial → lúc hết "bản cbsec (lệnh K / B) không ra hình ở máy này" (dùng scrcpy gốc tới lúc đó)
+_CMD_JAR = {}                                     # 06/12g · serial → đã chép bản cbsec vào máy (bật lại nhanh khỏi hỏi adb)
+_CMD_SAID = {}                                    # 06/12g · serial → lúc đã ghi "CBCMD on" (6 giờ / lần)
 
 
 def _md5_file(fp):
@@ -1549,6 +1564,44 @@ def ensure_sec_files(wait=True):
                 return False
         _SECF["ok"] = True
         return True
+
+
+_CMDF = {"ok": False, "t": 0.0, "lock": threading.Lock(), "bg": False}
+
+
+def ensure_cmd_file(wait=True):
+    """06/12g: CHỈ file scrcpy-server-cbsec (lệnh K / B) trên máy chủ — KHÔNG phụ thuộc STREAM_SECURE / file cpsu (máy chủ máy thật win90 tắt
+       màn ảo bảo mật vẫn dùng lệnh tại chỗ). Thiếu / sai md5 → tải từ GitHub (md5 ghim SEC_FILE); lỗi → 10 phút sau thử lại.
+       wait=False: chưa có thì tải ở luồng nền rồi trả False ngay."""
+    fn, want = SEC_FILE
+    if len(want) != 32: return False
+    fp = os.path.join(RTC, fn)
+    if _CMDF["ok"] and os.path.isfile(fp): return True
+    if _md5_file(fp) == want: _CMDF["ok"] = True; return True
+    if not wait:
+        if not _CMDF["bg"] and time.time() - _CMDF["t"] > 600:
+            _CMDF["bg"] = True
+            def bg():
+                try: ensure_cmd_file(True)
+                finally: _CMDF["bg"] = False
+            threading.Thread(target=bg, daemon=True).start()
+        return False
+    with _CMDF["lock"]:
+        if _md5_file(fp) == want: _CMDF["ok"] = True; return True
+        if time.time() - _CMDF["t"] < 600: return False
+        _CMDF["t"] = time.time()
+        for url, hdr in ((CBV_API + fn, {"Accept": "application/vnd.github.raw", "User-Agent": "BlueRoblox"}),
+                         (CBV_RAW + fn + f"?t={int(time.time())}", {"User-Agent": "BlueRoblox", "Cache-Control": "no-cache"})):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=60) as r: d = r.read()
+                if hashlib.md5(d).hexdigest() == want:
+                    with open(fp + ".tmp", "wb") as f: f.write(d)
+                    os.replace(fp + ".tmp", fp); _CMDF["ok"] = True
+                    log(f"lệnh tại chỗ cho bộ nén: đã tải {fn} ({len(d)} byte)")
+                    return True
+            except Exception: pass
+        log(f"lệnh tại chỗ cho bộ nén: chưa tải được {fn} đúng bản (md5 {want[:8]}…) → scrcpy gốc, 10 phút sau thử lại")
+        return False
 
 
 def scrcpy_short_args(serial):
@@ -1797,6 +1850,158 @@ def _sps_dims(cfg):
         return None
 
 
+
+class _BitW:
+    """Ghi từng bit (ngược với _Bits) — dùng viết lại SPS."""
+    def __init__(self): self.b = bytearray(); self.n = 0
+    def bit(self, x):
+        if self.n == 0: self.b.append(0)
+        if x: self.b[-1] |= 0x80 >> self.n
+        self.n = (self.n + 1) & 7
+    def u(self, n, v):
+        for k in range(n - 1, -1, -1): self.bit((v >> k) & 1)
+    def ue(self, v):
+        v += 1; self.u(v.bit_length() - 1, 0); self.u(v.bit_length(), v)
+
+
+def _rbsp(x):
+    """Bỏ byte chống giả mã bắt đầu (00 00 03 → 00 00)."""
+    rb = bytearray(); z = 0
+    for c in x:
+        if z >= 2 and c == 3: z = 0; continue
+        rb.append(c); z = z + 1 if c == 0 else 0
+    return bytes(rb)
+
+
+def _ebsp(rb):
+    """Thêm byte chống giả mã (00 00 0x với x ≤ 3 → 00 00 03 0x)."""
+    out = bytearray(); z = 0
+    for c in rb:
+        if z >= 2 and c <= 3: out.append(3); z = 0
+        out.append(c); z = z + 1 if c == 0 else 0
+    return bytes(out)
+
+
+def _sps_vui_scan(rb):
+    """Đọc SPS (RBSP, không có byte đầu NAL) tới hết VUI → dict: refs (max_num_ref_frames) · poc (pic_order_cnt_type) ·
+       pos_vui / pos_br (vị trí bit cờ vui_parameters_present / bitstream_restriction; pos_br None = không có VUI) ·
+       br (None | 7 số của bitstream_restriction) · end (vị trí bit ngay sau VUI)."""
+    r = _Bits(rb); prof = r.u(8); r.u(16); r.ue(); cf = 1
+    if prof in (100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135):
+        cf = r.ue()
+        if cf == 3: r.u(1)
+        r.ue(); r.ue(); r.u(1)
+        if r.u(1):
+            for k in range(8 if cf != 3 else 12):
+                if r.u(1):
+                    last = nxt = 8
+                    for _ in range(16 if k < 6 else 64):
+                        if nxt: nxt = (last + r.se() + 256) % 256
+                        last = nxt or last
+    r.ue(); poc = r.ue()
+    if poc == 0: r.ue()
+    elif poc == 1:
+        r.u(1); r.se(); r.se()
+        for _ in range(r.ue()): r.se()
+    refs = r.ue(); r.u(1); r.ue(); r.ue()
+    if not r.u(1): r.u(1)
+    r.u(1)
+    if r.u(1): r.ue(); r.ue(); r.ue(); r.ue()
+    d = {"refs": refs, "poc": poc, "pos_vui": r.i, "pos_br": None, "br": None}
+    if r.u(1):
+        if r.u(1) and r.u(8) == 255: r.u(32)
+        if r.u(1): r.u(1)
+        if r.u(1):
+            r.u(4)
+            if r.u(1): r.u(24)
+        if r.u(1): r.ue(); r.ue()
+        if r.u(1): r.u(32); r.u(32); r.u(1)
+        hrd = 0
+        for _ in range(2):                                    # nal_hrd · vcl_hrd
+            if r.u(1):
+                hrd = 1; n = r.ue() + 1; r.u(8)
+                for _ in range(n): r.ue(); r.ue(); r.u(1)
+                r.u(20)
+        if hrd: r.u(1)
+        r.u(1)
+        d["pos_br"] = r.i
+        if r.u(1): d["br"] = (r.u(1), r.ue(), r.ue(), r.ue(), r.ue(), r.ue(), r.ue())
+    d["end"] = r.i
+    return d
+
+
+def _rbsp_tail_ok(rb, i):
+    """Sau bit i chỉ còn rbsp_stop_one_bit (1) + các bit 0."""
+    r = _Bits(rb); r.i = i; total = len(rb) * 8
+    if i >= total or r.u(1) != 1: return False
+    while r.i < total:
+        if r.u(1): return False
+    return True
+
+
+def _sps_low_delay(nal):
+    """06/12g: SPS (NAL 7, có byte đầu NAL) → (SPS mới | None, ghi chú). SPS mới khai VUI bitstream_restriction:
+       max_num_reorder_frames = 0, max_dec_frame_buffering = max_num_ref_frames (libwebrtc tự ghi thế ở phía gửi, cbrtc thì không).
+       Thiếu khai này, bộ giải mã phần cứng Android trong WebRTC (không bật chế độ ít trễ như đường TCP của app) giữ vài khung rồi mới
+       xuất → hình UDP trễ thêm, màn ít đổi thì như đứng (app tưởng đứng hình UDP, về TCP).
+       Giữ nguyên (None) khi: đã khai đúng · có thể có khung B (poc ≠ 2 và > 1 khung tham chiếu) · đọc / kiểm lại không khớp."""
+    try:
+        if len(nal) < 4 or len(nal) > 512 or (nal[0] & 0x1F) != 7: return None, "không phải SPS"
+        rb = _rbsp(nal[1:]); d = _sps_vui_scan(rb)
+        if not _rbsp_tail_ok(rb, d["end"]): return None, "đuôi SPS lạ — giữ nguyên"
+        refs, br = d["refs"], d["br"]
+        desc = f"hồ sơ {nal[1]} · poc {d['poc']} · {refs} khung tham chiếu"
+        if d["poc"] != 2 and refs > 1: return None, desc + " · có thể có khung B — giữ nguyên"
+        if br and br[5] == 0 and br[6] <= max(1, refs): return None, desc + " · đã khai không xếp lại khung"
+        src = _Bits(rb); w = _BitW()
+        pos = d["pos_vui"] if d["pos_br"] is None else d["pos_br"]
+        for _ in range(pos): w.bit(src.u(1))
+        if d["pos_br"] is None: w.u(9, 0x100)                   # có VUI + 8 cờ 0 (tỉ lệ điểm ảnh, quét, màu, vị trí sắc độ, nhịp, 2 HRD, pic_struct)
+        mvo, bpp, bpm, mvh, mvv = br[:5] if br else (1, 2, 1, 16, 16)
+        w.bit(1); w.bit(mvo); w.ue(bpp); w.ue(bpm); w.ue(mvh); w.ue(mvv); w.ue(0); w.ue(max(1, refs))
+        end = len(w.b) * 8 - (8 - w.n) % 8
+        w.bit(1)                                               # rbsp_stop_one_bit, phần còn lại của byte = 0
+        nb = bytes(w.b); d2 = _sps_vui_scan(nb)
+        if (d2["refs"] != refs or d2["poc"] != d["poc"] or d2["end"] != end or not d2["br"] or d2["br"][5] != 0
+                or not _rbsp_tail_ok(nb, d2["end"]) or nb[:3] != rb[:3]): return None, desc + " · kiểm lại không khớp — giữ nguyên"
+        out = nal[:1] + _ebsp(nb)
+        if _sps_dims(b"\x00\x00\x00\x01" + out) != _sps_dims(b"\x00\x00\x00\x01" + nal): return None, desc + " · cỡ hình lệch — giữ nguyên"
+        return out, desc + (" · thiếu VUI" if d["pos_br"] is None else " · VUI chưa khai xếp khung") + " → đã khai không xếp lại khung"
+    except Exception as e:
+        return None, f"không đọc được SPS ({type(e).__name__}) — giữ nguyên"
+
+
+_VUI_CACHE = {}
+
+
+def _au_low_delay(data):
+    """06/12g: khung Annex-B → (khung với SPS đã qua _sps_low_delay, ghi chú SPS đầu tiên | ""). Chỉ xét các NAL trước lát hình đầu tiên;
+       nhớ theo SPS gốc (SPS lặp lại ở mỗi khung khoá)."""
+    p = data.find(b"\x00\x00\x01")
+    if p < 0 or p > 8: return data, ""
+    reps = []; note = ""; i = p
+    while i >= 0:
+        s = i + 3
+        if s >= len(data): break
+        t = data[s] & 0x1F
+        if t in (1, 5): break                                   # tới lát hình → hết phần đầu khung
+        j = data.find(b"\x00\x00\x01", s)
+        if t == 7:
+            nal = data[s:len(data) if j < 0 else j].rstrip(b"\x00")
+            r = _VUI_CACHE.get(nal)
+            if r is None:
+                if len(_VUI_CACHE) > 32: _VUI_CACHE.clear()
+                r = _VUI_CACHE[nal] = _sps_low_delay(nal)
+            if r[0] is not None: reps.append((s, s + len(nal), r[0]))
+            note = note or r[1]
+        i = j
+    if not reps: return data, note
+    parts = []; k = 0
+    for a, b, new in reps: parts += [data[k:a], new]; k = b
+    parts.append(data[k:])
+    return b"".join(parts), note
+
+
 class ScrcpySource:
     """Nguồn hình "ảo" khi lấy hình thẳng từ Android: không quay cửa sổ, chỉ giữ kích thước màn hình máy (wm size → độ phân giải đã mua)."""
     def __init__(self, serial, res=None):
@@ -1947,6 +2152,28 @@ def _cbv_stat(t):
     return d
 
 
+def cmd_jar(serial, push=True):
+    """06/12g: máy này lấy hình bằng scrcpy-server-cbsec (có lệnh K / B) thay bản gốc? push=False (bật lại nhanh): chỉ theo lần chép trước."""
+    if not STREAM_CMD or _CMD_BAD.get(serial, 0) > time.time(): return False
+    if _CMD_JAR.get(serial) == SEC_FILE[1]: return True
+    if not push or not ensure_cmd_file(wait=False): return False         # chỉ cần file jar (không cần STREAM_SECURE / cpsu)
+    try:
+        _push_pinned(serial, os.path.join(RTC, SEC_FILE[0]), SEC_DEV, "scrcpy-cbsec")
+    except AdbGone:
+        raise
+    except Exception as e:
+        log(f"  [hình {serial}] chép scrcpy-cbsec lỗi ({str(e)[:120]}) → scrcpy gốc"); return False
+    _CMD_JAR[serial] = SEC_FILE[1]
+    return True
+
+
+def cmd_mark_bad(serial, why, secs=None):
+    """06/12g: bản cbsec không ra hình / không bật được ở máy này → scrcpy gốc secs giây (mặc định CMD_BAD_S)."""
+    secs = CMD_BAD_S if secs is None else int(secs)
+    _CMD_BAD[serial] = time.time() + secs; _CMD_JAR.pop(serial, None)
+    log(f"  [hình {serial}] scrcpy-cbsec (lệnh K / B) {why} → máy này dùng scrcpy gốc {max(1, secs // 60)} phút")
+
+
 class ScrcpyVideo:
     """Hình lấy THẲNG từ Android: scrcpy-server 2.4 (video=true, control=false) mã hoá H.264 ngay trong máy → từng khung Annex-B → on_au.
        Dùng khi Windows không quay được cửa sổ giả lập (Windows 10 trước 1903: PrintWindow chỉ ra màn ĐEN với MEmu).
@@ -1965,6 +2192,9 @@ class ScrcpyVideo:
         self.cut_in = 0; self._lay_c = None; self._lay_n = 0; self._cut_run = 0                  # 17/11f: khung thiếu lát đã bỏ · cách chia đang kiểm
         self._prev = ""; self._mem_t = 0.0; self._var = False; self._cut_to = False              # khung trước: "emit" đã gửi · "cut" đã bỏ · chia lát không cố định
         self.sec = None                                                  # 04/12: cách chạy root khi lấy hình bằng màn ảo BẢO MẬT (uid 1000) · None = cách cũ
+        self.cmdjar = False                                              # 06/12g: chạy bản cbsec (có lệnh K / B) dù không cần màn ảo bảo mật
+        self.cmd_ok = False                                              # 06/12g: tiến trình này báo "CBCMD on" → hiểu lệnh K / B
+        self.t_cmd = 0.0                                                 # 06/12g: lúc gửi lệnh K / B gần nhất (bộ nén dừng ngay sau đó → máy này không chịu lệnh)
 
     def start(self):
         """Bật scrcpy-server + nối socket hình → (rộng, cao) THẬT của hình. Lỗi → RuntimeError."""
@@ -1979,11 +2209,17 @@ class ScrcpyVideo:
                 if not ensure_jar(): raise RuntimeError("thiếu scrcpy-server")
                 push_jar(self.serial)
         if self.kind == "scrcpy": self.sec = sec_plan(self.serial, probe=not self.quick)    # 04/12: app chặn chụp màn không còn đen
+        self.cmdjar = (self.kind == "scrcpy" and self.sec is None
+                       and cmd_jar(self.serial, push=not self.quick))                      # 06/12g: lệnh K / B tại chỗ (máy ảo + điện thoại thật)
         try:
             return self._launch()
         except AdbGone:
             raise
         except Exception as e:
+            if self.cmdjar and not self.stopped:                         # 06/12g: bản cbsec (lệnh K / B) không bật được → scrcpy gốc ngay, khách không thấy lỗi
+                cmd_mark_bad(self.serial, f"không bật được ({str(e).strip()[:100] or type(e).__name__})", 1800)
+                self.cmdjar = False
+                return self._launch()
             if self.sec is None or self.stopped: raise
             sec_bad(self.serial, f"không ra hình ({str(e).strip()[:120] or type(e).__name__})")
             self.sec = None; self._swept = False                        # chạy lại NGAY bằng cách cũ (khách không thấy lỗi)
@@ -1999,9 +2235,9 @@ class ScrcpyVideo:
         elif self.sec is None and scrcpy_short_args(self.serial):
             # 05/12: điện thoại THẬT Samsung (S10 Android 12 đo thật): app_process SẬP "stack corruption detected" trong
             # ACodec::reconfigEncoder4OtherApps khi tổng đối số ≥ ~260 byte (245 / 255 chạy, 265 sập; xấu nhất ở đây 254) → chỉ ghi tuỳ chọn KHÁC mặc định.
-            cmd = scrcpy_short_cmd(JAR_DEV, scid, self.max_size, self.fps, self.kbps, self.iframe, self.decl)
+            cmd = scrcpy_short_cmd(SEC_DEV if self.cmdjar else JAR_DEV, scid, self.max_size, self.fps, self.kbps, self.iframe, self.decl)
         else:
-            cmd = (f"CLASSPATH={SEC_DEV if self.sec is not None else JAR_DEV} app_process / com.genymobile.scrcpy.Server 2.4 scid={scid:08x} log_level=warn "
+            cmd = (f"CLASSPATH={SEC_DEV if (self.sec is not None or self.cmdjar) else JAR_DEV} app_process / com.genymobile.scrcpy.Server 2.4 scid={scid:08x} log_level=warn "
                    "video=true audio=false control=false tunnel_forward=true send_device_meta=false send_dummy_byte=true "
                    "send_codec_meta=true send_frame_meta=true cleanup=false power_on=false video_codec=h264 "
                    f"max_size={self.max_size} max_fps={self.fps} video_bit_rate={self.kbps * 1000} video_codec_options="
@@ -2053,6 +2289,11 @@ class ScrcpyVideo:
         try:
             for ln in iter(p.stdout.readline, b""):
                 t = ln.decode("utf-8", "replace").strip()
+                if t and "CBCMD on" in t:                                  # 06/12g: bản cbsec có lệnh K / B → xin khung khoá / đổi bitrate tại chỗ
+                    self.cmd_ok = True
+                    if time.time() - _CMD_SAID.get(self.serial, 0.0) > 6 * 3600:
+                        _CMD_SAID[self.serial] = time.time(); log(f"  [hình {self.serial}] ✓ bộ nén nhận lệnh tại chỗ (khung khoá + bitrate không bật lại)")
+                    continue
                 if t and "CBSEC " in t:                                   # 04/12: bản vá cbsec báo màn ảo bảo mật có tạo được không (1 dòng / tiến trình)
                     if "CBSEC on" in t:
                         _sec_mark(self.serial, "on")
@@ -2203,12 +2444,25 @@ class ScrcpyVideo:
 
     def request_key(self):
         """27/11f: cbvideo → xin khung IDR NGAY (1 byte 'K' qua socket hình; cbvideo gọi MediaCodec PARAMETER_KEY_REQUEST_SYNC_FRAME).
-           scrcpy không có lệnh này → False (phiên tự bật lại bộ nén như cũ)."""
-        if self.kind != "cbv": return False
+           06/12g: scrcpy bản cbsec (báo "CBCMD on") cũng hiểu 'K'. scrcpy gốc không có lệnh này → False (phiên tự bật lại bộ nén như cũ)."""
+        if self.kind != "cbv" and not self.cmd_ok: return False
         s = self.sock
         if not s: return False
-        try: s.sendall(b"K"); return True
+        try: s.sendall(b"K")
         except OSError: return False
+        if self.cmd_ok: self.t_cmd = time.time()
+        return True
+
+    def set_rate(self, kbps):
+        """06/12g: đổi bitrate TẠI CHỖ ('B' + int32 bit/giây — MediaCodec PARAMETER_KEY_VIDEO_BITRATE), không bật lại bộ nén.
+           Chỉ scrcpy bản cbsec đã báo "CBCMD on"; còn lại → False (phiên bật lại bộ nén như cũ)."""
+        if self.kind != "scrcpy" or not self.cmd_ok or self.stopped: return False
+        p, s = self.proc, self.sock
+        if not s or p is None or p.poll() is not None: return False
+        try: s.sendall(b"B" + struct.pack(">i", max(100, min(60000, int(kbps))) * 1000))
+        except (OSError, ValueError): return False
+        self.kbps = int(kbps); self.t_cmd = time.time()
+        return True
 
 
 # GIỮ CÚ BẤM (MẶC ĐỊNH TẮT): nhận "đặt ngón" → chờ tối đa TAP_HOLD giây xem có "nhấc ngón" không. Có → gửi đặt + nhấc
@@ -3745,14 +3999,61 @@ class Session:
         """27/11f: phiên đang lấy hình bằng cbvideo (xin được khung IDR ngay → bỏ khung rẻ)."""
         return getattr(self.enc, "enc", "") == "cbvideo"
 
+    def _kcmd(self):
+        """06/12g: bộ nén xin được khung IDR ngay (cbvideo, hoặc scrcpy bản cbsec đã báo "CBCMD on") → bỏ khung rẻ, không bật lại bộ nén."""
+        return self._cbv() or bool(getattr(self.enc, "cmd_ok", False))
+
+    def _rate_live(self, defer=False):
+        """06/12g: chỉ đổi bitrate (cỡ hình / số khung / khai khung không đổi) mà bộ nén nhận lệnh B → đổi TẠI CHỖ, khỏi bật lại (đứng hình).
+           defer=True (HẠ vì nghẽn): mức mới phải đổi cả cỡ hình / số khung → vẫn hạ bitrate tại chỗ NGAY (mạng đỡ nghẽn liền, không đứng hình,
+           không khung khoá to giữa lúc mạng yếu), giữ cỡ hình; DIMS_LAG_S giây sau mạng vẫn yếu mới bật lại ở cỡ mới (4G thường chỉ chập chờn vài giây).
+           True = đã đổi · False = phải bật lại như cũ."""
+        e = self.enc
+        if not isinstance(e, ScrcpyVideo) or not e.cmd_ok or self.closed: return False
+        try:
+            ow, oh, fps, kbps = self._dims()
+            same = (_scr_max(self.src.cw, self.src.ch, max(ow, oh)) == e.max_size and int(fps) == e.fps and self._decl(fps) == e.decl)
+        except Exception:
+            return False
+        if not same and not (defer and DIMS_LAG_S > 0 and 0 < kbps < int(e.kbps or 0)): return False
+        old = self.kbps
+        if not e.set_rate(kbps): return False
+        self.kbps = kbps; self.t_rate0 = time.time(); self.n_live = getattr(self, "n_live", 0) + 1
+        if same:
+            self._dims_due = 0.0
+            log(f"  {self.name}: đổi bitrate tại chỗ {old} → {kbps} kbps (không bật lại bộ nén)")
+        else:
+            self._dims_due = getattr(self, "_dims_due", 0.0) or (time.time() + DIMS_LAG_S)
+            log(f"  {self.name}: hạ bitrate tại chỗ {old} → {kbps} kbps, giữ cỡ hình (mạng vẫn yếu sau {DIMS_LAG_S:g} giây mới đổi cỡ)")
+        return True
+
+    def _rtc_idle_key(self, now):
+        """06/12g: đường UDP + bộ nén nhận lệnh K: màn hình đứng yên (điện thoại thật Samsung gần như không lặp khung dù scrcpy xin lặp sau
+           100 ms — đo S10: 0,25–2,5 khung/giây) quá RTC_IDLE_KEY_S giây chưa có khung → xin 1 khung khoá. Đường UDP luôn có hình
+           ≥ 1 khung/giây: app / web không báo "UDP đứng" oan (ngưỡng 2,5 giây) rồi về TCP, mất gói lúc màn đứng yên cũng tự lành ngay."""
+        if not self.rtc_on or RTC_IDLE_KEY_S <= 0 or self.closed or self.is_preview: return False
+        if not (isinstance(self.enc, ScrcpyVideo) and getattr(self.enc, "cmd_ok", False)): return False
+        last = max(float(getattr(self, "t_au", 0.0) or 0.0), float(getattr(self, "rtc_on_t", 0.0) or 0.0), float(self._kq_t or 0.0))
+        if now - last < RTC_IDLE_KEY_S: return False
+        return self._cbv_key(force=True)
+
+    def _dims_check(self, now):
+        """06/12g: đã hạ tại chỗ mà giữ cỡ hình (_rate_live defer) → tới hạn: mức hiện tại vẫn cần cỡ khác thì bật lại; đã về cỡ cũ thì thôi."""
+        due = getattr(self, "_dims_due", 0.0)
+        if not due or now < due or self.restart_req: return False
+        self._dims_due = 0.0
+        if self._rate_live(): return False
+        self.restart_req = "quality"
+        return True
+
     def _a9slow(self):
         """Android 9 lấy hình bằng scrcpy: bỏ 1 khung = bật lại bộ nén (đắt) → ngưỡng bỏ khung nới ra (27/11e). cbvideo: như máy khác."""
-        return self.a9 and not self._cbv()
+        return self.a9 and not self._kcmd()
 
     def _cbv_key(self, force=False):
         """cbvideo: xin khung IDR (tối đa 4 lần / giây). True = đã gửi lệnh."""
         now = time.time()
-        if not self._cbv() or (not force and now - self._kq_t < CBV_KEY_GAP): return False
+        if not self._kcmd() or (not force and now - self._kq_t < CBV_KEY_GAP): return False
         self._kq_t = now
         try: ok = bool(self.enc.request_key())
         except Exception: ok = False
@@ -3777,6 +4078,11 @@ class Session:
         self.vw = self.vh = 0; self.gen = 0; self.fps = 30; self.kbps = 0
         self.ack_pts = None; self.ack_t = 0.0; self.lag_ms = 0; self.base_ms = 0.0
         self.kbps_cur = None; self.kbps_cap = PRESETS[self.cur_q][2]; self.rate_t = 0.0
+        self._vui_said = False                                # 06/12g: đã ghi nhật ký SPS hình UDP 1 lần
+        self.t_au = 0.0                                       # 06/12g: lúc gửi khung cuối qua đường UDP
+        self.rtc_csth = collections.deque(maxlen=6)           # 06/12g: vài nhịp số liệu UDP gần nhất của app (nhật ký lúc về TCP)
+        self.rtc_sth = collections.deque(maxlen=6)            # 06/12g: … và của cbrtc (gửi bao nhiêu kbps, hàng chờ)
+        self._dims_due = 0.0                                  # 06/12g: đã hạ bitrate tại chỗ, giữ cỡ hình — tới lúc này mạng vẫn yếu mới đổi cỡ (bật lại)
         self.net = str(hello.get("net") or "")[:2]           # app điện thoại báo loại mạng: w = wifi · c = 4G/5G
         try: self.dl = max(0, min(10 ** 6, int(float(hello.get("dl") or 0))))      # app / web báo tốc độ tải ước lượng (kbps) — chỉ để bắt đầu nhẹ
         except (TypeError, ValueError, OverflowError): self.dl = 0
@@ -3973,7 +4279,7 @@ class Session:
         k = AUTO_CELL_KBPS if self.q == "auto" and self.net == "c" else None
         if self.q == "auto" and getattr(self.link, "kind", "") == "ws": k = min(k or WS_START_KBPS, WS_START_KBPS)
         if self.q == "auto" and 0 < self.dl < DL_HINT_MAX:     # app / web tự báo mạng đang yếu → bắt đầu ~60% tốc độ đó, mạng ổn tự tăng
-            k = min(k or 10 ** 9, max(MIN_KBPS + 120, int(self.dl * 0.6)))
+            k = min(k or 10 ** 9, max(START_MIN_KBPS, int(self.dl * 0.6)))     # 06/12g: sàn START_MIN_KBPS (trước MIN_KBPS + 120 = 300)
         return k
 
     def _adm(self):
@@ -4026,9 +4332,23 @@ class Session:
         self.hold_until = 0.0; self.hold_s = 0.0; self.last_cong = 0.0
         return had
 
+    def _unpark(self, prev_req):
+        """06/12g: app hết ĐẬU phiên (vuốt quay lại máy này) / bỏ giới hạn ô nhỏ → về mức đang chạy TRƯỚC khi đậu. Trước: kẹt 300 kbps
+           (480p 15 khung, mờ + giật) rồi leo dần ≥ 45 giây / bậc, mỗi bậc bật lại bộ nén — khách vuốt qua lại giữa các máy thấy 'lag kinh khủng'."""
+        pre = getattr(self, "_kbps_pre", None)
+        if not prev_req or self.kbps_req or not pre: return False
+        self._kbps_pre = None; k = pre[0]
+        if self.q != "auto": return False
+        old = self.kbps_cur
+        self.kbps_cur = None if (k is None or self.kbps_cur is None) else max(int(self.kbps_cur), int(k))     # None = trần của mức chất lượng
+        if self.kbps_cur != old:
+            log(f"  {self.name}: hết đậu phiên → về " + (f"{self.kbps_cur} kbps" if self.kbps_cur else "mức trần") + f" như trước khi đậu (không kẹt {old} kbps)")
+        return True
+
     def _rate_save(self, bump=0):
-        """bump=1: vừa phải hạ vì nghẽn (đếm số lần → biết khách mạng yếu thường xuyên) · bump=-1: đã lên lại gần trần (mạng khoẻ) → xoá đếm."""
-        if self.q != "auto" or self.kbps_cur is None: return
+        """bump=1: vừa phải hạ vì nghẽn (đếm số lần → biết khách mạng yếu thường xuyên) · bump=-1: đã lên lại gần trần (mạng khoẻ) → xoá đếm.
+           06/12g: app đang tự giới hạn (đậu phiên 300 kbps / ô nhỏ) → KHÔNG nhớ (không phải sức mạng của khách)."""
+        if self.q != "auto" or self.kbps_cur is None or self.kbps_req: return
         now = time.time()
         if len(_RATE_MEM) > 5000:
             for k in [k for k, v in _RATE_MEM.items() if not self._mem_ok(v, now)]: _RATE_MEM.pop(k, None)
@@ -4098,7 +4418,7 @@ class Session:
         d = self.__dict__.get("dr")
         if d is None: d = self.dr = {}
         d[why] = d.get(why, 0) + n
-        if self._cbv(): self._cbv_key()                       # 27/11f: cbvideo → xin khung IDR ngay, khỏi đứng hình chờ / bật lại bộ nén
+        if self._kcmd(): self._cbv_key()                      # 27/11f: cbvideo (06/12g: + scrcpy cbsec) → xin khung IDR ngay, khỏi đứng hình chờ / bật lại bộ nén
 
     def _enqueue(self, it):
         pl = self.prodlog
@@ -4233,7 +4553,7 @@ class Session:
     async def restart_video(self, size_msg=False, cpu=False):
         async with self.vlock:
             if self.closed: return
-            self.wait_key = True; self.n_restart += 1
+            self.wait_key = True; self.n_restart += 1; self._dims_due = 0.0
             old = (self.vw, self.vh)
             try: w, h = await asyncio.to_thread(self._start_video, cpu)
             finally: self.last_restart = time.time(); self.t_rate0 = time.time()
@@ -4436,12 +4756,19 @@ class Session:
         if self.ack_pts is None or not self.inflight: return 0
         return max(0.0, (time.time() - self.inflight[0][2]) * 1000 - self.base_ms)
 
+    def _rtc_vui(self, data):
+        """06/12g: SPS của khung đi UDP khai "không xếp lại khung" (_au_low_delay) — chỉ đường UDP, đường TCP giữ nguyên SPS gốc."""
+        out, note = _au_low_delay(data)
+        if note and not self._vui_said:
+            self._vui_said = True; log(f"  {self.name}: SPS hình UDP: {note}")
+        return out
+
     async def _send_au(self, it):
         gen, data, key, cfg, pts, tp = it
         if self.rtc_sid:                                       # 06/12a: đường UDP đang mở → đưa nguyên khung sang cbrtc
-            RTC_HUB.au(self.rtc_sid, key, pts, data)
+            RTC_HUB.au(self.rtc_sid, key, pts, self._rtc_vui(data) if (key or cfg) and RTC_VUI else data)
             if self.rtc_on:                                    # web đã nhận hình qua UDP → thôi gửi hình trên TCP (điều khiển / tiếng vẫn đi TCP)
-                self.sent += 1; self.bytes += len(data)
+                self.sent += 1; self.bytes += len(data); self.t_au = time.time()
                 if key: self.key_grace = time.time() + 1.0; self.last_key_sent = time.time()
                 return
         await self.link.send(S_VIDEO, struct.pack(">BQ", (1 if key else 0) | (2 if cfg else 0), pts) + data, timeout=10)
@@ -4593,7 +4920,7 @@ class Session:
         elif t == "off":
             self._rtc_stop(f"web báo {str(j.get('why') or '?')[:60]}", tell=False)
         elif t == "st":
-            j["_t"] = time.time(); self.rtc_cst = j
+            j["_t"] = time.time(); self.rtc_cst = j; self.rtc_csth.append(j)
 
     async def _rtc_offer(self, sdp):
         if self.rtc_sid: self._rtc_stop("mở lại", tell=False)
@@ -4621,13 +4948,32 @@ class Session:
         if sid: RTC_HUB.close(sid)
         if was_on:
             self.wait_key = True; self.inflight.clear(); self.ack_pts = None
-            if self._cbv(): self._cbv_key(force=True)
+            if self._kcmd(): self._cbv_key(force=True)
             cap = PRESETS.get(self.cur_q, PRESETS["bal"])[2]
             if not self.kbps_req and self.kbps_cur and self.kbps_cur > cap:      # đang ở mức chỉ đường UDP chịu được → về mức của TCP
                 self.kbps_cur = cap; self.restart_req = self.restart_req or "quality"
-            log(f"  {self.name}: hình về đường TCP ({why})")
+            log(f"  {self.name}: hình về đường TCP ({why}){self._rtc_diag()}")
         if tell and not self.closed:
             self.link.send_nowait(S_RTC, json.dumps({"t": "down", "why": why}, ensure_ascii=False).encode())
+
+    def _rtc_diag(self):
+        """06/12g: số liệu UDP lúc về TCP (để biết vì mạng mất gói hay vì máy khách): mất gói · ước lượng băng thông · gói gửi lại ·
+           xin khung khoá · khung bỏ ở hàng chờ cbrtc · app nhận bao nhiêu khung/giây, mất bao nhiêu gói/giây · loại đường."""
+        rs_, cs_ = self.rtc_st or {}, self.rtc_cst or {}; out = []
+        try:
+            if rs_.get("loss") is not None: out.append(f"mất {round(float(rs_.get('loss') or 0) * 100)}% gói")
+            if rs_.get("bwe"): out.append(f"ước lượng {int(rs_.get('bwe'))} kbps")
+            hs = [x for x in self.rtc_sth if time.time() - float(x.get("_t", 0)) < 6.5]
+            if hs: out.append("cbrtc gửi kbps/hàng mỗi giây " + " ".join(f"{int(x.get('kbps') or 0)}/{int(x.get('q') or 0)}" for x in hs))
+            for k, lb in (("nack", "gửi lại"), ("pli", "xin khoá"), ("qdrop", "bỏ ở hàng chờ")):
+                if rs_.get(k): out.append(f"{lb} {int(rs_.get(k))}")
+            if cs_.get("fps") is not None: out.append(f"app {cs_.get('fps')} khung/giây, mất {cs_.get('lost', 0)} gói/giây")
+            if cs_.get("pair"): out.append(str(cs_.get("pair"))[:24])
+            if self.t_au > 0: out.append(f"khung cuối gửi {time.time() - self.t_au:.1f} giây trước")
+            h = [x for x in self.rtc_csth if time.time() - float(x.get("_t", 0)) < 6.5 and "fr" in x]
+            if h: out.append("app (gói·)khung nhận/giải mã mỗi giây " + " ".join((f"{int(x.get('pk') or 0)}·" if "pk" in x else "") + f"{int(x.get('fr') or 0)}/{int(x.get('fd') or 0)}" for x in h))
+        except (TypeError, ValueError): pass
+        return (" · " + " · ".join(out)) if out else ""
 
     def _rtc_state(self, s):
         if s in ("failed", "closed") and self.rtc_sid: self._rtc_stop(f"UDP {s}")
@@ -4635,14 +4981,14 @@ class Session:
     def _rtc_pli(self):
         """Trình duyệt xin khung khoá (vừa nối xong / mất gói không cứu được). cbvideo: xin IDR ngay. scrcpy: khung khoá tự có mỗi ~1 giây,
            chỉ bật lại bộ nén khi đã > 2,5 giây chưa có khung khoá."""
-        if self._cbv(): self._cbv_key(force=True); return
+        if self._kcmd(): self._cbv_key(force=True); return       # 06/12g: scrcpy cbsec cũng xin IDR ngay (trước: chờ / bật lại bộ nén)
         now = time.time()
         if self.rtc_on and now - self.last_key_sent > 2.5 and now - self.last_restart > 2.5 and not self.restart_req:
             self.restart_req = "key"
 
     def _rtc_stats(self, j):
         """Số liệu cbrtc mỗi giây (bwe · loss · rtt · kbps · q · qdrop · pace_ms). Tự hạ / tăng bitrate."""
-        now = time.time(); j["_t"] = now; self.rtc_st = j
+        now = time.time(); j["_t"] = now; self.rtc_st = j; self.rtc_sth.append(j)
         if not self.rtc_on or self.closed or self.is_preview: return
         cur = int(self.kbps_cur or self.kbps_cap or 0)
         loss = float(j.get("loss") or 0); bwe = int(j.get("bwe") or 0); sent = int(j.get("kbps") or 0)
@@ -4733,15 +5079,17 @@ class Session:
                     if time.time() - self.last_key_sent > 1.5 and time.time() - self.last_restart > 1.5: self.restart_req = "key"
                 elif t == C_QUALITY:
                     j = json.loads(p.decode() or "{}")
-                    old_q = self.q
+                    old_q = self.q; prev_req = self.kbps_req
                     if j.get("q") in PRESETS or j.get("q") == "auto":
                         self.q = j["q"]; self.cur_q = "bal" if self.q == "auto" else self.q
                     self.fps_req = int(j.get("fps") or self.fps_req or 0); self.kbps_req = int(j.get("kbps") or 0)
+                    if self.kbps_req and not prev_req: self._kbps_pre = (self.kbps_cur,)     # 06/12g: app ĐẬU phiên (10 khung · 300 kbps) / ô nhỏ → nhớ mức đang chạy
                     self.kbps_cur = self._kbps_start(); self.restart_req = "quality"
                     if "fps" not in j or self.q != old_q:        # 17/11e: khách TỰ chọn chất lượng (không phải app tự xin 30 khung) → dò lại từ đầu
                         if self._rate_forget(): log(f"  {self.name}: khách tự chọn chất lượng → bỏ mức mạng yếu đã nhớ, dò lại từ đầu")
                     else:
                         self.ceil_kbps = 0; self._rate_load()    # app tự xin 30 khung (máy khách giải mã không kịp) → giữ mức đã dò
+                    self._unpark(prev_req)
                 elif t == C_AUDIO_CTL and len(p) >= 1:      # 05/12c · H: khách tắt/bật tiếng phía mình (máy chủ giữ bắt tiếng để loa máy im)
                     self.audio_on = bool(p[0])
                     if not self.audio_on: self.aud_q.clear()
@@ -4797,6 +5145,12 @@ class Session:
                         _CBV_BAD[self.serial] = time.time() + CBV_BAD_S       # 27/11f: cbvideo thoát khi chưa ra hình → máy này dùng scrcpy 30 phút
                         log(f"  {self.name}: cbvideo dừng khi chưa ra hình → lấy hình bằng scrcpy {CBV_BAD_S // 60} phút")
                         await self.restart_video(); continue
+                    if self.sent == 0 and getattr(self.enc, "enc", "") == "scrcpy" and getattr(self.enc, "cmdjar", False):
+                        cmd_mark_bad(self.serial, "dừng khi chưa ra khung")              # 06/12g: thử bản gốc trước khi đổi cách khác
+                        await self.restart_video(); continue
+                    if getattr(self.enc, "cmdjar", False) and time.time() - float(getattr(self.enc, "t_cmd", 0.0) or 0.0) < CMD_DIE_S:
+                        cmd_mark_bad(self.serial, "bộ nén dừng ngay sau lệnh đổi bitrate / khung khoá")   # 06/12g: bộ nén máy này không chịu lệnh → scrcpy gốc 6 giờ
+                        await self.restart_video(); continue
                     if self.sent == 0 and getattr(self.enc, "enc", "") == "scrcpy":
                         if int(getattr(self.enc, "decl", 0) or 0) > 0:
                             _DECL_BAD[self.serial] = time.time() + 6 * 3600     # 05/12b: khai frame-rate mà scrcpy dừng khi chưa ra khung → cách cũ 6 giờ
@@ -4815,8 +5169,8 @@ class Session:
                 if not getattr(self, "wait_key", False): self._wk_t = 0.0
                 elif not self._wk_t:
                     self._wk_t = time.time()
-                    if self._cbv(): self._cbv_key()                      # 27/11f: chờ khung khoá (bỏ khung / xoay / mạng) → xin IDR ngay
-                elif self._cbv():
+                    if self._kcmd(): self._cbv_key()                     # 27/11f: chờ khung khoá (bỏ khung / xoay / mạng) → xin IDR ngay
+                elif self._kcmd():
                     wt = time.time() - self._wk_t
                     if wt > CBV_KEY_MAX_S and not self.restart_req and time.time() - self.last_restart > 2.0:
                         self.restart_req = "key"; self.n_keyfix += 1; self._wk_t = time.time()   # xin mãi không có khung khoá → bật lại như cũ
@@ -4828,12 +5182,16 @@ class Session:
                 if getattr(self, "_aud_retry_at", 0.0) and time.time() >= self._aud_retry_at and not self._aud_starting and not self._aud_off_sent:
                     self._aud_retry_at = 0.0; threading.Thread(target=self._audio_start_bg, daemon=True).start()
                 if self.restart_req and time.time() - self.last_restart > 1.0:
-                    self.restart_req = None; await self.restart_video()
+                    rq = self.restart_req; self.restart_req = None
+                    down = rq == "quality" and self.kbps_cur is not None and int(self.kbps_cur) < int(self.kbps or 0)
+                    if not (rq == "quality" and self._rate_live(defer=down)): await self.restart_video()     # 06/12g: chỉ đổi bitrate → tại chỗ
+                self._dims_check(time.time()); self._rtc_idle_key(time.time())
                 if not self.is_preview and self._early_down(time.time()): continue      # nhịp sau bật lại bộ nén ở mức mới
                 if self._may_raise(time.time()) and self._rtc_raise_ok(time.time()):
                     self.kbps_cur = self._raise_to(time.time()); self.rate_t = time.time()
                     self._rate_save(-1 if self.kbps_cur >= self.kbps_cap * 0.9 else 0)
-                    log(f"  {self.name}: mạng ổn → tăng lên {self.kbps_cur} kbps"); await self.restart_video()
+                    log(f"  {self.name}: mạng ổn → tăng lên {self.kbps_cur} kbps")
+                    if not self._rate_live(): await self.restart_video()                         # 06/12g: chỉ đổi bitrate → tại chỗ
             except Closed:
                 return
             except Deny as d:
@@ -4871,6 +5229,7 @@ class Session:
                 if self.rtc_on:                                        # 06/12a+b: hình đang đi đường UDP
                     st["u"] = 1; rs_ = self.rtc_st or {}; cs_ = self.rtc_cst or {}
                     if rs_.get("rtt") is not None: st["urtt"] = rs_.get("rtt")
+                    if self.t_au > 0: st["la"] = round(max(0.0, time.time() - self.t_au), 2)   # 06/12g: khung cuối đi UDP cách đây bao lâu — app / web chỉ báo "UDP đứng" khi máy chủ gửi khung SAU khung cuối nó nhận (màn đứng yên ≠ đứng hình)
                     if self._adm(): st["ubwe"] = rs_.get("bwe"); st["uloss"] = round(float(rs_.get("loss") or 0) * 100, 1); st["uin"] = self.rtc_in_n
                     if self._adm():
                         if rs_.get("q") is not None: st["uq"] = rs_.get("q")
@@ -6889,6 +7248,7 @@ async def main():
     if not SELFTEST and IM_LOA:
         threading.Thread(target=_silence_loop, daemon=True).start()
     if SEC_ON and not SELFTEST: ensure_sec_files(wait=False)          # tải sẵn ở luồng nền (khách mở máy đầu tiên không phải chờ)
+    if STREAM_CMD and not SELFTEST: ensure_cmd_file(wait=False)       # 06/12g: bản cbsec cho lệnh K / B — cả máy chủ tắt STREAM_SECURE
     log("bản 03/12m: sổ đường nối — đếm khách / máy PC cho thuê vào trạm bằng đường nào (mạng nhà · IP công khai · VPS trung chuyển · vòng Cloudflare),"
         " ghi logs\\routes.json mỗi phút → thẻ máy chủ trên web admin. Chỉ đếm, không đổi cách phát hình")
     log("bản 30/11a: VPS trung chuyển nội địa — " + ((f"web / iPhone đi {RELAY_HOST}" + (" · app thêm đường thẳng qua VPS" if RELAY_DIRECT else ""))
@@ -6924,6 +7284,7 @@ async def main():
         f" Tự động lên tới {RTC_AUTO_KBPS} kbps; web không thấy hình UDP thì tự về TCP)" if rtc_ok else
         ("TẮT (STREAM_RTC=0)" if not RTC_ON else "tắt khi tự kiểm")))
     log("bản 06/12b: đường UDP mượt mạng kém — cbrtc rải gói đều (pacing, kênh đệm 6 khung, đầy thì bỏ + xin khung khoá), web tự chỉnh bộ đệm chống giật 0..150 ms")
+    log("bản 06/12g: lệnh tại chỗ cho bộ nén — " + ("BẬT: xin khung khoá / đổi bitrate không bật lại scrcpy (máy lấy hình thẳng từ Android)" if STREAM_CMD else "TẮT (STREAM_CMD=0)"))
     log("bản 06/12e: đường UDP qua VPS trung chuyển — " + (("BẬT: máy chủ không mở được cổng UDP vẫn đi UDP (khách → VPS → frp → cbrtc), nối thẳng được thì vẫn đi thẳng"
         if RELAY_UDP else "chờ vnrelay mở đường n<N>-udp (cần VPS trung chuyển; tắt riêng: VPS_UDP=0)") if rtc_ok else "không dùng (đường UDP đang tắt)"))
     seen_task = None if SELFTEST else asyncio.create_task(seen_loop())          # ghi máy nào đang có người xem (máy ngủ) — giữ biến: task không bị dọn

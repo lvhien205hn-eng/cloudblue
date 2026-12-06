@@ -43,6 +43,8 @@ PRE_ON_TIMEOUT = 6.0                      # quá 6 giây sau offer mà hình TCP
 PRE_ON_TCP_GAP = 2.0
 STALL_TIMEOUT = 2.5                       # đang dùng UDP mà 2,5 giây không có khung mới → kiểm tra đứng hình
 SRV_STATS_FRESH = 4.5                     # sự kiện "stats" gần nhất < 4,5 giây có fps ≥ 3 → máy chủ vẫn đang gửi
+SRV_AFTER = 1.0                           # 06/12g: máy chủ gửi khung sau khung cuối ta nhận ≥ 1 giây…
+SRV_ARRIVE = 1.0                          # …và khung đó lẽ ra đã tới ≥ 1 giây → mới tính đứng hình UDP
 HEALTHY_RESET_SECS = 60.0
 RTC_MAX_PAYLOAD = 60000
 
@@ -128,6 +130,7 @@ class RtcLink:
 
         self._srv_fps = 0.0
         self._srv_stats_t = 0.0
+        self._srv_la = None                  # 06/12g: "la" máy chủ báo (khung cuối đi UDP cách lúc gửi số liệu bao nhiêu giây)
 
         self._st_busy = False
         self._st_prev = None                  # {"t": monotonic, "lost": int, "frz": int, "n": int}
@@ -308,6 +311,18 @@ class RtcLink:
         except RuntimeError:
             pass
 
+    def _srv_sending(self, now):
+        """Máy chủ còn gửi hình mà ta không nhận được? 06/12g: máy chủ báo "la" → chỉ True khi máy chủ đã gửi khung SAU khung cuối ta nhận
+           ≥ SRV_AFTER giây và khung đó lẽ ra đã tới ≥ SRV_ARRIVE giây. Điện thoại thật màn đứng yên gửi khung từng đợt (S10: 0,25–2,5
+           khung/giây) → "fps ≥ 3" của đợt trước làm tưởng đứng hình rồi về TCP oan. Máy chủ cũ (không có "la") → quy tắc fps ≥ 3."""
+        if not (self._srv_stats_t > 0.0 and now - self._srv_stats_t < SRV_STATS_FRESH):
+            return False
+        la = self._srv_la
+        if la is not None:
+            srv_last = self._srv_stats_t - la
+            return srv_last - self._last_f > SRV_AFTER and now - srv_last > SRV_ARRIVE
+        return self._srv_fps >= 3.0
+
     def note_server_stats(self, d):
         """Cập nhật S_STATS từ máy chủ để biết máy chủ còn đang gửi hình (fps ≥ 3) hay không."""
         if not isinstance(d, dict):
@@ -316,6 +331,10 @@ class RtcLink:
             self._srv_fps = float(d.get("fps") or 0.0)
         except (TypeError, ValueError):
             self._srv_fps = 0.0
+        try:
+            self._srv_la = float(d["la"]) if d.get("la") is not None else None
+        except (TypeError, ValueError):
+            self._srv_la = None
         self._srv_stats_t = time.monotonic()
 
     def send_input(self, msg_type, payload=b""):
@@ -744,7 +763,7 @@ class RtcLink:
                     continue
             else:
                 if self._last_f and now - self._last_f > STALL_TIMEOUT:
-                    sending = (self._srv_stats_t > 0.0 and now - self._srv_stats_t < SRV_STATS_FRESH and self._srv_fps >= 3.0)
+                    sending = self._srv_sending(now)
                     cs = self._pc.connectionState if self._pc is not None else ""
                     if sending or cs in ("disconnected", "failed"):
                         await self._down_coro(f"đứng hình UDP {now - self._last_f:.1f} giây", from_srv=False)
