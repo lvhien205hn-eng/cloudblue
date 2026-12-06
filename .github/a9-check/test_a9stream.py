@@ -346,8 +346,10 @@ def prof_main(ver, cores, encs):
     if have_cb and have_lib:
         tests += [dict(tag="cbvideo openh264 · 800 · 30 · xin khoá ×3", msz=800, fps=30, kbps=3000, secs=7, cls=CbVideoN, keys=3, sample=True,
                        record=os.path.join(ROOT, f"cbn800-{API}.h264")),
-                  dict(tag="cbvideo openh264 · 800 · 30 · đổi bitrate 3000→600→6000 (lệnh B)", msz=800, fps=30, kbps=3000, secs=9.5,
-                       cls=CbVideoN, rates=[(3.0, 600), (6.0, 6000)], record=os.path.join(ROOT, f"cbnB-{API}.h264")),
+                  # 06/12i: màn thử (Cài đặt cuộn) chỉ cần ~250–850 kbps → trần 3000 / 600 không chạm tới (lượt đầu: 245 → 543 → 844, không kết luận được).
+                  # Bắt đầu ở 100 kbps (bộ nén PHẢI nén chặt) → B 6000 (thả ra: tăng hẳn) → B 100 (chặt lại: giảm hẳn).
+                  dict(tag="cbvideo openh264 · 960 · 30 · đổi bitrate 100→6000→100 (lệnh B)", msz=960, fps=30, kbps=100, secs=9.5,
+                       cls=CbVideoN, rates=[(3.0, 6000), (6.0, 100)], record=os.path.join(ROOT, f"cbnB-{API}.h264")),
                   dict(tag="cbvideo openh264 · 800 · 60", msz=800, fps=60, kbps=3000, cls=CbVideoN),
                   dict(tag="cbvideo openh264 · 960 · 30", msz=960, fps=30, kbps=3000, cls=CbVideoN, record=os.path.join(ROOT, f"cbn960-{API}.h264")),
                   dict(tag="cbvideo openh264 · 1280 · 30", msz=1280, fps=30, kbps=3000, cls=CbVideoN, record=os.path.join(ROOT, f"cbn1280-{API}.h264")),
@@ -388,13 +390,13 @@ def prof_main(ver, cores, encs):
     # cbvideo đạt: dựng được + ra hình + giải mã sạch → bước sau lưu cbvideo.jar vào nhánh
     cb = next((r for r in res if "800 · 30 · xin" in r.get("tag", "") and r.get("tag", "").startswith("cbvideo")), None)
     ok = bool(cb and cb.get("probe") and cb["probe"][1] >= max(5, int(cb.get("frames", 0) * 0.9)) and cb["probe"][2] == 0 and not cb.get("err"))
-    # 06/12i: bản có lệnh B chỉ được lưu khi: báo CBCMD · nhận B (vẫn chạy, đoạn nào cũng ra khung) · 600 kbps nhỏ hẳn 3000 · lên lại khi 6000 · giải mã sạch
+    # 06/12i: bản có lệnh B chỉ được lưu khi: báo CBCMD · nhận B (vẫn chạy, đoạn nào cũng ra khung) · B 6000 tăng hẳn so với 100 · B 100 giảm hẳn lại · giải mã sạch
     cbB = next((r for r in res if "lệnh B" in r.get("tag", "")), None)
     okB = None
     if cbB is not None:
         ph = cbB.get("rate_ph") or []; pr = cbB.get("probe")
         okB = bool(not cbB.get("err") and cbB.get("cbcmd") and cbB.get("alive") and all(cbB.get("b_sent") or [False]) and len(ph) == 3
-                   and all(p["frames"] >= 10 for p in ph) and ph[1]["kbps"] < 0.75 * ph[0]["kbps"] and ph[2]["kbps"] > ph[1]["kbps"] * 1.3
+                   and all(p["frames"] >= 10 for p in ph) and ph[1]["kbps"] > 1.6 * ph[0]["kbps"] and ph[2]["kbps"] < 0.6 * ph[1]["kbps"]
                    and pr and pr[2] == 0 and pr[1] >= max(5, int(cbB.get("frames", 0) * 0.9)))
         say(f"- cbvideo lệnh B (đổi bitrate tại chỗ): **{'ĐẠT' if okB else 'CHƯA'}**")
         ok = ok and okB

@@ -139,8 +139,8 @@ except Exception as ex:
 ck("classes.dex có chuỗi 'cbvideo: CBCMD on K B' + setRate + setBitrate (đúng bản 06/12i, không phải jar cũ)",
    b"cbvideo: CBCMD on K B" in dex and b"setRate" in dex and b"setBitrate" in dex, len(dex))
 A9W = rd(".github", "workflows", "a9-check.yml"); A9S = rd(".github", "a9-check", "test_a9stream.py")
-ck("CI Android 9: đo lệnh B (3000→600→6000) · jar chỉ được lưu khi B đạt (còn chạy · 600 nhỏ hẳn · lên lại · giải mã sạch)",
-   "rates=[(3.0, 600), (6.0, 6000)]" in A9S and "ok = ok and okB" in A9S and 'ph[1]["kbps"] < 0.75 * ph[0]["kbps"]' in A9S
+ck("CI Android 9: đo lệnh B (100→6000→100) · jar chỉ được lưu khi B đạt (còn chạy · 6000 tăng hẳn · 100 giảm hẳn · giải mã sạch)",
+   "rates=[(3.0, 6000), (6.0, 100)]" in A9S and "ok = ok and okB" in A9S and 'ph[1]["kbps"] > 1.6 * ph[0]["kbps"] and ph[2]["kbps"] < 0.6 * ph[1]["kbps"]' in A9S
    and "hashFiles('cbvideo-ok.txt')" in A9W)
 
 # ========================================================================= 4
