@@ -221,7 +221,9 @@ console.log(JSON.stringify({
 # 05/12c · duyệt của Claude
 ck("Android: nhận lại phiên đậu → phát lại AUDIO_INFO gần nhất cho bộ phát mới · đậu → AUDIO_CTL 0 · nhận lại → AUDIO_CTL theo nút",
    "lastAudioInfo = j;" in SC and "if (s != null && j != null && !closed) s.onAudioInfo(j);" in SC
-   and "if (c != null && !pc) c.audioCtl(false);" in CA and "if (!pc) { startAudio(client); client.audioCtl(audioOn); }" in CA)
+   and "if (c != null && !pc) c.audioCtl(false);" in CA
+   and ("if (!pc) { startAudio(client); client.audioCtl(audioOn); }" in CA      # 06/12a: khối if (!pc) tách dòng để thêm rtc.attach
+        or re.search(r"if \(!pc\) \{\s*startAudio\(client\);\s*client\.audioCtl\(audioOn\);", CA)))
 ck("PC: bộ trộn tiếng đặt 48 kHz TRƯỚC pygame.init() · giải mã theo tần số / số kênh THẬT của pygame.mixer (app mở 44,1 kHz không làm tiếng chậm / trầm)",
    "pygame.mixer.pre_init(48000, -16, 2, 1024)" in BPC and "fr, sz, chs = pygame.mixer.get_init()" in BPC
    and 'av.AudioResampler(format="s16", layout="stereo" if chs >= 2 else "mono", rate=int(fr))' in BPC)
