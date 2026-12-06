@@ -856,7 +856,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.23";                // 05/12: copy / dán — nút "Copy từ máy" (lúc nào cũng mở lại được), Ctrl+V dán qua sự kiện paste (không hỏi quyền, chạy Safari / Firefox), hộp dán có "Lấy chữ đã copy" + mở bàn phím ngay trên iPhone, báo lỗi khi mất kết nối thay vì báo "Đã dán" sai · 04/12d: giữ kết nối máy vừa rời 5 phút (đỗ nền) + nhớ hướng ngang/dọc từ phiên điều khiển · web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.24";                // 06/12a: hình đi đường UDP (WebRTC, giống GenPlay) — mất gói không đứng cả dòng, không vòng Cloudflare; chạm qua DataChannel; UDP không thông / đứng hình thì tự về TCP · 05/12: copy / dán — nút "Copy từ máy" (lúc nào cũng mở lại được), Ctrl+V dán qua sự kiện paste (không hỏi quyền, chạy Safari / Firefox), hộp dán có "Lấy chữ đã copy" + mở bàn phím ngay trên iPhone, báo lỗi khi mất kết nối thay vì báo "Đã dán" sai · 04/12d: giữ kết nối máy vừa rời 5 phút (đỗ nền) + nhớ hướng ngang/dọc từ phiên điều khiển · web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -1357,6 +1357,8 @@ function parkCurrent() {                              // 04/12d: đỗ kết n�
     q: P.q, pts: P.pts || 0n, newVid: false, ackT: 0, lastRx: P.lastRx || now, t: now,
     pingT: 0, ackIv: 0,
   };
+  e.rtc = RT.want;
+  if (RT.pc) { wsSendJSON(ws, T_RTC, { t: "off", why: "đỗ nền" }); rtcClose(); }      // 06/12a: đỗ nền → hình về TCP (nhẹ 10 khung/s)
   P.stopped = true; clearTimeout(P.timer);
   P.ws = null;                                        // tách khỏi P trước khi detach() để KHÔNG đóng socket và KHÔNG gửi BYE
   detach(); resetDecoder(); dropHeld(); unwake(); kbHide(); swStop();
@@ -1437,6 +1439,7 @@ function parkAdopt(id) {                              // 04/12d: nhận lại k�
   ws.onerror = () => {};
   startTimers();
   sendJSON(T.QUALITY, { q: P.q, fps: IS_WEBKIT || P.fps30 || P.sw ? 30 : 60 });
+  RT.want = !!e.rtc; if (RT.want && rtcCan()) rtcStart();                 // 06/12a: nhận lại máy đỗ nền → mở lại đường UDP
   P.lastAsk = 0; askKey();
   send(T.PING, u64(Date.now()));
   return true;
@@ -1682,7 +1685,7 @@ function linkUp(c, ws, token) {            // 1 đường vừa mở được �
   ws.onmessage = ev => { if (P.ws === ws) onMsg(ev.data); };
   ws.onclose = () => { if (P.ws === ws) linkLost("kết nối bị đóng"); };
   ws.onerror = () => {};
-  sendJSON(T.HELLO, Object.assign({ v: 2, token, ...(P.kind === "pc" ? { pc: P.id } : { phone: P.id }), client: "web", ver: VER, q: PREVIEW ? "eco" : P.q, fps: PREVIEW ? 10 : (TILE ? T_FPS : (IS_WEBKIT || P.fps30 || P.sw ? 30 : 60)), maxh: PREVIEW ? (T_MAXH || 360) : Math.min(T_MAXH || Q_MAXH || 9999, P.sw ? Math.min(maxH(), SW_MAXH) : maxH()), via: c.k }, PREVIEW ? { mode: "preview" } : {}, (!PREVIEW && P.kind !== "pc" && HAS_AUD) ? { audio: 1 } : {}, Q_CBV ? { cbv: Q_CBV } : {}, P.sw ? { dec: "sw" } : {}, P.kind === "pc" && P.pcf ? { fpsx: P.pcf } : {}, netHint()));   // Safari/iPhone / máy yếu: 30 hình/s
+  sendJSON(T.HELLO, Object.assign({ v: 2, token, ...(P.kind === "pc" ? { pc: P.id } : { phone: P.id }), client: "web", ver: VER, q: PREVIEW ? "eco" : P.q, fps: PREVIEW ? 10 : (TILE ? T_FPS : (IS_WEBKIT || P.fps30 || P.sw ? 30 : 60)), maxh: PREVIEW ? (T_MAXH || 360) : Math.min(T_MAXH || Q_MAXH || 9999, P.sw ? Math.min(maxH(), SW_MAXH) : maxH()), via: c.k }, PREVIEW ? { mode: "preview" } : {}, (!PREVIEW && P.kind !== "pc" && HAS_AUD) ? { audio: 1 } : {}, Q_CBV ? { cbv: Q_CBV } : {}, P.sw ? { dec: "sw" } : {}, rtcCan() ? { rtc: 1 } : {}, P.kind === "pc" && P.pcf ? { fpsx: P.pcf } : {}, netHint()));   // Safari/iPhone / máy yếu: 30 hình/s
   startTimers();
 }
 /* Gợi ý cho máy chủ BẮT ĐẦU NHẸ khi mạng yếu rõ ràng (Chrome / Edge / Android; Safari không có → không gửi gì, máy chủ tự dò như cũ).
@@ -1710,7 +1713,7 @@ function linkLost(why, blame) {            // kết nối đang dùng đứt / k
 function detach() {                        // bỏ kết nối hiện tại + lượt nối đang chạy (không tự nối lại từ sự kiện close của nó)
   if (typeof audReset === "function") { audReset(false); audSyncUi(); }
   if (P.race) { P.race.stop(); P.race = null; }
-  P.cx = null; stopTimers();
+  P.cx = null; stopTimers(); rtcClose();
   const w = P.ws; P.ws = null;
   if (w) quiet(w);
 }
@@ -1835,7 +1838,7 @@ function startTimers() {
         return linkLost(cx.welAt ? "vào được máy nhưng không nhận được hình" : "nối được nhưng máy chủ chưa trả lời", true);
       waitNote(now);
     }
-    tick(); netBadge();
+    tick(); netBadge(); rtcTick();
   }, 1000);
 }
 function stopTimers() { for (const k in P.t) clearInterval(P.t[k]); P.t = {}; netBadge(); }
@@ -1946,7 +1949,7 @@ if (TILE) {
   setInterval(tileReport, 400);
 }
 
-function send(type, payload) { return wsSend(P.ws, type, payload); }
+function send(type, payload) { return (RT.on && RTC_IN.has(type) && rtcSend(type, payload)) || wsSend(P.ws, type, payload); }
 const sendJSON = (t, o) => send(t, enc.encode(JSON.stringify(o)));
 function u64(n) { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n)); return b; }
 function sendAck() { P.newVid = false; P.ackT = performance.now(); send(T.ACK, u64(P.pts)); }
@@ -2002,15 +2005,17 @@ function onMsg(buf) {
   if (!(buf instanceof ArrayBuffer) || !buf.byteLength) return;
   P.lastRx = Date.now();
   const u8 = new Uint8Array(buf), t = u8[0], p = u8.subarray(1);
-  if (t === T.VIDEO) { P.lastVid = P.lastRx; if (P.cx && !P.cx.vidAt) P.cx.vidAt = P.lastRx; return onVideo(p); }
+  if (t === T.VIDEO) { if (RT.on) return; P.lastVid = P.lastRx; if (P.cx && !P.cx.vidAt) P.cx.vidAt = P.lastRx; return onVideo(p); }      // 06/12a: hình đang đi UDP → bỏ khung TCP còn trên đường
   if (t === T.WELCOME) { if (P.cx) P.cx.welAt = Date.now(); const j = json(p); P.srv = j; P.wfps = +j.fps || 0; if (j.w && j.h) { P.vw = j.w; P.vh = j.h; worSave(P.id, j.w, j.h); layout(); } setName(j.name, j.android); if (j.android && P.kind !== "pc") $("m-sub").textContent = "Android " + j.android;
     if (TILE && T_KBPS) sendJSON(T.QUALITY, { q: P.q, fps: T_FPS, kbps: T_KBPS });                // web-1.8: ô nhỏ (lưới ≥ 5 máy) → trần băng thông
+    RT.want = !!j.rtc; if (RT.want && rtcCan()) rtcStart();                                      // 06/12a: máy chủ có đường UDP → mở song song, có hình UDP mới chuyển
     return; }
   if (t === T.SIZE) { const j = json(p); if (j.w && j.h) { P.vw = j.w; P.vh = j.h; worSave(P.id, j.w, j.h); layout(); } P.needKey = true; return; }
   if (t === T.CLIPBOARD) { const s = dec8.decode(p); if (s) onPhoneClip(s); return; }
   if (t === T.PONG) { if (p.length >= 8) P.rtt = Math.max(0, Date.now() - Number(new DataView(p.buffer, p.byteOffset, 8).getBigUint64(0))); return; }
   if (t === T.ERROR) return onErr(json(p));
-  if (t === T.STATS) { const j = json(p); P.sst = j; P.srv = Object.assign(P.srv || {}, j); gfxNote(j); return; }
+  if (t === T_RTC_S) return rtcMsg(json(p));
+  if (t === T.STATS) { const j = json(p); P.sst = j; P.sstT = Date.now(); P.srv = Object.assign(P.srv || {}, j); gfxNote(j); return; }
   if (t === T.MACRO_IN) { if (window._onPcMacroReply) window._onPcMacroReply(json(p)); return; }
   if (t === T.AUDIO_INFO) return audOnInfo(json(p));
   if (t === T.AUDIO) return audOnPkt(p);
@@ -2034,6 +2039,178 @@ function onErr(j) {
   // OFFLINE / MAINT / BUSY / INTERNAL: chờ rồi thử lại — giữ nguyên câu máy chủ nói; máy không tự hồi được (fix, không phải đang bật) thì thử thưa hơn
   P.sm = { msg, fix: j.fix === "reboot", boot: !!j.boot, t: Date.now() };
   srvWait(code === "MAINT" ? 15000 : P.sm.fix && !P.sm.boot ? 12000 : 5000);
+}
+
+/* ---------- 06/12a · web-3.24: ĐƯỜNG UDP (WebRTC) — học từ GenPlay ----------
+   Máy chủ (cbrtc) đẩy nguyên khung H.264 của bộ nén qua RTP/UDP thẳng tới trình duyệt: mất gói chỉ xin lại đúng gói đó (NACK), không đứng
+   cả dòng như TCP; không vòng qua Cloudflare; bộ đệm chống giật = 0 (playoutDelayHint). Chạm / phím đi DataChannel "in" (cùng định dạng
+   [u8 loại][dữ liệu]). WebSocket vẫn giữ cho báo hiệu, tiếng, ping. Mở song song với TCP: có 3 khung UDP mới chuyển ("on"); UDP không thông
+   (mạng chặn UDP) hoặc đứng hình khi máy chủ vẫn gửi → "off", về TCP ngay, thử lại sau 15 giây / 1 phút / 5 phút.
+   Tắt: ?rtc=0 hoặc localStorage cb_rtc=0 (máy chủ: STREAM_RTC=0) · RTC_DEF = false: chỉ bật khi ?rtc=1 / cb_rtc=1. Chỉ màn điều khiển 1 máy (không ô lưới / xem trước / máy PC). */
+const T_RTC = 0x1E, T_RTC_S = 0x8B;
+const RTC_IN = new Set([0x10, 0x11, 0x12, 0x13, 0x14, 0x18]);           // chạm · phím · chữ · cuộn · lệnh · dán (khớp RTC_INPUT ở máy chủ)
+const HAS_RTC = typeof RTCPeerConnection === "function" && typeof VideoFrame === "function"
+  && (typeof MediaStreamTrackProcessor === "function" || (typeof HTMLVideoElement !== "undefined" && "requestVideoFrameCallback" in HTMLVideoElement.prototype));
+const RT = { want: false, pc: null, dc: null, rd: null, vid: null, on: false, seq: 0, t0: 0, offT: 0, onT: 0, lastF: 0, n: 0, fails: 0, nextT: 0,
+            st: null, stBusy: false, pair: "", rtt: null, why: "", visT: 0 };
+const RTC_DEF = false;                                                  // bật cho mọi khách sau khi kiểm thật qua Internet (trước đó: ?rtc=1 / cb_rtc=1)
+const rtcWant = () => Q.get("rtc") === "1" || lsGet("cb_rtc") === "1" || (RTC_DEF && Q.get("rtc") !== "0" && lsGet("cb_rtc") !== "0");
+function rtcCan() { return HAS_RTC && !PREVIEW && !TILE && P.kind !== "pc" && !P.sw && rtcWant() && Date.now() >= RT.nextT; }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") RT.visT = Date.now(); });
+function rtcSend(type, payload) {                                       // thao tác qua UDP; kênh chưa mở / tin quá lớn → false (đi WebSocket)
+  const dc = RT.dc, p = payload || new Uint8Array(0);
+  if (!dc || dc.readyState !== "open" || p.length > 60000) return false;
+  const b = new Uint8Array(1 + p.length); b[0] = type; b.set(p, 1);
+  try { dc.send(b); return true; } catch { return false; }
+}
+function rtcClose() {
+  RT.seq++;
+  const pc = RT.pc, v = RT.vid, rd = RT.rd;
+  RT.pc = null; RT.dc = null; RT.vid = null; RT.rd = null; RT.on = false; RT.n = 0; RT.offT = 0; RT.st = null; RT.rtt = null;
+  if (rd) { try { rd.cancel(); } catch {} }
+  if (v) { try { v.srcObject = null; v.remove(); } catch {} }
+  if (pc) { try { pc.close(); } catch {} }
+}
+function rtcDown(why, fromSrv) {                                         // về TCP: báo máy chủ (nếu mình quyết), xin khung khoá trên TCP, hẹn thử lại
+  const was = RT.on, had = !!RT.pc;
+  if (had && !fromSrv) sendJSON(T_RTC, { t: "off", why: String(why).slice(0, 80) });
+  rtcClose();
+  if (was) { P.needKey = true; P.lastAsk = 0; askKey(); swFlush(); }
+  if (had) { RT.fails++; RT.nextT = Date.now() + [15000, 60000, 300000][Math.min(RT.fails - 1, 2)]; }
+  RT.why = why; console.warn("UDP → TCP:", why);
+}
+async function rtcStart() {
+  rtcClose();
+  if (!rtcCan() || !P.ws) return;
+  const my = RT.seq, ws = P.ws, alive = () => my === RT.seq && P.ws === ws && !P.stopped;
+  let pc;
+  try { pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun.cloudflare.com:3478" }], bundlePolicy: "max-bundle" }); }
+  catch (e) { RT.why = "tạo kết nối UDP · " + errText(e); RT.nextT = Date.now() + 300000; return; }
+  RT.pc = pc; RT.t0 = performance.now(); RT.offT = 0; RT.lastF = 0; RT.n = 0; RT.pair = ""; RT.why = "";
+  const tr = pc.addTransceiver("video", { direction: "recvonly" });
+  try {
+    const caps = RTCRtpReceiver.getCapabilities && RTCRtpReceiver.getCapabilities("video");
+    if (caps && tr.setCodecPreferences) {
+      const h = caps.codecs.filter(c => /^video\/h264$/i.test(c.mimeType) && /packetization-mode=1/.test(c.sdpFmtpLine || ""));
+      if (h.length) tr.setCodecPreferences([...h, ...caps.codecs.filter(c => !h.includes(c))]);
+    }
+  } catch {}
+  const dc = pc.createDataChannel("in", { ordered: true });
+  RT.dc = dc; dc.binaryType = "arraybuffer";
+  pc.ontrack = e => {
+    if (!alive()) return;
+    try { e.receiver.playoutDelayHint = 0; } catch {}
+    try { e.receiver.jitterBufferTarget = 0; } catch {}
+    rtcTrack(e.track, my);
+  };
+  pc.onconnectionstatechange = () => { if (my === RT.seq && pc.connectionState === "failed") rtcDown("UDP không thông (failed)"); };
+  try {
+    await pc.setLocalDescription(await pc.createOffer());
+    await new Promise(r => {
+      if (pc.iceGatheringState === "complete") return r();
+      const t = setTimeout(r, 1200);
+      pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); r(); } });
+    });
+  } catch (e) { if (alive()) rtcDown("tạo offer · " + errText(e)); return; }
+  if (!alive()) return;
+  RT.offT = Date.now();
+  sendJSON(T_RTC, { t: "offer", sdp: pc.localDescription.sdp });
+}
+function rtcMsg(j) {
+  if (!j || !j.t) return;
+  if (j.t === "down") { if (RT.pc) rtcDown("máy chủ: " + (j.why || "?"), true); return; }
+  if (!RT.pc) return;
+  if (j.t === "answer" && j.sdp) { const pc = RT.pc; pc.setRemoteDescription({ type: "answer", sdp: String(j.sdp) }).catch(e => { if (pc === RT.pc) rtcDown("answer · " + errText(e)); }); }
+  else if (j.t === "err") rtcDown("máy chủ: " + (j.why || "?"), true);
+}
+function rtcTrack(track, my) {
+  if (typeof MediaStreamTrackProcessor === "function") {                  // Chrome / Edge / Android: nhận thẳng VideoFrame, không qua thẻ <video>
+    let rd = null;
+    try { rd = new MediaStreamTrackProcessor({ track }).readable.getReader(); } catch { rd = null; }
+    if (rd) {
+      RT.rd = rd;
+      (async () => {
+        for (;;) {
+          let r; try { r = await rd.read(); } catch { break; }
+          if (r.done) break;
+          if (my !== RT.seq) { try { r.value.close(); } catch {} break; }
+          rtcFrame(r.value);
+        }
+      })();
+      return;
+    }
+  }
+  const v = document.createElement("video");                              // Safari / Firefox: thẻ <video> ẩn + requestVideoFrameCallback → VideoFrame
+  v.muted = true; v.playsInline = true; v.autoplay = true; v.setAttribute("playsinline", ""); v.setAttribute("muted", "");
+  v.style.cssText = "position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1";
+  v.srcObject = new MediaStream([track]);
+  document.body.appendChild(v); RT.vid = v;
+  const loop = (now, meta) => {
+    if (my !== RT.seq || RT.vid !== v) return;
+    let f = null;
+    try { f = new VideoFrame(v, { timestamp: Math.round(((meta && meta.mediaTime) || now / 1000) * 1e6) }); } catch (e) { RT.why = "đọc khung UDP · " + errText(e); }
+    if (f) rtcFrame(f);
+    v.requestVideoFrameCallback(loop);
+  };
+  v.requestVideoFrameCallback(loop);
+  v.play().catch(() => {});
+}
+function rtcFrame(f) {
+  const now = Date.now();
+  RT.n++; RT.lastF = now;
+  if (!RT.on) {                                                            // chưa chuyển: đếm đủ 3 khung UDP rồi mới báo máy chủ thôi gửi TCP
+    try { f.close(); } catch {}
+    if (RT.n >= 3) {
+      RT.on = true; RT.onT = now;
+      sendJSON(T_RTC, { t: "on", ms: Math.round(performance.now() - RT.t0) });
+      resetDecoder(); swFlush();                                          // bộ giải mã TCP nghỉ; về TCP thì cấu hình lại từ khung khoá
+    }
+    return;
+  }
+  P.lastVid = now; if (P.cx && !P.cx.vidAt) P.cx.vidAt = now;
+  if (RT.fails && now - RT.onT > 60000) RT.fails = 0;
+  onFrame(f);
+}
+function rtcTick() {
+  if (!RT.pc) { if (RT.want && !RT.why.startsWith("tạo") && P.ws && P.first && rtcCan() && !P.stopped) rtcStart(); return; }
+  const now = Date.now(), ss = P.sst, sending = ss && now - (P.sstT || 0) < 4500 && ss.fps >= 3;
+  if (!RT.on) {
+    if (RT.offT && now - RT.offT > 6000 && P.lastVid > RT.offT + 2000) return rtcDown("không có hình UDP sau " + Math.round((now - RT.offT) / 1000) + " giây (mạng chặn UDP?)");
+  } else if (document.visibilityState !== "hidden" && now - RT.visT > 3000 && now - RT.lastF > 2500) {
+    const cs = RT.pc.connectionState;
+    if (sending || cs === "disconnected" || cs === "failed") return rtcDown("đứng hình UDP " + ((now - RT.lastF) / 1000).toFixed(1) + " giây");
+  }
+  rtcStats();
+}
+async function rtcStats() {
+  const pc = RT.pc; if (!pc || RT.stBusy) return;
+  RT.stBusy = true;
+  try {
+    const rep = await pc.getStats(); if (pc !== RT.pc) return;
+    let inb = null, selId = "";
+    rep.forEach(x => { if (x.type === "inbound-rtp" && x.kind === "video") inb = x; else if (x.type === "transport" && x.selectedCandidatePairId) selId = x.selectedCandidatePairId; });
+    let pr = selId ? rep.get(selId) : null;
+    if (!pr) rep.forEach(x => { if (!pr && x.type === "candidate-pair" && x.nominated && x.state === "succeeded") pr = x; });
+    if (pr) {
+      const lc = rep.get(pr.localCandidateId), rc = rep.get(pr.remoteCandidateId);
+      RT.pair = (lc ? lc.candidateType : "?") + "→" + (rc ? rc.candidateType : "?");
+      if (pr.currentRoundTripTime != null) RT.rtt = Math.round(pr.currentRoundTripTime * 1000);
+    }
+    if (!inb) return;
+    const now = Date.now(), o = RT.st || {};
+    const v = { t: now, bytes: inb.bytesReceived || 0, lost: inb.packetsLost || 0, frz: inb.freezeCount || 0, jbd: inb.jitterBufferDelay || 0, jbn: inb.jitterBufferEmittedCount || 0 };
+    RT.st = v;
+    if (o.t == null || !RT.on) return;
+    P.bytes += Math.max(0, v.bytes - o.bytes);
+    const djn = v.jbn - o.jbn;
+    sendJSON(T_RTC, { t: "st", fps: inb.framesPerSecond || 0, frz: Math.max(0, v.frz - o.frz), lost: Math.max(0, v.lost - o.lost),
+                      jb: djn > 0 ? Math.round(1000 * (v.jbd - o.jbd) / djn) : 0, rtt: RT.rtt, pair: RT.pair });
+  } catch {} finally { RT.stBusy = false; }
+}
+function rtcLine() {
+  if (!HAS_RTC) return "\nUDP: trình duyệt không hỗ trợ";
+  if (RT.pc) return "\nUDP: " + (RT.on ? "đang nhận hình (" + RT.n + " khung" + (RT.pair ? " · " + RT.pair : "") + ")" : RT.offT ? "đang nối…" : "đang chuẩn bị…") + " · " + RT.pc.connectionState;
+  return RT.why ? "\nUDP: tắt — " + RT.why + (RT.nextT > Date.now() ? " · thử lại sau " + Math.ceil((RT.nextT - Date.now()) / 1000) + " giây" : "") : (RT.want ? "" : "\nUDP: máy chủ chưa bật");
 }
 
 /* ---------- 05/12c · H: ÂM THANH OPUS (WebCodecs AudioDecoder + AudioContext + GainNode) ---------- */
@@ -3348,7 +3525,7 @@ function tick() {
   if ($("stats").hidden) return;
   const s = P.srv || {};
   const ss = P.sst;
-  $("stats").textContent = `${P.vw}×${P.vh} · ${P.fps} khung/s\n${P.kbps} kbps · trễ mạng ${P.rtt == null ? "?" : P.rtt + " ms"}\nđường: ${P.path || "?"}${P.pathWhy ? " (" + P.pathWhy + ")" : ""}${s.enc ? " · nén: " + s.enc : ""}${s.q ? " · " + s.q : ""}` +
+  $("stats").textContent = `${P.vw}×${P.vh} · ${P.fps} khung/s\n${P.kbps} kbps · trễ mạng ${RT.on && RT.rtt != null ? RT.rtt + " ms (UDP)" : P.rtt == null ? "?" : P.rtt + " ms"}\nđường: ${RT.on ? "UDP thẳng" + (RT.pair ? " " + RT.pair : "") + " · điều khiển " + (P.path || "?") : (P.path || "?")}${P.pathWhy ? " (" + P.pathWhy + ")" : ""}${s.enc ? " · nén: " + s.enc : ""}${s.q ? " · " + s.q : ""}` +
     (ss ? `\nmáy chủ gửi ${ss.fps} khung/s · ${ss.kbps} kbps · bỏ ${ss.drop || 0}` + (ss.weak ? ` · mạng yếu → đang phát ${ss.tgt} kbps` : "") : "") +
     (ss && ss.efps != null ? `\nbộ nén Android ra ${ss.efps} khung/s · bật lại ×${ss.rs || 0}` + (ss.rk ? ` (chờ khoá ×${ss.rk})` : "") +
       (ss.dr ? "; bỏ vì: " + Object.entries(ss.dr).map(([k, v]) => (DRN[k] || k) + " " + v).join(", ") : "") : "") +
@@ -3357,6 +3534,7 @@ function tick() {
     (P.sw ? `\nvẽ: ${SW.gl ? "WebGL" : "CPU"} · giải mã phần mềm · ${P.frames} khung${SW.q ? " · đang giải mã " + SW.q : ""}`
           : `\nvẽ: ${P.rmode ? "qua ảnh" : "thẳng khung"}${IS_WEBKIT ? " (Safari)" : ""} · giải mã ${dmName()} · ${P.frames} khung${P.decErr ? " · lỗi " + P.decErr : ""}`) +
     ((P.cands || []).length > 1 ? "\n" + P.cands.map(c => c.k + ": " + (c.res || "chưa thử")).join(" · ") : "") +
+    rtcLine() +
     (P.lastErr ? `\n${P.lastErr}` : "");
 }
 

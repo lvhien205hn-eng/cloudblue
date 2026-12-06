@@ -348,6 +348,7 @@ async def _test_receiver_block():
         closed=False, ctl=fake_ctl, last_rx=0.0, name="cp_blk", _vol_blk_logged=False,
         link=types.SimpleNamespace(recv=fake_recv, send_nowait=lambda *a: None),
     )
+    s._input = lambda t, p: bs.Session._input(s, t, p)     # 06/12a: thao tác tách ra Session._input (dùng chung TCP / kênh "in" UDP)
     old_im2 = bs.IM_LOA
     bs.IM_LOA = True
     try:
@@ -659,10 +660,10 @@ ck("cb-gen ≥ 2026120509 ở bluestream, cloudphoned, phonectl, sua-tat-ca",
    all(gen_of(x) >= 2026120509 for x in (BSS, CPD_SRC, PC_SRC, SUA)),
    (gen_of(BSS), gen_of(CPD_SRC), gen_of(PC_SRC), gen_of(SUA)))
 ck("BS_SUB == '05/12d' · sua.VER == '05/12d' · MARK_RUN bluestream khớp log khởi động",
-   bs.BS_SUB == "05/12d"
-   and sua.VER == "05/12d"
-   and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "05/12d"', "bluestream") in sua.FILES
-   and sua.MARK_RUN["bluestream"] == "bản 05/12d: im loa máy chính"
+   bs.BS_SUB == "06/12a"
+   and sua.VER == "06/12a"
+   and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12a"', "bluestream") in sua.FILES
+   and sua.MARK_RUN["bluestream"] == "bản 06/12a: đường UDP"
    and ('log("' + sua.MARK_RUN["bluestream"]) in BSS)
 ck("MUST bluestream có 'def silence_plan(' và sua-tat-ca khớp .github/guard/check.py",
    "def silence_plan(" in sua.MUST["bluestream.py"]
