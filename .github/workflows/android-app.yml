@@ -81,6 +81,11 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: gradle -p android-app assembleWebRelease --no-daemon --stacktrace
 
+      # 06/12f: bản web không đóng bộ WebRTC (.so) vào APK — app tải 1 lần từ web/download/webrtc/ và kiểm sha256 ghim trong RtcLib.java.
+      # Kiểm khớp AAR thật + file trên web + APK không còn .so; lệch là DỪNG (không phát hành APK tải về không nạp được UDP).
+      - name: Bộ UDP bản web (06/12f)
+        run: python3 android-app/check-rtclib.py
+
       # Bản CH Play (vn.cloudblue.app, file .aab) — lỗi KHÔNG làm hỏng bản web (continue-on-error)
       - name: Build CH Play bundle (.aab)
         id: play
@@ -153,8 +158,9 @@ jobs:
           mkdir -p blueroblox-site/download
           cp android-app/app/build/outputs/apk/web/release/app-web-release.apk blueroblox-site/download/blueroblox-cloud.apk
           SIZE=$(stat -c %s blueroblox-site/download/blueroblox-cloud.apk)
+          # 06/12b: GIỮ trường "rtc" (công tắc tắt đường UDP từ xa — sửa tay trong app.json) qua các lần build
           # "ver" = số bản gọn · "version" = số bản + OLD_KEY_HINT (cho app cũ; đã xoay khoá thì không cần) — ghi bằng python cho đúng JSON
-          python3 -c 'import json, os, sys, time; v = "1." + os.environ["APP_VERSION_CODE"]; h = "" if os.environ.get("ROTATED") == "1" else os.environ.get("OLD_KEY_HINT", "").strip(); json.dump({"version": v + (". " + h if h else ""), "ver": v, "code": int(os.environ["APP_VERSION_CODE"]), "size": int(sys.argv[1]), "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, open("blueroblox-site/download/app.json", "w", encoding="utf-8"), ensure_ascii=False)' "$SIZE"
+          python3 -c 'import json, os, sys, time; v = "1." + os.environ["APP_VERSION_CODE"]; h = "" if os.environ.get("ROTATED") == "1" else os.environ.get("OLD_KEY_HINT", "").strip(); p = "blueroblox-site/download/app.json"; o = json.load(open(p, encoding="utf-8")) if os.path.exists(p) else {}; j = {"version": v + (". " + h if h else ""), "ver": v, "code": int(os.environ["APP_VERSION_CODE"]), "size": int(sys.argv[1]), "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}; j.update({"rtc": o["rtc"]} if isinstance(o, dict) and "rtc" in o else {}); json.dump(j, open(p, "w", encoding="utf-8"), ensure_ascii=False)' "$SIZE"
           cat blueroblox-site/download/app.json
 
       - name: Key rotation result

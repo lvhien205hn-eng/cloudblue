@@ -20,6 +20,10 @@ android {
         targetSdk = 36
         versionCode = vCode
         versionName = "1." + vCode
+        // 06/12b: bỏ x86 32-bit (giữ arm64-v8a, armeabi-v7a cho điện thoại và x86_64 cho giả lập PC) — 06/12f: nay chỉ còn áp cho gói CH Play (bản web tải .so theo CPU)
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+        }
     }
 
     signingConfigs {
@@ -69,7 +73,18 @@ android {
     }
 }
 
+// 06/12f: bản web KHÔNG đóng bộ WebRTC (libjingle_peerconnection_so.so, 6,5–12,8 MB mỗi loại CPU) vào APK — app tự tải 1 lần đúng loại CPU
+// từ <web>/download/webrtc/ và kiểm sha256 ghim sẵn (src/web/.../RtcLib.java) → APK web ~2 MB, cập nhật app vẫn nhẹ.
+// Bản CH Play giữ .so trong gói (Play tự chia theo CPU; chính sách Play cấm tải mã chạy được ngoài Play).
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        if (variant.flavorName == "web") variant.packaging.jniLibs.excludes.add("**/libjingle_peerconnection_so.so")
+    }
+}
+
 dependencies {
+    // 06/12a: đường hình UDP (WebRTC) cho màn điều khiển 1 máy — hình RTP/UDP, thao tác DataChannel "in", lỗi tự về TCP.
+    implementation 'io.getstream:stream-webrtc-android:1.3.8'
     // Bản CH Play: hộp "Có bản cập nhật mới" + cập nhật ngay trong app QUA Google Play (In-App Updates). Bản web không dùng.
     playImplementation 'com.google.android.play:app-update:2.1.0'
     // Bản CH Play: nạp tiền qua Google Play (Play Billing Library — Google bắt buộc bản 8 trở lên). Bản web không dùng.

@@ -36,8 +36,10 @@ public final class Updater {
         if (forcedDlg != null && forcedDlg.isShowing()) return;
         if (!manual && !Api.outdated && now - lastCheck < 10 * 60_000L) return;      // tự kiểm tra tối đa 10 phút/lần
         lastCheck = now;
+        final Context appCtx = a.getApplicationContext();
         Api.bg(() -> {
             try { Api.site(); } catch (Exception ignored) { }          // bản tối thiểu admin đặt (settings.min_app_android)
+            try { RtcLink.refreshRemoteConfig(appCtx); } catch (Throwable ignored) { }   // 06/12b: công tắc đường UDP từ xa trong app.json
             return Boolean.TRUE;
         }, ok -> ask(a, manual), m -> ask(a, manual));
     }

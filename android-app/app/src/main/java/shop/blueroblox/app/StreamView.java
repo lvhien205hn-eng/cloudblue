@@ -54,6 +54,9 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
     private static final String MIME = "video/avc";
 
     private final SurfaceView sv;
+    private View rtcOverlay;                      // 06/12a: SurfaceViewRenderer (WebRTC UDP) chồng đúng vị trí sv, chỉ tạo khi UDP bật
+    private volatile boolean rtcMode = false;     // 06/12a: true = đang hiện hình UDP (tạm nghỉ MediaCodec TCP)
+    private volatile boolean rtcNeedKey = false;  // 06/12a: vừa thoát UDP → surfaceCreated xin khung khoá ngay (không chờ 1 giây)
     private final boolean preview;                // ô xem trước: không nhận chạm (bấm ô = mở màn điều khiển), giải mã ưu tiên thường, ít bộ nhớ
     private final Handler main = new Handler(Looper.getMainLooper());
     private final HandlerThread thread;
@@ -130,6 +133,48 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
         if (sv.getVisibility() != v) sv.setVisibility(v);
     }
 
+    /** 06/12a: gắn (hoặc gỡ) mặt vẽ WebRTC đặt chồng đúng khung hình của StreamView (luồng giao diện). */
+    public void setRtcOverlay(View v) {
+        if (rtcOverlay == v) return;
+        if (rtcOverlay != null) removeView(rtcOverlay);
+        rtcOverlay = v;
+        if (v != null) addView(v, Math.min(1, getChildCount()));
+        requestLayout();
+    }
+
+    /** 06/12a: chuyển hiển thị sang UDP (tạm thả MediaCodec TCP, ẩn sv, hiện rtcOverlay) hoặc trả về TCP. Luồng giao diện. */
+    public void setRtcActive(boolean active) {
+        if (released && active) return;
+        if (rtcMode == active && (!active || (rtcOverlay != null && rtcOverlay.getVisibility() == VISIBLE && sv.getVisibility() == GONE))) {
+            return;
+        }
+        rtcMode = active;
+        if (active) {
+            rtcNeedKey = false;
+            dec.post(() -> { releaseCodec(); wantKey = true; });
+            if (rtcOverlay != null && rtcOverlay.getVisibility() != VISIBLE) rtcOverlay.setVisibility(VISIBLE);
+            if (sv.getVisibility() != GONE) sv.setVisibility(GONE);
+        } else {
+            if (rtcOverlay != null && rtcOverlay.getVisibility() != GONE) rtcOverlay.setVisibility(GONE);
+            boolean wasHidden = sv.getVisibility() != VISIBLE;
+            if (wasHidden) {
+                rtcNeedKey = true;
+                sv.setVisibility(VISIBLE);
+            }
+            dec.post(this::resetStream);
+            if (!wasHidden) {
+                StreamClient c = client;
+                if (c != null) c.requestKeyframeNow();
+            }
+        }
+        requestLayout();
+    }
+
+    /** 06/12a: báo cho ControlActivity biết khung hình UDP đã lên để ẩn màn chờ. Luồng giao diện. */
+    public void notifyRtcFirstFrame() {
+        firstFrame();
+    }
+
     /** Gắn client (null = bỏ): chạm gửi về client này, hình của client này vẽ ra đây. */
     public void attach(StreamClient c) {
         StreamClient old = client;
@@ -176,6 +221,9 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
         fit(w, h);
         view(w, h);
         sv.measure(MeasureSpec.makeMeasureSpec(Math.max(1, vW), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(Math.max(1, vH), MeasureSpec.EXACTLY));
+        if (rtcOverlay != null && rtcOverlay.getVisibility() != GONE) {
+            rtcOverlay.measure(MeasureSpec.makeMeasureSpec(Math.max(1, vW), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(Math.max(1, vH), MeasureSpec.EXACTLY));
+        }
         if (cursor != null) cursor.measure(MeasureSpec.makeMeasureSpec(cursor.w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(cursor.h, MeasureSpec.EXACTLY));
     }
 
@@ -184,6 +232,9 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
         fit(w, h);
         view(w, h);
         sv.layout(vX, vY, vX + vW, vY + vH);
+        if (rtcOverlay != null && rtcOverlay.getVisibility() != GONE) {
+            rtcOverlay.layout(vX, vY, vX + vW, vY + vH);
+        }
         placeCursor();
     }
 
@@ -747,7 +798,15 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
             releaseCodec();
             wantKey = true;
             parked = false;
-            askKey();                                                    // đang xem dở → xin khung khoá để vẽ lại ngay
+            if (!rtcMode) {
+                if (rtcNeedKey) {
+                    rtcNeedKey = false;
+                    StreamClient c = client;
+                    if (c != null) c.requestKeyframeNow();               // 06/12a: vừa từ UDP về TCP → xin khung khoá ngay khi Surface sẵn sàng
+                } else {
+                    askKey();                                            // đang xem dở (TCP) → xin khung khoá để vẽ lại ngay
+                }
+            }
         });
     }
 
@@ -798,7 +857,7 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
     }
 
     private void frame(byte[] b, int off, int len, boolean key) {
-        if (released || client == null) return;                          // đã tách client (khung đến muộn sau khi tắt) → bỏ, không dựng lại bộ giải mã
+        if (released || client == null || rtcMode) return;               // đã tách client hoặc đang chạy UDP → bỏ, không dựng lại bộ giải mã TCP
         if (key) {
             byte[][] ps = paramSets(b, off, len);
             if (ps[0] != null && ps[1] != null) {
