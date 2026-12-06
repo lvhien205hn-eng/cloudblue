@@ -284,6 +284,7 @@ final class RtcLink implements StreamClient.RtcBridge {
     private boolean statsBusy = false;
     private boolean havePrevStats = false;
     private long prevBytes = 0L, prevFrz = 0L, prevLost = 0L, prevJbn = 0L;
+    private long prevFr = 0L, prevFd = 0L, prevFdr = 0L, prevNack = 0L, prevPli = 0L;   // 06/12g: khung nhận / giải mã / bỏ · NACK / PLI
     private double prevJbd = 0.0;
     private boolean tickRunning = false;
     private final Runnable tickTask = this::tick;
@@ -931,10 +932,16 @@ final class RtcLink implements StreamClient.RtcBridge {
         long lost = numLong(im.get("packetsLost"));
         double jbd = numDouble(im.get("jitterBufferDelay"));
         long jbn = numLong(im.get("jitterBufferEmittedCount"));
+        long fr = numLong(im.get("framesReceived"));
+        long fd = numLong(im.get("framesDecoded"));
+        long fdr = numLong(im.get("framesDropped"));
+        long nack = numLong(im.get("nackCount"));
+        long pli = numLong(im.get("pliCount"));
         double fps = numDouble(im.get("framesPerSecond"));
 
         boolean had = havePrevStats;
         long oBytes = prevBytes, oFrz = prevFrz, oLost = prevLost, oJbn = prevJbn;
+        long oFr = prevFr, oFd = prevFd, oFdr = prevFdr, oNack = prevNack, oPli = prevPli;
         double oJbd = prevJbd;
         havePrevStats = true;
         prevBytes = bytes;
@@ -942,6 +949,7 @@ final class RtcLink implements StreamClient.RtcBridge {
         prevLost = lost;
         prevJbn = jbn;
         prevJbd = jbd;
+        prevFr = fr; prevFd = fd; prevFdr = fdr; prevNack = nack; prevPli = pli;
 
         if (!had || !on) return;
 
@@ -963,7 +971,12 @@ final class RtcLink implements StreamClient.RtcBridge {
                     .put("lost", dLost)
                     .put("jb", jbMs)
                     .put("rtt", rttMs >= 0 ? rttMs : JSONObject.NULL)
-                    .put("pair", pair);
+                    .put("pair", pair)
+                    .put("fr", Math.max(0L, fr - oFr))                // 06/12g: khung ghép xong từ gói RTP trong nhịp này
+                    .put("fd", Math.max(0L, fd - oFd))                // … bộ giải mã đã xuất (fr > fd lâu = bộ giải mã giữ khung)
+                    .put("fdr", Math.max(0L, fdr - oFdr))
+                    .put("nk", Math.max(0L, nack - oNack))
+                    .put("pli", Math.max(0L, pli - oPli));
             c.sendRtc(j);
         } catch (Throwable ignored) { }
     }
