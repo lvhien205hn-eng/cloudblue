@@ -856,7 +856,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.34";                // 06/12e: đường UDP BẬT cho mọi khách — máy chủ không mở cổng UDP đi qua VPS trung chuyển (ứng viên relay), admin tắt chung được (settings.data.rtc = false) · 06/12b: đường UDP tự điều chỉnh bộ đệm chống giật 0..150 ms theo jitter / đứng hình / mất gói (mạng tốt giữ 0 ms) · 06/12a: hình đi đường UDP (WebRTC, giống GenPlay) — mất gói không đứng cả dòng, không vòng Cloudflare; chạm qua DataChannel; UDP không thông / đứng hình thì tự về TCP · 05/12: copy / dán — nút "Copy từ máy" (lúc nào cũng mở lại được), Ctrl+V dán qua sự kiện paste (không hỏi quyền, chạy Safari / Firefox), hộp dán có "Lấy chữ đã copy" + mở bàn phím ngay trên iPhone, báo lỗi khi mất kết nối thay vì báo "Đã dán" sai · 04/12d: giữ kết nối máy vừa rời 5 phút (đỗ nền) + nhớ hướng ngang/dọc từ phiên điều khiển · web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.35";                // 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -2219,7 +2219,11 @@ function rtcFrame(f) {
 }
 function rtcTick() {
   if (!RT.pc) { if (RT.want && !RT.why.startsWith("tạo") && P.ws && P.first && rtcCan() && !P.stopped) rtcStart(); return; }
-  const now = Date.now(), ss = P.sst, sending = ss && now - (P.sstT || 0) < 4500 && ss.fps >= 3;
+  const now = Date.now(), ss = P.sst, fresh = ss && now - (P.sstT || 0) < 4500;
+  // 06/12g: máy chủ báo "la" (khung cuối đi UDP cách lúc gửi số liệu bao nhiêu giây) → chỉ tính đứng hình khi máy chủ gửi khung SAU khung cuối
+  // ta nhận ≥ 1 giây mà khung đó (lẽ ra đã tới ≥ 1 giây) không tới — điện thoại thật màn đứng yên gửi khung từng đợt, "fps ≥ 3" của đợt trước báo oan
+  const srvLast = fresh && ss.la != null ? P.sstT - ss.la * 1000 : 0;
+  const sending = fresh && (ss.la != null ? srvLast - RT.lastF > 1000 && now - srvLast > 1000 : ss.fps >= 3);
   if (!RT.on) {
     if (RT.offT && now - RT.offT > 6000 && P.lastVid > RT.offT + 2000) return rtcDown("không có hình UDP sau " + Math.round((now - RT.offT) / 1000) + " giây (mạng chặn UDP?)");
   } else if (document.visibilityState !== "hidden" && now - RT.visT > 3000 && now - RT.lastF > 2500) {

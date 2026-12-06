@@ -133,6 +133,36 @@ async function site(val, opts) {
 else:
     print("  (không có node — bỏ qua phần chạy thật logic)")
 
+# 06/12g (web-3.35): quy tắc "đứng hình UDP" dùng số la của máy chủ
+TK = fn_src(WEB, "rtcTick")
+mS = re.search(r"\n(  const srvLast = [^\n]+;\n  const sending = [^\n]+;)\n", TK)
+ck("web-3.35 rtcTick: srvLast = P.sstT - la·1000 · sending theo la (máy chủ cũ: fps ≥ 3) · vẫn kiểm disconnected / failed",
+   mS and "fresh && ss.la != null ? P.sstT - ss.la * 1000 : 0" in mS.group(1) and "srvLast - RT.lastF > 1000 && now - srvLast > 1000 : ss.fps >= 3" in mS.group(1)
+   and 'if (sending || cs === "disconnected" || cs === "failed") return rtcDown("đứng hình UDP "' in TK and re.search(r'const VER = "web-3\.(3[5-9]|[4-9]\d)"', WEB), TK[:600])
+if NODE and mS:
+    js2 = """
+function f(now, lastF, sstT, ss) { const P = {sstT}, RT = {lastF}; const fresh = ss && now - (P.sstT || 0) < 4500;
+%BODY%
+  return !!sending; }
+const cases = [
+  ["màn đứng yên: khung cuối máy chủ gửi = khung cuối ta nhận (số liệu cũ fps 8) → không", f(103000, 100000, 102600, {fps: 8, la: 2.55}), false],
+  ["máy chủ gửi khung sau đó 1,5 giây, không tới → đứng hình", f(103000, 100000, 102600, {fps: 8, la: 1.1}), true],
+  ["máy chủ vừa gửi < 1 giây → chưa tính", f(103000, 100000, 102900, {fps: 8, la: 0.2}), false],
+  ["số liệu cũ > 4,5 giây → không", f(108000, 100000, 103000, {fps: 8, la: 0.1}), false],
+  ["máy chủ cũ không có la: fps 3 → có · fps 2,9 → không", f(103000, 100000, 102600, {fps: 3}) && !f(103000, 100000, 102600, {fps: 2.9}), true],
+  ["la = 0 vẫn tính (máy chủ đang gửi liên tục)", f(103000, 100000, 101800, {fps: 30, la: 0}), true],
+];
+console.log(JSON.stringify(cases));
+""".replace("%BODY%", mS.group(1))
+    with tempfile.TemporaryDirectory() as td:
+        p = os.path.join(td, "t2.js"); open(p, "w", encoding="utf-8").write(js2)
+        r = subprocess.run([NODE, p], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    try:
+        res2 = json.loads(r.stdout.strip().splitlines()[-1])
+    except Exception:
+        res2 = []; ck("chạy quy tắc đứng hình UDP qua node", False, r.stdout + r.stderr)
+    for nm, got, want in res2: ck("rtcTick: " + nm, got == want, got)
+
 # ========================================================================= 2. index.html (admin)
 print("2. Trang admin (index.html)")
 ck("nút cpa-rtc '📶 UDP web' nằm trước cpa-cpufair", re.search(r'id="cpa-rtc"[^>]*>📶 UDP web</button><button class="btn ghost sm" type="button" id="cpa-cpufair"', ADM))
