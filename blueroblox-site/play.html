@@ -856,7 +856,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.36";                // 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
+const VER = "web-3.37";                // 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -1216,6 +1216,7 @@ const P = {
   epT: 0, epStale: false,                                            // thông tin máy vừa lấy lúc nào (nối lại trong 45 giây khỏi hỏi lại)
   sm: null, fixing: false, lastVid: 0, ovl: [],                      // máy chủ vừa nói gì { msg, fix, boot, t } · đang hỏi / đang khởi động lại máy · khung gần nhất · các lần giải mã quá tải
   fps30: Date.now() - (Number(lsGet("cb_fps30")) || 0) < 3 * 86400000,   // máy này giải mã 60 hình/giây không kịp (nhớ 3 ngày) → xin 30
+  hz: 60,                                  // web-3.37: tần số màn hình khách (đo requestAnimationFrame) → số khung xin máy chủ
   sw: false, swz: null,                                              // web-1.5: đang giải mã phần mềm · cỡ hình thật (SPS) để cắt viền
   pcf: 0,                                                            // web-2.2: máy PC — khung hình/giây khách tự chọn (0 = theo mức nét)
 };
@@ -1439,7 +1440,7 @@ function parkAdopt(id) {                              // 04/12d: nhận lại k�
   ws.onclose = () => { if (P.ws === ws) linkLost("kết nối bị đóng"); };
   ws.onerror = () => {};
   startTimers();
-  sendJSON(T.QUALITY, { q: P.q, fps: IS_WEBKIT || P.fps30 || P.sw ? 30 : 60 });
+  sendJSON(T.QUALITY, { q: P.q, fps: P.fps30 || P.sw ? 30 : fpsWant() });
   RT.want = !!e.rtc; if (RT.want && rtcCan()) rtcStart();                 // 06/12a: nhận lại máy đỗ nền → mở lại đường UDP
   P.lastAsk = 0; askKey();
   send(T.PING, u64(Date.now()));
@@ -1686,7 +1687,7 @@ function linkUp(c, ws, token) {            // 1 đường vừa mở được �
   ws.onmessage = ev => { if (P.ws === ws) onMsg(ev.data); };
   ws.onclose = () => { if (P.ws === ws) linkLost("kết nối bị đóng"); };
   ws.onerror = () => {};
-  sendJSON(T.HELLO, Object.assign({ v: 2, token, ...(P.kind === "pc" ? { pc: P.id } : { phone: P.id }), client: "web", ver: VER, q: PREVIEW ? "eco" : P.q, fps: PREVIEW ? 10 : (TILE ? T_FPS : (IS_WEBKIT || P.fps30 || P.sw ? 30 : 60)), maxh: PREVIEW ? (T_MAXH || 360) : Math.min(T_MAXH || Q_MAXH || 9999, P.sw ? Math.min(maxH(), SW_MAXH) : maxH()), via: c.k }, PREVIEW ? { mode: "preview" } : {}, (!PREVIEW && P.kind !== "pc" && HAS_AUD) ? { audio: 1 } : {}, Q_CBV ? { cbv: Q_CBV } : {}, P.sw ? { dec: "sw" } : {}, rtcCan() ? { rtc: 1 } : {}, P.kind === "pc" && P.pcf ? { fpsx: P.pcf } : {}, netHint()));   // Safari/iPhone / máy yếu: 30 hình/s
+  sendJSON(T.HELLO, Object.assign({ v: 2, token, ...(P.kind === "pc" ? { pc: P.id } : { phone: P.id }), client: "web", ver: VER, q: PREVIEW ? "eco" : P.q, fps: fpsWant(), maxh: PREVIEW ? (T_MAXH || 360) : Math.min(T_MAXH || Q_MAXH || 9999, P.sw ? Math.min(maxH(), SW_MAXH) : maxH()), via: c.k }, PREVIEW ? { mode: "preview" } : {}, (!PREVIEW && P.kind !== "pc" && HAS_AUD) ? { audio: 1 } : {}, Q_CBV ? { cbv: Q_CBV } : {}, P.sw ? { dec: "sw" } : {}, rtcCan() ? { rtc: 1 } : {}, P.kind === "pc" && P.pcf ? { fpsx: P.pcf } : {}, netHint()));   // Safari/iPhone / máy yếu: 30 hình/s
   startTimers();
 }
 /* Gợi ý cho máy chủ BẮT ĐẦU NHẸ khi mạng yếu rõ ràng (Chrome / Edge / Android; Safari không có → không gửi gì, máy chủ tự dò như cũ).
@@ -2743,10 +2744,22 @@ function swCPU(yuv, W, H, dw, dh) {                // không có WebGL → đổ
 /* web-1.3 bỏ khung khi hàng chờ giải mã > 3 khung (0,05 giây ở 60 hình/s): điện thoại khựng 1 nhịp là mất hình tới khung khoá kế (≤ 1 giây).
    Nay cho dồn tới ¼ giây (bộ giải mã phần cứng đuổi kịp ngay); dồn quá mức đó 3 lần trong 20 giây = máy không giải mã kịp 60 hình/giây
    → tự xin máy chủ 30 hình/giây (nhẹ một nửa) và nhớ 3 ngày. */
+/* web-3.37: số khung xin máy chủ = tần số màn hình khách (60 / 90 / 120 Hz — đo requestAnimationFrame lúc mở trang), KHÔNG còn khoá 30 cho
+   Safari / iPhone. Giải mã không kịp → decOver tự xin 30 (mọi trình duyệt) và nhớ 3 ngày; giải mã phần mềm → 30. Máy chủ lấy số nhỏ nhất
+   giữa số này, FPS máy (máy thật = màn máy) và bậc mạng. */
+function hzOf(ms) { const f = 1000 / ms; return f >= 105 ? 120 : f >= 80 ? 90 : 60; }
+function hzMeasure() {
+  const ts = []; const step = t => { ts.push(t); if (ts.length < 40) return requestAnimationFrame(step);
+    const d = ts.slice(1).map((v, i) => v - ts[i]).filter(x => x > 2 && x < 50).sort((a, b) => a - b);
+    if (d.length >= 20) P.hz = hzOf(d[d.length >> 1]); };
+  try { requestAnimationFrame(step); } catch {}
+}
+function fpsWant() { return PREVIEW ? 10 : (TILE ? T_FPS : (P.fps30 || P.sw ? 30 : Math.max(60, Math.min(120, P.hz || 60)))); }
+if (!PREVIEW) hzMeasure();                      // web-3.37: đo ngay lúc tải trang (~0,3–0,7 giây, xong trước khi nối máy)
 const dqMax = () => Math.max(6, Math.round((P.wfps || 30) / 4));      // P.wfps: số hình/giây máy chủ báo lúc vào máy (WELCOME)
 function decOver() {
   const now = Date.now(); P.ovl = (P.ovl || []).filter(t => now - t < 20000); P.ovl.push(now);
-  if (P.ovl.length < 3 || P.fps30 || IS_WEBKIT || (P.wfps || 60) <= 30) return;
+  if (P.ovl.length < 3 || P.fps30 || (P.wfps || 60) <= 30) return;      // web-3.37: Safari cũng tự về 30 khi giải mã không kịp (không khoá 30 từ đầu)
   P.fps30 = true; P.ovl = []; lsSet("cb_fps30", String(now));
   sendJSON(T.QUALITY, { q: P.q, fps: 30 });
   toast("Thiết bị giải mã chưa kịp — đã chuyển sang 30 hình/giây cho mượt.");
@@ -3018,7 +3031,7 @@ document.addEventListener("keyup", e => {
 /* ---------- nút + menu ---------- */
 const QN = { auto: "Tự động", eco: "Tiết kiệm", bal: "Cân bằng", hd: "Nét", uhd: "Siêu nét" };
 function qMsg(q) {                                                     // gói đổi chất lượng: máy PC kèm FPS khách chọn (fpsx, 0 = theo mức nét)
-  const o = { q }; if (P.fps30 && !IS_WEBKIT) o.fps = 30;
+  const o = { q }; if (P.fps30) o.fps = 30;                         // web-3.37: Safari cũng vậy (hết khoá 30 từ đầu)
   if (P.kind === "pc") o.fpsx = P.pcf || 0;
   return o;
 }
