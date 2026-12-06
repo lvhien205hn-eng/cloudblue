@@ -856,7 +856,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.24";                // 06/12a: hình đi đường UDP (WebRTC, giống GenPlay) — mất gói không đứng cả dòng, không vòng Cloudflare; chạm qua DataChannel; UDP không thông / đứng hình thì tự về TCP · 05/12: copy / dán — nút "Copy từ máy" (lúc nào cũng mở lại được), Ctrl+V dán qua sự kiện paste (không hỏi quyền, chạy Safari / Firefox), hộp dán có "Lấy chữ đã copy" + mở bàn phím ngay trên iPhone, báo lỗi khi mất kết nối thay vì báo "Đã dán" sai · 04/12d: giữ kết nối máy vừa rời 5 phút (đỗ nền) + nhớ hướng ngang/dọc từ phiên điều khiển · web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.25";                // 06/12b: đường UDP tự điều chỉnh bộ đệm chống giật 0..150 ms theo jitter / đứng hình / mất gói (mạng tốt giữ 0 ms) · 06/12a: hình đi đường UDP (WebRTC, giống GenPlay) — mất gói không đứng cả dòng, không vòng Cloudflare; chạm qua DataChannel; UDP không thông / đứng hình thì tự về TCP · 05/12: copy / dán — nút "Copy từ máy" (lúc nào cũng mở lại được), Ctrl+V dán qua sự kiện paste (không hỏi quyền, chạy Safari / Firefox), hộp dán có "Lấy chữ đã copy" + mở bàn phím ngay trên iPhone, báo lỗi khi mất kết nối thay vì báo "Đã dán" sai · 04/12d: giữ kết nối máy vừa rời 5 phút (đỗ nền) + nhớ hướng ngang/dọc từ phiên điều khiển · web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -1270,7 +1270,7 @@ function openPhone(id, kind, opts) {
 function stopPlay() {
   if (P.stopped) return;
   P.stopped = true; clearTimeout(P.timer);
-  send(T.BYE); detach(); resetDecoder(); audReset(false); audSyncUi(); dropHeld(); unwake(); kbHide(); swStop();
+  irFlush(true); send(T.BYE); detach(); resetDecoder(); audReset(false); audSyncUi(); dropHeld(); unwake(); kbHide(); swStop();
 }
 /* 04/12d · nhớ hướng ngang/dọc của máy (vùng trễ 1.1 để tránh nhảy khung khi gần vuông) */
 function worSave(id, w, h) {
@@ -1358,6 +1358,7 @@ function parkCurrent() {                              // 04/12d: đỗ kết n�
     pingT: 0, ackIv: 0,
   };
   e.rtc = RT.want;
+  irFlush(true);                                      // 06/12b: nhả ngón / phím còn giữ trên kênh UDP qua TCP trước khi đỗ nền
   if (RT.pc) { wsSendJSON(ws, T_RTC, { t: "off", why: "đỗ nền" }); rtcClose(); }      // 06/12a: đỗ nền → hình về TCP (nhẹ 10 khung/s)
   P.stopped = true; clearTimeout(P.timer);
   P.ws = null;                                        // tách khỏi P trước khi detach() để KHÔNG đóng socket và KHÔNG gửi BYE
@@ -1713,7 +1714,7 @@ function linkLost(why, blame) {            // kết nối đang dùng đứt / k
 function detach() {                        // bỏ kết nối hiện tại + lượt nối đang chạy (không tự nối lại từ sự kiện close của nó)
   if (typeof audReset === "function") { audReset(false); audSyncUi(); }
   if (P.race) { P.race.stop(); P.race = null; }
-  P.cx = null; stopTimers(); rtcClose();
+  P.cx = null; stopTimers(); irFlush(true); rtcClose();
   const w = P.ws; P.ws = null;
   if (w) quiet(w);
 }
@@ -1949,7 +1950,40 @@ if (TILE) {
   setInterval(tileReport, 400);
 }
 
-function send(type, payload) { return (RT.on && RTC_IN.has(type) && rtcSend(type, payload)) || wsSend(P.ws, type, payload); }
+/* 06/12b · GIỮ ĐƯỜNG THAO TÁC: cả 1 cử chỉ chạm / 1 lần giữ phím đi trọn 1 đường (TCP hoặc kênh UDP "in") — trước đây DOWN đi TCP (chậm) rồi
+   UDP vừa bật, UP đi UDP (nhanh) tới trước → ngón dính trên máy; UDP chết giữa chừng → mất UP. Chỉ đổi đường khi không còn ngón / phím nào đang giữ;
+   về TCP mà còn giữ trên kênh UDP → nhả (TOUCH cancel / KEY up) qua TCP. */
+const IR = { route: "tcp", ptr: new Map(), key: new Map() };
+function irCanDc() {                                                     // kênh UDP mở + hình UDP còn chảy (≤ 1 giây) hoặc máy chủ báo màn đứng yên (< 3 khung/giây)
+  const dc = RT.dc; if (!RT.on || !dc || dc.readyState !== "open") return false;
+  const now = Date.now(), ss = P.sst;
+  return (RT.lastF > 0 && now - RT.lastF <= 1000) || !!(ss && now - (P.sstT || 0) < 4500 && ss.fps < 3);
+}
+function irTrack(type, p) {
+  if (!p) return;
+  if (type === T.TOUCH && p.length >= 6) {
+    const a = p[0], id = p[1], xy = [(p[2] << 8) | p[3], (p[4] << 8) | p[5]];
+    if (a === 0 || (a === 2 && IR.ptr.has(id))) IR.ptr.set(id, xy); else if (a === 1 || a === 3) IR.ptr.delete(id);
+  } else if (type === T.KEY && p.length >= 9) {
+    const d = new DataView(p.buffer, p.byteOffset, p.byteLength), code = d.getUint32(1);
+    if (p[0] === 0) IR.key.set(code, d.getUint32(5)); else if (p[0] === 1) IR.key.delete(code);
+  }
+}
+function irFlush(end) {                                                  // về TCP / đỗ nền / đóng: nhả qua TCP mọi ngón / phím còn giữ trên kênh UDP
+  if (IR.route === "dc") {
+    for (const [id, [x, y]] of IR.ptr) wsSend(P.ws, T.TOUCH, new Uint8Array([3, id, x >> 8, x & 255, y >> 8, y & 255]));
+    for (const [code, meta] of IR.key) { const b = new Uint8Array(9), d = new DataView(b.buffer); b[0] = 1; d.setUint32(1, code); d.setUint32(5, meta); wsSend(P.ws, T.KEY, b); }
+    IR.ptr.clear(); IR.key.clear();
+  } else if (end) { IR.ptr.clear(); IR.key.clear(); }
+  IR.route = "tcp";
+}
+function send(type, payload) {
+  if (!RTC_IN.has(type)) return wsSend(P.ws, type, payload);
+  if (!IR.ptr.size && !IR.key.size) IR.route = irCanDc() ? "dc" : "tcp";
+  const ok = (IR.route === "dc" && rtcSend(type, payload)) || wsSend(P.ws, type, payload);
+  irTrack(type, payload);
+  return ok;
+}
 const sendJSON = (t, o) => send(t, enc.encode(JSON.stringify(o)));
 function u64(n) { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n)); return b; }
 function sendAck() { P.newVid = false; P.ackT = performance.now(); send(T.ACK, u64(P.pts)); }
@@ -2041,18 +2075,18 @@ function onErr(j) {
   srvWait(code === "MAINT" ? 15000 : P.sm.fix && !P.sm.boot ? 12000 : 5000);
 }
 
-/* ---------- 06/12a · web-3.24: ĐƯỜNG UDP (WebRTC) — học từ GenPlay ----------
-   Máy chủ (cbrtc) đẩy nguyên khung H.264 của bộ nén qua RTP/UDP thẳng tới trình duyệt: mất gói chỉ xin lại đúng gói đó (NACK), không đứng
-   cả dòng như TCP; không vòng qua Cloudflare; bộ đệm chống giật = 0 (playoutDelayHint). Chạm / phím đi DataChannel "in" (cùng định dạng
-   [u8 loại][dữ liệu]). WebSocket vẫn giữ cho báo hiệu, tiếng, ping. Mở song song với TCP: có 3 khung UDP mới chuyển ("on"); UDP không thông
-   (mạng chặn UDP) hoặc đứng hình khi máy chủ vẫn gửi → "off", về TCP ngay, thử lại sau 15 giây / 1 phút / 5 phút.
+/* ---------- 06/12a+b · web-3.25: ĐƯỜNG UDP (WebRTC) — học từ GenPlay, mượt cả khi mạng kém ----------
+   Máy chủ (cbrtc) đẩy nguyên khung H.264 của bộ nén qua RTP/UDP thẳng tới trình duyệt (rải gói đều — pacing): mất gói chỉ xin lại đúng gói đó (NACK),
+   không đứng cả dòng như TCP; không vòng qua Cloudflare; bộ đệm chống giật khởi đầu 0 ms và tự tăng 0..150 ms khi mạng chập chờn rồi hạ dần về 0.
+   Chạm / phím đi DataChannel "in" (cùng định dạng [u8 loại][dữ liệu]). WebSocket vẫn giữ cho báo hiệu, tiếng, ping. Mở song song với TCP: có 3 khung UDP
+   mới chuyển ("on"); UDP không thông (mạng chặn UDP) hoặc đứng hình khi máy chủ vẫn gửi → "off", về TCP ngay, thử lại sau 15 giây / 1 phút / 5 phút.
    Tắt: ?rtc=0 hoặc localStorage cb_rtc=0 (máy chủ: STREAM_RTC=0) · RTC_DEF = false: chỉ bật khi ?rtc=1 / cb_rtc=1. Chỉ màn điều khiển 1 máy (không ô lưới / xem trước / máy PC). */
 const T_RTC = 0x1E, T_RTC_S = 0x8B;
 const RTC_IN = new Set([0x10, 0x11, 0x12, 0x13, 0x14, 0x18]);           // chạm · phím · chữ · cuộn · lệnh · dán (khớp RTC_INPUT ở máy chủ)
 const HAS_RTC = typeof RTCPeerConnection === "function" && typeof VideoFrame === "function"
   && (typeof MediaStreamTrackProcessor === "function" || (typeof HTMLVideoElement !== "undefined" && "requestVideoFrameCallback" in HTMLVideoElement.prototype));
-const RT = { want: false, pc: null, dc: null, rd: null, vid: null, on: false, seq: 0, t0: 0, offT: 0, onT: 0, lastF: 0, n: 0, fails: 0, nextT: 0,
-            st: null, stBusy: false, pair: "", rtt: null, why: "", visT: 0 };
+const RT = { want: false, pc: null, dc: null, rx: null, rd: null, vid: null, on: false, seq: 0, t0: 0, offT: 0, onT: 0, lastF: 0, n: 0, fails: 0, nextT: 0,
+            st: null, stBusy: false, pair: "", rtt: null, why: "", visT: 0, jb: 0, jbGood: 0 };
 const RTC_DEF = false;                                                  // bật cho mọi khách sau khi kiểm thật qua Internet (trước đó: ?rtc=1 / cb_rtc=1)
 const rtcWant = () => Q.get("rtc") === "1" || lsGet("cb_rtc") === "1" || (RTC_DEF && Q.get("rtc") !== "0" && lsGet("cb_rtc") !== "0");
 function rtcCan() { return HAS_RTC && !PREVIEW && !TILE && P.kind !== "pc" && !P.sw && rtcWant() && Date.now() >= RT.nextT; }
@@ -2066,13 +2100,14 @@ function rtcSend(type, payload) {                                       // thao 
 function rtcClose() {
   RT.seq++;
   const pc = RT.pc, v = RT.vid, rd = RT.rd;
-  RT.pc = null; RT.dc = null; RT.vid = null; RT.rd = null; RT.on = false; RT.n = 0; RT.offT = 0; RT.st = null; RT.rtt = null;
+  RT.pc = null; RT.dc = null; RT.rx = null; RT.vid = null; RT.rd = null; RT.on = false; RT.n = 0; RT.offT = 0; RT.st = null; RT.rtt = null; RT.jb = 0; RT.jbGood = 0;
   if (rd) { try { rd.cancel(); } catch {} }
   if (v) { try { v.srcObject = null; v.remove(); } catch {} }
   if (pc) { try { pc.close(); } catch {} }
 }
 function rtcDown(why, fromSrv) {                                         // về TCP: báo máy chủ (nếu mình quyết), xin khung khoá trên TCP, hẹn thử lại
   const was = RT.on, had = !!RT.pc;
+  irFlush(false);                                                         // 06/12b: còn giữ ngón / phím trên kênh UDP → nhả qua TCP trước
   if (had && !fromSrv) sendJSON(T_RTC, { t: "off", why: String(why).slice(0, 80) });
   rtcClose();
   if (was) { P.needKey = true; P.lastAsk = 0; askKey(); swFlush(); }
@@ -2099,8 +2134,8 @@ async function rtcStart() {
   RT.dc = dc; dc.binaryType = "arraybuffer";
   pc.ontrack = e => {
     if (!alive()) return;
-    try { e.receiver.playoutDelayHint = 0; } catch {}
-    try { e.receiver.jitterBufferTarget = 0; } catch {}
+    RT.rx = e.receiver; RT.jb = 0; RT.jbGood = 0;
+    rtcSetJB(0);                                                           // khởi đầu 0 ms (trễ thấp như GenPlay khi mạng tốt)
     rtcTrack(e.track, my);
   };
   pc.onconnectionstatechange = () => { if (my === RT.seq && pc.connectionState === "failed") rtcDown("UDP không thông (failed)"); };
@@ -2182,6 +2217,29 @@ function rtcTick() {
   }
   rtcStats();
 }
+function rtcSetJB(ms) {                                                   // 06/12b: đặt bộ đệm chống giật cho RTCRtpReceiver
+  const rx = RT.rx; if (!rx) return;
+  try { rx.jitterBufferTarget = ms; } catch {}
+  try { rx.playoutDelayHint = ms / 1000; } catch {}
+}
+function rtcAdjJB(jitMs, dfrz, lossRate, ddrp, rtt) {                     // 06/12b: tự chỉnh bộ đệm chống giật theo jitter / mất gói / RTT (đo thật: Wi-Fi yếu giật −78%)
+  let njb = RT.jb;
+  const lossy = lossRate > 0.01;
+  if (jitMs > 15 || lossy || (dfrz > 0 && (jitMs > 8 || lossRate > 0.003))) {    // đứng hình mà mạng sạch (máy chủ đổi bitrate) → KHÔNG tăng đệm
+    let want = Math.round(jitMs * 3 + 20);
+    if (lossy && rtt > 0) want = Math.max(want, Math.round(rtt * 1.2 + jitMs * 2 + 20));   // đủ chỗ cho gói gửi lại (NACK) tới kịp lượt phát
+    const cap = lossRate > 0.03 ? 250 : 150;
+    njb = Math.min(cap, Math.max(njb, want));
+    if (dfrz > 0) njb = Math.min(cap, njb + 30);
+    RT.jbGood = 0;
+  } else if (ddrp > 0) {
+    RT.jbGood = 0;
+  } else {
+    RT.jbGood++;
+    if (RT.jbGood >= 10) { RT.jbGood = 0; njb = Math.max(0, njb - 20); }
+  }
+  if (njb !== RT.jb) { RT.jb = njb; rtcSetJB(RT.jb); }
+}
 async function rtcStats() {
   const pc = RT.pc; if (!pc || RT.stBusy) return;
   RT.stBusy = true;
@@ -2198,18 +2256,25 @@ async function rtcStats() {
     }
     if (!inb) return;
     const now = Date.now(), o = RT.st || {};
-    const v = { t: now, bytes: inb.bytesReceived || 0, lost: inb.packetsLost || 0, frz: inb.freezeCount || 0, jbd: inb.jitterBufferDelay || 0, jbn: inb.jitterBufferEmittedCount || 0 };
+    const v = { t: now, bytes: inb.bytesReceived || 0, lost: inb.packetsLost || 0, rcv: inb.packetsReceived || 0, nack: inb.nackCount || 0,
+                frz: inb.freezeCount || 0, drp: inb.framesDropped || 0, jbd: inb.jitterBufferDelay || 0, jbn: inb.jitterBufferEmittedCount || 0 };
     RT.st = v;
     if (o.t == null || !RT.on) return;
     P.bytes += Math.max(0, v.bytes - o.bytes);
     const djn = v.jbn - o.jbn;
-    sendJSON(T_RTC, { t: "st", fps: inb.framesPerSecond || 0, frz: Math.max(0, v.frz - o.frz), lost: Math.max(0, v.lost - o.lost),
-                      jb: djn > 0 ? Math.round(1000 * (v.jbd - o.jbd) / djn) : 0, rtt: RT.rtt, pair: RT.pair });
+    const dfrz = Math.max(0, v.frz - (o.frz || 0)), dlost = Math.max(0, v.lost - (o.lost || 0));
+    const drcv = Math.max(0, v.rcv - (o.rcv || 0)), ddrp = Math.max(0, v.drp - (o.drp || 0));
+    const jitMs = (inb.jitter || 0) * 1000;
+    const dnack = Math.max(0, v.nack - (o.nack || 0));                     // mất gói đã được gửi lại (NACK) vẫn làm khung tới muộn → tính cả vào
+    const lossRate = (dlost + drcv) > 0 ? Math.max(dlost / (dlost + drcv), drcv > 0 ? dnack / drcv : 0) : 0;
+    rtcAdjJB(jitMs, dfrz, lossRate, ddrp, RT.rtt || 0);
+    sendJSON(T_RTC, { t: "st", fps: inb.framesPerSecond || 0, frz: dfrz, lost: dlost,
+                      jb: djn > 0 ? Math.round(1000 * (v.jbd - o.jbd) / djn) : 0, jb_t: RT.jb, rtt: RT.rtt, pair: RT.pair });
   } catch {} finally { RT.stBusy = false; }
 }
 function rtcLine() {
   if (!HAS_RTC) return "\nUDP: trình duyệt không hỗ trợ";
-  if (RT.pc) return "\nUDP: " + (RT.on ? "đang nhận hình (" + RT.n + " khung" + (RT.pair ? " · " + RT.pair : "") + ")" : RT.offT ? "đang nối…" : "đang chuẩn bị…") + " · " + RT.pc.connectionState;
+  if (RT.pc) return "\nUDP: " + (RT.on ? "đang nhận hình (" + RT.n + " khung" + (RT.pair ? " · " + RT.pair : "") + " · đệm " + RT.jb + " ms)" : RT.offT ? "đang nối…" : "đang chuẩn bị…") + " · " + RT.pc.connectionState;
   return RT.why ? "\nUDP: tắt — " + RT.why + (RT.nextT > Date.now() ? " · thử lại sau " + Math.ceil((RT.nextT - Date.now()) / 1000) + " giây" : "") : (RT.want ? "" : "\nUDP: máy chủ chưa bật");
 }
 
@@ -3551,7 +3616,7 @@ function onBack() {                                           // quay lại tab 
 }
 document.addEventListener("visibilitychange", onBack);
 addEventListener("pageshow", e => { if (e.persisted) onBack(); });
-addEventListener("pagehide", () => { if (!P.stopped) send(T.BYE); parkCloseAll(); });
+addEventListener("pagehide", () => { if (!P.stopped) { irFlush(true); send(T.BYE); } parkCloseAll(); });
 
 /* =====================================================================================================
    18/11b · 🎮 NHIỀU MÁY (trang cha): lưới các ô + 🔗 đồng bộ + thanh nút gửi cho máy đang chọn

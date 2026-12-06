@@ -18,6 +18,8 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
+	"math/rand/v2"
 	"net"
 	"os"
 	"strings"
@@ -30,11 +32,23 @@ import (
 	"github.com/pion/interceptor/pkg/cc"
 	"github.com/pion/interceptor/pkg/gcc"
 	"github.com/pion/rtcp"
+	"github.com/pion/rtp"
+	"github.com/pion/rtp/codecs"
 	"github.com/pion/webrtc/v4"
-	"github.com/pion/webrtc/v4/pkg/media"
 )
 
-const VER = "06.12a"
+const VER = "06.12b"
+
+// Thông số rải gói đều (pacing) cho khung lớn
+const (
+	frameQCap     = 6                    // sức chứa kênh đệm khung mỗi phiên
+	paceMTU       = 1200                 // cỡ tối đa 1 gói RTP
+	paceImmediate = 8                    // khung ≤ 8 gói → gửi ngay không rải
+	paceBatch     = 6                    // số gói mỗi lô khi rải
+	paceMinRate   = 8_000_000.0          // tốc độ rải tối thiểu 8 Mbps
+	paceMinCap    = 6 * time.Millisecond // giới hạn thời gian rải tối thiểu
+	paceMaxCap    = 30 * time.Millisecond
+)
 
 // Loại khung trên đường nội bộ bluestream ↔ cbrtc
 const (
@@ -46,18 +60,24 @@ const (
 	tAnswer = 0x81 // R→B: JSON {sdp} hoặc {err}
 	tState  = 0x82 // R→B: JSON {s}
 	tPLI    = 0x83 // R→B: trình duyệt xin khung khoá
-	tStats  = 0x84 // R→B: JSON {bwe, rtt, loss, lost, nack, pli, kbps}
+	tStats  = 0x84 // R→B: JSON {bwe, rtt, loss, lost, nack, pli, kbps, q, qdrop, pace_ms}
 	tIn     = 0x85 // R→B: 1 tin nhắn thao tác từ kênh "in" (y như khung WebSocket: [u8 loại][dữ liệu])
 	maxBody = 8 << 20
 )
 
 var (
-	ctlAddr = flag.String("ctl", "127.0.0.1:8190", "địa chỉ nội bộ cho bluestream")
-	udpPort = flag.Int("udp", 8189, "cổng UDP dùng chung cho mọi khách")
-	pubIPs  = flag.String("pub", "", "IP công cộng của máy chủ (cách nhau dấu phẩy) → báo cho khách làm ứng viên srflx")
-	stunSrv = flag.String("stun", "stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478", "máy STUN")
-	verbose = flag.Bool("v", false, "ghi log chi tiết")
-	selfOff = flag.Bool("version", false, "in phiên bản rồi thoát")
+	ctlAddr  = flag.String("ctl", "127.0.0.1:8190", "địa chỉ nội bộ cho bluestream")
+	udpPort  = flag.Int("udp", 8189, "cổng UDP dùng chung cho mọi khách")
+	pubIPs   = flag.String("pub", "", "IP công cộng của máy chủ (cách nhau dấu phẩy) → báo cho khách làm ứng viên srflx")
+	stunSrv  = flag.String("stun", "stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478", "máy STUN")
+	verbose  = flag.Bool("v", false, "ghi log chi tiết")
+	selfOff  = flag.Bool("version", false, "in phiên bản rồi thoát")
+	paceOn   = flag.Bool("pace", true, "rải gói đều khi gửi khung lớn (false = xả ngay để so sánh)")
+	testLoss = flag.Float64("tloss", 0, "giả lập mất gói UDP gửi đi (0..1, vd 0.05 = 5%, chỉ dùng khi thử)")
+	testJit  = flag.Int("tjit", 0, "giả lập trễ ngẫu nhiên 0..N ms mỗi gói UDP gửi đi (chỉ dùng khi thử)")
+	testBW   = flag.Int("tbw", 0, "giả lập NÚT CỔ CHAI kiểu trạm 4G: băng thông kbps (0 = không), gói vượt hàng đợi -tq thì rớt (chỉ dùng khi thử)")
+	testQ    = flag.Int("tq", 40, "hàng đợi nút cổ chai (ms) cho -tbw")
+	testDly  = flag.Int("tdelay", 0, "giả lập trễ nền mỗi chiều (ms, chỉ dùng khi thử)")
 )
 
 func logf(f string, a ...any) { log.Printf(f, a...) }
@@ -110,20 +130,48 @@ func readFrame(r io.Reader) (byte, uint32, []byte, error) {
 
 // ---------------- phiên WebRTC ----------------
 
+type frame struct {
+	data []byte
+	pts  uint64
+	key  bool
+}
+
+type rtpWriter interface {
+	WriteRTP(p *rtp.Packet) error
+}
+
 type sess struct {
 	sid     uint32
 	pc      *webrtc.PeerConnection
-	track   *webrtc.TrackLocalStaticSample
+	track   rtpWriter
+	pkz     rtp.Packetizer
 	sender  *webrtc.RTPSender
 	bwe     atomic.Value // cc.BandwidthEstimator
 	ready   atomic.Bool  // đã nối xong (ICE + DTLS)
 	keyed   atomic.Bool  // đã gửi khung khoá đầu tiên sau khi nối
+	hasPts  bool
 	lastPts uint64
+	ts      uint32
+	q       chan frame
+	done    chan struct{}
 	closed  atomic.Bool
 	pli     atomic.Int64
 	nPLI    atomic.Int64
 	lastPLI atomic.Int64 // unix ms
 	bytes   atomic.Int64
+	qdrop   atomic.Int64 // cộng dồn số khung bỏ vì kênh đầy
+	paceNs  atomic.Int64 // tổng thời gian rải (ns) trong 1 giây qua
+	paceN   atomic.Int64 // số khung đã gửi trong 1 giây qua
+}
+
+func newSess(sid uint32, track rtpWriter) *sess {
+	return &sess{
+		sid:   sid,
+		track: track,
+		pkz:   rtp.NewPacketizer(paceMTU, 102, 0, &codecs.H264Payloader{}, rtp.NewRandomSequencer(), 90000),
+		q:     make(chan frame, frameQCap),
+		done:  make(chan struct{}),
+	}
 }
 
 type server struct {
@@ -196,7 +244,15 @@ func (s *server) open(sid uint32, body []byte) {
 		return
 	}
 	s.close(sid, "mở lại")
-	ss := &sess{sid: sid}
+	track, err := webrtc.NewTrackLocalStaticRTP(webrtc.RTPCodecCapability{
+		MimeType: webrtc.MimeTypeH264, ClockRate: 90000,
+		SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f",
+	}, "video", "cloudblue")
+	if err != nil {
+		s.ctl.sendJSON(tAnswer, sid, map[string]string{"err": "track: " + err.Error()})
+		return
+	}
+	ss := newSess(sid, track)
 	api, err := s.newAPI(o.Kbps, func(e cc.BandwidthEstimator) { ss.bwe.Store(e) })
 	if err != nil {
 		s.ctl.sendJSON(tAnswer, sid, map[string]string{"err": "api: " + err.Error()})
@@ -208,16 +264,6 @@ func (s *server) open(sid uint32, body []byte) {
 		return
 	}
 	ss.pc = pc
-	track, err := webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{
-		MimeType: webrtc.MimeTypeH264, ClockRate: 90000,
-		SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f",
-	}, "video", "cloudblue")
-	if err != nil {
-		pc.Close()
-		s.ctl.sendJSON(tAnswer, sid, map[string]string{"err": "track: " + err.Error()})
-		return
-	}
-	ss.track = track
 	if err := pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: o.SDP}); err != nil {
 		pc.Close()
 		s.ctl.sendJSON(tAnswer, sid, map[string]string{"err": "remote: " + err.Error()})
@@ -271,6 +317,7 @@ func (s *server) open(sid uint32, body []byte) {
 	s.sessions[sid] = ss
 	s.mu.Unlock()
 	s.ctl.sendJSON(tAnswer, sid, map[string]string{"sdp": pc.LocalDescription().SDP})
+	go s.sendLoop(ss)
 	go s.rtcpLoop(ss)
 	go s.statsLoop(ss)
 	if *verbose {
@@ -279,13 +326,16 @@ func (s *server) open(sid uint32, body []byte) {
 }
 
 func (s *server) askKey(ss *sess) {
+	ss.keyed.Store(false)
 	now := time.Now().UnixMilli()
 	if now-ss.lastPLI.Load() < 300 {
 		return
 	}
 	ss.lastPLI.Store(now)
-	ss.keyed.Store(false)
-	s.ctl.send(tPLI, ss.sid, nil)
+	ss.pli.Add(1)
+	if s.ctl != nil {
+		s.ctl.send(tPLI, ss.sid, nil)
+	}
 }
 
 func (s *server) rtcpLoop(ss *sess) {
@@ -318,7 +368,12 @@ func (s *server) statsLoop(ss *sess) {
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	var lastBytes int64
-	for range t.C {
+	for {
+		select {
+		case <-ss.done:
+			return
+		case <-t.C:
+		}
 		if ss.closed.Load() {
 			return
 		}
@@ -340,7 +395,179 @@ func (s *server) statsLoop(ss *sess) {
 			}
 		}
 		st["pli"] = ss.nPLI.Load()
+		st["q"] = len(ss.q)
+		st["qdrop"] = ss.qdrop.Load()
+		pNs := ss.paceNs.Swap(0)
+		pN := ss.paceN.Swap(0)
+		paceMs := 0.0
+		if pN > 0 {
+			paceMs = math.Round(float64(pNs)/float64(pN)/1e5) / 10
+		}
+		st["pace_ms"] = paceMs
 		s.ctl.sendJSON(tStats, ss.sid, st)
+	}
+}
+
+// nextTiming tính khoảng cách khung (Duration) và timestamp RTP 90 kHz từ pts (µs) của bluestream.
+// Khung đầu dùng timestamp 0; khoảng < 0 hoặc ≥ 2 giây thì dùng mặc định 16 ms.
+func (ss *sess) nextTiming(pts uint64) (time.Duration, uint32) {
+	d := 16 * time.Millisecond
+	if ss.hasPts {
+		if pts > ss.lastPts {
+			dd := time.Duration(pts-ss.lastPts) * time.Microsecond
+			if dd > 0 && dd < 2*time.Second {
+				d = dd
+			}
+		}
+		ss.ts += uint32((d / time.Microsecond) * 90 / 1000)
+	} else {
+		ss.hasPts = true
+		ss.ts = 0
+	}
+	ss.lastPts = pts
+	return d, ss.ts
+}
+
+// packetizeFrame đóng gói 1 khung H.264 (Annex-B) thành các gói RTP có cùng timestamp.
+func (ss *sess) packetizeFrame(data []byte, ts uint32) []*rtp.Packet {
+	pkts := ss.pkz.Packetize(data, 0)
+	for _, p := range pkts {
+		p.Timestamp = ts
+	}
+	return pkts
+}
+
+// paceSpread tính tổng thời gian rải cho khung lớn (> 8 gói):
+// tốc độ ≈ max(2,5 × bwe, 8 Mbps), tổng thời gian ≤ 0,7 × khoảng cách khung (kẹp 6..30 ms).
+// Đã có khung mới chờ trong kênh thì chia đôi để không trễ dồn.
+func paceSpread(totalBytes int, frameGap time.Duration, bweBps int, queued int) time.Duration {
+	rate := paceMinRate
+	if bweBps > 0 {
+		if r := 2.5 * float64(bweBps); r > rate {
+			rate = r
+		}
+	}
+	spread := time.Duration(float64(totalBytes*8) / rate * float64(time.Second))
+	capDur := time.Duration(float64(frameGap) * 0.7)
+	if capDur < paceMinCap {
+		capDur = paceMinCap
+	}
+	if capDur > paceMaxCap {
+		capDur = paceMaxCap
+	}
+	if spread > capDur {
+		spread = capDur
+	}
+	if queued > 0 {
+		spread /= 2
+	}
+	return spread
+}
+
+// sendLoop là goroutine gửi riêng của mỗi phiên: đọc khung từ kênh đệm, đóng gói RTP và rải gói đều.
+func (s *server) sendLoop(ss *sess) {
+	for {
+		select {
+		case <-ss.done:
+			return
+		case f := <-ss.q:
+			if ss.closed.Load() {
+				return
+			}
+			s.sendFrame(ss, f, *paceOn)
+		}
+	}
+}
+
+func (s *server) sendFrame(ss *sess, f frame, pace bool) {
+	d, ts := ss.nextTiming(f.pts)
+	pkts := ss.packetizeFrame(f.data, ts)
+	if len(pkts) == 0 {
+		return
+	}
+	t0 := time.Now()
+	if !pace || len(pkts) <= paceImmediate {
+		for _, p := range pkts {
+			if ss.closed.Load() {
+				return
+			}
+			_ = ss.track.WriteRTP(p)
+		}
+		ss.bytes.Add(int64(len(f.data)))
+		ss.paceN.Add(1)
+		return
+	}
+	totalBytes := 0
+	for _, p := range pkts {
+		totalBytes += 12 + len(p.Payload)
+	}
+	bweBps := 0
+	if e, ok := ss.bwe.Load().(cc.BandwidthEstimator); ok && e != nil {
+		bweBps = e.GetTargetBitrate()
+	}
+	queued := len(ss.q)
+	spread := paceSpread(totalBytes, d, bweBps, queued)
+	batches := (len(pkts) + paceBatch - 1) / paceBatch
+	gaps := batches - 1
+	fast := queued > 0
+
+	var timer *time.Timer
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
+	for bi := 0; bi < batches; bi++ {
+		if bi > 0 && spread > 0 && gaps > 0 {
+			if !fast && len(ss.q) > 0 {
+				fast = true
+				spread /= 2
+			}
+			target := t0.Add(time.Duration(int64(spread) * int64(bi) / int64(gaps)))
+			if wait := time.Until(target); wait > 0 {
+				if timer == nil {
+					timer = time.NewTimer(wait)
+				} else {
+					timer.Reset(wait)
+				}
+				select {
+				case <-timer.C:
+				case <-ss.done:
+					return
+				}
+			}
+		}
+		start := bi * paceBatch
+		end := start + paceBatch
+		if end > len(pkts) {
+			end = len(pkts)
+		}
+		for _, p := range pkts[start:end] {
+			if ss.closed.Load() {
+				return
+			}
+			_ = ss.track.WriteRTP(p)
+		}
+	}
+	ss.bytes.Add(int64(len(f.data)))
+	ss.paceNs.Add(time.Since(t0).Nanoseconds())
+	ss.paceN.Add(1)
+}
+
+func (s *server) enqueue(ss *sess, f frame) {
+	select {
+	case <-ss.done:
+		return
+	default:
+	}
+	select {
+	case ss.q <- f:
+	case <-ss.done:
+	default:
+		// kênh đầy (đường gửi không kịp) → bỏ khung, đánh dấu chờ khung khoá và xin khung khoá
+		ss.qdrop.Add(1)
+		ss.keyed.Store(false)
+		s.askKey(ss)
 	}
 }
 
@@ -363,17 +590,7 @@ func (s *server) au(sid uint32, body []byte) {
 		}
 		ss.keyed.Store(true)
 	}
-	d := 16 * time.Millisecond
-	if ss.lastPts != 0 && pts > ss.lastPts {
-		dd := time.Duration(pts-ss.lastPts) * time.Microsecond
-		if dd > 0 && dd < 2*time.Second {
-			d = dd
-		}
-	}
-	ss.lastPts = pts
-	if err := ss.track.WriteSample(media.Sample{Data: data, Duration: d}); err == nil {
-		ss.bytes.Add(int64(len(data)))
-	}
+	s.enqueue(ss, frame{data: data, pts: pts, key: key})
 }
 
 func (s *server) close(sid uint32, why string) {
@@ -384,7 +601,10 @@ func (s *server) close(sid uint32, why string) {
 	if ss == nil || ss.closed.Swap(true) {
 		return
 	}
-	go ss.pc.Close()
+	close(ss.done)
+	if ss.pc != nil {
+		go ss.pc.Close()
+	}
 	if *verbose {
 		logf("phiên %d: đóng (%s)", sid, why)
 	}
@@ -455,6 +675,102 @@ func goodAddrs(all []net.Addr) []net.Addr {
 	return rest
 }
 
+// lossyConn bọc net.PacketConn ở tầng WriteTo để giả lập mạng kém (CHỈ khi thử, cờ -tloss / -tjit / -tdelay / -tbw / -tq):
+// mất gói ngẫu nhiên · nút cổ chai băng thông -tbw với hàng đợi -tq (đầy thì rớt — kiểu trạm 4G) · trễ nền -tdelay · trễ chập chờn 0..-tjit ms.
+// Gói ra GIỮ ĐÚNG THỨ TỰ (hàng đợi FIFO như đường mạng thật), đi qua NACK của pion nên gửi lại được như thật.
+type lossyConn struct {
+	net.PacketConn
+	loss   float64
+	jitMs  int
+	delay  time.Duration
+	bwBps  float64
+	qMax   time.Duration
+	mu     sync.Mutex
+	rng    *rand.Rand
+	busy   time.Time // lúc nút cổ chai rảnh
+	last   time.Time // lúc gói trước ra (giữ thứ tự)
+	out    chan lossyPkt
+	bwDrop atomic.Int64
+}
+
+type lossyPkt struct {
+	at   time.Time
+	data []byte
+	addr net.Addr
+}
+
+func newLossyConn(base net.PacketConn, loss float64, jitMs int) *lossyConn {
+	l := &lossyConn{PacketConn: base, loss: loss, jitMs: jitMs, out: make(chan lossyPkt, 8192)}
+	go l.pump()
+	return l
+}
+
+func (l *lossyConn) pump() {
+	for p := range l.out {
+		if d := time.Until(p.at); d > 0 {
+			time.Sleep(d)
+		}
+		_, _ = l.PacketConn.WriteTo(p.data, p.addr)
+	}
+}
+
+func (l *lossyConn) randFloat() float64 {
+	if l.rng != nil {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		return l.rng.Float64()
+	}
+	return rand.Float64()
+}
+
+func (l *lossyConn) randIntN(n int) int {
+	if l.rng != nil {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		return l.rng.IntN(n)
+	}
+	return rand.IntN(n)
+}
+
+func (l *lossyConn) WriteTo(p []byte, addr net.Addr) (int, error) {
+	if l.loss > 0 && l.randFloat() < l.loss {
+		return len(p), nil
+	}
+	if l.bwBps <= 0 && l.jitMs <= 0 && l.delay <= 0 {
+		return l.PacketConn.WriteTo(p, addr)
+	}
+	jit := time.Duration(0)
+	if l.jitMs > 0 {
+		jit = time.Duration(l.randIntN(l.jitMs*1000+1)) * time.Microsecond
+	}
+	now := time.Now()
+	l.mu.Lock()
+	at := now
+	if l.bwBps > 0 {
+		if l.busy.Before(now) {
+			l.busy = now
+		}
+		if l.busy.Sub(now) > l.qMax {
+			l.mu.Unlock()
+			l.bwDrop.Add(1)
+			return len(p), nil // hàng đợi nút cổ chai đầy → rớt
+		}
+		l.busy = l.busy.Add(time.Duration(float64((len(p)+28)*8) / l.bwBps * float64(time.Second)))
+		at = l.busy
+	}
+	at = at.Add(l.delay + jit)
+	if at.Before(l.last) {
+		at = l.last
+	}
+	l.last = at
+	l.mu.Unlock()
+	select {
+	case l.out <- lossyPkt{at: at, data: append([]byte(nil), p...), addr: addr}:
+	default:
+	}
+	return len(p), nil
+}
+
 func main() {
 	flag.Parse()
 	if *selfOff {
@@ -469,7 +785,15 @@ func main() {
 		logf("KHÔNG mở được cổng UDP %d: %v", *udpPort, err)
 		os.Exit(3)
 	}
-	dm := ice.NewUDPMuxDefault(ice.UDPMuxParams{UDPConn: conn})
+	var udpConn net.PacketConn = conn
+	if *testLoss > 0 || *testJit > 0 || *testBW > 0 || *testDly > 0 {
+		logf("CẢNH BÁO: đang bật giả lập mạng kém (-tloss=%.3f, -tjit=%d ms, -tbw=%d kbps, -tq=%d ms) — chỉ dùng khi thử!", *testLoss, *testJit, *testBW, *testQ)
+		lc := newLossyConn(conn, *testLoss, *testJit)
+		lc.bwBps, lc.qMax = float64(*testBW)*1000, time.Duration(*testQ)*time.Millisecond
+		lc.delay = time.Duration(*testDly) * time.Millisecond
+		udpConn = lc
+	}
+	dm := ice.NewUDPMuxDefault(ice.UDPMuxParams{UDPConn: udpConn})
 	mux := &fmux{UDPMuxDefault: dm, addrs: goodAddrs(dm.GetListenAddresses())}
 	for _, a := range mux.addrs {
 		logf("địa chỉ báo khách: %s", a)
