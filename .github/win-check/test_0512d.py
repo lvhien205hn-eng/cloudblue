@@ -661,7 +661,7 @@ ck("cb-gen ≥ 2026120509 ở bluestream, cloudphoned, phonectl, sua-tat-ca",
    (gen_of(BSS), gen_of(CPD_SRC), gen_of(PC_SRC), gen_of(SUA)))
 ck("BS_SUB == '05/12d' · sua.VER == '05/12d' · MARK_RUN bluestream khớp log khởi động",
    bs.BS_SUB in ("06/12b", "06/12e", "06/12g")
-   and sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j")
+   and sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k")
    and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and sua.MARK_RUN["bluestream"] == "bản 06/12g: lệnh tại chỗ cho bộ nén"
    and ('log("' + sua.MARK_RUN["bluestream"]) in BSS)

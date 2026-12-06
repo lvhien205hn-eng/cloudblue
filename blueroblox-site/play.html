@@ -856,7 +856,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.37";                // 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
+const VER = "web-3.38";                // 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -2112,7 +2112,7 @@ function rtcSend(type, payload) {                                       // thao 
 function rtcClose() {
   RT.seq++;
   const pc = RT.pc, v = RT.vid, rd = RT.rd;
-  RT.pc = null; RT.dc = null; RT.rx = null; RT.vid = null; RT.rd = null; RT.on = false; RT.n = 0; RT.offT = 0; RT.st = null; RT.rtt = null; RT.jb = 0; RT.jbGood = 0;
+  RT.pc = null; RT.dc = null; RT.rx = null; RT.vid = null; RT.rd = null; RT.on = false; RT.n = 0; RT.offT = 0; RT.st = null; RT.rtt = null; RT.jb = 0; RT.jbGood = 0; RT.frzAt = [];
   if (rd) { try { rd.cancel(); } catch {} }
   if (v) { try { v.srcObject = null; v.remove(); } catch {} }
   if (pc) { try { pc.close(); } catch {} }
@@ -2146,7 +2146,7 @@ async function rtcStart() {
   RT.dc = dc; dc.binaryType = "arraybuffer";
   pc.ontrack = e => {
     if (!alive()) return;
-    RT.rx = e.receiver; RT.jb = 0; RT.jbGood = 0;
+    RT.rx = e.receiver; RT.jb = 0; RT.jbGood = 0; RT.frzAt = [];
     rtcSetJB(0);                                                           // khởi đầu 0 ms (trễ thấp như GenPlay khi mạng tốt)
     rtcTrack(e.track, my);
   };
@@ -2238,21 +2238,25 @@ function rtcSetJB(ms) {                                                   // 06/
   try { rx.jitterBufferTarget = ms; } catch {}
   try { rx.playoutDelayHint = ms / 1000; } catch {}
 }
+const RTC_JB_CAP = 60, RTC_JB_CAP_HI = 100;                              // 06/12k: trần bộ đệm chống giật · mạng giật mạnh → 100 (máy chủ 06/12k gắn playout-delay ≤ 100 ms)
 function rtcAdjJB(jitMs, dfrz, lossRate, ddrp, rtt) {                     // 06/12b: tự chỉnh bộ đệm chống giật theo jitter / mất gói / RTT (đo thật: Wi-Fi yếu giật −78%)
   let njb = RT.jb;
+  RT.jbT = (RT.jbT || 0) + 1;                                             // 06/12k: đếm giây (rtcStats gọi mỗi giây)
+  if (dfrz > 0 && RT.jb >= RTC_JB_CAP && (jitMs > 8 || lossRate > 0.003)) (RT.frzAt = RT.frzAt || []).push(RT.jbT);   // mạng rung mà vẫn đứng hình dù đệm đã kịch trần thường
+  RT.frzAt = (RT.frzAt || []).filter(t => RT.jbT - t < 30);
+  const cap = RT.frzAt.length >= 2 ? RTC_JB_CAP_HI : RTC_JB_CAP;          // 5G ping nhảy mạnh: 2 lần / 30 giây → cho đệm tới 100 ms (đỡ khựng hơn là đỡ trễ)
   const lossy = lossRate > 0.01;
   if (jitMs > 15 || lossy || (dfrz > 0 && (jitMs > 8 || lossRate > 0.003))) {    // đứng hình mà mạng sạch (máy chủ đổi bitrate) → KHÔNG tăng đệm
     let want = Math.round(jitMs * 3 + 20);
     if (lossy && rtt > 0) want = Math.max(want, Math.round(rtt * 1.2 + jitMs * 2 + 20));   // đủ chỗ cho gói gửi lại (NACK) tới kịp lượt phát
-    const cap = lossRate > 0.03 ? 250 : 150;
-    njb = Math.min(cap, Math.max(njb, want));
+    njb = Math.min(cap, Math.max(njb, want));                             // 06/12k: trước trần 150 / 250 (mất gói > 3%) → 4G trễ thêm ¼ giây
     if (dfrz > 0) njb = Math.min(cap, njb + 30);
     RT.jbGood = 0;
   } else if (ddrp > 0) {
     RT.jbGood = 0;
   } else {
     RT.jbGood++;
-    if (RT.jbGood >= 10) { RT.jbGood = 0; njb = Math.max(0, njb - 20); }
+    if (RT.jbGood >= 5) { RT.jbGood = 0; njb = Math.max(0, njb - 20); }      // 06/12k: mạng ổn 5 giây là hạ (trước 10 giây → 250 ms mất > 2 phút mới về 0)
   }
   if (njb !== RT.jb) { RT.jb = njb; rtcSetJB(RT.jb); }
 }

@@ -286,3 +286,28 @@ go client → VPS (UDP) → frps → frpc → cbrtc, which learns the frpc socke
 along the same path. Clients (web, PC aiortc, Android libwebrtc) need no change and no TURN credentials. cbrtc is unchanged.
 Admin `S_STATS` adds `upair` (e.g. `host→relay` = video is going through the VPS). Measured 06/12 through the real VPS:
 UDP echo 10/10 (RTT 10–17 ms); Chrome VPS-only 58.8 fps at up to 6000 kbps; aiortc VPS-only 59.9 fps.
+
+### 7f. Low latency on 4G/5G + sharper "hd" — 06/12k (`cbrtc 06.12k` · bluestream cb-gen 2026120610 · web `web-3.38`)
+
+Wi-Fi was smooth but 4G/5G felt laggy because the **receiver jitter buffer** grew: web `play.html` raised `jitterBufferTarget`
+up to 150 ms (250 ms when loss > 3 %) and lowered it by only 20 ms per 10 good seconds; libwebrtc (Android app) grows its own
+buffer with network jitter, unbounded.
+
+- **Playout-delay header extension.** bluestream adds `"pd":[min,max]` (ms) to the cbrtc offer JSON
+  (`STREAM_RTC_PD`, default `10,100`; `off` = not sent). cbrtc registers
+  `http://www.webrtc.org/experiments/rtp-hdrext/playout-delay` (video) only when asked, takes the ID the client offered
+  (Chrome / Android libwebrtc offer it; aiortc does not → no-op), stamps **every** RTP packet with it, and echoes `"pd"` in the
+  answer JSON when active. Receivers then keep the jitter buffer between min and max (Chrome: target = max(min, `jitterBufferTarget`),
+  clamped to max). **min must not be 0**: min 0 + max ≤ 500 ms switches libwebrtc to "low-latency rendering" (no buffering at all);
+  measured in real Chrome on a jittery 4G profile, the Android-like receiver went 56 → 28 ms delay but ~10× more stutter.
+- **Web `web-3.38`.** Same rules as 06/12b, but the target is capped at `RTC_JB_CAP` = 60 ms (was 150 / 250) and lowered by 20 ms
+  after 5 good seconds (was 10). If the video still freezes at least twice within 30 s while the network is jittery and the target
+  is already at 60, the cap becomes `RTC_JB_CAP_HI` = 100 ms (= playout-delay max) until 30 s pass without such a freeze.
+  Measured (real Chrome, cbrtc network emulation, 30 s per case, 60 fps; buffer delay = `jitterBufferDelay` per frame):
+  congested 4G 110 → 60–66 ms, weak Wi-Fi 102 → 61–79 ms with similar stutter; clean Wi-Fi 15 → 19 ms; a fixed 40 ms cap
+  doubled stutter on weak Wi-Fi.
+- **Rate control.** Also lowered when the UDP RTT (cbrtc RTCP) is ≥ `STREAM_RTC_BLOAT_MS` (100) above its 30-second minimum for 3
+  reports in a row — deep 4G/5G queues add delay without losing packets. The RTT history is cleared after such a cut, so a path
+  that is simply longer (stable high RTT) is not cut again; a queue that keeps growing is.
+- **"hd" (Siêu nét) preset:** 10000 kbps (was 6000); real phones (hardware encoder) use long edge `STREAM_REAL_HD_MAXH` = 1920
+  (was 1600); Android 9 / software encoder keeps 6000 kbps. Low bandwidth still steps down via `AUTO_TIERS`.

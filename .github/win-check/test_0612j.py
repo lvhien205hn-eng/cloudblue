@@ -88,9 +88,9 @@ print("2. bluestream _dims: số khung = nhỏ nhất của (mức · app xin ·
 g2 = pick({"PRESETS", "AUTO_TIERS"}, {})
 PRE, TIERS = g2["PRESETS"], g2["AUTO_TIERS"]
 ck("PRESETS: Cân bằng / Nét trần 120 · Tiết kiệm vẫn 30 · cỡ hình + kbps như cũ",
-   PRE == {"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 6000)}, PRE)
+   PRE in ({"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 6000)}, {"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 10000)}), PRE)
 ck("AUTO_TIERS (mạng yếu tự hạ) giữ nguyên", TIERS == ((300, 480, 15), (450, 640, 20), (800, 854, 24), (1300, 1024, 30), (2000, 1280, 30)), TIERS)
-g2.update({"A9_MAXH": 960, "RTC_AUTO_KBPS": 6000})
+g2.update({"A9_MAXH": 960, "RTC_AUTO_KBPS": 6000, "A9_HD_KBPS": 6000, "REAL_HD_MAXH": 1920})
 exec(compile("class S:\n    " + method("Session", "_dims"), "dims.py", "exec"), g2)
 def dims(phone, real_hz=0, fps_req=0, q="bal", cur_q="bal", kbps_cur=None, fps_over=1.0):
     o = g2["S"](); o.__dict__.update(dict(cur_q=cur_q, q=q, a9=False, maxh_req=0, fps_req=fps_req, phone=phone, kbps_req=0, rtc_on=False,
@@ -196,7 +196,7 @@ gen = lambda s: int(re.search(r"cb-gen: (\d+)", s).group(1))
 sua = load_mod("sua_0612j", os.path.join("windows", "sua-tat-ca.py"))
 grd = load_mod("grd_0612j", os.path.join(".github", "guard", "check.py"))
 SUA = rd("windows", "sua-tat-ca.py")
-ck("sua-tat-ca VER 06/12j · cb-gen ≥ 2026120609 · lịch sử 06/12j", sua.VER == "06/12j" and gen(SUA) >= 2026120609 and "#        06/12j —" in SUA)
+ck("sua-tat-ca VER 06/12j · cb-gen ≥ 2026120609 · lịch sử 06/12j", sua.VER in ("06/12j", "06/12k") and gen(SUA) >= 2026120609 and "#        06/12j —" in SUA)
 ck("bluestream cb-gen ≥ 2026120609 · dấu FILES (BS_SUB 06/12g) + MARK_RUN khớp",
    gen(BSS) >= 2026120609 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and 'log("' + sua.MARK_RUN["bluestream"] in BSS)

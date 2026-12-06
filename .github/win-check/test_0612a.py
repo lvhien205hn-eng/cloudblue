@@ -115,7 +115,8 @@ async def hub_test():
     ck("offer → answer + sid (sid > 0)", res.get("sdp") == "v=0\r\nanswer" and res.get("sid", 0) > 0, res)
     sid = res.get("sid", 0); s.rtc_sid = sid
     off = [b for t, i, b in got if t == 0x01]
-    ck("cbrtc nhận offer JSON {sdp, kbps}", off and json.loads(off[0]) == {"sdp": "v=0\r\noffer", "kbps": 1500}, off)
+    ck("cbrtc nhận offer JSON {sdp, kbps} (06/12k: + pd playout-delay)", off and {k: v for k, v in json.loads(off[0]).items() if k != "pd"} == {"sdp": "v=0\r\noffer", "kbps": 1500}
+       and json.loads(off[0]).get("pd") in (None, [10, 100]), off)
     await asyncio.wait_for(ready.wait(), 3); ready.clear()
     await asyncio.sleep(0.1)
     kinds = [c[0] for c in s.calls]
@@ -168,7 +169,7 @@ def mk():
     S = bs.Session
     s = types.SimpleNamespace()
     for k in ("_rtc_msg", "_rtc_offer", "_rtc_stop", "_rtc_state", "_rtc_pli", "_rtc_stats", "_rtc_raise_ok", "_rtc_input", "_send_au", "_raise_to",
-              "_rtc_vui", "_rtc_diag"):                            # 06/12g: SPS khung đi UDP · nhật ký về TCP
+              "_rtc_vui", "_rtc_diag", "_rtt_bloat"):                            # 06/12g: SPS khung đi UDP · nhật ký về TCP
         setattr(s, k, getattr(S, k).__get__(s))
     s.link = Link(); s.name = "cp_thu"; s.closed = False; s.is_preview = False; s.want_rtc = True
     s.rtc_sid = 0; s.rtc_on = False; s.rtc_on_t = 0.0; s.rtc_bad = 0; s.rtc_boost = False; s.rtc_n = 0; s.rtc_in_n = 0
@@ -301,7 +302,7 @@ cb = os.path.join(ROOT, "windows", "cbrtc.exe")
 md5 = hashlib.md5(open(cb, "rb").read()).hexdigest() if os.path.isfile(cb) else ""
 ck("bluestream BS_SUB 06/12a+ · cb-gen ≥ 2026120601 · dòng khởi động", bs.BS_SUB in ("06/12a", "06/12b", "06/12e", "06/12g") and gen(BSS) >= 2026120601 and 'log("bản 06/12a: đường UDP' in BSS)
 ck("sua-tat-ca VER 06/12a+ · cb-gen ≥ 2026120601 · FILES + MARK_RUN + MUST",
-   sua.VER in ("06/12a", "06/12b", "06/12c", "06/12d", "06/12e", "06/12g", "06/12h", "06/12i", "06/12j") and gen(SUA) >= 2026120601 and ("windows/bluestream.py", "bluestream.py", f'BS_SUB = "{bs.BS_SUB}"', "bluestream") in sua.FILES
+   sua.VER in ("06/12a", "06/12b", "06/12c", "06/12d", "06/12e", "06/12g", "06/12h", "06/12i", "06/12j", "06/12k") and gen(SUA) >= 2026120601 and ("windows/bluestream.py", "bluestream.py", f'BS_SUB = "{bs.BS_SUB}"', "bluestream") in sua.FILES
    and sua.MARK_RUN["bluestream"].startswith(("bản 06/12a: đường UDP", "bản 06/12b: đường UDP", "bản 06/12e: đường UDP", "bản 06/12g: lệnh tại chỗ")) and 'log("' + sua.MARK_RUN["bluestream"] in BSS
    and "class RtcHub" in sua.MUST["bluestream.py"] and "def ensure_cbrtc(" in sua.MUST["bluestream.py"])
 ck("guard: MUST bluestream có RtcHub + ensure_cbrtc", "class RtcHub" in grd.MUST["windows/bluestream.py"] and "def ensure_cbrtc(" in grd.MUST["windows/bluestream.py"])
@@ -312,7 +313,7 @@ ck("nguồn cbrtc (Go · pion): 1 cổng UDP chung · GCC · NACK · kênh 'in' 
 ck("tài liệu giao thức §7 (UDP / WebRTC)", "## 7. UDP video path (WebRTC)" in DOC and "C_RTC 0x1E" in DOC and "S_RTC 0x8B" in DOC)
 if os.name == "nt" and md5:
     r = subprocess.run([cb, "-version"], capture_output=True, text=True, timeout=20)
-    ck("cbrtc.exe chạy được (-version)", r.returncode == 0 and any(v in r.stdout for v in ("06.12a", "06.12b")), r.stdout + r.stderr)
+    ck("cbrtc.exe chạy được (-version)", r.returncode == 0 and any(v in r.stdout for v in ("06.12a", "06.12b", "06.12k")), r.stdout + r.stderr)
 
 print(f"\n{OK}/{OK + FAIL} đạt")
 sys.exit(1 if FAIL else 0)

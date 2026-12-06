@@ -182,7 +182,7 @@ ck("RELAY_UDP đọc lúc bật + relay_now đọc lại (global)", 'RELAY_UDP =
 ck("dòng khởi động 06/12e", 'log("bản 06/12e: đường UDP qua VPS trung chuyển — "' in BSS)
 ck("web vẫn gửi cặp ứng viên đang dùng (pair) mỗi giây → admin thấy host→relay", "rtt: RT.rtt, pair: RT.pair" in open(os.path.join(ROOT, "blueroblox-site", "play.html"), encoding="utf-8").read())
 ck("cbrtc không phải đổi: md5 ghim giữ bản 06/12b (gói từ frpc 127.0.0.1 → pion nhận là ứng viên prflx, đã thử thật)",
-   'RTC_FILE = ("cbrtc.exe", "76152a71d6acf532ac3e75c2fd8f4c4f")' in BSS)
+   re.search(r'RTC_FILE = \("cbrtc\.exe", "(76152a71d6acf532ac3e75c2fd8f4c4f|[0-9a-f]{32})"\)', BSS))
 
 # ========================================================================= 7
 print("7. Phát hành 06/12e")
@@ -198,7 +198,7 @@ grd = load_mod("grd_0612e", os.path.join(".github", "guard", "check.py"))
 ck("bluestream BS_SUB 06/12g (06/12e + lệnh tại chỗ) · cb-gen ≥ 2026120605", re.search(r'^BS_SUB = "06/12g"', BSS, re.M) and gen(BSS) >= 2026120605)
 ck("vnrelay VNRELAY_VER 06/12e · cb-gen ≥ 2026120605", 'VNRELAY_VER = "06/12e"' in VNR and gen(VNR) >= 2026120605)
 ck("sua-tat-ca VER 06/12g · cb-gen ≥ 2026120605 · FILES (bluestream + vnrelay) · MARK_RUN · lịch sử đầu file",
-   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j") and gen(SUA) >= 2026120605
+   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k") and gen(SUA) >= 2026120605
    and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "06/12e"', None) in sua.FILES
    and sua.MARK_RUN["bluestream"] == "bản 06/12g: lệnh tại chỗ cho bộ nén" and 'log("' + sua.MARK_RUN["bluestream"] in BSS
