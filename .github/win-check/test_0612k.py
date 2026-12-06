@@ -254,7 +254,7 @@ ck("admin tự đặt kbps (kbps_req 20000) → 20000 (trần cũ)", d[3] == 200
 print("4. web play.html web-3.38: bộ đệm chống giật trần 60 ms (mạng giật mạnh → 100), hạ nhanh hơn")
 PH = rd("blueroblox-site", "play.html")
 vm = re.search(r'^const VER = "web-3\.(\d+)";', PH, re.M)
-ck("VER web-3.38+", vm and int(vm.group(1)) >= 38)
+ck("VER web-3.39+ (web-3.39: answer chỉ nhận khi offer của chính kết nối đã gửi)", vm and int(vm.group(1)) >= 39)
 def jsfn(name):
     i = PH.index("function " + name + "(")
     j = PH.index("\n}\n", i) + 2
@@ -267,6 +267,10 @@ ck("RTC_JB_CAP = 60 · RTC_JB_CAP_HI = 100 (= playout-delay max) · rtcAdjJB k�
 ck("đổi phiên UDP → xoá sổ đứng hình (RT.frzAt = []) + mốc khung tới muộn (RT.fAt / fTs / lateT)",
    PH.count("RT.jb = 0; RT.jbGood = 0; RT.frzAt = []; RT.fAt = 0; RT.fTs = NaN; RT.lateT = 0; RT.lossT = 0;") == 2)
 FRM = jsfn("rtcFrame"); STS = PH[PH.index("async function rtcStats("):PH.index("function rtcLine(")]
+RST = jsfn("rtcStart"); CLS = jsfn("rtcClose")
+ck("RT.offT = 0 khi tạo kết nối mới (rtcStart) và khi đóng (rtcClose) · chỉ gán ngay TRƯỚC khi gửi offer",
+   "RT.offT = 0;" in RST and "RT.offT = 0;" in CLS and RST.index("RT.offT = Date.now();") < RST.index('sendJSON(T_RTC, { t: "offer"')
+   and RST.index("RT.offT = Date.now();") > RST.index("await pc.setLocalDescription("), RST[:200])
 ck("rtcFrame gọi rtcLate(f, now) TRƯỚC khi ghi RT.lastF · rtcStats chỉ tính đứng hình khi ≤ 2,5 giây qua có khung tới muộn HOẶC mất gói / NACK — cả bộ đệm lẫn số gửi máy chủ",
    FRM.index("rtcLate(f, now);") < FRM.index("RT.lastF = now")
    and "if (dlost > 0 || dnack > 0) RT.lossT = now;" in STS
@@ -348,16 +352,17 @@ if NODE:
     js = ("let RT = {}, DOWN = [], SET = [];\nfunction rtcDown(w) { DOWN.push(w); }\nfunction errText(e) { return String(e && e.message || e); }\n"
           + jsfn("rtcMsg") + "\n"
           "function mk(st, fail) { return { signalingState: st, setRemoteDescription(d) { SET.push(st + ':' + d.type); return fail ? Promise.reject(new Error('lỗi sdp')) : Promise.resolve(); } }; }\n"
-          "RT.pc = mk('stable'); rtcMsg({t: 'answer', sdp: 'x'});\n"
+          "RT.offT = 1; RT.pc = mk('stable'); rtcMsg({t: 'answer', sdp: 'x'});\n"
           "RT.pc = mk('closed'); rtcMsg({t: 'answer', sdp: 'x'});\n"
-          "RT.pc = mk('have-local-offer'); rtcMsg({t: 'answer', sdp: 'x'});\n"
+          "RT.offT = 0; RT.pc = mk('have-local-offer'); rtcMsg({t: 'answer', sdp: 'cu'});\n"
+          "RT.offT = 1; RT.pc = mk('have-local-offer'); rtcMsg({t: 'answer', sdp: 'x'});\n"
           "RT.pc = mk('have-local-offer', true); rtcMsg({t: 'answer', sdp: 'x'});\n"
           "setTimeout(() => console.log(JSON.stringify({DOWN, SET})), 20);\n")
     r = subprocess.run([NODE, "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=60)
     try: o = json.loads(r.stdout.strip().splitlines()[-1])
     except Exception: o = {}
-    ck("node rtcMsg: answer tới khi không chờ answer (stable · closed — máy chủ khởi động lại, answer của offer cũ) → BỎ QUA, không về TCP "
-       "(đo thật 06/12: \"Called in wrong state\") · đang chờ → nhận · answer hỏng thật → vẫn về TCP như cũ",
+    ck("node rtcMsg: answer tới khi không chờ answer (stable · closed) HOẶC offer của kết nối này chưa gửi (RT.offT = 0 — answer của offer cũ) "
+       "→ BỎ QUA, không về TCP (đo thật S10 06/12 sau khi máy chủ khởi động lại) · đang chờ → nhận · answer hỏng thật → vẫn về TCP như cũ",
        o.get("SET") == ["have-local-offer:answer", "have-local-offer:answer"] and o.get("DOWN") == ["answer · lỗi sdp"], (o, r.stderr[-300:]))
 DOC = rd("docs", "STREAM-PROTOCOL.md")
 ck("tài liệu giao thức §7 ghi 06/12k playout-delay + STREAM_RTC_PD", "06/12k" in DOC and "playout-delay" in DOC and "STREAM_RTC_PD" in DOC)
