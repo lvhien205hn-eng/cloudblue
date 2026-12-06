@@ -10,6 +10,9 @@
    4. web play.html web-3.38: bộ đệm chống giật trần 60 ms (trước 150 / 250) — vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 thì cho
       lên 100 · tự hạ nhanh hơn (5 giây ổn → −20 ms, trước 10 giây)
    5. Phát hành: cbrtc.exe md5 ghim mới · sua-tat-ca VER 06/12k · cb-gen · MUST + guard có rtc_pd
+   6. Màn đứng yên ≠ đứng hình (đo thật S10): cbrtc gán nhãn thời gian RTP theo đồng hồ thật khi nghỉ ≥ 2 giây (trước +16 ms → jitter
+      207 ms trên LAN 1 ms) · web chỉ tính "đứng hình" của Chrome khi có khung tới muộn hơn nhãn thời gian > 100 ms · máy chủ bỏ qua báo
+      đứng hình của app / web 4,5 giây sau mỗi quãng chính nó không gửi khung (trước: S10 đứng yên → hạ bitrate oan)
 """
 import ast, asyncio, collections, hashlib, importlib.util, io, json, os, re, shutil, subprocess, sys, types
 try:
@@ -55,6 +58,10 @@ ck("mọi gói RTP của khung đều mang extension (mất gói đầu vẫn c�
 PDT = rd("windows", "cbrtc", "pd_test.go")
 ck("pd_test.go: 3 bài Go (payload · mọi gói · thoả thuận pion↔pion đầu-cuối) — CI chạy ở bước go test",
    all(("func " + n + "(t *testing.T)") in PDT for n in ("TestPdPayload", "TestPacketizePlayoutDelayEveryPacket", "TestPlayoutDelayNegotiationEndToEnd")))
+TST = rd("windows", "cbrtc", "ts_test.go")
+ck("nhãn thời gian RTP: nghỉ ≥ 2 giây (màn đứng yên) / pts lùi → theo đồng hồ thật ≤ 10 phút (trước +16 ms → app tưởng mạng rung 200 ms, tự nâng đệm) · ts_test.go",
+   "var nowFn = time.Now" in GO and "} else if pts != ss.lastPts && !ss.lastAt.IsZero() {" in GO and "if w := now.Sub(ss.lastAt); w > 0 {" in GO
+   and "ss.lastAt = now" in GO and "func TestNextTimingWallClockAfterLongGap(t *testing.T)" in TST)
 cb = os.path.join(ROOT, "windows", "cbrtc.exe")
 md5 = hashlib.md5(open(cb, "rb").read()).hexdigest() if os.path.isfile(cb) else ""
 m = re.search(r'^RTC_FILE = \("cbrtc\.exe", "([0-9a-f]{32})"\)', BSS, re.M)
@@ -125,7 +132,7 @@ ck("cbrtc trả \"pd\" lạ (không phải [min, max]) → không lỗi, không 
 # --- _rtt_bloat
 T = [1000.0]
 g3 = {"collections": collections, "RTC_BLOAT_MS": 100, "RTC_RTT_WIN": 30.0, "RTC_LOSS_BAD": 0.08, "RATE_DOWN_GAP": 8.0, "MIN_KBPS": 180,
-      "CEIL_S": 600.0, "RATE_HOLD_MIN": 40.0, "RTC_START_KBPS": 3000, "time": types.SimpleNamespace(time=lambda: T[0])}
+      "CEIL_S": 600.0, "RATE_HOLD_MIN": 40.0, "RTC_START_KBPS": 3000, "RTC_SGAP_HOLD": 4.5, "time": types.SimpleNamespace(time=lambda: T[0])}
 L3 = []; g3["log"] = L3.append
 exec(compile("class S:\n    " + method("Session", "_rtt_bloat") + "\n    " + method("Session", "_rtc_stats"), "rs.py", "exec"), g3)
 def sess():
@@ -171,6 +178,40 @@ for i in range(4): tick(o, 1000.0 + i, 40)
 tick(o, 1004.0, 40, loss=0.12); tick(o, 1005.0, 40, loss=0.12); tick(o, 1006.0, 40, loss=0.12)
 ck("mất gói 12% 3 giây liền (RTT êm) vẫn hạ như cũ · nhật ký không có \"trễ dồn\" · lịch sử RTT giữ nguyên",
    o.kbps_cur == 4500 and L3 and "trễ dồn" not in L3[-1] and len(o._rtt_h) == 7, (o.kbps_cur, L3))
+# --- 06/12k (đo thật S10): màn đứng yên — máy chủ không gửi khung → app / web báo "đứng hình" → KHÔNG hạ bitrate
+def tickf(o, t, sgap):
+    T[0] = t; o.t_sgap = sgap; o.rtc_cst = {"_t": t, "frz": 1}; o._rtc_stats({"rtt": 40, "loss": 0.0, "bwe": 0, "kbps": 6000})
+o = sess(); L3.clear()
+for i in range(4): tick(o, 1000.0 + i, 40)
+for i in range(4): tickf(o, 1004.0 + i, 1003.5 + i)
+ck("web / app báo đứng hình 4 giây liền NGAY SAU quãng máy chủ không gửi khung (màn đứng yên) → không hạ (trước: hạ 6000 → 4500)",
+   o.kbps_cur == 6000 and o.rtc_bad == 0 and not L3, (o.kbps_cur, L3))
+o = sess(); L3.clear()
+for i in range(4): tick(o, 1000.0 + i, 40)
+for i in range(3): tickf(o, 1004.0 + i, 990.0)
+ck("… máy chủ gửi đều (quãng nghỉ cuối cách > 4,5 giây) mà vẫn đứng hình 3 giây liền = mạng → hạ như cũ · nhật ký \"web đứng hình\"",
+   o.kbps_cur == 4500 and any("web đứng hình" in x for x in L3), (o.kbps_cur, L3))
+o = sess(); L3.clear()
+for i in range(3): tickf(o, 1000.0 + i, 0.0)
+ck("… chưa có quãng nghỉ nào (t_sgap = 0) → tính như cũ", o.kbps_cur == 4500, (o.kbps_cur, L3))
+g5 = {"RTC_SGAP_S": 0.15, "RTC_VUI": False, "struct": __import__("struct"), "time": types.SimpleNamespace(time=lambda: T[0])}
+AU = []
+g5["RTC_HUB"] = types.SimpleNamespace(au=lambda sid, key, pts, data: AU.append(pts))
+src5 = method("Session", "_send_au")
+exec(compile("class S:\n    " + src5, "sa.py", "exec"), g5)
+s5 = g5["S"](); s5.__dict__.update(dict(rtc_sid=3, rtc_on=True, sent=0, bytes=0, t_au=0.0, t_sgap=0.0, key_grace=0, last_key_sent=0))
+s5._rtc_vui = lambda d: d
+def au(t):
+    T[0] = t; asyncio.run(s5._send_au((1, b"x", False, False, int(t * 1e6), 0)))
+au(2000.0); sg0 = s5.t_sgap
+for i in range(1, 10): au(2000.0 + i / 60)
+sg1 = s5.t_sgap
+au(2003.0); sg2 = s5.t_sgap
+au(2003.1); sg3 = s5.t_sgap
+ck("_send_au: khung đầu / khung đều 60/giây → không đánh dấu · nghỉ 2,85 giây rồi gửi → t_sgap = lúc gửi lại · cách 100 ms → giữ nguyên",
+   sg0 == 0.0 and sg1 == 0.0 and sg2 == 2003.0 and sg3 == 2003.0 and s5.t_au == 2003.1 and s5.sent == 12, (sg0, sg1, sg2, sg3, s5.t_au, s5.sent))
+ck("hằng số: RTC_SGAP_S = 0.15 · RTC_SGAP_HOLD = 4.5 · t_sgap khởi tạo trong Session.__init__",
+   re.search(r"^RTC_SGAP_S = 0\.15\b", BSS, re.M) and re.search(r"^RTC_SGAP_HOLD = 4\.5\b", BSS, re.M) and "self.t_sgap = 0.0" in method("Session", "__init__"))
 ck("ước lượng băng thông (GCC) < 0,6 × mức hiện tại vẫn hạ như cũ (điều kiện cũ còn nguyên)",
    "bad = loss >= RTC_LOSS_BAD or frz or bloat > 0 or (bwe > 0 and sent >= cur * 0.5 and bwe < cur * 0.6)" in BSS)
 
@@ -223,7 +264,15 @@ CAPM = re.search(r"^const RTC_JB_CAP = (\d+), RTC_JB_CAP_HI = (\d+);", PH, re.M)
 ck("RTC_JB_CAP = 60 · RTC_JB_CAP_HI = 100 (= playout-delay max) · rtcAdjJB kẹp theo cap (hết 150 / 250) · hạ sau 5 giây ổn",
    CAPM and CAPM.groups() == ("60", "100") and "lossRate > 0.03 ? 250 : 150" not in ADJ and ADJ.count("Math.min(cap,") == 2
    and "RT.jbGood >= 5)" in ADJ, (CAPM and CAPM.group(0), ADJ[:300]))
-ck("đổi phiên UDP → xoá sổ đứng hình (RT.frzAt = [])", PH.count("RT.jb = 0; RT.jbGood = 0; RT.frzAt = [];") == 2)
+ck("đổi phiên UDP → xoá sổ đứng hình (RT.frzAt = []) + mốc khung tới muộn (RT.fAt / fTs / lateT)",
+   PH.count("RT.jb = 0; RT.jbGood = 0; RT.frzAt = []; RT.fAt = 0; RT.fTs = NaN; RT.lateT = 0; RT.lossT = 0;") == 2)
+FRM = jsfn("rtcFrame"); STS = PH[PH.index("async function rtcStats("):PH.index("function rtcLine(")]
+ck("rtcFrame gọi rtcLate(f, now) TRƯỚC khi ghi RT.lastF · rtcStats chỉ tính đứng hình khi ≤ 2,5 giây qua có khung tới muộn HOẶC mất gói / NACK — cả bộ đệm lẫn số gửi máy chủ",
+   FRM.index("rtcLate(f, now);") < FRM.index("RT.lastF = now")
+   and "if (dlost > 0 || dnack > 0) RT.lossT = now;" in STS
+   and STS.index("if (dlost > 0 || dnack > 0) RT.lossT = now;") < STS.index("const dfrz = ")
+   and "const dfrz = dfrz0 > 0 && (now - (RT.lateT || 0) < 2500 || now - (RT.lossT || 0) < 2500) ? dfrz0 : 0;" in STS
+   and "rtcAdjJB(jitMs, dfrz, lossRate, ddrp, RT.rtt || 0);" in STS and 'frz: dfrz, lost: dlost' in STS, STS[:200])
 NODE = shutil.which("node")
 if NODE:
     js = ("let RT = {jb: 0, jbGood: 0}, SET = [];\nfunction rtcSetJB(ms) { SET.push(ms); }\n" + CAPM.group(0) + "\n" + ADJ + "\n"
@@ -273,6 +322,43 @@ if NODE:
        o.get("frzLow") == [60, 60, 60] and o.get("frzClean2") == [60, 60, 60, 60], o)
 else:
     print("  – bỏ qua phần chạy JS (máy không có node)")
+if NODE:
+    js = ("let RT = {fAt: 0, fTs: NaN, lateT: 0};\n" + jsfn("rtcLate") + "\n"
+          "function run(fr) { RT = {fAt: 0, fTs: NaN, lateT: 0}; const out = []; for (const [now, ts] of fr) { rtcLate(ts === null ? null : {timestamp: ts}, now); out.push(RT.lateT); } return out; }\n"
+          "const o = {}; let F = []; for (let i = 0; i < 10; i++) F.push([1000 + i * 17, i * 16667]);\n"
+          "o.steady = run(F);\n"
+          "o.still = run([[1000, 0], [4000, 3000000], [4017, 3016667], [12300, 11300000]]);\n"
+          "o.net = run([[1000, 0], [1017, 16667], [1267, 33333], [1284, 50000]]);\n"
+          "o.small = run([[1000, 0], [1140, 16667]]);\n"
+          "o.mix = run([[1000, 0], [1420, 300000]]);\n"
+          "o.nots = run([[1000, null], [1200, null]]);\n"
+          "o.back = run([[1000, 5000000], [1300, 0]]);\n"
+          "console.log(JSON.stringify(o));\n")
+    r = subprocess.run([NODE, "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=60)
+    try: o = json.loads(r.stdout.strip().splitlines()[-1])
+    except Exception: o = {}
+    ck("node rtcLate: khung đều 60/giây → không có khung tới muộn", o.get("steady") == [0] * 10, (o, r.stderr[-400:]))
+    ck("node rtcLate: màn đứng yên 3 giây / 8,3 giây (nhãn thời gian cũng cách 3 / 8,3 giây — cbrtc 06.12k) → KHÔNG tính (đo thật S10: 8306 / 8304 ms)",
+       o.get("still") == [0, 0, 0, 0], o)
+    ck("node rtcLate: mạng nghẽn — khung cách 16,7 ms mà tới sau 250 ms → tính (lateT = lúc tới)", o.get("net") == [0, 0, 1267, 1267], o)
+    ck("node rtcLate: khoảng ≤ 150 ms → không tính · khung thưa 300 ms mà tới trễ 120 ms → tính", o.get("small") == [0, 0] and o.get("mix") == [0, 1420], o)
+    ck("node rtcLate: không có nhãn thời gian / nhãn lùi (Safari / bộ nén bật lại) → tính như cũ (không bỏ sót đứng hình thật)",
+       o.get("nots") == [0, 1200] and o.get("back") == [0, 1300], o)
+if NODE:
+    js = ("let RT = {}, DOWN = [], SET = [];\nfunction rtcDown(w) { DOWN.push(w); }\nfunction errText(e) { return String(e && e.message || e); }\n"
+          + jsfn("rtcMsg") + "\n"
+          "function mk(st, fail) { return { signalingState: st, setRemoteDescription(d) { SET.push(st + ':' + d.type); return fail ? Promise.reject(new Error('lỗi sdp')) : Promise.resolve(); } }; }\n"
+          "RT.pc = mk('stable'); rtcMsg({t: 'answer', sdp: 'x'});\n"
+          "RT.pc = mk('closed'); rtcMsg({t: 'answer', sdp: 'x'});\n"
+          "RT.pc = mk('have-local-offer'); rtcMsg({t: 'answer', sdp: 'x'});\n"
+          "RT.pc = mk('have-local-offer', true); rtcMsg({t: 'answer', sdp: 'x'});\n"
+          "setTimeout(() => console.log(JSON.stringify({DOWN, SET})), 20);\n")
+    r = subprocess.run([NODE, "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=60)
+    try: o = json.loads(r.stdout.strip().splitlines()[-1])
+    except Exception: o = {}
+    ck("node rtcMsg: answer tới khi không chờ answer (stable · closed — máy chủ khởi động lại, answer của offer cũ) → BỎ QUA, không về TCP "
+       "(đo thật 06/12: \"Called in wrong state\") · đang chờ → nhận · answer hỏng thật → vẫn về TCP như cũ",
+       o.get("SET") == ["have-local-offer:answer", "have-local-offer:answer"] and o.get("DOWN") == ["answer · lỗi sdp"], (o, r.stderr[-300:]))
 DOC = rd("docs", "STREAM-PROTOCOL.md")
 ck("tài liệu giao thức §7 ghi 06/12k playout-delay + STREAM_RTC_PD", "06/12k" in DOC and "playout-delay" in DOC and "STREAM_RTC_PD" in DOC)
 

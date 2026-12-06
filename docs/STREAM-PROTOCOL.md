@@ -306,6 +306,17 @@ buffer with network jitter, unbounded.
   Measured (real Chrome, cbrtc network emulation, 30 s per case, 60 fps; buffer delay = `jitterBufferDelay` per frame):
   congested 4G 110 → 60–66 ms, weak Wi-Fi 102 → 61–79 ms with similar stutter; clean Wi-Fi 15 → 19 ms; a fixed 40 ms cap
   doubled stutter on weak Wi-Fi.
+- **RTP timestamps after pauses.** cbrtc used to advance the RTP timestamp by only 16 ms when the pts gap was ≥ 2 s (static
+  screen: scrcpy sends nothing) or pts went backwards (encoder restart). Receivers then saw a frame "3 s late" and inflated their
+  jitter estimate (real S10 on LAN: RTP jitter 207 ms, Chrome target 89 ms on a 1 ms path). Since 06/12k those cases use the wall
+  clock (capped at 10 min); pts gaps < 2 s still follow the pts.
+- **Static screen is not a freeze.** Chrome / libwebrtc `freezeCount` also counts a static screen (no frame sent for 0.15–5 s).
+  The web now uses a freeze from `getStats` only if, in the last 2.5 s, either a frame arrived more than 150 ms after the previous
+  one *and* more than 100 ms later than its RTP timestamp says (`VideoFrame.timestamp`; no usable timestamp → counted as before),
+  or packets were lost / NACKed (lost frames freeze the picture without making the next frame "late").
+  This gate applies both to its own jitter buffer and to the `frz` it reports. bluestream additionally ignores `frz` from
+  any client (web / Android app) for `RTC_SGAP_HOLD` (4.5 s) after it resumes sending from a gap longer than `RTC_SGAP_S`
+  (150 ms). Before this, a real S10 on a static screen raised the web buffer 0 → 100 ms and could trigger bitrate cuts.
 - **Rate control.** Also lowered when the UDP RTT (cbrtc RTCP) is ≥ `STREAM_RTC_BLOAT_MS` (100) above its 30-second minimum for 3
   reports in a row — deep 4G/5G queues add delay without losing packets. The RTT history is cleared after such a cut, so a path
   that is simply longer (stable high RTT) is not cut again; a queue that keeps growing is.

@@ -169,6 +169,7 @@ type sess struct {
 	keyed   atomic.Bool  // đã gửi khung khoá đầu tiên sau khi nối
 	hasPts  bool
 	lastPts uint64
+	lastAt  time.Time // 06/12k: lúc gửi khung trước (đồng hồ thật — dùng khi pts không dùng được)
 	ts      uint32
 	q       chan frame
 	done    chan struct{}
@@ -451,15 +452,30 @@ func (s *server) statsLoop(ss *sess) {
 	}
 }
 
+// nowFn: đồng hồ của nextTiming (bài thử thay được).
+var nowFn = time.Now
+
 // nextTiming tính khoảng cách khung (Duration) và timestamp RTP 90 kHz từ pts (µs) của bluestream.
-// Khung đầu dùng timestamp 0; khoảng < 0 hoặc ≥ 2 giây thì dùng mặc định 16 ms.
+// Khung đầu dùng timestamp 0; khoảng pts 0..2 giây → theo pts; pts trùng khung trước → 16 ms như cũ.
+// 06/12k: nghỉ ≥ 2 giây (màn đứng yên — scrcpy không gửi khung) hoặc pts lùi (bộ nén bật lại) → theo ĐỒNG HỒ THẬT
+// (≤ 10 phút). Trước: chỉ +16 ms → khung tới sau 3 giây mà nhãn thời gian chỉ cách 16 ms = trình duyệt / app Android
+// tưởng mạng rung hàng trăm ms (đo thật S10 06/12: jitter 207 ms trên LAN 1 ms) → tự nâng bộ đệm, thao tác trễ.
 func (ss *sess) nextTiming(pts uint64) (time.Duration, uint32) {
 	d := 16 * time.Millisecond
+	now := nowFn()
 	if ss.hasPts {
+		var dd time.Duration
 		if pts > ss.lastPts {
-			dd := time.Duration(pts-ss.lastPts) * time.Microsecond
-			if dd > 0 && dd < 2*time.Second {
-				d = dd
+			dd = time.Duration(pts-ss.lastPts) * time.Microsecond
+		}
+		if dd > 0 && dd < 2*time.Second {
+			d = dd
+		} else if pts != ss.lastPts && !ss.lastAt.IsZero() {
+			if w := now.Sub(ss.lastAt); w > 0 {
+				d = w
+				if d > 10*time.Minute {
+					d = 10 * time.Minute
+				}
 			}
 		}
 		ss.ts += uint32((d / time.Microsecond) * 90 / 1000)
@@ -468,6 +484,7 @@ func (ss *sess) nextTiming(pts uint64) (time.Duration, uint32) {
 		ss.ts = 0
 	}
 	ss.lastPts = pts
+	ss.lastAt = now
 	return d, ss.ts
 }
 

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120610 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120611 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -3760,7 +3760,7 @@ class WSLink(Link):
 # Web không thấy hình UDP (mạng chặn UDP…) → tự về TCP như cũ. Tắt: STREAM_RTC=0 trong cloudphone.conf.
 # Cổng UDP: STREAM_RTC_PORT (mặc định = STREAM_PORT; TCP và UDP cùng số không đụng nhau) — UPnP tự mở thêm cổng UDP này trên modem.
 RTC_EXE = os.path.join(B, "cbrtc.exe")
-RTC_FILE = ("cbrtc.exe", "743b69c2c7e59898bb5056803b38ec9e")          # md5 ghim (nguồn windows/cbrtc/, Go + pion · 06/12k: playout-delay) — file lạ / sai bản không bao giờ chạy
+RTC_FILE = ("cbrtc.exe", "2ecdb2f1437881810729711c30881215")          # md5 ghim (nguồn windows/cbrtc/, Go + pion · 06/12k: playout-delay + nhãn thời gian theo đồng hồ thật khi màn đứng yên) — file lạ / sai bản không bao giờ chạy
 RTC_ON = WIN and str(C.get("STREAM_RTC", "1")).strip().lower() not in ("0", "off", "false", "no")
 RTC_UDP_PORT = _int_conf("STREAM_RTC_PORT", PORT)
 RTC_AUTO_KBPS = max(1500, _int_conf("STREAM_RTC_AUTO_KBPS", 6000))     # trần của Tự động khi hình đi UDP (TCP: theo mức, Cân bằng 3000)
@@ -3777,6 +3777,8 @@ def rtc_pd(v):
 RTC_PD = rtc_pd(C.get("STREAM_RTC_PD", "10,100"))
 RTC_BLOAT_MS = max(40, _int_conf("STREAM_RTC_BLOAT_MS", 100))   # 06/12k: RTT vượt mức thấp nhất 30 giây qua chừng này ms = hàng chờ trạm 4G/5G đang dồn → hạ
 RTC_RTT_WIN = 30.0
+RTC_SGAP_S = 0.15                                                       # 06/12k: máy chủ ngừng gửi khung lâu hơn chừng này → app / web báo "đứng hình" ≠ mạng
+RTC_SGAP_HOLD = 4.5                                                     # … bỏ qua báo đứng hình của app / web trong chừng này giây sau đó
 RTC_LOSS_BAD = 0.08                                                     # mất ≥ 8% gói (sau NACK) 3 giây liền → hạ bitrate
 RTC_BUF_MAX = 8 << 20                                                   # cbrtc đọc không kịp (máy chủ quá tải) → bỏ khung thay vì dồn bộ nhớ
 
@@ -4159,6 +4161,7 @@ class Session:
         self.kbps_cur = None; self.kbps_cap = PRESETS[self.cur_q][2]; self.rate_t = 0.0
         self._vui_said = False                                # 06/12g: đã ghi nhật ký SPS hình UDP 1 lần
         self.t_au = 0.0                                       # 06/12g: lúc gửi khung cuối qua đường UDP
+        self.t_sgap = 0.0                                     # 06/12k: lúc gửi khung đầu sau một quãng máy chủ không gửi > RTC_SGAP_S
         self.rtc_csth = collections.deque(maxlen=6)           # 06/12g: vài nhịp số liệu UDP gần nhất của app (nhật ký lúc về TCP)
         self.rtc_sth = collections.deque(maxlen=6)            # 06/12g: … và của cbrtc (gửi bao nhiêu kbps, hàng chờ)
         self._dims_due = 0.0                                  # 06/12g: đã hạ bitrate tại chỗ, giữ cỡ hình — tới lúc này mạng vẫn yếu mới đổi cỡ (bật lại)
@@ -4856,7 +4859,9 @@ class Session:
         if self.rtc_sid:                                       # 06/12a: đường UDP đang mở → đưa nguyên khung sang cbrtc
             RTC_HUB.au(self.rtc_sid, key, pts, self._rtc_vui(data) if (key or cfg) and RTC_VUI else data)
             if self.rtc_on:                                    # web đã nhận hình qua UDP → thôi gửi hình trên TCP (điều khiển / tiếng vẫn đi TCP)
-                self.sent += 1; self.bytes += len(data); self.t_au = time.time()
+                now_ = time.time()
+                if self.t_au > 0 and now_ - self.t_au > RTC_SGAP_S: self.t_sgap = now_   # 06/12k: máy chủ ngừng gửi (màn đứng yên / bộ nén bật lại)
+                self.sent += 1; self.bytes += len(data); self.t_au = now_
                 if key: self.key_grace = time.time() + 1.0; self.last_key_sent = time.time()
                 return
         await self.link.send(S_VIDEO, struct.pack(">BQ", (1 if key else 0) | (2 if cfg else 0), pts) + data, timeout=10)
@@ -5085,6 +5090,7 @@ class Session:
         loss = float(j.get("loss") or 0); bwe = int(j.get("bwe") or 0); sent = int(j.get("kbps") or 0)
         cs = self.rtc_cst or {}
         frz = now - float(cs.get("_t", 0)) < 2.5 and int(cs.get("frz") or 0) > 0
+        if frz and now - float(getattr(self, "t_sgap", 0.0) or 0.0) < RTC_SGAP_HOLD: frz = False   # 06/12k: màn đứng yên (ta không gửi) ≠ mạng nghẽn — trước: S10 đứng yên bị hạ bitrate oan
         bloat = self._rtt_bloat(now, j.get("rtt"))                       # 06/12k: 4G/5G không mất gói mà hàng chờ trạm dồn → trễ tăng dần
         bad = loss >= RTC_LOSS_BAD or frz or bloat > 0 or (bwe > 0 and sent >= cur * 0.5 and bwe < cur * 0.6)
         self.rtc_bad = self.rtc_bad + 1 if bad else 0
@@ -7395,7 +7401,7 @@ async def main():
     log("bản 06/12a: đường UDP (WebRTC) cho web — " + (f"BẬT (cbrtc.exe · UDP {RTC_UDP_PORT} · hình RTP + NACK + ước lượng băng thông GCC, chạm qua DataChannel;"
         f" Tự động lên tới {RTC_AUTO_KBPS} kbps; web không thấy hình UDP thì tự về TCP)" if rtc_ok else
         ("TẮT (STREAM_RTC=0)" if not RTC_ON else "tắt khi tự kiểm")))
-    log("bản 06/12b: đường UDP mượt mạng kém — cbrtc rải gói đều (pacing, kênh đệm 6 khung, đầy thì bỏ + xin khung khoá), web tự chỉnh bộ đệm chống giật 0..150 ms")
+    log("bản 06/12b: đường UDP mượt mạng kém — cbrtc rải gói đều (pacing, kênh đệm 6 khung, đầy thì bỏ + xin khung khoá), web tự chỉnh bộ đệm chống giật 0..60 ms (06/12k; mạng giật mạnh 100 · màn đứng yên không tính là đứng hình)")
     log("bản 06/12g: lệnh tại chỗ cho bộ nén — " + ("BẬT: xin khung khoá / đổi bitrate không bật lại scrcpy (máy lấy hình thẳng từ Android)" if STREAM_CMD else "TẮT (STREAM_CMD=0)"))
     log("bản 06/12e: đường UDP qua VPS trung chuyển — " + (("BẬT: máy chủ không mở được cổng UDP vẫn đi UDP (khách → VPS → frp → cbrtc), nối thẳng được thì vẫn đi thẳng"
         if RELAY_UDP else "chờ vnrelay mở đường n<N>-udp (cần VPS trung chuyển; tắt riêng: VPS_UDP=0)") if rtc_ok else "không dùng (đường UDP đang tắt)"))

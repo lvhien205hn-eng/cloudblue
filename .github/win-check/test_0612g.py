@@ -303,7 +303,7 @@ g4["RTC_IDLE_KEY_S"] = 0.0
 ck("STREAM_RTC_IDLE_KEY_S=0 → tắt", ik()[0]._rtc_idle_key(CLK[0]) is False)
 g4["RTC_IDLE_KEY_S"] = 1.0
 ck("vòng chính gọi _rtc_idle_key mỗi nhịp · _send_au đường UDP ghi t_au · hằng RTC_IDLE_KEY_S trong conf",
-   "self._dims_check(time.time()); self._rtc_idle_key(time.time())" in SS and "self.sent += 1; self.bytes += len(data); self.t_au = time.time()" in SS
+   "self._dims_check(time.time()); self._rtc_idle_key(time.time())" in SS and re.search(r"self\.sent \+= 1; self\.bytes \+= len\(data\); self\.t_au = (time\.time\(\)|now_)$", SS, re.M)
    and 'RTC_IDLE_KEY_S = max(0.0, _float_conf("STREAM_RTC_IDLE_KEY_S", 0.0))' in BSS)   # mặc định TẮT (S10 thật: K lúc màn đứng yên → lần chạm sau thành khung khoá to)
 e7 = venc(); o7 = mks(e7)
 ck("_cbv_key: scrcpy cbsec → gửi 'K' (xin IDR ngay, khỏi bật lại)", o7._cbv_key(force=True) is True and e7.sock.out == b"K")
