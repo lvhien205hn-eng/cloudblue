@@ -10750,14 +10750,15 @@ function nodeRelay(m, off) {                            // 30/11a: VPS trung chu
   if (off || !r || !r.st) return "";
   if (r.st === "on") {                                  // web-3.30 · máy chủ 03/12m: kèm số đo đường máy chủ ↔ VPS (độ trễ + tốc độ cả vòng), mức tệ nhất 24 giờ
     const num = v => typeof v === "number" && isFinite(v) && v >= 0, has = num(r.rtt) || num(r.mbps);
+    const udp = r.udp === 1 || r.udp === true || /· UDP qua VPS/.test(String(r.msg || ""));   // web-3.34 · máy chủ 06/12e: đường UDP qua VPS (msg luôn kèm "· UDP qua VPS")
     const slow = (num(r.mbps) && r.mbps < RELAY_SLOW_MBPS) || (num(r.rtt) && r.rtt > RELAY_SLOW_MS), was = (num(r.mbps_min) && r.mbps_min < RELAY_SLOW_MBPS) || (num(r.rtt_max) && r.rtt_max > RELAY_SLOW_MS);
     const now = [num(r.rtt) ? "trễ " + Math.round(r.rtt) + " ms" : "", num(r.mbps) ? (r.mbps >= 10 ? Math.round(r.mbps) : r.mbps.toFixed(1)) + " Mbps" : ""].filter(Boolean).join(" · ");
     const day = [num(r.rtt_max) ? "trễ cao nhất " + Math.round(r.rtt_max) + " ms" : "", num(r.mbps_min) ? "tốc độ thấp nhất " + (r.mbps_min >= 10 ? Math.round(r.mbps_min) : r.mbps_min.toFixed(1)) + " Mbps" : ""].filter(Boolean).join(" · ");
     const tip = "Web / iPhone của khách đi qua VPS trong nước (đường ngắn hơn đi vòng Cloudflare). Máy chủ tự cài và tự kiểm lại 30 phút / lần."
-      + (r.udp ? " 📶 UDP (máy chủ 06/12e): máy chủ đã mở đường UDP qua VPS — khách web / app nối thẳng UDP không được thì hình vẫn đi UDP qua VPS (mượt + nét trên 4G)." : "")
+      + (udp ? " 📶 UDP (máy chủ 06/12e): máy chủ đã mở đường UDP qua VPS — khách web / app nối thẳng UDP không được thì hình vẫn đi UDP qua VPS (mượt + nét trên 4G)." : "")
       + (has ? " Số đo: độ trễ tới VPS + tốc độ CẢ VÒNG máy chủ → VPS → máy chủ (≈ phần băng thông còn trống cho khách)." + (day ? " 24 giờ qua: " + day + "." : "")
              + (slow || was ? " Dưới " + RELAY_SLOW_MBPS + " Mbps hoặc trễ trên " + RELAY_SLOW_MS + " ms là đường qua VPS đang / đã nghẽn — hình độ phân giải cao sẽ giật." : "") : "");
-    return `<div class="nr" title="${esc(tip)}"><span>🛰 VPS trong nước</span><em${slow ? ' style="color:var(--bad);font-weight:700"' : was ? ' style="color:var(--warn,#a86200)"' : ""}>đang đi · n${esc(String(r.n ?? "?"))}${r.udp ? " · 📶 UDP" : ""}${now ? " · " + esc(now) : ""}${!slow && was ? " ⚠" : ""}</em></div>`;
+    return `<div class="nr" title="${esc(tip)}"><span>🛰 VPS trong nước</span><em${slow ? ' style="color:var(--bad);font-weight:700"' : was ? ' style="color:var(--warn,#a86200)"' : ""}>đang đi · n${esc(String(r.n ?? "?"))}${udp ? " · 📶 UDP" : ""}${now ? " · " + esc(now) : ""}${!slow && was ? " ⚠" : ""}</em></div>`;
   }
   if (r.st === "off") return `<div class="nr" title="Admin đang tắt VPS trung chuyển (🛠 Quản lý) — khách đi đường cũ."><span>🛰 VPS trong nước</span><em>đang tắt</em></div>`;
   if (r.st === "err") return `<div class="nr npause" title="${esc(r.msg || "")}"><span>🛰 VPS trong nước ${r.parked ? "tạm về đường cũ" : "chưa thông"} — ${esc(String(r.msg || "").slice(0, 110))}</span><em></em></div>`;

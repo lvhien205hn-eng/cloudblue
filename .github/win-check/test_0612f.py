@@ -144,7 +144,27 @@ ck("bấm: hỏi xác nhận khi TẮT · saveSettings({ rtc: !on }) → rtcBtn"
    re.search(r'\$\("cpa-rtc"\)\.onclick = \(\) => \{[^}]*if \(on && !confirm\("Tắt đường UDP cho MỌI khách web\?\\n', ADM)
    and "saveSettings({ rtc: !on }, $(\"cpa-rtc\")" in ADM and ".then(rtcBtn);" in ADM)
 NR = fn_src(ADM, "nodeRelay")
-ck("nodeRelay: metrics.relay.udp → '· 📶 UDP' + giải thích", 'r.udp ? " · 📶 UDP" : ""' in NR and "📶 UDP (máy chủ 06/12e)" in NR)
+ck("nodeRelay: metrics.relay.udp hoặc msg '· UDP qua VPS' → '· 📶 UDP' + giải thích",
+   'const udp = r.udp === 1 || r.udp === true || /· UDP qua VPS/.test(String(r.msg || ""));' in NR and 'udp ? " · 📶 UDP" : ""' in NR
+   and '(udp ? " 📶 UDP (máy chủ 06/12e)' in NR and "r.udp ?" not in NR)
+
+# ========================================================================= 2b. cloudphoned chuyển khoá udp của vnrelay lên web
+print("2b. cloudphoned relay_info")
+import tempfile as _tf
+src = rd("cloudphoned.py")
+m2 = re.search(r"^def relay_info\(path=None\):.*?^    return out\n", src, re.S | re.M)
+ns = {"json": json, "RELAY_STATE_F": ""}
+try:
+    exec(m2.group(0), ns)
+    with _tf.TemporaryDirectory() as td:
+        def ri(d):
+            p = os.path.join(td, "r.json"); json.dump(d, open(p, "w", encoding="utf-8")); return ns["relay_info"](p)
+        ck("relay.json udp:1 → metrics.relay.udp = 1", ri({"st": "on", "n": 7, "udp": 1}).get("udp") == 1)
+        ck("relay.json udp:true → 1 · không có / 0 / 'x' → không gửi",
+           ri({"st": "on", "udp": True}).get("udp") == 1 and "udp" not in ri({"st": "on"}) and "udp" not in ri({"st": "on", "udp": 0})
+           and "udp" not in ri({"st": "on", "udp": "x"}))
+except Exception as e:
+    ck("chạy relay_info", False, repr(e))
 
 # ========================================================================= 3. cú pháp
 print("3. Cú pháp <script>")
