@@ -1,0 +1,284 @@
+# -*- coding: utf-8 -*-
+"""06/12g — 4G MƯỢT: bộ nén scrcpy nhận lệnh TẠI CHỖ (scrcpy-server-cbsec + CbCmd)
+   Trước: đổi bitrate theo mạng khách / xin khung khoá (mất gói, đường UDP báo PLI) = TẮT rồi BẬT lại scrcpy → đứng hình 0,3–1 giây mỗi lần.
+   Nay: 'K' → khung IDR ngay (MuMu 15 đo thật: 15–19 ms) · 'B'+int32 → đổi bitrate tại chỗ (4 Mbps → 600 kbps → 3 Mbps, không khung nào trễ > 62 ms).
+   1. Mã nguồn Java (CbCmd + 2 chỗ vá SurfaceEncoder / DesktopConnection) · sec-check dựng kèm
+   2. windows/scrcpy-server-cbsec đúng md5 ghim · có lớp CbCmd + dòng "CBCMD on"
+   3. ScrcpyVideo: _srvlog nhận "CBCMD on" · request_key / set_rate (socket giả) · chọn jar (cmd_jar / cmd_mark_bad) · dòng lệnh
+   4. Session: _kcmd · _rate_live (chỉ đổi bitrate → tại chỗ; đổi cỡ hình / số khung / khai khung / bộ nén cũ → bật lại như cũ)
+   5. Vòng chính: restart_req "quality" + "mạng ổn → tăng" thử tại chỗ trước · PLI / chờ khung khoá dùng K · cbsec không ra hình → scrcpy gốc
+   6. Phát hành: BS_SUB 06/12g · sua-tat-ca VER / FILES / MUST / MARK_RUN · guard · cb-gen
+"""
+import ast, hashlib, importlib.util, io, os, re, struct, sys, types, zipfile
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+OK = FAIL = 0
+
+
+def ck(name, cond, extra=""):
+    global OK, FAIL
+    if cond:
+        OK += 1; print("  ✓", name)
+    else:
+        FAIL += 1; print("  ✗", name, "→", str(extra)[:900])
+
+
+def rd(*p):
+    return open(os.path.join(ROOT, *p), encoding="utf-8").read().replace("\r\n", "\n")
+
+
+BSS = rd("windows", "bluestream.py")
+BSM = ast.parse(BSS)
+
+
+def pick(names, g):
+    """chép các hàm / lớp / gán cấp trên cùng của bluestream có tên trong names vào g."""
+    body = [n for n in BSM.body if (isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name in names)
+            or (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in names for t in n.targets))]
+    exec(compile(ast.Module(body=body, type_ignores=[]), "bluestream.py", "exec"), g)
+    return g
+
+
+# ========================================================================= 1
+print("1. Mã nguồn Java (CbCmd)")
+J = lambda f: rd(".github", "sec-check", "scrcpy", f)
+CB, SE, DC = J("CbCmd.java"), J("SurfaceEncoder.java"), J("DesktopConnection.java")
+ck("CbCmd: 'K' → PARAMETER_KEY_REQUEST_SYNC_FRAME · 'B' + readInt → PARAMETER_KEY_VIDEO_BITRATE · kẹp 100 kbps … 60 Mbps",
+   "c == 'K'" in CB and "requestKey()" in CB and "c == 'B'" in CB and "in.readInt()" in CB
+   and "PARAMETER_KEY_REQUEST_SYNC_FRAME" in CB and "PARAMETER_KEY_VIDEO_BITRATE" in CB and "MIN_BPS = 100_000" in CB and "MAX_BPS = 60_000_000" in CB)
+ck("CbCmd: báo 'CBCMD on' (Ln.w — máy chủ chạy log_level=warn) · luồng nền daemon · 1 luồng / tiến trình · lỗi không làm sập scrcpy",
+   'Ln.w("CBCMD on K B")' in CB and "t.setDaemon(true)" in CB and "if (started || socket == null)" in CB and CB.count("catch (Throwable e)") >= 3)
+ck("CbCmd: lệnh B tới lúc bộ nén đang bật lại → nhớ, áp khi attach + khi cấu hình lại (bitRate(def))",
+   "public static void attach(MediaCodec c)" in CB and "if (b > 0) {\n            setBitRate(c, b);" in CB and "public static int bitRate(int def)" in CB)
+ck("SurfaceEncoder: CHỈ thêm KEY_BIT_RATE = CbCmd.bitRate(videoBitRate) · attach sau start() · detach trong finally quanh encode()",
+   "format.setInteger(MediaFormat.KEY_BIT_RATE, CbCmd.bitRate(videoBitRate));" in SE and "mediaCodec.start();\n                    CbCmd.attach(mediaCodec);" in SE
+   and "alive = encode(mediaCodec, streamer);\n                    } finally {\n                        CbCmd.detach(mediaCodec);" in SE and SE.count("CloudBlue") == 4)
+ck("DesktopConnection: CHỈ thêm CbCmd.listen(videoSocket) trong hàm dựng", "CbCmd.listen(videoSocket); // CloudBlue 06/12g" in DC and DC.count("CbCmd.listen(") == 1)
+WF = rd(".github", "workflows", "sec-check.yml")
+ck("sec-check dựng scrcpy 2.4 kèm CbCmd / SurfaceEncoder / DesktopConnection",
+   ".github/sec-check/scrcpy/CbCmd.java .github/sec-check/scrcpy/SurfaceEncoder.java .github/sec-check/scrcpy/DesktopConnection.java" in WF)
+
+# ========================================================================= 2
+print("2. windows/scrcpy-server-cbsec")
+jar = open(os.path.join(ROOT, "windows", "scrcpy-server-cbsec"), "rb").read()
+pin = re.search(r'SEC_FILE = \("scrcpy-server-cbsec", "([0-9a-f]{32})"\)', BSS)
+ck("md5 file phát hành == md5 ghim SEC_FILE", pin and hashlib.md5(jar).hexdigest() == pin.group(1), (hashlib.md5(jar).hexdigest(), pin and pin.group(1)))
+dex = zipfile.ZipFile(io.BytesIO(jar)).read("classes.dex")
+ck("jar có lớp CbCmd + CbSec + dòng 'CBCMD on K B'", b"Lcom/genymobile/scrcpy/CbCmd;" in dex and b"Lcom/genymobile/scrcpy/CbSec;" in dex and b"CBCMD on K B" in dex)
+
+# ========================================================================= 3
+print("3. ScrcpyVideo · cmd_jar")
+LOG = []
+CLK = [1.8e9]
+g = {"time": types.SimpleNamespace(time=lambda: CLK[0]), "struct": struct, "os": os, "log": lambda *a: LOG.append(" ".join(str(x) for x in a)),
+     "RTC": "R", "SEC_FILE": ("scrcpy-server-cbsec", "77e883ba"), "SEC_DEV": "/data/local/tmp/x.jar", "STREAM_CMD": True, "CMD_BAD_S": 6 * 3600,
+     "AdbGone": type("AdbGone", (Exception,), {}), "_sec_mark": lambda *a: None, "_sec_say": lambda *a: None, "sec_bad": lambda *a: None,
+     "_cbv_stat": lambda t: None, "threading": __import__("threading")}
+pick({"ScrcpyVideo", "cmd_jar", "cmd_mark_bad", "_CMD_BAD", "_CMD_JAR", "_CMD_SAID"}, g)
+SV = g["ScrcpyVideo"]
+
+
+class Sock:
+    def __init__(self, fail=False): self.out = b""; self.fail = fail
+    def sendall(self, b):
+        if self.fail: raise OSError("đứt")
+        self.out += b
+
+
+class Proc:
+    def __init__(self, alive=True, lines=()): self.alive = alive; self.stdout = io.BytesIO(b"".join(lines))
+    def poll(self): return None if self.alive else 1
+
+
+def mkv(kind="scrcpy", cmd_ok=False, sock=None, proc=None):
+    v = SV.__new__(SV)
+    v.kind, v.cmd_ok, v.sock, v.proc, v.stopped, v.kbps, v.serial, v.sec = kind, cmd_ok, sock, proc, False, 4000, "127.0.0.1:16384", None
+    return v
+
+
+v = mkv(proc=Proc(lines=[b"[server] WARN: CBCMD on K B\n", b"[server] WARN: thu\n"]))
+v._srvlog(v.proc)
+ck("_srvlog: dòng 'CBCMD on' → cmd_ok = True · ghi nhật ký 1 lần / 6 giờ · dòng khác vẫn ghi như cũ",
+   v.cmd_ok and sum("nhận lệnh tại chỗ" in x for x in LOG) == 1 and any("thu" in x for x in LOG), LOG)
+v2 = mkv(proc=Proc(lines=[b"[server] WARN: CBCMD on K B\n"])); v2._srvlog(v2.proc)
+ck("_srvlog: máy đó báo lần 2 trong 6 giờ → không ghi lại", v2.cmd_ok and sum("nhận lệnh tại chỗ" in x for x in LOG) == 1)
+s = Sock(); v = mkv(sock=s, proc=Proc())
+ck("request_key: scrcpy gốc (chưa CBCMD) → False, không gửi gì", v.request_key() is False and s.out == b"")
+v.cmd_ok = True
+v.t_cmd = 0.0
+ck("request_key: scrcpy cbsec → gửi 'K' + ghi t_cmd", v.request_key() is True and s.out == b"K" and v.t_cmd == CLK[0])
+vk = mkv("cbv", False, Sock(), Proc()); vk.t_cmd = 0.0
+ck("request_key: cbvideo → gửi 'K', KHÔNG ghi t_cmd (chốt 5 giây chỉ cho bản cbsec)", vk.request_key() is True and vk.sock.out == b"K" and vk.t_cmd == 0.0)
+s = Sock(); v = mkv(cmd_ok=True, sock=s, proc=Proc())
+ok1 = v.set_rate(600)
+ck("set_rate(600): gửi 'B' + int32 BE 600000 · ghi kbps + lúc gửi lệnh (t_cmd)", ok1 and s.out == b"B" + struct.pack(">i", 600000) and v.kbps == 600 and v.t_cmd == CLK[0], s.out)
+s.out = b""; v.set_rate(50); v.set_rate(99999)
+ck("set_rate kẹp 100 … 60000 kbps", s.out == b"B" + struct.pack(">i", 100000) + b"B" + struct.pack(">i", 60000000), s.out)
+ck("set_rate: chưa CBCMD / cbvideo / tiến trình đã thoát / không socket / socket lỗi / đã dừng → False",
+   mkv(sock=Sock(), proc=Proc()).set_rate(500) is False and mkv("cbv", True, Sock(), Proc()).set_rate(500) is False
+   and mkv(cmd_ok=True, sock=Sock(), proc=Proc(False)).set_rate(500) is False and mkv(cmd_ok=True, sock=None, proc=Proc()).set_rate(500) is False
+   and mkv(cmd_ok=True, sock=Sock(True), proc=Proc()).set_rate(500) is False)
+vs = mkv(cmd_ok=True, sock=Sock(), proc=Proc()); vs.stopped = True
+ck("set_rate: phiên đã dừng → False", vs.set_rate(500) is False)
+
+PUSH = []
+g["ensure_sec_files"] = lambda wait=True: True
+g["_push_pinned"] = lambda serial, fp, dev, what: PUSH.append((serial, dev, what))
+cj = g["cmd_jar"]
+ck("cmd_jar: lần đầu chép bản cbsec (đúng đường dẫn có md5) rồi nhớ · bật lại nhanh (push=False) dùng lại",
+   cj("A") is True and PUSH == [("A", "/data/local/tmp/x.jar", "scrcpy-cbsec")] and cj("A", push=False) is True and len(PUSH) == 1)
+ck("cmd_jar: máy chưa chép + bật lại nhanh → False (không hỏi adb)", cj("B", push=False) is False and len(PUSH) == 1)
+g["ensure_sec_files"] = lambda wait=True: False
+ck("cmd_jar: máy chủ chưa tải xong file cbsec → False (scrcpy gốc)", cj("C") is False)
+g["ensure_sec_files"] = lambda wait=True: True
+def bad_push(*a): raise RuntimeError("push lỗi")
+g["_push_pinned"] = bad_push
+ck("cmd_jar: chép lỗi → False + ghi nhật ký (scrcpy gốc)", cj("D") is False and any("chép scrcpy-cbsec lỗi" in x for x in LOG))
+def gone_push(*a): raise g["AdbGone"]("mất adb")
+g["_push_pinned"] = gone_push
+try: cj("E"); ck("cmd_jar: AdbGone ném tiếp (máy tắt → nơi gọi xử lý như cũ)", False)
+except g["AdbGone"]: ck("cmd_jar: AdbGone ném tiếp (máy tắt → nơi gọi xử lý như cũ)", True)
+g["cmd_mark_bad"]("A", "dừng khi chưa ra khung")
+ck("cmd_mark_bad: máy đó về scrcpy gốc 6 giờ (cmd_jar → False, xoá nhớ đã chép) · hết hạn → thử lại",
+   cj("A", push=False) is False and g["_CMD_BAD"]["A"] == CLK[0] + 6 * 3600 and "A" not in g["_CMD_JAR"])
+g["cmd_mark_bad"]("F", "không bật được", 1800)
+ck("cmd_mark_bad(secs=1800): lỗi lúc bật → 30 phút", g["_CMD_BAD"]["F"] == CLK[0] + 1800 and any("30 phút" in x for x in LOG))
+g["STREAM_CMD"] = False
+g["_push_pinned"] = lambda *a: PUSH.append(a)
+ck("STREAM_CMD=0 → không dùng bản cbsec", cj("G") is False)
+g["STREAM_CMD"] = True
+
+src_sv = ast.get_source_segment(BSS, [n for n in BSM.body if isinstance(n, ast.ClassDef) and n.name == "ScrcpyVideo"][0])
+ck("start(): cmdjar cho scrcpy (máy ảo + ĐIỆN THOẠI THẬT) · không màn ảo bảo mật · bật lại nhanh không chép",
+   'self.cmdjar = (self.kind == "scrcpy" and self.sec is None\n                       and cmd_jar(self.serial, push=not self.quick))' in src_sv)
+ck("_launch: CLASSPATH bản cbsec khi màn ảo bảo mật HOẶC cmdjar · điện thoại thật: lệnh rút gọn cũng chạy bản cbsec khi cmdjar",
+   'CLASSPATH={SEC_DEV if (self.sec is not None or self.cmdjar) else JAR_DEV}' in src_sv and "cmd = scrcpy_short_cmd(SEC_DEV if self.cmdjar else JAR_DEV," in src_sv)
+_ns = {}
+exec(compile(ast.Module(body=[n for n in BSM.body if isinstance(n, (ast.FunctionDef, ast.Assign)) and getattr(n, "name", None) == "scrcpy_short_cmd"
+                              or (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "SCRCPY_ARGS_MAX" for t in n.targets))], type_ignores=[]), "bluestream.py", "exec"), _ns)
+_c = _ns["scrcpy_short_cmd"]("/data/local/tmp/scrcpy-server-cbsec-77e883ba28065b40.jar", 0x7FFFFFFF, 1600, 60, 60000, 0.33, 60)
+ck("lệnh rút gọn với đường dẫn bản cbsec dài: phần đối số sau CLASSPATH vẫn ≤ SCRCPY_ARGS_MAX (S10 Android 12 sập khi dài)",
+   len(_c.split(" ", 1)[1]) <= _ns["SCRCPY_ARGS_MAX"] and _c.startswith("CLASSPATH=/data/local/tmp/scrcpy-server-cbsec-"), (len(_c.split(" ", 1)[1]), _c))
+ck("start(): bản cbsec không bật được → cmd_mark_bad 30 phút + chạy lại NGAY bằng scrcpy gốc (trước nhánh màn ảo bảo mật)",
+   'if self.cmdjar and not self.stopped:' in src_sv and 'cmd_mark_bad(self.serial, f"không bật được' in src_sv
+   and src_sv.index("if self.cmdjar and not self.stopped:") < src_sv.index("if self.sec is None or self.stopped: raise"))
+
+# ========================================================================= 4
+print("4. Session · _kcmd · _rate_live")
+g4 = dict(g)
+g4.update({"PRESETS": {}, "_scr_max": lambda cw, ch, m: m - (m % 16), "DIMS_LAG_S": 20.0})
+SESS = [n for n in BSM.body if isinstance(n, ast.ClassDef) and n.name == "Session"][0]
+meth = [n for n in SESS.body if isinstance(n, ast.FunctionDef) and n.name in ("_cbv", "_kcmd", "_rate_live", "_dims_check", "_cbv_key")]
+cls = ast.ClassDef(name="S", bases=[], keywords=[], body=meth, decorator_list=[])
+exec(compile(ast.fix_missing_locations(ast.Module(body=[cls], type_ignores=[])), "bluestream.py", "exec"), g4)
+S = g4["S"]; g4["CBV_KEY_GAP"] = 0.25
+
+
+def mks(enc, dims=(720, 1280, 30, 900), decl=30):
+    o = S.__new__(S)
+    o.enc, o.closed, o.kbps, o.name, o.rtc_on, o.wait_key, o._kq_t, o.n_kreq = enc, False, 1500, "Máy thử", False, False, 0.0, 0
+    o.src = types.SimpleNamespace(cw=720, ch=1280); o._dims_due = 0.0; o.restart_req = None
+    o._dims = lambda: dims; o._decl = lambda fps, now=None: decl; o.t_rate0 = 0.0
+    return o
+
+
+def venc(cmd_ok=True, msz=1280, fps=30, decl=30):
+    e = mkv(cmd_ok=cmd_ok, sock=Sock(), proc=Proc()); e.max_size, e.fps, e.decl, e.enc = msz, fps, decl, "scrcpy"; return e
+
+
+e = venc(); o = mks(e)
+ck("_kcmd: scrcpy cbsec (cmd_ok) → True · scrcpy gốc → False · cbvideo → True",
+   o._kcmd() is True and mks(venc(False))._kcmd() is False and mks(types.SimpleNamespace(enc="cbvideo"))._kcmd() is True)
+LOG.clear()
+ck("_rate_live: chỉ đổi bitrate (cỡ 1280 / 30 khung / khai 30 giữ nguyên) → gửi 'B' 900 kbps, KHÔNG bật lại · ghi nhật ký",
+   o._rate_live() is True and e.sock.out == b"B" + struct.pack(">i", 900000) and o.kbps == 900 and o.t_rate0 == CLK[0]
+   and any("đổi bitrate tại chỗ 1500 → 900 kbps" in x for x in LOG), (e.sock.out, LOG))
+ck("_rate_live: KHÔNG xin khung khoá kèm theo (IDR là khung to nhất — trên 4G dễ giật)", b"K" not in e.sock.out)
+e2 = venc(); ck("_rate_live: mức mới đổi cỡ hình (AUTO_TIERS hạ độ nét) → False (bật lại như cũ)", mks(e2, dims=(480, 848, 30, 500))._rate_live() is False and e2.sock.out == b"")
+e3 = venc(); ck("_rate_live: mức mới đổi số khung (< 700 kbps → 20 khung) → False", mks(e3, dims=(720, 1280, 20, 600))._rate_live() is False and e3.sock.out == b"")
+e4 = venc(); ck("_rate_live: khai khung đổi → False", mks(e4, decl=20)._rate_live() is False and e4.sock.out == b"")
+ck("_rate_live: scrcpy gốc / cbvideo / WGC (Encoder) / phiên đóng → False",
+   mks(venc(False))._rate_live() is False and mks(types.SimpleNamespace(enc="cbvideo", cmd_ok=True))._rate_live() is False
+   and mks(None)._rate_live() is False and (lambda x: (setattr(x, "closed", True), x._rate_live())[1])(mks(venc())) is False)
+e5 = venc(); e5.proc = Proc(False)
+ck("_rate_live: tiến trình scrcpy vừa thoát → False (bật lại)", mks(e5)._rate_live() is False)
+def boom(): raise RuntimeError("x")
+o6 = mks(venc()); o6._dims = boom
+ck("_rate_live: tính mức lỗi → False (bật lại như cũ, không sập vòng chính)", o6._rate_live() is False)
+# --- hạ vì nghẽn mà mức mới phải đổi cỡ hình: hạ bitrate tại chỗ NGAY, giữ cỡ, 20 giây sau mạng vẫn yếu mới bật lại
+LOG.clear(); ed = venc(); od = mks(ed, dims=(480, 848, 20, 500)); od.kbps = 4000
+ck("_rate_live(defer=True): HẠ mà đổi cỡ hình → gửi 'B' 500 kbps ngay, giữ cỡ · hẹn đổi cỡ sau 20 giây · ghi nhật ký",
+   od._rate_live(defer=True) is True and ed.sock.out == b"B" + struct.pack(">i", 500000) and od.kbps == 500 and od._dims_due == CLK[0] + 20.0
+   and any("hạ bitrate tại chỗ 4000 → 500 kbps, giữ cỡ hình" in x for x in LOG), (ed.sock.out, od._dims_due, LOG))
+eu = venc(); eu.kbps = 500; ou = mks(eu, dims=(1080, 1920, 30, 3000)); ou.kbps = 500
+ck("_rate_live(defer=True): TĂNG mà đổi cỡ → False (bật lại như cũ — mạng khoẻ)", ou._rate_live(defer=True) is False and eu.sock.out == b"")
+g4["DIMS_LAG_S"] = 0.0; e0 = venc(); o0 = mks(e0, dims=(480, 848, 20, 500)); o0.kbps = 4000
+ck("STREAM_DIMS_LAG_S=0 → hạ mà đổi cỡ thì bật lại ngay như trước", o0._rate_live(defer=True) is False and e0.sock.out == b"")
+g4["DIMS_LAG_S"] = 20.0
+od.restart_req = None; CLK[0] += 10
+ck("_dims_check: chưa tới hạn → không làm gì", od._dims_check(CLK[0]) is False and od.restart_req is None and od._dims_due > 0)
+CLK[0] += 11
+ck("_dims_check: tới hạn, mạng vẫn cần cỡ nhỏ → restart_req 'quality' (bật lại 1 lần ở cỡ mới) · xoá hẹn",
+   od._dims_check(CLK[0]) is True and od.restart_req == "quality" and od._dims_due == 0.0)
+er = venc(); orr = mks(er, dims=(720, 1280, 30, 1500)); orr._dims_due = CLK[0] - 1
+ck("_dims_check: tới hạn mà mạng đã khoẻ lại (mức hiện tại về đúng cỡ đang chạy) → chỉ đổi bitrate tại chỗ, KHÔNG bật lại",
+   orr._dims_check(CLK[0]) is False and orr.restart_req is None and orr._dims_due == 0.0 and er.sock.out == b"B" + struct.pack(">i", 1500000))
+ob = mks(venc(), dims=(480, 848, 20, 500)); ob._dims_due = CLK[0] - 1; ob.restart_req = "key"
+ck("_dims_check: đang có yêu cầu bật lại khác → để vòng chính xử lý, không đè", ob._dims_check(CLK[0]) is False and ob.restart_req == "key")
+e7 = venc(); o7 = mks(e7)
+ck("_cbv_key: scrcpy cbsec → gửi 'K' (xin IDR ngay, khỏi bật lại)", o7._cbv_key(force=True) is True and e7.sock.out == b"K")
+
+# ========================================================================= 5
+print("5. Vòng chính / PLI / chờ khung khoá")
+SS = ast.get_source_segment(BSS, SESS)
+ck("restart_req 'quality' → thử đổi tại chỗ trước (HẠ: được giữ cỡ hình), không được mới bật lại · lý do khác (key / size…) bật lại như cũ · mỗi nhịp xem hạn đổi cỡ",
+   'rq = self.restart_req; self.restart_req = None\n                    down = rq == "quality" and self.kbps_cur is not None and int(self.kbps_cur) < int(self.kbps or 0)\n'
+   '                    if not (rq == "quality" and self._rate_live(defer=down)): await self.restart_video()' in SS
+   and "\n                self._dims_check(time.time())\n" in SS)
+ck("restart_video xoá hẹn đổi cỡ · Session khởi tạo _dims_due", "self.wait_key = True; self.n_restart += 1; self._dims_due = 0.0" in SS and "        self._dims_due = 0.0  " in SS)
+ck("bản cbsec: bộ nén dừng trong CMD_DIE_S (5 giây) sau lệnh K / B → máy đó về scrcpy gốc 6 giờ (bộ nén Samsung / máy lạ không chịu lệnh)",
+   'if getattr(self.enc, "cmdjar", False) and time.time() - float(getattr(self.enc, "t_cmd", 0.0) or 0.0) < CMD_DIE_S:' in SS
+   and 'cmd_mark_bad(self.serial, "bộ nén dừng ngay sau lệnh đổi bitrate / khung khoá")' in SS and re.search(r"^CMD_DIE_S = 5\.0 ", BSS, re.M)
+   and re.search(r'^DIMS_LAG_S = max\(0\.0, _float_conf\("STREAM_DIMS_LAG_S", 20\.0\)\)', BSS, re.M))
+ck("'mạng ổn → tăng' → tại chỗ trước", 'log(f"  {self.name}: mạng ổn → tăng lên {self.kbps_cur} kbps")\n                    if not self._rate_live(): await self.restart_video()' in SS)
+ck("PLI đường UDP · về TCP · bỏ khung · chờ khung khoá: dùng _kcmd (cbvideo + scrcpy cbsec) — không còn chỗ nào chỉ riêng cbvideo",
+   "if self._kcmd(): self._cbv_key(force=True); return" in SS and "if self._kcmd(): self._cbv_key()                      # 27/11f" in SS
+   and "elif self._kcmd():" in SS and "return self.a9 and not self._kcmd()" in SS and "if not self._kcmd() or (not force" in SS
+   and "if self._cbv(): self._cbv_key(" not in SS)
+ck("bản cbsec dừng khi chưa ra khung → cmd_mark_bad + bật lại (scrcpy gốc) TRƯỚC các cách xử lý khác",
+   'getattr(self.enc, "cmdjar", False):\n                        cmd_mark_bad(self.serial, "dừng khi chưa ra khung")' in SS
+   and SS.index('cmd_mark_bad(self.serial, "dừng khi chưa ra khung")') < SS.index("# 05/12b: khai frame-rate mà scrcpy dừng khi chưa ra khung"))
+ck("STREAM_CMD đọc từ cloudphone.conf (mặc định BẬT)", 'STREAM_CMD = (C.get("STREAM_CMD") or "1").strip().lower() not in ("0", "off", "false", "no")' in BSS)
+
+# ========================================================================= 6
+print("6. Phát hành")
+
+
+def load_mod(name, rel):
+    sp = importlib.util.spec_from_file_location(name, os.path.join(ROOT, rel)); m = importlib.util.module_from_spec(sp)
+    _o = sys.stdout; sys.stdout = io.StringIO()
+    try: sp.loader.exec_module(m)
+    finally: sys.stdout = _o
+    return m
+
+
+gen = lambda s: int(re.search(r"cb-gen: (\d+)", s).group(1))
+sua = load_mod("sua_0612g", os.path.join("windows", "sua-tat-ca.py"))
+grd = load_mod("grd_0612g", os.path.join(".github", "guard", "check.py"))
+SUA = rd("windows", "sua-tat-ca.py")
+ck("bluestream BS_SUB 06/12g · cb-gen ≥ 2026120606 · dòng khởi động", re.search(r'^BS_SUB = "06/12g"', BSS, re.M) and gen(BSS) >= 2026120606
+   and 'log("bản 06/12g: lệnh tại chỗ cho bộ nén — "' in BSS)
+ck("sua-tat-ca VER 06/12g · cb-gen ≥ 2026120606 · FILES · MARK_RUN khớp dòng khởi động · lịch sử",
+   sua.VER == "06/12g" and gen(SUA) >= 2026120606 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
+   and sua.MARK_RUN["bluestream"] == "bản 06/12g: lệnh tại chỗ cho bộ nén" and 'log("' + sua.MARK_RUN["bluestream"] in BSS and "#        06/12g —" in SUA)
+ck("MUST bluestream có set_rate + cmd_jar · sua-tat-ca và guard GIỐNG HỆT",
+   "def set_rate(" in sua.MUST["bluestream.py"] and "def cmd_jar(" in sua.MUST["bluestream.py"]
+   and tuple(sua.MUST["bluestream.py"]) == tuple(grd.MUST["windows/bluestream.py"]) and all(m in BSS for m in sua.MUST["bluestream.py"]))
+
+print(f"\n{OK}/{OK + FAIL} đạt")
+sys.exit(1 if FAIL else 0)

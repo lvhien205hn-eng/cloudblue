@@ -178,7 +178,7 @@ def mk():
     s.congest = __import__("collections").deque(); s.calm_since = 0; s.rate_t = 0; s.ceil_kbps = 0; s.ceil_s = 0; s.ceil_until = 0
     s.hold_s = 0; s.hold_until = 0; s.last_cong = 0; s.saved = []
     s._rate_save = lambda bump=0: s.saved.append(bump)
-    s._cbv = lambda: False; s._cbv_key = lambda force=False: None
+    s._cbv = lambda: False; s._kcmd = lambda: False; s._cbv_key = lambda force=False: None     # 06/12g: _kcmd = cbvideo hoặc scrcpy bản cbsec
     s.ctl = object(); s.inputs = []
     s._input = lambda t, p: s.inputs.append((t, bytes(p)))
     return s
@@ -297,10 +297,10 @@ print("5. Phát hành")
 gen = lambda x: int(re.search(r"cb-gen:\s*(\d+)", x).group(1))
 cb = os.path.join(ROOT, "windows", "cbrtc.exe")
 md5 = hashlib.md5(open(cb, "rb").read()).hexdigest() if os.path.isfile(cb) else ""
-ck("bluestream BS_SUB 06/12a+ · cb-gen ≥ 2026120601 · dòng khởi động", bs.BS_SUB in ("06/12a", "06/12b", "06/12e") and gen(BSS) >= 2026120601 and 'log("bản 06/12a: đường UDP' in BSS)
+ck("bluestream BS_SUB 06/12a+ · cb-gen ≥ 2026120601 · dòng khởi động", bs.BS_SUB in ("06/12a", "06/12b", "06/12e", "06/12g") and gen(BSS) >= 2026120601 and 'log("bản 06/12a: đường UDP' in BSS)
 ck("sua-tat-ca VER 06/12a+ · cb-gen ≥ 2026120601 · FILES + MARK_RUN + MUST",
-   sua.VER in ("06/12a", "06/12b", "06/12c", "06/12d", "06/12e") and gen(SUA) >= 2026120601 and ("windows/bluestream.py", "bluestream.py", f'BS_SUB = "{bs.BS_SUB}"', "bluestream") in sua.FILES
-   and sua.MARK_RUN["bluestream"].startswith(("bản 06/12a: đường UDP", "bản 06/12b: đường UDP", "bản 06/12e: đường UDP")) and 'log("' + sua.MARK_RUN["bluestream"] in BSS
+   sua.VER in ("06/12a", "06/12b", "06/12c", "06/12d", "06/12e", "06/12g") and gen(SUA) >= 2026120601 and ("windows/bluestream.py", "bluestream.py", f'BS_SUB = "{bs.BS_SUB}"', "bluestream") in sua.FILES
+   and sua.MARK_RUN["bluestream"].startswith(("bản 06/12a: đường UDP", "bản 06/12b: đường UDP", "bản 06/12e: đường UDP", "bản 06/12g: lệnh tại chỗ")) and 'log("' + sua.MARK_RUN["bluestream"] in BSS
    and "class RtcHub" in sua.MUST["bluestream.py"] and "def ensure_cbrtc(" in sua.MUST["bluestream.py"])
 ck("guard: MUST bluestream có RtcHub + ensure_cbrtc", "class RtcHub" in grd.MUST["windows/bluestream.py"] and "def ensure_cbrtc(" in grd.MUST["windows/bluestream.py"])
 ck("md5 ghim trong bluestream = windows/cbrtc.exe trong kho", md5 and bs.RTC_FILE == ("cbrtc.exe", md5), (bs.RTC_FILE, md5))
