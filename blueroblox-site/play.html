@@ -856,7 +856,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.25";                // 06/12b: đường UDP tự điều chỉnh bộ đệm chống giật 0..150 ms theo jitter / đứng hình / mất gói (mạng tốt giữ 0 ms) · 06/12a: hình đi đường UDP (WebRTC, giống GenPlay) — mất gói không đứng cả dòng, không vòng Cloudflare; chạm qua DataChannel; UDP không thông / đứng hình thì tự về TCP · 05/12: copy / dán — nút "Copy từ máy" (lúc nào cũng mở lại được), Ctrl+V dán qua sự kiện paste (không hỏi quyền, chạy Safari / Firefox), hộp dán có "Lấy chữ đã copy" + mở bàn phím ngay trên iPhone, báo lỗi khi mất kết nối thay vì báo "Đã dán" sai · 04/12d: giữ kết nối máy vừa rời 5 phút (đỗ nền) + nhớ hướng ngang/dọc từ phiên điều khiển · web-2.10 (28/11): máy chủ báo màn máy bị vẽ hỏng → nhắc + nút Khởi động lại · web-2.9 (28/11): Thông số không nêu nhà cung cấp đường truyền / bộ nén (khách chỉ thấy "trực tiếp / trung chuyển") · web-2.5: ?mh=… xin cỡ hình nhỏ hơn · web-2.4 (27/11e): báo đã nhận khung ngay khi tới (tab ẩn không làm máy chủ tưởng mạng chậm) + Thông số bộ nén · web-1.6 (17/11f): tự hiện màn ngang · web-1.7 (17/11g): báo đúng khi máy chủ chưa nhận kết nối + nối theo địa chỉ đã biết khi hỏi web chậm
+const VER = "web-3.35";                // 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -2042,7 +2042,7 @@ function onMsg(buf) {
   if (t === T.VIDEO) { if (RT.on) return; P.lastVid = P.lastRx; if (P.cx && !P.cx.vidAt) P.cx.vidAt = P.lastRx; return onVideo(p); }      // 06/12a: hình đang đi UDP → bỏ khung TCP còn trên đường
   if (t === T.WELCOME) { if (P.cx) P.cx.welAt = Date.now(); const j = json(p); P.srv = j; P.wfps = +j.fps || 0; if (j.w && j.h) { P.vw = j.w; P.vh = j.h; worSave(P.id, j.w, j.h); layout(); } setName(j.name, j.android); if (j.android && P.kind !== "pc") $("m-sub").textContent = "Android " + j.android;
     if (TILE && T_KBPS) sendJSON(T.QUALITY, { q: P.q, fps: T_FPS, kbps: T_KBPS });                // web-1.8: ô nhỏ (lưới ≥ 5 máy) → trần băng thông
-    RT.want = !!j.rtc; if (RT.want && rtcCan()) rtcStart();                                      // 06/12a: máy chủ có đường UDP → mở song song, có hình UDP mới chuyển
+    RT.want = !!j.rtc; if (RT.want) rtcSiteChk(); if (RT.want && rtcCan()) rtcStart();             // 06/12a: máy chủ có đường UDP → mở song song, có hình UDP mới chuyển
     return; }
   if (t === T.SIZE) { const j = json(p); if (j.w && j.h) { P.vw = j.w; P.vh = j.h; worSave(P.id, j.w, j.h); layout(); } P.needKey = true; return; }
   if (t === T.CLIPBOARD) { const s = dec8.decode(p); if (s) onPhoneClip(s); return; }
@@ -2080,15 +2080,26 @@ function onErr(j) {
    không đứng cả dòng như TCP; không vòng qua Cloudflare; bộ đệm chống giật khởi đầu 0 ms và tự tăng 0..150 ms khi mạng chập chờn rồi hạ dần về 0.
    Chạm / phím đi DataChannel "in" (cùng định dạng [u8 loại][dữ liệu]). WebSocket vẫn giữ cho báo hiệu, tiếng, ping. Mở song song với TCP: có 3 khung UDP
    mới chuyển ("on"); UDP không thông (mạng chặn UDP) hoặc đứng hình khi máy chủ vẫn gửi → "off", về TCP ngay, thử lại sau 15 giây / 1 phút / 5 phút.
-   Tắt: ?rtc=0 hoặc localStorage cb_rtc=0 (máy chủ: STREAM_RTC=0) · RTC_DEF = false: chỉ bật khi ?rtc=1 / cb_rtc=1. Chỉ màn điều khiển 1 máy (không ô lưới / xem trước / máy PC). */
+   Tắt: ?rtc=0 hoặc localStorage cb_rtc=0 (máy chủ: STREAM_RTC=0) · web-3.34 (06/12e): RTC_DEF = true — bật cho mọi khách (máy chủ không mở được cổng UDP thì hình
+   đi UDP qua VPS trung chuyển: máy chủ báo thêm ứng viên "relay" VPS:cổng); admin tắt chung cho mọi khách web: settings.data.rtc = false (nút 📶 ở trang admin, ?rtc=1 vẫn ép bật).
+   Chỉ màn điều khiển 1 máy (không ô lưới / xem trước / máy PC). */
 const T_RTC = 0x1E, T_RTC_S = 0x8B;
 const RTC_IN = new Set([0x10, 0x11, 0x12, 0x13, 0x14, 0x18]);           // chạm · phím · chữ · cuộn · lệnh · dán (khớp RTC_INPUT ở máy chủ)
 const HAS_RTC = typeof RTCPeerConnection === "function" && typeof VideoFrame === "function"
   && (typeof MediaStreamTrackProcessor === "function" || (typeof HTMLVideoElement !== "undefined" && "requestVideoFrameCallback" in HTMLVideoElement.prototype));
 const RT = { want: false, pc: null, dc: null, rx: null, rd: null, vid: null, on: false, seq: 0, t0: 0, offT: 0, onT: 0, lastF: 0, n: 0, fails: 0, nextT: 0,
-            st: null, stBusy: false, pair: "", rtt: null, why: "", visT: 0, jb: 0, jbGood: 0 };
-const RTC_DEF = false;                                                  // bật cho mọi khách sau khi kiểm thật qua Internet (trước đó: ?rtc=1 / cb_rtc=1)
-const rtcWant = () => Q.get("rtc") === "1" || lsGet("cb_rtc") === "1" || (RTC_DEF && Q.get("rtc") !== "0" && lsGet("cb_rtc") !== "0");
+            st: null, stBusy: false, pair: "", rtt: null, why: "", visT: 0, jb: 0, jbGood: 0, siteOff: false, siteChk: false };
+const RTC_DEF = true;                                                   // web-3.34 · 06/12e: bật cho mọi khách (đã kiểm thật qua Internet, cả máy chủ không mở cổng UDP — đi qua VPS)
+const rtcWant = () => Q.get("rtc") === "1" || lsGet("cb_rtc") === "1" || (RTC_DEF && !RT.siteOff && Q.get("rtc") !== "0" && lsGet("cb_rtc") !== "0");
+function rtcSiteChk() {                                                 // web-3.34: công tắc chung của admin (settings.data.rtc = false → khách web về TCP), hỏi 1 lần / trang
+  if (RT.siteChk || !sb || TEST) return; RT.siteChk = true;
+  timed(sb.from("settings").select("data").eq("id", 1).maybeSingle(), 6000).then(st => {
+    const d = st && st.v && st.v.data && st.v.data.data, v = d ? d.rtc : undefined;
+    if (!(v === false || ["0", "false", "off", "tat"].includes(String(v).trim().toLowerCase()))) return;
+    RT.siteOff = true;
+    if (RT.pc && !(Q.get("rtc") === "1" || lsGet("cb_rtc") === "1")) rtcDown("admin đang tắt đường UDP");
+  }).catch(() => {});
+}
 function rtcCan() { return HAS_RTC && !PREVIEW && !TILE && P.kind !== "pc" && !P.sw && rtcWant() && Date.now() >= RT.nextT; }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") RT.visT = Date.now(); });
 function rtcSend(type, payload) {                                       // thao tác qua UDP; kênh chưa mở / tin quá lớn → false (đi WebSocket)
@@ -2208,7 +2219,11 @@ function rtcFrame(f) {
 }
 function rtcTick() {
   if (!RT.pc) { if (RT.want && !RT.why.startsWith("tạo") && P.ws && P.first && rtcCan() && !P.stopped) rtcStart(); return; }
-  const now = Date.now(), ss = P.sst, sending = ss && now - (P.sstT || 0) < 4500 && ss.fps >= 3;
+  const now = Date.now(), ss = P.sst, fresh = ss && now - (P.sstT || 0) < 4500;
+  // 06/12g: máy chủ báo "la" (khung cuối đi UDP cách lúc gửi số liệu bao nhiêu giây) → chỉ tính đứng hình khi máy chủ gửi khung SAU khung cuối
+  // ta nhận ≥ 1 giây mà khung đó (lẽ ra đã tới ≥ 1 giây) không tới — điện thoại thật màn đứng yên gửi khung từng đợt, "fps ≥ 3" của đợt trước báo oan
+  const srvLast = fresh && ss.la != null ? P.sstT - ss.la * 1000 : 0;
+  const sending = fresh && (ss.la != null ? srvLast - RT.lastF > 1000 && now - srvLast > 1000 : ss.fps >= 3);
   if (!RT.on) {
     if (RT.offT && now - RT.offT > 6000 && P.lastVid > RT.offT + 2000) return rtcDown("không có hình UDP sau " + Math.round((now - RT.offT) / 1000) + " giây (mạng chặn UDP?)");
   } else if (document.visibilityState !== "hidden" && now - RT.visT > 3000 && now - RT.lastF > 2500) {
@@ -2274,7 +2289,7 @@ async function rtcStats() {
 }
 function rtcLine() {
   if (!HAS_RTC) return "\nUDP: trình duyệt không hỗ trợ";
-  if (RT.pc) return "\nUDP: " + (RT.on ? "đang nhận hình (" + RT.n + " khung" + (RT.pair ? " · " + RT.pair : "") + " · đệm " + RT.jb + " ms)" : RT.offT ? "đang nối…" : "đang chuẩn bị…") + " · " + RT.pc.connectionState;
+  if (RT.pc) return "\nUDP: " + (RT.on ? "đang nhận hình (" + RT.n + " khung" + (RT.pair ? " · " + RT.pair + (/relay$/.test(RT.pair) ? " = qua VPS trong nước" : "") : "") + " · đệm " + RT.jb + " ms)" : RT.offT ? "đang nối…" : "đang chuẩn bị…") + " · " + RT.pc.connectionState;
   return RT.why ? "\nUDP: tắt — " + RT.why + (RT.nextT > Date.now() ? " · thử lại sau " + Math.ceil((RT.nextT - Date.now()) / 1000) + " giây" : "") : (RT.want ? "" : "\nUDP: máy chủ chưa bật");
 }
 

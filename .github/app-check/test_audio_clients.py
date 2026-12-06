@@ -37,7 +37,7 @@ print("2. app PC (brstream.py + bluepc.py + bluepc_en.py)")
 BRS = rd("pc-client", "brstream.py")
 BPC = rd("pc-client", "bluepc.py")
 ck("brstream.py: C_AUDIO_CTL=0x1D · S_AUDIO_INFO=0x89 · S_AUDIO=0x8A · HELLO audio:1 · audio_ctl()",
-   "C_MOUSE, C_MACRO, C_AUDIO_CTL = 0x1B, 0x1C, 0x1D" in BRS and "S_AUDIO_INFO, S_AUDIO" in BRS
+   re.search(r"C_MOUSE, C_MACRO, C_AUDIO_CTL(, C_RTC)? = 0x1B, 0x1C, 0x1D\b", BRS) and "S_AUDIO_INFO, S_AUDIO" in BRS   # 06/12a: dòng có thêm C_RTC = 0x1E
    and 'hello["audio"] = 1' in BRS and "def audio_ctl(self, on):" in BRS)
 ck("bluepc.py: nút âm thanh trong thanh công cụ + thanh trượt 0–100% + lưu prefs + truyền audio=not self.pc",
    '("audio", "Âm thanh")' in BPC and "audio_vol" in BPC and "audio_on" in BPC

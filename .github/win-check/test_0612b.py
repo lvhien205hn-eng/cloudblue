@@ -69,7 +69,7 @@ ck("tStats có q / qdrop / pace_ms · có file pace_test.go",
 
 # ========================================================================= 2. Web play.html
 print("2. Web play.html (web-3.25 · bộ đệm chống giật tự điều chỉnh)")
-ck("play.html VER web-3.25", 'const VER = "web-3.25"' in WEB)
+ck("play.html VER web-3.25+", re.search(r'const VER = "web-3\.(2[5-9]|3\d)"', WEB))
 ck("jitterBufferTarget không còn đặt cứng 0 suốt phiên · tự chỉnh qua rtcSetJB / rtcAdjJB trong rtcStats()",
    "e.receiver.jitterBufferTarget = 0" not in WEB and "e.receiver.playoutDelayHint = 0" not in WEB
    and "function rtcSetJB(" in WEB and "function rtcAdjJB(" in WEB
