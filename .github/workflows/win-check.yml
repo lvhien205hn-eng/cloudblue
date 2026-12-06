@@ -106,6 +106,8 @@ jobs:
         run: go vet ./... && go test -v ./...
       - name: 06/12c — card đồ hoạ QUÁ NÓNG (ngưỡng + trễ hồi + gpu_hot + Telegram) · bằng chứng tắt ngang Windows (crash_parse) · web-3.32
         run: python3 .github/win-check/test_0612c.py
+      - name: "06/12d — cân CPU giữa 2 CPU (cpufair — dời máy ảo từ CPU nóng sang CPU nguội, đổi nhóm từng luồng) · web-3.33"
+        run: python3 .github/win-check/test_0612d.py
 
   emu:
     needs: sim

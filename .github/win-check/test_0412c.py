@@ -37,10 +37,10 @@ ck("grep trong máy chỉ dùng mẫu chữ đơn giản (toybox grep -i -E mẫ
 
 print("== dấu bản (sua-tat-ca cài theo dấu này)")
 gen = lambda s: int((re.search(r"^# cb-gen: (\d+)", s, re.M) or [0, 0])[1])
-ck("phonectl PCTL_SUB 04/12c trở lên · số đời >= 2026120401 (> 2026120313 của 03/12m)", re.search(r'^PCTL_SUB = "04/12[c-z]"', PCS, re.M) and gen(PCS) >= 2026120401)
+ck("phonectl PCTL_SUB 04/12c trở lên · số đời >= 2026120401 (> 2026120313 của 03/12m)", re.search(r'^PCTL_SUB = "(04/12[c-z]|0[5-9]/12[a-z])"', PCS, re.M) and gen(PCS) >= 2026120401)
 ck("sua-tat-ca VER 04/12c trở lên · số đời >= 2026120403 · FILES theo dấu phonectl mới",
    re.search(r'^VER = "(04/12[c-z]|05/12[a-z]|(0[6-9]|[12][0-9]|3[01])/12[a-z])"$', SUA, re.M) and gen(SUA) >= 2026120403
-   and re.search(r"""\("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "04/12[c-z]"', None\)""", SUA))
+   and re.search(r"""\("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "(04/12[c-z]|0[5-9]/12[a-z])"', None\)""", SUA))
 ck("sua-tat-ca có dòng giải thích 04/12c", "04/12c — phonectl: CỬA HÀNG PLAY HẾT VĂNG" in SUA)
 
 print("== chạy thật trong sh (cmd / dumpsys / am giả)")

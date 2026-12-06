@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120602 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120604 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -1586,7 +1586,7 @@ def _bg_apps():
 # KHÁCH NHẤT — mọi máy chủ đọc cùng bảng nên cùng chọn 1 máy) tự cài (hỏi GitHub 15 phút / lần). Chạy ổn đủ thời gian chờ → các máy chủ
 # khác tự theo như trên. Bản thử hỏng (2 lần) → dừng ở đó, báo Telegram, các máy chủ khác KHÔNG cài bản đó.
 # Tắt cho mọi máy chủ: web admin (settings.data.node_update.auto = false) · tắt riêng máy chủ này: TU_CAP_NHAT=0 trong cloudphone.conf.
-CPD_VER = "06/12c"
+CPD_VER = "06/12d"
 SW_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 SW_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SW_TRIES_F = os.path.join(HOME, "logs", "cap-nhat-tu-dong.json")
@@ -2701,6 +2701,11 @@ def heartbeat():
         except Exception as e: print("lỗi đọc CPU:", e)
         sw_ = win_swap()
         if sw_: metrics["swap_used"], metrics["swap_total"] = sw_
+    if WIN:                                             # 06/12d: cân CPU giữa 2 CPU
+        try:
+            cf_ = cf_metric()
+            if cf_: metrics["cpu_fair"] = cf_
+        except Exception as e: print("lỗi báo cân CPU:", e)
     if gf: metrics.update(gpu_top=gf.get("top") or [], gpu_held=held, gpu_fair=gf.get("fair"), gpu_hog=gf.get("hog"), gpu_other=gf.get("other") or [])   # 27/11a: máy nào ăn card
     try: metrics["sw"] = sw_info()                      # 23/11f: bản đang chạy + lần cập nhật gần nhất (web: thẻ máy chủ · máy chủ khác: tự theo)
     except Exception as e: print("lỗi đọc sổ cập nhật:", e)
@@ -2891,6 +2896,49 @@ def _gf_loop():
 def gf_fresh():
     """Kết quả chia đều card gần nhất (≤ 5 phút) hoặc None."""
     return _gfair["res"] if _gfair["res"] and time.time() - _gfair["t"] <= 300 else None
+
+# 06/12d · ⚖️ CÂN CPU GIỮA 2 CPU: ~1 phút / lần "phonectl cpufair" — Windows đặt mỗi máy ảo vào 1 nhóm CPU lúc bật (chia vòng, không chia
+#          lại) → máy dồn về 1 CPU (đo 06/12: 53% · 19%). Nhóm nóng ≥ 35% và lệch ≥ 15 điểm → dời vài máy sang CPU nguội (đổi nhóm từng
+#          luồng, máy vẫn chạy). Tắt cho MỌI máy chủ: web admin (settings.data.cpu_fair = false → trả máy đã dời về chỗ cũ) · riêng máy
+#          chủ này: CPU_FAIR=0 trong cloudphone.conf. Kết quả báo web (metrics.cpu_fair: % từng nhóm, số máy mỗi nhóm, đã dời, bị chặn).
+CF_ON = WIN and (not EMU_NONE) and _f("CPU_FAIR", 1) > 0
+_cfair = {"t": 0.0, "res": None, "said": 0.0, "off": False, "log": []}
+def cf_site_on():
+    """Công tắc chung trên web (settings.data.cpu_fair): chưa đặt / true → BẬT; false / 0 / "off" → TẮT."""
+    v = _site_data(300).get("cpu_fair")
+    return not (v is False or str(v).strip().lower() in ("0", "false", "off", "no", "tat"))
+def _cf_loop():
+    time.sleep(90)                                          # máy chủ vừa bật: chờ máy khách lên rồi mới cân
+    while True:
+        try:
+            on = cf_site_on()
+            if on or not _cfair["off"]:
+                r = subprocess.run(["python3", PHONECTL, "cpufair"] + ([] if on else ["--reset"]), capture_output=True, text=True, timeout=180)
+                o = (r.stdout or "") + (r.stderr or "")
+                for ln in o.splitlines():
+                    if ln.startswith("CPUFAIR_ACT"): print("[cân CPU]", ln[12:].strip())
+                    elif ln.startswith("CPUFAIR "):
+                        try: j = json.loads(ln[8:])
+                        except ValueError: j = None
+                        if isinstance(j, dict) and j.get("ok"):
+                            now = time.time(); lg = [x for x in _cfair["log"] if now - x[0] < 86400]
+                            lg += [(now, str(m.get("n")), m.get("f"), m.get("to")) for m in (j.get("moved") or []) if not m.get("dry")]
+                            _cfair.update(t=now, res=j, log=lg[-200:], off=not on)
+                        elif isinstance(j, dict) and time.time() - _cfair["said"] > 6 * 3600: _cfair["said"] = time.time(); print("[cân CPU] chưa cân được:", j.get("why"))
+                if r.returncode == 2 and "invalid choice" in o and time.time() - _cfair["said"] > 6 * 3600:
+                    _cfair["said"] = time.time(); print("[cân CPU] phonectl.py bản cũ chưa có lệnh cpufair")
+        except Exception as e:
+            print("lỗi cân CPU:", e)
+        time.sleep(60)
+def cf_metric():
+    """metrics.cpu_fair cho web (kết quả ≤ 5 phút): % + số luồng từng nhóm, số máy + luồng máy khách mỗi nhóm, đã dời 24 giờ, bị chặn."""
+    j = _cfair["res"]
+    if _cfair["off"] and j: return {"off": True, "t": j.get("t")}          # admin đã tắt → báo "đang tắt" suốt (vòng không chạy nữa)
+    if not j or time.time() - _cfair["t"] > 300: return None
+    now = time.time(); lg = [x for x in _cfair["log"] if now - x[0] < 86400]
+    return {"t": j.get("t"), "g": [x.get("pct") for x in j.get("grp") or []], "n": [x.get("n") for x in j.get("grp") or []], "vm": j.get("vm"),
+            "use": j.get("use"), "pin": j.get("pinned", 0), "deny": j.get("deny", 0), "unk": j.get("unk", 0), "why": j.get("why", ""),
+            "mv24": len(lg), "last": [{"n": x[1], "to": x[3], "t": int(x[0])} for x in lg[-3:]], "cfg": j.get("cfg")}
 
 IDLE_ON = WIN and (not EMU_NONE) and _f("IDLE_STOP_MIN", 30) > 0          # Windows: máy rảnh lâu tự NGỦ (phonectl idle) · IDLE_STOP_MIN=0 → tắt
 _idle = {"th": None, "old": 0.0, "skip": 0.0}
@@ -4304,9 +4352,10 @@ def _mv_loop():
 if __name__ == "__main__":
     try: sys.stdout.reconfigure(line_buffering=True)   # in log ngay để xem bằng journalctl
     except Exception: pass
-    print(f"cloudphoned bản 06/12c chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
+    print(f"cloudphoned bản 06/12d chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
           + (f" Card đồ hoạ ≥ {GPU_HOT}°C → tạm ngừng nhận máy mới + báo Telegram." if GPU_HOT else "")
           + (" Theo dõi tắt ngang / sập Windows (41/1001/6008)." if WIN else "")
+          + (" Cân CPU giữa 2 CPU (dời máy ảo từ CPU nóng sang CPU nguội)." if CF_ON else "")
           + (f" Đổi Android gặp máy chủ đầy → giữ đơn chờ chỗ trống tối đa {SW_WAIT_MIN:g} phút." if SW_WAIT_MIN > 0 else "")
           + " Khách đổi máy chủ (SQL v67) → máy mới không tạo lại ở máy chủ cũ."
           + (f" Đơn mới / đổi Android → máy chủ trống nhất nhận (nhường {PREFER_S:g} giây)." if PREFER_S > 0 else ""))
@@ -4349,6 +4398,7 @@ if __name__ == "__main__":
     n = 0; last = 0.0; _rootjob = [None]
     threading.Thread(target=_hb_loop, daemon=True).start()     # báo "còn sống" lên web ở luồng riêng
     if GF_ON and not emu_none(): threading.Thread(target=_gf_loop, daemon=True).start()   # 27/11a: chia đều card đồ hoạ giữa các máy khách
+    if CF_ON and not emu_none(): threading.Thread(target=_cf_loop, daemon=True).start()   # 06/12d: cân CPU giữa 2 CPU (dời máy ảo sang CPU nguội)
     if not emu_none(): threading.Thread(target=_stuck_loop, daemon=True).start()  # 16/11f: đơn tạo máy treo quá lâu → tự huỷ + hoàn tiền (luồng riêng)
     if REAL_ON:
         threading.Thread(target=_real_loop, daemon=True).start()   # 28/11e: 📱 máy thật cắm USB — báo máy đang cắm, pin, lần thấy

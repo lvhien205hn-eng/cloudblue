@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120509 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120604 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -1004,7 +1004,7 @@ def _stop_marks(iv):
 # `phonectl quyen` xem quyền từng máy · `phonectl quyen --sua` (Admin) khởi động lại đúng các máy đang chạy sai quyền. Tắt: PRIV_GUARD=0
 PRIV_GUARD = str(CONF.get("PRIV_GUARD", "1")).strip() != "0"
 PRIV_VER = "17/11e2"          # 17/11e2: chỉ chặn khi người gõ lệnh · thấy cả MuMuVMMSVC · --sua tắt êm cùng lúc, bật theo lượt, kiểm lại
-PCTL_SUB = "04/12f"           # 04/12f: cứu máy kẹt khởi động — TẮT hẳn CloudBlue Home bản cũ (đổi màn hình chính lúc kẹt không đủ, đo trên 2 máy khách) + diag in màn hình chính · 04/12e: máy Android 15 KẸT KHỞI ĐỘNG vì CloudBlue Home bản cũ (màn đen, khởi động lại vẫn kẹt) → lượt canh launcher tự trả màn hình chính gốc + khởi động lại máy; chưa có bản mới thì không đặt lại (home_heal) · 04/12c: Cửa hàng Play hết bị cấm chạy nền (cấm làm Play văng / tải treo — PLAY_FREE_SH; máy đang bị cấm tự trả lại qua perms 5 phút / lần) · 03/12m: sổ khởi động lại (logs/restarts.jsonl — máy nào bị tắt-bật lại, lệnh nào, lúc nào → thẻ máy chủ trên web admin) · 03/12l: chỉ đổi dấu bản (cùng lượt với maythat.py — kiểm / chuẩn bị máy thật) · 03/12k: chỉ đổi dấu bản (cùng lượt với cpapi 03/12k — thay VPS trung chuyển bằng SSH) · 03/12j: Android 15 — nhận ổ chung theo tên / điểm gắn (mọi kiểu ổ), ẩn mục trong Files bằng root, báo lý do · 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
+PCTL_SUB = "06/12d"           # 06/12d: ⚖️ cân CPU giữa 2 CPU (cpufair — dời máy ảo từ nhóm CPU nóng sang nhóm nguội, đổi nhóm từng luồng, máy vẫn chạy) · 04/12f: cứu máy kẹt khởi động — TẮT hẳn CloudBlue Home bản cũ (đổi màn hình chính lúc kẹt không đủ, đo trên 2 máy khách) + diag in màn hình chính · 04/12e: máy Android 15 KẸT KHỞI ĐỘNG vì CloudBlue Home bản cũ (màn đen, khởi động lại vẫn kẹt) → lượt canh launcher tự trả màn hình chính gốc + khởi động lại máy; chưa có bản mới thì không đặt lại (home_heal) · 04/12c: Cửa hàng Play hết bị cấm chạy nền (cấm làm Play văng / tải treo — PLAY_FREE_SH; máy đang bị cấm tự trả lại qua perms 5 phút / lần) · 03/12m: sổ khởi động lại (logs/restarts.jsonl — máy nào bị tắt-bật lại, lệnh nào, lúc nào → thẻ máy chủ trên web admin) · 03/12l: chỉ đổi dấu bản (cùng lượt với maythat.py — kiểm / chuẩn bị máy thật) · 03/12k: chỉ đổi dấu bản (cùng lượt với cpapi 03/12k — thay VPS trung chuyển bằng SSH) · 03/12j: Android 15 — nhận ổ chung theo tên / điểm gắn (mọi kiểu ổ), ẩn mục trong Files bằng root, báo lý do · 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
                               # 17/11e3: danh sách máy không bao giờ bị ghi đè khi đọc lỗi · đặt lại tên máy bị mất tên · quyen không đếm trùng
                               # 17/11e4: kiểm / sửa lẫn quyền chỉ trên máy chủ MuMu (LDPlayer / MEmu không có lỗi này → không đụng máy)
                               # 17/11f: máy chủ bật lại → bật máy khách SONG SONG, máy có khách đang chờ lên trước, máy treo lúc bật tự bật lại ·
@@ -6490,6 +6490,247 @@ def cmd_gpufair(a):
     print("GPUFAIR " + json.dumps(res, ensure_ascii=False))
 
 
+# 06/12d · ⚖️ CÂN CPU GIỮA 2 CPU. Máy chủ 2 CPU (2 × 36 luồng): Windows chia "nhóm CPU" (thường 1 nhóm / CPU) và đặt MỖI tiến trình vào
+# 1 nhóm lúc tạo (chia vòng, KHÔNG BAO GIỜ chia lại) → máy ảo dồn về 1 CPU: đo thật 06/12 Server 9 CPU 1 53% · CPU 2 19%, Server 11
+# 25% · 46%, ảnh chủ shop ~70% · ~10% → CPU gánh nặng lag / quá tải / sập trong khi CPU kia rảnh. cloudphoned gọi "phonectl cpufair"
+# ~1 phút / lần: đo % từng nhóm + CPU từng máy khách (3 giây); nhóm nóng ≥ CPU_FAIR_MIN % và lệch ≥ CPU_FAIR_DIFF điểm → DỜI vài máy
+# (tối đa CPU_FAIR_MAX / lượt, chọn máy vừa khít phần lệch) sang nhóm nguội: đổi nhóm CPU cho TỪNG LUỒNG của tiến trình máy ảo
+# (SetThreadGroupAffinity) — máy vẫn chạy, khách không thấy gì, không mất dữ liệu. Máy đã dời được GHIM: mỗi lượt dời nốt luồng mới
+# sinh; máy khởi động lại (đổi PID) → bỏ ghim (Windows tự chia lại). Máy vừa dời → CPU_FAIR_COOL_S giây không dời nữa (không đảo qua
+# đảo lại). Giả lập chặn đổi luồng (quyền) → ghi "deny", 6 giờ sau mới thử lại máy đó, báo web. Tắt: CPU_FAIR=0 (máy chủ) hoặc admin
+# tắt trên web (settings.cpu_fair = false → cloudphoned gọi "cpufair --reset": trả mọi máy đã dời về nhóm cũ).
+CF_F = os.path.join(HOME, "redroid", "cpufair.json")
+CF_ON = _cfn("CPU_FAIR", 1) > 0
+CF_MIN = _cfn("CPU_FAIR_MIN", 35)              # nhóm nóng nhất ≥ chừng này % mới dời (máy chủ rảnh thì lệch không sao)
+CF_DIFF = _cfn("CPU_FAIR_DIFF", 15)            # 2 nhóm lệch ≥ chừng này điểm % mới dời
+CF_MAX = max(1, int(_cfn("CPU_FAIR_MAX", 2)))  # tối đa số máy dời mỗi lượt (~1 phút)
+CF_COOL_S = _cfn("CPU_FAIR_COOL_S", 900)       # máy vừa dời → chừng này giây không dời nữa
+CF_DENY_S = 6 * 3600; CF_SAMPLE_S = 3.0
+
+
+def cpufair_plan(grp, vms, old, t):
+    """Chọn máy dời sang nhóm CPU nào (hàm thuần — bộ thử gọi thẳng).
+       grp = [{"n": số luồng, "pct": % bận}, …] từng nhóm · vms = {tên: {"g": nhóm đang chạy (None = chưa rõ), "use": số luồng đang dùng}}
+       old = sổ {tên: {"home", "pin", "t", "deny"}} → ([(tên, từ nhóm, sang nhóm, use)], {"diff", "need", "hot", "cold", "why"})."""
+    info = {"diff": None, "need": 0.0}
+    if len(grp) < 2: info["why"] = "1nhom"; return [], info
+    pc = [float(x.get("pct") or 0) for x in grp]; nn = [max(1, int(x.get("n") or 1)) for x in grp]
+    hot = max(range(len(grp)), key=lambda i: (pc[i], -i)); cold = min(range(len(grp)), key=lambda i: (pc[i], i))
+    diff = pc[hot] - pc[cold]; info.update(diff=round(diff, 1), hot=hot, cold=cold)
+    if pc[hot] < CF_MIN: info["why"] = "ranh"; return [], info
+    if diff < CF_DIFF: info["why"] = "deu"; return [], info
+    bh, bc = pc[hot] * nn[hot] / 100.0, pc[cold] * nn[cold] / 100.0
+    need = bh - (bh + bc) / (nn[hot] + nn[cold]) * nn[hot]          # số luồng phải chuyển để 2 nhóm cùng % (nhóm to / nhỏ khác nhau vẫn đúng)
+    info["need"] = round(need, 2)
+    cands = []
+    for nm, v in vms.items():
+        o = old.get(nm) or {}
+        if v.get("g") != hot or float(v.get("use") or 0) < 0.05: continue
+        if float(o.get("deny") or 0) > t or t - float(o.get("t") or 0) < CF_COOL_S: continue
+        cands.append((nm, float(v["use"]), o.get("home")))
+    moves = []
+    while cands and len(moves) < CF_MAX and need >= 0.25:
+        fit = [c for c in cands if c[1] <= 1.5 * need]              # dời xong phần lệch còn ≤ ½ → không đảo chiều
+        if not fit: break
+        nm, u, home = min(fit, key=lambda c: (abs(need - c[1]) - (0.3 if c[2] == cold else 0.0), c[0]))   # máy vốn ở nhóm nguội → ưu tiên trả về nhà (RAM gần CPU)
+        moves.append((nm, hot, cold, round(u, 2))); need -= u; cands = [c for c in cands if c[0] != nm]
+    if not moves: info["why"] = "khongkhop" if cands else "khongcomay"
+    return moves, info
+
+
+class _CfGA(ctypes.Structure):
+    _fields_ = [("Mask", ctypes.c_size_t), ("Group", ctypes.c_ushort), ("Res", ctypes.c_ushort * 3)]
+
+
+class _CfTE(ctypes.Structure):
+    _fields_ = [("dwSize", ctypes.c_ulong), ("cntUsage", ctypes.c_ulong), ("tid", ctypes.c_ulong), ("pid", ctypes.c_ulong),
+                ("base", ctypes.c_long), ("delta", ctypes.c_long), ("flags", ctypes.c_ulong)]
+
+
+_CF_K = []
+def _cf_k():
+    """kernel32 RIÊNG (use_last_error + khai kiểu đối số riêng — không đụng ctypes.windll.kernel32 các hàm khác đang dùng)."""
+    if not _CF_K:
+        k = ctypes.WinDLL("kernel32", use_last_error=True); H = ctypes.c_void_p; U = ctypes.c_ulong
+        k.CreateToolhelp32Snapshot.restype = H; k.CreateToolhelp32Snapshot.argtypes = [U, U]
+        k.Thread32First.argtypes = [H, ctypes.POINTER(_CfTE)]; k.Thread32Next.argtypes = [H, ctypes.POINTER(_CfTE)]
+        k.OpenThread.restype = H; k.OpenThread.argtypes = [U, ctypes.c_int, U]
+        k.OpenProcess.restype = H; k.OpenProcess.argtypes = [U, ctypes.c_int, U]
+        k.CloseHandle.argtypes = [H]
+        k.GetThreadGroupAffinity.argtypes = [H, ctypes.POINTER(_CfGA)]
+        k.SetThreadGroupAffinity.argtypes = [H, ctypes.POINTER(_CfGA), ctypes.POINTER(_CfGA)]
+        k.GetProcessTimes.argtypes = [H] + [ctypes.POINTER(ctypes.c_ulonglong)] * 4
+        k.GetActiveProcessorCount.restype = U; k.GetActiveProcessorCount.argtypes = [ctypes.c_ushort]
+        k.GetActiveProcessorGroupCount.restype = ctypes.c_ushort; k.GetActiveProcessorGroupCount.argtypes = []
+        _CF_K.append(k)
+    return _CF_K[0]
+
+
+def _cf_threads(pids):
+    """{pid: [tid, …]} các luồng của các tiến trình trong pids (Toolhelp32 — 1 lần chụp cho cả máy)."""
+    k = _cf_k(); out = {}; pids = {int(p) for p in pids}
+    h = k.CreateToolhelp32Snapshot(4, 0)                               # TH32CS_SNAPTHREAD
+    if not h or h == ctypes.c_void_p(-1).value: return out
+    try:
+        te = _CfTE(); te.dwSize = ctypes.sizeof(_CfTE)
+        ok = k.Thread32First(h, ctypes.byref(te))
+        while ok:
+            if int(te.pid) in pids: out.setdefault(int(te.pid), []).append(int(te.tid))
+            ok = k.Thread32Next(h, ctypes.byref(te))
+    finally: k.CloseHandle(h)
+    return out
+
+
+def _cf_ptimes(pids):
+    """{pid: giờ CPU đã dùng (100 ns, nhân + người dùng)} — PROCESS_QUERY_LIMITED_INFORMATION."""
+    k = _cf_k(); out = {}
+    for pid in pids:
+        h = k.OpenProcess(0x1000, 0, int(pid))
+        if not h: continue
+        try:
+            c, e, kt, ut = ctypes.c_ulonglong(), ctypes.c_ulonglong(), ctypes.c_ulonglong(), ctypes.c_ulonglong()
+            if k.GetProcessTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(kt), ctypes.byref(ut)): out[int(pid)] = kt.value + ut.value
+        finally: k.CloseHandle(h)
+    return out
+
+
+def _cf_tgroups(tids):
+    """{tid: nhóm CPU của luồng} — THREAD_QUERY_LIMITED_INFORMATION."""
+    k = _cf_k(); out = {}
+    for tid in tids:
+        h = k.OpenThread(0x0800, 0, int(tid))
+        if not h: continue
+        try:
+            ga = _CfGA()
+            if k.GetThreadGroupAffinity(h, ctypes.byref(ga)): out[int(tid)] = int(ga.Group)
+        finally: k.CloseHandle(h)
+    return out
+
+
+def _cf_move(tids, g):
+    """Dời các luồng sang nhóm CPU g (được chạy MỌI luồng của nhóm) → (số luồng đã ở / đã sang g, số bị CHẶN quyền, số lỗi khác).
+       Luồng đã ở nhóm g thì để nguyên (giữ mặt nạ riêng nếu giả lập tự ghim trong nhóm)."""
+    k = _cf_k(); n = int(k.GetActiveProcessorCount(int(g)))
+    if n <= 0: return 0, 0, len(tids)
+    ga = _CfGA(); ga.Mask = (1 << n) - 1; ga.Group = int(g)
+    ok = den = bad = 0
+    for tid in tids:
+        h = k.OpenThread(0x0020 | 0x0040, 0, int(tid))                # THREAD_SET_INFORMATION | THREAD_QUERY_INFORMATION
+        if not h:
+            if ctypes.get_last_error() == 5: den += 1
+            else: bad += 1                                            # luồng vừa kết thúc (87) …
+            continue
+        try:
+            cur = _CfGA()
+            if k.GetThreadGroupAffinity(h, ctypes.byref(cur)) and int(cur.Group) == int(g): ok += 1; continue
+            if k.SetThreadGroupAffinity(h, ctypes.byref(ga), None): ok += 1
+            elif ctypes.get_last_error() == 5: den += 1
+            else: bad += 1
+        finally: k.CloseHandle(h)
+    return ok, den, bad
+
+
+def _cf_save(d):
+    try:
+        os.makedirs(os.path.dirname(CF_F), exist_ok=True)
+        with open(CF_F + ".tmp", "w", encoding="utf-8") as f: json.dump(d, f)
+        os.replace(CF_F + ".tmp", CF_F)
+    except Exception as e: print("không ghi được %s: %r" % (CF_F, e))
+
+
+def cmd_cpufair(a):
+    out = lambda d: print("CPUFAIR " + json.dumps(d, ensure_ascii=False))
+    if not CF_ON and not a.reset: return out({"ok": False, "why": "off"})
+    if not _WIN: return out({"ok": False, "why": "khong phai Windows"})
+    t = time.time()
+    try: old = json.load(open(CF_F, encoding="utf-8")) or {}
+    except Exception: old = {}
+    old_ph = old.get("phones") if isinstance(old.get("phones"), dict) else {}
+    try: ng = int(_cf_k().GetActiveProcessorGroupCount() or 1)
+    except Exception: ng = 1
+    if ng < 2 and not a.reset: return out({"ok": False, "why": "1 nhom CPU"})
+    st = load(); mine = {p["name"] for p in st["phones"] if str(p.get("name", "")).startswith("cp_")}
+    pids = {nm: sorted(set(int(x) for x in ps)) for nm, ps in _phone_pids().items() if nm in mine and ps}
+    allp = {p for ps in pids.values() for p in ps}
+    th = _cf_threads(allp)
+    tids = lambda nm: [x for p in pids.get(nm, []) for x in th.get(p, [])]
+    acts = []
+    if a.reset:                                                       # admin tắt trên web → trả máy đã dời về nhóm cũ
+        n = 0
+        for nm, o in old_ph.items():
+            if o.get("pin") is None or o.get("home") is None or o.get("pin") == o.get("home"): continue
+            if nm not in pids or sorted(o.get("pids") or []) != pids[nm]: continue
+            if not a.dry:
+                ok, den, bad = _cf_move(tids(nm), int(o["home"])); n += 1
+                acts.append("%s: trả về nhóm CPU %d (%d luồng)" % (nm, int(o["home"]) + 1, ok))
+        if not a.dry: _cf_save({"t": t, "phones": {}, "res": {"ok": True, "reset": n, "t": int(t)}})
+        for x in acts: print("CPUFAIR_ACT " + x)
+        return out({"ok": True, "reset": n, "t": int(t)})
+    g0 = _cpu_groups(); p0 = _cf_ptimes(allp); w0 = time.time()
+    time.sleep(CF_SAMPLE_S)
+    g1 = _cpu_groups(); p1 = _cf_ptimes(allp); dt = max(0.5, time.time() - w0)
+    if not g0 or not g1: return out({"ok": False, "why": "khong doc duoc CPU tung nhom"})
+    grp = []
+    for g in sorted({x[0] for x in g1}):
+        ks = [x for x in g1 if x[0] == g and x in g0]
+        b = sum(g1[x][0] - g0[x][0] for x in ks); tt = sum(g1[x][1] - g0[x][1] for x in ks)
+        grp.append({"n": len(ks), "pct": round(max(0.0, min(100.0, 100.0 * b / tt)), 1) if tt > 0 else 0.0})
+    raw_g = [x["pct"] for x in grp]
+    og = old.get("ema") if isinstance(old.get("ema"), dict) else {}
+    if og.get("g") and len(og["g"]) == len(grp) and 0 <= t - float(og.get("t") or 0) < 180:     # TB với lần đo trước (≤ 3 phút, chưa dời máy nào)
+        for x, p in zip(grp, og["g"]): x["pct"] = round((x["pct"] + float(p)) / 2, 1)              # → CPU vọt lên chốc lát không làm dời máy
+    tg = _cf_tgroups([x for ts in th.values() for x in ts])
+    vms, new = {}, {}
+    for nm, ps in pids.items():
+        cnt = {}
+        for x in tids(nm):
+            if x in tg: cnt[tg[x]] = cnt.get(tg[x], 0) + 1
+        g = max(cnt, key=lambda k_: (cnt[k_], -k_)) if cnt else None       # nhóm có NHIỀU luồng của máy nhất
+        use = sum(max(0, p1[p] - p0[p]) for p in ps if p in p0 and p in p1) / 1e7 / dt
+        o = old_ph.get(nm) or {}; same = sorted(o.get("pids") or []) == ps
+        u_ = (use + float(o["use"])) / 2 if same and o.get("use") is not None and t - float(old.get("t") or 0) < 180 else use
+        vms[nm] = {"g": g, "use": round(u_, 2)}
+        e = {"pids": ps, "home": o.get("home") if same and o.get("home") is not None else g, "use": round(use, 2)}
+        if same:
+            for kk in ("pin", "t", "deny"):
+                if o.get(kk) is not None: e[kk] = o[kk]
+        new[nm] = e
+    rep = 0
+    for nm, e in new.items():                                         # máy đã ghim: dời nốt luồng mới sinh ở nhóm cũ
+        pin = e.get("pin")
+        if pin is None or float(e.get("deny") or 0) > t: continue
+        stray = [x for x in tids(nm) if tg.get(x) is not None and tg[x] != pin]
+        if stray and not a.dry: rep += _cf_move(stray, int(pin))[0]
+        vms[nm]["g"] = int(pin)
+    moves, info = cpufair_plan(grp, vms, new, t)
+    moved = []
+    for nm, f, to, u in moves:
+        if a.dry: moved.append({"n": nm, "f": f, "to": to, "u": u, "dry": 1}); continue
+        ok, den, bad = _cf_move(tids(nm), to)
+        if ok and ok >= den:
+            new[nm].update(pin=to, t=t); vms[nm]["g"] = to; moved.append({"n": nm, "f": f, "to": to, "u": u})
+            if new[nm].get("home") == to: new[nm].pop("pin", None)    # về đúng nhóm gốc → khỏi ghim
+            acts.append("%s: dời sang nhóm CPU %d (máy dùng %.1f luồng, %d luồng đã dời) — nhóm %d: %.0f%% · nhóm %d: %.0f%%"
+                        % (nm, to + 1, u, ok, f + 1, grp[f]["pct"], to + 1, grp[to]["pct"]))
+        elif den:
+            new[nm]["deny"] = t + CF_DENY_S
+            acts.append("%s: KHÔNG dời được — giả lập chặn đổi luồng (%d luồng bị từ chối), %d giờ sau thử lại" % (nm, den, CF_DENY_S // 3600))
+        else:
+            new[nm]["t"] = t
+            acts.append("%s: dời lỗi (%d luồng lỗi) — thử lại sau %d phút" % (nm, bad, CF_COOL_S // 60))
+    cnt_g = [0] * len(grp); use_g = [0.0] * len(grp)
+    for v in vms.values():
+        if v["g"] is not None and 0 <= v["g"] < len(grp): cnt_g[v["g"]] += 1; use_g[v["g"]] += v["use"]
+    res = {"ok": True, "t": int(t), "grp": grp, "vm": cnt_g, "use": [round(x, 1) for x in use_g], "n": len(vms),
+           "unk": sum(1 for v in vms.values() if v["g"] is None), "diff": info.get("diff"), "need": info.get("need"), "why": info.get("why", ""),
+           "moved": moved, "pinned": sum(1 for e in new.values() if e.get("pin") is not None and e.get("pin") != e.get("home")),
+           "deny": sum(1 for e in new.values() if float(e.get("deny") or 0) > t), "rep": rep,
+           "cfg": [CF_MIN, CF_DIFF, CF_MAX, int(CF_COOL_S)]}
+    if not a.dry: _cf_save({"t": t, "phones": new, "res": res, "ema": {} if moved else {"t": t, "g": raw_g}})   # vừa dời → lần sau đo mới hẳn
+    for x in acts: print("CPUFAIR_ACT " + x)
+    out(res)
+
+
 def cmd_idle(a):
     """Gọi định kỳ (cloudphoned ~2 phút/lần). 18/11a: máy chỉ NGỦ khi IDLE_STOP_H giờ (18) liền không ai mở máy + không thấy máy có việc,
        và IDLE_STOP_MIN phút (30) gần nhất lượt đo nào cũng thấy máy đứng yên. --dry: chỉ in, không tắt máy nào, không ghi mốc."""
@@ -7406,6 +7647,7 @@ def main():
     hd = s.add_parser("hide"); hd.add_argument("name", nargs="?", default=""); hd.set_defaults(f=cmd_hide)
     he = s.add_parser("heal"); he.add_argument("--orphans", action="store_true"); he.set_defaults(f=cmd_heal)
     gf = s.add_parser("gpufair"); gf.add_argument("--dry", action="store_true"); gf.set_defaults(f=cmd_gpufair)      # 27/11a: chia đều card đồ hoạ
+    cf = s.add_parser("cpufair"); cf.add_argument("--dry", action="store_true"); cf.add_argument("--reset", action="store_true"); cf.set_defaults(f=cmd_cpufair)   # 06/12d: cân CPU giữa 2 CPU
     il = s.add_parser("idle"); il.add_argument("--min", type=float, default=None); il.add_argument("--dry", action="store_true")
     il.add_argument("--gio", type=float, default=None)          # 18/11a: số giờ không ai mở máy + không có việc (mặc định IDLE_STOP_H = 18)
     il.add_argument("--verbose", "-v", action="store_true"); il.set_defaults(f=cmd_idle)

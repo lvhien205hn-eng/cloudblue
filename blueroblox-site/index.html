@@ -3889,7 +3889,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
       <div class="tbl"><table><thead><tr><th style="width:30px"><input type="checkbox" id="cpa-all" aria-label="Chọn tất cả máy đang lọc"></th><th>Máy</th><th>Khách</th><th>Cấu hình</th><th>Trạng thái</th><th>Hết hạn</th><th></th></tr></thead><tbody id="cpa-tbl"></tbody></table></div>
       </div>
       <div class="subpane" data-sub="servers" hidden>
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">🖥️ Máy chủ</h3><span class="hint" id="cpa-nodesum"></span><button class="btn ghost sm" type="button" id="cpa-nodes-reload" style="margin-left:auto">Làm mới</button></div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">🖥️ Máy chủ</h3><span class="hint" id="cpa-nodesum"></span><button class="btn ghost sm" type="button" id="cpa-cpufair" style="margin-left:auto" title="Máy chủ 2 CPU: Windows đặt mỗi máy ảo vào 1 CPU lúc bật và không chia lại → máy dồn về 1 CPU (CPU đó quá tải, CPU kia rảnh). BẬT = mỗi phút máy chủ tự dời vài máy ảo từ CPU nóng sang CPU nguội (máy vẫn chạy, khách không thấy gì). Áp cho MỌI máy chủ.">⚖️ Cân CPU</button><button class="btn ghost sm" type="button" id="cpa-nodes-reload">Làm mới</button></div>
       <div class="note" id="nap-box" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0"><b>⏸ Máy chủ đầy tự ngừng nhận máy</b><label class="hint" style="margin:0;display:flex;gap:6px;align-items:center">khi đầy ≥ <input id="nap-pct" class="in" type="number" min="0" max="100" step="1" inputmode="numeric" style="width:72px" placeholder="95">%</label><label class="hint" style="margin:0;display:flex;gap:6px;align-items:center">· tự nhận lại khi giảm <input id="nap-gap" class="in" type="number" min="5" max="50" step="1" inputmode="numeric" style="width:72px" placeholder="20">%</label><label class="hint" style="margin:0;display:flex;gap:6px;align-items:center">liên tục <input id="nap-min" class="in" type="number" min="1" max="240" step="1" inputmode="numeric" style="width:72px" placeholder="5"> phút</label><button class="btn sm" type="button" id="nap-save">Lưu</button><span class="hint" id="nap-msg" style="margin:0"></span><span class="hint" id="nap-sum" style="flex-basis:100%;margin:0"></span></div>
       <div class="note" id="nres-box" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0"><b>⏯ Máy chủ đang “Ngừng nhận máy” tự nhận máy lại</b><label class="hint" style="margin:0;display:flex;gap:6px;align-items:center">khi đang dùng ≤ <input id="nres-pct" class="in" type="number" min="0" max="95" step="5" inputmode="numeric" style="width:72px" placeholder="50">%</label><label class="hint" style="margin:0;display:flex;gap:6px;align-items:center">· đã ngừng ít nhất <input id="nres-min" class="in" type="number" min="1" max="1440" step="1" inputmode="numeric" style="width:72px" placeholder="10"> phút</label><button class="btn sm" type="button" id="nres-save">Lưu</button><span class="hint" id="nres-msg" style="margin:0"></span><span class="hint" style="flex-basis:100%;margin:0">Chỉ tự bật khi máy chủ khoẻ: đang kết nối, có máy mẫu, CPU / RAM / ổ cứng không quá tải. 0% = tắt tự bật. Máy chủ đang sửa / bảo trì → bấm <b>⛔ Ngừng hẳn</b> (không tự bật lại). Cần SQL v39.</span></div>
       <div class="nbulk" id="cpa-nbulk" hidden></div>
@@ -10813,6 +10813,28 @@ function cpuEach(m) {                                   // % từng CPU (máy 2 
   const nm = m.cpu_sock_pct ? "CPU" : "Nhóm";
   return `<div class="nr" title="CPU đang dùng thật của TỪNG ${m.cpu_sock_pct ? "CPU (socket)" : "nhóm CPU của Windows"} — % CPU thật ở trên đã cộng đủ cả ${a.length}."><span>Từng ${m.cpu_sock_pct ? "CPU" : "nhóm CPU"}</span><em>${a.map((v, i) => `${nm} ${i + 1}: ${v == null ? "?" : Math.round(v) + "%"}`).join(" · ")}</em></div>`;
 }
+function cfOn() {                                       // web-3.33 · 06/12d: công tắc chung settings.data.cpu_fair (chưa đặt = BẬT)
+  const v = typeof SITE !== "undefined" && SITE ? SITE.cpu_fair : undefined;
+  return !(v === false || ["0", "false", "off", "no", "tat"].includes(String(v).trim().toLowerCase()));
+}
+function cfBtn() { const b = $("cpa-cpufair"); if (!b) return; const on = cfOn(); b.textContent = "⚖️ Cân CPU: " + (on ? "BẬT" : "TẮT"); b.style.color = on ? "" : "var(--bad)"; }
+function cpuFair(m) {                                   // web-3.33 · 06/12d: ⚖️ cân CPU giữa 2 CPU (metrics.cpu_fair — máy chủ 06/12d trở đi báo)
+  const f = m && m.cpu_fair; if (!f || typeof f !== "object") return "";
+  if (f.off) return `<div class="nr" title="Admin đã tắt cân CPU (nút ⚖️ ở đầu danh sách máy chủ) — máy đã dời được trả về CPU cũ."><span>⚖️ Cân CPU</span><em>đang tắt</em></div>`;
+  const g = Array.isArray(f.g) ? f.g : [], n = Array.isArray(f.n) ? f.n : [], vm = Array.isArray(f.vm) ? f.vm : [];
+  const nm = n.length > 1 && n.every(x => +x === +n[0]) ? "CPU" : "Nhóm";
+  const why = { ranh: "máy chủ còn rảnh", deu: "2 CPU đang đều", khongkhop: "chưa có máy hợp để dời", khongcomay: "máy vừa dời đang nghỉ", "1nhom": "1 nhóm CPU" }[f.why] || "";
+  const parts = [];
+  if (vm.length > 1) parts.push(vm.map((x, i) => `${nm} ${i + 1}: ${+x || 0} máy`).join(" · "));
+  parts.push(+f.mv24 ? `đã dời ${f.mv24} lượt/24h` : why || "đang theo dõi");
+  if (+f.pin) parts.push(`${f.pin} máy đang chạy ở CPU mới`);
+  if (+f.deny) parts.push(`<b style="color:var(--bad)">${f.deny} máy giả lập chặn dời</b>`);
+  const tip = `Tự cân CPU (mỗi ~1 phút): ${nm} nóng ≥ ${f.cfg ? f.cfg[0] : 35}% và lệch ≥ ${f.cfg ? f.cfg[1] : 15} điểm → dời tối đa ${f.cfg ? f.cfg[2] : 2} máy ảo sang ${nm} nguội (đổi CPU từng luồng, máy vẫn chạy), máy vừa dời nghỉ ${f.cfg ? Math.round(f.cfg[3] / 60) : 15} phút.`
+    + (g.length > 1 ? ` Lần đo gần nhất: ${g.map((x, i) => `${nm} ${i + 1} ${Math.round(+x || 0)}%${n[i] ? " (" + n[i] + " luồng)" : ""}`).join(" · ")}.` : "")
+    + (Array.isArray(f.last) && f.last.length ? " Dời gần đây: " + f.last.map(x => `${esc(String(x.n))} → ${nm} ${(+x.to || 0) + 1}`).join(", ") + "." : "")
+    + (+f.deny ? " Máy bị chặn: giả lập không cho đổi luồng — 6 giờ sau máy chủ tự thử lại." : "");
+  return `<div class="nr" title="${esc(tip)}"><span>⚖️ Cân CPU</span><em>${parts.join(" · ")}</em></div>`;
+}
 function cpuTip(m) {
   return "CPU đang dùng thật" + (+m.cpu_threads > 0 ? ` — cộng đủ mọi CPU của máy (${+m.cpu_sockets > 0 ? m.cpu_sockets + " CPU · " : ""}${m.cpu_threads} luồng${+m.cpu_cores > 0 ? " · " + m.cpu_cores + " nhân thật" : ""}${m.cpu_name ? " · " + m.cpu_name : ""})` : "");
 }
@@ -10860,6 +10882,7 @@ function renderNodes() {
       <div class="nc cpu">
         ${nRow("CPU thật" + cpuHw(m), (m.cpu_pct ?? "?") + "%", m.cpu_pct, 0, cpuTip(m))}
         ${cpuEach(m)}
+        ${cpuFair(m)}
         ${m.cpu_over ? nRow(`TB 5 phút · ngừng nhận ≥ ${cpuStop}%`, (m.cpu_avg5 ?? "?") + "%", m.cpu_avg5, cpuStop, `CPU thật trung bình 5 phút — ngừng nhận máy mới khi ≥ ${cpuStop}%`) : ""}
         ${capC ? nRow("Đã bán cho khách · đạt trần là ngừng", `${+n.alloc_cpu}/${Math.round(capC)} nhân`, +n.alloc_cpu / capC * 100, 100, capTipC(m, capC), 90)
         : nRow(m.cpu_over ? `Đã cấp · dùng chung ×${m.cpu_over}` : "Đã cấp cho khách", m.cpu_over ? `${+n.alloc_cpu}/${Math.round(+n.cpu_total * m.cpu_over)} nhân ảo` : `${+n.alloc_cpu}/${+n.cpu_total} luồng`, +n.alloc_cpu / (+n.cpu_total * (m.cpu_over || 1)) * 100, m.cpu_over ? 100 : lim, "CPU đã cấp cho máy khách")}
@@ -10900,7 +10923,7 @@ function renderNodes() {
   const m0 = revMon(0);
   $("cpa-nodesum").textContent = `${NODES.length} server · cấp RAM ${ar}/${Math.round(tr)}GB · CPU ${ac}/${tc} luồng · ${ph} máy khách` + (SL.rest.length ? ` · ${SL.rest.length} máy chủ mới đang cài` : "")
     + (m0 ? ` · 💰 ${revLabel(m0)}: ${vnd(revAmt(m0, null))}` + (revCash(m0, null) != null ? ` · 💵 đã thu: ${vnd(revCash(m0, null))}` : "") : NREV_OFF ? " · 💰 doanh thu: chạy SQL v54 để bật" : "");
-  nodeBulkBar();
+  nodeBulkBar(); cfBtn();
 }
 /* thanh trên đầu danh sách: chọn tất cả + ô "⚙ Cài đặt cho N máy đã chọn" */
 function nodeBulkBar() {
@@ -11104,6 +11127,12 @@ async function nodePurgeIdle() {
 }
 async function refreshNodes() { await loadNodes(); renderNodes(); renderAlerts(); }
 $("cpa-nodes-reload") && ($("cpa-nodes-reload").onclick = () => busy($("cpa-nodes-reload"), refreshNodes));
+$("cpa-cpufair") && ($("cpa-cpufair").onclick = () => {          // web-3.33 · 06/12d: bật / tắt cân CPU cho MỌI máy chủ
+  const on = cfOn();
+  if (on && !confirm("Tắt tự cân CPU cho MỌI máy chủ?\nMáy ảo đã dời sẽ được trả về CPU cũ trong khoảng 1–5 phút.")) return;
+  saveSettings({ cpu_fair: !on }, $("cpa-cpufair"), on ? "Đã tắt cân CPU — máy chủ trả máy đã dời về CPU cũ trong khoảng 1–5 phút." : "Đã bật cân CPU — máy chủ tự dời máy ảo từ CPU nóng sang CPU nguội (~1 phút / lần).").then(cfBtn);
+});
+cfBtn();
 $("cpa-nodes") && $("cpa-nodes").addEventListener("click", e => {          // ⚙ Cài đặt của 1 máy chủ: sổ ra / thu lại
   const b = e.target.closest("[data-nset]"); if (!b) return;
   const id = b.dataset.nset, open = !NOPEN.has(id);
