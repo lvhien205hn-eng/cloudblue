@@ -856,7 +856,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.35";                // 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
+const VER = "web-3.36";                // 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -3598,6 +3598,9 @@ $("px-in").addEventListener("keydown", e => { if (e.key === "Enter") { e.prevent
 
 /* ---------- thông số (bấm 📊 trong menu) ---------- */
 const DRN = { lag: "app chậm", q: "nghẽn", wk: "chờ khoá", full: "hàng đầy", cut: "thiếu lát" };     // web-2.4: máy chủ bỏ khung vì đâu (Thông số)
+/* web-3.36: dòng kỹ thuật (đường · máy chủ gửi · bộ nén · vẽ · trung chuyển · UDP · lỗi) CHỈ cho admin. Admin = máy chủ gửi trường "ctl" trong số liệu
+   (bluestream 28/11a: chỉ phiên đã qua is_admin() — có mã 2 bước — mới được gửi thông số kỹ thuật). Khách: 2 dòng đầu. */
+function statsAdm() { const ss = P.sst; return !!(ss && ss.ctl != null); }
 function tick() {
   const now = performance.now(), dt = (now - (P.f0t || now)) / 1000;
   if (dt >= 0.9) { P.fps = Math.round((P.frames - P.f0) / dt); P.kbps = Math.round((P.bytes - P.b0) * 8 / 1000 / dt); P.f0 = P.frames; P.b0 = P.bytes; P.f0t = now; }
@@ -3605,7 +3608,9 @@ function tick() {
   if ($("stats").hidden) return;
   const s = P.srv || {};
   const ss = P.sst;
-  $("stats").textContent = `${P.vw}×${P.vh} · ${P.fps} khung/s\n${P.kbps} kbps · trễ mạng ${RT.on && RT.rtt != null ? RT.rtt + " ms (UDP)" : P.rtt == null ? "?" : P.rtt + " ms"}\nđường: ${RT.on ? "UDP thẳng" + (RT.pair ? " " + RT.pair : "") + " · điều khiển " + (P.path || "?") : (P.path || "?")}${P.pathWhy ? " (" + P.pathWhy + ")" : ""}${s.enc ? " · nén: " + s.enc : ""}${s.q ? " · " + s.q : ""}` +
+  const top2 = `${P.vw}×${P.vh} · ${P.fps} khung/s\n${P.kbps} kbps · trễ mạng ${RT.on && RT.rtt != null ? RT.rtt + " ms (UDP)" : P.rtt == null ? "?" : P.rtt + " ms"}`;
+  if (!statsAdm()) { $("stats").textContent = top2; return; }      // web-3.36: khách chỉ 2 dòng đầu
+  $("stats").textContent = top2 + `\nđường: ${RT.on ? "UDP thẳng" + (RT.pair ? " " + RT.pair : "") + " · điều khiển " + (P.path || "?") : (P.path || "?")}${P.pathWhy ? " (" + P.pathWhy + ")" : ""}${s.enc ? " · nén: " + s.enc : ""}${s.q ? " · " + s.q : ""}` +
     (ss ? `\nmáy chủ gửi ${ss.fps} khung/s · ${ss.kbps} kbps · bỏ ${ss.drop || 0}` + (ss.weak ? ` · mạng yếu → đang phát ${ss.tgt} kbps` : "") : "") +
     (ss && ss.efps != null ? `\nbộ nén Android ra ${ss.efps} khung/s · bật lại ×${ss.rs || 0}` + (ss.rk ? ` (chờ khoá ×${ss.rk})` : "") +
       (ss.dr ? "; bỏ vì: " + Object.entries(ss.dr).map(([k, v]) => (DRN[k] || k) + " " + v).join(", ") : "") : "") +
