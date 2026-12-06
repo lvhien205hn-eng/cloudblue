@@ -212,6 +212,9 @@ final class RtcLink implements StreamClient.RtcBridge {
                 org.webrtc.NativeLibraryLoader ld = RtcLib.loader();        // 06/12f: bộ UDP đã tải (files/webrtc) — null = nạp từ APK như cũ
                 if (ld != null) ib.setNativeLibraryLoader(ld);
                 PeerConnectionFactory.initialize(ib.createInitializationOptions());
+                if ((app.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                    try { org.webrtc.Logging.enableLogToDebugOutput(org.webrtc.Logging.Severity.LS_INFO); } catch (Throwable ignored) { }   // 06/12g: chỉ bản thử (debuggable) — nhật ký gốc WebRTC ra logcat
+                }
                 egl = EglBase.create();
                 // Chỉ nhận hình (không nén, không thu âm) — tắt VolumeLogger cho gọn
                 adm = JavaAudioDeviceModule.builder(app)
@@ -284,7 +287,7 @@ final class RtcLink implements StreamClient.RtcBridge {
     private boolean statsBusy = false;
     private boolean havePrevStats = false;
     private long prevBytes = 0L, prevFrz = 0L, prevLost = 0L, prevJbn = 0L;
-    private long prevFr = 0L, prevFd = 0L, prevFdr = 0L, prevNack = 0L, prevPli = 0L;   // 06/12g: khung nhận / giải mã / bỏ · NACK / PLI
+    private long prevFr = 0L, prevFd = 0L, prevFdr = 0L, prevNack = 0L, prevPli = 0L, prevPk = 0L, prevPdis = 0L;   // 06/12g: khung nhận / giải mã / bỏ · NACK / PLI
     private double prevJbd = 0.0;
     private boolean tickRunning = false;
     private final Runnable tickTask = this::tick;
@@ -937,11 +940,13 @@ final class RtcLink implements StreamClient.RtcBridge {
         long fdr = numLong(im.get("framesDropped"));
         long nack = numLong(im.get("nackCount"));
         long pli = numLong(im.get("pliCount"));
+        long pk = numLong(im.get("packetsReceived"));
+        long pdis = numLong(im.get("packetsDiscarded"));
         double fps = numDouble(im.get("framesPerSecond"));
 
         boolean had = havePrevStats;
         long oBytes = prevBytes, oFrz = prevFrz, oLost = prevLost, oJbn = prevJbn;
-        long oFr = prevFr, oFd = prevFd, oFdr = prevFdr, oNack = prevNack, oPli = prevPli;
+        long oFr = prevFr, oFd = prevFd, oFdr = prevFdr, oNack = prevNack, oPli = prevPli, oPk = prevPk, oPdis = prevPdis;
         double oJbd = prevJbd;
         havePrevStats = true;
         prevBytes = bytes;
@@ -949,7 +954,7 @@ final class RtcLink implements StreamClient.RtcBridge {
         prevLost = lost;
         prevJbn = jbn;
         prevJbd = jbd;
-        prevFr = fr; prevFd = fd; prevFdr = fdr; prevNack = nack; prevPli = pli;
+        prevFr = fr; prevFd = fd; prevFdr = fdr; prevNack = nack; prevPli = pli; prevPk = pk; prevPdis = pdis;
 
         if (!had || !on) return;
 
@@ -976,7 +981,9 @@ final class RtcLink implements StreamClient.RtcBridge {
                     .put("fd", Math.max(0L, fd - oFd))                // … bộ giải mã đã xuất (fr > fd lâu = bộ giải mã giữ khung)
                     .put("fdr", Math.max(0L, fdr - oFdr))
                     .put("nk", Math.max(0L, nack - oNack))
-                    .put("pli", Math.max(0L, pli - oPli));
+                    .put("pli", Math.max(0L, pli - oPli))
+                    .put("pk", Math.max(0L, pk - oPk))                // 06/12g: gói RTP nhận trong nhịp (pk > 0 mà fr = 0 = có gói, không ghép được khung)
+                    .put("pdis", Math.max(0L, pdis - oPdis));
             c.sendRtc(j);
         } catch (Throwable ignored) { }
     }
