@@ -391,7 +391,7 @@ for f, nm in (("cloudphoned.py", "cloudphoned"), ("windows/phonectl.py", "phonec
        and r"C:\CloudBluePC\os\cacert.pem" in src and '"pip._vendor.certifi"' in src)
 BSS = open(os.path.join(ROOT, "windows", "bluestream.py"), encoding="utf-8").read()
 ck("sua-tat-ca 28/11f: dấu đủ 5 file + dòng khởi động bluestream 28/11f có trong bluestream.py",
-   sua.VER == "05/12d" and sua.MARK_RUN["bluestream"] in BSS and 'BS_SUB = "05/12d"' in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
+   sua.VER == "06/12a" and sua.MARK_RUN["bluestream"] in BSS and 'BS_SUB = "06/12a"' in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
 
 # ============================================================== 6. Tối ưu Windows
 print("6. panel / cpapi / ISO máy chủ · Tối ưu Windows không lỗi khi không có Defender")

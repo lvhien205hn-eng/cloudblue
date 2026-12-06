@@ -213,3 +213,52 @@ same framing as section 2, then sends `P_HELLO 0x02` `{"pc", "token", …}`. The
 and sends `P_INFO 0x03` `{sid, w, h, …}` → the relay sends WELCOME. `R_STOP 0x92` = no viewer left (capture stops),
 `R_SLOW 0x93` = the viewer is behind (lower the bitrate). Relays report live PCs with `pc_relay_seen` every 40 s;
 a PC not reported for 100 s counts as offline. Disable the relay on a server: `PC_RELAY=0` in `cloudphone.conf`.
+
+## 7. UDP video path (WebRTC) — 06/12a (bluestream `BS_SUB 06/12a` + `cbrtc.exe`)
+
+Why: over TCP (direct TLS or WebSocket through Cloudflare) one lost packet stalls the whole stream until it is resent
+(head-of-line blocking), and web clients detour through Cloudflare. GenPlay (real phones, WebRTC) feels "like a real phone"
+on 4G because video goes RTP/UDP peer-to-peer: a lost packet is re-requested alone (NACK), the GCC bandwidth estimator lowers
+the rate *before* queues build up, and the receiver plays out with zero jitter buffer.
+
+Server side: `windows/cbrtc/` (Go + pion, built to `windows/cbrtc.exe`, md5 pinned in bluestream `RTC_FILE`; bluestream
+downloads it from GitHub like `cbvideo.jar`). One UDP port for all viewers (`STREAM_RTC_PORT`, default = `STREAM_PORT`;
+UPnP opens it as UDP; Windows firewall rule by program). bluestream keeps the encoder untouched and forwards every
+H.264 access unit to cbrtc; cbrtc packetizes RTP (H.264, packetization-mode 1, NACK, PLI/FIR, TWCC + GCC).
+Kill switch: `STREAM_RTC=0` in `cloudphone.conf`.
+
+### 7a. Handshake (over the existing authenticated link — no extra auth)
+
+| Step | Who | Message |
+|---|---|---|
+| 1 | client | `C_HELLO` adds `"rtc": 1` (not for previews / grid tiles / PC machines) |
+| 2 | server | `S_WELCOME` contains `"rtc": 1` when cbrtc is running |
+| 3 | client | creates a PeerConnection: STUN `stun:stun.l.google.com:19302` + `stun:stun.cloudflare.com:3478`, one **recvonly video** transceiver (H.264 packetization-mode=1 first), one DataChannel **`"in"`** (ordered, reliable); waits for ICE gathering complete (≤ 1.2 s, no trickle); sends `C_RTC 0x1E` JSON `{"t":"offer","sdp":"…"}` |
+| 4 | server | `S_RTC 0x8B` JSON `{"t":"answer","sdp":"…"}` or `{"t":"err","why":"…"}` |
+| 5 | client | after **3 decoded RTC frames**: `C_RTC {"t":"on","ms":<ms since offer>}` → from now on the server **stops sending `S_VIDEO`** on TCP (audio, clipboard, stats, pong stay on TCP) and ignores `C_ACK` |
+| 6 | client | every 1 s while on: `C_RTC {"t":"st","fps":…,"frz":<freezes since last>,"lost":<packets lost since last>,"jb":<jitter-buffer ms>,"rtt":<ms>,"pair":"srflx→host"}` |
+
+`C_RTC` / `S_RTC` payloads are UTF-8 JSON in the normal frame of each transport (`[u32 len][u8 type][payload]` direct,
+`[u8 type][payload]` WebSocket).
+
+### 7b. Input over the DataChannel
+
+While on, input messages **0x10 TOUCH, 0x11 KEY, 0x12 TEXT, 0x13 SCROLL, 0x14 CMD, 0x18 CLIP** are sent on DataChannel `"in"`
+as binary `[u8 type][payload]` — exactly the WebSocket framing, same payloads as §3. Anything else (PING, QUALITY, KEYFRAME,
+ACK, BYE, AUDIO_CTL, MACRO…) and any message > 60000 bytes stays on TCP. The server only accepts the six types above on `"in"`.
+
+### 7c. Falling back to TCP (must never leave the user without video)
+
+- Client, before on: TCP video keeps arriving (> 2 s after the offer) but no 3 RTC frames within 6 s → `{"t":"off","why":"…"}`.
+- Client, while on: no RTC frame for 2.5 s while the server still reports sending (`S_STATS.fps ≥ 3`, stats < 4.5 s old) or the
+  PeerConnection is `disconnected` / `failed` (ignore the first 3 s after the app/tab comes back to foreground) → `{"t":"off"}`.
+- Server: `{"t":"down","why":"…"}` (cbrtc died, peer failed) — client just closes its PeerConnection.
+- After any fallback: close the PeerConnection, set "need keyframe", send `C_KEYFRAME`, decode TCP video again (server waits for
+  the next keyframe before sending). Retry the UDP path after 15 s, then 60 s, then every 5 min (reset after 60 s healthy).
+- Reconnect / leave the phone / park the connection → close the PeerConnection (send `off` first if the link stays open).
+
+### 7d. Rate control while on (server)
+
+Auto quality may go up to `STREAM_RTC_AUTO_KBPS` (6000). Lowered when loss ≥ 8 % or the client reports freezes or GCC estimate
+< 0.6 × current, 3 reports in a row; raised only when loss < 2 % and the estimate ≥ 1.25 × the new rate; one quick boost 5 s
+after switching (start rate on the Cloudflare path is low). Admin `S_STATS` adds `u` (on UDP), `urtt`, `ubwe`, `uloss`, `uin`.

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120509 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120601 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -25,7 +25,7 @@
 #  cloudphone.conf:  STREAM_PORT=8189 · STREAM_WS_PORT=8020 · STREAM_WS=wss://stream.blueroblox.shop/v2/stream
 #                    STREAM_PUBLIC_IP= (trống = tự dò) · STREAM_CPU=1 (luôn nén CPU) · NVENC_MAX=5 · UPNP=0 (không tự mở cổng)
 # =====================================================================================================
-import asyncio, base64, collections, ctypes, datetime, hashlib, json, logging, os, queue, random, re, select, socket, ssl, struct, subprocess, sys, threading, time
+import asyncio, base64, collections, ctypes, datetime, hashlib, json, logging, os, queue, random, re, secrets, select, socket, ssl, struct, subprocess, sys, threading, time
 import urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 
@@ -178,7 +178,7 @@ RATE_HOLD_MIN, RATE_HOLD_MAX, RATE_MEM_S = 40.0, 600.0, 900.0
 LAG_DROP_MS = {"direct": max(150, _int_conf("STREAM_LAG_MS", 350)), "ws": max(150, _int_conf("STREAM_WS_LAG_MS", 700))}
 RATE_DOWN_GAP, RATE_UP_GAP, CONG_REPEAT, CONG_WIN = 8.0, 45.0, 3, 20.0
 BS_VER = "11/12b"
-BS_SUB = "05/12d"                         # 05/12d: im loa máy chính tuyệt đối (đọc dumpsys audio từng thiết bị ra, giữ loa ở Min, không đụng remote_submix, vòng nền 120s, im trước khi bật tiếng, chặn phím âm lượng) · 05/12c · H: truyền âm thanh Opus về máy khách (0x1D / 0x89 / 0x8A, Android ≥ 11) · 05/12b: MuMu hết "vỡ hình" khi chơi game — khai đúng số khung/giây thật cho bộ nén trong máy (trước: scrcpy khai 60 → bộ nén phần mềm chỉ dùng 1/4–1/2 bitrate) · 04/12b: app chặn chụp màn hết đen cả Android 15 (MuMu 15 không debuggable → daemon cpsu + DisplayControl) · 04/12a: app chặn chụp màn (ngân hàng / ví / game…) không còn ĐEN khi lấy hình thẳng từ Android · 03/12m: sổ đường nối (khách / máy PC cho thuê vào trạm bằng đường nào → thẻ máy chủ trên web admin) · 28/11f: tải tệp từ GitHub thêm chứng chỉ gốc Mozilla (Windows 10 1511 Lite thiếu chứng chỉ) · bản phụ (giữ BS_VER cho capnhat-ngu.ps1 / kiemlag.py): 17/11e dán vào Termux + hết kẹt hình vỡ sau mạng yếu
+BS_SUB = "06/12a"                         # 06/12a: đường UDP (WebRTC) cho web — cbrtc.exe (pion) đẩy hình RTP/UDP, chạm qua DataChannel, tự về TCP khi UDP không thông · 05/12d: im loa máy chính tuyệt đối (đọc dumpsys audio từng thiết bị ra, giữ loa ở Min, không đụng remote_submix, vòng nền 120s, im trước khi bật tiếng, chặn phím âm lượng) · 05/12c · H: truyền âm thanh Opus về máy khách (0x1D / 0x89 / 0x8A, Android ≥ 11) · 05/12b: MuMu hết "vỡ hình" khi chơi game — khai đúng số khung/giây thật cho bộ nén trong máy (trước: scrcpy khai 60 → bộ nén phần mềm chỉ dùng 1/4–1/2 bitrate) · 04/12b: app chặn chụp màn hết đen cả Android 15 (MuMu 15 không debuggable → daemon cpsu + DisplayControl) · 04/12a: app chặn chụp màn (ngân hàng / ví / game…) không còn ĐEN khi lấy hình thẳng từ Android · 03/12m: sổ đường nối (khách / máy PC cho thuê vào trạm bằng đường nào → thẻ máy chủ trên web admin) · 28/11f: tải tệp từ GitHub thêm chứng chỉ gốc Mozilla (Windows 10 1511 Lite thiếu chứng chỉ) · bản phụ (giữ BS_VER cho capnhat-ngu.ps1 / kiemlag.py): 17/11e dán vào Termux + hết kẹt hình vỡ sau mạng yếu
                                           # · 27/11e ANDROID 9 MƯỢT: hình ≤ 960, khung I thưa, bỏ khung → bật lại bộ nén ngay, khó bỏ khung oan,
                                           #   không dumpsys sau mỗi cú bấm; Thông số có "bộ nén Android ra … khung/s" + bỏ khung vì đâu (máy MuMu không đổi)
                                           # · 21/11a TRẠM TRUNG CHUYỂN máy PC cho thuê (pcrelay.py) — phần máy điện thoại KHÔNG đổi
@@ -436,6 +436,8 @@ KEYCODE = {"back": 4, "home": 3, "recents": 187, "power": 26, "volup": 24, "vold
 # loại tin nhắn (docs/STREAM-PROTOCOL.md)
 C_HELLO, C_TOUCH, C_KEY, C_TEXT, C_SCROLL, C_CMD, C_PING, C_QUALITY, C_KEYFRAME, C_CLIP, C_BYE, C_ACK, C_AUDIO_CTL = 0x01, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1D
 S_WELCOME, S_VIDEO, S_SIZE, S_CLIP, S_PONG, S_ERROR, S_STATS, S_AUDIO_INFO, S_AUDIO = 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x89, 0x8A
+C_RTC, S_RTC = 0x1E, 0x8B                  # 06/12a: báo hiệu đường UDP (WebRTC) — JSON {"t": offer/on/off/st …} · {"t": answer/err/down}
+RTC_INPUT = (C_TOUCH, C_KEY, C_TEXT, C_SCROLL, C_CMD, C_CLIP)     # thao tác được phép đi kênh dữ liệu "in" (UDP)
 
 
 # ================================================================ Supabase (khoá service — chỉ nằm trên máy chủ)
@@ -3426,6 +3428,236 @@ class WSLink(Link):
         await Link.close(self)
 
 
+# ================================================================ 06/12a: ĐƯỜNG UDP (WebRTC) cho web — cbrtc.exe (Go · pion) chạy kèm
+# GenPlay (máy thật, WebRTC) mượt trên 4G vì hình đi RTP/UDP: mất gói chỉ xin lại đúng gói đó (NACK), không đứng cả dòng như TCP; ước lượng
+# băng thông GCC theo độ trễ từng gói → tự hạ TRƯỚC khi nghẽn. Ở đây bluestream giữ nguyên bộ nén (scrcpy / cbvideo / ffmpeg), chỉ đưa nguyên
+# khung H.264 sang cbrtc (nội bộ 127.0.0.1) → cbrtc đóng gói RTP gửi UDP thẳng cho trình duyệt (P2P, không qua Cloudflare). Báo hiệu
+# (offer / answer) đi trên đường nối đã xác thực (C_RTC / S_RTC) → chỉ khách đang xem máy mới mở được. Chạm / phím đi DataChannel "in".
+# Web không thấy hình UDP (mạng chặn UDP…) → tự về TCP như cũ. Tắt: STREAM_RTC=0 trong cloudphone.conf.
+# Cổng UDP: STREAM_RTC_PORT (mặc định = STREAM_PORT; TCP và UDP cùng số không đụng nhau) — UPnP tự mở thêm cổng UDP này trên modem.
+RTC_EXE = os.path.join(B, "cbrtc.exe")
+RTC_FILE = ("cbrtc.exe", "3145bbef9fb09793a92fdd931f51281a")          # md5 ghim (nguồn windows/cbrtc/, Go + pion) — file lạ / sai bản không bao giờ chạy
+RTC_ON = WIN and str(C.get("STREAM_RTC", "1")).strip().lower() not in ("0", "off", "false", "no")
+RTC_UDP_PORT = _int_conf("STREAM_RTC_PORT", PORT)
+RTC_AUTO_KBPS = max(1500, _int_conf("STREAM_RTC_AUTO_KBPS", 6000))     # trần của Tự động khi hình đi UDP (TCP: theo mức, Cân bằng 3000)
+RTC_START_KBPS = max(800, _int_conf("STREAM_RTC_START_KBPS", 3000))   # vừa lên UDP mà đang ở mức khởi đầu thấp → tăng 1 lần tới mức này
+RTC_LOSS_BAD = 0.08                                                     # mất ≥ 8% gói (sau NACK) 3 giây liền → hạ bitrate
+RTC_BUF_MAX = 8 << 20                                                   # cbrtc đọc không kịp (máy chủ quá tải) → bỏ khung thay vì dồn bộ nhớ
+
+
+_RTCF = {"ok": None, "t": 0.0, "lock": threading.Lock()}
+
+
+def ensure_cbrtc():
+    """cbrtc.exe đúng md5 ghim ở RTC_FILE (thiếu / sai bản → tải từ GitHub như cbvideo.jar). True = chạy được. Tải hỏng → 10 phút sau thử lại."""
+    fn, want = RTC_FILE
+    with _RTCF["lock"]:
+        if _md5_file(RTC_EXE) == want: _RTCF["ok"] = True; return True
+        if _RTCF["ok"] is False and time.time() - _RTCF["t"] < 600: return False
+        _RTCF["t"] = time.time()
+        for url, hdr in ((CBV_API + fn, {"Accept": "application/vnd.github.raw", "User-Agent": "BlueRoblox"}),
+                         (CBV_RAW + fn + f"?t={int(time.time())}", {"User-Agent": "BlueRoblox", "Cache-Control": "no-cache"})):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=120) as r: d = r.read()
+                if hashlib.md5(d).hexdigest() != want: continue
+                with open(RTC_EXE + ".tmp", "wb") as f: f.write(d)
+                for _ in range(20):                       # cbrtc cũ còn chạy (vừa bật lại bluestream) → chờ nó thoát
+                    try: os.replace(RTC_EXE + ".tmp", RTC_EXE); break
+                    except PermissionError: time.sleep(1)
+                else:
+                    raise OSError("cbrtc.exe cũ đang chạy, chưa thay được")
+                _RTCF["ok"] = True
+                log(f"đường UDP: đã tải {fn} ({len(d)} byte, md5 {want[:8]}…)")
+                return True
+            except Exception as e:
+                why = repr(e)[:120]
+        _RTCF["ok"] = False
+        log(f"đường UDP: chưa tải được {fn} đúng bản (md5 {want[:8]}…) → web dùng TCP như cũ, 10 phút sau thử lại")
+        return False
+
+
+def _rtc_free_port():
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind(("127.0.0.1", 0)); return s.getsockname()[1]
+    finally:
+        s.close()
+
+
+class RtcHub:
+    """Giữ 1 tiến trình cbrtc.exe + 1 đường nội bộ [u32 dài=5+dữ liệu][u8 loại][u32 sid][dữ liệu]. ready = đang nối.
+       Mỗi phiên web mở UDP có 1 sid riêng; cbrtc chết → mọi phiên về TCP, bật lại cbrtc sau 5 giây (lỗi lặp lại thì chờ lâu dần, ≤ 10 phút)."""
+    T_AUTH, T_OFFER, T_AU, T_CLOSE = 0x00, 0x01, 0x02, 0x03
+    R_HELLO, R_ANSWER, R_STATE, R_PLI, R_STATS, R_IN = 0x80, 0x81, 0x82, 0x83, 0x84, 0x85
+
+    def __init__(self):
+        self.ready = False; self.w = None; self.proc = None; self.ver = ""; self.pub = ""
+        self.sess = {}; self.pend = {}; self.nsid = 0; self.drop = 0; self.opened = 0; self.why = "chưa bật"
+
+    def _send(self, t, sid, *parts):
+        w = self.w
+        if w is None or w.is_closing(): return False
+        n = sum(len(x) for x in parts)
+        w.write(struct.pack(">IBI", 5 + n, t, sid))
+        for x in parts: w.write(x)
+        return True
+
+    async def offer(self, s, sdp, kbps):
+        """→ {"sid", "sdp"} hoặc {"err"}. Đợi cbrtc trả lời ≤ 8 giây."""
+        if not self.ready: return {"err": "đường UDP chưa sẵn sàng (" + self.why + ")"}
+        self.nsid = self.nsid % 0x7FFFFFF0 + 1; sid = self.nsid
+        fut = asyncio.get_running_loop().create_future()
+        self.pend[sid] = fut; self.sess[sid] = s
+        self._send(self.T_OFFER, sid, json.dumps({"sdp": sdp, "kbps": int(kbps or 0)}).encode())
+        try:
+            j = await asyncio.wait_for(fut, 8)
+        except asyncio.TimeoutError:
+            j = {"err": "cbrtc không trả lời"}
+        finally:
+            self.pend.pop(sid, None)
+        if isinstance(j, dict) and j.get("sdp"):
+            self.opened += 1
+            return {"sid": sid, "sdp": str(j["sdp"])}
+        self.close(sid)
+        return {"err": str((j or {}).get("err") or "?")[:200]}
+
+    def au(self, sid, key, pts, data):
+        """1 khung H.264 (Annex-B, có SPS/PPS ở khung khoá) → cbrtc. Không chờ; hàng đợi nội bộ đầy thì bỏ khung (cbrtc tự xin khung khoá)."""
+        w = self.w
+        if w is None or sid not in self.sess: return
+        try:
+            if w.transport.get_write_buffer_size() > RTC_BUF_MAX: self.drop += 1; return
+        except Exception: pass
+        self._send(self.T_AU, sid, struct.pack(">BQ", 1 if key else 0, int(pts) & 0xFFFFFFFFFFFFFFFF), data)
+
+    def close(self, sid):
+        if self.sess.pop(sid, None) is not None: self._send(self.T_CLOSE, sid)
+        f = self.pend.pop(sid, None)
+        if f is not None and not f.done(): f.set_result({"err": "đã đóng"})
+
+    async def _reader(self, r):
+        while True:
+            n, t, sid = struct.unpack(">IBI", await r.readexactly(9))
+            if n < 5 or n > (16 << 20): raise ValueError(f"khung nội bộ sai ({n})")
+            body = await r.readexactly(n - 5) if n > 5 else b""
+            if t == self.R_HELLO:
+                self.ver = str(json.loads(body or b"{}").get("ver") or "?"); continue
+            if t == self.R_ANSWER:
+                f = self.pend.get(sid)
+                if f is not None and not f.done(): f.set_result(json.loads(body or b"{}"))
+                continue
+            s = self.sess.get(sid)
+            if s is None: continue
+            try:
+                if t == self.R_STATE: s._rtc_state(str(json.loads(body or b"{}").get("s") or ""))
+                elif t == self.R_PLI: s._rtc_pli()
+                elif t == self.R_STATS: s._rtc_stats(json.loads(body or b"{}"))
+                elif t == self.R_IN: s._rtc_input(body)
+            except Exception as e:
+                log(f"đường UDP: lỗi xử lý tin {t:#x} của {getattr(s, 'name', '?')}: {e!r}")
+
+    def _kill(self):
+        p, self.proc = self.proc, None
+        if p is not None and p.poll() is None:
+            try: p.kill(); p.wait(3)
+            except Exception: pass
+
+    def _drop_all(self, why):
+        self.ready = False
+        w, self.w = self.w, None
+        if w is not None:
+            try: w.close()
+            except Exception: pass
+        for f in list(self.pend.values()):
+            if not f.done(): f.set_result({"err": why})
+        self.pend.clear()
+        for sid, s in list(self.sess.items()):
+            try:
+                if getattr(s, "rtc_sid", 0) == sid: s._rtc_stop(why)
+            except Exception: pass
+        self.sess.clear()
+
+    async def _once(self):
+        if not self.pub:
+            try: self.pub = await asyncio.wait_for(asyncio.to_thread(public_ip), 20) or ""
+            except Exception: self.pub = ""
+        port, key = _rtc_free_port(), secrets.token_hex(16)
+        args = [RTC_EXE, "-ctl", f"127.0.0.1:{port}", "-udp", str(RTC_UDP_PORT)]
+        if self.pub: args += ["-pub", self.pub]
+        lf = os.path.join(B, "logs", "cbrtc.log")
+        try:
+            os.makedirs(os.path.dirname(lf), exist_ok=True)
+            if os.path.getsize(lf) > (2 << 20): os.replace(lf, lf + ".1")
+        except OSError: pass
+        out = open(lf, "ab")
+        try:
+            self.proc = subprocess.Popen(args, env={**os.environ, "CBRTC_KEY": key}, stdin=subprocess.DEVNULL, stdout=out,
+                                         stderr=subprocess.STDOUT, creationflags=NOWIN, cwd=B)
+        finally:
+            out.close()
+        r = w = None
+        for _ in range(60):
+            if self.proc.poll() is not None: raise RuntimeError(f"cbrtc thoát ngay (mã {self.proc.returncode}) — xem logs\\cbrtc.log")
+            try:
+                r, w = await asyncio.open_connection("127.0.0.1", port, limit=1 << 20); break
+            except OSError:
+                await asyncio.sleep(0.1)
+        if w is None: raise RuntimeError("không nối được cbrtc")
+        try: w.get_extra_info("socket").setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except Exception: pass
+        self.w = w
+        self._send(self.T_AUTH, 0, key.encode())
+        rd = asyncio.ensure_future(self._reader(r))
+        for _ in range(50):                               # đợi lời chào (cbrtc đã nhận khoá)
+            if self.ver or rd.done(): break
+            await asyncio.sleep(0.1)
+        if not self.ver:
+            rd.cancel(); raise RuntimeError("cbrtc không chào")
+        self.ready = True; self.why = ""
+        log(f"đường UDP (WebRTC): BẬT · cbrtc {self.ver} · UDP {RTC_UDP_PORT}" + (f" · IP công cộng {self.pub}" if self.pub else " · chưa biết IP công cộng (chỉ STUN)"))
+        try:
+            await rd
+        except (asyncio.IncompleteReadError, ConnectionError, OSError):
+            pass
+        finally:
+            self.ver = ""
+
+    async def run(self):
+        """Task nền của main(): bật cbrtc, giữ nó sống. Không bao giờ ném lỗi ra ngoài."""
+        delay, fw = 5, False
+        while True:
+            t0 = time.time(); why = "cbrtc dừng"
+            if not await asyncio.to_thread(ensure_cbrtc):
+                self.why = "chưa có cbrtc.exe"; await asyncio.sleep(600); continue
+            if not fw: fw = True; await asyncio.to_thread(firewall_rtc)
+            try:
+                await self._once()
+            except asyncio.CancelledError:
+                self._drop_all("máy chủ dừng"); self._kill(); raise
+            except Exception as e:
+                why = f"cbrtc lỗi: {e}"
+            self.why = why[:120]
+            was = self.ready
+            self._drop_all(why); self._kill()
+            delay = 5 if time.time() - t0 > 300 else min(600, delay * 2 if not was else 5)
+            log(f"đường UDP (WebRTC): TẮT ({why[:160]}) — thử bật lại sau {delay} giây")
+            await asyncio.sleep(delay)
+
+
+RTC_HUB = RtcHub()
+
+
+def firewall_rtc():
+    """Cho cbrtc.exe nhận UDP (theo chương trình: ứng viên STUN dùng cổng tạm). Có luật sẵn thì Windows không hỏi 'Cho phép truy cập?'."""
+    if not WIN or not os.path.isfile(RTC_EXE): return
+    nm = "CloudBlue cbrtc UDP"
+    try:
+        subprocess.run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={nm}"], capture_output=True, creationflags=NOWIN, timeout=20)
+        subprocess.run(["netsh", "advfirewall", "firewall", "add", "rule", f"name={nm}", "dir=in", "action=allow", "protocol=UDP",
+                        f"program={RTC_EXE}", "enable=yes"], capture_output=True, creationflags=NOWIN, timeout=20)
+    except Exception: pass
+
+
 # ================================================================ Phiên xem 1 máy
 SESSIONS = {}
 
@@ -3443,6 +3675,8 @@ class Session:
     n_in = 0; n_restart = 0; dr = None             # 27/11e: số khung bộ nén ra · số lần bật lại bộ nén · bỏ khung vì đâu (thông số cho app / web)
     n_kreq = 0; _kq_t = 0.0                        # 27/11f: số lần xin khung khoá cbvideo · lúc xin gần nhất
     cbv_req = ""                                   # 27/11f: "1" / "0" = phiên ép cbvideo / scrcpy (web ?cbv=)
+    want_rtc = False; rtc_sid = 0; rtc_on = False; rtc_on_t = 0.0; rtc_bad = 0; rtc_boost = False; rtc_n = 0; rtc_in_n = 0   # 06/12a (mặc định)
+    rtc_st = None; rtc_cst = None
 
     def _want_cbv(self):
         """Phiên này có lấy hình bằng cbvideo không: máy Android 9 + chế độ (on: mọi phiên trừ ?cbv=0 · test: chỉ phiên ?cbv=1)."""
@@ -3514,6 +3748,10 @@ class Session:
         # 05/12d: im loa máy chính trước khi bật tiếng (cả phiên không xin tiếng) + chặn phím âm lượng
         self._sil_ev = threading.Event(); self._sil_started = False; self._sil_info = None
         self._vol_blk_logged = False
+        # 06/12a: đường UDP (WebRTC qua cbrtc) — web gửi HELLO "rtc":1 khi trình duyệt làm được
+        self.want_rtc = bool(hello.get("rtc")) and not self.is_preview and RTC_ON
+        self.rtc_sid = 0; self.rtc_on = False; self.rtc_on_t = 0.0; self.rtc_st = {}; self.rtc_cst = {}
+        self.rtc_bad = 0; self.rtc_boost = False; self.rtc_n = 0; self.rtc_in_n = 0
 
     def _gfx_watch(self):
         """28/11b: (luồng nền của phiên điều khiển) canh màn THẬT bị giả lập vẽ hỏng — 28/11 Máy 12GB: hình nền / icon / ảnh thành rác màu, khách
@@ -3690,7 +3928,7 @@ class Session:
 
     def _rate_key(self, any_phone=False):
         """(khách, máy, loại đường[:loại mạng]). any_phone: mức chung của khách trên loại đường đó (máy nào cũng dùng — mạng của khách là một)."""
-        kind = getattr(self.link, "kind", "?") + (":" + self.net if self.net else "")
+        kind = ("rtc" if self.rtc_on else getattr(self.link, "kind", "?")) + (":" + self.net if self.net else "")
         return (str((self.me or {}).get("uid") or ""), "*" if any_phone else self.pid, kind)
 
     @staticmethod
@@ -3772,6 +4010,7 @@ class Session:
         try: fps = max(10, min(fps, int(self.phone.get("fps") or 60)))         # không vượt FPS khách đã mua
         except (TypeError, ValueError): pass
         if self.kbps_req: kbps = max(300, min(20000, self.kbps_req))
+        elif self.rtc_on and self.q == "auto": kbps = max(kbps, RTC_AUTO_KBPS)   # 06/12a: đường UDP chịu tải tốt → Tự động được lên cao hơn (nét hơn)
         self.kbps_cap = kbps
         if self.kbps_cur is None or self.kbps_cur > kbps: self.kbps_cur = kbps
         kbps = self.kbps_cur                                   # tự hạ theo mạng khách (đo bằng ACK)
@@ -3985,9 +4224,11 @@ class Session:
         self.t_rate0 = time.time()
         dt = time.monotonic() - self.t_hello
         if dt > 5: log(f"  {self.name}: mở máy mất {dt:.0f} giây (app được giữ kết nối trong lúc chờ)")
-        self.link.send_nowait(S_WELCOME, json.dumps({"ok": True, "w": w, "h": h, "fps": self.fps, "kbps": self.kbps, "codec": "h264",
-                                                      "enc": self._enc_name(), "name": self.phone.get("name") or self.name,
-                                                      "android": str(self.phone.get("android") or ""), "q": self.q}, ensure_ascii=False).encode())
+        wel = {"ok": True, "w": w, "h": h, "fps": self.fps, "kbps": self.kbps, "codec": "h264",
+               "enc": self._enc_name(), "name": self.phone.get("name") or self.name,
+               "android": str(self.phone.get("android") or ""), "q": self.q}
+        if self.want_rtc and RTC_HUB.ready: wel["rtc"] = 1                 # 06/12a: máy chủ có đường UDP → web gửi offer qua C_RTC
+        self.link.send_nowait(S_WELCOME, json.dumps(wel, ensure_ascii=False).encode())
         if GFX_CHECK and not self.is_preview:                  # 28/11b: canh màn thật bị vẽ hỏng (luồng nền, tự dừng khi phiên đóng)
             threading.Thread(target=self._gfx_watch, daemon=True).start()
         aud_task = None
@@ -4123,7 +4364,7 @@ class Session:
         lim = 1500 if time.time() < self.key_grace else LAG_DROP_MS.get(getattr(self.link, "kind", ""), 350)
         if self.net == "c" and lim < CELL_LAG_MS: lim = CELL_LAG_MS           # 16/11: khách dùng 4G/5G (hay giật ngắn) → bớt bỏ khung oan
         if self._a9slow() and time.time() >= self.key_grace: lim = int(lim * A9_LAG_MUL)   # 27/11e: Android 9 (scrcpy) bỏ 1 khung = bật lại bộ nén → chỉ bỏ khi chậm thật
-        if self._behind_ms() > lim:                            # app chậm quá ngưỡng (thẳng 0,35 s · vòng 0,7 s) → bỏ khung cho kịp (không để trễ dồn)
+        if not self.rtc_on and self._behind_ms() > lim:        # app chậm quá ngưỡng (thẳng 0,35 s · vòng 0,7 s) → bỏ khung cho kịp (đường UDP: không dùng ACK)
             if not self.wait_key: self._congested()
             self.drop += 1; self._dropx("lag"); self.wait_key = True
             return
@@ -4139,6 +4380,12 @@ class Session:
 
     async def _send_au(self, it):
         gen, data, key, cfg, pts, tp = it
+        if self.rtc_sid:                                       # 06/12a: đường UDP đang mở → đưa nguyên khung sang cbrtc
+            RTC_HUB.au(self.rtc_sid, key, pts, data)
+            if self.rtc_on:                                    # web đã nhận hình qua UDP → thôi gửi hình trên TCP (điều khiển / tiếng vẫn đi TCP)
+                self.sent += 1; self.bytes += len(data)
+                if key: self.key_grace = time.time() + 1.0; self.last_key_sent = time.time()
+                return
         await self.link.send(S_VIDEO, struct.pack(">BQ", (1 if key else 0) | (2 if cfg else 0), pts) + data, timeout=10)
         self.sent += 1; self.bytes += len(data)
         self.inflight.append((pts, len(data), time.time()))
@@ -4271,42 +4518,153 @@ class Session:
             while self.lat and now - self.lat[0][0] > 10: self.lat.popleft()
             self.base_ms = min(250.0, min(s for _, s in self.lat))     # trễ nền của mạng (tối đa 0,25 s — lớn hơn là đang nghẽn, không phải mạng xa)
 
-    async def _receiver(self):
+    # ---------- 06/12a: đường UDP (WebRTC qua cbrtc) ----------
+    def _rtc_msg(self, p):
+        """C_RTC từ web: offer (xin mở) · on (đã thấy hình UDP → thôi gửi hình TCP) · off (UDP đứng / lỗi → về TCP) · st (số liệu phía web)."""
+        j = json.loads(p.decode("utf-8", "replace") or "{}")
+        t = str(j.get("t") or "")
+        if t == "offer":
+            sdp = str(j.get("sdp") or "")
+            if not self.want_rtc or not RTC_HUB.ready or not sdp.startswith("v=0") or len(sdp) > 60000:
+                self.link.send_nowait(S_RTC, json.dumps({"t": "err", "why": "máy chủ chưa bật đường UDP"}, ensure_ascii=False).encode()); return
+            asyncio.ensure_future(self._rtc_offer(sdp))
+        elif t == "on" and self.rtc_sid and not self.rtc_on:
+            self.rtc_on = True; self.rtc_on_t = time.time(); self.rtc_n += 1
+            self.inflight.clear(); self.ack_pts = None              # hình không còn đi TCP → bỏ sổ ACK (không bỏ khung oan vì "app chậm")
+            log(f"  {self.name}: hình đi đường UDP ✓ (web thấy hình sau {str(j.get('ms', '?'))[:8]} ms · {str(j.get('pair', ''))[:40]})")
+        elif t == "off":
+            self._rtc_stop(f"web báo {str(j.get('why') or '?')[:60]}", tell=False)
+        elif t == "st":
+            j["_t"] = time.time(); self.rtc_cst = j
+
+    async def _rtc_offer(self, sdp):
+        if self.rtc_sid: self._rtc_stop("mở lại", tell=False)
+        r = await RTC_HUB.offer(self, sdp, self.kbps_cur or self.kbps_cap or 0)
+        if self.closed:
+            if r.get("sid"): RTC_HUB.close(r["sid"])
+            return
+        if r.get("sid"):
+            self.rtc_sid = r["sid"]
+            self.link.send_nowait(S_RTC, json.dumps({"t": "answer", "sdp": r["sdp"]}).encode())
+        else:
+            log(f"  {self.name}: đường UDP không mở được: {r.get('err', '?')}")
+            self.link.send_nowait(S_RTC, json.dumps({"t": "err", "why": str(r.get("err", "?"))[:120]}, ensure_ascii=False).encode())
+
+    def _rtc_stop(self, why, tell=True):
+        """Về lại đường TCP: đóng phiên cbrtc, chờ khung khoá rồi gửi hình trên TCP như cũ."""
+        sid, was_on = self.rtc_sid, self.rtc_on
+        self.rtc_sid = 0; self.rtc_on = False; self.rtc_bad = 0
+        if sid: RTC_HUB.close(sid)
+        if was_on:
+            self.wait_key = True; self.inflight.clear(); self.ack_pts = None
+            if self._cbv(): self._cbv_key(force=True)
+            cap = PRESETS.get(self.cur_q, PRESETS["bal"])[2]
+            if not self.kbps_req and self.kbps_cur and self.kbps_cur > cap:      # đang ở mức chỉ đường UDP chịu được → về mức của TCP
+                self.kbps_cur = cap; self.restart_req = self.restart_req or "quality"
+            log(f"  {self.name}: hình về đường TCP ({why})")
+        if tell and not self.closed:
+            self.link.send_nowait(S_RTC, json.dumps({"t": "down", "why": why}, ensure_ascii=False).encode())
+
+    def _rtc_state(self, s):
+        if s in ("failed", "closed") and self.rtc_sid: self._rtc_stop(f"UDP {s}")
+
+    def _rtc_pli(self):
+        """Trình duyệt xin khung khoá (vừa nối xong / mất gói không cứu được). cbvideo: xin IDR ngay. scrcpy: khung khoá tự có mỗi ~1 giây,
+           chỉ bật lại bộ nén khi đã > 2,5 giây chưa có khung khoá."""
+        if self._cbv(): self._cbv_key(force=True); return
+        now = time.time()
+        if self.rtc_on and now - self.last_key_sent > 2.5 and now - self.last_restart > 2.5 and not self.restart_req:
+            self.restart_req = "key"
+
+    def _rtc_stats(self, j):
+        """Số liệu cbrtc mỗi giây (bwe = ước lượng băng thông GCC kbps · loss = tỉ lệ mất gói · rtt ms · kbps đã gửi). Tự hạ / tăng bitrate."""
+        now = time.time(); j["_t"] = now; self.rtc_st = j
+        if not self.rtc_on or self.closed or self.is_preview: return
+        cur = int(self.kbps_cur or self.kbps_cap or 0)
+        loss = float(j.get("loss") or 0); bwe = int(j.get("bwe") or 0); sent = int(j.get("kbps") or 0)
+        cs = self.rtc_cst or {}
+        frz = now - float(cs.get("_t", 0)) < 2.5 and int(cs.get("frz") or 0) > 0
+        bad = loss >= RTC_LOSS_BAD or frz or (bwe > 0 and sent >= cur * 0.5 and bwe < cur * 0.6)
+        self.rtc_bad = self.rtc_bad + 1 if bad else 0
+        if bad: self.congest.append(now); self.calm_since = now
+        if self.rtc_bad >= 3 and now - self.rate_t > RATE_DOWN_GAP and not self.restart_req and cur:
+            new = int(max(MIN_KBPS, min(cur * 0.75, bwe * 0.85 if bwe > 0 else cur * 0.75)))
+            if new < cur * 0.92:
+                self.ceil_kbps = cur; self.ceil_s = CEIL_S; self.ceil_until = now + CEIL_S
+                self.kbps_cur = new; self.rate_t = now; self.restart_req = "quality"; self.rtc_bad = 0
+                self.hold_s = RATE_HOLD_MIN; self.hold_until = now + self.hold_s; self.last_cong = now; self._rate_save(1)
+                log(f"  {self.name}: đường UDP mất {loss * 100:.0f}% · ước lượng {bwe} kbps" + (" · web đứng hình" if frz else "")
+                    + f" → hạ còn {new} kbps")
+            return
+        # vừa lên UDP mà đang ở mức khởi đầu thấp (đường vòng Cloudflare bắt đầu nhẹ) → đường UDP khoẻ thì tăng 1 lần ngay, khỏi chờ 45 giây
+        if (not self.rtc_boost and self.q == "auto" and now - self.rtc_on_t >= 5 and loss < 0.02 and not bad and not self.restart_req
+                and now - self.rate_t > 5 and cur < self.kbps_cap and bwe >= cur * 1.3):
+            new = int(min(self.kbps_cap, max(cur, min(RTC_START_KBPS, max(bwe * 0.75, cur * 1.6)))))   # UDP có NACK + GCC: dám lên nhanh, nghẽn thì 3 giây là hạ
+            self.rtc_boost = True
+            if new >= cur * 1.2:
+                self.kbps_cur = new; self.rate_t = now; self.restart_req = "quality"
+                log(f"  {self.name}: đường UDP khoẻ (ước lượng {bwe} kbps, mất {loss * 100:.1f}%) → tăng ngay {cur} → {new} kbps")
+
+    def _rtc_raise_ok(self, now):
+        """Đường UDP: chỉ tăng bitrate khi ước lượng băng thông đủ chỗ (≥ 1,25 × mức mới) và gần như không mất gói."""
+        if not self.rtc_on: return True
+        st = self.rtc_st or {}
+        if now - float(st.get("_t", 0)) > 3: return False
+        bwe = int(st.get("bwe") or 0)
+        return float(st.get("loss") or 0) < 0.02 and (bwe <= 0 or bwe >= 1.25 * self._raise_to(now))
+
+    def _rtc_input(self, body):
+        """Thao tác đi kênh "in" (UDP): cùng định dạng khung WebSocket [u8 loại][dữ liệu]. Chỉ nhận loại thao tác (RTC_INPUT)."""
+        if not body or self.closed or not self.ctl: return
+        t = body[0]
+        if t not in RTC_INPUT: return
+        self.rtc_in_n += 1
+        try: self._input(t, body[1:])
+        except (ValueError, TypeError, struct.error, json.JSONDecodeError, AttributeError): pass
+
+    def _input(self, t, p):
+        """Thao tác của khách (chạm / phím / chữ / cuộn / lệnh / bộ nhớ tạm) → máy. Dùng chung cho TCP / WebSocket và kênh "in" của đường UDP."""
         c = self.ctl
+        if t == C_TOUCH and len(p) >= 6:
+            a, ptr, x, y = struct.unpack(">BBHH", p[:6]); c.touch(a, ptr, x, y)
+        elif t == C_KEY and len(p) >= 9:
+            a, code, meta = struct.unpack(">BII", p[:9])
+            if IM_LOA and code in VOL_KEYCODES:
+                if not getattr(self, "_vol_blk_logged", False):
+                    self._vol_blk_logged = True
+                    log(f"  {self.name}: chặn phím âm lượng (mã {code}) vào máy (STREAM_IM_LOA)")
+            else:
+                c.key(1 if a else 0, code, meta)
+        elif t == C_TEXT:
+            c.text(p.decode("utf-8", "replace"))
+        elif t == C_SCROLL and len(p) >= 8:
+            x, y, h, v = struct.unpack(">HHhh", p[:8]); c.scroll(x, y, h, v)
+        elif t == C_CMD:
+            jc = json.loads(p.decode() or "{}"); cmd = str(jc.get("cmd") or "")
+            if IM_LOA and cmd in VOL_CMDS:
+                if not getattr(self, "_vol_blk_logged", False):
+                    self._vol_blk_logged = True
+                    log(f"  {self.name}: chặn lệnh âm lượng ({cmd}) vào máy (STREAM_IM_LOA)")
+            elif cmd in KEYCODE: c.press(KEYCODE[cmd])
+            elif cmd == "rotate": c.rotate(jc.get("to"))
+            elif cmd == "notif": c.notif()
+            elif cmd == "getclip" and hasattr(c, "get_clip"): c.get_clip()
+        elif t == C_CLIP and len(p) >= 1:
+            c.clip_set(p[1:].decode("utf-8", "replace"), bool(p[0]))
+
+    async def _receiver(self):
         while not self.closed:
             t, p = await asyncio.wait_for(self.link.recv(), 15)
             self.last_rx = time.time()
             try:
-                if t == C_TOUCH and len(p) >= 6:
-                    a, ptr, x, y = struct.unpack(">BBHH", p[:6]); c.touch(a, ptr, x, y)
+                if t in RTC_INPUT:
+                    self._input(t, p)
                 elif t == C_ACK and len(p) >= 8:
-                    self._on_ack(struct.unpack(">Q", p[:8])[0])
+                    if not self.rtc_on: self._on_ack(struct.unpack(">Q", p[:8])[0])     # đường UDP: hình không đi TCP → ACK cũ bỏ qua
                 elif t == C_PING:
                     self.link.send_nowait(S_PONG, p[:8])
-                elif t == C_KEY and len(p) >= 9:
-                    a, code, meta = struct.unpack(">BII", p[:9])
-                    if IM_LOA and code in VOL_KEYCODES:
-                        if not getattr(self, "_vol_blk_logged", False):
-                            self._vol_blk_logged = True
-                            log(f"  {self.name}: chặn phím âm lượng (mã {code}) vào máy (STREAM_IM_LOA)")
-                    else:
-                        c.key(1 if a else 0, code, meta)
-                elif t == C_TEXT:
-                    c.text(p.decode("utf-8", "replace"))
-                elif t == C_SCROLL and len(p) >= 8:
-                    x, y, h, v = struct.unpack(">HHhh", p[:8]); c.scroll(x, y, h, v)
-                elif t == C_CMD:
-                    jc = json.loads(p.decode() or "{}"); cmd = str(jc.get("cmd") or "")
-                    if IM_LOA and cmd in VOL_CMDS:
-                        if not getattr(self, "_vol_blk_logged", False):
-                            self._vol_blk_logged = True
-                            log(f"  {self.name}: chặn lệnh âm lượng ({cmd}) vào máy (STREAM_IM_LOA)")
-                    elif cmd in KEYCODE: c.press(KEYCODE[cmd])
-                    elif cmd == "rotate": c.rotate(jc.get("to"))
-                    elif cmd == "notif": c.notif()
-                    elif cmd == "getclip" and hasattr(c, "get_clip"): c.get_clip()
-                elif t == C_CLIP and len(p) >= 1:
-                    c.clip_set(p[1:].decode("utf-8", "replace"), bool(p[0]))
+                elif t == C_RTC:
+                    self._rtc_msg(p)
                 elif t == C_KEYFRAME:                       # khung khoá tự có mỗi ~1 giây; quá lâu chưa có thì mới bật lại bộ nén
                     if time.time() - self.last_key_sent > 1.5 and time.time() - self.last_restart > 1.5: self.restart_req = "key"
                 elif t == C_QUALITY:
@@ -4408,7 +4766,7 @@ class Session:
                 if self.restart_req and time.time() - self.last_restart > 1.0:
                     self.restart_req = None; await self.restart_video()
                 if not self.is_preview and self._early_down(time.time()): continue      # nhịp sau bật lại bộ nén ở mức mới
-                if self._may_raise(time.time()):
+                if self._may_raise(time.time()) and self._rtc_raise_ok(time.time()):
                     self.kbps_cur = self._raise_to(time.time()); self.rate_t = time.time()
                     self._rate_save(-1 if self.kbps_cur >= self.kbps_cap * 0.9 else 0)
                     log(f"  {self.name}: mạng ổn → tăng lên {self.kbps_cur} kbps"); await self.restart_video()
@@ -4446,6 +4804,10 @@ class Session:
                 if (getattr(self, "q", "") == "auto" and kc and kc < getattr(self, "kbps_cap", 0) * 0.6
                         and time.time() - getattr(self, "last_cong", 0.0) < 900):
                     st["weak"] = 1; st["tgt"] = int(kc)                 # app mới: hiện "mạng yếu — đã giảm nét để mượt"
+                if self.rtc_on:                                        # 06/12a: hình đang đi đường UDP
+                    st["u"] = 1; rs_ = self.rtc_st or {}
+                    if rs_.get("rtt") is not None: st["urtt"] = rs_.get("rtt")
+                    if self._adm(): st["ubwe"] = rs_.get("bwe"); st["uloss"] = round(float(rs_.get("loss") or 0) * 100, 1); st["uin"] = self.rtc_in_n
                 if self.gfx: st["gfx"] = 1                             # 28/11b: màn máy đang lỗi hiển thị → web / app nhắc + nút Khởi động lại máy
                 if self._adm():                                        # 28/11a: thông số kỹ thuật CHỈ cho admin (khách không thấy cách máy chủ làm)
                     st["ctl"] = self.ctl.mode if self.ctl and self.ctl.ready.is_set() else "…"
@@ -4478,6 +4840,7 @@ class Session:
         if self.closed: return
         self.closed = True
         if SESSIONS.get(self.pid) is self: SESSIONS.pop(self.pid, None)
+        if self.rtc_sid: RTC_HUB.close(self.rtc_sid); self.rtc_sid = 0      # 06/12a
         mark_seen(self.phone, write=True)                    # lúc rời máy = mốc tính "rảnh" của máy
         objs = [x for x in (self.enc, self.src, self.ctl, getattr(self, "aud", None)) if x]
         def stop_all():
@@ -5690,17 +6053,17 @@ def _upnp_nat_warn(ext, pub):
     return ""
 
 
-def upnp_open(port=None, lan=None, ssdp=None, wait=2.5, pub=None):
+def upnp_open(port=None, lan=None, ssdp=None, wait=2.5, pub=None, proto="TCP"):
     """Mở cổng TCP `port` (mặc định PORT) trên modem → `lan` (mặc định lan_ip()):port bằng UPnP-IGD → (ok, thông báo tiếng Việt).
        ssdp: nơi gửi M-SEARCH (mặc định 239.255.255.250:1900; thử nghiệm: modem giả) · pub: IP công khai để so với IP modem
        (None = tự hỏi public_ip() song song, "" = không so). KHÔNG BAO GIỜ ném lỗi; cả lần thử ≤ ~18 giây."""
     try:
-        return _upnp_open(int(port or PORT), lan or lan_ip(), ssdp or SSDP_ADDR, wait, pub)
+        return _upnp_open(int(port or PORT), lan or lan_ip(), ssdp or SSDP_ADDR, wait, pub, proto)
     except Exception as e:
         return False, f"lỗi UPnP: {e!r}"
 
 
-def _upnp_open(port, lan, target, wait, pub):
+def _upnp_open(port, lan, target, wait, pub, proto="TCP"):
     if not lan: return False, "không biết IP mạng LAN của máy này (chưa nối mạng?) — chưa mở được cổng bằng UPnP"
     deadline = time.monotonic() + UPNP_BUDGET
     got, th = {"pub": pub}, None
@@ -5734,7 +6097,7 @@ def _upnp_open(port, lan, target, wait, pub):
         if r == 2: break
     st, ctl = best
     me = f"CloudBlue {NODE_ID}"
-    key = (("NewRemoteHost", ""), ("NewExternalPort", port), ("NewProtocol", "TCP"))
+    key = (("NewRemoteHost", ""), ("NewExternalPort", port), ("NewProtocol", proto))
 
     def add():
         """Hạn 0 (vĩnh viễn); modem không nhận (lỗi khác 718) → thử lại 1 lần hạn 7200 giây (vẫn được gia hạn mỗi 30 phút)."""
@@ -5764,29 +6127,34 @@ def _upnp_open(port, lan, target, wait, pub):
             except UpnpFault: pass
             f = add()
         elif here:
-            return False, (f"cổng TCP {port} trên modem chuyển về máy này nhưng sai ({who}:{iport or '?'}{'' if on else ', đang tắt'}) "
-                           f"— sửa trong trang modem: TCP {port} → {lan}:{port}")
+            return False, (f"cổng {proto} {port} trên modem chuyển về máy này nhưng sai ({who}:{iport or '?'}{'' if on else ', đang tắt'}) "
+                           f"— sửa trong trang modem: {proto} {port} → {lan}:{port}")
         elif who:
-            return False, f"cổng TCP {port} trên modem đang chuyển tới máy khác ({who}{' · ' + desc[:40] if desc else ''}) — sửa trong trang modem"
+            return False, f"cổng {proto} {port} trên modem đang chuyển tới máy khác ({who}{' · ' + desc[:40] if desc else ''}) — sửa trong trang modem"
         elif f.code == 718:
-            return False, (f"cổng TCP {port} trên modem đã bị chiếm (modem không cho biết chuyển tới máy nào — có thể đã mở tay) "
-                           f"— kiểm tra trang modem: TCP {port} phải chuyển tới {lan}:{port}")
-    if f: return False, f"không mở được cổng TCP {port} qua UPnP ({f}) — mở cổng bằng tay trong trang modem"
+            return False, (f"cổng {proto} {port} trên modem đã bị chiếm (modem không cho biết chuyển tới máy nào — có thể đã mở tay) "
+                           f"— kiểm tra trang modem: {proto} {port} phải chuyển tới {lan}:{port}")
+    if f: return False, f"không mở được cổng {proto} {port} qua UPnP ({f}) — mở cổng bằng tay trong trang modem"
     a = _ip4(ext)
     if th and a and a.is_global: th.join(max(0.0, min(6.0, deadline - time.monotonic())))
     w = _upnp_nat_warn(ext, got.get("pub"))
-    return True, f"đã mở cổng TCP {port} → {lan}:{port}" + (f" · IP modem {ext}" if ext else "") + (f" · {w}" if w else "")
+    return True, f"đã mở cổng {proto} {port} → {lan}:{port}" + (f" · IP modem {ext}" if ext else "") + (f" · {w}" if w else "")
 
 
 def upnp_loop():
     """Luồng nền (main): mở cổng lúc chạy + mỗi 30 phút; chưa được thì thử lại sớm hơn. Nhật ký chỉ ghi khi kết quả đổi. Không bao giờ ném lỗi."""
     if may_chinh(C) or not UPNP: return
-    last, fails = None, 0
+    last, fails, ulast = None, 0, None
     while True:
         try: ok, msg = upnp_open()
         except Exception as e: ok, msg = False, f"lỗi UPnP: {e!r}"
         if (ok, msg) != last:
             log(("UPnP: ✓ " if ok else "UPnP: ✗ ") + str(msg)); last = (ok, msg)
+        if RTC_ON:                                        # 06/12a: cổng UDP của đường WebRTC (khách 4G nối thẳng không cần đục lỗ)
+            try: uok, umsg = upnp_open(port=RTC_UDP_PORT, proto="UDP")
+            except Exception as e: uok, umsg = False, f"lỗi UPnP: {e!r}"
+            if (uok, umsg) != ulast:
+                log(("UPnP UDP: ✓ " if uok else "UPnP UDP: ✗ ") + str(umsg)); ulast = (uok, umsg)
         fails = 0 if ok else fails + 1
         time.sleep(UPNP_EVERY if ok else min(UPNP_EVERY, UPNP_RETRY * 2 ** min(fails - 1, 10)))
 
@@ -6479,6 +6847,11 @@ async def main():
     if not SELFTEST: threading.Thread(target=publish_loop, args=(fp,), daemon=True).start()
     if not SELFTEST and WEB_DIRECT and CF_TOKEN: threading.Thread(target=web_direct_loop, daemon=True).start()
     elif not SELFTEST: log(f"đường thẳng web: chưa bật — chạy 1 lần: python bluestream.py --webdirect (web / iPhone đang đi Cloudflare)")
+    rtc_ok = RTC_ON and (not SELFTEST or os.environ.get("STREAM_RTC_TEST") == "1")   # tự kiểm: bật bằng biến môi trường
+    rtc_task = asyncio.create_task(RTC_HUB.run()) if rtc_ok else None      # giữ biến: task không bị dọn
+    log("bản 06/12a: đường UDP (WebRTC) cho web — " + (f"BẬT (cbrtc.exe · UDP {RTC_UDP_PORT} · hình RTP + NACK + ước lượng băng thông GCC, chạm qua DataChannel;"
+        f" Tự động lên tới {RTC_AUTO_KBPS} kbps; web không thấy hình UDP thì tự về TCP)" if rtc_ok else
+        ("TẮT (STREAM_RTC=0)" if not RTC_ON else "tắt khi tự kiểm")))
     seen_task = None if SELFTEST else asyncio.create_task(seen_loop())          # ghi máy nào đang có người xem (máy ngủ) — giữ biến: task không bị dọn
     if not SELFTEST and UPNP and not may_chinh(C): threading.Thread(target=upnp_loop, daemon=True).start()        # tự mở cổng TCP PORT trên modem (UPnP)
     elif not SELFTEST: log(f"UPnP: tắt ({'MAY_CHINH=1' if may_chinh(C) else 'UPNP=0'}) — không tự mở cổng trên modem")

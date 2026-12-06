@@ -122,13 +122,13 @@ ck("thông số admin có dfps (số khung đang khai)", 'st["dfps"] = self.enc.
 
 print("6. phát hành")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
-ck("bluestream BS_SUB 05/12d · số đời ≥ 2026120509", 'BS_SUB = "05/12d"' in BSS and gen(BSS) >= 2026120509)
+ck("bluestream BS_SUB 05/12d · số đời ≥ 2026120509", 'BS_SUB = "06/12a"' in BSS and gen(BSS) >= 2026120509)
 ck("sua-tat-ca VER 05/12d · số đời ≥ 2026120509 · dấu bản bluestream 05/12d",
-   sua.VER == "05/12d" and gen(SUA) >= 2026120509 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "05/12d"', "bluestream") in sua.FILES)
+   sua.VER == "06/12a" and gen(SUA) >= 2026120509 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12a"', "bluestream") in sua.FILES)
 ck("lớp bảo vệ phải có (MUST) thêm decl_fps — sua-tat-ca và guard giống nhau, có thật trong file",
    "def decl_fps(" in sua.MUST["bluestream.py"] and '"def sec_daemon_up(", "def decl_fps("' in GRD and all(m in BSS for m in sua.MUST["bluestream.py"]))
 ck("ghi chú 05/12b ở đầu sua-tat-ca · dòng khởi động của bản mới (sua-tat-ca chờ dòng này sau khi bật lại) có trong bluestream",
-   "#        05/12b — MuMu hết \"vỡ hình\"" in SUA and sua.MARK_RUN["bluestream"] == "bản 05/12d: im loa máy chính" and 'log("' + sua.MARK_RUN["bluestream"] in BSS)
+   "#        05/12b — MuMu hết \"vỡ hình\"" in SUA and sua.MARK_RUN["bluestream"] == "bản 06/12a: đường UDP" and 'log("' + sua.MARK_RUN["bluestream"] in BSS)
 
 print(f"\n{OK}/{OK + FAIL} đạt")
 sys.exit(1 if FAIL else 0)
