@@ -7,10 +7,15 @@ Tuỳ chọn biến môi trường:
     CB_TEST_WS    mặc định ws://127.0.0.1:18020/v2/stream
     CB_TEST_PHONE mặc định 22222222-3333-4444-8555-666666666666
 """
+import json
 import os
+import socket
+import struct
 import sys
+import tempfile
 import threading
 import time
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -89,6 +94,195 @@ def run_unit_checks():
     add("Định tuyến 6 thao tác qua DataChannel, còn lại & >60KB qua TCP",
         dc_types == want_dc and tcp_types == want_tcp,
         f"dc={[hex(x) for x in dc_types]} tcp={[hex(x) for x in tcp_types]}")
+
+    # ------------------------------------------------------------------ 06/12b: QUY TẮC CHUNG giữ đường thao tác + công tắc từ xa
+    class FakeRtcLink:
+        def __init__(self, dc_open=True, last_frame_t=0.0, server_fps=60.0, server_stats_t=0.0):
+            self.dc_open = dc_open
+            self.last_frame_t = last_frame_t
+            self.server_fps = server_fps
+            self.server_stats_t = server_stats_t
+
+    class RecConn:
+        def __init__(self, log_list):
+            self._log = log_list
+
+        def send(self, t, p):
+            self._log.append((t, bytes(p)))
+
+    # (a) DOWN đi TCP rồi UDP bật giữa cử chỉ → MOVE / TEXT / UP vẫn đi TCP; cử chỉ mới mới sang DC
+    tcp_a, dc_a = [], []
+    ca = brstream.StreamClient({}, lambda force=False: "", PHONE_ID, None, kind="phone", rtc=True)
+    ca.conn = RecConn(tcp_a)
+    ca.touch(0, 0, 0.25, 0.5)                                 # DOWN khi UDP đang tắt → chọn TCP
+    now_m = time.monotonic()
+    ca.rtc_link = FakeRtcLink(dc_open=True, last_frame_t=now_m, server_fps=60.0, server_stats_t=now_m)
+    ca.rtc_sender = lambda t, p: (dc_a.append((t, bytes(p))), True)[1]
+    ca.rtc_on = True                                          # UDP bật NGAY GIỮA cử chỉ
+    ca._send(brstream.C_TOUCH, struct.pack(">BBHH", 2, 0, ca._u16(0.5), ca._u16(0.5)))   # MOVE
+    ca.text("x")                                              # TEXT trong lúc đang giữ ngón
+    ca.touch(1, 0, 0.6, 0.7)                                  # UP kết thúc cử chỉ
+    mid_ok = (len(dc_a) == 0 and [t for t, _ in tcp_a] == [brstream.C_TOUCH, brstream.C_TOUCH, brstream.C_TEXT, brstream.C_TOUCH])
+    ca.touch(0, 0, 0.3, 0.4)                                  # cử chỉ MỚI sau khi nhả hết → sang DC
+    next_ok = (len(dc_a) == 1 and dc_a[0][0] == brstream.C_TOUCH)
+    add("(a) DOWN đi TCP, UDP bật giữa cử chỉ → MOVE/TEXT/UP vẫn đi TCP, cử chỉ mới sang DC",
+        mid_ok and next_ok,
+        f"tcp={[hex(t) for t, _ in tcp_a]} dc={[hex(t) for t, _ in dc_a]}")
+
+    # (b) Đang giữ ngón qua DC rồi về TCP → gửi TOUCH cancel (action=3) qua TCP đúng pointer, x, y
+    tcp_b, dc_b = [], []
+    cb = brstream.StreamClient({}, lambda force=False: "", PHONE_ID, None, kind="phone", rtc=True)
+    cb.conn = RecConn(tcp_b)
+    now_m = time.monotonic()
+    cb.rtc_link = FakeRtcLink(dc_open=True, last_frame_t=now_m, server_fps=60.0, server_stats_t=now_m)
+    cb.rtc_sender = lambda t, p: (dc_b.append((t, bytes(p))), True)[1]
+    cb.rtc_on = True
+    cb.touch(0, 0, 0.2, 0.3)
+    x0, y0 = cb._u16(0.45), cb._u16(0.55)
+    cb._send(brstream.C_TOUCH, struct.pack(">BBHH", 2, 0, x0, y0))   # MOVE cập nhật toạ độ cuối ngón 0
+    cb.touch(0, 2, 0.8, 0.9)                                       # ngón 2 cùng giữ
+    cb.touch(2, 2, 0.85, 0.95)                                     # MOVE ngón 2 còn nằm trong hàng chờ moves
+    x2, y2 = cb._u16(0.85), cb._u16(0.95)
+    before_fb_tcp = len(tcp_b)
+    cb.rtc_to_tcp()
+    cb.rtc_to_tcp()                                                # gọi lần 2 không gửi lặp
+    cancels = {
+        ptr: (act, x, y)
+        for t, p in tcp_b if t == brstream.C_TOUCH
+        for act, ptr, x, y in [struct.unpack(">BBHH", p)]
+    }
+    b_ok = (
+        before_fb_tcp == 0
+        and len(tcp_b) == 2
+        and cancels == {0: (3, x0, y0), 2: (3, x2, y2)}
+        and not cb._down_ptr
+        and cb._route == "tcp"
+    )
+    add("(b) Giữ ngón qua DC rồi về TCP → gửi TOUCH cancel qua TCP đúng pointer, x, y",
+        b_ok,
+        f"cancels={cancels} want={{0:(3,{x0},{y0}), 2:(3,{x2},{y2})}}")
+
+    # (c) Giữ phím qua DC rồi về TCP → gửi KEY up (action=1) qua TCP đúng keycode, meta (kể cả qua RtcLink.stop)
+    tcp_c, dc_c = [], []
+    cc = brstream.StreamClient({}, lambda force=False: "", PHONE_ID, None, kind="phone", rtc=True)
+    cc.conn = RecConn(tcp_c)
+    rl_c = rtclink.RtcLink(on_frame=lambda f: None)
+    rl_c._cli = cc
+    now_m = time.monotonic()
+    cc.rtc_link = FakeRtcLink(dc_open=True, last_frame_t=now_m, server_fps=60.0, server_stats_t=now_m)
+    cc.rtc_sender = lambda t, p: (dc_c.append((t, bytes(p))), True)[1]
+    cc.rtc_on = True
+    cc.key(0, 29, 0x1000)                                     # giữ Ctrl+A
+    cc.key(0, 62, 0)                                          # nhấn rồi nhả Space (không được gửi up lần nữa)
+    cc.key(1, 62, 0)
+    before_c_tcp = len(tcp_c)
+    rl_c.stop(send_off=False, clear_want=True)                # đóng đường UDP qua RtcLink.stop
+    key_ups = [struct.unpack(">BII", p) for t, p in tcp_c if t == brstream.C_KEY]
+    c_ok = (
+        before_c_tcp == 0
+        and len(dc_c) == 3
+        and key_ups == [(1, 29, 0x1000)]
+        and not cc._down_key
+        and cc._route == "tcp"
+    )
+    add("(c) Giữ phím qua DC rồi về TCP → gửi KEY up qua TCP đúng keycode, meta",
+        c_ok,
+        f"key_ups={key_ups} dc_cnt={len(dc_c)}")
+
+    # Kiểm tra thêm quy tắc 2: UDP đứng (>1000 ms khi máy chủ ≥ 3 fps) → TCP; màn đứng yên (< 3 fps) → DC; 0x1B/0x1C luôn TCP
+    tcp_s, dc_s = [], []
+    cs = brstream.StreamClient({}, lambda force=False: "", PHONE_ID, None, kind="phone", rtc=True)
+    cs.conn = RecConn(tcp_s)
+    now_m = time.monotonic()
+    cs.rtc_link = FakeRtcLink(dc_open=True, last_frame_t=now_m - 1.5, server_fps=30.0, server_stats_t=now_m)
+    cs.rtc_sender = lambda t, p: (dc_s.append((t, bytes(p))), True)[1]
+    cs.rtc_on = True
+    cs.cmd("back")                                            # UDP đứng (>1000 ms, srv 30 fps) → phải đi TCP
+    cs.rtc_link.server_fps = 1.0                              # màn đứng yên (<3 fps) → vẫn đi DC
+    cs.cmd("home")
+    cs.mouse(0, 0, 0.5, 0.5)                                  # 0x1B chuột luôn đi TCP
+    cs._send(brstream.C_MACRO, b"{}")                         # 0x1C macro luôn đi TCP
+    add("UDP đứng → TCP · màn đứng yên (<3 fps) → DC · 0x1B/0x1C luôn TCP",
+        [t for t, _ in tcp_s] == [brstream.C_CMD, brstream.C_MOUSE, brstream.C_MACRO]
+        and [t for t, _ in dc_s] == [brstream.C_CMD],
+        f"tcp={[hex(t) for t, _ in tcp_s]} dc={[hex(t) for t, _ in dc_s]}")
+
+    # (d) pc.json "rtc": false / 0 → nhớ rtc_remote vào settings.json → không gửi "rtc": 1 trong HELLO
+    import bluepc
+    old_prefs = bluepc.PREFS
+    old_frozen = bluepc.FROZEN
+    old_http = bluepc.http
+    old_upd = dict(bluepc.UPD)
+    old_env2 = os.environ.get("CB_RTC")
+    try:
+        os.environ.pop("CB_RTC", None)
+        with tempfile.TemporaryDirectory() as td:
+            bluepc.PREFS = os.path.join(td, "settings.json")
+            bluepc.FROZEN = True
+            bluepc.UPD["info"] = None
+            bluepc.UPD["t"] = 0.0
+
+            # 1) pc.json có "rtc": false → tắt + lưu rtc_remote=False + HELLO không có "rtc": 1
+            bluepc.http = lambda m, u, **kw: (200, b'{"code": 1, "version": "1.1", "rtc": false}')
+            bluepc.fetch_update_info(force=True, with_min=False)
+            p1 = bluepc.prefs()
+            cli_d = brstream.StreamClient({}, lambda force=False: "tok", PHONE_ID, None, kind="phone",
+                                          rtc=rtclink.enabled(p1))
+            # Kiểm tra cả gói C_HELLO thực tế gửi trên dây qua _run()
+            wire_hello = []
+
+            class HelloTrapConn:
+                def send(self, t, p):
+                    if t == brstream.C_HELLO:
+                        wire_hello.append(json.loads(p.decode("utf-8")))
+                def settimeout(self, t): pass
+                def recv(self):
+                    cli_d.stop_flag = True
+                    raise EOFError("stop")
+                def close(self): pass
+
+            cli_d._connect = lambda: HelloTrapConn()
+            cli_d._run()
+            off_false_ok = (
+                p1.get("rtc_remote") is False
+                and bool(rtclink.disabled_reason(p1))
+                and not cli_d.rtc
+                and len(wire_hello) == 1
+                and "rtc" not in wire_hello[0]
+            )
+
+            # 2) pc.json thiếu trường "rtc" → bật lại (rtc_remote=True) → HELLO có "rtc": 1
+            bluepc.UPD["t"] = 0.0
+            bluepc.http = lambda m, u, **kw: (200, b'{"code": 1, "version": "1.1"}')
+            bluepc.fetch_update_info(force=True, with_min=False)
+            p2 = bluepc.prefs()
+            cli_on = brstream.StreamClient({}, lambda force=False: "tok", PHONE_ID, None, kind="phone",
+                                           rtc=rtclink.enabled(p2))
+            re_on_ok = (p2.get("rtc_remote") is True and cli_on._hello_payload().get("rtc") == 1)
+
+            # 3) pc.json có "rtc": 0 → tắt lại
+            bluepc.UPD["t"] = 0.0
+            bluepc.http = lambda m, u, **kw: (200, b'{"code": 1, "version": "1.1", "rtc": 0}')
+            bluepc.fetch_update_info(force=True, with_min=False)
+            p3 = bluepc.prefs()
+            cli_0 = brstream.StreamClient({}, lambda force=False: "tok", PHONE_ID, None, kind="phone",
+                                          rtc=rtclink.enabled(p3))
+            off_zero_ok = (p3.get("rtc_remote") is False and "rtc" not in cli_0._hello_payload())
+
+            add('(d) pc.json "rtc": false / 0 → nhớ rtc_remote, không gửi "rtc":1 trong HELLO',
+                off_false_ok and re_on_ok and off_zero_ok,
+                f"false_ok={off_false_ok} re_on={re_on_ok} zero_ok={off_zero_ok} hello={wire_hello}")
+    finally:
+        bluepc.PREFS = old_prefs
+        bluepc.FROZEN = old_frozen
+        bluepc.http = old_http
+        bluepc.UPD.clear()
+        bluepc.UPD.update(old_upd)
+        if old_env2 is None:
+            os.environ.pop("CB_RTC", None)
+        else:
+            os.environ["CB_RTC"] = old_env2
+
     return checks
 
 
@@ -256,6 +450,18 @@ def run_live_test(timeout_s=20.0):
     return checks
 
 
+def _probe_ws_server(url, timeout=1.0):
+    """06/12b: kiểm nhanh cổng máy chủ thử có đang mở không (không trả lời → bỏ qua bài nối thật)."""
+    try:
+        u = urllib.parse.urlparse(url)
+        host = u.hostname or "127.0.0.1"
+        port = u.port or (443 if u.scheme == "wss" else 80)
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
 def main():
     print("=== 1. Kiểm thử logic nội bộ (không cần mạng) ===")
     all_checks = run_unit_checks()
@@ -263,13 +469,18 @@ def main():
         print(f"  [{'ĐẠT' if ok else 'HỎNG'}] {name}" + (f" — {det}" if det else ""))
 
     print(f"\n=== 2. Kiểm thử nối thật tới {WS_URL} (máy {PHONE_ID}) ===")
-    live_checks = run_live_test()
-    for name, ok, det in live_checks:
-        print(f"  [{'ĐẠT' if ok else 'HỎNG'}] {name}" + (f" — {det}" if det else ""))
+    live_checks = []
+    if not _probe_ws_server(WS_URL):
+        print(f"  [BỎ QUA] Máy chủ thử {WS_URL} không trả lời — bỏ qua các bài nối thật.")
+    else:
+        live_checks = run_live_test()
+        for name, ok, det in live_checks:
+            print(f"  [{'ĐẠT' if ok else 'HỎNG'}] {name}" + (f" — {det}" if det else ""))
 
     total = all_checks + live_checks
     passed = sum(1 for _, ok, _ in total if ok)
-    print(f"\nTỔNG KẾT: {passed}/{len(total)} mục ĐẠT.")
+    skipped = " (bỏ qua nối thật)" if not live_checks else ""
+    print(f"\nTỔNG KẾT: {passed}/{len(total)} mục ĐẠT{skipped}.")
     return 0 if passed == len(total) else 1
 
 

@@ -52,6 +52,17 @@ def available():
     return AVAILABLE
 
 
+def rtc_flag_off(val):
+    """06/12b: kiểm cờ rtc có phải tắt không (False / 0 / '0' / 'false'). Thiếu hoặc None = bật."""
+    if val is None:
+        return False
+    if isinstance(val, bool):
+        return not val
+    if isinstance(val, (int, float)):
+        return val == 0
+    return str(val).strip().lower() in ("0", "false", "no", "off")
+
+
 def disabled_reason(prefs_dict=None):
     """Lý do đường UDP bị tắt (chuỗi rỗng = đang cho phép bật)."""
     if not AVAILABLE:
@@ -59,8 +70,11 @@ def disabled_reason(prefs_dict=None):
     env = str(os.environ.get("CB_RTC") or "").strip().lower()
     if env in ("0", "false", "no", "off"):
         return "tắt bằng CB_RTC=0"
-    if isinstance(prefs_dict, dict) and prefs_dict.get("rtc", True) is False:
-        return "đã tắt trong cài đặt"
+    if isinstance(prefs_dict, dict):
+        if rtc_flag_off(prefs_dict.get("rtc")):
+            return "đã tắt trong cài đặt"
+        if rtc_flag_off(prefs_dict.get("rtc_remote")):
+            return "tắt từ xa (pc.json)"
     return ""
 
 
@@ -166,6 +180,49 @@ class RtcLink:
     @property
     def on_ms(self):
         return self._on_ms
+
+    @property
+    def last_frame_t(self):
+        """06/12b: giờ monotonic nhận khung UDP gần nhất (0.0 nếu chưa có)."""
+        return self._last_f
+
+    @property
+    def server_fps(self):
+        """06/12b: fps máy chủ báo gần nhất trong S_STATS."""
+        return self._srv_fps
+
+    @property
+    def server_stats_t(self):
+        """06/12b: giờ monotonic nhận S_STATS gần nhất (0.0 nếu chưa có)."""
+        return self._srv_stats_t
+
+    @property
+    def dc_open(self):
+        """06/12b: DataChannel 'in' đang open và PeerConnection chưa hỏng/đóng."""
+        dc = self._dc
+        if dc is None or dc.readyState != "open":
+            return False
+        pc = self._pc
+        if pc is not None and getattr(pc, "connectionState", "") in ("disconnected", "failed", "closed"):
+            return False
+        return True
+
+    @staticmethod
+    def _detach_cli(cli):
+        """06/12b: báo StreamClient về TCP (gửi cancel/up qua TCP nếu đang giữ ngón/phím trên DC)."""
+        if cli is None:
+            return
+        fn = getattr(cli, "rtc_to_tcp", None)
+        if fn is not None:
+            try:
+                fn()
+                return
+            except Exception:
+                pass
+        cli.rtc_on = False
+        cli.rtc_sender = None
+        if hasattr(cli, "rtc_link"):
+            cli.rtc_link = None
 
     # ------------------------------------------------------------------ vòng asyncio nền (1 luồng daemon)
     def _ensure_loop(self):
@@ -285,10 +342,8 @@ class RtcLink:
     def stop(self, send_off=False, why="", clear_want=True, wait=False):
         """Đóng đường UDP (đổi máy, đỗ nền, mất mạng, tải lại). Giữ luồng asyncio để mở lại khi có WELCOME mới."""
         cli = self._cli
-        if cli is not None:
-            cli.rtc_on = False
-            cli.rtc_sender = None
         self._on = False
+        self._detach_cli(cli)                                 # 06/12b: về TCP + nhả ngón/phím giữ qua DC ngay
         loop = self._loop
         if loop is None or loop.is_closed():
             if clear_want:
@@ -305,10 +360,8 @@ class RtcLink:
         """Đóng hẳn đường UDP + dừng luồng asyncio nền (khi đóng cửa sổ hoặc kết thúc kiểm thử)."""
         self._closed_forever = True
         cli = self._cli
-        if cli is not None:
-            cli.rtc_on = False
-            cli.rtc_sender = None
         self._on = False
+        self._detach_cli(cli)                                 # 06/12b: nhả ngón/phím giữ qua DC trước khi đóng cửa sổ
         loop = self._loop
         th = self._thread
         if loop is not None and not loop.is_closed():
@@ -353,6 +406,9 @@ class RtcLink:
             self._tick_task = asyncio.ensure_future(self._tick_loop())
 
     def _on_welcome_in_loop(self, cli, want):
+        prev = self._cli
+        if prev is not None and prev is not cli:
+            self._detach_cli(prev)                            # 06/12b: chuyển sang phiên mới → nhả sạch phiên cũ
         self._cli = cli
         self._want = want
         self._fails = 0
@@ -370,12 +426,19 @@ class RtcLink:
             self._notify_ui()
 
     def _dc_send_in_loop(self, dc, pkt):
-        if dc is self._dc and dc.readyState == "open":
+        if dc is not self._dc:
+            return
+        if dc.readyState == "open":
             try:
                 dc.send(pkt)
                 self._dc_sent += 1
+                return
             except Exception as e:
                 self._log("rtc dc send:", _short_err(e))
+        # 06/12b: kênh đóng / gửi lỗi khi vẫn là phiên hiện tại → gửi bù qua TCP để không mất tin
+        cli = self._cli
+        if cli is not None and len(pkt) >= 1 and hasattr(cli, "_send_tcp"):
+            cli._send_tcp(pkt[0], pkt[1:])
 
     async def _close_pc_coro(self):
         self._seq += 1
@@ -395,9 +458,7 @@ class RtcLink:
         self._st_busy = False
         self._rtt = None
         self._conn_state = ""
-        if cli is not None:
-            cli.rtc_on = False
-            cli.rtc_sender = None
+        self._detach_cli(cli)                                 # 06/12b: đóng PC → luôn về TCP và nhả ngón/phím giữ trên DC
         if tt is not None and not tt.done():
             tt.cancel()
             try:
@@ -444,10 +505,8 @@ class RtcLink:
         was_on = self._on
         had_pc = self._pc is not None
         cli = self._cli
-        if cli is not None:
-            cli.rtc_on = False
-            cli.rtc_sender = None
         self._on = False
+        self._detach_cli(cli)                                 # 06/12b: về TCP → gửi cancel/up qua TCP nếu còn ngón/phím giữ trên DC
         if had_pc and not from_srv and cli is not None:
             try:
                 cli.rtc_send({"t": "off", "why": str(why)[:80]})
@@ -639,6 +698,7 @@ class RtcLink:
                 self._on = True
                 self._on_t = now
                 self._on_ms = max(0, int(round((now - self._t0) * 1000)))
+                cli.rtc_link = self                           # 06/12b: cung cấp giờ khung UDP + fps S_STATS cho bộ định tuyến
                 cli.rtc_sender = self.send_input
                 cli.rtc_on = True
                 cli.rtc_send({"t": "on", "ms": self._on_ms})

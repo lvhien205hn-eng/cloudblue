@@ -1214,7 +1214,7 @@ class Viewer:
         except Exception: self.macro = None
 
     def _rtc_disabled_why(self):
-        """06/12a: lý do đường UDP bị tắt (CB_RTC=0 · settings.json rtc:false · thiếu aiortc); rỗng = đang bật."""
+        """06/12b: lý do đường UDP bị tắt (CB_RTC=0 · settings.json rtc:false / rtc_remote:false · thiếu aiortc); rỗng = đang bật."""
         if self.pc: return ""
         try:
             import rtclink
@@ -1231,7 +1231,8 @@ class Viewer:
             if lang == "en":
                 en_why = {"thiếu thư viện aiortc": "aiortc not installed",
                           "tắt bằng CB_RTC=0": "disabled via CB_RTC=0",
-                          "đã tắt trong cài đặt": "disabled in settings"}.get(why, why)
+                          "đã tắt trong cài đặt": "disabled in settings",
+                          "tắt từ xa (pc.json)": "disabled remotely"}.get(why, why)
                 return f"UDP path: off — {en_why}"
             return f"Đường UDP: tắt — {why}"
         if self.rtc is not None:
@@ -1583,6 +1584,11 @@ class Viewer:
                 if nk != self.keep_on:
                     self.keep_on = nk; ch = True
                     if not nk: self._park_close_all()
+                if self.rtc is not None and self._rtc_disabled_why():      # 06/12b: công tắc tắt UDP từ xa/cài đặt vừa cập nhật → về TCP ngay
+                    was_on = self.rtc.is_on
+                    self.rtc.stop(send_off=True, why="tắt từ xa", clear_want=True)
+                    if was_on: self._on_rtc_fallback()
+                    ch = True
             if self.parked: self._park_sweep(mnow)
         return ch
 
@@ -1653,6 +1659,10 @@ class Viewer:
         """Đang dùng máy mà web có bản app mới → nhắc 1 dòng (bấm vào để cập nhật) — mỗi bản nhắc tối đa 12 giờ / lần."""
         if not FROZEN: return
         info = fetch_update_info()
+        if self.rtc is not None and self._rtc_disabled_why():              # 06/12b: pc.json vừa báo tắt đường UDP → về TCP ngay
+            was_on = self.rtc.is_on
+            self.rtc.stop(send_off=True, why="tắt từ xa", clear_want=True)
+            if was_on: self._on_rtc_fallback()
         if not info or must_update(): return
         v = str(info.get("version") or ""); seen = prefs().get("upd_note") or {}
         if seen.get("v") == v and time.time() - num(seen.get("t")) < 43200: return
@@ -2313,6 +2323,7 @@ class Viewer:
         now = time.monotonic() if now is None else float(now)
         was_rtc = bool(self.rtc is not None and self.rtc.want)
         if self.rtc is not None: self.rtc.stop(send_off=True, why="đỗ nền", clear_want=True)
+        if hasattr(cli, "rtc_to_tcp"): cli.rtc_to_tcp()                    # 06/12b: chắc chắn nhả ngón/phím giữ qua DC trước khi đỗ nền
         self.cli = None
         try: cli.parked = True
         except Exception: pass
@@ -9842,6 +9853,26 @@ def finish_update(src, install, wait_pid=0, say=lambda m: None, procs=None, kill
 UPD = {"info": None, "t": 0.0}                       # bản app mới hơn trên web (download/pc.json) — đọc tối đa 5 phút / lần
 
 
+def apply_remote_rtc(pc_json):
+    """06/12b: công tắc từ xa trong download/pc.json — "rtc": false / 0 → tắt đường UDP, nhớ vào settings.json khoá "rtc_remote".
+       Thiếu trường "rtc" (hoặc True / 1) = bật như hiện tại. Trả True nếu đường UDP được phép bật từ xa, False nếu bị tắt."""
+    if not isinstance(pc_json, dict): return True
+    val = pc_json.get("rtc")
+    try:
+        import rtclink
+        off = rtclink.rtc_flag_off(val)
+    except Exception:
+        off = (val is False) or (isinstance(val, (int, float)) and val == 0)
+    want = not off
+    p = prefs()
+    cur = p.get("rtc_remote")
+    if cur is None:
+        if not want: prefs({"rtc_remote": False})
+    elif bool(cur) != want:
+        prefs({"rtc_remote": want})
+    return want
+
+
 def fetch_update_info(force=False, timeout=8, with_min=True):
     """Bản app MỚI HƠN đang phát hành (dict của download/pc.json) hoặc None. Kèm bản tối thiểu admin đặt (settings.min_app_pc):
        cổng chặn app cũ vẫn cho đọc settings → app cũ bị chặn vẫn biết để hiện nút cập nhật. Bản chạy thử từ mã nguồn: luôn None."""
@@ -9858,6 +9889,8 @@ def fetch_update_info(force=False, timeout=8, with_min=True):
     try:
         code, raw = http("GET", WEB.rstrip("/") + "/download/pc.json", timeout=timeout)
         j = json.loads(raw.decode("utf-8") or "{}") if code == 200 else {}
+        if code == 200 and isinstance(j, dict):
+            apply_remote_rtc(j)                                             # 06/12b: công tắc từ xa bật/tắt đường UDP
         UPD["info"] = j if isinstance(j, dict) and int(num(j.get("code"))) > app_code() else None
         UPD["t"] = time.time()
     except Exception as e: log("update check:", e)

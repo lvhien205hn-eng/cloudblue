@@ -224,7 +224,8 @@ class StreamClient:
         self.mode = mode                           # 17/11d: "preview" = ô xem trước (hình nhỏ, chỉ xem — máy chủ không đá phiên điều khiển đang mở)
         self.audio = bool(audio) and self.kind != "pc" and self.mode != "preview"   # 05/12c · H: gửi HELLO audio:1
         self.rtc = bool(rtc) and self.kind != "pc" and self.mode != "preview"       # 06/12a: gửi HELLO rtc:1 (chỉ cửa sổ điều khiển điện thoại)
-        self.rtc_on = False; self.rtc_sender = None; self.last_vid = 0.0            # 06/12a: đang nhận hình UDP · hàm gửi DataChannel · giờ nhận khung TCP gần nhất
+        self.rtc_on = False; self.rtc_sender = None; self.rtc_link = None; self.last_vid = 0.0   # 06/12b: đang nhận UDP · gửi DC · RtcLink · giờ khung TCP
+        self._in_lock = threading.Lock(); self._route = "tcp"; self._down_ptr = {}; self._down_key = {}   # 06/12b: giữ đường thao tác + ngón/phím đang giữ
         self.prefer = prefer                       # (kind, desc) lần trước nối được
         self.direct_fail_t = 0.0                   # lúc đường trực tiếp vừa hỏng trong phiên này (nối lại trong 5 phút thì đi Cloudflare luôn)
         self.conn = None; self.stop_flag = False; self.parked = False; self.thread = None  # 04/12d: parked = đậu nền 5 phút, đứt mạng là dừng hẳn không nối lại
@@ -309,20 +310,24 @@ class StreamClient:
             if kind == "ws" and res["dfail"]: self.direct_fail_t = time.time()
             return c
 
+    def _hello_payload(self):
+        """06/12b: dựng nội dung JSON cho C_HELLO (tách riêng để dễ kiểm thử)."""
+        hello = {"v": 2, "token": self.token_fn(), self.kind: self.phone, "client": self.client, "ver": VERSION, "q": self.q}
+        if self.fps: hello["fps"] = int(self.fps)
+        if self.maxh: hello["maxh"] = int(self.maxh)
+        if self.fpsx: hello["fpsx"] = int(self.fpsx)
+        if self.mode: hello["mode"] = str(self.mode)
+        if self.audio: hello["audio"] = 1
+        if self.rtc: hello["rtc"] = 1
+        return hello
+
     def _run(self):
         backoff = [0.5, 1, 2, 4, 5]; attempt = 0
         while not self.stop_flag:
             self._emit("state", ("connecting" if attempt == 0 else "reconnecting", f"Đang kết nối{' lại' if attempt else ''}…"))
             try:
                 self.conn = self._connect()
-                hello = {"v": 2, "token": self.token_fn(), self.kind: self.phone, "client": self.client, "ver": VERSION, "q": self.q}
-                if self.fps: hello["fps"] = int(self.fps)
-                if self.maxh: hello["maxh"] = int(self.maxh)
-                if self.fpsx: hello["fpsx"] = int(self.fpsx)
-                if self.mode: hello["mode"] = str(self.mode)
-                if self.audio: hello["audio"] = 1
-                if self.rtc: hello["rtc"] = 1
-                self.conn.send(C_HELLO, json.dumps(hello).encode())
+                self.conn.send(C_HELLO, json.dumps(self._hello_payload()).encode())
                 self.conn.settimeout(6)
                 self.last_rx = self.hello_t = time.time()      # hello_t: lúc bắt đầu chờ máy chủ cho vào (chờ lâu = máy đang được bật)
                 threading.Thread(target=self._pinger, args=(self.conn,), daemon=True).start()
@@ -344,7 +349,12 @@ class StreamClient:
                     self.stop_flag = True; break
                 self._emit("state", ("reconnecting", f"Mất kết nối ({str(e)[:80]}) — đang nối lại…"))
             finally:
-                self.rtc_on = False; self.rtc_sender = None; self.last_vid = 0.0
+                with self._in_lock:
+                    self.rtc_on = False; self.rtc_sender = None; self.rtc_link = None
+                    self._route = "tcp"; self._down_ptr.clear(); self._down_key.clear()
+                with self.mlock:
+                    self.moves.clear()
+                self.last_vid = 0.0
                 if self.conn: self.conn.close()
                 self.conn = None
                 self.hello_t = 0.0      # 22/11: hết phiên → hết "đang chờ máy chủ cho vào" (trước đây giữ giờ của phiên CŨ → app tưởng máy đang được bật lên)
@@ -412,18 +422,93 @@ class StreamClient:
         try: cb(k, d)
         except Exception: pass
 
-    def _send(self, t, p=b""):
-        # 06/12a: khi UDP đang bật + 6 loại thao tác + ≤ 60000 byte → gửi qua DataChannel "in", lỗi thì về TCP
-        if self.rtc_on and t in RTC_IN and len(p) <= RTC_MAX_PAYLOAD:
-            fn = self.rtc_sender
-            if fn is not None:
-                try:
-                    if fn(t, p): return True
-                except Exception: pass
+    def _rtc_can_dc(self):
+        """06/12b: chọn 'dc' khi UDP bật + DataChannel open + không có dấu hiệu UDP đứng (khung ≤ 1000 ms hoặc máy chủ báo < 3 fps)."""
+        if not self.rtc_on or self.rtc_sender is None:
+            return False
+        lnk = self.rtc_link
+        if lnk is None:
+            return True
+        if not getattr(lnk, "dc_open", True):
+            return False
+        now = time.monotonic()
+        last_f = float(getattr(lnk, "last_frame_t", 0.0) or 0.0)
+        if last_f > 0.0 and (now - last_f) <= 1.0:
+            return True
+        srv_t = float(getattr(lnk, "server_stats_t", 0.0) or 0.0)
+        srv_fps = float(getattr(lnk, "server_fps", 0.0) or 0.0)
+        if srv_t > 0.0 and (now - srv_t) < 4.5 and srv_fps < 3.0:
+            return True
+        return False
+
+    def _update_held(self, t, p):
+        """06/12b: cập nhật tập ngón (_down_ptr) và phím (_down_key) đang giữ (gọi trong _in_lock)."""
+        if t == C_TOUCH and len(p) >= 6:
+            act, ptr, x, y = struct.unpack_from(">BBHH", p, 0)
+            if act == 0:
+                self._down_ptr[ptr] = (x, y)
+            elif act == 2:
+                if ptr in self._down_ptr:
+                    self._down_ptr[ptr] = (x, y)
+            elif act in (1, 3):
+                self._down_ptr.pop(ptr, None)
+        elif t == C_KEY and len(p) >= 9:
+            act, code, meta = struct.unpack_from(">BII", p, 0)
+            if act == 0:
+                self._down_key[code] = meta
+            elif act == 1:
+                self._down_key.pop(code, None)
+
+    def _send_tcp(self, t, p=b""):
         c = self.conn
         if c is None: return False
         try: c.send(t, p); return True
         except Exception: return False
+
+    def rtc_to_tcp(self):
+        """06/12b: về TCP / đóng đường UDP / đỗ nền — nếu đang đi DC mà còn ngón/phím giữ thì gửi TOUCH cancel + KEY up qua TCP rồi đặt lại."""
+        with self._in_lock:
+            self.rtc_on = False
+            self.rtc_sender = None
+            self.rtc_link = None
+            if self._route == "dc":
+                with self.mlock:
+                    mv, self.moves = self.moves, {}
+                for ptr, xy in mv.items():
+                    if ptr in self._down_ptr:
+                        self._down_ptr[ptr] = xy
+                if self._down_ptr or self._down_key:
+                    for ptr, (x, y) in list(self._down_ptr.items()):
+                        self._send_tcp(C_TOUCH, struct.pack(">BBHH", 3, ptr, x, y))
+                    for code, meta in list(self._down_key.items()):
+                        self._send_tcp(C_KEY, struct.pack(">BII", 1, code, meta))
+                    self._down_ptr.clear()
+                    self._down_key.clear()
+            self._route = "tcp"
+
+    def _send(self, t, p=b""):
+        if p is None: p = b""
+        # 06/12b: bộ định tuyến giữ đường cho 6 loại thao tác (chuột 0x1B / macro 0x1C / báo hiệu luôn đi TCP)
+        if t in RTC_IN:
+            with self._in_lock:
+                empty = not self._down_ptr and not self._down_key
+                if empty:
+                    self._route = "dc" if self._rtc_can_dc() else "tcp"
+                sent = False
+                if self._route == "dc" and len(p) <= RTC_MAX_PAYLOAD:
+                    fn = self.rtc_sender
+                    if fn is not None:
+                        try:
+                            sent = bool(fn(t, p))
+                        except Exception:
+                            sent = False
+                if not sent:
+                    if empty and self._route == "dc" and len(p) <= RTC_MAX_PAYLOAD:
+                        self._route = "tcp"
+                    sent = self._send_tcp(t, p)
+                self._update_held(t, p)
+                return sent
+        return self._send_tcp(t, p)
 
     # ---------- lệnh ----------
     @staticmethod
@@ -499,6 +584,7 @@ class StreamClient:
 
     def close(self):
         self.stop_flag = True
+        self.rtc_to_tcp()       # 06/12b: đóng màn hình / phiên — nhả ngón/phím giữ qua DC trước khi gửi BYE
         self._send(C_BYE)
         c = self.conn
         if c: c.close()
