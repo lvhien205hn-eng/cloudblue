@@ -33,7 +33,12 @@ import org.webrtc.VideoTrack;
 import org.webrtc.audio.AudioDeviceModule;
 import org.webrtc.audio.JavaAudioDeviceModule;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -53,6 +58,7 @@ final class RtcLink implements StreamClient.RtcBridge {
     private static final String TAG = "BRS-rtc";
     static final String PREF_FILE = "control";
     static final String PREF_KEY = "cb_rtc";
+    static final String PREF_REMOTE_KEY = "cb_rtc_remote";           // 06/12b: công tắc từ xa lưu từ app.json ("rtc": false / 0)
 
     private static final int MAX_DC_PAYLOAD = 60_000;
     private static final long ICE_GATHER_WAIT_MS = 1_200L;
@@ -67,7 +73,8 @@ final class RtcLink implements StreamClient.RtcBridge {
 
     // ---- dùng chung toàn tiến trình (khởi tạo lười trên luồng nền "BRS-rtc") ----
     private static final Object FACTORY_LOCK = new Object();
-    private static volatile boolean factoryTried = false;
+    private static volatile boolean factoryStarted = false;          // 06/12b: đã đưa việc nạp lên BRS-rtc (tránh warmup gọi trùng)
+    private static volatile boolean factoryDone = false;             // 06/12b: chỉ true SAU KHI nạp xong (thành công hoặc lỗi)
     private static volatile boolean factoryOk = false;
     private static volatile String initErr = "";
     private static EglBase sharedEgl;
@@ -89,14 +96,79 @@ final class RtcLink implements StreamClient.RtcBridge {
         }
     }
 
-    /** Tuỳ chọn bật/tắt đường UDP trong SharedPreferences("control"), khoá "cb_rtc" (mặc định bật). */
-    static boolean isEnabled(Context c) {
+    /** Tuỳ chọn cục bộ trong SharedPreferences("control"), khoá "cb_rtc" (mặc định bật). */
+    static boolean isLocalEnabled(Context c) {
         if (c == null) return true;
         try {
             return c.getApplicationContext().getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE).getBoolean(PREF_KEY, true);
         } catch (Throwable ignored) {
             return true;
         }
+    }
+
+    /** 06/12b: Công tắc từ xa trong SharedPreferences("control"), khoá "cb_rtc_remote" từ app.json (mặc định bật). */
+    static boolean isRemoteEnabled(Context c) {
+        if (c == null) return true;
+        try {
+            return c.getApplicationContext().getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE).getBoolean(PREF_REMOTE_KEY, true);
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    /** Tuỳ chọn bật/tắt đường UDP: cả cục bộ ("cb_rtc") và từ xa ("cb_rtc_remote") đều phải bật (mặc định true). */
+    static boolean isEnabled(Context c) {
+        return isLocalEnabled(c) && isRemoteEnabled(c);
+    }
+
+    /** 06/12b: Lưu công tắc từ xa từ app.json ("rtc": false hoặc 0 → tắt đường UDP; thiếu trường → bật như cũ). */
+    static void applyRemoteConfig(Context c, JSONObject appJson) {
+        if (c == null || appJson == null) return;
+        boolean allow = remoteRtcFromJson(appJson);
+        try {
+            c.getApplicationContext().getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
+                    .edit().putBoolean(PREF_REMOTE_KEY, allow).apply();
+        } catch (Throwable ignored) { }
+    }
+
+    /** 06/12b: Đọc app.json ở nền để cập nhật công tắc từ xa (dùng cho bản CH Play vốn không tải app.json để tự cập nhật). */
+    static void refreshRemoteConfig(Context c) {
+        if (c == null) return;
+        final Context appCtx = c.getApplicationContext();
+        String[] bases = {Api.WEB + "/download", Api.GH_DL};
+        for (String base : bases) {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(base + "/app.json?t=" + System.currentTimeMillis()).openConnection();
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(8000);
+                conn.setUseCaches(false);
+                if (conn.getResponseCode() != 200) continue;
+                try (InputStream in = conn.getInputStream()) {
+                    ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                    byte[] buf = new byte[4096];
+                    int n;
+                    while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                    JSONObject j = new JSONObject(new String(bo.toByteArray(), StandardCharsets.UTF_8));
+                    if (j.optLong("code", 0) > 0) {
+                        applyRemoteConfig(appCtx, j);
+                        return;
+                    }
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (conn != null) { try { conn.disconnect(); } catch (Throwable ignored) { } }
+            }
+        }
+    }
+
+    private static boolean remoteRtcFromJson(JSONObject j) {
+        if (j == null || !j.has("rtc") || j.isNull("rtc")) return true;
+        Object o = j.opt("rtc");
+        if (o instanceof Boolean) return (Boolean) o;
+        if (o instanceof Number) return ((Number) o).intValue() != 0;
+        String s = String.valueOf(o).trim();
+        return !("0".equals(s) || "false".equalsIgnoreCase(s));
     }
 
     static void setEnabled(Context c, boolean on) {
@@ -106,24 +178,25 @@ final class RtcLink implements StreamClient.RtcBridge {
         } catch (Throwable ignored) { }
     }
 
-    /** True nếu thư viện WebRTC chưa bị đánh dấu hỏng trên máy này. */
+    /** 06/12b: True nếu thư viện WebRTC chưa nạp xong hoặc đã nạp thành công (không trả false nhầm lúc đang nạp). */
     static boolean isSupported() {
-        return !factoryTried || factoryOk;
+        return !factoryDone || factoryOk;
     }
 
     /** Khởi tạo trước thư viện WebRTC ở luồng nền (không chặn UI) để WELCOME về là mở được ngay. */
     static void warmup(Context c) {
-        if (c == null || factoryTried || !isEnabled(c)) return;
+        if (c == null || factoryDone || factoryStarted || !isEnabled(c)) return;
+        factoryStarted = true;
         final Context app = c.getApplicationContext();
         worker().post(() -> ensureFactory(app));
     }
 
     /** Khởi tạo lười PeerConnectionFactory + EglBase dùng chung. Bắt Throwable để máy thiếu .so / x86 lạ tự về TCP. */
     private static boolean ensureFactory(Context app) {
-        if (factoryTried) return factoryOk;
+        if (factoryDone) return factoryOk;
         synchronized (FACTORY_LOCK) {
-            if (factoryTried) return factoryOk;
-            factoryTried = true;
+            if (factoryDone) return factoryOk;
+            factoryStarted = true;
             EglBase egl = null;
             AudioDeviceModule adm = null;
             try {
@@ -152,6 +225,8 @@ final class RtcLink implements StreamClient.RtcBridge {
                 Log.w(TAG, "06/12a: không nạp được WebRTC, chạy TCP như cũ: " + initErr);
                 if (adm != null) { try { adm.release(); } catch (Throwable ignored) { } }
                 if (egl != null) { try { egl.release(); } catch (Throwable ignored) { } }
+            } finally {
+                factoryDone = true;
             }
             return factoryOk;
         }
@@ -170,6 +245,7 @@ final class RtcLink implements StreamClient.RtcBridge {
 
     // Đọc từ nhiều luồng (BRS-net, BRS-tx, UI, decoder)
     private volatile boolean on = false;
+    private volatile boolean switchPosted = false;                   // 06/12b: đã gửi lệnh bật "on" sang luồng BRS-rtc (đủ 3 khung)
     private volatile int seq = 0;
     private volatile boolean hasPc = false;
     private volatile boolean offerSent = false;
@@ -194,6 +270,9 @@ final class RtcLink implements StreamClient.RtcBridge {
     private Runnable iceTimeoutTask;
     private long startAt = 0L;
     private long offerAt = 0L;
+    private int nextOfferId = 0;                                     // 06/12b: số tăng dần gắn vào mỗi offer ("id": N)
+    private int curOfferId = 0;                                      // 06/12b: id của offer hiện tại (0 = chưa gửi)
+    private boolean answerApplied = false;                           // 06/12b: đã áp answer cho offer hiện tại
     private boolean statsBusy = false;
     private boolean havePrevStats = false;
     private long prevBytes = 0L, prevFrz = 0L, prevLost = 0L, prevJbn = 0L;
@@ -214,7 +293,10 @@ final class RtcLink implements StreamClient.RtcBridge {
         if (released) return;
         StreamClient old = client;
         if (old == c) return;
-        if (old != null) old.setRtcBridge(null);
+        if (old != null) {
+            old.onRtcFallbackToTcp();                                // 06/12b: xả ngón / phím đang giữ trên DC (nếu có) qua TCP trước khi tách
+            old.setRtcBridge(null);
+        }
         client = c;
         if (c != null) c.setRtcBridge(this);
         seq++;
@@ -235,10 +317,13 @@ final class RtcLink implements StreamClient.RtcBridge {
     void detach(boolean sendOff, String why) {
         StreamClient old = client;
         boolean had = hasPc || on;
-        if (sendOff && had && old != null && old.isLive()) {
-            sendOffMsg(old, why);
+        if (old != null) {
+            old.onRtcFallbackToTcp();                                // 06/12b: đỗ nền / đóng màn → xả ngón / phím đang giữ trên DC qua TCP trước
+            if (sendOff && had && old.isLive()) {
+                sendOffMsg(old, why);
+            }
+            old.setRtcBridge(null);
         }
-        if (old != null) old.setRtcBridge(null);
         client = null;
         seq++;
         boolean wasOn = on;
@@ -267,9 +352,15 @@ final class RtcLink implements StreamClient.RtcBridge {
             if (!want) {
                 lastWhy = "";
                 stopTick();
-                boolean wasOn = on;
                 closePcInternal();
-                if (wasOn) exitRtcUiAsync();
+                return;
+            }
+            if (!factoryDone && isEnabled(app)) {
+                ensureFactory(app);                                  // 06/12b: chưa nạp xong thư viện WebRTC → chờ nạp xong trên BRS-rtc rồi mới mở
+                if (released || client != c) return;
+            }
+            if (!isSupported()) {
+                stopTick();
                 return;
             }
             ensureTick();
@@ -297,6 +388,36 @@ final class RtcLink implements StreamClient.RtcBridge {
 
     @Override public boolean isRtcOn() {
         return on && !released;
+    }
+
+    /** 06/12b: True khi đường UDP đang bật và DataChannel "in" đang OPEN (cho bộ định tuyến thao tác ở StreamClient). */
+    @Override public boolean isRtcDcOpen() {
+        if (!on || released) return false;
+        synchronized (dcLock) {
+            DataChannel ch = dc;
+            if (!on || ch == null) return false;
+            try {
+                return ch.state() == DataChannel.State.OPEN;
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+    }
+
+    /** 06/12b: Thời điểm (uptimeMillis) nhận khung UDP gần nhất (0 = chưa có). */
+    @Override public long lastRtcFrameAt() {
+        return lastFrameAt;
+    }
+
+    /** 06/12b: FPS máy chủ báo trong S_STATS gần nhất (< 4,5 giây); -1 nếu chưa có / đã cũ. */
+    @Override public double serverFps() {
+        StreamClient c = client;
+        if (c == null) return -1.0;
+        JSONObject ss = c.lastServerStats();
+        if (ss == null) return -1.0;
+        long age = SystemClock.uptimeMillis() - c.lastServerStatsAt();
+        if (age < 0L || age >= STATS_FRESH_MS) return -1.0;
+        return ss.optDouble("fps", -1.0);
     }
 
     /** Gửi thao tác chạm / phím / chữ / cuộn / lệnh / dán qua DataChannel "in" (định dạng [u8 loại][dữ liệu], ≤ 60000 byte). */
@@ -342,10 +463,13 @@ final class RtcLink implements StreamClient.RtcBridge {
 
     /** Dòng trạng thái đường UDP hiện trong khung Thông số (ControlActivity.onStats). */
     String statusLine() {
-        if (!isEnabled(app)) {
+        if (!isRemoteEnabled(app)) {
+            return Ui.L("Đường UDP: tắt — đã tắt từ xa", "UDP path: off — disabled remotely");
+        }
+        if (!isLocalEnabled(app)) {
             return Ui.L("Đường UDP: tắt — đã tắt trong cài đặt", "UDP path: off — disabled in settings");
         }
-        if (factoryTried && !factoryOk) {
+        if (factoryDone && !factoryOk) {
             return Ui.L("Đường UDP: tắt — thiết bị không hỗ trợ", "UDP path: off — device unsupported")
                     + (initErr.isEmpty() ? "" : " (" + initErr + ")");
         }
@@ -428,7 +552,10 @@ final class RtcLink implements StreamClient.RtcBridge {
 
         pc = newPc;
         hasPc = true;
+        switchPosted = false;
         offerSent = false;
+        curOfferId = 0;
+        answerApplied = false;
         startAt = SystemClock.uptimeMillis();
         offerAt = 0L;
         onAt = 0L;
@@ -520,7 +647,7 @@ final class RtcLink implements StreamClient.RtcBridge {
     }
 
     private void sendOffer(int my, PeerConnection curPc) {
-        if (my != seq || pc != curPc || released) return;
+        if (my != seq || pc != curPc || released || offerSent) return;
         waitingIce = false;
         cancelIceTimer();
         SessionDescription ld = curPc.getLocalDescription();
@@ -534,17 +661,24 @@ final class RtcLink implements StreamClient.RtcBridge {
             return;
         }
         try {
-            JSONObject j = new JSONObject().put("t", "offer").put("sdp", ld.description);
+            int oid = ++nextOfferId;                                 // 06/12b: gắn id tăng dần vào offer để lọc answer/err trễ
+            JSONObject j = new JSONObject().put("t", "offer").put("sdp", ld.description).put("id", oid);
             if (!c.sendRtc(j)) {
                 closePcInternal();
                 return;
             }
+            curOfferId = oid;
             offerAt = SystemClock.uptimeMillis();
             offerSent = true;
-            Log.i(TAG, "06/12a: đã gửi offer UDP (" + ld.description.length() + " byte)");
+            Log.i(TAG, "06/12b: đã gửi offer UDP #" + oid + " (" + ld.description.length() + " byte)");
         } catch (Throwable t) {
             downInternal("gửi offer · " + shortErr(t), false);
         }
+    }
+
+    private boolean matchesOfferId(JSONObject j) {
+        if (!j.has("id") || j.isNull("id")) return true;             // 06/12b: máy chủ hiện chưa trả id → thiếu id vẫn nhận như cũ
+        return j.optInt("id", -1) == curOfferId;
     }
 
     private void handleServerMsg(JSONObject j) {
@@ -556,12 +690,15 @@ final class RtcLink implements StreamClient.RtcBridge {
         }
         if (pc == null) return;
         if ("err".equals(t)) {
+            if (!offerSent || !matchesOfferId(j)) return;            // 06/12b: bỏ qua err trễ của offer cũ
             downInternal("máy chủ: " + j.optString("why", "?"), true);
             return;
         }
         if ("answer".equals(t)) {
+            if (!offerSent || answerApplied || !matchesOfferId(j)) return;   // 06/12b: bỏ qua answer trễ / trùng / sai id
             String sdp = j.optString("sdp", "");
             if (sdp.isEmpty()) return;
+            answerApplied = true;
             final int my = seq;
             final PeerConnection curPc = pc;
             try {
@@ -607,21 +744,11 @@ final class RtcLink implements StreamClient.RtcBridge {
         lastFrameAt = now;
 
         if (!on) {
-            // Chưa chuyển: chờ đủ 3 khung UDP giải mã thành công rồi mới báo "on" và chuyển hiển thị sang UDP
-            if (n >= 3L) {
-                on = true;
-                onAt = now;
-                final long ms = Math.max(0L, now - startAt);
-                rtcH.post(() -> {
-                    if (my != seq || released || !on) return;
-                    StreamClient c = client;
-                    if (c != null && c.isLive()) {
-                        c.clearPendingAck();
-                        try { c.sendRtc(new JSONObject().put("t", "on").put("ms", ms)); } catch (Throwable ignored) { }
-                    }
-                    Log.i(TAG, "06/12a: chuyển sang đường UDP sau " + ms + " ms");
-                    enterRtcUiAsync(my);
-                });
+            // 06/12b: đủ 3 khung → chuyển việc bật "on" sang luồng BRS-rtc để kiểm lại my == seq && pc != null (tránh đua với closePcInternal)
+            if (n >= 3L && !switchPosted) {
+                switchPosted = true;
+                final long at = now;
+                rtcH.post(() -> activateRtcInternal(my, at));
             }
             return;
         }
@@ -634,6 +761,20 @@ final class RtcLink implements StreamClient.RtcBridge {
         if (r != null) {
             try { r.onFrame(frame); } catch (Throwable ignored) { }
         }
+    }
+
+    /** 06/12b: chạy trên luồng BRS-rtc — kiểm chắc kết nối còn sống (my == seq && pc != null) rồi mới bật "on", gửi "on" và chuyển UI. */
+    private void activateRtcInternal(int my, long at) {
+        if (released || my != seq || pc == null || on) return;
+        StreamClient c = client;
+        if (c == null || !c.isLive()) return;
+        on = true;
+        onAt = at;
+        long ms = Math.max(0L, at - startAt);
+        c.clearPendingAck();
+        try { c.sendRtc(new JSONObject().put("t", "on").put("ms", ms)); } catch (Throwable ignored) { }
+        Log.i(TAG, "06/12b: chuyển sang đường UDP sau " + ms + " ms");
+        enterRtcUiAsync(my);
     }
 
     // ================================================================ Canh lỗi & báo thống kê mỗi 1 giây (luồng BRS-rtc)
@@ -653,6 +794,12 @@ final class RtcLink implements StreamClient.RtcBridge {
     private void tick() {
         if (!tickRunning || released) return;
         rtcH.postDelayed(tickTask, TICK_MS);
+
+        if (!isEnabled(app)) {                                       // 06/12b: công tắc từ xa / cục bộ vừa tắt → về TCP ngay
+            if (pc != null) downInternal(Ui.L("đã tắt đường UDP", "UDP disabled"), false);
+            stopTick();
+            return;
+        }
 
         StreamClient c = client;
         if (c == null || !c.isLive()) return;
@@ -805,13 +952,13 @@ final class RtcLink implements StreamClient.RtcBridge {
         boolean wasOn = on;
         boolean hadPc = pc != null;
         StreamClient c = client;
+        closePcInternal();
+        if (!wasOn && c != null) c.onRtcFallbackToTcp();             // 06/12b: (khi wasOn=true closePcInternal đã xả) đảm bảo xả DC về TCP
         if (hadPc && !fromServer && c != null && c.isLive()) {
             sendOffMsg(c, why);
         }
-        closePcInternal();
-        if (wasOn) {
-            exitRtcUiAsync();
-            if (c != null && c.isLive()) c.requestKeyframeNow();
+        if (wasOn && c != null && c.isLive()) {
+            c.requestKeyframeNow();
         }
         if (hadPc) {
             fails++;
@@ -823,13 +970,18 @@ final class RtcLink implements StreamClient.RtcBridge {
     }
 
     private void closePcInternal() {
+        boolean wasOn = on;
         seq++;
         waitingIce = false;
         cancelIceTimer();
         on = false;
+        switchPosted = false;
         hasPc = false;
         offerSent = false;
+        curOfferId = 0;
+        answerApplied = false;
         frameCount = 0L;
+        lastFrameAt = 0L;
         offerAt = 0L;
         havePrevStats = false;
         statsBusy = false;
@@ -849,6 +1001,10 @@ final class RtcLink implements StreamClient.RtcBridge {
             oldDc = dc;
             dc = null;
         }
+        if (wasOn) {
+            StreamClient c = client;
+            if (c != null) c.onRtcFallbackToTcp();                   // 06/12b: lật on true → false → xả ngón / phím giữ trên DC qua TCP ngay
+        }
         if (oldDc != null) {
             try { oldDc.close(); } catch (Throwable ignored) { }
             try { oldDc.dispose(); } catch (Throwable ignored) { }
@@ -859,6 +1015,9 @@ final class RtcLink implements StreamClient.RtcBridge {
         if (oldPc != null) {
             try { oldPc.close(); } catch (Throwable ignored) { }
             try { oldPc.dispose(); } catch (Throwable ignored) { }
+        }
+        if (wasOn) {
+            exitRtcUiAsync();                                        // 06/12b: luôn gọi thoát UI UDP để màn hình về TCP
         }
     }
 

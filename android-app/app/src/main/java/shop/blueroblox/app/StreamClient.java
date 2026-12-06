@@ -32,8 +32,10 @@ import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SNIHostName;
@@ -116,6 +118,12 @@ public final class StreamClient {
     public interface RtcBridge {
         /** True khi hình đang đi UDP (bỏ S_VIDEO TCP, không gửi ACK). */
         boolean isRtcOn();
+        /** 06/12b: True khi DataChannel "in" đang OPEN và đường UDP đang bật. */
+        boolean isRtcDcOpen();
+        /** 06/12b: Thời điểm (uptimeMillis) nhận khung hình UDP gần nhất (0 = chưa có). */
+        long lastRtcFrameAt();
+        /** 06/12b: FPS máy chủ báo trong S_STATS gần nhất (< 4,5 giây); < 0 nếu chưa có / đã cũ. */
+        double serverFps();
         /** Thử gửi thao tác (0x10 0x11 0x12 0x13 0x14 0x18) qua DataChannel "in"; false → đi TCP như cũ. */
         boolean sendRtcInput(int type, byte[] payload);
         /** Nhận tin S_RTC (0x8B) từ máy chủ (gọi trên luồng mạng BRS-net — phải trả về ngay). */
@@ -203,6 +211,15 @@ public final class StreamClient {
     /** 06/12a: RtcLink cộng số byte nhận qua UDP trong 1 giây qua (tính kbps cho onStats). */
     public void noteRtcBytes(long delta) {
         if (delta > 0) rtcBytes.addAndGet(delta);
+    }
+    /** 06/12b: báo luồng ghi BRS-tx vừa từ UDP về TCP / đỗ nền / đóng → xả TOUCH_CANCEL & KEY_UP qua TCP nếu còn giữ trên DC. */
+    public void onRtcFallbackToTcp() {
+        Session s = cur;
+        if (s == null || s.dead || closed) return;
+        synchronized (s.lock) {
+            s.rtcFallback = true;
+            s.lock.notifyAll();
+        }
     }
     /** 06/12a: xoá ACK TCP đang chờ khi vừa chuyển sang UDP. */
     public void clearPendingAck() {
@@ -308,7 +325,7 @@ public final class StreamClient {
         closed = true;
         final Session s = cur;
         final Socket d = dialing;
-        if (s != null) synchronized (s.lock) { s.bye = true; s.lock.notifyAll(); }
+        if (s != null) synchronized (s.lock) { s.rtcFallback = true; s.bye = true; s.lock.notifyAll(); }
         Thread t = net;
         if (t != null) t.interrupt();
         new Thread(() -> {
@@ -343,8 +360,7 @@ public final class StreamClient {
 
     /** Phím Android: action 0 nhấn · 1 nhả; meta = trạng thái Shift/Ctrl… của Android. */
     public void key(int action, int code, int meta) {
-        send(C_KEY, new byte[]{(byte) action, (byte) (code >>> 24), (byte) (code >>> 16), (byte) (code >>> 8), (byte) code,
-                (byte) (meta >>> 24), (byte) (meta >>> 16), (byte) (meta >>> 8), (byte) meta});
+        send(C_KEY, keyBytes(action, code, meta));
     }
 
     /** Nhấn + nhả 1 phím. */
@@ -1060,12 +1076,18 @@ public final class StreamClient {
         long nextPing = SystemClock.uptimeMillis() + 100;
         try {
             while (true) {
-                int type;
-                byte[] p;
+                int type = 0;
+                byte[] p = null;
                 boolean last = false;
+                boolean doFallback = false;
                 synchronized (s.lock) {
                     while (true) {
                         if (s.dead) return;
+                        if (s.rtcFallback) {                         // 06/12b: về TCP / đỗ nền / đóng → gửi cancel/up qua TCP trước khi gửi BYE hay tin mới
+                            s.rtcFallback = false;
+                            doFallback = true;
+                            break;
+                        }
                         long now = SystemClock.uptimeMillis();
                         if (s.bye) { type = C_BYE; p = null; last = true; break; }
                         if (now >= nextPing) {
@@ -1116,8 +1138,25 @@ public final class StreamClient {
                         s.lock.wait(Math.max(1, wait));
                     }
                 }
-                RtcBridge rb = rtcBridge;
-                if (rb == null || !isRtcInputType(type) || !rb.sendRtcInput(type, p)) {
+                if (doFallback) {
+                    flushDcToTcp(s);
+                    continue;
+                }
+                if (isRtcInputType(type)) {
+                    RtcBridge rb = rtcBridge;
+                    // 06/12b: giữ đường thao tác — chỉ đổi route khi không còn ngón / phím nào đang giữ
+                    if (s.downPtrCount == 0 && s.downKey.isEmpty()) {
+                        s.routeDc = canRouteDc(rb, SystemClock.uptimeMillis());
+                    }
+                    if (s.routeDc) {
+                        if (rb == null || !rb.sendRtcInput(type, p)) {
+                            writeMsg(s, type, p);
+                        }
+                    } else {
+                        writeMsg(s, type, p);
+                    }
+                    trackInputState(s, type, p);
+                } else {
                     writeMsg(s, type, p);
                 }
                 if (last) return;
@@ -1127,6 +1166,73 @@ public final class StreamClient {
         } finally {
             kill(s);
         }
+    }
+
+    /** 06/12b: chọn DataChannel "in" ở đầu cử chỉ mới nếu UDP bật + kênh mở + không có dấu hiệu UDP đứng (khung ≤ 1000 ms hoặc máy chủ < 3 fps). */
+    private static boolean canRouteDc(RtcBridge rb, long now) {
+        if (rb == null || !rb.isRtcOn() || !rb.isRtcDcOpen()) return false;
+        long lastFrame = rb.lastRtcFrameAt();
+        if (lastFrame > 0L && (now - lastFrame) <= 1000L) return true;
+        double sfps = rb.serverFps();
+        return sfps >= 0.0 && sfps < 3.0;
+    }
+
+    /** 06/12b: cập nhật tập ngón / phím đang giữ (chỉ gọi trên luồng BRS-tx). */
+    private static void trackInputState(Session s, int type, byte[] p) {
+        if (type == C_TOUCH && p != null && p.length >= 6) {
+            int act = p[0] & 0xFF;
+            int ptr = p[1] & 0xFF;
+            if (ptr < 10) {
+                int x = ((p[2] & 0xFF) << 8) | (p[3] & 0xFF);
+                int y = ((p[4] & 0xFF) << 8) | (p[5] & 0xFF);
+                if (act == TOUCH_DOWN) {
+                    if (!s.downPtr[ptr]) s.downPtrCount++;
+                    s.downPtr[ptr] = true;
+                    s.downX[ptr] = x;
+                    s.downY[ptr] = y;
+                } else if (act == TOUCH_MOVE) {
+                    if (s.downPtr[ptr]) {
+                        s.downX[ptr] = x;
+                        s.downY[ptr] = y;
+                    }
+                } else if (act == TOUCH_UP || act == TOUCH_CANCEL) {
+                    if (s.downPtr[ptr]) {
+                        s.downPtr[ptr] = false;
+                        s.downPtrCount--;
+                    }
+                }
+            }
+        } else if (type == C_KEY && p != null && p.length >= 9) {
+            int act = p[0] & 0xFF;
+            int code = ((p[1] & 0xFF) << 24) | ((p[2] & 0xFF) << 16) | ((p[3] & 0xFF) << 8) | (p[4] & 0xFF);
+            int meta = ((p[5] & 0xFF) << 24) | ((p[6] & 0xFF) << 16) | ((p[7] & 0xFF) << 8) | (p[8] & 0xFF);
+            if (act == KEY_DOWN) {
+                s.downKey.put(code, meta);
+            } else if (act == KEY_UP) {
+                s.downKey.remove(code);
+            }
+        }
+    }
+
+    /** 06/12b: khi về TCP / đỗ nền / đóng mà route đang là DC và còn ngón / phím giữ → gửi cancel / up qua TCP, xoá tập, về TCP. */
+    private static void flushDcToTcp(Session s) throws IOException {
+        if (!s.routeDc) return;
+        if (s.downPtrCount > 0) {
+            for (int ptr = 0; ptr < 10; ptr++) {
+                if (s.downPtr[ptr]) {
+                    s.downPtr[ptr] = false;
+                    writeMsg(s, C_TOUCH, touchBytes(TOUCH_CANCEL, ptr, s.downX[ptr], s.downY[ptr]));
+                }
+            }
+            s.downPtrCount = 0;
+        }
+        if (!s.downKey.isEmpty()) {
+            for (Map.Entry<Integer, Integer> e : s.downKey.entrySet()) {
+                writeMsg(s, C_KEY, keyBytes(KEY_UP, e.getKey(), e.getValue()));
+            }
+            s.downKey.clear();
+        }
+        s.routeDc = false;
     }
 
     /** 06/12a: 6 loại thao tác được phép đi DataChannel "in" (khớp RTC_INPUT máy chủ / STREAM-PROTOCOL §7b). */
@@ -1211,6 +1317,11 @@ public final class StreamClient {
         return new byte[]{(byte) action, (byte) pointer, (byte) (x >>> 8), (byte) x, (byte) (y >>> 8), (byte) y};
     }
 
+    private static byte[] keyBytes(int action, int code, int meta) {
+        return new byte[]{(byte) action, (byte) (code >>> 24), (byte) (code >>> 16), (byte) (code >>> 8), (byte) code,
+                (byte) (meta >>> 24), (byte) (meta >>> 16), (byte) (meta >>> 8), (byte) meta};
+    }
+
     private static byte[] u64b(long v) {
         byte[] b = new byte[8];
         for (int i = 0; i < 8; i++) b[i] = (byte) (v >>> (56 - 8 * i));
@@ -1267,7 +1378,15 @@ public final class StreamClient {
         volatile long serverAt = 0;                          // 06/12a: lúc nhận S_STATS gần nhất (canh đứng hình UDP)
         int ime = -1;                                        // 22/11 · máy PC: ô nhập chữ đang được chọn? (-1 = chưa biết) — chỉ luồng đọc dùng
         boolean bye = false, ptsNew = false, ackNow = false; // giữ lock
+        boolean rtcFallback = false;                         // 06/12b: giữ lock — báo BRS-tx xả ngón / phím giữ trên DC về TCP
         long pts = 0, ackAt = 0;                             // giữ lock
+        // 06/12b: trạng thái định tuyến thao tác (chỉ luồng BRS-tx đọc / ghi)
+        boolean routeDc = false;
+        final boolean[] downPtr = new boolean[10];
+        final int[] downX = new int[10];
+        final int[] downY = new int[10];
+        int downPtrCount = 0;
+        final LinkedHashMap<Integer, Integer> downKey = new LinkedHashMap<>();
 
         Session(Socket raw, Socket sock, InputStream in, OutputStream out, boolean ws, String key) {
             this.raw = raw;

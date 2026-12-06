@@ -62,6 +62,7 @@ public final class Updater {
         if (!manual && !Api.outdated && now - lastCheck < 10 * 60_000L) return;      // tự kiểm tra tối đa 10 phút/lần (mở app, quay lại app, vào máy)
         lastCheck = now;
         SharedPreferences sp = a.getSharedPreferences(P, Context.MODE_PRIVATE);
+        final Context appCtx = a.getApplicationContext();
         Api.bg(() -> {
             try { Api.site(); } catch (Exception ignored) { }          // bản tối thiểu admin đặt (settings.min_app_android)
             Exception last = null;
@@ -69,6 +70,7 @@ public final class Updater {
                 try {
                     JSONObject j = readJson(base + "/app.json?t=" + System.currentTimeMillis());
                     if (j.optLong("code", 0) <= 0) throw new java.io.IOException("app.json sai");
+                    RtcLink.applyRemoteConfig(appCtx, j);              // 06/12b: công tắc đường UDP từ xa ("rtc": false / 0)
                     return j.put("_src", base);
                 } catch (Exception e) { last = e; }
             }

@@ -20,6 +20,10 @@ android {
         targetSdk = 36
         versionCode = vCode
         versionName = "1." + vCode
+        // 06/12b: bỏ x86 32-bit cho gọn APK web (giữ arm64-v8a, armeabi-v7a cho điện thoại và x86_64 cho giả lập PC)
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+        }
     }
 
     signingConfigs {
