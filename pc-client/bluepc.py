@@ -1194,9 +1194,49 @@ class Viewer:
         self.audio_off = ""; self.audio_pop = False; self._aud_drag = False
         self._aud_pop_rect = self._aud_sl_rect = self._aud_mut_rect = None
         self.aud = None if self.pc else AudioPlayer(volume=self.audio_vol, muted=not self.audio_on)
+        # 06/12a: ĐƯỜNG UDP (WebRTC) song song với TCP — chỉ cửa sổ điều khiển điện thoại (không máy PC)
+        self.rtc = None
+        if not self.pc:
+            try:
+                import rtclink
+                if rtclink.available():
+                    self.rtc = rtclink.RtcLink(
+                        on_frame=self._on_rtc_frame,
+                        on_fallback=self._on_rtc_fallback,
+                        on_state=self._on_rtc_state,
+                        log_fn=log,
+                        can_fn=lambda: not self.pc and not self._rtc_disabled_why(),
+                    )
+            except Exception as e:
+                log("rtc init:", e); self.rtc = None
         try:
             import pcmacro; self.macro = pcmacro.MacroController(self, DATA)
         except Exception: self.macro = None
+
+    def _rtc_disabled_why(self):
+        """06/12a: lý do đường UDP bị tắt (CB_RTC=0 · settings.json rtc:false · thiếu aiortc); rỗng = đang bật."""
+        if self.pc: return ""
+        try:
+            import rtclink
+            return rtclink.disabled_reason(prefs())
+        except Exception:
+            return "thiếu thư viện aiortc"
+
+    def _rtc_info_line(self):
+        """06/12a: dòng trạng thái đường UDP trong bảng Thông số."""
+        if self.pc: return ""
+        lang = "en" if LANG == "en" else "vi"
+        why = self._rtc_disabled_why()
+        if why:
+            if lang == "en":
+                en_why = {"thiếu thư viện aiortc": "aiortc not installed",
+                          "tắt bằng CB_RTC=0": "disabled via CB_RTC=0",
+                          "đã tắt trong cài đặt": "disabled in settings"}.get(why, why)
+                return f"UDP path: off — {en_why}"
+            return f"Đường UDP: tắt — {why}"
+        if self.rtc is not None:
+            return self.rtc.status_line("", lang=lang)
+        return "UDP path: off" if lang == "en" else "Đường UDP: tắt"
 
     # ---------- mạng ----------
     def connect(self):
@@ -1223,10 +1263,12 @@ class Viewer:
             if self.real: self._swr_apply_filter()
         pref = prefs().get("path_" + str(ep.get("node")))
         self.gen += 1; g = self.gen
+        use_rtc = (not self.pc) and (not self._rtc_disabled_why())
         cli = brstream.StreamClient(ep, lambda force=False: self.auth.token(force), self.pid,
                                     lambda k, d, g=g: self.on_event(k, d) if g == self.gen else None, q=self.q, client="pc", fpsx=(self.fpsx or None) if self.pc else None,
-                                    prefer=tuple(pref) if pref else None, kind="pc" if self.pc else "phone", audio=not self.pc)
+                                    prefer=tuple(pref) if pref else None, kind="pc" if self.pc else "phone", audio=not self.pc, rtc=use_rtc)
         self.node = ep.get("node")
+        if self.rtc is not None: self.rtc.stop(send_off=False, clear_want=True)
         old, self.cli = self.cli, cli                    # luôn chỉ 1 luồng hình: luồng cũ (nếu có) đóng hẳn, không chạy ngầm đá phiên mới
         if old is not None and old is not cli: threading.Thread(target=old.close, daemon=True).start()
         cli.start()
@@ -1236,7 +1278,11 @@ class Viewer:
         return self.cp
 
     def on_event(self, k, d):
-        if k == "video": self._decode(*d)
+        if k == "video":
+            if self.rtc is not None and self.rtc.is_on: return      # 06/12a: hình đang đi UDP → bỏ khung TCP còn trên đường
+            self._decode(*d)
+        elif k == "rtc":
+            if self.rtc is not None and isinstance(d, dict): self.rtc.on_msg(d)
         elif k == "welcome":
             self.name = d.get("name") or self.name; self._reset_decoder(); self._post()
             if self.docked and self.dock is not None: self.dock.send("title", name=self.name)
@@ -1249,6 +1295,8 @@ class Viewer:
                         w, h = int(d["w"]), int(d["h"]); self._last_wh = (w, h)
                         if not self.pc: self._save_wor(w, h)
                     except (TypeError, ValueError): pass
+                if self.rtc is not None and self.cli is not None:  # 06/12a: máy chủ có đường UDP → mở song song, đủ 3 khung mới chuyển
+                    self.rtc.start(self.cli, want=bool(d.get("rtc")))
         elif k == "size":
             self._reset_decoder(); self._post()        # máy xoay / đổi cỡ: cửa sổ tự xoay theo khi có khung hình mới (run)
             if isinstance(d, dict) and d.get("w") and d.get("h"):     # 04/12d: lưu hướng mới vào wor_<pid>
@@ -1270,6 +1318,7 @@ class Viewer:
             if self.audio_on and self.aud is not None and isinstance(d, tuple) and len(d) == 2:
                 self.aud.feed(d[0], d[1])
         elif k == "stats":
+            if self.rtc is not None and isinstance(d, dict): self.rtc.note_server_stats(d)
             w = bool(d.get("weak")) if isinstance(d, dict) else False        # 16/11: máy chủ đang phải giảm nét vì mạng của khách yếu
             if w and not self.weak: self._say("📶 Mạng yếu — đã giảm nét cho hình mượt.", 6)
             g = bool(d.get("gfx")) if isinstance(d, dict) else False         # 28/11b: màn THẬT của máy đang bị vẽ hỏng (rác màu) → nhắc + bấm để khởi động lại
@@ -1298,7 +1347,11 @@ class Viewer:
                     threading.Thread(target=blue_play_task, args=(self.auth, lambda t: self._say(t, 5.0)), daemon=True).start()
                 if not self.real:
                     self._swr_refresh_bg(force=not bool(self.swr_list_t))
-            if d[0] in ("reconnecting", "connecting"): self.need_key = True
+            if d[0] in ("reconnecting", "connecting"):
+                self.need_key = True
+                if self.rtc is not None: self.rtc.stop(send_off=False, clear_want=True)
+            if d[0] in ("kicked", "error", "closed") and self.rtc is not None:
+                self.rtc.stop(send_off=False, clear_want=True)
             if d[0] == "kicked": self.kicked = True
             if self.docked and self.dock is not None: self.dock.send("state", st=d[0], text=str(d[1])[:120])
             self._post()
@@ -1325,12 +1378,33 @@ class Viewer:
             self.dec_errors += 1; log("decode:", e); self._reset_decoder(); return self._ask_key()
         self.need_key = False
         for fr in frames:
-            arr = fr.to_ndarray(format="rgb24")
-            with self.lock: self.frame = arr; self.vw, self.vh = fr.width, fr.height
-            self._last_wh = (fr.width, fr.height)
-            if not self.pc: self._save_wor(fr.width, fr.height)
-            self.fps_n += 1
-            self._post(new_frame=True)
+            self._push_frame(fr)
+
+    def _push_frame(self, fr):
+        """06/12a: đưa khung hình đã giải mã (từ TCP hoặc UDP) vào đúng ô khung mới nhất của cửa sổ."""
+        arr = fr.to_ndarray(format="rgb24")
+        with self.lock: self.frame = arr; self.vw, self.vh = fr.width, fr.height
+        self._last_wh = (fr.width, fr.height)
+        if not self.pc: self._save_wor(fr.width, fr.height)
+        self.fps_n += 1
+        self._post(new_frame=True)
+
+    def _on_rtc_frame(self, fr):
+        if self.state[0] in ("connecting", "reconnecting") and self.cli is not None:
+            self.state = ("connected", self.cli.path or self.path)
+        self._push_frame(fr)
+
+    def _on_rtc_fallback(self):
+        """06/12a: đường UDP rơi về TCP → đặt lại bộ giải mã TCP, đánh dấu cần khung khoá và xin C_KEYFRAME."""
+        try: self._reset_decoder()
+        except Exception: self.dec = None
+        self.need_key = True; self.last_kf_req = 0
+        self._ask_key(); self._post()
+
+    def _on_rtc_state(self):
+        if self.rtc is not None and self.rtc.is_on:
+            self.need_key = True
+        self._post()
 
     def _ask_key(self):
         if time.time() - self.last_kf_req > 1.0 and self.cli:
@@ -1403,6 +1477,9 @@ class Viewer:
             except Exception: pass
         if self.aud is not None:
             try: self.aud.close()
+            except Exception: pass
+        if self.rtc is not None:
+            try: self.rtc.shutdown(send_off=False)
             except Exception: pass
         self._park_close_all()                             # 04/12d: thoát cửa sổ → gửi BYE đóng hết phiên đậu nền
         if self.cli: self.cli.close()
@@ -1525,6 +1602,7 @@ class Viewer:
         """Khởi động lại máy rồi CHỜ máy chủ làm xong mới nối lại (không nối trong lúc máy đang tắt / bật)."""
         if self.fixing: return
         self.fixing = True; self.notice = None; self.auto_at = 0.0; self.err_x = {}
+        if self.rtc is not None: self.rtc.stop(send_off=False, clear_want=True)
         old, self.cli = self.cli, None; self.gen += 1
         self._park_drop(self.pid)                          # 04/12d: khởi động lại → bỏ cả phiên đậu nền (nếu có)
         if old: threading.Thread(target=old.close, daemon=True).start()
@@ -1641,7 +1719,8 @@ class Viewer:
                int(self.fps_show) if self.show_info else 0, self.stats.get("kbps") if self.show_info else 0, self.ping if self.show_info else 0, self.path,
                self.bar_on, (self.notice or ("",))[0], self.slow, self.err_x.get("fix"), self.err_x.get("boot"), self.weak if self.show_info else 0,
                (round(self._info_pos[0], 3), round(self._info_pos[1], 3)) if self.show_info else None, self.macro.ui_key() if self.macro else None, swr_key,
-               self.audio_on, self.audio_vol, self.audio_pop, self.audio_off)
+               self.audio_on, self.audio_vol, self.audio_pop, self.audio_off,
+               self._rtc_info_line() if self.show_info else "")
         if key != self._ui_key:                          # lớp nút / chữ chỉ vẽ lại khi có thay đổi (đỡ tốn CPU mỗi khung)
             ui = pygame.Surface((W, H), pygame.SRCALPHA); ui.fill((0, 0, 0, 0))
             self._draw_bar(pygame, ui, W, H)
@@ -1808,12 +1887,19 @@ class Viewer:
             txt = T(f"{self.fps_show:.0f} khung/s · {d.get('kbps', 0) / 1000:.1f} Mbps · trễ mạng {self.ping} ms · {T(self.path)}") + (f" · {enc}" if enc else "")
             if self.weak: txt += T(" · mạng yếu (đã giảm nét)")
             if d.get("drop"): txt += T(f" · bỏ {d['drop']}")
-            t = self.font_s.render(txt, True, C_TXT)
-            iw, ih = t.get_width() + 14, t.get_height() + 8
+            lines_s = [self.font_s.render(txt, True, C_TXT)]
+            rtc_ln = self._rtc_info_line()
+            if rtc_ln:
+                lines_s.append(self.font_s.render(rtc_ln, True, (110, 235, 175) if (self.rtc and self.rtc.is_on) else C_DIM))
+            iw = max(sf.get_width() for sf in lines_s) + 14
+            ih = sum(sf.get_height() for sf in lines_s) + 8 + 2 * (len(lines_s) - 1)
             ix = int(round(sw + 6 + max(0, aw - iw - 12) * max(0.0, min(1.0, self._info_pos[0]))))
             iy = int(round(6 + max(0, H - ih - 12) * max(0.0, min(1.0, self._info_pos[1]))))
             self._info_rect = (ix, iy, iw, ih)
-            pygame.draw.rect(s, (0, 0, 0, 150), self._info_rect, border_radius=8); s.blit(t, (ix + 7, iy + 4))
+            pygame.draw.rect(s, (0, 0, 0, 150), self._info_rect, border_radius=8)
+            cy_i = iy + 4
+            for sf in lines_s:
+                s.blit(sf, (ix + 7, cy_i)); cy_i += sf.get_height() + 2
         if self.macro: self.macro.draw_bar(pygame, s, W - self._bw(), self.font_s)
         self._draw_audio_pop(pygame, s, W, H)
 
@@ -2160,6 +2246,7 @@ class Viewer:
 
     def _reload(self):
         """F5 — TẢI LẠI HÌNH: đóng luồng hình đang có, nối lại từ đầu (hình đứng / mờ lâu)."""
+        if self.rtc is not None: self.rtc.stop(send_off=False, clear_want=True)
         old, self.cli = self.cli, None; self.gen += 1                    # bỏ mọi sự kiện còn lại của luồng cũ
         self._park_drop(self.pid)                                        # 04/12d: tải lại → nối mới hoàn toàn
         if old: threading.Thread(target=old.close, daemon=True).start()
@@ -2224,12 +2311,14 @@ class Viewer:
         pid = str(self.pid or "").strip().lower()
         if not pid: return False
         now = time.monotonic() if now is None else float(now)
+        was_rtc = bool(self.rtc is not None and self.rtc.want)
+        if self.rtc is not None: self.rtc.stop(send_off=True, why="đỗ nền", clear_want=True)
         self.cli = None
         try: cli.parked = True
         except Exception: pass
         wh = (self.vw, self.vh) if (self.vw and self.vh) else self._last_wh
         entry = {"cli": cli, "t": now, "cp": self.cp, "real": self.real, "node": getattr(self, "node", None),
-                 "name": self.name, "path": self.path, "wh": wh, "fps": self._wel_fps, "q": self.q}
+                 "name": self.name, "path": self.path, "wh": wh, "fps": self._wel_fps, "q": self.q, "rtc": was_rtc}
         cli.on_event = lambda k, d, p=pid, c=cli: self._on_parked_event(p, c, k, d)
         evict = []
         with self._park_lock:
@@ -2384,6 +2473,7 @@ class Viewer:
                 except Exception: pass
             self.mouse_down = False
         if not self._park_cur():                                # 04/12d: máy đang chạy → đậu nền 5 phút; còn lại đóng như cũ
+            if self.rtc is not None: self.rtc.stop(send_off=False, clear_want=True)
             old, self.cli = self.cli, None
             if old is not None: self._close_async(old)
         self.pid = pid
@@ -2416,6 +2506,8 @@ class Viewer:
             try:
                 if hasattr(cli, "keyframe"): cli.keyframe()
             except Exception: pass
+            if self.rtc is not None and adopted.get("rtc") and not self._rtc_disabled_why():
+                self.rtc.start(cli, want=True)
         else:
             if name: self.name = name
             self.real = None; self.cp = None; self.node = None; self._wel_fps = 0; self._last_wh = (0, 0)
@@ -12094,6 +12186,10 @@ def selftest(out):
         pygame.quit()
         try: res.append(sync_selftest())                  # 18/11b: sổ ghi 🔗 đồng bộ (bộ nhớ dùng chung) — chỉ báo, không làm đỏ lần build
         except Exception as e: res.append(f"đồng bộ: LỖI {e}")
+        try:
+            import rtclink                                # 06/12a: kiểm tra thư viện đường UDP (aiortc) trong bản đóng gói
+            res.append("rtc ok" if rtclink.available() else f"rtc off: {rtclink.IMPORT_ERROR}")
+        except Exception as e: res.append(f"rtc: LỖI {e}")
         res.append(skin_selftest())                       # 17/11c: vỏ giao diện dựng được trên đúng bản Tk đi kèm exe — hỏng → FAIL → bản này KHÔNG phát hành
         res.insert(0, "OK")
     except Exception:

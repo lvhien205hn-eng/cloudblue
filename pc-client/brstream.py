@@ -12,8 +12,10 @@ Sự kiện gửi về on_event(kind, data):
 import base64, hashlib, json, os, random, socket, ssl, struct, threading, time, urllib.parse
 
 C_HELLO, C_TOUCH, C_KEY, C_TEXT, C_SCROLL, C_CMD, C_PING, C_QUALITY, C_KEYFRAME, C_CLIP, C_BYE, C_ACK = 0x01, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A
-C_MOUSE, C_MACRO, C_AUDIO_CTL = 0x1B, 0x1C, 0x1D   # 21/11: chuột thật · 01/12: macro VPS · 05/12c · H: 0x1D AUDIO_CTL (khách bật / tắt tiếng)
-S_WELCOME, S_VIDEO, S_SIZE, S_CLIP, S_PONG, S_ERROR, S_STATS, S_MACRO, S_AUDIO_INFO, S_AUDIO = 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8A
+C_MOUSE, C_MACRO, C_AUDIO_CTL, C_RTC = 0x1B, 0x1C, 0x1D, 0x1E   # 21/11: chuột thật · 01/12: macro VPS · 05/12c · H: 0x1D AUDIO_CTL · 06/12a: 0x1E RTC (đường UDP)
+S_WELCOME, S_VIDEO, S_SIZE, S_CLIP, S_PONG, S_ERROR, S_STATS, S_MACRO, S_AUDIO_INFO, S_AUDIO, S_RTC = 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8A, 0x8B
+RTC_IN = frozenset((C_TOUCH, C_KEY, C_TEXT, C_SCROLL, C_CMD, C_CLIP))   # 06/12a: 6 loại thao tác đi DataChannel "in" (khớp máy chủ)
+RTC_MAX_PAYLOAD = 60000
 VERSION = "1.0.0"
 
 
@@ -214,13 +216,15 @@ class WSConn:
 
 # ------------------------------------------------------------------ máy khách
 class StreamClient:
-    def __init__(self, endpoint, token_fn, phone_id, on_event, q="auto", client="pc", fps=None, maxh=None, prefer=None, mode=None, kind="phone", fpsx=None, audio=False):
+    def __init__(self, endpoint, token_fn, phone_id, on_event, q="auto", client="pc", fps=None, maxh=None, prefer=None, mode=None, kind="phone", fpsx=None, audio=False, rtc=False):
         self.ep, self.token_fn, self.phone, self.on_event = endpoint or {}, token_fn, phone_id, on_event
         self.kind = "pc" if kind == "pc" else "phone"   # 21/11: "pc" = máy PC thật (VPS GPU) — chào máy chủ bằng "pc" thay cho "phone"
         self.q, self.client, self.fps, self.maxh = q, client, fps, maxh
         self.fpsx = fpsx                                   # 21.11k: máy PC — khung hình/giây khách tự chọn (agent 21.11g)
         self.mode = mode                           # 17/11d: "preview" = ô xem trước (hình nhỏ, chỉ xem — máy chủ không đá phiên điều khiển đang mở)
         self.audio = bool(audio) and self.kind != "pc" and self.mode != "preview"   # 05/12c · H: gửi HELLO audio:1
+        self.rtc = bool(rtc) and self.kind != "pc" and self.mode != "preview"       # 06/12a: gửi HELLO rtc:1 (chỉ cửa sổ điều khiển điện thoại)
+        self.rtc_on = False; self.rtc_sender = None; self.last_vid = 0.0            # 06/12a: đang nhận hình UDP · hàm gửi DataChannel · giờ nhận khung TCP gần nhất
         self.prefer = prefer                       # (kind, desc) lần trước nối được
         self.direct_fail_t = 0.0                   # lúc đường trực tiếp vừa hỏng trong phiên này (nối lại trong 5 phút thì đi Cloudflare luôn)
         self.conn = None; self.stop_flag = False; self.parked = False; self.thread = None  # 04/12d: parked = đậu nền 5 phút, đứt mạng là dừng hẳn không nối lại
@@ -317,6 +321,7 @@ class StreamClient:
                 if self.fpsx: hello["fpsx"] = int(self.fpsx)
                 if self.mode: hello["mode"] = str(self.mode)
                 if self.audio: hello["audio"] = 1
+                if self.rtc: hello["rtc"] = 1
                 self.conn.send(C_HELLO, json.dumps(hello).encode())
                 self.conn.settimeout(6)
                 self.last_rx = self.hello_t = time.time()      # hello_t: lúc bắt đầu chờ máy chủ cho vào (chờ lâu = máy đang được bật)
@@ -339,6 +344,7 @@ class StreamClient:
                     self.stop_flag = True; break
                 self._emit("state", ("reconnecting", f"Mất kết nối ({str(e)[:80]}) — đang nối lại…"))
             finally:
+                self.rtc_on = False; self.rtc_sender = None; self.last_vid = 0.0
                 if self.conn: self.conn.close()
                 self.conn = None
                 self.hello_t = 0.0      # 22/11: hết phiên → hết "đang chờ máy chủ cho vào" (trước đây giữ giờ của phiên CŨ → app tưởng máy đang được bật lên)
@@ -355,11 +361,14 @@ class StreamClient:
                 raise ConnectionError("không nhận được dữ liệu 6 giây")
             self.last_rx = time.time()
             if t == S_VIDEO and len(p) > 9:
+                if self.rtc_on: continue                                            # 06/12a: hình đang đi UDP → bỏ khung TCP (không giải mã, không gửi ACK)
+                self.last_vid = self.last_rx
                 flags, pts = struct.unpack(">BQ", p[:9]); self.last_pts = pts
                 if flags & 1: self._ack()
                 if not got_video: got_video = True; self.auth_retry = False; self._emit("state", ("connected", self.path))
                 if not self.parked: self._emit("video", (flags, pts, p[9:]))     # 04/12d: đang đậu nền → bỏ hình (vẫn giữ last_pts + ACK + PING)
             elif t == S_WELCOME: self._emit("welcome", json.loads(p.decode("utf-8")))
+            elif t == S_RTC: self._emit("rtc", json.loads(p.decode("utf-8") or "{}"))
             elif t == S_SIZE: self._emit("size", json.loads(p.decode("utf-8")))
             elif t == S_CLIP: self._emit("clip", p.decode("utf-8", "replace"))
             elif t == S_STATS: self._emit("stats", json.loads(p.decode("utf-8")))
@@ -382,6 +391,7 @@ class StreamClient:
             time.sleep(2)
 
     def _ack(self):
+        if self.rtc_on: return
         if self.last_pts and self.last_pts != self.acked:
             self.acked = self.last_pts; self._send(C_ACK, struct.pack(">Q", self.last_pts))
 
@@ -403,6 +413,13 @@ class StreamClient:
         except Exception: pass
 
     def _send(self, t, p=b""):
+        # 06/12a: khi UDP đang bật + 6 loại thao tác + ≤ 60000 byte → gửi qua DataChannel "in", lỗi thì về TCP
+        if self.rtc_on and t in RTC_IN and len(p) <= RTC_MAX_PAYLOAD:
+            fn = self.rtc_sender
+            if fn is not None:
+                try:
+                    if fn(t, p): return True
+                except Exception: pass
         c = self.conn
         if c is None: return False
         try: c.send(t, p); return True
@@ -442,6 +459,10 @@ class StreamClient:
     def audio_ctl(self, on):
         """05/12c · H: báo máy chủ bật (True) / tắt gửi tiếng (False) cho phiên điện thoại."""
         if self.kind != "pc": self._send(C_AUDIO_CTL, bytes([1 if on else 0]))
+
+    def rtc_send(self, obj):
+        """06/12a: gửi gói báo hiệu WebRTC (C_RTC 0x1E, JSON UTF-8) luôn qua đường TCP."""
+        return self._send(C_RTC, json.dumps(obj, ensure_ascii=False).encode("utf-8"))
     def _on_macro(self, j):
         if isinstance(j, dict) and j.get("_req") is not None:
             lk = getattr(self, "_m_lock", None)
