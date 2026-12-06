@@ -241,7 +241,7 @@ A9_QWAIT = max(0.15, min(2.0, _float_conf("STREAM_A9_QWAIT_S", 0.5)))   # Androi
 _cbvm = str(C.get("STREAM_A9_CBVIDEO", "1")).strip().lower()
 A9_CBV_MODE = "off" if _cbvm in ("0", "off", "false", "no") else ("on" if _cbvm in ("1", "on", "true", "yes", "auto") else "test")
 A9_CBV = A9_CBV_MODE != "off"
-CBV_FILE = ("cbvideo.jar", "c6c499caf9cdb5537ad7abc4c515e10f")                        # md5 ghim: file lạ / sai bản không bao giờ chạy trong máy khách
+CBV_FILE = ("cbvideo.jar", "14e5c5303485ed53823e8e873a31cf13")                        # md5 ghim: file lạ / sai bản không bao giờ chạy trong máy khách
 CBV_DEV = "/data/local/tmp/cb-cbvideo-" + CBV_FILE[1][:8] + ".jar"
 # 27/11h: bộ nén openh264 riêng (windows/libcbenc-x86_64.so · nguồn .github/a9-check/cbenc.c, openh264 BSD-2 liên kết tĩnh) — cbvideo nén ngay
 # trong tiến trình của nó thay OMX.google.h264.encoder (~50–60 ms / khung trên Android 9). Thiếu / lỗi → cbvideo dùng MediaCodec như 27/11g.
