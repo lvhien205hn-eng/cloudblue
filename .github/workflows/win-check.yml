@@ -101,7 +101,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbrtc/go.mod
-      - name: 06/12b — cbrtc (Go): go vet + go test (pacing, kênh đệm, lossyConn)
+      - name: "06/12b — cbrtc (Go) · go vet + go test (pacing, kênh đệm, lossyConn)"
         working-directory: windows/cbrtc
         run: go vet ./... && go test -v ./...
 
