@@ -856,7 +856,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.38";                // 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
+const VER = "web-3.39";                // web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -2168,7 +2168,10 @@ function rtcMsg(j) {
   if (j.t === "down") { if (RT.pc) rtcDown("máy chủ: " + (j.why || "?"), true); return; }
   if (!RT.pc) return;
   if (j.t === "answer" && j.sdp) { const pc = RT.pc;
-    if (pc.signalingState !== "have-local-offer") { console.info("UDP: bỏ answer thừa / cũ (" + pc.signalingState + ")"); return; }   // 06/12k: máy chủ khởi động lại → answer của offer cũ tới lúc offer mới chưa gửi → trước: "wrong state" → về TCP 15 giây
+    // 06/12k: chỉ nhận answer khi offer của CHÍNH kết nối này đã gửi (RT.offT) — đo thật S10 sau khi máy chủ khởi động lại: nhịp rtcTick mở UDP
+    // trước WELCOME, WELCOME mở lại → answer của offer 1 tới lúc kết nối 2 đã "have-local-offer" mà chưa gửi offer → gắn nhầm → 6 giây sau về TCP
+    // (lâu 60 giây mới thử lại); answer thứ 2 thì "wrong state"
+    if (pc.signalingState !== "have-local-offer" || !RT.offT) { console.info("UDP: bỏ answer thừa / cũ (" + pc.signalingState + (RT.offT ? "" : " · offer chưa gửi") + ")"); return; }
     pc.setRemoteDescription({ type: "answer", sdp: String(j.sdp) }).catch(e => { if (pc === RT.pc) rtcDown("answer · " + errText(e)); }); }
   else if (j.t === "err") rtcDown("máy chủ: " + (j.why || "?"), true);
 }
