@@ -110,6 +110,8 @@ jobs:
         run: python3 .github/win-check/test_0612d.py
       - name: "06/12e — UDP qua VPS trung chuyển (frp n<N>-udp + ứng viên relay VPS trong answer) — mượt + nét trên 4G cho mọi máy chủ"
         run: python3 .github/win-check/test_0612e.py
+      - name: "06/12f — web-3.34: đường UDP BẬT cho mọi khách web (công tắc admin settings.data.rtc · nút 📶 UDP web · nhãn qua VPS)"
+        run: python3 .github/win-check/test_0612f.py
 
   emu:
     needs: sim

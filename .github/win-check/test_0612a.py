@@ -257,8 +257,8 @@ ck("S_STATS: u / urtt cho mọi khách, ubwe / uloss / uin chỉ admin", 'st["u"
 print("4. Web play.html")
 m = re.search(r"const RTC_IN = new Set\(\[([^\]]+)\]\)", WEB)
 web_in = tuple(int(x, 16) for x in re.findall(r"0x[0-9A-Fa-f]+", m.group(1))) if m else ()
-ck("web-3.24+ · HELLO gửi rtc:1 khi dùng được · WELCOME rtc → rtcStart", re.search(r'const VER = "web-3\.2[4-9]"', WEB) and "rtcCan() ? { rtc: 1 } : {}" in WEB
-   and "RT.want = !!j.rtc; if (RT.want && rtcCan()) rtcStart();" in WEB)
+ck("web-3.24+ · HELLO gửi rtc:1 khi dùng được · WELCOME rtc → rtcStart", re.search(r'const VER = "web-3\.(2[4-9]|3\d)"', WEB) and "rtcCan() ? { rtc: 1 } : {}" in WEB
+   and ("RT.want = !!j.rtc; if (RT.want && rtcCan()) rtcStart();" in WEB or "RT.want = !!j.rtc; if (RT.want) rtcSiteChk(); if (RT.want && rtcCan()) rtcStart();" in WEB))
 ck("bộ loại thao tác đi kênh 'in' của web KHỚP máy chủ", web_in == bs.RTC_INPUT, web_in)
 ck("send(): thao tác đi kênh 'in' khi UDP on (không thì WebSocket) · S_VIDEO bị bỏ khi on · S_RTC xử lý",
    ("return (RT.on && RTC_IN.has(type) && rtcSend(type, payload)) || wsSend(P.ws, type, payload);" in WEB
