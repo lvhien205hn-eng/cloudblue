@@ -81,6 +81,11 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: gradle -p android-app assembleWebRelease --no-daemon --stacktrace
 
+      # 06/12f: bản web không đóng bộ WebRTC (.so) vào APK — app tải 1 lần từ web/download/webrtc/ và kiểm sha256 ghim trong RtcLib.java.
+      # Kiểm khớp AAR thật + file trên web + APK không còn .so; lệch là DỪNG (không phát hành APK tải về không nạp được UDP).
+      - name: Bộ UDP bản web (06/12f)
+        run: python3 android-app/check-rtclib.py
+
       # Bản CH Play (vn.cloudblue.app, file .aab) — lỗi KHÔNG làm hỏng bản web (continue-on-error)
       - name: Build CH Play bundle (.aab)
         id: play

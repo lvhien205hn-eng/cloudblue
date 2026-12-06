@@ -20,7 +20,7 @@ android {
         targetSdk = 36
         versionCode = vCode
         versionName = "1." + vCode
-        // 06/12b: bỏ x86 32-bit cho gọn APK web (giữ arm64-v8a, armeabi-v7a cho điện thoại và x86_64 cho giả lập PC)
+        // 06/12b: bỏ x86 32-bit (giữ arm64-v8a, armeabi-v7a cho điện thoại và x86_64 cho giả lập PC) — 06/12f: nay chỉ còn áp cho gói CH Play (bản web tải .so theo CPU)
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
         }
@@ -70,6 +70,15 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+// 06/12f: bản web KHÔNG đóng bộ WebRTC (libjingle_peerconnection_so.so, 6,5–12,8 MB mỗi loại CPU) vào APK — app tự tải 1 lần đúng loại CPU
+// từ <web>/download/webrtc/ và kiểm sha256 ghim sẵn (src/web/.../RtcLib.java) → APK web ~2 MB, cập nhật app vẫn nhẹ.
+// Bản CH Play giữ .so trong gói (Play tự chia theo CPU; chính sách Play cấm tải mã chạy được ngoài Play).
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        if (variant.flavorName == "web") variant.packaging.jniLibs.excludes.add("**/libjingle_peerconnection_so.so")
     }
 }
 

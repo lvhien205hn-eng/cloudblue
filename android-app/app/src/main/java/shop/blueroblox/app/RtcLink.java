@@ -180,7 +180,7 @@ final class RtcLink implements StreamClient.RtcBridge {
 
     /** 06/12b: True nếu thư viện WebRTC chưa nạp xong hoặc đã nạp thành công (không trả false nhầm lúc đang nạp). */
     static boolean isSupported() {
-        return !factoryDone || factoryOk;
+        return RtcLib.maybeReady() && (!factoryDone || factoryOk);      // 06/12f: bản web chưa tải bộ UDP (.so) → false (đi TCP, tải nền)
     }
 
     /** Khởi tạo trước thư viện WebRTC ở luồng nền (không chặn UI) để WELCOME về là mở được ngay. */
@@ -197,13 +197,19 @@ final class RtcLink implements StreamClient.RtcBridge {
         synchronized (FACTORY_LOCK) {
             if (factoryDone) return factoryOk;
             factoryStarted = true;
+            if (!RtcLib.prepare(app)) {                              // 06/12f: bản web — bộ UDP chưa tải xong (đang tải nền) → TCP lần này, không chốt "lỗi"
+                factoryStarted = false;
+                Log.i(TAG, "06/12f: chưa có bộ UDP, đi TCP lần này: " + RtcLib.why());
+                return false;
+            }
             EglBase egl = null;
             AudioDeviceModule adm = null;
             try {
-                PeerConnectionFactory.initialize(
-                        PeerConnectionFactory.InitializationOptions.builder(app)
-                                .setEnableInternalTracer(false)
-                                .createInitializationOptions());
+                PeerConnectionFactory.InitializationOptions.Builder ib = PeerConnectionFactory.InitializationOptions.builder(app)
+                        .setEnableInternalTracer(false);
+                org.webrtc.NativeLibraryLoader ld = RtcLib.loader();        // 06/12f: bộ UDP đã tải (files/webrtc) — null = nạp từ APK như cũ
+                if (ld != null) ib.setNativeLibraryLoader(ld);
+                PeerConnectionFactory.initialize(ib.createInitializationOptions());
                 egl = EglBase.create();
                 // Chỉ nhận hình (không nén, không thu âm) — tắt VolumeLogger cho gọn
                 adm = JavaAudioDeviceModule.builder(app)
@@ -218,7 +224,7 @@ final class RtcLink implements StreamClient.RtcBridge {
                 sharedFactory = f;
                 factoryOk = true;
                 initErr = "";
-                Log.i(TAG, "06/12a: đã nạp WebRTC (DefaultVideoDecoderFactory)");
+                Log.i(TAG, "06/12a: đã nạp WebRTC (DefaultVideoDecoderFactory)" + (ld != null ? " · 06/12f: bộ UDP tải về" : " · có sẵn trong APK"));
             } catch (Throwable t) {
                 factoryOk = false;
                 initErr = shortErr(t);
@@ -468,6 +474,9 @@ final class RtcLink implements StreamClient.RtcBridge {
         }
         if (!isLocalEnabled(app)) {
             return Ui.L("Đường UDP: tắt — đã tắt trong cài đặt", "UDP path: off — disabled in settings");
+        }
+        if (!RtcLib.maybeReady()) {                                  // 06/12f: bản web — bộ UDP đang tải lần đầu / CPU lạ
+            return Ui.L("Đường UDP: tắt — ", "UDP path: off — ") + RtcLib.why();
         }
         if (factoryDone && !factoryOk) {
             return Ui.L("Đường UDP: tắt — thiết bị không hỗ trợ", "UDP path: off — device unsupported")
