@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120607 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120608 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -2181,6 +2181,19 @@ def cmd_strike(serial, why):
     return False
 
 
+_CBV_NOB = {}                                      # 06/12i · serial → lúc hết "cbvideo máy này không nhận lệnh B" (vẫn K; đổi bitrate thì bật lại như cũ)
+def cbv_b_strike(serial):
+    """06/12i: cbvideo dừng ngay sau lệnh B / K: 2 lần trong CMD_STRIKE_S → máy này thôi gửi B CMD_BAD_S giây. True = đã thôi."""
+    now = time.time(); k = "cbv:" + str(serial); n, t0 = _CMD_STRIKE.get(k) or (0, now)
+    if now - t0 > CMD_STRIKE_S: n, t0 = 0, now
+    n += 1; _CMD_STRIKE[k] = (n, t0)
+    if n >= 2:
+        _CMD_STRIKE.pop(k, None); _CBV_NOB[serial] = now + CMD_BAD_S
+        log(f"  [cbvideo {serial}] dừng ngay sau lệnh đổi bitrate (lần {n} trong {CMD_STRIKE_S // 60} phút) → thôi gửi B {CMD_BAD_S // 3600} giờ"); return True
+    log(f"  [cbvideo {serial}] dừng ngay sau lệnh — lần 1, bật lại (lần 2 trong {CMD_STRIKE_S // 60} phút mới thôi gửi B)")
+    return False
+
+
 def cmd_mark_bad(serial, why, secs=None):
     """06/12g: bản cbsec không ra hình / không bật được ở máy này → scrcpy gốc secs giây (mặc định CMD_BAD_S)."""
     secs = CMD_BAD_S if secs is None else int(secs)
@@ -2304,6 +2317,7 @@ class ScrcpyVideo:
             for ln in iter(p.stdout.readline, b""):
                 t = ln.decode("utf-8", "replace").strip()
                 if t and "CBCMD on" in t:                                  # 06/12g: bản cbsec có lệnh K / B → xin khung khoá / đổi bitrate tại chỗ
+                    if self.kind == "cbv" and _CBV_NOB.get(self.serial, 0.0) > time.time(): continue   # 06/12i: cbvideo máy này hỏng khi nhận B → thôi
                     self.cmd_ok = True
                     if time.time() - _CMD_SAID.get(self.serial, 0.0) > 6 * 3600:
                         _CMD_SAID[self.serial] = time.time(); log(f"  [hình {self.serial}] ✓ bộ nén nhận lệnh tại chỗ (khung khoá + bitrate không bật lại)")
@@ -2469,8 +2483,9 @@ class ScrcpyVideo:
 
     def set_rate(self, kbps):
         """06/12g: đổi bitrate TẠI CHỖ ('B' + int32 bit/giây — MediaCodec PARAMETER_KEY_VIDEO_BITRATE), không bật lại bộ nén.
-           Chỉ scrcpy bản cbsec đã báo "CBCMD on"; còn lại → False (phiên bật lại bộ nén như cũ)."""
-        if self.kind != "scrcpy" or not self.cmd_ok or self.stopped: return False
+           Chỉ scrcpy bản cbsec đã báo "CBCMD on"; còn lại → False (phiên bật lại bộ nén như cũ).
+           06/12i: cbvideo (Android 9) bản mới cũng báo "CBCMD on K B" → nhận B (openh264 đổi bitrate tại chỗ); cbvideo cũ không báo → không gửi."""
+        if not self.cmd_ok or self.stopped: return False
         p, s = self.proc, self.sock
         if not s or p is None or p.poll() is not None: return False
         try: s.sendall(b"B" + struct.pack(">i", max(100, min(60000, int(kbps))) * 1000))
@@ -5160,6 +5175,9 @@ class Session:
                     if self._cbv() and (self.sent == 0 or getattr(self.enc, "frames_in", 0) == 0):
                         _CBV_BAD[self.serial] = time.time() + CBV_BAD_S       # 27/11f: cbvideo thoát khi chưa ra hình → máy này dùng scrcpy 30 phút
                         log(f"  {self.name}: cbvideo dừng khi chưa ra hình → lấy hình bằng scrcpy {CBV_BAD_S // 60} phút")
+                        await self.restart_video(); continue
+                    if self._cbv() and getattr(self.enc, "cmd_ok", False) and time.time() - float(getattr(self.enc, "t_cmd", 0.0) or 0.0) < CMD_DIE_S:
+                        cbv_b_strike(self.serial)                                     # 06/12i: cbvideo bản có B dừng ngay sau lệnh → 2 lần / 30 phút thôi gửi B
                         await self.restart_video(); continue
                     if self.sent == 0 and getattr(self.enc, "enc", "") == "scrcpy" and getattr(self.enc, "cmdjar", False):
                         cmd_strike(self.serial, "dừng khi chưa ra khung")                # 06/12g: thử bản gốc trước khi đổi cách khác · 06/12h: 2 lần / 30 phút mới gạt

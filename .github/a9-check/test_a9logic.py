@@ -237,7 +237,7 @@ async def main():
     # chọn cbvideo khi mở máy Android 9 · cbvideo lỗi → quay về scrcpy ngay + đánh dấu máy 30 phút
     made = []
     class FakeSV:
-        def __init__(self, serial, msz, fps, kbps, on_au, on_size=None, iframe=1.0, quick=False, ready_wait=12.0, kind="scrcpy"):
+        def __init__(self, serial, msz, fps, kbps, on_au, on_size=None, iframe=1.0, quick=False, ready_wait=12.0, kind="scrcpy", decl=0):   # 05/12b: decl
             self.kind = kind; self.enc = "cbvideo" if kind == "cbv" else "scrcpy"; self.proc = None; self.frames_in = 0
             made.append(kind)
         def start(self):
