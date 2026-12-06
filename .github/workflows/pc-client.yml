@@ -177,6 +177,9 @@ jobs:
           # "setup": web thấy trường này mới đổi nút tải sang /download/CloudBluePC-Setup.exe (lần build không có bộ cài → web quay về link .zip)
           EXTRA=""
           if [ "$SETUP_OK" = "1" ]; then EXTRA=$(printf ',"setup":"CloudBluePC-Setup.exe","setup_size":%s,"setup_sha256":"%s"' "$SETUP_SIZE" "$SETUP_SHA"); fi
+          # 06/12b: GIỮ trường "rtc" (công tắc tắt đường UDP từ xa — sửa tay trong pc.json) qua các lần build
+          RTC=$(python3 -c 'import json; o = json.load(open("blueroblox-site/download/pc.json", encoding="utf-8")); print(json.dumps(o["rtc"]) if isinstance(o, dict) and "rtc" in o else "")' 2>/dev/null || true)
+          if [ -n "$RTC" ]; then EXTRA="$EXTRA,\"rtc\":$RTC"; fi
           printf '{"version":"1.%s","code":%s,"size":%s,"sha256":"%s","date":"%s"%s}\n' "$PC_CODE" "$PC_CODE" "$SIZE" "$SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$EXTRA" > blueroblox-site/download/pc.json
           cat blueroblox-site/download/pc.json
           git config user.name "github-actions[bot]"
