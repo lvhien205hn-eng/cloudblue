@@ -66,6 +66,8 @@ final class RtcLink implements StreamClient.RtcBridge {
     private static final long OFFER_TCP_GRACE_MS = 2_000L;
     private static final long STALL_TIMEOUT_MS = 2_500L;
     private static final long STATS_FRESH_MS = 4_500L;
+    private static final long SRV_AFTER_MS = 1_000L;                 // 06/12g: máy chủ gửi khung sau khung cuối app nhận ≥ 1 giây…
+    private static final long SRV_ARRIVE_MS = 1_000L;                // …và khung đó lẽ ra đã tới ≥ 1 giây → mới tính đứng hình UDP
     private static final long FOREGROUND_GRACE_MS = 3_000L;
     private static final long HEALTHY_RESET_MS = 60_000L;
     private static final long TICK_MS = 1_000L;
@@ -830,8 +832,19 @@ final class RtcLink implements StreamClient.RtcBridge {
         } else if (foreground && now - resumedAt > FOREGROUND_GRACE_MS && now - lastFrameAt > STALL_TIMEOUT_MS) {
             // Sau "on": đứng hình UDP 2,5 giây khi máy chủ vẫn gửi (S_STATS < 4,5 s, fps ≥ 3) hoặc PC disconnected/failed
             JSONObject ss = c.lastServerStats();
-            long ssAge = now - c.lastServerStatsAt();
-            boolean sending = ss != null && ssAge >= 0L && ssAge < STATS_FRESH_MS && ss.optDouble("fps", 0.0) >= 3.0;
+            long ssAt = c.lastServerStatsAt();
+            long ssAge = now - ssAt;
+            boolean fresh = ss != null && ssAge >= 0L && ssAge < STATS_FRESH_MS;
+            boolean sending;
+            if (fresh && ss.has("la")) {
+                // 06/12g: máy chủ báo khung cuối đi UDP cách lúc gửi số liệu "la" giây → chỉ tính đứng hình khi máy chủ đã gửi khung
+                // SAU khung cuối app nhận ≥ 1 giây mà khung đó (lẽ ra đã tới ≥ 1 giây) không tới. Điện thoại thật màn đứng yên gửi khung
+                // từng đợt (S10: 0,25–2,5 khung/giây) → số "fps ≥ 3" của đợt trước làm app tưởng đứng hình rồi về TCP oan.
+                long srvLast = ssAt - Math.round(ss.optDouble("la", 0.0) * 1000.0);
+                sending = srvLast - lastFrameAt > SRV_AFTER_MS && now - srvLast > SRV_ARRIVE_MS;
+            } else {
+                sending = fresh && ss.optDouble("fps", 0.0) >= 3.0;     // máy chủ cũ chưa báo "la"
+            }
             PeerConnection.PeerConnectionState cs = pc.connectionState();
             PeerConnection.IceConnectionState ics = pc.iceConnectionState();
             boolean broken = cs == PeerConnection.PeerConnectionState.DISCONNECTED
