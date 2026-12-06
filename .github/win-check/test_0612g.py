@@ -303,7 +303,7 @@ ck("STREAM_RTC_IDLE_KEY_S=0 → tắt", ik()[0]._rtc_idle_key(CLK[0]) is False)
 g4["RTC_IDLE_KEY_S"] = 1.0
 ck("vòng chính gọi _rtc_idle_key mỗi nhịp · _send_au đường UDP ghi t_au · hằng RTC_IDLE_KEY_S trong conf",
    "self._dims_check(time.time()); self._rtc_idle_key(time.time())" in SS and "self.sent += 1; self.bytes += len(data); self.t_au = time.time()" in SS
-   and 'RTC_IDLE_KEY_S = max(0.0, _float_conf("STREAM_RTC_IDLE_KEY_S", 1.0))' in BSS)
+   and 'RTC_IDLE_KEY_S = max(0.0, _float_conf("STREAM_RTC_IDLE_KEY_S", 0.0))' in BSS)   # mặc định TẮT (S10 thật: K lúc màn đứng yên → lần chạm sau thành khung khoá to)
 e7 = venc(); o7 = mks(e7)
 ck("_cbv_key: scrcpy cbsec → gửi 'K' (xin IDR ngay, khỏi bật lại)", o7._cbv_key(force=True) is True and e7.sock.out == b"K")
 
@@ -389,13 +389,13 @@ s7 = g7s["S7"].__new__(g7s["S7"]); s7.name = "Máy thử"; s7._vui_said = False
 ok7 = s7._rtc_vui(k1) == o1 and s7._rtc_vui(k1) == o1 and len(logs7) == 1 and "SPS hình UDP" in logs7[0]
 ck("Session._rtc_vui: thay SPS + ghi nhật ký 1 lần / phiên", ok7, logs7)
 s7.rtc_st = {"loss": 0.12, "bwe": 2400, "nack": 7, "pli": 2, "qdrop": 0}; s7.rtc_cst = {"fps": 0, "lost": 3, "pair": "host→relay"}; s7.t_au = g7s["time"].time() - 2.5
-_t7 = g7s["time"].time(); s7.rtc_csth = __import__("collections").deque([{"_t": _t7 - 9, "fr": 9, "fd": 9}, {"_t": _t7 - 2, "fr": 2, "fd": 1}, {"_t": _t7 - 1, "fr": 1, "fd": 0}, {"_t": _t7, "fps": 1}], maxlen=6)
+_t7 = g7s["time"].time(); s7.rtc_sth = __import__("collections").deque([{"_t": _t7 - 1, "kbps": 1800, "q": 0}, {"_t": _t7, "kbps": 0, "q": 2}], maxlen=6); s7.rtc_csth = __import__("collections").deque([{"_t": _t7 - 9, "fr": 9, "fd": 9}, {"_t": _t7 - 2, "fr": 2, "fd": 1}, {"_t": _t7 - 1, "fr": 1, "fd": 0, "pk": 40}, {"_t": _t7, "fps": 1}], maxlen=6)
 dg = s7._rtc_diag()
 ck("Session._rtc_diag: mất gói · ước lượng · gửi lại · xin khoá · app khung/giây · loại đường · khung cuối gửi bao lâu",
-   all(x in dg for x in ("mất 12% gói", "ước lượng 2400 kbps", "gửi lại 7", "xin khoá 2", "app 0 khung/giây, mất 3 gói/giây", "host→relay", "khung cuối gửi 2.5 giây trước", "app nhận/giải mã mỗi giây 2/1 1/0"))
+   all(x in dg for x in ("mất 12% gói", "ước lượng 2400 kbps", "gửi lại 7", "xin khoá 2", "app 0 khung/giây, mất 3 gói/giây", "host→relay", "khung cuối gửi 2.5 giây trước", "app (gói·)khung nhận/giải mã mỗi giây 2/1 40·1/0", "cbrtc gửi kbps/hàng mỗi giây 1800/0 0/2"))
    and "9/9" not in dg
    and "bỏ ở hàng chờ" not in dg, dg)
-s7.rtc_st = {}; s7.rtc_cst = {}; s7.t_au = 0.0; s7.rtc_csth.clear()
+s7.rtc_st = {}; s7.rtc_cst = {}; s7.t_au = 0.0; s7.rtc_csth.clear(); s7.rtc_sth.clear()
 ck("Session._rtc_diag: chưa có số liệu → chuỗi rỗng", s7._rtc_diag() == "")
 ck("_send_au: chỉ khung đi UDP qua _rtc_vui (khung khoá / cấu hình, RTC_VUI) · đường TCP giữ SPS gốc",
    "RTC_HUB.au(self.rtc_sid, key, pts, self._rtc_vui(data) if (key or cfg) and RTC_VUI else data)" in SS

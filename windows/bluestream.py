@@ -286,7 +286,7 @@ SEC_ADBROOT = str(C.get("STREAM_SECURE_ADBROOT", "1")).strip().lower() not in ("
 STREAM_CMD = (C.get("STREAM_CMD") or "1").strip().lower() not in ("0", "off", "false", "no")
 CMD_BAD_S = 6 * 3600
 DIMS_LAG_S = max(0.0, _float_conf("STREAM_DIMS_LAG_S", 20.0))      # 06/12g: hạ vì nghẽn → giữ cỡ hình, đổi cỡ sau 20 giây nếu mạng vẫn yếu
-RTC_IDLE_KEY_S = max(0.0, _float_conf("STREAM_RTC_IDLE_KEY_S", 1.0))   # 06/12g: đường UDP + lệnh K: màn đứng yên > 1 giây chưa có khung → xin 1 khung khoá
+RTC_IDLE_KEY_S = max(0.0, _float_conf("STREAM_RTC_IDLE_KEY_S", 0.0))   # 06/12g: TẮT mặc định — đo S10 thật: màn đứng yên Samsung không ra khung nên lệnh K chỉ biến lần chạm sau thành khung khoá ~300 KB (dồn gói, 4G lag); app / web nay dùng số "la" nên không cần giữ ≥ 1 khung/giây
 RTC_VUI = _int_conf("STREAM_RTC_VUI", 1) != 0                              # 06/12g: khung khoá đi UDP → SPS khai "không xếp lại khung" (bộ giải mã Android xuất khung ngay)
 CMD_DIE_S = 5.0                                    # 06/12g: bộ nén (bản cbsec) dừng trong 5 giây sau lệnh K / B → máy đó về scrcpy gốc CMD_BAD_S
 SEC_FILE = ("scrcpy-server-cbsec", "77e883ba28065b40d971efd278cf8040")                                # md5 ghim: file lạ / sai bản không bao giờ chạy trong máy khách
@@ -4081,6 +4081,7 @@ class Session:
         self._vui_said = False                                # 06/12g: đã ghi nhật ký SPS hình UDP 1 lần
         self.t_au = 0.0                                       # 06/12g: lúc gửi khung cuối qua đường UDP
         self.rtc_csth = collections.deque(maxlen=6)           # 06/12g: vài nhịp số liệu UDP gần nhất của app (nhật ký lúc về TCP)
+        self.rtc_sth = collections.deque(maxlen=6)            # 06/12g: … và của cbrtc (gửi bao nhiêu kbps, hàng chờ)
         self._dims_due = 0.0                                  # 06/12g: đã hạ bitrate tại chỗ, giữ cỡ hình — tới lúc này mạng vẫn yếu mới đổi cỡ (bật lại)
         self.net = str(hello.get("net") or "")[:2]           # app điện thoại báo loại mạng: w = wifi · c = 4G/5G
         try: self.dl = max(0, min(10 ** 6, int(float(hello.get("dl") or 0))))      # app / web báo tốc độ tải ước lượng (kbps) — chỉ để bắt đầu nhẹ
@@ -4962,13 +4963,15 @@ class Session:
         try:
             if rs_.get("loss") is not None: out.append(f"mất {round(float(rs_.get('loss') or 0) * 100)}% gói")
             if rs_.get("bwe"): out.append(f"ước lượng {int(rs_.get('bwe'))} kbps")
+            hs = [x for x in self.rtc_sth if time.time() - float(x.get("_t", 0)) < 6.5]
+            if hs: out.append("cbrtc gửi kbps/hàng mỗi giây " + " ".join(f"{int(x.get('kbps') or 0)}/{int(x.get('q') or 0)}" for x in hs))
             for k, lb in (("nack", "gửi lại"), ("pli", "xin khoá"), ("qdrop", "bỏ ở hàng chờ")):
                 if rs_.get(k): out.append(f"{lb} {int(rs_.get(k))}")
             if cs_.get("fps") is not None: out.append(f"app {cs_.get('fps')} khung/giây, mất {cs_.get('lost', 0)} gói/giây")
             if cs_.get("pair"): out.append(str(cs_.get("pair"))[:24])
             if self.t_au > 0: out.append(f"khung cuối gửi {time.time() - self.t_au:.1f} giây trước")
             h = [x for x in self.rtc_csth if time.time() - float(x.get("_t", 0)) < 6.5 and "fr" in x]
-            if h: out.append("app nhận/giải mã mỗi giây " + " ".join(f"{int(x.get('fr') or 0)}/{int(x.get('fd') or 0)}" for x in h))
+            if h: out.append("app (gói·)khung nhận/giải mã mỗi giây " + " ".join((f"{int(x.get('pk') or 0)}·" if "pk" in x else "") + f"{int(x.get('fr') or 0)}/{int(x.get('fd') or 0)}" for x in h))
         except (TypeError, ValueError): pass
         return (" · " + " · ".join(out)) if out else ""
 
@@ -4985,7 +4988,7 @@ class Session:
 
     def _rtc_stats(self, j):
         """Số liệu cbrtc mỗi giây (bwe · loss · rtt · kbps · q · qdrop · pace_ms). Tự hạ / tăng bitrate."""
-        now = time.time(); j["_t"] = now; self.rtc_st = j
+        now = time.time(); j["_t"] = now; self.rtc_st = j; self.rtc_sth.append(j)
         if not self.rtc_on or self.closed or self.is_preview: return
         cur = int(self.kbps_cur or self.kbps_cap or 0)
         loss = float(j.get("loss") or 0); bwe = int(j.get("bwe") or 0); sent = int(j.get("kbps") or 0)

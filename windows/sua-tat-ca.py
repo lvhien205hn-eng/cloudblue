@@ -13,6 +13,10 @@
 #                 Vuốt qua lại giữa các máy: app ĐẬU phiên cũ ở 10 khung · 300 kbps; vuốt quay lại trước đây KẸT 300 kbps (leo dần ≥ 45 giây
 #                 / bậc, mỗi bậc bật lại bộ nén) + mức 300 bị nhớ thành "mạng yếu" 6 giờ → nay về đúng mức trước khi đậu, không nhớ mức đậu.
 #                 Máy chủ tắt STREAM_SECURE (máy thật) vẫn dùng lệnh tại chỗ (chỉ cần file scrcpy-server-cbsec).
+#                 Đường UDP hết về TCP oan: S_STATS có "la" (khung cuối gửi qua UDP cách đây bao lâu) — app PC / web-3.35 / app
+#                 Android chỉ báo đứng hình khi máy chủ gửi khung SAU khung cuối nó nhận (màn đứng yên ≠ đứng hình). SPS khung đi UDP
+#                 khai "không xếp lại khung" khi bộ nén không khai (bộ giải mã Android xuất khung ngay). Về TCP: nhật ký ghi số liệu
+#                 cbrtc + app từng giây (gói / khung nhận / giải mã) để biết vì mạng hay vì máy khách.
 #        06/12e — 📶 UDP QUA VPS TRUNG CHUYỂN (mượt + nét trên 4G cho MỌI máy chủ): máy chủ không mở được cổng UDP trên modem trước đây
 #                 không có đường UDP (khách 4G nối thẳng không được) → nay vnrelay mở thêm đường frp UDP n<N>-udp (VPS:<cổng n<N>-tls>/udp
 #                 → cbrtc), bluestream báo thêm ứng viên VPS (ưu tiên thấp nhất) cho web / app PC / app Android. Tắt riêng: VPS_UDP=0.
