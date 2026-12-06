@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120609 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120610 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        06/12k — 📶 4G/5G ÍT TRỄ + SIÊU NÉT NÉT HƠN — cbrtc 06.12k gắn playout-delay 10…100 ms (bộ đệm chống giật của web / app Android
+#                 ≤ 100 ms; trước 4G rung → 80–250 ms) · web-3.38 đệm trần 60 ms (mạng giật mạnh 100) · hạ bitrate khi RTT dồn ≥ 100 ms (4G không mất gói mà
+#                 trễ dần) · Siêu nét 10000 kbps, máy thật Siêu nét 1920. cbrtc.exe tải theo md5 ghim.
 #        06/12j — 🎮 FPS THEO MÀN HÌNH MÁY — máy thật trước khoá 30 khung (gói thuê ghi 30) dù màn máy 60 Hz → nay phát theo đúng màn máy
 #                 (đo dumpsys display: 60 / 90 / 120 Hz). Trần Cân bằng / Nét 60 → 120: số khung = nhỏ nhất của FPS máy, màn hình khách, bậc mạng.
 #        06/12i — 📶 ANDROID 9 (LDPLAYER) ĐỔI BITRATE TẠI CHỖ — cbvideo.jar bản mới hiểu lệnh B (openh264 đổi bitrate ngay trên luồng nén,
@@ -362,7 +365,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "06/12j"
+VER = "06/12k"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -394,7 +397,7 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 06/12d", "cloud
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
-        "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz("),
+        "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd("),
         "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _cf_loop("),
         "panel.py": ("def ask_identity(",),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan("),

@@ -55,7 +55,7 @@ bs.log = lambda *a: None
 # ========================================================================= 1. cbrtc (Go)
 print("1. cbrtc: pacing · kênh đệm 6 khung · TrackLocalStaticRTP · giả lập mạng kém")
 ck("cbrtc VER 06.12b · TrackLocalStaticRTP · rtp.NewPacketizer(paceMTU, …, H264Payloader)",
-   'const VER = "06.12b"' in GO and "NewTrackLocalStaticRTP" in GO and "TrackLocalStaticSample" not in GO
+   re.search(r'const VER = "06\.12[bk]"', GO) and "NewTrackLocalStaticRTP" in GO and "TrackLocalStaticSample" not in GO
    and "rtp.NewPacketizer(" in GO and "&codecs.H264Payloader{}" in GO)
 ck("kênh đệm 6 khung · goroutine gửi (sendLoop) · kênh đầy → qdrop + keyed=false + askKey",
    "frameQCap     = 6" in GO and "go s.sendLoop(ss)" in GO and "ss.qdrop.Add(1)" in GO
@@ -97,55 +97,52 @@ if node:
         ck("cú pháp JS của play.html (node --check)", not bad, bad)
         m1 = re.search(r"function rtcSetJB\(ms\)\s*\{.*?\n\}", WEB, re.S)
         m2 = re.search(r"function rtcAdjJB\(jitMs,\s*dfrz,\s*lossRate,\s*ddrp,\s*rtt\)\s*\{.*?\n\}", WEB, re.S)
+        m0 = re.search(r"^const RTC_JB_CAP = \d+(?:, RTC_JB_CAP_HI = \d+)?;", WEB, re.M)   # 06/12k: trần bộ đệm là hằng riêng (web-3.38: 60 ms, mạng giật mạnh 100)
         if m1 and m2:
             test_js = (
                 "const RT = { rx: { jitterBufferTarget: -1, playoutDelayHint: -1 }, jb: 0, jbGood: 0 };\n"
-                + m1.group(0) + "\n" + m2.group(0) + "\n"
+                + (m0.group(0) + "\n" if m0 else "") + m1.group(0) + "\n" + m2.group(0) + "\n"
                 + """
 const assert = (c, m) => { if (!c) { console.error("FAIL:", m, RT); process.exit(1); } };
 rtcSetJB(0);
 assert(RT.rx.jitterBufferTarget === 0 && RT.rx.playoutDelayHint === 0, "init 0");
+assert(RTC_JB_CAP === 60, "06/12k cap 60");
 // mạng tốt → giữ 0
 for (let i = 0; i < 12; i++) rtcAdjJB(5, 0, 0, 0, 20);
 assert(RT.jb === 0, "stay 0 on good net");
-// jitter 20 ms → round(20*3+20)=80
-rtcAdjJB(20, 0, 0, 0, 20);
-assert(RT.jb === 80 && RT.rx.jitterBufferTarget === 80 && Math.abs(RT.rx.playoutDelayHint - 0.08) < 1e-9, "jitter 20 -> 80");
+// jitter 12 ms (≤ 15, không mất gói) → chưa tăng
+rtcAdjJB(12, 0, 0, 0, 20);
+assert(RT.jb === 0, "jitter 12 -> stay 0");
+// jitter 13 + đứng hình → round(13*3+20)=59, +30 → kẹp 60
+rtcAdjJB(13, 1, 0, 0, 20);
+assert(RT.jb === 60 && RT.rx.jitterBufferTarget === 60 && Math.abs(RT.rx.playoutDelayHint - 0.06) < 1e-9, "freeze +30 -> cap 60");
 // đứng hình mà mạng sạch (máy chủ đổi bitrate) → KHÔNG tăng
 rtcAdjJB(5, 1, 0, 0, 20);
-assert(RT.jb === 80, "clean-net freeze does not raise");
-// đứng hình + jitter 10 → +30 => 110
-rtcAdjJB(10, 1, 0, 0, 20);
-assert(RT.jb === 110 && RT.rx.jitterBufferTarget === 110, "freeze +30 -> 110");
-// mất gói 2% (≤ 3%) → kẹp 150 dù RTT lớn
-rtcAdjJB(60, 1, 0.02, 0, 300);
-assert(RT.jb === 150 && Math.abs(RT.rx.playoutDelayHint - 0.15) < 1e-9, "cap 150 at loss <= 3%");
-// mất gói 5% + RTT 100 → theo RTT (100*1.2+45*2+20=230) rồi +30 đứng hình → kẹp 250
-rtcAdjJB(45, 0, 0.05, 0, 100);
-assert(RT.jb === 230, "rtt-aware 230");
+assert(RT.jb === 60, "clean-net freeze does not raise");
+// mất gói 5% + RTT 100 (06/12b: 230 → 250) → 06/12k kẹp 60
 rtcAdjJB(45, 1, 0.05, 0, 100);
-assert(RT.jb === 250 && RT.rx.jitterBufferTarget === 250, "cap 250 at loss > 3%");
-// 9 giây tốt → chưa hạ; giây thứ 10 → hạ 20 xuống 230
-for (let i = 0; i < 9; i++) rtcAdjJB(4, 0, 0, 0, 20);
-assert(RT.jb === 250, "not reduced before 10s");
+assert(RT.jb === 60, "06/12k cap 60 even at loss > 3%");
+// 4 giây tốt → chưa hạ; giây thứ 5 → hạ 20 xuống 40
+for (let i = 0; i < 4; i++) rtcAdjJB(4, 0, 0, 0, 20);
+assert(RT.jb === 60, "not reduced before 5s");
 rtcAdjJB(4, 0, 0, 0, 20);
-assert(RT.jb === 230 && RT.rx.jitterBufferTarget === 230, "reduced at 10s -> 230");
+assert(RT.jb === 40 && RT.rx.jitterBufferTarget === 40, "reduced at 5s -> 40");
 // framesDropped > 0 → đặt lại chuỗi tốt (không hạ sớm)
-for (let i = 0; i < 8; i++) rtcAdjJB(4, 0, 0, 0, 20);
+for (let i = 0; i < 3; i++) rtcAdjJB(4, 0, 0, 0, 20);
 rtcAdjJB(4, 0, 0, 1, 20);
-for (let i = 0; i < 9; i++) rtcAdjJB(4, 0, 0, 0, 20);
-assert(RT.jb === 230, "framesDropped resets good streak");
+for (let i = 0; i < 4; i++) rtcAdjJB(4, 0, 0, 0, 20);
+assert(RT.jb === 40, "framesDropped resets good streak");
 rtcAdjJB(4, 0, 0, 0, 20);
-assert(RT.jb === 210, "10th clean sec after drop reduces -> 210");
-// 2 phút tốt liên tiếp → về hẳn 0
-for (let i = 0; i < 120; i++) rtcAdjJB(2, 0, 0, 0, 20);
+assert(RT.jb === 20, "5th clean sec after drop reduces -> 20");
+// 30 giây tốt liên tiếp → về hẳn 0
+for (let i = 0; i < 30; i++) rtcAdjJB(2, 0, 0, 0, 20);
 assert(RT.jb === 0 && RT.rx.jitterBufferTarget === 0 && RT.rx.playoutDelayHint === 0, "returns to 0");
 console.log("OK");
 """
             )
             tf = os.path.join(td, "jb_test.js"); open(tf, "w", encoding="utf-8").write(test_js)
             r = subprocess.run([node, tf], capture_output=True, text=True)
-            ck("chạy thử logic rtcAdjJB / rtcSetJB bằng node (tăng, bỏ qua đứng hình mạng sạch, +30, kẹp 150/250 theo mất gói + RTT, hạ sau 10 giây tốt, về 0)",
+            ck("chạy thử logic rtcAdjJB / rtcSetJB bằng node (tăng, bỏ qua đứng hình mạng sạch, +30, 06/12k: kẹp 60 ms, hạ sau 5 giây tốt, về 0)",
                r.returncode == 0 and "OK" in r.stdout, r.stdout + r.stderr)
         else:
             ck("trích được hàm rtcSetJB / rtcAdjJB", False, "không tìm thấy hàm")
@@ -167,6 +164,7 @@ else:
 print("3. bluestream: _rtc_stats + số liệu admin uq / uqdrop / upace_ms / ujb_t")
 s = types.SimpleNamespace()
 s._rtc_stats = bs.Session._rtc_stats.__get__(s)
+s._rtt_bloat = bs.Session._rtt_bloat.__get__(s)                  # 06/12k: hạ khi RTT dồn
 s.rtc_on = True; s.closed = False; s.is_preview = False; s.name = "cp_thu"
 s.kbps_cur = 3000; s.kbps_cap = 6000; s.q = "auto"; s.rtc_on_t = time.time() - 10
 s.rtc_bad = 0; s.rtc_boost = True; s.rate_t = 0; s.restart_req = None
@@ -191,7 +189,7 @@ ck("bluestream BS_SUB 06/12b · cb-gen ≥ 2026120602 · dòng khởi động 06
    bs.BS_SUB in ("06/12b", "06/12e", "06/12g") and gen(BSS) >= 2026120602 and 'log("bản 06/12b: đường UDP mượt mạng kém' in BSS)
 ck("md5 RTC_FILE trong bluestream KHỚP windows/cbrtc.exe", md5 and bs.RTC_FILE == ("cbrtc.exe", md5), (bs.RTC_FILE, md5))
 ck("sua-tat-ca VER 06/12b+ · cb-gen ≥ 2026120602 · FILES + MARK_RUN + lịch sử đầu file",
-   sua.VER in ("06/12b", "06/12c", "06/12d", "06/12e", "06/12g", "06/12h", "06/12i", "06/12j") and gen(SUA) >= 2026120602
+   sua.VER in ("06/12b", "06/12c", "06/12d", "06/12e", "06/12g", "06/12h", "06/12i", "06/12j", "06/12k") and gen(SUA) >= 2026120602
    and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and sua.MARK_RUN["bluestream"] == "bản 06/12g: lệnh tại chỗ cho bộ nén"
    and 'log("' + sua.MARK_RUN["bluestream"] in BSS
@@ -200,7 +198,7 @@ ck("guard khớp sua-tat-ca MUST bluestream", tuple(sua.MUST["bluestream.py"]) =
 ck("tài liệu giao thức §7 ghi nhận 06/12b + jb_t", "06/12b" in DOC and "jb_t" in DOC)
 if os.name == "nt" and md5:
     r = subprocess.run([cb, "-version"], capture_output=True, text=True, timeout=20)
-    ck("cbrtc.exe chạy được và báo bản 06.12b", r.returncode == 0 and "06.12b" in r.stdout, r.stdout + r.stderr)
+    ck("cbrtc.exe chạy được và báo bản 06.12b", r.returncode == 0 and ("06.12b" in r.stdout or "06.12k" in r.stdout), r.stdout + r.stderr)
 
 print(f"\n{OK}/{OK + FAIL} đạt")
 sys.exit(1 if FAIL else 0)

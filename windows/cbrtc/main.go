@@ -37,7 +37,7 @@ import (
 	"github.com/pion/webrtc/v4"
 )
 
-const VER = "06.12b"
+const VER = "06.12k"
 
 // Thông số rải gói đều (pacing) cho khung lớn
 const (
@@ -49,6 +49,24 @@ const (
 	paceMinCap    = 6 * time.Millisecond // giới hạn thời gian rải tối thiểu
 	paceMaxCap    = 30 * time.Millisecond
 )
+
+// 06/12k · PLAYOUT-DELAY (RTP header extension của WebRTC): máy chủ báo trình duyệt / app Android "đệm chống giật ≥ min, ≤ max ms"
+// (bluestream gửi 10,100). Không có thì Chrome / libwebrtc tự nâng bộ đệm theo độ rung mạng — trên 4G/5G đệm 80–250 ms = trễ thao tác
+// cao, trong khi Wi-Fi nhà gần như 0. KHÔNG dùng min 0: libwebrtc chuyển sang "low-latency rendering" (hiện ngay, bỏ đệm) → đo bằng
+// Chrome thật trên 4G rung: giật gấp ~10 lần. Web vẫn tự đặt jitterBufferTarget khi mạng xấu thật → bị kẹp ≤ max.
+const pdURI = "http://www.webrtc.org/experiments/rtp-hdrext/playout-delay"
+
+// pdPayload: 3 byte của extension (đơn vị 10 ms, 12 bit mỗi số). ok = false khi không dùng (max < 0) hoặc số sai.
+func pdPayload(minMs, maxMs int) ([]byte, bool) {
+	if maxMs < 0 || minMs < 0 || minMs > maxMs || maxMs > 40950 {
+		return nil, false
+	}
+	b, err := rtp.PlayoutDelayExtension{MinDelay: uint16((minMs + 5) / 10), MaxDelay: uint16((maxMs + 5) / 10)}.Marshal()
+	if err != nil {
+		return nil, false
+	}
+	return b, true
+}
 
 // Loại khung trên đường nội bộ bluestream ↔ cbrtc
 const (
@@ -151,6 +169,7 @@ type sess struct {
 	keyed   atomic.Bool  // đã gửi khung khoá đầu tiên sau khi nối
 	hasPts  bool
 	lastPts uint64
+	lastAt  time.Time // 06/12k: lúc gửi khung trước (đồng hồ thật — dùng khi pts không dùng được)
 	ts      uint32
 	q       chan frame
 	done    chan struct{}
@@ -162,6 +181,8 @@ type sess struct {
 	qdrop   atomic.Int64 // cộng dồn số khung bỏ vì kênh đầy
 	paceNs  atomic.Int64 // tổng thời gian rải (ns) trong 1 giây qua
 	paceN   atomic.Int64 // số khung đã gửi trong 1 giây qua
+	pdID    uint8        // 06/12k: số hiệu extension playout-delay đã thoả thuận (0 = không gửi)
+	pdBuf   []byte       // 06/12k: 3 byte playout-delay gắn vào MỌI gói
 }
 
 func newSess(sid uint32, track rtpWriter) *sess {
@@ -198,10 +219,15 @@ func h264Codecs() []webrtc.RTPCodecParameters {
 }
 
 // API riêng cho mỗi phiên (bộ ước lượng băng thông GCC gắn theo từng kết nối)
-func (s *server) newAPI(kbps int, onBWE func(cc.BandwidthEstimator)) (*webrtc.API, error) {
+func (s *server) newAPI(kbps int, pd bool, onBWE func(cc.BandwidthEstimator)) (*webrtc.API, error) {
 	m := &webrtc.MediaEngine{}
 	for _, c := range h264Codecs() {
 		if err := m.RegisterCodec(c, webrtc.RTPCodecTypeVideo); err != nil {
+			return nil, err
+		}
+	}
+	if pd { // 06/12k: chỉ nhận extension khi bluestream xin (offer có "pd") — trình duyệt / app có đề nghị thì câu trả lời mới có
+		if err := m.RegisterHeaderExtension(webrtc.RTPHeaderExtensionCapability{URI: pdURI}, webrtc.RTPCodecTypeVideo); err != nil {
 			return nil, err
 		}
 	}
@@ -235,6 +261,7 @@ func (s *server) newAPI(kbps int, onBWE func(cc.BandwidthEstimator)) (*webrtc.AP
 type offerMsg struct {
 	SDP  string `json:"sdp"`
 	Kbps int    `json:"kbps"`
+	PD   []int  `json:"pd,omitempty"` // 06/12k: [min, max] ms playout-delay · thiếu = không gửi (như 06.12b)
 }
 
 func (s *server) open(sid uint32, body []byte) {
@@ -253,7 +280,13 @@ func (s *server) open(sid uint32, body []byte) {
 		return
 	}
 	ss := newSess(sid, track)
-	api, err := s.newAPI(o.Kbps, func(e cc.BandwidthEstimator) { ss.bwe.Store(e) })
+	var pdb []byte
+	if len(o.PD) == 2 {
+		if b, ok := pdPayload(o.PD[0], o.PD[1]); ok {
+			pdb = b
+		}
+	}
+	api, err := s.newAPI(o.Kbps, pdb != nil, func(e cc.BandwidthEstimator) { ss.bwe.Store(e) })
 	if err != nil {
 		s.ctl.sendJSON(tAnswer, sid, map[string]string{"err": "api: " + err.Error()})
 		return
@@ -303,6 +336,13 @@ func (s *server) open(sid uint32, body []byte) {
 		s.ctl.sendJSON(tAnswer, sid, map[string]string{"err": "answer: " + err.Error()})
 		return
 	}
+	if pdb != nil { // 06/12k: số hiệu extension do bên đề nghị chọn (Chrome thường là 5) — không đề nghị thì không gửi
+		for _, e := range sender.GetParameters().HeaderExtensions {
+			if e.URI == pdURI && e.ID > 0 && e.ID < 15 {
+				ss.pdID, ss.pdBuf = uint8(e.ID), pdb
+			}
+		}
+	}
 	gather := webrtc.GatheringCompletePromise(pc)
 	if err := pc.SetLocalDescription(answer); err != nil {
 		pc.Close()
@@ -316,7 +356,11 @@ func (s *server) open(sid uint32, body []byte) {
 	s.mu.Lock()
 	s.sessions[sid] = ss
 	s.mu.Unlock()
-	s.ctl.sendJSON(tAnswer, sid, map[string]string{"sdp": pc.LocalDescription().SDP})
+	ans := map[string]any{"sdp": pc.LocalDescription().SDP}
+	if ss.pdID > 0 {
+		ans["pd"] = o.PD // 06/12k: báo bluestream extension đã bật (ghi nhật ký / Thông số admin)
+	}
+	s.ctl.sendJSON(tAnswer, sid, ans)
 	go s.sendLoop(ss)
 	go s.rtcpLoop(ss)
 	go s.statsLoop(ss)
@@ -408,15 +452,30 @@ func (s *server) statsLoop(ss *sess) {
 	}
 }
 
+// nowFn: đồng hồ của nextTiming (bài thử thay được).
+var nowFn = time.Now
+
 // nextTiming tính khoảng cách khung (Duration) và timestamp RTP 90 kHz từ pts (µs) của bluestream.
-// Khung đầu dùng timestamp 0; khoảng < 0 hoặc ≥ 2 giây thì dùng mặc định 16 ms.
+// Khung đầu dùng timestamp 0; khoảng pts 0..2 giây → theo pts; pts trùng khung trước → 16 ms như cũ.
+// 06/12k: nghỉ ≥ 2 giây (màn đứng yên — scrcpy không gửi khung) hoặc pts lùi (bộ nén bật lại) → theo ĐỒNG HỒ THẬT
+// (≤ 10 phút). Trước: chỉ +16 ms → khung tới sau 3 giây mà nhãn thời gian chỉ cách 16 ms = trình duyệt / app Android
+// tưởng mạng rung hàng trăm ms (đo thật S10 06/12: jitter 207 ms trên LAN 1 ms) → tự nâng bộ đệm, thao tác trễ.
 func (ss *sess) nextTiming(pts uint64) (time.Duration, uint32) {
 	d := 16 * time.Millisecond
+	now := nowFn()
 	if ss.hasPts {
+		var dd time.Duration
 		if pts > ss.lastPts {
-			dd := time.Duration(pts-ss.lastPts) * time.Microsecond
-			if dd > 0 && dd < 2*time.Second {
-				d = dd
+			dd = time.Duration(pts-ss.lastPts) * time.Microsecond
+		}
+		if dd > 0 && dd < 2*time.Second {
+			d = dd
+		} else if pts != ss.lastPts && !ss.lastAt.IsZero() {
+			if w := now.Sub(ss.lastAt); w > 0 {
+				d = w
+				if d > 10*time.Minute {
+					d = 10 * time.Minute
+				}
 			}
 		}
 		ss.ts += uint32((d / time.Microsecond) * 90 / 1000)
@@ -425,6 +484,7 @@ func (ss *sess) nextTiming(pts uint64) (time.Duration, uint32) {
 		ss.ts = 0
 	}
 	ss.lastPts = pts
+	ss.lastAt = now
 	return d, ss.ts
 }
 
@@ -433,6 +493,9 @@ func (ss *sess) packetizeFrame(data []byte, ts uint32) []*rtp.Packet {
 	pkts := ss.pkz.Packetize(data, 0)
 	for _, p := range pkts {
 		p.Timestamp = ts
+		if ss.pdID > 0 {
+			_ = p.Header.SetExtension(ss.pdID, ss.pdBuf) // 06/12k: mọi gói (khung nào cũng mang giới hạn đệm, mất gói đầu vẫn còn)
+		}
 	}
 	return pkts
 }

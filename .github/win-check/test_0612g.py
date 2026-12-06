@@ -303,7 +303,7 @@ g4["RTC_IDLE_KEY_S"] = 0.0
 ck("STREAM_RTC_IDLE_KEY_S=0 → tắt", ik()[0]._rtc_idle_key(CLK[0]) is False)
 g4["RTC_IDLE_KEY_S"] = 1.0
 ck("vòng chính gọi _rtc_idle_key mỗi nhịp · _send_au đường UDP ghi t_au · hằng RTC_IDLE_KEY_S trong conf",
-   "self._dims_check(time.time()); self._rtc_idle_key(time.time())" in SS and "self.sent += 1; self.bytes += len(data); self.t_au = time.time()" in SS
+   "self._dims_check(time.time()); self._rtc_idle_key(time.time())" in SS and re.search(r"self\.sent \+= 1; self\.bytes \+= len\(data\); self\.t_au = (time\.time\(\)|now_)$", SS, re.M)
    and 'RTC_IDLE_KEY_S = max(0.0, _float_conf("STREAM_RTC_IDLE_KEY_S", 0.0))' in BSS)   # mặc định TẮT (S10 thật: K lúc màn đứng yên → lần chạm sau thành khung khoá to)
 e7 = venc(); o7 = mks(e7)
 ck("_cbv_key: scrcpy cbsec → gửi 'K' (xin IDR ngay, khỏi bật lại)", o7._cbv_key(force=True) is True and e7.sock.out == b"K")
@@ -449,7 +449,7 @@ SUA = rd("windows", "sua-tat-ca.py")
 ck("bluestream BS_SUB 06/12g · cb-gen ≥ 2026120606 · dòng khởi động", re.search(r'^BS_SUB = "06/12g"', BSS, re.M) and gen(BSS) >= 2026120606
    and 'log("bản 06/12g: lệnh tại chỗ cho bộ nén — "' in BSS)
 ck("sua-tat-ca VER 06/12g · cb-gen ≥ 2026120606 · FILES · MARK_RUN khớp dòng khởi động · lịch sử",
-   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j") and gen(SUA) >= 2026120606 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
+   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k") and gen(SUA) >= 2026120606 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and sua.MARK_RUN["bluestream"] == "bản 06/12g: lệnh tại chỗ cho bộ nén" and 'log("' + sua.MARK_RUN["bluestream"] in BSS and "#        06/12g —" in SUA)
 ck("MUST bluestream có set_rate + cmd_jar · sua-tat-ca và guard GIỐNG HỆT",
    "def set_rate(" in sua.MUST["bluestream.py"] and "def cmd_jar(" in sua.MUST["bluestream.py"]
