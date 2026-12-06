@@ -167,11 +167,13 @@ class Link:
 def mk():
     S = bs.Session
     s = types.SimpleNamespace()
-    for k in ("_rtc_msg", "_rtc_offer", "_rtc_stop", "_rtc_state", "_rtc_pli", "_rtc_stats", "_rtc_raise_ok", "_rtc_input", "_send_au", "_raise_to"):
+    for k in ("_rtc_msg", "_rtc_offer", "_rtc_stop", "_rtc_state", "_rtc_pli", "_rtc_stats", "_rtc_raise_ok", "_rtc_input", "_send_au", "_raise_to",
+              "_rtc_vui", "_rtc_diag"):                            # 06/12g: SPS khung đi UDP · nhật ký về TCP
         setattr(s, k, getattr(S, k).__get__(s))
     s.link = Link(); s.name = "cp_thu"; s.closed = False; s.is_preview = False; s.want_rtc = True
     s.rtc_sid = 0; s.rtc_on = False; s.rtc_on_t = 0.0; s.rtc_bad = 0; s.rtc_boost = False; s.rtc_n = 0; s.rtc_in_n = 0
     s.rtc_st = {}; s.rtc_cst = {}
+    s._vui_said = False; s.t_au = 0.0; s.rtc_csth = __import__("collections").deque(maxlen=6); s.rtc_sth = __import__("collections").deque(maxlen=6)   # 06/12g
     s.inflight = __import__("collections").deque([(1, 10, time.time())]); s.ack_pts = 5; s.wait_key = False
     s.sent = 0; s.bytes = 0; s.key_grace = 0; s.last_key_sent = 0.0; s.last_restart = 0.0; s.restart_req = None
     s.cur_q = "bal"; s.q = "auto"; s.kbps_req = 0; s.kbps_cur = 1500; s.kbps_cap = 3000

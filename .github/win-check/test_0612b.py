@@ -171,6 +171,7 @@ s.rtc_on = True; s.closed = False; s.is_preview = False; s.name = "cp_thu"
 s.kbps_cur = 3000; s.kbps_cap = 6000; s.q = "auto"; s.rtc_on_t = time.time() - 10
 s.rtc_bad = 0; s.rtc_boost = True; s.rate_t = 0; s.restart_req = None
 s.rtc_st = {}; s.rtc_cst = {"_t": time.time(), "jb_t": 60, "frz": 0}
+s.rtc_sth = __import__("collections").deque(maxlen=6)              # 06/12g: lịch sử số liệu cbrtc (nhật ký về TCP)
 s.congest = __import__("collections").deque(); s.calm_since = 0
 s._rtc_stats({"bwe": 4500, "loss": 0.01, "rtt": 22, "kbps": 2800, "q": 1, "qdrop": 2, "pace_ms": 8.5})
 ck("_rtc_stats lưu nguyên q / qdrop / pace_ms và KHÔNG đổi logic bitrate khi mạng ổn",
