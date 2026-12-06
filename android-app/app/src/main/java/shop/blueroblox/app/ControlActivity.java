@@ -155,6 +155,11 @@ public class ControlActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        try {                                                   // 06/12j: tần số màn hình điện thoại khách → số khung xin máy chủ (60 / 90 / 120)
+            android.view.Display dp = getWindowManager().getDefaultDisplay(); float hz = dp.getRefreshRate();
+            if (android.os.Build.VERSION.SDK_INT >= 23) for (android.view.Display.Mode md : dp.getSupportedModes()) hz = Math.max(hz, md.getRefreshRate());
+            StreamClient.uiHz = hz >= 105f ? 120 : hz >= 80f ? 90 : 60;
+        } catch (Throwable ignored) { }
         Ui.init(this);
         id = phoneId(getIntent());
         pc = isPcLink(getIntent());

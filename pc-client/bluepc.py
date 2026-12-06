@@ -417,6 +417,31 @@ def register_protocol():
         log("register_protocol:", e)
 
 
+def hz_bucket(hz):
+    """06/12j: tần số màn hình (Hz) → số khung xin máy chủ: 60 / 90 / 120 (đọc lỗi / màn thường = 60)."""
+    try: hz = float(hz or 0)
+    except (TypeError, ValueError): hz = 0.0
+    return 120 if hz >= 105 else 90 if hz >= 80 else 60
+
+
+_DISP_HZ = []
+def disp_hz():
+    """06/12j: tần số quét màn hình chính của PC (GetDeviceCaps VREFRESH) → 60 / 90 / 120. Gửi kèm HELLO khi xem điện thoại:
+       máy thật 120 Hz chỉ phát 120 khung khi màn PC cũng ≥ 105 Hz (màn 60 Hz nhận 60 — khỏi phí đường truyền). Đo 1 lần / lần mở app."""
+    if _DISP_HZ: return _DISP_HZ[0]
+    hz = 0
+    if os.name == "nt":
+        try:
+            import ctypes
+            u, g = ctypes.windll.user32, ctypes.windll.gdi32
+            dc = u.GetDC(0)
+            try: hz = int(g.GetDeviceCaps(dc, 116))       # 116 = VREFRESH (0 / 1 = mặc định phần cứng)
+            finally: u.ReleaseDC(0, dc)
+        except Exception: hz = 0
+    v = hz_bucket(hz if hz > 1 else 0); _DISP_HZ.append(v)
+    return v
+
+
 def clip_get():
     if os.name == "nt":
         try:
@@ -1283,6 +1308,7 @@ class Viewer:
         use_rtc = (not self.pc) and (not self._rtc_disabled_why())
         cli = brstream.StreamClient(ep, lambda force=False: self.auth.token(force), self.pid,
                                     lambda k, d, g=g: self.on_event(k, d) if g == self.gen else None, q=self.q, client="pc", fpsx=(self.fpsx or None) if self.pc else None,
+                                    fps=None if self.pc else disp_hz(),      # 06/12j: xem điện thoại → xin số khung = màn hình PC (60 / 90 / 120)
                                     prefer=tuple(pref) if pref else None, kind="pc" if self.pc else "phone", audio=not self.pc, rtc=use_rtc)
         self.node = ep.get("node")
         if self.rtc is not None: self.rtc.stop(send_off=False, clear_want=True)

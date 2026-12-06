@@ -166,6 +166,9 @@ public final class StreamClient {
     private volatile int previewMax = 480;
     // 18/11 · ô điều khiển trong màn "nhiều máy" (xem tile()): giới hạn riêng của phiên — 0 = theo mức chất lượng
     private volatile int tileMaxh = 0, tileFps = 0, tileKbps = 0;
+    /** 06/12j: tần số màn hình điện thoại khách (60 / 90 / 120 Hz) — ControlActivity đặt lúc mở. Số khung xin máy chủ khi không phải ô nhỏ
+     *  (trước cố định 60): máy chủ lấy số nhỏ nhất giữa số này, FPS máy (máy thật = màn máy) và bậc mạng. */
+    static volatile int uiHz = 60;
     private volatile boolean limitPending = false;       // limit() gọi lúc chưa vào phiên → gửi ngay sau WELCOME
     private Thread net;
     // chỉ luồng mạng dùng
@@ -297,7 +300,7 @@ public final class StreamClient {
      *  số fps cũ khi tin không có; có "fps" + không đổi mức → máy chủ coi là app tự chỉnh, không xoá mức mạng đã dò. */
     private boolean sendLimit() {
         try {
-            return send(C_QUALITY, new JSONObject().put("q", q).put("fps", tileFps > 0 ? tileFps : 60).put("kbps", tileKbps)
+            return send(C_QUALITY, new JSONObject().put("q", q).put("fps", tileFps > 0 ? tileFps : Math.max(60, Math.min(120, uiHz))).put("kbps", tileKbps)
                     .toString().getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) { return false; }
     }

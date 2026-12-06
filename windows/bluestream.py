@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120608 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120609 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -160,7 +160,9 @@ JAR_DEV = "/data/local/tmp/br-scrcpy-2.4.jar"
 CERT, CKEY = os.path.join(RTC, "stream-cert.pem"), os.path.join(RTC, "stream-key.pem")
 PHONES_JSON = os.path.join(B, "redroid", "phones.json")
 
-PRESETS = {"eco": (960, 30, 1500), "bal": (1280, 60, 3000), "hd": (1600, 60, 6000)}     # cạnh dài tối đa, FPS, kbps
+PRESETS = {"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 6000)}     # cạnh dài tối đa, FPS, kbps
+# 06/12j: trần FPS của Cân bằng / Nét = 120 (trước 60) — số khung thật = số NHỎ NHẤT của: FPS máy (gói máy ảo / màn hình máy thật),
+#        số khung app khách xin (theo màn hình khách) và bậc mạng (AUTO_TIERS). Máy ảo gói 30 / 60 FPS vẫn 30 / 60 như cũ.
 # Chế độ TỰ ĐỘNG: bitrate tự hạ / tự tăng theo tốc độ app nhận thật (ACK). Bitrate thấp → giảm luôn độ nét + khung/giây
 # (ít điểm ảnh = ít dữ liệu, máy ảo mã hoá + điện thoại giải mã kịp → hết giật, hết trễ dồn). Mạng khoẻ thì về đủ 1280 · 60 FPS.
 AUTO_TIERS = ((300, 480, 15), (450, 640, 20), (800, 854, 24), (1300, 1024, 30), (2000, 1280, 30))      # (dưới kbps, cạnh dài tối đa, FPS tối đa)
@@ -256,6 +258,8 @@ def _norm_repo_raw(v):
     return s if _REPO_RAW_RX.fullmatch(s) else _REPO_RAW_MAIN
 CBV_RAW = _norm_repo_raw(C.get("REPO_RAW")) + "/windows/"
 REAL_FPS_F = os.path.join(B, "logs", "real-fps.json")          # 05/12: cpapi /display ghi FPS mới cho máy thật → mở lại luồng hình ngay
+REAL_HZ_MAX = 120                                               # 06/12j: trần số khung máy thật (màn 144 Hz → 120)
+_REAL_HZ = {}                                                   # 06/12j: serial máy thật → (tần số quét màn hình, lúc đo)
 CBV_API = (C.get("REPO_API") or "https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents").rstrip("/") + "/windows/"
 CBV_STATS = max(0, _int_conf("STREAM_CBV_STATS_S", 5))                  # cbvideo báo thống kê mỗi chừng này giây → Thông số web (nhật ký chỉ ghi 10 phút / lần)
 CBV_KEY_GAP = 0.25                                                       # xin khung khoá tối đa 4 lần / giây
@@ -1332,6 +1336,34 @@ class Encoder:
 
 
 # ================================================================ Điều khiển: scrcpy-server 2.4 (chỉ điều khiển)
+def real_hz_parse(txt):
+    """06/12j: tần số quét CAO NHẤT màn hình hỗ trợ, đọc từ `dumpsys display` (các chế độ "fps=60.000004" · "refreshRate 120.0").
+       0 = không đọc được."""
+    vals = []
+    for m in re.finditer(r"(?:\bfps=|refreshRate[ =:]+)([0-9]{2,3}(?:\.[0-9]+)?)", txt or ""):
+        try: v = float(m.group(1))
+        except ValueError: continue
+        if 20.0 <= v <= 250.0: vals.append(v)
+    return int(round(max(vals))) if vals else 0
+
+
+def real_hz(serial):
+    """06/12j: máy thật phát hình theo ĐÚNG màn hình máy (60 / 90 / 120 Hz), không khoá theo số FPS lúc thuê.
+       Đo 1 lần (dumpsys display) rồi nhớ 6 giờ; đo hỏng → 0 (dùng FPS ghi ở máy như cũ), 10 phút sau đo lại."""
+    v = _REAL_HZ.get(serial)
+    if v and time.time() - v[1] < (6 * 3600 if v[0] else 600): return v[0]
+    hz = 0
+    try:
+        code, out, err = adb(serial, "shell", "dumpsys display | grep -E 'fps=|refreshRate' | head -80", timeout=8)
+        hz = real_hz_parse(out)
+    except Exception:
+        hz = 0
+    hz = max(30, min(REAL_HZ_MAX, hz)) if hz else 0
+    _REAL_HZ[serial] = (hz, time.time())
+    if hz: log(f"  [hình {serial}] màn hình máy thật {hz} Hz → phát tối đa {hz} khung/giây")
+    return hz
+
+
 def adb(serial, *args, timeout=20):
     try:
         r = subprocess.run([ADB, "-s", serial, *args], capture_output=True, timeout=timeout, creationflags=NOWIN)
@@ -4414,7 +4446,12 @@ class Session:
         if self.a9 and A9_MAXH and self.cur_q != "hd": maxh = min(maxh, max(480, A9_MAXH))   # 27/11e: Android 9 nén phần mềm → hình ≤ 960
         if self.maxh_req: maxh = min(maxh, max(320, self.maxh_req))
         if self.fps_req: fps = max(10, min(fps, self.fps_req))
-        try: fps = max(10, min(fps, int(self.phone.get("fps") or 60)))         # không vượt FPS khách đã mua
+        try:
+            cap = int(self.phone.get("fps") or 60)                         # không vượt FPS khách đã mua (máy ảo)
+            rh = int(getattr(self, "real_hz", 0) or 0)
+            if self.phone.get("real") and rh > 0:                          # 06/12j: máy thật → theo màn hình máy (60 / 90 / 120), không khoá 30.
+                cap = rh if cap >= 60 else min(cap, rh)                     #   Khách TỰ hạ FPS (< 60) trong hộp Màn hình → giữ đúng số khách chọn
+            fps = max(10, min(fps, cap))
         except (TypeError, ValueError): pass
         if self.kbps_req: kbps = max(300, min(20000, self.kbps_req))
         elif self.rtc_on and self.q == "auto": kbps = max(kbps, RTC_AUTO_KBPS)   # 06/12a: đường UDP chịu tải tốt → Tự động được lên cao hơn (nét hơn)
@@ -4483,6 +4520,8 @@ class Session:
             src = ScrcpySource(self.serial, self.phone.get("res")); src.open(); self.src = src
             if self.closed: raise Closed()
             wait = 0.0                                         # vừa hỏi adb xong → bộ scrcpy khỏi hỏi lại
+        if (self.phone or {}).get("real") and not int(getattr(self, "real_hz", 0) or 0):
+            self.real_hz = real_hz(self.serial)                # 06/12j: đo tần số màn hình máy thật (1 lần / 6 giờ, luồng nền)
         ow, oh, fps, kbps = self._dims()
         self.gen += 1; g = self.gen
         old_enc = self.enc
