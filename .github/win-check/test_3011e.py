@@ -167,7 +167,7 @@ ck("heartbeat: đỗ thì không ghi dòng máy chủ · máy thật gửi metri
 ck("vòng chính + vòng huỷ đơn treo / máy thật / chuyển máy: máy đỗ không làm gì (vẫn tự cập nhật)",
    CPD.count('if _ng["park"]: time.sleep(30); continue') == 3 and 'if _ng["park"]:                             # 30/11e' in CPD
    and 'if WIN and FOLLOW_ON and n % 100 == 17: bg_job("follow", _bg_follow)' in CPD)
-ck("cloudphoned: bản 30/11e · đọc cloudphone.conf có dấu BOM", 'CPD_VER = "03/12m"' in CPD and "cloudphoned bản 03/12m chạy" in CPD
+ck("cloudphoned: bản 30/11e · đọc cloudphone.conf có dấu BOM", 'CPD_VER = "06/12c"' in CPD and "cloudphoned bản 06/12c chạy" in CPD
    and 'open(CONF, encoding="utf-8-sig", errors="replace")' in CPD and 'open(CONF, encoding="utf-8-sig", errors="replace")' in CPA)
 
 print("3. sua-tat-ca · bước 0: tìm đúng tên máy chủ theo máy khách đang nằm ở đây → sửa cloudphone.conf")
@@ -284,9 +284,9 @@ print("4. dấu bản khớp · bảng CloudBlue · thẻ máy chủ trên web")
 src = {"cloudphoned.py": CPD, "windows/bluestream.py": BSS, "cpapi.py": CPA, "windows/panel.py": PAN, "windows/vnrelay.py": rd("windows", "vnrelay.py"),
        "windows/pcrelay.py": rd("windows", "pcrelay.py"), "windows/phonectl.py": rd("windows", "phonectl.py"), "windows/vpsrelay.py": rd("windows", "vpsrelay.py"), "windows/maythat.py": rd("windows", "maythat.py")}
 miss = [(gp, mark) for gp, local, mark, svc in sua.FILES if mark not in src.get(gp, "")]
-ck("sua-tat-ca 30/11e: MỌI dấu bản trong FILES đều có trong file trên GitHub (không còn dấu cũ làm lượt cập nhật báo 'GitHub chưa có bản mới')", sua.VER == "06/12b" and not miss, miss)
+ck("sua-tat-ca 30/11e: MỌI dấu bản trong FILES đều có trong file trên GitHub (không còn dấu cũ làm lượt cập nhật báo 'GitHub chưa có bản mới')", sua.VER == "06/12c" and not miss, miss)
 ck("  … đủ file: cloudphoned 30/11e · bluestream 30/11e · vnrelay 30/11a · pcrelay · panel 30/11e · phonectl 28/11h · cpapi 30/11e",
-   [(gp, mark) for gp, local, mark, svc in sua.FILES] == [("cloudphoned.py", "cloudphoned bản 03/12m"), ("windows/bluestream.py", 'BS_SUB = "06/12b"'),
+   [(gp, mark) for gp, local, mark, svc in sua.FILES] == [("cloudphoned.py", "cloudphoned bản 06/12c"), ("windows/bluestream.py", 'BS_SUB = "06/12b"'),
                                                           ("windows/vnrelay.py", 'VNRELAY_VER = "03/12m"'), ("windows/pcrelay.py", 'PCRELAY_VER = "03/12n"'),
                                                           ("windows/panel.py", 'PANEL_SUB = "30/11e"'), ("windows/phonectl.py", 'PCTL_SUB = "04/12f"'), ("cpapi.py", "cpapi bản 04/12c"),
                                                           ("windows/vpsrelay.py", 'VPSRELAY_VER = "03/12l"'), ("windows/maythat.py", 'MAYTHAT_VER = "03/12l"')], sua.FILES)

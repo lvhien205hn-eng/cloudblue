@@ -104,6 +104,8 @@ jobs:
       - name: "06/12b — cbrtc (Go) · go vet + go test (pacing, kênh đệm, lossyConn)"
         working-directory: windows/cbrtc
         run: go vet ./... && go test -v ./...
+      - name: 06/12c — card đồ hoạ QUÁ NÓNG (ngưỡng + trễ hồi + gpu_hot + Telegram) · bằng chứng tắt ngang Windows (crash_parse) · web-3.32
+        run: python3 .github/win-check/test_0612c.py
 
   emu:
     needs: sim
