@@ -8,6 +8,8 @@
    4. Session: _kcmd · _rate_live (chỉ đổi bitrate → tại chỗ; đổi cỡ hình / số khung / khai khung / bộ nén cũ → bật lại như cũ)
    5. Vòng chính: restart_req "quality" + "mạng ổn → tăng" thử tại chỗ trước · PLI / chờ khung khoá dùng K · cbsec không ra hình → scrcpy gốc
    6. Phát hành: BS_SUB 06/12g · sua-tat-ca VER / FILES / MUST / MARK_RUN · guard · cb-gen
+   7. Đường UDP: SPS khai "không xếp lại khung" (bộ giải mã Android xuất khung ngay) · S_STATS có "la" (khung cuối gửi cách đây bao lâu)
+      → app PC / web / Android chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối nó nhận (S10 màn đứng yên: về TCP oan sau 3–55 giây)
 """
 import ast, hashlib, importlib.util, io, os, re, struct, sys, types, zipfile
 
@@ -328,6 +330,104 @@ ck("bản cbsec dừng khi chưa ra khung → cmd_mark_bad + bật lại (scrcpy
 ck("STREAM_CMD đọc từ cloudphone.conf (mặc định BẬT)", 'STREAM_CMD = (C.get("STREAM_CMD") or "1").strip().lower() not in ("0", "off", "false", "no")' in BSS)
 
 # ========================================================================= 6
+print("7. Đường UDP: SPS khai 'không xếp lại khung' · số la (khung cuối gửi) · quy tắc đứng hình app PC / web")
+g7 = pick({"_Bits", "_BitW", "_rbsp", "_ebsp", "_sps_vui_scan", "_rbsp_tail_ok", "_sps_low_delay", "_sps_dims", "_au_low_delay", "_VUI_CACHE"}, {"re": re})
+low, scan, au, dims = g7["_sps_low_delay"], g7["_sps_vui_scan"], g7["_au_low_delay"], g7["_sps_dims"]
+SC4 = bytes([0, 0, 0, 1])
+
+
+def cut(h, at):
+    """SPS mẫu → bỏ VUI (at = pos_vui) hoặc bỏ phần khai xếp khung (at = pos_br) — giả bộ nén điện thoại không khai."""
+    n = bytes.fromhex(h); rb = g7["_rbsp"](n[1:]); d = scan(rb); r = g7["_Bits"](rb); w = g7["_BitW"]()
+    for _ in range(d[at]): w.bit(r.u(1))
+    w.bit(0); w.bit(1)
+    return n[:1] + g7["_ebsp"](bytes(w.b))
+
+
+def info(n):
+    d = scan(g7["_rbsp"](n[1:])); return d["refs"], d["poc"], d["br"]
+
+
+MUMU = "6742c020da02d0286c0440000003004000001e23c60ca8"            # bộ nén MuMu (Baseline, đã khai xếp khung — S10 cũng vậy)
+HIGH = "6764001facb404c050d80880000003008000001e078c1950"          # x264 High, VUI có nhịp + khai xếp khung
+HRD = "674d401fda02d0286c0440000003004000000f1810000b71b00016e36924801e306540"   # x264 Main, VUI có NAL HRD
+BFR = "6764001facd940981ff965c044000003000400000300f03c60c658"      # x264 High có khung B (poc 0, 4 khung tham chiếu)
+r0 = low(bytes.fromhex(MUMU))
+ck("SPS đã khai sẵn (MuMu / S10) → giữ nguyên", r0[0] is None and "đã khai" in r0[1], r0)
+n1 = cut(MUMU, "pos_vui"); r1 = low(n1)
+ck("SPS thiếu VUI → thêm VUI chỉ có khai xếp khung (đúng từng bit: 6742c020da02d0286806d0442350) · cỡ hình giữ 720×1280",
+   r1[0] is not None and r1[0].hex() == "6742c020da02d0286806d0442350" and dims(SC4 + r1[0]) == dims(SC4 + n1) == (720, 1280) and "thiếu VUI" in r1[1], (n1.hex(), r1))
+for nm, h in (("High có nhịp", HIGH), ("Main có HRD", HRD)):
+    n2 = cut(h, "pos_br"); r2 = low(n2); o = bytes.fromhex(h)
+    ok2 = r2[0] is not None and info(r2[0])[2] is not None and info(r2[0])[2][5] == 0 and info(r2[0])[2][6] == max(1, info(o)[0])
+    ck(f"SPS {nm} có VUI nhưng chưa khai xếp khung → thêm (reorder 0 · dec_buffering = số khung tham chiếu) · phần VUI trước giữ nguyên · cỡ hình giữ",
+       ok2 and dims(SC4 + r2[0]) == dims(SC4 + o) and r2[0][:len(n2) - 2] == n2[:len(n2) - 2] and "chưa khai" in r2[1], (n2.hex(), r2))
+    ck(f"SPS {nm} gốc (đã khai) → giữ nguyên", low(o)[0] is None)
+rb = low(cut(BFR, "pos_br"))
+ck("SPS có thể có khung B (poc 0, 4 khung tham chiếu) → KHÔNG khai bừa", rb[0] is None and "khung B" in rb[1], rb)
+ck("SPS hỏng / không phải SPS → giữ nguyên, không ném lỗi", low(bytes.fromhex("6742"))[0] is None and low(bytes.fromhex("68ce3c80"))[0] is None
+   and low(bytes([0x67]) + bytes(40))[0] is None)
+# byte chống giả mã: giá trị ue lớn tạo chuỗi 00 00 0x
+w = g7["_BitW"](); w.u(24, 0); w.u(8, 2); w.bit(1)
+ck("_ebsp / _rbsp: 00 00 00 02 → 00 00 03 00 02 và đọc lại ra như cũ", g7["_ebsp"](bytes(w.b)) == bytes([0, 0, 3, 0, 2, 0x80]) and g7["_rbsp"](g7["_ebsp"](bytes(w.b))) == bytes(w.b),
+   g7["_ebsp"](bytes(w.b)).hex())
+PPS = bytes.fromhex("68ce3c80"); IDR = bytes([0x65, 0x88, 0x84]) + bytes(range(1, 200)); P = bytes([0x41, 0x9a, 0x02]) + bytes(range(1, 100))
+k1 = SC4 + n1 + SC4 + PPS + SC4 + IDR; o1, nt1 = au(k1)
+ck("_au_low_delay: khung khoá Annex-B (SPS thiếu VUI + PPS + IDR) → chỉ thay SPS, PPS / IDR giữ nguyên từng byte",
+   o1 == SC4 + r1[0] + SC4 + PPS + SC4 + IDR and "thiếu VUI" in nt1, (o1[:40].hex(), nt1))
+k3 = bytes([0, 0, 1]) + n1 + bytes([0, 0, 1]) + PPS + bytes([0, 0, 1]) + IDR
+ck("_au_low_delay: mã bắt đầu 3 byte cũng thay đúng", au(k3)[0] == bytes([0, 0, 1]) + r1[0] + bytes([0, 0, 1]) + PPS + bytes([0, 0, 1]) + IDR)
+kp = SC4 + P; ko = SC4 + bytes.fromhex(MUMU) + SC4 + PPS + SC4 + IDR
+ck("_au_low_delay: khung thường / SPS đã khai → trả lại đúng đối tượng cũ (không chép)", au(kp)[0] is kp and au(ko)[0] is ko and au(b"")[0] == b"")
+ck("_au_low_delay: nhớ theo SPS gốc (lần 2 lấy từ bộ nhớ)", n1 in g7["_VUI_CACHE"] and au(k1)[0] == o1)
+
+g7s = dict(g7); g7s.update({"time": __import__("time"), "RTC_VUI": True})
+logs7 = []; g7s["log"] = lambda m: logs7.append(m)
+meth7 = [n for n in SESS.body if isinstance(n, ast.FunctionDef) and n.name in ("_rtc_vui", "_rtc_diag")]
+exec(compile(ast.fix_missing_locations(ast.Module(body=[ast.ClassDef(name="S7", bases=[], keywords=[], body=meth7, decorator_list=[])], type_ignores=[])), "bluestream.py", "exec"), g7s)
+s7 = g7s["S7"].__new__(g7s["S7"]); s7.name = "Máy thử"; s7._vui_said = False
+ok7 = s7._rtc_vui(k1) == o1 and s7._rtc_vui(k1) == o1 and len(logs7) == 1 and "SPS hình UDP" in logs7[0]
+ck("Session._rtc_vui: thay SPS + ghi nhật ký 1 lần / phiên", ok7, logs7)
+s7.rtc_st = {"loss": 0.12, "bwe": 2400, "nack": 7, "pli": 2, "qdrop": 0}; s7.rtc_cst = {"fps": 0, "lost": 3, "pair": "host→relay"}; s7.t_au = g7s["time"].time() - 2.5
+_t7 = g7s["time"].time(); s7.rtc_csth = __import__("collections").deque([{"_t": _t7 - 9, "fr": 9, "fd": 9}, {"_t": _t7 - 2, "fr": 2, "fd": 1}, {"_t": _t7 - 1, "fr": 1, "fd": 0}, {"_t": _t7, "fps": 1}], maxlen=6)
+dg = s7._rtc_diag()
+ck("Session._rtc_diag: mất gói · ước lượng · gửi lại · xin khoá · app khung/giây · loại đường · khung cuối gửi bao lâu",
+   all(x in dg for x in ("mất 12% gói", "ước lượng 2400 kbps", "gửi lại 7", "xin khoá 2", "app 0 khung/giây, mất 3 gói/giây", "host→relay", "khung cuối gửi 2.5 giây trước", "app nhận/giải mã mỗi giây 2/1 1/0"))
+   and "9/9" not in dg
+   and "bỏ ở hàng chờ" not in dg, dg)
+s7.rtc_st = {}; s7.rtc_cst = {}; s7.t_au = 0.0; s7.rtc_csth.clear()
+ck("Session._rtc_diag: chưa có số liệu → chuỗi rỗng", s7._rtc_diag() == "")
+ck("_send_au: chỉ khung đi UDP qua _rtc_vui (khung khoá / cấu hình, RTC_VUI) · đường TCP giữ SPS gốc",
+   "RTC_HUB.au(self.rtc_sid, key, pts, self._rtc_vui(data) if (key or cfg) and RTC_VUI else data)" in SS
+   and "await self.link.send(S_VIDEO, struct.pack(\">BQ\", (1 if key else 0) | (2 if cfg else 0), pts) + data, timeout=10)" in SS
+   and re.search(r'^RTC_VUI = _int_conf\("STREAM_RTC_VUI", 1\) != 0', BSS, re.M))
+ck("S_STATS khi đi UDP có 'la' = giây từ khung cuối gửi qua UDP · nhật ký về TCP kèm _rtc_diag · t_au khởi tạo 0",
+   'if self.t_au > 0: st["la"] = round(max(0.0, time.time() - self.t_au), 2)' in SS and 'hình về đường TCP ({why}){self._rtc_diag()}' in SS
+   and "self.t_au = 0.0" in SS and "self.rtc_csth = collections.deque(maxlen=6)" in SS and "self.rtc_cst = j; self.rtc_csth.append(j)" in SS)
+
+# app PC: quy tắc đứng hình mới (máy chủ có la) · máy chủ cũ giữ quy tắc fps ≥ 3
+_sp = importlib.util.spec_from_file_location("rtclink_0612g", os.path.join(ROOT, "pc-client", "rtclink.py")); rl = importlib.util.module_from_spec(_sp)
+_sp.loader.exec_module(rl)
+R = rl.RtcLink.__new__(rl.RtcLink); R._srv_fps = 0.0; R._srv_stats_t = 0.0; R._srv_la = None; R._last_f = 0.0
+
+
+def pc(now, last_f, st_t, la=None, fps=0.0):
+    R._last_f, R._srv_stats_t, R._srv_la, R._srv_fps = last_f, st_t, la, fps; return R._srv_sending(now)
+
+
+ck("app PC: màn đứng yên (khung cuối máy chủ gửi = khung cuối ta nhận, số liệu cũ báo fps 8) → KHÔNG đứng hình", not pc(103.0, 100.0, 102.6, la=2.55, fps=8))
+ck("app PC: máy chủ gửi khung sau đó 1,5 giây mà không tới (đã 1,5 giây) → đứng hình", pc(103.0, 100.0, 102.6, la=1.1, fps=8))
+ck("app PC: máy chủ vừa gửi (< 1 giây trước) → chưa tính", not pc(103.0, 100.0, 102.9, la=0.2, fps=8))
+ck("app PC: số liệu cũ > 4,5 giây → không tính", not pc(108.0, 100.0, 103.0, la=0.1, fps=8))
+ck("app PC: máy chủ cũ (không có la) → quy tắc fps ≥ 3 như trước", pc(103.0, 100.0, 102.6, fps=3.0) and not pc(103.0, 100.0, 102.6, fps=2.9))
+R.note_server_stats({"fps": 5, "la": 1.25}); ok_n = R._srv_la == 1.25 and R._srv_fps == 5.0
+R.note_server_stats({"fps": 5}); ok_n = ok_n and R._srv_la is None
+R.note_server_stats({"fps": 5, "la": "x"})
+ck("app PC: note_server_stats đọc la (thiếu / sai kiểu → None)", ok_n and R._srv_la is None)
+PCS = rd("pc-client", "rtclink.py")
+ck("app PC: vòng canh đứng hình gọi _srv_sending · SRV_AFTER / SRV_ARRIVE 1 giây", "sending = self._srv_sending(now)" in PCS and "_srv_fps >= 3.0)\n" not in PCS
+   and re.search(r"^SRV_AFTER = 1\.0", PCS, re.M) and re.search(r"^SRV_ARRIVE = 1\.0", PCS, re.M))
+
 print("6. Phát hành")
 
 

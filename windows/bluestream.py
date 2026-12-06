@@ -287,6 +287,7 @@ STREAM_CMD = (C.get("STREAM_CMD") or "1").strip().lower() not in ("0", "off", "f
 CMD_BAD_S = 6 * 3600
 DIMS_LAG_S = max(0.0, _float_conf("STREAM_DIMS_LAG_S", 20.0))      # 06/12g: hạ vì nghẽn → giữ cỡ hình, đổi cỡ sau 20 giây nếu mạng vẫn yếu
 RTC_IDLE_KEY_S = max(0.0, _float_conf("STREAM_RTC_IDLE_KEY_S", 1.0))   # 06/12g: đường UDP + lệnh K: màn đứng yên > 1 giây chưa có khung → xin 1 khung khoá
+RTC_VUI = _int_conf("STREAM_RTC_VUI", 1) != 0                              # 06/12g: khung khoá đi UDP → SPS khai "không xếp lại khung" (bộ giải mã Android xuất khung ngay)
 CMD_DIE_S = 5.0                                    # 06/12g: bộ nén (bản cbsec) dừng trong 5 giây sau lệnh K / B → máy đó về scrcpy gốc CMD_BAD_S
 SEC_FILE = ("scrcpy-server-cbsec", "77e883ba28065b40d971efd278cf8040")                                # md5 ghim: file lạ / sai bản không bao giờ chạy trong máy khách
 SEC_DEV = "/data/local/tmp/cb-scrsec-" + SEC_FILE[1][:8] + ".jar"
@@ -1847,6 +1848,158 @@ def _sps_dims(cfg):
         return (w, h) if w > 0 and h > 0 else None
     except Exception:
         return None
+
+
+
+class _BitW:
+    """Ghi từng bit (ngược với _Bits) — dùng viết lại SPS."""
+    def __init__(self): self.b = bytearray(); self.n = 0
+    def bit(self, x):
+        if self.n == 0: self.b.append(0)
+        if x: self.b[-1] |= 0x80 >> self.n
+        self.n = (self.n + 1) & 7
+    def u(self, n, v):
+        for k in range(n - 1, -1, -1): self.bit((v >> k) & 1)
+    def ue(self, v):
+        v += 1; self.u(v.bit_length() - 1, 0); self.u(v.bit_length(), v)
+
+
+def _rbsp(x):
+    """Bỏ byte chống giả mã bắt đầu (00 00 03 → 00 00)."""
+    rb = bytearray(); z = 0
+    for c in x:
+        if z >= 2 and c == 3: z = 0; continue
+        rb.append(c); z = z + 1 if c == 0 else 0
+    return bytes(rb)
+
+
+def _ebsp(rb):
+    """Thêm byte chống giả mã (00 00 0x với x ≤ 3 → 00 00 03 0x)."""
+    out = bytearray(); z = 0
+    for c in rb:
+        if z >= 2 and c <= 3: out.append(3); z = 0
+        out.append(c); z = z + 1 if c == 0 else 0
+    return bytes(out)
+
+
+def _sps_vui_scan(rb):
+    """Đọc SPS (RBSP, không có byte đầu NAL) tới hết VUI → dict: refs (max_num_ref_frames) · poc (pic_order_cnt_type) ·
+       pos_vui / pos_br (vị trí bit cờ vui_parameters_present / bitstream_restriction; pos_br None = không có VUI) ·
+       br (None | 7 số của bitstream_restriction) · end (vị trí bit ngay sau VUI)."""
+    r = _Bits(rb); prof = r.u(8); r.u(16); r.ue(); cf = 1
+    if prof in (100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135):
+        cf = r.ue()
+        if cf == 3: r.u(1)
+        r.ue(); r.ue(); r.u(1)
+        if r.u(1):
+            for k in range(8 if cf != 3 else 12):
+                if r.u(1):
+                    last = nxt = 8
+                    for _ in range(16 if k < 6 else 64):
+                        if nxt: nxt = (last + r.se() + 256) % 256
+                        last = nxt or last
+    r.ue(); poc = r.ue()
+    if poc == 0: r.ue()
+    elif poc == 1:
+        r.u(1); r.se(); r.se()
+        for _ in range(r.ue()): r.se()
+    refs = r.ue(); r.u(1); r.ue(); r.ue()
+    if not r.u(1): r.u(1)
+    r.u(1)
+    if r.u(1): r.ue(); r.ue(); r.ue(); r.ue()
+    d = {"refs": refs, "poc": poc, "pos_vui": r.i, "pos_br": None, "br": None}
+    if r.u(1):
+        if r.u(1) and r.u(8) == 255: r.u(32)
+        if r.u(1): r.u(1)
+        if r.u(1):
+            r.u(4)
+            if r.u(1): r.u(24)
+        if r.u(1): r.ue(); r.ue()
+        if r.u(1): r.u(32); r.u(32); r.u(1)
+        hrd = 0
+        for _ in range(2):                                    # nal_hrd · vcl_hrd
+            if r.u(1):
+                hrd = 1; n = r.ue() + 1; r.u(8)
+                for _ in range(n): r.ue(); r.ue(); r.u(1)
+                r.u(20)
+        if hrd: r.u(1)
+        r.u(1)
+        d["pos_br"] = r.i
+        if r.u(1): d["br"] = (r.u(1), r.ue(), r.ue(), r.ue(), r.ue(), r.ue(), r.ue())
+    d["end"] = r.i
+    return d
+
+
+def _rbsp_tail_ok(rb, i):
+    """Sau bit i chỉ còn rbsp_stop_one_bit (1) + các bit 0."""
+    r = _Bits(rb); r.i = i; total = len(rb) * 8
+    if i >= total or r.u(1) != 1: return False
+    while r.i < total:
+        if r.u(1): return False
+    return True
+
+
+def _sps_low_delay(nal):
+    """06/12g: SPS (NAL 7, có byte đầu NAL) → (SPS mới | None, ghi chú). SPS mới khai VUI bitstream_restriction:
+       max_num_reorder_frames = 0, max_dec_frame_buffering = max_num_ref_frames (libwebrtc tự ghi thế ở phía gửi, cbrtc thì không).
+       Thiếu khai này, bộ giải mã phần cứng Android trong WebRTC (không bật chế độ ít trễ như đường TCP của app) giữ vài khung rồi mới
+       xuất → hình UDP trễ thêm, màn ít đổi thì như đứng (app tưởng đứng hình UDP, về TCP).
+       Giữ nguyên (None) khi: đã khai đúng · có thể có khung B (poc ≠ 2 và > 1 khung tham chiếu) · đọc / kiểm lại không khớp."""
+    try:
+        if len(nal) < 4 or len(nal) > 512 or (nal[0] & 0x1F) != 7: return None, "không phải SPS"
+        rb = _rbsp(nal[1:]); d = _sps_vui_scan(rb)
+        if not _rbsp_tail_ok(rb, d["end"]): return None, "đuôi SPS lạ — giữ nguyên"
+        refs, br = d["refs"], d["br"]
+        desc = f"hồ sơ {nal[1]} · poc {d['poc']} · {refs} khung tham chiếu"
+        if d["poc"] != 2 and refs > 1: return None, desc + " · có thể có khung B — giữ nguyên"
+        if br and br[5] == 0 and br[6] <= max(1, refs): return None, desc + " · đã khai không xếp lại khung"
+        src = _Bits(rb); w = _BitW()
+        pos = d["pos_vui"] if d["pos_br"] is None else d["pos_br"]
+        for _ in range(pos): w.bit(src.u(1))
+        if d["pos_br"] is None: w.u(9, 0x100)                   # có VUI + 8 cờ 0 (tỉ lệ điểm ảnh, quét, màu, vị trí sắc độ, nhịp, 2 HRD, pic_struct)
+        mvo, bpp, bpm, mvh, mvv = br[:5] if br else (1, 2, 1, 16, 16)
+        w.bit(1); w.bit(mvo); w.ue(bpp); w.ue(bpm); w.ue(mvh); w.ue(mvv); w.ue(0); w.ue(max(1, refs))
+        end = len(w.b) * 8 - (8 - w.n) % 8
+        w.bit(1)                                               # rbsp_stop_one_bit, phần còn lại của byte = 0
+        nb = bytes(w.b); d2 = _sps_vui_scan(nb)
+        if (d2["refs"] != refs or d2["poc"] != d["poc"] or d2["end"] != end or not d2["br"] or d2["br"][5] != 0
+                or not _rbsp_tail_ok(nb, d2["end"]) or nb[:3] != rb[:3]): return None, desc + " · kiểm lại không khớp — giữ nguyên"
+        out = nal[:1] + _ebsp(nb)
+        if _sps_dims(b"\x00\x00\x00\x01" + out) != _sps_dims(b"\x00\x00\x00\x01" + nal): return None, desc + " · cỡ hình lệch — giữ nguyên"
+        return out, desc + (" · thiếu VUI" if d["pos_br"] is None else " · VUI chưa khai xếp khung") + " → đã khai không xếp lại khung"
+    except Exception as e:
+        return None, f"không đọc được SPS ({type(e).__name__}) — giữ nguyên"
+
+
+_VUI_CACHE = {}
+
+
+def _au_low_delay(data):
+    """06/12g: khung Annex-B → (khung với SPS đã qua _sps_low_delay, ghi chú SPS đầu tiên | ""). Chỉ xét các NAL trước lát hình đầu tiên;
+       nhớ theo SPS gốc (SPS lặp lại ở mỗi khung khoá)."""
+    p = data.find(b"\x00\x00\x01")
+    if p < 0 or p > 8: return data, ""
+    reps = []; note = ""; i = p
+    while i >= 0:
+        s = i + 3
+        if s >= len(data): break
+        t = data[s] & 0x1F
+        if t in (1, 5): break                                   # tới lát hình → hết phần đầu khung
+        j = data.find(b"\x00\x00\x01", s)
+        if t == 7:
+            nal = data[s:len(data) if j < 0 else j].rstrip(b"\x00")
+            r = _VUI_CACHE.get(nal)
+            if r is None:
+                if len(_VUI_CACHE) > 32: _VUI_CACHE.clear()
+                r = _VUI_CACHE[nal] = _sps_low_delay(nal)
+            if r[0] is not None: reps.append((s, s + len(nal), r[0]))
+            note = note or r[1]
+        i = j
+    if not reps: return data, note
+    parts = []; k = 0
+    for a, b, new in reps: parts += [data[k:a], new]; k = b
+    parts.append(data[k:])
+    return b"".join(parts), note
 
 
 class ScrcpySource:
@@ -3925,6 +4078,9 @@ class Session:
         self.vw = self.vh = 0; self.gen = 0; self.fps = 30; self.kbps = 0
         self.ack_pts = None; self.ack_t = 0.0; self.lag_ms = 0; self.base_ms = 0.0
         self.kbps_cur = None; self.kbps_cap = PRESETS[self.cur_q][2]; self.rate_t = 0.0
+        self._vui_said = False                                # 06/12g: đã ghi nhật ký SPS hình UDP 1 lần
+        self.t_au = 0.0                                       # 06/12g: lúc gửi khung cuối qua đường UDP
+        self.rtc_csth = collections.deque(maxlen=6)           # 06/12g: vài nhịp số liệu UDP gần nhất của app (nhật ký lúc về TCP)
         self._dims_due = 0.0                                  # 06/12g: đã hạ bitrate tại chỗ, giữ cỡ hình — tới lúc này mạng vẫn yếu mới đổi cỡ (bật lại)
         self.net = str(hello.get("net") or "")[:2]           # app điện thoại báo loại mạng: w = wifi · c = 4G/5G
         try: self.dl = max(0, min(10 ** 6, int(float(hello.get("dl") or 0))))      # app / web báo tốc độ tải ước lượng (kbps) — chỉ để bắt đầu nhẹ
@@ -4599,10 +4755,17 @@ class Session:
         if self.ack_pts is None or not self.inflight: return 0
         return max(0.0, (time.time() - self.inflight[0][2]) * 1000 - self.base_ms)
 
+    def _rtc_vui(self, data):
+        """06/12g: SPS của khung đi UDP khai "không xếp lại khung" (_au_low_delay) — chỉ đường UDP, đường TCP giữ nguyên SPS gốc."""
+        out, note = _au_low_delay(data)
+        if note and not self._vui_said:
+            self._vui_said = True; log(f"  {self.name}: SPS hình UDP: {note}")
+        return out
+
     async def _send_au(self, it):
         gen, data, key, cfg, pts, tp = it
         if self.rtc_sid:                                       # 06/12a: đường UDP đang mở → đưa nguyên khung sang cbrtc
-            RTC_HUB.au(self.rtc_sid, key, pts, data)
+            RTC_HUB.au(self.rtc_sid, key, pts, self._rtc_vui(data) if (key or cfg) and RTC_VUI else data)
             if self.rtc_on:                                    # web đã nhận hình qua UDP → thôi gửi hình trên TCP (điều khiển / tiếng vẫn đi TCP)
                 self.sent += 1; self.bytes += len(data); self.t_au = time.time()
                 if key: self.key_grace = time.time() + 1.0; self.last_key_sent = time.time()
@@ -4756,7 +4919,7 @@ class Session:
         elif t == "off":
             self._rtc_stop(f"web báo {str(j.get('why') or '?')[:60]}", tell=False)
         elif t == "st":
-            j["_t"] = time.time(); self.rtc_cst = j
+            j["_t"] = time.time(); self.rtc_cst = j; self.rtc_csth.append(j)
 
     async def _rtc_offer(self, sdp):
         if self.rtc_sid: self._rtc_stop("mở lại", tell=False)
@@ -4788,9 +4951,26 @@ class Session:
             cap = PRESETS.get(self.cur_q, PRESETS["bal"])[2]
             if not self.kbps_req and self.kbps_cur and self.kbps_cur > cap:      # đang ở mức chỉ đường UDP chịu được → về mức của TCP
                 self.kbps_cur = cap; self.restart_req = self.restart_req or "quality"
-            log(f"  {self.name}: hình về đường TCP ({why})")
+            log(f"  {self.name}: hình về đường TCP ({why}){self._rtc_diag()}")
         if tell and not self.closed:
             self.link.send_nowait(S_RTC, json.dumps({"t": "down", "why": why}, ensure_ascii=False).encode())
+
+    def _rtc_diag(self):
+        """06/12g: số liệu UDP lúc về TCP (để biết vì mạng mất gói hay vì máy khách): mất gói · ước lượng băng thông · gói gửi lại ·
+           xin khung khoá · khung bỏ ở hàng chờ cbrtc · app nhận bao nhiêu khung/giây, mất bao nhiêu gói/giây · loại đường."""
+        rs_, cs_ = self.rtc_st or {}, self.rtc_cst or {}; out = []
+        try:
+            if rs_.get("loss") is not None: out.append(f"mất {round(float(rs_.get('loss') or 0) * 100)}% gói")
+            if rs_.get("bwe"): out.append(f"ước lượng {int(rs_.get('bwe'))} kbps")
+            for k, lb in (("nack", "gửi lại"), ("pli", "xin khoá"), ("qdrop", "bỏ ở hàng chờ")):
+                if rs_.get(k): out.append(f"{lb} {int(rs_.get(k))}")
+            if cs_.get("fps") is not None: out.append(f"app {cs_.get('fps')} khung/giây, mất {cs_.get('lost', 0)} gói/giây")
+            if cs_.get("pair"): out.append(str(cs_.get("pair"))[:24])
+            if self.t_au > 0: out.append(f"khung cuối gửi {time.time() - self.t_au:.1f} giây trước")
+            h = [x for x in self.rtc_csth if time.time() - float(x.get("_t", 0)) < 6.5 and "fr" in x]
+            if h: out.append("app nhận/giải mã mỗi giây " + " ".join(f"{int(x.get('fr') or 0)}/{int(x.get('fd') or 0)}" for x in h))
+        except (TypeError, ValueError): pass
+        return (" · " + " · ".join(out)) if out else ""
 
     def _rtc_state(self, s):
         if s in ("failed", "closed") and self.rtc_sid: self._rtc_stop(f"UDP {s}")
@@ -5046,6 +5226,7 @@ class Session:
                 if self.rtc_on:                                        # 06/12a+b: hình đang đi đường UDP
                     st["u"] = 1; rs_ = self.rtc_st or {}; cs_ = self.rtc_cst or {}
                     if rs_.get("rtt") is not None: st["urtt"] = rs_.get("rtt")
+                    if self.t_au > 0: st["la"] = round(max(0.0, time.time() - self.t_au), 2)   # 06/12g: khung cuối đi UDP cách đây bao lâu — app / web chỉ báo "UDP đứng" khi máy chủ gửi khung SAU khung cuối nó nhận (màn đứng yên ≠ đứng hình)
                     if self._adm(): st["ubwe"] = rs_.get("bwe"); st["uloss"] = round(float(rs_.get("loss") or 0) * 100, 1); st["uin"] = self.rtc_in_n
                     if self._adm():
                         if rs_.get("q") is not None: st["uq"] = rs_.get("q")

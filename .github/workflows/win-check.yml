@@ -110,7 +110,7 @@ jobs:
         run: python3 .github/win-check/test_0612d.py
       - name: "06/12e — UDP qua VPS trung chuyển (frp n<N>-udp + ứng viên relay VPS trong answer) — mượt + nét trên 4G cho mọi máy chủ"
         run: python3 .github/win-check/test_0612e.py
-      - name: "06/12g — 4G mượt: bộ nén scrcpy nhận lệnh tại chỗ (K khung khoá · B đổi bitrate) + hạ giữ cỡ hình · máy ảo + điện thoại thật"
+      - name: "06/12g — 4G mượt: bộ nén scrcpy nhận lệnh tại chỗ (K khung khoá · B đổi bitrate) + hạ giữ cỡ hình · máy ảo + điện thoại thật · UDP: SPS không xếp khung + số la (hết về TCP oan)"
         run: python3 .github/win-check/test_0612g.py
 
   emu:
