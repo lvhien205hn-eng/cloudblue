@@ -188,10 +188,11 @@ print("4. Session · _kcmd · _rate_live")
 g4 = dict(g)
 g4.update({"PRESETS": {}, "_scr_max": lambda cw, ch, m: m - (m % 16), "DIMS_LAG_S": 20.0})
 SESS = [n for n in BSM.body if isinstance(n, ast.ClassDef) and n.name == "Session"][0]
-meth = [n for n in SESS.body if isinstance(n, ast.FunctionDef) and n.name in ("_cbv", "_kcmd", "_rate_live", "_dims_check", "_cbv_key", "_kbps_start")]
+meth = [n for n in SESS.body if isinstance(n, ast.FunctionDef) and n.name in ("_cbv", "_kcmd", "_rate_live", "_dims_check", "_cbv_key", "_kbps_start", "_unpark", "_rate_save", "_rate_key", "_mem_ok")]
 cls = ast.ClassDef(name="S", bases=[], keywords=[], body=meth, decorator_list=[])
 exec(compile(ast.fix_missing_locations(ast.Module(body=[cls], type_ignores=[])), "bluestream.py", "exec"), g4)
 S = g4["S"]; g4["CBV_KEY_GAP"] = 0.25
+SS = ast.get_source_segment(BSS, SESS)
 
 
 def mks(enc, dims=(720, 1280, 30, 900), decl=30):
@@ -255,6 +256,31 @@ ck("_kbps_start: báo 2000 kbps → 1200 (60%) · 4G không báo → 1500 · wif
 ck("START_MIN_KBPS: cloudphone.conf STREAM_START_MIN_KBPS (mặc định 700, không dưới MIN_KBPS + 120)",
    'START_MIN_KBPS = max(MIN_KBPS + 120, _int_conf("STREAM_START_MIN_KBPS", 700))' in BSS
    and "k = min(k or 10 ** 9, max(START_MIN_KBPS, int(self.dl * 0.6)))" in BSS and BSS.index("START_MIN_KBPS = ") > BSS.index("MIN_KBPS = max("))
+# --- hết ĐẬU phiên (app vuốt quay lại máy: limit(0, 0)) → về mức trước khi đậu, không kẹt 300 kbps
+def up(pre, cur, q="auto", req=0):
+    o = S.__new__(S); o.q, o.kbps_req, o.kbps_cur, o.name, o._kbps_pre = q, req, cur, "Máy thử", pre; return o
+LOG.clear(); u1 = up((2400,), 300)
+ck("_unpark: đậu lúc 2400 kbps, máy chủ đang kẹt 300 → về 2400 + ghi nhật ký · xoá mức nhớ đậu",
+   u1._unpark(300) is True and u1.kbps_cur == 2400 and u1._kbps_pre is None and any("hết đậu phiên → về 2400 kbps" in x for x in LOG), (u1.kbps_cur, LOG))
+u2 = up((None,), 300); u2._unpark(300)
+ck("_unpark: đậu lúc đang ở trần (None) → về trần", u2.kbps_cur is None)
+u3 = up((900,), 1500); u3._unpark(300)
+ck("_unpark: mức hiện tại cao hơn mức trước khi đậu → giữ mức cao hơn", u3.kbps_cur == 1500)
+ck("_unpark: chưa từng đậu / vẫn đang đậu / chất lượng chọn tay → không đổi",
+   up(None, 300)._unpark(300) is False and up((2400,), 300, req=300)._unpark(300) is False and up((2400,), 300)._unpark(0) is False
+   and up((2400,), 300, q="hd")._unpark(300) is False)
+g4["_RATE_MEM"] = {}; g4["RATE_MEM_S"] = 900.0; g4["RATE_MEM_LONG_S"] = 21600.0
+rs = S.__new__(S); rs.q, rs.kbps_cur, rs.kbps_req, rs.rtc_on, rs.net, rs.pid = "auto", 300, 300, False, "c", "p1"
+rs.me = {"uid": "u1"}; rs.link = types.SimpleNamespace(kind="direct"); rs.hold_until = rs.hold_s = rs.last_cong = 0.0
+rs.ceil_kbps = 0; rs.ceil_until = rs.ceil_s = 0.0
+rs._rate_save(1)
+ck("_rate_save: app đang tự giới hạn (đậu phiên 300 kbps) → KHÔNG nhớ thành 'mạng yếu' (lần mở sau không bắt đầu 300)", g4["_RATE_MEM"] == {})
+rs.kbps_req = 0; rs._rate_save(1)
+ck("_rate_save: hết giới hạn → nhớ như cũ", g4["_RATE_MEM"].get(("u1", "p1", "direct:c"), {}).get("k") == 300)
+ck("C_QUALITY: kbps 0 → >0 nhớ mức đang chạy (_kbps_pre) TRƯỚC khi tính lại · sau _rate_load gọi _unpark(prev_req)",
+   'old_q = self.q; prev_req = self.kbps_req' in SS and 'if self.kbps_req and not prev_req: self._kbps_pre = (self.kbps_cur,)' in SS
+   and SS.index("self._kbps_pre = (self.kbps_cur,)") < SS.index("self.kbps_cur = self._kbps_start(); self.restart_req = \"quality\"")
+   and "self.ceil_kbps = 0; self._rate_load()    # app tự xin 30 khung (máy khách giải mã không kịp) → giữ mức đã dò\n                    self._unpark(prev_req)" in SS)
 e7 = venc(); o7 = mks(e7)
 ck("_cbv_key: scrcpy cbsec → gửi 'K' (xin IDR ngay, khỏi bật lại)", o7._cbv_key(force=True) is True and e7.sock.out == b"K")
 

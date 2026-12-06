@@ -10,6 +10,9 @@
 #                 Lỗi ở máy nào (không ra hình / bộ nén dừng ngay sau lệnh) → máy đó về scrcpy gốc 6 giờ. Tắt hẳn: STREAM_CMD=0.
 #                 App Android 4G sóng yếu báo tốc độ ~400–500 kbps → trước bắt đầu 300 kbps (480p 15 khung, mờ + giật); nay không dưới
 #                 700 kbps (854p 24 khung — STREAM_START_MIN_KBPS), mạng yếu thật thì tự hạ tại chỗ.
+#                 Vuốt qua lại giữa các máy: app ĐẬU phiên cũ ở 10 khung · 300 kbps; vuốt quay lại trước đây KẸT 300 kbps (leo dần ≥ 45 giây
+#                 / bậc, mỗi bậc bật lại bộ nén) + mức 300 bị nhớ thành "mạng yếu" 6 giờ → nay về đúng mức trước khi đậu, không nhớ mức đậu.
+#                 Máy chủ tắt STREAM_SECURE (máy thật) vẫn dùng lệnh tại chỗ (chỉ cần file scrcpy-server-cbsec).
 #        06/12e — 📶 UDP QUA VPS TRUNG CHUYỂN (mượt + nét trên 4G cho MỌI máy chủ): máy chủ không mở được cổng UDP trên modem trước đây
 #                 không có đường UDP (khách 4G nối thẳng không được) → nay vnrelay mở thêm đường frp UDP n<N>-udp (VPS:<cổng n<N>-tls>/udp
 #                 → cbrtc), bluestream báo thêm ứng viên VPS (ưu tiên thấp nhất) cho web / app PC / app Android. Tắt riêng: VPS_UDP=0.

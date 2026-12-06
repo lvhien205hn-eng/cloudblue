@@ -4164,9 +4164,22 @@ class Session:
         self.hold_until = 0.0; self.hold_s = 0.0; self.last_cong = 0.0
         return had
 
+    def _unpark(self, prev_req):
+        """06/12g: app hết ĐẬU phiên (vuốt quay lại máy này) / bỏ giới hạn ô nhỏ → về mức đang chạy TRƯỚC khi đậu. Trước: kẹt 300 kbps
+           (480p 15 khung, mờ + giật) rồi leo dần ≥ 45 giây / bậc, mỗi bậc bật lại bộ nén — khách vuốt qua lại giữa các máy thấy 'lag kinh khủng'."""
+        pre = getattr(self, "_kbps_pre", None)
+        if not prev_req or self.kbps_req or not pre: return False
+        self._kbps_pre = None; k = pre[0]
+        if self.q != "auto": return False
+        old = self.kbps_cur
+        self.kbps_cur = k if (k is None or self.kbps_cur is None) else max(int(self.kbps_cur), int(k))
+        if self.kbps_cur != old: log(f"  {self.name}: hết đậu phiên → về {self.kbps_cur or 'mức trần'} kbps như trước khi đậu (không kẹt {old} kbps)")
+        return True
+
     def _rate_save(self, bump=0):
-        """bump=1: vừa phải hạ vì nghẽn (đếm số lần → biết khách mạng yếu thường xuyên) · bump=-1: đã lên lại gần trần (mạng khoẻ) → xoá đếm."""
-        if self.q != "auto" or self.kbps_cur is None: return
+        """bump=1: vừa phải hạ vì nghẽn (đếm số lần → biết khách mạng yếu thường xuyên) · bump=-1: đã lên lại gần trần (mạng khoẻ) → xoá đếm.
+           06/12g: app đang tự giới hạn (đậu phiên 300 kbps / ô nhỏ) → KHÔNG nhớ (không phải sức mạng của khách)."""
+        if self.q != "auto" or self.kbps_cur is None or self.kbps_req: return
         now = time.time()
         if len(_RATE_MEM) > 5000:
             for k in [k for k, v in _RATE_MEM.items() if not self._mem_ok(v, now)]: _RATE_MEM.pop(k, None)
@@ -4871,15 +4884,17 @@ class Session:
                     if time.time() - self.last_key_sent > 1.5 and time.time() - self.last_restart > 1.5: self.restart_req = "key"
                 elif t == C_QUALITY:
                     j = json.loads(p.decode() or "{}")
-                    old_q = self.q
+                    old_q = self.q; prev_req = self.kbps_req
                     if j.get("q") in PRESETS or j.get("q") == "auto":
                         self.q = j["q"]; self.cur_q = "bal" if self.q == "auto" else self.q
                     self.fps_req = int(j.get("fps") or self.fps_req or 0); self.kbps_req = int(j.get("kbps") or 0)
+                    if self.kbps_req and not prev_req: self._kbps_pre = (self.kbps_cur,)     # 06/12g: app ĐẬU phiên (10 khung · 300 kbps) / ô nhỏ → nhớ mức đang chạy
                     self.kbps_cur = self._kbps_start(); self.restart_req = "quality"
                     if "fps" not in j or self.q != old_q:        # 17/11e: khách TỰ chọn chất lượng (không phải app tự xin 30 khung) → dò lại từ đầu
                         if self._rate_forget(): log(f"  {self.name}: khách tự chọn chất lượng → bỏ mức mạng yếu đã nhớ, dò lại từ đầu")
                     else:
                         self.ceil_kbps = 0; self._rate_load()    # app tự xin 30 khung (máy khách giải mã không kịp) → giữ mức đã dò
+                    self._unpark(prev_req)
                 elif t == C_AUDIO_CTL and len(p) >= 1:      # 05/12c · H: khách tắt/bật tiếng phía mình (máy chủ giữ bắt tiếng để loa máy im)
                     self.audio_on = bool(p[0])
                     if not self.audio_on: self.aud_q.clear()
