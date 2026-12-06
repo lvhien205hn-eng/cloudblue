@@ -391,6 +391,8 @@ NVENC_PRESET = str(C.get("NVENC_PRESET") or "p4").strip().lower() or "p4"       
 if not re.fullmatch(r"p[1-7]", NVENC_PRESET): NVENC_PRESET = "p4"
 _KF_LEGACY = {}                           # "127.0.0.1:cổng" → tới lúc nào máy đó dùng lại khoảng khung khoá kiểu cũ
 MIN_KBPS = max(120, _int_conf("STREAM_MIN_KBPS", 180))      # mức thấp nhất của Tự động (trước 16/11: 250)
+START_MIN_KBPS = max(MIN_KBPS + 120, _int_conf("STREAM_START_MIN_KBPS", 700))   # 06/12g: gợi ý tốc độ của app thấp → bắt đầu KHÔNG dưới mức này (854 · 24 FPS)
+# (06/12: Android 4G sóng yếu báo ~400–500 kbps → trước bắt đầu 300 kbps = 480 · 15 FPS mờ + giật, rồi leo dần qua 4–5 lần bật lại bộ nén)
 DL_HINT_MAX = 2500                        # app / web báo tốc độ tải ước lượng (kbps) dưới mức này → bắt đầu ~60% tốc độ đó (chỉ để BẮT ĐẦU nhẹ)
 CELL_LAG_MS = max(150, _int_conf("STREAM_CELL_LAG_MS", 500))   # khách dùng 4G/5G: ngưỡng "app chậm" tối thiểu (4G hay giật ngắn)
 # Trần vừa đo: hạ vì nghẽn ở mức X → trong CEIL_S giây không thử tăng quá 0,9·X (hết vòng tăng → nghẽn → hạ mỗi 1–2 phút); thử lại rồi
@@ -4071,7 +4073,7 @@ class Session:
         k = AUTO_CELL_KBPS if self.q == "auto" and self.net == "c" else None
         if self.q == "auto" and getattr(self.link, "kind", "") == "ws": k = min(k or WS_START_KBPS, WS_START_KBPS)
         if self.q == "auto" and 0 < self.dl < DL_HINT_MAX:     # app / web tự báo mạng đang yếu → bắt đầu ~60% tốc độ đó, mạng ổn tự tăng
-            k = min(k or 10 ** 9, max(MIN_KBPS + 120, int(self.dl * 0.6)))
+            k = min(k or 10 ** 9, max(START_MIN_KBPS, int(self.dl * 0.6)))     # 06/12g: sàn START_MIN_KBPS (trước MIN_KBPS + 120 = 300)
         return k
 
     def _adm(self):

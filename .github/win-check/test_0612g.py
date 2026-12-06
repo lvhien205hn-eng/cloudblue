@@ -173,7 +173,7 @@ print("4. Session · _kcmd · _rate_live")
 g4 = dict(g)
 g4.update({"PRESETS": {}, "_scr_max": lambda cw, ch, m: m - (m % 16), "DIMS_LAG_S": 20.0})
 SESS = [n for n in BSM.body if isinstance(n, ast.ClassDef) and n.name == "Session"][0]
-meth = [n for n in SESS.body if isinstance(n, ast.FunctionDef) and n.name in ("_cbv", "_kcmd", "_rate_live", "_dims_check", "_cbv_key")]
+meth = [n for n in SESS.body if isinstance(n, ast.FunctionDef) and n.name in ("_cbv", "_kcmd", "_rate_live", "_dims_check", "_cbv_key", "_kbps_start")]
 cls = ast.ClassDef(name="S", bases=[], keywords=[], body=meth, decorator_list=[])
 exec(compile(ast.fix_missing_locations(ast.Module(body=[cls], type_ignores=[])), "bluestream.py", "exec"), g4)
 S = g4["S"]; g4["CBV_KEY_GAP"] = 0.25
@@ -230,6 +230,16 @@ ck("_dims_check: tới hạn mà mạng đã khoẻ lại (mức hiện tại v�
    orr._dims_check(CLK[0]) is False and orr.restart_req is None and orr._dims_due == 0.0 and er.sock.out == b"B" + struct.pack(">i", 1500000))
 ob = mks(venc(), dims=(480, 848, 20, 500)); ob._dims_due = CLK[0] - 1; ob.restart_req = "key"
 ck("_dims_check: đang có yêu cầu bật lại khác → để vòng chính xử lý, không đè", ob._dims_check(CLK[0]) is False and ob.restart_req == "key")
+# --- mức bắt đầu: app báo tốc độ thấp (Android 4G sóng yếu hay báo 400–500 kbps) → không bắt đầu dưới START_MIN_KBPS
+g4.update({"MIN_KBPS": 180, "START_MIN_KBPS": 700, "DL_HINT_MAX": 2500, "AUTO_CELL_KBPS": 1500, "WS_START_KBPS": 1500})
+def ks(q="auto", net="", dl=0, kind="direct"):
+    o = S.__new__(S); o.q, o.net, o.dl, o.link = q, net, dl, types.SimpleNamespace(kind=kind); return o._kbps_start()
+ck("_kbps_start: 4G + app báo 450 kbps → bắt đầu 700 (trước: 300 = 480p 15 khung, mờ + giật)", ks(net="c", dl=450) == 700, ks(net="c", dl=450))
+ck("_kbps_start: báo 2000 kbps → 1200 (60%) · 4G không báo → 1500 · wifi không báo → None (trần) · chọn tay → None",
+   ks(dl=2000) == 1200 and ks(net="c") == 1500 and ks(net="w") is None and ks(q="hd", net="c", dl=450) is None, (ks(dl=2000), ks(net="c"), ks(net="w")))
+ck("START_MIN_KBPS: cloudphone.conf STREAM_START_MIN_KBPS (mặc định 700, không dưới MIN_KBPS + 120)",
+   'START_MIN_KBPS = max(MIN_KBPS + 120, _int_conf("STREAM_START_MIN_KBPS", 700))' in BSS
+   and "k = min(k or 10 ** 9, max(START_MIN_KBPS, int(self.dl * 0.6)))" in BSS and BSS.index("START_MIN_KBPS = ") > BSS.index("MIN_KBPS = max("))
 e7 = venc(); o7 = mks(e7)
 ck("_cbv_key: scrcpy cbsec → gửi 'K' (xin IDR ngay, khỏi bật lại)", o7._cbv_key(force=True) is True and e7.sock.out == b"K")
 

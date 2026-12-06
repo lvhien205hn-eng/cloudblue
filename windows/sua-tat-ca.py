@@ -8,6 +8,8 @@
 #                 Mạng nghẽn phải hạ xuống mức nhỏ cỡ hình hơn → hạ bitrate tại chỗ NGAY, giữ cỡ hình; 20 giây sau mạng vẫn yếu mới
 #                 bật lại ở cỡ mới (4G thường chỉ chập chờn vài giây → phần lớn không phải bật lại; STREAM_DIMS_LAG_S=0: như cũ).
 #                 Lỗi ở máy nào (không ra hình / bộ nén dừng ngay sau lệnh) → máy đó về scrcpy gốc 6 giờ. Tắt hẳn: STREAM_CMD=0.
+#                 App Android 4G sóng yếu báo tốc độ ~400–500 kbps → trước bắt đầu 300 kbps (480p 15 khung, mờ + giật); nay không dưới
+#                 700 kbps (854p 24 khung — STREAM_START_MIN_KBPS), mạng yếu thật thì tự hạ tại chỗ.
 #        06/12e — 📶 UDP QUA VPS TRUNG CHUYỂN (mượt + nét trên 4G cho MỌI máy chủ): máy chủ không mở được cổng UDP trên modem trước đây
 #                 không có đường UDP (khách 4G nối thẳng không được) → nay vnrelay mở thêm đường frp UDP n<N>-udp (VPS:<cổng n<N>-tls>/udp
 #                 → cbrtc), bluestream báo thêm ứng viên VPS (ưu tiên thấp nhất) cho web / app PC / app Android. Tắt riêng: VPS_UDP=0.
