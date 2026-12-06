@@ -660,10 +660,10 @@ ck("cb-gen ≥ 2026120509 ở bluestream, cloudphoned, phonectl, sua-tat-ca",
    all(gen_of(x) >= 2026120509 for x in (BSS, CPD_SRC, PC_SRC, SUA)),
    (gen_of(BSS), gen_of(CPD_SRC), gen_of(PC_SRC), gen_of(SUA)))
 ck("BS_SUB == '05/12d' · sua.VER == '05/12d' · MARK_RUN bluestream khớp log khởi động",
-   bs.BS_SUB == "06/12b"
-   and sua.VER == "06/12d"
-   and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12b"', "bluestream") in sua.FILES
-   and sua.MARK_RUN["bluestream"] == "bản 06/12b: đường UDP mượt mạng kém"
+   bs.BS_SUB in ("06/12b", "06/12e")
+   and sua.VER == "06/12e"
+   and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12e"', "bluestream") in sua.FILES
+   and sua.MARK_RUN["bluestream"] == "bản 06/12e: đường UDP qua VPS trung chuyển"
    and ('log("' + sua.MARK_RUN["bluestream"]) in BSS)
 ck("MUST bluestream có 'def silence_plan(' và sua-tat-ca khớp .github/guard/check.py",
    "def silence_plan(" in sua.MUST["bluestream.py"]

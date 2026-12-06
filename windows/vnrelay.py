@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120313 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120605 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # vnrelay.py — 30/11a · VPS TRUNG CHUYỂN NỘI ĐỊA (đường trong nước cho web / iPhone) — MÁY CHỦ TỰ CÀI, không phải dán lệnh từng máy.
 #
 # VPS trong nước chạy frps + Caddy (tên miền mây xám). Mỗi máy chủ Windows chạy frpc.exe (tác vụ "CloudBlue-FRP", tự chạy khi Windows
 # khởi động) mở 2 đường về VPS:
 #     n<N>-ws   → cổng WebSocket của phát hình (STREAM_WS_PORT, mặc định 8020)   — web / iPhone:  wss://<tên miền>/n<N>/…
 #     n<N>-tls  → cổng phát hình thẳng (STREAM_PORT, mặc định 8189)              — app:           <VPS>:<cổng>
-# N = phần số của NODE_ID (1–99). bluestream đọc RELAY_WSS / RELAY_DIRECT trong cloudphone.conf rồi báo web (tự đọc lại khi file đổi).
+#     n<N>-udp  → cổng UDP của đường UDP/WebRTC (cbrtc, STREAM_RTC_PORT = STREAM_PORT)  — 06/12e: VPS:<cùng số cổng n<N>-tls>/udp
+#                 (máy chủ KHÔNG mở được cổng UDP trên modem vẫn có đường UDP: khách 4G → VPS (UDP) → frp → cbrtc; tắt riêng: VPS_UDP=0)
+# N = phần số của NODE_ID (1–99). bluestream đọc RELAY_WSS / RELAY_DIRECT / RELAY_UDP trong cloudphone.conf rồi báo web (tự đọc lại khi file đổi).
 #
 # Cấu hình chung (địa chỉ VPS, mã FRP…) nằm ở bảng RIÊNG cloud_relay trên web (SQL v73 — chỉ khoá máy chủ đọc được; khách và trình
 # duyệt KHÔNG đọc được). File này, mỗi lần chạy:
@@ -20,7 +22,7 @@
 import os, sys, re, io, json, time, hashlib, socket, subprocess, zipfile
 import urllib.request, urllib.error, urllib.parse
 
-VNRELAY_VER = "03/12m"
+VNRELAY_VER = "06/12e"
 WIN = os.name == "nt"
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 FRP_DIR = os.path.join(B, "frp")
@@ -193,12 +195,12 @@ def toml_read(text):
     out = {"addr": str(top.get("serverAddr") or ""), "port": _int(top.get("serverPort"), 7000),
            "token": str(top.get("auth.token") or top.get("token") or ""), "proxies": {}, "extra": extra[:20]}
     for p in prox:
-        if p.get("name") and str(p.get("type", "tcp")).lower() == "tcp":
+        if p.get("name") and str(p.get("type", "tcp")).lower() in ("tcp", "udp"):            # 06/12e: thêm đường n<N>-udp
             out["proxies"][str(p["name"])] = (_int(p.get("localPort")), _int(p.get("remotePort")))
     return out
 
 
-def toml_make(row, n, lws, ltls):
+def toml_make(row, n, lws, ltls, ludp=0):
     q = lambda s: '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
     extra = [l for l in str(row.get("extra") or "").splitlines() if l.strip() and "=" in l and not l.strip().startswith(("[", "#"))
              and l.split("=", 1)[0].strip().lower() not in TOP_OURS][:20]
@@ -210,7 +212,18 @@ def toml_make(row, n, lws, ltls):
         ["", "[[proxies]]", 'name = "n%d-ws"' % n, 'type = "tcp"', 'localIP = "127.0.0.1"', "localPort = %d" % lws,
          "remotePort = %d" % (int(row["ws_base"]) + n),
          "", "[[proxies]]", 'name = "n%d-tls"' % n, 'type = "tcp"', 'localIP = "127.0.0.1"', "localPort = %d" % ltls,
-         "remotePort = %d" % (int(row["tls_base"]) + n), ""])
+         "remotePort = %d" % (int(row["tls_base"]) + n), ""] +
+        (["[[proxies]]", 'name = "n%d-udp"' % n, 'type = "udp"', 'localIP = "127.0.0.1"', "localPort = %d" % ludp,   # 06/12e: UDP/WebRTC qua VPS
+          "remotePort = %d" % (int(row["tls_base"]) + n), ""] if ludp else []))
+
+
+def udp_port(c):
+    """06/12e: cổng UDP của cbrtc (giống bluestream: STREAM_RTC_PORT, mặc định = STREAM_PORT) — 0 = không mở đường UDP qua VPS
+       (VPS_UDP=0 trong cloudphone.conf, hoặc máy chủ tắt đường UDP STREAM_RTC=0)."""
+    off = lambda k, d="1": str(c.get(k, d)).strip().lower() in ("0", "off", "false", "no")
+    if off("VPS_UDP") or off("STREAM_RTC"): return 0
+    p = _int(c.get("STREAM_RTC_PORT")) or _int(c.get("STREAM_PORT"), 8189) or 8189
+    return p if 1 <= p <= 65535 else 0
 
 
 def toml_n(t):
@@ -533,9 +546,9 @@ def step():
 
     rev = str(row.get("updated_at") or "")
     if not row.get("enabled"):                                     # admin TẮT trên web → quay về đường cũ
-        had = any((c.get(k) or "").strip() for k in ("RELAY_WSS", "RELAY_DIRECT"))
+        had = any((c.get(k) or "").strip() for k in ("RELAY_WSS", "RELAY_DIRECT", "RELAY_UDP"))
         if ONLY_CHECK: return done("off", "admin đang TẮT trên web" + (" — máy chủ này còn bật (lần chạy thật sẽ tắt)" if had else ""))
-        if had: conf_set({"RELAY_WSS": "", "RELAY_DIRECT": ""})
+        if had: conf_set({"RELAY_WSS": "", "RELAY_DIRECT": "", "RELAY_UDP": ""})
         if is_admin() and (frpc_running() or task_exists()):
             frpc_stop(); run2(["schtasks", "/Change", "/TN", TASK, "/DISABLE"], 30)
         return done("off", "admin đang TẮT trên web — máy chủ này đi đường cũ" + (" (vừa tắt)" if had else ""), rev=rev)
@@ -549,10 +562,12 @@ def step():
         other = n_clash(c, node, n)
         if other: return done("err", f"số n{n} trùng với máy chủ {other[:30]} — không tự cài (đổi NODE_ID 1 trong 2 máy)", n=n, rev=rev)
     host, path = str(row["host"]), str(row["wss_path"])
-    lws = _int(c.get("STREAM_WS_PORT"), 8020) or 8020; ltls = _int(c.get("STREAM_PORT"), 8189) or 8189
+    lws = _int(c.get("STREAM_WS_PORT"), 8020) or 8020; ltls = _int(c.get("STREAM_PORT"), 8189) or 8189; ludp = udp_port(c)
     want_p = {"n%d-ws" % n: (lws, int(row["ws_base"]) + n), "n%d-tls" % n: (ltls, int(row["tls_base"]) + n)}
+    if ludp: want_p["n%d-udp" % n] = (ludp, int(row["tls_base"]) + n)       # 06/12e: UDP cùng số cổng với n<N>-tls (TCP/UDP không đụng nhau)
     toml_ok = bool(t) and t["addr"] == str(row["addr"]) and int(t["port"] or 0) == int(row["port"]) and t["token"] == str(row["token"]) and t["proxies"] == want_p
-    want_c = {"RELAY_WSS": "wss://%s/n%d%s" % (host, n, path), "RELAY_DIRECT": "%s:%d" % (row.get("direct_host") or row["addr"], int(row["tls_base"]) + n)}
+    dh = "%s:%d" % (row.get("direct_host") or row["addr"], int(row["tls_base"]) + n)
+    want_c = {"RELAY_WSS": "wss://%s/n%d%s" % (host, n, path), "RELAY_DIRECT": dh, "RELAY_UDP": dh if ludp else ""}
     c_diff = {k: v for k, v in want_c.items() if (c.get(k) or "").strip() != v}
     have_exe = bool(frpc_ver()); have_task = task_exists(); running = frpc_running()
     need = [x for x, ok in (("frpc.exe", have_exe), ("frpc.toml", toml_ok), ("tác vụ", have_task), ("bật frpc", running)) if not ok]
@@ -574,7 +589,7 @@ def step():
             os.makedirs(FRP_DIR, exist_ok=True)
             if os.path.isfile(TOML) and not os.path.isfile(TOML + ".truoc"):
                 with open(TOML, "rb") as a, open(TOML + ".truoc", "wb") as b: b.write(a.read())
-            with open(TOML + ".new", "wb") as f: f.write(toml_make(row, n, lws, ltls).encode("utf-8"))
+            with open(TOML + ".new", "wb") as f: f.write(toml_make(row, n, lws, ltls, ludp).encode("utf-8"))
             os.replace(TOML + ".new", TOML); did.append("ghi frpc.toml")
         if not have_task:
             if not task_create(): return done("err", "không tạo được tác vụ CloudBlue-FRP (Task Scheduler)", n=n, rev=rev, fails=fails)
@@ -593,17 +608,18 @@ def step():
         fails += 1
         why = (hint if hint and hint != "ok" else "frpc KHÔNG chạy" if not frpc_running() else "phát hình (bluestream) có đang chạy không?")
         if fails >= PARK_AFTER and not c_diff:                     # VPS hỏng nhiều lượt liền → tạm cho khách đi đường cũ
-            conf_set({"RELAY_WSS": "", "RELAY_DIRECT": ""})
+            conf_set({"RELAY_WSS": "", "RELAY_DIRECT": "", "RELAY_UDP": ""})
             return done("err", f"n{n}: đường qua VPS không thông {fails} lượt liền → TẠM quay về đường cũ (thông lại sẽ tự bật) — {why}", n=n, rev=rev, fails=fails, parked=1)
         return done("err", f"n{n}: đường qua VPS chưa thông — {why}" + ("" if not c_diff else " · chưa bật cho khách"), n=n, rev=rev, fails=fails,
                     **({"parked": 1} if prev.get("parked") and c_diff else {}))
     if c_diff:
-        conf_set(c_diff); did.append("ghi RELAY_WSS / RELAY_DIRECT (phát hình tự đọc lại ≤ 1 phút)")
+        conf_set(c_diff); did.append("ghi RELAY_WSS / RELAY_DIRECT / RELAY_UDP (phát hình tự đọc lại ≤ 1 phút)")
     net = net_measure(row, host, n, c, prev)                       # 03/12m: đo độ trễ + tốc độ cả vòng qua VPS → thẻ máy chủ trên web admin
     if net.get("rtt") is not None or net.get("mbps") is not None:
         say("   · đường tới VPS: " + " · ".join(x for x in (("trễ %s ms" % net["rtt"]) if net.get("rtt") is not None else "",
                                                              ("cả vòng %s Mbps" % net["mbps"]) if net.get("mbps") is not None else "") if x))
-    return done("on", f"đang đi {host} (n{n})" + (" — vừa làm: " + ", ".join(x for x in did if x) if did else ""), n=n, rev=rev, **net)
+    if ludp: net["udp"] = 1                                          # 06/12e: có đường UDP/WebRTC qua VPS (thẻ máy chủ)
+    return done("on", f"đang đi {host} (n{n})" + (" · UDP qua VPS" if ludp else "") + (" — vừa làm: " + ", ".join(x for x in did if x) if did else ""), n=n, rev=rev, **net)
 
 
 def main():
