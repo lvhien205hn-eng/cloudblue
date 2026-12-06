@@ -76,6 +76,9 @@ ck("chrome_installer_for: build >= 10240 → MSI; 9600 (2012 R2) → chrome_inst
    and p22["kind"] == "msi" and p10["kind"] == "msi"
    and p12["kind"] == "exe" and p12["url"] == pcagent.CHROME_URL_2012 and "Chrome 109" in p12["note"]
    and p12s["kind"] == "exe"
+   and "release2/chrome/" in pcagent.CHROME_URL_2012 and pcagent.CHROME_URL_2012.endswith("/109.0.5414.168_chrome_installer.exe")   # 07.12b: KHÔNG dùng link latest (ChromeSetup đòi Win10)
+   and p12["sha256"] == pcagent.CHROME_SHA_2012 and len(pcagent.CHROME_SHA_2012) == 64 and "--system-level" in p12["args"]
+   and "sha256" not in p16 and "args" not in p16
    and pcagent.chrome_installer_for(0) is None and pcagent.chrome_installer_for(False) is None
    and pcagent.chrome_installer_for("") is None and pcagent.chrome_installer_for("abc") is None,
    (p16, p12))
@@ -119,17 +122,30 @@ try:
        and seen_msi["argv"][0] == "msiexec.exe" and "/qn" in seen_msi["argv"] and "/norestart" in seen_msi["argv"]
        and seen_msi["timeout"] == 1200 and pol_called == [1], (ok, ver, err, seen_msi))
 
-    # 2b. Server 2012 R2 (build 9600)
-    seen_12 = {}; logs_12 = []
-    ok12, ver12, err12 = pcagent.chrome_install_win(
-        9600, log=logs_12.append,
-        download=lambda u, d: seen_12.update(url=u) or open(d, "wb").write(b"1" * (pcagent.CHROME_MIN_BYTES + 10)),
-        verify_sig=lambda p: (True, "OK"),
-        run_inst=lambda a, t: seen_12.update(argv=a) or (0, ""),
-        check_exists=lambda: fake_exe, set_policies=lambda: None)
-    ck("build 9600 (2012 R2): tải chrome_installer.exe, chạy /silent /install, ghi nhật ký Chrome 109",
-       ok12 is True and seen_12["url"] == pcagent.CHROME_URL_2012 and seen_12["argv"][1:] == ["/silent", "/install"]
-       and any("2012 R2: Chrome 109" in m for m in logs_12), (ok12, seen_12, logs_12))
+    # 2b. Server 2012 R2 (build 9600) — 07.12b: bộ cài offline Chrome 109 cố định, kiểm sha256 rồi mới chạy (--system-level)
+    import hashlib
+    body12 = b"1" * (pcagent.CHROME_MIN_BYTES + 10)
+    def dl12(u, d):
+        seen_12["url"] = u
+        with open(d, "wb") as f: f.write(body12)
+    sha0 = pcagent.CHROME_SHA_2012
+    try:
+        pcagent.CHROME_SHA_2012 = hashlib.sha256(body12).hexdigest()           # bộ thử: file giả → sha256 của chính nó
+        seen_12 = {}; logs_12 = []
+        ok12, ver12, err12 = pcagent.chrome_install_win(
+            9600, log=logs_12.append, download=dl12, verify_sig=lambda p: (True, "OK"),
+            run_inst=lambda a, t: seen_12.update(argv=a) or (0, ""),
+            check_exists=lambda: fake_exe, set_policies=lambda: None)
+    finally:
+        pcagent.CHROME_SHA_2012 = sha0
+    ck("build 9600 (2012 R2): tải bộ cài offline Chrome 109 (release2), đúng sha256 → chạy --system-level --do-not-launch-chrome, ghi nhật ký Chrome 109",
+       ok12 is True and seen_12["url"] == pcagent.CHROME_URL_2012 and seen_12["argv"][1:] == list(pcagent.CHROME_ARGS_2012)
+       and seen_12["argv"][1] == "--system-level" and any("2012 R2: Chrome 109" in m for m in logs_12), (ok12, err12, seen_12, logs_12))
+    seen_12 = {}; ran_12 = []
+    ok12b, _, err12b = pcagent.chrome_install_win(                             # sha256 thật ≠ file giả → từ chối, KHÔNG chạy, KHÔNG kiểm chữ ký
+        9600, download=dl12, verify_sig=lambda p: ran_12.append("sig") or (True, "OK"),
+        run_inst=lambda a, t: ran_12.append("run") or (0, ""), check_exists=lambda: "")
+    ck("2012 R2: file tải về sai sha256 → từ chối, KHÔNG chạy bộ cài", ok12b is False and "sha256" in err12b and not ran_12, (ok12b, err12b, ran_12))
 
     # 2c. File <= 1 MB → chặn, không kiểm chữ ký, không chạy bộ cài
     ran_bad = []
