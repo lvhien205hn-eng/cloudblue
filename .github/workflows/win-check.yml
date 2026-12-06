@@ -96,6 +96,8 @@ jobs:
         run: python3 .github/win-check/test_0512d.py
       - name: 06/12a — đường UDP (WebRTC) cho web — RtcHub ↔ cbrtc giả · on / off / hạ / tăng · kênh "in" · play.html web-3.24 · phát hành
         run: python3 .github/win-check/test_0612a.py
+      - name: "06/12i — bảng Thông số: khách chỉ thấy số cơ bản (web 2 dòng · app PC · app Android), dòng kỹ thuật chỉ admin (máy chủ gửi ctl)"
+        run: python3 .github/win-check/test_stats_khach.py
       - name: 06/12b — đường UDP mượt cả khi mạng kém — pacing · lossyConn · play.html web-3.25 tự chỉnh bộ đệm · phát hành
         run: python3 .github/win-check/test_0612b.py
       - uses: actions/setup-go@v5

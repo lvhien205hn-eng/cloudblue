@@ -126,7 +126,8 @@ public class ControlActivity extends Activity {
     // 16/11 · mạng yếu: ô chữ nhỏ trên hình ("mạng yếu — đã giảm nét" / "mạng chậm — đang chờ hình")
     private TextView netChip;
     private boolean weakOn = false;
-    private boolean gfxOn = false;           // 28/11b: máy chủ đang báo màn máy bị vẽ hỏng (đã hỏi khách khởi động lại)
+    private boolean statsAdm = false;        // 06/12i: máy chủ gửi "ctl" trong số liệu = phiên admin (is_admin + mã 2 bước) → bảng Thông số đầy đủ; khách: fps · kbps · ms
+    private boolean gfxOn = false;          // 28/11b: máy chủ đang báo màn máy bị vẽ hỏng (đã hỏi khách khởi động lại)
     private long weakT = 0;
     private SharedPreferences pref;
     // Bàn phím: máy cloud mở bàn phím (bấm vào ô nhập) → bật bàn phím điện thoại vào 1 ô gõ vô hình, gõ tới đâu gửi tới đó
@@ -724,7 +725,7 @@ public class ControlActivity extends Activity {
             if (stats.getVisibility() == View.VISIBLE) {
                 String line = direct ? Ui.L("trực tiếp", "direct") : Ui.L("trung chuyển", "relay");   // 28/11: không nêu nhà cung cấp
                 if (!pc && rtc != null) line += "\n" + rtc.statusLine();
-                stats.setText(line);
+                stats.setText(statsAdm ? line : "…");          // 06/12i: khách không thấy đường đi / UDP
             }
             // màn chờ ẩn khi khung hình đầu tiên hiện (StreamView báo)
         }
@@ -743,11 +744,14 @@ public class ControlActivity extends Activity {
             if (gfx && !gfxOn && !fixing && !rebooting() && !isFinishing()) gfxAsk();
             gfxOn = gfx;
             netBadge();
+            if (server != null) statsAdm = server.has("ctl");
             if (stats.getVisibility() != View.VISIBLE) return;
-            String line = fps + " fps · " + kbps + " kbps · " + (ping >= 0 ? ping + " ms" : "– ms") + " · "
-                    + (direct ? Ui.L("trực tiếp", "direct") : Ui.L("trung chuyển", "relay"))
-                    + (weak ? Ui.L(" · mạng yếu", " · weak net") : "");
-            if (!pc && rtc != null) line += "\n" + rtc.statusLine();
+            String line = fps + " fps · " + kbps + " kbps · " + (ping >= 0 ? ping + " ms" : "– ms");
+            if (statsAdm) {                                       // 06/12i: đường đi · mạng yếu · dòng UDP CHỈ cho admin
+                line += " · " + (direct ? Ui.L("trực tiếp", "direct") : Ui.L("trung chuyển", "relay"))
+                        + (weak ? Ui.L(" · mạng yếu", " · weak net") : "");
+                if (!pc && rtc != null) line += "\n" + rtc.statusLine();
+            }
             stats.setText(line);
         }
 

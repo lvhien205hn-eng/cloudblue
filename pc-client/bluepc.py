@@ -1222,6 +1222,12 @@ class Viewer:
         except Exception:
             return "thiếu thư viện aiortc"
 
+    def _stats_adm(self):
+        """06/12i: phiên admin? Máy chủ (bluestream 28/11a) chỉ gửi trường "ctl" trong số liệu cho phiên đã qua is_admin() (có mã 2 bước)
+           → bảng Thông số đầy đủ. Khách: chỉ khung/s · Mbps · trễ mạng."""
+        d = self.stats
+        return isinstance(d, dict) and d.get("ctl") is not None
+
     def _rtc_info_line(self):
         """06/12a: dòng trạng thái đường UDP trong bảng Thông số."""
         if self.pc: return ""
@@ -1904,11 +1910,14 @@ class Viewer:
         if self.show_info and st == "connected":
             d = self.stats
             enc = str(d.get("enc") or "").upper()                     # 28/11: máy chủ chỉ gửi tên bộ nén cho admin → khách không thấy
-            txt = T(f"{self.fps_show:.0f} khung/s · {d.get('kbps', 0) / 1000:.1f} Mbps · trễ mạng {self._ping_ui()} ms · {T(self.path)}") + (f" · {enc}" if enc else "")
-            if self.weak: txt += T(" · mạng yếu (đã giảm nét)")
-            if d.get("drop"): txt += T(f" · bỏ {d['drop']}")
+            adm = self._stats_adm()                                    # 06/12i: khách chỉ thấy khung/s · Mbps · trễ mạng — đường / bỏ khung / UDP chỉ admin
+            txt = T(f"{self.fps_show:.0f} khung/s · {d.get('kbps', 0) / 1000:.1f} Mbps · trễ mạng {self._ping_ui()} ms")
+            if adm:
+                txt += T(f" · {T(self.path)}") + (f" · {enc}" if enc else "")
+                if self.weak: txt += T(" · mạng yếu (đã giảm nét)")
+                if d.get("drop"): txt += T(f" · bỏ {d['drop']}")
             lines_s = [self.font_s.render(txt, True, C_TXT)]
-            rtc_ln = self._rtc_info_line()
+            rtc_ln = self._rtc_info_line() if adm else ""
             if rtc_ln:
                 lines_s.append(self.font_s.render(rtc_ln, True, (110, 235, 175) if (self.rtc and self.rtc.is_on) else C_DIM))
             iw = max(sf.get_width() for sf in lines_s) + 14
