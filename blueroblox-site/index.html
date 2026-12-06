@@ -2008,6 +2008,17 @@ body.past-hero .cbl *,body.past-hero .cbl *::before{animation-play-state:paused!
 
 /* ---------- "Máy đám mây của bạn" (khách đã có máy) — gọn, có nút Ẩn ---------- */
 .m3-mine{padding-block:16px 0}
+/* web-3.40 · 07/12a: ô nhập mã nhận máy (trang chủ, ai cũng thấy) */
+.cc-box{padding-block:14px 0}
+.cc-in{display:grid;grid-template-columns:minmax(200px,280px) minmax(0,1fr);gap:8px 16px;align-items:center;padding:12px 16px;border-radius:18px;
+  background:linear-gradient(100deg,rgba(61,123,255,.14),rgba(143,208,255,.05) 65%);box-shadow:inset 0 0 0 1px rgba(110,160,255,.28)}
+.cc-head{display:grid;gap:2px;min-width:0}.cc-head b{font-size:15px}.cc-head small{color:var(--muted);font-size:12.5px}
+.cc-row{min-width:0}.cc-hint{grid-column:1/-1;font-size:12px;margin:0}
+.cc-in.flash{animation:ccflash 1.2s ease-out 2}
+@keyframes ccflash{0%{box-shadow:inset 0 0 0 2px #8fd0ff,0 0 0 0 rgba(143,208,255,.55)}100%{box-shadow:inset 0 0 0 1px rgba(110,160,255,.28),0 0 0 14px rgba(143,208,255,0)}}
+html[data-theme=light] .cc-in{background:linear-gradient(100deg,#e3efff,#f6f9ff 62%);box-shadow:inset 0 0 0 1px rgba(43,110,240,.35)}
+@media (max-width:640px){.cc-in{grid-template-columns:1fr;padding:12px}}
+@media (prefers-reduced-motion:reduce){.cc-in.flash{animation:none}}
 .m3-mine[hidden]{display:none!important}
 .m3m-box{position:relative;display:grid;grid-template-columns:minmax(210px,250px) minmax(0,1fr);gap:12px 18px;align-items:center;padding:14px 16px;border-radius:22px;
   background:linear-gradient(100deg,rgba(61,123,255,.20),rgba(61,123,255,.05) 62%);box-shadow:inset 0 0 0 1px rgba(110,170,255,.45),0 24px 50px -36px rgba(0,0,0,.9)}
@@ -2908,6 +2919,12 @@ html[data-theme] .lwh-chips span.lk{background:linear-gradient(135deg,rgba(0,194
   <div class="m3m-list" id="m3-mine-list"></div>
   <button class="m3m-tg" type="button" id="m3-mine-tg" aria-expanded="true">Ẩn ▴</button>
 </div></section>
+<!-- web-3.40 · 07/12a: ô "🔑 Nhập mã nhận máy" LUÔN hiện ở trang chủ (cả khi chưa đăng nhập) — nội dung do ccRender() vẽ -->
+<section class="wrap cc-box" id="cc-box" aria-labelledby="cc-t"><div class="cc-in">
+  <div class="cc-head"><b id="cc-t">🎁 Có mã máy được tặng / chia sẻ?</b><small id="cc-sub">Nhập mã vào đây để nhận máy</small></div>
+  <div class="cpcode cc-row"><span aria-hidden="true">🔑</span><input id="cc-code" maxlength="40" autocomplete="off" spellcheck="false" aria-label="Nhập mã nhận máy" placeholder="Nhập mã máy (mã tặng / chia sẻ / chuyển nhượng)"><button class="btn sm" type="button" id="cc-go">Nhận máy</button></div>
+  <div class="hint cc-hint" id="cc-hint"></div>
+</div></section>
 <section class="wrap hero m3h dz">
   <div class="m3h-txt">
     <div class="eyebrow" id="h-eyebrow"></div>
@@ -3620,7 +3637,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
         <label class="full">Tên sản phẩm<input id="pf-n" required maxlength="120" placeholder="VD: Clone aged 90 ngày"></label>
         <label>Chuyên mục<select id="pf-c" style="width:100%"><option value="clone">Clone</option><option value="vps">VPS GPU</option></select></label>
         <label>Kiểu ảnh động<select id="pf-thumb" style="width:100%"><option value="">Theo chuyên mục</option><option value="clone">Khối Clone (3D)</option><option value="vps">Card GPU (VPS)</option><option value="phone">Điện thoại đám mây</option></select></label>
-        <label><span id="pf-vnd-l">Giá (VND)</span><input id="pf-vnd" type="number" min="0" step="100" required></label>
+        <label><span id="pf-vnd-l">Giá (VND)</span><input id="pf-vnd" type="number" min="0" step="1" inputmode="numeric" required></label>
         <label>Thứ tự hiển thị<input id="pf-o" type="number" step="1" value="100"></label>
         <label class="chk"><input id="pf-h" type="checkbox"> Gắn nhãn HOT</label>
         <label>⏳ Đếm ngược hàng mới (số ngày)<input id="pf-rs" type="number" min="0" step="0.25" placeholder="VD 2 = 2 ngày · 0.5 = 12 giờ · để trống = không hiện"><small id="pf-rs-now" class="hint" style="display:block;margin-top:4px"></small></label>
@@ -3742,6 +3759,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
         <span class="pca-sp"></span>
         <span class="hint" id="pca-agent">Bản agent: —</span>
         <button class="btn ghost sm" type="button" id="pca-pub">⬆ Công bố bản agent</button>
+        <button class="btn ghost sm" type="button" id="pca-cpufair" title="Máy PC / VPS GPU 2 CPU (agent 07.12a trở lên): tự dời app của khách từ CPU nóng sang CPU nguội">⚖️ Cân CPU: BẬT</button>
         <button class="btn ghost sm" type="button" id="pca-reload">Tải lại</button>
       </div>
       <div class="note" id="pca-keybox" hidden>
@@ -5889,6 +5907,7 @@ function renderUser() {
   show("nav-vps", !!u);
   show("nav-cloud", !!u);
   try { m3MineLoad(); } catch (e) {}
+  try { ccRender(); } catch (e) {}                         // web-3.40: ô 🔑 nhập mã nhận máy (đăng nhập xong mà có mã chờ → nhận luôn)
   show("admin-open", isAdmin());
   if (!isAdmin()) show("drawer", false);
   if (u) checkVpsExpiry();
@@ -7367,7 +7386,7 @@ $("cd-delete").onclick = () => {
 
 function planRow(d = "", pr = "") {
   const r = document.createElement("div"); r.className = "plan-row";
-  r.innerHTML = `<input type="number" min="1" max="365" step="1" placeholder="Số ngày" value="${esc(d)}" aria-label="Số ngày"><input type="number" min="0" step="1000" placeholder="Giá (VND)" value="${esc(pr)}" aria-label="Giá gói"><button class="btn danger sm" type="button" aria-label="Xoá gói">Xoá</button><div class="per"></div>`;
+  r.innerHTML = `<input type="number" min="1" max="365" step="1" placeholder="Số ngày" value="${esc(d)}" aria-label="Số ngày"><input type="number" min="0" step="1" inputmode="numeric" placeholder="Giá (VND)" value="${esc(pr)}" aria-label="Giá gói"><button class="btn danger sm" type="button" aria-label="Xoá gói">Xoá</button><div class="per"></div>`;
   const [di, pi, rm] = r.querySelectorAll("input,button"), per = r.querySelector(".per");
   const calc = () => { per.textContent = +di.value > 0 && +pi.value > 0 ? "≈ " + vnd(+pi.value / +di.value) + " / ngày" : ""; };
   di.oninput = pi.oninput = calc; rm.onclick = () => { r.remove(); syncPlanUI(); }; calc();
@@ -10112,7 +10131,7 @@ async function vshClaim(code, btn) {                        // mã V + 8 ký t�
     if (error) return toast(vshErr(error), 1);
     const r = data || {};
     if (!r.ok) return toast(vshErr(r.err || "BAD_CODE"), 1);
-    ["cp-code", "vsh-code"].forEach(i => { if ($(i)) $(i).value = ""; });
+    ["cp-code", "vsh-code", "cc-code"].forEach(i => { if ($(i)) $(i).value = ""; });
     const kind = r.type === "vm" ? L("VPS", "VPS") : L("VPS GPU", "GPU VPS");
     toast(r.kind === "transfer" ? L(`🎉 ${kind} "${r.name}" giờ là của bạn! Xem ở mục ${r.type === "vm" ? "VPS" : "VPS GPU"} của bạn.`, `🎉 "${r.name}" is now yours!`)
       : L(`✓ Đã thêm ${kind} "${r.name}" được chia sẻ cho bạn.`, `✓ "${r.name}" has been shared with you.`));
@@ -10177,24 +10196,60 @@ async function cpGiftRedeem(code, fromShare) {
     const keep = ["SERVER_OFFLINE", "MAINTENANCE", "OUT_OF_CAPACITY", "OUT_OF_STOCK", "MAX_PER_USER", "BAD_ANDROID"].includes(e);
     return toast(errMsg(e) + (keep ? " " + L("Mã của bạn vẫn còn nguyên — thử lại sau.", "Your code is still valid — try again later.") : ""), 1);
   }
-  $("cp-code").value = "";
+  ["cp-code", "cc-code"].forEach(i => { if ($(i)) $(i).value = ""; });
   toast(L(`🎁 Nhận máy tặng thành công — máy đang được tạo (Android ${r.android} · ${r.ram}GB RAM · ${r.cpu} nhân · ${r.days} ngày)`,
     `🎁 Gift phone claimed — it's being created (Android ${r.android} · ${r.ram}GB RAM · ${r.cpu} cores · ${r.days} days)`));
   try { notifyTg(`🎁 <b>Khách nhận máy tặng</b>: ${esc((profile || {}).username || "")}\nAndroid ${esc(r.android)} · ${+r.ram}GB / ${+r.cpu} nhân / ${+r.days} ngày · mã ${esc(code)}`); } catch (e) {}
   openCloud();
 }
-$("cp-claim") && ($("cp-claim").onclick = () => busy($("cp-claim"), async () => {
-  const code = $("cp-code").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+/* Nhận MỌI loại mã máy (dùng chung cho ô trong bảng "Điện thoại đám mây của tôi" và ô 🔑 ở trang chủ — web-3.40):
+   V + 8 ký tự = chia sẻ / chuyển nhượng VPS · 8 ký tự = chia sẻ / chuyển nhượng ĐT đám mây · còn lại = mã tặng máy */
+async function claimAnyCode(raw) {
+  const code = String(raw || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (code.length < 4) return toast(L("Nhập mã tặng máy (12 ký tự) hoặc mã chia sẻ / chuyển nhượng (8 ký tự).", "Enter a gift code (12 characters) or a share / transfer code (8 characters)."), 1);
   if (code.length === 9 && code[0] === "V") return vshClaim(code);                    // 30/11b: mã chia sẻ / chuyển nhượng VPS (SQL v74)
   if (code.length !== 8) return cpGiftRedeem(code);
   const { data, error } = await sb.rpc("cp_share_claim", { p_code: code });
   if (error) return toast(shErr(error), 1);
-  $("cp-code").value = "";
+  ["cp-code", "cc-code"].forEach(i => { if ($(i)) $(i).value = ""; });
   toast(data.kind === "transfer" ? L(`🎉 Máy "${data.name}" giờ là của bạn!`, `🎉 "${data.name}" is now yours!`) : L(`✓ Đã thêm máy "${data.name}" được chia sẻ cho bạn.`, `✓ "${data.name}" has been shared with you.`));
   openCloud();
-}));
+}
+$("cp-claim") && ($("cp-claim").onclick = () => busy($("cp-claim"), () => claimAnyCode($("cp-code").value)));
 $("cp-code") && $("cp-code").addEventListener("keydown", e => { if (e.key === "Enter") $("cp-claim").click(); });
+/* web-3.40 · 07/12a · ô 🔑 "Nhập mã nhận máy" ở TRANG CHỦ — luôn hiện (trước: ô nhập mã chỉ nằm trong bảng "Điện thoại đám mây của tôi" và khối
+   "VPS được chia sẻ" — khối này chỉ hiện khi khách ĐÃ có VPS → nhiều khách được tặng mã mà không biết nhập ở đâu).
+   Chưa đăng nhập: giữ mã trong phiên trình duyệt (sessionStorage), mở đăng nhập; đăng nhập / đăng ký xong tự nhận mã luôn (1 lần). */
+function ccRender() {
+  const t = $("cc-t"); if (!t) return;
+  t.textContent = L("🎁 Có mã máy được tặng / chia sẻ?", "🎁 Got a machine code?");
+  $("cc-sub").textContent = profile ? L("Nhập mã vào đây để nhận máy về tài khoản của bạn", "Enter it here to add the machine to your account")
+    : L("Nhập mã rồi đăng nhập (hoặc đăng ký) — máy tự về tài khoản của bạn", "Enter it, then log in (or sign up) — the machine is added to your account");
+  $("cc-code").placeholder = L("Nhập mã máy (mã tặng / chia sẻ / chuyển nhượng)", "Machine code (gift / share / transfer)");
+  $("cc-go").textContent = L("Nhận máy", "Redeem");
+  $("cc-hint").textContent = L("Nhận được: mã tặng điện thoại đám mây (12 ký tự) · mã chia sẻ / chuyển nhượng điện thoại đám mây (8 ký tự) · mã chia sẻ / chuyển nhượng VPS, VPS GPU (chữ V + 8 ký tự).",
+    "Accepts: cloud-phone gift codes (12 characters) · cloud-phone share / transfer codes (8) · VPS / GPU VPS share / transfer codes (V + 8).");
+  let w = ""; try { w = sessionStorage.getItem("cb_code_wait") || ""; } catch (e) {}
+  if (w && profile) {                                       // vừa đăng nhập xong mà có mã đang chờ → nhận luôn (1 lần)
+    try { sessionStorage.removeItem("cb_code_wait"); } catch (e) {}
+    $("cc-code").value = w;
+    const box = $("cc-box"); if (box) { try { box.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {} }
+    setTimeout(() => busy($("cc-go"), () => claimAnyCode(w)), 300);
+  }
+}
+async function ccGo() {
+  const v = ($("cc-code").value || "").trim();
+  if (!v) { $("cc-code").focus(); const i = $("cc-box") && $("cc-box").querySelector(".cc-in"); if (i) { i.classList.remove("flash"); void i.offsetWidth; i.classList.add("flash"); }
+    return toast(L("Dán hoặc gõ mã máy bạn được tặng / chia sẻ vào ô 🔑 rồi bấm Nhận máy.", "Paste the code into the 🔑 box, then tap Redeem."), 1); }
+  if (!profile) {
+    try { sessionStorage.setItem("cb_code_wait", v); } catch (e) {}
+    toast(L("Đăng nhập (hoặc đăng ký tài khoản) — xong là máy tự về tài khoản của bạn.", "Log in (or sign up) — the machine is added right after."));
+    return openAuth("login");
+  }
+  return claimAnyCode(v);
+}
+$("cc-go") && ($("cc-go").onclick = () => busy($("cc-go"), ccGo));
+$("cc-code") && $("cc-code").addEventListener("keydown", e => { if (e.key === "Enter") $("cc-go").click(); });
 
 async function cpRename(id) {
   const p = myCloud.find(x => x.id === id); if (!p) return;
@@ -15736,6 +15791,28 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
     return `<span class="pca-drv" title="${esc(names.join(" · "))}">⚠ thiếu driver${n ? ": " + n + " thiết bị" : ""}${bits.length ? " (" + bits.join(", ") + ")" : ""}</span>`
       + (names.length ? `<div class="hint pca-drvn">${names.slice(0, 3).map(esc).join(" · ")}${n > 3 ? " …" : ""}</div>` : "");
   }
+  // web-3.40 · 07/12a · ⚖️ CÂN CPU giữa 2 CPU trên máy PC / VPS GPU (agent 07.12a gửi info.cpu_fair — cùng dạng metrics.cpu_fair của máy chủ cloud phone).
+  // Chỉ đọc số + đúng mấy chữ "why" đã biết; tên app máy gửi lên luôn qua esc(), tối đa 3 tên.
+  function cfLine(i) {
+    const f = O(i.cpu_fair); if (!Object.keys(f).length) return "";
+    if (f.off) return '<span class="hint" title="Admin đã tắt cân CPU (nút ⚖️ ở trên) — máy đã trả app về CPU cũ.">⚖️ Cân CPU: đang tắt</span>';
+    const g = A(f.g, 4).map(x => Math.max(0, Math.min(100, Math.round(+x || 0))));
+    const why = { ranh: "máy còn rảnh — chưa cần cân", deu: "2 CPU đang đều", khongkhop: "chưa có app hợp để dời", khongcomay: "app vừa dời đang nghỉ", khongdo: "chưa đo được" }[S(f.why, 20)] || "";
+    const parts = [];
+    if (g.length > 1) parts.push(g.map((x, k) => `CPU ${k + 1}: ${x}%`).join(" · "));
+    parts.push(+f.mv24 ? `đã dời ${Math.round(+f.mv24)} lượt/24h` : why || "đang theo dõi");
+    if (+f.pin) parts.push(`${Math.round(+f.pin)} app đang chạy ở CPU mới`);
+    if (+f.deny) parts.push(`<b style="color:var(--bad)">${Math.round(+f.deny)} app chặn dời</b>`);
+    const last = A(f.last, 3).map(O).map(x => `${S(x.n, 40)} → CPU ${Math.min(9, Math.max(0, Math.round(+x.to || 0))) + 1}`);
+    const tip = "Tự cân CPU (~1 phút / lần): CPU nóng ≥ 35% và lệch ≥ 15 điểm → dời app của khách sang CPU nguội (đổi CPU từng luồng, app vẫn chạy). Máy rảnh thì để nguyên. Tắt: nút ⚖️ Cân CPU ở trên."
+      + (last.length ? " Dời gần đây: " + last.join(", ") + "." : "");
+    return `<span class="hint" title="${esc(tip)}">⚖️ ${parts.join(" · ")}</span>`;
+  }
+  const pcCfOn = () => O(P.set && P.set.agent).cpu_fair !== false;
+  function pcCfBtn() {
+    const b = $i("pca-cpufair"); if (!b) return; const on = pcCfOn();
+    b.textContent = "⚖️ Cân CPU: " + (on ? "BẬT" : "TẮT"); b.style.color = on ? "" : "var(--bad)";
+  }
   function cfgCell(m) {
     const i = O(m.info), out = [], cpu = S(i.cpu, 70).replace(/\(R\)|\(TM\)|CPU /g, "").replace(/\s+/g, " ").trim(), cores = Math.round(+i.cores) || 0, ram = Math.round(+i.ram_gb) || 0;
     const gpus = A(i.gpus, 6).map(g => S(g, 60)).filter(Boolean), disks = A(i.disks, 8).map(O);
@@ -15744,6 +15821,7 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
     if (gpus.length) out.push("🎮 " + gpus.map(esc).join(", "));
     if (disks.length) out.push("💽 " + disks.map(d => (Math.round(+d.gb) || "?") + "GB" + (d.ssd === true ? " SSD" : d.ssd === false ? " HDD" : "")).join(" + "));
     const dl = drvLine(i); if (dl) out.push(dl);
+    const cf = cfLine(i); if (cf) out.push(cf);
     return out.length ? out.join("<br>") : '<span class="hint">chưa có thông tin</span>';
   }
   const recOf = m => { const r = O(O(m.info).rec), imgs = A(r.images, 8).map(x => S(x, 12)).filter(x => /^[a-z0-9]{2,12}$/.test(x)); return { ok: r.ok === true && imgs.length > 0, images: imgs, lx: +r.lx >= 2 }; };
@@ -15952,6 +16030,7 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
     const av = S(O(s && s.agent).ver, 24), vs = {};
     P.list.forEach(m => { const v = S(O(m.info).agent, 24); if (v) vs[v] = (vs[v] || 0) + 1; });
     $i("pca-agent").textContent = "Bản agent công bố: " + (av || "chưa có") + (Object.keys(vs).length ? " · máy đang chạy: " + Object.keys(vs).sort().slice(0, 6).map(v => v + " ×" + vs[v]).join(", ") : "");
+    pcCfBtn();
     // tình trạng bảo mật do agent báo (bản 20.11c trở lên): chỉ so sánh đúng kiểu true / false, không in chữ nào của máy gửi lên
     const secLine = i => { const s = O(i.sec); if (!("std" in s)) return "";
       if (s.std === false) return '<div class="hint">⚠ khách có quyền Admin trên máy</div>';
@@ -16213,8 +16292,20 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
       if (chk.bad.length) { toast("KHÔNG công bố: " + chk.bad.length + " file trên GitHub khác mã trong bản kê (" + chk.bad.slice(0, 3).join(", ") + ") — có người tải file lên mà chưa tạo lại manifest.json. Báo người làm kỹ thuật tạo lại bản kê.", 1); return; }
       if (chk.err) { toast("Chưa kiểm được file trên GitHub (" + chk.err + ") — thử lại sau ít phút.", 1); return; }
       if (!confirm(`Công bố bản agent ${ver} (${Object.keys(files).length} file — đã kiểm mã từng file)${cur ? " thay cho bản " + cur : ""}?\n\nMọi máy PC đang online sẽ tự tải, kiểm mã, chạy thử rồi chuyển sang bản này trong khoảng 1 phút. Máy offline sẽ cập nhật khi online lại.`)) return;
-      await call("pc_admin_settings", { p_patch: { agent: lin ? { ver, base: chk.base, files, linux: lin } : { ver, base: chk.base, files } } }, "Đã công bố bản agent " + ver + ".");
+      const keepCf = pcCfOn() ? {} : { cpu_fair: false };                  // web-3.40: công bố bản mới vẫn giữ công tắc ⚖️ Cân CPU đang tắt
+      await call("pc_admin_settings", { p_patch: { agent: Object.assign(lin ? { ver, base: chk.base, files, linux: lin } : { ver, base: chk.base, files }, keepCf) } }, "Đã công bố bản agent " + ver + ".");
     } finally { b.disabled = false; b.textContent = "⬆ Công bố bản agent"; }
+  };
+  // web-3.40 · 07/12a: công tắc ⚖️ Cân CPU cho MỌI máy PC / VPS GPU = trường cpu_fair trong bản kê agent đã công bố (pc_poll trả bản kê cho máy
+  // mỗi ~30 giây; agent 07.12a đọc trường này — tắt thì máy trả app đã dời về CPU cũ). Không cần SQL mới, không đổi bản agent đang công bố.
+  $i("pca-cpufair").onclick = async e => {
+    const ag = O(P.set && P.set.agent);
+    if (!S(ag.ver, 24)) { toast("Chưa có bản agent nào được công bố — bấm ⬆ Công bố bản agent trước.", 1); return; }
+    const on = pcCfOn();
+    if (!confirm(on ? "TẮT cân CPU cho mọi máy PC / VPS GPU?\n\nMáy sẽ trả các app đã dời về CPU cũ trong khoảng 1–2 phút."
+      : "BẬT cân CPU cho mọi máy PC / VPS GPU (agent 07.12a trở lên)?\n\nMáy 2 CPU sẽ tự dời app của khách từ CPU nóng sang CPU nguội (~1 phút / lần, app vẫn chạy).")) return;
+    const nx = Object.assign({}, ag); if (on) nx.cpu_fair = false; else delete nx.cpu_fair;
+    await call("pc_admin_settings", { p_patch: { agent: nx } }, on ? "Đã TẮT cân CPU máy PC." : "Đã BẬT cân CPU máy PC.", e.currentTarget);
   };
   async function pubCheck(m, files, lin) {
     const out = { base: String(m.base), bad: [], err: "" };
@@ -18506,6 +18597,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <span>🖥 ${esc(h ? S(h.name, 40) : "?")} · ${L("chỗ", "slot")} ${N(v.slot)}</span><span>⏱ ${T(v.until) === null ? L("chưa bắt đầu (tính từ lúc VPS lên)", "not started") : esc(daysLeft(v.until)) + " (" + dt(v.until) + ")"}</span>
         <span>${L("cài lại còn", "reinstalls")} ${N(v.left)}</span><span>${L("tạo", "created")} ${dt(v.created_at)}</span>${S(v.end_why, 20) ? `<span>${L("lý do dừng", "ended")}: ${esc(S(v.end_why, 20))}</span>` : ""}</div>
       ${S(v.err, 300) ? `<div class="pcs-st bad">${esc(S(v.err, 300))}</div>` : ""}
+      ${live ? chromeLine(VMC.by[S(v.pc, 40)]) : ""}
       ${"cfg_gen" in v && N(v.cfg_done) < N(v.cfg_gen) && live ? `<div class="pcs-st">⚙️ ${L(`Đang đổi cấu hình (lần ${N(v.cfg_gen)}) — chờ máy chủ đặt xong (cần cbhost 26/11e trở lên).`, `Applying specs change #${N(v.cfg_gen)} — waiting for the host (cbhost 26/11e+).`)}</div>` : ""}
       ${live ? `<div class="vma-acts">
         ${S(v.pc, 40) ? `<a class="btn sm" href="/play.html?pc=${encodeURIComponent(S(v.pc, 40))}" target="_blank" rel="noopener">▶ ${L("Điều khiển", "Control")}</a>` : ""}
@@ -18518,7 +18610,27 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <button class="btn danger sm" type="button" data-vmav="delete">🗑 ${L("Xoá", "Delete")}</button>
         ${S(v.order, 40) ? `<button class="btn danger sm" type="button" data-vmav="refund">↩ ${L("Hoàn tiền + xoá", "Refund + delete")}</button>` : ""}</div>` : ""}</div>`;
   }
+  // web-3.40 · 07/12a: 🌐 Google Chrome trên từng VPS (agent 07.12a báo info.chrome: present / done / ok = đã có · busy = đang cài · fail / err / give_up = lỗi)
+  const VMC = { by: {}, at: 0, busy: false };
+  async function vmcLoad() {
+    if (VMC.busy || Date.now() - VMC.at < 60000) return false;
+    VMC.busy = true;
+    try {
+      const { data, error } = await sb.from("pc_machines").select("id,chrome:info->chrome").not("vm", "is", null);
+      if (!error && Array.isArray(data)) { const by = {}; data.forEach(x => { if (x && x.id) by[x.id] = x.chrome; }); VMC.by = by; VMC.at = Date.now(); return true; }
+    } catch (e) {} finally { VMC.busy = false; }
+    return false;
+  }
+  function chromeLine(c) {
+    c = O(c); const st = S(c.s, 12); if (!st) return "";
+    const v = S(c.v, 24).replace(/[^0-9.]/g, ""), n = Math.round(+c.n) || 0;
+    if (["present", "done", "ok"].includes(st)) return `<div class="pcs-st">🌐 Google Chrome ${L("đã có", "installed")}${v ? " " + esc(v) : ""}</div>`;
+    if (st === "busy") return `<div class="pcs-st">🌐 ${L("Đang tự cài Google Chrome…", "Installing Google Chrome…")}</div>`;
+    const e = S(c.e, 120);
+    return `<div class="pcs-st bad">🌐 ${L("Chưa cài được Google Chrome", "Google Chrome not installed")}${n ? ` (${L("đã thử", "tries")} ${n})` : ""}${e ? ": " + esc(e) : ""}${st === "give_up" ? " — " + L("máy thôi tự thử", "stopped retrying") : " — " + L("máy tự thử lại sau 2 giờ", "auto-retry in 2 h")}</div>`;
+  }
   function admVps(d) {
+    if (Date.now() - VMC.at >= 60000) vmcLoad().then(ok => { if (ok) { try { admVps(O(VM.adm)); } catch (x) {} } });
     const q = S($i("vma-q") && $i("vma-q").value, 60).trim().toLowerCase(), f = S($i("vma-f") && $i("vma-f").value, 20), hs = A(d.hosts);
     let vs = A(d.vps);
     if (f === "live") vs = vs.filter(v => v.status !== "deleted"); else if (f) vs = vs.filter(v => v.status === f);
