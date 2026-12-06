@@ -3,8 +3,11 @@
    Chrome thật (Playwright) + Supabase giả; dùng chung đồ dựng sẵn của test_web_vm.py.
    python3 winpc/tests/web/test_web_vshare.py [blueroblox-site/index.html]"""
 import os, sys
-_src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_web_vm.py"), encoding="utf-8").read()
-exec(_src[:_src.index("def main():")])                     # Site · vm_data · MY · GPU_MINE · ck · iso · VPC1 · GPC …
+_VMT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_web_vm.py")
+_src = open(_VMT, encoding="utf-8").read(); _B = {"__name__": "test_web_vm_base", "__file__": _VMT}
+exec(compile(_src[:_src.index("def main():")], _VMT, "exec"), _B)          # đồ dựng sẵn của test_web_vm.py (07/12a: tên khai báo rõ — lint.py)
+Site, vm_data, ck, iso, HTML, GPC, VPC1, VPC2 = (_B[k] for k in ("Site", "vm_data", "ck", "iso", "HTML", "GPC", "VPC1", "VPC2"))
+from playwright.sync_api import sync_playwright
 
 SH1, SH2 = "11111111-aaaa-4bbb-8ccc-000000000001", "11111111-aaaa-4bbb-8ccc-000000000002"
 XPC, XVM = "00000000-0000-4000-8000-0000000000e1", "00000000-0000-4000-8000-0000000000e2"
@@ -137,8 +140,8 @@ def main():
         s.js("() => { document.getElementById('cp-code').value = 'VGOODSHAR'; document.getElementById('cp-claim').click(); }"); s.page.wait_for_timeout(400)
         ck("nhập mã VPS khi web chưa có SQL v74 → báo tính năng chưa bật (không báo lỗi lạ)", "chia sẻ VPS chưa bật" in (s.txt("#toast") or ""), s.txt("#toast"))
         s.close(); br.close()
-    print(f"\n{OK}/{OK + FAIL} đạt")
-    sys.exit(1 if FAIL else 0)
+    print(f"\n{_B['OK']}/{_B['OK'] + _B['FAIL']} đạt")
+    sys.exit(1 if _B["FAIL"] else 0)
 
 
 if __name__ == "__main__":
