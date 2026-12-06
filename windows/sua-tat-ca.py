@@ -1,7 +1,25 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120604 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120606 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        06/12g — 📶 4G MƯỢT: BỘ NÉN NHẬN LỆNH TẠI CHỖ — máy lấy hình thẳng từ Android (scrcpy) trước đây mỗi lần đổi bitrate theo mạng khách
+#                 hoặc xin khung khoá (mất gói) đều TẮT / BẬT lại bộ nén → đứng hình 0,3–1 giây, mạng 4G dao động → giật liên tục. Nay
+#                 scrcpy-server-cbsec (+ CbCmd) nhận 'K' (khung khoá ~20 ms) / 'B' (đổi bitrate tại chỗ) — máy ảo + ĐIỆN THOẠI THẬT.
+#                 Mạng nghẽn phải hạ xuống mức nhỏ cỡ hình hơn → hạ bitrate tại chỗ NGAY, giữ cỡ hình; 20 giây sau mạng vẫn yếu mới
+#                 bật lại ở cỡ mới (4G thường chỉ chập chờn vài giây → phần lớn không phải bật lại; STREAM_DIMS_LAG_S=0: như cũ).
+#                 Lỗi ở máy nào (không ra hình / bộ nén dừng ngay sau lệnh) → máy đó về scrcpy gốc 6 giờ. Tắt hẳn: STREAM_CMD=0.
+#                 App Android 4G sóng yếu báo tốc độ ~400–500 kbps → trước bắt đầu 300 kbps (480p 15 khung, mờ + giật); nay không dưới
+#                 700 kbps (854p 24 khung — STREAM_START_MIN_KBPS), mạng yếu thật thì tự hạ tại chỗ.
+#                 Vuốt qua lại giữa các máy: app ĐẬU phiên cũ ở 10 khung · 300 kbps; vuốt quay lại trước đây KẸT 300 kbps (leo dần ≥ 45 giây
+#                 / bậc, mỗi bậc bật lại bộ nén) + mức 300 bị nhớ thành "mạng yếu" 6 giờ → nay về đúng mức trước khi đậu, không nhớ mức đậu.
+#                 Máy chủ tắt STREAM_SECURE (máy thật) vẫn dùng lệnh tại chỗ (chỉ cần file scrcpy-server-cbsec).
+#                 Đường UDP hết về TCP oan: S_STATS có "la" (khung cuối gửi qua UDP cách đây bao lâu) — app PC / web-3.35 / app
+#                 Android chỉ báo đứng hình khi máy chủ gửi khung SAU khung cuối nó nhận (màn đứng yên ≠ đứng hình). SPS khung đi UDP
+#                 khai "không xếp lại khung" khi bộ nén không khai (bộ giải mã Android xuất khung ngay). Về TCP: nhật ký ghi số liệu
+#                 cbrtc + app từng giây (gói / khung nhận / giải mã) để biết vì mạng hay vì máy khách.
+#        06/12e — 📶 UDP QUA VPS TRUNG CHUYỂN (mượt + nét trên 4G cho MỌI máy chủ): máy chủ không mở được cổng UDP trên modem trước đây
+#                 không có đường UDP (khách 4G nối thẳng không được) → nay vnrelay mở thêm đường frp UDP n<N>-udp (VPS:<cổng n<N>-tls>/udp
+#                 → cbrtc), bluestream báo thêm ứng viên VPS (ưu tiên thấp nhất) cho web / app PC / app Android. Tắt riêng: VPS_UDP=0.
 #        06/12d — ⚖️ CÂN CPU GIỮA 2 CPU: Windows đặt mỗi máy ảo vào 1 nhóm CPU lúc bật (chia vòng, không chia lại) → máy dồn
 #                 về 1 CPU (đo 06/12: 53% · 19%). cloudphoned ~1 phút / lần gọi phonectl cpufair: nhóm nóng ≥ 35% và lệch ≥ 15
 #                 điểm → dời vài máy sang CPU nguội (đổi nhóm từng luồng, máy vẫn chạy); web admin tắt được cho mọi máy chủ.
@@ -335,7 +353,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "06/12d"
+VER = "06/12g"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -355,8 +373,8 @@ ENV = dict(os.environ, PATH=os.path.join(B, "platform-tools") + os.pathsep + os.
            PYTHONUTF8="1", ADB_LOCAL_TRANSPORT_MAX_PORT="5553")
 # (đường dẫn trên GitHub, tên file trên máy chủ, dấu chắc chắn của bản mới, dịch vụ)
 FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 06/12d", "cloudphoned"),
-         ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12b"', "bluestream"),
-         ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "03/12m"', None),               # file MỚI (VPS trung chuyển nội địa) — xem NEW_WITH
+         ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream"),
+         ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "06/12e"', None),               # file MỚI (VPS trung chuyển nội địa) — xem NEW_WITH
          ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "03/12n"', "bluestream"),      # file MỚI của bluestream (trạm máy PC) — xem NEW_WITH
          ("windows/panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel"),
          ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "06/12d"', None),
@@ -367,12 +385,12 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 06/12d", "cloud
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
-        "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc("),
+        "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar("),
         "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _cf_loop("),
         "panel.py": ("def ask_identity(",),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan("),
         "pcrelay.py": ("self.adm_told", "def _recheck("),
-        "vnrelay.py": ('VNRELAY_VER = "',),
+        "vnrelay.py": ('VNRELAY_VER = "', "def udp_port("),
         "vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),
         "maythat.py": ("def check_all(", "def plan_of(", "def list_devs(")}
 GEN_RX = re.compile(rb"cb-gen:\s*(\d{8,12})")
@@ -381,7 +399,7 @@ def gen_of(data):
     m = GEN_RX.search(data or b"")
     return int(m.group(1)) if m else 0
 NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py", "vpsrelay.py": "cpapi.py", "maythat.py": "cpapi.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
-MARK_RUN = {"cloudphoned": "cloudphoned bản 06/12d", "bluestream": "bản 06/12b: đường UDP mượt mạng kém", "cpapi": "cpapi bản 04/12c"}   # dòng khởi động của bản mới (trong nhật ký)
+MARK_RUN = {"cloudphoned": "cloudphoned bản 06/12d", "bluestream": "bản 06/12g: lệnh tại chỗ cho bộ nén", "cpapi": "cpapi bản 04/12c"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}
 SVC_VN = {"cloudphoned": "nhận đơn (cloudphoned)", "bluestream": "phát hình (bluestream)", "cpapi": "công cụ máy (cpapi)"}

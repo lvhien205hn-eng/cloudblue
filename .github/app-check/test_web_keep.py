@@ -152,7 +152,8 @@ ck("parkAdopt kiểm tra TTL, khôi phục trường P, gắn lại onmessage/on
        "overlay(null)", "swrSnapGet(id)", "startTimers()", "T.QUALITY", "askKey()"
    )), park_adopt)
 ck("pagehide và showLogin đóng toàn bộ kết nối đỗ nền (parkCloseAll → BYE)",
-   'addEventListener("pagehide", () => { if (!P.stopped) send(T.BYE); parkCloseAll(); });' in main_js
+   ('addEventListener("pagehide", () => { if (!P.stopped) send(T.BYE); parkCloseAll(); });' in main_js
+    or 'addEventListener("pagehide", () => { if (!P.stopped) { irFlush(true); send(T.BYE); } parkCloseAll(); });' in main_js)   # 06/12b: nhả ngón / phím đang giữ trước BYE
    and "parkCloseAll();" in show_login and "parkDrop(id, true)" in park_close)
 ck("retryNow và fixReboot bỏ kết nối đỗ nền cũ của máy hiện tại",
    "parkDrop(P.id, true);" in main_js[main_js.find("const retryNow"):main_js.find("function srvWait")])

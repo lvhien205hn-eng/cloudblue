@@ -1967,6 +1967,7 @@ def relay_info(path=None):
     if d.get("msg"): out["msg"] = str(d["msg"])[:160]
     for k in ("rtt", "mbps", "rtt_max", "mbps_min"):          # 03/12m: số đo đường máy chủ ↔ VPS (vnrelay đo mỗi lượt) — chỉ nhận SỐ
         if isinstance(d.get(k), (int, float)) and not isinstance(d.get(k), bool) and 0 <= d[k] < 1e6: out[k] = round(float(d[k]), 1)
+    if d.get("udp") in (1, True): out["udp"] = 1                     # 06/12f: vnrelay 06/12e mở đường UDP (WebRTC) qua VPS → thẻ máy chủ "📶 UDP"
     return out
 
 # ---------------- 03/12m · SỔ KHỞI ĐỘNG LẠI + SỔ ĐƯỜNG NỐI → thẻ máy chủ trên web admin ----------------

@@ -3889,7 +3889,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
       <div class="tbl"><table><thead><tr><th style="width:30px"><input type="checkbox" id="cpa-all" aria-label="Chọn tất cả máy đang lọc"></th><th>Máy</th><th>Khách</th><th>Cấu hình</th><th>Trạng thái</th><th>Hết hạn</th><th></th></tr></thead><tbody id="cpa-tbl"></tbody></table></div>
       </div>
       <div class="subpane" data-sub="servers" hidden>
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">🖥️ Máy chủ</h3><span class="hint" id="cpa-nodesum"></span><button class="btn ghost sm" type="button" id="cpa-cpufair" style="margin-left:auto" title="Máy chủ 2 CPU: Windows đặt mỗi máy ảo vào 1 CPU lúc bật và không chia lại → máy dồn về 1 CPU (CPU đó quá tải, CPU kia rảnh). BẬT = mỗi phút máy chủ tự dời vài máy ảo từ CPU nóng sang CPU nguội (máy vẫn chạy, khách không thấy gì). Áp cho MỌI máy chủ.">⚖️ Cân CPU</button><button class="btn ghost sm" type="button" id="cpa-nodes-reload">Làm mới</button></div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">🖥️ Máy chủ</h3><span class="hint" id="cpa-nodesum"></span><button class="btn ghost sm" type="button" id="cpa-rtc" style="margin-left:auto" title="Đường UDP (WebRTC) cho khách web: hình đi RTP/UDP — mất gói chỉ xin lại đúng gói đó, mượt + nét hơn trên 4G / Wi-Fi yếu; máy chủ không mở được cổng UDP thì đi UDP qua VPS trong nước. Không thông thì web tự về đường cũ (TCP). TẮT = mọi khách web dùng đường cũ (app PC / Android tắt bằng trường rtc trong pc.json / app.json).">📶 UDP web</button><button class="btn ghost sm" type="button" id="cpa-cpufair" title="Máy chủ 2 CPU: Windows đặt mỗi máy ảo vào 1 CPU lúc bật và không chia lại → máy dồn về 1 CPU (CPU đó quá tải, CPU kia rảnh). BẬT = mỗi phút máy chủ tự dời vài máy ảo từ CPU nóng sang CPU nguội (máy vẫn chạy, khách không thấy gì). Áp cho MỌI máy chủ.">⚖️ Cân CPU</button><button class="btn ghost sm" type="button" id="cpa-nodes-reload">Làm mới</button></div>
       <div class="note" id="nap-box" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0"><b>⏸ Máy chủ đầy tự ngừng nhận máy</b><label class="hint" style="margin:0;display:flex;gap:6px;align-items:center">khi đầy ≥ <input id="nap-pct" class="in" type="number" min="0" max="100" step="1" inputmode="numeric" style="width:72px" placeholder="95">%</label><label class="hint" style="margin:0;display:flex;gap:6px;align-items:center">· tự nhận lại khi giảm <input id="nap-gap" class="in" type="number" min="5" max="50" step="1" inputmode="numeric" style="width:72px" placeholder="20">%</label><label class="hint" style="margin:0;display:flex;gap:6px;align-items:center">liên tục <input id="nap-min" class="in" type="number" min="1" max="240" step="1" inputmode="numeric" style="width:72px" placeholder="5"> phút</label><button class="btn sm" type="button" id="nap-save">Lưu</button><span class="hint" id="nap-msg" style="margin:0"></span><span class="hint" id="nap-sum" style="flex-basis:100%;margin:0"></span></div>
       <div class="note" id="nres-box" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0"><b>⏯ Máy chủ đang “Ngừng nhận máy” tự nhận máy lại</b><label class="hint" style="margin:0;display:flex;gap:6px;align-items:center">khi đang dùng ≤ <input id="nres-pct" class="in" type="number" min="0" max="95" step="5" inputmode="numeric" style="width:72px" placeholder="50">%</label><label class="hint" style="margin:0;display:flex;gap:6px;align-items:center">· đã ngừng ít nhất <input id="nres-min" class="in" type="number" min="1" max="1440" step="1" inputmode="numeric" style="width:72px" placeholder="10"> phút</label><button class="btn sm" type="button" id="nres-save">Lưu</button><span class="hint" id="nres-msg" style="margin:0"></span><span class="hint" style="flex-basis:100%;margin:0">Chỉ tự bật khi máy chủ khoẻ: đang kết nối, có máy mẫu, CPU / RAM / ổ cứng không quá tải. 0% = tắt tự bật. Máy chủ đang sửa / bảo trì → bấm <b>⛔ Ngừng hẳn</b> (không tự bật lại). Cần SQL v39.</span></div>
       <div class="nbulk" id="cpa-nbulk" hidden></div>
@@ -10750,13 +10750,15 @@ function nodeRelay(m, off) {                            // 30/11a: VPS trung chu
   if (off || !r || !r.st) return "";
   if (r.st === "on") {                                  // web-3.30 · máy chủ 03/12m: kèm số đo đường máy chủ ↔ VPS (độ trễ + tốc độ cả vòng), mức tệ nhất 24 giờ
     const num = v => typeof v === "number" && isFinite(v) && v >= 0, has = num(r.rtt) || num(r.mbps);
+    const udp = r.udp === 1 || r.udp === true || /· UDP qua VPS/.test(String(r.msg || ""));   // web-3.34 · máy chủ 06/12e: đường UDP qua VPS (msg luôn kèm "· UDP qua VPS")
     const slow = (num(r.mbps) && r.mbps < RELAY_SLOW_MBPS) || (num(r.rtt) && r.rtt > RELAY_SLOW_MS), was = (num(r.mbps_min) && r.mbps_min < RELAY_SLOW_MBPS) || (num(r.rtt_max) && r.rtt_max > RELAY_SLOW_MS);
     const now = [num(r.rtt) ? "trễ " + Math.round(r.rtt) + " ms" : "", num(r.mbps) ? (r.mbps >= 10 ? Math.round(r.mbps) : r.mbps.toFixed(1)) + " Mbps" : ""].filter(Boolean).join(" · ");
     const day = [num(r.rtt_max) ? "trễ cao nhất " + Math.round(r.rtt_max) + " ms" : "", num(r.mbps_min) ? "tốc độ thấp nhất " + (r.mbps_min >= 10 ? Math.round(r.mbps_min) : r.mbps_min.toFixed(1)) + " Mbps" : ""].filter(Boolean).join(" · ");
     const tip = "Web / iPhone của khách đi qua VPS trong nước (đường ngắn hơn đi vòng Cloudflare). Máy chủ tự cài và tự kiểm lại 30 phút / lần."
+      + (udp ? " 📶 UDP (máy chủ 06/12e): máy chủ đã mở đường UDP qua VPS — khách web / app nối thẳng UDP không được thì hình vẫn đi UDP qua VPS (mượt + nét trên 4G)." : "")
       + (has ? " Số đo: độ trễ tới VPS + tốc độ CẢ VÒNG máy chủ → VPS → máy chủ (≈ phần băng thông còn trống cho khách)." + (day ? " 24 giờ qua: " + day + "." : "")
              + (slow || was ? " Dưới " + RELAY_SLOW_MBPS + " Mbps hoặc trễ trên " + RELAY_SLOW_MS + " ms là đường qua VPS đang / đã nghẽn — hình độ phân giải cao sẽ giật." : "") : "");
-    return `<div class="nr" title="${esc(tip)}"><span>🛰 VPS trong nước</span><em${slow ? ' style="color:var(--bad);font-weight:700"' : was ? ' style="color:var(--warn,#a86200)"' : ""}>đang đi · n${esc(String(r.n ?? "?"))}${now ? " · " + esc(now) : ""}${!slow && was ? " ⚠" : ""}</em></div>`;
+    return `<div class="nr" title="${esc(tip)}"><span>🛰 VPS trong nước</span><em${slow ? ' style="color:var(--bad);font-weight:700"' : was ? ' style="color:var(--warn,#a86200)"' : ""}>đang đi · n${esc(String(r.n ?? "?"))}${udp ? " · 📶 UDP" : ""}${now ? " · " + esc(now) : ""}${!slow && was ? " ⚠" : ""}</em></div>`;
   }
   if (r.st === "off") return `<div class="nr" title="Admin đang tắt VPS trung chuyển (🛠 Quản lý) — khách đi đường cũ."><span>🛰 VPS trong nước</span><em>đang tắt</em></div>`;
   if (r.st === "err") return `<div class="nr npause" title="${esc(r.msg || "")}"><span>🛰 VPS trong nước ${r.parked ? "tạm về đường cũ" : "chưa thông"} — ${esc(String(r.msg || "").slice(0, 110))}</span><em></em></div>`;
@@ -10817,6 +10819,11 @@ function cfOn() {                                       // web-3.33 · 06/12d: c
   const v = typeof SITE !== "undefined" && SITE ? SITE.cpu_fair : undefined;
   return !(v === false || ["0", "false", "off", "no", "tat"].includes(String(v).trim().toLowerCase()));
 }
+function rtcSiteOn() {                                   // web-3.34 · 06/12e: công tắc chung settings.data.rtc — đường UDP (WebRTC) của khách web (chưa đặt = BẬT)
+  const v = typeof SITE !== "undefined" && SITE ? SITE.rtc : undefined;
+  return !(v === false || ["0", "false", "off", "no", "tat"].includes(String(v).trim().toLowerCase()));
+}
+function rtcBtn() { const b = $("cpa-rtc"); if (!b) return; const on = rtcSiteOn(); b.textContent = "📶 UDP web: " + (on ? "BẬT" : "TẮT"); b.style.color = on ? "" : "var(--bad)"; }
 function cfBtn() { const b = $("cpa-cpufair"); if (!b) return; const on = cfOn(); b.textContent = "⚖️ Cân CPU: " + (on ? "BẬT" : "TẮT"); b.style.color = on ? "" : "var(--bad)"; }
 function cpuFair(m) {                                   // web-3.33 · 06/12d: ⚖️ cân CPU giữa 2 CPU (metrics.cpu_fair — máy chủ 06/12d trở đi báo)
   const f = m && m.cpu_fair; if (!f || typeof f !== "object") return "";
@@ -10923,7 +10930,7 @@ function renderNodes() {
   const m0 = revMon(0);
   $("cpa-nodesum").textContent = `${NODES.length} server · cấp RAM ${ar}/${Math.round(tr)}GB · CPU ${ac}/${tc} luồng · ${ph} máy khách` + (SL.rest.length ? ` · ${SL.rest.length} máy chủ mới đang cài` : "")
     + (m0 ? ` · 💰 ${revLabel(m0)}: ${vnd(revAmt(m0, null))}` + (revCash(m0, null) != null ? ` · 💵 đã thu: ${vnd(revCash(m0, null))}` : "") : NREV_OFF ? " · 💰 doanh thu: chạy SQL v54 để bật" : "");
-  nodeBulkBar(); cfBtn();
+  nodeBulkBar(); cfBtn(); rtcBtn();
 }
 /* thanh trên đầu danh sách: chọn tất cả + ô "⚙ Cài đặt cho N máy đã chọn" */
 function nodeBulkBar() {
@@ -11133,6 +11140,12 @@ $("cpa-cpufair") && ($("cpa-cpufair").onclick = () => {          // web-3.33 · 
   saveSettings({ cpu_fair: !on }, $("cpa-cpufair"), on ? "Đã tắt cân CPU — máy chủ trả máy đã dời về CPU cũ trong khoảng 1–5 phút." : "Đã bật cân CPU — máy chủ tự dời máy ảo từ CPU nóng sang CPU nguội (~1 phút / lần).").then(cfBtn);
 });
 cfBtn();
+$("cpa-rtc") && ($("cpa-rtc").onclick = () => {                  // web-3.34 · 06/12e: bật / tắt đường UDP cho MỌI khách web
+  const on = rtcSiteOn();
+  if (on && !confirm("Tắt đường UDP cho MỌI khách web?\nKhách đang xem sẽ về đường cũ (TCP) ở lần mở máy kế tiếp.")) return;
+  saveSettings({ rtc: !on }, $("cpa-rtc"), on ? "Đã tắt đường UDP cho khách web — lần mở máy kế tiếp sẽ đi đường cũ (TCP)." : "Đã bật đường UDP cho khách web.").then(rtcBtn);
+});
+rtcBtn();
 $("cpa-nodes") && $("cpa-nodes").addEventListener("click", e => {          // ⚙ Cài đặt của 1 máy chủ: sổ ra / thu lại
   const b = e.target.closest("[data-nset]"); if (!b) return;
   const id = b.dataset.nset, open = !NOPEN.has(id);
