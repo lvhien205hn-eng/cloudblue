@@ -188,7 +188,7 @@ print("4. Session · _kcmd · _rate_live")
 g4 = dict(g)
 g4.update({"PRESETS": {}, "_scr_max": lambda cw, ch, m: m - (m % 16), "DIMS_LAG_S": 20.0})
 SESS = [n for n in BSM.body if isinstance(n, ast.ClassDef) and n.name == "Session"][0]
-meth = [n for n in SESS.body if isinstance(n, ast.FunctionDef) and n.name in ("_cbv", "_kcmd", "_rate_live", "_dims_check", "_cbv_key", "_kbps_start", "_unpark", "_rate_save", "_rate_key", "_mem_ok")]
+meth = [n for n in SESS.body if isinstance(n, ast.FunctionDef) and n.name in ("_cbv", "_kcmd", "_rate_live", "_dims_check", "_cbv_key", "_kbps_start", "_unpark", "_rate_save", "_rate_key", "_mem_ok", "_rtc_idle_key")]
 cls = ast.ClassDef(name="S", bases=[], keywords=[], body=meth, decorator_list=[])
 exec(compile(ast.fix_missing_locations(ast.Module(body=[cls], type_ignores=[])), "bluestream.py", "exec"), g4)
 S = g4["S"]; g4["CBV_KEY_GAP"] = 0.25
@@ -266,6 +266,9 @@ u2 = up((None,), 300); u2._unpark(300)
 ck("_unpark: đậu lúc đang ở trần (None) → về trần", u2.kbps_cur is None)
 u3 = up((900,), 1500); u3._unpark(300)
 ck("_unpark: mức hiện tại cao hơn mức trước khi đậu → giữ mức cao hơn", u3.kbps_cur == 1500)
+LOG.clear(); u4 = up((3000,), None); u4._unpark(300)
+ck("_unpark: hiện đang ở trần (None — wifi, không nhớ mức yếu) → giữ trần, không hạ về mức trước khi đậu · không ghi nhật ký",
+   u4.kbps_cur is None and not any("hết đậu phiên" in x for x in LOG), (u4.kbps_cur, LOG))
 ck("_unpark: chưa từng đậu / vẫn đang đậu / chất lượng chọn tay → không đổi",
    up(None, 300)._unpark(300) is False and up((2400,), 300, req=300)._unpark(300) is False and up((2400,), 300)._unpark(0) is False
    and up((2400,), 300, q="hd")._unpark(300) is False)
@@ -281,6 +284,24 @@ ck("C_QUALITY: kbps 0 → >0 nhớ mức đang chạy (_kbps_pre) TRƯỚC khi t
    'old_q = self.q; prev_req = self.kbps_req' in SS and 'if self.kbps_req and not prev_req: self._kbps_pre = (self.kbps_cur,)' in SS
    and SS.index("self._kbps_pre = (self.kbps_cur,)") < SS.index("self.kbps_cur = self._kbps_start(); self.restart_req = \"quality\"")
    and "self.ceil_kbps = 0; self._rate_load()    # app tự xin 30 khung (máy khách giải mã không kịp) → giữ mức đã dò\n                    self._unpark(prev_req)" in SS)
+# --- đường UDP + màn đứng yên (S10 đo thật 0,25–2,5 khung/giây) → > 1 giây chưa có khung thì xin 1 khung khoá (app không báo "UDP đứng" oan)
+g4["RTC_IDLE_KEY_S"] = 1.0
+def ik(rtc=True, cmd=True, t_au=0.0, prev=False):
+    e = venc(cmd_ok=cmd); o = mks(e); o.rtc_on, o.rtc_on_t, o.t_au, o.is_preview, o._kq_t = rtc, CLK[0] - 30, t_au, prev, 0.0; return o, e
+oi, ei = ik(t_au=CLK[0] - 1.2)
+ck("_rtc_idle_key: UDP + bản cbsec + 1,2 giây chưa có khung → gửi 'K' · lần kế ≥ 1 giây sau",
+   oi._rtc_idle_key(CLK[0]) is True and ei.sock.out == b"K" and oi._rtc_idle_key(CLK[0] + 0.5) is False and oi._rtc_idle_key(CLK[0] + 1.1) is True
+   and ei.sock.out == b"KK", ei.sock.out)
+ck("_rtc_idle_key: khung vừa đi < 1 giây · TCP · scrcpy gốc · xem trước · vừa lên UDP < 1 giây → không gửi",
+   ik(t_au=CLK[0] - 0.5)[0]._rtc_idle_key(CLK[0]) is False and ik(rtc=False, t_au=0)[0]._rtc_idle_key(CLK[0]) is False
+   and ik(cmd=False)[0]._rtc_idle_key(CLK[0]) is False and ik(prev=True)[0]._rtc_idle_key(CLK[0]) is False
+   and (lambda o: (setattr(o, "rtc_on_t", CLK[0] - 0.3), o._rtc_idle_key(CLK[0]))[1])(ik()[0]) is False)
+g4["RTC_IDLE_KEY_S"] = 0.0
+ck("STREAM_RTC_IDLE_KEY_S=0 → tắt", ik()[0]._rtc_idle_key(CLK[0]) is False)
+g4["RTC_IDLE_KEY_S"] = 1.0
+ck("vòng chính gọi _rtc_idle_key mỗi nhịp · _send_au đường UDP ghi t_au · hằng RTC_IDLE_KEY_S trong conf",
+   "self._dims_check(time.time()); self._rtc_idle_key(time.time())" in SS and "self.sent += 1; self.bytes += len(data); self.t_au = time.time()" in SS
+   and 'RTC_IDLE_KEY_S = max(0.0, _float_conf("STREAM_RTC_IDLE_KEY_S", 1.0))' in BSS)
 e7 = venc(); o7 = mks(e7)
 ck("_cbv_key: scrcpy cbsec → gửi 'K' (xin IDR ngay, khỏi bật lại)", o7._cbv_key(force=True) is True and e7.sock.out == b"K")
 
@@ -290,7 +311,7 @@ SS = ast.get_source_segment(BSS, SESS)
 ck("restart_req 'quality' → thử đổi tại chỗ trước (HẠ: được giữ cỡ hình), không được mới bật lại · lý do khác (key / size…) bật lại như cũ · mỗi nhịp xem hạn đổi cỡ",
    'rq = self.restart_req; self.restart_req = None\n                    down = rq == "quality" and self.kbps_cur is not None and int(self.kbps_cur) < int(self.kbps or 0)\n'
    '                    if not (rq == "quality" and self._rate_live(defer=down)): await self.restart_video()' in SS
-   and "\n                self._dims_check(time.time())\n" in SS)
+   and "\n                self._dims_check(time.time()); self._rtc_idle_key(time.time())\n" in SS)
 ck("restart_video xoá hẹn đổi cỡ · Session khởi tạo _dims_due", "self.wait_key = True; self.n_restart += 1; self._dims_due = 0.0" in SS and "        self._dims_due = 0.0  " in SS)
 ck("bản cbsec: bộ nén dừng trong CMD_DIE_S (5 giây) sau lệnh K / B → máy đó về scrcpy gốc 6 giờ (bộ nén Samsung / máy lạ không chịu lệnh)",
    'if getattr(self.enc, "cmdjar", False) and time.time() - float(getattr(self.enc, "t_cmd", 0.0) or 0.0) < CMD_DIE_S:' in SS

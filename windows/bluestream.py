@@ -286,6 +286,7 @@ SEC_ADBROOT = str(C.get("STREAM_SECURE_ADBROOT", "1")).strip().lower() not in ("
 STREAM_CMD = (C.get("STREAM_CMD") or "1").strip().lower() not in ("0", "off", "false", "no")
 CMD_BAD_S = 6 * 3600
 DIMS_LAG_S = max(0.0, _float_conf("STREAM_DIMS_LAG_S", 20.0))      # 06/12g: hạ vì nghẽn → giữ cỡ hình, đổi cỡ sau 20 giây nếu mạng vẫn yếu
+RTC_IDLE_KEY_S = max(0.0, _float_conf("STREAM_RTC_IDLE_KEY_S", 1.0))   # 06/12g: đường UDP + lệnh K: màn đứng yên > 1 giây chưa có khung → xin 1 khung khoá
 CMD_DIE_S = 5.0                                    # 06/12g: bộ nén (bản cbsec) dừng trong 5 giây sau lệnh K / B → máy đó về scrcpy gốc CMD_BAD_S
 SEC_FILE = ("scrcpy-server-cbsec", "77e883ba28065b40d971efd278cf8040")                                # md5 ghim: file lạ / sai bản không bao giờ chạy trong máy khách
 SEC_DEV = "/data/local/tmp/cb-scrsec-" + SEC_FILE[1][:8] + ".jar"
@@ -3873,6 +3874,16 @@ class Session:
             log(f"  {self.name}: hạ bitrate tại chỗ {old} → {kbps} kbps, giữ cỡ hình (mạng vẫn yếu sau {DIMS_LAG_S:g} giây mới đổi cỡ)")
         return True
 
+    def _rtc_idle_key(self, now):
+        """06/12g: đường UDP + bộ nén nhận lệnh K: màn hình đứng yên (điện thoại thật Samsung gần như không lặp khung dù scrcpy xin lặp sau
+           100 ms — đo S10: 0,25–2,5 khung/giây) quá RTC_IDLE_KEY_S giây chưa có khung → xin 1 khung khoá. Đường UDP luôn có hình
+           ≥ 1 khung/giây: app / web không báo "UDP đứng" oan (ngưỡng 2,5 giây) rồi về TCP, mất gói lúc màn đứng yên cũng tự lành ngay."""
+        if not self.rtc_on or RTC_IDLE_KEY_S <= 0 or self.closed or self.is_preview: return False
+        if not (isinstance(self.enc, ScrcpyVideo) and getattr(self.enc, "cmd_ok", False)): return False
+        last = max(float(getattr(self, "t_au", 0.0) or 0.0), float(getattr(self, "rtc_on_t", 0.0) or 0.0), float(self._kq_t or 0.0))
+        if now - last < RTC_IDLE_KEY_S: return False
+        return self._cbv_key(force=True)
+
     def _dims_check(self, now):
         """06/12g: đã hạ tại chỗ mà giữ cỡ hình (_rate_live defer) → tới hạn: mức hiện tại vẫn cần cỡ khác thì bật lại; đã về cỡ cũ thì thôi."""
         due = getattr(self, "_dims_due", 0.0)
@@ -4172,8 +4183,9 @@ class Session:
         self._kbps_pre = None; k = pre[0]
         if self.q != "auto": return False
         old = self.kbps_cur
-        self.kbps_cur = k if (k is None or self.kbps_cur is None) else max(int(self.kbps_cur), int(k))
-        if self.kbps_cur != old: log(f"  {self.name}: hết đậu phiên → về {self.kbps_cur or 'mức trần'} kbps như trước khi đậu (không kẹt {old} kbps)")
+        self.kbps_cur = None if (k is None or self.kbps_cur is None) else max(int(self.kbps_cur), int(k))     # None = trần của mức chất lượng
+        if self.kbps_cur != old:
+            log(f"  {self.name}: hết đậu phiên → về " + (f"{self.kbps_cur} kbps" if self.kbps_cur else "mức trần") + f" như trước khi đậu (không kẹt {old} kbps)")
         return True
 
     def _rate_save(self, bump=0):
@@ -4592,7 +4604,7 @@ class Session:
         if self.rtc_sid:                                       # 06/12a: đường UDP đang mở → đưa nguyên khung sang cbrtc
             RTC_HUB.au(self.rtc_sid, key, pts, data)
             if self.rtc_on:                                    # web đã nhận hình qua UDP → thôi gửi hình trên TCP (điều khiển / tiếng vẫn đi TCP)
-                self.sent += 1; self.bytes += len(data)
+                self.sent += 1; self.bytes += len(data); self.t_au = time.time()
                 if key: self.key_grace = time.time() + 1.0; self.last_key_sent = time.time()
                 return
         await self.link.send(S_VIDEO, struct.pack(">BQ", (1 if key else 0) | (2 if cfg else 0), pts) + data, timeout=10)
@@ -4990,7 +5002,7 @@ class Session:
                     rq = self.restart_req; self.restart_req = None
                     down = rq == "quality" and self.kbps_cur is not None and int(self.kbps_cur) < int(self.kbps or 0)
                     if not (rq == "quality" and self._rate_live(defer=down)): await self.restart_video()     # 06/12g: chỉ đổi bitrate → tại chỗ
-                self._dims_check(time.time())
+                self._dims_check(time.time()); self._rtc_idle_key(time.time())
                 if not self.is_preview and self._early_down(time.time()): continue      # nhịp sau bật lại bộ nén ở mức mới
                 if self._may_raise(time.time()) and self._rtc_raise_ok(time.time()):
                     self.kbps_cur = self._raise_to(time.time()); self.rate_t = time.time()
