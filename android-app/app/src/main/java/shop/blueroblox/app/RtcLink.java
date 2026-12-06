@@ -402,6 +402,11 @@ final class RtcLink implements StreamClient.RtcBridge {
         return on && !released;
     }
 
+    /** 06/12h: RTT cặp ICE đang dùng (ms, từ currentRoundTripTime) — StreamClient hiện số này thay ping TCP khi hình đi UDP. */
+    @Override public int rtcRttMs() {
+        return (on && !released) ? rttMs : -1;
+    }
+
     /** 06/12b: True khi đường UDP đang bật và DataChannel "in" đang OPEN (cho bộ định tuyến thao tác ở StreamClient). */
     @Override public boolean isRtcDcOpen() {
         if (!on || released) return false;

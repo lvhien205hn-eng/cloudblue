@@ -130,6 +130,8 @@ public final class StreamClient {
         void onRtcServerMsg(JSONObject msg);
         /** Phiên TCP vừa đóng / sắp nối lại → đóng sạch PeerConnection và về TCP. */
         void onRtcSessionEnd();
+        /** 06/12h: RTT (ms) của cặp ICE đang dùng — độ trễ thật của hình + chạm khi đi UDP; < 0 nếu chưa có. */
+        int rtcRttMs();
     }
 
     private final Context app;
@@ -574,6 +576,17 @@ public final class StreamClient {
      *  tự đóng. Chưa gửi HELLO nên đường thua không đá phiên nào. */
     private static final long RACE_GAP_MS = 500;
 
+    /** 06/12h: số "ping" hiện cho khách. Hình + chạm đang đi UDP → RTT thật của đường UDP (cặp ICE), không phải ping TCP: 4G/5G nhà mạng
+     *  hay giữ gói TCP nhỏ → ping TCP 200–300 ms trong khi UDP chỉ ~40 ms (ảnh khách 06/12 18:35: 281 ms đỏ mà UDP 41 ms) → khách tưởng lag. */
+    private int uiPing(Session s) {
+        RtcBridge rb = rtcBridge;
+        if (rb != null && rb.isRtcOn()) {
+            int r = rb.rtcRttMs();
+            if (r >= 0) return r;
+        }
+        return s.ping;
+    }
+
     private Session race(final List<Path> paths, final String cert) throws Exception {
         final Object lk = new Object();
         final Session[] win = {null};
@@ -900,7 +913,7 @@ public final class StreamClient {
                     long dt = now - statT;
                     int rf = rtcFrames.getAndSet(0);
                     long rby = rtcBytes.getAndSet(0);
-                    final int fps = (int) Math.round((frames + rf) * 1000.0 / dt), kbps = (int) ((bytes + rby) * 8 / dt), ping = s.ping;
+                    final int fps = (int) Math.round((frames + rf) * 1000.0 / dt), kbps = (int) ((bytes + rby) * 8 / dt), ping = uiPing(s);
                     final boolean direct = !s.ws;
                     final JSONObject sv = s.server;
                     post(l -> l.onStats(fps, kbps, ping, direct, sv));

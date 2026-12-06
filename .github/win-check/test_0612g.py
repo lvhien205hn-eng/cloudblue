@@ -317,7 +317,8 @@ ck("restart_req 'quality' → thử đổi tại chỗ trước (HẠ: được 
 ck("restart_video xoá hẹn đổi cỡ · Session khởi tạo _dims_due", "self.wait_key = True; self.n_restart += 1; self._dims_due = 0.0" in SS and "        self._dims_due = 0.0  " in SS)
 ck("bản cbsec: bộ nén dừng trong CMD_DIE_S (5 giây) sau lệnh K / B → máy đó về scrcpy gốc 6 giờ (bộ nén Samsung / máy lạ không chịu lệnh)",
    'if getattr(self.enc, "cmdjar", False) and time.time() - float(getattr(self.enc, "t_cmd", 0.0) or 0.0) < CMD_DIE_S:' in SS
-   and 'cmd_mark_bad(self.serial, "bộ nén dừng ngay sau lệnh đổi bitrate / khung khoá")' in SS and re.search(r"^CMD_DIE_S = 5\.0 ", BSS, re.M)
+   and ('cmd_mark_bad(self.serial, "bộ nén dừng ngay sau lệnh đổi bitrate / khung khoá")' in SS            # 06/12h: qua cmd_strike (2 lần / 30 phút)
+        or 'cmd_strike(self.serial, "bộ nén dừng ngay sau lệnh đổi bitrate / khung khoá")' in SS) and re.search(r"^CMD_DIE_S = 5\.0 ", BSS, re.M)
    and re.search(r'^DIMS_LAG_S = max\(0\.0, _float_conf\("STREAM_DIMS_LAG_S", 20\.0\)\)', BSS, re.M))
 ck("'mạng ổn → tăng' → tại chỗ trước", 'log(f"  {self.name}: mạng ổn → tăng lên {self.kbps_cur} kbps")\n                    if not self._rate_live(): await self.restart_video()' in SS)
 ck("PLI đường UDP · về TCP · bỏ khung · chờ khung khoá: dùng _kcmd (cbvideo + scrcpy cbsec) — không còn chỗ nào chỉ riêng cbvideo",
@@ -325,8 +326,9 @@ ck("PLI đường UDP · về TCP · bỏ khung · chờ khung khoá: dùng _kcm
    and "elif self._kcmd():" in SS and "return self.a9 and not self._kcmd()" in SS and "if not self._kcmd() or (not force" in SS
    and "if self._cbv(): self._cbv_key(" not in SS)
 ck("bản cbsec dừng khi chưa ra khung → cmd_mark_bad + bật lại (scrcpy gốc) TRƯỚC các cách xử lý khác",
-   'getattr(self.enc, "cmdjar", False):\n                        cmd_mark_bad(self.serial, "dừng khi chưa ra khung")' in SS
-   and SS.index('cmd_mark_bad(self.serial, "dừng khi chưa ra khung")') < SS.index("# 05/12b: khai frame-rate mà scrcpy dừng khi chưa ra khung"))
+   ('getattr(self.enc, "cmdjar", False):\n                        cmd_mark_bad(self.serial, "dừng khi chưa ra khung")' in SS
+    or 'getattr(self.enc, "cmdjar", False):\n                        cmd_strike(self.serial, "dừng khi chưa ra khung")' in SS)        # 06/12h: cmd_strike
+   and SS.index('(self.serial, "dừng khi chưa ra khung")') < SS.index("# 05/12b: khai frame-rate mà scrcpy dừng khi chưa ra khung"))
 ck("STREAM_CMD đọc từ cloudphone.conf (mặc định BẬT)", 'STREAM_CMD = (C.get("STREAM_CMD") or "1").strip().lower() not in ("0", "off", "false", "no")' in BSS)
 
 # ========================================================================= 6
@@ -446,7 +448,7 @@ SUA = rd("windows", "sua-tat-ca.py")
 ck("bluestream BS_SUB 06/12g · cb-gen ≥ 2026120606 · dòng khởi động", re.search(r'^BS_SUB = "06/12g"', BSS, re.M) and gen(BSS) >= 2026120606
    and 'log("bản 06/12g: lệnh tại chỗ cho bộ nén — "' in BSS)
 ck("sua-tat-ca VER 06/12g · cb-gen ≥ 2026120606 · FILES · MARK_RUN khớp dòng khởi động · lịch sử",
-   sua.VER == "06/12g" and gen(SUA) >= 2026120606 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
+   sua.VER in ("06/12g", "06/12h") and gen(SUA) >= 2026120606 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and sua.MARK_RUN["bluestream"] == "bản 06/12g: lệnh tại chỗ cho bộ nén" and 'log("' + sua.MARK_RUN["bluestream"] in BSS and "#        06/12g —" in SUA)
 ck("MUST bluestream có set_rate + cmd_jar · sua-tat-ca và guard GIỐNG HỆT",
    "def set_rate(" in sua.MUST["bluestream.py"] and "def cmd_jar(" in sua.MUST["bluestream.py"]

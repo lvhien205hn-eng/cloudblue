@@ -315,7 +315,7 @@ ck("phonectl PCTL_SUB 06/12d · cb-gen ≥ 2026120604", re.search(r'^PCTL_SUB = 
 ck("cloudphoned CPD_VER 06/12d · cb-gen ≥ 2026120604 · dòng khởi động 06/12d",
    'CPD_VER = "06/12d"' in CPD and gen(CPD) >= 2026120604 and 'print(f"cloudphoned bản 06/12d chạy' in CPD)
 ck("sua-tat-ca VER 06/12d · cb-gen ≥ 2026120604 · FILES (cloudphoned + phonectl) · MARK_RUN · lịch sử · MUST khớp guard",
-   sua.VER == "06/12g" and gen(SUA) >= 2026120604
+   sua.VER in ("06/12g", "06/12h") and gen(SUA) >= 2026120604
    and ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 06/12d", "cloudphoned") in sua.FILES
    and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "06/12d"', None) in sua.FILES
    and sua.MARK_RUN["cloudphoned"] == "cloudphoned bản 06/12d" and "#        06/12d — ⚖️ CÂN CPU GIỮA 2 CPU" in SUA
