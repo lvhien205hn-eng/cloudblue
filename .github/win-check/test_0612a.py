@@ -257,19 +257,20 @@ ck("S_STATS: u / urtt cho mọi khách, ubwe / uloss / uin chỉ admin", 'st["u"
 print("4. Web play.html")
 m = re.search(r"const RTC_IN = new Set\(\[([^\]]+)\]\)", WEB)
 web_in = tuple(int(x, 16) for x in re.findall(r"0x[0-9A-Fa-f]+", m.group(1))) if m else ()
-ck("web-3.24 · HELLO gửi rtc:1 khi dùng được · WELCOME rtc → rtcStart", 'const VER = "web-3.24"' in WEB and "rtcCan() ? { rtc: 1 } : {}" in WEB
+ck("web-3.24+ · HELLO gửi rtc:1 khi dùng được · WELCOME rtc → rtcStart", re.search(r'const VER = "web-3\.2[4-9]"', WEB) and "rtcCan() ? { rtc: 1 } : {}" in WEB
    and "RT.want = !!j.rtc; if (RT.want && rtcCan()) rtcStart();" in WEB)
 ck("bộ loại thao tác đi kênh 'in' của web KHỚP máy chủ", web_in == bs.RTC_INPUT, web_in)
 ck("send(): thao tác đi kênh 'in' khi UDP on (không thì WebSocket) · S_VIDEO bị bỏ khi on · S_RTC xử lý",
-   "return (RT.on && RTC_IN.has(type) && rtcSend(type, payload)) || wsSend(P.ws, type, payload);" in WEB
+   ("return (RT.on && RTC_IN.has(type) && rtcSend(type, payload)) || wsSend(P.ws, type, payload);" in WEB
+    or ("const ok = (IR.route === \"dc\" && rtcSend(type, payload)) || wsSend(P.ws, type, payload);" in WEB and "if (!RT.on || !dc || dc.readyState !== \"open\") return false;" in WEB))   # 06/12b: giữ đường thao tác
    and "if (t === T.VIDEO) { if (RT.on) return;" in WEB and "if (t === T_RTC_S) return rtcMsg(json(p));" in WEB)
-ck("chỉ 'on' sau 3 khung UDP · playoutDelayHint = 0 · H.264 packetization-mode=1 ưu tiên",
-   "if (RT.n >= 3) {" in WEB and "e.receiver.playoutDelayHint = 0" in WEB and "packetization-mode=1" in WEB)
+ck("chỉ 'on' sau 3 khung UDP · khởi đầu bộ đệm 0 (playoutDelayHint) · H.264 packetization-mode=1 ưu tiên",
+   "if (RT.n >= 3) {" in WEB and ("e.receiver.playoutDelayHint = 0" in WEB or ("playoutDelayHint" in WEB and "rtcSetJB(0)" in WEB)) and "packetization-mode=1" in WEB)
 ck("tự về TCP: chưa on mà TCP có hình 6 giây · on mà đứng 2,5 giây khi máy chủ vẫn gửi · failed · thử lại 15 s / 60 s / 5 phút",
    "now - RT.offT > 6000 && P.lastVid > RT.offT + 2000" in WEB and "now - RT.lastF > 2500" in WEB and "[15000, 60000, 300000]" in WEB
    and 'pc.connectionState === "failed"' in WEB)
 ck("về TCP: xin khung khoá · đóng khi rời máy / đỗ nền (báo 'off') · ô lưới / xem trước / máy PC không dùng · tắt ?rtc=0",
-   "if (was) { P.needKey = true; P.lastAsk = 0; askKey(); swFlush(); }" in WEB and "stopTimers(); rtcClose();" in WEB
+   "if (was) { P.needKey = true; P.lastAsk = 0; askKey(); swFlush(); }" in WEB and ("stopTimers(); rtcClose();" in WEB or "stopTimers(); irFlush(true); rtcClose();" in WEB)
    and 'wsSendJSON(ws, T_RTC, { t: "off", why: "đỗ nền" })' in WEB and '!PREVIEW && !TILE && P.kind !== "pc"' in WEB and 'Q.get("rtc") !== "0"' in WEB
    and re.search(r"const RTC_DEF = (true|false);", WEB) and 'Q.get("rtc") === "1"' in WEB)
 node = shutil.which("node")
@@ -296,10 +297,10 @@ print("5. Phát hành")
 gen = lambda x: int(re.search(r"cb-gen:\s*(\d+)", x).group(1))
 cb = os.path.join(ROOT, "windows", "cbrtc.exe")
 md5 = hashlib.md5(open(cb, "rb").read()).hexdigest() if os.path.isfile(cb) else ""
-ck("bluestream BS_SUB 06/12a · cb-gen ≥ 2026120601 · dòng khởi động", bs.BS_SUB == "06/12a" and gen(BSS) >= 2026120601 and 'log("bản 06/12a: đường UDP' in BSS)
-ck("sua-tat-ca VER 06/12a · cb-gen ≥ 2026120601 · FILES + MARK_RUN + MUST",
-   sua.VER == "06/12a" and gen(SUA) >= 2026120601 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12a"', "bluestream") in sua.FILES
-   and sua.MARK_RUN["bluestream"] == "bản 06/12a: đường UDP" and 'log("' + sua.MARK_RUN["bluestream"] in BSS
+ck("bluestream BS_SUB 06/12a+ · cb-gen ≥ 2026120601 · dòng khởi động", bs.BS_SUB in ("06/12a", "06/12b") and gen(BSS) >= 2026120601 and 'log("bản 06/12a: đường UDP' in BSS)
+ck("sua-tat-ca VER 06/12a+ · cb-gen ≥ 2026120601 · FILES + MARK_RUN + MUST",
+   sua.VER in ("06/12a", "06/12b") and gen(SUA) >= 2026120601 and ("windows/bluestream.py", "bluestream.py", f'BS_SUB = "{bs.BS_SUB}"', "bluestream") in sua.FILES
+   and sua.MARK_RUN["bluestream"].startswith(("bản 06/12a: đường UDP", "bản 06/12b: đường UDP")) and 'log("' + sua.MARK_RUN["bluestream"] in BSS
    and "class RtcHub" in sua.MUST["bluestream.py"] and "def ensure_cbrtc(" in sua.MUST["bluestream.py"])
 ck("guard: MUST bluestream có RtcHub + ensure_cbrtc", "class RtcHub" in grd.MUST["windows/bluestream.py"] and "def ensure_cbrtc(" in grd.MUST["windows/bluestream.py"])
 ck("md5 ghim trong bluestream = windows/cbrtc.exe trong kho", md5 and bs.RTC_FILE == ("cbrtc.exe", md5), (bs.RTC_FILE, md5))
@@ -309,7 +310,7 @@ ck("nguồn cbrtc (Go · pion): 1 cổng UDP chung · GCC · NACK · kênh 'in' 
 ck("tài liệu giao thức §7 (UDP / WebRTC)", "## 7. UDP video path (WebRTC)" in DOC and "C_RTC 0x1E" in DOC and "S_RTC 0x8B" in DOC)
 if os.name == "nt" and md5:
     r = subprocess.run([cb, "-version"], capture_output=True, text=True, timeout=20)
-    ck("cbrtc.exe chạy được (-version)", r.returncode == 0 and "06.12a" in r.stdout, r.stdout + r.stderr)
+    ck("cbrtc.exe chạy được (-version)", r.returncode == 0 and any(v in r.stdout for v in ("06.12a", "06.12b")), r.stdout + r.stderr)
 
 print(f"\n{OK}/{OK + FAIL} đạt")
 sys.exit(1 if FAIL else 0)

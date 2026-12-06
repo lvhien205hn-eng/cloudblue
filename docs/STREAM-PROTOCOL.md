@@ -236,7 +236,7 @@ Kill switch: `STREAM_RTC=0` in `cloudphone.conf`.
 | 3 | client | creates a PeerConnection: STUN `stun:stun.l.google.com:19302` + `stun:stun.cloudflare.com:3478`, one **recvonly video** transceiver (H.264 packetization-mode=1 first), one DataChannel **`"in"`** (ordered, reliable); waits for ICE gathering complete (≤ 1.2 s, no trickle); sends `C_RTC 0x1E` JSON `{"t":"offer","sdp":"…"}` |
 | 4 | server | `S_RTC 0x8B` JSON `{"t":"answer","sdp":"…"}` or `{"t":"err","why":"…"}` |
 | 5 | client | after **3 decoded RTC frames**: `C_RTC {"t":"on","ms":<ms since offer>}` → from now on the server **stops sending `S_VIDEO`** on TCP (audio, clipboard, stats, pong stay on TCP) and ignores `C_ACK` |
-| 6 | client | every 1 s while on: `C_RTC {"t":"st","fps":…,"frz":<freezes since last>,"lost":<packets lost since last>,"jb":<jitter-buffer ms>,"rtt":<ms>,"pair":"srflx→host"}` |
+| 6 | client | every 1 s while on: `C_RTC {"t":"st","fps":…,"frz":<freezes since last>,"lost":<packets lost since last>,"jb":<jitter-buffer ms>,"jb_t":<adaptive jitter-buffer target ms, 06/12b>,"rtt":<ms>,"pair":"srflx→host"}` |
 
 `C_RTC` / `S_RTC` payloads are UTF-8 JSON in the normal frame of each transport (`[u32 len][u8 type][payload]` direct,
 `[u8 type][payload]` WebSocket).
@@ -261,4 +261,8 @@ ACK, BYE, AUDIO_CTL, MACRO…) and any message > 60000 bytes stays on TCP. The s
 
 Auto quality may go up to `STREAM_RTC_AUTO_KBPS` (6000). Lowered when loss ≥ 8 % or the client reports freezes or GCC estimate
 < 0.6 × current, 3 reports in a row; raised only when loss < 2 % and the estimate ≥ 1.25 × the new rate; one quick boost 5 s
-after switching (start rate on the Cloudflare path is low). Admin `S_STATS` adds `u` (on UDP), `urtt`, `ubwe`, `uloss`, `uin`.
+after switching (start rate on the Cloudflare path is low). Admin `S_STATS` adds `u` (on UDP), `urtt`, `ubwe`, `uloss`, `uin`,
+and (06/12b) `uq`, `uqdrop`, `upace_ms`, `ujb_t`.
+
+In 06/12b, `cbrtc.exe` paces large frames (> 8 RTP packets) in 6-packet batches over a 6-frame per-session queue (dropping frames
+and sending PLI when full) and web `play.html` (`web-3.25`) adapts `jitterBufferTarget` / `playoutDelayHint` between 0 and 150 ms.

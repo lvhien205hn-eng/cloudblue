@@ -96,6 +96,14 @@ jobs:
         run: python3 .github/win-check/test_0512d.py
       - name: 06/12a — đường UDP (WebRTC) cho web — RtcHub ↔ cbrtc giả · on / off / hạ / tăng · kênh "in" · play.html web-3.24 · phát hành
         run: python3 .github/win-check/test_0612a.py
+      - name: 06/12b — đường UDP mượt cả khi mạng kém — pacing · lossyConn · play.html web-3.25 tự chỉnh bộ đệm · phát hành
+        run: python3 .github/win-check/test_0612b.py
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: windows/cbrtc/go.mod
+      - name: "06/12b — cbrtc (Go) · go vet + go test (pacing, kênh đệm, lossyConn)"
+        working-directory: windows/cbrtc
+        run: go vet ./... && go test -v ./...
 
   emu:
     needs: sim

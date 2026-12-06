@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120601 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120602 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -178,7 +178,7 @@ RATE_HOLD_MIN, RATE_HOLD_MAX, RATE_MEM_S = 40.0, 600.0, 900.0
 LAG_DROP_MS = {"direct": max(150, _int_conf("STREAM_LAG_MS", 350)), "ws": max(150, _int_conf("STREAM_WS_LAG_MS", 700))}
 RATE_DOWN_GAP, RATE_UP_GAP, CONG_REPEAT, CONG_WIN = 8.0, 45.0, 3, 20.0
 BS_VER = "11/12b"
-BS_SUB = "06/12a"                         # 06/12a: đường UDP (WebRTC) cho web — cbrtc.exe (pion) đẩy hình RTP/UDP, chạm qua DataChannel, tự về TCP khi UDP không thông · 05/12d: im loa máy chính tuyệt đối (đọc dumpsys audio từng thiết bị ra, giữ loa ở Min, không đụng remote_submix, vòng nền 120s, im trước khi bật tiếng, chặn phím âm lượng) · 05/12c · H: truyền âm thanh Opus về máy khách (0x1D / 0x89 / 0x8A, Android ≥ 11) · 05/12b: MuMu hết "vỡ hình" khi chơi game — khai đúng số khung/giây thật cho bộ nén trong máy (trước: scrcpy khai 60 → bộ nén phần mềm chỉ dùng 1/4–1/2 bitrate) · 04/12b: app chặn chụp màn hết đen cả Android 15 (MuMu 15 không debuggable → daemon cpsu + DisplayControl) · 04/12a: app chặn chụp màn (ngân hàng / ví / game…) không còn ĐEN khi lấy hình thẳng từ Android · 03/12m: sổ đường nối (khách / máy PC cho thuê vào trạm bằng đường nào → thẻ máy chủ trên web admin) · 28/11f: tải tệp từ GitHub thêm chứng chỉ gốc Mozilla (Windows 10 1511 Lite thiếu chứng chỉ) · bản phụ (giữ BS_VER cho capnhat-ngu.ps1 / kiemlag.py): 17/11e dán vào Termux + hết kẹt hình vỡ sau mạng yếu
+BS_SUB = "06/12b"                         # 06/12b: đường UDP mượt mạng kém — cbrtc rải gói đều (pacing, hàng đệm 6 khung), web tự chỉnh bộ đệm chống giật 0..150 ms, số liệu admin thêm uq/uqdrop/upace_ms/ujb_t · 06/12a: đường UDP (WebRTC) cho web — cbrtc.exe (pion) đẩy hình RTP/UDP, chạm qua DataChannel, tự về TCP khi UDP không thông · 05/12d: im loa máy chính tuyệt đối (đọc dumpsys audio từng thiết bị ra, giữ loa ở Min, không đụng remote_submix, vòng nền 120s, im trước khi bật tiếng, chặn phím âm lượng) · 05/12c · H: truyền âm thanh Opus về máy khách (0x1D / 0x89 / 0x8A, Android ≥ 11) · 05/12b: MuMu hết "vỡ hình" khi chơi game — khai đúng số khung/giây thật cho bộ nén trong máy (trước: scrcpy khai 60 → bộ nén phần mềm chỉ dùng 1/4–1/2 bitrate) · 04/12b: app chặn chụp màn hết đen cả Android 15 (MuMu 15 không debuggable → daemon cpsu + DisplayControl) · 04/12a: app chặn chụp màn (ngân hàng / ví / game…) không còn ĐEN khi lấy hình thẳng từ Android · 03/12m: sổ đường nối (khách / máy PC cho thuê vào trạm bằng đường nào → thẻ máy chủ trên web admin) · 28/11f: tải tệp từ GitHub thêm chứng chỉ gốc Mozilla (Windows 10 1511 Lite thiếu chứng chỉ) · bản phụ (giữ BS_VER cho capnhat-ngu.ps1 / kiemlag.py): 17/11e dán vào Termux + hết kẹt hình vỡ sau mạng yếu
                                           # · 27/11e ANDROID 9 MƯỢT: hình ≤ 960, khung I thưa, bỏ khung → bật lại bộ nén ngay, khó bỏ khung oan,
                                           #   không dumpsys sau mỗi cú bấm; Thông số có "bộ nén Android ra … khung/s" + bỏ khung vì đâu (máy MuMu không đổi)
                                           # · 21/11a TRẠM TRUNG CHUYỂN máy PC cho thuê (pcrelay.py) — phần máy điện thoại KHÔNG đổi
@@ -3436,7 +3436,7 @@ class WSLink(Link):
 # Web không thấy hình UDP (mạng chặn UDP…) → tự về TCP như cũ. Tắt: STREAM_RTC=0 trong cloudphone.conf.
 # Cổng UDP: STREAM_RTC_PORT (mặc định = STREAM_PORT; TCP và UDP cùng số không đụng nhau) — UPnP tự mở thêm cổng UDP này trên modem.
 RTC_EXE = os.path.join(B, "cbrtc.exe")
-RTC_FILE = ("cbrtc.exe", "3145bbef9fb09793a92fdd931f51281a")          # md5 ghim (nguồn windows/cbrtc/, Go + pion) — file lạ / sai bản không bao giờ chạy
+RTC_FILE = ("cbrtc.exe", "76152a71d6acf532ac3e75c2fd8f4c4f")          # md5 ghim (nguồn windows/cbrtc/, Go + pion · 06/12b) — file lạ / sai bản không bao giờ chạy
 RTC_ON = WIN and str(C.get("STREAM_RTC", "1")).strip().lower() not in ("0", "off", "false", "no")
 RTC_UDP_PORT = _int_conf("STREAM_RTC_PORT", PORT)
 RTC_AUTO_KBPS = max(1500, _int_conf("STREAM_RTC_AUTO_KBPS", 6000))     # trần của Tự động khi hình đi UDP (TCP: theo mức, Cân bằng 3000)
@@ -4577,7 +4577,7 @@ class Session:
             self.restart_req = "key"
 
     def _rtc_stats(self, j):
-        """Số liệu cbrtc mỗi giây (bwe = ước lượng băng thông GCC kbps · loss = tỉ lệ mất gói · rtt ms · kbps đã gửi). Tự hạ / tăng bitrate."""
+        """Số liệu cbrtc mỗi giây (bwe · loss · rtt · kbps · q · qdrop · pace_ms). Tự hạ / tăng bitrate."""
         now = time.time(); j["_t"] = now; self.rtc_st = j
         if not self.rtc_on or self.closed or self.is_preview: return
         cur = int(self.kbps_cur or self.kbps_cap or 0)
@@ -4804,10 +4804,16 @@ class Session:
                 if (getattr(self, "q", "") == "auto" and kc and kc < getattr(self, "kbps_cap", 0) * 0.6
                         and time.time() - getattr(self, "last_cong", 0.0) < 900):
                     st["weak"] = 1; st["tgt"] = int(kc)                 # app mới: hiện "mạng yếu — đã giảm nét để mượt"
-                if self.rtc_on:                                        # 06/12a: hình đang đi đường UDP
-                    st["u"] = 1; rs_ = self.rtc_st or {}
+                if self.rtc_on:                                        # 06/12a+b: hình đang đi đường UDP
+                    st["u"] = 1; rs_ = self.rtc_st or {}; cs_ = self.rtc_cst or {}
                     if rs_.get("rtt") is not None: st["urtt"] = rs_.get("rtt")
                     if self._adm(): st["ubwe"] = rs_.get("bwe"); st["uloss"] = round(float(rs_.get("loss") or 0) * 100, 1); st["uin"] = self.rtc_in_n
+                    if self._adm():
+                        if rs_.get("q") is not None: st["uq"] = rs_.get("q")
+                        if rs_.get("qdrop") is not None: st["uqdrop"] = rs_.get("qdrop")
+                        if rs_.get("pace_ms") is not None: st["upace_ms"] = rs_.get("pace_ms")
+                        _jbt = cs_.get("jb_t") if cs_.get("jb_t") is not None else rs_.get("jb_t")
+                        if _jbt is not None: st["ujb_t"] = _jbt
                 if self.gfx: st["gfx"] = 1                             # 28/11b: màn máy đang lỗi hiển thị → web / app nhắc + nút Khởi động lại máy
                 if self._adm():                                        # 28/11a: thông số kỹ thuật CHỈ cho admin (khách không thấy cách máy chủ làm)
                     st["ctl"] = self.ctl.mode if self.ctl and self.ctl.ready.is_set() else "…"
@@ -6852,6 +6858,7 @@ async def main():
     log("bản 06/12a: đường UDP (WebRTC) cho web — " + (f"BẬT (cbrtc.exe · UDP {RTC_UDP_PORT} · hình RTP + NACK + ước lượng băng thông GCC, chạm qua DataChannel;"
         f" Tự động lên tới {RTC_AUTO_KBPS} kbps; web không thấy hình UDP thì tự về TCP)" if rtc_ok else
         ("TẮT (STREAM_RTC=0)" if not RTC_ON else "tắt khi tự kiểm")))
+    log("bản 06/12b: đường UDP mượt mạng kém — cbrtc rải gói đều (pacing, kênh đệm 6 khung, đầy thì bỏ + xin khung khoá), web tự chỉnh bộ đệm chống giật 0..150 ms")
     seen_task = None if SELFTEST else asyncio.create_task(seen_loop())          # ghi máy nào đang có người xem (máy ngủ) — giữ biến: task không bị dọn
     if not SELFTEST and UPNP and not may_chinh(C): threading.Thread(target=upnp_loop, daemon=True).start()        # tự mở cổng TCP PORT trên modem (UPnP)
     elif not SELFTEST: log(f"UPnP: tắt ({'MAY_CHINH=1' if may_chinh(C) else 'UPNP=0'}) — không tự mở cổng trên modem")
