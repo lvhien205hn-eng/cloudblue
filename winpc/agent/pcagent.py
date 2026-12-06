@@ -34,6 +34,9 @@
 #    · (07.12a) ⚖️ CÂN CPU giữa 2 CPU (máy 2 CPU > 64 luồng): dời app của khách từ CPU nóng sang CPU nguội (cf_round — như máy chủ cloud phone)
 #      · VPS ảo hoá: cài Google Chrome lỗi → tự thử lại sau 2 giờ ngay trong lần chạy (trước: chờ máy khởi động lại) · báo web tình trạng Chrome
 #        · máy đã "thôi" (lỗi 3 lần ở bản agent cũ) → bản agent mới thử lại đủ 3 lần (logs\chrome.done ghi kèm "agent")
+#    · (07.12b) VPS ảo hoá Windows Server 2012 R2: link "latest/chrome_installer.exe" của Google nay chuyển sang ChromeSetup.exe đòi Windows 10
+#      (WinError 193 trên 2012 R2) → tải thẳng bộ cài offline Chrome 109.0.5414.168 chính chủ (dl.google.com/release2 — bản cuối cho 2012 R2),
+#      kiểm sha256 + chữ ký Google, cài cho cả máy (--system-level)
 #  Máy cho thuê KHÔNG giữ khoá bí mật nào của hệ thống: chỉ khoá công khai của web + mã riêng của chính máy này.
 #
 #  Lệnh tại máy (PowerShell Admin):   C:\CloudBluePC\cbpc.cmd status | reinstall <bản> [all|disk|system] | enroll | log
@@ -51,7 +54,7 @@ import cbrec                                                     # noqa: E402
 import cbsys                                                     # noqa: E402
 from cbsys import BUS_EXTERNAL, WIN, WinSys                                    # noqa: E402
 
-AGENT_VER = "07.12a"
+AGENT_VER = "07.12b"
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
 UPDATE_REL = re.compile(r"^(agent|lib|os|pe)/[A-Za-z0-9_.-]{1,60}\.(py|cmd|xml|json|txt|pem|ini)$")
 UPDATE_BASE = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/"       # chỉ nhận bản cập nhật từ kho này
@@ -74,7 +77,12 @@ REMOTE_RETRY_S = 60                      # pcremote chưa chạy: mở lại, t�
 PE_NEXT_FILES = ("pe/cb_pe.py", "lib/cbcore.py", "lib/cbrec.py", "lib/cbsys.py")   # bộ cài WinPE (cb_pe.py) chỉ cần đúng 4 file này
 PE_NEXT_DIR = "cb\\pe-next\\"                # trên phân vùng cứu hộ — bộ cài 21.11d trở lên đọc next.json ở đây (cb_pe.NEXT_DIR)
 CHROME_URL_MSI = "https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise64.msi"
-CHROME_URL_2012 = "https://dl.google.com/chrome/install/latest/chrome_installer.exe"
+# 07.12b · Windows Server 2012 R2 (build < 10240): bộ cài OFFLINE Chrome 109.0.5414.168 (bản cuối Google làm cho Windows 8.1 / 2012 R2) — địa chỉ +
+# sha256 do máy chủ cập nhật của Google trả (update.googleapis.com, Windows 6.3) · file PE x64 chạy được từ Windows 5.2. Link cũ
+# "chrome/install/latest/chrome_installer.exe" nay chuyển sang ChromeSetup.exe đòi Windows 10 → 2012 R2 báo WinError 193 (VPS-36, 07/12).
+CHROME_URL_2012 = "https://dl.google.com/release2/chrome/nvwf3mhcdg76ot6qwp75ovmh2u_109.0.5414.168/109.0.5414.168_chrome_installer.exe"
+CHROME_SHA_2012 = "5fccbc9fb42a616c06b6bda64086d045908a8e6a23ac739baa1454dbf31b091b"
+CHROME_ARGS_2012 = ("--system-level", "--do-not-launch-chrome", "--verbose-logging")   # cài cho cả máy (agent chạy SYSTEM) → C:\Program Files\Google\Chrome
 CHROME_MIN_BYTES = 1 << 20                   # bộ cài Chrome tải về phải > 1 MB
 CHROME_MAX_TRIES = 3                         # thất bại 3 lần (đếm qua các lần khởi động) → thôi
 CHROME_RETRY_S = 2 * 3600                    # 07.12a: cài lỗi → 2 giờ sau tự thử lại ngay trong lần agent chạy (tới đủ CHROME_MAX_TRIES)
@@ -384,7 +392,7 @@ def chrome_installer_for(build):
     if b <= 0: return None
     if b >= 10240:
         return {"kind": "msi", "url": CHROME_URL_MSI, "file": "cb-chrome.msi", "note": ""}
-    return {"kind": "exe", "url": CHROME_URL_2012, "file": "cb-chrome-installer.exe",
+    return {"kind": "exe", "url": CHROME_URL_2012, "file": "cb-chrome-109.exe", "sha256": CHROME_SHA_2012, "args": list(CHROME_ARGS_2012),
             "note": "2012 R2: Chrome 109 (Google ngừng cập nhật cho Windows này)"}
 
 
@@ -524,10 +532,16 @@ def chrome_install_win(build, base=BASE, log=lambda m: None, download=None, veri
         sz = os.path.getsize(dst) if os.path.isfile(dst) else 0
         if sz <= CHROME_MIN_BYTES:
             return False, "", "file tai ve qua nho (%d byte)" % sz
+        if plan.get("sha256"):                                     # 07.12b: bộ cài cố định (2012 R2) → phải đúng từng byte
+            h = hashlib.sha256()
+            with open(dst, "rb") as fh:
+                for blk in iter(lambda: fh.read(1 << 20), b""): h.update(blk)
+            if h.hexdigest() != plan["sha256"]:
+                return False, "", "sha256 bo cai khong khop (%s)" % h.hexdigest()[:16]
         ok_sig, detail = vsig(dst)
         if not ok_sig:
             return False, "", "chu ky Authenticode khong hop le (%s)" % (detail or "?")
-        argv = ["msiexec.exe", "/i", dst, "/qn", "/norestart"] if plan["kind"] == "msi" else [dst, "/silent", "/install"]
+        argv = ["msiexec.exe", "/i", dst, "/qn", "/norestart"] if plan["kind"] == "msi" else [dst] + list(plan.get("args") or ["/silent", "/install"])
         rc, out = rinst(argv, CHROME_TIMEOUT_S)
         exe = chk()
         if exe:
