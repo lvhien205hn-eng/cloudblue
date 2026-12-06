@@ -1239,6 +1239,16 @@ class Viewer:
             return self.rtc.status_line("", lang=lang)
         return "UDP path: off" if lang == "en" else "Đường UDP: tắt"
 
+    def _ping_ui(self):
+        """06/12h: số "trễ mạng" hiện cho khách. Hình + chạm đang đi UDP → độ trễ THẬT của đường UDP (RTT cặp ICE), không phải ping TCP
+           (4G/5G: nhà mạng hay giữ gói TCP nhỏ → ping TCP 200–300 ms trong khi UDP 40 ms — khách tưởng lag). Như web (trễ mạng … (UDP))."""
+        try:
+            r = self.rtc
+            if r is not None and r.is_on and r.rtt is not None: return int(r.rtt)
+        except Exception:
+            pass
+        return self.ping
+
     # ---------- mạng ----------
     def connect(self):
         import brstream
@@ -1726,7 +1736,7 @@ class Viewer:
                    int(round(self.swr_drag["dy"] / 4)) if (self.swr_drag and self.swr_drag.get("moved")) else 0,
                    self.swr_pick, bool(self.swr_confirm), self.swr_on, self.keep_on)
         key = (W, H, self.hover, self.q, tuple(self.state[:2]), self.show_info, surf_v is not None,
-               int(self.fps_show) if self.show_info else 0, self.stats.get("kbps") if self.show_info else 0, self.ping if self.show_info else 0, self.path,
+               int(self.fps_show) if self.show_info else 0, self.stats.get("kbps") if self.show_info else 0, self._ping_ui() if self.show_info else 0, self.path,
                self.bar_on, (self.notice or ("",))[0], self.slow, self.err_x.get("fix"), self.err_x.get("boot"), self.weak if self.show_info else 0,
                (round(self._info_pos[0], 3), round(self._info_pos[1], 3)) if self.show_info else None, self.macro.ui_key() if self.macro else None, swr_key,
                self.audio_on, self.audio_vol, self.audio_pop, self.audio_off,
@@ -1894,7 +1904,7 @@ class Viewer:
         if self.show_info and st == "connected":
             d = self.stats
             enc = str(d.get("enc") or "").upper()                     # 28/11: máy chủ chỉ gửi tên bộ nén cho admin → khách không thấy
-            txt = T(f"{self.fps_show:.0f} khung/s · {d.get('kbps', 0) / 1000:.1f} Mbps · trễ mạng {self.ping} ms · {T(self.path)}") + (f" · {enc}" if enc else "")
+            txt = T(f"{self.fps_show:.0f} khung/s · {d.get('kbps', 0) / 1000:.1f} Mbps · trễ mạng {self._ping_ui()} ms · {T(self.path)}") + (f" · {enc}" if enc else "")
             if self.weak: txt += T(" · mạng yếu (đã giảm nét)")
             if d.get("drop"): txt += T(f" · bỏ {d['drop']}")
             lines_s = [self.font_s.render(txt, True, C_TXT)]

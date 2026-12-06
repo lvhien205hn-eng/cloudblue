@@ -114,6 +114,8 @@ jobs:
         run: python3 .github/win-check/test_0612f.py
       - name: "06/12g — 4G mượt: bộ nén scrcpy nhận lệnh tại chỗ (K khung khoá · B đổi bitrate) + hạ giữ cỡ hình · máy ảo + điện thoại thật · UDP: SPS không xếp khung + số la (hết về TCP oan)"
         run: python3 .github/win-check/test_0612g.py
+      - name: "06/12h — bộ nén có lệnh K/B không bị gạt oan khi phiên bị đá (2 lần / 30 phút mới về scrcpy gốc) · app PC/Android: trễ mạng = độ trễ UDP khi đi UDP"
+        run: python3 .github/win-check/test_0612h.py
 
   emu:
     needs: sim

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120606 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120607 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -2165,6 +2165,20 @@ def cmd_jar(serial, push=True):
         log(f"  [hình {serial}] chép scrcpy-cbsec lỗi ({str(e)[:120]}) → scrcpy gốc"); return False
     _CMD_JAR[serial] = SEC_FILE[1]
     return True
+
+
+CMD_STRIKE_S = 1800                                # 06/12h: bộ nén cbsec phải dừng bất thường 2 lần trong 30 phút mới bị gạt về scrcpy gốc
+_CMD_STRIKE = {}                                   # 06/12h · serial → [số lần, lúc lần đầu]
+def cmd_strike(serial, why):
+    """06/12h: 1 lần dừng bất thường chưa đủ kết luận (S10 06/12 18:23: phiên bị đá đúng lúc vừa gửi lệnh → bị gạt oan 6 giờ, mất đổi bitrate
+       tại chỗ → 4G/5G lag). Lần 1: chỉ ghi nhớ + bật lại bằng bản cbsec · lần 2 trong CMD_STRIKE_S: gạt như cũ. True = đã gạt."""
+    now = time.time(); n, t0 = _CMD_STRIKE.get(serial) or (0, now)
+    if now - t0 > CMD_STRIKE_S: n, t0 = 0, now
+    n += 1; _CMD_STRIKE[serial] = (n, t0)
+    if n >= 2:
+        _CMD_STRIKE.pop(serial, None); cmd_mark_bad(serial, f"{why} (lần {n} trong {CMD_STRIKE_S // 60} phút)"); return True
+    log(f"  [hình {serial}] scrcpy-cbsec {why} — lần 1, bật lại vẫn bằng bản cbsec (lần 2 trong {CMD_STRIKE_S // 60} phút mới về scrcpy gốc)")
+    return False
 
 
 def cmd_mark_bad(serial, why, secs=None):
@@ -5102,6 +5116,7 @@ class Session:
         t_stat = time.time(); s0 = b0 = 0; i0 = self.n_in; a0 = getattr(self, "aud_sent", 0)
         while not self.closed:
             await asyncio.sleep(0.25)
+            if self.closed: return                             # 06/12h: phiên vừa đóng (bị đá / app đóng) trong lúc chờ → bộ nén do CHÍNH ta tắt, đừng xét "bộ nén chết"
             if time.time() - self.last_rx > 15: self.why = self.why or "15 giây app không gửi gì"; return
             try:
                 if time.time() - self.t_auth >= REAUTH_S:
@@ -5140,16 +5155,17 @@ class Session:
                     log(f"  {self.name}: card NVIDIA không nén được → CPU x264")
                     _nvenc_broken["until"] = time.time() + 120
                     await self.restart_video(cpu=True); continue
-                if self.enc and self.enc.proc and self.enc.proc.poll() is not None and time.time() - self.last_restart > 3:
+                if (self.enc and self.enc.proc and self.enc.proc.poll() is not None and time.time() - self.last_restart > 3
+                        and not getattr(self.enc, "stopped", False)):   # 06/12h: bộ nén do ta tắt (đóng phiên / bật lại) không phải "chết"
                     if self._cbv() and (self.sent == 0 or getattr(self.enc, "frames_in", 0) == 0):
                         _CBV_BAD[self.serial] = time.time() + CBV_BAD_S       # 27/11f: cbvideo thoát khi chưa ra hình → máy này dùng scrcpy 30 phút
                         log(f"  {self.name}: cbvideo dừng khi chưa ra hình → lấy hình bằng scrcpy {CBV_BAD_S // 60} phút")
                         await self.restart_video(); continue
                     if self.sent == 0 and getattr(self.enc, "enc", "") == "scrcpy" and getattr(self.enc, "cmdjar", False):
-                        cmd_mark_bad(self.serial, "dừng khi chưa ra khung")              # 06/12g: thử bản gốc trước khi đổi cách khác
+                        cmd_strike(self.serial, "dừng khi chưa ra khung")                # 06/12g: thử bản gốc trước khi đổi cách khác · 06/12h: 2 lần / 30 phút mới gạt
                         await self.restart_video(); continue
                     if getattr(self.enc, "cmdjar", False) and time.time() - float(getattr(self.enc, "t_cmd", 0.0) or 0.0) < CMD_DIE_S:
-                        cmd_mark_bad(self.serial, "bộ nén dừng ngay sau lệnh đổi bitrate / khung khoá")   # 06/12g: bộ nén máy này không chịu lệnh → scrcpy gốc 6 giờ
+                        cmd_strike(self.serial, "bộ nén dừng ngay sau lệnh đổi bitrate / khung khoá")     # 06/12g: không chịu lệnh → scrcpy gốc 6 giờ · 06/12h: 2 lần / 30 phút mới gạt
                         await self.restart_video(); continue
                     if self.sent == 0 and getattr(self.enc, "enc", "") == "scrcpy":
                         if int(getattr(self.enc, "decl", 0) or 0) > 0:
