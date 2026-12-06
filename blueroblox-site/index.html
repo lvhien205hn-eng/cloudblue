@@ -10431,7 +10431,8 @@ function nodeAlerts(nodes) {
     if (age > 3) { out.push(["r", `🔴 <b>${esc(n.name)}</b> mất kết nối ${Math.round(age)} phút — khách không thuê được máy mới trên server này.`]); continue; }
     const mm = n.metrics || {}, pr = mm.ram_over ? (mm.ram_pct || 0) : (+n.alloc_ram / +n.ram_total * 100 || 0), pc = mm.cpu_over ? (mm.cpu_avg5 || 0) : (+n.alloc_cpu / +n.cpu_total * 100 || 0), top = Math.max(pr, pc);
     const full = +n.alloc_ram >= +n.cap_ram - 1 || +n.alloc_cpu >= +n.cap_cpu - 1;
-    if (full && (m.gpu_busy || m.vram_busy))          // VGA / VRAM quá tải: máy chủ tự ngừng nhận, đơn mới tự sang máy chủ khác
+    if (full && m.gpu_hot) ;                                // web-3.32 · 06/12c: card quá nóng đã báo đỏ riêng bên dưới
+    else if (full && (m.gpu_busy || m.vram_busy))          // VGA / VRAM quá tải: máy chủ tự ngừng nhận, đơn mới tự sang máy chủ khác
       out.push(["y", `🎮 <b>${esc(n.name)}</b>: ${m.gpu_busy ? `VGA quá tải ${Math.round(m.gpu_avg5)}% (TB 5 phút, ngưỡng ${m.gpu_busy_pct}%)` : `VRAM đầy ${Math.round(m.vram_avg5)}% (ngưỡng ${m.vram_busy_pct}%)`} — tạm ngừng nhận máy mới, đơn mới tự sang máy chủ khác.`]);
     else if (full)
       out.push(["r", `🚨 <b>${esc(n.name)}</b> đã đạt ${n.limit_pct || 85}% (RAM ${Math.round(pr)}%, CPU ${Math.round(pc)}%) — khách đang thấy <b>Hết hàng</b>. Thêm server hoặc chờ máy hết hạn.`]);
@@ -10439,6 +10440,19 @@ function nodeAlerts(nodes) {
     const d = m.disk_data; if (d && d.total && d.used / d.total > .9) out.push(["r", `💾 Ổ cứng <b>${esc(n.name)}</b> còn ${(d.total - d.used).toFixed(0)}GB — sắp hết chỗ cho máy mới.`]);
     for (const x of (m.gpus || []).filter(gpuStuck))      // 27/11j: card kẹt xung nghỉ → máy khách lag dù ít khách
       out.push(["r", `🎮 <b>${esc(n.name)}</b>: card ${esc(String(x.name || "").replace("NVIDIA GeForce ", ""))} <b>KẸT XUNG NGHỈ</b> — bận ${Math.round(x.util)}% mà chỉ ${Math.round(x.clk)}/${Math.round(x.clk_max)} MHz${x.pwr != null ? ", " + Math.round(x.pwr) + " W" : ""} → máy khách trên máy chủ này đang lag. Khởi động lại máy chủ lúc vắng khách (⚙ Cài đặt › 🛠 Quản lý › Khởi động lại); vẫn kẹt → kiểm dây nguồn 8 pin của card. Nên bấm Ngừng nhận máy tới khi sửa xong.`]);
+    const hotLim = m.gpu_hot_c != null ? +m.gpu_hot_c : 88;  // web-3.32 · 06/12c: card đồ hoạ QUÁ NÓNG + tắt ngang / sập Windows
+    const hotCards = (m.gpus || []).filter(g => gpuHot(g, hotLim));
+    if (hotCards.length) {
+      for (const x of hotCards)
+        out.push(["r", `🔥 <b>${esc(n.name)}</b>: <b>card quá nóng ${Math.round(x.temp)}°C</b> (${esc(String(x.name || "").replace("NVIDIA GeForce ", ""))}, ngưỡng ${hotLim}°C${x.clk && x.clk_max ? `, xung còn ${Math.round(x.clk)}/${Math.round(x.clk_max)} MHz` : ""}) — tạm ngừng nhận máy mới. Kiểm quạt card có quay không, vệ sinh bụi, thay keo tản nhiệt, thông gió thùng máy.`]);
+    } else if (m.gpu_hot) {
+      out.push(["r", `🔥 <b>${esc(n.name)}</b>: <b>card quá nóng</b> (TB 2 phút ${m.gpu_temp5 != null ? Math.round(m.gpu_temp5) : "?"}°C, ngưỡng ${hotLim}°C) — đang chờ hạ nhiệt dưới ${Math.max(0, hotLim - 8)}°C mới nhận máy mới.`]);
+    }
+    const cr = m.crash;
+    if (cr && typeof cr === "object" && +cr.n24 >= 2) {
+      const code = Array.isArray(cr.codes) && cr.codes.length ? String(cr.codes[0]) : "0";
+      out.push(["r", `⚡ <b>${esc(n.name)}</b>: tắt ngang ${Math.round(+cr.n24)} lần/24h (mã ${esc(code)} = ${esc(crashMeaning(code))})${cr.last ? ` · gần nhất ${esc(String(cr.last))}` : ""}${m.gpu_hot ? " — card đang quá nóng, nhiều khả năng do quá nhiệt" : ""}.`]);
+    }
   }
   const live = nodes.filter(n => n.enabled && nAge(n) <= 3);
   if (live.length > 1 && live.every(n => +n.alloc_ram >= +n.cap_ram - 1 || +n.alloc_cpu >= +n.cap_cpu - 1))
@@ -10487,6 +10501,29 @@ function nodeEmu(n, m) {
    ("98% (thật ~7%)"). Bận ≥ 80% + xung < 30% tối đa + điện < 25% giới hạn (card vừa lên xung thì điện đã cao) = kẹt → báo đỏ. */
 function gpuStuck(x) {
   return !!x && x.util != null && +x.util >= 80 && +x.clk > 0 && +x.clk_max > 0 && +x.clk < 0.3 * +x.clk_max && (x.pwr == null || !+x.pwr_max || +x.pwr < 0.25 * +x.pwr_max);
+}
+/* 06/12 · web-3.32 · máy chủ 06/12c: card đồ hoạ QUÁ NÓNG (≥ gpu_hot_c / 88°C) + bằng chứng tắt ngang / sập Windows (metrics.crash) */
+function gpuHot(x, lim) {
+  const th = lim != null ? +lim : 88;
+  return !!x && (!!x.hot || (th > 0 && x.temp != null && +x.temp >= th));
+}
+function nodeHotTemp(m) {
+  const gs = (m && Array.isArray(m.gpus) ? m.gpus : []).filter(x => x && x.temp != null).map(x => +x.temp);
+  if (gs.length) return Math.round(Math.max(...gs));
+  return m && m.gpu_temp5 != null ? Math.round(+m.gpu_temp5) : "?";
+}
+const CRASH_MEANING = {
+  0x116: "card đồ hoạ (driver/nhiệt)", 0x117: "card đồ hoạ (driver/nhiệt)", 0x119: "card đồ hoạ (driver/nhiệt)",
+  0x10e: "card đồ hoạ (driver/nhiệt)", 0x113: "card đồ hoạ (driver/nhiệt)",
+  0x124: "lỗi phần cứng (WHEA: nhiệt CPU / nguồn / RAM)",
+  0x9c: "CPU/bo mạch", 0x101: "CPU/bo mạch",
+  0x1a: "RAM", 0x50: "RAM",
+  0: "mất điện / treo cứng / nguồn yếu"
+};
+function crashMeaning(code) {
+  const s = code == null ? "" : String(code).trim();
+  const v = s ? parseInt(s, /^0x/i.test(s) ? 16 : 10) : 0;
+  return isFinite(v) && CRASH_MEANING[v] ? CRASH_MEANING[v] : "lỗi hệ thống";
 }
 /* 23/11f: bản phần mềm máy chủ đang chạy (metrics.sw do cloudphoned báo) — máy chủ nào chưa lên bản mới nhất trong dàn thì ghi rõ */
 function nodeSwNewest() {
@@ -10686,7 +10723,7 @@ function nodeWarn(m) {
 /* 28/11h · máy chủ báo LÝ DO ngừng nhận máy mới (metrics.stop) + CPU đủ mọi nhóm (2 CPU) + RAM ảo — user 28/11 21:40: "máy x2 CPU mà toàn
    thấy báo 1 CPU · RAM cứ lấy RAM chính mà dùng". Trước: card kẹt xung làm thẻ hiện 31/31 nhân · 41/41 GB như CPU / RAM đã đầy. */
 const NSTOP = { cpu: "CPU thật nóng", cpu1: "1 CPU gần đầy (máy khách dồn vào 1 CPU)", ram: "RAM chính gần đầy", disk: "ổ cứng sắp đầy", gpu: "card đồ hoạ quá tải", vram: "VRAM card đầy",
-  gpu_stuck: "card đồ hoạ kẹt xung nghỉ", vms: "đủ số máy tối đa", full: "vừa hết chỗ lúc tạo máy", boot: "đang tạo nhiều máy mới", sick: "máy mới tạo không lên" };
+  gpu_stuck: "card đồ hoạ kẹt xung nghỉ", gpu_hot: "card đồ hoạ quá nóng", vms: "đủ số máy tối đa", full: "vừa hết chỗ lúc tạo máy", boot: "đang tạo nhiều máy mới", sick: "máy mới tạo không lên" };
 const nStop = m => (m && Array.isArray(m.stop) ? m.stop.filter(x => NSTOP[x]) : []);
 function nodeStopRow(n, m, off) {
   const w = nStop(m);
@@ -10802,8 +10839,13 @@ function renderNodes() {
     const capR = m.cap_ram_full != null ? +m.cap_ram_full : +n.cap_ram, stopR = m.full_pct != null && +m.full_pct < 100 ? +m.full_pct : 0;   // SQL v33: sức chứa thật · mức ngừng
     const full = +n.alloc_ram >= +n.cap_ram - 1 || +n.alloc_cpu >= +n.cap_cpu - 1;
     if (!off && n.enabled) { tr += +n.ram_total; ar += +n.alloc_ram; tc += +n.cpu_total; ac += +n.alloc_cpu; ph += +n.phones || 0; }
-    const g = (m.gpus || []).map(x => { const sk = gpuStuck(x); return nRow(esc(x.name).replace("NVIDIA GeForce ", "") + (sk ? ' <b style="color:var(--bad)">⚠ KẸT XUNG</b>' : ""),
-      `${x.util ?? "?"}%${sk ? ` · chỉ ${Math.round(x.clk)}/${Math.round(x.clk_max)} MHz` + (x.pwr != null ? ` · ${Math.round(x.pwr)} W` : "") : x.eff != null && x.util != null && x.eff < x.util - 5 ? " (thật ~" + Math.round(x.eff) + "%)" : ""} · VRAM ${x.mem_used != null ? Math.round(x.mem_used) : "?"}/${x.mem_total != null ? Math.round(x.mem_total) : "?"}MB${x.temp != null ? " · " + x.temp + "°C" : ""}`, sk ? x.util : x.eff ?? x.util, 0, (sk ? "⚠ CARD KẸT XUNG NGHỈ: bận gần hết mà xung + điện ở mức nghỉ → card chạy chậm hơn chục lần, mọi máy khách trên máy chủ này lag. Khởi động lại máy chủ lúc vắng khách (⚙ Cài đặt › 🛠 Quản lý › Khởi động lại); vẫn kẹt → tắt máy, cắm lại chặt dây nguồn 8 pin của card (không qua dây chia / chuyển), kiểm nguồn. " : "")
+    const hotLim = m.gpu_hot_c != null ? +m.gpu_hot_c : 88;
+    const g = (m.gpus || []).map(x => { const sk = gpuStuck(x), ht = gpuHot(x, hotLim);
+      const tHtml = x.temp != null ? (ht ? ` · <b style="color:var(--bad)">🔥 ${Math.round(x.temp)}°C</b>` : ` · ${x.temp}°C`) : "";
+      return nRow(esc(x.name).replace("NVIDIA GeForce ", "") + (sk ? ' <b style="color:var(--bad)">⚠ KẸT XUNG</b>' : "") + (ht ? ' <b style="color:var(--bad)">🔥 QUÁ NÓNG</b>' : ""),
+      `${x.util ?? "?"}%${sk ? ` · chỉ ${Math.round(x.clk)}/${Math.round(x.clk_max)} MHz` + (x.pwr != null ? ` · ${Math.round(x.pwr)} W` : "") : x.eff != null && x.util != null && x.eff < x.util - 5 ? " (thật ~" + Math.round(x.eff) + "%)" : ""} · VRAM ${x.mem_used != null ? Math.round(x.mem_used) : "?"}/${x.mem_total != null ? Math.round(x.mem_total) : "?"}MB${tHtml}`, sk ? x.util : x.eff ?? x.util, 0,
+        (ht ? `🔥 CARD QUÁ NÓNG (${Math.round(x.temp)}°C ≥ ngưỡng ${hotLim}°C): card nóng tới ~95°C là Windows sập / tự khởi động lại. Cần kiểm quạt card có quay không, vệ sinh bụi, thay keo tản nhiệt, thông gió thùng máy. ` : "")
+        + (sk ? "⚠ CARD KẸT XUNG NGHỈ: bận gần hết mà xung + điện ở mức nghỉ → card chạy chậm hơn chục lần, mọi máy khách trên máy chủ này lag. Khởi động lại máy chủ lúc vắng khách (⚙ Cài đặt › 🛠 Quản lý › Khởi động lại); vẫn kẹt → tắt máy, cắm lại chặt dây nguồn 8 pin của card (không qua dây chia / chuyển), kiểm nguồn. " : "")
         + "Card đồ hoạ: đang dùng · bộ nhớ VRAM · nhiệt độ" + (x.clk && x.clk_max ? ` · xung ${Math.round(x.clk)}/${Math.round(x.clk_max)} MHz` + (sk ? "" : ` (xung thấp mà % thấp = card đang nghỉ, còn dư — "thật" = % tính theo xung)`) : "") + (x.pwr != null && x.pwr_max ? ` · điện ${Math.round(x.pwr)}/${Math.round(x.pwr_max)} W` : "")); }).join("")
       || `<div class="nr"><span>Card đồ hoạ</span><em>không đọc được</em></div>`;
     const d = m.disk_data, nid = esc(n.id), sel = NSEL.has(n.id), open = NOPEN.has(n.id), job = NJOB.get(n.id), L = SL.link.get(n.id);
@@ -10812,7 +10854,7 @@ function renderNodes() {
       <div class="nhd">
         <label class="nsel" title="Tick để chỉnh nhiều máy chủ cùng lúc"><input type="checkbox" data-nsel="${nid}"${sel ? " checked" : ""} aria-label="Chọn máy chủ ${esc(n.name)}"></label>
         <div class="nh"><b>${esc(n.name)}</b><span class="hint">${nid}</span>
-          <span class="pill ${off ? "bad" : !n.enabled ? "wt" : full ? "bad" : "ok"}">${off ? "Mất kết nối " + Math.round(age) + " phút" : !n.enabled ? nodePausePill(n, m) : full ? (m.cpu_busy ? "CPU nóng " + Math.round(m.cpu_avg5) + "%" : nStop(m).includes("cpu1") ? "1 CPU nóng " + Math.round(+m.cpu_hot5 || 0) + "%" : m.ram_busy ? "RAM đầy " + Math.round(m.ram_pct) + "%" : m.disk_busy ? "Ổ cứng sắp đầy" : nStop(m).includes("gpu_stuck") ? "Card kẹt xung" : m.gpu_busy ? "VGA quá tải " + Math.round(m.gpu_avg5) + "%" : m.vram_busy ? "VRAM đầy " + Math.round(m.vram_avg5) + "%" : nStop(m).includes("sick") ? "Máy mới không lên" : nStop(m).includes("boot") ? "Đang tạo máy mới" : nStop(m).includes("vms") ? "Đủ số máy" : "Đầy" + (m.fill_pct != null ? " " + Math.round(m.fill_pct) + "%" : "")) : "Đang chạy" + (m.fill_pct != null ? " · " + Math.round(m.fill_pct) + "%" : "")}</span></div>
+          <span class="pill ${off ? "bad" : !n.enabled ? "wt" : full ? "bad" : "ok"}">${off ? "Mất kết nối " + Math.round(age) + " phút" : !n.enabled ? nodePausePill(n, m) : full ? (m.cpu_busy ? "CPU nóng " + Math.round(m.cpu_avg5) + "%" : nStop(m).includes("cpu1") ? "1 CPU nóng " + Math.round(+m.cpu_hot5 || 0) + "%" : m.ram_busy ? "RAM đầy " + Math.round(m.ram_pct) + "%" : m.disk_busy ? "Ổ cứng sắp đầy" : nStop(m).includes("gpu_stuck") ? "Card kẹt xung" : (nStop(m).includes("gpu_hot") || m.gpu_hot) ? "Card nóng " + nodeHotTemp(m) + "°C" : m.gpu_busy ? "VGA quá tải " + Math.round(m.gpu_avg5) + "%" : m.vram_busy ? "VRAM đầy " + Math.round(m.vram_avg5) + "%" : nStop(m).includes("sick") ? "Máy mới không lên" : nStop(m).includes("boot") ? "Đang tạo máy mới" : nStop(m).includes("vms") ? "Đủ số máy" : "Đầy" + (m.fill_pct != null ? " " + Math.round(m.fill_pct) + "%" : "")) : "Đang chạy" + (m.fill_pct != null ? " · " + Math.round(m.fill_pct) + "%" : "")}</span></div>
         <div class="nmeta">${nodeClash(n, m, off)}${nodePauseRow(n)}${nodeStopRow(n, m, off)}${nodeRelay(m, off)}${nodeRoutes(m, off)}${nodeRs(m, off)}${nodeEmu(n, m)}${nodeSw(m, swNew).replace("<span>Phần mềm máy chủ</span>", "<span>Phần mềm</span>")}${revRow(n)}${L ? srvCtlRow(L) : ""}${job ? nodeJobRow(job) : ""}${mvRow(n)}</div>
       </div>
       <div class="nc cpu">
@@ -10837,7 +10879,7 @@ function renderNodes() {
       <div class="nc dsk">
         ${d ? nRow(`Ổ cứng chung · ngừng nhận ≥ ${dskStop}%`, `${d.used}/${d.total} GB`, d.used / d.total * 100, dskStop, `Ổ cứng dùng chung cho mọi máy khách — ngừng nhận máy mới khi ≥ ${dskStop}%`) : ""}
         <div class="nf"><span>📱 ${n.phones || 0} máy${m.running != null ? " (" + m.running + " đang chạy)" : ""}</span>
-          ${m.cpu_temp ? `<span>🌡️ CPU ${Math.round(m.cpu_temp)}°C</span>` : ""}${m.load ? `<span>Tải ${m.load[0]}</span>` : ""}${m.uptime_h != null ? `<span>Bật ${m.uptime_h >= 48 ? Math.round(m.uptime_h / 24) + " ngày" : m.uptime_h + " giờ"}</span>` : ""}
+          ${m.cpu_temp ? `<span>🌡️ CPU ${Math.round(m.cpu_temp)}°C</span>` : ""}${m.load ? `<span>Tải ${m.load[0]}</span>` : ""}${m.uptime_h != null ? `<span>Bật ${m.uptime_h >= 48 ? Math.round(m.uptime_h / 24) + " ngày" : m.uptime_h + " giờ"}</span>` : ""}${m.crash && +m.crash.n72 > 0 ? `<span${+m.crash.n24 >= 2 ? ' style="color:var(--bad);font-weight:700"' : ""} title="${esc("Nhật ký Windows System (Kernel-Power 41 / BugCheck 1001 / 6008)" + (m.crash.last ? " · gần nhất " + m.crash.last : "") + (Array.isArray(m.crash.codes) && m.crash.codes.length ? " · mã " + m.crash.codes.map(c => c + " (" + crashMeaning(c) + ")").join(", ") : " · mã 0 (" + crashMeaning(0) + ")"))}">⚡ Tắt ngang ${Math.round(+m.crash.n24 || 0)}/24h · ${Math.round(+m.crash.n72)}/3 ngày</span>` : ""}
           <span>Cập nhật ${age < 1 ? "vừa xong" : Math.round(age) + " phút trước"}</span>${nodeWarn(m)}</div>
       </div>
       <button class="btn ghost sm nset" type="button" data-nset="${nid}" aria-expanded="${open}" aria-controls="nact-${nid}" title="${L ? "Điều khiển từ xa, đ" : "Đ"}ổi tên, ngừng / nhận máy, quản lý, khởi động lại, xoá sạch máy">⚙ Cài đặt <i aria-hidden="true">▾</i></button>

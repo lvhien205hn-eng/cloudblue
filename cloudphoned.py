@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120509 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120602 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -195,7 +195,7 @@ def caps_stop(a_r, a_c, c_r, c_c, why):
        chỗ RAM · card đồ hoạ / VRAM quá tải, đủ số máy → hết chỗ cả hai (đơn mới sang máy chủ khác). Máy đang có vẫn chạy bình thường."""
     if "cpu" in why or "cpu1" in why: c_c = a_c
     if "ram" in why or "disk" in why: c_r = a_r
-    if any(w in why for w in ("gpu", "gpu_stuck", "vram", "vms")): c_r, c_c = a_r, a_c
+    if any(w in why for w in ("gpu", "gpu_stuck", "gpu_hot", "vram", "vms")): c_r, c_c = a_r, a_c
     return c_r, c_c
 def win_caps(st, full=False):
     """Windows: sức chứa theo RAM TRỐNG THẬT (máy ảo đang chạy đã trừ sẵn) chứ không cộng dồn cấu hình;
@@ -223,6 +223,7 @@ def win_caps(st, full=False):
     if disk_full(): why.append("disk")
     g = gpu_busy()
     if g: why.append(g)                                      # card đồ hoạ / VRAM quá tải → hết chỗ, đơn mới sang máy chủ khác
+    if gpu_hot(): why.append("gpu_hot")                      # 06/12c: card quá nóng → ngừng nhận máy mới (máy đang chạy giữ nguyên)
     if MEMU_MAX_VMS > 0 and len(st) >= MEMU_MAX_VMS: why.append("vms")   # đủ số máy tối đa → báo HẾT CHỖ, web ngừng bán
     if full: return a_r, a_c, c_r, c_c, why
     return (a_r, a_c) + caps_stop(a_r, a_c, c_r, c_c, why)
@@ -244,7 +245,7 @@ def local_load():
     t_r, av_r = meminfo()
     if t_r and 100 * (1 - av_r / t_r) >= RAM_BUSY: c_r = a_r          # RAM thật đã đầy → coi như hết chỗ RAM
     if disk_full(): c_r = a_r                                           # ổ cứng sắp đầy → không nhận máy mới
-    if gpu_busy(): c_r, c_c = a_r, a_c                                  # card đồ hoạ / VRAM quá tải → không nhận máy mới
+    if gpu_busy() or gpu_hot(): c_r, c_c = a_r, a_c                     # card đồ hoạ / VRAM quá tải hoặc quá nóng → không nhận máy mới
     return max(a_r / max(c_r, 1), (cpu_avg5() or 0) / 100, gl), c_r - a_r, c_c - a_c
 
 def age_s(row):
@@ -708,6 +709,37 @@ def gpu_busy():
     """Card đồ hoạ quá tải → "gpu" (dùng ≥ GPU_BUSY_PCT) / "vram" (VRAM ≥ VRAM_BUSY_PCT) / "" (bình thường)."""
     u, v = gpu_avg5()
     return gpu_why(u, v)
+
+# 06/12c · CARD ĐỒ HOẠ QUÁ NÓNG (đo thật 06/12 Server 10: GTX 1080 93°C, hạ xung 582/1961 MHz ở 34% tải → Windows tự khởi động lại):
+#   Bám nhiệt độ cao nhất các card, lấy TB ~2 phút (đo mỗi 30 giây ở luồng báo cáo).
+#   Trễ hồi 8°C: đã "nóng" (TB ≥ GPU_HOT) thì chỉ hết nóng khi TB < GPU_HOT − 8 (tránh bật / tắt liên tục quanh ngưỡng).
+#   Tắt kiểm tra: GPU_HOT_C=0 trong cloudphone.conf.
+GPU_HOT = _busy_pct("GPU_HOT_C", 88, 70, 100)        # nhiệt độ card ≥ 88°C (TB ~2 phút) → tạm ngừng nhận máy mới + báo Telegram
+GPU_HOT_GAP = 8                                      # trễ hồi (°C): hết nóng khi TB < GPU_HOT − 8
+_gpu_thist = []                                      # (giờ, nhiệt độ cao nhất các card °C) — đo mỗi 30 giây ở luồng báo cáo
+_gpu_hot_st = {"hot": False}                         # trạng thái nóng hiện tại (có trễ hồi)
+def gpu_hot_next(temp, was_hot, lim=None, gap=GPU_HOT_GAP):
+    """Hàm thuần (bộ thử gọi thẳng): nhiệt độ TB 2 phút + trạng thái trước → card có đang quá nóng không (trễ hồi gap °C)."""
+    th = GPU_HOT if lim is None else lim
+    if not th or temp is None: return False
+    return (temp >= th - gap) if was_hot else (temp >= th)
+def gpu_temp5(sample=None):
+    """Nhiệt độ card đồ hoạ cao nhất, TB ~2 phút (°C); chưa đo được → None.
+       Truyền sample (kết quả gpus()) để ghi 1 lần đo + cập nhật trạng thái quá nóng (có trễ hồi)."""
+    t = time.time()
+    if sample is not None:                           # chỉ luồng báo cáo ghi / bỏ số cũ (luồng nhận đơn chỉ đọc bản chụp)
+        ts = [g["temp"] for g in sample if g.get("temp") is not None]
+        if ts: _gpu_thist.append((t, max(ts)))
+        while _gpu_thist and t - _gpu_thist[0][0] > 120: _gpu_thist.pop(0)
+    h = [x[1] for x in list(_gpu_thist) if t - x[0] <= 120]   # luồng báo cáo dừng → số cũ hết hạn sau 2 phút
+    avg = round(sum(h) / len(h), 1) if h else None
+    _gpu_hot_st["hot"] = gpu_hot_next(avg, _gpu_hot_st["hot"])
+    return avg
+def gpu_hot():
+    """Card đồ hoạ đang quá nóng (TB ~2 phút ≥ GPU_HOT, có trễ hồi GPU_HOT − 8) → True / False."""
+    if not GPU_HOT: return False
+    if gpu_temp5() is None: return False
+    return bool(_gpu_hot_st["hot"])
 def disk_full():
     try:
         d = shutil.disk_usage(os.path.join(HOME, "redroid")); return 100 * d.used / d.total >= DISK_BUSY or d.free < 15 * 1073741824
@@ -1554,7 +1586,7 @@ def _bg_apps():
 # KHÁCH NHẤT — mọi máy chủ đọc cùng bảng nên cùng chọn 1 máy) tự cài (hỏi GitHub 15 phút / lần). Chạy ổn đủ thời gian chờ → các máy chủ
 # khác tự theo như trên. Bản thử hỏng (2 lần) → dừng ở đó, báo Telegram, các máy chủ khác KHÔNG cài bản đó.
 # Tắt cho mọi máy chủ: web admin (settings.data.node_update.auto = false) · tắt riêng máy chủ này: TU_CAP_NHAT=0 trong cloudphone.conf.
-CPD_VER = "03/12m"
+CPD_VER = "06/12c"
 SW_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 SW_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SW_TRIES_F = os.path.join(HOME, "logs", "cap-nhat-tu-dong.json")
@@ -2209,6 +2241,7 @@ def gpus():
                 f = [x.strip() for x in line.split(",")]
                 if len(f) != q.count(",") + 1: raise ValueError(line)
                 g = {"name": f[0], "util": num(f[1]), "mem_used": num(f[2]), "mem_total": num(f[3]), "temp": num(f[4])}
+                if GPU_HOT and g["temp"] is not None and g["temp"] >= GPU_HOT: g["hot"] = True     # 06/12c: card quá nóng
                 if len(f) > 5:
                     g.update(clk=num(f[5]), clk_max=num(f[6]), pwr=num(f[7]), pwr_max=num(f[8]))
                     g["eff"] = gpu_eff(g["util"], g["clk"], g["clk_max"], g["pwr"], g["pwr_max"])
@@ -2436,7 +2469,152 @@ def node_guard():
     return False
 
 
-_alert = {"full": None, "none": None}
+# ---------------- 06/12c · GHI BẰNG CHỨNG TẮT NGANG / SẬP (Windows) ----------------
+# Đọc nhật ký System 3 ngày qua bằng PowerShell (Get-WinEvent): 41 = Kernel-Power tắt ngang (có BugcheckCode),
+# 1001 = BugCheck màn xanh, 6008 = tắt không bình thường · kèm giờ khởi động gần nhất. Chạy tối đa 10 phút / lần
+# trong luồng báo cáo (timeout 30 giây, bọc try — KHÔNG chặn luồng nhận đơn; tương thích PowerShell 5.0 / Windows 1511).
+CRASH_MEANING = {
+    0x116: "card đồ hoạ (driver/nhiệt)",
+    0x117: "card đồ hoạ (driver/nhiệt)",
+    0x119: "card đồ hoạ (driver/nhiệt)",
+    0x10E: "card đồ hoạ (driver/nhiệt)",
+    0x113: "card đồ hoạ (driver/nhiệt)",
+    0x124: "lỗi phần cứng (WHEA: nhiệt CPU / nguồn / RAM)",
+    0x9C:  "CPU/bo mạch",
+    0x101: "CPU/bo mạch",
+    0x1A:  "RAM",
+    0x50:  "RAM",
+    0:     "mất điện / treo cứng / nguồn yếu",
+}
+def crash_meaning(code):
+    """06/12c · gợi ý nghĩa mã lỗi BugCheck / Kernel-Power (dùng ở Telegram)."""
+    if code is None or str(code).strip() == "": v = 0
+    else:
+        try: v = int(str(code).strip(), 0)
+        except ValueError: return "lỗi hệ thống"
+    return CRASH_MEANING.get(v, "lỗi hệ thống")
+
+def _parse_bugcheck(eid, p0, msg):
+    s = (p0 or "").strip()
+    if eid == 41:
+        if s:
+            m = re.match(r"^(0x[0-9a-fA-F]+|\d+)$", s)
+            if m:
+                try: return int(m.group(1), 0)
+                except ValueError: pass
+        m = re.search(r"BugcheckCode\s*[:=]?\s*(0x[0-9a-fA-F]+|\d+)", msg or "", re.I)
+        if m:
+            try: return int(m.group(1), 0)
+            except ValueError: pass
+    if eid in (41, 1001):
+        m = re.search(r"\b0x([0-9a-fA-F]{1,8})\b", s + " " + (msg or ""))
+        if m:
+            try: return int(m.group(1), 16)
+            except ValueError: pass
+    return 0
+
+def crash_parse(text, now=None):
+    """Hàm thuần (bộ thử gọi thẳng): phân tích văn bản đầu ra PowerShell (BOOT=... và EV=epoch|id|p0|msg) →
+       {"n24": số lần 24h, "n72": số lần 3 ngày, "last": "dd/mm HH:MM", "codes": ["0x00000116", ...] (tối đa 5, mới nhất trước), "boot": epoch}.
+       Các sự kiện trong vòng 120 giây (VD 41 + 6008 + 1001 của CÙNG 1 lần sập) gộp thành 1 lần tắt ngang."""
+    now_ts = time.time() if now is None else float(now)
+    boot = None; evs = []
+    for raw in (text or "").splitlines():
+        ln = raw.strip()
+        if not ln: continue
+        if ln.startswith("BOOT="):
+            try:
+                v = int(float(ln[5:].strip()))
+                if v > 0: boot = v
+            except ValueError: pass
+            continue
+        if ln.startswith("EV="):
+            parts = ln[3:].split("|", 3)
+            if len(parts) < 2: continue
+            try: ts = int(float(parts[0].strip())); eid = int(parts[1].strip())
+            except ValueError: continue
+            if eid not in (41, 1001, 6008): continue
+            if ts <= 0 or ts > now_ts + 3600 or now_ts - ts > 72 * 3600: continue
+            p0 = parts[2] if len(parts) > 2 else ""
+            msg = parts[3] if len(parts) > 3 else ""
+            evs.append((ts, eid, _parse_bugcheck(eid, p0, msg)))
+    evs.sort(key=lambda x: x[0], reverse=True)
+    clusters = []                                    # [(ts, code)] — mới nhất trước, gộp các sự kiện của cùng 1 lần sập (≤ 120 giây)
+    for ts, eid, code in evs:
+        if clusters and abs(clusters[-1][0] - ts) <= 120:
+            if not clusters[-1][1] and code:
+                clusters[-1] = (clusters[-1][0], code)
+        else:
+            clusters.append((ts, code))
+    n24 = sum(1 for ts, _ in clusters if now_ts - ts <= 24 * 3600)
+    n72 = len(clusters)
+    tz_vn = datetime.timezone(datetime.timedelta(hours=7))
+    last = datetime.datetime.fromtimestamp(clusters[0][0], tz_vn).strftime("%d/%m %H:%M") if clusters else ""
+    codes = []
+    for _, c in clusters:
+        if c:
+            hx = f"0x{c:08x}"
+            if hx not in codes: codes.append(hx)
+            if len(codes) >= 5: break
+    return {"n24": n24, "n72": n72, "last": last, "codes": codes, "boot": boot}
+
+def _win_boot_epoch():
+    """Ước lượng thời điểm khởi động Windows (epoch giây) bằng GetTickCount64 (dự phòng khi PowerShell không trả LastBootUpTime)."""
+    if not WIN: return None
+    try:
+        import ctypes
+        ms = ctypes.windll.kernel32.GetTickCount64()
+        if ms > 0: return int(time.time() - ms / 1000.0)
+    except Exception: pass
+    return None
+
+_CRASH = {"t": 0.0, "val": None}
+_CRASH_PS = (
+    r"$b = try { (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime } catch { $null }; "
+    r"if ($b) { 'BOOT=' + [int64](($b.ToUniversalTime() - [datetime]'1970-01-01').TotalSeconds) }; "
+    r"$s = (Get-Date).AddDays(-3); "
+    r"try { Get-WinEvent -FilterHashtable @{LogName='System'; Id=41,1001,6008; StartTime=$s} -ErrorAction SilentlyContinue "
+    r"| Where-Object { ($_.Id -eq 41 -and $_.ProviderName -match 'Kernel-Power') -or ($_.Id -eq 6008 -and $_.ProviderName -match 'EventLog') "
+    r"-or ($_.Id -eq 1001 -and $_.ProviderName -match 'BugCheck|SystemErrorReporting') } "
+    r"| Select-Object -First 80 | ForEach-Object { "
+    r"$ts = [int64](($_.TimeCreated.ToUniversalTime() - [datetime]'1970-01-01').TotalSeconds); "
+    r"$p0 = if ($_.Properties -and $_.Properties.Count -gt 0) { $_.Properties[0].Value } else { '' }; "
+    r"$msg = (($_.Message -replace '[\r\n]+',' ') -replace '\|',' '); "
+    r"if ($msg.Length -gt 200) { $msg = $msg.Substring(0, 200) }; "
+    r"'EV=' + $ts + '|' + $_.Id + '|' + $p0 + '|' + $msg } } catch {}; exit 0"
+)
+def crash_scan(force=False):
+    """06/12c · Windows: đọc nhật ký System 3 ngày qua (41 / 1001 / 6008) + giờ khởi động. Cache 10 phút, timeout 30s."""
+    if not WIN: return None
+    t = time.time()
+    if not force and _CRASH["t"] and t - _CRASH["t"] < 600:
+        return _CRASH["val"]
+    _CRASH["t"] = t
+    try:
+        kw = {"creationflags": 0x08000000} if WIN else {}
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", _CRASH_PS],
+                           capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL, **kw)
+        res = crash_parse(r.stdout or "", t)
+        if res.get("boot") is None: res["boot"] = _win_boot_epoch()
+        _CRASH["val"] = res
+    except Exception as e:
+        print("lỗi đọc nhật ký tắt ngang:", e)
+    return _CRASH["val"]
+
+def _crash_alert_load():
+    try:
+        d = json.load(open(os.path.join(HOME, "logs", "crash-alert.json"), encoding="utf-8"))
+        if isinstance(d, dict): return float(d.get("t") or 0.0), int(d.get("n") or 0)
+    except Exception: pass
+    return 0.0, 0
+def _crash_alert_save(t, n):
+    try:
+        p = os.path.join(HOME, "logs", "crash-alert.json")
+        if os.path.isdir(os.path.dirname(p)):
+            with open(p, "w", encoding="utf-8") as f: json.dump({"t": t, "n": n}, f)
+    except Exception: pass
+
+_alert = {"full": None, "none": None, "hot": None, "crash_t": 0.0, "crash_n": 0}
 _hb_old = {"v": False}
 _loop_t = [time.time()]             # lần cuối vòng chính chạy xong 1 lượt
 def _hb_loop():
@@ -2481,7 +2659,8 @@ def heartbeat():
     g_list = gpus(); gf = gf_fresh(); held = float((gf or {}).get("held") or 0)
     g_eff = [dict(g, util=max(0.0, (g["eff"] if g.get("eff") is not None else g["util"]) - held)) if g.get("util") is not None else g for g in g_list]   # 27/11b: % THẬT (theo xung)   # 27/11a: máy đã hạ ưu tiên card nhường máy khác → không chặn nhận máy mới
     g_avg, v_avg = gpu_avg5(g_eff); g_why = gpu_busy()
-    if g_why: c_ram, c_cpu = a_ram, a_cpu               # card đồ hoạ / VRAM quá tải → báo hết chỗ, đơn mới sang máy chủ khác
+    g_temp5 = gpu_temp5(g_list); g_hot = gpu_hot()      # 06/12c: bám nhiệt độ cao nhất các card (TB ~2 phút, trễ hồi 8°C)
+    if g_why or g_hot: c_ram, c_cpu = a_ram, a_cpu      # card đồ hoạ / VRAM quá tải hoặc quá nóng → báo hết chỗ, đơn mới sang máy chủ khác
     zz, zz_full, nz = 0.0, 0.0, 0
     why = []                                            # 28/11h: lý do ngừng nhận máy mới (web hiện riêng, không làm CPU / RAM trông như đầy)
     if WIN:
@@ -2505,6 +2684,7 @@ def heartbeat():
                "ram_used": round(ram_t - ram_avail, 1), "gpus": g_list, "gpu_avg5": g_avg, "vram_avg5": v_avg, "gpu_busy_pct": GPU_BUSY, "vram_busy_pct": VRAM_BUSY, "gpu_busy": g_why == "gpu", "vram_busy": g_why == "vram",
                "vram_gpu_pct": VRAM_GPU, "vram_full_pct": VRAM_FULL, "vram_tight": bool(VRAM_BUSY and v_avg is not None and v_avg >= VRAM_BUSY and g_why != "vram"), "disk_data": disk(DATA_ROOT), "disk_root": disk("/"),
                "running": running, "sleeping": sum(1 for p in st if p.get("sleep") and p.get("hold")), "uptime_h": up_h, "base": BASE, "primary": PRIMARY, "renew_v": 2}     # renew_v 2: gia hạn chỉ xoá ngày chờ khi đã ghi được
+    metrics.update(gpu_hot_c=GPU_HOT, gpu_hot=bool(g_hot), gpu_temp5=g_temp5)   # 06/12c: ngưỡng nóng + trạng thái + TB 2 phút
     if WIN: metrics.update(ram_over=WIN_RAM_OVER, sleep_gb=round(zz, 1), sleep_full_gb=round(zz_full, 1), sleep_pct=round(100 * ram_ratio() / WIN_RAM_OVER))   # web: máy ngủ giữ bao nhiêu RAM
     metrics.update(cap_ram_full=round(f_ram, 1), cap_cpu_full=round(f_cpu, 1), full_pct=stop, fill_pct=round(min(100.0, fill), 1))   # web: % đầy cho khách (SQL v33)
     if WIN:                                             # 28/11h: lý do ngừng nhận · CPU đủ mọi nhóm (2 CPU) · % từng CPU · RAM ảo (chỉ để xem)
@@ -2528,12 +2708,20 @@ def heartbeat():
         _ri = relay_info()                                 # 30/11a: VPS trung chuyển nội địa (bật / lỗi / tắt) → web: thẻ máy chủ
         if _ri: metrics["relay"] = _ri
     except Exception: pass
-    if WIN:                                             # 03/12m: sổ khởi động lại (lệnh nào, mấy lần) + khách / máy PC cho thuê đang đi đường nào → thẻ máy chủ
+    cr = None
+    if WIN:                                             # 03/12m: sổ khởi động lại + sổ đường nối · 06/12c: bằng chứng tắt ngang / sập
         try: metrics["rs"] = restart_info()
         except Exception: pass
         try:
             _ro = routes_info()
             if _ro: metrics["routes"] = _ro
+        except Exception: pass
+        try:
+            cr = crash_scan()
+            if cr:
+                metrics["crash"] = cr
+                if metrics.get("uptime_h") is None and cr.get("boot"):
+                    metrics["uptime_h"] = round(max(0.0, time.time() - cr["boot"]) / 3600, 1)
         except Exception: pass
     metrics["move"] = 1 if (MV_ON and mv_support()) else 0           # 27/11n: web chỉ cho chọn máy chủ đích đã có phần chuyển máy
     try:                                                # 28/11f: đồng hồ lệch (đã tự bù) · bản Windows (< 18362 = không có WGC → dễ lag) · điểm lag
@@ -2571,9 +2759,41 @@ def heartbeat():
             sb("POST", "cloud_nodes", body, {"Prefer": "resolution=merge-duplicates,return=minimal"})
         else: raise
     # Báo Telegram 1 lần khi chạm ngưỡng (và khi có chỗ trở lại)
+    prev_hot = _alert.get("hot")
+    if bool(g_hot) != bool(prev_hot) and (prev_hot is not None or g_hot):   # 06/12c: card đồ hoạ QUÁ NÓNG / đã mát lại
+        hg = max((g for g in g_list if g.get("temp") is not None), key=lambda g: g["temp"], default=None)
+        t_show = round(hg["temp"]) if hg else (round(g_temp5) if g_temp5 is not None else "?")
+        if g_hot:
+            clk_s = f", xung còn {hg['clk']:.0f}/{hg['clk_max']:.0f} MHz" if hg and hg.get("clk") and hg.get("clk_max") else ""
+            notify(f"🔥 <b>{NODE_ID}: card đồ hoạ QUÁ NÓNG {t_show}°C</b> (ngưỡng {GPU_HOT}°C{clk_s}) — tạm ngừng nhận máy mới. "
+                   "Card nóng tới ~95°C là Windows sập / tự khởi động lại. "
+                   "Cần: kiểm quạt card có quay không, vệ sinh bụi, thay keo tản nhiệt, thông gió thùng máy.")
+        else:
+            notify(f"✅ {NODE_ID}: card đồ hoạ đã mát lại ({t_show}°C) — nhận máy mới trở lại.")
+    _alert["hot"] = bool(g_hot)
+    if WIN and cr:                                      # 06/12c: máy chủ tắt ngang ≥ 2 lần trong 24h → báo tối đa 1 lần / 3 giờ
+        n24 = int(cr.get("n24") or 0)
+        if not _alert.get("crash_init"):
+            ct0, cn0 = _crash_alert_load()
+            if ct0 > float(_alert.get("crash_t") or 0.0): _alert["crash_t"] = ct0
+            if cn0 and not _alert.get("crash_n"): _alert["crash_n"] = cn0
+            _alert["crash_init"] = True
+        prev_cn = int(_alert.get("crash_n") or 0); last_ct = float(_alert.get("crash_t") or 0.0); now_t = time.time()
+        if n24 >= 2 and n24 > prev_cn and now_t - last_ct >= 3 * 3600:
+            code = (cr.get("codes") or ["0"])[0]
+            cmsg = f"🚨 {NODE_ID}: máy chủ tắt ngang {n24} lần trong 24 giờ (gần nhất {cr.get('last') or '?'}, mã {code} = {crash_meaning(code)})"
+            if g_hot:
+                hg = max((g for g in g_list if g.get("temp") is not None), key=lambda g: g["temp"], default=None)
+                t_hot = round(hg["temp"]) if hg else (round(g_temp5) if g_temp5 is not None else "?")
+                cmsg += f" — card đang {t_hot}°C, nhiều khả năng do QUÁ NHIỆT"
+            notify(cmsg)
+            _alert["crash_t"] = now_t; _alert["crash_n"] = n24; _crash_alert_save(now_t, n24)
+        elif n24 < prev_cn:
+            _alert["crash_n"] = n24; _crash_alert_save(last_ct, n24)
     full = a_ram >= c_ram - 1 or a_cpu >= c_cpu - 1
     sk = [g for g in g_list if g.get("stuck")]           # 27/11k: card kẹt xung nghỉ (lời báo riêng)
-    if _alert["full"] is not None and full != _alert["full"]:
+    hot_only = (full and g_hot and not (busy or ram_busy or disk_busy or g_why)) or (not full and prev_hot and not g_hot)
+    if _alert["full"] is not None and full != _alert["full"] and not hot_only:
         notify((f"🚨 <b>{NODE_ID}: CPU thật đang {avg5:.0f}%</b> (ngưỡng {CPU_BUSY}%) — tạm ngừng nhận máy mới." if busy else
                 f"🚨 <b>{NODE_ID}: RAM thật đang dùng {ram_pct:.0f}%</b> (ngưỡng {RAM_BUSY}%) — tạm ngừng nhận máy mới." if ram_busy else
                 f"🚨 <b>{NODE_ID}: ổ cứng sắp đầy</b> (ngưỡng {DISK_BUSY}%) — tạm ngừng nhận máy mới. Xoá bớt máy hết hạn / file thừa." if disk_busy else
@@ -4084,7 +4304,9 @@ def _mv_loop():
 if __name__ == "__main__":
     try: sys.stdout.reconfigure(line_buffering=True)   # in log ngay để xem bằng journalctl
     except Exception: pass
-    print(f"cloudphoned bản 03/12m chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
+    print(f"cloudphoned bản 06/12c chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
+          + (f" Card đồ hoạ ≥ {GPU_HOT}°C → tạm ngừng nhận máy mới + báo Telegram." if GPU_HOT else "")
+          + (" Theo dõi tắt ngang / sập Windows (41/1001/6008)." if WIN else "")
           + (f" Đổi Android gặp máy chủ đầy → giữ đơn chờ chỗ trống tối đa {SW_WAIT_MIN:g} phút." if SW_WAIT_MIN > 0 else "")
           + " Khách đổi máy chủ (SQL v67) → máy mới không tạo lại ở máy chủ cũ."
           + (f" Đơn mới / đổi Android → máy chủ trống nhất nhận (nhường {PREFER_S:g} giây)." if PREFER_S > 0 else ""))

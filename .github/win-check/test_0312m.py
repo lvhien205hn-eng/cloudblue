@@ -220,7 +220,7 @@ ck("số đo không phải số / ngoài khoảng → bỏ", C["relay_info"]() =
 # ------------------------------------------------------------------ 5. cloudphoned + sua-tat-ca + guard
 print("5. gửi web + cập nhật")
 ck("cloudphoned (Windows): mỗi nhịp báo web kèm metrics.rs + metrics.routes; lỗi đọc sổ không làm hỏng nhịp báo",
-   'try: metrics["rs"] = restart_info()' in CPD and 'if _ro: metrics["routes"] = _ro' in CPD and 'CPD_VER = "03/12m"' in CPD and "cloudphoned bản 03/12m chạy" in CPD)
+   'try: metrics["rs"] = restart_info()' in CPD and 'if _ro: metrics["routes"] = _ro' in CPD and 'CPD_VER = "06/12c"' in CPD and "cloudphoned bản 06/12c chạy" in CPD)
 spec = importlib.util.spec_from_file_location("sua_m", os.path.join(ROOT, "windows", "sua-tat-ca.py")); sua = importlib.util.module_from_spec(spec)
 _out = sys.stdout; sys.stdout = io.StringIO()
 try: spec.loader.exec_module(sua)
@@ -228,7 +228,7 @@ finally: sys.stdout = _out
 src = {"cloudphoned.py": CPD, "windows/bluestream.py": BSS, "windows/vnrelay.py": VNR, "windows/pcrelay.py": PCR, "windows/phonectl.py": PCS}
 marks = {gp: mark for gp, local, mark, svc in sua.FILES}
 ck("sua-tat-ca 03/12m: 5 file đổi mang dấu bản mới và dấu có thật trong file; dòng khởi động chờ sau khi bật lại có trong bluestream / cloudphoned",
-   sua.VER >= "03/12m" and all(marks[k] in v for k, v in src.items()) and all("03/12m" in marks[k] for k in src if k not in ("windows/pcrelay.py", "windows/bluestream.py", "windows/phonectl.py")) and marks["windows/phonectl.py"] >= 'PCTL_SUB = "03/12m"' and 'log("' + sua.MARK_RUN["bluestream"] in BSS
+   sua.VER >= "03/12m" and all(marks[k] in v for k, v in src.items()) and all("03/12m" in marks[k] for k in src if k not in ("cloudphoned.py", "windows/pcrelay.py", "windows/bluestream.py", "windows/phonectl.py")) and marks["windows/phonectl.py"] >= 'PCTL_SUB = "03/12m"' and 'log("' + sua.MARK_RUN["bluestream"] in BSS
    and sua.MARK_RUN["cloudphoned"] in CPD and sua.MARK_RUN["bluestream"] == "bản 06/12b: đường UDP mượt mạng kém", marks)
 ck("6 file đổi trong bản này cùng số đời 2026120313 (máy chủ nhận; bản cũ tải đè lên bị từ chối)",
    min(sua.gen_of(x.encode("utf-8")) for x in (CPD, BSS, VNR, PCR, PCS, SUA)) >= 2026120313)

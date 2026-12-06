@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120602 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120603 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        06/12c — Card đồ hoạ QUÁ NÓNG + bằng chứng TẮT NGANG (Windows): cloudphoned bám nhiệt độ cao nhất các card (TB ~2 phút,
+#                 ngưỡng GPU_HOT_C = 88°C, trễ hồi 8°C) → quá nóng thì tạm ngừng nhận máy mới (gpu_hot, máy đang chạy giữ nguyên) +
+#                 báo Telegram / web admin (web-3.32); quét nhật ký System 3 ngày (41 / 1001 / 6008) 10 phút / lần gửi metrics.crash
+#                 + gợi ý nghĩa mã lỗi, tắt ngang ≥ 2 lần/24h báo Telegram (tối đa 1 lần / 3 giờ).
 #        06/12b — Đường UDP mượt cả khi mạng kém: cbrtc.exe rải gói đều (pacing, hàng đệm 6 khung, đầy thì bỏ + xin khung khoá)
 #                 thay vì xả cả khung khoá ~100 gói một lúc (hết tràn hàng đợi 4G); web tự điều chỉnh bộ đệm chống giật 0..150 ms.
 #        06/12a — Đường UDP (WebRTC) cho web: bluestream tự tải cbrtc.exe (md5 ghim) → hình RTP/UDP thẳng tới trình duyệt, chạm qua
@@ -328,7 +332,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "06/12b"
+VER = "06/12c"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -347,7 +351,7 @@ RUN = {"changed": [], "p_upd": [], "p_rst": [], "probs": [], "done": False}
 ENV = dict(os.environ, PATH=os.path.join(B, "platform-tools") + os.pathsep + os.environ.get("PATH", ""), PYTHONIOENCODING="utf-8",
            PYTHONUTF8="1", ADB_LOCAL_TRANSPORT_MAX_PORT="5553")
 # (đường dẫn trên GitHub, tên file trên máy chủ, dấu chắc chắn của bản mới, dịch vụ)
-FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12m", "cloudphoned"),
+FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 06/12c", "cloudphoned"),
          ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12b"', "bluestream"),
          ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "03/12m"', None),               # file MỚI (VPS trung chuyển nội địa) — xem NEW_WITH
          ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "03/12n"', "bluestream"),      # file MỚI của bluestream (trạm máy PC) — xem NEW_WITH
@@ -361,7 +365,7 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 03/12m", "cloud
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
         "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc("),
-        "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home("),
+        "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse("),
         "panel.py": ("def ask_identity(",),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock("),
         "pcrelay.py": ("self.adm_told", "def _recheck("),
@@ -374,7 +378,7 @@ def gen_of(data):
     m = GEN_RX.search(data or b"")
     return int(m.group(1)) if m else 0
 NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py", "vpsrelay.py": "cpapi.py", "maythat.py": "cpapi.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
-MARK_RUN = {"cloudphoned": "cloudphoned bản 03/12m", "bluestream": "bản 06/12b: đường UDP mượt mạng kém", "cpapi": "cpapi bản 04/12c"}   # dòng khởi động của bản mới (trong nhật ký)
+MARK_RUN = {"cloudphoned": "cloudphoned bản 06/12c", "bluestream": "bản 06/12b: đường UDP mượt mạng kém", "cpapi": "cpapi bản 04/12c"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}
 SVC_VN = {"cloudphoned": "nhận đơn (cloudphoned)", "bluestream": "phát hình (bluestream)", "cpapi": "công cụ máy (cpapi)"}
@@ -821,7 +825,7 @@ FEATS = {"TU_CAP_NHAT": "tự cập nhật theo máy chủ khác", "TUSUA": "t�
          "LAUNCHER": "giao diện CloudBlue", "PC_RELAY": "trạm máy PC", "PASTE_TERMUX": "dán vào Termux", "BOOT_IF_OFF": "tự bật máy đang tắt khi khách mở",
          "WAKE_ON_OPEN": "đánh thức máy ngủ khi khách mở", "DISPLAY_FIX": "tự sửa màn hình lệch", "WS_NUDGE": "giữ kết nối điều khiển", "GFX_CHECK": "canh hình bị vỡ"}
 FEAT_OFF = ("0", "off", "false", "no")
-FEAT_NUM = ("IDLE_STOP_MIN", "POOL_SIZE", "BOOT_MAX", "SICK_MIN", "STUCK_MIN", "GPU_BUSY_PCT", "VRAM_BUSY_PCT", "NEAR_PCT", "BOOT_RESCUE_S", "HOME_SW")
+FEAT_NUM = ("IDLE_STOP_MIN", "POOL_SIZE", "BOOT_MAX", "SICK_MIN", "STUCK_MIN", "GPU_BUSY_PCT", "VRAM_BUSY_PCT", "GPU_HOT_C", "NEAR_PCT", "BOOT_RESCUE_S", "HOME_SW")
 
 def feat_plan(raw, stamp=""):
     """Hàm thuần: nội dung cloudphone.conf → (các dòng mới, [khoá vừa bật lại], [khoá admin giữ tắt bằng GIU_TAT], [ngưỡng đang = 0])."""
