@@ -202,7 +202,9 @@ class CbVideo(bs.ScrcpyVideo):
         try:
             for ln in iter(p.stdout.readline, b""):
                 t = ln.decode("utf-8", "replace").strip()
-                if t: self.lines.append(t); print("  [cbvideo] " + t, flush=True)
+                if t:
+                    self.lines.append(t); print("  [cbvideo] " + t, flush=True)
+                    if "CBCMD on" in t: self.cmd_ok = True          # 06/12i: như bluestream._srvlog → set_rate THẬT của bluestream gửi 'B'
         except Exception: pass
 
     def request_key(self):
@@ -230,7 +232,7 @@ def probe(path):
         return "?", 0, -1, [repr(ex)[:200]]
 
 
-def prof(tag, msz, fps, kbps, secs=6, extra="", sample=False, perf=False, cls=None, keys=0, record=None, move=True):
+def prof(tag, msz, fps, kbps, secs=6, extra="", sample=False, perf=False, cls=None, keys=0, record=None, move=True, rates=None):
     """Đo 1 cấu hình: khung/giây phát, khung app vẽ (gfxinfo), luồng ăn CPU (top), simpleperf, xin khung khoá (cbvideo), ghi dòng hình."""
     fr = []; lock = threading.Lock(); r = {"tag": tag, "max": msz, "fps_req": fps, "kbps": kbps, "extra": extra}
     fh = open(record, "wb") if record else None
@@ -243,7 +245,7 @@ def prof(tag, msz, fps, kbps, secs=6, extra="", sample=False, perf=False, cls=No
     if mv: mv.start(); time.sleep(0.8)
     _EXTRA["v"] = extra
     sv = (cls or bs.ScrcpyVideo)(SERIAL, msz, fps, kbps, on_au, iframe=5.0)
-    tops = []; perf_out = []; kreq = []
+    tops = []; perf_out = []; kreq = []; rmark = []
     t_start = time.monotonic()
     try:
         w, h = sv.start(); r["size"] = f"{w}x{h}"
@@ -257,6 +259,9 @@ def prof(tag, msz, fps, kbps, secs=6, extra="", sample=False, perf=False, cls=No
         for i in range(keys):
             time.sleep(1.0)
             if hasattr(sv, "request_key"): kreq.append(time.monotonic()); sv.request_key()
+        for dt, kb in (rates or ()):                     # 06/12i: lệnh B giữa chừng (set_rate THẬT của bluestream) — đo bitrate từng đoạn
+            while time.monotonic() < g0 + dt: time.sleep(0.05)
+            rmark.append((time.monotonic(), kb, bool(sv.set_rate(kb))))
         t_end = g0 + secs
         while time.monotonic() < t_end: time.sleep(0.1)
         if th: th.join(timeout=30)
@@ -271,6 +276,17 @@ def prof(tag, msz, fps, kbps, secs=6, extra="", sample=False, perf=False, cls=No
                 nk = next((x[0] for x in f if x[0] > tr and x[2]), None)
                 lat.append(round((nk - tr) * 1000) if nk else None)
             r["key_ms"] = lat
+        if rates:
+            r["cbcmd"] = bool(getattr(sv, "cmd_ok", False))
+            r["alive"] = bool(sv.proc is not None and sv.proc.poll() is None)
+            r["b_sent"] = [m[2] for m in rmark]
+            bounds = [(g0, kbps)] + [(m[0], m[1]) for m in rmark] + [(g0 + span, None)]
+            ph = []
+            for i in range(len(bounds) - 1):
+                a, b = bounds[i][0] + 0.8, bounds[i + 1][0]     # bỏ 0,8 giây đầu mỗi đoạn (bộ nén chỉnh dần)
+                byt = sum(x[1] for x in f if a <= x[0] < b); nfr = sum(1 for x in f if a <= x[0] < b)
+                ph.append({"kbps_req": bounds[i][1], "kbps": round(byt * 8 / max(0.1, b - a) / 1000), "frames": nfr})
+            r["rate_ph"] = ph
     except Exception as e:
         r["err"] = repr(e)[:300]
     finally:
@@ -330,6 +346,10 @@ def prof_main(ver, cores, encs):
     if have_cb and have_lib:
         tests += [dict(tag="cbvideo openh264 · 800 · 30 · xin khoá ×3", msz=800, fps=30, kbps=3000, secs=7, cls=CbVideoN, keys=3, sample=True,
                        record=os.path.join(ROOT, f"cbn800-{API}.h264")),
+                  # 06/12i: màn thử (Cài đặt cuộn) chỉ cần ~250–850 kbps → trần 3000 / 600 không chạm tới (lượt đầu: 245 → 543 → 844, không kết luận được).
+                  # Bắt đầu ở 100 kbps (bộ nén PHẢI nén chặt) → B 6000 (thả ra: tăng hẳn) → B 100 (chặt lại: giảm hẳn).
+                  dict(tag="cbvideo openh264 · 960 · 30 · đổi bitrate 100→6000→100 (lệnh B)", msz=960, fps=30, kbps=100, secs=9.5,
+                       cls=CbVideoN, rates=[(3.0, 6000), (6.0, 100)], record=os.path.join(ROOT, f"cbnB-{API}.h264")),
                   dict(tag="cbvideo openh264 · 800 · 60", msz=800, fps=60, kbps=3000, cls=CbVideoN),
                   dict(tag="cbvideo openh264 · 960 · 30", msz=960, fps=30, kbps=3000, cls=CbVideoN, record=os.path.join(ROOT, f"cbn960-{API}.h264")),
                   dict(tag="cbvideo openh264 · 1280 · 30", msz=1280, fps=30, kbps=3000, cls=CbVideoN, record=os.path.join(ROOT, f"cbn1280-{API}.h264")),
@@ -354,6 +374,10 @@ def prof_main(ver, cores, encs):
             f"{r.get('kb_avg', '')} | {r.get('key_ms', '')} | {pv} |")
     say("")
     for r in res:
+        if r.get("rate_ph"):
+            say(f"- lệnh B · {r['tag']}: báo CBCMD {'có' if r.get('cbcmd') else 'KHÔNG'} · gửi {r.get('b_sent')} · còn chạy {'có' if r.get('alive') else 'KHÔNG'} · "
+                + " → ".join(f"{p['kbps_req']} kbps xin: {p['kbps']} kbps thật ({p['frames']} khung)" for p in r["rate_ph"]))
+    for r in res:
         if r.get("log"): say(f"- nhật ký cbvideo · {r['tag']}: " + " ‖ ".join(r["log"]))
         pr = r.get("probe")
         if pr and pr[3]: say(f"- lỗi giải mã · {r['tag']}: " + " ‖ ".join(str(x) for x in pr[3]))
@@ -366,6 +390,16 @@ def prof_main(ver, cores, encs):
     # cbvideo đạt: dựng được + ra hình + giải mã sạch → bước sau lưu cbvideo.jar vào nhánh
     cb = next((r for r in res if "800 · 30 · xin" in r.get("tag", "") and r.get("tag", "").startswith("cbvideo")), None)
     ok = bool(cb and cb.get("probe") and cb["probe"][1] >= max(5, int(cb.get("frames", 0) * 0.9)) and cb["probe"][2] == 0 and not cb.get("err"))
+    # 06/12i: bản có lệnh B chỉ được lưu khi: báo CBCMD · nhận B (vẫn chạy, đoạn nào cũng ra khung) · B 6000 tăng hẳn so với 100 · B 100 giảm hẳn lại · giải mã sạch
+    cbB = next((r for r in res if "lệnh B" in r.get("tag", "")), None)
+    okB = None
+    if cbB is not None:
+        ph = cbB.get("rate_ph") or []; pr = cbB.get("probe")
+        okB = bool(not cbB.get("err") and cbB.get("cbcmd") and cbB.get("alive") and all(cbB.get("b_sent") or [False]) and len(ph) == 3
+                   and all(p["frames"] >= 10 for p in ph) and ph[1]["kbps"] > 1.6 * ph[0]["kbps"] and ph[2]["kbps"] < 0.6 * ph[1]["kbps"]
+                   and pr and pr[2] == 0 and pr[1] >= max(5, int(cbB.get("frames", 0) * 0.9)))
+        say(f"- cbvideo lệnh B (đổi bitrate tại chỗ): **{'ĐẠT' if okB else 'CHƯA'}**")
+        ok = ok and okB
     if ok and str(API) == "28":
         open(os.path.join(ROOT, "cbvideo-ok.txt"), "w").write(json.dumps({k: v for k, v in cb.items() if k not in ("top", "perf")}, ensure_ascii=False))
     say(f"- cbvideo giải mã sạch: **{'ĐẠT' if ok else 'CHƯA'}**")

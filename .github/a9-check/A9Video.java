@@ -39,12 +39,18 @@ import java.util.concurrent.TimeUnit;
  *
  * 27/11h: lib=/data/local/tmp/…libcbenc.so → nén bằng openh264 ngay trong tiến trình này (nhanh hơn OMX nhiều lần); không nạp được → MediaCodec.
  *
+ * 06/12i: 'B' + int32 (bit/giây, big-endian) → đổi bitrate TẠI CHỖ (openh264 ENCODER_OPTION_BITRATE trên luồng nén · MediaCodec
+ * PARAMETER_KEY_VIDEO_BITRATE), không bật lại bộ nén — như scrcpy-cbsec 06/12g. Báo "CBCMD on K B" 1 lần để bluestream biết bản này hiểu B
+ * (jar cũ không báo → bluestream không bao giờ gửi B cho nó).
+ *
  * Chạy: CLASSPATH=/data/local/tmp/cbvideo.jar app_process / com.cloudblue.A9Video scid=… max_size=… max_fps=… video_bit_rate=… i_frame=…
  *       [stats=giây] [lib=…/libcbenc.so] [enc_threads=1]
  */
 public final class A9Video {
     static String scid = "0", libPath = null;
-    static int maxSize = 0, bitRate = 3000000, statsS = 0, encThreads = 1;
+    static int maxSize = 0, statsS = 0, encThreads = 1;
+    static volatile int bitRate = 3000000;          // 06/12i: lệnh B đổi được giữa chừng (luồng cb-cmd ghi, bộ nén đọc khi bật lại)
+    static final int MIN_BPS = 100_000, MAX_BPS = 60_000_000;
     static float maxFps = 0, iFrame = 5f;
     static volatile boolean stop = false;
     static volatile MediaCodec cur;
@@ -99,6 +105,19 @@ public final class A9Video {
         System.exit(code);
     }
 
+    /** 06/12i: đổi bitrate tại chỗ — nhớ vào bitRate (bộ nén bật lại vì xoay màn dùng luôn mức mới) rồi áp cho bộ nén đang chạy. */
+    static void setRate(int bps) {
+        bitRate = bps;
+        NCap nc = ncur;
+        if (nc != null) { nc.setBitrate(bps); return; }
+        MediaCodec m = cur;
+        if (m != null) {
+            Bundle b = new Bundle();
+            b.putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bps);
+            try { m.setParameters(b); } catch (Exception e) { /* bộ nén đang bật lại → lần bật sau dùng bitRate mới */ }
+        }
+    }
+
     static void run() throws Exception {
         LocalServerSocket ss = new LocalServerSocket("scrcpy_" + scid);
         LocalSocket s;
@@ -124,6 +143,11 @@ public final class A9Video {
                                 b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
                                 try { m.setParameters(b); } catch (Exception e) { /* bộ nén đang bật lại */ }
                             }
+                        } else if (c == 'B') {                                    // 06/12i: 'B' + int32 → đổi bitrate tại chỗ
+                            int b0 = in.read(), b1 = in.read(), b2 = in.read(), b3 = in.read();
+                            if ((b0 | b1 | b2 | b3) < 0) break;
+                            int bps = (b0 << 24) | (b1 << 16) | (b2 << 8) | b3;
+                            setRate(Math.max(MIN_BPS, Math.min(MAX_BPS, bps)));
                         }
                     }
                 } catch (Exception e) { /* socket đóng */ }
@@ -132,6 +156,7 @@ public final class A9Video {
         }, "cb-cmd");
         cmd.setDaemon(true);
         cmd.start();
+        System.err.println("cbvideo: CBCMD on K B");            // 06/12i: bluestream thấy dòng này mới gửi 'B' (jar cũ chỉ hiểu 'K')
         HandlerThread ht = new HandlerThread("cb-img");
         ht.start();
         Handler h = new Handler(ht.getLooper());
@@ -337,6 +362,14 @@ public final class A9Video {
         void requestIdr() {                     // luồng lệnh (byte 'K') → khung IDR ngay
             wantIdr = true;
             h.post(idrNow);
+        }
+
+        void setBitrate(final int bps) {        // 06/12i: luồng lệnh (byte 'B') → openh264 đổi bitrate trên CHÍNH luồng nén (cb-img), không bật lại
+            h.post(new Runnable() {
+                public void run() {
+                    if (!stopped && hd != 0) nBitrate(hd, bps);
+                }
+            });
         }
 
         void submit() {

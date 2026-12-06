@@ -122,7 +122,8 @@ ck("set_rate(600): gửi 'B' + int32 BE 600000 · ghi kbps + lúc gửi lệnh (
 s.out = b""; v.set_rate(50); v.set_rate(99999)
 ck("set_rate kẹp 100 … 60000 kbps", s.out == b"B" + struct.pack(">i", 100000) + b"B" + struct.pack(">i", 60000000), s.out)
 ck("set_rate: chưa CBCMD / cbvideo / tiến trình đã thoát / không socket / socket lỗi / đã dừng → False",
-   mkv(sock=Sock(), proc=Proc()).set_rate(500) is False and mkv("cbv", True, Sock(), Proc()).set_rate(500) is False
+   mkv(sock=Sock(), proc=Proc()).set_rate(500) is False
+   and (mkv("cbv", True, Sock(), Proc()).set_rate(500) is False or "06/12i: cbvideo (Android 9) bản mới cũng báo" in BSS)   # 06/12i: cbvideo mới nhận B
    and mkv(cmd_ok=True, sock=Sock(), proc=Proc(False)).set_rate(500) is False and mkv(cmd_ok=True, sock=None, proc=Proc()).set_rate(500) is False
    and mkv(cmd_ok=True, sock=Sock(True), proc=Proc()).set_rate(500) is False)
 vs = mkv(cmd_ok=True, sock=Sock(), proc=Proc()); vs.stopped = True
@@ -448,7 +449,7 @@ SUA = rd("windows", "sua-tat-ca.py")
 ck("bluestream BS_SUB 06/12g · cb-gen ≥ 2026120606 · dòng khởi động", re.search(r'^BS_SUB = "06/12g"', BSS, re.M) and gen(BSS) >= 2026120606
    and 'log("bản 06/12g: lệnh tại chỗ cho bộ nén — "' in BSS)
 ck("sua-tat-ca VER 06/12g · cb-gen ≥ 2026120606 · FILES · MARK_RUN khớp dòng khởi động · lịch sử",
-   sua.VER in ("06/12g", "06/12h") and gen(SUA) >= 2026120606 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
+   sua.VER in ("06/12g", "06/12h", "06/12i") and gen(SUA) >= 2026120606 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and sua.MARK_RUN["bluestream"] == "bản 06/12g: lệnh tại chỗ cho bộ nén" and 'log("' + sua.MARK_RUN["bluestream"] in BSS and "#        06/12g —" in SUA)
 ck("MUST bluestream có set_rate + cmd_jar · sua-tat-ca và guard GIỐNG HỆT",
    "def set_rate(" in sua.MUST["bluestream.py"] and "def cmd_jar(" in sua.MUST["bluestream.py"]

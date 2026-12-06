@@ -118,6 +118,8 @@ jobs:
         run: python3 .github/win-check/test_0612g.py
       - name: "06/12h — bộ nén có lệnh K/B không bị gạt oan khi phiên bị đá (2 lần / 30 phút mới về scrcpy gốc) · app PC/Android: trễ mạng = độ trễ UDP khi đi UDP"
         run: python3 .github/win-check/test_0612h.py
+      - name: "06/12i — Android 9 (LDPlayer · cbvideo) đổi bitrate tại chỗ bằng lệnh B (openh264 / MediaCodec) · jar mới md5 ghim · 2 lần chết sau lệnh / 30 phút thì thôi B"
+        run: python3 .github/win-check/test_0612i.py
 
   emu:
     needs: sim
