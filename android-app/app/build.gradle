@@ -70,6 +70,8 @@ android {
 }
 
 dependencies {
+    // 06/12a: đường hình UDP (WebRTC) cho màn điều khiển 1 máy — hình RTP/UDP, thao tác DataChannel "in", lỗi tự về TCP.
+    implementation 'io.getstream:stream-webrtc-android:1.3.8'
     // Bản CH Play: hộp "Có bản cập nhật mới" + cập nhật ngay trong app QUA Google Play (In-App Updates). Bản web không dùng.
     playImplementation 'com.google.android.play:app-update:2.1.0'
     // Bản CH Play: nạp tiền qua Google Play (Play Billing Library — Google bắt buộc bản 8 trở lên). Bản web không dùng.

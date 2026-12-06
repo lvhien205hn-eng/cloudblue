@@ -92,6 +92,7 @@ public class ControlActivity extends Activity {
     private FrameLayout stage;
     private StreamView screen;
     private StreamClient client;
+    private RtcLink rtc;                                     // 06/12a: đường UDP (WebRTC) cho màn điều khiển 1 máy (pc = null)
     private MacroTool macro;
     private LinearLayout topBar, navBar, veil, mini;
     private TextView title, info, veilText, stats, ball, kbFab;
@@ -234,6 +235,10 @@ public class ControlActivity extends Activity {
             @Override public void onVideoSize(int w, int h) { videoSized(w, h); }
         });
         stage.addView(screen, new FrameLayout.LayoutParams(-1, -1));
+        if (!pc) {
+            rtc = new RtcLink(this, screen);                         // 06/12a: khởi tạo lười thư viện WebRTC ở luồng nền
+            RtcLink.warmup(this);
+        }
         macro = new MacroTool(this, stage, new MacroTool.Host() {
             @Override public java.util.List<StreamClient> targets() { return client == null ? java.util.Collections.emptyList() : java.util.Collections.singletonList(client); }
             @Override public java.util.List<String> targetIds() { return id == null ? java.util.Collections.emptyList() : java.util.Collections.singletonList(id); }
@@ -492,6 +497,7 @@ public class ControlActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        if (rtc != null) rtc.onForeground(true);                     // 06/12a: bỏ qua canh đứng hình UDP trong 3 giây đầu sau khi quay lại app
         keepOn = StreamPool.isEnabled(this);
         Reboots.visible++;
         if (loaded && !kicked && !stopped && client == null && !fixing) connect();     // đang khởi động lại máy → chờ xong mới nối (fixReboot)
@@ -508,6 +514,7 @@ public class ControlActivity extends Activity {
     @Override protected void onPause() {
         super.onPause();
         resumed = false;
+        if (rtc != null) rtc.onForeground(false);
         Reboots.visible = Math.max(0, Reboots.visible - 1);
         h.removeCallbacks(kbPoll);
         h.removeCallbacks(netTick);
@@ -524,6 +531,7 @@ public class ControlActivity extends Activity {
         if (isChangingConfigurations()) stopStream();
         else parkStream();
         if (isTaskRoot() && isFinishing() && !isChangingConfigurations()) StreamPool.closeAll();
+        if (rtc != null) { rtc.release(); rtc = null; }
         if (screen != null) screen.release();
         super.onDestroy();
     }
@@ -620,7 +628,13 @@ public class ControlActivity extends Activity {
         client = new StreamClient(this, id, quality, net);
         client.setPc(pc);
         if (pc) client.fpsx(pcf);
-        if (!pc) startAudio(client);                                 // 05/12c · H
+        if (!pc) {
+            startAudio(client);                                      // 05/12c · H
+            if (rtc != null && RtcLink.isEnabled(this) && RtcLink.isSupported()) {
+                client.setRtc(true);                                 // 06/12a: HELLO thêm "rtc":1
+                rtc.attach(client);
+            }
+        }
         screen.attach(client);
         client.start();
     }
@@ -637,7 +651,13 @@ public class ControlActivity extends Activity {
         client = e.client;
         client.setParked(false);
         client.setListener(net);
-        if (!pc) { startAudio(client); client.audioCtl(audioOn); }   // 05/12c · H: nhận lại phiên đậu → bật lại gửi tiếng (nếu khách không tắt)
+        if (!pc) {
+            startAudio(client);
+            client.audioCtl(audioOn);                                // 05/12c · H: nhận lại phiên đậu → bật lại gửi tiếng (nếu khách không tắt)
+            if (rtc != null && RtcLink.isEnabled(this) && RtcLink.isSupported()) {
+                rtc.attach(client);                                  // 06/12a: nhận lại phiên đậu → mở lại đường UDP sau onWelcome
+            }
+        }
         screen.attach(client);
         int w = client.lastWidth() > 0 ? client.lastWidth() : e.w;
         int hh = client.lastHeight() > 0 ? client.lastHeight() : e.h;
@@ -662,8 +682,9 @@ public class ControlActivity extends Activity {
         if (macro != null) macro.stopAll(true);
         StreamClient c = client;
         if (c != null && !pc) c.audioCtl(false);                     // 05/12c · H: phiên đậu (không ai nghe) → máy chủ thôi gửi tiếng
-        if (c != null && !pc && !kicked && !stopped && !fixing && !rebooting() && keepOn && c.isLive()
-                && StreamPool.park(this, c.phoneId(), c, phone)) {
+        boolean canPark = c != null && !pc && !kicked && !stopped && !fixing && !rebooting() && keepOn && c.isLive();
+        if (rtc != null) rtc.detach(canPark, "đỗ nền");              // 06/12a: đỗ nền giữ TCP → báo "off" trước khi đóng đường UDP
+        if (canPark && StreamPool.park(this, c.phoneId(), c, phone)) {
             client = null;
             if (screen != null) screen.attach(null);
             return;
@@ -673,6 +694,7 @@ public class ControlActivity extends Activity {
 
     private void stopStream() {
         stopAudio();
+        if (rtc != null) rtc.detach(false, "");                      // 06/12a: đóng sạch PeerConnection + trả màn hình về TCP
         if (macro != null) macro.stopAll(true);
         if (client != null) { client.close(); client = null; }
         if (screen != null) screen.attach(null);
@@ -698,7 +720,12 @@ public class ControlActivity extends Activity {
 
         @Override public void onWelcome(JSONObject w, boolean direct) {
             if (!pc && !audioOn && client != null) client.audioCtl(false);   // 05/12c · H: khách đang tắt tiếng → báo máy chủ thôi gửi
-            if (stats.getVisibility() == View.VISIBLE) stats.setText(direct ? Ui.L("trực tiếp", "direct") : Ui.L("trung chuyển", "relay"));   // 28/11: không nêu nhà cung cấp
+            if (!pc && rtc != null && client != null) rtc.onWelcome(client, w);   // 06/12a: WELCOME có "rtc":1 → mở đường UDP song song
+            if (stats.getVisibility() == View.VISIBLE) {
+                String line = direct ? Ui.L("trực tiếp", "direct") : Ui.L("trung chuyển", "relay");   // 28/11: không nêu nhà cung cấp
+                if (!pc && rtc != null) line += "\n" + rtc.statusLine();
+                stats.setText(line);
+            }
             // màn chờ ẩn khi khung hình đầu tiên hiện (StreamView báo)
         }
 
@@ -717,8 +744,11 @@ public class ControlActivity extends Activity {
             gfxOn = gfx;
             netBadge();
             if (stats.getVisibility() != View.VISIBLE) return;
-            stats.setText(fps + " fps · " + kbps + " kbps · " + (ping >= 0 ? ping + " ms" : "– ms") + " · "
-                    + (direct ? Ui.L("trực tiếp", "direct") : Ui.L("trung chuyển", "relay")) + (weak ? Ui.L(" · mạng yếu", " · weak net") : ""));
+            String line = fps + " fps · " + kbps + " kbps · " + (ping >= 0 ? ping + " ms" : "– ms") + " · "
+                    + (direct ? Ui.L("trực tiếp", "direct") : Ui.L("trung chuyển", "relay"))
+                    + (weak ? Ui.L(" · mạng yếu", " · weak net") : "");
+            if (!pc && rtc != null) line += "\n" + rtc.statusLine();
+            stats.setText(line);
         }
 
         @Override public void onProblem(String code, String msg) { onProblemX(code, msg, null); }

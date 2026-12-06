@@ -56,10 +56,12 @@ import javax.net.ssl.X509TrustManager;
  * Listener được gọi trên luồng giao diện; VideoSink được gọi trên luồng mạng.
  */
 public final class StreamClient {
-    // ---- kiểu tin (xem STREAM-PROTOCOL.md mục 3) ----
+    // ---- kiểu tin (xem STREAM-PROTOCOL.md mục 3 + mục 7) ----
     static final int C_HELLO = 0x01, C_TOUCH = 0x10, C_KEY = 0x11, C_TEXT = 0x12, C_SCROLL = 0x13, C_CMD = 0x14, C_PING = 0x15,
-            C_QUALITY = 0x16, C_KEYFRAME = 0x17, C_CLIP = 0x18, C_BYE = 0x19, C_ACK = 0x1A, C_MOUSE = 0x1B, C_MACRO = 0x1C, C_AUDIO_CTL = 0x1D;   // C_MACRO: máy PC · 05/12c · H: 0x1D AUDIO_CTL (khách bật / tắt tiếng)
-    static final int S_WELCOME = 0x81, S_VIDEO = 0x82, S_SIZE = 0x83, S_CLIP = 0x84, S_PONG = 0x85, S_ERROR = 0x86, S_STATS = 0x87, S_MACRO = 0x88, S_AUDIO_INFO = 0x89, S_AUDIO = 0x8A;
+            C_QUALITY = 0x16, C_KEYFRAME = 0x17, C_CLIP = 0x18, C_BYE = 0x19, C_ACK = 0x1A, C_MOUSE = 0x1B, C_MACRO = 0x1C, C_AUDIO_CTL = 0x1D,
+            C_RTC = 0x1E;   // C_MACRO: máy PC · 05/12c: 0x1D AUDIO_CTL · 06/12a: 0x1E C_RTC (báo hiệu đường UDP WebRTC)
+    static final int S_WELCOME = 0x81, S_VIDEO = 0x82, S_SIZE = 0x83, S_CLIP = 0x84, S_PONG = 0x85, S_ERROR = 0x86, S_STATS = 0x87, S_MACRO = 0x88,
+            S_AUDIO_INFO = 0x89, S_AUDIO = 0x8A, S_RTC = 0x8B;
 
     public static final int TOUCH_DOWN = 0, TOUCH_UP = 1, TOUCH_MOVE = 2, TOUCH_CANCEL = 3;
     public static final int KEY_DOWN = 0, KEY_UP = 1;
@@ -110,6 +112,18 @@ public final class StreamClient {
         void onVideoFrame(byte[] buf, int off, int len, boolean keyframe);
     }
 
+    /** 06/12a: Cầu nối đường hình UDP (WebRTC) — chỉ màn điều khiển 1 máy dùng; xem trước / nhiều máy / máy PC để null. */
+    public interface RtcBridge {
+        /** True khi hình đang đi UDP (bỏ S_VIDEO TCP, không gửi ACK). */
+        boolean isRtcOn();
+        /** Thử gửi thao tác (0x10 0x11 0x12 0x13 0x14 0x18) qua DataChannel "in"; false → đi TCP như cũ. */
+        boolean sendRtcInput(int type, byte[] payload);
+        /** Nhận tin S_RTC (0x8B) từ máy chủ (gọi trên luồng mạng BRS-net — phải trả về ngay). */
+        void onRtcServerMsg(JSONObject msg);
+        /** Phiên TCP vừa đóng / sắp nối lại → đóng sạch PeerConnection và về TCP. */
+        void onRtcSessionEnd();
+    }
+
     private final Context app;
     private final SharedPreferences prefs;
     private final String phone;
@@ -126,6 +140,10 @@ public final class StreamClient {
     private volatile AudioSink audioSink;
     private volatile JSONObject lastAudioInfo;      // 05/12c · H: AUDIO_INFO gần nhất — gắn bộ phát mới (nhận lại phiên đậu) thì phát lại cho nó
     private volatile boolean wantAudio = false;      // 05/12c · H: xin máy chủ truyền âm thanh (HELLO audio:1)
+    private volatile boolean wantRtc = false;        // 06/12a: xin máy chủ bật đường UDP WebRTC (HELLO rtc:1)
+    private volatile RtcBridge rtcBridge;            // 06/12a: cầu nối RtcLink (null = chạy TCP như cũ)
+    private final java.util.concurrent.atomic.AtomicInteger rtcFrames = new java.util.concurrent.atomic.AtomicInteger();
+    private final java.util.concurrent.atomic.AtomicLong rtcBytes = new java.util.concurrent.atomic.AtomicLong();
     private volatile boolean closed = false;
     private volatile boolean parked = false;         // 04/12d · phiên đang đậu trong StreamPool: tuyệt đối không tự nối lại
     private volatile JSONObject lastEp, lastWelcome; // 04/12d · nhớ thông tin phiên gần nhất để phát lại khi nhận lại phiên đậu
@@ -162,6 +180,53 @@ public final class StreamClient {
     public StreamClient setAudio(boolean v) { wantAudio = v; return this; }
     /** 05/12c · H: báo máy chủ bật (true) / tắt gửi tiếng (false) — máy chủ vẫn giữ bắt tiếng để loa máy im. */
     public void audioCtl(boolean on) { if (!pc) send(C_AUDIO_CTL, new byte[]{(byte) (on ? 1 : 0)}); }
+
+    /** 06/12a: bật cờ HELLO "rtc":1 (chỉ dùng cho màn điều khiển 1 máy Android khi WebRTC sẵn sàng). */
+    public StreamClient setRtc(boolean v) { wantRtc = v; return this; }
+    /** 06/12a: gắn / tháo cầu nối RtcLink. */
+    public void setRtcBridge(RtcBridge b) { rtcBridge = b; }
+    /** 06/12a: gửi tin báo hiệu C_RTC (0x1E, JSON UTF-8) — luôn đi trên đường TCP / WebSocket. */
+    public boolean sendRtc(JSONObject body) {
+        if (body == null) return false;
+        return send(C_RTC, body.toString().getBytes(StandardCharsets.UTF_8));
+    }
+    /** 06/12a: xin khung khoá ngay (bỏ chờ 1 giây) — dùng khi vừa từ UDP lùi về TCP. */
+    public void requestKeyframeNow() {
+        lastKeyReq = 0;
+        requestKeyframe();
+    }
+    /** 06/12a: RtcLink báo vừa nhận 1 khung UDP (tính FPS + đánh dấu phiên đã có hình). */
+    public void noteRtcFrame() {
+        rtcFrames.incrementAndGet();
+        hadVideo = true;
+    }
+    /** 06/12a: RtcLink cộng số byte nhận qua UDP trong 1 giây qua (tính kbps cho onStats). */
+    public void noteRtcBytes(long delta) {
+        if (delta > 0) rtcBytes.addAndGet(delta);
+    }
+    /** 06/12a: xoá ACK TCP đang chờ khi vừa chuyển sang UDP. */
+    public void clearPendingAck() {
+        Session s = cur;
+        if (s == null) return;
+        synchronized (s.lock) {
+            s.ptsNew = false;
+            s.ackNow = false;
+        }
+    }
+    /** 06/12a: thời điểm (uptimeMillis) nhận khung S_VIDEO TCP gần nhất trong phiên hiện tại. */
+    public long lastTcpVideoAt() {
+        Session s = cur;
+        return s == null ? 0L : s.lastTcpVid;
+    }
+    /** 06/12a: S_STATS gần nhất từ máy chủ + thời điểm (uptimeMillis) nhận được. */
+    public JSONObject lastServerStats() {
+        Session s = cur;
+        return s == null ? null : s.server;
+    }
+    public long lastServerStatsAt() {
+        Session s = cur;
+        return s == null ? 0L : s.serverAt;
+    }
 
     /** 04/12d · Đổi nơi nhận sự kiện (khi đậu vào StreamPool hoặc nhận lại vào ControlActivity). */
     public void setListener(Listener listener) { ui = listener; }
@@ -766,6 +831,9 @@ public final class StreamClient {
             if (!preview && tileFps > 0) hello.put("fps", tileFps);
             if (!preview && pc && fpsx > 0) hello.put("fpsx", fpsx);         // 21.11k: máy PC — FPS khách chọn (agent cũ bỏ qua)
             if (!preview && !pc && wantAudio) hello.put("audio", 1);         // 05/12c · H: app hỗ trợ nhận tiếng Opus
+            if (!preview && !pc && tileMaxh == 0 && tileFps == 0 && tileKbps == 0 && wantRtc) hello.put("rtc", 1);   // 06/12a: đường hình UDP (WebRTC)
+            rtcFrames.set(0);
+            rtcBytes.set(0);
             writeMsg(s, C_HELLO, hello.toString().getBytes(StandardCharsets.UTF_8));
             s.lastRx = SystemClock.uptimeMillis();
             Thread tx = new Thread(() -> writer(s), "BRS-tx");
@@ -783,7 +851,10 @@ public final class StreamClient {
                 if (m != null && m.length > 0) {
                     int type = m[0] & 0xFF;
                     if (type == S_VIDEO) {
-                        if (m.length > 10) {
+                        RtcBridge rb = rtcBridge;
+                        boolean onRtc = rb != null && rb.isRtcOn();          // 06/12a: hình đang đi UDP → bỏ khung TCP còn trên đường, không ACK
+                        if (!onRtc && m.length > 10) {
+                            s.lastTcpVid = now;
                             boolean key = (m[1] & 1) != 0;
                             long pts = u64(m, 2);
                             synchronized (s.lock) {                    // ACK: báo khung mới nhất đã nhận (luồng ghi gửi ~0,1 s/lần)
@@ -811,7 +882,9 @@ public final class StreamClient {
                 }
                 if (now - statT >= 1000) {
                     long dt = now - statT;
-                    final int fps = (int) Math.round(frames * 1000.0 / dt), kbps = (int) (bytes * 8 / dt), ping = s.ping;
+                    int rf = rtcFrames.getAndSet(0);
+                    long rby = rtcBytes.getAndSet(0);
+                    final int fps = (int) Math.round((frames + rf) * 1000.0 / dt), kbps = (int) ((bytes + rby) * 8 / dt), ping = s.ping;
                     final boolean direct = !s.ws;
                     final JSONObject sv = s.server;
                     post(l -> l.onStats(fps, kbps, ping, direct, sv));
@@ -821,6 +894,8 @@ public final class StreamClient {
                 }
             }
         } finally {
+            RtcBridge rb = rtcBridge;
+            if (rb != null) rb.onRtcSessionEnd();
             kill(s);
             if (cur == s) cur = null;
         }
@@ -874,11 +949,18 @@ public final class StreamClient {
             case S_STATS: {
                 JSONObject j = json(m);
                 s.server = j;
+                s.serverAt = SystemClock.uptimeMillis();
                 if (j.has("ime")) {                                        // 22/11 · máy PC: ô nhập chữ được chọn / bỏ chọn → báo ngay để bật / tắt bàn phím
                     final int on = j.optInt("ime", 0) == 1 ? 1 : 0;
                     final boolean pw = j.optInt("pw", 0) == 1;
                     if (on != s.ime) { s.ime = on; post(l -> l.onRemoteIme(on == 1, pw)); }
                 }
+                break;
+            }
+            case S_RTC: {                                                  // 06/12a: báo hiệu đường UDP (answer / err / down)
+                final JSONObject j = json(m);
+                RtcBridge rb = rtcBridge;
+                if (rb != null && !closed) rb.onRtcServerMsg(j);
                 break;
             }
             case S_ERROR: {
@@ -995,16 +1077,22 @@ public final class StreamClient {
                         if (now - s.lastRx > DEAD_MS + 1000) throw new IOException("dead link");
                         long wait = nextPing - now;
                         if (s.ptsNew) {
-                            long due = s.ackNow ? now : s.ackAt + 100;
-                            if (now >= due) {
-                                type = C_ACK;
-                                p = u64b(s.pts);
+                            RtcBridge rb = rtcBridge;
+                            if (rb != null && rb.isRtcOn()) {
                                 s.ptsNew = false;
                                 s.ackNow = false;
-                                s.ackAt = now;
-                                break;
+                            } else {
+                                long due = s.ackNow ? now : s.ackAt + 100;
+                                if (now >= due) {
+                                    type = C_ACK;
+                                    p = u64b(s.pts);
+                                    s.ptsNew = false;
+                                    s.ackNow = false;
+                                    s.ackAt = now;
+                                    break;
+                                }
+                                wait = Math.min(wait, due - now);
                             }
-                            wait = Math.min(wait, due - now);
                         }
                         Object head = s.q.peekFirst();
                         if (head instanceof Move) {
@@ -1028,7 +1116,10 @@ public final class StreamClient {
                         s.lock.wait(Math.max(1, wait));
                     }
                 }
-                writeMsg(s, type, p);
+                RtcBridge rb = rtcBridge;
+                if (rb == null || !isRtcInputType(type) || !rb.sendRtcInput(type, p)) {
+                    writeMsg(s, type, p);
+                }
                 if (last) return;
             }
         } catch (Exception ignored) {
@@ -1036,6 +1127,12 @@ public final class StreamClient {
         } finally {
             kill(s);
         }
+    }
+
+    /** 06/12a: 6 loại thao tác được phép đi DataChannel "in" (khớp RTC_INPUT máy chủ / STREAM-PROTOCOL §7b). */
+    private static boolean isRtcInputType(int type) {
+        return type == C_TOUCH || type == C_KEY || type == C_TEXT
+                || type == C_SCROLL || type == C_CMD || type == C_CLIP;
     }
 
     /** Ghi 1 tin: trực tiếp = [len u32][type][payload]; WebSocket = khung nhị phân có mặt nạ [type][payload]. type < 0 = khung điều khiển WS (opcode = −type). */
@@ -1164,8 +1261,10 @@ public final class StreamClient {
         final long[] moveAt = new long[10];                  // lúc gửi lệnh kéo gần nhất của từng ngón
         volatile boolean ready = false, dead = false;
         volatile long lastRx;
+        volatile long lastTcpVid = 0;                        // 06/12a: lúc nhận S_VIDEO TCP gần nhất (canh lỗi trước "on")
         volatile int ping = -1;
         volatile JSONObject server;
+        volatile long serverAt = 0;                          // 06/12a: lúc nhận S_STATS gần nhất (canh đứng hình UDP)
         int ime = -1;                                        // 22/11 · máy PC: ô nhập chữ đang được chọn? (-1 = chưa biết) — chỉ luồng đọc dùng
         boolean bye = false, ptsNew = false, ackNow = false; // giữ lock
         long pts = 0, ackAt = 0;                             // giữ lock
