@@ -127,15 +127,30 @@ vs = mkv(cmd_ok=True, sock=Sock(), proc=Proc()); vs.stopped = True
 ck("set_rate: phiên đã dừng → False", vs.set_rate(500) is False)
 
 PUSH = []
-g["ensure_sec_files"] = lambda wait=True: True
+g["ensure_cmd_file"] = lambda wait=True: True
 g["_push_pinned"] = lambda serial, fp, dev, what: PUSH.append((serial, dev, what))
 cj = g["cmd_jar"]
 ck("cmd_jar: lần đầu chép bản cbsec (đúng đường dẫn có md5) rồi nhớ · bật lại nhanh (push=False) dùng lại",
    cj("A") is True and PUSH == [("A", "/data/local/tmp/x.jar", "scrcpy-cbsec")] and cj("A", push=False) is True and len(PUSH) == 1)
 ck("cmd_jar: máy chưa chép + bật lại nhanh → False (không hỏi adb)", cj("B", push=False) is False and len(PUSH) == 1)
-g["ensure_sec_files"] = lambda wait=True: False
+g["ensure_cmd_file"] = lambda wait=True: False
 ck("cmd_jar: máy chủ chưa tải xong file cbsec → False (scrcpy gốc)", cj("C") is False)
-g["ensure_sec_files"] = lambda wait=True: True
+# ensure_cmd_file: chỉ cần file jar, KHÔNG phụ thuộc STREAM_SECURE (win90 máy thật đặt STREAM_SECURE=0 → 06/12g bản đầu không dùng được lệnh)
+import tempfile
+TD = tempfile.mkdtemp(prefix="cb0612g_")
+gf = {"os": os, "time": types.SimpleNamespace(time=lambda: CLK[0]), "threading": __import__("threading"), "hashlib": hashlib, "log": g["log"],
+      "RTC": TD, "SEC_FILE": ("scrcpy-server-cbsec", hashlib.md5(b"jar-thu").hexdigest()), "SEC_ON": False,
+      "CBV_API": "http://127.0.0.1:9/x/", "CBV_RAW": "http://127.0.0.1:9/y/", "urllib": __import__("urllib.request")}
+pick({"ensure_cmd_file", "_CMDF", "_md5_file"}, gf)
+ck("ensure_cmd_file: chưa có file + tải lỗi → False + ghi nhật ký · 10 phút sau mới thử lại", gf["ensure_cmd_file"](True) is False
+   and any("chưa tải được scrcpy-server-cbsec" in x for x in LOG) and gf["ensure_cmd_file"](True) is False)
+open(os.path.join(TD, "scrcpy-server-cbsec"), "wb").write(b"jar-thu")
+ck("ensure_cmd_file: file đúng md5 → True dù SEC_ON=False (STREAM_SECURE=0) · không cần file cpsu", gf["ensure_cmd_file"](False) is True)
+open(os.path.join(TD, "scrcpy-server-cbsec"), "wb").write(b"jar-cu"); gf["_CMDF"]["ok"] = False
+ck("ensure_cmd_file(wait=False): file sai md5 → False ngay (tải ở luồng nền, khách không phải chờ)", gf["ensure_cmd_file"](False) is False)
+ck("cmd_jar dùng ensure_cmd_file (không dùng ensure_sec_files) · lúc khởi động tải sẵn khi STREAM_CMD",
+   "if not push or not ensure_cmd_file(wait=False): return False" in BSS and "if STREAM_CMD and not SELFTEST: ensure_cmd_file(wait=False)" in BSS)
+g["ensure_cmd_file"] = lambda wait=True: True
 def bad_push(*a): raise RuntimeError("push lỗi")
 g["_push_pinned"] = bad_push
 ck("cmd_jar: chép lỗi → False + ghi nhật ký (scrcpy gốc)", cj("D") is False and any("chép scrcpy-cbsec lỗi" in x for x in LOG))

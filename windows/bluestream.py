@@ -1564,6 +1564,44 @@ def ensure_sec_files(wait=True):
         return True
 
 
+_CMDF = {"ok": False, "t": 0.0, "lock": threading.Lock(), "bg": False}
+
+
+def ensure_cmd_file(wait=True):
+    """06/12g: CHỈ file scrcpy-server-cbsec (lệnh K / B) trên máy chủ — KHÔNG phụ thuộc STREAM_SECURE / file cpsu (máy chủ máy thật win90 tắt
+       màn ảo bảo mật vẫn dùng lệnh tại chỗ). Thiếu / sai md5 → tải từ GitHub (md5 ghim SEC_FILE); lỗi → 10 phút sau thử lại.
+       wait=False: chưa có thì tải ở luồng nền rồi trả False ngay."""
+    fn, want = SEC_FILE
+    if len(want) != 32: return False
+    fp = os.path.join(RTC, fn)
+    if _CMDF["ok"] and os.path.isfile(fp): return True
+    if _md5_file(fp) == want: _CMDF["ok"] = True; return True
+    if not wait:
+        if not _CMDF["bg"] and time.time() - _CMDF["t"] > 600:
+            _CMDF["bg"] = True
+            def bg():
+                try: ensure_cmd_file(True)
+                finally: _CMDF["bg"] = False
+            threading.Thread(target=bg, daemon=True).start()
+        return False
+    with _CMDF["lock"]:
+        if _md5_file(fp) == want: _CMDF["ok"] = True; return True
+        if time.time() - _CMDF["t"] < 600: return False
+        _CMDF["t"] = time.time()
+        for url, hdr in ((CBV_API + fn, {"Accept": "application/vnd.github.raw", "User-Agent": "BlueRoblox"}),
+                         (CBV_RAW + fn + f"?t={int(time.time())}", {"User-Agent": "BlueRoblox", "Cache-Control": "no-cache"})):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=60) as r: d = r.read()
+                if hashlib.md5(d).hexdigest() == want:
+                    with open(fp + ".tmp", "wb") as f: f.write(d)
+                    os.replace(fp + ".tmp", fp); _CMDF["ok"] = True
+                    log(f"lệnh tại chỗ cho bộ nén: đã tải {fn} ({len(d)} byte)")
+                    return True
+            except Exception: pass
+        log(f"lệnh tại chỗ cho bộ nén: chưa tải được {fn} đúng bản (md5 {want[:8]}…) → scrcpy gốc, 10 phút sau thử lại")
+        return False
+
+
 def scrcpy_short_args(serial):
     """05/12: máy thật cắm USB (không phải máy ảo 127.0.0.1:… / emulator-… / localhost:…) → dùng đối số scrcpy rút gọn."""
     sr = str(serial or "")
@@ -1964,7 +2002,7 @@ def cmd_jar(serial, push=True):
     """06/12g: máy này lấy hình bằng scrcpy-server-cbsec (có lệnh K / B) thay bản gốc? push=False (bật lại nhanh): chỉ theo lần chép trước."""
     if not STREAM_CMD or _CMD_BAD.get(serial, 0) > time.time(): return False
     if _CMD_JAR.get(serial) == SEC_FILE[1]: return True
-    if not push or not ensure_sec_files(wait=False): return False
+    if not push or not ensure_cmd_file(wait=False): return False         # chỉ cần file jar (không cần STREAM_SECURE / cpsu)
     try:
         _push_pinned(serial, os.path.join(RTC, SEC_FILE[0]), SEC_DEV, "scrcpy-cbsec")
     except AdbGone:
@@ -6999,6 +7037,7 @@ async def main():
     if not SELFTEST and IM_LOA:
         threading.Thread(target=_silence_loop, daemon=True).start()
     if SEC_ON and not SELFTEST: ensure_sec_files(wait=False)          # tải sẵn ở luồng nền (khách mở máy đầu tiên không phải chờ)
+    if STREAM_CMD and not SELFTEST: ensure_cmd_file(wait=False)       # 06/12g: bản cbsec cho lệnh K / B — cả máy chủ tắt STREAM_SECURE
     log("bản 03/12m: sổ đường nối — đếm khách / máy PC cho thuê vào trạm bằng đường nào (mạng nhà · IP công khai · VPS trung chuyển · vòng Cloudflare),"
         " ghi logs\\routes.json mỗi phút → thẻ máy chủ trên web admin. Chỉ đếm, không đổi cách phát hình")
     log("bản 30/11a: VPS trung chuyển nội địa — " + ((f"web / iPhone đi {RELAY_HOST}" + (" · app thêm đường thẳng qua VPS" if RELAY_DIRECT else ""))
