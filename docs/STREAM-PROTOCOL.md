@@ -266,3 +266,23 @@ and (06/12b) `uq`, `uqdrop`, `upace_ms`, `ujb_t`.
 
 In 06/12b, `cbrtc.exe` paces large frames (> 8 RTP packets) in 6-packet batches over a 6-frame per-session queue (dropping frames
 and sending PLI when full) and web `play.html` (`web-3.25`) adapts `jitterBufferTarget` / `playoutDelayHint` between 0 and 150 ms.
+
+### 7e. UDP through the domestic relay VPS — 06/12e (bluestream `BS_SUB 06/12e` + `vnrelay 06/12e`)
+
+Nodes whose router does not forward the UDP port (symmetric NAT, no "pub" route) could not be reached over UDP at all
+(real test 06/12: Chrome → win61, 22 ICE checks, 0 answers). The relay VPS (frps, see `vnrelay.py`) already carries the WSS / TLS
+paths, so `vnrelay` now adds a third frp proxy per node:
+
+    n<N>-udp   type = "udp"   127.0.0.1:<STREAM_RTC_PORT>  →  VPS:<tls_base + N>/udp   (same port number as n<N>-tls, other protocol)
+
+and writes `RELAY_UDP=<VPS host>:<tls_base + N>` to `cloudphone.conf` (cleared with `RELAY_WSS` / `RELAY_DIRECT` when the admin
+disables the relay or the VPS is parked; per-node opt-out `VPS_UDP=0`; `STREAM_RTC=0` also disables it). bluestream re-reads it
+(`relay_now`) and appends one candidate to every `m=` section of cbrtc's answer:
+
+    a=candidate:cbvps 1 udp 16777215 <VPS IPv4> <tls_base + N> typ relay raddr 0.0.0.0 rport 0
+
+Priority 16777215 is the lowest (relay type preference 0), so a working direct P2P pair still wins; otherwise the client's checks
+go client → VPS (UDP) → frps → frpc → cbrtc, which learns the frpc socket (127.0.0.1:x) as a peer-reflexive candidate and answers
+along the same path. Clients (web, PC aiortc, Android libwebrtc) need no change and no TURN credentials. cbrtc is unchanged.
+Admin `S_STATS` adds `upair` (e.g. `host→relay` = video is going through the VPS). Measured 06/12 through the real VPS:
+UDP echo 10/10 (RTT 10–17 ms); Chrome VPS-only 58.8 fps at up to 6000 kbps; aiortc VPS-only 59.9 fps.

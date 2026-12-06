@@ -108,6 +108,8 @@ jobs:
         run: python3 .github/win-check/test_0612c.py
       - name: "06/12d — cân CPU giữa 2 CPU (cpufair — dời máy ảo từ CPU nóng sang CPU nguội, đổi nhóm từng luồng) · web-3.33"
         run: python3 .github/win-check/test_0612d.py
+      - name: "06/12e — UDP qua VPS trung chuyển (frp n<N>-udp + ứng viên relay VPS trong answer) — mượt + nét trên 4G cho mọi máy chủ"
+        run: python3 .github/win-check/test_0612e.py
 
   emu:
     needs: sim

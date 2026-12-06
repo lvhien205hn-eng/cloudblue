@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120602 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120605 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -98,6 +98,7 @@ WS_URL = (C.get("STREAM_WS") or "").strip()
 RELAY_WSS = (C.get("RELAY_WSS") or "").strip()
 RELAY_HOST = (urllib.parse.urlparse(RELAY_WSS).hostname or "").lower() if RELAY_WSS else ""
 RELAY_DIRECT = (C.get("RELAY_DIRECT") or "").strip()
+RELAY_UDP = (C.get("RELAY_UDP") or "").strip()           # 06/12e: "<VPS>:<cổng>" — vnrelay mở đường frp UDP VPS:cổng → cbrtc (trống = không có)
 def _conf_mt():
     try: return os.path.getmtime(os.path.join(B, "cloudphone.conf"))
     except OSError: return None
@@ -109,7 +110,7 @@ _relay = {"t": 0.0, "mt": _conf_mt()}
 def relay_now(now=None):
     """30/11a: đọc lại RELAY_WSS / RELAY_DIRECT khi cloudphone.conf đổi (vnrelay.py tự ghi lúc cài / tắt VPS trung chuyển) → KHÔNG phải bật
        lại phát hình. Xem file tối đa 20 giây / lần. Trả (RELAY_WSS, RELAY_HOST, RELAY_DIRECT) đang dùng."""
-    global RELAY_WSS, RELAY_HOST, RELAY_DIRECT
+    global RELAY_WSS, RELAY_HOST, RELAY_DIRECT, RELAY_UDP
     now = time.time() if now is None else now
     if now - _relay["t"] >= 20:
         _relay["t"] = now
@@ -121,6 +122,10 @@ def relay_now(now=None):
                 except Exception: c = None
                 if c is not None:
                     w, d = (c.get("RELAY_WSS") or "").strip(), (c.get("RELAY_DIRECT") or "").strip()
+                    u = (c.get("RELAY_UDP") or "").strip()
+                    if u != RELAY_UDP:
+                        RELAY_UDP = u
+                        log("VPS trung chuyển: đường UDP (WebRTC) qua VPS " + ("BẬT" if u else "TẮT"))
                     if (w, d) != (RELAY_WSS, RELAY_DIRECT):
                         RELAY_WSS, RELAY_DIRECT = w, d
                         RELAY_HOST = (urllib.parse.urlparse(w).hostname or "").lower() if w else ""
@@ -178,7 +183,7 @@ RATE_HOLD_MIN, RATE_HOLD_MAX, RATE_MEM_S = 40.0, 600.0, 900.0
 LAG_DROP_MS = {"direct": max(150, _int_conf("STREAM_LAG_MS", 350)), "ws": max(150, _int_conf("STREAM_WS_LAG_MS", 700))}
 RATE_DOWN_GAP, RATE_UP_GAP, CONG_REPEAT, CONG_WIN = 8.0, 45.0, 3, 20.0
 BS_VER = "11/12b"
-BS_SUB = "06/12b"                         # 06/12b: đường UDP mượt mạng kém — cbrtc rải gói đều (pacing, hàng đệm 6 khung), web tự chỉnh bộ đệm chống giật 0..150 ms, số liệu admin thêm uq/uqdrop/upace_ms/ujb_t · 06/12a: đường UDP (WebRTC) cho web — cbrtc.exe (pion) đẩy hình RTP/UDP, chạm qua DataChannel, tự về TCP khi UDP không thông · 05/12d: im loa máy chính tuyệt đối (đọc dumpsys audio từng thiết bị ra, giữ loa ở Min, không đụng remote_submix, vòng nền 120s, im trước khi bật tiếng, chặn phím âm lượng) · 05/12c · H: truyền âm thanh Opus về máy khách (0x1D / 0x89 / 0x8A, Android ≥ 11) · 05/12b: MuMu hết "vỡ hình" khi chơi game — khai đúng số khung/giây thật cho bộ nén trong máy (trước: scrcpy khai 60 → bộ nén phần mềm chỉ dùng 1/4–1/2 bitrate) · 04/12b: app chặn chụp màn hết đen cả Android 15 (MuMu 15 không debuggable → daemon cpsu + DisplayControl) · 04/12a: app chặn chụp màn (ngân hàng / ví / game…) không còn ĐEN khi lấy hình thẳng từ Android · 03/12m: sổ đường nối (khách / máy PC cho thuê vào trạm bằng đường nào → thẻ máy chủ trên web admin) · 28/11f: tải tệp từ GitHub thêm chứng chỉ gốc Mozilla (Windows 10 1511 Lite thiếu chứng chỉ) · bản phụ (giữ BS_VER cho capnhat-ngu.ps1 / kiemlag.py): 17/11e dán vào Termux + hết kẹt hình vỡ sau mạng yếu
+BS_SUB = "06/12e"                         # 06/12e: đường UDP qua VPS trung chuyển — máy chủ không mở cổng UDP vẫn đi UDP (khách → VPS UDP → frp → cbrtc), báo thêm ứng viên VPS (ưu tiên thấp nhất, nối thẳng được thì vẫn đi thẳng) · 06/12b: đường UDP mượt mạng kém — cbrtc rải gói đều (pacing, hàng đệm 6 khung), web tự chỉnh bộ đệm chống giật 0..150 ms, số liệu admin thêm uq/uqdrop/upace_ms/ujb_t · 06/12a: đường UDP (WebRTC) cho web — cbrtc.exe (pion) đẩy hình RTP/UDP, chạm qua DataChannel, tự về TCP khi UDP không thông · 05/12d: im loa máy chính tuyệt đối (đọc dumpsys audio từng thiết bị ra, giữ loa ở Min, không đụng remote_submix, vòng nền 120s, im trước khi bật tiếng, chặn phím âm lượng) · 05/12c · H: truyền âm thanh Opus về máy khách (0x1D / 0x89 / 0x8A, Android ≥ 11) · 05/12b: MuMu hết "vỡ hình" khi chơi game — khai đúng số khung/giây thật cho bộ nén trong máy (trước: scrcpy khai 60 → bộ nén phần mềm chỉ dùng 1/4–1/2 bitrate) · 04/12b: app chặn chụp màn hết đen cả Android 15 (MuMu 15 không debuggable → daemon cpsu + DisplayControl) · 04/12a: app chặn chụp màn (ngân hàng / ví / game…) không còn ĐEN khi lấy hình thẳng từ Android · 03/12m: sổ đường nối (khách / máy PC cho thuê vào trạm bằng đường nào → thẻ máy chủ trên web admin) · 28/11f: tải tệp từ GitHub thêm chứng chỉ gốc Mozilla (Windows 10 1511 Lite thiếu chứng chỉ) · bản phụ (giữ BS_VER cho capnhat-ngu.ps1 / kiemlag.py): 17/11e dán vào Termux + hết kẹt hình vỡ sau mạng yếu
                                           # · 27/11e ANDROID 9 MƯỢT: hình ≤ 960, khung I thưa, bỏ khung → bật lại bộ nén ngay, khó bỏ khung oan,
                                           #   không dumpsys sau mỗi cú bấm; Thông số có "bộ nén Android ra … khung/s" + bỏ khung vì đâu (máy MuMu không đổi)
                                           # · 21/11a TRẠM TRUNG CHUYỂN máy PC cho thuê (pcrelay.py) — phần máy điện thoại KHÔNG đổi
@@ -3446,6 +3451,59 @@ RTC_BUF_MAX = 8 << 20                                                   # cbrtc 
 
 
 _RTCF = {"ok": None, "t": 0.0, "lock": threading.Lock()}
+_RVPS = {"key": "", "ip": "", "t": 0.0}
+
+
+def rtc_vps_addr():
+    """06/12e: (IP v4, cổng) của đường UDP qua VPS trung chuyển (RELAY_UDP do vnrelay ghi khi frpc có đường n<N>-udp) — chưa có → None.
+       Tên miền → IP (nhớ 5 phút; lỗi phân giải thì dùng IP cũ). Chạy trong luồng phụ (getaddrinfo chặn)."""
+    v = relay_now()[2] and RELAY_UDP
+    if not v or ":" not in v: return None
+    h, _, p = v.rpartition(":")
+    h = h.strip().strip("[]")
+    try: port = int(p)
+    except ValueError: return None
+    if not (1 <= port <= 65535) or not h: return None
+    now = time.time()
+    if _RVPS["key"] != v or now - _RVPS["t"] > 300 or not _RVPS["ip"]:
+        ip = ""
+        if re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", h): ip = h
+        else:
+            try: ip = socket.getaddrinfo(h, port, socket.AF_INET, socket.SOCK_DGRAM)[0][4][0]
+            except (OSError, IndexError): ip = _RVPS["ip"] if _RVPS["key"] == v else ""
+        _RVPS.update(key=v, ip=ip, t=now)
+    return (_RVPS["ip"], port) if _RVPS["ip"] else None
+
+
+def rtc_sdp_add_vps(sdp, addr):
+    """06/12e: thêm 1 ứng viên "relay" = VPS:cổng (ưu tiên THẤP NHẤT 16777215 → nối thẳng P2P được thì trình duyệt vẫn chọn đường thẳng) vào mỗi
+       m= của answer. Gói tới VPS:cổng → frps → frpc → 127.0.0.1:<cổng cbrtc> (pion nhận là ứng viên prflx, trả lời ngược lại cùng đường).
+       Không có m= / đã có địa chỉ này → giữ nguyên."""
+    if not addr or not sdp: return sdp
+    ip, port = addr
+    nl = "\r\n" if "\r\n" in sdp else "\n"
+    lines = sdp.split(nl)
+    if any(l.startswith("a=candidate") and f" {ip} {port} " in l for l in lines): return sdp
+    cand = f"a=candidate:cbvps 1 udp 16777215 {ip} {port} typ relay raddr 0.0.0.0 rport 0"
+    out, sec = [], []
+    def flush():
+        if not sec: return
+        if sec[0].startswith("m="):
+            idx = None
+            for i, l in enumerate(sec):
+                if l.startswith("a=candidate"): idx = i + 1
+            if idx is None:
+                for i, l in enumerate(sec):
+                    if l.startswith("a=ice-pwd") or l.startswith("a=ice-ufrag"): idx = i + 1
+            if idx is None: idx = len(sec)
+            while idx > 1 and idx == len(sec) and sec[idx - 1] == "": idx -= 1
+            sec.insert(idx, cand)
+        out.extend(sec); sec.clear()
+    for l in lines:
+        if l.startswith("m="): flush()
+        sec.append(l)
+    flush()
+    return nl.join(out)
 
 
 def ensure_cbrtc():
@@ -4545,7 +4603,13 @@ class Session:
             return
         if r.get("sid"):
             self.rtc_sid = r["sid"]
-            self.link.send_nowait(S_RTC, json.dumps({"t": "answer", "sdp": r["sdp"]}).encode())
+            sdp2 = r["sdp"]
+            try:                                                   # 06/12e: máy chủ có đường UDP qua VPS → báo thêm ứng viên VPS
+                va = await asyncio.wait_for(asyncio.to_thread(rtc_vps_addr), 3)
+                if va: sdp2 = rtc_sdp_add_vps(sdp2, va)
+            except Exception: pass
+            if self.closed or self.rtc_sid != r["sid"]: return
+            self.link.send_nowait(S_RTC, json.dumps({"t": "answer", "sdp": sdp2}).encode())
         else:
             log(f"  {self.name}: đường UDP không mở được: {r.get('err', '?')}")
             self.link.send_nowait(S_RTC, json.dumps({"t": "err", "why": str(r.get("err", "?"))[:120]}, ensure_ascii=False).encode())
@@ -4814,6 +4878,7 @@ class Session:
                         if rs_.get("pace_ms") is not None: st["upace_ms"] = rs_.get("pace_ms")
                         _jbt = cs_.get("jb_t") if cs_.get("jb_t") is not None else rs_.get("jb_t")
                         if _jbt is not None: st["ujb_t"] = _jbt
+                        if cs_.get("pair"): st["upair"] = str(cs_.get("pair"))[:24]   # 06/12e: "host→relay" = hình đi UDP qua VPS trung chuyển
                 if self.gfx: st["gfx"] = 1                             # 28/11b: màn máy đang lỗi hiển thị → web / app nhắc + nút Khởi động lại máy
                 if self._adm():                                        # 28/11a: thông số kỹ thuật CHỈ cho admin (khách không thấy cách máy chủ làm)
                     st["ctl"] = self.ctl.mode if self.ctl and self.ctl.ready.is_set() else "…"
@@ -6859,6 +6924,8 @@ async def main():
         f" Tự động lên tới {RTC_AUTO_KBPS} kbps; web không thấy hình UDP thì tự về TCP)" if rtc_ok else
         ("TẮT (STREAM_RTC=0)" if not RTC_ON else "tắt khi tự kiểm")))
     log("bản 06/12b: đường UDP mượt mạng kém — cbrtc rải gói đều (pacing, kênh đệm 6 khung, đầy thì bỏ + xin khung khoá), web tự chỉnh bộ đệm chống giật 0..150 ms")
+    log("bản 06/12e: đường UDP qua VPS trung chuyển — " + (("BẬT: máy chủ không mở được cổng UDP vẫn đi UDP (khách → VPS → frp → cbrtc), nối thẳng được thì vẫn đi thẳng"
+        if RELAY_UDP else "chờ vnrelay mở đường n<N>-udp (cần VPS trung chuyển; tắt riêng: VPS_UDP=0)") if rtc_ok else "không dùng (đường UDP đang tắt)"))
     seen_task = None if SELFTEST else asyncio.create_task(seen_loop())          # ghi máy nào đang có người xem (máy ngủ) — giữ biến: task không bị dọn
     if not SELFTEST and UPNP and not may_chinh(C): threading.Thread(target=upnp_loop, daemon=True).start()        # tự mở cổng TCP PORT trên modem (UPnP)
     elif not SELFTEST: log(f"UPnP: tắt ({'MAY_CHINH=1' if may_chinh(C) else 'UPNP=0'}) — không tự mở cổng trên modem")

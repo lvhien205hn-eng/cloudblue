@@ -193,11 +193,11 @@ ck("cloudphoned.py: công tắc REAL_MUTE (mặc định 1), gọi mute khi giao
 print("6. phát hành 05/12d (kế thừa 05/12c) + MUST + guard + tài liệu giao thức")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 ck("bluestream BS_SUB 05/12d · số đời ≥ 2026120509 · dòng log khởi động",
-   'BS_SUB = "06/12b"' in BSS and gen(BSS) >= 2026120509 and 'log("bản 05/12c: truyền âm thanh' in BSS and 'log("bản 05/12d: im loa máy chính' in BSS)
+   'BS_SUB = "06/12e"' in BSS and gen(BSS) >= 2026120509 and 'log("bản 05/12c: truyền âm thanh' in BSS and 'log("bản 05/12d: im loa máy chính' in BSS)
 ck("sua-tat-ca VER 05/12d · số đời ≥ 2026120509 · FILES + MARK_RUN + ghi chú đầu file",
-   sua.VER == "06/12d" and gen(SUA) >= 2026120509
-   and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12b"', "bluestream") in sua.FILES
-   and sua.MARK_RUN["bluestream"] == "bản 06/12b: đường UDP mượt mạng kém"
+   sua.VER == "06/12e" and gen(SUA) >= 2026120509
+   and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12e"', "bluestream") in sua.FILES
+   and sua.MARK_RUN["bluestream"] == "bản 06/12e: đường UDP qua VPS trung chuyển"
    and "#        05/12c — Khoá âm thanh" in SUA)
 ck("MUST bluestream có 'class ScrcpyAudio' — sua-tat-ca và .github/guard/check.py GIỐNG HỆT NHAU",
    "class ScrcpyAudio" in sua.MUST["bluestream.py"]

@@ -304,9 +304,9 @@ grd = load_mod("grd_0612c", os.path.join(".github", "guard", "check.py"))
 ck("cloudphoned CPD_VER 06/12c · cb-gen ≥ 2026120602 · dòng khởi động 06/12c",
    re.search(r'CPD_VER = "06/12[c-z]"', CPD) and gen(CPD) >= 2026120602 and re.search(r'print\(f"cloudphoned bản 06/12[c-z] chạy', CPD))
 ck("sua-tat-ca VER 06/12c · cb-gen ≥ 2026120602 · FILES + MARK_RUN + lịch sử + MUST khớp guard",
-   sua.VER in ("06/12c", "06/12d") and gen(SUA) >= 2026120602
-   and ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản " + sua.VER, "cloudphoned") in sua.FILES
-   and sua.MARK_RUN["cloudphoned"] == "cloudphoned bản " + sua.VER
+   sua.VER in ("06/12c", "06/12d", "06/12e") and gen(SUA) >= 2026120602
+   and ("cloudphoned.py", "cloudphoned.py", sua.MARK_RUN["cloudphoned"], "cloudphoned") in sua.FILES
+   and re.fullmatch(r"cloudphoned bản 06/12[c-z]", sua.MARK_RUN["cloudphoned"]) and sua.MARK_RUN["cloudphoned"] + " chạy" in CPD
    and "#        06/12c — " in SUA
    and "def gpu_temp5(" in sua.MUST["cloudphoned.py"] and "def crash_parse(" in sua.MUST["cloudphoned.py"]
    and tuple(sua.MUST["cloudphoned.py"]) == tuple(grd.MUST["cloudphoned.py"]))

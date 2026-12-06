@@ -163,8 +163,8 @@ ck("file ghi ra: loginFailExit = false (VPS tắt lúc máy chủ bật vẫn t�
 ck("dòng thêm KHÔNG được ghi đè địa chỉ / mã / mở mục mới", txt.count("serverAddr") == 1 and "[bay]" not in txt and "198.51.100.1" not in txt, txt)
 old = 'token = "cũ"   # kiểu cũ\nserverAddr = \'10.0.0.1\'\nserverPort = 7001 # cổng\n[[proxies]]\nname="a"\ntype="udp"\nlocalPort=1\nremotePort=2\n[[visitors]]\nname="v"\n'
 t2 = m.toml_read(old)
-ck("đọc kiểu cũ: token ở đầu file · nháy đơn · chú thích cuối dòng · bỏ đường không phải tcp / mục khác",
-   t2["token"] == "cũ" and t2["addr"] == "10.0.0.1" and t2["port"] == 7001 and t2["proxies"] == {}, t2)
+ck("đọc kiểu cũ: token ở đầu file · nháy đơn · chú thích cuối dòng · giữ đường tcp / udp (06/12e: n<N>-udp), bỏ mục khác",
+   t2["token"] == "cũ" and t2["addr"] == "10.0.0.1" and t2["port"] == 7001 and t2["proxies"] == {"a": (1, 2)}, t2)
 ck("số N = phần số của NODE_ID (1–99)", [m.node_n(x) for x in ("sv-7", "node12", "n099", "may", "sv-100", "0", None, "a1b2")] == [7, 12, 99, None, None, None, None, 12])
 ck("toml_n: 2 đường cùng số → số đó · lệch số / không có → None",
    m.toml_n({"proxies": {"n5-ws": (1, 2), "n5-tls": (3, 4)}}) == 5 and m.toml_n({"proxies": {"n5-ws": (1, 2), "n6-tls": (3, 4)}}) is None and m.toml_n(None) is None)
@@ -191,7 +191,7 @@ ck("máy chủ chưa dán khoá web → bỏ qua, không gọi web", st.get("st"
 w.close()
 
 print("3. vnrelay · máy chủ đã cài tay chép cấu hình lên web")
-w = World(node="sv-5"); w.manual(5)
+w = World(node="sv-5"); w.manual(5); w.m.conf_set({"VPS_UDP": "0"})     # 06/12e: UDP qua VPS bật thì thêm n5-udp (1 lần) — xem test_0612e
 snap = (open(w.m.TOML, "rb").read(), open(w.m.CONF_F, "rb").read())
 w.vps_up = False; st = w.go()
 ck("đường qua VPS đang KHÔNG thông → CHƯA chép lên web", w.row is None and st.get("st") == "none" and "CHƯA chép" in w.out, (st, w.out))
@@ -219,8 +219,9 @@ w = World(node="sv-7"); w.row = w.base_row(extra="transport.tls.enable = true");
 c = w.conf(); t = w.toml()
 ck("tải frpc đúng bản máy chủ mẫu (0.61.1) từ GitHub, đặt đúng frpc.exe (không lấy frps)", w.dl == 1 and any("v0.61.1/frp_0.61.1_windows_amd64.zip" in x[1] for x in w.calls if x[0] == "get")
    and open(w.m.FRPC, "rb").read() == EXE, w.calls)
-ck("ghi frpc.toml: đúng VPS + mã + n7-ws 8020 → 18007 + n7-tls 8189 → 19007 + dòng thêm",
-   t and t["addr"] == ADDR and t["token"] == TOKEN and t["proxies"] == {"n7-ws": (8020, 18007), "n7-tls": (8189, 19007)} and "transport.tls.enable = true" in t["extra"], t)
+ck("ghi frpc.toml: đúng VPS + mã + n7-ws 8020 → 18007 + n7-tls 8189 → 19007 + (06/12e) n7-udp 8189 → 19007/udp + dòng thêm",
+   t and t["addr"] == ADDR and t["token"] == TOKEN and t["proxies"] == {"n7-ws": (8020, 18007), "n7-tls": (8189, 19007), "n7-udp": (8189, 19007)}
+   and "transport.tls.enable = true" in t["extra"], t)
 ck("tạo tác vụ CloudBlue-FRP (SYSTEM · lúc khởi động · tự chạy lại) rồi bật", w.task and w.running
    and any("Register-ScheduledTask" in x[1] and "'SYSTEM'" in x[1] and "AtStartup" in x[1] and "RestartCount" in x[1] for x in w.calls if x[0] == "ps") and w.ran("/Run"))
 ck("thử đường thông RỒI MỚI ghi RELAY_WSS / RELAY_DIRECT", c.get("RELAY_WSS") == "wss://%s/n7/v2/stream" % HOST and c.get("RELAY_DIRECT") == ADDR + ":19007"
@@ -343,7 +344,7 @@ td = tempfile.mkdtemp(prefix="bs-rl-"); cf = os.path.join(td, "cloudphone.conf")
 logs = []; conf_now = {}
 import urllib.parse as _up
 g = {"os": os, "time": _tm, "urllib": types.SimpleNamespace(parse=_up), "B": td, "log": lambda *a: logs.append(" ".join(str(x) for x in a)),
-     "load_conf": lambda: dict(conf_now), "RELAY_WSS": "", "RELAY_HOST": "", "RELAY_DIRECT": ""}
+     "load_conf": lambda: dict(conf_now), "RELAY_WSS": "", "RELAY_HOST": "", "RELAY_DIRECT": "", "RELAY_UDP": ""}
 pick(BSM, {"_conf_mt"}, g); pick(BSM, {"_relay", "relay_now"}, g)
 r0 = g["relay_now"](now=1000.0)
 conf_now.update(RELAY_WSS="wss://R1.Example.net/n7/v2/stream", RELAY_DIRECT="203.0.113.9:19007"); os.utime(cf, (5, 5))
@@ -357,19 +358,19 @@ ck("bluestream: file không đổi → không đọc lại, không ghi nhật k�
 shutil.rmtree(td, ignore_errors=True)
 ck("bluestream 30/11a: vòng báo web gọi relay_now() trước khi dựng đường nối · khách qua VPS (Host = tên miền VPS) tính như đi thẳng",
    re.search(r"direct = \[\]\n\s+relay_now\(\)", BSS) and "via_relay = bool(RELAY_HOST and req_host == RELAY_HOST)" in BSS and 'wss = RELAY_WSS or web_url(pip_)' in BSS
-   and 'BS_SUB = "06/12b"' in BSS and BSS.endswith("\n"))
+   and 'BS_SUB = "06/12e"' in BSS and BSS.endswith("\n"))
 
 spec = importlib.util.spec_from_file_location("sua_t", os.path.join(ROOT, "windows", "sua-tat-ca.py"))
 os.environ["CB_HOME"] = td2 = tempfile.mkdtemp(prefix="sua-rl-")
 sua = importlib.util.module_from_spec(spec)
 with contextlib.redirect_stdout(io.StringIO()): spec.loader.exec_module(sua)
 ck("sua-tat-ca 30/11a: tải vnrelay.py (file mới, cài kèm cloudphoned) + bluestream / cloudphoned 30/11a + phonectl 28/11h giữ nguyên",
-   sua.VER == "06/12d" and ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "03/12m"', None) in sua.FILES and sua.NEW_WITH.get("vnrelay.py") == "cloudphoned.py"
-   and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12b"', "bluestream") in sua.FILES and ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 06/12d", "cloudphoned") in sua.FILES
-   and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "06/12d"', None) in sua.FILES and 'VNRELAY_VER = "03/12m"' in VNR)
+   sua.VER == "06/12e" and ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "06/12e"', None) in sua.FILES and sua.NEW_WITH.get("vnrelay.py") == "cloudphoned.py"
+   and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12e"', "bluestream") in sua.FILES and ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 06/12d", "cloudphoned") in sua.FILES
+   and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "06/12d"', None) in sua.FILES and 'VNRELAY_VER = "06/12e"' in VNR)
 ck("dấu bản + dòng khởi động có thật trong file mới (không còn cảnh 'GitHub CHƯA có bản mới')",
    all(mark in {"cloudphoned.py": CPD, "bluestream.py": BSS, "vnrelay.py": VNR}[local] for gp, local, mark, svc in sua.FILES if local in ("cloudphoned.py", "bluestream.py", "vnrelay.py"))
-   and sua.MARK_RUN["bluestream"] == "bản 06/12b: đường UDP mượt mạng kém" and 'log("' + sua.MARK_RUN["bluestream"] in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
+   and sua.MARK_RUN["bluestream"] == "bản 06/12e: đường UDP qua VPS trung chuyển" and 'log("' + sua.MARK_RUN["bluestream"] in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
 ck("dòng 'trạm máy PC cho thuê' đọc đúng dòng của trạm (không nhầm sang dòng VPS trung chuyển)", 'if "trạm trung chuyển máy PC" in x), "")' in SUA)
 said = []; calls = []
 sua.say = lambda *a: said.append(" ".join(str(x) for x in a))
@@ -409,7 +410,7 @@ ck("cloudphoned 30/11b: CAP_RAM không ghi trong cloudphone.conf mới tự tín
    'CAP_RAM_AUTO = str(CFG.get("CAP_RAM", "") or "").strip() == ""' in CPD and 'metrics["ram_rule"] = [round(cap_ram(), 1), CAP_RAM_PCT if CAP_RAM_AUTO else 0]' in CPD
    and "{cap_ram():g}GB RAM" in CPD and 'CPD_VER = "06/12d"' in CPD and "cap_r = cap_ram(t_r)" in CPD)
 ck("sua-tat-ca 30/11b: dòng kiểm 'đã cấp … (trần …)' cũng tính trần theo RAM thật khi không đặt CAP_RAM", 'if not str(c.get("CAP_RAM") or "").strip():' in SUA
-   and "TotalPhysicalMemory / 1GB" in SUA and sua.VER == "06/12d")
+   and "TotalPhysicalMemory / 1GB" in SUA and sua.VER == "06/12e")
 
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)
