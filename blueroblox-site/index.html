@@ -3496,7 +3496,8 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
       <textarea class="in" id="sk-lines" rows="9" style="font-family:var(--mono);font-size:13px"></textarea></label>
     <div class="hint" id="sk-count">0 dòng</div>
     <div class="err" id="sk-err"></div>
-    <div class="acts"><button class="btn danger" id="sk-clear">Xoá hàng chưa bán</button><button class="btn ghost" id="sk-cancel">Huỷ</button><button class="btn" id="sk-save">Thêm vào kho</button></div>
+    <div class="hint" id="sk-gres" hidden style="margin-top:6px;padding:8px 10px;border:1px solid rgba(120,150,210,.25);border-radius:10px"></div>
+    <div class="acts"><button class="btn danger" id="sk-clear">Xoá hàng chưa bán</button><button class="btn ghost" id="sk-guard" title="Quét cả kho của sản phẩm này: tài khoản trùng / giao thừa / giao 2 khách → tự gỡ, thu hồi về kho, bù cho khách">🛡️ Quét trùng &amp; thu hồi</button><button class="btn ghost" id="sk-cancel">Huỷ</button><button class="btn" id="sk-save">Thêm vào kho</button></div>
   </div>
 </div>
 
@@ -7599,27 +7600,60 @@ $("ptbl").onclick = async e => {
    · máy chủ chậm dần thì tự giảm cỡ đợt; bấm Huỷ lúc đang gửi = dừng sau đợt hiện tại (phần đã vào giữ nguyên);
    · máy chủ (SQL kho v2) tự BỎ QUA dòng trùng: đang còn trong kho hoặc KHÁCH đã mua (so trên toàn kho). Hàng tài khoản ADMIN mua để rút ra
      thì KHÔNG tính trùng — nhập lại được. Nhờ vậy gửi lại 1 đợt / chọn lại file cũ không sinh hàng trùng; web báo rõ đã thêm bao nhiêu, bỏ qua bao nhiêu. */
-let skFile = [], skNames = [];
-const SK_LINES = 500, SK_BYTES = 300000, SK_PAUSE = 150, SK_TIMEOUT = 45000;
+/* 06/12 · web-3.31 — NHẬP KHO CHẮC CHẮN:
+   · lỗi "unsupported Unicode escape sequence" ở dòng 1 = file lưu kiểu "Unicode" (UTF-16) của Notepad / Excel bị đọc như UTF-8 → mỗi chữ kèm 1 ký tự 0,
+     máy chủ từ chối cả đợt. Nay đọc file theo ĐÚNG mã (BOM UTF-8 / UTF-16 LE / BE, không BOM thì dò ký tự 0; không phải UTF-8 thì đọc ANSI tiếng Việt)
+     và lọc ký tự 0 / ký tự điều khiển / BOM / ký tự vô hình / nửa ký tự ở MỌI dòng (cả dòng dán tay) trước khi gửi;
+   · dòng hỏng mã chữ (có ký tự \uFFFD) bỏ ra, báo số dòng; dòng trùng nhau trong file lọc ngay trên máy;
+   · mỗi lần bấm nhập tối đa SK_MAX = 20.000 dòng (phần dư giữ trong ô, bấm tiếp);
+   · máy chủ có SQL v87 (admin_add_stock2): lọc trùng theo dữ liệu VÀ theo tên tài khoản, báo rõ bỏ bao nhiêu vì KHÁCH ĐÃ MUA / đang có trong kho /
+     trùng trong đợt; nhập xong tự chạy "quét giao nhầm" (admin_stock_guard). Chưa có v87 → dùng admin_add_stock như cũ (vẫn lọc trùng dòng y hệt). */
+let skFile = [], skNames = [], skBad = 0;
+const SK_LINES = 500, SK_BYTES = 300000, SK_PAUSE = 150, SK_TIMEOUT = 45000, SK_MAX = 20000;
 let skBusy = false, skStop = false, skPend = null;      // skPend = đợt chưa rõ đã vào kho chưa: { c0: số tồn trước khi gửi, n: số dòng, pid }
-const skPaste = () => $("sk-lines").value.split("\n").map(l => l.trim()).filter(Boolean);
+let skV2 = null;                                        // null = chưa biết · true = máy chủ có admin_add_stock2 (SQL v87) · false = bản cũ
+const SK_JUNK = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00A0\u200B-\u200D\u2060\uFEFF]/g;
+const SK_SURR = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;   // nửa ký tự (surrogate lẻ) — máy chủ cũng báo "unsupported Unicode escape"
+const skClean = l => l.replace(SK_JUNK, "").replace(SK_SURR, "").trim();
+/* tách dòng (\r\n, \n, \r, ngắt dòng Unicode) + làm sạch → [dòng tốt], đếm dòng hỏng mã chữ vào bad.n */
+function skSplit(t, bad) { const out = []; for (const l of t.split(/\r\n|[\n\r\u2028\u2029]/)) { const c = skClean(l); if (!c) continue; if (c.includes("\uFFFD")) { if (bad) bad.n++; continue; } out.push(c); } return out; }
+const skPaste = () => skSplit($("sk-lines").value);
+/* đọc file theo đúng mã chữ → { t: nội dung, enc } */
+async function skRead(f) {
+  const b = new Uint8Array(await f.arrayBuffer());
+  let enc = "utf-8", off = 0;
+  if (b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF) off = 3;
+  else if (b[0] === 0xFF && b[1] === 0xFE) { enc = "utf-16le"; off = 2; }
+  else if (b[0] === 0xFE && b[1] === 0xFF) { enc = "utf-16be"; off = 2; }
+  else {                                                // không BOM: UTF-16 có rất nhiều byte 0 ở vị trí lẻ (LE) / chẵn (BE)
+    const m = Math.min(b.length, 65536); let ev = 0, od = 0;
+    for (let k = 0; k < m; k++) if (b[k] === 0) { if (k & 1) od++; else ev++; }
+    if (od > m / 8 && od > ev * 4) enc = "utf-16le"; else if (ev > m / 8 && ev > od * 4) enc = "utf-16be";
+  }
+  const body = b.subarray(off);
+  if (enc !== "utf-8") return { t: new TextDecoder(enc).decode(body), enc };
+  try { return { t: new TextDecoder("utf-8", { fatal: true }).decode(body), enc }; }
+  catch (e) { return { t: new TextDecoder("windows-1258").decode(body), enc: "ANSI" }; }   // file ANSI (Notepad cũ) — chữ ASCII y nguyên
+}
 function skCount() {
   const n = skPaste().length + skFile.length;
-  $("sk-count").innerHTML = n.toLocaleString("vi-VN") + " tài khoản" + (skFile.length ? ` <span style="color:var(--muted)">(${skFile.length.toLocaleString("vi-VN")} dòng từ ${skNames.length} file: ${esc(skNames.slice(0, 3).join(", "))}${skNames.length > 3 ? "…" : ""})</span> <button class="btn ghost sm" type="button" id="sk-unfile">Bỏ file</button>` : "");
-  const u = $("sk-unfile"); if (u) u.onclick = () => { skFile = []; skNames = []; skPend = null; $("sk-file").value = ""; skCount(); };
+  $("sk-count").innerHTML = n.toLocaleString("vi-VN") + " tài khoản" + (skFile.length ? ` <span style="color:var(--muted)">(${skFile.length.toLocaleString("vi-VN")} dòng từ ${skNames.length} file: ${esc(skNames.slice(0, 3).join(", "))}${skNames.length > 3 ? "…" : ""})</span> <button class="btn ghost sm" type="button" id="sk-unfile">Bỏ file</button>` : "")
+    + (skBad ? ` <span style="color:var(--warn)">· bỏ ${skBad.toLocaleString("vi-VN")} dòng hỏng mã chữ</span>` : "")
+    + (n > SK_MAX ? ` <span style="color:var(--warn)">· mỗi lần nhập tối đa ${SK_MAX.toLocaleString("vi-VN")} dòng — phần dư giữ lại trong ô, bấm tiếp</span>` : "");
+  const u = $("sk-unfile"); if (u) u.onclick = () => { skFile = []; skNames = []; skBad = 0; skPend = null; $("sk-file").value = ""; skCount(); };
 }
 /* dòng nhắc quy tắc lọc trùng — chèn 1 lần ngay dưới tên sản phẩm trong hộp nhập kho */
 function skHint() { if ($("sk-hint") || !$("sk-name")) return; const h = document.createElement("div"); h.id = "sk-hint"; h.className = "hint"; h.textContent = "Dòng trùng tự bỏ qua: đang còn trong kho hoặc khách đã mua. Hàng tài khoản admin mua để rút ra thì nhập lại được."; $("sk-name").insertAdjacentElement("afterend", h); }
 async function loadStockSrc(id) { try { const { data } = await sb.rpc("admin_stock_by_source", { p_product: id }); const el = $("sk-srcinfo"); if (!el) return; if (data && data.length) { el.style.display = "block"; el.innerHTML = "Tồn theo nguồn: " + data.map(s => `<b>${esc(s.source)}</b>: ${(+s.n).toLocaleString("vi-VN")}`).join(" · "); } else el.style.display = "none"; } catch (e) {} }
-function openStock(id) { skHint(); if (skBusy) { show("stockdlg"); return; } stockFor = id; skPend = null; $("sk-source") && ($("sk-source").value = ""); loadStockSrc(id); const p = P.find(x => x.id === id); $("sk-name").textContent = p.name + " · đang còn " + (+p.stock || 0).toLocaleString("vi-VN") + " tài khoản"; vsStockInfo(id); vsLoad().then(() => { if (stockFor === id) vsStockInfo(id); }); $("sk-lines").value = ""; $("sk-file").value = ""; skFile = []; skNames = []; skCount(); $("sk-err").textContent = ""; show("stockdlg"); }
+function openStock(id) { skHint(); if (skBusy) { show("stockdlg"); return; } stockFor = id; skPend = null; $("sk-source") && ($("sk-source").value = ""); loadStockSrc(id); const p = P.find(x => x.id === id); $("sk-name").textContent = p.name + " · đang còn " + (+p.stock || 0).toLocaleString("vi-VN") + " tài khoản"; vsStockInfo(id); vsLoad().then(() => { if (stockFor === id) vsStockInfo(id); }); $("sk-lines").value = ""; $("sk-file").value = ""; skFile = []; skNames = []; skBad = 0; skCount(); $("sk-err").textContent = ""; $("sk-gres").hidden = true; show("stockdlg"); }
 $("sk-file").onchange = async () => {
   const fs = [...($("sk-file").files || [])]; if (!fs.length) return;
   $("sk-err").textContent = ""; $("sk-count").textContent = "Đang đọc file…";
   for (const f of fs) {
     try {
-      const t = await f.text();
-      let s = 0; while (s < t.length) { let e = t.indexOf("\n", s); if (e < 0) e = t.length; const l = t.slice(s, e).replace(/\r$/, "").trim(); if (l) skFile.push(l); s = e + 1; }
-      skNames.push(f.name);
+      const { t, enc } = await skRead(f), bad = { n: 0 }, ls = skSplit(t, bad);
+      for (const l of ls) skFile.push(l);
+      skBad += bad.n; skNames.push(f.name + (enc !== "utf-8" ? " · mã " + enc.toUpperCase() + " đã tự chuyển" : ""));
     } catch (e) { $("sk-err").textContent = "Không đọc được file " + f.name + ". Thử lại hoặc tách file nhỏ hơn."; }
   }
   $("sk-file").value = ""; skCount();
@@ -7638,7 +7672,16 @@ async function skFree() {
 async function skSend(part, src) {
   const ac = new AbortController(), tm = setTimeout(() => ac.abort(), SK_TIMEOUT);
   try {
-    const { data, error } = await sb.rpc("admin_add_stock", { p_product: stockFor, p_lines: part.join("\n"), p_source: src }).abortSignal(ac.signal);
+    const args = { p_product: stockFor, p_lines: part.join("\n"), p_source: src };
+    if (skV2 !== false) {                                // SQL v87: trả {n, dup_sold, dup_have, dup_file, bad}
+      const { data, error } = await sb.rpc("admin_add_stock2", args).abortSignal(ac.signal);
+      if (!error && data && typeof data === "object" && data.n != null) { skV2 = true; return { n: +data.n || 0, d: data }; }
+      const code = String((error && error.code) || "");
+      if (error && /^(PGRST202|42883)$/.test(code)) skV2 = false;                 // máy chủ chưa chạy SQL v87 → dùng hàm cũ ngay dưới
+      else if (error) return { err: error, code, sure: !ac.signal.aborted && /^[0-9A-Z]{5}$|^PGRST/.test(code) };
+      else return { err: new Error("Máy chủ trả dữ liệu lạ"), code: "", sure: false };
+    }
+    const { data, error } = await sb.rpc("admin_add_stock", args).abortSignal(ac.signal);
     if (!error) return { n: typeof data === "number" ? data : part.length };
     const code = String(error.code || "");
     return { err: error, code, sure: !ac.signal.aborted && /^[0-9A-Z]{5}$|^PGRST/.test(code) };
@@ -7652,13 +7695,18 @@ $("sk-save").onclick = () => busy($("sk-save"), async () => {
   if (skBusy) return;
   let all = skFile.concat(skPaste()); if (!all.length) { $("sk-err").textContent = "Chọn file .txt hoặc dán ít nhất 1 dòng."; return; }
   const src = ($("sk-source") && $("sk-source").value.trim()) || null, pid = stockFor, vs0 = vsSnap(pid);
-  skBusy = true; skStop = false; $("sk-err").textContent = ""; $("sk-cancel").textContent = "Dừng";
+  /* 06/12: lọc dòng trùng ngay trên máy (giữ dòng đầu, giữ thứ tự) + tối đa SK_MAX dòng mỗi lần bấm */
+  const seen = new Set(); let dupLocal = 0; all = all.filter(l => { if (seen.has(l)) { dupLocal++; return false; } seen.add(l); return true; });
+  let rest = []; if (all.length > SK_MAX) { rest = all.slice(SK_MAX); all = all.slice(0, SK_MAX); }
+  const badLocal = skBad;
+  skBusy = true; skStop = false; $("sk-err").textContent = ""; $("sk-cancel").textContent = "Dừng"; $("sk-gres").hidden = true;
   let done = 0, added = 0, dup = 0, lim = SK_LINES, i = 0, msg = "", c00 = null, amb = 0;   // c00 = số tồn trước đợt đầu · amb = số lần quá giờ / rớt mạng
+  let dSold = 0, dHave = 0, dFile = 0, dBad = 0, det = false;                               // chi tiết dòng bỏ (máy chủ SQL v87 báo)
   const nf = n => n.toLocaleString("vi-VN");
   const did = () => "Đã thêm " + nf(added) + " dòng" + (dup ? " (bỏ qua " + nf(dup) + " dòng trùng)" : "");
-  const keep = why => { skFile = all.slice(i); skNames = ["phần còn lại"]; $("sk-lines").value = ""; skCount(); msg = why; };
+  const keep = why => { skFile = all.slice(i).concat(rest); skNames = ["phần còn lại"]; skBad = 0; $("sk-lines").value = ""; skCount(); msg = why; };
   /* có đợt quá giờ / rớt mạng: dòng của đợt đó thật ra đã vào kho, lúc gửi lại máy chủ báo "đã có" → nhìn số tồn để không ghi nhầm thành dòng trùng */
-  const fixAmb = async () => { if (!amb || !dup || c00 == null) return; const c1 = await skFree(); if (c1 != null && c1 - c00 > added) { const g = Math.min(c1 - c00 - added, dup); added += g; dup -= g; } };
+  const fixAmb = async () => { if (!amb || !dup || c00 == null) return; const c1 = await skFree(); if (c1 != null && c1 - c00 > added) { const g = Math.min(c1 - c00 - added, dup); added += g; dup -= g; dHave = Math.max(0, dHave - g); } };
   try {
     if (skPend && skPend.pid === pid) {                       // lần trước dừng ở 1 đợt chưa rõ đã vào chưa → đếm lại kho trước khi gửi tiếp
       const c = await skFree();
@@ -7667,7 +7715,7 @@ $("sk-save").onclick = () => busy($("sk-save"), async () => {
       if (c >= skPend.c0 + skPend.n - 3 && all.length >= skPend.n) { all = all.slice(skPend.n); added += skPend.n; }
       else amb++;                                             // chưa vào đủ → gửi lại cả đợt đó, máy chủ tự bỏ dòng đã vào
       skPend = null;
-      if (!all.length) { skFile = []; skNames = []; skCount(); show("stockdlg", false); toast("Đợt trước đã vào kho đủ — không còn gì để thêm."); await loadProducts(); return; }
+      if (!all.length && !rest.length) { skFile = []; skNames = []; skBad = 0; skCount(); show("stockdlg", false); toast("Đợt trước đã vào kho đủ — không còn gì để thêm."); await loadProducts(); return; }
     }
     const total = all.length; let fails = 0;
     while (i < total) {
@@ -7687,23 +7735,72 @@ $("sk-save").onclick = () => busy($("sk-save"), async () => {
       }
       if (ok) {
         fails = 0; done += part.length; added += got; dup += part.length - got; i = j;
+        if (r.d) { det = true; dSold += +r.d.dup_sold || 0; dHave += +r.d.dup_have || 0; dFile += +r.d.dup_file || 0; dBad += +r.d.bad || 0; }
         if (Date.now() - t0 > 8000 && lim > 100) lim = Math.max(100, Math.floor(lim / 2));   // máy chủ chậm → đợt sau nhỏ hơn
-        skProg(done, total, [dup ? "bỏ qua " + nf(dup) + " dòng trùng" : "", lim < SK_LINES ? "máy chủ đang chậm, gửi đợt nhỏ hơn" : ""].filter(Boolean).join(" · ")); await skWait(SK_PAUSE); continue;
+        skProg(done, total, [dup ? "bỏ qua " + nf(dup) + " dòng trùng" + (dSold ? " (" + nf(dSold) + " khách đã mua)" : "") : "", lim < SK_LINES ? "máy chủ đang chậm, gửi đợt nhỏ hơn" : ""].filter(Boolean).join(" · ")); await skWait(SK_PAUSE); continue;
       }
       fails++;
-      if (fails >= 4 || (r.sure && /^(P0001|42501|42883|PGRST202)$/.test(r.code))) { keep(`Dừng ở dòng ${at}: ${errMsg(r.err)}. ${did()} — phần còn lại đã giữ trong ô, bấm "Thêm vào kho" để tiếp tục.`); return; }
+      if (fails >= 4 || (r.sure && /^(P0001|42501|42883|PGRST202|22P05|22021)$/.test(r.code))) { keep(`Dừng ở dòng ${at}: ${errMsg(r.err)}. ${did()} — phần còn lại đã giữ trong ô, bấm "Thêm vào kho" để tiếp tục.`); return; }
       lim = Math.max(50, Math.floor(part.length / 2)); await skWait(1500 * fails);   // gửi lại đúng chỗ này với đợt nhỏ hơn
     }
     await fixAmb();
-    skFile = []; skNames = []; $("sk-lines").value = "";
-    let sum = "Đã thêm " + nf(added) + " tài khoản vào kho" + (dup ? " · bỏ qua " + nf(dup) + " dòng trùng (đang còn trong kho hoặc khách đã mua)" : "") + ".";
-    await loadProducts(); sum += await vsAfterImport(pid, vs0); vsStockInfo(pid); toast(sum);
-    if (dup) { const p = P.find(x => x.id === pid); if (p) $("sk-name").textContent = p.name + " · đang còn " + (+p.stock || 0).toLocaleString("vi-VN") + " tài khoản"; $("sk-count").innerHTML = `<b style="color:#3ddc97">✅ ${esc(sum)}</b> Bấm Huỷ để đóng.`; }
+    skFile = rest; skNames = rest.length ? ["phần còn lại"] : []; skBad = 0; $("sk-lines").value = "";
+    /* báo rõ từng loại dòng bị bỏ */
+    const why = [];
+    if (det) {
+      if (dSold) why.push(nf(dSold) + " khách đã mua (đã giao cho khách — loại ra, không bán lại)");
+      if (dHave) why.push(nf(dHave) + " đang có sẵn trong kho");
+      if (dFile + dupLocal) why.push(nf(dFile + dupLocal) + " trùng nhau trong file");
+      if (dBad + badLocal) why.push(nf(dBad + badLocal) + " dòng hỏng mã chữ");
+    } else {
+      if (dup) why.push(nf(dup) + " dòng trùng (đang còn trong kho hoặc khách đã mua)");
+      if (dupLocal) why.push(nf(dupLocal) + " trùng nhau trong file");
+      if (badLocal) why.push(nf(badLocal) + " dòng hỏng mã chữ");
+    }
+    let sum = "Đã thêm " + nf(added) + " tài khoản vào kho" + (why.length ? " · bỏ qua: " + why.join(", ") : "") + ".";
+    await loadProducts(); sum += await vsAfterImport(pid, vs0); vsStockInfo(pid);
+    if (skV2) sum += skGuardText(await skGuard(pid));         // nhập xong: tự quét giao nhầm (SQL v87)
+    if (rest.length) sum += ` Còn ${nf(rest.length)} dòng (quá ${nf(SK_MAX)} dòng / lần) đã giữ trong ô — bấm "Thêm vào kho" để nhập tiếp.`;
+    skCount(); toast(sum);
+    const p = P.find(x => x.id === pid); if (p) $("sk-name").textContent = p.name + " · đang còn " + (+p.stock || 0).toLocaleString("vi-VN") + " tài khoản";
+    if (why.length || rest.length || skV2) $("sk-count").innerHTML = `<b style="color:#3ddc97">✅ ${esc(sum)}</b> ${rest.length ? "" : "Bấm Huỷ để đóng."}`;
     else show("stockdlg", false);
   } finally {
     skBusy = false; skStop = false; $("sk-cancel").textContent = "Huỷ";
     if (msg) { $("sk-err").textContent = msg; try { await loadProducts(); const p = P.find(x => x.id === pid); if (p) $("sk-name").textContent = p.name + " · đang còn " + (+p.stock || 0).toLocaleString("vi-VN") + " tài khoản"; } catch (e) {} }
   }
+});
+/* 06/12: QUÉT TRÙNG & THU HỒI (SQL v87 · admin_stock_guard) — quét cả kho của sản phẩm: giao thừa → thu hồi về kho; 1 tài khoản giao 2 khách →
+   gỡ ở đơn sau + bù tài khoản khác; hàng chưa bán trùng tài khoản đã bán / trùng nhau → gỡ khỏi kho. Máy chủ cũng tự quét mỗi 2 phút. */
+async function skGuard(pid) {
+  try { const { data, error } = await sb.rpc("admin_stock_guard", { p_product: pid }); return error ? { error } : data; } catch (e) { return { error: e }; }
+}
+function skGuardText(g) {
+  if (!g || g.error) return "";
+  const nf = n => (+n || 0).toLocaleString("vi-VN");
+  if (g.err) return " · 🛡️ Quét giao nhầm lỗi: " + g.err;
+  return (+g.over || +g.dup || +g.dup_kho || +g.bu || +g.thieu)
+    ? ` · 🛡️ Quét giao nhầm: thu hồi ${nf(g.over)} dòng giao thừa, gỡ ${nf(g.dup)} tài khoản giao trùng khách, gỡ ${nf(g.dup_kho)} dòng trùng trong kho, bù ${nf(g.bu)} cho khách${+g.thieu ? ", còn thiếu " + nf(g.thieu) + " (hàng về tự bù)" : ""}.`
+    : " · 🛡️ Quét giao nhầm: không có sai sót.";
+}
+const SKG_KIND = { thua: "Thu hồi giao thừa", trung: "Gỡ tài khoản giao trùng khách", trung_kho: "Gỡ hàng trùng trong kho", bu: "Bù cho khách", thieu: "Kho hết — chờ bù", loi: "Lỗi" };
+$("sk-guard").onclick = () => busy($("sk-guard"), async () => {
+  if (skBusy || !stockFor) return;
+  const el = $("sk-gres"); el.hidden = false; el.textContent = "Đang quét cả kho…";
+  const g = await skGuard(stockFor);
+  if (!g || g.error) {
+    const m = String((g && g.error && ((g.error.code || "") + " " + (g.error.message || ""))) || "");
+    el.innerHTML = /PGRST202|42883|Could not find the function/i.test(m) ? "⚠️ Cần chạy file SQL v87 trong Supabase trước (cloudblue-v87-nhap-kho-chac-chan.sql)." : "⚠️ " + esc(g && g.error ? errMsg(g.error) : "Không quét được — thử lại sau ít phút.");
+    return;
+  }
+  const nf = n => (+n || 0).toLocaleString("vi-VN");
+  const log = (g.log || []).slice(0, 12).map(x => `<div>· ${esc(new Date(x.at).toLocaleString("vi-VN"))} — ${esc(SKG_KIND[x.kind] || x.kind)}${x.order ? " · đơn " + esc(x.order) : ""}${x.note ? ": " + esc(x.note) : ""}</div>`).join("");
+  el.innerHTML = `<b>🛡️ Kết quả quét:</b> ${esc(skGuardText(g).replace(/^ · 🛡️ Quét giao nhầm: ?/, "")) || "không có sai sót."}<br>`
+    + `Còn trong kho (chưa bán): <b>${nf(g.free)}</b>.`
+    + (+g.old_dup ? ` <span style="color:var(--muted)">Lịch sử trước 06/12: ${nf(g.old_dup)} tài khoản từng giao cho 2 đơn khách (chỉ báo, không tự sửa đơn cũ).</span>` : "")
+    + `<div style="color:var(--muted);margin-top:4px">Máy chủ tự quét lại mỗi 2 phút.</div>`
+    + (log ? `<details style="margin-top:4px"><summary>Nhật ký ${(g.log || []).length} việc gần nhất</summary>${log}</details>` : "");
+  await loadProducts(); const p = P.find(x => x.id === stockFor); if (p) $("sk-name").textContent = p.name + " · đang còn " + (+p.stock || 0).toLocaleString("vi-VN") + " tài khoản";
 });
 let clearArm = false;
 $("sk-clear").onclick = () => busy($("sk-clear"), async () => {
