@@ -31,11 +31,14 @@
 #    · (22.11e) máy đã đổi sang CachyOS có agent CloudBlue bản Linux (linux/cbagent.py, dùng lại lõi này) → vẫn hiện trên web, đổi lại Windows được
 #      · mỗi lần agent chạy: bộ cài CachyOS trên phân vùng cứu hộ khớp bản kê đang công bố (lần cập nhật trước tải lỗi thì làm bù)
 #    · (22.11f) CachyOS: điều khiển từ xa (linux/cbremote.py + cbcap.py — quay màn hình KDE, chuột / phím) · không dùng driver NVIDIA trên Linux
+#    · (07.12a) ⚖️ CÂN CPU giữa 2 CPU (máy 2 CPU > 64 luồng): dời app của khách từ CPU nóng sang CPU nguội (cf_round — như máy chủ cloud phone)
+#      · VPS ảo hoá: cài Google Chrome lỗi → tự thử lại sau 2 giờ ngay trong lần chạy (trước: chờ máy khởi động lại) · báo web tình trạng Chrome
+#        · máy đã "thôi" (lỗi 3 lần ở bản agent cũ) → bản agent mới thử lại đủ 3 lần (logs\chrome.done ghi kèm "agent")
 #  Máy cho thuê KHÔNG giữ khoá bí mật nào của hệ thống: chỉ khoá công khai của web + mã riêng của chính máy này.
 #
 #  Lệnh tại máy (PowerShell Admin):   C:\CloudBluePC\cbpc.cmd status | reinstall <bản> [all|disk|system] | enroll | log
 # =====================================================================================================
-import hashlib, json, os, re, socket, ssl, subprocess, sys, tempfile, threading, time, traceback
+import ctypes, hashlib, json, os, re, socket, ssl, subprocess, sys, tempfile, threading, time, traceback
 import urllib.error, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -48,7 +51,7 @@ import cbrec                                                     # noqa: E402
 import cbsys                                                     # noqa: E402
 from cbsys import BUS_EXTERNAL, WIN, WinSys                                    # noqa: E402
 
-AGENT_VER = "05.12a"
+AGENT_VER = "07.12a"
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
 UPDATE_REL = re.compile(r"^(agent|lib|os|pe)/[A-Za-z0-9_.-]{1,60}\.(py|cmd|xml|json|txt|pem|ini)$")
 UPDATE_BASE = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/"       # chỉ nhận bản cập nhật từ kho này
@@ -74,6 +77,7 @@ CHROME_URL_MSI = "https://dl.google.com/dl/chrome/install/googlechromestandalone
 CHROME_URL_2012 = "https://dl.google.com/chrome/install/latest/chrome_installer.exe"
 CHROME_MIN_BYTES = 1 << 20                   # bộ cài Chrome tải về phải > 1 MB
 CHROME_MAX_TRIES = 3                         # thất bại 3 lần (đếm qua các lần khởi động) → thôi
+CHROME_RETRY_S = 2 * 3600                    # 07.12a: cài lỗi → 2 giờ sau tự thử lại ngay trong lần agent chạy (tới đủ CHROME_MAX_TRIES)
 CHROME_TIMEOUT_S = 1200                      # tối đa 20 phút cho msiexec / bộ cài Chrome
 CHROME_PATHS = (r"C:\Program Files\Google\Chrome\Application\chrome.exe",
                 r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe")
@@ -539,6 +543,311 @@ def chrome_install_win(build, base=BASE, log=lambda m: None, download=None, veri
         except OSError: pass
 
 
+# ====================================================================================== 07.12a · ⚖️ CÂN CPU GIỮA 2 CPU
+# Máy PC / VPS GPU 2 CPU (2 × E5-2686 v4 = 72 luồng): Windows 10 chia 2 "nhóm CPU" và đặt MỖI tiến trình vào 1 nhóm lúc tạo (không bao giờ
+# chia lại) → app / giả lập của khách có thể dồn về 1 CPU trong khi CPU kia rảnh. Cùng cách với máy chủ cloud phone (phonectl cpufair 06/12d,
+# chạy thật từ 06/12): ~1 phút / lần đo % từng nhóm + CPU từng tiến trình CỦA KHÁCH (phiên màn hình ≥ 1, bỏ tiến trình hệ thống) trong 3 giây;
+# nhóm nóng ≥ CF_MIN % và lệch ≥ CF_DIFF điểm → dời tối đa CF_MAX tiến trình (chọn tiến trình vừa khít phần lệch) sang nhóm nguội bằng
+# SetThreadGroupAffinity từng luồng — app vẫn chạy, không mất dữ liệu. Tiến trình đã dời được GHIM (mỗi lượt dời nốt luồng mới sinh); vừa dời
+# → CF_COOL_S giây không dời nữa (không đảo qua đảo lại); bị chặn quyền → 6 giờ sau mới thử lại. Máy còn rảnh (nhóm nóng < CF_MIN) thì để
+# nguyên: dời sang CPU kia chỉ làm app đọc bộ nhớ xa hơn.
+# Tắt: admin bấm "⚖️ Cân CPU máy PC" ở tab Máy PC (bản kê agent.cpu_fair = false → máy trả tiến trình đã dời về nhóm cũ) hoặc cb.json
+# "cpu_fair": false trên máy. Máy chủ cloud phone (có C:\blue\phonectl.py) bỏ qua — cloudphoned đã tự cân máy ảo ở đó.
+CF_MIN, CF_DIFF, CF_MAX, CF_COOL_S, CF_DENY_S = 35.0, 15.0, 2, 900, 6 * 3600
+CF_SAMPLE_S, CF_EVERY_S, CF_FIRST_S = 3.0, 60, 120
+CF_TRACK = 0.05                                  # tiến trình dùng ≥ chừng này luồng mới theo dõi (bỏ tiến trình đứng yên)
+CF_FRESH_S = 300                                 # kết quả cũ hơn 5 phút thì không báo web nữa
+CF_SRV = (r"C:\blue\phonectl.py", r"C:\blue\cloudphoned.py")
+CF_SKIP = frozenset(("[system process]", "system", "idle", "registry", "memory compression", "secure system", "smss.exe", "csrss.exe",
+                     "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe", "lsaiso.exe", "fontdrvhost.exe", "dwm.exe", "logonui.exe",
+                     "audiodg.exe", "msmpeng.exe", "nissrv.exe", "sgrmbroker.exe"))
+
+
+def cf_plan(grp, procs, old, t):
+    """Chọn tiến trình dời sang nhóm CPU nào (hàm thuần — bộ thử gọi thẳng; cùng công thức phonectl.cpufair_plan).
+       grp = [{"n": số luồng, "pct": % bận}, …] từng nhóm · procs = {khoá: {"g": nhóm đang chạy (None = chưa rõ), "use": số luồng đang dùng}}
+       old = sổ {khoá: {"home", "pin", "t", "deny"}} → ([(khoá, từ nhóm, sang nhóm, use)], {"diff", "need", "hot", "cold", "why"})."""
+    info = {"diff": None, "need": 0.0}
+    if len(grp) < 2: info["why"] = "1nhom"; return [], info
+    pc = [float(x.get("pct") or 0) for x in grp]; nn = [max(1, int(x.get("n") or 1)) for x in grp]
+    hot = max(range(len(grp)), key=lambda i: (pc[i], -i)); cold = min(range(len(grp)), key=lambda i: (pc[i], i))
+    diff = pc[hot] - pc[cold]; info.update(diff=round(diff, 1), hot=hot, cold=cold)
+    if pc[hot] < CF_MIN: info["why"] = "ranh"; return [], info
+    if diff < CF_DIFF: info["why"] = "deu"; return [], info
+    bh, bc = pc[hot] * nn[hot] / 100.0, pc[cold] * nn[cold] / 100.0
+    need = bh - (bh + bc) / (nn[hot] + nn[cold]) * nn[hot]          # số luồng phải chuyển để 2 nhóm cùng % (nhóm to / nhỏ khác nhau vẫn đúng)
+    info["need"] = round(need, 2)
+    cands = []
+    for k, v in procs.items():
+        o = old.get(k) or {}
+        if v.get("g") != hot or float(v.get("use") or 0) < CF_TRACK: continue
+        if float(o.get("deny") or 0) > t or t - float(o.get("t") or 0) < CF_COOL_S: continue
+        cands.append((k, float(v["use"]), o.get("home")))
+    moves = []
+    while cands and len(moves) < CF_MAX and need >= 0.25:
+        fit = [c for c in cands if c[1] <= 1.5 * need]              # dời xong phần lệch còn ≤ ½ → không đảo chiều
+        if not fit: break
+        k, u, home = min(fit, key=lambda c: (abs(need - c[1]) - (0.3 if c[2] == cold else 0.0), c[0]))   # vốn ở nhóm nguội → ưu tiên trả về nhà
+        moves.append((k, hot, cold, round(u, 2))); need -= u; cands = [c for c in cands if c[0] != k]
+    if not moves: info["why"] = "khongkhop" if cands else "khongcomay"
+    return moves, info
+
+
+class _CfGA(ctypes.Structure):
+    _fields_ = [("Mask", ctypes.c_size_t), ("Group", ctypes.c_ushort), ("Res", ctypes.c_ushort * 3)]
+
+
+class _CfTE(ctypes.Structure):                   # THREADENTRY32
+    _fields_ = [("dwSize", ctypes.c_ulong), ("cntUsage", ctypes.c_ulong), ("tid", ctypes.c_ulong), ("pid", ctypes.c_ulong),
+                ("base", ctypes.c_long), ("delta", ctypes.c_long), ("flags", ctypes.c_ulong)]
+
+
+class _CfPE(ctypes.Structure):                   # PROCESSENTRY32W
+    _fields_ = [("dwSize", ctypes.c_ulong), ("cntUsage", ctypes.c_ulong), ("pid", ctypes.c_ulong), ("heap", ctypes.c_size_t),
+                ("mod", ctypes.c_ulong), ("threads", ctypes.c_ulong), ("ppid", ctypes.c_ulong), ("pri", ctypes.c_long), ("flags", ctypes.c_ulong),
+                ("exe", ctypes.c_wchar * 260)]
+
+
+class CfWin:
+    """Lớp gọi Windows thật cho cf_round (bộ thử thay bằng lớp giả cùng tên hàm). kernel32 RIÊNG (use_last_error + kiểu đối số riêng)."""
+    def __init__(self):
+        k = ctypes.WinDLL("kernel32", use_last_error=True); H = ctypes.c_void_p; U = ctypes.c_ulong
+        k.CreateToolhelp32Snapshot.restype = H; k.CreateToolhelp32Snapshot.argtypes = [U, U]
+        k.Thread32First.argtypes = [H, ctypes.POINTER(_CfTE)]; k.Thread32Next.argtypes = [H, ctypes.POINTER(_CfTE)]
+        k.Process32FirstW.argtypes = [H, ctypes.POINTER(_CfPE)]; k.Process32NextW.argtypes = [H, ctypes.POINTER(_CfPE)]
+        k.OpenThread.restype = H; k.OpenThread.argtypes = [U, ctypes.c_int, U]
+        k.OpenProcess.restype = H; k.OpenProcess.argtypes = [U, ctypes.c_int, U]
+        k.CloseHandle.argtypes = [H]
+        k.GetThreadGroupAffinity.argtypes = [H, ctypes.POINTER(_CfGA)]
+        k.SetThreadGroupAffinity.argtypes = [H, ctypes.POINTER(_CfGA), ctypes.POINTER(_CfGA)]
+        k.GetProcessTimes.argtypes = [H] + [ctypes.POINTER(ctypes.c_ulonglong)] * 4
+        k.ProcessIdToSessionId.argtypes = [U, ctypes.POINTER(U)]
+        k.GetActiveProcessorCount.restype = U; k.GetActiveProcessorCount.argtypes = [ctypes.c_ushort]
+        k.GetActiveProcessorGroupCount.restype = ctypes.c_ushort; k.GetActiveProcessorGroupCount.argtypes = []
+        nt = ctypes.WinDLL("ntdll"); nt.NtQuerySystemInformationEx.restype = ctypes.c_long
+        self.k, self.nt = k, nt
+
+    def ngroups(self): return int(self.k.GetActiveProcessorGroupCount() or 1)
+
+    def cpu_groups(self):
+        """{(nhóm, luồng): (bận, tổng)} giờ CPU từng luồng của MỌI nhóm (NtQuerySystemInformationEx 8 theo nhóm) · không đọc được → None."""
+        import struct
+        out = {}
+        for g in range(max(1, min(64, self.ngroups()))):
+            buf = ctypes.create_string_buffer(48 * 64); ret = ctypes.c_ulong(0); gi = ctypes.c_ushort(g)
+            if self.nt.NtQuerySystemInformationEx(8, ctypes.byref(gi), 2, buf, 48 * 64, ctypes.byref(ret)) != 0: return None
+            raw = buf.raw
+            for i in range(min(64, ret.value // 48)):
+                idle, kern, user = struct.unpack_from("<qqq", raw, 48 * i)
+                out[(g, i)] = (kern + user - idle, kern + user)
+        return out or None
+
+    def procs(self):
+        """{pid: tên file chạy} mọi tiến trình (Toolhelp32)."""
+        k = self.k; out = {}
+        h = k.CreateToolhelp32Snapshot(2, 0)                          # TH32CS_SNAPPROCESS
+        if not h or h == ctypes.c_void_p(-1).value: return out
+        try:
+            pe = _CfPE(); pe.dwSize = ctypes.sizeof(_CfPE)
+            ok = k.Process32FirstW(h, ctypes.byref(pe))
+            while ok:
+                out[int(pe.pid)] = str(pe.exe or "")
+                ok = k.Process32NextW(h, ctypes.byref(pe))
+        finally: k.CloseHandle(h)
+        return out
+
+    def session(self, pid):
+        s = ctypes.c_ulong(0)
+        return int(s.value) if self.k.ProcessIdToSessionId(int(pid), ctypes.byref(s)) else None
+
+    def threads(self, pids):
+        """{pid: [tid, …]} các luồng của các tiến trình trong pids (1 lần chụp cho cả máy)."""
+        k = self.k; out = {}; pids = {int(p) for p in pids}
+        h = k.CreateToolhelp32Snapshot(4, 0)                          # TH32CS_SNAPTHREAD
+        if not h or h == ctypes.c_void_p(-1).value: return out
+        try:
+            te = _CfTE(); te.dwSize = ctypes.sizeof(_CfTE)
+            ok = k.Thread32First(h, ctypes.byref(te))
+            while ok:
+                if int(te.pid) in pids: out.setdefault(int(te.pid), []).append(int(te.tid))
+                ok = k.Thread32Next(h, ctypes.byref(te))
+        finally: k.CloseHandle(h)
+        return out
+
+    def ptimes(self, pids):
+        """{pid: (lúc tạo, giờ CPU đã dùng — 100 ns)} — PROCESS_QUERY_LIMITED_INFORMATION; lúc tạo để không nhầm PID được dùng lại."""
+        k = self.k; out = {}
+        for pid in pids:
+            h = k.OpenProcess(0x1000, 0, int(pid))
+            if not h: continue
+            try:
+                c, e, kt, ut = ctypes.c_ulonglong(), ctypes.c_ulonglong(), ctypes.c_ulonglong(), ctypes.c_ulonglong()
+                if k.GetProcessTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(kt), ctypes.byref(ut)): out[int(pid)] = (int(c.value), kt.value + ut.value)
+            finally: k.CloseHandle(h)
+        return out
+
+    def tgroups(self, tids):
+        """{tid: nhóm CPU của luồng} — THREAD_QUERY_LIMITED_INFORMATION."""
+        k = self.k; out = {}
+        for tid in tids:
+            h = k.OpenThread(0x0800, 0, int(tid))
+            if not h: continue
+            try:
+                ga = _CfGA()
+                if k.GetThreadGroupAffinity(h, ctypes.byref(ga)): out[int(tid)] = int(ga.Group)
+            finally: k.CloseHandle(h)
+        return out
+
+    def move(self, tids, g):
+        """Dời các luồng sang nhóm g (được chạy MỌI luồng của nhóm) → (số luồng đã ở / đã sang g, số bị CHẶN quyền, số lỗi khác)."""
+        k = self.k; n = int(k.GetActiveProcessorCount(int(g)))
+        if n <= 0: return 0, 0, len(tids)
+        ga = _CfGA(); ga.Mask = (1 << n) - 1; ga.Group = int(g)
+        ok = den = bad = 0
+        for tid in tids:
+            h = k.OpenThread(0x0020 | 0x0040, 0, int(tid))            # THREAD_SET_INFORMATION | THREAD_QUERY_INFORMATION
+            if not h:
+                if ctypes.get_last_error() == 5: den += 1
+                else: bad += 1                                        # luồng vừa kết thúc …
+                continue
+            try:
+                cur = _CfGA()
+                if k.GetThreadGroupAffinity(h, ctypes.byref(cur)) and int(cur.Group) == int(g): ok += 1; continue
+                if k.SetThreadGroupAffinity(h, ctypes.byref(ga), None): ok += 1
+                elif ctypes.get_last_error() == 5: den += 1
+                else: bad += 1
+            finally: k.CloseHandle(h)
+        return ok, den, bad
+
+
+def _cf_load(path):
+    try:
+        with open(path, encoding="utf-8") as f: d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception: return {}
+
+
+def _cf_save(path, d):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".tmp", "w", encoding="utf-8") as f: json.dump(d, f)
+        os.replace(path + ".tmp", path)
+    except Exception: pass
+
+
+def _cf_name(exe):
+    return re.sub(r"[^A-Za-z0-9 ._()+-]", "?", str(exe or "?"))[:40]
+
+
+def cf_metric(res, log, t):
+    """Kết quả 1 lượt → info.cpu_fair cho web (cùng dạng metrics.cpu_fair của máy chủ cloud phone): % + số luồng từng nhóm, số tiến trình
+       + luồng app của khách mỗi nhóm, đã dời 24 giờ, đang ghim, bị chặn, 3 lượt dời gần nhất."""
+    lg = [x for x in log if t - float(x[0]) < 86400]
+    return {"t": res.get("t"), "g": [x.get("pct") for x in res.get("grp") or []], "n": [x.get("n") for x in res.get("grp") or []],
+            "vm": res.get("vm"), "use": res.get("use"), "pin": res.get("pinned", 0), "deny": res.get("deny", 0), "unk": res.get("unk", 0),
+            "why": res.get("why", ""), "mv24": len(lg), "last": [{"n": x[1], "to": x[3], "t": int(x[0])} for x in lg[-3:]], "cfg": res.get("cfg"),
+            "pc": 1}
+
+
+def cf_round(w, path, on=True, dry=False, now=time.time, sleep=time.sleep, mypid=None):
+    """1 lượt cân CPU → (info.cpu_fair hoặc None khi máy chỉ 1 nhóm CPU, [dòng nhật ký]). on=False: trả mọi tiến trình đã dời về nhóm cũ 1 lần.
+       dry=True: chỉ đo + in, không dời, không ghi sổ."""
+    t = now(); mypid = os.getpid() if mypid is None else mypid
+    old = _cf_load(path)
+    old_p = old.get("procs") if isinstance(old.get("procs"), dict) else {}
+    log = [x for x in (old.get("log") or []) if isinstance(x, list) and len(x) == 4 and t - float(x[0] or 0) < 86400][-200:]
+    acts = []
+    if not on:                                                        # admin tắt → trả tiến trình đã dời về nhóm cũ
+        n = 0
+        pins = {k: o for k, o in old_p.items() if isinstance(o, dict) and o.get("pin") is not None and o.get("home") is not None and o["pin"] != o["home"]}
+        if pins and not dry:
+            pt = w.ptimes([int(o.get("pid") or 0) for o in pins.values()])
+            th = w.threads([int(o.get("pid") or 0) for o in pins.values()])
+            for k, o in pins.items():
+                pid = int(o.get("pid") or 0)
+                if pid not in pt or pt[pid][0] != o.get("c"): continue    # tiến trình đã thoát / PID của tiến trình khác
+                ok, den, bad = w.move(th.get(pid, []), int(o["home"])); n += 1
+                acts.append("%s: trả về CPU %d (%d luồng)" % (o.get("n") or k, int(o["home"]) + 1, ok))
+        if not dry: _cf_save(path, {"t": t, "procs": {}, "log": log, "off": True})
+        return {"off": True, "t": int(t), "reset": n, "pc": 1}, acts
+    try: ng = int(w.ngroups())
+    except Exception: ng = 1
+    if ng < 2: return None, acts
+    names = w.procs()
+    cand = {}
+    for pid, exe in names.items():
+        if pid in (0, 4, mypid) or str(exe).lower() in CF_SKIP: continue
+        s = w.session(pid)
+        if s is None or s < 1: continue                               # dịch vụ / tiến trình hệ thống (phiên 0) → không đụng
+        cand[pid] = exe
+    g0 = w.cpu_groups(); p0 = w.ptimes(list(cand)); w0 = now()
+    sleep(CF_SAMPLE_S)
+    g1 = w.cpu_groups(); p1 = w.ptimes(list(cand)); dt = max(0.5, now() - w0)
+    if not g0 or not g1: return {"t": int(t), "why": "khongdo", "pc": 1}, acts
+    grp = []
+    for g in sorted({x[0] for x in g1}):
+        ks = [x for x in g1 if x[0] == g and x in g0]
+        b = sum(g1[x][0] - g0[x][0] for x in ks); tt = sum(g1[x][1] - g0[x][1] for x in ks)
+        grp.append({"n": len(ks), "pct": round(max(0.0, min(100.0, 100.0 * b / tt)), 1) if tt > 0 else 0.0})
+    raw_g = [x["pct"] for x in grp]
+    og = old.get("ema") if isinstance(old.get("ema"), dict) else {}
+    if og.get("g") and len(og["g"]) == len(grp) and 0 <= t - float(og.get("t") or 0) < 180:     # TB với lần đo trước (≤ 3 phút, chưa dời gì)
+        for x, p in zip(grp, og["g"]): x["pct"] = round((x["pct"] + float(p)) / 2, 1)              # → CPU vọt lên chốc lát không làm dời app
+    seen = {}                                                         # khoá "pid:lúc tạo" → (pid, tên, luồng đang dùng)
+    for pid in cand:
+        if pid in p0 and pid in p1 and p0[pid][0] == p1[pid][0]:
+            seen["%d:%d" % (pid, p1[pid][0])] = (pid, cand[pid], max(0, p1[pid][1] - p0[pid][1]) / 1e7 / dt)
+    track = {k: v for k, v in seen.items() if v[2] >= CF_TRACK or k in old_p}
+    th = w.threads([v[0] for v in track.values()])
+    tg = w.tgroups([x for v in track.values() for x in th.get(v[0], [])])
+    procs, new = {}, {}
+    for k, (pid, exe, use) in track.items():
+        cnt = {}
+        for x in th.get(pid, []):
+            if x in tg: cnt[tg[x]] = cnt.get(tg[x], 0) + 1
+        g = max(cnt, key=lambda k_: (cnt[k_], -k_)) if cnt else None    # nhóm có NHIỀU luồng của tiến trình nhất
+        o = old_p.get(k) if isinstance(old_p.get(k), dict) else {}
+        u_ = (use + float(o["use"])) / 2 if o.get("use") is not None and t - float(old.get("t") or 0) < 180 else use
+        procs[k] = {"g": g, "use": round(u_, 2)}
+        e = {"pid": pid, "c": int(k.split(":")[1]), "n": _cf_name(exe), "home": o.get("home") if o.get("home") is not None else g, "use": round(use, 2)}
+        for kk in ("pin", "t", "deny"):
+            if o.get(kk) is not None: e[kk] = o[kk]
+        new[k] = e
+    rep = 0
+    for k, e in new.items():                                          # tiến trình đã ghim: dời nốt luồng mới sinh ở nhóm cũ
+        pin = e.get("pin")
+        if pin is None or float(e.get("deny") or 0) > t: continue
+        stray = [x for x in th.get(e["pid"], []) if tg.get(x) is not None and tg[x] != pin]
+        if stray and not dry: rep += w.move(stray, int(pin))[0]
+        procs[k]["g"] = int(pin)
+    moves, info = cf_plan(grp, procs, new, t)
+    moved = []
+    for k, f, to, u in moves:
+        e = new[k]
+        if dry: moved.append({"n": e["n"], "f": f, "to": to, "u": u, "dry": 1}); acts.append("(thử) %s: sẽ dời sang CPU %d (dùng %.1f luồng)" % (e["n"], to + 1, u)); continue
+        ok, den, bad = w.move(th.get(e["pid"], []), to)
+        if ok and ok >= den:
+            e.update(pin=to, t=t); procs[k]["g"] = to; moved.append({"n": e["n"], "f": f, "to": to, "u": u}); log.append([t, e["n"], f, to])
+            if e.get("home") == to: e.pop("pin", None)               # về đúng nhóm gốc → khỏi ghim
+            acts.append("%s: dời sang CPU %d (app dùng %.1f luồng, %d luồng đã dời) — CPU %d: %.0f%% · CPU %d: %.0f%%"
+                        % (e["n"], to + 1, u, ok, f + 1, grp[f]["pct"], to + 1, grp[to]["pct"]))
+        elif den:
+            e["deny"] = t + CF_DENY_S
+            acts.append("%s: KHÔNG dời được — app chặn đổi luồng (%d luồng bị từ chối), %d giờ sau thử lại" % (e["n"], den, CF_DENY_S // 3600))
+        else:
+            e["t"] = t
+            acts.append("%s: dời lỗi (%d luồng lỗi) — thử lại sau %d phút" % (e["n"], bad, CF_COOL_S // 60))
+    cnt_g = [0] * len(grp); use_g = [0.0] * len(grp)
+    for v in procs.values():
+        if v["g"] is not None and 0 <= v["g"] < len(grp) and v["use"] >= CF_TRACK: cnt_g[v["g"]] += 1; use_g[v["g"]] += v["use"]
+    res = {"ok": True, "t": int(t), "grp": grp, "vm": cnt_g, "use": [round(x, 1) for x in use_g], "n": len(procs),
+           "unk": sum(1 for v in procs.values() if v["g"] is None), "diff": info.get("diff"), "need": info.get("need"), "why": info.get("why", ""),
+           "moved": moved, "pinned": sum(1 for e in new.values() if e.get("pin") is not None and e.get("pin") != e.get("home")),
+           "deny": sum(1 for e in new.values() if float(e.get("deny") or 0) > t), "rep": rep, "cfg": [CF_MIN, CF_DIFF, CF_MAX, int(CF_COOL_S)]}
+    if not dry: _cf_save(path, {"t": t, "procs": new, "log": log[-200:], "ema": {} if moved else {"t": t, "g": raw_g}})   # vừa dời → lần sau đo mới hẳn
+    return cf_metric(res, log, t), acts
+
+
 # ====================================================================================== agent
 class Agent:
     def __init__(self, sysx, host, net, base=BASE, log=None):
@@ -581,6 +890,10 @@ class Agent:
         self.remote_err = ""                # lỗi mở gần nhất (ghi nhật ký 1 lần / loại lỗi)
         self.chrome_checked = False         # 05.12a: mỗi lần agent chạy xét tự cài Chrome (chỉ VPS ảo hoá) tối đa 1 lần
         self.chrome_status = ""             # "" | "not_vm" | "present" | "done" | "give_up" | "busy" | "ok" | "fail" | "err"
+        self.chrome_retry_at = None         # 07.12a: cài lỗi → lúc được thử lại (trong lần agent chạy này)
+        self.chrome_ver = ""; self.chrome_err = ""; self.chrome_tries = 0
+        self.cf_res = None                  # 07.12a: kết quả cân CPU gần nhất (info.cpu_fair) · cf_at: lúc có kết quả · cf_off: đã trả app về nhóm cũ (admin tắt)
+        self.cf_at = 0.0; self.cf_off = False; self.cf_srv = None
 
     def p(self, rel): return self.base + "\\" + rel
     def log(self, m): self._log(m)
@@ -627,7 +940,50 @@ class Agent:
             e = self.emu_info()
             if e: i["emu"] = e
         except Exception: pass
+        try:                                                        # 07.12a · VPS ảo hoá: Google Chrome đã có / đang cài / lỗi gì → web admin
+            c = self.chrome_info()
+            if c: i["chrome"] = c
+        except Exception: pass
+        try:                                                        # 07.12a · ⚖️ cân CPU giữa 2 CPU (máy 2 CPU)
+            f = self.cf_info()
+            if f: i["cpu_fair"] = f
+        except Exception: pass
         return i
+
+    def chrome_info(self):
+        """07.12a · {"s": tình trạng, "v": bản, "n": số lần đã thử, "e": lỗi gần nhất} — chỉ VPS ảo hoá (máy khác / chưa xét → None)."""
+        st = self.chrome_status
+        if not st or st == "not_vm": return None
+        out = {"s": st}
+        if self.chrome_ver: out["v"] = re.sub(r"[^0-9.]", "", self.chrome_ver)[:24]
+        if self.chrome_tries: out["n"] = int(self.chrome_tries)
+        if self.chrome_err and st in ("fail", "err", "give_up"): out["e"] = re.sub(r"[^ -~]", "?", self.chrome_err)[:120]
+        return out
+
+    # ------------------------------------------------------------------ 07.12a · ⚖️ cân CPU giữa 2 CPU
+    def cf_want(self):
+        """Bật trừ khi cb.json "cpu_fair": false hoặc bản kê admin công bố có "cpu_fair": false (nút ⚖️ Cân CPU máy PC trên web)."""
+        if self.cfg.get("cpu_fair") is False: return False
+        m = getattr(self, "last_manifest", None)
+        return not (isinstance(m, dict) and m.get("cpu_fair") is False)
+
+    def cf_tick(self, w, srv_paths=CF_SRV):
+        """1 lượt cân CPU (luồng nền ~1 phút / lần). Máy chủ cloud phone → không làm (cloudphoned tự cân). Trả info.cpu_fair hoặc None."""
+        if self.cf_srv is None: self.cf_srv = any(os.path.exists(x) for x in srv_paths)
+        if self.cf_srv: self.cf_res = None; return None
+        on = self.cf_want()
+        if not on and self.cf_off: return self.cf_res                 # đã trả app về nhóm cũ — chờ admin bật lại
+        res, acts = cf_round(w, self.p("logs\\cpufair.json"), on=on)
+        for a in acts: self.log("[cân CPU] " + a)
+        self.cf_off = not on
+        self.cf_res = res; self.cf_at = time.time()
+        return res
+
+    def cf_info(self):
+        r = self.cf_res
+        if not r: return None
+        if r.get("off"): return r
+        return r if time.time() - self.cf_at <= CF_FRESH_S else None
 
     def emu_info(self):
         """22.11c · Tình trạng ảo hoá cho giả lập Android (cb_provision.emu() ghi logs\\emu.json) → bản gọn gửi web; chưa có → None.
@@ -1337,17 +1693,27 @@ class Agent:
            PC thật / VPS GPU (không có vm\\maymau.ps1 hoặc vm\\maymau.done) → không làm gì.
            Khách tự gỡ Chrome sau khi đã có logs\\chrome.done (ok=true) → không cài lại. Thất bại 3 lần (qua các lần khởi động) → thôi."""
         try:
-            if self.chrome_checked: return self.chrome_status or "done"
+            if self.chrome_checked:
+                if not (self.chrome_retry_at is not None and self.chrome_status in ("fail", "err") and self.s.now() >= self.chrome_retry_at):
+                    return self.chrome_status or "done"
+                self.chrome_retry_at = None                         # 07.12a: lần trước lỗi → 2 giờ sau thử lại (không chờ máy khởi động lại)
             self.chrome_checked = True
             markers = [p for p in (self.p("vm\\maymau.ps1"), self.p("vm\\maymau.done")) if self.s.exists(p)]
             if not is_vps_vm(markers):
                 self.chrome_status = "not_vm"; return "not_vm"
             done_path = self.p("logs\\chrome.done")
             done = C.load_json(self.s, done_path)
+            if isinstance(done, dict) and done.get("ok") is not True and done.get("agent") != AGENT_VER and int(done.get("tries") or 0) > 0:
+                done = dict(done, tries=0)                          # 07.12a: lỗi ghi ở bản agent CŨ (kể cả đã "thôi" sau 3 lần) → bản mới được thử lại đủ 3 lần
             chk = exists_fn or chrome_exe_path
             exe = chk()
             st = chrome_state(done, bool(exe))
+            if isinstance(done, dict):
+                try: self.chrome_tries = int(done.get("tries") or 0)
+                except (TypeError, ValueError): pass
+                self.chrome_ver = str(done.get("ver") or ""); self.chrome_err = str(done.get("err") or "")
             if st == "present":
+                if not self.chrome_ver and isinstance(exe, str): self.chrome_ver = chrome_version(exe)
                 if done is None:
                     ver = chrome_version(exe) if isinstance(exe, str) else ""
                     try: C.save_json(self.s, done_path, {"ok": True, "ver": ver, "tries": 0, "ts": int(self.s.now()), "had": True})
@@ -1366,21 +1732,25 @@ class Agent:
             def run():
                 try:
                     ok, ver, err = inst(build)
-                    rec = {"ok": bool(ok), "ver": ver or "", "tries": tries, "ts": int(self.s.now())}
+                    rec = {"ok": bool(ok), "ver": ver or "", "tries": tries, "ts": int(self.s.now()), "agent": AGENT_VER}
                     if not ok and err: rec["err"] = str(err)[:200]
                     try: C.save_json(self.s, done_path, rec)
                     except Exception: pass
                     self.chrome_status = "ok" if ok else "fail"
+                    self.chrome_tries = tries; self.chrome_ver = ver or ""; self.chrome_err = "" if ok else str(err or "")[:200]
+                    if not ok and tries < CHROME_MAX_TRIES: self.chrome_retry_at = self.s.now() + CHROME_RETRY_S
                     if ok:
                         self.log("Google Chrome: đã cài xong (%s, lần %d)" % (ver or "?", tries))
                     else:
                         self.log("Google Chrome: chưa cài được (lần %d/%d): %s%s"
                                  % (tries, CHROME_MAX_TRIES, str(err)[:160], " — thôi không thử nữa" if tries >= CHROME_MAX_TRIES else ""))
                 except Exception as e:
-                    rec = {"ok": False, "ver": "", "tries": tries, "ts": int(self.s.now()), "err": str(e)[:200]}
+                    rec = {"ok": False, "ver": "", "tries": tries, "ts": int(self.s.now()), "err": str(e)[:200], "agent": AGENT_VER}
                     try: C.save_json(self.s, done_path, rec)
                     except Exception: pass
                     self.chrome_status = "fail"
+                    self.chrome_tries = tries; self.chrome_err = str(e)[:200]
+                    if tries < CHROME_MAX_TRIES: self.chrome_retry_at = self.s.now() + CHROME_RETRY_S
                     self.log("Google Chrome: lỗi luồng cài (lần %d/%d): %r" % (tries, CHROME_MAX_TRIES, e))
             threading.Thread(target=run, name="chrome-heal", daemon=True).start()
             return "start"
@@ -1470,6 +1840,7 @@ def cmd_run(argv):
     if not ag.net.url or not ag.net.key:
         log("THIẾU sb_url / sb_key trong %s — agent chờ (không làm gì)" % ag.p("cb.json"))
     secure(ag, log)
+    if WIN: cf_start(ag, log)                                         # 07.12a: ⚖️ cân CPU giữa 2 CPU (luồng nền, ~1 phút / lần)
     t_sec = time.time()
     while True:
         try: nap = ag.tick()
@@ -1482,6 +1853,22 @@ def cmd_run(argv):
         if since > 6 * 3600 or ag.sec_now or (since > 300 and ag.ident and ag.fail == 0 and vga_pending()):     # driver VGA còn chờ mạng → máy có mạng rồi thì cài nốt
             ag.sec_now = False; secure(ag, log); t_sec = time.time()                   # 21.11h: shop vừa đổi công tắc quyền Admin → làm ngay
         time.sleep(max(1, min(900, nap)))
+
+
+def cf_start(ag, log):
+    """07.12a · luồng nền cân CPU: chờ CF_FIRST_S giây sau khi agent chạy rồi ~CF_EVERY_S giây / lượt. Lỗi → ghi nhật ký tối đa 6 giờ / lần."""
+    def loop():
+        time.sleep(CF_FIRST_S)
+        w, said = None, 0.0
+        while True:
+            try:
+                if w is None: w = CfWin()
+                ag.cf_tick(w)
+            except Exception as e:
+                if time.time() - said > 6 * 3600: said = time.time(); log("[cân CPU] lỗi: %r" % (e,))
+            time.sleep(CF_EVERY_S)
+    try: threading.Thread(target=loop, name="cpufair", daemon=True).start()
+    except Exception as e: log("[cân CPU] không chạy được luồng: %r" % (e,))
 
 
 def vga_pending(base=BASE):

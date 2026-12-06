@@ -192,6 +192,26 @@ try:
        len(fl_calls) == 3 and d_fl and d_fl["ok"] is False and d_fl["tries"] == 3 and rf4 == "give_up",
        (len(fl_calls), d_fl, rf4))
 
+    # 3e. 07.12a · đã "thôi" ở bản agent CŨ (chrome.done không có "agent" / khác AGENT_VER) → bản mới thử lại đủ 3 lần rồi mới thôi
+    fs_old = mk_win_fs(marker="vm\\maymau.done"); old_calls = []
+    C.save_json(fs_old, "C:\\CloudBluePC\\logs\\chrome.done", {"ok": False, "ver": "", "tries": 3, "ts": 1, "err": "loi cu"})
+    for _ in range(3):
+        ag_o = pcagent.Agent(fs_old, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+        ro = ag_o.chrome_heal(installer=lambda b: old_calls.append(b) or (False, "", "van loi"), exists_fn=lambda: "")
+        join_chrome()
+        assert ro == "start", ro
+    d_o = C.load_json(fs_old, "C:\\CloudBluePC\\logs\\chrome.done")
+    ag_o4 = pcagent.Agent(fs_old, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+    ro4 = ag_o4.chrome_heal(installer=lambda b: old_calls.append(b) or (True, "131.0.0.0", ""), exists_fn=lambda: "")
+    ck("đã thôi ở bản agent cũ → bản 07.12a thử lại 3 lần (ghi agent=07.12a) rồi mới thôi",
+       len(old_calls) == 3 and d_o["tries"] == 3 and d_o.get("agent") == pcagent.AGENT_VER and d_o.get("err") == "van loi" and ro4 == "give_up",
+       (len(old_calls), d_o, ro4))
+    fs_ok = mk_win_fs(marker="vm\\maymau.done"); ok_calls = []
+    C.save_json(fs_ok, "C:\\CloudBluePC\\logs\\chrome.done", {"ok": True, "ver": "131.0.0.1", "tries": 1, "ts": 1})
+    ag_ok = pcagent.Agent(fs_ok, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+    rk = ag_ok.chrome_heal(installer=lambda b: ok_calls.append(b) or (True, "131.0.0.0", ""), exists_fn=lambda: "")
+    ck("đã cài xong ở bản cũ (khách gỡ sau đó) → bản mới vẫn KHÔNG cài lại", rk == "done" and not ok_calls, (rk, ok_calls))
+
     print("4. Luồng Agent Linux (cbagent.chrome_install + LinuxAgent.chrome_heal, mock sh)")
     _vm0, _kr0, _ls0, _sh0, _wh0 = cbagent.VM_MARK, cbagent.CHROME_KEYRING, cbagent.CHROME_LIST, cbagent.sh, cbagent.shutil.which
     try:
