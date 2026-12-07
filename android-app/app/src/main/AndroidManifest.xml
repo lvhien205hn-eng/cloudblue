@@ -19,20 +19,22 @@
         android:theme="@style/AppTheme">
 
         <!-- Màn đăng nhập (mở app vào đây; đã đăng nhập thì tự chuyển sang danh sách máy) -->
+        <!-- Màn đăng nhập thật (07/12: lớp LoginScreen). Biểu tượng ngoài màn hình chính là 2 alias bên dưới. -->
         <activity
-            android:name=".LoginActivity"
+            android:name=".LoginScreen"
             android:exported="true"
             android:windowSoftInputMode="adjustResize" />
-        <!-- 07/12 · 🎄 Biểu tượng ngoài màn hình chính: .Home = logo thường (bật sẵn), .HomeNoel = logo Noel (tắt sẵn).
-             App tự đổi theo công tắc Noel trên web (NoelIcon.java). Máy cloud: máy chủ tắt cả 2 (cpapi.clone_icons). -->
-        <activity-alias android:name=".Home" android:targetActivity=".LoginActivity" android:exported="true" android:enabled="true"
+        <!-- 07/12 · 🎄 Biểu tượng ngoài màn hình chính: .LoginActivity = logo thường (bật sẵn, GIỮ ĐÚNG TÊN CŨ để launcher không xoá biểu tượng
+             khách đã kéo ra màn hình chính khi cập nhật app), .HomeNoel = logo Noel (tắt sẵn). App tự đổi theo công tắc Noel trên web (NoelIcon.java).
+             Máy cloud: máy chủ tắt .LoginActivity (+ .HomeNoel) để ẩn app như cũ (cpapi.clone_icons). -->
+        <activity-alias android:name=".LoginActivity" android:targetActivity=".LoginScreen" android:exported="true" android:enabled="true"
             android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
-        <activity-alias android:name=".HomeNoel" android:targetActivity=".LoginActivity" android:exported="true" android:enabled="false"
+        <activity-alias android:name=".HomeNoel" android:targetActivity=".LoginScreen" android:exported="true" android:enabled="false"
             android:icon="@mipmap/ic_launcher_noel" android:roundIcon="@mipmap/ic_launcher_noel_round">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

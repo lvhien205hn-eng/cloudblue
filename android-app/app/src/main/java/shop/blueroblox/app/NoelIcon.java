@@ -11,17 +11,17 @@ import java.text.SimpleDateFormat;
 import java.util.Locale;
 import java.util.TimeZone;
 
-/** 07/12 · 🎄 Logo app Noel đi theo công tắc Noel của web (⚙️ Cài đặt › 🎄 Noel: settings.data noel_on · noel_until · noel_logo).
- *  Biểu tượng ngoài màn hình chính = 2 activity-alias của LoginActivity: .Home (logo thường, bật sẵn) và .HomeNoel (logo Noel, tắt sẵn).
+/** 07/12 · 🎄 Logo app Noel đi theo công tắc Noel của web (⚙️ Cài đặt › 🎄 Noel: settings.data xmas_on · xmas_until · xmas_logo).
+ *  Biểu tượng ngoài màn hình chính = 2 activity-alias của LoginScreen: .LoginActivity (logo thường, bật sẵn, giữ tên cũ) và .HomeNoel (logo Noel, tắt sẵn).
  *  Đọc công tắc khi mở danh sách máy (nhớ 10 phút); chỉ đổi biểu tượng lúc khách rời app (onStop) để không chen ngang lúc đang dùng.
- *  Máy cloud (máy chủ đã ẩn app: tắt LoginActivity hoặc tắt cả 2 biểu tượng) → không đụng gì. */
+ *  Máy cloud (máy chủ đã ẩn app: cả 2 biểu tượng đều tắt) → không đụng gì. */
 final class NoelIcon {
     private NoelIcon() { }
 
     static volatile Boolean want = null;
     static volatile long at = 0;
 
-    private static final String P = LoginActivity.class.getPackage().getName();
+    private static final String P = LoginScreen.class.getPackage().getName();
 
     /** row = {"on","until","logo"} dạng chữ (lấy bằng ->>). Bật khi công tắc bật, chưa quá ngày tự tắt (hết ngày đó giờ VN), admin không tắt riêng phần logo. */
     static boolean logoOn(JSONObject row, long nowMs) {
@@ -47,7 +47,7 @@ final class NoelIcon {
         long now = System.currentTimeMillis();
         if (!force && at > 0 && now - at < 10 * 60_000L) return;
         try {
-            Object r = Api.get("settings?id=eq.1&select=on:data->>noel_on,until:data->>noel_until,logo:data->>noel_logo");
+            Object r = Api.get("settings?id=eq.1&select=on:data->>xmas_on,until:data->>xmas_until,logo:data->>xmas_logo");
             JSONObject row = r instanceof JSONArray ? ((JSONArray) r).optJSONObject(0) : null;
             if (row != null) { want = logoOn(row, now); at = now; }
         } catch (Exception ignored) { }
@@ -58,20 +58,18 @@ final class NoelIcon {
         Api.bg(() -> { fetch(false); return Boolean.TRUE; }, r -> { }, m -> { });
     }
 
-    /** Đặt đúng biểu tượng theo công tắc (gọi lúc khách rời app). Bật biểu tượng mới TRƯỚC rồi mới tắt cái cũ → không lúc nào mất hẳn biểu tượng. */
+    /** Đặt đúng biểu tượng theo công tắc (gọi lúc cả app đã ra nền). Bật biểu tượng mới TRƯỚC rồi mới tắt cái cũ → không lúc nào mất hẳn biểu tượng. */
     static void apply(Context c) {
         Boolean w = want;
         if (w == null || c == null) return;
         try {
             PackageManager pm = c.getPackageManager();
             String pkg = c.getPackageName();
-            ComponentName login = new ComponentName(pkg, P + ".LoginActivity");
-            ComponentName home = new ComponentName(pkg, P + ".Home");
-            ComponentName noel = new ComponentName(pkg, P + ".HomeNoel");
-            if (pm.getComponentEnabledSetting(login) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) return;      // máy cloud: máy chủ ẩn app
+            ComponentName home = new ComponentName(pkg, P + ".LoginActivity");                                       // alias logo thường
+            ComponentName noel = new ComponentName(pkg, P + ".HomeNoel");                                            // alias logo Noel
             boolean homeOn = pm.getComponentEnabledSetting(home) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED;  // mặc định (manifest) = bật
             boolean noelOn = pm.getComponentEnabledSetting(noel) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;   // mặc định (manifest) = tắt
-            if (!homeOn && !noelOn) return;                                                                          // máy chủ đã ẩn cả 2
+            if (!homeOn && !noelOn) return;                                    // máy cloud: máy chủ đã ẩn app → không đụng
             if (noelOn == w && homeOn == !w) return;
             int k = PackageManager.DONT_KILL_APP;
             if (w) {
@@ -80,20 +78,6 @@ final class NoelIcon {
             } else {
                 pm.setComponentEnabledSetting(home, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, k);
                 pm.setComponentEnabledSetting(noel, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, k);
-            }
-        } catch (Exception ignored) { }
-    }
-
-    /** Máy cloud: máy chủ tắt LoginActivity để ẩn app → ẩn luôn 2 biểu tượng (bản máy chủ cũ chưa biết .Home / .HomeNoel). */
-    static void hideIfHidden(Context c) {
-        try {
-            PackageManager pm = c.getPackageManager();
-            String pkg = c.getPackageName();
-            if (pm.getComponentEnabledSetting(new ComponentName(pkg, P + ".LoginActivity")) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) return;
-            for (String n : new String[]{".Home", ".HomeNoel"}) {
-                ComponentName cn = new ComponentName(pkg, P + n);
-                if (pm.getComponentEnabledSetting(cn) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
-                    pm.setComponentEnabledSetting(cn, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
             }
         } catch (Exception ignored) { }
     }

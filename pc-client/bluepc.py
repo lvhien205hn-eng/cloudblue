@@ -9918,7 +9918,7 @@ def apply_remote_rtc(pc_json):
     return want
 
 
-# 07/12 · 🎄 Logo Noel đi theo công tắc Noel của web (⚙️ Cài đặt › 🎄 Noel: settings.data noel_on · noel_until · noel_logo).
+# 07/12 · 🎄 Logo Noel đi theo công tắc Noel của web (⚙️ Cài đặt › 🎄 Noel: settings.data xmas_on · xmas_until · xmas_logo).
 #   Chỉ đổi logo cửa sổ + thanh tác vụ (file .exe / lối tắt giữ logo thường). Nhớ trạng thái lần trước trong prefs để mở app không bị nháy logo.
 NOEL_ICON = {"on": bool(prefs().get("noel_ico")), "t": 0.0}
 
@@ -9939,7 +9939,7 @@ def noel_logo_on(d):
 def noel_fetch(timeout=8):
     """Đọc công tắc Noel (khoá công khai, chỉ 3 ô). Lỗi mạng → giữ trạng thái cũ."""
     try:
-        sel = urllib.parse.quote("on:data->>noel_on,until:data->>noel_until,logo:data->>noel_logo", safe=":,")
+        sel = urllib.parse.quote("on:data->>xmas_on,until:data->>xmas_until,logo:data->>xmas_logo", safe=":,")
         code, raw = http("GET", SB + "/rest/v1/settings?id=eq.1&select=" + sel, headers={"apikey": KEY}, timeout=timeout)
         rows = json.loads(raw.decode("utf-8") or "[]") if code == 200 else None
         if isinstance(rows, list) and rows and isinstance(rows[0], dict):

@@ -1159,8 +1159,8 @@ def clone_icons(port):
             os.replace(apk + ".part", apk)
             adb(port, ["install", "-r", "--user", "0", apk], timeout=300)
             shell(port, f"pm disable {BR_PKG}/.LoginActivity >/dev/null 2>&1 || su -c 'pm disable {BR_PKG}/.LoginActivity' >/dev/null 2>&1", 20)
-        # 07/12: app mới có biểu tượng .Home / .HomeNoel (logo Noel theo công tắc) → máy cloud ẩn cả 2 (chạy mỗi lần, không chỉ lúc cài)
-        shell(port, "; ".join(f"pm disable {BR_PKG}/{c} >/dev/null 2>&1 || su -c 'pm disable {BR_PKG}/{c}' >/dev/null 2>&1" for c in (".Home", ".HomeNoel")), 20)
+        # 07/12: app mới có thêm biểu tượng .HomeNoel (logo Noel theo công tắc, mặc định tắt) → máy cloud luôn ẩn (chạy mỗi lần, không chỉ lúc cài)
+        shell(port, f"pm disable {BR_PKG}/.HomeNoel >/dev/null 2>&1 || su -c 'pm disable {BR_PKG}/.HomeNoel' >/dev/null 2>&1", 20)
         LU = "pm list users | sed -n 's/.*UserInfo{\\([0-9]*\\):CloneTab[0-9]*:.*/\\1/p'"
         n = 0
         for u in out(shell(port, LU, 20)).split():
