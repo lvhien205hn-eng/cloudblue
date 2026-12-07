@@ -47,6 +47,7 @@
 #      kênh 0–3) & số trang RAM Windows đã loại; khi có lỗi RAM thật → bật chính sách PFA (MemPersistOffline 1, MemPfaThreshold ≤ 4).
 #    · (07.12i) 📦 WinRAR tự cài 1 lần cho mọi máy Windows khách thuê (bỏ qua máy chủ cloud phone) — tải bản 7.23 tiếng Việt, kiểm sha256 + chữ ký
 #      Authenticode (win.rar GmbH), cài im lặng /S, ghi logs\winrar.done, lỗi thử lại sau 2 giờ (tối đa 3 lần), báo web info.winrar.
+#    · (07.12j) VPS ảo hoá: tự cài CloudBlue Game Java (Java 8 Temurin + MicroEmulator 2.0.4 gốc) — kéo thả game .jar là chơi
 #    · (07.12g) 🔧 tự sửa driver VGA: card NVIDIA báo mã 32 (dịch vụ driver nvlddmkm bị đặt Disabled — 07/12 máy 100 sau khi Windows Update
 #      tự cập nhật + khởi động lại: card mất driver, khách treo tool không có card đồ hoạ) → đặt lại Start = 3 + khởi động lại RIÊNG thiết bị card
 #      (tắt / bật thiết bị, không khởi động lại máy). Tối đa 1 lần / 6 giờ; vẫn lỗi → web báo "cần khởi động lại máy".
@@ -71,7 +72,10 @@ import cbrec                                                     # noqa: E402
 import cbsys                                                     # noqa: E402
 from cbsys import BUS_EXTERNAL, WIN, WinSys                                    # noqa: E402
 
-AGENT_VER = "07.12i"
+try: import cbgamejava as GJ                                                     # noqa: E402
+except Exception: GJ = None
+
+AGENT_VER = "07.12j"
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
 UPDATE_REL = re.compile(r"^(agent|lib|os|pe)/[A-Za-z0-9_.-]{1,60}\.(py|cmd|xml|json|txt|pem|ini)$")
 UPDATE_BASE = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/"       # chỉ nhận bản cập nhật từ kho này
@@ -117,6 +121,8 @@ WINRAR_MIN_BYTES = 1 << 20
 WINRAR_MAX_TRIES = 3
 WINRAR_RETRY_S = 2 * 3600
 WINRAR_TIMEOUT_S = 600
+GJ_MAX_TRIES = 3
+GJ_RETRY_S = 2 * 3600
 
 
 # ====================================================================================== đọc phần cứng (không cần WMI)
@@ -1566,6 +1572,10 @@ class Agent:
         self.winrar_status = ""             # "" | "skip" | "present" | "done" | "give_up" | "busy" | "ok" | "fail" | "err"
         self.winrar_retry_at = None         # 07.12i: cài lỗi → lúc được thử lại (trong lần agent chạy này)
         self.winrar_ver = ""; self.winrar_err = ""; self.winrar_tries = 0
+        self.gamejava_checked = False       # 07.12j: mỗi lần agent chạy xét tự cài CloudBlue Game Java (chỉ VPS ảo hoá) tối đa 1 lần
+        self.gamejava_status = ""           # "" | "not_vm" | "skip" | "present" | "done" | "give_up" | "busy" | "ok" | "fail" | "err"
+        self.gamejava_retry_at = None       # 07.12j: cài lỗi → lúc được thử lại (trong lần agent chạy này)
+        self.gamejava_ver = ""; self.gamejava_err = ""; self.gamejava_tries = 0
         self.cf_res = None                  # 07.12a: kết quả cân CPU gần nhất (info.cpu_fair) · cf_at: lúc có kết quả · cf_off: đã trả app về nhóm cũ (admin tắt)
         self.cf_at = 0.0; self.cf_off = False; self.cf_srv = None
         self.hl_res = None; self.hl_at = 0.0     # 07.12c · 🩺 kết quả đọc nhật ký sập (hl_scan) + lúc đọc
@@ -1626,6 +1636,10 @@ class Agent:
         try:                                                        # 07.12i · WinRAR đã có / đang cài / lỗi gì → web admin
             w = self.winrar_info()
             if w: i["winrar"] = w
+        except Exception: pass
+        try:                                                        # 07.12j · VPS ảo hoá: CloudBlue Game Java đã có / đang cài / lỗi gì → web admin
+            g = self.gamejava_info()
+            if g: i["gamejava"] = g
         except Exception: pass
         try:                                                        # 07.12a · ⚖️ cân CPU giữa 2 CPU (máy 2 CPU)
             f = self.cf_info()
@@ -1753,6 +1767,16 @@ class Agent:
         if self.winrar_ver: out["v"] = re.sub(r"[^0-9.]", "", self.winrar_ver)[:24]
         if self.winrar_tries: out["n"] = int(self.winrar_tries)
         if self.winrar_err and st in ("fail", "err", "give_up"): out["e"] = re.sub(r"[^ -~]", "?", self.winrar_err)[:120]
+        return out
+
+    def gamejava_info(self):
+        """07.12j · {"s": tình trạng, "v": bản, "n": số lần đã thử, "e": lỗi gần nhất} — chỉ VPS ảo hoá (máy khác / bỏ qua / chưa xét → None)."""
+        st = self.gamejava_status
+        if not st or st in ("not_vm", "skip"): return None
+        out = {"s": st}
+        if self.gamejava_ver: out["v"] = re.sub(r"[^0-9.]", "", self.gamejava_ver)[:24]
+        if self.gamejava_tries: out["n"] = int(self.gamejava_tries)
+        if self.gamejava_err and st in ("fail", "err", "give_up"): out["e"] = re.sub(r"[^ -~]", "?", self.gamejava_err)[:120]
         return out
 
     # ------------------------------------------------------------------ 07.12a · ⚖️ cân CPU giữa 2 CPU
@@ -2624,6 +2648,91 @@ class Agent:
             self.log("WinRAR: lỗi xét cài đặt: %r" % (e,))
             return "err"
 
+    def gamejava_heal(self, installer=None, exists_fn=None):
+        """07.12j · VPS ảo hoá: tự cài CloudBlue Game Java 1 lần ở luồng nền (không chặn vòng chính).
+           PC thật / VPS GPU (không có vm\\maymau.ps1 hoặc vm\\maymau.done) → not_vm.
+           Đã done mà file .ps1 trên đĩa khác GJ.ps1_bytes() → tự ghi đè .ps1 (không tải lại gì)."""
+        try:
+            if self.gamejava_checked:
+                if not (self.gamejava_retry_at is not None and self.gamejava_status in ("fail", "err") and self.s.now() >= self.gamejava_retry_at):
+                    return self.gamejava_status or "done"
+                self.gamejava_retry_at = None
+            self.gamejava_checked = True
+            if GJ is None:
+                self.gamejava_status = "skip"; return "skip"
+            markers = [p for p in (self.p("vm\\maymau.ps1"), self.p("vm\\maymau.done")) if self.s.exists(p)]
+            if not is_vps_vm(markers):
+                self.gamejava_status = "not_vm"; return "not_vm"
+            done_path = self.p("logs\\gamejava.done")
+            done = C.load_json(self.s, done_path)
+            if isinstance(done, dict) and done.get("ok") is not True and done.get("agent") != AGENT_VER:
+                try: old_tries = int(done.get("tries") or 0)
+                except (TypeError, ValueError): old_tries = 0
+                if old_tries > 0:
+                    done = dict(done, tries=0)
+            chk = exists_fn or GJ.is_installed
+            installed = bool(chk())
+            st = GJ.gj_state(done, installed)
+            if isinstance(done, dict):
+                try: self.gamejava_tries = int(done.get("tries") or 0)
+                except (TypeError, ValueError): pass
+                self.gamejava_ver = str(done.get("ver") or ""); self.gamejava_err = str(done.get("err") or "")
+            if st in ("present", "done"):
+                if st == "present" and done is None:
+                    try: C.save_json(self.s, done_path, {"ok": True, "ver": GJ.GJ_VER, "tries": 0, "ts": int(self.s.now()), "had": True, "agent": AGENT_VER})
+                    except Exception: pass
+                try:
+                    if self.s.exists(GJ.PS1_PATH):
+                        want_ps1 = GJ.ps1_bytes()
+                        if self.s.read_bytes(GJ.PS1_PATH) != want_ps1:
+                            self.s.write_bytes(GJ.PS1_PATH, want_ps1)
+                            self.log("CloudBlue Game Java: đã cập nhật file giao diện (%s)" % GJ.GJ_VER)
+                except Exception as e:
+                    self.log("CloudBlue Game Java: chưa cập nhật được file giao diện: %r" % (e,))
+                self.gamejava_status = st; return st
+            if st == "give_up":
+                self.gamejava_status = st; return st
+            try: prev_tries = int((done or {}).get("tries") or 0) if isinstance(done, dict) else 0
+            except (TypeError, ValueError): prev_tries = 0
+            tries = prev_tries + 1
+            inst = installer or (lambda: GJ.install_win(
+                download=lambda u, d: chrome_download(u, d, base=self.base),
+                verify_sig=lambda p: chrome_verify_sig(p, GJ.JRE_SIGNER),
+                run=chrome_run_inst,
+                log=self.log,
+            ))
+            self.gamejava_status = "busy"
+
+            def run():
+                try:
+                    ok, ver, err = inst()
+                    rec = {"ok": bool(ok), "ver": ver or "", "tries": tries, "ts": int(self.s.now()), "agent": AGENT_VER}
+                    if not ok and err: rec["err"] = str(err)[:200]
+                    try: C.save_json(self.s, done_path, rec)
+                    except Exception: pass
+                    self.gamejava_status = "ok" if ok else "fail"
+                    self.gamejava_tries = tries; self.gamejava_ver = ver or ""; self.gamejava_err = "" if ok else str(err or "")[:200]
+                    if not ok and tries < GJ_MAX_TRIES: self.gamejava_retry_at = self.s.now() + GJ_RETRY_S
+                    if ok:
+                        self.log("CloudBlue Game Java: đã cài xong (%s, lần %d)" % (ver or "?", tries))
+                    else:
+                        self.log("CloudBlue Game Java: chưa cài được (lần %d/%d): %s%s"
+                                 % (tries, GJ_MAX_TRIES, str(err)[:160], " — thôi không thử nữa" if tries >= GJ_MAX_TRIES else ""))
+                except Exception as e:
+                    rec = {"ok": False, "ver": "", "tries": tries, "ts": int(self.s.now()), "err": str(e)[:200], "agent": AGENT_VER}
+                    try: C.save_json(self.s, done_path, rec)
+                    except Exception: pass
+                    self.gamejava_status = "fail"
+                    self.gamejava_tries = tries; self.gamejava_err = str(e)[:200]
+                    if tries < GJ_MAX_TRIES: self.gamejava_retry_at = self.s.now() + GJ_RETRY_S
+                    self.log("CloudBlue Game Java: lỗi luồng cài (lần %d/%d): %r" % (tries, GJ_MAX_TRIES, e))
+            threading.Thread(target=run, name="gamejava-heal", daemon=True).start()
+            return "start"
+        except Exception as e:
+            self.gamejava_status = "err"
+            self.log("CloudBlue Game Java: lỗi xét cài đặt: %r" % (e,))
+            return "err"
+
     def tick(self):
         """1 nhịp làm việc. Trả số giây nghỉ trước nhịp sau."""
         nap = self._tick()
@@ -2632,6 +2741,8 @@ class Agent:
             self.chrome_heal()
             try: self.winrar_heal()
             except Exception as e: self.log("WinRAR: lỗi gọi cài đặt: %r" % (e,))
+            try: self.gamejava_heal()
+            except Exception as e: self.log("CloudBlue Game Java: lỗi gọi cài đặt: %r" % (e,))
         self.write_status()
         return nap
 
