@@ -24,6 +24,7 @@ public class CloneLaunch extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         Ui.loadLang(this);
+        NoelIcon.hideIfHidden(this);                // 07/12: máy chủ ẩn app (tắt LoginActivity) → ẩn luôn .Home / .HomeNoel
         try { open(); } catch (Exception e) { Toast.makeText(this, Ui.L("Chưa mở được bản clone: ", "Couldn't open the clone: ") + e.getMessage(), Toast.LENGTH_LONG).show(); }
         finish();
     }

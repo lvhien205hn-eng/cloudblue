@@ -102,6 +102,7 @@ final class StreamPool {
                 if (startedCount == 0 && !a.isChangingConfigurations()) {
                     sweep();
                     if (size() > 0) KeepService.start(app);
+                    NoelIcon.apply(app);                // 07/12 · 🎄 cả app đã ra nền → đổi logo theo công tắc Noel (không chen lúc đang điều khiển máy)
                 }
             }
 
