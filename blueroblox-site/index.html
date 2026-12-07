@@ -745,6 +745,12 @@ html[data-theme] .nbulk>.nacts{background:var(--sunk)}
 /* 05/12 · G · Giảm giá theo số lượng (thẻ khách + hộp mua + bảng quản trị) */
 .qd-tag{display:inline-block;font-size:11px;font-weight:700;color:var(--ok);background:rgba(60,224,176,.12);border:1px solid rgba(60,224,176,.35);border-radius:99px;padding:2px 8px;line-height:1.35;white-space:nowrap}
 .qd-tag.sm{font-size:10.5px;padding:1px 6px;margin-left:4px;vertical-align:middle}
+/* 07/12 · 🎄 Giảm giá Noel (SQL v91): nhãn đỏ trên mọi thẻ sản phẩm (trừ Clone) + góc ảnh */
+.qd-tag.xs-tag{color:#fff;background:linear-gradient(90deg,#dc2626,#16a34a);border-color:transparent;box-shadow:0 2px 10px rgba(220,38,38,.35)}
+.m3-box .qd-tag.xs-tag{font-size:12.5px;padding:3px 10px;margin:2px 0 4px}
+.thumb .xs-rib{position:absolute;right:8px;top:8px;z-index:3;padding:3px 8px;border-radius:8px;background:#dc2626;color:#fff;font:800 13px/1.2 var(--body,system-ui);box-shadow:0 3px 12px rgba(220,38,38,.45);pointer-events:none}
+.m3-li .thumb .xs-rib{right:2px;top:2px;padding:1px 4px;font-size:10px;border-radius:6px}
+.qd-box .qd-hit.xs,.qd-hit.xs{color:#dc2626}
 .qd-box{display:grid;gap:4px;padding:8px 11px;border-radius:10px;border:1px solid rgba(60,224,176,.32);background:rgba(60,224,176,.08);font-size:12.5px;line-height:1.45}
 .qd-box[hidden]{display:none}
 .qd-box .qd-hit{color:var(--ok);font-weight:700}
@@ -4287,6 +4293,12 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
         <label class="mtrow full"><span class="sw"><input type="checkbox" id="noel-logo" checked><i></i></span><span><b>Đổi luôn logo sang logo Noel (web + app Android + app PC)</b><small>Chỉ có tác dụng khi công tắc Noel ở trên đang bật; tắt là logo về như cũ. Web: biểu tượng tab + biểu tượng "Thêm vào màn hình chính". App Android (từ bản 1.205): biểu tượng app đổi lúc khách thoát app. App PC (từ bản 1.194): logo cửa sổ + thanh tác vụ. App chỉ đổi logo, không có tuyết / trang trí.</small></span></label>
         <div class="hint full">👁 <b>Xem thử</b> mở trang chủ ở tab mới với mẫu đang chọn — <b>chỉ máy bạn thấy</b>, khách vẫn thấy web bình thường. Gửi link xem thử cho người khác cũng chỉ máy họ thấy. Máy yếu hoặc khách tắt hiệu ứng: đồ trang trí đứng yên, không tốn pin.</div>
         <div class="hint full" id="noel-state"></div>
+        <h3 class="full" style="margin-top:14px">🎁 Giảm giá Noel</h3>
+        <label class="mtrow full"><span class="sw"><input type="checkbox" id="xs-on"><i></i></span><span><b>Bật giảm giá Noel cho mọi mặt hàng (trừ hàng bán tài khoản — Clone)</b><small>Áp cho mọi đơn MUA MỚI: điện thoại đám mây, máy thật, VPS GPU, VPS NVMe, proxy… Gia hạn / nâng cấp / mua thêm ổ không giảm. Mọi thẻ sản phẩm hiện nhãn đỏ «🎄 Noel giảm X%» + góc ảnh «−X%»; giá «từ…» và tổng tiền khi thanh toán đã trừ sẵn. Cộng thêm giảm theo số lượng và mã giảm giá (tổng giảm tối đa 90%). Bật / tắt độc lập với giao diện Noel ở trên.</small></span></label>
+        <label>Giảm (%)<input id="xs-pct" type="number" min="1" max="90" step="1" value="25"></label>
+        <label>⏳ Tự tắt sau ngày (để trống = tới khi bạn tắt)<input id="xs-until" type="date"></label>
+        <div class="hint full" id="xs-state"></div>
+        <div class="acts full"><button class="btn" type="button" id="xs-save">💾 Lưu giảm giá Noel</button></div>
         <div class="acts full"><button class="btn" type="button" id="noel-save">💾 Lưu</button><button class="btn ghost" type="button" id="noel-try">👁 Xem thử (tab mới)</button><button class="btn ghost" type="button" id="noel-prev" title="Mẫu trước">◀</button><button class="btn ghost" type="button" id="noel-next" title="Mẫu sau">▶</button><span class="hint" id="noel-msg"></span></div>
       </div>
       </div>
@@ -5412,11 +5424,31 @@ function qdRentNote(key) {
     + ts.map(t => (vi ? `từ máy thứ ${t.q} −${t.p}%` : `from machine #${t.q} −${t.p}%`)).join(" · ")
     + ` <small>(${vi ? "tính theo số máy bạn đang thuê, kể cả máy này — giá giảm được trừ khi thanh toán" : "counted from the machines you already rent, including this one — applied at checkout"})</small></div>`;
 }
+/* 07/12 · 🎄 Giảm giá Noel (settings.data.xmas_sale · xmas_sale_pct · xmas_sale_until — máy chủ trừ tiền từ SQL v91: xmas_sale_v >= 91).
+   Mọi đơn mua mới trừ hàng bán tài khoản (Clone); gia hạn / nâng cấp không giảm. Gộp với giảm theo số lượng: 100 − (100 − a)·(100 − b)/100 (trần 90) — y hệt SQL. */
+function xsPctAll() {
+  if (typeof SITE === "undefined" || !SITE || SITE.xmas_sale !== true || !(Number(SITE.xmas_sale_v) >= 91)) return 0;
+  const u = SITE.xmas_sale_until; if (typeof u === "string" && /^\d{4}-\d{2}-\d{2}$/.test(u) && Date.now() > Date.parse(u + "T23:59:59+07:00")) return 0;
+  const r = SITE.xmas_sale_pct == null ? "" : String(SITE.xmas_sale_pct), v = /^\d{1,2}$/.test(r) ? +r : 25;
+  return Math.max(0, Math.min(90, v));
+}
+function xsPct(key) {
+  const p = xsPctAll(); if (!p) return 0;
+  if (typeof key === "string" && key.startsWith("prod:") && typeof P !== "undefined" && Array.isArray(P)) {
+    const it = P.find(x => x && String(x.id) === key.slice(5)); if (it && it.cat === "clone") return 0;
+  }
+  return p;
+}
+const xsJoin = (a, b) => Math.min(90, 100 - Math.floor((100 - a) * (100 - b) / 100));
+const xsApply = (v, key) => { const s = Math.max(0, Math.round(+v || 0)), p = xsPct(key); return p > 0 ? Math.floor(s * (100 - p) / 100) : s; };
+const xsLow = (v, key) => { const p = xsPct(key); return p > 0 ? (+v || 0) * (100 - p) / 100 : (+v || 0); };
+function xsTagHtml(sm) { const p = xsPctAll(); return p ? `<span class="qd-tag xs-tag${sm ? " sm" : ""}">🎄 ${esc(L(`Noel giảm ${p}%`, `Xmas ${p}% off`))}</span>` : ""; }
 function qdPct(key, qty) {
-  const n = Math.floor(+qty || 0); if (n < 2) return 0;
+  const n = Math.floor(+qty || 0);
   let pct = 0;
-  for (const t of qdTiers(key)) if (t.q <= n) pct = t.p;
-  return pct;
+  if (n >= 2) for (const t of qdTiers(key)) if (t.q <= n) pct = t.p;
+  const x = xsPct(key);
+  return x ? xsJoin(pct, x) : pct;
 }
 function qdBest(key) {
   let b = null;
@@ -5432,8 +5464,8 @@ function qdApply(sub, key, qty) {
   return p > 0 ? Math.floor(s * (100 - p) / 100) : s;
 }
 function qdLow(v, key) {
-  const b = qdBest(key);
-  return b ? (+v || 0) * (100 - b.p) / 100 : (+v || 0);
+  const b = qdBest(key), x = xsPct(key), p = x ? xsJoin(b ? b.p : 0, x) : (b ? b.p : 0);
+  return p ? (+v || 0) * (100 - p) / 100 : (+v || 0);
 }
 const prodQdKey = p => !p || (typeof window.isAutoPc === "function" && window.isAutoPc(p)) ? "" : "prod:" + p.id;
 function qdBadgeHtml(key, sm) {
@@ -5446,14 +5478,18 @@ function qdBadgeHtml(key, sm) {
   return `<span class="qd-tag${sm ? " sm" : ""}" title="${esc(tip)}">🏷️ ${esc(txt)}</span>`;
 }
 function qdOrderHintHtml(key, qty, sub0, moneyFn) {
-  const ts = qdTiers(key); if (!ts.length) return "";
+  const ts = qdTiers(key), xp = xsPct(key); if (!ts.length && !xp) return "";
   const n = Math.max(1, Math.floor(+qty || 1)), f = moneyFn || fmt;
   let hit = null; for (const t of ts) if (t.q <= n) hit = t;
   const nxt = ts.find(t => t.q > n && (!hit || t.p > hit.p)) || null;
   const out = [];
   if (hit) {
     const after = qdApply(sub0, key, n), saved = Math.max(0, Math.round(+sub0 || 0) - after);
-    out.push(`<div class="qd-hit">🏷️ ${esc(L(`Giảm ${hit.p}% (mua ≥ ${hit.q})`, `${hit.p}% off (buy ${hit.q}+)`))}${saved > 0 ? `: −${esc(f(saved))}` : ""}</div>`);
+    out.push(`<div class="qd-hit">🏷️ ${esc(L(`Giảm ${hit.p}% (mua ≥ ${hit.q})`, `${hit.p}% off (buy ${hit.q}+)`))}${saved > 0 && !xp ? `: −${esc(f(saved))}` : ""}</div>`);
+  }
+  if (xp) {
+    const sv = Math.max(0, Math.round(+sub0 || 0) - qdApply(sub0, key, n));
+    out.unshift(`<div class="qd-hit xs">🎄 ${esc(L(`Giảm giá Noel ${xp}%`, `Christmas sale ${xp}% off`))}${hit ? esc(L(` + mua nhiều ${hit.p}%`, ` + ${hit.p}% bulk`)) : ""}${sv > 0 ? `: −${esc(f(sv))}` : ""}</div>`);
   }
   if (nxt) {
     const need = nxt.q - n;
@@ -5720,8 +5756,8 @@ function m3Plans(p, pl, s) {
       + `<b>${+x.days} ${L("ngày", "days")}</b><span class="pp">${esc(fmt(cv(+x.price)))}</span><small>${esc(fmt(d))}/${L("ngày", "day")}${sv >= 1 ? ` · <em>−${sv}%</em>` : ""}</small></button>`; }).join("")}</div>`;
 }
 function m3RowProd(p) {
-  const st = m3Stock(p), pl = plansOf(p), s = +p.stock || 0, fe = pFeats(p), qk = prodQdKey(p), qb = qk ? qdBest(qk) : null;
-  const rawP = pl.length ? minPerDay(p) : minPrice(p), showP = qb ? qdLow(rawP, qk) : rawP;
+  const st = m3Stock(p), pl = plansOf(p), s = +p.stock || 0, fe = pFeats(p), qk = prodQdKey(p), qb = qk ? qdBest(qk) : null, xk = qk || "prod:" + p.id;
+  const rawP = pl.length ? minPerDay(p) : minPrice(p), showP = qb || xsPct(xk) ? qdLow(rawP, qb ? qk : xk) : rawP;
   return `<article class="m3-row ${esc(p.cat)}">
     <div class="thumb">${m3Thumb({ p }, true)}${p.hot ? '<span class="hot">HOT</span>' : ""}</div>
     <div class="info"><span class="cat">${esc(catName(p.cat))}</span><h3>${esc(pName(p))}</h3>
@@ -5743,8 +5779,8 @@ function m3LiCloud() {
     <button class="btn sm" type="button" data-cpbuy="1"${ok ? "" : " disabled"}>${ok ? L("Thuê ngay", "Rent now") : esc(st[1])}</button></div>`;
 }
 function m3LiProd(p) {
-  const st = m3Stock(p), pl = plansOf(p), s = +p.stock || 0, fe = pFeats(p), qk = prodQdKey(p), qb = qk ? qdBest(qk) : null;
-  const rawP = pl.length ? minPerDay(p) : minPrice(p), showP = qb ? qdLow(rawP, qk) : rawP;
+  const st = m3Stock(p), pl = plansOf(p), s = +p.stock || 0, fe = pFeats(p), qk = prodQdKey(p), qb = qk ? qdBest(qk) : null, xk = qk || "prod:" + p.id;
+  const rawP = pl.length ? minPerDay(p) : minPrice(p), showP = qb || xsPct(xk) ? qdLow(rawP, qb ? qk : xk) : rawP;
   const status = restockOn(p) ? m3Restock(p) : `<span class="stock ${st[0]}">${esc(st[1])}</span>${fe.length ? `<span> · ${esc(fe.slice(0, 2).join(" · "))}</span>` : ""}`;
   return `<div class="m3-li"><div class="thumb">${m3Thumb({ p }, false)}</div>
     <div class="nm"><b>${esc(pName(p))}</b><i>${esc(catName(p.cat))}</i>${p.hot ? '<i class="hot">HOT</i>' : ""}${qk ? qdBadgeHtml(qk, 1) : ""}</div>
@@ -5767,13 +5803,23 @@ function renderGrid() {
   }
   $("grid").innerHTML = main.map(it => it.cloud ? m3RowCloud() : it.vm ? VMSHOP.row() : it.px ? PXSHOP.row() : it.real ? REALSHOP.row() : m3RowProd(it.p)).join("")
     + (sub.length ? `<h3 class="m3-subh">${main.length ? L("Sản phẩm khác", "More products") : L("Sản phẩm", "Products")}</h3><div class="m3-sub">${sub.map(it => it.cloud ? m3LiCloud() : it.vm ? VMSHOP.li() : it.px ? PXSHOP.li() : it.real ? REALSHOP.li() : m3LiProd(it.p)).join("")}</div>` : "");
-  { const ft = hmCfg().feat, rs = $("grid").querySelectorAll(":scope > .m3-row"); if (ft && rs.length === main.length) main.forEach((it, i) => { if (it.id === ft) rs[i].classList.add("feat"); }); }   // web-3.27: thẻ Nổi bật (to hơn)
+  { const ft = hmCfg().feat, rs = $("grid").querySelectorAll(":scope > .m3-row"); if (ft && rs.length === main.length) main.forEach((it, i) => { if (it.id === ft) rs[i].classList.add("feat"); }); }
+  try { xsDeco(main, sub); } catch (e) {}                                     // 07/12 · 🎄 giảm giá Noel   // web-3.27: thẻ Nổi bật (to hơn)
   { const cvs = [...document.querySelectorAll("#grid canvas[data-id]")], seq = renderGrid.seq = (renderGrid.seq || 0) + 1;
     const draw1 = cv => { if (cv.isConnected && !cv._fx) drawThumb(cv, seedOf(cv.dataset.id), HUES[cv.dataset.c] ?? 210); };
     if (document.body.classList.contains("admin-page")) cvs.length = 0;       // trang /admin: cửa hàng đang ẩn
     cvs.splice(0, 6).forEach(draw1);                                          // ô đầu trang vẽ ngay, còn lại vẽ dần từng ít một
     const step = () => { if (renderGrid.seq !== seq) return; cvs.splice(0, 3).forEach(draw1); if (cvs.length) setTimeout(step, 0); };
     if (cvs.length) setTimeout(step, 0); }
+}
+function xsDeco(main, sub) {
+  const p = xsPctAll(); if (!p) return;
+  const okIt = it => !(it.p && it.p.cat === "clone"), rib = `<span class="xs-rib">−${p}%</span>`;
+  const rs = $("grid").querySelectorAll(":scope > .m3-row"), ls = $("grid").querySelectorAll(".m3-sub > .m3-li");
+  if (rs.length === main.length) main.forEach((it, i) => { if (!okIt(it)) return; const r = rs[i], m = r.querySelector(".m3-box .m3p"), th = r.querySelector(".thumb");
+    if (m) m.insertAdjacentHTML("afterend", xsTagHtml()); if (th) th.insertAdjacentHTML("beforeend", rib); });
+  if (ls.length === sub.length) sub.forEach((it, i) => { if (!okIt(it)) return; const r = ls[i], nm = r.querySelector(".nm"), th = r.querySelector(".thumb");
+    if (nm) nm.insertAdjacentHTML("beforeend", xsTagHtml(1)); if (th) th.insertAdjacentHTML("beforeend", rib); });
 }
 /* số liệu ở đầu trang: giá thấp nhất (đọc từ bảng giá, admin đổi là đổi theo) + các bản Android đang bán */
 function m3Facts() {
@@ -5953,9 +5999,9 @@ prmDef("buy", { inp: "m-promo", out: "m-pres", upd: () => upd(),
   scope: () => isVps(selP()) ? "vps_new" : "product",
   ctx: () => { const p = selP(); return p ? { p_product: p.id, p_days: plansOf(p).length ? +selDays : null, p_qty: buyQty(p) } : null; } });
 function upd() {
-  const p = selP(); if (!p) return; const q = Math.max(1, Math.floor(+$("m-qty").value || 1)), tot0 = unitPrice(p) * q, qk = prodQdKey(p);
-  const afterQd = qk ? qdApply(tot0, qk, q) : tot0;                  // 05/12 · G: giảm theo số lượng trước mã giảm giá
-  const qel = $("m-qd"); if (qel) { const qh = qk ? qdOrderHintHtml(qk, q, tot0) : ""; qel.innerHTML = qh; qel.hidden = !qh; }
+  const p = selP(); if (!p) return; const q = Math.max(1, Math.floor(+$("m-qty").value || 1)), tot0 = unitPrice(p) * q, qk = prodQdKey(p), xk = "prod:" + p.id;
+  const afterQd = qk ? qdApply(tot0, qk, q) : xsApply(tot0, xk);     // 05/12 · G: giảm theo số lượng trước mã giảm giá · 07/12: 🎄 Noel (VPS GPU tự động: chỉ Noel)
+  const qel = $("m-qd"); if (qel) { const qh = qk ? qdOrderHintHtml(qk, q, tot0) : qdOrderHintHtml(xk, 1, tot0); qel.innerHTML = qh; qel.hidden = !qh; }
   prmChanged("buy"); const tot = prmPrice("buy", afterQd);           // có mã giảm giá đúng cho đơn này → tổng sau giảm
   $("m-total").innerHTML = prmTot(tot, tot0);
   const u = profile; $("m-bal").textContent = u ? fmt(u.balance) : t("Chưa đăng nhập","not_logged");
@@ -8059,7 +8105,25 @@ async function noelFill() {
   const live = noelLive(), nm = k => ((sel.querySelector(`option[value="${k}"]`) || {}).textContent || k);
   $("noel-state").textContent = live ? "🟢 Khách đang thấy: " + nm(live) + (live !== "snow" && SITE.xmas_snow !== false ? " · tuyết rơi" : "") + (SITE.xmas_logo !== false ? " · logo app Noel" : "") + "." : (SITE.xmas_on ? "⚪ Đã bật nhưng quá ngày tự tắt — khách không thấy." : "⚪ Đang TẮT — khách thấy web bình thường.");
 }
-SUB_HOOK["site:noel"] = noelFill;
+SUB_HOOK["site:noel"] = () => { noelFill(); xsFill(); };
+function xsFill() {
+  if (!$("xs-on")) return;
+  $("xs-on").checked = SITE.xmas_sale === true;
+  const r = SITE.xmas_sale_pct == null ? "" : String(SITE.xmas_sale_pct); $("xs-pct").value = /^\d{1,2}$/.test(r) && +r >= 1 ? Math.min(90, +r) : 25;
+  $("xs-until").value = /^\d{4}-\d{2}-\d{2}$/.test(SITE.xmas_sale_until || "") ? SITE.xmas_sale_until : "";
+  const sv = Number(SITE.xmas_sale_v) >= 91, live = xsPctAll();
+  $("xs-state").innerHTML = !sv ? "⚠️ Máy chủ <b>chưa có giảm giá Noel</b>: chạy SQL <b>v89 → v90 → v91</b> trong Supabase › SQL Editor trước. Chưa chạy thì bật cũng không giảm, khách không thấy nhãn."
+    : live ? `🟢 Khách đang được giảm <b>${live}%</b> mọi mặt hàng (trừ Clone).` : SITE.xmas_sale === true ? "⚪ Đã bật nhưng quá ngày tự tắt — khách không được giảm." : "⚪ Đang TẮT.";
+}
+$("xs-save") && ($("xs-save").onclick = async () => {
+  const on = $("xs-on").checked, pct = Math.floor(+$("xs-pct").value || 0), u = $("xs-until").value;
+  if (!(pct >= 1 && pct <= 90)) return toast("Mức giảm phải từ 1 đến 90%.", 1);
+  if (u && !/^\d{4}-\d{2}-\d{2}$/.test(u)) return toast("Ngày tự tắt không hợp lệ.", 1);
+  if (on && !(Number(SITE.xmas_sale_v) >= 91)) return toast("Máy chủ chưa có giảm giá Noel — chạy SQL v89 → v90 → v91 trước.", 1);
+  if (on && !confirm("Bật giảm giá Noel " + pct + "% cho MỌI mặt hàng (trừ Clone), mọi khách?")) return;
+  await saveSettings({ xmas_sale: on, xmas_sale_pct: pct, xmas_sale_until: u || "" }, $("xs-save"), on ? "🎁 Đã bật giảm giá Noel " + pct + "%." : "Đã lưu — giảm giá Noel đang TẮT.");
+  xsFill();
+});
 $("noel-save") && ($("noel-save").onclick = async () => {
   const k = $("noel-theme").value, u = $("noel-until").value, on = $("noel-on").checked;
   if (on && !NOEL_RE.test(k || "")) return toast("Chọn 1 mẫu Noel.", 1);
@@ -17008,7 +17072,7 @@ header.top nav a#nav-vm{cursor:pointer}
     const err = $i("m-err");
     if (pcMaint()) { err.textContent = pcMaintMsg(); return; }
     if (!PC.os) { err.textContent = L("Chọn hệ điều hành (bản Windows / Linux) trước khi thanh toán.", "Choose the OS before paying."); return; }
-    const tot0 = unitPrice(p);
+    const tot0 = typeof xsApply === "function" ? xsApply(unitPrice(p), "prod:" + p.id) : unitPrice(p);   // 07/12 · 🎄 giảm Noel (máy chủ trừ y hệt — SQL v91)
     await busy($i("m-ok"), async () => {
       if (!(await prmEnsure("buy", "m-err"))) return;
       const tot = prmPrice("buy", tot0), code = prmCode("buy");
@@ -18268,7 +18332,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   const custFrom = () => { const c = CU(); return monthOf(c, 1, 1, 0); };          // tự chọn: rẻ nhất (1 vCPU · 1 GB · ổ miễn phí) / 30 ngày
   const ics = (cores, ramMb, disk) => `<span class="vms-ics"><span class="vms-ic"><i>⚙️</i>${N(cores)} vCPU</span><span class="vms-ic"><i>🧠</i>${gb(ramMb)} RAM</span><span class="vms-ic"><i>💾</i>SSD NVMe ${N(disk)} GB</span></span>`;
   function rowBits() {
-    const I = O(VM.info), ps = plansOk(), low = lowDay(), free = ps.some(p => p.free);
+    const I = O(VM.info), ps = plansOk(), low = typeof xsLow === "function" ? xsLow(lowDay(), "vm") : lowDay(), free = ps.some(p => p.free);   // 07/12 · 🎄 Noel
     const rdy = A(I.images).filter(i => i.ready), lin = rdy.some(i => !/^Windows/i.test(S(i.name, 60)));        // 27/11: có bản Linux (Ubuntu + OpenClaw)
     const os = [...new Set(rdy.map(i => lin ? (/^Windows/i.test(S(i.name, 60)) ? "Win " + shortOs(i.name) : S(i.name, 40).replace(/\s*\+.*$/, "")) : shortOs(i.name)))].slice(0, 5);
     const feats = !ps.length ? [] : [span(ps.map(p => N(p.cores))) + " vCPU", span(ps.map(p => Math.round(N(p.ram_mb) / 102.4) / 10)) + " GB RAM", "SSD NVMe " + span(ps.map(p => N(p.disk_gb))) + " GB"]
@@ -18413,9 +18477,11 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const pr = prs.find(x => N(x.days) === VM.b.days), u = me(), img = os.find(i => i.id === VM.b.image);
     const spec = cu ? `🛠 ${N(VM.b.cc)} vCPU · ${N(VM.b.cr)} GB RAM · SSD NVMe ${N(VM.b.cd)} GB` : `${esc(S(p.name, 40))}${disk > N(p.disk_gb) ? ` + ${disk - N(p.disk_gb)} GB ${L("ổ", "disk")} (SSD NVMe ${disk} GB${disk <= planInc(p) ? " · " + L("miễn phí", "free")
         : planInc(p) > N(p.disk_gb) ? ` · ${L("tính tiền", "charged")} ${disk - planInc(p)} GB` : ""})` : ""}`;
-    const lack = u && pr ? N(pr.price) - N(u.balance) : 0;
+    const xp = pr && typeof xsPct === "function" ? xsPct("vm") : 0, payV = pr ? (xp ? xsApply(N(pr.price), "vm") : N(pr.price)) : 0;   // 07/12 · 🎄 Noel
+    const lack = u && pr ? payV - N(u.balance) : 0;
     $i("vms-sum").innerHTML = pr ? `<div class="vmb-line">${spec}${img ? " · " + esc(shortOs(img.name)) : ""} · ${N(pr.days)} ${L("ngày", "days")}</div>
-        <div class="vmb-tot"><span>${L("Tổng", "Total")}</span><b>${money(pr.price)}</b></div>${typeof qdRentNote === "function" ? qdRentNote("vm") : ""}
+        ${xp ? `<div class="qd-hit xs">🎄 ${esc(L(`Giảm giá Noel ${xp}%`, `Christmas sale ${xp}% off`))}: −${esc(money(N(pr.price) - payV))}</div>` : ""}
+        <div class="vmb-tot"><span>${L("Tổng", "Total")}</span><b>${xp ? `<s style="opacity:.55;font-weight:500;margin-right:6px">${money(pr.price)}</s>` : ""}${money(payV)}</b></div>${typeof qdRentNote === "function" ? qdRentNote("vm") : ""}
         ${u ? `<div class="hint">${L("Số dư", "Balance")} ${money(u.balance)}${lack > 0 ? ` · <span class="vmb-lack">${L("thiếu", "short by")} ${money(lack)} — ${L("bấm Thanh toán để nạp", "press Pay to top up")}</span>` : ""}</div>` : ""}`
       : cu ? `<span class="hint">${L("Chưa có giá cho cấu hình này — chọn lại.", "No price for this configuration.")}</span>` : "";
     const b = $i("vms-pay"); if (b) b.disabled = vmMaint() || !pr;
@@ -18427,7 +18493,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (!VM.b.image) return dErr(L("Chọn hệ điều hành trước.", "Choose an operating system first."));
     const cu = VM.b.cust && custOn(), price = cu ? custPrice(VM.b.days) : planPrice(p, VM.b.days);
     if (price === null) return dErr(L("Chọn thời gian.", "Choose a duration."));
-    const pr = { price };
+    const pr = { price: typeof xsApply === "function" ? xsApply(price, "vm") : price };   // 07/12 · 🎄 Noel (chỉ để xét đủ số dư — máy chủ tự trừ)
     const code = S($i("vms-promo") && $i("vms-promo").value, 40).trim(), u = me();
     if (!code && u && N(u.balance) < N(pr.price)) {
       closeDlg(); try { openTopup(Math.max(N(SITE && SITE.minTop) || 10000, Math.ceil((N(pr.price) - N(u.balance)) / 1000) * 1000)); } catch (e) { toast(L("Số dư không đủ — nạp thêm tiền.", "Insufficient balance."), 1); } return;
@@ -19450,7 +19516,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   }, 15000);
   setInterval(() => { if (!document.hidden) info(true).then(shopRender); }, 120000);
   VM.load = admLoad; VM.mineLoad = mine; VM.shop = () => info(true).then(shopRender);
-  VM.rowOn = rowOn; VM.row = rowHtml; VM.li = liHtml; VM.from = lowDay;
+  VM.rowOn = rowOn; VM.row = rowHtml; VM.li = liHtml; VM.from = () => typeof xsLow === "function" ? xsLow(lowDay(), "vm") : lowDay();
   setTimeout(() => { try { auth(); } catch (e) {} }, 0);
 })();
 </script>
