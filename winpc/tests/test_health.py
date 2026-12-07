@@ -49,6 +49,15 @@ ck("07.12d VGA: tên · bản NVIDIA đổi về 466.77 / 376.54 · 10DE:1B80 ·
 ck("hl_drv_ver: 32.0.15.8278 → 582.78 · hãng khác giữ nguyên", A.hl_drv_ver("32.0.15.8278", "10de") == "582.78" and A.hl_drv_ver("31.0.101.2125", "8086") == "31.0.101.2125")
 ck("HL_PS có đọc Win32_VideoController", "Win32_VideoController" in A.HL_PS)
 
+rw = A.hl_parse("\n".join(["WH=19|Processor Core|Corrected Machine Check|Cache Hierarchy Error|66|"] * 5
+                           + ["WH=18|Processor Core|Machine Check Exception|Bus/Interconnect Error|0|",
+                              r"WH=17|PCI Express Root Port|Advanced Error Reporting (PCI Express)|||PCI\VEN_8086&DEV_6F08&SUBSYS_0", "WH=rac"]), NOW)
+w = rw.get("wh") or {}
+ck("07.12e WHEA chi tiết: 8 dòng · 1 lỗi NẶNG (18) · nhóm nhiều nhất 5× CPU cache · CPU 2 (APIC 66 ≥ 64) 5 lỗi, CPU 1 1 lỗi · khe PCIe 8086:6F08",
+   w.get("n") == 8 and w.get("fatal") == 1 and w["top"][0] == [5, 19, "Processor Core", "Cache Hierarchy Error"] and w["cpu"] == [1, 5]
+   and w["apic"][0] == [66, 5] and w["dev"] == [["8086:6F08", 1]], w)
+ck("không có dòng WH → không có khoá wh", "wh" not in A.hl_parse("WHEA=0", NOW))
+
 print("2. hl_gpu_parse — nvidia-smi")
 g = A.hl_gpu_parse("83, 97, 176.52, 180.00\n61, [N/A], [N/A], [N/A]\n\nrac")
 ck("2 card: [83, 97, 177, 180] và [61, None, None, None] · dòng rác bỏ", g == [[83, 97, 177, 180], [61, None, None, None]], g)

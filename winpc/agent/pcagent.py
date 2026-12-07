@@ -43,6 +43,8 @@
 #      🛠 chỉnh ổn định VPS GPU (máy PC có card NVIDIA, không phải VPS ảo hoá / máy chủ cloud phone): TdrDelay 10 / TdrDdiDelay 20
 #      (card bận nhiều tab game không bị Windows reset → bớt màn xanh 0x116) + tắt tiết kiệm điện khe PCIe (ASPM) — bớt lỗi WHEA trên main X99.
 #      Cân CPU: cả máy chờ 10 phút giữa 2 lần dời (chống đảo qua đảo lại).
+#    · (07.12e) 🩺 chi tiết 200 lỗi WHEA mới nhất: thành phần (CPU / RAM / khe PCIe) · kiểu lỗi · APIC ID → CPU 1 hay CPU 2 · thiết bị PCIe
+#      → web hiện "nghi hỏng: …" để chủ shop thay đúng linh kiện (07/12 máy 113: 0x124 + 999 lỗi WHEA, sập ngay khi khách bật tool).
 #  Máy cho thuê KHÔNG giữ khoá bí mật nào của hệ thống: chỉ khoá công khai của web + mã riêng của chính máy này.
 #
 #  Lệnh tại máy (PowerShell Admin):   C:\CloudBluePC\cbpc.cmd status | reinstall <bản> [all|disk|system] | enroll | log
@@ -60,7 +62,7 @@ import cbrec                                                     # noqa: E402
 import cbsys                                                     # noqa: E402
 from cbsys import BUS_EXTERNAL, WIN, WinSys                                    # noqa: E402
 
-AGENT_VER = "07.12d"
+AGENT_VER = "07.12e"
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
 UPDATE_REL = re.compile(r"^(agent|lib|os|pe)/[A-Za-z0-9_.-]{1,60}\.(py|cmd|xml|json|txt|pem|ini)$")
 UPDATE_BASE = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/"       # chỉ nhận bản cập nhật từ kho này
@@ -899,6 +901,12 @@ HL_PS = (
     r"try { 'DMP=' + @(Get-ChildItem ($env:SystemRoot + '\Minidump\*.dmp') -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $s }).Count } catch {}; "
     r"try { 'RAM=' + ((@(Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop) | ForEach-Object { [int]($_.Capacity / 1GB) }) -join ',') } catch {}; "
     r"try { 'SLOTS=' + [int]((Get-CimInstance Win32_PhysicalMemoryArray -ErrorAction Stop | Measure-Object -Property MemoryDevices -Sum).Sum) } catch {}; "
+    r"try { foreach ($x in @(Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-WHEA-Logger'; StartTime=$s} -MaxEvents 200 "
+    r"-ErrorAction SilentlyContinue)) { $m = ('' + $x.Message) -replace '[\r\n]+',' | '; "
+    r"$c = if ($m -match 'component:\s*([^|]+)') { $matches[1].Trim() } else { '' }; $so = if ($m -match 'Error Source:\s*([^|]+)') { $matches[1].Trim() } else { '' }; "
+    r"$ty = if ($m -match 'Error Type:\s*([^|]+)') { $matches[1].Trim() } else { '' }; $ap = if ($m -match 'APIC ID[^:|]*:\s*(\d+)') { $matches[1] } else { '' }; "
+    r"$dv = if ($m -match 'Primary Device Name:\s*([^|]+)') { $matches[1].Trim() } elseif ($m -match 'Device Name:\s*([^|]+)') { $matches[1].Trim() } else { '' }; "
+    r"'WH=' + $x.Id + '|' + ($c -replace '\|',' ') + '|' + ($so -replace '\|',' ') + '|' + ($ty -replace '\|',' ') + '|' + $ap + '|' + ($dv -replace '\|',' ') } } catch {}; "
     r"try { Get-CimInstance Win32_VideoController -ErrorAction Stop | ForEach-Object { 'VGA=' + (('' + $_.Name) -replace '\|',' ') + '|' + $_.DriverVersion "
     r"+ '|' + (('' + $_.PNPDeviceID) -replace '\|',' ') + '|' + $_.ConfigManagerErrorCode + '|' + $(if ($_.DriverDate) { ([datetime]$_.DriverDate).ToString('yyyyMMdd') } else { '' }) } } catch {}; "
     r"exit 0"
@@ -947,7 +955,7 @@ def hl_parse(text, now=None):
        "rs": [[epoch, "tên.exe"], …] (≤ 5 lần chủ động khởi động lại gần nhất), "boot", "whea", "nv", "nvt", "dmp", "ram": [GB / thanh], "slots"}."""
     now_ts = time.time() if now is None else float(now)
     out = {"n24": 0, "n72": 0, "last": None, "codes": [], "hang": 0, "rs": [], "boot": None}
-    evs = []
+    evs = []; wh = []
     for raw in (text or "").splitlines():
         ln = raw.strip()
         if "=" not in ln: continue
@@ -970,6 +978,9 @@ def hl_parse(text, now=None):
             except ValueError: pass
         elif k == "RAM":
             out["ram"] = [int(x) for x in v.split(",") if x.strip().isdigit()][:32]
+        elif k == "WH":                                              # 07.12e: 1 lỗi WHEA → gom ở dưới
+            q = (v.split("|") + [""] * 5)[:6]
+            wh.append([re.sub(r"[^ -~]", "?", x.strip())[:48] for x in q])
         elif k == "VGA":                                             # 07.12d: card màn hình đang cắm → [tên, bản driver, "10DE:1B80", mã lỗi, ngày driver]
             q = (v.split("|") + ["", "", "", ""])[:5]
             m = re.search(r"VEN_([0-9A-F]{4})&DEV_([0-9A-F]{4})", q[2].upper())
@@ -994,7 +1005,31 @@ def hl_parse(text, now=None):
         if c and hx not in out["codes"]: out["codes"].append(hx)
         if len(out["codes"]) >= 5: break
     out["rs"].sort(key=lambda x: -x[0])
+    if wh: out["wh"] = hl_whea(wh)
     return out
+
+
+def hl_whea(rows):
+    """Hàm thuần: [[id, thành phần, nguồn lỗi, kiểu lỗi, APIC ID, thiết bị], …] (≤ 200 lỗi WHEA mới nhất) → {"n": số dòng, "fatal": số lỗi NẶNG (id 18 / 20 / 46),
+       "top": [[số lần, id, thành phần, kiểu lỗi], …] ≤ 4 nhóm nhiều nhất, "cpu": [số lỗi CPU 1, CPU 2] theo APIC ID (< 64 = CPU 1 · 2 × E5 v4),
+       "apic": [[APIC ID, số lần], …] ≤ 4, "dev": [[thiết bị PCIe, số lần], …] ≤ 3}."""
+    grp, apic, dev = {}, {}, {}
+    cpu = [0, 0]; fatal = 0
+    for r in rows:
+        r = (list(r) + [""] * 6)[:6]
+        try: eid = int(r[0])
+        except ValueError: eid = 0
+        if eid in (18, 20, 46): fatal += 1
+        kk = (eid, r[1], r[3]); grp[kk] = grp.get(kk, 0) + 1
+        if r[4].isdigit():
+            a = int(r[4]); apic[a] = apic.get(a, 0) + 1; cpu[1 if a >= 64 else 0] += 1
+        if r[5]:
+            m = re.search(r"VEN_([0-9A-Fa-f]{4})&DEV_([0-9A-Fa-f]{4})", r[5])
+            d = ("%s:%s" % m.groups()).upper() if m else r[5][:40]
+            dev[d] = dev.get(d, 0) + 1
+    top = sorted(grp.items(), key=lambda x: -x[1])[:4]
+    return {"n": len(rows), "fatal": fatal, "top": [[n, k[0], k[1], k[2]] for k, n in top], "cpu": cpu,
+            "apic": [[a, n] for a, n in sorted(apic.items(), key=lambda x: -x[1])[:4]], "dev": [[d, n] for d, n in sorted(dev.items(), key=lambda x: -x[1])[:3]]}
 
 
 def hl_smi_path():
