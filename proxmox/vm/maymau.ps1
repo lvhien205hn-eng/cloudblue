@@ -1,5 +1,5 @@
 # =====================================================================================================
-#  cloudblue-may-mau  (ban 05.12a) - chay TRONG may mau VPS ao hoa (Windows Server 2012 R2 / 2016 / 2019 / 2022, Windows 10 LTSC).
+#  cloudblue-may-mau  (ban 07.12a) - chay TRONG may mau VPS ao hoa (Windows Server 2012 R2 / 2016 / 2019 / 2022, Windows 10 LTSC).
 #  ISO may mau (proxmox/tao-iso-may-mau.ps1) chep file nay vao C:\CloudBluePC\vm\ . Windows PowerShell 4.0 tro len.
 #
 #  Buoc 1 - SetupComplete.cmd goi (SYSTEM, Windows vua cai xong, truoc man hinh dang nhap):
@@ -7,14 +7,14 @@
 #     tu dang nhap, mui gio, chinh cho Server, tac vu "CloudBlue May Mau" chay buoc 2.
 #  Buoc 2 - tac vu "CloudBlue May Mau" goi (SYSTEM: luc tai khoan khach dang nhap / bat may / 4 phut sau buoc 1):
 #     Python chua chay (2012 R2 vua cai ban va) -> khoi dong lai (toi da 3 lan). Roi cai phan mem CloudBlue (cb_provision.py specialize + system),
-#     cai Google Chrome, khoa moi tai khoan khac (mat khau ngau nhien + tat), kiem, don, go tac vu, bat agent (CHUA dang ky - cho may chu dua ve).
+#     cai Google Chrome, WinRAR, khoa moi tai khoan khac (mat khau ngau nhien + tat), kiem, don, go tac vu, bat agent (CHUA dang ky - cho may chu dua ve).
 #  Xong: may de chay cho -> web > VPS ao hoa > Ban Windows (bang dieu khien may mau) hoac Shutdown + Convert to template.
 #  Nhat ky: C:\CloudBluePC\logs\maymau.log . Khong in mat khau nao.
 # =====================================================================================================
 param([int]$Buoc = 1, [switch]$Thu)      # -Thu: chay thu tren may CI (khong khoa tai khoan khac, khong bat agent, khong hop bao)
 
 $ErrorActionPreference = "Continue"
-$VER = "05.12a"
+$VER = "07.12a"
 $Base = "C:\CloudBluePC"
 $VmDir = Join-Path $Base "vm"
 $LogDir = Join-Path $Base "logs"
@@ -415,6 +415,107 @@ function Install-Chrome {
   }
 }
 
+function Install-WinRAR {
+  # Cai WinRAR cho may mau VPS ao hoa (PS 4.0+ / Server 2012 R2 tro len). Loi -> ghi nhat ky roi bo qua, KHONG lam hong may mau.
+  try {
+    $rar1 = "C:\Program Files\WinRAR\WinRAR.exe"
+    $rar2 = "C:\Program Files (x86)\WinRAR\WinRAR.exe"
+    if ((Test-Path -LiteralPath $rar1) -or (Test-Path -LiteralPath $rar2)) {
+      Log "WinRAR da co - bo qua"
+      return
+    }
+    $url = "https://www.rarlab.com/rar/winrar-x64-723vn.exe"
+    $wantSha = "e9b0a91ce03726a16d29d437c78567c3b4c561086380f14a318cc6ceab2037ef"
+    $dst = Join-Path $env:TEMP "cb-winrar.exe"
+    Remove-Item -LiteralPath $dst -Force -ErrorAction SilentlyContinue
+    try {
+      # Ep TLS 1.2 (3072) cho PowerShell 4.0 tren 2012 R2
+      try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 } catch { }
+      $dlOk = $false
+      $wc = $null
+      try {
+        Log ("tai WinRAR tu " + $url)
+        $wc = New-Object Net.WebClient
+        $wc.Headers.Add("User-Agent", ("CloudBlueMayMau/" + $VER))
+        $wc.DownloadFile($url, $dst)
+        $dlOk = (Test-Path -LiteralPath $dst) -and ((Get-Item -LiteralPath $dst).Length -gt 1048576)
+      } catch {
+        Log ("PowerShell tai WinRAR loi :: " + (Short ("" + $_)))
+        $dlOk = $false
+      } finally {
+        if ($wc) { try { $wc.Dispose() } catch { } }
+      }
+      if ((-not $dlOk) -and (Test-Path -LiteralPath $Py)) {
+        Log "thu tai lai WinRAR bang Python (urllib + certifi / cacert.pem)"
+        Remove-Item -LiteralPath $dst -Force -ErrorAction SilentlyContinue
+        $ca = Join-Path $Base "os\cacert.pem"
+        $pyTmp = Join-Path $env:TEMP "cb-dlwinrar.py"
+        $pyLines = @(
+          'import os, ssl, sys, urllib.request',
+          'ctx = ssl.create_default_context()',
+          'ca = ""',
+          'try:',
+          '    import certifi',
+          '    ca = certifi.where()',
+          'except Exception:',
+          '    pass',
+          'if (not ca or not os.path.isfile(ca)) and len(sys.argv) > 3 and os.path.isfile(sys.argv[3]):',
+          '    ca = sys.argv[3]',
+          'if ca and os.path.isfile(ca):',
+          '    ctx.load_verify_locations(ca)',
+          'req = urllib.request.Request(sys.argv[1], headers={"User-Agent": "CloudBlueMayMau"})',
+          'with urllib.request.urlopen(req, timeout=300, context=ctx) as r, open(sys.argv[2], "wb") as f:',
+          '    while True:',
+          '        b = r.read(262144)',
+          '        if not b:',
+          '            break',
+          '        f.write(b)'
+        )
+        try {
+          [IO.File]::WriteAllText($pyTmp, ($pyLines -join "`r`n"))
+          $rcPy = Run $Py @("-I", "-B", $pyTmp, $url, $dst, $ca) "tai WinRAR bang Python"
+          $dlOk = ($rcPy -eq 0) -and (Test-Path -LiteralPath $dst) -and ((Get-Item -LiteralPath $dst).Length -gt 1048576)
+        } finally {
+          Remove-Item -LiteralPath $pyTmp -Force -ErrorAction SilentlyContinue
+        }
+      }
+      if (-not $dlOk) {
+        Log "LOI tai WinRAR that bai hoac file <= 1 MB - bo qua"
+        return
+      }
+      $len = (Get-Item -LiteralPath $dst).Length
+      if ($len -le 1048576) {
+        Log ("LOI file cai WinRAR qua nho (" + $len + " byte) - bo qua")
+        return
+      }
+      $gotSha = ""
+      try { $gotSha = ("" + (Get-FileHash -LiteralPath $dst -Algorithm SHA256 -ErrorAction Stop).Hash).Trim().ToLower() } catch { $gotSha = "" }
+      if ($gotSha -ne $wantSha.ToLower()) {
+        Log ("LOI sha256 file WinRAR khong khop (" + $gotSha + ") - bo qua")
+        return
+      }
+      $sig = Get-AuthenticodeSignature -FilePath $dst
+      $subj = ""
+      if ($sig -and $sig.SignerCertificate) { $subj = "" + $sig.SignerCertificate.Subject }
+      if ((-not $sig) -or (("" + $sig.Status) -ne "Valid") -or ($subj -notmatch "win\.rar GmbH")) {
+        Log ("LOI chu ky Authenticode file WinRAR khong hop le (Status=" + ("" + $sig.Status) + ", Subject=" + (Short $subj 120) + ") - bo qua")
+        return
+      }
+      Log ("ok  kiem file WinRAR hop le (" + [math]::Round($len / 1048576, 1) + " MB, sha256 + chu ky win.rar GmbH Valid)")
+      $rc = Run-Wait $dst "/S" "cai WinRAR 7.23" 600
+      if (($rc -eq 0) -and ((Test-Path -LiteralPath $rar1) -or (Test-Path -LiteralPath $rar2))) {
+        Log ("ok  da cai WinRAR 7.23 (ma " + $rc + ")")
+      } else {
+        Log ("LOI cai WinRAR xong (ma " + $rc + ") nhung chua thay WinRAR.exe - bo qua")
+      }
+    } finally {
+      Remove-Item -LiteralPath $dst -Force -ErrorAction SilentlyContinue
+    }
+  } catch {
+    Log ("LOI cai WinRAR (bo qua) :: " + (Short ("" + $_)))
+  }
+}
+
 function Lock-Others {
   # Moi tai khoan khac (Administrator co san + tai khoan nguoi dung bo cai / nguoi dung tao) -> mat khau ngau nhien khong ai biet + tat:
   # moi VPS nhan ban tu may mau nay KHONG con chung 1 mat khau quan tri nao (khach VPS nay khong vao duoc VPS khac).
@@ -497,6 +598,7 @@ function Do-Buoc2 {
   Touch-Mark "firstlogon.done"
   Prov "system"
   Install-Chrome
+  Install-WinRAR
   if ($Thu) { Log "(che do thu) KHONG khoa tai khoan khac" } else { Lock-Others }
   $bad = @(Check-All)
   if ($bad.Count -gt 0) { Fail ($bad -join "; "); return }
