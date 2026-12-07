@@ -15811,7 +15811,8 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
   /* web-3.41 · 07/12c · 🩺 sức khoẻ máy (agent 07.12c — info.health): máy sập mấy lần / vì sao, GPU nóng, RAM thiếu thanh, lỗi phần cứng WHEA */
   const HL_MEAN = { 0x116: "card đồ hoạ (driver / nhiệt)", 0x117: "card đồ hoạ (driver / nhiệt)", 0x119: "card đồ hoạ", 0x10e: "card đồ hoạ", 0x113: "card đồ hoạ",
     0x124: "lỗi phần cứng (CPU nóng / nguồn / RAM)", 0x9c: "CPU / bo mạch", 0x101: "CPU / bo mạch", 0x1a: "RAM", 0x50: "RAM / driver", 0x3b: "driver / RAM",
-    0xd1: "driver", 0x7e: "driver", 0xef: "tiến trình hệ thống chết", 0xc2: "driver / RAM", 0x139: "driver / RAM" };
+    0xd1: "driver", 0x7e: "driver", 0xef: "tiến trình hệ thống chết", 0xc2: "driver / RAM", 0x139: "driver / RAM",
+    0x1e: "driver (card đồ hoạ / phần mềm chống gian lận game)", 0x122: "lỗi phần cứng WHEA (PCIe / CPU)", 0x133: "driver treo quá lâu (card đồ hoạ / ổ cứng)", 0x0a: "driver / RAM" };
   const hlMean = c => { const v = parseInt(String(c || ""), 16); return HL_MEAN[v] || "lỗi hệ thống"; };
   function hlLine(i) {
     const h = O(i.health); if (!Object.keys(h).length) return "";
@@ -15821,7 +15822,7 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
       const n24 = Math.round(+c.n24) || 0, n72 = Math.round(+c.n72) || 0, codes = A(c.codes, 5).map(x => S(x, 12)).filter(x => /^0x[0-9a-f]{1,8}$/i.test(x));
       if (n72) {
         bad = bad || n24 > 0;
-        parts.push(`<b style="color:${n24 ? "var(--bad)" : "var(--warn)"}">sập ${n24} lần/24h</b>` + (n72 > n24 ? ` (${n72} lần/3 ngày)` : "") + (+c.last ? " · lần cuối " + esc(hhmm(c.last)) : ""));
+        parts.push((n24 ? `<b style="color:var(--bad)">sập ${n24} lần/24h</b>` + (n72 > n24 ? ` (${n72} lần/3 ngày)` : "") : `<b style="color:var(--warn)">sập ${n72} lần/3 ngày</b>`) + (+c.last ? " · lần cuối " + esc(hhmm(c.last)) : ""));
         const why = codes.map(x => `${x} ${hlMean(x)}`); if (+c.hang) why.push(`${Math.round(+c.hang)} lần treo cứng / mất điện (không có mã)`);
         if (why.length) parts.push(esc(why.slice(0, 2).join(" · ")));
       } else parts.push("không sập trong 3 ngày");
