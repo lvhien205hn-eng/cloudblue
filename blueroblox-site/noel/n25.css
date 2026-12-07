@@ -1,0 +1,202 @@
+/* n25: Thác đèn LED xanh trắng (Ice-Blue & White LED Waterfall Curtain — Glacial Midnight Sky, Cascading Cyan & Pure White LED Strands, Glowing Icicle Stars) */
+
+html.nn25 .m3h-win {
+  box-shadow:
+    0 24px 48px -14px rgba(2, 132, 199, 0.45),
+    inset 0 0 0 2px rgba(186, 230, 253, 0.9),
+    inset 0 0 22px rgba(56, 189, 248, 0.45) !important;
+}
+
+/* Narrow glowing LED waterfall curtain along right edge of page (starts below header bar, clear of Đăng ký & search) */
+#nx-n25-right {
+  position: fixed;
+  top: 108px;
+  right: 0;
+  width: 28px;
+  height: 70vh;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.nn25-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 90% 45% at 50% 0%, rgba(125, 211, 252, 0.42), transparent 72%),
+    radial-gradient(ellipse 40% 80% at 8% 45%, rgba(56, 189, 248, 0.3), transparent 72%),
+    radial-gradient(ellipse 40% 80% at 92% 45%, rgba(56, 189, 248, 0.3), transparent 72%),
+    linear-gradient(180deg, #082042 0%, #0d3a6e 50%, #155e99 88%, #38bdf8 100%);
+}
+
+/* Top glowing LED bar across .m3h-win */
+.nn25-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 10px;
+  background: linear-gradient(90deg, #7dd3fc, #ffffff, #38bdf8, #ffffff, #7dd3fc);
+  box-shadow: 0 2px 16px rgba(125, 211, 252, 0.95), 0 0 28px rgba(56, 189, 248, 0.75);
+  z-index: 4;
+}
+
+/* Vertical cascading LED waterfall strand */
+.nn25-strand {
+  position: absolute;
+  top: 0;
+  width: 14px;
+  height: var(--h, 240px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.nn25-wire {
+  position: relative;
+  width: 1.5px;
+  height: 100%;
+  background: linear-gradient(180deg, rgba(224, 242, 254, 0.95) 0%, rgba(56, 189, 248, 0.6) 78%, rgba(56, 189, 248, 0.08) 100%);
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.7);
+}
+
+/* Individual LED micro-bulbs along the strand */
+.nn25-bulb {
+  position: absolute;
+  left: 50%;
+  width: var(--bsz, 5px);
+  height: var(--bsz, 5px);
+  margin-left: calc(var(--bsz, 5px) * -0.5);
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 7px 2px rgba(125, 211, 252, 0.95), 0 0 14px 4px rgba(56, 189, 248, 0.65);
+  animation: nn25-pulse var(--pd, 2.2s) ease-in-out var(--pdl, 0s) infinite;
+}
+.nn25-bulb.ice {
+  background: #bae6fd;
+  box-shadow: 0 0 7px 2px rgba(56, 189, 248, 0.95), 0 0 14px 4px rgba(14, 165, 233, 0.7);
+}
+
+/* Cascading light drop running top-to-bottom like a waterfall */
+.nn25-drop {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 6px;
+  height: 26px;
+  margin-left: -3px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0) 0%, rgba(125, 211, 252, 0.9) 55%, #ffffff 100%);
+  box-shadow: 0 4px 12px 2px rgba(224, 242, 254, 0.95);
+  animation: nn25-cascade var(--cd, 3.2s) linear var(--cdl, 0s) infinite;
+}
+
+/* Glowing LED star/snowflake pendant at strand tip */
+.nn25-tip {
+  width: var(--tsz, 18px);
+  height: var(--tsz, 18px);
+  margin-top: -4px;
+  flex: 0 0 auto;
+  filter: drop-shadow(0 0 8px rgba(224, 242, 254, 0.95)) drop-shadow(0 0 14px rgba(56, 189, 248, 0.85));
+  animation: nn25-pulse 2.6s ease-in-out var(--pdl, 0s) infinite;
+}
+
+/* Bottom icy-white LED reflection floor inside .m3h-win */
+.nn25-win-bot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 74px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Shop section LED icicle curtain */
+html.nn25 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+.nn25-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 28px;
+  background:
+    radial-gradient(ellipse 80% 170px at 50% 0%, rgba(56, 189, 248, 0.24), transparent 72%);
+}
+.nn25-shop-curtain {
+  position: absolute;
+  top: 90px;
+  left: 0;
+  right: 0;
+  height: 150px;
+}
+
+/* Glowing LED snowflake badge beside #cat-title */
+html.nn25 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+.nn25-title-led {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.85));
+  animation: nn25-pulse 2.4s ease-in-out infinite;
+}
+
+/* Product cards: cool luminous LED cyan-white border & cascading LED top corners */
+html.nn25 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.8px rgba(224, 242, 254, 0.95),
+    0 0 0 2px rgba(56, 189, 248, 0.55),
+    0 18px 36px -14px rgba(2, 132, 199, 0.36) !important;
+}
+.nn25-card-led {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  width: 34px;
+  height: 60px;
+  pointer-events: none;
+  z-index: 5;
+}
+.nn25-card-led-l {
+  right: auto;
+  left: 12px;
+  height: 44px;
+}
+
+@keyframes nn25-pulse {
+  0%, 100% { opacity: 0.65; transform: scale(0.9); }
+  50%      { opacity: 1; transform: scale(1.18); }
+}
+@keyframes nn25-cascade {
+  0%   { transform: translateY(-20px); opacity: 0; }
+  12%  { opacity: 1; }
+  88%  { opacity: 0.95; }
+  100% { transform: translateY(var(--travel, 220px)); opacity: 0; }
+}
+
+@media (max-width: 1120px) {
+  #nx-n25-right { display: none !important; }
+}
+@media (max-width: 600px) {
+  .nn25-mob-hide { display: none !important; }
+  .nn25-strand { height: calc(var(--h, 200px) * 0.56); }
+  .nn25-tip { width: calc(var(--tsz, 18px) * 0.74); height: calc(var(--tsz, 18px) * 0.74); }
+  .nn25-win-bot { height: 42px; }
+  .nn25-shop-curtain { top: 150px; height: 92px; }
+  .nn25-title-led { width: 24px; height: 24px; }
+}

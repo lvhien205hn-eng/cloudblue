@@ -1,0 +1,189 @@
+/* Theme n16: Hộp nhạc xoay (Rotating Christmas Carousel Music Box)
+   Ornate round carousel music box with miniature pine tree & circling ponies in corner of hero window, golden musical notes floating */
+
+html.nn16 .m3h-win {
+  box-shadow:
+    0 22px 46px -14px rgba(159, 18, 57, 0.32),
+    inset 0 0 0 2.5px rgba(245, 158, 11, 0.78) !important;
+}
+
+/* Warm antique-brass, velvet burgundy & twilight sapphire ambiance inside .m3h-win */
+.nn16-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 68% 54% at 84% 82%, rgba(254, 240, 138, 0.46), transparent 68%),
+    radial-gradient(ellipse 64% 48% at 14% 18%, rgba(159, 18, 57, 0.16), transparent 68%),
+    linear-gradient(155deg, rgba(30, 58, 138, 0.18) 0%, rgba(191, 228, 255, 0.08) 46%, rgba(159, 18, 57, 0.2) 100%);
+}
+
+/* Ornate antique-brass corner filigree trim at top of .m3h-win */
+.nn16-filigree {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 70px;
+  pointer-events: none;
+  z-index: 2;
+  filter: drop-shadow(0 3px 6px rgba(120, 53, 15, 0.22));
+}
+
+/* Ornate round Christmas carousel music box positioned cleanly at bottom-right corner of .m3h-win */
+.nn16-musicbox {
+  position: absolute;
+  right: 4px;
+  bottom: 0;
+  width: 152px;
+  height: 174px;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 10px 16px rgba(100, 22, 42, 0.34));
+}
+
+/* Companion brass wind-up key & musical crest at bottom-left corner */
+.nn16-left-crest {
+  position: absolute;
+  left: 14px;
+  bottom: 10px;
+  width: 112px;
+  height: 112px;
+  pointer-events: none;
+  z-index: 2;
+  filter: drop-shadow(0 6px 10px rgba(120, 53, 15, 0.25));
+}
+
+/* Carousel ponies bobbing & spinning smoothly inside the music box */
+.nn16-pony-a {
+  animation: nn16-carousel-a 3.6s ease-in-out infinite;
+}
+.nn16-pony-b {
+  animation: nn16-carousel-b 3.6s ease-in-out -1.8s infinite;
+}
+.nn16-key-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nn16-key-turn 5s linear infinite;
+}
+
+/* Shimmering golden musical notes floating gracefully out of the music box */
+.nn16-note {
+  position: absolute;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 2px 6px rgba(217, 119, 6, 0.55));
+  animation: nn16-note-float var(--d, 5.4s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* #shop golden musical staff ribbon & floating notes */
+.nn16-shop-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+  border-radius: 28px;
+  background:
+    radial-gradient(ellipse 72% 190px at 80% 6%, rgba(254, 240, 138, 0.34), transparent 72%),
+    radial-gradient(ellipse 56% 200px at 14% 18%, rgba(159, 18, 57, 0.08), transparent 72%);
+}
+.nn16-shop-staff {
+  position: absolute;
+  top: 22px;
+  left: 0;
+  width: 100%;
+  height: 150px;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.9;
+}
+
+/* Golden musical note emblem beside #cat-title */
+html.nn16 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+.nn16-title-note {
+  display: inline-flex;
+  width: 34px;
+  height: 36px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(180, 83, 9, 0.38));
+  animation: nn16-note-sway 3.2s ease-in-out infinite;
+}
+
+/* Product cards: ornate golden music-note & brass wind-up key charm at top-right */
+.nn16-card-charm {
+  position: absolute;
+  top: -12px;
+  right: 6px;
+  width: 44px;
+  height: 46px;
+  pointer-events: none;
+  z-index: 5;
+  filter: drop-shadow(0 4px 8px rgba(159, 18, 57, 0.3));
+  animation: nn16-note-sway var(--d, 3.4s) ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes nn16-carousel-a {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50%      { transform: translate3d(8px, -6px, 0); }
+}
+@keyframes nn16-carousel-b {
+  0%, 100% { transform: translate3d(0, -5px, 0); }
+  50%      { transform: translate3d(-8px, 2px, 0); }
+}
+@keyframes nn16-key-turn {
+  0%   { transform: scaleX(1); }
+  50%  { transform: scaleX(0.32); }
+  100% { transform: scaleX(1); }
+}
+@keyframes nn16-note-float {
+  0%   { transform: translate3d(0, 12px, 0) scale(0.84) rotate(-8deg); opacity: 0.35; }
+  35%  { opacity: 1; }
+  70%  { transform: translate3d(var(--dx, -18px), -26px, 0) scale(1.06) rotate(8deg); opacity: 0.96; }
+  100% { transform: translate3d(calc(var(--dx, -18px) * 1.3), -44px, 0) scale(0.9) rotate(-4deg); opacity: 0.25; }
+}
+@keyframes nn16-note-sway {
+  0%, 100% { transform: translateY(0) rotate(-6deg); }
+  50%      { transform: translateY(-4px) rotate(6deg); }
+}
+
+@media (max-width: 600px) {
+  .nn16-filigree {
+    height: 38px;
+  }
+  .nn16-musicbox {
+    width: 96px;
+    height: 110px;
+    right: 4px;
+    bottom: 2px;
+  }
+  .nn16-left-crest {
+    width: 64px;
+    height: 64px;
+    left: 6px;
+    bottom: 4px;
+  }
+  .nn16-shop-staff {
+    height: 92px;
+  }
+  .nn16-card-charm {
+    width: 32px;
+    height: 34px;
+    top: -9px;
+    right: 4px;
+  }
+  .nn16-title-note {
+    width: 26px;
+    height: 28px;
+  }
+  .nn16-mob-hide {
+    display: none !important;
+  }
+}

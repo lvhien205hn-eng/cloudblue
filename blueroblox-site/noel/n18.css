@@ -1,0 +1,145 @@
+/* Theme n18: Ngân hà Noel (Christmas Milky Way Galaxy)
+   Deep cosmic blue-violet galaxy nebula inside .m3h-win, cyan-violet constellation pine trees, shimmering stardust snow */
+
+html.nn18 .m3h-win {
+  box-shadow:
+    0 22px 48px -12px rgba(91, 33, 182, 0.45),
+    inset 0 0 0 2px rgba(192, 132, 252, 0.72) !important;
+}
+
+/* Cosmic Milky Way indigo-violet galaxy backdrop inside .m3h-win (behind untouched .m3h-logo) */
+.nn18-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 90% 42% at 22% 18%, rgba(168, 85, 247, 0.48), transparent 64%),
+    radial-gradient(ellipse 84% 46% at 80% 78%, rgba(56, 189, 248, 0.44), transparent 64%),
+    radial-gradient(ellipse 68% 36% at 52% 48%, rgba(192, 132, 252, 0.34), transparent 66%),
+    linear-gradient(135deg, #090d26 0%, #1e1b4b 38%, #312e81 68%, #0f172a 100%);
+}
+
+/* Diagonal glowing Milky Way nebula river & cosmic constellation pines SVG */
+.nn18-galaxy-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Cosmic stardust snow drifting gently diagonally */
+.nn18-stardust {
+  position: absolute;
+  top: -12px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 30%, var(--col, #c084fc) 72%, transparent 100%);
+  box-shadow: 0 0 9px var(--col, #c084fc);
+  pointer-events: none;
+  z-index: 3;
+  animation: nn18-dust-fall var(--d, 6.8s) linear var(--dl, 0s) infinite;
+}
+
+.nn18-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nn18-star-pulse var(--d, 2.8s) ease-in-out var(--dl, 0s) infinite;
+}
+.nn18-nebula-breathe {
+  animation: nn18-nebula 7s ease-in-out infinite;
+}
+
+/* Subtle cosmic lavender-indigo accent on #cc-box */
+html.nn18 #cc-box .cc-in {
+  border-color: rgba(139, 92, 246, 0.36);
+  box-shadow: 0 12px 28px -16px rgba(91, 33, 182, 0.28);
+}
+
+/* #shop cosmic twilight galaxy mist & constellation pine accents */
+.nn18-shop-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+  border-radius: 28px;
+  background:
+    radial-gradient(ellipse 68% 190px at 20% 6%, rgba(139, 92, 246, 0.24), transparent 70%),
+    radial-gradient(ellipse 68% 190px at 82% 10%, rgba(56, 189, 248, 0.24), transparent 70%),
+    linear-gradient(180deg, rgba(30, 27, 75, 0.24) 0%, rgba(139, 92, 246, 0.06) 44%, rgba(56, 189, 248, 0.08) 100%);
+}
+.nn18-shop-galaxy {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 210px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Cosmic stardust snowflake emblem beside #cat-title */
+html.nn18 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+.nn18-title-cos {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 7px rgba(124, 58, 237, 0.45));
+  animation: nn18-star-pulse 3.2s ease-in-out infinite;
+}
+
+/* Product cards: luminous cosmic indigo-violet stardust crystal charm at top-right */
+.nn18-card-star {
+  position: absolute;
+  top: -12px;
+  right: 6px;
+  width: 44px;
+  height: 44px;
+  pointer-events: none;
+  z-index: 5;
+  filter: drop-shadow(0 4px 8px rgba(109, 40, 217, 0.45));
+  animation: nn18-star-pulse var(--d, 3.0s) ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes nn18-dust-fall {
+  0%   { transform: translate3d(0, -10px, 0) scale(0.75); opacity: 0; }
+  14%  { opacity: 0.96; }
+  86%  { opacity: 0.9; }
+  100% { transform: translate3d(var(--dx, 32px), 390px, 0) scale(1.1); opacity: 0; }
+}
+@keyframes nn18-star-pulse {
+  0%, 100% { transform: scale(0.88) rotate(-5deg); opacity: 0.82; }
+  50%      { transform: scale(1.14) rotate(5deg); opacity: 1; }
+}
+@keyframes nn18-nebula {
+  0%, 100% { opacity: 0.78; }
+  50%      { opacity: 1; }
+}
+
+@media (max-width: 600px) {
+  .nn18-shop-galaxy {
+    height: 120px;
+  }
+  .nn18-card-star {
+    width: 32px;
+    height: 32px;
+    top: -9px;
+    right: 4px;
+  }
+  .nn18-title-cos {
+    width: 26px;
+    height: 26px;
+  }
+  .nn18-mob-hide {
+    display: none !important;
+  }
+}

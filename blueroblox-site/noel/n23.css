@@ -1,0 +1,208 @@
+/* n23: Tầm gửi & chuông bạc (Mistletoe & Silver Bells — Metallic Silver, Soft Sage Green, Pearlescent White Berries, Velvet Crimson Ribbon) */
+
+html.nn23 .m3h-win {
+  box-shadow:
+    0 22px 46px -14px rgba(51, 65, 85, 0.3),
+    inset 0 0 0 2.5px rgba(248, 250, 252, 0.95),
+    inset 0 0 0 5px rgba(148, 163, 184, 0.65) !important;
+}
+
+/* Subtle mistletoe swag in top-left open sky of header (strictly left of language/auth buttons) */
+#nx-n23-top {
+  position: absolute;
+  top: 36px;
+  left: 268px;
+  width: min(460px, 34vw);
+  height: 62px;
+  z-index: 2;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.nn23-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 84% 44% at 50% 0%, rgba(241, 245, 249, 0.72), transparent 72%),
+    radial-gradient(ellipse 46% 38% at 8% 14%, rgba(209, 250, 229, 0.48), transparent 72%),
+    radial-gradient(ellipse 46% 38% at 92% 14%, rgba(209, 250, 229, 0.48), transparent 72%),
+    radial-gradient(ellipse 50% 34% at 50% 100%, rgba(226, 232, 240, 0.55), transparent 75%);
+}
+
+/* Top silver garland wire inside .m3h-win */
+.nn23-win-wire {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 46px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Left & right hanging mistletoe + twin silver bell bouquets */
+.nn23-bouquet {
+  position: absolute;
+  top: -4px;
+  width: 144px;
+  height: 158px;
+  z-index: 4;
+  pointer-events: none;
+  transform-origin: 50% 6%;
+  filter: drop-shadow(0 8px 10px rgba(30, 41, 59, 0.24));
+  animation: nn23-sway var(--d, 4.4s) ease-in-out var(--dl, 0s) infinite;
+}
+.nn23-bouquet-l { left: -4px; }
+.nn23-bouquet-r { right: -4px; }
+
+/* Center-top mini mistletoe cluster above .m3h-logo */
+.nn23-center-sprig {
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  width: 132px;
+  height: 66px;
+  margin-left: -66px;
+  z-index: 3;
+  pointer-events: none;
+  transform-origin: 50% 0%;
+  filter: drop-shadow(0 5px 8px rgba(30, 41, 59, 0.2));
+  animation: nn23-sway 5s ease-in-out -1.4s infinite;
+}
+
+/* Swinging individual silver bell inside SVG */
+.nn23-bell-l {
+  transform-box: fill-box;
+  transform-origin: 65% 8%;
+  animation: nn23-ring-l 3.2s ease-in-out infinite;
+}
+.nn23-bell-r {
+  transform-box: fill-box;
+  transform-origin: 35% 8%;
+  animation: nn23-ring-r 3.2s ease-in-out -0.4s infinite;
+}
+
+/* Bottom subtle silver-sage mistletoe corner sprigs inside .m3h-win */
+.nn23-win-bot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 92px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 -2px 6px rgba(51, 65, 85, 0.14));
+}
+
+/* Silver chime sparkles */
+.nn23-chime {
+  position: absolute;
+  pointer-events: none;
+  z-index: 4;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.95));
+  animation: nn23-sparkle var(--d, 2.8s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Shop section */
+html.nn23 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+.nn23-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 28px;
+  background:
+    radial-gradient(ellipse 74% 150px at 50% 0%, rgba(226, 232, 240, 0.45), transparent 72%);
+}
+.nn23-shop-swag {
+  position: absolute;
+  top: 90px;
+  left: 0;
+  right: 0;
+  height: 92px;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 7px rgba(30, 41, 59, 0.16));
+}
+
+/* Silver bell & mistletoe emblem beside #cat-title */
+html.nn23 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+.nn23-title-bell {
+  display: inline-flex;
+  width: 34px;
+  height: 36px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(51, 65, 85, 0.25));
+  animation: nn23-sway 3.6s ease-in-out infinite;
+}
+
+/* Product cards: metallic silver highlight + hanging silver bell & mistletoe bow charm */
+html.nn23 #grid > article {
+  box-shadow:
+    inset 0 0 0 2px rgba(248, 250, 252, 0.95),
+    0 0 0 2px rgba(148, 163, 184, 0.48),
+    0 18px 34px -16px rgba(51, 65, 85, 0.28) !important;
+}
+.nn23-card-bell {
+  position: absolute;
+  top: -14px;
+  right: 6px;
+  width: 44px;
+  height: 48px;
+  pointer-events: none;
+  z-index: 5;
+  transform-origin: 50% 10%;
+  filter: drop-shadow(0 4px 6px rgba(30, 41, 59, 0.24));
+  animation: nn23-sway var(--d, 4.0s) ease-in-out var(--dl, 0s) infinite;
+}
+.nn23-card-sprig {
+  position: absolute;
+  top: -6px;
+  left: 8px;
+  width: 42px;
+  height: 24px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+@keyframes nn23-sway {
+  0%, 100% { transform: rotate(-3.5deg); }
+  50%      { transform: rotate(3.5deg); }
+}
+@keyframes nn23-ring-l {
+  0%, 100% { transform: rotate(-6deg); }
+  50%      { transform: rotate(5deg); }
+}
+@keyframes nn23-ring-r {
+  0%, 100% { transform: rotate(6deg); }
+  50%      { transform: rotate(-5deg); }
+}
+@keyframes nn23-sparkle {
+  0%, 100% { transform: scale(0.72) rotate(0deg); opacity: 0.6; }
+  50%      { transform: scale(1.2) rotate(18deg); opacity: 1; }
+}
+
+@media (max-width: 960px) {
+  #nx-n23-top { display: none !important; }
+}
+@media (max-width: 600px) {
+  .nn23-mob-hide { display: none !important; }
+  .nn23-bouquet { width: 84px; height: 94px; top: -2px; }
+  .nn23-center-sprig { width: 88px; height: 42px; margin-left: -44px; }
+  .nn23-win-bot { height: 50px; }
+  .nn23-shop-swag { top: 150px; height: 58px; }
+  .nn23-card-bell { width: 34px; height: 38px; top: -10px; right: 4px; }
+  .nn23-card-sprig { width: 32px; height: 18px; }
+  .nn23-title-bell { width: 26px; height: 28px; }
+}

@@ -1,0 +1,169 @@
+/* Theme n12: Sao chổi dẫn đường (Guiding Christmas Comet & Starlight Pine Constellations)
+   Golden comet sweeping across starry sky with stardust tail & connected star-constellation pine trees */
+
+html.nn12 .m3h-win {
+  box-shadow:
+    0 22px 46px -14px rgba(15, 42, 110, 0.44),
+    inset 0 0 0 2px rgba(251, 191, 36, 0.72) !important;
+}
+
+/* Deep royal twilight sky wash inside .m3h-win so golden comet & constellations shine vividly */
+.nn12-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 68% 46% at 78% 18%, rgba(254, 240, 138, 0.3), transparent 68%),
+    radial-gradient(ellipse 80% 54% at 22% 84%, rgba(56, 189, 248, 0.22), transparent 72%),
+    linear-gradient(170deg, rgba(12, 32, 84, 0.84) 0%, rgba(22, 62, 138, 0.68) 54%, rgba(30, 86, 168, 0.56) 100%);
+}
+
+/* Main comet + constellation pine trees SVG stage inside .m3h-win */
+.nn12-sky-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Sweeping golden comet motion along arc */
+.nn12-comet-head {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nn12-comet-pulse 2.6s ease-in-out infinite;
+}
+.nn12-comet-glide {
+  animation: nn12-comet-drift 6.4s ease-in-out infinite;
+}
+.nn12-star-node {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nn12-twinkle var(--d, 2.4s) ease-in-out var(--dl, 0s) infinite;
+}
+.nn12-const-line {
+  stroke-dasharray: 6 4;
+  animation: nn12-dash-flow 7s linear infinite;
+}
+
+/* Floating golden stardust sparkles */
+.nn12-dust {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffbeb 25%, #fbbf24 70%, transparent 100%);
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.9);
+  pointer-events: none;
+  z-index: 2;
+  animation: nn12-dust-float var(--d, 5.2s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Hero subtle golden comet arc inside .dk-deco (never alters hero grid) */
+.nn12-hero-arc {
+  position: absolute !important;
+  top: -4px;
+  left: 0;
+  right: 0;
+  height: 92px;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+  opacity: 0.92;
+}
+
+/* #shop starlit constellation & comet backdrop */
+.nn12-shop-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+  border-radius: 28px;
+  background:
+    radial-gradient(ellipse 72% 200px at 78% 6%, rgba(254, 240, 138, 0.36), transparent 70%),
+    radial-gradient(ellipse 56% 240px at 14% 22%, rgba(30, 58, 138, 0.22), transparent 72%),
+    linear-gradient(180deg, rgba(15, 42, 110, 0.26) 0%, rgba(191, 228, 255, 0.06) 46%, rgba(254, 240, 138, 0.1) 100%);
+}
+.nn12-shop-sky {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 220px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Golden guiding star badge beside #cat-title */
+html.nn12 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+.nn12-title-star {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 6px rgba(217, 119, 6, 0.45));
+  animation: nn12-comet-pulse 2.8s ease-in-out infinite;
+}
+
+/* Product card golden guiding-star comet charm at top-right corner */
+.nn12-card-comet {
+  position: absolute;
+  top: -12px;
+  right: 4px;
+  width: 48px;
+  height: 44px;
+  pointer-events: none;
+  z-index: 5;
+  filter: drop-shadow(0 4px 8px rgba(217, 119, 6, 0.42));
+  animation: nn12-twinkle var(--d, 3.0s) ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes nn12-comet-pulse {
+  0%, 100% { transform: scale(0.94) rotate(-4deg); opacity: 0.92; }
+  50%      { transform: scale(1.1) rotate(5deg); opacity: 1; }
+}
+@keyframes nn12-comet-drift {
+  0%, 100% { transform: translate3d(-10px, 4px, 0); }
+  50%      { transform: translate3d(12px, -6px, 0); }
+}
+@keyframes nn12-twinkle {
+  0%, 100% { transform: scale(0.84); opacity: 0.72; }
+  50%      { transform: scale(1.16); opacity: 1; }
+}
+@keyframes nn12-dash-flow {
+  from { stroke-dashoffset: 40; }
+  to   { stroke-dashoffset: 0; }
+}
+@keyframes nn12-dust-float {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(0.85); opacity: 0.48; }
+  50%      { transform: translate3d(var(--dx, 14px), var(--dy, -14px), 0) scale(1.18); opacity: 0.98; }
+}
+
+@media (max-width: 600px) {
+  .nn12-hero-arc {
+    height: 50px;
+  }
+  .nn12-shop-sky {
+    height: 120px;
+  }
+  .nn12-card-comet {
+    width: 34px;
+    height: 32px;
+    top: -10px;
+    right: 2px;
+  }
+  .nn12-title-star {
+    width: 26px;
+    height: 26px;
+  }
+  .nn12-mob-hide {
+    display: none !important;
+  }
+}

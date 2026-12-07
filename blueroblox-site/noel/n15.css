@@ -1,0 +1,162 @@
+/* Theme n15: Đồ chơi gỗ (Artisan Wooden Christmas Toys)
+   Painted wooden toy soldiers, rocking wooden horse, CLOUD wooden blocks at hero base; rustic red-green-ochre palette */
+
+html.nn15 .m3h-win {
+  box-shadow:
+    0 20px 44px -14px rgba(124, 74, 33, 0.34),
+    inset 0 0 0 3px rgba(180, 118, 56, 0.72) !important;
+}
+
+/* Warm artisan toy-workshop ambiance inside .m3h-win (behind untouched .m3h-logo) */
+.nn15-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 84% 48% at 50% 96%, rgba(232, 197, 148, 0.42), transparent 72%),
+    linear-gradient(180deg, rgba(253, 246, 227, 0.24) 0%, rgba(191, 228, 255, 0.08) 54%, rgba(180, 118, 56, 0.22) 100%);
+}
+
+/* Top carved wooden-bead & painted star/tree bunting garland */
+.nn15-top-garland {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 54px;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 4px 7px rgba(92, 52, 20, 0.24));
+}
+
+/* Bottom wooden toy shelf: nutcracker soldiers, CLOUD alphabet blocks & rocking wooden horse */
+.nn15-toy-shelf {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 122px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Gentle rocking animation for the painted wooden horse */
+.nn15-rocker {
+  transform-box: fill-box;
+  transform-origin: 50% 92%;
+  animation: nn15-rock 3.4s ease-in-out infinite;
+}
+/* Gentle march sway for wooden nutcracker soldier */
+.nn15-soldier {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: nn15-soldier-bob 4.2s ease-in-out var(--dl, 0s) infinite;
+}
+/* Subtle wood-star dangle */
+.nn15-dangle {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: nn15-sway var(--d, 3.6s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Subtle painted beechwood trim on #cc-box */
+html.nn15 #cc-box .cc-in {
+  border-color: rgba(180, 118, 56, 0.42);
+  box-shadow: inset 0 3px 0 #c82829, 0 12px 26px -16px rgba(124, 74, 33, 0.22);
+}
+
+/* #shop wooden toy bunting & warm craft backdrop */
+html.nn15 #shop.m3s {
+  padding-top: 46px !important;
+}
+.nn15-shop-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+  border-radius: 28px;
+  background:
+    radial-gradient(ellipse 68% 180px at 50% 0%, rgba(253, 246, 227, 0.48), transparent 72%),
+    radial-gradient(ellipse 40% 220px at 10% 60%, rgba(200, 40, 41, 0.06), transparent 70%),
+    radial-gradient(ellipse 40% 220px at 90% 60%, rgba(31, 111, 67, 0.08), transparent 70%);
+}
+.nn15-shop-garland {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 40px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Mini painted wooden rocking horse beside #cat-title */
+html.nn15 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+.nn15-title-toy {
+  display: inline-flex;
+  width: 38px;
+  height: 36px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(124, 74, 33, 0.26));
+  animation: nn15-rock 3.6s ease-in-out infinite;
+}
+
+/* Product cards: painted wooden toy charm at top-right corner */
+.nn15-card-toy {
+  position: absolute;
+  top: -12px;
+  right: 6px;
+  width: 44px;
+  height: 46px;
+  pointer-events: none;
+  z-index: 5;
+  transform-origin: 50% 85%;
+  filter: drop-shadow(0 4px 7px rgba(92, 52, 20, 0.28));
+  animation: nn15-rock var(--d, 3.8s) ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes nn15-rock {
+  0%, 100% { transform: rotate(-6deg); }
+  50%      { transform: rotate(6deg); }
+}
+@keyframes nn15-soldier-bob {
+  0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
+  50%      { transform: translateY(-2px) rotate(1.5deg); }
+}
+@keyframes nn15-sway {
+  0%, 100% { transform: rotate(-5deg); }
+  50%      { transform: rotate(5deg); }
+}
+
+@media (max-width: 600px) {
+  .nn15-top-garland {
+    height: 30px;
+  }
+  .nn15-toy-shelf {
+    height: 58px;
+  }
+  .nn15-shop-garland {
+    height: 28px;
+  }
+  .nn15-card-toy {
+    width: 32px;
+    height: 34px;
+    top: -9px;
+    right: 4px;
+  }
+  .nn15-title-toy {
+    width: 28px;
+    height: 26px;
+  }
+  .nn15-mob-hide {
+    display: none !important;
+  }
+}
