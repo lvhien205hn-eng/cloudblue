@@ -38,6 +38,12 @@ jobs:
           APP_VERSION_CODE: "1"
         run: gradle -p android-app assembleWebDebug assemblePlayDebug --no-daemon --stacktrace
 
+      - uses: actions/upload-artifact@v4          # 07/12: APK debug để cài thử lên máy ảo (KHÔNG phát hành)
+        with:
+          name: apk-web-debug
+          path: android-app/app/build/outputs/apk/web/debug/*.apk
+          retention-days: 3
+
   proxy:                   # 22/11 · 🌐 proxy riêng từng Cloud Phone: cbproxy (Go, chạy trong máy Android) + phonectl + cpapi
     runs-on: ubuntu-latest
     steps:
