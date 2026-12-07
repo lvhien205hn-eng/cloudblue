@@ -140,6 +140,14 @@ w5 = FakeW({501: ("game.exe", 1, 9101, 11.0, 0)}, [70, 10]); p5 = os.path.join(t
 r5, a5 = run(w5, p5, dry=True)
 ck("--dry: chỉ in '(thử) … sẽ dời', không dời, không ghi sổ", w5.moves == [] and not os.path.exists(p5) and any("(thử)" in a for a in a5), a5)
 
+w6 = FakeW({601: ("RobloxPlayerBeta.exe", 1, 9201, 11.0, 0), 602: ("RobloxPlayerBeta.exe", 1, 9202, 11.0, 1)}, [70, 10]); p6 = os.path.join(tmp2, "c6.json")
+run(w6, p6)
+w6.gpct = [10, 70]
+r6, _ = run(w6, p6, t=1796600063.0)
+ck("07.12c: vừa dời 1 Roblox → 63 giây sau lệch ngược KHÔNG dời Roblox khác về (cả máy chờ 10 phút, why=cho)", w6.moves == [([601], 1)] and r6["why"] == "cho", (w6.moves, r6))
+r6b, _ = run(w6, p6, t=1796600000.0 + A.CF_GAP_S + 5)
+ck("hết 10 phút → được dời tiếp", len(w6.moves) == 2 and r6b["mv24"] == 2, (w6.moves, r6b))
+
 print("4. Agent.cf_tick — công tắc + máy chủ cloud phone")
 
 

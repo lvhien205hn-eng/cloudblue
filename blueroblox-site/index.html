@@ -15797,7 +15797,7 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
     const f = O(i.cpu_fair); if (!Object.keys(f).length) return "";
     if (f.off) return '<span class="hint" title="Admin đã tắt cân CPU (nút ⚖️ ở trên) — máy đã trả app về CPU cũ.">⚖️ Cân CPU: đang tắt</span>';
     const g = A(f.g, 4).map(x => Math.max(0, Math.min(100, Math.round(+x || 0))));
-    const why = { ranh: "máy còn rảnh — chưa cần cân", deu: "2 CPU đang đều", khongkhop: "chưa có app hợp để dời", khongcomay: "app vừa dời đang nghỉ", khongdo: "chưa đo được" }[S(f.why, 20)] || "";
+    const why = { ranh: "máy còn rảnh — chưa cần cân", deu: "2 CPU đang đều", khongkhop: "chưa có app hợp để dời", khongcomay: "app vừa dời đang nghỉ", khongdo: "chưa đo được", cho: "vừa dời — chờ 10 phút cho ổn định" }[S(f.why, 20)] || "";
     const parts = [];
     if (g.length > 1) parts.push(g.map((x, k) => `CPU ${k + 1}: ${x}%`).join(" · "));
     parts.push(+f.mv24 ? `đã dời ${Math.round(+f.mv24)} lượt/24h` : why || "đang theo dõi");
@@ -15807,6 +15807,42 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
     const tip = "Tự cân CPU (~1 phút / lần): CPU nóng ≥ 35% và lệch ≥ 15 điểm → dời app của khách sang CPU nguội (đổi CPU từng luồng, app vẫn chạy). Máy rảnh thì để nguyên. Tắt: nút ⚖️ Cân CPU ở trên."
       + (last.length ? " Dời gần đây: " + last.join(", ") + "." : "");
     return `<span class="hint" title="${esc(tip)}">⚖️ ${parts.join(" · ")}</span>`;
+  }
+  /* web-3.41 · 07/12c · 🩺 sức khoẻ máy (agent 07.12c — info.health): máy sập mấy lần / vì sao, GPU nóng, RAM thiếu thanh, lỗi phần cứng WHEA */
+  const HL_MEAN = { 0x116: "card đồ hoạ (driver / nhiệt)", 0x117: "card đồ hoạ (driver / nhiệt)", 0x119: "card đồ hoạ", 0x10e: "card đồ hoạ", 0x113: "card đồ hoạ",
+    0x124: "lỗi phần cứng (CPU nóng / nguồn / RAM)", 0x9c: "CPU / bo mạch", 0x101: "CPU / bo mạch", 0x1a: "RAM", 0x50: "RAM / driver", 0x3b: "driver / RAM",
+    0xd1: "driver", 0x7e: "driver", 0xef: "tiến trình hệ thống chết", 0xc2: "driver / RAM", 0x139: "driver / RAM" };
+  const hlMean = c => { const v = parseInt(String(c || ""), 16); return HL_MEAN[v] || "lỗi hệ thống"; };
+  function hlLine(i) {
+    const h = O(i.health); if (!Object.keys(h).length) return "";
+    const c = O(h.c), parts = [], tip = [], hhmm = t => new Date(+t * 1000).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
+    let bad = false;
+    if (Object.keys(c).length) {
+      const n24 = Math.round(+c.n24) || 0, n72 = Math.round(+c.n72) || 0, codes = A(c.codes, 5).map(x => S(x, 12)).filter(x => /^0x[0-9a-f]{1,8}$/i.test(x));
+      if (n72) {
+        bad = bad || n24 > 0;
+        parts.push(`<b style="color:${n24 ? "var(--bad)" : "var(--warn)"}">sập ${n24} lần/24h</b>` + (n72 > n24 ? ` (${n72} lần/3 ngày)` : "") + (+c.last ? " · lần cuối " + esc(hhmm(c.last)) : ""));
+        const why = codes.map(x => `${x} ${hlMean(x)}`); if (+c.hang) why.push(`${Math.round(+c.hang)} lần treo cứng / mất điện (không có mã)`);
+        if (why.length) parts.push(esc(why.slice(0, 2).join(" · ")));
+      } else parts.push("không sập trong 3 ngày");
+      if (+c.whea) { parts.push(`<b style="color:var(--bad)">WHEA ${Math.round(+c.whea)} lỗi phần cứng</b>`); bad = true; }
+      if (+c.nv) parts.push(`<b style="color:var(--warn)">card đồ hoạ treo ${Math.round(+c.nv)} lần</b>`);
+      const ram = A(c.ram, 32).map(x => Math.round(+x) || 0).filter(x => x > 0), slots = Math.round(+c.slots) || 0;
+      if (ram.length && slots && ram.length < slots && ram.length % 2) parts.push(`RAM ${ram.length}/${slots} thanh`);
+      if (ram.length) tip.push(`RAM: ${ram.length} thanh (${ram.join(" + ")} GB)${slots ? " / " + slots + " khe" : ""}.`);
+      if (+c.dmp) tip.push(`${Math.round(+c.dmp)} file minidump trong 3 ngày (thư mục Windows\\Minidump).`);
+      const rs = A(c.rs, 5).map(r => A(r, 2)).filter(r => +r[0]).map(r => `${esc(hhmm(r[0]))} ${S(r[1], 32)}`);
+      if (rs.length) tip.push("Chủ động khởi động lại (khách bấm / Windows Update…): " + rs.join(", ") + ".");
+    }
+    const g = A(h.g, 6).map(r => A(r, 4)), tmax = Math.round(+h.tmax) || 0;
+    if (g.length) {
+      const t = g.map(r => Math.round(+r[0]) || 0), hot = Math.max(...t, tmax);
+      parts.push(`<span style="color:${hot >= 85 ? "var(--bad)" : hot >= 78 ? "var(--warn)" : "inherit"}">🌡 GPU ${t.map(x => x + "°C").join(" / ")}${tmax > Math.max(...t) ? ` (cao nhất 1h ${tmax}°C)` : ""}</span>`);
+      bad = bad || hot >= 85;
+      tip.push("GPU: " + g.map(r => `${Math.round(+r[0]) || "?"}°C · ${Math.round(+r[1]) || 0}% · ${Math.round(+r[2]) || "?"}/${Math.round(+r[3]) || "?"} W`).join(" | ") + ".");
+    }
+    if (!parts.length) return "";
+    return `<span class="hint" title="${esc("🩺 Sức khoẻ máy (agent đọc nhật ký Windows 3 ngày + nvidia-smi). " + tip.join(" "))}">${bad ? "⚠️" : "🩺"} ${parts.join(" · ")}</span>`;
   }
   const pcCfOn = () => O(P.set && P.set.agent).cpu_fair !== false;
   function pcCfBtn() {
@@ -15822,6 +15858,7 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
     if (disks.length) out.push("💽 " + disks.map(d => (Math.round(+d.gb) || "?") + "GB" + (d.ssd === true ? " SSD" : d.ssd === false ? " HDD" : "")).join(" + "));
     const dl = drvLine(i); if (dl) out.push(dl);
     const cf = cfLine(i); if (cf) out.push(cf);
+    const hl = hlLine(i); if (hl) out.push(hl);
     return out.length ? out.join("<br>") : '<span class="hint">chưa có thông tin</span>';
   }
   const recOf = m => { const r = O(O(m.info).rec), imgs = A(r.images, 8).map(x => S(x, 12)).filter(x => /^[a-z0-9]{2,12}$/.test(x)); return { ok: r.ok === true && imgs.length > 0, images: imgs, lx: +r.lx >= 2 }; };
