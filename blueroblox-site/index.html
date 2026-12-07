@@ -7891,7 +7891,7 @@ const NOEL = { key: null, css: null, obs: [], t: 0, busy: false, list: null, pre
 try {
   const q = new URLSearchParams(location.search).get("noel_try");
   if (q === "off") sessionStorage.removeItem("cb_noel_try"); else if (q && NOEL_RE.test(q)) sessionStorage.setItem("cb_noel_try", q);
-  const sn = new URLSearchParams(location.search).get("snow"); if (sn === "0" || sn === "1") sessionStorage.setItem("cb_noel_snow", sn);
+  const sn = new URLSearchParams(location.search).get("snow"); if (sn === "0" || sn === "1") sessionStorage.setItem("cb_noel_snow", sn); else if (q) sessionStorage.removeItem("cb_noel_snow");   // 07/12: link ?noel_try= không ghi snow → mặc định CÓ tuyết (không nhớ "tắt tuyết" của lần trước)
   const p = sessionStorage.getItem("cb_noel_try"); if (p && NOEL_RE.test(p)) NOEL.preview = p;
   NOEL.previewSnow = sessionStorage.getItem("cb_noel_snow") !== "0";
 } catch (e) {}
@@ -7910,8 +7910,8 @@ function noelStrip() {
   document.querySelectorAll("#grid *, #shop *, header *").forEach(e => { for (const k of Object.keys(e.dataset)) if (/^nn\d+/.test(k)) delete e.dataset[k]; });
 }
 function noelCalm() {
-  const h = document.documentElement, rm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const on = !!NOEL.key && (h.classList.contains("lite") || rm);
+  const h = document.documentElement;   // 07/12: chỉ dừng khi khách tự tắt "✨ Hiệu ứng" (chế độ nhẹ) — máy Windows tắt hoạt ảnh vẫn thấy Noel (shop: hiệu ứng luôn bật)
+  const on = !!NOEL.key && h.classList.contains("lite");
   if (h.classList.contains("noel-calm") !== on) h.classList.toggle("noel-calm", on);
 }
 function noelBar() {
@@ -7929,8 +7929,7 @@ function noelBar() {
 const SNOW = { cv: null, ctx: null, raf: 0, fl: [], w: 0, h: 0, dpr: 1, t: 0 };
 function snowWanted() {
   if (!NOEL.key || ADMIN_PAGE) return false;
-  const h = document.documentElement, rm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (h.classList.contains("lite") || rm) return false;
+  if (document.documentElement.classList.contains("lite")) return false;   // 07/12: bỏ điều kiện "giảm chuyển động" của Windows — nhiều máy tắt sẵn nên chủ shop không thấy tuyết
   if (NOEL.key === "snow") return true;
   return NOEL.preview ? NOEL.previewSnow : SITE.xmas_snow !== false;
 }
