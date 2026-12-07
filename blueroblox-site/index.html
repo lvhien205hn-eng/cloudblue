@@ -4284,7 +4284,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
         <label class="full">Chọn mẫu<select class="in" id="noel-theme" style="width:100%"><option value="">— đang tải danh sách mẫu… —</option></select></label>
         <label class="full">⏳ Tự tắt sau ngày (để trống = chạy tới khi bạn tắt)<input id="noel-until" type="date"></label>
         <label class="mtrow full"><span class="sw"><input type="checkbox" id="noel-snow" checked><i></i></span><span><b>❄️ Thêm tuyết rơi</b><small>Bông tuyết trắng rơi nhẹ khắp trang, không che chữ / nút (bấm xuyên qua được), nằm dưới hộp thoại nên không che mã QR nạp tiền. Máy yếu hoặc khách tắt hiệu ứng: không có tuyết. Muốn chỉ có tuyết, không trang trí: chọn mẫu « ❄️ Chỉ tuyết rơi ».</small></span></label>
-        <label class="mtrow full"><span class="sw"><input type="checkbox" id="noel-logo" checked><i></i></span><span><b>Đổi luôn logo app (Android + PC) sang logo Noel</b><small>Chỉ có tác dụng khi công tắc Noel ở trên đang bật. App Android đổi biểu tượng lúc khách thoát app; một số máy có thể đưa biểu tượng về danh sách ứng dụng (khách kéo lại ra màn hình chính). App PC đổi logo cửa sổ và thanh tác vụ. Cần app Android / PC bản mới.</small></span></label>
+        <label class="mtrow full"><span class="sw"><input type="checkbox" id="noel-logo" checked><i></i></span><span><b>Đổi luôn logo sang logo Noel (web + app Android + app PC)</b><small>Chỉ có tác dụng khi công tắc Noel ở trên đang bật; tắt là logo về như cũ. Web: biểu tượng tab + biểu tượng "Thêm vào màn hình chính". App Android (từ bản 1.205): biểu tượng app đổi lúc khách thoát app. App PC (từ bản 1.194): logo cửa sổ + thanh tác vụ. App chỉ đổi logo, không có tuyết / trang trí.</small></span></label>
         <div class="hint full">👁 <b>Xem thử</b> mở trang chủ ở tab mới với mẫu đang chọn — <b>chỉ máy bạn thấy</b>, khách vẫn thấy web bình thường. Gửi link xem thử cho người khác cũng chỉ máy họ thấy. Máy yếu hoặc khách tắt hiệu ứng: đồ trang trí đứng yên, không tốn pin.</div>
         <div class="hint full" id="noel-state"></div>
         <div class="acts full"><button class="btn" type="button" id="noel-save">💾 Lưu</button><button class="btn ghost" type="button" id="noel-try">👁 Xem thử (tab mới)</button><button class="btn ghost" type="button" id="noel-prev" title="Mẫu trước">◀</button><button class="btn ghost" type="button" id="noel-next" title="Mẫu sau">▶</button><span class="hint" id="noel-msg"></span></div>
@@ -7984,7 +7984,21 @@ function snowTick(now) {
   if (!document.hidden) SNOW.raf = requestAnimationFrame(snowTick);
 }
 function snowVis() { if (SNOW.cv && !document.hidden && !SNOW.raf) { SNOW.t = performance.now(); SNOW.raf = requestAnimationFrame(snowTick); } }
+/* 🎄 Logo Noel cho web (07/12): biểu tượng tab + biểu tượng "Thêm vào màn hình chính" đổi sang logo Noel khi bật (ô "Đổi luôn logo app"). */
+function noelFavicon() {
+  const on = !!NOEL.key && !ADMIN_PAGE && (NOEL.preview ? true : SITE.xmas_logo !== false);
+  let ic = document.getElementById("noel-favicon"); const at = document.querySelector('link[rel="apple-touch-icon"]');
+  if (at && !at.dataset.orig) at.dataset.orig = at.getAttribute("href") || "";
+  if (on) {
+    if (!ic) { ic = document.createElement("link"); ic.id = "noel-favicon"; ic.rel = "icon"; ic.type = "image/png"; ic.sizes = "192x192"; ic.href = "/noel/logo-noel-192.png"; document.head.appendChild(ic); }
+    if (at) at.setAttribute("href", "/noel/logo-noel-180.png");
+  } else {
+    if (ic) ic.remove();
+    if (at && at.dataset.orig) at.setAttribute("href", at.dataset.orig);
+  }
+}
 function snowSync() {
+  try { noelFavicon(); } catch (e) {}
   const on = snowWanted();
   if (on && !SNOW.cv) {
     const cv = document.createElement("canvas"); cv.id = "noel-snowfall"; cv.setAttribute("aria-hidden", "true");
