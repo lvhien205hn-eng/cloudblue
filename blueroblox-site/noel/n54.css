@@ -1,0 +1,165 @@
+/* n54: Bo do ong gia Noel (Santa Suit Theme: Red Velvet, Fluffy White Fur Trim, Black Belt & Giant Gold Buckle) */
+
+/* Festive Santa red-velvet rim on bottom of header.top (keeps sidebar logo & controls completely intact) */
+html.nn54 header.top {
+  border-bottom: 5px solid #c8102e !important;
+  box-shadow: 0 5px 0 rgba(255, 255, 255, 0.92), 0 8px 18px -6px rgba(139, 13, 31, 0.34) !important;
+}
+
+/* Give hero clean bottom room for Santa's black leather belt & giant gold buckle */
+html.nn54 section.m3h {
+  padding-bottom: 84px !important;
+}
+
+.nn54-hero-belt {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 4px;
+  height: 76px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 14px rgba(139, 13, 31, 0.32));
+}
+
+.nn54-buckle-glint {
+  animation: nn54-buckle-shine 3.6s ease-in-out infinite;
+}
+
+/* Hero sky window (.m3h-win): dressed in Santa's Red Velvet Coat + Fluffy White Fur Trim + Belt */
+html.nn54 .m3h-win {
+  box-shadow: 0 22px 48px -14px rgba(139, 13, 31, 0.48) !important;
+}
+
+.nn54-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  box-shadow:
+    inset 0 0 0 8px #c8102e,
+    inset 0 0 0 11px rgba(255, 255, 255, 0.92);
+  background:
+    radial-gradient(ellipse 86% 42% at 50% 0%, rgba(139, 13, 31, 0.42), transparent 72%),
+    radial-gradient(ellipse 86% 42% at 50% 100%, rgba(139, 13, 31, 0.44), transparent 72%),
+    linear-gradient(180deg, rgba(200, 16, 46, 0.34) 0%, rgba(200, 16, 46, 0.14) 50%, rgba(139, 13, 31, 0.38) 100%);
+}
+
+.nn54-win-fur-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 44px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 6px rgba(139, 13, 31, 0.25));
+}
+
+.nn54-win-suit-bot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 78px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* Shop section warm Santa-suit velvet ambiance + slim belt divider */
+html.nn54 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn54-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 78% 180px at 50% 0%, rgba(200, 16, 46, 0.18), transparent 74%),
+    radial-gradient(ellipse 36% 240px at 6% 44%, rgba(200, 16, 46, 0.1), transparent 72%),
+    radial-gradient(ellipse 36% 240px at 94% 44%, rgba(200, 16, 46, 0.1), transparent 72%);
+}
+
+.nn54-shop-belt {
+  position: absolute;
+  top: 128px;
+  left: 16px;
+  right: 16px;
+  height: 34px;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 8px rgba(139, 13, 31, 0.24));
+}
+
+.nn54-title-suit {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(139, 13, 31, 0.3));
+}
+
+/* Product cards (#grid > article): red velvet glow + fluffy white fur trim along top edge + mini gold buckle */
+html.nn54 #grid > article {
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.95),
+    0 0 0 3px rgba(200, 16, 46, 0.56),
+    0 18px 34px -16px rgba(139, 13, 31, 0.38) !important;
+}
+
+html.nn54 #grid > article .thumb {
+  position: relative;
+  z-index: 5;
+}
+
+html.nn54 #grid > article span.hot {
+  z-index: 6 !important;
+}
+
+.nn54-card-fur {
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  right: -2px;
+  height: 24px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 4px rgba(139, 13, 31, 0.18));
+}
+
+.nn54-card-buckle {
+  position: absolute;
+  top: 14px;
+  right: 9px;
+  width: 32px;
+  height: 28px;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(139, 13, 31, 0.3));
+}
+
+@keyframes nn54-buckle-shine {
+  0%, 100% { opacity: 0.72; transform: scale(0.96); }
+  50%      { opacity: 1; transform: scale(1.04); }
+}
+
+@media (max-width: 600px) {
+  .nn54-mob-hide { display: none !important; }
+  html.nn54 section.m3h { padding-bottom: 52px !important; }
+  .nn54-hero-belt { left: 2px; right: 2px; height: 48px; }
+  .nn54-win-fur-top { height: 24px; }
+  .nn54-win-suit-bot { height: 42px; }
+  .nn54-shop-belt { display: none; }
+  .nn54-card-fur { height: 18px; }
+  .nn54-card-buckle { width: 24px; height: 22px; top: 10px; right: 5px; }
+  .nn54-title-suit { width: 26px; height: 26px; }
+}

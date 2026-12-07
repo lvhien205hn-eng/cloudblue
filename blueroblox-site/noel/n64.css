@@ -1,0 +1,183 @@
+/* n64: Cay thong khong lo ruc den (Grand Illuminated Pine Tree with Red/Gold Baubles, Spiraling LEDs, Starburst Topper, Gift Pile & Soft Bokeh) */
+
+html.nn64 .m3h-win {
+  background: linear-gradient(180deg, #071426 0%, #0b2239 50%, #11303f 85%, #14532d 100%) !important;
+  box-shadow:
+    0 24px 50px -16px rgba(20, 83, 45, 0.52),
+    inset 0 0 0 3.5px #c8102e,
+    inset 0 0 0 6px rgba(253, 230, 138, 0.78) !important;
+}
+
+html.nn64 .m3h-win .hsc {
+  opacity: 0.12;
+}
+
+.nn64-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 86% 18%, rgba(253, 224, 71, 0.34), transparent 36%),
+    radial-gradient(circle at 82% 72%, rgba(22, 101, 52, 0.42), transparent 46%),
+    radial-gradient(circle at 18% 82%, rgba(200, 16, 46, 0.28), transparent 46%),
+    linear-gradient(180deg, rgba(7, 20, 38, 0.9) 0%, rgba(11, 34, 57, 0.84) 55%, rgba(15, 42, 46, 0.92) 100%);
+  box-shadow:
+    inset 0 0 0 3.5px #c8102e,
+    inset 0 0 0 6px rgba(253, 230, 138, 0.78);
+}
+
+.nn64-bokeh {
+  position: absolute;
+  border-radius: 50%;
+  z-index: 1;
+  pointer-events: none;
+  filter: blur(3px);
+  animation: nn64-bokeh-pulse var(--d, 3.8s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Grand Pine Christmas Tree rising tall along the right flank of .m3h-win */
+.nn64-giant-tree {
+  position: absolute;
+  right: -14px;
+  bottom: 0;
+  width: 220px;
+  height: 388px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(-6px 8px 16px rgba(0, 0, 0, 0.44));
+}
+
+/* Lush red & gold gift pile across bottom of .m3h-win */
+.nn64-gift-pile {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 112px;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.36));
+}
+
+/* Top-left pine bough & glossy red bauble framing top-left corner */
+.nn64-top-bough {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 196px;
+  height: 84px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.3));
+}
+
+.nn64-star-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nn64-star-pulse 2.6s ease-in-out infinite;
+}
+
+.nn64-led-a {
+  animation: nn64-led 2.0s ease-in-out -0.2s infinite;
+}
+
+.nn64-led-b {
+  animation: nn64-led 2.0s ease-in-out -1.2s infinite;
+}
+
+/* Shop section */
+html.nn64 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn64-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 76% 180px at 50% 0%, rgba(20, 83, 45, 0.16), transparent 72%),
+    radial-gradient(ellipse 36% 220px at 90% 14%, rgba(245, 180, 0, 0.14), transparent 70%),
+    radial-gradient(ellipse 34% 200px at 10% 16%, rgba(200, 16, 46, 0.12), transparent 70%);
+}
+
+.nn64-title-tree {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-54%);
+  display: inline-flex;
+  width: 30px;
+  height: 36px;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(20, 83, 45, 0.34));
+}
+
+/* Product cards */
+html.nn64 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(253, 230, 138, 0.88),
+    0 0 0 2.5px rgba(20, 83, 45, 0.48),
+    0 18px 34px -16px rgba(139, 13, 31, 0.34) !important;
+}
+
+html.nn64 #grid > article .thumb {
+  position: relative;
+  z-index: 5;
+}
+
+html.nn64 #grid > article span.hot {
+  z-index: 6 !important;
+}
+
+.nn64-card-tree {
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  width: 32px;
+  height: 38px;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(20, 83, 45, 0.32));
+}
+
+.nn64-card-gift {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 28px;
+  height: 30px;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(139, 13, 31, 0.3));
+}
+
+@keyframes nn64-bokeh-pulse {
+  0%, 100% { transform: scale(0.84); opacity: 0.34; }
+  50%      { transform: scale(1.18); opacity: 0.78; }
+}
+
+@keyframes nn64-star-pulse {
+  0%, 100% { transform: scale(0.92); opacity: 0.85; }
+  50%      { transform: scale(1.14); opacity: 1; }
+}
+
+@keyframes nn64-led {
+  0%, 100% { opacity: 0.45; }
+  50%      { opacity: 1; }
+}
+
+@media (max-width: 600px) {
+  .nn64-mob-hide { display: none !important; }
+  .nn64-giant-tree { width: 118px; height: 208px; right: -8px; }
+  .nn64-gift-pile { height: 60px; }
+  .nn64-top-bough { width: 108px; height: 48px; }
+  .nn64-card-tree { width: 25px; height: 30px; top: 4px; right: 4px; }
+  .nn64-card-gift { width: 22px; height: 24px; top: 5px; left: 5px; }
+  .nn64-title-tree { width: 24px; height: 28px; }
+}

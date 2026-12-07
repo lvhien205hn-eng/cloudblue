@@ -1,0 +1,218 @@
+/* n61: Pho dem den duong (Midnight Blue Snowy Street, Warm Street Lamps with Bokeh, Santa Sleigh Across Moon & LED Roof Strings) */
+
+html.nn61 .m3h-win {
+  background: linear-gradient(180deg, #091a42 0%, #0f275c 46%, #183a7a 82%, #1d4a8a 100%) !important;
+  box-shadow:
+    0 24px 50px -16px rgba(11, 26, 58, 0.58),
+    inset 0 0 0 3px #c8102e,
+    inset 0 0 0 5.5px rgba(253, 230, 138, 0.72) !important;
+}
+
+html.nn61 .m3h-win .hsc {
+  opacity: 0.12;
+}
+
+.nn61-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 18% 22%, rgba(253, 230, 138, 0.28), transparent 34%),
+    radial-gradient(circle at 10% 72%, rgba(251, 191, 36, 0.24), transparent 30%),
+    radial-gradient(circle at 90% 72%, rgba(251, 191, 36, 0.24), transparent 30%),
+    linear-gradient(180deg, rgba(9, 26, 66, 0.9) 0%, rgba(15, 39, 92, 0.78) 52%, rgba(22, 54, 114, 0.86) 100%);
+  box-shadow:
+    inset 0 0 0 3px #c8102e,
+    inset 0 0 0 5.5px rgba(253, 230, 138, 0.72);
+}
+
+.nn61-sky-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.nn61-sleigh-flight {
+  animation: nn61-fly 9s ease-in-out -1.4s infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.nn61-street-svg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 185px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.nn61-top-lights {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 64px;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.nn61-mist {
+  position: absolute;
+  left: -8%;
+  right: -8%;
+  bottom: 0;
+  height: 44px;
+  z-index: 4;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 36% 100% at 22% 100%, rgba(224, 242, 254, 0.42), transparent 72%),
+    radial-gradient(ellipse 40% 100% at 54% 100%, rgba(255, 255, 255, 0.36), transparent 74%),
+    radial-gradient(ellipse 36% 100% at 84% 100%, rgba(224, 242, 254, 0.44), transparent 72%);
+  filter: blur(5px);
+  animation: nn61-mist-drift 7.5s ease-in-out -1.2s infinite;
+}
+
+.nn61-lamp-halo {
+  animation: nn61-halo-pulse 3.4s ease-in-out var(--dl, 0s) infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.nn61-bulb-a {
+  animation: nn61-blink 2.2s ease-in-out -0.2s infinite;
+}
+
+.nn61-bulb-b {
+  animation: nn61-blink 2.2s ease-in-out -1.3s infinite;
+}
+
+.nn61-bokeh {
+  position: absolute;
+  border-radius: 50%;
+  z-index: 2;
+  pointer-events: none;
+  filter: blur(2.5px);
+  animation: nn61-bokeh-glow var(--d, 3.6s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Shop section */
+html.nn61 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn61-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 76% 170px at 50% 0%, rgba(11, 26, 58, 0.14), transparent 72%),
+    radial-gradient(ellipse 34% 200px at 8% 12%, rgba(245, 180, 0, 0.12), transparent 70%),
+    radial-gradient(ellipse 34% 200px at 92% 12%, rgba(200, 16, 46, 0.12), transparent 70%);
+}
+
+.nn61-shop-string {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 46px;
+  pointer-events: none;
+}
+
+.nn61-title-lamp {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-54%);
+  display: inline-flex;
+  width: 30px;
+  height: 36px;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(11, 26, 58, 0.32));
+}
+
+/* Product cards */
+html.nn61 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(253, 230, 138, 0.85),
+    0 0 0 2.5px rgba(200, 16, 46, 0.45),
+    0 18px 34px -16px rgba(11, 26, 58, 0.38) !important;
+}
+
+html.nn61 #grid > article .thumb {
+  position: relative;
+  z-index: 5;
+}
+
+html.nn61 #grid > article span.hot {
+  z-index: 6 !important;
+}
+
+.nn61-card-lamp {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 28px;
+  height: 36px;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(11, 26, 58, 0.3));
+}
+
+.nn61-card-gift {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 28px;
+  height: 30px;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(139, 13, 31, 0.28));
+}
+
+@keyframes nn61-fly {
+  0%, 100% { transform: translate(0, 0) rotate(-3deg); }
+  50%      { transform: translate(22px, -6px) rotate(1deg); }
+}
+
+@keyframes nn61-mist-drift {
+  0%, 100% { transform: translateX(-14px); opacity: 0.72; }
+  50%      { transform: translateX(14px); opacity: 0.96; }
+}
+
+@keyframes nn61-halo-pulse {
+  0%, 100% { opacity: 0.72; transform: scale(0.95); }
+  50%      { opacity: 1; transform: scale(1.08); }
+}
+
+@keyframes nn61-blink {
+  0%, 100% { opacity: 0.52; }
+  50%      { opacity: 1; }
+}
+
+@keyframes nn61-bokeh-glow {
+  0%, 100% { transform: scale(0.86); opacity: 0.35; }
+  50%      { transform: scale(1.16); opacity: 0.78; }
+}
+
+@media (max-width: 600px) {
+  .nn61-mob-hide { display: none !important; }
+  .nn61-street-svg { height: 96px; }
+  .nn61-top-lights { height: 36px; }
+  .nn61-mist { height: 22px; }
+  .nn61-shop-string { height: 28px; }
+  .nn61-card-lamp { width: 22px; height: 28px; top: 4px; right: 5px; }
+  .nn61-card-gift { width: 22px; height: 24px; top: 5px; left: 5px; }
+  .nn61-title-lamp { width: 24px; height: 28px; }
+}

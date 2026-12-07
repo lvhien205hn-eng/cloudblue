@@ -1,0 +1,158 @@
+/* n42: Nui qua do (Grand Mountain of Red Christmas Gift Boxes Along Hero Foot + Card Corner Gifts) */
+
+html.nn42 section.m3h {
+  padding-bottom: 108px !important;
+}
+
+/* Mountain of stacked red gift boxes across the entire foot of hero */
+.nn42-gift-mountain {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 112px;
+  z-index: 3;
+  pointer-events: none;
+  overflow: hidden;
+  filter: drop-shadow(0 8px 14px rgba(139, 13, 31, 0.28));
+}
+
+.nn42-bow-pulse {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: nn42-bow-bounce 4.2s ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Hero window crimson-gold rim & warm festive glow */
+html.nn42 .m3h-win {
+  box-shadow:
+    0 22px 48px -14px rgba(139, 13, 31, 0.38),
+    inset 0 0 0 3px #c8102e,
+    inset 0 0 0 5.5px rgba(253, 230, 138, 0.78) !important;
+}
+
+.nn42-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  box-shadow:
+    inset 0 0 0 3.5px #c8102e,
+    inset 0 0 0 6px rgba(253, 230, 138, 0.78);
+  background:
+    radial-gradient(ellipse 80% 40% at 50% 100%, rgba(200, 16, 46, 0.3), transparent 72%),
+    radial-gradient(circle at 14% 16%, rgba(253, 230, 138, 0.3), transparent 48%);
+}
+
+.nn42-win-gifts {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 94px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.nn42-spark {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  animation: nn42-twinkle var(--d, 2.8s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Shop section festive crimson backdrop */
+html.nn42 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn42-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 76% 190px at 50% 0%, rgba(200, 16, 46, 0.16), transparent 74%),
+    radial-gradient(ellipse 36% 240px at 5% 42%, rgba(225, 29, 46, 0.09), transparent 72%),
+    radial-gradient(ellipse 36% 240px at 95% 42%, rgba(245, 180, 0, 0.13), transparent 72%);
+}
+
+.nn42-shop-pile {
+  position: absolute;
+  top: 108px;
+  right: 18px;
+  width: 146px;
+  height: 68px;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 10px rgba(139, 13, 31, 0.28));
+}
+
+.nn42-title-gift {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  width: 34px;
+  height: 36px;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(139, 13, 31, 0.3));
+}
+
+/* Product cards (#grid > article): crimson glow + signature red gift box in top-right corner */
+html.nn42 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(253, 230, 138, 0.9),
+    0 0 0 2.5px rgba(200, 16, 46, 0.5),
+    0 18px 36px -16px rgba(139, 13, 31, 0.36) !important;
+}
+
+html.nn42 #grid > article .thumb {
+  position: relative;
+  z-index: 5;
+}
+
+html.nn42 #grid > article span.hot {
+  z-index: 6 !important;
+}
+
+.nn42-card-gift {
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  width: 44px;
+  height: 46px;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 8px rgba(139, 13, 31, 0.35));
+  animation: nn42-gift-rock 4s ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes nn42-bow-bounce {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50%      { transform: scale(1.05) rotate(1.5deg); }
+}
+
+@keyframes nn42-twinkle {
+  0%, 100% { transform: scale(0.8); opacity: 0.65; }
+  50%      { transform: scale(1.22); opacity: 1; }
+}
+
+@keyframes nn42-gift-rock {
+  0%, 100% { transform: rotate(-3deg) translateY(0); }
+  50%      { transform: rotate(3.5deg) translateY(-3px); }
+}
+
+@media (max-width: 600px) {
+  .nn42-mob-hide { display: none !important; }
+  html.nn42 section.m3h { padding-bottom: 64px !important; }
+  .nn42-gift-mountain { left: 2px; right: 2px; height: 62px; }
+  .nn42-win-gifts { height: 48px; }
+  .nn42-shop-pile { display: none; }
+  .nn42-card-gift { width: 32px; height: 34px; top: 4px; right: 4px; }
+  .nn42-title-gift { width: 26px; height: 28px; }
+}

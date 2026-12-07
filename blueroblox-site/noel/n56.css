@@ -1,0 +1,147 @@
+/* n56: Vong nguyet que qua do (Lush Evergreen Wreath with Glossy Red Berries & Grand Red Bow Framing .m3h-win & Shop) */
+
+html.nn56 .m3h-win {
+  box-shadow: 0 22px 48px -14px rgba(139, 13, 31, 0.42) !important;
+}
+
+.nn56-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  box-shadow:
+    inset 0 0 0 4px #c8102e,
+    inset 0 0 0 7px rgba(253, 230, 138, 0.72);
+  background:
+    radial-gradient(ellipse 80% 34% at 50% 0%, rgba(21, 128, 61, 0.2), transparent 72%),
+    radial-gradient(ellipse 80% 34% at 50% 100%, rgba(200, 16, 46, 0.24), transparent 72%);
+}
+
+/* Full perimeter evergreen holly & glossy red berry wreath framing .m3h-win */
+.nn56-win-wreath {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 8px rgba(20, 83, 45, 0.34));
+}
+
+/* Grand sculpted crimson satin bow crowning the top-left/top wreath arch */
+.nn56-win-bow {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 118px;
+  height: 78px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 12px rgba(139, 13, 31, 0.38));
+  animation: nn56-bow-breathe 4.2s ease-in-out infinite;
+}
+
+/* Bottom-right mini red gift tucked into the wreath rim */
+.nn56-win-gift {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  width: 68px;
+  height: 68px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 8px rgba(139, 13, 31, 0.3));
+}
+
+/* Shop section: evergreen & red berry garland along top edge */
+html.nn56 #shop.m3s {
+  padding-top: 56px !important;
+}
+
+html.nn56 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn56-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 76% 180px at 50% 0%, rgba(200, 16, 46, 0.14), transparent 74%),
+    radial-gradient(ellipse 38% 220px at 6% 42%, rgba(21, 128, 61, 0.1), transparent 72%);
+}
+
+.nn56-shop-garland {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 52px;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 8px rgba(20, 83, 45, 0.28));
+}
+
+.nn56-title-wreath {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(139, 13, 31, 0.3));
+}
+
+/* Product cards (#grid > article): crimson-evergreen glow + mini wreath with red berries & bow */
+html.nn56 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(253, 230, 138, 0.9),
+    0 0 0 2.5px rgba(200, 16, 46, 0.5),
+    0 18px 34px -16px rgba(139, 13, 31, 0.34) !important;
+}
+
+html.nn56 #grid > article .thumb {
+  position: relative;
+  z-index: 5;
+}
+
+html.nn56 #grid > article span.hot {
+  z-index: 6 !important;
+}
+
+.nn56-card-wreath {
+  position: absolute;
+  top: 5px;
+  right: 7px;
+  width: 44px;
+  height: 44px;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 7px rgba(20, 83, 45, 0.3));
+  animation: nn56-wreath-sway 4.4s ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes nn56-bow-breathe {
+  0%, 100% { transform: translateX(-50%) scale(1); }
+  50%      { transform: translateX(-50%) scale(1.05); }
+}
+
+@keyframes nn56-wreath-sway {
+  0%, 100% { transform: rotate(-4deg); }
+  50%      { transform: rotate(4deg); }
+}
+
+@media (max-width: 600px) {
+  .nn56-mob-hide { display: none !important; }
+  html.nn56 #shop.m3s { padding-top: 38px !important; }
+  .nn56-win-bow { width: 64px; height: 42px; top: 0; }
+  .nn56-win-gift { width: 40px; height: 40px; right: 6px; bottom: 4px; }
+  .nn56-shop-garland { height: 32px; }
+  .nn56-card-wreath { width: 32px; height: 32px; top: 4px; right: 4px; }
+  .nn56-title-wreath { width: 28px; height: 28px; }
+}

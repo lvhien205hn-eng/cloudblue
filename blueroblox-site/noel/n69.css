@@ -1,0 +1,172 @@
+/* n69: Tang may xanh - qua do (CloudBlue Layered Sky-Blue & Snow-White Clouds, Glossy Red Gifts Perched on Cloud Peaks, Santa Sitting Leaning Against Giant Gift Waving, Hanging Stars & Mini LEDs) */
+
+html.nn69 .m3h-win {
+  background: linear-gradient(180deg, #0369a1 0%, #0ea5e9 46%, #7dd3fc 84%, #e0f2fe 100%) !important;
+  box-shadow:
+    0 24px 50px -16px rgba(14, 165, 233, 0.45),
+    inset 0 0 0 3.5px #c8102e,
+    inset 0 0 0 6px rgba(253, 230, 138, 0.85) !important;
+}
+
+html.nn69 .m3h-win .hsc {
+  opacity: 0.22;
+}
+
+.nn69-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 20% 18%, rgba(255, 255, 255, 0.32), transparent 42%),
+    radial-gradient(circle at 82% 20%, rgba(253, 230, 138, 0.28), transparent 40%),
+    linear-gradient(180deg, rgba(3, 105, 161, 0.84) 0%, rgba(14, 165, 233, 0.62) 52%, rgba(56, 189, 248, 0.72) 100%);
+  box-shadow:
+    inset 0 0 0 3.5px #c8102e,
+    inset 0 0 0 6px rgba(253, 230, 138, 0.85);
+}
+
+/* Upper cloud sky: hanging golden stars, mini LED wire, and Santa leaning on giant red gift on upper-right CloudBlue cloud */
+.nn69-top-clouds {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 112px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 10px rgba(3, 105, 161, 0.28));
+}
+
+/* Multi-layered CloudBlue fluffy clouds along bottom with glossy red gifts perched on every peak */
+.nn69-bottom-clouds {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 124px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 -4px 12px rgba(3, 105, 161, 0.28));
+}
+
+.nn69-cloud-drift {
+  animation: nn69-drift 6.2s ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn69-wave {
+  transform-box: fill-box;
+  transform-origin: 20% 80%;
+  animation: nn69-hand-wave 1.9s ease-in-out infinite;
+}
+
+.nn69-star-bob {
+  animation: nn69-star-twinkle 2.8s ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn69-led-a {
+  animation: nn69-led-blink 2.0s ease-in-out -0.2s infinite;
+}
+
+.nn69-led-b {
+  animation: nn69-led-blink 2.0s ease-in-out -1.2s infinite;
+}
+
+/* Shop section airy CloudBlue + crimson gift harmony */
+html.nn69 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn69-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 76% 180px at 50% 0%, rgba(56, 189, 248, 0.2), transparent 72%),
+    radial-gradient(ellipse 36% 200px at 90% 14%, rgba(200, 16, 46, 0.13), transparent 70%);
+}
+
+.nn69-title-cloudgift {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-54%);
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(14, 165, 233, 0.34));
+}
+
+/* Product cards */
+html.nn69 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(186, 230, 253, 0.95),
+    0 0 0 2.5px rgba(200, 16, 46, 0.44),
+    0 18px 34px -16px rgba(14, 165, 233, 0.34) !important;
+}
+
+html.nn69 #grid > article .thumb {
+  position: relative;
+  z-index: 5;
+}
+
+html.nn69 #grid > article span.hot {
+  z-index: 6 !important;
+}
+
+.nn69-card-cloudgift {
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  width: 36px;
+  height: 36px;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(14, 165, 233, 0.32));
+}
+
+.nn69-card-star {
+  position: absolute;
+  top: 8px;
+  left: 9px;
+  width: 24px;
+  height: 24px;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 5px rgba(180, 83, 9, 0.32));
+}
+
+@keyframes nn69-drift {
+  0%, 100% { transform: translateX(0); }
+  50%      { transform: translateX(7px); }
+}
+
+@keyframes nn69-hand-wave {
+  0%, 100% { transform: rotate(-10deg); }
+  50%      { transform: rotate(14deg); }
+}
+
+@keyframes nn69-star-twinkle {
+  0%, 100% { opacity: 0.65; transform: translateY(0); }
+  50%      { opacity: 1; transform: translateY(-4px); }
+}
+
+@keyframes nn69-led-blink {
+  0%, 100% { opacity: 0.45; }
+  50%      { opacity: 1; }
+}
+
+@media (max-width: 600px) {
+  .nn69-mob-hide { display: none !important; }
+  .nn69-top-clouds { height: 60px; }
+  .nn69-bottom-clouds { height: 66px; }
+  .nn69-card-cloudgift { width: 28px; height: 28px; top: 4px; right: 4px; }
+  .nn69-card-star { width: 18px; height: 18px; top: 6px; left: 6px; }
+  .nn69-title-cloudgift { width: 28px; height: 28px; }
+}

@@ -1,0 +1,142 @@
+/* n58: Phao hoa qua do (Crimson-Gold Christmas Fireworks Bursting Into Mini Gifts & Stars + Sparkling Red Tinsel Strip) */
+
+html.nn58 .m3h-win {
+  box-shadow: 0 22px 50px -14px rgba(139, 13, 31, 0.48) !important;
+}
+
+.nn58-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  box-shadow:
+    inset 0 0 0 3.5px #c8102e,
+    inset 0 0 0 6px rgba(253, 230, 138, 0.82);
+  background:
+    radial-gradient(ellipse 84% 48% at 18% 18%, rgba(225, 29, 46, 0.42), transparent 64%),
+    radial-gradient(ellipse 80% 48% at 84% 20%, rgba(245, 180, 0, 0.34), transparent 64%),
+    linear-gradient(180deg, rgba(139, 13, 31, 0.62) 0%, rgba(190, 18, 60, 0.38) 50%, rgba(139, 13, 31, 0.56) 100%);
+}
+
+/* Blooming Christmas Firework bursts with gift-shaped & star-shaped sparks */
+.nn58-burst {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 0 10px rgba(253, 224, 71, 0.58));
+  animation: nn58-boom var(--d, 4.4s) ease-out var(--dl, 0s) infinite;
+}
+
+.nn58-spark {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  animation: nn58-twinkle var(--d, 2.4s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Shop section: sparkling red-and-gold tinsel strip along top rim */
+html.nn58 #shop.m3s {
+  padding-top: 52px !important;
+}
+
+html.nn58 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn58-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 78% 190px at 50% 0%, rgba(200, 16, 46, 0.18), transparent 74%),
+    radial-gradient(ellipse 38% 220px at 94% 38%, rgba(245, 180, 0, 0.14), transparent 72%);
+}
+
+.nn58-shop-tinsel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 46px;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 8px rgba(139, 13, 31, 0.28));
+}
+
+.nn58-title-fw {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(139, 13, 31, 0.3));
+}
+
+/* Product cards (#grid > article): crimson-gold glow + mini firework gift burst */
+html.nn58 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(253, 230, 138, 0.92),
+    0 0 0 2.5px rgba(200, 16, 46, 0.52),
+    0 18px 34px -16px rgba(139, 13, 31, 0.38) !important;
+}
+
+html.nn58 #grid > article .thumb {
+  position: relative;
+  z-index: 5;
+}
+
+html.nn58 #grid > article span.hot {
+  z-index: 6 !important;
+}
+
+.nn58-card-fw {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  width: 44px;
+  height: 44px;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(139, 13, 31, 0.32));
+  animation: nn58-twinkle 3.2s ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn58-card-star {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 24px;
+  height: 24px;
+  z-index: 4;
+  pointer-events: none;
+  animation: nn58-twinkle 2.6s ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes nn58-boom {
+  0%   { transform: scale(0.55) rotate(0deg); opacity: 0.45; }
+  45%  { transform: scale(1.04) rotate(8deg); opacity: 1; }
+  78%  { transform: scale(1.08) rotate(12deg); opacity: 0.92; }
+  100% { transform: scale(0.55) rotate(0deg); opacity: 0.45; }
+}
+
+@keyframes nn58-twinkle {
+  0%, 100% { transform: scale(0.84); opacity: 0.72; }
+  50%      { transform: scale(1.16); opacity: 1; }
+}
+
+@media (max-width: 600px) {
+  .nn58-mob-hide { display: none !important; }
+  html.nn58 #shop.m3s { padding-top: 36px !important; }
+  .nn58-burst { width: 72px !important; height: 72px !important; }
+  .nn58-shop-tinsel { height: 30px; }
+  .nn58-card-fw { width: 32px; height: 32px; top: 4px; right: 4px; }
+  .nn58-card-star { width: 18px; height: 18px; top: 5px; left: 5px; }
+  .nn58-title-fw { width: 28px; height: 28px; }
+}
