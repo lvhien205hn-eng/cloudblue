@@ -15859,7 +15859,8 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
     if (Object.keys(tu).length && !tu.skip) {
       const td = A(tu.tdr, 2).map(x => Math.round(+x) || 0), as = A(tu.aspm, 2).map(x => x == null ? "?" : Math.round(+x));
       parts.push(`🛠 đã chỉnh ổn định${+tu.rb ? ' <b style="color:var(--warn)">(chờ khởi động lại)</b>' : ""}`);
-      tip.push(`Chỉnh ổn định: card đồ hoạ được chờ ${td[0] || "?"} giây trước khi Windows coi là treo (TdrDelay; mặc định 2) · TdrDdiDelay ${td[1] || "?"} · tiết kiệm điện khe PCIe (ASPM) AC/DC = ${as.join("/")} (0 = tắt)${+tu.rb ? " · TDR có hiệu lực sau lần khởi động lại kế tiếp" : ""}.`);
+      tip.push(`Chỉnh ổn định: card đồ hoạ được chờ ${td[0] || "?"} giây trước khi Windows coi là treo (TdrDelay; mặc định 2) · TdrDdiDelay ${td[1] || "?"} · tiết kiệm điện khe PCIe (ASPM) AC/DC = ${as.join("/")} (0 = tắt)${+tu.rb ? " · TDR có hiệu lực sau lần khởi động lại kế tiếp" : ""}`
+        + (A(tu.wu, 3).length ? ` · Windows Update: ${+A(tu.wu, 3)[0] === 2 ? "chỉ báo, không tự tải / tự cài" : "AUOptions " + S(A(tu.wu, 3)[0], 4)}${+A(tu.wu, 3)[1] === 1 ? ", không tự khởi động lại khi có người dùng" : ""}${+A(tu.wu, 3)[2] === 1 ? ", không tự thay driver card đồ hoạ" : ""}` : "") + ".");
     }
     const g = A(h.g, 6).map(r => A(r, 4)), tmax = Math.round(+h.tmax) || 0;
     if (g.length) {

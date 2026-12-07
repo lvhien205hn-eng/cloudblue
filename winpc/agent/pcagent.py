@@ -43,6 +43,8 @@
 #      🛠 chỉnh ổn định VPS GPU (máy PC có card NVIDIA, không phải VPS ảo hoá / máy chủ cloud phone): TdrDelay 10 / TdrDdiDelay 20
 #      (card bận nhiều tab game không bị Windows reset → bớt màn xanh 0x116) + tắt tiết kiệm điện khe PCIe (ASPM) — bớt lỗi WHEA trên main X99.
 #      Cân CPU: cả máy chờ 10 phút giữa 2 lần dời (chống đảo qua đảo lại).
+#    · (07.12f) 🛠 + chặn Windows Update tự tải / tự cài / tự khởi động lại máy đang cho thuê (AUOptions 2, NoAutoRebootWithLoggedOnUsers 1)
+#      và không cho Windows Update tự thay driver card đồ hoạ (ExcludeWUDriversInQualityUpdate 1) — 07/12 máy 113 / 100 bị Windows Update khởi động lại.
 #    · (07.12e) 🩺 chi tiết 200 lỗi WHEA mới nhất: thành phần (CPU / RAM / khe PCIe) · kiểu lỗi · APIC ID → CPU 1 hay CPU 2 · thiết bị PCIe
 #      → web hiện "nghi hỏng: …" để chủ shop thay đúng linh kiện (07/12 máy 113: 0x124 + 999 lỗi WHEA, sập ngay khi khách bật tool).
 #  Máy cho thuê KHÔNG giữ khoá bí mật nào của hệ thống: chỉ khoá công khai của web + mã riêng của chính máy này.
@@ -62,7 +64,7 @@ import cbrec                                                     # noqa: E402
 import cbsys                                                     # noqa: E402
 from cbsys import BUS_EXTERNAL, WIN, WinSys                                    # noqa: E402
 
-AGENT_VER = "07.12e"
+AGENT_VER = "07.12f"
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
 UPDATE_REL = re.compile(r"^(agent|lib|os|pe)/[A-Za-z0-9_.-]{1,60}\.(py|cmd|xml|json|txt|pem|ini)$")
 UPDATE_BASE = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/"       # chỉ nhận bản cập nhật từ kho này
@@ -1083,6 +1085,13 @@ def hl_scan(run=subprocess.run):
 # Chỉ máy PC / VPS GPU có card NVIDIA — không làm trên VPS ảo hoá, máy chủ cloud phone. Tắt: bản kê admin "pc_tune": false / cb.json "pc_tune": false.
 TUNE_TDR = (("TdrDelay", 10), ("TdrDdiDelay", 20))
 TUNE_GD_KEY = r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers"
+# 07.12f · Windows Update trên máy đang cho thuê: 07/12 máy 113 / 100 (22H2) bị Windows Update tự nâng 19045.4291 → 6456 rồi TỰ KHỞI ĐỘNG LẠI
+# (1074 TrustedInstaller.exe / RunDll32.EXE) giữa lúc khách treo tool = khách thấy "máy sập". Đặt chính sách (Win 10 Pro / 1511 / 22H2 đều nhận):
+#   AUOptions 2 = chỉ BÁO có bản cập nhật (không tự tải / tự cài) · NoAutoRebootWithLoggedOnUsers 1 = có người đăng nhập thì không tự khởi động lại
+#   · ExcludeWUDriversInQualityUpdate 1 = Windows Update không tự thay driver card đồ hoạ (giữ bản đúng của máy). Có hiệu lực ngay.
+TUNE_AU_KEY = r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU"
+TUNE_WU_KEY = r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate"
+TUNE_WU = ((TUNE_AU_KEY, "AUOptions", 2), (TUNE_AU_KEY, "NoAutoRebootWithLoggedOnUsers", 1), (TUNE_WU_KEY, "ExcludeWUDriversInQualityUpdate", 1))
 
 
 def tune_hex_idx(text):
@@ -1093,27 +1102,30 @@ def tune_hex_idx(text):
 
 
 def tune_apply(run=subprocess.run, reg=None, log=lambda m: None):
-    """Đặt TDR + tắt ASPM khe PCIe (chỉ đổi khi khác) → {"tdr": [TdrDelay, TdrDdiDelay], "aspm": [AC, DC], "chg": [đã đổi gì]}. reg = (đọc, ghi) cho bộ thử."""
+    """Đặt TDR + chính sách Windows Update + tắt ASPM khe PCIe (chỉ đổi khi khác) → {"tdr": [TdrDelay, TdrDdiDelay], "wu": [AUOptions, NoAutoReboot…,
+       ExcludeWUDrivers…], "aspm": [AC, DC], "chg": [đã đổi gì]}. reg = (đọc(khoá, tên), ghi(khoá, tên, số)) cho bộ thử."""
     chg = []
     if reg is None:
         import winreg
 
-        def rd(name):
+        def rd(key, name):
             try:
-                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, TUNE_GD_KEY, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k: return int(winreg.QueryValueEx(k, name)[0])
+                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k: return int(winreg.QueryValueEx(k, name)[0])
             except (OSError, ValueError, TypeError): return None
 
-        def wr(name, val):
-            with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, TUNE_GD_KEY, 0, winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY) as k:
+        def wr(key, name, val):
+            with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, key, 0, winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY) as k:
                 winreg.SetValueEx(k, name, 0, winreg.REG_DWORD, int(val))
     else: rd, wr = reg
-    tdr = []
-    for name, want in TUNE_TDR:
-        cur = rd(name)
-        if cur is None or cur < want:
-            try: wr(name, want); chg.append("%s %s→%d" % (name, cur, want)); cur = rd(name)
+
+    def put(key, name, want, at_least):
+        cur = rd(key, name)
+        if cur is None or (cur < want if at_least else cur != want):
+            try: wr(key, name, want); chg.append("%s %s→%d" % (name, cur, want)); cur = rd(key, name)
             except OSError as e: log("[ổn định] không ghi được %s: %r" % (name, e))
-        tdr.append(cur)
+        return cur
+    tdr = [put(TUNE_GD_KEY, name, want, True) for name, want in TUNE_TDR]
+    wu = [put(key, name, want, False) for key, name, want in TUNE_WU]
     pc = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "powercfg.exe")
     fl = 0x08000000 if WIN else 0
     q = lambda: run([pc, "/query", "SCHEME_CURRENT", "SUB_PCIEXPRESS", "ASPM"], capture_output=True, text=True, timeout=30, creationflags=fl)
@@ -1124,7 +1136,7 @@ def tune_apply(run=subprocess.run, reg=None, log=lambda m: None):
         run([pc, "/setactive", "SCHEME_CURRENT"], capture_output=True, text=True, timeout=30, creationflags=fl)
         chg.append("ASPM %s/%s→0" % (ac, dc))
         ac, dc = tune_hex_idx(q().stdout or "")
-    return {"tdr": tdr, "aspm": [ac, dc], "chg": chg}
+    return {"tdr": tdr, "wu": wu, "aspm": [ac, dc], "chg": chg}
 
 
 # ====================================================================================== agent
@@ -1290,6 +1302,7 @@ class Agent:
             st["tdr_t"] = int(self.s.now()); C.save_json(self.s, path, st)
         b = boot if boot is not None else (self.hl_res or {}).get("boot")
         out = {"tdr": r.get("tdr"), "aspm": r.get("aspm")}
+        if r.get("wu") is not None: out["wu"] = r.get("wu")
         if st.get("tdr_t") and (not b or int(b) < int(st["tdr_t"])): out["rb"] = 1
         if r.get("chg"): self.log("[ổn định VPS GPU] đã chỉnh: " + ", ".join(r["chg"]) + (" — TDR có hiệu lực sau lần khởi động lại kế tiếp" if out.get("rb") else ""))
         self.tune_res = out

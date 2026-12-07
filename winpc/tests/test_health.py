@@ -98,14 +98,22 @@ class FakeRun:
         o = Fake(); o.stdout = "Current AC Power Setting Index: 0x%08x\nCurrent DC Power Setting Index: 0x%08x\n" % self.aspm; return o
 
 
-regd = {"TdrDelay": 3}
+GD, AU, WU = A.TUNE_GD_KEY, A.TUNE_AU_KEY, A.TUNE_WU_KEY
+regd = {(GD, "TdrDelay"): 3, (AU, "AUOptions"): 4}
+reg1 = (lambda k, n: regd.get((k, n)), lambda k, n, v: regd.__setitem__((k, n), v))
 fr = FakeRun()
-t1 = A.tune_apply(run=fr, reg=(regd.get, regd.__setitem__))
-ck("lần 1: TdrDelay 3→10, TdrDdiDelay (chưa có)→20, ASPM 1/2→0/0 + setactive", regd == {"TdrDelay": 10, "TdrDdiDelay": 20} and t1["tdr"] == [10, 20]
-   and t1["aspm"] == [0, 0] and len(t1["chg"]) == 3 and ["/setactive", "SCHEME_CURRENT"] in fr.calls, (regd, t1, fr.calls))
-fr2 = FakeRun(); fr2.aspm = (0, 0); regd2 = {"TdrDelay": 30, "TdrDdiDelay": 20}
-t2 = A.tune_apply(run=fr2, reg=(regd2.get, regd2.__setitem__))
-ck("đã đúng (TdrDelay 30 ≥ 10 giữ nguyên, ASPM 0) → không đổi gì, chỉ hỏi", t2["chg"] == [] and regd2["TdrDelay"] == 30 and all(c[0] == "/query" for c in fr2.calls), (t2, fr2.calls))
+t1 = A.tune_apply(run=fr, reg=reg1)
+ck("lần 1: TdrDelay 3→10, TdrDdiDelay (chưa có)→20, ASPM 1/2→0/0 + setactive",
+   regd[(GD, "TdrDelay")] == 10 and regd[(GD, "TdrDdiDelay")] == 20 and t1["tdr"] == [10, 20]
+   and t1["aspm"] == [0, 0] and ["/setactive", "SCHEME_CURRENT"] in fr.calls, (regd, t1, fr.calls))
+ck("07.12f Windows Update: AUOptions 4 (tự cài) → 2 (chỉ báo), NoAutoRebootWithLoggedOnUsers → 1, ExcludeWUDriversInQualityUpdate → 1 · 6 thay đổi",
+   t1["wu"] == [2, 1, 1] and regd[(AU, "AUOptions")] == 2 and regd[(AU, "NoAutoRebootWithLoggedOnUsers")] == 1
+   and regd[(WU, "ExcludeWUDriversInQualityUpdate")] == 1 and len(t1["chg"]) == 6, (regd, t1))
+fr2 = FakeRun(); fr2.aspm = (0, 0)
+regd2 = {(GD, "TdrDelay"): 30, (GD, "TdrDdiDelay"): 20, (AU, "AUOptions"): 2, (AU, "NoAutoRebootWithLoggedOnUsers"): 1, (WU, "ExcludeWUDriversInQualityUpdate"): 1}
+t2 = A.tune_apply(run=fr2, reg=(lambda k, n: regd2.get((k, n)), lambda k, n, v: regd2.__setitem__((k, n), v)))
+ck("đã đúng (TdrDelay 30 ≥ 10 giữ nguyên, WU đúng, ASPM 0) → không đổi gì, chỉ hỏi",
+   t2["chg"] == [] and regd2[(GD, "TdrDelay")] == 30 and all(c[0] == "/query" for c in fr2.calls), (t2, fr2.calls))
 import tempfile
 tmpd = tempfile.mkdtemp(prefix="cbtune-")
 ag2 = A.Agent.__new__(A.Agent)
