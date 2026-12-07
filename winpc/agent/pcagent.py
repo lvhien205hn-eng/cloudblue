@@ -43,6 +43,8 @@
 #      🛠 chỉnh ổn định VPS GPU (máy PC có card NVIDIA, không phải VPS ảo hoá / máy chủ cloud phone): TdrDelay 10 / TdrDdiDelay 20
 #      (card bận nhiều tab game không bị Windows reset → bớt màn xanh 0x116) + tắt tiết kiệm điện khe PCIe (ASPM) — bớt lỗi WHEA trên main X99.
 #      Cân CPU: cả máy chờ 10 phút giữa 2 lần dời (chống đảo qua đảo lại).
+#    · (07.12h) 🧠 RAM hỏng khe nào + tự loại trang RAM lỗi: đọc WHEA chi tiết (CPER / MCA + bảng ACPI SRAT) → chỉ đúng khe RAM A–H (CPU 1/2,
+#      kênh 0–3) & số trang RAM Windows đã loại; khi có lỗi RAM thật → bật chính sách PFA (MemPersistOffline 1, MemPfaThreshold ≤ 4).
 #    · (07.12g) 🔧 tự sửa driver VGA: card NVIDIA báo mã 32 (dịch vụ driver nvlddmkm bị đặt Disabled — 07/12 máy 100 sau khi Windows Update
 #      tự cập nhật + khởi động lại: card mất driver, khách treo tool không có card đồ hoạ) → đặt lại Start = 3 + khởi động lại RIÊNG thiết bị card
 #      (tắt / bật thiết bị, không khởi động lại máy). Tối đa 1 lần / 6 giờ; vẫn lỗi → web báo "cần khởi động lại máy".
@@ -54,7 +56,7 @@
 #
 #  Lệnh tại máy (PowerShell Admin):   C:\CloudBluePC\cbpc.cmd status | reinstall <bản> [all|disk|system] | enroll | log
 # =====================================================================================================
-import ctypes, hashlib, json, os, re, socket, ssl, subprocess, sys, tempfile, threading, time, traceback
+import ctypes, hashlib, json, os, re, socket, ssl, struct, subprocess, sys, tempfile, threading, time, traceback, uuid
 import urllib.error, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -67,7 +69,7 @@ import cbrec                                                     # noqa: E402
 import cbsys                                                     # noqa: E402
 from cbsys import BUS_EXTERNAL, WIN, WinSys                                    # noqa: E402
 
-AGENT_VER = "07.12g"
+AGENT_VER = "07.12h"
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
 UPDATE_REL = re.compile(r"^(agent|lib|os|pe)/[A-Za-z0-9_.-]{1,60}\.(py|cmd|xml|json|txt|pem|ini)$")
 UPDATE_BASE = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/"       # chỉ nhận bản cập nhật từ kho này
@@ -912,6 +914,24 @@ HL_PS = (
     r"$ty = if ($m -match 'Error Type:\s*([^|]+)') { $matches[1].Trim() } else { '' }; $ap = if ($m -match 'APIC ID[^:|]*:\s*(\d+)') { $matches[1] } else { '' }; "
     r"$dv = if ($m -match 'Primary Device Name:\s*([^|]+)') { $matches[1].Trim() } elseif ($m -match 'Device Name:\s*([^|]+)') { $matches[1].Trim() } else { '' }; "
     r"'WH=' + $x.Id + '|' + ($c -replace '\|',' ') + '|' + ($so -replace '\|',' ') + '|' + ($ty -replace '\|',' ') + '|' + $ap + '|' + ($dv -replace '\|',' ') } } catch {}; "
+    r"try { $wk = 'MCABank','MciStat','MciAddr','MciMisc','ApicId','ErrorSource','ValidBits','PhysicalAddress','Node','Card','Module','Bank','Device','Channel','ErrorType'; "
+    r"foreach ($e in @(Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-WHEA-Logger'; Id=47,19,18; StartTime=$s} -MaxEvents 60 -ErrorAction SilentlyContinue)) { "
+    r"try { $ts = [int64](($e.TimeCreated.ToUniversalTime() - $e0).TotalSeconds); $x = [xml]$e.ToXml(); $kv = @(); $raw = ''; "
+    r"foreach ($d in @($x.Event.EventData.Data)) { $nm = '' + $d.Name; $vl = ('' + $d.InnerText).Trim(); "
+    r"if ($nm -eq 'RawData') { $raw = $vl -replace '[^0-9A-Fa-f]',''; if ($raw.Length -gt 4096) { $raw = $raw.Substring(0, 4096) } } "
+    r"elseif ($wk -contains $nm -and $vl -ne '') { $kv += ($nm + '=' + ($vl -replace '[|;=]','')) } }; "
+    r"'WX=' + $e.Id + '|' + $ts + '|' + ($kv -join ';') + '|' + $raw } catch {} } } catch {}; "
+    r"try { $bp = $null; $nb = 0; $hf = $false; "
+    r"$bk = Get-Item 'HKLM:\SYSTEM\CurrentControlSet\Control\WHEA\BadPages' -ErrorAction SilentlyContinue; "
+    r"if ($bk) { foreach ($vn in $bk.GetValueNames()) { $v = $bk.GetValue($vn); if ($v -is [byte[]]) { $nb += $v.Length; $hf = $true } } }; "
+    r"if (-not $hf) { $wk2 = Get-Item 'HKLM:\SYSTEM\CurrentControlSet\Control\WHEA' -ErrorAction SilentlyContinue; "
+    r"if ($wk2) { $v = $wk2.GetValue('BadPages'); if ($v -is [byte[]]) { $nb = $v.Length; $hf = $true } } }; "
+    r"if ($hf) { $bp = [int][math]::Floor($nb / 8) } "
+    r"else { $bo = & bcdedit.exe /enum '{badmemory}' 2>$null; if ($LASTEXITCODE -eq 0 -and $bo) { $in = $false; $cnt = 0; "
+    r"foreach ($ln in $bo) { if ($ln -match '^\s*badmemorylist\s+(.+)$') { $in = $true; $cnt += @($matches[1].Trim() -split '\s+' | Where-Object { $_ -match '^(0x)?[0-9a-fA-F]+$' }).Count } "
+    r"elseif ($in -and $ln -match '^\s+(.+)$') { $cnt += @($matches[1].Trim() -split '\s+' | Where-Object { $_ -match '^(0x)?[0-9a-fA-F]+$' }).Count } "
+    r"elseif ($in) { $in = $false } }; $bp = $cnt } }; "
+    r"if ($null -ne $bp) { 'BADPG=' + $bp } } catch {}; "
     r"try { Get-CimInstance Win32_VideoController -ErrorAction Stop | ForEach-Object { 'VGA=' + (('' + $_.Name) -replace '\|',' ') + '|' + $_.DriverVersion "
     r"+ '|' + (('' + $_.PNPDeviceID) -replace '\|',' ') + '|' + $_.ConfigManagerErrorCode + '|' + $(if ($_.DriverDate) { ([datetime]$_.DriverDate).ToString('yyyyMMdd') } else { '' }) } } catch {}; "
     r"exit 0"
@@ -954,13 +974,14 @@ def hl_drv_ver(raw, ven=""):
     return raw
 
 
-def hl_parse(text, now=None):
+def hl_parse(text, now=None, srat=None):
     """Hàm thuần (bộ thử gọi thẳng): đầu ra HL_PS → {"n24", "n72": số lần SẬP (41 / 1001 / 6008 trong 120 giây = 1 lần), "last": epoch lần sập
        mới nhất, "codes": ["0x00000116", …] (mã màn xanh, mới nhất trước, 0 = treo cứng / mất điện → không ghi), "hang": số lần sập KHÔNG có mã,
-       "rs": [[epoch, "tên.exe"], …] (≤ 5 lần chủ động khởi động lại gần nhất), "boot", "whea", "nv", "nvt", "dmp", "ram": [GB / thanh], "slots"}."""
+       "rs": [[epoch, "tên.exe"], …] (≤ 5 lần chủ động khởi động lại gần nhất), "boot", "whea", "nv", "nvt", "dmp", "ram": [GB / thanh], "slots",
+       "mem": giải mã khe RAM lỗi + GB từng CPU theo SRAT, "bp": số trang RAM Windows đã loại}."""
     now_ts = time.time() if now is None else float(now)
     out = {"n24": 0, "n72": 0, "last": None, "codes": [], "hang": 0, "rs": [], "boot": None}
-    evs = []; wh = []
+    evs = []; wh = []; wx = []
     for raw in (text or "").splitlines():
         ln = raw.strip()
         if "=" not in ln: continue
@@ -981,11 +1002,34 @@ def hl_parse(text, now=None):
                 n = int(float(v.strip()))
                 if n >= 0: out[k.lower()] = n
             except ValueError: pass
+        elif k == "BADPG":
+            try:
+                n = int(float(v.strip()))
+                if n >= 0: out["bp"] = n
+            except ValueError: pass
         elif k == "RAM":
             out["ram"] = [int(x) for x in v.split(",") if x.strip().isdigit()][:32]
         elif k == "WH":                                              # 07.12e: 1 lỗi WHEA → gom ở dưới
             q = (v.split("|") + [""] * 5)[:6]
             wh.append([re.sub(r"[^ -~]", "?", x.strip())[:48] for x in q])
+        elif k == "WX":                                              # 07.12h: sự kiện WHEA chi tiết (CPER / MCA) → giải mã khe RAM
+            q = (v.split("|", 3) + ["", "", ""])[:4]
+            try:
+                eid = int(q[0].strip())
+                ts = int(float(q[1].strip())) if q[1].strip() else 0
+            except ValueError:
+                continue
+            f = {}
+            for item in q[2].split(";"):
+                if "=" in item:
+                    fk, fv = item.split("=", 1)
+                    fk, fv = fk.strip(), fv.strip()
+                    if fk: f[fk] = fv
+            rh = re.sub(r"[^0-9a-fA-F]", "", q[3])[:4096]
+            if len(rh) % 2: rh = rh[:-1]
+            try: rb = bytes.fromhex(rh) if rh else b""
+            except ValueError: rb = b""
+            wx.append({"id": eid, "ts": ts, "f": f, "raw": rb})
         elif k == "VGA":                                             # 07.12d: card màn hình đang cắm → [tên, bản driver, "10DE:1B80", mã lỗi, ngày driver]
             q = (v.split("|") + ["", "", "", ""])[:5]
             m = re.search(r"VEN_([0-9A-F]{4})&DEV_([0-9A-F]{4})", q[2].upper())
@@ -1011,6 +1055,16 @@ def hl_parse(text, now=None):
         if len(out["codes"]) >= 5: break
     out["rs"].sort(key=lambda x: -x[0])
     if wh: out["wh"] = hl_whea(wh)
+    sr = srat if isinstance(srat, dict) else {}
+    gb = sr.get("gb")
+    if isinstance(gb, dict): gb = [gb.get(i, 0) for i in range(max(gb) + 1)] if gb else []
+    elif isinstance(gb, (list, tuple)): gb = list(gb)
+    else: gb = []
+    if wx:
+        out["mem"] = hl_memslot(wx, sr)
+        if gb: out["mem"]["gb"] = gb
+    elif len(gb) >= 2:
+        out["mem"] = {"gb": gb}
     return out
 
 
@@ -1035,6 +1089,180 @@ def hl_whea(rows):
     top = sorted(grp.items(), key=lambda x: -x[1])[:4]
     return {"n": len(rows), "fatal": fatal, "top": [[n, k[0], k[1], k[2]] for k, n in top], "cpu": cpu,
             "apic": [[a, n] for a, n in sorted(apic.items(), key=lambda x: -x[1])[:4]], "dev": [[d, n] for d, n in sorted(dev.items(), key=lambda x: -x[1])[:3]]}
+
+
+# 07.12h · 🧠 RAM hỏng khe nào (bảng ACPI SRAT + giải mã CPER / MCA)
+CPER_XPF_MCA = "8a1e1d01-42f9-4557-9c33-565e5cccb3b0"
+CPER_PLAT_MEM = "a5bc1114-6f64-4ede-b863-3e83ed7c83b1"
+
+
+def srat_read():
+    """Đọc bảng ACPI SRAT qua GetSystemFirmwareTable (chỉ Windows, chỉ đọc). Không phải Windows / lỗi → b''."""
+    if not WIN: return b""
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        fn = k32.GetSystemFirmwareTable
+        fn.argtypes = [ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32]
+        fn.restype = ctypes.c_uint32
+        sig = int.from_bytes(b"SRAT", "little")
+        sz = fn(0x41435049, sig, None, 0)
+        if sz < 48 or sz > 4 * 1024 * 1024: return b""
+        buf = ctypes.create_string_buffer(sz)
+        got = fn(0x41435049, sig, buf, sz)
+        return buf.raw[:got] if 48 <= got <= sz else b""
+    except Exception:
+        return b""
+
+
+def srat_parse(b):
+    """Hàm thuần: bytes bảng ACPI SRAT → {"apic": {apic_id: node}, "mem": [[node, base, length], …], "gb": [GB node0, GB node1, …]}.
+       Chuẩn hoá node về chỉ số 0, 1, … theo thứ tự tăng dần."""
+    if not isinstance(b, (bytes, bytearray, memoryview)) or len(b) < 48:
+        return {"apic": {}, "mem": [], "gb": []}
+    b = bytes(b)
+    raw_apic, raw_mem, doms = {}, [], set()
+    off, n = 48, len(b)
+    while off + 2 <= n:
+        et, el = b[off], b[off + 1]
+        if el < 2 or off + el > n: break
+        if et == 0 and el >= 16:                                     # Processor Local APIC Affinity
+            flags = struct.unpack_from("<I", b, off + 4)[0]
+            if flags & 1:
+                dom = b[off + 2] | (b[off + 9] << 8) | (b[off + 10] << 16) | (b[off + 11] << 24)
+                raw_apic[b[off + 3]] = dom; doms.add(dom)
+        elif et == 1 and el >= 40:                                   # Memory Affinity
+            flags = struct.unpack_from("<I", b, off + 28)[0]
+            if flags & 1:
+                dom = struct.unpack_from("<I", b, off + 2)[0]
+                base = struct.unpack_from("<Q", b, off + 8)[0]
+                length = struct.unpack_from("<Q", b, off + 16)[0]
+                if length > 0: raw_mem.append((dom, base, length)); doms.add(dom)
+        elif et == 2 and el >= 24:                                   # Processor Local x2APIC Affinity
+            flags = struct.unpack_from("<I", b, off + 12)[0]
+            if flags & 1:
+                dom = struct.unpack_from("<I", b, off + 4)[0]
+                x2 = struct.unpack_from("<I", b, off + 8)[0]
+                raw_apic[x2] = dom; doms.add(dom)
+        off += el
+    nodes = sorted(doms)
+    nmap = {d: i for i, d in enumerate(nodes)}
+    apic = {a: nmap[d] for a, d in raw_apic.items()}
+    mem = [[nmap[d], base, length] for d, base, length in raw_mem]
+    gb_b = {}
+    for nd, _, length in mem: gb_b[nd] = gb_b.get(nd, 0) + length
+    gb = []
+    if mem:
+        for i in range(len(nodes)):
+            v = round(gb_b.get(i, 0) / (1 << 30), 1)
+            gb.append(int(v) if v == int(v) else v)
+    return {"apic": apic, "mem": mem, "gb": gb}
+
+
+def _hl_int(v):
+    if isinstance(v, bool) or v is None: return None
+    if isinstance(v, int): return v
+    s = str(v).strip()
+    if not s: return None
+    try: return int(s, 0)
+    except ValueError: pass
+    try: return int(s, 10)                                           # "0010" (số 0 đứng đầu) → 10
+    except ValueError: return None
+
+
+def hl_memslot(rows, srat=None):
+    """Hàm thuần: rows từ dòng WX ([{"id", "ts", "f", "raw"}, …]) + srat → {"sl": [[khe, sock(0/1/-1), ch(-1), n, bank(-1)], …] ≤ 8,
+       "un": không ra khe A–H, "n": tổng, "fatal": số Id 18, "pg": số PFN khác nhau (≤ 64), "oth": số sự kiện KHÔNG phải lỗi RAM (bỏ qua)}.
+       Chỉ tính lỗi RAM: Id 47 · section Platform memory · MCA có MCACOD mẫu bộ điều khiển nhớ — lỗi cache / PCIe của CPU (Id 19 / 18)
+       không bị đổ oan cho RAM ("RAM lỗi ở CPU 2")."""
+    sr = srat if isinstance(srat, dict) else {}
+    apic_map = sr.get("apic") or {}
+    mem_rng = sr.get("mem") or []
+    grp, pfns = {}, set()
+    fatal = un = oth = 0
+    for r in rows or []:
+        if not isinstance(r, dict): continue
+        eid = _hl_int(r.get("id")) or 0
+        f = r.get("f") if isinstance(r.get("f"), dict) else {}
+        raw = r.get("raw") or b""
+        if isinstance(raw, str):
+            try: raw = bytes.fromhex(re.sub(r"[^0-9a-fA-F]", "", raw))
+            except ValueError: raw = b""
+        bank = status = mca_addr = apic = phys = node = ch = None
+        got_cper = plat = False
+        pos = raw.find(b"CPER") if isinstance(raw, (bytes, bytearray)) else -1
+        if pos >= 0 and len(raw) - pos >= 128:
+            cper = raw[pos:]
+            sec_cnt = min(struct.unpack_from("<H", cper, 10)[0], 32)
+            for idx in range(sec_cnt):
+                doff = 128 + idx * 72
+                if doff + 72 > len(cper): break
+                soff, slen = struct.unpack_from("<II", cper, doff)
+                if soff < 128 or soff >= len(cper): continue
+                guid = str(uuid.UUID(bytes_le=cper[doff + 16:doff + 32])).lower()
+                sec = cper[soff:soff + slen]
+                if guid == CPER_XPF_MCA:
+                    got_cper = True
+                    if len(sec) >= 40: bank = struct.unpack_from("<I", sec, 36)[0]
+                    if len(sec) >= 48: status = struct.unpack_from("<Q", sec, 40)[0]
+                    if len(sec) >= 56: mca_addr = struct.unpack_from("<Q", sec, 48)[0]
+                    if len(sec) >= 72: apic = struct.unpack_from("<I", sec, 68)[0]
+                    if status is not None and (status & (1 << 58)) and mca_addr is not None:
+                        phys = mca_addr
+                elif guid == CPER_PLAT_MEM:
+                    got_cper = plat = True
+                    if len(sec) >= 8:
+                        vb = struct.unpack_from("<Q", sec, 0)[0]
+                        if (vb & (1 << 1)) and len(sec) >= 24: phys = struct.unpack_from("<Q", sec, 16)[0]
+                        if (vb & (1 << 3)) and len(sec) >= 34: node = struct.unpack_from("<H", sec, 32)[0]
+        if not got_cper:
+            bank = _hl_int(f.get("MCABank"))
+            if bank is None: bank = _hl_int(f.get("Bank"))
+            status = _hl_int(f.get("MciStat"))
+            apic = _hl_int(f.get("ApicId"))
+            mca_addr = _hl_int(f.get("MciAddr"))
+            vb = _hl_int(f.get("ValidBits"))
+            pf = _hl_int(f.get("PhysicalAddress"))
+            if pf is not None and (vb is None or (vb & (1 << 1))): phys = pf
+            elif mca_addr is not None and (status is None or (status & (1 << 58))): phys = mca_addr
+            nf = _hl_int(f.get("Node"))
+            if nf is not None and (vb is None or (vb & (1 << 3))): node = nf
+        mc_mem = False
+        if status is not None:
+            mcacod = status & 0xFFFF
+            if (mcacod & 0xEF80) == 0x0080:
+                mc_mem = True
+                c = mcacod & 0xF
+                if c != 15: ch = c
+        if not (eid == 47 or plat or mc_mem):                        # lỗi cache / đường nối / PCIe của CPU → không phải RAM
+            oth += 1; continue
+        if eid == 18: fatal += 1
+        if ch is None:
+            cf = _hl_int(f.get("Channel"))
+            if cf is not None and 0 <= cf < 8: ch = cf
+        sock = None
+        if apic is not None and apic in apic_map: sock = apic_map[apic]
+        if sock is None and phys is not None:
+            for nd, base, length in mem_rng:
+                if base <= phys < base + length: sock = nd; break
+        if sock is None and node is not None and node >= 0: sock = node
+        if sock in (0, 1) and ch is not None and 0 <= ch <= 3:
+            slot = "ABCDEFGH"[sock * 4 + ch]
+        elif sock is not None and sock >= 0:
+            slot = "CPU%d?" % (sock + 1); un += 1
+        else:
+            slot = "?"; un += 1
+        if phys is not None and phys >= (1 << 20) and len(pfns) < 64:
+            pfns.add(phys >> 12)
+        key = (slot, sock if sock is not None else -1, ch if ch is not None else -1)
+        cur = grp.get(key)
+        bk = bank if bank is not None else -1
+        if cur is None: grp[key] = [1, bk]
+        else:
+            cur[0] += 1
+            if cur[1] < 0 and bk >= 0: cur[1] = bk
+    sl = [[k[0], k[1], k[2], v[0], v[1]] for k, v in sorted(grp.items(), key=lambda x: (-x[1][0], x[0][0]))[:8]]
+    n = sum(v[0] for v in grp.values())
+    return {"sl": sl, "un": un, "n": n, "fatal": fatal, "pg": len(pfns), "oth": oth}
 
 
 def hl_smi_path():
@@ -1106,11 +1334,14 @@ def vh_run(run=subprocess.run):
     return vh_parse(r.stdout or "")
 
 
-def hl_scan(run=subprocess.run):
+def hl_scan(run=subprocess.run, srat=None):
     ps = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
     r = run([ps, "-NoProfile", "-NonInteractive", "-Command", HL_PS], capture_output=True, text=True, timeout=60,
             stdin=subprocess.DEVNULL, creationflags=0x08000000 if WIN else 0)
-    return hl_parse(r.stdout or "")
+    if srat is None:
+        try: srat = srat_parse(srat_read())
+        except Exception: srat = {}
+    return hl_parse(r.stdout or "", srat=srat)
 
 
 # ====================================================================================== 07.12d · 🛠 CHỈNH ỔN ĐỊNH VPS GPU
@@ -1177,6 +1408,38 @@ def tune_apply(run=subprocess.run, reg=None, log=lambda m: None):
     return {"tdr": tdr, "wu": wu, "aspm": [ac, dc], "chg": chg}
 
 
+# 07.12h · 🧠 tự loại trang RAM lỗi (WHEA PFA — không ghi BadPages, để Windows tự cách ly trang lỗi & giữ qua khởi động lại)
+RG_KEY = r"SYSTEM\CurrentControlSet\Control\WHEA\Policy"
+RG_WANT = (("MemPersistOffline", 1), ("MemPfaThreshold", 4), ("MemPfaDisable", 0), ("DisableOffline", 0))
+
+
+def ram_apply(reg=None, log=lambda m: None):
+    """Đặt chính sách WHEA PFA tự loại trang RAM lỗi (MemPfaThreshold chỉ hạ khi chưa có hoặc > 4; các khoá còn lại đặt đúng khi khác)
+       → {"pol": [MemPersistOffline, MemPfaThreshold], "chg": [đã đổi gì]}. reg = (rd(khoá, tên), wr(khoá, tên, số)) cho bộ thử."""
+    chg = []
+    if reg is None:
+        import winreg
+
+        def rd(key, name):
+            try:
+                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k: return int(winreg.QueryValueEx(k, name)[0])
+            except (OSError, ValueError, TypeError): return None
+
+        def wr(key, name, val):
+            with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, key, 0, winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY) as k:
+                winreg.SetValueEx(k, name, 0, winreg.REG_DWORD, int(val))
+    else: rd, wr = reg
+
+    vals = {}
+    for name, want in RG_WANT:
+        cur = rd(RG_KEY, name)
+        if cur is None or (cur > want if name == "MemPfaThreshold" else cur != want):
+            try: wr(RG_KEY, name, want); chg.append("%s %s→%d" % (name, cur, want)); cur = rd(RG_KEY, name)
+            except OSError as e: log("[RAM] không ghi được %s: %r" % (name, e))
+        vals[name] = cur
+    return {"pol": [vals.get("MemPersistOffline"), vals.get("MemPfaThreshold")], "chg": chg}
+
+
 # ====================================================================================== agent
 class Agent:
     def __init__(self, sysx, host, net, base=BASE, log=None):
@@ -1225,6 +1488,7 @@ class Agent:
         self.cf_at = 0.0; self.cf_off = False; self.cf_srv = None
         self.hl_res = None; self.hl_at = 0.0     # 07.12c · 🩺 kết quả đọc nhật ký sập (hl_scan) + lúc đọc
         self.tune_res = None                    # 07.12d · 🛠 kết quả chỉnh ổn định (TDR + ASPM)
+        self.ram_res = None                     # 07.12h · 🧠 kết quả bật tự loại trang RAM lỗi (WHEA PFA)
         self.vh_res = None; self.vh_at = 0.0     # 07.12g · 🔧 lần tự sửa driver VGA gần nhất
         self.hl_gpu = None; self.hl_gt = 0.0; self.hl_tmax = []; self.hl_smi = None   # GPU lần đo gần nhất · [(lúc, °C cao nhất)] 1 giờ · đường dẫn nvidia-smi
 
@@ -1316,6 +1580,7 @@ class Agent:
         tm = [x[1] for x in self.hl_tmax if t - x[0] <= HL_TMAX_S]
         if tm: out["tmax"] = max(tm)
         if getattr(self, "tune_res", None): out["tune"] = self.tune_res
+        if getattr(self, "ram_res", None): out["ram"] = self.ram_res
         if getattr(self, "vh_res", None) and t - float(getattr(self, "vh_at", 0) or 0) <= 86400: out["vh"] = self.vh_res
         return out or None
 
@@ -1361,6 +1626,27 @@ class Agent:
         if st.get("tdr_t") and (not b or int(b) < int(st["tdr_t"])): out["rb"] = 1
         if r.get("chg"): self.log("[ổn định VPS GPU] đã chỉnh: " + ", ".join(r["chg"]) + (" — TDR có hiệu lực sau lần khởi động lại kế tiếp" if out.get("rb") else ""))
         self.tune_res = out
+        return out
+
+    def ram_tick(self, apply=None, boot=None, srv_paths=CF_SRV):
+        """07.12h · 🧠 khi có lỗi RAM thật → bật chính sách PFA tự loại trang RAM lỗi (1 lần / lần agent chạy). Ghi logs\\ram.json lúc đổi; boot < t → rb = 1."""
+        hl = self.hl_res if isinstance(self.hl_res, dict) else {}
+        mem = hl.get("mem") if isinstance(hl.get("mem"), dict) else {}
+        wh = hl.get("wh") if isinstance(hl.get("wh"), dict) else {}
+        has_err = (int(mem.get("n") or 0) > 0) or any(isinstance(r, list) and len(r) > 2 and "memory" in str(r[2]).lower() for r in (wh.get("top") or []))
+        if not has_err: return None
+        why = self.tune_want(srv_paths)
+        if why in ("off", "vm", "srv"): self.ram_res = {"skip": why}; return self.ram_res
+        r = (apply or ram_apply)(log=self.log)
+        path = self.p("logs\\ram.json")
+        st = C.load_json(self.s, path); st = st if isinstance(st, dict) else {}
+        if r.get("chg"):
+            st["t"] = int(self.s.now()); C.save_json(self.s, path, st)
+        b = boot if boot is not None else hl.get("boot")
+        out = {"pol": r.get("pol")}
+        if st.get("t") and (not b or int(b) < int(st["t"])): out["rb"] = 1
+        if r.get("chg"): self.log("[RAM] đã bật tự loại trang RAM lỗi: " + ", ".join(r["chg"]) + (" — có hiệu lực sau lần khởi động lại kế tiếp" if out.get("rb") else ""))
+        self.ram_res = out
         return out
 
     def chrome_info(self):
@@ -2301,6 +2587,9 @@ def hl_start(ag, log):
                     if ag.tune_res is None:                                     # 07.12d: chỉnh ổn định 1 lần sau lần đọc 🩺 đầu
                         try: ag.tune_tick()
                         except Exception as e: ag.tune_res = {"skip": "err"}; log("[ổn định VPS GPU] lỗi: %r" % (e,))
+                    if ag.ram_res is None:                                      # 07.12h: 🧠 có lỗi RAM → bật tự loại trang RAM lỗi (PFA)
+                        try: ag.ram_tick()
+                        except Exception as e: ag.ram_res = {"skip": "err"}; log("[RAM] lỗi bật tự loại trang RAM lỗi: %r" % (e,))
                     try:                                                        # 07.12g: 🔧 card NVIDIA mã 32 → tự sửa, rồi đọc lại ngay
                         if ag.vh_tick(): ag.hl_scan_tick()
                     except Exception as e: log("[driver VGA] lỗi tự sửa: %r" % (e,))

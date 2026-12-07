@@ -15851,6 +15851,35 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
       const ram = A(c.ram, 32).map(x => Math.round(+x) || 0).filter(x => x > 0), slots = Math.round(+c.slots) || 0;
       if (ram.length && slots && ram.length < slots && ram.length % 2) parts.push(`RAM ${ram.length}/${slots} thanh`);
       if (ram.length) tip.push(`RAM: ${ram.length} thanh (${ram.join(" + ")} GB)${slots ? " / " + slots + " khe" : ""}.`);
+      const mem = O(c.mem), sl = A(mem.sl, 8).map(r => A(r, 5)), gb = A(mem.gb, 4).filter(x => x !== null && x !== "" && !isNaN(+x) && +x >= 0).map(x => Math.round(+x * 10) / 10); // 07.12h: 🧠 RAM lỗi khe nào + dung lượng từng CPU
+      const slShow = sl.filter(r => /^[A-H]$|^CPU[12]\?$/.test(S(r[0], 8)));
+      if (slShow.length) {
+        const fmt = r => {
+          const k = S(r[0], 8), ix = "ABCDEFGH".indexOf(k), n = Math.round(+r[3]) || 0;   // CPU / kênh suy từ chữ khe (A–D = CPU 1, E–H = CPU 2)
+          if (/^[A-H]$/.test(k)) return `RAM lỗi khe ${k} (CPU ${(ix >> 2) + 1} kênh ${ix & 3}) ${n} lỗi`;
+          const m = /^CPU([12])\?$/.exec(k);
+          return `RAM lỗi ở CPU ${m ? m[1] : "?"} (chưa rõ kênh)${n ? ` ${n} lỗi` : ""}`;
+        };
+        parts.push(`<b style="color:var(--bad)">🧠 ${esc(slShow.slice(0, 2).map(fmt).join(" · "))}</b>`);
+        bad = true;
+      }
+      const gbDiff = gb.length === 2 && Math.abs(gb[0] - gb[1]) >= 4;
+      if (gbDiff) {
+        const lo = gb[0] < gb[1] ? 1 : 2, diff = Math.round(Math.abs(gb[0] - gb[1]) * 10) / 10;
+        parts.push(`<b style="color:var(--warn)">CPU ${lo} ít hơn ${diff} GB (thiếu / hỏng thanh?)</b>`);
+      }
+      if (+c.bp) parts.push(`Windows đã loại ${Math.round(+c.bp)} trang RAM lỗi`);
+      if (sl.length || gb.length || +c.bp) {
+        const mt = [];
+        if (sl.length) mt.push("Khe RAM lỗi: " + sl.map(r => {
+          const k = S(r[0], 8) || "?", sk = Math.round(+r[1]), ch = Math.round(+r[2]), n = Math.round(+r[3]) || 0, bk = Math.round(+r[4]);
+          return `${k}${sk >= 0 ? ` (CPU ${sk + 1}${ch >= 0 ? " kênh " + ch : ""})` : ""}: ${n} lỗi${bk >= 0 ? " · bank " + bk : ""}`;
+        }).join(", ") + (+mem.pg ? ` · ${Math.round(+mem.pg)} trang lỗi` : "") + (+mem.fatal ? ` · ${Math.round(+mem.fatal)} lỗi nặng` : ""));
+        if (gb.length) mt.push("RAM từng CPU: " + gb.map((v, idx) => `CPU ${idx + 1}: ${v} GB`).join(", "));
+        if (+c.bp) mt.push(`Windows đã loại ${Math.round(+c.bp)} trang RAM lỗi`);
+        if (sl.length || gbDiff || +c.bp) mt.push("Khe A–D = CPU 1, E–H = CPU 2 (kênh 0–3); đối chiếu chữ in cạnh khe trên bo mạch. Windows không tắt được cả thanh RAM — cách ly trang lỗi để đỡ sập, muốn hết hẳn phải thay / rút thanh ở khe báo lỗi");
+        tip.push(mt.join(" · ") + ".");
+      }
       if (+c.dmp) tip.push(`${Math.round(+c.dmp)} file minidump trong 3 ngày (thư mục Windows\\Minidump).`);
       const rs = A(c.rs, 5).map(r => A(r, 2)).filter(r => +r[0]).map(r => `${esc(hhmm(r[0]))} ${S(r[1], 32)}`);
       if (rs.length) tip.push("Chủ động khởi động lại (khách bấm / Windows Update…): " + rs.join(", ") + ".");
@@ -15867,6 +15896,12 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
       parts.push(`🛠 đã chỉnh ổn định${+tu.rb ? ' <b style="color:var(--warn)">(chờ khởi động lại)</b>' : ""}`);
       tip.push(`Chỉnh ổn định: card đồ hoạ được chờ ${td[0] || "?"} giây trước khi Windows coi là treo (TdrDelay; mặc định 2) · TdrDdiDelay ${td[1] || "?"} · tiết kiệm điện khe PCIe (ASPM) AC/DC = ${as.join("/")} (0 = tắt)${+tu.rb ? " · TDR có hiệu lực sau lần khởi động lại kế tiếp" : ""}`
         + (A(tu.wu, 3).length ? ` · Windows Update: ${+A(tu.wu, 3)[0] === 2 ? "chỉ báo, không tự tải / tự cài" : "AUOptions " + S(A(tu.wu, 3)[0], 4)}${+A(tu.wu, 3)[1] === 1 ? ", không tự khởi động lại khi có người dùng" : ""}${+A(tu.wu, 3)[2] === 1 ? ", không tự thay driver card đồ hoạ" : ""}` : "") + ".");
+    }
+    const rm = O(h.ram);                                                       // 07.12h: 🛡 tự loại trang RAM lỗi (WHEA PFA)
+    if (Object.keys(rm).length && !rm.skip) {
+      const pol = A(rm.pol, 2).map(x => x == null ? "?" : Math.round(+x));
+      parts.push(`🛡 tự loại trang RAM lỗi${+rm.rb ? ' <b style="color:var(--warn)">(chờ khởi động lại)</b>' : ""}`);
+      tip.push(`Tự loại trang RAM lỗi (WHEA PFA): giữ trang lỗi qua khởi động lại = ${pol[0]} · ngưỡng cách ly = ${pol[1]} lỗi${+rm.rb ? " · có hiệu lực sau lần khởi động lại kế tiếp" : ""}.`);
     }
     const g = A(h.g, 6).map(r => A(r, 4)), tmax = Math.round(+h.tmax) || 0;
     if (g.length) {

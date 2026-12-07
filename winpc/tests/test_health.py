@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """07.12c · 🩺 sức khoẻ máy (pcagent hl_parse / hl_gpu_parse / Agent.hl_*): đọc nhật ký sập, GPU, RAM — chỉ đọc.
    python winpc/tests/test_health.py"""
-import os, sys
+import os, struct, sys, uuid
+try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception: pass
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "lib")); sys.path.insert(0, os.path.join(HERE, "..", "agent")); sys.path.insert(0, HERE)
 import pcagent as A
@@ -167,8 +169,123 @@ ag2.hl_res = {"vga": [["NVIDIA GeForce GTX 1080", "560.94", "10DE:1B80", 32, ""]
 ck("admin tắt (pc_tune=false) → không sửa", ag2.vh_tick(run=lambda: 1 / 0, now=NOW, srv_paths=()) is None)
 ag2.last_manifest = {}
 
+print("3d. 07.12h · 🧠 RAM hỏng khe nào (SRAT + CPER/MCA) + tự loại trang RAM lỗi (PFA) — dữ liệu & registry GIẢ")
+
+
+def _mk_srat():
+    hdr = b"SRAT" + b"\x00" * 44
+    body = bytearray()
+    for a in range(0, 4):                                           # node 0: APIC 0..3
+        body += struct.pack("<BBBBIIBBBB", 0, 16, 0, a, 1, 0, 0, 0, 0, 0)
+    for a in range(32, 36):                                         # node 1: APIC 32..35
+        body += struct.pack("<BBBBIIBBBB", 0, 16, 1, a, 1, 0, 0, 0, 0, 0)
+    body += struct.pack("<BBBBIIBBBB", 0, 16, 1, 99, 0, 0, 0, 0, 0, 0)  # flags bit0 = 0 → bỏ
+    body += struct.pack("<BBHIQQIIQ", 1, 40, 0, 0, 0, 64 << 30, 0, 1, 0)            # node 0: 0–64 GB
+    body += struct.pack("<BBHIQQIIQ", 1, 40, 1, 0, 64 << 30, 48 << 30, 0, 1, 0)     # node 1: 64–112 GB
+    body += struct.pack("<BBHIQQIIQ", 1, 40, 1, 0, 112 << 30, 16 << 30, 0, 0, 0)    # flags=0 → bỏ
+    return hdr + bytes(body)
+
+
+def _mk_cper_mca(bank, status, addr, apic):
+    sec = bytearray(72)
+    struct.pack_into("<I", sec, 36, bank)
+    struct.pack_into("<Q", sec, 40, status)
+    struct.pack_into("<Q", sec, 48, addr)
+    struct.pack_into("<I", sec, 68, apic)
+    hdr = bytearray(128)
+    hdr[0:4] = b"CPER"
+    struct.pack_into("<H", hdr, 10, 1)
+    desc = bytearray(72)
+    struct.pack_into("<II", desc, 0, 200, len(sec))
+    desc[16:32] = uuid.UUID(A.CPER_XPF_MCA).bytes_le
+    return bytes(hdr + desc + sec)
+
+
+def _mk_cper_mem(valid, phys, node=0, card=0, mod=0):
+    sec = bytearray(40)
+    struct.pack_into("<Q", sec, 0, valid)
+    struct.pack_into("<Q", sec, 16, phys)
+    struct.pack_into("<HHH", sec, 32, node, card, mod)
+    hdr = bytearray(128)
+    hdr[0:4] = b"CPER"
+    struct.pack_into("<H", hdr, 10, 1)
+    desc = bytearray(72)
+    struct.pack_into("<II", desc, 0, 200, len(sec))
+    desc[16:32] = uuid.UUID(A.CPER_PLAT_MEM).bytes_le
+    return bytes(hdr + desc + sec)
+
+
+sr = A.srat_parse(_mk_srat())
+ck("srat_parse: 2 node, APIC 0..3→0, 32..35→1 (bỏ flags=0), RAM 0–64 GB + 64–112 GB → gb [64, 48]",
+   sr["apic"] == {0: 0, 1: 0, 2: 0, 3: 0, 32: 1, 33: 1, 34: 1, 35: 1}
+   and sr["mem"] == [[0, 0, 64 << 30], [1, 64 << 30, 48 << 30]] and sr["gb"] == [64, 48], sr)
+ck("srat_parse rỗng / ngắn → kết quả rỗng không lỗi", A.srat_parse(b"") == {"apic": {}, "mem": [], "gb": []} and A.srat_parse(b"SRAT") == {"apic": {}, "mem": [], "gb": []})
+
+cper_g = _mk_cper_mca(9, (1 << 58) | 0x0092, 0x1010000000, 33)
+cper_u2 = _mk_cper_mca(9, 0x009F, 0, 33)
+cper_u1 = _mk_cper_mca(9, 0x009F, 0, 1)
+cper_pa = _mk_cper_mem(1 << 1, (64 << 30) + 0x200000)                # chỉ có PhysAddr (64 GB + 2 MB → node 1 = CPU 2)
+m1 = A.hl_memslot([{"id": 19, "ts": NOW, "f": {}, "raw": cper_g}, {"id": 18, "ts": NOW, "f": {}, "raw": cper_g}], sr)
+ck("hl_memslot CPER XPF MCA: mcacod 0x0092 + ApicId 33 → khe G (CPU 2, kênh 2), bank 9, fatal 1, 1 PFN",
+   m1["sl"] == [["G", 1, 2, 2, 9]] and m1["un"] == 0 and m1["n"] == 2 and m1["fatal"] == 1 and m1["pg"] == 1, m1)
+m2 = A.hl_memslot([{"id": 19, "ts": NOW, "f": {}, "raw": cper_u2}, {"id": 19, "ts": NOW, "f": {}, "raw": cper_u1}], sr)
+ck("hl_memslot CPER mcacod 0x009F → kênh không rõ → CPU2? / CPU1? theo APIC",
+   ["CPU2?", 1, -1, 1, 9] in m2["sl"] and ["CPU1?", 0, -1, 1, 9] in m2["sl"] and m2["un"] == 2, m2)
+m3 = A.hl_memslot([{"id": 19, "ts": NOW, "f": {"MCABank": "10", "MciStat": "0x8400000000000091", "ApicId": "2", "MciAddr": "0x200000"}, "raw": b""}], sr)
+ck("hl_memslot trường đặt tên (không RawData): mcacod 0x0091 + ApicId 2 → khe B (CPU 1, kênh 1), bank 10, 1 PFN",
+   m3["sl"] == [["B", 0, 1, 1, 10]] and m3["un"] == 0 and m3["pg"] == 1, m3)
+m4 = A.hl_memslot([{"id": 47, "ts": NOW, "f": {}, "raw": cper_pa},
+                   {"id": 47, "ts": NOW, "f": {"PhysicalAddress": hex((80 << 30) + 0x4000), "Channel": "3"}, "raw": b""}], sr)
+ck("hl_memslot chỉ có địa chỉ vật lý → CPU tra theo dải SRAT (64–112 GB → CPU 2 · kênh 3 → H, không kênh → CPU2?)",
+   ["H", 1, 3, 1, -1] in m4["sl"] and ["CPU2?", 1, -1, 1, -1] in m4["sl"] and m4["pg"] == 2, m4)
+
+m5 = A.hl_memslot([{"id": 19, "ts": NOW, "f": {}, "raw": _mk_cper_mca(1, (1 << 58) | 0x0150, 0x5000000, 33)},
+                   {"id": 18, "ts": NOW, "f": {"MciStat": "0x0E0B", "ApicId": "33"}, "raw": b""}], sr)
+ck("hl_memslot lỗi cache / đường nối CPU (mcacod 0x0150 / 0x0E0B) → KHÔNG đổ oan cho RAM (sl rỗng, n 0, oth 2, fatal 0)",
+   m5["sl"] == [] and m5["n"] == 0 and m5["oth"] == 2 and m5["fatal"] == 0 and m5["pg"] == 0, m5)
+
+rx = A.hl_parse("WX=19|%d||%s\nBADPG=12\n" % (NOW, cper_g.hex()), NOW, srat=sr)
+ck("hl_parse với WX= + BADPG=12 + srat → bp=12, mem.sl có khe G, mem.gb=[64, 48]",
+   rx.get("bp") == 12 and rx.get("mem", {}).get("sl") == [["G", 1, 2, 1, 9]] and rx["mem"].get("gb") == [64, 48], rx)
+rx_gb = A.hl_parse("WHEA=0\n", NOW, srat=sr)
+ck("hl_parse không có WX nhưng SRAT ≥ 2 node → mem={gb: [64, 48]}", rx_gb.get("mem") == {"gb": [64, 48]}, rx_gb)
+
+RK = A.RG_KEY
+rreg = {(RK, "MemPfaThreshold"): 16, (RK, "MemPersistOffline"): 0}
+r1a = A.ram_apply(reg=(lambda k, n: rreg.get((k, n)), lambda k, n, v: rreg.__setitem__((k, n), v)))
+ck("ram_apply reg giả: MemPfaThreshold 16→4, MemPersistOffline 0→1, MemPfaDisable/DisableOffline→0",
+   rreg[(RK, "MemPfaThreshold")] == 4 and rreg[(RK, "MemPersistOffline")] == 1 and rreg[(RK, "MemPfaDisable")] == 0
+   and rreg[(RK, "DisableOffline")] == 0 and r1a["pol"] == [1, 4] and len(r1a["chg"]) == 4, (rreg, r1a))
+rreg2 = {(RK, "MemPfaThreshold"): 2, (RK, "MemPersistOffline"): 1, (RK, "MemPfaDisable"): 0, (RK, "DisableOffline"): 0}
+r2a = A.ram_apply(reg=(lambda k, n: rreg2.get((k, n)), lambda k, n, v: rreg2.__setitem__((k, n), v)))
+ck("ram_apply reg giả: MemPfaThreshold 2 ≤ 4 → giữ nguyên 2, không đổi gì",
+   rreg2[(RK, "MemPfaThreshold")] == 2 and r2a["pol"] == [1, 2] and r2a["chg"] == [], (rreg2, r2a))
+rreg3 = {}
+r3a = A.ram_apply(reg=(lambda k, n: rreg3.get((k, n)), lambda k, n, v: rreg3.__setitem__((k, n), v)))
+ck("ram_apply reg giả: chưa có MemPfaThreshold → đặt 4", rreg3[(RK, "MemPfaThreshold")] == 4 and r3a["pol"] == [1, 4], (rreg3, r3a))
+
+ag2.ram_res = None; ag2.last_manifest = {}; ag2.hl_res = {"boot": 1000}
+ck("ram_tick: không có lỗi RAM → trả None, ram_res vẫn None",
+   ag2.ram_tick(srv_paths=(), apply=lambda log: 1 / 0) is None and ag2.ram_res is None)
+ag2.hl_res = {"boot": 1000, "vga": [["Basic", "10.0", "1414:5353", 0, ""]], "mem": {"n": 2, "sl": [["G", 1, 2, 2, 9]]}}
+rt1 = ag2.ram_tick(srv_paths=(), apply=lambda log: {"pol": [1, 4], "chg": ["MemPersistOffline 0→1"]}, boot=1000)
+ck("ram_tick: có lỗi RAM (không cần card NVIDIA) → bật PFA · boot < t → rb=1 · hl_info có ram",
+   rt1 == {"pol": [1, 4], "rb": 1} and (ag2.hl_info(NOW) or {}).get("ram") == rt1, (rt1, ag2.hl_info(NOW)))
+rt2 = ag2.ram_tick(srv_paths=(), apply=lambda log: {"pol": [1, 4], "chg": []}, boot=6000)
+ck("ram_tick: sau khởi động lại (boot > t) → hết rb", rt2 == {"pol": [1, 4]}, rt2)
+ag2.ram_res = None; ag2.hl_res = {"wh": {"top": [[5, 47, "Memory", ""]]}}
+ag2.last_manifest = {"pc_tune": False}
+ck("ram_tick: admin tắt (pc_tune=false) → skip off", ag2.ram_tick(srv_paths=(), apply=lambda log: 1 / 0) == {"skip": "off"})
+ag2.last_manifest = {}; ag2.ram_res = None
+ck("ram_tick: máy chủ cloud phone → skip srv", ag2.ram_tick(srv_paths=(os.path.join(tmpd, "logs"),), apply=lambda log: 1 / 0) == {"skip": "srv"})
+open(os.path.join(tmpd, "vm", "maymau.done"), "w").close(); ag2.ram_res = None
+ck("ram_tick: VPS ảo hoá → skip vm", ag2.ram_tick(srv_paths=(), apply=lambda log: 1 / 0) == {"skip": "vm"})
+os.remove(os.path.join(tmpd, "vm", "maymau.done"))
+
 print("4. HL_PS — PowerShell 5.0 / Windows 1511: không dùng cú pháp mới")
-ck("không dùng ?? / ?. / -Parallel / ternary; có exit 0", all(x not in A.HL_PS for x in (" ?? ", "?.", "-Parallel", " ? ")) and A.HL_PS.rstrip().endswith("exit 0"))
+ck("không dùng ?? / ?. / && / -AsHashtable / -Parallel / ternary; có WX=, BADPG=, exit 0",
+   all(x not in A.HL_PS for x in (" ?? ", "?.", "&&", "-AsHashtable", "-Parallel", " ? "))
+   and "WX=" in A.HL_PS and "BADPG=" in A.HL_PS and A.HL_PS.rstrip().endswith("exit 0"))
 if os.name == "nt" and "--that" in sys.argv:
     real = A.hl_scan()
     print("   máy này:", {k: real.get(k) for k in ("n24", "n72", "codes", "hang", "whea", "nv", "dmp", "ram", "slots", "boot")}, "rs:", real.get("rs"))
