@@ -3797,7 +3797,7 @@ def qd_tiers(key):
     for x in arr:
         if not isinstance(x, dict): continue
         q, p = _qd_int(x.get("q")), _qd_int(x.get("p"))
-        if q is None or p is None or not (2 <= q <= 1000) or not (1 <= p <= 90): continue
+        if q is None or p is None or not (2 <= q <= 999999999) or not (1 <= p <= 90): continue
         by_q[q] = p
     return sorted(by_q.items())[:5]
 

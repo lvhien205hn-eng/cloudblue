@@ -10,7 +10,7 @@ import java.util.TreeMap;
 
 /** 05/12 · G · Giảm giá theo số lượng (settings.data.qty_disc · bật khi settings.data.qty_disc_v >= 86).
  *  Tải từ settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v — nhớ 60 giây.
- *  Quy tắc: tối đa 5 bậc / khoá · q nguyên 2–1000 · p nguyên 1–90 · sắp q tăng dần · trùng q giữ bậc sau. */
+ *  Quy tắc: tối đa 5 bậc / khoá · q nguyên ≥ 2 (≤ 999999999, 07/12 bỏ trần 1000) · p nguyên 1–90 · sắp q tăng dần · trùng q giữ bậc sau. */
 final class QtyDisc {
     private QtyDisc() { }
 
@@ -63,7 +63,7 @@ final class QtyDisc {
             JSONObject o = a.optJSONObject(i);
             if (o == null) continue;
             int q = intVal(o.opt("q")), p = intVal(o.opt("p"));
-            if (q < 2 || q > 1000 || p < 1 || p > 90) continue;
+            if (q < 2 || q > 999999999 || p < 1 || p > 90) continue;
             map.put(q, p);                                           // trùng q thì giữ bậc sau
         }
         for (Map.Entry<Integer, Integer> e : map.entrySet()) {

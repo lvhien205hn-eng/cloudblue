@@ -3677,7 +3677,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
     <div class="dbody" id="pane-qtydisc" hidden>
       <div style="display:flex;align-items:baseline;gap:8px 12px;flex-wrap:wrap">
         <h3 style="margin:0">🏷️ Giảm giá theo số lượng</h3>
-        <span class="hint">Tối đa 5 bậc / sản phẩm · Số lượng từ 2–1000 · Giảm 1–90% · Không cộng dồn (mua đủ bậc nào giảm theo bậc cao nhất đạt được).</span>
+        <span class="hint">Tối đa 5 bậc / sản phẩm · Số lượng từ 2 trở lên, không giới hạn · Giảm 1–90% · Không cộng dồn (mua đủ bậc nào giảm theo bậc cao nhất đạt được).</span>
       </div>
       <div class="qda-warn" id="qda-warn" hidden>⚠️ Cần chạy SQL v86 thì khách mới được giảm — trước đó khách vẫn thấy giá cũ (bạn vẫn có thể nhập và lưu cấu hình trước).</div>
       <div class="hint">Giá thẻ sản phẩm luôn hiện <b>giá thấp nhất có thể</b> (sau bậc giảm cao nhất) kèm nhãn ưu đãi. Các dịch vụ không chọn số lượng (VPS GPU, VPS NVMe, gia hạn) không áp dụng.</div>
@@ -5381,7 +5381,7 @@ function qdRawTiers(key) {
     if (!x || typeof x !== "object") continue;
     const q = x.q, p = x.p;
     if (typeof q !== "number" || typeof p !== "number" || !Number.isInteger(q) || !Number.isInteger(p)) continue;
-    if (q < 2 || q > 1000 || p < 1 || p > 90) continue;
+    if (q < 2 || q > 999999999 || p < 1 || p > 90) continue;   // 07/12: bỏ trần 1000 (SQL v89)
     byQ.set(q, p);
   }
   return [...byQ.entries()].sort((a, b) => a[0] - b[0]).slice(0, 5).map(([q, p]) => ({ q, p }));
@@ -20495,7 +20495,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     return out;
   };
   const tierHtml = (q, p) => `<div class="qda-tier" data-qdt="1">
-    <label>Số lượng từ <input class="in" data-q="1" type="number" min="2" max="1000" step="1" inputmode="numeric" placeholder="VD 5" value="${q == null ? "" : esc(String(q))}"></label>
+    <label>Số lượng từ <input class="in" data-q="1" type="number" min="2" step="1" inputmode="numeric" placeholder="VD 5" value="${q == null ? "" : esc(String(q))}"></label>
     <label>Giảm % <input class="in" data-p="1" type="number" min="1" max="90" step="1" inputmode="numeric" placeholder="VD 10" value="${p == null ? "" : esc(String(p))}"></label>
     <button class="btn ghost sm" type="button" data-qddel="1" title="Xoá bậc này">✕</button></div>`;
   function syncAdd(row) {
@@ -20529,7 +20529,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         const qs = tr.querySelector("[data-q]").value.trim(), ps = tr.querySelector("[data-p]").value.trim();
         if (!qs && !ps) return;
         if (!qs || !ps) { errs.push(`${nm} (bậc ${idx + 1}): cần nhập đủ cả Số lượng từ và Giảm %.`); return; }
-        if (!/^\d+$/.test(qs) || +qs < 2 || +qs > 1000) { errs.push(`${nm} (bậc ${idx + 1}): Số lượng từ phải là số nguyên 2–1000.`); return; }
+        if (!/^\d{1,9}$/.test(qs) || +qs < 2) { errs.push(`${nm} (bậc ${idx + 1}): Số lượng từ phải là số nguyên từ 2 trở lên.`); return; }   // 07/12: bỏ trần 1000 (tối đa 9 chữ số)
         if (!/^\d+$/.test(ps) || +ps < 1 || +ps > 90) { errs.push(`${nm} (bậc ${idx + 1}): Giảm % phải là số nguyên 1–90.`); return; }
         byQ.set(+qs, +ps);                                           // trùng q thì giữ bậc sau
       });
