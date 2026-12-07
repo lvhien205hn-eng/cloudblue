@@ -82,7 +82,7 @@ public class MultiActivity extends Activity {
         super.onCreate(b);
         Ui.init(this);
         if (!Api.loggedIn()) {
-            startActivity(new Intent(this, LoginActivity.class));
+            startActivity(new Intent(this, LoginScreen.class));
             finish();
             return;
         }
@@ -1016,7 +1016,7 @@ public class MultiActivity extends Activity {
             if (dead || isFinishing()) return;               // ô khác vừa báo hết phiên đăng nhập → màn đang đóng
             if ("LOGIN".equals(code)) {                      // phiên đăng nhập hết hẳn → đăng nhập lại
                 Api.logout();
-                startActivity(new Intent(MultiActivity.this, LoginActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+                startActivity(new Intent(MultiActivity.this, LoginScreen.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
                 finish();
                 return;
             }

@@ -164,7 +164,7 @@ public class ControlActivity extends Activity {
         id = phoneId(getIntent());
         pc = isPcLink(getIntent());
         if (!Api.loggedIn()) {                   // mở từ link blueroblox://phone/… khi chưa đăng nhập → đăng nhập trước, xong tự mở lại máy này
-            Intent i = new Intent(this, LoginActivity.class);
+            Intent i = new Intent(this, LoginScreen.class);
             if (id != null) i.putExtra("open_phone", id);
             if (pc) i.putExtra("open_pc", true);
             startActivity(i);
@@ -1054,7 +1054,7 @@ public class ControlActivity extends Activity {
     }
 
     private void toLogin() {
-        Intent i = new Intent(this, LoginActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        Intent i = new Intent(this, LoginScreen.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         if (id != null) i.putExtra("open_phone", id);
         startActivity(i);
         finish();
