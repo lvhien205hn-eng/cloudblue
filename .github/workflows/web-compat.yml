@@ -1,0 +1,34 @@
+# 07/12 · Web chạy được trên iPhone / Safari cũ (iOS 14+): quét cú pháp JS trong các trang .html của web.
+# Sự cố 06/12–07/12: 1 regex lookbehind (?<!…) làm Safari dưới iOS 16.4 báo lỗi cú pháp → cả khối script chính chết
+# (khách iPhone không thấy sản phẩm, không đăng nhập, không gia hạn được).
+name: Web compat (Safari cũ)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "blueroblox-site/**.html"
+      - ".github/web-check/**"
+      - ".github/workflows/web-compat.yml"
+  pull_request:
+    paths:
+      - "blueroblox-site/**.html"
+      - ".github/web-check/**"
+  workflow_dispatch:
+
+jobs:
+  compat:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: esbuild
+        run: cd .github/web-check && npm init -y > /dev/null && npm i --no-audit --no-fund esbuild@0.25 > /dev/null
+      - name: Quét cú pháp (mục tiêu Safari 14)
+        run: |
+          shopt -s globstar nullglob
+          files=(blueroblox-site/**/*.html)
+          keep=(); for f in "${files[@]}"; do case "$f" in *"index ("*) ;; *) keep+=("$f");; esac; done
+          NODE_PATH=.github/web-check/node_modules node .github/web-check/compat.js safari14 "${keep[@]}"
