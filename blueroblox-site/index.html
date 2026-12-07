@@ -15827,6 +15827,20 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
         if (why.length) parts.push(esc(why.slice(0, 2).join(" · ")));
       } else parts.push("không sập trong 3 ngày");
       if (+c.whea) { parts.push(`<b style="color:var(--bad)">WHEA ${Math.round(+c.whea)} lỗi phần cứng</b>`); bad = true; }
+      const wh = O(c.wh), wtop = A(wh.top, 4).map(r => A(r, 4));                // 07.12e: lỗi WHEA ở linh kiện nào → nghi món nào
+      if (wtop.length) {
+        const sus = new Set(), cpu = A(wh.cpu, 2).map(x => Math.round(+x) || 0);
+        for (const r of wtop) {
+          const comp = S(r[2], 48), ty = S(r[3], 48);
+          if (/memory/i.test(comp) || /memory hierarchy/i.test(ty)) sus.add("RAM");
+          else if (/pci/i.test(comp)) sus.add("khe PCIe / card đồ hoạ / dây riser");
+          else if (/bus\/interconnect/i.test(ty)) sus.add("RAM hoặc CPU (đường nối CPU–RAM)");
+          else if (/processor|cpu/i.test(comp)) sus.add(cpu[0] + cpu[1] && Math.min(...cpu) * 4 < Math.max(...cpu) ? `CPU ${cpu[0] >= cpu[1] ? 1 : 2} (nóng / điện áp / chân cắm)` : "CPU (nóng / điện áp)");
+        }
+        if (sus.size) parts.push(`<b style="color:var(--bad)">nghi hỏng: ${esc([...sus].join(" · "))}</b>`);
+        tip.push(`Chi tiết ${Math.round(+wh.n) || 0} lỗi WHEA gần nhất${+wh.fatal ? ` (${Math.round(+wh.fatal)} lỗi NẶNG làm sập máy)` : ""}: ` + wtop.map(r => `${Math.round(+r[0]) || 0}× ${S(r[2], 40) || "?"}${S(r[3], 40) ? " / " + S(r[3], 40) : ""}`).join(", ")
+          + (cpu[0] + cpu[1] ? ` · CPU 1: ${cpu[0]} lỗi, CPU 2: ${cpu[1]} lỗi` : "") + (A(wh.dev, 3).length ? " · thiết bị PCIe: " + A(wh.dev, 3).map(d => `${S(A(d, 2)[0], 40)} (${Math.round(+A(d, 2)[1]) || 0})`).join(", ") : "") + ".");
+      }
       if (+c.nv) parts.push(`<b style="color:var(--warn)">card đồ hoạ treo ${Math.round(+c.nv)} lần</b>`);
       const vga = A(c.vga, 6).map(r => A(r, 5)), hwv = vga.filter(r => /^[0-9A-F]{4}:[0-9A-F]{4}$/i.test(S(r[2], 9)));      // 07.12d: card màn hình thật (bỏ màn hình ảo Parsec / MuMu…)
       const vbad = hwv.filter(r => (+r[3] || 0) !== 0 || /basic display|cơ bản/i.test(S(r[0], 60)));
