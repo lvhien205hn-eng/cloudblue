@@ -43,18 +43,21 @@ PCT_CASES = [
     (86, {"px": [{"q": 5, "p": 10}, {"q": 5, "p": 15}]}, "px", 5, 15),
     # tối đa 5 bậc (sắp q tăng dần, lấy 5 bậc đầu)
     (86, {"px": [{"q": 2, "p": 2}, {"q": 3, "p": 3}, {"q": 4, "p": 4}, {"q": 5, "p": 5}, {"q": 6, "p": 6}, {"q": 10, "p": 20}]}, "px", 10, 6),
-    # bậc sai bị bỏ (q < 2, q > 1000, p < 1, p > 90, chữ, số lẻ, null, bool)
+    # bậc sai bị bỏ (q < 2, q > 999999999, p < 1, p > 90, chữ, số lẻ, null, bool)
     (86, {"prod:abc": [
-        {"q": 1, "p": 10}, {"q": 0, "p": 10}, {"q": -3, "p": 10}, {"q": 1001, "p": 10},
+        {"q": 1, "p": 10}, {"q": 0, "p": 10}, {"q": -3, "p": 10}, {"q": 1000000000, "p": 10},
         {"q": 5, "p": 0}, {"q": 5, "p": 91}, {"q": 5, "p": 100},
         {"q": "5", "p": 10}, {"q": "abc", "p": 10}, {"q": 5, "p": "10"}, {"q": 2.5, "p": 10},
         {"q": True, "p": 10}, None, "bad",
         {"q": 4, "p": 8}
     ]}, "prod:abc", 5, 8),
     (86, {"prod:bad": [{"q": 1, "p": 10}, {"q": 3, "p": 95}, {"q": "x", "p": 5}]}, "prod:bad", 10, 0),
-    # biên hợp lệ: q=2, q=1000, p=1, p=90
+    # biên hợp lệ: q=2, q=5500 (07/12 bỏ trần 1000), q=999999999, p=1, p=90
     (86, {"cp": [{"q": 2, "p": 1}, {"q": 1000, "p": 90}]}, "cp", 2, 1),
     (86, {"cp": [{"q": 2, "p": 1}, {"q": 1000, "p": 90}]}, "cp", 1000, 90),
+    (86, {"clone": [{"q": 5500, "p": 10}]}, "clone", 5499, 0),
+    (86, {"clone": [{"q": 5500, "p": 10}]}, "clone", 5500, 10),
+    (86, {"clone": [{"q": 5500, "p": 10}, {"q": 999999999, "p": 20}]}, "clone", 999999999, 20),
     # qty_disc_v thiếu / < 86 → 0% mọi nơi
     (None, {"real": [{"q": 2, "p": 10}]}, "real", 5, 0),
     (0, {"real": [{"q": 2, "p": 10}]}, "real", 5, 0),
@@ -109,8 +112,8 @@ print("2. web — giao diện admin + khách")
 ck("admin có tab 🏷️ Giảm theo số lượng + khung #pane-qtydisc + cảnh báo vàng khi thiếu v86",
    'data-tab="qtydisc"' in WEB and 'id="pane-qtydisc"' in WEB and 'id="qda-warn"' in WEB
    and "Cần chạy SQL v86 thì khách mới được giảm" in WEB and "saveSettings({ qty_disc: out }" in WEB)
-ck("admin nằm trong nhóm Bán hàng (ADMNAV) + kiểm giới hạn 2–1000 / 1–90 / tối đa 5 bậc",
-   '["ord", "prod", "qtydisc", "promo"]' in WEB and "Số lượng từ phải là số nguyên 2–1000" in WEB
+ck("admin nằm trong nhóm Bán hàng (ADMNAV) + kiểm giới hạn ≥ 2 (không trần 1000) / 1–90 / tối đa 5 bậc",
+   '["ord", "prod", "qtydisc", "promo"]' in WEB and "Số lượng từ phải là số nguyên từ 2 trở lên" in WEB and "+qs > 1000" not in WEB
    and "Giảm % phải là số nguyên 1–90" in WEB and "tối đa 5 bậc" in WEB)
 ck("khách: thẻ + hộp mua của ĐT đám mây, Máy thật, Proxy, sản phẩm thường đều gắn qdLow / qdApply / qdBadgeHtml",
    'qdLow(m3From(), "cp")' in WEB and 'qdApply(price, "cp"' in WEB
@@ -122,8 +125,8 @@ print("3. app Android — kiểm tĩnh")
 ck("QtyDisc.java tải đúng settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v, nhớ 60 giây, bật khi ver >= 86",
    'Api.get("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v")' in QD_J
    and "60_000L" in QD_J and "ver >= 86" in QD_J and "(s * (100L - p)) / 100L" in QD_J)
-ck("QtyDisc.java kiểm giới hạn 2–1000 / 1–90 / tối đa 5 bậc / bỏ chữ / trùng q giữ bậc sau (TreeMap)",
-   "q < 2 || q > 1000 || p < 1 || p > 90" in QD_J and "out.size() >= 5" in QD_J
+ck("QtyDisc.java kiểm giới hạn 2–999999999 / 1–90 / tối đa 5 bậc / bỏ chữ / trùng q giữ bậc sau (TreeMap)",
+   "q < 2 || q > 999999999 || p < 1 || p > 90" in QD_J and "out.size() >= 5" in QD_J
    and "o instanceof Number" in QD_J and "TreeMap" in QD_J and "Ui.L(" in QD_J)
 ck("RealPhone.java áp QtyDisc cho thẻ + chip + hộp đặt + xác nhận",
    "QtyDisc.fetch(false)" in RP_J and 'QtyDisc.badge("real")' in RP_J
