@@ -39,6 +39,10 @@
 #      kiểm sha256 + chữ ký Google, cài cho cả máy (--system-level)
 #    · (07.12c) 🩺 sức khoẻ máy → web admin: số lần SẬP 3 ngày + mã màn xanh / treo cứng, ai khởi động lại (1074), lỗi phần cứng WHEA,
 #      driver card đồ hoạ treo (4101 / nvlddmkm), minidump, số thanh RAM / khe, nhiệt độ + % + công suất GPU (cao nhất 1 giờ) — chỉ đọc
+#    · (07.12d) 🩺 + card màn hình đang cắm: tên · BẢN DRIVER (NVIDIA 27.21.14.6677 → 466.77) · mã lỗi thiết bị · ngày driver.
+#      🛠 chỉnh ổn định VPS GPU (máy PC có card NVIDIA, không phải VPS ảo hoá / máy chủ cloud phone): TdrDelay 10 / TdrDdiDelay 20
+#      (card bận nhiều tab game không bị Windows reset → bớt màn xanh 0x116) + tắt tiết kiệm điện khe PCIe (ASPM) — bớt lỗi WHEA trên main X99.
+#      Cân CPU: cả máy chờ 10 phút giữa 2 lần dời (chống đảo qua đảo lại).
 #  Máy cho thuê KHÔNG giữ khoá bí mật nào của hệ thống: chỉ khoá công khai của web + mã riêng của chính máy này.
 #
 #  Lệnh tại máy (PowerShell Admin):   C:\CloudBluePC\cbpc.cmd status | reinstall <bản> [all|disk|system] | enroll | log
@@ -56,7 +60,7 @@ import cbrec                                                     # noqa: E402
 import cbsys                                                     # noqa: E402
 from cbsys import BUS_EXTERNAL, WIN, WinSys                                    # noqa: E402
 
-AGENT_VER = "07.12c"
+AGENT_VER = "07.12d"
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
 UPDATE_REL = re.compile(r"^(agent|lib|os|pe)/[A-Za-z0-9_.-]{1,60}\.(py|cmd|xml|json|txt|pem|ini)$")
 UPDATE_BASE = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/"       # chỉ nhận bản cập nhật từ kho này
@@ -895,6 +899,8 @@ HL_PS = (
     r"try { 'DMP=' + @(Get-ChildItem ($env:SystemRoot + '\Minidump\*.dmp') -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $s }).Count } catch {}; "
     r"try { 'RAM=' + ((@(Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop) | ForEach-Object { [int]($_.Capacity / 1GB) }) -join ',') } catch {}; "
     r"try { 'SLOTS=' + [int]((Get-CimInstance Win32_PhysicalMemoryArray -ErrorAction Stop | Measure-Object -Property MemoryDevices -Sum).Sum) } catch {}; "
+    r"try { Get-CimInstance Win32_VideoController -ErrorAction Stop | ForEach-Object { 'VGA=' + (('' + $_.Name) -replace '\|',' ') + '|' + $_.DriverVersion "
+    r"+ '|' + (('' + $_.PNPDeviceID) -replace '\|',' ') + '|' + $_.ConfigManagerErrorCode + '|' + $(if ($_.DriverDate) { ([datetime]$_.DriverDate).ToString('yyyyMMdd') } else { '' }) } } catch {}; "
     r"exit 0"
 )
 
@@ -923,6 +929,16 @@ def _hl_who(msg):
     """1074: tên chương trình đã chủ động tắt / khởi động lại (vd shutdown.exe, TrustedInstaller.exe, MoUsoCoreWorker.exe, explorer.exe)."""
     m = re.search(r"([A-Za-z0-9_.-]+\.exe)", msg or "", re.I)
     return m.group(1)[:32] if m else "?"
+
+
+def hl_drv_ver(raw, ven=""):
+    """Bản driver Windows → bản người dùng thấy: NVIDIA '27.21.14.6677' → '466.77' (5 số cuối của 2 nhóm cuối). Hãng khác / lạ → giữ nguyên (≤ 24 ký tự)."""
+    raw = re.sub(r"[^0-9.]", "", str(raw or ""))[:24]
+    p = raw.split(".")
+    if ven.upper() == "10DE" and len(p) == 4 and all(x.isdigit() for x in p) and len(p[2]) == 2:   # driver cơ bản của Windows (10.0.10586.0) giữ nguyên
+        d = (p[2] + p[3].zfill(4))[-5:]
+        return "%d.%s" % (int(d[:3]), d[3:])
+    return raw
 
 
 def hl_parse(text, now=None):
@@ -954,6 +970,14 @@ def hl_parse(text, now=None):
             except ValueError: pass
         elif k == "RAM":
             out["ram"] = [int(x) for x in v.split(",") if x.strip().isdigit()][:32]
+        elif k == "VGA":                                             # 07.12d: card màn hình đang cắm → [tên, bản driver, "10DE:1B80", mã lỗi, ngày driver]
+            q = (v.split("|") + ["", "", "", ""])[:5]
+            m = re.search(r"VEN_([0-9A-F]{4})&DEV_([0-9A-F]{4})", q[2].upper())
+            try: err = int(q[3].strip() or 0)
+            except ValueError: err = -1
+            if len(out.setdefault("vga", [])) < 6:
+                out["vga"].append([re.sub(r"[^ -~]", "?", q[0].strip())[:60], hl_drv_ver(q[1], m.group(1) if m else ""), "%s:%s" % m.groups() if m else "",
+                                   err, q[4].strip()[:8]])
     evs.sort(key=lambda x: x[0], reverse=True)
     cl = []                                                          # [ts, code] mới nhất trước — 41 + 6008 + 1001 của cùng 1 lần sập (≤ 120 s) gộp 1
     for ts, eid, code in evs:
@@ -1014,6 +1038,60 @@ def hl_scan(run=subprocess.run):
     return hl_parse(r.stdout or "")
 
 
+# ====================================================================================== 07.12d · 🛠 CHỈNH ỔN ĐỊNH VPS GPU
+# Dữ liệu 🩺 07/12 (15 máy VPS GPU): card đồ hoạ treo rồi Windows reset driver (4101 / nvlddmkm) tới 32 lần / 3 ngày, sập màn xanh 0x116
+# (VIDEO_TDR_FAILURE) / 0x1E khi khách treo nhiều tab game; lỗi phần cứng WHEA 0x124 / 0x122 (main X99 2 CPU + card qua PCIe). 2 chỉnh an toàn:
+#   · TdrDelay 10 / TdrDdiDelay 20 (mặc định Windows 2 / 5 giây): card bận nhiều cửa sổ game cùng lúc không bị coi là "treo" → không reset driver
+#     giữa chừng (reset hỏng = màn xanh 0x116). Có hiệu lực từ lần khởi động lại kế tiếp.
+#   · tắt tiết kiệm điện khe PCIe (ASPM) của gói nguồn đang dùng: khe card đồ hoạ chuyển trạng thái điện liên tục là nguồn lỗi WHEA hay gặp trên main X99.
+#     Có hiệu lực ngay.
+# Chỉ máy PC / VPS GPU có card NVIDIA — không làm trên VPS ảo hoá, máy chủ cloud phone. Tắt: bản kê admin "pc_tune": false / cb.json "pc_tune": false.
+TUNE_TDR = (("TdrDelay", 10), ("TdrDdiDelay", 20))
+TUNE_GD_KEY = r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers"
+
+
+def tune_hex_idx(text):
+    """Hàm thuần: đầu ra `powercfg /query … SUB_PCIEXPRESS ASPM` → (AC, DC) — 2 số 0x… cuối (dòng 'Current AC/DC Power Setting Index', mọi ngôn ngữ)."""
+    hx = re.findall(r":\s*0x([0-9a-fA-F]{8})\s*$", text or "", re.M)
+    if len(hx) < 2: return None, None
+    return int(hx[-2], 16), int(hx[-1], 16)
+
+
+def tune_apply(run=subprocess.run, reg=None, log=lambda m: None):
+    """Đặt TDR + tắt ASPM khe PCIe (chỉ đổi khi khác) → {"tdr": [TdrDelay, TdrDdiDelay], "aspm": [AC, DC], "chg": [đã đổi gì]}. reg = (đọc, ghi) cho bộ thử."""
+    chg = []
+    if reg is None:
+        import winreg
+
+        def rd(name):
+            try:
+                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, TUNE_GD_KEY, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k: return int(winreg.QueryValueEx(k, name)[0])
+            except (OSError, ValueError, TypeError): return None
+
+        def wr(name, val):
+            with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, TUNE_GD_KEY, 0, winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY) as k:
+                winreg.SetValueEx(k, name, 0, winreg.REG_DWORD, int(val))
+    else: rd, wr = reg
+    tdr = []
+    for name, want in TUNE_TDR:
+        cur = rd(name)
+        if cur is None or cur < want:
+            try: wr(name, want); chg.append("%s %s→%d" % (name, cur, want)); cur = rd(name)
+            except OSError as e: log("[ổn định] không ghi được %s: %r" % (name, e))
+        tdr.append(cur)
+    pc = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "powercfg.exe")
+    fl = 0x08000000 if WIN else 0
+    q = lambda: run([pc, "/query", "SCHEME_CURRENT", "SUB_PCIEXPRESS", "ASPM"], capture_output=True, text=True, timeout=30, creationflags=fl)
+    ac, dc = tune_hex_idx(q().stdout or "")
+    if ac is not None and (ac != 0 or dc != 0):
+        for sw in ("/setacvalueindex", "/setdcvalueindex"):
+            run([pc, sw, "SCHEME_CURRENT", "SUB_PCIEXPRESS", "ASPM", "0"], capture_output=True, text=True, timeout=30, creationflags=fl)
+        run([pc, "/setactive", "SCHEME_CURRENT"], capture_output=True, text=True, timeout=30, creationflags=fl)
+        chg.append("ASPM %s/%s→0" % (ac, dc))
+        ac, dc = tune_hex_idx(q().stdout or "")
+    return {"tdr": tdr, "aspm": [ac, dc], "chg": chg}
+
+
 # ====================================================================================== agent
 class Agent:
     def __init__(self, sysx, host, net, base=BASE, log=None):
@@ -1061,6 +1139,7 @@ class Agent:
         self.cf_res = None                  # 07.12a: kết quả cân CPU gần nhất (info.cpu_fair) · cf_at: lúc có kết quả · cf_off: đã trả app về nhóm cũ (admin tắt)
         self.cf_at = 0.0; self.cf_off = False; self.cf_srv = None
         self.hl_res = None; self.hl_at = 0.0     # 07.12c · 🩺 kết quả đọc nhật ký sập (hl_scan) + lúc đọc
+        self.tune_res = None                    # 07.12d · 🛠 kết quả chỉnh ổn định (TDR + ASPM)
         self.hl_gpu = None; self.hl_gt = 0.0; self.hl_tmax = []; self.hl_smi = None   # GPU lần đo gần nhất · [(lúc, °C cao nhất)] 1 giờ · đường dẫn nvidia-smi
 
     def p(self, rel): return self.base + "\\" + rel
@@ -1150,7 +1229,36 @@ class Agent:
         if self.hl_gpu and t - self.hl_gt <= 300: out["g"] = self.hl_gpu
         tm = [x[1] for x in self.hl_tmax if t - x[0] <= HL_TMAX_S]
         if tm: out["tmax"] = max(tm)
+        if getattr(self, "tune_res", None): out["tune"] = self.tune_res
         return out or None
+
+    # ------------------------------------------------------------------ 07.12d · 🛠 chỉnh ổn định VPS GPU
+    def tune_want(self, srv_paths=CF_SRV):
+        """'' = chỉnh · lý do không chỉnh: off (cb.json / bản kê admin "pc_tune": false) · vm (VPS ảo hoá) · srv (máy chủ cloud phone) · nonv (không có card NVIDIA)."""
+        if self.cfg.get("pc_tune") is False: return "off"
+        m = getattr(self, "last_manifest", None)
+        if isinstance(m, dict) and m.get("pc_tune") is False: return "off"
+        if is_vps_vm([p for p in (self.p("vm\\maymau.ps1"), self.p("vm\\maymau.done")) if self.s.exists(p)]): return "vm"
+        if any(os.path.exists(x) for x in srv_paths): return "srv"
+        vga = (self.hl_res or {}).get("vga") or []
+        if not (self.hl_smi or any(str(r[2]).upper().startswith("10DE:") for r in vga if isinstance(r, list) and len(r) > 2)): return "nonv"
+        return ""
+
+    def tune_tick(self, apply=None, boot=None, srv_paths=CF_SRV):
+        """1 lần / lần agent chạy (sau lần đọc 🩺 đầu). Vừa đổi TDR → ghi logs\tune.json lúc đổi; máy chưa khởi động lại từ lúc đó → rb = 1 (chờ khởi động lại)."""
+        why = self.tune_want(srv_paths)
+        if why: self.tune_res = {"skip": why}; return self.tune_res
+        r = (apply or tune_apply)(log=self.log)
+        path = self.p("logs\\tune.json")
+        st = C.load_json(self.s, path); st = st if isinstance(st, dict) else {}
+        if any(c.startswith("Tdr") for c in r.get("chg") or []):
+            st["tdr_t"] = int(self.s.now()); C.save_json(self.s, path, st)
+        b = boot if boot is not None else (self.hl_res or {}).get("boot")
+        out = {"tdr": r.get("tdr"), "aspm": r.get("aspm")}
+        if st.get("tdr_t") and (not b or int(b) < int(st["tdr_t"])): out["rb"] = 1
+        if r.get("chg"): self.log("[ổn định VPS GPU] đã chỉnh: " + ", ".join(r["chg"]) + (" — TDR có hiệu lực sau lần khởi động lại kế tiếp" if out.get("rb") else ""))
+        self.tune_res = out
+        return out
 
     def chrome_info(self):
         """07.12a · {"s": tình trạng, "v": bản, "n": số lần đã thử, "e": lỗi gần nhất} — chỉ VPS ảo hoá (máy khác / chưa xét → None)."""
@@ -2087,6 +2195,9 @@ def hl_start(ag, log):
                 last_scan = time.time()
                 try:
                     r = ag.hl_scan_tick()
+                    if ag.tune_res is None:                                     # 07.12d: chỉnh ổn định 1 lần sau lần đọc 🩺 đầu
+                        try: ag.tune_tick()
+                        except Exception as e: ag.tune_res = {"skip": "err"}; log("[ổn định VPS GPU] lỗi: %r" % (e,))
                     if r and r.get("n24"): log("[sức khoẻ] máy đã sập %d lần / 24 giờ · mã %s · treo cứng %d" % (r["n24"], ",".join(r.get("codes") or []) or "-", r.get("hang") or 0))
                 except Exception as e:
                     if time.time() - said > 6 * 3600: said = time.time(); log("[sức khoẻ] lỗi đọc nhật ký: %r" % (e,))

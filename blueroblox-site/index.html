@@ -15827,12 +15827,24 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
       } else parts.push("không sập trong 3 ngày");
       if (+c.whea) { parts.push(`<b style="color:var(--bad)">WHEA ${Math.round(+c.whea)} lỗi phần cứng</b>`); bad = true; }
       if (+c.nv) parts.push(`<b style="color:var(--warn)">card đồ hoạ treo ${Math.round(+c.nv)} lần</b>`);
+      const vga = A(c.vga, 6).map(r => A(r, 5)), hwv = vga.filter(r => /^[0-9A-F]{4}:[0-9A-F]{4}$/i.test(S(r[2], 9)));      // 07.12d: card màn hình thật (bỏ màn hình ảo Parsec / MuMu…)
+      const vbad = hwv.filter(r => (+r[3] || 0) !== 0 || /basic display|cơ bản/i.test(S(r[0], 60)));
+      if (vbad.length) { parts.push(`<b style="color:var(--bad)">VGA chưa nhận driver: ${esc(vbad.map(r => S(r[0], 40) + ((+r[3] || 0) ? " (mã " + Math.round(+r[3]) + ")" : "")).join(", "))}</b>`); bad = true; }
+      const nvv = [...new Set(hwv.filter(r => /^10DE:/i.test(S(r[2], 9)) && !vbad.includes(r)).map(r => S(r[1], 16)).filter(Boolean))];
+      if (nvv.length) parts.push(`driver VGA ${esc(nvv.join(" / "))}`);
+      if (vga.length) tip.push("Card màn hình: " + vga.map(r => `${S(r[0], 50)} — driver ${S(r[1], 24) || "?"}${S(r[4], 8) ? " (" + S(r[4], 8) + ")" : ""}${(+r[3] || 0) ? " · LỖI mã " + Math.round(+r[3]) : ""}`).join(" | ") + ".");
       const ram = A(c.ram, 32).map(x => Math.round(+x) || 0).filter(x => x > 0), slots = Math.round(+c.slots) || 0;
       if (ram.length && slots && ram.length < slots && ram.length % 2) parts.push(`RAM ${ram.length}/${slots} thanh`);
       if (ram.length) tip.push(`RAM: ${ram.length} thanh (${ram.join(" + ")} GB)${slots ? " / " + slots + " khe" : ""}.`);
       if (+c.dmp) tip.push(`${Math.round(+c.dmp)} file minidump trong 3 ngày (thư mục Windows\\Minidump).`);
       const rs = A(c.rs, 5).map(r => A(r, 2)).filter(r => +r[0]).map(r => `${esc(hhmm(r[0]))} ${S(r[1], 32)}`);
       if (rs.length) tip.push("Chủ động khởi động lại (khách bấm / Windows Update…): " + rs.join(", ") + ".");
+    }
+    const tu = O(h.tune);                                                      // 07.12d: 🛠 chỉnh ổn định VPS GPU (TDR + tắt ASPM khe PCIe)
+    if (Object.keys(tu).length && !tu.skip) {
+      const td = A(tu.tdr, 2).map(x => Math.round(+x) || 0), as = A(tu.aspm, 2).map(x => x == null ? "?" : Math.round(+x));
+      parts.push(`🛠 đã chỉnh ổn định${+tu.rb ? ' <b style="color:var(--warn)">(chờ khởi động lại)</b>' : ""}`);
+      tip.push(`Chỉnh ổn định: card đồ hoạ được chờ ${td[0] || "?"} giây trước khi Windows coi là treo (TdrDelay; mặc định 2) · TdrDdiDelay ${td[1] || "?"} · tiết kiệm điện khe PCIe (ASPM) AC/DC = ${as.join("/")} (0 = tắt)${+tu.rb ? " · TDR có hiệu lực sau lần khởi động lại kế tiếp" : ""}.`);
     }
     const g = A(h.g, 6).map(r => A(r, 4)), tmax = Math.round(+h.tmax) || 0;
     if (g.length) {
