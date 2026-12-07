@@ -1,0 +1,265 @@
+/* n4: Dem nen lung linh (Candlelight & Swaying Storm Lanterns + Rising Golden Fireflies) */
+
+/* Warm candlelit twilight halo around .m3h-win (preserves untouched .m3h-logo) */
+html.nn4 .m3h-win {
+  box-shadow:
+    0 22px 46px -14px rgba(180, 83, 9, 0.34),
+    inset 0 0 0 2px rgba(251, 191, 36, 0.72) !important;
+}
+
+/* Vertical lantern & white candle garland hugging the sidebar seam on PC (strictly clear of sidebar logo & main content) */
+#nx-n4-rail {
+  position: fixed;
+  top: 76px;
+  left: 246px;
+  width: 44px;
+  bottom: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.nn4-rail-wire {
+  position: absolute;
+  top: 0;
+  left: 18px;
+  width: 2px;
+  height: 100%;
+  background: linear-gradient(180deg, rgba(180, 83, 9, 0.45), rgba(245, 158, 11, 0.72) 50%, rgba(180, 83, 9, 0.35));
+}
+
+.nn4-rail-lantern {
+  position: absolute;
+  left: 0;
+  width: 38px;
+  height: 62px;
+  transform-origin: 50% 4px;
+  pointer-events: none;
+  filter: drop-shadow(0 0 10px rgba(251, 191, 36, 0.65));
+  animation: nn4-lantern-sway var(--d, 4.4s) ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn4-rail-candle {
+  position: absolute;
+  left: 4px;
+  width: 30px;
+  height: 44px;
+  pointer-events: none;
+  filter: drop-shadow(0 0 8px rgba(253, 224, 71, 0.6));
+}
+
+/* Hero window (.m3h-win) twilight candlelight & lanterns layer (behind .m3h-logo) */
+.nn4-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 92% 40% at 50% 100%, rgba(251, 191, 36, 0.38), transparent 72%),
+    radial-gradient(ellipse 42% 46% at 14% 24%, rgba(253, 224, 71, 0.24), transparent 70%),
+    radial-gradient(ellipse 42% 46% at 86% 24%, rgba(253, 224, 71, 0.24), transparent 70%),
+    linear-gradient(180deg, rgba(23, 37, 84, 0.24) 0%, rgba(30, 58, 138, 0.08) 54%, rgba(180, 83, 9, 0.2) 100%);
+}
+
+/* Hanging storm lanterns framing top-left and top-right of .m3h-win */
+.nn4-win-lantern {
+  position: absolute;
+  top: 0;
+  width: 58px;
+  height: 112px;
+  transform-origin: 50% 0;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 14px rgba(180, 83, 9, 0.35));
+  animation: nn4-lantern-sway var(--d, 4.8s) ease-in-out var(--dl, 0s) infinite;
+}
+.nn4-win-lantern-l { left: 20px; }
+.nn4-win-lantern-r { right: 20px; }
+
+/* Row of ivory-white candles on snowy pine ledge at bottom of .m3h-win */
+.nn4-win-candles {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 112px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Flame flicker & warm halo pulse inside SVGs */
+.nn4-flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: nn4-flicker var(--fd, 1.3s) ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn4-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nn4-halo-pulse var(--gd, 2.6s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Rising luminous golden fireflies */
+.nn4-firefly {
+  position: absolute;
+  bottom: var(--by, 18px);
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 15%, #fef08a 48%, #f59e0b 78%, transparent 100%);
+  box-shadow: 0 0 10px 2px rgba(253, 224, 71, 0.85), 0 0 18px rgba(245, 158, 11, 0.55);
+  pointer-events: none;
+  z-index: 2;
+  animation: nn4-firefly-up var(--d, 5.8s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Shop section twilight candlelight & lanterns backdrop */
+html.nn4 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn4-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 72% 200px at 50% 0%, rgba(254, 243, 199, 0.42), transparent 74%),
+    radial-gradient(ellipse 36% 240px at 6% 42%, rgba(251, 191, 36, 0.16), transparent 72%),
+    radial-gradient(ellipse 36% 240px at 94% 46%, rgba(251, 191, 36, 0.16), transparent 72%);
+}
+
+.nn4-shop-lantern {
+  position: absolute;
+  top: 94px;
+  width: 48px;
+  height: 92px;
+  transform-origin: 50% 0;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 10px rgba(180, 83, 9, 0.28));
+  animation: nn4-lantern-sway var(--d, 4.6s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Lantern emblem beside #cat-title */
+html.nn4 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+.nn4-title-lantern {
+  display: inline-flex;
+  width: 28px;
+  height: 38px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  transform-origin: 50% 2px;
+  filter: drop-shadow(0 2px 6px rgba(180, 83, 9, 0.34));
+  animation: nn4-lantern-sway 4.2s ease-in-out infinite;
+}
+
+/* Product cards (#grid > article): warm ivory-gold candlelight glow + swaying mini storm lantern */
+html.nn4 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(254, 243, 199, 0.9),
+    0 0 0 2px rgba(245, 158, 11, 0.34),
+    0 18px 34px -16px rgba(180, 83, 9, 0.32) !important;
+}
+
+html.nn4 #grid > article .thumb {
+  position: relative;
+  z-index: 5;
+}
+
+html.nn4 #grid > article span.hot {
+  z-index: 6 !important;
+}
+
+.nn4-card-lantern {
+  position: absolute;
+  top: 0;
+  right: 10px;
+  width: 32px;
+  height: 54px;
+  transform-origin: 50% 0;
+  pointer-events: none;
+  z-index: 4;
+  filter: drop-shadow(0 3px 7px rgba(180, 83, 9, 0.34));
+  animation: nn4-lantern-sway var(--d, 4.3s) ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn4-card-candle {
+  position: absolute;
+  top: 6px;
+  left: 10px;
+  width: 24px;
+  height: 34px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+@keyframes nn4-lantern-sway {
+  0%, 100% { transform: rotate(-4.5deg); }
+  50%      { transform: rotate(4.5deg); }
+}
+
+@keyframes nn4-flicker {
+  0%, 100% { transform: scaleY(0.92) scaleX(1.04) skewX(-2deg); opacity: 0.92; }
+  45%      { transform: scaleY(1.12) scaleX(0.94) skewX(3deg); opacity: 1; }
+  75%      { transform: scaleY(0.98) scaleX(1.02) skewX(-2deg); opacity: 0.9; }
+}
+
+@keyframes nn4-halo-pulse {
+  0%, 100% { opacity: 0.62; transform: scale(0.94); }
+  50%      { opacity: 0.98; transform: scale(1.1); }
+}
+
+@keyframes nn4-firefly-up {
+  0%   { transform: translate3d(0, 0, 0) scale(0.65); opacity: 0; }
+  18%  { opacity: 1; }
+  52%  { transform: translate3d(var(--dx, 14px), -95px, 0) scale(1.15); opacity: 0.95; }
+  85%  { opacity: 0.78; }
+  100% { transform: translate3d(calc(var(--dx, 14px) * -0.5), -190px, 0) scale(0.4); opacity: 0; }
+}
+
+@media (max-width: 960px) {
+  #nx-n4-rail {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .nn4-mob-hide {
+    display: none !important;
+  }
+  .nn4-win-lantern {
+    width: 34px;
+    height: 64px;
+  }
+  .nn4-win-lantern-l { left: 6px; }
+  .nn4-win-lantern-r { right: 6px; }
+  .nn4-win-candles {
+    height: 54px;
+  }
+  .nn4-card-lantern {
+    width: 24px;
+    height: 42px;
+    right: 6px;
+  }
+  .nn4-card-candle {
+    width: 18px;
+    height: 26px;
+    left: 6px;
+  }
+  .nn4-title-lantern {
+    width: 22px;
+    height: 30px;
+  }
+  @keyframes nn4-firefly-up {
+    0%   { transform: translate3d(0, 0, 0) scale(0.65); opacity: 0; }
+    20%  { opacity: 0.95; }
+    100% { transform: translate3d(var(--dx, 8px), -105px, 0) scale(0.35); opacity: 0; }
+  }
+}

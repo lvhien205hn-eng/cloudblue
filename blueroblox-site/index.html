@@ -1158,6 +1158,9 @@ body.admin-page .adm-gate{display:flex;position:fixed;inset:0;z-index:55;backgro
 }
 @media (max-width:640px){ #cporderdlg .cpsum .sum:has(#cp-calc), #cporderdlg #cp-lim{display:none} #cporderdlg .cpfoot{padding:10px 12px;gap:6px} #cporderdlg .cpfoot #cp-total{font-size:22px} }
 
+html.noel-calm [class^="nn"],html.noel-calm [class*=" nn"],html.noel-calm [id^="nx-n"],html.noel-calm [id^="nx-n"] *,html.noel-calm [class^="nn"]::before,html.noel-calm [class^="nn"]::after{animation-play-state:paused!important}
+#noel-trybar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483000;display:flex;gap:10px;align-items:center;padding:8px 10px 8px 14px;border-radius:999px;background:#0f172a;color:#fff;font:600 13px/1.2 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35);max-width:calc(100vw - 20px)}
+#noel-trybar button{border:0;border-radius:999px;padding:6px 12px;background:#ef4444;color:#fff;font:inherit;cursor:pointer;white-space:nowrap}
 /* ===== CHẾ ĐỘ NHẸ (html.lite) — máy yếu / điện thoại: tắt mọi thứ tốn GPU/CPU, giữ nguyên bố cục ===== */
 html.lite #fx-bg,html.lite .fx-drums,html.lite #school,html.lite #stage-fx,html.lite .halo,html.lite .sheen,html.lite .d-sweep,html.lite .d-core,html.lite .rim,html.lite h1 .spk{display:none!important}
 html.lite .drum3d{animation:none!important;transform:none!important;transform-style:flat!important;width:62%!important}
@@ -4199,7 +4202,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
     </div>
     <div class="dbody" id="pane-bank" hidden></div>
     <div class="dbody" id="pane-site" hidden>
-      <div class="subtabs" role="tablist" aria-label="Mục cài đặt"><button type="button" role="tab" data-sub="web" class="on" aria-selected="true">🌐 Trang web</button><button type="button" role="tab" data-sub="notice" aria-selected="false">📢 Thông báo</button><button type="button" role="tab" data-sub="maint" aria-selected="false">🛠️ Bảo trì</button><button type="button" role="tab" data-sub="bank" aria-selected="false">🏦 Ngân hàng</button><button type="button" role="tab" data-sub="app" aria-selected="false">📲 Ứng dụng</button><button type="button" role="tab" data-sub="promo35" aria-selected="false">🎁 Ưu đãi &amp; Kiếm tiền</button></div>
+      <div class="subtabs" role="tablist" aria-label="Mục cài đặt"><button type="button" role="tab" data-sub="web" class="on" aria-selected="true">🌐 Trang web</button><button type="button" role="tab" data-sub="notice" aria-selected="false">📢 Thông báo</button><button type="button" role="tab" data-sub="maint" aria-selected="false">🛠️ Bảo trì</button><button type="button" role="tab" data-sub="noel" aria-selected="false">🎄 Noel</button><button type="button" role="tab" data-sub="bank" aria-selected="false">🏦 Ngân hàng</button><button type="button" role="tab" data-sub="app" aria-selected="false">📲 Ứng dụng</button><button type="button" role="tab" data-sub="promo35" aria-selected="false">🎁 Ưu đãi &amp; Kiếm tiền</button></div>
       <div class="subpane" data-sub="web">
       <form class="f" id="sf">
         <h3>Phần đầu trang</h3>
@@ -4272,6 +4275,18 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
         <label class="full">Lời nhắn cho khách (ĐT đám mây)<input id="mt-cloudmsg" maxlength="200" placeholder="VD: Đang nâng cấp máy chủ"></label>
         <div class="hint full">Trong lúc bảo trì, máy của khách <b>không bị tạm dừng hay xoá</b> khi hết hạn; tắt bảo trì xong khách có 30 phút để gia hạn.</div>
         <div class="acts full"><button class="btn" type="button" id="mt-save">Lưu bảo trì</button><span class="hint" id="mt-msg"></span></div>
+      </div>
+      </div>
+      <div class="subpane" data-sub="noel" hidden><!-- NOEL-V2 -->
+      <div class="f mtbox">
+        <h3>🎄 Giao diện Noel</h3>
+        <label class="mtrow full"><span class="sw"><input type="checkbox" id="noel-on"><i></i></span><span><b>Bật giao diện Noel cho mọi khách</b><small>Chỉ thêm đồ trang trí quanh trang — logo, giá và nút giữ nguyên. Tắt là web về như cũ ngay, không cần sửa code.</small></span></label>
+        <label class="full">Chọn mẫu<select class="in" id="noel-theme" style="width:100%"><option value="">— đang tải danh sách mẫu… —</option></select></label>
+        <label class="full">⏳ Tự tắt sau ngày (để trống = chạy tới khi bạn tắt)<input id="noel-until" type="date"></label>
+        <label class="mtrow full"><span class="sw"><input type="checkbox" id="noel-logo" checked><i></i></span><span><b>Đổi luôn logo app (Android + PC) sang logo Noel</b><small>Chỉ có tác dụng khi công tắc Noel ở trên đang bật. App Android đổi biểu tượng lúc khách thoát app; một số máy có thể đưa biểu tượng về danh sách ứng dụng (khách kéo lại ra màn hình chính). App PC đổi logo cửa sổ và thanh tác vụ. Cần app Android / PC bản mới.</small></span></label>
+        <div class="hint full">👁 <b>Xem thử</b> mở trang chủ ở tab mới với mẫu đang chọn — <b>chỉ máy bạn thấy</b>, khách vẫn thấy web bình thường. Gửi link xem thử cho người khác cũng chỉ máy họ thấy. Máy yếu hoặc khách tắt hiệu ứng: đồ trang trí đứng yên, không tốn pin.</div>
+        <div class="hint full" id="noel-state"></div>
+        <div class="acts full"><button class="btn" type="button" id="noel-save">💾 Lưu</button><button class="btn ghost" type="button" id="noel-try">👁 Xem thử (tab mới)</button><button class="btn ghost" type="button" id="noel-prev" title="Mẫu trước">◀</button><button class="btn ghost" type="button" id="noel-next" title="Mẫu sau">▶</button><span class="hint" id="noel-msg"></span></div>
       </div>
       </div>
       <div class="subpane" data-sub="bank" hidden>
@@ -7867,6 +7882,102 @@ function subShow(pane, sub) {
   try { localStorage.setItem("adm_sub_" + pane, sub); } catch (e) {}
   const f = SUB_HOOK[pane + ":" + sub]; if (f) try { f(); } catch (e) {}
 }
+/* ---------- 🎄 Giao diện Noel (NOEL-V2) — admin bật ở ⚙️ Cài đặt › 🎄 Noel; lưu settings.data: noel_on · noel_theme · noel_until ----------
+   File mẫu: /noel/<mẫu>.css + /noel/<mẫu>.js, danh sách tên ở /noel/list.json. Mẫu gắn class nn<số> lên <html>, phần tử thêm vào có class nn<số>-… hoặc id nx-n<số>-….
+   Xem thử: ?noel_try=<mẫu> (nhớ trong tab bằng sessionStorage) — chỉ máy đang mở thấy, không ghi gì lên máy chủ. MutationObserver của mẫu được giữ lại để gỡ sạch khi đổi/tắt. */
+const NOEL_RE = /^[a-z][a-z0-9-]{0,23}$/, NOEL_VER = "2";
+const NOEL = { key: null, css: null, obs: [], t: 0, busy: false, list: null, preview: null };
+try {
+  const q = new URLSearchParams(location.search).get("noel_try");
+  if (q === "off") sessionStorage.removeItem("cb_noel_try"); else if (q && NOEL_RE.test(q)) sessionStorage.setItem("cb_noel_try", q);
+  const p = sessionStorage.getItem("cb_noel_try"); if (p && NOEL_RE.test(p)) NOEL.preview = p;
+} catch (e) {}
+function noelLive() {
+  const k = SITE.noel_theme; if (!SITE.noel_on || typeof k !== "string" || !NOEL_RE.test(k)) return null;
+  if (SITE.noel_until && /^\d{4}-\d{2}-\d{2}$/.test(SITE.noel_until) && Date.now() > Date.parse(SITE.noel_until + "T23:59:59+07:00")) return null;
+  return k;
+}
+function noelWanted() { return ADMIN_PAGE ? null : (NOEL.preview || noelLive()); }
+const noelIsDeco = e => /^nx-n\d+-/.test(e.id || "") || [...(e.classList || [])].some(c => /^nn\d+-/.test(c));
+function noelStrip() {
+  NOEL.obs.forEach(o => { try { o.disconnect(); } catch (e) {} }); NOEL.obs = [];
+  const h = document.documentElement;
+  [...h.classList].filter(c => /^nn\d+$/.test(c)).forEach(c => h.classList.remove(c));
+  document.querySelectorAll('[id^="nx-"],[class^="nn"],[class*=" nn"]').forEach(e => { if (e !== h && noelIsDeco(e)) e.remove(); });
+  document.querySelectorAll("#grid *, #shop *, header *").forEach(e => { for (const k of Object.keys(e.dataset)) if (/^nn\d+/.test(k)) delete e.dataset[k]; });
+}
+function noelCalm() {
+  const h = document.documentElement, rm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const on = !!NOEL.key && (h.classList.contains("lite") || rm);
+  if (h.classList.contains("noel-calm") !== on) h.classList.toggle("noel-calm", on);
+}
+function noelBar() {
+  let b = document.getElementById("noel-trybar");
+  if (!NOEL.preview || ADMIN_PAGE) { if (b) b.remove(); return; }
+  if (!b) {
+    b = document.createElement("div"); b.id = "noel-trybar";
+    b.innerHTML = '<span></span><button type="button">✕ Tắt xem thử</button>';
+    b.querySelector("button").onclick = () => { try { sessionStorage.removeItem("cb_noel_try"); } catch (e) {} NOEL.preview = null; noelApply(); noelBar(); };
+    document.body.appendChild(b);
+  }
+  b.firstChild.textContent = "👁 Đang xem thử Noel: " + NOEL.preview + " — chỉ máy bạn thấy";
+}
+async function noelApply() {
+  const want = noelWanted();
+  if (want === NOEL.key) { noelCalm(); return; }
+  if (NOEL.busy) { clearTimeout(NOEL.t); NOEL.t = setTimeout(noelApply, 300); return; }
+  noelStrip(); if (NOEL.css) { NOEL.css.remove(); NOEL.css = null; }
+  NOEL.key = null; noelCalm();
+  if (!want) return;
+  NOEL.busy = true;
+  try {
+    const [cssT, jsT] = await Promise.all(["css", "js"].map(x => fetch("/noel/" + want + "." + x + "?v=" + NOEL_VER).then(r => r.ok ? r.text() : Promise.reject(r.status))));
+    if (noelWanted() !== want) return;                                    // đổi ý trong lúc tải
+    const st = document.createElement("style"); st.id = "noel-css"; st.textContent = cssT; document.head.appendChild(st);
+    NOEL.css = st; NOEL.key = want;
+    const Base = window.MutationObserver;
+    const MO = Base ? class extends Base { constructor(cb) { super(cb); NOEL.obs.push(this); } } : undefined;
+    try { new Function("MutationObserver", jsT)(MO); } catch (e) { console.warn("noel", e); }
+    const ct = document.getElementById("cat-title");                      // web viết lại tiêu đề danh mục khi đổi danh mục → gắn lại đúng phần trang trí cũ
+    const keep = ct ? [...ct.children].filter(noelIsDeco).map(e => [e, e === ct.firstChild]) : [];
+    if (keep.length && MO) new MO(() => { keep.forEach(([e, f]) => { if (e.parentNode !== ct) f ? ct.prepend(e) : ct.append(e); }); }).observe(ct, { childList: true });
+    noelCalm();
+  } catch (e) { console.warn("noel load", e); }
+  finally { NOEL.busy = false; }
+}
+{ const _rsN = renderSite; renderSite = function () { const r = _rsN.apply(this, arguments); try { noelApply(); noelBar(); } catch (e) {} return r; }; }
+new MutationObserver(noelCalm).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+async function noelList() {
+  if (NOEL.list) return NOEL.list;
+  try { const r = await fetch("/noel/list.json?v=" + NOEL_VER); if (r.ok) { const j = await r.json(); if (j && typeof j === "object") NOEL.list = j; } } catch (e) {}
+  return NOEL.list || {};
+}
+async function noelFill() {
+  const on = $("noel-on"); if (!on) return;
+  const L0 = await noelList(), sel = $("noel-theme");
+  const keys = Object.keys(L0).filter(k => NOEL_RE.test(k));
+  const cur = typeof SITE.noel_theme === "string" && NOEL_RE.test(SITE.noel_theme) ? SITE.noel_theme : "";
+  if (cur && !keys.includes(cur)) keys.unshift(cur);
+  const pick = sel.value && keys.includes(sel.value) ? sel.value : (cur || keys[0] || "");
+  sel.innerHTML = keys.length ? keys.map(k => `<option value="${esc(k)}">${esc(L0[k] ? k.toUpperCase() + " · " + L0[k] : k)}</option>`).join("") : '<option value="">(chưa có mẫu nào)</option>';
+  sel.value = pick;
+  on.checked = !!SITE.noel_on;
+  $("noel-logo").checked = SITE.noel_logo !== false;
+  $("noel-until").value = /^\d{4}-\d{2}-\d{2}$/.test(SITE.noel_until || "") ? SITE.noel_until : "";
+  const live = noelLive(), nm = k => ((sel.querySelector(`option[value="${k}"]`) || {}).textContent || k);
+  $("noel-state").textContent = live ? "🟢 Khách đang thấy: " + nm(live) + (SITE.noel_logo !== false ? " · logo app Noel" : "") + "." : (SITE.noel_on ? "⚪ Đã bật nhưng quá ngày tự tắt — khách không thấy." : "⚪ Đang TẮT — khách thấy web bình thường.");
+}
+SUB_HOOK["site:noel"] = noelFill;
+$("noel-save") && ($("noel-save").onclick = async () => {
+  const k = $("noel-theme").value, u = $("noel-until").value, on = $("noel-on").checked;
+  if (on && !NOEL_RE.test(k || "")) return toast("Chọn 1 mẫu Noel.", 1);
+  if (u && !/^\d{4}-\d{2}-\d{2}$/.test(u)) return toast("Ngày tự tắt không hợp lệ.", 1);
+  if (on && !confirm("Bật giao diện Noel « " + k + " » cho TẤT CẢ khách?")) return;
+  await saveSettings({ noel_on: on, noel_theme: NOEL_RE.test(k || "") ? k : "", noel_until: u || "", noel_logo: $("noel-logo").checked }, $("noel-save"), on ? "🎄 Đã bật giao diện Noel cho mọi khách." : "Đã lưu — giao diện Noel đang TẮT.");
+  noelFill();
+});
+$("noel-try") && ($("noel-try").onclick = () => { const k = $("noel-theme").value; if (!NOEL_RE.test(k || "")) return toast("Chọn 1 mẫu Noel.", 1); window.open("/?noel_try=" + encodeURIComponent(k), "cb_noel_try"); });
+for (const [id, d] of [["noel-prev", -1], ["noel-next", 1]]) $(id) && ($(id).onclick = () => { const s = $("noel-theme"), n = s.options.length; if (n) s.selectedIndex = (s.selectedIndex + d + n) % n; });
 document.addEventListener("click", e => {
   const b = e.target.closest(".subtabs button[data-sub]"); if (!b) return;
   const p = b.closest(".dbody"); if (p) subShow(p.id.replace(/^pane-/, ""), b.dataset.sub);

@@ -1,0 +1,252 @@
+/* n31: Mưa kim tuyến bạc (Silver Tinsel & Confetti Rain — Platinum Silver, Ice Blue & Chrome White) */
+
+html.nn31 .m3h-win {
+  box-shadow:
+    0 22px 48px -14px rgba(30, 64, 175, 0.28),
+    inset 0 0 0 2.5px rgba(226, 232, 240, 0.92),
+    inset 0 0 24px rgba(148, 163, 184, 0.35) !important;
+}
+
+/* Top silver tinsel garland draped cleanly in header sky zone (clear of sidebar logo & auth buttons) */
+#nx-n31-tinsel {
+  position: absolute;
+  top: 36px;
+  left: 264px;
+  right: 0;
+  height: 70px;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+html.nn31 header.top .acct {
+  position: relative;
+  z-index: 3;
+}
+
+.nn31-top-garland {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 66px;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 8px rgba(51, 65, 85, 0.2));
+}
+
+/* Subtle shimmering silver trim on #cc-box */
+html.nn31 #cc-box .cc-in {
+  border-color: rgba(148, 163, 184, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 12px 28px -16px rgba(51, 65, 85, 0.22);
+}
+
+/* Hero window (.m3h-win) platinum-silver rain & tinsel stage (strictly behind .m3h-logo) */
+.nn31-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 84% 40% at 50% 0%, rgba(255, 255, 255, 0.52), transparent 68%),
+    radial-gradient(ellipse 52% 45% at 14% 84%, rgba(56, 189, 248, 0.24), transparent 72%),
+    radial-gradient(ellipse 52% 45% at 86% 84%, rgba(100, 116, 139, 0.28), transparent 72%),
+    linear-gradient(155deg, #64748b 0%, #94a3b8 28%, #bae6fd 62%, #cbd5e1 100%);
+}
+
+.nn31-win-tinsel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 84px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 8px rgba(51, 65, 85, 0.22));
+}
+
+.nn31-win-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 128px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Diagonal falling silver-blue-white confetti & tinsel rain streaks */
+.nn31-streak {
+  position: absolute;
+  top: -28px;
+  width: var(--w, 3.5px);
+  height: var(--h, 28px);
+  border-radius: 99px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, var(--col, #ffffff) 52%, #e2e8f0 100%);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.95), 0 0 4px rgba(14, 165, 233, 0.55);
+  pointer-events: none;
+  z-index: 2;
+  animation: nn31-rain var(--d, 4.4s) linear var(--dl, 0s) infinite;
+}
+
+.nn31-conf {
+  position: absolute;
+  top: -18px;
+  width: var(--sz, 9px);
+  height: var(--sz, 9px);
+  pointer-events: none;
+  z-index: 3;
+  animation: nn31-conf-fall var(--d, 5.2s) linear var(--dl, 0s) infinite;
+}
+
+.nn31-bauble-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: nn31-sway var(--d, 4.2s) ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn31-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nn31-spark var(--d, 2.8s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Shop section silver tinsel frieze & diagonal metallic rain */
+html.nn31 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn31-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 28px;
+  background:
+    radial-gradient(ellipse 74% 180px at 50% 0%, rgba(241, 245, 249, 0.72), transparent 72%),
+    linear-gradient(180deg, rgba(203, 213, 225, 0.34) 0%, rgba(224, 242, 254, 0.16) 48%, transparent 100%);
+}
+
+.nn31-shop-tinsel {
+  position: absolute;
+  top: 90px;
+  left: 0;
+  right: 0;
+  height: 110px;
+  pointer-events: none;
+  z-index: 1;
+  filter: drop-shadow(0 4px 7px rgba(51, 65, 85, 0.18));
+}
+
+/* Silver chrome bauble emblem beside #cat-title */
+html.nn31 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+.nn31-title-emblem {
+  display: inline-flex;
+  width: 34px;
+  height: 36px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(51, 65, 85, 0.25));
+}
+
+/* Product cards: frosted silver chrome border & hanging silver bauble-tinsel charm */
+html.nn31 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.6px rgba(255, 255, 255, 0.95),
+    0 0 0 2px rgba(148, 163, 184, 0.45),
+    0 18px 34px -16px rgba(51, 65, 85, 0.26) !important;
+}
+
+.nn31-card-charm {
+  position: absolute;
+  top: -10px;
+  right: 8px;
+  width: 40px;
+  height: 46px;
+  pointer-events: none;
+  z-index: 5;
+  transform-origin: 50% 0%;
+  filter: drop-shadow(0 4px 7px rgba(51, 65, 85, 0.26));
+  animation: nn31-sway var(--d, 4.4s) ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes nn31-rain {
+  0%   { transform: translate3d(-34px, -20px, 0) rotate(22deg); opacity: 0; }
+  12%  { opacity: 0.92; }
+  85%  { opacity: 0.85; }
+  100% { transform: translate3d(130px, 430px, 0) rotate(22deg); opacity: 0; }
+}
+
+@keyframes nn31-conf-fall {
+  0%   { transform: translate3d(-24px, -10px, 0) rotate(0deg); opacity: 0; }
+  12%  { opacity: 1; }
+  86%  { opacity: 0.92; }
+  100% { transform: translate3d(115px, 420px, 0) rotate(320deg); opacity: 0; }
+}
+
+@keyframes nn31-sway {
+  0%, 100% { transform: rotate(-3.5deg); }
+  50%      { transform: rotate(3.5deg); }
+}
+
+@keyframes nn31-spark {
+  0%, 100% { transform: scale(0.84) rotate(0deg); opacity: 0.72; }
+  50%      { transform: scale(1.16) rotate(14deg); opacity: 1; }
+}
+
+@media (max-width: 960px) {
+  #nx-n31-tinsel {
+    left: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  #nx-n31-tinsel {
+    display: none;
+  }
+  .nn31-top-garland {
+    height: 22px;
+  }
+  .nn31-win-tinsel {
+    height: 44px;
+  }
+  .nn31-win-bottom {
+    height: 62px;
+  }
+  .nn31-shop-tinsel {
+    top: 152px;
+    height: 62px;
+  }
+  .nn31-card-charm {
+    width: 30px;
+    height: 36px;
+    top: -8px;
+    right: 4px;
+  }
+  .nn31-title-emblem {
+    width: 26px;
+    height: 28px;
+  }
+  .nn31-mob-hide {
+    display: none !important;
+  }
+  @keyframes nn31-rain {
+    0%   { transform: translate3d(-18px, -12px, 0) rotate(22deg); opacity: 0; }
+    15%  { opacity: 0.9; }
+    100% { transform: translate3d(70px, 220px, 0) rotate(22deg); opacity: 0; }
+  }
+  @keyframes nn31-conf-fall {
+    0%   { transform: translate3d(-14px, -10px, 0) rotate(0deg); opacity: 0; }
+    15%  { opacity: 0.95; }
+    100% { transform: translate3d(64px, 220px, 0) rotate(260deg); opacity: 0; }
+  }
+}

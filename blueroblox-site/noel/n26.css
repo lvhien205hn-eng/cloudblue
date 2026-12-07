@@ -1,0 +1,161 @@
+/* n26: Ánh hologram cầu vồng (Iridescent Rainbow Hologram Foil — Electric Violet, Holographic Cyan, Neon Pink, Chrome Silver & Pearlescent Snowflakes) */
+
+html.nn26 .m3h-win {
+  box-shadow:
+    0 22px 46px -14px rgba(168, 85, 247, 0.34),
+    inset 0 0 0 2.5px rgba(255, 255, 255, 0.92),
+    inset 0 0 0 5px rgba(192, 132, 252, 0.58) !important;
+}
+
+.nn26-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 68% 52% at 15% 18%, rgba(244, 114, 182, 0.36), transparent 72%),
+    radial-gradient(ellipse 64% 52% at 86% 20%, rgba(34, 211, 238, 0.38), transparent 72%),
+    radial-gradient(ellipse 64% 50% at 22% 88%, rgba(168, 85, 247, 0.34), transparent 72%),
+    radial-gradient(ellipse 64% 50% at 82% 88%, rgba(244, 114, 182, 0.3), transparent 72%),
+    linear-gradient(135deg, #f5f3ff 0%, #e0f2fe 48%, #fdf2f8 100%);
+}
+
+/* Flowing holographic foil ribbons framing top & bottom of .m3h-win */
+.nn26-ribbon-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 112px;
+  z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 12px rgba(168, 85, 247, 0.25));
+}
+.nn26-ribbon-bot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 116px;
+  z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 -4px 12px rgba(34, 211, 238, 0.24));
+}
+
+/* Floating iridescent foil snowflakes, chrome stars & holographic trees */
+.nn26-holo {
+  position: absolute;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 4px 10px rgba(168, 85, 247, 0.32));
+  animation: nn26-float var(--d, 4.4s) ease-in-out var(--dl, 0s) infinite;
+}
+.nn26-spark {
+  position: absolute;
+  pointer-events: none;
+  z-index: 4;
+  animation: nn26-shimmer var(--d, 2.8s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Subtle animated holographic sheen sweep across corners */
+.nn26-sheen {
+  position: absolute;
+  inset: -20%;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 36%, rgba(255, 255, 255, 0.42) 48%, rgba(34, 211, 238, 0.16) 52%, rgba(244, 114, 182, 0.16) 56%, transparent 66%);
+  animation: nn26-sweep 7s ease-in-out infinite;
+}
+
+/* Shop section holographic ribbon wave */
+html.nn26 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+.nn26-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 28px;
+  background:
+    linear-gradient(125deg, rgba(168, 85, 247, 0.1) 0%, rgba(34, 211, 238, 0.1) 50%, rgba(244, 114, 182, 0.1) 100%);
+}
+.nn26-shop-ribbon {
+  position: absolute;
+  top: 88px;
+  left: 0;
+  right: 0;
+  height: 94px;
+  filter: drop-shadow(0 6px 10px rgba(168, 85, 247, 0.2));
+}
+
+/* Holographic faceted snowflake badge beside #cat-title */
+html.nn26 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+.nn26-title-holo {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 8px rgba(168, 85, 247, 0.4));
+  animation: nn26-float 3.8s ease-in-out infinite;
+}
+
+/* Product cards: prismatic rainbow foil highlight & holographic snowflake/star sticker */
+html.nn26 #grid > article {
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.92),
+    0 0 0 2px rgba(192, 132, 252, 0.48),
+    0 18px 36px -14px rgba(168, 85, 247, 0.3) !important;
+}
+.nn26-card-holo {
+  position: absolute;
+  top: -16px;
+  right: 6px;
+  width: 44px;
+  height: 44px;
+  pointer-events: none;
+  z-index: 5;
+  filter: drop-shadow(0 4px 8px rgba(168, 85, 247, 0.36));
+  animation: nn26-float var(--d, 4.2s) ease-in-out var(--dl, 0s) infinite;
+}
+.nn26-card-star-l {
+  position: absolute;
+  top: 6px;
+  left: 10px;
+  width: 22px;
+  height: 22px;
+  pointer-events: none;
+  z-index: 4;
+  animation: nn26-shimmer 3s ease-in-out infinite;
+}
+
+@keyframes nn26-float {
+  0%, 100% { transform: translateY(0px) rotate(-4deg); }
+  50%      { transform: translateY(-4px) rotate(5deg); }
+}
+@keyframes nn26-shimmer {
+  0%, 100% { transform: scale(0.78) rotate(0deg); opacity: 0.7; }
+  50%      { transform: scale(1.2) rotate(20deg); opacity: 1; }
+}
+@keyframes nn26-sweep {
+  0%, 100% { transform: translateX(-28%); }
+  50%      { transform: translateX(28%); }
+}
+
+@media (max-width: 600px) {
+  .nn26-mob-hide { display: none !important; }
+  .nn26-ribbon-top { height: 64px; }
+  .nn26-ribbon-bot { height: 64px; }
+  .nn26-holo { transform: scale(0.68); }
+  .nn26-shop-ribbon { top: 148px; height: 58px; }
+  .nn26-card-holo { width: 34px; height: 34px; top: -12px; right: 4px; }
+  .nn26-title-holo { width: 26px; height: 26px; }
+}

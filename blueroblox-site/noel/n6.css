@@ -1,0 +1,309 @@
+/* n6: Goi qua khong lo (Giant Christmas Gift Box — Satin Red Ribbons, Grand Corner Bow & CloudBlue Tag) */
+
+/* Luxury wrapped gift-box rim around .m3h-win (preserves untouched .m3h-logo) */
+html.nn6 .m3h-win {
+  box-shadow:
+    0 22px 48px -14px rgba(153, 27, 27, 0.36),
+    inset 0 0 0 3px rgba(220, 38, 38, 0.85),
+    inset 0 0 0 5px rgba(254, 240, 138, 0.65) !important;
+}
+
+/* Gift-wrap layer inside .m3h-win (z-index 1, strictly behind untouched .m3h-logo) */
+.nn6-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 18% 18%, rgba(254, 226, 226, 0.34), transparent 52%),
+    radial-gradient(circle at 86% 86%, rgba(254, 243, 199, 0.32), transparent 54%);
+}
+
+/* Delicate luxury wrapping-paper snowflake pattern watermark */
+.nn6-wrap-pattern {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0.36;
+  pointer-events: none;
+}
+
+/* Vertical & Horizontal Red Satin Ribbons wrapping .m3h-win like a giant gift box */
+.nn6-ribbon-v {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 52px;
+  width: 34px;
+  z-index: 2;
+  background: linear-gradient(90deg, #991b1b 0%, #dc2626 24%, #f87171 48%, #dc2626 72%, #7f1d1d 100%);
+  box-shadow: 4px 0 14px rgba(127, 29, 29, 0.28), -2px 0 8px rgba(127, 29, 29, 0.16);
+}
+.nn6-ribbon-v::before,
+.nn6-ribbon-v::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2.5px;
+  background: linear-gradient(180deg, #fde047, #f59e0b, #fef08a, #d97706);
+}
+.nn6-ribbon-v::before { left: 4px; }
+.nn6-ribbon-v::after  { right: 4px; }
+
+.nn6-ribbon-h {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 52px;
+  height: 34px;
+  z-index: 2;
+  background: linear-gradient(180deg, #991b1b 0%, #dc2626 24%, #f87171 48%, #dc2626 72%, #7f1d1d 100%);
+  box-shadow: 0 5px 14px rgba(127, 29, 29, 0.28), 0 -2px 8px rgba(127, 29, 29, 0.16);
+}
+.nn6-ribbon-h::before,
+.nn6-ribbon-h::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  background: linear-gradient(90deg, #fde047, #f59e0b, #fef08a, #d97706);
+}
+.nn6-ribbon-h::before { top: 4px; }
+.nn6-ribbon-h::after  { bottom: 4px; }
+
+/* Animated specular sheen gliding along the horizontal ribbon */
+.nn6-ribbon-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.42) 50%, transparent 65%);
+  background-size: 240% 100%;
+  animation: nn6-sheen 4.8s ease-in-out infinite;
+}
+
+/* Grand sculpted 3D red satin bow at ribbon intersection (top-left corner of .m3h-win) */
+.nn6-grand-bow {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 146px;
+  height: 146px;
+  z-index: 4;
+  pointer-events: none;
+  transform-origin: 67px 67px;
+  filter: drop-shadow(0 8px 14px rgba(127, 29, 29, 0.36));
+  animation: nn6-bow-breathe 4.4s ease-in-out infinite;
+}
+
+/* Hanging parchment gift tag reading "CloudBlue" suspended from the grand bow */
+.nn6-gift-tag {
+  position: absolute;
+  top: 74px;
+  left: 112px;
+  width: 116px;
+  height: 54px;
+  z-index: 4;
+  transform-origin: 12px 6px;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 10px rgba(127, 29, 29, 0.28));
+  animation: nn6-tag-swing 3.8s ease-in-out -0.6s infinite;
+}
+
+/* Miniature wrapped gift boxes tucked in bottom-right corner of .m3h-win */
+.nn6-corner-gifts {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  width: 132px;
+  height: 82px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 10px rgba(127, 29, 29, 0.22));
+}
+
+/* Floating golden ribbon sparkles inside .m3h-win */
+.nn6-sparkle {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  animation: nn6-twinkle var(--d, 2.8s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Shop section gift-ribbon header & festive atmosphere */
+html.nn6 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn6-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 72% 190px at 50% 0%, rgba(254, 226, 226, 0.36), transparent 74%),
+    radial-gradient(ellipse 36% 240px at 5% 44%, rgba(220, 38, 38, 0.08), transparent 70%),
+    radial-gradient(ellipse 36% 240px at 95% 46%, rgba(245, 158, 11, 0.12), transparent 70%);
+}
+
+/* Decorative horizontal satin ribbon band below #cats bar in #shop */
+.nn6-shop-ribbon {
+  position: absolute;
+  top: 132px;
+  left: 16px;
+  right: 16px;
+  height: 12px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #b91c1c, #ef4444 45%, #991b1b);
+  border-top: 1.5px solid #fde047;
+  border-bottom: 1.5px solid #fde047;
+  opacity: 0.72;
+  box-shadow: 0 4px 12px rgba(153, 27, 27, 0.18);
+}
+
+.nn6-shop-bow {
+  position: absolute;
+  top: 110px;
+  width: 62px;
+  height: 58px;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 8px rgba(127, 29, 29, 0.25));
+  animation: nn6-bow-breathe 4.6s ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Gift box icon beside #cat-title */
+html.nn6 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+.nn6-title-gift {
+  display: inline-flex;
+  width: 32px;
+  height: 34px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(153, 27, 27, 0.28));
+}
+
+/* Product cards (#grid > article): wrapped gift ribbon border + sculpted red satin corner bow */
+html.nn6 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(254, 240, 138, 0.85),
+    0 0 0 2px rgba(220, 38, 38, 0.34),
+    0 18px 34px -16px rgba(153, 27, 27, 0.32) !important;
+}
+
+html.nn6 #grid > article .thumb {
+  position: relative;
+  z-index: 5;
+}
+
+html.nn6 #grid > article span.hot {
+  z-index: 6 !important;
+}
+
+.nn6-card-band {
+  position: absolute;
+  top: 24px;
+  left: 0;
+  right: 0;
+  height: 8px;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, #b91c1c, #ef4444 48%, #991b1b);
+  border-top: 1px solid #fde047;
+  border-bottom: 1px solid #fde047;
+  opacity: 0.78;
+}
+
+.nn6-card-bow {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  width: 44px;
+  height: 44px;
+  pointer-events: none;
+  z-index: 4;
+  filter: drop-shadow(0 3px 6px rgba(127, 29, 29, 0.32));
+  animation: nn6-bow-breathe 4.4s ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes nn6-bow-breathe {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50%      { transform: scale(1.04) rotate(1.6deg); }
+}
+
+@keyframes nn6-tag-swing {
+  0%, 100% { transform: rotate(-4deg); }
+  50%      { transform: rotate(5deg); }
+}
+
+@keyframes nn6-sheen {
+  0%   { background-position: 180% 0; }
+  100% { background-position: -80% 0; }
+}
+
+@keyframes nn6-twinkle {
+  0%, 100% { transform: scale(0.8); opacity: 0.65; }
+  50%      { transform: scale(1.18); opacity: 1; }
+}
+
+@media (max-width: 600px) {
+  .nn6-mob-hide {
+    display: none !important;
+  }
+  .nn6-ribbon-v {
+    left: 14px;
+    width: 18px;
+  }
+  .nn6-ribbon-v::before { left: 2px; width: 1.5px; }
+  .nn6-ribbon-v::after  { right: 2px; width: 1.5px; }
+  .nn6-ribbon-h {
+    top: 12px;
+    height: 18px;
+  }
+  .nn6-ribbon-h::before { top: 2px; height: 1.5px; }
+  .nn6-ribbon-h::after  { bottom: 2px; height: 1.5px; }
+  .nn6-grand-bow {
+    top: -4px;
+    left: -4px;
+    width: 62px;
+    height: 62px;
+    transform-origin: 31px 31px;
+  }
+  .nn6-gift-tag {
+    top: -5px;
+    left: 54px;
+    width: 74px;
+    height: 32px;
+  }
+  .nn6-corner-gifts {
+    width: 72px;
+    height: 44px;
+    right: 6px;
+    bottom: 4px;
+  }
+  .nn6-shop-ribbon {
+    top: 162px;
+  }
+  .nn6-shop-bow {
+    top: 144px;
+    width: 44px;
+    height: 42px;
+  }
+  .nn6-card-bow {
+    width: 34px;
+    height: 34px;
+    top: 6px;
+    right: 4px;
+  }
+  .nn6-title-gift {
+    width: 26px;
+    height: 28px;
+  }
+}

@@ -1,0 +1,328 @@
+/* n1: Rem sao vang roi (Golden Star Curtain — CloudBlue Blue + #f5b400 Metallic Gold) */
+
+/* Keep CloudBlue blue sky intact; add refined #f5b400 gold border glow to .m3h-win */
+html.nn1 .m3h-win {
+  box-shadow:
+    0 20px 44px -14px rgba(180, 120, 0, 0.28),
+    inset 0 0 0 2px rgba(245, 180, 0, 0.72) !important;
+}
+
+/* Top golden star curtain draped cleanly inside header sky zone (never covers #cc-box or #cats) */
+#nx-n1-curtain {
+  position: absolute;
+  top: 36px;
+  left: 264px;
+  right: 0;
+  height: 66px;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* Ensure header interactive controls stay above decorative curtain (never touch .logo position!) */
+html.nn1 header.top .acct {
+  position: relative;
+  z-index: 3;
+}
+
+/* Top metallic gold wire & delicate garland header */
+.nn1-top-wire {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 20px;
+  pointer-events: none;
+}
+
+/* Individual hanging gold star strand */
+.nn1-strand {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: top center;
+  pointer-events: none;
+  animation: nn1-sway var(--d, 4.6s) ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn1-thread {
+  width: 1.5px;
+  height: var(--len, 36px);
+  background: linear-gradient(180deg, #b45309 0%, #f5b400 45%, #fde047 85%, #fffbeb 100%);
+  box-shadow: 0 0 6px rgba(245, 180, 0, 0.65);
+  position: relative;
+}
+
+.nn1-thread::before,
+.nn1-thread::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffbeb 20%, #f5b400 80%);
+  box-shadow: 0 0 6px rgba(245, 180, 0, 0.85);
+}
+.nn1-thread::before {
+  top: 34%;
+  width: 4.5px;
+  height: 4.5px;
+}
+.nn1-thread::after {
+  top: 68%;
+  width: 3.5px;
+  height: 3.5px;
+}
+
+.nn1-star-drop {
+  width: var(--sz, 24px);
+  height: var(--sz, 24px);
+  margin-top: -3px;
+  filter: drop-shadow(0 0 8px rgba(245, 180, 0, 0.85)) drop-shadow(0 3px 5px rgba(146, 64, 14, 0.3));
+  animation: nn1-twinkle var(--td, 2.8s) ease-in-out var(--tdl, 0s) infinite;
+}
+
+/* Hero window (.m3h-win) golden star curtain & festive silhouette layer (behind .m3h-logo) */
+.nn1-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 90% 34% at 50% 0%, rgba(254, 240, 138, 0.34), transparent 72%),
+    radial-gradient(ellipse 46% 32% at 12% 88%, rgba(245, 180, 0, 0.2), transparent 70%),
+    radial-gradient(ellipse 46% 32% at 88% 88%, rgba(245, 180, 0, 0.2), transparent 70%);
+}
+
+.nn1-win-valance {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 36px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.nn1-win-curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.nn1-win-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 112px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Drifting golden star glints inside .m3h-win */
+.nn1-glint {
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+  filter: drop-shadow(0 0 6px rgba(245, 180, 0, 0.9));
+  animation: nn1-sparkle var(--d, 3.2s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Falling golden stardust inside .m3h-win */
+.nn1-dust {
+  position: absolute;
+  top: -12px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffdf0 20%, #f5b400 72%, transparent 100%);
+  box-shadow: 0 0 8px rgba(245, 180, 0, 0.9);
+  pointer-events: none;
+  z-index: 2;
+  animation: nn1-fall var(--d, 6.2s) linear var(--dl, 0s) infinite;
+}
+
+/* Shop section: ensure bar (#cat-title, #cats, search) stays strictly above decorative stars */
+html.nn1 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn1-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 72% 180px at 50% 0%, rgba(254, 240, 138, 0.3), transparent 74%),
+    radial-gradient(ellipse 36% 240px at 6% 42%, rgba(245, 180, 0, 0.14), transparent 72%),
+    radial-gradient(ellipse 36% 240px at 94% 44%, rgba(245, 180, 0, 0.14), transparent 72%);
+}
+
+/* Shop golden star curtain hangs cleanly in the sky BELOW #cats bar and ABOVE the product cards */
+.nn1-shop-curtain {
+  position: absolute;
+  top: 96px;
+  left: 0;
+  right: 0;
+  height: 145px;
+  pointer-events: none;
+}
+
+/* Title star crest beside #cat-title */
+html.nn1 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+.nn1-title-star {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 0 8px rgba(245, 180, 0, 0.7));
+  animation: nn1-twinkle 2.8s ease-in-out infinite;
+}
+
+/* Product cards (#grid > article): crisp #f5b400 gold highlight + corner hanging star charm */
+html.nn1 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(254, 240, 138, 0.85),
+    0 0 0 2px rgba(245, 180, 0, 0.34),
+    0 18px 34px -16px rgba(180, 120, 0, 0.32) !important;
+}
+
+html.nn1 #grid > article .thumb {
+  position: relative;
+  z-index: 5;
+}
+
+html.nn1 #grid > article span.hot {
+  z-index: 6 !important;
+}
+
+.nn1-card-drop {
+  position: absolute;
+  top: 0;
+  right: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: top center;
+  pointer-events: none;
+  z-index: 4;
+  animation: nn1-sway var(--d, 4.2s) ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn1-card-drop-l {
+  right: auto;
+  left: 14px;
+}
+
+.nn1-card-line {
+  width: 1.4px;
+  height: var(--clen, 24px);
+  background: linear-gradient(180deg, #d97706, #f5b400, #fef08a);
+  box-shadow: 0 0 4px rgba(245, 180, 0, 0.7);
+}
+
+.nn1-card-star {
+  width: var(--csz, 22px);
+  height: var(--csz, 22px);
+  margin-top: -3px;
+  filter: drop-shadow(0 2px 6px rgba(245, 180, 0, 0.7));
+  animation: nn1-twinkle var(--td, 2.6s) ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes nn1-sway {
+  0%, 100% { transform: rotate(-3.2deg); }
+  50%      { transform: rotate(3.2deg); }
+}
+
+@keyframes nn1-twinkle {
+  0%, 100% { transform: scale(0.92) rotate(-4deg); opacity: 0.88; }
+  50%      { transform: scale(1.12) rotate(5deg); opacity: 1; }
+}
+
+@keyframes nn1-sparkle {
+  0%, 100% { transform: scale(0.75) rotate(0deg); opacity: 0.65; }
+  50%      { transform: scale(1.18) rotate(18deg); opacity: 1; }
+}
+
+@keyframes nn1-fall {
+  0%   { transform: translate3d(0, 0, 0) scale(0.8); opacity: 0; }
+  12%  { opacity: 0.95; }
+  86%  { opacity: 0.9; }
+  100% { transform: translate3d(var(--dx, 14px), 430px, 0) scale(0.65); opacity: 0; }
+}
+
+@media (max-width: 960px) {
+  #nx-n1-curtain {
+    left: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  #nx-n1-curtain {
+    top: 36px;
+    left: 0;
+    right: 0;
+    height: 20px;
+  }
+  .nn1-top-wire {
+    height: 11px;
+  }
+  .nn1-mob-hide {
+    display: none !important;
+  }
+  #nx-n1-curtain .nn1-thread {
+    height: 4px;
+  }
+  #nx-n1-curtain .nn1-thread::before,
+  #nx-n1-curtain .nn1-thread::after {
+    display: none;
+  }
+  #nx-n1-curtain .nn1-star-drop {
+    width: 12px;
+    height: 12px;
+  }
+  .nn1-win-curtain .nn1-thread {
+    height: calc(var(--len, 60px) * 0.34);
+  }
+  .nn1-win-curtain .nn1-star-drop {
+    width: calc(var(--sz, 24px) * 0.68);
+    height: calc(var(--sz, 24px) * 0.68);
+  }
+  .nn1-win-valance {
+    height: 22px;
+  }
+  .nn1-win-bottom {
+    height: 54px;
+  }
+  .nn1-shop-curtain {
+    top: 158px;
+    height: 80px;
+  }
+  .nn1-card-line {
+    height: calc(var(--clen, 24px) * 0.68);
+  }
+  .nn1-card-star {
+    width: 17px;
+    height: 17px;
+  }
+  .nn1-title-star {
+    width: 24px;
+    height: 24px;
+  }
+  @keyframes nn1-fall {
+    0%   { transform: translate3d(0, 0, 0) scale(0.75); opacity: 0; }
+    15%  { opacity: 0.95; }
+    100% { transform: translate3d(var(--dx, 8px), 210px, 0) scale(0.55); opacity: 0; }
+  }
+}

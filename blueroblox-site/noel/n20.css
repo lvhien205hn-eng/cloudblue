@@ -1,0 +1,195 @@
+/* Theme n20: Ca cao & kẹo dẻo (Hot Cocoa, Marshmallows & Cozy Knit Scarf)
+   Oversized steaming hot cocoa mug with marshmallows, candy cane, curling aromatic steam & wrapped wool scarf; warm cocoa-cream tones */
+
+html.nn20 .m3h-win {
+  box-shadow:
+    0 22px 46px -14px rgba(107, 62, 38, 0.36),
+    inset 0 0 0 2.5px rgba(194, 120, 56, 0.72) !important;
+}
+
+/* Warm toasted-cream & cocoa-cinnamon vignette inside .m3h-win (behind untouched .m3h-logo) */
+.nn20-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 72% 52% at 84% 86%, rgba(254, 243, 199, 0.56), transparent 68%),
+    radial-gradient(ellipse 68% 46% at 16% 86%, rgba(217, 119, 6, 0.24), transparent 68%),
+    linear-gradient(180deg, rgba(255, 248, 238, 0.36) 0%, rgba(191, 228, 255, 0.08) 46%, rgba(107, 62, 38, 0.32) 100%);
+}
+
+/* Top cozy cream-and-cocoa scalloped cafe trim */
+.nn20-top-trim {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 44px;
+  pointer-events: none;
+  z-index: 2;
+  filter: drop-shadow(0 4px 7px rgba(74, 37, 17, 0.2));
+}
+
+/* Cozy cafe wooden table ledge along bottom of .m3h-win */
+.nn20-table {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 42px;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(180deg, #b87a48 0%, #8b5329 45%, #5c3216 100%);
+  border-top: 3px solid #e7c296;
+}
+
+/* Oversized hero hot cocoa mug wrapped in knitted wool scarf (bottom-right of .m3h-win) */
+.nn20-hero-mug {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 174px;
+  height: 176px;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 10px 14px rgba(58, 28, 12, 0.34));
+}
+
+/* Companion cozy gingerbread cookies & mini marshmallow mug (bottom-left of .m3h-win) */
+.nn20-left-treat {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  width: 136px;
+  height: 112px;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 7px 10px rgba(58, 28, 12, 0.28));
+}
+
+/* Graceful curling warm steam wisps rising above the hot cocoa mugs */
+.nn20-steam {
+  position: absolute;
+  bottom: 126px;
+  pointer-events: none;
+  z-index: 2;
+  animation: nn20-steam-curl var(--d, 4.6s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Plump floating mini marshmallows drifting softly */
+.nn20-mallow {
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+  filter: drop-shadow(0 3px 5px rgba(107, 62, 38, 0.2));
+  animation: nn20-bob var(--d, 4.8s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Warm cocoa-caramel top accent on #cc-box */
+html.nn20 #cc-box .cc-in {
+  border-color: rgba(194, 120, 56, 0.44);
+  box-shadow: inset 0 3px 0 #8b5329, 0 12px 26px -16px rgba(107, 62, 38, 0.24);
+}
+
+/* #shop warm toasted-cream cocoa ambiance & rising steam curls */
+.nn20-shop-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+  border-radius: 28px;
+  background:
+    radial-gradient(ellipse 70% 190px at 50% 0%, rgba(255, 248, 238, 0.62), transparent 72%),
+    radial-gradient(ellipse 46% 220px at 10% 30%, rgba(194, 120, 56, 0.14), transparent 70%),
+    radial-gradient(ellipse 46% 220px at 90% 30%, rgba(200, 30, 43, 0.08), transparent 70%);
+}
+.nn20-shop-steam {
+  position: absolute;
+  top: 44px;
+  left: 0;
+  width: 100%;
+  height: 150px;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.85;
+}
+
+/* Cute mini hot cocoa mug icon beside #cat-title */
+html.nn20 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+.nn20-title-mug {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(107, 62, 38, 0.28));
+  animation: nn20-bob 3.8s ease-in-out infinite;
+}
+
+/* Product cards: adorable steaming hot cocoa mug with marshmallows & candy cane at top-right */
+.nn20-card-mug {
+  position: absolute;
+  top: -14px;
+  right: 5px;
+  width: 46px;
+  height: 48px;
+  pointer-events: none;
+  z-index: 5;
+  filter: drop-shadow(0 4px 7px rgba(74, 37, 17, 0.28));
+  animation: nn20-bob var(--d, 4.0s) ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes nn20-steam-curl {
+  0%   { transform: translate3d(0, 12px, 0) scale(0.86); opacity: 0.28; }
+  35%  { opacity: 0.92; }
+  70%  { transform: translate3d(var(--dx, 10px), -26px, 0) scale(1.08); opacity: 0.78; }
+  100% { transform: translate3d(calc(var(--dx, 10px) * -0.4), -48px, 0) scale(1.18); opacity: 0.15; }
+}
+@keyframes nn20-bob {
+  0%, 100% { transform: translateY(0px) rotate(-3deg); }
+  50%      { transform: translateY(-4px) rotate(3deg); }
+}
+
+@media (max-width: 600px) {
+  .nn20-top-trim {
+    height: 26px;
+  }
+  .nn20-table {
+    height: 22px;
+  }
+  .nn20-hero-mug {
+    width: 96px;
+    height: 98px;
+    right: 2px;
+    bottom: 2px;
+  }
+  .nn20-left-treat {
+    width: 74px;
+    height: 62px;
+    left: 4px;
+    bottom: 3px;
+  }
+  .nn20-steam {
+    bottom: 66px;
+  }
+  .nn20-card-mug {
+    width: 34px;
+    height: 36px;
+    top: -10px;
+    right: 3px;
+  }
+  .nn20-title-mug {
+    width: 28px;
+    height: 28px;
+  }
+  .nn20-mob-hide {
+    display: none !important;
+  }
+}

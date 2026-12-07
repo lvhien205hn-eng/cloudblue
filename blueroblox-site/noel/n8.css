@@ -1,0 +1,209 @@
+/* n8: Xu keo ngot pastel (Pastel Candyland Christmas — Pink, Mint, Sky Blue & Rainbow Sprinkles) */
+
+/* Sweet pastel pink-mint frosting rim on .m3h-win (preserves untouched .m3h-logo) */
+html.nn8 .m3h-win {
+  box-shadow:
+    0 20px 44px -14px rgba(236, 72, 153, 0.26),
+    inset 0 0 0 2.5px rgba(249, 168, 212, 0.88) !important;
+}
+
+/* Floating pastel sweets & sprinkles scattered gently around hero (.m3h) behind text */
+.nn8-hero-layer {
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.nn8-hero-sweet {
+  position: absolute;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 10px rgba(236, 72, 153, 0.18));
+  animation: nn8-float var(--d, 5.2s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Pastel rainbow sprinkle pill */
+.nn8-sprinkle {
+  position: absolute;
+  width: var(--w, 10px);
+  height: var(--h, 4px);
+  border-radius: 99px;
+  background: var(--col, #f472b6);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+  pointer-events: none;
+  transform: rotate(var(--rot, 24deg));
+  animation: nn8-sprinkle-pop var(--d, 4.2s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Hero window (.m3h-win) pastel Candyland scene (strictly behind .m3h-logo) */
+.nn8-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 88% 36% at 50% 0%, rgba(251, 207, 232, 0.45), transparent 72%),
+    radial-gradient(ellipse 85% 40% at 50% 100%, rgba(167, 243, 208, 0.44), transparent 72%),
+    linear-gradient(155deg, rgba(252, 231, 243, 0.24) 0%, rgba(186, 230, 253, 0.1) 50%, rgba(209, 250, 229, 0.28) 100%);
+}
+
+/* Scalloped vanilla frosting icing drip along top of .m3h-win */
+.nn8-win-icing {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 40px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 6px rgba(236, 72, 153, 0.18));
+}
+
+/* Candyland hills, peppermint lollipops, pastel macarons & gumdrop trees at bottom of .m3h-win */
+.nn8-win-candy {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 122px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Floating marshmallows & mini candies inside .m3h-win */
+.nn8-win-treat {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 7px rgba(15, 23, 42, 0.14));
+  animation: nn8-float var(--d, 5.4s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Shop section pastel candyland backdrop */
+html.nn8 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn8-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 72% 180px at 50% 0%, rgba(251, 207, 232, 0.36), transparent 74%),
+    radial-gradient(ellipse 36% 240px at 6% 44%, rgba(110, 231, 183, 0.22), transparent 72%),
+    radial-gradient(ellipse 36% 240px at 94% 46%, rgba(244, 114, 182, 0.18), transparent 72%);
+}
+
+.nn8-shop-treat {
+  position: absolute;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 8px rgba(236, 72, 153, 0.18));
+  animation: nn8-float var(--d, 5.2s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Pastel peppermint lollipop icon beside #cat-title */
+html.nn8 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+.nn8-title-pop {
+  display: inline-flex;
+  width: 30px;
+  height: 36px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(236, 72, 153, 0.26));
+  animation: nn8-wiggle 4.2s ease-in-out infinite;
+}
+
+/* Product cards (#grid > article): cotton-candy pink & mint pastel glow + mini lollipop & macaron corners */
+html.nn8 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.6px rgba(255, 255, 255, 0.94),
+    0 0 0 2px rgba(244, 114, 182, 0.34),
+    0 18px 34px -16px rgba(236, 72, 153, 0.26) !important;
+}
+
+html.nn8 #grid > article .thumb {
+  position: relative;
+  z-index: 5;
+}
+
+html.nn8 #grid > article span.hot {
+  z-index: 6 !important;
+}
+
+.nn8-card-pop {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  width: 30px;
+  height: 38px;
+  pointer-events: none;
+  z-index: 4;
+  transform-origin: 50% 90%;
+  filter: drop-shadow(0 3px 5px rgba(236, 72, 153, 0.24));
+  animation: nn8-wiggle var(--d, 4.4s) ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn8-card-mac {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  width: 30px;
+  height: 22px;
+  pointer-events: none;
+  z-index: 4;
+  filter: drop-shadow(0 2px 4px rgba(16, 185, 129, 0.22));
+}
+
+@keyframes nn8-float {
+  0%, 100% { transform: translateY(0px) rotate(-4deg); }
+  50%      { transform: translateY(-7px) rotate(5deg); }
+}
+
+@keyframes nn8-wiggle {
+  0%, 100% { transform: rotate(-6deg); }
+  50%      { transform: rotate(6deg); }
+}
+
+@keyframes nn8-sprinkle-pop {
+  0%, 100% { opacity: 0.72; transform: rotate(var(--rot, 24deg)) scale(0.92); }
+  50%      { opacity: 1; transform: rotate(var(--rot, 24deg)) scale(1.1); }
+}
+
+@media (max-width: 600px) {
+  .nn8-mob-hide {
+    display: none !important;
+  }
+  .nn8-hero-layer {
+    display: none;
+  }
+  .nn8-win-icing {
+    height: 22px;
+  }
+  .nn8-win-candy {
+    height: 58px;
+  }
+  .nn8-card-pop {
+    width: 24px;
+    height: 30px;
+    right: 4px;
+  }
+  .nn8-card-mac {
+    width: 24px;
+    height: 18px;
+    left: 6px;
+  }
+  .nn8-title-pop {
+    width: 24px;
+    height: 28px;
+  }
+}

@@ -1,0 +1,203 @@
+/* n10: Kinh mau ngoi sao (Geometric Stained-Glass Star Window — Ruby, Cobalt, Gold & Slanted Sunbeams) */
+
+/* Cathedral leaded-glass architectural border on .m3h-win (preserves untouched .m3h-logo) */
+html.nn10 .m3h-win {
+  box-shadow:
+    0 22px 48px -14px rgba(30, 58, 138, 0.4),
+    inset 0 0 0 3px rgba(30, 41, 59, 0.85),
+    inset 0 0 0 5.5px rgba(250, 204, 21, 0.78) !important;
+}
+
+/* Soft diagonal prism light beams slanting behind hero content (never disrupts CSS grid!) */
+.nn10-hero-rays {
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.nn10-hero-beam {
+  position: absolute;
+  top: -25%;
+  width: var(--bw, 130px);
+  height: 155%;
+  transform: rotate(-28deg);
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--bc, rgba(254, 240, 138, 0.22)) 48%,
+    transparent 100%
+  );
+  animation: nn10-beam-pulse var(--d, 6.2s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Main stained-glass geometric star mosaic inside .m3h-win (z-index 1, strictly behind .m3h-logo) */
+.nn10-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 50%, rgba(254, 249, 195, 0.45), rgba(30, 58, 138, 0.22) 78%);
+}
+
+.nn10-mosaic {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Luminous glass facet breathing shimmer */
+.nn10-facet-glow {
+  animation: nn10-glass-shimmer var(--d, 4.4s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Slanted cathedral sunbeams sweeping diagonally across the stained-glass window */
+.nn10-sunbeams {
+  position: absolute;
+  inset: -20%;
+  z-index: 2;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    122deg,
+    transparent 0px,
+    rgba(255, 253, 240, 0.36) 28px,
+    rgba(254, 240, 138, 0.18) 54px,
+    transparent 96px,
+    rgba(191, 219, 254, 0.24) 132px,
+    transparent 184px
+  );
+  mix-blend-mode: screen;
+  animation: nn10-rays-glide 7.4s ease-in-out infinite;
+}
+
+/* Floating illuminated dust motes caught in the slanted light beams */
+.nn10-mote {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 22%, #fde047 68%, transparent 100%);
+  box-shadow: 0 0 8px rgba(254, 240, 138, 0.9);
+  pointer-events: none;
+  z-index: 3;
+  animation: nn10-mote-float var(--d, 5.4s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Shop section stained-glass header frieze & prism rays */
+html.nn10 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn10-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 74% 190px at 50% 0%, rgba(254, 240, 138, 0.28), transparent 74%),
+    radial-gradient(ellipse 36% 240px at 5% 44%, rgba(220, 38, 38, 0.1), transparent 72%),
+    radial-gradient(ellipse 36% 240px at 95% 46%, rgba(37, 99, 235, 0.12), transparent 72%);
+}
+
+.nn10-shop-frieze {
+  position: absolute;
+  top: 98px;
+  left: 16px;
+  right: 16px;
+  height: 44px;
+  pointer-events: none;
+  opacity: 0.88;
+  filter: drop-shadow(0 4px 8px rgba(30, 41, 59, 0.18));
+}
+
+/* Geometric stained-glass star crest beside #cat-title */
+html.nn10 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+.nn10-title-glass {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(30, 58, 138, 0.3));
+}
+
+/* Product cards (#grid > article): leaded jewel-glass frame glow + triangular/hexagonal stained-glass corners */
+html.nn10 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.6px rgba(254, 240, 138, 0.82),
+    0 0 0 2px rgba(30, 58, 138, 0.3),
+    0 18px 34px -16px rgba(30, 58, 138, 0.3) !important;
+}
+
+html.nn10 #grid > article .thumb {
+  position: relative;
+  z-index: 5;
+}
+
+html.nn10 #grid > article span.hot {
+  z-index: 6 !important;
+}
+
+.nn10-card-pane {
+  position: absolute;
+  top: 0;
+  width: 58px;
+  height: 58px;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0.94;
+}
+.nn10-cp-l { left: 0; }
+.nn10-cp-r { right: 0; transform: scaleX(-1); }
+
+@keyframes nn10-glass-shimmer {
+  0%, 100% { opacity: 0.78; }
+  50%      { opacity: 0.98; }
+}
+
+@keyframes nn10-rays-glide {
+  0%, 100% { transform: translateX(-18px) skewX(-3deg); opacity: 0.65; }
+  50%      { transform: translateX(18px) skewX(3deg); opacity: 0.95; }
+}
+
+@keyframes nn10-beam-pulse {
+  0%, 100% { opacity: 0.45; }
+  50%      { opacity: 0.88; }
+}
+
+@keyframes nn10-mote-float {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(0.8); opacity: 0.55; }
+  50%      { transform: translate3d(10px, -12px, 0) scale(1.2); opacity: 1; }
+}
+
+@media (max-width: 600px) {
+  .nn10-mob-hide {
+    display: none !important;
+  }
+  .nn10-hero-rays {
+    display: none;
+  }
+  .nn10-shop-frieze {
+    top: 156px;
+    height: 28px;
+  }
+  .nn10-card-pane {
+    width: 40px;
+    height: 40px;
+  }
+  .nn10-title-glass {
+    width: 26px;
+    height: 26px;
+  }
+}

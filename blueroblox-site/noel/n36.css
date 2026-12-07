@@ -1,0 +1,158 @@
+/* n36: Art deco ngọc lục bảo (Emerald & Gatsby Gold Art Deco Christmas — Deep Emerald Jewel, Champagne Gold Fans & Geometric Trees) */
+
+html.nn36 .m3h-win {
+  box-shadow:
+    0 24px 52px -14px rgba(6, 78, 59, 0.5),
+    inset 0 0 0 2.5px rgba(251, 191, 36, 0.92),
+    inset 0 0 0 6px rgba(6, 78, 59, 0.85) !important;
+}
+
+/* Crisp Gatsby gold Art Deco hairline border on #cc-box */
+html.nn36 #cc-box .cc-in {
+  border-color: rgba(217, 119, 6, 0.55);
+  box-shadow:
+    inset 0 0 0 1px rgba(254, 240, 138, 0.7),
+    0 12px 28px -16px rgba(6, 78, 59, 0.25);
+}
+
+/* Hero window (.m3h-win): Opulent Emerald Velvet & Gold Art Deco Fan Stage (strictly behind untouched .m3h-logo) */
+.nn36-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 74% 58% at 50% 48%, rgba(16, 185, 129, 0.26), transparent 68%),
+    radial-gradient(ellipse 46% 42% at 8% 8%, rgba(251, 191, 36, 0.22), transparent 64%),
+    radial-gradient(ellipse 46% 42% at 92% 92%, rgba(251, 191, 36, 0.22), transparent 64%),
+    linear-gradient(145deg, #022c22 0%, #064e3b 42%, #065f46 72%, #022c22 100%);
+}
+
+.nn36-deco-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.nn36-gleam {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nn36-gold-pulse var(--d, 3.2s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Subtle champagne-gold diamond dust falling inside .m3h-win */
+.nn36-spark {
+  position: absolute;
+  top: -10px;
+  width: var(--sz, 6px);
+  height: var(--sz, 6px);
+  background: linear-gradient(135deg, #fffbeb 0%, #fbbf24 65%, #b45309 100%);
+  transform: rotate(45deg);
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.85);
+  pointer-events: none;
+  z-index: 3;
+  animation: nn36-dust var(--d, 6.0s) linear var(--dl, 0s) infinite;
+}
+
+/* Shop section emerald & Art Deco gold stepped header frieze */
+html.nn36 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn36-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 28px;
+  background:
+    radial-gradient(ellipse 72% 180px at 50% 0%, rgba(254, 240, 138, 0.28), transparent 72%),
+    linear-gradient(180deg, rgba(6, 78, 59, 0.16) 0%, rgba(217, 119, 6, 0.06) 44%, transparent 100%);
+}
+
+.nn36-shop-fans {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 205px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Art Deco geometric gold Christmas tree emblem beside #cat-title */
+html.nn36 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+.nn36-title-deco {
+  display: inline-flex;
+  width: 34px;
+  height: 38px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(6, 78, 59, 0.34));
+}
+
+/* Product cards: emerald-gold stepped Art Deco double-border glow + corner gold geometric tree badge */
+html.nn36 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.4px rgba(251, 191, 36, 0.88),
+    0 0 0 2px rgba(6, 78, 59, 0.34),
+    0 18px 34px -16px rgba(6, 78, 59, 0.32) !important;
+}
+
+.nn36-card-deco {
+  position: absolute;
+  top: -12px;
+  right: 6px;
+  width: 42px;
+  height: 46px;
+  pointer-events: none;
+  z-index: 5;
+  filter: drop-shadow(0 4px 7px rgba(6, 78, 59, 0.36));
+}
+
+@keyframes nn36-gold-pulse {
+  0%, 100% { transform: scale(0.88); opacity: 0.78; }
+  50%      { transform: scale(1.16); opacity: 1; }
+}
+
+@keyframes nn36-dust {
+  0%   { transform: translate3d(0, 0, 0) rotate(45deg); opacity: 0; }
+  14%  { opacity: 0.92; }
+  86%  { opacity: 0.85; }
+  100% { transform: translate3d(var(--dx, 14px), 410px, 0) rotate(225deg); opacity: 0; }
+}
+
+@media (max-width: 600px) {
+  .nn36-shop-fans {
+    height: 112px;
+  }
+  .nn36-card-deco {
+    width: 32px;
+    height: 36px;
+    top: -9px;
+    right: 4px;
+  }
+  .nn36-title-deco {
+    width: 26px;
+    height: 28px;
+  }
+  .nn36-mob-hide {
+    display: none !important;
+  }
+  @keyframes nn36-dust {
+    0%   { transform: translate3d(0, 0, 0) rotate(45deg); opacity: 0; }
+    16%  { opacity: 0.9; }
+    100% { transform: translate3d(var(--dx, 8px), 210px, 0) rotate(185deg); opacity: 0; }
+  }
+}

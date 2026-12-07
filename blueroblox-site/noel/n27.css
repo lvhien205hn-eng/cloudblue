@@ -1,0 +1,170 @@
+/* n27: Mèo con & cuộn len (Kittens & Red Yarn Ball — Warm Ginger & Silver Kittens in Santa Hats, Knitted Red Yarn Trail, Glossy Baubles) */
+
+html.nn27 .m3h-win {
+  box-shadow:
+    0 22px 44px -14px rgba(185, 28, 28, 0.25),
+    inset 0 0 0 2.5px #fffaf5,
+    inset 0 0 0 5px rgba(239, 68, 68, 0.45) !important;
+}
+
+.nn27-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 76% 52% at 50% 42%, rgba(224, 242, 254, 0.52), transparent 72%),
+    radial-gradient(ellipse 46% 36% at 10% 90%, rgba(254, 226, 226, 0.58), transparent 72%),
+    radial-gradient(ellipse 46% 36% at 90% 90%, rgba(254, 243, 199, 0.55), transparent 72%),
+    linear-gradient(180deg, #dbeafe 0%, #eff6ff 58%, #fff7ed 100%);
+}
+
+/* Top corner hanging baubles on red yarn strings inside .m3h-win */
+.nn27-top-baubles {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 106px;
+  z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 6px rgba(127, 29, 29, 0.18));
+}
+
+/* Snowy carpet + continuous unraveling red yarn trail along bottom of .m3h-win */
+.nn27-floor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 104px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Two playful kittens wearing Santa hats at bottom-left & bottom-right flanks */
+.nn27-cat {
+  position: absolute;
+  bottom: 2px;
+  z-index: 3;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 6px 8px rgba(120, 53, 15, 0.22));
+  animation: nn27-pounce var(--d, 3.8s) ease-in-out var(--dl, 0s) infinite;
+}
+.nn27-cat-l {
+  left: 1%;
+  width: 146px;
+  height: 126px;
+}
+.nn27-cat-r {
+  right: 1%;
+  width: 146px;
+  height: 126px;
+}
+
+.nn27-tail {
+  transform-box: fill-box;
+  transform-origin: 15% 85%;
+  animation: nn27-wag 2.6s ease-in-out infinite;
+}
+.nn27-paw {
+  transform-box: fill-box;
+  transform-origin: 20% 50%;
+  animation: nn27-bat 2.2s ease-in-out -0.4s infinite;
+}
+
+/* Shop section: looping red yarn running right below #cat-title ("Sản phẩm") */
+html.nn27 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+.nn27-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 28px;
+  background:
+    radial-gradient(ellipse 75% 140px at 50% 0%, rgba(254, 226, 226, 0.34), transparent 72%);
+}
+.nn27-yarn-trail {
+  position: absolute;
+  top: 52px;
+  left: 0;
+  right: 0;
+  height: 120px;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(153, 27, 27, 0.2));
+}
+
+/* Cute Santa-hat kitten icon beside #cat-title */
+html.nn27 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+.nn27-title-cat {
+  display: inline-flex;
+  width: 34px;
+  height: 36px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(153, 27, 27, 0.24));
+  animation: nn27-pounce 3.6s ease-in-out infinite;
+}
+
+/* Product cards: cozy red yarn-ball / bauble charm at top-right + yarn loop stitch */
+html.nn27 #grid > article {
+  box-shadow:
+    inset 0 0 0 2px #fffaf5,
+    0 0 0 2px rgba(239, 68, 68, 0.36),
+    0 18px 34px -16px rgba(185, 28, 28, 0.24) !important;
+}
+.nn27-card-yarn {
+  position: absolute;
+  top: -15px;
+  right: 6px;
+  width: 44px;
+  height: 44px;
+  pointer-events: none;
+  z-index: 5;
+  filter: drop-shadow(0 4px 6px rgba(127, 29, 29, 0.25));
+  animation: nn27-pounce var(--d, 4s) ease-in-out var(--dl, 0s) infinite;
+}
+.nn27-card-paw {
+  position: absolute;
+  top: 5px;
+  left: 10px;
+  width: 24px;
+  height: 22px;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0.9;
+}
+
+@keyframes nn27-pounce {
+  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
+  50%      { transform: translateY(-3px) rotate(1.5deg); }
+}
+@keyframes nn27-wag {
+  0%, 100% { transform: rotate(-10deg); }
+  50%      { transform: rotate(12deg); }
+}
+@keyframes nn27-bat {
+  0%, 100% { transform: rotate(-8deg); }
+  50%      { transform: rotate(12deg); }
+}
+
+@media (max-width: 600px) {
+  .nn27-mob-hide { display: none !important; }
+  .nn27-top-baubles { height: 56px; }
+  .nn27-floor { height: 58px; }
+  .nn27-cat-l { width: 82px; height: 70px; left: 0.5%; }
+  .nn27-cat-r { width: 82px; height: 70px; right: 0.5%; }
+  .nn27-yarn-trail { top: 44px; height: 76px; }
+  .nn27-card-yarn { width: 34px; height: 34px; top: -11px; right: 4px; }
+  .nn27-title-cat { width: 26px; height: 28px; }
+}

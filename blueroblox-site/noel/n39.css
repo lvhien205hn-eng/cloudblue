@@ -1,0 +1,172 @@
+/* n39: Lều kính Bắc Âu (Nordic Glass Igloos — Arctic Midnight Blue, Warm Glowing Glass Domes, Snowy Hills & Subtle Aurora Wisp) */
+
+html.nn39 .m3h-win {
+  box-shadow:
+    0 24px 52px -14px rgba(15, 23, 42, 0.48),
+    inset 0 0 0 2.4px rgba(186, 230, 253, 0.72),
+    inset 0 0 0 4.5px rgba(251, 191, 36, 0.32) !important;
+}
+
+/* Cool Nordic blue & subtle amber accent on #cc-box */
+html.nn39 #cc-box .cc-in {
+  border-color: rgba(56, 189, 248, 0.45);
+  box-shadow: 0 12px 28px -16px rgba(15, 23, 42, 0.25);
+}
+
+/* Hero window (.m3h-win): Arctic midnight blue snowy dome resort behind untouched .m3h-logo */
+.nn39-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 68% 36% at 50% 10%, rgba(45, 212, 191, 0.16), transparent 68%),
+    radial-gradient(ellipse 52% 38% at 18% 82%, rgba(251, 191, 36, 0.26), transparent 66%),
+    radial-gradient(ellipse 52% 38% at 82% 82%, rgba(251, 191, 36, 0.26), transparent 66%),
+    linear-gradient(180deg, #07122b 0%, #0f2554 44%, #1d4ed8 76%, #dbeafe 100%);
+}
+
+.nn39-igloo-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.nn39-warm-dome {
+  animation: nn39-dome-glow var(--d, 3.2s) ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn39-aurora-soft {
+  animation: nn39-aurora-drift 7.5s ease-in-out infinite;
+}
+
+.nn39-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nn39-twinkle var(--d, 2.8s) ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn39-snow {
+  position: absolute;
+  top: -12px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 6px rgba(186, 230, 253, 0.9);
+  pointer-events: none;
+  z-index: 3;
+  animation: nn39-fall var(--d, 6.0s) linear var(--dl, 0s) infinite;
+}
+
+/* Shop section starry Nordic snow hills & glowing glass igloos */
+html.nn39 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn39-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 28px;
+  background:
+    radial-gradient(ellipse 72% 180px at 50% 0%, rgba(186, 230, 253, 0.34), transparent 72%),
+    linear-gradient(180deg, rgba(15, 37, 84, 0.16) 0%, rgba(56, 189, 248, 0.08) 42%, transparent 85%);
+}
+
+.nn39-shop-hills {
+  position: absolute;
+  top: 78px;
+  left: 0;
+  right: 0;
+  height: 146px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Glowing glass igloo emblem beside #cat-title */
+html.nn39 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+.nn39-title-igloo {
+  display: inline-flex;
+  width: 44px;
+  height: 36px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(15, 37, 84, 0.32));
+}
+
+/* Product cards: Arctic blue & warm amber glow + mini glowing glass igloo badge */
+html.nn39 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(254, 240, 138, 0.8),
+    0 0 0 2px rgba(29, 78, 216, 0.28),
+    0 18px 34px -16px rgba(15, 23, 42, 0.3) !important;
+}
+
+.nn39-card-igloo {
+  position: absolute;
+  top: -12px;
+  right: 6px;
+  width: 50px;
+  height: 40px;
+  pointer-events: none;
+  z-index: 5;
+  filter: drop-shadow(0 4px 7px rgba(15, 37, 84, 0.34));
+}
+
+@keyframes nn39-dome-glow {
+  0%, 100% { opacity: 0.86; }
+  50%      { opacity: 1; }
+}
+
+@keyframes nn39-aurora-drift {
+  0%, 100% { transform: translateX(-6px); opacity: 0.38; }
+  50%      { transform: translateX(6px); opacity: 0.54; }
+}
+
+@keyframes nn39-twinkle {
+  0%, 100% { transform: scale(0.82); opacity: 0.65; }
+  50%      { transform: scale(1.2); opacity: 1; }
+}
+
+@keyframes nn39-fall {
+  0%   { transform: translate3d(0, 0, 0); opacity: 0; }
+  14%  { opacity: 0.94; }
+  86%  { opacity: 0.88; }
+  100% { transform: translate3d(var(--dx, 14px), 410px, 0); opacity: 0; }
+}
+
+@media (max-width: 600px) {
+  .nn39-shop-hills {
+    top: 140px;
+    height: 86px;
+  }
+  .nn39-card-igloo {
+    width: 38px;
+    height: 32px;
+    top: -9px;
+    right: 4px;
+  }
+  .nn39-title-igloo {
+    width: 34px;
+    height: 28px;
+  }
+  .nn39-mob-hide {
+    display: none !important;
+  }
+  @keyframes nn39-fall {
+    0%   { transform: translate3d(0, 0, 0); opacity: 0; }
+    16%  { opacity: 0.9; }
+    100% { transform: translate3d(var(--dx, 8px), 210px, 0); opacity: 0; }
+  }
+}

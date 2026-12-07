@@ -1,0 +1,280 @@
+/* n2: Cua so suong gia (Frosted Winter Window — Crystal White & Glacier Ice Blue) */
+
+/* Frosted glass icy rim on .m3h-win (preserves untouched .m3h-logo) */
+html.nn2 .m3h-win {
+  box-shadow:
+    0 20px 44px -14px rgba(2, 132, 199, 0.34),
+    inset 0 0 28px 6px rgba(255, 255, 255, 0.72),
+    inset 0 0 0 2.5px rgba(186, 230, 253, 0.95) !important;
+}
+
+/* Fixed 4-corner viewport frost filigree behind content so it never covers buttons or text */
+#nx-n2-frost {
+  position: fixed;
+  top: 36px;
+  left: 264px;
+  right: 0;
+  bottom: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  box-shadow: inset 0 0 46px 10px rgba(224, 242, 254, 0.65);
+}
+
+/* Keep interactive chrome & cards cleanly legible */
+html.nn2 header.top,
+html.nn2 #cc-box,
+html.nn2 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+/* Corner frost crystal ferns on screen corners */
+.nn2-scorn {
+  position: absolute;
+  width: 210px;
+  height: 210px;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 8px rgba(56, 189, 248, 0.35));
+  animation: nn2-frost-breathe var(--d, 6.5s) ease-in-out var(--dl, 0s) infinite;
+}
+.nn2-scorn-tl { top: 0; left: 0; }
+.nn2-scorn-tr { top: 0; right: 0; width: 150px; height: 150px; transform: scaleX(-1); }
+.nn2-scorn-bl { bottom: 0; left: 0; transform: scaleY(-1); }
+.nn2-scorn-br { bottom: 0; right: 0; width: 185px; height: 185px; transform: scale(-1, -1); }
+
+/* Soft frost breath mist pulsing at viewport corners */
+.nn2-mist {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.72) 0%, rgba(186, 230, 253, 0.32) 48%, transparent 74%);
+  filter: blur(12px);
+  pointer-events: none;
+  animation: nn2-mist-pulse var(--d, 7s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Hero window (.m3h-win) frosted glass pane layer (strictly behind .m3h-logo) */
+.nn2-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 95% 32% at 50% 0%, rgba(255, 255, 255, 0.68), transparent 72%),
+    radial-gradient(ellipse 95% 30% at 50% 100%, rgba(224, 242, 254, 0.58), transparent 74%),
+    radial-gradient(ellipse 32% 85% at 0% 50%, rgba(255, 255, 255, 0.44), transparent 70%),
+    radial-gradient(ellipse 32% 85% at 100% 50%, rgba(255, 255, 255, 0.44), transparent 70%);
+}
+
+/* Icicle & frost-lace fringe along top of .m3h-win */
+.nn2-win-icicles {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 58px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 8px rgba(14, 165, 233, 0.28));
+}
+
+/* 4-corner frost fern crystals inside .m3h-win */
+.nn2-wcorn {
+  position: absolute;
+  width: 175px;
+  height: 175px;
+  z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 6px rgba(14, 165, 233, 0.3));
+  animation: nn2-frost-breathe var(--d, 5.8s) ease-in-out var(--dl, 0s) infinite;
+}
+.nn2-wcorn-tl { top: -2px; left: -2px; }
+.nn2-wcorn-tr { top: -2px; right: -2px; transform: scaleX(-1); }
+.nn2-wcorn-bl { bottom: -2px; left: -2px; transform: scaleY(-1); }
+.nn2-wcorn-br { bottom: -2px; right: -2px; transform: scale(-1, -1); }
+
+/* Frosted snowy evergreen ridge at bottom of .m3h-win */
+.nn2-win-ridge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 108px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Floating crystal snowflakes inside .m3h-win */
+.nn2-flake {
+  position: absolute;
+  top: -22px;
+  z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.95));
+  animation: nn2-snow-drift var(--d, 7.2s) linear var(--dl, 0s) infinite;
+}
+.nn2-flake svg {
+  animation: nn2-spin var(--sd, 9s) linear infinite;
+}
+
+/* Frost breath shimmer cloud inside .m3h-win */
+.nn2-win-breath {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 46% 36% at 14% 22%, rgba(255, 255, 255, 0.56), transparent 72%),
+    radial-gradient(ellipse 46% 36% at 86% 24%, rgba(255, 255, 255, 0.52), transparent 72%),
+    radial-gradient(ellipse 52% 34% at 50% 92%, rgba(224, 242, 254, 0.58), transparent 72%);
+  animation: nn2-mist-pulse 5.6s ease-in-out infinite;
+}
+
+/* Shop section frost backdrop */
+.nn2-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 75% 200px at 50% 0%, rgba(255, 255, 255, 0.52), transparent 76%),
+    radial-gradient(ellipse 38% 260px at 4% 48%, rgba(186, 230, 253, 0.34), transparent 72%),
+    radial-gradient(ellipse 38% 260px at 96% 48%, rgba(186, 230, 253, 0.34), transparent 72%);
+}
+
+.nn2-shop-flake {
+  position: absolute;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 6px rgba(14, 165, 233, 0.25));
+  animation: nn2-float-crystal var(--d, 5.4s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Title snowflake icon beside #cat-title */
+html.nn2 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+.nn2-title-crystal {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 6px rgba(2, 132, 199, 0.32));
+  animation: nn2-spin 16s linear infinite;
+}
+
+/* Product cards (#grid > article): frosted ice-glass border + corner frost filigree */
+html.nn2 #grid > article {
+  box-shadow:
+    inset 0 0 18px 2px rgba(224, 242, 254, 0.72),
+    inset 0 0 0 1.8px rgba(255, 255, 255, 0.95),
+    0 0 0 2px rgba(56, 189, 248, 0.36),
+    0 18px 34px -16px rgba(2, 132, 199, 0.32) !important;
+}
+
+html.nn2 #grid > article .thumb {
+  position: relative;
+  z-index: 5;
+}
+
+html.nn2 #grid > article span.hot {
+  z-index: 6 !important;
+}
+
+.nn2-card-frost {
+  position: absolute;
+  top: 0;
+  width: 62px;
+  height: 62px;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0.92;
+  filter: drop-shadow(0 2px 4px rgba(14, 165, 233, 0.25));
+}
+.nn2-card-frost-l { left: 0; }
+.nn2-card-frost-r { right: 0; transform: scaleX(-1); }
+
+@keyframes nn2-frost-breathe {
+  0%, 100% { opacity: 0.82; }
+  50%      { opacity: 1; }
+}
+
+@keyframes nn2-mist-pulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.96); }
+  50%      { opacity: 0.9; transform: scale(1.06); }
+}
+
+@keyframes nn2-snow-drift {
+  0%   { transform: translate3d(0, 0, 0); opacity: 0; }
+  12%  { opacity: 0.95; }
+  88%  { opacity: 0.9; }
+  100% { transform: translate3d(var(--dx, 18px), 440px, 0); opacity: 0; }
+}
+
+@keyframes nn2-spin {
+  0%   { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes nn2-float-crystal {
+  0%, 100% { transform: translateY(0px) rotate(-6deg); opacity: 0.78; }
+  50%      { transform: translateY(-7px) rotate(6deg); opacity: 1; }
+}
+
+@media (max-width: 960px) {
+  #nx-n2-frost {
+    left: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  #nx-n2-frost {
+    top: 36px;
+    left: 0;
+    box-shadow: inset 0 0 22px 4px rgba(224, 242, 254, 0.48);
+  }
+  .nn2-mob-hide {
+    display: none !important;
+  }
+  .nn2-scorn-tl {
+    display: none;
+  }
+  .nn2-scorn-tr {
+    width: 72px;
+    height: 72px;
+    opacity: 0.65;
+  }
+  .nn2-scorn-bl,
+  .nn2-scorn-br {
+    width: 96px;
+    height: 96px;
+  }
+  .nn2-wcorn {
+    width: 82px;
+    height: 82px;
+  }
+  .nn2-win-icicles {
+    height: 30px;
+  }
+  .nn2-win-ridge {
+    height: 52px;
+  }
+  .nn2-card-frost {
+    width: 44px;
+    height: 44px;
+  }
+  .nn2-title-crystal {
+    width: 24px;
+    height: 24px;
+  }
+  @keyframes nn2-snow-drift {
+    0%   { transform: translate3d(0, 0, 0); opacity: 0; }
+    14%  { opacity: 0.95; }
+    100% { transform: translate3d(var(--dx, 10px), 215px, 0); opacity: 0; }
+  }
+}

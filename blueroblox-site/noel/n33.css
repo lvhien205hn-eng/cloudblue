@@ -1,0 +1,163 @@
+/* n33: Đồng hồ cổ nửa đêm (Antique Gilded Midnight Clock — Prussian Navy, Burnished Brass Gold & Ivory Dial) */
+
+html.nn33 .m3h-win {
+  box-shadow:
+    0 24px 52px -14px rgba(15, 23, 42, 0.52),
+    inset 0 0 0 2.6px rgba(245, 158, 11, 0.85),
+    inset 0 0 0 5px rgba(120, 53, 15, 0.45) !important;
+}
+
+/* Subtle antique brass trim on #cc-box */
+html.nn33 #cc-box .cc-in {
+  border-color: rgba(217, 119, 6, 0.45);
+  box-shadow: 0 12px 28px -16px rgba(15, 23, 42, 0.25);
+}
+
+/* Hero window (.m3h-win): Midnight Prussian navy clockmaker stage behind untouched .m3h-logo */
+.nn33-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 64% 52% at 14% 18%, rgba(251, 191, 36, 0.28), transparent 65%),
+    radial-gradient(ellipse 62% 52% at 86% 84%, rgba(217, 119, 6, 0.24), transparent 66%),
+    linear-gradient(145deg, #071026 0%, #0f1d45 48%, #172554 78%, #09132c 100%);
+}
+
+.nn33-clock-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Slow rotating antique brass gears */
+.nn33-gear-cw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nn33-spin-cw var(--d, 18s) linear var(--dl, 0s) infinite;
+}
+
+.nn33-gear-ccw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nn33-spin-ccw var(--d, 14s) linear var(--dl, 0s) infinite;
+}
+
+.nn33-pendulum {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: nn33-swing 3.6s ease-in-out -0.6s infinite;
+}
+
+.nn33-star-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nn33-twinkle var(--d, 2.8s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Shop section midnight brass filigree & clockwork corners */
+html.nn33 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn33-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 28px;
+  background:
+    radial-gradient(ellipse 70% 180px at 50% 0%, rgba(254, 240, 138, 0.24), transparent 72%),
+    linear-gradient(180deg, rgba(15, 29, 69, 0.16) 0%, rgba(217, 119, 6, 0.06) 44%, transparent 100%);
+}
+
+.nn33-shop-arch {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 200px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Antique pocket watch emblem beside #cat-title */
+html.nn33 #cat-title {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+.nn33-title-watch {
+  display: inline-flex;
+  width: 34px;
+  height: 38px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.3));
+}
+
+/* Product cards: antique gilded brass double-ring accent + corner midnight watch medallion */
+html.nn33 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(254, 240, 138, 0.85),
+    0 0 0 2px rgba(180, 83, 9, 0.34),
+    0 18px 34px -16px rgba(15, 23, 42, 0.34) !important;
+}
+
+.nn33-card-watch {
+  position: absolute;
+  top: -12px;
+  right: 6px;
+  width: 44px;
+  height: 48px;
+  pointer-events: none;
+  z-index: 5;
+  filter: drop-shadow(0 4px 7px rgba(15, 23, 42, 0.35));
+}
+
+@keyframes nn33-spin-cw {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@keyframes nn33-spin-ccw {
+  from { transform: rotate(360deg); }
+  to   { transform: rotate(0deg); }
+}
+
+@keyframes nn33-swing {
+  0%, 100% { transform: rotate(-6deg); }
+  50%      { transform: rotate(6deg); }
+}
+
+@keyframes nn33-twinkle {
+  0%, 100% { transform: scale(0.8); opacity: 0.65; }
+  50%      { transform: scale(1.24); opacity: 1; }
+}
+
+@media (max-width: 600px) {
+  .nn33-shop-arch {
+    height: 110px;
+  }
+  .nn33-card-watch {
+    width: 34px;
+    height: 38px;
+    top: -9px;
+    right: 4px;
+  }
+  .nn33-title-watch {
+    width: 26px;
+    height: 30px;
+  }
+  .nn33-mob-hide {
+    display: none !important;
+  }
+}
