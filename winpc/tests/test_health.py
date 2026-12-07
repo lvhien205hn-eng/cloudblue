@@ -39,6 +39,16 @@ ck("đầu ra rỗng (PowerShell lỗi) → 0 lần, không ném lỗi", e["n24"
 r41 = A.hl_parse("EV=%d|41|0x0000009c|x" % (NOW - 100), NOW)
 ck("41 có BugcheckCode dạng 0x… → mã 0x9c", r41["codes"] == ["0x0000009c"] and r41["hang"] == 0, r41)
 
+rv = A.hl_parse("\n".join([r"VGA=NVIDIA GeForce GTX 1080|27.21.14.6677|PCI\VEN_10DE&DEV_1B80&SUBSYS_1|0|20210610",
+                            r"VGA=Microsoft Basic Display Adapter|10.0.10586.0|PCI\VEN_10DE&DEV_1C03&SUBSYS_2|0|",
+                            r"VGA=Parsec Virtual Display Adapter|0.45.0.0|ROOT\DISPLAY\0000|0|20240125",
+                            r"VGA=GTX 1060|21.21.13.7654|PCI\VEN_10DE&DEV_1C03|43|rac"]), NOW)
+ck("07.12d VGA: tên · bản NVIDIA đổi về 466.77 / 376.54 · 10DE:1B80 · mã lỗi 43 · màn hình ảo không có mã hãng",
+   rv["vga"] == [["NVIDIA GeForce GTX 1080", "466.77", "10DE:1B80", 0, "20210610"], ["Microsoft Basic Display Adapter", "10.0.10586.0", "10DE:1C03", 0, ""],
+                 ["Parsec Virtual Display Adapter", "0.45.0.0", "", 0, "20240125"], ["GTX 1060", "376.54", "10DE:1C03", 43, "rac"]], rv.get("vga"))
+ck("hl_drv_ver: 32.0.15.8278 → 582.78 · hãng khác giữ nguyên", A.hl_drv_ver("32.0.15.8278", "10de") == "582.78" and A.hl_drv_ver("31.0.101.2125", "8086") == "31.0.101.2125")
+ck("HL_PS có đọc Win32_VideoController", "Win32_VideoController" in A.HL_PS)
+
 print("2. hl_gpu_parse — nvidia-smi")
 g = A.hl_gpu_parse("83, 97, 176.52, 180.00\n61, [N/A], [N/A], [N/A]\n\nrac")
 ck("2 card: [83, 97, 177, 180] và [61, None, None, None] · dòng rác bỏ", g == [[83, 97, 177, 180], [61, None, None, None]], g)
@@ -63,6 +73,63 @@ ck("info.health: c = kết quả đọc nhật ký · g = lần đo mới nhất
 h2 = ag.hl_info(NOW + 4000)
 ck("kết quả cũ (nhật ký > 1 giờ, GPU > 5 phút) → không báo", h2 is None, h2)
 ck("không có nvidia-smi → hl_gpu_tick bỏ qua, không lỗi", A.hl_gpu_sample("") is None)
+
+print("3b. 07.12d · 🛠 chỉnh ổn định VPS GPU (TDR + tắt ASPM khe PCIe) — registry / powercfg GIẢ")
+Q_ON = "  Possible Setting Index: 002\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000002\n"
+Q_OFF = "    Chỉ số cài đặt nguồn AC hiện tại: 0x00000000\n    Chỉ số cài đặt nguồn DC hiện tại: 0x00000000\n"
+ck("tune_hex_idx: tiếng Anh / tiếng Việt / rỗng", A.tune_hex_idx(Q_ON) == (1, 2) and A.tune_hex_idx(Q_OFF) == (0, 0) and A.tune_hex_idx("") == (None, None))
+
+
+class FakeRun:
+    def __init__(self): self.calls = []; self.aspm = (1, 2)
+    def __call__(self, argv, **kw):
+        self.calls.append(argv[1:])
+        if argv[1] == "/setacvalueindex": self.aspm = (int(argv[-1]), self.aspm[1])
+        if argv[1] == "/setdcvalueindex": self.aspm = (self.aspm[0], int(argv[-1]))
+        o = Fake(); o.stdout = "Current AC Power Setting Index: 0x%08x\nCurrent DC Power Setting Index: 0x%08x\n" % self.aspm; return o
+
+
+regd = {"TdrDelay": 3}
+fr = FakeRun()
+t1 = A.tune_apply(run=fr, reg=(regd.get, regd.__setitem__))
+ck("lần 1: TdrDelay 3→10, TdrDdiDelay (chưa có)→20, ASPM 1/2→0/0 + setactive", regd == {"TdrDelay": 10, "TdrDdiDelay": 20} and t1["tdr"] == [10, 20]
+   and t1["aspm"] == [0, 0] and len(t1["chg"]) == 3 and ["/setactive", "SCHEME_CURRENT"] in fr.calls, (regd, t1, fr.calls))
+fr2 = FakeRun(); fr2.aspm = (0, 0); regd2 = {"TdrDelay": 30, "TdrDdiDelay": 20}
+t2 = A.tune_apply(run=fr2, reg=(regd2.get, regd2.__setitem__))
+ck("đã đúng (TdrDelay 30 ≥ 10 giữ nguyên, ASPM 0) → không đổi gì, chỉ hỏi", t2["chg"] == [] and regd2["TdrDelay"] == 30 and all(c[0] == "/query" for c in fr2.calls), (t2, fr2.calls))
+import tempfile
+tmpd = tempfile.mkdtemp(prefix="cbtune-")
+ag2 = A.Agent.__new__(A.Agent)
+ag2.cfg = {}; ag2.last_manifest = {}; ag2.hl_res = {"vga": [["GTX 1080", "466.77", "10DE:1B80", 0, ""]], "boot": 1000}; ag2.hl_smi = ""; ag2.tune_res = None
+ag2.hl_at = 0.0; ag2.hl_gpu = None; ag2.hl_gt = 0.0; ag2.hl_tmax = []
+ag2.base = tmpd; ag2.logs_ = []; ag2._log = ag2.logs_.append
+
+
+class S_:
+    def exists(self, p): return os.path.exists(p)
+    def now(self): return 5000
+    def read_text(self, p):
+        with open(p, encoding="utf-8") as f: return f.read()
+    def write_text(self, p, t):
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f: f.write(t)
+
+
+ag2.s = S_()
+os.makedirs(os.path.join(tmpd, "logs"), exist_ok=True)
+r1 = ag2.tune_tick(srv_paths=(), apply=lambda log: {"tdr": [10, 20], "aspm": [0, 0], "chg": ["TdrDelay None→10"]}, boot=1000)
+ck("Agent.tune_tick: card NVIDIA (theo VGA) → chỉnh · vừa đổi TDR, máy khởi động trước lúc đổi → rb=1 (chờ khởi động lại)", r1 == {"tdr": [10, 20], "aspm": [0, 0], "rb": 1}, r1)
+r2 = ag2.tune_tick(srv_paths=(), apply=lambda log: {"tdr": [10, 20], "aspm": [0, 0], "chg": []}, boot=6000)
+ck("sau khi máy khởi động lại (boot > lúc đổi) → hết rb", r2 == {"tdr": [10, 20], "aspm": [0, 0]}, r2)
+ck("info.health có tune", ag2.hl_info(NOW) == {"tune": r2} or (ag2.hl_info(NOW) or {}).get("tune") == r2, ag2.hl_info(NOW))
+ag2.last_manifest = {"pc_tune": False}
+ck("admin tắt (bản kê pc_tune=false) → skip off, không gọi chỉnh", ag2.tune_tick(srv_paths=(), apply=lambda log: 1 / 0) == {"skip": "off"})
+ag2.last_manifest = {}; ag2.hl_res = {"vga": [["Microsoft Hyper-V Video", "10.0", "1414:5353", 0, ""]]}
+ck("không có card NVIDIA → skip nonv", ag2.tune_tick(srv_paths=(), apply=lambda log: 1 / 0) == {"skip": "nonv"})
+ag2.hl_res = {"vga": [["GTX 1080", "466.77", "10DE:1B80", 0, ""]]}
+ck("máy chủ cloud phone (có phonectl.py) → skip srv", ag2.tune_want(srv_paths=(os.path.join(tmpd, "logs"),)) == "srv")
+os.makedirs(os.path.join(tmpd, "vm"), exist_ok=True); open(os.path.join(tmpd, "vm", "maymau.done"), "w").close()
+ck("VPS ảo hoá (vm/maymau.done) → skip vm", ag2.tune_want(srv_paths=()) == "vm")
 
 print("4. HL_PS — PowerShell 5.0 / Windows 1511: không dùng cú pháp mới")
 ck("không dùng ?? / ?. / -Parallel / ternary; có exit 0", all(x not in A.HL_PS for x in (" ?? ", "?.", "-Parallel", " ? ")) and A.HL_PS.rstrip().endswith("exit 0"))
