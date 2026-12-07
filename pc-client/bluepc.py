@@ -1475,7 +1475,7 @@ class Viewer:
         t0 = f"CloudBlue {self.pid} {os.getpid()}" if self.dock is not None else "CloudBlue"      # tên riêng để tìm đúng cửa sổ này khi gắn vào app
         icon = None                                                # 21.11k: logo CloudBlue trên thanh tiêu đề + thanh tác vụ (thay icon rắn mặc định của pygame)
         try:
-            ico = os.path.join(getattr(sys, "_MEIPASS", HERE), "icon.png")
+            ico = app_icon_path()                                  # 07/12: logo Noel khi web bật công tắc Noel
             if os.path.isfile(ico): icon = pygame.image.load(ico); pygame.display.set_icon(icon)
         except Exception as e: log("icon:", e)
         try:
@@ -9918,6 +9918,47 @@ def apply_remote_rtc(pc_json):
     return want
 
 
+# 07/12 · 🎄 Logo Noel đi theo công tắc Noel của web (⚙️ Cài đặt › 🎄 Noel: settings.data noel_on · noel_until · noel_logo).
+#   Chỉ đổi logo cửa sổ + thanh tác vụ (file .exe / lối tắt giữ logo thường). Nhớ trạng thái lần trước trong prefs để mở app không bị nháy logo.
+NOEL_ICON = {"on": bool(prefs().get("noel_ico")), "t": 0.0}
+
+
+def noel_logo_on(d):
+    """d = {"on","until","logo"} (chữ, lấy bằng ->>). Bật khi công tắc Noel bật, chưa quá ngày tự tắt (hết ngày đó giờ VN) và admin không tắt riêng phần logo."""
+    if not isinstance(d, dict) or str(d.get("on") or "").strip().lower() != "true": return False
+    if str(d.get("logo") or "").strip().lower() == "false": return False
+    u = str(d.get("until") or "").strip()
+    if u:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", u): return False
+        try: end = datetime.datetime.strptime(u, "%Y-%m-%d").replace(tzinfo=datetime.timezone(datetime.timedelta(hours=7))) + datetime.timedelta(days=1)
+        except Exception: return False
+        if datetime.datetime.now(datetime.timezone.utc) >= end: return False
+    return True
+
+
+def noel_fetch(timeout=8):
+    """Đọc công tắc Noel (khoá công khai, chỉ 3 ô). Lỗi mạng → giữ trạng thái cũ."""
+    try:
+        sel = urllib.parse.quote("on:data->>noel_on,until:data->>noel_until,logo:data->>noel_logo", safe=":,")
+        code, raw = http("GET", SB + "/rest/v1/settings?id=eq.1&select=" + sel, headers={"apikey": KEY}, timeout=timeout)
+        rows = json.loads(raw.decode("utf-8") or "[]") if code == 200 else None
+        if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+            on = noel_logo_on(rows[0]); NOEL_ICON["t"] = time.time()
+            if on != NOEL_ICON["on"]:
+                NOEL_ICON["on"] = on
+                try: prefs({"noel_ico": on})
+                except Exception: pass
+    except Exception as e: log("noel:", e)
+    return NOEL_ICON["on"]
+
+
+def app_icon_path():
+    """icon_noel.png khi Noel đang bật (có file), còn lại icon.png."""
+    base = getattr(sys, "_MEIPASS", HERE)
+    p = os.path.join(base, "icon_noel.png")
+    return p if NOEL_ICON["on"] and os.path.isfile(p) else os.path.join(base, "icon.png")
+
+
 def fetch_update_info(force=False, timeout=8, with_min=True):
     """Bản app MỚI HƠN đang phát hành (dict của download/pc.json) hoặc None. Kèm bản tối thiểu admin đặt (settings.min_app_pc):
        cổng chặn app cũ vẫn cho đọc settings → app cũ bị chặn vẫn biết để hiện nút cập nhật. Bản chạy thử từ mã nguồn: luôn None."""
@@ -11374,9 +11415,11 @@ class Launcher:
         self.root.bind_all("<MouseWheel>", self._wheel)
         self.root.after(40, self._pump)
         try:
-            ico = os.path.join(getattr(sys, "_MEIPASS", HERE), "icon.png")
+            ico = app_icon_path()                                  # 07/12: logo Noel khi web bật công tắc Noel (nhớ từ lần trước)
             if os.path.isfile(ico): self.root.iconphoto(True, tk.PhotoImage(file=ico))
         except Exception: pass
+        self._noel_ico = NOEL_ICON["on"]
+        threading.Thread(target=lambda: (noel_fetch(), self._q.put(self._noel_icon_sync)), daemon=True).start()
         self.f_h1 = ("Segoe UI", 18, "bold"); self.f_h2 = ("Segoe UI", 12, "bold"); self.f_t = ("Segoe UI", 10); self.f_s = ("Segoe UI", 9)
         try: self.tk = tk = Skin(tk, self.root)                     # 17/11c: từ đây mọi cửa sổ dựng bằng widget đã "mặc áo" (bo góc, nút viên thuốc…)
         except Exception:
@@ -11545,6 +11588,16 @@ class Launcher:
     def ui(self, fn):
         """Luồng nền gửi việc cập nhật giao diện về luồng chính (Tk chỉ an toàn khi gọi từ luồng chính)."""
         self._q.put(fn)
+
+    def _noel_icon_sync(self):
+        """07/12: công tắc Noel đổi → đổi logo cửa sổ ngay (luồng giao diện). Kiểm lại mỗi 30 phút."""
+        try:
+            if NOEL_ICON["on"] != self._noel_ico:
+                self._noel_ico = NOEL_ICON["on"]
+                self.root.iconphoto(True, __import__("tkinter").PhotoImage(file=app_icon_path()))
+        except Exception as e: log("noel icon:", e)
+        try: self.root.after(30 * 60 * 1000, lambda: threading.Thread(target=lambda: (noel_fetch(), self._q.put(self._noel_icon_sync)), daemon=True).start())
+        except Exception: pass
 
     def _pump(self):
         try: self.root.after(40, self._pump)              # hẹn lượt sau TRƯỚC: việc nào mở hộp hỏi (chờ khách trả lời) thì các việc khác vẫn chạy tiếp

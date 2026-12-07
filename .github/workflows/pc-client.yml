@@ -56,6 +56,7 @@ jobs:
           python -m py_compile bluepc.py brstream.py rtclink.py
           $icon = @()
           if (Test-Path icon.png) { $icon = @("--icon", "icon.png", "--add-data", "icon.png;.") }
+          if (Test-Path icon_noel.png) { $icon += @("--add-data", "icon_noel.png;.") }   # 07/12: logo Noel (chỉ hiện khi web bật công tắc Noel)
           python -m PyInstaller --noconfirm --clean --windowed --name CloudBluePC --collect-submodules av --collect-submodules aiortc --collect-submodules aioice --collect-all pylibsrtp --collect-all google_crc32c @icon bluepc.py
           if ($LASTEXITCODE -ne 0) { exit 1 }
           # thử bản exe: đủ thư viện giải mã + cửa sổ chưa (thiếu → báo lỗi, KHÔNG đưa bản hỏng cho khách)

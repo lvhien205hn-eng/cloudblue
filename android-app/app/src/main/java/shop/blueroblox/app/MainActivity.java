@@ -276,6 +276,7 @@ public class MainActivity extends Activity {
         Api.onOutdated = () -> { if (!isFinishing()) Updater.check(this, false); };   // máy chủ báo app cũ → hộp bắt buộc cập nhật
         if (Api.loggedIn()) refresh();
         Updater.check(this, false);
+        NoelIcon.load();                            // 07/12 · 🎄 logo app theo công tắc Noel trên web
         PlayPay.resume(this, this::credited);       // ▶️ bản CH Play: đã trả tiền Google Play mà chưa cộng (mất mạng / tắt app) → gửi lại
         h.removeCallbacks(vis);
         h.postDelayed(vis, 400);                    // quay lại màn này → bật lại hình các ô đang hiện
