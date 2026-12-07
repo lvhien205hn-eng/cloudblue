@@ -23,19 +23,30 @@ final class QtyDisc {
     static volatile int ver = 0;
     static volatile long at = 0;
 
+    /** 07/12 · 🎄 Giảm giá Noel (settings.data.xmas_sale · xmas_sale_pct · xmas_sale_until · xmas_sale_v — máy chủ trừ tiền từ SQL v91). */
+    static volatile boolean xsOn = false;
+    static volatile String xsP = "", xsUntil = "";
+    static volatile double xsVer = 0;
+
     static boolean on() { return ver >= 86; }
 
-    static String sig() { return ver + "|" + String.valueOf(cfg); }
+    static String sig() { return ver + "|" + String.valueOf(cfg) + "|" + xs("cp"); }
 
     /** Tải cấu hình giảm giá (nhớ 60 giây). Gọi ở luồng nền. */
     static void fetch(boolean force) {
         if (!force && at > 0 && System.currentTimeMillis() - at < 60_000L) return;
         try {
-            Object r = Api.get("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v");
+            Object r = Api.get("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v,xs:data->xmas_sale,xp:data->xmas_sale_pct,xu:data->xmas_sale_until,xv:data->xmas_sale_v");
             JSONObject row = r instanceof JSONArray ? ((JSONArray) r).optJSONObject(0) : null;
             if (row != null) {
                 cfg = row.optJSONObject("q");
                 ver = row.optInt("v", 0);
+                Object xs = row.opt("xs"), xp = row.opt("xp"), xu = row.opt("xu"), xv = row.opt("xv");
+                xsOn = Boolean.TRUE.equals(xs);
+                xsP = xp == null || xp == JSONObject.NULL || xp instanceof Boolean ? ""
+                        : (xp instanceof Number && ((Number) xp).doubleValue() == Math.floor(((Number) xp).doubleValue()) ? String.valueOf(((Number) xp).longValue()) : String.valueOf(xp));
+                xsUntil = xu instanceof String ? (String) xu : "";
+                xsVer = xv instanceof Number ? ((Number) xv).doubleValue() : (xv instanceof String ? parseD((String) xv) : 0);
             }
             at = System.currentTimeMillis();
         } catch (Exception ignored) { }
@@ -44,6 +55,28 @@ final class QtyDisc {
     static void load(Runnable done) {
         Api.bg(() -> { fetch(false); return Boolean.TRUE; }, r -> { if (done != null) done.run(); }, m -> { if (done != null) done.run(); });
     }
+
+    private static double parseD(String s) { try { return Double.parseDouble(s.trim()); } catch (Exception e) { return 0; } }
+
+    /** % giảm Noel (0 nếu tắt / máy chủ chưa có v91 / quá ngày). App chỉ bán cloud phone + máy thật → không có Clone. Quy tắc y hệt web + SQL v91. */
+    static int xs(String key) {
+        if (!xsOn || !(xsVer >= 91)) return 0;
+        String u = xsUntil;
+        if (u != null && u.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            try {
+                java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US);
+                f.setTimeZone(java.util.TimeZone.getTimeZone("GMT+07:00"));
+                java.util.Date end = f.parse(u + " 23:59:59");
+                if (end != null && System.currentTimeMillis() > end.getTime()) return 0;
+            } catch (Exception ignored) { }
+        }
+        String r = xsP == null ? "" : xsP;
+        int p = r.matches("\\d{1,2}") ? Integer.parseInt(r) : 25;
+        return Math.max(0, Math.min(90, p));
+    }
+
+    /** Gộp giảm theo số lượng a% với giảm Noel b% — làm tròn như SQL v91. */
+    static int join(int a, int b) { return Math.min(90, 100 - ((100 - a) * (100 - b)) / 100); }
 
     private static int intVal(Object o) {
         if (!(o instanceof Number)) return -1;
@@ -75,10 +108,10 @@ final class QtyDisc {
 
     /** % giảm của đơn (0 nếu chưa bật hoặc không đạt bậc nào). */
     static int pct(String key, int qty) {
-        if (qty < 2) return 0;
         int pct = 0;
-        for (Tier t : tiers(key)) if (t.q <= qty) pct = t.p;
-        return pct;
+        if (qty >= 2) for (Tier t : tiers(key)) if (t.q <= qty) pct = t.p;
+        int x = xs(key);
+        return x > 0 ? join(pct, x) : pct;                          // 07/12 · 🎄 gộp giảm giá Noel
     }
 
     /** Bậc giảm cao nhất (dùng cho giá "từ …" và nhãn ưu đãi). */
@@ -108,23 +141,28 @@ final class QtyDisc {
     /** Giá thấp nhất sau bậc giảm cao nhất (cho hiển thị "từ …"). */
     static double low(double v, String key) {
         Tier b = best(key);
-        return b != null ? v * (100 - b.p) / 100.0 : v;
+        int x = xs(key), p = x > 0 ? join(b != null ? b.p : 0, x) : (b != null ? b.p : 0);
+        return p > 0 ? v * (100 - p) / 100.0 : v;
     }
 
     /** Nhãn ngắn trên thẻ sản phẩm: "🏷️ Mua ≥ 5 giảm 10%" / "🏷️ Mua nhiều giảm đến 12%". */
     static String badge(String key) {
         List<Tier> ts = tiers(key);
         Tier b = best(key);
-        if (b == null) return "";
-        return ts.size() > 1
+        int x = xs(key);
+        String noel = x > 0 ? Ui.L("🎄 Noel giảm " + x + "%", "🎄 Xmas " + x + "% off") : "";
+        if (b == null) return noel;
+        String t = ts.size() > 1
                 ? Ui.L("🏷️ Mua nhiều giảm đến " + b.p + "%", "🏷️ Bulk save up to " + b.p + "%")
                 : Ui.L("🏷️ Mua ≥ " + b.q + " giảm " + b.p + "%", "🏷️ Buy " + b.q + "+ save " + b.p + "%");
+        return noel.isEmpty() ? t : noel + " · " + t;
     }
 
     /** Gợi ý trong hộp đặt mua: dòng giảm đang đạt + gợi ý bậc kế tiếp. */
     static String hint(String key, int qty, double sub0) {
         List<Tier> ts = tiers(key);
-        if (ts.isEmpty()) return "";
+        int x = xs(key);
+        if (ts.isEmpty() && x <= 0) return "";
         int n = Math.max(1, qty);
         Tier hit = null;
         for (Tier t : ts) if (t.q <= n) hit = t;
@@ -134,7 +172,13 @@ final class QtyDisc {
             double after = apply(sub0, key, n);
             long saved = Math.max(0L, Math.round(sub0) - Math.round(after));
             sb.append("🏷️ ").append(Ui.L("Giảm " + hit.p + "% (mua ≥ " + hit.q + ")", hit.p + "% off (buy " + hit.q + "+)"));
-            if (saved > 0) sb.append(": −").append(Ui.vnd(saved));
+            if (saved > 0 && x <= 0) sb.append(": −").append(Ui.vnd(saved));
+        }
+        if (x > 0) {
+            long sv = Math.max(0L, Math.round(sub0) - Math.round(apply(sub0, key, n)));
+            String line = "🎄 " + Ui.L("Giảm giá Noel " + x + "%", "Christmas sale " + x + "% off")
+                    + (hit != null ? Ui.L(" + mua nhiều " + hit.p + "%", " + " + hit.p + "% bulk") : "") + (sv > 0 ? ": −" + Ui.vnd(sv) : "");
+            sb.insert(0, sb.length() > 0 ? line + "\n" : line);
         }
         if (nxt != null) {
             if (sb.length() > 0) sb.append("\n");

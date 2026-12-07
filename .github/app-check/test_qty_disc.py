@@ -123,7 +123,7 @@ ck("khách: thẻ + hộp mua của ĐT đám mây, Máy thật, Proxy, sản ph
 
 print("3. app Android — kiểm tĩnh")
 ck("QtyDisc.java tải đúng settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v, nhớ 60 giây, bật khi ver >= 86",
-   'Api.get("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v")' in QD_J
+   'Api.get("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v,xs:data->xmas_sale,xp:data->xmas_sale_pct,xu:data->xmas_sale_until,xv:data->xmas_sale_v")' in QD_J
    and "60_000L" in QD_J and "ver >= 86" in QD_J and "(s * (100L - p)) / 100L" in QD_J)
 ck("QtyDisc.java kiểm giới hạn 2–999999999 / 1–90 / tối đa 5 bậc / bỏ chữ / trùng q giữ bậc sau (TreeMap)",
    "q < 2 || q > 999999999 || p < 1 || p > 90" in QD_J and "out.size() >= 5" in QD_J
@@ -170,7 +170,7 @@ ma = MockApp(); ma.auth = MockAuth({"q": {"real": [{"q": 2, "p": 5}]}, "v": 86})
 B._QD.update({"t": 0.0, "q": None, "v": 0})
 B.qd_load(ma, True); B.qd_load(ma, False)
 ck("PC qd_load tải đúng REST settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v và nhớ 60 giây",
-   ma.auth.calls == ["settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v"]
+   ma.auth.calls == ["settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v,xs:data->xmas_sale,xp:data->xmas_sale_pct,xu:data->xmas_sale_until,xv:data->xmas_sale_v"]
    and B.qd_pct("real", 2) == 5, (ma.auth.calls, B._QD))
 
 # Kiểm tra RealOrderDlg & OrderDlg tính giá khớp thứ tự CTV -> qty_disc (làm tròn xuống)
@@ -192,12 +192,31 @@ od.s = {"ram": 2, "cpu": 2, "days": 1, "qty": 3, "free": False}
 ck("OrderDlg (ĐT đám mây): 3 máy giảm 10% → 10.800đ (máy miễn phí vẫn 0đ)",
    od.price_raw() == 12000 and od.price() == 10800 and (od.s.update({"free": True}) or od.price() == 0), (od.price_raw(), od.price()))
 
+# 07/12 · 🎄 Giảm giá Noel (SQL v91) — gộp với giảm theo số lượng: 100 − (100 − a)·(100 − b)/100, trần 90
+B._QD.update({"t": 9e9, "q": {"cp": [{"q": 2, "p": 10}]}, "v": 86, "xs": {"on": True, "p": 25, "u": "", "v": 91}})
+ck("PC Noel: 1 máy −25%, 2 máy (bậc 10%) → 33%, qd_low/qd_apply/nhãn/gợi ý",
+   B.qd_pct("cp", 1) == 25 and B.qd_pct("cp", 2) == 33 and B.qd_apply(10000, "cp", 1) == 7500 and B.qd_low(10000, "cp") == 6700.0
+   and B.qd_badge("cp").startswith("🎄 Noel giảm 25%") and B.qd_hint("cp", 2, 10000).startswith("🎄 Giảm giá Noel 25% + mua nhiều 10%: −3.300"),
+   (B.qd_pct("cp", 1), B.qd_pct("cp", 2), B.qd_low(10000, "cp"), B.qd_badge("cp"), B.qd_hint("cp", 2, 10000)))
+for xs, want, why in (({"on": True, "p": 25, "u": "", "v": None}, 0, "máy chủ chưa có v91"), ({"on": False, "p": 25, "u": "", "v": 91}, 0, "tắt"),
+                      ({"on": True, "p": 25, "u": "2000-01-01", "v": 91}, 0, "quá ngày"), ({"on": True, "p": "abc", "u": "", "v": 91}, 25, "% sai → 25"),
+                      ({"on": True, "p": 95, "u": "", "v": 91}, 90, "trần 90"), ({"on": True, "p": 40.0, "u": "2099-12-31", "v": "91"}, 40, "40% còn hạn")):
+    B._QD["xs"] = xs
+    ck("PC Noel: " + why, B.xs_pct("cp") == want, B.xs_pct("cp"))
+B._QD["xs"] = None
+ck("Android QtyDisc có xs() / join() / tải khoá xmas_sale + gộp vào pct / low / badge / hint",
+   all(k in QD_J for k in ("static int xs(String key)", "static int join(int a, int b)", "return x > 0 ? join(pct, x) : pct;", "🎄 Noel giảm ", "Giảm giá Noel ", "!(xsVer >= 91)")))
+
 en_samples = [
     "🏷️ Mua ≥ 5 giảm 10%",
     "🏷️ Mua nhiều giảm đến 12%",
     "🏷️ Giảm 10% (mua ≥ 5): −25.000đ",
     "🏷️ Giảm 10% (mua ≥ 5)",
     "💡 Mua thêm 2 để được giảm 12%",
+    "🎄 Noel giảm 25%",
+    "🎄 Noel giảm 25%  ·  🏷️ Mua ≥ 2 giảm 10%",
+    "🎄 Giảm giá Noel 25%: −2.500đ",
+    "🎄 Giảm giá Noel 25% + mua nhiều 10%: −3.300đ  ·  💡 Mua thêm 2 để được giảm 12%",
     "🏷️ Giảm 10% (mua ≥ 5): −25.000đ  ·  💡 Mua thêm 2 để được giảm 12%",
     "🏷️ Giảm số lượng: −15.000đ",
     "từ 5.400đ",
