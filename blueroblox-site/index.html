@@ -3680,7 +3680,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
         <span class="hint">Tối đa 5 bậc / sản phẩm · Số lượng từ 2 trở lên, không giới hạn · Giảm 1–90% · Không cộng dồn (mua đủ bậc nào giảm theo bậc cao nhất đạt được).</span>
       </div>
       <div class="qda-warn" id="qda-warn" hidden>⚠️ Cần chạy SQL v86 thì khách mới được giảm — trước đó khách vẫn thấy giá cũ (bạn vẫn có thể nhập và lưu cấu hình trước).</div>
-      <div class="hint">Giá thẻ sản phẩm luôn hiện <b>giá thấp nhất có thể</b> (sau bậc giảm cao nhất) kèm nhãn ưu đãi. Các dịch vụ không chọn số lượng (VPS GPU, VPS NVMe, gia hạn) không áp dụng.</div>
+      <div class="hint">Giá thẻ sản phẩm luôn hiện <b>giá thấp nhất có thể</b> (sau bậc giảm cao nhất) kèm nhãn ưu đãi. <b>VPS GPU / VPS ảo hoá</b>: số lượng = số máy cùng loại khách <b>đang thuê</b> + máy đang mua (vd bậc "từ 3" → máy thứ 3 trở đi được giảm; cần SQL v90). Gia hạn / nâng cấp không áp dụng.</div>
       <div class="qda-list" id="qda-list"><div class="hint">Đang tải…</div></div>
       <div class="hm-acts">
         <button class="btn" type="button" id="qda-save">💾 Lưu cấu hình giảm giá</button>
@@ -5387,6 +5387,15 @@ function qdRawTiers(key) {
   return [...byQ.entries()].sort((a, b) => a[0] - b[0]).slice(0, 5).map(([q, p]) => ({ q, p }));
 }
 function qdTiers(key) { return qdOn() ? qdRawTiers(key) : []; }
+/* 07/12: VPS GPU (khoá pcgpu) / VPS ảo hoá (khoá vm) — số lượng = số máy cùng loại đang thuê + 1, máy chủ tính (SQL v90 → qty_disc_v >= 90) */
+const qdRentOn = () => !!(typeof SITE !== "undefined" && SITE && Number(SITE.qty_disc_v) >= 90);
+function qdRentNote(key) {
+  const ts = qdRentOn() ? qdRawTiers(key) : []; if (!ts.length) return "";
+  const vi = typeof LANG === "undefined" || LANG !== "en";
+  return `<div class="hint qd-rent" style="margin-top:6px;color:var(--ok,#16a34a)">🏷️ ${vi ? "Thuê nhiều giảm giá" : "Rent more, pay less"}: `
+    + ts.map(t => (vi ? `từ máy thứ ${t.q} −${t.p}%` : `from machine #${t.q} −${t.p}%`)).join(" · ")
+    + ` <small>(${vi ? "tính theo số máy bạn đang thuê, kể cả máy này — giá giảm được trừ khi thanh toán" : "counted from the machines you already rent, including this one — applied at checkout"})</small></div>`;
+}
 function qdPct(key, qty) {
   const n = Math.floor(+qty || 0); if (n < 2) return 0;
   let pct = 0;
@@ -16770,6 +16779,8 @@ header.top nav a#nav-vm{cursor:pointer}
     if (ar) { ar.hidden = !on; const cb = $i("pc-ar-cb"); if (cb && !on) cb.checked = false; }
     const lb = $i("m-plans-box") && $i("m-plans-box").querySelector("span");
     if (lb) { if (!lb.dataset.t0) lb.dataset.t0 = lb.textContent; lb.textContent = on ? "② " + L("Chọn thời gian thuê", "Choose rental time") : lb.dataset.t0; }
+    let qn = $i("pc-qd-note"); if (!qn && $i("m-plans-box")) { qn = document.createElement("div"); qn.id = "pc-qd-note"; $i("m-plans-box").insertAdjacentElement("afterend", qn); }   // 07/12: thuê nhiều giảm (SQL v90)
+    if (qn) { const h = on && typeof qdRentNote === "function" ? qdRentNote("pcgpu") : ""; qn.innerHTML = h; qn.hidden = !h; }
     if (on) { $i("m-qty").value = 1; let p = null; try { p = selP(); } catch (e) {} heroPaint(p); osPaint(); try { renderPlans(); upd(); } catch (e) {} }
   }
   document.addEventListener("click", e => {
@@ -18199,7 +18210,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         : planInc(p) > N(p.disk_gb) ? ` · ${L("tính tiền", "charged")} ${disk - planInc(p)} GB` : ""})` : ""}`;
     const lack = u && pr ? N(pr.price) - N(u.balance) : 0;
     $i("vms-sum").innerHTML = pr ? `<div class="vmb-line">${spec}${img ? " · " + esc(shortOs(img.name)) : ""} · ${N(pr.days)} ${L("ngày", "days")}</div>
-        <div class="vmb-tot"><span>${L("Tổng", "Total")}</span><b>${money(pr.price)}</b></div>
+        <div class="vmb-tot"><span>${L("Tổng", "Total")}</span><b>${money(pr.price)}</b></div>${typeof qdRentNote === "function" ? qdRentNote("vm") : ""}
         ${u ? `<div class="hint">${L("Số dư", "Balance")} ${money(u.balance)}${lack > 0 ? ` · <span class="vmb-lack">${L("thiếu", "short by")} ${money(lack)} — ${L("bấm Thanh toán để nạp", "press Pay to top up")}</span>` : ""}</div>` : ""}`
       : cu ? `<span class="hint">${L("Chưa có giá cho cấu hình này — chọn lại.", "No price for this configuration.")}</span>` : "";
     const b = $i("vms-pay"); if (b) b.disabled = vmMaint() || !pr;
@@ -20486,7 +20497,9 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const out = [
       { key: "cp", name: "📱 Điện thoại đám mây (Cloud Phone)", cat: "ĐT đám mây" },
       { key: "real", name: "📱 Máy thật (BlueReal)", cat: "Máy thật" },
-      { key: "px", name: "🌐 Proxy dân cư", cat: "Proxy" }
+      { key: "px", name: "🌐 Proxy dân cư", cat: "Proxy" },
+      { key: "pcgpu", name: "🖥️ VPS GPU", cat: "VPS GPU", note: "Số lượng = số máy VPS GPU khách đang thuê + máy đang mua" },   // 07/12 (SQL v90)
+      { key: "vm", name: "☁️ VPS ảo hoá (VPS NVMe)", cat: "VPS ảo hoá", note: "Số lượng = số VPS ảo hoá khách đang thuê + máy đang mua" }
     ];
     for (const p of (typeof P !== "undefined" && Array.isArray(P) ? P : [])) {
       if (!p || !p.id || (typeof window.isAutoPc === "function" && window.isAutoPc(p))) continue;
@@ -20513,6 +20526,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       return `<div class="qda-row" data-qdkey="${esc(it.key)}" data-qdname="${esc(it.name)}">
         <div class="qda-head"><b>${esc(it.name)}</b><span class="pill">${esc(it.cat)}</span>
           <button class="btn ghost sm" type="button" data-qdadd="1" style="margin-left:auto"${ts.length >= 5 ? " disabled" : ""}>➕ Thêm bậc</button></div>
+        ${it.note ? `<div class="hint">${esc(it.note)}${typeof qdRentOn === "function" && !qdRentOn() ? " · ⚠️ cần chạy SQL v90 thì khách mới được giảm" : ""}</div>` : ""}
         <div class="qda-tiers">${ts.map(t => tierHtml(t.q, t.p)).join("")}</div></div>`;
     }).join("");
   }
