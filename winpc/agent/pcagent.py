@@ -45,6 +45,8 @@
 #      Cân CPU: cả máy chờ 10 phút giữa 2 lần dời (chống đảo qua đảo lại).
 #    · (07.12h) 🧠 RAM hỏng khe nào + tự loại trang RAM lỗi: đọc WHEA chi tiết (CPER / MCA + bảng ACPI SRAT) → chỉ đúng khe RAM A–H (CPU 1/2,
 #      kênh 0–3) & số trang RAM Windows đã loại; khi có lỗi RAM thật → bật chính sách PFA (MemPersistOffline 1, MemPfaThreshold ≤ 4).
+#    · (07.12i) 📦 WinRAR tự cài 1 lần cho mọi máy Windows khách thuê (bỏ qua máy chủ cloud phone) — tải bản 7.23 tiếng Việt, kiểm sha256 + chữ ký
+#      Authenticode (win.rar GmbH), cài im lặng /S, ghi logs\winrar.done, lỗi thử lại sau 2 giờ (tối đa 3 lần), báo web info.winrar.
 #    · (07.12g) 🔧 tự sửa driver VGA: card NVIDIA báo mã 32 (dịch vụ driver nvlddmkm bị đặt Disabled — 07/12 máy 100 sau khi Windows Update
 #      tự cập nhật + khởi động lại: card mất driver, khách treo tool không có card đồ hoạ) → đặt lại Start = 3 + khởi động lại RIÊNG thiết bị card
 #      (tắt / bật thiết bị, không khởi động lại máy). Tối đa 1 lần / 6 giờ; vẫn lỗi → web báo "cần khởi động lại máy".
@@ -69,7 +71,7 @@ import cbrec                                                     # noqa: E402
 import cbsys                                                     # noqa: E402
 from cbsys import BUS_EXTERNAL, WIN, WinSys                                    # noqa: E402
 
-AGENT_VER = "07.12h"
+AGENT_VER = "07.12i"
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
 UPDATE_REL = re.compile(r"^(agent|lib|os|pe)/[A-Za-z0-9_.-]{1,60}\.(py|cmd|xml|json|txt|pem|ini)$")
 UPDATE_BASE = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/"       # chỉ nhận bản cập nhật từ kho này
@@ -105,6 +107,16 @@ CHROME_TIMEOUT_S = 1200                      # tối đa 20 phút cho msiexec / 
 CHROME_PATHS = (r"C:\Program Files\Google\Chrome\Application\chrome.exe",
                 r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe")
 CHROME_POL_KEY = r"HKLM\SOFTWARE\Policies\Google\Chrome"
+WINRAR_URL = "https://www.rarlab.com/rar/winrar-x64-723vn.exe"
+WINRAR_SHA = "e9b0a91ce03726a16d29d437c78567c3b4c561086380f14a318cc6ceab2037ef"
+WINRAR_FILE = "cb-winrar-723vn.exe"
+WINRAR_ARGS = ("/S",)
+WINRAR_PATHS = (r"C:\Program Files\WinRAR\WinRAR.exe", r"C:\Program Files (x86)\WinRAR\WinRAR.exe")
+WINRAR_SIGNER = "win.rar GmbH"
+WINRAR_MIN_BYTES = 1 << 20
+WINRAR_MAX_TRIES = 3
+WINRAR_RETRY_S = 2 * 3600
+WINRAR_TIMEOUT_S = 600
 
 
 # ====================================================================================== đọc phần cứng (không cần WMI)
@@ -411,9 +423,9 @@ def chrome_installer_for(build):
             "note": "2012 R2: Chrome 109 (Google ngừng cập nhật cho Windows này)"}
 
 
-def chrome_state(done_json, exists):
-    """Hàm thuần: xét trạng thái cài Google Chrome từ logs\\chrome.done (dict / JSON str / None) và chrome.exe đang tồn tại hay không.
-       → 'done' (đã cài xong — khách gỡ sau đó cũng không cài lại) | 'present' (đã có sẵn) | 'give_up' (đã lỗi 3 lần) | 'install'."""
+def soft_state(done_json, exists, max_tries):
+    """Hàm thuần: xét trạng thái tự cài phần mềm từ file *.done (dict / JSON str / None) và file exe đang tồn tại hay không.
+       → 'done' (đã cài xong — khách gỡ sau đó cũng không cài lại) | 'present' (đã có sẵn) | 'give_up' (đã lỗi đủ max_tries lần) | 'install'."""
     d = None
     if isinstance(done_json, dict):
         d = done_json
@@ -430,9 +442,15 @@ def chrome_state(done_json, exists):
     if d:
         try: tries = int(d.get("tries") or 0)
         except (TypeError, ValueError): tries = 0
-        if tries >= CHROME_MAX_TRIES:
+        if tries >= max_tries:
             return "give_up"
     return "install"
+
+
+def chrome_state(done_json, exists):
+    """Hàm thuần: xét trạng thái cài Google Chrome từ logs\\chrome.done (dict / JSON str / None) và chrome.exe đang tồn tại hay không.
+       → 'done' (đã cài xong — khách gỡ sau đó cũng không cài lại) | 'present' (đã có sẵn) | 'give_up' (đã lỗi 3 lần) | 'install'."""
+    return soft_state(done_json, exists, CHROME_MAX_TRIES)
 
 
 def chrome_exe_path(paths=CHROME_PATHS):
@@ -489,13 +507,16 @@ def chrome_download(url, dst, base=BASE, timeout=300, limit=300 << 20):
     return got
 
 
-def chrome_verify_sig(path):
-    """Kiểm chữ ký Authenticode của file tải về (Status Valid, Subject chứa 'Google'), cửa sổ ẩn, timeout 60s. → (hợp lệ?, chi tiết)."""
+def chrome_verify_sig(path, signer="Google"):
+    """Kiểm chữ ký Authenticode của file tải về (Status Valid, Subject chứa `signer`), cửa sổ ẩn, timeout 60s. → (hợp lệ?, chi tiết)."""
+    if not str(signer or "").strip():
+        return False, "BAD:no_signer"
     ps = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
     cmd = ("$s = Get-AuthenticodeSignature -FilePath $env:CB_SIG_PATH; "
-           "if ($s -and ('' + $s.Status) -eq 'Valid' -and $s.SignerCertificate -and ('' + $s.SignerCertificate.Subject) -match 'Google') "
+           "if ($s -and ('' + $s.Status) -eq 'Valid' -and $s.SignerCertificate -and $env:CB_SIG_WHO "
+           "-and ('' + $s.SignerCertificate.Subject) -match [regex]::Escape($env:CB_SIG_WHO)) "
            "{ Write-Output 'OK' } else { Write-Output ('BAD:' + ('' + $s.Status)) }")
-    env = dict(os.environ, CB_SIG_PATH=str(path))
+    env = dict(os.environ, CB_SIG_PATH=str(path), CB_SIG_WHO=str(signer))
     try:
         r = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command", cmd],
                            capture_output=True, timeout=60, env=env, creationflags=0x08000000 if WIN else 0)
@@ -564,6 +585,63 @@ def chrome_install_win(build, base=BASE, log=lambda m: None, download=None, veri
             except Exception: pass
             return True, chrome_version(exe) if isinstance(exe, str) else "", ""
         return False, "", "cai xong (ma %s) nhung chua thay chrome.exe %s" % (rc, out.strip()[:80])
+    except Exception as e:
+        return False, "", "%s: %s" % (type(e).__name__, str(e)[:160])
+    finally:
+        try:
+            if os.path.exists(dst): os.remove(dst)
+        except OSError: pass
+
+
+# ====================================================================================== 07.12i · WinRAR cho mọi máy Windows thuê
+def winrar_exe_path(paths=WINRAR_PATHS):
+    """Trả đường dẫn WinRAR.exe đầu tiên tồn tại trên máy, hoặc ''."""
+    for p in paths:
+        try:
+            if os.path.isfile(p): return p
+        except OSError: pass
+    return ""
+
+
+def winrar_state(done_json, exists):
+    """Hàm thuần: xét trạng thái cài WinRAR từ logs\\winrar.done (dict / JSON str / None) và WinRAR.exe đang tồn tại hay không.
+       → 'done' | 'present' | 'give_up' | 'install'."""
+    return soft_state(done_json, exists, WINRAR_MAX_TRIES)
+
+
+def winrar_install_win(base=BASE, log=lambda m: None, download=None, verify_sig=None, run_inst=None, check_exists=None):
+    """Tải + kiểm kích thước (> 1 MB) + kiểm sha256 + kiểm chữ ký Authenticode (win.rar GmbH) + cài WinRAR im lặng (/S).
+       → (ok, ver, err). Không bao giờ ném lỗi."""
+    dl = download or (lambda u, d: chrome_download(u, d, base=base))
+    vsig = verify_sig or (lambda p: chrome_verify_sig(p, WINRAR_SIGNER))
+    rinst = run_inst or chrome_run_inst
+    chk = check_exists or winrar_exe_path
+    dst = os.path.join(tempfile.gettempdir(), WINRAR_FILE)
+    try:
+        try:
+            if os.path.exists(dst): os.remove(dst)
+        except OSError: pass
+        log("WinRAR: đang tải %s" % WINRAR_URL)
+        dl(WINRAR_URL, dst)
+        sz = os.path.getsize(dst) if os.path.isfile(dst) else 0
+        if sz <= WINRAR_MIN_BYTES:
+            return False, "", "file tai ve qua nho (%d byte)" % sz
+        h = hashlib.sha256()
+        with open(dst, "rb") as fh:
+            for blk in iter(lambda: fh.read(1 << 20), b""): h.update(blk)
+        if h.hexdigest().lower() != WINRAR_SHA.lower():
+            return False, "", "sha256 bo cai khong khop (%s)" % h.hexdigest()[:16]
+        ok_sig, detail = vsig(dst)
+        if not ok_sig:
+            return False, "", "chu ky Authenticode khong hop le (%s)" % (detail or "?")
+        argv = [dst] + list(WINRAR_ARGS)
+        rc, out = rinst(argv, WINRAR_TIMEOUT_S)
+        if rc != 0:
+            return False, "", "bo cai WinRAR tra ma %s %s" % (rc, (out or "").strip()[:80])
+        exe = chk()
+        if exe:
+            return True, "7.23", ""
+        return False, "", "cai xong (ma %s) nhung chua thay WinRAR.exe %s" % (rc, (out or "").strip()[:80])
     except Exception as e:
         return False, "", "%s: %s" % (type(e).__name__, str(e)[:160])
     finally:
@@ -1484,6 +1562,10 @@ class Agent:
         self.chrome_status = ""             # "" | "not_vm" | "present" | "done" | "give_up" | "busy" | "ok" | "fail" | "err"
         self.chrome_retry_at = None         # 07.12a: cài lỗi → lúc được thử lại (trong lần agent chạy này)
         self.chrome_ver = ""; self.chrome_err = ""; self.chrome_tries = 0
+        self.winrar_checked = False         # 07.12i: mỗi lần agent chạy xét tự cài WinRAR (mọi máy Windows trừ máy chủ cloud phone) tối đa 1 lần
+        self.winrar_status = ""             # "" | "skip" | "present" | "done" | "give_up" | "busy" | "ok" | "fail" | "err"
+        self.winrar_retry_at = None         # 07.12i: cài lỗi → lúc được thử lại (trong lần agent chạy này)
+        self.winrar_ver = ""; self.winrar_err = ""; self.winrar_tries = 0
         self.cf_res = None                  # 07.12a: kết quả cân CPU gần nhất (info.cpu_fair) · cf_at: lúc có kết quả · cf_off: đã trả app về nhóm cũ (admin tắt)
         self.cf_at = 0.0; self.cf_off = False; self.cf_srv = None
         self.hl_res = None; self.hl_at = 0.0     # 07.12c · 🩺 kết quả đọc nhật ký sập (hl_scan) + lúc đọc
@@ -1540,6 +1622,10 @@ class Agent:
         try:                                                        # 07.12a · VPS ảo hoá: Google Chrome đã có / đang cài / lỗi gì → web admin
             c = self.chrome_info()
             if c: i["chrome"] = c
+        except Exception: pass
+        try:                                                        # 07.12i · WinRAR đã có / đang cài / lỗi gì → web admin
+            w = self.winrar_info()
+            if w: i["winrar"] = w
         except Exception: pass
         try:                                                        # 07.12a · ⚖️ cân CPU giữa 2 CPU (máy 2 CPU)
             f = self.cf_info()
@@ -1657,6 +1743,16 @@ class Agent:
         if self.chrome_ver: out["v"] = re.sub(r"[^0-9.]", "", self.chrome_ver)[:24]
         if self.chrome_tries: out["n"] = int(self.chrome_tries)
         if self.chrome_err and st in ("fail", "err", "give_up"): out["e"] = re.sub(r"[^ -~]", "?", self.chrome_err)[:120]
+        return out
+
+    def winrar_info(self):
+        """07.12i · {"s": tình trạng, "v": bản, "n": số lần đã thử, "e": lỗi gần nhất} — mọi máy Windows (bỏ qua / chưa xét → None)."""
+        st = self.winrar_status
+        if not st or st == "skip": return None
+        out = {"s": st}
+        if self.winrar_ver: out["v"] = re.sub(r"[^0-9.]", "", self.winrar_ver)[:24]
+        if self.winrar_tries: out["n"] = int(self.winrar_tries)
+        if self.winrar_err and st in ("fail", "err", "give_up"): out["e"] = re.sub(r"[^ -~]", "?", self.winrar_err)[:120]
         return out
 
     # ------------------------------------------------------------------ 07.12a · ⚖️ cân CPU giữa 2 CPU
@@ -2458,12 +2554,84 @@ class Agent:
             self.log("Google Chrome: lỗi xét cài đặt: %r" % (e,))
             return "err"
 
+    def winrar_heal(self, installer=None, exists_fn=None, srv_paths=CF_SRV):
+        """07.12i · Mọi máy Windows khách thuê (trừ máy chủ cloud phone): tự cài WinRAR 1 lần ở luồng nền (không chặn vòng chính).
+           Khách tự gỡ WinRAR sau khi đã có logs\\winrar.done (ok=true) → không cài lại. Thất bại 3 lần → thôi."""
+        try:
+            if self.winrar_checked:
+                if not (self.winrar_retry_at is not None and self.winrar_status in ("fail", "err") and self.s.now() >= self.winrar_retry_at):
+                    return self.winrar_status or "done"
+                self.winrar_retry_at = None                         # lần trước lỗi → 2 giờ sau thử lại (không chờ máy khởi động lại)
+            self.winrar_checked = True
+            if not WIN:
+                self.winrar_status = "skip"; return "skip"
+            if any((self.s.exists(x) or os.path.exists(x)) for x in srv_paths):
+                self.winrar_status = "skip"; return "skip"
+            done_path = self.p("logs\\winrar.done")
+            done = C.load_json(self.s, done_path)
+            if isinstance(done, dict) and done.get("ok") is not True and done.get("agent") != AGENT_VER:
+                try: old_tries = int(done.get("tries") or 0)
+                except (TypeError, ValueError): old_tries = 0
+                if old_tries > 0:
+                    done = dict(done, tries=0)                      # lỗi ghi ở bản agent CŨ (kể cả đã "thôi" sau 3 lần) → bản mới được thử lại đủ 3 lần
+            chk = exists_fn or winrar_exe_path
+            exe = chk()
+            st = winrar_state(done, bool(exe))
+            if isinstance(done, dict):
+                try: self.winrar_tries = int(done.get("tries") or 0)
+                except (TypeError, ValueError): pass
+                self.winrar_ver = str(done.get("ver") or ""); self.winrar_err = str(done.get("err") or "")
+            if st == "present":
+                if done is None:
+                    try: C.save_json(self.s, done_path, {"ok": True, "ver": "", "tries": 0, "ts": int(self.s.now()), "had": True})
+                    except Exception: pass
+                self.winrar_status = "present"; return "present"
+            if st in ("done", "give_up"):
+                self.winrar_status = st; return st
+            try: prev_tries = int((done or {}).get("tries") or 0) if isinstance(done, dict) else 0
+            except (TypeError, ValueError): prev_tries = 0
+            tries = prev_tries + 1
+            inst = installer or (lambda: winrar_install_win(base=self.base, log=self.log, check_exists=chk))
+            self.winrar_status = "busy"
+
+            def run():
+                try:
+                    ok, ver, err = inst()
+                    rec = {"ok": bool(ok), "ver": ver or "", "tries": tries, "ts": int(self.s.now()), "agent": AGENT_VER}
+                    if not ok and err: rec["err"] = str(err)[:200]
+                    try: C.save_json(self.s, done_path, rec)
+                    except Exception: pass
+                    self.winrar_status = "ok" if ok else "fail"
+                    self.winrar_tries = tries; self.winrar_ver = ver or ""; self.winrar_err = "" if ok else str(err or "")[:200]
+                    if not ok and tries < WINRAR_MAX_TRIES: self.winrar_retry_at = self.s.now() + WINRAR_RETRY_S
+                    if ok:
+                        self.log("WinRAR: đã cài xong (%s, lần %d)" % (ver or "?", tries))
+                    else:
+                        self.log("WinRAR: chưa cài được (lần %d/%d): %s%s"
+                                 % (tries, WINRAR_MAX_TRIES, str(err)[:160], " — thôi không thử nữa" if tries >= WINRAR_MAX_TRIES else ""))
+                except Exception as e:
+                    rec = {"ok": False, "ver": "", "tries": tries, "ts": int(self.s.now()), "err": str(e)[:200], "agent": AGENT_VER}
+                    try: C.save_json(self.s, done_path, rec)
+                    except Exception: pass
+                    self.winrar_status = "fail"
+                    self.winrar_tries = tries; self.winrar_err = str(e)[:200]
+                    if tries < WINRAR_MAX_TRIES: self.winrar_retry_at = self.s.now() + WINRAR_RETRY_S
+                    self.log("WinRAR: lỗi luồng cài (lần %d/%d): %r" % (tries, WINRAR_MAX_TRIES, e))
+            threading.Thread(target=run, name="winrar-heal", daemon=True).start()
+            return "start"
+        except Exception as e:
+            self.winrar_status = "err"
+            self.log("WinRAR: lỗi xét cài đặt: %r" % (e,))
+            return "err"
+
     def tick(self):
         """1 nhịp làm việc. Trả số giây nghỉ trước nhịp sau."""
         nap = self._tick()
         if not self.rebooting:
             self.remote_keep()
             self.chrome_heal()
+            try: self.winrar_heal()
+            except Exception as e: self.log("WinRAR: lỗi gọi cài đặt: %r" % (e,))
         self.write_status()
         return nap
 
