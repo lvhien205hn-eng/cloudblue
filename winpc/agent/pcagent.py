@@ -37,6 +37,8 @@
 #    · (07.12b) VPS ảo hoá Windows Server 2012 R2: link "latest/chrome_installer.exe" của Google nay chuyển sang ChromeSetup.exe đòi Windows 10
 #      (WinError 193 trên 2012 R2) → tải thẳng bộ cài offline Chrome 109.0.5414.168 chính chủ (dl.google.com/release2 — bản cuối cho 2012 R2),
 #      kiểm sha256 + chữ ký Google, cài cho cả máy (--system-level)
+#    · (07.12c) 🩺 sức khoẻ máy → web admin: số lần SẬP 3 ngày + mã màn xanh / treo cứng, ai khởi động lại (1074), lỗi phần cứng WHEA,
+#      driver card đồ hoạ treo (4101 / nvlddmkm), minidump, số thanh RAM / khe, nhiệt độ + % + công suất GPU (cao nhất 1 giờ) — chỉ đọc
 #  Máy cho thuê KHÔNG giữ khoá bí mật nào của hệ thống: chỉ khoá công khai của web + mã riêng của chính máy này.
 #
 #  Lệnh tại máy (PowerShell Admin):   C:\CloudBluePC\cbpc.cmd status | reinstall <bản> [all|disk|system] | enroll | log
@@ -54,7 +56,7 @@ import cbrec                                                     # noqa: E402
 import cbsys                                                     # noqa: E402
 from cbsys import BUS_EXTERNAL, WIN, WinSys                                    # noqa: E402
 
-AGENT_VER = "07.12b"
+AGENT_VER = "07.12c"
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
 UPDATE_REL = re.compile(r"^(agent|lib|os|pe)/[A-Za-z0-9_.-]{1,60}\.(py|cmd|xml|json|txt|pem|ini)$")
 UPDATE_BASE = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/"       # chỉ nhận bản cập nhật từ kho này
@@ -569,6 +571,7 @@ def chrome_install_win(build, base=BASE, log=lambda m: None, download=None, veri
 # "cpu_fair": false trên máy. Máy chủ cloud phone (có C:\blue\phonectl.py) bỏ qua — cloudphoned đã tự cân máy ảo ở đó.
 CF_MIN, CF_DIFF, CF_MAX, CF_COOL_S, CF_DENY_S = 35.0, 15.0, 2, 900, 6 * 3600
 CF_SAMPLE_S, CF_EVERY_S, CF_FIRST_S = 3.0, 60, 120
+CF_GAP_S = 600                                   # 07.12c: vừa dời ở máy → 10 phút CẢ MÁY không dời thêm (07/12 máy 100: Roblox 1→2 rồi 63 giây sau 2 Roblox khác 2→1 = đảo qua đảo lại)
 CF_TRACK = 0.05                                  # tiến trình dùng ≥ chừng này luồng mới theo dõi (bỏ tiến trình đứng yên)
 CF_FRESH_S = 300                                 # kết quả cũ hơn 5 phút thì không báo web nữa
 CF_SRV = (r"C:\blue\phonectl.py", r"C:\blue\cloudphoned.py")
@@ -835,6 +838,8 @@ def cf_round(w, path, on=True, dry=False, now=time.time, sleep=time.sleep, mypid
         if stray and not dry: rep += w.move(stray, int(pin))[0]
         procs[k]["g"] = int(pin)
     moves, info = cf_plan(grp, procs, new, t)
+    last_mv = max([float(x[0]) for x in log] or [0.0])
+    if moves and t - last_mv < CF_GAP_S: moves, info = [], dict(info, why="cho")      # 07.12c: còn trong 10 phút sau lần dời trước → chờ
     moved = []
     for k, f, to, u in moves:
         e = new[k]
@@ -860,6 +865,153 @@ def cf_round(w, path, on=True, dry=False, now=time.time, sleep=time.sleep, mypid
            "deny": sum(1 for e in new.values() if float(e.get("deny") or 0) > t), "rep": rep, "cfg": [CF_MIN, CF_DIFF, CF_MAX, int(CF_COOL_S)]}
     if not dry: _cf_save(path, {"t": t, "procs": new, "log": log[-200:], "ema": {} if moved else {"t": t, "g": raw_g}})   # vừa dời → lần sau đo mới hẳn
     return cf_metric(res, log, t), acts
+
+
+# ====================================================================================== 07.12c · 🩺 SỨC KHOẺ MÁY (vì sao máy sập)
+# VPS GPU khách báo "treo được vài tab là sập hẳn" (07/12: máy 113 / 100 / 21 / 30 khởi động lại giữa chừng) mà web không biết vì sao.
+# Agent đọc nhật ký System 3 ngày (cùng cách cloudphoned 06/12c): 41 = Kernel-Power tắt ngang (BugcheckCode ≠ 0 → màn xanh, = 0 → treo cứng /
+# mất điện / nguồn yếu), 1001 = BugCheck màn xanh, 6008 = tắt không bình thường, 1074 = ai / chương trình nào chủ động khởi động lại
+# (khách bấm, Windows Update…) · số lỗi phần cứng WHEA · số lần driver card đồ hoạ treo rồi tự hồi (Display 4101 / nvlddmkm) · số file
+# minidump · số thanh RAM / số khe · nhiệt độ + % + công suất GPU (nvidia-smi ~1 phút / lần, giữ nhiệt cao nhất 1 giờ). Chỉ ĐỌC, không đổi gì trên máy.
+HL_SCAN_S, HL_GPU_S, HL_FIRST_S, HL_TMAX_S = 600, 60, 60, 3600
+HL_PS = (
+    r"$b = try { (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime } catch { $null }; "
+    r"if ($b) { 'BOOT=' + [int64](($b.ToUniversalTime() - [datetime]'1970-01-01').TotalSeconds) }; "
+    r"$s = (Get-Date).AddDays(-3); $e0 = [datetime]'1970-01-01'; "
+    r"try { Get-WinEvent -FilterHashtable @{LogName='System'; Id=41,1001,6008,1074; StartTime=$s} -ErrorAction SilentlyContinue "
+    r"| Where-Object { ($_.Id -eq 41 -and $_.ProviderName -match 'Kernel-Power') -or ($_.Id -eq 6008 -and $_.ProviderName -match 'EventLog') "
+    r"-or ($_.Id -eq 1001 -and $_.ProviderName -match 'BugCheck|SystemErrorReporting') -or ($_.Id -eq 1074 -and $_.ProviderName -match 'User32') } "
+    r"| Select-Object -First 120 | ForEach-Object { "
+    r"$ts = [int64](($_.TimeCreated.ToUniversalTime() - $e0).TotalSeconds); "
+    r"$p0 = if ($_.Properties -and $_.Properties.Count -gt 0) { '' + $_.Properties[0].Value } else { '' }; "
+    r"$msg = (($_.Message -replace '[\r\n]+',' ') -replace '\|',' '); "
+    r"if ($msg.Length -gt 200) { $msg = $msg.Substring(0, 200) }; "
+    r"'EV=' + $ts + '|' + $_.Id + '|' + ($p0 -replace '\|',' ') + '|' + $msg } } catch {}; "
+    r"try { 'WHEA=' + @(Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-WHEA-Logger'; StartTime=$s} "
+    r"-MaxEvents 999 -ErrorAction SilentlyContinue).Count } catch {}; "
+    r"try { $nv = @(Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Display','nvlddmkm'; StartTime=$s} -MaxEvents 999 "
+    r"-ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -eq 'nvlddmkm' -or $_.Id -eq 4101 }); 'NV=' + $nv.Count; "
+    r"if ($nv.Count) { 'NVT=' + [int64](($nv[0].TimeCreated.ToUniversalTime() - $e0).TotalSeconds) } } catch {}; "
+    r"try { 'DMP=' + @(Get-ChildItem ($env:SystemRoot + '\Minidump\*.dmp') -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $s }).Count } catch {}; "
+    r"try { 'RAM=' + ((@(Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop) | ForEach-Object { [int]($_.Capacity / 1GB) }) -join ',') } catch {}; "
+    r"try { 'SLOTS=' + [int]((Get-CimInstance Win32_PhysicalMemoryArray -ErrorAction Stop | Measure-Object -Property MemoryDevices -Sum).Sum) } catch {}; "
+    r"exit 0"
+)
+
+
+def _hl_bugcheck(eid, p0, msg):
+    """Mã màn xanh từ 1 sự kiện (41: Properties[0] = BugcheckCode · 1001: '0x…' trong lời) — 0 = không có mã (treo cứng / mất điện)."""
+    s = (p0 or "").strip()
+    if eid == 41:
+        if re.fullmatch(r"0x[0-9a-fA-F]+|\d+", s):
+            try: return int(s, 0)
+            except ValueError: pass
+        m = re.search(r"BugcheckCode\s*[:=]?\s*(0x[0-9a-fA-F]+|\d+)", msg or "", re.I)
+        if m:
+            try: return int(m.group(1), 0)
+            except ValueError: pass
+        return 0
+    if eid == 1001:
+        m = re.search(r"\b0x([0-9a-fA-F]{1,8})\b", s + " " + (msg or ""))
+        if m:
+            try: return int(m.group(1), 16)
+            except ValueError: pass
+    return 0
+
+
+def _hl_who(msg):
+    """1074: tên chương trình đã chủ động tắt / khởi động lại (vd shutdown.exe, TrustedInstaller.exe, MoUsoCoreWorker.exe, explorer.exe)."""
+    m = re.search(r"([A-Za-z0-9_.-]+\.exe)", msg or "", re.I)
+    return m.group(1)[:32] if m else "?"
+
+
+def hl_parse(text, now=None):
+    """Hàm thuần (bộ thử gọi thẳng): đầu ra HL_PS → {"n24", "n72": số lần SẬP (41 / 1001 / 6008 trong 120 giây = 1 lần), "last": epoch lần sập
+       mới nhất, "codes": ["0x00000116", …] (mã màn xanh, mới nhất trước, 0 = treo cứng / mất điện → không ghi), "hang": số lần sập KHÔNG có mã,
+       "rs": [[epoch, "tên.exe"], …] (≤ 5 lần chủ động khởi động lại gần nhất), "boot", "whea", "nv", "nvt", "dmp", "ram": [GB / thanh], "slots"}."""
+    now_ts = time.time() if now is None else float(now)
+    out = {"n24": 0, "n72": 0, "last": None, "codes": [], "hang": 0, "rs": [], "boot": None}
+    evs = []
+    for raw in (text or "").splitlines():
+        ln = raw.strip()
+        if "=" not in ln: continue
+        k, v = ln.split("=", 1)
+        if k == "EV":
+            parts = v.split("|", 3)
+            if len(parts) < 2: continue
+            try: ts = int(float(parts[0].strip())); eid = int(parts[1].strip())
+            except ValueError: continue
+            if ts <= 0 or ts > now_ts + 3600 or now_ts - ts > 72 * 3600: continue
+            p0 = parts[2] if len(parts) > 2 else ""; msg = parts[3] if len(parts) > 3 else ""
+            if eid == 1074:
+                if len(out["rs"]) < 5: out["rs"].append([ts, _hl_who(msg)])
+            elif eid in (41, 1001, 6008):
+                evs.append((ts, eid, _hl_bugcheck(eid, p0, msg)))
+        elif k in ("BOOT", "WHEA", "NV", "NVT", "DMP", "SLOTS"):
+            try:
+                n = int(float(v.strip()))
+                if n >= 0: out[k.lower()] = n
+            except ValueError: pass
+        elif k == "RAM":
+            out["ram"] = [int(x) for x in v.split(",") if x.strip().isdigit()][:32]
+    evs.sort(key=lambda x: x[0], reverse=True)
+    cl = []                                                          # [ts, code] mới nhất trước — 41 + 6008 + 1001 của cùng 1 lần sập (≤ 120 s) gộp 1
+    for ts, eid, code in evs:
+        if cl and abs(cl[-1][0] - ts) <= 120:
+            if not cl[-1][1] and code: cl[-1][1] = code
+        else:
+            cl.append([ts, code])
+    out["n24"] = sum(1 for ts, _ in cl if now_ts - ts <= 86400)
+    out["n72"] = len(cl)
+    out["hang"] = sum(1 for _, c in cl if not c)
+    if cl: out["last"] = cl[0][0]
+    for _, c in cl:
+        hx = "0x%08x" % c
+        if c and hx not in out["codes"]: out["codes"].append(hx)
+        if len(out["codes"]) >= 5: break
+    out["rs"].sort(key=lambda x: -x[0])
+    return out
+
+
+def hl_smi_path():
+    """nvidia-smi: PATH → System32 → thư mục NVSMI → kho driver (driver cũ cài từ ISO không đưa vào PATH). Không có → ''."""
+    import glob, shutil
+    p = shutil.which("nvidia-smi") or ""
+    if p: return p
+    for c in [r"C:\Windows\System32\nvidia-smi.exe", r"C:\Program Files\NVIDIA Corporation\NVSMI\nvidia-smi.exe"] + \
+             sorted(glob.glob(r"C:\Windows\System32\DriverStore\FileRepository\nv*\nvidia-smi.exe"), reverse=True):
+        if os.path.isfile(c): return c
+    return ""
+
+
+def hl_gpu_parse(text):
+    """Hàm thuần: 'nhiệt, %, W, W giới hạn' từng dòng (csv, noheader, nounits) → [[°C, %, W, W giới hạn], …] (số lỗi / [N/A] → None)."""
+    rows = []
+    for ln in (text or "").splitlines():
+        cells = [c.strip() for c in ln.split(",")]
+        if len(cells) < 2: continue
+        vals = []
+        for c in cells[:4]:
+            try: vals.append(round(float(c)))
+            except ValueError: vals.append(None)
+        while len(vals) < 4: vals.append(None)
+        if vals[0] is None and vals[1] is None: continue
+        rows.append(vals)
+    return rows[:6]
+
+
+def hl_gpu_sample(smi, run=subprocess.run):
+    if not smi: return None
+    r = run([smi, "--query-gpu=temperature.gpu,utilization.gpu,power.draw,power.limit", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=20, creationflags=0x08000000 if WIN else 0)
+    return hl_gpu_parse(r.stdout or "")
+
+
+def hl_scan(run=subprocess.run):
+    ps = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    r = run([ps, "-NoProfile", "-NonInteractive", "-Command", HL_PS], capture_output=True, text=True, timeout=60,
+            stdin=subprocess.DEVNULL, creationflags=0x08000000 if WIN else 0)
+    return hl_parse(r.stdout or "")
 
 
 # ====================================================================================== agent
@@ -908,6 +1060,8 @@ class Agent:
         self.chrome_ver = ""; self.chrome_err = ""; self.chrome_tries = 0
         self.cf_res = None                  # 07.12a: kết quả cân CPU gần nhất (info.cpu_fair) · cf_at: lúc có kết quả · cf_off: đã trả app về nhóm cũ (admin tắt)
         self.cf_at = 0.0; self.cf_off = False; self.cf_srv = None
+        self.hl_res = None; self.hl_at = 0.0     # 07.12c · 🩺 kết quả đọc nhật ký sập (hl_scan) + lúc đọc
+        self.hl_gpu = None; self.hl_gt = 0.0; self.hl_tmax = []; self.hl_smi = None   # GPU lần đo gần nhất · [(lúc, °C cao nhất)] 1 giờ · đường dẫn nvidia-smi
 
     def p(self, rel): return self.base + "\\" + rel
     def log(self, m): self._log(m)
@@ -962,7 +1116,41 @@ class Agent:
             f = self.cf_info()
             if f: i["cpu_fair"] = f
         except Exception: pass
+        try:                                                        # 07.12c · 🩺 sức khoẻ máy: vì sao sập, GPU nóng, RAM, WHEA
+            h = self.hl_info()
+            if h: i["health"] = h
+        except Exception: pass
         return i
+
+    # ------------------------------------------------------------------ 07.12c · 🩺 sức khoẻ máy
+    def hl_gpu_tick(self, now=None, sample=None):
+        """Đo GPU 1 lần (nvidia-smi) — giữ nhiệt cao nhất 1 giờ. Không có card NVIDIA / lỗi → bỏ qua."""
+        t = time.time() if now is None else now
+        if sample is None:
+            if self.hl_smi is None: self.hl_smi = hl_smi_path()
+            sample = hl_gpu_sample(self.hl_smi)
+        if not sample: return None
+        self.hl_gpu, self.hl_gt = sample, t
+        temps = [r[0] for r in sample if r and r[0] is not None]
+        if temps: self.hl_tmax.append((t, max(temps)))
+        self.hl_tmax = [x for x in self.hl_tmax if t - x[0] <= HL_TMAX_S][-120:]
+        return sample
+
+    def hl_scan_tick(self, now=None, res=None):
+        t = time.time() if now is None else now
+        r = res if res is not None else hl_scan()
+        if isinstance(r, dict): self.hl_res, self.hl_at = r, t
+        return self.hl_res
+
+    def hl_info(self, now=None):
+        """info.health: {"c": kết quả hl_parse (≤ 1 giờ), "g": [[°C, %, W, W giới hạn], …] (≤ 5 phút), "tmax": °C cao nhất 1 giờ}."""
+        t = time.time() if now is None else now
+        out = {}
+        if self.hl_res and t - self.hl_at <= 3600: out["c"] = self.hl_res
+        if self.hl_gpu and t - self.hl_gt <= 300: out["g"] = self.hl_gpu
+        tm = [x[1] for x in self.hl_tmax if t - x[0] <= HL_TMAX_S]
+        if tm: out["tmax"] = max(tm)
+        return out or None
 
     def chrome_info(self):
         """07.12a · {"s": tình trạng, "v": bản, "n": số lần đã thử, "e": lỗi gần nhất} — chỉ VPS ảo hoá (máy khác / chưa xét → None)."""
@@ -1855,6 +2043,7 @@ def cmd_run(argv):
         log("THIẾU sb_url / sb_key trong %s — agent chờ (không làm gì)" % ag.p("cb.json"))
     secure(ag, log)
     if WIN: cf_start(ag, log)                                         # 07.12a: ⚖️ cân CPU giữa 2 CPU (luồng nền, ~1 phút / lần)
+    if WIN: hl_start(ag, log)                                         # 07.12c: 🩺 sức khoẻ máy (đọc nhật ký sập 10 phút / lần, GPU 1 phút / lần)
     t_sec = time.time()
     while True:
         try: nap = ag.tick()
@@ -1883,6 +2072,27 @@ def cf_start(ag, log):
             time.sleep(CF_EVERY_S)
     try: threading.Thread(target=loop, name="cpufair", daemon=True).start()
     except Exception as e: log("[cân CPU] không chạy được luồng: %r" % (e,))
+
+
+def hl_start(ag, log):
+    """07.12c · luồng nền 🩺: chờ HL_FIRST_S giây, đo GPU mỗi HL_GPU_S giây, đọc nhật ký sập mỗi HL_SCAN_S giây. Lỗi → ghi nhật ký tối đa 6 giờ / lần."""
+    def loop():
+        time.sleep(HL_FIRST_S)
+        last_scan, said = 0.0, 0.0
+        while True:
+            try: ag.hl_gpu_tick()
+            except Exception as e:
+                if time.time() - said > 6 * 3600: said = time.time(); log("[sức khoẻ] lỗi đo GPU: %r" % (e,))
+            if time.time() - last_scan >= HL_SCAN_S:
+                last_scan = time.time()
+                try:
+                    r = ag.hl_scan_tick()
+                    if r and r.get("n24"): log("[sức khoẻ] máy đã sập %d lần / 24 giờ · mã %s · treo cứng %d" % (r["n24"], ",".join(r.get("codes") or []) or "-", r.get("hang") or 0))
+                except Exception as e:
+                    if time.time() - said > 6 * 3600: said = time.time(); log("[sức khoẻ] lỗi đọc nhật ký: %r" % (e,))
+            time.sleep(HL_GPU_S)
+    try: threading.Thread(target=loop, name="health", daemon=True).start()
+    except Exception as e: log("[sức khoẻ] không chạy được luồng: %r" % (e,))
 
 
 def vga_pending(base=BASE):
