@@ -148,6 +148,25 @@ ck("máy chủ cloud phone (có phonectl.py) → skip srv", ag2.tune_want(srv_pa
 os.makedirs(os.path.join(tmpd, "vm"), exist_ok=True); open(os.path.join(tmpd, "vm", "maymau.done"), "w").close()
 ck("VPS ảo hoá (vm/maymau.done) → skip vm", ag2.tune_want(srv_paths=()) == "vm")
 
+print("3c. 07.12g · 🔧 tự sửa driver VGA (card NVIDIA mã 32)")
+ck("vh_parse: Start 4→3, sau khi sửa card về 0 → ok · vẫn 32 → không ok · không có card lỗi → n 0",
+   A.vh_parse("N=1\nSTART=4\nSET=3\nAFTER=0") == {"n": 1, "start": 4, "set": 3, "after": [0], "ok": True}
+   and A.vh_parse("N=1\nSTART=3\nAFTER=32")["ok"] is False and A.vh_parse("N=0\n") == {"n": 0})
+ck("VH_PS chỉ đụng card NVIDIA mã 32 + dịch vụ nvlddmkm, không khởi động lại máy",
+   "ConfigManagerErrorCode -eq 32" in A.VH_PS and "nvlddmkm" in A.VH_PS and "Restart-Computer" not in A.VH_PS and "shutdown" not in A.VH_PS.lower())
+os.remove(os.path.join(tmpd, "vm", "maymau.done"))                 # bỏ dấu VPS ảo hoá của bài trên
+ag2.last_manifest = {}; ag2.vh_res = None; ag2.vh_at = 0.0
+ag2.hl_res = {"vga": [["NVIDIA GeForce GTX 1080", "560.94", "10DE:1B80", 32, "20240814"]]}
+calls = []
+v1 = ag2.vh_tick(run=lambda: calls.append(1) or {"n": 1, "start": 4, "set": 3, "after": [0], "ok": True}, now=NOW, srv_paths=())
+ck("card 10DE mã 32 → chạy sửa 1 lần, ghi t · info.health.vh", calls == [1] and v1["ok"] and v1["t"] == NOW and (ag2.hl_info(NOW) or {}).get("vh") == v1, (calls, v1))
+ck("trong 6 giờ không sửa lại", ag2.vh_tick(run=lambda: calls.append(2) or {}, now=NOW + 3600, srv_paths=()) is None and calls == [1])
+ag2.vh_at = 0.0; ag2.hl_res = {"vga": [["NVIDIA GeForce GTX 1080", "560.94", "10DE:1B80", 0, ""], ["Parsec Virtual Display Adapter", "0.45", "", 32, ""]]}
+ck("card NVIDIA chạy tốt (màn hình ảo lỗi 32 không tính) → không sửa", ag2.vh_tick(run=lambda: 1 / 0, now=NOW, srv_paths=()) is None)
+ag2.hl_res = {"vga": [["NVIDIA GeForce GTX 1080", "560.94", "10DE:1B80", 32, ""]]}; ag2.last_manifest = {"pc_tune": False}
+ck("admin tắt (pc_tune=false) → không sửa", ag2.vh_tick(run=lambda: 1 / 0, now=NOW, srv_paths=()) is None)
+ag2.last_manifest = {}
+
 print("4. HL_PS — PowerShell 5.0 / Windows 1511: không dùng cú pháp mới")
 ck("không dùng ?? / ?. / -Parallel / ternary; có exit 0", all(x not in A.HL_PS for x in (" ?? ", "?.", "-Parallel", " ? ")) and A.HL_PS.rstrip().endswith("exit 0"))
 if os.name == "nt" and "--that" in sys.argv:

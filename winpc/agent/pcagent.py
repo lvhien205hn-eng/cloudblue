@@ -43,6 +43,9 @@
 #      🛠 chỉnh ổn định VPS GPU (máy PC có card NVIDIA, không phải VPS ảo hoá / máy chủ cloud phone): TdrDelay 10 / TdrDdiDelay 20
 #      (card bận nhiều tab game không bị Windows reset → bớt màn xanh 0x116) + tắt tiết kiệm điện khe PCIe (ASPM) — bớt lỗi WHEA trên main X99.
 #      Cân CPU: cả máy chờ 10 phút giữa 2 lần dời (chống đảo qua đảo lại).
+#    · (07.12g) 🔧 tự sửa driver VGA: card NVIDIA báo mã 32 (dịch vụ driver nvlddmkm bị đặt Disabled — 07/12 máy 100 sau khi Windows Update
+#      tự cập nhật + khởi động lại: card mất driver, khách treo tool không có card đồ hoạ) → đặt lại Start = 3 + khởi động lại RIÊNG thiết bị card
+#      (tắt / bật thiết bị, không khởi động lại máy). Tối đa 1 lần / 6 giờ; vẫn lỗi → web báo "cần khởi động lại máy".
 #    · (07.12f) 🛠 + chặn Windows Update tự tải / tự cài / tự khởi động lại máy đang cho thuê (AUOptions 2, NoAutoRebootWithLoggedOnUsers 1)
 #      và không cho Windows Update tự thay driver card đồ hoạ (ExcludeWUDriversInQualityUpdate 1) — 07/12 máy 113 / 100 bị Windows Update khởi động lại.
 #    · (07.12e) 🩺 chi tiết 200 lỗi WHEA mới nhất: thành phần (CPU / RAM / khe PCIe) · kiểu lỗi · APIC ID → CPU 1 hay CPU 2 · thiết bị PCIe
@@ -64,7 +67,7 @@ import cbrec                                                     # noqa: E402
 import cbsys                                                     # noqa: E402
 from cbsys import BUS_EXTERNAL, WIN, WinSys                                    # noqa: E402
 
-AGENT_VER = "07.12f"
+AGENT_VER = "07.12g"
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
 UPDATE_REL = re.compile(r"^(agent|lib|os|pe)/[A-Za-z0-9_.-]{1,60}\.(py|cmd|xml|json|txt|pem|ini)$")
 UPDATE_BASE = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/"       # chỉ nhận bản cập nhật từ kho này
@@ -1068,6 +1071,41 @@ def hl_gpu_sample(smi, run=subprocess.run):
     return hl_gpu_parse(r.stdout or "")
 
 
+VH_EVERY_S = 6 * 3600                   # 07.12g · 🔧 tự sửa driver VGA tối đa 1 lần / 6 giờ
+VH_PS = (
+    r"$d = @(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like 'PCI\VEN_10DE*' -and $_.Class -eq 'Display' "
+    r"-and [int]$_.ConfigManagerErrorCode -eq 32 }); 'N=' + $d.Count; "
+    r"if ($d.Count) { $k = 'HKLM:\SYSTEM\CurrentControlSet\Services\nvlddmkm'; $st = (Get-ItemProperty $k -Name Start -ErrorAction SilentlyContinue).Start; "
+    r"'START=' + $st; if ($st -eq 4) { Set-ItemProperty $k -Name Start -Value 3 -Type DWord -ErrorAction SilentlyContinue; "
+    r"'SET=' + (Get-ItemProperty $k -Name Start -ErrorAction SilentlyContinue).Start }; "
+    r"foreach ($x in $d) { Disable-PnpDevice -InstanceId $x.InstanceId -Confirm:$false -ErrorAction SilentlyContinue; Start-Sleep 3; "
+    r"Enable-PnpDevice -InstanceId $x.InstanceId -Confirm:$false -ErrorAction SilentlyContinue }; Start-Sleep 8; "
+    r"'AFTER=' + ((@(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like 'PCI\VEN_10DE*' -and $_.Class -eq 'Display' }) "
+    r"| ForEach-Object { [int]$_.ConfigManagerErrorCode }) -join ',') }; exit 0"
+)
+
+
+def vh_parse(text):
+    """Hàm thuần: đầu ra VH_PS → {"n": số card mã 32, "start": Start cũ của nvlddmkm, "set": Start sau khi đặt, "after": [mã lỗi từng card NVIDIA sau khi sửa],
+       "ok": True khi mọi card về 0}."""
+    out = {"n": 0}
+    for raw in (text or "").splitlines():
+        if "=" not in raw: continue
+        k, v = raw.strip().split("=", 1)
+        if k == "N" and v.strip().isdigit(): out["n"] = int(v)
+        elif k in ("START", "SET") and v.strip().isdigit(): out[k.lower()] = int(v)
+        elif k == "AFTER": out["after"] = [int(x) for x in v.split(",") if x.strip().lstrip("-").isdigit()][:6]
+    if out["n"]: out["ok"] = bool(out.get("after")) and all(x == 0 for x in out["after"])
+    return out
+
+
+def vh_run(run=subprocess.run):
+    ps = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    r = run([ps, "-NoProfile", "-NonInteractive", "-Command", VH_PS], capture_output=True, text=True, timeout=120,
+            stdin=subprocess.DEVNULL, creationflags=0x08000000 if WIN else 0)
+    return vh_parse(r.stdout or "")
+
+
 def hl_scan(run=subprocess.run):
     ps = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
     r = run([ps, "-NoProfile", "-NonInteractive", "-Command", HL_PS], capture_output=True, text=True, timeout=60,
@@ -1187,6 +1225,7 @@ class Agent:
         self.cf_at = 0.0; self.cf_off = False; self.cf_srv = None
         self.hl_res = None; self.hl_at = 0.0     # 07.12c · 🩺 kết quả đọc nhật ký sập (hl_scan) + lúc đọc
         self.tune_res = None                    # 07.12d · 🛠 kết quả chỉnh ổn định (TDR + ASPM)
+        self.vh_res = None; self.vh_at = 0.0     # 07.12g · 🔧 lần tự sửa driver VGA gần nhất
         self.hl_gpu = None; self.hl_gt = 0.0; self.hl_tmax = []; self.hl_smi = None   # GPU lần đo gần nhất · [(lúc, °C cao nhất)] 1 giờ · đường dẫn nvidia-smi
 
     def p(self, rel): return self.base + "\\" + rel
@@ -1277,6 +1316,7 @@ class Agent:
         tm = [x[1] for x in self.hl_tmax if t - x[0] <= HL_TMAX_S]
         if tm: out["tmax"] = max(tm)
         if getattr(self, "tune_res", None): out["tune"] = self.tune_res
+        if getattr(self, "vh_res", None) and t - float(getattr(self, "vh_at", 0) or 0) <= 86400: out["vh"] = self.vh_res
         return out or None
 
     # ------------------------------------------------------------------ 07.12d · 🛠 chỉnh ổn định VPS GPU
@@ -1290,6 +1330,21 @@ class Agent:
         vga = (self.hl_res or {}).get("vga") or []
         if not (self.hl_smi or any(str(r[2]).upper().startswith("10DE:") for r in vga if isinstance(r, list) and len(r) > 2)): return "nonv"
         return ""
+
+    def vh_tick(self, run=None, now=None, srv_paths=CF_SRV):
+        """07.12g · 🔧 card NVIDIA báo mã 32 (theo lần đọc 🩺 mới nhất) → tự sửa (≤ 1 lần / VH_EVERY_S). Trả kết quả hoặc None (không cần / chưa tới lượt)."""
+        t = time.time() if now is None else now
+        vga = (self.hl_res or {}).get("vga") or []
+        bad = [r for r in vga if isinstance(r, list) and len(r) > 3 and str(r[2]).upper().startswith("10DE:") and r[3] == 32]
+        if not bad or t - float(self.vh_at or 0) < VH_EVERY_S: return None
+        if self.tune_want(srv_paths) in ("off", "vm", "srv"): return None
+        self.vh_at = t
+        r = (run or vh_run)()
+        r["t"] = int(t)
+        self.vh_res = r
+        self.log("[driver VGA] card NVIDIA mã 32 (dịch vụ driver bị tắt) → %s" % (
+            "ĐÃ SỬA, card chạy lại driver" if r.get("ok") else "đã thử sửa (Start %s→%s), card vẫn lỗi %s — cần khởi động lại máy" % (r.get("start"), r.get("set"), r.get("after"))))
+        return r
 
     def tune_tick(self, apply=None, boot=None, srv_paths=CF_SRV):
         """1 lần / lần agent chạy (sau lần đọc 🩺 đầu). Vừa đổi TDR → ghi logs\tune.json lúc đổi; máy chưa khởi động lại từ lúc đó → rb = 1 (chờ khởi động lại)."""
@@ -2246,6 +2301,9 @@ def hl_start(ag, log):
                     if ag.tune_res is None:                                     # 07.12d: chỉnh ổn định 1 lần sau lần đọc 🩺 đầu
                         try: ag.tune_tick()
                         except Exception as e: ag.tune_res = {"skip": "err"}; log("[ổn định VPS GPU] lỗi: %r" % (e,))
+                    try:                                                        # 07.12g: 🔧 card NVIDIA mã 32 → tự sửa, rồi đọc lại ngay
+                        if ag.vh_tick(): ag.hl_scan_tick()
+                    except Exception as e: log("[driver VGA] lỗi tự sửa: %r" % (e,))
                     if r and r.get("n24"): log("[sức khoẻ] máy đã sập %d lần / 24 giờ · mã %s · treo cứng %d" % (r["n24"], ",".join(r.get("codes") or []) or "-", r.get("hang") or 0))
                 except Exception as e:
                     if time.time() - said > 6 * 3600: said = time.time(); log("[sức khoẻ] lỗi đọc nhật ký: %r" % (e,))

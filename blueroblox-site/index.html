@@ -15855,6 +15855,12 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
       const rs = A(c.rs, 5).map(r => A(r, 2)).filter(r => +r[0]).map(r => `${esc(hhmm(r[0]))} ${S(r[1], 32)}`);
       if (rs.length) tip.push("Chủ động khởi động lại (khách bấm / Windows Update…): " + rs.join(", ") + ".");
     }
+    const vh = O(h.vh);                                                        // 07.12g: 🔧 tự sửa driver VGA (card NVIDIA mã 32 — dịch vụ driver bị tắt)
+    if (+vh.n) {
+      parts.push(vh.ok ? `<b style="color:var(--ok, #16a34a)">🔧 đã tự sửa driver VGA ${esc(hhmm(vh.t))}</b>` : `<b style="color:var(--bad)">🔧 tự sửa driver VGA chưa được — cần khởi động lại máy</b>`);
+      if (!vh.ok) bad = true;
+      tip.push(`Tự sửa driver VGA lúc ${esc(hhmm(vh.t))}: ${Math.round(+vh.n)} card NVIDIA mã 32 (dịch vụ driver nvlddmkm bị tắt)${vh.start != null ? ` · Start ${S(vh.start, 3)}→${S(vh.set ?? vh.start, 3)}` : ""} · sau khi sửa: mã ${A(vh.after, 6).map(x => S(x, 4)).join(", ") || "?"}.`);
+    }
     const tu = O(h.tune);                                                      // 07.12d: 🛠 chỉnh ổn định VPS GPU (TDR + tắt ASPM khe PCIe)
     if (Object.keys(tu).length && !tu.skip) {
       const td = A(tu.tdr, 2).map(x => Math.round(+x) || 0), as = A(tu.aspm, 2).map(x => x == null ? "?" : Math.round(+x));
