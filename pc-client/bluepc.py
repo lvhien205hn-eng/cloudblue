@@ -3753,16 +3753,18 @@ def set_web(u):
 SITE = {"d": {}}                                         # settings.data lần đọc gần nhất (Shop.site)
 
 # 05/12 · G · Giảm giá theo số lượng (settings.data.qty_disc · bật khi settings.data.qty_disc_v >= 86)
-_QD = {"t": 0.0, "q": None, "v": 0}
+_QD = {"t": 0.0, "q": None, "v": 0, "xs": None}          # 07/12 · xs: 🎄 giảm giá Noel (settings.data.xmas_sale* — máy chủ SQL v91)
 
 
 def qd_load(app, force=False):
     """Tải cấu hình giảm giá theo số lượng qua REST — nhớ 60 giây."""
     if force or _QD["t"] <= 0.0 or time.time() - _QD["t"] > 60:
         try:
-            rows = app.auth.rest("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v") or []
+            rows = app.auth.rest("settings?id=eq.1&select=q:data->qty_disc,v:data->qty_disc_v,xs:data->xmas_sale,xp:data->xmas_sale_pct,"
+                                 "xu:data->xmas_sale_until,xv:data->xmas_sale_v") or []
             row = rows[0] if rows and isinstance(rows[0], dict) else {}
             q, v = row.get("q"), row.get("v")
+            _QD["xs"] = {"on": row.get("xs") is True, "p": row.get("xp"), "u": row.get("xu"), "v": row.get("xv")}
             _QD["q"] = q if isinstance(q, dict) else None
             if isinstance(v, bool): _QD["v"] = 0
             elif isinstance(v, (int, float)) and v == v and abs(v) != float("inf"): _QD["v"] = int(v)
@@ -3802,15 +3804,41 @@ def qd_tiers(key):
     return sorted(by_q.items())[:5]
 
 
-def qd_pct(key, qty):
-    """% giảm của đơn theo số lượng (0 nếu chưa bật hoặc chưa đạt bậc nào)."""
-    try: n = int(qty)
+def xs_pct(key=None):
+    """07/12 · 🎄 % giảm giá Noel (0 nếu tắt / máy chủ chưa có SQL v91 / quá ngày tự tắt). App chỉ bán cloud phone + máy thật → không có Clone.
+       Quy tắc y hệt web + SQL v91: xmas_sale = true, xmas_sale_v >= 91, % = 1–2 chữ số (sai → 25), trần 90."""
+    x = _QD.get("xs") or {}
+    if not x.get("on"): return 0
+    v = x.get("v")
+    try:
+        if isinstance(v, bool) or float(v) < 91: return 0
     except Exception: return 0
-    if n < 2: return 0
+    u = x.get("u")
+    if isinstance(u, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", u):
+        try:
+            end = datetime.datetime.strptime(u + " 23:59:59", "%Y-%m-%d %H:%M:%S").replace(tzinfo=datetime.timezone(datetime.timedelta(hours=7)))
+            if datetime.datetime.now(datetime.timezone.utc) > end: return 0
+        except Exception: pass
+    r = x.get("p"); r = "" if r is None or isinstance(r, bool) else (str(int(r)) if isinstance(r, float) and r.is_integer() else str(r))
+    p = int(r) if re.fullmatch(r"\d{1,2}", r) else 25
+    return max(0, min(90, p))
+
+
+def _xs_join(a, b):
+    """Gộp giảm theo số lượng a% với giảm Noel b% (làm tròn như SQL v91): 100 − (100 − a)·(100 − b)/100, trần 90."""
+    return min(90, 100 - ((100 - a) * (100 - b)) // 100)
+
+
+def qd_pct(key, qty):
+    """% giảm của đơn: theo số lượng (0 nếu chưa bật / chưa đạt bậc) gộp 🎄 giảm giá Noel (07/12)."""
+    try: n = int(qty)
+    except Exception: n = 0
     pct = 0
-    for q, p in qd_tiers(key):
-        if q <= n: pct = p
-    return pct
+    if n >= 2:
+        for q, p in qd_tiers(key):
+            if q <= n: pct = p
+    x = xs_pct(key)
+    return _xs_join(pct, x) if x else pct
 
 
 def qd_best(key):
@@ -3842,21 +3870,24 @@ def qd_apply(sub, key, qty):
 
 def qd_low(v, key):
     """Giá thấp nhất sau bậc giảm cao nhất (cho hiển thị 'từ …')."""
-    b = qd_best(key)
-    return num(v) * (100 - b[1]) / 100.0 if b else num(v)
+    b = qd_best(key); x = xs_pct(key)
+    p = _xs_join(b[1] if b else 0, x) if x else (b[1] if b else 0)
+    return num(v) * (100 - p) / 100.0 if p else num(v)
 
 
 def qd_badge(key):
     """Nhãn ưu đãi theo số lượng (chuỗi rỗng nếu không có)."""
-    ts = qd_tiers(key); b = qd_best(key)
-    if not b: return ""
-    return f"🏷️ Mua nhiều giảm đến {b[1]}%" if len(ts) > 1 else f"🏷️ Mua ≥ {b[0]} giảm {b[1]}%"
+    ts = qd_tiers(key); b = qd_best(key); x = xs_pct(key)
+    noel = f"🎄 Noel giảm {x}%" if x else ""
+    if not b: return noel
+    t = f"🏷️ Mua nhiều giảm đến {b[1]}%" if len(ts) > 1 else f"🏷️ Mua ≥ {b[0]} giảm {b[1]}%"
+    return noel + "  ·  " + t if noel else t
 
 
 def qd_hint(key, qty, sub0):
     """Dòng giảm đang đạt + gợi ý mua thêm để lên bậc kế tiếp."""
-    ts = qd_tiers(key)
-    if not ts: return ""
+    ts = qd_tiers(key); x = xs_pct(key)
+    if not ts and not x: return ""
     try: n = max(1, int(qty))
     except Exception: n = 1
     hit = None
@@ -3866,7 +3897,10 @@ def qd_hint(key, qty, sub0):
     parts = []
     if hit:
         after = qd_apply(sub0, key, n); saved = max(0, int(round(num(sub0))) - after)
-        parts.append(f"🏷️ Giảm {hit[1]}% (mua ≥ {hit[0]}): −{vnd(saved)}" if saved > 0 else f"🏷️ Giảm {hit[1]}% (mua ≥ {hit[0]})")
+        parts.append(f"🏷️ Giảm {hit[1]}% (mua ≥ {hit[0]}): −{vnd(saved)}" if saved > 0 and not x else f"🏷️ Giảm {hit[1]}% (mua ≥ {hit[0]})")
+    if x:
+        sv = max(0, int(round(num(sub0))) - qd_apply(sub0, key, n))
+        parts.insert(0, f"🎄 Giảm giá Noel {x}%" + (f" + mua nhiều {hit[1]}%" if hit else "") + (f": −{vnd(sv)}" if sv > 0 else ""))
     if nxt:
         parts.append(f"💡 Mua thêm {nxt[0] - n} để được giảm {nxt[1]}%")
     return "  ·  ".join(parts)

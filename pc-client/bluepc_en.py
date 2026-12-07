@@ -3415,6 +3415,15 @@ TPL.extend([
 ["Chuyển máy sẽ dừng {0}. Vẫn chuyển?", "Switching phones will stop {0}. Switch anyway?"],
 ])
 
+# 07/12 · 🎄 Giảm giá Noel (SQL v91)
+TPL.extend([
+["🎄 Noel giảm {0}%", "🎄 Xmas {0}% off"],
+["🎄 Giảm giá Noel {0}% + mua nhiều {1}%: −{2}", "🎄 Christmas sale {0}% off + {1}% bulk: −{2}"],
+["🎄 Giảm giá Noel {0}% + mua nhiều {1}%", "🎄 Christmas sale {0}% off + {1}% bulk"],
+["🎄 Giảm giá Noel {0}%: −{1}", "🎄 Christmas sale {0}% off: −{1}"],
+["🎄 Giảm giá Noel {0}%", "🎄 Christmas sale {0}% off"],
+])
+
 # 05/12 · G · Giảm giá theo số lượng
 TPL.extend([
 ["🏷️ Mua ≥ {0} giảm {1}%", "🏷️ Buy {0}+ save {1}%"],
