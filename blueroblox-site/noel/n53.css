@@ -1,0 +1,176 @@
+/* n53: Mai hien cua hang qua (Red-White Striped Scalloped Shop Awning, Glowing Red Gift Lanterns & Wooden "Gift Shop" Sign) */
+
+html.nn53 section.m3h {
+  padding-top: 86px !important;
+}
+
+/* Red-and-white scalloped shop awning + hanging glowing red gift lanterns + wooden "Gift Shop" sign atop hero */
+.nn53-hero-awning {
+  position: absolute;
+  top: 0;
+  left: 6px;
+  right: 6px;
+  height: 88px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 12px rgba(139, 13, 31, 0.26));
+}
+
+.nn53-lantern {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: nn53-lantern-sway var(--d, 3.8s) ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn53-l-glow {
+  animation: nn53-glow-pulse 2.8s ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Hero window (.m3h-win): crimson-gold frame + glowing gift lanterns + bottom corner gifts */
+html.nn53 .m3h-win {
+  box-shadow: 0 22px 48px -14px rgba(139, 13, 31, 0.4) !important;
+}
+
+.nn53-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  box-shadow:
+    inset 0 0 0 3.5px #c8102e,
+    inset 0 0 0 6px rgba(253, 230, 138, 0.78);
+  background:
+    radial-gradient(ellipse 84% 38% at 50% 0%, rgba(245, 180, 0, 0.24), transparent 72%),
+    radial-gradient(ellipse 80% 38% at 50% 100%, rgba(200, 16, 46, 0.26), transparent 72%);
+}
+
+.nn53-win-awning {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 82px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.nn53-win-gifts {
+  position: absolute;
+  left: 10px;
+  bottom: 6px;
+  width: 124px;
+  height: 76px;
+  z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 10px rgba(139, 13, 31, 0.28));
+}
+
+/* Shop section: Red-and-white scalloped shop awning + hanging gift lanterns & Gift Shop wooden sign */
+html.nn53 #shop.m3s {
+  padding-top: 86px !important;
+}
+
+html.nn53 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn53-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 76% 190px at 50% 0%, rgba(200, 16, 46, 0.16), transparent 74%),
+    radial-gradient(ellipse 38% 220px at 94% 40%, rgba(245, 180, 0, 0.12), transparent 72%);
+}
+
+.nn53-shop-awning {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 84px;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 10px rgba(139, 13, 31, 0.24));
+}
+
+.nn53-title-lantern {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  width: 30px;
+  height: 36px;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(139, 13, 31, 0.3));
+}
+
+/* Product cards (#grid > article): crimson glow + mini striped awning along top + glowing gift lantern */
+html.nn53 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(253, 230, 138, 0.9),
+    0 0 0 2.5px rgba(200, 16, 46, 0.48),
+    0 18px 34px -16px rgba(139, 13, 31, 0.35) !important;
+}
+
+html.nn53 #grid > article .thumb {
+  position: relative;
+  z-index: 5;
+}
+
+html.nn53 #grid > article span.hot {
+  z-index: 6 !important;
+}
+
+.nn53-card-awning {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 22px;
+  border-radius: 21px 21px 0 0;
+  overflow: hidden;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.nn53-card-lantern {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 34px;
+  height: 46px;
+  z-index: 4;
+  pointer-events: none;
+  transform-origin: 50% 0%;
+  filter: drop-shadow(0 4px 7px rgba(139, 13, 31, 0.3));
+  animation: nn53-lantern-sway 3.8s ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes nn53-lantern-sway {
+  0%, 100% { transform: rotate(-4.5deg); }
+  50%      { transform: rotate(4.5deg); }
+}
+
+@keyframes nn53-glow-pulse {
+  0%, 100% { opacity: 0.55; }
+  50%      { opacity: 0.95; }
+}
+
+@media (max-width: 600px) {
+  .nn53-mob-hide { display: none !important; }
+  html.nn53 section.m3h { padding-top: 56px !important; }
+  html.nn53 #shop.m3s { padding-top: 54px !important; }
+  .nn53-hero-awning { left: 2px; right: 2px; height: 54px; }
+  .nn53-shop-awning { height: 52px; }
+  .nn53-win-awning { height: 42px; }
+  .nn53-win-gifts { width: 68px; height: 42px; left: 4px; bottom: 2px; }
+  .nn53-card-awning { height: 16px; }
+  .nn53-card-lantern { width: 26px; height: 34px; top: 6px; right: 4px; }
+  .nn53-title-lantern { width: 24px; height: 30px; }
+}

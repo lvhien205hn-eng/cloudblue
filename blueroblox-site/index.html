@@ -7932,7 +7932,7 @@ function subShow(pane, sub) {
 /* ---------- 🎄 Giao diện Noel (NOEL-V2) — admin bật ở ⚙️ Cài đặt › 🎄 Noel; lưu settings.data: xmas_on · xmas_theme · xmas_until · xmas_logo (07/12: khoá mới — bỏ qua noel_* cũ của đợt thử 04/12) ----------
    File mẫu: /noel/<mẫu>.css + /noel/<mẫu>.js, danh sách tên ở /noel/list.json. Mẫu gắn class nn<số> lên <html>, phần tử thêm vào có class nn<số>-… hoặc id nx-n<số>-….
    Xem thử: ?noel_try=<mẫu> (nhớ trong tab bằng sessionStorage) — chỉ máy đang mở thấy, không ghi gì lên máy chủ. MutationObserver của mẫu được giữ lại để gỡ sạch khi đổi/tắt. */
-const NOEL_RE = /^[a-z][a-z0-9-]{0,23}$/, NOEL_VER = "2";
+const NOEL_RE = /^[a-z][a-z0-9-]{0,23}$/, NOEL_VER = "3";   // 07/12 tối: "3" = bộ 30 mẫu mới n41–n70 (đã xoá n1–n40) — đổi số để trình duyệt không giữ list.json / file mẫu cũ
 const NOEL = { key: null, css: null, obs: [], t: 0, busy: false, list: null, preview: null };
 try {
   const q = new URLSearchParams(location.search).get("noel_try");
@@ -8094,8 +8094,8 @@ async function noelFill() {
   const L0 = await noelList(), sel = $("noel-theme");
   const keys = Object.keys(L0).filter(k => NOEL_RE.test(k));
   const cur = typeof SITE.xmas_theme === "string" && NOEL_RE.test(SITE.xmas_theme) ? SITE.xmas_theme : "";
-  if (cur && !keys.includes(cur)) keys.unshift(cur);
-  const pick = sel.value && keys.includes(sel.value) ? sel.value : (cur || keys[0] || "");
+  if (cur && !keys.includes(cur) && !keys.length) keys.unshift(cur);   // 07/12: mẫu đã lưu bị xoá khỏi danh sách (vd n17 của bộ cũ) → không hiện lại, chọn mẫu đầu
+  const pick = sel.value && keys.includes(sel.value) ? sel.value : (keys.includes(cur) ? cur : (keys[0] || ""));
   sel.innerHTML = keys.length ? keys.map(k => `<option value="${esc(k)}">${esc(L0[k] ? k.toUpperCase() + " · " + L0[k] : k)}</option>`).join("") : '<option value="">(chưa có mẫu nào)</option>';
   sel.value = pick;
   on.checked = !!SITE.xmas_on;

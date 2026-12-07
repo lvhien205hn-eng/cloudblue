@@ -1,0 +1,192 @@
+/* n63: Ong gia Noel giao dien thoai may (Santa on CloudBlue Cloud Lowering Glowing Red Smartphone Gift Boxes + LED Cloud Rim) */
+
+html.nn63 .m3h-win {
+  background: linear-gradient(180deg, #071330 0%, #0b1f4a 52%, #0e3a6e 86%, #145388 100%) !important;
+  box-shadow:
+    0 24px 50px -16px rgba(14, 165, 233, 0.44),
+    inset 0 0 0 3px #c8102e,
+    inset 0 0 0 5.5px rgba(56, 189, 248, 0.8) !important;
+}
+
+html.nn63 .m3h-win .hsc {
+  opacity: 0.14;
+}
+
+.nn63-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 82% 24%, rgba(56, 189, 248, 0.36), transparent 44%),
+    radial-gradient(circle at 18% 76%, rgba(14, 165, 233, 0.32), transparent 44%),
+    radial-gradient(circle at 50% 100%, rgba(56, 189, 248, 0.28), transparent 52%),
+    linear-gradient(180deg, rgba(7, 19, 48, 0.9) 0%, rgba(11, 31, 74, 0.82) 55%, rgba(14, 58, 110, 0.86) 100%);
+  box-shadow:
+    inset 0 0 0 3px #c8102e,
+    inset 0 0 0 5.5px rgba(56, 189, 248, 0.8);
+}
+
+.nn63-sky-stars {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Santa standing on CloudBlue cloud top-right, lowering a red smartphone gift box */
+.nn63-santa-cloud {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 222px;
+  height: 236px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(-4px 8px 14px rgba(7, 19, 48, 0.45));
+  animation: nn63-cloud-bob 4.8s ease-in-out -0.8s infinite;
+}
+
+/* Top-left CloudBlue cloud with LED rim & dangling smartphone gift */
+.nn63-left-cloud {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  width: 184px;
+  height: 152px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 12px rgba(7, 19, 48, 0.38));
+  animation: nn63-cloud-bob 5.4s ease-in-out -2.1s infinite;
+}
+
+/* Bottom CloudBlue cloud shelf with glowing smartphone gifts & LED rim */
+.nn63-bottom-clouds {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 124px;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 -4px 12px rgba(14, 165, 233, 0.3));
+}
+
+.nn63-phone-swing {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: nn63-swing 3.4s ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn63-phone-float {
+  animation: nn63-float-y 3.8s ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn63-led-a {
+  animation: nn63-led-blink 2.0s ease-in-out -0.2s infinite;
+}
+
+.nn63-led-b {
+  animation: nn63-led-blink 2.0s ease-in-out -1.2s infinite;
+}
+
+/* Shop section */
+html.nn63 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn63-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 74% 170px at 50% 0%, rgba(14, 165, 233, 0.16), transparent 72%),
+    radial-gradient(ellipse 36% 200px at 90% 14%, rgba(200, 16, 46, 0.13), transparent 70%);
+}
+
+.nn63-title-phone {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-52%);
+  display: inline-flex;
+  width: 28px;
+  height: 36px;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(14, 165, 233, 0.35));
+}
+
+/* Product cards */
+html.nn63 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(125, 211, 252, 0.9),
+    0 0 0 2.5px rgba(200, 16, 46, 0.46),
+    0 18px 34px -16px rgba(14, 165, 233, 0.34) !important;
+}
+
+html.nn63 #grid > article .thumb {
+  position: relative;
+  z-index: 5;
+}
+
+html.nn63 #grid > article span.hot {
+  z-index: 6 !important;
+}
+
+.nn63-card-phone {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 28px;
+  height: 36px;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(139, 13, 31, 0.3));
+  animation: nn63-float-y 3.8s ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn63-card-cloud {
+  position: absolute;
+  top: 8px;
+  left: 7px;
+  width: 34px;
+  height: 22px;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 5px rgba(14, 165, 233, 0.32));
+}
+
+@keyframes nn63-cloud-bob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-6px); }
+}
+
+@keyframes nn63-swing {
+  0%, 100% { transform: rotate(-6deg); }
+  50%      { transform: rotate(6deg); }
+}
+
+@keyframes nn63-float-y {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-5px); }
+}
+
+@keyframes nn63-led-blink {
+  0%, 100% { opacity: 0.48; }
+  50%      { opacity: 1; }
+}
+
+@media (max-width: 600px) {
+  .nn63-mob-hide { display: none !important; }
+  .nn63-santa-cloud { width: 122px; height: 130px; top: 0; right: 0; }
+  .nn63-left-cloud { width: 102px; height: 84px; top: 2px; left: 2px; }
+  .nn63-bottom-clouds { height: 68px; }
+  .nn63-card-phone { width: 22px; height: 28px; top: 4px; right: 5px; }
+  .nn63-card-cloud { width: 26px; height: 17px; top: 5px; left: 5px; }
+  .nn63-title-phone { width: 22px; height: 28px; }
+}

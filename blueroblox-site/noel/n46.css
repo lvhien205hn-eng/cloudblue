@@ -1,0 +1,124 @@
+/* n46: Mua qua du do (Red-White Parachutes Dropping Red Gift Boxes Gently Across Hero & Shop) */
+
+html.nn46 .m3h-win {
+  box-shadow:
+    0 22px 48px -14px rgba(139, 13, 31, 0.38) !important;
+}
+
+.nn46-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  box-shadow:
+    inset 0 0 0 3.5px #c8102e,
+    inset 0 0 0 6px rgba(253, 230, 138, 0.78);
+  background:
+    radial-gradient(ellipse 84% 48% at 50% 10%, rgba(254, 215, 170, 0.38), transparent 72%),
+    radial-gradient(ellipse 80% 38% at 50% 100%, rgba(225, 29, 46, 0.24), transparent 72%),
+    linear-gradient(180deg, rgba(251, 146, 60, 0.16) 0%, rgba(254, 202, 202, 0.14) 55%, rgba(200, 16, 46, 0.22) 100%);
+}
+
+/* Parachuting red gift box swaying gently */
+.nn46-chute {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  transform-origin: 50% 14%;
+  filter: drop-shadow(0 6px 10px rgba(139, 13, 31, 0.28));
+  animation: nn46-chute-sway var(--d, 5.2s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Hero open-sky parachutes (in empty gaps clear of text/buttons) */
+.nn46-hero-chute {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  transform-origin: 50% 14%;
+  filter: drop-shadow(0 6px 10px rgba(139, 13, 31, 0.26));
+  animation: nn46-chute-sway var(--d, 5.4s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Shop section warm festive sky & landing parachutes */
+html.nn46 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn46-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 76% 190px at 50% 0%, rgba(254, 215, 170, 0.34), transparent 74%),
+    radial-gradient(ellipse 56% 180px at 50% 18%, rgba(200, 16, 46, 0.12), transparent 72%);
+}
+
+.nn46-shop-chute {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  transform-origin: 50% 14%;
+  filter: drop-shadow(0 6px 10px rgba(139, 13, 31, 0.28));
+  animation: nn46-chute-sway var(--d, 5.2s) ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn46-title-chute {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  width: 30px;
+  height: 38px;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(139, 13, 31, 0.28));
+}
+
+/* Product cards (#grid > article) */
+html.nn46 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(253, 230, 138, 0.9),
+    0 0 0 2.5px rgba(200, 16, 46, 0.46),
+    0 18px 34px -16px rgba(139, 13, 31, 0.34) !important;
+}
+
+html.nn46 #grid > article .thumb {
+  position: relative;
+  z-index: 5;
+}
+
+html.nn46 #grid > article span.hot {
+  z-index: 6 !important;
+}
+
+.nn46-card-chute {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  width: 40px;
+  height: 54px;
+  z-index: 4;
+  pointer-events: none;
+  transform-origin: 50% 14%;
+  filter: drop-shadow(0 4px 7px rgba(139, 13, 31, 0.3));
+  animation: nn46-chute-sway 4.4s ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes nn46-chute-sway {
+  0%, 100% { transform: translate3d(-5px, -6px, 0) rotate(-6deg); }
+  50%      { transform: translate3d(5px, 9px, 0) rotate(6deg); }
+}
+
+@media (max-width: 600px) {
+  .nn46-mob-hide { display: none !important; }
+  .nn46-hero-chute { display: none !important; }
+  .nn46-chute { width: 42px !important; height: 56px !important; }
+  .nn46-shop-chute { display: none; }
+  .nn46-card-chute { width: 30px; height: 40px; top: 3px; right: 3px; }
+  .nn46-title-chute { width: 24px; height: 30px; }
+}

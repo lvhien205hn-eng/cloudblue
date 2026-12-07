@@ -1,0 +1,156 @@
+/* n55: Hop qua bat nap (Popping Red Gift Boxes Bursting Golden Stars, Confetti & Curled Ribbons Across Hero & Cards) */
+
+html.nn55 section.m3h {
+  padding-bottom: 112px !important;
+}
+
+/* Row of 4 animated popping red gift boxes along the foot of hero */
+.nn55-hero-poprow {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 114px;
+  z-index: 3;
+  pointer-events: none;
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-end;
+}
+
+.nn55-pop-box {
+  width: 118px;
+  height: 114px;
+  flex: none;
+  filter: drop-shadow(0 6px 12px rgba(139, 13, 31, 0.3));
+}
+
+.nn55-lid {
+  transform-box: fill-box;
+  transform-origin: 14% 90%;
+  animation: nn55-lid-pop var(--d, 4.4s) ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn55-burst {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: nn55-burst-out var(--d, 4.4s) ease-in-out var(--dl, 0s) infinite;
+}
+
+/* Hero sky window (.m3h-win): crimson-gold rim + 2 corner popping boxes bursting gold stars */
+html.nn55 .m3h-win {
+  box-shadow: 0 22px 48px -14px rgba(139, 13, 31, 0.42) !important;
+}
+
+.nn55-win-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  box-shadow:
+    inset 0 0 0 3.5px #c8102e,
+    inset 0 0 0 6px rgba(253, 230, 138, 0.78);
+  background:
+    radial-gradient(ellipse 84% 40% at 50% 100%, rgba(200, 16, 46, 0.28), transparent 72%),
+    radial-gradient(circle at 20% 20%, rgba(253, 230, 138, 0.3), transparent 50%);
+}
+
+.nn55-win-pop {
+  position: absolute;
+  bottom: 4px;
+  width: 116px;
+  height: 116px;
+  z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 10px rgba(139, 13, 31, 0.32));
+}
+
+/* Shop section sparkling confetti & crimson glow */
+html.nn55 #shop .bar {
+  position: relative;
+  z-index: 3;
+}
+
+.nn55-shop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 76% 190px at 50% 0%, rgba(200, 16, 46, 0.16), transparent 74%),
+    radial-gradient(ellipse 38% 220px at 94% 40%, rgba(245, 180, 0, 0.14), transparent 72%);
+}
+
+.nn55-shop-pop {
+  position: absolute;
+  top: 86px;
+  right: 18px;
+  width: 96px;
+  height: 96px;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 10px rgba(139, 13, 31, 0.28));
+}
+
+.nn55-title-pop {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  width: 36px;
+  height: 38px;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(139, 13, 31, 0.3));
+}
+
+/* Product cards (#grid > article): crimson glow + popping mini red gift box at top-right */
+html.nn55 #grid > article {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(253, 230, 138, 0.9),
+    0 0 0 2.5px rgba(200, 16, 46, 0.5),
+    0 18px 34px -16px rgba(139, 13, 31, 0.35) !important;
+}
+
+html.nn55 #grid > article .thumb {
+  position: relative;
+  z-index: 5;
+}
+
+html.nn55 #grid > article span.hot {
+  z-index: 6 !important;
+}
+
+.nn55-card-pop {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  width: 46px;
+  height: 50px;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 7px rgba(139, 13, 31, 0.32));
+}
+
+@keyframes nn55-lid-pop {
+  0%, 14%, 86%, 100% { transform: rotate(0deg) translateY(0); }
+  28%, 72%           { transform: rotate(-34deg) translateY(-11px); }
+}
+
+@keyframes nn55-burst-out {
+  0%, 14%, 86%, 100% { transform: scale(0.42) translateY(14px); opacity: 0.15; }
+  28%, 72%           { transform: scale(1.12) translateY(-6px); opacity: 1; }
+}
+
+@media (max-width: 600px) {
+  .nn55-mob-hide { display: none !important; }
+  html.nn55 section.m3h { padding-bottom: 66px !important; }
+  .nn55-hero-poprow { left: 4px; right: 4px; height: 66px; }
+  .nn55-pop-box { width: 72px; height: 68px; }
+  .nn55-win-pop { width: 64px; height: 64px; bottom: 2px; }
+  .nn55-shop-pop { display: none; }
+  .nn55-card-pop { width: 34px; height: 38px; top: 2px; right: 3px; }
+  .nn55-title-pop { width: 28px; height: 30px; }
+}
