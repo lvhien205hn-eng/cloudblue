@@ -99,6 +99,50 @@ ck("wm density", any(c.startswith("wm density") for c in sh4.cmds))
 ck("tắt khoá màn hình", "locksettings set-disabled true" in sh4.cmds)
 ck("KHÔNG đụng tài khoản (không có lệnh remove account)", not any("account" in c for c in sh4.cmds))
 
+print("\n5b. chỉ giữ Chrome + CH Play · ảnh nền CloudBlue (chủ 04:48 + 04:49)")
+rep = rp.verify_report({"extra_visible": ["com.google.android.apps.photos", "com.google.android.googlequicksearchbox"], "magisk_icon": True,
+                        "home": "vn.cloudblue.launcher/.Home", "lock": "swipe"})
+ck("verify báo app thừa + biểu tượng Magisk", any("app hiện ngoài Chrome + CH Play" in x for x in rep["issues"])
+   and any("biểu tượng Magisk" in x for x in rep["issues"]))
+ck("09/12c: giữ biểu tượng Magisk (không ẩn, bật lại nếu bị ẩn)", rp.HIDE_ICON == () and "com.topjohnwu.magisk/.ui.MainActivity" in rp.SHOW_ICON
+   and "com.topjohnwu.magisk" in rp.NEVER_TOUCH)
+_qa = "    com.android.chrome/com.google.android.apps.chrome.Main\n    com.android.settings/.Settings\n    com.kt.wificm/.tab.FragmentTabs\n    com.topjohnwu.magisk/.ui.MainActivity\n    com.sec.android.app.wifi.dummy/.X\n"
+_cs = rp.parse_launcher_comps(_qa)
+ck("09/12d: đọc đủ 5 biểu tượng", len(_cs) == 5)
+ck("09/12d: chỉ ẩn biểu tượng app mạng (KT WiFi), không đụng Cài đặt/Magisk/Chrome",
+   rp.plan_icon_hide(_cs) == ["com.kt.wificm/.tab.FragmentTabs", "com.sec.android.app.wifi.dummy/.X"])
+ck("cách sửa: tự ẩn app", rp.issue_fix("còn 2 app hiện ngoài Chrome + CH Play: a, b")["auto"] is True)
+
+
+class FakeSh2(FakeSh):
+    def __call__(self, cmd, timeout=30):
+        if cmd.startswith("cmd package query-activities"):
+            self.cmds.append(cmd)
+            return 0, ("com.android.chrome/com.google.android.apps.chrome.Main\ncom.android.vending/.AssetBrowserActivity\n"
+                       "com.android.settings/.Settings\ncom.google.android.apps.photos/.home.HomeActivity\n"
+                       "com.sec.android.app.camera/.Camera\nvn.cloudblue.launcher/.Home\n")
+        if cmd == "pm list packages":
+            self.cmds.append(cmd)
+            return 0, "\n".join("package:" + p for p in ("com.android.chrome", "com.android.vending", "com.android.settings",
+                                                           "com.google.android.apps.photos", "com.sec.android.app.camera",
+                                                           "vn.cloudblue.launcher"))
+        return super().__call__(cmd, timeout)
+
+
+sh5 = FakeSh2(True)
+d5 = rp.Dev(sh5, None, log=lambda m: None)
+d5.has_root = lambda: False
+h = d5.hide_extra_apps()
+ck("tắt Ảnh + Camera, giữ Chrome / CH Play / Cài đặt / CloudBlue Home",
+   sorted(h["disabled"]) == ["com.google.android.apps.photos", "com.sec.android.app.camera"])
+ck("không gỡ app (chỉ disable-user)", not any("uninstall" in c for c in sh5.cmds))
+sh6 = FakeSh(False); inst6 = []
+def fi6(p):
+    inst6.append(p); sh6.has = True
+    return 0, "Success"
+rp.Dev(sh6, fi6, log=lambda m: None).ensure_launcher(apk)
+ck("cài CloudBlue Home xong → đặt ảnh nền CloudBlue (cb_bg 0)", any("vn.cloudblue.launcher.CFG" in c and "cb_bg 0" in c for c in sh6.cmds))
+
 print("\n6. công cụ cai-may-that 09/12a dùng cách sửa")
 cm = open(os.path.join(ROOT, "windows", "cai-may-that.pyw"), encoding="utf-8").read()
 ck('VER = "09/12a"', 'VER = "09/12a"' in cm)
