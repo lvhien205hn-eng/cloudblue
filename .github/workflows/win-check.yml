@@ -94,6 +94,8 @@ jobs:
         run: python3 .github/win-check/test_0812_doisv.py
       - name: 08/12h — gộp bảng máy thật + Nhận diện & Cài máy + ROM Tool vào 1 cửa sổ 3 tab
         run: python3 .github/win-check/test_0812_gop.py
+      - name: 09/12a — Kiểm & Sẵn sàng có cách sửa + tự sửa · Tự làm hết tự cài CloudBlue Home (S7 Android 8)
+        run: python3 .github/win-check/test_0912_kiemfix.py
       - name: 08/12e — máy chủ vừa sập / đang bật lại hàng loạt / sập ≥ 3 lần 24h → không nhận khách mới (đơn sang máy chủ ổn định)
         run: python3 .github/win-check/test_0812_ondinh.py
       - name: 05/12 — vòng đời máy thật + bảo mật Magisk + xoá sạch / tự kiểm (realphone.py, FakePhone)

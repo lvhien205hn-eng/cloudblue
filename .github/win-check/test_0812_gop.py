@@ -82,7 +82,7 @@ ck("romtool_entry: không có ROMTOOL_DIR → ('', '') · có romtool.py → tr�
 print("\n2. windows/cai-may-that.pyw")
 cm = rd("windows/cai-may-that.pyw")
 cm_ast = ast.parse(cm)
-ck('VER = "08/12e"', 'VER = "08/12e"' in cm)
+ck('VER = "09/12a"', 'VER = "09/12a"' in cm)
 app_cls = next((n for n in cm_ast.body if isinstance(n, ast.ClassDef) and n.name == "App"), None)
 init_fn = next((n for n in (app_cls.body if app_cls else []) if isinstance(n, ast.FunctionDef) and n.name == "__init__"), None)
 init_args = [a.arg for a in init_fn.args.args] if init_fn else []

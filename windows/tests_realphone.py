@@ -337,7 +337,15 @@ class FakePhone:
             return 1, ""
 
         if c.startswith("cmd package query-activities"):
-            return 0, self.launcher_out
+            # 09/12: như máy thật — app đã tắt (disable-user) / biểu tượng đã ẩn (pm disable comp) không còn trong danh sách
+            keep = []
+            for ln in (self.launcher_out or "").splitlines():
+                s = ln.strip()
+                pkg = s.split("/", 1)[0]
+                if s and (pkg in self.disabled_pkgs or s in self.hidden_icons):
+                    continue
+                keep.append(ln)
+            return 0, "\n".join(keep) + "\n"
 
         if c.startswith("cmd package resolve-activity"):
             return 0, f"priority=0 preferredOrder=0 match=0x108000\n{self.home}\n"
@@ -345,6 +353,14 @@ class FakePhone:
         if c.startswith("cmd package set-home-activity "):
             self.home = c.split("set-home-activity ", 1)[1].strip()
             return 0, "Success"
+
+        if c.startswith("su -c 'pm enable ") and c.endswith("'"):
+            if not self.rooted:
+                return 127, "sh: su: not found"
+            comp = c[len("su -c 'pm enable "):-1]
+            if comp in self.hidden_icons:
+                self.hidden_icons.remove(comp)
+            return 0, "Component {" + comp + "} new state: enabled"
 
         if c.startswith("su -c 'pm disable ") and c.endswith("'"):
             if not self.rooted:
@@ -827,28 +843,25 @@ class TestDevLifecycle(unittest.TestCase):
         self.assertEqual(res2["disabled"], [])
         assert_safe_commands(self, phone.cmds, allow_reboot=False)
 
-    def test_prep_hides_magisk_icon_only_with_root(self):
-        # 05/12: có Magisk + root → tắt đúng activity biểu tượng (không tắt cả gói Magisk)
+    def test_prep_keeps_magisk_icon_visible(self):
+        # 09/12c: chủ muốn khách thấy Magisk → không ẩn nữa; máy bị ẩn từ trước thì bật lại (cần root)
         pkgs = sorted(set(rp.parse_pkgs(SAMPLE_PM_LIST_ALL)) | {"com.topjohnwu.magisk"})
         phone = FakePhone(all_pkgs=pkgs)
+        phone.hidden_icons = ["com.topjohnwu.magisk/.ui.MainActivity"]
         dev = rp.Dev(phone.sh, model="SM-G973F", log=lambda *a: None)
         res = dev.prep()
-        self.assertEqual(res["hidden_icons"], ["com.topjohnwu.magisk/.ui.MainActivity"])
-        self.assertEqual(phone.hidden_icons, ["com.topjohnwu.magisk/.ui.MainActivity"])
+        self.assertEqual(res["hidden_icons"], [])
+        self.assertEqual(phone.hidden_icons, [])
         self.assertNotIn("com.topjohnwu.magisk", res["disabled"])
         self.assertFalse(any(c.startswith("pm disable-user --user 0 com.topjohnwu.magisk") for c in phone.cmds))
+        self.assertFalse(any("su -c 'pm disable " in c for c in phone.cmds))
         assert_safe_commands(self, phone.cmds, allow_reboot=False)
 
-        # không root → không gọi su pm disable, prep vẫn chạy xong
+        # không root → không gọi su, prep vẫn chạy xong
         phone2 = FakePhone(all_pkgs=pkgs, rooted=False)
         res2 = rp.Dev(phone2.sh, model="SM-G973F", log=lambda *a: None).prep()
         self.assertEqual(res2["hidden_icons"], [])
-        self.assertFalse(any("pm disable com.topjohnwu" in c for c in phone2.cmds))
-
-        # máy không có Magisk → không đụng gì
-        phone3 = FakePhone(all_pkgs=[x for x in rp.parse_pkgs(SAMPLE_PM_LIST_ALL) if x != "com.topjohnwu.magisk"])
-        res3 = rp.Dev(phone3.sh, model="SM-G973F", log=lambda *a: None).prep()
-        self.assertEqual(res3["hidden_icons"], [])
+        self.assertFalse(any("pm enable com.topjohnwu" in c for c in phone2.cmds))
 
     def test_prep_skips_locksettings_when_secure(self):
         phone = FakePhone(lock_disabled="false", keyguard_out=SAMPLE_KEYGUARD_SECURE)
@@ -1001,6 +1014,7 @@ class TestDevLifecycle(unittest.TestCase):
             home=rp.LAUNCHER_HOME,
         )
         dev_ok = rp.Dev(clean_phone.sh, model="SM-G973F", log=lambda *a: None)
+        dev_ok.hide_extra_apps()                       # 09/12: máy sạch = đã ẩn mọi app trừ Chrome + CH Play
         r_ok = dev_ok.verify({"user_pkgs": ["vn.cloudblue.launcher"]})
         self.assertTrue(r_ok["ok"])
         self.assertEqual(r_ok["issues"], [])
@@ -1016,7 +1030,7 @@ class TestDevLifecycle(unittest.TestCase):
         dev_bad = rp.Dev(dirty_phone.sh, model="SM-G973F", log=lambda *a: None)
         r_bad = dev_bad.verify({"user_pkgs": ["vn.cloudblue.launcher"]})
         self.assertFalse(r_bad["ok"])
-        self.assertEqual(len(r_bad["issues"]), 5)
+        self.assertEqual(len(r_bad["issues"]), 6)          # 09/12: + app thừa ngoài Chrome/CH Play/Magisk (09/12c: Magisk để hiện)
 
     def test_ensure_root(self):
         # 1. Đã có magiskd -> True, không reboot
@@ -1460,6 +1474,7 @@ class TestGuard(unittest.TestCase):
     def test_verify_flags_dead_guard_and_remove(self):
         phone = FakePhone(model="SM-G960F", rooted=True)
         dev = rp.Dev(phone.sh, model="SM-G960F", log=lambda *a: None)
+        dev.hide_extra_apps()                          # 09/12: máy sạch = đã ẩn mọi app trừ Chrome + CH Play
         self.assertTrue(dev.verify({"user_pkgs": ["vn.cloudblue.launcher"]})["ok"])
         self.assertTrue(dev.remove_guard())
         self.assertIn("su -c 'pm set-user-restriction no_factory_reset 0'", phone.cmds)

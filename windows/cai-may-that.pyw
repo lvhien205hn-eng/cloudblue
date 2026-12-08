@@ -20,7 +20,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-VER = "08/12e"
+VER = "09/12a"
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 if B not in sys.path:
     sys.path.insert(0, B)
@@ -64,6 +64,7 @@ VN_TZ = timezone(timedelta(hours=7))
 
 from realphone import (  # noqa: E402
     Dev,
+    issue_fix,
     model_bootloader_locked,
     model_root_via_recovery,
     parse_current_wifi_ssid,
@@ -1134,7 +1135,9 @@ class App:
         elif act == "home":
             def _h():
                 dv = Dev(make_sh(sr), make_install(sr), model=info.get("model") or "", log=lambda m: None)
-                r = dv.lock_home() if hasattr(dv, "lock_home") else {"ok": False, "why": "realphone cũ"}
+                apk = LAUNCHER_APK if os.path.isfile(LAUNCHER_APK) else None      # 09/12: chưa có CloudBlue Home → tự cài rồi khoá
+                r = (dv.lock_home(launcher_apk=apk) if hasattr(dv, "ensure_launcher") else
+                     dv.lock_home() if hasattr(dv, "lock_home") else {"ok": False, "why": "realphone cũ"})
                 self.say("🔒 " + ("đã khoá màn chính CloudBlue" if r.get("ok") else "chưa khoá được — " + str(r.get("why"))))
                 self.probe_cache.pop(sr, None)
             self._run_op(_h)
@@ -1182,7 +1185,9 @@ class App:
                     self.home_lock_t[sr] = time.time()
                     try:
                         dv = Dev(make_sh(sr), make_install(sr), model=info.get("model") or "", log=lambda m: None)
-                        r_lock = dv.lock_home() if hasattr(dv, "lock_home") else None
+                        apk = LAUNCHER_APK if os.path.isfile(LAUNCHER_APK) else None
+                        r_lock = (dv.lock_home(launcher_apk=apk) if hasattr(dv, "ensure_launcher") else
+                                  dv.lock_home() if hasattr(dv, "lock_home") else None)
                         if r_lock is not None:
                             self.r.after(0, lambda sr=sr, rl=r_lock: self.say(
                                 f"🔒 {sr}: " + ("đã khoá màn chính CloudBlue" if rl.get("ok") else "chưa khoá được — " + (rl.get("why") or "?"))))
@@ -1521,6 +1526,13 @@ class App:
             self.set_progress(f"🔍 Đang kiểm tra máy {serial}…", BLUE)
             dev = Dev(make_sh(serial), make_install(serial), model=info["model"], log=lambda m: self.say(f"   {m}"))
             rep = dev.verify(b_entry["baseline"])
+            self._after_verify(info, serial, rep, b_entry, allow_fix=True)
+
+        self._run_op(_job)
+
+    def _after_verify(self, info, serial, rep, b_entry, allow_fix=True):
+        """09/12: báo kết quả kiểm — chưa đạt thì kèm CÁCH SỬA từng lỗi + hỏi « tự sửa rồi kiểm lại » (chế độ Tự làm hết: tự sửa luôn)."""
+        if True:
             if rep.get("ok"):
                 db_row = info.get("db") or {}
                 if self.db.ok() and db_row and db_row.get("status") == "new" and not db_row.get("phone_id"):
@@ -1540,11 +1552,36 @@ class App:
                     self.r.after(0, lambda: self.mb.showinfo("Kiểm tra ĐẠT", f"Máy {serial} đạt mọi tiêu chí kiểm tra.\nTrạng thái kho hiện tại: {st_now}."))
             else:
                 issues = rep.get("issues") or ["không rõ lý do"]
-                bullet = "\n".join(f"• {x}" for x in issues)
-                self.say(f"✗ Kiểm tra CHƯA ĐẠT ({serial}): " + "; ".join(issues))
+                lines, can = [], False
+                for x in issues:
+                    fx = issue_fix(x)
+                    can = can or fx["auto"]
+                    lines.append(f"• {x}\n    → {'🛠' if fx['auto'] else '✋'} {fx['how']}")
+                    self.say(f"   ✗ {x} → {fx['how']}")
+                body = (f"Máy {serial} còn các vấn đề sau:\n\n" + "\n".join(lines)
+                        + "\n\n🛠 = công cụ tự sửa được · ✋ = bạn làm tay trên điện thoại rồi bấm Kiểm lại.")
+                self.say(f"✗ Kiểm tra CHƯA ĐẠT ({serial}): {len(issues)} vấn đề")
                 self.set_progress(f"✗ {serial} chưa đạt ({len(issues)} vấn đề)", BAD)
-                self.r.after(0, lambda: self.mb.showwarning("Kiểm tra chưa đạt", f"Máy {serial} còn các vấn đề sau:\n\n{bullet}"))
 
+                def _ask():
+                    if not (allow_fix and can):
+                        self.mb.showwarning("Kiểm tra chưa đạt", body)
+                        return
+                    if self.auto or self.mb.askyesno("Kiểm tra chưa đạt — tự sửa?",
+                                                     body + "\n\nBấm « Có » để công cụ TỰ SỬA các mục 🛠 rồi kiểm lại ngay."):
+                        self._fix_then_verify(info, serial, b_entry, issues)
+                self.r.after(0, _ask)
+
+    def _fix_then_verify(self, info, serial, b_entry, issues):
+        def _job():
+            self.say(f"🛠 Tự sửa máy {serial}…")
+            self.set_progress(f"🛠 Đang tự sửa máy {serial}…", BLUE)
+            dev = Dev(make_sh(serial), make_install(serial), model=info["model"], log=lambda m: self.say(f"   {m}"))
+            done = dev.fix_issues(issues, LAUNCHER_APK if os.path.isfile(LAUNCHER_APK) else None)
+            self.say("🛠 Đã làm: " + (", ".join(done) if done else "không có gì tự sửa được"))
+            self.probe_cache.pop(serial, None)
+            rep = dev.verify(b_entry["baseline"])
+            self._after_verify(info, serial, rep, b_entry, allow_fix=False)      # kiểm lại 1 lần, không lặp
         self._run_op(_job)
 
 
