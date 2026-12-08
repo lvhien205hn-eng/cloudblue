@@ -313,12 +313,12 @@ sua = load_mod("sua_0612d", os.path.join("windows", "sua-tat-ca.py"))
 grd = load_mod("grd_0612d", os.path.join(".github", "guard", "check.py"))
 ck("phonectl PCTL_SUB 06/12d · cb-gen ≥ 2026120604", re.search(r'^PCTL_SUB = "06/12d"', PCS, re.M) and gen(PCS) >= 2026120604)
 ck("cloudphoned CPD_VER 06/12d · cb-gen ≥ 2026120604 · dòng khởi động 06/12d",
-   'CPD_VER = "06/12d"' in CPD and gen(CPD) >= 2026120604 and 'print(f"cloudphoned bản 06/12d chạy' in CPD)
+   'CPD_VER = "08/12a"' in CPD and gen(CPD) >= 2026120604 and 'print(f"cloudphoned bản 08/12a chạy' in CPD)
 ck("sua-tat-ca VER 06/12d · cb-gen ≥ 2026120604 · FILES (cloudphoned + phonectl) · MARK_RUN · lịch sử · MUST khớp guard",
-   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k") and gen(SUA) >= 2026120604
-   and ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 06/12d", "cloudphoned") in sua.FILES
+   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "08/12a") and gen(SUA) >= 2026120604
+   and ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 08/12a", "cloudphoned") in sua.FILES
    and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "06/12d"', None) in sua.FILES
-   and sua.MARK_RUN["cloudphoned"] == "cloudphoned bản 06/12d" and "#        06/12d — ⚖️ CÂN CPU GIỮA 2 CPU" in SUA
+   and sua.MARK_RUN["cloudphoned"] == "cloudphoned bản 08/12a" and "#        06/12d — ⚖️ CÂN CPU GIỮA 2 CPU" in SUA
    and "def _cf_loop(" in sua.MUST["cloudphoned.py"] and "def cpufair_plan(" in sua.MUST["phonectl.py"]
    and tuple(sua.MUST["cloudphoned.py"]) == tuple(grd.MUST["cloudphoned.py"]) and tuple(sua.MUST["phonectl.py"]) == tuple(grd.MUST["windows/phonectl.py"]))
 ck("MỌI dấu bản / lớp bảo vệ trong FILES + MUST có thật trong file", all(mark in open(os.path.join(ROOT, gp), encoding="utf-8").read() for gp, _l, mark, _s in sua.FILES)

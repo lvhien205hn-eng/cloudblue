@@ -220,7 +220,7 @@ ck("số đo không phải số / ngoài khoảng → bỏ", C["relay_info"]() =
 # ------------------------------------------------------------------ 5. cloudphoned + sua-tat-ca + guard
 print("5. gửi web + cập nhật")
 ck("cloudphoned (Windows): mỗi nhịp báo web kèm metrics.rs + metrics.routes; lỗi đọc sổ không làm hỏng nhịp báo",
-   'try: metrics["rs"] = restart_info()' in CPD and 'if _ro: metrics["routes"] = _ro' in CPD and 'CPD_VER = "06/12d"' in CPD and "cloudphoned bản 06/12d chạy" in CPD)
+   'try: metrics["rs"] = restart_info()' in CPD and 'if _ro: metrics["routes"] = _ro' in CPD and 'CPD_VER = "08/12a"' in CPD and "cloudphoned bản 08/12a chạy" in CPD)
 spec = importlib.util.spec_from_file_location("sua_m", os.path.join(ROOT, "windows", "sua-tat-ca.py")); sua = importlib.util.module_from_spec(spec)
 _out = sys.stdout; sys.stdout = io.StringIO()
 try: spec.loader.exec_module(sua)
