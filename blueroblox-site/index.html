@@ -10983,9 +10983,25 @@ function srvRow(m) {
       <button class="btn ghost sm nset" type="button" data-nset="${esc(key)}" aria-expanded="${open}" aria-controls="nact-${esc(key)}" title="Điều khiển máy chủ từ xa">⚙ Cài đặt <i aria-hidden="true">▾</i></button>
       <div class="nacts" id="nact-${esc(key)}"${open ? "" : " hidden"}>
         ${srvCtlBtn(m)}
+        <button class="btn danger sm" type="button" data-srvdel="${esc(srvS(m.id, 64))}" title="Xoá máy cài lỗi khỏi danh sách (chỉ xoá trên web, Windows trên máy không bị đụng)">🗑 Xoá</button>
       </div>
     </div>`;
 }
+document.addEventListener("click", async e => {       // 08/12: 🗑 Xoá máy chủ mới cài lỗi khỏi danh sách (pc_admin_delete — chỉ xoá dòng trên web)
+  const b = e.target.closest && e.target.closest("[data-srvdel]"); if (!b) return;
+  const id = b.dataset.srvdel, m = SRVM.find(x => x.id === id); if (!m) return;
+  const nm = srvS(m.name, 40) || srvS(srvO(m.info).host, 40) || "Máy chủ mới";
+  if (!confirm(`XOÁ máy "${nm}" khỏi danh sách?
+
+Chỉ xoá dòng trên web (kèm lịch sử lệnh). Windows trên máy không bị đụng; nếu máy còn chạy phần mềm CloudBlue PC và còn mã đăng ký thì sẽ tự hiện lại như máy mới.`)) return;
+  b.disabled = true;
+  try {
+    const { error } = await sb.rpc("pc_admin_delete", { p_id: id });
+    if (error) { toast(errMsg(error), 1); return; }
+    SRVM = SRVM.filter(x => x.id !== id); toast("Đã xoá máy khỏi danh sách.");
+    refreshNodes();
+  } finally { b.disabled = false; }
+});
 document.addEventListener("click", e => {             // "ĐT đám mây › Máy chủ" trong lời nhắc ở Máy cho thuê → mở thẳng mục đó
   const a = e.target.closest && e.target.closest("[data-gosrv]"); if (!a) return;
   e.preventDefault();
@@ -16427,11 +16443,11 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
         <td><b>${esc(S(m.os, 20).toUpperCase() || "?")}</b><div class="hint">${esc(S(m.os_ver, 40))}${S(i.agent) ? " · agent " + esc(S(i.agent, 24)) : ""}</div><div class="hint">${rec.ok ? "đổi được: " + esc(rec.images.join(", ").toUpperCase()) : "⚠ không có phân vùng cứu hộ"}</div>${secLine(i)}</td>
         <td class="pca-cfg">${cfgCell(m)}</td>
         <td>${orderCell(m)}</td>
-        <td class="pca-acts"><div class="pca-actbox">${m.approved ? "" : `<button class="btn okb sm" type="button" data-pca="approve">Duyệt</button>`}<button class="btn ghost sm" type="button" data-pca="handover"${reBusy ? " disabled" : ""} title="Xoá sạch cả máy + cài lại Windows để giao khách mới">🧼 Bàn giao</button><button class="btn ghost sm" type="button" data-pca="reinstall"${reBusy ? " disabled" : ""}>🧹 Cài lại</button>${m.approved ? `<button class="btn ghost sm" type="button" data-pca="reboot"${reBusy ? " disabled" : ""} title="Khởi động lại Windows của máy này — khách đang dùng bị ngắt 1–2 phút">🔁 Khởi động lại</button><button class="btn ghost sm" type="button" data-pca="shutdown"${reBusy ? " disabled" : ""} title="Tắt hẳn máy — muốn bật lại phải bấm nút nguồn tại máy">⏻ Tắt máy</button>` : ""}<button class="btn ghost sm" type="button" data-pca="edit">Sửa</button>${m.approved ? `<a class="btn ghost sm" href="/play.html?pc=${encodeURIComponent(m.id)}" target="_blank" rel="noopener" title="Mở màn hình máy này trên trình duyệt (cần SQL v43 + máy chủ phát hình bản 21/11a). Máy đang có khách thì khách thấy thông báo admin đang xem.">🖥 Điều khiển</a>` : ""}</div></td></tr>`;
+        <td class="pca-acts"><div class="pca-actbox">${m.approved ? "" : `<button class="btn okb sm" type="button" data-pca="approve">Duyệt</button>`}<button class="btn ghost sm" type="button" data-pca="handover"${reBusy ? " disabled" : ""} title="Xoá sạch cả máy + cài lại Windows để giao khách mới">🧼 Bàn giao</button><button class="btn ghost sm" type="button" data-pca="reinstall"${reBusy ? " disabled" : ""}>🧹 Cài lại</button>${m.approved ? `<button class="btn ghost sm" type="button" data-pca="reboot"${reBusy ? " disabled" : ""} title="Khởi động lại Windows của máy này — khách đang dùng bị ngắt 1–2 phút">🔁 Khởi động lại</button><button class="btn ghost sm" type="button" data-pca="shutdown"${reBusy ? " disabled" : ""} title="Tắt hẳn máy — muốn bật lại phải bấm nút nguồn tại máy">⏻ Tắt máy</button>` : ""}<button class="btn ghost sm" type="button" data-pca="edit">Sửa</button><button class="btn danger sm" type="button" data-pca="delete" title="Xoá máy cài lỗi khỏi danh sách (chỉ xoá trên web, Windows trên máy không bị đụng) — máy đang có khách thuê thì không xoá được">🗑 Xoá</button>${m.approved ? `<a class="btn ghost sm" href="/play.html?pc=${encodeURIComponent(m.id)}" target="_blank" rel="noopener" title="Mở màn hình máy này trên trình duyệt (cần SQL v43 + máy chủ phát hình bản 21/11a). Máy đang có khách thì khách thấy thông báo admin đang xem.">🖥 Điều khiển</a>` : ""}</div></td></tr>`;
     };
     $i("pctbl").innerHTML = list.length ? list.map(m => {
       try { return row(m); }                  // 1 máy gửi thông tin lạ không được làm hỏng cả bảng
-      catch (e) { return `<tr data-pc="${esc(m.id)}"><td><b>${esc(m.name)}</b></td><td colspan="5" class="hint">Máy này gửi thông tin không đọc được.</td><td class="pca-acts"><button class="btn ghost sm" type="button" data-pca="edit">Sửa</button></td></tr>`; }
+      catch (e) { return `<tr data-pc="${esc(m.id)}"><td><b>${esc(m.name)}</b></td><td colspan="5" class="hint">Máy này gửi thông tin không đọc được.</td><td class="pca-acts"><button class="btn ghost sm" type="button" data-pca="edit">Sửa</button><button class="btn danger sm" type="button" data-pca="delete" title="Xoá máy cài lỗi khỏi danh sách (chỉ xoá trên web, Windows trên máy không bị đụng) — máy đang có khách thuê thì không xoá được">🗑 Xoá</button></td></tr>`; }
     }).join("") : `<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px">${P.miss ? "Chưa chạy SQL v41." : P.list.length ? "Không có máy nào khớp." : "Chưa có máy nào. Tạo mã đăng ký → tạo ISO → cài 1 máy thử, máy sẽ tự hiện ở đây."}</td></tr>`;
     if (!$i("pca-albox").hidden) alState();
     revSum();
@@ -16456,6 +16472,14 @@ html[data-theme=light] .xp-r.y{color:#8a5a00}
     if (a === "reinstall") return openRe(m);
     if (a === "handover") return openRe(m, true);
     if (a === "rent") return openRent(m);
+    if (a === "delete") {                                           // 08/12: 🗑 Xoá ngay ở dòng (trước: phải mở Sửa → Xoá khỏi danh sách)
+      let u = null; try { u = untilOf(m); } catch (er) {}
+      if (S(m.renter, 80) || (u !== null && u > Date.now())) { toast(`Máy "${m.name}" đang có khách thuê — kết thúc lượt thuê trước rồi mới xoá.`, 1); return; }
+      if (!confirm(`XOÁ máy "${m.name}" khỏi danh sách?
+
+Chỉ xoá dòng trên web (kèm lịch sử lệnh). Windows trên máy không bị đụng; máy còn mã đăng ký trong bộ cài thì cài lại sẽ hiện lại như máy mới.`)) return;
+      return call("pc_admin_delete", { p_id: m.id }, "Đã xoá máy khỏi danh sách.", b);
+    }
     if (a === "reboot" || a === "shutdown") return power(m, a, b);
   };
 
