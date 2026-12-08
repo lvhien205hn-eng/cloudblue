@@ -224,7 +224,7 @@ HB.update({"json": json, "os": os, "time": _tm, "subprocess": types.SimpleNamesp
            "cpu_threads": lambda: 72, "meminfo": lambda: (127.9, 85.2), "gpu_busy": lambda: "gpu", "cpu_avg5": lambda s=None: 7.6,
            "cpu_pct": lambda: 6.7, "disk_full": lambda: False, "gpus": lambda: [dict(STUCK)], "gf_fresh": lambda: None,
            "gpu_avg5": lambda s=None: (100.0, 40.6), "ram_sample": lambda *a: None, "rr_write": lambda st, a, c: (0.0, 0.0, 0),
-           "sell_cap": lambda a, c, pct=None: max(a, c * 100.0 / 100), "busy_boot": lambda: "", "sick_why": lambda: "",
+           "sell_cap": lambda a, c, pct=None: max(a, c * 100.0 / 100), "busy_boot": lambda: "", "sick_why": lambda: "", "unstable_why": lambda: "",
            "disk": lambda p: {"used": 110, "total": 456}, "DATA_ROOT": td, "ram_ratio": lambda: 1.0, "sw_info": lambda: {"ver": "28/11h"},
            "MV_ON": False, "mv_support": lambda: False, "clock_off": lambda: 0, "lag_pen": lambda: 25.0, "_CLK": {"last": ""}, "win_build": lambda: 10586,
            "WGC_MIN_BUILD": 18362, "socket": types.SimpleNamespace(gethostname=lambda: "WIN-TEST"), "autopause_tick": lambda lv: {"on": False, "lv": lv},
