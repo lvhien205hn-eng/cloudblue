@@ -248,8 +248,8 @@ ck("realphone.py cũ chưa có lock_home → cloudphoned vẫn chạy (chỉ đ�
 print("\n4. Công cụ Nhận diện & Cài máy trong bộ cài")
 CM = rd("windows/cai-may-that.pyw")
 ast.parse(CM)
-ck("windows/cai-may-that.pyw có · bản 08/12a · dùng realphone (không tự viết lại luật root)",
-   'VER = "08/12a"' in CM and "model_bootloader_locked" in CM and "root_supported" in CM)
+ck("windows/cai-may-that.pyw có · bản 08/12b · dùng realphone (không tự viết lại luật root)",
+   'VER = "08/12b"' in CM and "model_bootloader_locked" in CM and "root_supported" in CM)
 spec = importlib.util.spec_from_file_location("cb_caimay", os.path.join(WIN, "cai-may-that.pyw"),
                                               loader=importlib.machinery.SourceFileLoader("cb_caimay", os.path.join(WIN, "cai-may-that.pyw")))
 cm = importlib.util.module_from_spec(spec)
@@ -264,6 +264,23 @@ try:
     a_rent = cm.can_enable_actions(dict(di, db={"status": "rented", "phone_id": "p1"}), db_ok=True)
     ck("nút Root / Chuẩn bị: bật khi đọc được kho · mất kết nối web hoặc máy đang thuê → khoá",
        a_ok["root"] and a_ok["prep"] and not a_off["root"] and not a_off["prep"] and not any(a_rent.values()), (a_ok, a_off, a_rent))
+    base = {"usb_state": "device", "model_id": "s7", "db": {"status": "ready"}, "has_baseline": True,
+            "home": "vn.cloudblue.launcher/.Home", "root_supported": True, "battery": "80%"}
+    ck("08/12b cột 'Hệ thống tự làm': đủ root+Magisk / tự root / chờ pin / đang thuê / bản Mỹ / máy mới / chưa cho phép USB",
+       cm.auto_plan(dict(base, rooted=True, has_magisk=True)) == "✅ đủ root + Magisk"
+       and cm.auto_plan(base) == "🔓 tự root + cài Magisk"
+       and "chờ pin" in cm.auto_plan(dict(base, battery="32%"))
+       and "đang thuê" in cm.auto_plan(dict(base, db={"status": "rented", "phone_id": "x"}))
+       and "không root được" in cm.auto_plan(dict(base, root_supported=False, bootloader_locked=True))
+       and cm.auto_plan(dict(base, db=None, has_baseline=False)).startswith("🆕 tự thêm kho · 🧹 tự chuẩn bị")
+       and "Gỡ lỗi USB" in cm.auto_plan(dict(base, usb_state="unauthorized"))
+       and "ROM Tool" in cm.auto_plan(base, False))
+    sam = dict(base, home="com.sec.android.app.launcher/.activities.LauncherActivity")
+    ck("08/12b cột 'Màn chính' + công cụ tự khoá màn chính khi máy đã chuẩn bị mà đang ở màn Samsung (không đụng máy 🚫 Tắt / chưa chuẩn bị)",
+       cm.home_text(base) == "✅ CloudBlue" and cm.home_text(sam).startswith("❌") and cm.need_home_lock(sam)
+       and not cm.need_home_lock(base) and not cm.need_home_lock(dict(sam, has_baseline=False))
+       and not cm.need_home_lock(dict(sam, db={"status": "off"})) and not cm.need_home_lock(dict(sam, busy="root"))
+       and "dv.lock_home()" in CM and "self.home_lock_t" in CM)
 except Exception as e:
     ck("nạp cai-may-that.pyw (không mở cửa sổ khi import)", False, repr(e))
 SP = rd("windows/setup.ps1")
