@@ -32,7 +32,7 @@
 
   function topCloudsSvg() {
     return (
-      '<svg viewBox="0 0 640 112" preserveAspectRatio="xMidYMin slice" width="100%" height="100%" xmlns="' + NS + '">' +
+      '<svg viewBox="0 0 640 112" preserveAspectRatio="xMidYMin slice" width="100%" height="100%" xmlns="' + NS + '" xmlns:xlink="http://www.w3.org/1999/xlink">' +
       '<defs>' +
       '<linearGradient id="nn69-red-t" x1="0" y1="0" x2="1" y2="1">' +
       '<stop offset="0%" stop-color="#f87171"/><stop offset="48%" stop-color="#c8102e"/><stop offset="100%" stop-color="#7f1d1d"/>' +
@@ -43,19 +43,37 @@
       '<linearGradient id="nn69-cld-t" x1="0" y1="0" x2="0" y2="1">' +
       '<stop offset="0%" stop-color="#ffffff"/><stop offset="65%" stop-color="#bae6fd"/><stop offset="100%" stop-color="#38bdf8"/>' +
       '</linearGradient>' +
+      '<linearGradient id="nn69-rib-t" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0%" stop-color="#ef4444"/><stop offset="55%" stop-color="#c8102e"/><stop offset="100%" stop-color="#8b0f22"/>' +
+      '</linearGradient>' +
+      '<path id="nn69-rib-path" d="M172 61 Q268 80 364 61" fill="none"/>' +
       '</defs>' +
-      '<!-- Dainty LED wire draped between top clouds -->' +
-      '<path d="M134 52 Q264 78 398 54" fill="none" stroke="#e0f2fe" stroke-width="1.8" opacity="0.85"/>' +
-      '<g class="nn69-led-a"><circle cx="186" cy="62" r="3.6" fill="#fde047"/><circle cx="268" cy="68" r="3.6" fill="#ef4444"/><circle cx="348" cy="62" r="3.6" fill="#fde047"/></g>' +
-      '<g class="nn69-led-b"><circle cx="228" cy="66" r="3.6" fill="#ef4444"/><circle cx="308" cy="66" r="3.6" fill="#22c55e"/></g>' +
-      '<!-- Hanging golden stars -->' +
-      '<g class="nn69-star-bob" style="--dl:-0.2s">' +
-      '<line x1="210" y1="0" x2="210" y2="30" stroke="#fde68a" stroke-width="1.4"/>' +
-      '<polygon points="210,20 213,28 222,28.5 215,33.5 217.5,42 210,37 202.5,42 205,33.5 198,28.5 207,28" fill="#fde047" stroke="#b45309" stroke-width="0.9"/>' +
+      '<!-- RUY BANG DO "Merry Christmas" treo giua 2 dam may (doi phai 28 cho can giua logo) -->' +
+      '<g class="nn69-rib" transform="translate(28,0)">' +
+      '<line x1="180" y1="0" x2="180" y2="44" stroke="#fde68a" stroke-width="1.4"/>' +
+      '<line x1="356" y1="0" x2="356" y2="44" stroke="#fde68a" stroke-width="1.4"/>' +
+      '<path d="M163 44 L141 46 L151 58 L141 71 L163 70 Z" fill="#9f1239" stroke="#7f1d1d" stroke-width="1.1"/>' +
+      '<path d="M373 44 L395 46 L385 58 L395 71 L373 70 Z" fill="#9f1239" stroke="#7f1d1d" stroke-width="1.1"/>' +
+      '<path d="M160 42 Q268 61 376 42 L376 72 Q268 91 160 72 Z" fill="url(#nn69-rib-t)" stroke="#f5b400" stroke-width="2.2" stroke-linejoin="round"/>' +
+      '<path d="M164 47 Q268 66 372 47" fill="none" stroke="#fde68a" stroke-width="1" opacity="0.75" stroke-dasharray="3 3"/>' +
+      '<path d="M164 67 Q268 86 372 67" fill="none" stroke="#fde68a" stroke-width="1" opacity="0.75" stroke-dasharray="3 3"/>' +
+      '<text font-family="inherit" font-size="19" font-weight="900" font-style="italic" letter-spacing="0.6" fill="#ffffff" stroke="#7f1d1d" stroke-width="2.6" paint-order="stroke" text-anchor="middle">' +
+      '<textPath href="#nn69-rib-path" xlink:href="#nn69-rib-path" startOffset="50%">Merry Christmas</textPath></text>' +
+      '<!-- Ngoi sao vang tren dinh ruy bang -->' +
+      '<g class="nn69-star-bob" style="--dl:-0.6s">' +
+      '<line x1="268" y1="0" x2="268" y2="22" stroke="#fde68a" stroke-width="1.4"/>' +
+      '<polygon points="268,14 271.6,23 281,23.6 273.6,29.4 276.4,38.6 268,33.4 259.6,38.6 262.4,29.4 255,23.6 264.4,23" fill="#fde047" stroke="#b45309" stroke-width="1"/>' +
       '</g>' +
-      '<g class="nn69-star-bob" style="--dl:-1.4s">' +
-      '<line x1="336" y1="0" x2="336" y2="24" stroke="#fde68a" stroke-width="1.4"/>' +
-      '<polygon points="336,15 338.5,22 346,22.5 340,27 342,34 336,30 330,34 332,27 326,22.5 333.5,22" fill="#fde047" stroke="#b45309" stroke-width="0.9"/>' +
+      '<!-- Lap lanh 2 dau ruy bang -->' +
+      '<path class="nn69-twk" style="--dl:-0.3s" d="M150 30 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2z" fill="#fff7cc"/>' +
+      '<path class="nn69-twk" style="--dl:-1.3s" d="M388 30 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2z" fill="#fff7cc"/>' +
+      '<!-- Qua chau treo duoi ruy bang -->' +
+      '<g class="nn69-led-a">' +
+      '<line x1="200" y1="77" x2="200" y2="86" stroke="#fde68a" stroke-width="1"/><circle cx="200" cy="90" r="4.6" fill="#fde047" stroke="#b45309" stroke-width="0.9"/>' +
+      '<line x1="336" y1="77" x2="336" y2="86" stroke="#fde68a" stroke-width="1"/><circle cx="336" cy="90" r="4.6" fill="#fde047" stroke="#b45309" stroke-width="0.9"/></g>' +
+      '<g class="nn69-led-b">' +
+      '<line x1="236" y1="82" x2="236" y2="92" stroke="#fde68a" stroke-width="1"/><circle cx="236" cy="96" r="4.6" fill="#38bdf8" stroke="#0369a1" stroke-width="0.9"/>' +
+      '<line x1="300" y1="82" x2="300" y2="92" stroke="#fde68a" stroke-width="1"/><circle cx="300" cy="96" r="4.6" fill="#ef4444" stroke="#7f1d1d" stroke-width="0.9"/></g>' +
       '</g>' +
       '<!-- Top-left fluffy CloudBlue cloud holding a red gift box -->' +
       '<g transform="translate(12,18)">' +
@@ -123,6 +141,22 @@
       glossyRedGift('b', 194, 38, 48, 38) +
       glossyRedGift('b', 386, 36, 50, 40) +
       glossyRedGift('b', 520, 26, 60, 46) +
+      '<!-- Nguoi tuyet + gay keo giua cac hop qua -->' +
+      '<g transform="translate(300,34)">' +
+      '<circle cx="14" cy="38" r="15" fill="#ffffff" stroke="#bae6fd" stroke-width="1.4"/>' +
+      '<circle cx="14" cy="16" r="10" fill="#ffffff" stroke="#bae6fd" stroke-width="1.4"/>' +
+      '<circle cx="10.5" cy="14" r="1.5" fill="#0f172a"/><circle cx="17.5" cy="14" r="1.5" fill="#0f172a"/>' +
+      '<path d="M14 17 l7 2 -7 1.6z" fill="#f97316"/>' +
+      '<path d="M5 24 Q14 29 23 24 L24 28 Q14 33 4 28z" fill="#c8102e"/><path d="M19 27 l3 9 -4 0 -1 -8z" fill="#c8102e"/>' +
+      '<path d="M3 9 Q14 -2 25 9 Q14 6 3 9z" fill="#c8102e"/><rect x="2" y="7.5" width="24" height="3.6" rx="1.8" fill="#ffffff"/><circle cx="25" cy="3" r="2.6" fill="#ffffff"/>' +
+      '<circle cx="14" cy="33" r="1.4" fill="#0f172a"/><circle cx="14" cy="39" r="1.4" fill="#0f172a"/>' +
+      '</g>' +
+      '<g fill="none" stroke-linecap="round">' +
+      '<path d="M146 92 L146 58 Q146 48 156 48 Q166 48 166 58" stroke="#ffffff" stroke-width="6"/>' +
+      '<path d="M146 92 L146 58 Q146 48 156 48 Q166 48 166 58" stroke="#ef4444" stroke-width="6" stroke-dasharray="5 5"/>' +
+      '<path d="M470 92 L470 54 Q470 44 480 44 Q490 44 490 54" stroke="#ffffff" stroke-width="6"/>' +
+      '<path d="M470 92 L470 54 Q470 44 480 44 Q490 44 490 54" stroke="#ef4444" stroke-width="6" stroke-dasharray="5 5"/>' +
+      '</g>' +
       '<!-- Mid light-blue fluffy CloudBlue cloud layer -->' +
       '<g class="nn69-cloud-drift" style="--dl:-0.4s">' +
       '<path d="M-30 124 L-30 88 C6 64 62 66 94 86 C132 62 194 64 228 88 C268 68 332 70 366 90 C406 64 470 66 506 88 C546 64 608 66 670 90 L670 124 Z" fill="url(#nn69-c2)" stroke="#e0f2fe" stroke-width="1.6"/>' +
@@ -166,12 +200,43 @@
     );
   }
 
+  function sparklesHtml() {
+    var pts = [[4, 40, 14, -0.2], [10, 55, 10, -1.1], [6, 66, 8, -2.0], [13, 36, 8, -1.6], [93, 42, 14, -0.7], [88, 57, 10, -1.8], [95, 64, 9, -0.4], [86, 34, 8, -2.4]];
+    var h = '';
+    pts.forEach(function (p) {
+      h += '<svg class="nn69-twk" style="left:' + p[0] + '%;top:' + p[1] + '%;width:' + p[2] + 'px;height:' + p[2] + 'px;--dl:' + p[3] + 's" viewBox="-10 -10 20 20">' +
+        '<path d="M0-10 C1-3 3-1 10 0 C3 1 1 3 0 10 C-1 3-3 1-10 0 C-3-1-1-3 0-10Z" fill="#fffbe6"/></svg>';
+    });
+    return h;
+  }
+
+  function sleighSvg() {
+    var deer = function (x) {
+      return '<g transform="translate(' + x + ',6)"><path d="M0 14 C4 8 14 8 18 12 L22 6 L24 7 L21 14 L20 22 L18 22 L17 16 L6 16 L4 22 L2 22 L2 16 C0 16 -1 15 0 14Z" fill="#7c2d12"/>' +
+        '<path d="M21 6 L19 0 M21 6 L24 1 M22 3 L25 2" stroke="#7c2d12" stroke-width="1.3" fill="none" stroke-linecap="round"/></g>';
+    };
+    return (
+      '<svg viewBox="0 0 150 34" width="100%" height="100%" xmlns="' + NS + '">' +
+      '<path d="M8 20 C30 12 52 12 74 18" stroke="#fde68a" stroke-width="1" fill="none" opacity="0.8"/>' +
+      deer(0) + deer(28) +
+      '<circle cx="23" cy="15" r="2" fill="#ef4444"/>' +
+      '<path d="M84 10 L118 10 Q130 10 128 22 L90 22 Q82 22 84 10Z" fill="#c8102e" stroke="#7f1d1d" stroke-width="1.2"/>' +
+      '<path d="M80 26 L130 26 Q138 26 138 20" stroke="#f5b400" stroke-width="2.4" fill="none" stroke-linecap="round"/>' +
+      '<rect x="96" y="2" width="12" height="9" rx="1.5" fill="#22c55e" stroke="#14532d" stroke-width="0.8"/><rect x="108" y="4" width="10" height="7" rx="1.5" fill="#fde047" stroke="#92400e" stroke-width="0.8"/>' +
+      '<circle cx="122" cy="5" r="4.2" fill="#fbd1bc"/><path d="M117 4 Q122 -4 127 4Z" fill="#c8102e"/><path d="M118 7 Q122 12 126 7Z" fill="#ffffff"/>' +
+      '<path class="nn69-twk" style="--dl:-0.5s" d="M142 6 l1.2 3.4 3.4 1.2 -3.4 1.2 -1.2 3.4 -1.2 -3.4 -3.4 -1.2 3.4 -1.2z" fill="#fff7cc"/>' +
+      '</svg>'
+    );
+  }
+
   // 1. Hero .m3h-win
   var win = document.querySelector('.m3h-win');
   if (win) {
     var layer = el('div', 'nn69-win-layer');
     layer.appendChild(el('div', 'nn69-top-clouds', topCloudsSvg()));
     layer.appendChild(el('div', 'nn69-bottom-clouds', bottomCloudsSvg()));
+    layer.appendChild(el('div', 'nn69-sparkles', sparklesHtml()));
+    layer.appendChild(el('div', 'nn69-sleigh nn69-mob-hide', sleighSvg()));
     win.appendChild(layer);
   }
 

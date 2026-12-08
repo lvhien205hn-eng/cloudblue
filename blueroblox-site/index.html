@@ -7932,7 +7932,7 @@ function subShow(pane, sub) {
 /* ---------- 🎄 Giao diện Noel (NOEL-V2) — admin bật ở ⚙️ Cài đặt › 🎄 Noel; lưu settings.data: xmas_on · xmas_theme · xmas_until · xmas_logo (07/12: khoá mới — bỏ qua noel_* cũ của đợt thử 04/12) ----------
    File mẫu: /noel/<mẫu>.css + /noel/<mẫu>.js, danh sách tên ở /noel/list.json. Mẫu gắn class nn<số> lên <html>, phần tử thêm vào có class nn<số>-… hoặc id nx-n<số>-….
    Xem thử: ?noel_try=<mẫu> (nhớ trong tab bằng sessionStorage) — chỉ máy đang mở thấy, không ghi gì lên máy chủ. MutationObserver của mẫu được giữ lại để gỡ sạch khi đổi/tắt. */
-const NOEL_RE = /^[a-z][a-z0-9-]{0,23}$/, NOEL_VER = "3";   // 07/12 tối: "3" = bộ 30 mẫu mới n41–n70 (đã xoá n1–n40) — đổi số để trình duyệt không giữ list.json / file mẫu cũ
+const NOEL_RE = /^[a-z][a-z0-9-]{0,23}$/, NOEL_VER = "4";   // 08/12: "4" = chủ shop chốt n69 (+ ruy băng Merry Christmas), xoá các mẫu khác · "3" = 30 mẫu n41–n70 — đổi số để trình duyệt không giữ list.json / file mẫu cũ
 const NOEL = { key: null, css: null, obs: [], t: 0, busy: false, list: null, preview: null };
 try {
   const q = new URLSearchParams(location.search).get("noel_try");
