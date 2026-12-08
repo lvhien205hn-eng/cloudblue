@@ -20707,6 +20707,36 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (!RLK.node || !res.some(x => x.id === RLK.node)) RLK.node = res.length ? res[0].id : "";
     return res;
   }
+  /* 08/12 · web-3.43 — máy thật CÒN THIẾU GÌ + CÁCH LÀM + NÚT ĐIỀU KHIỂN (máy chủ 08/12: cloudphoned 2 phút / máy ghi real_devices.info,
+     nút gửi cpapi admin/real-act trên ĐÚNG máy chủ đang cắm máy đó → cloudphoned làm ở lượt 30 giây kế tiếp). Máy chủ cũ chưa ghi info → chỉ hiện nút. */
+  function rlInfo(x) { try { const j = typeof x.info === "string" ? JSON.parse(x.info) : x.info; return j && typeof j === "object" ? j : null; } catch (e) { return null; } }
+  function rlChk(x) {
+    const j = rlInfo(x), miss = A(j && j.miss), ok = A(j && j.ok);
+    const btn = (a, t, tip) => `<button class="btn ghost sm" type="button" data-rlact="${a}" title="${esc(tip)}">${t}</button>`;
+    const cust = x.phone_id && j && j.rented_by === "customer";
+    const acts = x.node && x.serial && x.online ? [btn("lock", "🔒 Khoá màn chính", "Ép màn chính CloudBlue, tắt màn chính gốc Samsung"),
+      cust ? "" : btn("root", "🔓 Root ngay", "Tự root + cài Magisk ngay nếu đủ điều kiện (pin ≥ 50 %, có ROM gốc, không phải khách thật đang thuê)"),
+      cust ? "" : btn("prep", "🧹 Chuẩn bị lại", "Cài CloudBlue Home, tắt app thừa, chụp lại ảnh gốc"),
+      btn("check", "🔄 Kiểm lại", "Kiểm lại ngay (≤ 1 phút)")].join(" ") : `<span class="hint">${x.online ? "" : "Máy đang không nối máy chủ — cắm lại USB để kiểm / điều khiển."}</span>`;
+    const head = !j ? `<span class="hint">Chưa có kết quả tự kiểm (máy chủ chưa lên bản 08/12 hoặc máy chưa cắm).</span>`
+      : `${j.done ? '<b style="color:var(--ok,#16a34a)">✅ Máy đủ hết</b>' : `<b style="color:var(--warn,#d97706)">⚠ Còn thiếu ${miss.length} việc</b>`}`
+        + (ok.length ? ` <span class="hint">· ${ok.map(esc).join(" · ")}</span>` : "") + (j.at ? ` <span class="hint">· kiểm ${esc(ago2(j.at))}</span>` : "");
+    const list = miss.length ? `<ol style="margin:6px 0 0 18px;padding:0">${miss.map(m => `<li style="margin:3px 0"><b>${esc(m.t)}</b><div class="hint">👉 ${esc(m.how)}</div></li>`).join("")}</ol>` : "";
+    return `<tr data-rlnode="${esc(x.node || "")}" data-rlser="${esc(x.serial || "")}" class="rlchk"><td colspan="6" style="padding-top:0;border-top:0">
+      <div style="padding:8px 10px;border:1px dashed rgba(120,150,210,.3);border-radius:10px">${head}${list}<div style="margin-top:6px">${acts} <span class="hint" data-rlmsg></span></div></div></td></tr>`;
+  }
+  document.addEventListener("click", async e => {
+    const b = e.target && e.target.closest && e.target.closest("[data-rlact]"); if (!b) return;
+    const tr = b.closest("tr.rlchk"); if (!tr) return;
+    const nodeId = tr.dataset.rlnode, serial = tr.dataset.rlser, msg = tr.querySelector("[data-rlmsg]"), act = b.dataset.rlact;
+    if (act === "root" && !confirm("Root + cài Magisk máy " + serial + " ngay?\n\nMáy sẽ tự vào Download mode → flash → khởi động lại (5–15 phút). Đang có phiên thuê thử của admin thì phiên đó bị gián đoạn.")) return;
+    const n = rlkNodeList().find(x => x.id === nodeId), base = n && nrbNodeBase(n);
+    if (!base) return toast("Chưa biết địa chỉ máy chủ " + nodeId + " (máy chủ phải đang chạy).", 1);
+    b.disabled = true; if (msg) msg.textContent = "⏳ đang gửi…";
+    try { const r = await cpapiCall("admin/real-act", { method: "POST", json: { serial, act }, base }); if (msg) msg.textContent = "✓ " + ((r && r.msg) || "Đã gửi."); setTimeout(() => { try { admLoad(); } catch (x) {} }, act === "check" ? 70000 : 40000); }
+    catch (er) { if (msg) msg.textContent = "✗ " + String((er && er.message) || er); }
+    finally { b.disabled = false; }
+  });
   function rlkInfo(serial) {
     const k = RLK.data[serial]; if (!k) return "";
     return `<div class="hint">${k.a ? "Android " + esc(k.a) : ""}${k.ram ? " · " + N(k.ram) + " GB" : ""}${k.ok ? " · ✓ sẵn sàng" : ` · ✗ còn ${N(k.n) || 1} việc phải làm trên máy (xem khung kiểm)`}</div>`;
@@ -20820,7 +20850,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           <td><span class="pill ${st[1]}">${esc(st[0])}</span>${x.status === "maint" && x.ended_at ? `<div class="hint">hết thuê ${esc(new Date(x.ended_at).toLocaleString("vi-VN"))} — reset máy rồi bấm Sẵn sàng</div>` : ""}${x.note ? `<div class="hint">${esc(x.note)}</div>` : ""}</td>
           <td>${ph ? `<b>${esc(ph.user || "?")}</b> · ${esc(ph.name || "")}<div class="hint">${esc(ph.status)}${ph.expires_at ? " · hết hạn " + esc(new Date(ph.expires_at).toLocaleString("vi-VN")) : ""}</div>` : '<span class="hint">—</span>'}</td>
           <td style="white-space:nowrap;text-align:right">${x.phone_id ? "" : `${x.status !== "ready" ? `<button class="btn okb sm" type="button" data-rlst="ready">✅ Sẵn sàng</button> ` : ""}${x.status !== "maint" ? `<button class="btn ghost sm" type="button" data-rlst="maint">🛠 Bảo trì</button> ` : ""}${x.status !== "off" ? `<button class="btn ghost sm" type="button" data-rlst="off">⛔ Tắt</button> ` : ""}`}
-            <button class="btn ghost sm" type="button" data-rlren="1">✏️</button>${x.phone_id ? "" : ` <button class="btn danger sm" type="button" data-rldel="1">🗑️</button>`}</td></tr>`; }).join("")
+            <button class="btn ghost sm" type="button" data-rlren="1">✏️</button>${x.phone_id ? "" : ` <button class="btn danger sm" type="button" data-rldel="1">🗑️</button>`}</td></tr>${rlChk(x)}`; }).join("")
         : `<tr><td colspan="6" class="hint" style="text-align:center;padding:14px">Chưa có máy nào trong kho — cắm điện thoại vào máy chủ (xem hướng dẫn dưới), máy sẽ hiện ở mục "Máy đang cắm".</td></tr>`}</tbody></table></div>
       <h3 style="margin:14px 0 4px">🔌 Máy đang cắm, chưa thêm vào kho${seen.length ? ` (${seen.length})` : ""}</h3>
       <div class="rlk" id="rlk">
