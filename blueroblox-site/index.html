@@ -20722,8 +20722,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       : `${j.done ? '<b style="color:var(--ok,#16a34a)">✅ Máy đủ hết</b>' : `<b style="color:var(--warn,#d97706)">⚠ Còn thiếu ${miss.length} việc</b>`}`
         + (ok.length ? ` <span class="hint">· ${ok.map(esc).join(" · ")}</span>` : "") + (j.at ? ` <span class="hint">· kiểm ${esc(ago2(j.at))}</span>` : "");
     const list = miss.length ? `<ol style="margin:6px 0 0 18px;padding:0">${miss.map(m => `<li style="margin:3px 0"><b>${esc(m.t)}</b><div class="hint">👉 ${esc(m.how)}</div></li>`).join("")}</ol>` : "";
-    return `<tr data-rlnode="${esc(x.node || "")}" data-rlser="${esc(x.serial || "")}" class="rlchk"><td colspan="6" style="padding-top:0;border-top:0">
-      <div style="padding:8px 10px;border:1px dashed rgba(120,150,210,.3);border-radius:10px">${head}${list}<div style="margin-top:6px">${acts} <span class="hint" data-rlmsg></span></div></div></td></tr>`;
+    return `<tr data-rlnode="${esc(x.node || "")}" data-rlser="${esc(x.serial || "")}" class="rlchk"><td colspan="6" style="padding-top:0;border-top:0;white-space:normal">
+      <div style="position:sticky;left:8px;box-sizing:border-box;max-width:min(980px,calc(100vw - 90px));white-space:normal;overflow-wrap:anywhere;padding:8px 10px;border:1px dashed rgba(120,150,210,.3);border-radius:10px">${head}${list}<div style="margin-top:6px">${acts} <span class="hint" data-rlmsg></span></div></div></td></tr>`;
   }
   document.addEventListener("click", async e => {
     const b = e.target && e.target.closest && e.target.closest("[data-rlact]"); if (!b) return;
