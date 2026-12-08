@@ -3398,6 +3398,31 @@ ROMTOOL_DIR = (CFG.get("ROMTOOL_DIR") or "").strip() or next(
     "",
 )
 ROM_REPO = (CFG.get("ROM_REPO") or "").strip()
+# 08/12f (chủ 08/12 21:21 "thiếu cái gì thì tự tìm link tải, auto hết"): ROM gốc chủ bấm tải (.zip) về Downloads / Desktop → hệ thống tự thấy,
+#   giải nén, kiểm MD5, đưa vào kho-rom\<MODEL>\ rồi tự root. ROM_DL_DIRS=thư mục1;thư mục2 để đổi chỗ tìm. Máy chủ KHÔNG tự tải ROM từ trang ngoài.
+ROM_DL_DIRS = [x.strip() for x in (CFG.get("ROM_DL_DIRS") or "").split(";") if x.strip()] or               [os.path.join(HOME, "Downloads"), os.path.join(HOME, "Desktop")]
+_ROM_IMP = {"bad": {}}
+
+def _rom_autoimport(model, sr=""):
+    """08/12f: kho chưa có ROM gốc mã máy này mà Tải về có zip ROM đúng mã → nhập vào kho. True = vừa nhập xong."""
+    if not (realphone and hasattr(realphone, "rom_import_zip")) or not model: return False
+    repo = ROM_REPO or (os.path.join(ROMTOOL_DIR, "kho-rom") if ROMTOOL_DIR else "")
+    if not repo: return False
+    for z in realphone.rom_zip_candidates(ROM_DL_DIRS, model):
+        try: sig = (z, os.path.getsize(z), int(os.path.getmtime(z)))
+        except OSError: continue
+        if _ROM_IMP["bad"].get(z) == sig: continue                         # zip này đã nhập lỗi (sai máy / sai MD5) → chờ chủ tải lại
+        print(f"[máy thật] 📥 thấy ROM {model} đã tải: {os.path.basename(z)} → giải nén + kiểm MD5 vào kho…", flush=True)
+        r = realphone.rom_import_zip(z, model, repo, log=lambda m: print("   " + m, flush=True))
+        if r.get("ok"):
+            print(f"[máy thật] ✅ ROM {model} đã vào kho ({', '.join(r['files'])}) → tự root khi đủ pin", flush=True)
+            notify(f"📥 <b>{NODE_ID}</b>: ROM gốc {model} đã tự nhập vào kho ({len(r['files'])} file, MD5 đúng) — máy {sr} sẽ tự root.")
+            return True
+        if "tiến trình khác" not in (r.get("why") or ""):
+            _ROM_IMP["bad"][z] = sig
+            print(f"[máy thật] ✗ zip {os.path.basename(z)}: {r.get('why')}", flush=True)
+            notify(f"⚠️ <b>{NODE_ID}</b>: ROM {model} tải về chưa dùng được — {r.get('why')}. Tải lại đúng file .zip của {model}.")
+    return False
 AUTO_ROOT_WAIT_H = _f("AUTO_ROOT_WAIT_H", 3)
 AUTO_ROOT_POLL_S = 5.0
 AUTO_ROOT_DEV_POLL_S = 30.0
@@ -3512,6 +3537,9 @@ def _real_publish_check(d, sr):
     rt_ok = _romtool_ok()
     rom_dir = ROM_REPO or (os.path.join(ROMTOOL_DIR, "kho-rom") if ROMTOOL_DIR else "")
     rom_ok = realphone.rom_present([x for x in (ROM_REPO, ROMTOOL_DIR) if x], model) if (rt_ok and hasattr(realphone, "rom_present")) else None
+    if rom_ok is False and _rom_autoimport(model, sr):              # 08/12f: chủ đã tải zip ROM về → tự nhập kho, tự root ngay lượt sau
+        rom_ok = True
+        _rl.setdefault("root_chk", {}).pop(sr, None); _rl.setdefault("root_try", {}).pop(sr, None)
     b = _rbase_get(sr)
     st = {"usb_state": "device", "model": model, "rooted": rs == "root", "magisk": rs in ("root", "magisk_no_root"), "home": home,
           "battery": bat, "rented_by": rented_by, "in_kho": True, "has_baseline": bool(b.get("baseline")), "oem_unlock": oem,

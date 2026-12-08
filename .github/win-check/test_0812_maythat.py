@@ -267,8 +267,8 @@ ck("realphone.py cũ chưa có lock_home → cloudphoned vẫn chạy (chỉ đ�
 print("\n4. Công cụ Nhận diện & Cài máy trong bộ cài")
 CM = rd("windows/cai-may-that.pyw")
 ast.parse(CM)
-ck("windows/cai-may-that.pyw có · bản 08/12c · dùng realphone (không tự viết lại luật root)",
-   'VER = "08/12c"' in CM and "model_bootloader_locked" in CM and "root_supported" in CM)
+ck("windows/cai-may-that.pyw có · bản 08/12d · dùng realphone (không tự viết lại luật root)",
+   'VER = "08/12d"' in CM and "model_bootloader_locked" in CM and "root_supported" in CM)
 spec = importlib.util.spec_from_file_location("cb_caimay", os.path.join(WIN, "cai-may-that.pyw"),
                                               loader=importlib.machinery.SourceFileLoader("cb_caimay", os.path.join(WIN, "cai-may-that.pyw")))
 cm = importlib.util.module_from_spec(spec)
