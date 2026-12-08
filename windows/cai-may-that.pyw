@@ -20,7 +20,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-VER = "08/12a"
+VER = "08/12b"
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 if B not in sys.path:
     sys.path.insert(0, B)
@@ -247,6 +247,67 @@ def romtool_status_text(st: dict) -> str:
         if isinstance(b, dict) and (b.get("msg") or b.get("code")):
             parts.append(("⚠ CẦN NGƯỜI: " if b.get("human") else "⚠ ") + str(b.get("msg") or b.get("code")))
     return " | ".join(parts) if parts else json.dumps(st, ensure_ascii=False)[:180]
+
+
+CB_HOME_PKG = "vn.cloudblue.launcher"
+ROOT_MIN_BAT = 50
+
+
+def home_text(info: dict) -> str:
+    """08/12b: màn chính hiện tại — bắt buộc là CloudBlue."""
+    if not isinstance(info, dict) or info.get("usb_state") != "device":
+        return "—"
+    h = str(info.get("home") or "")
+    if h.split("/", 1)[0] == CB_HOME_PKG:
+        return "✅ CloudBlue"
+    return "❌ " + (h.split("/", 1)[0].split(".")[-1] or "chưa rõ")
+
+
+def _bat_pct(info: dict):
+    m = re.search(r"(\d+)", str((info or {}).get("battery") or ""))
+    return int(m.group(1)) if m else None
+
+
+def auto_plan(info: dict, romtool_ok: bool = True) -> str:
+    """08/12b: cắm máy là hệ thống tự làm gì (cloudphoned + công cụ này) — để chủ nhìn 1 lô S7 / S9 / S10 biết máy nào xong, máy nào đang chờ gì."""
+    if not isinstance(info, dict):
+        return ""
+    if info.get("usb_state") != "device":
+        return "⚠ bật Gỡ lỗi USB + bấm Cho phép trên máy"
+    if info.get("busy"):
+        return f"⏳ đang {info.get('busy')}"
+    todo = []
+    if not info.get("model_id"):
+        return "⚠ mẫu máy lạ — chưa tự thêm kho"
+    if not info.get("db"):
+        todo.append("🆕 tự thêm kho")
+    if not info.get("has_baseline"):
+        todo.append("🧹 tự chuẩn bị (cài CloudBlue Home)")
+    elif home_text(info) != "✅ CloudBlue":
+        todo.append("🔒 khoá màn chính CloudBlue")
+    db = info.get("db") or {}
+    rented = db.get("status") == "rented" or bool(db.get("phone_id"))
+    if info.get("rooted") and info.get("has_magisk"):
+        root = "✅ đủ root + Magisk"
+    elif not info.get("root_supported"):
+        root = "⛔ bản này không root được" + (" (bản Mỹ khoá bootloader)" if info.get("bootloader_locked") else "")
+    elif rented:
+        root = "👤 đang thuê — tự root sau khi trả máy"
+    elif not romtool_ok:
+        root = "⚠ chưa có ROM Tool → chưa tự root"
+    elif (_bat_pct(info) or 100) < ROOT_MIN_BAT:
+        root = f"🔋 chờ pin ≥ {ROOT_MIN_BAT}% rồi tự root + Magisk"
+    else:
+        root = "🔓 tự root + cài Magisk"
+    todo.append(root)
+    return " · ".join(todo)
+
+
+def need_home_lock(info: dict) -> bool:
+    """08/12b: máy đã chuẩn bị (có ảnh gốc) mà màn chính KHÔNG phải CloudBlue → công cụ khoá lại ngay (không chờ cloudphoned)."""
+    return (isinstance(info, dict) and info.get("usb_state") == "device" and not info.get("busy")
+            and bool(info.get("has_baseline")) and home_text(info).startswith("❌")
+            and (info.get("db") or {}).get("status") != "off")
 
 
 def can_enable_actions(dev_info: dict, db_ok: bool, working: bool = False) -> dict:
@@ -672,13 +733,14 @@ class App:
         self.active_cancel_path = None
         self.scan_lock = threading.Lock()
         self.probe_cache = {}
+        self.home_lock_t = {}                     # 08/12b: lần cuối công cụ tự khoá màn chính từng máy
         self._force_next = False
         self.last_db_err = ""
         self.romtool_dir = find_romtool_dir(self.c)
 
         self.r = r = tk.Tk()
         r.title(f"CloudBlue — Nhận diện & Cài máy thật ({VER})")
-        r.geometry("1120x740")
+        r.geometry("1300x740")
         r.minsize(980, 640)
         r.configure(bg=BG)
 
@@ -715,17 +777,18 @@ class App:
         f_tbl = tk.LabelFrame(r, text=" Điện thoại thật đang cắm USB ", bg=BG, fg=MUTED, font=("Segoe UI", 10))
         f_tbl.pack(fill="both", expand=True, padx=14, pady=4)
 
-        cols = ("may", "serial", "android", "root_ok", "rooted", "oem", "kho", "baseline")
+        cols = ("may", "serial", "android", "root_ok", "rooted", "home", "auto", "kho", "baseline")
         self.tv = ttk.Treeview(f_tbl, columns=cols, show="headings", height=7, selectmode="browse")
         col_defs = (
-            ("may", "Máy", 190),
-            ("serial", "Serial", 145),
-            ("android", "Android", 68),
-            ("root_ok", "Root được?", 215),
-            ("rooted", "Đã root?", 145),
-            ("oem", "OEM unlock", 95),
-            ("kho", "Trong kho", 130),
-            ("baseline", "Ảnh gốc", 80),
+            ("may", "Máy", 165),
+            ("serial", "Serial", 125),
+            ("android", "Android", 58),
+            ("root_ok", "Root được?", 150),
+            ("rooted", "Đã root / Magisk?", 135),
+            ("home", "Màn chính", 105),
+            ("auto", "Hệ thống tự làm", 300),
+            ("kho", "Trong kho", 125),
+            ("baseline", "Ảnh gốc", 70),
         )
         for cid, title, width in col_defs:
             self.tv.heading(cid, text=title)
@@ -871,6 +934,19 @@ class App:
                                            cache=self.probe_cache, force=force)
             for gone in [k for k in self.probe_cache if k not in devs]:
                 self.probe_cache.pop(gone, None)
+            # 08/12b: máy đã chuẩn bị mà màn chính không phải CloudBlue → khoá ngay (1 phút / máy tối đa 1 lần)
+            for sr, info in results.items():
+                if need_home_lock(info) and time.time() - self.home_lock_t.get(sr, 0) >= 60:
+                    self.home_lock_t[sr] = time.time()
+                    try:
+                        dv = Dev(make_sh(sr), make_install(sr), model=info.get("model") or "", log=lambda m: None)
+                        r_lock = dv.lock_home() if hasattr(dv, "lock_home") else None
+                        if r_lock is not None:
+                            self.r.after(0, lambda sr=sr, rl=r_lock: self.say(
+                                f"🔒 {sr}: " + ("đã khoá màn chính CloudBlue" if rl.get("ok") else "chưa khoá được — " + (rl.get("why") or "?"))))
+                            self.probe_cache.pop(sr, None)
+                    except Exception as e:
+                        self.r.after(0, lambda sr=sr, e=e: self.say(f"⚠ {sr}: lỗi khoá màn chính: {e}"))
             self.r.after(0, lambda: self._paint_scan(results, db_err))
         finally:
             self.scan_lock.release()
@@ -894,7 +970,8 @@ class App:
                     info["android"],
                     info["root_status"],
                     info["rooted_text"],
-                    info["oem_text"],
+                    home_text(info),
+                    auto_plan(info, bool(self.romtool_dir)),
                     info["kho_text"],
                     info["baseline_text"],
                 ),
