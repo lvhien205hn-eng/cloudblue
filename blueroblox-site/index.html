@@ -7695,11 +7695,11 @@ $("ptbl").onclick = async e => {
      máy chủ từ chối cả đợt. Nay đọc file theo ĐÚNG mã (BOM UTF-8 / UTF-16 LE / BE, không BOM thì dò ký tự 0; không phải UTF-8 thì đọc ANSI tiếng Việt)
      và lọc ký tự 0 / ký tự điều khiển / BOM / ký tự vô hình / nửa ký tự ở MỌI dòng (cả dòng dán tay) trước khi gửi;
    · dòng hỏng mã chữ (có ký tự \uFFFD) bỏ ra, báo số dòng; dòng trùng nhau trong file lọc ngay trên máy;
-   · mỗi lần bấm nhập tối đa SK_MAX = 20.000 dòng (phần dư giữ trong ô, bấm tiếp);
+   · 08/12: KHÔNG giới hạn số dòng mỗi lần bấm (trước 20.000) — chủ shop cần nhập nhiều tuỳ thích; vẫn gửi từng đợt nhỏ như trên;
    · máy chủ có SQL v87 (admin_add_stock2): lọc trùng theo dữ liệu VÀ theo tên tài khoản, báo rõ bỏ bao nhiêu vì KHÁCH ĐÃ MUA / đang có trong kho /
      trùng trong đợt; nhập xong tự chạy "quét giao nhầm" (admin_stock_guard). Chưa có v87 → dùng admin_add_stock như cũ (vẫn lọc trùng dòng y hệt). */
 let skFile = [], skNames = [], skBad = 0;
-const SK_LINES = 500, SK_BYTES = 300000, SK_PAUSE = 150, SK_TIMEOUT = 45000, SK_MAX = 20000;
+const SK_LINES = 500, SK_BYTES = 300000, SK_PAUSE = 150, SK_TIMEOUT = 45000, SK_MAX = Infinity;   // 08/12: bỏ trần 20.000 dòng / lần
 let skBusy = false, skStop = false, skPend = null;      // skPend = đợt chưa rõ đã vào kho chưa: { c0: số tồn trước khi gửi, n: số dòng, pid }
 let skV2 = null;                                        // null = chưa biết · true = máy chủ có admin_add_stock2 (SQL v87) · false = bản cũ
 const SK_JUNK = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00A0\u200B-\u200D\u2060\uFEFF]/g;
