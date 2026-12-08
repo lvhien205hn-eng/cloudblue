@@ -870,7 +870,7 @@ def clock_rescue(why="", min_gap=600, force=False):
     for c in (["sc", "config", "w32time", "start=", "auto"], ["net", "start", "w32time"],
               ["w32tm", "/config", "/manualpeerlist:time.windows.com,0x9 time.google.com,0x9 pool.ntp.org,0x9", "/syncfromflags:manual", "/update"],
               ["w32tm", "/resync", "/force"]):
-        try: subprocess.run(c, capture_output=True, text=True, timeout=60)
+        try: subprocess.run(c, capture_output=True, text=True, timeout=60, creationflags=0x08000000)
         except Exception: pass
     time.sleep(5)
     real2 = http_now(); m2 = _mono()
@@ -885,7 +885,7 @@ def clock_rescue(why="", min_gap=600, force=False):
     ps_cmd = f"Set-Date -Date ([DateTimeOffset]::FromUnixTimeMilliseconds({ms}).LocalDateTime) | Out-Null"
     try:
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
-                       capture_output=True, text=True, timeout=60)
+                       capture_output=True, text=True, timeout=60, creationflags=0x08000000)
     except Exception: pass
     off3 = time.time() - (base_real + max(0.0, _mono() - base_m))
     ok = abs(off3) < 300

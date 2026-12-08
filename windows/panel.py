@@ -157,6 +157,17 @@ def is_clock_cert_err(e):
     s = (str(e or "") + " " + str(getattr(e, "reason", "") or "")).lower()
     return "certificate has expired" in s or "certificate is not yet valid" in s
 
+_CLOCK_NEED = {"off": None}   # độ lệch đo được ở LẦN GỌI clock_rescue gần nhất khi bảng không có quyền Admin (None = không cần chỉnh)
+
+def clock_fix_ps(off):
+    """Dòng PowerShell chỉnh đồng hồ TƯƠNG ĐỐI (Set-Date -Adjust −lệch) — chạy trong cửa sổ Admin nên đúng dù người dùng bấm Yes chậm."""
+    try: off = float(off)
+    except (TypeError, ValueError): return ""
+    if abs(off) < 300: return ""
+    ms = -int(round(off * 1000))
+    return ("try { Set-Date -Adjust ([TimeSpan]::FromMilliseconds(%d)) | Out-Null; Write-Host '[OK] Da chinh dong ho may chu (%+.0f giay)' } "
+            "catch { Write-Host '[!] Khong chinh duoc dong ho' }\n" % (ms, ms / 1000.0))
+
 def clock_rescue(why="", min_gap=600, force=False):
     """Chỉ Windows: đo giờ qua HTTP thường; lệch ≥ 300 giây → w32tm /resync, vẫn lệch → PowerShell Set-Date.
        Giới hạn 1 lần / min_gap giây qua LOGS/clock-rescue.json (trừ khi force). Trả True nếu sau cùng lệch < 300 giây."""
@@ -178,6 +189,7 @@ def clock_rescue(why="", min_gap=600, force=False):
                            "method": method, "ok": bool(ok)}, f, ensure_ascii=False)
             os.replace(tmp, state_f)
         except Exception: pass
+    _CLOCK_NEED["off"] = None
     _mono = getattr(time, "monotonic", time.time)
     real = http_now(); m0 = _mono()
     if real is None:
@@ -188,10 +200,16 @@ def clock_rescue(why="", min_gap=600, force=False):
     if abs(off) < 300:
         _save(off, "none", True)
         return True
+    _adm = globals().get("is_admin")
+    if callable(_adm) and not _adm():                 # bảng chạy quyền thường: sc / w32tm / Set-Date đều cần Admin → không chạy lệnh,
+        _CLOCK_NEED["off"] = off                      # nhớ độ lệch để nút Cập nhật chèn Set-Date -Adjust vào cửa sổ Admin (clock_fix_ps)
+        _save(off, "need-admin", False)
+        print(f"[🕒 cứu đồng hồ] lệch {off:+.0f} giây → bảng đang chạy quyền thường, cần quyền Admin để chỉnh" + (f" [{why}]" if why else ""), flush=True)
+        return False
     for c in (["sc", "config", "w32time", "start=", "auto"], ["net", "start", "w32time"],
               ["w32tm", "/config", "/manualpeerlist:time.windows.com,0x9 time.google.com,0x9 pool.ntp.org,0x9", "/syncfromflags:manual", "/update"],
               ["w32tm", "/resync", "/force"]):
-        try: subprocess.run(c, capture_output=True, text=True, timeout=60)
+        try: subprocess.run(c, capture_output=True, text=True, timeout=60, creationflags=0x08000000)
         except Exception: pass
     time.sleep(5)
     real2 = http_now(); m2 = _mono()
@@ -205,7 +223,7 @@ def clock_rescue(why="", min_gap=600, force=False):
     ps_cmd = f"Set-Date -Date ([DateTimeOffset]::FromUnixTimeMilliseconds({ms}).LocalDateTime) | Out-Null"
     try:
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
-                       capture_output=True, text=True, timeout=60)
+                       capture_output=True, text=True, timeout=60, creationflags=0x08000000)
     except Exception: pass
     off3 = time.time() - (base_real + max(0.0, _mono() - base_m))
     ok = abs(off3) < 300
@@ -995,9 +1013,12 @@ Write-Host '[OK] Khong ngu, khong tat man hinh'
         try: os.remove(log)
         except OSError: pass
         def _go():
-            try: clock_rescue("bảng cập nhật")
+            pre = ""
+            try:
+                clock_rescue("bảng cập nhật", force=True)
+                if not is_admin(): pre = clock_fix_ps(_CLOCK_NEED.get("off"))
             except Exception: pass
-            run_admin(_setup_ps_cmd(), log)
+            run_admin(pre + _setup_ps_cmd(), log)
             self.tail(log, "Cài đặt / Cập nhật")
         threading.Thread(target=_go, daemon=True).start()
 
@@ -1279,7 +1300,10 @@ Write-Host '[OK] PowerShell / .NET dung TLS 1.2 (Windows cu het loi SSL/TLS)'
         try:
             self.root.after(0, self.nb.select, 0)
             S("\n🚀 ========== TỰ ĐỘNG A→Z: bắt đầu ==========")
-            try: clock_rescue("bảng cập nhật")
+            pre = ""
+            try:
+                clock_rescue("bảng cập nhật")
+                if not is_admin(): pre = clock_fix_ps(_CLOCK_NEED.get("off"))
             except Exception: pass
             # 1) cài đặt
             if not (os.path.isfile(os.path.join(B, "platform-tools", "adb.exe")) and os.path.isfile(os.path.join(B, "ws-scrcpy", "dist", "index.js"))):
@@ -1287,7 +1311,7 @@ Write-Host '[OK] PowerShell / .NET dung TLS 1.2 (Windows cu het loi SSL/TLS)'
                 self.stop_all(); log = os.path.join(LOGS, "setup.log")
                 try: os.remove(log)
                 except OSError: pass
-                run_admin(_setup_ps_cmd(), log)
+                run_admin(pre + _setup_ps_cmd(), log)
                 self.tail(log, "Cài đặt", 3600, wait=True)
             ok = os.path.isfile(os.path.join(B, "ws-scrcpy", "dist", "index.js"))
             step("1/6 Cài đặt phần mềm", ok, "" if ok else "cài chưa xong — xem tab Việc đang làm")

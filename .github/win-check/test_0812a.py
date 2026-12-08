@@ -161,7 +161,7 @@ def make_rescue_ns(mod, fn, sub_dir, os_name="nt"):
         "os": fake_os, "json": json,
         "time": types.SimpleNamespace(time=f_time, monotonic=f_mono, sleep=f_sleep),
         "subprocess": types.SimpleNamespace(run=f_run),
-        "HOME": td, "LOGS": os.path.join(td, "logs"),
+        "HOME": td, "LOGS": os.path.join(td, "logs"), "_CLOCK_NEED": {"off": None},
     }
     pick(mod, ("clock_rescue",), ns, fn)
     ns["http_now"] = f_http
@@ -224,6 +224,46 @@ ns, clk, sf = make_rescue_ns(CPM, "cloudphoned.py", "posix", os_name="posix")
 ok, out = quiet(ns["clock_rescue"], "linux", force=True)
 ck("os.name != 'nt' → bỏ qua ngay (0 HTTP, 0 lệnh) · trả False", ok is False and clk["http_calls"] == 0 and clk["cmds"] == [], (ok, clk))
 
+# 4g. Đồng hồ đã được chỉnh LÙI (lần cứu trước ghi 'at' lúc còn 2031) → now - at < 0 → KHÔNG bị chặn bởi min_gap
+for lbl, mod, fn in (("cloudphoned", CPM, "cloudphoned.py"), ("sua-tat-ca", SUM, "sua-tat-ca.py"), ("panel", PAM, "panel.py")):
+    ns, clk, sf = make_rescue_ns(mod, fn, f"back_{lbl}")
+    os.makedirs(os.path.dirname(sf), exist_ok=True)
+    json.dump({"at": clk["now"] + 5 * 365 * 86400, "why": "cũ", "off": 1.6e8, "method": "set-date", "ok": True}, open(sf, "w", encoding="utf-8"))
+    clk["real"] = clk["now"] + 10.0
+    ok, _ = quiet(ns["clock_rescue"], "sau khi lùi giờ", min_gap=600)
+    ck(f"{lbl}: 'at' cũ nằm ở TƯƠNG LAI (giờ vừa chỉnh lùi) → vẫn chạy đo lại (không kẹt min_gap)", ok is True and clk["http_calls"] == 1, (ok, clk["http_calls"]))
+    # file hỏng → coi như chưa chạy
+    open(sf, "w", encoding="utf-8").write("{hỏng")
+    ok, _ = quiet(ns["clock_rescue"], "file hỏng", min_gap=600)
+    ck(f"{lbl}: clock-rescue.json hỏng → coi như chưa chạy, không lỗi", ok is True and clk["http_calls"] == 2, (ok, clk["http_calls"]))
+
+# 4h. Mọi lệnh chạy ẩn cửa sổ (CREATE_NO_WINDOW) — bảng chạy bằng pythonw, không nháy cửa sổ đen
+for lbl, mod, fn in (("cloudphoned", CPM, "cloudphoned.py"), ("sua-tat-ca", SUM, "sua-tat-ca.py"), ("panel", PAM, "panel.py")):
+    ns, clk, sf = make_rescue_ns(mod, fn, f"nowin_{lbl}")
+    kws = []
+    _r = ns["subprocess"].run
+    ns["subprocess"] = types.SimpleNamespace(run=lambda cmd, **kw: (kws.append(kw), _r(cmd, **kw))[1])
+    quiet(ns["clock_rescue"], "ẩn cửa sổ")
+    ck(f"{lbl}: mọi lệnh sc/net/w32tm/powershell có timeout=60 + creationflags=CREATE_NO_WINDOW",
+       kws and all(k.get("timeout") == 60 and k.get("creationflags") == 0x08000000 for k in kws), kws)
+
+# 4i. panel KHÔNG có quyền Admin → không chạy lệnh nào, nhớ độ lệch; clock_fix_ps chèn Set-Date -Adjust tương đối
+ns, clk, sf = make_rescue_ns(PAM, "panel.py", "panel_noadmin")
+ns["is_admin"] = lambda: False
+ok, out = quiet(ns["clock_rescue"], "bảng quyền thường", force=True)
+st = json.load(open(sf, encoding="utf-8"))
+off_need = ns["_CLOCK_NEED"]["off"]
+ck("panel quyền thường + lệch 3 năm → 0 lệnh · trả False · method='need-admin' · nhớ độ lệch",
+   ok is False and clk["cmds"] == [] and st["method"] == "need-admin" and off_need is not None and abs(off_need + 3 * 365 * 86400) < 1, (ok, clk["cmds"], st, off_need))
+nsf = {}
+pick(PAM, ("clock_fix_ps",), nsf, "panel.py")
+line = nsf["clock_fix_ps"](off_need)
+ck("panel clock_fix_ps(−3 năm) → 'Set-Date -Adjust' +94608000000 ms trong try/catch · lệch nhỏ / None → ''",
+   "Set-Date -Adjust ([TimeSpan]::FromMilliseconds(94608000000))" in line and line.startswith("try {")
+   and nsf["clock_fix_ps"](10) == "" and nsf["clock_fix_ps"](None) == "", line)
+ck("panel: nút Cập nhật + A→Z chèn clock_fix_ps vào lệnh Admin khi bảng không có quyền Admin",
+   PAN.count("run_admin(pre + _setup_ps_cmd(), log)") == 2 and PAN.count("pre = clock_fix_ps(_CLOCK_NEED.get(\"off\"))") == 2, "")
+
 # ========================================================================= 5. Điểm gọi & hành vi trong 3 file
 print("5. Điểm gọi trong cloudphoned.py · sua-tat-ca.py · panel.py")
 
@@ -277,7 +317,7 @@ pan_ins = PAN[PAN.index("def install("):PAN.index("def choose_emu(")]
 ck("panel.py: fast_dns có is_clock_cert_err + clock_rescue + thử lại + gợi ý · install() gọi clock_rescue('bảng cập nhật') trong luồng nền",
    "is_clock_cert_err(e)" in pan_fd and 'clock_rescue("đường thẳng", force=True)' in pan_fd
    and "(đồng hồ máy chủ sai? vào Cài đặt › Thời gian › Đồng bộ ngay)" in pan_fd
-   and 'clock_rescue("bảng cập nhật")' in pan_ins and "threading.Thread(" in pan_ins)
+   and 'clock_rescue("bảng cập nhật", force=True)' in pan_ins and "threading.Thread(" in pan_ins)
 
 # Thử chạy thật method App.fast_dns trên đối tượng giả
 app_cls = next(n for n in PAM.body if isinstance(n, ast.ClassDef) and n.name == "App")
