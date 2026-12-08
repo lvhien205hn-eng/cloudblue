@@ -142,6 +142,55 @@ html.nn69 #grid > article span.hot {
   filter: drop-shadow(0 2px 5px rgba(180, 83, 9, 0.32));
 }
 
+/* Lap lanh 2 ben khung (tranh vung logo giua) + xe tuan loc bay ngang */
+.nn69-sparkles {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.nn69-sparkles svg {
+  position: absolute;
+  filter: drop-shadow(0 0 4px rgba(253, 230, 138, 0.95));
+}
+
+.nn69-twk {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: nn69-twinkle 2.4s ease-in-out var(--dl, 0s) infinite;
+}
+
+.nn69-sleigh {
+  position: absolute;
+  top: 17%;
+  left: 0;
+  width: 132px;
+  height: 30px;
+  z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(3, 105, 161, 0.35));
+  animation: nn69-fly 16s linear -5s infinite;
+}
+
+@keyframes nn69-twinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.6); }
+  50%      { opacity: 1; transform: scale(1.15); }
+}
+
+@keyframes nn69-fly {
+  0%   { left: 104%; transform: translateY(4px); opacity: 0; }
+  6%   { opacity: 1; }
+  50%  { left: 38%; transform: translateY(-6px); }
+  94%  { opacity: 1; }
+  100% { left: -30%; transform: translateY(4px); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nn69-sleigh { display: none; }
+  .nn69-twk, .nn69-star-bob, .nn69-led-a, .nn69-led-b, .nn69-cloud-drift, .nn69-wave { animation: none !important; }
+}
+
 @keyframes nn69-drift {
   0%, 100% { transform: translateX(0); }
   50%      { transform: translateX(7px); }
@@ -169,4 +218,5 @@ html.nn69 #grid > article span.hot {
   .nn69-card-cloudgift { width: 28px; height: 28px; top: 4px; right: 4px; }
   .nn69-card-star { width: 18px; height: 18px; top: 6px; left: 6px; }
   .nn69-title-cloudgift { width: 28px; height: 28px; }
+  .nn69-rib { transform: translate(28px, -38px); }
 }
