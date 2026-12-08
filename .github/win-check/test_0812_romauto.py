@@ -139,8 +139,8 @@ ck("hết việc, kho chưa ready → verify · đã ready → done",
 ck("không đọc được kho → làm tay", ans({}, M("Chưa có trong kho"), db_ok=False)[0] == "manual")
 ck("rom_dl_dirs: mặc định Downloads + Desktop · đọc ROM_DL_DIRS",
    [os.path.basename(x) for x in g["rom_dl_dirs"]({})] == ["Downloads", "Desktop"] and g["rom_dl_dirs"]({"ROM_DL_DIRS": "D:\\a;E:\\b"}) == ["D:\\a", "E:\\b"])
-ck("có nút Tự làm hết / Mở trang tải ROM / Nhập ROM đã tải / Mở kho ROM + bản 08/12d",
-   all(x in src for x in ("🛠 Tự làm hết việc còn thiếu", "🌐 Mở trang tải ROM", "📥 Nhập ROM đã tải", "📂 Mở kho ROM", 'VER = "08/12d"')))
+ck("có nút Tự làm hết / Mở trang tải ROM / Nhập ROM đã tải / Mở kho ROM + bản 08/12e",
+   all(x in src for x in ("🛠 Tự làm hết việc còn thiếu", "🌐 Mở trang tải ROM", "📥 Nhập ROM đã tải", "📂 Mở kho ROM", 'VER = "08/12e"')))
 ck("root vẫn qua act_root (hỏi xác nhận xoá máy, ROM Tool chạy ngầm)", 'elif act == "root":' in src and "def act_root" in src and "askyesno" in src)
 
 print("\n4. cloudphoned + web")
