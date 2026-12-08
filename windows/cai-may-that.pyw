@@ -20,7 +20,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-VER = "08/12c"
+VER = "08/12d"
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 if B not in sys.path:
     sys.path.insert(0, B)
@@ -327,6 +327,53 @@ def need_home_lock(info: dict) -> bool:
     return (isinstance(info, dict) and info.get("usb_state") == "device" and not info.get("busy")
             and bool(info.get("has_baseline")) and home_text(info).startswith("❌")
             and (info.get("db") or {}).get("status") != "off")
+
+
+def rom_dl_dirs(cfg: dict = None) -> list:
+    """08/12f: thư mục tìm file .zip ROM chủ đã tải (ROM_DL_DIRS=a;b trong cloudphone.conf; mặc định Downloads + Desktop)."""
+    v = ((cfg or {}).get("ROM_DL_DIRS") or "").strip()
+    if v:
+        return [x.strip() for x in v.split(";") if x.strip()]
+    h = os.path.expanduser("~")
+    return [os.path.join(h, "Downloads"), os.path.join(h, "Desktop")]
+
+
+def auto_next_step(info: dict, ck: dict, db_ok: bool = True) -> tuple:
+    """08/12f (chủ 21:23 "check còn thiếu thì chính tool đó chạy luôn"): việc kế tiếp nút « 🛠 Tự làm hết » sẽ làm cho máy đang chọn.
+    → (hành động, lời nhắn). Hành động: add · prep · home · rom · root · verify · wait (chờ pin / chờ tải ROM) · manual (phải làm tay
+    trên điện thoại) · done. Hàm thuần — bộ thử gọi thẳng."""
+    info = info if isinstance(info, dict) else {}
+    miss = list((ck or {}).get("miss") or [])
+    if not db_ok:
+        return ("manual", "Chưa đọc được kho (Supabase) — kiểm tra mạng / cloudphone.conf rồi bấm lại.")
+    for m in miss:
+        t = str(m.get("t") or "")
+        if t.startswith("Máy chưa cho phép Gỡ lỗi USB"):
+            return ("manual", "Trên điện thoại: mở khoá màn hình → bấm « Cho phép » Gỡ lỗi USB (tick Luôn cho phép).")
+        if t.startswith("Mẫu máy lạ"):
+            return ("manual", t)
+        if t.startswith("Chưa có trong kho"):
+            return ("add", "Thêm máy vào kho")
+        if t.startswith("Chưa chuẩn bị máy"):
+            return ("prep", "Chuẩn bị máy (cài CloudBlue Home, tắt app thừa, chụp ảnh gốc)")
+        if t.startswith("Màn chính chưa phải CloudBlue"):
+            return ("home", "Khoá màn chính CloudBlue")
+        if t.startswith(("Bản Mỹ", "Chưa bật « Mở khoá OEM »")):
+            return ("manual", t + " — " + str(m.get("how") or ""))
+        if t.startswith("Máy chủ chưa có ROM Tool"):
+            return ("manual", str(m.get("how") or t))
+        if t.startswith("Thiếu ROM gốc"):
+            return ("rom", "Tìm ROM gốc đã tải trong Downloads → tự nhập kho (chưa có thì mở trang tải)")
+        if t.startswith("Pin "):
+            return ("wait", t + " — cứ cắm sạc, đủ pin tự làm tiếp")
+        if t.startswith("Đang có khách thuê"):
+            return ("manual", "Máy đang có khách thuê — chờ khách trả máy rồi bấm lại.")
+        if t.startswith("Chưa root"):
+            return ("root", "Root + Magisk qua ROM Tool (chạy ngầm, 20–60 phút)")
+    db = info.get("db") or {}
+    if db and db.get("status") not in ("ready", "rented") and not db.get("phone_id"):
+        return ("verify", "Kiểm lần cuối → chuyển ✅ Sẵn sàng cho thuê")
+    return ("done", "Máy đủ hết — không còn việc gì")
 
 
 def can_enable_actions(dev_info: dict, db_ok: bool, working: bool = False) -> dict:
@@ -759,7 +806,7 @@ class App:
 
         self.r = r = tk.Tk()
         r.title(f"CloudBlue — Nhận diện & Cài máy thật ({VER})")
-        r.geometry("1300x860")
+        r.geometry("1300x900")
         r.minsize(980, 640)
         r.configure(bg=BG)
 
@@ -869,6 +916,19 @@ class App:
         self.btn_add = mk_btn("➕ Thêm vào kho", self.act_add, "#0ea5e9")
         self.btn_verify = mk_btn("✅ Kiểm & Sẵn sàng", self.act_verify, OK)
         self.btn_cancel = mk_btn("⏹ Huỷ", self.act_cancel, WARN)
+        # 08/12f: 1 nút làm hết — chính công cụ này thêm kho / chuẩn bị / khoá màn chính / nhập ROM / root (ROM Tool chạy ngầm) / kiểm
+        bar2 = tk.Frame(f_det, bg=BG)
+        bar2.pack(fill="x", padx=8, pady=(0, 6))
+        def mk2(text, cmd, col):
+            b = tk.Button(bar2, text=text, command=cmd, bg=col, fg="white", relief="flat", padx=12, pady=7,
+                          font=("Segoe UI", 9, "bold"), activebackground=col)
+            b.pack(side="left", padx=(0, 8))
+            return b
+        self.btn_auto = mk2("🛠 Tự làm hết việc còn thiếu", self.act_auto, "#16a34a")
+        mk2("🌐 Mở trang tải ROM", self.act_rom_page, "#7c3aed")
+        mk2("📥 Nhập ROM đã tải", self.act_rom_import, "#0891b2")
+        mk2("📂 Mở kho ROM", self.act_rom_dir, "#475569")
+        self.auto = None
         self.btn_cancel.pack_configure(side="right", padx=(8, 0))
 
         self.prog_lbl = tk.Label(f_det, text="", fg=WARN, bg=BG, anchor="w", font=("Segoe UI", 9, "bold"))
@@ -933,7 +993,148 @@ class App:
     # ---- Quét định kỳ mỗi 5 giây ----
     def tick(self):
         self.scan_now()
+        try:
+            if self.auto and not self.working and time.time() - self.auto.get("t", 0) >= 6:
+                self._auto_step()
+        except Exception as e:
+            self.say(f"⚠ Tự làm hết: {e}"); self.auto = None
         self.r.after(5000, self.tick)
+
+    # ---- 08/12f: 🛠 Tự làm hết · ROM gốc ----
+    def _rom_repo(self) -> str:
+        rr = (self.c.get("ROM_REPO") or "").strip()
+        return rr or (os.path.join(self.romtool_dir, "kho-rom") if self.romtool_dir else "")
+
+    def _sel_model(self) -> str:
+        info = self.devices.get(self.selected_serial) if self.selected_serial else None
+        return (info or {}).get("model") or ""
+
+    def act_rom_page(self):
+        import webbrowser, realphone as _rp
+        m = self._sel_model()
+        if not m:
+            self.mb.showinfo("Chưa chọn máy", "Chọn 1 máy trong bảng trước."); return
+        url = _rp.rom_page_url(m) if hasattr(_rp, "rom_page_url") else ""
+        webbrowser.open(url)
+        self.say(f"🌐 Mở trang tải ROM {m}: {url} — tải file .zip (đúng vùng máy) về Downloads, công cụ / hệ thống tự nhập kho.")
+
+    def act_rom_dir(self):
+        d = self._rom_repo()
+        if not d:
+            self.mb.showwarning("Chưa có ROM Tool", "Chưa tìm thấy ROM Tool / kho ROM trên máy này."); return
+        os.makedirs(d, exist_ok=True)
+        os.startfile(d)
+
+    def _rom_import_now(self, model: str) -> str:
+        """Nhập zip ROM đã tải (chạy trong luồng nền). → 'ok' / 'none' (chưa thấy zip) / 'bad: lý do'."""
+        import realphone as _rp
+        repo = self._rom_repo()
+        if not repo:
+            return "bad: chưa có ROM Tool / kho ROM"
+        zs = _rp.rom_zip_candidates(rom_dl_dirs(self.c), model)
+        if not zs:
+            return "none"
+        last = ""
+        for z in zs:
+            self.say(f"📥 Thấy {os.path.basename(z)} → giải nén + kiểm MD5 vào kho…")
+            self.set_progress(f"⏳ Đang nhập ROM {model} (vài phút)…", WARN)
+            r = _rp.rom_import_zip(z, model, repo, log=lambda m: self.say("   " + m))
+            if r.get("ok"):
+                self.say(f"✅ ROM {model} đã vào kho: {', '.join(r['files'])}")
+                self.set_progress(f"✅ ROM {model} đã vào kho", OK)
+                return "ok"
+            last = r.get("why") or "?"
+            self.say(f"✗ {os.path.basename(z)}: {last}")
+        self.set_progress(f"✗ ROM {model}: {last}", "#ef4444")
+        return "bad: " + last
+
+    def act_rom_import(self):
+        m = self._sel_model()
+        if not m:
+            self.mb.showinfo("Chưa chọn máy", "Chọn 1 máy trong bảng trước."); return
+        def _job():
+            r = self._rom_import_now(m)
+            if r == "none":
+                self.r.after(0, lambda: self.mb.showinfo("Chưa thấy ROM", f"Chưa thấy file .zip ROM {m} (≥ 200 MB, tải xong) trong:\n"
+                                                         + "\n".join(rom_dl_dirs(self.c)) + "\n\nBấm « 🌐 Mở trang tải ROM » để tải."))
+        self._run_op(_job)
+
+    def act_auto(self):
+        if not self.selected_serial or self.selected_serial not in self.devices:
+            self.mb.showinfo("Chưa chọn máy", "Chọn 1 máy trong bảng trước."); return
+        if self.auto:
+            self.auto = None; self.say("⏹ Đã dừng « Tự làm hết »."); self.btn_auto.config(text="🛠 Tự làm hết việc còn thiếu"); return
+        self.auto = {"serial": self.selected_serial, "last": None, "rep": 0, "t": 0, "t0": time.time(), "rom_open": False, "n": 0}
+        self.btn_auto.config(text="⏹ Dừng tự làm")
+        self.say(f"🛠 Tự làm hết cho {self.selected_serial} — mỗi việc làm xong công cụ tự kiểm lại rồi làm việc kế tiếp.")
+        self._auto_step()
+
+    def _auto_stop(self, msg: str, info_box: bool = True):
+        self.auto = None
+        self.btn_auto.config(text="🛠 Tự làm hết việc còn thiếu")
+        self.say("🛠 " + msg)
+        if info_box:
+            self.mb.showinfo("Tự làm hết", msg)
+
+    def _auto_step(self):
+        a = self.auto
+        if not a:
+            return
+        a["t"] = time.time()
+        sr = a["serial"]
+        info = self.devices.get(sr)
+        if not info:
+            return self._auto_stop(f"Máy {sr} không còn cắm USB — dừng.")
+        self.selected_serial = sr
+        ck = tool_checklist(info, self.romtool_dir or "", (self.c.get("ROM_REPO") or "").strip())
+        act, msg = auto_next_step(info, ck, self.db.ok())
+        if act == "done":
+            return self._auto_stop(f"✅ {info.get('display') or sr}: xong hết — máy sẵn sàng.")
+        if act == "manual":
+            return self._auto_stop("Cần bạn làm tay: " + msg)
+        if time.time() - a["t0"] > 3 * 3600:
+            return self._auto_stop("Đã chạy quá 3 giờ — dừng. Xem nhật ký bên dưới.")
+        if act == "wait":
+            if a["last"] != act:
+                self.say("⏳ " + msg)
+            a["last"] = act
+            return
+        if act == a["last"] and act not in ("rom",):
+            a["rep"] += 1
+            if a["rep"] >= 2:
+                return self._auto_stop(f"Đã thử « {msg} » 3 lần mà máy chưa đạt — dừng để bạn xem nhật ký.")
+        else:
+            a["rep"] = 0
+        if not (act == "rom" and a["last"] == "rom"):     # chờ tải ROM: kiểm lại mỗi 6 giây, không in lại
+            a["n"] += 1
+            self.say(f"🛠 Bước {a['n']}: {msg}")
+        a["last"] = act
+        if act == "add":
+            self.act_add()
+        elif act == "prep":
+            self.act_prep()
+        elif act == "verify":
+            self.act_verify()
+        elif act == "root":
+            self.act_root()
+        elif act == "home":
+            def _h():
+                dv = Dev(make_sh(sr), make_install(sr), model=info.get("model") or "", log=lambda m: None)
+                r = dv.lock_home() if hasattr(dv, "lock_home") else {"ok": False, "why": "realphone cũ"}
+                self.say("🔒 " + ("đã khoá màn chính CloudBlue" if r.get("ok") else "chưa khoá được — " + str(r.get("why"))))
+                self.probe_cache.pop(sr, None)
+            self._run_op(_h)
+        elif act == "rom":
+            model = info.get("model") or ""
+            def _r():
+                res = self._rom_import_now(model)
+                if res == "none" and self.auto and not self.auto.get("rom_open"):
+                    self.auto["rom_open"] = True
+                    self.r.after(0, self.act_rom_page)
+                    self.say(f"⏳ Chờ bạn tải ROM {model} về Downloads — tải xong công cụ tự nhập và làm tiếp (không cần bấm gì).")
+                elif res.startswith("bad"):
+                    self.r.after(0, lambda: self._auto_stop(f"ROM {model} tải về chưa dùng được ({res[5:]}). Tải lại rồi bấm « 🛠 Tự làm hết »."))
+            self._run_op(_r)
 
     def scan_now(self, force: bool = False):
         if force:

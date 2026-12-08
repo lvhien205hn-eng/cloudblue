@@ -461,6 +461,148 @@ def rom_present(dirs, model: str) -> bool:
     return False
 
 
+ROM_PARTS = ("BL", "AP", "CP", "CSC", "HOME_CSC")
+ROM_MIN_ZIP = 200 * 1024 * 1024          # zip ROM gốc S7–S10 ≥ ~1,5 GB — nhỏ hơn 200 MB chắc chắn không phải
+ROM_SETTLE_S = 60                         # file chưa đổi 60 giây = trình duyệt tải xong
+
+
+def rom_code(model: str) -> str:
+    """'SM-G930K' → 'G930K' (mã nằm trong tên file ROM: AP_G930KKKU2ESD1_…)."""
+    m = (model or "").strip().upper().replace("_", "-")
+    return m[3:] if m.startswith("SM-") else m
+
+
+def rom_page_url(model: str) -> str:
+    """08/12f: trang tải ROM gốc cho mã máy (chủ bấm tải — hệ thống KHÔNG tự tải ROM từ trang bên thứ ba)."""
+    m = (model or "").strip().upper().replace("_", "-")
+    if m and not m.startswith("SM-"):
+        m = "SM-" + m
+    return "https://samfw.com/firmware/" + m if m else ""
+
+
+def rom_zip_candidates(dirs, model: str, now: float = None, settle_s: float = ROM_SETTLE_S) -> list:
+    """08/12f: file .zip ROM gốc của mã máy trong thư mục Tải về / Desktop: tên có mã máy (G930K), ≥ 200 MB, tải xong (không còn
+    .crdownload / .part cùng tên, không đổi trong settle_s giây). Mới nhất trước."""
+    import os, time as _t
+    code = rom_code(model)
+    if not code:
+        return []
+    t = _t.time() if now is None else now
+    out = []
+    for d in dirs or ():
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        low = {n.lower() for n in names}
+        for n in names:
+            if not n.lower().endswith(".zip") or code not in n.upper():
+                continue
+            if (n + ".crdownload").lower() in low or (n + ".part").lower() in low:
+                continue
+            p = os.path.join(d, n)
+            try:
+                stt = os.stat(p)
+            except OSError:
+                continue
+            if stt.st_size < ROM_MIN_ZIP or t - stt.st_mtime < settle_s:
+                continue
+            out.append((stt.st_mtime, p))
+    return [p for _, p in sorted(out, reverse=True)]
+
+
+def _rom_part(name: str) -> str:
+    """'AP_G930K….tar.md5' → 'AP' · 'HOME_CSC_…' → 'HOME_CSC' · khác → ''."""
+    import re
+    m = re.match(r"^(HOME_CSC|BL|AP|CP|CSC)_[^/\\]+\.tar(\.md5)?$", name, re.I)
+    return m.group(1).upper() if m else ""
+
+
+def tar_md5_ok(path: str) -> bool:
+    """Kiểm MD5 ở cuối file .tar.md5 (dòng '<32 hex>  tên'). File .tar thường (không có md5) → True."""
+    import hashlib, os, re
+    if not path.lower().endswith(".md5"):
+        return True
+    size = os.path.getsize(path)
+    with open(path, "rb") as f:
+        f.seek(max(0, size - 1024))
+        tail = f.read()
+        m = re.search(rb"([0-9a-fA-F]{32})[ \t]+[^\r\n\x00]+\r?\n?$", tail)
+        if not m:
+            return False
+        data_len = size - (len(tail) - m.start())
+        h = hashlib.md5(); f.seek(0); left = data_len
+        while left > 0:
+            b = f.read(min(4 * 1024 * 1024, left))
+            if not b:
+                return False
+            h.update(b); left -= len(b)
+    return h.hexdigest().lower() == m.group(1).decode().lower()
+
+
+def rom_import_zip(zip_path: str, model: str, repo_dir: str, verify=tar_md5_ok, log=None) -> dict:
+    """08/12f: giải nén zip ROM gốc chủ đã tải → <repo_dir>/<SM-MODEL>/ (BL_ / AP_ / CP_ / CSC_ / HOME_CSC_ .tar.md5).
+    Chặn nhầm máy: file AP_ phải mang đúng mã máy. Kiểm MD5 từng file trước khi đưa vào kho (lỗi → xoá, kho giữ nguyên).
+    Khoá <MODEL>/.dang-nhap (nhiều tiến trình cùng thấy 1 zip). → {"ok", "files", "why"}"""
+    import os, shutil, time as _t, zipfile
+    say = log or (lambda *_: None)
+    code = rom_code(model)
+    if not code or not repo_dir:
+        return {"ok": False, "files": [], "why": "thiếu mã máy / thư mục kho ROM"}
+    dst = os.path.join(repo_dir, "SM-" + code)
+    os.makedirs(dst, exist_ok=True)
+    lock = os.path.join(dst, ".dang-nhap")
+    try:
+        if os.path.exists(lock) and _t.time() - os.path.getmtime(lock) > 1800:
+            os.remove(lock)                                   # khoá cũ (tiến trình chết giữa chừng)
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY); os.close(fd)
+    except OSError:
+        return {"ok": False, "files": [], "why": "đang có tiến trình khác nhập ROM này"}
+    tmp = os.path.join(dst, ".nhap-tam")
+    try:
+        try:
+            zf = zipfile.ZipFile(zip_path)
+        except (OSError, zipfile.BadZipFile) as e:
+            return {"ok": False, "files": [], "why": "không mở được zip: " + str(e)[:120]}
+        with zf:
+            parts = {}
+            for zi in zf.infolist():
+                if zi.is_dir():
+                    continue
+                base = zi.filename.replace("\\", "/").rsplit("/", 1)[-1]
+                pt = _rom_part(base)
+                if pt and pt not in parts:
+                    parts[pt] = (zi, base)
+            if "AP" not in parts:
+                return {"ok": False, "files": [], "why": "zip không có file AP_ (không phải ROM gốc Samsung dạng Odin)"}
+            if code not in parts["AP"][1].upper():
+                return {"ok": False, "files": [], "why": "ROM của máy khác (file " + parts["AP"][1] + " không mang mã " + code + ")"}
+            shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp)
+            got = []
+            for pt in ROM_PARTS:
+                if pt not in parts:
+                    continue
+                zi, base = parts[pt]
+                say("giải nén " + base + " (" + str(round(zi.file_size / 1048576)) + " MB)…")
+                out = os.path.join(tmp, base)
+                with zf.open(zi) as src, open(out, "wb") as w:
+                    shutil.copyfileobj(src, w, 4 * 1024 * 1024)
+                if verify and not verify(out):
+                    return {"ok": False, "files": [], "why": "sai MD5: " + base + " (file tải lỗi — tải lại)"}
+                got.append(base)
+        for f in os.listdir(dst):                             # bộ cũ (nếu có) của cùng loại → thay bằng bộ mới
+            if _rom_part(f) in {_rom_part(g) for g in got}:
+                try: os.remove(os.path.join(dst, f))
+                except OSError: pass
+        for g in got:
+            os.replace(os.path.join(tmp, g), os.path.join(dst, g))
+        return {"ok": True, "files": got, "why": ""}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+        try: os.remove(lock)
+        except OSError: pass
+
+
 def device_checklist(st: dict) -> dict:
     """08/12 (Claude): máy thật CÒN THIẾU GÌ + CÁCH LÀM từng bước (chung cho cloudphoned → web admin và công cụ Nhận diện & Cài máy).
     st: usb_state, model, rooted, magisk, home, battery (int), rented_by ('admin' | 'customer' | None), in_kho, has_baseline,
@@ -468,7 +610,7 @@ def device_checklist(st: dict) -> dict:
     Trả {"miss": [{"t": việc thiếu, "how": cách làm}], "ok": [điều đã đạt], "done": bool}."""
     st = st if isinstance(st, dict) else {}
     miss, ok = [], []
-    add = lambda t, how: miss.append({"t": t, "how": how})
+    add = lambda t, how, url="": miss.append(dict({"t": t, "how": how}, **({"url": url} if url else {})))
     model = (st.get("model") or "").strip().upper().replace("_", "-")
     if st.get("usb_state") not in (None, "", "device"):
         add("Máy chưa cho phép Gỡ lỗi USB (" + str(st.get("usb_state")) + ")",
@@ -507,8 +649,9 @@ def device_checklist(st: dict) -> dict:
                 "Chép thư mục CloudBlue-ROM-Magisk-Tool vào C:\\blue\\romtool (hoặc ghi ROMTOOL_DIR=<thư mục> trong C:\\blue\\cloudphone.conf) rồi bấm ↻ Bật lại trên bảng máy thật.")
         elif st.get("rom_ok") is False:
             add("Thiếu ROM gốc " + model + " trong kho ROM",
-                "Mở CloudBlue ROM Tool › tab Kho ROM › khung « Tải ROM gốc » → chọn " + model + " (hoặc tải tại samfw.com/firmware/" + model + ") → giải nén, chép 4 file "
-                "BL_ / AP_ / CP_ / HOME_CSC_ (.tar.md5) vào " + (st.get("rom_dir") or "kho-rom") + "\\" + model + "\\ . Hệ thống tự root khi thấy ROM.")
+                "Bấm « 🌐 Mở trang tải ROM » → tải file .zip của " + model + " (đúng vùng máy, VD máy Hàn K = KTC) về thư mục Downloads trên máy chủ này. "
+                "Không cần giải nén: hệ thống tự thấy file, giải nén, kiểm MD5, đưa vào " + (st.get("rom_dir") or "kho-rom") + "\\" + model
+                + "\\ rồi tự root (≤ 2 phút sau khi tải xong).", rom_page_url(model))
         elif st.get("battery") is not None and int(st.get("battery") or 0) < REAL_ROOT_MIN_BAT_DEFAULT:
             add("Pin " + str(st.get("battery")) + "% — chưa đủ để flash (cần ≥ " + str(REAL_ROOT_MIN_BAT_DEFAULT) + "%)",
                 "Cứ cắm sạc (củ ≥ 2A) — đủ pin hệ thống tự root + cài Magisk.")
