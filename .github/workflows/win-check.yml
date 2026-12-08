@@ -24,6 +24,8 @@ on:
       - "windows/bluestream.py"
       - "windows/cbrtc/**"
       - "windows/cbrtc.exe"
+      - "windows/realphone.py"
+      - "windows/cai-may-that.pyw"
       - "blueroblox-site/play.html"
       - ".github/win-check/**"
       - ".github/sec-check/test_seclogic.py"
@@ -84,6 +86,8 @@ jobs:
         run: python3 .github/win-check/test_0412f.py
       - name: 05/12 — tự root máy thật mới (cloudphoned + realphone, Popen/adb giả)
         run: python3 .github/win-check/test_autoroot.py
+      - name: 08/12 — máy thật cắm là tự làm (khoá màn chính CloudBlue · tự root máy root được · pin ≥ 50 % · công cụ Nhận diện & Cài máy trong ISO)
+        run: python3 .github/win-check/test_0812_maythat.py
       - name: 05/12 — vòng đời máy thật + bảo mật Magisk + xoá sạch / tự kiểm (realphone.py, FakePhone)
         run: python3 windows/tests_realphone.py
       - name: 05/12 — ISO máy chủ máy thật + nguồn tải theo nhánh + REAL_AUTO_READY

@@ -295,6 +295,7 @@ class App:
         btn("▶ Bật tất cả", lambda: self.run_bg(self.start_all), OK)
         btn("■ Tắt tất cả", self.stop_all_ask, BAD)
         btn("↻ Bật lại", lambda: self.run_bg(self.restart_all), "#6366f1")
+        btn("🧰 Nhận diện & Cài máy", lambda: subprocess.Popen([PYW if os.path.isfile(PYW) else PY, os.path.join(B, "cai-may-that.pyw")]), "#0ea5e9")
         btn("📂 Thư mục nhật ký", lambda: os.startfile(LOGS) if os.path.isdir(LOGS) else None, "#334155")
         btn("🌐 Trang admin", lambda: webbrowser.open("https://cloudblue.vn/"), "#334155")
         self.v_auto = tk.BooleanVar(value=os.path.isfile(STARTUP_LNK))
