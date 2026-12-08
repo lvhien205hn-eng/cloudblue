@@ -12,6 +12,7 @@ Ràng buộc an toàn:
 """
 
 import base64
+import os
 import re
 import shlex
 import time
@@ -165,7 +166,9 @@ STANDARD_SDCARD_DIRS = (
 _MEDIA_JUNK = (".thumbnails", ".nomedia")
 _MEDIA_JUNK_PREFIX = (".pending-", ".trashed-")
 
-_ALLOWED_SDCARD_TOP = set(STANDARD_SDCARD_DIRS) | {"Android", ".", ".."}
+# 09/12: thư mục / tệp hệ thống Samsung tự tạo (không phải dữ liệu khách) — S7 Android 8 báo nhầm ".face, Playlists, Samsung"
+SAMSUNG_SDCARD_SYS = {".face", "Playlists", "Samsung", ".thumbnails", ".SamsungAccount"}
+_ALLOWED_SDCARD_TOP = set(STANDARD_SDCARD_DIRS) | {"Android", ".", ".."} | SAMSUNG_SDCARD_SYS
 
 # 05/12 · Hằng số bảo mật Magisk (đối chiếu mã nguồn topjohnwu/Magisk v31.0 Config.kt & native/src/core/db.rs;
 # từ v31.1 SuPolicy mặc định là Deny nhưng ghi settings vẫn tương thích Magisk ≤ 31.0 và giữ làm dấu kiểm)
@@ -342,7 +345,7 @@ def parse_lock(out_locksettings_get_disabled: str, out_dumpsys_lock: str) -> str
         return "secure"
     if disabled is True:
         return "none"
-    if disabled is False and secure is False:
+    if secure is False:              # 09/12: Android 8 không có « locksettings get-disabled » — không bảo mật = chỉ vuốt (đạt)
         return "swipe"
     return "unknown"
 
@@ -1290,6 +1293,37 @@ def verify_report(state: dict) -> dict:
     return {"ok": len(issues) == 0, "issues": issues}
 
 
+# 09/12 (chủ 04:37 "thêm cách fix"): mỗi lỗi của « Kiểm & Sẵn sàng » → cách sửa + công cụ tự sửa được không
+_FIX_RULES = (
+    (r"^còn \d+ app lạ", "Bấm 🧹 Xoá sạch trên web (📱 Máy thật) hoặc gỡ app đó trên máy.", False),
+    (r"tài khoản trên máy|danh sách tài khoản", "Trên điện thoại: Cài đặt › Tài khoản › xoá hết tài khoản (Google, Samsung…).", False),
+    (r"còn khoá bảo mật", "Trên điện thoại: Cài đặt › Màn hình khoá › Kiểu khoá màn hình → « Không » (phải nhập mã cũ).", False),
+    (r"trạng thái khoá màn hình", "Công cụ tự tắt khoá. Vẫn báo: Cài đặt › Màn hình khoá › Kiểu khoá → « Không » hoặc « Vuốt ».", True),
+    (r"^/sdcard còn", "Công cụ tự xoá các file / thư mục khách đó trên /sdcard (giữ thư mục chuẩn).", True),
+    (r"màn chính không phải CloudBlue", "Công cụ tự cài CloudBlue Home (tắt Play Protect cho cài qua USB) rồi khoá màn chính.", True),
+    (r"không có lệnh magisk", "Máy chưa có Magisk: bấm 🔓 Root + Magisk (ROM Tool).", False),
+    (r"Magisk|quyền root cho app", "Công cụ tự khoá Magisk: root chỉ cho ADB, app xin root tự bị từ chối.", True),
+    (r"override kích thước|wm size", "Công cụ tự trả kích thước màn hình (wm size reset).", True),
+    (r"mật độ hiển thị|wm density", "Công cụ tự trả mật độ hiển thị về mặc định CloudBlue.", True),
+    (r"xoay màn hình", "Công cụ tự bật lại tự xoay, hướng dọc.", True),
+    (r"GPS mock|vị trí giả", "Công cụ tự gỡ vị trí giả.", True),
+    (r"http_proxy|cbproxy|CBPX", "Công cụ tự gỡ proxy.", True),
+    (r"người dùng clone", "Công cụ tự xoá người dùng clone.", True),
+    (r"freeform", "Công cụ tự tắt cửa sổ tự do.", True),
+    (r"cbguard", "Công cụ tự cài lại bảo vệ máy cbguard (cần root).", True),
+    (r"âm lượng|rung|haptic|sound_effects|dtmf|vibrate", "Công cụ tự tắt loa + rung.", True),
+)
+
+
+def issue_fix(issue: str) -> dict:
+    """→ {"how": cách sửa (tiếng Việt), "auto": công cụ tự sửa được}. Hàm thuần — bộ thử gọi thẳng."""
+    t = str(issue or "")
+    for rx, how, auto in _FIX_RULES:
+        if re.search(rx, t, re.IGNORECASE):
+            return {"how": how, "auto": auto}
+    return {"how": "Bấm 🧰 Chuẩn bị máy rồi Kiểm lại; vẫn còn thì gửi nhật ký cho hỗ trợ.", "auto": False}
+
+
 def _baseline_user_pkgs(baseline) -> list:
     if isinstance(baseline, dict):
         if "user_pkgs" in baseline:
@@ -1479,9 +1513,28 @@ class Dev:
         self.log("[realphone] cbguard chưa chạy sau khi cài")
         return False
 
-    def lock_home(self) -> dict:
+    def ensure_launcher(self, launcher_apk=None) -> bool:
+        """09/12: cài CloudBlue Home nếu chưa có. Samsung đời cũ (S7 Android 8) bật « Xác minh app qua USB » (Play Protect) →
+        lệnh cài qua ADB treo chờ người bấm trên máy → tắt xác minh cho cài qua USB trước khi cài."""
+        _, out_all = self._sh("pm list packages")
+        if LAUNCHER_PKG in parse_pkgs(out_all):
+            return True
+        if not (launcher_apk and self.install and os.path.isfile(launcher_apk)):
+            return False
+        self._sh("settings put global verifier_verify_adb_installs 0")
+        self._sh("settings put global package_verifier_enable 0")
+        code, out = self.install(launcher_apk)
+        _, out_all = self._sh("pm list packages")
+        ok = LAUNCHER_PKG in parse_pkgs(out_all)
+        self.log(f"[realphone] cài CloudBlue Home: {'xong' if ok else 'lỗi ' + str(out).strip()[:120]}")
+        return ok
+
+    def lock_home(self, launcher_apk=None) -> dict:
         """08/12 (Claude): ép màn chính = CloudBlue Home + tắt màn chính gốc (không cần root). Chạy lại nhiều lần vô hại:
-        đã khoá đúng thì chỉ tốn 3 lệnh đọc. Trả {ok, changed: [..], home, why}."""
+        đã khoá đúng thì chỉ tốn 3 lệnh đọc. Trả {ok, changed: [..], home, why}.
+        09/12: có launcher_apk mà máy chưa có CloudBlue Home → tự cài trước (trước đây báo « chưa cài » mãi)."""
+        if launcher_apk:
+            self.ensure_launcher(launcher_apk)
         _, out_all = self._sh("pm list packages")
         pk = set(parse_pkgs(out_all))
         _, out_d = self._sh("pm list packages -d")
@@ -1598,11 +1651,10 @@ class Dev:
         _, out_all = self._sh("pm list packages")
         all_pkgs = parse_pkgs(out_all)
         if LAUNCHER_PKG not in all_pkgs and launcher_apk and self.install:
-            code, out = self.install(launcher_apk)
-            if code == 0:
+            if self.ensure_launcher(launcher_apk):           # 09/12: tắt xác minh app qua USB trước (S7 treo lệnh cài)
                 all_pkgs.append(LAUNCHER_PKG)
             else:
-                self.log(f"[realphone] cài launcher thất bại: {out}")
+                self.log("[realphone] cài launcher thất bại")
 
         self._sh(f"cmd package set-home-activity {LAUNCHER_HOME}")
         if LAUNCHER_PKG in all_pkgs:
@@ -1806,6 +1858,57 @@ class Dev:
             "need_reboot": need_reboot,
             "issues": issues,
         }
+
+    def fix_issues(self, issues, launcher_apk=None) -> list:
+        """09/12: tự sửa các lỗi « Kiểm & Sẵn sàng » mà công cụ sửa được (issue_fix(...)["auto"]). KHÔNG gỡ app / xoá tài khoản /
+        phá mã khoá. Trả danh sách việc đã làm."""
+        txt = "\n".join(str(x) for x in (issues or ()))
+        done = []
+        rooted = self.has_root()
+        if re.search(r"khoá màn hình", txt) and self._get_lock() != "secure":
+            self._sh("locksettings set-disabled true")
+            self._sh("settings put secure lockscreen.disabled 1")
+            done.append("tắt khoá màn hình")
+        m_sd = re.search(r"/sdcard còn \d+ file/thư mục khách: (.+)", txt)
+        if m_sd:
+            _, top_out = self._sh("ls -A /sdcard")
+            for name in parse_sdcard_ls(top_out, ""):
+                if name and "/" not in name and name not in (".", "..") and name not in _ALLOWED_SDCARD_TOP:
+                    self._sh(f"rm -rf '/sdcard/{name}'")
+                    done.append("xoá /sdcard/" + name)
+        if re.search(r"kích thước|wm size", txt):
+            self._sh("wm size reset"); done.append("wm size reset")
+        if re.search(r"mật độ|wm density", txt):
+            cbd = self._cb_dpi_default()
+            self._sh(f"wm density {cbd}" if cbd else "wm density reset"); done.append("wm density")
+        if re.search(r"xoay", txt):
+            self._sh(f"am force-stop {ROT_HELPER_PKG} >/dev/null 2>&1")
+            self._sh("settings put system accelerometer_rotation 1"); self._sh("settings put system user_rotation 0"); done.append("xoay")
+        if re.search(r"GPS|vị trí giả", txt):
+            self._sh("for P in gps network fused; do cmd location providers remove-test-provider $P >/dev/null 2>&1; done; true")
+            self._sh("appops set com.android.shell android:mock_location default"); done.append("gỡ GPS giả")
+        if re.search(r"http_proxy", txt):
+            for k in ("http_proxy", "global_http_proxy_host", "global_http_proxy_port"):
+                self._sh(f"settings delete global {k}")
+            done.append("gỡ proxy")
+        if re.search(r"người dùng clone", txt):
+            _, users_out = self._sh("pm list users")
+            for uid in parse_users(users_out):
+                if uid != 0:
+                    self._sh(f"pm remove-user {uid}")
+            done.append("xoá user clone")
+        if re.search(r"freeform", txt):
+            self._sh("settings put global enable_freeform_support 0"); done.append("tắt freeform")
+        if re.search(r"âm lượng|rung|haptic|sound_effects|dtmf|vibrate", txt):
+            self.mute(full=True); done.append("tắt loa + rung")
+        if rooted and re.search(r"Magisk|quyền root cho app", txt) and "không có lệnh magisk" not in txt:
+            ok_mg, _ = self._magisk_lockdown(clear_policies=True); done.append("khoá Magisk" + ("" if ok_mg else " (lỗi)"))
+        if rooted and re.search(r"cbguard", txt):
+            done.append("cbguard " + ("đã cài" if self.install_guard() else "lỗi"))
+        if re.search(r"màn chính", txt):
+            r = self.lock_home(launcher_apk=launcher_apk)
+            done.append("khoá màn chính CloudBlue" + ("" if r.get("ok") else " — " + str(r.get("why"))))
+        return done
 
     def verify(self, baseline, keep=()) -> dict:
         """Kiểm tra máy sau khi xoá sạch mềm -> kết quả `verify_report`."""
