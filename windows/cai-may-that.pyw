@@ -20,7 +20,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-VER = "08/12d"
+VER = "08/12e"
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 if B not in sys.path:
     sys.path.insert(0, B)
@@ -783,7 +783,7 @@ def single_instance() -> bool:
 # ---------------------------------------------------------------------------
 
 class App:
-    def __init__(self):
+    def __init__(self, parent=None, embedded=None):
         import tkinter as tk
         from tkinter import messagebox, ttk
 
@@ -804,16 +804,28 @@ class App:
         self.last_db_err = ""
         self.romtool_dir = find_romtool_dir(self.c)
 
-        self.r = r = tk.Tk()
-        r.title(f"CloudBlue — Nhận diện & Cài máy thật ({VER})")
-        r.geometry("1300x900")
-        r.minsize(980, 640)
-        r.configure(bg=BG)
+        if parent is None:
+            parent = tk.Tk()
+        is_root = isinstance(parent, tk.Tk)
+        self.embedded = (not is_root) if embedded is None else bool(embedded)
+        self.parent = parent
+        self.r = r = parent
+        if is_root and not self.embedded:
+            r.title(f"CloudBlue — Nhận diện & Cài máy thật ({VER})")
+            r.geometry("1300x900")
+            r.minsize(980, 640)
+            r.configure(bg=BG)
+        else:
+            try:
+                r.configure(bg=BG)
+            except Exception:
+                pass
 
         st = ttk.Style()
-        st.theme_use("clam")
-        st.configure("Treeview", background=CARD, fieldbackground=CARD, foreground=FG, rowheight=27, borderwidth=0)
-        st.configure("Treeview.Heading", background="#1e2a44", foreground=FG, font=("Segoe UI", 9, "bold"))
+        if not self.embedded:
+            st.theme_use("clam")
+            st.configure("Treeview", background=CARD, fieldbackground=CARD, foreground=FG, rowheight=27, borderwidth=0)
+            st.configure("Treeview.Heading", background="#1e2a44", foreground=FG, font=("Segoe UI", 9, "bold"))
         st.map("Treeview", background=[("selected", "#1d4ed8")], foreground=[("selected", "white")])
 
         # Thanh tiêu đề
@@ -948,8 +960,9 @@ class App:
         else:
             self.say("⚠ Chưa tìm thấy romtool.py — nút Root sẽ báo thiếu ROM Tool khi bấm.")
 
-        r.protocol("WM_DELETE_WINDOW", self.on_close)
-        r.after(200, self.tick)
+        if not self.embedded and hasattr(r, "protocol"):
+            r.protocol("WM_DELETE_WINDOW", self.on_close)
+        self.parent.after(200, self.tick)
 
     def on_close(self):
         if self.working and not self.mb.askyesno(
@@ -958,7 +971,8 @@ class App:
             "(ROM Tool vẫn chạy ngầm tới khi xong).\n\nVẫn đóng?",
         ):
             return
-        self.r.destroy()
+        if not self.embedded:
+            self.r.destroy()
 
     # ---- Nhật ký & tiến độ ----
     def say(self, msg: str):
@@ -1561,7 +1575,10 @@ def main():
             pass
         return 0
 
-    App().r.mainloop()
+    import tkinter as tk
+    root = tk.Tk()
+    App(root, embedded=False)
+    root.mainloop()
     return 0
 
 
