@@ -2,6 +2,130 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
+<script>
+(function(){
+  window.__cbBootT = Date.now();
+  window.__cbErr = null;
+  function recErr(msg) {
+    if (!window.__cbErr && msg) {
+      window.__cbErr = String(msg).slice(0, 160);
+      try { if (window.console && console.warn) console.warn('[cb-boot]', window.__cbErr); } catch (ex) {}
+    }
+  }
+  window.addEventListener('error', function(e) {
+    try {
+      recErr((e && (e.message || (e.target && (e.target.src || e.target.href)))) || 'lỗi');
+    } catch (ex) {}
+  }, true);
+  window.addEventListener('unhandledrejection', function(e) {
+    try {
+      var r = e && e.reason;
+      recErr((r && (r.message || r)) || 'lỗi promise');
+    } catch (ex) {}
+  });
+  function cleanReload() {
+    var done = false;
+    function go() {
+      if (done) return;
+      done = true;
+      try {
+        var q = (location.search || '').replace(/([?&])cbr=\d+&?/g, '$1').replace(/[?&]$/, '');
+        location.replace(location.pathname + q + (q ? '&' : '?') + 'cbr=' + Date.now() + (location.hash || ''));
+      } catch (ex) {
+        try { location.reload(); } catch (ex2) {}
+      }
+    }
+    // Lần 1 giữ đăng nhập + ngôn ngữ + mã giới thiệu; nếu đã tải lại sạch (có cbr= trên URL) mà vẫn kẹt
+    // thì lần 2 xoá cả phiên đăng nhập (token hỏng cũng có thể làm trang treo).
+    var hard = /[?&]cbr=\d+/.test(location.search || '');
+    function keep(k) {
+      if (k === 'br_theme' || k === 'br_lang' || k === 'cb_ref') return true;
+      return !hard && /^sb-.*-auth-token/.test(k);
+    }
+    try {
+      var keys = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k !== null && !keep(k)) keys.push(k);
+      }
+      for (var j = 0; j < keys.length; j++) {
+        try { localStorage.removeItem(keys[j]); } catch (ex) {}
+      }
+    } catch (ex) {}
+    try { sessionStorage.clear(); } catch (ex) {}
+    var tasks = [];
+    try {
+      if (window.caches && typeof caches.keys === 'function') {
+        tasks.push(caches.keys().then(function(ks) {
+          var ps = [];
+          for (var i = 0; i < ks.length; i++) {
+            try { ps.push(caches.delete(ks[i])); } catch (ex) {}
+          }
+          return typeof Promise === 'function' ? Promise.all(ps) : null;
+        }, function() {}));
+      }
+    } catch (ex) {}
+    try {
+      if (navigator.serviceWorker && typeof navigator.serviceWorker.getRegistrations === 'function') {
+        tasks.push(navigator.serviceWorker.getRegistrations().then(function(regs) {
+          var ps = [];
+          for (var i = 0; i < regs.length; i++) {
+            try { ps.push(regs[i].unregister()); } catch (ex) {}
+          }
+          return typeof Promise === 'function' ? Promise.all(ps) : null;
+        }, function() {}));
+      }
+    } catch (ex) {}
+    if (tasks.length && typeof Promise === 'function') {
+      setTimeout(go, 800);
+      try { Promise.all(tasks).then(go, go); } catch (ex) { go(); }
+    } else {
+      go();
+    }
+  }
+  function showRescue() {
+    if (window.__cbReady || document.getElementById('cb-boot-rescue')) return;
+    if (!document.body) {
+      document.addEventListener('DOMContentLoaded', showRescue);
+      return;
+    }
+    try { if (window.console && console.warn) console.warn('[cb-boot] timeout 12s', window.__cbErr || ''); } catch (ex) {}
+    var box = document.createElement('div');
+    box.id = 'cb-boot-rescue';
+    box.setAttribute('role', 'alert');
+    box.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483647;background:#0b1220;color:#ffffff;border:1px solid #3b82f6;border-radius:12px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.6);font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;line-height:1.4;max-width:460px;margin:0 auto';
+    var row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap';
+    var title = document.createElement('span');
+    title.style.cssText = 'font-weight:700';
+    title.textContent = 'Trang tải lâu bất thường?';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'cb-boot-rescue-btn';
+    btn.textContent = '🔄 Tải lại sạch';
+    btn.style.cssText = 'background:#3b82f6;color:#ffffff;border:0;border-radius:8px;padding:8px 12px;font-weight:700;font-size:13px;cursor:pointer';
+    btn.onclick = cleanReload;
+    row.appendChild(title);
+    row.appendChild(btn);
+    box.appendChild(row);
+    if (window.__cbErr) {
+      var errEl = document.createElement('div');
+      errEl.style.cssText = 'margin-top:6px;font-size:12px;color:#cbd5e1;word-break:break-word';
+      errEl.textContent = 'Lỗi: ' + window.__cbErr;
+      box.appendChild(errEl);
+    }
+    document.body.appendChild(box);
+    // Trang tải xong muộn (mạng chậm) → tự ẩn khung
+    var hid = setInterval(function() {
+      if (window.__cbReady) {
+        clearInterval(hid);
+        try { if (box.parentNode) box.parentNode.removeChild(box); } catch (ex) {}
+      }
+    }, 1000);
+  }
+  setTimeout(showRescue, 12000);
+})();
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>CloudBlue – Điện thoại đám mây & VPS GPU</title>
 <meta name="description" content="CloudBlue: thuê điện thoại Android đám mây chạy 24/7, VPS GPU và clone giá rẻ, giao tự động, nạp tiền tự động qua ngân hàng.">
@@ -15554,6 +15678,8 @@ function cbBlueMore() {
   return L(`🎬 <b>Kiếm tiền</b>: làm video về CloudBlue — ${cbNum(cr.per)} view = <b>${cbNum(cr.rate)} Blue</b>. <a href="#" data-cbgo="creator">Xem cách làm</a>`,
            `🎬 <b>Earn</b>: make videos about CloudBlue — ${cbNum(cr.per)} views = <b>${cbNum(cr.rate)} Blue</b>. <a href="#" data-cbgo="creator">How it works</a>`);
 }
+window.__cbReady = true;
+window.addEventListener("load", function () { window.__cbReady = true; });
 
 </script>
 <script>
