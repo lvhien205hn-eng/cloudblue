@@ -20,7 +20,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-VER = "08/12b"
+VER = "08/12c"
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 if B not in sys.path:
     sys.path.insert(0, B)
@@ -292,7 +292,7 @@ def auto_plan(info: dict, romtool_ok: bool = True) -> str:
     elif not info.get("root_supported"):
         root = "⛔ bản này không root được" + (" (bản Mỹ khoá bootloader)" if info.get("bootloader_locked") else "")
     elif rented:
-        root = "👤 đang thuê — tự root sau khi trả máy"
+        root = "👤 đang thuê — khách thật: root sau khi trả · admin thuê thử: vẫn tự root"
     elif not romtool_ok:
         root = "⚠ chưa có ROM Tool → chưa tự root"
     elif (_bat_pct(info) or 100) < ROOT_MIN_BAT:
@@ -301,6 +301,25 @@ def auto_plan(info: dict, romtool_ok: bool = True) -> str:
         root = "🔓 tự root + cài Magisk"
     todo.append(root)
     return " · ".join(todo)
+
+
+def tool_checklist(info: dict, romtool_dir: str = "", rom_repo: str = "") -> dict:
+    """08/12c: CÒN THIẾU GÌ + CÁCH LÀM cho máy đang chọn (dùng chung luật realphone.device_checklist với web admin)."""
+    import realphone as _rp
+    if not hasattr(_rp, "device_checklist"):
+        return {"miss": [], "ok": [], "done": True}
+    info = info if isinstance(info, dict) else {}
+    db = info.get("db") or {}
+    rented_by = None
+    if db.get("phone_id") or db.get("status") == "rented":
+        rented_by = "customer"            # công cụ không biết người thuê là ai → coi là khách (web admin biết rõ hơn)
+    dirs = [x for x in (rom_repo, romtool_dir) if x]
+    rom_ok = _rp.rom_present(dirs, info.get("model") or "") if (romtool_dir and hasattr(_rp, "rom_present")) else None
+    st = {"usb_state": info.get("usb_state"), "model": info.get("model"), "rooted": bool(info.get("rooted")),
+          "magisk": bool(info.get("has_magisk")), "home": info.get("home"), "battery": _bat_pct(info), "rented_by": rented_by,
+          "in_kho": bool(db), "has_baseline": bool(info.get("has_baseline")), "oem_unlock": info.get("oem_unlock") or "",
+          "romtool_ok": bool(romtool_dir), "rom_ok": rom_ok, "rom_dir": rom_repo or (os.path.join(romtool_dir, "kho-rom") if romtool_dir else "")}
+    return _rp.device_checklist(st)
 
 
 def need_home_lock(info: dict) -> bool:
@@ -740,7 +759,7 @@ class App:
 
         self.r = r = tk.Tk()
         r.title(f"CloudBlue — Nhận diện & Cài máy thật ({VER})")
-        r.geometry("1300x740")
+        r.geometry("1300x860")
         r.minsize(980, 640)
         r.configure(bg=BG)
 
@@ -815,6 +834,14 @@ class App:
             pady=8,
         )
         self.det_lbl.pack(fill="x", padx=8, pady=(6, 6))
+        # 08/12c: còn thiếu gì + cách làm từng bước cho máy đang chọn
+        self.miss_txt = tk.Text(f_det, height=7, wrap="word", bg=CARD, fg=FG, relief="flat", font=("Segoe UI", 9), padx=10, pady=6)
+        self.miss_txt.tag_configure("h_ok", foreground="#22c55e", font=("Segoe UI", 10, "bold"))
+        self.miss_txt.tag_configure("h_bad", foreground="#f59e0b", font=("Segoe UI", 10, "bold"))
+        self.miss_txt.tag_configure("t", foreground="#fca5a5", font=("Segoe UI", 9, "bold"))
+        self.miss_txt.tag_configure("how", foreground=MUTED)
+        self.miss_txt.pack(fill="x", padx=8, pady=(0, 6))
+        self.miss_txt.config(state="disabled")
 
         btn_bar = tk.Frame(f_det, bg=BG)
         btn_bar.pack(fill="x", padx=8, pady=(0, 6))
@@ -1011,6 +1038,22 @@ class App:
             + f"   |   Ảnh gốc: {info['baseline_text']}",
         ]
         self.det_lbl.config(text="\n".join(lines))
+        try:
+            ck = tool_checklist(info, self.romtool_dir or "", (self.c.get("ROM_REPO") or "").strip())
+            tx = self.miss_txt
+            tx.config(state="normal")
+            tx.delete("1.0", "end")
+            if ck["done"]:
+                tx.insert("end", "✅ Máy đủ hết: " + " · ".join(ck["ok"]) + "\n", "h_ok")
+            else:
+                tx.insert("end", f"📋 Còn thiếu {len(ck['miss'])} việc — cách làm:"
+                          + ("   (đã đạt: " + " · ".join(ck["ok"]) + ")" if ck["ok"] else "") + "\n", "h_bad")
+                for i, m in enumerate(ck["miss"], 1):
+                    tx.insert("end", f"{i}. {m['t']}\n", "t")
+                    tx.insert("end", f"   👉 {m['how']}\n", "how")
+            tx.config(state="disabled")
+        except Exception as e:
+            self.say(f"⚠ Không kiểm được việc còn thiếu: {e}")
         self._set_buttons(can_enable_actions(info, self.db.ok(), self.working))
 
     def _set_buttons(self, st: dict):
