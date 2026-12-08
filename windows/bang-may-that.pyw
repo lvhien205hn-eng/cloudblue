@@ -1,15 +1,16 @@
 # -*- coding: utf-8 -*-
-# bang-may-that.pyw — 06/12a · BẢNG MÁY CHỦ MÁY THẬT trên máy tính cá nhân (MAY_CHINH=1, EMU=none — ví dụ win90).
-#   • Bật / tắt / bật lại 3 dịch vụ (cpapi · cloudphoned · bluestream) đúng như chay-may-that.bat, nhật ký ghi tiếp vào logs/<dịch vụ>.log
+# bang-may-that.pyw — 08/12a · BẢNG MÁY CHỦ MÁY THẬT trên máy tính cá nhân (MAY_CHINH=1, EMU=none — ví dụ win90).
+#   • Gộp 3 tab trong 1 cửa sổ: 🖥 Máy chủ & dịch vụ · 📱 Nhận diện & Cài máy (nhúng cai-may-that) · 💿 ROM & Root
+#   • Bật / tắt / bật lại 3 dịch vụ (cpapi · cloudphoned · bluestream) + đường hầm Cloudflare, nhật ký ghi tiếp vào logs/<dịch vụ>.log
 #   • Tự canh: dịch vụ nào chết thì tự bật lại (khi bảng đang mở, kể cả lúc thu nhỏ)
 #   • Tự bật khi mở máy: lối tắt trong thư mục Startup của Windows (đăng nhập là bảng tự mở + tự bật dịch vụ)
 #   • Máy thật cắm vào máy chủ này: CHỈ ADMIN THỬ (công tắc "Đang cho thuê máy thật" — settings.real_on, như web admin › 📱 Máy thật)
 #   • Không tắt python / adb nào khác ngoài 3 dịch vụ của thư mục này. Không bao giờ in khoá bí mật.
-import ctypes, json, os, re, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
+import ctypes, importlib.machinery, importlib.util, json, os, re, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-VER = "06/12a"
+VER = "08/12a"
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 LOGS = os.path.join(B, "logs")
 STATE_F = os.path.join(LOGS, "bang-may-that.json")
@@ -267,42 +268,91 @@ def make_lnk(path, args, desc, minimized=False):
     return os.path.isfile(path)
 
 
+def load_caimay_module():
+    """Nạp cai-may-that.pyw cùng thư mục bằng importlib (tên tệp có dấu gạch)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(here, "cai-may-that.pyw")
+    if not os.path.isfile(path):
+        path = os.path.join(B, "cai-may-that.pyw")
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"Không tìm thấy {path}")
+    spec = importlib.util.spec_from_file_location(
+        "cb_cai_may_that",
+        path,
+        loader=importlib.machinery.SourceFileLoader("cb_cai_may_that", path),
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def romtool_entry(cfg, finder=None):
+    """Đọc ROMTOOL_DIR trong cloudphone.conf → (romtool_dir, đường dẫn romtool.py/pyw) hoặc ('', '')."""
+    rt_dir = (cfg.get("ROMTOOL_DIR") or "").strip() if isinstance(cfg, dict) else ""
+    if (not rt_dir or not os.path.isdir(rt_dir)) and finder:
+        try: rt_dir = finder(cfg) or ""                      # cai-may-that.find_romtool_dir: thêm các chỗ quen thuộc (Desktop\…)
+        except Exception: rt_dir = ""
+    if not rt_dir or not os.path.isdir(rt_dir):
+        return "", ""
+    for fname in ("Chay-ROMTool.bat", "romtool.pyw", "romtool.py"):    # ưu tiên .bat: tự chọn Python 3.12 + pylib đóng gói của ROM Tool
+        p = os.path.join(rt_dir, fname)
+        if os.path.isfile(p):
+            return rt_dir, p
+    return rt_dir, ""
+
+
 # ---------------------------------------------------------------- giao diện
 class App:
     def __init__(self, auto=False, start_min=False):
         self.c = conf(); self.db = Db(self.c); self.st = state_load()
         self.st.setdefault("want", True)
         self.procs = {n: [] for n, *_ in SVCS}; self.dead_since = {}; self.busy = False; self.last_db = 0.0; self.rlock = threading.Lock()
-        self.r = r = tk.Tk(); r.title(f"CloudBlue — Máy chủ máy thật {self.db.node or ''} (máy này)"); r.geometry("980x690"); r.configure(bg=BG)
-        r.minsize(860, 600); r.protocol("WM_DELETE_WINDOW", self.on_close)
+        self.caimay = None; self.caimay_err = ""; self.caimay_mod = None
+        self.r = r = tk.Tk(); r.title(f"CloudBlue — Máy chủ máy thật {self.db.node or ''} (máy này)"); r.geometry("1320x880"); r.configure(bg=BG)
+        r.minsize(920, 620); r.protocol("WM_DELETE_WINDOW", self.on_close)
         st = ttk.Style(); st.theme_use("clam")
         st.configure("Treeview", background=CARD, fieldbackground=CARD, foreground=FG, rowheight=26, borderwidth=0)
         st.configure("Treeview.Heading", background="#1e2a44", foreground=FG)
-        top = tk.Frame(r, bg=BG); top.pack(fill="x", padx=14, pady=(12, 4))
+        st.configure("TNotebook", background=BG, borderwidth=0)
+        st.configure("TNotebook.Tab", background=CARD, foreground=MUTED, padding=(14, 7), font=("Segoe UI", 10, "bold"))
+        st.map("TNotebook.Tab", background=[("selected", "#1e3a5f")], foreground=[("selected", FG)])
+
+        self.nb = ttk.Notebook(r)
+        self.nb.pack(fill="both", expand=True, padx=6, pady=(6, 6))
+        self.tab_srv = tk.Frame(self.nb, bg=BG)
+        self.tab_cai = tk.Frame(self.nb, bg=BG)
+        self.tab_rom = tk.Frame(self.nb, bg=BG)
+        self.nb.add(self.tab_srv, text="🖥 Máy chủ & dịch vụ")
+        self.nb.add(self.tab_cai, text="📱 Nhận diện & Cài máy")
+        self.nb.add(self.tab_rom, text="💿 ROM & Root")
+
+        # -------- Tab 1: Máy chủ & dịch vụ (giữ nguyên 100% giao diện & giám sát) --------
+        t1 = self.tab_srv
+        top = tk.Frame(t1, bg=BG); top.pack(fill="x", padx=14, pady=(12, 4))
         tk.Label(top, text="🐋 CloudBlue · máy chủ MÁY THẬT", fg=BLUE, bg=BG, font=("Segoe UI", 17, "bold")).pack(side="left")
         tk.Label(top, text=f"  {self.db.node or '?'} · {self.c.get('PUBLIC_BASE', '')} · bảng {VER}", fg=MUTED, bg=BG, font=("Segoe UI", 10)).pack(side="left", pady=(6, 0))
         # dải "chỉ admin thử"
-        self.ban = tk.Frame(r, bg=CARD); self.ban.pack(fill="x", padx=14, pady=6)
+        self.ban = tk.Frame(t1, bg=CARD); self.ban.pack(fill="x", padx=14, pady=6)
         self.ban_lbl = tk.Label(self.ban, text="🔒 Đang đọc chế độ cho thuê…", fg=FG, bg=CARD, font=("Segoe UI", 12, "bold"), anchor="w", justify="left")
         self.ban_lbl.pack(side="left", padx=12, pady=10, fill="x", expand=True)
         self.ban_btn = tk.Button(self.ban, text="…", command=self.toggle_sale, bg="#1e2a44", fg=FG, relief="flat", padx=12, pady=6, font=("Segoe UI", 10, "bold"))
         self.ban_btn.pack(side="right", padx=12)
         # nút
-        bar = tk.Frame(r, bg=BG); bar.pack(fill="x", padx=14, pady=4)
+        bar = tk.Frame(t1, bg=BG); bar.pack(fill="x", padx=14, pady=4)
         def btn(t, cmd, col=BLUE):
             b = tk.Button(bar, text=t, command=cmd, bg=col, fg="white", relief="flat", padx=14, pady=7, font=("Segoe UI", 10, "bold"), activebackground=col)
             b.pack(side="left", padx=(0, 8)); return b
         btn("▶ Bật tất cả", lambda: self.run_bg(self.start_all), OK)
         btn("■ Tắt tất cả", self.stop_all_ask, BAD)
         btn("↻ Bật lại", lambda: self.run_bg(self.restart_all), "#6366f1")
-        btn("🧰 Nhận diện & Cài máy", lambda: subprocess.Popen([PYW if os.path.isfile(PYW) else PY, os.path.join(B, "cai-may-that.pyw")]), "#0ea5e9")
+        btn("🧰 Nhận diện & Cài máy", lambda: self.nb.select(self.tab_cai), "#0ea5e9")
         btn("📂 Thư mục nhật ký", lambda: os.startfile(LOGS) if os.path.isdir(LOGS) else None, "#334155")
         btn("🌐 Trang admin", lambda: webbrowser.open("https://cloudblue.vn/"), "#334155")
         self.v_auto = tk.BooleanVar(value=os.path.isfile(STARTUP_LNK))
         tk.Checkbutton(bar, text="Tự bật khi mở máy", variable=self.v_auto, command=self.toggle_autostart, bg=BG, fg=FG, selectcolor=CARD,
                        activebackground=BG, activeforeground=FG, font=("Segoe UI", 10)).pack(side="right")
         # dịch vụ
-        f1 = tk.LabelFrame(r, text=" Dịch vụ ", bg=BG, fg=MUTED, font=("Segoe UI", 10)); f1.pack(fill="x", padx=14, pady=6)
+        f1 = tk.LabelFrame(t1, text=" Dịch vụ ", bg=BG, fg=MUTED, font=("Segoe UI", 10)); f1.pack(fill="x", padx=14, pady=6)
         self.svc_lbl = {}
         for n, _a, _rx, vn, _l in SVCS:
             row = tk.Frame(f1, bg=BG); row.pack(fill="x", padx=8, pady=2)
@@ -310,16 +360,37 @@ class App:
             self.svc_lbl[n] = tk.Label(row, text="…", fg=MUTED, bg=BG, anchor="w", font=("Segoe UI", 10, "bold")); self.svc_lbl[n].pack(side="left")
         self.web_lbl = tk.Label(f1, text="", fg=MUTED, bg=BG, anchor="w", font=("Segoe UI", 9)); self.web_lbl.pack(fill="x", padx=8, pady=(2, 6))
         # máy thật
-        f2 = tk.LabelFrame(r, text=" Điện thoại thật cắm vào máy này ", bg=BG, fg=MUTED, font=("Segoe UI", 10)); f2.pack(fill="both", expand=True, padx=14, pady=6)
+        f2 = tk.LabelFrame(t1, text=" Điện thoại thật cắm vào máy này ", bg=BG, fg=MUTED, font=("Segoe UI", 10)); f2.pack(fill="both", expand=True, padx=14, pady=6)
         cols = ("may", "serial", "usb", "kho", "ai")
         self.tv = ttk.Treeview(f2, columns=cols, show="headings", height=5)
         for c_, t_, w_ in (("may", "Máy", 230), ("serial", "Serial", 140), ("usb", "Cáp USB", 150), ("kho", "Trong kho", 160), ("ai", "Ai đang dùng", 220)):
             self.tv.heading(c_, text=t_); self.tv.column(c_, width=w_, anchor="w")
         self.tv.pack(fill="both", expand=True, padx=8, pady=6)
         # nhật ký bảng
-        f3 = tk.LabelFrame(r, text=" Bảng ghi ", bg=BG, fg=MUTED, font=("Segoe UI", 10)); f3.pack(fill="x", padx=14, pady=(0, 12))
+        f3 = tk.LabelFrame(t1, text=" Bảng ghi ", bg=BG, fg=MUTED, font=("Segoe UI", 10)); f3.pack(fill="x", padx=14, pady=(0, 12))
         self.log = tk.Text(f3, height=7, bg=CARD, fg=FG, relief="flat", font=("Consolas", 9), wrap="word"); self.log.pack(fill="x", padx=8, pady=6)
+
+        # -------- Tab 2: Nhận diện & Cài máy (nhúng cai-may-that.pyw bằng importlib) --------
+        try:
+            cm_mod = self.caimay_mod = load_caimay_module()
+            # chống chạy trùng: cửa sổ cai-may-that riêng đang mở thì KHÔNG nhúng (2 vòng tự làm = root / chuẩn bị 2 lần)
+            if hasattr(cm_mod, "single_instance") and not cm_mod.single_instance():
+                raise RuntimeError("Công cụ Nhận diện & Cài máy đang mở ở cửa sổ riêng — đóng cửa sổ đó rồi mở lại bảng này.")
+            self.caimay = cm_mod.App(self.tab_cai, embedded=True)
+        except Exception as e:
+            self.caimay = None
+            self.caimay_err = str(e)
+            err_box = tk.Frame(self.tab_cai, bg=CARD, padx=20, pady=20)
+            err_box.pack(fill="x", padx=20, pady=24)
+            tk.Label(err_box, text="⚠ Không tải được công cụ Nhận diện & Cài máy (cai-may-that.pyw)", fg=BAD, bg=CARD, font=("Segoe UI", 12, "bold"), anchor="w").pack(fill="x")
+            tk.Label(err_box, text=str(e), fg=FG, bg=CARD, font=("Consolas", 10), anchor="w", justify="left", wraplength=820).pack(fill="x", pady=(8, 0))
+            tk.Label(err_box, text="Bảng giám sát dịch vụ ở tab « 🖥 Máy chủ & dịch vụ » vẫn chạy bình thường.", fg=MUTED, bg=CARD, font=("Segoe UI", 10), anchor="w").pack(fill="x", pady=(8, 0))
+
+        # -------- Tab 3: ROM & Root --------
+        self._build_rom_tab()
+
         self.say(f"Bảng máy thật {VER} · thư mục {B} · python {PY}")
+        if self.caimay_err: self.say(f"⚠ Không nhúng được cai-may-that.pyw: {self.caimay_err}")
         if not self.db.ok(): self.say("⚠ cloudphone.conf thiếu SUPABASE_URL / khoá dịch vụ — không đọc được kho máy và chế độ cho thuê")
         if auto:
             if self.st.get("want", True):
@@ -328,6 +399,83 @@ class App:
                 self.say("Lần trước bạn bấm ■ Tắt tất cả → giữ TẮT (bấm ▶ Bật tất cả để bật)")
         if start_min: r.after(800, r.iconify)
         r.after(300, self.tick)
+
+    def _build_rom_tab(self):
+        t3 = self.tab_rom
+        hdr = tk.Frame(t3, bg=BG); hdr.pack(fill="x", padx=14, pady=(14, 6))
+        tk.Label(hdr, text="💿 ROM gốc & Root (ROM Tool)", fg=BLUE, bg=BG, font=("Segoe UI", 16, "bold")).pack(side="left")
+        tk.Label(hdr, text="  Quản lý kho ROM gốc Samsung và mở ROM Tool ngay trong bảng này", fg=MUTED, bg=BG, font=("Segoe UI", 10)).pack(side="left", pady=(5, 0))
+
+        f_rom = tk.LabelFrame(t3, text=" Kho ROM gốc (dùng theo máy đang chọn ở tab 📱 Nhận diện & Cài máy) ", bg=BG, fg=MUTED, font=("Segoe UI", 10))
+        f_rom.pack(fill="x", padx=14, pady=8)
+        rbar = tk.Frame(f_rom, bg=BG); rbar.pack(fill="x", padx=10, pady=10)
+        cm = self.caimay
+        def rbtn(parent, text, cmd, col, enabled=True):
+            b = tk.Button(
+                parent, text=text, command=cmd, bg=(col if enabled else "#334155"), fg="white",
+                disabledforeground="#94a3b8", relief="flat", padx=14, pady=8,
+                font=("Segoe UI", 10, "bold"), activebackground=col,
+                state=("normal" if enabled else "disabled"),
+            )
+            b.pack(side="left", padx=(0, 10))
+            return b
+        rbtn(rbar, "🌐 Mở trang tải ROM", (cm.act_rom_page if cm else lambda: None), "#7c3aed", enabled=bool(cm))
+        rbtn(rbar, "📥 Nhập ROM đã tải", (cm.act_rom_import if cm else lambda: None), "#0891b2", enabled=bool(cm))
+        rbtn(rbar, "📂 Mở kho ROM", (cm.act_rom_dir if cm else lambda: None), "#475569", enabled=bool(cm))
+        rbtn(rbar, "📱 Chọn máy ở tab 2", lambda: self.nb.select(self.tab_cai), "#1e2a44", enabled=True)
+        if not cm:
+            tk.Label(f_rom, text="⚠ Chưa nạp được cai-may-that.pyw nên các nút tải / nhập / mở kho ROM đang tạm khoá.", fg=WARN, bg=BG, anchor="w", font=("Segoe UI", 9)).pack(fill="x", padx=10, pady=(0, 8))
+        else:
+            repo = cm._rom_repo() or "(chưa thiết lập ROM_REPO / ROMTOOL_DIR)"
+            tk.Label(f_rom, text=f"Thư mục kho ROM: {repo}", fg=MUTED, bg=BG, anchor="w", font=("Segoe UI", 9)).pack(fill="x", padx=10, pady=(0, 8))
+
+        f_rt = tk.LabelFrame(t3, text=" CloudBlue ROM Tool (Odin / Magisk) ", bg=BG, fg=MUTED, font=("Segoe UI", 10))
+        f_rt.pack(fill="x", padx=14, pady=8)
+        rt_dir, rt_script = romtool_entry(self.c, getattr(self.caimay_mod, "find_romtool_dir", None))
+        rt_ok = bool(rt_dir and rt_script)
+        rtbar = tk.Frame(f_rt, bg=BG); rtbar.pack(fill="x", padx=10, pady=(10, 6))
+        self.btn_romtool = rbtn(rtbar, "💿 Mở ROM Tool", self.open_romtool, "#dc2626", enabled=rt_ok)
+        if rt_ok:
+            rt_note = f"✓ Đã cấu hình ROMTOOL_DIR: {rt_dir} "
+            rt_col = OK
+        else:
+            rt_note = ("⚠ Chưa có ROMTOOL_DIR hợp lệ trong cloudphone.conf (chứa romtool.py). "
+                       "Thêm dòng ROMTOOL_DIR=<thư mục CloudBlue-ROM-Magisk-Tool> vào cloudphone.conf rồi mở lại bảng để bật nút « Mở ROM Tool ».")
+            rt_col = WARN
+        tk.Label(f_rt, text=rt_note, fg=rt_col, bg=BG, anchor="w", justify="left", wraplength=900, font=("Segoe UI", 9)).pack(fill="x", padx=10, pady=(0, 10))
+
+        f_help = tk.LabelFrame(t3, text=" Hướng dẫn nhanh ", bg=BG, fg=MUTED, font=("Segoe UI", 10))
+        f_help.pack(fill="both", expand=True, padx=14, pady=(4, 12))
+        guide = (
+            "1. Chuyển sang tab « 📱 Nhận diện & Cài máy », chọn điện thoại Samsung đang cắm USB.\n"
+            "2. Nếu máy thiếu ROM gốc: bấm « 🌐 Mở trang tải ROM » để tải file .zip vào thư mục Downloads, "
+            "sau đó bấm « 📥 Nhập ROM đã tải » (hoặc bấm « 🛠 Tự làm hết việc còn thiếu » ở tab 2).\n"
+            "3. Để root tự động ngầm: dùng nút « 🔓 Root + Magisk » ở tab 2. Cần mở giao diện đầy đủ của ROM Tool thì bấm « 💿 Mở ROM Tool » ở trên."
+        )
+        tk.Label(f_help, text=guide, fg=FG, bg=CARD, anchor="nw", justify="left", wraplength=900, font=("Segoe UI", 10), padx=14, pady=12).pack(fill="both", expand=True, padx=10, pady=10)
+
+    def open_romtool(self):
+        rt_dir, rt_script = romtool_entry(self.c, getattr(self.caimay_mod, "find_romtool_dir", None))
+        if not rt_dir or not rt_script:
+            messagebox.showwarning("Chưa có ROM Tool", "Chưa có ROMTOOL_DIR hợp lệ (chứa romtool.py) trong cloudphone.conf.")
+            return
+        exe = PYW if os.path.isfile(PYW) else PY
+        try:
+            if rt_script.lower().endswith(".bat"):
+                os.startfile(rt_script)              # ROM Tool chạy trong cửa sổ dòng lệnh riêng của nó (cần thấy tiến độ nạp ROM)
+                self.say(f"💿 Đã mở ROM Tool ({rt_dir})")
+                return
+            subprocess.Popen(
+                [exe, "-X", "utf8", rt_script],
+                cwd=rt_dir,
+                env=svc_env(),
+                stdin=subprocess.DEVNULL,
+                creationflags=NOWIN,
+            )
+            self.say(f"💿 Đã mở ROM Tool ({rt_dir})")
+        except Exception as e:
+            self.say(f"✗ Không mở được ROM Tool: {e}")
+            messagebox.showerror("Không mở được ROM Tool", str(e))
 
     # ---- tiện ích
     def say(self, t):
@@ -470,7 +618,8 @@ class App:
             self.tv.insert("", "end", values=(d.get("label") or a.get("model") or "?", sr[-8:], usb, kho, who))
 
     def on_close(self):
-        a = messagebox.askyesnocancel("Đóng bảng", "Thu nhỏ bảng xuống thanh tác vụ?\n\nCó = thu nhỏ (bảng vẫn tự canh dịch vụ)\nKhông = thoát bảng (dịch vụ VẪN chạy, không ai tự canh)\nHuỷ = ở lại")
+        extra = "\n⚠ Tab Nhận diện & Cài máy đang có thao tác chạy (Root / Chuẩn bị / Kiểm)." if (self.caimay and getattr(self.caimay, "working", False)) else ""
+        a = messagebox.askyesnocancel("Đóng bảng", "Thu nhỏ bảng xuống thanh tác vụ?" + extra + "\n\nCó = thu nhỏ (bảng vẫn tự canh dịch vụ)\nKhông = thoát bảng (dịch vụ VẪN chạy, không ai tự canh)\nHuỷ = ở lại")
         if a is None: return
         if a: self.r.iconify()
         else: self.r.destroy()
