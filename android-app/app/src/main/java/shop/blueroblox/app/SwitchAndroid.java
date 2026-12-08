@@ -141,14 +141,18 @@ final class SwitchAndroid {
     static final String SRV = "srv";                                 // 28/11 · SQL v67: giữ Android đang dùng, chỉ sang máy chủ khác
 
     static void open(Activity a, JSONObject p, JSONObject price, JSONObject status, boolean admin, Runnable done) {
+        open(a, p, price, status, admin, done, false);
+    }
+
+    static void open(Activity a, JSONObject p, JSONObject price, JSONObject status, boolean admin, Runnable done, boolean srvFirst) {
         final String now = cur(p), pid = p.optString("id");
         final int R0 = p.optInt("ram"), C0 = p.optInt("cpu");
         final int[] Q = paid(p);                                    // 22/11 · v49: máy mới lấy theo cấu hình ĐÃ MUA
         final boolean keep = p.has("paid_ram");                      // đã chạy SQL v49
         final String full = fullAnd(price, p);
-        final String[] sel = {null};
         java.util.List<String> vs = versions(price);
         final boolean canSrv = vs.contains(now);
+        final String[] sel = {srvFirst && canSrv ? SRV : null};
         vs.remove(now);
 
         LinearLayout c = Ui.col(a, 12);
@@ -249,7 +253,7 @@ final class SwitchAndroid {
             w.addView(ch);
         }
         ok.setOnCheckedChangeListener((b, on) -> draw.run());
-        Dialog d = Ui.sheet(a, "🤖 " + Ui.L("Đổi Android / máy chủ — ", "Switch Android / server — ") + p.optString("name"), c);
+        Dialog d = Ui.sheet(a, (srvFirst ? "🔀 " + Ui.L("Đổi máy chủ — ", "Switch server — ") : "🤖 " + Ui.L("Đổi Android / máy chủ — ", "Switch Android / server — ")) + p.optString("name"), c);
         if (!admin) Api.bg(() -> new int[]{limit(Api.siteData), used()}, r -> {
             int[] q = (int[]) r;
             left.setText(Ui.L("Còn " + Math.max(0, q[0] - q[1]) + "/" + q[0] + " lượt đổi trong 24 giờ.", Math.max(0, q[0] - q[1]) + "/" + q[0] + " switches left in 24 hours."));

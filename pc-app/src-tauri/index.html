@@ -4508,6 +4508,7 @@ function renderCloud() {
         ${canRenew ? `<button class="btn ghost sm" data-cprenew="${p.id}">🔄 Gia hạn</button>` : ""}
         ${canRenew && p.status === "active" ? (p.pending_ram || p.pending_cpu ? `<button class="btn ghost sm" disabled>⏳ ${L("Đang nâng cấp…", "Upgrading…")}</button>` : `<button class="btn ghost sm" data-cpup="${p.id}">⬆️ ${L("Nâng RAM/CPU", "Upgrade")}</button>`) : ""}
         ${lk ? `<button class="btn ghost sm" data-cproot="${p.id}" title="${L("Bật root (Magisk) để chạy tool cần root", "Enable root (Magisk) for root tools")}">🔓 ${L("Root máy", "Root")}</button>` : ""}
+        ${p.status === "active" && !locked && !p.shared && !p.real_device && !p.switch_to ? `<button class="btn ghost sm" data-cpchgsrv="${p.id}" title="${L("Chuyển sang máy chủ khác còn trống và ổn định", "Move to another free, stable server")}">🔀 ${L("Đổi máy chủ", "Switch server")}</button>` : ""}
         ${p.shared ? `<button class="btn ghost sm" data-shleave="${p.share_id}">🚪 ${L("Rời máy", "Leave")}</button>` : `
         ${["active", "pending"].includes(p.status) && !locked ? `<button class="btn ghost sm" data-cpshare="${p.id}">👥 ${L("Chia sẻ", "Share")}</button>` : ""}
         <button class="btn ghost sm" data-cprename="${p.id}">✏️ Đổi tên</button>
@@ -4665,6 +4666,7 @@ document.addEventListener("click", e => {
   const rn = t.closest("[data-cprenew]"), rm = t.closest("[data-cprename]"), cc = t.closest("[data-cpcancel]");
   if (rn) cpRenew(rn.dataset.cprenew); else if (rm) cpRename(rm.dataset.cprename); else if (cc) cpCancel(cc.dataset.cpcancel);
   const up = t.closest("[data-cpup]"); if (up) cpUpgrade(up.dataset.cpup);
+  const cs = t.closest("[data-cpchgsrv]"); if (cs) cpChangeServer(cs.dataset.cpchgsrv);
   const sh = t.closest("[data-cpshare]"), lv = t.closest("[data-shleave]"), rv = t.closest("[data-shrevoke]"), cp = t.closest("[data-shcopy]");
   if (sh) cpShareOpen(sh.dataset.cpshare);
   else if (lv && confirm(L("Rời máy này? Bạn sẽ không điều khiển được nữa (chủ máy có thể chia sẻ lại).", "Leave this phone? You will lose access."))) cpShareRevoke(lv.dataset.shleave, true);
@@ -5838,6 +5840,75 @@ async function cpUpgrade(id) {
     };
   };
   draw(); m.hidden = false;
+}
+
+/* ===== Đổi máy chủ (SQL v67: cloudphone_change_server) ===== */
+let cpChgSrvBusy = false;
+function swLimNow() { return /^\s*\d{1,2}\s*$/.test(String((SITE && SITE.switch_limit) ?? "")) ? Math.max(1, Math.min(50, +SITE.switch_limit)) : 3; }
+async function cpChangeServer(id) {
+  const p = (myCloud || []).find(x => x.id === id); if (!p) return;
+  if (p.real_device) { toast(L("Máy thật không đổi máy chủ được.", "Real phones cannot switch servers."), 1); return; }
+  const uid = profile && profile.id;
+  if (p.shared || (uid && p.user_id && p.user_id !== uid)) { toast(L("Chỉ chủ máy mới đổi máy chủ được.", "Only the owner can switch servers."), 1); return; }
+  if (cpChgSrvBusy) { toast(L("Đang xử lý đổi máy chủ, vui lòng chờ…", "Server switch in progress, please wait…")); return; }
+  const lim = swLimNow();
+  let m = $("cpchgsrvdlg");
+  if (!m) {
+    m = document.createElement("div"); m.className = "modal"; m.id = "cpchgsrvdlg"; m.hidden = true; document.body.appendChild(m);
+    m.addEventListener("click", e => { if (e.target === m || e.target.closest("[data-csclose]")) m.hidden = true; });
+  }
+  m.innerHTML = `<div class="dlg cpup" role="dialog" aria-modal="true" aria-labelledby="cs-t">
+    <h3 id="cs-t">🔀 ${L("Đổi máy chủ?", "Switch server?")}</h3>
+    <div class="hint">📱 <b>${esc(p.name)}</b> · Android ${esc(p.android || "11")} · ${p.ram}GB · ${p.cpu} ${L("nhân", "cores")}</div>
+    <p style="font-size:13.5px;line-height:1.55;margin:10px 0">${L(
+      `Máy mới ở máy chủ khác còn trống và chạy ổn. <b>DỮ LIỆU TRONG MÁY SẼ BỊ XOÁ</b> (giống cài lại). Hạn thuê giữ nguyên. Mỗi tài khoản đổi tối đa <b>${lim}</b> lần / 24 giờ.`,
+      `The new phone will be on another free, stable server. <b>ALL DATA ON THIS PHONE WILL BE ERASED</b> (like a fresh install). Your rental time is kept. Each account can switch up to <b>${lim}</b> times / 24 hours.`
+    )}</p>
+    <div class="err" id="cs-err"></div>
+    <div class="row2"><button class="btn ghost" type="button" data-csclose>${L("Đóng", "Close")}</button><button class="btn danger" type="button" id="cs-go">${L("Đổi", "Switch")}</button></div>
+  </div>`;
+  $("cs-go").onclick = async () => {
+    if (cpChgSrvBusy) return;
+    cpChgSrvBusy = true;
+    const btn = $("cs-go"); btn.disabled = true;
+    try {
+      const { error } = await sb.rpc("cloudphone_change_server", { p_id: p.id });
+      if (error) {
+        const msg0 = String(error.message || "");
+        let msg;
+        if (/cloudphone_switch_android|cloudphone_change_server|does not exist|schema cache/i.test(msg0)) {
+          msg = L("Tính năng đổi máy chủ chưa bật hoặc đang cập nhật — thử lại sau ít phút.", "This option isn't enabled yet or is being updated — try again in a few minutes.");
+        } else if (/SWITCH_LIMIT/i.test(msg0)) {
+          msg = L(`Mỗi tài khoản đổi máy chủ tối đa ${lim} lần trong 24 giờ — bạn đã hết lượt, thử lại sau hoặc nhắn shop để được hỗ trợ.`, `Each account can switch servers up to ${lim} times in 24 hours — you've used them all; try again later or contact support.`);
+        } else if (/NO_OTHER_SERVER/i.test(msg0)) {
+          msg = L("Hiện chưa có máy chủ khác còn chỗ — máy của bạn vẫn giữ nguyên, thử lại sau ít phút.", "No other server has free room right now — your phone is unchanged; try again in a few minutes.");
+        } else if (/SWITCH_EXPIRING/i.test(msg0)) {
+          msg = L("Máy còn dưới 30 phút — gia hạn trước rồi hãy đổi máy chủ.", "Less than 30 minutes left — renew first, then switch servers.");
+        } else if (/SWITCH_BUSY|SWITCHING/i.test(msg0)) {
+          msg = L("Máy đang nâng cấp / chuyển máy chủ — vui lòng chờ 1–3 phút.", "The phone is upgrading or already switching servers — please wait 1–3 minutes.");
+        } else if (/NO_PHONE|NOT_ALLOWED/i.test(msg0)) {
+          msg = L("Không tìm thấy máy hoặc chỉ chủ máy mới đổi máy chủ được.", "Phone not found or only the owner can switch servers.");
+        } else {
+          msg = typeof errMsg === "function" ? errMsg(error) : L("Đổi máy chủ lỗi: ", "Switch server failed: ") + msg0;
+        }
+        const el = $("cs-err"); if (el) el.textContent = msg;
+        toast(msg, 1);
+        btn.disabled = false;
+        return;
+      }
+      m.hidden = true;
+      toast(L("Đang chuyển máy chủ, 1–3 phút…", "Switching server, 1–3 minutes…"));
+      openCloud();
+    } catch (e) {
+      const msg = L("Đổi máy chủ lỗi: ", "Switch server failed: ") + (e && e.message || e);
+      const el = $("cs-err"); if (el) el.textContent = msg;
+      toast(msg, 1);
+      btn.disabled = false;
+    } finally {
+      cpChgSrvBusy = false;
+    }
+  };
+  m.hidden = false;
 }
 
 </script>
