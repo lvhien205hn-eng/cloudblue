@@ -1,9 +1,9 @@
 {
  "base": "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main/winpc",
  "files": {
-  "agent/cbgamejava.py": "6eaea2296e635324eb2bf3e9c4c83c4e450c3e00502258b3921bd005ba3dd4bb",
+  "agent/cbgamejava.py": "3ce8a87c1af9c4f34226b8b0a1b45f1cba123159fca0d900008796a575b0709f",
   "agent/cbpc.cmd": "466e346f0683a34b37d794dee3c7372828f616264ee313d35153e7990524e49f",
-  "agent/pcagent.py": "bc12a5bb02259e443b0ced75f4e5133aabd28104a6b21061e90068ce3cc0374b",
+  "agent/pcagent.py": "df75c2d106ce4f358580c8b30c7e09800cb602514428c71dc97aaf6b2c62058c",
   "agent/pcremote.py": "e8082664ba70445594a2b669e129de39918605116c4ad7b7733bd191f483c688",
   "agent/watch.cmd": "675a88201f21bc46e8883a5cec3455c0d9fec43f34d6707b5201010eef5b143b",
   "lib/cbcore.py": "2e80c65e35a725efe2a89bd778c3a94420cacb5e31d24b4b636d184cac13c148",
@@ -26,9 +26,9 @@
  },
  "sha256": {
   "CAI-DAT.cmd": "27c94610547e0ef1a6189dfb07eaa148f269bd125ed1f96169649f8fa18d90de",
-  "agent/cbgamejava.py": "6eaea2296e635324eb2bf3e9c4c83c4e450c3e00502258b3921bd005ba3dd4bb",
+  "agent/cbgamejava.py": "3ce8a87c1af9c4f34226b8b0a1b45f1cba123159fca0d900008796a575b0709f",
   "agent/cbpc.cmd": "466e346f0683a34b37d794dee3c7372828f616264ee313d35153e7990524e49f",
-  "agent/pcagent.py": "bc12a5bb02259e443b0ced75f4e5133aabd28104a6b21061e90068ce3cc0374b",
+  "agent/pcagent.py": "df75c2d106ce4f358580c8b30c7e09800cb602514428c71dc97aaf6b2c62058c",
   "agent/pcremote.py": "e8082664ba70445594a2b669e129de39918605116c4ad7b7733bd191f483c688",
   "agent/watch.cmd": "675a88201f21bc46e8883a5cec3455c0d9fec43f34d6707b5201010eef5b143b",
   "boot/winpeshl.ini": "df803083d1620a7830dea8883404fb50cb7a63562d46c2009551a96281e8ec6a",
@@ -54,5 +54,5 @@
   "pe/start.cmd": "fb7b89eafc3df010800db0179c9eda44165d18fd53d58caf71b09e44316ab19c",
   "tao-iso.ps1": "02279d301913dc18262292af2935cb217d059cc9a81d25f5faa8978e490bc4d1"
  },
- "ver": "07.12j"
+ "ver": "07.12k"
 }
