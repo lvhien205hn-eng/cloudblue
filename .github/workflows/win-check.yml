@@ -90,6 +90,8 @@ jobs:
         run: python3 .github/win-check/test_0812_maythat.py
       - name: 08/12f — ROM gốc tải về tự nhập kho (MD5, đúng máy) + nút Tự làm hết trong công cụ Nhận diện & Cài máy
         run: python3 .github/win-check/test_0812_romauto.py
+      - name: 08/12g — nút Đổi máy chủ trong phiên (web phone.html + iOS · app PC · app Android)
+        run: python3 .github/win-check/test_0812_doisv.py
       - name: 08/12e — máy chủ vừa sập / đang bật lại hàng loạt / sập ≥ 3 lần 24h → không nhận khách mới (đơn sang máy chủ ổn định)
         run: python3 .github/win-check/test_0812_ondinh.py
       - name: 05/12 — vòng đời máy thật + bảo mật Magisk + xoá sạch / tự kiểm (realphone.py, FakePhone)
