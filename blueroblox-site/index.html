@@ -3516,8 +3516,9 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
     <label class="full">🏷️ Nhập kho của bên nào <span class="hint">(nguồn/nhà cung cấp — chỉ admin thấy, khách KHÔNG thấy)</span>
       <input class="in" id="sk-source" maxlength="60" placeholder="VD: Bên A, shop Tèo, tự reg…" autocomplete="off"></label>
     <div class="hint" id="sk-srcinfo" style="display:none"></div>
-    <label class="full">Chọn file .txt (mỗi dòng 1 tài khoản) — không giới hạn dung lượng, chọn được nhiều file cùng lúc
-      <input class="in" id="sk-file" type="file" accept=".txt,text/plain" multiple></label>
+    <label class="full">Chọn file <b>.txt</b> hoặc <b>.zip</b> (zip chứa nhiều file .txt — mỗi dòng 1 tài khoản) — không giới hạn dung lượng, chọn được nhiều file cùng lúc,
+      hoặc <b>kéo thả</b> file / zip vào khung này
+      <input class="in" id="sk-file" type="file" accept=".txt,.zip,text/plain,application/zip,application/x-zip-compressed" multiple></label>
     <label>Hoặc dán thêm vào đây (mỗi dòng là 1 tài khoản giao cho khách, VD: <code>user|pass</code>)
       <textarea class="in" id="sk-lines" rows="9" style="font-family:var(--mono);font-size:13px"></textarea></label>
     <div class="hint" id="sk-count">0 dòng</div>
@@ -7709,10 +7710,10 @@ const SK_SURR = /[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g;   // nửa k�
 const skClean = l => l.replace(SK_JUNK, "").replace(SK_SURR, m => m.length === 2 ? m : "").trim();
 /* tách dòng (\r\n, \n, \r, ngắt dòng Unicode) + làm sạch → [dòng tốt], đếm dòng hỏng mã chữ vào bad.n */
 function skSplit(t, bad) { const out = []; for (const l of t.split(/\r\n|[\n\r\u2028\u2029]/)) { const c = skClean(l); if (!c) continue; if (c.includes("\uFFFD")) { if (bad) bad.n++; continue; } out.push(c); } return out; }
-const skPaste = () => skSplit($("sk-lines").value);
+const skPaste = () => skBlocks(skSplit($("sk-lines").value)).ls;   // 08/12: dán khối "Username: / Password:" cũng tự ghép
 /* đọc file theo đúng mã chữ → { t: nội dung, enc } */
-async function skRead(f) {
-  const b = new Uint8Array(await f.arrayBuffer());
+async function skRead(f) { return skDecode(new Uint8Array(await f.arrayBuffer())); }
+function skDecode(b) {
   let enc = "utf-8", off = 0;
   if (b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF) off = 3;
   else if (b[0] === 0xFF && b[1] === 0xFE) { enc = "utf-16le"; off = 2; }
@@ -7728,28 +7729,147 @@ async function skRead(f) {
   catch (e) { return { t: new TextDecoder("windows-1258").decode(body), enc: "ANSI" }; }   // file ANSI (Notepad cũ) — chữ ASCII y nguyên
 }
 function skCount() {
-  const n = skPaste().length + skFile.length;
-  $("sk-count").innerHTML = n.toLocaleString("vi-VN") + " tài khoản" + (skFile.length ? ` <span style="color:var(--muted)">(${skFile.length.toLocaleString("vi-VN")} dòng từ ${skNames.length} file: ${esc(skNames.slice(0, 3).join(", "))}${skNames.length > 3 ? "…" : ""})</span> <button class="btn ghost sm" type="button" id="sk-unfile">Bỏ file</button>` : "")
+  const fx = skFix(skFile.concat(skPaste()), skDropNoPw), n = fx.lines.length, nf = x => x.toLocaleString("vi-VN"), K = fx.k;
+  const fm = [K.upc ? nf(K.upc) + " dòng tên:mật khẩu:cookie" : "", K.up ? nf(K.up) + " dòng tên:mật khẩu" : "", K.one ? nf(K.one) + " dòng 1 cột" : "", K.other ? nf(K.other) + " dòng kiểu khác" : ""].filter(Boolean);
+  const main = fx.ex.upc || fx.ex.up || fx.ex.other || fx.ex.one;
+  const warn = (K.nopw ? `<div style="color:var(--bad,#ef4444);margin-top:4px">⚠ ${nf(K.nopw)} dòng THIẾU MẬT KHẨU (chỉ có tên + cookie) — giao cho khách sẽ báo <b>sai mật khẩu</b>.
+      <label style="display:inline;font-weight:600"><input type="checkbox" id="sk-nopw" ${skDropNoPw ? "checked" : ""}> bỏ các dòng này ra</label></div>` : "")
+    + (fx.dupDiff ? `<div style="color:var(--warn)">⚠ ${nf(fx.dupDiff)} tài khoản lặp lại với mật khẩu KHÁC → đã giữ dòng MỚI NHẤT (file sau), bỏ dòng mật khẩu cũ</div>` : "");
+  $("sk-count").innerHTML = nf(n) + " tài khoản" + (skFile.length ? ` <span style="color:var(--muted)">(${skFile.length.toLocaleString("vi-VN")} dòng từ ${skNames.length} file: ${esc(skNames.slice(0, 3).join(", "))}${skNames.length > 3 ? "…" : ""})</span> <button class="btn ghost sm" type="button" id="sk-unfile">Bỏ file</button>` : "")
     + (skBad ? ` <span style="color:var(--warn)">· bỏ ${skBad.toLocaleString("vi-VN")} dòng hỏng mã chữ</span>` : "")
-    + (n > SK_MAX ? ` <span style="color:var(--warn)">· mỗi lần nhập tối đa ${SK_MAX.toLocaleString("vi-VN")} dòng — phần dư giữ lại trong ô, bấm tiếp</span>` : "");
+    + (n > SK_MAX ? ` <span style="color:var(--warn)">· mỗi lần nhập tối đa ${SK_MAX.toLocaleString("vi-VN")} dòng — phần dư giữ lại trong ô, bấm tiếp</span>` : "")
+    + (fm.length ? `<div>Định dạng: ${fm.join(" · ")}</div>` : "") + (main ? `<div>Mẫu dòng đầu: ${skSample(main)}</div>` : "") + warn;
+  const cb = $("sk-nopw"); if (cb) cb.onchange = () => { skDropNoPw = cb.checked; skCount(); };
   const u = $("sk-unfile"); if (u) u.onclick = () => { skFile = []; skNames = []; skBad = 0; skPend = null; $("sk-file").value = ""; skCount(); };
 }
 /* dòng nhắc quy tắc lọc trùng — chèn 1 lần ngay dưới tên sản phẩm trong hộp nhập kho */
 function skHint() { if ($("sk-hint") || !$("sk-name")) return; const h = document.createElement("div"); h.id = "sk-hint"; h.className = "hint"; h.textContent = "Dòng trùng tự bỏ qua: đang còn trong kho hoặc khách đã mua. Hàng tài khoản admin mua để rút ra thì nhập lại được."; $("sk-name").insertAdjacentElement("afterend", h); }
 async function loadStockSrc(id) { try { const { data } = await sb.rpc("admin_stock_by_source", { p_product: id }); const el = $("sk-srcinfo"); if (!el) return; if (data && data.length) { el.style.display = "block"; el.innerHTML = "Tồn theo nguồn: " + data.map(s => `<b>${esc(s.source)}</b>: ${(+s.n).toLocaleString("vi-VN")}`).join(" · "); } else el.style.display = "none"; } catch (e) {} }
 function openStock(id) { skHint(); if (skBusy) { show("stockdlg"); return; } stockFor = id; skPend = null; $("sk-source") && ($("sk-source").value = ""); loadStockSrc(id); const p = P.find(x => x.id === id); $("sk-name").textContent = p.name + " · đang còn " + (+p.stock || 0).toLocaleString("vi-VN") + " tài khoản"; vsStockInfo(id); vsLoad().then(() => { if (stockFor === id) vsStockInfo(id); }); $("sk-lines").value = ""; $("sk-file").value = ""; skFile = []; skNames = []; skBad = 0; skCount(); $("sk-err").textContent = ""; $("sk-gres").hidden = true; show("stockdlg"); }
-$("sk-file").onchange = async () => {
-  const fs = [...($("sk-file").files || [])]; if (!fs.length) return;
+/* 08/12 · web-3.42 — NHẬP KHO TỪ FILE ZIP + KÉO THẢ + KIỂM ĐỊNH DẠNG (chống giao tài khoản "sai mật khẩu"):
+   · chọn / kéo thả file .zip thường (nén Deflate hoặc Store — kiểu "Tải tất cả" của nhà cung cấp, WinRAR / 7-Zip / Windows "Send to → Compressed"):
+     giải nén ngay trên trình duyệt, lấy MỌI file .txt bên trong (cả thư mục con, cả zip lồng trong zip), bỏ __MACOSX; đọc theo thứ tự thời gian file;
+   · file dạng khối ("Username: …" / "Password: …" / "Cookie: …" mỗi thứ 1 dòng) → tự ghép thành 1 dòng tên:mật khẩu:cookie
+     (trước đây mỗi dòng nhãn thành 1 "tài khoản" riêng → khách nhận dòng "Password: …" lẻ = sai mật khẩu);
+   · dòng CHỈ có tên + cookie (thiếu mật khẩu, VD file "success" của tool kiểm cookie) → báo đỏ + mặc định BỎ RA (khách đăng nhập bằng mật khẩu sẽ báo sai);
+   · cùng 1 tên tài khoản xuất hiện nhiều lần với MẬT KHẨU KHÁC NHAU (nhà cung cấp đổi mật khẩu rồi gửi lại) → giữ dòng MỚI NHẤT (file sau);
+   · hiện mẫu dòng đầu đã tách tên / mật khẩu để chủ shop nhìn thấy đúng trước khi bấm Thêm vào kho. */
+const skU16 = (b, o) => b[o] | (b[o + 1] << 8), skU32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
+async function skInflate(d) {
+  if (typeof DecompressionStream === "undefined") throw new Error("ZIP_OLD");
+  return new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+}
+/* giải nén zip → { files: [{ name, data, t }], skip } — chỉ lấy .txt (zip lồng tối đa 2 tầng) */
+async function skUnzip(b, depth) {
+  depth = depth || 0;
+  let e = -1;
+  for (let k = b.length - 22; k >= Math.max(0, b.length - 65557); k--) if (skU32(b, k) === 0x06054b50) { e = k; break; }
+  if (e < 0) throw new Error("ZIP_BAD");
+  const n = skU16(b, e + 10); let p = skU32(b, e + 16);
+  if (n === 0xFFFF || p === 0xFFFFFFFF) throw new Error("ZIP64");
+  const files = []; let skip = 0;
+  for (let k = 0; k < n; k++) {
+    if (p + 46 > b.length || skU32(b, p) !== 0x02014b50) throw new Error("ZIP_BAD");
+    const fl = skU16(b, p + 8), meth = skU16(b, p + 10), tm = skU16(b, p + 12), dt = skU16(b, p + 14), csz = skU32(b, p + 20),
+          nl = skU16(b, p + 28), xl = skU16(b, p + 30), cl = skU16(b, p + 32), lo = skU32(b, p + 42);
+    const nb = b.subarray(p + 46, p + 46 + nl);
+    let name; try { name = new TextDecoder("utf-8", { fatal: true }).decode(nb); } catch (x) { name = new TextDecoder("windows-1258").decode(nb); }
+    p += 46 + nl + xl + cl;
+    name = name.replace(/\\/g, "/"); const base = name.split("/").pop();
+    if (!base || name.endsWith("/") || /(^|\/)__MACOSX\//.test(name) || base.startsWith("._")) continue;
+    const isZip = /\.zip$/i.test(base);
+    if (!/\.txt$/i.test(base) && !(isZip && depth < 2)) { skip++; continue; }
+    if (fl & 1) throw new Error("ZIP_PW");
+    if (csz === 0xFFFFFFFF || lo === 0xFFFFFFFF) throw new Error("ZIP64");
+    if (skU32(b, lo) !== 0x04034b50) throw new Error("ZIP_BAD");
+    const ds = lo + 30 + skU16(b, lo + 26) + skU16(b, lo + 28), raw = b.subarray(ds, ds + csz);
+    const data = meth === 0 ? raw : meth === 8 ? await skInflate(raw) : null;
+    if (!data) throw new Error("ZIP_METH");
+    const t = (((dt >> 9) + 1980) * 10000 + ((dt >> 5) & 15) * 100 + (dt & 31)) * 1e6 + (tm >> 11) * 1e4 + ((tm >> 5) & 63) * 100 + (tm & 31) * 2;
+    if (isZip) { const z = await skUnzip(data, depth + 1); skip += z.skip; for (const f of z.files) files.push({ name: base + "/" + f.name, data: f.data, t: f.t }); }
+    else files.push({ name, data, t });
+  }
+  return { files, skip };
+}
+const SK_ZIP_ERR = { ZIP_OLD: "trình duyệt này chưa giải nén được zip — dùng Chrome / Edge / Cốc Cốc bản mới, hoặc giải nén rồi chọn các file .txt",
+  ZIP_PW: "file zip có đặt mật khẩu — giải nén bằng WinRAR / 7-Zip rồi chọn các file .txt", ZIP64: "file zip kiểu ZIP64 (quá 4 GB) — giải nén rồi chọn các file .txt",
+  ZIP_METH: "zip nén kiểu lạ (không phải Deflate) — nén lại bằng Windows / WinRAR kiểu ZIP thường", ZIP_BAD: "file zip hỏng / tải chưa hết — tải lại file" };
+/* file dạng khối nhãn → 1 dòng tên:mật khẩu[:cookie] */
+const SK_LBL = /^\s*[-•*>]?\s*(user\s*name|username|user|login|account|acc|tài\s*khoản|tai\s*khoan|tk|pass\s*word|password|pass|pwd|pw|mật\s*khẩu|mat\s*khau|mk|cookie|\.?roblosecurity)\s*[:=：]\s*(.*)$/i;
+function skBlocks(ls) {
+  let hit = 0, hu = 0, hp = 0;
+  for (const l of ls) { const m = l.match(SK_LBL); if (m) { hit++; const k = m[1].toLowerCase(); if (/^(user|login|acc|tài|tai|tk)/.test(k)) hu++; else if (/^(pass|pw|pwd|mật|mat|mk)/.test(k)) hp++; } }
+  if (!hu || !hp || hit < ls.length * 0.5) return { ls, n: 0 };
+  const out = []; let cur = null;
+  const push = () => { if (cur && cur.u) out.push(cur.u + ":" + (cur.p || "") + (cur.c ? ":" + cur.c : "")); cur = null; };
+  for (const l of ls) {
+    const m = l.match(SK_LBL); if (!m) continue;
+    const k = m[1].toLowerCase(), v = m[2].trim();
+    if (/^(user|login|acc|tài|tai|tk)/.test(k)) { push(); cur = { u: v }; }
+    else if (cur && /^(pass|pw|pwd|mật|mat|mk)/.test(k)) cur.p = v;
+    else if (cur) cur.c = v;
+  }
+  push();
+  return { ls: out, n: out.length };
+}
+/* loại dòng: upc = tên:mật khẩu:cookie · up = tên:mật khẩu · nopw = tên:cookie (THIẾU mật khẩu) · other */
+const SK_NOPW = /^[^:|\s]{1,64}[:|]\s*_\|WARNING/i, SK_UPC = /^[^:|\s]{1,64}[:|][^:|]+[:|]\s*_\|WARNING/i;
+function skKind(l) { if (SK_NOPW.test(l)) return "nopw"; if (SK_UPC.test(l)) return "upc"; const m = l.match(/[:|]/g); return !m ? "one" : m.length === 1 ? "up" : "other"; }
+let skDropNoPw = true;
+function skFix(all, drop) {
+  const k = { upc: 0, up: 0, nopw: 0, one: 0, other: 0 }, ex = {}, out = [];
+  for (const l of all) { const t = skKind(l); k[t]++; if (!ex[t]) ex[t] = l; if (drop && t === "nopw") continue; out.push(l); }
+  const idx = new Map(); let dupDiff = 0;
+  for (let j = 0; j < out.length; j++) {
+    const l = out[j], t = skKind(l); if (t !== "upc" && t !== "up") continue;
+    const a = l.search(/[:|]/), rest = l.slice(a + 1), b = rest.search(/[:|]/), u = l.slice(0, a).toLowerCase(), pw = b < 0 ? rest : rest.slice(0, b);
+    const o = idx.get(u);
+    if (o && o.pw !== pw) { out[o.j] = null; dupDiff++; }
+    idx.set(u, { j, pw });
+  }
+  return { lines: dupDiff ? out.filter(x => x !== null) : out, k, ex, dupDiff };
+}
+/* mẫu 1 dòng đã tách: tên · mật khẩu (che giữa) · cookie (độ dài) — để chủ shop nhìn thấy tách đúng */
+function skSample(l) {
+  const a = l.search(/[:|]/); if (a < 0) return esc(l.slice(0, 40));
+  const u = l.slice(0, a), rest = l.slice(a + 1), nopw = /^\s*_\|WARNING/i.test(rest), b = nopw ? -1 : rest.search(/[:|]/);
+  const pw = nopw ? "" : b < 0 ? rest : rest.slice(0, b), ck = nopw ? rest : b < 0 ? "" : rest.slice(b + 1);
+  const pm = nopw ? "(KHÔNG CÓ — đây là cookie)" : pw.length <= 4 ? pw : pw.slice(0, 2) + "•".repeat(Math.min(8, pw.length - 4)) + pw.slice(-2);
+  return `tên <b>${esc(u.slice(0, 32))}</b> · mật khẩu <b>${esc(pm)}</b>` + (ck ? ` · cookie ${ck.length.toLocaleString("vi-VN")} ký tự` : "");
+}
+function skAddText(b, name) {
+  const { t, enc } = skDecode(b), bad = { n: 0 }, bl = skBlocks(skSplit(t, bad));
+  for (const l of bl.ls) skFile.push(l);
+  skBad += bad.n; skNames.push(name + (enc !== "utf-8" ? " · mã " + enc.toUpperCase() + " đã tự chuyển" : "") + (bl.n ? " · ghép " + bl.n + " khối tên/mật khẩu" : ""));
+  return bl.ls.length;
+}
+async function skAddFiles(list) {
+  const fs = [...(list || [])].sort((a, b) => (a.lastModified || 0) - (b.lastModified || 0)); if (!fs.length) return;
   $("sk-err").textContent = ""; $("sk-count").textContent = "Đang đọc file…";
+  const errs = [], nf = n => n.toLocaleString("vi-VN");
   for (const f of fs) {
     try {
-      const { t, enc } = await skRead(f), bad = { n: 0 }, ls = skSplit(t, bad);
-      for (const l of ls) skFile.push(l);
-      skBad += bad.n; skNames.push(f.name + (enc !== "utf-8" ? " · mã " + enc.toUpperCase() + " đã tự chuyển" : ""));
-    } catch (e) { $("sk-err").textContent = "Không đọc được file " + f.name + ". Thử lại hoặc tách file nhỏ hơn."; }
+      const b = new Uint8Array(await f.arrayBuffer());
+      if (/\.zip$/i.test(f.name) || (b[0] === 0x50 && b[1] === 0x4B && b[2] === 3 && b[3] === 4)) {
+        const z = await skUnzip(b), ents = z.files.sort((x, y) => x.t - y.t || x.name.localeCompare(y.name));
+        if (!ents.length) { errs.push(f.name + ": trong zip không có file .txt" + (z.skip ? " (" + z.skip + " file loại khác)" : "")); continue; }
+        let n = 0; for (const e of ents) n += skAddText(e.data, e.name.split("/").pop());
+        if (z.skip) errs.push(f.name + `: đã lấy ${ents.length} file .txt (${nf(n)} dòng), bỏ ${z.skip} file không phải .txt`);
+      } else if (/\.(rar|7z)$/i.test(f.name)) errs.push(f.name + ": file .rar / .7z chưa đọc được — nén lại kiểu .zip hoặc giải nén rồi chọn file .txt");
+      else skAddText(b, f.name);
+    } catch (e) { errs.push(f.name + ": " + (SK_ZIP_ERR[e && e.message] || "không đọc được — thử lại hoặc tách file nhỏ hơn")); }
   }
-  $("sk-file").value = ""; skCount();
-};
+  $("sk-file").value = ""; skCount(); if (errs.length) $("sk-err").textContent = errs.join(" · ");
+}
+$("sk-file").onchange = () => skAddFiles($("sk-file").files);
+/* kéo thả file / zip vào hộp nhập kho */
+(() => {
+  const box = document.querySelector("#stockdlg .dlg"); if (!box) return;
+  const on = v => { box.style.outline = v ? "2px dashed var(--accent, #3b82f6)" : ""; box.style.outlineOffset = v ? "-6px" : ""; };
+  box.addEventListener("dragover", e => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { e.preventDefault(); on(1); } });
+  box.addEventListener("dragleave", e => { if (!box.contains(e.relatedTarget)) on(0); });
+  box.addEventListener("drop", e => { if (!e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); on(0); if (!skBusy) skAddFiles(e.dataTransfer.files); });
+})();
 $("sk-lines").oninput = skCount;
 $("sk-cancel").onclick = () => { if (skBusy) { skStop = true; $("sk-cancel").textContent = "Đang dừng…"; return; } show("stockdlg", false); };
 /* 1 đợt: lấy từ vị trí i tối đa `lim` dòng và SK_BYTES ký tự (ít nhất 1 dòng) */
@@ -7785,7 +7905,7 @@ function skProg(done, total, extra) {
 }
 $("sk-save").onclick = () => busy($("sk-save"), async () => {
   if (skBusy) return;
-  let all = skFile.concat(skPaste()); if (!all.length) { $("sk-err").textContent = "Chọn file .txt hoặc dán ít nhất 1 dòng."; return; }
+  let all = skFix(skFile.concat(skPaste()), skDropNoPw).lines; if (!all.length) { $("sk-err").textContent = "Chọn file .txt / .zip hoặc dán ít nhất 1 dòng (dòng thiếu mật khẩu đã bỏ ra)."; return; }
   const src = ($("sk-source") && $("sk-source").value.trim()) || null, pid = stockFor, vs0 = vsSnap(pid);
   /* 06/12: lọc dòng trùng ngay trên máy (giữ dòng đầu, giữ thứ tự) + tối đa SK_MAX dòng mỗi lần bấm */
   const seen = new Set(); let dupLocal = 0; all = all.filter(l => { if (seen.has(l)) { dupLocal++; return false; } seen.add(l); return true; });
