@@ -78,8 +78,7 @@ ck("SwitchAndroid có overload open(..., boolean srvFirst) chọn sẵn SRV",
    bool(re.search(r"static\s+void\s+open\([^)]*boolean\s+srvFirst\s*\)", sw))
    and bool(re.search(r"srvFirst\s*&&\s*canSrv\s*\?\s*SRV\s*:\s*null", sw)))
 
-print("
-4. VPS GPU — đổi / tráo máy (SQL v92 pc_admin_swap)")
+print("\n4. VPS GPU — đổi / tráo máy (SQL v92 pc_admin_swap)")
 idx = rd("blueroblox-site/index.html")
 ck("handOpen: khách đang thuê → swapOpen", 'if (r.state === "active" && O(r.pc).id) return swapOpen(r);' in idx)
 ck("swapOpen gọi pc_admin_swap + hiện máy trống và máy đang có khách", "function swapOpen(r)" in idx and 'admCall("pc_admin_swap"' in idx and 'data-kind="swap"' in idx and 'data-kind="free"' in idx)
