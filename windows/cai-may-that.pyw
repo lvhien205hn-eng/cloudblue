@@ -292,7 +292,7 @@ def auto_plan(info: dict, romtool_ok: bool = True) -> str:
     elif not info.get("root_supported"):
         root = "⛔ bản này không root được" + (" (bản Mỹ khoá bootloader)" if info.get("bootloader_locked") else "")
     elif rented:
-        root = "👤 đang thuê — tự root sau khi trả máy"
+        root = "👤 đang thuê — khách thật: root sau khi trả · admin thuê thử: vẫn tự root"
     elif not romtool_ok:
         root = "⚠ chưa có ROM Tool → chưa tự root"
     elif (_bat_pct(info) or 100) < ROOT_MIN_BAT:

@@ -3414,6 +3414,29 @@ def real_devobj(sr, model=""):
         return c, (o or "") + (e or "")
     return realphone.Dev(sh, install=inst, model=model, log=print)
 
+_REAL_ADM = {}
+def _real_admin_rent(d):
+    """08/12 (Claude): máy đang thuê mà người thuê là ADMIN (chủ shop thuê thử) → vẫn được tự root / tự làm việc cần làm.
+    Khách thật → KHÔNG đụng. Đọc lỗi → coi như khách thật (an toàn). Nhớ 10 phút."""
+    pid = (d or {}).get("phone_id")
+    if not pid:
+        return False
+    hit = _REAL_ADM.get(pid)
+    if hit and time.time() - hit[1] < 600:
+        return hit[0]
+    ok = False
+    try:
+        ph = (sb("GET", f"cloud_phones?id=eq.{urllib.parse.quote(str(pid), safe='')}&select=user_id") or [{}])[0]
+        uid = ph.get("user_id")
+        if uid:
+            pr = (sb("GET", f"profiles?id=eq.{urllib.parse.quote(str(uid), safe='')}&select=role") or [{}])[0]
+            ok = pr.get("role") == "admin"
+    except Exception as e:
+        print("   máy thật: lỗi đọc người thuê:", e)
+        ok = False
+    _REAL_ADM[pid] = (ok, time.time())
+    return ok
+
 def _real_home_lock(sr):
     """08/12 (Claude): khoá màn chính CloudBlue (realphone.py cũ chưa có lock_home → chỉ đặt lại màn chính như trước)."""
     dv = real_devobj(sr)
@@ -3649,7 +3672,7 @@ def real_do_root(d, sr):
                 cur_devs = real_devs(force=True)
                 cur = cur_devs.get(d["id"]) if isinstance(cur_devs, dict) else None
                 # 05/12: web lỗi / chưa đọc được kho (danh sách rỗng) → KHÔNG huỷ (đang nạp dở mà huỷ là máy kẹt Download mode)
-                if cur_devs and (cur is None or cur.get("status") != "new" or cur.get("phone_id")):
+                if cur_devs and (cur is None or cur.get("status") != (d.get("status") or "new") or cur.get("phone_id") != d.get("phone_id")):   # 08/12: so với lúc bắt đầu (máy admin thuê thử root được)
                     cancel_sent = True
                     try:
                         with open(cancel_path, "w", encoding="utf-8") as cf:
@@ -3753,6 +3776,24 @@ def real_auto_tick(seen, devs):
                           "&status=eq.ready&phone_id=is.null")
                 print(f"[máy thật] 🔓 {d.get('label') or sr}: root được nhưng chưa root → kéo về 🆕 để tự root")
                 d = dict(d, status="new"); st = "new"
+        # 08/12 (Claude): chủ dặn "máy có khách mà chỉ là admin thuê thử thì vẫn ưu tiên làm" → máy admin đang thuê, root được, chưa root,
+        # có ROM Tool, pin ≥ REAL_ROOT_MIN_BAT → tự root luôn (không đổi trạng thái đơn thuê). Khách thật đang thuê → KHÔNG đụng.
+        if rootable and st == "rented" and d.get("phone_id") and _romtool_ok() and _rl.get("rooting") is None                 and time.time() - _rl["root_try"].get(sr, 0) >= 6 * 3600 and _real_admin_rent(d):
+            chk = _rl["root_chk"].get(sr)
+            if not chk or (time.time() - chk[1]) >= 600:
+                real_job(sr, "rchk", lambda sr=sr: _real_check_root(sr)); continue
+            pin = (_real["bat"].get(sr) or (None, 0))[0]
+            if chk[0] == "none" and (pin is None or pin >= REAL_ROOT_MIN_BAT):
+                with _rl["lock"]:
+                    if _rl.get("rooting") is None:
+                        _rl["rooting"] = sr
+                if _rl.get("rooting") == sr:
+                    print(f"[máy thật] 🔓 {d.get('label') or sr}: admin đang thuê thử → vẫn tự root + Magisk")
+                    if not real_job(sr, "root", lambda d=d, sr=sr: real_do_root(d, sr)):
+                        with _rl["lock"]:
+                            if _rl.get("rooting") == sr:
+                                _rl["rooting"] = None
+                    continue
         if st == "new" and not d.get("phone_id") and rootable and (not b.get("baseline") or _romtool_ok()):
             if True:
                 now_ts = time.time()

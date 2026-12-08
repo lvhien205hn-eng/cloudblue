@@ -185,9 +185,12 @@ def tick(seen, devs, base=True, romtool=True, bat=None):
          mock.patch.object(cpd, "_real_set", side_effect=lambda did, body, cond="": sets.append((did, body, cond))), \
          mock.patch.object(cpd, "notify"), mock.patch.object(cpd, "_real_perf_sync"), \
          mock.patch.object(cpd, "real_devs", return_value=devs), \
-         mock.patch.object(cpd, "real_job", side_effect=lambda sr, what, fn: jobs.append((sr, what)) or True):
+         mock.patch.object(cpd, "_real_admin_rent", side_effect=lambda d: d.get("phone_id") == ADMIN_PID),          mock.patch.object(cpd, "real_job", side_effect=lambda sr, what, fn: jobs.append((sr, what)) or True):
         cpd.real_auto_tick(seen, devs)
     return jobs, sets
+
+
+ADMIN_PID = "p-admin-test"
 
 
 fresh()
@@ -229,6 +232,21 @@ ck("máy ĐANG THUÊ: chỉ khoá màn chính (không root, không đổi trạn
 cpd._rl["home_t"]["RENT"] = time.time()
 j, s = tick({"RENT": {"state": "device", "model": "SM-G973F"}}, {"ir": dr})
 ck("khoá màn chính tối đa 1 lần / 60 giây", ("RENT", "home") not in j, j)
+
+fresh(); cpd._rl["root_chk"]["S7"] = ("none", time.time())
+da = dict(d7, status="rented", phone_id=ADMIN_PID)
+j, s = tick(seen7, {"i7": da}, bat={"S7": 80})
+ck("08/12 máy ADMIN đang thuê thử, root được, chưa root → vẫn tự root (không đổi trạng thái đơn)",
+   j == [("S7", "root")] and not any(x[1].get("status") for x in s), (j, s))
+fresh(); cpd._rl["root_chk"]["S7"] = ("none", time.time())
+j, s = tick(seen7, {"i7": da}, bat={"S7": 30})
+ck("máy admin thuê thử nhưng pin 30 % → chưa root, chỉ khoá màn chính", ("S7", "root") not in j and ("S7", "home") in j, j)
+fresh(); cpd._rl["root_chk"]["S7"] = ("none", time.time())
+j, s = tick(seen7, {"i7": dict(d7, status="rented", phone_id="p-khach-that")}, bat={"S7": 90})
+ck("máy KHÁCH THẬT đang thuê → tuyệt đối không root", ("S7", "root") not in j, j)
+CPD0 = rd("cloudphoned.py")
+ck("tự root huỷ khi trạng thái / người thuê đổi SO VỚI LÚC BẮT ĐẦU (máy mới y như cũ)",
+   'cur.get("status") != (d.get("status") or "new") or cur.get("phone_id") != d.get("phone_id")' in CPD0)
 
 fresh(); cpd._rl["rooting"] = "S7"
 d7n = dict(d7, status="new")
