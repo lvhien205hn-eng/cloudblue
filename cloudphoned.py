@@ -137,6 +137,20 @@ _busy_said = {"t": 0.0}
 #   TRƯỚC mọi máy chủ khác (ưu tiên máy chủ trống) → khách nào cũng chờ 30 phút rồi bị hoàn tiền. SICK_MIN=0 = tắt.
 SICK_MIN = max(0.0, _f("SICK_MIN", 20))
 _SICK = {"until": 0.0, "why": "", "said": 0.0, "rows": set()}
+# 08/12e (chủ shop 08/12 20:42 "sv nào đã quá tải thì loại, chọn sv còn tốt để đưa khách vào"): máy chủ KHÔNG ỔN ĐỊNH → ngừng nhận máy MỚI
+#   (báo web hết chỗ như CPU / VGA quá tải), đơn sang máy chủ khác. Trước: chia đơn chỉ nhìn % đã cấp + điểm lag → máy chủ VỪA SẬP (win1 08/12:
+#   WHEA 0x124 lúc 19:54, 4 lần / 24 giờ) máy khách chưa bật lại xong nên CPU / RAM / VGA trông rảnh nhất → vẫn được xếp nhận đơn, khách mới
+#   vào đúng máy chủ đang hỏng, chờ "máy chủ vừa khởi động lại" cả tiếng.
+#   • "wave"   : đang bật lại hàng loạt ≥ WAVE_MIN máy sau khởi động (phonectl bootall) / Windows mới lên chưa quá BOOT_COOL_MIN phút
+#   • "crash"  : lần tắt ngang gần nhất chưa quá CRASH_COOL_MIN phút
+#   • "crash24": tắt ngang ≥ CRASH_N24_MAX lần trong 24 giờ (phần cứng chập chờn) — bớt dưới mức đó là tự nhận lại
+#   Máy khách đang có vẫn chạy bình thường. 0 = tắt từng luật (cloudphone.conf).
+BOOT_COOL_MIN = max(0.0, _f("BOOT_COOL_MIN", 15))
+CRASH_COOL_MIN = max(0.0, _f("CRASH_COOL_MIN", 60))
+CRASH_N24_MAX = max(0, int(_f("CRASH_N24_MAX", 3)))
+WAVE_MIN = max(1, int(_f("WAVE_MIN", 3)))
+UNSTABLE_TXT = {"wave": "đang bật lại các máy sau khi khởi động lại", "crash": "vừa tắt ngang, đang hồi phục",
+                "crash24": "tắt ngang nhiều lần trong 24 giờ"}
 # ---------- Máy NGỦ giữ bao nhiêu RAM (Windows) ----------
 # Trước 13/11: mỗi máy ngủ giữ ĐỦ RAM đã cấp (máy 6GB giữ 6GB) trong khi máy đang chạy thật chỉ dùng ~3GB → win1 (14 máy,
 # 9 máy ngủ) báo ĐẦY lúc RAM thật mới dùng 32%. Giờ máy ngủ giữ đúng phần RAM THẬT 1 máy đang chạy dùng (đo trên chính
@@ -491,7 +505,7 @@ def handover(row):
     if not rid or rid in _HANDED: return False      # đơn máy này đã chuyển đi rồi quay lại → nhận luôn (không chuyển vòng)
     if phone_state(cname(row)): return False        # máy của đơn đã có trên máy chủ này (lần tạo trước dở dang) → làm tiếp ở đây
     if not node_enabled(): return False             # 16/11h: máy chủ đang "Ngừng nhận máy" → admin cố ý tạo máy THỬ ở đây (SQL v37) → giữ
-    me = my_pct()
+    uw = unstable_why(); me = 100.0 if uw else my_pct()   # 08/12e: máy chủ không ổn định → coi như đầy, chuyển đơn admin chọn sang máy chủ ổn định
     if me < NEAR_PCT: return False
     v = str(row.get("android") or "").strip() or "9"; wr, wc = want(row); best = None
     for r in live_nodes():
@@ -512,8 +526,44 @@ def handover(row):
     except Exception as e:
         print("lỗi chuyển đơn sang máy chủ trống hơn:", e); return False
     if not got: return True                         # đơn vừa đổi (máy chủ khác nhận / bị huỷ) → lượt sau đọc lại rồi mới quyết
-    print(f"[chuyển] đơn {rid[:8]}: {NODE_ID} gần đầy ({me:.0f}%) → {best[1]} ({best[0]:.0f}%) còn trống nhất")
+    print(f"[chuyển] đơn {rid[:8]}: {NODE_ID} " + (f"{UNSTABLE_TXT.get(uw, uw)}" if uw else f"gần đầy ({me:.0f}%)") + f" → {best[1]} ({best[0]:.0f}%) còn trống nhất")
     return True
+
+def bootall_wave(t_now=None):
+    """08/12e: phonectl bootall đang bật lại HÀNG LOẠT (≥ WAVE_MIN máy) — file redroid/bootall.json ghi mỗi giây khi đợt bật còn chạy.
+       Bảng gọi bootall mỗi phút để cứu 1–2 máy tắt ngoài ý muốn → đợt nhỏ đó không tính (không phải cả máy chủ đang hồi phục)."""
+    try:
+        with open(os.path.join(HOME, "redroid", "bootall.json"), encoding="utf-8") as fh: d = json.load(fh)
+        t = time.time() if t_now is None else float(t_now)
+        return t - float(d.get("t") or 0) <= 45 and int(d.get("total") or 0) >= WAVE_MIN and bool(d.get("left"))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
+
+def unstable_why(t_now=None, cr=None, boot=None, wave=None):
+    """08/12e: máy chủ đang KHÔNG ỔN ĐỊNH? → "wave" / "crash" / "crash24"; ổn → "". Chỉ đọc số đã có (nhật ký tắt ngang quét 10 phút / lần ở
+       luồng báo cáo) — nhận đơn gọi mỗi vài giây nên không chạy PowerShell ở đây. cr / boot / wave: bộ thử truyền thẳng."""
+    t = time.time() if t_now is None else float(t_now)
+    if cr is None: cr = (_CRASH.get("val") if "_CRASH" in globals() else None) or {}
+    if wave is None: wave = bootall_wave(t)
+    if wave: return "wave"
+    if boot is None:
+        boot = cr.get("boot")
+        if not boot and WIN and "_win_boot_epoch" in globals(): boot = _win_boot_epoch()
+    try:
+        if BOOT_COOL_MIN > 0 and boot and 0 <= t - float(boot) < BOOT_COOL_MIN * 60: return "wave"
+    except (TypeError, ValueError): pass
+    try:
+        lt = float(cr.get("last_t") or 0)
+        if CRASH_COOL_MIN > 0 and lt > 0 and 0 <= t - lt < CRASH_COOL_MIN * 60: return "crash"
+    except (TypeError, ValueError): pass
+    try:
+        if CRASH_N24_MAX > 0 and int(cr.get("n24") or 0) >= CRASH_N24_MAX: return "crash24"
+    except (TypeError, ValueError): pass
+    return ""
+
+def unstable_txt():
+    w = unstable_why()
+    return f"máy chủ {UNSTABLE_TXT.get(w, w)}" if w else ""
 
 def busy_boot():
     """16/11f: máy chủ này đang quá tải TẠO MÁY? → lý do (chuỗi); không → ''. (Xem BOOT_MAX / BOOT_SLOW_MIN ở trên.)"""
@@ -620,7 +670,8 @@ def claim(row):
     if not android_ok(row):                          # đơn Android 12/7 → máy chủ MuMu/MEmu; Android 9 → máy chủ LDPlayer
         if PRIMARY: refund_unserved(row)
         return False
-    why = busy_boot() or sick_why()                  # 16/11f: đang quá tải tạo máy / 16/11g: máy mới không lên → nhường máy chủ khác (khách khỏi chờ 20–30 phút)
+    why = busy_boot() or sick_why() or unstable_txt()   # 08/12e: + máy chủ vừa sập / đang bật lại hàng loạt / sập nhiều lần → nhường máy chủ ổn định
+                                                     # 16/11f: đang quá tải tạo máy / 16/11g: máy mới không lên → nhường máy chủ khác (khách khỏi chờ 20–30 phút)
     if why:
         if time.time() - _busy_said["t"] > 60:
             print(f"[bận] {why} → tạm không nhận đơn mới, nhường máy chủ khác"); _busy_said["t"] = time.time()
@@ -2557,7 +2608,8 @@ def crash_parse(text, now=None):
             hx = f"0x{c:08x}"
             if hx not in codes: codes.append(hx)
             if len(codes) >= 5: break
-    return {"n24": n24, "n72": n72, "last": last, "codes": codes, "boot": boot}
+    return {"n24": n24, "n72": n72, "last": last, "codes": codes, "boot": boot,
+            "last_t": clusters[0][0] if clusters else None}      # 08/12e: giờ tắt ngang gần nhất (epoch) → nghỉ nhận đơn CRASH_COOL_MIN phút
 
 def _win_boot_epoch():
     """Ước lượng thời điểm khởi động Windows (epoch giây) bằng GetTickCount64 (dự phòng khi PowerShell không trả LastBootUpTime)."""
@@ -2678,6 +2730,8 @@ def heartbeat():
         if time.time() < _FULL["until"]: c_ram, c_cpu = a_ram, a_cpu; why.append("full")    # 16/11: vừa hết chỗ lúc tạo máy → báo web hết chỗ ít phút
         bb = busy_boot(); sk_ = "" if bb else sick_why()
         if bb or sk_: c_ram, c_cpu = a_ram, a_cpu; why.append("boot" if bb else "sick")    # 16/11f/g: quá tải / máy mới không lên → web bán máy chủ khác
+        uw = unstable_why()
+        if uw: c_ram, c_cpu = a_ram, a_cpu; why.append(uw)  # 08/12e: vừa sập / đang bật lại hàng loạt / sập nhiều lần → web + máy chủ khác thấy hết chỗ
     else:                                               # Linux: c_ram đã là LIMIT_PCT % RAM (như cũ) → sức chứa thật = 100%
         f_ram, f_cpu, stop = (ram_t * RAM_OVER if c_ram > a_ram else c_ram), c_cpu, float(LIMIT_PCT)
     fill = 100 * max(a_ram / f_ram if f_ram > 0 else 1.0, a_cpu / f_cpu if f_cpu > 0 else 1.0)

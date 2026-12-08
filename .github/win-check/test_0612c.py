@@ -173,7 +173,7 @@ r3 = CR["crash_parse"](many, NOW)
 ck("codes tối đa 5 phần tử, mới nhất trước",
    r3["codes"] == ["0x00000116", "0x00000124", "0x0000009c", "0x0000001a", "0x00000050"], r3["codes"])
 ck("văn bản rỗng → n24=0, n72=0, last='', codes=[], boot=None",
-   CR["crash_parse"]("", NOW) == {"n24": 0, "n72": 0, "last": "", "codes": [], "boot": None})
+   CR["crash_parse"]("", NOW) == {"n24": 0, "n72": 0, "last": "", "codes": [], "boot": None, "last_t": None})   # 08/12e: + last_t
 
 cm = CR["crash_meaning"]
 ck("crash_meaning: đủ mọi mã gợi ý (GPU · WHEA · CPU · RAM · 0 mất điện)",
@@ -228,7 +228,7 @@ HB = {
     "gpu_busy": lambda: "", "cpu_avg5": lambda s=None: 10.0, "cpu_hot5": lambda: None, "cpu_pct": lambda: 9.5,
     "disk_full": lambda: False, "gpus": lambda: list(cur_cards), "gf_fresh": lambda: None, "gpu_avg5": lambda s=None: (10.1, 39.0),
     "ram_sample": lambda *a: None, "rr_write": lambda st, a, c: (0.0, 0.0, 0),
-    "sell_cap": lambda a, c, pct=None: max(a, c), "busy_boot": lambda: "", "sick_why": lambda: "",
+    "sell_cap": lambda a, c, pct=None: max(a, c), "busy_boot": lambda: "", "sick_why": lambda: "", "unstable_why": lambda: "",
     "disk": lambda p: {"used": 110, "total": 456}, "DATA_ROOT": td, "ram_ratio": lambda: 1.0, "sw_info": lambda: {"ver": "06/12c"},
     "relay_info": lambda: None, "restart_info": lambda: {"n24": 0}, "routes_info": lambda: None,
     "MV_ON": False, "mv_support": lambda: False, "clock_off": lambda: 0, "lag_pen": lambda: 0.0, "_CLK": {"last": ""},
