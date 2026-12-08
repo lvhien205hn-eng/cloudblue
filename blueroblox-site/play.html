@@ -30,16 +30,23 @@
       done = true;
       try {
         var q = (location.search || '').replace(/([?&])cbr=\d+&?/g, '$1').replace(/[?&]$/, '');
-        location.replace(location.pathname + q + (q ? '&' : '?') + 'cbr=' + Date.now());
+        location.replace(location.pathname + q + (q ? '&' : '?') + 'cbr=' + Date.now() + (location.hash || ''));
       } catch (ex) {
         try { location.reload(); } catch (ex2) {}
       }
+    }
+    // Lần 1 giữ đăng nhập + ngôn ngữ + mã giới thiệu; nếu đã tải lại sạch (có cbr= trên URL) mà vẫn kẹt
+    // thì lần 2 xoá cả phiên đăng nhập (token hỏng cũng có thể làm trang treo).
+    var hard = /[?&]cbr=\d+/.test(location.search || '');
+    function keep(k) {
+      if (k === 'br_theme' || k === 'br_lang' || k === 'cb_ref') return true;
+      return !hard && /^sb-.*-auth-token/.test(k);
     }
     try {
       var keys = [];
       for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i);
-        if (k !== null && k !== 'br_theme') keys.push(k);
+        if (k !== null && !keep(k)) keys.push(k);
       }
       for (var j = 0; j < keys.length; j++) {
         try { localStorage.removeItem(keys[j]); } catch (ex) {}
@@ -108,6 +115,13 @@
       box.appendChild(errEl);
     }
     document.body.appendChild(box);
+    // Trang tải xong muộn (mạng chậm) → tự ẩn khung
+    var hid = setInterval(function() {
+      if (window.__cbReady) {
+        clearInterval(hid);
+        try { if (box.parentNode) box.parentNode.removeChild(box); } catch (ex) {}
+      }
+    }, 1000);
   }
   setTimeout(showRescue, 12000);
 })();
