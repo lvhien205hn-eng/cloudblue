@@ -17087,7 +17087,10 @@ header.top nav a#nav-vm{cursor:pointer}
     QTY: ["Đơn nhiều máy: giao tay bằng ô tên máy bên dưới.", "Multi-machine order: deliver manually below."], BAD_DAYS: ["Đơn không có số ngày thuê.", "The order has no rental days."],
     HAS_RENTAL: ["Đơn này đã có máy rồi.", "This order already has a machine."], NO_ORDER: ["Không tìm thấy đơn.", "Order not found."],
     OFFLINE: ["Máy đang tắt / mất kết nối nên không nhận được lệnh. Cần bật lại thì nhắn shop kèm tên máy.", "The machine is offline and can't get the command. Contact the shop to turn it back on."],
-    BAD_CMD: ["Lệnh không hợp lệ — tải lại trang rồi thử lại.", "Invalid command — reload the page and try again."]
+    BAD_CMD: ["Lệnh không hợp lệ — tải lại trang rồi thử lại.", "Invalid command — reload the page and try again."],
+    pc_admin_swap: ["Admin cần chạy SQL v92 (đổi / tráo máy VPS GPU) trên Supabase.", "Run SQL v92 first."],      // 08/12 · v92
+    NOT_ACTIVE: ["Lượt thuê này chưa có máy / đã kết thúc.", "This rental has no active machine."],
+    NO_LINUX: ["Máy đích chưa cài được bản hệ điều hành của khách (cần UEFI, tắt Secure Boot).", "The target machine can't install this OS."]
   };
   const em = e => { const m = String((e && (e.message || e.error_description)) || e || ""); for (const k in ERR) if (m.includes(k)) return L(ERR[k][0], ERR[k][1]);
     try { return errMsg(e); } catch (x) { return m || L("Lỗi không rõ.", "Unknown error."); } };
@@ -17843,6 +17846,7 @@ header.top nav a#nav-vm{cursor:pointer}
     if (a === "hand") return handOpen(r);
   }
   function handOpen(r) {
+    if (r.state === "active" && O(r.pc).id) return swapOpen(r);      // 08/12 · v92: khách đang thuê → đổi máy trống / tráo với khách khác, giữ nguyên hạn
     const fr = A(O(PC.adm).free); PC.hr = r;
     const ok = m => (m.online ? "● online" : "○ offline (lệnh chờ máy bật)") + (m.cleaning ? " · 🧽 đang tự cài sạch" : T(m.reclaim_at) !== null ? " · ♻️ tự cài sạch lúc " + hm(T(m.reclaim_at)) : "");
     const cant = m => Array.isArray(m.can) && !m.can.includes(r.os) && !(m.clean && m.os === r.os);    // v50: máy chưa cài được bản khách chọn (VD CachyOS)
@@ -17858,6 +17862,46 @@ header.top nav a#nav-vm{cursor:pointer}
       const pid = (document.querySelector('input[name="pcs-hpc"]:checked') || {}).value; if (!pid) return;
       const res = await admCall("pc_admin_handover", { p_rental: +PC.hr.id, p_pc: pid, p_reinstall: $i("pcs-h-re").checked ? true : null }, "", e.currentTarget);
       if (res) { $i("pcsdlg").hidden = true; toast(O(res).reinstall ? `Đã giao ${S(O(res).name, 40)} — máy đang tự cài ${S(PC.hr.os_name, 40) || S(PC.hr.os, 12).toUpperCase()}.` : `Đã giao ${S(O(res).name, 40)} — khách vào được ngay.`); }
+    };
+  }
+  /* 08/12 · SQL v92 — ↔ ĐỔI MÁY cho khách đang thuê VPS GPU: hiện MỌI máy hiện có
+     • máy trống → chuyển khách sang, giữ nguyên hạn (máy chưa sạch / khác bản thì tự xoá sạch + cài lại); máy cũ về kho
+     • máy đang có khách khác → TRÁO NHAU: 2 khách đổi máy cho nhau, cả 2 máy tự xoá sạch mọi ổ + cài lại bản của từng khách, giữ hạn cả 2 */
+  function swapOpen(r) {
+    PC.hr = r;
+    const me = O(r.pc), fr = A(O(PC.adm).free);
+    const busyM = A(O(PC.adm).rentals).filter(x => x.state === "active" && O(x.pc).id && +x.id !== +r.id && O(x.pc).id !== me.id);
+    const ok = m => (m.online ? "● online" : "○ offline (lệnh chờ máy bật)");
+    const cant = m => Array.isArray(m.can) && !m.can.includes(r.os) && !(m.clean && m.os === r.os);
+    const until = x => { const t = T(x.until); return t === null ? "?" : new Date(t).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }); };
+    const rowF = m => `<label${cant(m) ? ' class="off" title="Máy này chưa cài được bản khách chọn"' : ""}><input type="radio" name="pcs-spc" value="${esc(m.id)}" data-kind="free"${cant(m) ? " disabled" : ""}><span><b>🟢 ${esc(S(m.name, 40))}</b>${m.code ? " № " + esc(S(m.code, 24)) : ""} · <b>trống</b><br><small class="hint">${ok(m)} · ${esc(S(m.os, 12).toUpperCase() || "?")} · ${m.clean && m.os === r.os ? "✓ sạch đúng bản → khách vào ngay" : "sẽ tự xoá sạch + cài " + esc(S(r.os_name, 30))}${m.cleaning ? " · 🧽 đang tự cài sạch" : ""}</small></span></label>`;
+    const rowB = x => { const m = O(x.pc), job = !!m.job; return `<label${job ? ' class="off" title="Máy này đang cài hệ điều hành"' : ""}><input type="radio" name="pcs-spc" value="${esc(m.id)}" data-kind="swap" data-who="${esc(S(O(x.user).username, 40))}"${job ? " disabled" : ""}><span><b>🔁 ${esc(S(m.name, 40))}</b>${m.code ? " № " + esc(S(m.code, 24)) : ""} · khách <b>${esc(S(O(x.user).username, 40))}</b><br><small class="hint">${m.online ? "● online" : "○ offline"} · ${esc(S(x.os_name, 30))} · hết hạn ${until(x)}${job ? " · ⏳ đang cài" : " · TRÁO: 2 máy cùng xoá sạch + cài lại"}</small></span></label>`; };
+    dlg(`<h3 style="margin:0">↔ Đổi máy cho ${esc(S(O(r.user).username, 40))}</h3>
+      <div class="hint">Đang ở <b>${esc(S(me.name, 40))}</b> · ${esc(S(r.os_name, 40))} · hết hạn ${until(r)}. Hạn còn lại <b>giữ nguyên</b> (cộng thêm 30–60 phút nếu phải cài lại máy).</div>
+      <div class="pcs-free">${fr.length ? fr.map(rowF).join("") : '<div class="hint">Không có máy trống.</div>'}
+        ${busyM.length ? `<div class="hint" style="margin-top:8px"><b>Máy đang có khách khác — chọn để TRÁO NHAU:</b></div>` + busyM.map(rowB).join("") : ""}</div>
+      <label class="hint"><input type="checkbox" id="pcs-s-re"> Luôn cài lại sạch khi sang máy trống (kể cả máy đã sạch đúng bản)</label>
+      <div class="err" id="pcs-s-err"></div>
+      <div class="acts"><button class="btn ghost" type="button" data-pcsx="1">Huỷ</button><button class="btn" type="button" id="pcs-s-go" disabled>Đổi máy</button></div>`);
+    const go = $i("pcs-s-go");
+    document.querySelectorAll('input[name="pcs-spc"]').forEach(x => x.addEventListener("change", () => { go.disabled = false; go.textContent = x.dataset.kind === "swap" ? "🔁 Tráo máy" : "↔ Đổi sang máy này"; }));
+    go.onclick = async e => {
+      const sel = document.querySelector('input[name="pcs-spc"]:checked'); if (!sel) return;
+      const swap = sel.dataset.kind === "swap", u = S(O(r.user).username, 40);
+      if (swap && !confirm(`TRÁO MÁY giữa ${u} và ${sel.dataset.who}?
+
+• ${u} sang máy của ${sel.dataset.who}, ${sel.dataset.who} sang máy của ${u}.
+• CẢ 2 MÁY sẽ tự XOÁ SẠCH mọi ổ + cài lại (15–60 phút) — dữ liệu trên 2 máy mất hết.
+• Hạn thuê của cả 2 khách giữ nguyên (+ thời gian cài).`)) return;
+      if (!swap && !confirm(`Chuyển ${u} sang máy mới?
+
+Máy cũ về kho (giao khách khác sẽ tự xoá sạch). Dữ liệu trên máy cũ KHÔNG theo sang máy mới.`)) return;
+      const res = await admCall("pc_admin_swap", { p_rental: +r.id, p_pc: sel.value, p_reinstall: $i("pcs-s-re").checked ? true : null }, "", e.currentTarget);
+      if (!res) return;
+      $i("pcsdlg").hidden = true;
+      const mv = O(O(res).moved);
+      toast(O(res).swap ? `Đã tráo máy: ${u} → ${S(mv.name, 40)}, ${sel.dataset.who} → ${S(O(res).old_name, 40)}. 2 máy đang tự xoá sạch + cài lại.`
+                        : mv.reinstall ? `Đã chuyển ${u} sang ${S(mv.name, 40)} — máy đang tự cài ${S(r.os_name, 40)}.` : `Đã chuyển ${u} sang ${S(mv.name, 40)} — khách vào được ngay.`);
     };
   }
   // 🧼 Bàn giao ở bảng máy: máy đang thuộc 1 lượt thuê → kết thúc lượt đó
