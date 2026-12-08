@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Thử tự cài CloudBlue Game Java cho VPS ảo hoá (cbgamejava.py + pcagent.py) KHÔNG cần mạng / msiexec thật.
    Chạy mọi máy (Windows + Linux):  python winpc/tests/test_gamejava.py"""
-import hashlib, os, re, shutil, subprocess, sys, threading
+import hashlib, os, re, shutil, subprocess, sys, tempfile, threading
 
 try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except Exception: pass
@@ -521,6 +521,49 @@ if ps_exe:
        r_ps.returncode == 0 and "PARSE_OK" in out_ps, out_ps)
 else:
     print("  - bỏ qua kiểm PowerShell (không có powershell.exe trên máy này)")
+
+
+print("5. Chạy THẬT các hàm thư viện game của GUI_PS1 trong thư mục tạm (08/12: thêm game đầu tiên báo"
+      " 'You cannot call a method on a null-valued expression' — Read-Library trả danh sách rỗng bị PowerShell trải thành $null)")
+if ps_exe:
+    _w = tempfile.mkdtemp(prefix="gjlib-")
+    try:
+        _ps1 = os.path.join(_w, "t.ps1")
+        with open(_ps1, "wb") as fh: fh.write(GJ.ps1_bytes())
+        _src = os.path.join(_w, "src"); os.makedirs(_src)
+        for _n, _b in (("Game A.jar", b"PK\x03\x04a"), ("game_b.jar", b"PK\x03\x04b"), ("c.jad", b"MIDlet-Jar-URL: c.jar\r\n"), ("c.jar", b"PK\x03\x04c")):
+            with open(os.path.join(_src, _n), "wb") as fh: fh.write(_b)
+        _lib = os.path.join(_w, "lib")
+        _h = os.path.join(_w, "h.ps1")
+        _q = lambda p: p.replace("'", "''")
+        with open(_h, "w", encoding="utf-8-sig") as fh:
+            fh.write("\n".join([
+                "$ErrorActionPreference = 'Stop'",
+                "$ast = [System.Management.Automation.Language.Parser]::ParseFile('%s', [ref]$null, [ref]$null)" % _q(_ps1),
+                "foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false)) { . ([scriptblock]::Create($f.Extent.Text)) }",
+                "$LIB_DIR = '%s'; $GAMES_DIR = Join-Path $LIB_DIR 'games'; $LIB_JSON = Join-Path $LIB_DIR 'library.json'" % _q(_lib),
+                "New-Item -ItemType Directory -Path $LIB_DIR -Force | Out-Null",
+                "$l = Read-Library; 'R0=' + ($l -is [System.Collections.ArrayList]) + ':' + @($l).Count",
+                "$e = Import-GameFile '%s' $l; 'A1=' + $e.name + ':' + $l.Count" % _q(os.path.join(_src, "Game A.jar")),
+                "$l = Read-Library; 'R1=' + ($l -is [System.Collections.ArrayList]) + ':' + @($l).Count",
+                "$e = Import-GameFile '%s' $l; 'A2=' + $e.name + ':' + $l.Count" % _q(os.path.join(_src, "game_b.jar")),
+                "$e = Import-GameFile '%s' $l; 'A3=' + $e.name + ':' + $l.Count + ':' + (Test-Path (Join-Path $GAMES_DIR 'c.jar'))" % _q(os.path.join(_src, "c.jad")),
+                "$e = Import-GameFile '%s' $l -ReuseSameHash; 'D=' + $e.name + ':' + $l.Count" % _q(os.path.join(_src, "Game A.jar")),
+                "$l = Read-Library; 'R3=' + ($l -is [System.Collections.ArrayList]) + ':' + @($l).Count",
+            ]) + "\n")
+        r_lib = subprocess.run([ps_exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", _h],
+                               capture_output=True, timeout=120)
+        out_lib = ((r_lib.stdout or b"") + (r_lib.stderr or b"")).decode("utf-8", "replace")
+        lines = [x.strip() for x in out_lib.splitlines() if "=" in x]
+        ck("thư viện rỗng → Read-Library vẫn trả ArrayList (không $null)", "R0=True:0" in lines, out_lib[-400:])
+        ck("thêm game đầu tiên vào thư viện rỗng không lỗi", "A1=Game A:1" in lines, out_lib[-400:])
+        ck("thư viện 1 game → Read-Library vẫn trả ArrayList (không trải thành 1 đối tượng)", "R1=True:1" in lines, out_lib[-400:])
+        ck("thêm game thứ 2 + file .jad kèm .jar cùng thư mục", "A2=game_b:2" in lines and "A3=c:3:True" in lines, out_lib[-400:])
+        ck("thả lại game trùng (cùng mã) → dùng lại mục cũ, không thêm", "D=Game A:3" in lines and "R3=True:3" in lines, out_lib[-400:])
+    finally:
+        shutil.rmtree(_w, ignore_errors=True)
+else:
+    print("  - bỏ qua (không có powershell.exe trên máy này)")
 
 print(f"\n{OK}/{OK + FAIL} đạt")
 sys.exit(1 if FAIL else 0)
