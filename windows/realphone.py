@@ -182,6 +182,7 @@ ROT_HELPER_PKG = "vn.cloudblue.xoay"
 
 _S10_RE = re.compile(r"^(?:SM-)?G97[0357]", re.IGNORECASE)
 # Các dòng Samsung S7 / S9 / S10 được CloudBlue ROM Tool hỗ trợ tự root
+REAL_ROOT_MIN_BAT_DEFAULT = 50   # 08/12: pin tối thiểu để tự root (cloudphoned REAL_ROOT_MIN_BAT)
 ROOT_MODELS = ("SM-G930", "SM-G935", "SM-G960", "SM-G965", "SM-G970", "SM-G973", "SM-G975", "SM-G977")
 # 08/12 (Claude): bản Samsung Mỹ/Canada (Snapdragon) khoá bootloader vĩnh viễn — hậu tố U / U1 (Mỹ) · W (Canada).
 # Những máy này KHÔNG bật được "OEM unlock" nên không mở bootloader → không flash Magisk → không root / cbguard được.
@@ -438,6 +439,85 @@ def model_bootloader_locked(model: str) -> bool:
     if m and not m.startswith("SM-"):
         m = "SM-" + m
     return bool(_LOCKED_BL_RE.match(m))
+
+
+def rom_present(dirs, model: str) -> bool:
+    """08/12 (Claude): kho ROM có ROM gốc cho mã máy này chưa (thư mục <kho-rom>/<MODEL>/ có file AP_*.tar.md5 / AP_*.tar)."""
+    import os
+    m = (model or "").strip().upper().replace("_", "-")
+    if not m:
+        return False
+    if m and not m.startswith("SM-"):
+        m = "SM-" + m
+    for d in dirs or ():
+        if not d:
+            continue
+        for sub in (os.path.join(d, m), os.path.join(d, "kho-rom", m)):
+            try:
+                if any(f.upper().startswith("AP_") and f.lower().endswith((".tar.md5", ".tar")) for f in os.listdir(sub)):
+                    return True
+            except OSError:
+                pass
+    return False
+
+
+def device_checklist(st: dict) -> dict:
+    """08/12 (Claude): máy thật CÒN THIẾU GÌ + CÁCH LÀM từng bước (chung cho cloudphoned → web admin và công cụ Nhận diện & Cài máy).
+    st: usb_state, model, rooted, magisk, home, battery (int), rented_by ('admin' | 'customer' | None), in_kho, has_baseline,
+        oem_unlock ('1' | '0' | ''), romtool_ok, rom_ok (True / False / None = không biết), rom_dir.
+    Trả {"miss": [{"t": việc thiếu, "how": cách làm}], "ok": [điều đã đạt], "done": bool}."""
+    st = st if isinstance(st, dict) else {}
+    miss, ok = [], []
+    add = lambda t, how: miss.append({"t": t, "how": how})
+    model = (st.get("model") or "").strip().upper().replace("_", "-")
+    if st.get("usb_state") not in (None, "", "device"):
+        add("Máy chưa cho phép Gỡ lỗi USB (" + str(st.get("usb_state")) + ")",
+            "Mở khoá màn hình điện thoại → bấm « Cho phép » (tick « Luôn cho phép từ máy tính này »). Không thấy hộp hỏi: rút cáp cắm lại; "
+            "hoặc Cài đặt › Tùy chọn nhà phát triển › tắt rồi bật lại Gỡ lỗi USB.")
+        return {"miss": miss, "ok": ok, "done": False}
+    known = model.startswith(("SM-G93", "SM-G96", "SM-G97"))
+    if not known:
+        add("Mẫu máy lạ (" + (model or "?") + ") — không phải S7 / S9 / S10",
+            "Hệ thống chỉ tự thêm kho S7 (SM-G93x) · S9 (SM-G96x) · S10 (SM-G97x). Máy khác: thêm tay ở web admin › Máy cho thuê › 📱 Máy thật.")
+    if not st.get("in_kho"):
+        add("Chưa có trong kho", "Hệ thống tự thêm trong ~10 phút (chỉ S7 / S9 / S10). Hoặc thêm tay ở web admin › 📱 Máy thật (máy đang cắm → Thêm vào kho).")
+    elif not st.get("has_baseline"):
+        add("Chưa chuẩn bị máy (chưa cài CloudBlue Home / chưa tắt app thừa)",
+            "Hệ thống tự chuẩn bị trong vài phút — hoặc bấm « 🧹 Chuẩn bị lại ».")
+    home = str(st.get("home") or "")
+    if home.split("/", 1)[0] == LAUNCHER_PKG:
+        ok.append("Màn chính CloudBlue")
+    elif st.get("has_baseline"):
+        add("Màn chính chưa phải CloudBlue (" + (home.split("/", 1)[0] or "?") + ")",
+            "Hệ thống tự khoá lại trong 1 phút. Vẫn chưa được: bấm « 🔒 Khoá màn chính »; báo thiếu CloudBlue Home thì bấm « 🧹 Chuẩn bị lại ».")
+    if st.get("rooted") and st.get("magisk"):
+        ok.append("Đã root + Magisk")
+    elif st.get("rooted"):
+        ok.append("Đã root")
+    elif known:
+        if model_bootloader_locked(model):
+            add("Bản Mỹ / Canada (" + model + ") khoá bootloader — KHÔNG root được",
+                "Máy vẫn cho thuê được nhưng không có Magisk / cbguard (game cần root sẽ không chạy). Muốn root: đổi sang bản quốc tế F / F-DS hoặc Hàn N / K / S / L.")
+        elif str(st.get("oem_unlock") or "") == "0":
+            add("Chưa bật « Mở khoá OEM » (OEM unlock)",
+                "Cài đặt › Thông tin điện thoại › Thông tin phần mềm › bấm 7 lần « Số hiệu bản tạo » → quay lại Cài đặt › Tùy chọn nhà phát triển › bật « Mở khoá OEM ». "
+                "Không thấy mục này: kết nối Wi-Fi, chỉnh ngày lùi 7 ngày, kiểm tra cập nhật phần mềm rồi khởi động lại máy.")
+        elif not st.get("romtool_ok"):
+            add("Máy chủ chưa có ROM Tool → chưa tự root",
+                "Chép thư mục CloudBlue-ROM-Magisk-Tool vào C:\\blue\\romtool (hoặc ghi ROMTOOL_DIR=<thư mục> trong C:\\blue\\cloudphone.conf) rồi bấm ↻ Bật lại trên bảng máy thật.")
+        elif st.get("rom_ok") is False:
+            add("Thiếu ROM gốc " + model + " trong kho ROM",
+                "Mở CloudBlue ROM Tool › tab Kho ROM › khung « Tải ROM gốc » → chọn " + model + " (hoặc tải tại samfw.com/firmware/" + model + ") → giải nén, chép 4 file "
+                "BL_ / AP_ / CP_ / HOME_CSC_ (.tar.md5) vào " + (st.get("rom_dir") or "kho-rom") + "\\" + model + "\\ . Hệ thống tự root khi thấy ROM.")
+        elif st.get("battery") is not None and int(st.get("battery") or 0) < REAL_ROOT_MIN_BAT_DEFAULT:
+            add("Pin " + str(st.get("battery")) + "% — chưa đủ để flash (cần ≥ " + str(REAL_ROOT_MIN_BAT_DEFAULT) + "%)",
+                "Cứ cắm sạc (củ ≥ 2A) — đủ pin hệ thống tự root + cài Magisk.")
+        elif st.get("rented_by") == "customer":
+            add("Đang có khách thuê → chưa root", "Tự root sau khi khách trả máy (máy admin thuê thử thì vẫn tự root ngay).")
+        else:
+            add("Chưa root — đủ điều kiện, hệ thống đang / sẽ tự root + cài Magisk",
+                "Không cần làm gì: để máy cắm USB. Muốn chạy ngay: bấm « 🔓 Root ngay ». Máy sẽ tự vào Download mode → flash → khởi động lại (5–15 phút).")
+    return {"miss": miss, "ok": ok, "done": not miss}
 
 
 def root_supported(model: str) -> bool:

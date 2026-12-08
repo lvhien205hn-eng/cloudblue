@@ -751,6 +751,53 @@ def real_busy_set(path: str, serial: str, what: str = "reboot", ttl: int = 210):
         pass
 
 
+REAL_REQ_ACTS = ("lock", "root", "prep", "check")
+
+
+def real_req_add(path: str, serial: str, act: str) -> bool:
+    """08/12 (Claude): web admin bấm nút điều khiển máy thật (cpapi gọi) → ghi yêu cầu vào logs/real-req.json, cloudphoned đọc ở lượt 30 giây kế tiếp.
+    Chỉ nhận act trong REAL_REQ_ACTS + serial đúng dạng. Yêu cầu cũ hơn 15 phút tự bỏ."""
+    if act not in REAL_REQ_ACTS or not isinstance(serial, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", serial):
+        return False
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        try:
+            with open(path, encoding="utf-8") as f:
+                j = json.load(f)
+            if not isinstance(j, dict):
+                j = {}
+        except Exception:
+            j = {}
+        now_t = time.time()
+        j = {k: v for k, v in j.items() if isinstance(v, dict) and now_t - float(v.get("t") or 0) < 900}
+        j[serial] = {"act": act, "t": now_t}
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(j, f, ensure_ascii=False)
+        os.replace(tmp, path)
+        return True
+    except Exception:
+        return False
+
+
+def real_req_take(path: str) -> dict:
+    """08/12 (Claude): cloudphoned lấy hết yêu cầu (serial → act) rồi xoá file. Yêu cầu quá 15 phút / act lạ → bỏ."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            j = json.load(f)
+    except Exception:
+        return {}
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    now_t = time.time(); out = {}
+    for k, v in (j.items() if isinstance(j, dict) else ()):
+        if isinstance(v, dict) and v.get("act") in REAL_REQ_ACTS and now_t - float(v.get("t") or 0) < 900:
+            out[str(k)] = v["act"]
+    return out
+
+
 def real_busy_clear(path: str, serial: str):
     """05/12 · Gỡ cờ bận sau khi máy thật khởi động lại xong."""
     try:

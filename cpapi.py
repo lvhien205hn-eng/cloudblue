@@ -295,6 +295,7 @@ def real_root_apps_on():
             _real_root_cache["t"] = time.time()
         return _real_root_cache["v"]
 REAL_BUSY_F = os.path.join(HOME, "logs", "real-busy.json")
+REAL_REQ_F = os.path.join(HOME, "logs", "real-req.json")     # 08/12: nút điều khiển máy thật trên web → cloudphoned làm
 REAL_FPS_F = os.path.join(HOME, "logs", "real-fps.json")
 REAL_PROXY_F = os.path.join(HOME, "logs", "real-proxy.json")
 REAL_ROOTALL_F = os.path.join(HOME, "logs", "real-rootall.json")
@@ -3174,6 +3175,15 @@ class H(BaseHTTPRequestHandler):
                         _REBOOT["t"] = 0; raise
                 run_job(jid, work)
                 return self.send_json(200, {"job": jid})
+            if act == "real-act" and self.command == "POST":        # 08/12 · 📱 nút điều khiển 1 máy thật trên web admin (khoá màn chính / root ngay / chuẩn bị lại / kiểm lại)
+                b = self.jbody(); sr = b.get("serial"); ra = b.get("act")
+                rq = getattr(realtools, "real_req_add", None) if realtools else None
+                if not rq: return self.send_json(409, {"error": "Máy chủ này chưa có bản mới (realtools.py) — bấm Cập nhật máy chủ trước."})
+                if not rq(REAL_REQ_F, sr, ra): return self.send_json(400, {"error": "Yêu cầu không hợp lệ (máy / việc)."})
+                log("admin điều khiển máy thật:", me["uid"], sr, ra)
+                return self.send_json(200, {"ok": True, "msg": {"lock": "Đã gửi: khoá màn chính CloudBlue (≤ 30 giây).", "check": "Đã gửi: kiểm lại máy (≤ 1 phút).",
+                                                               "root": "Đã gửi: tự root ngay nếu đủ điều kiện (pin ≥ 50 %, có ROM, không phải khách thật đang thuê).",
+                                                               "prep": "Đã gửi: chuẩn bị lại máy (cài CloudBlue Home, tắt app thừa)."}.get(ra, "Đã gửi.")})
             if act == "real-check" and self.command == "POST":      # 03/12l · 📱 kiểm / chuẩn bị mọi điện thoại thật (box phone) đang cắm vào máy chủ này
                 if not os.path.isfile(os.path.join(HOME, "maythat.py")): return self.send_json(409, {"error": "Máy chủ này chưa có maythat.py — bấm Cập nhật máy chủ trước."})
                 ra = real_check_args(self.jbody())

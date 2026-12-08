@@ -8,6 +8,7 @@
 Chạy: python3 .github/win-check/test_0812_maythat.py — KHÔNG chạy adb / ROM Tool / mạng thật."""
 import ast
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -266,8 +267,8 @@ ck("realphone.py cũ chưa có lock_home → cloudphoned vẫn chạy (chỉ đ�
 print("\n4. Công cụ Nhận diện & Cài máy trong bộ cài")
 CM = rd("windows/cai-may-that.pyw")
 ast.parse(CM)
-ck("windows/cai-may-that.pyw có · bản 08/12b · dùng realphone (không tự viết lại luật root)",
-   'VER = "08/12b"' in CM and "model_bootloader_locked" in CM and "root_supported" in CM)
+ck("windows/cai-may-that.pyw có · bản 08/12c · dùng realphone (không tự viết lại luật root)",
+   'VER = "08/12c"' in CM and "model_bootloader_locked" in CM and "root_supported" in CM)
 spec = importlib.util.spec_from_file_location("cb_caimay", os.path.join(WIN, "cai-may-that.pyw"),
                                               loader=importlib.machinery.SourceFileLoader("cb_caimay", os.path.join(WIN, "cai-may-that.pyw")))
 cm = importlib.util.module_from_spec(spec)
@@ -308,6 +309,74 @@ BM = rd("windows/bang-may-that.pyw")
 ck("bảng máy thật có nút 🧰 Nhận diện & Cài máy", "🧰 Nhận diện & Cài máy" in BM and "cai-may-that.pyw" in BM)
 ISO = rd("winpc/maychu/may-chu-iso.ps1")
 ck("ISO chế độ máy thật đặt ROMTOOL_DIR = C:\\blue\\romtool (tự root khi cắm)", "Set-KV $confPath 'ROMTOOL_DIR' 'C:\\blue\\romtool'" in ISO)
+
+# ============================================================== 5. còn thiếu gì + cách làm + điều khiển từ web (08/12 #6)
+print("\n5. Còn thiếu gì + cách làm (web admin + công cụ) · nút điều khiển từ web")
+B7 = dict(usb_state="device", model="SM_G930K", in_kho=True, has_baseline=True, home="vn.cloudblue.launcher/.Home", battery=80,
+          oem_unlock="1", romtool_ok=True, rom_ok=True, rented_by=None)
+c = realphone.device_checklist(B7)
+ck("đủ điều kiện, chưa root → 1 việc: hệ thống tự root (không phải việc tay)", len(c["miss"]) == 1 and "tự root" in c["miss"][0]["t"] and "Màn chính CloudBlue" in c["ok"], c)
+c = realphone.device_checklist(dict(B7, rom_ok=False, rom_dir=r"C:\blue\romtool\kho-rom"))
+ck("thiếu ROM gốc → nói rõ mã máy + chỗ chép file", "Thiếu ROM gốc SM-G930K" in c["miss"][0]["t"] and r"C:\blue\romtool\kho-rom\SM-G930K" in c["miss"][0]["how"], c)
+c = realphone.device_checklist(dict(B7, oem_unlock="0"))
+ck("OEM unlock tắt → hướng dẫn bật trong Tùy chọn nhà phát triển", "Mở khoá OEM" in c["miss"][0]["t"] and "Tùy chọn nhà phát triển" in c["miss"][0]["how"], c)
+c = realphone.device_checklist(dict(B7, battery=30))
+ck("pin thấp → cắm sạc", "Pin 30%" in c["miss"][0]["t"], c)
+c = realphone.device_checklist(dict(B7, romtool_ok=False))
+ck("thiếu ROM Tool → chép vào C:\\blue\\romtool / ROMTOOL_DIR", "ROM Tool" in c["miss"][0]["t"] and "ROMTOOL_DIR" in c["miss"][0]["how"], c)
+c = realphone.device_checklist(dict(B7, model="SM-G960U"))
+ck("bản Mỹ → báo không root được + nên đổi bản nào", "KHÔNG root" in c["miss"][0]["t"] and "F-DS" in c["miss"][0]["how"], c)
+c = realphone.device_checklist(dict(B7, rented_by="customer"))
+ck("khách thật đang thuê → root sau khi trả", "khách thuê" in c["miss"][0]["t"], c)
+c = realphone.device_checklist(dict(B7, home="com.sec.android.app.launcher/.X"))
+ck("màn chính chưa CloudBlue → báo + nút Khoá màn chính", any("Màn chính chưa phải CloudBlue" in m["t"] for m in c["miss"]), c)
+c = realphone.device_checklist(dict(B7, rooted=True, magisk=True))
+ck("đủ root + Magisk + màn chính → done", c["done"] and "Đã root + Magisk" in c["ok"], c)
+c = realphone.device_checklist({"usb_state": "unauthorized"})
+ck("chưa cho phép USB → chỉ 1 việc: bấm Cho phép", len(c["miss"]) == 1 and "Cho phép" in c["miss"][0]["how"], c)
+tdr = tempfile.mkdtemp(prefix="cbrom_")
+os.makedirs(os.path.join(tdr, "kho-rom", "SM-G930K")); open(os.path.join(tdr, "kho-rom", "SM-G930K", "AP_G930KKKU3ETD2.tar.md5"), "w").close()
+ck("rom_present: thấy AP_*.tar.md5 trong <ROM Tool>/kho-rom/<MODEL>/ (cả mã SM_G930K / G930K)",
+   realphone.rom_present([tdr], "SM_G930K") and realphone.rom_present([os.path.join(tdr, "kho-rom")], "G930K") and not realphone.rom_present([tdr], "SM-G960F"))
+import realtools
+rq = os.path.join(tempfile.mkdtemp(prefix="cbreq_"), "logs", "real-req.json")
+ck("real_req_add: chỉ nhận lock / root / prep / check + serial đúng dạng",
+   realtools.real_req_add(rq, "ce0716077c864e1e03", "lock") and realtools.real_req_add(rq, "SER2", "root")
+   and not realtools.real_req_add(rq, "SER2", "rm -rf") and not realtools.real_req_add(rq, "bad serial!", "lock"))
+got = realtools.real_req_take(rq)
+ck("real_req_take: lấy hết rồi xoá file", got == {"ce0716077c864e1e03": "lock", "SER2": "root"} and not os.path.exists(rq), got)
+CPA = rd("cpapi.py")
+ck("cpapi admin/real-act (chỉ admin) → realtools.real_req_add", 'act == "real-act"' in CPA and "real_req_add" in CPA
+   and CPA.index('if not me["admin"]: return self.send_json(403') < CPA.index('act == "real-act"'))
+fresh()
+dq = {"i7": dict(d7, status="ready"), "ic": dict(d7, id="ic", serial="CUST", status="rented", phone_id="p-khach-that")}
+cpd._rl["root_try"]["S7"] = time.time(); cpd._rl.setdefault("home_t", {})["S7"] = time.time()
+jobs = []
+with mock.patch("realtools.real_req_take", return_value={"S7": "root", "CUST": "prep"}), \
+     mock.patch.object(cpd, "_real_admin_rent", side_effect=lambda d: d.get("phone_id") == ADMIN_PID), \
+     mock.patch.object(cpd, "real_job", side_effect=lambda sr, what, fn: jobs.append((sr, what)) or True):
+    cpd._real_take_reqs(dq)
+ck("yêu cầu web « root » → bỏ chờ 6 giờ (lượt sau tự root) · « prep » máy KHÁCH THẬT đang thuê → từ chối",
+   "S7" not in cpd._rl["root_try"] and ("CUST", "prep") not in jobs, (cpd._rl["root_try"], jobs))
+jobs = []
+with mock.patch("realtools.real_req_take", return_value={"S7": "prep"}), \
+     mock.patch.object(cpd, "real_job", side_effect=lambda sr, what, fn: jobs.append((sr, what)) or True):
+    cpd._real_take_reqs(dq)
+ck("« prep » máy trong kho → chuẩn bị lại ngay", jobs == [("S7", "prep")], jobs)
+pub = []
+fake_dev = mock.Mock(); fake_dev.root_state.return_value = "none"; fake_dev._get_home.return_value = "vn.cloudblue.launcher/.Home"
+cpd._rl.setdefault("chk_last", {}).clear()
+with mock.patch.object(cpd, "real_devobj", return_value=fake_dev), mock.patch.object(cpd, "real_list", return_value={"S7": {"model": "SM-G930K", "state": "device"}}), \
+     mock.patch.object(cpd, "real_adb", return_value=(0, "1\n", "")), mock.patch.object(cpd, "_romtool_ok", return_value=True), \
+     mock.patch.object(cpd, "_rbase_get", return_value={"baseline": {"x": 1}}), \
+     mock.patch.object(cpd, "_real_set", side_effect=lambda did, body, cond="": pub.append(body)):
+    cpd._real_publish_check(dict(d7, status="ready"), "S7"); cpd._real_publish_check(dict(d7, status="ready"), "S7")
+inf = json.loads(pub[0]["info"]) if pub else {}
+ck("cloudphoned đăng real_devices.info (miss / ok / done / at) · không đổi thì không ghi lại",
+   len(pub) == 1 and inf.get("v") == 1 and isinstance(inf.get("miss"), list) and inf.get("at") and inf.get("node") == "win99", pub)
+ck("_real_set cắt note ≤ 300 ký tự (cột note ≤ 300 → 400 mất cả lần ghi)", 'body["note"][:299]' in CPD)
+ck("công cụ: khung « Còn thiếu gì & cách làm » dùng chung realphone.device_checklist",
+   "def tool_checklist(" in CM and "_rp.device_checklist(st)" in CM and "self.miss_txt" in CM)
 
 print(f"\n{OK}/{OK + FAIL} đạt")
 sys.exit(1 if FAIL else 0)

@@ -3333,6 +3333,8 @@ if realphone is not None:
 AUTO_ROOT = REAL_AUTO and _f("AUTO_ROOT", 1) > 0
 REAL_HOME_LOCK = REAL_AUTO and _f("REAL_HOME_LOCK", 1) > 0          # 08/12: khoá màn chính CloudBlue (tắt màn chính gốc) · REAL_HOME_LOCK=0 tắt
 REAL_HOME_LOCK_S = max(30.0, _f("REAL_HOME_LOCK_S", 60))
+REAL_REQ_F = os.path.join(HOME, "logs", "real-req.json")              # 08/12: web admin bấm nút điều khiển máy thật → cpapi ghi, cloudphoned làm
+REAL_CHECK_S = max(60.0, _f("REAL_CHECK_S", 120))                     # 08/12: 2 phút / máy đăng "còn thiếu gì + cách làm" lên web (real_devices.info)
 REAL_ROOT_MIN_BAT = int(_f("REAL_ROOT_MIN_BAT", 50))                  # 08/12: pin dưới mức này chưa tự root (flash cần pin)
 REAL_BUSY_F = os.path.join(HOME, "logs", "real-busy.json")       # 05/12: cpapi ghi cờ bận (VD reboot) để real_tick / real_auto_tick không đụng
 REAL_ROOTALL_F = os.path.join(HOME, "logs", "real-rootall.json") # 05/12 · F: cờ root toàn máy của máy thật (cpapi ghi, cloudphoned đồng bộ mỗi ~30 giây + xoá khi dọn)
@@ -3437,6 +3439,68 @@ def _real_admin_rent(d):
     _REAL_ADM[pid] = (ok, time.time())
     return ok
 
+def _real_publish_check(d, sr):
+    """08/12 (Claude): kiểm máy (root / Magisk / màn chính / pin / OEM / ROM) → realphone.device_checklist → ghi real_devices.info (JSON)
+    để web admin › 📱 Máy thật hiện « còn thiếu gì + cách làm ». Chỉ ghi khi đổi (hoặc 30 phút / lần)."""
+    if not (realphone and hasattr(realphone, "device_checklist")):
+        return
+    dv = real_devobj(sr)
+    model = (real_list().get(sr) or {}).get("model") or ""
+    rs = dv.root_state()
+    try: home = dv._get_home()
+    except Exception: home = ""
+    try: oem = (real_adb(sr, "shell", "getprop sys.oem_unlock_allowed", timeout=10)[1] or "").strip()
+    except Exception: oem = ""
+    bat = (_real["bat"].get(sr) or (None, 0))[0]
+    rented_by = None
+    if d.get("phone_id"):
+        rented_by = "admin" if _real_admin_rent(d) else "customer"
+    rt_ok = _romtool_ok()
+    rom_dir = ROM_REPO or (os.path.join(ROMTOOL_DIR, "kho-rom") if ROMTOOL_DIR else "")
+    rom_ok = realphone.rom_present([x for x in (ROM_REPO, ROMTOOL_DIR) if x], model) if (rt_ok and hasattr(realphone, "rom_present")) else None
+    b = _rbase_get(sr)
+    st = {"usb_state": "device", "model": model, "rooted": rs == "root", "magisk": rs in ("root", "magisk_no_root"), "home": home,
+          "battery": bat, "rented_by": rented_by, "in_kho": True, "has_baseline": bool(b.get("baseline")), "oem_unlock": oem,
+          "romtool_ok": rt_ok, "rom_ok": rom_ok, "rom_dir": rom_dir}
+    c = realphone.device_checklist(st)
+    info = {"v": 1, "node": NODE_ID, "model": model, "root": rs, "home": home, "bat": bat, "oem": oem, "rented_by": rented_by,
+            "miss": c["miss"], "ok": c["ok"], "done": c["done"]}
+    key = json.dumps(info, ensure_ascii=False, sort_keys=True)
+    last = _rl.setdefault("chk_last", {}).get(sr)
+    if last and last[0] == key and time.time() - last[1] < 1800:
+        return
+    info["at"] = now().isoformat()
+    _real_set(d["id"], {"info": json.dumps(info, ensure_ascii=False)})
+    _rl["chk_last"][sr] = (key, time.time())
+
+def _real_take_reqs(devs):
+    """08/12 (Claude): yêu cầu từ web admin (cpapi ghi logs/real-req.json): lock = khoá màn chính ngay · check = kiểm lại ngay ·
+    root = tự root ngay (bỏ chờ 6 giờ; vẫn theo luật: khách thật đang thuê / pin thấp / thiếu ROM → không root) · prep = chuẩn bị lại (không đụng máy khách thật)."""
+    try:
+        import realtools as _rt
+        reqs = _rt.real_req_take(REAL_REQ_F) if hasattr(_rt, "real_req_take") else {}
+    except Exception:
+        reqs = {}
+    by_sr = {x.get("serial"): x for x in devs.values() if x.get("serial")}
+    for sr, act in reqs.items():
+        d = by_sr.get(sr)
+        print(f"[máy thật] 🛠 web admin yêu cầu « {act} » cho {sr}" + ("" if d else " — không thấy trong kho máy chủ này"))
+        if not d:
+            continue
+        _rl.setdefault("chk_t", {}).pop(sr, None); _rl.setdefault("chk_last", {}).pop(sr, None)
+        if act == "lock":
+            _rl.setdefault("home_t", {}).pop(sr, None)
+        elif act == "check":
+            _rl["root_chk"].pop(sr, None)
+        elif act == "root":
+            _rl["root_try"].pop(sr, None); _rl["root_chk"].pop(sr, None); _rl["root_warned"].discard(sr)
+            _rl.setdefault("root_bat", set()).discard(sr)
+        elif act == "prep":
+            if d.get("phone_id") and not _real_admin_rent(d):
+                print(f"[máy thật] ✋ {sr}: khách thật đang thuê → không chuẩn bị lại"); continue
+            _rl["prep_try"][sr] = time.time()
+            real_job(sr, "prep", lambda d=d, sr=sr: real_do_prep(d, sr))
+
 def _real_home_lock(sr):
     """08/12 (Claude): khoá màn chính CloudBlue (realphone.py cũ chưa có lock_home → chỉ đặt lại màn chính như trước)."""
     dv = real_devobj(sr)
@@ -3466,6 +3530,7 @@ def _real_model_id(model):
     return next((mid for pre, mid in REAL_MODEL_MAP if m.startswith(pre)), None)
 
 def _real_set(did, body, cond=""):
+    if isinstance(body.get("note"), str) and len(body["note"]) > 300: body = dict(body, note=body["note"][:299] + "…")   # 08/12: cột note ≤ 300 ký tự (dài hơn → 400, mất cả lần ghi)
     try: sb("PATCH", f"real_devices?id=eq.{did}{cond}", {**body, "updated_at": now().isoformat()}, {"Prefer": "return=minimal"})
     except Exception as e: print("   máy thật: lỗi ghi kho:", e)
 
@@ -3739,6 +3804,8 @@ def real_auto_tick(seen, devs):
     try: _real_perf_sync()
     except Exception as e: print("   máy thật: lỗi đọc % hiệu năng trên web:", e)
     by_sr = {d.get("serial"): d for d in devs.values() if d.get("serial")}
+    try: _real_take_reqs(devs)
+    except Exception as e: print("   máy thật: lỗi đọc yêu cầu từ web:", e)
     # a) cắm máy mới chưa có trong kho → tự thêm ở trạng thái 🆕 Mới (chưa bán)
     if REAL_AUTO_ADD:
         for sr, v in seen.items():
@@ -3858,7 +3925,7 @@ def real_auto_tick(seen, devs):
                 import realtools as _rt
                 if _rt.real_rootall_get(REAL_ROOTALL_F, sr):
                     _rl["rootall_t"][sr] = time.time()
-                    def _sync_ra(sr=sr, _rt=_rt):
+                    def _sync_ra(sr=sr, _rt=_rt, d=d):
                         try:
                             sh_r = lambda c, t=20: real_adb(sr, "shell", c, timeout=t)[1]
                             n_add = _rt.real_rootall_sync(sh_r)
@@ -3866,6 +3933,8 @@ def real_auto_tick(seen, devs):
                                 print(f"[máy thật] 🔓 {sr}: tự thêm quyền root cho {n_add} app mới")
                             if REAL_HOME_LOCK and time.time() - _rl.setdefault("home_t", {}).get(sr, 0) >= REAL_HOME_LOCK_S:
                                 _rl.setdefault("home_t", {})[sr] = time.time(); _real_home_lock(sr)     # 08/12: máy thuê có cờ root toàn máy — khoá màn chính đi kèm
+                            if realphone and hasattr(realphone, "device_checklist") and time.time() - _rl.setdefault("chk_t", {}).get(sr, 0) >= REAL_CHECK_S:
+                                _rl["chk_t"][sr] = time.time(); _real_publish_check(d, sr)          # 08/12: … và đăng « còn thiếu gì » lên web
                         except Exception as e:
                             print(f"[máy thật] lỗi đồng bộ root toàn máy {sr}: {e!r}")
                     real_job(sr, "rootall", _sync_ra); continue
@@ -3878,7 +3947,11 @@ def real_auto_tick(seen, devs):
             real_job(sr, "home", lambda sr=sr: _real_home_lock(sr)); continue
         if st in ("new", "ready", "maint", "off") and not d.get("phone_id") and sr not in _rl["slept"]:
             _rl["slept"].add(sr)
-            real_job(sr, "sleep", lambda sr=sr: real_devobj(sr).sleep())
+            real_job(sr, "sleep", lambda sr=sr: real_devobj(sr).sleep()); continue
+        # 08/12 (Claude): 2 phút / máy đăng « còn thiếu gì + cách làm » lên web admin › 📱 Máy thật (real_devices.info)
+        if realphone and hasattr(realphone, "device_checklist") and _rl.get("rooting") != sr                 and time.time() - _rl.setdefault("chk_t", {}).get(sr, 0) >= REAL_CHECK_S:
+            _rl["chk_t"][sr] = time.time()
+            real_job(sr, "chk", lambda d=d, sr=sr: _real_publish_check(d, sr))
 
 def tick_orders():
     """Việc cần làm ngay (mỗi 3 giây): tạo máy mới, huỷ máy."""
