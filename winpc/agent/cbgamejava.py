@@ -7,7 +7,7 @@
 # =====================================================================================================
 import glob, hashlib, json, os, shutil, ssl, subprocess, tempfile, urllib.request
 
-GJ_VER = "1.0"
+GJ_VER = "1.1"
 JRE_URL = "https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u514-b01/OpenJDK8U-jre_x64_windows_hotspot_8u514b01.msi"
 JRE_SHA = "595e113a6e208b032c092c23c5527fc811ba9cf7e7d5fe61184ec7a163a305bc"
 JRE_SIGNER = "Eclipse Foundation"
@@ -470,9 +470,9 @@ function Invoke-Repair {
 function Read-Library {
     $list = New-Object System.Collections.ArrayList
     try {
-        if (-not (Test-Path -LiteralPath $LIB_JSON)) { return $list }
+        if (-not (Test-Path -LiteralPath $LIB_JSON)) { return ,$list }
         $raw = [System.IO.File]::ReadAllText($LIB_JSON, [System.Text.Encoding]::UTF8)
-        if (-not $raw.Trim()) { return $list }
+        if (-not $raw.Trim()) { return ,$list }
         $parsed = $raw | ConvertFrom-Json
         foreach ($item in @($parsed)) {
             if ($null -eq $item) { continue }
@@ -488,7 +488,7 @@ function Read-Library {
             [void]$list.Add($obj)
         }
     } catch {}
-    return $list
+    return ,$list                   # dấu phẩy: PowerShell không "trải" danh sách rỗng / 1 game thành $null / 1 đối tượng
 }
 
 function Save-Library($list) {

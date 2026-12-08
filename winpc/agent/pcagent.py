@@ -48,6 +48,7 @@
 #    · (07.12i) 📦 WinRAR tự cài 1 lần cho mọi máy Windows khách thuê (bỏ qua máy chủ cloud phone) — tải bản 7.23 tiếng Việt, kiểm sha256 + chữ ký
 #      Authenticode (win.rar GmbH), cài im lặng /S, ghi logs\winrar.done, lỗi thử lại sau 2 giờ (tối đa 3 lần), báo web info.winrar.
 #    · (07.12j) VPS ảo hoá: tự cài CloudBlue Game Java (Java 8 Temurin + MicroEmulator 2.0.4 gốc) — kéo thả game .jar là chơi
+#    · (07.12k) CloudBlue Game Java 1.1: sửa lỗi thêm game đầu tiên báo "You cannot call a method on a null-valued expression" (agent tự ghi đè tool trên máy đã cài)
 #    · (07.12g) 🔧 tự sửa driver VGA: card NVIDIA báo mã 32 (dịch vụ driver nvlddmkm bị đặt Disabled — 07/12 máy 100 sau khi Windows Update
 #      tự cập nhật + khởi động lại: card mất driver, khách treo tool không có card đồ hoạ) → đặt lại Start = 3 + khởi động lại RIÊNG thiết bị card
 #      (tắt / bật thiết bị, không khởi động lại máy). Tối đa 1 lần / 6 giờ; vẫn lỗi → web báo "cần khởi động lại máy".
@@ -75,7 +76,7 @@ from cbsys import BUS_EXTERNAL, WIN, WinSys                                    #
 try: import cbgamejava as GJ                                                     # noqa: E402
 except Exception: GJ = None
 
-AGENT_VER = "07.12j"
+AGENT_VER = "07.12k"
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
 UPDATE_REL = re.compile(r"^(agent|lib|os|pe)/[A-Za-z0-9_.-]{1,60}\.(py|cmd|xml|json|txt|pem|ini)$")
 UPDATE_BASE = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/"       # chỉ nhận bản cập nhật từ kho này
