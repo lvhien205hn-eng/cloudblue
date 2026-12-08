@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120505 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120801 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  panel.py — BẢNG ĐIỀU KHIỂN CloudBlue trên Windows (LDPlayer 9 · MuMu · MEmu)
 #  Mở: bấm đúp biểu tượng "BlueRoblox" trên Desktop  (hoặc: pythonw C:\blue\panel.py)
@@ -7,7 +7,7 @@
 #   • Nút: Cài đặt/Cập nhật · Dán khoá Supabase · Nối Cloudflare · Bật/Tắt tất cả · Tạo/Xoá máy thử · Làm mới máy khách
 #   • Nhật ký từng phần, dòng lỗi tô đỏ. Chương trình nào bị tắt → tự bật lại.
 # =====================================================================
-import ctypes, glob, json, os, queue, re, socket, subprocess, sys, threading, time, tkinter as tk, urllib.parse, urllib.request
+import ctypes, glob, json, os, queue, re, socket, subprocess, sys, threading, time, tkinter as tk, urllib.error, urllib.parse, urllib.request
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
 B = os.path.dirname(os.path.abspath(__file__))
@@ -98,8 +98,122 @@ def zone_of(h):
     n = 3 if len(p) >= 3 and len(p[-1]) == 2 and p[-2] in ("com", "net", "org", "edu", "gov", "co", "ac", "info", "biz") else 2
     return ".".join(p[-n:]) if len(p) >= n else ""
 
-PANEL_SUB = "30/11e"          # 30/11e: KHÔNG tự điền NODE_ID=win1 / tên miền của máy chủ 1 khi cloudphone.conf thiếu dòng (30/11: máy chủ win82 thành
-                              # "win1" thứ hai → khách vào nhầm máy khách khác) — hỏi tên máy chủ, đối chiếu web · đọc file có dấu BOM
+PANEL_SUB = "08/12a"          # 08/12a: cứu đồng hồ sai nhiều năm (HTTP thường → w32tm / Set-Date) trước cập nhật + thử lại fast_dns
+                              # 30/11e: KHÔNG tự điền NODE_ID=win1 / tên miền của máy chủ 1 khi cloudphone.conf thiếu dòng — hỏi tên máy chủ, đối chiếu web · đọc file có dấu BOM
+
+# 08/12a · cứu đồng hồ sai nhiều năm (lấy giờ thật qua HTTP thường, không chuyển hướng HTTPS → w32tm / Set-Date)
+CLOCK_HTTP_SRC = (
+    "http://www.google.com/generate_204",
+    "http://www.msftconnecttest.com/connecttest.txt",
+    "http://cloudflare.com/cdn-cgi/trace",
+    "http://www.apple.com/library/test/success.html",
+)
+
+def clock_pick(samples, tol=120):
+    """Hàm thuần: trả trung vị của nhóm lớn nhất các mốc giờ nằm trong ±tol giây với nhau (≥ 2 phần tử); không đủ → None.
+       Hoà cỡ nhóm → chọn nhóm có độ lệch (max - min) nhỏ nhất; vẫn hoà → nhóm có giá trị nhỏ nhất (ổn định)."""
+    xs = sorted(float(x) for x in (samples or ()) if x is not None)
+    if len(xs) < 2: return None
+    best = []
+    for i, a in enumerate(xs):
+        g = [b for b in xs[i:] if b - a <= tol]
+        if len(g) > len(best) or (len(g) == len(best) and g and best and (g[-1] - g[0]) < (best[-1] - best[0])):
+            best = g
+    if len(best) < 2: return None
+    m = len(best) // 2
+    return best[m] if len(best) % 2 else (best[m - 1] + best[m]) / 2.0
+
+def http_now(srcs=CLOCK_HTTP_SRC, timeout=6):
+    """Lấy giờ thật (epoch UTC) từ header Date qua HTTP thường (KHÔNG chuyển hướng sang HTTPS); trả clock_pick(...) hoặc None."""
+    import email.utils, datetime as _dt
+    class _NoRedir(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl): return None
+    opener = urllib.request.build_opener(_NoRedir())
+    got = []
+    for u in srcs:
+        t0 = time.time(); hdrs = None
+        try:
+            req = urllib.request.Request(u, method="GET", headers={"User-Agent": "CloudBlue-Clock/1"})
+            with opener.open(req, timeout=timeout) as r: hdrs = r.headers
+        except urllib.error.HTTPError as e:
+            hdrs = e.headers
+            try: e.close()
+            except Exception: pass
+        except Exception: continue
+        t1 = time.time()
+        d = hdrs.get("Date") if hdrs else None
+        if not d: continue
+        try:
+            dt = email.utils.parsedate_to_datetime(d)
+            if dt.tzinfo is None: dt = dt.replace(tzinfo=_dt.timezone.utc)
+            srv = dt.timestamp() + 0.5
+            got.append((t1, srv + max(0.0, t1 - t0) / 2.0))
+        except Exception: continue
+    t_end = time.time()
+    return clock_pick([val + max(0.0, min(60.0, t_end - ts)) for ts, val in got])
+
+def is_clock_cert_err(e):
+    """Hàm thuần: True nếu lỗi SSL do đồng hồ máy chủ sai ('certificate has expired' / 'certificate is not yet valid')."""
+    s = (str(e or "") + " " + str(getattr(e, "reason", "") or "")).lower()
+    return "certificate has expired" in s or "certificate is not yet valid" in s
+
+def clock_rescue(why="", min_gap=600, force=False):
+    """Chỉ Windows: đo giờ qua HTTP thường; lệch ≥ 300 giây → w32tm /resync, vẫn lệch → PowerShell Set-Date.
+       Giới hạn 1 lần / min_gap giây qua LOGS/clock-rescue.json (trừ khi force). Trả True nếu sau cùng lệch < 300 giây."""
+    if os.name != "nt": return False
+    state_f = os.path.join(LOGS, "clock-rescue.json")
+    if not force and min_gap > 0:
+        try:
+            prev = json.load(open(state_f, encoding="utf-8"))
+            dt_ = time.time() - float(prev.get("at") or 0)
+            if 0 <= dt_ < min_gap: return False
+        except Exception: pass
+    def _save(off_v, method, ok):
+        try:
+            os.makedirs(os.path.dirname(state_f), exist_ok=True)
+            tmp = state_f + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"at": round(time.time(), 1), "why": str(why or ""),
+                           "off": None if off_v is None else round(float(off_v), 1),
+                           "method": method, "ok": bool(ok)}, f, ensure_ascii=False)
+            os.replace(tmp, state_f)
+        except Exception: pass
+    _mono = getattr(time, "monotonic", time.time)
+    real = http_now(); m0 = _mono()
+    if real is None:
+        _save(None, "none", False)
+        print("[🕒 cứu đồng hồ] không lấy được giờ qua HTTP" + (f" ({why})" if why else ""), flush=True)
+        return False
+    off = time.time() - real
+    if abs(off) < 300:
+        _save(off, "none", True)
+        return True
+    for c in (["sc", "config", "w32time", "start=", "auto"], ["net", "start", "w32time"],
+              ["w32tm", "/config", "/manualpeerlist:time.windows.com,0x9 time.google.com,0x9 pool.ntp.org,0x9", "/syncfromflags:manual", "/update"],
+              ["w32tm", "/resync", "/force"]):
+        try: subprocess.run(c, capture_output=True, text=True, timeout=60)
+        except Exception: pass
+    time.sleep(5)
+    real2 = http_now(); m2 = _mono()
+    if real2 is not None and abs(time.time() - real2) < 300:
+        off2 = time.time() - real2
+        _save(off, "w32tm", True)
+        print(f"[🕒 cứu đồng hồ] lệch {off:+.0f} giây → đã đồng bộ bằng w32tm (còn {off2:+.0f} giây)" + (f" [{why}]" if why else ""), flush=True)
+        return True
+    base_real, base_m = (real2, m2) if real2 is not None else (real, m0)
+    ms = int((base_real + max(0.0, _mono() - base_m)) * 1000)
+    ps_cmd = f"Set-Date -Date ([DateTimeOffset]::FromUnixTimeMilliseconds({ms}).LocalDateTime) | Out-Null"
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
+                       capture_output=True, text=True, timeout=60)
+    except Exception: pass
+    off3 = time.time() - (base_real + max(0.0, _mono() - base_m))
+    ok = abs(off3) < 300
+    _save(off, "set-date", ok)
+    print(f"[🕒 cứu đồng hồ] lệch {off:+.0f} giây → "
+          + (f"đã chỉnh bằng Set-Date (còn {off3:+.0f} giây)" if ok else f"Set-Date chưa chỉnh được (cần quyền Admin, vẫn lệch {off3:+.0f} giây)")
+          + (f" [{why}]" if why else ""), flush=True)
+    return ok
 
 def conf():
     d = {}
@@ -880,8 +994,12 @@ Write-Host '[OK] Khong ngu, khong tat man hinh'
         log = os.path.join(LOGS, "setup.log")
         try: os.remove(log)
         except OSError: pass
-        run_admin(_setup_ps_cmd(), log)
-        self.tail(log, "Cài đặt / Cập nhật")
+        def _go():
+            try: clock_rescue("bảng cập nhật")
+            except Exception: pass
+            run_admin(_setup_ps_cmd(), log)
+            self.tail(log, "Cài đặt / Cập nhật")
+        threading.Thread(target=_go, daemon=True).start()
 
     def choose_emu(self, first=False):
         """Máy chủ này chạy giả lập nào → nhận đơn bản Android nào. Mỗi máy chủ 1 loại; web tự chia đơn đúng máy chủ."""
@@ -1066,7 +1184,7 @@ Write-Host '[OK] PowerShell / .NET dung TLS 1.2 (Windows cu het loi SSL/TLS)'
         """Trỏ fast.<tên miền> về IP nhà mạng hiện tại (IP đổi thì tự cập nhật)."""
         token = token or conf().get("CF_DNS_TOKEN", "")
         if not token: return False
-        try:
+        def _once():
             ip = urllib.request.urlopen("https://api.ipify.org", timeout=10).read().decode().strip()
             z = self._cf("GET", f"/zones?name={ZONE}", token)["result"][0]["id"]
             recs = self._cf("GET", f"/zones/{z}/dns_records?type=A&name={FAST_HOST}", token)["result"]
@@ -1078,8 +1196,17 @@ Write-Host '[OK] PowerShell / .NET dung TLS 1.2 (Windows cu het loi SSL/TLS)'
             else: self._cf("POST", f"/zones/{z}/dns_records", token, body)
             self.say("Việc đang làm", f"✓ Đã trỏ {FAST_HOST} → {ip}")
             return True
-        except Exception as e:
-            self.say("Việc đang làm", f"✗ Cập nhật tên miền đường thẳng lỗi: {e}"); return False
+        for attempt in range(2):
+            try:
+                return _once()
+            except Exception as e:
+                if attempt == 0 and is_clock_cert_err(e):
+                    try: fixed = clock_rescue("đường thẳng", force=True)
+                    except Exception: fixed = False
+                    if fixed:
+                        continue
+                hint = " (đồng hồ máy chủ sai? vào Cài đặt › Thời gian › Đồng bộ ngay)" if is_clock_cert_err(e) else ""
+                self.say("Việc đang làm", f"✗ Cập nhật tên miền đường thẳng lỗi: {e}{hint}"); return False
 
     def _lan_ip(self):
         try:
@@ -1152,6 +1279,8 @@ Write-Host '[OK] PowerShell / .NET dung TLS 1.2 (Windows cu het loi SSL/TLS)'
         try:
             self.root.after(0, self.nb.select, 0)
             S("\n🚀 ========== TỰ ĐỘNG A→Z: bắt đầu ==========")
+            try: clock_rescue("bảng cập nhật")
+            except Exception: pass
             # 1) cài đặt
             if not (os.path.isfile(os.path.join(B, "platform-tools", "adb.exe")) and os.path.isfile(os.path.join(B, "ws-scrcpy", "dist", "index.js"))):
                 S("1/6 Đang cài đặt (Windows sẽ hỏi quyền Admin → bấm Yes)…")

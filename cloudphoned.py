@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120604 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120801 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -778,14 +778,146 @@ def clock_off():
     """Số giây đồng hồ máy chủ này lệch so với giờ thật (Supabase): + = chạy nhanh, − = chạy chậm. 0 = đúng (lệch < 3 giây)."""
     return _CLK["off"]
 
+# 08/12a · CỨU ĐỒNG HỒ SAI NHIỀU NĂM (máy chủ 228 nhảy 2031 → mọi HTTPS báo "certificate has expired" → _clock_job đo qua HTTPS cũng chết):
+#   lấy giờ thật từ header Date qua HTTP thường (không chuyển hướng HTTPS, ≥ 2 nguồn khớp ±120 giây) → lệch ≥ 300 giây → w32tm /resync → còn lệch → Set-Date.
+CLOCK_HTTP_SRC = (
+    "http://www.google.com/generate_204",
+    "http://www.msftconnecttest.com/connecttest.txt",
+    "http://cloudflare.com/cdn-cgi/trace",
+    "http://www.apple.com/library/test/success.html",
+)
+_CLK_RESCUE_LOCK = threading.Lock()
+
+def clock_pick(samples, tol=120):
+    """Hàm thuần: trả trung vị của nhóm lớn nhất các mốc giờ nằm trong ±tol giây với nhau (≥ 2 phần tử); không đủ → None.
+       Hoà cỡ nhóm → chọn nhóm có độ lệch (max - min) nhỏ nhất; vẫn hoà → nhóm có giá trị nhỏ nhất (ổn định)."""
+    xs = sorted(float(x) for x in (samples or ()) if x is not None)
+    if len(xs) < 2: return None
+    best = []
+    for i, a in enumerate(xs):
+        g = [b for b in xs[i:] if b - a <= tol]
+        if len(g) > len(best) or (len(g) == len(best) and g and best and (g[-1] - g[0]) < (best[-1] - best[0])):
+            best = g
+    if len(best) < 2: return None
+    m = len(best) // 2
+    return best[m] if len(best) % 2 else (best[m - 1] + best[m]) / 2.0
+
+def http_now(srcs=CLOCK_HTTP_SRC, timeout=6):
+    """Lấy giờ thật (epoch UTC) từ header Date qua HTTP thường (KHÔNG chuyển hướng sang HTTPS); trả clock_pick(...) hoặc None."""
+    import email.utils, datetime as _dt
+    class _NoRedir(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl): return None
+    opener = urllib.request.build_opener(_NoRedir())
+    got = []
+    for u in srcs:
+        t0 = time.time(); hdrs = None
+        try:
+            req = urllib.request.Request(u, method="GET", headers={"User-Agent": "CloudBlue-Clock/1"})
+            with opener.open(req, timeout=timeout) as r: hdrs = r.headers
+        except urllib.error.HTTPError as e:
+            hdrs = e.headers
+            try: e.close()
+            except Exception: pass
+        except Exception: continue
+        t1 = time.time()
+        d = hdrs.get("Date") if hdrs else None
+        if not d: continue
+        try:
+            dt = email.utils.parsedate_to_datetime(d)
+            if dt.tzinfo is None: dt = dt.replace(tzinfo=_dt.timezone.utc)
+            srv = dt.timestamp() + 0.5
+            got.append((t1, srv + max(0.0, t1 - t0) / 2.0))
+        except Exception: continue
+    t_end = time.time()
+    return clock_pick([val + max(0.0, min(60.0, t_end - ts)) for ts, val in got])
+
+def is_clock_cert_err(e):
+    """Hàm thuần: True nếu lỗi SSL do đồng hồ máy chủ sai ('certificate has expired' / 'certificate is not yet valid')."""
+    s = (str(e or "") + " " + str(getattr(e, "reason", "") or "")).lower()
+    return "certificate has expired" in s or "certificate is not yet valid" in s
+
+def clock_rescue(why="", min_gap=600, force=False):
+    """Chỉ Windows: đo giờ qua HTTP thường; lệch ≥ 300 giây → w32tm /resync, vẫn lệch → PowerShell Set-Date.
+       Giới hạn 1 lần / min_gap giây qua logs/clock-rescue.json (trừ khi force). Trả True nếu sau cùng lệch < 300 giây."""
+    if os.name != "nt": return False
+    state_f = os.path.join(HOME, "logs", "clock-rescue.json")
+    if not force and min_gap > 0:
+        try:
+            prev = json.load(open(state_f, encoding="utf-8"))
+            dt_ = time.time() - float(prev.get("at") or 0)
+            if 0 <= dt_ < min_gap: return False
+        except Exception: pass
+    def _save(off_v, method, ok):
+        try:
+            os.makedirs(os.path.dirname(state_f), exist_ok=True)
+            tmp = state_f + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"at": round(time.time(), 1), "why": str(why or ""),
+                           "off": None if off_v is None else round(float(off_v), 1),
+                           "method": method, "ok": bool(ok)}, f, ensure_ascii=False)
+            os.replace(tmp, state_f)
+        except Exception: pass
+    _mono = getattr(time, "monotonic", time.time)
+    real = http_now(); m0 = _mono()
+    if real is None:
+        _save(None, "none", False)
+        print("[🕒 cứu đồng hồ] không lấy được giờ qua HTTP" + (f" ({why})" if why else ""), flush=True)
+        return False
+    off = time.time() - real
+    if abs(off) < 300:
+        _save(off, "none", True)
+        return True
+    for c in (["sc", "config", "w32time", "start=", "auto"], ["net", "start", "w32time"],
+              ["w32tm", "/config", "/manualpeerlist:time.windows.com,0x9 time.google.com,0x9 pool.ntp.org,0x9", "/syncfromflags:manual", "/update"],
+              ["w32tm", "/resync", "/force"]):
+        try: subprocess.run(c, capture_output=True, text=True, timeout=60)
+        except Exception: pass
+    time.sleep(5)
+    real2 = http_now(); m2 = _mono()
+    if real2 is not None and abs(time.time() - real2) < 300:
+        off2 = time.time() - real2
+        _save(off, "w32tm", True)
+        if isinstance(globals().get("_CLK"), dict): _CLK["s"].clear(); _CLK["off"] = 0.0
+        print(f"[🕒 cứu đồng hồ] lệch {off:+.0f} giây → đã đồng bộ bằng w32tm (còn {off2:+.0f} giây)" + (f" [{why}]" if why else ""), flush=True)
+        return True
+    base_real, base_m = (real2, m2) if real2 is not None else (real, m0)
+    ms = int((base_real + max(0.0, _mono() - base_m)) * 1000)
+    ps_cmd = f"Set-Date -Date ([DateTimeOffset]::FromUnixTimeMilliseconds({ms}).LocalDateTime) | Out-Null"
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
+                       capture_output=True, text=True, timeout=60)
+    except Exception: pass
+    off3 = time.time() - (base_real + max(0.0, _mono() - base_m))
+    ok = abs(off3) < 300
+    _save(off, "set-date", ok)
+    if ok and isinstance(globals().get("_CLK"), dict): _CLK["s"].clear(); _CLK["off"] = 0.0
+    print(f"[🕒 cứu đồng hồ] lệch {off:+.0f} giây → "
+          + (f"đã chỉnh bằng Set-Date (còn {off3:+.0f} giây)" if ok else f"Set-Date chưa chỉnh được (cần quyền Admin, vẫn lệch {off3:+.0f} giây)")
+          + (f" [{why}]" if why else ""), flush=True)
+    return ok
+
+def _clock_rescue_bg(why):
+    if not _CLK_RESCUE_LOCK.acquire(blocking=False): return
+    def _run():
+        try: clock_rescue(why)
+        except Exception: pass
+        finally: _CLK_RESCUE_LOCK.release()
+    try: threading.Thread(target=_run, daemon=True).start()
+    except Exception: _CLK_RESCUE_LOCK.release()
+
 def sb(method, path, body=None, extra=None):
     url = SB + "/rest/v1/" + path
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method, headers={**H, **(extra or {})})
     t0 = time.time()
-    with urllib.request.urlopen(req, timeout=30) as r:
-        t = r.read().decode()
-        _clk_sample(r, t0, time.time())
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            t = r.read().decode()
+            _clk_sample(r, t0, time.time())
+    except Exception as e:
+        if os.name == "nt" and is_clock_cert_err(e):
+            _clock_rescue_bg("sb: lỗi chứng chỉ do giờ")
+        raise
     if threading.current_thread() is threading.main_thread():
         _loop_t[0] = max(_loop_t[0], time.time())     # 14/11: vòng nhận đơn vẫn đang nhích (nhiều máy → 1 lượt dài) → không báo "đứng" nhầm
     return json.loads(t) if t else None
@@ -1586,7 +1718,8 @@ def _bg_apps():
 # KHÁCH NHẤT — mọi máy chủ đọc cùng bảng nên cùng chọn 1 máy) tự cài (hỏi GitHub 15 phút / lần). Chạy ổn đủ thời gian chờ → các máy chủ
 # khác tự theo như trên. Bản thử hỏng (2 lần) → dừng ở đó, báo Telegram, các máy chủ khác KHÔNG cài bản đó.
 # Tắt cho mọi máy chủ: web admin (settings.data.node_update.auto = false) · tắt riêng máy chủ này: TU_CAP_NHAT=0 trong cloudphone.conf.
-CPD_VER = "06/12d"
+# 08/12a · cứu đồng hồ: giờ sai nhiều năm (máy chủ 228 nhảy 2031) → lấy giờ qua HTTP thường, tự chỉnh — trước đây đo qua HTTPS nên không tự sửa được
+CPD_VER = "08/12a"
 SW_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 SW_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SW_TRIES_F = os.path.join(HOME, "logs", "cap-nhat-tu-dong.json")
@@ -4353,7 +4486,10 @@ def _mv_loop():
 if __name__ == "__main__":
     try: sys.stdout.reconfigure(line_buffering=True)   # in log ngay để xem bằng journalctl
     except Exception: pass
-    print(f"cloudphoned bản 06/12d chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
+    if WIN:
+        try: clock_rescue("khởi động")
+        except Exception as e: print("lỗi cứu đồng hồ lúc khởi động:", e)
+    print(f"cloudphoned bản 08/12a chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
           + (f" Card đồ hoạ ≥ {GPU_HOT}°C → tạm ngừng nhận máy mới + báo Telegram." if GPU_HOT else "")
           + (" Theo dõi tắt ngang / sập Windows (41/1001/6008)." if WIN else "")
           + (" Cân CPU giữa 2 CPU (dời máy ảo từ CPU nóng sang CPU nguội)." if CF_ON else "")

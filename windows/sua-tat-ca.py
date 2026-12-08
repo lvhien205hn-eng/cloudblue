@@ -1,7 +1,12 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120610 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120801 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        08/12a — 🕒 TỰ CỨU ĐỒNG HỒ SAI NHIỀU NĂM (máy chủ 228 nhảy 2031 → mọi HTTPS báo "certificate has expired"): _clock_job cũ đo
+#                 giờ qua HTTPS nên chết cùng lúc. Nay cloudphoned / sua-tat-ca / panel tự lấy giờ thật từ header Date qua HTTP thường
+#                 (≥ 2 nguồn khớp ±120 giây, không chuyển hướng HTTPS) → lệch ≥ 5 phút tự chạy w32tm /resync, vẫn lệch thì Set-Date;
+#                 ghi logs/clock-rescue.json (giới hạn 10 phút / lần). cloudphoned cứu lúc khởi động + khi sb() gặp lỗi chứng chỉ do giờ;
+#                 panel cứu trước cập nhật + thử lại 1 lần ở fast_dns.
 #        06/12k — 📶 4G/5G ÍT TRỄ + SIÊU NÉT NÉT HƠN — cbrtc 06.12k gắn playout-delay 10…100 ms (bộ đệm chống giật của web / app Android
 #                 ≤ 100 ms; trước 4G rung → 80–250 ms) · web-3.38 đệm trần 60 ms (mạng giật mạnh 100) · hạ bitrate khi RTT dồn ≥ 100 ms (4G không mất gói mà
 #                 trễ dần) · Siêu nét 10000 kbps, máy thật Siêu nét 1920. cbrtc.exe tải theo md5 ghim.
@@ -365,7 +370,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "06/12k"
+VER = "08/12a"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -384,11 +389,11 @@ RUN = {"changed": [], "p_upd": [], "p_rst": [], "probs": [], "done": False}
 ENV = dict(os.environ, PATH=os.path.join(B, "platform-tools") + os.pathsep + os.environ.get("PATH", ""), PYTHONIOENCODING="utf-8",
            PYTHONUTF8="1", ADB_LOCAL_TRANSPORT_MAX_PORT="5553")
 # (đường dẫn trên GitHub, tên file trên máy chủ, dấu chắc chắn của bản mới, dịch vụ)
-FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 06/12d", "cloudphoned"),
+FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 08/12a", "cloudphoned"),
          ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream"),
          ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "06/12e"', None),               # file MỚI (VPS trung chuyển nội địa) — xem NEW_WITH
          ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "03/12n"', "bluestream"),      # file MỚI của bluestream (trạm máy PC) — xem NEW_WITH
-         ("windows/panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel"),
+         ("windows/panel.py", "panel.py", 'PANEL_SUB = "08/12a"', "panel"),
          ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "06/12d"', None),
          ("cpapi.py", "cpapi.py", "cpapi bản 04/12c", "cpapi"),
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
@@ -398,8 +403,8 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 06/12d", "cloud
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
         "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd("),
-        "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _cf_loop("),
-        "panel.py": ("def ask_identity(",),
+        "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _cf_loop(", "def clock_rescue("),
+        "panel.py": ("def ask_identity(", "def clock_rescue("),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan("),
         "pcrelay.py": ("self.adm_told", "def _recheck("),
         "vnrelay.py": ('VNRELAY_VER = "', "def udp_port("),
@@ -411,7 +416,7 @@ def gen_of(data):
     m = GEN_RX.search(data or b"")
     return int(m.group(1)) if m else 0
 NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py", "vpsrelay.py": "cpapi.py", "maythat.py": "cpapi.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
-MARK_RUN = {"cloudphoned": "cloudphoned bản 06/12d", "bluestream": "bản 06/12g: lệnh tại chỗ cho bộ nén", "cpapi": "cpapi bản 04/12c"}   # dòng khởi động của bản mới (trong nhật ký)
+MARK_RUN = {"cloudphoned": "cloudphoned bản 08/12a", "bluestream": "bản 06/12g: lệnh tại chỗ cho bộ nén", "cpapi": "cpapi bản 04/12c"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}
 SVC_VN = {"cloudphoned": "nhận đơn (cloudphoned)", "bluestream": "phát hình (bluestream)", "cpapi": "công cụ máy (cpapi)"}
@@ -420,6 +425,120 @@ CYCLE_RX = r"phonectl\.py\S*\s+(?:restart|reconfig|resize|render|rootcfg|ramfix|
 HOME_PK = ("launcher", "lawnchair", "systemui", "keyguard", "trebuchet", "quickstep", "nexuslauncher", "com.android.settings")
 
 def say(*a): print(*a, flush=True)
+
+# 08/12a · cứu đồng hồ sai nhiều năm (lấy giờ thật qua HTTP thường, không chuyển hướng HTTPS → w32tm / Set-Date)
+CLOCK_HTTP_SRC = (
+    "http://www.google.com/generate_204",
+    "http://www.msftconnecttest.com/connecttest.txt",
+    "http://cloudflare.com/cdn-cgi/trace",
+    "http://www.apple.com/library/test/success.html",
+)
+
+def clock_pick(samples, tol=120):
+    """Hàm thuần: trả trung vị của nhóm lớn nhất các mốc giờ nằm trong ±tol giây với nhau (≥ 2 phần tử); không đủ → None.
+       Hoà cỡ nhóm → chọn nhóm có độ lệch (max - min) nhỏ nhất; vẫn hoà → nhóm có giá trị nhỏ nhất (ổn định)."""
+    xs = sorted(float(x) for x in (samples or ()) if x is not None)
+    if len(xs) < 2: return None
+    best = []
+    for i, a in enumerate(xs):
+        g = [b for b in xs[i:] if b - a <= tol]
+        if len(g) > len(best) or (len(g) == len(best) and g and best and (g[-1] - g[0]) < (best[-1] - best[0])):
+            best = g
+    if len(best) < 2: return None
+    m = len(best) // 2
+    return best[m] if len(best) % 2 else (best[m - 1] + best[m]) / 2.0
+
+def http_now(srcs=CLOCK_HTTP_SRC, timeout=6):
+    """Lấy giờ thật (epoch UTC) từ header Date qua HTTP thường (KHÔNG chuyển hướng sang HTTPS); trả clock_pick(...) hoặc None."""
+    import email.utils, datetime as _dt
+    class _NoRedir(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl): return None
+    opener = urllib.request.build_opener(_NoRedir())
+    got = []
+    for u in srcs:
+        t0 = time.time(); hdrs = None
+        try:
+            req = urllib.request.Request(u, method="GET", headers={"User-Agent": "CloudBlue-Clock/1"})
+            with opener.open(req, timeout=timeout) as r: hdrs = r.headers
+        except urllib.error.HTTPError as e:
+            hdrs = e.headers
+            try: e.close()
+            except Exception: pass
+        except Exception: continue
+        t1 = time.time()
+        d = hdrs.get("Date") if hdrs else None
+        if not d: continue
+        try:
+            dt = email.utils.parsedate_to_datetime(d)
+            if dt.tzinfo is None: dt = dt.replace(tzinfo=_dt.timezone.utc)
+            srv = dt.timestamp() + 0.5
+            got.append((t1, srv + max(0.0, t1 - t0) / 2.0))
+        except Exception: continue
+    t_end = time.time()
+    return clock_pick([val + max(0.0, min(60.0, t_end - ts)) for ts, val in got])
+
+def is_clock_cert_err(e):
+    """Hàm thuần: True nếu lỗi SSL do đồng hồ máy chủ sai ('certificate has expired' / 'certificate is not yet valid')."""
+    s = (str(e or "") + " " + str(getattr(e, "reason", "") or "")).lower()
+    return "certificate has expired" in s or "certificate is not yet valid" in s
+
+def clock_rescue(why="", min_gap=600, force=False):
+    """Chỉ Windows: đo giờ qua HTTP thường; lệch ≥ 300 giây → w32tm /resync, vẫn lệch → PowerShell Set-Date.
+       Giới hạn 1 lần / min_gap giây qua LOGS/clock-rescue.json (trừ khi force). Trả True nếu sau cùng lệch < 300 giây."""
+    if os.name != "nt": return False
+    state_f = os.path.join(LOGS, "clock-rescue.json")
+    if not force and min_gap > 0:
+        try:
+            prev = json.load(open(state_f, encoding="utf-8"))
+            dt_ = time.time() - float(prev.get("at") or 0)
+            if 0 <= dt_ < min_gap: return False
+        except Exception: pass
+    def _save(off_v, method, ok):
+        try:
+            os.makedirs(os.path.dirname(state_f), exist_ok=True)
+            tmp = state_f + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"at": round(time.time(), 1), "why": str(why or ""),
+                           "off": None if off_v is None else round(float(off_v), 1),
+                           "method": method, "ok": bool(ok)}, f, ensure_ascii=False)
+            os.replace(tmp, state_f)
+        except Exception: pass
+    _mono = getattr(time, "monotonic", time.time)
+    real = http_now(); m0 = _mono()
+    if real is None:
+        _save(None, "none", False)
+        print("[🕒 cứu đồng hồ] không lấy được giờ qua HTTP" + (f" ({why})" if why else ""), flush=True)
+        return False
+    off = time.time() - real
+    if abs(off) < 300:
+        _save(off, "none", True)
+        return True
+    for c in (["sc", "config", "w32time", "start=", "auto"], ["net", "start", "w32time"],
+              ["w32tm", "/config", "/manualpeerlist:time.windows.com,0x9 time.google.com,0x9 pool.ntp.org,0x9", "/syncfromflags:manual", "/update"],
+              ["w32tm", "/resync", "/force"]):
+        try: subprocess.run(c, capture_output=True, text=True, timeout=60)
+        except Exception: pass
+    time.sleep(5)
+    real2 = http_now(); m2 = _mono()
+    if real2 is not None and abs(time.time() - real2) < 300:
+        off2 = time.time() - real2
+        _save(off, "w32tm", True)
+        print(f"[🕒 cứu đồng hồ] lệch {off:+.0f} giây → đã đồng bộ bằng w32tm (còn {off2:+.0f} giây)" + (f" [{why}]" if why else ""), flush=True)
+        return True
+    base_real, base_m = (real2, m2) if real2 is not None else (real, m0)
+    ms = int((base_real + max(0.0, _mono() - base_m)) * 1000)
+    ps_cmd = f"Set-Date -Date ([DateTimeOffset]::FromUnixTimeMilliseconds({ms}).LocalDateTime) | Out-Null"
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
+                       capture_output=True, text=True, timeout=60)
+    except Exception: pass
+    off3 = time.time() - (base_real + max(0.0, _mono() - base_m))
+    ok = abs(off3) < 300
+    _save(off, "set-date", ok)
+    print(f"[🕒 cứu đồng hồ] lệch {off:+.0f} giây → "
+          + (f"đã chỉnh bằng Set-Date (còn {off3:+.0f} giây)" if ok else f"Set-Date chưa chỉnh được (cần quyền Admin, vẫn lệch {off3:+.0f} giây)")
+          + (f" [{why}]" if why else ""), flush=True)
+    return ok
 
 def run(cmd, t=30, raw=False):
     """Chạy 1 lệnh → chữ (hoặc byte). Không bao giờ ném lỗi; quá giờ → '' (chương trình bị tắt)."""
@@ -2489,6 +2608,8 @@ def tune_line():
 def main():
     c = conf(); node = c.get("NODE_ID") or "?"
     say(f"== CloudBlue · sửa tất cả ({VER}) · máy chủ {node} · {time.strftime('%d/%m %H:%M')}" + (" · CHỈ KIỂM" if ONLY_CHECK else "") + " ==")
+    try: clock_rescue("cập nhật", force=True)
+    except Exception as e_: say(f"   (cứu đồng hồ lỗi: {type(e_).__name__}: {str(e_)[:120]})")
     probs = []
     g = priv_gate()                                         # 17/11e: chạy khác quyền với bảng → dừng NGAY, không đụng gì
     if g and not ONLY_CHECK:
