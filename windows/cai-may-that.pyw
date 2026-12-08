@@ -1,0 +1,1248 @@
+# -*- coding: utf-8 -*-
+"""
+cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
+  • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
+  • Phân loại: ✅ root được · ⛔ bản Mỹ-Canada khoá bootloader · ❓ mẫu lạ
+  • 4 thao tác có xác nhận: Root + Magisk (ROM Tool), Chuẩn bị máy, Thêm vào kho, Kiểm & Sẵn sàng
+  • Mọi thao tác ghi bọc real_busy_set / real_busy_clear để cloudphoned không chen vào
+  • Không bao giờ in khoá dịch vụ / token / IP từ cloudphone.conf
+"""
+import ctypes
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+
+VER = "08/12a"
+B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
+if B not in sys.path:
+    sys.path.insert(0, B)
+
+LOGS = os.path.join(B, "logs")
+ADB = os.path.join(B, "platform-tools", "adb.exe")
+BASELINE_F = os.path.join(LOGS, "real-baseline.json")
+BUSY_F = os.path.join(LOGS, "real-busy.json")
+LOG_F = os.path.join(LOGS, "cai-may-that.log")
+LAUNCHER_APK = os.path.join(B, "cblauncher.apk")
+
+_vpy = os.path.join(B, "venv", "Scripts", "python.exe")
+PY = _vpy if os.path.isfile(_vpy) else (
+    os.path.join(os.path.dirname(sys.executable), "python.exe")
+    if sys.executable.lower().endswith("pythonw.exe")
+    else sys.executable
+)
+PYW = os.path.join(os.path.dirname(PY), "pythonw.exe")
+NOWIN = 0x08000000
+
+BG, CARD, FG, MUTED, BLUE, OK, BAD, WARN = (
+    "#0b1220", "#131d33", "#e6edf7", "#8aa0c0",
+    "#3b82f6", "#22c55e", "#ef4444", "#f59e0b",
+)
+
+ST_VN = {
+    "new": "🆕 Mới",
+    "ready": "✅ Sẵn sàng",
+    "rented": "👤 Đang thuê",
+    "maint": "🛠 Bảo trì",
+    "off": "🚫 Tắt",
+}
+
+ROMTOOL_CANDIDATES = (
+    r"C:\blue\romtool",
+    r"C:\blue\CloudBlue-ROM-Magisk-Tool",
+    r"C:\Users\Admin\Desktop\2\CloudBlue-ROM-Magisk-Tool\CloudBlue-ROM-Magisk-Tool",
+)
+
+VN_TZ = timezone(timedelta(hours=7))
+
+from realphone import (  # noqa: E402
+    Dev,
+    model_bootloader_locked,
+    model_root_via_recovery,
+    parse_current_wifi_ssid,
+    parse_home_activity,
+    root_supported,
+)
+from realtools import real_busy_clear, real_busy_set  # noqa: E402
+
+
+# ---------------------------------------------------------------------------
+# Hàm thuần (cấp module để test import trực tiếp)
+# ---------------------------------------------------------------------------
+
+def normalize_model(raw: str) -> str:
+    """Chuẩn hoá mã máy: bỏ khoảng trắng, đổi '_' -> '-' (VD: SM_G930K -> SM-G930K)."""
+    s = (raw or "").strip().replace("_", "-")
+    if not s:
+        return ""
+    if "not found" in s.lower() or s.lower().startswith("error:"):
+        return s
+    if re.match(r"^(?:SM-)?G9\d{2}", s, re.IGNORECASE):
+        return s.upper()
+    return s
+
+
+def classify_model(raw_model: str) -> dict:
+    """Phân loại mẫu máy (tên thân thiện S7/S9/S10, model_id kho, trạng thái root)."""
+    m = normalize_model(raw_model)
+    mu = m.upper()
+    if mu.startswith("SM-G93") or mu.startswith("G93"):
+        friendly, model_id = "Galaxy S7", "s7"
+    elif mu.startswith("SM-G96") or mu.startswith("G96"):
+        friendly, model_id = "Galaxy S9", "s9"
+    elif mu.startswith("SM-G97") or mu.startswith("G97"):
+        friendly, model_id = "Galaxy S10", "s10"
+    else:
+        friendly, model_id = (m or "Chưa rõ"), ""
+
+    can_root = root_supported(m) if m else False
+    locked = model_bootloader_locked(m) if m else False
+    via_rec = model_root_via_recovery(m) if m else False
+
+    if can_root:
+        root_code = "supported"
+        root_status = "✅ root được"
+    elif locked:
+        root_code = "locked"
+        root_status = "⛔ bản Mỹ-Canada khoá bootloader"
+    else:
+        root_code = "unknown"
+        root_status = "❓ mẫu lạ"
+
+    display = f"{friendly} ({m})" if (m and friendly != m) else (friendly or "?")
+    return {
+        "model": m,
+        "friendly": friendly,
+        "display": display,
+        "model_id": model_id,
+        "root_supported": can_root,
+        "bootloader_locked": locked,
+        "root_via_recovery": via_rec,
+        "root_code": root_code,
+        "root_status": root_status,
+    }
+
+
+def vn_iso_now() -> str:
+    """Thời gian hiện tại theo giờ Việt Nam (+07:00) dạng ISO 8601."""
+    return datetime.now(VN_TZ).isoformat()
+
+
+def baseline_is_valid(entry) -> bool:
+    """True nếu mục ảnh gốc hợp lệ: baseline.model không rỗng và không chứa 'not found'."""
+    if not isinstance(entry, dict):
+        return False
+    b = entry.get("baseline") if "baseline" in entry else entry
+    if not isinstance(b, dict):
+        return False
+    m = str(b.get("model") or "").strip()
+    if not m or "not found" in m.lower():
+        return False
+    return True
+
+
+def load_json_dict(path: str) -> dict:
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def merge_baseline_atomic(path: str, serial: str, baseline: dict, model: str = "", prepped: str = None) -> dict:
+    """Ghi nguyên tử ảnh gốc vào real-baseline.json (ghi .tmp -> os.replace), giữ nguyên mục/khoá cũ.
+    Từ chối nếu baseline.model rỗng hoặc chứa 'not found'.
+    """
+    if not isinstance(baseline, dict):
+        raise ValueError("Ảnh gốc không hợp lệ (không phải dict).")
+    b_model = str(baseline.get("model") or "").strip()
+    if not b_model or "not found" in b_model.lower():
+        raise ValueError(f"Ảnh gốc không hợp lệ: model={b_model!r} (rỗng hoặc chứa 'not found').")
+
+    sr = str(serial or "").strip()
+    if not sr:
+        raise ValueError("Thiếu serial khi lưu ảnh gốc.")
+
+    data = load_json_dict(path)
+    rec = dict(data.get(sr)) if isinstance(data.get(sr), dict) else {}
+    rec["baseline"] = baseline
+    rec["prepped"] = prepped or vn_iso_now()
+    eff_model = normalize_model(model or b_model)
+    if model_bootloader_locked(eff_model):
+        rec["bootloader_locked"] = True
+        rec["root_supported"] = False
+    data[sr] = rec
+
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+        f.flush()
+    os.replace(tmp, path)
+    return rec
+
+
+def find_romtool_dir(cfg: dict = None) -> str:
+    """Tìm thư mục ROM Tool chứa romtool.py: ưu tiên ROMTOOL_DIR trong cloudphone.conf."""
+    cands = []
+    if isinstance(cfg, dict):
+        d0 = (cfg.get("ROMTOOL_DIR") or "").strip()
+        if d0:
+            cands.append(d0)
+    cands.extend(ROMTOOL_CANDIDATES)
+    for d in cands:
+        if d and os.path.isfile(os.path.join(d, "romtool.py")):
+            return d
+    return ""
+
+
+def missing_model_sql(model_id: str, friendly: str = "") -> str:
+    """Câu SQL gợi ý (chỉ hiển thị, không chạy) khi bảng real_models thiếu mẫu."""
+    presets = {
+        "s7": "insert into real_models (id,name,android,ram,cpu,res,price_day,active,sort) values ('s7','Galaxy S7','8',4,8,'1440x2560',0,false,3) on conflict (id) do nothing;",
+        "s9": "insert into real_models (id,name,android,ram,cpu,res,price_day,active,sort) values ('s9','Galaxy S9','10',4,8,'1440x2960',0,false,2) on conflict (id) do nothing;",
+        "s10": "insert into real_models (id,name,android,ram,cpu,res,price_day,active,sort) values ('s10','Galaxy S10','12',8,8,'1440x3040',0,false,1) on conflict (id) do nothing;",
+    }
+    mid = (model_id or "").strip().lower()
+    if mid in presets:
+        return presets[mid]
+    safe_id = re.sub(r"[^a-z0-9_-]", "", mid) or "s7"
+    safe_name = (friendly or safe_id).replace("'", "''")
+    return (
+        f"insert into real_models (id,name,android,ram,cpu,res,price_day,active,sort) "
+        f"values ('{safe_id}','{safe_name}','10',4,8,'1080x2280',0,false,9) on conflict (id) do nothing;"
+    )
+
+
+HEADLESS_EXIT_VI = {
+    0: "thành công",
+    1: "thất bại",
+    3: "đã huỷ",
+    4: "hết giờ chờ — còn việc cần người làm trên máy",
+    5: "máy đang được tiến trình ROM Tool khác root",
+    6: "ROM Tool đang bận với máy khác",
+}
+
+
+def romtool_status_text(st: dict) -> str:
+    """Tóm tắt file trạng thái của `romtool.py --auto-headless` (phase / step_i / msg / blockers)."""
+    if not isinstance(st, dict) or not st:
+        return ""
+    parts = []
+    for k in ("phase", "step_i", "state", "step", "msg"):
+        v = st.get(k)
+        if v not in (None, ""):
+            parts.append(f"{k}={v}")
+    for b in st.get("blockers") or []:
+        if isinstance(b, dict) and (b.get("msg") or b.get("code")):
+            parts.append(("⚠ CẦN NGƯỜI: " if b.get("human") else "⚠ ") + str(b.get("msg") or b.get("code")))
+    return " | ".join(parts) if parts else json.dumps(st, ensure_ascii=False)[:180]
+
+
+def can_enable_actions(dev_info: dict, db_ok: bool, working: bool = False) -> dict:
+    """Tính trạng thái bật/tắt của 4 nút thao tác cho máy đang chọn."""
+    if working or not isinstance(dev_info, dict):
+        return {"root": False, "prep": False, "add": False, "verify": False}
+    # Máy đang bận (cloudphoned khởi động lại / thao tác khác) → khoá mọi nút
+    usb_ok = dev_info.get("usb_state") == "device" and not dev_info.get("busy")
+    db_row = dev_info.get("db") or {}
+    has_db = bool(db_row)
+    has_phone = bool(db_row.get("phone_id"))
+    is_rented = (db_row.get("status") == "rented") or has_phone
+
+    can_root = (
+        usb_ok
+        and db_ok                                   # 08/12 (Claude): không đọc được kho → không biết máy có đang thuê → khoá
+        and bool(dev_info.get("root_supported"))
+        and not bool(dev_info.get("rooted"))
+        and str(dev_info.get("oem_unlock") or "") == "1"
+        and not is_rented
+    )
+    can_prep = usb_ok and db_ok and not is_rented   # 08/12 (Claude): như trên
+    can_add = usb_ok and db_ok and not has_db and bool(dev_info.get("model_id"))
+    can_verify = usb_ok and bool(dev_info.get("has_baseline")) and not is_rented
+    return {"root": can_root, "prep": can_prep, "add": can_add, "verify": can_verify}
+
+
+# ---------------------------------------------------------------------------
+# Cấu hình, ADB & Supabase (KHÔNG in khoá bí mật / token / IP)
+# ---------------------------------------------------------------------------
+
+def conf() -> dict:
+    d = {}
+    try:
+        with open(os.path.join(B, "cloudphone.conf"), encoding="utf-8-sig") as f:
+            for ln in f:
+                ln = ln.strip()
+                if ln and not ln.startswith("#") and "=" in ln:
+                    k, v = ln.split("=", 1)
+                    d[k.strip()] = v.strip().strip('"')
+    except OSError:
+        pass
+    return d
+
+
+def svc_env() -> dict:
+    e = dict(
+        os.environ,
+        CB_HOME=B,
+        BLUE_HOME=B,
+        ADB_LOCAL_TRANSPORT_MAX_PORT="5553",
+        PYTHONIOENCODING="utf-8",
+        PYTHONUTF8="1",
+        PYTHONUNBUFFERED="1",
+    )
+    e["PATH"] = os.path.join(B, "platform-tools") + os.pathsep + e.get("PATH", "")
+    return e
+
+
+def adb_run(args: list, timeout: int = 15):
+    """Chạy adb với timeout (mặc định <= 20s), trả về (returncode, stdout+stderr)."""
+    if not os.path.isfile(ADB):
+        return 127, "không tìm thấy adb.exe"
+    try:
+        r = subprocess.run(
+            [ADB] + list(args),
+            capture_output=True,
+            timeout=timeout,
+            creationflags=NOWIN,
+            env=svc_env(),
+            cwd=B,
+        )
+        out = (r.stdout or b"") + (r.stderr or b"")
+        return int(r.returncode), out.decode("utf-8", "replace")
+    except subprocess.TimeoutExpired:
+        return 124, "hết thời gian chờ adb"
+    except Exception as e:
+        return 1, f"lỗi adb: {type(e).__name__}"
+
+
+def adb_devices() -> dict:
+    """Đọc danh sách máy USB thật từ `adb devices -l` (timeout 15s)."""
+    if not os.path.isfile(ADB):
+        return {}
+    try:
+        r = subprocess.run(
+            [ADB, "devices", "-l"],
+            capture_output=True,
+            timeout=15,
+            creationflags=NOWIN,
+            env=svc_env(),
+            cwd=B,
+        )
+        out = (r.stdout or b"").decode("utf-8", "replace")
+    except Exception:
+        return {}
+    d = {}
+    for ln in out.splitlines():
+        s = ln.strip()
+        # Bỏ dòng tiêu đề và dòng "* daemon not running; starting now…" khi adb vừa khởi động
+        if not s or s.startswith("*") or s.lower().startswith("list of devices"):
+            continue
+        q = s.split()
+        if len(q) >= 2 and ":" not in q[0]:
+            m = re.search(r"model:(\S+)", ln)
+            d[q[0]] = {"state": q[1], "model": normalize_model(m.group(1) if m else "")}
+    return d
+
+
+def make_sh(serial: str):
+    """Tạo callable sh(cmd, timeout=20) cho realphone.Dev."""
+    def _sh(cmd: str, timeout: int = 20):
+        t = max(5, int(timeout or 20))
+        return adb_run(["-s", serial, "shell", cmd], timeout=t)
+    return _sh
+
+
+def make_install(serial: str):
+    """Tạo callable install(apk) chạy `adb -s <serial> install -r --user 0 <apk>`."""
+    def _install(apk: str):
+        return adb_run(["-s", serial, "install", "-r", "--user", "0", apk], timeout=120)
+    return _install
+
+
+class Db:
+    """Giao tiếp REST Supabase bằng khoá dịch vụ trong cloudphone.conf (KHÔNG in ra)."""
+
+    def __init__(self, c: dict):
+        self.url = (c.get("SUPABASE_URL") or "").rstrip("/")
+        self.key = c.get("SUPABASE_SERVICE_KEY") or ""
+        self.node = c.get("NODE_ID") or ""
+
+    def ok(self) -> bool:
+        return bool(self.url and self.key)
+
+    def req(self, method: str, path: str, body=None, extra=None):
+        h = {
+            "apikey": self.key,
+            "Authorization": "Bearer " + self.key,
+            "Content-Type": "application/json",
+        }
+        if extra:
+            h.update(extra)
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        rq = urllib.request.Request(self.url + "/rest/v1/" + path, data=data, method=method, headers=h)
+        try:
+            with urllib.request.urlopen(rq, timeout=15) as r:
+                t = r.read().decode("utf-8", "replace")
+                return json.loads(t) if t.strip() else None
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"máy chủ dữ liệu trả lỗi {e.code}") from None
+        except Exception as e:
+            raise RuntimeError("không nối được máy chủ dữ liệu (" + type(e).__name__ + ")") from None
+
+    def devices_by_serial(self) -> dict:
+        rows = self.req(
+            "GET",
+            "real_devices?select=id,model_id,label,node,serial,status,phone_id,last_seen,note&order=label",
+        ) or []
+        return {r.get("serial"): r for r in rows if r.get("serial")}
+
+    def has_model(self, model_id: str) -> bool:
+        q = urllib.parse.quote(str(model_id or ""), safe="")
+        rows = self.req("GET", f"real_models?id=eq.{q}&select=id") or []
+        return bool(rows)
+
+    def add_device(self, model_id: str, label: str, serial: str):
+        body = {
+            "model_id": model_id,
+            "label": label,
+            "node": self.node,
+            "serial": serial,
+            "status": "new",
+            "note": "Thêm từ công cụ Cài máy (08/12)",
+        }
+        self.req("POST", "real_devices", body, {"Prefer": "return=minimal"})
+
+    def mark_ready(self, dev_id: str) -> bool:
+        """PATCH new -> ready. Trả False nếu không có dòng nào khớp (máy đã đổi trạng thái giữa chừng)."""
+        q = urllib.parse.quote(str(dev_id or ""), safe="")
+        rows = self.req(
+            "PATCH",
+            f"real_devices?id=eq.{q}&status=eq.new&phone_id=is.null",
+            {"status": "ready", "note": None},
+            {"Prefer": "return=representation"},
+        )
+        return bool(rows)
+
+
+PROBE_TTL = 60.0  # giây — tránh chạy su/dumpsys mỗi 5 giây trên máy khách đang dùng
+
+
+def probe_device(serial: str, usb_meta: dict, db_row: dict, baselines: dict, busies: dict,
+                 cache: dict = None, force: bool = False) -> dict:
+    """Quét đầy đủ thông tin 1 máy đang cắm (chỉ đọc, mọi lệnh adb timeout <= 20s).
+    `cache` (serial -> (t, state, adb_dict)): dùng lại kết quả adb trong PROBE_TTL giây; máy đang bận
+    (real-busy.json) thì không chạm adb, dùng lại kết quả cũ nếu có.
+    """
+    state = (usb_meta or {}).get("state") or "unknown"
+    busy_entry = busies.get(serial) if isinstance(busies, dict) else None
+    busy_what = ""
+    if isinstance(busy_entry, dict) and float(busy_entry.get("until") or 0) > time.time():
+        busy_what = str(busy_entry.get("what") or "")
+
+    hit = cache.get(serial) if isinstance(cache, dict) else None
+    if hit and hit[1] == state and (busy_what or (not force and time.time() - hit[0] < PROBE_TTL)):
+        adb_d = hit[2]
+    else:
+        adb_d = _probe_adb(serial, state, normalize_model((usb_meta or {}).get("model") or ""),
+                           skip=bool(busy_what))
+        if isinstance(cache, dict) and not busy_what:
+            cache[serial] = (time.time(), state, adb_d)
+    return _compose(serial, state, adb_d, db_row, baselines, busy_what)
+
+
+def _probe_adb(serial: str, state: str, fallback_model: str, skip: bool = False) -> dict:
+    model_raw = fallback_model
+    android_ver = ""
+    oem_unlock = ""
+    warranty_bit = ""
+    has_magisk = False
+    rooted = False
+    wifi_ssid = ""
+    battery = ""
+    home_act = ""
+
+    if state == "device" and not skip:
+        script = (
+            'echo "CB_MODEL=$(getprop ro.product.model)"; '
+            'echo "CB_ANDROID=$(getprop ro.build.version.release)"; '
+            'echo "CB_OEM=$(getprop sys.oem_unlock_allowed)"; '
+            'echo "CB_KNOX=$(getprop ro.boot.warranty_bit)"; '
+            'echo "CB_MAGISK=$(pm path com.topjohnwu.magisk 2>/dev/null | head -n 1)"; '
+            'echo "CB_BAT=$(dumpsys battery 2>/dev/null | grep -m1 level:)"; '
+            'echo "CB_HOME=$(cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -n 1)"; '
+            'echo "CB_WIFI_BEGIN"; '
+            'cmd wifi status 2>/dev/null | grep -m1 "Wifi is" || dumpsys wifi 2>/dev/null | grep -m1 mWifiInfo; '
+            'echo "CB_WIFI_END"'
+        )
+        rc, out = adb_run(["-s", serial, "shell", script], timeout=15)
+        if rc == 0 and out:
+            in_wifi = False
+            wifi_lines = []
+            for ln in out.splitlines():
+                s = ln.strip()
+                if s == "CB_WIFI_BEGIN":
+                    in_wifi = True
+                    continue
+                if s == "CB_WIFI_END":
+                    in_wifi = False
+                    continue
+                if in_wifi:
+                    wifi_lines.append(ln)
+                    continue
+                if s.startswith("CB_MODEL="):
+                    val = s.split("=", 1)[1].strip()
+                    if val:
+                        model_raw = val
+                elif s.startswith("CB_ANDROID="):
+                    android_ver = s.split("=", 1)[1].strip()
+                elif s.startswith("CB_OEM="):
+                    oem_unlock = s.split("=", 1)[1].strip()
+                elif s.startswith("CB_KNOX="):
+                    warranty_bit = s.split("=", 1)[1].strip()
+                elif s.startswith("CB_MAGISK="):
+                    has_magisk = "package:" in s.split("=", 1)[1]
+                elif s.startswith("CB_BAT="):
+                    m_b = re.search(r"(\d+)", s.split("=", 1)[1])
+                    if m_b:
+                        battery = m_b.group(1) + "%"
+                elif s.startswith("CB_HOME="):
+                    home_act = parse_home_activity(s.split("=", 1)[1])
+            wifi_ssid = parse_current_wifi_ssid("\n".join(wifi_lines))
+
+        _, out_su = adb_run(["-s", serial, "shell", "su -c id"], timeout=10)
+        rooted = "uid=0" in (out_su or "")
+
+    return {
+        "model_raw": model_raw, "android": android_ver, "oem_unlock": oem_unlock,
+        "warranty_bit": warranty_bit, "has_magisk": has_magisk, "rooted": rooted,
+        "wifi_ssid": wifi_ssid, "battery": battery, "home": home_act,
+    }
+
+
+def _compose(serial: str, state: str, a: dict, db_row: dict, baselines: dict, busy_what: str) -> dict:
+    model_raw = a["model_raw"]
+    android_ver = a["android"]
+    oem_unlock = a["oem_unlock"]
+    warranty_bit = a["warranty_bit"]
+    has_magisk = a["has_magisk"]
+    rooted = a["rooted"]
+    wifi_ssid = a["wifi_ssid"]
+    battery = a["battery"]
+    home_act = a["home"]
+
+    cls = classify_model(model_raw)
+    b_entry = baselines.get(serial) if isinstance(baselines, dict) else None
+    has_base = baseline_is_valid(b_entry)
+
+    if state != "device":
+        rooted_text = f"⚠ {state}"
+    elif rooted and has_magisk:
+        rooted_text = "✅ Đã root (Magisk)"
+    elif rooted:
+        rooted_text = "✅ Đã root"
+    elif has_magisk:
+        rooted_text = "⚠ Có Magisk (chưa root)"
+    else:
+        rooted_text = "❌ Chưa root"
+
+    if state != "device":
+        oem_text = "—"
+    elif oem_unlock == "1":
+        oem_text = "✅ 1 (đã bật)"
+    elif oem_unlock == "0":
+        oem_text = "❌ 0 (tắt)"
+    else:
+        oem_text = oem_unlock or "—"
+
+    db_st = (db_row or {}).get("status") or ""
+    kho_text = ST_VN.get(db_st, db_st) if db_row else "chưa có"
+    if (db_row or {}).get("phone_id"):
+        kho_text += " (có khách)"
+
+    return {
+        "serial": serial,
+        "usb_state": state,
+        "model": cls["model"],
+        "friendly": cls["friendly"],
+        "display": cls["display"],
+        "model_id": cls["model_id"],
+        "android": android_ver or (state if state != "device" else "?"),
+        "root_supported": cls["root_supported"],
+        "bootloader_locked": cls["bootloader_locked"],
+        "root_via_recovery": cls["root_via_recovery"],
+        "root_code": cls["root_code"],
+        "root_status": cls["root_status"],
+        "rooted": rooted,
+        "has_magisk": has_magisk,
+        "rooted_text": rooted_text,
+        "oem_unlock": oem_unlock,
+        "oem_text": oem_text,
+        "warranty_bit": warranty_bit,
+        "wifi_ssid": wifi_ssid,
+        "battery": battery,
+        "home": home_act,
+        "db": db_row or None,
+        "kho_text": kho_text,
+        "has_baseline": has_base,
+        "baseline_text": "✅ Có" if has_base else "❌ Chưa có",
+        "baseline_entry": b_entry if has_base else None,
+        "busy": busy_what,
+    }
+
+
+def scan_once(cfg: dict = None) -> list:
+    """Quét 1 lượt các máy đang cắm (chỉ đọc) -> list[dict] an toàn để in JSON."""
+    c = cfg if isinstance(cfg, dict) else conf()
+    db = Db(c)
+    devs = adb_devices()
+    baselines = load_json_dict(BASELINE_F)
+    busies = load_json_dict(BUSY_F)
+    db_map = {}
+    if db.ok():
+        try:
+            db_map = db.devices_by_serial()
+        except Exception:
+            db_map = {}
+    out = []
+    for sr in sorted(devs.keys()):
+        info = probe_device(sr, devs.get(sr), db_map.get(sr), baselines, busies)
+        out.append(info)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Ghi nhật ký tệp + chống mở trùng cửa sổ
+# ---------------------------------------------------------------------------
+
+_LOG_LOCK = threading.Lock()
+_MUTEX_HANDLE = None
+
+
+def append_log_file(msg: str):
+    try:
+        os.makedirs(LOGS, exist_ok=True)
+        line = time.strftime("%Y-%m-%d %H:%M:%S ") + str(msg) + "\n"
+        with _LOG_LOCK:
+            with open(LOG_F, "a", encoding="utf-8") as f:
+                f.write(line)
+    except Exception:
+        pass
+
+
+def single_instance() -> bool:
+    global _MUTEX_HANDLE
+    try:
+        h = ctypes.windll.kernel32.CreateMutexW(None, False, "CloudBlueCaiMayThat")
+        _MUTEX_HANDLE = h
+        return not (h and ctypes.windll.kernel32.GetLastError() == 183)
+    except Exception:
+        return True
+
+
+# ---------------------------------------------------------------------------
+# Giao diện Tkinter
+# ---------------------------------------------------------------------------
+
+class App:
+    def __init__(self):
+        import tkinter as tk
+        from tkinter import messagebox, ttk
+
+        self.tk = tk
+        self.ttk = ttk
+        self.mb = messagebox
+
+        self.c = conf()
+        self.db = Db(self.c)
+        self.devices = {}
+        self.selected_serial = None
+        self.working = False
+        self.active_cancel_path = None
+        self.scan_lock = threading.Lock()
+        self.probe_cache = {}
+        self._force_next = False
+        self.last_db_err = ""
+        self.romtool_dir = find_romtool_dir(self.c)
+
+        self.r = r = tk.Tk()
+        r.title(f"CloudBlue — Nhận diện & Cài máy thật ({VER})")
+        r.geometry("1120x740")
+        r.minsize(980, 640)
+        r.configure(bg=BG)
+
+        st = ttk.Style()
+        st.theme_use("clam")
+        st.configure("Treeview", background=CARD, fieldbackground=CARD, foreground=FG, rowheight=27, borderwidth=0)
+        st.configure("Treeview.Heading", background="#1e2a44", foreground=FG, font=("Segoe UI", 9, "bold"))
+        st.map("Treeview", background=[("selected", "#1d4ed8")], foreground=[("selected", "white")])
+
+        # Thanh tiêu đề
+        top = tk.Frame(r, bg=BG)
+        top.pack(fill="x", padx=14, pady=(12, 6))
+        tk.Label(top, text="🧰 Nhận diện & Cài máy thật", fg=BLUE, bg=BG, font=("Segoe UI", 16, "bold")).pack(side="left")
+        tk.Label(
+            top,
+            text=f"  {self.db.node or '?'} · bản {VER} · tự quét mỗi 5 giây",
+            fg=MUTED,
+            bg=BG,
+            font=("Segoe UI", 10),
+        ).pack(side="left", pady=(5, 0))
+        tk.Button(
+            top,
+            text="↻ Quét ngay",
+            command=lambda: self.scan_now(force=True),
+            bg="#1e2a44",
+            fg=FG,
+            relief="flat",
+            padx=12,
+            pady=5,
+            font=("Segoe UI", 9, "bold"),
+        ).pack(side="right")
+
+        # Bảng các máy đang cắm
+        f_tbl = tk.LabelFrame(r, text=" Điện thoại thật đang cắm USB ", bg=BG, fg=MUTED, font=("Segoe UI", 10))
+        f_tbl.pack(fill="both", expand=True, padx=14, pady=4)
+
+        cols = ("may", "serial", "android", "root_ok", "rooted", "oem", "kho", "baseline")
+        self.tv = ttk.Treeview(f_tbl, columns=cols, show="headings", height=7, selectmode="browse")
+        col_defs = (
+            ("may", "Máy", 190),
+            ("serial", "Serial", 145),
+            ("android", "Android", 68),
+            ("root_ok", "Root được?", 215),
+            ("rooted", "Đã root?", 145),
+            ("oem", "OEM unlock", 95),
+            ("kho", "Trong kho", 130),
+            ("baseline", "Ảnh gốc", 80),
+        )
+        for cid, title, width in col_defs:
+            self.tv.heading(cid, text=title)
+            self.tv.column(cid, width=width, anchor="w")
+        sb = ttk.Scrollbar(f_tbl, orient="vertical", command=self.tv.yview)
+        self.tv.configure(yscrollcommand=sb.set)
+        self.tv.pack(side="left", fill="both", expand=True, padx=(8, 0), pady=6)
+        sb.pack(side="right", fill="y", padx=(0, 8), pady=6)
+        self.tv.bind("<<TreeviewSelect>>", self.on_select)
+
+        # Khung chi tiết + 4 nút
+        f_det = tk.LabelFrame(r, text=" Chi tiết máy đang chọn & Thao tác ", bg=BG, fg=MUTED, font=("Segoe UI", 10))
+        f_det.pack(fill="x", padx=14, pady=6)
+
+        self.det_lbl = tk.Label(
+            f_det,
+            text="Chọn một máy trong bảng phía trên để xem chi tiết và thao tác.",
+            fg=FG,
+            bg=CARD,
+            anchor="w",
+            justify="left",
+            font=("Consolas", 9),
+            padx=10,
+            pady=8,
+        )
+        self.det_lbl.pack(fill="x", padx=8, pady=(6, 6))
+
+        btn_bar = tk.Frame(f_det, bg=BG)
+        btn_bar.pack(fill="x", padx=8, pady=(0, 6))
+
+        def mk_btn(text, cmd, col):
+            b = tk.Button(
+                btn_bar,
+                text=text,
+                command=cmd,
+                bg=col,
+                fg="white",
+                disabledforeground="#64748b",
+                relief="flat",
+                padx=12,
+                pady=7,
+                font=("Segoe UI", 9, "bold"),
+                activebackground=col,
+                state="disabled",
+            )
+            b.pack(side="left", padx=(0, 8))
+            return b
+
+        self.btn_root = mk_btn("🔓 Root + Magisk (ROM Tool)", self.act_root, "#dc2626")
+        self.btn_prep = mk_btn("🧰 Chuẩn bị máy", self.act_prep, BLUE)
+        self.btn_add = mk_btn("➕ Thêm vào kho", self.act_add, "#0ea5e9")
+        self.btn_verify = mk_btn("✅ Kiểm & Sẵn sàng", self.act_verify, OK)
+        self.btn_cancel = mk_btn("⏹ Huỷ", self.act_cancel, WARN)
+        self.btn_cancel.pack_configure(side="right", padx=(8, 0))
+
+        self.prog_lbl = tk.Label(f_det, text="", fg=WARN, bg=BG, anchor="w", font=("Segoe UI", 9, "bold"))
+        self.prog_lbl.pack(fill="x", padx=8, pady=(0, 6))
+
+        # Ô nhật ký
+        f_log = tk.LabelFrame(r, text=" Nhật ký (logs\\cai-may-that.log) ", bg=BG, fg=MUTED, font=("Segoe UI", 10))
+        f_log.pack(fill="x", padx=14, pady=(0, 12))
+        self.log_box = tk.Text(f_log, height=9, bg=CARD, fg=FG, relief="flat", font=("Consolas", 9), wrap="word")
+        self.log_box.pack(fill="x", padx=8, pady=6)
+
+        self.say(f"Mở công cụ Nhận diện & Cài máy thật {VER} · nút={self.db.node or '?'}")
+        if not self.db.ok():
+            self.say("⚠ cloudphone.conf thiếu cấu hình kho dữ liệu — các nút kho sẽ tạm khoá.")
+        if self.romtool_dir:
+            self.say(f"Tìm thấy ROM Tool tại: {self.romtool_dir}")
+        else:
+            self.say("⚠ Chưa tìm thấy romtool.py — nút Root sẽ báo thiếu ROM Tool khi bấm.")
+
+        r.protocol("WM_DELETE_WINDOW", self.on_close)
+        r.after(200, self.tick)
+
+    def on_close(self):
+        if self.working and not self.mb.askyesno(
+            "Đang chạy thao tác",
+            "Đang có thao tác chạy (Root / Chuẩn bị / Kiểm). Đóng cửa sổ bây giờ sẽ không theo dõi tiếp "
+            "(ROM Tool vẫn chạy ngầm tới khi xong).\n\nVẫn đóng?",
+        ):
+            return
+        self.r.destroy()
+
+    # ---- Nhật ký & tiến độ ----
+    def say(self, msg: str):
+        append_log_file(msg)
+
+        def _w():
+            try:
+                self.log_box.insert("end", time.strftime("%H:%M:%S ") + str(msg) + "\n")
+                self.log_box.see("end")
+                if int(self.log_box.index("end-1c").split(".")[0]) > 500:
+                    self.log_box.delete("1.0", "120.0")
+            except Exception:
+                pass
+
+        try:
+            self.r.after(0, _w)
+        except Exception:
+            pass
+
+    def set_progress(self, text: str, color: str = WARN):
+        def _w():
+            try:
+                self.prog_lbl.config(text=text, fg=color)
+            except Exception:
+                pass
+
+        try:
+            self.r.after(0, _w)
+        except Exception:
+            pass
+
+    # ---- Quét định kỳ mỗi 5 giây ----
+    def tick(self):
+        self.scan_now()
+        self.r.after(5000, self.tick)
+
+    def scan_now(self, force: bool = False):
+        if force:
+            self._force_next = True
+        threading.Thread(target=self._scan_bg, daemon=True).start()
+
+    def _scan_bg(self):
+        if not self.scan_lock.acquire(blocking=False):
+            return
+        try:
+            force, self._force_next = self._force_next, False
+            devs = adb_devices()
+            baselines = load_json_dict(BASELINE_F)
+            busies = load_json_dict(BUSY_F)
+            db_map = {}
+            db_err = ""
+            if self.db.ok():
+                try:
+                    db_map = self.db.devices_by_serial()
+                except Exception as e:
+                    db_err = str(e)
+            results = {}
+            for sr in sorted(devs.keys()):
+                results[sr] = probe_device(sr, devs.get(sr), db_map.get(sr), baselines, busies,
+                                           cache=self.probe_cache, force=force)
+            for gone in [k for k in self.probe_cache if k not in devs]:
+                self.probe_cache.pop(gone, None)
+            self.r.after(0, lambda: self._paint_scan(results, db_err))
+        finally:
+            self.scan_lock.release()
+
+    def _paint_scan(self, results: dict, db_err: str):
+        if db_err and db_err != self.last_db_err:
+            self.say(f"⚠ Không đọc được kho: {db_err}")
+        self.last_db_err = db_err
+
+        self.devices = results
+        prev_sel = self.selected_serial
+        self.tv.delete(*self.tv.get_children())
+        for sr, info in results.items():
+            self.tv.insert(
+                "",
+                "end",
+                iid=sr,
+                values=(
+                    info["display"],
+                    sr,
+                    info["android"],
+                    info["root_status"],
+                    info["rooted_text"],
+                    info["oem_text"],
+                    info["kho_text"],
+                    info["baseline_text"],
+                ),
+            )
+        if prev_sel and prev_sel in results:
+            self.tv.selection_set(prev_sel)
+            self.selected_serial = prev_sel
+        elif results and not prev_sel:
+            first = next(iter(results))
+            self.tv.selection_set(first)
+            self.selected_serial = first
+        elif prev_sel not in results:
+            self.selected_serial = None
+        self._update_detail()
+
+    def on_select(self, _ev=None):
+        sel = self.tv.selection()
+        self.selected_serial = sel[0] if sel else None
+        self._update_detail()
+
+    def _update_detail(self):
+        info = self.devices.get(self.selected_serial) if self.selected_serial else None
+        if not info:
+            self.det_lbl.config(text="Chưa chọn máy nào (hoặc chưa có điện thoại cắm USB).")
+            self._set_buttons(can_enable_actions(None, self.db.ok(), self.working))
+            return
+
+        db_row = info.get("db") or {}
+        rec_note = " · S10 root qua recovery" if info.get("root_via_recovery") else ""
+        busy_note = f" · ⏳ Đang bận ({info['busy']})" if info.get("busy") else ""
+        lines = [
+            f"Máy: {info['display']}   |   Serial: {info['serial']}   |   USB: {info['usb_state']}   |   Android: {info['android']}{busy_note}",
+            f"Phân loại: {info['root_status']}{rec_note}   |   Đã root: {info['rooted_text']}   |   OEM unlock: {info['oem_text']}   |   Knox: {info.get('warranty_bit') or '—'}",
+            f"Wi-Fi: {info.get('wifi_ssid') or '(không/chưa nối)'}   |   Pin: {info.get('battery') or '—'}   |   Màn chính: {info.get('home') or '—'}",
+            f"Kho: {info['kho_text']}"
+            + (f" · label={db_row.get('label')} · model_id={db_row.get('model_id')}" if db_row else f" · model_id dự kiến={info.get('model_id') or '?'}")
+            + f"   |   Ảnh gốc: {info['baseline_text']}",
+        ]
+        self.det_lbl.config(text="\n".join(lines))
+        self._set_buttons(can_enable_actions(info, self.db.ok(), self.working))
+
+    def _set_buttons(self, st: dict):
+        self.btn_root.config(state="normal" if st["root"] else "disabled")
+        self.btn_prep.config(state="normal" if st["prep"] else "disabled")
+        self.btn_add.config(state="normal" if st["add"] else "disabled")
+        self.btn_verify.config(state="normal" if st["verify"] else "disabled")
+        self.btn_cancel.config(state="normal" if self.active_cancel_path else "disabled")
+
+    def _run_op(self, fn):
+        if self.working:
+            self.say("… Đang có thao tác khác chạy, vui lòng đợi xong.")
+            return
+        self.working = True
+        self._update_detail()
+
+        def _worker():
+            try:
+                fn()
+            except Exception as e:
+                self.say(f"✗ Lỗi thao tác: {e}")
+                self.r.after(0, lambda err=str(e): self.mb.showerror("Lỗi", err))
+            finally:
+                self.working = False
+                self.active_cancel_path = None
+                self.r.after(0, self._update_detail)
+                self.scan_now(force=True)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    # ---- Nút a) Root + Magisk (ROM Tool) ----
+    def act_root(self):
+        info = self.devices.get(self.selected_serial)
+        if not info:
+            return
+        st = can_enable_actions(info, self.db.ok(), self.working)
+        if not st["root"]:
+            self.mb.showwarning("Không thể Root", "Máy hiện không đủ điều kiện Root (cần root được, chưa root, OEM unlock = 1 và không đang thuê).")
+            return
+        rt_dir = find_romtool_dir(self.c)
+        if not rt_dir:
+            self.mb.showerror(
+                "Thiếu ROM Tool",
+                "Không tìm thấy romtool.py trong ROMTOOL_DIR hoặc các thư mục mặc định:\n"
+                + "\n".join(ROMTOOL_CANDIDATES),
+            )
+            return
+        self.romtool_dir = rt_dir
+
+        serial = info["serial"]
+        msg = (
+            f"Bạn chắc chắn muốn Root + Magisk cho {info['display']} ({serial})?\n\n"
+            "CẢNH BÁO: Máy sẽ bị XOÁ SẠCH và nạp lại ROM + Magisk, mất 20–60 phút, cần Wi-Fi.\n"
+            "Không rút cáp USB trong quá trình chạy."
+        )
+        if not self.mb.askyesno("Xác nhận Root + Magisk", msg):
+            return
+
+        def _job():
+            os.makedirs(LOGS, exist_ok=True)
+            status_path = os.path.join(LOGS, f"autoroot-{serial}.json")
+            log_path = os.path.join(LOGS, f"autoroot-{serial}.log")
+            cancel_path = status_path + ".cancel"
+            for p in (status_path, cancel_path):
+                try:
+                    if os.path.isfile(p):
+                        os.remove(p)
+                except OSError:
+                    pass
+
+            self.active_cancel_path = cancel_path
+            self.r.after(0, self._update_detail)
+            real_busy_set(BUSY_F, serial, "root", ttl=4 * 3600)
+            self.say(f"🔓 Bắt đầu Root + Magisk ({serial}) qua ROM Tool · log={os.path.basename(log_path)}")
+            self.set_progress(f"⏳ Đang chạy ROM Tool cho {serial}…", WARN)
+            try:
+                cmd = [
+                    PY,
+                    "-X",
+                    "utf8",
+                    os.path.join(rt_dir, "romtool.py"),
+                    "--auto-headless",
+                    serial,
+                    "--status",
+                    status_path,
+                ]
+                with open(log_path, "wb") as lf:
+                    proc = subprocess.Popen(
+                        cmd,
+                        cwd=rt_dir,
+                        stdout=lf,
+                        stderr=subprocess.STDOUT,
+                        stdin=subprocess.DEVNULL,
+                        creationflags=NOWIN,
+                        env=svc_env(),
+                    )
+                    last_seen = ""
+                    while proc.poll() is None:
+                        time.sleep(3)
+                        st_j = load_json_dict(status_path)
+                        if st_j:
+                            line = romtool_status_text(st_j)
+                            if line != last_seen:
+                                last_seen = line
+                                self.set_progress(f"🔓 [{serial}] {line}", WARN)
+                                self.say(f"   ROM Tool [{serial}]: {line}")
+                    rc = proc.returncode
+
+                final_txt = romtool_status_text(load_json_dict(status_path))
+                rc_vi = HEADLESS_EXIT_VI.get(rc, "lỗi không rõ")
+                if rc == 0:
+                    self.say(f"✅ Root + Magisk hoàn tất ({serial}) {final_txt}")
+                    self.set_progress(f"✅ Root xong ({serial}): {final_txt or 'OK'}", OK)
+                    self.r.after(0, lambda: self.mb.showinfo("Hoàn tất Root", f"ROM Tool đã xong cho {serial}.\n{final_txt}"))
+                else:
+                    self.say(f"✗ ROM Tool kết thúc với mã {rc} — {rc_vi} ({serial}) {final_txt}")
+                    self.set_progress(f"✗ ROM Tool mã {rc} ({rc_vi}): {final_txt}", BAD)
+                    self.r.after(
+                        0,
+                        lambda: self.mb.showerror(
+                            "Root chưa thành công",
+                            f"ROM Tool trả mã {rc} ({rc_vi}).\n{final_txt}\nXem thêm: {log_path}",
+                        ),
+                    )
+            finally:
+                real_busy_clear(BUSY_F, serial)
+
+        self._run_op(_job)
+
+    def act_cancel(self):
+        cp = self.active_cancel_path
+        if not cp:
+            return
+        if not self.mb.askyesno("Huỷ Root + Magisk", "Gửi tín hiệu dừng ROM Tool (tạo tệp .cancel)?"):
+            return
+        try:
+            with open(cp, "w", encoding="utf-8") as f:
+                f.write(vn_iso_now() + "\n")
+            self.say(f"⏹ Đã tạo tệp huỷ: {os.path.basename(cp)}")
+            self.set_progress("⏹ Đã gửi yêu cầu huỷ — chờ ROM Tool dừng an toàn…", WARN)
+        except Exception as e:
+            self.say(f"✗ Không tạo được tệp huỷ: {e}")
+
+    # ---- Nút b) Chuẩn bị máy ----
+    def act_prep(self):
+        info = self.devices.get(self.selected_serial)
+        if not info:
+            return
+        serial = info["serial"]
+        model = info["model"]
+        note = " (không root — máy khoá bootloader)" if info.get("bootloader_locked") else ""
+        if not self.mb.askyesno(
+            "Xác nhận Chuẩn bị máy",
+            f"Chuẩn bị máy {info['display']} ({serial}){note}?\n\n"
+            "Thao tác sẽ cài CloudBlue Launcher, tắt app thừa, tắt loa/rung, cài bảo vệ (nếu có root) và lưu ảnh gốc (baseline).",
+        ):
+            return
+
+        def _job():
+            real_busy_set(BUSY_F, serial, "prep", ttl=900)
+            self.say(f"🧰 Bắt đầu chuẩn bị máy {info['display']} ({serial})…")
+            self.set_progress(f"🧰 Đang chuẩn bị máy {serial}…", BLUE)
+            try:
+                dev = Dev(make_sh(serial), make_install(serial), model=model, log=lambda m: self.say(f"   {m}"))
+                apk = LAUNCHER_APK if os.path.isfile(LAUNCHER_APK) else None
+                res = dev.prep(launcher_apk=apk)
+                snap = res.get("baseline") if isinstance(res, dict) else None
+                snap_model = str((snap or {}).get("model") or "").strip()
+                if not snap_model or "not found" in snap_model.lower():
+                    err = f"Snapshot model không hợp lệ ({snap_model!r}) — KHÔNG ghi ảnh gốc."
+                    self.say(f"✗ {err}")
+                    self.set_progress("✗ " + err, BAD)
+                    self.r.after(0, lambda: self.mb.showerror("Chuẩn bị máy thất bại", err))
+                    return
+                merge_baseline_atomic(BASELINE_F, serial, snap, model=model or snap_model)
+                summary = (
+                    f"Đã chuẩn bị xong {info['display']} ({serial}):\n"
+                    f"- Tắt {len(res.get('disabled') or ())} app thừa\n"
+                    f"- Màn chính: {res.get('home') or '?'}\n"
+                    f"- Magisk khoá: {res.get('magisk_locked')} · cbguard: {res.get('guard')} · Tắt tiếng: {res.get('muted')}\n"
+                    f"- Đã lưu ảnh gốc vào logs\\real-baseline.json"
+                )
+                self.say(f"✅ Chuẩn bị xong ({serial}) · home={res.get('home')} · guard={res.get('guard')}")
+                self.set_progress(f"✅ Đã chuẩn bị xong {serial}", OK)
+                self.r.after(0, lambda: self.mb.showinfo("Hoàn tất chuẩn bị máy", summary))
+            finally:
+                real_busy_clear(BUSY_F, serial)
+
+        self._run_op(_job)
+
+    # ---- Nút c) Thêm vào kho ----
+    def act_add(self):
+        info = self.devices.get(self.selected_serial)
+        if not info or not self.db.ok():
+            return
+        serial = info["serial"]
+        mid = info.get("model_id") or ""
+        friendly = info.get("friendly") or info.get("model") or "Máy thật"
+        if not mid:
+            self.mb.showwarning("Mẫu chưa hỗ trợ", f"Không xác định được model_id kho cho mẫu {info.get('model') or '?'}.")
+            return
+        label = f"{friendly} · {serial[-5:]}"
+        if not self.mb.askyesno(
+            "Xác nhận Thêm vào kho",
+            f"Thêm máy vào kho real_devices (trạng thái 'new')?\n\n"
+            f"- model_id: {mid}\n- label: {label}\n- node: {self.db.node}\n- serial: {serial}",
+        ):
+            return
+
+        def _job():
+            self.set_progress(f"➕ Đang kiểm mẫu {mid} và thêm {serial} vào kho…", BLUE)
+            if not self.db.has_model(mid):
+                sql = missing_model_sql(mid, friendly)
+                self.say(f"⚠ Bảng real_models chưa có mẫu '{mid}' — cần chạy SQL thủ công.")
+                self.set_progress(f"⚠ Thiếu mẫu '{mid}' trong real_models", WARN)
+                self.r.after(
+                    0,
+                    lambda: self.mb.showwarning(
+                        "Thiếu mẫu trong real_models",
+                        f"Bảng real_models chưa có mẫu '{mid}'. Vui lòng chạy câu SQL sau trên Supabase rồi bấm lại:\n\n{sql}",
+                    ),
+                )
+                return
+            self.db.add_device(mid, label, serial)
+            self.say(f"✅ Đã thêm {label} ({serial}) vào kho với trạng thái new.")
+            self.set_progress(f"✅ Đã thêm {label} vào kho", OK)
+            self.r.after(0, lambda: self.mb.showinfo("Đã thêm vào kho", f"Đã thêm {label} ({serial}) vào kho (status=new)."))
+
+        self._run_op(_job)
+
+    # ---- Nút d) Kiểm & Sẵn sàng ----
+    def act_verify(self):
+        info = self.devices.get(self.selected_serial)
+        if not info:
+            return
+        serial = info["serial"]
+        b_entry = info.get("baseline_entry")
+        if not baseline_is_valid(b_entry):
+            self.mb.showwarning("Chưa có ảnh gốc", "Chưa có ảnh gốc hợp lệ trong real-baseline.json. Hãy bấm '🧰 Chuẩn bị máy' trước.")
+            return
+        if not self.mb.askyesno(
+            "Xác nhận Kiểm & Sẵn sàng",
+            f"Chạy kiểm tra máy {info['display']} ({serial}) so với ảnh gốc?\n\n"
+            "Nếu đạt và máy đang ở trạng thái 'new' (không có khách), hệ thống sẽ tự chuyển sang 'ready'.",
+        ):
+            return
+
+        def _job():
+            self.say(f"✅ Bắt đầu kiểm tra (verify) máy {serial}…")
+            self.set_progress(f"🔍 Đang kiểm tra máy {serial}…", BLUE)
+            dev = Dev(make_sh(serial), make_install(serial), model=info["model"], log=lambda m: self.say(f"   {m}"))
+            rep = dev.verify(b_entry["baseline"])
+            if rep.get("ok"):
+                db_row = info.get("db") or {}
+                if self.db.ok() and db_row and db_row.get("status") == "new" and not db_row.get("phone_id"):
+                    if not self.db.mark_ready(db_row["id"]):
+                        msg = f"Kiểm tra ĐẠT nhưng kho không còn ở trạng thái 'new' (hoặc đã có khách) — KHÔNG đổi sang ready ({serial})."
+                        self.say("⚠ " + msg)
+                        self.set_progress("⚠ " + msg, WARN)
+                        self.r.after(0, lambda: self.mb.showwarning("Không đổi trạng thái", msg))
+                        return
+                    self.say(f"✅ Kiểm tra ĐẠT ({serial}) → đã chuyển kho sang READY.")
+                    self.set_progress(f"✅ {serial} đạt chuẩn → READY", OK)
+                    self.r.after(0, lambda: self.mb.showinfo("Kiểm tra ĐẠT", f"Máy {serial} đạt chuẩn và đã chuyển trạng thái kho sang ✅ Sẵn sàng (ready)."))
+                else:
+                    st_now = db_row.get("status") if db_row else "chưa có trong kho"
+                    self.say(f"✅ Kiểm tra ĐẠT ({serial}) · trạng thái kho giữ nguyên ({st_now}).")
+                    self.set_progress(f"✅ {serial} đạt chuẩn (kho: {st_now})", OK)
+                    self.r.after(0, lambda: self.mb.showinfo("Kiểm tra ĐẠT", f"Máy {serial} đạt mọi tiêu chí kiểm tra.\nTrạng thái kho hiện tại: {st_now}."))
+            else:
+                issues = rep.get("issues") or ["không rõ lý do"]
+                bullet = "\n".join(f"• {x}" for x in issues)
+                self.say(f"✗ Kiểm tra CHƯA ĐẠT ({serial}): " + "; ".join(issues))
+                self.set_progress(f"✗ {serial} chưa đạt ({len(issues)} vấn đề)", BAD)
+                self.r.after(0, lambda: self.mb.showwarning("Kiểm tra chưa đạt", f"Máy {serial} còn các vấn đề sau:\n\n{bullet}"))
+
+        self._run_op(_job)
+
+
+def main():
+    if "--scan-once" in sys.argv:
+        try:
+            sys.stdout.reconfigure(encoding="utf-8")
+        except Exception:
+            pass
+        data = scan_once()
+        # Lược bớt trường baseline_entry quá dài khi in CLI JSON
+        out = []
+        for item in data:
+            c = dict(item)
+            c.pop("baseline_entry", None)
+            out.append(c)
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0
+
+    if not single_instance():
+        try:
+            import tkinter as tk
+            from tkinter import messagebox
+            r = tk.Tk()
+            r.withdraw()
+            messagebox.showinfo("CloudBlue", "Công cụ Nhận diện & Cài máy thật đang mở rồi.")
+        except Exception:
+            pass
+        return 0
+
+    App().r.mainloop()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

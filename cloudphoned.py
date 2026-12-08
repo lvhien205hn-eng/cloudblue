@@ -3331,6 +3331,9 @@ REAL_MUTE_EVERY = 180                                            # 3 phút / l�
 if realphone is not None:
     realphone.GUARD_ON = REAL_GUARD; realphone.PERF_PCT = REAL_PERF_PCT; realphone.MUTE_ON = REAL_MUTE
 AUTO_ROOT = REAL_AUTO and _f("AUTO_ROOT", 1) > 0
+REAL_HOME_LOCK = REAL_AUTO and _f("REAL_HOME_LOCK", 1) > 0          # 08/12: khoá màn chính CloudBlue (tắt màn chính gốc) · REAL_HOME_LOCK=0 tắt
+REAL_HOME_LOCK_S = max(30.0, _f("REAL_HOME_LOCK_S", 60))
+REAL_ROOT_MIN_BAT = int(_f("REAL_ROOT_MIN_BAT", 50))                  # 08/12: pin dưới mức này chưa tự root (flash cần pin)
 REAL_BUSY_F = os.path.join(HOME, "logs", "real-busy.json")       # 05/12: cpapi ghi cờ bận (VD reboot) để real_tick / real_auto_tick không đụng
 REAL_ROOTALL_F = os.path.join(HOME, "logs", "real-rootall.json") # 05/12 · F: cờ root toàn máy của máy thật (cpapi ghi, cloudphoned đồng bộ mỗi ~30 giây + xoá khi dọn)
 ROMTOOL_DIR = (CFG.get("ROMTOOL_DIR") or "").strip() or next(
@@ -3345,12 +3348,12 @@ AUTO_ROOT_DEV_POLL_S = 30.0
 REAL_BASE_F = os.path.join(HOME, "logs", "real-baseline.json")
 REAL_LAUNCHER_APK = next((x for x in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows", "cblauncher.apk"),
                                       os.path.join(HOME, "redroid", "cblauncher.apk")) if os.path.isfile(x)), None)
-REAL_MODEL_MAP = (("SM-G97", "s10"), ("SM-G96", "s9"))       # mã máy adb → real_models.id (chỉ tự thêm kho mẫu đã biết)
+REAL_MODEL_MAP = (("SM-G97", "s10"), ("SM-G96", "s9"), ("SM-G93", "s7"))       # mã máy adb → real_models.id (chỉ tự thêm kho mẫu đã biết) · 08/12: + S7 (G930/G935)
 _rl = {
     "busy": {}, "lock": threading.Lock(), "slept": set(),
     "prep_try": {}, "add_try": {},
     "rooting": None, "root_try": {}, "root_chk": {}, "root_warned": set(),
-    "guard_t": {}, "guard_off": set(), "rootall_t": {}, "mute_t": {},
+    "guard_t": {}, "guard_off": set(), "rootall_t": {}, "mute_t": {}, "home_t": {}, "root_bat": set(),
 }
 
 def _real_ext_busy(sr):
@@ -3410,6 +3413,13 @@ def real_devobj(sr, model=""):
         c, o, e = real_adb(sr, "install", "-r", apk, timeout=240)
         return c, (o or "") + (e or "")
     return realphone.Dev(sh, install=inst, model=model, log=print)
+
+def _real_home_lock(sr):
+    """08/12 (Claude): khoá màn chính CloudBlue (realphone.py cũ chưa có lock_home → chỉ đặt lại màn chính như trước)."""
+    dv = real_devobj(sr)
+    if hasattr(dv, "lock_home"):
+        return dv.lock_home()
+    real_adb(sr, "shell", f"cmd package set-home-activity {getattr(realphone, 'LAUNCHER_HOME', 'vn.cloudblue.launcher/.Home')}", timeout=20)
 
 def real_job(sr, what, fn):
     """1 việc nặng / máy / lúc, chạy ở luồng riêng (không chặn vòng 30 giây)."""
@@ -3716,7 +3726,7 @@ def real_auto_tick(seen, devs):
             if not mid: continue
             try:
                 if sb("GET", f"real_devices?serial=eq.{urllib.parse.quote(sr, safe='')}&select=id,node"): continue   # đã có ở máy chủ khác
-                lab = {"s10": "Galaxy S10", "s9": "Galaxy S9"}.get(mid, mid) + " · " + sr[-5:]
+                lab = {"s10": "Galaxy S10", "s9": "Galaxy S9", "s7": "Galaxy S7"}.get(mid, mid) + " · " + sr[-5:]
                 sb("POST", "real_devices", {"model_id": mid, "label": lab, "node": NODE_ID, "serial": sr, "status": "new",
                                             "note": "Tự thêm khi cắm máy (05/12) — kiểm rồi bấm ✅ Sẵn sàng"}, {"Prefer": "return=minimal"})
                 print(f"[máy thật] 🆕 tự thêm vào kho: {lab} ({mid})")
@@ -3730,14 +3740,38 @@ def real_auto_tick(seen, devs):
         st = d.get("status"); b = _rbase_get(sr)
         if st == "maint" and not d.get("phone_id") and b.get("wipe_pending") and REAL_WIPE:
             real_job(sr, "wipe", lambda d=d: real_do_wipe(d)); continue
-        if st == "new" and not d.get("phone_id") and not b.get("baseline") and AUTO_ROOT:
-            sv = seen.get(sr) or {}
-            if realphone and realphone.root_supported(sv.get("model") or ""):
+        # 08/12 (Claude): cắm máy là tự kiểm — máy ROOT ĐƯỢC (S7/S9/S10 bản F/N/K…, không phải bản Mỹ khoá bootloader) mà CHƯA root
+        # → tự root + cài Magisk bằng ROM Tool, kể cả máy đã chuẩn bị (✅ Sẵn sàng chưa root → kéo về 🆕, không bán máy chưa root).
+        sv = seen.get(sr) or {}
+        rootable = bool(AUTO_ROOT and realphone and realphone.root_supported(sv.get("model") or ""))
+        if rootable and st == "ready" and not d.get("phone_id") and b.get("baseline") and _romtool_ok():
+            chk = _rl["root_chk"].get(sr)
+            if not chk or (time.time() - chk[1]) >= 600:
+                real_job(sr, "rchk", lambda sr=sr: _real_check_root(sr)); continue
+            if chk[0] == "none" and time.time() - _rl["root_try"].get(sr, 0) >= 6 * 3600:
+                _real_set(d["id"], {"status": "new", "note": "🔓 Máy root được nhưng chưa root → hệ thống tự root + cài Magisk"},
+                          "&status=eq.ready&phone_id=is.null")
+                print(f"[máy thật] 🔓 {d.get('label') or sr}: root được nhưng chưa root → kéo về 🆕 để tự root")
+                d = dict(d, status="new"); st = "new"
+        if st == "new" and not d.get("phone_id") and rootable and (not b.get("baseline") or _romtool_ok()):
+            if True:
                 now_ts = time.time()
                 chk = _rl["root_chk"].get(sr)
                 if not chk or (now_ts - chk[1]) >= 600:
                     real_job(sr, "rchk", lambda sr=sr: _real_check_root(sr)); continue
-                dec = real_root_decide(d, sv, chk[0], now_ts, _rl, AUTO_ROOT, _romtool_ok())
+                dec = real_root_decide(dict(d, baseline=None), sv, chk[0], now_ts, _rl, AUTO_ROOT, _romtool_ok())
+                if dec == "root":
+                    pin = (_real["bat"].get(sr) or (None, 0))[0]
+                    if pin is not None and pin < REAL_ROOT_MIN_BAT:
+                        if sr not in _rl.setdefault("root_bat", set()):
+                            _rl.setdefault("root_bat", set()).add(sr)
+                            _real_set(d["id"], {"note": f"🔋 Chờ pin ≥ {REAL_ROOT_MIN_BAT}% để tự root (đang {pin}%) — cứ cắm sạc"}, "&status=eq.new")
+                            print(f"[máy thật] 🔋 {d.get('label') or sr}: pin {pin}% < {REAL_ROOT_MIN_BAT}% → chờ sạc rồi mới tự root")
+                        dec = "wait"
+                    else:
+                        _rl.setdefault("root_bat", set()).discard(sr)
+                if dec == "wait" and b.get("baseline"):
+                    dec = "skip"                 # máy đã chuẩn bị: chờ root thì vẫn chạy tiếp khoá màn chính / cbguard / im loa bên dưới
                 if dec == "root":
                     with _rl["lock"]:
                         if _rl.get("rooting") is not None:
@@ -3755,6 +3789,8 @@ def real_auto_tick(seen, devs):
                     notify(f"⚠ Máy thật <b>{lb}</b> ({NODE_ID}) chưa root — máy chủ chưa có ROM Tool (ROMTOOL_DIR).")
                 elif dec == "wait":
                     continue
+                if b.get("baseline"):
+                    pass                         # đã có ảnh gốc → không chuẩn bị lại, đi tiếp các việc giữ máy
         if st in ("new", "ready") and not d.get("phone_id") and not b.get("baseline"):
             if time.time() - _rl["prep_try"].get(sr, 0) >= 1800:
                 _rl["prep_try"][sr] = time.time()
@@ -3765,7 +3801,10 @@ def real_auto_tick(seen, devs):
             real_job(sr, "guard", lambda sr=sr: real_devobj(sr).install_guard()); continue
         if REAL_AUTO and st == "off" and not d.get("phone_id") and sr not in _rl["guard_off"]:
             _rl["guard_off"].add(sr); _rl["guard_t"].pop(sr, None)
-            real_job(sr, "guard_off", lambda sr=sr: real_devobj(sr).remove_guard()); continue
+            def _off(sr=sr):
+                dv = real_devobj(sr); dv.remove_guard()
+                if REAL_HOME_LOCK and hasattr(dv, "unlock_home"): dv.unlock_home()   # 08/12: máy 🚫 Tắt hẳn → trả lại màn chính gốc
+            real_job(sr, "guard_off", _off); continue
         # 05/12d: máy thật im tuyệt đối (loa + rung + PLAY_AUDIO đồng hồ) cho MỌI máy trong kho đang cắm
         # (new / ready / rented / maint / off), mỗi REAL_MUTE_EVERY (180 giây). CHỈ bỏ qua máy đang có việc (_rl["busy"] / _rl["rooting"] / _real_ext_busy).
         # Nghiệm thu: đặt TRƯỚC khối root toàn máy — khối đó `continue` mỗi vòng 30 giây với máy thuê có cờ nên khối im loa đặt sau sẽ không bao giờ tới.
@@ -3784,11 +3823,18 @@ def real_auto_tick(seen, devs):
                             n_add = _rt.real_rootall_sync(sh_r)
                             if n_add:
                                 print(f"[máy thật] 🔓 {sr}: tự thêm quyền root cho {n_add} app mới")
+                            if REAL_HOME_LOCK and time.time() - _rl.setdefault("home_t", {}).get(sr, 0) >= REAL_HOME_LOCK_S:
+                                _rl.setdefault("home_t", {})[sr] = time.time(); _real_home_lock(sr)     # 08/12: máy thuê có cờ root toàn máy — khoá màn chính đi kèm
                         except Exception as e:
                             print(f"[máy thật] lỗi đồng bộ root toàn máy {sr}: {e!r}")
                     real_job(sr, "rootall", _sync_ra); continue
             except Exception as e:
                 print(f"   máy thật: lỗi kiểm cờ root toàn máy {sr}: {e}")
+        # 08/12 (Claude): KHOÁ MÀN CHÍNH bắt buộc — mọi máy trong kho đang cắm (kể cả đang thuê, máy không root) 1 phút kiểm 1 lần:
+        # màn chính phải là CloudBlue Home, màn chính gốc Samsung bị tắt → khách không thoát ra được. Đã đúng thì chỉ 3 lệnh đọc.
+        if REAL_HOME_LOCK and _rl.get("rooting") != sr and b.get("baseline") and st in ("new", "ready", "rented", "maint") and time.time() - _rl.setdefault("home_t", {}).get(sr, 0) >= REAL_HOME_LOCK_S:
+            _rl.setdefault("home_t", {})[sr] = time.time()
+            real_job(sr, "home", lambda sr=sr: _real_home_lock(sr)); continue
         if st in ("new", "ready", "maint", "off") and not d.get("phone_id") and sr not in _rl["slept"]:
             _rl["slept"].add(sr)
             real_job(sr, "sleep", lambda sr=sr: real_devobj(sr).sleep())

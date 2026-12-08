@@ -22,6 +22,10 @@ import time
 
 LAUNCHER_PKG = "vn.cloudblue.launcher"
 LAUNCHER_HOME = "vn.cloudblue.launcher/.Home"
+# 08/12 (Claude): KHOÁ MÀN CHÍNH — khách không được thoát ra màn chính gốc của máy (Samsung One UI / TouchWiz…).
+# Chỉ tắt (pm disable-user, đảo được) khi CloudBlue Home đã cài + bật; tắt xong mà màn chính không về CloudBlue → bật lại ngay (an toàn).
+STOCK_HOMES = ("com.sec.android.app.launcher", "com.sec.android.app.easylauncher", "com.android.launcher3",
+               "com.google.android.apps.nexuslauncher", "com.sec.android.emergencylauncher")
 
 # Khách chỉ thấy các app này (+ app khách tự cài)
 KEEP_VISIBLE = {
@@ -179,6 +183,10 @@ ROT_HELPER_PKG = "vn.cloudblue.xoay"
 _S10_RE = re.compile(r"^(?:SM-)?G97[0357]", re.IGNORECASE)
 # Các dòng Samsung S7 / S9 / S10 được CloudBlue ROM Tool hỗ trợ tự root
 ROOT_MODELS = ("SM-G930", "SM-G935", "SM-G960", "SM-G965", "SM-G970", "SM-G973", "SM-G975", "SM-G977")
+# 08/12 (Claude): bản Samsung Mỹ/Canada (Snapdragon) khoá bootloader vĩnh viễn — hậu tố U / U1 (Mỹ) · W (Canada).
+# Những máy này KHÔNG bật được "OEM unlock" nên không mở bootloader → không flash Magisk → không root / cbguard được.
+# (Bản quốc tế Exynos F, F/DS, N… vẫn mở khoá được nên vẫn tự root bình thường.)
+_LOCKED_BL_RE = re.compile(r"^(?:SM-)?G9[0-9]{2}(?:U1|U|W)(?:/DS)?$", re.IGNORECASE)
 _PKG_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.]*$")
 _ACCOUNT_LINE_RE = re.compile(r"^Account\s*\{name=.*,\s*type=.*\}$")
 _ACCOUNTS_HDR_RE = re.compile(r"^Accounts:\s*\d*$")
@@ -423,13 +431,25 @@ def model_root_via_recovery(model: str) -> bool:
     return bool(_S10_RE.match((model or "").strip()))
 
 
+def model_bootloader_locked(model: str) -> bool:
+    """08/12 (Claude): True cho bản Samsung Mỹ/Canada (Snapdragon) khoá bootloader vĩnh viễn (hậu tố U / U1 / W).
+    Những máy này không bật được 'OEM unlock' → không root / cài Magisk / chạy cbguard được → hệ thống không trông chờ cbguard."""
+    m = (model or "").strip().upper().replace("_", "-")
+    if m and not m.startswith("SM-"):
+        m = "SM-" + m
+    return bool(_LOCKED_BL_RE.match(m))
+
+
 def root_supported(model: str) -> bool:
-    """True nếu mẫu máy thuộc dòng Samsung S7 / S9 / S10 được ROM Tool hỗ trợ tự root."""
+    """True nếu mẫu máy thuộc dòng Samsung S7 / S9 / S10 được ROM Tool hỗ trợ tự root.
+    Bản Mỹ/Canada khoá bootloader (hậu tố U / U1 / W) → False: không root được, hệ thống bỏ qua cbguard."""
     m = (model or "").strip().upper().replace("_", "-")
     if not m:
         return False
     if not m.startswith("SM-"):
         m = "SM-" + m
+    if model_bootloader_locked(m):
+        return False
     return any(m.startswith(p) for p in ROOT_MODELS)
 
 
@@ -1236,6 +1256,62 @@ class Dev:
         self.log("[realphone] cbguard chưa chạy sau khi cài")
         return False
 
+    def lock_home(self) -> dict:
+        """08/12 (Claude): ép màn chính = CloudBlue Home + tắt màn chính gốc (không cần root). Chạy lại nhiều lần vô hại:
+        đã khoá đúng thì chỉ tốn 3 lệnh đọc. Trả {ok, changed: [..], home, why}."""
+        _, out_all = self._sh("pm list packages")
+        pk = set(parse_pkgs(out_all))
+        _, out_d = self._sh("pm list packages -d")
+        dis = set(parse_pkgs(out_d))
+        changed = []
+        if LAUNCHER_PKG not in pk:
+            # chưa có CloudBlue Home → TUYỆT ĐỐI không để máy mất màn chính: bật lại màn chính gốc
+            for p in STOCK_HOMES[:4]:
+                if p in pk and p in dis:
+                    self._sh(f"pm enable {p}")
+                    changed.append("+" + p)
+            return {"ok": False, "changed": changed, "home": self._get_home(), "why": "chưa cài CloudBlue Home"}
+        if LAUNCHER_PKG in dis:
+            self._sh(f"pm enable {LAUNCHER_PKG}")
+            changed.append("+" + LAUNCHER_PKG)
+        home = self._get_home()
+        if home.split("/", 1)[0] != LAUNCHER_PKG:
+            self._sh(f"cmd package set-home-activity {LAUNCHER_HOME}")
+            changed.append("home")
+        newly = []
+        for p in STOCK_HOMES:
+            if p in pk and p not in dis:
+                code, out = self._sh(f"pm disable-user --user 0 {p}")
+                if code == 0 and "Failure" not in out and "Exception" not in out:
+                    newly.append(p)
+                    changed.append("-" + p)
+                else:
+                    self.log(f"[realphone] khoá màn chính: không tắt được {p}: {out.strip()[:80]}")
+        if changed:
+            home = self._get_home()
+            if home.split("/", 1)[0] != LAUNCHER_PKG:
+                self._sh(f"cmd package set-home-activity {LAUNCHER_HOME}")
+                home = self._get_home()
+        ok = home.split("/", 1)[0] == LAUNCHER_PKG
+        if not ok and newly:
+            for p in newly:                      # an toàn: không về được CloudBlue → trả lại màn chính gốc, không để máy đen màn
+                self._sh(f"pm enable {p}")
+            home = self._get_home()
+        if changed:
+            self.log(f"[realphone] 🔒 khoá màn chính CloudBlue: {' '.join(changed)} → {home or '?'}")
+        if ok and newly:
+            self._sh("input keyevent 3")         # về màn chính CloudBlue ngay
+        return {"ok": ok, "changed": changed, "home": home, "why": "" if ok else "màn chính chưa về CloudBlue"}
+
+    def unlock_home(self) -> bool:
+        """08/12 (Claude): bật lại màn chính gốc (admin TẮT HẲN máy / đem máy đi)."""
+        _, out_d = self._sh("pm list packages -d")
+        dis = set(parse_pkgs(out_d))
+        for p in STOCK_HOMES[:4]:
+            if p in dis:
+                self._sh(f"pm enable {p}")
+        return True
+
     def remove_guard(self) -> bool:
         """05/12 · Gỡ cbguard (admin cần TẮT HẲN máy / đem máy đi) + bỏ chặn khôi phục gốc."""
         if not self.has_root():
@@ -1310,6 +1386,7 @@ class Dev:
             self._sh(
                 f"am broadcast -a vn.cloudblue.launcher.CFG -n '{LAUNCHER_PKG}/.Home$Cfg' --es cb_lang vi --ei cb_bg 0"
             )
+            self.lock_home()                    # 08/12: khoá cứng — tắt màn chính gốc, khách không thoát ra được
 
         # 3. Tắt app thừa theo plan_disable
         _, out_launch = self._sh(
