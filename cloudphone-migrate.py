@@ -68,7 +68,7 @@ def migrate(r, c, p):
         print("   ✗ KHÔNG chuyển (máy cũ giữ nguyên)"); return False
     _, nname, port, av = last.split()
     sb("PATCH", f"cloud_phones?id=eq.{r['id']}", {"container": nname, "port": int(port), "stream_url": stream_url(port), "android": av,
-                                                 "node": NODE, "updated_at": datetime.datetime.now().isoformat()})
+                                                 "node": NODE, "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat()})
     time.sleep(3)
     subprocess.run(["python3", PHONECTL, "delete", c], capture_output=True)       # web đã trỏ sang máy mới → xoá máy cũ
     print(f"   ✓ ĐÃ CHUYỂN → {nname} (GPU, Android {av})"); return True

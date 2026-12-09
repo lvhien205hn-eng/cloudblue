@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120604 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120901 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -149,8 +149,13 @@ BOOT_COOL_MIN = max(0.0, _f("BOOT_COOL_MIN", 15))
 CRASH_COOL_MIN = max(0.0, _f("CRASH_COOL_MIN", 60))
 CRASH_N24_MAX = max(0, int(_f("CRASH_N24_MAX", 3)))
 WAVE_MIN = max(1, int(_f("WAVE_MIN", 3)))
+# 09/12n (chủ 09/12 23:06 "khách báo lỗi hoài"): win6 khởi động lại máy khách 105 lần / 24 giờ (11 lần / giờ — giả lập lẫn quyền Admin →
+#   máy không bật được, tự sửa bật lại mãi) mà vẫn nhận khách mới. • "rstorm": ≥ RS_STORM_1H lần khởi động lại máy khách trong 1 giờ qua
+#   (sổ logs/restarts.jsonl) → ngừng nhận máy MỚI tới khi bớt. 0 = tắt.
+RS_STORM_1H = max(0, int(_f("RS_STORM_1H", 8)))
+_RS = {"val": None}
 UNSTABLE_TXT = {"wave": "đang bật lại các máy sau khi khởi động lại", "crash": "vừa tắt ngang, đang hồi phục",
-                "crash24": "tắt ngang nhiều lần trong 24 giờ"}
+                "crash24": "tắt ngang nhiều lần trong 24 giờ", "rstorm": "khởi động lại máy khách liên tục (máy không lên)"}
 # ---------- Máy NGỦ giữ bao nhiêu RAM (Windows) ----------
 # Trước 13/11: mỗi máy ngủ giữ ĐỦ RAM đã cấp (máy 6GB giữ 6GB) trong khi máy đang chạy thật chỉ dùng ~3GB → win1 (14 máy,
 # 9 máy ngủ) báo ĐẦY lúc RAM thật mới dùng 32%. Giờ máy ngủ giữ đúng phần RAM THẬT 1 máy đang chạy dùng (đo trên chính
@@ -539,7 +544,7 @@ def bootall_wave(t_now=None):
     except (OSError, ValueError, TypeError, AttributeError):
         return False
 
-def unstable_why(t_now=None, cr=None, boot=None, wave=None):
+def unstable_why(t_now=None, cr=None, boot=None, wave=None, rs=None):
     """08/12e: máy chủ đang KHÔNG ỔN ĐỊNH? → "wave" / "crash" / "crash24"; ổn → "". Chỉ đọc số đã có (nhật ký tắt ngang quét 10 phút / lần ở
        luồng báo cáo) — nhận đơn gọi mỗi vài giây nên không chạy PowerShell ở đây. cr / boot / wave: bộ thử truyền thẳng."""
     t = time.time() if t_now is None else float(t_now)
@@ -559,6 +564,10 @@ def unstable_why(t_now=None, cr=None, boot=None, wave=None):
     try:
         if CRASH_N24_MAX > 0 and int(cr.get("n24") or 0) >= CRASH_N24_MAX: return "crash24"
     except (TypeError, ValueError): pass
+    if rs is None: rs = _RS.get("val") or {}
+    try:                                             # 09/12n: chỉ tính lần TỰ khởi động lại (không tính khách bấm) và ≥ 3 máy khác nhau
+        if RS_STORM_1H > 0 and int(rs.get("n1a") or 0) >= RS_STORM_1H and int(rs.get("m1a") or 0) >= 3: return "rstorm"
+    except (TypeError, ValueError, AttributeError): pass
     return ""
 
 def unstable_txt():
@@ -650,6 +659,31 @@ def _stuck_loop():
         except Exception as e: print("lỗi dọn máy của đơn đã tự huỷ:", e)
         time.sleep(60)
 
+def fill_after(row):
+    """09/12n: % đầy của máy chủ này NẾU nhận thêm đơn row (cùng cách tính % đầy với web / tự ngừng). Không đọc được → None."""
+    if not WIN: return None
+    try:
+        st = json.load(open(PHONES_JSON)).get("phones", [])
+        a_r, a_c, c_r, c_c = win_caps(st, full=True)[:4]      # sức chứa THẬT — cùng cách tính fill_pct gửi web / tự ngừng
+        wr, wc = want(row)
+        return 100 * max((a_r + wr) / c_r if c_r > 0 else 1.0, (a_c + wc) / c_c if c_c > 0 else 1.0)
+    except Exception:
+        return None
+
+_ap_said = {"t": 0.0}
+def ap_block(row, fa=None):
+    """09/12n: True = nhận đơn row thì máy chủ vượt ngưỡng tự ngừng (settings.node_autopause_pct) → không nhận, để máy chủ khác nhận.
+       Ngưỡng 0 (tắt tự ngừng) → không chặn. fa: bộ thử truyền thẳng % đầy sau khi nhận."""
+    try: pct = float(ap_cfg()[0])
+    except Exception: return False
+    if pct <= 0: return False
+    if fa is None: fa = fill_after(row)
+    if fa is None or fa < pct: return False
+    if time.time() - _ap_said["t"] > 120:
+        _ap_said["t"] = time.time()
+        print(f"[tự ngừng] nhận đơn {str(row.get('id') or '')[:8]} thì đầy {fa:.0f}% ≥ ngưỡng {pct:g}% → nhường máy chủ khác", flush=True)
+    return True
+
 def claim(row):
     """Giành đơn mới cho server này. Server còn trống nhiều nhận trước; không đủ chỗ thì nhường server khác.
     Trả về True nếu server này được làm đơn đó."""
@@ -663,7 +697,12 @@ def claim(row):
     if row.get("avoid_node") and row.get("avoid_node") == NODE_ID:   # 28/11d (SQL v67): khách ĐỔI MÁY CHỦ → máy mới phải sang máy chủ khác
         if PRIMARY: refund_unserved(row)
         return False
-    if not node_enabled() and not own_switch(row): return False     # 28/11c: đang ngừng nhận máy → chỉ nhận lại đơn đổi Android của máy nó vừa xoá
+    if not node_enabled():                           # 09/12n (chủ 09/12 23:06 "máy đã ngưng nhận mà khách đổi Android / máy chủ vẫn nhảy vào"):
+        if PRIMARY: refund_unserved(row)             #   đang ngừng nhận máy (admin / tự ngừng vì đầy) → KHÔNG nhận đơn nào, kể cả đơn đổi Android
+        return False                                 #   của máy cũ nằm ở chính nó (28/11c own_switch đã bỏ) — đơn sang máy chủ đang nhận
+    if ap_block(row):                                # 09/12n: nhận đơn này là vượt ngưỡng TỰ NGỪNG (admin đặt, VD 80%) → máy chủ sẽ tự ngừng ngay sau
+        if PRIMARY: refund_unserved(row)             #   khi khách vào (09/12: khách đổi máy chủ 22:23 vào win6, 22:24 win6 tự ngừng vì 87.9%) → nhường
+        return False
     if time.time() < _FULL["until"]:                 # 16/11: vừa tạo máy báo HẾT CHỖ → nghỉ nhận đơn ít phút, nhường máy chủ khác
         if PRIMARY: refund_unserved(row)
         return False
@@ -909,11 +948,11 @@ def _ghost_fix(pid, fields):
                 real = int(ps.get("port") or 0)
                 if port and real and real != int(port) and int(r.get("port") or 0) == int(port):
                     sb("PATCH", f"cloud_phones?id=eq.{r['id']}&node=eq.{urllib.parse.quote(NODE_ID, safe='')}",
-                       {"port": real, "stream_url": stream_url(real), "updated_at": datetime.datetime.now().isoformat()}, {"Prefer": "return=minimal"})
+                       {"port": real, "stream_url": stream_url(real), "updated_at": utc_iso()}, {"Prefer": "return=minimal"})
                     print(f"   🩹 {tag}: web ghi cổng cũ {port} → sửa đúng cổng {real}"); fixed = True
                 continue                                                # máy thật đúng cổng → không tự sửa
             sb("PATCH", f"cloud_phones?id=eq.{r['id']}&node=eq.{urllib.parse.quote(NODE_ID, safe='')}",
-               {"port": None, "updated_at": datetime.datetime.now().isoformat()}, {"Prefer": "return=minimal"})
+               {"port": None, "updated_at": utc_iso()}, {"Prefer": "return=minimal"})
             print(f"   🧹 máy ma {tag}: máy ảo {c or '?'} không còn trên {NODE_ID} → bỏ số cổng {r.get('port')} để giao máy mới")
             fixed = True
             if not _ghost_said.get(r["id"]):
@@ -925,8 +964,14 @@ def _ghost_fix(pid, fields):
             print(f"   lỗi gỡ {tag}:", e)
     return fixed
 
+def utc_iso():
+    """09/12n: giờ ghi lên web PHẢI kèm múi giờ. datetime.now() trên Windows là giờ VN không kèm múi → Supabase hiểu là UTC → cột updated_at
+       lệch +7 giờ (đo 09/12: máy đổi máy chủ ghi 22:39 UTC lúc thật là 15:39) → luật tự dọn "máy cũ kẹt quá 10 phút", "lỗi quá 30 phút"
+       chạy trễ 7 giờ, máy đã huỷ nằm chiếm chỗ trên máy chủ. Giờ: luôn ghi giờ UTC có múi."""
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
 def patch(pid, fields):
-    fields["updated_at"] = datetime.datetime.now().isoformat()
+    fields["updated_at"] = utc_iso()
     try:
         sb("PATCH", f"cloud_phones?id=eq.{pid}", fields, {"Prefer": "return=minimal"})
     except urllib.error.HTTPError as e:
@@ -1106,7 +1151,7 @@ def do_disk(row):
         try:
             sb("PATCH", f"cloud_phones?id=eq.{pid}&pending_disk=eq.{n}",       # web vừa đổi đích (khách nâng RAM giữa chừng) → không ghi đè, vòng sau làm tiếp
                {"disk_gb": n, "pending_disk": None, "pending_disk_paid": None, "pending_disk_add": None, "disk_note": None,
-                "updated_at": datetime.datetime.now().isoformat()}, {"Prefer": "return=minimal"})
+                "updated_at": utc_iso()}, {"Prefer": "return=minimal"})
         except Exception as e: print("   lỗi ghi bộ nhớ lên web:", e); return
         print(f"   ✓ {label}: bộ nhớ {msg}")
         if paid or k == "grown":
@@ -1199,7 +1244,7 @@ def finish_boot(pid, name, v40=False):
         # 16/11f: chỉ giao khi đơn CÒN chờ (cùng 1 lệnh với điều kiện) — đơn vừa tự huỷ + hoàn tiền (quá lâu) / khách huỷ thì KHÔNG
         # "sống lại" (trước: ghi đè thành đang chạy → khách vừa được hoàn tiền vừa có máy, hoặc máy đã huỷ vẫn chạy).
         try:
-            got = sb("PATCH", f"cloud_phones?id=eq.{pid}&status=eq.pending", {**live, "updated_at": datetime.datetime.now().isoformat()},
+            got = sb("PATCH", f"cloud_phones?id=eq.{pid}&status=eq.pending", {**live, "updated_at": utc_iso()},
                      {"Prefer": "return=representation"})
         except urllib.error.HTTPError as e:
             if e.code != 409: raise
@@ -1448,6 +1493,56 @@ def _bg_connect():
     try: phonectl(["connect-all"])
     except Exception as e: print("lỗi connect-all:", e)
 
+# 09/12n (chủ 09/12 23:18 "nhiều máy hay dính kiểu đó, fix dứt điểm"): MuMu báo "Unable to start the Android Device — There is currently a
+#   conflict, unable to start with administrator privileges" khi có máy ảo / dịch vụ máy ảo (MuMuVMMSVC) chạy QUYỀN THƯỜNG trong khi bảng
+#   CloudBlue chạy quyền Admin → mọi máy bật sau đều không lên, bộ tự sửa khởi động lại mãi (win6 09/12: 10/18 máy sai quyền, 105 lần khởi
+#   động lại / 24 giờ). Trước đây chỉ in cảnh báo "chạy lệnh A bằng Terminal (Admin)". Giờ cloudphoned (quyền Admin) tự kiểm ~10 phút / lần
+#   (phonectl quyen — chỉ đọc) · thấy lẫn quyền → tự chạy phonectl quyen --sua (tắt êm đúng các máy sai quyền rồi bật lại bằng quyền Admin,
+#   dữ liệu giữ nguyên, khách ngắt ~1–3 phút) — tối đa 1 lần / QUYEN_FIX_MIN phút. QUYEN_AUTO=0 = tắt.
+QUYEN_AUTO = CFG.get("QUYEN_AUTO", "1") != "0"
+QUYEN_FIX_MIN = max(5.0, _f("QUYEN_FIX_MIN", 30))
+_quyen = {"fix_t": 0.0, "said": 0.0, "fails": 0, "skip_until": 0.0}
+def quyen_kq(out):
+    """Hàm thuần: dòng QUYEN_KQ cuối của phonectl quyen → (kết quả, số máy sai). VD "sai=11" → ("sai", 11); "dung" → ("dung", 0);
+       "da_sua=3 chua_sua=0" → ("da_sua", 0); không có dòng → ("", 0)."""
+    m = None
+    for ln in (out or "").splitlines():
+        if ln.startswith("QUYEN_KQ "): m = ln[9:].strip()
+    if not m: return "", 0
+    k = re.match(r"sai=(\d+)", m)
+    if k: return "sai", int(k.group(1))
+    return re.split(r"[\s=]", m)[0], 0
+def quyen_wait_s(fails):
+    """Sửa xong mà lần kiểm sau VẪN lẫn quyền → giãn dần (30 phút → 2 giờ → 8 giờ) để không tắt / bật lại máy khách mãi khi sửa không ăn."""
+    return QUYEN_FIX_MIN * 60 * (4 ** max(0, min(int(fails), 2)))
+def _bg_quyen():
+    try:
+        if not (WIN and QUYEN_AUTO) or time.time() < _quyen["skip_until"]: return
+        r = phonectl(["quyen"]); kq, n = quyen_kq(r.stdout or "")
+        if kq in ("khong_can",): _quyen["skip_until"] = time.time() + 6 * 3600; return     # LDPlayer / MEmu: không có lỗi này
+        if kq == "dung": _quyen["fails"] = 0; return
+        if kq != "sai" or n <= 0: return
+        wait = quyen_wait_s(_quyen["fails"])
+        if _quyen["fix_t"] and time.time() - _quyen["fix_t"] < wait:
+            if time.time() - _quyen["said"] > 600:
+                _quyen["said"] = time.time()
+                print(f"[quyền] còn {n} máy / tiến trình MuMu lẫn quyền — {(wait - (time.time() - _quyen['fix_t'])) / 60:.0f} phút nữa tự sửa lại", flush=True)
+            return
+        if _quyen["fix_t"]: _quyen["fails"] += 1          # lần sửa trước chưa ăn → lần sau giãn thêm
+        _quyen["fix_t"] = time.time()
+        print(f"[quyền] {n} máy / tiến trình MuMu chạy LẪN QUYỀN (máy khách không bật được) → tự sửa: phonectl quyen --sua", flush=True)
+        r2 = phonectl(["quyen", "--sua"], timeout=2400)
+        k2, _ = quyen_kq(r2.stdout or "")
+        res = ([ln[9:] for ln in (r2.stdout or "").splitlines() if ln.startswith("QUYEN_KQ ")] or ["không rõ"])[-1]
+        print(f"[quyền] xong: {res}", flush=True)
+        if k2 in ("bang_thuong", "khong_admin"):           # bảng / cloudphoned chạy quyền thường → không tự sửa được, báo admin (1 lần / ngày)
+            _quyen["fix_t"] = time.time(); _quyen["fails"] = 2
+            ts_note(f"giả lập lẫn quyền Admin ({n} máy) mà không tự sửa được ({res}) — khởi động lại Windows lúc vắng khách", tg=True, key="quyen_x", every=86400)
+            return
+        ts_note(f"giả lập lẫn quyền Admin ({n} máy / tiến trình) → đã tự sửa: {res}", key="quyen", every=1800)
+        notify(f"🛠 <b>{NODE_ID}</b>: MuMu lẫn quyền Admin ({n} máy / tiến trình — máy khách không bật được) → đã tự tắt êm + bật lại đúng quyền: {res}.")
+    except Exception as e: print("lỗi tự sửa lẫn quyền:", e)
+
 def _bg_dondep():
     """14/11: máy khách web đã HUỶ (đổi Android, hết hạn, khách / admin huỷ) mà vẫn còn trên máy chủ (lần xoá trước lỗi, máy chủ bận
        quá 10 phút lúc đổi Android…) → xoá hẳn máy ảo + dữ liệu, như admin bấm 🧹 Xoá sạch. Máy web ghi còn dùng / không có trên web:
@@ -1492,8 +1587,8 @@ def _site_data(max_age=300):
     return _clean["site"]
 def idle_purge_days():
     v = _site_data().get("idle_purge_days")
-    try: return max(0.0, min(365.0, float(v))) if v not in (None, "") else 8.0
-    except (TypeError, ValueError): return 8.0
+    try: return max(0.0, min(365.0, float(v))) if v not in (None, "") else 7.0     # 09/12n: mặc định 7 ngày (trước 8)
+    except (TypeError, ValueError): return 7.0
 
 def _down_load():
     if _clean["down"] is None:
@@ -1637,7 +1732,7 @@ def _bg_apps():
 # KHÁCH NHẤT — mọi máy chủ đọc cùng bảng nên cùng chọn 1 máy) tự cài (hỏi GitHub 15 phút / lần). Chạy ổn đủ thời gian chờ → các máy chủ
 # khác tự theo như trên. Bản thử hỏng (2 lần) → dừng ở đó, báo Telegram, các máy chủ khác KHÔNG cài bản đó.
 # Tắt cho mọi máy chủ: web admin (settings.data.node_update.auto = false) · tắt riêng máy chủ này: TU_CAP_NHAT=0 trong cloudphone.conf.
-CPD_VER = "06/12d"
+CPD_VER = "09/12n"
 SW_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 SW_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SW_TRIES_F = os.path.join(HOME, "logs", "cap-nhat-tu-dong.json")
@@ -2053,6 +2148,9 @@ def restart_info(path=None, now=None):
         for x in xs: c[x] = c.get(x, 0) + 1
         return [[w, n] for w, n in sorted(c.items(), key=lambda kv: (-kv[1], kv[0]))[:k]]
     out = {"n24": len(rs), "n1": sum(1 for t, _, _ in rs if now - t <= 3600), "m24": len({n for _, n, _ in rs}), "op24": len(ops)}
+    user_c = ("restart", "resize", "root", "unroot", "reset", "wipe", "create", "quyen", "renew", "moveset", "moveback", "moveout", "launcher")   # lệnh khách / admin bấm
+    a1 = [(n, w) for t, n, w in rs if now - t <= 3600 and w.split("/")[0] not in user_c]     # 09/12n: TỰ khởi động lại (heal / watch / bootall…) — rstorm
+    if a1: out["n1a"], out["m1a"] = len(a1), len({n for n, _ in a1})
     if rs: out["top"] = top([w for _, _, w in rs], 5); out["last"] = [[int(t), n, w] for t, n, w in rs[-6:]][::-1]
     if ops: out["otop"] = top(ops, 3)
     return out
@@ -2727,6 +2825,10 @@ def heartbeat():
     if WIN:                                             # 13/11: sức chứa THẬT → % đầy cho web; sức chứa BÁN (95%) → cap_ram / cap_cpu
         stop = FULL_PCT
         c_ram, c_cpu = sell_cap(a_ram, c_ram), sell_cap(a_cpu, c_cpu)
+        try:                                            # 09/12n: ngưỡng tự ngừng (VD 80%) = trần bán → web không bán / đổi máy chủ không chọn quá ngưỡng
+            _app = float(ap_cfg()[0])
+            if _app > 0: c_ram, c_cpu = max(a_ram, min(c_ram, f_ram * _app / 100)), max(a_cpu, min(c_cpu, f_cpu * _app / 100))
+        except Exception: pass
         if time.time() < _FULL["until"]: c_ram, c_cpu = a_ram, a_cpu; why.append("full")    # 16/11: vừa hết chỗ lúc tạo máy → báo web hết chỗ ít phút
         bb = busy_boot(); sk_ = "" if bb else sick_why()
         if bb or sk_: c_ram, c_cpu = a_ram, a_cpu; why.append("boot" if bb else "sick")    # 16/11f/g: quá tải / máy mới không lên → web bán máy chủ khác
@@ -2770,7 +2872,7 @@ def heartbeat():
     except Exception: pass
     cr = None
     if WIN:                                             # 03/12m: sổ khởi động lại + sổ đường nối · 06/12c: bằng chứng tắt ngang / sập
-        try: metrics["rs"] = restart_info()
+        try: metrics["rs"] = _RS["val"] = restart_info()          # 09/12n: unstable_why đọc bản này (rstorm)
         except Exception: pass
         try:
             _ro = routes_info()
@@ -3315,7 +3417,7 @@ def real_create(row):
     days = max(1, int(row.get("days") or 1))
     live = {"status": "active", "container": "real_" + str(d["id"])[:8], "node": NODE_ID,
             "expires_at": (now() + datetime.timedelta(days=days)).isoformat(), "error": None}
-    got = sb("PATCH", f"cloud_phones?id=eq.{pid}&status=eq.pending", {**live, "updated_at": datetime.datetime.now().isoformat()},
+    got = sb("PATCH", f"cloud_phones?id=eq.{pid}&status=eq.pending", {**live, "updated_at": utc_iso()},
              {"Prefer": "return=representation"})
     if got:
         print(f"[máy thật] ✓ giao {d.get('label') or sr} cho đơn {pid[:8]} ({days} ngày)")
@@ -4595,7 +4697,7 @@ def _mv_loop():
 if __name__ == "__main__":
     try: sys.stdout.reconfigure(line_buffering=True)   # in log ngay để xem bằng journalctl
     except Exception: pass
-    print(f"cloudphoned bản 06/12d chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
+    print(f"cloudphoned bản 09/12n chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
           + (f" Card đồ hoạ ≥ {GPU_HOT}°C → tạm ngừng nhận máy mới + báo Telegram." if GPU_HOT else "")
           + (" Theo dõi tắt ngang / sập Windows (41/1001/6008)." if WIN else "")
           + (" Cân CPU giữa 2 CPU (dời máy ảo từ CPU nóng sang CPU nguội)." if CF_ON else "")
@@ -4697,6 +4799,8 @@ if __name__ == "__main__":
                                             # là cả máy chủ không nhận đơn
         if WIN and not emu_none() and (n == 4 or n % 40 == 20): # 17/11f: tự dọn máy đã huỷ — ~1 phút sau khi bật (máy chủ vừa khởi động lại: máy khách huỷ lúc
             bg_job("dondep", _bg_dondep)    #   máy chủ tắt được xoá ngay) rồi ~10 phút / lần (trước 30 phút): xoá hẳn máy web đã huỷ còn sót
+        if WIN and not emu_none() and (n == 8 or n % 40 == 30):   # 09/12n · ~2 phút sau khi bật rồi ~10 phút / lần: MuMu lẫn quyền → tự sửa
+            bg_job("quyen", _bg_quyen)
         if WIN and FOLLOW_ON and n % 20 == 17:   # 23/11f · ~5 phút: máy chủ khác đã chạy ổn bản mới → tự cập nhật theo (luồng riêng)
             bg_job("follow", _bg_follow)
         if WIN and RELAY_AUTO and (n == 12 or n % 120 == 72):   # 30/11a · ~3 phút sau khi bật rồi ~30 phút / lần: VPS trung chuyển (vnrelay.py)

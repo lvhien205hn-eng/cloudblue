@@ -77,7 +77,7 @@ P["_restart_log"]("x", "f", path=os.path.join(ro, "a.jsonl"))
 ck("không ghi được sổ (ổ đầy / sai đường dẫn) → im lặng, KHÔNG làm hỏng lệnh khởi động lại", True)
 ck("mã nguồn: 15 chỗ ra lệnh khởi động lại vẫn đi qua _restart_mark (10) / _restart_write (5 — 04/12e thêm home_heal); chỉ THÊM ghi sổ (không đổi điều kiện tắt-bật)",
    len(re.findall(r"(?<!def )_restart_mark\(", PCS)) == 10 and len(re.findall(r"(?<!def )_restart_write\((?!_RS_PEND)", PCS)) == 5 and "_RS_WHY[name] = _rs_caller()" in PCS and 'try: _restart_log(name, _RS_WHY.pop(name, "") or _rs_caller())' in PCS
-   and 'RS_LOG_F = os.path.join(HOME, "logs", "restarts.jsonl")' in PCS and 'PCTL_SUB = "06/12d"' in PCS)
+   and 'RS_LOG_F = os.path.join(HOME, "logs", "restarts.jsonl")' in PCS and 'PCTL_SUB = "09/12n"' in PCS)
 
 # ------------------------------------------------------------------ 2. cloudphoned: tóm tắt sổ khởi động lại
 print("2. cloudphoned — tóm tắt 24 giờ cho web")
@@ -220,7 +220,7 @@ ck("số đo không phải số / ngoài khoảng → bỏ", C["relay_info"]() =
 # ------------------------------------------------------------------ 5. cloudphoned + sua-tat-ca + guard
 print("5. gửi web + cập nhật")
 ck("cloudphoned (Windows): mỗi nhịp báo web kèm metrics.rs + metrics.routes; lỗi đọc sổ không làm hỏng nhịp báo",
-   'try: metrics["rs"] = restart_info()' in CPD and 'if _ro: metrics["routes"] = _ro' in CPD and 'CPD_VER = "06/12d"' in CPD and "cloudphoned bản 06/12d chạy" in CPD)
+   ('try: metrics["rs"] = restart_info()' in CPD or 'try: metrics["rs"] = _RS["val"] = restart_info()' in CPD) and 'if _ro: metrics["routes"] = _ro' in CPD and 'CPD_VER = "09/12n"' in CPD and "cloudphoned bản 09/12n chạy" in CPD)
 spec = importlib.util.spec_from_file_location("sua_m", os.path.join(ROOT, "windows", "sua-tat-ca.py")); sua = importlib.util.module_from_spec(spec)
 _out = sys.stdout; sys.stdout = io.StringIO()
 try: spec.loader.exec_module(sua)

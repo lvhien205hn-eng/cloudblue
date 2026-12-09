@@ -182,8 +182,9 @@ CALLS.clear(); NOTE.clear(); G7["_clean"]["idle_next"] = 0.0
 r, out = quiet(G7["idle_purge"])
 pur = [b for m, p, b in CALLS if p == "rpc/cp_purge_idle"]
 sync = next((b for m, p, b in CALLS if p == "rpc/cp_idle_sync"), {"p_rows": []})
-ck("máy ngủ không ai dùng 9 ngày (≥ 8) → cp_purge_idle(máy A, win54, 9 ngày) → báo admin 'không hoàn tiền' · máy 7,75 ngày / 5,75 ngày → chưa",
-   len(pur) == 1 and pur[0]["p_id"] == "A" and pur[0]["p_node"] == "win54" and 8.9 <= pur[0]["p_days"] <= 9.1 and NOTE and "không hoàn tiền" in NOTE[0], (pur, NOTE))
+ck("09/12n mặc định 7 ngày: máy ngủ không ai dùng 9 ngày + 7,75 ngày (≥ 7) → cp_purge_idle(A / E, win54) → báo admin 'không hoàn tiền' · máy 5,75 ngày → chưa",
+   len(pur) == 2 and pur[0]["p_id"] == "A" and pur[0]["p_node"] == "win54" and 8.9 <= pur[0]["p_days"] <= 9.1 and pur[1]["p_id"] == "E" and 7.7 <= pur[1]["p_days"] <= 7.8
+   and NOTE and "không hoàn tiền" in NOTE[0] and "quá 7 ngày" in NOTE[0], (pur, NOTE))
 ids = {x["id"]: x["idle_since"] for x in sync["p_rows"]}
 ck("ghi idle_since lên web: A, E (mới ngủ) · C đã thức → xoá (null) · B lệch < 10 phút → không ghi lại · D dấu ngủ sót (đã thức) → không ghi",
    set(ids) == {"A", "E", "C"} and ids["C"] is None and ids["A"] and ids["E"], sync)
@@ -213,8 +214,8 @@ r, out = quiet(G7["idle_purge"])
 ck("admin đặt 5 ngày → A, B, E đủ ngày được hỏi xoá · web từ chối (máy khoá / admin…) → không báo xoá",
    sorted(b["p_id"] for m, p, b in CALLS if p == "rpc/cp_purge_idle") == ["A", "B", "E"] and "xoá vĩnh viễn" not in out, (CALLS, out))
 STATE["purge"] = True
-ck("số ngày: settings.data.idle_purge_days, thiếu / sai → 8", G7["idle_purge_days"]() == 5.0 and
-   (G7["_clean"].update(site={}) or G7["idle_purge_days"]() == 8.0) and (G7["_clean"].update(site={"idle_purge_days": "abc"}) or G7["idle_purge_days"]() == 8.0))
+ck("số ngày: settings.data.idle_purge_days, thiếu / sai → 7 (09/12n, trước 8)", G7["idle_purge_days"]() == 5.0 and
+   (G7["_clean"].update(site={}) or G7["idle_purge_days"]() == 7.0) and (G7["_clean"].update(site={"idle_purge_days": "abc"}) or G7["idle_purge_days"]() == 7.0))
 # máy chủ tắt
 json.dump({"t": _tm.time() - 7200}, open(G7["ALIVE_F"], "w")); G7["_clean"]["down"] = None
 if os.path.exists(G7["DOWN_F"]): os.remove(G7["DOWN_F"])
@@ -227,8 +228,8 @@ quiet(G7["alive_mark"], True)
 ck("khởi động lại nhanh (2 phút) → không tính là tắt", len(json.load(open(G7["DOWN_F"]))) == 1)
 ck("_down_overlap: chỉ phần nằm trong khoảng hỏi", G7["_down_overlap"](dn[0][0] - 100, dn[0][0] + 100) == 100.0)
 ck("vòng chính: ~5 phút bg_job('clean') + alive_mark mỗi vòng · lúc bật alive_mark(start=True) · bản 28/11f → nay 28/11h",
-   'bg_job("clean", _bg_clean)' in CPD and "alive_mark()" in CPD and "alive_mark(start=True)" in CPD and 'CPD_VER = "06/12d"' in CPD
-   and "cloudphoned bản 06/12d chạy" in CPD)
+   'bg_job("clean", _bg_clean)' in CPD and "alive_mark()" in CPD and "alive_mark(start=True)" in CPD and 'CPD_VER = "09/12n"' in CPD
+   and "cloudphoned bản 09/12n chạy" in CPD)
 ck("_bg_dondep dùng --mocoi; phonectl cũ không hiểu → chạy lại như cũ", 'phonectl(["dondep", "--xoa", "--mocoi"])' in CPD
    and '"unrecognized arguments" in ((r.stdout or "") + (r.stderr or "")): r = phonectl(["dondep", "--xoa"])' in CPD)
 
@@ -304,7 +305,7 @@ ck("chưa có cbwp.apk đúng md5 (chưa ghim / tải lỗi) → None, không c�
 ck("set_wallpaper: Android 12+ (sdk ≥ 31 · 02/12, trước là 13+) → app trợ giúp trước, lỗi mới về cách chép file cũ · WALLPAPER_APP=0 tắt · Android cũ hơn giữ cách cũ",
    'if CONF.get("WALLPAPER_APP", "1") == "1" and sdk >= 31:' in PCS and "r = _wp_by_app(name, s_, ver, force)" in PCS
    and "if r is not None: return r" in PCS and re.search(r'WPA_FILE = \("cbwp\.apk", "([0-9a-f]{32})?"\)', PCS))
-ck("phonectl 28/11f → nay 28/11h (sua-tat-ca cài theo dấu này)", 'PCTL_SUB = "06/12d"' in PCS)
+ck("phonectl 28/11f → nay 28/11h (sua-tat-ca cài theo dấu này)", 'PCTL_SUB = "09/12n"' in PCS)
 
 # ============================================================== 5. sua-tat-ca
 print("5. sua-tat-ca · 3b đồng bộ giờ / TLS 1.2 / Windows 1511 · tải qua PowerShell · chứng chỉ gốc")
@@ -391,7 +392,7 @@ for f, nm in (("cloudphoned.py", "cloudphoned"), ("windows/phonectl.py", "phonec
        and r"C:\CloudBluePC\os\cacert.pem" in src and '"pip._vendor.certifi"' in src)
 BSS = open(os.path.join(ROOT, "windows", "bluestream.py"), encoding="utf-8").read()
 ck("sua-tat-ca 28/11f: dấu đủ 5 file + dòng khởi động bluestream 28/11f có trong bluestream.py",
-   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k") and sua.MARK_RUN["bluestream"] in BSS and 'BS_SUB = "06/12g"' in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
+   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n") and sua.MARK_RUN["bluestream"] in BSS and 'BS_SUB = "06/12g"' in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
 
 # ============================================================== 6. Tối ưu Windows
 print("6. panel / cpapi / ISO máy chủ · Tối ưu Windows không lỗi khi không có Defender")

@@ -188,7 +188,7 @@ def get_live():
     return sb("GET", "cloud_phones?status=in.(active,expired)&select=*") or []
 
 def patch(pid, fields):
-    fields["updated_at"] = datetime.datetime.now().isoformat()
+    fields["updated_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
     sb("PATCH", f"cloud_phones?id=eq.{pid}", fields, {"Prefer": "return=minimal"})
 
 def phonectl(args):
