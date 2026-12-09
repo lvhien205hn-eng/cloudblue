@@ -867,6 +867,7 @@ ck("VPS → CHÍNH máy chủ: chặn hết (hook input) · VPS ↔ VPS chặn �
    "iifname @vps drop" in luat and "iifname @vps oifname @vps drop" in luat and "ip daddr 192.168.1.1 tcp dport { 22, 23, 80, 443, 8080, 8443 } drop" in luat
    and "tcp dport { 22, 139, 445, 3389, 5985, 5986, 8006 } drop" in luat and "53" not in luat.split("ip daddr 192.168.1.1")[1][:60], luat[-500:])
 m16 = last_poll(w16)["p_metrics"]
+ck("09/12a · báo web ổ thật đang dùng (metrics.disk: tổng + đã ghi của ổ chứa máy ảo, không tính ổ iso)", m16.get("disk") == {"t": 1000.0, "u": 120.0}, m16.get("disk"))
 ck("báo web metrics.vps_fw = {ok: true, n: 1}", m16.get("vps_fw") == {"ok": True, "n": 1}, m16.get("vps_fw"))
 n_before = open(NFTF).read().count("#---"); h16.poll_once(); wait_idle(h16)
 ck("danh sách VPS không đổi → không đặt lại mỗi 10 giây (chỉ 10 phút / lần)", open(NFTF).read().count("#---") == n_before)

@@ -916,6 +916,19 @@ def main():
         cards = s.js("() => [...document.querySelectorAll('#vma-hosts [data-vmhost]')].map(e => e.innerText)")
         ck("máy chủ chỉ có IPv6 (cbhost báo ip6_only): thẻ máy đó có dòng ⚠️ 'chỉ có IPv6 — mạng chưa cấp IPv4'; máy khác không có", "chỉ có IPv6 — mạng chưa cấp IPv4" in cards[0] and "chỉ có IPv6" not in cards[1], cards)
         s.close()
+        # 09/12 · v93: ổ đã bán chạm ổ thật × hệ số → khách thấy hết hàng; cbhost 09/12a báo ổ thật đang dùng
+        adm9 = adm_state()
+        adm9["hosts"][0]["used"]["disk_gb"] = 2690                                   # 1800 × 1,5 = 2700 → còn 10 GB < gói 20 GB
+        adm9["hosts"][1]["status"] = "ready"; adm9["hosts"][1]["used"]["disk_gb"] = 5390
+        adm9["hosts"][1]["metrics"] = dict(adm9["hosts"][1]["metrics"], disk={"t": 3600.4, "u": 812.6})
+        s = Site(br, html, True, vm_data(adm=adm9), path="/admin")
+        admin_open(s)
+        cards = s.js("() => [...document.querySelectorAll('#vma-hosts [data-vmhost]')].map(e => e.innerText)")
+        ck("09/12 · ổ đã bán chạm giới hạn, cbhost cũ (chưa báo ổ thật): thẻ máy chủ cảnh báo 'khách thấy HẾT HÀNG' + chỉ cách (cbhost 09/12a / tăng Ổ ×)",
+           "khách thấy HẾT HÀNG" in cards[0] and "Ổ ×" in cards[0] and "thật đã ghi" not in cards[0], cards[0][-500:])
+        ck("09/12 · cbhost 09/12a báo metrics.disk: hiện 'thật đã ghi 813 GB' + giải thích ổ thin, không cảnh báo hết hàng; không lỗi trang",
+           "thật đã ghi 813 GB" in cards[1] and "Ổ thin" in cards[1] and "HẾT HÀNG" not in cards[1] and not s.errors, (cards[1][-500:], s.errors))
+        s.close()
         # 26/11d: máy chủ chưa có ISO máy mẫu nào → web chỉ cách (cắm USB bản đủ, không cài lại); cbhost đang chép từ USB → hiện tiến độ
         adm7 = adm_state()
         adm7["hosts"][0]["metrics"] = {"cpu": 0.2, "ram_used_mb": 2700, "running": 0, "tpl": [], "iso": [], "ver": "26/11d"}
