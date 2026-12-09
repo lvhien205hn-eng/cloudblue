@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120604 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026120901 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -1004,7 +1004,7 @@ def _stop_marks(iv):
 # `phonectl quyen` xem quyền từng máy · `phonectl quyen --sua` (Admin) khởi động lại đúng các máy đang chạy sai quyền. Tắt: PRIV_GUARD=0
 PRIV_GUARD = str(CONF.get("PRIV_GUARD", "1")).strip() != "0"
 PRIV_VER = "17/11e2"          # 17/11e2: chỉ chặn khi người gõ lệnh · thấy cả MuMuVMMSVC · --sua tắt êm cùng lúc, bật theo lượt, kiểm lại
-PCTL_SUB = "06/12d"           # 06/12d: ⚖️ cân CPU giữa 2 CPU (cpufair — dời máy ảo từ nhóm CPU nóng sang nhóm nguội, đổi nhóm từng luồng, máy vẫn chạy) · 04/12f: cứu máy kẹt khởi động — TẮT hẳn CloudBlue Home bản cũ (đổi màn hình chính lúc kẹt không đủ, đo trên 2 máy khách) + diag in màn hình chính · 04/12e: máy Android 15 KẸT KHỞI ĐỘNG vì CloudBlue Home bản cũ (màn đen, khởi động lại vẫn kẹt) → lượt canh launcher tự trả màn hình chính gốc + khởi động lại máy; chưa có bản mới thì không đặt lại (home_heal) · 04/12c: Cửa hàng Play hết bị cấm chạy nền (cấm làm Play văng / tải treo — PLAY_FREE_SH; máy đang bị cấm tự trả lại qua perms 5 phút / lần) · 03/12m: sổ khởi động lại (logs/restarts.jsonl — máy nào bị tắt-bật lại, lệnh nào, lúc nào → thẻ máy chủ trên web admin) · 03/12l: chỉ đổi dấu bản (cùng lượt với maythat.py — kiểm / chuẩn bị máy thật) · 03/12k: chỉ đổi dấu bản (cùng lượt với cpapi 03/12k — thay VPS trung chuyển bằng SSH) · 03/12j: Android 15 — nhận ổ chung theo tên / điểm gắn (mọi kiểu ổ), ẩn mục trong Files bằng root, báo lý do · 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
+PCTL_SUB = "09/12n"           # 09/12n: 🧹 dondep --mocoi xoá BẢN TRÙNG (máy tắt ở đây mà khách dùng bản ở máy chủ khác còn sống, thấy liền ≥ 24 giờ) + MÁY THỬ admin tạo tay hết hạn ≥ 24 giờ (không có dòng web, đang tắt) · 06/12d: ⚖️ cân CPU giữa 2 CPU (cpufair — dời máy ảo từ nhóm CPU nóng sang nhóm nguội, đổi nhóm từng luồng, máy vẫn chạy) · 04/12f: cứu máy kẹt khởi động — TẮT hẳn CloudBlue Home bản cũ (đổi màn hình chính lúc kẹt không đủ, đo trên 2 máy khách) + diag in màn hình chính · 04/12e: máy Android 15 KẸT KHỞI ĐỘNG vì CloudBlue Home bản cũ (màn đen, khởi động lại vẫn kẹt) → lượt canh launcher tự trả màn hình chính gốc + khởi động lại máy; chưa có bản mới thì không đặt lại (home_heal) · 04/12c: Cửa hàng Play hết bị cấm chạy nền (cấm làm Play văng / tải treo — PLAY_FREE_SH; máy đang bị cấm tự trả lại qua perms 5 phút / lần) · 03/12m: sổ khởi động lại (logs/restarts.jsonl — máy nào bị tắt-bật lại, lệnh nào, lúc nào → thẻ máy chủ trên web admin) · 03/12l: chỉ đổi dấu bản (cùng lượt với maythat.py — kiểm / chuẩn bị máy thật) · 03/12k: chỉ đổi dấu bản (cùng lượt với cpapi 03/12k — thay VPS trung chuyển bằng SSH) · 03/12j: Android 15 — nhận ổ chung theo tên / điểm gắn (mọi kiểu ổ), ẩn mục trong Files bằng root, báo lý do · 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
                               # 17/11e3: danh sách máy không bao giờ bị ghi đè khi đọc lỗi · đặt lại tên máy bị mất tên · quyen không đếm trùng
                               # 17/11e4: kiểm / sửa lẫn quyền chỉ trên máy chủ MuMu (LDPlayer / MEmu không có lỗi này → không đụng máy)
                               # 17/11f: máy chủ bật lại → bật máy khách SONG SONG, máy có khách đang chờ lên trước, máy treo lúc bật tự bật lại ·
@@ -3774,6 +3774,42 @@ def _is_tpl_name(n):
     n = str(n or "")
     return n.startswith("tpl_") or n == (CONF.get("MEMU_TEMPLATE") or "\0")
 
+# 09/12n (chủ 09/12 23:06 "máy hết hạn chỉ tắt chứ không xoá → đầy máy chủ, ép xoá hẳn"): 2 loại máy còn nằm chiếm chỗ mà dondep cũ không đụng:
+#   · BẢN TRÙNG: máy cp_… ở đây TẮT, web ghi máy đó đang chạy ở MÁY CHỦ KHÁC còn sống (lần chuyển máy / đổi máy chủ trước xoá bản cũ lỗi —
+#     VD win82 giữ bản cũ cp_84e4… trong khi khách dùng bản ở win1) → thấy liền ≥ DUP_H giờ (24) mới xoá (đang chuyển máy thì không đụng).
+#   · MÁY THỬ admin tạo tay (tên không phải cp_…, KHÔNG có dòng web nào) mà hạn ghi trong danh sách máy chủ đã qua ≥ TEST_EXP_H giờ (24),
+#     đang tắt → xoá (VD win82 "test1" hết hạn 05/12 vẫn nằm đó). Máy mẫu tpl_… / máy gốc / máy đang chạy: không bao giờ đụng.
+#   Chỉ chạy cùng --mocoi (cloudphoned tự dọn 10 phút / lần).
+try: DUP_H = max(1.0, float(CONF.get("DUP_H", "24") or 24))
+except (TypeError, ValueError): DUP_H = 24.0
+try: TEST_EXP_H = max(1.0, float(CONF.get("TEST_EXP_H", "24") or 24))
+except (TypeError, ValueError): TEST_EXP_H = 24.0
+DUP_F = os.path.join(HOME, "redroid", "dondep_dup.json")
+LIVE_NODE_S = 600
+def dup_due(seen, cur, t_now, hours=None):
+    """Hàm thuần: seen {tên: lúc thấy trùng lần đầu} · cur = các tên đang trùng lượt này → (seen mới, [tên đã trùng ≥ hours giờ]).
+       Tên hết trùng → bỏ khỏi sổ (lần sau trùng lại tính lại từ đầu)."""
+    h = DUP_H if hours is None else hours
+    out = {}
+    for n in cur:
+        try: t0 = float(seen.get(n) or 0)
+        except (TypeError, ValueError): t0 = 0.0
+        out[n] = t0 if 0 < t0 <= t_now else t_now
+    return out, sorted(n for n, t0 in out.items() if t_now - t0 >= h * 3600)
+def test_expired(p, t_now=None, hours=None):
+    """Hàm thuần: máy thử (bản ghi phones.json) đã hết hạn ≥ hours giờ? Không có / sai hạn → False (không đụng)."""
+    h = TEST_EXP_H if hours is None else hours
+    try: exp = parse_dt((p or {}).get("expires"))
+    except Exception: return False
+    if exp is None: return False
+    return ((t_now or now()) - exp).total_seconds() >= h * 3600
+def _live_nodes():
+    """Tên các máy chủ báo về web trong LIVE_NODE_S giây qua. Lỗi → None (không kết luận, không xoá bản trùng)."""
+    try:
+        rows = _sb_get("cloud_nodes?select=id,updated_at") or []
+        return {r["id"] for r in rows if r.get("id") and (now() - parse_dt(r.get("updated_at"))).total_seconds() <= LIVE_NODE_S}
+    except Exception: return None
+
 def cmd_dondep(a):
     """dondep [--xoa] — máy khách CÒN SÓT trên máy chủ dù web đã HUỶ (status cancelled): máy cũ đổi Android, đơn huỷ lúc máy chủ
        tắt, lần xoá trước lỗi… → web vẫn thấy "8 máy · đã cấp 48GB" dù không ai thuê. Gồm cả máy cp_… KHÔNG còn trong danh sách
@@ -3798,6 +3834,22 @@ def cmd_dondep(a):
     except Exception as e:
         print(f"LỖI: không đọc được web (Supabase): {e} — KHÔNG xoá gì."); sys.exit(4)
     gone = []; unknown = 0; orphan = 0; mocoi = bool(getattr(a, "mocoi", False))
+    me_id = CONF.get("NODE_ID", ""); dup_now = []; dup_n = 0; test_n = 0; live = _live_nodes() if mocoi else None
+    try: dup_seen = json.load(open(DUP_F, encoding="utf-8")) if mocoi else {}
+    except (OSError, ValueError): dup_seen = {}
+    if not isinstance(dup_seen, dict): dup_seen = {}
+    if mocoi:                                                              # 09/12n: máy thử admin tạo tay (không phải cp_…)
+        tests = [p_["name"] for p_ in st["phones"] if p_.get("name") and not str(p_["name"]).startswith(("cp_", "spare_")) and not _is_tpl_name(p_["name"])]
+        if tests:
+            try:
+                have = {r.get("container") for r in (_sb_get("cloud_phones?select=container&container=in.(" + ",".join(urllib.parse.quote(n) for n in tests) + ")") or [])}
+            except Exception: have = None                                  # đọc web lỗi → không đụng máy thử
+            for n in tests:
+                p_ = rec(n, st); i_ = next((k for k, x in v.items() if x["name"] == n), None)
+                if have is None or n in have or i_ is None or i_ == 0 or bool(v[i_]["running"]) or not test_expired(p_): continue
+                if _mv_get(n) or (p_ or {}).get("move_in"): continue
+                gone.append(n); test_n += 1
+                print(f"✗ {n:<16} máy THỬ (không có trên web) · tắt · hết hạn {fmt(parse_dt(p_.get('expires')))} quá {TEST_EXP_H:g} giờ → xoá", flush=True)
     for n in names:
         r = db.get(n); p = rec(n, st); stray = n in strays
         i = next((k for k, x in v.items() if x["name"] == n), None); run_ = i is not None and bool(v[i]["running"])
@@ -3815,6 +3867,10 @@ def cmd_dondep(a):
         dead = bool(r) and (_row_dead(r) or stt == "mocoi")
         if dead and stt in DEAD_LATE and run_:
             dead = False                                                   # máy tạo lỗi mà ĐANG CHẠY: để luồng tạo máy / lượt sau xử lý
+        if (not dead and mocoi and r and live is not None and stt in ("active", "expired") and nd and nd != me_id and nd in live
+                and not run_ and i is not None and i != 0 and not _mv_get(n) and not (p or {}).get("move_in")):
+            dup_now.append(n)                                              # 09/12n: BẢN TRÙNG — khách đang dùng bản ở máy chủ khác
+            if dup_seen.get(n): why = f"BẢN TRÙNG (web: máy chủ {nd} đang dùng) — thấy từ {time.strftime('%d/%m %H:%M', time.localtime(float(dup_seen[n])))}"
         if dead:
             gone.append(n)
             if stt == "mocoi": orphan += 1
@@ -3822,6 +3878,15 @@ def cmd_dondep(a):
         cfg = f"RAM {p.get('ram')}GB · {p.get('cpu')} nhân" if p else "máy THỪA (không còn trong danh sách)"
         print(f"{'✗' if dead else '·'} {n:<16} {cfg} · {'đang chạy' if run_ else 'tắt'}"
               f" · web: {why or stt}{(' (máy chủ ' + nd + ')') if nd and nd != CONF.get('NODE_ID', '') else ''}", flush=True)
+    if mocoi:                                                              # 09/12n: bản trùng thấy liền ≥ DUP_H giờ → xoá
+        dup_seen, due = dup_due(dup_seen, dup_now, time.time())
+        try:
+            os.makedirs(os.path.dirname(DUP_F), exist_ok=True)
+            with open(DUP_F + ".tmp", "w", encoding="utf-8") as f: json.dump(dup_seen, f)
+            os.replace(DUP_F + ".tmp", DUP_F)
+        except OSError: due = []                                           # không ghi được sổ → không xoá (lần sau tính lại)
+        for n in due:
+            if n not in gone: gone.append(n); dup_n += 1; print(f"✗ {n:<16} bản trùng đã {DUP_H:g} giờ (khách dùng bản ở máy chủ khác) → xoá bản ở đây", flush=True)
     keep = len(names) - len(gone)
     print(f"\n{me}: {len(names)} máy khách ({len(strays)} máy thừa) · {len(gone)} máy web đã HUỶ nhưng còn sót trên máy chủ · {keep} máy giữ nguyên")
     lost, lost_keep, lost_unk = _lost_scan(v, st, force=mocoi)   # 17/11f: máy MẤT TÊN ("Android Device-N") của khách đã huỷ → cũng dọn
@@ -3843,7 +3908,7 @@ def cmd_dondep(a):
             else: print(f"⚠ {nm} (#{i}): chưa xoá được (giả lập đang bận / máy vừa đổi) — lần sau thử lại", flush=True)
     print("DONDEP " + json.dumps({"node": me, "total": len(names), "dead": len(gone) + len(lost), "deleted": ok + ok2,
                                   "fail": (len(gone) - ok + len(lost) - ok2) if a.xoa else 0, "unknown": unknown + lost_unk, "lost": len(lost), "lost_live": lost_keep,
-                                  "orphan": orphan}))
+                                  "orphan": orphan, "dup": dup_n, "test": test_n}))
 
 def cmd_forget(a):
     """forget TÊN: bỏ máy khỏi danh sách CHỈ KHI giả lập chắc chắn không còn máy đó (máy "ma") — không bao giờ xoá máy thật."""

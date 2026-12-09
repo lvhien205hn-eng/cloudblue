@@ -98,6 +98,8 @@ jobs:
         run: python3 .github/win-check/test_0912_kiemfix.py
       - name: 08/12e — máy chủ vừa sập / đang bật lại hàng loạt / sập ≥ 3 lần 24h → không nhận khách mới (đơn sang máy chủ ổn định)
         run: python3 .github/win-check/test_0812_ondinh.py
+      - name: 09/12n — máy chủ ngừng nhận là ngừng hẳn (cả đổi Android / đổi máy chủ) · tự sửa MuMu lẫn quyền · khởi động lại liên tục → ngừng nhận · giờ UTC · 💤 7 ngày · dọn bản trùng / máy thử hết hạn
+        run: python3 .github/win-check/test_0912_ngung.py
       - name: 05/12 — vòng đời máy thật + bảo mật Magisk + xoá sạch / tự kiểm (realphone.py, FakePhone)
         run: python3 windows/tests_realphone.py
       - name: 05/12 — ISO máy chủ máy thật + nguồn tải theo nhánh + REAL_AUTO_READY

@@ -265,7 +265,7 @@ try: os.remove(sua.STATE_F)
 except OSError: pass
 sua.state_begin(); sua.state_end(); st = json.load(open(sua.STATE_F, encoding="utf-8"))
 ck("sổ logs/cap-nhat.json ghi kèm tune + inv (web đọc sau)", st.get("tune", {}).get("did") == ["tắt Game DVR"] and st.get("inv", {}).get("adb") == "35.0.2", st)
-ck("bản sua-tat-ca 28/11h", sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k"))
+ck("bản sua-tat-ca 28/11h", sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n"))
 reset(); sua.RUN.update(done=True); sua.RUN["tune"] = {"ok": True, "did": ["chế độ điện hiệu năng cao nhất", "tắt Game DVR"], "miss": []}
 os.remove(sua.STATE_F); sua.state_begin(); sua.state_end(); st = json.load(open(sua.STATE_F, encoding="utf-8"))
 fx = st.get("tune_fix") or {}
@@ -296,12 +296,12 @@ ck("card khoẻ xung cao → giữ nguyên %; thiếu xung / điện → không 
    and G["gpu_eff"](98.0, None, 1974.0) == 98.0)
 ck("gpus() ghi cờ stuck + chia đơn dùng % mới; Telegram có lời báo KẸT XUNG NGHỈ riêng; bản cloudphoned 28/11f",
    'g["eff"] = gpu_eff(g["util"], g["clk"], g["clk_max"], g["pwr"], g["pwr_max"])' in CPD and 'g["stuck"] = True' in CPD
-   and "card đồ hoạ KẸT XUNG NGHỈ" in CPD and 'sk = [g for g in g_list if g.get("stuck")]' in CPD and 'CPD_VER = "06/12d"' in CPD
-   and "cloudphoned bản 06/12d chạy" in CPD)
-ck("sua-tat-ca 28/11f: dấu cloudphoned 28/11f + bluestream 28/11f + cpapi 28/11f + phonectl 28/11f + panel mới (cài + nhật ký khởi động)", ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 06/12d", "cloudphoned") in sua.FILES
-   and sua.MARK_RUN["cloudphoned"] == "cloudphoned bản 06/12d" and ("cpapi.py", "cpapi.py", "cpapi bản 04/12c", "cpapi") in sua.FILES
+   and "card đồ hoạ KẸT XUNG NGHỈ" in CPD and 'sk = [g for g in g_list if g.get("stuck")]' in CPD and 'CPD_VER = "09/12n"' in CPD
+   and "cloudphoned bản 09/12n chạy" in CPD)
+ck("sua-tat-ca 28/11f: dấu cloudphoned 28/11f + bluestream 28/11f + cpapi 28/11f + phonectl 28/11f + panel mới (cài + nhật ký khởi động)", ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 09/12n", "cloudphoned") in sua.FILES
+   and sua.MARK_RUN["cloudphoned"] == "cloudphoned bản 09/12n" and ("cpapi.py", "cpapi.py", "cpapi bản 04/12c", "cpapi") in sua.FILES
    and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES and sua.MARK_RUN["bluestream"] in BSS
-   and sua.MARK_RUN["cpapi"] == "cpapi bản 04/12c" and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "06/12d"', None) in sua.FILES
+   and sua.MARK_RUN["cpapi"] == "cpapi bản 04/12c" and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "09/12n"', None) in sua.FILES
    and ("windows/panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel") in sua.FILES)
 ck("27/11l · gpus() gọi nvidia-smi qua smi_bin() (không còn gọi trần 'nvidia-smi' → win54 driver 466.77 hết 'không đọc được card')",
    '[smi_bin(), "--query-gpu=" + q' in CPD and 'subprocess.run(["nvidia-smi"' not in CPD and "NVSMI\\nvidia-smi.exe" in CPD and "DriverStore" in CPD)
@@ -341,7 +341,7 @@ print("8. phonectl 27/11l · chia đều card đo % card bằng nvidia-smi tìm 
 PC = open(os.path.join(ROOT, "windows", "phonectl.py"), encoding="utf-8").read()
 ck("_nv_util gọi nvidia-smi qua _smi_exe() (PATH → System32 → NVSMI → kho driver) · PCTL_SUB 28/11f · sua-tat-ca cài theo dấu 28/11f",
    "exe = _smi_exe()" in PC and 'subprocess.run([exe, "--query-gpu=" + q' in PC and 'subprocess.run(["nvidia-smi"' not in PC.split("def _nv_util")[1].split("def gpufair_plan")[0]
-   and 'PCTL_SUB = "06/12d"' in PC and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "06/12d"', None) in sua.FILES)
+   and 'PCTL_SUB = "09/12n"' in PC and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "09/12n"', None) in sua.FILES)
 pm = ast.parse(PC); G2 = {"shutil": _sh, "glob": __import__("glob"), "os": os}
 for node in pm.body:
     if isinstance(node, ast.FunctionDef) and node.name == "_smi_exe":
@@ -419,7 +419,7 @@ def _sb4(method, path, body=None, extra=None):
     return [{"id": "x"}] if method == "PATCH" else []
 G4.update(age_s=lambda row: row.get("_age", 0), others_for=lambda row: S["others"], android_ok=lambda row: S["aok"], live_nodes=lambda: [],
           refund=lambda row, msg: S["refunds"].append(msg), notify=lambda t: None, sb=_sb4, node_enabled=lambda: S["enabled"],
-          handover=lambda row: False, emu_none=lambda: False, busy_boot=lambda: "", sick_why=lambda: "", unstable_txt=lambda: "", want=lambda row: (4.0, 4.0), prefer_other=lambda row: False,
+          handover=lambda row: False, emu_none=lambda: False, ap_block=lambda row: False, busy_boot=lambda: "", sick_why=lambda: "", unstable_txt=lambda: "", want=lambda row: (4.0, 4.0), prefer_other=lambda row: False,
           local_load=lambda: (0.5, 8.0 if S["room"] else 0.0, 8.0 if S["room"] else 0.0))
 def R(**k): return dict({"id": "NEW-1", "status": "pending", "android": "15", "replaces": "OLD-1", "_age": 100}, **k)
 def run(f, *a):
@@ -445,8 +445,8 @@ S["refunds"] = []; run(G4["refund_unserved"], R(_age=21 * 60))
 ck("… đơn đổi Android quá 20 phút vẫn không có chỗ → hoàn / web tự tạo lại như cũ", S["refunds"] == ["Máy chủ đã đầy, chưa tạo được máy"], S["refunds"])
 reset(enabled=False)
 ok_c = run(G4["claim"], R())
-ck("máy chủ đang Ngừng nhận máy mà máy CŨ của khách ở chính nó (vừa xoá → trống chỗ) → vẫn nhận lại đơn đổi Android",
-   ok_c is True and any(m == "PATCH" and b == {"node": "win-a"} for m, _, b in S["sb"]), S["sb"])
+ck("09/12n: máy chủ đang Ngừng nhận máy mà máy CŨ của khách ở chính nó → KHÔNG nhận đơn đổi Android (đơn sang máy chủ đang nhận)",
+   ok_c is False and not any(m == "PATCH" for m, _, _ in S["sb"]), S["sb"])
 reset(enabled=False, old_node="win-z")
 ck("… máy cũ ở máy chủ khác → máy chủ đang ngừng KHÔNG nhận", run(G4["claim"], R()) is False and not any(m == "PATCH" for m, _, _ in S["sb"]), S["sb"])
 reset(enabled=False)
@@ -458,8 +458,8 @@ run(G4["own_switch"], R()); run(G4["own_switch"], R())
 ck("own_switch đọc máy cũ 1 lần / 2 phút / đơn (không hỏi web mỗi 3 giây)", sum(1 for m, p_, _ in S["sb"] if m == "GET") == 1, S["sb"])
 ck("tạo máy báo HẾT CHỖ (mã 2) với đơn đổi Android → TRẢ ĐƠN (node trống) cho máy chủ khác thay vì hoàn",
    "sw = sw_waiting(row)" in CPD and "if (age_s(row) < 600 and others_for(row)[1]) or sw:" in CPD and '" (đổi Android: giữ đơn chờ có chỗ)" if sw else ""' in CPD)
-ck("máy chủ chính gọi sw_waiting trước khi hoàn đơn chưa ai nhận · máy chủ đang ngừng chỉ nhận own_switch",
-   "if sw_waiting(row, live): return" in CPD and "if not node_enabled() and not own_switch(row): return False" in CPD)
+ck("máy chủ chính gọi sw_waiting trước khi hoàn đơn chưa ai nhận · 09/12n: máy chủ đang ngừng KHÔNG nhận đơn nào (bỏ own_switch)",
+   "if sw_waiting(row, live): return" in CPD and "if not node_enabled():" in CPD and "if not node_enabled() and not own_switch(row)" not in CPD)
 ck("thời gian giữ (SWITCH_WAIT_MIN 20) < hạn tự huỷ đơn treo (STUCK_MIN 30)", 'SW_WAIT_MIN = max(0.0, _f("SWITCH_WAIT_MIN", 20))' in CPD and 'STUCK_MIN = max(0.0, _f("STUCK_MIN", 30))' in CPD)
 
 # ============================================================== 28/11d · 🔀 khách đổi máy chủ (SQL v67 avoid_node) → máy chủ cũ không nhận
@@ -485,8 +485,9 @@ G5["live_nodes"] = lambda: [{"id": "win-b", "androids": "12", "cap_ram": 112, "a
                             {"id": "win-c", "androids": "12", "cap_ram": 112, "alloc_ram": 110, "cap_cpu": 100, "alloc_cpu": 99}]
 ck("others_for: máy chủ bị tránh không tính là 'còn chỗ' (win-b tránh → chỉ còn win-c đầy)",
    G5["others_for"]({"android": "12"}) == (True, True) and G5["others_for"]({"android": "12", "avoid_node": "win-b"}) == (True, False))
-ck("mã cloudphoned: claim kiểm avoid_node TRƯỚC own_switch / node_enabled", CPD.index('if row.get("avoid_node") and row.get("avoid_node") == NODE_ID:')
-   < CPD.index("if not node_enabled() and not own_switch(row): return False"))
+_CLM = CPD[CPD.index("def claim(row):"):CPD.index("def adopt_old():")]
+ck("mã cloudphoned: claim kiểm avoid_node TRƯỚC node_enabled (09/12n: bỏ own_switch)", _CLM.index('if row.get("avoid_node") and row.get("avoid_node") == NODE_ID:')
+   < _CLM.index("if not node_enabled():"))
 
 print("28/11d · tự chia đều: máy chủ trống hơn hẳn được nhận trước (đơn mới / đổi Android / đổi máy chủ)")
 G6 = {"time": _tm, "datetime": _dt, "NODE_ID": "win-a", "NEAR_GAP": 5.0, "PREFER_S": 40.0, "_seen_t": {}, "want": lambda row: (4.0, 4.0),

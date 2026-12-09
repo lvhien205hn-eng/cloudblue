@@ -87,7 +87,7 @@ def remake(r):
     json.dump(st, open(PHONES, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     sb("PATCH", f"cloud_phones?id=eq.{r['id']}", {"container": name, "port": q["port"], "stream_url": stream_url(q["port"]),
                                                  "node": NODE, "android": str(q.get("android") or ver), "ram": ram, "cpu": cpu, "pending_ram": None, "pending_cpu": None,
-                                                 "error": None, "updated_at": datetime.datetime.now().isoformat()})
+                                                 "error": None, "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat()})
     print(f"   ✓ ĐÃ LÀM MỚI → {name} (Android {q.get('android') or ver}, cổng {q['port']})"); return True
 
 if __name__ == "__main__":
