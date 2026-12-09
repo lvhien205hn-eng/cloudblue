@@ -322,3 +322,26 @@ buffer with network jitter, unbounded.
   that is simply longer (stable high RTT) is not cut again; a queue that keeps growing is.
 - **"hd" (Siêu nét) preset:** 10000 kbps (was 6000); real phones (hardware encoder) use long edge `STREAM_REAL_HD_MAXH` = 1920
   (was 1600); Android 9 / software encoder keeps 6000 kbps. Low bandwidth still steps down via `AUTO_TIERS`.
+
+### 7g. 4G/5G queueing delay — 10/12a (`cbrtc 10.12a` · bluestream cb-gen 2026121001 · sua-tat-ca `10/12a`)
+
+The 06/12k RTT rule never fired: pion v4.2.29 `PeerConnection.GetStats()` returns no `RemoteInboundRTPStreamStats`, so the
+per-second cbrtc stats (`0x84` on the control link) never had `rtt`, and `loss` was always 0. Only the GCC estimate (`bwe`) was
+used, and it is noisy (0.8 → 30 Mbps on an unchanged link). The one-time "boost" to 3000 kbps trusted it, so a 4G cell slower
+than the stream queued the video: real Chrome + cbrtc emulation (2.5 Mbps bottleneck, 800 ms deep queue) measured
+**~1.5 s extra end-to-end delay** and a 7 s freeze. Home Wi-Fi has spare bandwidth, so it never showed.
+
+- **cbrtc 10.12a** reads the client's RTCP Receiver Reports itself (`rtcpLoop` → `onRR`): `rtt` = now − LSR − DLSR
+  (RFC 3550 §6.4.1, 1/65536 s units; no LSR / negative / > 10 s → ignored, stale > 5 s → not sent), `loss` = fraction lost of
+  the last RR (0..1), `lost` = cumulative lost. All clients send RRs (Chrome, Android libwebrtc, aiortc).
+- **bluestream `_rtc_fast`** (used when the stats carry `loss` — cbrtc 10.12a — and the encoder accepts the in-place `B`
+  bitrate command): queueing delay `d` = RTT − its 30 s minimum.
+  - `d` ≥ `STREAM_RTC_Q_SEV` (200 ms) or loss ≥ 15 % → cut to ½ at once; `d` ≥ `STREAM_RTC_Q_MOD` (60 ms), loss ≥ 5 % or a
+    client freeze for 2 s in a row → cut to 0.7. Cuts are clamped by GCC (≥ 0.85 × `bwe`, never below 0.4 × current).
+  - For 3.5 s after a cut no new cut unless `d` grew by ≥ 100 ms (the RR-based RTT lags ~1 s while the queue drains).
+  - If 5 s after a delay cut `d` is still ≥ 75 % of what triggered it, the base RTT changed (not our queue) → new baseline.
+  - Calm (`d` < 25 ms, loss < 1 %) → step up: ×1.15 + 50 every 5 s on cellular (`net=c`), ×1.25 + 50 every 4 s otherwise; no step
+    for 10 s after a cut, and for 60 s not above 0.95 × the rate that congested. The 45 s GCC-gated raise and the boost are off.
+  - Encoders without `B`, or an old cbrtc → the 06/12k rules (which now also get a real `rtt` / `loss`). `STREAM_RTC_FAST=0` disables.
+- Measured (same harness, 60 s, start 1500 kbps, cap 6000): 2.5 Mbps deep queue: median extra delay 1536 → 20 ms; bandwidth
+  cycling 8 / 2.5 / 6 / 2 Mbps: 1871 → 18–37 ms; jittery 4G without congestion: no false cuts, average bitrate 1948 → 3515 kbps.

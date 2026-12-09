@@ -37,7 +37,7 @@ import (
 	"github.com/pion/webrtc/v4"
 )
 
-const VER = "06.12k"
+const VER = "10.12a"
 
 // Thông số rải gói đều (pacing) cho khung lớn
 const (
@@ -183,6 +183,11 @@ type sess struct {
 	paceN   atomic.Int64 // số khung đã gửi trong 1 giây qua
 	pdID    uint8        // 06/12k: số hiệu extension playout-delay đã thoả thuận (0 = không gửi)
 	pdBuf   []byte       // 06/12k: 3 byte playout-delay gắn vào MỌI gói
+	rrRTT   atomic.Int64 // 10/12a: RTT (ms) tính từ Receiver Report của khách (LSR/DLSR) — 0 = chưa có
+	rrAt    atomic.Int64 // 10/12a: lúc nhận RR có RTT gần nhất (unix ms)
+	rrLoss  atomic.Int64 // 10/12a: tỉ lệ mất gói trong RR gần nhất (0..255, /256)
+	rrLost  atomic.Int64 // 10/12a: tổng số gói khách báo mất (cộng dồn, sau khi gửi lại)
+	rrN     atomic.Int64 // 10/12a: số RR đã nhận
 }
 
 func newSess(sid uint32, track rtpWriter) *sess {
@@ -382,6 +387,47 @@ func (s *server) askKey(ss *sess) {
 	}
 }
 
+// ntpMid trả 32 bit giữa của dấu thời gian NTP (16 bit giây thấp + 16 bit phần lẻ cao) — đơn vị LSR / DLSR của RTCP (1/65536 giây).
+func ntpMid(t time.Time) uint32 {
+	secs := uint64(t.Unix()) + 2208988800
+	frac := (uint64(t.Nanosecond()) << 32) / 1_000_000_000
+	return uint32(((secs << 32) | frac) >> 16)
+}
+
+// rrRTTms: RTT (ms) theo RFC 3550 §6.4.1 = bây giờ − LSR − DLSR. LSR = 0 (khách chưa nhận Sender Report nào) / số lạ → -1.
+func rrRTTms(now, lsr, dlsr uint32) int64 {
+	if lsr == 0 {
+		return -1
+	}
+	d := int64(int32(now - lsr - dlsr))
+	if d < 0 {
+		return -1
+	}
+	ms := d * 1000 / 65536
+	if ms > 10000 {
+		return -1
+	}
+	return ms
+}
+
+// onRR ghi RTT + mất gói từ Receiver Report của khách (chỉ có 1 luồng hình / phiên → lấy khối báo cáo đầu tiên).
+func (ss *sess) onRR(rr *rtcp.ReceiverReport, now time.Time) {
+	if len(rr.Reports) == 0 {
+		return
+	}
+	r := rr.Reports[0]
+	ss.rrN.Add(1)
+	ss.rrLoss.Store(int64(r.FractionLost))
+	ss.rrLost.Store(int64(r.TotalLost))
+	if ms := rrRTTms(ntpMid(now), r.LastSenderReport, r.Delay); ms >= 0 {
+		if ms == 0 {
+			ms = 1
+		}
+		ss.rrRTT.Store(ms)
+		ss.rrAt.Store(now.UnixMilli())
+	}
+}
+
 func (s *server) rtcpLoop(ss *sess) {
 	buf := make([]byte, 1500)
 	for !ss.closed.Load() {
@@ -394,6 +440,10 @@ func (s *server) rtcpLoop(ss *sess) {
 			continue
 		}
 		for _, p := range pkts {
+			if rr, ok := p.(*rtcp.ReceiverReport); ok {
+				ss.onRR(rr, time.Now())
+				continue
+			}
 			switch p.(type) {
 			case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
 				ss.nPLI.Add(1)
@@ -436,6 +486,13 @@ func (s *server) statsLoop(ss *sess) {
 				st["lost"] = x.PacketsLost
 			case webrtc.OutboundRTPStreamStats:
 				st["nack"] = x.NACKCount
+			}
+		}
+		if ss.rrN.Load() > 0 { // 10/12a: RR của khách (pion không đưa RemoteInboundRTP vào GetStats)
+			st["loss"] = float64(ss.rrLoss.Load()) / 256
+			st["lost"] = ss.rrLost.Load()
+			if ms := ss.rrRTT.Load(); ms > 0 && time.Now().UnixMilli()-ss.rrAt.Load() < 5000 {
+				st["rtt"] = ms
 			}
 		}
 		st["pli"] = ss.nPLI.Load()

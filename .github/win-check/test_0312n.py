@@ -99,7 +99,7 @@ _o = sys.stdout; sys.stdout = io.StringIO()
 try: spec.loader.exec_module(sua)
 finally: sys.stdout = _o
 ck("pcrelay bản 03/12n · sua-tat-ca 03/12n tải pcrelay mới và bật lại phát hình (dấu bản có thật trong file) · số đời 2026120314",
-   R.PCRELAY_VER == "03/12n" and sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n") and ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "03/12n"', "bluestream") in sua.FILES
+   R.PCRELAY_VER == "03/12n" and sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a") and ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "03/12n"', "bluestream") in sua.FILES
    and sua.gen_of(PCR.encode("utf-8")) == 2026120314 and sua.gen_of(SUA.encode("utf-8")) >= 2026120314)
 ck("các lớp bảo vệ của pcrelay còn đủ (guard MUST)", all(m in PCR for m in (sua.MUST.get("windows/pcrelay.py") or sua.MUST.get("pcrelay.py") or ("self.adm_told", "def _recheck("))))
 print(f"\n{OK} đạt · {FAIL} hỏng")

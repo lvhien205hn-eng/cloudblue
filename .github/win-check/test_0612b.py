@@ -55,7 +55,7 @@ bs.log = lambda *a: None
 # ========================================================================= 1. cbrtc (Go)
 print("1. cbrtc: pacing · kênh đệm 6 khung · TrackLocalStaticRTP · giả lập mạng kém")
 ck("cbrtc VER 06.12b · TrackLocalStaticRTP · rtp.NewPacketizer(paceMTU, …, H264Payloader)",
-   re.search(r'const VER = "06\.12[bk]"', GO) and "NewTrackLocalStaticRTP" in GO and "TrackLocalStaticSample" not in GO
+   re.search(r'const VER = "(06\.12[bk]|10\.12[a-z])"', GO) and "NewTrackLocalStaticRTP" in GO and "TrackLocalStaticSample" not in GO
    and "rtp.NewPacketizer(" in GO and "&codecs.H264Payloader{}" in GO)
 ck("kênh đệm 6 khung · goroutine gửi (sendLoop) · kênh đầy → qdrop + keyed=false + askKey",
    "frameQCap     = 6" in GO and "go s.sendLoop(ss)" in GO and "ss.qdrop.Add(1)" in GO
@@ -165,6 +165,7 @@ print("3. bluestream: _rtc_stats + số liệu admin uq / uqdrop / upace_ms / uj
 s = types.SimpleNamespace()
 s._rtc_stats = bs.Session._rtc_stats.__get__(s)
 s._rtt_bloat = bs.Session._rtt_bloat.__get__(s)                  # 06/12k: hạ khi RTT dồn
+s._rtc_fast_ok = bs.Session._rtc_fast_ok.__get__(s); s._rtc_fast = bs.Session._rtc_fast.__get__(s)   # 10/12a
 s.rtc_on = True; s.closed = False; s.is_preview = False; s.name = "cp_thu"
 s.kbps_cur = 3000; s.kbps_cap = 6000; s.q = "auto"; s.rtc_on_t = time.time() - 10
 s.rtc_bad = 0; s.rtc_boost = True; s.rate_t = 0; s.restart_req = None
@@ -189,7 +190,7 @@ ck("bluestream BS_SUB 06/12b · cb-gen ≥ 2026120602 · dòng khởi động 06
    bs.BS_SUB in ("06/12b", "06/12e", "06/12g") and gen(BSS) >= 2026120602 and 'log("bản 06/12b: đường UDP mượt mạng kém' in BSS)
 ck("md5 RTC_FILE trong bluestream KHỚP windows/cbrtc.exe", md5 and bs.RTC_FILE == ("cbrtc.exe", md5), (bs.RTC_FILE, md5))
 ck("sua-tat-ca VER 06/12b+ · cb-gen ≥ 2026120602 · FILES + MARK_RUN + lịch sử đầu file",
-   sua.VER in ("06/12b", "06/12c", "06/12d", "06/12e", "06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n") and gen(SUA) >= 2026120602
+   sua.VER in ("06/12b", "06/12c", "06/12d", "06/12e", "06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a") and gen(SUA) >= 2026120602
    and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and sua.MARK_RUN["bluestream"] == "bản 06/12g: lệnh tại chỗ cho bộ nén"
    and 'log("' + sua.MARK_RUN["bluestream"] in BSS
@@ -198,7 +199,7 @@ ck("guard khớp sua-tat-ca MUST bluestream", tuple(sua.MUST["bluestream.py"]) =
 ck("tài liệu giao thức §7 ghi nhận 06/12b + jb_t", "06/12b" in DOC and "jb_t" in DOC)
 if os.name == "nt" and md5:
     r = subprocess.run([cb, "-version"], capture_output=True, text=True, timeout=20)
-    ck("cbrtc.exe chạy được và báo bản 06.12b", r.returncode == 0 and ("06.12b" in r.stdout or "06.12k" in r.stdout), r.stdout + r.stderr)
+    ck("cbrtc.exe chạy được và báo bản 06.12b", r.returncode == 0 and ("06.12b" in r.stdout or "06.12k" in r.stdout or "10.12" in r.stdout), r.stdout + r.stderr)
 
 print(f"\n{OK}/{OK + FAIL} đạt")
 sys.exit(1 if FAIL else 0)
