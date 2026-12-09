@@ -17072,7 +17072,7 @@ header.top nav a#nav-vm{cursor:pointer}
     NOT_AUTO: ["Sản phẩm này chưa bật giao máy tự động.", "Automatic delivery is off for this product."],
     BAD_OS: ["Chọn hệ điều hành.", "Choose the OS."], BAD_PLAN: ["Chọn thời gian thuê.", "Choose a rental period."],
     CANT_OS: ["Máy của bạn chưa đổi được sang bản này (Linux cần máy UEFI đã tắt Secure Boot). Nhắn shop nếu cần.", "Your machine can't switch to this edition yet. Contact the shop."],
-    NO_LINUX: ["Máy này chưa cài được Linux CachyOS: cần máy UEFI đã TẮT Secure Boot + agent 22.11f trở lên.", "This machine can't install CachyOS yet (needs UEFI, Secure Boot OFF, agent 22.11f+)."],
+    NO_LINUX: ["Máy này / máy đích chưa cài được Linux hay bản hệ điều hành của khách: cần máy UEFI đã TẮT Secure Boot + agent 22.11f trở lên.", "This machine can't install this OS yet (needs UEFI, Secure Boot OFF, agent 22.11f+)."],
     SLOW_DOWN: ["Bạn thao tác hơi nhanh — thử lại sau ít phút.", "Too many requests — try again in a few minutes."],
     NO_LEFT: ["Máy này đã hết lượt cài lại trong lượt thuê. Nhắn shop nếu cần thêm.", "No reinstalls left for this rental. Contact the shop."],
     NEAR_EXPIRY: ["🔒 Máy sắp hết hạn nên tạm khoá cài lại / đổi hệ điều hành. Gia hạn trước — xong là cài lại được ngay.", "🔒 The rental is about to expire — reinstall is locked. Renew first."],
@@ -17089,8 +17089,7 @@ header.top nav a#nav-vm{cursor:pointer}
     OFFLINE: ["Máy đang tắt / mất kết nối nên không nhận được lệnh. Cần bật lại thì nhắn shop kèm tên máy.", "The machine is offline and can't get the command. Contact the shop to turn it back on."],
     BAD_CMD: ["Lệnh không hợp lệ — tải lại trang rồi thử lại.", "Invalid command — reload the page and try again."],
     pc_admin_swap: ["Admin cần chạy SQL v92 (đổi / tráo máy VPS GPU) trên Supabase.", "Run SQL v92 first."],      // 08/12 · v92
-    NOT_ACTIVE: ["Lượt thuê này chưa có máy / đã kết thúc.", "This rental has no active machine."],
-    NO_LINUX: ["Máy đích chưa cài được bản hệ điều hành của khách (cần UEFI, tắt Secure Boot).", "The target machine can't install this OS."]
+    NOT_ACTIVE: ["Lượt thuê này chưa có máy / đã kết thúc.", "This rental has no active machine."]
   };
   const em = e => { const m = String((e && (e.message || e.error_description)) || e || ""); for (const k in ERR) if (m.includes(k)) return L(ERR[k][0], ERR[k][1]);
     try { return errMsg(e); } catch (x) { return m || L("Lỗi không rõ.", "Unknown error."); } };
