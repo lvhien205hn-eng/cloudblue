@@ -485,8 +485,9 @@ G5["live_nodes"] = lambda: [{"id": "win-b", "androids": "12", "cap_ram": 112, "a
                             {"id": "win-c", "androids": "12", "cap_ram": 112, "alloc_ram": 110, "cap_cpu": 100, "alloc_cpu": 99}]
 ck("others_for: máy chủ bị tránh không tính là 'còn chỗ' (win-b tránh → chỉ còn win-c đầy)",
    G5["others_for"]({"android": "12"}) == (True, True) and G5["others_for"]({"android": "12", "avoid_node": "win-b"}) == (True, False))
-ck("mã cloudphoned: claim kiểm avoid_node TRƯỚC own_switch / node_enabled", CPD.index('if row.get("avoid_node") and row.get("avoid_node") == NODE_ID:')
-   < CPD.index("if not node_enabled():"))
+_CLM = CPD[CPD.index("def claim(row):"):CPD.index("def adopt_old():")]
+ck("mã cloudphoned: claim kiểm avoid_node TRƯỚC node_enabled (09/12n: bỏ own_switch)", _CLM.index('if row.get("avoid_node") and row.get("avoid_node") == NODE_ID:')
+   < _CLM.index("if not node_enabled():"))
 
 print("28/11d · tự chia đều: máy chủ trống hơn hẳn được nhận trước (đơn mới / đổi Android / đổi máy chủ)")
 G6 = {"time": _tm, "datetime": _dt, "NODE_ID": "win-a", "NEAR_GAP": 5.0, "PREFER_S": 40.0, "_seen_t": {}, "want": lambda row: (4.0, 4.0),

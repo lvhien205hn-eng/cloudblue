@@ -948,11 +948,11 @@ def _ghost_fix(pid, fields):
                 real = int(ps.get("port") or 0)
                 if port and real and real != int(port) and int(r.get("port") or 0) == int(port):
                     sb("PATCH", f"cloud_phones?id=eq.{r['id']}&node=eq.{urllib.parse.quote(NODE_ID, safe='')}",
-                       {"port": real, "stream_url": stream_url(real), "updated_at": utc_iso()}, {"Prefer": "return=minimal"})
+                       {"port": real, "stream_url": stream_url(real), "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}, {"Prefer": "return=minimal"})
                     print(f"   🩹 {tag}: web ghi cổng cũ {port} → sửa đúng cổng {real}"); fixed = True
                 continue                                                # máy thật đúng cổng → không tự sửa
             sb("PATCH", f"cloud_phones?id=eq.{r['id']}&node=eq.{urllib.parse.quote(NODE_ID, safe='')}",
-               {"port": None, "updated_at": utc_iso()}, {"Prefer": "return=minimal"})
+               {"port": None, "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}, {"Prefer": "return=minimal"})
             print(f"   🧹 máy ma {tag}: máy ảo {c or '?'} không còn trên {NODE_ID} → bỏ số cổng {r.get('port')} để giao máy mới")
             fixed = True
             if not _ghost_said.get(r["id"]):
@@ -971,7 +971,7 @@ def utc_iso():
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
 def patch(pid, fields):
-    fields["updated_at"] = utc_iso()
+    fields["updated_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
     try:
         sb("PATCH", f"cloud_phones?id=eq.{pid}", fields, {"Prefer": "return=minimal"})
     except urllib.error.HTTPError as e:
@@ -1151,7 +1151,7 @@ def do_disk(row):
         try:
             sb("PATCH", f"cloud_phones?id=eq.{pid}&pending_disk=eq.{n}",       # web vừa đổi đích (khách nâng RAM giữa chừng) → không ghi đè, vòng sau làm tiếp
                {"disk_gb": n, "pending_disk": None, "pending_disk_paid": None, "pending_disk_add": None, "disk_note": None,
-                "updated_at": utc_iso()}, {"Prefer": "return=minimal"})
+                "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}, {"Prefer": "return=minimal"})
         except Exception as e: print("   lỗi ghi bộ nhớ lên web:", e); return
         print(f"   ✓ {label}: bộ nhớ {msg}")
         if paid or k == "grown":
@@ -1244,7 +1244,7 @@ def finish_boot(pid, name, v40=False):
         # 16/11f: chỉ giao khi đơn CÒN chờ (cùng 1 lệnh với điều kiện) — đơn vừa tự huỷ + hoàn tiền (quá lâu) / khách huỷ thì KHÔNG
         # "sống lại" (trước: ghi đè thành đang chạy → khách vừa được hoàn tiền vừa có máy, hoặc máy đã huỷ vẫn chạy).
         try:
-            got = sb("PATCH", f"cloud_phones?id=eq.{pid}&status=eq.pending", {**live, "updated_at": utc_iso()},
+            got = sb("PATCH", f"cloud_phones?id=eq.{pid}&status=eq.pending", {**live, "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat()},
                      {"Prefer": "return=representation"})
         except urllib.error.HTTPError as e:
             if e.code != 409: raise
@@ -3417,7 +3417,7 @@ def real_create(row):
     days = max(1, int(row.get("days") or 1))
     live = {"status": "active", "container": "real_" + str(d["id"])[:8], "node": NODE_ID,
             "expires_at": (now() + datetime.timedelta(days=days)).isoformat(), "error": None}
-    got = sb("PATCH", f"cloud_phones?id=eq.{pid}&status=eq.pending", {**live, "updated_at": utc_iso()},
+    got = sb("PATCH", f"cloud_phones?id=eq.{pid}&status=eq.pending", {**live, "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat()},
              {"Prefer": "return=representation"})
     if got:
         print(f"[máy thật] ✓ giao {d.get('label') or sr} cho đơn {pid[:8]} ({days} ngày)")
