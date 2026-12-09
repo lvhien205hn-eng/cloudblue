@@ -47,11 +47,14 @@
 #     Tự cập nhật cbhost 15 phút / lần (trước 1 giờ) để bản sửa tới máy chủ nhanh hơn.
 #   · 27/11c: VPS bị huỷ mà máy ảo ĐANG CHẠY → tắt hẳn rồi mới xoá (Proxmox không cho xoá máy đang chạy: trước đây thử xoá mãi 10 giây / lần
 #     → 2 lượt xoá hỏng chiếm hết max_builds → VPS mới mua đứng "Đang tạo" mãi). Việc nhẹ (xoá) không còn tính vào max_builds.
+#   · 09/12a: báo dung lượng ổ THẬT đang dùng (metrics.disk = {t: tổng GB, u: GB đã ghi}) của các ổ chứa máy ảo. Ổ thin (lvm-thin /
+#     zfs) chỉ tốn chỗ phần máy ảo đã ghi → web (SQL v93) bán tiếp khi "Ổ đã bán" vượt ổ thật × hệ số mà ổ thật còn trống — trước đây
+#     máy chủ còn dư CPU/RAM/ổ thật vẫn báo HẾT HÀNG vì tổng ổ đã hứa (35 GB/VPS) chạm 348 × 1,5.
 #   Lệnh:  python3 cbhost.py run | status | once | update | net | version
 #   Cấu hình: /etc/cloudblue/cbhost.conf (JSON): sb_url, sb_key (khoá công khai của web), storage (để trống = cùng ổ với máy mẫu),
 #             full_clone (true = nhân bản đầy đủ, false = nhân bản liên kết — nhanh, cần ổ hỗ trợ), vmid_base (mặc định 100000), auto_update,
 #             bridge (card mạng máy mẫu, mặc định vmbr0), tpl_vmid_from (số máy ảo tạm của máy mẫu, mặc định 99000)
-CBHOST_VER = "27/11g"
+CBHOST_VER = "09/12a"
 
 import base64, hashlib, json, os, re, secrets, shutil, socket, subprocess, sys, threading, time, unicodedata, urllib.error, urllib.parse, urllib.request
 
@@ -509,16 +512,22 @@ class Pve:
 
     def disk_total(self):
         """Tổng GB các ổ chứa máy ảo (images) đang chạy — hoặc riêng ổ đặt ở cấu hình."""
+        return int(self.disk_use()[0])
+
+    def disk_use(self):
+        """(tổng GB, GB đã dùng THẬT) của các ổ chứa máy ảo — ổ thin chỉ tính phần đã ghi. Lỗi đọc → (0, -1)."""
         rc, out = run([PVESH, "get", "/nodes/%s/storage" % self.node, "--output-format", "json"], 60)
-        tot = 0.0
+        tot, used, ok = 0.0, 0.0, False
         try:
             for s in json.loads(out or "[]") if rc == 0 else []:
                 if not isinstance(s, dict) or not s.get("active") or "images" not in str(s.get("content") or ""): continue
                 if self.c["storage"] and s.get("storage") != self.c["storage"]: continue
                 tot += float(s.get("total") or 0) / 1073741824
+                used += float(s.get("used") or 0) / 1073741824
+                ok = True
         except Exception:
-            pass
-        return int(tot)
+            ok = False
+        return (tot, used) if ok and tot > 0 else (tot, -1)
 
 
 def hw_uuid(hw):
@@ -999,7 +1008,7 @@ class Host:
         self.light = set()                                          # 27/11c · việc nhẹ (xoá máy ảo): không tính vào max_builds
         self.iso_key = None; self.iso_at = 0.0; self.iso_state = {}  # 27/11d · cách ly VPS
         self.soft = set()                                           # việc nền KHÔNG phải tạo / xoá máy (đổi cấu hình, nới ổ C): vẫn báo web máy đang chạy / tắt như thường
-        self.info_t = 0.0; self.hello_ok = False
+        self.info_t = 0.0; self.hello_ok = False; self.disk_t = 0.0; self.disk_m = (0, -1)   # 09/12a · ổ thật đang dùng
         self.jobs = []; self.jobs_ok = False; self.iso_t = 0.0; self.iso_list = []; self.auto = []      # việc máy mẫu (web v57) · file ISO trên máy chủ
         self.usb = None                                                                                  # luồng nạp ISO máy mẫu từ USB (cmd_run bật)
         self.pool = PoolMgr(self.c, self.web, self.sec)                                                  # 27/11e · kho proxy nhiều IP (27/11g: bán proxy)
@@ -1634,6 +1643,11 @@ class Host:
         metrics = {"cpu": cpu_pct(), "ram_used_mb": int((mem.get("MemTotal", 0) - mem.get("MemAvailable", 0)) / 1024),
                    "running": sum(1 for x in vms.values() if x["status"] == "running" and not x["template"]),
                    "tpl": sorted(t for t in tpls if t in self.tpl_need or not self.tpl_need), "iso": self.iso_list, "ver": CBHOST_VER}
+        if time.time() - self.disk_t > 60:                                 # 09/12a · ổ thật đang dùng (đọc 1 phút / lần)
+            try: self.disk_m = self.pve.disk_use()
+            except Exception: self.disk_m = (0, -1)
+            self.disk_t = time.time()
+        if self.disk_m[0] > 0 and self.disk_m[1] >= 0: metrics["disk"] = {"t": round(self.disk_m[0], 1), "u": round(self.disk_m[1], 1)}
         if self.auto: metrics["tpl_auto"] = self.auto[:8]
         if self.iso_state: metrics["vps_fw"] = dict(self.iso_state)            # 27/11d · cách ly VPS: đặt được chưa
         if self.usb is not None and self.usb.state: metrics["usb"] = dict(self.usb.state)     # đang chép / đã chép / lỗi chép ISO máy mẫu từ USB

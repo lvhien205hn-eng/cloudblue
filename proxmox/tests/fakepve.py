@@ -37,7 +37,7 @@ def main():
         elif a[:2] == ["get", "/storage/local"]:
             out = json.dumps({"storage": "local", "content": d.get("local_content", "iso,vztmpl,backup")})
         elif a[:1] == ["get"] and re.fullmatch(r"/nodes/[^/]+/storage", a[1]):
-            sts = [{"storage": "local-lvm", "active": 1, "content": "images,rootdir", "total": 1000 * 1073741824},
+            sts = [{"storage": "local-lvm", "active": 1, "content": "images,rootdir", "total": 1000 * 1073741824, "used": 120 * 1073741824},
                    {"storage": "local", "active": 1, "content": "iso,vztmpl,backup", "total": 100 * 1073741824}]
             if opt(a, "--content"): sts = [x for x in sts if opt(a, "--content") in x["content"]]
             out = json.dumps(sts)
