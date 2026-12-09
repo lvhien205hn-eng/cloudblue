@@ -3489,6 +3489,11 @@ if realphone is not None:
 AUTO_ROOT = REAL_AUTO and _f("AUTO_ROOT", 1) > 0
 REAL_HOME_LOCK = REAL_AUTO and _f("REAL_HOME_LOCK", 1) > 0          # 08/12: khoá màn chính CloudBlue (tắt màn chính gốc) · REAL_HOME_LOCK=0 tắt
 REAL_HOME_LOCK_S = max(30.0, _f("REAL_HOME_LOCK_S", 60))
+# 09/12n (chủ 09/12 04:48 "chưa có ảnh nền" + 10/12 "xem thay cả ảnh nền, lúc trước làm dở"): ảnh nền CloudBlue trước chỉ đặt lúc vừa cài
+#   CloudBlue Home / admin bấm sửa → máy đã có CloudBlue Home từ trước (S9, S10) vẫn giữ ảnh Samsung. Giờ máy TRONG KHO, KHÔNG ai thuê
+#   (mới / sẵn sàng / bảo trì): lúc khoá màn chính đặt lại ảnh nền CloudBlue — lần đầu ngay khi thấy máy, sau đó REAL_BG_S giây / lần (6 giờ).
+#   Máy đang có khách thuê: không đụng (giữ hình khách tự chọn). REAL_BG_S=0 tắt.
+REAL_BG_S = max(0.0, _f("REAL_BG_S", 21600))
 REAL_REQ_F = os.path.join(HOME, "logs", "real-req.json")              # 08/12: web admin bấm nút điều khiển máy thật → cpapi ghi, cloudphoned làm
 REAL_CHECK_S = max(60.0, _f("REAL_CHECK_S", 120))                     # 08/12: 2 phút / máy đăng "còn thiếu gì + cách làm" lên web (real_devices.info)
 REAL_ROOT_MIN_BAT = int(_f("REAL_ROOT_MIN_BAT", 50))                  # 08/12: pin dưới mức này chưa tự root (flash cần pin)
@@ -3685,11 +3690,24 @@ def _real_take_reqs(devs):
             _rl["prep_try"][sr] = time.time()
             real_job(sr, "prep", lambda d=d, sr=sr: real_do_prep(d, sr))
 
-def _real_home_lock(sr):
-    """08/12 (Claude): khoá màn chính CloudBlue (realphone.py cũ chưa có lock_home → chỉ đặt lại màn chính như trước)."""
+def real_bg_due(sr, t_now=None):
+    """09/12n · hàm thuần: tới lượt đặt ảnh nền CloudBlue cho máy sr chưa (lần đầu → có)."""
+    if REAL_BG_S <= 0: return False
+    t = time.time() if t_now is None else t_now
+    return t - _rl.setdefault("bg_t", {}).get(sr, 0) >= REAL_BG_S
+
+def _real_home_lock(sr, bg=False):
+    """08/12 (Claude): khoá màn chính CloudBlue (realphone.py cũ chưa có lock_home → chỉ đặt lại màn chính như trước).
+       09/12n: bg=True (máy trong kho, không ai thuê) → kèm đặt ảnh nền CloudBlue (REAL_BG_S giây / lần)."""
     dv = real_devobj(sr)
     if hasattr(dv, "lock_home"):
-        return dv.lock_home()
+        r = dv.lock_home()
+        if bg and hasattr(dv, "launcher_cfg") and real_bg_due(sr):
+            _rl.setdefault("bg_t", {})[sr] = time.time()
+            try:
+                dv.launcher_cfg(); print(f"[máy thật] 🖼 {sr}: đặt ảnh nền CloudBlue (máy trong kho, không ai thuê)")
+            except Exception as e: print(f"[máy thật] lỗi đặt ảnh nền {sr}: {e!r}")
+        return r
     real_adb(sr, "shell", f"cmd package set-home-activity {getattr(realphone, 'LAUNCHER_HOME', 'vn.cloudblue.launcher/.Home')}", timeout=20)
 
 def real_job(sr, what, fn):
@@ -4128,7 +4146,7 @@ def real_auto_tick(seen, devs):
         # màn chính phải là CloudBlue Home, màn chính gốc Samsung bị tắt → khách không thoát ra được. Đã đúng thì chỉ 3 lệnh đọc.
         if REAL_HOME_LOCK and _rl.get("rooting") != sr and b.get("baseline") and st in ("new", "ready", "rented", "maint") and time.time() - _rl.setdefault("home_t", {}).get(sr, 0) >= REAL_HOME_LOCK_S:
             _rl.setdefault("home_t", {})[sr] = time.time()
-            real_job(sr, "home", lambda sr=sr: _real_home_lock(sr)); continue
+            real_job(sr, "home", lambda sr=sr, bg=(st != "rented" and not d.get("phone_id")): _real_home_lock(sr, bg)); continue
         if st in ("new", "ready", "maint", "off") and not d.get("phone_id") and sr not in _rl["slept"]:
             _rl["slept"].add(sr)
             real_job(sr, "sleep", lambda sr=sr: real_devobj(sr).sleep()); continue

@@ -235,6 +235,27 @@ ck("DONDEP json có dup + test", '"orphan": orphan, "dup": dup_n, "test": test_n
 ck("delete chỉ xoá máy trên máy chủ này (không ghi web — dòng khách ở máy chủ khác giữ nguyên)",
    "sb(" not in PCS[PCS.index("def cmd_delete(a):"):PCS.index("def _sb_get(")])
 
+# ============================================================== 5b. ảnh nền CloudBlue máy thật
+print("\n5b. máy thật trong kho tự đặt ảnh nền CloudBlue (S9 / S10 đã có CloudBlue Home từ trước)")
+class FakeDev:
+    def __init__(self): self.calls = []
+    def lock_home(self): self.calls.append("lock"); return True
+    def launcher_cfg(self): self.calls.append("bg")
+fd = FakeDev()
+cpd._rl.setdefault("bg_t", {}).pop("R1", None)
+with mock.patch.object(cpd, "real_devobj", return_value=fd), mock.patch.object(cpd, "REAL_BG_S", 21600.0):
+    cpd._real_home_lock("R1", bg=True)
+    ck("máy không ai thuê, lần đầu thấy → khoá màn chính + đặt ảnh nền CloudBlue", fd.calls == ["lock", "bg"], fd.calls)
+    fd.calls.clear(); cpd._real_home_lock("R1", bg=True)
+    ck("1 phút sau → chỉ khoá màn chính (ảnh nền 6 giờ / lần)", fd.calls == ["lock"], fd.calls)
+    cpd._rl["bg_t"]["R1"] = time.time() - 21601; fd.calls.clear(); cpd._real_home_lock("R1", bg=True)
+    ck("quá 6 giờ → đặt lại ảnh nền", fd.calls == ["lock", "bg"], fd.calls)
+    fd.calls.clear(); cpd._rl["bg_t"].pop("R2", None); cpd._real_home_lock("R2", bg=False)
+    ck("máy đang có khách thuê (bg=False) → không đè hình khách", fd.calls == ["lock"], fd.calls)
+with mock.patch.object(cpd, "REAL_BG_S", 0.0):
+    ck("REAL_BG_S=0 → tắt", cpd.real_bg_due("R9") is False)
+ck("vòng máy thật: bg chỉ khi không thuê", 'bg=(st != "rented" and not d.get("phone_id")): _real_home_lock(sr, bg)' in CPD)
+
 # ============================================================== 6. web dọn + phát hành
 print("\n6. web dọn máy cũ cả máy chủ đang ngừng · phát hành 09/12n")
 ck("cpNodeHosts(withPaused) · swcGo gọi cpNodeHosts(true)", "async function cpNodeHosts(withPaused)" in WEB and "(n.enabled === false && !withPaused)" in WEB
