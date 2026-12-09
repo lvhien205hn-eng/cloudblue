@@ -345,3 +345,9 @@ than the stream queued the video: real Chrome + cbrtc emulation (2.5 Mbps bottle
   - Encoders without `B`, or an old cbrtc → the 06/12k rules (which now also get a real `rtt` / `loss`). `STREAM_RTC_FAST=0` disables.
 - Measured (same harness, 60 s, start 1500 kbps, cap 6000): 2.5 Mbps deep queue: median extra delay 1536 → 20 ms; bandwidth
   cycling 8 / 2.5 / 6 / 2 Mbps: 1871 → 18–37 ms; jittery 4G without congestion: no false cuts, average bitrate 1948 → 3515 kbps.
+- **Sparse keyframes on the UDP path** (`key_base_s`, `STREAM_RTC_KEY_S`, default 4 s, cap 5 as before): a keyframe is ~9× a P
+  frame (~300 KB on a real S10), so a narrow 4G link queues it and the picture hitches each time. Measured (Chrome, 4.5 Mbps link,
+  3000 kbps fixed, 60 s): keyframe every 1 s → 50 gaps > 50 ms and 6 > 100 ms; every 10 s → 5 and 0. Periodic keyframes are only a
+  fallback once the encoder accepts `K` (PLI, `_dropx` and the wait-for-key loop already request an IDR at once), so sessions that
+  asked for UDP (`HELLO rtc`) on a phone whose scrcpy reported `CBCMD on` use 4 s; everything else keeps `SCRCPY_KEY_EVERY_S`.
+  `STREAM_RTC_KEY_S=0` disables.

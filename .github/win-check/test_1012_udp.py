@@ -6,6 +6,7 @@
    2. bluestream _rtc_fast (bộ nén nhận lệnh B + cbrtc có RR): trễ dồn ≥ 200 ms / mất ≥ 15% → hạ 1/2 ngay · ≥ 60 ms / mất ≥ 5% / app đứng
       hình 2 giây liền → 0,7 · vừa hạ thì chờ hàng chờ rút (không hạ chồng) · hạ rồi mà trễ không bớt → ping nền đổi · yên → tăng từng bậc
       (4G ×1,15 / 5 giây · Wi-Fi ×1,25 / 4 giây), 60 giây sau nghẽn không vượt 0,95 × mức nghẽn · không có B / cbrtc cũ → luật cũ.
+   2b. Khung khoá thưa trên đường UDP (bộ nén hiểu lệnh K): 1 → 4 giây — khung khoá to làm 4G khựng mỗi giây.
    3. Phát hành: md5 ghim = windows/cbrtc.exe · VER / FILES / MUST.
 """
 import ast, collections, hashlib, os, re, sys, types
@@ -138,6 +139,39 @@ o = sess(); o.enc = SV(False)
 ck("scrcpy chưa báo CBCMD on → luật cũ", o._rtc_fast_ok({"loss": 0.0}) is False)
 
 # ========================================================================= 3
+# ========================================================================= 2b
+print("2b. khung khoá thưa trên đường UDP")
+def fn(name):
+    f = next(n for n in BSM.body if isinstance(n, ast.FunctionDef) and n.name == name)
+    return ast.get_source_segment(BSS, f)
+hub = types.SimpleNamespace(ready=True)
+gk = {"SCR_KEY_S": 1.0, "SCR_IFRAME": 1.0, "SCR_IFRAME_A9": 5.0, "LOW_KEY_KBPS": 450, "_CMD_SAID": {}, "RTC_HUB": hub,
+      "C": {}, "_float_conf": lambda k, d: d}
+exec(compile(const("RTC_KEY_S"), "RTC_KEY_S", "exec"), gk)
+exec(compile(fn("key_base_s"), "key_base_s", "exec"), gk)
+exec(compile(fn("key_every"), "key_every", "exec"), gk)
+exec(compile("class S:\n" + "\n".join("    " + x for x in method("Session", "_iframe").split("\n")), "S", "exec"), gk)
+def ss(**kw):
+    o = gk["S"](); o.is_preview = False; o.a9 = False; o.kf_legacy = False; o.want_rtc = True; o.serial = "127.0.0.1:16384"
+    o.__dict__.update(kw); return o
+ck("mặc định STREAM_RTC_KEY_S = 4 giây", gk["RTC_KEY_S"] == 4.0, gk["RTC_KEY_S"])
+ck("máy chưa báo hiểu lệnh K → như cũ (1 giây)", ss()._iframe(60, 3000, 30) == 1.0, ss()._iframe(60, 3000, 30))
+gk["_CMD_SAID"]["127.0.0.1:16384"] = 1.0
+ck("đường UDP + bộ nén hiểu lệnh K → khung khoá mỗi 4 giây (có khai)", ss()._iframe(60, 3000, 30) == 4.0, ss()._iframe(60, 3000, 30))
+ck("… không khai (máy thật): tính theo khung/giây đang phát (30 → 2,0 ở 60 khung = 4 giây thật)", ss()._iframe(30, 3000) == 2.0, ss()._iframe(30, 3000))
+ck("… bitrate rất thấp (× 2) vẫn kẹp trần 5", ss()._iframe(60, 300, 30) == 5.0, ss()._iframe(60, 300, 30))
+ck("phiên không đi UDP (HELLO không rtc) → 1 giây", ss(want_rtc=False)._iframe(60, 3000, 30) == 1.0)
+hub.ready = False
+ck("máy chủ chưa có cbrtc (RTC_HUB chưa sẵn) → 1 giây", ss()._iframe(60, 3000, 30) == 1.0)
+hub.ready = True
+ck("Android 9 / ô xem trước / kiểu cũ → như trước",
+   ss(a9=True)._iframe(60, 3000) == 5.0 and ss(is_preview=True)._iframe(60, 3000) == 1.0 and ss(kf_legacy=True)._iframe(60, 3000, 30) == 1.0)
+gk["RTC_KEY_S"] = 0.0
+ck("STREAM_RTC_KEY_S=0 → tắt (1 giây)", ss()._iframe(60, 3000, 30) == 1.0)
+ck("phiên giả không có want_rtc (test cũ) → SCR_KEY_S", gk["key_base_s"](types.SimpleNamespace()) == 1.0)
+ck("mất gói / bỏ khung vẫn xin khung IDR ngay (PLI · _dropx)",
+   "if self._kcmd(): self._cbv_key(force=True); return" in method("Session", "_rtc_pli") and "if self._kcmd(): self._cbv_key()" in method("Session", "_dropx"))
+
 print("3. Phát hành")
 cb = os.path.join(ROOT, "windows", "cbrtc.exe")
 md5 = hashlib.md5(open(cb, "rb").read()).hexdigest() if os.path.isfile(cb) else ""

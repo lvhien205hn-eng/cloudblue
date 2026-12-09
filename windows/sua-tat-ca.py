@@ -6,6 +6,7 @@
 #                 RemoteInboundRTP vào GetStats → bluestream luôn nhận rtt rỗng, loss = 0 → luật "trễ dồn" 06/12k chưa từng chạy, trạm 4G
 #                 xếp hàng tới ~1,5 giây). bluestream: bộ nén nhận lệnh B → hạ ngay theo trễ dồn / mất gói (không hạ chồng khi hàng
 #                 chờ đang rút), tăng từng bậc khi yên (4G ×1,15 / 5 giây · Wi-Fi ×1,25 / 4 giây), bỏ cú tăng vọt tin ước lượng GCC.
+#                 Phiên UDP + bộ nén hiểu lệnh K: khung khoá đều đặn mỗi 4 giây thay vì 1 (khung khoá to làm 4G khựng mỗi giây).
 #        09/12n — 🛑 MÁY CHỦ NGỪNG NHẬN LÀ NGỪNG HẲN + 🛠 TỰ SỬA LẪN QUYỀN MUMU — máy chủ đang Ngừng nhận máy không nhận cả đơn đổi
 #                 Android / đổi máy chủ · không nhận đơn làm vượt ngưỡng tự ngừng (80%) · máy chủ tự khởi động lại máy khách liên tục
 #                 (≥ 8 lần / giờ, ≥ 3 máy) → ngừng nhận khách mới · MuMu lẫn quyền Admin → cloudphoned tự chạy phonectl quyen --sua ·

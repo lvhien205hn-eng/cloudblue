@@ -316,6 +316,13 @@ SEC_FILES = (SEC_FILE, SU_FILE, CPSU_FILE)                               # tải
 # Bộ nén của máy nào không nhận kiểu này (scrcpy chết khi chưa ra khung nào) → máy đó tự quay về kiểu cũ 6 giờ.
 SCR_KEY_S = max(0.0, min(5.0, _float_conf("SCRCPY_KEY_EVERY_S", 1.0)))
 LOW_KEY_KBPS = _int_conf("STREAM_LOW_KEY_KBPS", 450)        # dưới mức này khung khoá thưa gấp đôi (mỗi khung khoá ăn gần hết 1 giây dữ liệu → hình khựng từng giây)
+# 10/12a — 4G/5G: KHUNG KHOÁ THƯA TRÊN ĐƯỜNG UDP. Khung khoá to gấp ~9 lần khung thường (máy thật S10: ~300 KB) → đường 4G hẹp phải
+# xếp hàng cả khung → hình khựng ~50–250 ms đúng mỗi lần có khung khoá (mỗi 1 giây). Đo Chrome thật (đường 4,5 Mbps, 3000 kbps, 60 giây):
+# khung khoá mỗi 1 giây → 50 lần khựng > 50 ms + 6 lần đứng > 100 ms; mỗi 10 giây → 5 lần + 0. Khung khoá đều đặn nay chỉ còn là
+# phòng hờ: mất gói / bỏ khung đều đã xin khung IDR NGAY bằng lệnh K (PLI của trình duyệt · _dropx · chờ khung khoá). Nên phiên
+# đi đường UDP (HELLO rtc) + bộ nén của máy đã báo hiểu lệnh K ("CBCMD on") → khung khoá đều đặn mỗi RTC_KEY_S giây (trần 5 như cũ).
+# Máy chưa báo hiểu lệnh K / Android 9 / ô xem trước → như cũ. Tắt: STREAM_RTC_KEY_S=0 (hoặc ≤ SCRCPY_KEY_EVERY_S).
+RTC_KEY_S = max(0.0, min(5.0, _float_conf("STREAM_RTC_KEY_S", 4.0)))
 # 05/12b — BỘ NÉN TRONG MÁY THIẾU BIT = "VỠ HÌNH" KHI CHƠI GAME TRÊN MuMu (khách gửi ảnh Roblox 05/12: khối nhoè, bóng hình cũ, chữ vẫn nét).
 # scrcpy 2.4 LUÔN khai KEY_FRAME_RATE = 60 cho bộ nén ("không ảnh hưởng FPS thật") — đúng với bộ nén phần cứng, SAI với bộ nén PHẦN MỀM
 # c2.android.avc.encoder (bộ nén mặc định của MuMu 12 / 15): nó chia bitrate theo SỐ KHUNG KHAI BÁO, mỗi khung = bitrate / 60.
@@ -349,6 +356,14 @@ def decl_learn(serial, got, now=None):
     if len(_DECL_MEM) > 4000: _DECL_MEM.clear()
     _DECL_MEM[serial] = [v, now]
     return v
+def key_base_s(sess):
+    """10/12a: khung khoá đều đặn mỗi mấy giây cho phiên này. Đường UDP + bộ nén máy này đã báo hiểu lệnh K → RTC_KEY_S; còn lại SCR_KEY_S."""
+    if RTC_KEY_S <= SCR_KEY_S or not getattr(sess, "want_rtc", False) or getattr(sess, "is_preview", False): return SCR_KEY_S
+    hub = globals().get("RTC_HUB")
+    if hub is None or not getattr(hub, "ready", False): return SCR_KEY_S
+    return RTC_KEY_S if _CMD_SAID.get(getattr(sess, "serial", ""), 0.0) > 0 else SCR_KEY_S
+
+
 def key_every(kbps):
     """Hệ số khoảng khung khoá theo bitrate: 1 (bình thường) · 2 khi bitrate rất thấp."""
     return 2.0 if 0 < int(kbps or 0) < LOW_KEY_KBPS else 1.0
@@ -4541,8 +4556,9 @@ class Session:
         if self.is_preview: return SCR_IFRAME
         if self.a9: return SCR_IFRAME_A9
         if SCR_KEY_S <= 0 or self.kf_legacy: return SCR_IFRAME
-        if decl > 0: return max(0.1, min(5.0, SCR_KEY_S * key_every(kbps)))                   # 05/12b: bộ nén đếm theo số khung KHAI → giây thật
-        return max(0.1, min(5.0, SCR_KEY_S * key_every(kbps) * max(10, int(fps)) / 60.0))       # 16/11c: trần 5 (trước SCR_IFRAME = 1 → 60 khung)
+        ks = key_base_s(self)                                                                  # 10/12a: đường UDP + lệnh K → thưa hơn
+        if decl > 0: return max(0.1, min(5.0, ks * key_every(kbps)))                          # 05/12b: bộ nén đếm theo số khung KHAI → giây thật
+        return max(0.1, min(5.0, ks * key_every(kbps) * max(10, int(fps)) / 60.0))              # 16/11c: trần 5 (trước SCR_IFRAME = 1 → 60 khung)
 
     def _start_video_scrcpy(self):
         """Hình lấy thẳng từ Android (scrcpy). Tắt bộ cũ TRƯỚC (máy ảo chỉ nên chạy 1 bộ mã hoá) rồi bật bộ mới → (rộng, cao) thật."""
