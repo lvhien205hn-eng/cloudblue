@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121007 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121008 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        10/12h — Clone tab: vừa clone xong không còn báo 'Chưa có app nào' (cpapi 10/12h đọc lại khi Android đang bận)
 #        10/12g — chống giật Windows: tắt Power Throttling, giữ nhân CPU thức (core parking), MMCSS, tắt SysMain / WSearch / DiagTrack (bước 3b)
 #        10/12f — 🪶 máy nhẹ 2 (chỉ giữ CH Play + Chrome) + mở bản clone không lỗi thô (cpapi 10/12f)
 #        10/12e — 🧨 XOÁ SÂU máy giả lập lỗi + máy sót tắt ≥ 7 ngày tự xoá · máy cũ đang chạy không bị cập nhật giao diện / đặt nền (chỉ máy mới, đổi Android, bật lại) — chủ 10/12 11:42
@@ -388,7 +389,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "10/12g"
+VER = "10/12h"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -413,7 +414,7 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12e", "cloud
          ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "03/12n"', "bluestream"),      # file MỚI của bluestream (trạm máy PC) — xem NEW_WITH
          ("windows/panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel"),
          ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12f"', None),
-         ("cpapi.py", "cpapi.py", "cpapi bản 10/12f", "cpapi"),
+         ("cpapi.py", "cpapi.py", "cpapi bản 10/12h", "cpapi"),
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
          ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None)]              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
 #              # 03/12k · file MỚI (thay VPS trung chuyển bằng SSH) — cài kèm cpapi, xem NEW_WITH
@@ -434,7 +435,7 @@ def gen_of(data):
     m = GEN_RX.search(data or b"")
     return int(m.group(1)) if m else 0
 NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py", "vpsrelay.py": "cpapi.py", "maythat.py": "cpapi.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
-MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12e", "bluestream": "bản 06/12g: lệnh tại chỗ cho bộ nén", "cpapi": "cpapi bản 10/12f"}   # dòng khởi động của bản mới (trong nhật ký)
+MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12e", "bluestream": "bản 06/12g: lệnh tại chỗ cho bộ nén", "cpapi": "cpapi bản 10/12h"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}
 SVC_VN = {"cloudphoned": "nhận đơn (cloudphoned)", "bluestream": "phát hình (bluestream)", "cpapi": "công cụ máy (cpapi)"}

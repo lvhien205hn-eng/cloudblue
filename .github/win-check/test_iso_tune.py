@@ -292,7 +292,7 @@ try: os.remove(sua.STATE_F)
 except OSError: pass
 sua.state_begin(); sua.state_end(); st = json.load(open(sua.STATE_F, encoding="utf-8"))
 ck("sổ logs/cap-nhat.json ghi kèm tune + inv (web đọc sau)", st.get("tune", {}).get("did") == ["tắt Game DVR"] and st.get("inv", {}).get("adb") == "35.0.2", st)
-ck("bản sua-tat-ca 28/11h", sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g"))
+ck("bản sua-tat-ca 28/11h", sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h"))
 reset(); sua.RUN.update(done=True); sua.RUN["tune"] = {"ok": True, "did": ["chế độ điện hiệu năng cao nhất", "tắt Game DVR"], "miss": []}
 os.remove(sua.STATE_F); sua.state_begin(); sua.state_end(); st = json.load(open(sua.STATE_F, encoding="utf-8"))
 fx = st.get("tune_fix") or {}
@@ -326,9 +326,9 @@ ck("gpus() ghi cờ stuck + chia đơn dùng % mới; Telegram có lời báo K�
    and "card đồ hoạ KẸT XUNG NGHỈ" in CPD and 'sk = [g for g in g_list if g.get("stuck")]' in CPD and 'CPD_VER = "10/12e"' in CPD
    and "cloudphoned bản 10/12e chạy" in CPD)
 ck("sua-tat-ca 28/11f: dấu cloudphoned 28/11f + bluestream 28/11f + cpapi 28/11f + phonectl 28/11f + panel mới (cài + nhật ký khởi động)", ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12e", "cloudphoned") in sua.FILES
-   and sua.MARK_RUN["cloudphoned"] == "cloudphoned bản 10/12e" and ("cpapi.py", "cpapi.py", "cpapi bản 10/12f", "cpapi") in sua.FILES
+   and sua.MARK_RUN["cloudphoned"] == "cloudphoned bản 10/12e" and ("cpapi.py", "cpapi.py", "cpapi bản 10/12h", "cpapi") in sua.FILES
    and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES and sua.MARK_RUN["bluestream"] in BSS
-   and sua.MARK_RUN["cpapi"] == "cpapi bản 10/12f" and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12f"', None) in sua.FILES
+   and sua.MARK_RUN["cpapi"] == "cpapi bản 10/12h" and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12f"', None) in sua.FILES
    and ("windows/panel.py", "panel.py", 'PANEL_SUB = "30/11e"', "panel") in sua.FILES)
 ck("27/11l · gpus() gọi nvidia-smi qua smi_bin() (không còn gọi trần 'nvidia-smi' → win54 driver 466.77 hết 'không đọc được card')",
    '[smi_bin(), "--query-gpu=" + q' in CPD and 'subprocess.run(["nvidia-smi"' not in CPD and "NVSMI\\nvidia-smi.exe" in CPD and "DriverStore" in CPD)

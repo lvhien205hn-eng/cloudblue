@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121006 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121008 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -936,13 +936,78 @@ def am_err_vi(reason):
     return vi + (f" ({r})" if r else "")
 
 
+# 10/12h · khách Android 12 (MuMu): ngay sau `am start-user <hồ sơ clone>`, `pm list packages -3` / `pm list users` qua adb trả RỖNG
+# hoặc chữ lỗi thoáng qua ("error: closed" / "device offline" / pm đang bận) → trước đây cpapi coi là "chưa có app nào" / "chưa clone".
+# Giờ: rỗng thì đọc lại; vẫn rỗng mà có chữ lạ → 503 PM_BUSY (client hiện câu này, khách mở lại sau vài giây).
+PM_BUSY = "Máy đang bận (vừa tạo bản clone hoặc đang khởi động) — đợi vài giây rồi mở lại."
+
+
+def pm_pkgs3(port, user=None, tries=3):
+    """(danh sách gói bên thứ 3, đầu ra thô lần đọc cuối). Không có dòng `package:` → đợi 2 s đọc lại, tối đa `tries` lần."""
+    cmd = "pm list packages -3" + (f" --user {int(user)}" if user is not None else "")
+    raw = ""
+    for k in range(max(1, tries)):
+        if k: time.sleep(2)
+        raw = out(shell(port, cmd, 30))
+        pk = [l.split(":", 1)[1].strip() for l in raw.splitlines() if l.startswith("package:")]
+        if pk: return pk, raw
+    return [], raw
+
+
+def pm_clone_users(port, tries=3):
+    """[[tên hồ sơ CloneTab…, id], …] từ `pm list users`; đầu ra không có "Users:" (adb/pm đang bận) → đọc lại sau 2 s; vẫn không → None."""
+    for k in range(max(1, tries)):
+        if k: time.sleep(2)
+        o = out(shell(port, "pm list users", 20))
+        if "Users:" in o:
+            return [[nm, u] for u, nm in re.findall(r"UserInfo\{(\d+):(CloneTab\d*):", o)]
+    return None
+
+
+def apps_get(port):
+    """GET /apps → (mã, json). Rỗng sạch → {"apps": []}; rỗng mà có chữ (lỗi adb / Exception / Failure …) → 503 PM_BUSY."""
+    pk, raw = pm_pkgs3(port)
+    if not pk and raw.strip():
+        log("apps: pm bận", port, raw[-300:].replace("\n", " | "))
+        return 503, {"error": PM_BUSY}
+    return 200, {"apps": sorted(k for k in pk if k != BR_PKG)}
+
+
+def clone_counts(port):
+    """GET /clone → (mã, json) {profile, cloned, counts} (chưa có max). Không đọc được `pm list users` → 503 PM_BUSY."""
+    rows = pm_clone_users(port)
+    if rows is None:
+        log("clone: pm list users bận", port)
+        return 503, {"error": PM_BUSY}
+    cnt, busy = {}, False
+    for nm, u in rows:
+        pk, raw = pm_pkgs3(port, u, tries=2)
+        if not pk and raw.strip(): busy = True
+        for k in pk:
+            if k != BR_PKG: cnt[k] = cnt.get(k, 0) + 1
+    if busy and not cnt:                           # có hồ sơ mà đọc không ra gì → đừng báo "chưa clone"
+        log("clone: pm list packages bận", port)
+        return 503, {"error": PM_BUSY}
+    return 200, {"profile": rows[0][1] if rows else None, "cloned": sorted(cnt), "counts": cnt}
+
+
+def clone_wait_ready(port, tries=10):
+    """Job clone xong → chờ Android đọc lại được danh sách app (user 0) + danh sách hồ sơ, tối đa `tries` lần × 1 s. True = sẵn sàng."""
+    for k in range(max(1, tries)):
+        if k: time.sleep(1)
+        o = out(shell(port, "pm list packages -3 2>&1; pm list users 2>&1", 30))
+        if any(l.startswith("package:") for l in o.splitlines()) and "Users:" in o: return True
+    return False
+
+
 # ---------------- 23/11f · QUẢN LÝ MÁY CHỦ TỪ WEB (admin): bản đang chạy · cập nhật · các nút của bảng CloudBlue ----------------
 # Web admin (thẻ máy chủ → 🛠 Quản lý) gọi /cpapi/admin/node của ĐÚNG máy chủ đó:
 #   GET  → bản đang chạy (sổ logs/cap-nhat.json do sua-tat-ca.py ghi), đang cập nhật không, mấy chục dòng cuối của lượt cập nhật gần nhất
 #   POST {do: "update"} → tải sua-tat-ca.py mới nhất từ GitHub rồi chạy `--tu-dong` TÁCH RỜI (nó sẽ tắt + bật lại chính cpapi) — y như lệnh A
 #   POST {do: <việc>}   → chỉ các việc ghi sẵn trong NODE_ACTS (không nhận lệnh tự gõ); việc mất dữ liệu / tắt máy phải gõ đúng mã máy chủ.
 # Các nút cần khoá bí mật (Supabase, Cloudflare, mật khẩu Windows) KHÔNG có ở đây — chỉ làm tại bảng CloudBlue trên máy chủ.
-CPAPI_VER = "10/12f"
+CPAPI_VER = "10/12h"
+# 10/12h: Clone tab vừa clone xong — pm đọc lại khi Android bận (không còn "Chưa có app nào")
 # 10/12f: mở bản clone thử nhiều kiểu + lỗi gọn 1 dòng (khách Android 12 thấy stack trace)
 NODE_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 NODE_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
@@ -3718,16 +3783,11 @@ class H(BaseHTTPRequestHandler):
 
         if act == "clone":                                     # CLONE TAB: chạy thêm bản thứ 2, 3… của app (VD Roblox chính thức), mỗi bản trong 1 "hồ sơ Công việc"
             LU = "pm list users | sed -n 's/.*UserInfo{\\([0-9]*\\):\\(CloneTab[0-9]*\\):.*/\\2 \\1/p'"
-            if self.command == "GET":
-                rows = [l.split() for l in out(shell(port, LU, 20)).splitlines() if len(l.split()) == 2]
-                cnt = {}
-                for nm, u in rows:
-                    for l in out(shell(port, f"pm list packages -3 --user {u}", 30)).splitlines():
-                        if l.startswith("package:"):
-                            k = l.split(":", 1)[1].strip()
-                            if k != BR_PKG: cnt[k] = cnt.get(k, 0) + 1
-                if is_memu(port) and cnt: threading.Thread(target=clone_icons, args=(port,), daemon=True).start()   # máy cũ đã clone → thêm biểu tượng
-                return self.send_json(200, {"profile": rows[0][1] if rows else None, "cloned": sorted(cnt), "counts": cnt, "max": CLONE_MAX})
+            if self.command == "GET":                  # 10/12h · pm list users / packages rỗng thoáng qua → đọc lại (clone_counts), không còn báo "chưa clone"
+                code, j = clone_counts(port)
+                if code != 200: return self.send_json(code, j)
+                if is_memu(port) and j["counts"]: threading.Thread(target=clone_icons, args=(port,), daemon=True).start()   # máy cũ đã clone → thêm biểu tượng
+                return self.send_json(200, dict(j, max=CLONE_MAX))
             b = self.jbody(); pkg = str(b.get("pkg") or "")
             if not PKG.match(pkg): return self.send_json(400, {"error": "Tên ứng dụng không hợp lệ."})
             if b.get("remove"):
@@ -3814,6 +3874,9 @@ class H(BaseHTTPRequestHandler):
                 if done < 1:                                   # 10/12f: 1 dòng lý do cho khách, nhật ký giữ đủ
                     log("clone tạo lỗi", pkg, o[-1500:].replace("\n", " | "))
                     raise RuntimeError("Chưa clone được: " + am_short(re.sub(r"DONE\d*", "", o)))
+                JOBS[j]["msg"] = "Đang chờ bản clone sẵn sàng…"
+                if not clone_wait_ready(port):           # 10/12h · client mở lại Clone tab ngay khi job xong → chờ pm đọc được danh sách
+                    log("clone: hết 10 s chờ pm sẵn sàng", pkg, port)
                 if is_memu(port) and clone_icons(port) > 0:
                     return f"✅ Đã có {done} bản clone! Trên màn hình chính máy có biểu tượng cá voi \"Clone 1\", \"Clone 2\"… — bấm vào là mở bản clone."
                 return f"✅ Đã có {done} bản clone! Mở lại Clone tab → bấm ▶ Mở bản 1, 2… để chạy bản clone (hoặc tab Công việc/Work trong danh sách ứng dụng)."
@@ -3840,10 +3903,8 @@ class H(BaseHTTPRequestHandler):
                 j = dict(j, error="Máy thật chưa bật hỗ trợ cửa sổ tự do (freeform) trên Android — thử khởi động lại máy 1 lần hoặc bật trong Tuỳ chọn nhà phát triển.")
             return self.send_json(code, j)
 
-        if act == "apps":
-            r = shell(port, "pm list packages -3", 30)
-            pk = sorted(l.split(":", 1)[1].strip() for l in out(r).splitlines() if l.startswith("package:") and l.split(":", 1)[1].strip() != BR_PKG)
-            return self.send_json(200, {"apps": pk})
+        if act == "apps":                                      # 10/12h · rỗng → đọc lại 3 lần; vẫn rỗng mà có chữ lỗi → 503 "Máy đang bận"
+            return self.send_json(*apps_get(port))
 
         if act in ("launch", "stop", "uninstall", "clear") and self.command == "POST":
             pkg = str(self.jbody().get("pkg") or "")
@@ -4365,6 +4426,6 @@ if __name__ == "__main__":
     for f in os.listdir(UP_DIR):          # dọn file tải dở từ lần chạy trước
         try: os.remove(os.path.join(UP_DIR, f))
         except OSError: pass
-    log(f"cpapi bản 10/12f chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
+    log(f"cpapi bản 10/12h chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
         + f" · khởi động lại / đổi cấu hình chờ tối đa {PCTL_LONG // 60} phút")
     Server(LISTEN, H).serve_forever()

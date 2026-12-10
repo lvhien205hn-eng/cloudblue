@@ -164,7 +164,7 @@ def gen(s):
     m = re.search(r"cb-gen:\s*(\d+)", s); return int(m.group(1)) if m else 0
 ck("phonectl PCTL_SUB 10/12e · cb-gen ≥ 2026121005", re.search(r'^PCTL_SUB = "10/12[ef]"', PCS, re.M) and gen(PCS) >= 2026121005)
 ck("cloudphoned CPD_VER 10/12e · cb-gen ≥ 2026121005 · dòng khởi động", 'CPD_VER = "10/12e"' in CPD and gen(CPD) >= 2026121005 and 'print(f"cloudphoned bản 10/12e chạy' in CPD)
-ck("sua-tat-ca VER 10/12e · FILES + MARK_RUN · lịch sử", re.search(r'^VER = "10/12[efg]"', SUA, re.M) and gen(SUA) >= 2026121005
+ck("sua-tat-ca VER 10/12e · FILES + MARK_RUN · lịch sử", re.search(r'^VER = "10/12[e-h]"', SUA, re.M) and gen(SUA) >= 2026121005
    and '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12e", "cloudphoned")' in SUA
    and """("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12f"', None)""" in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12e"' in SUA
    and "#        10/12e — 🧨" in SUA)

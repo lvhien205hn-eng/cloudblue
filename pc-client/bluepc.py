@@ -9167,13 +9167,21 @@ class ToolsDlg(Dlg):
         threading.Thread(target=job, daemon=True).start()
 
     # ================= danh sách app (dùng chung cho thẻ Ứng dụng + Clone tab) =================
-    def load(self):
+    def load(self, _retry=False):
+        if not self.alive: return
         for box in (self.clone_box, self.apps_box):
             for w in box.winfo_children(): w.destroy()
             self.label(box, "Đang đọc danh sách app trong máy…", self.app.f_t, DIM).pack(fill="x")
         def got(r):
             a, c = r
-            self.apps = list(a.get("apps") or []); self.counts = dict(c.get("counts") or {}); self.max = int(num(c.get("max")) or 4)
+            raw_apps = list((a or {}).get("apps") or [])
+            self.counts = dict((c or {}).get("counts") or {}); self.max = int(num((c or {}).get("max")) or 4)
+            self.apps = list(dict.fromkeys(p for p in raw_apps + list(self.counts.keys()) if p))
+            if not self.apps and not _retry:
+                try:
+                    self.app.root.after(2000, lambda: self.alive and self.load(_retry=True))
+                    return
+                except Exception: pass
             if self.pkg not in self.apps: self.pkg = "com.roblox.client" if "com.roblox.client" in self.apps else (self.apps[0] if self.apps else None)
             self.n = max(1, min(self.max, self.counts.get(self.pkg, 0) + 1)) if self.pkg else 1
             self.draw(); self.draw_apps()
@@ -9274,7 +9282,12 @@ class ToolsDlg(Dlg):
             try:
                 j = self.cp.json("POST", "clone", {"pkg": pkg, "n": n})
                 msg = self.cp.wait_job(j.get("job"), lambda m: self.app.ui(lambda: self.say(self.cl_msg, m, WARN))) if j.get("job") else (j.get("msg") or "Xong.")
-                self.app.ui(lambda: (self.say(self.cl_msg, msg, OK), self.load()))
+                def after_done():
+                    if not self.alive: return
+                    self.say(self.cl_msg, msg, OK)
+                    try: self.app.root.after(2000, lambda: self.alive and self.load())
+                    except Exception: self.load()
+                self.app.ui(after_done)
             except Exception as e:
                 m = str(e) or "Có lỗi."; self.app.ui(lambda: self.say(self.cl_msg, "✗ " + m, BAD))
             finally:

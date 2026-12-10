@@ -124,7 +124,7 @@ print("6. phát hành")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 ck("bluestream BS_SUB 05/12d · số đời ≥ 2026120509", 'BS_SUB = "06/12g"' in BSS and gen(BSS) >= 2026120509)
 ck("sua-tat-ca VER 05/12d · số đời ≥ 2026120509 · dấu bản bluestream 05/12d",
-   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g") and gen(SUA) >= 2026120509 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES)
+   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h") and gen(SUA) >= 2026120509 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES)
 ck("lớp bảo vệ phải có (MUST) thêm decl_fps — sua-tat-ca và guard giống nhau, có thật trong file",
    "def decl_fps(" in sua.MUST["bluestream.py"] and '"def sec_daemon_up(", "def decl_fps("' in GRD and all(m in BSS for m in sua.MUST["bluestream.py"]))
 ck("ghi chú 05/12b ở đầu sua-tat-ca · dòng khởi động của bản mới (sua-tat-ca chờ dòng này sau khi bật lại) có trong bluestream",

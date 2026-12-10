@@ -72,6 +72,8 @@ import java.nio.ByteOrder;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
@@ -2249,20 +2251,37 @@ public class ControlActivity extends Activity {
 
     // ---------------- Clone tab: chạy thêm bản của 1 app (game…) để đăng nhập acc khác ----------------
     private void cloneTab() {
+        if (isFinishing() || isDestroyed()) return;
         Dialog[] pd = progress(Ui.L("Đang tải danh sách app…", "Loading apps…"));
         final String base = api, pid = id;
         Api.bg(() -> new JSONObject[]{Api.cpAt(base, "GET", pid + "/apps", null), Api.cpAt(base, "GET", pid + "/clone", null)}, js -> {
             pd[0].dismiss();
-            JSONArray a = js[0].optJSONArray("apps");
-            JSONObject cnt = js[1].optJSONObject("counts");
-            int mx = js[1].optInt("max", 4);
+            if (isFinishing() || isDestroyed()) return;
+            JSONArray a = js[0] != null ? js[0].optJSONArray("apps") : null;
+            JSONObject cnt = js[1] != null ? js[1].optJSONObject("counts") : null;
+            int mx = js[1] != null ? js[1].optInt("max", 4) : 4;
+            LinkedHashSet<String> seen = new LinkedHashSet<>();
+            if (a != null) {
+                for (int i = 0; i < a.length(); i++) {
+                    String s = a.optString(i, "");
+                    if (!s.isEmpty()) seen.add(s);
+                }
+            }
+            if (cnt != null) {
+                Iterator<String> it = cnt.keys();
+                while (it.hasNext()) {
+                    String k0 = it.next();
+                    if (k0 != null && !k0.isEmpty()) seen.add(k0);
+                }
+            }
+            ArrayList<String> list = new ArrayList<>(seen);
             LinearLayout c = Ui.col(this, 10);
             final Dialog[] d = new Dialog[1];
             c.addView(Ui.muted(this, Ui.L("Tạo thêm bản của app (VD game) để đăng nhập acc khác, chạy song song bản chính. Bản clone hiện thành biểu tượng \"Clone 1, 2…\" trên màn hình chính của máy, hoặc bấm ▶ ở đây.",
                     "Make extra copies of an app (e.g. a game) for other accounts. Clones show as \"Clone 1, 2…\" icons on the phone's home screen, or tap ▶ here.")));
-            if (a == null || a.length() == 0) c.addView(Ui.muted(this, Ui.L("Chưa có app nào. Cài app (VD game từ CH Play) trước.", "No apps yet. Install one first (e.g. a game from Play Store).")));
-            else for (int i = 0; i < a.length(); i++) {
-                String pkg = a.optString(i);
+            if (list.isEmpty()) c.addView(Ui.muted(this, Ui.L("Chưa có app nào. Cài app (VD game từ CH Play) trước.", "No apps yet. Install one first (e.g. a game from Play Store).")));
+            else for (int i = 0; i < list.size(); i++) {
+                String pkg = list.get(i);
                 int k = cnt != null ? cnt.optInt(pkg, 0) : 0;
                 LinearLayout card = Ui.card(this);
                 TextView n = Ui.text(this, (k > 0 ? "🧬 " : "") + pkg + (k > 0 ? Ui.L("  ·  " + k + " bản clone", "  ·  " + k + " clone(s)") : ""), 13, Ui.FG, k > 0);
@@ -2302,7 +2321,12 @@ public class ControlActivity extends Activity {
                     Api.bg(() -> {
                         JSONObject j = Api.cpAt(base, "POST", pid + "/clone", new JSONObject().put("pkg", pkg).put("n", nWant));
                         return waitJob(base, j.optString("job"), p2);
-                    }, msg -> { p2[0].dismiss(); Ui.toast(this, msg); }, m -> { p2[0].dismiss(); Ui.toast(this, m); });
+                    }, msg -> {
+                        p2[0].dismiss();
+                        Ui.toast(this, msg);
+                        if (msg != null && msg.startsWith("✅") && !isFinishing())
+                            new Handler(Looper.getMainLooper()).postDelayed(this::cloneTab, 2000);
+                    }, m -> { p2[0].dismiss(); Ui.toast(this, m); });
                 });
                 paint.run();
                 w.addView(add);

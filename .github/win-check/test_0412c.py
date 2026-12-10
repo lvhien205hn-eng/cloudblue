@@ -92,10 +92,10 @@ ck("có diag_text + cmd_diag + lệnh con 'diag' (nhận tên máy, không tên 
 CD = PCS[PCS.find("def cmd_diag(a):"):PCS.find("def cmd_quyen(")]
 ck("cmd_diag CHỈ ĐỌC: không root, không ghi / xoá / tắt / bật gì trong máy",
    CD and not re.search(r"\b(su|setprop|rm|pm (clear|uninstall|disable)|am (force-stop|start)|reboot|settings put|appops set|kill)\b", CD), CD[:300])
-ck("cpapi có việc máy chủ 'diag' chạy phonectl.py diag, không cần gõ mã máy chủ (chỉ đọc) · cpapi bản 10/12f",
+ck("cpapi có việc máy chủ 'diag' chạy phonectl.py diag, không cần gõ mã máy chủ (chỉ đọc) · cpapi bản 10/12h",
    '"diag": ("Chẩn đoán máy kẹt khởi động (chỉ đọc · 04/12c)", ["phonectl.py", "diag"], 900, False)' in CPA
-   and 'CPAPI_VER = "10/12f"' in CPA and "cpapi bản 10/12f chạy" in CPA)
-ck("sua-tat-ca cài cpapi theo dấu mới", """("cpapi.py", "cpapi.py", "cpapi bản 10/12f", "cpapi")""" in SUA)
+   and 'CPAPI_VER = "10/12h"' in CPA and "cpapi bản 10/12h chạy" in CPA)
+ck("sua-tat-ca cài cpapi theo dấu mới", """("cpapi.py", "cpapi.py", "cpapi bản 10/12h", "cpapi")""" in SUA)
 if dt:
     L = lambda t, tag, msg, lv="E", pid=1234: f"12-04 22:5{len(msg) % 10}:0{pid % 10}.123  {pid}  {pid + 7} {lv} {tag}: {msg}"
     sample = "\n".join(["---PROP", "ro.build.version.release=15", "sys.boot_completed=", "sys.user.0.ce_available=", "uptime=812.3",

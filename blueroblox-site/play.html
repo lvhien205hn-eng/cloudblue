@@ -885,7 +885,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.41";                // web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
+const VER = "web-3.42";                // web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -3539,14 +3539,25 @@ const TL = (() => {
       b.append(r);
     }
   }
-  async function clone() {
+  async function clone(retry) {
     if (!guard()) return;
-    const b = open("🧬 Clone tab", L("Chạy thêm bản của app (vd game) để đăng nhập acc khác song song", "Run extra copies of an app (e.g. a game) to log in other accounts side by side"),
+    const CT = "🧬 Clone tab", away = () => $("tooldlg").hidden || $("tl-t").textContent !== CT;   // 10/12h · khách đã đóng / đổi công cụ khác → không bật đè
+    if (retry && away()) return;
+    const b = open(CT, L("Chạy thêm bản của app (vd game) để đăng nhập acc khác song song", "Run extra copies of an app (e.g. a game) to log in other accounts side by side"),
       L("Bản clone hiện thành biểu tượng “Clone 1, 2…” trên màn hình chính của máy, hoặc bấm ▶ ở đây. Mỗi bản cần thêm RAM / nhân — máy yếu chạy ít bản thôi.",
         "Clones show up as “Clone 1, 2…” icons on the phone's home screen, or tap ▶ here. Each copy needs extra RAM / cores — weaker phones run fewer."));
-    let a, c; try { [a, c] = await Promise.all([api(P.id + "/apps", { method: "GET" }), api(P.id + "/clone", { method: "GET" })]); } catch (e) { return fail(b, e); }
-    const cnt = (c && c.counts) || {}, mx = Math.max(1, +(c && c.max) || 4);
-    const list = (a.apps || []).slice().sort((x, y) => ((cnt[y] || 0) - (cnt[x] || 0)) || appName(x).localeCompare(appName(y)));
+    const loadBoth = () => Promise.all([api(P.id + "/apps", { method: "GET" }), api(P.id + "/clone", { method: "GET" })]);
+    let a, c; try { [a, c] = await loadBoth(); } catch (e) { return fail(b, e); }
+    let cnt = (c && c.counts) || {}, mx = Math.max(1, +(c && c.max) || 4);
+    const merge = () => [...new Set([...((a && a.apps) || []), ...Object.keys(cnt)].filter(Boolean))].sort((x, y) => ((cnt[y] || 0) - (cnt[x] || 0)) || appName(x).localeCompare(appName(y)));
+    let list = merge();
+    if (!list.length && retry) {
+      await new Promise(r => setTimeout(r, 2000));
+      if (away()) return;
+      try { [a, c] = await loadBoth(); } catch (e) { return fail(b, e); }
+      cnt = (c && c.counts) || {}; mx = Math.max(1, +(c && c.max) || 4);
+      list = merge();
+    }
     b.innerHTML = "";
     if (!list.length) { b.append(el("div", "rempty", L("Chưa có app nào. Cài app (vd game từ CH Play) trước.", "No apps yet. Install one first (e.g. a game from Play Store)."))); return; }
     for (const pkg of list) {
@@ -3563,7 +3574,7 @@ const TL = (() => {
         if (want <= k) return;
         add.disabled = true; add.textContent = L("Đang tạo…", "Creating…");
         try { const j = await api(P.id + "/clone", { json: { pkg, n: want } }); toast(L("Đang tạo " + want + " bản clone (mỗi bản ~20 giây)…", "Creating " + want + " clone(s) (~20 s each)…"), null, 5000);
-              const w = await watchJob(j.job, "Clone " + appName(pkg)); if (w && w.state === "done" && !$("tooldlg").hidden) clone(); }
+              const w = await watchJob(j.job, "Clone " + appName(pkg)); if (w && w.state === "done" && !$("tooldlg").hidden && $("tl-t").textContent === "🧬 Clone tab") setTimeout(() => clone(1), 2000); }
         catch (e) { toast(jobT(e.message), null, 8000); }
         if (add.isConnected) { add.disabled = false; paint(); }
       });
