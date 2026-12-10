@@ -753,6 +753,9 @@ public class Home extends Activity {
                                     ApplicationInfo ai = null; try { ai = info.getApplicationInfo(); } catch (Throwable e) { }
                                     boolean isSys = ai != null && (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
                                     if (hidden(pkg, rawLabel, isSys)) continue;
+                                    // 10/12u · hồ sơ clone tự có sẵn app hệ thống (Camera, Danh bạ, CH Play, Cài đặt…) → chỉ hiện app KHÁCH ĐÃ CLONE
+                                    // (Clone tab chỉ clone app khách tự cài; app hệ thống vẫn để nguyên trong hồ sơ — CH Play cần cho mua trong game)
+                                    if (isSys) continue;
                                     App x = new App();
                                     x.pkg = pkg; x.cls = cls; x.key = key;
                                     x.user = u; x.userSerial = serial; x.cloneIdx = idx;
