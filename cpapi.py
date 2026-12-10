@@ -1026,6 +1026,14 @@ def top_is(text, u, pkg):
 TOP_SH = "dumpsys activity activities 2>/dev/null | grep -m3 -E 'topResumedActivity|mResumedActivity|ResumedActivity'"
 
 
+def clone_gk(cont):
+    """10/12o · trước khi bật hồ sơ clone: phonectl gkfix (MuMu Android 12 thiếu gatekeeper → bật hồ sơ là system_server sập, máy tự
+       khởi động lại). Máy khác phonectl bỏ qua ngay. Không bao giờ ném lỗi."""
+    if not cont or str(cont).startswith("cloudgpu"): return
+    try: subprocess.run(["python3", os.path.join(HOME, "phonectl.py"), "gkfix", str(cont)], capture_output=True, timeout=90)
+    except Exception as e: log("clone gkfix lỗi", cont, e)
+
+
 def clone_top_wait(port, u, pkg, tries=6):
     """Đọc app đứng trên cùng tối đa `tries` lần × ~1 s → True khi thấy bản clone (u{u} {pkg}/)."""
     for k in range(max(1, tries)):
@@ -3956,6 +3964,7 @@ class H(BaseHTTPRequestHandler):
                 if len(us) < i: return self.send_json(404, {"error": "Chưa có bản clone này — bấm Clone trước."})
                 u = us[i - 1][1]
                 # 10/12f · chờ hồ sơ chạy hẳn (-w; Android 9 không có -w → lệnh thường), rồi mới hỏi màn mở đầu của app trong hồ sơ
+                if not p.get("real_device") and not isinstance(port, RealSerial): clone_gk(cont)    # 10/12o: MuMu A12 mở hồ sơ là sập nếu thiếu dấu khoá
                 C = out(shell(port, f"am start-user -w {u} >/dev/null 2>&1 || am start-user {u} >/dev/null 2>&1; "
                                     f"cmd package resolve-activity --brief --user {u} {q} | tail -n 1", 40)).strip().splitlines()
                 C = C[-1].strip() if C else ""
@@ -4027,12 +4036,19 @@ class H(BaseHTTPRequestHandler):
                                     f"U=$(pm list users | sed -n \"s/.*UserInfo{{\\([0-9]*\\):$NM:.*/\\1/p\" | head -1); "
                                     f"if [ -z \"$U\" ]; then CU=$(pm create-user --profileOf 0 --managed $NM 2>&1); "
                                     f"U=$(printf '%s' \"$CU\" | sed -n 's/.*created user id \\([0-9]*\\).*/\\1/p'); "
-                                    f"[ -n \"$U\" ] || {{ echo \"LIMIT$i $CU\"; break; }}; fi; am start-user $U >/dev/null 2>&1; "
+                                    f"[ -n \"$U\" ] || {{ echo \"LIMIT$i $CU\"; break; }}; fi; "
                                     f"pm install-existing --user $U {q} >/dev/null 2>&1; i=$((i+1)); done; "
                                     f"settings put global package_verifier_enable 0; "
                                     f"C=0; for U in $(pm list users | sed -n 's/.*UserInfo{{\\([0-9]*\\):CloneTab[0-9]*:.*/\\1/p'); do "
                                     f"pm list packages --user $U | grep -qx package:{q} && C=$((C+1)); done; echo DONE$C", 60 + 60 * n))
                 if "NOPKG" in o: raise RuntimeError("Máy chưa cài app này — cài bản chính trước rồi mới clone.")
+                # 10/12o · bật hồ sơ SAU khi ghi dấu khoá (MuMu A12 thiếu gatekeeper → bật hồ sơ trước là system_server sập, máy tự khởi động lại)
+                if not p.get("real_device") and not isinstance(port, RealSerial): clone_gk(cont)
+                o2 = out(shell(port, f"for U in $(pm list users | sed -n 's/.*UserInfo{{\\([0-9]*\\):CloneTab[0-9]*:.*/\\1/p'); do "
+                                     f"am start-user $U >/dev/null 2>&1; pm install-existing --user $U {q} >/dev/null 2>&1; done; "
+                                     f"C=0; for U in $(pm list users | sed -n 's/.*UserInfo{{\\([0-9]*\\):CloneTab[0-9]*:.*/\\1/p'); do "
+                                     f"pm list packages --user $U | grep -qx package:{q} && C=$((C+1)); done; echo DONE$C", 60 + 30 * n))
+                if re.search(r"DONE\d+", o2): o = re.sub(r"DONE\d+", "", o) + o2
                 m = re.search(r"DONE(\d+)", o); done = int(m.group(1)) if m else 0
                 lim = re.search(r"LIMIT(\d+)(.*)", o)
                 if lim and done < n:
