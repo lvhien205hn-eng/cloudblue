@@ -72,5 +72,13 @@ rx2 = re.search(r're\.fullmatch\(r"(.*?)", pat\)', cb).group(1)
 ck("clog: mẫu hợp lệ", bool(re.fullmatch(rx2, "chromium_zygote|AppZygote|failed to attach")))
 ck("clog: chặn lệnh chèn", not any(re.fullmatch(rx2, x) for x in ("a'b", "a;b", "a$(x)", "x`y`", "a&&b", "a\nb", "a>b")))
 
+# 10/12l · mumuhp: chỉ admin, chỉ nhận đúng 4 thao tác, không lấy chuỗi khách đưa vào lệnh shell
+i_ = CP.find('if act == "mumuhp"'); blk = CP[i_:CP.find('if act == "gfix"', i_)]
+ck("mumuhp: có", i_ > 0)
+ck("mumuhp: chỉ admin ngay đầu", 'if not me["admin"]: return self.send_json(403' in blk[:400])
+ck("mumuhp: 5 thao tác", all(f'do_ == "{x}"' in blk for x in ("block", "undo")) and 'do_ in ("hpoff", "tag", "fix")' in blk)
+ck("mumuhp: do_ không vào lệnh shell", "{do_}" not in blk)
+ck("mumuhp: có sao lưu trước khi đổi", "mc.tgz" in blk and blk.find("BK =") < blk.find('do_ == "block"'))
+
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)
