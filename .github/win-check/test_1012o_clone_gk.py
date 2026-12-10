@@ -27,4 +27,6 @@ cr = CP[CP.find('jid = new_job(me["uid"], f"Clone {pkg}'):CP.find("lim = re.sear
 ck("cpapi tạo clone: vòng tạo KHÔNG bật hồ sơ", "am start-user" not in cr[:cr.find("clone_gk(cont)")])
 ck("cpapi tạo clone: gkfix rồi mới bật hồ sơ + đếm lại", 0 < cr.find("clone_gk(cont)") < cr.find("am start-user $U") and "echo DONE$C\", 60 + 30 * n" in cr)
 ck("clone_gk không ném lỗi, bỏ máy cloudgpu", "def clone_gk(cont):" in CP and 'str(cont).startswith("cloudgpu")' in CP)
+i4 = CP.find('if act == "gkrun"'); b4 = CP[i4:CP.find('if act == "pkgon"', i4)]
+ck("gkrun: chỉ admin", i4 > 0 and 'if not me["admin"]: return self.send_json(403' in b4[:300])
 print(f"\n{OK[0]}/{OK[1]} đạt"); sys.exit(0 if OK[0] == OK[1] else 1)
