@@ -1141,6 +1141,8 @@ _NODEJOB = {"t": 0, "do": ""}  # việc quản lý máy chủ đang chạy (1 vi
 NODE_ACTS = {
     "list": ("Danh sách máy", ["phonectl.py", "list"], 180, False),
     "diag": ("Chẩn đoán máy kẹt khởi động (chỉ đọc · 04/12c)", ["phonectl.py", "diag"], 900, False),   # 04/12c: màn đen Android 15, khởi động lại vẫn không lên
+    "mumulock": ("Xem khoá MuMu + lệnh MuMu treo (chỉ đọc · 10/12t)", ["phonectl.py", "mumulock"], 120, False),
+    "mumufix": ("Gỡ MuMu treo: tắt lệnh treo, gỡ khoá, mở lại MuMuNxMain — máy khách KHÔNG tắt (10/12t)", ["phonectl.py", "mumulock", "--fix"], 300, False),
     "wallpaper": ("Đặt ảnh nền CloudBlue cho các máy đang chạy (máy chưa có)", ["phonectl.py", "wallpaper", "--all"], 1800, False),
     "hide": ("Cho cửa sổ giả lập chạy ngầm", ["phonectl.py", "hide"], 300, False),
     "test": ("Tạo máy thử test1 (4GB RAM · 4 nhân)", ["phonectl.py", "create", "test1", "--ram", "4", "--cpu", "4"], 1800, False),
