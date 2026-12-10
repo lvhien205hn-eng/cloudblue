@@ -3674,6 +3674,15 @@ def cmd_mumulock(a):
     print(f"CỜ tạo máy: pid={gp} · {ga}s · {'còn sống' if gp and gp.isdigit() and _pid_alive(gp) else 'không'}")
     for pid, age, img, cl in sorted(pr, key=lambda x: -x[1]):
         print(f"  {pid:>6} {age:>6}s {img:<16} {cl}")
+    if getattr(a, "killvm", ""):                           # 10/12v · máy kẹt « đang bật » làm MuMu treo → tắt ĐÚNG tiến trình máy ảo đó (không cần khoá / MuMu)
+        nm = a.killvm.strip()
+        p = next((x for x in load()["phones"] if x.get("name") == nm), None) if re.fullmatch(r"cp_[0-9a-f]{6,16}", nm) else None
+        if not p or not str(p.get("idx", "")).strip().isdigit(): print(f"MUMULOCK_KILLVM 0 · không thấy máy {nm} (hoặc chưa có số máy)"); return
+        hit = _mumu_vm_cmd_pids(int(p["idx"]))
+        for pid, im in hit:
+            subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, creationflags=NOWIN)
+            print(f"  ✗ đã tắt {im} #{pid} (máy {nm} · số {p['idx']})")
+        print(f"MUMULOCK_KILLVM {len(hit)}"); return
     if not a.fix: return
     plan = mlk_plan(pr, lp, gp)
     for pid, why in plan:
@@ -8424,7 +8433,7 @@ def main():
     lt = s.add_parser("lite"); lt.add_argument("names", nargs="*"); lt.add_argument("--all", action="store_true")
     lt.add_argument("--dry", action="store_true"); lt.add_argument("--undo", action="store_true"); lt.add_argument("--force", action="store_true")
     lt.set_defaults(f=cmd_lite)                                                                         # 10/12f: máy nhẹ 2 (tắt app hệ thống không cần)
-    ml = s.add_parser("mumulock"); ml.add_argument("--fix", action="store_true"); ml.set_defaults(f=cmd_mumulock)   # 10/12t
+    ml = s.add_parser("mumulock"); ml.add_argument("--fix", action="store_true"); ml.add_argument("--killvm", default=""); ml.set_defaults(f=cmd_mumulock)   # 10/12t
     gk = s.add_parser("gkfix"); gk.add_argument("names", nargs="*"); gk.add_argument("--all", action="store_true")
     gk.add_argument("--show", action="store_true")
     gk.set_defaults(f=cmd_gkfix)                                                                        # 10/12o: clone tab không làm sập MuMu A12
