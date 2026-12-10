@@ -3809,6 +3809,17 @@ class H(BaseHTTPRequestHandler):
                 TAG = ("t=$(getprop ro.build.hot_update_system_tag); [ -n \"$t\" ] && setprop persist.sys.hot_update_working_tag $t "
                        "&& setprop persist.sys.hot_update_data_tag $t; ")
                 cmd = BK + (HP if do_ != "tag" else "") + (TAG if do_ != "hpoff" else "") + BLOCK
+            elif do_ == "clean":      # 10/12l2 · ĐÚNG như máy chạy tốt: KHÔNG có thư mục bản vá (/data/…/mumu-configs) + nhãn = bản theo máy.
+                # Cất nguyên thư mục bản vá → mumu-configs.cbold (cùng thư mục cha 777 → adb thường đổi tên được), tạo lại thư mục rỗng
+                # của shell (755: MuMu chạy bằng system không ghi vào được → không tải lại) + ô chặn file tạm. Khởi động lại máy để có tác dụng.
+                cmd = (f"mkdir -p {B_}; [ -s {B_}/tag ] || echo \"$(getprop persist.sys.hot_update_working_tag) $(getprop persist.sys.hot_update_data_tag)\" > {B_}/tag; "
+                       f"if [ -d {D_} ] && [ ! -e {D_}.cbold ]; then mv {D_} {D_}.cbold && echo da-cat; fi; mkdir -p {D_}; chmod 755 {D_}; "
+                       "t=$(getprop ro.build.hot_update_system_tag); [ -n \"$t\" ] && setprop persist.sys.hot_update_working_tag $t "
+                       "&& setprop persist.sys.hot_update_data_tag $t; " + BLOCK + f"ls -la {D_} {D_}.cbold 2>&1 | head -n 30; ")
+            elif do_ == "unclean":    # hoàn tác clean: trả thư mục bản vá cũ + nhãn cũ
+                cmd = (f"if [ -d {D_}.cbold ]; then chmod 700 {D_}/file-update.config.tmp 2>/dev/null; rm -rf {D_} && mv {D_}.cbold {D_} && echo da-tra; fi; "
+                       f"if [ -s {B_}/tag ]; then set -- $(cat {B_}/tag); [ -n \"$1\" ] && setprop persist.sys.hot_update_working_tag $1; "
+                       f"[ -n \"$2\" ] && setprop persist.sys.hot_update_data_tag $2; fi; ")
             elif do_ == "undo":       # hoàn tác: trả libhp12 + nhãn như cũ, bỏ chặn tải
                 U_ = "".join(f"[ -f {D_}/shared_libs/{L}.cbbad ] && mv -f {D_}/shared_libs/{L}.cbbad {D_}/shared_libs/{L}; "
                              for L in ("libhp12_x86_64.so", "libhp12_x86.so"))
@@ -3817,7 +3828,7 @@ class H(BaseHTTPRequestHandler):
                        f"if [ -s {B_}/tag ]; then set -- $(cat {B_}/tag); [ -n \"$1\" ] && setprop persist.sys.hot_update_working_tag $1; "
                        f"[ -n \"$2\" ] && setprop persist.sys.hot_update_data_tag $2; fi; ")
             else:
-                return self.send_json(400, {"error": "do = block | hpoff | tag | fix | undo"})
+                return self.send_json(400, {"error": "do = clean | unclean | block | hpoff | tag | fix | undo"})
             r = shell(port, cmd + "echo ---; getprop | grep hot_update; ls -la " + D_ + "/shared_libs | grep hp12", 90)
             return self.send_json(200, {"ok": True, "out": out(r)[-4000:]})
         if act == "gfix" and self.command == "POST":      # sau khi đăng ký mã: xoá dữ liệu Google Play để nhận chứng nhận mới
