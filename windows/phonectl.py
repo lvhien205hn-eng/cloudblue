@@ -5638,16 +5638,20 @@ def cmd_rootfix(a):
             if p.get("root_on") and is_running(p["name"], p): _root_keep(p)
         for p in load()["phones"]:                                  # 22/11: máy có 🌐 proxy mà tiến trình proxy không chạy → bật lại
             if p.get("proxy") and is_running(p["name"], p): _proxy_keep(p)
+        v2 = None
+        if EMU == "mumu" and (GK_FIX or MUMU_HP_VERS):              # 10/12x · đọc danh sách máy MuMu 1 LẦN cho 2 bước dưới (trước: hỏi MuMu lại từng máy
+            try: v2 = vms()                                         #   → MuMu chậm thì vòng 5 phút kéo 30 phút, giữ khoá memuc — win5 10/12)
+            except Exception: v2 = None
         if EMU == "mumu" and GK_FIX:                                # 10/12o: máy đang chạy có hồ sơ clone chưa có dấu khoá → ghi (6 giờ / lần / máy)
             for p in load()["phones"]:
                 try:
-                    if time.time() - _GK_SEEN.get(p["name"], 0) > 21600 and p.get("kind") not in ("gpu", "real") and is_running(p["name"], p):
+                    if time.time() - _GK_SEEN.get(p["name"], 0) > 21600 and p.get("kind") not in ("gpu", "real") and is_running(p["name"], p, v2):
                         gk_fix(p["name"], p, quiet=True)
                 except Exception: pass
         if EMU == "mumu" and MUMU_HP_VERS:                          # 10/12m: máy đang chạy có bản vá nóng MuMu → cất (lần bật sau Chrome hết trắng)
             for p in load()["phones"]:
                 try:
-                    if p.get("port") and is_running(p["name"], p): mumu_hp_keep(p["name"], p["port"], force=True)
+                    if p.get("port") and is_running(p["name"], p, v2): mumu_hp_keep(p["name"], p["port"], force=True)
                 except Exception: pass
     print(f"Root: {ok} máy có root · {setn} máy tắt đã bật sẵn · {wait} máy chờ bật lại · {bad} máy lỗi")
 
@@ -6817,7 +6821,10 @@ def cmd_heal(a):
         e["tries"] += 1; e["since"] = t
         print(f"KHOI_DONG_LAI {nm}: Android không lên quá {STUCK_MIN} phút → khởi động lại (lần {e['tries']})", flush=True)
         with _cycle():
-            _restart_mark(p.get("name")); adb("disconnect", serial(p), timeout=15); memuc("stop", "-i", IDX(p), timeout=120); time.sleep(3); start_phone(p)
+            _restart_mark(p.get("name")); adb("disconnect", serial(p), timeout=15); memuc("stop", "-i", IDX(p), timeout=120); time.sleep(3)
+            if EMU == "mumu" and is_running(nm, p):       # 10/12x · win5: máy kẹt « đang bật » không nhận lệnh tắt → mãi kẹt, MuMu chậm dần, khoá luôn bận
+                ok_, how_ = force_stop(p, graceful=False); print(("   ✓ " if ok_ else "   ⚠ ") + how_, flush=True)
+            start_phone(p)
     for k in list(h):
         if k not in seen: h.pop(k, None)
     _hs(h)
