@@ -257,21 +257,22 @@ ck("máy mất tên: --mocoi → không có dòng web / tạo SAU lần huỷ, t
    and 'if why.startswith("máy ảo được tạo SAU") and force and not x["running"] and born is not None' in PCS
    and 'lost, lost_keep, lost_unk = _lost_scan(v, st, force=mocoi)' in PCS and 'dd.add_argument("--mocoi", action="store_true")' in PCS)
 
-AD = []; RES = {"res": "OK 7 sdk=35", "marker": "", "install": "Success"}
+AD = []; RES = {"res": "OK 7 sdk=35", "marker": "", "install": "Success", "dump": ""}
 
 
 def fadb(*a, timeout=60):
     AD.append(a); c = " ".join(a)
     out = ""
     if "cat /data/local/tmp/.br_wp2" in c: out = RES["marker"]
+    elif "dumpsys wallpaper" in c: out = RES["dump"]
     elif "pm install" in c: out = RES["install"]
     elif "res.txt 2>/dev/null" in c and c.strip().startswith("-s 127.0.0.1:16384 shell cat"): out = RES["res"]
     return types.SimpleNamespace(stdout=out, returncode=0)
 
 
-W = {"time": types.SimpleNamespace(time=_tm.time, sleep=lambda s: None), "os": os, "adb": fadb, "WP": "/x/wallpaper.png",
+W = {"time": types.SimpleNamespace(time=_tm.time, sleep=lambda s: None), "os": os, "re": re, "adb": fadb, "WP": "/x/wallpaper.png",
      "_wpa_local": lambda: "/x/cbwp.apk"}
-pick(PCM, ("WPA_PKG", "WPA_SVC", "WPA_EXT", "_wp_by_app"), W, "phonectl.py")
+pick(PCM, ("WPA_PKG", "WPA_SVC", "WPA_EXT", "WP_ID_RX", "_wp_cur_id", "_wp_by_app"), W, "phonectl.py")
 r, out = quiet(W["_wp_by_app"], "cp_x", "127.0.0.1:16384", "v2")
 cmds = [" ".join(a) for a in AD]
 ck("chưa có dấu → cài app (pm install --user 0) → chép ảnh vào thư mục app → gọi dịch vụ → OK 7 → ghi dấu 'v2 7' → GỠ app",
@@ -283,17 +284,26 @@ ck("chưa có dấu → cài app (pm install --user 0) → chép ảnh vào thư
 AD.clear(); RES["marker"] = "v2 7"
 r, _ = quiet(W["_wp_by_app"], "cp_x", "127.0.0.1:16384", "v2")
 ck("đã có đúng ảnh bản này → không làm gì (không cài app)", r is False and not any("pm install" in " ".join(a) for a in AD))
+AD.clear(); RES.update(dump="System wallpaper state:\n User 0: id=7\n")
+r, _ = quiet(W["_wp_by_app"], "cp_x", "127.0.0.1:16384", "v2")
+ck("10/12d: mã hình nền đang dùng = mã ảnh CloudBlue → không làm gì", r is False and not any("pm install" in " ".join(a) for a in AD))
+AD.clear(); RES.update(dump="System wallpaper state:\n User 0: id=12\n", res="OK 13 sdk=35")
+r, out = quiet(W["_wp_by_app"], "cp_x", "127.0.0.1:16384", "v2")
+ck("10/12d: giả lập / ai đó đổi hình nền (mã 12 ≠ 7) → đặt lại ảnh CloudBlue, ghi 'v2 13'",
+   r is True and any("echo 'v2 13'" in " ".join(a) for a in AD) and "hình nền bị đổi" in out, (AD, out))
+RES.update(dump="")
 AD.clear(); RES.update(marker="v1 7", res="OK 9 sdk=35")
 r, _ = quiet(W["_wp_by_app"], "cp_x", "127.0.0.1:16384", "v2")
-ck("ảnh CloudBlue bản mới → chỉ thay khi ảnh nền hiện tại vẫn là id 7 (--ei if_id 7) → ghi 'v2 9'",
-   r is True and any("--ei if_id 7" in " ".join(a) for a in AD) and any("echo 'v2 9'" in " ".join(a) for a in AD))
+ck("ảnh CloudBlue bản mới → thay luôn (10/12d: không còn --ei if_id) → ghi 'v2 9'",
+   r is True and not any("if_id" in " ".join(a) for a in AD) and any("echo 'v2 9'" in " ".join(a) for a in AD))
 AD.clear(); RES.update(marker="v1 7", res="SKIP 12")
 r, out = quiet(W["_wp_by_app"], "cp_x", "127.0.0.1:16384", "v2")
-ck("khách đã tự đổi ảnh nền (SKIP) → giữ ảnh của khách, ghi 'v2 -' (bản sau cũng không đụng)",
-   r is False and any("echo 'v2 -'" in " ".join(a) for a in AD) and "giữ ảnh của khách" in out, (AD, out))
-AD.clear(); RES.update(marker="v1 -")
+ck("app bản cũ trả SKIP → False, KHÔNG ghi dấu 'v2 -' (10/12d: lần canh sau đặt lại ảnh CloudBlue)",
+   r is False and not any("echo 'v2 -'" in " ".join(a) for a in AD) and "lần canh sau đặt lại" in out, (AD, out))
+AD.clear(); RES.update(marker="v1 -", res="OK 14 sdk=35")
 r, _ = quiet(W["_wp_by_app"], "cp_x", "127.0.0.1:16384", "v2")
-ck("dấu không có id (khách đã đổi trước đó) → giữ, không cài app", r is False and not any("pm install" in " ".join(a) for a in AD))
+ck("dấu cũ 'v1 -' (bản trước tưởng khách đổi, thật ra MuMu đặt nền của nó) → 10/12d đặt lại ảnh CloudBlue",
+   r is True and any("pm install" in " ".join(a) for a in AD))
 AD.clear(); RES.update(marker="", res="", install="Failure [INSTALL_FAILED_X]")
 r, out = quiet(W["_wp_by_app"], "cp_x", "127.0.0.1:16384", "v2")
 ck("cài app lỗi 2 lần → None (dùng cách cũ), không gọi dịch vụ", r is None and not any("start-foreground-service" in " ".join(a) for a in AD), out)
@@ -306,7 +316,7 @@ ck("chưa có cbwp.apk đúng md5 (chưa ghim / tải lỗi) → None, không c�
 ck("set_wallpaper: Android 12+ (sdk ≥ 31 · 02/12, trước là 13+) → app trợ giúp trước, lỗi mới về cách chép file cũ · WALLPAPER_APP=0 tắt · Android cũ hơn giữ cách cũ",
    'if CONF.get("WALLPAPER_APP", "1") == "1" and sdk >= 31:' in PCS and "r = _wp_by_app(name, s_, ver, force)" in PCS
    and "if r is not None: return r" in PCS and re.search(r'WPA_FILE = \("cbwp\.apk", "([0-9a-f]{32})?"\)', PCS))
-ck("phonectl 28/11f → nay 28/11h (sua-tat-ca cài theo dấu này)", 'PCTL_SUB = "10/12c"' in PCS)
+ck("phonectl 28/11f → nay 28/11h (sua-tat-ca cài theo dấu này)", 'PCTL_SUB = "10/12d"' in PCS)
 
 # ============================================================== 5. sua-tat-ca
 print("5. sua-tat-ca · 3b đồng bộ giờ / TLS 1.2 / Windows 1511 · tải qua PowerShell · chứng chỉ gốc")
@@ -393,7 +403,7 @@ for f, nm in (("cloudphoned.py", "cloudphoned"), ("windows/phonectl.py", "phonec
        and r"C:\CloudBluePC\os\cacert.pem" in src and '"pip._vendor.certifi"' in src)
 BSS = open(os.path.join(ROOT, "windows", "bluestream.py"), encoding="utf-8").read()
 ck("sua-tat-ca 28/11f: dấu đủ 5 file + dòng khởi động bluestream 28/11f có trong bluestream.py",
-   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c") and sua.MARK_RUN["bluestream"] in BSS and 'BS_SUB = "06/12g"' in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
+   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d") and sua.MARK_RUN["bluestream"] in BSS and 'BS_SUB = "06/12g"' in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
 
 # ============================================================== 6. Tối ưu Windows
 print("6. panel / cpapi / ISO máy chủ · Tối ưu Windows không lỗi khi không có Defender")
