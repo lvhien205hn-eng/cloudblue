@@ -102,6 +102,8 @@ jobs:
         run: python3 .github/win-check/test_0912_ngung.py
       - name: 10/12a — 4G/5G hết trễ dồn · cbrtc 10.12a đọc Receiver Report (RTT + mất gói thật) · bluestream hạ ngay / tăng từng bậc bằng lệnh B
         run: python3 .github/win-check/test_1012_udp.py
+      - name: 10/12b — bảng mở quyền thường tự chuyển sang bảng Admin (tác vụ BlueRoblox, không hỏi UAC)
+        run: python3 .github/win-check/test_1012b_panel.py
       - name: 05/12 — vòng đời máy thật + bảo mật Magisk + xoá sạch / tự kiểm (realphone.py, FakePhone)
         run: python3 windows/tests_realphone.py
       - name: 05/12 — ISO máy chủ máy thật + nguồn tải theo nhánh + REAL_AUTO_READY

@@ -365,7 +365,7 @@ os.environ["CB_HOME"] = td2 = tempfile.mkdtemp(prefix="sua-rl-")
 sua = importlib.util.module_from_spec(spec)
 with contextlib.redirect_stdout(io.StringIO()): spec.loader.exec_module(sua)
 ck("sua-tat-ca 30/11a: tải vnrelay.py (file mới, cài kèm cloudphoned) + bluestream / cloudphoned 30/11a + phonectl 28/11h giữ nguyên",
-   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a") and ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "06/12e"', None) in sua.FILES and sua.NEW_WITH.get("vnrelay.py") == "cloudphoned.py"
+   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b") and ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "06/12e"', None) in sua.FILES and sua.NEW_WITH.get("vnrelay.py") == "cloudphoned.py"
    and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES and ("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 09/12n", "cloudphoned") in sua.FILES
    and ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "09/12n"', None) in sua.FILES and 'VNRELAY_VER = "06/12e"' in VNR)
 ck("dấu bản + dòng khởi động có thật trong file mới (không còn cảnh 'GitHub CHƯA có bản mới')",
@@ -410,7 +410,7 @@ ck("cloudphoned 30/11b: CAP_RAM không ghi trong cloudphone.conf mới tự tín
    'CAP_RAM_AUTO = str(CFG.get("CAP_RAM", "") or "").strip() == ""' in CPD and 'metrics["ram_rule"] = [round(cap_ram(), 1), CAP_RAM_PCT if CAP_RAM_AUTO else 0]' in CPD
    and "{cap_ram():g}GB RAM" in CPD and 'CPD_VER = "09/12n"' in CPD and "cap_r = cap_ram(t_r)" in CPD)
 ck("sua-tat-ca 30/11b: dòng kiểm 'đã cấp … (trần …)' cũng tính trần theo RAM thật khi không đặt CAP_RAM", 'if not str(c.get("CAP_RAM") or "").strip():' in SUA
-   and "TotalPhysicalMemory / 1GB" in SUA and sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a"))
+   and "TotalPhysicalMemory / 1GB" in SUA and sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b"))
 
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)

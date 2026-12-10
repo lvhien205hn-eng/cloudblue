@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121001 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121002 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        10/12b — 🔑 BẢNG LUÔN CHẠY ADMIN — bảng CloudBlue mở bằng quyền thường (bấm đúp) mà tác vụ BlueRoblox chạy quyền cao nhất → bảng
+#                 tự chạy tác vụ (Windows không hỏi UAC) rồi thoát, bảng Admin mở lên tự bật A→Z. 10/12 win6: bảng quyền thường không tắt được
+#                 trình phát hình Admin cũ giữ cổng 8194 (bản mới bật lại hỏng mỗi 15 giây), cloudphoned quyền thường → VPS trung chuyển
+#                 "cần quyền Admin" + tự cập nhật hỏng + MuMu lẫn quyền không tự sửa được. Tác vụ không mở được bảng mới → bảng chạy như cũ.
 #        10/12a — 📶 4G/5G HẾT TRỄ DỒN — cbrtc 10.12a tự đọc Receiver Report của khách → RTT + mất gói THẬT (trước: pion không đưa
 #                 RemoteInboundRTP vào GetStats → bluestream luôn nhận rtt rỗng, loss = 0 → luật "trễ dồn" 06/12k chưa từng chạy, trạm 4G
 #                 xếp hàng tới ~1,5 giây). bluestream: bộ nén nhận lệnh B → hạ ngay theo trễ dồn / mất gói (không hạ chồng khi hàng
@@ -374,7 +378,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "10/12a"
+VER = "10/12b"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -408,7 +412,7 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 09/12n", "cloud
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
         "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast("),
         "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _cf_loop(", "def _bg_quyen("),
-        "panel.py": ("def ask_identity(",),
+        "panel.py": ("def ask_identity(", "def handoff_admin("),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due("),
         "pcrelay.py": ("self.adm_told", "def _recheck("),
         "vnrelay.py": ('VNRELAY_VER = "', "def udp_port("),

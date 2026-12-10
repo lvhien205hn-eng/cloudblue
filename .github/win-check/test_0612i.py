@@ -155,7 +155,7 @@ gen = lambda s: int(re.search(r"cb-gen: (\d+)", s).group(1))
 sua = load_mod("sua_0612i", os.path.join("windows", "sua-tat-ca.py"))
 grd = load_mod("grd_0612i", os.path.join(".github", "guard", "check.py"))
 SUA = rd("windows", "sua-tat-ca.py")
-ck("sua-tat-ca VER 06/12i · cb-gen ≥ 2026120608 · lịch sử 06/12i", sua.VER in ("06/12i", "06/12j", "06/12k", "09/12n", "10/12a") and gen(SUA) >= 2026120608 and "#        06/12i —" in SUA)
+ck("sua-tat-ca VER 06/12i · cb-gen ≥ 2026120608 · lịch sử 06/12i", sua.VER in ("06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b") and gen(SUA) >= 2026120608 and "#        06/12i —" in SUA)
 ck("bluestream cb-gen ≥ 2026120608 · dấu FILES (BS_SUB 06/12g) + MARK_RUN khớp",
    gen(BSS) >= 2026120608 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and 'log("' + sua.MARK_RUN["bluestream"] in BSS)
