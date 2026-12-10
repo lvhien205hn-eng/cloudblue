@@ -42,7 +42,9 @@ def reset():
 # ============================================================== 1. emu_roots
 print("1. emu_roots · dò chỗ cài giả lập")
 mumu = os.path.join(home, "Netease", "MuMuPlayer")
-os.makedirs(mumu, exist_ok=True); open(os.path.join(mumu, "nx_main\\MuMuManager.exe"), "w").close()
+os.makedirs(mumu, exist_ok=True)
+if os.name == "nt": os.makedirs(os.path.join(mumu, "nx_main"), exist_ok=True)   # Windows: dấu \ là thư mục thật (CI Linux: 1 tên file, như cũ)
+open(os.path.join(mumu, "nx_main\\MuMuManager.exe"), "w").close()
 ld = os.path.join(home, "LDPlayer9"); os.makedirs(ld, exist_ok=True); open(os.path.join(ld, "ldconsole.exe"), "w").close()
 other = os.path.join(home, "rong"); os.makedirs(other, exist_ok=True)
 ck("thư mục MuMu (có nx_main\\MuMuManager.exe) → mumu · LDPlayer (ldconsole.exe) → ld · thư mục khác → ''",
@@ -114,6 +116,31 @@ ck("PowerShell không chạy hết (thiếu END) → báo ?, không kết luận
 reset(); sua.ps = fake_ps("DEF=none\nPLAN=High performance\nPLAN_MIN=100\nSLEEP=0,0,0\nWHEA=0\nEND=1\n")
 p, out = captured(sua.iso_tune, {})
 ck("máy không có Windows Defender (Windows Lite như ISO) → không báo lỗi", p == [] and "không chạy trên máy này" in out, out)
+ck("10/12g · script ISO_TUNE_PS có 4 khối chống giật (Power Throttling, core parking, MMCSS, dịch vụ nền) + nhánh $APPLY",
+   all(k in sua.ISO_TUNE_PS for k in (
+       "PowerThrottlingOff", "0cc5b647-c1df-4637-891a-dec35c318583", "'/qh'","SystemResponsiveness", "NetworkThrottlingIndex",
+       "SysMain", "WSearch", "DiagTrack",
+       "'PTH_SET=1'", "'PTH_MISS=1'", "'PARK_SET=1'", "'PARK_MISS=1'", "'MMC_SET=1'", "'MMC_MISS=1'", "'SVC_SET='", "'SVC_MISS='"
+   )))
+reset(); sua.ONLY_CHECK = False
+sua.ps = fake_ps("PLAN=Ultimate Performance\nPLAN_MIN=100\nSLEEP=0,0,0\nDEF=none\n"
+                 "PTH_SET=1\nPARK_SET=1\nMMC_SET=1\nSVC_SET=SysMain,WSearch\nWHEA=0\nEND=1\n")
+p, out = captured(sua.iso_tune, {})
+did4 = sua.RUN["tune"]["did"]
+ck("10/12g · chống giật (PTH/PARK/MMC/SVC _SET) → báo đủ 4 mục + RUN['tune']['did'] có đủ 4 mục",
+   p == [] and all(x in out for x in ("Power Throttling", "core parking", "MMCSS", "SysMain, WSearch"))
+   and did4 == ["không hạ tốc MuMu chạy ẩn", "giữ mọi nhân CPU thức", "ưu tiên hình / tiếng (MMCSS)", "tắt dịch vụ nền: SysMain, WSearch"],
+   (p, did4, out))
+reset(); sua.ONLY_CHECK = True
+sua.ps = fake_ps("PLAN=Ultimate Performance\nPLAN_MIN=100\nSLEEP=0,0,0\nDEF=none\n"
+                 "PTH_MISS=1\nPARK_MISS=1\nMMC_MISS=1\nSVC_MISS=DiagTrack\nWHEA=0\nEND=1\n")
+p, out = captured(sua.iso_tune, {})
+miss4 = sua.RUN["tune"]["miss"]
+sua.ONLY_CHECK = False
+ck("10/12g · ONLY_CHECK với PTH/PARK/MMC/SVC _MISS → $APPLY = $false, RUN['tune']['miss'] có 4 mục, không ghi 'vừa'",
+   "$APPLY = $false" in SEEN[-1] and p == [] and "vừa" not in out
+   and miss4 == ["không hạ tốc MuMu chạy ẩn", "giữ mọi nhân CPU thức", "ưu tiên hình / tiếng (MMCSS)", "tắt dịch vụ nền: DiagTrack"],
+   (miss4, out))
 
 # ============================================================== 3. gpu_check
 print("3. gpu_check · card đồ hoạ kẹt xung nghỉ")
@@ -265,7 +292,7 @@ try: os.remove(sua.STATE_F)
 except OSError: pass
 sua.state_begin(); sua.state_end(); st = json.load(open(sua.STATE_F, encoding="utf-8"))
 ck("sổ logs/cap-nhat.json ghi kèm tune + inv (web đọc sau)", st.get("tune", {}).get("did") == ["tắt Game DVR"] and st.get("inv", {}).get("adb") == "35.0.2", st)
-ck("bản sua-tat-ca 28/11h", sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f"))
+ck("bản sua-tat-ca 28/11h", sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g"))
 reset(); sua.RUN.update(done=True); sua.RUN["tune"] = {"ok": True, "did": ["chế độ điện hiệu năng cao nhất", "tắt Game DVR"], "miss": []}
 os.remove(sua.STATE_F); sua.state_begin(); sua.state_end(); st = json.load(open(sua.STATE_F, encoding="utf-8"))
 fx = st.get("tune_fix") or {}
