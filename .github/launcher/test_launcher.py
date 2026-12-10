@@ -114,7 +114,7 @@ x6 = wait_h(lambda h: 0 < h < h1 * 0.95); shot("6-nho")
 ck("'Nhỏ' → đồng hồ nhỏ hơn bản thường", h1 > 0 and 0 < hgt(x6) < h1 * 0.95, (h1, hgt(x6)))
 sh("am start -n %s --ei cb_scale 1 --ei cb_bg 1" % HOME); time.sleep(4)
 x7 = wait_h(lambda h: h1 > 0 and abs(h - h1) <= 2)
-ck("về cỡ 'Vừa' + hình nền của máy → đồng hồ về đúng cỡ cũ, còn nhãn CloudBlue", h1 > 0 and abs(hgt(x7) - h1) <= 2 and "CloudBlue" in x7, (h1, hgt(x7)))
+ck("về cỡ 'Vừa' (cb_bg 1 = hình nền máy nay bị bỏ qua — 10/12e nền LUÔN là ảnh CloudBlue) → đồng hồ về đúng cỡ cũ", h1 > 0 and abs(hgt(x7) - h1) <= 2, (h1, hgt(x7)))
 # 1.11: máy chủ báo ngôn ngữ của khách bằng broadcast — màn chính đổi chữ, KHÔNG bị kéo lên trước app đang mở
 sh("am start -a android.settings.SETTINGS"); time.sleep(3)
 sh("am broadcast -a vn.cloudblue.launcher.CFG -n 'vn.cloudblue.launcher/.Home$Cfg' --es cb_lang en"); time.sleep(3)
