@@ -108,6 +108,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_web_diag_adm.py ..
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          python ..\.github\app-check\test_web_tools.py ..
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_real_qty.py ..
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_pc_race.py .

@@ -12945,6 +12945,22 @@ $("appnews").onclick = e => { if (e.target.id === "appnews") appNewsClose(); };
 })();
 
 
+// ---- web-3.40: trang điều khiển máy (play.html) → ⋯ Đổi Android / máy chủ → cloudblue.vn/#cpswitch=<máy>: mở Máy của tôi + hộp đổi ----
+(function cpSwitchFromPlay() {
+  const m = /^#cpswitch=([0-9a-f-]{36})$/i.exec(location.hash || ""); if (!m) return;
+  const id = m[1].toLowerCase();
+  try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+  const go = async () => { try { await openCloud(); if (myCloud.some(p => p.id === id)) cpSwitch(id); } catch (e) {} };
+  let n = 0;
+  const t = setInterval(() => {
+    if (++n > 40) return clearInterval(t);
+    if (!window.__siteLoaded) return;
+    clearInterval(t);
+    if (profile) go(); else { openAuth("login"); const iv = setInterval(() => { if (profile) { clearInterval(iv); show("auth", false); go(); } }, 700); setTimeout(() => clearInterval(iv), 600000); }
+  }, 300);
+})();
+
+
 /* ========= TRANG QUẢN TRỊ RIÊNG (/admin) ========= */
 function adminPageBoot() {
   if (!ADMIN_PAGE) return;
