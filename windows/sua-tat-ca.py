@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121008 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121009 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        10/12i — MuMu gọn nhẹ: tắt dịch vụ MuMu Remote (không dùng) + kiểm / tắt Hyper-V · VBS của Windows (MuMu chạy thẳng trên CPU, cần khởi động lại) (bước 3b)
 #        10/12h — Clone tab: vừa clone xong không còn báo 'Chưa có app nào' (cpapi 10/12h đọc lại khi Android đang bận)
 #        10/12g — chống giật Windows: tắt Power Throttling, giữ nhân CPU thức (core parking), MMCSS, tắt SysMain / WSearch / DiagTrack (bước 3b)
 #        10/12f — 🪶 máy nhẹ 2 (chỉ giữ CH Play + Chrome) + mở bản clone không lỗi thô (cpapi 10/12f)
@@ -389,7 +390,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "10/12h"
+VER = "10/12i"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -2223,6 +2224,68 @@ if ($svcs.Count -gt 0) {
     'SVC_SET=' + ($svcs -join ',')
   } else { 'SVC_MISS=' + ($svcs -join ',') }
 }
+# 10/12i: MuMu Remote (unused on CloudBlue) + Hyper-V / VBS
+if (__MREM__) {
+  try {
+    $rs = Get-Service MuMuPlayerRemoteService -ErrorAction SilentlyContinue
+    $rsm = ''
+    if ($rs) {
+      try { $rsm = '' + (Get-CimInstance Win32_Service -Filter "Name='MuMuPlayerRemoteService'" -ErrorAction SilentlyContinue).StartMode } catch {}
+    }
+    $rp = @(Get-Process -Name MuMuPlayerRemoteBackend,MuMuPlayerRemoteHealthd -ErrorAction SilentlyContinue)
+    if (($rs -and (($rsm -ne 'Disabled') -or ($rs.Status -eq 'Running'))) -or ($rp.Count -gt 0)) {
+      if ($APPLY) {
+        if ($rs) {
+          try { Set-Service -Name MuMuPlayerRemoteService -StartupType Disabled -ErrorAction SilentlyContinue } catch {}
+          try { Stop-Service -Name MuMuPlayerRemoteService -Force -ErrorAction SilentlyContinue } catch {}
+        }
+        try { Get-Process -Name MuMuPlayerRemoteBackend,MuMuPlayerRemoteHealthd,MuMuPlayerRemoteService -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue } catch {}
+        'MREM_SET=1'
+      } else { 'MREM_MISS=1' }
+    }
+  } catch {}
+}
+if (__HVOK__) {
+  try {
+    $hp = $false
+    try { $hp = [bool](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).HypervisorPresent } catch {}
+    $vb = $null
+    try { $vb = (Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction SilentlyContinue).VirtualizationBasedSecurityStatus } catch {}
+    $lt = 'none'
+    try {
+      $bo = (& bcdedit.exe /enum '{current}' 2>$null | Out-String)
+      if ($bo -match '(?im)^\s*hypervisorlaunchtype\s+(\S+)') { $lt = $Matches[1].Trim() }
+    } catch {}
+    $hv = $null
+    try { $hv = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity' -Name Enabled -ErrorAction SilentlyContinue).Enabled } catch {}
+    $fe = @()
+    foreach ($f in @('Microsoft-Hyper-V-All','VirtualMachinePlatform','HypervisorPlatform')) {
+      try {
+        $fo = Get-WindowsOptionalFeature -Online -FeatureName $f -ErrorAction Stop
+        if ($fo -and ($fo.State -eq 'Enabled')) { $fe += $f }
+      } catch {}
+    }
+    'HV=' + "$hp,$vb,$lt,$hv," + ($fe -join '+')
+    if (($lt -match '^(Auto|On)$') -or ($hv -eq 1) -or ($fe.Count -gt 0)) {
+      if ($APPLY) {
+        $hd = @()
+        try { & bcdedit.exe /set '{current}' hypervisorlaunchtype off 2>$null | Out-Null; if ($LASTEXITCODE -eq 0) { $hd += 'bcd' } } catch {}
+        try { & reg.exe add 'HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity' /v Enabled /t REG_DWORD /d 0 /f 2>$null | Out-Null; if ($LASTEXITCODE -eq 0) { $hd += 'hvci' } } catch {}
+        try { & reg.exe add 'HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard' /v EnableVirtualizationBasedSecurity /t REG_DWORD /d 0 /f 2>$null | Out-Null; if ($LASTEXITCODE -eq 0) { $hd += 'vbs' } } catch {}
+        if ($fe.Count -gt 0) {
+          # one detached dism for all features (parallel dism runs fight over the servicing lock)
+          $da = @('/online','/disable-feature') + @($fe | ForEach-Object { "/featurename:$_" }) + @('/norestart','/quiet')
+          try { Start-Process dism.exe -ArgumentList $da -WindowStyle Hidden; $hd += $fe } catch {}
+        }
+        'HV_SET=' + ($hd -join ',')
+      } else { 'HV_MISS=1' }
+    }
+    # reboot needed only while the WINDOWS hypervisor (hvservice) or VBS is still up; a VPS guest always has HypervisorPresent=True (KVM)
+    $hs = $null
+    try { $hs = Get-Service hvservice -ErrorAction SilentlyContinue } catch {}
+    if (($vb -eq 2) -or ($hp -and $hs -and ($hs.Status -eq 'Running'))) { 'HV_REBOOT=1' }
+  } catch {}
+}
 # 28/11f: clock - Windows Time service auto + synced (a server clock that is minutes off made the web show it as disconnected)
 $ts = Get-Service w32time -ErrorAction SilentlyContinue
 $tsm = '' + (Get-CimInstance Win32_Service -Filter "Name='w32time'" -ErrorAction SilentlyContinue).StartMode
@@ -2282,7 +2345,7 @@ def mlines(out):
 def iso_tune(c):
     """3b · tối ưu Windows như máy cài từ ISO (CHỈ KIỂM: chỉ báo còn thiếu gì). Trả các dòng ✗ cho phần TÓM TẮT."""
     if may_chinh(c):
-        say("3b/6 Tối ưu Windows: bỏ qua (MAY_CHINH=1 — không đổi nguồn điện / Defender / Game DVR / Windows Update / đồng hồ / TLS / chống giật)")
+        say("3b/6 Tối ưu Windows: bỏ qua (MAY_CHINH=1 — không đổi nguồn điện / Defender / Game DVR / Windows Update / đồng hồ / TLS / chống giật / MuMu Remote / Hyper-V)")
         return []
     apply = not ONLY_CHECK
     say("3b/6 Tối ưu Windows như máy cài từ ISO" + ("" if apply else " (chỉ kiểm)"))
@@ -2291,8 +2354,11 @@ def iso_tune(c):
     paths = [B] + [d for _, d in roots]
     procs = ["adb.exe", "node.exe"] if emu_none(c) else list(ISO_PROCS)
     for k in kinds: procs += [x for x in EMU_PROCS[k] if x.lower() not in {p.lower() for p in procs}]
+    mrem = "$false" if str(c.get("MUMU_REMOTE", "")).strip() == "1" else "$true"
+    hvok = "$true" if roots else "$false"
     scr = (ISO_TUNE_PS.replace("__APPLY__", "$true" if apply else "$false")
-           .replace("__PATHS__", ", ".join(ps_q(p) for p in paths)).replace("__PROCS__", ", ".join(ps_q(p) for p in procs)))
+           .replace("__PATHS__", ", ".join(ps_q(p) for p in paths)).replace("__PROCS__", ", ".join(ps_q(p) for p in procs))
+           .replace("__MREM__", mrem).replace("__HVOK__", hvok))
     d = mlines(ps(scr, 240))
     g = lambda k, dv="": (d.get(k) or [dv])[-1]
     did, miss, probs = [], [], []
@@ -2366,7 +2432,27 @@ def iso_tune(c):
     elif d.get("SVC_MISS"):
         svl = ", ".join(x.strip() for x in g("SVC_MISS").split(",") if x.strip())
         if svl: say(f"   ⚠ dịch vụ nền còn chạy: {svl}"); miss.append(f"tắt dịch vụ nền: {svl}")
+    # 10/12i: MuMu gọn nhẹ (tắt MuMu Remote · tắt Hyper-V / VBS)
+    if d.get("MREM_SET"):
+        say('   ✓ vừa tắt dịch vụ "chơi từ xa" của MuMu (MuMuPlayerRemote — CloudBlue không dùng, tốn CPU)')
+        did.append("tắt MuMu Remote")
+    elif d.get("MREM_MISS"):
+        say('   ⚠ dịch vụ "chơi từ xa" của MuMu đang chạy (tốn CPU)')
+        miss.append("tắt MuMu Remote")
+    if d.get("HV_SET"):
+        hvl = ", ".join(x.strip() for x in g("HV_SET").split(",") if x.strip())
+        if hvl:
+            say(f"   ✓ vừa tắt Hyper-V / VBS của Windows ({hvl}) — MuMu chạy thẳng trên CPU thay vì qua lớp ảo hoá (có tác dụng sau khi khởi động lại)")
+            did.append("tắt Hyper-V / VBS")
+    elif d.get("HV_MISS"):
+        say("   ⚠ Hyper-V / VBS của Windows đang bật — MuMu chạy chậm qua lớp ảo hoá")
+        miss.append("tắt Hyper-V / VBS")
+    if d.get("HV_REBOOT"):
+        say("   ✗ Hyper-V / VBS còn đang chạy — MuMu chậm: khởi động lại máy chủ lúc vắng khách (đã đặt tắt, bật lại là hết)")
+        probs.append("Hyper-V / VBS còn đang chạy — MuMu chậm: khởi động lại máy chủ lúc vắng khách (đã đặt tắt, bật lại là hết)")
     T["build"] = int(g("BUILD", "0")) if g("BUILD", "0").isdigit() else 0
+    T["hv"] = g("HV")
+    T["hv_reboot"] = bool(d.get("HV_REBOOT"))
     wh = int(g("WHEA", "0") or 0) if g("WHEA", "0").isdigit() else 0
     if wh:
         say(f"   ✗ RAM báo lỗi phần cứng (WHEA 47) {wh} lần — máy ảo dễ treo / giật: kiểm hoặc thay RAM")

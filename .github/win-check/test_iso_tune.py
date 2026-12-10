@@ -141,6 +141,42 @@ ck("10/12g · ONLY_CHECK với PTH/PARK/MMC/SVC _MISS → $APPLY = $false, RUN['
    "$APPLY = $false" in SEEN[-1] and p == [] and "vừa" not in out
    and miss4 == ["không hạ tốc MuMu chạy ẩn", "giữ mọi nhân CPU thức", "ưu tiên hình / tiếng (MMCSS)", "tắt dịch vụ nền: DiagTrack"],
    (miss4, out))
+ck("10/12i · script ISO_TUNE_PS có khối MuMu Remote + Hyper-V/VBS và KHÔNG tự khởi động lại",
+   all(k in sua.ISO_TUNE_PS for k in (
+       "MuMuPlayerRemoteService", "hypervisorlaunchtype", "HypervisorEnforcedCodeIntegrity",
+       "EnableVirtualizationBasedSecurity", "dism.exe", "'MREM_SET=1'", "'HV_REBOOT=1'"
+   )) and "Restart-Computer" not in sua.ISO_TUNE_PS and "shutdown" not in sua.ISO_TUNE_PS.lower())
+reset(); sua.ONLY_CHECK = False; SEEN.clear()
+sua.ps = fake_ps("PLAN=Ultimate Performance\nPLAN_MIN=100\nSLEEP=0,0,0\nDEF=none\nWHEA=0\nEND=1\n")
+captured(sua.iso_tune, {"MUMU_DIR": mumu})
+scr_m = SEEN[-1]
+captured(sua.iso_tune, {"MUMU_REMOTE": "1"})
+scr_r = SEEN[-1]
+captured(sua.iso_tune, {"EMU": "none"})
+scr_e = SEEN[-1]
+ck("10/12i · máy có MUMU_DIR → HVOK=$true · MUMU_REMOTE=1 → MREM=$false · EMU=none → HVOK=$false",
+   "if ($true) {\n  try {\n    $hp = $false" in scr_m
+   and "if ($false) {\n  try {\n    $rs = Get-Service MuMuPlayerRemoteService" in scr_r
+   and "if ($false) {\n  try {\n    $hp = $false" in scr_e
+   and "__" not in scr_m and "__" not in scr_r and "__" not in scr_e)
+reset(); sua.ONLY_CHECK = False
+sua.ps = fake_ps("PLAN=Ultimate Performance\nPLAN_MIN=100\nSLEEP=0,0,0\nDEF=none\n"
+                 "MREM_SET=1\nHV_SET=bcd,hvci\nHV=True,2,Auto,1,\nHV_REBOOT=1\nWHEA=0\nEND=1\n")
+p, out = captured(sua.iso_tune, {"MUMU_DIR": mumu})
+T9 = sua.RUN["tune"]
+ck("10/12i · MREM_SET + HV_SET + HV_REBOOT → did đủ 2 mục, p có 1 dòng ✗ khởi động lại, RUN['tune']['hv'/'hv_reboot'] đúng",
+   "tắt MuMu Remote" in T9["did"] and "tắt Hyper-V / VBS" in T9["did"]
+   and len(p) == 1 and "khởi động lại máy chủ" in p[0]
+   and T9.get("hv_reboot") is True and T9.get("hv") == "True,2,Auto,1,",
+   (p, T9, out))
+reset(); sua.ONLY_CHECK = True
+sua.ps = fake_ps("PLAN=Ultimate Performance\nPLAN_MIN=100\nSLEEP=0,0,0\nDEF=none\n"
+                 "MREM_MISS=1\nHV_MISS=1\nWHEA=0\nEND=1\n")
+p, out = captured(sua.iso_tune, {"MUMU_DIR": mumu})
+miss2 = sua.RUN["tune"]["miss"]
+sua.ONLY_CHECK = False
+ck("10/12i · ONLY_CHECK + MREM_MISS + HV_MISS → miss có 2 mục, không có chữ 'vừa'",
+   p == [] and "vừa" not in out and miss2 == ["tắt MuMu Remote", "tắt Hyper-V / VBS"], (miss2, out))
 
 # ============================================================== 3. gpu_check
 print("3. gpu_check · card đồ hoạ kẹt xung nghỉ")
@@ -292,7 +328,7 @@ try: os.remove(sua.STATE_F)
 except OSError: pass
 sua.state_begin(); sua.state_end(); st = json.load(open(sua.STATE_F, encoding="utf-8"))
 ck("sổ logs/cap-nhat.json ghi kèm tune + inv (web đọc sau)", st.get("tune", {}).get("did") == ["tắt Game DVR"] and st.get("inv", {}).get("adb") == "35.0.2", st)
-ck("bản sua-tat-ca 28/11h", sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h"))
+ck("bản sua-tat-ca 28/11h", sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i"))
 reset(); sua.RUN.update(done=True); sua.RUN["tune"] = {"ok": True, "did": ["chế độ điện hiệu năng cao nhất", "tắt Game DVR"], "miss": []}
 os.remove(sua.STATE_F); sua.state_begin(); sua.state_end(); st = json.load(open(sua.STATE_F, encoding="utf-8"))
 fx = st.get("tune_fix") or {}
