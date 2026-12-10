@@ -1,7 +1,12 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120901 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121001 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        10/12a — 📶 4G/5G HẾT TRỄ DỒN — cbrtc 10.12a tự đọc Receiver Report của khách → RTT + mất gói THẬT (trước: pion không đưa
+#                 RemoteInboundRTP vào GetStats → bluestream luôn nhận rtt rỗng, loss = 0 → luật "trễ dồn" 06/12k chưa từng chạy, trạm 4G
+#                 xếp hàng tới ~1,5 giây). bluestream: bộ nén nhận lệnh B → hạ ngay theo trễ dồn / mất gói (không hạ chồng khi hàng
+#                 chờ đang rút), tăng từng bậc khi yên (4G ×1,15 / 5 giây · Wi-Fi ×1,25 / 4 giây), bỏ cú tăng vọt tin ước lượng GCC.
+#                 Phiên UDP + bộ nén hiểu lệnh K: khung khoá đều đặn mỗi 4 giây thay vì 1 (khung khoá to làm 4G khựng mỗi giây).
 #        09/12n — 🛑 MÁY CHỦ NGỪNG NHẬN LÀ NGỪNG HẲN + 🛠 TỰ SỬA LẪN QUYỀN MUMU — máy chủ đang Ngừng nhận máy không nhận cả đơn đổi
 #                 Android / đổi máy chủ · không nhận đơn làm vượt ngưỡng tự ngừng (80%) · máy chủ tự khởi động lại máy khách liên tục
 #                 (≥ 8 lần / giờ, ≥ 3 máy) → ngừng nhận khách mới · MuMu lẫn quyền Admin → cloudphoned tự chạy phonectl quyen --sua ·
@@ -369,7 +374,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "09/12n"
+VER = "10/12a"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -401,7 +406,7 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 09/12n", "cloud
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
-        "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd("),
+        "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast("),
         "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _cf_loop(", "def _bg_quyen("),
         "panel.py": ("def ask_identity(",),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due("),

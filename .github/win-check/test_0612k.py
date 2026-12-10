@@ -44,7 +44,7 @@ def method(cls, name):
 # ========================================================================= 1
 print("1. cbrtc 06.12k: playout-delay trên mọi gói hình")
 GO = rd("windows", "cbrtc", "main.go")
-ck("VER 06.12k · URI playout-delay chuẩn libwebrtc", re.search(r'const VER = "06\.12k"', GO)
+ck("VER 06.12k+ (10/12a: 10.12a) · URI playout-delay chuẩn libwebrtc", re.search(r'const VER = "(06\.12k|10\.12[a-z])"', GO)
    and 'const pdURI = "http://www.webrtc.org/experiments/rtp-hdrext/playout-delay"' in GO)
 ck("pdPayload: kiểm min ≤ max ≤ 40950 ms · đơn vị 10 ms (làm tròn) · dùng rtp.PlayoutDelayExtension",
    "func pdPayload(minMs, maxMs int) ([]byte, bool) {" in GO and "minMs > maxMs || maxMs > 40950" in GO
@@ -68,7 +68,7 @@ m = re.search(r'^RTC_FILE = \("cbrtc\.exe", "([0-9a-f]{32})"\)', BSS, re.M)
 ck("md5 ghim RTC_FILE KHỚP windows/cbrtc.exe (máy chủ tự tải bản mới theo md5)", m and md5 and m.group(1) == md5, (m and m.group(1), md5))
 if os.name == "nt" and md5:
     r = subprocess.run([cb, "-version"], capture_output=True, text=True, timeout=20)
-    ck("cbrtc.exe chạy được và báo bản 06.12k", r.returncode == 0 and "06.12k" in r.stdout, r.stdout + r.stderr)
+    ck("cbrtc.exe chạy được và báo bản 06.12k+", r.returncode == 0 and ("06.12k" in r.stdout or "10.12" in r.stdout), r.stdout + r.stderr)
 
 # ========================================================================= 2
 print("2. bluestream: xin playout-delay · hạ khi RTT dồn")
@@ -132,9 +132,11 @@ ck("cbrtc trả \"pd\" lạ (không phải [min, max]) → không lỗi, không 
 # --- _rtt_bloat
 T = [1000.0]
 g3 = {"collections": collections, "RTC_BLOAT_MS": 100, "RTC_RTT_WIN": 30.0, "RTC_LOSS_BAD": 0.08, "RATE_DOWN_GAP": 8.0, "MIN_KBPS": 180,
-      "CEIL_S": 600.0, "RATE_HOLD_MIN": 40.0, "RTC_START_KBPS": 3000, "RTC_SGAP_HOLD": 4.5, "time": types.SimpleNamespace(time=lambda: T[0])}
+      "CEIL_S": 600.0, "RATE_HOLD_MIN": 40.0, "RTC_START_KBPS": 3000, "RTC_SGAP_HOLD": 4.5, "time": types.SimpleNamespace(time=lambda: T[0]),
+      "RTC_FAST": True, "ScrcpyVideo": type("ScrcpyVideo", (), {}), "RTC_Q_SEV": 200, "RTC_Q_MOD": 60}   # 10/12a: phiên giả không có bộ nén nhận B → luật cũ
 L3 = []; g3["log"] = L3.append
-exec(compile("class S:\n    " + method("Session", "_rtt_bloat") + "\n    " + method("Session", "_rtc_stats"), "rs.py", "exec"), g3)
+exec(compile("class S:\n    " + method("Session", "_rtt_bloat") + "\n    " + method("Session", "_rtc_stats") + "\n    " + method("Session", "_rtc_fast_ok")
+             + "\n    " + method("Session", "_rtc_fast"), "rs.py", "exec"), g3)     # 10/12a: phiên giả không có bộ nén nhận B → luật cũ
 def sess():
     o = g3["S"](); o.__dict__.update(dict(rtc_st=None, rtc_sth=collections.deque(maxlen=10), rtc_on=True, closed=False, is_preview=False,
         kbps_cur=6000, kbps_cap=6000, rtc_cst={}, rtc_bad=0, congest=collections.deque(maxlen=50), calm_since=0.0, rate_t=0.0,
@@ -379,7 +381,7 @@ gen = lambda s: int(re.search(r"cb-gen: (\d+)", s).group(1))
 sua = load_mod("sua_0612k", os.path.join("windows", "sua-tat-ca.py"))
 grd = load_mod("grd_0612k", os.path.join(".github", "guard", "check.py"))
 SUA = rd("windows", "sua-tat-ca.py")
-ck("sua-tat-ca VER 06/12k · cb-gen ≥ 2026120610 · lịch sử 06/12k", sua.VER in ("06/12k", "09/12n") and gen(SUA) >= 2026120610 and "#        06/12k —" in SUA)
+ck("sua-tat-ca VER 06/12k · cb-gen ≥ 2026120610 · lịch sử 06/12k", sua.VER in ("06/12k", "09/12n", "10/12a") and gen(SUA) >= 2026120610 and "#        06/12k —" in SUA)
 ck("bluestream cb-gen ≥ 2026120610 · dấu FILES (BS_SUB 06/12g) + MARK_RUN khớp",
    gen(BSS) >= 2026120610 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and 'log("' + sua.MARK_RUN["bluestream"] in BSS)

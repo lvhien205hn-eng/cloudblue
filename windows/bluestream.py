@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120611 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121001 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -316,6 +316,13 @@ SEC_FILES = (SEC_FILE, SU_FILE, CPSU_FILE)                               # tải
 # Bộ nén của máy nào không nhận kiểu này (scrcpy chết khi chưa ra khung nào) → máy đó tự quay về kiểu cũ 6 giờ.
 SCR_KEY_S = max(0.0, min(5.0, _float_conf("SCRCPY_KEY_EVERY_S", 1.0)))
 LOW_KEY_KBPS = _int_conf("STREAM_LOW_KEY_KBPS", 450)        # dưới mức này khung khoá thưa gấp đôi (mỗi khung khoá ăn gần hết 1 giây dữ liệu → hình khựng từng giây)
+# 10/12a — 4G/5G: KHUNG KHOÁ THƯA TRÊN ĐƯỜNG UDP. Khung khoá to gấp ~9 lần khung thường (máy thật S10: ~300 KB) → đường 4G hẹp phải
+# xếp hàng cả khung → hình khựng ~50–250 ms đúng mỗi lần có khung khoá (mỗi 1 giây). Đo Chrome thật (đường 4,5 Mbps, 3000 kbps, 60 giây):
+# khung khoá mỗi 1 giây → 50 lần khựng > 50 ms + 6 lần đứng > 100 ms; mỗi 10 giây → 5 lần + 0. Khung khoá đều đặn nay chỉ còn là
+# phòng hờ: mất gói / bỏ khung đều đã xin khung IDR NGAY bằng lệnh K (PLI của trình duyệt · _dropx · chờ khung khoá). Nên phiên
+# đi đường UDP (HELLO rtc) + bộ nén của máy đã báo hiểu lệnh K ("CBCMD on") → khung khoá đều đặn mỗi RTC_KEY_S giây (trần 5 như cũ).
+# Máy chưa báo hiểu lệnh K / Android 9 / ô xem trước → như cũ. Tắt: STREAM_RTC_KEY_S=0 (hoặc ≤ SCRCPY_KEY_EVERY_S).
+RTC_KEY_S = max(0.0, min(5.0, _float_conf("STREAM_RTC_KEY_S", 4.0)))
 # 05/12b — BỘ NÉN TRONG MÁY THIẾU BIT = "VỠ HÌNH" KHI CHƠI GAME TRÊN MuMu (khách gửi ảnh Roblox 05/12: khối nhoè, bóng hình cũ, chữ vẫn nét).
 # scrcpy 2.4 LUÔN khai KEY_FRAME_RATE = 60 cho bộ nén ("không ảnh hưởng FPS thật") — đúng với bộ nén phần cứng, SAI với bộ nén PHẦN MỀM
 # c2.android.avc.encoder (bộ nén mặc định của MuMu 12 / 15): nó chia bitrate theo SỐ KHUNG KHAI BÁO, mỗi khung = bitrate / 60.
@@ -349,6 +356,14 @@ def decl_learn(serial, got, now=None):
     if len(_DECL_MEM) > 4000: _DECL_MEM.clear()
     _DECL_MEM[serial] = [v, now]
     return v
+def key_base_s(sess):
+    """10/12a: khung khoá đều đặn mỗi mấy giây cho phiên này. Đường UDP + bộ nén máy này đã báo hiểu lệnh K → RTC_KEY_S; còn lại SCR_KEY_S."""
+    if RTC_KEY_S <= SCR_KEY_S or not getattr(sess, "want_rtc", False) or getattr(sess, "is_preview", False): return SCR_KEY_S
+    hub = globals().get("RTC_HUB")
+    if hub is None or not getattr(hub, "ready", False): return SCR_KEY_S
+    return RTC_KEY_S if _CMD_SAID.get(getattr(sess, "serial", ""), 0.0) > 0 else SCR_KEY_S
+
+
 def key_every(kbps):
     """Hệ số khoảng khung khoá theo bitrate: 1 (bình thường) · 2 khi bitrate rất thấp."""
     return 2.0 if 0 < int(kbps or 0) < LOW_KEY_KBPS else 1.0
@@ -3760,7 +3775,7 @@ class WSLink(Link):
 # Web không thấy hình UDP (mạng chặn UDP…) → tự về TCP như cũ. Tắt: STREAM_RTC=0 trong cloudphone.conf.
 # Cổng UDP: STREAM_RTC_PORT (mặc định = STREAM_PORT; TCP và UDP cùng số không đụng nhau) — UPnP tự mở thêm cổng UDP này trên modem.
 RTC_EXE = os.path.join(B, "cbrtc.exe")
-RTC_FILE = ("cbrtc.exe", "2ecdb2f1437881810729711c30881215")          # md5 ghim (nguồn windows/cbrtc/, Go + pion · 06/12k: playout-delay + nhãn thời gian theo đồng hồ thật khi màn đứng yên) — file lạ / sai bản không bao giờ chạy
+RTC_FILE = ("cbrtc.exe", "1fa25fc4baae1f96953a5231dbbc7fa3")          # md5 ghim (nguồn windows/cbrtc/, Go + pion · 10/12a: RTT + mất gói từ Receiver Report của khách · 06/12k: playout-delay + nhãn thời gian theo đồng hồ thật khi màn đứng yên) — file lạ / sai bản không bao giờ chạy
 RTC_ON = WIN and str(C.get("STREAM_RTC", "1")).strip().lower() not in ("0", "off", "false", "no")
 RTC_UDP_PORT = _int_conf("STREAM_RTC_PORT", PORT)
 RTC_AUTO_KBPS = max(1500, _int_conf("STREAM_RTC_AUTO_KBPS", 6000))     # trần của Tự động khi hình đi UDP (TCP: theo mức, Cân bằng 3000)
@@ -3780,6 +3795,18 @@ RTC_RTT_WIN = 30.0
 RTC_SGAP_S = 0.15                                                       # 06/12k: máy chủ ngừng gửi khung lâu hơn chừng này → app / web báo "đứng hình" ≠ mạng
 RTC_SGAP_HOLD = 4.5                                                     # … bỏ qua báo đứng hình của app / web trong chừng này giây sau đó
 RTC_LOSS_BAD = 0.08                                                     # mất ≥ 8% gói (sau NACK) 3 giây liền → hạ bitrate
+# 10/12a · 4G/5G "delay cao" mà Wi-Fi thì không: trước 10/12 cbrtc KHÔNG báo được RTT / mất gói (pion GetStats không có RemoteInboundRTP → rtt
+# rỗng, loss = 0) nên luật "trễ dồn" 06/12k và "mất ≥ 8%" chưa từng chạy; cú "tăng ngay" lên 3000 kbps lại tin ước lượng GCC (dao động
+# 0,8 → 30 Mbps khi mạng không đổi). Trạm 4G có hàng chờ rất sâu: gửi quá sức trạm thì không mất gói mà hình tới muộn dần — đo Chrome thật +
+# mạng giả (trạm 2,5 Mbps, hàng chờ 800 ms): trễ thêm ~1,5 giây, đứng hình 7 giây; Wi-Fi nhà dư băng thông nên không gặp.
+# Nay cbrtc 10.12a đọc Receiver Report của khách → mỗi giây có RTT + tỉ lệ mất gói THẬT. Bộ nén đổi bitrate tại chỗ (lệnh B) → bộ điều nhanh:
+#   trễ dồn (RTT − thấp nhất RTC_RTT_WIN giây) ≥ RTC_Q_SEV ms hoặc mất ≥ 15% → hạ còn 1/2 ngay · ≥ RTC_Q_MOD ms / mất ≥ 5% / app báo đứng hình
+#   2 giây liền → còn 0,7 (kẹp theo GCC, không dưới 0,4) · yên (trễ dồn < 25 ms, mất < 1%) → tăng từng bậc: 4G/5G ×1,15 mỗi 5 giây, còn lại ×1,25
+#   mỗi 4 giây; 60 giây sau nghẽn không vượt 0,95 × mức vừa nghẽn. Hạ vì trễ mà 5 giây sau trễ không bớt → ping nền đổi (không phải hàng chờ
+#   do mình) → lấy mức mới làm nền. Bộ nén không nhận B / cbrtc cũ → luật cũ. Tắt: STREAM_RTC_FAST=0.
+RTC_FAST = str(C.get("STREAM_RTC_FAST", "1")).strip() != "0"
+RTC_Q_SEV = max(80, _int_conf("STREAM_RTC_Q_SEV", 200))
+RTC_Q_MOD = max(30, _int_conf("STREAM_RTC_Q_MOD", 60))
 RTC_BUF_MAX = 8 << 20                                                   # cbrtc đọc không kịp (máy chủ quá tải) → bỏ khung thay vì dồn bộ nhớ
 
 
@@ -4529,8 +4556,9 @@ class Session:
         if self.is_preview: return SCR_IFRAME
         if self.a9: return SCR_IFRAME_A9
         if SCR_KEY_S <= 0 or self.kf_legacy: return SCR_IFRAME
-        if decl > 0: return max(0.1, min(5.0, SCR_KEY_S * key_every(kbps)))                   # 05/12b: bộ nén đếm theo số khung KHAI → giây thật
-        return max(0.1, min(5.0, SCR_KEY_S * key_every(kbps) * max(10, int(fps)) / 60.0))       # 16/11c: trần 5 (trước SCR_IFRAME = 1 → 60 khung)
+        ks = key_base_s(self)                                                                  # 10/12a: đường UDP + lệnh K → thưa hơn
+        if decl > 0: return max(0.1, min(5.0, ks * key_every(kbps)))                          # 05/12b: bộ nén đếm theo số khung KHAI → giây thật
+        return max(0.1, min(5.0, ks * key_every(kbps) * max(10, int(fps)) / 60.0))              # 16/11c: trần 5 (trước SCR_IFRAME = 1 → 60 khung)
 
     def _start_video_scrcpy(self):
         """Hình lấy thẳng từ Android (scrcpy). Tắt bộ cũ TRƯỚC (máy ảo chỉ nên chạy 1 bộ mã hoá) rồi bật bộ mới → (rộng, cao) thật."""
@@ -5091,6 +5119,7 @@ class Session:
         cs = self.rtc_cst or {}
         frz = now - float(cs.get("_t", 0)) < 2.5 and int(cs.get("frz") or 0) > 0
         if frz and now - float(getattr(self, "t_sgap", 0.0) or 0.0) < RTC_SGAP_HOLD: frz = False   # 06/12k: màn đứng yên (ta không gửi) ≠ mạng nghẽn — trước: S10 đứng yên bị hạ bitrate oan
+        if self._rtc_fast_ok(j) and self._rtc_fast(now, j, cur, loss, bwe, frz): return     # 10/12a: bám trễ thật, đổi bitrate tại chỗ
         bloat = self._rtt_bloat(now, j.get("rtt"))                       # 06/12k: 4G/5G không mất gói mà hàng chờ trạm dồn → trễ tăng dần
         bad = loss >= RTC_LOSS_BAD or frz or bloat > 0 or (bwe > 0 and sent >= cur * 0.5 and bwe < cur * 0.6)
         self.rtc_bad = self.rtc_bad + 1 if bad else 0
@@ -5114,6 +5143,61 @@ class Session:
                 self.kbps_cur = new; self.rate_t = now; self.restart_req = "quality"
                 log(f"  {self.name}: đường UDP khoẻ (ước lượng {bwe} kbps, mất {loss * 100:.1f}%) → tăng ngay {cur} → {new} kbps")
 
+    def _rtc_fast_ok(self, j=None):
+        """10/12a: dùng bộ điều nhanh của đường UDP khi: bật (STREAM_RTC_FAST), cbrtc báo được số liệu Receiver Report (có "loss" — cbrtc cũ không
+           có), bộ nén đổi bitrate tại chỗ được (scrcpy cbsec / cbvideo báo "CBCMD on")."""
+        j = self.rtc_st if j is None else j
+        return (RTC_FAST and self.rtc_on and isinstance(j, dict) and "loss" in j and isinstance(getattr(self, "enc", None), ScrcpyVideo)
+                and bool(getattr(self.enc, "cmd_ok", False)))
+
+    def _rtc_fast(self, now, j, cur, loss, bwe, frz):
+        """10/12a: bộ điều nhanh của đường UDP (xem RTC_FAST). Mỗi giây 1 lần (số liệu cbrtc). True = đã xử lý (bỏ luật cũ)."""
+        f = self.__dict__.get("_fq")
+        if f is None:
+            f = self._fq = {"h": collections.deque(maxlen=90), "mod": 0, "good": 0, "drop_t": 0.0, "drop_d": 0, "chk": False, "ceil": 0, "ceil_t": 0.0}
+        try: r = int(j.get("rtt") or 0)
+        except (TypeError, ValueError): r = 0
+        h = f["h"]
+        if 0 < r < 5000: h.append((now, r))
+        while h and now - h[0][0] > RTC_RTT_WIN: h.popleft()
+        d = (r - min(x[1] for x in h)) if (0 < r < 5000 and len(h) >= 3) else 0
+        if f["chk"] and now - f["drop_t"] >= 5:
+            f["chk"] = False
+            if 0 < r < 5000 and d >= 0.75 * f["drop_d"]:                  # hạ rồi mà trễ không bớt → ping nền đổi, không phải hàng chờ do mình
+                h.clear(); h.append((now, r)); d = 0
+                log(f"  {self.name}: đường UDP — đã hạ mà ping vẫn ~{r} ms → ping nền của mạng đổi, lấy mức này làm nền")
+        sev = d >= RTC_Q_SEV or loss >= 0.15
+        mod = d >= RTC_Q_MOD or loss >= 0.05 or frz
+        f["mod"] = f["mod"] + 1 if mod else 0
+        if sev or mod: f["good"] = 0; self.calm_since = now
+        elif d < 25 and loss < 0.01: f["good"] += 1
+        if f["drop_t"] and now - f["drop_t"] < 3.5 and d < f["drop_d"] + 100 and loss < 0.3:     # vừa hạ: chờ hàng chờ trạm rút (RTT báo trễ ~1 giây)
+            sev = False; f["mod"] = 0                                     #   → không hạ chồng lần 2 (đo: 3354 → 1362 → 681 kbps oan)
+        if self.restart_req or not cur: return True
+        gap = now - self.rate_t
+        if (sev and gap >= 1.5) or (f["mod"] >= 2 and gap >= 2):
+            tgt = cur * (0.5 if sev else 0.7)
+            if bwe > 0: tgt = max(cur * 0.4, min(tgt, bwe * 0.85))
+            new = int(max(MIN_KBPS, tgt))
+            if new < cur * 0.95:
+                f.update(mod=0, good=0, ceil=cur, ceil_t=now, drop_t=now, drop_d=d, chk=d >= RTC_Q_MOD)
+                self.ceil_kbps = cur; self.ceil_s = CEIL_S; self.ceil_until = now + 60.0
+                self.kbps_cur = new; self.rate_t = now; self.restart_req = "quality"; self.rtc_bad = 0
+                self.last_cong = now; self.congest.append(now); self._rate_save(1)
+                log(f"  {self.name}: đường UDP " + (f"trễ dồn +{d} ms" if d >= RTC_Q_MOD else f"mất {loss * 100:.0f}% gói" if loss >= 0.05 else "app đứng hình")
+                    + (f" · ước lượng {bwe} kbps" if bwe > 0 else "") + f" → hạ ngay {cur} → {new} kbps (tại chỗ)")
+            return True
+        cap = int(self.kbps_cap or 0)
+        step, every = (1.15, 5.0) if self.net == "c" else (1.25, 4.0)
+        if cap and cur < cap and f["good"] >= every and gap >= every and now - f["drop_t"] >= 10:
+            new = int(min(cap, cur * step + 50))
+            if f["ceil"] and now - f["ceil_t"] < 60: new = int(min(new, max(cur, f["ceil"] * 0.95)))
+            if new >= cur * 1.04:
+                f["good"] = 0; self.kbps_cur = new; self.rate_t = now; self.restart_req = "quality"
+                if new >= cap * 0.9: self._rate_save(-1)
+                log(f"  {self.name}: đường UDP yên (trễ dồn {d} ms, mất {loss * 100:.1f}%) → tăng {cur} → {new} kbps")
+        return True
+
     def _rtt_bloat(self, now, rtt):
         """06/12k: RTT đường UDP (cbrtc · RTCP) vượt mức thấp nhất RTC_RTT_WIN giây qua ≥ RTC_BLOAT_MS → số ms dồn (0 = bình thường).
            4G/5G: trạm có hàng chờ rất sâu — gửi quá sức thì KHÔNG mất gói mà khung tới muộn dần (trễ thao tác 0,3–1 giây) → phải hạ theo RTT."""
@@ -5132,6 +5216,7 @@ class Session:
         """Đường UDP: chỉ tăng bitrate khi ước lượng băng thông đủ chỗ (≥ 1,25 × mức mới) và gần như không mất gói."""
         if not self.rtc_on: return True
         st = self.rtc_st or {}
+        if self._rtc_fast_ok(st): return False                     # 10/12a: bộ điều nhanh tự tăng từng bậc theo trễ thật
         if now - float(st.get("_t", 0)) > 3: return False
         bwe = int(st.get("bwe") or 0)
         return float(st.get("loss") or 0) < 0.02 and (bwe <= 0 or bwe >= 1.25 * self._raise_to(now))
