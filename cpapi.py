@@ -3749,6 +3749,24 @@ class H(BaseHTTPRequestHandler):
             if not m: return self.send_json(409, {"error": "Chưa lấy được mã — mở Cửa hàng Play 1 lần, đợi 1 phút rồi thử lại."})
             return self.send_json(200, {"gsf": m.group(1)})
 
+        if act == "cdiag" and self.command == "GET":      # 10/12k · CHỈ ADMIN, chỉ đọc: vì sao Chromium trắng trang (app bị tắt, tiến trình, nhật ký)
+            if not me["admin"]: return self.send_json(403, {"error": "Chỉ admin."})
+            r = shell(port, "echo ---DIS; pm list packages -d 2>/dev/null; echo ---LITE; cat /data/local/tmp/.cb_lite2 2>/dev/null; "
+                            "echo ---PS; ps -A -o USER,PID,NAME 2>/dev/null | grep -iE 'chrom|zygote|webview'; "
+                            "echo ---WV; settings get global webview_provider; dumpsys webviewupdate 2>/dev/null | head -n 12; "
+                            "echo ---LOG; logcat -d -t 6000 2>/dev/null | grep -iE 'chromium|cr_|ChildProcess|Sandboxed|isolat|AppZygote|ActivityManager.*(chrom|denied|Unable)' | tail -n 160", 90)
+            return self.send_json(200, {"ok": True, "out": out(r)[-24000:]})
+        if act == "pkgon" and self.command == "POST":     # 10/12k · CHỈ ADMIN: bật lại 1 app hệ thống đã bị tắt (dò app nào làm Chromium trắng)
+            if not me["admin"]: return self.send_json(403, {"error": "Chỉ admin."})
+            pk = str(self.jbody().get("pkg") or "").strip()
+            if not re.fullmatch(r"[A-Za-z][\w]*(\.[A-Za-z_][\w]*)+", pk) or len(pk) > 120: return self.send_json(400, {"error": "Tên gói không hợp lệ."})
+            r = shell(port, f"pm enable --user 0 {pk} 2>&1", 30)
+            return self.send_json(200, {"ok": True, "out": out(r)[-300:]})
+        if act == "liteundo" and self.command == "POST":  # 10/12k · CHỈ ADMIN: bật lại mọi app MÁY NHẸ 2 đã tắt trên ĐÚNG máy này (phonectl lite --undo)
+            if not me["admin"]: return self.send_json(403, {"error": "Chỉ admin."})
+            if not cont: return self.send_json(409, {"error": "Không xác định được máy."})
+            r = subprocess.run(["python3", os.path.join(HOME, "phonectl.py"), "lite", cont, "--undo"], capture_output=True, timeout=180)
+            return self.send_json(200, {"ok": r.returncode == 0, "out": out(r)[-1500:]})
         if act == "gfix" and self.command == "POST":      # sau khi đăng ký mã: xoá dữ liệu Google Play để nhận chứng nhận mới
             r = shell(port, "pm clear com.android.vending; pm clear com.google.android.gms", 60)
             return self.send_json(200, {"ok": True, "out": out(r)[-200:]})
