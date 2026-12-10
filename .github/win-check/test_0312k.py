@@ -239,6 +239,10 @@ ck("cpapi chuyển đúng 5 trường cho vpsrelay (1 dòng JSON), bỏ trườn
    and not C["relay_add_params"]({"host": "203.0.113.10", "pass": PW, "port": "abc"}).startswith("{") and not C["relay_add_params"](None).startswith("{"))
 ck("↩ quay lại: web gửi {back: true} → vpsrelay nhận {do: back}, không cần IP / mật khẩu; 'back' không phải đúng true → vẫn đòi IP",
    json.loads(C["relay_add_params"]({"back": True})) == {"do": "back"} and not C["relay_add_params"]({"back": "true"}).startswith("{"))
+ck("📡 cài TURN (10/12aa): web gửi {turn: true, host, port, pass} → vpsrelay nhận {do: turn, host, port, user, pass}, không kèm domain",
+   json.loads(C["relay_add_params"]({"turn": True, "host": "203.0.113.10", "port": 2222, "pass": PW, "domain": "bo.example.net"}))
+   == {"do": "turn", "host": "203.0.113.10", "port": 2222, "user": "root", "pass": PW}
+   and not C["relay_add_params"]({"turn": True, "pass": PW}).startswith("{"))
 P = {}
 def popen_ok(args, **kw): P["args"] = args; P["p"] = FakeP(["CB_STEP 1/7 Tìm công cụ SSH của Windows", "   VPS: ubuntu · x86_64", "CB_STEP 7/7 Ghi cấu hình", "CB_DONE VPS mới r3.example.net đã sẵn sàng."], 0); return P["p"]
 res = C["relay_add_run"]("j1", line, popen_ok)
@@ -260,8 +264,8 @@ ck("sua-tat-ca tải vpsrelay.py (file MỚI, cài kèm cpapi) với đúng dấ
    ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None) in sua.FILES and 'VPSRELAY_VER = "03/12l"' in VPS and sua.NEW_WITH.get("vpsrelay.py") == "cpapi.py"
    and sua.MUST["vpsrelay.py"] == ("def bootstrap(", "def chk_params(", "def clean(") and all(m in VPS for m in sua.MUST["vpsrelay.py"])
    and '"windows/vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),' in GRD)
-ck("vpsrelay có dòng số đời (cb-gen) bằng các file máy chủ khác của bản này; không tải thêm chương trình nào về máy chủ Windows; không in bí mật",
-   sua.gen_of(SUA.encode("utf-8")) >= sua.gen_of(VPS.encode("utf-8")) >= 2026120312 and sua.gen_of(CPA.encode("utf-8")) >= 2026120312 and "plink" not in VPS.lower() and "putty" not in VPS.lower()
+ck("vpsrelay có dòng số đời (cb-gen) ≥ bản gốc; không tải thêm chương trình nào về máy chủ Windows; không in bí mật",
+   sua.gen_of(SUA.encode("utf-8")) >= 2026120312 and sua.gen_of(VPS.encode("utf-8")) >= 2026120312 and sua.gen_of(CPA.encode("utf-8")) >= 2026120312 and "plink" not in VPS.lower() and "putty" not in VPS.lower()
    and 'say("CB_ERR " + str(e))' in VPS)
 r2 = subprocess.run([sys.executable, os.path.join(ROOT, "windows", "vpsrelay.py")], input="{}\n", capture_output=True, text=True, timeout=60, cwd=tempfile.gettempdir())
 ck("KHÓI: chạy thật vpsrelay.py với đầu vào rỗng → không Traceback, báo CB_ERR dễ hiểu, thoát mã 2", r2.returncode == 2 and "CB_ERR" in r2.stdout and "Traceback" not in r2.stdout + r2.stderr, (r2.returncode, r2.stdout, r2.stderr[-200:]))

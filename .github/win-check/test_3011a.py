@@ -49,7 +49,7 @@ class World:
         s.node = node; s.admin = admin; s.calls = []; s.task = False; s.task_on = True; s.running = False; s.reg_ok = True
         s.table = True; s.net = True; s.row = None; s.nodes = [{"id": node, "updated_at": s.iso(0)}]; s.posts = []
         s.vps_token = TOKEN; s.vps_up = True; s.bs_up = True; s.cert_bad = False; s.exe = EXE; s.sums_ok = True; s.dl = 0; s.clock = [_tm.time()]
-        m.WIN = True; m.sb = s.sb; m.run2 = s.run2; m.ps = s.ps; m.is_admin = lambda: s.admin; m.probe = s.probe; m.http_get = s.http_get
+        m.WIN = True; m.sb = s.sb; m.run2 = s.run2; m.ps = s.ps; m.is_admin = lambda: s.admin; m.probe = s.probe; m.http_get = s.http_get; m.stun_probe = lambda *a, **k: None
         m.time = types.SimpleNamespace(time=lambda: s.clock[0], sleep=lambda x: None, strftime=_tm.strftime, gmtime=_tm.gmtime)
 
     @staticmethod

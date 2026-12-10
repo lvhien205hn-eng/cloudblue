@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120605 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121020 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # vnrelay.py — 30/11a · VPS TRUNG CHUYỂN NỘI ĐỊA (đường trong nước cho web / iPhone) — MÁY CHỦ TỰ CÀI, không phải dán lệnh từng máy.
 #
 # VPS trong nước chạy frps + Caddy (tên miền mây xám). Mỗi máy chủ Windows chạy frpc.exe (tác vụ "CloudBlue-FRP", tự chạy khi Windows
@@ -19,7 +19,7 @@
 #   • VPS hỏng 2 lượt liền → tạm quay về đường cũ, VPS sống lại → tự bật lại.
 # Ai gọi: sua-tat-ca.py (mỗi lần cập nhật) · cloudphoned (30 phút / lần, --tu-dong) · tay: python vnrelay.py   (--chi-kiem = chỉ xem).
 # KHÔNG BAO GIỜ in mã FRP / địa chỉ VPS ra màn hình hay nhật ký.
-import os, sys, re, io, json, time, hashlib, socket, subprocess, zipfile
+import os, sys, re, io, json, time, hashlib, socket, struct, subprocess, zipfile
 import urllib.request, urllib.error, urllib.parse
 
 VNRELAY_VER = "06/12e"
@@ -455,6 +455,40 @@ def unlock():
     except OSError: pass
 
 
+# ------------------------------------------------------------------ TURN (10/12aa)
+def turn_key(token):
+    """10/12aa: khoá bí mật TURN dẫn xuất từ mã FRP (giống hệt vpsrelay.py) — không lưu thêm cột trên web."""
+    return hashlib.sha256(("cb-turn|" + str(token)).encode()).hexdigest()[:40]
+
+
+def stun_probe(host, port=3478, timeout=1.5, tries=2):
+    """10/12aa: gửi STUN Binding Request (RFC 5389) qua UDP tới host:port. Nhận 0x0101 cùng txid → số ms (float), DNS lỗi / hết giờ / sai → None."""
+    host = str(host or "").strip()
+    if not host: return None
+    try: ip = socket.getaddrinfo(host, int(port), socket.AF_INET, socket.SOCK_DGRAM)[0][4][0]
+    except (OSError, IndexError, ValueError): return None
+    clk = getattr(time, "monotonic", time.time)
+    for _ in range(max(1, int(tries))):
+        txid = os.urandom(12)
+        pkt = struct.pack(">HHI", 0x0001, 0, 0x2112A442) + txid
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.settimeout(float(timeout))
+            t0 = clk()
+            s.sendto(pkt, (ip, int(port)))
+            data, _ = s.recvfrom(2048)
+            if len(data) >= 20:
+                mt, _, ck = struct.unpack(">HHI", data[:8])
+                if mt == 0x0101 and ck == 0x2112A442 and data[8:20] == txid:
+                    return round(max(0.0, (clk() - t0) * 1000.0), 1)
+        except OSError:
+            pass
+        finally:
+            try: s.close()
+            except OSError: pass
+    return None
+
+
 # ------------------------------------------------------------------ việc chính
 def seed_row(c, t, node):
     """Máy chủ này đã cài tay ĐỦ (frpc.toml có địa chỉ + mã + 2 đường n<N>-ws / n<N>-tls, cloudphone.conf có RELAY_WSS) → dòng chép lên web."""
@@ -546,9 +580,9 @@ def step():
 
     rev = str(row.get("updated_at") or "")
     if not row.get("enabled"):                                     # admin TẮT trên web → quay về đường cũ
-        had = any((c.get(k) or "").strip() for k in ("RELAY_WSS", "RELAY_DIRECT", "RELAY_UDP"))
+        had = any((c.get(k) or "").strip() for k in ("RELAY_WSS", "RELAY_DIRECT", "RELAY_UDP", "RELAY_TURN", "RELAY_TURN_KEY"))
         if ONLY_CHECK: return done("off", "admin đang TẮT trên web" + (" — máy chủ này còn bật (lần chạy thật sẽ tắt)" if had else ""))
-        if had: conf_set({"RELAY_WSS": "", "RELAY_DIRECT": "", "RELAY_UDP": ""})
+        if had: conf_set({"RELAY_WSS": "", "RELAY_DIRECT": "", "RELAY_UDP": "", "RELAY_TURN": "", "RELAY_TURN_KEY": ""})
         if is_admin() and (frpc_running() or task_exists()):
             frpc_stop(); run2(["schtasks", "/Change", "/TN", TASK, "/DISABLE"], 30)
         return done("off", "admin đang TẮT trên web — máy chủ này đi đường cũ" + (" (vừa tắt)" if had else ""), rev=rev)
@@ -567,7 +601,14 @@ def step():
     if ludp: want_p["n%d-udp" % n] = (ludp, int(row["tls_base"]) + n)       # 06/12e: UDP cùng số cổng với n<N>-tls (TCP/UDP không đụng nhau)
     toml_ok = bool(t) and t["addr"] == str(row["addr"]) and int(t["port"] or 0) == int(row["port"]) and t["token"] == str(row["token"]) and t["proxies"] == want_p
     dh = "%s:%d" % (row.get("direct_host") or row["addr"], int(row["tls_base"]) + n)
-    want_c = {"RELAY_WSS": "wss://%s/n%d%s" % (host, n, path), "RELAY_DIRECT": dh, "RELAY_UDP": dh if ludp else ""}
+    want_c = {"RELAY_WSS": "wss://%s/n%d%s" % (host, n, path), "RELAY_DIRECT": dh, "RELAY_UDP": dh if ludp else "", "RELAY_TURN": "", "RELAY_TURN_KEY": ""}
+    if ludp and str(c.get("RELAY_TURN_PROBE", "1")).strip() != "0":
+        th = str(row.get("direct_host") or row["addr"]).strip()
+        turn_ms = stun_probe(th)
+        if turn_ms is not None:
+            want_c["RELAY_TURN"] = f"turn:{th}:3478?transport=udp"
+            want_c["RELAY_TURN_KEY"] = turn_key(str(row["token"]))
+        say("   · TURN trên VPS: " + (f"trả lời sau {turn_ms:.0f} ms" if turn_ms is not None else "chưa cài (admin bấm 📡 Cài TURN)"))
     c_diff = {k: v for k, v in want_c.items() if (c.get(k) or "").strip() != v}
     have_exe = bool(frpc_ver()); have_task = task_exists(); running = frpc_running()
     need = [x for x, ok in (("frpc.exe", have_exe), ("frpc.toml", toml_ok), ("tác vụ", have_task), ("bật frpc", running)) if not ok]
@@ -608,12 +649,12 @@ def step():
         fails += 1
         why = (hint if hint and hint != "ok" else "frpc KHÔNG chạy" if not frpc_running() else "phát hình (bluestream) có đang chạy không?")
         if fails >= PARK_AFTER and not c_diff:                     # VPS hỏng nhiều lượt liền → tạm cho khách đi đường cũ
-            conf_set({"RELAY_WSS": "", "RELAY_DIRECT": "", "RELAY_UDP": ""})
+            conf_set({"RELAY_WSS": "", "RELAY_DIRECT": "", "RELAY_UDP": "", "RELAY_TURN": "", "RELAY_TURN_KEY": ""})
             return done("err", f"n{n}: đường qua VPS không thông {fails} lượt liền → TẠM quay về đường cũ (thông lại sẽ tự bật) — {why}", n=n, rev=rev, fails=fails, parked=1)
         return done("err", f"n{n}: đường qua VPS chưa thông — {why}" + ("" if not c_diff else " · chưa bật cho khách"), n=n, rev=rev, fails=fails,
                     **({"parked": 1} if prev.get("parked") and c_diff else {}))
     if c_diff:
-        conf_set(c_diff); did.append("ghi RELAY_WSS / RELAY_DIRECT / RELAY_UDP (phát hình tự đọc lại ≤ 1 phút)")
+        conf_set(c_diff); did.append("ghi RELAY_WSS / RELAY_DIRECT / RELAY_UDP / RELAY_TURN (phát hình tự đọc lại ≤ 1 phút)")
     net = net_measure(row, host, n, c, prev)                       # 03/12m: đo độ trễ + tốc độ cả vòng qua VPS → thẻ máy chủ trên web admin
     if net.get("rtt") is not None or net.get("mbps") is not None:
         say("   · đường tới VPS: " + " · ".join(x for x in (("trễ %s ms" % net["rtt"]) if net.get("rtt") is not None else "",

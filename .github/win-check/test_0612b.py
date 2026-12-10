@@ -55,7 +55,7 @@ bs.log = lambda *a: None
 # ========================================================================= 1. cbrtc (Go)
 print("1. cbrtc: pacing · kênh đệm 6 khung · TrackLocalStaticRTP · giả lập mạng kém")
 ck("cbrtc VER 06.12b · TrackLocalStaticRTP · rtp.NewPacketizer(paceMTU, …, H264Payloader)",
-   re.search(r'const VER = "(06\.12[bk]|10\.12[a-z])"', GO) and "NewTrackLocalStaticRTP" in GO and "TrackLocalStaticSample" not in GO
+   re.search(r'const VER = "(06\.12[bk]|10\.12[a-z]+)"', GO) and "NewTrackLocalStaticRTP" in GO and "TrackLocalStaticSample" not in GO
    and "rtp.NewPacketizer(" in GO and "&codecs.H264Payloader{}" in GO)
 ck("kênh đệm 6 khung · goroutine gửi (sendLoop) · kênh đầy → qdrop + keyed=false + askKey",
    "frameQCap     = 6" in GO and "go s.sendLoop(ss)" in GO and "ss.qdrop.Add(1)" in GO

@@ -81,7 +81,7 @@ ck("mã nguồn: 15 chỗ ra lệnh khởi động lại vẫn đi qua _restart_
 
 # ------------------------------------------------------------------ 2. cloudphoned: tóm tắt sổ khởi động lại
 print("2. cloudphoned — tóm tắt 24 giờ cho web")
-C = pick(ast.parse(CPD), {"restart_info", "routes_info", "relay_info", "RS_LOG_F", "ROUTES_F", "ROUTE_KEYS"},
+C = pick(ast.parse(CPD), {"restart_info", "routes_info", "relay_info", "RS_LOG_F", "ROUTES_F", "ROUTE_KEYS", "VT_KEYS"},
          {"os": os, "re": re, "json": json, "time": time, "HOME": td, "RELAY_STATE_F": os.path.join(td, "logs", "relay.json")})
 now = 1_800_000_000
 ck("chưa có sổ → báo số 0 (thẻ máy chủ hiện 'không có lần nào')", C["restart_info"](os.path.join(td, "logs", "chua-co.jsonl"), now) == {"n24": 0, "n1": 0, "m24": 0, "op24": 0})
@@ -118,7 +118,7 @@ src1 = types.SimpleNamespace(closed=False, route="lan", viewers=[types.SimpleNam
 src2 = types.SimpleNamespace(closed=False, route="vps", viewers=[])
 src3 = types.SimpleNamespace(closed=True, route="cf", viewers=[])
 src4 = types.SimpleNamespace(closed=False, viewers=[])                       # trạm bản cũ chưa ghi đường → "?"
-B = pick(ast.parse(BSS), {"ROUTES_F", "ROUTE_KEEP_S", "_ROUTES", "link_route", "route_note", "route_state", "routes_write"},
+B = pick(ast.parse(BSS), {"ROUTES_F", "ROUTE_KEEP_S", "_ROUTES", "_VT", "link_route", "route_note", "route_state", "routes_write"},
          {"os": os, "json": json, "time": time, "collections": collections, "B": td, "SESSIONS": {}, "_direct_ok_t": 1_799_990_000.0,
           "PCRELAY": types.SimpleNamespace(SOURCES={"a": src1, "b": src2, "c": src3, "d": src4})})
 lr = B["link_route"]
@@ -153,7 +153,7 @@ ck("mã nguồn pcrelay: máy PC nối vào → ghi src.route (trạm bản cũ 
 
 ro = C["routes_info"](os.path.join(td, "logs", "routes.json"), t0 + 60)
 ck("cloudphoned đọc sổ đường nối còn mới (≤ 15 phút) → gói gọn cho web", ro == {"t": t0, "v": {"lan": 1, "vps": 2, "cf": 1}, "v2h": {"lan": 1, "vps": 2}, "pc": {"lan": 1, "vps": 1, "?": 1},
-                                                                             "dok": 1_799_990_000}, ro)
+                                                                             "vt": {"tcp": 3}, "dok": 1_799_990_000}, ro)
 ck("sổ cũ quá 15 phút (phát hình đã tắt) / chưa có sổ → không báo", C["routes_info"](os.path.join(td, "logs", "routes.json"), t0 + 901) is None
    and C["routes_info"](os.path.join(td, "logs", "khong-co.json"), t0) is None)
 bad = os.path.join(td, "logs", "bad.json")

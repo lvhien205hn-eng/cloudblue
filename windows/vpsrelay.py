@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120312 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121020 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # vpsrelay.py — 03/12k · THAY VPS TRUNG CHUYỂN NỘI ĐỊA BẰNG SSH (chủ shop 03/12: "nhập root, mật khẩu và ssh — nó tự kết nối và cài, làm y cái r1;
 #               nếu con r1 bị sao thì thay thế con khác vào").
 #
@@ -16,7 +16,7 @@
 #   7. Ghi địa chỉ + mã mới vào cloud_relay → MỌI máy chủ tự chuyển sang VPS mới (vnrelay.py, ≤ 30 phút; máy chủ này chuyển ngay). VPS cũ
 #      không bị đụng tới — máy chủ nào chưa chuyển vẫn đi VPS cũ nếu nó còn sống.
 # KHÔNG BAO GIỜ in mật khẩu SSH / mã FRP / mã Cloudflare ra màn hình hay nhật ký.
-import os, sys, re, json, time, socket, ssl, secrets, shutil, tempfile, subprocess
+import os, sys, re, json, time, hashlib, socket, ssl, struct, secrets, shutil, tempfile, subprocess
 import urllib.request, urllib.error, urllib.parse
 
 VPSRELAY_VER = "03/12l"
@@ -29,6 +29,7 @@ UA = "cloudblue-vpsrelay"
 DEF = {"port": 7000, "ws_base": 18000, "tls_base": 19000, "wss_path": "/v2/stream"}
 HOST_RX = r"[a-z0-9]([a-z0-9.-]{0,250}[a-z0-9])?"
 IP4_RX = r"(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)"
+TURN_MIN, TURN_MAX = 40000, 40999
 
 
 class Stop(Exception):
@@ -40,7 +41,7 @@ except Exception: pass
 
 
 def say(*a): print(*a, flush=True)
-def step(n, t): say(f"CB_STEP {n}/7 {t}")
+def step(n, t, total=7): say(f"CB_STEP {n}/{total} {t}")
 
 
 def conf():
@@ -111,7 +112,111 @@ def plan_of(row):
     return pl
 
 
-def bootstrap(pl, domain, token, ssh_port):
+def turn_key(token):
+    """10/12aa: khoá bí mật TURN dẫn xuất từ mã FRP (giống hệt vnrelay.py)."""
+    return hashlib.sha256(("cb-turn|" + str(token)).encode()).hexdigest()[:40]
+
+
+def stun_probe(host, port=3478, timeout=1.5, tries=2):
+    """10/12aa: gửi STUN Binding Request (RFC 5389) qua UDP tới host:port. Nhận 0x0101 cùng txid → số ms (float), DNS lỗi / hết giờ / sai → None."""
+    host = str(host or "").strip()
+    if not host: return None
+    try: ip = socket.getaddrinfo(host, int(port), socket.AF_INET, socket.SOCK_DGRAM)[0][4][0]
+    except (OSError, IndexError, ValueError): return None
+    clk = getattr(time, "monotonic", time.time)
+    for _ in range(max(1, int(tries))):
+        txid = os.urandom(12)
+        pkt = struct.pack(">HHI", 0x0001, 0, 0x2112A442) + txid
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.settimeout(float(timeout))
+            t0 = clk()
+            s.sendto(pkt, (ip, int(port)))
+            data, _ = s.recvfrom(2048)
+            if len(data) >= 20:
+                mt, _, ck = struct.unpack(">HHI", data[:8])
+                if mt == 0x0101 and ck == 0x2112A442 and data[8:20] == txid:
+                    return round(max(0.0, (clk() - t0) * 1000.0), 1)
+        except OSError:
+            pass
+        finally:
+            try: s.close()
+            except OSError: pass
+    return None
+
+
+def turn_sh(key, pub_ip, tls1, tls99):
+    """10/12aa: đoạn bash cài coturn (TURN UDP thật, cổng 3478 + dải 40000-40999/udp) trên VPS Ubuntu/Debian. Chạy riêng (turn_only) hoặc gắn cuối bootstrap."""
+    if not re.fullmatch(r"[0-9a-f]{16,128}", str(key or "")): raise Stop("Khoá TURN không hợp lệ.")
+    pub_ip = str(pub_ip or "").strip()
+    if pub_ip and not re.fullmatch(IP4_RX, pub_ip): raise Stop("IP công khai cho TURN không hợp lệ.")
+    t1, t99 = int(tls1), int(tls99)
+    if not (1 <= t1 <= t99 <= 65535): raise Stop("Dải cổng TLS/UDP không hợp lệ.")
+    v = {"KEY": key, "PUB_IP": pub_ip, "TURN_MIN": TURN_MIN, "TURN_MAX": TURN_MAX, "TLS1": t1, "TLS99": t99}
+    s = r'''# CloudBlue · 10/12aa: cài TURN (coturn, UDP thật)
+export DEBIAN_FRONTEND=noninteractive
+echo "CB_VPS cài TURN (coturn)"
+apt-get update -qq >/dev/null 2>&1 || true
+if apt-get install -y -qq coturn >/dev/null 2>&1; then
+  [ -f /etc/turnserver.conf ] && [ ! -f /etc/turnserver.conf.truoc-cloudblue ] && cp /etc/turnserver.conf /etc/turnserver.conf.truoc-cloudblue
+  cat > /etc/turnserver.conf <<'CB_TURN_EOF'
+listening-port=3478
+fingerprint
+use-auth-secret
+static-auth-secret=@KEY@
+realm=cloudblue
+min-port=@TURN_MIN@
+max-port=@TURN_MAX@
+no-tcp
+no-tls
+no-dtls
+no-tcp-relay
+no-cli
+no-multicast-peers
+denied-peer-ip=0.0.0.0-0.255.255.255
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=100.64.0.0-100.127.255.255
+denied-peer-ip=127.0.0.0-127.255.255.255
+denied-peer-ip=169.254.0.0-169.254.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.0.0.0-192.0.0.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=198.18.0.0-198.19.255.255
+denied-peer-ip=224.0.0.0-255.255.255.255
+user-quota=12
+total-quota=1500
+stale-nonce=600
+simple-log
+CB_TURN_EOF
+  LOC=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' | head -1 || true)
+  if [ -n "@PUB_IP@" ] && [ -n "$LOC" ] && [ "$LOC" != "@PUB_IP@" ]; then
+    echo "external-ip=@PUB_IP@/$LOC" >> /etc/turnserver.conf
+  fi
+  chgrp turnserver /etc/turnserver.conf 2>/dev/null && chmod 640 /etc/turnserver.conf || true
+  mkdir -p /etc/default
+  echo "TURNSERVER_ENABLED=1" > /etc/default/coturn
+  systemctl enable coturn >/dev/null 2>&1 || true
+  systemctl restart coturn >/dev/null 2>&1 || true
+  if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+    ufw allow 3478/udp >/dev/null || true
+    ufw allow @TURN_MIN@:@TURN_MAX@/udp >/dev/null || true
+    ufw allow @TLS1@:@TLS99@/udp >/dev/null || true
+  fi
+  if systemctl is-active --quiet coturn 2>/dev/null; then
+    echo "CB_TURN_OK"
+  else
+    echo "CB_WARN TURN chưa chạy"
+  fi
+else
+  echo "CB_WARN TURN chưa cài được gói coturn"
+fi
+'''
+    for k, val in v.items(): s = s.replace("@" + k + "@", str(val))
+    if re.search(r"@[A-Z0-9_]+@", s): raise Stop("Kịch bản TURN còn chỗ chưa điền.")
+    return s
+
+
+def bootstrap(pl, domain, token, ssh_port, pub_ip=""):
     """Kịch bản bash chạy trên VPS (qua 'bash -s'). Mọi giá trị chèn vào đã được kiểm dạng → không chèn lệnh được. Chạy lại nhiều lần được."""
     if not re.fullmatch(HOST_RX, domain) or not re.fullmatch(r"[A-Za-z0-9_-]{24,120}", token): raise Stop("Tên miền / mã không hợp lệ.")
     v = {"DOMAIN": domain, "TOKEN": token, "FRP_VER": pl["frp_ver"], "PORT": int(pl["port"]), "WS_BASE": int(pl["ws_base"]), "TLS_BASE": int(pl["tls_base"]),
@@ -209,9 +314,10 @@ systemctl enable caddy >/dev/null 2>&1; systemctl restart caddy
 sleep 2
 systemctl is-active --quiet cb-frps || { echo "CB_ERR frps không chạy được: $(journalctl -u cb-frps -n 3 --no-pager 2>/dev/null | tail -1 | cut -c1-160)"; exit 16; }
 systemctl is-active --quiet caddy || { echo "CB_ERR Caddy không chạy được: $(journalctl -u caddy -n 3 --no-pager 2>/dev/null | tail -1 | cut -c1-160)"; exit 17; }
-echo "CB_RELAY_OK frps=$(/usr/local/bin/frps --version 2>/dev/null | head -1) caddy=$(caddy version 2>/dev/null | cut -d' ' -f1)"
+@TURN_BLOCK@echo "CB_RELAY_OK frps=$(/usr/local/bin/frps --version 2>/dev/null | head -1) caddy=$(caddy version 2>/dev/null | cut -d' ' -f1)"
 '''
     for k, val in v.items(): s = s.replace("@" + k + "@", str(val))
+    s = s.replace("@TURN_BLOCK@", turn_sh(turn_key(token), pub_ip, v["TLS1"], v["TLS99"]))
     if re.search(r"@[A-Z0-9_]+@", s): raise Stop("Kịch bản cài còn chỗ chưa điền.")
     return s
 
@@ -402,8 +508,8 @@ def add(p, c=None, run=None):
     domain = p["domain"] or dns_make(c, pl["cur_host"], p["host"])
     say("   tên miền: " + domain)
     step(5, "Cài frps + Caddy trên VPS (2–5 phút)")
-    token = secrets.token_urlsafe(36); sec.append(token)
-    rc, o = run(ssh, p, "bash -s", data=bootstrap(pl, domain, token, p["port"]).encode("utf-8"), timeout=1200)
+    token = secrets.token_urlsafe(36); sec.extend([token, turn_key(token)])
+    rc, o = run(ssh, p, "bash -s", data=bootstrap(pl, domain, token, p["port"], pub_ip=p["host"]).encode("utf-8"), timeout=1200)
     o = clean(o, sec)
     for ln in (o or "").splitlines():
         if ln.startswith(("CB_VPS ", "CB_WARN ")): say("   " + ln.split(" ", 1)[1][:160])
@@ -439,11 +545,61 @@ def back(c=None):
     return pv["host"]
 
 
+def turn_only(p, c=None, run=None):
+    """10/12aa: chỉ cài TURN (coturn) lên VPS ĐANG DÙNG — không đổi DNS, frps, token hay cloud_relay."""
+    c = c if c is not None else conf(); run = run or ssh_run
+    p = chk_params(p)
+    step(1, "Tìm công cụ SSH của Windows", 5)
+    ssh = find_ssh()
+    if not ssh: raise Stop("Máy chủ này không có OpenSSH của Windows (Windows 10 bản cũ). Mở 🛠 Quản lý ở một máy chủ Windows 10 22H2 rồi bấm lại.")
+    step(2, "Đọc cấu hình VPS đang dùng", 5)
+    code, rows = sb(c, "GET", "cloud_relay?id=eq.1&select=addr,direct_host,token,tls_base")
+    if code != 200: raise Stop("Không đọc được cấu hình VPS trên web (mã %s) — kiểm mạng / khoá máy chủ rồi bấm lại." % code)
+    row = rows[0] if isinstance(rows, list) and rows else {}
+    token = str(row.get("token") or "")
+    if not token: raise Stop("Chưa có VPS trung chuyển đang dùng trên web (cloud_relay chưa có mã).")
+    key = turn_key(token); sec = [p["pass"], token, key]
+    try: tb = int(row.get("tls_base"))
+    except (TypeError, ValueError): tb = DEF["tls_base"]
+    if not (1024 <= tb <= 64000): tb = DEF["tls_base"]
+    step(3, "Kiểm đúng VPS đang dùng và nối SSH", 5)
+    cur_h = str(row.get("direct_host") or row.get("addr") or "").strip()
+    cur_ips = set()
+    if cur_h:
+        if re.fullmatch(IP4_RX, cur_h): cur_ips.add(cur_h)
+        else:
+            try: cur_ips = {x[4][0] for x in socket.getaddrinfo(cur_h, None, socket.AF_INET)}
+            except OSError: cur_ips = set()
+    if p["host"] not in cur_ips:
+        raise Stop("IP vừa nhập không phải VPS trung chuyển đang dùng — kiểm lại (nút này chỉ cài thêm TURN, không đổi VPS).")
+    rc, o = run(ssh, p, "echo CB_HELLO uid=$(id -u) os=$(. /etc/os-release 2>/dev/null; echo ${ID:-?}) cpu=$(uname -m)", timeout=60)
+    m = re.search(r"CB_HELLO uid=(\d+) os=(\S+) cpu=(\S+)", o or "")
+    if not m: raise Stop(ssh_why(rc, clean(o, sec)))
+    if m.group(1) != "0": raise Stop("Tài khoản SSH này không phải root.")
+    if m.group(2) not in ("ubuntu", "debian"): raise Stop("VPS chạy '%s' — bản này chỉ cài được trên Ubuntu / Debian." % m.group(2)[:20])
+    say(f"   VPS: {m.group(2)} · {m.group(3)}")
+    step(4, "Cài TURN (coturn) trên VPS đang dùng", 5)
+    rc, o = run(ssh, p, "bash -s", data=turn_sh(key, p["host"], tb + 1, tb + 99).encode("utf-8"), timeout=600)
+    o = clean(o, sec)
+    for ln in (o or "").splitlines():
+        if ln.startswith(("CB_VPS ", "CB_WARN ")): say("   " + ln.split(" ", 1)[1][:160])
+    if "CB_TURN_OK" not in (o or ""):
+        em = re.search(r"CB_ERR (.*)", o or "")
+        raise Stop("Chưa cài được TURN trên VPS: " + (em.group(1).strip()[:200] if em else ssh_why(rc, o)))
+    step(5, "Thử cổng UDP 3478 (STUN/TURN) từ ngoài", 5)
+    ms = stun_probe(p["host"])
+    if ms is None:
+        raise Stop("Đã cài TURN nhưng cổng UDP 3478 chưa thông từ ngoài — mở UDP 3478 và 40000–40999 ở tường lửa của nhà cung cấp VPS rồi bấm lại.")
+    say(f"CB_DONE TURN đã chạy trên VPS đang dùng (trả lời sau {ms:.0f} ms) — các máy chủ tự dùng đường UDP mới trong ≤ 30 phút, không đổi gì khác.")
+    return ms
+
+
 def main():
     try:
         try: p = json.loads(sys.stdin.readline() or "{}")
         except ValueError: p = {}
         if isinstance(p, dict) and p.get("do") == "back": back()
+        elif isinstance(p, dict) and p.get("do") == "turn": turn_only(chk_params(p))
         else: add(p)
         vn = os.path.join(B, "vnrelay.py")
         if os.path.isfile(vn):                                # máy chủ này chuyển sang VPS mới ngay (các máy chủ khác: cloudphoned gọi ~30 phút / lần)

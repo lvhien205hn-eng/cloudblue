@@ -156,6 +156,8 @@ jobs:
         run: python3 .github/win-check/test_0612j.py
       - name: "06/12k — 4G/5G ít trễ: cbrtc playout-delay 10…100 ms · web-3.38 đệm trần 60 ms · hạ khi RTT dồn · Siêu nét 10000 kbps, máy thật 1920"
         run: python3 .github/win-check/test_0612k.py
+      - name: "10/12aa — 4G/5G mượt + hết lag: khung khoá thưa · báo nghẽn sớm R_CONG · TURN thật qua VPS · số đo kiểm chứng vt/vt2h"
+        run: python3 .github/win-check/test_1012aa_4g.py
 
   emu:
     needs: sim

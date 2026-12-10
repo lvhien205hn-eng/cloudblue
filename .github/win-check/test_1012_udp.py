@@ -36,7 +36,7 @@ def const(name):
 # ========================================================================= 1
 print("1. cbrtc 10.12a: RTT + mất gói từ Receiver Report")
 GO = rd("windows", "cbrtc", "main.go")
-ck("VER 10.12a", re.search(r'const VER = "10\.12[a-z]"', GO))
+ck("VER 10.12a+", re.search(r'const VER = "10\.12[a-z]+"', GO))
 ck("vòng đọc RTCP: ReceiverReport → onRR (trước: chỉ PLI / FIR)",
    "if rr, ok := p.(*rtcp.ReceiverReport); ok {" in GO and "ss.onRR(rr, time.Now())" in GO)
 ck("RTT = bây giờ − LSR − DLSR (đơn vị 1/65536 giây, RFC 3550 §6.4.1) · LSR = 0 / âm / > 10 giây → bỏ",
@@ -52,14 +52,14 @@ T = [1000.0]
 L = []
 class SV:
     def __init__(self, ok=True): self.cmd_ok = ok
-g = {"collections": collections, "time": types.SimpleNamespace(time=lambda: T[0]), "log": L.append, "ScrcpyVideo": SV,
+g = {"collections": collections, "time": types.SimpleNamespace(time=lambda: T[0]), "log": L.append, "ScrcpyVideo": SV, "vt_note": lambda k, now=None: None,
      "RTC_BLOAT_MS": 100, "RTC_RTT_WIN": 30.0, "RTC_LOSS_BAD": 0.08, "RATE_DOWN_GAP": 8.0, "MIN_KBPS": 180, "CEIL_S": 600.0,
      "RATE_HOLD_MIN": 40.0, "RTC_START_KBPS": 3000, "RTC_SGAP_HOLD": 4.5}
 g["C"] = {}; g["_int_conf"] = lambda k, d: d
 for c in ("RTC_FAST", "RTC_Q_SEV", "RTC_Q_MOD"):
     exec(compile(const(c), c, "exec"), g)
 ck("mặc định: bật · nặng 200 ms · vừa 60 ms", g["RTC_FAST"] is True and g["RTC_Q_SEV"] == 200 and g["RTC_Q_MOD"] == 60)
-src = "class S:\n" + "\n".join("    " + method("Session", n) for n in ("_rtc_stats", "_rtt_bloat", "_rtc_fast_ok", "_rtc_fast", "_rtc_raise_ok"))
+src = "class S:\n" + "\n".join("    " + method("Session", n) for n in ("_fq_get", "_rtc_stats", "_rtt_bloat", "_rtc_fast_ok", "_rtc_fast", "_rtc_raise_ok"))
 exec(compile(src, "s.py", "exec"), g)
 def sess(cur=3000, cap=6000, net="", enc=True):
     o = g["S"]()
@@ -147,27 +147,31 @@ def fn(name):
 hub = types.SimpleNamespace(ready=True)
 gk = {"SCR_KEY_S": 1.0, "SCR_IFRAME": 1.0, "SCR_IFRAME_A9": 5.0, "LOW_KEY_KBPS": 450, "_CMD_SAID": {}, "RTC_HUB": hub,
       "C": {}, "_float_conf": lambda k, d: d}
-exec(compile(const("RTC_KEY_S"), "RTC_KEY_S", "exec"), gk)
+for nm in ("RTC_KEY_S", "RTC_KEY_S_PC", "TCP_KEY_S"):
+    exec(compile(const(nm), nm, "exec"), gk)
 exec(compile(fn("key_base_s"), "key_base_s", "exec"), gk)
 exec(compile(fn("key_every"), "key_every", "exec"), gk)
 exec(compile("class S:\n" + "\n".join("    " + x for x in method("Session", "_iframe").split("\n")), "S", "exec"), gk)
 def ss(**kw):
     o = gk["S"](); o.is_preview = False; o.a9 = False; o.kf_legacy = False; o.want_rtc = True; o.serial = "127.0.0.1:16384"
     o.__dict__.update(kw); return o
-ck("mặc định STREAM_RTC_KEY_S = 4 giây", gk["RTC_KEY_S"] == 4.0, gk["RTC_KEY_S"])
+ck("mặc định STREAM_RTC_KEY_S = 15 giây · PC 4 giây · TCP 3 giây (10/12aa)",
+   gk["RTC_KEY_S"] == 15.0 and gk["RTC_KEY_S_PC"] == 4.0 and gk["TCP_KEY_S"] == 3.0, (gk["RTC_KEY_S"], gk["RTC_KEY_S_PC"], gk["TCP_KEY_S"]))
 ck("máy chưa báo hiểu lệnh K → như cũ (1 giây)", ss()._iframe(60, 3000, 30) == 1.0, ss()._iframe(60, 3000, 30))
 gk["_CMD_SAID"]["127.0.0.1:16384"] = 1.0
-ck("đường UDP + bộ nén hiểu lệnh K → khung khoá mỗi 4 giây (có khai)", ss()._iframe(60, 3000, 30) == 4.0, ss()._iframe(60, 3000, 30))
-ck("… không khai (máy thật): tính theo khung/giây đang phát (30 → 2,0 ở 60 khung = 4 giây thật)", ss()._iframe(30, 3000) == 2.0, ss()._iframe(30, 3000))
-ck("… bitrate rất thấp (× 2) vẫn kẹp trần 5", ss()._iframe(60, 300, 30) == 5.0, ss()._iframe(60, 300, 30))
-ck("phiên không đi UDP (HELLO không rtc) → 1 giây", ss(want_rtc=False)._iframe(60, 3000, 30) == 1.0)
+ck("đường UDP web + bộ nén hiểu lệnh K → khung khoá mỗi 15 giây (có khai) · app PC giữ 4 giây",
+   ss()._iframe(60, 3000, 30) == 15.0 and ss(hello={"client": "pc"})._iframe(60, 3000, 30) == 4.0, ss()._iframe(60, 3000, 30))
+ck("… không khai (máy thật): tính theo khung/giây đang phát (30 → 7,5 ở 60 khung = 15 giây thật)", ss()._iframe(30, 3000) == 7.5, ss()._iframe(30, 3000))
+ck("… bitrate rất thấp (× 2) kẹp trần 30 cho web UDP và trần 5 cho PC",
+   ss()._iframe(60, 300, 30) == 30.0 and ss(hello={"client": "pc"})._iframe(60, 300, 30) == 5.0, ss()._iframe(60, 300, 30))
+ck("phiên không đi UDP (HELLO không rtc) + lệnh K → TCP_KEY_S (3 giây)", ss(want_rtc=False)._iframe(60, 3000, 30) == 3.0)
 hub.ready = False
-ck("máy chủ chưa có cbrtc (RTC_HUB chưa sẵn) → 1 giây", ss()._iframe(60, 3000, 30) == 1.0)
+ck("máy chủ chưa có cbrtc (RTC_HUB chưa sẵn) + lệnh K → TCP_KEY_S (3 giây)", ss()._iframe(60, 3000, 30) == 3.0)
 hub.ready = True
 ck("Android 9 / ô xem trước / kiểu cũ → như trước",
    ss(a9=True)._iframe(60, 3000) == 5.0 and ss(is_preview=True)._iframe(60, 3000) == 1.0 and ss(kf_legacy=True)._iframe(60, 3000, 30) == 1.0)
-gk["RTC_KEY_S"] = 0.0
-ck("STREAM_RTC_KEY_S=0 → tắt (1 giây)", ss()._iframe(60, 3000, 30) == 1.0)
+gk["RTC_KEY_S"] = 0.0; gk["TCP_KEY_S"] = 0.0
+ck("STREAM_RTC_KEY_S=0 + STREAM_TCP_KEY_S=0 → tắt (1 giây)", ss()._iframe(60, 3000, 30) == 1.0)
 ck("phiên giả không có want_rtc (test cũ) → SCR_KEY_S", gk["key_base_s"](types.SimpleNamespace()) == 1.0)
 ck("mất gói / bỏ khung vẫn xin khung IDR ngay (PLI · _dropx)",
    "if self._kcmd(): self._cbv_key(force=True); return" in method("Session", "_rtc_pli") and "if self._kcmd(): self._cbv_key()" in method("Session", "_dropx"))
