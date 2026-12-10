@@ -25,7 +25,7 @@ MUST = {
     "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all("),
     "windows/bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast("),
     "windows/panel.py": ("def ask_identity(", "def handoff_admin("),
-    "windows/phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync("),
+    "windows/phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due("),
     "windows/pcrelay.py": ("self.adm_told", "def _recheck("),
     "windows/vnrelay.py": ('VNRELAY_VER = "', "def udp_port("),
     "windows/vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),

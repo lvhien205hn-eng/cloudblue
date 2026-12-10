@@ -108,6 +108,8 @@ jobs:
         run: python3 .github/win-check/test_1012c_ngu.py
       - name: 10/12d — nền thương hiệu bắt buộc (Home cb_bg 0 · hình nền bị giả lập đặt lại → đặt lại · tải ảnh mới)
         run: python3 .github/win-check/test_1012d_nen.py
+      - name: 10/12e — xoá sâu máy giả lập lỗi + máy sót tắt ≥ 7 ngày · máy cũ đang chạy không bị đổi giao diện / nền
+        run: python3 .github/win-check/test_1012e_xoa.py
       - name: 05/12 — vòng đời máy thật + bảo mật Magisk + xoá sạch / tự kiểm (realphone.py, FakePhone)
         run: python3 windows/tests_realphone.py
       - name: 05/12 — ISO máy chủ máy thật + nguồn tải theo nhánh + REAL_AUTO_READY

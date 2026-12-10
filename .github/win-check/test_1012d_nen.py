@@ -76,7 +76,7 @@ G["HOME_BG"] = False; BC["out"] = "Broadcast completed: result=0"; CALLS.clear()
 r, _ = quiet(G["home_bg"], "cp_c", "127.0.0.1:5559")
 ck("HOME_BG=0 → tắt hẳn", r is False and not CALLS)
 ck("_lch_state đọc dấu .cb_bg cùng lệnh adb (không thêm lượt adb)", "echo B=$(cat /data/local/tmp/.cb_bg 2>/dev/null)" in PCS and '_LCH_B[s_] = kv.get("B", "").strip()' in PCS)
-ck("set_launcher gọi home_bg (force khi vừa cài)", 'if home_bg(name, s_, force="cài" in did)' in PCS)
+ck("set_launcher gọi home_bg (force khi vừa cài)", ('if home_bg(name, s_, force="cài" in did)' in PCS or 'if "cài" in did and home_bg(name, s_, force=True)' in PCS))
 
 # ============================================================== 2. hình nền hệ thống bị giả lập đặt lại
 print("\n2. hình nền hệ thống: giả lập đặt lại → đặt lại ảnh CloudBlue")
@@ -178,10 +178,10 @@ ck("winpc/manifest.json ghi đúng sha256 ảnh mới (tao-iso kiểm sau khi t�
 print("\n5. phát hành 10/12d")
 def gen(s):
     m = re.search(r"cb-gen:\s*(\d+)", s); return int(m.group(1)) if m else 0
-ck("phonectl PCTL_SUB 10/12d · cb-gen ≥ 2026121004", re.search(r'^PCTL_SUB = "10/12d"', PCS, re.M) and gen(PCS) >= 2026121004)
-ck("sua-tat-ca VER 10/12d · cb-gen ≥ 2026121004 · lịch sử", re.search(r'^VER = "10/12d"', SUA, re.M) and gen(SUA) >= 2026121004 and "#        10/12d — 🖼 NỀN THƯƠNG HIỆU" in SUA)
-ck("sua-tat-ca FILES khớp dấu phonectl", '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12d"', None)''' in SUA)
-ck("MUST (sua-tat-ca + guard): home_bg + wp_sync", SUA.count('"def _ngu_off(", "def home_bg(", "def wp_sync(")') == 1 and GRD.count('"def _ngu_off(", "def home_bg(", "def wp_sync(")') == 1)
+ck("phonectl PCTL_SUB 10/12d · cb-gen ≥ 2026121004", re.search(r'^PCTL_SUB = "10/12e"', PCS, re.M) and gen(PCS) >= 2026121004)
+ck("sua-tat-ca VER 10/12d · cb-gen ≥ 2026121004 · lịch sử", re.search(r'^VER = "10/12[de]"', SUA, re.M) and gen(SUA) >= 2026121004 and "#        10/12d — 🖼 NỀN THƯƠNG HIỆU" in SUA)
+ck("sua-tat-ca FILES khớp dấu phonectl", '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12e"', None)''' in SUA)
+ck("MUST (sua-tat-ca + guard): home_bg + wp_sync", SUA.count('"def _ngu_off(", "def home_bg(", "def wp_sync("') == 1 and GRD.count('"def _ngu_off(", "def home_bg(", "def wp_sync("') == 1)
 ck("không lộ khoá bí mật", not re.search(r"sb_secret_[A-Za-z0-9]{20,}|sbp_[A-Za-z0-9]{20,}", PCS))
 
 print(f"\n== {OK[0]} đạt · {OK[1] - OK[0]} hỏng")
