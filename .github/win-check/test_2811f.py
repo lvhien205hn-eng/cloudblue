@@ -149,8 +149,9 @@ G7 = {"time": _tm, "datetime": _dt, "json": json, "os": os, "re": re, "urllib": 
       "_clean": {"next": 0.0, "idle_next": 0.0, "site": {}, "site_t": 0.0, "down": None, "alive_t": 0.0, "said": {}},
       "_CLK": {"off": 0.0, "s": [], "fix_t": 0.0, "set_t": 0.0, "said": 0.0, "last": ""}}
 G7["urllib"].error = _ue
+G7["IDLE_USE_F"] = os.path.join(tmp, "redroid-khong-co", "idle.json")     # 10/12c: chưa có idle.json → chỉ xét máy ngủ như cũ
 pick(CPM, ("_site_data", "idle_purge_days", "_down_load", "alive_mark", "_down_overlap", "idle_purge", "CLEAN_LBL", "_bg_clean", "clock_off", "_clock_job",
-           "parse_dt"), G7, "cloudphoned.py")
+           "parse_dt", "_idle_use"), G7, "cloudphoned.py")
 r, out = quiet(G7["_bg_clean"])
 ck("gọi rpc/cp_auto_clean · có dọn → in + báo Telegram đủ từng loại", ("POST", "rpc/cp_auto_clean", {}) in CALLS and NOTE
    and "2 máy cũ đổi Android xoá kẹt" in NOTE[0] and "1 đổi Android quá 1 giờ" in NOTE[0], (CALLS[:3], NOTE, out))
@@ -228,8 +229,8 @@ quiet(G7["alive_mark"], True)
 ck("khởi động lại nhanh (2 phút) → không tính là tắt", len(json.load(open(G7["DOWN_F"]))) == 1)
 ck("_down_overlap: chỉ phần nằm trong khoảng hỏi", G7["_down_overlap"](dn[0][0] - 100, dn[0][0] + 100) == 100.0)
 ck("vòng chính: ~5 phút bg_job('clean') + alive_mark mỗi vòng · lúc bật alive_mark(start=True) · bản 28/11f → nay 28/11h",
-   'bg_job("clean", _bg_clean)' in CPD and "alive_mark()" in CPD and "alive_mark(start=True)" in CPD and 'CPD_VER = "09/12n"' in CPD
-   and "cloudphoned bản 09/12n chạy" in CPD)
+   'bg_job("clean", _bg_clean)' in CPD and "alive_mark()" in CPD and "alive_mark(start=True)" in CPD and 'CPD_VER = "10/12c"' in CPD
+   and "cloudphoned bản 10/12c chạy" in CPD)
 ck("_bg_dondep dùng --mocoi; phonectl cũ không hiểu → chạy lại như cũ", 'phonectl(["dondep", "--xoa", "--mocoi"])' in CPD
    and '"unrecognized arguments" in ((r.stdout or "") + (r.stderr or "")): r = phonectl(["dondep", "--xoa"])' in CPD)
 
@@ -305,7 +306,7 @@ ck("chưa có cbwp.apk đúng md5 (chưa ghim / tải lỗi) → None, không c�
 ck("set_wallpaper: Android 12+ (sdk ≥ 31 · 02/12, trước là 13+) → app trợ giúp trước, lỗi mới về cách chép file cũ · WALLPAPER_APP=0 tắt · Android cũ hơn giữ cách cũ",
    'if CONF.get("WALLPAPER_APP", "1") == "1" and sdk >= 31:' in PCS and "r = _wp_by_app(name, s_, ver, force)" in PCS
    and "if r is not None: return r" in PCS and re.search(r'WPA_FILE = \("cbwp\.apk", "([0-9a-f]{32})?"\)', PCS))
-ck("phonectl 28/11f → nay 28/11h (sua-tat-ca cài theo dấu này)", 'PCTL_SUB = "09/12n"' in PCS)
+ck("phonectl 28/11f → nay 28/11h (sua-tat-ca cài theo dấu này)", 'PCTL_SUB = "10/12c"' in PCS)
 
 # ============================================================== 5. sua-tat-ca
 print("5. sua-tat-ca · 3b đồng bộ giờ / TLS 1.2 / Windows 1511 · tải qua PowerShell · chứng chỉ gốc")
@@ -392,7 +393,7 @@ for f, nm in (("cloudphoned.py", "cloudphoned"), ("windows/phonectl.py", "phonec
        and r"C:\CloudBluePC\os\cacert.pem" in src and '"pip._vendor.certifi"' in src)
 BSS = open(os.path.join(ROOT, "windows", "bluestream.py"), encoding="utf-8").read()
 ck("sua-tat-ca 28/11f: dấu đủ 5 file + dòng khởi động bluestream 28/11f có trong bluestream.py",
-   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b") and sua.MARK_RUN["bluestream"] in BSS and 'BS_SUB = "06/12g"' in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
+   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c") and sua.MARK_RUN["bluestream"] in BSS and 'BS_SUB = "06/12g"' in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
 
 # ============================================================== 6. Tối ưu Windows
 print("6. panel / cpapi / ISO máy chủ · Tối ưu Windows không lỗi khi không có Defender")

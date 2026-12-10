@@ -104,6 +104,8 @@ jobs:
         run: python3 .github/win-check/test_1012_udp.py
       - name: 10/12b — bảng mở quyền thường tự chuyển sang bảng Admin (tác vụ BlueRoblox, không hỏi UAC)
         run: python3 .github/win-check/test_1012b_panel.py
+      - name: 10/12c — tắt ngủ đông · xoá máy không ai dùng ≥ N ngày · ảnh nền mọi máy · khởi động lại máy chủ khi giả lập treo
+        run: python3 .github/win-check/test_1012c_ngu.py
       - name: 05/12 — vòng đời máy thật + bảo mật Magisk + xoá sạch / tự kiểm (realphone.py, FakePhone)
         run: python3 windows/tests_realphone.py
       - name: 05/12 — ISO máy chủ máy thật + nguồn tải theo nhánh + REAL_AUTO_READY

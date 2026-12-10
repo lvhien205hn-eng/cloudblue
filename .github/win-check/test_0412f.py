@@ -108,10 +108,10 @@ t = ns["diag_text"]("---PROP\nsys.boot_completed=\n---HOME\nrole=vn.cloudblue.la
 ck("diag_text in các dòng [HOME]", "[HOME] role=vn.cloudblue.launcher" in t and "[HOME] cbhome_off=1" in t, t)
 
 print("== dấu bản (sua-tat-ca cài theo dấu này)")
-ck("phonectl PCTL_SUB 04/12f · số đời 2026120501", re.search(r'^PCTL_SUB = "(04/12[f-z]|0[5-9]/12[a-z])"', PCS, re.M) and gen(PCS) >= 2026120501)
+ck("phonectl PCTL_SUB 04/12f · số đời 2026120501", re.search(r'^PCTL_SUB = "(04/12[f-z]|0[5-9]/12[a-z]|1[0-9]/12[a-z])"', PCS, re.M) and gen(PCS) >= 2026120501)
 ck("sua-tat-ca VER 04/12f · số đời 2026120502 · FILES theo dấu phonectl mới · có dòng giải thích",
    re.search(r'^VER = "(04/12[f-z]|05/12[a-z]|(0[6-9]|[12][0-9]|3[01])/12[a-z])"$', SUA, re.M) and gen(SUA) >= 2026120502
-   and re.search(r"""\("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "(04/12[f-z]|0[5-9]/12[a-z])"', None\)""", SUA) and "04/12f — phonectl: cứu máy kẹt khởi động chắc hơn" in SUA)
+   and re.search(r"""\("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "(04/12[f-z]|0[5-9]/12[a-z]|1[0-9]/12[a-z])"', None\)""", SUA) and "04/12f — phonectl: cứu máy kẹt khởi động chắc hơn" in SUA)
 
 print(f"\n{OK} đạt · {FAIL} hỏng")
 sys.exit(1 if FAIL else 0)

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120901 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121003 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -1004,7 +1004,7 @@ def _stop_marks(iv):
 # `phonectl quyen` xem quyền từng máy · `phonectl quyen --sua` (Admin) khởi động lại đúng các máy đang chạy sai quyền. Tắt: PRIV_GUARD=0
 PRIV_GUARD = str(CONF.get("PRIV_GUARD", "1")).strip() != "0"
 PRIV_VER = "17/11e2"          # 17/11e2: chỉ chặn khi người gõ lệnh · thấy cả MuMuVMMSVC · --sua tắt êm cùng lúc, bật theo lượt, kiểm lại
-PCTL_SUB = "09/12n"           # 09/12n: 🧹 dondep --mocoi xoá BẢN TRÙNG (máy tắt ở đây mà khách dùng bản ở máy chủ khác còn sống, thấy liền ≥ 24 giờ) + MÁY THỬ admin tạo tay hết hạn ≥ 24 giờ (không có dòng web, đang tắt) · 06/12d: ⚖️ cân CPU giữa 2 CPU (cpufair — dời máy ảo từ nhóm CPU nóng sang nhóm nguội, đổi nhóm từng luồng, máy vẫn chạy) · 04/12f: cứu máy kẹt khởi động — TẮT hẳn CloudBlue Home bản cũ (đổi màn hình chính lúc kẹt không đủ, đo trên 2 máy khách) + diag in màn hình chính · 04/12e: máy Android 15 KẸT KHỞI ĐỘNG vì CloudBlue Home bản cũ (màn đen, khởi động lại vẫn kẹt) → lượt canh launcher tự trả màn hình chính gốc + khởi động lại máy; chưa có bản mới thì không đặt lại (home_heal) · 04/12c: Cửa hàng Play hết bị cấm chạy nền (cấm làm Play văng / tải treo — PLAY_FREE_SH; máy đang bị cấm tự trả lại qua perms 5 phút / lần) · 03/12m: sổ khởi động lại (logs/restarts.jsonl — máy nào bị tắt-bật lại, lệnh nào, lúc nào → thẻ máy chủ trên web admin) · 03/12l: chỉ đổi dấu bản (cùng lượt với maythat.py — kiểm / chuẩn bị máy thật) · 03/12k: chỉ đổi dấu bản (cùng lượt với cpapi 03/12k — thay VPS trung chuyển bằng SSH) · 03/12j: Android 15 — nhận ổ chung theo tên / điểm gắn (mọi kiểu ổ), ẩn mục trong Files bằng root, báo lý do · 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
+PCTL_SUB = "10/12c"           # 10/12c: ⏻ admin khởi động lại / tắt máy chủ không kẹt khi giả lập treo (_prep_off có hạn giờ, win5) · 💤 TẮT NGỦ ĐÔNG (idle --khong-ngu: không cho máy nào ngủ thêm; máy đã ngủ để nguyên chờ xoá) + mốc "không ai dùng" (idle.json use — có người xem / app / game ở màn trước = đang dùng) để cloudphoned xoá máy không ai dùng N ngày · 09/12n: 🧹 dondep --mocoi xoá BẢN TRÙNG (máy tắt ở đây mà khách dùng bản ở máy chủ khác còn sống, thấy liền ≥ 24 giờ) + MÁY THỬ admin tạo tay hết hạn ≥ 24 giờ (không có dòng web, đang tắt) · 06/12d: ⚖️ cân CPU giữa 2 CPU (cpufair — dời máy ảo từ nhóm CPU nóng sang nhóm nguội, đổi nhóm từng luồng, máy vẫn chạy) · 04/12f: cứu máy kẹt khởi động — TẮT hẳn CloudBlue Home bản cũ (đổi màn hình chính lúc kẹt không đủ, đo trên 2 máy khách) + diag in màn hình chính · 04/12e: máy Android 15 KẸT KHỞI ĐỘNG vì CloudBlue Home bản cũ (màn đen, khởi động lại vẫn kẹt) → lượt canh launcher tự trả màn hình chính gốc + khởi động lại máy; chưa có bản mới thì không đặt lại (home_heal) · 04/12c: Cửa hàng Play hết bị cấm chạy nền (cấm làm Play văng / tải treo — PLAY_FREE_SH; máy đang bị cấm tự trả lại qua perms 5 phút / lần) · 03/12m: sổ khởi động lại (logs/restarts.jsonl — máy nào bị tắt-bật lại, lệnh nào, lúc nào → thẻ máy chủ trên web admin) · 03/12l: chỉ đổi dấu bản (cùng lượt với maythat.py — kiểm / chuẩn bị máy thật) · 03/12k: chỉ đổi dấu bản (cùng lượt với cpapi 03/12k — thay VPS trung chuyển bằng SSH) · 03/12j: Android 15 — nhận ổ chung theo tên / điểm gắn (mọi kiểu ổ), ẩn mục trong Files bằng root, báo lý do · 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
                               # 17/11e3: danh sách máy không bao giờ bị ghi đè khi đọc lỗi · đặt lại tên máy bị mất tên · quyen không đếm trùng
                               # 17/11e4: kiểm / sửa lẫn quyền chỉ trên máy chủ MuMu (LDPlayer / MEmu không có lỗi này → không đụng máy)
                               # 17/11f: máy chủ bật lại → bật máy khách SONG SONG, máy có khách đang chờ lên trước, máy treo lúc bật tự bật lại ·
@@ -1804,11 +1804,13 @@ def _wp_by_app(name, s_, ver, force=False):
     print(f"   ({name}: app ảnh nền chưa đặt được: {res[:120] or 'không trả lời'} — dùng cách cũ)", flush=True)
     return None
 
-def set_wallpaper(name, port, force=False):
+def set_wallpaper(name, port, force=False, gentle=False):
     """Ảnh nền CloudBlue cho máy: chép thẳng vào file ảnh nền của Android (cần root) rồi khởi động lại giao diện ~30 giây.
        Mỗi máy chỉ đặt 1 lần cho mỗi phiên bản ảnh. Ra ảnh mới → máy đang dùng ảnh nền cũ của mình được chép sẵn ảnh mới,
        KHÔNG khởi động lại (khách không bị gián đoạn) — ảnh mới hiện từ lần khởi động sau. Khách đã TỰ ĐỔI ảnh nền → giữ ảnh của khách.
-       28/11f: Android 13+ → app trợ giúp cbwp.apk (xem _wp_by_app), lỗi mới về cách này."""
+       28/11f: Android 13+ → app trợ giúp cbwp.apk (xem _wp_by_app), lỗi mới về cách này.
+       10/12c gentle=True (lượt tự áp dụng cho MỌI máy đang chạy, chủ 10/12 "nền áp dụng all máy"): KHÔNG BAO GIỜ khởi động lại giao diện
+       (khách đang treo game không bị văng) — Android 12+ đặt ngay bằng app, Android cũ hơn chỉ chép sẵn ảnh (hiện từ lần bật máy sau)."""
     if CONF.get("WALLPAPER", "1") != "1" or not os.path.isfile(WP): return False
     s_ = f"127.0.0.1:{port}"; ver = wp_ver(); quiet = False
     android_ready(port, 45)
@@ -1830,6 +1832,7 @@ def set_wallpaper(name, port, force=False):
                 quiet = True
             elif "HAS_WP" in has_real:
                 adb("-s", s_, "shell", f"echo {ver} > /data/local/tmp/.br_wp", timeout=15); return False
+    if gentle: quiet = True                                    # 10/12c: chỉ chép sẵn, không khởi động lại giao diện
     adb("-s", s_, "push", WP, "/data/local/tmp/br_wp.png", timeout=120)
     sc = ("D=/data/system/users/0; mkdir -p $D; "
           "cp /data/local/tmp/br_wp.png $D/wallpaper && chown system:system $D/wallpaper && chmod 600 $D/wallpaper && "
@@ -1840,6 +1843,8 @@ def set_wallpaper(name, port, force=False):
         if "WP_OK" in so:
             print(f"   🖼 {name}: đã chép ảnh nền CloudBlue mới (hiện từ lần khởi động sau)", flush=True)
             return True
+    if gentle:
+        print(f"   ({name}: chưa chép được ảnh nền (su lỗi) — để lần bật máy sau)", flush=True); return False
     if EMU == "ld":
         so = adb("-s", s_, "shell", "su -c '" + sc + "'", timeout=60).stdout or ""
         if "WP_OK" in so:
@@ -5738,7 +5743,12 @@ def cmd_serverinfo(a):
           "uptime_h": round(_uptime() / 3600, 1), "running": sum(1 for x in v.values() if x["running"]), "phones": len(st["phones"]),
           "sleeping": sum(1 for p in st["phones"] if _asleep(p)), "pending": os.path.isfile(RB_F),
           "boot_par": _bootall_par(), "boot_gap": BOOT_GAP, "boot_rescue": BOOT_RESCUE_S, "ver": PCTL_SUB,
-          "idle_h": IDLE_H if IDLE_H > 0 and IDLE_MIN > 0 else 0, "idle_min": IDLE_MIN}, ensure_ascii=False))
+          "idle_h": IDLE_H if IDLE_H > 0 and IDLE_MIN > 0 and not _ngu_off() else 0, "idle_min": IDLE_MIN, "ngu_off": _ngu_off()}, ensure_ascii=False))
+def _ngu_off():
+    """10/12c: lượt đo gần nhất (cloudphoned) chạy --khong-ngu = web đang TẮT ngủ đông."""
+    try:
+        with open(IDLE_F, encoding="utf-8") as f: return (json.load(f) or {}).get("_ngu") == 0
+    except Exception: return False
 def _soft_off_all(wait=90, quiet=False):
     """17/11f — TẮT ÊM mọi máy đang chạy trước khi khởi động lại / tắt máy chủ (KHÔNG mất dữ liệu): từng máy `sync` (ghi hết dữ liệu đang
        chờ xuống đĩa) rồi cho ANDROID tự tắt (reboot -p: đóng app, gỡ ổ dữ liệu sạch rồi mới tắt) — mọi máy làm CÙNG LÚC. Trước: lệnh tắt
@@ -5793,6 +5803,26 @@ def cmd_tatem(a):
     print(("✓ Đã tắt êm hết " + str(n0) + " máy" if not left else f"⚠ còn {left} máy chưa tắt hẳn") + " — giờ khởi động lại / tắt Windows được, dữ liệu khách an toàn."
           " Windows lên lại → máy tự bật. KHÔNG khởi động lại trong 15 phút → máy cũng tự bật lại.", flush=True)
     print(f"TATEM {json.dumps({'held': len(names), 'running': nrun, 'left': left})}")
+def _prep_off(a, budget=None):
+    """10/12c: GIỮ + TẮT ÊM trước khi khởi động lại / tắt máy chủ — chạy trong luồng riêng, có HẠN GIỜ. Trước: giả lập treo (memuc đợi khoá
+       mãi) → _reboot_hold / _soft_off_all kẹt theo → lệnh khởi động lại của admin không bao giờ tới shutdown, máy chủ treo luôn (win5 10/12).
+       Quá hạn → bỏ qua, Windows vẫn khởi động lại (shutdown /f tắt nốt; Windows lên lại bootall bật lại máy khách). Trả (số máy đang chạy, số
+       máy còn chạy) — không biết thì (-1, -1)."""
+    import threading
+    if budget is None: budget = min(300.0, float(getattr(a, "wait", 90) or 90) + 120.0)
+    out = {}
+    def body():
+        try:
+            names, nrun = _reboot_hold(); out["nrun"] = nrun
+            print(f"1/3 Tắt êm {nrun} máy khách đang chạy — Android ghi xong dữ liệu rồi mới tắt (bảng không tự bật lại trong lúc này)…", flush=True)
+            n0, left = _soft_off_all(wait=a.wait); out["left"] = left
+        except BaseException as e: out["err"] = repr(e)[:160]
+    th = threading.Thread(target=body, daemon=True); th.start(); th.join(budget)
+    if th.is_alive():
+        print(f"   ⚠ giả lập không trả lời sau {int(budget)} giây (treo) — bỏ bước tắt êm, Windows tắt nốt máy khách", flush=True)
+        return out.get("nrun", -1), -1
+    if out.get("err"): print("   ⚠ bước tắt êm lỗi: " + out["err"] + " — vẫn khởi động lại", flush=True)
+    return out.get("nrun", -1), out.get("left", 0 if not out.get("err") else -1)
 def cmd_rebootserver(a, off=False):
     """Admin ép KHỞI ĐỘNG LẠI CẢ MÁY CHỦ: giữ các máy khách đang chạy (bảng không tự bật lại giữa chừng) → tắt êm hết → shutdown /r /f.
        Windows lên lại: tự đăng nhập → bảng --auto → bootall trả các máy đã giữ rồi bật lại hết (app, dữ liệu giữ nguyên).
@@ -5802,30 +5832,26 @@ def cmd_rebootserver(a, off=False):
     if not _autologon() and not a.anyway:
         print("NO_AUTOLOGON Windows chưa bật tự đăng nhập (bảng CloudBlue → 🔑 Tự đăng nhập + tự chạy) — khởi động lại sẽ dừng ở màn hình mật khẩu, máy khách tắt tới khi có người đăng nhập.")
         sys.exit(7)
-    names, nrun = _reboot_hold()
-    print(f"1/3 Tắt êm {nrun} máy khách đang chạy — Android ghi xong dữ liệu rồi mới tắt (bảng không tự bật lại trong lúc này)…", flush=True)
-    n0, left = _soft_off_all(wait=a.wait)
-    print("   ✓ đã tắt hết" if not left else f"   ⚠ còn {left} máy chưa tắt hẳn — Windows sẽ tắt nốt", flush=True)
+    nrun, left = _prep_off(a)
+    if left >= 0: print("   ✓ đã tắt hết" if not left else f"   ⚠ còn {left} máy chưa tắt hẳn — Windows sẽ tắt nốt", flush=True)
     print(f"2/3 Khởi động lại Windows sau {a.delay} giây…", flush=True)
     r = run(["shutdown", "/r", "/f", "/t", str(a.delay), "/c", "CloudBlue: admin khoi dong lai may chu"], 60)
     if r.returncode not in (0, None):
         _reboot_release(force=True)
         print("❌ Windows không cho khởi động lại: " + ((r.stdout or "") + (r.stderr or "")).strip()[-200:] + " — đã trả lại máy khách (bảng tự bật lại trong ~1 phút).")
         sys.exit(8)
-    print(f"REBOOT_OK Windows khởi động lại sau {a.delay} giây · {nrun} máy khách tự bật lại khi Windows lên (khoảng 3–8 phút).")
+    print(f"REBOOT_OK Windows khởi động lại sau {a.delay} giây · {max(nrun, 0) or 'các'} máy khách tự bật lại khi Windows lên (khoảng 3–8 phút).")
 
 def _shutdown_server(a):
-    names, nrun = _reboot_hold()
-    print(f"1/3 Tắt êm {nrun} máy khách đang chạy — Android ghi xong dữ liệu rồi mới tắt (bảng không tự bật lại trong lúc này)…", flush=True)
-    n0, left = _soft_off_all(wait=a.wait)
-    print("   ✓ đã tắt hết" if not left else f"   ⚠ còn {left} máy chưa tắt hẳn — Windows sẽ tắt nốt", flush=True)
+    nrun, left = _prep_off(a)
+    if left >= 0: print("   ✓ đã tắt hết" if not left else f"   ⚠ còn {left} máy chưa tắt hẳn — Windows sẽ tắt nốt", flush=True)
     print(f"2/3 Tắt Windows sau {a.delay} giây…", flush=True)
     r = run(["shutdown", "/s", "/f", "/t", str(a.delay), "/c", "CloudBlue: admin tat may chu"], 60)
     if r.returncode not in (0, None):
         _reboot_release(force=True)
         print("❌ Windows không cho tắt máy: " + ((r.stdout or "") + (r.stderr or "")).strip()[-200:] + " — đã trả lại máy khách (bảng tự bật lại trong ~1 phút).")
         sys.exit(8)
-    print(f"SHUTDOWN_OK Windows tắt sau {a.delay} giây · bấm nút nguồn bật máy chủ lại thì {nrun} máy khách tự bật lại"
+    print(f"SHUTDOWN_OK Windows tắt sau {a.delay} giây · bấm nút nguồn bật máy chủ lại thì {max(nrun, 0) or 'các'} máy khách tự bật lại"
           + ("" if _autologon() else " — ⚠ Windows CHƯA bật tự đăng nhập: bật máy xong phải đăng nhập Windows thì máy khách mới chạy") + ".")
 def cmd_shutdownserver(a): cmd_rebootserver(a, off=True)
 
@@ -6216,15 +6242,19 @@ def _viewers():
         ok = time.time() - float(d.get("t") or 0) < 180 and int(d.get("wake") or 0) >= 1
         return ok, {str(k): float(x) for k, x in (d.get("seen") or {}).items()}
     except Exception: return False, {}
-def _idle_load():
+def _idle_load(keep_use=False):
     """Mốc từng máy {tên: {"act": lượt đo đầu tiên thấy máy KHÔNG có việc (hoặc lúc Android bật), "since": bắt đầu chuỗi đứng yên liền,
-       "busy": lượt gần nhất thấy máy có việc (chỉ để xem)}}.
-       {} = chưa có / file hỏng / mốc quá cũ (tính lại từ đầu) · None = file đang bận, không đọc được → lượt này KHÔNG đo (giữ mốc)."""
+       "busy": lượt gần nhất thấy máy có việc (chỉ để xem), "use" (10/12c): lần cuối thấy máy ĐƯỢC DÙNG (có người xem / app / game ở màn
+       trước / app chạy nền) — KHÔNG tính lại khi máy khởi động lại, "k": kết quả lượt đo gần nhất}} · "_ngu": 0 = lượt gần nhất chạy --khong-ngu.
+       {} = chưa có / file hỏng / mốc quá cũ (tính lại từ đầu; keep_use=True → giữ riêng mốc "use") · None = file đang bận, không đọc được
+       → lượt này KHÔNG đo (giữ mốc)."""
     for k in range(4):
         try:
             age = time.time() - os.path.getmtime(IDLE_F)
             with open(IDLE_F, encoding="utf-8") as f: d = json.load(f)
-            if not isinstance(d, dict) or not (-300 <= age <= IDLE_GAP_S): return {}
+            if not isinstance(d, dict): return {}
+            if not (-300 <= age <= IDLE_GAP_S):
+                return {n: {"use": e["use"]} for n, e in d.items() if isinstance(e, dict) and e.get("use")} if keep_use else {}
             return d
         except FileNotFoundError: return {}
         except ValueError: return {}                   # file hỏng (máy chủ bị tắt ngang lúc đang ghi) → coi như chưa có
@@ -6798,7 +6828,11 @@ def cmd_cpufair(a):
 
 def cmd_idle(a):
     """Gọi định kỳ (cloudphoned ~2 phút/lần). 18/11a: máy chỉ NGỦ khi IDLE_STOP_H giờ (18) liền không ai mở máy + không thấy máy có việc,
-       và IDLE_STOP_MIN phút (30) gần nhất lượt đo nào cũng thấy máy đứng yên. --dry: chỉ in, không tắt máy nào, không ghi mốc."""
+       và IDLE_STOP_MIN phút (30) gần nhất lượt đo nào cũng thấy máy đứng yên. --dry: chỉ in, không tắt máy nào, không ghi mốc.
+       10/12c (chủ 10/12 08:44 "tắt ngủ đông, máy không được ngủ"): --khong-ngu = vẫn đo + ghi mốc "use" (lần cuối máy được dùng) nhưng
+       KHÔNG cho máy nào ngủ. Máy đã ngủ từ trước KHÔNG đánh thức (chủ 09:35 "máy nào đã mốc không dùng xoá luôn, không cần đánh thức"):
+       để nguyên, khách mở là bật, không ai mở đủ hạn thì cloudphoned xoá như cũ."""
+    nosleep = bool(getattr(a, "khong_ngu", False))
     mins = IDLE_MIN if a.min is None else a.min
     hrs = IDLE_H if getattr(a, "gio", None) is None else a.gio
     if mins <= 0 or hrs <= 0: print("IDLE_OFF tính năng đang tắt (IDLE_STOP_MIN=0 hoặc IDLE_STOP_H=0)"); return
@@ -6806,7 +6840,7 @@ def cmd_idle(a):
     fresh, seen = _viewers()
     if not fresh and not a.dry:
         print("IDLE_SKIP phát hình (bluestream) bản biết đánh thức máy chưa chạy → không cho máy nào ngủ"); return
-    st = load(); v = vms_sure(); t = time.time(); old = _idle_load(); new = {}
+    st = load(); v = vms_sure(); t = time.time(); old = _idle_load(keep_use=True); new = {}
     if not v:                                              # giả lập đang bận / lỗi → KHÔNG coi là "mọi máy đã tắt" (sẽ xoá hết mốc 18 giờ)
         print(f"IDLE_SKIP không đọc được danh sách máy của {EMU_NAME} (đang bận) → lượt này không đo, giữ nguyên mốc"); return
     if old is None:
@@ -6830,17 +6864,22 @@ def cmd_idle(a):
     for p, (kind, why, ago, up) in zip(cands, res):
         nm = p["name"]; e = old.get(nm); e = e if isinstance(e, dict) else {}
         if kind == "busy":                                 # CHẮC CHẮN máy đang có việc → bỏ mốc: 18 giờ sẽ tính từ LƯỢT ĐO ĐẦU TIÊN thấy máy
-            new[nm] = {"busy": t}                          # hết việc (việc có thể còn chạy tới sát lượt đó — không tính từ lượt này)
+            new[nm] = {"busy": t, "use": t, "k": "busy"}   # hết việc (việc có thể còn chạy tới sát lượt đó — không tính từ lượt này)
             if talk: print(f"  {nm}: không rảnh — {why}")
             continue
+        use = mark(e, "use", "act", "since")               # 10/12c: lần cuối máy được dùng — KHÔNG lùi theo lúc Android bật (máy chủ khởi động lại
+                                                           # tự bật máy ≠ khách dùng); bản cũ chưa có "use" → lấy mốc "không có việc" cũ
         act = mark(e, "act", "since")                      # bản trước 18/11a chỉ ghi "since" (máy đứng yên từ lúc đó) → lấy làm mốc
         if up is not None and up >= 0: act = max(act, min(t, t - up))      # máy vừa bật / khởi động lại → 18 giờ tính từ lúc Android chạy
         if kind != "idle":                                 # không chắc → lượt này không cho ngủ, đếm lại chuỗi "đứng yên liền"
-            new[nm] = {"act": act}
+            new[nm] = {"act": act, "use": use, "k": kind}
             if talk: print(f"  {nm}: không rảnh — {why}")
             continue
         n_idle += 1
-        since = mark(e, "since"); new[nm] = {"act": act, "since": since}
+        since = mark(e, "since"); new[nm] = {"act": act, "since": since, "use": use, "k": "idle"}
+        if nosleep:                                        # 10/12c: tắt ngủ đông — chỉ ghi mốc
+            if talk: print(f"  {nm}: đứng yên {_dur(t - since)} ({why}) · không ai dùng {_dur(t - use)} — KHÔNG cho ngủ (đã tắt ngủ đông)")
+            continue
         rest = max(mins * 60 - (t - since), need - ago, need - (t - act))
         if rest > 0:
             if talk:
@@ -6852,8 +6891,18 @@ def cmd_idle(a):
         ok, how = _sleep_one(p, f"{hrs:g} giờ không ai mở máy, không có việc · {why}", view_s=max(120.0, need))
         print(("NGU " if ok else "NGU_LOI ") + f"{nm}: {how}", flush=True)
         if ok: n_slept += 1; new.pop(nm, None)
-    if not a.dry and not _idle_save(new):
-        print("IDLE_SKIP không ghi được redroid/idle.json (file đang bận) → mốc của lượt này chưa lưu, lượt sau ghi lại")
+    names = {p["name"] for p in st["phones"]}
+    for nm, e in old.items():                              # 10/12c: máy lượt này không đo (đang tắt / bật lại / tạm dừng) → giữ mốc "use"
+        if nm in names and nm not in new and isinstance(e, dict) and e.get("use"): new[nm] = {"use": e["use"]}
+    if not a.dry:
+        new["_ngu"] = 0 if nosleep else 1
+        if not _idle_save(new):
+            print("IDLE_SKIP không ghi được redroid/idle.json (file đang bận) → mốc của lượt này chưa lưu, lượt sau ghi lại")
+    if nosleep:
+        left = sum(1 for p in st["phones"] if _asleep(p))
+        print(f"IDLE_OK {len(cands)} máy đang chạy · {n_idle} máy rảnh · NGỦ ĐÔNG TẮT (không cho máy nào ngủ thêm) · {left} máy ngủ từ trước để nguyên"
+              f" (khách mở là bật · không ai mở đủ hạn thì tự xoá)")
+        return
     print(f"IDLE_OK {len(cands)} máy đang chạy · {n_idle} máy rảnh · {n_slept} máy vừa cho ngủ · ngưỡng {hrs:g} giờ không ai mở máy + không có việc, "
           f"{mins:g} phút đứng yên liền, CPU < {IDLE_CPU:g}%")
 
@@ -7486,11 +7535,14 @@ def cmd_gfxget(a):
     m = re.search(r"Value:\s*(\d)", o)
     print("GFX=" + ("opengl" if m and m.group(1) == "0" else "directx" if m else "unknown"))
 def cmd_wallpaper(a):
-    v = vms()
+    v = vms(); n = 0
     for p in load()["phones"]:
-        if (a.all or p["name"] == a.name) and is_running(p["name"], p, v):
-            adb_connect(p["port"]); set_wallpaper(p["name"], p["port"], force=a.force)
-    print("Xong.")
+        if (a.all or p["name"] == a.name) and is_running(p["name"], p, v) and not (a.nhe and p.get("hold")):
+            adb_connect(p["port"])
+            try:
+                if set_wallpaper(p["name"], p["port"], force=a.force, gentle=a.nhe): n += 1
+            except Exception as e: print(f"   ({p['name']}: ảnh nền lỗi: {e!r})", flush=True)
+    print(f"WP_ALL {n} máy vừa đặt ảnh nền" if a.nhe else "Xong.")
 def cmd_template(a):
     """template           : xem máy mẫu + các cài đặt sẽ chép
        template TÊN       : đặt máy mẫu (tên máy trong Multiple Instance Manager)
@@ -7707,7 +7759,9 @@ def main():
     # launcher còn làm cùng lượt: 🔒 share_lock — tách máy khỏi ổ chung của giả lập (mỗi máy chỉ thấy dữ liệu của mình)
     bsn = s.add_parser("brandscan"); bsn.add_argument("--quiet", action="store_true"); bsn.set_defaults(f=cmd_brandscan)
     gb = s.add_parser("gfxboot"); gb.add_argument("name", nargs="?", default=""); gb.add_argument("--xem", action="store_true"); gb.set_defaults(f=cmd_gfxboot)
-    wp = s.add_parser("wallpaper"); wp.add_argument("name", nargs="?", default=""); wp.add_argument("--all", action="store_true"); wp.add_argument("--force", action="store_true"); wp.set_defaults(f=cmd_wallpaper)
+    wp = s.add_parser("wallpaper"); wp.add_argument("name", nargs="?", default=""); wp.add_argument("--all", action="store_true"); wp.add_argument("--force", action="store_true")
+    wp.add_argument("--nhe", action="store_true")             # 10/12c: lượt tự áp dụng cho mọi máy — không khởi động lại giao diện máy nào
+    wp.set_defaults(f=cmd_wallpaper)
     tp = s.add_parser("template"); tp.add_argument("name", nargs="?", default=""); tp.add_argument("--apply", action="store_true"); tp.set_defaults(f=cmd_template)
     hd = s.add_parser("hide"); hd.add_argument("name", nargs="?", default=""); hd.set_defaults(f=cmd_hide)
     he = s.add_parser("heal"); he.add_argument("--orphans", action="store_true"); he.set_defaults(f=cmd_heal)
@@ -7715,6 +7769,7 @@ def main():
     cf = s.add_parser("cpufair"); cf.add_argument("--dry", action="store_true"); cf.add_argument("--reset", action="store_true"); cf.set_defaults(f=cmd_cpufair)   # 06/12d: cân CPU giữa 2 CPU
     il = s.add_parser("idle"); il.add_argument("--min", type=float, default=None); il.add_argument("--dry", action="store_true")
     il.add_argument("--gio", type=float, default=None)          # 18/11a: số giờ không ai mở máy + không có việc (mặc định IDLE_STOP_H = 18)
+    il.add_argument("--khong-ngu", action="store_true")         # 10/12c: tắt ngủ đông — chỉ đo + ghi mốc "use", không cho máy nào ngủ
     il.add_argument("--verbose", "-v", action="store_true"); il.set_defaults(f=cmd_idle)
     sl = s.add_parser("sleep"); sl.add_argument("name"); sl.add_argument("--force", action="store_true"); sl.set_defaults(f=cmd_sleep)
     wk = s.add_parser("wake"); wk.add_argument("name", nargs="?", default=""); wk.add_argument("--all", action="store_true"); wk.set_defaults(f=cmd_wake)
