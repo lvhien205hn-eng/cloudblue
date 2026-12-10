@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121020 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121021 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -2187,7 +2187,7 @@ def relay_info(path=None):
 RS_LOG_F = os.path.join(HOME, "logs", "restarts.jsonl")
 ROUTES_F = os.path.join(HOME, "logs", "routes.json")
 ROUTE_KEYS = ("lan", "pub", "vps", "cf", "?")
-VT_KEYS = ("turn", "frp", "direct", "udp", "tcp", "fall", "cut", "cong")
+VT_KEYS = ("turn", "frp", "direct", "udp", "tcp", "park", "fall", "cut", "cong")
 
 def restart_info(path=None, now=None):
     """Tóm tắt 24 giờ: {n24 lần khởi động lại, n1 trong 1 giờ qua, m24 số máy khác nhau, op24 lần tắt/cho ngủ (không kèm bật lại),
