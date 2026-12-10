@@ -65,7 +65,7 @@ ck("bấm Home → CloudBlue Home đứng trên cùng", HOME in t1 or PKG + "/vn
 shot("1-man-chinh")
 x1 = dump()
 ck("MẶC ĐỊNH TIẾNG VIỆT dù máy để tiếng Anh: ô 'Tìm ứng dụng', ngày kiểu 'Thứ …, 3 tháng 12'", "Tìm ứng dụng" in x1 and "Search apps" not in x1 and re.search(r'(?i)text="(thứ|chủ)[^"]*tháng', x1) is not None, re.findall(r'text="([^"]{3,40})"', x1)[:12])
-ck("màn chính có nhãn CloudBlue + ô tìm + đồng hồ (dạng HH:mm)", "CloudBlue" in x1 and ("Search apps" in x1 or "Tìm ứng dụng" in x1) and re.search(r'text="\d{1,2}:\d{2}"', x1) is not None, x1[:600])
+ck("màn chính có ô tìm + đồng hồ (dạng HH:mm) — 10/12e nền luôn là ảnh CloudBlue (ảnh đã có chữ CLOUD BLUE nên nhãn chữ ẩn)", ("Search apps" in x1 or "Tìm ứng dụng" in x1) and re.search(r'text="\d{1,2}:\d{2}"', x1) is not None, x1[:600])
 ck("màn chính có sẵn app được ghim (Settings / Cài đặt)", "Settings" in x1 or "Cài đặt" in x1, re.findall(r'content-desc="([^"]+)"', x1)[:20])
 m = re.search(r"(\d+)x(\d+)", sh("wm size")); W, H = (int(m.group(1)), int(m.group(2))) if m else (1080, 1920)
 sh("input swipe %d %d %d %d 220" % (W // 2, int(H * 0.72), W // 2, int(H * 0.22))); time.sleep(2.5)
