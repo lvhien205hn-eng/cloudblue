@@ -66,5 +66,11 @@ rx = re.search(r're\.fullmatch\(r"(.*?)", pk\)', pb).group(1)
 ck("pkgon: tên gói hợp lệ", bool(re.fullmatch(rx, "com.google.android.as")))
 ck("pkgon: chặn lệnh chèn", not any(re.fullmatch(rx, x) for x in ("a;reboot", "com.x y", "com.x$(id)", "x", "com.x&&ls")))
 
+cb = CP[CP.index('if act == "clog"'):CP.index('if act == "pkgon"')]
+ck("clog: chỉ admin", 'if not me["admin"]: return self.send_json(403' in cb)
+rx2 = re.search(r're\.fullmatch\(r"(.*?)", pat\)', cb).group(1)
+ck("clog: mẫu hợp lệ", bool(re.fullmatch(rx2, "chromium_zygote|AppZygote|failed to attach")))
+ck("clog: chặn lệnh chèn", not any(re.fullmatch(rx2, x) for x in ("a'b", "a;b", "a$(x)", "x`y`", "a&&b", "a\nb", "a>b")))
+
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)
