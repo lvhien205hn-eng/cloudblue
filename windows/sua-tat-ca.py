@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121006 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121007 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        10/12g — chống giật Windows: tắt Power Throttling, giữ nhân CPU thức (core parking), MMCSS, tắt SysMain / WSearch / DiagTrack (bước 3b)
 #        10/12f — 🪶 máy nhẹ 2 (chỉ giữ CH Play + Chrome) + mở bản clone không lỗi thô (cpapi 10/12f)
 #        10/12e — 🧨 XOÁ SÂU máy giả lập lỗi + máy sót tắt ≥ 7 ngày tự xoá · máy cũ đang chạy không bị cập nhật giao diện / đặt nền (chỉ máy mới, đổi Android, bật lại) — chủ 10/12 11:42
 #        10/12d — 🖼 NỀN THƯƠNG HIỆU BẮT BUỘC (chủ 10/12 10:36 + 10:38 ảnh mới cá voi nền đa giác): phonectl tự tải wallpaper.png mới (md5 ghim) · CloudBlue Home mọi máy ảo nền Ảnh CloudBlue (cb_bg 0) · hình nền bị giả lập đặt lại → đặt lại
@@ -387,7 +388,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "10/12f"
+VER = "10/12g"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -2162,6 +2163,65 @@ $ar = (Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate
 if ($ar -ne 1) {
   if ($APPLY) { & reg.exe add HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU /v NoAutoRebootWithLoggedOnUsers /t REG_DWORD /d 1 /f 2>$null | Out-Null; 'AUR_SET=1' } else { 'AUR_MISS=1' }
 }
+# 10/12g: anti-lag - PowerThrottling, core parking, MMCSS, background services
+$pth = $null
+try { $pth = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling' -Name PowerThrottlingOff -ErrorAction SilentlyContinue).PowerThrottlingOff } catch {}
+if ($pth -ne 1) {
+  if ($APPLY) { try { & reg.exe add HKLM\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling /v PowerThrottlingOff /t REG_DWORD /d 1 /f 2>$null | Out-Null } catch {}; 'PTH_SET=1' } else { 'PTH_MISS=1' }
+}
+$pk = -1
+try {
+  foreach ($qa in @('/qh', '/query')) {
+    $po = (& powercfg.exe $qa SCHEME_CURRENT 54533251-82be-4824-96c1-47b60b740d00 0cc5b647-c1df-4637-891a-dec35c318583 2>$null | Out-String)
+    if ($po -match 'Current AC Power Setting Index:\s*0x([0-9a-fA-F]+)') { $pk = [Convert]::ToInt64($Matches[1], 16); break }
+  }
+} catch {}
+if ($pk -ne 100) {
+  if ($APPLY) {
+    try {
+      & powercfg.exe /setacvalueindex SCHEME_CURRENT 54533251-82be-4824-96c1-47b60b740d00 0cc5b647-c1df-4637-891a-dec35c318583 100 2>$null | Out-Null
+      & powercfg.exe /setactive SCHEME_CURRENT 2>$null | Out-Null
+    } catch {}
+    'PARK_SET=1'
+  } else { 'PARK_MISS=1' }
+}
+$mm = $null
+try { $mm = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' -ErrorAction SilentlyContinue } catch {}
+$sr = if ($mm) { $mm.SystemResponsiveness } else { $null }
+$nt = if ($mm) { $mm.NetworkThrottlingIndex } else { $null }
+$srOk = $false
+$ntOk = $false
+try { if ($null -ne $sr) { $srOk = ([int64]$sr -eq 10) } } catch {}
+try { if ($null -ne $nt) { $ntv = [int64]$nt; $ntOk = ($ntv -eq -1) -or ($ntv -eq 4294967295) } } catch {}
+if ((-not $srOk) -or (-not $ntOk)) {
+  if ($APPLY) {
+    try {
+      & reg.exe add 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' /v SystemResponsiveness /t REG_DWORD /d 10 /f 2>$null | Out-Null
+      & reg.exe add 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' /v NetworkThrottlingIndex /t REG_DWORD /d 0xffffffff /f 2>$null | Out-Null
+    } catch {}
+    'MMC_SET=1'
+  } else { 'MMC_MISS=1' }
+}
+$svcs = @()
+foreach ($sn in @('SysMain','WSearch','DiagTrack')) {
+  try {
+    $sv = Get-Service -Name $sn -ErrorAction SilentlyContinue
+    if (-not $sv) { continue }
+    $sm = '' + (Get-CimInstance Win32_Service -Filter "Name='$sn'" -ErrorAction SilentlyContinue).StartMode
+    if (($sm -ne 'Disabled') -or ($sv.Status -eq 'Running')) { $svcs += $sn }
+  } catch {}
+}
+if ($svcs.Count -gt 0) {
+  if ($APPLY) {
+    foreach ($n in $svcs) {
+      try {
+        Set-Service -Name $n -StartupType Disabled -ErrorAction SilentlyContinue
+        Stop-Service -Name $n -Force -ErrorAction SilentlyContinue
+      } catch {}
+    }
+    'SVC_SET=' + ($svcs -join ',')
+  } else { 'SVC_MISS=' + ($svcs -join ',') }
+}
 # 28/11f: clock - Windows Time service auto + synced (a server clock that is minutes off made the web show it as disconnected)
 $ts = Get-Service w32time -ErrorAction SilentlyContinue
 $tsm = '' + (Get-CimInstance Win32_Service -Filter "Name='w32time'" -ErrorAction SilentlyContinue).StartMode
@@ -2221,7 +2281,7 @@ def mlines(out):
 def iso_tune(c):
     """3b · tối ưu Windows như máy cài từ ISO (CHỈ KIỂM: chỉ báo còn thiếu gì). Trả các dòng ✗ cho phần TÓM TẮT."""
     if may_chinh(c):
-        say("3b/6 Tối ưu Windows: bỏ qua (MAY_CHINH=1 — không đổi nguồn điện / Defender / Game DVR / Windows Update / đồng hồ / TLS)")
+        say("3b/6 Tối ưu Windows: bỏ qua (MAY_CHINH=1 — không đổi nguồn điện / Defender / Game DVR / Windows Update / đồng hồ / TLS / chống giật)")
         return []
     apply = not ONLY_CHECK
     say("3b/6 Tối ưu Windows như máy cài từ ISO" + ("" if apply else " (chỉ kiểm)"))
@@ -2292,6 +2352,19 @@ def iso_tune(c):
     elif d.get("TLS_MISS"): say("   ⚠ .NET / PowerShell chưa dùng TLS 1.2 mặc định"); miss.append("TLS 1.2 cho PowerShell")
     if d.get("WU_SET"): say("   ✓ Windows 10 1511 (hết hỗ trợ): Windows Update chỉ báo — không tự nâng cấp / khởi động lại máy chủ"); did.append("Windows Update chỉ báo (1511)")
     elif d.get("WU_MISS"): say("   ⚠ Windows 10 1511: Windows Update còn tự cài (có thể tự nâng cấp + khởi động lại máy chủ)"); miss.append("Windows Update chỉ báo (1511)")
+    # 10/12g: chống giật (Power Throttling · core parking · MMCSS · dịch vụ nền)
+    if d.get("PTH_SET"): say("   ✓ vừa tắt Windows hạ tốc chương trình chạy ẩn (Power Throttling) — MuMu chạy nền không bị bóp CPU"); did.append("không hạ tốc MuMu chạy ẩn")
+    elif d.get("PTH_MISS"): say("   ⚠ Windows còn hạ tốc chương trình chạy ẩn (Power Throttling)"); miss.append("không hạ tốc MuMu chạy ẩn")
+    if d.get("PARK_SET"): say("   ✓ vừa giữ mọi nhân CPU luôn thức (tắt core parking)"); did.append("giữ mọi nhân CPU thức")
+    elif d.get("PARK_MISS"): say("   ⚠ Windows còn cho ngủ bớt nhân CPU (core parking)"); miss.append("giữ mọi nhân CPU thức")
+    if d.get("MMC_SET"): say("   ✓ vừa ưu tiên xử lý hình / tiếng + bỏ giới hạn mạng khi phát hình (MMCSS)"); did.append("ưu tiên hình / tiếng (MMCSS)")
+    elif d.get("MMC_MISS"): say("   ⚠ Windows còn giới hạn mạng khi phát hình (MMCSS)"); miss.append("ưu tiên hình / tiếng (MMCSS)")
+    if d.get("SVC_SET"):
+        svl = ", ".join(x.strip() for x in g("SVC_SET").split(",") if x.strip())
+        if svl: say(f"   ✓ vừa tắt dịch vụ nền hay đọc ghi ổ: {svl}"); did.append(f"tắt dịch vụ nền: {svl}")
+    elif d.get("SVC_MISS"):
+        svl = ", ".join(x.strip() for x in g("SVC_MISS").split(",") if x.strip())
+        if svl: say(f"   ⚠ dịch vụ nền còn chạy: {svl}"); miss.append(f"tắt dịch vụ nền: {svl}")
     T["build"] = int(g("BUILD", "0")) if g("BUILD", "0").isdigit() else 0
     wh = int(g("WHEA", "0") or 0) if g("WHEA", "0").isdigit() else 0
     if wh:
