@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120901 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121003 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -1515,6 +1515,22 @@ def quyen_kq(out):
 def quyen_wait_s(fails):
     """Sửa xong mà lần kiểm sau VẪN lẫn quyền → giãn dần (30 phút → 2 giờ → 8 giờ) để không tắt / bật lại máy khách mãi khi sửa không ăn."""
     return QUYEN_FIX_MIN * 60 * (4 ** max(0, min(int(fails), 2)))
+# 10/12c (chủ 10/12 08:45 "nhớ thêm cái nền áp dụng all máy đó"): ảnh nền CloudBlue trước chỉ đặt lúc máy BẬT (máy chạy liền nhiều ngày từ
+#   trước khi có ảnh mới thì không có). Giờ ~10 phút sau khi bật rồi WP_ALL_S giây / lần (6 giờ, 0 = tắt): phonectl wallpaper --all --nhe cho
+#   MỌI máy đang chạy chưa có ảnh bản hiện tại — KHÔNG khởi động lại giao diện máy nào (Android 12+ đặt ngay bằng app trợ giúp, Android cũ
+#   chép sẵn, hiện từ lần bật sau) · khách đã tự đổi ảnh nền → giữ ảnh của khách.
+WP_ALL_S = max(0.0, _f("WP_ALL_S", 21600))
+_wpall = {"t": time.time() - WP_ALL_S + 600}
+def _bg_wp_all():
+    if WP_ALL_S <= 0 or time.time() - _wpall["t"] < WP_ALL_S: return
+    _wpall["t"] = time.time()
+    try:
+        r = phonectl(["wallpaper", "--all", "--nhe"], timeout=3600)
+        m = re.search(r"WP_ALL (\d+)", r.stdout or "")
+        if m and int(m.group(1)) > 0: print(f"[🖼 ảnh nền] đã đặt ảnh nền CloudBlue cho {m.group(1)} máy đang chạy (không khởi động lại máy nào)", flush=True)
+        elif not m and "unrecognized arguments" in (r.stderr or ""): print("[🖼 ảnh nền] phonectl.py bản cũ chưa có --nhe — chạy lệnh A", flush=True)
+    except Exception as e: print("lỗi ảnh nền mọi máy:", e)
+
 def _bg_quyen():
     try:
         if not (WIN and QUYEN_AUTO) or time.time() < _quyen["skip_until"]: return
@@ -1619,34 +1635,70 @@ def _down_overlap(a, b):
     """Số giây máy chủ TẮT nằm trong khoảng [a, b] (đồng hồ máy này)."""
     return sum(max(0.0, min(b, y) - max(a, x)) for x, y in _down_load())
 
+# 10/12c (chủ 10/12 08:44 + 09:35): TẮT NGỦ ĐÔNG — "máy không được ngủ", "máy nào quá 7–10 ngày không dùng (không thấy bấm chạm / màn
+#   không chuyển động) xoá vĩnh viễn cho đỡ đầy", "máy đã ngủ từ trước không cần đánh thức, đủ hạn xoá luôn". Từ bản này máy khách KHÔNG tự ngủ
+#   nữa (phonectl idle --khong-ngu: vẫn đo, chỉ ghi mốc). Mốc "không ai dùng" của máy ĐANG CHẠY lấy từ redroid/idle.json "use" = lần cuối
+#   thấy máy được dùng (có người xem / chạm · app / game ở màn trước · app chạy nền); máy ở màn hình chính, CPU thấp, không ai mở liền ≥
+#   idle_purge_days ngày (mặc định 7, trừ lúc máy chủ tắt) → xoá vĩnh viễn như máy ngủ cũ (cp_purge_idle, không hoàn tiền). Máy treo game /
+#   đang chạy app không bao giờ bị xoá. Bật lại ngủ đông: web settings.data.idle_sleep = true hoặc IDLE_SLEEP=1 trong cloudphone.conf.
+IDLE_USE_F = os.path.join(os.path.dirname(PHONES_JSON), "idle.json")
+def ngu_on():
+    """10/12c: cho máy khách tự ngủ? Mặc định KHÔNG. cloudphone.conf IDLE_SLEEP=1/0 thắng · web settings.data.idle_sleep = true → bật lại."""
+    c = str(CFG.get("IDLE_SLEEP", "") or "").strip()
+    if c in ("0", "1"): return c == "1"
+    return _site_data().get("idle_sleep") is True
+def _idle_use(path=None, t_now=None):
+    """10/12c: {tên máy: (lúc cuối được dùng, kết quả lượt đo gần nhất "idle" | "busy" | "soft" | "")} từ idle.json (phonectl idle ghi
+       ~2 phút / lần). File quá 30 phút chưa ghi (phonectl không đo được) → {} → lượt này không xoá máy đang chạy nào."""
+    f = path or IDLE_USE_F; t = time.time() if t_now is None else t_now
+    try:
+        if t - os.path.getmtime(f) > 1800: return {}
+        with open(f, encoding="utf-8") as h: d = json.load(h)
+    except Exception: return {}
+    out = {}
+    for k, e in (d.items() if isinstance(d, dict) else ()):
+        if isinstance(e, dict) and e.get("use"):
+            try: out[k] = (float(e["use"]), str(e.get("k") or ""))
+            except (TypeError, ValueError): pass
+    return out
+
 def idle_purge():
-    """Ghi lúc máy bắt đầu không ai dùng (idle_since) lên web + xoá vĩnh viễn máy NGỦ quá idle_purge_days ngày (không hoàn tiền)."""
+    """Ghi lúc máy bắt đầu không ai dùng (idle_since) lên web + xoá vĩnh viễn máy NGỦ quá idle_purge_days ngày (không hoàn tiền).
+       10/12c: + máy ĐANG CHẠY không ai dùng (màn hình chính, không ai mở / chạm) quá idle_purge_days ngày."""
     if time.time() < _clean["idle_next"]: return
     _clean["idle_next"] = time.time() + 600
     try: st = json.load(open(PHONES_JSON)).get("phones", [])
     except Exception: return
     byname = {p.get("name"): p for p in st}
+    use = _idle_use()
     rows = sb("GET", f"cloud_phones?node=eq.{urllib.parse.quote(NODE_ID, safe='')}&status=in.(active,expired)&select=id,name,container,status,idle_since") or []
     t = time.time(); days = idle_purge_days(); items = []; gone = []
     for r in rows:
         p = byname.get(r.get("container") or "")
-        idle_s = None
+        idle_s = None; can = False
         if p and p.get("sleep") and p.get("hold"):
             try:
                 a = float(p["sleep"]) - IDLE_H_CFG * 3600         # ngủ = đã IDLE_STOP_H giờ liền không ai mở → không dùng từ trước đó
-                idle_s = max(0.0, t - a - _down_overlap(a, t))
+                idle_s = max(0.0, t - a - _down_overlap(a, t)); can = True
             except (TypeError, ValueError): idle_s = None
+        elif p and not p.get("hold") and (r.get("container") or "") in use:      # 10/12c: máy đang chạy
+            u, k = use[r["container"]]
+            if 0 < u <= t + 60:
+                idle_s = max(0.0, t - u - _down_overlap(u, t))
+                can = k == "idle"                                 # chỉ xoá khi lượt đo gần nhất CHẮC CHẮN máy đứng yên ở màn hình chính
+                if idle_s < 86400: idle_s = None                  # dưới 1 ngày: không ghi idle_since (web chỉ báo khách từ ngày N − 3)
         want = None if idle_s is None else datetime.datetime.fromtimestamp(t - clock_off() - idle_s, datetime.timezone.utc)
         have = None
         try: have = parse_dt(r["idle_since"]) if r.get("idle_since") else None
         except Exception: pass
         if (want is None) != (have is None) or (want and have and abs((want - have).total_seconds()) > 600):
             items.append({"id": r["id"], "idle_since": want.isoformat() if want else None})
-        if days > 0 and idle_s is not None and idle_s >= days * 86400 and r.get("status") == "active":
+        if days > 0 and can and idle_s is not None and idle_s >= days * 86400 and r.get("status") == "active":
             try:
                 if sb("POST", "rpc/cp_purge_idle", {"p_id": r["id"], "p_node": NODE_ID, "p_days": round(idle_s / 86400, 2)}) is True:
                     gone.append(f"{r.get('name') or r.get('container')} ({idle_s / 86400:.0f} ngày)")
-                    print(f"[💤 xoá vĩnh viễn] {r.get('container')}: {idle_s / 86400:.1f} ngày không ai mở máy (≥ {days:g} ngày) → xoá, không hoàn tiền")
+                    print(f"[💤 xoá vĩnh viễn] {r.get('container')}: {idle_s / 86400:.1f} ngày không ai dùng máy (≥ {days:g} ngày"
+                          + (", máy đang ngủ" if p and p.get("hold") else ", màn hình chính không ai mở / chạm") + ") → xoá, không hoàn tiền")
             except urllib.error.HTTPError as e:
                 if e.code == 404: _clean["idle_next"] = time.time() + 1800; print("   (chưa có SQL v71 — chưa xoá máy không mở được)"); return
                 print("lỗi xoá máy không mở:", e)
@@ -1732,7 +1784,7 @@ def _bg_apps():
 # KHÁCH NHẤT — mọi máy chủ đọc cùng bảng nên cùng chọn 1 máy) tự cài (hỏi GitHub 15 phút / lần). Chạy ổn đủ thời gian chờ → các máy chủ
 # khác tự theo như trên. Bản thử hỏng (2 lần) → dừng ở đó, báo Telegram, các máy chủ khác KHÔNG cài bản đó.
 # Tắt cho mọi máy chủ: web admin (settings.data.node_update.auto = false) · tắt riêng máy chủ này: TU_CAP_NHAT=0 trong cloudphone.conf.
-CPD_VER = "09/12n"
+CPD_VER = "10/12c"
 SW_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 SW_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SW_TRIES_F = os.path.join(HOME, "logs", "cap-nhat-tu-dong.json")
@@ -3102,12 +3154,17 @@ _idle = {"th": None, "old": 0.0, "skip": 0.0}
 def idle_job():
     """~2 phút/lần: máy khách đứng ở MÀN HÌNH CHÍNH, không ai xem, CPU thấp liền IDLE_STOP_MIN phút → phonectl cho NGỦ (tắt êm,
        giữ dữ liệu). Máy treo game không bao giờ bị tắt. Khách mở máy → bluestream gọi phonectl wake bật lại."""
-    try: r = subprocess.run(["python3", PHONECTL, "idle"], capture_output=True, text=True, timeout=900)
+    off = not ngu_on()                                              # 10/12c: mặc định TẮT ngủ đông — chỉ đo mốc "không ai dùng"
+    try: r = subprocess.run(["python3", PHONECTL, "idle"] + (["--khong-ngu"] if off else []), capture_output=True, text=True, timeout=900)
     except Exception as e: print("lỗi cho máy ngủ:", e); return
     o = (r.stdout or "") + (r.stderr or "")
-    if r.returncode == 2 and "invalid choice" in o:                  # phonectl.py cũ chưa có lệnh idle
-        if time.time() - _idle["old"] > 6 * 3600: _idle["old"] = time.time(); print("[ngủ] phonectl.py bản cũ chưa có lệnh idle — tải phonectl.py mới")
+    if r.returncode == 2 and ("invalid choice" in o or "--khong-ngu" in o):  # phonectl.py cũ chưa có lệnh idle / chưa biết tắt ngủ → KHÔNG chạy lệnh cũ
+        if time.time() - _idle["old"] > 6 * 3600: _idle["old"] = time.time(); print("[ngủ] phonectl.py bản cũ chưa biết tắt ngủ đông — tải phonectl.py mới (lệnh A)")
         return
+    if off and time.time() - _idle.get("said_off", 0.0) > 6 * 3600:
+        _idle["said_off"] = time.time()
+        for ln in o.splitlines():
+            if ln.startswith("IDLE_OK"): print("[ngủ]", ln.strip())
     for ln in o.splitlines():
         if ln.startswith("NGU"): print("[ngủ]", ln.strip())
         elif ln.startswith("IDLE_SKIP") and time.time() - _idle["skip"] > 3600: _idle["skip"] = time.time(); print("[ngủ]", ln.strip())
@@ -3696,16 +3753,39 @@ def real_bg_due(sr, t_now=None):
     t = time.time() if t_now is None else t_now
     return t - _rl.setdefault("bg_t", {}).get(sr, 0) >= REAL_BG_S
 
-def _real_home_lock(sr, bg=False):
+# 10/12c (chủ "nền áp dụng all máy"): máy thật ĐANG THUÊ cũng được đặt ảnh nền CloudBlue — đúng 1 lần / máy (sổ logs/anh-nen-may-thue.json,
+#   giữ qua lần bật lại dịch vụ), sau đó không đụng nữa (khách tự đổi thì giữ ảnh khách chọn). Máy trong kho: REAL_BG_S như cũ.
+REAL_BG_ONCE_F = os.path.join(HOME, "logs", "anh-nen-may-thue.json")
+def _real_bg_once_load():
+    if "bg_once" not in _rl:
+        try:
+            d = json.load(open(REAL_BG_ONCE_F, encoding="utf-8")); _rl["bg_once"] = d if isinstance(d, dict) else {}
+        except Exception: _rl["bg_once"] = {}
+    return _rl["bg_once"]
+def real_bg_once_due(sr):
+    """10/12c · máy thật đang thuê chưa từng được đặt ảnh nền CloudBlue (theo sổ) → True."""
+    return REAL_BG_S > 0 and sr not in _real_bg_once_load()
+def real_bg_once_mark(sr, t_now=None):
+    d = _real_bg_once_load(); d[sr] = int(time.time() if t_now is None else t_now)
+    try:
+        os.makedirs(os.path.dirname(REAL_BG_ONCE_F), exist_ok=True)
+        with open(REAL_BG_ONCE_F + ".tmp", "w", encoding="utf-8") as f: json.dump(d, f)
+        os.replace(REAL_BG_ONCE_F + ".tmp", REAL_BG_ONCE_F)
+    except OSError: pass
+
+def _real_home_lock(sr, bg=False, rented=False):
     """08/12 (Claude): khoá màn chính CloudBlue (realphone.py cũ chưa có lock_home → chỉ đặt lại màn chính như trước).
-       09/12n: bg=True (máy trong kho, không ai thuê) → kèm đặt ảnh nền CloudBlue (REAL_BG_S giây / lần)."""
+       09/12n: bg=True (máy trong kho, không ai thuê) → kèm đặt ảnh nền CloudBlue (REAL_BG_S giây / lần).
+       10/12c: rented=True (máy đang thuê) → đặt ảnh nền CloudBlue đúng 1 lần / máy."""
     dv = real_devobj(sr)
     if hasattr(dv, "lock_home"):
         r = dv.lock_home()
-        if bg and hasattr(dv, "launcher_cfg") and real_bg_due(sr):
+        if hasattr(dv, "launcher_cfg") and ((bg and real_bg_due(sr)) or (rented and real_bg_once_due(sr))):
             _rl.setdefault("bg_t", {})[sr] = time.time()
             try:
-                dv.launcher_cfg(); print(f"[máy thật] 🖼 {sr}: đặt ảnh nền CloudBlue (máy trong kho, không ai thuê)")
+                dv.launcher_cfg()
+                if rented: real_bg_once_mark(sr)
+                print(f"[máy thật] 🖼 {sr}: đặt ảnh nền CloudBlue (" + ("máy đang thuê — 1 lần" if rented else "máy trong kho, không ai thuê") + ")")
             except Exception as e: print(f"[máy thật] lỗi đặt ảnh nền {sr}: {e!r}")
         return r
     real_adb(sr, "shell", f"cmd package set-home-activity {getattr(realphone, 'LAUNCHER_HOME', 'vn.cloudblue.launcher/.Home')}", timeout=20)
@@ -4146,7 +4226,7 @@ def real_auto_tick(seen, devs):
         # màn chính phải là CloudBlue Home, màn chính gốc Samsung bị tắt → khách không thoát ra được. Đã đúng thì chỉ 3 lệnh đọc.
         if REAL_HOME_LOCK and _rl.get("rooting") != sr and b.get("baseline") and st in ("new", "ready", "rented", "maint") and time.time() - _rl.setdefault("home_t", {}).get(sr, 0) >= REAL_HOME_LOCK_S:
             _rl.setdefault("home_t", {})[sr] = time.time()
-            real_job(sr, "home", lambda sr=sr, bg=(st != "rented" and not d.get("phone_id")): _real_home_lock(sr, bg)); continue
+            real_job(sr, "home", lambda sr=sr, bg=(st != "rented" and not d.get("phone_id")): _real_home_lock(sr, bg, rented=not bg)); continue
         if st in ("new", "ready", "maint", "off") and not d.get("phone_id") and sr not in _rl["slept"]:
             _rl["slept"].add(sr)
             real_job(sr, "sleep", lambda sr=sr: real_devobj(sr).sleep()); continue
@@ -4715,7 +4795,7 @@ def _mv_loop():
 if __name__ == "__main__":
     try: sys.stdout.reconfigure(line_buffering=True)   # in log ngay để xem bằng journalctl
     except Exception: pass
-    print(f"cloudphoned bản 09/12n chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
+    print(f"cloudphoned bản 10/12c chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
           + (f" Card đồ hoạ ≥ {GPU_HOT}°C → tạm ngừng nhận máy mới + báo Telegram." if GPU_HOT else "")
           + (" Theo dõi tắt ngang / sập Windows (41/1001/6008)." if WIN else "")
           + (" Cân CPU giữa 2 CPU (dời máy ảo từ CPU nóng sang CPU nguội)." if CF_ON else "")
@@ -4750,7 +4830,9 @@ if __name__ == "__main__":
                         + ("CHỈ MÁY THẬT (EMU=none, không bán máy ảo)" if emu_none() else
                            (f"KHÔNG bản nào — thiếu máy mẫu {', '.join(e.get('missing') or []) or '?'} (tạo trong giả lập, đúng tên, để tắt)"
                             if e.get("none") else (', '.join(e['androids']) or 'mọi bản'))))
-    if WIN and not emu_none(): print(f"Máy rảnh tự ngủ (IDLE_STOP_MIN={_f('IDLE_STOP_MIN', 30):g}): " + ("máy ở màn hình chính, không ai xem, CPU thấp liền ngần ấy phút → tắt; khách mở máy tự bật lại" if IDLE_ON else "TẮT"))
+    if WIN and not emu_none(): print("Máy rảnh tự ngủ: " + ("BẬT (web idle_sleep / IDLE_SLEEP=1) — máy ở màn hình chính, không ai xem, CPU thấp lâu → tắt; khách mở máy tự bật lại"
+                                     if IDLE_ON and ngu_on() else "TẮT (10/12c) — máy không bao giờ tự ngủ")
+                                    + (f" · máy không ai dùng ≥ {idle_purge_days():g} ngày tự xoá vĩnh viễn" if IDLE_ON and idle_purge_days() > 0 else ""))
     if WIN and not emu_none():
         _rr_load()
         print(f"Máy ngủ giữ RAM (SLEEP_RAM): bằng RAM thật 1 máy đang chạy dùng (mức cao nhất {RATIO_HOURS} giờ, tối thiểu "
@@ -4823,6 +4905,8 @@ if __name__ == "__main__":
             bg_job("follow", _bg_follow)
         if WIN and RELAY_AUTO and (n == 12 or n % 120 == 72):   # 30/11a · ~3 phút sau khi bật rồi ~30 phút / lần: VPS trung chuyển (vnrelay.py)
             bg_job("relay", _bg_relay)
+        if WIN and not emu_none() and n % 20 == 15:            # 10/12c · ~5 phút xem tới lượt chưa: 🖼 ảnh nền CloudBlue cho mọi máy đang chạy (6 giờ / lần)
+            bg_job("wpall", _bg_wp_all)
         if WIN and not emu_none() and n % 8 == 5:              # 03/12b · ~2 phút: 🏠 CloudBlue Home (công tắc web, canh khách đổi / gỡ) + 🔎 quét nhãn giả lập
             bg_job("home", _bg_home)
         if not emu_none() and n % 20 == 9:                     # 28/11f · ~5 phút: 🧹 tự dọn máy kẹt (SQL v71) + 💤 máy không mở N ngày + 🕒 đồng hồ lệch

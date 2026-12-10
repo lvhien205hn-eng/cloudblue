@@ -254,7 +254,7 @@ with mock.patch.object(cpd, "real_devobj", return_value=fd), mock.patch.object(c
     ck("máy đang có khách thuê (bg=False) → không đè hình khách", fd.calls == ["lock"], fd.calls)
 with mock.patch.object(cpd, "REAL_BG_S", 0.0):
     ck("REAL_BG_S=0 → tắt", cpd.real_bg_due("R9") is False)
-ck("vòng máy thật: bg chỉ khi không thuê", 'bg=(st != "rented" and not d.get("phone_id")): _real_home_lock(sr, bg)' in CPD)
+ck("vòng máy thật: bg 6 giờ / lần khi không thuê · 10/12c: máy đang thuê 1 lần (rented)", 'bg=(st != "rented" and not d.get("phone_id")): _real_home_lock(sr, bg, rented=not bg)' in CPD)
 
 # ============================================================== 6. web dọn + phát hành
 print("\n6. web dọn máy cũ cả máy chủ đang ngừng · phát hành 09/12n")
@@ -262,16 +262,16 @@ ck("cpNodeHosts(withPaused) · swcGo gọi cpNodeHosts(true)", "async function c
    and "hosts = await cpNodeHosts(true);" in WEB)
 SUA = rd("windows/sua-tat-ca.py")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
-ck("cloudphoned CPD_VER 09/12n · cb-gen ≥ 2026120901 · dòng khởi động", 'CPD_VER = "09/12n"' in CPD and gen(CPD) >= 2026120901 and 'print(f"cloudphoned bản 09/12n chạy' in CPD)
-ck("phonectl PCTL_SUB 09/12n · cb-gen ≥ 2026120901", re.search(r'^PCTL_SUB = "09/12n"', PCS, re.M) and gen(PCS) >= 2026120901)
+ck("cloudphoned CPD_VER 09/12n · cb-gen ≥ 2026120901 · dòng khởi động", 'CPD_VER = "10/12c"' in CPD and gen(CPD) >= 2026120901 and 'print(f"cloudphoned bản 10/12c chạy' in CPD)
+ck("phonectl PCTL_SUB 09/12n · cb-gen ≥ 2026120901", re.search(r'^PCTL_SUB = "10/12c"', PCS, re.M) and gen(PCS) >= 2026120901)
 spec = importlib.util.spec_from_file_location("sua_0912n", os.path.join(ROOT, "windows", "sua-tat-ca.py"))
-ck("sua-tat-ca VER 09/12n · cb-gen ≥ 2026120901 · lịch sử", re.search(r'^VER = "(09/12n|10/12a|10/12b)"', SUA, re.M) and gen(SUA) >= 2026120901 and "#        09/12n —" in SUA)
+ck("sua-tat-ca VER 09/12n · cb-gen ≥ 2026120901 · lịch sử", re.search(r'^VER = "(09/12n|10/12a|10/12b|10/12c)"', SUA, re.M) and gen(SUA) >= 2026120901 and "#        09/12n —" in SUA)
 ck("sua-tat-ca FILES + MARK_RUN khớp dấu bản thật",
-   '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 09/12n", "cloudphoned")' in SUA
-   and '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "09/12n"', None)''' in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 09/12n"' in SUA)
+   '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12c", "cloudphoned")' in SUA
+   and '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12c"', None)''' in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12c"' in SUA)
 GRD = rd(".github/guard/check.py")
-ck("MUST (sua-tat-ca + guard) có _bg_quyen + dup_due", SUA.count('"def _cf_loop(", "def _bg_quyen(")') == 1 and GRD.count('"def _cf_loop(", "def _bg_quyen(")') == 1
-   and SUA.count('"def cpufair_plan(", "def dup_due(")') == 1 and GRD.count('"def cpufair_plan(", "def dup_due(")') == 1
+ck("MUST (sua-tat-ca + guard) có _bg_quyen + dup_due", SUA.count('"def _cf_loop(", "def _bg_quyen("') == 1 and GRD.count('"def _cf_loop(", "def _bg_quyen("') == 1
+   and SUA.count('"def cpufair_plan(", "def dup_due("') == 1 and GRD.count('"def cpufair_plan(", "def dup_due("') == 1
    and "def _bg_quyen(" in CPD and "def dup_due(" in PCS)
 ck("không lộ khoá bí mật trong mã mới", not re.search(r"sb_secret_[A-Za-z0-9]{20,}|sbp_[A-Za-z0-9]{20,}", CPD + PCS))
 
