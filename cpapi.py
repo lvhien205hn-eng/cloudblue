@@ -3779,6 +3779,47 @@ class H(BaseHTTPRequestHandler):
             if not cont: return self.send_json(409, {"error": "Không xác định được máy."})
             r = subprocess.run(["python3", os.path.join(HOME, "phonectl.py"), "lite", cont, "--undo"], capture_output=True, timeout=180)
             return self.send_json(200, {"ok": r.returncode == 0, "out": out(r)[-1500:]})
+        if act == "mumuhp":                               # 10/12l · CHỈ ADMIN: bản VÁ NÓNG MuMu (libhp12, tải về 09/12) làm sập app-zygote của Chrome/Chromium
+            # trên máy Android 12 → trình duyệt trắng trang (Firefox vẫn chạy). Máy chưa nhận bản vá (tải hỏng) thì Chrome chạy bình thường.
+            if not me["admin"]: return self.send_json(403, {"error": "Chỉ admin."})
+            D_, S_, B_ = "/data/system/etc/mumu-configs", "/system/etc/mumu-configs", "/data/local/tmp/cbhp"
+            if self.command == "GET":
+                r = shell(port, "echo REL=$(getprop ro.build.version.release); getprop | grep hot_update; echo ---M; cat /proc/mounts | grep mumu; "
+                                f"echo ---D; ls -la {D_} | head -n 60; ls -la {D_}/shared_libs {D_}/shared_libs/.bak {D_}/.bak; echo ---S; ls -la {S_}/shared_libs; "
+                                f"echo ---MD5; md5sum {D_}/shared_libs/libhp12* {S_}/shared_libs/libhp12* {D_}/shared_libs/*.cbbad 2>&1; echo ---B; ls -la {B_} 2>&1", 60)
+                return self.send_json(200, {"ok": True, "out": out(r)[-20000:]})
+            do_ = str(self.jbody().get("do") or "")
+            BK = (f"mkdir -p {B_}; [ -s {B_}/mc.tgz ] || tar czf {B_}/mc.tgz -C /data/system/etc mumu-configs 2>&1; "
+                  f"[ -s {B_}/tag ] || echo \"$(getprop persist.sys.hot_update_working_tag) $(getprop persist.sys.hot_update_data_tag)\" > {B_}/tag; ")
+            BLOCK = (f"rm -f {D_}/file-update.config.tmp; mkdir -p {D_}/file-update.config.tmp; touch {D_}/file-update.config.tmp/cb; "
+                     f"chmod 000 {D_}/file-update.config.tmp; ")      # có 1 file bên trong + 000 → tiến trình MuMu (system) không xoá được
+            if do_ == "block":        # chặn MuMu tải thêm bản vá nóng (thư mục chiếm chỗ file tạm tải về → tải hỏng, như máy chủ chưa nhận bản vá)
+                cmd = BK + BLOCK
+            elif do_ in ("hpoff", "tag", "fix"):
+                # hpoff: cất libhp12 bản vá (.cbbad) → lấy bản gốc trong /system nếu khác (cần quyền: adb thường KHÔNG đổi được file mumu_configs →
+                #        thử su nếu máy bật root). tag: trả nhãn bản vá về nhãn theo máy (ro.build.hot_update_system_tag; adb thường làm được) →
+                #        MuMu coi như chưa nhận bản vá. fix = cả hai. Đều chặn tải lại + sao lưu trước. Cần khởi động lại máy để zygote nạp lại.
+                X_ = "".join(
+                    f"if [ -f {D_}/shared_libs/{L} ] && [ ! -f {D_}/shared_libs/{L}.cbbad ]; then "
+                    f"a=$(md5sum {D_}/shared_libs/{L} | cut -d\" \" -f1); b=$(md5sum {S_}/shared_libs/{L} 2>/dev/null | cut -d\" \" -f1); "
+                    f"mv {D_}/shared_libs/{L} {D_}/shared_libs/{L}.cbbad && if [ -n \"$b\" ] && [ \"$a\" != \"$b\" ]; then "
+                    f"cp {S_}/shared_libs/{L} {D_}/shared_libs/{L}; chmod 755 {D_}/shared_libs/{L}; echo {L}=goc; else echo {L}=bo; fi; fi; "
+                    for L in ("libhp12_x86_64.so", "libhp12_x86.so"))
+                HP = f"if su -c true >/dev/null 2>&1; then su -c '{X_}'; else {X_} fi 2>&1 | grep -v denied; "
+                TAG = ("t=$(getprop ro.build.hot_update_system_tag); [ -n \"$t\" ] && setprop persist.sys.hot_update_working_tag $t "
+                       "&& setprop persist.sys.hot_update_data_tag $t; ")
+                cmd = BK + (HP if do_ != "tag" else "") + (TAG if do_ != "hpoff" else "") + BLOCK
+            elif do_ == "undo":       # hoàn tác: trả libhp12 + nhãn như cũ, bỏ chặn tải
+                U_ = "".join(f"[ -f {D_}/shared_libs/{L}.cbbad ] && mv -f {D_}/shared_libs/{L}.cbbad {D_}/shared_libs/{L}; "
+                             for L in ("libhp12_x86_64.so", "libhp12_x86.so"))
+                cmd = (f"if su -c true >/dev/null 2>&1; then su -c '{U_}'; else {U_} fi 2>&1 | grep -v denied; " +
+                       f"chmod 700 {D_}/file-update.config.tmp 2>/dev/null; rm -rf {D_}/file-update.config.tmp; "
+                       f"if [ -s {B_}/tag ]; then set -- $(cat {B_}/tag); [ -n \"$1\" ] && setprop persist.sys.hot_update_working_tag $1; "
+                       f"[ -n \"$2\" ] && setprop persist.sys.hot_update_data_tag $2; fi; ")
+            else:
+                return self.send_json(400, {"error": "do = block | hpoff | tag | fix | undo"})
+            r = shell(port, cmd + "echo ---; getprop | grep hot_update; ls -la " + D_ + "/shared_libs | grep hp12", 90)
+            return self.send_json(200, {"ok": True, "out": out(r)[-4000:]})
         if act == "gfix" and self.command == "POST":      # sau khi đăng ký mã: xoá dữ liệu Google Play để nhận chứng nhận mới
             r = shell(port, "pm clear com.android.vending; pm clear com.google.android.gms", 60)
             return self.send_json(200, {"ok": True, "out": out(r)[-200:]})
