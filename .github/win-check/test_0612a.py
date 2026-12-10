@@ -260,7 +260,7 @@ ck("S_STATS: u / urtt cho mọi khách, ubwe / uloss / uin chỉ admin", 'st["u"
 print("4. Web play.html")
 m = re.search(r"const RTC_IN = new Set\(\[([^\]]+)\]\)", WEB)
 web_in = tuple(int(x, 16) for x in re.findall(r"0x[0-9A-Fa-f]+", m.group(1))) if m else ()
-ck("web-3.24+ · HELLO gửi rtc:1 khi dùng được · WELCOME rtc → rtcStart", re.search(r'const VER = "web-3\.(2[4-9]|3\d)"', WEB) and "rtcCan() ? { rtc: 1 } : {}" in WEB
+ck("web-3.24+ · HELLO gửi rtc:1 khi dùng được · WELCOME rtc → rtcStart", re.search(r'const VER = "web-3\.(2[4-9]|[3-9]\d)"', WEB) and "rtcCan() ? { rtc: 1 } : {}" in WEB
    and ("RT.want = !!j.rtc; if (RT.want && rtcCan()) rtcStart();" in WEB or "RT.want = !!j.rtc; if (RT.want) rtcSiteChk(); if (RT.want && rtcCan()) rtcStart();" in WEB))
 ck("bộ loại thao tác đi kênh 'in' của web KHỚP máy chủ", web_in == bs.RTC_INPUT, web_in)
 ck("send(): thao tác đi kênh 'in' khi UDP on (không thì WebSocket) · S_VIDEO bị bỏ khi on · S_RTC xử lý",
@@ -302,7 +302,7 @@ cb = os.path.join(ROOT, "windows", "cbrtc.exe")
 md5 = hashlib.md5(open(cb, "rb").read()).hexdigest() if os.path.isfile(cb) else ""
 ck("bluestream BS_SUB 06/12a+ · cb-gen ≥ 2026120601 · dòng khởi động", bs.BS_SUB in ("06/12a", "06/12b", "06/12e", "06/12g") and gen(BSS) >= 2026120601 and 'log("bản 06/12a: đường UDP' in BSS)
 ck("sua-tat-ca VER 06/12a+ · cb-gen ≥ 2026120601 · FILES + MARK_RUN + MUST",
-   sua.VER in ("06/12a", "06/12b", "06/12c", "06/12d", "06/12e", "06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d") and gen(SUA) >= 2026120601 and ("windows/bluestream.py", "bluestream.py", f'BS_SUB = "{bs.BS_SUB}"', "bluestream") in sua.FILES
+   sua.VER in ("06/12a", "06/12b", "06/12c", "06/12d", "06/12e", "06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e") and gen(SUA) >= 2026120601 and ("windows/bluestream.py", "bluestream.py", f'BS_SUB = "{bs.BS_SUB}"', "bluestream") in sua.FILES
    and sua.MARK_RUN["bluestream"].startswith(("bản 06/12a: đường UDP", "bản 06/12b: đường UDP", "bản 06/12e: đường UDP", "bản 06/12g: lệnh tại chỗ")) and 'log("' + sua.MARK_RUN["bluestream"] in BSS
    and "class RtcHub" in sua.MUST["bluestream.py"] and "def ensure_cbrtc(" in sua.MUST["bluestream.py"])
 ck("guard: MUST bluestream có RtcHub + ensure_cbrtc", "class RtcHub" in grd.MUST["windows/bluestream.py"] and "def ensure_cbrtc(" in grd.MUST["windows/bluestream.py"])

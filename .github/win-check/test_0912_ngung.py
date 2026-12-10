@@ -231,7 +231,7 @@ ck("dondep: máy thử = không phải cp_ / spare_ / máy mẫu · KHÔNG có d
    'not str(p_["name"]).startswith(("cp_", "spare_")) and not _is_tpl_name(p_["name"])' in PCS
    and "if have is None or n in have or i_ is None or i_ == 0 or bool(v[i_][\"running\"]) or not test_expired(p_): continue" in PCS)
 ck("dondep: không ghi được sổ trùng → không xoá bản trùng", "except OSError: due = []" in PCS)
-ck("DONDEP json có dup + test", '"orphan": orphan, "dup": dup_n, "test": test_n}' in PCS)
+ck("DONDEP json có dup + test", '"orphan": orphan, "dup": dup_n, "test": test_n' in PCS)
 ck("delete chỉ xoá máy trên máy chủ này (không ghi web — dòng khách ở máy chủ khác giữ nguyên)",
    "sb(" not in PCS[PCS.index("def cmd_delete(a):"):PCS.index("def _sb_get(")])
 
@@ -262,13 +262,13 @@ ck("cpNodeHosts(withPaused) · swcGo gọi cpNodeHosts(true)", "async function c
    and "hosts = await cpNodeHosts(true);" in WEB)
 SUA = rd("windows/sua-tat-ca.py")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
-ck("cloudphoned CPD_VER 09/12n · cb-gen ≥ 2026120901 · dòng khởi động", 'CPD_VER = "10/12c"' in CPD and gen(CPD) >= 2026120901 and 'print(f"cloudphoned bản 10/12c chạy' in CPD)
-ck("phonectl PCTL_SUB 09/12n · cb-gen ≥ 2026120901", re.search(r'^PCTL_SUB = "10/12d"', PCS, re.M) and gen(PCS) >= 2026120901)
+ck("cloudphoned CPD_VER 09/12n · cb-gen ≥ 2026120901 · dòng khởi động", 'CPD_VER = "10/12e"' in CPD and gen(CPD) >= 2026120901 and 'print(f"cloudphoned bản 10/12e chạy' in CPD)
+ck("phonectl PCTL_SUB 09/12n · cb-gen ≥ 2026120901", re.search(r'^PCTL_SUB = "10/12e"', PCS, re.M) and gen(PCS) >= 2026120901)
 spec = importlib.util.spec_from_file_location("sua_0912n", os.path.join(ROOT, "windows", "sua-tat-ca.py"))
-ck("sua-tat-ca VER 09/12n · cb-gen ≥ 2026120901 · lịch sử", re.search(r'^VER = "(09/12n|10/12a|10/12b|10/12c|10/12d)"', SUA, re.M) and gen(SUA) >= 2026120901 and "#        09/12n —" in SUA)
+ck("sua-tat-ca VER 09/12n · cb-gen ≥ 2026120901 · lịch sử", re.search(r'^VER = "(09/12n|10/12a|10/12b|10/12c|10/12d|10/12e)"', SUA, re.M) and gen(SUA) >= 2026120901 and "#        09/12n —" in SUA)
 ck("sua-tat-ca FILES + MARK_RUN khớp dấu bản thật",
-   '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12c", "cloudphoned")' in SUA
-   and '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12d"', None)''' in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12c"' in SUA)
+   '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12e", "cloudphoned")' in SUA
+   and '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12e"', None)''' in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12e"' in SUA)
 GRD = rd(".github/guard/check.py")
 ck("MUST (sua-tat-ca + guard) có _bg_quyen + dup_due", SUA.count('"def _cf_loop(", "def _bg_quyen("') == 1 and GRD.count('"def _cf_loop(", "def _bg_quyen("') == 1
    and SUA.count('"def cpufair_plan(", "def dup_due("') == 1 and GRD.count('"def cpufair_plan(", "def dup_due("') == 1

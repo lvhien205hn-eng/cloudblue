@@ -278,11 +278,11 @@ ck("không còn f-string lồng nháy kép (Python < 3.12 trên máy chủ cũ)"
 print("\n5. phát hành 10/12c")
 def gen(s):
     m = re.search(r"cb-gen:\s*(\d+)", s); return int(m.group(1)) if m else 0
-ck("cloudphoned CPD_VER 10/12c · cb-gen ≥ 2026121003 · dòng khởi động", 'CPD_VER = "10/12c"' in CPD and gen(CPD) >= 2026121003 and 'print(f"cloudphoned bản 10/12c chạy' in CPD)
-ck("phonectl PCTL_SUB 10/12c · cb-gen ≥ 2026121003", re.search(r'^PCTL_SUB = "10/12d"', PCS, re.M) and gen(PCS) >= 2026121003)
-ck("sua-tat-ca VER 10/12c · cb-gen ≥ 2026121003 · lịch sử", re.search(r'^VER = "10/12[cd]"', SUA, re.M) and gen(SUA) >= 2026121003 and "#        10/12c — 💤 TẮT NGỦ ĐÔNG" in SUA)
-ck("sua-tat-ca FILES + MARK_RUN khớp dấu bản thật", '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12c", "cloudphoned")' in SUA
-   and '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12d"', None)''' in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12c"' in SUA)
+ck("cloudphoned CPD_VER 10/12c · cb-gen ≥ 2026121003 · dòng khởi động", 'CPD_VER = "10/12e"' in CPD and gen(CPD) >= 2026121003 and 'print(f"cloudphoned bản 10/12e chạy' in CPD)
+ck("phonectl PCTL_SUB 10/12c · cb-gen ≥ 2026121003", re.search(r'^PCTL_SUB = "10/12e"', PCS, re.M) and gen(PCS) >= 2026121003)
+ck("sua-tat-ca VER 10/12c · cb-gen ≥ 2026121003 · lịch sử", re.search(r'^VER = "10/12[cde]"', SUA, re.M) and gen(SUA) >= 2026121003 and "#        10/12c — 💤 TẮT NGỦ ĐÔNG" in SUA)
+ck("sua-tat-ca FILES + MARK_RUN khớp dấu bản thật", '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12e", "cloudphoned")' in SUA
+   and '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12e"', None)''' in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12e"' in SUA)
 ck("MUST (sua-tat-ca + guard): _idle_use + _bg_wp_all + _ngu_off",
    SUA.count('"def _bg_quyen(", "def _idle_use(", "def _bg_wp_all(")') == 1 and GRD.count('"def _bg_quyen(", "def _idle_use(", "def _bg_wp_all(")') == 1
    and SUA.count('"def dup_due(", "def _ngu_off("') == 1 and GRD.count('"def dup_due(", "def _ngu_off("') == 1)

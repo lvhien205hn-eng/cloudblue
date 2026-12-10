@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121003 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121005 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -1519,7 +1519,7 @@ def quyen_wait_s(fails):
 #   trước khi có ảnh mới thì không có). Giờ ~10 phút sau khi bật rồi WP_ALL_S giây / lần (6 giờ, 0 = tắt): phonectl wallpaper --all --nhe cho
 #   MỌI máy đang chạy chưa có ảnh bản hiện tại — KHÔNG khởi động lại giao diện máy nào (Android 12+ đặt ngay bằng app trợ giúp, Android cũ
 #   chép sẵn, hiện từ lần bật sau) · khách đã tự đổi ảnh nền → giữ ảnh của khách.
-WP_ALL_S = max(0.0, _f("WP_ALL_S", 21600))
+WP_ALL_S = max(0.0, _f("WP_ALL_S", 0))      # 10/12e (chủ 10/12 11:42 "nền mới cho máy mới / đổi Android, máy cũ kệ — đỡ lỗi"): mặc định TẮT lượt đặt nền cho máy đang chạy · WP_ALL_S=21600 bật lại
 _wpall = {"t": time.time() - WP_ALL_S + 600}
 def _bg_wp_all():
     if WP_ALL_S <= 0 or time.time() - _wpall["t"] < WP_ALL_S: return
@@ -1784,7 +1784,7 @@ def _bg_apps():
 # KHÁCH NHẤT — mọi máy chủ đọc cùng bảng nên cùng chọn 1 máy) tự cài (hỏi GitHub 15 phút / lần). Chạy ổn đủ thời gian chờ → các máy chủ
 # khác tự theo như trên. Bản thử hỏng (2 lần) → dừng ở đó, báo Telegram, các máy chủ khác KHÔNG cài bản đó.
 # Tắt cho mọi máy chủ: web admin (settings.data.node_update.auto = false) · tắt riêng máy chủ này: TU_CAP_NHAT=0 trong cloudphone.conf.
-CPD_VER = "10/12c"
+CPD_VER = "10/12e"
 SW_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 SW_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SW_TRIES_F = os.path.join(HOME, "logs", "cap-nhat-tu-dong.json")
@@ -4795,7 +4795,7 @@ def _mv_loop():
 if __name__ == "__main__":
     try: sys.stdout.reconfigure(line_buffering=True)   # in log ngay để xem bằng journalctl
     except Exception: pass
-    print(f"cloudphoned bản 10/12c chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
+    print(f"cloudphoned bản 10/12e chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
           + (f" Card đồ hoạ ≥ {GPU_HOT}°C → tạm ngừng nhận máy mới + báo Telegram." if GPU_HOT else "")
           + (" Theo dõi tắt ngang / sập Windows (41/1001/6008)." if WIN else "")
           + (" Cân CPU giữa 2 CPU (dời máy ảo từ CPU nóng sang CPU nguội)." if CF_ON else "")

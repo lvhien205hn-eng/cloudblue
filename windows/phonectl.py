@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121004 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121005 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -1004,7 +1004,7 @@ def _stop_marks(iv):
 # `phonectl quyen` xem quyền từng máy · `phonectl quyen --sua` (Admin) khởi động lại đúng các máy đang chạy sai quyền. Tắt: PRIV_GUARD=0
 PRIV_GUARD = str(CONF.get("PRIV_GUARD", "1")).strip() != "0"
 PRIV_VER = "17/11e2"          # 17/11e2: chỉ chặn khi người gõ lệnh · thấy cả MuMuVMMSVC · --sua tắt êm cùng lúc, bật theo lượt, kiểm lại
-PCTL_SUB = "10/12d"           # 10/12d: 🖼 NỀN THƯƠNG HIỆU BẮT BUỘC — CloudBlue Home mọi máy ảo dùng nền Ảnh CloudBlue (cb_bg 0, home_bg) + hình nền hệ thống bị giả lập đặt lại (mã dumpsys khác) → đặt lại ảnh CloudBlue (hết "giữ ảnh khách") · 10/12c: ⏻ admin khởi động lại / tắt máy chủ không kẹt khi giả lập treo (_prep_off có hạn giờ, win5) · 💤 TẮT NGỦ ĐÔNG (idle --khong-ngu: không cho máy nào ngủ thêm; máy đã ngủ để nguyên chờ xoá) + mốc "không ai dùng" (idle.json use — có người xem / app / game ở màn trước = đang dùng) để cloudphoned xoá máy không ai dùng N ngày · 09/12n: 🧹 dondep --mocoi xoá BẢN TRÙNG (máy tắt ở đây mà khách dùng bản ở máy chủ khác còn sống, thấy liền ≥ 24 giờ) + MÁY THỬ admin tạo tay hết hạn ≥ 24 giờ (không có dòng web, đang tắt) · 06/12d: ⚖️ cân CPU giữa 2 CPU (cpufair — dời máy ảo từ nhóm CPU nóng sang nhóm nguội, đổi nhóm từng luồng, máy vẫn chạy) · 04/12f: cứu máy kẹt khởi động — TẮT hẳn CloudBlue Home bản cũ (đổi màn hình chính lúc kẹt không đủ, đo trên 2 máy khách) + diag in màn hình chính · 04/12e: máy Android 15 KẸT KHỞI ĐỘNG vì CloudBlue Home bản cũ (màn đen, khởi động lại vẫn kẹt) → lượt canh launcher tự trả màn hình chính gốc + khởi động lại máy; chưa có bản mới thì không đặt lại (home_heal) · 04/12c: Cửa hàng Play hết bị cấm chạy nền (cấm làm Play văng / tải treo — PLAY_FREE_SH; máy đang bị cấm tự trả lại qua perms 5 phút / lần) · 03/12m: sổ khởi động lại (logs/restarts.jsonl — máy nào bị tắt-bật lại, lệnh nào, lúc nào → thẻ máy chủ trên web admin) · 03/12l: chỉ đổi dấu bản (cùng lượt với maythat.py — kiểm / chuẩn bị máy thật) · 03/12k: chỉ đổi dấu bản (cùng lượt với cpapi 03/12k — thay VPS trung chuyển bằng SSH) · 03/12j: Android 15 — nhận ổ chung theo tên / điểm gắn (mọi kiểu ổ), ẩn mục trong Files bằng root, báo lý do · 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
+PCTL_SUB = "10/12e"           # 10/12e: 🧨 XOÁ SÂU máy giả lập lỗi (lệnh xoá của MuMu không ăn → xoá thẳng thư mục máy ảo, giả lập còn thấy thì trả lại) + máy sót không phải máy khách tắt ≥ 7 ngày tự xoá (dondep --mocoi) · máy CŨ đang chạy không cập nhật CloudBlue Home / không gửi nền trong lượt canh (chỉ máy mới / đổi Android / bật lại — chủ 10/12 11:42) · 10/12d: 🖼 NỀN THƯƠNG HIỆU BẮT BUỘC — CloudBlue Home mọi máy ảo dùng nền Ảnh CloudBlue (cb_bg 0, home_bg) + hình nền hệ thống bị giả lập đặt lại (mã dumpsys khác) → đặt lại ảnh CloudBlue (hết "giữ ảnh khách") · 10/12c: ⏻ admin khởi động lại / tắt máy chủ không kẹt khi giả lập treo (_prep_off có hạn giờ, win5) · 💤 TẮT NGỦ ĐÔNG (idle --khong-ngu: không cho máy nào ngủ thêm; máy đã ngủ để nguyên chờ xoá) + mốc "không ai dùng" (idle.json use — có người xem / app / game ở màn trước = đang dùng) để cloudphoned xoá máy không ai dùng N ngày · 09/12n: 🧹 dondep --mocoi xoá BẢN TRÙNG (máy tắt ở đây mà khách dùng bản ở máy chủ khác còn sống, thấy liền ≥ 24 giờ) + MÁY THỬ admin tạo tay hết hạn ≥ 24 giờ (không có dòng web, đang tắt) · 06/12d: ⚖️ cân CPU giữa 2 CPU (cpufair — dời máy ảo từ nhóm CPU nóng sang nhóm nguội, đổi nhóm từng luồng, máy vẫn chạy) · 04/12f: cứu máy kẹt khởi động — TẮT hẳn CloudBlue Home bản cũ (đổi màn hình chính lúc kẹt không đủ, đo trên 2 máy khách) + diag in màn hình chính · 04/12e: máy Android 15 KẸT KHỞI ĐỘNG vì CloudBlue Home bản cũ (màn đen, khởi động lại vẫn kẹt) → lượt canh launcher tự trả màn hình chính gốc + khởi động lại máy; chưa có bản mới thì không đặt lại (home_heal) · 04/12c: Cửa hàng Play hết bị cấm chạy nền (cấm làm Play văng / tải treo — PLAY_FREE_SH; máy đang bị cấm tự trả lại qua perms 5 phút / lần) · 03/12m: sổ khởi động lại (logs/restarts.jsonl — máy nào bị tắt-bật lại, lệnh nào, lúc nào → thẻ máy chủ trên web admin) · 03/12l: chỉ đổi dấu bản (cùng lượt với maythat.py — kiểm / chuẩn bị máy thật) · 03/12k: chỉ đổi dấu bản (cùng lượt với cpapi 03/12k — thay VPS trung chuyển bằng SSH) · 03/12j: Android 15 — nhận ổ chung theo tên / điểm gắn (mọi kiểu ổ), ẩn mục trong Files bằng root, báo lý do · 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
                               # 17/11e3: danh sách máy không bao giờ bị ghi đè khi đọc lỗi · đặt lại tên máy bị mất tên · quyen không đếm trùng
                               # 17/11e4: kiểm / sửa lẫn quyền chỉ trên máy chủ MuMu (LDPlayer / MEmu không có lỗi này → không đụng máy)
                               # 17/11f: máy chủ bật lại → bật máy khách SONG SONG, máy có khách đang chờ lên trước, máy treo lúc bật tự bật lại ·
@@ -3094,7 +3094,7 @@ def home_dpi(name, s_):
     return do
 
 
-def set_launcher(name, port, force=False, quiet=False, st=None):
+def set_launcher(name, port, force=False, quiet=False, st=None, upgrade=True):
     """Cài (hoặc cập nhật) CloudBlue Home + đặt làm màn hình chính mặc định. True = vừa cài / vừa đặt lại · False = đã đúng sẵn · None = không làm được."""
     fp, ver = launcher_file()
     if not fp:
@@ -3106,9 +3106,10 @@ def set_launcher(name, port, force=False, quiet=False, st=None):
     if isinstance(hr, dict) and hr.get("dis"):                 # 04/12f: lúc cứu kẹt đã TẮT bản cũ → bật lại rồi mới cài bản mới / đặt màn hình chính
         adb("-s", s_, "shell", f"pm enable --user 0 {LCH_PKG} 2>&1", timeout=30)
         _heal_put(name, hr.get("ver", ""), False, hr.get("t"))
+        upgrade = True                                         # 10/12e: máy từng kẹt vì bản cũ → luôn cài bản mới (không bật lại bản cũ)
     mark, have, cur = st or _lch_state(s_)
     did = ""
-    if force or not have or mark != ver:
+    if force or not have or (mark != ver and (upgrade or not mark)):     # 10/12e: upgrade=False (lượt canh máy đang chạy) → bản mới chỉ cài lúc bật máy
         def inst():
             r = adb("-s", s_, "install", "-r", fp, timeout=240); return (r.stdout or "") + (r.stderr or "")
         out = inst()
@@ -3143,7 +3144,7 @@ def set_launcher(name, port, force=False, quiet=False, st=None):
             _HOME_CACHE.pop(port, None)
     if did: print(f"   🏠 {name}: CloudBlue Home {ver} — {did}", flush=True)
     try:                                                       # 10/12d: nền Ảnh CloudBlue (máy chưa có dấu .cb_bg)
-        if home_bg(name, s_, force="cài" in did): did = did or "nền Ảnh CloudBlue"     # vừa cài / cài lại → gửi lại (khách gỡ app thì mất cài đặt)
+        if "cài" in did and home_bg(name, s_, force=True): pass   # 10/12e: chỉ lúc vừa cài (máy mới / bật lại / khách gỡ) — máy cũ đang chạy không đụng
     except Exception as e: print(f"   (nền Ảnh CloudBlue lỗi: {type(e).__name__}: {e})", flush=True)
     if _LCH_E.get(s_):
         if brand_hide(name, port): did = did or "ẩn app"
@@ -3303,7 +3304,7 @@ def cmd_launcher(a):
             if a.size is not None and not a.off:
                 adb("-s", f"127.0.0.1:{p['port']}", "shell", f"am start -n {LCH_HOME} --ei cb_scale {max(0, min(3, a.size))}", timeout=30); r = True
             else:
-                r = unset_launcher(p["name"], p["port"], quiet=a.guard) if a.off else set_launcher(p["name"], p["port"], force=a.force, quiet=a.guard, st=st)
+                r = unset_launcher(p["name"], p["port"], quiet=a.guard) if a.off else set_launcher(p["name"], p["port"], force=a.force, quiet=a.guard, st=st, upgrade=a.force or not a.guard)
         except Exception as e: r = None; print(f"   ⚠ {p['name']}: {type(e).__name__}: {e}", flush=True)
         if r is not None: ok += 1
         if r: ch += 1
@@ -3548,6 +3549,11 @@ def _kill_named(nm):
         seen, k2, _x = at()
         if seen and k2 is None: _vmdata_rm_if_gone(nm); return True
         print(f"   (chưa xoá được {nm}, thử lại: {((r.stdout or '') + (r.stderr or '')).strip()[-120:]})", flush=True); time.sleep(5)
+    seen, k, x = at()                                          # 10/12e: lệnh xoá của giả lập không ăn 3 lần (máy hỏng / "tab lỗi") → xoá sâu
+    if seen and k is None: _vmdata_rm_if_gone(nm); return True
+    if seen and x is not None and not x["running"]:
+        try: return _deep_rm(k, nm)
+        except Exception as e: print(f"   (xoá sâu {nm} lỗi: {type(e).__name__}: {e})", flush=True)
     return False
 
 def _kill_locked(nm):
@@ -3869,6 +3875,121 @@ def _live_nodes():
         return {r["id"] for r in rows if r.get("id") and (now() - parse_dt(r.get("updated_at"))).total_seconds() <= LIVE_NODE_S}
     except Exception: return None
 
+# 10/12e (chủ 10/12 11:42 "máy nào đã không chạy quá 7 ngày xoá sạch cho gọn, xoá sâu vào bên trong — lắm tab lỗi không xoá được"):
+#   · XOÁ SÂU: MuMu báo xoá lỗi 3 lần (máy hỏng / "tab lỗi" trong bảng nhiều máy) → đổi tên thư mục máy ảo (…\vms\<…>-<số>) sang
+#     .cbxoa_…: giả lập không còn thấy máy → xoá hẳn thư mục; giả lập VẪN thấy → trả tên thư mục về như cũ, không mất gì, báo lỗi.
+#     Đổi tên lỗi (tệp đang bị giữ = máy còn chạy ngầm) → không đụng. Chỉ MuMu, chỉ máy đang tắt, không bao giờ máy gốc #0 / máy mẫu tpl_….
+#   · MÁY SÓT TẮT ≥ STALE_DAYS NGÀY (mặc định 7): máy trong giả lập KHÔNG thuộc danh sách máy khách, không phải máy mẫu / máy dựng sẵn /
+#     máy gốc, web không có máy nào còn sống mang tên đó hoặc ở cổng đó, đang tắt, và thư mục máy ảo không đổi gì ≥ STALE_DAYS ngày
+#     (không chạy ≥ 7 ngày) → xoá (lệnh xoá của giả lập, lỗi thì xoá sâu). Máy tên trống (MuMu đọc hỏng cấu hình) cũng tính.
+#     Máy khách đang thuê (có trong danh sách / web còn sống): KHÔNG BAO GIỜ đụng ở đây — máy không ai dùng ≥ 7 ngày đã có idle_purge.
+#   Chỉ chạy cùng dondep --mocoi (cloudphoned tự dọn 10 phút / lần). DEEP_RM=0 / STALE_DAYS=0 trong cloudphone.conf = tắt.
+DEEP_RM = str(CONF.get("DEEP_RM", "1")).strip() != "0"
+try: STALE_DAYS = max(0.0, float(CONF.get("STALE_DAYS", "7") or 7))
+except (TypeError, ValueError): STALE_DAYS = 7.0
+TRASH_PFX = ".cbxoa_"
+def _vm_root():
+    if EMU == "mumu" and MUMU: return os.path.join(MUMU, "vms")
+    if EMU == "ld" and LD: return os.path.join(LD, "vms")
+    return ""
+def _vm_dir_any(i):
+    """Thư mục máy ảo số i: MuMu …\\vms\\<tên>-<i> (đúng 1 thư mục khớp) · LDPlayer …\\vms\\leidian<i>. Không chắc → None."""
+    if EMU == "mumu": return _vm_dir(i)
+    root = _vm_root()
+    if EMU == "ld" and root:
+        d = os.path.join(root, f"leidian{int(i)}")
+        return d if os.path.isdir(d) else None
+    return None
+def _dir_last(d, depth=3, cap=4000):
+    """Lúc gần nhất có tệp nào trong thư mục d được ghi (máy ảo chạy là ổ đĩa ảo / cấu hình được ghi) → epoch, không đọc được → None."""
+    best = None; seen = 0; stack = [(d, 0)]
+    while stack:
+        cur, dep = stack.pop()
+        try: it = list(os.scandir(cur))
+        except OSError: continue
+        for e in it:
+            seen += 1
+            if seen > cap: return best
+            try:
+                stt = e.stat(follow_symlinks=False); m = stt.st_mtime
+                best = m if best is None or m > best else best
+                if e.is_dir(follow_symlinks=False) and dep + 1 < depth: stack.append((e.path, dep + 1))
+            except OSError: pass
+    return best
+def _trash_sweep():
+    """Xoá các thư mục .cbxoa_… còn sót (lần xoá sâu trước bị ngắt giữa chừng). Trả số thư mục đã xoá."""
+    root = _vm_root(); n = 0
+    if not root: return 0
+    try: names = [x for x in os.listdir(root) if x.startswith(TRASH_PFX)]
+    except OSError: return 0
+    for x in names:
+        shutil.rmtree(os.path.join(root, x), ignore_errors=True)
+        if not os.path.exists(os.path.join(root, x)): n += 1
+    return n
+def _deep_rm(i, nm):
+    """XOÁ SÂU máy MuMu số i mang tên nm (đang tắt) khi lệnh xoá của MuMu không ăn. Gọi TRONG khoá giả lập. True = giả lập không còn máy đó."""
+    if EMU != "mumu" or not DEEP_RM or i in (None, 0) or _is_tpl_name(nm): return False
+    v = vms_sure(); x = (v or {}).get(i)
+    if not v or not x or x["name"] != nm or x["running"]: return False
+    if nm and sum(1 for y in v.values() if y["name"] == nm) != 1: return False
+    d = _vm_dir(i)
+    if not d: print(f"   (xoá sâu {nm or '#' + str(i)}: không thấy đúng 1 thư mục máy ảo số {i} — không đụng)", flush=True); return False
+    trash = os.path.join(os.path.dirname(d), TRASH_PFX + os.path.basename(d) + f"_{int(time.time())}")
+    try: os.rename(d, trash)
+    except OSError as e:
+        print(f"   (xoá sâu {nm or '#' + str(i)}: thư mục máy ảo đang bị giữ ({type(e).__name__}) — máy còn chạy ngầm, chưa đụng)", flush=True); return False
+    time.sleep(2)
+    v2 = vms_sure()
+    still = (not v2) or (i in v2 and v2[i]["name"] == nm)
+    if still:
+        try: os.rename(trash, d)
+        except OSError as e: print(f"   ⚠ xoá sâu {nm or '#' + str(i)}: trả lại thư mục lỗi {e} — thư mục ở {trash}", flush=True); return False
+        print(f"   (xoá sâu {nm or '#' + str(i)}: giả lập vẫn thấy máy sau khi dời thư mục → đã trả lại như cũ, không xoá)", flush=True); return False
+    shutil.rmtree(trash, ignore_errors=True)
+    _vmdata_rm_if_gone(nm) if nm else None
+    print(f"   🧨 xoá sâu {nm or '(máy không tên)'} #{i}: lệnh xoá của {EMU_NAME} không ăn → đã xoá thẳng thư mục máy ảo", flush=True)
+    return True
+def _kill_idx(i, nm):
+    """Xoá máy sót số i mang tên nm (đang tắt, không thuộc máy khách nào). Kiểm lại TRONG khoá giả lập. True = chắc chắn đã mất."""
+    try:
+        with _Lock("memu", wait=120):
+            if _long_busy(): return False
+            v = vms_sure(); x = (v or {}).get(i)
+            if not v or not x or i == 0 or x["name"] != nm or x["running"] or _is_tpl_name(nm): return False
+            st = load(); port = None
+            try: port = int(port_of(i))
+            except Exception: pass
+            for p in st["phones"]:
+                if str(p.get("idx")) == str(i) or (port is not None and str(p.get("port")) == str(port)) or (nm and p.get("name") == nm): return False
+            for _t in range(2):
+                memuc("remove", "-i", i, timeout=180)
+                v2 = vms_sure()
+                if v2 and (i not in v2 or v2[i]["name"] != nm):
+                    if nm: _vmdata_rm_if_gone(nm)
+                    return True
+                time.sleep(3)
+            return _deep_rm(i, nm)
+    except RuntimeError: return False
+def stale_due(vms_, phones, web_live, last_use, t_now, days=None):
+    """Hàm thuần: máy sót tắt quá `days` ngày → [(số máy, tên)].
+       vms_ {số: {name, running}} · phones = phones.json · web_live = tập tên + "port:N" web còn sống · last_use {số: epoch | None}."""
+    d = STALE_DAYS if days is None else days
+    if d <= 0: return []
+    mine_n = {str(p.get("name")) for p in phones if p.get("name")}
+    mine_i = {str(p.get("idx")) for p in phones}; mine_p = {str(p.get("port")) for p in phones}
+    out = []
+    for i, x in sorted(vms_.items()):
+        nm = str(x.get("name") or "")
+        if i == 0 or x.get("running") or _is_tpl_name(nm) or nm.startswith("spare_"): continue
+        if nm in mine_n or str(i) in mine_i: continue
+        try: port = str(port_of(i))
+        except Exception: continue
+        if port in mine_p or (nm and nm in web_live) or f"port:{port}" in web_live: continue
+        lu = last_use.get(i)
+        if lu is None or t_now - lu < d * 86400: continue
+        out.append((i, nm))
+    return out
+
 def cmd_dondep(a):
     """dondep [--xoa] — máy khách CÒN SÓT trên máy chủ dù web đã HUỶ (status cancelled): máy cũ đổi Android, đơn huỷ lúc máy chủ
        tắt, lần xoá trước lỗi… → web vẫn thấy "8 máy · đã cấp 48GB" dù không ai thuê. Gồm cả máy cp_… KHÔNG còn trong danh sách
@@ -3946,6 +4067,29 @@ def cmd_dondep(a):
         except OSError: due = []                                           # không ghi được sổ → không xoá (lần sau tính lại)
         for n in due:
             if n not in gone: gone.append(n); dup_n += 1; print(f"✗ {n:<16} bản trùng đã {DUP_H:g} giờ (khách dùng bản ở máy chủ khác) → xoá bản ở đây", flush=True)
+    stale = []                                                             # 10/12e: máy sót (không phải máy khách) tắt ≥ STALE_DAYS ngày
+    if mocoi and STALE_DAYS > 0:
+        try:
+            cand = stale_due(v, st["phones"], set(), {i: 0.0 for i in v}, time.time())       # lọc thô trước (chưa hỏi web / ổ đĩa)
+            if cand:
+                ports = sorted({str(port_of(i)) for i, _n in cand})
+                nms = sorted({n for _i, n in cand if n})
+                live_ = set()
+                for r in (_sb_get("cloud_phones?select=container,port,status,node&node=eq." + urllib.parse.quote(me_id or "-")
+                                  + "&port=in.(" + ",".join(ports) + ")") or []):
+                    if r.get("status") in LIVE_WEB: live_.add(f"port:{r.get('port')}")
+                for k_ in range(0, len(nms), 40):
+                    for r in (_sb_get("cloud_phones?select=container,status&container=in.(" + ",".join(urllib.parse.quote(n) for n in nms[k_:k_ + 40]) + ")") or []):
+                        if r.get("status") != "cancelled": live_.add(str(r.get("container")))
+                lu = {}
+                for i, _n in cand:
+                    d_ = _vm_dir_any(i); lu[i] = _dir_last(d_) if d_ else None
+                stale = [(i, n) for i, n in stale_due(v, st["phones"], live_, lu, time.time()) if n not in gone]
+                for i, n in stale:
+                    print(f"✗ {(n or '(không tên)'):<16} #{i} · tắt · không phải máy khách, web không ai thuê · không chạy ≥ {STALE_DAYS:g} ngày"
+                          f" (lần cuối {time.strftime('%d/%m %H:%M', time.localtime(lu[i]))}) → xoá", flush=True)
+        except Exception as e:
+            stale = []; print(f"   (không kiểm được máy sót lâu ngày: {str(e)[:120]} — không xoá máy nào loại này)", flush=True)
     keep = len(names) - len(gone)
     print(f"\n{me}: {len(names)} máy khách ({len(strays)} máy thừa) · {len(gone)} máy web đã HUỶ nhưng còn sót trên máy chủ · {keep} máy giữ nguyên")
     lost, lost_keep, lost_unk = _lost_scan(v, st, force=mocoi)   # 17/11f: máy MẤT TÊN ("Android Device-N") của khách đã huỷ → cũng dọn
@@ -3965,9 +4109,19 @@ def cmd_dondep(a):
         for i, nm, port, who in lost:
             if _kill_lost(i, nm): ok2 += 1; print(f"🗑️  Đã xoá máy mất tên '{nm}' (#{i}, cổng {port}) của khách đã huỷ {who} và toàn bộ dữ liệu.", flush=True)
             else: print(f"⚠ {nm} (#{i}): chưa xoá được (giả lập đang bận / máy vừa đổi) — lần sau thử lại", flush=True)
-    print("DONDEP " + json.dumps({"node": me, "total": len(names), "dead": len(gone) + len(lost), "deleted": ok + ok2,
-                                  "fail": (len(gone) - ok + len(lost) - ok2) if a.xoa else 0, "unknown": unknown + lost_unk, "lost": len(lost), "lost_live": lost_keep,
-                                  "orphan": orphan, "dup": dup_n, "test": test_n}))
+    ok3 = 0
+    stale = [(i, nm) for i, nm in stale if i not in {l_[0] for l_ in lost}]     # máy mất tên đã có lượt riêng ở trên
+    if stale and not a.xoa:
+        print(f"→ Xoá hẳn {len(stale)} máy sót tắt ≥ {STALE_DAYS:g} ngày (✗ ở trên):  python phonectl.py dondep --xoa --mocoi")
+    elif stale:
+        for i, nm in stale:
+            if _kill_idx(i, nm): ok3 += 1; print(f"🗑️  Đã xoá máy sót '{nm or '(không tên)'}' (#{i}) không chạy ≥ {STALE_DAYS:g} ngày.", flush=True)
+            else: print(f"⚠ {nm or '(không tên)'} (#{i}): chưa xoá được — lần sau thử lại", flush=True)
+    tr = _trash_sweep() if (a.xoa and mocoi) else 0
+    if tr: print(f"🧹 đã xoá {tr} thư mục máy ảo còn sót từ lần xoá sâu trước", flush=True)
+    print("DONDEP " + json.dumps({"node": me, "total": len(names), "dead": len(gone) + len(lost) + len(stale), "deleted": ok + ok2 + ok3,
+                                  "fail": (len(gone) - ok + len(lost) - ok2 + len(stale) - ok3) if a.xoa else 0, "unknown": unknown + lost_unk, "lost": len(lost), "lost_live": lost_keep,
+                                  "orphan": orphan, "dup": dup_n, "test": test_n, "stale": len(stale)}))
 
 def cmd_forget(a):
     """forget TÊN: bỏ máy khỏi danh sách CHỈ KHI giả lập chắc chắn không còn máy đó (máy "ma") — không bao giờ xoá máy thật."""
