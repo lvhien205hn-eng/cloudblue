@@ -261,7 +261,7 @@ DP = DEVS[16810] = Dev()
 (r, out) = quiet(G["set_launcher"], "cp_16810", 16810)
 ck("máy LẦN ĐẦU dùng giao diện CloudBlue → đặt cỡ mặc định mới + ghi cb_dpi_default (nút Cỡ mặc định trả về mức này)",
    r is True and DP.cmds == ["settings put global cb_dpi_default 256; wm density 256"] and "📐" in out, (DP.cmds, out))
-DP.cmds.clear(); v3 = publish(9, "2.0"); quiet(G["launcher_sync"], force=True); quiet(G["set_launcher"], "cp_16810", 16810)
+DP.cmds.clear(); v3 = publish(9, "1.30"); quiet(G["launcher_sync"], force=True); quiet(G["set_launcher"], "cp_16810", 16810)
 ck("… lần sau app chỉ CẬP NHẬT bản mới → không đụng cỡ khách đang dùng", DP.cmds == [] and DP.files[".cb_home"] == v3, DP.cmds)
 quiet(G["unset_launcher"], "cp_16810", 16810); del DEVS[16810]
 # --- 03/12f: chế độ "máy mới + máy khởi động lại"
