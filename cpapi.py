@@ -3768,6 +3768,16 @@ class H(BaseHTTPRequestHandler):
             r = shell(port, f"logcat -d -t 60000 2>/dev/null | grep -iE '{pat}' | grep -vE 'nemuinit|RecentTaskMonitor|avc: ' | tail -n {n_}; "
                             "echo ---PS; ps -A -o USER,PID,PPID,RSS,S,NAME 2>/dev/null | grep -iE 'zygote|chrom|sandbox|privileged|webview'", 90)
             return self.send_json(200, {"ok": True, "out": out(r)[-30000:]})
+        if act == "cdrop" and self.command == "GET":      # 10/12n · CHỈ ADMIN, chỉ đọc: vì sao Android tự sập / khởi động lại (dropbox + bộ đệm crash)
+            if not me["admin"]: return self.send_json(403, {"error": "Chỉ admin."})
+            tg = str(q.get("t") or "")
+            if tg not in ("system_server_crash", "system_server_native_crash", "SYSTEM_RESTART", "system_server_watchdog", "system_app_crash",
+                          "system_app_native_crash", "data_app_crash", "data_app_native_crash", "SYSTEM_TOMBSTONE", "system_server_wtf", "list"):
+                return self.send_json(400, {"error": "Nhãn không hợp lệ."})
+            c_ = ("dumpsys dropbox 2>/dev/null | tail -n 60" if tg == "list" else
+                  f"dumpsys dropbox --print {tg} 2>/dev/null | tail -c 14000")
+            r = shell(port, c_ + "; echo ---CRASH; logcat -b crash -d 2>/dev/null | tail -n 80; echo ---UP; cat /proc/uptime", 60)
+            return self.send_json(200, {"ok": True, "out": out(r)[-24000:]})
         if act == "pkgon" and self.command == "POST":     # 10/12k · CHỈ ADMIN: bật lại 1 app hệ thống đã bị tắt (dò app nào làm Chromium trắng)
             if not me["admin"]: return self.send_json(403, {"error": "Chỉ admin."})
             pk = str(self.jbody().get("pkg") or "").strip()

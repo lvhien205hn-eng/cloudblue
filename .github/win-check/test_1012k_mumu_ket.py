@@ -72,6 +72,11 @@ rx2 = re.search(r're\.fullmatch\(r"(.*?)", pat\)', cb).group(1)
 ck("clog: mẫu hợp lệ", bool(re.fullmatch(rx2, "chromium_zygote|AppZygote|failed to attach")))
 ck("clog: chặn lệnh chèn", not any(re.fullmatch(rx2, x) for x in ("a'b", "a;b", "a$(x)", "x`y`", "a&&b", "a\nb", "a>b")))
 
+# 10/12n · cdrop: chỉ admin, nhãn trong danh sách cố định (không lấy chuỗi khách vào lệnh shell)
+i3 = CP.find('if act == "cdrop"'); b3 = CP[i3:CP.find('if act == "pkgon"', i3)]
+ck("cdrop: chỉ admin", i3 > 0 and 'if not me["admin"]: return self.send_json(403' in b3[:300])
+ck("cdrop: nhãn cố định", 'if tg not in (' in b3 and b3.find("if tg not in (") < b3.find("dumpsys dropbox"))
+
 # 10/12l · mumuhp: chỉ admin, chỉ nhận đúng 4 thao tác, không lấy chuỗi khách đưa vào lệnh shell
 i_ = CP.find('if act == "mumuhp"'); blk = CP[i_:CP.find('if act == "gfix"', i_)]
 ck("mumuhp: có", i_ > 0)
