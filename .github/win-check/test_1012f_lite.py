@@ -37,7 +37,7 @@ def pick(names, g):
 
 
 G = {}
-pick({"BROWSERS", "PLAY_FREE_SH", "LITE2_PKGS", "LITE2_BROWSERS", "LITE2_KEEP", "LITE2_SH", "lite2_plan", "PERM_SH", "TUNE"}, G)
+pick({"BROWSERS", "PLAY_FREE_SH", "LITE2_PKGS", "LITE2_BROWSERS", "LITE2_KEEP", "LITE2_SH", "CLONE_BOOT_SH", "lite2_plan", "PERM_SH", "TUNE"}, G)
 PKGS = G["LITE2_PKGS"]
 BRW = G["LITE2_BROWSERS"]
 KEEP = G["LITE2_KEEP"]
@@ -149,12 +149,12 @@ ck("cmd_lite bỏ máy thật / kind == 'gpu' · --undo tạo dấu .br_lite2_of
 print("\n5. phát hành 10/12f")
 def gen(s):
     m = re.search(r"cb-gen:\s*(\d+)", s); return int(m.group(1)) if m else 0
-ck("phonectl PCTL_SUB 10/12f · cb-gen ≥ 2026121006", re.search(r'^PCTL_SUB = "10/12f"', PCS, re.M) and gen(PCS) >= 2026121006)
+ck("phonectl PCTL_SUB 10/12f · cb-gen ≥ 2026121006", re.search(r'^PCTL_SUB = "10/12j"', PCS, re.M) and gen(PCS) >= 2026121006)
 ck("sua-tat-ca VER 10/12f · cb-gen ≥ 2026121006 · FILES + MARK_RUN · lịch sử 10/12f",
-   re.search(r'^VER = "10/12[f-i]"', SUA, re.M) and gen(SUA) >= 2026121006
-   and """("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12f"', None)""" in SUA
-   and '("cpapi.py", "cpapi.py", "cpapi bản 10/12h", "cpapi")' in SUA
-   and '"cpapi": "cpapi bản 10/12h"' in SUA
+   re.search(r'^VER = "10/12[f-j]"', SUA, re.M) and gen(SUA) >= 2026121006
+   and """("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12j"', None)""" in SUA
+   and '("cpapi.py", "cpapi.py", "cpapi bản 10/12j", "cpapi")' in SUA
+   and '"cpapi": "cpapi bản 10/12j"' in SUA
    and "#        10/12f — 🪶" in SUA)
 ck("MUST (sua-tat-ca + guard) có def lite2_plan(",
    '"def lite2_plan("' in SUA and '"def lite2_plan("' in GRD)

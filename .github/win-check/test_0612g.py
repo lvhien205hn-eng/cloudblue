@@ -449,7 +449,7 @@ SUA = rd("windows", "sua-tat-ca.py")
 ck("bluestream BS_SUB 06/12g · cb-gen ≥ 2026120606 · dòng khởi động", re.search(r'^BS_SUB = "06/12g"', BSS, re.M) and gen(BSS) >= 2026120606
    and 'log("bản 06/12g: lệnh tại chỗ cho bộ nén — "' in BSS)
 ck("sua-tat-ca VER 06/12g · cb-gen ≥ 2026120606 · FILES · MARK_RUN khớp dòng khởi động · lịch sử",
-   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i") and gen(SUA) >= 2026120606 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
+   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j") and gen(SUA) >= 2026120606 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and sua.MARK_RUN["bluestream"] == "bản 06/12g: lệnh tại chỗ cho bộ nén" and 'log("' + sua.MARK_RUN["bluestream"] in BSS and "#        06/12g —" in SUA)
 ck("MUST bluestream có set_rate + cmd_jar · sua-tat-ca và guard GIỐNG HỆT",
    "def set_rate(" in sua.MUST["bluestream.py"] and "def cmd_jar(" in sua.MUST["bluestream.py"]

@@ -1638,5 +1638,69 @@ class TestGuard(unittest.TestCase):
             pr.kill(); pr.wait(timeout=10)
 
 
+class TestLauncherFile1012j(unittest.TestCase):
+    """10/12j · máy thật MỚI nhận CloudBlue Home mới nhất: chỉ dùng cặp apk + json khớp sha256; lệch → giữ file cũ."""
+
+    def setUp(self):
+        import hashlib, json
+        self.h, self.j = hashlib, json
+        self.d = tempfile.mkdtemp(prefix="rp_lch_")
+        self.a, self.b = os.path.join(self.d, "redroid"), os.path.join(self.d, "home")
+        os.makedirs(self.a); os.makedirs(self.b)
+        self.apk1, self.apk2 = b"PK" + b"1" * 30000, b"PK" + b"2" * 40000
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def meta(self, apk, ver, code, gen=None):
+        m = {"ver": ver, "code": code, "sha256": self.h.sha256(apk).hexdigest(), "pkg": rp.LAUNCHER_PKG}
+        if gen: m["gen"] = gen
+        return self.j.dumps(m).encode()
+
+    def put(self, d, apk=None, js=None):
+        if apk is not None: open(os.path.join(d, "cblauncher.apk"), "wb").write(apk)
+        if js is not None: open(os.path.join(d, "cblauncher.json"), "wb").write(js)
+
+    def test_meta_ok(self):
+        m = self.j.loads(self.meta(self.apk1, "1.22", 22))
+        self.assertTrue(rp.launcher_meta_ok(self.apk1, m))
+        self.assertFalse(rp.launcher_meta_ok(self.apk2, m))                   # lệch sha
+        self.assertFalse(rp.launcher_meta_ok(b"PK", dict(m, sha256=self.h.sha256(b"PK").hexdigest())))   # quá nhỏ
+        self.assertFalse(rp.launcher_meta_ok(self.apk1, dict(m, pkg="x.y")))  # sai gói
+        self.assertFalse(rp.launcher_meta_ok(self.apk1, None))
+
+    def test_pick_highest_valid(self):
+        self.put(self.a, self.apk1, self.meta(self.apk1, "1.22", 22))
+        self.put(self.b, self.apk2, self.meta(self.apk2, "2.31", 31, 2))
+        self.assertEqual(rp.launcher_pick([self.a, self.b]), os.path.join(self.b, "cblauncher.apk"))
+
+    def test_pick_mismatch_keeps_old(self):
+        self.put(self.a, self.apk1, self.meta(self.apk1, "1.22", 22))
+        self.put(self.b, self.apk1, self.meta(self.apk2, "2.31", 31, 2))      # json mới, apk cũ → lệch
+        self.assertEqual(rp.launcher_pick([self.a, self.b]), os.path.join(self.a, "cblauncher.apk"))
+
+    def test_pick_loose_and_none(self):
+        self.put(self.b, self.apk1)                                           # file cũ đặt tay, không json
+        self.assertEqual(rp.launcher_pick([self.a, self.b]), os.path.join(self.b, "cblauncher.apk"))
+        self.assertIsNone(rp.launcher_pick([self.a]))
+
+    def test_fetch_writes_both_only_when_sha_ok(self):
+        gh = {"cblauncher.json": self.meta(self.apk2, "2.31", 31, 2), "cblauncher.apk": self.apk2}
+        r = rp.launcher_fetch([self.a, self.b], get=gh.get)
+        self.assertTrue(r["ok"]); self.assertEqual(sorted(r["wrote"]), sorted([self.a, self.b]))
+        self.assertEqual(rp.launcher_fetch([self.a, self.b], get=gh.get)["wrote"], [])          # đã là bản mới
+        bad = {"cblauncher.json": self.meta(self.apk1, "2.40", 40, 2), "cblauncher.apk": self.apk2}
+        r = rp.launcher_fetch([self.a, self.b], get=bad.get)
+        self.assertFalse(r["ok"]); self.assertEqual(r["wrote"], [])
+        self.assertEqual(open(os.path.join(self.a, "cblauncher.apk"), "rb").read(), self.apk2)  # giữ file cũ hợp lệ
+
+    def test_due(self):
+        jf = os.path.join(self.a, "cblauncher.json")
+        self.assertTrue(rp.launcher_due(jf))
+        self.put(self.a, js=b"{}")
+        self.assertFalse(rp.launcher_due(jf))
+        self.assertTrue(rp.launcher_due(jf, now=time.time() + rp.LAUNCHER_FETCH_S + 1))
+
+
 if __name__ == "__main__":
     unittest.main()

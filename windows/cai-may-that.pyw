@@ -31,6 +31,7 @@ BASELINE_F = os.path.join(LOGS, "real-baseline.json")
 BUSY_F = os.path.join(LOGS, "real-busy.json")
 LOG_F = os.path.join(LOGS, "cai-may-that.log")
 LAUNCHER_APK = os.path.join(B, "cblauncher.apk")
+LAUNCHER_DIRS = (os.path.join(B, "redroid"), B)          # 10/12j: cloudphoned tải CloudBlue Home mới nhất vào cả 2 chỗ
 
 _vpy = os.path.join(B, "venv", "Scripts", "python.exe")
 PY = _vpy if os.path.isfile(_vpy) else (
@@ -72,6 +73,35 @@ from realphone import (  # noqa: E402
     root_supported,
 )
 from realtools import real_busy_clear, real_busy_set  # noqa: E402
+
+try:                                                        # 10/12j · CloudBlue Home mới nhất cho máy thật MỚI (bản realphone cũ chưa có → bỏ qua)
+    from realphone import launcher_due, launcher_fetch, launcher_pick  # noqa: E402
+except ImportError:
+    launcher_due = launcher_fetch = launcher_pick = None
+
+
+def launcher_apk():
+    """10/12j: file CloudBlue Home để cài cho máy CHƯA có: cặp apk + json khớp sha256 (bản cao nhất) ở B/redroid hoặc B; không có → B/cblauncher.apk cũ."""
+    if launcher_pick is not None:
+        try:
+            p = launcher_pick(LAUNCHER_DIRS)
+            if p: return p
+        except Exception:
+            pass
+    return LAUNCHER_APK if os.path.isfile(LAUNCHER_APK) else None
+
+
+def launcher_refresh_bg():
+    """10/12j: lúc mở công cụ — cblauncher.json cũ hơn 20 phút → tải bản mới ở luồng nền (không chặn giao diện, lỗi bỏ qua)."""
+    if launcher_fetch is None or not launcher_due(os.path.join(B, "cblauncher.json")):
+        return False
+    def go():
+        try:
+            launcher_fetch(LAUNCHER_DIRS)
+        except Exception:
+            pass
+    threading.Thread(target=go, daemon=True).start()
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -794,6 +824,10 @@ class App:
 
         self.c = conf()
         self.db = Db(self.c)
+        try:
+            launcher_refresh_bg()                           # 10/12j: CloudBlue Home mới nhất (luồng nền)
+        except Exception:
+            pass
         self.devices = {}
         self.selected_serial = None
         self.working = False
@@ -1135,7 +1169,7 @@ class App:
         elif act == "home":
             def _h():
                 dv = Dev(make_sh(sr), make_install(sr), model=info.get("model") or "", log=lambda m: None)
-                apk = LAUNCHER_APK if os.path.isfile(LAUNCHER_APK) else None      # 09/12: chưa có CloudBlue Home → tự cài rồi khoá
+                apk = launcher_apk()      # 09/12: chưa có CloudBlue Home → tự cài rồi khoá
                 r = (dv.lock_home(launcher_apk=apk) if hasattr(dv, "ensure_launcher") else
                      dv.lock_home() if hasattr(dv, "lock_home") else {"ok": False, "why": "realphone cũ"})
                 self.say("🔒 " + ("đã khoá màn chính CloudBlue" if r.get("ok") else "chưa khoá được — " + str(r.get("why"))))
@@ -1185,7 +1219,7 @@ class App:
                     self.home_lock_t[sr] = time.time()
                     try:
                         dv = Dev(make_sh(sr), make_install(sr), model=info.get("model") or "", log=lambda m: None)
-                        apk = LAUNCHER_APK if os.path.isfile(LAUNCHER_APK) else None
+                        apk = launcher_apk()
                         r_lock = (dv.lock_home(launcher_apk=apk) if hasattr(dv, "ensure_launcher") else
                                   dv.lock_home() if hasattr(dv, "lock_home") else None)
                         if r_lock is not None:
@@ -1438,7 +1472,7 @@ class App:
             self.set_progress(f"🧰 Đang chuẩn bị máy {serial}…", BLUE)
             try:
                 dev = Dev(make_sh(serial), make_install(serial), model=model, log=lambda m: self.say(f"   {m}"))
-                apk = LAUNCHER_APK if os.path.isfile(LAUNCHER_APK) else None
+                apk = launcher_apk()
                 res = dev.prep(launcher_apk=apk)
                 snap = res.get("baseline") if isinstance(res, dict) else None
                 snap_model = str((snap or {}).get("model") or "").strip()
@@ -1577,7 +1611,7 @@ class App:
             self.say(f"🛠 Tự sửa máy {serial}…")
             self.set_progress(f"🛠 Đang tự sửa máy {serial}…", BLUE)
             dev = Dev(make_sh(serial), make_install(serial), model=info["model"], log=lambda m: self.say(f"   {m}"))
-            done = dev.fix_issues(issues, LAUNCHER_APK if os.path.isfile(LAUNCHER_APK) else None)
+            done = dev.fix_issues(issues, launcher_apk())
             self.say("🛠 Đã làm: " + (", ".join(done) if done else "không có gì tự sửa được"))
             self.probe_cache.pop(serial, None)
             rep = dev.verify(b_entry["baseline"])

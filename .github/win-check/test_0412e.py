@@ -130,7 +130,7 @@ def run_set(top, up, cur="vn.cloudblue.launcher/.Home", mark="f108f5800000", hol
          "LCH_HOME": "vn.cloudblue.launcher/.Home", "HOMES": {"vn.cloudblue.launcher", "app.lawnchair", "com.mumu.launcher", "com.android.launcher3"},
          "_HOME_CACHE": {}, "_LCH_E": {}, "_LCH_U": {"127.0.0.1:16416": up}, "HOME_NUDGE_S": 1200, "re": re, "print": lambda *a, **k: None,
          "_lch_state": lambda s_: (mark, True, cur), "home_dpi": lambda *a: False, "brand_hide": lambda *a: False,
-         "_heal_load": lambda: {}, "_heal_put": lambda *a, **k: None}
+         "launcher_ver": lambda: "", "lch_may_upgrade": lambda m, v, f: True, "_lch_dev_ver": lambda s_: "1.26", "LCH_VER_F": "/data/local/tmp/.cb_home_v", "_heal_load": lambda: {}, "_heal_put": lambda *a, **k: None}
     exec(compile(ast.Module(body=[SLN], type_ignores=[]), "phonectl.py", "exec"), g)
     g["_LCH_U"]["127.0.0.1:16416"] = up
     r = g["set_launcher"]("cp_x", 16416, st=(mark, True, cur))

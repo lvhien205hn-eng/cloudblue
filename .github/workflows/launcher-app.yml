@@ -41,10 +41,11 @@ jobs:
         env:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           LAUNCHER_VERSION_CODE: ${{ env.VER_CODE }}
+          LAUNCHER_VERSION_NAME: 2.${{ env.VER_CODE }}
         run: |
           mkdir -p out
           bash .github/launcher/mklauncher.sh "$PWD/out/cblauncher.apk"
-          python3 -c 'import hashlib, json, os, time; b = open("out/cblauncher.apk", "rb").read(); json.dump({"ver": "1." + os.environ["VER_CODE"], "code": int(os.environ["VER_CODE"]), "sha256": hashlib.sha256(b).hexdigest(), "size": len(b), "pkg": "vn.cloudblue.launcher", "home": "vn.cloudblue.launcher/.Home", "at": int(time.time())}, open("out/cblauncher.json", "w"))'
+          python3 -c 'import hashlib, json, os, time; b = open("out/cblauncher.apk", "rb").read(); json.dump({"ver": "2." + os.environ["VER_CODE"], "gen": 2, "code": int(os.environ["VER_CODE"]), "sha256": hashlib.sha256(b).hexdigest(), "size": len(b), "pkg": "vn.cloudblue.launcher", "home": "vn.cloudblue.launcher/.Home", "at": int(time.time())}, open("out/cblauncher.json", "w"))'
           cat out/cblauncher.json
       - uses: actions/upload-artifact@v4
         with:
@@ -131,5 +132,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add windows/cblauncher.apk windows/cblauncher.json
-          git commit -q -m "CloudBlue Home 1.$VER_CODE (windows/cblauncher.apk) - dung tu launcher/ (CI, da thu tren Android 9 / 12 / 15)" || exit 0
+          git commit -q -m "CloudBlue Home 2.$VER_CODE (windows/cblauncher.apk) - dung tu launcher/ (CI, da thu tren Android 9 / 12 / 15)" || exit 0
           for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done

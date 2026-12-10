@@ -163,14 +163,14 @@ ck("PM_BUSY đúng câu", cp.PM_BUSY == "Máy đang bận (vừa tạo bản clo
 # ============================================================== 5. phát hành 10/12h
 print("5. phát hành 10/12h")
 gen = lambda s: int(re.match(r"# cb-gen: (\d+)", s.splitlines()[1]).group(1))
-ck('CPAPI_VER = "10/12h" + chú thích', cp.CPAPI_VER == "10/12h" and "\n# 10/12h: " in SRC, cp.CPAPI_VER)
-ck("dòng khởi động 'cpapi bản 10/12h chạy ở'", "cpapi bản 10/12h chạy ở" in SRC and "cpapi bản 10/12f chạy ở" not in SRC)
+ck('CPAPI_VER = "10/12j" + chú thích', cp.CPAPI_VER == "10/12j" and "\n# 10/12h: " in SRC, cp.CPAPI_VER)
+ck("dòng khởi động 'cpapi bản 10/12j chạy ở'", "cpapi bản 10/12j chạy ở" in SRC and "cpapi bản 10/12f chạy ở" not in SRC)
 ck("cpapi cb-gen ≥ 2026121008", gen(SRC) >= 2026121008, SRC.splitlines()[1][:40])
 ck("sua-tat-ca VER 10/12h · cb-gen ≥ 2026121008 · lịch sử 10/12h ngay trên 10/12g",
-   re.search(r'^VER = "10/12[hi]"$', SUA, re.M) and gen(SUA) >= 2026121008
+   re.search(r'^VER = "10/12[hij]"$', SUA, re.M) and gen(SUA) >= 2026121008
    and "#        10/12h — Clone tab: vừa clone xong không còn báo 'Chưa có app nào' (cpapi 10/12h đọc lại khi Android đang bận)\n#        10/12g — " in SUA)
-ck("sua-tat-ca FILES + MARK_RUN ghim 'cpapi bản 10/12h'",
-   '("cpapi.py", "cpapi.py", "cpapi bản 10/12h", "cpapi")' in SUA and '"cpapi": "cpapi bản 10/12h"' in SUA)
+ck("sua-tat-ca FILES + MARK_RUN ghim 'cpapi bản 10/12j'",
+   '("cpapi.py", "cpapi.py", "cpapi bản 10/12j", "cpapi")' in SUA and '"cpapi": "cpapi bản 10/12j"' in SUA)
 ck("MUST cpapi còn đủ", all(SRC.count(m) == 1 for m in ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(")))
 ck("không lộ khoá bí mật trong mã mới", not re.search(r"sb_secret_[A-Za-z0-9]{20,}|sbp_[A-Za-z0-9]{20,}", SRC[SRC.find("# 10/12h ·"):SRC.find("def clone_wait_ready(") + 900]))
 

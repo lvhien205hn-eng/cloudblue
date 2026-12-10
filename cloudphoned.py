@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121005 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121010 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3403,6 +3403,8 @@ def _real_loop():
         real_mute_boot()                                # 05/12d: lượt im đầu ngay khi khởi động cho mọi máy
     while True:
         if _ng["park"]: time.sleep(30); continue        # 30/11e
+        try: real_launcher_sync()                       # 10/12j: CloudBlue Home mới nhất cho máy thật mới (≤ 20 phút / lần, luồng nền)
+        except Exception as e: print("   máy thật: lỗi tải CloudBlue Home:", e)
         try: real_tick()
         except Exception as e: print("lỗi máy thật:", e)
         time.sleep(30)
@@ -3591,8 +3593,116 @@ AUTO_ROOT_WAIT_H = _f("AUTO_ROOT_WAIT_H", 3)
 AUTO_ROOT_POLL_S = 5.0
 AUTO_ROOT_DEV_POLL_S = 30.0
 REAL_BASE_F = os.path.join(HOME, "logs", "real-baseline.json")
-REAL_LAUNCHER_APK = next((x for x in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows", "cblauncher.apk"),
-                                      os.path.join(HOME, "redroid", "cblauncher.apk")) if os.path.isfile(x)), None)
+# 10/12j · file CloudBlue Home cài cho máy thật MỚI: đọc lại MỖI LẦN dùng (trước tính 1 lần lúc import → bản cũ 05/12 mãi). Chỉ dùng cặp
+#   apk + json khớp sha256 (bản cao nhất); real_launcher_sync tải bản mới nhất từ GitHub vào HOME\redroid\ và HOME\ (cai-may-that đọc HOME\).
+#   Máy thật ĐÃ có launcher giữ nguyên bản đang có (realphone chỉ cài khi máy chưa có). Viết sẵn trong file này (không dựa vào realphone.py:
+#   sua-tat-ca không cập nhật realphone.py → máy chủ có thể đang chạy realphone cũ).
+LCH_PKG_REAL = "vn.cloudblue.launcher"
+
+def real_launcher_dirs():
+    return (os.path.join(HOME, "redroid"), HOME, os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"))
+
+def lch_meta_ok(apk, meta):
+    """Hàm thuần: APK (bytes) khớp cblauncher.json (sha256 64 ký tự, đúng gói, cỡ hợp lý)."""
+    if not isinstance(meta, dict): return False
+    want = str(meta.get("sha256") or "").lower()
+    if len(want) != 64 or meta.get("pkg", LCH_PKG_REAL) != LCH_PKG_REAL: return False
+    if not apk or not (20000 < len(apk) < 20000000): return False
+    return hashlib.sha256(apk).hexdigest() == want
+
+def _lch_rank(meta):
+    g = meta.get("gen")
+    if not (isinstance(g, int) and not isinstance(g, bool) and g >= 1):
+        m = re.match(r"\s*(\d{1,4})\.", str(meta.get("ver") or "")); g = int(m.group(1)) if m else 1
+    try: c = int(meta.get("code") or 0)
+    except (TypeError, ValueError): c = 0
+    return (g, c)
+
+def lch_pick(dirs, read=None):
+    """Hàm thuần (đọc qua `read`): cặp cblauncher.apk + cblauncher.json KHỚP sha256 → bản cao nhất (bằng nhau: thư mục đứng trước).
+       Không cặp nào khớp → APK đầu tiên ở thư mục KHÔNG có json (file cũ đặt tay); APK lệch sha với json của nó → không dùng. Không có → None."""
+    def _rd(p):
+        try:
+            with open(p, "rb") as h: return h.read()
+        except OSError: return None
+    read = read or _rd
+    best = rank = loose = None
+    for d in dirs or ():
+        ap, jp = os.path.join(d, "cblauncher.apk"), os.path.join(d, "cblauncher.json")
+        a = read(ap)
+        if not a: continue
+        jb = read(jp)
+        if jb is None: loose = loose or ap; continue
+        try: meta = json.loads(jb.decode("utf-8"))
+        except Exception: continue
+        if not lch_meta_ok(a, meta): continue
+        rk = _lch_rank(meta)
+        if rank is None or rk > rank: best, rank = ap, rk
+    return best or loose
+
+def real_launcher_apk():
+    """File CloudBlue Home để cài cho máy thật CHƯA có launcher — đọc lại mỗi lần dùng."""
+    try: return lch_pick(real_launcher_dirs())
+    except Exception as e: print("   máy thật: lỗi chọn file CloudBlue Home:", e); return None
+
+def _lch_gh_get(fn):
+    """windows/<fn> từ GitHub: API contents?ref=main (Accept raw) rồi raw.githubusercontent (nhánh REPO_RAW, rồi main). Lỗi → None."""
+    urls = [(f"https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/windows/{fn}?ref=main", {"Accept": "application/vnd.github.raw"})]
+    urls += [(u + f"?t={int(time.time())}", {"Cache-Control": "no-cache"}) for u in raw_candidates(CFG, "windows/" + fn)]
+    for url, hdr in urls:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=dict(hdr, **{"User-Agent": "BlueRoblox"})), timeout=90) as r: return r.read()
+        except Exception: pass
+    return None
+
+def lch_fetch(dirs, get=None):
+    """Tải CloudBlue Home mới nhất vào MỌI thư mục `dirs` — chỉ ghi khi APK khớp sha256 của json (ghi tạm rồi os.replace); thư mục đã đúng
+       bản thì bỏ qua. → (ok, bản, [thư mục đã ghi], lý do)."""
+    get = get or _lch_gh_get
+    raw = get("cblauncher.json")
+    try: meta = json.loads(raw.decode("utf-8")) if raw else None
+    except Exception: meta = None
+    if not isinstance(meta, dict) or len(str(meta.get("sha256") or "")) != 64 or meta.get("pkg", LCH_PKG_REAL) != LCH_PKG_REAL:
+        return False, "", [], "không tải được / sai cblauncher.json"
+    want, ver = str(meta["sha256"]).lower(), str(meta.get("ver") or "")
+    todo = []
+    for d in dirs:
+        try:
+            with open(os.path.join(d, "cblauncher.apk"), "rb") as h: same = hashlib.sha256(h.read()).hexdigest() == want
+            with open(os.path.join(d, "cblauncher.json"), encoding="utf-8") as h: same = same and str(json.load(h).get("sha256") or "").lower() == want
+        except Exception: same = False
+        if not same: todo.append(d)
+    if not todo: return True, ver, [], "đã là bản mới"
+    apk = get("cblauncher.apk")
+    if not lch_meta_ok(apk, meta): return False, ver, [], "APK tải về lệch sha256 — giữ file cũ"
+    wrote = []
+    for d in todo:
+        try:
+            os.makedirs(d, exist_ok=True)
+            ap, jp = os.path.join(d, "cblauncher.apk"), os.path.join(d, "cblauncher.json")
+            with open(ap + ".tmp", "wb") as h: h.write(apk)
+            with open(jp + ".tmp", "wb") as h: h.write(raw)
+            os.replace(ap + ".tmp", ap); os.replace(jp + ".tmp", jp)
+            wrote.append(d)
+        except OSError as e: print(f"[máy thật] 🏠 chưa ghi được CloudBlue Home vào {d}: {e}", flush=True)
+    return bool(wrote), ver, wrote, "" if wrote else "không ghi được file"
+
+REAL_LAUNCHER_SYNC_S = 1200
+_rls = {"t": 0.0, "run": False}
+
+def real_launcher_sync(force=False):
+    """Tải CloudBlue Home mới nhất (≤ 1 lần / 20 phút) ở luồng nền vào HOME\\redroid\\ và HOME\\ — lỗi chỉ ghi nhật ký."""
+    if _rls["run"] or (not force and time.time() - _rls["t"] < REAL_LAUNCHER_SYNC_S): return False
+    _rls["t"] = time.time(); _rls["run"] = True
+    def go():
+        try:
+            ok, ver, wrote, why = lch_fetch(real_launcher_dirs()[:2])
+            if wrote: print(f"[máy thật] 🏠 đã tải CloudBlue Home bản {ver} → {len(wrote)} thư mục (máy thật MỚI cài bản này)", flush=True)
+            elif not ok: print("[máy thật] 🏠 chưa tải được CloudBlue Home:", why, flush=True)
+        except Exception as e: print("[máy thật] 🏠 lỗi tải CloudBlue Home:", e, flush=True)
+        finally: _rls["run"] = False
+    threading.Thread(target=go, daemon=True).start()
+    return True
 REAL_MODEL_MAP = (("SM-G97", "s10"), ("SM-G96", "s9"), ("SM-G93", "s7"))       # mã máy adb → real_models.id (chỉ tự thêm kho mẫu đã biết) · 08/12: + S7 (G930/G935)
 _rl = {
     "busy": {}, "lock": threading.Lock(), "slept": set(),
@@ -3840,7 +3950,7 @@ def real_do_prep(d, sr):
     """Chuẩn bị máy lần đầu (hoặc sau khi admin bấm ✅ mà chưa có ảnh gốc) → lưu ảnh gốc → tự kiểm lên ✅ (nếu REAL_AUTO_READY=1) → ngủ đông."""
     dev = real_devobj(sr)
     _real_root(sr, dev)
-    r = dev.prep(launcher_apk=REAL_LAUNCHER_APK)
+    r = dev.prep(launcher_apk=real_launcher_apk())
     _rbase_set(sr, baseline=r["baseline"], prepped=now().isoformat())
     lb = d.get("label") or sr
     print(f"[máy thật] ✓ chuẩn bị {lb}: tắt {len(r['disabled'])} app, màn chính {r['home'] or '?'}")
@@ -3880,7 +3990,7 @@ def real_do_wipe(d):
     r = dev.soft_wipe(base, keep=REAL_KEEP, shop_ssid=base.get("wifi_ssid") or None)
     if r.get("need_reboot"): _real_wait_boot(sr)
     if realphone.model_root_via_recovery(base.get("model") or ""): _real_root(sr, dev)
-    dev.prep(launcher_apk=REAL_LAUNCHER_APK)
+    dev.prep(launcher_apk=real_launcher_apk())
     v = dev.verify(base, keep=REAL_KEEP)
     issues = list(r.get("issues") or []) + [x for x in v.get("issues") or [] if x not in (r.get("issues") or [])]
     _rbase_set(sr, wipe_pending=False, wiped=now().isoformat(), wipe_ok=bool(v.get("ok")))

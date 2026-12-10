@@ -106,8 +106,8 @@ ck("am_err / am_err_vi là hàm cấp module", re.search(r"^def am_err\(o, n=140
 
 # ============================================================== 4. phát hành 10/12f
 print("4. phát hành 10/12f")
-ck('CPAPI_VER = "10/12h" + chú thích lịch sử 10/12f còn', re.search(r'^CPAPI_VER = "10/12h"\n(?:# 10/12h: .*\n)?# 10/12f: mở bản clone thử nhiều kiểu', SRC, re.M) and cp.CPAPI_VER == "10/12h", cp.CPAPI_VER)
-ck("dòng khởi động 'cpapi bản 10/12h chạy ở' (lệnh A dò dấu này)", "cpapi bản 10/12h chạy ở" in SRC and "cpapi bản 04/12c chạy ở" not in SRC)
+ck('CPAPI_VER = "10/12j" + chú thích lịch sử 10/12f còn', re.search(r'^CPAPI_VER = "10/12j"\n(?:# 10/12[hj]: .*\n)*# 10/12f: mở bản clone thử nhiều kiểu', SRC, re.M) and cp.CPAPI_VER == "10/12j", cp.CPAPI_VER)
+ck("dòng khởi động 'cpapi bản 10/12j chạy ở' (lệnh A dò dấu này)", "cpapi bản 10/12j chạy ở" in SRC and "cpapi bản 04/12c chạy ở" not in SRC)
 ck("cb-gen ≥ 2026121006", int(re.match(r"# cb-gen: (\d+)", SRC.splitlines()[1]).group(1)) >= 2026121006, SRC.splitlines()[1][:40])
 ck("MUST cpapi còn đủ", all(SRC.count(m) == 1 for m in ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(")))
 ck("không lộ khoá bí mật / IP trong mã mới", not re.search(r"sb_secret_[A-Za-z0-9]{20,}|sbp_[A-Za-z0-9]{20,}", SRC[SRC.find("# 10/12f ·"):SRC.find("def am_err_vi(") + 900]))

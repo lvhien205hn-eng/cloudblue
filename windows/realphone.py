@@ -1375,6 +1375,134 @@ def _baseline_user_pkgs(baseline) -> list:
 # Lớp Dev (mọi thao tác đều đi qua `sh` / `install`)
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# 10/12j · CloudBlue Home bản MỚI NHẤT cho máy thật (chủ shop: "máy thật cài mới vào là tự nhận giao diện mới")
+#   Máy chủ máy thật chỉ cài launcher cho máy CHƯA có (prep / ensure_launcher) → máy cũ giữ bản cũ. Nhưng file nó cài
+#   (HOME\cblauncher.apk, HOME\redroid\cblauncher.apk) trước đây không ai cập nhật → máy mới vẫn nhận bản cũ.
+#   launcher_fetch tải windows/cblauncher.apk + cblauncher.json từ GitHub; CHỈ ghi khi sha256 của APK khớp json (ghi tạm rồi os.replace).
+#   launcher_pick chọn file để cài: cặp apk + json khớp sha (bản cao nhất); lệch sha → bỏ qua cặp đó (giữ file cũ hợp lệ).
+# ---------------------------------------------------------------------------
+LAUNCHER_FETCH_S = 1200                   # tải lại tối đa 20 phút / lần
+LAUNCHER_GH_API = "https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/windows/"
+LAUNCHER_GH_RAW = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main/windows/"
+
+
+def _sha256(b) -> str:
+    import hashlib
+    return hashlib.sha256(b or b"").hexdigest()
+
+
+def launcher_meta_ok(apk_bytes, meta) -> bool:
+    """Hàm thuần: APK (bytes) khớp cblauncher.json (dict: sha256 64 ký tự, pkg đúng, cỡ hợp lý)."""
+    if not isinstance(meta, dict): return False
+    want = str(meta.get("sha256") or "").lower()
+    if len(want) != 64 or meta.get("pkg", LAUNCHER_PKG) != LAUNCHER_PKG: return False
+    if not apk_bytes or not (20000 < len(apk_bytes) < 20000000): return False
+    return _sha256(apk_bytes) == want
+
+
+def _launcher_rank(meta) -> tuple:
+    """(đời, mã bản) để so bản nào mới hơn — "gen" nếu có, không thì số trước dấu chấm của "ver"."""
+    m = meta if isinstance(meta, dict) else {}
+    g = m.get("gen")
+    if not (isinstance(g, int) and not isinstance(g, bool) and g >= 1):
+        mm = re.match(r"\s*(\d{1,4})\.", str(m.get("ver") or ""))
+        g = int(mm.group(1)) if mm else 1
+    try: c = int(m.get("code") or 0)
+    except (TypeError, ValueError): c = 0
+    return (g, c)
+
+
+def launcher_pick(dirs, read=None):
+    """Chọn file CloudBlue Home để cài cho máy thật. dirs: thư mục theo thứ tự ưu tiên (mỗi thư mục có cblauncher.apk + cblauncher.json).
+       Cặp khớp sha256 → chọn bản cao nhất (bằng nhau thì thư mục đứng trước). Không cặp nào khớp → APK đầu tiên có trong các thư mục
+       KHÔNG có json (file cũ đặt tay — giữ như trước); APK lệch sha với json của nó thì không dùng. Không có gì → None.
+       read(path) -> bytes | None (để test); mặc định đọc đĩa."""
+    import json as _json
+    def _rd(p):
+        try:
+            with open(p, "rb") as h: return h.read()
+        except OSError: return None
+    read = read or _rd
+    best, best_rank, loose = None, None, None
+    for d in dirs or ():
+        if not d: continue
+        ap, jp = os.path.join(d, "cblauncher.apk"), os.path.join(d, "cblauncher.json")
+        a = read(ap)
+        if not a: continue
+        jb = read(jp)
+        if jb is None:
+            loose = loose or ap; continue
+        try: meta = _json.loads(jb.decode("utf-8"))
+        except Exception: continue
+        if not launcher_meta_ok(a, meta): continue
+        rk = _launcher_rank(meta)
+        if best_rank is None or rk > best_rank: best, best_rank = ap, rk
+    return best or loose
+
+
+def _launcher_gh_get(fn, timeout=90):
+    """Tải 1 file windows/<fn> từ GitHub: API contents?ref=main (Accept raw) rồi raw.githubusercontent. Lỗi → None."""
+    import urllib.request
+    for url, hdr in ((LAUNCHER_GH_API + fn + "?ref=main", {"Accept": "application/vnd.github.raw", "User-Agent": "BlueRoblox"}),
+                     (LAUNCHER_GH_RAW + fn + f"?t={int(time.time())}", {"User-Agent": "BlueRoblox", "Cache-Control": "no-cache"})):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=timeout) as r: return r.read()
+        except Exception: pass
+    return None
+
+
+def launcher_fetch(dirs, get=None, log=None) -> dict:
+    """Tải CloudBlue Home mới nhất từ GitHub vào MỌI thư mục `dirs` (ghi tạm rồi os.replace). Chỉ ghi khi APK khớp sha256 của json.
+       Thư mục đã có đúng bản này thì bỏ qua. get(fn) -> bytes | None (để test). Trả {"ok", "ver", "wrote": [thư mục], "why"}."""
+    import json as _json
+    get = get or _launcher_gh_get
+    log = log or (lambda m: None)
+    raw = get("cblauncher.json")
+    try: meta = _json.loads(raw.decode("utf-8")) if raw else None
+    except Exception: meta = None
+    if not isinstance(meta, dict) or len(str(meta.get("sha256") or "")) != 64 or meta.get("pkg", LAUNCHER_PKG) != LAUNCHER_PKG:
+        return {"ok": False, "ver": "", "wrote": [], "why": "không tải được / sai cblauncher.json"}
+    want = str(meta["sha256"]).lower(); ver = str(meta.get("ver") or "")
+    todo = []
+    for d in dirs or ():
+        if not d: continue
+        try:
+            with open(os.path.join(d, "cblauncher.apk"), "rb") as h: cur = h.read()
+        except OSError: cur = b""
+        try:
+            with open(os.path.join(d, "cblauncher.json"), "rb") as h: cj = _json.loads(h.read().decode("utf-8"))
+        except Exception: cj = None
+        if not (cur and _sha256(cur) == want and isinstance(cj, dict) and str(cj.get("sha256") or "").lower() == want):
+            todo.append(d)
+        else:
+            try: os.utime(os.path.join(d, "cblauncher.json"), None)    # đánh dấu "vừa hỏi" → launcher_due không hỏi lại ngay
+            except OSError: pass
+    if not todo: return {"ok": True, "ver": ver, "wrote": [], "why": "đã là bản mới"}
+    apk = get("cblauncher.apk")
+    if not launcher_meta_ok(apk, meta):
+        return {"ok": False, "ver": ver, "wrote": [], "why": "APK tải về lệch sha256 — giữ file cũ"}
+    wrote = []
+    for d in todo:
+        try:
+            os.makedirs(d, exist_ok=True)
+            ap, jp = os.path.join(d, "cblauncher.apk"), os.path.join(d, "cblauncher.json")
+            with open(ap + ".tmp", "wb") as h: h.write(apk)
+            with open(jp + ".tmp", "wb") as h: h.write(raw)
+            os.replace(ap + ".tmp", ap); os.replace(jp + ".tmp", jp)
+            wrote.append(d)
+        except OSError as e:
+            log(f"chưa ghi được CloudBlue Home vào {d}: {e}")
+    if wrote: log(f"đã tải CloudBlue Home bản {ver} ({want[:12]}) → {len(wrote)} thư mục")
+    return {"ok": bool(wrote), "ver": ver, "wrote": wrote, "why": "" if wrote else "không ghi được file"}
+
+
+def launcher_due(json_path, now=None, every=LAUNCHER_FETCH_S) -> bool:
+    """Hàm thuần-ish: cblauncher.json chưa có hoặc cũ hơn `every` giây → cần tải lại."""
+    try: return (time.time() if now is None else now) - os.path.getmtime(json_path) >= every
+    except OSError: return True
+
+
 class Dev:
     """Điều khiển vòng đời 1 điện thoại thật thông qua hàm `sh` (không tự gọi adb)."""
 

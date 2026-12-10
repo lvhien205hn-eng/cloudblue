@@ -139,7 +139,7 @@ ERRORS = {
 
 
 class ApiError(Exception):
-    def __init__(self, code, msg): super().__init__(msg); self.code = code
+    def __init__(self, code, msg, data=None): super().__init__(msg); self.code = code; self.data = data
 
 
 def _dev_id():
@@ -368,7 +368,7 @@ class CpClient:
         if not isinstance(j, dict): j = {"data": j}
         if code >= 300 and not (code == 409 and "size" in j):
             if code == 401: raise ApiError(401, "Phiên đăng nhập hết hạn, hãy đăng nhập lại.")
-            raise ApiError(code, j.get("error") or err_text(code, raw))
+            raise ApiError(code, j.get("error") or err_text(code, raw), j)
         return j
 
     def wait_job(self, jid, on_msg=None, limit=1800):
@@ -9294,10 +9294,26 @@ class ToolsDlg(Dlg):
                 self.app.ui(lambda: setattr(self, "busy", False))
         threading.Thread(target=job, daemon=True).start()
 
-    def open_clone(self, i):
+    def open_clone(self, i, close_main=False):
         pkg = self.pkg; self.say(self.cl_msg, f"Đang mở bản clone {i}…", WARN)
-        self.bg(lambda: self.cp.json("POST", "clone", {"pkg": pkg, "open": i}),
-                lambda j: self.say(self.cl_msg, "✓ " + (j.get("msg") or f"Đã mở bản clone {i}."), OK), lambda m: self.say(self.cl_msg, "✗ " + m, BAD))
+        body = {"pkg": pkg, "open": i}
+        if close_main: body["close_main"] = 1
+        def job():
+            try: return self.cp.json("POST", "clone", body)
+            except ApiError as e:
+                if not close_main and e.code == 409 and isinstance(e.data, dict) and e.data.get("need_close"):
+                    return {"_need_close": True, "error": str(e)}
+                raise
+        def ok(j):
+            if j.get("_need_close"):
+                import tkinter.messagebox as mb
+                if mb.askyesno("Mở bản clone", f"{j['error']}\n\nTắt bản chính và mở bản clone?", icon="warning", default="no", parent=self.win):
+                    self.open_clone(i, close_main=True)
+                else:
+                    self.say(self.cl_msg, "✗ " + j["error"], BAD)
+                return
+            self.say(self.cl_msg, "✓ " + (j.get("msg") or f"Đã mở bản clone {i}."), OK)
+        self.bg(job, ok, lambda m: self.say(self.cl_msg, "✗ " + m, BAD))
 
     def remove(self):
         import tkinter.messagebox as mb

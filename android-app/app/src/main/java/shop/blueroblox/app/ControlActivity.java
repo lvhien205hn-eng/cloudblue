@@ -2249,6 +2249,35 @@ public class ControlActivity extends Activity {
         }, msg -> { pd[0].dismiss(); Ui.toast(this, msg); }, m -> { pd[0].dismiss(); Ui.toast(this, m); });
     }
 
+    private void openClone(String base, String pid, String pkg, int ci, boolean closeMain) {
+        final String okMsg = Ui.L("Đang mở bản clone ", "Opening clone ") + ci + "…";
+        Api.bg(() -> {
+            JSONObject body = new JSONObject().put("pkg", pkg).put("open", ci);
+            if (closeMain) body.put("close_main", 1);
+            try {
+                return Api.cpAt(base, "POST", pid + "/clone", body);
+            } catch (Api.ApiError e) {
+                if (!closeMain && e.status == 409 && e.getMessage() != null && e.getMessage().contains("RAM")) {   // 10/12j: chỉ lỗi "không đủ RAM" (need_close)
+                    return new JSONObject().put("_need_close", true).put("error", e.getMessage() == null ? "" : e.getMessage());
+                }
+                throw e;
+            }
+        }, r -> {
+            if (r != null && r.optBoolean("_need_close", false)) {
+                if (isFinishing() || isDestroyed()) return;
+                String err = r.optString("error", "");
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle(Ui.L("Mở bản clone", "Open clone"))
+                        .setMessage(err)
+                        .setPositiveButton(Ui.L("Tắt bản chính & mở", "Close main & open"), (dlg, wh) -> openClone(base, pid, pkg, ci, true))
+                        .setNegativeButton(Ui.L("Huỷ", "Cancel"), null)
+                        .show();
+                return;
+            }
+            Ui.toast(this, okMsg);
+        }, m -> Ui.toast(this, m));
+    }
+
     // ---------------- Clone tab: chạy thêm bản của 1 app (game…) để đăng nhập acc khác ----------------
     private void cloneTab() {
         if (isFinishing() || isDestroyed()) return;
@@ -2292,7 +2321,7 @@ public class ControlActivity extends Activity {
                     final int ci = x;
                     Button op = Ui.button(this, "▶ " + Ui.L("Mở ", "Open ") + ci, Ui.PRIMARY);
                     op.setMinWidth(0);
-                    op.setOnClickListener(v -> { try { cpPost("clone", new JSONObject().put("pkg", pkg).put("open", ci), Ui.L("Đang mở bản clone ", "Opening clone ") + ci + "…"); if (d[0] != null) d[0].dismiss(); } catch (Exception ignored) { } });
+                    op.setOnClickListener(v -> { openClone(base, pid, pkg, ci, false); if (d[0] != null) d[0].dismiss(); });
                     w.addView(op);
                 }
                 // SỐ BẢN CLONE muốn có (tổng): chọn 1…mx rồi bấm Tạo
