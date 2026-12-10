@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121008 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121010 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -1000,13 +1000,66 @@ def clone_wait_ready(port, tries=10):
     return False
 
 
+# 10/12j · khách MuMu A12 4GB: game 3D chạy ở người dùng chính + bấm ▶ Mở bản clone → Android hết RAM, tự giết tiến trình (cả bộ phát hình)
+#   → "app ngắt kết nối", bật lại hình 2 lần đều hỏng. Chuỗi lệnh mở clone vẫn đúng (MuMu A15: app clone đứng trên cùng, có hình).
+#   Giờ: máy ảo < 5.5 GB mà bản chính đang chạy và RAM trống < 1500 MB → hỏi khách tắt bản chính (409 need_close) thay vì mở cho văng.
+CLONE_LOW_GB = 5.5               # dưới mức này = máy chỉ đủ chạy 1 bản game mỗi lúc
+CLONE_MIN_FREE_MB = 1500         # RAM trống tối thiểu để mở thêm bản clone khi bản chính đang chạy
+
+
+def clone_mem_plan(meminfo_text, main_running):
+    """Hàm thuần: nội dung /proc/meminfo + bản chính có đang chạy không → (cần tắt bản chính?, MB trống, GB tổng).
+       Không đọc được MemTotal → (False, 0, 0.0) (không chặn)."""
+    kv = {k: int(v) for k, v in re.findall(r"^(MemTotal|MemAvailable|MemFree|Cached):\s*(\d+)\s*kB", str(meminfo_text or ""), re.M)}
+    tot = kv.get("MemTotal", 0)
+    if tot <= 0: return False, 0, 0.0
+    av = kv.get("MemAvailable", kv.get("MemFree", 0) + kv.get("Cached", 0))
+    avail_mb, total_gb = av // 1024, round(tot / 1048576.0, 2)
+    return bool(total_gb < CLONE_LOW_GB and main_running and avail_mb < CLONE_MIN_FREE_MB), avail_mb, total_gb
+
+
+def top_is(text, u, pkg):
+    """Hàm thuần: dòng dumpsys activity (topResumedActivity / mResumedActivity …) có app `pkg` của người dùng `u` đứng trên cùng không."""
+    return bool(re.search(r"(?<![\w])u" + re.escape(str(u)) + r" " + re.escape(str(pkg)) + r"/", str(text or "")))
+
+
+TOP_SH = "dumpsys activity activities 2>/dev/null | grep -m3 -E 'topResumedActivity|mResumedActivity|ResumedActivity'"
+
+
+def clone_top_wait(port, u, pkg, tries=6):
+    """Đọc app đứng trên cùng tối đa `tries` lần × ~1 s → True khi thấy bản clone (u{u} {pkg}/)."""
+    for k in range(max(1, tries)):
+        if k: time.sleep(1)
+        if top_is(out(shell(port, TOP_SH, 20)), u, pkg): return True
+    return False
+
+
+def clone_app_name(pkg):
+    """Tên gọi ngắn của app cho câu báo (Roblox / app trong kho / phần cuối tên gói)."""
+    pkg = str(pkg or "")
+    if pkg.startswith("com.roblox.client"): return "Roblox"
+    for a in globals().get("KHO_APPS") or ():
+        if a.get("pkg") == pkg: return a.get("name") or pkg
+    parts = [x for x in pkg.split(".") if x and x.lower() not in ("com", "vn", "net", "org", "app", "android", "client", "mobile", "game", "games", "global", "gp")]
+    return parts[-1].capitalize() if parts else pkg
+
+
+def home2_on(text):
+    """Hàm thuần: chữ đọc từ máy (.cb_home_v / .cb_home / dumpsys versionName của CloudBlue Home) → máy đang dùng CloudBlue Home 2.x."""
+    for l in str(text or "").splitlines():
+        l = l.strip()
+        if l.startswith("2.") or re.search(r"versionName=2\.", l): return True
+    return False
+
+
 # ---------------- 23/11f · QUẢN LÝ MÁY CHỦ TỪ WEB (admin): bản đang chạy · cập nhật · các nút của bảng CloudBlue ----------------
 # Web admin (thẻ máy chủ → 🛠 Quản lý) gọi /cpapi/admin/node của ĐÚNG máy chủ đó:
 #   GET  → bản đang chạy (sổ logs/cap-nhat.json do sua-tat-ca.py ghi), đang cập nhật không, mấy chục dòng cuối của lượt cập nhật gần nhất
 #   POST {do: "update"} → tải sua-tat-ca.py mới nhất từ GitHub rồi chạy `--tu-dong` TÁCH RỜI (nó sẽ tắt + bật lại chính cpapi) — y như lệnh A
 #   POST {do: <việc>}   → chỉ các việc ghi sẵn trong NODE_ACTS (không nhận lệnh tự gõ); việc mất dữ liệu / tắt máy phải gõ đúng mã máy chủ.
 # Các nút cần khoá bí mật (Supabase, Cloudflare, mật khẩu Windows) KHÔNG có ở đây — chỉ làm tại bảng CloudBlue trên máy chủ.
-CPAPI_VER = "10/12h"
+CPAPI_VER = "10/12j"
+# 10/12j: Clone tab máy ít RAM — mở bản clone khi bản chính đang chạy mà RAM trống < 1500 MB → hỏi tắt bản chính (409 need_close); chờ bản clone đứng trên cùng
 # 10/12h: Clone tab vừa clone xong — pm đọc lại khi Android bận (không còn "Chưa có app nào")
 # 10/12f: mở bản clone thử nhiều kiểu + lỗi gọn 1 dòng (khách Android 12 thấy stack trace)
 NODE_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
@@ -3815,6 +3868,24 @@ class H(BaseHTTPRequestHandler):
                     log("clone open lỗi", pkg, u, "không thấy màn mở đầu:", C[-300:])
                     return self.send_json(404, {"error": f"Chưa mở được bản clone: (bản {i}) app trong bản clone chưa sẵn sàng — bấm Clone lại."})
                 qc = shlex.quote(C)
+                # 10/12j · máy ảo (không MEmu, không máy thật) ít RAM: bản chính đang chạy + RAM trống < 1500 MB → mở thêm bản clone là
+                #   Android tự giết app + bộ phát hình (mất hình). Hỏi khách tắt bản chính (409 need_close); khách đồng ý → close_main.
+                low = False
+                if not is_memu(port) and not p.get("real_device") and not isinstance(port, RealSerial):
+                    rx = pkg.replace(".", "[.]")
+                    mo = out(shell(port, "cat /proc/meminfo 2>/dev/null | grep -E '^(MemTotal|MemAvailable|MemFree|Cached):'; "
+                                         f"echo RUN=$(ps -A -o USER,NAME 2>/dev/null | grep -cE '^u0_[^ ]+ +{rx}$')", 20))
+                    mr = re.search(r"RUN=(\d+)", mo); main_on = bool(mr and int(mr.group(1)) > 0)
+                    need, avail, tgb = clone_mem_plan(mo, main_on)
+                    low = 0 < tgb < CLONE_LOW_GB
+                    if need and not b.get("close_main"):
+                        ram = float(p.get("ram") or 0) or round(tgb)
+                        log("clone open: thiếu RAM, hỏi tắt bản chính", pkg, u, f"{tgb}GB trống {avail}MB")
+                        return self.send_json(409, {"error": f"Máy {ram:g}GB không đủ RAM chạy 2 bản game cùng lúc (còn trống ~{avail} MB) — "
+                                                             "mở bản clone lúc này Android sẽ tự tắt app và mất hình. Tắt bản chính rồi mở bản clone, "
+                                                             "hoặc Nâng cấp RAM lên 6GB+ để chạy song song.", "need_close": True, "main_pkg": pkg})
+                    if b.get("close_main") and main_on: shell(port, f"am force-stop --user 0 {q}", 30)      # khách đã đồng ý tắt bản chính
+                    if low: shell(port, "am kill-all >/dev/null 2>&1", 30)        # chỉ giết tiến trình nền đã cache — dọn RAM trước khi mở
                 # Thử LẦN LƯỢT, dừng ở kiểu đầu tiên mở được (khách Android 12: kiểu toàn màn --windowingMode/--display ném exception)
                 tries = (f"{FULLSCREEN_SH}am start $W --user {u} {AS_ICON} -n {qc} 2>&1",          # mở TOÀN MÀN (không cửa sổ nổi) → game tự xoay ngang
                          f"am start --user {u} {AS_ICON} -n {qc} 2>&1",                              # như bấm biểu tượng, không ép màn
@@ -3824,7 +3895,16 @@ class H(BaseHTTPRequestHandler):
                 for t in tries:
                     o = out(shell(port, t, 40))
                     if "Error" not in o and "Exception" not in o:
-                        return self.send_json(200, {"ok": True, "msg": f"Đã mở bản clone {i} của {pkg}."})
+                        # 10/12j · am start trả êm chưa chắc app đã lên (máy ít RAM / hồ sơ vừa tỉnh) → chờ ~6 s xem bản clone đứng trên cùng chưa;
+                        #   chưa thấy thì gửi lại lệnh mở trơn 1 lần rồi đọc lại; vẫn chưa thì báo "đang tải" (không báo lỗi — app có thể chỉ chậm)
+                        if clone_top_wait(port, u, pkg, 6):
+                            return self.send_json(200, {"ok": True, "msg": f"Đã mở bản clone {i} của {pkg}."})
+                        shell(port, f"am start --user {u} -n {qc} 2>&1", 40)
+                        if clone_top_wait(port, u, pkg, 4):
+                            return self.send_json(200, {"ok": True, "msg": f"Đã mở bản clone {i} của {pkg}."})
+                        log("clone open chưa thấy đứng trước", pkg, u)
+                        return self.send_json(200, {"ok": True, "msg": f"Đã gửi lệnh mở bản clone {i} — app đang tải, chờ 10–20 giây "
+                                                                      "(vẫn không thấy thì bấm ▶ Mở lại)."})
                 log("clone open lỗi", pkg, u, o[-1500:].replace("\n", " | "))
                 return self.send_json(500, {"error": f"Chưa mở được bản clone: (bản {i}) " + am_err_vi(am_err(o))
                                                      + ". Bấm Khởi động lại máy rồi mở lại; vẫn lỗi thì Bỏ bản clone và Clone lại."})
@@ -3879,7 +3959,18 @@ class H(BaseHTTPRequestHandler):
                     log("clone: hết 10 s chờ pm sẵn sàng", pkg, port)
                 if is_memu(port) and clone_icons(port) > 0:
                     return f"✅ Đã có {done} bản clone! Trên màn hình chính máy có biểu tượng cá voi \"Clone 1\", \"Clone 2\"… — bấm vào là mở bản clone."
-                return f"✅ Đã có {done} bản clone! Mở lại Clone tab → bấm ▶ Mở bản 1, 2… để chạy bản clone (hoặc tab Công việc/Work trong danh sách ứng dụng)."
+                # 10/12j · CloudBlue Home 2 tự vẽ biểu tượng viền màu cho từng bản clone · máy ảo < 6GB chỉ đủ chạy 1 bản game mỗi lúc
+                warn = ""
+                if not is_memu(port) and not p.get("real_device"):
+                    ram = float(p.get("ram") or 0)
+                    if 0 < ram < 6: warn = f" ⚠ Máy {ram:g}GB chỉ đủ chạy 1 bản game mỗi lúc — muốn chạy song song cần 6GB+ (Nâng cấp RAM)."
+                hv = out(shell(port, f"cat /data/local/tmp/.cb_home_v /data/local/tmp/.cb_home 2>/dev/null; "
+                                     f"dumpsys package {HOME_PKG} 2>/dev/null | grep -m1 versionName", 20))
+                if not is_memu(port) and home2_on(hv):
+                    nm = clone_app_name(pkg)
+                    return (f"✅ Đã có {done} bản clone! Trên màn hình chính có biểu tượng viền màu '{nm} · Clone 1'… — bấm vào là mở "
+                            "(hoặc ▶ Mở trong Clone tab)." + warn)
+                return f"✅ Đã có {done} bản clone! Mở lại Clone tab → bấm ▶ Mở bản 1, 2… để chạy bản clone (hoặc tab Công việc/Work trong danh sách ứng dụng)." + warn
             run_job(jid, work)
             return self.send_json(200, {"job": jid})
 
@@ -4426,6 +4517,6 @@ if __name__ == "__main__":
     for f in os.listdir(UP_DIR):          # dọn file tải dở từ lần chạy trước
         try: os.remove(os.path.join(UP_DIR, f))
         except OSError: pass
-    log(f"cpapi bản 10/12h chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
+    log(f"cpapi bản 10/12j chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
         + f" · khởi động lại / đổi cấu hình chờ tối đa {PCTL_LONG // 60} phút")
     Server(LISTEN, H).serve_forever()

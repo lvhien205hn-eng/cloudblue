@@ -148,8 +148,8 @@ ck("đang chạy → không xoá", G4["_kill_idx"](7, "x") is False and not KI["
 print("\n5. máy cũ đang chạy không bị cập nhật giao diện / đặt nền")
 ck("set_launcher có upgrade=… · bản mới chỉ cài khi upgrade (máy chưa từng cài thì vẫn cài)",
    "def set_launcher(name, port, force=False, quiet=False, st=None, upgrade=True):" in PCS
-   and "if force or not have or (mark != ver and (upgrade or not mark)):" in PCS)
-ck("máy từng kẹt khởi động vì bản cũ (đã tắt app) → vẫn cài bản mới dù đang canh", "upgrade = True                                         # 10/12e: máy từng kẹt" in PCS)
+   and "if force or not have or (mark != ver and (upgrade or not mark)" in PCS)
+ck("máy từng kẹt khởi động vì bản cũ (đã tắt app) → vẫn cài bản mới dù đang canh", "upgrade = healed = True                                # 10/12e: máy từng kẹt" in PCS)
 ck("lượt canh (--guard, không --force) gọi upgrade=False", 'set_launcher(p["name"], p["port"], force=a.force, quiet=a.guard, st=st, upgrade=a.force or not a.guard)' in PCS)
 ck("gửi nền cho CloudBlue Home CHỈ lúc vừa cài (máy mới / bật lại / khách gỡ)", 'if "cài" in did and home_bg(name, s_, force=True): pass' in PCS
    and 'if home_bg(name, s_, force="cài" in did)' not in PCS)
@@ -162,11 +162,11 @@ ck("máy mất tên đã có lượt riêng → không xoá 2 lần", "stale = [
 print("\n6. phát hành 10/12e")
 def gen(s):
     m = re.search(r"cb-gen:\s*(\d+)", s); return int(m.group(1)) if m else 0
-ck("phonectl PCTL_SUB 10/12e · cb-gen ≥ 2026121005", re.search(r'^PCTL_SUB = "10/12[ef]"', PCS, re.M) and gen(PCS) >= 2026121005)
+ck("phonectl PCTL_SUB 10/12e · cb-gen ≥ 2026121005", re.search(r'^PCTL_SUB = "10/12[efj]"', PCS, re.M) and gen(PCS) >= 2026121005)
 ck("cloudphoned CPD_VER 10/12e · cb-gen ≥ 2026121005 · dòng khởi động", 'CPD_VER = "10/12e"' in CPD and gen(CPD) >= 2026121005 and 'print(f"cloudphoned bản 10/12e chạy' in CPD)
-ck("sua-tat-ca VER 10/12e · FILES + MARK_RUN · lịch sử", re.search(r'^VER = "10/12[e-i]"', SUA, re.M) and gen(SUA) >= 2026121005
+ck("sua-tat-ca VER 10/12e · FILES + MARK_RUN · lịch sử", re.search(r'^VER = "10/12[e-j]"', SUA, re.M) and gen(SUA) >= 2026121005
    and '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12e", "cloudphoned")' in SUA
-   and """("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12f"', None)""" in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12e"' in SUA
+   and """("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12j"', None)""" in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12e"' in SUA
    and "#        10/12e — 🧨" in SUA)
 ck("MUST (sua-tat-ca + guard): _deep_rm + stale_due", SUA.count('"def _deep_rm(", "def stale_due("') == 1 and GRD.count('"def _deep_rm(", "def stale_due("') == 1)
 ck("không lộ khoá bí mật trong mã mới", not re.search(r"sb_secret_[A-Za-z0-9]{20,}|sbp_[A-Za-z0-9]{20,}", CPD + PCS))

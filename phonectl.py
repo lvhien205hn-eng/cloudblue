@@ -215,7 +215,7 @@ def ashell(name, script, port=None, timeout=60):
     if (adb("-s", s, "get-state", timeout=15).stdout or "").strip() != "device": adb_connect(port or p["port"])
     return adb("-s", s, "shell", script, timeout=timeout)
 
-BROWSERS = ("com.android.chrome org.mozilla.firefox com.brave.browser com.google.android.gm com.google.android.documentsui "
+BROWSERS = ("com.android.chrome com.android.chromium org.mozilla.firefox com.brave.browser com.google.android.gm com.google.android.documentsui "
             "com.android.documentsui com.google.android.apps.nbu.files com.kiwibrowser.browser com.opera.browser "
             "com.microsoft.emmx mark.via.gp com.sec.android.app.sbrowser com.mi.android.globalFileexplorer com.UCMobile.intl")
 PERM_SH = ("for p in " + BROWSERS + "; do pm path $p >/dev/null 2>&1 || continue; "

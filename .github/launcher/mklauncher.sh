@@ -10,7 +10,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd); SRC="$ROOT/launcher"; W=$(mktemp -d)
 SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}
 BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
 PLAT=$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)/android.jar
-VC=${LAUNCHER_VERSION_CODE:-1}; VN=${LAUNCHER_VERSION_NAME:-1.$VC}
+VC=${LAUNCHER_VERSION_CODE:-1}; VN=${LAUNCHER_VERSION_NAME:-2.$VC}
 echo "build-tools: $BT · android.jar: $PLAT · bản $VN ($VC)"
 mkdir -p "$W/cls" "$W/dex"
 javac -nowarn -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$PLAT" -d "$W/cls" $(find "$SRC/src" -name '*.java')

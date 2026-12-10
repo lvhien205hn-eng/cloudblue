@@ -885,7 +885,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.42";                // web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
+const VER = "web-3.43";                // web-3.43 10/12: Clone tab — máy ít RAM hỏi tắt bản chính trước khi mở bản clone (hết mất hình) · web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -3326,7 +3326,7 @@ async function api(path, opt) {
   if (opt.json) h["Content-Type"] = "application/json";
   const r = await fetch(base.replace(/\/$/, "") + "/cpapi/" + path, { method: opt.method || "POST", headers: h, body: opt.json ? JSON.stringify(opt.json) : opt.body });
   let j = {}; try { j = await r.json(); } catch {}
-  if (!r.ok) { const e = new Error(j.error || ("Lỗi " + r.status)); e.status = r.status; e.j = j; throw e; }
+  if (!r.ok) { const e = new Error(j.error || ("Lỗi " + r.status)); e.status = r.status; e.j = j; e.data = j; throw e; }
   return j;
 }
 const sysDown = m => /Service for this project is restricted|exceed_\w+_quota/i.test(String(m || "")) ? "⚠️ Hệ thống đang bảo trì nên tạm thời chưa đăng nhập / tải dữ liệu được. Vui lòng thử lại sau ít phút." : "";
@@ -3564,7 +3564,16 @@ const TL = (() => {
       const k = cnt[pkg] || 0, btns = [];
       for (let i = 1; i <= k; i++) btns.push(btn("▶ " + L("Mở ", "Open ") + i, async () => {
         toast(L("Đang mở bản clone ", "Opening clone ") + i + "…", null, 2500);
-        try { const j = await api(P.id + "/clone", { json: { pkg, open: i } }); toast(jobT(j.msg || L("Đã mở.", "Opened."))); close(); } catch (e) { toast(jobT(e.message), null, 7000); }
+        try { const j = await api(P.id + "/clone", { json: { pkg, open: i } }); toast(jobT(j.msg || L("Đã mở.", "Opened."))); close(); } catch (e) {
+          if (e && e.data && e.data.need_close) {
+            if (!confirm(e.message + "\n\n" + L("Tắt bản chính và mở bản clone?", "Close the main app and open the clone?"))) return;
+            toast(L("Đang mở bản clone ", "Opening clone ") + i + "…", null, 2500);
+            try { const j2 = await api(P.id + "/clone", { json: { pkg, open: i, close_main: 1 } }); toast(jobT(j2.msg || L("Đã mở.", "Opened."))); close(); }
+            catch (e2) { toast(jobT(e2.message), null, 7000); }
+            return;
+          }
+          toast(jobT(e.message), null, 7000);
+        }
       }));
       const r = row(k ? "🧬" : "📦", appName(pkg) + (k ? L(" · " + k + " bản clone", " · " + k + " clone(s)") : ""), pkg, btns);
       const box = el("div"); box.style.gridColumn = "1 / -1";

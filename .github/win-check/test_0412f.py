@@ -42,7 +42,7 @@ def env(set_ok=True, dis_ok=True, busy=False, top="app.lawnchair/.LawnchairLaunc
          "_CMP_RX": re.compile(r"[A-Za-z][\w.]*/[\w.$]+"), "HEAL_S": 330, "HEAL_GAP": 1200, "HEAL_F": HEAL_F, "HOME_NUDGE_S": 1200,
          "HOMES": {"vn.cloudblue.launcher", "app.lawnchair", "com.mumu.launcher"}, "_LCH_E": {}, "_LCH_U": {"127.0.0.1:16416": up},
          "launcher_file": lambda: ("x.apk", srv_ver), "_lch_state": lambda s_: (mark, True, "vn.cloudblue.launcher/.Home"),
-         "home_dpi": lambda *a: False, "brand_hide": lambda *a: False}
+         "launcher_ver": lambda: "", "lch_may_upgrade": lambda m, v, f: True, "_lch_dev_ver": lambda s_: "1.26", "LCH_VER_F": "/data/local/tmp/.cb_home_v", "home_dpi": lambda *a: False, "brand_hide": lambda *a: False}
     body = [FN[k] for k in ("_home_old", "_heal_load", "_heal_put", "heal_hold", "heal_need", "home_heal", "set_launcher") if k in FN]
     exec(compile(ast.Module(body=body, type_ignores=[]), "phonectl.py", "exec"), g)
     return g, calls, bg

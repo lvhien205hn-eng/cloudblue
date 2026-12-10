@@ -132,7 +132,7 @@ G = {"os": os, "re": re, "json": json, "time": time, "hashlib": hashlib, "HOME":
      "CONF": {"HOME_BG": "0"}, "adb_connect": lambda port: None, "EMU": "mumu", "PCTL_SUB": "03/12l", "android_ready": lambda *a: True,
      "BOOT_WAIT": 300, "IDX": lambda p: None, "_op_busy": lambda i: False, "_restart_write": lambda n: None}   # 04/12e: home_heal (máy kẹt khởi động)
 pick(PCS, {"LCH_DIR", "LCH_APK", "LCH_JSON", "LCH_FLAG", "LCH_PKG", "LCH_HOME", "LCH_SYNC_S", "_CMP_RX", "launcher_on", "launcher_file", "_lch_get", "launcher_sync",
-           "_lch_state", "set_launcher", "unset_launcher", "cmd_launcher", "BRAND_F", "BRAND_RX", "brand_scan", "cmd_brandscan", "HOME_ST_F",
+           "_lch_state", "LCH_VER_F", "lch_gen", "lch_may_upgrade", "lch_srv_ver", "launcher_ver", "_lch_dev_ver", "set_launcher", "unset_launcher", "cmd_launcher", "BRAND_F", "BRAND_RX", "brand_scan", "cmd_brandscan", "HOME_ST_F",
            "SHARE_LOCK", "SHARE_FS", "SHARE_SRC_RX", "SHARE_SKIP_F", "SHARE_SKIP_S", "SHARE_DIRS", "share_mps", "_share_skip", "share_lock",
            "share_vols", "SHARE_LBL_F", "SHARE_LBL_RX", "_share_lbl", "share_labels", "BRAND_APPS", "brand_hide", "brand_unhide", "_LCH_E", "_LCH_B", "HOME_BG", "HOME_BG_MARK", "HOME_BG_SH", "home_bg",
            "FILES_ROOT_HIDE", "FILES_PROV", "files_root_hide", "_LCH_U", "HOME_SW", "home_dpi_plan", "home_dpi", "SHARE_ROOT_F", "_share_tries", "SHARE_TOP", "LOOK_CMD", "_SHARE_WHY",
@@ -460,8 +460,8 @@ ck("ngôn ngữ đi bằng broadcast tới đúng app (không kéo màn chính l
    and H["home_cmd"]("lang", "en").endswith("--es cb_lang en >/dev/null 2>&1") and H["home_cmd"]("lang", "en; reboot") is None and H["home_cmd"]("lang", "") is None)
 ck("to / nhỏ hơn = đúng 1 nấc, mở màn chính cho khách thấy; việc lạ → từ chối", H["home_cmd"]("bigger") == "am start -n vn.cloudblue.launcher/.Home --ei cb_scale_step 1 >/dev/null 2>&1"
    and "--ei cb_scale_step -1 " in H["home_cmd"]("smaller") and H["home_cmd"]("rm -rf") is None and H["home_cmd"]("") is None)
-ck("máy chưa có giao diện CloudBlue (máy cũ) → trả home:false, không gửi lệnh nào vào máy; cpapi bản 10/12h",
-   'if act == "home":' in CPA and 'return self.send_json(200, {"home": False})' in CPA and 'CPAPI_VER = "10/12h"' in CPA and "cpapi bản 10/12h chạy" in CPA)
+ck("máy chưa có giao diện CloudBlue (máy cũ) → trả home:false, không gửi lệnh nào vào máy; cpapi bản 10/12j",
+   'if act == "home":' in CPA and 'return self.send_json(200, {"home": False})' in CPA and 'CPAPI_VER = "10/12j"' in CPA and "cpapi bản 10/12j chạy" in CPA)
 
 ck("03/12f cpapi /density: máy có cb_dpi_default → 'Cỡ mặc định' trả về mức đó; giá trị lạ / không có → như cũ",
    pick(CPA, {"dens_default"}, {"re": re}, "cpapi.py")["dens_default"]("Physical density: 320\nCBD=256\n") == 256
@@ -681,8 +681,8 @@ ck("… HOME_SW đọc thẳng CONF (không gọi hàm định nghĩa phía sau)
    and [pick(PCS, {"HOME_SW"}, {"re": re, "CONF": {"HOME_SW": x}}, "phonectl.py")["HOME_SW"] for x in ("0", "400", "abc", "", "-5")] == [0, 400, 450, 450, 450])
 GEN = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 ck("3 file đổi trong bản này tăng số đời (cb-gen 2026120304) → máy chủ nhận, bản 03/12a tải đè lên sẽ bị từ chối", GEN(PCS) >= 2026120313 and GEN(CPD) >= 2026120313 and GEN(SUA) >= 2026120313 and GEN(CPA) >= 2026120312)
-ck("sua-tat-ca VER 03/12d · dấu bản phonectl + cloudphoned khớp file thật", re.search(r'^VER = "(06/12[ghijk]|09/12n|10/12[a-i])"$', SUA, re.M) and 'PCTL_SUB = "10/12f"' in PCS and 'CPD_VER = "10/12e"' in CPD
-   and "cloudphoned bản 10/12e chạy" in CPD and '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12f"', None)''' in SUA and '"cloudphoned bản 10/12e", "cloudphoned")' in SUA)
+ck("sua-tat-ca VER 03/12d · dấu bản phonectl + cloudphoned khớp file thật", re.search(r'^VER = "(06/12[ghijk]|09/12n|10/12[a-j])"$', SUA, re.M) and 'PCTL_SUB = "10/12j"' in PCS and 'CPD_VER = "10/12e"' in CPD
+   and "cloudphoned bản 10/12e chạy" in CPD and '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12j"', None)''' in SUA and '"cloudphoned bản 10/12e", "cloudphoned")' in SUA)
 ck("lớp bảo vệ mới (def set_launcher / def share_lock / def _bg_home) nằm trong MUST của CẢ sua-tat-ca lẫn guard", all(SUA.count(x) >= 1 and CHK.count(x) >= 1 for x in ('"def set_launcher("', '"def share_lock("', '"def _bg_home("')))
 ck("máy bật lên: chỉ cài khi công tắc bật, đặt sau bước ảnh nền, lỗi không làm hỏng lượt bật máy",
    re.search(r"set_wallpaper\(name, port\)\n\s+except Exception as e: print\(\"   \(ảnh nền lỗi:\", e, \"\)\"\)\n\s+if launcher_on\(name\):.*\n\s+try:\n\s+launcher_sync\(\); android_ready\(port, 60\); set_launcher\(name, port, quiet=True\)\n\s+except Exception.*\n\s+try: share_lock\(name, port, quiet=True\)\n\s+except Exception", PCS) is not None)

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""03/12 · thử CloudBlue Home (cblauncher.apk) trên máy ảo Android thật của GitHub: cài → đặt làm màn hình chính → bấm Home → mở tất cả ứng dụng →
-   tìm → mở app → Home / Back. Chụp ảnh từng bước vào thư mục ảnh (để xem giao diện).
+"""10/12j · thử CloudBlue Home 2.0 (cblauncher.apk) trên máy ảo Android thật của GitHub:
+   cài → đặt làm màn hình chính → bấm Home → kiểm 1 màn duy nhất (ô tìm + đếm + Settings, không còn drawer) →
+   gõ tìm ngay trên màn chính → mở app → Back → bản clone (Clone 1) → đo mượt gfxinfo → cỡ chữ / tiếng Anh / khởi động lại / directBoot.
    python3 .github/launcher/test_launcher.py <cblauncher.apk> <thư mục ảnh> <API>"""
 import os, re, subprocess, sys, time
 
@@ -53,7 +54,12 @@ def bounds(xml, pat):
 def tap(b): sh("input tap %d %d" % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)); time.sleep(1.5)
 
 
-print("== CloudBlue Home trên Android API", API)
+def cblog():
+    """Dòng nhật ký CloudBlue Home (chỉ số đếm: apps / clones / top · locked / unlocked)."""
+    return [l.split("CBHome", 1)[1].lstrip(" :").strip() for l in sh("logcat -d -s CBHome:I 2>/dev/null", t=30).splitlines() if "CBHome" in l]
+
+
+print("== CloudBlue Home 2.0 trên Android API", API)
 sh("input keyevent 82")                                           # mở khoá màn hình nếu có
 r = adb("install", "-r", APK, t=300)
 ck("cài được APK", "Success" in (r.stdout or ""), (r.stdout or "") + (r.stderr or ""))
@@ -64,33 +70,100 @@ t1 = top()
 ck("bấm Home → CloudBlue Home đứng trên cùng", HOME in t1 or PKG + "/vn.cloudblue.launcher.Home" in t1, t1)
 shot("1-man-chinh")
 x1 = dump()
-ck("MẶC ĐỊNH TIẾNG VIỆT dù máy để tiếng Anh: ô 'Tìm ứng dụng', ngày kiểu 'Thứ …, 3 tháng 12'", "Tìm ứng dụng" in x1 and "Search apps" not in x1 and re.search(r'(?i)text="(thứ|chủ)[^"]*tháng', x1) is not None, re.findall(r'text="([^"]{3,40})"', x1)[:12])
-ck("màn chính có ô tìm + đồng hồ (dạng HH:mm) — 10/12e nền luôn là ảnh CloudBlue (ảnh đã có chữ CLOUD BLUE nên nhãn chữ ẩn)", ("Search apps" in x1 or "Tìm ứng dụng" in x1) and re.search(r'text="\d{1,2}:\d{2}"', x1) is not None, x1[:600])
-ck("màn chính có sẵn app được ghim (Settings / Cài đặt)", "Settings" in x1 or "Cài đặt" in x1, re.findall(r'content-desc="([^"]+)"', x1)[:20])
-m = re.search(r"(\d+)x(\d+)", sh("wm size")); W, H = (int(m.group(1)), int(m.group(2))) if m else (1080, 1920)
-sh("input swipe %d %d %d %d 220" % (W // 2, int(H * 0.72), W // 2, int(H * 0.22))); time.sleep(2.5)
-x2 = dump()
-ck("vuốt lên → mở 'tất cả ứng dụng' (có ô nhập tìm + dòng đếm số ứng dụng)", "android.widget.EditText" in x2 and re.search(r"\d+ (apps|ứng dụng)", x2) is not None, x2[:500])
-shot("2-tat-ca-ung-dung")
-eb = bounds(x2, r'class="android\.widget\.EditText"')
+ck("MẶC ĐỊNH TIẾNG VIỆT dù máy để tiếng Anh: ô 'Tìm ứng dụng', ngày kiểu 'Thứ …, 3 tháng 12'",
+   "Tìm ứng dụng" in x1 and "Search apps" not in x1 and re.search(r'(?i)text="(thứ|chủ)[^"]*tháng', x1) is not None,
+   re.findall(r'text="([^"]{3,40})"', x1)[:12])
+ck("màn chính có SẴN EditText 'Tìm ứng dụng' + dòng 'N ứng dụng' + đồng hồ (HH:mm)",
+   "android.widget.EditText" in x1 and "Tìm ứng dụng" in x1 and re.search(r"\d+ ứng dụng", x1) is not None and re.search(r'text="\d{1,2}:\d{2}"', x1) is not None,
+   x1[:700])
+ck("màn chính có sẵn ô Settings / Cài đặt", "Settings" in x1 or "Cài đặt" in x1, re.findall(r'content-desc="([^"]+)"', x1)[:20])
+ck("màn chính KHÔNG còn nút / tấm 'tất cả ứng dụng'", "Tất cả ứng dụng" not in x1 and "All apps" not in x1, re.findall(r'content-desc="([^"]+)"', x1)[:20])
+
+# Gõ 'sett' vào ô tìm NGAY trên màn chính
+eb = bounds(x1, r'class="android\.widget\.EditText"')
 if eb:
     tap(eb); sh("input text sett"); time.sleep(2)
     x3 = dump()
-    ck("gõ 'sett' → chỉ còn app khớp (Settings), có dòng số kết quả", ("Settings" in x3 or "Cài đặt" in x3) and re.search(r"\d+ (result|kết quả)", x3) is not None and "Camera" not in x3, re.findall(r'content-desc="([^"]+)"', x3)[:12])
-    shot("3-tim")
-    sb = bounds(x3, r'content-desc="Settings"') or bounds(x3, r'text="Settings"')
+    ck("gõ 'sett' ngay trên màn chính → còn Settings, có 'N kết quả', không còn Camera",
+       ("Settings" in x3 or "Cài đặt" in x3) and re.search(r"\d+ kết quả", x3) is not None and "Camera" not in x3,
+       re.findall(r'content-desc="([^"]+)"', x3)[:12])
+    shot("2-tim")
+    sb = bounds(x3, r'content-desc="Settings"') or bounds(x3, r'text="Settings"') or bounds(x3, r'content-desc="Cài đặt"') or bounds(x3, r'text="Cài đặt"')
     if sb:
         tap(sb); time.sleep(3)
         ck("chạm vào kết quả → mở app Settings", "com.android.settings" in top(), top())
         sh("input keyevent 3"); time.sleep(3)
         ck("bấm Home → về CloudBlue Home", PKG in top(), top())
+    else:
+        ck("tìm thấy ô Settings sau khi lọc", False, x3[:500])
 else:
-    ck("thấy ô nhập tìm trong 'tất cả ứng dụng'", False, x2[:400])
+    ck("thấy ô nhập tìm EditText trên màn chính", False, x1[:400])
+
 sh("input keyevent 4"); time.sleep(1.5); sh("input keyevent 4"); time.sleep(1.5); sh("input keyevent 4"); time.sleep(1.5)
 t2 = top(); x4 = dump()
-ck("bấm Back nhiều lần → vẫn ở CloudBlue Home (màn hình chính không thoát), tấm ứng dụng đã đóng", PKG in t2 and "android.widget.EditText" not in x4, t2)
-shot("4-sau-back")
-# 1.4: cỡ hiển thị + nền chỉnh được từ ngoài (công cụ CloudBlue chỉnh hộ khách) — màn chính tự dựng lại theo cỡ mới
+ck("bấm Back 3 lần → vẫn ở CloudBlue Home (màn hình chính không thoát)", PKG in t2, t2)
+shot("3-sau-back")
+
+# Bước MỚI về bản clone: tạo hồ sơ quản lý CloneTab → cài Settings vào hồ sơ → thấy 'Clone 1' trên màn chính → chạm mở đúng u{U}
+cu = sh("pm create-user --profileOf 0 --managed CloneTab 2>&1", t=90)
+mu = re.search(r"created user id (\d+)", cu)
+if not mu:
+    mu = re.search(r"UserInfo\{(\d+):CloneTab:", sh("pm list users"))
+U = mu.group(1) if mu else ""
+ck("tạo hồ sơ bản clone (CloneTab)", bool(U), cu)
+if U:
+    try:
+        su = sh("am start-user -w %s 2>&1" % U, t=60)
+        if any(w in su for w in ("Error", "Exception", "Unknown", "Usage")):
+            sh("am start-user %s" % U, t=30); time.sleep(5)
+        else:
+            time.sleep(2)
+        sh("pm install-existing --user %s com.android.settings" % U, t=60)
+        sh("input keyevent 3"); time.sleep(5)
+        cl_log = ""
+        for _ in range(4):
+            ls = [l for l in cblog() if l.startswith("loaded apps=")]
+            if ls:
+                cl_log = ls[-1]
+                mc = re.search(r"clones=(\d+)", cl_log)
+                if mc and int(mc.group(1)) > 0: break
+            time.sleep(3)
+        mc = re.search(r"clones=(\d+)", cl_log)
+        ck("nhật ký CBHome có 'clones=' > 0 lúc có hồ sơ", bool(mc and int(mc.group(1)) > 0), cl_log or cblog()[-4:])
+        x_cl = dump()
+        shot("4-clone")
+        ck("màn chính hiện ô bản clone (content-desc / text chứa 'Clone 1')", "Clone 1" in x_cl, re.findall(r'content-desc="([^"]+)"', x_cl)[:25])
+        cb = bounds(x_cl, r'content-desc="[^"]*Clone 1[^"]*"') or bounds(x_cl, r'text="[^"]*Clone 1[^"]*"')
+        if cb:
+            tap(cb); time.sleep(4)
+            tc = top()
+            if ("u" + U) not in tc:
+                time.sleep(4); tc = top()
+            ck("chạm 'Clone 1' → mở app trong hồ sơ u" + U, ("u" + U) in tc, tc)
+            sh("input keyevent 3"); time.sleep(3)
+            ck("bấm Home từ bản clone → về CloudBlue Home", PKG in top(), top())
+        else:
+            ck("tìm thấy ô 'Clone 1' để chạm", False, x_cl[:500])
+    finally:
+        sh("pm remove-user %s" % U, t=60); time.sleep(2)
+
+# Đo mượt: reset gfxinfo → vuốt lưới lên xuống 6 lần → in dòng Janky frames (mềm: cảnh báo nếu > 25%, không tính trượt)
+m = re.search(r"(\d+)x(\d+)", sh("wm size")); W, H = (int(m.group(1)), int(m.group(2))) if m else (1080, 1920)
+sh("dumpsys gfxinfo %s reset" % PKG)
+for idx in range(6):
+    if idx % 2 == 0:
+        sh("input swipe %d %d %d %d 260" % (W // 2, int(H * 0.78), W // 2, int(H * 0.32)))
+    else:
+        sh("input swipe %d %d %d %d 260" % (W // 2, int(H * 0.32), W // 2, int(H * 0.78)))
+    time.sleep(0.5)
+gx = sh("dumpsys gfxinfo %s" % PKG)
+jline = next((l.strip() for l in gx.splitlines() if "Janky frames" in l), "")
+print("   (đo mượt gfxinfo: %s)" % (jline or "không có dòng Janky frames"), flush=True)
+jm = re.search(r"\(([\d.]+)%\)", jline)
+if jm and float(jm.group(1)) > 25.0:
+    print("   ⚠ cảnh báo: Janky frames > 25%% (%s)" % jline, flush=True)
+
+# 1.4: cỡ hiển thị + nền chỉnh được từ ngoài — màn chính tự dựng lại theo cỡ mới
 CLK = r'text="\d{1,2}:\d{2}"'
 hgt = lambda x: (lambda b: (b[3] - b[1]) if b else 0)(bounds(x, CLK))
 h1 = hgt(x4) or hgt(x1)
@@ -114,21 +187,22 @@ x6 = wait_h(lambda h: 0 < h < h1 * 0.95); shot("6-nho")
 ck("'Nhỏ' → đồng hồ nhỏ hơn bản thường", h1 > 0 and 0 < hgt(x6) < h1 * 0.95, (h1, hgt(x6)))
 sh("am start -n %s --ei cb_scale 1 --ei cb_bg 1" % HOME); time.sleep(4)
 x7 = wait_h(lambda h: h1 > 0 and abs(h - h1) <= 2)
-ck("về cỡ 'Vừa' (cb_bg 1 = hình nền máy nay bị bỏ qua — 10/12e nền LUÔN là ảnh CloudBlue) → đồng hồ về đúng cỡ cũ", h1 > 0 and abs(hgt(x7) - h1) <= 2, (h1, hgt(x7)))
+ck("về cỡ 'Vừa' (cb_bg 1 bị bỏ qua — nền LUÔN là ảnh CloudBlue) → đồng hồ về đúng cỡ cũ", h1 > 0 and abs(hgt(x7) - h1) <= 2, (h1, hgt(x7)))
 # 1.11: máy chủ báo ngôn ngữ của khách bằng broadcast — màn chính đổi chữ, KHÔNG bị kéo lên trước app đang mở
 sh("am start -a android.settings.SETTINGS"); time.sleep(3)
 sh("am broadcast -a vn.cloudblue.launcher.CFG -n 'vn.cloudblue.launcher/.Home$Cfg' --es cb_lang en"); time.sleep(3)
 ck("gửi ngôn ngữ lúc khách đang mở app khác → app đó vẫn đứng trên cùng (không bị gián đoạn)", "com.android.settings" in top(), top())
 sh("input keyevent 3"); time.sleep(4)
 x8 = wait_h(lambda h: h > 0)
-ck("… về màn chính: đã là tiếng Anh (Search apps, ngày tiếng Anh)", "Search apps" in x8 and "Tìm ứng dụng" not in x8 and re.search(r'text="[A-Z][a-z]+day, ', x8) is not None, re.findall(r'text="([^"]{3,40})"', x8)[:12])
+ck("… về màn chính: đã là tiếng Anh (Search apps, ngày tiếng Anh)",
+   "Search apps" in x8 and "Tìm ứng dụng" not in x8 and re.search(r'text="[A-Z][a-z]+day, ', x8) is not None,
+   re.findall(r'text="([^"]{3,40})"', x8)[:12])
 shot("7-tieng-anh")
 sh("am broadcast -a vn.cloudblue.launcher.CFG -n 'vn.cloudblue.launcher/.Home$Cfg' --es cb_lang vi --ei cb_scale_step 1"); time.sleep(5)
 x9 = wait_h(lambda h: h > h1 * 1.1)
 ck("… gửi lại tiếng Việt + to hơn 1 nấc → đổi cả hai", "Tìm ứng dụng" in x9 and hgt(x9) > h1 * 1.1, (h1, hgt(x9)))
 sh("am broadcast -a vn.cloudblue.launcher.CFG -n 'vn.cloudblue.launcher/.Home$Cfg' --ei cb_scale_step -1"); time.sleep(4)
-# 04/12c: màn chính đang TẮT (thiếu RAM) mà web bấm "To hơn" → am start kèm cb_scale_step 1 mở màn lạnh. Bản cũ: Android giữ intent mở màn →
-# mỗi lần dựng lại màn (đổi tiếng / cỡ) lại cộng thêm 1 nấc → kẹt ở "Rất to".
+# 04/12c: màn chính đang TẮT + 'To hơn' 1 nấc → không tự to thêm sau khi đổi tiếng
 xa = wait_h(lambda h: h1 > 0 and abs(h - h1) <= 2)
 sh("am force-stop %s" % PKG); time.sleep(2)
 sh("am start -n %s --ei cb_scale_step 1" % HOME); time.sleep(6)
@@ -140,25 +214,18 @@ for lg in ("en", "vi"):
 xc = wait_h(lambda h: h > 0)
 ck("… rồi đổi tiếng 2 lần (màn dựng lại 2 lần) → cỡ GIỮ NGUYÊN, không tự to thêm", hb > 0 and abs(hgt(xc) - hb) <= 2, (hb, hgt(xc)))
 sh("am start -n %s --ei cb_scale 1" % HOME); time.sleep(4)
-# 04/12e: KHỞI ĐỘNG LẠI máy với CloudBlue Home là màn chính. Lỗi đo trên MuMu Android 15: Home không chạy được trước khi mở khoá ("not
-# encryption aware") → Android không bao giờ khởi động xong (màn đen). Giờ Home chạy được lúc chưa mở khoá (màn chờ) rồi tự dựng lại đầy đủ.
+# 04/12e: KHỞI ĐỘNG LẠI máy với CloudBlue Home là màn chính + directBoot
 dba = sh("dumpsys package %s | grep -m2 -i -e DIRECT_BOOT_AWARE -e directBootAware" % PKG)
 if int(API) >= 29:
     ck("Android 10+: CloudBlue Home được chạy trước khi mở khoá (PARTIALLY_DIRECT_BOOT_AWARE)", "DIRECT_BOOT_AWARE" in dba.upper(), dba)
 else:
     ck("Android 9: CloudBlue Home KHÔNG chạy trước khi mở khoá (bật thì Android 9 xoá 'mặc định' sau khởi động lại)", "DIRECT_BOOT_AWARE" not in dba.upper(), dba)
 
-
-def cblog():
-    """Dòng nhật ký CloudBlue Home (chỉ số đếm: apps / pins / dock · locked / unlocked) — đọc màn bằng uiautomator ngay sau khởi động
-       lại trên máy ảo CI hay lỗi "null root node", nên kiểm bằng chính lời Home ghi."""
-    return [l.split("CBHome", 1)[1].lstrip(" :").strip() for l in sh("logcat -d -s CBHome:I 2>/dev/null", t=30).splitlines() if "CBHome" in l]
-
-
 sh("am start -n %s" % HOME); time.sleep(5)
 pre = [l for l in cblog() if l.startswith("loaded")]
 pre = pre[-1] if pre else ""
-ck("trước khi khởi động lại: CloudBlue Home ghi nhật ký danh sách app (apps / pins / dock)", pre.startswith("loaded apps="), cblog()[-5:])
+ck("trước khi khởi động lại: CloudBlue Home ghi nhật ký danh sách app (apps / clones / top)",
+   pre.startswith("loaded apps=") and "clones=" in pre and "top=" in pre, cblog()[-5:])
 adb("reboot", t=60); time.sleep(8)
 adb("wait-for-device", t=240)
 t0 = time.time(); bc = ""
@@ -179,8 +246,8 @@ shot("8-sau-khoi-dong-lai")
 post = [l for l in lg if l.startswith("loaded")]
 print("   (nhật ký CloudBlue Home sau khởi động lại: %s)" % " · ".join(lg[:8]))
 ck("… màn chính CloudBlue dựng ĐẦY ĐỦ sau khi mở khoá (đã nạp danh sách app), không kẹt ở màn chờ", PKG in top() and bool(post) and (lg[-1] != "locked"), (top(), lg[-6:]))
-ck("… app đã ghim + thanh dưới giữ nguyên số lượng (khởi động lại không làm mất cách xếp của khách)",
-   bool(post) and re.findall(r"(pins|dock)=(\d+)", post[-1]) == re.findall(r"(pins|dock)=(\d+)", pre) if pre else bool(post), (pre, post[-1:] if post else lg[-4:]))
+ck("… danh sách sau khởi động lại giữ nguyên (clones / top khớp)",
+   bool(post) and re.findall(r"(clones|top)=(\d+)", post[-1]) == re.findall(r"(clones|top)=(\d+)", pre) if pre else bool(post), (pre, post[-1:] if post else lg[-4:]))
 crash = sh("logcat -d -b crash 2>/dev/null | grep -c '%s'" % PKG)
 ck("không có lỗi văng app (logcat crash)", crash in ("", "0"), sh("logcat -d -b crash 2>/dev/null | tail -30"))
 ck("tiến trình CloudBlue Home còn sống", sh("pidof %s" % PKG) != "")
