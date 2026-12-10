@@ -3620,6 +3620,38 @@ def gk_fix(name, p=None, quiet=False):
     if m.group(1) == "OK" and m.group(3) and int(m.group(3)) > 0:
         print(f"   🧬 {name}: ghi dấu khoá cho {m.group(3)}/{m.group(4)} hồ sơ clone (MuMu A12 thiếu gatekeeper → mở clone không còn sập máy)", flush=True)
     return m.group(0)
+CLONE_HOME = CONF.get("CLONE_HOME", "1").strip() != "0"           # 10/12y · 0 = không tự nâng Home cho máy có bản clone
+CH_KEEP_F = os.path.join(HOME, "redroid", "clone_home.json")
+
+
+def clone_home_keep(p):
+    """10/12y · #61: máy có bản clone (hồ sơ CloneTab) → CloudBlue Home đúng bản máy chủ (chỉ Home 2 vẽ biểu tượng bản clone; 2.30 ẩn app
+       hệ thống có sẵn trong hồ sơ). Máy Home đời cũ / chưa có Home cũng nâng (như cpapi lúc khách bấm clone, 10/12s). 6 giờ / lần / máy."""
+    fp, ver = launcher_file()
+    if not fp: return None
+    try:
+        with open(CH_KEEP_F, encoding="utf-8") as h: d = json.load(h)
+        if not isinstance(d, dict): d = {}
+    except Exception: d = {}
+    k = p["name"]; e = d.get(k) if isinstance(d.get(k), dict) else {}
+    if e.get("ver") == ver and time.time() - float(e.get("t") or 0) < 21600: return None
+    s_ = f"127.0.0.1:{p['port']}"
+    n = (adb("-s", s_, "shell", "pm list users 2>/dev/null | grep -c CloneTab", timeout=20).stdout or "").strip()
+    r = None
+    if n.isdigit() and int(n) > 0:
+        mark, have, cur = _lch_state(s_)
+        if mark != ver or not have:
+            old = (lch_gen(_lch_dev_ver(s_)) < 2) if (mark and have) else True
+            r = set_launcher(k, p["port"], force=old, quiet=True, upgrade=True)
+            print(f"   CloudBlue Home cho máy có bản clone {k}: " + ("đã nâng" if r else "không đổi" if r is False else "chưa được"), flush=True)
+    d[k] = {"ver": ver, "t": time.time()}
+    try:
+        with open(CH_KEEP_F + ".new", "w", encoding="utf-8") as h: json.dump(d, h)
+        os.replace(CH_KEEP_F + ".new", CH_KEEP_F)
+    except OSError: pass
+    return r
+
+
 MLK_TOOL_OLD = 300          # 10/12t · lệnh MuMuManager / memuc chạy quá 5 phút = treo (lệnh thường vài giây, bật máy ≤ 2 phút)
 MLK_HOLD_OLD = 900          # lệnh phonectl giữ khoá memuc quá 15 phút (không phải tạo / nhân bản máy) = treo
 MLK_LONG_OLD = 1800         # lệnh tạo / nhân bản máy quá 30 phút = treo (như sua-tat-ca HUNG_S)
@@ -5639,7 +5671,7 @@ def cmd_rootfix(a):
         for p in load()["phones"]:                                  # 22/11: máy có 🌐 proxy mà tiến trình proxy không chạy → bật lại
             if p.get("proxy") and is_running(p["name"], p): _proxy_keep(p)
         v2 = None
-        if EMU == "mumu" and (GK_FIX or MUMU_HP_VERS):              # 10/12x · đọc danh sách máy MuMu 1 LẦN cho 2 bước dưới (trước: hỏi MuMu lại từng máy
+        if EMU == "mumu" and (GK_FIX or MUMU_HP_VERS or CLONE_HOME):              # 10/12x · đọc danh sách máy MuMu 1 LẦN cho 2 bước dưới (trước: hỏi MuMu lại từng máy
             try: v2 = vms()                                         #   → MuMu chậm thì vòng 5 phút kéo 30 phút, giữ khoá memuc — win5 10/12)
             except Exception: v2 = None
         if EMU == "mumu" and GK_FIX:                                # 10/12o: máy đang chạy có hồ sơ clone chưa có dấu khoá → ghi (6 giờ / lần / máy)
@@ -5652,6 +5684,12 @@ def cmd_rootfix(a):
             for p in load()["phones"]:
                 try:
                     if p.get("port") and is_running(p["name"], p, v2): mumu_hp_keep(p["name"], p["port"], force=True)
+                except Exception: pass
+        if EMU == "mumu" and CLONE_HOME:                            # 10/12y · #61 máy có bản clone mà Home cũ → nâng Home (biểu tượng bản clone)
+            for p in load()["phones"]:
+                try:
+                    if (p.get("port") and str(p["name"]).startswith("cp_") and p.get("kind") not in ("gpu", "real")
+                            and is_running(p["name"], p, v2) and booted(p["port"])): clone_home_keep(p)
                 except Exception: pass
     print(f"Root: {ok} máy có root · {setn} máy tắt đã bật sẵn · {wait} máy chờ bật lại · {bad} máy lỗi")
 

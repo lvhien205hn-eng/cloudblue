@@ -4249,11 +4249,13 @@ class H(BaseHTTPRequestHandler):
                                      f"dumpsys package {HOME_PKG} 2>/dev/null | grep -m1 versionName", 20))
                 # 10/12s · #59 máy còn CloudBlue Home đời cũ (1.x / màn hình gốc) không vẽ biểu tượng bản clone → khách vừa clone thì nâng lên Home 2
                 #   cho ĐÚNG máy này (máy cũ không clone vẫn giữ giao diện như 10/12j)
-                if (not is_memu(port) and not home2_on(hv) and not p.get("real_device") and not isinstance(port, RealSerial)
+                #   10/12y · máy đã có Home 2 nhưng bản cũ (chưa vẽ biểu tượng clone) → nâng lên bản máy chủ (không --force: đúng bản rồi thì thôi)
+                if (not is_memu(port) and not p.get("real_device") and not isinstance(port, RealSerial)
                         and cont and not str(cont).startswith("cloudgpu")):
-                    JOBS[j]["msg"] = "Đang cài CloudBlue Home 2 để hiện biểu tượng bản clone trên màn hình chính…"
+                    if not home2_on(hv): JOBS[j]["msg"] = "Đang cài CloudBlue Home 2 để hiện biểu tượng bản clone trên màn hình chính…"
                     try:
-                        r_ = subprocess.run(["python3", os.path.join(HOME, "phonectl.py"), "launcher", cont, "--force"], capture_output=True, timeout=300)
+                        r_ = subprocess.run(["python3", os.path.join(HOME, "phonectl.py"), "launcher", cont] + ([] if home2_on(hv) else ["--force"]),
+                                            capture_output=True, timeout=300)
                         log("clone: nâng Home 2", cont, out(r_)[-300:].replace("\n", " | "))
                     except Exception as e: log("clone: nâng Home 2 lỗi", cont, e)
                     hv = out(shell(port, f"cat /data/local/tmp/.cb_home_v /data/local/tmp/.cb_home 2>/dev/null; "
