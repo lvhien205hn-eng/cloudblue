@@ -300,16 +300,44 @@ gr["SESSIONS"].update({
     4: types.SimpleNamespace(closed=False, is_preview=False, link=lk_vps, rtc_on=False, rtc_path=""),
     5: types.SimpleNamespace(closed=False, is_preview=True, link=lk_vps, rtc_on=False, rtc_path=""),
     6: types.SimpleNamespace(closed=True, is_preview=False, link=lk_vps, rtc_on=True, rtc_path="direct"),
+    7: types.SimpleNamespace(closed=False, is_preview=False, link=lk_vps, rtc_on=False, rtc_path="", kbps_req=300),
 })
 gr["vt_note"]("turn", now=t0 - 10)
 gr["vt_note"]("cong", now=t0 - 20)
 gr["vt_note"]("cut", now=t0 - 30)
 gr["vt_note"]("fall", now=t0 - 40)
+gr["vt_note"]("park", now=t0 - 50)
 gr["vt_note"]("turn", now=t0 - 9000)   # quá 2 giờ → bỏ
 st = gr["route_state"](now=t0)
-ck("route_state: vt đếm khách đang xem (bỏ ô xem trước & đã đóng) · vt2h lọc trong 2 giờ",
-   st.get("vt") == {"turn": 1, "frp": 1, "udp": 1, "tcp": 1}
-   and st.get("vt2h") == {"turn": 1, "cong": 1, "cut": 1, "fall": 1}, st)
+ck("route_state: vt đếm khách đang xem (bỏ ô xem trước & đã đóng; đậu phiên / ô nhỏ → park) · vt2h lọc trong 2 giờ",
+   st.get("vt") == {"turn": 1, "frp": 1, "udp": 1, "tcp": 1, "park": 1}
+   and st.get("vt2h") == {"turn": 1, "cong": 1, "cut": 1, "fall": 1, "park": 1}, st)
+
+# 10/12ab: _rtc_stop chỉ đếm "fall" khi UDP về TCP thật — "mở lại" không đếm, app đỗ nền → "park"
+gst = {"vt_note": lambda k, now=None: VTS.append(k), "log": lambda *a: None, "json": json,
+       "RTC_HUB": types.SimpleNamespace(close=lambda sid: None), "S_RTC": 9,
+       "PRESETS": {"bal": (0, 0, 2500)}}
+exec(compile("class SS:\n    " + method_src(BSM, BSS, "Session", "_rtc_stop"), "s_stop.py", "exec"), gst)
+
+
+def mk_stop_sess():
+    o = gst["SS"]()
+    o.__dict__.update(dict(rtc_sid=7, rtc_on=True, rtc_bad=0, rtc_path="frp", _vt_noted=True, closed=False,
+                           wait_key=False, inflight=set(), ack_pts=None, cur_q="bal", kbps_req=0, kbps_cur=2000,
+                           restart_req=None, name="Máy 1", link=types.SimpleNamespace(send_nowait=lambda *a: None)))
+    o._kcmd = lambda: False; o._cbv_key = lambda force=False: None; o._rtc_diag = lambda: ""
+    return o
+
+
+VTS.clear()
+mk_stop_sess()._rtc_stop("UDP failed")
+mk_stop_sess()._rtc_stop("mở lại", tell=False, note="")
+mk_stop_sess()._rtc_stop("web báo đỗ nền", tell=False, note="park")
+s_off = mk_stop_sess(); s_off.rtc_on = False; s_off._rtc_stop("web báo x", tell=False)
+off_src = BSS[BSS.index('elif t == "off":'):][:400]
+ck("_rtc_stop: UDP hỏng → 'fall' · mở lại → không đếm · đỗ nền → 'park' · chưa bật UDP → không đếm; app báo off 'đỗ nền' → park",
+   VTS == ["fall", "park"] and 'note="park" if w.startswith("đỗ nền") else "fall"' in off_src
+   and '_rtc_stop("mở lại", tell=False, note="")' in BSS, (VTS, off_src[:200]))
 
 # kiểm _rtc_stats ghi path + vt_note 1 lần (và 'udp' khi thiếu path)
 s_vt = mk_cong_sess(3000); VTS.clear()
@@ -328,10 +356,10 @@ pick(CPM, {"ROUTES_F", "ROUTE_KEYS", "VT_KEYS", "routes_info"}, gcpd)
 rf = os.path.join(td, "routes.json")
 json.dump({"t": int(t0), "v": {"vps": 2},
            "vt": {"turn": 2, "tcp": 1, "la": 9, "bad": True, "zero": 0, "neg": -1},
-           "vt2h": {"turn": 5, "cong": 3, "fall": 1, "cut": 2, "hack": 99}}, open(rf, "w"))
+           "vt2h": {"turn": 5, "cong": 3, "fall": 1, "cut": 2, "park": 4, "hack": 99}}, open(rf, "w"))
 ro = gcpd["routes_info"](rf, now=t0 + 10)
 ck("cloudphoned routes_info: cho qua vt / vt2h đã lọc theo VT_KEYS, bỏ khoá lạ / bool / ≤ 0",
-   ro == {"t": int(t0), "v": {"vps": 2}, "vt": {"turn": 2, "tcp": 1}, "vt2h": {"turn": 5, "cong": 3, "fall": 1, "cut": 2}}, ro)
+   ro == {"t": int(t0), "v": {"vps": 2}, "vt": {"turn": 2, "tcp": 1}, "vt2h": {"turn": 5, "cong": 3, "fall": 1, "cut": 2, "park": 4}}, ro)
 
 
 # ========================================================================= 5

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121020 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121021 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -3609,7 +3609,8 @@ def route_state(now=None):
             if not getattr(x, "closed", False):
                 live[link_route(x.link) or "?"] += 1
                 if not getattr(x, "is_preview", False):
-                    vt[(getattr(x, "rtc_path", "") or "udp") if getattr(x, "rtc_on", False) else "tcp"] += 1
+                    vt[(getattr(x, "rtc_path", "") or "udp") if getattr(x, "rtc_on", False)
+                       else "park" if getattr(x, "kbps_req", 0) else "tcp"] += 1          # 10/12ab: app đậu phiên / ô nhỏ (xin cố định kbps) → "park"
     except Exception: pass
     pc = collections.Counter()
     try:
@@ -5098,12 +5099,13 @@ class Session:
             self.inflight.clear(); self.ack_pts = None              # hình không còn đi TCP → bỏ sổ ACK (không bỏ khung oan vì "app chậm")
             log(f"  {self.name}: hình đi đường UDP ✓ (web thấy hình sau {str(j.get('ms', '?'))[:8]} ms · {str(j.get('pair', ''))[:40]})")
         elif t == "off":
-            self._rtc_stop(f"web báo {str(j.get('why') or '?')[:60]}", tell=False)
+            w = str(j.get('why') or '?')[:60]
+            self._rtc_stop(f"web báo {w}", tell=False, note="park" if w.startswith("đỗ nền") else "fall")
         elif t == "st":
             j["_t"] = time.time(); self.rtc_cst = j; self.rtc_csth.append(j)
 
     async def _rtc_offer(self, sdp):
-        if self.rtc_sid: self._rtc_stop("mở lại", tell=False)
+        if self.rtc_sid: self._rtc_stop("mở lại", tell=False, note="")
         r = await RTC_HUB.offer(self, sdp, self.kbps_cur or self.kbps_cap or 0)
         if self.closed:
             if r.get("sid"): RTC_HUB.close(r["sid"])
@@ -5124,13 +5126,13 @@ class Session:
             log(f"  {self.name}: đường UDP không mở được: {r.get('err', '?')}")
             self.link.send_nowait(S_RTC, json.dumps({"t": "err", "why": str(r.get("err", "?"))[:120]}, ensure_ascii=False).encode())
 
-    def _rtc_stop(self, why, tell=True):
+    def _rtc_stop(self, why, tell=True, note="fall"):
         """Về lại đường TCP: đóng phiên cbrtc, chờ khung khoá rồi gửi hình trên TCP như cũ."""
         sid, was_on = self.rtc_sid, self.rtc_on
         self.rtc_sid = 0; self.rtc_on = False; self.rtc_bad = 0; self.rtc_path = ""; self._vt_noted = False
         if sid: RTC_HUB.close(sid)
         if was_on:
-            if not self.closed: vt_note("fall")
+            if note and not self.closed: vt_note(note)          # 10/12ab: "mở lại" không đếm · app đỗ nền → "park" (không phải UDP hỏng)
             self.wait_key = True; self.inflight.clear(); self.ack_pts = None
             if self._kcmd(): self._cbv_key(force=True)
             cap = PRESETS.get(self.cur_q, PRESETS["bal"])[2]

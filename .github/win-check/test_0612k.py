@@ -115,7 +115,7 @@ go = {"asyncio": asyncio, "json": json, "RTC_HUB": FakeHub2(), "rtc_vps_addr": l
 exec(compile("class S:\n    " + method("Session", "_rtc_offer"), "ro.py", "exec"), go)
 so = go["S"](); so.rtc_sid = 0; so.closed = False; so.kbps_cur = 3000; so.kbps_cap = 3000; so.name = "Máy 1"
 so.link = types.SimpleNamespace(send_nowait=lambda t, b: LINK.append((t, json.loads(b.decode()))))
-so._rtc_stop = lambda why, tell=True: setattr(so, "rtc_sid", 0)
+so._rtc_stop = lambda why, tell=True, note="fall": setattr(so, "rtc_sid", 0)
 asyncio.run(so._rtc_offer("O1")); asyncio.run(so._rtc_offer("O2"))
 ck('_rtc_offer: nhật ký "bộ đệm chống giật của app ≤ 100 ms" CHỈ 1 lần · answer vẫn gửi cả 2 lần',
    sum("đường UDP: bộ đệm chống giật của app ≤ 100 ms" in x for x in LOGS) == 1
