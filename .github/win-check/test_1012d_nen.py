@@ -179,7 +179,7 @@ print("\n5. phát hành 10/12d")
 def gen(s):
     m = re.search(r"cb-gen:\s*(\d+)", s); return int(m.group(1)) if m else 0
 ck("phonectl PCTL_SUB 10/12d · cb-gen ≥ 2026121004", re.search(r'^PCTL_SUB = "10/12[ef]"', PCS, re.M) and gen(PCS) >= 2026121004)
-ck("sua-tat-ca VER 10/12d · cb-gen ≥ 2026121004 · lịch sử", re.search(r'^VER = "10/12[d-h]"', SUA, re.M) and gen(SUA) >= 2026121004 and "#        10/12d — 🖼 NỀN THƯƠNG HIỆU" in SUA)
+ck("sua-tat-ca VER 10/12d · cb-gen ≥ 2026121004 · lịch sử", re.search(r'^VER = "10/12[d-i]"', SUA, re.M) and gen(SUA) >= 2026121004 and "#        10/12d — 🖼 NỀN THƯƠNG HIỆU" in SUA)
 ck("sua-tat-ca FILES khớp dấu phonectl", '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12f"', None)''' in SUA)
 ck("MUST (sua-tat-ca + guard): home_bg + wp_sync", SUA.count('"def _ngu_off(", "def home_bg(", "def wp_sync("') == 1 and GRD.count('"def _ngu_off(", "def home_bg(", "def wp_sync("') == 1)
 ck("không lộ khoá bí mật", not re.search(r"sb_secret_[A-Za-z0-9]{20,}|sbp_[A-Za-z0-9]{20,}", PCS))
