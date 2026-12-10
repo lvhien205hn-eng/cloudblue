@@ -3065,7 +3065,19 @@ def download(url, jid, _hop=0):
                 raise RuntimeError("Không tải được từ Google Drive — hãy chia sẻ file ở chế độ \"Bất kỳ ai có đường liên kết\".")
             raise RuntimeError("Link này là TRANG WEB, không phải link tải file. Mở link trên máy tính, bấm nút Tải xuống, rồi copy link tải thật (thường kết thúc bằng .apk) dán vào đây — hoặc tải file về rồi dùng nút \"Tải file / APK\".")
         path = os.path.join(UP_DIR, "dl_" + secrets.token_hex(6))
-        got = 0
+        # 10/12q · file lớn + máy chủ nguồn cho tải theo đoạn → tải song song nhiều kết nối (Drive / MediaFire / CDN giới hạn tốc độ MỖI kết nối)
+        final = r.geturl()
+        if total >= DL_SPLIT_MIN and DL_CONNS > 1 and "bytes" in (r.headers.get("Accept-Ranges") or "bytes").lower():
+            try:
+                r.close()
+                pdl(opener, final, path, total, jid, name)
+                return path, name
+            except Exception as e:
+                log("tải song song lỗi → tải 1 kết nối", str(e)[:200])
+                try: os.remove(path)
+                except OSError: pass
+                return download_one(opener, final, path, name, jid)
+        got, t_dl = 0, time.time()
         with open(path, "wb") as f:
             while True:
                 b = r.read(1024 * 1024)
@@ -3073,8 +3085,111 @@ def download(url, jid, _hop=0):
                 got += len(b)
                 if got > MAX_FILE: f.close(); os.remove(path); raise RuntimeError("File quá lớn (tối đa 4GB).")
                 f.write(b)
-                JOBS[jid]["msg"] = f"Đang tải về server… {got // 1048576}MB" + (f"/{total // 1048576}MB" if total else "")
+                _dl_msg(jid, got, total, t_dl)
     return path, name
+
+
+DL_CONNS = 8                         # 10/12q · số kết nối tải song song (cài từ link)
+DL_SPLIT_MIN = 8 * 1024 * 1024       # file từ 8MB trở lên mới chia đoạn
+DL_SEG = 8 * 1024 * 1024             # mỗi đoạn 8MB (kết nối nhanh lấy thêm đoạn → không bị 1 kết nối chậm kéo cả file)
+
+
+class _NotRanged(Exception):
+    pass
+
+
+def _dl_msg(jid, got, total, t0):
+    if not jid or jid not in JOBS: return
+    sp = got / max(0.5, time.time() - t0) / 1048576
+    JOBS[jid]["msg"] = f"Đang tải về server… {got // 1048576}MB" + (f"/{total // 1048576}MB" if total else "") + (f" · {sp:.1f} MB/s" if sp >= 0.1 else "")
+
+
+def pdl(opener, url, path, total, jid=None, name="", conns=None):
+    """10/12q · tải 1 file bằng nhiều kết nối (HTTP Range), mỗi kết nối lấy lần lượt các đoạn DL_SEG; rớt mạng thì tải tiếp
+    đúng chỗ (3 lần / đoạn). Nguồn không trả 206 đúng đoạn → _NotRanged (gọi lại bản 1 kết nối)."""
+    conns = max(1, min(16, int(conns or DL_CONNS)))
+    with open(path, "wb") as f: f.truncate(total)
+    segs = [(a, min(total, a + DL_SEG) - 1) for a in range(0, total, DL_SEG)]
+    lock, st = threading.Lock(), {"got": 0, "i": 0, "err": None}
+    t0 = time.time()
+    def worker():
+        try:
+            with open(path, "r+b") as fh:
+                while True:
+                    with lock:
+                        if st["err"] or st["i"] >= len(segs): return
+                        a, b = segs[st["i"]]; st["i"] += 1
+                    pos, tries = a, 0
+                    while pos <= b:
+                        try:
+                            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Linux; Android 11) CloudPhone", "Range": f"bytes={pos}-{b}"})
+                            with opener.open(req, timeout=60) as rr:
+                                cr = rr.headers.get("Content-Range") or ""
+                                if rr.status != 206 or not cr.startswith(f"bytes {pos}-"): raise _NotRanged(f"{rr.status} {cr[:60]}")
+                                fh.seek(pos)
+                                while pos <= b:
+                                    blk = rr.read(min(1024 * 1024, b - pos + 1))
+                                    if not blk: break
+                                    fh.write(blk); pos += len(blk)
+                                    with lock: st["got"] += len(blk)
+                            if pos <= b: raise IOError("mất kết nối giữa đoạn")
+                        except _NotRanged: raise
+                        except Exception:
+                            tries += 1
+                            if tries > 3 or st["err"]: raise
+                            time.sleep(1.5 * tries)
+        except Exception as e:
+            with lock: st["err"] = st["err"] or e
+    th = [threading.Thread(target=worker, daemon=True) for _ in range(min(conns, len(segs)))]
+    for t in th: t.start()
+    while any(t.is_alive() for t in th):
+        for t in th: t.join(1.0)
+        _dl_msg(jid, st["got"], total, t0)
+    if st["err"]: raise st["err"]
+    if st["got"] < total or os.path.getsize(path) != total: raise IOError(f"thiếu dữ liệu {st['got']}/{total}")
+    return time.time() - t0
+
+
+def download_one(opener, url, path, name, jid=None):
+    """Tải 1 kết nối (nguồn không cho chia đoạn) — giữ như cũ + hiện tốc độ."""
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Linux; Android 11) CloudPhone"})
+    got, t0 = 0, time.time()
+    with opener.open(req, timeout=60) as r, open(path, "wb") as f:
+        total = int(r.headers.get("Content-Length") or 0)
+        while True:
+            b = r.read(1024 * 1024)
+            if not b: break
+            got += len(b)
+            if got > MAX_FILE: f.close(); os.remove(path); raise RuntimeError("File quá lớn (tối đa 4GB).")
+            f.write(b); _dl_msg(jid, got, total, t0)
+    return path, name
+
+
+def dl_bench(mb=200, conns=8, url=""):
+    """10/12q · CHỈ ADMIN: đo tốc độ tải của MÁY CHỦ — 1 kết nối vs `conns` kết nối (Cloudflare speed, hoặc link riêng có Range)."""
+    opener = urllib.request.build_opener(SafeRedirect)
+    n = int(mb) * 1048576; res = {}
+    for k in (1, conns):
+        t0, got = time.time(), [0]
+        def one(nb, off):
+            u = url or f"https://speed.cloudflare.com/__down?bytes={nb}"
+            h = {"User-Agent": "Mozilla/5.0 CloudPhone"}
+            if url: h["Range"] = f"bytes={off}-{off + nb - 1}"
+            try:
+                with opener.open(urllib.request.Request(u, headers=h), timeout=60) as r:
+                    while True:
+                        b = r.read(1024 * 1024)
+                        if not b: break
+                        got[0] += len(b)
+                        if time.time() - t0 > 60: break
+            except Exception as e: res.setdefault("err", str(e)[:160])
+        part = n // k
+        th = [threading.Thread(target=one, args=(part, i * part), daemon=True) for i in range(k)]
+        for t in th: t.start()
+        for t in th: t.join(70)
+        dt = max(0.01, time.time() - t0)
+        res[f"c{k}"] = {"MB": round(got[0] / 1048576, 1), "s": round(dt, 1), "MBps": round(got[0] / dt / 1048576, 2)}
+    return res
 
 
 def wait_ready(container, port):
@@ -3808,6 +3923,12 @@ class H(BaseHTTPRequestHandler):
             r = shell(port, f"logcat -d -t 60000 2>/dev/null | grep -iE '{pat}' | grep -vE 'nemuinit|RecentTaskMonitor|avc: ' | tail -n {n_}; "
                             "echo ---PS; ps -A -o USER,PID,PPID,RSS,S,NAME 2>/dev/null | grep -iE 'zygote|chrom|sandbox|privileged|webview'", 90)
             return self.send_json(200, {"ok": True, "out": out(r)[-30000:]})
+        if act == "dlspeed" and self.command == "GET":    # 10/12q · CHỈ ADMIN: đo tốc độ tải của máy chủ (1 kết nối vs nhiều kết nối)
+            if not me["admin"]: return self.send_json(403, {"error": "Chỉ admin."})
+            u_ = str(q.get("u") or "").strip()
+            if u_ and (not re.match(r"^https://[^\s/]+/\S*$", u_) or not public_host(urllib.parse.urlparse(u_).hostname or "")):
+                return self.send_json(400, {"error": "Link không hợp lệ."})
+            return self.send_json(200, {"ok": True, "bench": dl_bench(int(_num(q.get("mb") or 200, 10, 1000, 200)), int(_num(q.get("c") or 8, 2, 16, 8)), u_)})
         if act == "cdrop" and self.command == "GET":      # 10/12n · CHỈ ADMIN, chỉ đọc: vì sao Android tự sập / khởi động lại (dropbox + bộ đệm crash)
             if not me["admin"]: return self.send_json(403, {"error": "Chỉ admin."})
             tg = str(q.get("t") or "")
