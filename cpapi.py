@@ -3772,9 +3772,12 @@ class H(BaseHTTPRequestHandler):
             if not me["admin"]: return self.send_json(403, {"error": "Chỉ admin."})
             tg = str(q.get("t") or "")
             if tg not in ("system_server_crash", "system_server_native_crash", "SYSTEM_RESTART", "system_server_watchdog", "system_app_crash",
-                          "system_app_native_crash", "data_app_crash", "data_app_native_crash", "SYSTEM_TOMBSTONE", "system_server_wtf", "list"):
+                          "system_app_native_crash", "data_app_crash", "data_app_native_crash", "SYSTEM_TOMBSTONE", "system_server_wtf", "list", "gk"):
                 return self.send_json(400, {"error": "Nhãn không hợp lệ."})
-            c_ = ("dumpsys dropbox 2>/dev/null | tail -n 60" if tg == "list" else
+            c_ = ("getprop | grep -i -e gatekeeper -e keystore -e init.svc.vendor -e ro.hardware; echo ---SVC; service list 2>/dev/null | grep -i -e gate -e keystore; "
+                  "echo ---BIN; ls -la /system/bin/gatekeeperd /vendor/bin/hw/*gatekeeper* /system/etc/init/gatekeeperd.rc /vendor/etc/init/*gatekeeper* 2>&1; "
+                  "cat /system/etc/init/gatekeeperd.rc 2>/dev/null; ps -A -o USER,PID,NAME | grep -i -e gate -e keystore" if tg == "gk" else
+                  "dumpsys dropbox 2>/dev/null | tail -n 60" if tg == "list" else
                   f"dumpsys dropbox --print {tg} 2>/dev/null | tail -c 14000")
             r = shell(port, c_ + "; echo ---CRASH; logcat -b crash -d 2>/dev/null | tail -n 80; echo ---UP; cat /proc/uptime", 60)
             return self.send_json(200, {"ok": True, "out": out(r)[-24000:]})
