@@ -172,7 +172,7 @@ except RuntimeError as e: refused = str(e)
 ck("máy đã chạy bản số đời cao hơn → bản thấp hơn trên GitHub không được chạy", "CŨ HƠN" in refused and G["sua_gen_local"]() == G["gen_of"](real) + 9, refused)
 d, v = G["sua_fetch"](get=lambda u, h: regen(real, 9))
 ck("… bản bằng / cao hơn thì nhận", v in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j"))
-ck("cloudphoned bản 10/12e · còn node_guard (30/11e)", 'CPD_VER = "10/12e"' in CPD and "cloudphoned bản 10/12e chạy" in CPD and "def node_guard(" in CPD)
+ck("cloudphoned bản 10/12z · còn node_guard (30/11e)", 'CPD_VER = "10/12z"' in CPD and "cloudphoned bản 10/12z chạy" in CPD and "def node_guard(" in CPD)
 
 # ------------------------------------------------------------------ 4. phonectl
 print("4. phonectl · màn bị giả lập vẽ hỏng: đo, tự bật lại, chế độ vẽ MuMu")

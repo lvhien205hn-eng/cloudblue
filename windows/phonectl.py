@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121010 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121012 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -1674,7 +1674,7 @@ LITE2_PKGS = (
     "com.google.ar.core", "com.google.android.apps.subscriptions.red", "com.google.android.apps.magazines",
     "com.google.android.keep",
     # Giả lập
-    "com.mumu.acc", "com.nemu.oaidmanager", "com.mumu.store", "com.netease.mumu.cloner",
+    "com.mumu.acc", "com.nemu.oaidmanager", "com.netease.mumu.cloner",
     "com.android.flysilkworm", "com.android.ld.appstore",
 )
 LITE2_BROWSERS = ("com.android.browser", "org.chromium.browser")
@@ -1690,6 +1690,9 @@ LITE2_KEEP = frozenset((
     "com.android.shell", "com.android.phone", "com.android.server.telecom",
     "com.android.managedprovisioning", "com.android.intentresolver", "com.android.photopicker",
     "com.android.wallpapercropper", "com.nemu.nlp", "com.mumu.shared.sdk",
+    # 10/12z: MuMu CHẶN mọi lệnh cài APK (bấm file .apk trong Files / trình duyệt / ZArchiver…) rồi giao cho com.mumu.store cài
+    #   (InstallLocalApkService) — tắt app này = bấm file APK KHÔNG có gì xảy ra (khách báo 10/12). Biểu tượng đã do CloudBlue Home ẩn (com.mumu.*).
+    "com.mumu.store",
     # Thư viện ảnh: Android 9 / 12 chưa có trình chọn ảnh riêng (photopicker) → app / game chọn ảnh (ACTION_PICK) cần nó; không chạy ngầm nên không nặng máy
     "com.android.gallery3d", "com.android.gallery",
     "com.android.inputmethod.latin", "com.sohu.inputmethod.sogou.chuizi", "com.android.inputmethod.pinyin",
@@ -1733,9 +1736,11 @@ def lite2_plan(enabled_sys_pkgs, focus="", chrome_on=True):
             and f"{p}/" not in foc and foc_s != p]
 
 
+# 10/12z: máy đã bị tắt com.mumu.store (máy nhẹ 2 · ẩn app giả lập 03/12c) → BẬT LẠI (5 phút / lần qua `phonectl perms` + mỗi lần máy bật qua TUNE)
+STORE_ON_SH = ("pm list packages -d 2>/dev/null | grep -qx package:com.mumu.store && pm enable com.mumu.store >/dev/null 2>&1; true")
 PERM_SH = ("for p in " + BROWSERS + "; do pm path $p >/dev/null 2>&1 || continue; "
            "case \"$(appops get $p REQUEST_INSTALL_PACKAGES 2>/dev/null)\" in *allow*) ;; "
-           "*) appops set $p REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1;; esac; done; " + PLAY_FREE_SH + "; " + LITE2_SH + "; true")
+           "*) appops set $p REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1;; esac; done; " + PLAY_FREE_SH + "; " + LITE2_SH + "; " + STORE_ON_SH)
 
 CLONE_BOOT_SH = ("m=$(sed -n 's/^MemTotal: *\\([0-9]*\\).*/\\1/p' /proc/meminfo 2>/dev/null); "
                  "if [ \"${m:-0}\" -ge 5767168 ] 2>/dev/null; then "
@@ -1752,7 +1757,7 @@ TUNE = (# CLONE TAB cần Android cho phép nhiều người dùng (máy ảo m�
         "com.google.android.syncadapters.calendar com.google.android.syncadapters.contacts com.google.android.onetimeinitializer; do "
         "pm disable-user --user 0 $p >/dev/null 2>&1; done; touch /data/local/tmp/.br_lite; }; "
         # 10/12f · MÁY NHẸ 2: tắt thêm app hệ thống khách không dùng (chỉ giữ CH Play + Chrome), 1 lần / máy
-        + LITE2_SH + "; "
+        + LITE2_SH + "; " + STORE_ON_SH + "; "
         # hiệu ứng chuyển cảnh NHANH 0,5× (KHÔNG tắt hẳn = 0: launcher Android 12/15 của MuMu (Lawnchair) văng khi bấm nút đa nhiệm
         # và app bấm vào chỉ phóng to icon rồi KHÔNG MỞ — lỗi khách báo 09/11)
         "settings put global window_animation_scale 0.5; settings put global transition_animation_scale 0.5; "
@@ -3052,7 +3057,7 @@ def files_root_hide(name, s_):
 
 
 # ---------- 03/12c: app của giả lập có BIỂU TƯỢNG mang tên giả lập (cửa hàng, nhân bản app) → TẮT (không gỡ, không sửa file); launcher --off bật lại ----------
-BRAND_APPS = ("com.mumu.store", "com.netease.mumu.cloner")
+BRAND_APPS = ("com.netease.mumu.cloner",)    # 10/12z: bỏ com.mumu.store — MuMu cài APK qua app này (tắt = khách bấm file .apk không cài được)
 
 
 def brand_hide(name, port):
@@ -4673,6 +4678,7 @@ def _bootall_par():
     n = os.cpu_count() or 8
     return max(BOOT_PAR, 4 if n >= 48 else 3 if n >= 24 else 2)
 BOOT_RESCUE_S = max(0.0, _cfn("BOOT_RESCUE_S", 150))     # máy vừa bật mà ngần này giây adb chưa nối được lần nào → tắt hẳn + bật lại 1 lần · 0 = tắt
+WAKE_RESCUE_RUN = _cfn("WAKE_RESCUE_RUN", 1) > 0          # 10/12z: khách mở máy mà máy ảo "đang chạy" nhưng treo (adb không nối) → cũng tắt hẳn + bật lại 1 lần
 BOOT_NOWAIT_S = 75                                       # lệnh bật KHÔNG chờ Android (start): suất tự hết sau ngần này giây
 _NAME_OK = re.compile(r"[A-Za-z0-9_.-]{1,80}")
 def _prio_f(key): return os.path.join(HOME, "redroid", f"prio_{key}.flag")
@@ -7680,9 +7686,13 @@ def _wake_one(p, boot=False):
             if _start_failed(r): return False, f"WAKE_FAIL {EMU_NAME} không bật được: " + ((r.stdout or "") + (r.stderr or "")).strip()[-160:]
             launched = True
         why = "lúc bật lại máy (đợt bật hàng loạt)" if boot else "lúc khách mở máy"
-        info = {}; first = int(BOOT_RESCUE_S) if launched and 0 < BOOT_RESCUE_S < BOOT_WAIT else BOOT_WAIT
+        # 10/12z: máy ảo "ĐANG CHẠY" sẵn (MuMu kẹt "đang khởi động" / máy ảo treo) mà suốt BOOT_RESCUE_S giây adb không nối được lần nào
+        #   → cũng tắt hẳn + bật lại 1 lần. Trước chỉ cứu máy CHÍNH lệnh này bật → máy treo sẵn: chờ 5 phút → WAKE_FAIL → khách thử lại
+        #   → lại chờ 5 phút… mãi không lên (10/12: win91 0/11 lần, win55 75 lần lỗi). WAKE_RESCUE_RUN=0 → như cũ.
+        info = {}; first = int(BOOT_RESCUE_S) if (launched or WAKE_RESCUE_RUN) and 0 < BOOT_RESCUE_S < BOOT_WAIT else BOOT_WAIT
         ok = _wait_android(nm, p["port"], p, wait=first, step=2, why=why, info=info)   # 16/11k2: khách mở máy đang sập vì sổ khoá hỏng → sửa rồi mới cho vào
         if not ok and first < BOOT_WAIT:                           # 17/11f: chưa lên sau BOOT_RESCUE_S giây
+            if not launched: print(f"WAKE_STUCK {nm}: máy ảo báo đang chạy mà {first} giây adb chưa nối được lần nào", flush=True)
             if not info.get("adb") and _boot_rescue(p): ok = _wait_android(nm, p["port"], p, step=2, why=why)
             else: ok = _wait_android(nm, p["port"], p, wait=BOOT_WAIT - first, step=2, why=why)
         _boot_done(nm)

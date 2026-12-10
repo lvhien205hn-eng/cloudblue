@@ -229,8 +229,8 @@ quiet(G7["alive_mark"], True)
 ck("khởi động lại nhanh (2 phút) → không tính là tắt", len(json.load(open(G7["DOWN_F"]))) == 1)
 ck("_down_overlap: chỉ phần nằm trong khoảng hỏi", G7["_down_overlap"](dn[0][0] - 100, dn[0][0] + 100) == 100.0)
 ck("vòng chính: ~5 phút bg_job('clean') + alive_mark mỗi vòng · lúc bật alive_mark(start=True) · bản 28/11f → nay 28/11h",
-   'bg_job("clean", _bg_clean)' in CPD and "alive_mark()" in CPD and "alive_mark(start=True)" in CPD and 'CPD_VER = "10/12e"' in CPD
-   and "cloudphoned bản 10/12e chạy" in CPD)
+   'bg_job("clean", _bg_clean)' in CPD and "alive_mark()" in CPD and "alive_mark(start=True)" in CPD and 'CPD_VER = "10/12z"' in CPD
+   and "cloudphoned bản 10/12z chạy" in CPD)
 ck("_bg_dondep dùng --mocoi; phonectl cũ không hiểu → chạy lại như cũ", 'phonectl(["dondep", "--xoa", "--mocoi"])' in CPD
    and '"unrecognized arguments" in ((r.stdout or "") + (r.stderr or "")): r = phonectl(["dondep", "--xoa"])' in CPD)
 

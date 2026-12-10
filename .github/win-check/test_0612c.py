@@ -234,7 +234,7 @@ HB = {
     "MV_ON": False, "mv_support": lambda: False, "clock_off": lambda: 0, "lag_pen": lambda: 0.0, "_CLK": {"last": ""},
     "win_build": lambda: 10586, "WGC_MIN_BUILD": 18362, "socket": types.SimpleNamespace(gethostname=lambda: "WIN-23"),
     "autopause_tick": lambda lv: {"on": False, "lv": lv}, "eng_due": lambda: False,
-    "engine": lambda: {"emu": "mumu", "androids": ["12"], "missing": []}, "_hb_old": {"v": False},
+    "engine": lambda: {"emu": "mumu", "androids": ["12"], "missing": []}, "_hb_old": {"v": False}, "_eng": {"emu": "mumu", "androids": ["12"], "missing": []}, "_eng_bg": lambda: None, "_hb_ok": [0.0],
     "_alert": {"none": False, "full": False, "hot": None, "crash_t": 0.0, "crash_n": 0},
     "notify": lambda t: TG.append(t), "sb": lambda m, p, b=None, h=None: POST.append((m, p, b)),
     "now": lambda: datetime.datetime.now(), "BASE": "https://phone10.cloudblue.vn", "PRIMARY": False,
@@ -302,11 +302,11 @@ gen = lambda x: int(re.search(r"cb-gen:\s*(\d+)", x).group(1))
 sua = load_mod("sua_0612c", os.path.join("windows", "sua-tat-ca.py"))
 grd = load_mod("grd_0612c", os.path.join(".github", "guard", "check.py"))
 ck("cloudphoned CPD_VER 06/12c · cb-gen ≥ 2026120602 · dòng khởi động 06/12c",
-   re.search(r'CPD_VER = "(06/12[c-z]|09/12n|10/12a|10/12b|10/12c|10/12d|10/12e)"', CPD) and gen(CPD) >= 2026120602 and re.search(r'print\(f"cloudphoned bản (06/12[c-z]|09/12n|10/12c|10/12d|10/12e) chạy', CPD))
+   re.search(r'CPD_VER = "(06/12[c-z]|09/12n|10/12a|10/12b|10/12c|10/12d|10/12e|10/12z)"', CPD) and gen(CPD) >= 2026120602 and re.search(r'print\(f"cloudphoned bản (06/12[c-z]|09/12n|10/12c|10/12d|10/12e|10/12z) chạy', CPD))
 ck("sua-tat-ca VER 06/12c · cb-gen ≥ 2026120602 · FILES + MARK_RUN + lịch sử + MUST khớp guard",
    sua.VER in ("06/12c", "06/12d", "06/12e", "06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j") and gen(SUA) >= 2026120602
    and ("cloudphoned.py", "cloudphoned.py", sua.MARK_RUN["cloudphoned"], "cloudphoned") in sua.FILES
-   and re.fullmatch(r"cloudphoned bản (06/12[c-z]|09/12n|10/12c|10/12d|10/12e)", sua.MARK_RUN["cloudphoned"]) and sua.MARK_RUN["cloudphoned"] + " chạy" in CPD
+   and re.fullmatch(r"cloudphoned bản (06/12[c-z]|09/12n|10/12c|10/12d|10/12e|10/12z)", sua.MARK_RUN["cloudphoned"]) and sua.MARK_RUN["cloudphoned"] + " chạy" in CPD
    and "#        06/12c — " in SUA
    and "def gpu_temp5(" in sua.MUST["cloudphoned.py"] and "def crash_parse(" in sua.MUST["cloudphoned.py"]
    and tuple(sua.MUST["cloudphoned.py"]) == tuple(grd.MUST["cloudphoned.py"]))
