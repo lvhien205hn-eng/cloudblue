@@ -112,6 +112,12 @@ pid0 = sh("pidof com.android.systemui", t=20).strip()
 t0 = time.time(); r1 = set_wp("/tmp/a.png"); RES["set_s"] = round(time.time() - t0, 1); RES["r1"] = r1
 ck("đặt ảnh 1 (tím) → OK <id>", r1.startswith("OK "), r1)
 id1 = int(r1.split()[1]) if r1.startswith("OK ") and r1.split()[1].isdigit() else None
+# 10/12d: phonectl đọc mã hình nền đang dùng qua dumpsys (máy chủ thấy mã khác ảnh CloudBlue → giả lập đã đặt lại ảnh của nó → đặt lại)
+import re as _re
+WP_ID_RX = _re.compile(r"System wallpaper state:[^\n]*\n(?:[^\n]*\n){0,4}?[^\n]*?User 0: id=(\d+)")      # GIỐNG windows/phonectl.py
+_dw = sh("dumpsys wallpaper 2>/dev/null | head -40", t=20).replace("\r", ""); _m = WP_ID_RX.search(_dw)
+RES["dumpsys_id"] = _m.group(1) if _m else ""; RES["dumpsys_head"] = _dw[:600]
+ck("dumpsys wallpaper: mẫu đọc mã của phonectl khớp mã app trả", _m is not None and id1 is not None and int(_m.group(1)) == id1, f"{RES['dumpsys_id']} vs {id1} · {_dw[:300]!r}")
 home(); ra = shot_ratio(mag); RES["ratio_a"] = round(ra, 3)
 ck(f"màn hình chính hiện ảnh tím ngay ({ra:.0%})", ra >= 0.25, f"{ra:.0%}")
 pid1 = sh("pidof com.android.systemui", t=20).strip()

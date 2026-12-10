@@ -190,7 +190,7 @@ ck("bluestream BS_SUB 06/12b · cb-gen ≥ 2026120602 · dòng khởi động 06
    bs.BS_SUB in ("06/12b", "06/12e", "06/12g") and gen(BSS) >= 2026120602 and 'log("bản 06/12b: đường UDP mượt mạng kém' in BSS)
 ck("md5 RTC_FILE trong bluestream KHỚP windows/cbrtc.exe", md5 and bs.RTC_FILE == ("cbrtc.exe", md5), (bs.RTC_FILE, md5))
 ck("sua-tat-ca VER 06/12b+ · cb-gen ≥ 2026120602 · FILES + MARK_RUN + lịch sử đầu file",
-   sua.VER in ("06/12b", "06/12c", "06/12d", "06/12e", "06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c") and gen(SUA) >= 2026120602
+   sua.VER in ("06/12b", "06/12c", "06/12d", "06/12e", "06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d") and gen(SUA) >= 2026120602
    and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and sua.MARK_RUN["bluestream"] == "bản 06/12g: lệnh tại chỗ cho bộ nén"
    and 'log("' + sua.MARK_RUN["bluestream"] in BSS

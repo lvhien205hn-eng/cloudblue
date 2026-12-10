@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121003 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121004 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -1004,7 +1004,7 @@ def _stop_marks(iv):
 # `phonectl quyen` xem quyền từng máy · `phonectl quyen --sua` (Admin) khởi động lại đúng các máy đang chạy sai quyền. Tắt: PRIV_GUARD=0
 PRIV_GUARD = str(CONF.get("PRIV_GUARD", "1")).strip() != "0"
 PRIV_VER = "17/11e2"          # 17/11e2: chỉ chặn khi người gõ lệnh · thấy cả MuMuVMMSVC · --sua tắt êm cùng lúc, bật theo lượt, kiểm lại
-PCTL_SUB = "10/12c"           # 10/12c: ⏻ admin khởi động lại / tắt máy chủ không kẹt khi giả lập treo (_prep_off có hạn giờ, win5) · 💤 TẮT NGỦ ĐÔNG (idle --khong-ngu: không cho máy nào ngủ thêm; máy đã ngủ để nguyên chờ xoá) + mốc "không ai dùng" (idle.json use — có người xem / app / game ở màn trước = đang dùng) để cloudphoned xoá máy không ai dùng N ngày · 09/12n: 🧹 dondep --mocoi xoá BẢN TRÙNG (máy tắt ở đây mà khách dùng bản ở máy chủ khác còn sống, thấy liền ≥ 24 giờ) + MÁY THỬ admin tạo tay hết hạn ≥ 24 giờ (không có dòng web, đang tắt) · 06/12d: ⚖️ cân CPU giữa 2 CPU (cpufair — dời máy ảo từ nhóm CPU nóng sang nhóm nguội, đổi nhóm từng luồng, máy vẫn chạy) · 04/12f: cứu máy kẹt khởi động — TẮT hẳn CloudBlue Home bản cũ (đổi màn hình chính lúc kẹt không đủ, đo trên 2 máy khách) + diag in màn hình chính · 04/12e: máy Android 15 KẸT KHỞI ĐỘNG vì CloudBlue Home bản cũ (màn đen, khởi động lại vẫn kẹt) → lượt canh launcher tự trả màn hình chính gốc + khởi động lại máy; chưa có bản mới thì không đặt lại (home_heal) · 04/12c: Cửa hàng Play hết bị cấm chạy nền (cấm làm Play văng / tải treo — PLAY_FREE_SH; máy đang bị cấm tự trả lại qua perms 5 phút / lần) · 03/12m: sổ khởi động lại (logs/restarts.jsonl — máy nào bị tắt-bật lại, lệnh nào, lúc nào → thẻ máy chủ trên web admin) · 03/12l: chỉ đổi dấu bản (cùng lượt với maythat.py — kiểm / chuẩn bị máy thật) · 03/12k: chỉ đổi dấu bản (cùng lượt với cpapi 03/12k — thay VPS trung chuyển bằng SSH) · 03/12j: Android 15 — nhận ổ chung theo tên / điểm gắn (mọi kiểu ổ), ẩn mục trong Files bằng root, báo lý do · 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
+PCTL_SUB = "10/12d"           # 10/12d: 🖼 NỀN THƯƠNG HIỆU BẮT BUỘC — CloudBlue Home mọi máy ảo dùng nền Ảnh CloudBlue (cb_bg 0, home_bg) + hình nền hệ thống bị giả lập đặt lại (mã dumpsys khác) → đặt lại ảnh CloudBlue (hết "giữ ảnh khách") · 10/12c: ⏻ admin khởi động lại / tắt máy chủ không kẹt khi giả lập treo (_prep_off có hạn giờ, win5) · 💤 TẮT NGỦ ĐÔNG (idle --khong-ngu: không cho máy nào ngủ thêm; máy đã ngủ để nguyên chờ xoá) + mốc "không ai dùng" (idle.json use — có người xem / app / game ở màn trước = đang dùng) để cloudphoned xoá máy không ai dùng N ngày · 09/12n: 🧹 dondep --mocoi xoá BẢN TRÙNG (máy tắt ở đây mà khách dùng bản ở máy chủ khác còn sống, thấy liền ≥ 24 giờ) + MÁY THỬ admin tạo tay hết hạn ≥ 24 giờ (không có dòng web, đang tắt) · 06/12d: ⚖️ cân CPU giữa 2 CPU (cpufair — dời máy ảo từ nhóm CPU nóng sang nhóm nguội, đổi nhóm từng luồng, máy vẫn chạy) · 04/12f: cứu máy kẹt khởi động — TẮT hẳn CloudBlue Home bản cũ (đổi màn hình chính lúc kẹt không đủ, đo trên 2 máy khách) + diag in màn hình chính · 04/12e: máy Android 15 KẸT KHỞI ĐỘNG vì CloudBlue Home bản cũ (màn đen, khởi động lại vẫn kẹt) → lượt canh launcher tự trả màn hình chính gốc + khởi động lại máy; chưa có bản mới thì không đặt lại (home_heal) · 04/12c: Cửa hàng Play hết bị cấm chạy nền (cấm làm Play văng / tải treo — PLAY_FREE_SH; máy đang bị cấm tự trả lại qua perms 5 phút / lần) · 03/12m: sổ khởi động lại (logs/restarts.jsonl — máy nào bị tắt-bật lại, lệnh nào, lúc nào → thẻ máy chủ trên web admin) · 03/12l: chỉ đổi dấu bản (cùng lượt với maythat.py — kiểm / chuẩn bị máy thật) · 03/12k: chỉ đổi dấu bản (cùng lượt với cpapi 03/12k — thay VPS trung chuyển bằng SSH) · 03/12j: Android 15 — nhận ổ chung theo tên / điểm gắn (mọi kiểu ổ), ẩn mục trong Files bằng root, báo lý do · 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
                               # 17/11e3: danh sách máy không bao giờ bị ghi đè khi đọc lỗi · đặt lại tên máy bị mất tên · quyen không đếm trùng
                               # 17/11e4: kiểm / sửa lẫn quyền chỉ trên máy chủ MuMu (LDPlayer / MEmu không có lỗi này → không đụng máy)
                               # 17/11f: máy chủ bật lại → bật máy khách SONG SONG, máy có khách đang chờ lên trước, máy treo lúc bật tự bật lại ·
@@ -1759,16 +1759,23 @@ def _wpa_local():
                 os.replace(fp + ".tmp", fp); return fp
         except Exception: pass
     return None
+WP_ID_RX = re.compile(r"System wallpaper state:[^\n]*\n(?:[^\n]*\n){0,4}?[^\n]*?User 0: id=(\d+)")
+def _wp_cur_id(s_):
+    """10/12d · mã hình nền HỆ THỐNG đang dùng (dumpsys wallpaper, không cần root). "" = không đọc được."""
+    o = adb("-s", s_, "shell", "dumpsys wallpaper 2>/dev/null | head -40", timeout=20).stdout or ""
+    m = WP_ID_RX.search(o.replace("\r", ""))
+    return m.group(1) if m else ""
 def _wp_by_app(name, s_, ver, force=False):
-    """Đặt ảnh nền bằng app trợ giúp. True = vừa đặt · False = không cần / giữ ảnh của khách · None = không làm được (dùng cách cũ)."""
+    """Đặt ảnh nền bằng app trợ giúp. True = vừa đặt · False = đang đúng ảnh CloudBlue · None = không làm được (dùng cách cũ).
+       10/12d (chủ 10/12 "bắt buộc phải có nền thương hiệu, không để lộ là giả lập"): hết "giữ ảnh khách tự đổi" — MuMu tự đặt lại ảnh logo của nó
+       (mã hình nền đổi) bị tưởng là khách đổi → máy kẹt nền MuMu mãi. Nay: mã hình nền đang dùng khác mã ảnh CloudBlue đã đặt → đặt lại."""
     o = (adb("-s", s_, "shell", "cat /data/local/tmp/.br_wp2 2>/dev/null", timeout=15).stdout or "").split()
     have_ver = o[0] if o else ""; have_id = o[1] if len(o) > 1 and o[1].isdigit() else ""
-    if not force and have_ver == ver: return False
+    if not force and have_ver == ver and have_id:
+        cur = _wp_cur_id(s_)
+        if not cur or cur == have_id: return False           # đúng ảnh CloudBlue (hoặc không đọc được mã → không đụng)
+        print(f"   🖼 {name}: hình nền bị đổi (mã {cur} ≠ ảnh CloudBlue {have_id}) → đặt lại ảnh CloudBlue", flush=True)
     if_id = None
-    if not force and have_ver:                                # đã có ảnh CloudBlue bản cũ → chỉ thay khi khách chưa tự đổi ảnh nền
-        if not have_id:
-            adb("-s", s_, "shell", f"echo '{ver} -' > /data/local/tmp/.br_wp2", timeout=15); return False
-        if_id = int(have_id)
     apk = _wpa_local()
     if not apk: return None
     tmp = "/data/local/tmp/cbwp.apk"
@@ -1798,12 +1805,30 @@ def _wp_by_app(name, s_, ver, force=False):
     if w[:1] == ["OK"] and len(w) > 1 and w[1].isdigit():
         adb("-s", s_, "shell", f"echo '{ver} {w[1]}' > /data/local/tmp/.br_wp2", timeout=15)
         print(f"   🖼 {name}: đã đặt ảnh nền CloudBlue (Android 13+, không khởi động lại giao diện)", flush=True); return True
-    if w[:1] == ["SKIP"]:
-        adb("-s", s_, "shell", f"echo '{ver} -' > /data/local/tmp/.br_wp2", timeout=15)
-        print(f"   🖼 {name}: khách đã tự đổi ảnh nền → giữ ảnh của khách", flush=True); return False
+    if w[:1] == ["SKIP"]:                                      # (không còn gửi if_id → app không trả SKIP; giữ để máy chạy app bản cũ)
+        print(f"   ({name}: app ảnh nền bỏ qua (SKIP) — lần canh sau đặt lại)", flush=True); return False
     print(f"   ({name}: app ảnh nền chưa đặt được: {res[:120] or 'không trả lời'} — dùng cách cũ)", flush=True)
     return None
 
+WP_FILE = ("wallpaper.png", "85164d8c8c6ae56ffe440f0b991b2cff")        # 10/12d: ảnh nền CloudBlue (cá voi + nền đa giác, chủ chọn 10/12 10:38) — md5 ghim
+_WPS = {}
+def wp_sync():
+    """10/12d · tải windows/wallpaper.png đúng md5 ghim về máy chủ (máy chủ cũ còn ảnh lúc cài). Mỗi tiến trình hỏi 1 lần. True = đã đúng / vừa tải."""
+    if "ok" in _WPS: return _WPS["ok"]
+    import urllib.request
+    fn, want = WP_FILE
+    if _fmd5(WP) == want: _WPS["ok"] = True; return True
+    for url, hdr in ((CPSU_API + fn, {"Accept": "application/vnd.github.raw", "User-Agent": "BlueRoblox"}),
+                     (CPSU_RAW + fn + f"?t={int(time.time())}", {"User-Agent": "BlueRoblox", "Cache-Control": "no-cache"})):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=90) as r: d = r.read()
+            if hashlib.md5(d).hexdigest() == want:
+                with open(WP + ".tmp", "wb") as f: f.write(d)
+                os.replace(WP + ".tmp", WP); _WPV.clear()
+                print("   🖼 đã tải ảnh nền CloudBlue mới về máy chủ", flush=True)
+                _WPS["ok"] = True; return True
+        except Exception: pass
+    _WPS["ok"] = False; return False
 def set_wallpaper(name, port, force=False, gentle=False):
     """Ảnh nền CloudBlue cho máy: chép thẳng vào file ảnh nền của Android (cần root) rồi khởi động lại giao diện ~30 giây.
        Mỗi máy chỉ đặt 1 lần cho mỗi phiên bản ảnh. Ra ảnh mới → máy đang dùng ảnh nền cũ của mình được chép sẵn ảnh mới,
@@ -1811,7 +1836,10 @@ def set_wallpaper(name, port, force=False, gentle=False):
        28/11f: Android 13+ → app trợ giúp cbwp.apk (xem _wp_by_app), lỗi mới về cách này.
        10/12c gentle=True (lượt tự áp dụng cho MỌI máy đang chạy, chủ 10/12 "nền áp dụng all máy"): KHÔNG BAO GIỜ khởi động lại giao diện
        (khách đang treo game không bị văng) — Android 12+ đặt ngay bằng app, Android cũ hơn chỉ chép sẵn ảnh (hiện từ lần bật máy sau)."""
-    if CONF.get("WALLPAPER", "1") != "1" or not os.path.isfile(WP): return False
+    if CONF.get("WALLPAPER", "1") != "1": return False
+    try: wp_sync()                                             # 10/12d: ảnh mới chưa có trên máy chủ → tải về trước
+    except Exception: pass
+    if not os.path.isfile(WP): return False
     s_ = f"127.0.0.1:{port}"; ver = wp_ver(); quiet = False
     android_ready(port, 45)
     try: sdk = int((adb("-s", s_, "shell", "getprop ro.build.version.sdk", timeout=15).stdout or "0").strip() or 0)
@@ -2999,6 +3027,28 @@ def launcher_sync(force=False):
 
 _LCH_U = {}                                   # máy → số giây Android đã chạy từ lần bật gần nhất (None = không đọc được) — cho chế độ "máy khởi động lại mới đổi"
 _LCH_E = {}                                   # máy → còn app của giả lập (BRAND_APPS) đang bật không — _lch_state hỏi luôn trong cùng lệnh adb
+_LCH_B = {}                                   # 10/12d: máy → dấu "đã bật nền Ảnh CloudBlue" (/data/local/tmp/.cb_bg) — _lch_state hỏi luôn
+_LCH_BF = {}                                  # 10/12d: lần gửi nền Home lỗi gần nhất (giây) — chống thử lại mỗi 2 phút
+# 10/12d · NỀN THƯƠNG HIỆU BẮT BUỘC (chủ 10/12 10:36: "nhiều máy chưa lên ảnh nền … không được để lộ là giả lập", ảnh: màn CloudBlue Home mà nền là
+#   logo MuMu). CloudBlue Home mặc định vẽ HÌNH NỀN CỦA MÁY (nền = 1) → hình nền hệ thống bị giả lập đặt lại (MuMu: ảnh logo M) là lộ ngay. Máy thật
+#   đã dùng nền « Ảnh CloudBlue » (cb_bg 0, ảnh đóng sẵn trong app — realphone.launcher_cfg). Nay mọi máy ảo cũng vậy: lượt canh launcher (~2 phút)
+#   gửi cb_bg 0 cho máy chưa có dấu .cb_bg = HOME_BG_MARK (mỗi máy 1 lần / dấu — khách tự chọn nền khác trong ⋮ Tuỳ chỉnh thì giữ). HOME_BG=0 tắt.
+HOME_BG = str(CONF.get("HOME_BG", "1")).strip() != "0"
+HOME_BG_MARK = "1"
+HOME_BG_SH = ("am broadcast -f 32 -a vn.cloudblue.launcher.CFG -n 'vn.cloudblue.launcher/.Home$Cfg' --ei cb_bg 0 2>&1")   # -f 32: cả app đang ở trạng thái dừng
+def home_bg(name, s_, force=False):
+    """Bật nền « Ảnh CloudBlue » cho CloudBlue Home. True = vừa gửi · False = đã có / tắt · None = lỗi."""
+    if not HOME_BG or (not force and _LCH_B.get(s_) == HOME_BG_MARK): return False
+    if not force and time.time() - _LCH_BF.get(s_, 0) < 1800: return None     # vừa lỗi → 30 phút mới thử lại (không rác nhật ký mỗi 2 phút)
+    o = adb("-s", s_, "shell", HOME_BG_SH, timeout=30).stdout or ""
+    if "Broadcast completed" not in o:
+        _LCH_BF[s_] = time.time()
+        print(f"   ⚠ {name}: chưa bật được nền Ảnh CloudBlue cho CloudBlue Home — {o.strip()[-120:]}", flush=True); return None
+    _LCH_BF.pop(s_, None)
+    adb("-s", s_, "shell", f"echo {HOME_BG_MARK} > /data/local/tmp/.cb_bg", timeout=15)
+    _LCH_B[s_] = HOME_BG_MARK
+    print(f"   🖼 {name}: CloudBlue Home dùng nền Ảnh CloudBlue (không lộ hình nền giả lập)", flush=True)
+    return True
 
 
 def _lch_state(s_):
@@ -3006,8 +3056,9 @@ def _lch_state(s_):
     o = adb("-s", s_, "shell", f"echo M=$(cat /data/local/tmp/.cb_home 2>/dev/null); echo P=$(pm path {LCH_PKG} 2>/dev/null | head -1); "
             "echo H=$(cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -1); "
             "echo E=$(pm list packages -e 2>/dev/null | grep -c -E '^package:(" + "|".join(p.replace(".", "[.]") for p in BRAND_APPS) + ")$'); "
-            "echo U=$(cut -d. -f1 /proc/uptime 2>/dev/null)", timeout=25).stdout or ""
+            "echo U=$(cut -d. -f1 /proc/uptime 2>/dev/null); echo B=$(cat /data/local/tmp/.cb_bg 2>/dev/null)", timeout=25).stdout or ""
     kv = dict(ln.split("=", 1) for ln in o.splitlines() if "=" in ln)
+    _LCH_B[s_] = kv.get("B", "").strip()
     cur = kv.get("H", "").strip()
     _LCH_E[s_] = kv.get("E", "").strip() not in ("", "0")
     _LCH_U[s_] = int(kv["U"]) if kv.get("U", "").strip().isdigit() else None
@@ -3091,6 +3142,9 @@ def set_launcher(name, port, force=False, quiet=False, st=None):
             did = (did + " + " if did else "") + "về màn chính CloudBlue (lúc bật máy Android mở màn chính gốc)"
             _HOME_CACHE.pop(port, None)
     if did: print(f"   🏠 {name}: CloudBlue Home {ver} — {did}", flush=True)
+    try:                                                       # 10/12d: nền Ảnh CloudBlue (máy chưa có dấu .cb_bg)
+        if home_bg(name, s_, force="cài" in did): did = did or "nền Ảnh CloudBlue"     # vừa cài / cài lại → gửi lại (khách gỡ app thì mất cài đặt)
+    except Exception as e: print(f"   (nền Ảnh CloudBlue lỗi: {type(e).__name__}: {e})", flush=True)
     if _LCH_E.get(s_):
         if brand_hide(name, port): did = did or "ẩn app"
         _LCH_E[s_] = False
