@@ -115,7 +115,7 @@ sua = load_mod("sua_0612h", os.path.join("windows", "sua-tat-ca.py"))
 grd = load_mod("grd_0612h", os.path.join(".github", "guard", "check.py"))
 SUA = rd("windows", "sua-tat-ca.py")
 ck("sua-tat-ca VER 06/12h (mọi máy chủ tự cập nhật) · cb-gen ≥ 2026120607 · lịch sử 06/12h",
-   sua.VER in ("06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g") and gen(SUA) >= 2026120607 and "#        06/12h —" in SUA)
+   sua.VER in ("06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h") and gen(SUA) >= 2026120607 and "#        06/12h —" in SUA)
 ck("bluestream cb-gen ≥ 2026120607 · dấu bản FILES (BS_SUB 06/12g) + MARK_RUN vẫn khớp file thật",
    gen(BSS) >= 2026120607 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and 'log("' + sua.MARK_RUN["bluestream"] in BSS)

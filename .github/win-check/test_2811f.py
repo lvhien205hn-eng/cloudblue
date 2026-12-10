@@ -403,7 +403,7 @@ for f, nm in (("cloudphoned.py", "cloudphoned"), ("windows/phonectl.py", "phonec
        and r"C:\CloudBluePC\os\cacert.pem" in src and '"pip._vendor.certifi"' in src)
 BSS = open(os.path.join(ROOT, "windows", "bluestream.py"), encoding="utf-8").read()
 ck("sua-tat-ca 28/11f: dấu đủ 5 file + dòng khởi động bluestream 28/11f có trong bluestream.py",
-   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g") and sua.MARK_RUN["bluestream"] in BSS and 'BS_SUB = "06/12g"' in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
+   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h") and sua.MARK_RUN["bluestream"] in BSS and 'BS_SUB = "06/12g"' in BSS and sua.MARK_RUN["cloudphoned"] in CPD)
 
 # ============================================================== 6. Tối ưu Windows
 print("6. panel / cpapi / ISO máy chủ · Tối ưu Windows không lỗi khi không có Defender")
@@ -418,7 +418,7 @@ for nm, b in (("panel (bảng trên máy chủ)", pb), ("cpapi (nút trên web)"
        and b.index("Get-Command Add-MpPreference") < b.index("Add-MpPreference -ExclusionPath") and "'C:\\Program Files\\Netease'" in b
        and "w32tm /resync /force" in b and "SchUseStrongCrypto" in b and "MuMuVMMHeadless.exe" in b)
 ck("panel và cpapi dùng CÙNG 1 đoạn script", pb.strip() == cb.strip())
-ck("cpapi 28/11f (dòng khởi động)", 'CPAPI_VER = "10/12f"' in CPA and "cpapi bản 10/12f chạy" in CPA)
+ck("cpapi 28/11f (dòng khởi động)", 'CPAPI_VER = "10/12h"' in CPA and "cpapi bản 10/12h chạy" in CPA)
 oi = ISO[ISO.index("function Optimize-Windows"):ISO.index("function Get-PanelProcs")]
 ck("ISO máy chủ (cài máy mới): Optimize-Windows kiểm Defender trước + đồng bộ giờ + TLS 1.2 · bản 28.11f+ (05.12a máy thật) · chữ ASCII",
    "if (Get-Command Add-MpPreference -ErrorAction SilentlyContinue) {" in oi and oi.index("Get-Command Add-MpPreference") < oi.index("Add-MpPreference -ExclusionPath")

@@ -114,6 +114,8 @@ jobs:
         run: python3 .github/win-check/test_1012f_lite.py
       - name: 10/12f — mở bản clone không lỗi thô (cpapi 10/12f)
         run: python3 .github/win-check/test_1012f_clone.py
+      - name: 10/12h — Clone tab vừa clone xong không báo "Chưa có app nào" (cpapi 10/12h đọc lại khi Android bận)
+        run: python3 .github/win-check/test_1012h_clone_list.py
       - name: 05/12 — vòng đời máy thật + bảo mật Magisk + xoá sạch / tự kiểm (realphone.py, FakePhone)
         run: python3 windows/tests_realphone.py
       - name: 05/12 — ISO máy chủ máy thật + nguồn tải theo nhánh + REAL_AUTO_READY
