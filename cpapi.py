@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026120505 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121006 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -885,13 +885,65 @@ def out(r):
     return ((r.stdout or b"") + (r.stderr or b"")).decode(errors="ignore").strip()
 
 
+# 10/12f · chữ am / pm / cmd trả về khi lỗi thường là CẢ ĐOẠN stack trace Java ("\tat …onTransact(ActivityManagerService.java:2534) …
+# android.os.Binder.execTransactInternal…") — trước đây cpapi cắt đuôi 160 ký tự đưa thẳng cho khách → khách chỉ thấy stack vô nghĩa.
+# am_err rút đúng 1 DÒNG LÝ DO (VD "SecurityException: Permission Denial: starting Intent …" / "Error: Activity class {…} does not exist.")
+_AM_SKIP = re.compile(r"^(?:\s+at\s|at\s+[\w$.]+\(|Exception occurred while executing|Starting: Intent|Warning: Activity not started|Status: |Activity: |\.\.\.\s*\d+\s+more)")
+_AM_EXC = re.compile(r"^(?:Caused by:\s*)?(?:[a-z_][\w$]*\.)*([A-Z][\w$]*(?:Exception|Error))(?::\s*(.*))?$")
+_AM_ERRTYPE = re.compile(r"^Error type \d+$")
+_AM_BAD = ("\tat ", "Binder.java", "onTransact(")
+
+
+def am_err(o, n=140):
+    """Dòng lý do đầu tiên trong chữ am/pm/cmd trả về (bỏ dòng stack "at …", bỏ tiền tố gói java.lang. / android.os. …), ≤ n ký tự; không có → ""."""
+    hit = errtype = ""
+    for raw in str(o or "").replace("\r", "").split("\n"):
+        if not raw.strip() or _AM_SKIP.match(raw): continue
+        s = raw.strip()
+        if _AM_ERRTYPE.match(s):                       # "Error type 3" — chỉ dùng khi không có dòng "Error: …" rõ hơn ngay sau
+            errtype = errtype or s; continue
+        if s.startswith("Error:") or s.startswith("Error "):
+            hit = s; break
+        m = _AM_EXC.match(s)
+        if m:
+            hit = m.group(1) + (": " + m.group(2).strip() if m.group(2) and m.group(2).strip() else ""); break
+    hit = re.sub(r"\s+", " ", hit or errtype).strip()
+    if any(b in hit for b in _AM_BAD): return ""     # không bao giờ để lọt stack ra cho khách
+    return hit[:n].rstrip()
+
+
+def am_short(o, n=140):
+    """am_err, không có thì dòng cuối (không phải dòng stack) — để ghép vào câu báo lỗi cho khách."""
+    r = am_err(o, n)
+    if r: return r
+    ls = [l.strip() for l in str(o or "").replace("\r", "").split("\n") if l.strip() and not _AM_SKIP.match(l)]
+    ls = [l for l in ls if not any(b in l for b in _AM_BAD)]
+    return ls[-1][:n] if ls else ""
+
+
+def am_err_vi(reason):
+    """Câu tiếng Việt ngắn cho khách từ dòng lý do am_err (đã ≤140, không stack); luôn kèm "(lý do)" nếu có."""
+    r = str(reason or "")
+    lo = r.lower()
+    if any(k in lo for k in ("is not running", "stopped", "locked", "not unlocked")):
+        vi = "bản clone chưa chạy xong — chờ 10 giây rồi bấm Mở lại"
+    elif "permission denial" in lo:
+        vi = "Android chặn mở bản clone"
+    elif any(k in lo for k in ("does not exist", "unable to resolve", "no activity")):
+        vi = "app trong bản clone chưa sẵn sàng — bấm Clone lại"
+    else:
+        vi = "Android báo lỗi"
+    return vi + (f" ({r})" if r else "")
+
+
 # ---------------- 23/11f · QUẢN LÝ MÁY CHỦ TỪ WEB (admin): bản đang chạy · cập nhật · các nút của bảng CloudBlue ----------------
 # Web admin (thẻ máy chủ → 🛠 Quản lý) gọi /cpapi/admin/node của ĐÚNG máy chủ đó:
 #   GET  → bản đang chạy (sổ logs/cap-nhat.json do sua-tat-ca.py ghi), đang cập nhật không, mấy chục dòng cuối của lượt cập nhật gần nhất
 #   POST {do: "update"} → tải sua-tat-ca.py mới nhất từ GitHub rồi chạy `--tu-dong` TÁCH RỜI (nó sẽ tắt + bật lại chính cpapi) — y như lệnh A
 #   POST {do: <việc>}   → chỉ các việc ghi sẵn trong NODE_ACTS (không nhận lệnh tự gõ); việc mất dữ liệu / tắt máy phải gõ đúng mã máy chủ.
 # Các nút cần khoá bí mật (Supabase, Cloudflare, mật khẩu Windows) KHÔNG có ở đây — chỉ làm tại bảng CloudBlue trên máy chủ.
-CPAPI_VER = "04/12c"
+CPAPI_VER = "10/12f"
+# 10/12f: mở bản clone thử nhiều kiểu + lỗi gọn 1 dòng (khách Android 12 thấy stack trace)
 NODE_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 NODE_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SUA_FILE = os.path.join(HOME, "sua-tat-ca.py")
@@ -3659,7 +3711,9 @@ class H(BaseHTTPRequestHandler):
                                 "for P in gps network fused; do cmd location providers add-test-provider $P >/dev/null 2>&1; "
                                 "cmd location providers set-test-provider-enabled $P true >/dev/null 2>&1; "
                                 f"cmd location providers set-test-provider-location $P --location {loc} --accuracy 3 2>&1; done; echo DONE", 40))
-            if "DONE" not in o or "Exception" in o: return self.send_json(500, {"error": "Chưa đặt được vị trí: " + o[-160:]})
+            if "DONE" not in o or "Exception" in o:              # 10/12f: khách chỉ thấy 1 dòng lý do, nhật ký giữ đủ
+                log("gps lỗi", port, o[-1500:].replace("\n", " | "))
+                return self.send_json(500, {"error": "Chưa đặt được vị trí: " + am_short(o)})
             return self.send_json(200, {"ok": True, "msg": f"Đã đặt vị trí {loc}. Mở lại app cần vị trí để nhận vị trí mới."})
 
         if act == "clone":                                     # CLONE TAB: chạy thêm bản thứ 2, 3… của app (VD Roblox chính thức), mỗi bản trong 1 "hồ sơ Công việc"
@@ -3693,10 +3747,27 @@ class H(BaseHTTPRequestHandler):
                 us.sort()
                 if len(us) < i: return self.send_json(404, {"error": "Chưa có bản clone này — bấm Clone trước."})
                 u = us[i - 1][1]
-                o = out(shell(port, f"am start-user {u} >/dev/null 2>&1; C=$(cmd package resolve-activity --brief --user {u} {q} | tail -n 1); "
-                                    f"{FULLSCREEN_SH}am start $W --user {u} {AS_ICON} -n \"$C\" 2>&1", 40))   # mở TOÀN MÀN (không cửa sổ nổi) → game tự xoay ngang
-                if "Error" in o or "Exception" in o: return self.send_json(500, {"error": "Chưa mở được bản clone: " + o[-160:]})
-                return self.send_json(200, {"ok": True, "msg": f"Đã mở bản clone {i} của {pkg}."})
+                # 10/12f · chờ hồ sơ chạy hẳn (-w; Android 9 không có -w → lệnh thường), rồi mới hỏi màn mở đầu của app trong hồ sơ
+                C = out(shell(port, f"am start-user -w {u} >/dev/null 2>&1 || am start-user {u} >/dev/null 2>&1; "
+                                    f"cmd package resolve-activity --brief --user {u} {q} | tail -n 1", 40)).strip().splitlines()
+                C = C[-1].strip() if C else ""
+                if "/" not in C or not re.fullmatch(r"[\w.$/]+", C):
+                    log("clone open lỗi", pkg, u, "không thấy màn mở đầu:", C[-300:])
+                    return self.send_json(404, {"error": f"Chưa mở được bản clone: (bản {i}) app trong bản clone chưa sẵn sàng — bấm Clone lại."})
+                qc = shlex.quote(C)
+                # Thử LẦN LƯỢT, dừng ở kiểu đầu tiên mở được (khách Android 12: kiểu toàn màn --windowingMode/--display ném exception)
+                tries = (f"{FULLSCREEN_SH}am start $W --user {u} {AS_ICON} -n {qc} 2>&1",          # mở TOÀN MÀN (không cửa sổ nổi) → game tự xoay ngang
+                         f"am start --user {u} {AS_ICON} -n {qc} 2>&1",                              # như bấm biểu tượng, không ép màn
+                         f"am start --user {u} -n {qc} 2>&1",                                        # trơn
+                         f"am start-user {u} >/dev/null 2>&1; sleep 3; am start --user {u} -n {qc} 2>&1")   # hồ sơ vừa tỉnh → chờ thêm
+                o = ""
+                for t in tries:
+                    o = out(shell(port, t, 40))
+                    if "Error" not in o and "Exception" not in o:
+                        return self.send_json(200, {"ok": True, "msg": f"Đã mở bản clone {i} của {pkg}."})
+                log("clone open lỗi", pkg, u, o[-1500:].replace("\n", " | "))
+                return self.send_json(500, {"error": f"Chưa mở được bản clone: (bản {i}) " + am_err_vi(am_err(o))
+                                                     + ". Bấm Khởi động lại máy rồi mở lại; vẫn lỗi thì Bỏ bản clone và Clone lại."})
             memu_cap = None
             if is_memu(port):          # máy MEmu (Windows): mỗi Roblox chạy song song cần ~3GB RAM + 2 nhân riêng
                 ram, cpu = float(p.get("ram") or 0), float(p.get("cpu") or 0)
@@ -3740,7 +3811,9 @@ class H(BaseHTTPRequestHandler):
                                                  capture_output=True, text=True, timeout=20).stdout.strip() == "Y"
                     if mc: raise RuntimeError(f"Đã có {done} bản clone. Máy cần KHỞI ĐỘNG LẠI 1 lần để mở thêm bản clone — bấm \"Khởi động lại\" rồi clone lại.")
                     raise RuntimeError(f"Đã có {done} bản clone — máy này chỉ cho tối đa {done} bản. Cần thêm acc thì thuê thêm máy và dùng Nhiều máy + Đồng bộ.")
-                if done < 1: raise RuntimeError("Chưa clone được: " + o[-150:])
+                if done < 1:                                   # 10/12f: 1 dòng lý do cho khách, nhật ký giữ đủ
+                    log("clone tạo lỗi", pkg, o[-1500:].replace("\n", " | "))
+                    raise RuntimeError("Chưa clone được: " + am_short(re.sub(r"DONE\d*", "", o)))
                 if is_memu(port) and clone_icons(port) > 0:
                     return f"✅ Đã có {done} bản clone! Trên màn hình chính máy có biểu tượng cá voi \"Clone 1\", \"Clone 2\"… — bấm vào là mở bản clone."
                 return f"✅ Đã có {done} bản clone! Mở lại Clone tab → bấm ▶ Mở bản 1, 2… để chạy bản clone (hoặc tab Công việc/Work trong danh sách ứng dụng)."
@@ -4292,6 +4365,6 @@ if __name__ == "__main__":
     for f in os.listdir(UP_DIR):          # dọn file tải dở từ lần chạy trước
         try: os.remove(os.path.join(UP_DIR, f))
         except OSError: pass
-    log(f"cpapi bản 04/12c chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
+    log(f"cpapi bản 10/12f chạy ở {LISTEN[0]}:{LISTEN[1]} → bảo vệ ws-scrcpy {UPSTREAM[1]}, trang chủ {SELF_ORIGIN}" + (f", đường thẳng {FAST_ORIGIN}" if FAST_ORIGIN else "")
         + f" · khởi động lại / đổi cấu hình chờ tối đa {PCTL_LONG // 60} phút")
     Server(LISTEN, H).serve_forever()
