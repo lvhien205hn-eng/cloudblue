@@ -3620,6 +3620,78 @@ def gk_fix(name, p=None, quiet=False):
     if m.group(1) == "OK" and m.group(3) and int(m.group(3)) > 0:
         print(f"   🧬 {name}: ghi dấu khoá cho {m.group(3)}/{m.group(4)} hồ sơ clone (MuMu A12 thiếu gatekeeper → mở clone không còn sập máy)", flush=True)
     return m.group(0)
+MLK_TOOL_OLD = 300          # 10/12t · lệnh MuMuManager / memuc chạy quá 5 phút = treo (lệnh thường vài giây, bật máy ≤ 2 phút)
+MLK_HOLD_OLD = 900          # lệnh phonectl giữ khoá memuc quá 15 phút (không phải tạo / nhân bản máy) = treo
+MLK_LONG_OLD = 1800         # lệnh tạo / nhân bản máy quá 30 phút = treo (như sua-tat-ca HUNG_S)
+MLK_SAFE_RX = r"(?i)phonectl\.py\S*\s+(?:mumulock)\b"          # không tự tắt chính mình
+
+
+def _mlk_procs():
+    """[(pid, giây đã chạy, tên ảnh, dòng lệnh rút gọn)] các tiến trình python phonectl + MuMuManager / memuc / MuMuNxMain."""
+    if not _WIN: return []
+    ps_ = ("Get-CimInstance Win32_Process | Where-Object { ($_.Name -like 'python*' -and $_.CommandLine -match 'phonectl') -or "
+           "$_.Name -in 'MuMuManager.exe','memuc.exe','MuMuNxMain.exe','ldconsole.exe' } | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.ProcessId, "
+           "[int]((Get-Date) - $_.CreationDate).TotalSeconds, $_.Name, (($_.CommandLine -replace '\\s+', ' ') -replace '\\|', '/') }")
+    r = run(["powershell", "-NoProfile", "-Command", ps_], 60)
+    res = []
+    for ln in (r.stdout or "").splitlines():
+        q = ln.strip().split("|", 3)
+        if len(q) == 4 and q[0].isdigit() and q[1].lstrip("-").isdigit() and int(q[0]) != os.getpid():
+            cl = re.sub(r"^.*?(phonectl\.py)", r"\1", q[3]) if "phonectl" in q[3] else q[3][-90:]
+            res.append((int(q[0]), int(q[1]), q[2], cl[:160]))
+    return res
+
+
+def _mlk_file(name):
+    p = os.path.join(HOME, "redroid", name)
+    try: return open(p).read().strip(), int(time.time() - os.path.getmtime(p))
+    except OSError: return None, None
+
+
+def mlk_plan(procs, lock_pid, long_pid):
+    """Hàm thuần · 10/12t: tiến trình nào được tắt khi MuMu treo → [(pid, lý do)]. KHÔNG bao giờ tắt máy ảo của khách
+       (MuMuVMMHeadless / MuMuNxDevice không nằm trong danh sách), chỉ: lệnh MuMuManager/memuc treo · lệnh phonectl giữ khoá quá lâu."""
+    kill = []
+    for pid, age, img, cl in procs:
+        low = img.lower()
+        if low in ("mumumanager.exe", "memuc.exe", "ldconsole.exe") and age >= MLK_TOOL_OLD:
+            kill.append((pid, f"lệnh {img} treo {age // 60} phút"))
+        elif low.startswith("python") and not re.search(MLK_SAFE_RX, cl):
+            is_long = bool(re.search(r"\s(?:create|template|mktpl|pool|move\w*|resize|renew|bootall|rebootserver|shutdownserver|cleanup|nhanlai|dondep)\b", cl))
+            if str(pid) == str(lock_pid) and not is_long and age >= MLK_HOLD_OLD:
+                kill.append((pid, f"giữ khoá MuMu {age // 60} phút"))
+            elif str(pid) in (str(lock_pid), str(long_pid)) and is_long and age >= MLK_LONG_OLD:
+                kill.append((pid, f"tạo / nhân bản máy treo {age // 60} phút"))
+    return kill
+
+
+def cmd_mumulock(a):
+    """10/12t · CHỈ ADMIN (qua web): xem ai giữ khoá MuMu (memuc) + lệnh MuMu treo · --fix: tắt lệnh treo, gỡ khoá, mở lại MuMuNxMain.
+       Máy khách đang chạy (MuMuVMMHeadless / MuMuNxDevice) KHÔNG bị tắt. win5 10/12: khoá kẹt cả buổi → mọi lệnh khởi động lại máy báo _mumu_locked."""
+    lp, la = _mlk_file("memuc.lock"); gp, ga = _mlk_file("memuc_long.flag")
+    pr = _mlk_procs()
+    print(f"KHOÁ memuc: pid={lp} · {la}s · {'còn sống' if lp and lp.isdigit() and _pid_alive(lp) else 'không'}")
+    print(f"CỜ tạo máy: pid={gp} · {ga}s · {'còn sống' if gp and gp.isdigit() and _pid_alive(gp) else 'không'}")
+    for pid, age, img, cl in sorted(pr, key=lambda x: -x[1]):
+        print(f"  {pid:>6} {age:>6}s {img:<16} {cl}")
+    if not a.fix: return
+    plan = mlk_plan(pr, lp, gp)
+    for pid, why in plan:
+        subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, creationflags=NOWIN)
+        print(f"  ✗ đã tắt {pid}: {why}")
+    for nm, pid in (("memuc.lock", lp), ("memuc_long.flag", gp)):
+        if pid and (not pid.isdigit() or not _pid_alive(pid) or any(str(k) == pid for k, _ in plan)):
+            try: os.remove(os.path.join(HOME, "redroid", nm)); print(f"  ✓ gỡ {nm}")
+            except OSError: pass
+    if EMU == "mumu":
+        try: os.remove(MUMU_MAIN_F)                        # cho mở lại ngay (không chờ 3 phút)
+        except OSError: pass
+        print("  mở lại MuMuNxMain: " + ("được" if _mumu_main_fix("admin gỡ treo") else "không (xem dòng trên)"))
+        r = _mumurun(["info", "-v", "all"], 60)
+        print("  MuMu trả lời: " + ("CÓ" if (r is not None and (r.stdout or "").strip().startswith("{")) else "CHƯA — " + ((r.stdout or r.stderr or "") if r is not None else "")[-160:]))
+    print(f"MUMULOCK_KQ tat={len(plan)}")
+
+
 def cmd_gkfix(a):
     """phonectl gkfix TÊN [TÊN…] | --all — ghi dấu khoá hồ sơ clone cho máy MuMu Android 12 (đang chạy)."""
     want = set(a.names or []); v = vms(); n = 0
@@ -8352,6 +8424,7 @@ def main():
     lt = s.add_parser("lite"); lt.add_argument("names", nargs="*"); lt.add_argument("--all", action="store_true")
     lt.add_argument("--dry", action="store_true"); lt.add_argument("--undo", action="store_true"); lt.add_argument("--force", action="store_true")
     lt.set_defaults(f=cmd_lite)                                                                         # 10/12f: máy nhẹ 2 (tắt app hệ thống không cần)
+    ml = s.add_parser("mumulock"); ml.add_argument("--fix", action="store_true"); ml.set_defaults(f=cmd_mumulock)   # 10/12t
     gk = s.add_parser("gkfix"); gk.add_argument("names", nargs="*"); gk.add_argument("--all", action="store_true")
     gk.add_argument("--show", action="store_true")
     gk.set_defaults(f=cmd_gkfix)                                                                        # 10/12o: clone tab không làm sập MuMu A12
