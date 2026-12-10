@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121012 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121020 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -1303,7 +1303,10 @@ def relay_add_params(b):
     if not isinstance(pw, str) or not pw or len(pw) > 200 or "\n" in pw or "\r" in pw: return "Chưa nhập mật khẩu SSH (1 dòng, tối đa 200 ký tự)."
     try: port = int(str(b.get("port") or 22).strip())
     except ValueError: return "Cổng SSH phải là số."
-    return json.dumps({"host": host, "port": port, "user": str(b.get("user") or "root").strip()[:32], "pass": pw, "domain": str(b.get("domain") or "").strip()[:255]}, ensure_ascii=False)
+    user = str(b.get("user") or "root").strip()[:32]
+    if b.get("turn") is True:
+        return json.dumps({"do": "turn", "host": host, "port": port, "user": user, "pass": pw}, ensure_ascii=False)
+    return json.dumps({"host": host, "port": port, "user": user, "pass": pw, "domain": str(b.get("domain") or "").strip()[:255]}, ensure_ascii=False)
 
 
 def relay_add_run(j, line, popen=None):
@@ -1320,7 +1323,7 @@ def relay_add_run(j, line, popen=None):
         elif ln.startswith("CB_ERR "): err = ln[7:][:380]
         elif ln.startswith("CB_DONE "): done = ln[8:][:380]
     rc = p.wait(timeout=1800)
-    if rc or err or not done: raise RuntimeError(err or "Chưa thay được VPS (mã %s) — xem khung bên dưới." % rc)
+    if rc or err or not done: raise RuntimeError(err or "Chưa xong (mã %s) — xem khung bên dưới." % rc)
     return done
 
 
@@ -3524,17 +3527,20 @@ class H(BaseHTTPRequestHandler):
                     finally: _REALJOB["t"] = 0
                 run_job(jid, rwork)
                 return self.send_json(200, {"job": jid})
-            if act == "relay-add" and self.command == "POST":       # 03/12k · 🛰 thay VPS trung chuyển bằng SSH
+            if act == "relay-add" and self.command == "POST":       # 03/12k · 🛰 thay VPS trung chuyển bằng SSH (10/12aa: + cài TURN)
                 if not IS_WIN: return self.send_json(400, {"error": "Chỉ làm được trên máy chủ Windows."})
                 if not os.path.isfile(os.path.join(HOME, "vpsrelay.py")): return self.send_json(409, {"error": "Máy chủ này chưa có vpsrelay.py — bấm Cập nhật máy chủ trước."})
-                pj = relay_add_params(self.jbody())
+                rb = self.jbody()
+                pj = relay_add_params(rb)
                 if not pj.startswith("{"): return self.send_json(400, {"error": pj})
                 if node_updating(): return self.send_json(409, {"error": "Máy chủ đang cập nhật — chờ xong rồi bấm lại."})
+                is_turn = isinstance(rb, dict) and rb.get("turn") is True
                 with JLOCK:
                     if _NODEJOB["do"] and time.time() - _NODEJOB["t"] < 7200: return self.send_json(409, {"error": "Máy chủ này đang làm việc khác (" + _NODEJOB["do"] + ") — chờ xong."})
-                    _NODEJOB.update(t=time.time(), do="thay VPS trung chuyển")
-                jid = new_job(me["uid"], "Thay VPS trung chuyển · " + NODE_ID)
-                log("admin thay VPS trung chuyển:", me["uid"])
+                    _NODEJOB.update(t=time.time(), do="cài TURN cho VPS trung chuyển" if is_turn else "thay VPS trung chuyển")
+                jid = new_job(me["uid"], ("Cài TURN cho VPS trung chuyển · " if is_turn else "Thay VPS trung chuyển · ") + NODE_ID)
+                if is_turn: log("admin cài TURN cho VPS trung chuyển:", me["uid"])
+                else: log("admin thay VPS trung chuyển:", me["uid"])
                 def work(j):
                     try: return relay_add_run(j, pj)
                     finally: _NODEJOB.update(t=0, do="")

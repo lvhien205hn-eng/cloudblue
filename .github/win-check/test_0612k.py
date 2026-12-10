@@ -44,7 +44,7 @@ def method(cls, name):
 # ========================================================================= 1
 print("1. cbrtc 06.12k: playout-delay trên mọi gói hình")
 GO = rd("windows", "cbrtc", "main.go")
-ck("VER 06.12k+ (10/12a: 10.12a) · URI playout-delay chuẩn libwebrtc", re.search(r'const VER = "(06\.12k|10\.12[a-z])"', GO)
+ck("VER 06.12k+ (10/12a+: 10.12a+) · URI playout-delay chuẩn libwebrtc", re.search(r'const VER = "(06\.12k|10\.12[a-z]+)"', GO)
    and 'const pdURI = "http://www.webrtc.org/experiments/rtp-hdrext/playout-delay"' in GO)
 ck("pdPayload: kiểm min ≤ max ≤ 40950 ms · đơn vị 10 ms (làm tròn) · dùng rtp.PlayoutDelayExtension",
    "func pdPayload(minMs, maxMs int) ([]byte, bool) {" in GO and "minMs > maxMs || maxMs > 40950" in GO
@@ -88,6 +88,7 @@ gh = {"asyncio": asyncio, "json": json, "RTC_PD": [10, 100]}
 exec(compile("class H:\n    T_OFFER = 0x81\n    " + method("RtcHub", "offer"), "offer.py", "exec"), gh)
 def mk_hub(reply):
     h = gh["H"](); h.ready = True; h.nsid = 0; h.pend = {}; h.sess = {}; h.opened = 0; h.why = ""; h.closed = []
+    h._push_conf = lambda: None
     h.close = lambda sid: h.closed.append(sid)
     def _send(t, sid, payload):
         o = json.loads(payload.decode()); SENT.append(o)
@@ -133,7 +134,7 @@ ck("cbrtc trả \"pd\" lạ (không phải [min, max]) → không lỗi, không 
 T = [1000.0]
 g3 = {"collections": collections, "RTC_BLOAT_MS": 100, "RTC_RTT_WIN": 30.0, "RTC_LOSS_BAD": 0.08, "RATE_DOWN_GAP": 8.0, "MIN_KBPS": 180,
       "CEIL_S": 600.0, "RATE_HOLD_MIN": 40.0, "RTC_START_KBPS": 3000, "RTC_SGAP_HOLD": 4.5, "time": types.SimpleNamespace(time=lambda: T[0]),
-      "RTC_FAST": True, "ScrcpyVideo": type("ScrcpyVideo", (), {}), "RTC_Q_SEV": 200, "RTC_Q_MOD": 60}   # 10/12a: phiên giả không có bộ nén nhận B → luật cũ
+      "RTC_FAST": True, "ScrcpyVideo": type("ScrcpyVideo", (), {}), "RTC_Q_SEV": 200, "RTC_Q_MOD": 60, "vt_note": lambda k, now=None: None}   # 10/12a: phiên giả không có bộ nén nhận B → luật cũ
 L3 = []; g3["log"] = L3.append
 exec(compile("class S:\n    " + method("Session", "_rtt_bloat") + "\n    " + method("Session", "_rtc_stats") + "\n    " + method("Session", "_rtc_fast_ok")
              + "\n    " + method("Session", "_rtc_fast"), "rs.py", "exec"), g3)     # 10/12a: phiên giả không có bộ nén nhận B → luật cũ

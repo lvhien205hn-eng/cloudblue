@@ -4516,6 +4516,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
           <input class="in" id="vra-pass" type="password" autocomplete="new-password" spellcheck="false" placeholder="Mật khẩu root" aria-label="Mật khẩu root">
           <input class="in" id="vra-domain" autocomplete="off" spellcheck="false" placeholder="Tên miền (bỏ trống = tự tạo r2, r3…)" aria-label="Tên miền của VPS mới">
           <button class="btn" type="button" id="vra-go">Cài VPS và chuyển sang dùng</button>
+          <button class="btn ghost" type="button" id="vra-turn" title="Cài TURN (đường UDP thật, không bọc TCP) lên VPS ĐANG DÙNG — không đổi VPS, không làm gián đoạn khách. Chỉ cần IP + mật khẩu root.">📡 Cài TURN cho VPS đang dùng</button>
           <button class="btn ghost" type="button" id="vra-back" title="Lỡ VPS mới trục trặc: mọi máy chủ quay về VPS dùng ngay trước đó. Bấm lần nữa là về lại VPS mới.">↩ Quay lại VPS trước</button>
         </div>
       </details>
@@ -12479,9 +12480,9 @@ $("rl-on") && ($("rl-on").onchange = () => { const on = $("rl-on").checked;
 $("rl-save") && ($("rl-save").onclick = async () => { const v = $("rl-tok").value;
   if (!v.trim()) { toast("Nhập mã FRP mới trước đã.", true); return; }
   if (await rlSet({ token: v }, "Đã lưu mã FRP mới — các máy chủ tự đổi theo trong ≤ 30 phút.")) $("rl-tok").value = ""; });
-/* ---- web-3.23 · máy chủ 03/12k: THAY VPS trung chuyển bằng SSH. Web gửi thứ admin nhập cho cpapi của ĐÚNG máy chủ đang mở hộp (admin/relay-add) —
+/* ---- web-3.23 · máy chủ 03/12k (web-3.43 · 10/12aa: + cài TURN cho VPS đang dùng): THAY VPS trung chuyển bằng SSH. Web gửi thứ admin nhập cho cpapi của ĐÚNG máy chủ đang mở hộp (admin/relay-add) —
         máy chủ đó tự SSH vào VPS, cài, tạo tên miền, ghi cấu hình mới. Mật khẩu: gửi 1 lần, xoá khỏi ô ngay, không lưu / không ghi vào biến nào khác. ---- */
-let VRA_ARM = 0, VRA_ARMB = 0, VRA_BUSY = false;
+let VRA_ARM = 0, VRA_ARMB = 0, VRA_ARMT = 0, VRA_BUSY = false;
 function vraCheck() {
   const host = $("vra-host").value.trim(), port = +$("vra-port").value.trim() || 0, pass = $("vra-pass").value, dom = $("vra-domain").value.trim().toLowerCase();
   if (!/^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/.test(host)) return "Nhập IP của VPS (dạng 203.0.113.10).";
@@ -12491,7 +12492,7 @@ function vraCheck() {
   return { host, port, user: "root", pass, domain: dom };
 }
 async function vraRun(b, btn, idle, busy, okToast) {         // gửi 1 lần cho cpapi của máy chủ đang mở hộp, rồi theo dõi việc tới khi xong
-  const n = NODES.find(x => x.id === nmgNode), base = n && nrbNodeBase(n), both = [$("vra-go"), $("vra-back")];
+  const n = NODES.find(x => x.id === nmgNode), base = n && nrbNodeBase(n), both = [$("vra-go"), $("vra-back"), $("vra-turn")].filter(Boolean);
   VRA_BUSY = true; both.forEach(x => x.disabled = true); btn.textContent = busy; $("vra-pass").value = "";
   nmgSay("⏳ Đang gửi cho máy chủ…"); nmgOut("");
   try {
@@ -12532,7 +12533,20 @@ async function vraBack() {
   }
   VRA_ARMB = 0; await vraRun({ back: true }, btn, "↩ Quay lại VPS trước", "Đang quay lại…", "✅ Đã quay lại VPS trước — các máy chủ tự chuyển trong ≤ 30 phút");
 }
+async function vraTurn() {
+  const n = NODES.find(x => x.id === nmgNode), base = n && nrbNodeBase(n), btn = $("vra-turn");
+  if (!n || !base || VRA_BUSY || NMG_BUSY) return;
+  const b = vraCheck();
+  if (typeof b === "string") { toast(b, true); return; }
+  delete b.domain; b.turn = true;
+  if (Date.now() - VRA_ARMT > 8000) {
+    VRA_ARMT = Date.now(); btn.textContent = "Bấm lần nữa để cài TURN lên VPS " + b.host;
+    setTimeout(() => { if (!VRA_BUSY) btn.textContent = "📡 Cài TURN cho VPS đang dùng"; }, 8200); return;
+  }
+  VRA_ARMT = 0; await vraRun(b, btn, "📡 Cài TURN cho VPS đang dùng", "Đang cài TURN…", "✅ Đã cài TURN — các máy chủ tự dùng đường UDP mới trong ≤ 30 phút");
+}
 $("vra-go") && ($("vra-go").onclick = vraGo);
+$("vra-turn") && ($("vra-turn").onclick = vraTurn);
 $("vra-back") && ($("vra-back").onclick = vraBack);
 $("nmg-confirm") && ($("nmg-confirm").oninput = nmgRender);
 $("nmg-auto") && ($("nmg-auto").onchange = nmgSaveAuto);
