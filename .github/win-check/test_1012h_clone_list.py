@@ -145,9 +145,9 @@ CL = SRC[i0:i1] if 0 < i0 < i1 else ""
 ck("tìm thấy nhánh clone", len(CL) > 500, (i0, i1))
 g0 = CL.find('if self.command == "GET":'); g1 = CL.find("b = self.jbody()", g0)
 GET = CL[g0:g1]
-ck("GET dùng clone_counts, 503 trả thẳng, max = CLONE_MAX, icon MEmu giữ",
+ck("GET dùng clone_counts, 503 trả thẳng, max = clone_cap (10/12p), icon MEmu giữ",
    "code, j = clone_counts(port)" in GET and "if code != 200: return self.send_json(code, j)" in GET
-   and "dict(j, max=CLONE_MAX)" in GET and "clone_icons" in GET)
+   and "dict(j, max=clone_cap(port)" in GET and "clone_icons" in GET)
 w0 = CL.find("def work(j):"); WORK = CL[w0:]
 iw = WORK.find("clone_wait_ready(port)"); ir = WORK.find("✅ Đã có")
 ck("job clone gọi clone_wait_ready TRƯỚC mọi câu '✅ Đã có …'", 0 < iw < ir, (iw, ir))

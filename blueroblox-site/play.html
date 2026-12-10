@@ -885,7 +885,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.43";                // web-3.43 10/12: Clone tab — máy ít RAM hỏi tắt bản chính trước khi mở bản clone (hết mất hình) · web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
+const VER = "web-3.44";                // web-3.44 10/12p: Clone tab tạo bao nhiêu bản cũng được — vượt sức RAM thì hỏi trước (máy yếu mở cùng lúc nhiều bản có thể sập) · Android 12 tối đa 2 bản · web-3.43 10/12: Clone tab — máy ít RAM hỏi tắt bản chính trước khi mở bản clone (hết mất hình) · web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -3577,10 +3577,19 @@ const TL = (() => {
       }));
       const r = row(k ? "🧬" : "📦", appName(pkg) + (k ? L(" · " + k + " bản clone", " · " + k + " clone(s)") : ""), pkg, btns);
       const box = el("div"); box.style.gridColumn = "1 / -1";
-      box.append(el("small", "", L("Số bản clone muốn có (tổng, tối đa " + mx + ")", "Total clones wanted (max " + mx + ")")));
+      box.append(el("small", "", L("Số bản clone muốn có (tổng, tối đa " + mx + ")", "Total clones wanted (max " + mx + ")") +
+        (c && c.safe != null && +c.ram > 0 ? L(" · máy " + c.ram + "GB chạy mượt ~" + (+c.safe + 1) + " bản game cùng lúc", " · " + c.ram + "GB runs ~" + (+c.safe + 1) + " game copies at once") : "")));
       const chips = el("div", "tl-chips"); let want = Math.min(mx, k + 1);
       const add = btn("", async () => {
         if (want <= k) return;
+        // 10/12p · tạo bao nhiêu cũng được — vượt sức RAM thì báo trước (mở cùng lúc nhiều bản → máy yếu đứng / sập)
+        const sf = c && c.safe != null ? +c.safe : null, rm = +(c && c.ram) || 0;
+        if (sf != null && rm > 0 && want > sf && !confirm(L("⚠ Máy " + rm + "GB chỉ chạy mượt khoảng " + (sf + 1) + " bản game cùng lúc (bản chính + " + sf + " bản clone).\n\n" +
+              "Tạo " + want + " bản clone vẫn được, nhưng nếu MỞ CHẠY CÙNG LÚC nhiều bản hơn mức trên, máy có thể đứng, văng game hoặc tự khởi động lại. " +
+              "Muốn chạy nhiều bản cùng lúc nên Nâng cấp RAM.\n\nVẫn tạo " + want + " bản?",
+              "⚠ This " + rm + "GB phone runs about " + (sf + 1) + " game copies at once smoothly (main + " + sf + " clone(s)).\n\n" +
+              "You can still make " + want + " clones, but RUNNING more than that at the same time may freeze the phone, crash the game or reboot it. " +
+              "Upgrade RAM to run more copies together.\n\nMake " + want + " clones anyway?"))) return;
         add.disabled = true; add.textContent = L("Đang tạo…", "Creating…");
         try { const j = await api(P.id + "/clone", { json: { pkg, n: want } }); toast(L("Đang tạo " + want + " bản clone (mỗi bản ~20 giây)…", "Creating " + want + " clone(s) (~20 s each)…"), null, 5000);
               const w = await watchJob(j.job, "Clone " + appName(pkg)); if (w && w.state === "done" && !$("tooldlg").hidden && $("tl-t").textContent === "🧬 Clone tab") setTimeout(() => clone(1), 2000); }

@@ -89,7 +89,7 @@ ck("chờ bản clone đứng trên cùng → gửi lại am start trơn → câ
 ck("giữ chuỗi 4 kiểu thử + am_err_vi 10/12f", OPEN.count("am start") >= 5 and "am_err_vi(am_err(o))" in OPEN and 'f"Đã mở bản clone {i} của {pkg}."' in OPEN)
 ck("TOP_SH đọc topResumedActivity|mResumedActivity", "topResumedActivity|mResumedActivity" in cp.TOP_SH and "-m3" in cp.TOP_SH)
 W = CL[CL.find("def work(j):"):]
-ck("job clone: máy ảo không MEmu < 6GB → câu ⚠ RAM", 'if 0 < ram < 6: warn = f" ⚠ Máy {ram:g}GB chỉ đủ chạy 1 bản game mỗi lúc — muốn chạy song song cần 6GB+ (Nâng cấp RAM)."' in W)
+ck("job clone: máy ảo không MEmu vượt sức RAM → câu ⚠ (10/12p clone_warn)", "warn = clone_warn(ram, done)" in W)
 ck("job clone: CloudBlue Home 2 → câu biểu tượng viền màu", "home2_on(hv)" in W and "biểu tượng viền màu '{nm} · Clone 1'" in W and "(hoặc ▶ Mở trong Clone tab)." in W)
 ck("MEmu giữ như cũ (câu cá voi trước)", W.find("biểu tượng cá voi") < W.find("home2_on(hv)"))
 
