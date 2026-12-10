@@ -4635,6 +4635,34 @@ def _vm_pids(idx):
                 if len(q) >= 7 and q[0].strip() == str(idx): out = [q[6], q[5]]       # pid máy ảo (Ld9BoxHeadless), pid cửa sổ (dnplayer)
     except Exception: pass
     return [int(x) for x in out if str(x).strip().isdigit() and int(x) > 0]
+_MUMU_VM_IMAGES = ("mumuvmmheadless.exe", "mumunxdevice.exe", "mumuplayer.exe")
+def mumu_cmd_match(cmdline, idx):
+    """Hàm thuần (10/12k): dòng lệnh tiến trình có đúng thư mục máy MuMu số idx (VD …MuMuPlayerGlobal-12.0-10, không nhận -100)."""
+    try: n = int(idx)
+    except (TypeError, ValueError): return False
+    return bool(re.search(r"MuMuPlayer[\w]*-\d+(?:\.\d+)?-%d(?![\d])" % n, str(cmdline or ""), re.I))
+def _mumu_vm_cmd_pids(idx):
+    """10/12k: [(pid, tên file)] tiến trình máy ảo MuMu của ĐÚNG máy idx tìm theo dòng lệnh (khi MuMu không báo PID)."""
+    if os.name != "nt": return []
+    txt = ""
+    try:
+        txt = subprocess.run(["wmic", "process", "where", "name like 'MuMu%'", "get", "ProcessId,Name,CommandLine", "/format:list"],
+                             capture_output=True, text=True, timeout=40, creationflags=NOWIN).stdout or ""
+    except Exception: txt = ""
+    return mumu_wmic_pick(txt, idx)
+def mumu_wmic_pick(txt, idx):
+    """Hàm thuần (10/12k): đầu ra `wmic … /format:list` (có dòng trống giữa từng trường) → [(pid, tên file)] máy ảo MuMu số idx."""
+    out, cur = [], {}
+    def flush():
+        im = str(cur.get("Name") or ""); pid = str(cur.get("ProcessId") or "").strip()
+        if im.lower() in _MUMU_VM_IMAGES and pid.isdigit() and mumu_cmd_match(cur.get("CommandLine"), idx): out.append((int(pid), im))
+    for ln in str(txt or "").splitlines():
+        k, eq, val = ln.strip().partition("=")
+        if not eq or k not in ("CommandLine", "Name", "ProcessId"): continue
+        if k in cur: flush(); cur.clear()
+        cur[k] = val.strip()
+    if cur: flush()
+    return out
 def force_stop(p, graceful=True):
     """TẮT HẲN 1 máy: tắt bình thường trước; ~40 giây vẫn chạy (máy treo, giả lập không tắt được) → tắt cưỡng bức đúng tiến trình
        của máy đó (kiểm tên file chạy là của giả lập). Không đụng máy khác. Trả về (đã tắt?, cách tắt).
@@ -4651,7 +4679,17 @@ def force_stop(p, graceful=True):
         im = _proc_image(pid)
         if im and any(k in im.lower() for k in _VM_IMAGES.get(EMU, ())):
             subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, creationflags=NOWIN); killed.append(f"{im} #{pid}")
+    if not killed and EMU == "mumu":                       # 10/12k: MuMu không báo PID (mất dấu) → tìm đúng tiến trình theo tên thư mục máy trong dòng lệnh
+        for pid, im in _mumu_vm_cmd_pids(i):
+            subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, creationflags=NOWIN); killed.append(f"{im} #{pid}")
     how = "máy treo → tắt cưỡng bức " + (", ".join(killed) if killed else "(không thấy tiến trình của máy)")
+    if not killed and EMU == "mumu":
+        # 10/12k (win91 máy 16GB kẹt từ trưa): MuMu ghi máy "đang bật" mà KHÔNG còn tiến trình nào → lệnh tắt / bật đều không ăn.
+        # Trạng thái kẹt nằm ở chương trình chính MuMuNxMain → mở lại nó (máy khách khác là tiến trình riêng, không tắt theo).
+        time.sleep(3)
+        if is_running(p["name"], p) and _mumu_main_fix("máy kẹt « đang bật » mà không có tiến trình"):
+            how += " → đã mở lại chương trình chính MuMu"
+            memuc("stop", "-i", i, timeout=60)
     for k in range(20):
         if k == 10: memuc("stop", "-i", i, timeout=60)        # giả lập vẫn ghi "đang chạy" → nhắc tắt lần nữa
         if not is_running(p["name"], p): return True, how
