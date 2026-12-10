@@ -856,7 +856,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.39";                // web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
+const VER = "web-3.40";                // web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -1460,7 +1460,31 @@ function overlay(kind, msg, acts, tip) {
   for (const [label, fn] of acts || []) { const b = document.createElement("button"); b.type = "button"; b.className = "btn" + (a.children.length ? " ghost" : ""); b.textContent = label; b.onclick = fn; a.appendChild(b); }
   setDot(kind === "err" ? "bad" : "");
 }
-function diagLine(t) { const g = $("ovl-g"); g.textContent = t || ""; g.hidden = !t; }      // dòng chữ nhỏ: đang đi đường nào, chờ gì, vì sao chưa vào
+/* web-3.40 (chủ 10/12 10:54 "máy khách vẫn hiện 1 rổ thông tin — chỉ tài khoản admin được hiện"): dòng chữ kỹ thuật (bản web · iOS · lượt ·
+   đường trung chuyển · HTTP tới máy chủ…) CHỈ hiện cho admin (profiles.role = admin, không bị khoá) hoặc trang thử (?test=1). Khách: chỉ câu báo + nút. */
+const ADMQ = { v: null, q: null, last: "" };
+function admCheck() {
+  if (ADMQ.q) return ADMQ.q;
+  if (TEST || !sb) { ADMQ.v = !!TEST; return (ADMQ.q = Promise.resolve(ADMQ.v)); }
+  return (ADMQ.q = (async () => {
+    try {
+      const ss = await session(), uid = ss && ss.user && ss.user.id;
+      const pr = uid ? await timed(sb.from("profiles").select("role,locked").eq("id", uid).maybeSingle(), 8000) : null;
+      const r = pr && pr.v;
+      if (r && !r.error) { const d = r.data; ADMQ.v = !!(d && d.role === "admin" && !d.locked); }
+    } catch {}
+    if (ADMQ.v == null) setTimeout(() => { ADMQ.q = null; }, 30000);   // chưa đăng nhập / lỗi mạng → 30 giây sau hỏi lại (trong lúc đó: ẩn)
+    if (ADMQ.v && ADMQ.last) diagLine(ADMQ.last);
+    return ADMQ.v;
+  })());
+}
+const diagAdm = () => ADMQ.v === true || (typeof statsAdm === "function" && statsAdm());
+function diagLine(t) {                     // dòng chữ nhỏ: đang đi đường nào, chờ gì, vì sao chưa vào — CHỈ admin
+  ADMQ.last = t || "";
+  const g = $("ovl-g");
+  if (t && !diagAdm()) { if (ADMQ.v == null) admCheck(); t = ""; }
+  g.textContent = t || ""; g.hidden = !t;
+}
 function setDot(c) { $("dot").className = "dot" + (c ? " " + c : ""); }
 function setName(n, a) {
   if (n) P.name = n; if (a) P.android = String(a);
