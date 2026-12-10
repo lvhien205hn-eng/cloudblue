@@ -4510,6 +4510,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
         <summary>➕ Thay VPS trung chuyển bằng VPS khác (nhập SSH — hệ thống tự cài y như VPS đang dùng)</summary>
         <div class="hint" style="margin:6px 0">Dùng khi VPS đang chạy bị hỏng / hết hạn hoặc muốn đổi VPS mạnh hơn. Cần VPS <b>Ubuntu / Debian</b> mới, đăng nhập <b>root</b> bằng mật khẩu. Máy chủ đang mở hộp này sẽ tự SSH vào VPS, cài phần trung chuyển, tạo tên miền, rồi <b>mọi máy chủ tự chuyển sang VPS mới</b> (≤ 30 phút). Mật khẩu chỉ dùng 1 lần lúc cài — không lưu ở đâu. VPS cũ không bị đụng tới, nên lỡ VPS mới trục trặc thì bấm <b>↩ Quay lại VPS trước</b>.</div>
         <div class="vra-g">
+          <div class="hint" id="vra-cur" style="grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap" hidden><span>VPS đang dùng: <b id="vra-cur-ip"></b></span><button class="btn ghost" type="button" id="vra-fill" style="padding:2px 8px;font-size:12px">Điền</button></div>
           <input class="in" id="vra-host" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="IP của VPS (vd 203.0.113.10)" aria-label="IP của VPS">
           <input class="in" id="vra-port" inputmode="numeric" autocomplete="off" value="22" placeholder="Cổng SSH" aria-label="Cổng SSH">
           <input class="in" id="vra-user" autocomplete="off" spellcheck="false" value="root" aria-label="Tài khoản SSH" readonly>
@@ -4517,6 +4518,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
           <input class="in" id="vra-domain" autocomplete="off" spellcheck="false" placeholder="Tên miền (bỏ trống = tự tạo r2, r3…)" aria-label="Tên miền của VPS mới">
           <button class="btn" type="button" id="vra-go">Cài VPS và chuyển sang dùng</button>
           <button class="btn ghost" type="button" id="vra-turn" title="Cài TURN (đường UDP thật, không bọc TCP) lên VPS ĐANG DÙNG — không đổi VPS, không làm gián đoạn khách. Chỉ cần IP + mật khẩu root.">📡 Cài TURN cho VPS đang dùng</button>
+          <div class="hint" id="vra-turn-note" style="grid-column:1/-1;color:var(--warn, #ffd666)" hidden>Máy chủ này chưa lên bản 10/12ac (chưa báo hỗ trợ cài TURN) — KHÔNG cài TURN từ đây (bản cũ có thể hiểu nhầm thành THAY VPS). Mở hộp 🛠 của máy chủ đã cập nhật, ví dụ Server 2.</div>
           <button class="btn ghost" type="button" id="vra-back" title="Lỡ VPS mới trục trặc: mọi máy chủ quay về VPS dùng ngay trước đó. Bấm lần nữa là về lại VPS mới.">↩ Quay lại VPS trước</button>
         </div>
       </details>
@@ -12326,6 +12328,7 @@ function nmgRender() {
   if (document.activeElement !== $("nmg-soak")) $("nmg-soak").value = +nu.soak_min >= 5 ? +nu.soak_min : 20;
   $("nmg-auto").checked = nu.auto !== false;
   nmgHomeRender();
+  vraRender();
 }
 /* web-3.17 (03/12) · 🏠 GIAO DIỆN CLOUDBLUE TRONG MÁY KHÁCH + 🔒 mỗi máy chỉ thấy dữ liệu của mình: settings.data.launcher_on =
    true (mọi máy) | "admin" (thử trên máy của tài khoản admin) | "remove" (gỡ) | false. cloudphoned 03/12b đọc ~2 phút / lần rồi tự cài / canh / gỡ,
@@ -12480,9 +12483,26 @@ $("rl-on") && ($("rl-on").onchange = () => { const on = $("rl-on").checked;
 $("rl-save") && ($("rl-save").onclick = async () => { const v = $("rl-tok").value;
   if (!v.trim()) { toast("Nhập mã FRP mới trước đã.", true); return; }
   if (await rlSet({ token: v }, "Đã lưu mã FRP mới — các máy chủ tự đổi theo trong ≤ 30 phút.")) $("rl-tok").value = ""; });
-/* ---- web-3.23 · máy chủ 03/12k (web-3.43 · 10/12aa: + cài TURN cho VPS đang dùng): THAY VPS trung chuyển bằng SSH. Web gửi thứ admin nhập cho cpapi của ĐÚNG máy chủ đang mở hộp (admin/relay-add) —
+/* ---- web-3.23 · máy chủ 03/12k (web-3.43 · 10/12aa: + cài TURN cho VPS đang dùng · web-3.44 · 10/12ac: khoá nút TURN khi máy chủ thiếu caps.turn + gợi ý điền IP VPS đang dùng): THAY VPS trung chuyển bằng SSH. Web gửi thứ admin nhập cho cpapi của ĐÚNG máy chủ đang mở hộp (admin/relay-add) —
         máy chủ đó tự SSH vào VPS, cài, tạo tên miền, ghi cấu hình mới. Mật khẩu: gửi 1 lần, xoá khỏi ô ngay, không lưu / không ghi vào biến nào khác. ---- */
 let VRA_ARM = 0, VRA_ARMB = 0, VRA_ARMT = 0, VRA_BUSY = false;
+const VRA_TURN_OLD = "Máy chủ này chưa lên bản 10/12ac (chưa báo hỗ trợ cài TURN) — KHÔNG cài TURN từ đây (bản cũ có thể hiểu nhầm thành THAY VPS). Mở hộp 🛠 của máy chủ đã cập nhật, ví dụ Server 2.";
+const VRA_TURN_ERR = "Chưa đọc được máy chủ này — chưa cài TURN từ đây được. Bấm 🔄 Xem lại hoặc mở hộp 🛠 của máy chủ khác.";
+const VRA_V4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
+function vraTurnOk() {
+  return !!(NMG && !NMG.error && Array.isArray(NMG.caps) && NMG.caps.includes("turn"));
+}
+function vraRender() {
+  const ok = vraTurnOk(), tbtn = $("vra-turn"), tnote = $("vra-turn-note");
+  if (tbtn) tbtn.disabled = VRA_BUSY || !ok;
+  if (tnote) { tnote.textContent = NMG && NMG.error ? VRA_TURN_ERR : VRA_TURN_OLD; tnote.hidden = !NMG || ok; }   // NMG null = đang đọc (ô trạng thái đã ghi "Đang đọc máy chủ…") → nút khoá, chưa nhắc
+  const cur = $("vra-cur"), curIp = $("vra-cur-ip"), fill = $("vra-fill");
+  const rh = (NMG && !NMG.error && typeof NMG.relay_host === "string") ? NMG.relay_host.trim() : "";
+  const hasRh = VRA_V4.test(rh);
+  if (cur) cur.hidden = !hasRh;
+  if (curIp) curIp.textContent = hasRh ? rh : "";
+  if (fill) fill.dataset.ip = hasRh ? rh : "";
+}
 function vraCheck() {
   const host = $("vra-host").value.trim(), port = +$("vra-port").value.trim() || 0, pass = $("vra-pass").value, dom = $("vra-domain").value.trim().toLowerCase();
   if (!/^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/.test(host)) return "Nhập IP của VPS (dạng 203.0.113.10).";
@@ -12511,7 +12531,7 @@ async function vraRun(b, btn, idle, busy, okToast) {         // gửi 1 lần ch
   } catch (e) {
     b.pass = ""; const m = String((e && e.message) || e);
     nmgSay("❌ " + m, "bad"); toast("❌ VPS trung chuyển: " + m, 1);
-  } finally { VRA_BUSY = false; both.forEach(x => x.disabled = false); btn.textContent = idle; }
+  } finally { VRA_BUSY = false; both.forEach(x => x.disabled = false); btn.textContent = idle; vraRender(); }
 }
 async function vraGo() {
   const n = NODES.find(x => x.id === nmgNode), base = n && nrbNodeBase(n), btn = $("vra-go");
@@ -12534,6 +12554,7 @@ async function vraBack() {
   VRA_ARMB = 0; await vraRun({ back: true }, btn, "↩ Quay lại VPS trước", "Đang quay lại…", "✅ Đã quay lại VPS trước — các máy chủ tự chuyển trong ≤ 30 phút");
 }
 async function vraTurn() {
+  if (!vraTurnOk()) { toast(NMG && NMG.error ? VRA_TURN_ERR : VRA_TURN_OLD, true); return; }
   const n = NODES.find(x => x.id === nmgNode), base = n && nrbNodeBase(n), btn = $("vra-turn");
   if (!n || !base || VRA_BUSY || NMG_BUSY) return;
   const b = vraCheck();
@@ -12548,6 +12569,7 @@ async function vraTurn() {
 $("vra-go") && ($("vra-go").onclick = vraGo);
 $("vra-turn") && ($("vra-turn").onclick = vraTurn);
 $("vra-back") && ($("vra-back").onclick = vraBack);
+$("vra-fill") && ($("vra-fill").onclick = () => { const ip = ($("vra-fill").dataset.ip || "").trim(); if (VRA_V4.test(ip) && $("vra-host")) $("vra-host").value = ip; });
 $("nmg-confirm") && ($("nmg-confirm").oninput = nmgRender);
 $("nmg-auto") && ($("nmg-auto").onchange = nmgSaveAuto);
 $("nmg-home") && ($("nmg-home").onchange = nmgSaveHome);

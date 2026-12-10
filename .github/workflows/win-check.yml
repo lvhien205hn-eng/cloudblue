@@ -158,6 +158,10 @@ jobs:
         run: python3 .github/win-check/test_0612k.py
       - name: "10/12aa — 4G/5G mượt + hết lag: khung khoá thưa · báo nghẽn sớm R_CONG · TURN thật qua VPS · số đo kiểm chứng vt/vt2h"
         run: python3 .github/win-check/test_1012aa_4g.py
+      - name: "10/12ac — TURN cài an toàn (caps + relay_host + khoá nút cũ) + đọc nhật ký UDP từ xa (admin/rtclog)"
+        run: python3 .github/win-check/test_1012ac_turnsafe.py
+      - name: "10/12ac — giữ trần bitrate UDP khi mạng chập chờn (STREAM_RTC_HOLD + VT_KEYS hold)"
+        run: python3 .github/win-check/test_1012ac_hold.py
 
   emu:
     needs: sim

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121020 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121022 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
 #    chụp màn hình, mở link, quản lý ứng dụng, khởi động lại máy.
 # Cloudflare tunnel: phone.cloudblue.vn → http://localhost:8010   (KHÔNG trỏ thẳng 8000 nữa)
 # Cấu hình đọc chung ~/cloudphone.conf (SUPABASE_URL, SUPABASE_SERVICE_KEY, PUBLIC_BASE).
-import base64, struct, zlib, hashlib, hmac, http.client, ipaddress, json, os, re, secrets, shlex, shutil, socket
+import base64, concurrent.futures, struct, zlib, hashlib, hmac, http.client, ipaddress, json, os, re, secrets, shlex, shutil, socket
 import subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 SHOTS = {}          # (cổng, cỡ) → (lúc chụp, ảnh, loại) — ảnh màn hình nhỏ cho danh sách máy
@@ -1102,6 +1102,7 @@ CPAPI_VER = "10/12j"
 # 10/12j: Clone tab máy ít RAM — mở bản clone khi bản chính đang chạy mà RAM trống < 1500 MB → hỏi tắt bản chính (409 need_close); chờ bản clone đứng trên cùng
 # 10/12h: Clone tab vừa clone xong — pm đọc lại khi Android bận (không còn "Chưa có app nào")
 # 10/12f: mở bản clone thử nhiều kiểu + lỗi gọn 1 dòng (khách Android 12 thấy stack trace)
+CPAPI_CAPS = ("turn", "rtclog")   # 10/12ac: khai báo khả năng của cpapi để web biết an toàn trước khi gọi (cài TURN / đọc log UDP)
 NODE_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 NODE_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SUA_FILE = os.path.join(HOME, "sua-tat-ca.py")
@@ -1199,6 +1200,177 @@ def node_tail(path, n=60, nb=60000):
             return "\n".join(fh.read().decode("utf-8", "replace").splitlines()[-n:])
     except Exception:
         return ""
+
+
+# ---------- 10/12ac · IPv4 VPS trung chuyển đang dùng (đọc lại cloudphone.conf) + đọc đuôi nhật ký đường UDP (chỉ admin) ----------
+_RHIP = {}   # 10/12ac: nhớ kết quả phân giải RELAY_DIRECT 60 giây — {p, h, t, ip}
+_RHIP_HOST_RX = re.compile(r"^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$")
+
+
+def _conf_read(path=None):
+    """10/12ac: đọc cloudphone.conf (giống load_conf nhưng không sys.exit; lỗi → {})."""
+    c = {}
+    try:
+        with open(path or CONF, encoding="utf-8-sig", errors="replace") as fh:
+            for line in fh:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1); c[k.strip()] = v.strip()
+    except Exception:
+        return {}
+    return c
+
+
+def _rhip_first_v4(res):
+    """10/12ac: lấy IPv4 hợp lệ đầu tiên từ kết quả socket.getaddrinfo (hoặc chuỗi/list IP)."""
+    if isinstance(res, str):
+        try: return str(ipaddress.IPv4Address(res.strip()))
+        except Exception: return ""
+    if isinstance(res, (list, tuple)):
+        for it in res:
+            cand = it[4][0] if isinstance(it, (list, tuple)) and len(it) >= 5 and isinstance(it[4], (list, tuple)) and it[4] else it
+            if isinstance(cand, str):
+                try: return str(ipaddress.IPv4Address(cand.strip()))
+                except Exception: pass
+    return ""
+
+
+def relay_host_ip(path=None, now=None, resolve=None):
+    """10/12ac: đọc lại RELAY_DIRECT từ cloudphone.conf → IPv4 VPS đang dùng (hoặc ''). Nhớ 60 giây trong _RHIP, không bao giờ ném lỗi."""
+    try:
+        p = path or CONF
+        t = time.time() if now is None else float(now)
+        raw = str(_conf_read(p).get("RELAY_DIRECT") or "").strip()
+        m = re.fullmatch(r"([^:\[\]\s]+):(\d{1,5})", raw)              # 10/12ac: vnrelay ghi "IP-hoặc-tên-miền:cổng" (vd 203.0.113.10:19007) → bỏ cổng
+        if m:
+            if not 1 <= int(m.group(2)) <= 65535:                          # cổng sai (> 65535) → cả dòng không hợp lệ, không đoán
+                _RHIP.update(p=p, h=raw, t=t, ip="")
+                return ""
+            raw = m.group(1)
+        if not raw:
+            _RHIP.update(p=p, h="", t=t, ip="")
+            return ""
+        try:
+            ip = str(ipaddress.IPv4Address(raw))
+            _RHIP.update(p=p, h=raw, t=t, ip=ip)
+            return ip
+        except Exception:
+            pass
+        h = raw.lower()
+        if len(h) > 253 or ".." in h or not _RHIP_HOST_RX.fullmatch(h) or re.fullmatch(r"[0-9.]+", h):   # toàn số mà không phải IPv4 chuẩn (999.1.1.1, 1.2.3) → không đưa DNS
+            _RHIP.update(p=p, h=raw, t=t, ip="")
+            return ""
+        if _RHIP.get("p") == p and _RHIP.get("h") == raw:
+            dt = t - float(_RHIP.get("t", -1e18))
+            if 0.0 <= dt < 60.0:
+                return str(_RHIP.get("ip") or "")
+        fn = resolve or (lambda host: socket.getaddrinfo(host, None, socket.AF_INET))
+        ip = ""
+        ex = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        try:
+            fut = ex.submit(fn, h)
+            ip = _rhip_first_v4(fut.result(timeout=2.0))
+        except Exception:
+            ip = ""
+        finally:
+            ex.shutdown(wait=False)
+        _RHIP.update(p=p, h=raw, t=t, ip=ip)
+        return ip
+    except Exception:
+        return ""
+
+
+RTCLOG_MAX_BYTES = 6 * 1024 * 1024    # 10/12ac: chỉ đọc tối đa 6 MB đuôi file nhật ký phát hình
+RTCLOG_MAX_BODY = 600 * 1024          # 10/12ac: thân JSON trả về tối đa 600 KB
+RTCLOG_KEEP = ("đường UDP", "hình về đường TCP", "hình đi đường UDP", "GCC báo nghẽn", "→ giữ trần", "TURN", "cbrtc")
+RTCLOG_DROP = ("relay_turn_key", "key=", "token", "password", "pass=")
+RTCLOG_SUM_PAT = (
+    ("cut", "→ hạ ngay"),            # _rtc_fast (dòng R_CONG cũng có "→ hạ ngay" nhưng chỉ tính vào cong — cùng nghĩa với vt2h.cut / vt2h.cong)
+    ("up", "→ tăng"),
+    ("cong", "GCC báo nghẽn"),
+    ("fall", "hình về đường TCP"),
+    ("on", "hình đi đường UDP ✓"),
+    ("hold", "→ giữ trần"),          # dòng BẮT ĐẦU giữ trần của bluestream 10/12ac — không khớp dòng cũ _rate_load "… không giữ trần cũ"
+)
+_RTCLOG_TURN_RX = re.compile(r"(?i)\bturns?:[^\s,;\"'\]\)]+")
+_RTCLOG_DOM_RX = re.compile(r"(?i)(?:[a-z0-9-]+\.)+(?:cloudblue\.vn|blueroblox\.shop|trycloudflare\.com)(?::\d{1,5})?")
+_RTCLOG_V6B_RX = re.compile(r"\[([0-9a-fA-F:.]{2,45}(?:%\w+)?)\](?::\d{1,5})?")
+_RTCLOG_V6_RX = re.compile(r"(?<![0-9a-fA-F.])((?:[0-9a-fA-F]{0,4}:){2,7}(?:(?:\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F]{0,4})(?:%\w+)?)(?::\d{1,5}(?![0-9]))?(?![0-9a-fA-F:])")   # đuôi IPv4 thử TRƯỚC + nuốt cổng (::ffff:203.0.113.5[:443] không lọt ".0.113.5")
+_RTCLOG_V4_RX = re.compile(r"(?<![0-9.])((?:\d{1,3}\.){3}\d{1,3})(?::\d{1,5})?(?![0-9.])")
+
+
+def _rtclog_sub_v6(m):
+    try:
+        ipaddress.IPv6Address(m.group(1).split("%", 1)[0])
+        return "x:x"
+    except Exception:
+        return m.group(0)
+
+
+def _rtclog_sub_v4(m):
+    try:
+        ipaddress.IPv4Address(m.group(1))
+        return "x.x.x.x"
+    except Exception:
+        return m.group(0)
+
+
+def rtclog_parse(text, n=400):
+    """10/12ac: lọc dòng đường UDP, bỏ dòng chứa bí mật, che IP/tên miền/TURN, cắt ≤ 300 ký tự, trả (n dòng cuối, sum trên toàn bộ dòng lọc)."""
+    s = {k: 0 for k, _ in RTCLOG_SUM_PAT}
+    kept = []
+    for raw in str(text or "").splitlines():
+        if not any(k in raw for k in RTCLOG_KEEP):
+            continue
+        low = raw.lower()
+        if any(d in low for d in RTCLOG_DROP):
+            continue
+        for k, pat in RTCLOG_SUM_PAT:
+            if pat in raw and not (k == "cut" and "GCC báo nghẽn" in raw):
+                s[k] += 1
+        ln = _RTCLOG_TURN_RX.sub("turn:<host>", raw)
+        ln = _RTCLOG_DOM_RX.sub("<host>", ln)
+        ln = _RTCLOG_V6B_RX.sub(_rtclog_sub_v6, ln)
+        ln = _RTCLOG_V6_RX.sub(_rtclog_sub_v6, ln)
+        ln = _RTCLOG_V4_RX.sub(_rtclog_sub_v4, ln)
+        kept.append(ln[:300])
+    try: lim = max(0, int(n))
+    except (TypeError, ValueError): lim = 400
+    return (kept[-lim:] if lim > 0 else []), s
+
+
+def rtclog_read(home=None, n=400):
+    """10/12ac: đọc đuôi tối đa 6 MB của logs/phat-hinh.log (hoặc logs/bluestream.log) → dict trả về cho GET admin/rtclog."""
+    base = home or HOME
+    zero = {k: 0 for k, _ in RTCLOG_SUM_PAT}
+    cands = (os.path.join(base, "logs", "phat-hinh.log"), os.path.join(base, "logs", "bluestream.log"))
+
+    def _mt(p):
+        try: return os.path.getmtime(p)
+        except OSError: return -1.0
+    have = [p for p in cands if os.path.isfile(p)]
+    path = max(have, key=_mt) if have else ""   # có cả 2 → file ghi gần nhất (bằng nhau → phat-hinh.log); win90 chỉ có bluestream.log
+    if not path:
+        return {"node": NODE_ID, "file": "", "lines": [], "sum": zero, "error": "Chưa có nhật ký phát hình."}
+    fname = os.path.basename(path)
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(0, 2); sz = fh.tell()
+            start = max(0, sz - RTCLOG_MAX_BYTES)
+            fh.seek(start)
+            raw = fh.read(RTCLOG_MAX_BYTES)
+        if start > 0:
+            nl = raw.find(b"\n")
+            raw = raw[nl + 1:] if nl >= 0 else b""
+        text = raw.decode("utf-8", "replace")
+    except Exception:
+        return {"node": NODE_ID, "file": fname, "lines": [], "sum": zero, "error": "Không đọc được nhật ký phát hình."}
+    lines, s = rtclog_parse(text, n)
+    resp = {"node": NODE_ID, "file": fname, "lines": lines, "sum": s}
+    while lines and len(json.dumps(resp, ensure_ascii=False).encode()) > RTCLOG_MAX_BODY:
+        lines = lines[max(1, len(lines) // 8):]
+        resp["lines"] = lines
+    return resp
 
 
 def sua_fetch(get=None):
@@ -3548,10 +3720,16 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(200, {"job": jid})
             if act == "node" and self.command == "GET":             # 23/11f · 🛠 quản lý máy chủ: bản đang chạy + lượt cập nhật gần nhất
                 st = node_state()
-                return self.send_json(200, {"node": NODE_ID, "win": IS_WIN, "cpapi": CPAPI_VER, "updating": node_updating(st),
+                return self.send_json(200, {"node": NODE_ID, "win": IS_WIN, "cpapi": CPAPI_VER, "caps": list(CPAPI_CAPS), "relay_host": relay_host_ip(),
+                                            "updating": node_updating(st),
                                             "sw": {k: st.get(k) for k in ("ver", "at", "upd", "ok", "auto", "changed", "probs", "files", "last", "running")},
                                             "log": node_tail(NODE_LOG_F), "busy": _NODEJOB["do"] if time.time() - _NODEJOB["t"] < 7200 else "",
                                             "acts": sorted(NODE_ACTS) + ["update", "optimize", "restart", "shutdown"]})
+            if act == "rtclog" and self.command == "GET":           # 10/12ac · đọc đuôi nhật ký đường UDP (chỉ đọc, đã lọc và che thông tin nhạy cảm)
+                try: n = int(q.get("n") or 400)
+                except (TypeError, ValueError): n = 400
+                n = max(50, min(2000, n))
+                return self.send_json(200, rtclog_read(HOME, n))
             if act == "node" and self.command == "POST":
                 b = self.jbody(); do = str(b.get("do") or "")
                 if not IS_WIN: return self.send_json(400, {"error": "Chỉ quản lý được máy chủ Windows từ web."})
