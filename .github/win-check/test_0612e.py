@@ -198,7 +198,7 @@ grd = load_mod("grd_0612e", os.path.join(".github", "guard", "check.py"))
 ck("bluestream BS_SUB 06/12g (06/12e + lệnh tại chỗ) · cb-gen ≥ 2026120605", re.search(r'^BS_SUB = "06/12g"', BSS, re.M) and gen(BSS) >= 2026120605)
 ck("vnrelay VNRELAY_VER 06/12e · cb-gen ≥ 2026120605", 'VNRELAY_VER = "06/12e"' in VNR and gen(VNR) >= 2026120605)
 ck("sua-tat-ca VER 06/12g · cb-gen ≥ 2026120605 · FILES (bluestream + vnrelay) · MARK_RUN · lịch sử đầu file",
-   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e") and gen(SUA) >= 2026120605
+   sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f") and gen(SUA) >= 2026120605
    and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and ("windows/vnrelay.py", "vnrelay.py", 'VNRELAY_VER = "06/12e"', None) in sua.FILES
    and sua.MARK_RUN["bluestream"] == "bản 06/12g: lệnh tại chỗ cho bộ nén" and 'log("' + sua.MARK_RUN["bluestream"] in BSS

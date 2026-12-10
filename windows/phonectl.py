@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121005 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121006 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -1004,7 +1004,7 @@ def _stop_marks(iv):
 # `phonectl quyen` xem quyền từng máy · `phonectl quyen --sua` (Admin) khởi động lại đúng các máy đang chạy sai quyền. Tắt: PRIV_GUARD=0
 PRIV_GUARD = str(CONF.get("PRIV_GUARD", "1")).strip() != "0"
 PRIV_VER = "17/11e2"          # 17/11e2: chỉ chặn khi người gõ lệnh · thấy cả MuMuVMMSVC · --sua tắt êm cùng lúc, bật theo lượt, kiểm lại
-PCTL_SUB = "10/12e"           # 10/12e: 🧨 XOÁ SÂU máy giả lập lỗi (lệnh xoá của MuMu không ăn → xoá thẳng thư mục máy ảo, giả lập còn thấy thì trả lại) + máy sót không phải máy khách tắt ≥ 7 ngày tự xoá (dondep --mocoi) · máy CŨ đang chạy không cập nhật CloudBlue Home / không gửi nền trong lượt canh (chỉ máy mới / đổi Android / bật lại — chủ 10/12 11:42) · 10/12d: 🖼 NỀN THƯƠNG HIỆU BẮT BUỘC — CloudBlue Home mọi máy ảo dùng nền Ảnh CloudBlue (cb_bg 0, home_bg) + hình nền hệ thống bị giả lập đặt lại (mã dumpsys khác) → đặt lại ảnh CloudBlue (hết "giữ ảnh khách") · 10/12c: ⏻ admin khởi động lại / tắt máy chủ không kẹt khi giả lập treo (_prep_off có hạn giờ, win5) · 💤 TẮT NGỦ ĐÔNG (idle --khong-ngu: không cho máy nào ngủ thêm; máy đã ngủ để nguyên chờ xoá) + mốc "không ai dùng" (idle.json use — có người xem / app / game ở màn trước = đang dùng) để cloudphoned xoá máy không ai dùng N ngày · 09/12n: 🧹 dondep --mocoi xoá BẢN TRÙNG (máy tắt ở đây mà khách dùng bản ở máy chủ khác còn sống, thấy liền ≥ 24 giờ) + MÁY THỬ admin tạo tay hết hạn ≥ 24 giờ (không có dòng web, đang tắt) · 06/12d: ⚖️ cân CPU giữa 2 CPU (cpufair — dời máy ảo từ nhóm CPU nóng sang nhóm nguội, đổi nhóm từng luồng, máy vẫn chạy) · 04/12f: cứu máy kẹt khởi động — TẮT hẳn CloudBlue Home bản cũ (đổi màn hình chính lúc kẹt không đủ, đo trên 2 máy khách) + diag in màn hình chính · 04/12e: máy Android 15 KẸT KHỞI ĐỘNG vì CloudBlue Home bản cũ (màn đen, khởi động lại vẫn kẹt) → lượt canh launcher tự trả màn hình chính gốc + khởi động lại máy; chưa có bản mới thì không đặt lại (home_heal) · 04/12c: Cửa hàng Play hết bị cấm chạy nền (cấm làm Play văng / tải treo — PLAY_FREE_SH; máy đang bị cấm tự trả lại qua perms 5 phút / lần) · 03/12m: sổ khởi động lại (logs/restarts.jsonl — máy nào bị tắt-bật lại, lệnh nào, lúc nào → thẻ máy chủ trên web admin) · 03/12l: chỉ đổi dấu bản (cùng lượt với maythat.py — kiểm / chuẩn bị máy thật) · 03/12k: chỉ đổi dấu bản (cùng lượt với cpapi 03/12k — thay VPS trung chuyển bằng SSH) · 03/12j: Android 15 — nhận ổ chung theo tên / điểm gắn (mọi kiểu ổ), ẩn mục trong Files bằng root, báo lý do · 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
+PCTL_SUB = "10/12f"           # 10/12f: 🪶 MÁY NHẸ 2 — tắt app hệ thống khách không dùng (chỉ giữ CH Play + Chrome cho khách; dịch vụ Google / WebView / bàn phím / màn hình chính giữ nguyên), 1 lần / máy kể cả máy đang chạy, không khởi động lại (phonectl lite --undo bật lại) · 10/12e: 🧨 XOÁ SÂU máy giả lập lỗi (lệnh xoá của MuMu không ăn → xoá thẳng thư mục máy ảo, giả lập còn thấy thì trả lại) + máy sót không phải máy khách tắt ≥ 7 ngày tự xoá (dondep --mocoi) · máy CŨ đang chạy không cập nhật CloudBlue Home / không gửi nền trong lượt canh (chỉ máy mới / đổi Android / bật lại — chủ 10/12 11:42) · 10/12d: 🖼 NỀN THƯƠNG HIỆU BẮT BUỘC — CloudBlue Home mọi máy ảo dùng nền Ảnh CloudBlue (cb_bg 0, home_bg) + hình nền hệ thống bị giả lập đặt lại (mã dumpsys khác) → đặt lại ảnh CloudBlue (hết "giữ ảnh khách") · 10/12c: ⏻ admin khởi động lại / tắt máy chủ không kẹt khi giả lập treo (_prep_off có hạn giờ, win5) · 💤 TẮT NGỦ ĐÔNG (idle --khong-ngu: không cho máy nào ngủ thêm; máy đã ngủ để nguyên chờ xoá) + mốc "không ai dùng" (idle.json use — có người xem / app / game ở màn trước = đang dùng) để cloudphoned xoá máy không ai dùng N ngày · 09/12n: 🧹 dondep --mocoi xoá BẢN TRÙNG (máy tắt ở đây mà khách dùng bản ở máy chủ khác còn sống, thấy liền ≥ 24 giờ) + MÁY THỬ admin tạo tay hết hạn ≥ 24 giờ (không có dòng web, đang tắt) · 06/12d: ⚖️ cân CPU giữa 2 CPU (cpufair — dời máy ảo từ nhóm CPU nóng sang nhóm nguội, đổi nhóm từng luồng, máy vẫn chạy) · 04/12f: cứu máy kẹt khởi động — TẮT hẳn CloudBlue Home bản cũ (đổi màn hình chính lúc kẹt không đủ, đo trên 2 máy khách) + diag in màn hình chính · 04/12e: máy Android 15 KẸT KHỞI ĐỘNG vì CloudBlue Home bản cũ (màn đen, khởi động lại vẫn kẹt) → lượt canh launcher tự trả màn hình chính gốc + khởi động lại máy; chưa có bản mới thì không đặt lại (home_heal) · 04/12c: Cửa hàng Play hết bị cấm chạy nền (cấm làm Play văng / tải treo — PLAY_FREE_SH; máy đang bị cấm tự trả lại qua perms 5 phút / lần) · 03/12m: sổ khởi động lại (logs/restarts.jsonl — máy nào bị tắt-bật lại, lệnh nào, lúc nào → thẻ máy chủ trên web admin) · 03/12l: chỉ đổi dấu bản (cùng lượt với maythat.py — kiểm / chuẩn bị máy thật) · 03/12k: chỉ đổi dấu bản (cùng lượt với cpapi 03/12k — thay VPS trung chuyển bằng SSH) · 03/12j: Android 15 — nhận ổ chung theo tên / điểm gắn (mọi kiểu ổ), ẩn mục trong Files bằng root, báo lý do · 03/12i: Android 15 — tách ổ chung bằng root qua adb root (lệnh thường bị từ chối) · 03/12h: chỉ đổi dấu bản (cùng lượt với cloudphoned / sua-tat-ca 03/12h) · 03/12g: sửa lỗi bản 03/12f (HOME_SW gọi hàm chưa định nghĩa → mọi lệnh phonectl hỏng) · 03/12f: launcher --since (máy cũ chỉ đổi giao diện khi khởi động lại), hỏi bản launcher mới 5 phút / lần · 03/12e: Android 12 — ẩn mục "… Shared Folder" trong app Files (tắt com.android.externalstorage của giả lập) · 03/12d: launcher --flagged (chỉ máy mới / máy thử) · 03/12c: tách cả ổ ảo MuMuShared (Android 15) + bỏ mục ổ chung trong app Files + tắt app cửa hàng / nhân bản của giả lập · 03/12b: 🏠 CloudBlue Home (launcher …: tự tải, cài lúc máy bật, --guard canh khách đổi / gỡ) + 🔎 brandscan (chỉ đọc) · 03/12a: màn vừa bật đã bị giả lập vẽ hỏng → tự tắt hẳn + bật lại; lặp lại → riêng máy đó sang chế độ vẽ dx; bỏ các khoá MuMu không có thật của bản 02/12 · 28/11h: đo CPU đủ MỌI nhóm CPU (máy 2 CPU > 64 luồng) khi giãn lượt bật máy · 28/11f: 🧹 dondep --mocoi (máy cp_… mồ côi + máy mất tên không rõ của ai, đã tắt lâu) · dòng web tạo lỗi / hoàn tiền = máy thừa · 🖼 Android 13+ ảnh nền bằng app trợ giúp cbwp.apk (không cần root) · 27/11n: 🚚 CHUYỂN MÁY KHÁCH SANG MÁY CHỦ KHÁC giữ nguyên dữ liệu (moveout / moveset / movedrop / moveback / moveabort, create --nostart; máy đang chuyển đi không bật lại được) · 27/11m: 🔓 Root theo app chạy được trên Android 9 (LDPlayer 9 không có /debug_ramdisk → cpsu mới tự tạo; trước báo "Chưa bật được root: STOPPED") · lỗi root báo đúng dòng lý do · 27/11l: đo % card bằng nvidia-smi ở thư mục NVSMI khi không có trong PATH (driver cũ như máy cài từ ISO) · 27/11f: cbproxy 27.11a — đọc trước tên miền (SNI / Host) ở cổng web, xin proxy theo tên miền (kho proxy CloudBlue đi IPv6 riêng); máy đang chạy bản cbproxy cũ tự thay trong vòng canh 5 phút · 27/11e: card đồ hoạ — máy MuMu gộp đủ tiến trình MuMuVMMHeadless (hết báo nhầm "Ngoài máy khách") · 24/11a: MuMu tạo máy mẫu ĐÚNG bản Android (create --version 12/15 --mini) · mktpl all / mktpl 12,15 · 24/11b: tạo xong báo cloudphoned đọc lại ngay
                               # 17/11e3: danh sách máy không bao giờ bị ghi đè khi đọc lỗi · đặt lại tên máy bị mất tên · quyen không đếm trùng
                               # 17/11e4: kiểm / sửa lẫn quyền chỉ trên máy chủ MuMu (LDPlayer / MEmu không có lỗi này → không đụng máy)
                               # 17/11f: máy chủ bật lại → bật máy khách SONG SONG, máy có khách đang chờ lên trước, máy treo lúc bật tự bật lại ·
@@ -1646,9 +1646,96 @@ BROWSERS = ("com.android.chrome org.mozilla.firefox com.brave.browser com.google
 PLAY_FREE_SH = ("case \"$(cmd appops get com.android.vending RUN_ANY_IN_BACKGROUND 2>/dev/null)\" in *ignore*) "
                 "dumpsys window 2>/dev/null | grep mCurrentFocus | grep -q com.android.vending || "
                 "{ cmd appops set com.android.vending RUN_ANY_IN_BACKGROUND allow; am set-standby-bucket com.android.vending active; } >/dev/null 2>&1;; esac")
+# 10/12f · 🪶 MÁY NHẸ 2 (chủ shop: chỉ giữ CH Play và Chrome cho khách dùng, cắt giảm tối đa app hệ thống không cần thiết cho máy đỡ nặng).
+#   Chỉ tắt (pm disable-user --user 0, KHÔNG gỡ — bật lại được bằng `phonectl lite --undo`), chỉ khi là app HỆ THỐNG đang bật (`pm list packages -s -e`),
+#   bỏ qua app đang ở màn trước, chạy 1 lần / máy (dấu /data/local/tmp/.br_lite2; --undo đặt dấu .br_lite2_off để lượt canh 5 phút không tắt lại).
+#   KHÔNG đụng cached_apps_freezer / doze / standby (TUNE cố ý tắt để treo game qua đêm). KHÔNG đổi bàn phím mặc định.
+LITE2_PKGS = (
+    # AOSP / máy ảo
+    "com.android.camera2", "com.android.camera",
+    "com.android.music", "com.android.calendar", "com.android.deskclock", "com.android.calculator2",
+    "com.android.contacts", "com.android.dialer", "com.android.messaging", "com.android.mms",
+    "com.android.email", "com.android.soundrecorder", "com.android.quicksearchbox", "com.android.htmlviewer",
+    "com.android.printspooler", "com.android.bips", "com.android.printservice.recommendation",
+    "com.android.dreams.basic", "com.android.dreams.phototable", "com.android.egg",
+    "com.android.wallpaper.livepicker", "com.android.wallpaperbackup", "com.android.calllogbackup",
+    "com.android.cellbroadcastreceiver", "com.android.cellbroadcastreceiver.module", "com.android.emergency",
+    "com.android.stk", "com.android.traceur", "com.android.hotspot2.osulogin", "com.android.storagemanager",
+    "com.android.bookmarkprovider", "com.android.smspush", "com.android.sharedstoragebackup",
+    "com.android.wallpaper", "com.android.federatedcompute.services", "com.android.ondevicepersonalization.services",
+    # Google (không phải lõi)
+    "com.google.android.contacts", "com.google.android.dialer", "com.google.android.apps.messaging",
+    "com.google.android.calendar", "com.google.android.deskclock", "com.google.android.apps.photos",
+    "com.google.android.gm", "com.google.android.youtube", "com.google.android.apps.youtube.music",
+    "com.google.android.music", "com.google.android.videos", "com.google.android.apps.maps",
+    "com.google.android.apps.docs", "com.google.android.googlequicksearchbox", "com.google.android.apps.googleassistant",
+    "com.google.android.apps.wellbeing", "com.google.android.marvin.talkback", "com.google.android.apps.tachyon",
+    "com.google.android.apps.turbo", "com.google.android.as", "com.google.android.projection.gearhead",
+    "com.google.ar.core", "com.google.android.apps.subscriptions.red", "com.google.android.apps.magazines",
+    "com.google.android.keep",
+    # Giả lập
+    "com.mumu.acc", "com.nemu.oaidmanager", "com.mumu.store", "com.netease.mumu.cloner",
+    "com.android.flysilkworm", "com.android.ld.appstore",
+)
+LITE2_BROWSERS = ("com.android.browser", "org.chromium.browser")
+LITE2_KEEP = frozenset((
+    "com.android.vending", "com.google.android.gms", "com.google.android.gsf",
+    "com.android.chrome", "com.android.chromium", "com.google.android.webview", "com.android.webview",
+    "com.google.android.play.games", "app.lawnchair", "amirz.rootless.nexuslauncher", "com.android.launcher3",
+    "com.android.settings", "com.android.systemui",
+    "com.android.packageinstaller", "com.google.android.packageinstaller",
+    "com.android.permissioncontroller", "com.google.android.permissioncontroller",
+    "com.android.documentsui", "com.google.android.documentsui", "com.android.externalstorage",
+    "com.android.providers.downloads", "com.android.providers.downloads.ui", "com.android.providers.media.module",
+    "com.android.shell", "com.android.phone", "com.android.server.telecom",
+    "com.android.managedprovisioning", "com.android.intentresolver", "com.android.photopicker",
+    "com.android.wallpapercropper", "com.nemu.nlp", "com.mumu.shared.sdk",
+    # Thư viện ảnh: Android 9 / 12 chưa có trình chọn ảnh riêng (photopicker) → app / game chọn ảnh (ACTION_PICK) cần nó; không chạy ngầm nên không nặng máy
+    "com.android.gallery3d", "com.android.gallery",
+    "com.android.inputmethod.latin", "com.sohu.inputmethod.sogou.chuizi", "com.android.inputmethod.pinyin",
+))
+assert not (set(LITE2_PKGS) & LITE2_KEEP), "LITE2_PKGS trùng LITE2_KEEP"
+assert not (set(LITE2_BROWSERS) & LITE2_KEEP), "LITE2_BROWSERS trùng LITE2_KEEP"
+assert not any(p.startswith(("vn.cloudblue", "shop.blueroblox")) for p in LITE2_PKGS + LITE2_BROWSERS), "LITE2_PKGS chứa gói CloudBlue"
+LITE2_SH = (
+    "[ -f /data/local/tmp/.br_lite2_off ] || [ -f /data/local/tmp/.br_lite2 ] || { "
+    "F=$(dumpsys window 2>/dev/null | grep -m1 mCurrentFocus); "
+    "for p in " + " ".join(LITE2_PKGS) + "; do "
+    "case \"$F\" in *\"$p/\"*) continue;; esac; "
+    "pm list packages -s -e $p 2>/dev/null | grep -qx \"package:$p\" || continue; "
+    "pm disable-user --user 0 $p >/dev/null 2>&1 && echo $p >> /data/local/tmp/.cb_lite2; "
+    "done; "
+    "if pm list packages -e com.android.chrome 2>/dev/null | grep -qx package:com.android.chrome; then "
+    "for p in " + " ".join(LITE2_BROWSERS) + "; do "
+    "case \"$F\" in *\"$p/\"*) continue;; esac; "
+    "pm list packages -s -e $p 2>/dev/null | grep -qx \"package:$p\" && pm disable-user --user 0 $p >/dev/null 2>&1 && echo $p >> /data/local/tmp/.cb_lite2; "
+    "done; fi; "
+    "settings put global wifi_scan_always_enabled 0 >/dev/null 2>&1; "
+    "settings put global ble_scan_always_enabled 0 >/dev/null 2>&1; "
+    "settings put global network_recommendations_enabled 0 >/dev/null 2>&1; "
+    "settings put global auto_update_apps 0 >/dev/null 2>&1; "
+    "bmgr enable false >/dev/null 2>&1; "
+    "touch /data/local/tmp/.br_lite2; }"
+)
+
+
+def lite2_plan(enabled_sys_pkgs, focus="", chrome_on=True):
+    """Hàm thuần (10/12f): tập gói hệ thống đang bật → danh sách gói MÁY NHẸ 2 sẽ tắt (cùng luật với LITE2_SH)."""
+    sys_on = set()
+    for x in (enabled_sys_pkgs or ()):
+        s = str(x or "").strip()
+        if s.startswith("package:"): s = s[8:]
+        if s: sys_on.add(s)
+    foc = str(focus or "")
+    foc_s = foc.strip()
+    cands = LITE2_PKGS + (LITE2_BROWSERS if chrome_on else ())
+    return [p for p in cands if p in sys_on and p not in LITE2_KEEP and not p.startswith(("vn.cloudblue", "shop.blueroblox"))
+            and f"{p}/" not in foc and foc_s != p]
+
+
 PERM_SH = ("for p in " + BROWSERS + "; do pm path $p >/dev/null 2>&1 || continue; "
            "case \"$(appops get $p REQUEST_INSTALL_PACKAGES 2>/dev/null)\" in *allow*) ;; "
-           "*) appops set $p REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1;; esac; done; " + PLAY_FREE_SH + "; true")
+           "*) appops set $p REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1;; esac; done; " + PLAY_FREE_SH + "; " + LITE2_SH + "; true")
 
 TUNE = (# CLONE TAB cần Android cho phép nhiều người dùng (máy ảo mặc định chỉ 1) — mất khi khởi động lại nên đặt lại mỗi lần
         "[ \"$(getprop fw.max_users)\" = 8 ] || setprop fw.max_users 8; "
@@ -1661,6 +1748,8 @@ TUNE = (# CLONE TAB cần Android cho phép nhiều người dùng (máy ảo m�
         "com.google.android.carriersetup com.google.android.feedback com.google.android.partnersetup com.google.android.tts "
         "com.google.android.syncadapters.calendar com.google.android.syncadapters.contacts com.google.android.onetimeinitializer; do "
         "pm disable-user --user 0 $p >/dev/null 2>&1; done; touch /data/local/tmp/.br_lite; }; "
+        # 10/12f · MÁY NHẸ 2: tắt thêm app hệ thống khách không dùng (chỉ giữ CH Play + Chrome), 1 lần / máy
+        + LITE2_SH + "; "
         # hiệu ứng chuyển cảnh NHANH 0,5× (KHÔNG tắt hẳn = 0: launcher Android 12/15 của MuMu (Lawnchair) văng khi bấm nút đa nhiệm
         # và app bấm vào chỉ phóng to icon rồi KHÔNG MỞ — lỗi khách báo 09/11)
         "settings put global window_animation_scale 0.5; settings put global transition_animation_scale 0.5; "
@@ -4951,6 +5040,54 @@ def cmd_perms(a):
     for p in load()["phones"]:
         if is_running(p["name"], p, v): grant_perms(p["name"])
 
+
+def cmd_lite(a):
+    """10/12f · MÁY NHẸ 2: tắt app hệ thống không cần thiết trên máy ảo đang chạy (chỉ giữ CH Play + Chrome).
+       phonectl lite [TÊN …] [--all] [--dry] [--undo] [--force]"""
+    want = set(a.names or [])
+    if not want and not a.all:
+        print("Cách dùng: phonectl lite TÊN [TÊN…] | --all [--dry | --undo | --force]", flush=True); return
+    v = vms(); n = 0
+    for p in load()["phones"]:
+        nm = p["name"]
+        if p.get("kind") in ("gpu", "real"): continue
+        if not ((a.all or nm in want) and is_running(nm, p, v)): continue
+        n += 1
+        adb_connect(p["port"])
+        s_ = f"127.0.0.1:{p['port']}"
+        try:
+            if a.dry:
+                o = (adb("-s", s_, "shell",
+                         "echo ---SYS; pm list packages -s -e 2>/dev/null; "
+                         "echo ---FOC; dumpsys window 2>/dev/null | grep -m1 mCurrentFocus; "
+                         "echo ---CHR; pm list packages -e com.android.chrome 2>/dev/null", timeout=40).stdout or "")
+                sec, parts = None, {"SYS": [], "FOC": [], "CHR": []}
+                for ln in o.splitlines():
+                    t = ln.strip()
+                    if t in ("---SYS", "---FOC", "---CHR"): sec = t[3:]; continue
+                    if sec and t: parts[sec].append(t)
+                chrome_on = any(x == "package:com.android.chrome" for x in parts["CHR"])
+                pkgs = lite2_plan(parts["SYS"], focus=" ".join(parts["FOC"]), chrome_on=chrome_on)
+                print(f"LITE {nm} (dry): sẽ tắt {len(pkgs)} app" + (": " + ", ".join(pkgs) if pkgs else ""), flush=True)
+            elif a.undo:
+                undo_sh = ("for p in $(cat /data/local/tmp/.cb_lite2 2>/dev/null); do "
+                           "pm enable --user 0 $p >/dev/null 2>&1 && echo ON=$p; done; "
+                           "rm -f /data/local/tmp/.cb_lite2 /data/local/tmp/.br_lite2; "
+                           "touch /data/local/tmp/.br_lite2_off")
+                o = adb("-s", s_, "shell", undo_sh, timeout=90).stdout or ""
+                back = list(dict.fromkeys(ln.strip()[3:] for ln in o.splitlines() if ln.strip().startswith("ON=")))
+                print(f"LITE {nm} (undo): đã bật lại {len(back)} app" + (": " + ", ".join(back) if back else ""), flush=True)
+            else:
+                pre = "rm -f /data/local/tmp/.br_lite2 /data/local/tmp/.br_lite2_off; " if a.force else ""
+                o = adb("-s", s_, "shell", pre + LITE2_SH + "; echo ---CB; cat /data/local/tmp/.cb_lite2 2>/dev/null", timeout=120).stdout or ""
+                tail = o.split("---CB", 1)[1] if "---CB" in o else ""
+                pkgs = list(dict.fromkeys(ln.strip() for ln in tail.splitlines() if ln.strip()))
+                print(f"LITE {nm}: đã tắt {len(pkgs)} app" + (": " + ", ".join(pkgs) if pkgs else ""), flush=True)
+        except Exception as e:
+            print(f"   ⚠ {nm}: lite lỗi: {type(e).__name__}: {e}", flush=True)
+    if not n:
+        print("LITE: không có máy ảo đang chạy nào khớp.", flush=True)
+
 # ---------- 04/12c · 🩺 CHẨN ĐOÁN MÁY KẸT KHỞI ĐỘNG (web admin: công cụ máy chủ → do=diag) ----------
 #   Khách báo 04/12: máy Android 15 màn đen (chỉ còn thanh trạng thái), khởi động lại vẫn không lên — sys.boot_completed không bao giờ = 1.
 #   heal không kiểm sâu được Android 15 (KernelSU: adb không có su) → admin không có cách xem trong máy đang kẹt ở đâu.
@@ -8005,6 +8142,9 @@ def main():
     rs = s.add_parser("shutdownserver"); rs.add_argument("--wait", type=int, default=120)      # 23/11f: web admin → ⏻ Tắt máy chủ
     rs.add_argument("--delay", type=int, default=15); rs.set_defaults(f=cmd_shutdownserver)
     dg = s.add_parser("diag"); dg.add_argument("names", nargs="*"); dg.set_defaults(f=cmd_diag)          # 04/12c: chẩn đoán máy kẹt khởi động (chỉ đọc)
+    lt = s.add_parser("lite"); lt.add_argument("names", nargs="*"); lt.add_argument("--all", action="store_true")
+    lt.add_argument("--dry", action="store_true"); lt.add_argument("--undo", action="store_true"); lt.add_argument("--force", action="store_true")
+    lt.set_defaults(f=cmd_lite)                                                                         # 10/12f: máy nhẹ 2 (tắt app hệ thống không cần)
     for nm, fn in (("connect-all", cmd_connect_all), ("reap", cmd_reap), ("perms", cmd_perms), ("capacity", cmd_capacity), ("list", cmd_list),
                    ("memfix", cmd_noop), ("boost", cmd_noop), ("gpuinfo", cmd_noop)):
         s.add_parser(nm).set_defaults(f=fn)

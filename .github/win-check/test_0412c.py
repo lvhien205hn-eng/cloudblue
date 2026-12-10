@@ -19,7 +19,7 @@ PCS, SUA = rd("windows/phonectl.py"), rd("windows/sua-tat-ca.py")
 # lấy đúng 4 hằng chuỗi từ phonectl (không chạy cả file — file cần Windows / adb)
 NS = {}
 for node in ast.parse(PCS).body:
-    if isinstance(node, ast.Assign) and any(getattr(t, "id", "") in ("BROWSERS", "PLAY_FREE_SH", "PERM_SH", "TUNE") for t in node.targets):
+    if isinstance(node, ast.Assign) and any(getattr(t, "id", "") in ("BROWSERS", "PLAY_FREE_SH", "LITE2_PKGS", "LITE2_BROWSERS", "LITE2_KEEP", "LITE2_SH", "PERM_SH", "TUNE") for t in node.targets):
         exec(compile(ast.Module(body=[node], type_ignores=[]), "phonectl.py", "exec"), NS)
 PLAY, PERM, TUNE = NS.get("PLAY_FREE_SH", ""), NS.get("PERM_SH", ""), NS.get("TUNE", "")
 
@@ -92,10 +92,10 @@ ck("có diag_text + cmd_diag + lệnh con 'diag' (nhận tên máy, không tên 
 CD = PCS[PCS.find("def cmd_diag(a):"):PCS.find("def cmd_quyen(")]
 ck("cmd_diag CHỈ ĐỌC: không root, không ghi / xoá / tắt / bật gì trong máy",
    CD and not re.search(r"\b(su|setprop|rm|pm (clear|uninstall|disable)|am (force-stop|start)|reboot|settings put|appops set|kill)\b", CD), CD[:300])
-ck("cpapi có việc máy chủ 'diag' chạy phonectl.py diag, không cần gõ mã máy chủ (chỉ đọc) · cpapi bản 04/12c",
+ck("cpapi có việc máy chủ 'diag' chạy phonectl.py diag, không cần gõ mã máy chủ (chỉ đọc) · cpapi bản 10/12f",
    '"diag": ("Chẩn đoán máy kẹt khởi động (chỉ đọc · 04/12c)", ["phonectl.py", "diag"], 900, False)' in CPA
-   and 'CPAPI_VER = "04/12c"' in CPA and "cpapi bản 04/12c chạy" in CPA)
-ck("sua-tat-ca cài cpapi theo dấu mới", """("cpapi.py", "cpapi.py", "cpapi bản 04/12c", "cpapi")""" in SUA)
+   and 'CPAPI_VER = "10/12f"' in CPA and "cpapi bản 10/12f chạy" in CPA)
+ck("sua-tat-ca cài cpapi theo dấu mới", """("cpapi.py", "cpapi.py", "cpapi bản 10/12f", "cpapi")""" in SUA)
 if dt:
     L = lambda t, tag, msg, lv="E", pid=1234: f"12-04 22:5{len(msg) % 10}:0{pid % 10}.123  {pid}  {pid + 7} {lv} {tag}: {msg}"
     sample = "\n".join(["---PROP", "ro.build.version.release=15", "sys.boot_completed=", "sys.user.0.ce_available=", "uptime=812.3",

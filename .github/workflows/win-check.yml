@@ -110,6 +110,10 @@ jobs:
         run: python3 .github/win-check/test_1012d_nen.py
       - name: 10/12e — xoá sâu máy giả lập lỗi + máy sót tắt ≥ 7 ngày · máy cũ đang chạy không bị đổi giao diện / nền
         run: python3 .github/win-check/test_1012e_xoa.py
+      - name: 10/12f — máy nhẹ 2 (chỉ giữ CH Play + Chrome · LITE2_SH trong TUNE + PERM_SH · phonectl lite --dry/--undo)
+        run: python3 .github/win-check/test_1012f_lite.py
+      - name: 10/12f — mở bản clone không lỗi thô (cpapi 10/12f)
+        run: python3 .github/win-check/test_1012f_clone.py
       - name: 05/12 — vòng đời máy thật + bảo mật Magisk + xoá sạch / tự kiểm (realphone.py, FakePhone)
         run: python3 windows/tests_realphone.py
       - name: 05/12 — ISO máy chủ máy thật + nguồn tải theo nhánh + REAL_AUTO_READY

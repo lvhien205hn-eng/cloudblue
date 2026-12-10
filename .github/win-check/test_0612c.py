@@ -304,7 +304,7 @@ grd = load_mod("grd_0612c", os.path.join(".github", "guard", "check.py"))
 ck("cloudphoned CPD_VER 06/12c · cb-gen ≥ 2026120602 · dòng khởi động 06/12c",
    re.search(r'CPD_VER = "(06/12[c-z]|09/12n|10/12a|10/12b|10/12c|10/12d|10/12e)"', CPD) and gen(CPD) >= 2026120602 and re.search(r'print\(f"cloudphoned bản (06/12[c-z]|09/12n|10/12c|10/12d|10/12e) chạy', CPD))
 ck("sua-tat-ca VER 06/12c · cb-gen ≥ 2026120602 · FILES + MARK_RUN + lịch sử + MUST khớp guard",
-   sua.VER in ("06/12c", "06/12d", "06/12e", "06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e") and gen(SUA) >= 2026120602
+   sua.VER in ("06/12c", "06/12d", "06/12e", "06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f") and gen(SUA) >= 2026120602
    and ("cloudphoned.py", "cloudphoned.py", sua.MARK_RUN["cloudphoned"], "cloudphoned") in sua.FILES
    and re.fullmatch(r"cloudphoned bản (06/12[c-z]|09/12n|10/12c|10/12d|10/12e)", sua.MARK_RUN["cloudphoned"]) and sua.MARK_RUN["cloudphoned"] + " chạy" in CPD
    and "#        06/12c — " in SUA
