@@ -3944,6 +3944,11 @@ class H(BaseHTTPRequestHandler):
                   f"dumpsys dropbox --print {tg} 2>/dev/null | tail -c 14000")
             r = shell(port, c_ + "; echo ---CRASH; logcat -b crash -d 2>/dev/null | tail -n 80; echo ---UP; cat /proc/uptime", 60)
             return self.send_json(200, {"ok": True, "out": out(r)[-24000:]})
+        if act == "mumukill" and self.command == "POST":  # 10/12v · CHỈ ADMIN: máy MuMu kẹt « đang bật » (nút nguồn không ăn, MuMu treo theo) → tắt đúng tiến trình máy ảo
+            if not me["admin"]: return self.send_json(403, {"error": "Chỉ admin."})
+            if not cont or not re.fullmatch(r"cp_[0-9a-f]{6,16}", str(cont)): return self.send_json(400, {"error": "Chỉ máy MuMu cp_…"})
+            r = subprocess.run(["python3", os.path.join(HOME, "phonectl.py"), "mumulock", "--killvm", cont], capture_output=True, timeout=120)
+            return self.send_json(200, {"ok": True, "out": out(r)[-3000:]})
         if act == "gkrun" and self.command == "POST":     # 10/12o2 · CHỈ ADMIN: chạy phonectl gkfix --show cho ĐÚNG máy này (dấu khoá hồ sơ clone)
             if not me["admin"]: return self.send_json(403, {"error": "Chỉ admin."})
             if not cont: return self.send_json(409, {"error": "Không xác định được máy."})

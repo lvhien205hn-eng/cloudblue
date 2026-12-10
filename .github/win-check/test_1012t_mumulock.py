@@ -28,7 +28,13 @@ ck("lệnh restart giữ khoá < 15 phút → giữ", 3 not in plan([(3, 600, "p
 c = PC[PC.index("def cmd_mumulock("):PC.index("def cmd_gkfix(")]
 ck("--fix: gỡ khoá của tiến trình đã chết / vừa tắt, mở lại MuMuNxMain, hỏi lại MuMu", "os.remove(os.path.join(HOME, \"redroid\", nm))" in c
    and '_mumu_main_fix("admin gỡ treo")' in c and '_mumurun(["info", "-v", "all"], 60)' in c and "os.remove(MUMU_MAIN_F)" in c)
-ck("không --fix = chỉ đọc (return trước khi tắt)", c.index("if not a.fix: return") < c.index("taskkill"))
-ck("lệnh phonectl mumulock [--fix]", 'ml = s.add_parser("mumulock"); ml.add_argument("--fix", action="store_true"); ml.set_defaults(f=cmd_mumulock)' in PC)
+ck("không --fix = chỉ đọc (return trước khi tắt)", "taskkill" not in c[:c.index('if getattr(a, "killvm", ""):')] and c.index("if not a.fix: return") < c.index("taskkill", c.index("if not a.fix: return")))
+ck("lệnh phonectl mumulock [--fix]", 'ml = s.add_parser("mumulock"); ml.add_argument("--fix", action="store_true"); ml.add_argument("--killvm", default=""); ml.set_defaults(f=cmd_mumulock)' in PC)
 ck("admin web: mumulock (chỉ đọc) + mumufix", '"mumulock": ("Xem khoá MuMu' in CP and '["phonectl.py", "mumulock", "--fix"], 300, False)' in CP)
+k = c[c.index('if getattr(a, "killvm", ""):'):c.index("if not a.fix: return")]
+ck("10/12v --killvm: chỉ tên cp_…, số máy từ phones.json, tìm tiến trình theo dòng lệnh (không cần khoá MuMu)",
+   're.fullmatch(r"cp_[0-9a-f]{6,16}", nm)' in k and '_mumu_vm_cmd_pids(int(p["idx"]))' in k and "_Lock(" not in k and "vms()" not in k and k.rstrip().endswith("return"))
+i = CP.find('if act == "mumukill"'); B = CP[i:i + 700]
+ck("10/12v cpapi mumukill: chỉ admin, POST, máy cp_…", i > 0 and 'if not me["admin"]: return self.send_json(403' in B and 'self.command == "POST"' in CP[i:i + 60]
+   and '"mumulock", "--killvm", cont]' in B)
 print(f"\n{OK[0]}/{OK[1]} đạt"); sys.exit(0 if OK[0] == OK[1] else 1)
