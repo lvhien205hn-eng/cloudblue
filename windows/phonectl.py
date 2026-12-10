@@ -3627,6 +3627,12 @@ def cmd_gkfix(a):
         if not (a.all or p["name"] in want) or p.get("kind") in ("gpu", "real"): continue
         if not is_running(p["name"], p, v): continue
         print(f"{p['name']}: {gk_fix(p['name'], p) or 'bỏ qua'}", flush=True); n += 1
+        if getattr(a, "show", False) and EMU == "mumu":
+            try:
+                r = _mumurun(["sh", "-v", IDX(p), "-c", "id; ls -la /system/bin/gatekeeperd; ls -la /data/system/users/; "
+                              "ls -la /data/system/users/*/gatekeeper.profile.key"], 40)
+                print(f"   MUMU_CLI={MUMU_CLI} rc={r.returncode} " + chr(10) + ((r.stdout or "") + (r.stderr or ""))[-1500:], flush=True)
+            except Exception as e: print(f"   show lỗi {type(e).__name__}: {e}", flush=True)
     print(f"gkfix: {n} máy", flush=True)
 def wait_boot(name, port, apps=True):
     ok = _wait_android(name, port, why="lúc máy vừa bật")   # 16/11k2: canh + sửa sổ khoá ngay trong lúc chờ (giữ suất khởi động)
@@ -8347,6 +8353,7 @@ def main():
     lt.add_argument("--dry", action="store_true"); lt.add_argument("--undo", action="store_true"); lt.add_argument("--force", action="store_true")
     lt.set_defaults(f=cmd_lite)                                                                         # 10/12f: máy nhẹ 2 (tắt app hệ thống không cần)
     gk = s.add_parser("gkfix"); gk.add_argument("names", nargs="*"); gk.add_argument("--all", action="store_true")
+    gk.add_argument("--show", action="store_true")
     gk.set_defaults(f=cmd_gkfix)                                                                        # 10/12o: clone tab không làm sập MuMu A12
     for nm, fn in (("connect-all", cmd_connect_all), ("reap", cmd_reap), ("perms", cmd_perms), ("capacity", cmd_capacity), ("list", cmd_list),
                    ("memfix", cmd_noop), ("boost", cmd_noop), ("gpuinfo", cmd_noop)):
