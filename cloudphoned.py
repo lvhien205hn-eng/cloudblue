@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121010 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121011 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -286,16 +286,29 @@ def node_enabled():
 _eng = {"emu": "", "androids": [], "none": False, "missing": [], "t": 0.0, "bad": 0}
 ENG_POKE_F = os.path.join(HOME, "logs", "doc-lai-may-mau.txt")   # 24/11b: phonectl mktpl / lệnh A vừa tạo máy mẫu → ghi file này → đọc lại NGAY
 ENG_RETRY_S = 15            # lúc bật mà đọc ra "không bản nào" → đọc lại 1 lần sau 15 giây
+_eng_lk = threading.Lock()           # 10/12z: 1 lượt đọc máy mẫu / lúc (luồng nền của báo cáo + vòng chính lúc bật)
 def engine(refresh=False):
     """none = THẤY giả lập mà KHÔNG bản Android nào tạo được (VD MuMu thiếu máy mẫu tpl_a12 / tpl_a15) → không nhận đơn nào.
        13/11: trước đây danh sách rỗng bị hiểu là "nhận mọi bản" + web coi là máy chủ Android 9 → win5 (MuMu) hiện thành LD9,
        giành đơn Android 9 rồi tạo lỗi, hoàn tiền. refresh: luồng báo cáo đọc lại định kỳ (tạo máy mẫu xong là bán lại, khỏi khởi động lại)."""
     if refresh or not _eng["emu"]:
-        first = not _eng["emu"]
-        _engine_read()
-        if first and _eng.get("none"):       # 13/11 win5: giả lập đang NHÂN BẢN máy mẫu → đọc danh sách thiếu đúng lúc đó → đọc lại
-            time.sleep(ENG_RETRY_S); _engine_read()
+        with _eng_lk:
+            if refresh or not _eng["emu"]:
+                first = not _eng["emu"]
+                _engine_read()
+                if first and _eng.get("none"):       # 13/11 win5: giả lập đang NHÂN BẢN máy mẫu → đọc danh sách thiếu đúng lúc đó → đọc lại
+                    time.sleep(ENG_RETRY_S); _engine_read()
     return _eng
+_eng_th = [None]
+def _eng_bg():
+    """10/12z: đọc lại máy mẫu ở LUỒNG RIÊNG. Trước báo cáo 30 giây / lần tự gọi `phonectl engine` (chờ tới 5 phút khi MuMu chậm / kẹt khoá)
+       → web quá 3 phút không nghe tin → khách thấy "Bảo trì" / "Máy chủ tạm offline", thử lại mãi dù máy chủ vẫn chạy (10/12 win91)."""
+    th = _eng_th[0]
+    if th is not None and th.is_alive(): return
+    def run():
+        try: engine(refresh=True)
+        except Exception as e: print("lỗi đọc máy mẫu:", e)
+    _eng_th[0] = threading.Thread(target=run, daemon=True); _eng_th[0].start()
 def _engine_read():
     if emu_none():
         _eng.update(emu="none", androids=[], none=True, missing=[], t=time.time(), bad=0)
@@ -1784,7 +1797,7 @@ def _bg_apps():
 # KHÁCH NHẤT — mọi máy chủ đọc cùng bảng nên cùng chọn 1 máy) tự cài (hỏi GitHub 15 phút / lần). Chạy ổn đủ thời gian chờ → các máy chủ
 # khác tự theo như trên. Bản thử hỏng (2 lần) → dừng ở đó, báo Telegram, các máy chủ khác KHÔNG cài bản đó.
 # Tắt cho mọi máy chủ: web admin (settings.data.node_update.auto = false) · tắt riêng máy chủ này: TU_CAP_NHAT=0 trong cloudphone.conf.
-CPD_VER = "10/12e"
+CPD_VER = "10/12z"
 SW_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 SW_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SW_TRIES_F = os.path.join(HOME, "logs", "cap-nhat-tu-dong.json")
@@ -2820,6 +2833,21 @@ def _crash_alert_save(t, n):
 _alert = {"full": None, "none": None, "hot": None, "crash_t": 0.0, "crash_n": 0}
 _hb_old = {"v": False}
 _loop_t = [time.time()]             # lần cuối vòng chính chạy xong 1 lượt
+_hb_ok = [0.0]                       # 10/12z: lần cuối báo cáo đầy đủ lên web thành công
+HB_PING_S = max(40.0, _f("HB_PING_S", 75))
+def _alive_ping():
+    """10/12z: báo "còn sống" NHẸ — chỉ ghi giờ (không đụng giả lập / adb / đọc máy). Dùng khi báo cáo đầy đủ đang chậm / chưa chạy
+       (vừa bật dịch vụ: memfix + đọc máy mẫu có thể mất 10–15 phút khi MuMu chậm)."""
+    if _ng.get("park"): return                          # máy khác đang là chủ tên NODE_ID → không ghi
+    sb("PATCH", f"cloud_nodes?id=eq.{urllib.parse.quote(NODE_ID)}", {"updated_at": now().isoformat()}, {"Prefer": "return=minimal"})
+def _alive_loop():
+    """10/12z · luồng riêng, bật NGAY đầu chương trình: báo cáo đầy đủ quá HB_PING_S giây chưa xong → ghi "còn sống". Vòng chính kẹt
+       thật quá 30 phút → thôi (như _hb_loop) để web biết máy chủ có vấn đề."""
+    while True:
+        try:
+            if time.time() - _loop_t[0] < 1800 and time.time() - _hb_ok[0] > HB_PING_S: _alive_ping()
+        except Exception as e: print("lỗi báo còn sống:", e)
+        time.sleep(30)
 def _hb_loop():
     """Báo cáo tài nguyên + "máy chủ còn sống" mỗi 30 giây ở LUỒNG RIÊNG: tạo / bật / xoá máy lâu (nhân bản Android 12,
        bật lần lượt từng máy) không làm web tưởng máy chủ mất kết nối (quá 3 phút không báo → web ngừng bán, app báo offline).
@@ -2954,8 +2982,8 @@ def heartbeat():
     body = {"id": NODE_ID, "cpu_total": cpu_t, "ram_total": round(ram_t, 1), "cap_cpu": round(c_cpu, 1), "cap_ram": round(c_ram, 1),
             "alloc_cpu": a_cpu, "alloc_ram": a_ram, "phones": len(st), "limit_pct": LIMIT_PCT, "metrics": metrics,
             "updated_at": now().isoformat()}
-    if eng_due(): _engine_read()                         # 24/11b: vừa tạo máy mẫu → đọc ngay · thiếu máy mẫu: 2 phút / lần · đủ: 10 phút / lần
-    eng = engine()
+    if eng_due() or not _eng["emu"]: _eng_bg()          # 24/11b: vừa tạo máy mẫu → đọc ngay · thiếu máy mẫu: 2 phút / lần · đủ: 10 phút / lần
+    eng = _eng                                          # 10/12z: đọc ở luồng riêng — báo cáo KHÔNG chờ giả lập (chưa đọc xong → báo phần còn lại)
     metrics["missing_tpl"] = list(eng.get("missing") or [])                      # web: thẻ máy chủ báo thiếu máy mẫu
     if eng["emu"] and not _hb_old["v"]:
         body.update(engine=eng["emu"], androids=",".join(eng["androids"]) or ("-" if eng.get("none") else ""))   # "-" = không bán bản nào (KHÔNG phải Android 9)
@@ -2965,7 +2993,7 @@ def heartbeat():
                f"✅ <b>{NODE_ID}</b>: đã có máy mẫu — bán lại Android {', '.join(eng['androids'])}.")
     _alert["none"] = bool(eng.get("none"))
     try:
-        sb("POST", "cloud_nodes", body, {"Prefer": "resolution=merge-duplicates,return=minimal"})
+        sb("POST", "cloud_nodes", body, {"Prefer": "resolution=merge-duplicates,return=minimal"}); _hb_ok[0] = time.time()
     except urllib.error.HTTPError as e:
         if e.code == 400 and "engine" in body:      # web chưa chạy SQL v20 (chưa có cột engine/androids) → báo như cũ
             _hb_old["v"] = True; body.pop("engine", None); body.pop("androids", None)
@@ -4905,7 +4933,9 @@ def _mv_loop():
 if __name__ == "__main__":
     try: sys.stdout.reconfigure(line_buffering=True)   # in log ngay để xem bằng journalctl
     except Exception: pass
-    print(f"cloudphoned bản 10/12e chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
+    _loop_t[0] = time.time()
+    threading.Thread(target=_alive_loop, daemon=True).start()  # 10/12z: báo "còn sống" ngay từ đầu (memfix / đọc máy mẫu chậm không làm web báo Bảo trì)
+    print(f"cloudphoned bản 10/12z chạy — đọc {SB} mỗi {POLL}s. Ctrl+C để dừng. Tự ngừng / tự nhận máy theo mức đầy: BẬT (web admin chỉnh ngưỡng)."
           + (f" Card đồ hoạ ≥ {GPU_HOT}°C → tạm ngừng nhận máy mới + báo Telegram." if GPU_HOT else "")
           + (" Theo dõi tắt ngang / sập Windows (41/1001/6008)." if WIN else "")
           + (" Cân CPU giữa 2 CPU (dời máy ảo từ CPU nóng sang CPU nguội)." if CF_ON else "")

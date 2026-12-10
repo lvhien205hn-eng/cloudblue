@@ -37,7 +37,7 @@ def pick(names, g):
 
 
 G = {}
-pick({"BROWSERS", "PLAY_FREE_SH", "LITE2_PKGS", "LITE2_BROWSERS", "LITE2_KEEP", "LITE2_SH", "CLONE_BOOT_SH", "lite2_plan", "PERM_SH", "TUNE"}, G)
+pick({"BROWSERS", "PLAY_FREE_SH", "LITE2_PKGS", "LITE2_BROWSERS", "LITE2_KEEP", "LITE2_SH", "STORE_ON_SH", "CLONE_BOOT_SH", "lite2_plan", "PERM_SH", "TUNE"}, G)
 PKGS = G["LITE2_PKGS"]
 BRW = G["LITE2_BROWSERS"]
 KEEP = G["LITE2_KEEP"]
@@ -73,7 +73,7 @@ sys_sample = [
 ]
 p1 = PLAN(sys_sample, focus="", chrome_on=True)
 ck("tắt đúng app hệ thống trong LITE2_PKGS + browser khi chrome_on=True · không đụng Play / GMS / GSF / Chrome / WebView / Play Games / CloudBlue / game",
-   set(p1) == {"com.android.camera2", "com.android.deskclock", "com.mumu.store", "com.nemu.oaidmanager", "com.android.browser", "org.chromium.browser"}, p1)
+   set(p1) == {"com.android.camera2", "com.android.deskclock", "com.nemu.oaidmanager", "com.android.browser", "org.chromium.browser"}, p1)
 p2 = PLAN(sys_sample, focus="", chrome_on=False)
 ck("chrome_on=False → GIỮ trình duyệt mặc định (không tắt com.android.browser / org.chromium.browser)",
    "com.android.browser" not in p2 and "org.chromium.browser" not in p2 and "com.android.camera2" in p2, p2)
@@ -122,8 +122,8 @@ if SH:
                             env=dict(os.environ, HAS_CHR="1"), timeout=30)
         dis1 = [ln[4:] for ln in (r1.stdout or "").splitlines() if ln.startswith("DIS:")]
         cb1 = open(os.path.join(td, ".cb_lite2"), encoding="utf-8").read().split() if os.path.isfile(os.path.join(td, ".cb_lite2")) else []
-        ck("chạy LITE2_SH trong sh giả: tắt deskclock + mumu.store + browser (có Chrome), BỎ camera2 (đang mở), ghi .cb_lite2 + .br_lite2",
-           set(dis1) == {"com.android.deskclock", "com.mumu.store", "com.android.browser"}
+        ck("chạy LITE2_SH trong sh giả: tắt deskclock + browser (có Chrome), GIỮ mumu.store (10/12z), BỎ camera2 (đang mở), ghi .cb_lite2 + .br_lite2",
+           set(dis1) == {"com.android.deskclock", "com.android.browser"}
            and set(cb1) == set(dis1) and os.path.isfile(os.path.join(td, ".br_lite2")), (dis1, cb1, r1.stderr))
         r2 = subprocess.run([SH, "-c", stub + "exec 3>&1; " + sh_local], capture_output=True, text=True,
                             env=dict(os.environ, HAS_CHR="1"), timeout=30)

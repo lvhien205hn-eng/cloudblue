@@ -228,7 +228,7 @@ HB.update({"json": json, "os": os, "time": _tm, "subprocess": types.SimpleNamesp
            "disk": lambda p: {"used": 110, "total": 456}, "DATA_ROOT": td, "ram_ratio": lambda: 1.0, "sw_info": lambda: {"ver": "28/11h"},
            "MV_ON": False, "mv_support": lambda: False, "clock_off": lambda: 0, "lag_pen": lambda: 25.0, "_CLK": {"last": ""}, "win_build": lambda: 10586,
            "WGC_MIN_BUILD": 18362, "socket": types.SimpleNamespace(gethostname=lambda: "WIN-TEST"), "autopause_tick": lambda lv: {"on": False, "lv": lv},
-           "eng_due": lambda: False, "engine": lambda: {"emu": "mumu", "androids": ["12", "15"], "missing": []}, "_hb_old": {"v": False},
+           "eng_due": lambda: False, "engine": lambda: {"emu": "mumu", "androids": ["12", "15"], "missing": []}, "_hb_old": {"v": False}, "_eng": {"emu": "mumu", "androids": ["12", "15"], "missing": []}, "_eng_bg": lambda: None, "_hb_ok": [0.0],
            "_alert": {"none": False, "full": None}, "notify": lambda t: None, "sb": lambda m, p, b=None, h=None: POST.append((m, p, b)),
            "now": lambda: __import__("datetime").datetime.now(), "BASE": "https://phone99.cloudblue.vn", "PRIMARY": False, "CPU_BUSY": 85,
            "win_cpu_info": lambda force=False: {"threads": 72, "groups": 2, "sockets": 2, "cores": 36, "name": "Intel(R) Xeon(R) CPU E5-2686 v4 @ 2.30GHz", "pk": []},
@@ -262,8 +262,8 @@ with contextlib.redirect_stdout(io.StringIO()): HB["heartbeat"]()
 b3 = next((b for m, p, b in POST if m == "POST" and p == "cloud_nodes"), {})
 ck("hết lý do → stop [] · bán tới sức chứa thật (100 nhân · 112 GB)", b3.get("metrics", {}).get("stop") == [] and b3.get("cap_cpu") == 100.0 and b3.get("cap_ram") == 112.0,
    (b3.get("metrics", {}).get("stop"), b3.get("cap_cpu"), b3.get("cap_ram")))
-ck("dòng khởi động: 28/11h + in số CPU · luồng · RAM chính", 'print(f"cloudphoned bản 10/12e chạy' in CPD and 'CPU (28/11h): {ci[\'sockets\'] or \'?\'} CPU · {ci[\'threads\']} luồng' in CPD
-   and 'CPD_VER = "10/12e"' in CPD)
+ck("dòng khởi động: 28/11h + in số CPU · luồng · RAM chính", 'print(f"cloudphoned bản 10/12z chạy' in CPD and 'CPU (28/11h): {ci[\'sockets\'] or \'?\'} CPU · {ci[\'threads\']} luồng' in CPD
+   and 'CPD_VER = "10/12z"' in CPD)
 ck("mọi chỗ tính sức chứa dùng cpu_threads() (không còn os.cpu_count() riêng 1 nhóm)", CPD.count("cpu_t = cpu_threads()") == 3 and "cpu_t = os.cpu_count()" not in CPD)
 
 # ============================================================== 5
@@ -284,8 +284,8 @@ ck("không đọc được từng nhóm → cách cũ (GetSystemTimes), lỗi �
 fw.ex_ok = True
 ck("phonectl PCTL_SUB 28/11h", 'PCTL_SUB = "10/12j"' in PCS)
 ck("sua-tat-ca VER 28/11h + tải cloudphoned / phonectl 28/11h + chờ dòng khởi động 28/11h",
-   re.search(r'^VER = "(06/12[ghijk]|09/12n|10/12[a-j])"$', SUA, re.M) and '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12e", "cloudphoned")' in SUA
-   and '("windows/phonectl.py", "phonectl.py", \'PCTL_SUB = "10/12j"\', None)' in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12e"' in SUA)
+   re.search(r'^VER = "(06/12[ghijk]|09/12n|10/12[a-j])"$', SUA, re.M) and '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12z", "cloudphoned")' in SUA
+   and '("windows/phonectl.py", "phonectl.py", \'PCTL_SUB = "10/12j"\', None)' in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12z"' in SUA)
 
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)

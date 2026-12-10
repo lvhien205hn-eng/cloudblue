@@ -19,7 +19,7 @@ PCS, SUA = rd("windows/phonectl.py"), rd("windows/sua-tat-ca.py")
 # lấy đúng 4 hằng chuỗi từ phonectl (không chạy cả file — file cần Windows / adb)
 NS = {}
 for node in ast.parse(PCS).body:
-    if isinstance(node, ast.Assign) and any(getattr(t, "id", "") in ("BROWSERS", "PLAY_FREE_SH", "LITE2_PKGS", "LITE2_BROWSERS", "LITE2_KEEP", "LITE2_SH", "CLONE_BOOT_SH", "PERM_SH", "TUNE") for t in node.targets):
+    if isinstance(node, ast.Assign) and any(getattr(t, "id", "") in ("BROWSERS", "PLAY_FREE_SH", "LITE2_PKGS", "LITE2_BROWSERS", "LITE2_KEEP", "LITE2_SH", "STORE_ON_SH", "CLONE_BOOT_SH", "PERM_SH", "TUNE") for t in node.targets):
         exec(compile(ast.Module(body=[node], type_ignores=[]), "phonectl.py", "exec"), NS)
 PLAY, PERM, TUNE = NS.get("PLAY_FREE_SH", ""), NS.get("PERM_SH", ""), NS.get("TUNE", "")
 

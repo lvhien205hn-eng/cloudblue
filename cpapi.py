@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121010 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121012 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -2814,7 +2814,7 @@ KHO_APPS = [
      "src": "page", "page": "https://mt.cc/download/", "link": r"https://pan\.mt2\.cn/apk/(\d+)(?![\w/])", "home": "https://mt.cc"},
     {"id": "zarchiver", "name": "ZArchiver", "pkg": "ru.zdevs.zarchiver", "icon": "🗜️",
      "desc": "Giải nén / nén zip, rar, 7z, cài file .xapk / .apks", "desc_en": "Extract / create zip, rar, 7z; install .xapk / .apks",
-     "src": "page", "page": "https://zdevs.ru/en/za/apk.html", "link": r"https://zdevs\.ru/files/za/ZArchiver_(\d+(?:_\d+)*)_({abi})_release\.apk",
+     "src": "page", "page": "https://zdevs.ru/en/za/apk.html", "link": r"(?:https://zdevs\.ru)?/files/za/ZArchiver_(\d+(?:_\d+)*)_({abi})_release\.apk",   # 10/12z: trang đổi sang link tương đối
      "home": "https://zdevs.ru"},
 ]
 KHO_ABI_ALIAS = {"x86_64": ["x86_64"], "x86": ["x86"], "arm64-v8a": ["arm64-v8a", "arm64"], "armeabi-v7a": ["armeabi-v7a", "armeabi"]}
@@ -2860,7 +2860,7 @@ def _kho_resolve(app, abis):
     found = {}
     for m in re.finditer(app["link"].replace("{abi}", r"[\w\-]+"), html):
         ver = tuple(int(x) for x in m.group(1).split("_")); abi = m.group(2)
-        if ver > found.get(abi, ((), ""))[0]: found[abi] = (ver, m.group(0))
+        if ver > found.get(abi, ((), ""))[0]: found[abi] = (ver, urllib.parse.urljoin(app["page"], m.group(0)))   # link tương đối → đủ https://…
     for abi in abis:
         for a2, alias in KHO_ABI_ALIAS.items():
             if abi in alias and a2 in found: return ".".join(map(str, found[a2][0])), found[a2][1], "", a2
