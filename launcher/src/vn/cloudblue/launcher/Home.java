@@ -741,6 +741,13 @@ public class Home extends Activity {
                                 try { acts = la.getActivityList(null, u); } catch (Throwable e) { }
                                 if (acts == null) continue;
                                 HashSet<String> cseen = new HashSet<>();
+                                // 10/12w · hồ sơ có app khách tự cài (Clone tab chỉ clone app tự cài) → chỉ hiện các app đó, ẩn app hệ thống có sẵn
+                                //   trong hồ sơ (Camera, Danh bạ, CH Play…). Hồ sơ chỉ có app hệ thống (clone app hệ thống) → hiện như cũ.
+                                boolean userApps = false;
+                                for (LauncherActivityInfo info : acts) {
+                                    ApplicationInfo ai0 = null; try { ai0 = info.getApplicationInfo(); } catch (Throwable e) { }
+                                    if (ai0 != null && (ai0.flags & ApplicationInfo.FLAG_SYSTEM) == 0) { userApps = true; break; }
+                                }
                                 for (LauncherActivityInfo info : acts) {
                                     ComponentName cn = info.getComponentName();
                                     if (cn == null || cn.getPackageName() == null || cn.getClassName() == null) continue;
@@ -753,9 +760,8 @@ public class Home extends Activity {
                                     ApplicationInfo ai = null; try { ai = info.getApplicationInfo(); } catch (Throwable e) { }
                                     boolean isSys = ai != null && (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
                                     if (hidden(pkg, rawLabel, isSys)) continue;
-                                    // 10/12u · hồ sơ clone tự có sẵn app hệ thống (Camera, Danh bạ, CH Play, Cài đặt…) → chỉ hiện app KHÁCH ĐÃ CLONE
-                                    // (Clone tab chỉ clone app khách tự cài; app hệ thống vẫn để nguyên trong hồ sơ — CH Play cần cho mua trong game)
-                                    if (isSys) continue;
+                                    // 10/12u · app hệ thống vẫn để nguyên trong hồ sơ (CH Play cần cho mua trong game), chỉ không vẽ biểu tượng
+                                    if (isSys && userApps) continue;
                                     App x = new App();
                                     x.pkg = pkg; x.cls = cls; x.key = key;
                                     x.user = u; x.userSerial = serial; x.cloneIdx = idx;
