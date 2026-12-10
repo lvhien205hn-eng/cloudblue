@@ -1026,6 +1026,38 @@ def top_is(text, u, pkg):
 TOP_SH = "dumpsys activity activities 2>/dev/null | grep -m3 -E 'topResumedActivity|mResumedActivity|ResumedActivity'"
 
 
+CLONE_GB_EACH = 2.5             # 10/12p · mỗi bản game chạy song song cần ~2.5GB (Android + bản chính ~3GB)
+
+
+def clone_safe(ram):
+    """10/12p · số bản clone chạy CÙNG LÚC với bản chính mà máy {ram}GB còn chịu nổi (0 = chỉ đủ 1 bản game mỗi lúc)."""
+    try: ram = float(ram or 0)
+    except (TypeError, ValueError): return 0
+    return max(0, int((ram - 3) // CLONE_GB_EACH)) if ram > 0 else 0
+
+
+def clone_warn(ram, n):
+    """10/12p · câu báo trước khi có/định tạo n bản clone vượt sức RAM ('' = an toàn / không rõ RAM)."""
+    try: ram = float(ram or 0)
+    except (TypeError, ValueError): return ""
+    sf = clone_safe(ram)
+    if ram <= 0 or n <= sf: return ""
+    return (f" ⚠ Máy {ram:g}GB chỉ chạy mượt ~{sf + 1} bản game cùng lúc (bản chính + {sf} bản clone). "
+            f"Mở chạy cùng lúc nhiều hơn → máy có thể đứng, văng game hoặc tự khởi động lại (Nâng cấp RAM để chạy nhiều bản).")
+
+
+def clone_cap(port):
+    """10/12p · số bản clone tối đa Android trong máy cho tạo: Android 12 (sdk 31–32) chỉ 1 hồ sơ managed + 1 hồ sơ CLONE = 2
+    (trừ máy có gói chỉnh BlueRobloxMultiClone), Android 11 trở xuống 1, còn lại CLONE_MAX."""
+    o = out(shell(port, "getprop ro.build.version.sdk; [ -f /system/overlay/BlueRobloxMultiClone.apk ] && echo MC", 15)).split()
+    if "MC" in o: return CLONE_MAX
+    try: sdk = int(o[0]) if o else 0
+    except ValueError: sdk = 0
+    if sdk <= 0: return CLONE_MAX
+    if sdk < 31: return 1
+    return 2 if sdk < 33 else CLONE_MAX
+
+
 def clone_gk(cont):
     """10/12o · trước khi bật hồ sơ clone: phonectl gkfix (MuMu Android 12 thiếu gatekeeper → bật hồ sơ là system_server sập, máy tự
        khởi động lại). Máy khác phonectl bỏ qua ngay. Không bao giờ ném lỗi."""
@@ -2701,7 +2733,7 @@ def win_run(sh, do, sleep=time.sleep, inst=None, memo=None):
 # ---------------- Admin: cài 1 APK vào nhiều máy cùng lúc ----------------
 APK_EXT = (".apk", ".apks", ".apkm", ".xapk")
 ADMIN_FILES = {}          # mã file → (đường dẫn, tên)
-CLONE_MAX = 4             # tối đa số bản clone / app / máy (cần gói chỉnh cloudphone-multiclone.sh; không có thì Android chỉ cho 1)
+CLONE_MAX = 6             # 10/12p · tối đa số bản clone / app / máy (Android 12 MuMu chỉ 2: 1 hồ sơ "managed" + 1 hồ sơ "CLONE" — xem clone_cap)
 
 
 def apk_min_sdk(path):
@@ -3948,7 +3980,8 @@ class H(BaseHTTPRequestHandler):
                 code, j = clone_counts(port)
                 if code != 200: return self.send_json(code, j)
                 if is_memu(port) and j["counts"]: threading.Thread(target=clone_icons, args=(port,), daemon=True).start()   # máy cũ đã clone → thêm biểu tượng
-                return self.send_json(200, dict(j, max=CLONE_MAX))
+                ram = float(p.get("ram") or 0) if not p.get("real_device") else 0
+                return self.send_json(200, dict(j, max=clone_cap(port), ram=ram, safe=clone_safe(ram) if ram > 0 else None))
             b = self.jbody(); pkg = str(b.get("pkg") or "")
             if not PKG.match(pkg): return self.send_json(400, {"error": "Tên ứng dụng không hợp lệ."})
             if b.get("remove"):
@@ -4041,6 +4074,9 @@ class H(BaseHTTPRequestHandler):
                                     f"U=$(pm list users | sed -n \"s/.*UserInfo{{\\([0-9]*\\):$NM:.*/\\1/p\" | head -1); "
                                     f"if [ -z \"$U\" ]; then CU=$(pm create-user --profileOf 0 --managed $NM 2>&1); "
                                     f"U=$(printf '%s' \"$CU\" | sed -n 's/.*created user id \\([0-9]*\\).*/\\1/p'); "
+                                    # 10/12p · Android 12 chỉ cho 1 hồ sơ managed → bản tiếp theo dùng hồ sơ loại CLONE (thêm 1 suất)
+                                    f"if [ -z \"$U\" ]; then CU2=$(pm create-user --profileOf 0 --user-type android.os.usertype.profile.CLONE $NM 2>&1); "
+                                    f"U=$(printf '%s' \"$CU2\" | sed -n 's/.*created user id \\([0-9]*\\).*/\\1/p'); [ -n \"$U\" ] || CU=\"$CU | $CU2\"; fi; "
                                     f"[ -n \"$U\" ] || {{ echo \"LIMIT$i $CU\"; break; }}; fi; "
                                     f"pm install-existing --user $U {q} >/dev/null 2>&1; i=$((i+1)); done; "
                                     f"settings put global package_verifier_enable 0; "
@@ -4066,7 +4102,8 @@ class H(BaseHTTPRequestHandler):
                     mc = (not p.get("real_device")) and cont and subprocess.run(["docker", "exec", cont, "/system/bin/sh", "-c", "[ -f /system/overlay/BlueRobloxMultiClone.apk ] && echo Y"],
                                                  capture_output=True, text=True, timeout=20).stdout.strip() == "Y"
                     if mc: raise RuntimeError(f"Đã có {done} bản clone. Máy cần KHỞI ĐỘNG LẠI 1 lần để mở thêm bản clone — bấm \"Khởi động lại\" rồi clone lại.")
-                    raise RuntimeError(f"Đã có {done} bản clone — máy này chỉ cho tối đa {done} bản. Cần thêm acc thì thuê thêm máy và dùng Nhiều máy + Đồng bộ.")
+                    raise RuntimeError(f"Đã có {done} bản clone — Android trong máy này chỉ cho tối đa {done} bản (Android 12 tối đa 2; máy Android 15 tạo được nhiều hơn). "
+                                       "Cần thêm acc thì thuê thêm máy và dùng Nhiều máy + Đồng bộ.")
                 if done < 1:                                   # 10/12f: 1 dòng lý do cho khách, nhật ký giữ đủ
                     log("clone tạo lỗi", pkg, o[-1500:].replace("\n", " | "))
                     raise RuntimeError("Chưa clone được: " + am_short(re.sub(r"DONE\d*", "", o)))
@@ -4079,7 +4116,7 @@ class H(BaseHTTPRequestHandler):
                 warn = ""
                 if not is_memu(port) and not p.get("real_device"):
                     ram = float(p.get("ram") or 0)
-                    if 0 < ram < 6: warn = f" ⚠ Máy {ram:g}GB chỉ đủ chạy 1 bản game mỗi lúc — muốn chạy song song cần 6GB+ (Nâng cấp RAM)."
+                    warn = clone_warn(ram, done)           # 10/12p · tạo bao nhiêu cũng được, chỉ báo trước khi vượt sức RAM
                 hv = out(shell(port, f"cat /data/local/tmp/.cb_home_v /data/local/tmp/.cb_home 2>/dev/null; "
                                      f"dumpsys package {HOME_PKG} 2>/dev/null | grep -m1 versionName", 20))
                 if not is_memu(port) and home2_on(hv):
