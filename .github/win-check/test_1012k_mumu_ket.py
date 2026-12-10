@@ -76,7 +76,7 @@ ck("clog: chặn lệnh chèn", not any(re.fullmatch(rx2, x) for x in ("a'b", "a
 i_ = CP.find('if act == "mumuhp"'); blk = CP[i_:CP.find('if act == "gfix"', i_)]
 ck("mumuhp: có", i_ > 0)
 ck("mumuhp: chỉ admin ngay đầu", 'if not me["admin"]: return self.send_json(403' in blk[:400])
-ck("mumuhp: 5 thao tác", all(f'do_ == "{x}"' in blk for x in ("block", "undo")) and 'do_ in ("hpoff", "tag", "fix")' in blk)
+ck("mumuhp: 5 thao tác", all(f'do_ == "{x}"' in blk for x in ("block", "undo", "clean", "unclean")) and 'do_ in ("hpoff", "tag", "fix")' in blk)
 ck("mumuhp: do_ không vào lệnh shell", "{do_}" not in blk)
 ck("mumuhp: có sao lưu trước khi đổi", "mc.tgz" in blk and blk.find("BK =") < blk.find('do_ == "block"'))
 
