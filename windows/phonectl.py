@@ -3589,10 +3589,50 @@ def _hp_boot(name, port):
     except Exception: return True
     time.sleep(8)
     return _wait_android(name, port, why="sau khi bỏ bản vá nóng MuMu")
+# 10/12o · 🧬 CLONE TAB LÀM SẬP MÁY trên MuMu Android 12 (#46/#47 "clone tab không chạy"). Ảnh Android 12 của MuMu KHÔNG có
+# /system/bin/gatekeeperd → lúc hồ sơ clone (managed profile) mở khoá, LockSettingsService.tieManagedProfileLockIfNecessary gọi
+# getGateKeeperService().getSecureUserId() trên null → system_server NullPointerException → Android tự khởi động lại (dropbox
+# system_server_crash, đo 10/12 trên máy admin win82: mỗi lần bấm mở bản clone là sập). Hàm đó bỏ qua ngay nếu hồ sơ ĐÃ có file khoá
+# ràng buộc (mStorage.hasChildProfileLock = /data/system/users/<id>/gatekeeper.profile.key không rỗng) → ghi sẵn file đó cho mọi hồ sơ
+# managed (bằng root qua "mumu-cli sh", nemuinit — adb thường không ghi được /data/system) TRƯỚC khi bật hồ sơ. Máy có gatekeeperd
+# (Android 15…) không đụng. File chỉ là dấu, không chứa khoá thật: máy khách không đặt mật khẩu màn khoá nên Android không bao giờ cần
+# giải mã nó (lỗi giải mã nếu có chỉ ghi nhật ký). Tắt: GK_FIX=0.
+GK_FIX = str(CONF.get("GK_FIX", "1")).strip() != "0"
+GK_SH = ("[ -e /system/bin/gatekeeperd ] && { echo GK_HAS; exit 0; }; n=0; t=0; "
+         "for f in /data/system/users/[0-9]*.xml; do [ -f $f ] || continue; grep -q -e profile.MANAGED -e CloneTab $f 2>/dev/null || continue; "
+         "u=${f##*/}; u=${u%.xml}; [ -d /data/system/users/$u ] || continue; t=$((t+1)); F=/data/system/users/$u/gatekeeper.profile.key; "
+         "[ -s $F ] && continue; printf cb > $F && chown system:system $F && chmod 600 $F && n=$((n+1)); done; echo GK_OK $n/$t")
+_GK_SEEN = {}                                                    # tên máy → lúc đã kiểm (vòng 5 phút: 6 giờ / lần)
+def gk_fix(name, p=None, quiet=False):
+    """Ghi dấu khoá hồ sơ clone (xem trên). Trả chữ GK_… ("" khi không phải MuMu / lỗi). Không bao giờ ném lỗi."""
+    if EMU != "mumu" or not GK_FIX: return ""
+    try:
+        p = p or rec(name)
+        i = IDX(p) if p else None
+        if i is None: return ""
+        r = _mumurun(["sh", "-v", i, "-c", GK_SH], 40)
+        o = (r.stdout or "") + (r.stderr or "")
+    except Exception as e:
+        return "" if quiet else print(f"   (clone: dấu khoá hồ sơ lỗi {type(e).__name__}: {e})", flush=True) or ""
+    m = re.search(r"GK_(OK|HAS)( (\d+)/(\d+))?", o)
+    if not m: return ""
+    _GK_SEEN[name] = time.time()
+    if m.group(1) == "OK" and m.group(3) and int(m.group(3)) > 0:
+        print(f"   🧬 {name}: ghi dấu khoá cho {m.group(3)}/{m.group(4)} hồ sơ clone (MuMu A12 thiếu gatekeeper → mở clone không còn sập máy)", flush=True)
+    return m.group(0)
+def cmd_gkfix(a):
+    """phonectl gkfix TÊN [TÊN…] | --all — ghi dấu khoá hồ sơ clone cho máy MuMu Android 12 (đang chạy)."""
+    want = set(a.names or []); v = vms(); n = 0
+    for p in load()["phones"]:
+        if not (a.all or p["name"] in want) or p.get("kind") in ("gpu", "real"): continue
+        if not is_running(p["name"], p, v): continue
+        print(f"{p['name']}: {gk_fix(p['name'], p) or 'bỏ qua'}", flush=True); n += 1
+    print(f"gkfix: {n} máy", flush=True)
 def wait_boot(name, port, apps=True):
     ok = _wait_android(name, port, why="lúc máy vừa bật")   # 16/11k2: canh + sửa sổ khoá ngay trong lúc chờ (giữ suất khởi động)
     _boot_done(name)                                     # Android lên (hoặc quá giờ) → trả suất khởi động cho máy khác
     if ok and gfx_boot_fix(name, port) is None: ok = False      # 03/12a: màn vừa bật đã vẽ hỏng → tự bật lại TRƯỚC khi tối ưu / giao máy
+    if ok and EMU == "mumu" and GK_FIX: gk_fix(name, quiet=True)  # 10/12o: hồ sơ clone có dấu khoá TRƯỚC khi tune bật hồ sơ (A12 thiếu gatekeeper → sập)
     if ok and EMU == "mumu" and MUMU_HP_VERS:                    # 10/12m: bản vá nóng MuMu làm Chrome trắng trang → cất + bật lại 1 lần
         try: ok = _hp_boot(name, port)
         except Exception as e: print(f"   (bản vá MuMu lỗi: {type(e).__name__}: {e})", flush=True)
@@ -5511,6 +5551,12 @@ def cmd_rootfix(a):
             if p.get("root_on") and is_running(p["name"], p): _root_keep(p)
         for p in load()["phones"]:                                  # 22/11: máy có 🌐 proxy mà tiến trình proxy không chạy → bật lại
             if p.get("proxy") and is_running(p["name"], p): _proxy_keep(p)
+        if EMU == "mumu" and GK_FIX:                                # 10/12o: máy đang chạy có hồ sơ clone chưa có dấu khoá → ghi (6 giờ / lần / máy)
+            for p in load()["phones"]:
+                try:
+                    if time.time() - _GK_SEEN.get(p["name"], 0) > 21600 and p.get("kind") not in ("gpu", "real") and is_running(p["name"], p):
+                        gk_fix(p["name"], p, quiet=True)
+                except Exception: pass
         if EMU == "mumu" and MUMU_HP_VERS:                          # 10/12m: máy đang chạy có bản vá nóng MuMu → cất (lần bật sau Chrome hết trắng)
             for p in load()["phones"]:
                 try:
@@ -8300,6 +8346,8 @@ def main():
     lt = s.add_parser("lite"); lt.add_argument("names", nargs="*"); lt.add_argument("--all", action="store_true")
     lt.add_argument("--dry", action="store_true"); lt.add_argument("--undo", action="store_true"); lt.add_argument("--force", action="store_true")
     lt.set_defaults(f=cmd_lite)                                                                         # 10/12f: máy nhẹ 2 (tắt app hệ thống không cần)
+    gk = s.add_parser("gkfix"); gk.add_argument("names", nargs="*"); gk.add_argument("--all", action="store_true")
+    gk.set_defaults(f=cmd_gkfix)                                                                        # 10/12o: clone tab không làm sập MuMu A12
     for nm, fn in (("connect-all", cmd_connect_all), ("reap", cmd_reap), ("perms", cmd_perms), ("capacity", cmd_capacity), ("list", cmd_list),
                    ("memfix", cmd_noop), ("boost", cmd_noop), ("gpuinfo", cmd_noop)):
         s.add_parser(nm).set_defaults(f=fn)
