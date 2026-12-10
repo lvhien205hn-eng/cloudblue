@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120505 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121002 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  panel.py — BẢNG ĐIỀU KHIỂN CloudBlue trên Windows (LDPlayer 9 · MuMu · MEmu)
 #  Mở: bấm đúp biểu tượng "BlueRoblox" trên Desktop  (hoặc: pythonw C:\blue\panel.py)
@@ -357,6 +357,53 @@ def cmd_pids(rx):
                              capture_output=True, text=True, creationflags=NOWIN, timeout=60).stdout or ""
     except Exception: return []
     return [int(x) for x in out.split() if x.strip().isdigit() and int(x) != os.getpid()]
+
+ELEV_MARK = os.path.join(LOGS, "bang-nang-quyen.json")    # 10/12b: lần bảng quyền thường vừa chuyển sang tác vụ Admin
+TASK_NAME = "BlueRoblox"
+
+def _task_highest():
+    """10/12b · tác vụ BlueRoblox chạy "quyền cao nhất"? True · False (tác vụ quyền thường / không có) · None (không đọc được)."""
+    try:
+        q = subprocess.run(["schtasks", "/query", "/tn", TASK_NAME, "/xml"], capture_output=True, creationflags=NOWIN, timeout=20)
+    except Exception: return None
+    if q.returncode != 0: return False if b"ERROR: The system cannot find" in (q.stderr or b"") else None
+    x = q.stdout or b""
+    for enc in ("utf-16", "utf-8"):
+        try:
+            t = x.decode(enc)
+            if "<Task" in t: return "HighestAvailable" in t
+        except Exception: pass
+    return None
+
+def handoff_admin(lock, wait=25.0):
+    """10/12b — BẢNG MỞ BẰNG QUYỀN THƯỜNG → TỰ CHUYỂN SANG BẢNG ADMIN. 10/12 win6: có người bấm đúp mở bảng (quyền thường) trong khi
+       dịch vụ / máy khách chạy Admin → bảng không tắt được trình phát hình Admin cũ còn giữ cổng (bản mới bật lại hỏng mỗi 15 giây),
+       cloudphoned con của bảng cũng quyền thường → VPS trung chuyển "cần quyền Admin", tự cập nhật hỏng, MuMu lẫn quyền mà không tự sửa
+       được (chỉ còn cách khởi động lại Windows). Nay: bảng quyền thường + tác vụ BlueRoblox chạy quyền cao nhất (đã tạo sẵn bằng
+       🔑 Tự đăng nhập + tự chạy) → nhả khoá 1 bảng, chạy tác vụ (Windows KHÔNG hỏi UAC) rồi thoát; bảng Admin mở lên tự bật A→Z.
+       Tác vụ không mở được bảng mới trong `wait` giây → giữ bảng này như cũ. Vừa chuyển (< 2 phút) mà vẫn quyền thường → không chuyển nữa.
+       True = đã có bảng mới, bản này thoát. Máy chính (MAY_CHINH=1) / đã Admin / CB_NO_ELEVATE=1 → không làm gì."""
+    if os.name != "nt" or is_admin() or may_chinh() or str(os.environ.get("CB_NO_ELEVATE", "")).strip() == "1": return False
+    now = time.time()
+    try:
+        with open(ELEV_MARK, encoding="utf-8") as fh: j = json.load(fh)
+        if now - float(j.get("t", 0)) < 120: return False
+    except Exception: pass
+    if _task_highest() is False: return False
+    try:
+        with open(ELEV_MARK, "w", encoding="utf-8") as fh: json.dump({"t": now, "pid": os.getpid()}, fh)
+    except Exception: pass
+    try: lock.close()
+    except Exception: pass
+    try: r = subprocess.run(["schtasks", "/run", "/tn", TASK_NAME], capture_output=True, creationflags=NOWIN, timeout=20)
+    except Exception: r = None
+    if r is not None and r.returncode == 0:
+        t0 = time.time()
+        while time.time() - t0 < wait:
+            time.sleep(1.5)
+            if [p for p in cmd_pids(r"panel\.py") if p != os.getpid()]: return True     # bảng mới (Admin) đã lên → nó giữ khoá
+    return False
+
 
 def adb_pid():
     """PID của adb SERVER (tiến trình đang nghe cổng 5037) — KHÔNG phải các lệnh adb chạy thoáng qua
@@ -1265,4 +1312,8 @@ if __name__ == "__main__":
         if "--auto" not in sys.argv:          # 14/11: bản tự chạy lúc đăng nhập thứ 2 (tác vụ + lối tắt) → thoát êm, không hiện hộp thoại
             ctypes.windll.user32.MessageBoxW(0, "Bảng điều khiển CloudBlue đang mở rồi.", "CloudBlue", 0)
         sys.exit(0)
+    if handoff_admin(_lock): sys.exit(0)      # 10/12b: bảng quyền thường → bảng Admin (tác vụ BlueRoblox) thay chỗ
+    if _lock.fileno() == -1:                  # đã nhả khoá mà tác vụ không mở được bảng mới → lấy lại khoá, chạy như cũ
+        try: _lock = socket.socket(); _lock.bind(("127.0.0.1", 47123))
+        except OSError: sys.exit(0)           # bảng mới lên muộn đã giữ khoá → bản này thoát
     App(auto="--auto" in sys.argv).root.mainloop()
