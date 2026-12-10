@@ -3536,10 +3536,66 @@ def cmd_brandscan(a):
     print(f"BRAND_KQ ban_android={len(scans)}")
 
 
+# 10/12m · 🩹 BẢN VÁ NÓNG MuMu LÀM CHROME TRẮNG TRANG. MuMu tự tải "bản vá nóng" vào /data/system/etc/mumu-configs (nhãn
+# persist.sys.hot_update_working_tag 12.2662 > ro.build.hot_update_system_tag 12.2554, tải 09/12) → trên Android 12 zygote riêng của
+# Chrome / Chromium (app zygote) sập ngay khi mở (SIGSEGV strncmp NULL) → trang nào cũng trắng (Firefox vẫn chạy). Máy tải bản vá hỏng thì
+# KHÔNG có thư mục đó + nhãn = bản theo máy → Chrome chạy bình thường (đo 10/12 trên 7 máy chủ). Cách sửa (adb thường làm được, không cần
+# root): cất nguyên thư mục bản vá → mumu-configs.cbold (giữ lại, admin mumuhp unclean trả được) · nhãn về bản theo máy · ô chặn file tạm
+# tải về (thư mục 000 có 1 file bên trong) → MuMu không tải lại. Có tác dụng từ lần khởi động sau → lúc máy vừa bật mà phải cất thì
+# khởi động lại thêm 1 lần trước khi giao máy (tối đa 1 lần / 30 phút / máy). Đã thử bd7 (win83) + máy admin (win82): Google tải được.
+# MUMU_HP_CLEAN = danh sách bản Android áp dụng (mặc định "12"; "0" = tắt).
+MUMU_HP_VERS = [v for v in re.split(r"[ ,;]+", str(CONF.get("MUMU_HP_CLEAN", "12")).strip()) if re.fullmatch(r"\d{1,2}", v) and v != "0"]
+_HP_D = "/data/system/etc/mumu-configs"
+def mumu_hp_sh(vers):
+    """Lệnh shell (adb thường): in HP_SKIP (không phải bản Android cần sửa) / HP_OK (sạch) / HP_CLEAN (vừa cất bản vá) / HP_FAIL."""
+    D = _HP_D
+    return ('R=$(getprop ro.build.version.release); case " ' + " ".join(vers) + ' " in *" $R "*) ;; *) echo HP_SKIP; exit 0;; esac; '
+            f'D={D}; S=$(getprop ro.build.hot_update_system_tag); W=$(getprop persist.sys.hot_update_working_tag); A=$(getprop persist.sys.hot_update_data_tag); '
+            'X=; if [ -n "$S" ]; then [ "$W" != "$S" ] && X=1; [ -n "$A" ] && [ "$A" != "$S" ] && X=1; fi; '
+            'for f in cr7 shared_libs; do [ -e $D/$f ] && X=1; done; '
+            'if [ -n "$X" ]; then mkdir -p /data/local/tmp/cbhp; [ -s /data/local/tmp/cbhp/tag ] || echo "$W $A" > /data/local/tmp/cbhp/tag; '
+            'if [ -d $D ]; then O=$D.cbold; [ -e $O ] && O=$D.cbold.$(date +%s); mv $D $O || { echo HP_FAIL mv; exit 0; }; fi; mkdir -p $D; chmod 755 $D; '
+            '[ -n "$S" ] && setprop persist.sys.hot_update_working_tag $S && setprop persist.sys.hot_update_data_tag $S; fi; '
+            'if [ ! -d $D/file-update.config.tmp ]; then rm -f $D/file-update.config.tmp; mkdir -p $D/file-update.config.tmp && '
+            'touch $D/file-update.config.tmp/cb; chmod 000 $D/file-update.config.tmp; fi; '
+            # #55 (chủ 10/12 17:41 "xoá cái bản lỗi đi, bản nào chạy được thì mới giữ lại"): máy đã SẠCH (lần kiểm sau lúc cất) → xoá hẳn
+            # bản vá lỗi đã cất (.cbold…) + bản nén sao lưu; thư mục con của root (app) adb thường không xoá được thì để đó
+            'if [ -n "$X" ]; then echo HP_CLEAN; else if ls -d $D.cbold* >/dev/null 2>&1; then rm -rf $D.cbold* /data/local/tmp/cbhp/mc.tgz 2>/dev/null; '
+            'su -c "rm -rf $D.cbold*" >/dev/null 2>&1; fi; echo HP_OK; fi')
+_HP_SEEN = {}                                                     # cổng → lúc thấy máy sạch (vòng 5 phút: 30 phút mới kiểm lại 1 lần)
+def mumu_hp_keep(name, port, force=False):
+    """Kiểm + cất bản vá nóng MuMu (xem trên). Trả mã HP_… ("" khi không chạy / lỗi adb). Không bao giờ ném lỗi."""
+    if EMU != "mumu" or not MUMU_HP_VERS or not port: return ""
+    if not force and time.time() - _HP_SEEN.get(str(port), 0) < 1800: return "HP_OK"
+    try: o = adb("-s", f"127.0.0.1:{port}", "shell", mumu_hp_sh(MUMU_HP_VERS), timeout=60).stdout or ""
+    except Exception: return ""
+    m = re.findall(r"HP_[A-Z]+", o); t = m[-1] if m else ""
+    if t in ("HP_OK", "HP_SKIP"): _HP_SEEN[str(port)] = time.time()
+    if t == "HP_CLEAN": print(f"   🩹 {name}: đã cất bản vá nóng MuMu (làm Chrome trắng trang) — có tác dụng từ lần khởi động sau", flush=True)
+    elif t == "HP_FAIL": print(f"   ⚠ {name}: chưa cất được bản vá nóng MuMu ({_last(o, 60)})", flush=True)
+    return t
+def _hp_boot(name, port):
+    """Lúc máy vừa bật: phải cất bản vá → khởi động lại thêm 1 lần (Chrome mới hết trắng) rồi chờ lên lại. Trả True nếu Android lên."""
+    t = mumu_hp_keep(name, port, force=True)
+    if t != "HP_CLEAN": return True
+    mk = os.path.join(HOME, "redroid", f"hp_rb_{name}")
+    try:
+        if time.time() - os.path.getmtime(mk) < 1800: return True     # vừa khởi động lại vì việc này → không lặp
+    except OSError: pass
+    try: os.makedirs(os.path.dirname(mk), exist_ok=True); open(mk, "w").close()
+    except OSError: pass
+    print(f"   ↻ {name}: khởi động lại 1 lần để bỏ bản vá nóng MuMu (Chrome hết trắng trang)", flush=True)
+    try: adb("-s", f"127.0.0.1:{port}", "reboot", timeout=30)
+    except Exception: return True
+    time.sleep(8)
+    return _wait_android(name, port, why="sau khi bỏ bản vá nóng MuMu")
 def wait_boot(name, port, apps=True):
     ok = _wait_android(name, port, why="lúc máy vừa bật")   # 16/11k2: canh + sửa sổ khoá ngay trong lúc chờ (giữ suất khởi động)
     _boot_done(name)                                     # Android lên (hoặc quá giờ) → trả suất khởi động cho máy khác
     if ok and gfx_boot_fix(name, port) is None: ok = False      # 03/12a: màn vừa bật đã vẽ hỏng → tự bật lại TRƯỚC khi tối ưu / giao máy
+    if ok and EMU == "mumu" and MUMU_HP_VERS:                    # 10/12m: bản vá nóng MuMu làm Chrome trắng trang → cất + bật lại 1 lần
+        try: ok = _hp_boot(name, port)
+        except Exception as e: print(f"   (bản vá MuMu lỗi: {type(e).__name__}: {e})", flush=True)
     if ok:
         try: set_wallpaper(name, port)
         except Exception as e: print("   (ảnh nền lỗi:", e, ")")
@@ -5455,6 +5511,11 @@ def cmd_rootfix(a):
             if p.get("root_on") and is_running(p["name"], p): _root_keep(p)
         for p in load()["phones"]:                                  # 22/11: máy có 🌐 proxy mà tiến trình proxy không chạy → bật lại
             if p.get("proxy") and is_running(p["name"], p): _proxy_keep(p)
+        if EMU == "mumu" and MUMU_HP_VERS:                          # 10/12m: máy đang chạy có bản vá nóng MuMu → cất (lần bật sau Chrome hết trắng)
+            for p in load()["phones"]:
+                try:
+                    if p.get("port") and is_running(p["name"], p): mumu_hp_keep(p["name"], p["port"], force=True)
+                except Exception: pass
     print(f"Root: {ok} máy có root · {setn} máy tắt đã bật sẵn · {wait} máy chờ bật lại · {bad} máy lỗi")
 
 # ---------- ROOT THEO TỪNG APP (cpsu: lệnh su riêng + daemon, chỉ app trong danh sách mới lấy được root) ----------
