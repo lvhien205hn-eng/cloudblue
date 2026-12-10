@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121021 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121022 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -3838,6 +3838,14 @@ RTC_LOSS_BAD = 0.08                                                     # mất 
 #   do mình) → lấy mức mới làm nền. Bộ nén không nhận B / cbrtc cũ → luật cũ. Tắt: STREAM_RTC_FAST=0.
 RTC_FAST = str(C.get("STREAM_RTC_FAST", "1")).strip() != "0"
 RTC_CONG = str(C.get("STREAM_RTC_CONG", "1")).strip() != "0"            # 10/12aa: nhận báo nghẽn sớm R_CONG (GCC ~100 ms / hàng đệm cbrtc đầy) → hạ ngay bằng lệnh B
+# 10/12ac · GIỮ TRẦN THÍCH ỨNG: số đo 2 giờ (routes.vt2h) win61 370 lần "cut", win4 148 mà mỗi máy chủ chỉ vài chục phiên UDP — đường lên nghẽn
+#   theo đợt: hạ → 60 giây sau hết chặn trần, tăng ×1,15 / 5 giây → 1–3 phút lại chạm nghẽn (răng cưa, mỗi lần khách khựng / trễ dồn rồi mới hạ).
+#   Nay phiên bị hạ ≥ 3 lần trong CEIL_S giây (_rtc_fast "cut" + _rtc_cong "cong") → giữ trần = 0,9 × trung vị các mức lúc hạ, trong
+#   60 × 2^(k−2) giây (k=3: 2 phút · 4: 4 · 5: 8 · ≥ 6: 10 phút = RATE_HOLD_MAX); đang giữ mà hạ tiếp → gia hạn. Hết giữ → 5 phút dò chậm
+#   (+5% mỗi 20 giây). Phiên ổn (< 3 lần hạ) như cũ. Tắt: STREAM_RTC_HOLD=0.
+#   k chỉ đếm lần hạ SAU KHI mức đã tăng lại (răng cưa): 1 cú nghẽn mà _rtc_fast + R_CONG hạ dồn 2–4 lần liền (chưa tăng lại) = 1 lần —
+#   mô phỏng: đếm mọi lần hạ thì mạng tụt lẻ mỗi 7–12 phút cũng bị giữ oan (bitrate −15…46%, số lần hạ không giảm).
+RTC_HOLD = str(C.get("STREAM_RTC_HOLD", "1")).strip() != "0"
 RTC_CONG_GAP = 1.0
 RTC_Q_SEV = max(80, _int_conf("STREAM_RTC_Q_SEV", 200))
 RTC_Q_MOD = max(30, _int_conf("STREAM_RTC_Q_MOD", 60))
@@ -5222,7 +5230,8 @@ class Session:
     def _fq_get(self):
         f = self.__dict__.get("_fq")
         if f is None:
-            f = self._fq = {"h": collections.deque(maxlen=90), "mod": 0, "good": 0, "drop_t": 0.0, "drop_d": 0, "chk": False, "ceil": 0, "ceil_t": 0.0}
+            f = self._fq = {"h": collections.deque(maxlen=90), "mod": 0, "good": 0, "drop_t": 0.0, "drop_d": 0, "chk": False, "ceil": 0, "ceil_t": 0.0,
+                            "cuts": collections.deque(maxlen=20), "hold_c": 0, "hold_u": 0.0, "up_t": 0.0}   # 10/12ac: (lúc, mức lúc hạ, mức sau hạ) mỗi lần hạ · trần giữ · giữ tới lúc · lần dò chậm gần nhất
         return f
 
     def _rtc_cong(self, j):
@@ -5244,13 +5253,39 @@ class Session:
         self.ceil_kbps = cur; self.ceil_s = CEIL_S; self.ceil_until = now + 60.0
         self.kbps_cur = new; self.rate_t = now; self.restart_req = "quality"; self.rtc_bad = 0
         self.last_cong = now; self.congest.append(now); self._rate_save(1)
-        vt_note("cong")
+        vt_note("cong"); f.setdefault("cuts", collections.deque(maxlen=20)).append((now, cur, new))     # 10/12ac: nhớ lần hạ (giữ trần thích ứng)
         log(f"  {self.name}: đường UDP — GCC báo nghẽn (" + ("hàng đệm cbrtc đầy" if why == "q" else "trễ tăng")
             + (f" · ước lượng theo trễ {dly} kbps" if dly > 0 else "") + (f" · đang gửi {sent} kbps" if sent > 0 else "")
             + f") → hạ ngay {cur} → {new} kbps (tại chỗ)")
+        if len(f["cuts"]) >= 3: self._rtc_hold(f, now)                    # 10/12ac: < 3 lần hạ → như cũ
+
+    def _rtc_hold(self, f, now):
+        """10/12ac: GIỮ TRẦN THÍCH ỨNG (xem RTC_HOLD) — gọi ngay sau mỗi lần hạ của đường UDP (_rtc_fast / _rtc_cong). k = số lần hạ trong
+           CEIL_S giây, chỉ đếm lần mà mức đã TĂNG lại kể từ lần hạ trước (hạ dồn trong 1 cú nghẽn = 1 lần) ≥ 3 → giữ trần = max(MIN_KBPS,
+           0,9 × trung vị các mức lúc hạ trong CEIL_S giây) trong min(RATE_HOLD_MAX, 60 × 2^(k−2)) giây; đang giữ mà hạ tiếp → gia hạn
+           (không rút ngắn). Nhật ký + vt_note("hold") chỉ lúc BẮT ĐẦU giữ. True = vừa bắt đầu một đợt giữ."""
+        if not RTC_HOLD: return False
+        lv = []; k = 0; prev = None
+        for c in f.get("cuts", ()):
+            t, cur, new = (tuple(c) + (0,))[:3]                            # (lúc, mức lúc hạ, mức sau hạ)
+            if now - t <= CEIL_S:
+                lv.append(int(cur))
+                if prev is None or cur > prev: k += 1                      # mức đã tăng lại từ lần hạ trước → lần hạ mới (răng cưa)
+            prev = new
+        if k < 3: return False
+        lv.sort(); n = len(lv)
+        med = lv[n // 2] if n % 2 else (lv[n // 2 - 1] + lv[n // 2]) / 2
+        hc = max(MIN_KBPS, int(0.9 * med)); hs = int(min(RATE_HOLD_MAX, 60 * 2 ** (k - 2)))
+        hu = float(f.get("hold_u") or 0.0); first = now >= hu
+        f["hold_c"] = hc; f["hold_u"] = max(hu, now + hs)
+        if first:
+            vt_note("hold")
+            log(f"  {self.name}: đường UDP chập chờn ({k} lần hạ / {int(CEIL_S // 60)} phút) → giữ trần {hc} kbps trong {hs} giây")
+        return first
 
     def _rtc_fast(self, now, j, cur, loss, bwe, frz):
-        """10/12a: bộ điều nhanh của đường UDP (xem RTC_FAST). Mỗi giây 1 lần (số liệu cbrtc). True = đã xử lý (bỏ luật cũ)."""
+        """10/12a: bộ điều nhanh của đường UDP (xem RTC_FAST). Mỗi giây 1 lần (số liệu cbrtc). True = đã xử lý (bỏ luật cũ).
+           10/12ac: hạ lặp lại (≥ 3 lần / CEIL_S giây) → giữ trần rồi dò chậm (xem RTC_HOLD, _rtc_hold)."""
         f = self._fq_get()
         try: r = int(j.get("rtt") or 0)
         except (TypeError, ValueError): r = 0
@@ -5281,19 +5316,26 @@ class Session:
                 self.ceil_kbps = cur; self.ceil_s = CEIL_S; self.ceil_until = now + 60.0
                 self.kbps_cur = new; self.rate_t = now; self.restart_req = "quality"; self.rtc_bad = 0
                 self.last_cong = now; self.congest.append(now); self._rate_save(1)
-                vt_note("cut")
+                vt_note("cut"); f.setdefault("cuts", collections.deque(maxlen=20)).append((now, cur, new))     # 10/12ac: nhớ lần hạ (giữ trần thích ứng)
                 log(f"  {self.name}: đường UDP " + (f"trễ dồn +{d} ms" if d >= RTC_Q_MOD else f"mất {loss * 100:.0f}% gói" if loss >= 0.05 else "app đứng hình")
                     + (f" · ước lượng {bwe} kbps" if bwe > 0 else "") + f" → hạ ngay {cur} → {new} kbps (tại chỗ)")
+                if len(f["cuts"]) >= 3: self._rtc_hold(f, now)            # 10/12ac: < 3 lần hạ → như cũ
             return True
         cap = int(self.kbps_cap or 0)
         step, every = (1.15, 5.0) if self.net == "c" else (1.25, 4.0)
         if cap and cur < cap and f["good"] >= every and gap >= every and now - f["drop_t"] >= 10:
             new = int(min(cap, cur * step + 50))
             if f["ceil"] and now - f["ceil_t"] < 60: new = int(min(new, max(cur, f["ceil"] * 0.95)))
+            hu = float(f.get("hold_u") or 0.0); probe = False
+            if now < hu: new = min(new, int(f.get("hold_c") or new))       # 10/12ac: đang giữ trần (đường lên chập chờn) → không vượt
+            elif hu and now - hu < 300:                                      # 10/12ac: hết giữ chưa quá 5 phút → dò chậm: +5% mỗi 20 giây (mốc riêng up_t)
+                probe = True
+                new = min(new, int(cur * 1.05)) if now - float(f.get("up_t") or 0.0) >= 20 else cur
             if new >= cur * 1.04:
                 f["good"] = 0; self.kbps_cur = new; self.rate_t = now; self.restart_req = "quality"
+                if probe: f["up_t"] = now
                 if new >= cap * 0.9: self._rate_save(-1)
-                log(f"  {self.name}: đường UDP yên (trễ dồn {d} ms, mất {loss * 100:.1f}%) → tăng {cur} → {new} kbps")
+                log(f"  {self.name}: đường UDP yên (trễ dồn {d} ms, mất {loss * 100:.1f}%) → tăng {cur} → {new} kbps" + (" · dò chậm" if probe else ""))
         return True
 
     def _rtt_bloat(self, now, rtt):
