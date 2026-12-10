@@ -682,12 +682,23 @@ def wait_not_creating(limit=600):
         if time.time() - said > 60: say("   … đang tạo / nâng cấp máy khách — chờ xong rồi mới bật lại nhận đơn (tối đa 10 phút)"); said = time.time()
         time.sleep(10)
 
+CYC_STUCK = 600                                   # 10/12r · lệnh khởi động lại máy khách chạy quá 10 phút = treo (bình thường 1–3 phút)
+
 def wait_no_cycles(limit=300):
     """16/11e: cpapi đang chạy lệnh khởi động lại / đổi cấu hình cho khách → chờ xong rồi mới bật lại cpapi (tối đa 5 phút).
-       Bật lại cpapi lúc đó: máy vẫn khởi động lại bình thường nhưng app / web của khách mất theo dõi việc đang làm."""
+       Bật lại cpapi lúc đó: máy vẫn khởi động lại bình thường nhưng app / web của khách mất theo dõi việc đang làm.
+       10/12r · hết 5 phút mà mọi lệnh còn lại đều đã chạy ≥ CYC_STUCK (treo — win5 10/12 kẹt cả buổi, cpapi mãi không lên bản mới)
+       → vẫn bật lại cpapi: kill() KHÔNG dùng /T nên lệnh đó KHÔNG bị tắt, máy khách không bị ảnh hưởng."""
     t0 = time.time(); said = 0
-    while procs(CYCLE_RX):
-        if time.time() - t0 >= limit: return False
+    while True:
+        pr = procs(CYCLE_RX)
+        if not pr: break
+        if time.time() - t0 >= limit:
+            if all(age >= CYC_STUCK for _, age in pr):
+                say(f"   ⚠ lệnh khởi động lại máy khách chạy quá {CYC_STUCK // 60} phút (treo, pid {', '.join(str(p) for p, _ in pr)}) — "
+                    "vẫn bật lại công cụ máy (lệnh đó không bị tắt, máy khách không ảnh hưởng)")
+                return True
+            return False
         if time.time() - said > 60: say("   … khách đang khởi động lại / đổi cấu hình máy — chờ xong rồi mới bật lại công cụ máy (tối đa 5 phút)"); said = time.time()
         time.sleep(10)
     return True
