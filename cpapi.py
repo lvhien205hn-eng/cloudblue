@@ -3761,6 +3761,13 @@ class H(BaseHTTPRequestHandler):
                             "| tail -n 140", 120)
             o_ = out(r); i_ = o_.find("---LOG")
             return self.send_json(200, {"ok": True, "out": (o_[:i_][:9000] + o_[i_:][-16000:]) if i_ >= 0 else o_[-24000:]})
+        if act == "clog" and self.command == "GET":       # 10/12k · CHỈ ADMIN, chỉ đọc: lọc nhật ký máy theo mẫu (dò lỗi trình duyệt / tiến trình)
+            if not me["admin"]: return self.send_json(403, {"error": "Chỉ admin."})
+            pat = str(q.get("p") or "").strip(); n_ = int(_num(q.get("n") or 200, 20, 600, 200))
+            if not re.fullmatch(r"[\w.:|()/ -]{2,160}", pat): return self.send_json(400, {"error": "Mẫu không hợp lệ."})
+            r = shell(port, f"logcat -d -t 60000 2>/dev/null | grep -iE '{pat}' | grep -vE 'nemuinit|RecentTaskMonitor|avc: ' | tail -n {n_}; "
+                            "echo ---PS; ps -A -o USER,PID,PPID,RSS,S,NAME 2>/dev/null | grep -iE 'zygote|chrom|sandbox|privileged|webview'", 90)
+            return self.send_json(200, {"ok": True, "out": out(r)[-30000:]})
         if act == "pkgon" and self.command == "POST":     # 10/12k · CHỈ ADMIN: bật lại 1 app hệ thống đã bị tắt (dò app nào làm Chromium trắng)
             if not me["admin"]: return self.send_json(403, {"error": "Chỉ admin."})
             pk = str(self.jbody().get("pkg") or "").strip()
