@@ -293,7 +293,9 @@ public class Home extends Activity {
     String t(String a, String b) { return vi ? a : b; }
     boolean on(String k, boolean d) { return sp.getBoolean(k, d); }
     /** nền: 1 = hình nền của máy (MẶC ĐỊNH — máy chủ đặt sẵn ảnh CloudBlue, khách tự đổi thì giữ ảnh của khách) · 0 = ảnh CloudBlue nằm sẵn trong app · 2 = nền màu CloudBlue */
-    int bgMode() { return sp.contains("bg") ? sp.getInt("bg", 1) : 1; }
+    /* 10/12e (chủ shop: "luôn vào giao diện CloudBlue và phải có nền của nó — bắt buộc"): nền LUÔN là ảnh CloudBlue đóng sẵn trong app
+       (không còn "hình nền của máy" → không bao giờ lộ hình nền của giả lập); app thiếu ảnh / hết bộ nhớ → nền màu CloudBlue. */
+    int bgMode() { return hasWall() ? 0 : 2; }
     boolean hasWall() { return !wallMissing && getResources().getIdentifier("cb_wall", "drawable", getPackageName()) != 0; }
     /** Ảnh CloudBlue đã cắt + co vừa khít màn w×h (giữ sẵn, đổi cỡ màn mới làm lại). Không có ảnh / hết bộ nhớ → null (vẽ nền màu). */
     Bitmap wallFor(int w, int h) {
@@ -642,14 +644,12 @@ public class Home extends Activity {
         PopupMenu m = new PopupMenu(this, anchor);
         Menu mn = m.getMenu();
         mn.add(0, 1, 0, t("Tất cả ứng dụng", "All apps"));
-        mn.add(0, 2, 0, t("Đổi hình nền", "Change wallpaper"));
         mn.add(0, 3, 0, t("Tuỳ chỉnh màn hình chính", "Home settings"));
         mn.add(0, 4, 0, t("Cài đặt máy", "Device settings"));
         m.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
             @Override public boolean onMenuItemClick(android.view.MenuItem it) {
                 switch (it.getItemId()) {
                     case 1: openDrawer(false); break;
-                    case 2: wallpaper(); break;
                     case 3: settings(); break;
                     case 4: try { startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { } break;
                     default: return false;
@@ -658,13 +658,6 @@ public class Home extends Activity {
             }
         });
         m.show();
-    }
-
-    void wallpaper() {
-        try {
-            startActivity(Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), t("Đổi hình nền", "Change wallpaper")));
-            sp.edit().putInt("bg", 1).apply(); applyGrid();                        // chọn hình riêng → hiện hình nền của máy thay ảnh CloudBlue
-        } catch (Exception e) { toast(t("Máy này không có trình chọn hình nền", "No wallpaper picker on this device")); }
     }
 
     void settings() {
@@ -677,7 +670,6 @@ public class Home extends Activity {
                 t("Cỡ biểu tượng: ", "Icon size: ") + sizes[Math.max(0, Math.min(2, sp.getInt("icon", 1)))],
                 t("Số cột: ", "Columns: ") + (cols == 0 ? t("Tự động", "Auto") : String.valueOf(cols)),
                 t("Tên ứng dụng: ", "App names: ") + (on("labels", true) ? t("Hiện", "Shown") : t("Ẩn", "Hidden")),
-                t("Nền: ", "Background: ") + (bgMode() == 1 ? t("Hình nền của máy", "Device wallpaper") : bgMode() == 2 ? t("Màu CloudBlue", "CloudBlue colour") : t("Ảnh CloudBlue", "CloudBlue picture")),
                 t("App mới cài tự ra màn chính: ", "Add new apps to home: ") + (on("auto_add", true) ? t("Bật", "On") : t("Tắt", "Off")),
                 vi ? "Ngôn ngữ: Tiếng Việt  (bấm để đổi sang English)" : "Language: English  (tap for Tiếng Việt)",
         };
@@ -688,9 +680,8 @@ public class Home extends Activity {
                 else if (which == 1) e.putInt("icon", (sp.getInt("icon", 1) + 1) % 3);
                 else if (which == 2) { int c = sp.getInt("cols", 0); e.putInt("cols", c == 0 ? 4 : c >= 6 ? 0 : c + 1); }
                 else if (which == 3) e.putBoolean("labels", !on("labels", true));
-                else if (which == 4) e.putInt("bg", (bgMode() + 2) % 3);                          // 1 → 0 → 2 → 1
-                else if (which == 5) e.putBoolean("auto_add", !on("auto_add", true));
-                else if (which == 6) { e.putString("lang", vi ? "en" : "vi").commit(); reopenSettings = true; recreate(); return; }
+                else if (which == 4) e.putBoolean("auto_add", !on("auto_add", true));
+                else if (which == 5) { e.putString("lang", vi ? "en" : "vi").commit(); reopenSettings = true; recreate(); return; }
                 e.apply();
                 if (which == 1) loadApps();                        // cỡ biểu tượng đổi → vẽ lại ảnh biểu tượng
                 applyGrid(); settings();
