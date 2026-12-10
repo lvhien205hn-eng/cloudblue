@@ -3751,11 +3751,16 @@ class H(BaseHTTPRequestHandler):
 
         if act == "cdiag" and self.command == "GET":      # 10/12k · CHỈ ADMIN, chỉ đọc: vì sao Chromium trắng trang (app bị tắt, tiến trình, nhật ký)
             if not me["admin"]: return self.send_json(403, {"error": "Chỉ admin."})
-            r = shell(port, "echo ---DIS; pm list packages -d 2>/dev/null; echo ---LITE; cat /data/local/tmp/.cb_lite2 2>/dev/null; "
-                            "echo ---PS; ps -A -o USER,PID,NAME 2>/dev/null | grep -iE 'chrom|zygote|webview'; "
-                            "echo ---WV; settings get global webview_provider; dumpsys webviewupdate 2>/dev/null | head -n 12; "
-                            "echo ---LOG; logcat -d -t 6000 2>/dev/null | grep -iE 'chromium|cr_|ChildProcess|Sandboxed|isolat|AppZygote|ActivityManager.*(chrom|denied|Unable)' | tail -n 160", 90)
-            return self.send_json(200, {"ok": True, "out": out(r)[-24000:]})
+            pk_ = "com.android.chromium" if q.get("pkg") != "chrome" else "com.android.chrome"
+            r = shell(port, "echo ---DIS; pm list packages -d 2>/dev/null | head -n 60; echo ---LITE; cat /data/local/tmp/.cb_lite2 2>/dev/null; "
+                            "echo ---PS; ps -A -o USER,PID,RSS,NAME 2>/dev/null | grep -iE 'chrom|zygote|webview|sandbox|privileged'; "
+                            "echo ---MEM; grep -E 'MemTotal|MemAvailable|SwapFree' /proc/meminfo; "
+                            f"echo ---PROC; dumpsys activity processes {pk_} 2>/dev/null | grep -E 'ProcessRecord|isolated|bad|crash' | head -n 30; "
+                            "echo ---LOG; logcat -d -t 20000 2>/dev/null | grep -vE 'nemuinit|RecentTaskMonitor|Watchdog|gpu fence|AccService|TranslateGame' "
+                            "| grep -iE 'chromium|cr_|ChildProcess|Sandboxed|isolat|AppZygote|zygote|ActivityManager.*(chrom|denied|Unable|Start proc|Killing|died)|seccomp|SELinux|avc:' "
+                            "| tail -n 140", 120)
+            o_ = out(r); i_ = o_.find("---LOG")
+            return self.send_json(200, {"ok": True, "out": (o_[:i_][:9000] + o_[i_:][-16000:]) if i_ >= 0 else o_[-24000:]})
         if act == "pkgon" and self.command == "POST":     # 10/12k · CHỈ ADMIN: bật lại 1 app hệ thống đã bị tắt (dò app nào làm Chromium trắng)
             if not me["admin"]: return self.send_json(403, {"error": "Chỉ admin."})
             pk = str(self.jbody().get("pkg") or "").strip()
