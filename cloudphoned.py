@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121022 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121102 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -2167,6 +2167,15 @@ RELAY_FILE = os.path.join(HOME, "vnrelay.py")
 RELAY_STATE_F = os.path.join(HOME, "logs", "relay.json")
 RELAY_LOG_F = os.path.join(HOME, "logs", "relay.log")
 RELAY_AUTO = (CFG.get("RELAY_AUTO", "1") or "1").strip() != "0" and not may_chinh(CFG)   # 05/12: máy chính (MAY_CHINH=1) không cài VPS trung chuyển
+RELAY_EVERY_S = 1800
+_relay_t = [0.0]
+
+def relay_due(n, now_t):
+    """11/12h · tới lượt gọi vnrelay chưa: vòng thứ 12 (~3 phút sau khi bật) rồi cứ đủ RELAY_EVERY_S giây ĐỒNG HỒ THẬT
+       (trước đếm vòng → máy chủ vòng chậm vài giờ mới chạy). Tới lượt → ghi mốc, trả True."""
+    if n == 12 or (n > 12 and abs(now_t - _relay_t[0]) >= RELAY_EVERY_S):
+        _relay_t[0] = now_t; return True
+    return False
 
 def relay_info(path=None):
     """Trạng thái VPS trung chuyển của máy chủ này (vnrelay.py ghi logs/relay.json) → web (thẻ máy chủ). Chưa có gì → None."""
@@ -5049,7 +5058,7 @@ if __name__ == "__main__":
             bg_job("quyen", _bg_quyen)
         if WIN and FOLLOW_ON and n % 20 == 17:   # 23/11f · ~5 phút: máy chủ khác đã chạy ổn bản mới → tự cập nhật theo (luồng riêng)
             bg_job("follow", _bg_follow)
-        if WIN and RELAY_AUTO and (n == 12 or n % 120 == 72):   # 30/11a · ~3 phút sau khi bật rồi ~30 phút / lần: VPS trung chuyển (vnrelay.py)
+        if WIN and RELAY_AUTO and relay_due(n, time.time()):   # 30/11a · 11/12h: ~3 phút sau khi bật rồi 30 phút ĐỒNG HỒ THẬT / lần: VPS trung chuyển (vnrelay.py)
             bg_job("relay", _bg_relay)
         if WIN and not emu_none() and n % 20 == 15:            # 10/12c · ~5 phút xem tới lượt chưa: 🖼 ảnh nền CloudBlue cho mọi máy đang chạy (6 giờ / lần)
             bg_job("wpall", _bg_wp_all)
