@@ -610,5 +610,64 @@ finally:
     for k, v in _saved.items():
         setattr(HR, k, v)
 
+
+def run_setup(sb_fn, win=False, http_fn=None):
+    """cmd_setup với web / GitHub / Windows giả (như mục 7) → (rc, lỗi, stdout, lệnh run2 + ps, thư mục gốc giả)."""
+    keys = ("sb", "http_get", "run2", "ps", "task_create", "is_admin", "detect_public_ip", "detect_lan_ip", "lock_secret_acl", "cf", "upnp_wan_ip",
+            "ensure_cbturn", "WIN")
+    saved = {k: getattr(HR, k) for k in keys}
+    calls = []
+    home_s = tempfile.mkdtemp(prefix="hr1112i-setup2-")
+    try:
+        HR.set_home(home_s)
+        HR.WIN = win
+        HR.sb = sb_fn
+        HR.http_get = http_fn or fake_http
+        HR.run2 = lambda cmd, t=30: (calls.append(" ".join(str(x) for x in cmd)) or (0, "valid"))
+        HR.ps = lambda script, t=90: (calls.append("PS " + script) or (0, ""))
+        HR.task_create = lambda script_path=None: True
+        HR.is_admin = lambda: True
+        HR.detect_public_ip = lambda: IP1
+        HR.detect_lan_ip = lambda: LAN
+        HR.lock_secret_acl = lambda p: True
+        HR.cf = lambda *a, **k: {"success": True, "result": []}
+        HR.upnp_wan_ip = lambda *a, **k: None
+        HR.ensure_cbturn = lambda c=None, hr_dir=None, local_cands=None: saved["ensure_cbturn"](c, hr_dir, [cbturn_exe])
+        rc_, err_, out_ = quiet(HR.cmd_setup, {"MAY_CHINH": "1", "SUPABASE_URL": "https://ex.invalid", "SUPABASE_SERVICE_KEY": SB_KEY})
+        return rc_, err_, out_, calls, home_s
+    finally:
+        for k, v in saved.items():
+            setattr(HR, k, v)
+
+
+print("12. setup chạy lại: dòng id=2 đã có → chỉ PATCH trường kỹ thuật, GIỮ NGUYÊN enabled / prio / nodes / label admin đã đặt")
+EXIST = dict(PL, id=2, enabled=True, kind="home", prio=5, nodes="23", label="Nhà mới", host="h1.cloudblue.vn", addr=IP2, direct_host=IP2, token=TOK, stat={"ok": True})
+_wrote = []
+
+
+def sb_exist(c, method, q, body=None, prefer=None):
+    if method == "GET" and "id=eq.1" in q:
+        return 200, [dict(PL, id=1)], ""
+    if method == "GET" and "id=eq.2" in q:
+        return 200, [dict(EXIST)], ""
+    if method in ("PATCH", "POST"):
+        _wrote.append((method, q, body))
+        return 204, None, ""
+    return 200, [], ""
+
+
+rc12, e12, out12, _, _ = run_setup(sb_exist)
+pb12 = _wrote[0][2] if _wrote else {}
+ck("PATCH cloud_relay?id=eq.2 (không POST) · KHÔNG gửi enabled / prio / nodes / label · vẫn ghi addr mới, mã cũ, kind home, host, frp_ver",
+   e12 is None and rc12 == 0 and [x[:2] for x in _wrote] == [("PATCH", "cloud_relay?id=eq.2")] and not (set(HR.ADMIN_KEYS) & set(pb12))
+   and set(HR.ADMIN_KEYS) == {"enabled", "prio", "nodes", "label"} and pb12.get("addr") == IP1 and pb12.get("direct_host") == IP1
+   and pb12.get("token") == TOK and pb12.get("kind") == "home" and pb12.get("host") == "h1.cloudblue.vn" and pb12.get("frp_ver") == "0.72.0", (e12, _wrote))
+ck("câu báo setup chạy lại: 'đã có — chỉ cập nhật trường kỹ thuật' · 'giữ nguyên Bật/Tắt … (đang BẬT)' · không lộ mã / IP",
+   "đã có — chỉ cập nhật trường kỹ thuật" in out12 and "giữ nguyên Bật/Tắt" in out12 and "(đang BẬT)" in out12
+   and TOK not in out12 and IP1 not in out12 and IP2 not in out12, out12[-700:])
+p_new = HR.build_upsert_payload(PL, cfg_def, IP1, TOK)
+ck("tạo lần đầu vẫn đủ: enabled=False · prio 10 · nodes None · label 'Nhà FPT' (mục 7 thử qua cmd_setup → POST)",
+   p_new.get("enabled") is False and p_new.get("prio") == 10 and "nodes" in p_new and p_new["nodes"] is None and p_new.get("label") == "Nhà FPT", p_new)
+
 print(f"\nTổng kết test_1112i_homerelay: {OK}/{OK + FAIL} đạt")
 sys.exit(0 if FAIL == 0 else 1)

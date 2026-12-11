@@ -418,9 +418,13 @@ def firewall_delete_cmds(hr_dir, pl, cfg):
             for name, _, _, _ in firewall_rules(hr_dir, pl, cfg)]
 
 
-def build_upsert_payload(pl, cfg, pub_ip, token):
-    """Dữ liệu ghi vào dòng cloud_relay id=HOME_RELAY_ID lúc setup (enabled=False, kind='home', prio=10)."""
-    return {
+ADMIN_KEYS = ("enabled", "label", "prio", "nodes")   # admin chỉnh trên web (bảng Các trung chuyển) — setup chạy lại KHÔNG ghi đè
+
+
+def build_upsert_payload(pl, cfg, pub_ip, token, existing=False):
+    """Dữ liệu ghi vào dòng cloud_relay id=HOME_RELAY_ID lúc setup. Tạo lần đầu: đủ trường (enabled=False, kind='home', prio=10, nodes=None).
+       Dòng ĐÃ có (setup chạy lại, VD chỉ để cập nhật Caddy): chỉ các trường kỹ thuật — giữ nguyên enabled / prio / nodes / label admin đã đặt."""
+    d = {
         "enabled": False,
         "kind": "home",
         "label": "Nhà FPT",
@@ -438,6 +442,10 @@ def build_upsert_payload(pl, cfg, pub_ip, token):
         "token": token,
         "https_port": None if int(cfg["https_port"]) == 443 else int(cfg["https_port"]),
     }
+    if existing:
+        for k in ADMIN_KEYS:
+            d.pop(k, None)
+    return d
 
 
 def _is_missing_v96(code, err_text):
@@ -1332,14 +1340,15 @@ def cmd_setup(c=None, force=False):
     if not task_create():
         raise Stop("Không tạo được tác vụ %s (Task Scheduler)." % TASK)
 
-    say("7/7 Dò IP nhà và ghi dòng cloud_relay id=%d (enabled=false)…" % cfg["id"])
+    say("7/7 Dò IP nhà và ghi dòng cloud_relay id=%d (%s)…" % (
+        cfg["id"], "đã có — chỉ cập nhật trường kỹ thuật" if existing else "tạo mới, enabled=false"))
     pub_ip = detect_public_ip()
     if not pub_ip:
         raise Stop("Không dò được IP công khai của mạng nhà qua HTTPS (https://1.1.1.1 và https://1.0.0.1 /cdn-cgi/trace đều thất bại) — chưa ghi gì.")
     nat_w, nat_msg = nat_diag(pub_ip, upnp_wan_ip())
     say("   %s NAT: %s" % ("⚠" if nat_w else "·", nat_msg))
-    payload = build_upsert_payload(pl, cfg, pub_ip, token)
-    if existing:
+    payload = build_upsert_payload(pl, cfg, pub_ip, token, existing=bool(existing))
+    if existing:                         # chạy lại: chỉ trường kỹ thuật — Bật / ưu tiên / máy chủ áp dụng / tên admin đặt trên web giữ nguyên
         code_w, _, err_w = sb(c, "PATCH", "cloud_relay?id=eq.%d" % cfg["id"], payload, prefer="return=minimal")
     else:
         code_w, _, err_w = sb(c, "POST", "cloud_relay", dict(payload, id=cfg["id"]), prefer="return=minimal")
@@ -1356,8 +1365,9 @@ def cmd_setup(c=None, force=False):
         ok_t = task_restart()
         say("   Tác vụ %s: %s" % (TASK, "đã bật — frps / Caddy / cbturn chạy nền với cấu hình mới" if ok_t
                                   else "chưa bật được — khởi động lại máy hoặc chạy: schtasks /Run /TN " + TASK))
-    say("✓ Cài đặt trung chuyển nhà hoàn tất (host=%s · id=%d · IP=%s · đang TẮT cho tới khi chạy `on`)."
-        % (cfg["host"], cfg["id"], mask_ip(pub_ip)))
+    on_txt = ("đang TẮT cho tới khi chạy `on` / bật trên web" if not existing
+              else "giữ nguyên Bật/Tắt · ưu tiên · máy chủ áp dụng như trên web (%s)" % ("đang BẬT" if existing.get("enabled") else "đang TẮT"))
+    say("✓ Cài đặt trung chuyển nhà hoàn tất (host=%s · id=%d · IP=%s · %s)." % (cfg["host"], cfg["id"], mask_ip(pub_ip), on_txt))
     say(modem_table(pl, cfg, detect_lan_ip()))
     return 0
 
