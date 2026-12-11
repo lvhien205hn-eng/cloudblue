@@ -66,8 +66,9 @@ CF_TOK = "cf-dns-secret-test-only"
 print("1. Cú pháp + ghim mã kiểm + turn_key khớp vnrelay/vpsrelay")
 hr_src = open(os.path.join(ROOT, "windows/homerelay.py"), encoding="utf-8").read()
 ast.parse(hr_src)
+_g = re.search(r"cb-gen:\s*(\d{10})", hr_src)
 ck("homerelay.py phân tích AST sạch + có cb-gen ≥ 2026121103",
-   bool(re.search(r"cb-gen:\s*202612110[3-9]", hr_src)))
+   bool(_g) and int(_g.group(1)) >= 2026121103)
 ck("turn_key khớp hệt vnrelay và vpsrelay",
    HR.turn_key(TOK) == VN.turn_key(TOK) == VPS.turn_key(TOK) and len(HR.turn_key(TOK)) == 40)
 cbturn_exe = os.path.join(ROOT, "windows/cbturn.exe")
@@ -130,12 +131,12 @@ ck("luật CHẶN chiều vào TCP + UDP cho 18001-18099 và 7500 (mọi chươn
    and all("localport=18001-18099,7500" in c and not any(x.startswith("program=") for x in c) for c in blocks)
    and {x for c in HR.firewall_delete_cmds(r"C:\blue\homerelay", dict(HR.DEF), cfg_def) for x in c if x.startswith("name=")}
    == {x for c in dels for x in c if x.startswith("name=")}, blocks)
-ck("mở đúng các cổng cho phép (7000/TCP, 19001-19099 TCP+UDP, 80+443 TCP, 3478+40000-40999 UDP)",
+ck("mở đúng các cổng cho phép (7000/TCP, 19001-19099 TCP+UDP, 80+443 TCP, 3478+40000-40127 UDP — 11/12j: dải TURN mặc định 128 cổng)",
    any("protocol=TCP" in c and "localport=7000" in c and "frps.exe" in " ".join(c) for c in adds)
    and any("protocol=TCP" in c and "localport=19001-19099" in c and "frps.exe" in " ".join(c) for c in adds)
    and any("protocol=UDP" in c and "localport=19001-19099" in c and "frps.exe" in " ".join(c) for c in adds)
    and any("protocol=TCP" in c and "localport=80,443" in c and "caddy.exe" in " ".join(c) for c in adds)
-   and any("protocol=UDP" in c and "localport=3478,40000-40999" in c and "cbturn.exe" in " ".join(c) for c in adds))
+   and any("protocol=UDP" in c and "localport=3478,40000-40127" in c and "cbturn.exe" in " ".join(c) for c in adds))
 ck("TUYỆT ĐỐI không có luật CHO PHÉP nào mở 18001-18099 hay 7500",
    "18001" not in all_s and "18099" not in all_s and "7500" not in all_s, all_s)
 ck("ghi chú trong code: Windows Firewall không lọc loopback → Caddy → 127.0.0.1 không bị luật chặn ảnh hưởng",
@@ -348,7 +349,8 @@ try:
     HR.frps_gb_day = lambda *a, **k: 12.5
     HR.sb = lambda c, m, q, body=None, prefer=None: (st_patch.append((m, q, body)) or (204, None, ""))
     stat = HR.health_step({"MAY_CHINH": "1"}, cfg_def, PL, {"ip_changed_t": 1700000000}, now=1700000500)
-    stat_s = json.dumps(stat)
+    stat_s = json.dumps({k: v for k, v in stat.items() if k not in ("lan", "lan_want")})   # 11/12j: IP LAN (10/172.16/192.168) được phép
+    st_patch = [x for x in st_patch if x[0] == "PATCH"]                                     # 11/12j: health_step đọc stat trên web trước (GET)
     ck("stat ghi lên cloud_relay đủ trường, ok=True, KHÔNG chứa IP hay mã",
        stat["ok"] is True and stat["frps"] and stat["caddy"] and stat["turn"]
        and stat["cert_days"] == 85.0 and stat["gb_day"] == 12.5 and stat["ver"] == HR.HOMERELAY_VER
@@ -452,7 +454,7 @@ def _sleep(s):
         raise KeyboardInterrupt
 
 
-_saved = {k: getattr(HR, k) for k in ("detect_public_ip", "sb", "ip_sync_step", "health_step", "stop_own_exes")}
+_saved = {k: getattr(HR, k) for k in ("detect_public_ip", "sb", "ip_sync_step", "health_step", "stop_own_exes", "upnp_step")}
 _orig_popen, _orig_sleep = HR.subprocess.Popen, HR.time.sleep
 try:
     HR.subprocess.Popen = lambda *a, **k: (_procs.append(_Proc()) or _procs[-1])
@@ -461,6 +463,7 @@ try:
     HR.sb = lambda *a, **k: (200, [dict(PL, id=1)], "")
     HR.ip_sync_step = lambda c, cfg, st, last_ip, restart_cbturn_fn=None, now=None: (last_ip, False)
     HR.health_step = lambda *a, **k: {}
+    HR.upnp_step = lambda *a, **k: {}                  # 11/12j: TUYỆT ĐỐI không đụng modem thật của máy chạy bài thử
     HR.stop_own_exes = lambda *a, **k: _swept.append(1)
     rc_run, err_run, out_run = quiet(HR.cmd_run, None, False, False)
 finally:
@@ -594,10 +597,13 @@ ck("nat_diag: khớp → False · CGNAT (100.64/10) / NAT 2 lớp (IP nội bộ
    [x[0] for x in nd] == [False, True, True, True, None, None] and "CGNAT — nhà mạng" in nd[1][1] and "modem nằm sau" in nd[2][1]
    and all("có thể CGNAT / NAT 2 lớp" in x[1] for x in nd[1:4]) and not any(re.search(HR.IP4_RX, x[1]) for x in nd), nd)
 
-_saved = {k: getattr(HR, k) for k in ("tcp_open", "check_caddy_local", "stun_probe", "frps_gb_day", "sb", "upnp_wan_ip", "detect_public_ip", "detect_lan_ip", "WIN")}
+_saved = {k: getattr(HR, k) for k in ("tcp_open", "check_caddy_local", "stun_probe", "frps_gb_day", "sb", "upnp_wan_ip", "detect_public_ip", "detect_lan_ip", "WIN",
+                                      "dns_check")}
 _orig_gai = HR.socket.getaddrinfo
 try:
     HR.WIN = False                                     # không đọc tường lửa / tác vụ thật của máy chạy bài thử
+    HR.dns_check = lambda *a, **k: None                # 11/12j: không hỏi DoH thật
+    HR.detect_lan_ip = lambda: LAN                     # 11/12j: không đọc IP LAN thật của máy chạy bài thử
     HR.tcp_open = lambda *a, **k: True
     HR.check_caddy_local = lambda *a, **k: (True, 60.0)
     HR.stun_probe = lambda *a, **k: 1.0

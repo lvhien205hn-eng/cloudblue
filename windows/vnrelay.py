@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121104 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121201 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # vnrelay.py — 30/11a · VPS TRUNG CHUYỂN NỘI ĐỊA (đường trong nước cho web / iPhone) — MÁY CHỦ TỰ CÀI, không phải dán lệnh từng máy.
 #
 # VPS trong nước chạy frps + Caddy (tên miền mây xám). Mỗi máy chủ Windows chạy frpc.exe (tác vụ "CloudBlue-FRP", tự chạy khi Windows
@@ -22,7 +22,10 @@
 #     (TCP tới frps + HTTPS /cb-ok nối thẳng IP). Dòng đang đi hỏng → chuyển NGAY sang dòng khác đang thông; dòng ưu tiên hơn thông lại 2 lượt liền →
 #     chỉ chuyển về khi máy chủ vắng khách trung chuyển (đổi frpc = rớt phiên) / đã đi dự phòng ≥ 6 giờ / 02–06 giờ sáng. Trung chuyển nhà không bao giờ
 #     bị chặn băng thông. Máy chủ có CF_DNS_TOKEN tự sửa bản ghi A của trung chuyển nhà khi IP nhà đổi. Chỉ có 1 dòng → y hệt trước.
+#   • 11/12j: trung chuyển NHÀ chỉ được dùng UDP (RELAY_UDP / TURN) khi STUN 3478 của trạm trả lời (modem nhà mở UDP qua UPnP — modem khởi động
+#     lại là mất) · lượt dò thử ghi thêm u (STUN trả lời) / same (máy chủ cùng mạng với trạm) · `--probe-home` = dò ngay mọi trạm nhà (nút 🔎 Kiểm tra lại).
 # Ai gọi: sua-tat-ca.py (mỗi lần cập nhật) · cloudphoned (30 phút / lần, --tu-dong) · tay: python vnrelay.py   (--chi-kiem = chỉ xem).
+#         cpapi việc "relaycheck" (admin bấm 🔎 Kiểm tra lại): python vnrelay.py --probe-home  (chỉ dò + ghi seen, không đổi đường đi).
 # KHÔNG BAO GIỜ in mã FRP / địa chỉ VPS ra màn hình hay nhật ký.
 import os, sys, re, io, json, math, time, hashlib, socket, struct, subprocess, zipfile
 import urllib.request, urllib.error, urllib.parse
@@ -41,6 +44,7 @@ LOCK_F = os.path.join(LOGS, "relay.lock")
 TASK = "CloudBlue-FRP"
 NW = 0x08000000 if WIN else 0
 ONLY_CHECK = "--chi-kiem" in sys.argv
+PROBE_HOME = "--probe-home" in sys.argv                # 11/12j: cpapi "relaycheck" — dò ngay mọi trạm nhà, in 1 dòng CBPROBE
 UA = "cloudblue-vnrelay"
 FRP_URL = "https://github.com/fatedier/frp/releases/download/v{v}/frp_{v}_windows_amd64.zip"
 FRP_SUMS = "https://github.com/fatedier/frp/releases/download/v{v}/frp_sha256_checksums.txt"
@@ -592,19 +596,101 @@ def rrev(r):
     return hashlib.sha256("\x1f".join("" if r.get(k) is None else str(r.get(k)) for k in REV_KEYS).encode("utf-8")).hexdigest()[:16]
 
 
-def seen_merge(old, ids, fresh, now):
-    """11/12i·d · relay.json "seen" = {"<rid>": {"ok": bool, "t": unix}}: lần dò gần nhất của máy chủ này tới từng trung chuyển (cloudphoned gửi web →
-       admin thấy "h1 nối được từ N/M máy chủ" TRƯỚC khi bật cho tất cả). old = seen lượt trước · ids = các rid còn trên web (None = lượt này chưa
-       đọc được bảng → giữ nguyên) · fresh = {rid: ok} vừa dò trong lượt. Không chứa địa chỉ / mã. Giữ tối đa SEEN_MAX dòng mới nhất."""
+SEEN_X = ("u", "same")                               # 11/12j: u = STUN 3478 của trạm nhà trả lời · same = máy chủ cùng IP công khai với trạm (cùng mạng)
+
+
+def _isint(v): return isinstance(v, int) and not isinstance(v, bool)
+
+
+def seen_merge(old, ids, fresh, now, extra=None):
+    """11/12i·d · relay.json "seen" = {"<rid>": {"ok": bool, "t": unix, "u"?: bool, "same"?: bool}}: lần dò gần nhất của máy chủ này tới từng
+       trung chuyển (cloudphoned gửi web → admin thấy "h1 nối được từ N/M máy chủ" TRƯỚC khi bật cho tất cả). old = seen lượt trước · ids = các rid
+       còn trên web (None = lượt này chưa đọc được bảng → giữ nguyên) · fresh = {rid: ok} vừa dò trong lượt · extra (11/12j) = {rid: {u, same, ut}}
+       vừa dò STUN (ut = lúc dò — chỉ nằm trong relay.json, không gửi web). Không chứa địa chỉ / mã. Giữ tối đa SEEN_MAX dòng mới nhất."""
     out = {}
     for k, v in (old.items() if isinstance(old, dict) else ()):
         t = v.get("t") if isinstance(v, dict) else None
-        if (isinstance(k, str) and isinstance(v, dict) and isinstance(v.get("ok"), bool) and isinstance(t, int) and not isinstance(t, bool)
-                and (ids is None or k in ids)):
+        if (isinstance(k, str) and isinstance(v, dict) and isinstance(v.get("ok"), bool) and _isint(t) and (ids is None or k in ids)):
             out[k] = {"ok": v["ok"], "t": t}
-    for k, ok in (fresh or {}).items(): out[str(k)] = {"ok": bool(ok), "t": int(now)}
+            out[k].update({x: v[x] for x in SEEN_X if isinstance(v.get(x), bool)})
+            if _isint(v.get("ut")): out[k]["ut"] = v["ut"]
+    for k, ok in (fresh or {}).items():
+        e = out.get(str(k)) or {}
+        out[str(k)] = dict({x: e[x] for x in SEEN_X + ("ut",) if x in e}, ok=bool(ok), t=int(now))
+    for k, ex in (extra or {}).items():
+        if str(k) in out and isinstance(ex, dict):
+            out[str(k)].update({x: ex[x] for x in SEEN_X if isinstance(ex.get(x), bool)})
+            if _isint(ex.get("ut")): out[str(k)]["ut"] = ex["ut"]
     if len(out) > SEEN_MAX: out = dict(sorted(out.items(), key=lambda kv: -kv[1]["t"])[:SEEN_MAX])
     return out
+
+
+PIP_KEEP_S = 3600                                    # 11/12j: nhớ IP ra Internet của máy chủ 1 giờ (chỉ lưu mã băm trong relay.json)
+TRACE_URLS = ("https://1.1.1.1/cdn-cgi/trace", "https://1.0.0.1/cdn-cgi/trace")
+
+
+def _ctx():
+    import ssl
+    ctx = ssl.create_default_context()
+    for x in (getattr(ssl, "_cb_extra", None) or ()):
+        try: ctx.load_verify_locations(cafile=x)
+        except Exception: pass
+    return ctx
+
+
+def my_pub_ip(t=6, urls=TRACE_URLS):
+    """IP ra Internet của máy chủ này = dòng ip= của https://1.1.1.1/cdn-cgi/trace (kiểm chứng chỉ) → chuỗi; hỏng / IP nội bộ → None."""
+    ctx = _ctx()
+    for url in urls:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=t, context=ctx) as r:
+                txt = r.read(8192).decode("utf-8", "replace")
+        except Exception: continue
+        for ln in txt.splitlines():
+            if ln.startswith("ip="):
+                ip = ln.split("=", 1)[1].strip()
+                return ip if pub_ipv4(ip) else None
+    return None
+
+
+def ip_h(ip): return hashlib.sha256(("cb-ip|" + str(ip or "").strip()).encode("utf-8")).hexdigest()[:16]
+
+
+def same_net(addr, prev, keep, now=None):
+    """Máy chủ này ra Internet bằng CHÍNH IP của trạm (cùng mạng nhà — modem không cho đi vòng ra IP công khai rồi vào lại) → True / False;
+       chưa biết IP của mình → None. keep = dict ghi pip_h / pip_t (relay.json) để 1 giờ mới hỏi lại 1 lần."""
+    now = int(time.time() if now is None else now)
+    ph, pt = prev.get("pip_h"), prev.get("pip_t")
+    if not (isinstance(ph, str) and _isint(pt) and 0 <= now - pt < PIP_KEEP_S):
+        ip = my_pub_ip()
+        if not ip: return None
+        ph, pt = ip_h(ip), now
+    keep["pip_h"], keep["pip_t"] = ph, pt
+    return ph == ip_h(addr)
+
+
+def udp_fwd(host, port, t=2.0):
+    """Gửi 1 gói UDP rác tới host:port (cổng UDP direct của chính máy chủ này trên trạm) → "closed" = modem trả ICMP không có cổng (chưa mở UDP /
+       UPnP) · "open" = gói đi vào trong (hết giờ, không ai trả lời — đúng) · "unknown" = lỗi khác (DNS…)."""
+    s = None
+    try:
+        ip = socket.getaddrinfo(str(host), int(port), socket.AF_INET, socket.SOCK_DGRAM)[0][4][0]
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(float(t))
+        s.connect((ip, int(port)))
+        s.send(b"cb-probe")
+        s.recv(512)
+        return "open"
+    except (ConnectionResetError, ConnectionRefusedError):
+        return "closed"
+    except socket.timeout:
+        return "open"
+    except Exception:
+        return "unknown"
+    finally:
+        try:
+            if s: s.close()
+        except OSError: pass
 
 
 def https_port(r):
@@ -827,13 +913,16 @@ def step():
     c = conf(); node = (c.get("NODE_ID") or "").strip(); prev = state_read()
     sel = {}                                                       # 11/12i: trung chuyển đã chọn + mốc chọn → relay.json (KHÔNG có địa chỉ / mã)
     ac, sids = {}, [None]                                          # 11/12i·d: alive() đã dò trong lượt (rid → ok) · các rid còn trên web (None = chưa đọc được)
+    sx, sc = {}, {}                                                # 11/12j: STUN đã dò trong lượt (rid → {u, same, ut}) · (host → ms) dùng chung 1 lần dò
+    for k_ in ("pip_h", "pip_t"):
+        if k_ in prev: sel[k_] = prev[k_]
 
     def done(st, msg, **kw):
         d = dict({"t": int(time.time()), "ver": VNRELAY_VER, "st": st, "msg": msg[:240]}, **kw)
         if "nh" not in d and isinstance(prev.get("nh"), list): d["nh"] = prev["nh"][-60:]      # 03/12m: giữ các lần đo cũ qua lượt lỗi / lượt chỉ kiểm
         for k, v in sel.items(): d.setdefault(k, v)
         if "seen" not in d:                                        # 11/12i·d: lần dò từng trung chuyển — lượt trả về sớm vẫn giữ số cũ
-            sn = seen_merge(prev.get("seen"), sids[0], ac, d["t"])
+            sn = seen_merge(prev.get("seen"), sids[0], ac, d["t"], sx)
             if sn: d["seen"] = sn
         if not ONLY_CHECK: state_write(d)
         say("   " + {"on": "✓", "off": "=", "none": "-", "nosql": "-", "err": "✗"}.get(st, "·") + " VPS trung chuyển: " + msg)
@@ -842,6 +931,14 @@ def step():
     def alive_of(r):                                               # 11/12i·d: alive() nhớ trong lượt — dò thử dòng nhà + chọn trung chuyển dùng chung 1 lần dò
         if rid(r) not in ac: ac[rid(r)] = bool(alive(r))
         return ac[rid(r)]
+
+    def stun_home(r):                                              # 11/12j: STUN 3478 tới trạm nhà (3 lần) — nhớ trong lượt, ghi seen u / same
+        th = str(r.get("direct_host") or r.get("addr") or "").strip()
+        if th not in sc: sc[th] = stun_probe(th, tries=3)
+        sx[rid(r)] = {"u": sc[th] is not None, "ut": int(time.time())}
+        sm = same_net(r.get("addr"), prev, sel)
+        if sm is not None: sx[rid(r)]["same"] = sm
+        return sc[th]
 
     def keep(msg):                                                 # không hỏi được web → KHÔNG đổi gì, giữ trạng thái cũ
         say("   · VPS trung chuyển: " + msg)
@@ -897,9 +994,11 @@ def step():
     ps0, now0 = (prev.get("seen") if isinstance(prev.get("seen"), dict) else {}), time.time()
     for r in [r for r in rows if rkind(r) == "home" and r.get("token") and r.get("addr") and host_ok(r.get("host"))][:SEEN_MAX_HOME]:
         o = ps0.get(str(rid(r)))
-        t0 = o.get("t") if isinstance(o, dict) else None
+        t0 = o.get("ut") if isinstance(o, dict) else None            # 11/12j: theo lúc dò STUN (ut) — t được làm mới mỗi lượt chọn trung chuyển
         if isinstance(t0, int) and not isinstance(t0, bool) and 0 <= now0 - t0 < SEEN_MIN_S: continue
         say(f"   · dò trung chuyển nhà {str(r.get('host'))[:80]}: " + ("nối được" if alive_of(r) else "chưa nối được"))
+        ms_ = stun_home(r)                                         # 11/12j: + STUN 3478 (UDP qua modem nhà) → seen u · cùng mạng với trạm → seen same
+        say("     UDP (STUN 3478): " + ("trả lời" if ms_ is not None else "KHÔNG trả lời") + (" · máy chủ cùng mạng với trạm" if sx[rid(r)].get("same") else ""))
 
     on = [r for r in rows if r.get("enabled") and r.get("token")]
     rev = rrev(on[0] if on else row or (rows[0] if rows else None))           # 11/12i: băm trường kết nối (không theo updated_at)
@@ -986,16 +1085,23 @@ def step():
     toml_ok = bool(t) and t["addr"] == str(row["addr"]) and int(t["port"] or 0) == int(row["port"]) and t["token"] == str(row["token"]) and t["proxies"] == want_p
     dh = "%s:%d" % (row.get("direct_host") or row["addr"], int(row["tls_base"]) + n)
     want_c = {"RELAY_WSS": "wss://%s/n%d%s" % (host, n, path), "RELAY_DIRECT": dh, "RELAY_UDP": dh if ludp else "", "RELAY_TURN": "", "RELAY_TURN_KEY": ""}
-    if ludp and str(c.get("RELAY_TURN_PROBE", "1")).strip() != "0":
+    home = rkind(row) == "home"
+    probe_turn = str(c.get("RELAY_TURN_PROBE", "1")).strip() != "0"
+    if ludp and (probe_turn or home):                              # 11/12j: trạm nhà → luôn dò STUN (cổng UDP của modem nhà có thể đã mất)
         th = str(row.get("direct_host") or row["addr"]).strip()
-        turn_ms = stun_probe(th)
-        if turn_ms is not None:
+        turn_ms = stun_home(row) if home else stun_probe(th)
+        if turn_ms is not None and probe_turn:
             want_c["RELAY_TURN"] = f"turn:{th}:3478?transport=udp"
             want_c["RELAY_TURN_KEY"] = turn_key(str(row["token"]))
-        say(f"   · TURN trên {via}: " + (f"trả lời sau {turn_ms:.0f} ms" if turn_ms is not None else "chưa cài (admin bấm 📡 Cài TURN)" if via == "VPS"
-                                     else "chưa trả lời (máy nhà: python homerelay.py check)"))
+        if home and turn_ms is None:                               # modem nhà chưa mở UDP (UPnP tắt / modem vừa khởi động lại) → khách đi TCP, không treo UDP
+            want_c["RELAY_UDP"] = ""
+            say("   · UDP qua trạm nhà: tắt (STUN 3478 không trả lời — modem chưa mở UDP/UPnP)")
+        if probe_turn:
+            say(f"   · TURN trên {via}: " + (f"trả lời sau {turn_ms:.0f} ms" if turn_ms is not None else "chưa cài (admin bấm 📡 Cài TURN)" if via == "VPS"
+                                         else "chưa trả lời (máy nhà: python homerelay.py check)"))
     c_diff = {k: v for k, v in want_c.items() if (c.get(k) or "").strip() != v}
-    core = {k: v for k, v in c_diff.items() if k not in ("RELAY_TURN", "RELAY_TURN_KEY")}   # 11/12a: VPS chết → dò STUN hỏng chỉ làm RELAY_TURN khác — vẫn phải đỗ
+    core = {k: v for k, v in c_diff.items() if k not in ("RELAY_TURN", "RELAY_TURN_KEY")   # 11/12a: VPS chết → dò STUN hỏng chỉ làm RELAY_TURN khác — vẫn phải đỗ
+            and not (home and k == "RELAY_UDP" and v == "")}       # 11/12j: trạm nhà chết → STUN hỏng gạt RELAY_UDP — vẫn phải đỗ như cũ
     have_exe = bool(frpc_ver()); have_task = task_exists(); running = frpc_running()
     need = [x for x, ok in (("frpc.exe", have_exe), ("frpc.toml", toml_ok), ("tác vụ", have_task), ("bật frpc", running)) if not ok]
     fails = int(prev.get("fails") or 0) if prev.get("rev") == rev and _int(prev.get("rid"), 1) == rid(row) else 0   # 11/12i: đổi trung chuyển → đếm lại
@@ -1054,14 +1160,71 @@ def step():
     if net.get("rtt") is not None or net.get("mbps") is not None:
         say(f"   · đường tới {via}: " + " · ".join(x for x in (("trễ %s ms" % net["rtt"]) if net.get("rtt") is not None else "",
                                                                ("cả vòng %s Mbps" % net["mbps"]) if net.get("mbps") is not None else "") if x))
-    if ludp: net["udp"] = 1                                          # 06/12e: có đường UDP/WebRTC qua VPS (thẻ máy chủ)
-    tag = ((" · trung chuyển nhà" if rkind(row) == "home" else "") + ((" · UDP qua " + ("nhà" if rkind(row) == "home" else "VPS")) if ludp else "")
+    udp_on = bool(ludp) and bool(want_c["RELAY_UDP"])               # 11/12j: trạm nhà STUN hỏng → không có đường UDP
+    if udp_on: net["udp"] = 1                                       # 06/12e: có đường UDP/WebRTC qua VPS (thẻ máy chủ)
+    tag = ((" · trung chuyển nhà" if rkind(row) == "home" else "") + ((" · UDP qua " + ("nhà" if rkind(row) == "home" else "VPS")) if udp_on else "")
            + (" · dự phòng" if multi and row is not top and not switched else "") + (" · " + note if switched or waiting else ""))
     return done("on", f"đang đi {hname} (n{n})" + tag + (" — vừa làm: " + ", ".join(x for x in did if x) if did else ""), **({"bw": bw["pct"]} if bw else {}), n=n, rev=rev, **net)
 
 
+def probe_home():
+    """11/12j · --probe-home (cpapi "relaycheck" — admin bấm 🔎 Kiểm tra lại): dò NGAY mọi trạm nhà từ máy chủ này (bỏ qua SEEN_MIN_S): TCP frps ·
+       HTTPS /cb-ok · STUN 3478 · cổng UDP direct của CHÍNH máy chủ này trên trạm (fwd: closed = modem chưa mở UDP). Chỉ ghi seen vào relay.json —
+       KHÔNG đổi frpc / cloudphone.conf / đường đi. In vài dòng cho người đọc, cuối cùng đúng 1 dòng CBPROBE {...} (không IP, không mã). Luôn thoát 0."""
+    try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # cpapi chạy qua ống (pipe) không đặt PYTHONIOENCODING → chữ Việt làm văng lỗi
+    except Exception: pass
+    res = {}
+    try:
+        c = conf()
+        if not c.get("SUPABASE_URL") or not c.get("SUPABASE_SERVICE_KEY"): say("   · máy chủ chưa dán khoá web — không dò được")
+        elif self_home(c): say("   · máy này chạy trạm nhà — không tự dò chính mình")
+        else:
+            code, rows = sb(c, "GET", "cloud_relay?select=*&order=id.asc")
+            if code != 200 or not isinstance(rows, list): say(f"   · chưa hỏi được web (HTTP {code}) — chưa dò được")
+            else:
+                homes = [r for r in rows if isinstance(r, dict) and rkind(r) == "home" and r.get("token") and r.get("addr") and host_ok(r.get("host"))][:SEEN_MAX_HOME]
+                if not homes: say("   · web chưa có trạm nhà nào")
+                t = None
+                if os.path.isfile(TOML):
+                    try:
+                        with open(TOML, "rb") as f: t = toml_read(f.read().decode("utf-8-sig", "replace"))
+                    except OSError: t = None
+                n = toml_n(t) or node_n(c.get("NODE_ID"))
+                prev, keep, fresh, extra, now = state_read(), {}, {}, {}, int(time.time())
+                for r in homes:
+                    k = str(rid(r))
+                    try:
+                        th = str(r.get("direct_host") or r["addr"]).strip()
+                        tcp = tcp_rtt(r.get("addr"), r.get("port"), tries=2, t=4) is not None
+                        hs = bool(https_ok(r.get("addr"), r.get("host"), https_port(r)))
+                        ms = stun_probe(th, tries=3)
+                        same = same_net(r.get("addr"), prev, keep, now)
+                        fwd = udp_fwd(th, int(r["tls_base"]) + n) if (n and same is not True and _int(r.get("tls_base"))) else "unknown"
+                    except Exception as e:
+                        say(f"   ✗ dò {str(r.get('host'))[:80]}: lỗi {type(e).__name__}"); continue
+                    res[k] = {"tcp": tcp, "https": hs, "udp": ms is not None, "fwd": fwd, "ms": ms, "same": same}
+                    fresh[k] = tcp and hs
+                    extra[k] = dict({"u": ms is not None, "ut": now}, **({"same": same} if same is not None else {}))
+                    say(f"   · {str(r.get('host'))[:80]}: TCP frps {'✓' if tcp else '✗'} · HTTPS {'✓' if hs else '✗'} · UDP (STUN) "
+                        + (f"✓ {ms:.0f} ms" if ms is not None else "✗") + f" · cổng UDP của máy chủ này: {fwd}"
+                        + (" · máy chủ CÙNG MẠNG với trạm (modem không cho đi vòng — bỏ qua)" if same else ""))
+                if fresh and not ONLY_CHECK and lock():
+                    try:
+                        cur = state_read()
+                        cur["seen"] = seen_merge(cur.get("seen"), None, fresh, now, extra)
+                        cur.update(keep)
+                        state_write(cur)
+                    finally:
+                        unlock()
+    except Exception as e:                                         # không in chi tiết lỗi (tránh dính mã FRP / địa chỉ)
+        say(f"   ✗ dò trạm nhà lỗi {type(e).__name__}")
+    print("CBPROBE " + json.dumps(res, separators=(",", ":"), ensure_ascii=False), flush=True)
+    return 0
+
+
 def main():
     _ssl_ca_extra()
+    if PROBE_HOME: return probe_home()
     if not lock():
         say("   · VPS trung chuyển: đang có lượt khác chạy — thôi"); return 0
     try:

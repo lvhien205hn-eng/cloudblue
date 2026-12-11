@@ -210,8 +210,8 @@ try:
     print("3. Nguồn cpapi.py — CPAPI_CAPS · GET node · GET rtclog")
     gver = {}
     pick(CPAM, {"CPAPI_VER", "CPAPI_CAPS"}, gver)
-    ck("CPAPI_VER giữ nguyên '10/12j' · CPAPI_CAPS = ('turn', 'rtclog')",
-       gver["CPAPI_VER"] == "10/12j" and gver["CPAPI_CAPS"] == ("turn", "rtclog"), gver)
+    ck("CPAPI_VER giữ nguyên '10/12j' · CPAPI_CAPS bắt đầu bằng ('turn', 'rtclog') (11/12j thêm 'relaycheck')",
+       gver["CPAPI_VER"] == "10/12j" and tuple(gver["CPAPI_CAPS"][:2]) == ("turn", "rtclog"), {k: gver.get(k) for k in ("CPAPI_VER", "CPAPI_CAPS")})
 
     i_node = CPA.index('if act == "node" and self.command == "GET":')
     node_blk = CPA[i_node:i_node + 650]

@@ -192,7 +192,7 @@ c, j = call("admin/node", "t-admin", {"do": "list"}); ck("máy chủ Linux → 4
 c, j = call("admin/node", "t-admin", method="GET"); ck("… GET vẫn xem được, ghi rõ không phải Windows", c == 200 and j.get("win") is False, (c, j.get("win")))
 cp.IS_WIN = True
 ck("mọi việc ghi sẵn đều là file của CloudBlue + tham số cố định (không có chỗ nào ghép chữ từ web vào lệnh)",
-   all(v[1][0] in ("phonectl.py", "run.py") and all(isinstance(x, str) and re.fullmatch(r"[\w.\-]+", x) for x in v[1]) and isinstance(v[3], bool) for v in cp.NODE_ACTS.values())
+   all(v[1][0] in ("phonectl.py", "run.py", "vnrelay.py") and all(isinstance(x, str) and re.fullmatch(r"[\w.\-]+", x) for x in v[1]) and isinstance(v[3], bool) for v in cp.NODE_ACTS.values())
    and all(cp.NODE_ACTS[k][3] for k in ("cleanup", "remake")), cp.NODE_ACTS)
 
 # ============================================================== 2. cloudphoned: tự cập nhật theo máy chủ khác
