@@ -378,11 +378,11 @@ finally:
 
 print("9. Kiểm tĩnh blueroblox-site/index.html (bảng Các trung chuyển) & SQL v96")
 idx = open(os.path.join(ROOT, "blueroblox-site/index.html"), encoding="utf-8").read()
-ck("index.html có bảng Các trung chuyển (#rl-multi) dùng admin_relay_list / admin_relay_set2, ẩn khi chưa có v96, đếm relay.rid",
-   'id="rl-multi"' in idx and 'sb.rpc("admin_relay_list")' in idx and 'sb.rpc("admin_relay_set2"' in idx
-   and "box.hidden = !Array.isArray(RL_LIST)" in idx and "r.rid" in idx
-   and "r.token" not in idx.split("function rlMultiDraw")[1][:1500]
-   and "r.addr" not in idx.split("function rlMultiDraw")[1][:1500])
+_rlm = idx.split("function rlMultiDraw")[1].split("\nfunction ")[0]
+ck("index.html có bảng Các trung chuyển (#rl-multi, thẻ #rl-card ở tab 🛰) dùng admin_relay_list / admin_relay_set2, ẩn khi chưa có v96, đếm relay.rid",
+   'id="rl-multi"' in idx and 'id="rl-card"' in idx and 'sb.rpc("admin_relay_list")' in idx and 'sb.rpc("admin_relay_set2"' in idx
+   and "const hide = !Array.isArray(RL_LIST) || !RL_LIST.length;" in _rlm and "card.hidden = hide" in _rlm and "r.rid" in idx
+   and not any(x in _rlm for x in ("r.token", "r.addr", "r.direct_host")))
 
 print("10. Sửa khi soát: lỗi web không chép dòng (mã / IP) · che IP · run đọc lại conf · dọn đúng exe của mình · setup bật tác vụ · on khi chưa có dòng")
 import urllib.error
