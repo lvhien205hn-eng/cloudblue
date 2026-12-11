@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121102 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121103 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # vnrelay.py — 30/11a · VPS TRUNG CHUYỂN NỘI ĐỊA (đường trong nước cho web / iPhone) — MÁY CHỦ TỰ CÀI, không phải dán lệnh từng máy.
 #
 # VPS trong nước chạy frps + Caddy (tên miền mây xám). Mỗi máy chủ Windows chạy frpc.exe (tác vụ "CloudBlue-FRP", tự chạy khi Windows
@@ -18,6 +18,10 @@
 #   • admin đổi mã FRP / đổi VPS / tắt trên web → mọi máy chủ tự làm theo (≤ 30 phút); frpc chết → bật lại;
 #   • VPS hỏng 2 lượt liền → tạm quay về đường cũ, VPS sống lại → tự bật lại.
 #   • 11/12h: VPS sắp hết băng thông tháng (≥ 97% hạn mức, đọc https://<host>/cb-bw.json + settings.data.relay_vps) → tạm đỗ TRƯỚC khi bị cắt, mua thêm / sang tháng (< ngưỡng − 2%) → tự bật lại.
+#   • 11/12i: NHIỀU trung chuyển (SQL v96: VPS r1 + trung chuyển NHÀ h1 trên đường FPT nhà…) — đọc MỌI dòng cloud_relay, chọn theo (prio, id) + sức khoẻ
+#     (TCP tới frps + HTTPS /cb-ok nối thẳng IP). Dòng đang đi hỏng → chuyển NGAY sang dòng khác đang thông; dòng ưu tiên hơn thông lại 2 lượt liền →
+#     chỉ chuyển về khi máy chủ vắng khách trung chuyển (đổi frpc = rớt phiên) / đã đi dự phòng ≥ 6 giờ / 02–06 giờ sáng. Trung chuyển nhà không bao giờ
+#     bị chặn băng thông. Máy chủ có CF_DNS_TOKEN tự sửa bản ghi A của trung chuyển nhà khi IP nhà đổi. Chỉ có 1 dòng → y hệt trước.
 # Ai gọi: sua-tat-ca.py (mỗi lần cập nhật) · cloudphoned (30 phút / lần, --tu-dong) · tay: python vnrelay.py   (--chi-kiem = chỉ xem).
 # KHÔNG BAO GIỜ in mã FRP / địa chỉ VPS ra màn hình hay nhật ký.
 import os, sys, re, io, json, math, time, hashlib, socket, struct, subprocess, zipfile
@@ -45,6 +49,16 @@ BW_PARK_PCT = 97.0                                   # 11/12h: phần trăm hạ
 BW_RESUME_GAP = 2.0                                  # đã đỗ vì băng thông thì chỉ bật lại khi pct < ngưỡng − 2 (chống bật/tắt liên tục)
 BW_MAX_AGE = 3 * 3600                                # bộ đếm cũ hơn mức này thì coi như không biết
 RELAY_KEYS = ("RELAY_WSS", "RELAY_DIRECT", "RELAY_UDP", "RELAY_TURN", "RELAY_TURN_KEY")
+ROUTES_F = os.path.join(LOGS, "routes.json")          # 11/12i: sổ đường nối của phát hình (bluestream ghi 60 giây / lần) → máy chủ có vắng khách trung chuyển không
+UP_NEED = 2                                          # 11/12i: dòng ưu tiên hơn phải thông 2 lượt liền mới chuyển về
+FALLBACK_S = 6 * 3600                                # 11/12i: đã đi dự phòng ≥ 6 giờ → chuyển về dù còn khách
+NIGHT_VN = (2, 6)                                    # 11/12i: 02:00–06:00 giờ VN (UTC+7) → chuyển về dù còn khách
+QUIET_AGE = 180                                      # 11/12i: sổ đường nối cũ hơn mức này → không tin là vắng khách
+NEXT_OK, NEXT_SOON, NEXT_NOW = 1800, 300, 120        # 11/12i: relay.json next_s — cloudphoned gọi lại vnrelay sau chừng này giây
+DDNS_GAP = 600                                       # 11/12i: sửa bản ghi A của trung chuyển nhà tối đa 1 lần / 600 giây / máy chủ
+CF_API = "https://api.cloudflare.com/client/v4"
+NOT_PUB4 = ("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16", "198.18.0.0/15",
+            "224.0.0.0/3")                           # 11/12i: IPv4 KHÔNG dùng được trên Internet (mạng nội bộ / CGNAT / loopback / multicast…)
 TOP_OURS = ("serveraddr", "serverport", "auth.method", "auth.token", "token", "loginfailexit", "log.to", "log.level", "log.maxdays")
 
 
@@ -539,6 +553,187 @@ def stun_probe(host, port=3478, timeout=1.5, tries=2):
     return None
 
 
+# ------------------------------------------------------------------ 11/12i · NHIỀU trung chuyển (VPS r1 + trung chuyển NHÀ h1…) — máy chủ tự chọn
+# Bảng cloud_relay (SQL v96) có thêm prio (số nhỏ đi trước, mặc định 100) · nodes ('23,54' = chỉ các máy chủ đó, trống = mọi máy chủ) · kind ('vps' |
+# 'home') · https_port (trống = 443). Web chưa chạy SQL v96 → các cột này không có → dùng giá trị mặc định (y hệt trước).
+def rid(r):
+    return _int((r or {}).get("id"), 0) or 0
+
+
+def rprio(r):
+    p = _int(r.get("prio"))
+    return p if isinstance(p, int) else 100
+
+
+def rkind(r):
+    return "home" if str(r.get("kind") or "").strip().lower() == "home" else "vps"
+
+
+def https_port(r):
+    p = _int(r.get("https_port"))
+    return p if isinstance(p, int) and 1 <= p <= 65535 else 443
+
+
+def hostp(r):
+    """Tên miền dùng trong URL: tên trần khi cổng HTTPS là 443, ngược lại tên:cổng (urllib tự tách cổng; SNI vẫn là tên trần)."""
+    p = https_port(r)
+    return str(r["host"]) if p == 443 else "%s:%d" % (r["host"], p)
+
+
+def allowed(r, n):
+    """Dòng này áp dụng cho máy chủ số n? nodes trống / null → mọi máy chủ; '23,54' → chỉ n23 và n54."""
+    s = str(r.get("nodes") or "").strip()
+    return not s or n in {int(x) for x in re.findall(r"\d{1,4}", s)}
+
+
+def host_ok(h):
+    h = str(h or "")
+    return "." in h and bool(re.fullmatch(r"[a-z0-9]([a-z0-9.-]{0,250}[a-z0-9])?", h))
+
+
+def pub_ipv4(s):
+    """IPv4 dùng được trên Internet (không phải mạng nội bộ / CGNAT / loopback / multicast)."""
+    try:
+        import ipaddress
+        ip = ipaddress.IPv4Address(str(s or "").strip())
+        return not any(ip in ipaddress.ip_network(x) for x in NOT_PUB4)
+    except ValueError:
+        return False
+
+
+def wss_host(u):
+    try: return (urllib.parse.urlparse(str(u or "").strip()).hostname or "").lower()
+    except ValueError: return ""
+
+
+def https_ok(addr, host, port=443, t=6, conn=None, ctx=None):
+    """GET https://<host>[:cổng]/cb-ok nối THẲNG tới addr (không hỏi DNS — IP nhà vừa đổi mà DNS chưa kịp theo cũng không đánh giá sai), kiểm chứng
+       chỉ theo tên miền (SNI = tên trần, không kèm cổng). Trả 200 + thân bắt đầu bằng "ok" → True; lỗi gì cũng → False."""
+    try:
+        if ctx is None:
+            import ssl
+            ctx = ssl.create_default_context()
+            for x in (getattr(ssl, "_cb_extra", None) or ()):      # Windows cũ thiếu chứng chỉ gốc → bộ Mozilla có sẵn trên máy (_ssl_ca_extra)
+                try: ctx.load_verify_locations(cafile=x)
+                except Exception: pass
+        host, port = str(host), int(port)
+        clk = getattr(time, "monotonic", time.time)
+        raw = (conn or socket.create_connection)((str(addr), port), timeout=t)
+        try:
+            s = ctx.wrap_socket(raw, server_hostname=host)
+            try:
+                s.settimeout(t)
+                s.sendall(("GET /cb-ok HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\nConnection: close\r\n\r\n"
+                           % (host if port == 443 else "%s:%d" % (host, port), UA)).encode("ascii"))
+                buf, end = b"", clk() + t                          # đọc trả lời tối đa t giây TỔNG (trung chuyển trả nhỏ giọt không giữ vnrelay mãi)
+                while len(buf) < 8192:
+                    left = end - clk()
+                    if left <= 0: break
+                    s.settimeout(min(t, left))
+                    ch = s.recv(4096)
+                    if not ch: break
+                    buf += ch
+            finally:
+                s.close()
+        finally:
+            raw.close()
+        head, _, body = buf.partition(b"\r\n\r\n")
+        st = head.split(b"\r\n", 1)[0].split()
+        if len(st) < 2 or not st[0].startswith(b"HTTP/") or st[1] != b"200": return False
+        if b"chunked" in head.lower():
+            m = re.match(rb"\s*([0-9a-fA-F]{1,6})[^\r\n]*\r\n", body)
+            body = body[m.end():m.end() + int(m.group(1), 16)] if m else b""
+        return body.lstrip().startswith(b"ok")
+    except Exception:
+        return False
+
+
+def alive(r):
+    """Trung chuyển còn sống? = nối TCP được cổng frps (2 lần, 4 giây) VÀ Caddy trả /cb-ok qua HTTPS đúng chứng chỉ của tên miền."""
+    try:
+        return tcp_rtt(r.get("addr"), r.get("port"), tries=2, t=4) is not None and https_ok(r.get("addr"), r.get("host"), https_port(r))
+    except Exception:
+        return False
+
+
+def quiet(now=None, path=None):
+    """Máy chủ đang vắng khách đi trung chuyển? (sổ đường nối logs/routes.json mới ≤ 180 giây: không ai xem qua trung chuyển v.vps + pc.vps = 0,
+       không phiên UDP nào đi TURN / frp vt.turn + vt.frp = 0). Không đọc được / sổ cũ → False (coi như còn khách)."""
+    try:
+        with open(path or ROUTES_F, encoding="utf-8") as f: d = json.load(f)
+        if not isinstance(d, dict): return False
+        now = time.time() if now is None else now
+        ts = d.get("t")
+        if isinstance(ts, bool) or not isinstance(ts, (int, float)) or not abs(now - ts) <= QUIET_AGE: return False
+
+        def num(sec, k):
+            v = (d.get(sec) or {}).get(k, 0)
+            if isinstance(v, bool) or not isinstance(v, (int, float)): raise ValueError(sec)
+            return v
+        return num("v", "vps") + num("pc", "vps") == 0 and num("vt", "turn") + num("vt", "frp") == 0
+    except Exception:
+        return False
+
+
+def night_vn(now):
+    return NIGHT_VN[0] <= time.gmtime(now + 7 * 3600).tm_hour < NIGHT_VN[1]
+
+
+def cf_api(c, method, path, body=None):
+    """Gọi API Cloudflare bằng CF_DNS_TOKEN của máy chủ (như vpsrelay.cf) → dict / None. KHÔNG in mã."""
+    tok = (c.get("CF_DNS_TOKEN") or "").strip()
+    if not tok: return None
+    api = (c.get("CF_API") or CF_API).rstrip("/")
+    try:
+        req = urllib.request.Request(api + path, data=None if body is None else json.dumps(body).encode("utf-8"), method=method,
+                                     headers={"Authorization": "Bearer " + tok, "Content-Type": "application/json", "User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=20) as r: j = json.loads(r.read(1 << 20).decode("utf-8", "replace"))
+        return j if isinstance(j, dict) else None
+    except urllib.error.HTTPError as e:
+        try:
+            j = json.loads(e.read(1 << 16).decode("utf-8", "replace"))
+            return j if isinstance(j, dict) else {"success": False}
+        except Exception:
+            return {"success": False}
+    except Exception:
+        return None
+
+
+def ddns_home(c, rows, prev, now=None):
+    """IP nhà đổi → homerelay ghi addr mới lên web → máy chủ có CF_DNS_TOKEN sửa bản ghi A (mây xám, TTL 60) của tên miền trung chuyển nhà cho khớp.
+       Mọi dòng kind 'home' (kể cả đang tắt) có addr là IPv4 công khai + tên miền hợp lệ. Tối đa 1 lần / 600 giây / máy chủ.
+       → mốc vừa làm (ghi relay.json ddns_t) · None = chưa tới lượt / không có gì để làm. Lỗi chỉ báo 1 dòng — không in mã, không in IP."""
+    now = time.time() if now is None else now
+    if not (c.get("CF_DNS_TOKEN") or "").strip(): return None
+    homes = [r for r in rows if rkind(r) == "home" and pub_ipv4(r.get("addr")) and host_ok(r.get("host"))]
+    if not homes: return None
+    last = prev.get("ddns_t")
+    if isinstance(last, (int, float)) and not isinstance(last, bool) and 0 <= now - last < DDNS_GAP: return None
+    z = cf_api(c, "GET", "/zones?per_page=50")
+    zones = sorted((x for x in ((z or {}).get("result") or []) if isinstance(x, dict) and x.get("name") and x.get("id")), key=lambda x: -len(str(x["name"])))
+    if not zones:
+        say("   · DDNS trung chuyển nhà: mã Cloudflare DNS của máy chủ này không đọc được vùng tên miền nào (thiếu quyền / mạng?)")
+        return now
+    for r in homes:
+        h, ip = str(r["host"]), str(r["addr"]).strip()
+        zone = next((x for x in zones if h == str(x["name"]).lower() or h.endswith("." + str(x["name"]).lower())), None)
+        if not zone:
+            say(f"   · DDNS {h}: mã Cloudflare của máy chủ này không quản tên miền này — bỏ qua"); continue
+        q = cf_api(c, "GET", "/zones/%s/dns_records?type=A&name=%s" % (zone["id"], urllib.parse.quote(h)))
+        if not q or not q.get("success"):
+            say(f"   · DDNS {h}: không đọc được bản ghi trên Cloudflare (mã thiếu quyền / mạng?)"); continue
+        recs = [x for x in (q.get("result") or []) if isinstance(x, dict) and str(x.get("name") or "").lower() == h]
+        if any(str(x.get("content") or "").strip() == ip for x in recs): continue          # khớp IP nhà rồi
+        if recs:
+            what, res = "sửa", cf_api(c, "PATCH", "/zones/%s/dns_records/%s" % (zone["id"], recs[0].get("id")), {"content": ip, "ttl": 60, "proxied": False})
+        else:
+            what, res = "tạo", cf_api(c, "POST", "/zones/%s/dns_records" % zone["id"],
+                                      {"type": "A", "name": h, "content": ip, "ttl": 60, "proxied": False, "comment": "CloudBlue trung chuyen nha"})
+        say(f"   ✓ DDNS {h}: đã {what} bản ghi A theo IP nhà mới (mây xám, TTL 60)" if (res or {}).get("success")
+            else f"   · DDNS {h}: Cloudflare không cho {what} bản ghi A (mã thiếu quyền Sửa DNS?) — lượt sau thử lại")
+    return now
+
+
 # ------------------------------------------------------------------ việc chính
 def seed_row(c, t, node):
     """Máy chủ này đã cài tay ĐỦ (frpc.toml có địa chỉ + mã + 2 đường n<N>-ws / n<N>-tls, cloudphone.conf có RELAY_WSS) → dòng chép lên web."""
@@ -575,6 +770,7 @@ def row_bad(row):
     for k in ("ws_base", "tls_base"):
         if not (1024 <= (_int(row.get(k), 0)) <= 64000): return k
     if not row.get("token") or re.search(r"[\r\n]", str(row["token"])): return "token"
+    if row.get("https_port") not in (None, "") and https_port(row) != _int(row.get("https_port")): return "https_port"   # 11/12i (SQL v96)
     return ""
 
 
@@ -591,10 +787,12 @@ def n_clash(c, node, n):
 
 def step():
     c = conf(); node = (c.get("NODE_ID") or "").strip(); prev = state_read()
+    sel = {}                                                       # 11/12i: trung chuyển đã chọn + mốc chọn → relay.json (KHÔNG có địa chỉ / mã)
 
     def done(st, msg, **kw):
         d = dict({"t": int(time.time()), "ver": VNRELAY_VER, "st": st, "msg": msg[:240]}, **kw)
         if "nh" not in d and isinstance(prev.get("nh"), list): d["nh"] = prev["nh"][-60:]      # 03/12m: giữ các lần đo cũ qua lượt lỗi / lượt chỉ kiểm
+        for k, v in sel.items(): d.setdefault(k, v)
         if not ONLY_CHECK: state_write(d)
         say("   " + {"on": "✓", "off": "=", "none": "-", "nosql": "-", "err": "✗"}.get(st, "·") + " VPS trung chuyển: " + msg)
         return d
@@ -603,53 +801,123 @@ def step():
         say("   · VPS trung chuyển: " + msg)
         return prev
 
+    def off(why, rev):                                             # admin TẮT trên web (11/12i: / không còn trung chuyển nào cho máy chủ này) → quay về đường cũ
+        had = any((c.get(k) or "").strip() for k in RELAY_KEYS)
+        if ONLY_CHECK: return done("off", why + (" — máy chủ này còn bật (lần chạy thật sẽ tắt)" if had else ""))
+        if had: conf_set({"RELAY_WSS": "", "RELAY_DIRECT": "", "RELAY_UDP": "", "RELAY_TURN": "", "RELAY_TURN_KEY": ""})
+        if is_admin() and (frpc_running() or task_exists()):
+            frpc_stop(); run2(["schtasks", "/Change", "/TN", TASK, "/DISABLE"], 30)
+        return done("off", why + " — máy chủ này đi đường cũ" + (" (vừa tắt)" if had else ""), rev=rev)
+
     if not WIN: return done("none", "chỉ dùng cho máy chủ Windows")
     if not c.get("SUPABASE_URL") or not c.get("SUPABASE_SERVICE_KEY"): return done("none", "máy chủ chưa dán khoá web — bỏ qua")
-    code, rows = sb(c, "GET", "cloud_relay?id=eq.1&select=*")
+    code, rows = sb(c, "GET", "cloud_relay?select=*&order=id.asc")         # 11/12i: MỌI dòng (VPS r1 + trung chuyển nhà…) — trước chỉ id=1
     if code == 404: return done("nosql", "web chưa chạy SQL v73 (bảng cloud_relay) — máy chủ giữ nguyên như đang chạy")
     if code != 200 or not isinstance(rows, list): return keep("chưa hỏi được web (mạng?) — giữ nguyên như đang chạy")
+    rows = [r for r in rows if isinstance(r, dict)]
     t = None
     if os.path.isfile(TOML):
         try:
             with open(TOML, "rb") as f: t = toml_read(f.read().decode("utf-8-sig", "replace"))
         except OSError: t = None
-    row = rows[0] if rows else None
+    row = next((r for r in rows if rid(r) == 1), None)
 
-    if not row or not row.get("token"):                            # web chưa có cấu hình → máy chủ đã cài tay thì chép lên
-        seed = seed_row(c, t, node)
+    if (not row or not row.get("token")) and not any(r.get("token") for r in rows if r is not row):
+        seed = seed_row(c, t, node)                                # web chưa có cấu hình → máy chủ đã cài tay thì chép lên (chỉ dòng id=1)
         if not seed: return done("none", "web chưa có cấu hình — cài tay 1 máy chủ là các máy chủ khác tự theo")
         if ONLY_CHECK: return done("none", "máy chủ này đã cài tay, web còn trống — lần chạy thật sẽ chép cấu hình lên web")
         if probe(seed["host"], toml_n(t), seed["wss_path"]) is not True:
             return done("none", "máy chủ này đã cài tay nhưng đường qua VPS chưa thông — CHƯA chép cấu hình lên web")
         if row: code2, _ = sb(c, "PATCH", "cloud_relay?id=eq.1&token=is.null", {k: v for k, v in seed.items() if k != "id"}, prefer="return=minimal")
         else: code2, _ = sb(c, "POST", "cloud_relay", seed, prefer="resolution=ignore-duplicates,return=minimal")
-        code, rows = sb(c, "GET", "cloud_relay?id=eq.1&select=*")
-        row = rows[0] if (code == 200 and isinstance(rows, list) and rows) else None
+        code, rows = sb(c, "GET", "cloud_relay?select=*&order=id.asc")
+        rows = [r for r in rows if isinstance(r, dict)] if (code == 200 and isinstance(rows, list)) else []
+        row = next((r for r in rows if rid(r) == 1), None)
         if not row or not row.get("token"): return done("err", f"chưa chép được cấu hình lên web (HTTP {code2})")
         say("   ✓ đã chép cấu hình VPS trung chuyển của máy chủ này lên web — các máy chủ khác tự cài theo (≤ 30 phút)")
 
-    rev = str(row.get("updated_at") or "")
-    if not row.get("enabled"):                                     # admin TẮT trên web → quay về đường cũ
-        had = any((c.get(k) or "").strip() for k in ("RELAY_WSS", "RELAY_DIRECT", "RELAY_UDP", "RELAY_TURN", "RELAY_TURN_KEY"))
-        if ONLY_CHECK: return done("off", "admin đang TẮT trên web" + (" — máy chủ này còn bật (lần chạy thật sẽ tắt)" if had else ""))
-        if had: conf_set({"RELAY_WSS": "", "RELAY_DIRECT": "", "RELAY_UDP": "", "RELAY_TURN": "", "RELAY_TURN_KEY": ""})
-        if is_admin() and (frpc_running() or task_exists()):
-            frpc_stop(); run2(["schtasks", "/Change", "/TN", TASK, "/DISABLE"], 30)
-        return done("off", "admin đang TẮT trên web — máy chủ này đi đường cũ" + (" (vừa tắt)" if had else ""), rev=rev)
+    if not ONLY_CHECK:                                             # 11/12i: IP nhà đổi → sửa bản ghi A của trung chuyển nhà (máy chủ có CF_DNS_TOKEN)
+        try: dt = ddns_home(c, rows, prev)
+        except Exception: dt = None
+        if dt: sel["ddns_t"] = int(dt)
+    if "ddns_t" not in sel and isinstance(prev.get("ddns_t"), int) and not isinstance(prev.get("ddns_t"), bool): sel["ddns_t"] = prev["ddns_t"]
 
-    bad = row_bad(row)
-    if bad: return done("err", f"cấu hình trên web thiếu / sai ({bad}) — sửa ở web admin", rev=rev)
+    on = [r for r in rows if r.get("enabled") and r.get("token")]
+    rev = str((on[0] if on else row or rows[0]).get("updated_at") or "")
+    if not on: return off("admin đang TẮT trên web", rev)
+    good = [r for r in on if not row_bad(r)]
+    if not good: return done("err", f"cấu hình trên web thiếu / sai ({row_bad(on[0])}) — sửa ở web admin", rev=rev)
     n = toml_n(t); manual = n is not None
     if n is None: n = node_n(node)
     if n is None: return done("err", f"tên máy chủ «{node[:30]}» không có số 1–99 → không tự cài được", rev=rev)
     if not manual:
         other = n_clash(c, node, n)
         if other: return done("err", f"số n{n} trùng với máy chủ {other[:30]} — không tự cài (đổi NODE_ID 1 trong 2 máy)", n=n, rev=rev)
-    host, path = str(row["host"]), str(row["wss_path"])
-    bw = bw_read(c, row)                                            # 11/12h: VPS sắp hết băng thông tháng → tạm đỗ TRƯỚC khi nhà cung cấp cắt mạng
-    if bw and (bw["pct"] >= bw["park_pct"] or (prev.get("bw_park") and bw["pct"] >= bw["park_pct"] - BW_RESUME_GAP)):
+    cands = sorted((r for r in good if allowed(r, n)), key=lambda r: (rprio(r), rid(r)))
+    if not cands: return off(f"không có trung chuyển nào bật cho máy chủ này (n{n})", rev)
+
+    # ---- 11/12i: chọn trung chuyển. Chỉ 1 dòng → y hệt trước (không dò sức khoẻ — cứ cài / dò đường / đếm lượt hỏng / tạm đỗ như cũ).
+    multi, top, now = len(cands) > 1, cands[0], time.time()
+    hc, bwm = {}, {}
+
+    def bw_of(r):                                                  # 11/12h: băng thông tháng — CHỈ VPS (trung chuyển nhà không bao giờ bị chặn) · nhớ trong lượt
+        if rid(r) not in bwm: bwm[rid(r)] = None if rkind(r) == "home" else bw_read(c, r)
+        return bwm[rid(r)]
+
+    def bw_block(r, bw):                                           # đã đỗ vì băng thông (trên CHÍNH dòng này) → chỉ bật lại khi < ngưỡng − 2
+        return bool(bw) and (bw["pct"] >= bw["park_pct"] or (bool(prev.get("bw_park")) and _int(prev.get("rid"), 1) == rid(r)
+                                                             and bw["pct"] >= bw["park_pct"] - BW_RESUME_GAP))
+
+    def healthy(r):                                                # sống (TCP frps + /cb-ok) VÀ không bị chặn băng thông — tính lười, nhớ trong lượt
+        if rid(r) not in hc: hc[rid(r)] = alive(r) and not bw_block(r, bw_of(r))
+        return hc[rid(r)]
+
+    match = (next((r for r in cands if t and t["addr"] == str(r["addr"]) and int(t["port"] or 0) == int(r["port"]) and t["token"] == str(r["token"])), None)
+             or next((r for r in cands if rid(r) == _int(prev.get("rid"), -1)), None))   # frpc.toml khác mọi dòng (IP nhà đổi / đổi mã) → dòng đang đi
+    pu = prev.get("up") if isinstance(prev.get("up"), dict) else {}
+    ft = prev.get("fell_t")                                        # chỉ 1 ứng viên → không có "dự phòng": bỏ mốc cũ (khỏi tính oan "≥ 6 giờ" khi bật lại dòng kia)
+    fell_t = ft if multi and isinstance(ft, (int, float)) and not isinstance(ft, bool) and 0 < ft <= now else None
+    row, up, note, switched, waiting, cur_bad = top, {}, "", False, False, False
+    if multi:
+        cur = None if prev.get("parked") else match                # đang tạm đỗ (khách đã về đường cũ) → đổi trung chuyển không làm rớt ai
+        if cur is not None and healthy(cur):
+            row = cur
+            b = next((r for r in cands[:cands.index(cur)] if healthy(r)), None)      # dòng ưu tiên hơn đã thông lại
+            if b is not None:
+                k = str(rid(b)); up = {k: (_int(pu.get(k), 0) or 0) + 1}
+                why = ""
+                if up[k] >= UP_NEED:                               # đổi frpc = rớt phiên đang đi trung chuyển → chỉ chuyển lúc vắng khách / đã lâu / đêm
+                    why = ("vắng khách trung chuyển" if quiet(now) else "đã đi dự phòng ≥ 6 giờ" if fell_t is not None and now - fell_t >= FALLBACK_S
+                           else "02–06 giờ sáng" if night_vn(now) else "")
+                if why: row, switched, up, note = b, True, {}, f"{b['host']} thông lại {UP_NEED} lượt liền + {why} → chuyển về {b['host']}"
+                else: waiting, note = True, f"{b['host']} đã thông lại — chờ vắng khách trung chuyển rồi chuyển về"
+        elif cur is not None:                                      # dòng đang đi hỏng → chuyển NGAY sang dòng khác đang thông
+            b = next((r for r in cands if r is not cur and healthy(r)), None)
+            if b is not None: row, switched, note = b, True, f"{cur['host']} không thông → chuyển sang {b['host']}" + (" (dự phòng)" if b is not top else "")
+            else: row, cur_bad, note = cur, True, f"{cur['host']} không thông — chưa có trung chuyển khác thông"
+        else:                                                      # cài lần đầu / đang tạm đỗ → dòng tốt nhất đang thông (không dòng nào thông → giữ dòng cũ / dòng đầu)
+            row = next((r for r in cands if healthy(r)), None) or match or top
+            if match is not None and row is not match:
+                switched, note = True, f"chuyển sang {row['host']}" + (" (dự phòng)" if row is not top else "")
+        fell_t = None if row is top else (fell_t or now)
+        if note: say("   · " + note)
+    sel.update(rid=rid(row), kind=rkind(row), host=str(row["host"])[:80],
+               next_s=NEXT_OK if not multi else NEXT_NOW if (switched or cur_bad) else NEXT_SOON if row is not top else NEXT_OK)
+    if up: sel["up"] = up
+    if fell_t is not None: sel["fell_t"] = int(fell_t)
+    if multi and ONLY_CHECK:
+        say(f"   · sẽ chọn: {row['host']} ({'trung chuyển nhà' if rkind(row) == 'home' else 'VPS'}, ưu tiên {rprio(row)}) — chỉ kiểm, không đổi gì")
+    if _int(prev.get("rid"), 1) != rid(row) and prev.get("nh"):
+        prev = dict(prev); prev.pop("nh", None)                    # đổi trung chuyển → số đo 24 giờ tính lại (không trộn 2 đường)
+
+    rev = str(row.get("updated_at") or "")
+    host, hname, path = hostp(row), str(row["host"]), str(row["wss_path"])      # 11/12i: host = tên[:cổng] cho URL (https_port ≠ 443) · hname = tên trần
+    via = "VPS" if rkind(row) == "vps" else "trung chuyển nhà"
+    bw = bw_of(row)                                                 # 11/12h: VPS sắp hết băng thông tháng → tạm đỗ TRƯỚC khi nhà cung cấp cắt mạng
+    if bw_block(row, bw):
         had = any((c.get(k) or "").strip() for k in RELAY_KEYS)
         msg = f"n{n}: VPS sắp hết băng thông tháng ({bw['pct']:g}% · {bw['used']:g}/{bw['quota']:g} GB) → TẠM quay về đường cũ — mua thêm + sửa hạn mức (admin › 🛰) là tự bật lại"
+        if multi: sel["next_s"] = NEXT_SOON
         if ONLY_CHECK: return done("err", msg + (" (lần chạy thật sẽ đỗ)" if had else ""), n=n, rev=rev, parked=1, bw=bw["pct"])
         if had: conf_set({k: "" for k in RELAY_KEYS})
         return done("err", msg, n=n, rev=rev, parked=1, bw_park=1, bw=bw["pct"])
@@ -665,17 +933,18 @@ def step():
         if turn_ms is not None:
             want_c["RELAY_TURN"] = f"turn:{th}:3478?transport=udp"
             want_c["RELAY_TURN_KEY"] = turn_key(str(row["token"]))
-        say("   · TURN trên VPS: " + (f"trả lời sau {turn_ms:.0f} ms" if turn_ms is not None else "chưa cài (admin bấm 📡 Cài TURN)"))
+        say(f"   · TURN trên {via}: " + (f"trả lời sau {turn_ms:.0f} ms" if turn_ms is not None else "chưa cài (admin bấm 📡 Cài TURN)" if via == "VPS"
+                                     else "chưa trả lời (máy nhà: python homerelay.py check)"))
     c_diff = {k: v for k, v in want_c.items() if (c.get(k) or "").strip() != v}
     core = {k: v for k, v in c_diff.items() if k not in ("RELAY_TURN", "RELAY_TURN_KEY")}   # 11/12a: VPS chết → dò STUN hỏng chỉ làm RELAY_TURN khác — vẫn phải đỗ
     have_exe = bool(frpc_ver()); have_task = task_exists(); running = frpc_running()
     need = [x for x, ok in (("frpc.exe", have_exe), ("frpc.toml", toml_ok), ("tác vụ", have_task), ("bật frpc", running)) if not ok]
-    fails = int(prev.get("fails") or 0) if prev.get("rev") == rev else 0
+    fails = int(prev.get("fails") or 0) if prev.get("rev") == rev and _int(prev.get("rid"), 1) == rid(row) else 0   # 11/12i: đổi trung chuyển → đếm lại
 
     if ONLY_CHECK:
         if need: return done("err", f"máy chủ này còn thiếu: {', '.join(need)} (lần chạy thật sẽ tự làm)", n=n, rev=rev)
         ok = probe(host, n, path)
-        return done("on" if ok is not False else "err", (f"đang đi {host} (n{n})" if ok else f"n{n}: đường qua VPS chưa thông" if ok is False
+        return done("on" if ok is not False else "err", (f"đang đi {hname} (n{n})" if ok else f"n{n}: đường qua {via} chưa thông" if ok is False
                                                          else f"n{n}: frpc đang chạy (không thử được đường — chứng chỉ)"), n=n, rev=rev)
     did = []
     if need:
@@ -706,19 +975,30 @@ def step():
     if ok is not True:
         fails += 1
         why = (hint if hint and hint != "ok" else "frpc KHÔNG chạy" if not frpc_running() else "phát hình (bluestream) có đang chạy không?")
+        if multi: sel["next_s"] = NEXT_NOW                         # 11/12i: dòng đang đi vừa hỏng → kiểm lại sớm
         if fails >= PARK_AFTER and not core:                       # VPS hỏng nhiều lượt liền → tạm cho khách đi đường cũ
             conf_set({"RELAY_WSS": "", "RELAY_DIRECT": "", "RELAY_UDP": "", "RELAY_TURN": "", "RELAY_TURN_KEY": ""})
-            return done("err", f"n{n}: đường qua VPS không thông {fails} lượt liền → TẠM quay về đường cũ (thông lại sẽ tự bật) — {why}", n=n, rev=rev, fails=fails, parked=1)
-        return done("err", f"n{n}: đường qua VPS chưa thông — {why}" + ("" if not core else " · chưa bật cho khách"), n=n, rev=rev, fails=fails,
+            if multi: sel["next_s"] = NEXT_SOON
+            return done("err", f"n{n}: đường qua {via} không thông {fails} lượt liền → TẠM quay về đường cũ (thông lại sẽ tự bật) — {why}", n=n, rev=rev, fails=fails, parked=1)
+        old = wss_host(c.get("RELAY_WSS"))
+        if (multi or _int(prev.get("rid"), 1) != rid(row)) and old and old != hname:   # 11/12i: frpc vừa rời trung chuyển cũ mà đường mới chưa thông → RELAY_*
+            conf_set({k: "" for k in RELAY_KEYS})                  #   còn chỉ chỗ frpc không còn ở → tạm cho khách đi đường cũ ngay (không chờ 2 lượt). Cả khi vừa
+                                                                   #   còn 1 dòng (admin tắt h1 lúc đang đi h1); chỉ có id=1 từ đầu thì rid không đổi → y hệt trước
+            return done("err", f"n{n}: đường qua {hname} chưa thông — {why} · frpc đã rời {old} → TẠM quay về đường cũ (thông lại sẽ tự bật)",
+                        n=n, rev=rev, fails=fails, parked=1)
+        if multi and prev.get("parked") and core: sel["next_s"] = NEXT_SOON
+        return done("err", f"n{n}: đường qua {via} chưa thông — {why}" + ("" if not core else " · chưa bật cho khách"), n=n, rev=rev, fails=fails,
                     **({"parked": 1} if prev.get("parked") and core else {}))
     if c_diff:
         conf_set(c_diff); did.append("ghi RELAY_WSS / RELAY_DIRECT / RELAY_UDP / RELAY_TURN (phát hình tự đọc lại ≤ 1 phút)")
     net = net_measure(row, host, n, c, prev)                       # 03/12m: đo độ trễ + tốc độ cả vòng qua VPS → thẻ máy chủ trên web admin
     if net.get("rtt") is not None or net.get("mbps") is not None:
-        say("   · đường tới VPS: " + " · ".join(x for x in (("trễ %s ms" % net["rtt"]) if net.get("rtt") is not None else "",
-                                                             ("cả vòng %s Mbps" % net["mbps"]) if net.get("mbps") is not None else "") if x))
+        say(f"   · đường tới {via}: " + " · ".join(x for x in (("trễ %s ms" % net["rtt"]) if net.get("rtt") is not None else "",
+                                                               ("cả vòng %s Mbps" % net["mbps"]) if net.get("mbps") is not None else "") if x))
     if ludp: net["udp"] = 1                                          # 06/12e: có đường UDP/WebRTC qua VPS (thẻ máy chủ)
-    return done("on", f"đang đi {host} (n{n})" + (" · UDP qua VPS" if ludp else "") + (" — vừa làm: " + ", ".join(x for x in did if x) if did else ""), **({"bw": bw["pct"]} if bw else {}), n=n, rev=rev, **net)
+    tag = ((" · trung chuyển nhà" if rkind(row) == "home" else "") + ((" · UDP qua " + ("nhà" if rkind(row) == "home" else "VPS")) if ludp else "")
+           + (" · dự phòng" if multi and row is not top and not switched else "") + (" · " + note if switched or waiting else ""))
+    return done("on", f"đang đi {hname} (n{n})" + tag + (" — vừa làm: " + ", ".join(x for x in did if x) if did else ""), **({"bw": bw["pct"]} if bw else {}), n=n, rev=rev, **net)
 
 
 def main():
