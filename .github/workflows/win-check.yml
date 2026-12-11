@@ -24,10 +24,14 @@ on:
       - "windows/bluestream.py"
       - "windows/cbrtc/**"
       - "windows/cbrtc.exe"
+      - "windows/homerelay.py"
+      - "windows/cbturn/**"
+      - "windows/cbturn.exe"
       - "windows/realphone.py"
       - "windows/cai-may-that.pyw"
       - "blueroblox-site/play.html"
       - ".github/win-check/**"
+      - ".github/win-check/test_1112i_*.py"
       - ".github/sec-check/test_seclogic.py"
       - ".github/workflows/win-check.yml"
   workflow_dispatch:
@@ -166,6 +170,25 @@ jobs:
         run: python3 .github/win-check/test_1112a_disp.py
       - name: "11/12h — #75 vnrelay tạm đỗ khi VPS sắp hết băng thông tháng (≥ 97%) · cloudphoned gọi vnrelay 30 phút đồng hồ thật"
         run: python3 .github/win-check/test_1112h_bw.py
+      - name: "11/12i — #93/#94 trung chuyển nhà trên Windows (homerelay.py · frps.toml · Caddyfile · netsh · đổi IP · DDNS · v96)"
+        run: python3 .github/win-check/test_1112i_homerelay.py
+      - name: "11/12i — #93/#94 máy chủ tự chọn nhiều trung chuyển (vnrelay.py · cloudphoned.py · chuyển về khi vắng khách · DDNS)"
+        run: python3 .github/win-check/test_1112i_multirelay.py
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: windows/cbturn/go.mod
+      - name: "11/12i — cbturn (Go) · gofmt + go vet + go test (REST auth, chặn peer nội bộ, chỉ relay UDP, dải cổng relay, quota) · dựng lại từ mã nguồn phải ra đúng windows/cbturn.exe (sha256 ghim CBTURN_SHA256)"
+        working-directory: windows/cbturn
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::cbturn chưa gofmt"; exit 1; }
+          go vet ./...
+          go test -v ./...
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" -o /tmp/cbturn.exe .
+          want=$(grep -oP '^CBTURN_SHA256 = "\K[0-9a-f]{64}' ../homerelay.py)
+          echo "sha256 ghim: $want"; sha256sum /tmp/cbturn.exe ../cbturn.exe
+          test -n "$want"
+          test "$(sha256sum < ../cbturn.exe | cut -c1-64)" = "$want"
+          test "$(sha256sum < /tmp/cbturn.exe | cut -c1-64)" = "$want"
 
   emu:
     needs: sim

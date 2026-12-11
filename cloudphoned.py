@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121102 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121104 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -2168,14 +2168,76 @@ RELAY_STATE_F = os.path.join(HOME, "logs", "relay.json")
 RELAY_LOG_F = os.path.join(HOME, "logs", "relay.log")
 RELAY_AUTO = (CFG.get("RELAY_AUTO", "1") or "1").strip() != "0" and not may_chinh(CFG)   # 05/12: máy chính (MAY_CHINH=1) không cài VPS trung chuyển
 RELAY_EVERY_S = 1800
+RELAY_MIN_S = 120                                   # 11/12i: vnrelay xin gọi lại sớm (next_s trong relay.json) — kẹp 120..1800 giây
 _relay_t = [0.0]
+_relay_nx = {"t": None, "p": None, "s": RELAY_EVERY_S}   # 11/12i: next_s vừa đọc (đọc lại relay.json sau ≤ 15 giây)
+
+def relay_every(now_t=None, path=None):
+    """11/12i · chu kỳ gọi vnrelay (giây) = next_s vnrelay ghi trong logs/relay.json (1800 bình thường · 300 đang đi trung chuyển dự phòng / chờ
+       vắng khách · 120 vừa chuyển / dòng đang đi vừa hỏng), kẹp 120..1800. Đọc file tối đa 1 lần / 15 giây. Không có / hỏng → 1800."""
+    now_t = time.time() if now_t is None else now_t
+    p = path or RELAY_STATE_F
+    if _relay_nx["p"] == p and _relay_nx["t"] is not None and abs(now_t - _relay_nx["t"]) < 15: return _relay_nx["s"]
+    s = RELAY_EVERY_S
+    try:
+        with open(p, encoding="utf-8") as f: v = json.load(f).get("next_s")
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v: s = int(min(RELAY_EVERY_S, max(RELAY_MIN_S, v)))
+    except Exception: pass
+    _relay_nx.update(t=now_t, p=p, s=s)
+    return s
 
 def relay_due(n, now_t):
-    """11/12h · tới lượt gọi vnrelay chưa: vòng thứ 12 (~3 phút sau khi bật) rồi cứ đủ RELAY_EVERY_S giây ĐỒNG HỒ THẬT
-       (trước đếm vòng → máy chủ vòng chậm vài giờ mới chạy). Tới lượt → ghi mốc, trả True."""
-    if n == 12 or (n > 12 and abs(now_t - _relay_t[0]) >= RELAY_EVERY_S):
+    """11/12h · tới lượt gọi vnrelay chưa: vòng thứ 12 (~3 phút sau khi bật) rồi cứ đủ chu kỳ giây ĐỒNG HỒ THẬT
+       (trước đếm vòng → máy chủ vòng chậm vài giờ mới chạy). 11/12i: chu kỳ = relay_every() (next_s của vnrelay, 120..1800 giây;
+       lỗi gì cũng → RELAY_EVERY_S). Tới lượt → ghi mốc, trả True."""
+    try: every = relay_every(now_t)
+    except Exception: every = RELAY_EVERY_S
+    if n == 12 or (n > 12 and abs(now_t - _relay_t[0]) >= every):
         _relay_t[0] = now_t; return True
     return False
+
+# 11/12i · DÒ NHANH trung chuyển đang dùng (~60 giây / lần, luồng riêng): vnrelay 30 phút mới chạy 1 lần → trung chuyển chết (VD trung chuyển nhà mất
+# điện / mất mạng) thì khách phải chờ lâu. Ở đây chỉ nối TCP tới frps (serverAddr:serverPort trong frp/frpc.toml); hỏng 2 lần liền → cho vnrelay chạy
+# ngay ở vòng kế (chuyển sang trung chuyển khác / tạm đỗ) — tối đa 1 lần / 300 giây. KHÔNG in địa chỉ.
+RELAY_TOML_F = os.path.join(HOME, "frp", "frpc.toml")
+RELAY_FAST_BAD = 2
+RELAY_FAST_GAP = 300
+_relay_fast = {"bad": 0, "kick": None}
+
+def relay_frps(path=None):
+    """(địa chỉ, cổng) frps của trung chuyển đang dùng — đọc serverAddr / serverPort trong frp/frpc.toml (vnrelay ghi). Không có → None."""
+    try:
+        with open(path or RELAY_TOML_F, encoding="utf-8-sig", errors="replace") as f: s = f.read(65536)
+    except OSError: return None
+    a = re.search(r"(?m)^\s*serverAddr\s*=\s*[\"']?([^\"'\s#]+)", s)
+    p = re.search(r"(?m)^\s*serverPort\s*=\s*[\"']?(\d{1,5})", s)
+    port = int(p.group(1)) if p else 7000
+    return (a.group(1).strip("[]"), port) if a and 1 <= port <= 65535 else None
+
+def relay_fast(now_t=None, conn=None, state_path=None, toml_path=None):
+    """Chỉ dò khi relay.json báo đang đi trung chuyển (st "on"). Nối TCP 3 giây tới frps; hỏng 2 lần liền → _relay_t[0] = 0 (vnrelay chạy ở vòng
+       kế) — tối đa 1 lần / RELAY_FAST_GAP giây. → True khi vừa kích vnrelay."""
+    now_t = time.time() if now_t is None else now_t
+    try:
+        with open(state_path or RELAY_STATE_F, encoding="utf-8") as f: on = json.load(f).get("st") == "on"
+    except Exception: on = False
+    tg = relay_frps(toml_path) if on else None
+    if not tg:
+        _relay_fast["bad"] = 0; return False
+    try:
+        (conn or socket.create_connection)(tg, timeout=3).close()
+        _relay_fast["bad"] = 0; return False
+    except (OSError, ValueError, TypeError): pass
+    _relay_fast["bad"] += 1
+    k = _relay_fast["kick"]
+    if _relay_fast["bad"] < RELAY_FAST_BAD or (k is not None and abs(now_t - k) < RELAY_FAST_GAP): return False
+    _relay_fast.update(bad=0, kick=now_t); _relay_t[0] = 0.0
+    print("🛰 trung chuyển đang dùng không trả lời %d lần liền → cho vnrelay kiểm / chuyển trung chuyển ngay" % RELAY_FAST_BAD)
+    return True
+
+def _bg_relayfast():
+    try: relay_fast()
+    except Exception as e: print("lỗi dò nhanh trung chuyển:", type(e).__name__)
 
 def relay_info(path=None):
     """Trạng thái VPS trung chuyển của máy chủ này (vnrelay.py ghi logs/relay.json) → web (thẻ máy chủ). Chưa có gì → None."""
@@ -2188,6 +2250,24 @@ def relay_info(path=None):
     for k in ("rtt", "mbps", "rtt_max", "mbps_min"):          # 03/12m: số đo đường máy chủ ↔ VPS (vnrelay đo mỗi lượt) — chỉ nhận SỐ
         if isinstance(d.get(k), (int, float)) and not isinstance(d.get(k), bool) and 0 <= d[k] < 1e6: out[k] = round(float(d[k]), 1)
     if d.get("udp") in (1, True): out["udp"] = 1                     # 06/12f: vnrelay 06/12e mở đường UDP (WebRTC) qua VPS → thẻ máy chủ "📶 UDP"
+    r_ = d.get("rid")                                                # 11/12i: đang đi trung chuyển nào (VPS r1 / nhà h1…) — KHÔNG gửi địa chỉ / mã
+    if isinstance(r_, int) and not isinstance(r_, bool) and 1 <= r_ <= 1000: out["rid"] = r_
+    if d.get("kind") in ("vps", "home"): out["kind"] = d["kind"]
+    h_ = d.get("host")
+    if (isinstance(h_, str) and len(h_) <= 80 and re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)+", h_)
+            and re.search(r"\.[a-z][a-z0-9-]*\Z", h_)): out["host"] = h_     # chỉ TÊN MIỀN (đuôi bắt đầu bằng chữ) — lỡ nhập IP thì không gửi web
+    ns_ = d.get("next_s")
+    if isinstance(ns_, int) and not isinstance(ns_, bool) and 0 < ns_ <= 86400: out["next_s"] = ns_
+    sn_ = d.get("seen")                                              # 11/12i·d: lần dò từng trung chuyển (cả trung chuyển nhà đang TẮT) → web "h1 nối được
+    if isinstance(sn_, dict):                                        #   từ N/M máy chủ" — CHỈ {rid: {ok, t}}, không địa chỉ / mã, tối đa 20 dòng
+        sv = {}
+        for k, v in sn_.items():
+            if len(sv) >= 20: break
+            t_ = v.get("t") if isinstance(v, dict) else None
+            if (isinstance(k, str) and re.fullmatch(r"[0-9]{1,4}", k) and 1 <= int(k) <= 1000 and isinstance(v, dict) and isinstance(v.get("ok"), bool)
+                    and isinstance(t_, int) and not isinstance(t_, bool) and 1e9 < t_ < 4e9):
+                sv[str(int(k))] = {"ok": v["ok"], "t": t_}
+        if sv: out["seen"] = sv
     return out
 
 # ---------------- 03/12m · SỔ KHỞI ĐỘNG LẠI + SỔ ĐƯỜNG NỐI → thẻ máy chủ trên web admin ----------------
@@ -5058,8 +5138,10 @@ if __name__ == "__main__":
             bg_job("quyen", _bg_quyen)
         if WIN and FOLLOW_ON and n % 20 == 17:   # 23/11f · ~5 phút: máy chủ khác đã chạy ổn bản mới → tự cập nhật theo (luồng riêng)
             bg_job("follow", _bg_follow)
+        if WIN and RELAY_AUTO and n % 4 == 3:                  # 11/12i · ~1 phút: dò nhanh trung chuyển đang dùng (TCP tới frps) — hỏng 2 lần liền → vnrelay chạy ngay
+            bg_job("relayfast", _bg_relayfast)
         if WIN and RELAY_AUTO and relay_due(n, time.time()):   # 30/11a · 11/12h: ~3 phút sau khi bật rồi 30 phút ĐỒNG HỒ THẬT / lần: VPS trung chuyển (vnrelay.py)
-            bg_job("relay", _bg_relay)
+            bg_job("relay", _bg_relay)                          #   11/12i: vnrelay xin sớm hơn (next_s 120 / 300) khi đang đi dự phòng / vừa chuyển
         if WIN and not emu_none() and n % 20 == 15:            # 10/12c · ~5 phút xem tới lượt chưa: 🖼 ảnh nền CloudBlue cho mọi máy đang chạy (6 giờ / lần)
             bg_job("wpall", _bg_wp_all)
         if WIN and not emu_none() and n % 8 == 5:              # 03/12b · ~2 phút: 🏠 CloudBlue Home (công tắc web, canh khách đổi / gỡ) + 🔎 quét nhãn giả lập

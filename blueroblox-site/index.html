@@ -677,6 +677,29 @@ html[data-theme] .nbulk>.nacts{background:var(--sunk)}
 .dlg .vra-g #vra-pass,.dlg .vra-g #vra-domain{grid-column:span 1}.dlg .vra-g #vra-go,.dlg .vra-g #vra-back{grid-column:1/-1}@media(max-width:560px){.dlg .vra-g{grid-template-columns:1fr 1fr}}
 .dlg .nmg-home{margin-top:12px;font-size:13px;line-height:1.6}.dlg .nmg-home label{display:block;color:var(--fg)}.dlg .nmg-home select{margin:6px 0 4px;width:100%;max-width:360px}
 .dlg .rl-tok{display:flex;gap:8px;margin:4px 0 0 21px}.dlg .rl-tok .in{flex:1;min-width:0}
+/* web-3.49 · 11/12i: bảng Các trung chuyển (SQL v96) trong tab 🛰 VPS trung chuyển */
+.rl-multi{margin:4px 0 0;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:rgba(6,10,28,.22);font-size:12.5px}
+.rl-mh{font-weight:700;margin-bottom:6px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rl-tw{overflow-x:auto;contain:inline-size}
+.rl-tbl{width:100%;border-collapse:collapse;font-size:12px}
+.rl-tbl th,.rl-tbl td{padding:6px;border-top:1px solid var(--line);text-align:left;vertical-align:middle}
+.rl-tbl th{color:var(--muted);font-weight:600;border-top:0;white-space:nowrap}
+.rl-tbl .in{padding:3px 6px;font-size:12px;height:auto}
+.rl-tbl .rl-prio{width:62px}.rl-tbl .rl-nodes{width:92px}
+.rl-kind{display:inline-block;padding:1px 6px;border-radius:999px;font-size:11px;margin-left:5px;border:1px solid var(--line);color:var(--muted)}
+.rl-kind.home{border-color:rgba(60,224,176,.45);color:var(--ok)}
+.rl-st-ok{color:var(--ok);font-weight:600}.rl-st-bad{color:var(--bad);font-weight:600}
+.rl-chips{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.rl-stale .rl-st-ok{opacity:.42}
+.rl-meta,.rl-reach{font-size:11.5px;margin-top:3px;line-height:1.45}
+.rl-acts{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.rl-guide{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:rgba(6,10,28,.28);font-size:12.5px;line-height:1.55}
+.rl-guide summary{cursor:pointer;font-weight:700;color:var(--fg)}
+.rl-guide ol{margin:8px 0 4px;padding-left:18px;display:grid;gap:5px}
+.rl-guide code{font-family:var(--mono);font-size:11.5px;padding:1px 4px;border-radius:4px;background:rgba(255,255,255,.07)}
+.rl-ptbl{width:auto;min-width:260px;margin:6px 0 4px;border-collapse:collapse;font-size:12px}
+.rl-ptbl th,.rl-ptbl td{padding:3px 10px 3px 6px;border:1px solid var(--line);text-align:left}
+.rl-ptbl th{color:var(--muted);font-weight:600;background:rgba(255,255,255,.03)}
 .vsh-claim{display:flex;gap:8px;margin:10px 0 0}.vsh-claim .in{flex:1;min-width:0;text-transform:uppercase}
 .rlk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 8px}.rlk .in{width:auto;max-width:100%}.rlk .nmg-out{flex-basis:100%;margin:0}
 .nmg-out{max-height:min(40vh,300px);overflow:auto;background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:10px;padding:10px;font:12px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;margin:10px 0 0}
@@ -3953,6 +3976,39 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
           <div class="rv-card"><h4>📅 Hạn VPS</h4><div id="rv-exp-st"><div class="hint">Chưa nhập ngày hết hạn.</div></div></div>
         </div>
         <div class="rv-card"><h4>🖥️ Máy chủ đi qua VPS</h4><div id="rv-nodes"><div class="hint">Đang tải danh sách máy chủ…</div></div></div>
+        <div class="rv-card" id="rl-card" hidden>
+          <h4>🔀 Các trung chuyển (VPS + nhà)</h4>
+          <details id="rl-guide" class="rl-guide">
+            <summary>📖 Cách nối trung chuyển nhà — chỉ máy win90 mở cổng modem, 1 lần</summary>
+            <div class="hint" style="margin-top:6px">Các máy chủ khác <b>KHÔNG mở cổng gì</b> — chúng tự nối ra win90 giống như đang nối ra VPS.</div>
+            <ol>
+              <li>Trên <b>win90</b>, mở PowerShell (Admin), chạy <code>python C:\blue\homerelay.py setup</code> (1 lần). Lệnh tự tải phần mềm và tạo dòng "Trung chuyển nhà" (đang TẮT).</li>
+              <li>Vào trang quản lý modem <b>ZTE F6600P</b> (địa chỉ in dưới đáy modem): gán IP cố định cho win90 (gán địa chỉ tĩnh theo MAC / DHCP binding).</li>
+              <li>Chuyển tiếp cổng (Port Forwarding), mọi luật trỏ về IP LAN của win90. Modem ZTE mỗi luật chỉ chọn 1 giao thức, nên TCP và UDP phải tạo riêng:
+                <table class="rl-ptbl" aria-label="Bảng cổng modem win90">
+                  <thead><tr><th>Giao thức</th><th>Cổng</th><th>Dùng cho</th></tr></thead>
+                  <tbody>
+                    <tr><td>TCP</td><td>7000</td><td>frps</td></tr>
+                    <tr><td>TCP</td><td>80</td><td>cấp chứng chỉ</td></tr>
+                    <tr><td>TCP</td><td>443</td><td>HTTPS</td></tr>
+                    <tr><td>TCP</td><td>19001–19099</td><td></td></tr>
+                    <tr><td>UDP</td><td>19001–19099</td><td></td></tr>
+                    <tr><td>UDP</td><td>3478</td><td>TURN</td></tr>
+                    <tr><td>UDP</td><td>40000–40999</td><td>TURN</td></tr>
+                  </tbody>
+                </table>
+              </li>
+              <li><span class="rl-st-bad">⚠ KHÔNG mở 18001–18099 và 7500</span> (cổng nội bộ).</li>
+              <li>Kiểm: chạy <code>python C:\blue\homerelay.py check</code> thấy toàn ✓, và ô Tình trạng bên dưới hiện <b>frps ✓ HTTPS ✓ TURN ✓</b>.</li>
+              <li>Thử: nhập 1 số máy chủ (vd 23) vào ô Máy chủ áp dụng → bấm <b>🧪 Thử 1 máy chủ</b> → chờ ≤ 30 phút → mở máy khách của máy chủ đó bằng 4G xem có mượt không.</li>
+              <li>Ổn thì bấm <b>✅ Bật cho tất cả</b> (bấm 2 lần). VPS #1 vẫn là dự phòng chung: nhà mất điện hay mất mạng thì máy chủ tự quay về VPS.</li>
+            </ol>
+          </details>
+          <div id="rl-multi" class="rl-multi" hidden>
+            <div class="rl-mh"><span class="hint">Số ưu tiên nhỏ đi trước · trống = tất cả máy chủ</span></div>
+            <div class="rl-tw"><table class="rl-tbl" aria-label="Các trung chuyển"><thead><tr><th>Trung chuyển</th><th>Bật</th><th>Ưu tiên</th><th>Máy chủ áp dụng</th><th>Tình trạng</th><th>Đang đi</th><th></th></tr></thead><tbody id="rl-tbody"></tbody></table></div>
+          </div>
+        </div>
         <div class="rv-card">
           <div class="gph"><h4 style="margin:0">🚨 Cảnh báo hiện tại</h4><button class="btn ghost sm" type="button" id="rv-copy">📋 Chép tình trạng gửi kỹ thuật</button></div>
           <div class="rv-al" id="rv-alerts"><div class="hint">Đang kiểm tra…</div></div>
@@ -4583,6 +4639,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
     <div id="nmg-rl" hidden>
       <label class="nmg-auto"><input type="checkbox" id="rl-on"><span><b>🛰 VPS trung chuyển trong nước</b>: <span id="rl-st">đang đọc…</span> <span class="hint">(chung cho mọi máy chủ · máy chủ tự cài / tự đổi theo trong ≤ 30 phút · cần bản 30/11a)</span></span></label>
       <div class="rl-tok"><input class="in" id="rl-tok" type="password" autocomplete="new-password" spellcheck="false" placeholder="Mã FRP mới — chỉ nhập khi VPS vừa đổi mã" aria-label="Mã FRP mới"><button class="btn ghost" type="button" id="rl-save">Lưu mã</button></div>
+      <div class="hint" id="rl-moved" style="margin:6px 0 2px 21px">Bảng Các trung chuyển đã dời sang 📱 ĐT đám mây › 🛰 VPS trung chuyển</div>
       <details id="vra" class="vra">
         <summary>➕ Thay VPS trung chuyển bằng VPS khác (nhập SSH — hệ thống tự cài y như VPS đang dùng)</summary>
         <div class="hint" style="margin:6px 0">Dùng khi VPS đang chạy bị hỏng / hết hạn hoặc muốn đổi VPS mạnh hơn. Cần VPS <b>Ubuntu / Debian</b> mới, đăng nhập <b>root</b> bằng mật khẩu. Máy chủ đang mở hộp này sẽ tự SSH vào VPS, cài phần trung chuyển, tạo tên miền, rồi <b>mọi máy chủ tự chuyển sang VPS mới</b> (≤ 30 phút). Mật khẩu chỉ dùng 1 lần lúc cài — không lưu ở đâu. VPS cũ không bị đụng tới, nên lỡ VPS mới trục trặc thì bấm <b>↩ Quay lại VPS trước</b>.</div>
@@ -12586,9 +12643,141 @@ function nmgSaveAuto() {
   $("nmg-soak").value = soak;
   saveSettings({ node_update: { auto, soak_min: soak } }, $("nmg-auto"), auto ? `Đã bật: bản mới tự cài thử ở máy chủ ít khách nhất, chạy ổn ${soak} phút thì các máy chủ khác tự theo.` : "Đã tắt tự cập nhật — mỗi máy chủ phải bấm Cập nhật / chạy lệnh A riêng.");
 }
-/* ---- 30/11a · 🛰 VPS trung chuyển trong nước (SQL v73): cấu hình ở bảng riêng cloud_relay — web chỉ nhận trạng thái, KHÔNG BAO GIỜ nhận lại
-        mã FRP / địa chỉ VPS. Bật / tắt, đổi mã ở đây → mọi máy chủ tự làm theo (vnrelay.py, ≤ 30 phút). Chưa chạy SQL v73 → ẩn cả khối. ---- */
-let RL = null;
+/* ---- 30/11a · 🛰 VPS trung chuyển trong nước (SQL v73) · web-3.49 · 11/12i (SQL v96: bảng Các trung chuyển admin_relay_list / admin_relay_set2):
+        cấu hình ở bảng riêng cloud_relay — web chỉ nhận trạng thái, KHÔNG BAO GIỜ nhận lại mã FRP / địa chỉ IP. Chưa chạy SQL v73 → ẩn khối nmg-rl; chưa chạy v96 → ẩn thẻ rl-card trong tab 🛰. ---- */
+let RL = null, RL_LIST = null;
+let RL_ARM = { id: 0, at: 0, tm: null };
+function rlArmReset() {
+  if (RL_ARM.tm) { clearTimeout(RL_ARM.tm); RL_ARM.tm = null; }
+  const oldId = RL_ARM.id;
+  RL_ARM.id = 0; RL_ARM.at = 0;
+  if (oldId) {
+    const b = document.querySelector(`#rl-tbody tr[data-rlid="${oldId}"] .rl-all`);
+    if (b) b.textContent = "✅ Bật cho tất cả";
+  }
+}
+function rlArmIsHot(id) {
+  return RL_ARM.id === Number(id) && Date.now() - RL_ARM.at <= 6000;
+}
+function rlArmSet(id, tr) {
+  rlArmReset();
+  const rid = Number(id), rc = rlReach(rid);
+  const tail = (rc.m > 0 && rc.n < rc.m) ? ` — mới ${rc.n}/${rc.m} máy chủ nối được` : "";
+  const msg = "Bấm lần nữa để bật cho TẤT CẢ máy chủ" + tail;
+  const btn = tr && tr.querySelector(".rl-all");
+  if (btn) btn.textContent = msg;
+  RL_ARM.id = rid; RL_ARM.at = Date.now();
+  RL_ARM.tm = setTimeout(() => { if (RL_ARM.id === rid) rlArmReset(); }, 6050);
+  return msg;
+}
+function rlCountById(rid) {
+  const src = (RL && Array.isArray(RL.nodes) && RL.nodes.length) ? RL.nodes
+    : (Array.isArray(NODES) ? NODES.map(n => ({ id: n.id, via: !!(n.metrics && n.metrics.relay && n.metrics.relay.st === "on"), relay: n.metrics && n.metrics.relay })) : []);
+  let c = 0;
+  for (const x of src) {
+    const r = x && x.relay;
+    if (!r || r.st !== "on") continue;
+    if (r.rid != null) { if (Number(r.rid) === Number(rid)) c++; }
+    else if (Number(rid) === 1 && x.via) c++;
+  }
+  return c;
+}
+function rlReach(id) {
+  const k = String(id), cut = Date.now() / 1000 - 3 * 3600;
+  let n = 0, m = 0;
+  const bad = [];
+  for (const nd of (Array.isArray(NODES) ? NODES : [])) {
+    const seen = nd && nd.metrics && nd.metrics.relay && nd.metrics.relay.seen;
+    if (!seen || typeof seen !== "object") continue;
+    const s = seen[k];
+    if (!s || typeof s !== "object") continue;
+    const t = Number(s.t);
+    if (!isFinite(t) || t < cut) continue;
+    m++;
+    if (s.ok === true) n++;
+    else bad.push(String(nd.name || nd.id || "?"));
+  }
+  return { n, m, bad };
+}
+function rlFmtHmDm(sec) {
+  const d = new Date((+sec) * 1000 + 7 * 3600000), p = v => String(v).padStart(2, "0");
+  return `${p(d.getUTCHours())}:${p(d.getUTCMinutes())} ${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}`;
+}
+function rlStatHtml(st) {
+  if (!st || typeof st !== "object") return `<span class="hint">—</span>`;
+  const parts = [];
+  if (st.ok === true) parts.push(`<span class="rl-st-ok">OK</span>`);
+  else if (st.ok === false) parts.push(`<span class="rl-st-bad">Lỗi</span>`);
+  if (typeof st.t === "number" && isFinite(st.t) && st.t > 0) {
+    const age = Math.max(0, Math.round(Date.now() / 1000 - st.t));
+    parts.push(esc(age < 60 ? `${age}s trước` : age < 3600 ? `${Math.round(age / 60)}p trước` : `${Math.round(age / 3600)}g trước`));
+  }
+  if (typeof st.gb_day === "number" && isFinite(st.gb_day) && st.gb_day >= 0) parts.push(esc(`${st.gb_day} GB/ngày`));
+  return parts.length ? parts.join(" · ") : `<span class="hint">—</span>`;
+}
+function rlHomeStatHtml(st) {
+  if (!st || typeof st !== "object" || (!st.t && st.frps == null && st.caddy == null && st.turn == null)) {
+    return `<span class="hint">win90 chưa báo (chưa chạy homerelay setup?)</span>`;
+  }
+  const hasT = typeof st.t === "number" && isFinite(st.t) && st.t > 0;
+  const ageSec = hasT ? Math.max(0, Date.now() / 1000 - st.t) : 0;
+  const stale = hasT && ageSec > 900;
+  const chips = [["frps", st.frps], ["HTTPS", st.caddy], ["TURN", st.turn]].map(([lb, ok]) =>
+    ok === true ? `<span class="rl-st-ok">${esc(lb)} ✓</span>` : `<span class="rl-st-bad">${esc(lb)} ✗</span>`
+  ).join(" ");
+  let html = "";
+  if (stale) html += `<div class="rl-st-bad">win90 không báo ${esc(String(Math.round(ageSec / 60)))} phút</div>`;
+  html += `<div class="rl-chips${stale ? " rl-stale" : ""}">${chips}</div>`;
+  const meta = [];
+  if (typeof st.cert_days === "number" && isFinite(st.cert_days)) {
+    const cd = Math.round(st.cert_days);
+    meta.push(cd < 14 ? `<span class="rl-st-bad">chứng chỉ còn ${esc(String(cd))} ngày</span>` : `<span class="hint">chứng chỉ còn ${esc(String(cd))} ngày</span>`);
+  }
+  if (typeof st.ip_changed_t === "number" && isFinite(st.ip_changed_t) && st.ip_changed_t > 0) {
+    meta.push(`<span class="hint">IP nhà đổi ${esc(rlFmtHmDm(st.ip_changed_t))}</span>`);
+  }
+  if (typeof st.gb_day === "number" && isFinite(st.gb_day) && st.gb_day >= 0) {
+    meta.push(`<span class="hint">${esc(`${st.gb_day} GB/ngày`)}</span>`);
+  }
+  if (meta.length) html += `<div class="rl-meta">${meta.join(" · ")}</div>`;
+  if (st.nat_warn === true) html += `<div class="rl-meta rl-st-bad">⚠ có thể NAT 2 lớp / CGNAT — mở cổng sẽ không thông, xem 📖</div>`;
+  return html;
+}
+function rlReachHtml(r) {
+  const id = Number(r.id), rc = rlReach(id);
+  if (!rc.m) return `<div class="rl-reach hint">chưa máy chủ nào báo dò thử (máy chủ tự lên bản mới ≤ 1 giờ sau khi gộp)</div>`;
+  const name = r.label || (r.host ? String(r.host).split(".")[0] : "") || "h1";
+  const shown = rc.bad.slice(0, 6).map(esc).join(", ") + (rc.bad.length > 6 ? ` (+${rc.bad.length - 6})` : "");
+  return `<div class="rl-reach${rc.bad.length ? "" : " hint"}">${esc(name)} nối được từ <b>${rc.n}/${rc.m}</b> máy chủ${rc.bad.length ? ` · <span class="rl-st-bad">chưa nối được: ${shown}</span>` : ""}</div>`;
+}
+function rlMultiDraw() {
+  rlArmReset();
+  const card = $("rl-card"), box = $("rl-multi"), tb = $("rl-tbody");
+  if (!box || !tb) return;
+  const hide = !Array.isArray(RL_LIST) || !RL_LIST.length;
+  if (card) card.hidden = hide;
+  box.hidden = hide;
+  if (hide) { tb.innerHTML = ""; return; }
+  tb.innerHTML = RL_LIST.map(r => {
+    const id = Number(r.id), isHome = r.kind === "home";
+    const lbl = r.label || (isHome ? "Trung chuyển nhà" : `VPS #${id}`);
+    const hp = r.https_port && Number(r.https_port) !== 443 ? `:${Number(r.https_port)}` : "";
+    const stHtml = isHome ? (rlHomeStatHtml(r.stat) + rlReachHtml(r)) : rlStatHtml(r.stat);
+    const acts = isHome
+      ? `<div class="rl-acts"><button class="btn ghost sm rl-save2" type="button" data-rlid="${id}">Lưu</button><button class="btn ghost sm rl-test1" type="button" data-rlid="${id}">🧪 Thử 1 máy chủ</button><button class="btn ghost sm rl-all" type="button" data-rlid="${id}">✅ Bật cho tất cả</button></div>`
+      : `<button class="btn ghost sm rl-save2" type="button" data-rlid="${id}">Lưu</button>`;
+    return `<tr data-rlid="${id}" data-kind="${isHome ? "home" : "vps"}">
+      <td><b>${esc(lbl)}</b><span class="rl-kind${isHome ? " home" : ""}">${isHome ? "Nhà" : "VPS"}</span><div class="hint">${esc(r.host || "?")}${esc(hp)}</div></td>
+      <td><input type="checkbox" class="rl-en" data-rlid="${id}" ${r.enabled ? "checked" : ""} aria-label="Bật/tắt trung chuyển ${esc(lbl)}"></td>
+      <td><input class="in rl-prio" type="number" min="0" max="1000" step="1" value="${esc(String(r.prio ?? 100))}" aria-label="Ưu tiên"></td>
+      <td>${id === 1 ? `<input class="in rl-nodes" type="text" value="" placeholder="tất cả (dự phòng chung)" disabled title="VPS #1 luôn là dự phòng chung cho mọi máy chủ" aria-label="Máy chủ áp dụng">`
+        : `<input class="in rl-nodes" type="text" value="${esc(r.nodes || "")}" placeholder="tất cả" aria-label="Máy chủ áp dụng">`}</td>
+      <td>${stHtml}</td>
+      <td><b>${rlCountById(id)}</b></td>
+      <td>${acts}</td>
+    </tr>`;
+  }).join("");
+}
 function rlDraw() {
   const box = $("nmg-rl"); if (!box) return;
   box.hidden = !RL; if (!RL) return;
@@ -12602,7 +12791,14 @@ function rlDraw() {
 async function rlLoad() {
   if (!isAdmin() || !$("nmg-rl")) return;
   const r = await sb.rpc("admin_relay_get");
-  RL = r.error ? null : r.data; rlDraw();
+  RL = r.error ? null : r.data;
+  rlDraw();
+}
+async function rlListLoad() {
+  if (!isAdmin() || !$("rl-card")) return;
+  const r2 = await sb.rpc("admin_relay_list");
+  RL_LIST = (!r2.error && Array.isArray(r2.data)) ? r2.data : null;
+  rlMultiDraw();
 }
 async function rlSet(patch, okMsg) {
   const r = await sb.rpc("admin_relay_set", { p: patch });
@@ -12610,13 +12806,91 @@ async function rlSet(patch, okMsg) {
     toast(/RELAY_BAD_TOKEN/.test(r.error.message || "") ? "Mã FRP phải dài 8–200 ký tự, viết trên 1 dòng." : "Chưa lưu được: " + (r.error.message || "lỗi"), true);
     await rlLoad(); return false;
   }
-  RL = r.data; rlDraw(); toast(okMsg); return true;
+  RL = r.data;
+  if (RL_LIST) await rlListLoad();
+  rlDraw(); toast(okMsg); return true;
+}
+async function rlSet2(id, patch, okMsg) {
+  const r = await sb.rpc("admin_relay_set2", { p_id: id, p: patch });
+  if (r.error) {
+    const em = r.error.message || "";
+    toast(/RELAY_BAD_INPUT/.test(em) ? "Giá trị chưa hợp lệ (ưu tiên 0–1000; máy chủ dạng 23,54 hoặc để trống)."
+      : /RELAY_R1_ALL/.test(em) ? "VPS #1 là dự phòng chung — luôn áp dụng cho TẤT CẢ máy chủ (để trống ô Máy chủ áp dụng)."
+      : /RELAY_NOT_FOUND/.test(em) ? "Không tìm thấy dòng trung chuyển này."
+      : "Chưa lưu được: " + (em || "lỗi"), true);
+    await rlListLoad(); return false;
+  }
+  RL_LIST = Array.isArray(r.data) ? r.data : RL_LIST;
+  if (Number(id) === 1 && RL) { const r1 = await sb.rpc("admin_relay_get"); if (!r1.error) { RL = r1.data; rlDraw(); } }
+  rlMultiDraw(); toast(okMsg); return true;
 }
 $("rl-on") && ($("rl-on").onchange = () => { const on = $("rl-on").checked;
   rlSet({ enabled: on }, on ? "Đã bật VPS trung chuyển — các máy chủ tự bật lại trong ≤ 30 phút." : "Đã tắt VPS trung chuyển — các máy chủ quay về đường cũ trong ≤ 30 phút."); });
 $("rl-save") && ($("rl-save").onclick = async () => { const v = $("rl-tok").value;
   if (!v.trim()) { toast("Nhập mã FRP mới trước đã.", true); return; }
   if (await rlSet({ token: v }, "Đã lưu mã FRP mới — các máy chủ tự đổi theo trong ≤ 30 phút.")) $("rl-tok").value = ""; });
+function rlNormNodes(raw) {                              // web-3.49: "23, 54" · "23 54" · "23;54" → "23,54" (bỏ trùng, giữ thứ tự) · trống → "" (tất cả) · sai → null
+  const parts = String(raw == null ? "" : raw).split(/[\s,;]+/).filter(Boolean);
+  if (!parts.length) return "";
+  return parts.every(x => /^[0-9]{1,2}$/.test(x)) ? [...new Set(parts)].join(",") : null;
+}
+function rlReadRow(tr, id) {
+  const prioRaw = (tr.querySelector(".rl-prio") || {}).value;
+  const prio = String(prioRaw == null ? "" : prioRaw).trim() === "" ? NaN : Number(prioRaw);
+  const nodes = Number(id) === 1 ? "" : rlNormNodes((tr.querySelector(".rl-nodes") || {}).value);
+  if (!Number.isInteger(prio) || prio < 0 || prio > 1000) return { err: "Ưu tiên phải là số nguyên 0–1000." };
+  if (nodes === null) return { err: "Máy chủ áp dụng phải dạng 23 hoặc 23,54 (để trống = tất cả)." };
+  return { prio, nodes };
+}
+$("rl-tbody") && ($("rl-tbody").onchange = e => {
+  const cb = e.target.closest(".rl-en"); if (!cb) return;
+  const tr = cb.closest("tr"), id = Number(cb.dataset.rlid); if (!tr || !id) return;
+  const row = rlReadRow(tr, id);
+  if (row.err) { cb.checked = !cb.checked; toast(row.err, true); return; }
+  const isHome = tr.dataset.kind === "home";
+  if (isHome && cb.checked && row.nodes === "") {
+    if (!rlArmIsHot(id)) {
+      cb.checked = false;
+      toast(rlArmSet(id, tr), true);
+      return;
+    }
+    rlArmReset();
+    rlSet2(id, { enabled: true, prio: row.prio, nodes: "" }, "Đã bật trung chuyển nhà cho tất cả máy chủ — máy chủ nào không nối được sẽ tự đi VPS #1.");
+    return;
+  }
+  rlArmReset();
+  rlSet2(id, { enabled: cb.checked, prio: row.prio, nodes: row.nodes }, cb.checked ? `Đã bật trung chuyển #${id}.` : `Đã tắt trung chuyển #${id}.`);
+});
+$("rl-tbody") && ($("rl-tbody").onclick = e => {
+  const btn = e.target.closest(".rl-save2, .rl-test1, .rl-all"); if (!btn) return;
+  const tr = btn.closest("tr"), id = Number(btn.dataset.rlid); if (!tr || !id) return;
+  if (btn.classList.contains("rl-test1")) {
+    const nodes = rlNormNodes((tr.querySelector(".rl-nodes") || {}).value);
+    if (!nodes || nodes.includes(",")) { toast("Nhập 1 số máy chủ để thử (vd 23) vào ô Máy chủ áp dụng", true); return; }
+    const prioRaw = (tr.querySelector(".rl-prio") || {}).value;
+    const prio = String(prioRaw == null ? "" : prioRaw).trim() === "" ? NaN : Number(prioRaw);
+    if (!Number.isInteger(prio) || prio < 0 || prio > 1000) { toast("Ưu tiên phải là số nguyên 0–1000.", true); return; }
+    rlArmReset();
+    rlSet2(id, { enabled: true, prio, nodes }, `Đã bật trung chuyển nhà cho riêng máy chủ số ${nodes} — máy chủ đó tự chuyển trong ≤ 30 phút, các máy chủ khác vẫn đi VPS.`);
+    return;
+  }
+  if (btn.classList.contains("rl-all")) {
+    const prioRaw = (tr.querySelector(".rl-prio") || {}).value;
+    const prio = String(prioRaw == null ? "" : prioRaw).trim() === "" ? NaN : Number(prioRaw);
+    if (!Number.isInteger(prio) || prio < 0 || prio > 1000) { toast("Ưu tiên phải là số nguyên 0–1000.", true); return; }
+    if (!rlArmIsHot(id)) {
+      rlArmSet(id, tr);
+      return;
+    }
+    rlArmReset();
+    rlSet2(id, { enabled: true, prio, nodes: "" }, "Đã bật trung chuyển nhà cho tất cả máy chủ — máy chủ nào không nối được sẽ tự đi VPS #1.");
+    return;
+  }
+  const row = rlReadRow(tr, id);
+  if (row.err) { toast(row.err, true); return; }
+  rlArmReset();
+  rlSet2(id, { prio: row.prio, nodes: row.nodes }, `Đã lưu cài đặt trung chuyển #${id}.`);
+});
 /* ---- web-3.23 · máy chủ 03/12k (web-3.43 · 10/12aa: + cài TURN cho VPS đang dùng · web-3.44 · 10/12ac: khoá nút TURN khi máy chủ thiếu caps.turn + gợi ý điền IP VPS đang dùng): THAY VPS trung chuyển bằng SSH. Web gửi thứ admin nhập cho cpapi của ĐÚNG máy chủ đang mở hộp (admin/relay-add) —
         máy chủ đó tự SSH vào VPS, cài, tạo tên miền, ghi cấu hình mới. Mật khẩu: gửi 1 lần, xoá khỏi ô ngay, không lưu / không ghi vào biến nào khác. ---- */
 let VRA_ARM = 0, VRA_ARMB = 0, VRA_ARMT = 0, VRA_BUSY = false;
@@ -16320,15 +16594,19 @@ $("rv-save") && ($("rv-save").onclick = () => {
   }).catch(e => { if ($("rv-smsg")) $("rv-smsg").textContent = "✗ Chưa lưu được: " + errMsg(e); });
 });
 $("rv-reload") && ($("rv-reload").onclick = () => busy($("rv-reload"), async () => {
-  await Promise.all([loadNodes().catch(() => {}), rvCheck(true)]);
+  const pNodes = loadNodes().catch(() => {}), pList = rlListLoad().catch(() => {});
+  await Promise.all([pNodes, pList, rvCheck(true)]);
   rvRender();
+  rlMultiDraw();
   try { renderAlerts(); } catch (e) {}
 }));
 $("rv-copy") && ($("rv-copy").onclick = () => rvCopy());
 function rvOpen() {
   rvFill(false);
   rvRender();
-  Promise.all([loadNodes().catch(() => {}), rvCheck(false)]).then(() => {
+  const pNodes = loadNodes().catch(() => {}), pList = rlListLoad().catch(() => {});
+  Promise.all([pNodes, pList]).then(() => { rlMultiDraw(); rvRender(); });
+  Promise.all([pNodes, rvCheck(false)]).then(() => {
     rvRender();
     try { renderAlerts(); } catch (e) {}
   });
