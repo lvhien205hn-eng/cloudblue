@@ -642,6 +642,45 @@ ck("1 ứng viên → bỏ fell_t · bật lại h1 → mốc dự phòng tính 
    and "đã đi dự phòng" not in st3.get("msg", ""), (st0, st1, st2, st3))
 w.close()
 
+# ========================================================================= 16
+print("16. rev = băm trường kết nối: ghi stat / admin sửa ưu tiên · máy chủ áp dụng · tên KHÔNG làm bộ đếm lỗi về 0 · đổi địa chỉ thì đếm lại")
+m16 = W2().m
+b16 = W2().r2(stat=None)
+same = [dict(b16, **kw) for kw in ({"stat": {"t": 9, "ok": False}}, {"updated_at": "2026-12-11T11:11:11+00:00"}, {"prio": 3}, {"nodes": "23"},
+                                   {"label": "Nhà FPT 2"}, {"enabled": False}, {"seeded_by": "x"})]
+diff = [dict(b16, **kw) for kw in ({"host": "h2.cloudblue.vn"}, {"addr": A2B}, {"port": 7001}, {"token": "mã-khác-123"}, {"frp_ver": "0.73.0"},
+                                   {"https_port": 8443}, {"kind": "vps"}, {"direct_host": A2B}, {"ws_base": 18100}, {"tls_base": 19100})]
+ck("rrev: không đổi khi chỉ đổi stat / updated_at / prio / nodes / label / enabled · đổi khi host / addr / port / token / frp_ver / https_port / kind /"
+   " direct_host / ws_base / tls_base đổi · là mã băm 16 ký tự, không chứa mã / địa chỉ",
+   all(m16.rrev(x) == m16.rrev(b16) for x in same) and all(m16.rrev(x) != m16.rrev(b16) for x in diff)
+   and re.fullmatch(r"[0-9a-f]{16}", m16.rrev(b16)) and m16.rrev(None) == "" and clean(m16.rrev(b16)),
+   [m16.rrev(x) == m16.rrev(b16) for x in same + diff])
+w = W2(); w.rows = {1: w.r1(enabled=False), 2: w.r2()}; w.up = {A2: True}       # chỉ còn h1 (1 ứng viên) — kiểu "chỉ bật trung chuyển nhà"
+st0 = w.go()
+w.path[H1] = False
+st1 = w.go(dt=1800)
+w.rows[2].update(stat={"t": int(w.clock[0]), "ok": False, "frps": True}, updated_at="2026-12-11T10:05:00+00:00", prio=11, nodes="23", label="Nhà FPT 2")
+st2 = w.go(dt=300)
+ck("h1 hỏng lượt 1 → homerelay ghi stat + admin sửa ưu tiên / máy chủ áp dụng / tên (updated_at đổi) → lượt 2 vẫn đếm 2 → TẠM về đường cũ",
+   st0.get("st") == "on" and st1.get("fails") == 1 and not st1.get("parked") and st2.get("fails") == 2 and st2.get("parked") == 1
+   and all(not w.conf().get(k) for k in RK5) and st1.get("rev") == st2.get("rev") == m16.rrev(w.rows[2]), (st1, st2))
+w.rows[2].update(addr=A2B, direct_host=A2B, updated_at="2026-12-11T10:10:00+00:00"); w.up[A2B] = True
+st3 = w.go(dt=300)
+ck("địa chỉ đổi (IP nhà đổi / vpsrelay đổi VPS) → rev đổi → đếm lại từ 1 (không cộng dồn từ đường cũ) · relay.json không có địa chỉ / mã",
+   st3.get("fails") == 1 and st3.get("rev") != st2.get("rev") and w.toml()["addr"] == A2B and no_leak(w), (st2, st3))
+w.close()
+w = W2(); w.rows = {1: w.r1()}; w.up = {ADDR: True}
+w.go(); w.path[HOST] = False
+s1 = w.go(dt=1800)
+w.rows[1].update(updated_at="2026-12-11T12:00:00+00:00", label="VPS r1 (sửa tên)", prio=90)
+s2 = w.go(dt=1800)
+w.rows[1].update(addr="203.0.113.77", direct_host="203.0.113.77", host="r2.example.net")
+s3 = w.go(dt=1800)
+ck("chỉ có r1: admin sửa tên / ưu tiên giữa 2 lượt hỏng → vẫn tạm đỗ ở lượt 2 · vpsrelay thay VPS (addr + host đổi) → rev đổi, đếm lại",
+   s1.get("fails") == 1 and s2.get("fails") == 2 and s2.get("parked") == 1 and s3.get("fails") == 1 and s3.get("rev") != s2.get("rev"), (s1, s2, s3))
+w.close()
+ck("vnrelay không còn lấy rev từ updated_at", 'rev = str(row.get("updated_at")' not in VNR and '.get("updated_at") or "")' not in VNR.split("def step(")[1])
+
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 ck('VNRELAY_VER = "06/12e" và CPD_VER = "10/12z" giữ nguyên · cb-gen 2 file ≥ 2026121103',
    'VNRELAY_VER = "06/12e"' in VNR and 'CPD_VER = "10/12z"' in CPD and gen(VNR) >= 2026121103 and gen(CPD) >= 2026121103, (gen(VNR), gen(CPD)))

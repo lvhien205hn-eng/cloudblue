@@ -569,6 +569,18 @@ def rkind(r):
     return "home" if str(r.get("kind") or "").strip().lower() == "home" else "vps"
 
 
+REV_KEYS = ("id", "kind", "host", "wss_path", "addr", "port", "direct_host", "token", "ws_base", "tls_base", "https_port", "frp_ver", "extra")
+
+
+def rrev(r):
+    """11/12i · mốc "cấu hình đường đổi" của 1 dòng (relay.json rev — đổi thì bộ đếm lượt hỏng fails tính lại) = băm các trường ảnh hưởng frpc.toml /
+       RELAY_* (địa chỉ, mã, cổng, tên miền, bản frp…). KHÔNG dùng updated_at: trung chuyển nhà ghi stat 5 phút / lần, admin sửa ưu tiên / máy chủ
+       áp dụng / tên / bật-tắt → updated_at đổi mà đường không đổi → fails không bao giờ tới 2 → không bao giờ tạm về đường cũ. vpsrelay đổi VPS
+       (addr / host đổi) → rev vẫn đổi. Chỉ là mã băm (không chứa mã FRP / địa chỉ trần), chỉ nằm trong relay.json trên máy (không gửi web)."""
+    if not r: return ""
+    return hashlib.sha256("\x1f".join("" if r.get(k) is None else str(r.get(k)) for k in REV_KEYS).encode("utf-8")).hexdigest()[:16]
+
+
 def https_port(r):
     p = _int(r.get("https_port"))
     return p if isinstance(p, int) and 1 <= p <= 65535 else 443
@@ -843,7 +855,7 @@ def step():
     if "ddns_t" not in sel and isinstance(prev.get("ddns_t"), int) and not isinstance(prev.get("ddns_t"), bool): sel["ddns_t"] = prev["ddns_t"]
 
     on = [r for r in rows if r.get("enabled") and r.get("token")]
-    rev = str((on[0] if on else row or rows[0]).get("updated_at") or "")
+    rev = rrev(on[0] if on else row or (rows[0] if rows else None))           # 11/12i: băm trường kết nối (không theo updated_at)
     if not on: return off("admin đang TẮT trên web", rev)
     good = [r for r in on if not row_bad(r)]
     if not good: return done("err", f"cấu hình trên web thiếu / sai ({row_bad(on[0])}) — sửa ở web admin", rev=rev)
@@ -910,7 +922,7 @@ def step():
     if _int(prev.get("rid"), 1) != rid(row) and prev.get("nh"):
         prev = dict(prev); prev.pop("nh", None)                    # đổi trung chuyển → số đo 24 giờ tính lại (không trộn 2 đường)
 
-    rev = str(row.get("updated_at") or "")
+    rev = rrev(row)                                                 # 11/12i: ghi stat / sửa ưu tiên · máy chủ áp dụng · tên → rev KHÔNG đổi (fails giữ)
     host, hname, path = hostp(row), str(row["host"]), str(row["wss_path"])      # 11/12i: host = tên[:cổng] cho URL (https_port ≠ 443) · hname = tên trần
     via = "VPS" if rkind(row) == "vps" else "trung chuyển nhà"
     bw = bw_of(row)                                                 # 11/12h: VPS sắp hết băng thông tháng → tạm đỗ TRƯỚC khi nhà cung cấp cắt mạng
