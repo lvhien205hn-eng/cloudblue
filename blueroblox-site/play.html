@@ -647,6 +647,15 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
       <button type="button" data-a="reload"><i data-ic="reload"></i>Tải lại hình</button>
       <button type="button" data-a="quality"><i data-ic="quality"></i>Chất lượng</button>
     </div>
+    <!-- web-3.45 · 11/12a: kiểu hiển thị (lưu cb_disp, mặc định auto) -->
+    <div id="m-disp-box" data-noi18n style="margin-top:8px">
+      <div class="sec" id="m-disp-t">Kiểu hiển thị</div>
+      <div class="seg s3" id="disp-seg">
+        <button type="button" data-disp="auto">Tự động</button>
+        <button type="button" data-disp="fit">Giữ tỉ lệ</button>
+        <button type="button" data-disp="fill">Kéo giãn</button>
+      </div>
+    </div>
     <label class="rsw" for="m-land" id="m-land-row" hidden style="margin-top:8px"><span><b>Tự hiện màn ngang</b><small>Máy đang ngang (game) → hình tự xoay ngang to hết màn, cầm ngang điện thoại là chơi — khỏi bật xoay màn hình rồi xoay điện thoại mỗi lần vào</small></span><input type="checkbox" class="tg" id="m-land" role="switch"></label>
     <button type="button" class="lnk" data-a="landflip" id="m-land-flip" hidden>⇅ Hình bị ngược? Đảo chiều màn ngang</button>
     <!-- web-3.21: cài đặt dải vuốt chuyển máy (lưu cb_swr) -->
@@ -885,7 +894,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.44";                // web-3.44 10/12p: Clone tab tạo bao nhiêu bản cũng được — vượt sức RAM thì hỏi trước (máy yếu mở cùng lúc nhiều bản có thể sập) · Android 12 tối đa 2 bản · web-3.43 10/12: Clone tab — máy ít RAM hỏi tắt bản chính trước khi mở bản clone (hết mất hình) · web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
+const VER = "web-3.45";                // web-3.45 · 11/12a: #74 Kiểu hiển thị (auto / fit / fill, cb_disp) — tự kéo vừa toàn màn trên điện thoại khi tỉ lệ lệch ít (1,005 < r ≤ 1,32) · web-3.44 10/12p: Clone tab tạo bao nhiêu bản cũng được — vượt sức RAM thì hỏi trước (máy yếu mở cùng lúc nhiều bản có thể sập) · Android 12 tối đa 2 bản · web-3.43 10/12: Clone tab — máy ít RAM hỏi tắt bản chính trước khi mở bản clone (hết mất hình) · web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -1278,6 +1287,7 @@ function openPhone(id, kind, opts) {
   }
   pcMode(P.kind === "pc");
   if (typeof keepCfgPaint === "function") keepCfgPaint();
+  if (typeof dispCfgPaint === "function") dispCfgPaint();
   if (!TILE) {
     if (P.kind === "pc") { P.q = lsGet("cb_pcq") || "auto"; P.pcf = Math.max(0, Math.min(120, parseInt(lsGet("cb_pcf"), 10) || 0)); }     // web-2.2: máy PC nhớ riêng độ nét + FPS
     else { P.q = lsGet("cb_q") || "auto"; P.pcf = 0; }
@@ -2958,7 +2968,17 @@ function wantRot(W, H) {
   return H > W * 1.1;                                                      // trang đang dọc (điện thoại cầm dọc / khoá xoay)
 }
 
-/* ---------- bố cục: màn hình máy luôn vừa khung, đúng tỉ lệ ---------- */
+/* ---------- bố cục: web-3.45 · 11/12a kiểu hiển thị (auto / fit / fill, cb_disp) ---------- */
+var DISP = "auto";
+try { const _d = localStorage.getItem("cb_disp"); if (_d === "auto" || _d === "fit" || _d === "fill") DISP = _d; } catch {}
+function dispFill(W, H, vw, vh, mode, phone) {
+  if (!(W > 0 && H > 0 && vw > 0 && vh > 0) || !isFinite(W) || !isFinite(H) || !isFinite(vw) || !isFinite(vh)) return false;
+  if (mode === "fill") return true;
+  if (mode === "fit") return false;
+  if (!phone) return false;
+  const a = W / H, b = vw / vh, r = Math.max(a / b, b / a);
+  return r > 1.005 && r <= 1.32;
+}
 function layout() {
   const st = $("stage"); if (!st || $("v-play").hidden) return;
   if (PHONE) { const [W, H] = vpSize(); if (wantRot(W, H) !== isRot()) return fitApp(); }   // 17/11f: máy cloud vừa đổi ngang ↔ dọc
@@ -2966,8 +2986,12 @@ function layout() {
   const W = st.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const H = st.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
   if (W <= 0 || H <= 0) return;
-  const s = Math.min(W / P.vw, H / P.vh);
-  cv.style.width = Math.max(1, Math.floor(P.vw * s)) + "px"; cv.style.height = Math.max(1, Math.floor(P.vh * s)) + "px";
+  if (!TILE && dispFill(W, H, P.vw, P.vh, DISP, PHONE)) {
+    cv.style.width = Math.max(1, Math.floor(W)) + "px"; cv.style.height = Math.max(1, Math.floor(H)) + "px";
+  } else {
+    const s = Math.min(W / P.vw, H / P.vh);
+    cv.style.width = Math.max(1, Math.floor(P.vw * s)) + "px"; cv.style.height = Math.max(1, Math.floor(P.vh * s)) + "px";
+  }
   if (typeof PCIN !== "undefined") { if (PCIN.s !== 1) pcZoomReset(); else pcCurPlace(); }
 }
 function fitApp() {
@@ -5900,6 +5924,29 @@ if ($("m-keep-on")) $("m-keep-on").addEventListener("change", e => {
            : L("Tắt: đóng kết nối ngay khi rời máy.", "Off: close connections immediately when leaving a phone."));
 });
 keepCfgPaint();
+/* web-3.45 · 11/12a: nút chọn "Kiểu hiển thị" trong menu ⋯ (cb_disp: auto / fit / fill) */
+function dispLangPaint() {
+  const t = $("m-disp-t");
+  if (t) t.textContent = L("Kiểu hiển thị", "Display");
+  const m = { auto: L("Tự động", "Auto"), fit: L("Giữ tỉ lệ", "Keep ratio"), fill: L("Kéo giãn", "Stretch") };
+  document.querySelectorAll("#disp-seg [data-disp]").forEach(b => { if (m[b.dataset.disp]) b.textContent = m[b.dataset.disp]; });
+}
+function dispCfgPaint() {
+  const box = $("m-disp-box");
+  if (box) box.hidden = TILE;
+  document.querySelectorAll("#disp-seg [data-disp]").forEach(b => b.classList.toggle("on", b.dataset.disp === DISP));
+  dispLangPaint();
+}
+if ($("disp-seg")) $("disp-seg").addEventListener("click", e => {
+  const b = e.target.closest("[data-disp]"); if (!b) return;
+  const v = b.dataset.disp;
+  if (v !== "auto" && v !== "fit" && v !== "fill") return;
+  DISP = v;
+  try { localStorage.setItem("cb_disp", DISP); } catch {}
+  dispCfgPaint();
+  layout();
+});
+dispCfgPaint();
 
 boot();
 </script>
@@ -5986,6 +6033,7 @@ function langPaint() {
   { const mm = document.getElementById("m-multi-t"); if (mm) mm.textContent = LANG === "en" ? "Multi" : "Nhiều máy"; }
   if (typeof swrLangPaint === "function") swrLangPaint();
   if (typeof keepLangPaint === "function") keepLangPaint();
+  if (typeof dispLangPaint === "function") dispLangPaint();
   if (typeof audLangPaint === "function") audLangPaint();
   document.querySelectorAll(".langb").forEach(b => { b.textContent = LANG === "en" ? "🌐 Tiếng Việt" : "🌐 English"; b.setAttribute("aria-label", LANG === "en" ? "Chuyển sang tiếng Việt" : "Switch to English"); });
 }

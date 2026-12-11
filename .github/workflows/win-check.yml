@@ -162,6 +162,8 @@ jobs:
         run: python3 .github/win-check/test_1012ac_turnsafe.py
       - name: "10/12ac — giữ trần bitrate UDP khi mạng chập chờn (STREAM_RTC_HOLD + VT_KEYS hold)"
         run: python3 .github/win-check/test_1012ac_hold.py
+      - name: "11/12a — #74 tự nhận màn hình + hình toàn màn (play.html web-3.45 · StreamView · ControlActivity) · #73 vnrelay đỗ khi VPS chết có TURN"
+        run: python3 .github/win-check/test_1112a_disp.py
 
   emu:
     needs: sim
