@@ -389,6 +389,13 @@ ck("404 / thân khác 'ok' / chunked 'ok' / chứng chỉ sai (SSLError) / khôn
     hok(b"", err=ssl.SSLCertVerificationError("hostname mismatch"))[0], hok(b"", conn_err=OSError("refused"))[0],
     hok(b"HTTP/1.1 200\r\n\r\nok")[0], hok(b"garbage")[0]] == [False, False, True, False, False, True, False])
 ck("chứng chỉ sai → vẫn đóng kết nối TCP", hok(b"", err=ssl.SSLError("x"))[3].closed)
+R1_EMPTY = b"HTTP/1.1 200 OK\r\nAlt-Svc: h3=\":443\"; ma=2592000\r\nServer: Caddy\r\nDate: Fri, 11 Dec 2026 19:29:20 GMT\r\nContent-Length: 0\r\n\r\n"
+ck("12/12b: VPS r1 thật trả /cb-ok = 200 + Content-Length: 0 (thân rỗng) → True · thiếu Content-Length: 0 / thân chưa về / Content-Length 02 / 404 rỗng / "
+   "chứng chỉ sai / trang lạ → False (r1 không còn bị coi là chết khi có nhiều trung chuyển)",
+   [hok(R1_EMPTY)[0], hok(b"HTTP/1.1 200 OK\r\ncontent-length:0\r\n\r\n")[0], hok(b"HTTP/1.1 200 OK\r\n\r\n")[0],
+    hok(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n")[0], hok(b"HTTP/1.1 200 OK\r\nContent-Length: 02\r\n\r\n")[0],
+    hok(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")[0], hok(R1_EMPTY, err=ssl.SSLCertVerificationError("hostname mismatch"))[0],
+    hok(b"HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\n<html></html>")[0]] == [True, True, False, False, False, False, False, False])
 
 
 class DripSSL(FakeSSL):
