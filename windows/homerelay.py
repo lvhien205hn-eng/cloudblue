@@ -13,7 +13,6 @@
 #
 # KHÔNG BAO GIỜ in hoặc ghi ra nhật ký: SUPABASE_SERVICE_KEY, mã FRP (token), khoá TURN, CF_DNS_TOKEN, IP thật.
 import base64
-import datetime
 import hashlib
 import io
 import json
@@ -1621,11 +1620,13 @@ def cmd_check(c=None):
 
 
 def _parse_nodes_arg(val):
+    """'23,54' · '23, 54' · '23 54' · '23;54' → '23,54' (bỏ trùng, giữ thứ tự — giống ô 'Máy chủ áp dụng' trên web). Trống → None (mọi máy chủ)."""
     if val is None:
         return None
-    s = str(val).strip()
-    if not s:
+    parts = [x for x in re.split(r"[\s,;]+", str(val).strip()) if x]
+    if not parts:
         return None
+    s = ",".join(dict.fromkeys(parts))
     if not re.fullmatch(NODES_RX, s):
         raise Stop("--nodes không hợp lệ (ví dụ: 23 hoặc 23,54).")
     return s

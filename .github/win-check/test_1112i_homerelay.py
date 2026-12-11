@@ -776,5 +776,16 @@ ck("setup (Windows): khoá quyền HR + caddy-data TRƯỚC khi tải exe · th�
    and HR.pin_read(hr13)["frps.exe"]["sha256"] == hashlib.sha256(b"FAKE-FRPS").hexdigest()
    and any(x.startswith("icacls " + os.path.join(hr13, "caddy-data") + " /inheritance:r") for x in calls13), (e13, i_acl, i_dl, calls13[:8]))
 
+print("14. Việc nhỏ: bỏ import thừa · ô máy chủ chuẩn hoá '23, 54' / '23 54' · VPS #1 không giới hạn máy chủ (web)")
+hr_src = open(os.path.join(ROOT, "windows/homerelay.py"), encoding="utf-8").read()
+ck("homerelay.py không còn import datetime (không dùng)", "datetime" not in hr_src)
+_pn = [HR._parse_nodes_arg(x) for x in ("23,54", "23, 54", "23 54", " 23 ;54 ;23 ", "", None, "7")]
+_pe = [err_of(HR._parse_nodes_arg, x) for x in ("abc", "123", "23,,x")]
+ck("--nodes: '23, 54' / '23 54' / '23;54;23' → '23,54' (bỏ trùng) · trống → None (mọi máy chủ) · chữ / 3 chữ số → từ chối",
+   _pn == ["23,54", "23,54", "23,54", "23,54", None, None, "7"] and all("--nodes không hợp lệ" in x for x in _pe), (_pn, _pe))
+idx = open(os.path.join(ROOT, "blueroblox-site/index.html"), encoding="utf-8").read()
+ck("web: ô Máy chủ áp dụng qua rlNormNodes (chuẩn hoá '23, 54' / '23 54') · VPS #1 khoá ô (dự phòng chung) · báo lỗi RELAY_R1_ALL dễ hiểu",
+   "function rlNormNodes(raw)" in idx and r"split(/[\s,;]+/)" in idx and "tất cả (dự phòng chung)" in idx and "/RELAY_R1_ALL/.test(em)" in idx)
+
 print(f"\nTổng kết test_1112i_homerelay: {OK}/{OK + FAIL} đạt")
 sys.exit(0 if FAIL == 0 else 1)

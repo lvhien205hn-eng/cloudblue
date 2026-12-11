@@ -12641,7 +12641,8 @@ function rlMultiDraw() {
       <td><b>${esc(lbl)}</b><span class="rl-kind${isHome ? " home" : ""}">${isHome ? "Nhà" : "VPS"}</span><div class="hint">${esc(r.host || "?")}${esc(hp)}</div></td>
       <td><input type="checkbox" class="rl-en" data-rlid="${id}" ${r.enabled ? "checked" : ""} aria-label="Bật/tắt trung chuyển ${esc(lbl)}"></td>
       <td><input class="in rl-prio" type="number" min="0" max="1000" step="1" value="${esc(String(r.prio ?? 100))}" aria-label="Ưu tiên"></td>
-      <td><input class="in rl-nodes" type="text" value="${esc(r.nodes || "")}" placeholder="tất cả" aria-label="Máy chủ áp dụng"></td>
+      <td>${id === 1 ? `<input class="in rl-nodes" type="text" value="" placeholder="tất cả (dự phòng chung)" disabled title="VPS #1 luôn là dự phòng chung cho mọi máy chủ" aria-label="Máy chủ áp dụng">`
+        : `<input class="in rl-nodes" type="text" value="${esc(r.nodes || "")}" placeholder="tất cả" aria-label="Máy chủ áp dụng">`}</td>
       <td>${rlStatHtml(r.stat)}</td>
       <td><b>${rlCountById(id)}</b></td>
       <td><button class="btn ghost sm rl-save2" type="button" data-rlid="${id}">Lưu</button></td>
@@ -12681,6 +12682,7 @@ async function rlSet2(id, patch, okMsg) {
   if (r.error) {
     const em = r.error.message || "";
     toast(/RELAY_BAD_INPUT/.test(em) ? "Giá trị chưa hợp lệ (ưu tiên 0–1000; máy chủ dạng 23,54 hoặc để trống)."
+      : /RELAY_R1_ALL/.test(em) ? "VPS #1 là dự phòng chung — luôn áp dụng cho TẤT CẢ máy chủ (để trống ô Máy chủ áp dụng)."
       : /RELAY_NOT_FOUND/.test(em) ? "Không tìm thấy dòng trung chuyển này."
       : "Chưa lưu được: " + (em || "lỗi"), true);
     await rlLoad(); return false;
@@ -12699,14 +12701,19 @@ $("rl-tbody") && ($("rl-tbody").onchange = e => {
   const id = Number(cb.dataset.rlid); if (!id) return;
   rlSet2(id, { enabled: cb.checked }, cb.checked ? `Đã bật trung chuyển #${id}.` : `Đã tắt trung chuyển #${id}.`);
 });
+function rlNormNodes(raw) {                              // web-3.49: "23, 54" · "23 54" · "23;54" → "23,54" (bỏ trùng, giữ thứ tự) · trống → "" (tất cả) · sai → null
+  const parts = String(raw == null ? "" : raw).split(/[\s,;]+/).filter(Boolean);
+  if (!parts.length) return "";
+  return parts.every(x => /^[0-9]{1,2}$/.test(x)) ? [...new Set(parts)].join(",") : null;
+}
 $("rl-tbody") && ($("rl-tbody").onclick = e => {
   const btn = e.target.closest(".rl-save2"); if (!btn) return;
   const tr = btn.closest("tr"), id = Number(btn.dataset.rlid); if (!tr || !id) return;
-  const prioRaw = (tr.querySelector(".rl-prio") || {}).value, nodesRaw = String((tr.querySelector(".rl-nodes") || {}).value || "").trim();
+  const prioRaw = (tr.querySelector(".rl-prio") || {}).value, nodes = rlNormNodes((tr.querySelector(".rl-nodes") || {}).value);
   const prio = Number(prioRaw);
   if (!Number.isInteger(prio) || prio < 0 || prio > 1000) { toast("Ưu tiên phải là số nguyên 0–1000.", true); return; }
-  if (nodesRaw && !/^[0-9]{1,2}(,[0-9]{1,2})*$/.test(nodesRaw)) { toast("Máy chủ áp dụng phải dạng 23 hoặc 23,54 (để trống = tất cả).", true); return; }
-  rlSet2(id, { prio, nodes: nodesRaw }, `Đã lưu cài đặt trung chuyển #${id}.`);
+  if (nodes === null) { toast("Máy chủ áp dụng phải dạng 23 hoặc 23,54 (để trống = tất cả).", true); return; }
+  rlSet2(id, { prio, nodes }, `Đã lưu cài đặt trung chuyển #${id}.`);
 });
 /* ---- web-3.23 · máy chủ 03/12k (web-3.43 · 10/12aa: + cài TURN cho VPS đang dùng · web-3.44 · 10/12ac: khoá nút TURN khi máy chủ thiếu caps.turn + gợi ý điền IP VPS đang dùng): THAY VPS trung chuyển bằng SSH. Web gửi thứ admin nhập cho cpapi của ĐÚNG máy chủ đang mở hộp (admin/relay-add) —
         máy chủ đó tự SSH vào VPS, cài, tạo tên miền, ghi cấu hình mới. Mật khẩu: gửi 1 lần, xoá khỏi ô ngay, không lưu / không ghi vào biến nào khác. ---- */
