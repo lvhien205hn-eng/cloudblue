@@ -4059,11 +4059,37 @@ def and_room(st, v):
     return (True, num(a.get("free_ram")), num(a.get("free_cpu")))
 
 
+def and_slots(st, v, ram, cpu):
+    """11/12e · SQL v95: số máy (ram, cpu) xếp được theo "rooms" = [[RAM trống, nhân trống], …] của TỪNG máy chủ (đã trừ ngưỡng tự ngừng +
+       đơn đang chờ) · None = SQL cũ chưa có rooms. Máy chủ chỉ nhận máy khi còn chỗ trên CHÍNH NÓ (trước so TỔNG → đơn 16GB treo rồi hoàn tiền)."""
+    m = st.get("android") if isinstance(st.get("android"), dict) else None
+    a = m.get(v) if m else None
+    rs = a.get("rooms") if isinstance(a, dict) else None
+    if not isinstance(rs, list): return None
+    r0, c0, n = max(num(ram), 0.01), max(num(cpu), 0.01), 0
+    for x in rs:
+        if isinstance(x, (list, tuple)) and len(x) >= 2:
+            n += max(0, min(int((num(x[0]) + 1e-6) // r0), int((num(x[1]) + 1e-6) // c0)))
+    return n
+
+
+def and_best_room(st, v, ram, cpu):
+    """Máy chủ trống nhất cho cấu hình (ram, cpu) → (RAM trống, nhân trống) · None = không có rooms."""
+    m = st.get("android") if isinstance(st.get("android"), dict) else None
+    a = m.get(v) if m else None
+    rs = [x for x in (a.get("rooms") if isinstance(a, dict) and isinstance(a.get("rooms"), list) else []) if isinstance(x, (list, tuple)) and len(x) >= 2]
+    if not rs: return None
+    b = max(rs, key=lambda x: min(num(x[0]) / max(num(ram), 0.01), num(x[1]) / max(num(cpu), 0.01)))
+    return (num(b[0]), num(b[1]))
+
+
 def and_why(st, v, ram, cpu):
     """'' = còn chỗ · 'off' = máy chủ bản này đang bảo trì / chưa có · 'full' = không đủ RAM/CPU cho cấu hình đang chọn."""
     r = and_room(st, v)
     if r is None: return ""
     if not r[0]: return "off"
+    n = and_slots(st, v, ram, cpu)                   # 11/12e · SQL v95: theo TỪNG máy chủ
+    if n is not None: return "" if n >= 1 else "full"
     return "full" if r[1] < ram or r[2] < cpu else ""
 
 
@@ -5336,7 +5362,15 @@ class OrderDlg(Dlg):
         r = and_room(st, s["android"])
         if r is not None and not adm:
             if not r[0]: return f"Máy chủ Android {s['android']} đang bảo trì — chọn bản khác."
-            if s["ram"] * qty > r[1] or s["cpu"] * qty > r[2]:
+            n = and_slots(st, s["android"], s["ram"], s["cpu"])                 # 11/12e · SQL v95: xếp theo TỪNG máy chủ
+            if n is not None and n < qty:
+                if n > 0: return (f"Máy chủ Android {s['android']} chỉ còn chỗ cho {n} máy {s['ram']}GB · {s['cpu']} nhân — chọn ít máy hơn, "
+                                  "cấu hình nhỏ hơn hoặc bản Android khác.")
+                b = and_best_room(st, s["android"], s["ram"], s["cpu"])
+                return (f"Chưa máy chủ Android {s['android']} nào còn đủ chỗ cho máy {s['ram']}GB · {s['cpu']} nhân"
+                        + (f" — máy chủ trống nhất còn {int(b[0])}GB RAM · {int(b[1])} nhân" if b else "")
+                        + " — chọn cấu hình nhỏ hơn hoặc bản Android khác.")
+            if n is None and (s["ram"] * qty > r[1] or s["cpu"] * qty > r[2]):
                 return (f"Máy chủ Android {s['android']} chỉ còn trống {int(r[1])}GB RAM và {int(r[2])} nhân — chọn ít máy hơn, "
                         "cấu hình nhỏ hơn hoặc bản Android khác.")
         elif st and not adm and (s["ram"] * qty > num(st.get("free_ram")) or s["cpu"] * qty > num(st.get("free_cpu"))):

@@ -71,7 +71,7 @@ final class SwitchAndroid {
         if (m == null) return "";
         JSONObject a = m.optJSONObject(v);
         if (a == null || !a.optBoolean("online", true)) return "off";
-        return a.optDouble("free_ram", 0) < ram || a.optDouble("free_cpu", 0) < cpu ? "full" : "";
+        return CpFit.fits(a, ram, cpu, 1) ? "" : "full";      // 11/12e · SQL v95: theo TỪNG máy chủ (rooms)
     }
 
     static String cur(JSONObject p) {

@@ -99,7 +99,7 @@ public class MainActivity extends Activity {
         if (m == null) return "";                       // máy chủ chưa báo theo từng bản → không chặn (SQL vẫn kiểm tra)
         JSONObject a = m.optJSONObject(v);
         if (a == null || !a.optBoolean("online", true)) return "off";
-        return a.optDouble("free_ram", 0) < ram || a.optDouble("free_cpu", 0) < cpu ? "full" : "";
+        return CpFit.fits(a, ram, cpu, 1) ? "" : "full";      // 11/12e · SQL v95: theo TỪNG máy chủ (rooms)
     }
     /** So với cấu hình SAU khi kẹp theo trần của bản v (đổi bản thì RAM/CPU tự kẹp lại; gói test giữ đúng RAM/CPU của gói). */
     String andWhy(String v) { if (sTest) return andWhy(v, sRam, sCpu); int[] l = andLim(v); return andWhy(v, Math.min(sRam, l[0]), Math.min(sCpu, l[1])); }
@@ -2398,9 +2398,7 @@ public class MainActivity extends Activity {
             JSONObject a = am.optJSONObject(sAnd);
             if (a == null || !a.optBoolean("online", true))
                 return Ui.L("Máy chủ Android " + sAnd + " đang bảo trì — chọn bản khác.", "The Android " + sAnd + " server is under maintenance — pick another version.");
-            if (sRam * q > a.optDouble("free_ram", 0) || sCpu * q > a.optDouble("free_cpu", 0))
-                return Ui.L("Máy chủ Android " + sAnd + " chỉ còn trống " + (int) a.optDouble("free_ram", 0) + "GB RAM · " + (int) a.optDouble("free_cpu", 0) + " nhân — chọn cấu hình nhỏ hơn hoặc bản Android khác.",
-                        "The Android " + sAnd + " server only has " + (int) a.optDouble("free_ram", 0) + "GB RAM · " + (int) a.optDouble("free_cpu", 0) + " cores free.");
+            if (!CpFit.fits(a, sRam, sCpu, q)) return CpFit.why(a, sAnd, sRam, sCpu, q);      // 11/12e · SQL v95: xếp theo TỪNG máy chủ
             return "";
         }
         if (!isAdmin() && status.has("free_ram") && (sRam * q > status.optDouble("free_ram") || sCpu * q > status.optDouble("free_cpu")))
