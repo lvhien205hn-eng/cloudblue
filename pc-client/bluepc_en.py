@@ -3450,6 +3450,16 @@ TPL.extend([
 ["Android {0} tối đa {1}GB RAM · {2} nhân mỗi máy.", "Android {0} allows up to {1}GB RAM · {2} cores per phone."],
 ])
 
+# 11/12e · SQL v95: xếp chỗ theo TỪNG máy chủ
+TPL.extend([
+["Máy chủ Android {0} chỉ còn chỗ cho {1} máy {2}GB · {3} nhân — chọn ít máy hơn, cấu hình nhỏ hơn hoặc bản Android khác.",
+ "Android {0} servers only have room for {1} phone(s) of {2}GB · {3} cores — choose fewer phones, a smaller setup or another Android version."],
+["Chưa máy chủ Android {0} nào còn đủ chỗ cho máy {1}GB · {2} nhân — máy chủ trống nhất còn {3}GB RAM · {4} nhân — chọn cấu hình nhỏ hơn hoặc bản Android khác.",
+ "No Android {0} server has room for a {1}GB · {2}-core phone — the emptiest server has {3}GB RAM · {4} cores free — choose a smaller setup or another Android version."],
+["Chưa máy chủ Android {0} nào còn đủ chỗ cho máy {1}GB · {2} nhân — chọn cấu hình nhỏ hơn hoặc bản Android khác.",
+ "No Android {0} server has room for a {1}GB · {2}-core phone — choose a smaller setup or another Android version."],
+])
+
 # 05/12 · G · Giảm giá theo số lượng
 TPL.extend([
 ["🏷️ Mua ≥ {0} giảm {1}%", "🏷️ Buy {0}+ save {1}%"],

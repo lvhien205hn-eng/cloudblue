@@ -9421,7 +9421,7 @@ function cpAnyRoom() {
   const m = s.android && typeof s.android === "object" ? s.android : null;
   if (!m) return !(+s.free_ram < p.min_ram || +s.free_cpu < p.min_cpu);
   const vs = String(p.android_versions || "9").split(",").map(x => x.trim()).filter(Boolean);
-  return vs.some(v => { const a = m[v]; return !!a && a.online !== false && +a.free_ram >= p.min_ram && +a.free_cpu >= p.min_cpu; });
+  return vs.some(v => { const a = m[v]; return !!a && a.online !== false && cpFits(a, p.min_ram, p.min_cpu, 1); });
 }
 function cpBlocked() {      // lý do không cho thuê (null = được thuê)
   const s = CPstatus; if (!s || isAdmin()) return null;
@@ -9505,7 +9505,12 @@ function cpCheck() {
   const am = cpAndMap(), as = am && am[cpSel.android];
   if (am && !isAdmin()) {
     if (!as || as.online === false) return L("Máy chủ bản Android này đang bảo trì — chọn bản khác.", "The server for this Android version is under maintenance — pick another one.");
-    if (cpSel.ram * cpSel.qty > +as.free_ram || cpSel.cpu * cpSel.qty > +as.free_cpu)
+    const nSl = cpSlots(as, cpSel.ram, cpSel.cpu);          // 11/12e · SQL v95: xếp theo TỪNG máy chủ
+    if (nSl != null && nSl < (cpSel.qty || 1))
+      return nSl > 0 ? L(`Máy chủ Android ${cpSel.android} chỉ còn chỗ cho ${nSl} máy ${cpSel.ram}GB · ${cpSel.cpu} nhân — chọn ít máy hơn, cấu hình nhỏ hơn hoặc bản Android khác.`,
+                         `Android ${cpSel.android} servers only have room for ${nSl} phone(s) of ${cpSel.ram}GB · ${cpSel.cpu} cores — choose fewer phones, a smaller setup or another Android version.`)
+        : cpRoomTxt(as, cpSel.ram, cpSel.cpu) + L(" — chọn cấu hình nhỏ hơn hoặc bản Android khác.", " — choose a smaller setup or another Android version.");
+    if (nSl == null && (cpSel.ram * cpSel.qty > +as.free_ram || cpSel.cpu * cpSel.qty > +as.free_cpu))
       return L(`Máy chủ Android ${cpSel.android} chỉ còn trống ${Math.floor(+as.free_ram)}GB RAM và ${Math.floor(+as.free_cpu)} nhân CPU — chọn ít máy hơn, cấu hình nhỏ hơn hoặc bản Android khác.`,
         `The Android ${cpSel.android} server only has ${Math.floor(+as.free_ram)}GB RAM and ${Math.floor(+as.free_cpu)} CPU cores free — choose fewer phones, a smaller setup or another Android version.`);
   }
@@ -9682,6 +9687,28 @@ const cpAndList = () => { const l = String((CPpricing && CPpricing.android_versi
 const CP_AND_HINT = { "9": ["Ổn định · phổ biến", "Stable · popular"], "12": ["Mới", "New"], "15": ["Mới nhất", "Newest"], "7": ["Nhẹ", "Light"] };
 /* Chỗ trống từng bản Android — RPC cloudphone_status trả android: {"9": {online, free_ram, free_cpu}, "12": {…}} */
 const cpAndMap = () => CPstatus && CPstatus.android && typeof CPstatus.android === "object" ? CPstatus.android : null;
+/* 11/12e · SQL v95: mỗi bản Android có thêm "rooms" = [[RAM trống, nhân trống], …] của TỪNG máy chủ (đã trừ ngưỡng tự ngừng + đơn đang chờ).
+   Máy chủ chỉ nhận máy khi còn chỗ trên CHÍNH NÓ → cộng số máy xếp được ở từng máy chủ (trước so TỔNG → đơn 16GB qua được rồi treo
+   10 phút "chưa nhận đơn — đã hoàn tiền"). SQL cũ chưa có rooms → so tổng như trước; SQL vẫn tự chặn lúc tạo đơn (trigger zz_cp_fit). */
+function cpSlots(a, ram, cpu) {          // số máy (ram, cpu) xếp được · null = SQL chưa có rooms
+  if (!a || !Array.isArray(a.rooms)) return null;
+  const r0 = Math.max(+ram || 0, 0.01), c0 = Math.max(+cpu || 0, 0.01); let n = 0;
+  for (const x of a.rooms) if (Array.isArray(x)) n += Math.max(0, Math.min(Math.floor((+x[0] + 1e-6) / r0), Math.floor((+x[1] + 1e-6) / c0)));
+  return n;
+}
+function cpFits(a, ram, cpu, q) {
+  q = Math.max(1, +q || 1); const n = cpSlots(a, ram, cpu);
+  return n != null ? n >= q : !(+a.free_ram < ram * q || +a.free_cpu < cpu * q);
+}
+function cpRoomTxt(a, ram, cpu) {        // chữ khi bản Android "Hết chỗ" cho cấu hình đang chọn
+  if (a && Array.isArray(a.rooms)) {
+    const k = x => Math.min(+x[0] / Math.max(ram, 0.01), +x[1] / Math.max(cpu, 0.01));
+    const b = a.rooms.filter(Array.isArray).sort((x, y) => k(y) - k(x))[0];
+    return b ? L(`Hết chỗ cho máy ${ram}GB · ${cpu} nhân — máy chủ trống nhất còn ${Math.floor(+b[0])}GB RAM · ${Math.floor(+b[1])} nhân`, `No room for a ${ram}GB · ${cpu}-core phone — the emptiest server has ${Math.floor(+b[0])}GB RAM · ${Math.floor(+b[1])} cores free`)
+      : L("Các máy chủ bản này đã đầy", "All servers for this version are full");
+  }
+  return L(`Chỉ còn trống ${Math.floor(+a.free_ram || 0)}GB RAM · ${Math.floor(+a.free_cpu || 0)} nhân`, `Only ${Math.floor(+a.free_ram || 0)}GB RAM · ${Math.floor(+a.free_cpu || 0)} cores free`);
+}
 /* web-3.25 · SQL v82: máy MIỄN PHÍ / dùng thử chỉ có 1 bản Android do admin đặt (cloudphone_pricing.free_android; trống = khách tự chọn).
    Web khoá các bản khác khi khách đang nhận máy miễn phí; máy chủ (SQL) vẫn tự ép đúng bản đó kể cả khi gọi thẳng. Admin thử máy: không khoá. */
 function cpFreeAnd() {
@@ -9694,7 +9721,7 @@ function cpAndWhy(v) {        // "" = còn chỗ · "off" = máy chủ bản nà
   const m = cpAndMap(); if (!m) return "";            // máy chủ chưa báo theo từng bản → không chặn (SQL vẫn kiểm tra)
   const a = m[v]; if (!a || a.online === false) return "off";
   const l = cpAndLim(v), q = cpSel.qty || 1;          // chuyển sang bản v thì RAM/CPU tự kẹp theo trần của bản v → so với cấu hình SAU khi kẹp
-  return +a.free_ram < Math.min(cpSel.ram, l.ram) * q || +a.free_cpu < Math.min(cpSel.cpu, l.cpu) * q ? "full" : "";
+  return cpFits(a, Math.min(cpSel.ram, l.ram), Math.min(cpSel.cpu, l.cpu), q) ? "" : "full";      // 11/12e: theo từng máy chủ (rooms)
 }
 function cpAndPick() {        // mặc định Android 9; bản 9 hết chỗ / bảo trì → bản đầu tiên còn chỗ
   const l = cpAndList(), ok = l.filter(v => !cpAndWhy(v));
@@ -9730,7 +9757,7 @@ function cpAndChips() {       // vẽ lại mỗi lần đổi cấu hình (cpOr
     const why = cpAndWhy(v), h = CP_AND_HINT[v], on = v === cpSel.android, a = (cpAndMap() || {})[v] || {};
     const tip = why === "free" ? L(`Máy miễn phí chỉ có Android ${cpFreeAnd()}`, `Free phones come with Android ${cpFreeAnd()} only`)
       : why === "off" ? L("Máy chủ bản Android này đang bảo trì", "The server for this Android version is under maintenance")
-      : why === "full" ? L(`Chỉ còn trống ${Math.floor(+a.free_ram || 0)}GB RAM · ${Math.floor(+a.free_cpu || 0)} nhân`, `Only ${Math.floor(+a.free_ram || 0)}GB RAM · ${Math.floor(+a.free_cpu || 0)} cores free`) : "";
+      : why === "full" ? cpRoomTxt(a, Math.min(cpSel.ram, cpAndLim(v).ram), Math.min(cpSel.cpu, cpAndLim(v).cpu)) : "";
     return `<button type="button" data-and="${v}" class="${on ? "on" : ""}${why ? " off" : ""}" aria-pressed="${on}"${why && !isAdmin() ? " disabled" : ""}${tip ? ` title="${esc(tip)}"` : ""}>Android ${v}${why ? ` <small>${L("Hết chỗ", "Unavailable")}</small>` : h ? ` <small>${L(h[0], h[1])}</small>` : ""}</button>`;
   }).join("");
   let tip = $("cp-and-tip");
@@ -9995,7 +10022,7 @@ async function cpSwitch(id) {
   if (!vers.length && !canSrv) { toast(L("Chưa có bản Android nào khác để đổi.", "No other Android version is available."), 1); return; }
   const keep = "paid_ram" in p, q = cpPaid(p);       // keep: đã chạy SQL v49 (máy nhớ cấu hình đã mua)
   const cfg = v => { const l = cpAndLim(v); return { ram: Math.min(q.ram, l.ram), cpu: Math.min(q.cpu, l.cpu), l }; };
-  const why = v => { if (v === SRV) return ""; const a = (cpAndMap() || {})[v]; if (!a) return ""; if (a.online === false) return "off"; const c = cfg(v); return +a.free_ram < c.ram || +a.free_cpu < c.cpu ? "full" : ""; };
+  const why = v => { if (v === SRV) return ""; const a = (cpAndMap() || {})[v]; if (!a) return ""; if (a.online === false) return "off"; const c = cfg(v); return cpFits(a, c.ram, c.cpu, 1) ? "" : "full"; };
   const opts = canSrv ? [SRV, ...vers] : vers, andOf = x => x === SRV ? cur : x;
   let v = vers.find(x => x === "12" && !why(x)) || vers.find(x => !why(x)) || (canSrv ? SRV : vers[0]), ok = false, going = false;
   let m = $("cpswdlg");
@@ -14792,7 +14819,7 @@ function cpTierAnds(t) {            // bản Android chạy được gói này (
   const m = cpAndMap(), q = cptQty();
   return cpAndList().filter(v => { const l = cpAndLim(v); return +t.ram <= l.ram && +t.cpu <= l.cpu; }).map(v => {
     const a = m && m[v];
-    return { v, why: !m ? "" : !a || a.online === false ? "off" : +a.free_ram < +t.ram * q || +a.free_cpu < +t.cpu * q ? "full" : "" };
+    return { v, why: !m ? "" : !a || a.online === false ? "off" : cpFits(a, +t.ram, +t.cpu, q) ? "" : "full" };
   });
 }
 function cpTierIs(t) {
@@ -14980,7 +15007,7 @@ cpAndChips = function () {                    // bước 1: ô hệ điều hàn
     const why = cpAndWhy(v), h = CP_AND_HINT[v], on = v === cpSel.android, a = (cpAndMap() || {})[v] || {};
     const tip = why === "free" ? L(`Máy miễn phí chỉ có Android ${cpFreeAnd()}`, `Free phones come with Android ${cpFreeAnd()} only`)
       : why === "off" ? L("Máy chủ bản Android này đang bảo trì", "The server for this Android version is under maintenance")
-      : why === "full" ? L(`Chỉ còn trống ${Math.floor(+a.free_ram || 0)}GB RAM · ${Math.floor(+a.free_cpu || 0)} nhân`, `Only ${Math.floor(+a.free_ram || 0)}GB RAM · ${Math.floor(+a.free_cpu || 0)} cores free`) : "";
+      : why === "full" ? cpRoomTxt(a, Math.min(cpSel.ram, cpAndLim(v).ram), Math.min(cpSel.cpu, cpAndLim(v).cpu)) : "";
     const hint = why === "free" ? L("Không có ở máy miễn phí", "Not for free phones") : why ? L("Hết chỗ", "Unavailable") : h ? L(h[0], h[1]) : "", hp = hint.split(" · ");      // điện thoại chỉ hiện ý đầu (VD "Ổn định")
     return `<button type="button" data-and="${esc(v)}" class="${on ? "on" : ""}${why ? " off" : ""}" aria-pressed="${on}"${why && !isAdmin() ? " disabled" : ""}${tip ? ` title="${esc(tip)}"` : ""}>`
       + `<span class="av-name">Android <em>${esc(v)}</em></span>${hint ? `<small class="av-h">${esc(hp[0])}${hp.length > 1 ? `<span class="av-h2"> · ${esc(hp.slice(1).join(" · "))}</span>` : ""}</small>` : ""}<i class="av-ck" aria-hidden="true">✓</i></button>`;
