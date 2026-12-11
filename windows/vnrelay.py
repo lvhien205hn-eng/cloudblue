@@ -556,6 +556,15 @@ def stun_probe(host, port=3478, timeout=1.5, tries=2):
 # ------------------------------------------------------------------ 11/12i · NHIỀU trung chuyển (VPS r1 + trung chuyển NHÀ h1…) — máy chủ tự chọn
 # Bảng cloud_relay (SQL v96) có thêm prio (số nhỏ đi trước, mặc định 100) · nodes ('23,54' = chỉ các máy chủ đó, trống = mọi máy chủ) · kind ('vps' |
 # 'home') · https_port (trống = 443). Web chưa chạy SQL v96 → các cột này không có → dùng giá trị mặc định (y hệt trước).
+HOME_FRPS = os.path.join(B, "homerelay", "frps.toml")   # 11/12i: máy trung chuyển nhà (homerelay.py setup) có file này
+
+
+def self_home(c):
+    """11/12i: vnrelay đang chạy trên CHÍNH máy trung chuyển nhà (có homerelay\\frps.toml hoặc MAY_CHINH=1)? → bỏ qua mọi dòng kind 'home'
+       (không tự đi qua chính mình / không dò chính mình qua IP công khai)."""
+    return os.path.isfile(HOME_FRPS) or str(c.get("MAY_CHINH", "")).strip().lower() in ("1", "true", "yes", "on")
+
+
 def rid(r):
     return _int((r or {}).get("id"), 0) or 0
 
@@ -827,6 +836,9 @@ def step():
     if code == 404: return done("nosql", "web chưa chạy SQL v73 (bảng cloud_relay) — máy chủ giữ nguyên như đang chạy")
     if code != 200 or not isinstance(rows, list): return keep("chưa hỏi được web (mạng?) — giữ nguyên như đang chạy")
     rows = [r for r in rows if isinstance(r, dict)]
+    if self_home(c) and any(rkind(r) == "home" for r in rows):    # 11/12i: máy nhà không bao giờ tự dùng / tự dò trung chuyển nhà
+        say(f"   · máy này chạy trung chuyển nhà (homerelay / MAY_CHINH=1) → bỏ qua {sum(rkind(r) == 'home' for r in rows)} dòng trung chuyển nhà")
+        rows = [r for r in rows if rkind(r) != "home"]
     t = None
     if os.path.isfile(TOML):
         try:
@@ -843,7 +855,7 @@ def step():
         if row: code2, _ = sb(c, "PATCH", "cloud_relay?id=eq.1&token=is.null", {k: v for k, v in seed.items() if k != "id"}, prefer="return=minimal")
         else: code2, _ = sb(c, "POST", "cloud_relay", seed, prefer="resolution=ignore-duplicates,return=minimal")
         code, rows = sb(c, "GET", "cloud_relay?select=*&order=id.asc")
-        rows = [r for r in rows if isinstance(r, dict)] if (code == 200 and isinstance(rows, list)) else []
+        rows = [r for r in rows if isinstance(r, dict) and not (self_home(c) and rkind(r) == "home")] if (code == 200 and isinstance(rows, list)) else []
         row = next((r for r in rows if rid(r) == 1), None)
         if not row or not row.get("token"): return done("err", f"chưa chép được cấu hình lên web (HTTP {code2})")
         say("   ✓ đã chép cấu hình VPS trung chuyển của máy chủ này lên web — các máy chủ khác tự cài theo (≤ 30 phút)")

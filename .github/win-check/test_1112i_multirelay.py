@@ -681,6 +681,28 @@ ck("chỉ có r1: admin sửa tên / ưu tiên giữa 2 lượt hỏng → vẫn
 w.close()
 ck("vnrelay không còn lấy rev từ updated_at", 'rev = str(row.get("updated_at")' not in VNR and '.get("updated_at") or "")' not in VNR.split("def step(")[1])
 
+# ========================================================================= 17
+print("17. vnrelay chạy trên CHÍNH máy nhà (có homerelay\\frps.toml hoặc MAY_CHINH=1) → bỏ qua mọi dòng kind 'home'")
+for how in ("frps.toml", "MAY_CHINH"):
+    w = W2(conf_extra="MAY_CHINH=1\r\n" if how == "MAY_CHINH" else "")
+    if how == "frps.toml":
+        os.makedirs(os.path.join(w.m.B, "homerelay"), exist_ok=True)
+        open(os.path.join(w.m.B, "homerelay", "frps.toml"), "w", encoding="utf-8").write('bindPort = 7000\n')
+    w.rows = {1: w.r1(), 2: w.r2()}; w.up = {ADDR: True, A2: True}            # h1 ưu tiên hơn và đang sống
+    st = w.go()
+    ck(f"máy nhà ({how}): chọn r1, không bao giờ ghi / dò h1 (không /cb-ok, không TCP tới IP nhà) · báo đã bỏ qua 1 dòng trung chuyển nhà",
+       st.get("st") == "on" and st.get("rid") == 1 and w.toml()["addr"] == ADDR and w.conf().get("RELAY_WSS") == "wss://r1.example.net/n23/v2/stream"
+       and not w.hc and not any(x[0] == A2 for x in w.tc) and "bỏ qua 1 dòng trung chuyển nhà" in w.out and "2" not in (st.get("pr") or {}),
+       (st, w.hc, w.tc, w.out))
+    w.rows[1]["enabled"] = False
+    st = w.go(dt=300)
+    ck(f"máy nhà ({how}) chỉ còn dòng nhà bật → coi như không có trung chuyển (st off), không đi qua chính mình",
+       st.get("st") == "off" and all(not w.conf().get(k) for k in RK5) and not w.hc, (st, w.out))
+    w.close()
+w = W2(); w.rows = {1: w.r1(), 2: w.r2()}; w.up = {ADDR: True, A2: True}
+ck("máy chủ thường (không frps.toml, không MAY_CHINH) vẫn chọn h1 như cũ", w.go().get("rid") == 2)
+w.close()
+
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 ck('VNRELAY_VER = "06/12e" và CPD_VER = "10/12z" giữ nguyên · cb-gen 2 file ≥ 2026121103',
    'VNRELAY_VER = "06/12e"' in VNR and 'CPD_VER = "10/12z"' in CPD and gen(VNR) >= 2026121103 and gen(CPD) >= 2026121103, (gen(VNR), gen(CPD)))
