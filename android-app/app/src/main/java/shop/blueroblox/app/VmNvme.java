@@ -625,6 +625,7 @@ final class VmNvme {
         infoLoading = true;
         Api.bg(() -> {
             try { Api.site(); } catch (Exception ignored) { }                     // bảo trì VPS NVMe (settings.data.vm_maint) luôn mới khi mở trang
+            QtyDisc.fetch(false);                                                 // 11/12l · 🎄 giảm giá Noel (SQL v91)
             return Api.rpc("vm_shop_info", new JSONObject());
         }, r -> {
             infoLoading = false; infoErr = "";
@@ -809,11 +810,14 @@ final class VmNvme {
         hero.addView(bw, Ui.fill());
         LinearLayout pr = Ui.row(a, 10);
         pr.setGravity(Gravity.CENTER_VERTICAL);
+        final int xp = QtyDisc.xs("vm");
+        final String xBadge = xp > 0 ? QtyDisc.badge("vm") : "";
         double low = lowDay();
         LinearLayout pc0 = Ui.col(a, 0);
         if (low > 0) {
             pc0.addView(Ui.text(a, Ui.L("chỉ từ", "from"), 12, heroSub, false));
-            pc0.addView(Ui.text(a, Ui.vnd(a.ctv(low)) + Ui.L(" / ngày", " / day"), 23, light ? Ui.SKY : Color.WHITE, true));
+            pc0.addView(Ui.text(a, Ui.vnd(QtyDisc.xsLow(a.ctv(low), "vm")) + Ui.L(" / ngày", " / day"), 23, light ? Ui.SKY : Color.WHITE, true));
+            if (!xBadge.isEmpty()) pc0.addView(Ui.pill(a, xBadge, Ui.OK), Ui.wrap());
         }
         pr.addView(pc0, Ui.weight(1));
         pr.addView(Ui.pill(a, !mt.isEmpty() ? "🛠 " + Ui.L("Bảo trì", "Maintenance") : anyFree ? "⚡ " + Ui.L("Còn chỗ", "Available") : "⏳ " + Ui.L("Tạm hết chỗ", "Sold out"),
@@ -839,7 +843,7 @@ final class VmNvme {
             t.addView(Ui.text(a, (on ? "✓ " : "") + p.optString("name", p.optString("id")), 14.5f, fg, true));
             t.addView(Ui.text(a, "⚙️ " + p.optInt("cores") + " vCPU · 🧠 " + gb(p.optDouble("ram_mb", 0)) + (oneDisk ? "" : "\n💾 SSD NVMe " + inc(p) + " GB"), 11.5f, on ? Color.rgb(222, 236, 255) : Ui.MUTED, false));
             long[] q = p30(p);
-            t.addView(Ui.text(a, free ? (q == null ? "" : Ui.vnd(a.ctv(q[1])) + (q[0] == 30 ? "/" + Ui.L("tháng", "month") : "/" + q[0] + Ui.L(" ngày", " days"))) : Ui.L("tạm hết chỗ", "sold out"),
+            t.addView(Ui.text(a, free ? (q == null ? "" : Ui.vnd(QtyDisc.xsApply(a.ctv(q[1]), "vm")) + (q[0] == 30 ? "/" + Ui.L("tháng", "month") : "/" + q[0] + Ui.L(" ngày", " days"))) : Ui.L("tạm hết chỗ", "sold out"),
                     13, on ? Color.WHITE : free ? Ui.SKY : Ui.MUTED, true));
             if (free) { t.setClickable(true); t.setOnClickListener(v -> pick(a, p.optString("id"))); Ui.press(t); } else t.setAlpha(.6f);
             row.addView(t, Ui.weight(1));
@@ -852,7 +856,8 @@ final class VmNvme {
             LinearLayout r1 = Ui.row(a, 8);
             r1.addView(Ui.text(a, (bCust ? "✓ " : "") + "🛠 " + Ui.L("Tự chọn cấu hình", "Custom specs"), 14.5f, bCust ? Color.WHITE : Ui.FG, true), Ui.weight(1));
             long cm = bCust ? Math.max(1000, month(c, bCc, bCr, Math.max(0, bCd - freeGb(info)))) : month(c, 1, 1, 0);
-            r1.addView(Ui.text(a, (bCust ? "" : Ui.L("từ ", "from ")) + Ui.vnd(a.ctv(cm)) + "/" + Ui.L("tháng", "month"), 13, bCust ? Color.WHITE : Ui.SKY, true), Ui.wrap());
+            double cmPay = bCust ? QtyDisc.xsApply(a.ctv(cm), "vm") : QtyDisc.xsLow(a.ctv(cm), "vm");
+            r1.addView(Ui.text(a, (bCust ? "" : Ui.L("từ ", "from ")) + Ui.vnd(cmPay) + "/" + Ui.L("tháng", "month"), 13, bCust ? Color.WHITE : Ui.SKY, true), Ui.wrap());
             t.addView(r1, Ui.fill());
             t.addView(Ui.text(a, bCust ? "⚙️ " + bCc + " vCPU · 🧠 " + bCr + " GB RAM · 💾 SSD NVMe " + bCd + " GB" : Ui.L("Chọn vCPU, RAM, ổ theo ý bạn", "Pick vCPU, RAM and disk"),
                     11.5f, bCust ? Color.rgb(222, 236, 255) : Ui.MUTED, false));
@@ -923,9 +928,10 @@ final class VmNvme {
         s3.addView(a.stepHead("3", Ui.L("Chọn thời gian thuê", "Choose rental time"), Ui.L("Thuê dài rẻ hơn · gia hạn ngay trong app.", "Longer is cheaper · renew in the app.")), Ui.fill());
         java.util.List<Integer> ds = daysList();
         if (!ds.contains(bDays)) bDays = ds.contains(30) ? 30 : ds.isEmpty() ? 0 : ds.get(0);
-        double base = ds.isEmpty() ? 0 : priceFor(ds.get(0)) / (double) ds.get(0);
+        double base = ds.isEmpty() ? 0 : QtyDisc.xsApply(a.ctv(priceFor(ds.get(0))), "vm") / (double) ds.get(0);
         for (final int d : ds) {
             long p = priceFor(d);
+            double px = QtyDisc.xsApply(a.ctv(p), "vm");
             boolean on = d == bDays;
             LinearLayout r = Ui.row(a, 10);
             r.setGravity(Gravity.CENTER_VERTICAL);
@@ -935,16 +941,16 @@ final class VmNvme {
             r.setBackground(g);
             r.addView(Ui.text(a, on ? "✓" : "○", 18, on ? Ui.BLUE : Ui.MUTED, true), Ui.wrap());
             LinearLayout l = Ui.col(a, 1);
-            double pd = a.ctv(p) / (double) d;
+            double pd = px / (double) d;
             l.addView(Ui.text(a, d + Ui.L(" ngày", " days"), 15.5f, Ui.FG, true));
             l.addView(Ui.text(a, Ui.vnd(pd) + Ui.L(" / ngày", " / day"), 12, Ui.MUTED, false));
             r.addView(l, Ui.weight(1));
             LinearLayout rr = Ui.col(a, 3);
             rr.setGravity(Gravity.END);
-            TextView pv = Ui.text(a, Ui.vnd(a.ctv(p)), 16.5f, Ui.SKY, true);
+            TextView pv = Ui.text(a, Ui.vnd(px), 16.5f, Ui.SKY, true);
             pv.setGravity(Gravity.END);
             rr.addView(pv, Ui.wrap());
-            int save = base > 0 ? (int) Math.round((1 - (p / (double) d) / base) * 100) : 0;
+            int save = base > 0 ? (int) Math.round((1 - pd / base) * 100) : 0;
             if (save >= 1) rr.addView(Ui.pill(a, "−" + save + "%", Ui.MONEY), Ui.wrap());
             r.addView(rr, Ui.wrap());
             r.setClickable(true);
@@ -972,7 +978,8 @@ final class VmNvme {
 
         // ---- thanh thanh toán dưới màn hình
         final Long pr0 = bDays > 0 ? priceFor(bDays) : null;
-        final double t0 = pr0 == null ? 0 : a.ctv(pr0), bal = a.prof.optDouble("balance", 0);
+        final double raw0 = pr0 == null ? 0 : a.ctv(pr0);
+        final double t0 = pr0 == null ? 0 : QtyDisc.xsApply(raw0, "vm"), bal = a.prof.optDouble("balance", 0);
         JSONObject img = null;
         for (JSONObject o : ok) if (o.optString("id").equals(bImage)) img = o;
         String specS;
@@ -986,7 +993,9 @@ final class VmNvme {
         sumL.setMaxLines(2);
         sumL.setEllipsize(android.text.TextUtils.TruncateAt.END);
         final TextView total = Ui.text(a, pr0 == null ? "—" : Ui.vnd(t0), 22, Ui.SKY, true);
-        final TextView calc = Ui.text(a, Ui.L("Số dư: ", "Balance: ") + Ui.vnd(bal) + (a.isCtv() ? "  ·  CTV −" + a.prof.optInt("ctv_discount") + "%" : "")
+        final TextView calc = Ui.text(a, Ui.L("Số dư: ", "Balance: ") + Ui.vnd(bal)
+                + (xp > 0 && pr0 != null && t0 < raw0 ? "  ·  🎄 Noel −" + xp + "%" : "")
+                + (a.isCtv() ? "  ·  CTV −" + a.prof.optInt("ctv_discount") + "%" : "")
                 + (pr0 != null && bal < t0 ? Ui.L("  ·  thiếu ", "  ·  short by ") + Ui.vnd(t0 - bal) : ""), 11.5f, Ui.MUTED, false);
         calc.setMaxLines(2);
         final Button buy = Ui.button(a, pr0 != null && bal < t0 && bPromo.trim().isEmpty() ? Ui.L("Nạp tiền", "Top up") : Ui.L("Thuê ngay", "Rent now"), Ui.PRIMARY);
@@ -1034,31 +1043,38 @@ final class VmNvme {
     /** Bấm Thuê: đọc lại bảng giá + số dư NGAY trước khi hỏi (giá đổi → báo xem lại), rồi vm_buy / vm_buy_custom. */
     private static void pay(MainActivity a, Button buy) {
         if (!maint(a).isEmpty()) { Ui.toast(a, maint(a)); return; }
-        final Long shown = bDays > 0 ? priceFor(bDays) : null;
-        if (shown == null || bImage.isEmpty()) return;
+        final Long prShown = bDays > 0 ? priceFor(bDays) : null;
+        if (prShown == null || bImage.isEmpty()) return;
+        final double shown = QtyDisc.xsApply(a.ctv(prShown), "vm");
         final String code = bPromo.trim().replaceAll("[^A-Za-z0-9_-]", "");
         buy.setEnabled(false);
         Api.bg(() -> {
             try { Api.site(); } catch (Exception ignored) { }
+            QtyDisc.fetch(false);                                                 // 11/12l · 🎄 giảm giá Noel (SQL v91)
             return new Object[]{Api.rpc("vm_shop_info", new JSONObject()), Api.profile()};
         }, r -> {
             buy.setEnabled(true);
             if (r[0] instanceof JSONObject) { info = (JSONObject) r[0]; infoAt = System.currentTimeMillis(); }
             if (r[1] instanceof JSONObject) a.prof = (JSONObject) r[1];
             Long pr = priceFor(bDays);
-            if (pr == null || Math.abs(pr - shown) > 0) {
+            double raw = pr == null ? 0 : a.ctv(pr);
+            double t = pr == null ? -1 : QtyDisc.xsApply(raw, "vm");
+            if (pr == null || Math.abs(t - shown) > 0.5) {
                 Ui.toast(a, Ui.L("Bảng giá vừa được shop cập nhật — xem lại rồi bấm thuê.", "The price list just changed — please review."));
                 a.vmChanged();
                 return;
             }
-            double t = a.ctv(pr), bal = a.prof.optDouble("balance", 0);
+            double bal = a.prof.optDouble("balance", 0);
+            int xp = QtyDisc.xs("vm");
             if (code.isEmpty() && bal < t) { a.openTopup(t - bal); return; }
             JSONObject p = plan(bPlan);
             String spec = bCust ? "🛠 " + bCc + " vCPU · " + bCr + " GB RAM · SSD NVMe " + bCd + " GB" : (p == null ? "" : p.optString("name")) + " · SSD NVMe " + diskGb() + " GB";
             String osn = "";
             JSONArray im = info.optJSONArray("images");
             if (im != null) for (int i = 0; i < im.length(); i++) { JSONObject o = im.optJSONObject(i); if (o != null && bImage.equals(o.optString("id"))) osn = o.optString("name"); }
-            Ui.confirm(a, Ui.L("Thuê VPS NVMe", "Rent VPS NVMe"), spec + "\n" + osn + " · " + bDays + Ui.L(" ngày", " days") + "\n" + (code.isEmpty() ? "" : "🏷️ " + code + "\n")
+            Ui.confirm(a, Ui.L("Thuê VPS NVMe", "Rent VPS NVMe"), spec + "\n" + osn + " · " + bDays + Ui.L(" ngày", " days") + "\n"
+                            + (xp > 0 && t < raw ? "🎄 " + Ui.L("Noel giảm " + xp + "%", "Xmas " + xp + "% off") + "  −" + Ui.vnd(raw - t) + "\n" : "")
+                            + (code.isEmpty() ? "" : "🏷️ " + code + "\n")
                             + Ui.L("Trừ ", "Charge ") + Ui.vnd(t) + (code.isEmpty() ? "" : Ui.L(" (trước giảm giá)", " (before discount)")) + Ui.L(" từ số dư.", " from your balance."),
                     Ui.L("Thanh toán", "Pay"), () -> place(a, buy, code, p));
         }, m -> { buy.setEnabled(true); Ui.toast(a, err(m)); });

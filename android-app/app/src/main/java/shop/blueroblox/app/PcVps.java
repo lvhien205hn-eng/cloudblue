@@ -706,6 +706,7 @@ final class PcVps {
     /** [pc_shop_info, sản phẩm] — đọc thẳng từ web: giá, gói ngày, tên, cấu hình, bản Windows bán đều do admin đặt. */
     static JSONObject[] fetchShop() throws Exception {
         try { Api.site(); } catch (Exception ignored) { }                        // 21/11f · trạng thái bảo trì VPS GPU luôn mới khi mở mục
+        QtyDisc.fetch(false);                                                    // 11/12l · 🎄 giảm giá Noel (SQL v91)
         Object io = Api.rpc("pc_shop_info", new JSONObject());
         JSONObject i = io instanceof JSONObject ? (JSONObject) io : new JSONObject();
         JSONObject p = null;
@@ -779,6 +780,12 @@ final class PcVps {
     }
 
     static int priceOf(int[][] pl, int days) { for (int[] p : pl) if (p[0] == days) return p[1]; return -1; }
+
+    /** 11/12l · 🎄 Giảm giá Noel cho VPS GPU (khoá "prod:<id>", hàng clone không giảm — khớp web + SQL v91). */
+    static String xsKey() { return prod == null || "clone".equals(prod.optString("cat")) ? "clone" : "prod:" + prod.optString("id"); }
+    static int xsPct() { return QtyDisc.xs(xsKey()); }
+    static double xsApply(double v) { return QtyDisc.xsApply(v, xsKey()); }
+    static double xsLow(double v) { return QtyDisc.xsLow(v, xsKey()); }
 
     /** "Windows 10 Pro 22H2" → ["Windows 10 Pro", "22H2"]. */
     static String[] osSplit(JSONObject o) {
@@ -913,10 +920,13 @@ final class PcVps {
         if (!desc.isEmpty()) hero.addView(Ui.text(a, desc, 13, heroSub, false), Ui.fill());
         int best = 0;                                                           // gói rẻ nhất tính theo ngày
         for (int k = 1; k < pl.length; k++) if ((double) pl[k][1] / pl[k][0] < (double) pl[best][1] / pl[best][0]) best = k;
+        final int xp = xsPct();
+        final String xBadge = xp > 0 ? QtyDisc.badge(xsKey()) : "";
         LinearLayout pr = Ui.row(a, 10);
         LinearLayout pc0 = Ui.col(a, 0);
         pc0.addView(Ui.text(a, Ui.L("chỉ từ", "from"), 12, heroSub, false));
-        pc0.addView(Ui.text(a, Ui.vnd(a.ctv(pl[best][1]) / (double) pl[best][0]) + Ui.L(" / ngày", " / day"), 23, light ? Ui.SKY : Color.WHITE, true));
+        pc0.addView(Ui.text(a, Ui.vnd(xsLow(a.ctv(pl[best][1]) / (double) pl[best][0])) + Ui.L(" / ngày", " / day"), 23, light ? Ui.SKY : Color.WHITE, true));
+        if (!xBadge.isEmpty()) pc0.addView(Ui.pill(a, xBadge, Ui.OK), Ui.wrap());
         pr.addView(pc0, Ui.weight(1));
         pr.addView(Ui.pill(a, ready ? "⚡ " + Ui.L("Có máy sẵn", "In stock") : "⏳ " + Ui.L("Đặt trước — có máy là giao", "Pre-order"), ready ? Ui.OK : Ui.WAIT), Ui.wrap());
         hero.addView(pr, Ui.fill());
@@ -995,7 +1005,7 @@ final class PcVps {
         LinearLayout s2 = Ui.card(a);
         s2.addView(a.stepHead("2", Ui.L("Chọn thời gian thuê", "Choose rental time"), Ui.L("Hết hạn thì gia hạn ngay trong app.", "Renew anytime in the app.")), Ui.fill());
         final LinearLayout plw = Ui.col(a, 8);
-        final double base = a.ctv(pl[0][1]) / (double) pl[0][0];                  // giá / ngày của gói ngắn nhất
+        final double base = xsApply(a.ctv(pl[0][1])) / (double) pl[0][0];         // giá / ngày của gói ngắn nhất
         for (final int[] p : pl) {
             LinearLayout r = Ui.row(a, 10);
             r.setPadding(Ui.dp(14), Ui.dp(12), Ui.dp(14), Ui.dp(12));
@@ -1005,13 +1015,14 @@ final class PcVps {
             TextView chk = Ui.text(a, "○", 18, Ui.MUTED, true);
             r.addView(chk, Ui.wrap());
             LinearLayout l = Ui.col(a, 1);
-            double pd = a.ctv(p[1]) / (double) p[0];
+            double px = xsApply(a.ctv(p[1]));
+            double pd = px / (double) p[0];
             l.addView(Ui.text(a, p[0] + Ui.L(" ngày", " days"), 16, Ui.FG, true));
             l.addView(Ui.text(a, Ui.vnd(pd) + Ui.L(" / ngày", " / day"), 12.5f, Ui.MUTED, false));
             r.addView(l, Ui.weight(1));
             LinearLayout rr = Ui.col(a, 3);
             rr.setGravity(Gravity.END);
-            TextView pv = Ui.text(a, Ui.vnd(a.ctv(p[1])), 17, Ui.SKY, true);
+            TextView pv = Ui.text(a, Ui.vnd(px), 17, Ui.SKY, true);
             pv.setGravity(Gravity.END);
             rr.addView(pv, Ui.wrap());
             int save = base > 0 ? (int) Math.round((1 - pd / base) * 100) : 0;
@@ -1057,14 +1068,18 @@ final class PcVps {
         upd[0] = () -> {
             paintOs.run();
             paintPl.run();
-            double t0 = a.ctv(Math.max(0, priceOf(pl, tDays)));
+            double raw = a.ctv(Math.max(0, priceOf(pl, tDays)));
+            double t0 = xsApply(raw);
             if (tPromo != null) { tCode = tPromo.code; tPromo.onOrderChanged(); }
             double t = tPromo == null ? t0 : tPromo.price(t0), bal = a.prof.optDouble("balance", 0);
             tShown = t;
             String[] nm = osSplit(osOf(os, tOs));
+            int xCur = xsPct();
             sumL.setText(pName() + " · " + nm[1] + " · " + tDays + Ui.L(" ngày", " days"));
             total.setText(Ui.vnd(t));
-            calc.setText(Ui.L("Số dư: ", "Balance: ") + Ui.vnd(bal) + (t < t0 ? "  ·  🏷️ −" + Ui.vnd(t0 - t) : "")
+            calc.setText(Ui.L("Số dư: ", "Balance: ") + Ui.vnd(bal)
+                    + (xCur > 0 && t0 < raw ? "  ·  🎄 Noel −" + xCur + "%" : "")
+                    + (t < t0 ? "  ·  🏷️ −" + Ui.vnd(t0 - t) : "")
                     + (a.isCtv() ? "  ·  CTV −" + a.prof.optInt("ctv_discount") + "%" : ""));
             err.setText(bal < t ? Ui.L("Số dư không đủ — cần nạp thêm ", "Not enough balance — top up ") + Ui.vnd(t - bal) : "");
             err.setVisibility(err.getText().length() == 0 ? View.GONE : View.VISIBLE);
@@ -1118,7 +1133,8 @@ final class PcVps {
                         a.vpsChanged();
                         return;
                     }
-                    double t0 = a.ctv(price), t = tPromo == null ? t0 : tPromo.price(t0), bal = a.prof.optDouble("balance", 0);
+                    double raw = a.ctv(price), t0 = xsApply(raw), t = tPromo == null ? t0 : tPromo.price(t0), bal = a.prof.optDouble("balance", 0);
+                    int xCur = xsPct();
                     if (Math.abs(t - tShown) > 0.5) {
                         Ui.toast(a, Ui.L("Giá vừa được shop cập nhật: ", "Price updated: ") + Ui.vnd(t) + Ui.L(" — xem lại rồi bấm mua.", " — please review."));
                         a.vpsChanged();
@@ -1129,6 +1145,7 @@ final class PcVps {
                     String[] nm = osSplit(o2);
                     Ui.confirm(a, Ui.L("Xác nhận mua VPS GPU", "Confirm GPU VPS"),
                             pName() + "\n" + nm[0] + " " + nm[1] + " · " + tDays + Ui.L(" ngày", " days") + "\n"
+                                    + (xCur > 0 && t0 < raw ? "🎄 " + Ui.L("Noel giảm " + xCur + "%", "Xmas " + xCur + "% off") + "  −" + Ui.vnd(raw - t0) + "\n" : "")
                                     + (code != null ? "🏷️ " + code + "  −" + Ui.vnd(t0 - t) + "\n" : "")
                                     + Ui.L("Trừ ", "Charge ") + Ui.vnd(t) + Ui.L(" từ số dư.", " from balance."),
                             Ui.L("Thanh toán", "Pay"), () -> place(a, buy, code));

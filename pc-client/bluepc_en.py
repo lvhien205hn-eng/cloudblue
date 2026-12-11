@@ -3417,7 +3417,9 @@ TPL.extend([
 
 # 07/12 · 🎄 Giảm giá Noel (SQL v91)
 TPL.extend([
+["🎄 Noel giảm {0}%  −{1}", "🎄 Xmas {0}% off  −{1}"],
 ["🎄 Noel giảm {0}%", "🎄 Xmas {0}% off"],
+["🎄 Noel −{0}%", "🎄 Xmas −{0}%"],
 ["🎄 Giảm giá Noel {0}% + mua nhiều {1}%: −{2}", "🎄 Christmas sale {0}% off + {1}% bulk: −{2}"],
 ["🎄 Giảm giá Noel {0}% + mua nhiều {1}%", "🎄 Christmas sale {0}% off + {1}% bulk"],
 ["🎄 Giảm giá Noel {0}%: −{1}", "🎄 Christmas sale {0}% off: −{1}"],
