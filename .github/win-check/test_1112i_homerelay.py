@@ -218,7 +218,8 @@ cad_zip = make_zip("caddy.exe", b"FAKE-CADDY")
 frp_sum = "%s  frp_0.72.0_windows_amd64.zip\n" % hashlib.sha256(frp_zip).hexdigest()
 cad_sum = "%s  caddy_%s_windows_amd64.zip\n" % (hashlib.sha512(cad_zip).hexdigest(), HR.CADDY_VER)
 
-orig_attrs = {k: getattr(HR, k) for k in ("sb", "http_get", "run2", "task_create", "is_admin", "detect_public_ip", "detect_lan_ip", "lock_secret_acl", "cf")}
+orig_attrs = {k: getattr(HR, k) for k in ("sb", "http_get", "run2", "task_create", "is_admin", "detect_public_ip", "detect_lan_ip", "lock_secret_acl", "cf",
+                                          "upnp_wan_ip")}
 try:
     home2 = tempfile.mkdtemp(prefix="hr1112i-setup-")
     HR.set_home(home2)
@@ -227,6 +228,7 @@ try:
     HR.lock_secret_acl = lambda p: True
     HR.detect_public_ip = lambda: IP1
     HR.detect_lan_ip = lambda: LAN
+    HR.upnp_wan_ip = lambda *a, **k: None
     HR.cf = lambda *a, **k: {"success": True, "result": []}
 
     def fake_http(url, *a, **k):
@@ -490,6 +492,123 @@ finally:
     HR.sb = _orig_sb3
 ck("on khi CHƯA có dòng id=2 (PATCH trả []) → dừng, nhắc chạy setup (không báo BẬT oan); PATCH chỉ xin lại cột id (không kéo mã / IP về)",
    isinstance(e_miss, HR.Stop) and "setup" in str(e_miss) and _on_q and "select=id" in _on_q[-1][1] and _on_q[-1][2] == "return=representation", (e_miss, _on_q))
+
+print("11. IP nhà CHỈ lấy từ HTTPS (1.1.1.1 → 1.0.0.1, kiểm chứng chỉ) · UPnP chỉ để chẩn đoán CGNAT / NAT 2 lớp")
+import ssl
+import urllib.request
+SPOOF = "192.0.2.66"                                   # máy lạ trong mạng nhà trả lời UPnP bằng IP này
+
+
+class _Resp:
+    def __init__(self, b):
+        self.b = b
+
+    def read(self, n=-1):
+        return self.b
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+_seen = []
+
+
+def _uo_trace(plan):
+    def f(req, timeout=None, context=None):
+        _seen.append((req.full_url, context, timeout))
+        v = plan.get(req.full_url)
+        if isinstance(v, Exception):
+            raise v
+        if v is None:
+            raise urllib.error.URLError("không có mạng (giả)")
+        return _Resp(("fl=1\nh=1.1.1.1\nip=%s\nts=1\nvisit_scheme=https\n" % v).encode())
+    return f
+
+
+U1, U2 = HR.CF_TRACE_URLS
+_orig_uo = HR.urllib.request.urlopen
+try:
+    HR.urllib.request.urlopen = _uo_trace({U1: IP2})
+    ip_a = HR.cf_trace_ip()
+    ctx_a = _seen[-1][1] if _seen else None
+    _seen.clear()
+    HR.urllib.request.urlopen = _uo_trace({U1: urllib.error.URLError("hết giờ"), U2: IP2})
+    ip_b = HR.cf_trace_ip()
+    urls_b = [x[0] for x in _seen]
+    _seen.clear()
+    HR.urllib.request.urlopen = _uo_trace({U1: ssl.SSLCertVerificationError("IP address mismatch"), U2: ssl.SSLCertVerificationError("x")})
+    ip_c = HR.cf_trace_ip()
+    HR.urllib.request.urlopen = _uo_trace({U1: "10.1.2.3", U2: "100.64.3.4"})
+    ip_d = HR.cf_trace_ip()
+finally:
+    HR.urllib.request.urlopen = _orig_uo
+ck("cf_trace_ip: hỏi https://1.1.1.1/cdn-cgi/trace · ssl mặc định (CERT_REQUIRED + check_hostname → chứng chỉ phải ghi IP 1.1.1.1 trong SAN) → IP dòng ip=",
+   U1 == "https://1.1.1.1/cdn-cgi/trace" and U2 == "https://1.0.0.1/cdn-cgi/trace" and ip_a == IP2 and isinstance(ctx_a, ssl.SSLContext)
+   and ctx_a.verify_mode == ssl.CERT_REQUIRED and ctx_a.check_hostname is True, (ip_a, ctx_a))
+ck("1.1.1.1 hỏng → hỏi https://1.0.0.1 · chứng chỉ sai cả 2 → None · trả IP nội bộ / CGNAT → None (không bao giờ ghi IP đó)",
+   ip_b == IP2 and urls_b == [U1, U2] and ip_c is None and ip_d is None, (ip_b, urls_b, ip_c, ip_d))
+
+_up_calls = []
+_saved = {k: getattr(HR, k) for k in ("cf_trace_ip", "upnp_wan_ip", "sb", "dns_sync")}
+try:
+    HR.upnp_wan_ip = lambda *a, **k: (_up_calls.append(1) or SPOOF)
+    HR.cf_trace_ip = lambda *a, **k: IP2
+    ck("detect_public_ip() = IP HTTPS · KHÔNG hỏi UPnP", HR.detect_public_ip() == IP2 and not _up_calls, _up_calls)
+    _pp = []
+    HR.sb = lambda c, m, q, body=None, prefer=None: (_pp.append((m, q, body)) or ((200, [{"addr": IP1}], "") if m == "GET" else (204, None, "")))
+    HR.dns_sync = lambda *a, **k: (True, "x")
+    c11 = {"MAY_CHINH": "1", "SUPABASE_URL": "https://ex.invalid", "SUPABASE_SERVICE_KEY": SB_KEY}
+    st11 = {}
+    (ip11, ch11), e11, out11 = quiet(HR.ip_sync_step, c11, HR.cfg_of(c11), st11, IP1, None, 1700000000)
+    ck("UPnP trả IP KHÁC (máy lạ giả modem) → IP ghi lên cloud_relay vẫn là IP HTTPS; IP giả không đi đâu",
+       e11 is None and ch11 is True and ip11 == IP2 and [x[2] for x in _pp if x[0] == "PATCH"] == [{"addr": IP2, "direct_host": IP2}]
+       and SPOOF not in json.dumps(_pp) and not _up_calls, (_pp, _up_calls))
+    _pp.clear()
+    HR.cf_trace_ip = lambda *a, **k: None
+    (ip12, ch12), e12, _ = quiet(HR.ip_sync_step, c11, HR.cfg_of(c11), {}, IP1, None, 1700000060)
+    ck("HTTPS hỏng (cả 1.1.1.1 lẫn 1.0.0.1) mà UPnP vẫn trả IP → GIỮ IP cũ, không ghi gì (không PATCH, không bật lại cbturn)",
+       e12 is None and (ip12, ch12) == (IP1, False) and not [x for x in _pp if x[0] == "PATCH"] and not _up_calls, (ip12, ch12, _pp))
+finally:
+    for k, v in _saved.items():
+        setattr(HR, k, v)
+
+nd = [HR.nat_diag(IP2, IP2), HR.nat_diag(IP2, "100.64.7.8"), HR.nat_diag(IP2, "192.168.1.1"), HR.nat_diag(IP2, SPOOF), HR.nat_diag(IP2, None), HR.nat_diag(None, IP2)]
+ck("nat_diag: khớp → False · CGNAT (100.64/10) / NAT 2 lớp (IP nội bộ) / IP công khai khác → True kèm lời 'có thể CGNAT / NAT 2 lớp' · thiếu 1 phía → None · lời không chứa IP",
+   [x[0] for x in nd] == [False, True, True, True, None, None] and "CGNAT — nhà mạng" in nd[1][1] and "modem nằm sau" in nd[2][1]
+   and all("có thể CGNAT / NAT 2 lớp" in x[1] for x in nd[1:4]) and not any(re.search(HR.IP4_RX, x[1]) for x in nd), nd)
+
+_saved = {k: getattr(HR, k) for k in ("tcp_open", "check_caddy_local", "stun_probe", "frps_gb_day", "sb", "upnp_wan_ip", "detect_public_ip", "detect_lan_ip", "WIN")}
+_orig_gai = HR.socket.getaddrinfo
+try:
+    HR.WIN = False                                     # không đọc tường lửa / tác vụ thật của máy chạy bài thử
+    HR.tcp_open = lambda *a, **k: True
+    HR.check_caddy_local = lambda *a, **k: (True, 60.0)
+    HR.stun_probe = lambda *a, **k: 1.0
+    HR.frps_gb_day = lambda *a, **k: 1.5
+    HR.sb = lambda c, m, q, body=None, prefer=None: (200, [dict(PL, id=1)], "") if "id=eq.1" in q else (204, None, "")
+    _up_calls.clear()
+    HR.upnp_wan_ip = lambda *a, **k: (_up_calls.append(1) or "100.64.7.8")
+    st13 = {}
+    s1 = HR.health_step({"MAY_CHINH": "1"}, cfg_def, PL, st13, now=1700001000, pub_ip=IP2)
+    s2 = HR.health_step({"MAY_CHINH": "1"}, cfg_def, PL, st13, now=1700001300, pub_ip=IP2)
+    s3 = HR.health_step({"MAY_CHINH": "1"}, cfg_def, PL, st13, now=1700001000 + HR.NAT_EVERY, pub_ip=IP2)
+    ck("stat.nat_warn = True khi IP WAN modem lệch IP HTTPS · hỏi UPnP tối đa 1 lần / 30 phút · stat không chứa IP",
+       s1["nat_warn"] is True and s2["nat_warn"] is True and len(_up_calls) == 2 and s3["nat_warn"] is True
+       and not re.search(HR.IP4_RX, json.dumps([s1, s2, s3])) and not re.search(HR.IP4_RX, json.dumps(st13)), (s1, _up_calls, st13))
+    HR.detect_public_ip = lambda: IP2
+    HR.detect_lan_ip = lambda: LAN
+    HR.socket.getaddrinfo = lambda *a, **k: [(2, 1, 6, "", (IP2, 0))]
+    rc14, e14, out14 = quiet(HR.cmd_check, {"MAY_CHINH": "1", "SUPABASE_URL": "https://ex.invalid", "SUPABASE_SERVICE_KEY": SB_KEY})
+    ck("check: in dòng ⚠ NAT 'có thể CGNAT / NAT 2 lớp' khi lệch · IP nhà / IP WAN modem đều đã che",
+       e14 is None and "⚠ NAT:" in out14 and "có thể CGNAT / NAT 2 lớp" in out14 and IP2 not in out14 and "100.64.7.8" not in out14
+       and "IP nhà (HTTPS Cloudflare): 198.51.x.x" in out14, out14[-900:])
+finally:
+    HR.socket.getaddrinfo = _orig_gai
+    for k, v in _saved.items():
+        setattr(HR, k, v)
 
 print(f"\nTổng kết test_1112i_homerelay: {OK}/{OK + FAIL} đạt")
 sys.exit(0 if FAIL == 0 else 1)

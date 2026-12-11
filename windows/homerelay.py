@@ -586,8 +586,16 @@ def http_get(url, t=180, cap=120 << 20, headers=None):
 
 
 # ------------------------------------------------------------------ dò IP công khai + IP LAN
-def upnp_external_ip(timeout=2.5):
-    """Hỏi modem trong mạng nhà qua UPnP SSDP + SOAP GetExternalIPAddress → IPv4 công khai hoặc None."""
+# IP ghi lên cloud_relay (addr / direct_host → máy chủ có CF_DNS_TOKEN trỏ bản ghi A của h1 theo → Caddy xin chứng chỉ cho h1) CHỈ lấy từ HTTPS
+# có kiểm chứng chỉ (1.1.1.1 → 1.0.0.1). KHÔNG lấy từ UPnP: máy nào trong mạng nhà cũng trả lời SSDP được → giả IP → trỏ h1 về máy kẻ gian →
+# xin được chứng chỉ thật cho h1 → nhận mã FRP + luồng khách của 14 máy chủ. UPnP chỉ còn để CHẨN ĐOÁN (CGNAT / NAT 2 lớp) — không ghi đi đâu.
+CF_TRACE_URLS = ("https://1.1.1.1/cdn-cgi/trace", "https://1.0.0.1/cdn-cgi/trace")
+NAT_EVERY = 1800                                     # chẩn đoán NAT (UPnP) trong vòng run: tối đa 1 lần / 30 phút
+
+
+def upnp_wan_ip(timeout=2.5):
+    """CHỈ ĐỂ CHẨN ĐOÁN — hỏi modem qua UPnP SSDP + SOAP GetExternalIPAddress → IPv4 WAN modem tự báo (kể cả IP nội bộ / CGNAT) hoặc None.
+       TUYỆT ĐỐI không ghi kết quả này lên cloud_relay / DNS (ai trong mạng nhà cũng trả lời SSDP được)."""
     st_list = (
         "urn:schemas-upnp-org:service:WANIPConnection:1",
         "urn:schemas-upnp-org:service:WANPPPConnection:1",
@@ -668,35 +676,66 @@ def upnp_external_ip(timeout=2.5):
                 with urllib.request.urlopen(req, timeout=timeout) as r:
                     body = r.read(16 << 10).decode("utf-8", "replace")
                 mip = re.search(r"<NewExternalIPAddress>\s*([0-9.]+)\s*</NewExternalIPAddress>", body, re.I)
-                if mip and is_public_ipv4(mip.group(1)):
+                if mip and re.fullmatch(IP4_RX, mip.group(1).strip()):
                     return mip.group(1).strip()
             except Exception:
                 continue
     return None
 
 
-def cf_trace_ip(timeout=6):
-    """Dự phòng hỏi https://1.1.1.1/cdn-cgi/trace (dòng ip=)."""
-    try:
-        req = urllib.request.Request("https://1.1.1.1/cdn-cgi/trace", headers={"User-Agent": UA})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            txt = r.read(8192).decode("utf-8", "replace")
+def https_ctx():
+    """ssl mặc định (CERT_REQUIRED + check_hostname: nối https://1.1.1.1 thì chứng chỉ phải ghi đúng IP đó trong SAN) + bộ CA Mozilla
+       dự phòng của máy (Windows cũ thiếu chứng chỉ gốc — _ssl_ca_extra). Chỉ THÊM nơi tin, không tắt kiểm."""
+    ctx = ssl.create_default_context()
+    for x in (getattr(ssl, "_cb_extra", None) or ()):
+        try:
+            ctx.load_verify_locations(cafile=x)
+        except Exception:
+            pass
+    return ctx
+
+
+def cf_trace_ip(timeout=6, urls=CF_TRACE_URLS):
+    """IP công khai của mạng nhà = dòng ip= của https://1.1.1.1/cdn-cgi/trace (hỏng → https://1.0.0.1/cdn-cgi/trace), KIỂM chứng chỉ.
+       Cloudflare vốn đã biết IP nhà (bản ghi A của h1 do DDNS nằm trên Cloudflare) → hỏi 1.1.1.1 không đưa IP nhà cho bên thứ ba mới.
+       Cả 2 hỏng / trả IP không công khai → None (bên gọi GIỮ IP cũ, không ghi gì)."""
+    ctx = https_ctx()
+    for url in urls:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+                txt = r.read(8192).decode("utf-8", "replace")
+        except Exception:
+            continue
         for ln in txt.splitlines():
             if ln.startswith("ip="):
                 ip = ln.split("=", 1)[1].strip()
                 if is_public_ipv4(ip):
                     return ip
-    except Exception:
-        pass
+                break
     return None
 
 
 def detect_public_ip():
-    """UPnP GetExternalIPAddress trước; không được thì https://1.1.1.1/cdn-cgi/trace."""
-    ip = upnp_external_ip()
-    if ip:
-        return ip
+    """IP nhà để GHI lên cloud_relay — CHỈ từ HTTPS có kiểm chứng chỉ (cf_trace_ip). Không bao giờ hỏi UPnP ở đây."""
     return cf_trace_ip()
+
+
+def nat_diag(pub_ip, wan_ip):
+    """Chẩn đoán (không ghi IP đi đâu): so IP ra Internet (HTTPS) với IP WAN modem tự báo qua UPnP → (cảnh báo, lời).
+       cảnh báo None = không so được · False = khớp · True = lệch → có thể CGNAT / NAT 2 lớp (mở cổng modem này không đủ)."""
+    if not pub_ip:
+        return None, "chưa dò được IP qua HTTPS — chưa so được"
+    if not wan_ip:
+        return None, "modem không trả lời UPnP — không so được (không sao, chỉ là chẩn đoán)"
+    if wan_ip == pub_ip:
+        return False, "IP WAN modem báo (UPnP) khớp IP ra Internet — mở cổng trên modem này là đủ"
+    a = [int(x) for x in wan_ip.split(".")]
+    why = ("CGNAT — nhà mạng chưa cấp IP thật cho modem" if a[0] == 100 and 64 <= a[1] <= 127
+           else "NAT 2 lớp — modem nằm sau 1 thiết bị NAT khác" if not is_public_ipv4(wan_ip)
+           else "NAT 2 lớp / đường ra Internet khác / có máy lạ trả lời UPnP")
+    return True, ("IP WAN modem báo (UPnP) KHÁC IP ra Internet → có thể CGNAT / NAT 2 lớp (%s): mở cổng trên modem này sẽ KHÔNG đủ "
+                  "— gọi nhà mạng xin IP thật / mở cổng ở thiết bị phía trước" % why)
 
 
 def detect_lan_ip():
@@ -1037,8 +1076,9 @@ def frps_gb_day(st, now=None):
         return None
 
 
-def make_stat(now, frps_ok, caddy_ok, turn_ok, cert_days, ip_changed_t, gb_day):
-    """Tạo đối tượng stat gửi lên cloud_relay.stat — TUYỆT ĐỐI KHÔNG chứa IP hay bí mật."""
+def make_stat(now, frps_ok, caddy_ok, turn_ok, cert_days, ip_changed_t, gb_day, nat_warn=None):
+    """Tạo đối tượng stat gửi lên cloud_relay.stat — TUYỆT ĐỐI KHÔNG chứa IP hay bí mật.
+       nat_warn: True = IP WAN modem (UPnP) lệch IP ra Internet (có thể CGNAT / NAT 2 lớp) · False = khớp · None = không so được."""
     return {
         "t": int(now),
         "ok": bool(frps_ok and caddy_ok and turn_ok),
@@ -1048,6 +1088,7 @@ def make_stat(now, frps_ok, caddy_ok, turn_ok, cert_days, ip_changed_t, gb_day):
         "cert_days": cert_days,
         "ip_changed_t": int(ip_changed_t) if ip_changed_t else None,
         "gb_day": gb_day,
+        "nat_warn": nat_warn if nat_warn in (True, False) else None,
         "ver": HOMERELAY_VER,
     }
 
@@ -1131,7 +1172,8 @@ def cbturn_cmd(hr_dir, pub_ip, cfg):
 
 
 def ip_sync_step(c, cfg, st, last_ip, restart_cbturn_fn=None, now=None):
-    """Bước 60 s: kiểm IP công khai; nếu khác lần trước hoặc khác addr trên DB → PATCH + bật lại cbturn + DNS (nếu có token)."""
+    """Bước 60 s: kiểm IP công khai (CHỈ HTTPS có kiểm chứng chỉ); nếu khác lần trước hoặc khác addr trên DB → PATCH + bật lại cbturn + DNS
+       (nếu có token). HTTPS hỏng → giữ IP cũ, không ghi gì."""
     now = int(now or time.time())
     cur_ip = detect_public_ip()
     if not cur_ip or not is_public_ipv4(cur_ip):
@@ -1159,18 +1201,23 @@ def ip_sync_step(c, cfg, st, last_ip, restart_cbturn_fn=None, now=None):
         log_line("IP nhà đổi → %s (chưa có CF_DNS_TOKEN — máy chủ có token sẽ tự cập nhật DNS)" % mask_ip(cur_ip))
     st["ip_changed_t"] = now
     st["last_ip_masked"] = mask_ip(cur_ip)
+    st["nat_t"] = 0                      # IP vừa đổi → lượt tự kiểm sau chẩn đoán NAT lại ngay
     state_write(st)
     return cur_ip, True
 
 
-def health_step(c, cfg, pl, st, now=None):
-    """Bước 5 phút: tự kiểm frps / caddy / turn → ghi homerelay.json + PATCH cloud_relay.stat (không chứa IP)."""
+def health_step(c, cfg, pl, st, now=None, pub_ip=None):
+    """Bước 5 phút: tự kiểm frps / caddy / turn → ghi homerelay.json + PATCH cloud_relay.stat (không chứa IP).
+       pub_ip (IP HTTPS đang dùng) có → chẩn đoán NAT qua UPnP tối đa 1 lần / 30 phút (chỉ ghi cờ nat_warn, không ghi IP)."""
     now = int(now or time.time())
     frps_ok = tcp_open("127.0.0.1", pl["port"])
     caddy_ok, cert_days = check_caddy_local(cfg["host"], cfg["https_port"])
     turn_ok = stun_probe("127.0.0.1", 3478) is not None
     gb_day = frps_gb_day(st, now)
-    stat = make_stat(now, frps_ok, caddy_ok, turn_ok, cert_days, st.get("ip_changed_t"), gb_day)
+    if pub_ip and not (0 <= now - _int(st.get("nat_t"), 0) < NAT_EVERY):
+        st["nat_warn"] = nat_diag(pub_ip, upnp_wan_ip())[0]
+        st["nat_t"] = now
+    stat = make_stat(now, frps_ok, caddy_ok, turn_ok, cert_days, st.get("ip_changed_t"), gb_day, st.get("nat_warn"))
     st["stat"] = stat
     state_write(st)
     sb(c, "PATCH", "cloud_relay?id=eq.%d" % int(cfg["id"]), {"stat": stat}, prefer="return=minimal")
@@ -1288,7 +1335,9 @@ def cmd_setup(c=None, force=False):
     say("7/7 Dò IP nhà và ghi dòng cloud_relay id=%d (enabled=false)…" % cfg["id"])
     pub_ip = detect_public_ip()
     if not pub_ip:
-        raise Stop("Không dò được IP công khai của mạng nhà (UPnP và 1.1.1.1/cdn-cgi/trace đều thất bại).")
+        raise Stop("Không dò được IP công khai của mạng nhà qua HTTPS (https://1.1.1.1 và https://1.0.0.1 /cdn-cgi/trace đều thất bại) — chưa ghi gì.")
+    nat_w, nat_msg = nat_diag(pub_ip, upnp_wan_ip())
+    say("   %s NAT: %s" % ("⚠" if nat_w else "·", nat_msg))
     payload = build_upsert_payload(pl, cfg, pub_ip, token)
     if existing:
         code_w, _, err_w = sb(c, "PATCH", "cloud_relay?id=eq.%d" % cfg["id"], payload, prefer="return=minimal")
@@ -1384,7 +1433,7 @@ def cmd_run(c=None, force=False, once=False):
 
             if now_m - last_hp_t >= 300.0 or last_hp_t == 0.0:
                 last_hp_t = now_m
-                health_step(cur_c, cfg, pl, st)
+                health_step(cur_c, cfg, pl, st, pub_ip=last_ip)
 
             if once:
                 return 0
@@ -1423,12 +1472,14 @@ def cmd_check(c=None):
     except OSError:
         dns_ips = []
     dns_match = bool(pub_ip and pub_ip in dns_ips)
-    say("  IP nhà: %s · DNS %s: %s (%s)" % (
+    say("  IP nhà (HTTPS Cloudflare): %s · DNS %s: %s (%s)" % (
         mask_ip(pub_ip) if pub_ip else "không dò được",
         cfg["host"],
         ", ".join(mask_ip(x) for x in dns_ips) if dns_ips else "chưa có bản ghi A",
         "KHỚP" if dns_match else "LỆCH",
     ))
+    nat_w, nat_msg = nat_diag(pub_ip, upnp_wan_ip() if pub_ip else None)
+    say("  %s NAT: %s" % ("⚠" if nat_w else "·", nat_msg))
 
     code2, rows2, _ = sb(c, "GET", "cloud_relay?id=eq.%d&select=id,enabled,prio,nodes,kind,label,https_port,stat" % cfg["id"])
     if code2 == 200 and isinstance(rows2, list) and rows2:
