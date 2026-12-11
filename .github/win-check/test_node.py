@@ -357,7 +357,8 @@ cpd._eng.update(t=time.time() + 1); a6 = cpd.eng_due()
 ck("eng_due: thiếu máy mẫu → đọc lại 2 phút / lần · đủ → 10 phút / lần · vừa tạo máy mẫu (file doc-lai-may-mau.txt mới) → đọc NGAY, đọc xong thôi",
    (a1, a2, a3, a4, a5, a6) == (False, True, False, True, True, False), (a1, a2, a3, a4, a5, a6))
 src = open(os.path.join(ROOT, "cloudphoned.py"), encoding="utf-8").read()
-ck("báo cáo 30 giây / lần dùng eng_due (không còn chờ cố định 10 phút)", "if eng_due(): _engine_read()" in src and "> (120 if _eng.get(\"none\") else 600)" not in src)
+ck("báo cáo 30 giây / lần dùng eng_due (không còn chờ cố định 10 phút) · 10/12z: đọc máy mẫu ở luồng riêng (_eng_bg)",
+   ("if eng_due(): _engine_read()" in src or "if eng_due() or not _eng[\"emu\"]: _eng_bg()" in src) and "> (120 if _eng.get(\"none\") else 600)" not in src)
 pc = open(os.path.join(ROOT, "windows", "phonectl.py"), encoding="utf-8").read()
 ck("phonectl mktpl + lệnh A ghi CÙNG file báo đọc lại (logs/doc-lai-may-mau.txt) với cloudphoned",
    'os.path.join(HOME, "logs", "doc-lai-may-mau.txt")' in pc and "if bad < len(vers): eng_poke()" in pc
