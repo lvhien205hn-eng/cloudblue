@@ -32,7 +32,8 @@ import java.util.concurrent.TimeUnit;
 /**
  * Màn hình máy cloud: SurfaceView + bộ giải mã H.264 phần cứng (MediaCodec chế độ callback, chạy trên luồng riêng "BRS-decode").
  * Khung nào tới là đưa vào giải mã ngay, giải mã xong là hiện ngay (không đệm, không canh giờ).
- * Hình luôn đúng tỉ lệ (viền đen hai bên / trên dưới); chạm được đổi về toạ độ 0..1 trên khung hình rồi gửi qua StreamClient.
+ * Mặc định hình đúng tỉ lệ (viền đen hai bên / trên dưới); 11/12a · #74: màn điều khiển chính chọn được kéo giãn kín khung
+ * (setDisplayMode). Chạm được đổi về toạ độ 0..1 trên khung hình ĐANG VẼ rồi gửi qua StreamClient → đúng điểm ở mọi kiểu.
  */
 public final class StreamView extends ViewGroup implements SurfaceHolder.Callback, StreamClient.VideoSink {
     public interface Events {
@@ -68,7 +69,16 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
 
     // ---- luồng giao diện: bố cục + chạm ----
     private int vidW = 9, vidH = 16;
-    private int picX, picY, picW, picH;
+    private boolean vidKnown = false;             // 11/12a: đã có cỡ hình thật (setVideoSize) — chưa có thì luôn giữ tỉ lệ
+    private int picX, picY, picW, picH;            // khung hình vừa màn (chưa phóng): giữ tỉ lệ = có viền · kéo giãn = cả StreamView
+
+    // ---- 11/12a · #74: KIỂU HIỂN THỊ — chỉ màn điều khiển chính đặt; ô "nhiều máy", xem trước, Mirror giữ DISP_FIT như cũ ----
+    public static final int DISP_AUTO = 0, DISP_FIT = 1, DISP_FILL = 2;
+    static final float AUTO_MIN = 1.005f, AUTO_MAX = 1.32f;   // tự kéo khi lệch 1.005 < r ≤ 1.32: 20:9 so 16:9 = 1.25 · 21:9 = 1.3125 → kéo; 4:3 = 1.333 → giữ
+    // so bằng đúng số thập phân 1.005 / 1.32 kiểu double (như JS play.html) — (double) 1.005f = 1.00499999523… lệch web ngay tại biên
+    private static final double AUTO_LO = Double.parseDouble(Float.toString(AUTO_MIN)), AUTO_HI = Double.parseDouble(Float.toString(AUTO_MAX));
+    private int dispMode = DISP_FIT;
+    private int rtcPicW = 0, rtcPicH = 0;          // 11/12a: cỡ khung gốc lần cuối mặt vẽ UDP được vẽ đúng (rtcResized) — 0 = chưa có
     private int downMask = 0;
     private final float[] lastX = new float[10], lastY = new float[10];
 
@@ -149,6 +159,8 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
             return;
         }
         rtcMode = active;
+        rtcPicW = 0;                                                  // 11/12a: khung UDP đầu của lượt này tự vẽ đúng cỡ (rtcResized)
+        rtcPicH = 0;
         if (active) {
             rtcNeedKey = false;
             dec.post(() -> { releaseCodec(); wantKey = true; });
@@ -186,12 +198,47 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
         dec.post(this::resetStream);
     }
 
-    /** Tỉ lệ hình (độ phân giải máy lúc đầu, rồi WELCOME / SIZE). Luồng giao diện. */
+    /** Tỉ lệ hình (độ phân giải máy lúc đầu, rồi WELCOME / SIZE, khung WebRTC khi đi UDP). Luồng giao diện. */
     public void setVideoSize(int w, int h) {
-        if (w <= 0 || h <= 0 || (w == vidW && h == vidH)) return;
+        if (w <= 0 || h <= 0 || (vidKnown && w == vidW && h == vidH)) return;
+        vidKnown = true;
         vidW = w;
         vidH = h;
         requestLayout();
+    }
+
+    // ================================================================ 11/12a · #74: kiểu hiển thị (tự động / giữ tỉ lệ / kéo giãn)
+
+    /** DISP_FIT giữ tỉ lệ (viền đen — mặc định mọi StreamView) · DISP_FILL kéo giãn kín khung (méo nhẹ, không mất mép) ·
+     *  DISP_AUTO kéo khi lệch ít (autoStretch), lệch nhiều thì giữ tỉ lệ. Tính lại mỗi lần đổi khung / cỡ hình / xoay.
+     *  Đổi kiểu → hình về vừa màn (bỏ phóng to: khung gốc đã khác). Luồng giao diện. */
+    public void setDisplayMode(int mode) {
+        if (mode != DISP_AUTO && mode != DISP_FILL) mode = DISP_FIT;
+        if (mode == dispMode) return;
+        dispMode = mode;
+        zs = 1f;
+        requestLayout();
+    }
+
+    public int getDisplayMode() { return dispMode; }
+
+    /** true = hình đang kéo giãn kín khung (DISP_FILL, hoặc DISP_AUTO đã chọn kéo). Tính theo cỡ StreamView + cỡ hình + kiểu hiện
+     *  tại (đúng như lượt bố cục gần nhất, hoặc lượt sắp tới nếu vừa setDisplayMode / setVideoSize). Luồng giao diện. */
+    public boolean isStretched() { return stretchFor(getWidth(), getHeight()); }
+
+    /** Quy tắc tự động (cùng dispFill() của play.html): a = khung rộng/cao, b = hình rộng/cao, r = max(a/b, b/a);
+     *  kéo khi AUTO_MIN < r ≤ AUTO_MAX (1.005 < r ≤ 1.32). Số ≤ 0 → false. Hình dọc trên khung ngang (r ≈ 3) → giữ tỉ lệ. */
+    public static boolean autoStretch(int viewW, int viewH, int vidW, int vidH) {
+        if (viewW <= 0 || viewH <= 0 || vidW <= 0 || vidH <= 0) return false;
+        double a = viewW / (double) viewH, b = vidW / (double) vidH;
+        double r = Math.max(a / b, b / a);
+        return r > AUTO_LO && r <= AUTO_HI;
+    }
+
+    /** Khung w × h có kéo giãn hình không (chưa biết cỡ hình → giữ tỉ lệ). */
+    private boolean stretchFor(int w, int h) {
+        if (w <= 0 || h <= 0 || !vidKnown) return false;
+        return dispMode == DISP_FILL || (dispMode == DISP_AUTO && autoStretch(w, h, vidW, vidH));
     }
 
     /** Ô sắp bị gỡ khỏi chỗ (chuyển hàng loạt ô xem trước): dừng bộ giải mã NGAY ở luồng giải mã của ô này, không chờ — các ô dừng
@@ -213,7 +260,9 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
         thread.quitSafely();
     }
 
-    // ================================================================ bố cục: hình giữa, đúng tỉ lệ
+    // ================================================================ bố cục: hình giữa, đúng tỉ lệ (hoặc kéo giãn kín khung — 11/12a)
+    //  sv (MediaCodec, chế độ mặc định SCALE_TO_FIT) và rtcOverlay (RtcLink.FillRenderer) đều vẽ TRỌN khung hình giãn đúng ô
+    //  (vX, vY, vW, vH) → chạm chuẩn hoá theo ô đó là trúng điểm trên máy ở cả 3 kiểu. Không setFixedSize ở đâu cả.
 
     @Override protected void onMeasure(int ws, int hs) {
         int w = MeasureSpec.getSize(ws), h = MeasureSpec.getSize(hs);
@@ -234,8 +283,25 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
         sv.layout(vX, vY, vX + vW, vY + vH);
         if (rtcOverlay != null && rtcOverlay.getVisibility() != GONE) {
             rtcOverlay.layout(vX, vY, vX + vW, vY + vH);
+            rtcResized();
         }
         placeCursor();
+    }
+
+    /** 11/12a · #74: mặt vẽ UDP (EGL) KHÔNG tự co giãn khung đang hiện khi ô đổi cỡ (MediaCodec của TCP thì có). Màn máy đứng yên
+     *  (0 khung/s) → không có khung mới → khung cũ nằm nguyên cỡ cũ ở góc trên, phần dư đen (thử thật MuMu 1080x2400: ẩn thanh lúc đi
+     *  UDP → hình dồn lên trên, dư 300 px đen tới khi máy có khung mới). Khung gốc đổi cỡ (ẩn / hiện thanh, xoay, đổi kiểu hiển thị)
+     *  lúc đang đi UDP → xin khung khoá ngay để vẽ lại đúng cỡ (máy chủ chỉ bật lại bộ nén khi > 1,5 giây chưa có khung khoá).
+     *  Phóng to (zs) không đổi khung gốc → không xin. Luồng giao diện. */
+    private void rtcResized() {
+        if (!rtcMode) { rtcPicW = 0; rtcPicH = 0; return; }
+        if (picW == rtcPicW && picH == rtcPicH) return;
+        boolean first = rtcPicW == 0 && rtcPicH == 0;
+        rtcPicW = picW;
+        rtcPicH = picH;
+        if (first) return;                                            // vừa bật UDP: khung UDP đầu tự tới
+        StreamClient c = client;
+        if (c != null) c.requestKeyframeNow();
     }
 
     /** 21/11f · khung hình đang hiện: không phóng = vừa màn (viền đen); phóng to = to hơn khung, kéo được, không lòi mép trống. */
@@ -253,6 +319,7 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
 
     private void fit(int w, int h) {
         if (w <= 0 || h <= 0) { picX = 0; picY = 0; picW = Math.max(0, w); picH = Math.max(0, h); return; }
+        if (stretchFor(w, h)) { picX = 0; picY = 0; picW = w; picH = h; return; }   // 11/12a: kéo giãn kín khung (không viền, không mất mép)
         long vw = vidW, vh = vidH;
         if (w * vh > h * vw) { picH = h; picW = (int) Math.max(1, h * vw / vh); }
         else { picW = w; picH = (int) Math.max(1, w * vh / vw); }
@@ -451,8 +518,11 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
         c.mouse(0, 0, x, y); c.mouse(1, button, x, y); c.mouse(2, button, x, y);
     }
 
-    /** Đơn vị lăn chuột cho 1 điểm ảnh ngón tay: 120 (1 nấc) ≈ 100 điểm ảnh máy PC → trang đi đúng theo ngón (kể cả lúc phóng to hình). */
-    private float wheelK() { return 1.25f * Math.max(1, vidW) / Math.max(1f, vW); }
+    /** Đơn vị lăn chuột cho 1 điểm ảnh ngón tay: 120 (1 nấc) ≈ 100 điểm ảnh máy PC → trang đi đúng theo ngón (kể cả lúc phóng to hình).
+     *  11/12a: tính riêng ngang / dọc — hình kéo giãn thì 1 điểm ảnh ngón ứng với số điểm ảnh máy PC khác nhau theo 2 chiều
+     *  (giữ tỉ lệ thì 2 số bằng nhau = như cũ). */
+    private float wheelKx() { return 1.25f * Math.max(1, vidW) / Math.max(1f, vW); }
+    private float wheelKy() { return 1.25f * Math.max(1, vidH) / Math.max(1f, vH); }
 
     private void tWheel(float dv, float dh) {                 // cộng dồn, đủ ~1/10 nấc mới gửi (đỡ dồn gói)
         tAccV += dv; tAccH += dh;
@@ -468,8 +538,7 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
 
     private void tScroll(float dx, float dy) {                // ngón đi xuống → trang đi xuống theo ngón (lăn lên) · ngón sang phải → trang sang phải
         if (tAxis == 1) dx = 0; else if (tAxis == 2) dy = 0;
-        float k = wheelK();
-        tWheel(dy * k, -dx * k);
+        tWheel(dy * wheelKy(), -dx * wheelKx());
     }
 
     private static int axisOf(float ax, float ay) { return ay > ax * 1.3f ? 1 : ax > ay * 1.3f ? 2 : 3; }
@@ -494,8 +563,7 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
         if (Math.abs(vx) < min) vx = 0;
         if (Math.abs(vy) < min) vy = 0;
         if (vx == 0 && vy == 0) return;
-        float k = wheelK();
-        flV = vy * k; flH = -vx * k; flT = SystemClock.uptimeMillis();
+        flV = vy * wheelKy(); flH = -vx * wheelKx(); flT = SystemClock.uptimeMillis();
         postOnAnimation(tFling);
     }
 
@@ -712,9 +780,12 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
                 pMoved += Math.abs(dx) + Math.abs(dy);
                 if (pMoved > dp(10)) removeCallbacks(longPress);
                 float v = (float) Math.hypot(dx, dy), k = 1f + Math.min(2.2f, v / dp(6)) * .55f;      // ngón đi nhanh → con trỏ đi xa hơn
-                float base = Math.max(1, Math.min(picW, picH * 16 / 9f));
-                curX = Math.max(0f, Math.min(1f, curX + dx * k * 1.15f / base));
-                curY = Math.max(0f, Math.min(1f, curY + dy * k * 1.15f / (base * (vidH / (float) Math.max(1, vidW)))));
+                // 1 điểm ảnh ngón → s điểm ảnh trên khung hình, như nhau 2 chiều (hình rộng hơn 16:9 thì nhanh hơn cho đỡ kéo nhiều).
+                // 11/12a: chia theo khung ĐANG VẼ (picW / picH) thay vì tỉ lệ hình → hình kéo giãn con trỏ vẫn đi đúng hướng ngón;
+                // giữ tỉ lệ = y hệt công thức cũ (base = min(picW, picH·16/9), chiều dọc base·vidH/vidW).
+                float s = 1.15f * k * Math.max(1f, vidW * 9f / (16f * Math.max(1, vidH)));
+                curX = Math.max(0f, Math.min(1f, curX + dx * s / Math.max(1, picW)));
+                curY = Math.max(0f, Math.min(1f, curY + dy * s / Math.max(1, picH)));
                 moveTo();
                 break;
             }

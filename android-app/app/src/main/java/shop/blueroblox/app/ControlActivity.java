@@ -237,6 +237,7 @@ public class ControlActivity extends Activity {
         stage = new FrameLayout(this);
         stage.setBackgroundColor(Color.BLACK);
         screen = new StreamView(this);
+        screen.setDisplayMode(dispToInt(dispMode()));             // 11/12a · #74: kiểu hiển thị (auto / fit / fill)
         screen.setEvents(new StreamView.Events() {
             @Override public void onFirstFrame() { frameShown(); }
             @Override public void onTouchDown() { touchedScreen(); }
@@ -1071,6 +1072,7 @@ public class ControlActivity extends Activity {
         if (kicked || stopped || rebooting() || client == null) return;
         srvMsg = ""; probN = 0;
         veil.setVisibility(View.GONE);
+        maybeDispHint();
         Blue.playTask(this);                     // 💎 nhiệm vụ "mở máy đám mây" (SQL v27) — mỗi ngày 1 lần, im lặng nếu đã nhận / chưa bật
         if (!real) {
             if (!swrFirstLoaded) { swrFirstLoaded = true; swrRefresh(null); }
@@ -1465,6 +1467,7 @@ public class ControlActivity extends Activity {
                 {"📝", Ui.L("Gõ chữ", "Type text"), (Runnable) this::typeText},
                 {"✨", Ui.L("Chất lượng · FPS", "Quality · FPS"), (Runnable) this::pickQuality},
                 {"📊", Ui.L("Thông số", "Stats"), (Runnable) this::toggleStats},
+                {"📺", dispMenuLabel(), (Runnable) this::pickDisplay},
                 {"⛶", Ui.L("Ẩn thanh", "Hide bars"), (Runnable) () -> { autoFull = false; setFull(true); }},
                 {"🎮", Ui.L("Nhiều máy", "Multi"), (Runnable) this::openMulti},
                 {"↻", Ui.L("Tải lại hình", "Reload"), (Runnable) this::connect},
@@ -1505,6 +1508,7 @@ public class ControlActivity extends Activity {
                 {"🌐", "Proxy", (Runnable) this::proxy},
                 {"✨", Ui.L("Chất lượng", "Quality"), (Runnable) this::pickQuality},
                 {"📊", Ui.L("Thông số", "Stats"), (Runnable) this::toggleStats},
+                {"📺", dispMenuLabel(), (Runnable) this::pickDisplay},
                 {"⛶", Ui.L("Ẩn thanh", "Hide bars"), (Runnable) () -> { autoFull = false; setFull(true); }},
                 {"📱", Ui.L("Đổi máy", "Switch"), (Runnable) this::switchPhone},
                 {"🎮", Ui.L("Nhiều máy", "Multi"), (Runnable) this::openMulti},
@@ -2877,10 +2881,11 @@ public class ControlActivity extends Activity {
         if (w <= 0 || h <= 0) return;
         if (!pc && id != null) WallGrid.saveOrient(this, id, w, h);  // 04/12d · nhớ hướng cho lưới "Xem tất cả"
         boolean land = w > h;
-        if (haveSize && land == streamLand) return;                 // chỉ đổi độ nét (cùng hướng) → thôi
+        if (haveSize && land == streamLand) { if (veil != null && veil.getVisibility() == View.GONE) maybeDispHint(); return; }                 // chỉ đổi độ nét (cùng hướng) → thôi
         haveSize = true;
         streamLand = land;
         applyRotation();
+        if (veil != null && veil.getVisibility() == View.GONE) maybeDispHint();
     }
 
     private void applyRotation() {
@@ -3289,6 +3294,68 @@ public class ControlActivity extends Activity {
         }
     }
 
+    // ---------------- 11/12a · #74: Kiểu hiển thị (auto / fit / fill) ----------------
+    private String dispMode() {
+        String d = pref != null ? pref.getString("disp", "auto") : "auto";
+        return ("fit".equals(d) || "fill".equals(d)) ? d : "auto";
+    }
+
+    private static int dispToInt(String d) {
+        if ("fit".equals(d)) return StreamView.DISP_FIT;
+        if ("fill".equals(d)) return StreamView.DISP_FILL;
+        return StreamView.DISP_AUTO;
+    }
+
+    private String dispMenuLabel() {
+        String d = dispMode();
+        String name = "fit".equals(d) ? Ui.L("Giữ tỉ lệ", "Keep ratio")
+                : "fill".equals(d) ? Ui.L("Kéo giãn", "Stretch")
+                : Ui.L("Tự động", "Auto");
+        return Ui.L("Kiểu hiển thị: " + name, "Display: " + name);
+    }
+
+    private void pickDisplay() {
+        if (isFinishing() || isDestroyed()) return;
+        final String[] keys = {"auto", "fit", "fill"};
+        String cur = dispMode();
+        int checked = "fit".equals(cur) ? 1 : "fill".equals(cur) ? 2 : 0;
+        CharSequence[] items = new CharSequence[]{
+                Ui.L("Tự động — tự nhận màn hình, kéo vừa toàn màn khi lệch ít",
+                        "Auto — detects screen, stretches to full when close"),
+                Ui.L("Giữ tỉ lệ — đúng hình, có viền đen",
+                        "Keep ratio — true aspect, black bars"),
+                Ui.L("Kéo giãn — luôn đầy màn hình",
+                        "Stretch — always fill screen")
+        };
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(Ui.L("Kiểu hiển thị", "Display"))
+                .setSingleChoiceItems(items, checked, (dlg, which) -> {
+                    if (which >= 0 && which < keys.length) {
+                        String k = keys[which];
+                        pref.edit().putString("disp", k).apply();
+                        if (screen != null) screen.setDisplayMode(dispToInt(k));
+                    }
+                    dlg.dismiss();
+                })
+                .setNegativeButton(Ui.L("Đóng", "Close"), null)
+                .show();
+    }
+
+    private void maybeDispHint() {
+        if (screen == null || pref == null || isFinishing() || isDestroyed()) return;
+        if (pref.getBoolean("disp_hint", false) || !"auto".equals(dispMode())) return;
+        screen.post(() -> {
+            if (screen == null || pref == null || isFinishing() || isDestroyed()) return;
+            if (pref.getBoolean("disp_hint", false) || !"auto".equals(dispMode())) return;
+            if (screen.isStretched()) {
+                pref.edit().putBoolean("disp_hint", true).apply();
+                Ui.toast(ControlActivity.this, Ui.L(
+                        "Đã tự kéo hình vừa toàn màn hình — đổi trong ⋯ Công cụ ▸ 📺 Kiểu hiển thị",
+                        "Picture stretched to full screen — change in ⋯ Tools ▸ 📺 Display"));
+            }
+        });
+    }
+
     // ---------------- Ẩn / hiện thanh (toàn màn hình) ----------------
     private void setFull(boolean on) {
         full = on;
@@ -3298,6 +3365,13 @@ public class ControlActivity extends Activity {
         ball.setVisibility(on ? View.VISIBLE : View.GONE);
         if (on) ball.post(this::restoreBall);
         else hideMini();
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode = on
+                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+            getWindow().setAttributes(lp);
+        }
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController c = getWindow().getInsetsController();
             if (c != null) {

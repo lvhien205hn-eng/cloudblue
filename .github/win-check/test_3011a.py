@@ -412,5 +412,38 @@ ck("cloudphoned 30/11b: CAP_RAM không ghi trong cloudphone.conf mới tự tín
 ck("sua-tat-ca 30/11b: dòng kiểm 'đã cấp … (trần …)' cũng tính trần theo RAM thật khi không đặt CAP_RAM", 'if not str(c.get("CAP_RAM") or "").strip():' in SUA
    and "TotalPhysicalMemory / 1GB" in SUA and sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j"))
 
+print("8. vnrelay 11/12a (#73) · VPS có TURN chết 2 lượt liền vẫn đỗ, xoá cả 5 RELAY_*, sống lại bật lại TURN")
+w = World(node="sv-7", conf_extra="STREAM_RTC_PORT=8189\r\n")
+w.row = w.base_row()
+w.m.stun_probe = lambda *a, **k: (12.0 if w.vps_up else None)
+st0 = w.go()
+c0 = w.conf()
+ck("VPS sống + TURN chạy → ghi RELAY_TURN bắt đầu bằng 'turn:' và RELAY_TURN_KEY",
+   st0.get("st") == "on" and (c0.get("RELAY_TURN") or "").startswith("turn:") and bool(c0.get("RELAY_TURN_KEY")), (st0, c0.get("RELAY_TURN")))
+w.vps_up = False
+st1 = w.go()
+c1 = w.conf()
+ck("VPS chết lượt 1 (STUN hỏng làm RELAY_TURN khác) → báo lỗi, CHƯA đỗ, không gắn 'chưa bật cho khách'",
+   st1.get("st") == "err" and st1.get("fails") == 1 and not st1.get("parked") and "chưa bật cho khách" not in st1.get("msg", "")
+   and (c1.get("RELAY_TURN") or "").startswith("turn:"), (st1, w.out))
+st2 = w.go()
+c2 = w.conf()
+rk5 = ("RELAY_WSS", "RELAY_DIRECT", "RELAY_UDP", "RELAY_TURN", "RELAY_TURN_KEY")
+ck("VPS chết lượt 2 → đỗ (parked == 1) và cả 5 khoá RELAY_* đều trống · nhật ký 'TẠM quay về đường cũ'",
+   st2.get("st") == "err" and st2.get("parked") == 1 and all((c2.get(k) or "") == "" for k in rk5) and "TẠM quay về đường cũ" in st2.get("msg", ""),
+   (st2, {k: c2.get(k) for k in rk5}))
+with open(w.m.CONF_F, "rb") as _f: conf_b2 = _f.read()
+st2b = w.go()
+with open(w.m.CONF_F, "rb") as _f: conf_b3 = _f.read()
+ck("VPS chết lượt 3 → VẪN đỗ (parked == 1, fails = 3), KHÔNG ghi lại cloudphone.conf",
+   st2b.get("st") == "err" and st2b.get("parked") == 1 and st2b.get("fails") == 3 and conf_b3 == conf_b2, (st2b, conf_b3 == conf_b2))
+w.vps_up = True
+st3 = w.go()
+c3 = w.conf()
+ck("VPS sống lại → st 'on', RELAY_TURN lại bắt đầu bằng 'turn:'",
+   st3.get("st") == "on" and not st3.get("parked") and (c3.get("RELAY_TURN") or "").startswith("turn:") and bool(c3.get("RELAY_TURN_KEY")),
+   (st3, {k: c3.get(k) for k in rk5}))
+w.close()
+
 print(f"\n{OK[0]}/{OK[1]} đạt")
 sys.exit(0 if OK[0] == OK[1] else 1)

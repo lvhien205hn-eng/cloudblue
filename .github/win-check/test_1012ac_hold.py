@@ -424,8 +424,8 @@ ck("cb-gen = 2026121022 ở dòng 2 của bluestream.py và cloudphoned.py",
    all(s.split("\n")[1].startswith("# cb-gen: 2026121022 ") for s in (BSS, CPD)) and gen_of(BSS) == gen_of(CPD) == 2026121022,
    (BSS.split("\n")[1][:30], CPD.split("\n")[1][:30]))
 raw = {p: open(os.path.join(ROOT, *p), "rb").read() for p in (("windows", "bluestream.py"), ("cloudphoned.py",))}
-ck("bluestream.py / cloudphoned.py giữ nguyên kiểu xuống dòng CRLF (không lẫn LF)",
-   all(b.count(b"\r\n") == b.count(b"\n") and b.count(b"\r\n") > 1000 for b in raw.values()),
+ck("bluestream.py / cloudphoned.py không lẫn kiểu xuống dòng (toàn CRLF như máy Windows, hoặc toàn LF như kho GitHub / CI Linux)",
+   all((b.count(b"\r\n") == b.count(b"\n") or b.count(b"\r\n") == 0) and b.count(b"\n") > 1000 for b in raw.values()),
    {"/".join(p): (b.count(b"\r\n"), b.count(b"\n")) for p, b in raw.items()})
 LOGL = re.findall(r'log\(f?"[^\n]*', BSS)
 

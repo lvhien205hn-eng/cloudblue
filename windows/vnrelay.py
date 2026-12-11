@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121020 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121101 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # vnrelay.py — 30/11a · VPS TRUNG CHUYỂN NỘI ĐỊA (đường trong nước cho web / iPhone) — MÁY CHỦ TỰ CÀI, không phải dán lệnh từng máy.
 #
 # VPS trong nước chạy frps + Caddy (tên miền mây xám). Mỗi máy chủ Windows chạy frpc.exe (tác vụ "CloudBlue-FRP", tự chạy khi Windows
@@ -610,6 +610,7 @@ def step():
             want_c["RELAY_TURN_KEY"] = turn_key(str(row["token"]))
         say("   · TURN trên VPS: " + (f"trả lời sau {turn_ms:.0f} ms" if turn_ms is not None else "chưa cài (admin bấm 📡 Cài TURN)"))
     c_diff = {k: v for k, v in want_c.items() if (c.get(k) or "").strip() != v}
+    core = {k: v for k, v in c_diff.items() if k not in ("RELAY_TURN", "RELAY_TURN_KEY")}   # 11/12a: VPS chết → dò STUN hỏng chỉ làm RELAY_TURN khác — vẫn phải đỗ
     have_exe = bool(frpc_ver()); have_task = task_exists(); running = frpc_running()
     need = [x for x, ok in (("frpc.exe", have_exe), ("frpc.toml", toml_ok), ("tác vụ", have_task), ("bật frpc", running)) if not ok]
     fails = int(prev.get("fails") or 0) if prev.get("rev") == rev else 0
@@ -648,11 +649,11 @@ def step():
     if ok is not True:
         fails += 1
         why = (hint if hint and hint != "ok" else "frpc KHÔNG chạy" if not frpc_running() else "phát hình (bluestream) có đang chạy không?")
-        if fails >= PARK_AFTER and not c_diff:                     # VPS hỏng nhiều lượt liền → tạm cho khách đi đường cũ
+        if fails >= PARK_AFTER and not core:                       # VPS hỏng nhiều lượt liền → tạm cho khách đi đường cũ
             conf_set({"RELAY_WSS": "", "RELAY_DIRECT": "", "RELAY_UDP": "", "RELAY_TURN": "", "RELAY_TURN_KEY": ""})
             return done("err", f"n{n}: đường qua VPS không thông {fails} lượt liền → TẠM quay về đường cũ (thông lại sẽ tự bật) — {why}", n=n, rev=rev, fails=fails, parked=1)
-        return done("err", f"n{n}: đường qua VPS chưa thông — {why}" + ("" if not c_diff else " · chưa bật cho khách"), n=n, rev=rev, fails=fails,
-                    **({"parked": 1} if prev.get("parked") and c_diff else {}))
+        return done("err", f"n{n}: đường qua VPS chưa thông — {why}" + ("" if not core else " · chưa bật cho khách"), n=n, rev=rev, fails=fails,
+                    **({"parked": 1} if prev.get("parked") and core else {}))
     if c_diff:
         conf_set(c_diff); did.append("ghi RELAY_WSS / RELAY_DIRECT / RELAY_UDP / RELAY_TURN (phát hình tự đọc lại ≤ 1 phút)")
     net = net_measure(row, host, n, c, prev)                       # 03/12m: đo độ trễ + tốc độ cả vòng qua VPS → thẻ máy chủ trên web admin

@@ -294,6 +294,8 @@ final class RtcLink implements StreamClient.RtcBridge {
 
     // Mặt vẽ WebRTC (tạo lười khi UDP thật sự bật, chỉ thao tác vòng đời trên luồng giao diện)
     private volatile SurfaceViewRenderer renderer;
+    // 11/12a · #74: cỡ khung UDP (đã xoay) đã báo StreamView trong phiên này — 0 = chưa (đặt lại mỗi lần đóng PeerConnection)
+    private volatile int rtcFrameW = 0, rtcFrameH = 0;
 
     RtcLink(Context c, StreamView screen) {
         this.app = c.getApplicationContext();
@@ -777,6 +779,17 @@ final class RtcLink implements StreamClient.RtcBridge {
         if (c != null) c.noteRtcFrame();
         if (fails > 0 && now - onAt > HEALTHY_RESET_MS) fails = 0;
 
+        // 11/12a · #74: cỡ hình của StreamView theo ĐÚNG khung UDP đang vẽ (khung đầu mỗi phiên + mỗi lần đổi, vd máy xoay lúc đi UDP)
+        // → giữ tỉ lệ / tự động kéo tính đúng. Không trông vào onFrameResolutionChanged của mặt vẽ (nó nhớ cỡ của phiên trước).
+        int fw = frame.getRotatedWidth(), fh = frame.getRotatedHeight();
+        if (fw > 0 && fh > 0 && (fw != rtcFrameW || fh != rtcFrameH)) {
+            rtcFrameW = fw;
+            rtcFrameH = fh;
+            main.post(() -> {
+                if (!released && on && my == seq) view.setVideoSize(fw, fh);    // cùng cỡ thì setVideoSize tự bỏ qua
+            });
+        }
+
         SurfaceViewRenderer r = renderer;
         if (r != null) {
             try { r.onFrame(frame); } catch (Throwable ignored) { }
@@ -1034,6 +1047,8 @@ final class RtcLink implements StreamClient.RtcBridge {
         statsBusy = false;
         rttMs = -1;
         pcState = "";
+        rtcFrameW = 0;                                               // 11/12a: phiên UDP sau báo lại cỡ khung đầu cho StreamView
+        rtcFrameH = 0;
 
         VideoTrack vt = videoTrack;
         VideoSink fs = frameSink;
@@ -1094,7 +1109,7 @@ final class RtcLink implements StreamClient.RtcBridge {
                 if (renderer == null) {
                     EglBase egl = sharedEgl;
                     if (egl == null) return;
-                    SurfaceViewRenderer svr = new SurfaceViewRenderer(view.getContext());
+                    SurfaceViewRenderer svr = newRenderer(view.getContext());   // 11/12a · #74: giãn kín ô StreamView đặt (không cắt)
                     svr.setZOrderMediaOverlay(true);
                     svr.init(egl.getEglBaseContext(), new RendererCommon.RendererEvents() {
                         @Override public void onFirstFrameRendered() {
@@ -1138,6 +1153,35 @@ final class RtcLink implements StreamClient.RtcBridge {
             }
             view.setRtcActive(false);
         });
+    }
+
+    /** 11/12a · #74: mặt vẽ UDP giãn kín ô (FillRenderer). Lớp con không dựng được (không lẽ xảy ra) → SurfaceViewRenderer gốc như cũ
+     *  (giữ tỉ lệ bằng cách cắt), UDP vẫn chạy, không văng app. Luồng giao diện. */
+    private static SurfaceViewRenderer newRenderer(Context c) {
+        try {
+            return new FillRenderer(c);
+        } catch (Throwable t) {
+            Log.w(TAG, "11/12a: không dựng được FillRenderer, dùng SurfaceViewRenderer gốc: " + shortErr(t));
+            return new SurfaceViewRenderer(c);
+        }
+    }
+
+    /**
+     * 11/12a · #74: SurfaceViewRenderer vẽ TRỌN khung hình GIÃN kín ô StreamView đặt cho nó — như MediaCodec (SCALE_TO_FIT) của đường
+     * TCP — thay vì CẮT cho vừa tỉ lệ ô: kiểu "kéo giãn" không mất mép, chạm chuẩn hoá theo ô là trúng điểm trên máy.
+     * SurfaceViewRenderer.onLayout gốc (stream-webrtc-android 1.3.8, đã soi bytecode) chỉ làm 2 việc:
+     *   1. eglRenderer.setLayoutAspectRatio(rộng / cao) — EglRenderer cắt khung theo tỉ lệ này; 0 (mặc định) = vẽ trọn khung lên cả mặt vẽ;
+     *   2. updateSurfaceSize() — hardware scaler tắt (RtcLink luôn tắt) thì chỉ là getHolder().setSizeFromLayout().
+     * Cả thư viện không chỗ nào khác đặt tỉ lệ đó → không gọi super thì nó mãi là 0. Không reflection. Ô cùng tỉ lệ hình (giữ tỉ lệ) vẽ y
+     * như cũ. Khung đầu / FPS / release / clearImage / onFrameResolutionChanged vẫn là của SurfaceViewRenderer.
+     * Nâng bản stream-webrtc-android → soát lại SurfaceViewRenderer.onLayout.
+     */
+    static final class FillRenderer extends SurfaceViewRenderer {
+        FillRenderer(Context c) { super(c); }
+
+        @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            getHolder().setSizeFromLayout();
+        }
     }
 
     // ================================================================ Observer / tiện ích
