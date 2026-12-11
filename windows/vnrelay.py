@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121201 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121202 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # vnrelay.py — 30/11a · VPS TRUNG CHUYỂN NỘI ĐỊA (đường trong nước cho web / iPhone) — MÁY CHỦ TỰ CÀI, không phải dán lệnh từng máy.
 #
 # VPS trong nước chạy frps + Caddy (tên miền mây xám). Mỗi máy chủ Windows chạy frpc.exe (tác vụ "CloudBlue-FRP", tự chạy khi Windows
@@ -767,7 +767,11 @@ def https_ok(addr, host, port=443, t=6, conn=None, ctx=None):
         if b"chunked" in head.lower():
             m = re.match(rb"\s*([0-9a-fA-F]{1,6})[^\r\n]*\r\n", body)
             body = body[m.end():m.end() + int(m.group(1), 16)] if m else b""
-        return body.lstrip().startswith(b"ok")
+        if body.lstrip().startswith(b"ok"):
+            return True
+        # 12/12b: VPS r1 (dựng tay 29/11, trước khi có quy ước "ok") trả /cb-ok = 200 + "Content-Length: 0" → vẫn là Caddy của mình
+        # (nối THẲNG IP trong bảng + chứng chỉ đúng tên miền) → sống. Thiếu dòng Content-Length: 0 (thân chưa về kịp / trang lạ) → vẫn False.
+        return not body.strip() and re.search(rb"(?im)^content-length:[ \t]*0[ \t]*\r?$", head) is not None
     except Exception:
         return False
 
