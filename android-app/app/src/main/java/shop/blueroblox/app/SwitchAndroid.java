@@ -28,14 +28,14 @@ final class SwitchAndroid {
         return l;
     }
 
-    /** Trần 1 máy của bản v → {RAM GB, nhân} (giống MainActivity.andLim). */
+    /** Trần 1 máy của bản v → {RAM GB, nhân} (giống MainActivity.andLim · 11/12d: ngừng bán 32 nhân, trần 16 nhân). */
     static int[] lim(JSONObject price, String v) {
-        int r = "9".equals(v) ? 8 : 16, c = "9".equals(v) ? 8 : "7".equals(v) ? 16 : 32;
+        int r = "9".equals(v) ? 8 : 16, c = "9".equals(v) ? 8 : 16;
         JSONObject al = price == null ? null : price.optJSONObject("android_limits");
         JSONObject x = al == null ? null : al.optJSONObject(v);
         if (x != null) { r = x.optInt("ram", r); c = x.optInt("cpu", c); }
         int gr = price == null ? r : price.optInt("max_ram", r), gc = price == null ? c : price.optInt("max_cpu", c);
-        return new int[]{Math.max(1, Math.min(Math.min(r, gr <= 0 ? r : gr), 16)), Math.max(1, Math.min(Math.min(c, gc <= 0 ? c : gc), 32))};
+        return new int[]{Math.max(1, Math.min(Math.min(r, gr <= 0 ? r : gr), 16)), Math.max(1, Math.min(Math.min(c, gc <= 0 ? c : gc), 16))};
     }
 
     /** 22/11 · SQL v49: cấu hình ĐÃ MUA {RAM GB, nhân} — đổi sang bản Android trần thấp chỉ TẠM hạ, đổi về bản cao hơn thì trả đủ.

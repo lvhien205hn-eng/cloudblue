@@ -3424,6 +3424,32 @@ TPL.extend([
 ["🎄 Giảm giá Noel {0}%", "🎄 Christmas sale {0}% off"],
 ])
 
+# 11/12d · 🧪 Gói test
+EXACT.update({
+"Gói test": "Test plan",
+"Cấu hình gói test": "Test plan setup",
+"Thuê gói test": "Rent test plan",
+"Xác nhận thuê gói test": "Confirm test plan",
+"Giá cố định cả gói, trả 1 lần · mỗi lần 1 máy · hết hạn gia hạn theo giá thường.": "Fixed price for the whole plan · 1 phone per order · renew at the normal price.",
+"Đã tạo đơn gói test! Máy đang khởi tạo (khoảng 2–3 phút).": "Test plan ordered! Creating your phone (about 2–3 minutes).",
+"Gói test đã tắt.": "The test plan is no longer available.",
+"Bạn đã dùng hết lượt mua gói test.": "You have used up your test plan purchases.",
+"Gói test chưa cài đặt đúng — vui lòng báo admin.": "The test plan isn't set up correctly — please contact support.",
+"Gói test chưa sẵn sàng — vui lòng thử lại sau.": "The test plan isn't ready yet — try again later.",
+})
+TPL.extend([
+["  🧪 {0}: {1} ngày · {2}GB RAM · {3} nhân — {4}", "  🧪 {0}: {1} day(s) · {2}GB RAM · {3} cores — {4}"],
+["🧪 {0} ngày · {1}GB RAM · {2} nhân", "🧪 {0} day(s) · {1}GB RAM · {2} cores"],
+["{0} ngày · {1}GB RAM · {2} nhân", "{0} day(s) · {1}GB RAM · {2} cores"],
+["🧪 {0}   ·   Android {1} · {2} ngày · {3}GB RAM · {4} nhân · {5} FPS", "🧪 {0}   ·   Android {1} · {2} day(s) · {3}GB RAM · {4} cores · {5} FPS"],
+["🧪 {0} · {1} ngày · {2}GB RAM · {3} nhân · giá cố định cả gói", "🧪 {0} · {1} day(s) · {2}GB RAM · {3} cores · fixed price for the whole plan"],
+["🧪 {0} · Android {1} · {2}GB · {3} nhân · {4} ngày · {5} · {6} FPS\n\nGiá cố định: {7}", "🧪 {0} · Android {1} · {2}GB · {3} cores · {4} day(s) · {5} · {6} FPS\n\nFixed price: {7}"],
+["🧪 {0} · Android {1} · {2}GB · {3} nhân · {4} ngày · {5} · {6} FPS", "🧪 {0} · Android {1} · {2}GB · {3} cores · {4} day(s) · {5} · {6} FPS"],
+["Giá cố định: {0}", "Fixed price: {0}"],
+["Gói test chỉ dùng Android {0}", "The test plan only uses Android {0}"],
+["Android {0} tối đa {1}GB RAM · {2} nhân mỗi máy.", "Android {0} allows up to {1}GB RAM · {2} cores per phone."],
+])
+
 # 05/12 · G · Giảm giá theo số lượng
 TPL.extend([
 ["🏷️ Mua ≥ {0} giảm {1}%", "🏷️ Buy {0}+ save {1}%"],

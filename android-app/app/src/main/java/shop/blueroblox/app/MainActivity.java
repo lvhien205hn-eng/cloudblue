@@ -39,7 +39,7 @@ import java.util.Locale;
 /** Màn chính: Máy của tôi · Cloud Phone (thuê điện thoại đám mây) · VPS GPU (máy PC thật — 21/11e) · Tài khoản.
  *  Số thứ tự tab: 0 Máy của tôi · 1 Cloud Phone · 2 Tài khoản · 3 VPS GPU · 4 VPS NVMe (27/11) — thanh dưới xếp 0 · 1 · 3 · 4 · 2. */
 public class MainActivity extends Activity {
-    static final int[] RAM = {2, 4, 6, 8, 12, 16}, CPU = {2, 4, 6, 8, 12, 16, 24, 32}, DAYS = {1, 3, 7, 15, 30, 60}, FPS = {30, 60, 90, 120}, QTY = {1, 2, 3, 5, 10};
+    static final int[] RAM = {2, 4, 6, 8, 12, 16}, CPU = {2, 4, 6, 8, 12, 16}, DAYS = {1, 3, 7, 15, 30, 60}, FPS = {30, 60, 90, 120}, QTY = {1, 2, 3, 5, 10};
     static final String[][] RES = {{"540x960", "Nhẹ máy"}, {"720x1280", "HD"}, {"720x1600", "HD+ dài"}, {"1080x1920", "Full HD"}, {"1080x2400", "FHD+ 20:9"}, {"1280x720", "HD ngang"}};
 
     private FrameLayout content;
@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
     boolean rentPicked = false;                       // khách ĐÃ bấm 1 gói / tự chỉnh — chưa thì trang Thuê máy không hiện số tiền
     private ScrollView rentSv = null;                 // trang Thuê máy đang hiện (giữ chỗ cuộn khi vẽ lại)
     boolean sFree = false;
+    boolean sTest = false;                            // 11/12d · 🧪 gói test Cloud Phone (SQL v94)
 
     /** Phiên bản Android admin đang bán — đúng thứ tự admin nhập (VD "9,12,7"); trống → Android 9.
      *  LDPlayer 9 = Android 9 · MEmu = Android 12 + 7 — đơn tự chạy về đúng máy chủ. */
@@ -100,17 +101,17 @@ public class MainActivity extends Activity {
         if (a == null || !a.optBoolean("online", true)) return "off";
         return a.optDouble("free_ram", 0) < ram || a.optDouble("free_cpu", 0) < cpu ? "full" : "";
     }
-    /** So với cấu hình SAU khi kẹp theo trần của bản v (đổi bản thì RAM/CPU tự kẹp lại). */
-    String andWhy(String v) { int[] l = andLim(v); return andWhy(v, Math.min(sRam, l[0]), Math.min(sCpu, l[1])); }
-    /** Trần 1 máy của bản Android v = min(trần chung, trần của bản đó) → {RAM GB, nhân}. Mặc định Android 9: 8·8 · Android 12 / 15 (MuMu): 16·32 · Android 7: 16·16.
-        Trần tuyệt đối 16GB · 32 nhân (MuMu cho tối đa 16GB · 32 nhân 1 máy). */
+    /** So với cấu hình SAU khi kẹp theo trần của bản v (đổi bản thì RAM/CPU tự kẹp lại; gói test giữ đúng RAM/CPU của gói). */
+    String andWhy(String v) { if (sTest) return andWhy(v, sRam, sCpu); int[] l = andLim(v); return andWhy(v, Math.min(sRam, l[0]), Math.min(sCpu, l[1])); }
+    /** Trần 1 máy của bản Android v = min(trần chung, trần của bản đó) → {RAM GB, nhân}. Mặc định Android 9: 8·8 · Android 12 / 15 (MuMu) / 7: 16·16.
+        11/12d · ngừng bán 32 nhân: trần tuyệt đối 16GB · 16 nhân. */
     int[] andLim(String v) {
-        int r = "9".equals(v) ? 8 : 16, c = "9".equals(v) ? 8 : "7".equals(v) ? 16 : 32;
+        int r = "9".equals(v) ? 8 : 16, c = "9".equals(v) ? 8 : 16;
         JSONObject al = price == null ? null : price.optJSONObject("android_limits");
         JSONObject x = al == null ? null : al.optJSONObject(v);
         if (x != null) { r = x.optInt("ram", r); c = x.optInt("cpu", c); }
         int gr = price == null ? r : price.optInt("max_ram", r), gc = price == null ? c : price.optInt("max_cpu", c);
-        return new int[]{Math.max(1, Math.min(Math.min(r, gr <= 0 ? r : gr), 16)), Math.max(1, Math.min(Math.min(c, gc <= 0 ? c : gc), 32))};
+        return new int[]{Math.max(1, Math.min(Math.min(r, gr <= 0 ? r : gr), 16)), Math.max(1, Math.min(Math.min(c, gc <= 0 ? c : gc), 16))};
     }
     /** Mặc định Android 9; bản 9 hết chỗ / bảo trì → bản đầu tiên còn chỗ. */
     String andPick() {
@@ -140,7 +141,7 @@ public class MainActivity extends Activity {
     static JSONObject clampHard(JSONObject p) {
         try {
             String[] k = {"max_ram", "max_cpu", "max_fps", "free_max_ram", "free_max_cpu"};
-            int[] hv = {16, 32, 60, 16, 32};
+            int[] hv = {16, 16, 60, 16, 16};
             for (int i = 0; i < k.length; i++) {
                 if (p.isNull(k[i])) { if (i < 3) p.put(k[i], hv[i]); continue; }
                 int v = p.optInt(k[i], hv[i]);
@@ -413,9 +414,48 @@ public class MainActivity extends Activity {
     /** Mở trang Thuê máy ở chế độ dùng thử. */
     void openTrial() {
         if (!Api.SHOP || !freeLive()) { show(Api.SHOP ? 1 : 0); return; }
-        sFree = true; sQty = 1;
+        sFree = true; sTest = false; sQty = 1;
         sRam = Math.min(sRam, price.optInt("free_max_ram", 4)); sCpu = Math.min(sCpu, price.optInt("free_max_cpu", 4));
         show(1);
+    }
+
+    /** 11/12d · 🧪 Bật / tắt chọn gói test Cloud Phone (SQL v94). */
+    void setTest(boolean on) {
+        on = on && CpTest.live(Api.siteData);
+        sTest = on;
+        if (on) {
+            sFree = false;
+            rentAutoRenew = false;
+            rentPicked = true;
+            JSONObject tc = CpTest.cfg(Api.siteData);
+            sQty = 1;
+            sRam = CpTest.ram(tc);
+            sCpu = CpTest.cpu(tc);
+            sDays = CpTest.days(tc);
+            java.util.List<String> avs = andList();
+            String ta = CpTest.androidVer(tc);
+            if (!ta.isEmpty() && avs.contains(ta)) {
+                sAnd = ta;
+            } else if (ta.isEmpty()) {
+                int[] curLim = andLim(sAnd);
+                if (!avs.contains(sAnd) || sRam > curLim[0] || sCpu > curLim[1]) {
+                    String fitAny = null, fitOk = null;
+                    for (String v : avs) {
+                        int[] l = andLim(v);
+                        if (sRam <= l[0] && sCpu <= l[1]) {
+                            if (fitAny == null) fitAny = v;
+                            if (fitOk == null && andWhy(v, sRam, sCpu).isEmpty()) fitOk = v;
+                        }
+                    }
+                    if (fitOk != null) sAnd = fitOk;
+                    else if (fitAny != null) sAnd = fitAny;
+                    else if (!avs.contains(sAnd)) sAnd = andPick();
+                }
+            } else if (!avs.contains(sAnd)) {
+                sAnd = andPick();
+            }
+            if (sCpu < 4 && sFps > 60) sFps = 60;
+        }
     }
     /** 🔁 Máy mới của lệnh ĐỔI ANDROID đang "Lỗi" → khách tự xếp lại lệnh tạo máy (hạn dùng vẫn giữ). */
     void switchRetry(JSONObject p, Button b) {
@@ -1830,8 +1870,15 @@ public class MainActivity extends Activity {
             if (RealPhone.on()) body.addView(RealPhone.card(this), Ui.fill());
             if (System.currentTimeMillis() - RealPhone.at > 60_000L) RealPhone.load(this::realChanged);
             if (System.currentTimeMillis() - QtyDisc.at > 60_000L) QtyDisc.load(this::qdChanged);
+            if (System.currentTimeMillis() - CpTest.at > 60_000L) {     // 11/12d · 🧪 đọc nền settings nếu cũ > 60 giây
+                CpTest.at = System.currentTimeMillis();
+                final String prev = CpTest.sig(Api.siteData);
+                Api.bg(() -> { Api.site(); return Boolean.TRUE; }, r -> {
+                    if (!destroyed && loaded && tab == 1 && !prev.equals(CpTest.sig(Api.siteData))) renderRent();
+                }, m -> { });
+            }
             String cpQd = QtyDisc.badge("cp");
-            if (!cpQd.isEmpty()) body.addView(Ui.pill(this, cpQd, Ui.OK), Ui.wrap());
+            if (!cpQd.isEmpty() && !sTest) body.addView(Ui.pill(this, cpQd, Ui.OK), Ui.wrap());
         }
 
         int minR = price.optInt("min_ram", 1), minC = price.optInt("min_cpu", 1);
@@ -1851,11 +1898,18 @@ public class MainActivity extends Activity {
         if (left <= 1) sQty = 1;
         java.util.List<String> avs = andList();
         if (!freeLive()) sFree = false;
+        if (!CpTest.live(Api.siteData)) sTest = false;               // 11/12d · 🧪 gói test bị tắt → tự bỏ chọn
         int minD = price.optInt("min_days", 1), maxD = price.optInt("max_days", 90), minF = price.optInt("min_fps", 10), maxF = price.optInt("max_fps", 120);
-        if (!avs.contains(sAnd) || !andWhy(sAnd).isEmpty()) sAnd = andPick();
+        if (sTest) {
+            setTest(true);
+            sFps = clamp(sFps, minF, sCpu < 4 ? Math.min(maxF, 60) : maxF);
+        } else {
+            if (!avs.contains(sAnd) || !andWhy(sAnd).isEmpty()) sAnd = andPick();
+            final int[] lim0 = andLim(sAnd);
+            sRam = clamp(sRam, minR, lim0[0]); sCpu = clamp(sCpu, minC, lim0[1]); sDays = clamp(sDays, minD, maxD); sFps = clamp(sFps, minF, maxF);
+        }
         final int[] lim = andLim(sAnd);
-        final int maxR = lim[0], maxC = lim[1];                  // trần theo bản Android đang chọn (Android 9: 8GB · 8 nhân · Android 12 / 7: 16GB · 16 nhân)
-        sRam = clamp(sRam, minR, maxR); sCpu = clamp(sCpu, minC, maxC); sDays = clamp(sDays, minD, maxD); sFps = clamp(sFps, minF, maxF);
+        final int maxR = lim[0], maxC = lim[1];                  // trần theo bản Android đang chọn (Android 9: 8GB · 8 nhân · Android 12 / 15 / 7: 16GB · 16 nhân)
         final LinearLayout aw = Ui.row(this, 8);                 // ô hệ điều hành chia đều 1 hàng
         final TextView andTip = Ui.text(this, "", 12.5f, Ui.WAIT, false);
 
@@ -1874,19 +1928,19 @@ public class MainActivity extends Activity {
         TextView err = Ui.text(this, "", 12.5f, Ui.BAD, false);
         Button buy = Ui.button(this, "", Ui.PRIMARY);
 
-        // 🎴 gói cấu hình (cùng danh sách với web) — máy miễn phí không dùng gói
-        final java.util.List<Tiers.T> tl = sFree ? new java.util.ArrayList<Tiers.T>() : Tiers.list();
+        // 🎴 gói cấu hình (cùng danh sách với web) — máy miễn phí / gói test không dùng gói thường
+        final java.util.List<Tiers.T> tl = sFree || sTest ? new java.util.ArrayList<Tiers.T>() : Tiers.list();
         final java.util.List<Tiers.Card> tcs = new java.util.ArrayList<>();
         final TextView[] csum = new TextView[1];
         final boolean[] need = new boolean[1];
 
         Runnable upd = () -> {
-            need[0] = !sFree && !rentPicked && !tl.isEmpty();      // còn gói mà khách chưa chọn → chưa hiện số tiền nào
+            need[0] = !sFree && !sTest && !rentPicked && !tl.isEmpty();      // còn gói mà khách chưa chọn → chưa hiện số tiền nào
             for (int i = 0; i < tcs.size(); i++) tcs.get(i).setOn(tierOn(tl.get(i), minR, minC, minF, maxF));
             if (csum[0] != null) csum[0].setText(need[0] ? "" : sRam + "GB · " + sCpu + Ui.L(" nhân · ", " cores · ") + sRes + " · " + sFps + " FPS");
             paintAndTiles(aw);
             andTip.setVisibility("15".equals(sAnd) ? View.VISIBLE : View.GONE);
-            if (pzBox[0] != null) pzBox[0].setVisibility(sFree || need[0] ? View.GONE : View.VISIBLE);
+            if (pzBox[0] != null) pzBox[0].setVisibility(sFree || sTest || need[0] ? View.GONE : View.VISIBLE);
             if (need[0]) {
                 sumL.setText(Ui.L("Chưa chọn gói", "No plan yet"));
                 total.setTextSize(Ui.sp(15));
@@ -1901,6 +1955,25 @@ public class MainActivity extends Activity {
             }
             total.setTextSize(Ui.sp(22));
             calc.setVisibility(View.VISIBLE);
+            if (sTest) {                                         // 11/12d · 🧪 gói test — giá cố định cả gói (không CTV / giảm SL / Noel / mã / Blue)
+                JSONObject tc = CpTest.cfg(Api.siteData);
+                long tp = CpTest.price(tc);
+                double bal = prof.optDouble("balance", 0);
+                sumL.setText("🧪 " + CpTest.name(tc) + " · Android " + sAnd + " · " + CpTest.days(tc) + Ui.L(" ngày", "d"));
+                if (prm[0] != null) prm[0].view.setVisibility(View.GONE);
+                if (bp[0] != null) bp[0].paint(0, true);
+                total.setText(Ui.vnd(tp));
+                qdTxt.setVisibility(View.GONE);
+                calc.setText("🧪 " + CpTest.name(tc) + " · " + CpTest.sum(tc) + Ui.L(" · giá cố định cả gói", " · fixed price")
+                        + "\n" + Ui.L("Số dư: ", "Balance: ") + Ui.vnd(bal));
+                String bad = check();
+                err.setText(bad.isEmpty() && bal < tp ? Ui.L("Số dư không đủ — cần nạp thêm ", "Not enough balance — top up ") + Ui.vnd(tp - bal) : bad);
+                buy.setText(bad.isEmpty() && bal < tp ? Ui.L("Nạp tiền", "Top up") : Ui.L("Thuê gói test", "Rent test plan"));
+                buy.setEnabled(bad.isEmpty());
+                buy.setAlpha(bad.isEmpty() ? 1f : .5f);
+                err.setVisibility(err.getText().length() == 0 ? View.GONE : View.VISIBLE);
+                return;
+            }
             Tiers.T cur = null;
             for (int i = 0; i < tl.size(); i++) if (tierOn(tl.get(i), minR, minC, minF, maxF)) { cur = tl.get(i); break; }
             sumL.setText((sFree ? Offers.freeName(price) : cur != null ? cur.name : Ui.L("⚙️ Tự chọn", "⚙️ Custom"))
@@ -1945,8 +2018,22 @@ public class MainActivity extends Activity {
                 tb.setOnClickListener(v -> openTopup(nd));
                 fc.addView(tb, Ui.fill());
             }
-            fch.setOnClickListener(v -> { sFree = !sFree; if (sFree) { sQty = 1; sRam = Math.min(sRam, price.optInt("free_max_ram", 4)); sCpu = Math.min(sCpu, price.optInt("free_max_cpu", 4)); } renderRent(); });
+            fch.setOnClickListener(v -> { sFree = !sFree; if (sFree) { sTest = false; sQty = 1; sRam = Math.min(sRam, price.optInt("free_max_ram", 4)); sCpu = Math.min(sCpu, price.optInt("free_max_cpu", 4)); } renderRent(); });
             body.addView(fc, Ui.fill());
+        }
+
+        // 11/12d · 🧪 Gói test Cloud Phone (admin bật + SQL v94)
+        if (CpTest.live(Api.siteData)) {
+            JSONObject tc = CpTest.cfg(Api.siteData);
+            LinearLayout tcCard = Ui.card(this);
+            TextView tch = Ui.chip(this, "🧪 " + CpTest.name(tc) + ": " + CpTest.sum(tc) + " — " + Ui.vnd(CpTest.price(tc)), sTest);
+            tcCard.addView(tch, Ui.fill());
+            String tn = CpTest.note(tc);
+            tcCard.addView(Ui.muted(this, !tn.isEmpty() ? tn : Ui.L(
+                    "Giá cố định cả gói, trả 1 lần · mỗi lần 1 máy · hết hạn gia hạn theo giá thường.",
+                    "Fixed price for the whole plan · 1 phone per order · renew at the normal price.")));
+            tch.setOnClickListener(v -> { setTest(!sTest); renderRent(); });
+            body.addView(tcCard, Ui.fill());
         }
 
         // ① Hệ điều hành — ô to, bấm là chọn
@@ -1956,11 +2043,18 @@ public class MainActivity extends Activity {
         for (String v : avs) {
             FrameLayout tile = andTile(v);
             tile.setOnClickListener(x -> {
-                if (!andWhy((String) x.getTag()).isEmpty()) return;      // bản đang bảo trì / hết chỗ
                 String nv = (String) x.getTag();
+                if (sTest) {
+                    String ta = CpTest.androidVer(CpTest.cfg(Api.siteData));
+                    if (!ta.isEmpty() && avs.contains(ta) && !ta.equals(nv)) {
+                        Ui.toast(this, Ui.L("Gói test chỉ dùng Android " + ta, "The test plan only uses Android " + ta));
+                        return;
+                    }
+                }
+                if (!andWhy(nv).isEmpty()) return;      // bản đang bảo trì / hết chỗ
                 int[] a0 = andLim(sAnd), a1 = andLim(nv);
                 sAnd = nv;
-                if (a0[0] != a1[0] || a0[1] != a1[1]) { sRam = Math.min(sRam, a1[0]); sCpu = Math.min(sCpu, a1[1]); renderRent(); }   // trần khác → vẽ lại danh sách RAM/CPU
+                if (!sTest && (a0[0] != a1[0] || a0[1] != a1[1])) { sRam = Math.min(sRam, a1[0]); sCpu = Math.min(sCpu, a1[1]); renderRent(); }   // trần khác → vẽ lại danh sách RAM/CPU
                 else upd.run();
             });
             aw.addView(tile, new LinearLayout.LayoutParams(0, Ui.dp(88), 1));
@@ -1976,11 +2070,12 @@ public class MainActivity extends Activity {
         // ② Chọn gói — danh sách dọc: bấm hàng nào chọn hàng đó, hàng đang chọn mở thêm chi tiết · ⚙️ Tự chỉnh ngay dưới
         LinearLayout s2 = Ui.col(this, 10);
         boolean hasT = !tl.isEmpty();
-        s2.addView(stepHead("2", sFree ? Ui.L("Cấu hình máy miễn phí", "Free phone setup") : hasT ? Ui.L("Chọn gói", "Choose a plan") : Ui.L("Cấu hình máy", "Phone setup"),
-                sFree ? Ui.L("Tối đa " + price.optInt("free_max_ram", 4) + "GB RAM · " + price.optInt("free_max_cpu", 4) + " nhân — để mặc định là dùng được.",
+        s2.addView(stepHead("2", sTest ? Ui.L("Cấu hình gói test", "Test plan setup") : sFree ? Ui.L("Cấu hình máy miễn phí", "Free phone setup") : hasT ? Ui.L("Chọn gói", "Choose a plan") : Ui.L("Cấu hình máy", "Phone setup"),
+                sTest ? "" : sFree ? Ui.L("Tối đa " + price.optInt("free_max_ram", 4) + "GB RAM · " + price.optInt("free_max_cpu", 4) + " nhân — để mặc định là dùng được.",
                         "Up to " + price.optInt("free_max_ram", 4) + "GB RAM · " + price.optInt("free_max_cpu", 4) + " cores — the defaults work fine.")
                         : hasT ? Ui.L("Bấm 1 gói để xem giá — muốn khác thì tự chỉnh ở dưới.", "Tap a plan to see the price — or customize below.")
                         : Ui.L("Chọn RAM · CPU · FPS cho máy.", "Pick RAM · CPU · FPS.")), Ui.fill());
+        if (sTest) s2.addView(Ui.text(this, "🧪 " + CpTest.sum(CpTest.cfg(Api.siteData)), 14.5f, Ui.FG, true), Ui.fill());
         for (int i = 0; i < tl.size(); i++) {
             final Tiers.T t = tl.get(i);
             final java.util.List<String> ands = new java.util.ArrayList<>(), busy = new java.util.ArrayList<>();
@@ -2008,10 +2103,12 @@ public class MainActivity extends Activity {
             ch.setOnClickListener(v -> { rentCustom = !rentCustom; cust.setVisibility(rentCustom ? View.VISIBLE : View.GONE); arw.setText(rentCustom ? "▴" : "▾"); });
             s2.addView(ch, Ui.fill());
         }
-        cust.setVisibility(rentCustom ? View.VISIBLE : View.GONE);
-        cust.addView(group(Ui.L("RAM", "RAM"), RAM, minR, maxR, "GB", v -> { sRam = v; rentPicked = true; upd.run(); }, () -> sRam), Ui.fill());
-        cust.addView(group(Ui.L("CPU (nhân)", "CPU cores"), CPU, minC, maxC, "", v -> { sCpu = v; rentPicked = true; upd.run(); }, () -> sCpu), Ui.fill());
-        cust.addView(group("FPS", FPS, minF, maxF, "", v -> { sFps = v; rentPicked = true; upd.run(); }, () -> sFps), Ui.fill());
+        cust.setVisibility(sTest || rentCustom ? View.VISIBLE : View.GONE);
+        if (!sTest) {
+            cust.addView(group(Ui.L("RAM", "RAM"), RAM, minR, maxR, "GB", v -> { sRam = v; rentPicked = true; upd.run(); }, () -> sRam), Ui.fill());
+            cust.addView(group(Ui.L("CPU (nhân)", "CPU cores"), CPU, minC, maxC, "", v -> { sCpu = v; rentPicked = true; upd.run(); }, () -> sCpu), Ui.fill());
+        }
+        cust.addView(group("FPS", FPS, minF, sTest && sCpu < 4 ? Math.min(maxF, 60) : maxF, "", v -> { sFps = v; rentPicked = true; upd.run(); }, () -> sFps), Ui.fill());
         LinearLayout rc = Ui.col(this, 8);                // Độ phân giải
         rc.addView(Ui.text(this, Ui.L("Độ phân giải", "Resolution"), 14, Ui.MUTED, true));
         Ui.Wrap rw = new Ui.Wrap(this, 8);
@@ -2033,8 +2130,8 @@ public class MainActivity extends Activity {
         final View step2 = boxed(s2);
         body.addView(step2, Ui.fill());
 
-        // ③ Số ngày & số máy (máy miễn phí: số ngày cố định, 1 máy → bỏ bước này)
-        if (!sFree) {
+        // ③ Số ngày & số máy (máy miễn phí / gói test: số ngày cố định, 1 máy → bỏ bước này)
+        if (!sFree && !sTest) {
             LinearLayout s3 = Ui.col(this, 14);
             s3.addView(stepHead("3", left > 1 ? Ui.L("Số ngày & số máy", "Days & phones") : Ui.L("Số ngày thuê", "Rental days"), ""), Ui.fill());
             s3.addView(group(Ui.L("Số ngày", "Days"), DAYS, minD, maxD, Ui.L(" ngày", "d"), v -> { sDays = v; upd.run(); }, () -> sDays), Ui.fill());
@@ -2042,16 +2139,16 @@ public class MainActivity extends Activity {
             body.addView(boxed(s3), Ui.fill());
         }
 
-        // 🏷️ Mã giảm giá + 💎 Trả bằng Blue (máy miễn phí không dùng mã / Blue · chưa chọn gói thì ẩn)
+        // 🏷️ Mã giảm giá + 💎 Trả bằng Blue (máy miễn phí / gói test không dùng mã / Blue · chưa chọn gói thì ẩn)
         if (Api.SHOP) {
-            prm[0] = new Promo(this, "cp_new", () -> sFree ? null : new JSONObject().put("p_ram", sRam).put("p_cpu", sCpu).put("p_days", sDays).put("p_qty", sQty), upd);
+            prm[0] = new Promo(this, "cp_new", () -> sFree || sTest ? null : new JSONObject().put("p_ram", sRam).put("p_cpu", sCpu).put("p_days", sDays).put("p_qty", sQty), upd);
             bp[0] = new Blue.Pay(this, bluePayRent, () -> { bluePayRent = bp[0].on; upd.run(); });
             LinearLayout pz = Ui.col(this, 10);
             pz.addView(prm[0].view, Ui.fill());
             pz.addView(bp[0].view, Ui.fill());
             pzBox[0] = boxed(pz);
             body.addView(pzBox[0], Ui.fill());
-            if (!rentPromo.isEmpty()) { prm[0].in.setText(rentPromo); prm[0].check(null); }
+            if (!rentPromo.isEmpty() && !sFree && !sTest) { prm[0].in.setText(rentPromo); prm[0].check(null); }
         }
 
         // Thanh dưới màn hình: gói đang chọn + tổng tiền + nút — chưa chọn gói thì chỉ nhắc chọn gói
@@ -2077,7 +2174,9 @@ public class MainActivity extends Activity {
         arSw.setText(Ui.L("🔄 Tự động gia hạn (cần nạp tiền sẵn trong ví)", "🔄 Auto-renew (requires wallet balance)"));
         arSw.setTextColor(Ui.FG);
         arSw.setTextSize(12.5f);
-        arSw.setChecked(rentAutoRenew);
+        if (sTest) rentAutoRenew = false;
+        arSw.setChecked(!sTest && rentAutoRenew);
+        arSw.setVisibility(sTest ? View.GONE : View.VISIBLE);
         arSw.setOnCheckedChangeListener((b, on) -> {
             if (on && prof.optDouble("balance", 0) <= 0) {
                 b.setChecked(false);
@@ -2097,6 +2196,18 @@ public class MainActivity extends Activity {
                 return;
             }
             Runnable go = () -> {
+                if (sTest) {                             // 11/12d · 🧪 gói test — giá cố định, không mã / Blue / tự gia hạn
+                    JSONObject tc = CpTest.cfg(Api.siteData);
+                    long tp = CpTest.price(tc);
+                    double bal = prof.optDouble("balance", 0);
+                    if (bal < tp) { openTopup(tp - bal); return; }
+                    Ui.confirm(this, Ui.L("Xác nhận thuê gói test", "Confirm test plan"),
+                            "🧪 " + CpTest.name(tc) + " · Android " + sAnd + " · " + CpTest.ram(tc) + "GB · " + CpTest.cpu(tc) + Ui.L(" nhân · ", " cores · ")
+                                    + CpTest.days(tc) + Ui.L(" ngày · ", " day(s) · ") + sRes + " · " + sFps + " FPS\n"
+                                    + Ui.L("Giá cố định: ", "Fixed price: ") + Ui.vnd(tp),
+                            Ui.L("Thuê gói test", "Rent test plan"), () -> order(buy, null, false, null));
+                    return;
+                }
                 double sub0 = sFree ? 0 : ctv(perDay(sRam, sCpu) * sDays) * sQty;
                 double t0 = sFree ? 0 : QtyDisc.apply(sub0, "cp", sQty);
                 double pay = sFree || prm[0] == null ? t0 : prm[0].price(t0);
@@ -2112,7 +2223,7 @@ public class MainActivity extends Activity {
                                 + Ui.L("Trừ ", "Charge ") + Ui.vnd(t) + Ui.L(" từ số dư.", " from balance."),
                         Ui.L("Thanh toán", "Pay"), () -> order(buy, code, bu > 0, prm[0]));
             };
-            if (sFree || prm[0] == null) go.run(); else prm[0].ensure(go);
+            if (sFree || sTest || prm[0] == null) go.run(); else prm[0].ensure(go);
         });
         rentUpd = upd;
         upd.run();
@@ -2169,8 +2280,13 @@ public class MainActivity extends Activity {
 
     /** Tô lại các ô hệ điều hành theo bản đang chọn + chỗ trống (đổi RAM/CPU là cập nhật ngay). */
     void paintAndTiles(LinearLayout aw) {
-        if (!andList().contains(sAnd) || "off".equals(andWhy(sAnd))) {         // bản đang chọn bảo trì → tự đổi (hết chỗ thì giữ, báo lỗi để khách chọn lại)
-            sAnd = andPick(); int[] l = andLim(sAnd); sRam = Math.min(sRam, l[0]); sCpu = Math.min(sCpu, l[1]);
+        final String testLock = sTest ? CpTest.androidVer(CpTest.cfg(Api.siteData)) : "";
+        final boolean hasLock = !testLock.isEmpty() && andList().contains(testLock);
+        if (hasLock) {
+            sAnd = testLock;
+        } else if (!andList().contains(sAnd) || "off".equals(andWhy(sAnd))) {         // bản đang chọn bảo trì → tự đổi (hết chỗ thì giữ, báo lỗi để khách chọn lại)
+            sAnd = andPick();
+            if (!sTest) { int[] l = andLim(sAnd); sRam = Math.min(sRam, l[0]); sCpu = Math.min(sCpu, l[1]); }
         }
         for (int i = 0; i < aw.getChildCount(); i++) {
             if (!(aw.getChildAt(i) instanceof FrameLayout)) continue;
@@ -2178,7 +2294,8 @@ public class MainActivity extends Activity {
             LinearLayout c = (LinearLayout) f.getChildAt(0);
             TextView k = (TextView) c.getChildAt(0), n = (TextView) c.getChildAt(1), hn = (TextView) c.getChildAt(2);
             String v = (String) f.getTag(), why = andWhy(v);
-            boolean on = v.equals(sAnd), ok = why.isEmpty();
+            boolean lockedOther = hasLock && !testLock.equals(v);
+            boolean on = v.equals(sAnd), ok = why.isEmpty() && !lockedOther;
             String hint = "off".equals(why) ? Ui.L("Bảo trì", "Unavailable") : "full".equals(why) ? Ui.L("Hết chỗ", "Full") : andHint(v);
             int dot = hint.indexOf(" · ");
             hn.setText(dot > 0 ? hint.substring(0, dot) : hint);                 // ô hẹp → chỉ giữ ý đầu ("Ổn định")
@@ -2195,7 +2312,7 @@ public class MainActivity extends Activity {
             g.setStroke(on ? Ui.dp(2) : Math.max(1, Ui.dp(1)), on ? (Ui.LIGHT ? Ui.BLUE : Color.rgb(124, 188, 255)) : Ui.LINE2);
             f.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(60, 143, 208, 255)), g, null));
             f.setElevation(on ? Ui.dp(5) : 0);
-            f.setEnabled(ok);
+            f.setEnabled(ok || lockedOther);
             f.setAlpha(ok ? 1f : .45f);
             f.setSelected(on);
         }
@@ -2213,7 +2330,16 @@ public class MainActivity extends Activity {
 
     private void order(Button buy, String code, boolean blue, Promo pr) {
         buy.setEnabled(false);
+        final boolean isTest = sTest;
         Api.bg(() -> {
+            if (isTest) {                                       // 11/12d · 🧪 gói test → RPC riêng (SQL v94)
+                JSONObject a = new JSONObject()
+                        .put("p_android", sAnd.isEmpty() ? "9" : sAnd)
+                        .put("p_res", sRes)
+                        .put("p_fps", sFps)
+                        .put("p_name", JSONObject.NULL);
+                return Api.rpc("cloudphone_order_test", a);
+            }
             JSONObject a = new JSONObject().put("p_ram", sRam).put("p_cpu", sCpu).put("p_days", sDays)
                     .put("p_res", sRes).put("p_name", JSONObject.NULL).put("p_fps", sFps).put("p_qty", sFree ? 1 : sQty)
                     .put("p_android", sAnd.isEmpty() ? "9" : sAnd).put("p_free", sFree);
@@ -2222,41 +2348,62 @@ public class MainActivity extends Activity {
             try { return Api.rpc("cloudphone_order_custom", a); }
             catch (Exception e) { String m = String.valueOf(e.getMessage()); if (pr != null && m.contains("PROMO_")) Api.ui(() -> pr.fail(m)); throw e; }
         }, r -> {
-            if (rentAutoRenew && !sFree) {
-                final int arDays = sDays;
-                Api.bg(() -> Api.rpc("auto_renew_set", new JSONObject().put("p_kind", "cp").put("p_target", "__latest__").put("p_enabled", true).put("p_days", arDays)), x -> {}, e -> {});
+            if (isTest) {
+                sTest = false;
+                Ui.toast(this, Ui.L("Đã tạo đơn gói test! Máy đang khởi tạo (khoảng 2–3 phút).",
+                        "Test plan ordered! Creating your phone (about 2–3 minutes)."));
+            } else {
+                if (rentAutoRenew && !sFree) {
+                    final int arDays = sDays;
+                    Api.bg(() -> Api.rpc("auto_renew_set", new JSONObject().put("p_kind", "cp").put("p_target", "__latest__").put("p_enabled", true).put("p_days", arDays)), x -> {}, e -> {});
+                }
+                Ui.toast(this, Ui.L("Đã đặt máy! Máy đang khởi tạo, khoảng 2–3 phút.", "Ordered! Your phone is being created (2–3 min)."));
             }
-            Ui.toast(this, Ui.L("Đã đặt máy! Máy đang khởi tạo, khoảng 2–3 phút.", "Ordered! Your phone is being created (2–3 min)."));
             bluePayRent = false; rentAutoRenew = false; rentPromo = "";
             Blue.at = 0; Offers.at = 0;
             show(0);
             refresh();
-        }, m -> { buy.setEnabled(true); Ui.toast(this, m); if (m.contains("Blue")) Blue.load(this::blueChanged); });
+        }, m -> {
+            buy.setEnabled(true);
+            String em = m;
+            if (isTest && (em.contains("cloudphone_order_test") || em.contains("Could not find the function")))
+                em = Ui.L("Gói test chưa sẵn sàng — vui lòng thử lại sau.", "The test plan isn't ready yet — try again later.");
+            Ui.toast(this, em);
+            if (!isTest && em.contains("Blue")) Blue.load(this::blueChanged);
+        });
     }
 
     String check() {
         if (status.optBoolean("maint", false) && !isAdmin()) return Ui.L("Hệ thống đang bảo trì, vui lòng quay lại sau.", "Under maintenance, please come back later.");
         if (status.has("online") && !status.optBoolean("online", true) && !isAdmin()) return Ui.L("Máy chủ đang tạm ngưng.", "Server is offline.");
-        if (sFree && !isAdmin() && (sRam > price.optInt("free_max_ram", 4) || sCpu > price.optInt("free_max_cpu", 4)))
+        if (sTest) {                                            // 11/12d · 🧪 gói test: bỏ kiểm ngày / số máy / miễn phí
+            if (!CpTest.live(Api.siteData)) return Ui.L("Gói test đã tắt.", "The test plan is no longer available.");
+            String ta = CpTest.androidVer(CpTest.cfg(Api.siteData));
+            if (!ta.isEmpty() && andList().contains(ta) && !ta.equals(sAnd))
+                return Ui.L("Gói test chỉ dùng Android " + ta, "The test plan only uses Android " + ta);
+            if (sCpu < 4 && sFps > 60)
+                return Ui.L("Máy dưới 4 nhân chỉ chọn tối đa 60 FPS.", "Under 4 cores: max 60 FPS.");
+        }
+        if (sFree && !sTest && !isAdmin() && (sRam > price.optInt("free_max_ram", 4) || sCpu > price.optInt("free_max_cpu", 4)))
             return Ui.L("Máy miễn phí tối đa " + price.optInt("free_max_ram", 4) + "GB RAM · " + price.optInt("free_max_cpu", 4) + " nhân — chọn nhỏ hơn.",
                     "Free phones are limited to " + price.optInt("free_max_ram", 4) + "GB RAM · " + price.optInt("free_max_cpu", 4) + " cores.");
-        if (sFree) { String te = Offers.trialErr(price, isAdmin()); if (!te.isEmpty()) return te; }        // v35: chưa nạp đủ / đã dùng thử rồi
+        if (sFree && !sTest) { String te = Offers.trialErr(price, isAdmin()); if (!te.isEmpty()) return te; }        // v35: chưa nạp đủ / đã dùng thử rồi
         if (!andList().contains(sAnd)) return Ui.L("Hãy chọn hệ điều hành (bản Android).", "Choose an Android version.");
         int[] al = andLim(sAnd);
         if (sRam > al[0] || sCpu > al[1])
             return Ui.L("Android " + sAnd + " tối đa " + al[0] + "GB RAM · " + al[1] + " nhân mỗi máy.", "Android " + sAnd + " allows up to " + al[0] + "GB RAM · " + al[1] + " cores per phone.");
+        int q = sFree || sTest ? 1 : sQty;
         JSONObject am = isAdmin() ? null : status.optJSONObject("android");
         if (am != null) {
             JSONObject a = am.optJSONObject(sAnd);
             if (a == null || !a.optBoolean("online", true))
                 return Ui.L("Máy chủ Android " + sAnd + " đang bảo trì — chọn bản khác.", "The Android " + sAnd + " server is under maintenance — pick another version.");
-            int q = sFree ? 1 : sQty;
             if (sRam * q > a.optDouble("free_ram", 0) || sCpu * q > a.optDouble("free_cpu", 0))
                 return Ui.L("Máy chủ Android " + sAnd + " chỉ còn trống " + (int) a.optDouble("free_ram", 0) + "GB RAM · " + (int) a.optDouble("free_cpu", 0) + " nhân — chọn cấu hình nhỏ hơn hoặc bản Android khác.",
                         "The Android " + sAnd + " server only has " + (int) a.optDouble("free_ram", 0) + "GB RAM · " + (int) a.optDouble("free_cpu", 0) + " cores free.");
             return "";
         }
-        if (!isAdmin() && status.has("free_ram") && (sRam * sQty > status.optDouble("free_ram") || sCpu * sQty > status.optDouble("free_cpu")))
+        if (!isAdmin() && status.has("free_ram") && (sRam * q > status.optDouble("free_ram") || sCpu * q > status.optDouble("free_cpu")))
             return Ui.L("Máy chủ chỉ còn trống " + (int) status.optDouble("free_ram") + "GB RAM, " + (int) status.optDouble("free_cpu") + " nhân — chọn ít hơn.",
                     "Server only has " + (int) status.optDouble("free_ram") + "GB RAM, " + (int) status.optDouble("free_cpu") + " cores free.");
         return "";

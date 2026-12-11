@@ -29,8 +29,8 @@ def iso(sec):
 PH = [{"id": "p-1", "name": "Máy farm", "user_id": ME, "status": "active", "android": "12", "ram": 4, "cpu": 4, "paid_ram": 4, "paid_cpu": 4,
        "res": "720x1280", "fps": 30, "node": "n1", "container": "cp_aaaa", "port": 16416, "expires_at": iso(5 * 86400), "created_at": iso(-86400),
        "is_free": False, "stream_url": "https://phone.test/x"}]
-PRICING = [{"id": 1, "android_versions": "9,12,15", "price_ram_gb_day": 300, "price_cpu_day": 350, "max_ram": 16, "max_cpu": 32, "min_days": 1, "max_days": 90,
-            "android_limits": {"9": {"ram": 8, "cpu": 8}, "12": {"ram": 16, "cpu": 32}, "15": {"ram": 16, "cpu": 32}}}]
+PRICING = [{"id": 1, "android_versions": "9,12,15", "price_ram_gb_day": 300, "price_cpu_day": 350, "max_ram": 16, "max_cpu": 16, "min_days": 1, "max_days": 90,
+            "android_limits": {"9": {"ram": 8, "cpu": 8}, "12": {"ram": 16, "cpu": 16}, "15": {"ram": 16, "cpu": 16}}}]
 HOOK = """(() => {
   window.__SW = { mode: 'ok' };
   const av = { free_ram: 40, free_cpu: 40, online: true };

@@ -9,7 +9,7 @@
 #  Mỗi cửa sổ máy là 1 tiến trình riêng (mở nhiều máy cùng lúc không giật nhau).
 #  Không chứa khoá bí mật nào: chỉ khoá công khai Supabase (giống web/app Android) + phiên đăng nhập của chính khách.
 # =====================================================================================================
-import collections, datetime, hashlib, json, os, queue, re, secrets, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, webbrowser
+import collections, datetime, hashlib, json, math, os, queue, re, secrets, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, webbrowser
 
 APP_VER = "1.0.0"                                 # GitHub Actions ghi số bản thật (1.<số lần build>) trước khi đóng gói
 SB = "https://nprftgodswlpzomcttal.supabase.co"
@@ -135,6 +135,10 @@ ERRORS = {
     "PHONE_NOT_ACTIVE": "Máy phải đang chạy mới làm được việc này.", "PHONE_LOCKED": "Máy đang bị khoá.", "BAD_ANDROID": "Bản Android này chưa bán.",
     "Service for this project is restricted": "⚠️ Hệ thống đang bảo trì nên tạm thời chưa đăng nhập / tải dữ liệu được. Vui lòng thử lại sau ít phút.",
     "SERVER_OFFLINE": "Máy chủ bản Android này đang bảo trì — thử lại sau.", "OUT_OF_CAPACITY": "Máy chủ bản Android này đang hết chỗ — chọn bản khác hoặc thử lại sau.",
+    # 11/12d · 🧪 gói test Cloud Phone (SQL v94)
+    "TEST_OFF": "Gói test đã tắt.", "TEST_USED": "Bạn đã dùng hết lượt mua gói test.",
+    "TEST_BAD": "Gói test chưa cài đặt đúng — vui lòng báo admin.",
+    "cloudphone_order_test": "Gói test chưa sẵn sàng — vui lòng thử lại sau.",
 }
 
 
@@ -3629,12 +3633,12 @@ def fmt_left(iso):
 
 # ================================================================ MUA MÁY · GIA HẠN · NẠP TIỀN (giống hệt web: cùng RPC Supabase, cùng giá)
 CP_RAM = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16]
-CP_CPU = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 20, 24, 32]
+CP_CPU = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16]
 CP_DAYS, CP_FPS, CP_QTY = [7, 15, 30, 60], [30, 60], [1, 2, 5, 10]
 CP_RES = [("540x960", "Nhẹ máy"), ("720x1280", "HD"), ("720x1600", "HD+ dài"), ("1080x1920", "Full HD")]
-CP_HARD = {"ram": 16, "cpu": 32, "fps": 60}                  # trần tuyệt đối 16GB · 32 nhân (MuMu); trần THẬT mỗi máy theo bản Android ở AND_LIM / bảng giá
-AND_LIM = {"9": (8, 8), "12": (16, 32), "15": (16, 32), "7": (16, 16)}   # (RAM GB, nhân) tối đa 1 máy: Android 9 (LDPlayer) · 12 / 15 (MuMu) · 7 (bảng giá android_limits ghi đè)
-CP_DEF = {"price_ram_gb_day": 2500, "price_cpu_day": 2000, "min_ram": 1, "max_ram": 16, "min_cpu": 1, "max_cpu": 32,
+CP_HARD = {"ram": 16, "cpu": 16, "fps": 60}                  # 11/12d · ngừng bán 32 nhân: trần tuyệt đối 16GB · 16 nhân; trần THẬT mỗi máy theo bản Android ở AND_LIM / bảng giá
+AND_LIM = {"9": (8, 8), "12": (16, 16), "15": (16, 16), "7": (16, 16)}   # (RAM GB, nhân) tối đa 1 máy: Android 9 (LDPlayer) · 12 / 15 (MuMu) · 7 (bảng giá android_limits ghi đè)
+CP_DEF = {"price_ram_gb_day": 2500, "price_cpu_day": 2000, "min_ram": 1, "max_ram": 16, "min_cpu": 1, "max_cpu": 16,
           "min_days": 1, "max_days": 90, "min_fps": 10, "max_fps": 120}
 AND_HINT = {"9": "Ổn định · phổ biến", "12": "Mới", "15": "Mới nhất", "7": "Nhẹ"}
 RENEW_DAYS = [1, 3, 7, 15, 30, 60, 90]
@@ -3936,6 +3940,71 @@ def free_live(pr):
     if not u: return True
     d = parse_iso(u)
     return bool(d and d > now_utc())
+
+
+# 11/12d · 🧪 Gói test Cloud Phone (settings.data.cp_test · bật khi settings.data.cp_test_v >= 94 · SQL v94)
+def _cp_test_num(v):
+    """Số hữu hạn hợp lệ (loại bool / None / chuỗi rỗng / NaN / Inf)."""
+    if isinstance(v, bool) or v is None: return None
+    if isinstance(v, str):
+        v = v.strip()
+        if not v: return None
+    try: f = float(v)
+    except (TypeError, ValueError): return None
+    return f if math.isfinite(f) else None
+
+
+def cp_test_cfg(site):
+    """Đọc đối tượng settings.data.cp_test (không hợp lệ → {})."""
+    c = site.get("cp_test") if isinstance(site, dict) else None
+    return c if isinstance(c, dict) else {}
+
+
+def _cp_test_c(site):
+    if not isinstance(site, dict): return {}
+    c = site.get("cp_test")
+    return c if isinstance(c, dict) else ({} if "cp_test" in site or "cp_test_v" in site else site)
+
+
+def cp_test_live(site):
+    """Chỉ đang bật khi đủ 3 điều kiện: cp_test_v >= 94, on is True, cấu hình và giá hợp lệ."""
+    if not isinstance(site, dict): return False
+    v = _cp_test_num(site.get("cp_test_v"))
+    if v is None or v < 94: return False
+    c = cp_test_cfg(site)
+    if c.get("on") is not True: return False
+    d, r, u, p = _cp_test_num(c.get("days")), _cp_test_num(c.get("ram")), _cp_test_num(c.get("cpu")), _cp_test_num(c.get("price"))
+    return (d is not None and 1 <= d <= 365 and r is not None and r >= 1
+            and u is not None and u >= 1 and p is not None and p >= 0)
+
+
+def cp_test_price(site):
+    """Giá cố định cả gói (làm tròn xuống đồng, tối thiểu 0)."""
+    p = _cp_test_num(_cp_test_c(site).get("price"))
+    return max(0, math.floor(p)) if p is not None else 0
+
+
+def cp_test_name(site):
+    """Tên gói test (rỗng → 'Gói test')."""
+    s = str(_cp_test_c(site).get("name") or "").strip()
+    return s or "Gói test"
+
+
+def cp_test_sum(site):
+    """Tóm tắt cấu hình gói test: '{days} ngày · {ram}GB RAM · {cpu} nhân'."""
+    c = _cp_test_c(site)
+    d = int(_cp_test_num(c.get("days")) or 0)
+    r = int(_cp_test_num(c.get("ram")) or 0)
+    u = int(_cp_test_num(c.get("cpu")) or 0)
+    return f"{d} ngày · {r}GB RAM · {u} nhân"
+
+
+def cp_test_note(site):
+    """Ghi chú gói test (tiếng Anh ưu tiên note_en, thiếu thì dùng note)."""
+    c = _cp_test_c(site)
+    vi = str(c.get("note") or "").strip()
+    en = str(c.get("note_en") or "").strip()
+    return (en or vi) if EN_UI else vi
 
 
 def and_list(pr):
@@ -4966,7 +5035,7 @@ class OrderDlg(Dlg):
         if self.st.get("maint") and self.prof.get("role") != "admin":           # admin vẫn thuê được khi bảo trì (giống web) để thử máy
             self.loading("Hệ thống đang bảo trì" + (": " + str(self.st.get("maint_msg")) if self.st.get("maint_msg") else "") + ". Vui lòng quay lại sau."); return
         self.s = {"ram": cl(2, p["min_ram"], p["max_ram"]), "cpu": cl(2, p["min_cpu"], p["max_cpu"]), "days": cl(7, p["min_days"], p["max_days"]),
-                  "res": "720x1280", "fps": cl(30, p["min_fps"], p["max_fps"]), "qty": 1, "android": "9", "free": False}
+                  "res": "720x1280", "fps": cl(30, p["min_fps"], p["max_fps"]), "qty": 1, "android": "9", "free": False, "test": False}
         avs = and_list(p); ok = [v for v in avs if not and_why(self.st, v, *self.fit(v))]
         self.s["android"] = "9" if "9" in ok else (ok[0] if ok else ("9" if "9" in avs else avs[0]))
         if self.want_free and free_live(p): self.set_free(True)
@@ -4975,7 +5044,7 @@ class OrderDlg(Dlg):
     # ---------- vẽ ----------
     def need(self):
         """Còn gói mà khách CHƯA chọn → chưa hiện số tiền nào (giống web + app điện thoại)."""
-        return not self.s["free"] and not getattr(self, "picked", False) and bool(getattr(self, "tl", []))
+        return not self.s["free"] and not self.s.get("test") and not getattr(self, "picked", False) and bool(getattr(self, "tl", []))
 
     def step(self, n, title, sub=""):
         """Đầu mỗi bước: số tròn xanh + tiêu đề to + 1 dòng gợi ý."""
@@ -4991,12 +5060,15 @@ class OrderDlg(Dlg):
 
     def build(self):
         tk = self.app.tk; p, s = self.pr, self.s; self.clear(); self.rows = []
+        site = getattr(self, "site", {})
+        if s.get("test") and not cp_test_live(site): s["test"] = False        # 11/12d · 🧪 gói test bị tắt → tự bỏ chọn
+        is_test = bool(s.get("test"))
         lo = lambda k: int(num(p.get(k)))
         if self.prof.get("role") == "admin" and (self.st.get("maint") or self.st.get("online") is False):
             self.label(self.body, "⚠ Đang bật BẢO TRÌ — khách không thuê được. Tài khoản admin vẫn thuê được (không giới hạn chỗ trống) để thử máy.",
                        ("Segoe UI", 10, "bold"), WARN, wraplength=540).pack(fill="x", padx=18, pady=(14, 0))
         qdb = qd_badge("cp")
-        if qdb and not s["free"]:
+        if qdb and not s["free"] and not is_test:
             self.label(self.body, qdb, ("Segoe UI", 10, "bold"), OK, wraplength=540).pack(fill="x", padx=18, pady=(10, 0))
         if free_live(p):
             fb = tk.Frame(self.body, bg=CARD, highlightbackground=WARN if s["free"] else LINE, highlightthickness=1); fb.pack(fill="x", padx=18, pady=(14, 0))
@@ -5012,6 +5084,16 @@ class OrderDlg(Dlg):
                 lk = tk.Frame(fb, bg=CARD); lk.pack(fill="x", padx=12, pady=(0, 8))
                 self.app.btn(lk, f"Nạp {vnd(trial_need(p))}", lambda: (self.close(), self.app.open_topup(trial_need(p))), "soft", padx=10, pady=3).pack(side="right")
                 self.label(lk, f"🔒 Nạp 1 lần từ {vnd(trial_need(p))} để mở dùng thử miễn phí.", ("Segoe UI", 9, "bold"), WARN).pack(side="left")
+        # 11/12d · 🧪 Gói test Cloud Phone (admin bật + SQL v94)
+        if cp_test_live(site):
+            tb = tk.Frame(self.body, bg=CARD, highlightbackground=ACC if is_test else LINE, highlightthickness=1); tb.pack(fill="x", padx=18, pady=(14, 0))
+            tv = tk.BooleanVar(value=is_test)
+            tk.Checkbutton(tb, text=f"  🧪 {cp_test_name(site)}: {cp_test_sum(site)} — {vnd(cp_test_price(site))}", variable=tv,
+                           command=lambda: self.set_test(tv.get()),
+                           font=("Segoe UI", 11, "bold"), fg=TXT, bg=CARD, selectcolor=BG, activebackground=CARD, activeforeground=TXT,
+                           anchor="w", cursor="hand2").pack(fill="x", padx=10, pady=(8, 0))
+            tnote = cp_test_note(site) or "Giá cố định cả gói, trả 1 lần · mỗi lần 1 máy · hết hạn gia hạn theo giá thường."
+            self.label(tb, tnote, self.app.f_s, DIM, wraplength=520).pack(fill="x", padx=12, pady=(0, 8))
         def chp(key):                                        # tự chỉnh RAM / CPU / độ phân giải / FPS = đã chọn cấu hình
             def setv(v):
                 self.s[key] = v
@@ -5020,49 +5102,58 @@ class OrderDlg(Dlg):
             return setv
         get = lambda key: (lambda: self.s[key])
         avs = and_list(p)
-        self.tl = [] if s["free"] else tiers_list(getattr(self, "site", {}))
+        self.tl = [] if s["free"] or is_test else tiers_list(site)
         need = self.need()
         # ① Hệ điều hành — ô to
         f = self.step(1, "Chọn hệ điều hành", "Chưa chắc thì chọn Android 9 — ổn định, chạy được nhiều app nhất." if len(avs) > 1 and "9" in avs else "")
         self.rows.append(AndTiles(self.app, f, [(v, AND_HINT.get(v, "").split(" · ")[0]) for v in avs], get("android"), self.set_android, self.upd,
-                                  why=lambda v: and_why(self.st, v, *self.fit(v)) if self.prof.get("role") != "admin" else ""))
+                                  why=lambda v: and_why(self.st, v, *((self.s["ram"], self.s["cpu"]) if self.s.get("test") else self.fit(v))) if self.prof.get("role") != "admin" else ""))
         self.rows[-1].frame.pack(fill="x", pady=(4, 0))
         self.and_note = self.label(f, "", self.app.f_s, DIM); self.and_note.pack(fill="x")
         if "15" in avs:
             self.label(f, "💡 Android 15 không vào được Google / Play Store? Chọn Android 12 — máy đang thuê thì dùng Khác ▾ → Đổi Android (giữ nguyên hạn).",
                        self.app.f_s, WARN, wraplength=540).pack(fill="x", pady=(4, 0))
-        # ② Chọn gói (cùng danh sách với web) — máy miễn phí / không có gói: tự chỉnh cấu hình
-        if self.tl:
-            f = self.step(2, "Chọn gói", "Bấm 1 gói để xem giá — muốn khác thì mở ⚙️ Tự chỉnh ở dưới.")
-            self.rows.append(TierList(self, f, self.tl)); self.rows[-1].frame.pack(fill="x", pady=(4, 0))
-            self.tier_note = self.label(f, getattr(self, "_tier_msg", ""), self.app.f_s, WARN, wraplength=540); self.tier_note.pack(fill="x")
-            self._tier_msg = ""
-        else:
-            self.step(2, ("Cấu hình máy dùng thử" if trial_hours(p) else "Cấu hình máy miễn phí") if s["free"] else "Cấu hình máy",
-                      f"Tối đa {lo('free_max_ram')}GB RAM · {lo('free_max_cpu')} nhân — để mặc định là dùng được." if s["free"] else "Chọn RAM · CPU · FPS cho máy.")
+        # ② Chọn gói (cùng danh sách với web) — gói test: cố định RAM/CPU, chỉ chọn độ phân giải + FPS
         self.cust_lbl = None
-        if self.tl:
-            if self.picked and not any(self.tier_match(t) for t in self.tl): self.custom = True
-            tg = tk.Frame(self.body, bg=CARD, highlightbackground=LINE, highlightthickness=1, cursor="hand2"); tg.pack(fill="x", padx=18, pady=(2, 2))
-            self.cust_lbl = self.label(tg, "", ("Segoe UI", 10, "bold"), TXT, cursor="hand2"); self.cust_lbl.pack(side="left", padx=10, pady=8)
-            arw = self.label(tg, "▴" if self.custom else "▾", ("Segoe UI", 11, "bold"), DIM, cursor="hand2"); arw.pack(side="right", padx=10)
-            for w in (tg, self.cust_lbl, arw): w.bind("<Button-1>", lambda _e: self.toggle_custom())
-        if not self.tl or self.custom:
-            ar, ac = and_lim(p, s["android"])                                   # trần theo bản Android đang chọn (Android 9: 8GB · 8 nhân · Android 12 / 15: 16GB · 32 nhân)
-            mr = min(ar, lo("free_max_ram") or 999) if s["free"] else ar
-            mc = min(ac, lo("free_max_cpu") or 999) if s["free"] else ac
-            f = self.section("RAM", f"{lo('min_ram')}–{mr} GB")
-            self.rows.append(Chips(self.app, f, [(v, f"{v}GB") for v in cp_opts(CP_RAM, lo("min_ram"), mr)], get("ram"), chp("ram"), self.upd, wrap=8)); self.rows[-1].frame.pack(fill="x")
-            f = self.section("CPU (nhân)", f"{lo('min_cpu')}–{mc} nhân")
-            self.rows.append(Chips(self.app, f, [(v, str(v)) for v in cp_opts(CP_CPU, lo("min_cpu"), mc)], get("cpu"), chp("cpu"), self.upd, wrap=9)); self.rows[-1].frame.pack(fill="x")
-            self.label(f, "💡 Treo game 1 tab: nên chọn từ 4GB RAM · 4 nhân (vào trận game đã dùng khoảng 2GB RAM) — 3GB · 2 nhân dễ giật. "
-                          "Treo 2–4 tab: 8GB · 8 nhân.", self.app.f_s, DIM, wraplength=520).pack(fill="x", pady=(4, 0))
+        if is_test:
+            f = self.step(2, "Cấu hình gói test")
+            self.label(f, f"🧪 {cp_test_sum(site)}", ("Segoe UI", 11, "bold"), TXT).pack(fill="x", pady=(4, 0))
             f = self.section("Độ phân giải")
             self.rows.append(Chips(self.app, f, [(r, f"{n}\n{r}") for r, n in CP_RES], get("res"), chp("res"), self.upd)); self.rows[-1].frame.pack(fill="x")
             f = self.section("FPS (khung hình / giây)")
-            self.rows.append(Chips(self.app, f, [(v, f"{v} FPS") for v in CP_FPS if lo("min_fps") <= v <= lo("max_fps")], get("fps"), chp("fps"), self.upd)); self.rows[-1].frame.pack(fill="x")
-        # ③ Số ngày & số máy (máy miễn phí: số ngày cố định, 1 máy → bỏ bước này)
-        if not s["free"]:
+            fps_hi = min(lo("max_fps"), 60) if s["cpu"] < 4 else lo("max_fps")
+            self.rows.append(Chips(self.app, f, [(v, f"{v} FPS") for v in CP_FPS if lo("min_fps") <= v <= fps_hi], get("fps"), chp("fps"), self.upd)); self.rows[-1].frame.pack(fill="x")
+        else:
+            if self.tl:
+                f = self.step(2, "Chọn gói", "Bấm 1 gói để xem giá — muốn khác thì mở ⚙️ Tự chỉnh ở dưới.")
+                self.rows.append(TierList(self, f, self.tl)); self.rows[-1].frame.pack(fill="x", pady=(4, 0))
+                self.tier_note = self.label(f, getattr(self, "_tier_msg", ""), self.app.f_s, WARN, wraplength=540); self.tier_note.pack(fill="x")
+                self._tier_msg = ""
+            else:
+                self.step(2, ("Cấu hình máy dùng thử" if trial_hours(p) else "Cấu hình máy miễn phí") if s["free"] else "Cấu hình máy",
+                          f"Tối đa {lo('free_max_ram')}GB RAM · {lo('free_max_cpu')} nhân — để mặc định là dùng được." if s["free"] else "Chọn RAM · CPU · FPS cho máy.")
+            if self.tl:
+                if self.picked and not any(self.tier_match(t) for t in self.tl): self.custom = True
+                tg = tk.Frame(self.body, bg=CARD, highlightbackground=LINE, highlightthickness=1, cursor="hand2"); tg.pack(fill="x", padx=18, pady=(2, 2))
+                self.cust_lbl = self.label(tg, "", ("Segoe UI", 10, "bold"), TXT, cursor="hand2"); self.cust_lbl.pack(side="left", padx=10, pady=8)
+                arw = self.label(tg, "▴" if self.custom else "▾", ("Segoe UI", 11, "bold"), DIM, cursor="hand2"); arw.pack(side="right", padx=10)
+                for w in (tg, self.cust_lbl, arw): w.bind("<Button-1>", lambda _e: self.toggle_custom())
+            if not self.tl or self.custom:
+                ar, ac = and_lim(p, s["android"])                                   # trần theo bản Android đang chọn (Android 9: 8GB · 8 nhân · Android 12 / 15: 16GB · 16 nhân)
+                mr = min(ar, lo("free_max_ram") or 999) if s["free"] else ar
+                mc = min(ac, lo("free_max_cpu") or 999) if s["free"] else ac
+                f = self.section("RAM", f"{lo('min_ram')}–{mr} GB")
+                self.rows.append(Chips(self.app, f, [(v, f"{v}GB") for v in cp_opts(CP_RAM, lo("min_ram"), mr)], get("ram"), chp("ram"), self.upd, wrap=8)); self.rows[-1].frame.pack(fill="x")
+                f = self.section("CPU (nhân)", f"{lo('min_cpu')}–{mc} nhân")
+                self.rows.append(Chips(self.app, f, [(v, str(v)) for v in cp_opts(CP_CPU, lo("min_cpu"), mc)], get("cpu"), chp("cpu"), self.upd, wrap=9)); self.rows[-1].frame.pack(fill="x")
+                self.label(f, "💡 Treo game 1 tab: nên chọn từ 4GB RAM · 4 nhân (vào trận game đã dùng khoảng 2GB RAM) — 3GB · 2 nhân dễ giật. "
+                              "Treo 2–4 tab: 8GB · 8 nhân.", self.app.f_s, DIM, wraplength=520).pack(fill="x", pady=(4, 0))
+                f = self.section("Độ phân giải")
+                self.rows.append(Chips(self.app, f, [(r, f"{n}\n{r}") for r, n in CP_RES], get("res"), chp("res"), self.upd)); self.rows[-1].frame.pack(fill="x")
+                f = self.section("FPS (khung hình / giây)")
+                self.rows.append(Chips(self.app, f, [(v, f"{v} FPS") for v in CP_FPS if lo("min_fps") <= v <= lo("max_fps")], get("fps"), chp("fps"), self.upd)); self.rows[-1].frame.pack(fill="x")
+        # ③ Số ngày & số máy (máy miễn phí / gói test: số ngày cố định, 1 máy → bỏ bước này)
+        if not s["free"] and not is_test:
             self.step(3, "Số ngày & số máy" if self.left > 1 else "Số ngày thuê")
             f = self.section("Số ngày", f"{lo('min_days')}–{lo('max_days')} ngày")
             line = tk.Frame(f, bg=BG); line.pack(fill="x")
@@ -5081,9 +5172,9 @@ class OrderDlg(Dlg):
                 self.rows.append(Chips(self.app, f, [(v, f"{v} máy") for v in CP_QTY if v <= min(20, self.left)], get("qty"),
                                        lambda v: self.s.__setitem__("qty", v), self.upd)); self.rows[-1].frame.pack(fill="x")
         self.promo = self.bpay = None
-        if not s["free"] and not need:                       # 🏷️ mã giảm giá + 💎 trả bằng Blue (máy miễn phí / chưa chọn gói: ẩn)
+        if not s["free"] and not is_test and not need:         # 🏷️ mã giảm giá + 💎 trả bằng Blue (máy miễn phí / gói test / chưa chọn gói: ẩn)
             f = self.section("Mã giảm giá · Blue")
-            self.promo = PromoBox(self, f, "cp_new", lambda: None if self.s["free"] else {"p_ram": self.s["ram"], "p_cpu": self.s["cpu"],
+            self.promo = PromoBox(self, f, "cp_new", lambda: None if self.s["free"] or self.s.get("test") else {"p_ram": self.s["ram"], "p_cpu": self.s["cpu"],
                                                                                       "p_days": self.s["days"], "p_qty": self.s["qty"]}, self.upd)
             self.promo.frame.pack(fill="x")
             if getattr(self, "_promo_code", ""): self.promo.ent.insert(0, self._promo_code); self.promo.check()
@@ -5100,6 +5191,15 @@ class OrderDlg(Dlg):
         self.total = self.label(r, "", ("Segoe UI", 18, "bold"), MONEY); self.total.pack(side="left")
         self.bal = self.label(r, "", self.app.f_t, DIM); self.bal.pack(side="right")
         self.err = self.label(ft, "", self.app.f_s, BAD, wraplength=540); self.err.pack(fill="x", padx=16)
+        if not hasattr(self, "_ar_var"): self._ar_var = tk.BooleanVar(value=False)
+        if is_test or s["free"]: self._ar_var.set(False)
+        self._ar_cb = None
+        if not is_test and not s["free"]:
+            def _chk_ar():
+                if self._ar_var.get() and num(self.prof.get("balance")) <= 0:
+                    self._ar_var.set(False); self.err.config(text="Cần nạp tiền sẵn vào ví để bật Tự động gia hạn.", fg=BAD)
+            self._ar_cb = tk.Checkbutton(ft, text="🔄 Tự động gia hạn (cần nạp tiền sẵn trong ví)", variable=self._ar_var, command=_chk_ar, bg=CARD, fg=TXT, selectcolor=BG, activebackground=CARD, activeforeground=TXT, font=self.app.f_s)
+            self._ar_cb.pack(anchor="w", padx=16, pady=(2, 0))
         bb = tk.Frame(ft, bg=CARD); bb.pack(fill="x", padx=16, pady=(6, 12))
         self.app.btn(bb, "Huỷ", self.close, "soft").pack(side="left")
         self.go = self.app.btn(bb, "Thuê ngay", self.buy); self.go.pack(side="right")
@@ -5146,58 +5246,113 @@ class OrderDlg(Dlg):
 
     def set_android(self, v):
         """Đổi bản Android → danh sách RAM / CPU đổi theo trần của bản đó → vẽ lại bảng."""
+        if self.s.get("test"):
+            ta = str(cp_test_cfg(getattr(self, "site", {})).get("android") or "").strip()
+            if ta and ta in and_list(self.pr) and v != ta:
+                self._test_and_msg = f"Gói test chỉ dùng Android {ta}"
+                return
         if v == self.s["android"]: return
-        self.s["android"] = v; self.s["ram"], self.s["cpu"] = self.fit(v)
+        self.s["android"] = v
+        if not self.s.get("test"): self.s["ram"], self.s["cpu"] = self.fit(v)
         self.app.root.after_idle(lambda: self.alive and self.build())
 
     def set_free(self, on):
         p, s = self.pr, self.s; s["free"] = bool(on)
+        if on: s["test"] = False
         if on and self.prof.get("role") != "admin":
             s["ram"] = min(s["ram"], int(num(p.get("free_max_ram"))) or s["ram"]); s["cpu"] = min(s["cpu"], int(num(p.get("free_max_cpu"))) or s["cpu"]); s["qty"] = 1
         if on: s["days"] = int(num(p.get("free_days"))) or 1
         self.build()
 
+    def set_test(self, on):
+        """11/12d · 🧪 Bật / tắt chế độ gói test Cloud Phone (SQL v94)."""
+        p, s, site = self.pr, self.s, getattr(self, "site", {})
+        on = bool(on) and cp_test_live(site)
+        s["test"] = on
+        if on:
+            s["free"] = False
+            if hasattr(self, "_ar_var"): self._ar_var.set(False)
+            c = cp_test_cfg(site)
+            s["qty"] = 1
+            s["ram"] = int(_cp_test_num(c.get("ram")) or 1)
+            s["cpu"] = int(_cp_test_num(c.get("cpu")) or 1)
+            s["days"] = int(_cp_test_num(c.get("days")) or 1)
+            avs = and_list(p)
+            ta = str(c.get("android") or "").strip()
+            if ta and ta in avs:
+                s["android"] = ta
+            elif not ta:
+                ar, ac = and_lim(p, s["android"])
+                if s["android"] not in avs or s["ram"] > ar or s["cpu"] > ac:
+                    fits = [v for v in avs if s["ram"] <= and_lim(p, v)[0] and s["cpu"] <= and_lim(p, v)[1]]
+                    ok = [v for v in fits if not and_why(self.st, v, s["ram"], s["cpu"])]
+                    if ok: s["android"] = ok[0]
+                    elif fits: s["android"] = fits[0]
+            if s["cpu"] < 4 and s["fps"] > 60: s["fps"] = 60
+            self.picked = True
+        self.build()
+
     def price_raw(self):
         s = self.s
-        return 0 if s["free"] else ctv(self.prof, per_day(self.pr, s["ram"], s["cpu"]) * s["days"]) * s["qty"]
+        if s.get("free"): return 0
+        if s.get("test"): return cp_test_price(getattr(self, "site", {}))
+        return ctv(self.prof, per_day(self.pr, s["ram"], s["cpu"]) * s["days"]) * s["qty"]
 
     def price(self):
         s = self.s
-        return 0 if s["free"] else qd_apply(self.price_raw(), "cp", s["qty"])
+        if s.get("free"): return 0
+        if s.get("test"): return cp_test_price(getattr(self, "site", {}))
+        return qd_apply(self.price_raw(), "cp", s["qty"])
 
     def check(self):
         p, s, st, adm = self.pr, self.s, self.st, self.prof.get("role") == "admin"
         lo = lambda k: num(p.get(k))
+        is_test = bool(s.get("test"))
         if st.get("maint") and not adm: return "Hệ thống đang bảo trì, vui lòng quay lại sau."
         if st.get("online") is False and not adm: return "Máy chủ điện thoại đang tạm ngưng, vui lòng quay lại sau."
-        if s["free"] and not adm:
+        if is_test:
+            site = getattr(self, "site", {})
+            if not cp_test_live(site): return "Gói test đã tắt."
+            ta = str(cp_test_cfg(site).get("android") or "").strip()
+            if ta and ta in and_list(p) and s["android"] != ta: return f"Gói test chỉ dùng Android {ta}"
+        if s["free"] and not is_test and not adm:
             te = trial_err(p)                                               # v35: chưa nạp đủ / đã dùng thử rồi
             if te: return te
             if s["ram"] > lo("free_max_ram"): return f"Máy miễn phí tối đa {int(lo('free_max_ram'))}GB RAM."
             if s["cpu"] > lo("free_max_cpu"): return f"Máy miễn phí tối đa {int(lo('free_max_cpu'))} nhân."
+        if s["android"] not in and_list(p): return "Hãy chọn hệ điều hành (bản Android)."
         ar, ac = and_lim(p, s["android"])
-        if not lo("min_ram") <= s["ram"] <= ar: return f"Android {s['android']}: RAM từ {int(lo('min_ram'))} đến {ar} GB."
-        if not lo("min_cpu") <= s["cpu"] <= ac: return f"Android {s['android']}: CPU từ {int(lo('min_cpu'))} đến {ac} nhân."
-        if not s["free"] and not lo("min_days") <= s["days"] <= lo("max_days"): return f"Số ngày phải từ {int(lo('min_days'))} đến {int(lo('max_days'))}."
+        if not is_test:
+            if not lo("min_ram") <= s["ram"] <= ar: return f"Android {s['android']}: RAM từ {int(lo('min_ram'))} đến {ar} GB."
+            if not lo("min_cpu") <= s["cpu"] <= ac: return f"Android {s['android']}: CPU từ {int(lo('min_cpu'))} đến {ac} nhân."
+            if not s["free"] and not lo("min_days") <= s["days"] <= lo("max_days"): return f"Số ngày phải từ {int(lo('min_days'))} đến {int(lo('max_days'))}."
+        else:
+            if s["ram"] > ar or s["cpu"] > ac: return f"Android {s['android']} tối đa {ar}GB RAM · {ac} nhân mỗi máy."
         if not lo("min_fps") <= s["fps"] <= lo("max_fps"): return f"FPS phải từ {int(lo('min_fps'))} đến {int(lo('max_fps'))}."
         if s["cpu"] < 4 and s["fps"] > 60: return "Máy dưới 4 nhân chỉ chọn tối đa 60 FPS."
-        if s["qty"] > self.left and not adm: return f"Tài khoản của bạn chỉ còn được thuê thêm {self.left} máy."
+        if not is_test and s["qty"] > self.left and not adm: return f"Tài khoản của bạn chỉ còn được thuê thêm {self.left} máy."
         # 28/11 (SQL v69): bỏ "số lượng còn bán" nhập tay — chỉ chặn khi máy chủ hết chỗ (and_room ngay dưới)
-        if s["android"] not in and_list(p): return "Hãy chọn hệ điều hành (bản Android)."
+        qty = 1 if (s["free"] or is_test) else s["qty"]
         r = and_room(st, s["android"])
         if r is not None and not adm:
             if not r[0]: return f"Máy chủ Android {s['android']} đang bảo trì — chọn bản khác."
-            if s["ram"] * s["qty"] > r[1] or s["cpu"] * s["qty"] > r[2]:
+            if s["ram"] * qty > r[1] or s["cpu"] * qty > r[2]:
                 return (f"Máy chủ Android {s['android']} chỉ còn trống {int(r[1])}GB RAM và {int(r[2])} nhân — chọn ít máy hơn, "
                         "cấu hình nhỏ hơn hoặc bản Android khác.")
-        elif st and not adm and (s["ram"] * s["qty"] > num(st.get("free_ram")) or s["cpu"] * s["qty"] > num(st.get("free_cpu"))):
+        elif st and not adm and (s["ram"] * qty > num(st.get("free_ram")) or s["cpu"] * qty > num(st.get("free_cpu"))):
             return f"Máy chủ chỉ còn trống {int(num(st.get('free_ram')))}GB RAM và {int(num(st.get('free_cpu')))} nhân — chọn ít máy hơn hoặc cấu hình nhỏ hơn."
         return ""
 
     def upd(self):
         if not self.alive: return
         p, s = self.pr, self.s
-        if s["android"] not in and_list(p) or (self.prof.get("role") != "admin" and and_why(self.st, s["android"], s["ram"], s["cpu"])):  # hết chỗ → tự đổi bản còn chỗ
+        is_test = bool(s.get("test"))
+        site = getattr(self, "site", {})
+        test_lock = str(cp_test_cfg(site).get("android") or "").strip() if is_test else ""
+        has_lock = bool(test_lock and test_lock in and_list(p))
+        if has_lock:
+            if s["android"] != test_lock: s["android"] = test_lock
+        elif s["android"] not in and_list(p) or (self.prof.get("role") != "admin" and and_why(self.st, s["android"], s["ram"], s["cpu"])):  # hết chỗ → tự đổi bản còn chỗ
             ok = [v for v in and_list(p) if not and_why(self.st, v, s["ram"], s["cpu"])                # chỉ đổi sang bản chứa VỪA cấu hình đang chọn
                   and s["ram"] <= and_lim(p, v)[0] and s["cpu"] <= and_lim(p, v)[1]]
             if ok:
@@ -5208,11 +5363,13 @@ class OrderDlg(Dlg):
         if getattr(self, "cust_lbl", None):
             try: self.cust_lbl.config(text="⚙️ Tự chỉnh cấu hình" + ("" if need else f"    {s['ram']}GB · {s['cpu']} nhân · {s['res']} · {s['fps']} FPS"))
             except Exception: pass
-        why = {v: and_why(self.st, v, *self.fit(v)) for v in and_list(p)}                  # giải thích vì sao bản Android bị mờ
+        why = {v: and_why(self.st, v, *((s["ram"], s["cpu"]) if is_test else self.fit(v))) for v in and_list(p)}   # giải thích vì sao bản Android bị mờ
         self.and_note.config(text="   ".join(f"Android {v}: " + ("máy chủ đang bảo trì" if w == "off" else "hết chỗ cho cấu hình này")
                                              for v, w in why.items() if w and self.prof.get("role") != "admin"))
         bal = num(self.prof.get("balance"))
         self.bal.config(text="Số dư: " + vnd(bal))
+        tmsg = getattr(self, "_test_and_msg", "")
+        self._test_and_msg = ""
         if need:                                             # CHƯA chọn gói → không hiện số tiền nào
             self.pick_lbl.config(text="Chưa chọn gói", fg=DIM)
             self.calc.config(text="Bấm 1 gói ở bước 2 để xem giá.")
@@ -5220,51 +5377,77 @@ class OrderDlg(Dlg):
             self.total.config(text="—"); self.err.config(text="")
             self.go.config(text="Chọn gói trước", state="disabled", bg=LINE)
             return
-        cur = next((t for t in getattr(self, "tl", []) if self.tier_on(t)), None)
-        name = ("★ Máy dùng thử" if trial_hours(p) else "★ Máy miễn phí") if s["free"] else (f"{cur['icon']}  {cur['name']}" if cur else "⚙️ Cấu hình tự chọn")
-        self.pick_lbl.config(fg=TXT, text=f"{name}   ·   Android {s['android']} · {s['cpu']} nhân · {s['ram']}GB · {s['fps']} FPS · "
-                                          + (trial_dur(p) if s["free"] else f"{s['days']} ngày" + (f" × {s['qty']} máy" if s["qty"] > 1 else "")))
+        cur = None if is_test else next((t for t in getattr(self, "tl", []) if self.tier_on(t)), None)
+        if is_test:
+            self.pick_lbl.config(fg=TXT, text=f"🧪 {cp_test_name(site)}   ·   Android {s['android']} · {cp_test_sum(site)} · {s['fps']} FPS")
+        else:
+            name = ("★ Máy dùng thử" if trial_hours(p) else "★ Máy miễn phí") if s["free"] else (f"{cur['icon']}  {cur['name']}" if cur else "⚙️ Cấu hình tự chọn")
+            self.pick_lbl.config(fg=TXT, text=f"{name}   ·   Android {s['android']} · {s['cpu']} nhân · {s['ram']}GB · {s['fps']} FPS · "
+                                              + (trial_dur(p) if s["free"] else f"{s['days']} ngày" + (f" × {s['qty']} máy" if s["qty"] > 1 else "")))
         bad, sub0, price = self.check(), self.price_raw(), self.price()
-        if getattr(self, "qd_lbl", None): self.qd_lbl.config(text="" if s["free"] else qd_hint("cp", s["qty"], sub0))
-        if s["free"]:
+        if getattr(self, "qd_lbl", None): self.qd_lbl.config(text="" if (s["free"] or is_test) else qd_hint("cp", s["qty"], sub0))
+        if is_test:
+            self.calc.config(text=f"🧪 {cp_test_name(site)} · {cp_test_sum(site)} · giá cố định cả gói")
+        elif s["free"]:
             self.calc.config(text=f"Dùng thử miễn phí {trial_dur(p)} · Android {s['android']} · {s['ram']}GB · {s['cpu']} nhân")
         else:
             self.calc.config(text=f"({s['ram']}GB × {vnd(p.get('price_ram_gb_day'))} + {s['cpu']} nhân × {vnd(p.get('price_cpu_day'))}) × {s['days']} ngày"
                                   + (f" − {int(num(self.prof.get('ctv_discount')))}% CTV" if is_ctv(self.prof) else "") + (f" × {s['qty']} máy" if s["qty"] > 1 else "")
                                   + (f"  ·  🏷️ −{vnd(sub0 - price)}" if price < sub0 else ""))
-        pz, bp = getattr(self, "promo", None), getattr(self, "bpay", None)
+        pz, bp = (None, None) if is_test else (getattr(self, "promo", None), getattr(self, "bpay", None))
         if pz: pz.order_changed(); self._promo_code = pz.code
         price0 = price; price = pz.price(price0) if pz and not s["free"] else price0
         bu = bp.use(price) if bp and not s["free"] else 0
         if bp: bp.paint(price, s["free"]); self._blue_on = bool(bp.var.get())
         disc = price0 - price; price = price - bu
-        if not s["free"] and (disc > 0 or bu > 0):
+        if not s["free"] and not is_test and (disc > 0 or bu > 0):
             self.calc.config(text=self.calc.cget("text") + (f"  ·  🏷️ −{vnd(disc)}" if disc > 0 else "") + (f"  ·  💎 −{blue_n(bu)} Blue" if bu > 0 else ""))
-        if not hasattr(self, "_ar_var"):
-            tk = self.app.tk; self._ar_var = tk.BooleanVar(value=False)
-            def _chk_ar():
-                if self._ar_var.get() and num(self.prof.get("balance")) <= 0:
-                    self._ar_var.set(False); self.err.config(text="Cần nạp tiền sẵn vào ví để bật Tự động gia hạn.", fg=BAD)
-            tk.Checkbutton(self.foot, text="🔄 Tự động gia hạn (cần nạp tiền sẵn trong ví)", variable=self._ar_var, command=_chk_ar, bg=CARD, fg=TXT, selectcolor=BG, activebackground=CARD, activeforeground=TXT, font=self.app.f_s).pack(anchor="w", padx=16, pady=(2, 0))
         self.total.config(text="—" if bad else vnd(price))
-        low = (s["ram"] < 4 or s["cpu"] < 4) and cur is None and not s["free"]     # gói đã ghi rõ công dụng → chỉ nhắc khi tự chỉnh
-        warn = "" if bad else ("Số dư không đủ — cần nạp thêm " + vnd(price - bal) + "." if price > bal
+        low = (s["ram"] < 4 or s["cpu"] < 4) and cur is None and not s["free"] and not is_test     # gói đã ghi rõ công dụng → chỉ nhắc khi tự chỉnh
+        warn = "" if bad else (tmsg if tmsg else "Số dư không đủ — cần nạp thêm " + vnd(price - bal) + "." if price > bal
                                else "⚠ Cấu hình này chưa đủ chơi game 3D (cần tối thiểu 4GB · 4 nhân) — hợp treo app, game nhẹ." if low else "")
-        self.err.config(text=bad or warn, fg=BAD if bad or price > bal else WARN)
-        self.go.config(text=("Nhận máy dùng thử" if trial_hours(p) else "Nhận máy miễn phí") if s["free"] else ("Nạp tiền" if not bad and price > bal else "💎 Thuê bằng Blue" if price <= 0 and bu > 0
-                                                                   else "Thuê ngay" + (f" {s['qty']} máy" if s["qty"] > 1 else "")),
-                       state="disabled" if bad else "normal", bg=LINE if bad else ACC)
+        self.err.config(text=bad or warn, fg=BAD if bad or (not tmsg and price > bal) else WARN)
+        if is_test:
+            btn_txt = "Nạp tiền" if not bad and price > bal else "Thuê gói test"
+        else:
+            btn_txt = ("Nhận máy dùng thử" if trial_hours(p) else "Nhận máy miễn phí") if s["free"] else ("Nạp tiền" if not bad and price > bal else "💎 Thuê bằng Blue" if price <= 0 and bu > 0
+                                                                       else "Thuê ngay" + (f" {s['qty']} máy" if s["qty"] > 1 else ""))
+        self.go.config(text=btn_txt, state="disabled" if bad else "normal", bg=LINE if bad else ACC)
 
     def buy(self):
         if self.need(): return                                 # chưa chọn gói → nút đang khoá, chặn thêm 1 lớp
         bad = self.check()
         if bad: self.err.config(text=bad, fg=BAD); return
-        if self.promo and not self.s["free"]: self.promo.ensure(self._buy, self.err)
+        if self.promo and not self.s["free"] and not self.s.get("test"): self.promo.ensure(self._buy, self.err)
         else: self._buy()
 
     def _buy(self):
         import tkinter.messagebox as mb
-        s, sub0, price0, bal = self.s, self.price_raw(), self.price(), num(self.prof.get("balance"))
+        s, bal = self.s, num(self.prof.get("balance"))
+        if s.get("test"):                                      # 11/12d · 🧪 gói test → RPC cloudphone_order_test (4 tham số, không mã / Blue / tự gia hạn)
+            site = getattr(self, "site", {})
+            price = cp_test_price(site)
+            if price > bal:
+                need = price - bal; self.close(); self.app.open_topup(need); return
+            what = f"🧪 {cp_test_name(site)} · Android {s['android']} · {s['ram']}GB · {s['cpu']} nhân · {s['days']} ngày · {s['res']} · {s['fps']} FPS"
+            if not mb.askyesno("Xác nhận thuê gói test", what + f"\n\nGiá cố định: {vnd(price)}", parent=self.win): return
+            self.go.config(state="disabled", text="Đang tạo đơn…")
+            args = {"p_android": s["android"] or "9", "p_res": s["res"], "p_fps": s["fps"], "p_name": None}
+            def done_test(_r):
+                notify_admin(f"🧪 <b>Đơn GÓI TEST ĐT đám mây</b> — app PC\n1 máy × Android {s['android']} · "
+                             f"{s['ram']}GB / {s['cpu']} nhân / {s['days']} ngày / {s['res']} / {s['fps']} FPS\nGiá: {vnd(price)}"
+                             f"\n{self.app.auth.email}", self.app.auth)
+                s["test"] = False
+                self._promo_code = ""; self._blue_on = False; BLUE["t"] = 0; OFFERS["t"] = 0
+                self.close(); self.app.refresh()
+                mb.showinfo("CloudBlue", "Đã tạo đơn gói test! Máy đang khởi tạo (khoảng 2–3 phút).", parent=self.app.root)
+            def fail_test(m):
+                if "cloudphone_order_test" in m or "Could not find the function" in m:
+                    m = "Gói test chưa sẵn sàng — vui lòng thử lại sau."
+                self.upd(); self.err.config(text=m, fg=BAD)          # upd() trước — upd() ghi đè ô lỗi nên đặt câu lỗi sau cùng
+            self.bg(lambda: self.app.auth.rpc("cloudphone_order_test", args), done_test, fail_test)
+            return
+        sub0, price0 = self.price_raw(), self.price()
         pz, bp = (self.promo, self.bpay) if not s["free"] else (None, None)
         pay = pz.price(price0) if pz else price0; bu = bp.use(pay) if bp else 0; price = pay - bu; code = pz.send() if pz else None
         if not s["free"] and price > bal:
@@ -5294,7 +5477,7 @@ class OrderDlg(Dlg):
         def fail(m):
             if self.promo: self.promo.fail(m)
             if "Blue" in m: threading.Thread(target=lambda: (blue_load(self.app.auth), self.app.ui(lambda: self.alive and self.upd())), daemon=True).start()
-            self.err.config(text=m, fg=BAD); self.upd()
+            self.upd(); self.err.config(text=m, fg=BAD)              # 11/12d: upd() trước — trước đây upd() ghi đè làm mất câu lỗi máy chủ trả về
         self.bg(lambda: self.app.auth.rpc("cloudphone_order_custom", args), done, fail)
 
 
