@@ -3640,7 +3640,8 @@ CP_HARD = {"ram": 16, "cpu": 16, "fps": 60}                  # 11/12d · ngừng
 AND_LIM = {"9": (8, 8), "12": (16, 16), "15": (16, 16), "7": (16, 16)}   # (RAM GB, nhân) tối đa 1 máy: Android 9 (LDPlayer) · 12 / 15 (MuMu) · 7 (bảng giá android_limits ghi đè)
 CP_DEF = {"price_ram_gb_day": 2500, "price_cpu_day": 2000, "min_ram": 1, "max_ram": 16, "min_cpu": 1, "max_cpu": 16,
           "min_days": 1, "max_days": 90, "min_fps": 10, "max_fps": 120}
-AND_HINT = {"9": "Ổn định · phổ biến", "12": "Mới", "15": "Mới nhất", "7": "Nhẹ"}
+AND_DEF = "12"   # 11/12k · #97 (chủ shop): web · app điện thoại · app PC đều CHỌN SẴN Android 12 — khách hay bấm nhầm Android 9 (nhiều app không chạy)
+AND_HINT = {"9": "Bản cũ", "12": "Khuyên dùng · chạy nhiều app nhất", "15": "Mới nhất", "7": "Nhẹ"}
 RENEW_DAYS = [1, 3, 7, 15, 30, 60, 90]
 TOP_AMTS = [50000, 100000, 200000, 500000, 1000000]
 BANKS = {"970422": "MB Bank", "970436": "Vietcombank", "970407": "Techcombank", "970416": "ACB", "970432": "VPBank", "970418": "BIDV",
@@ -4226,15 +4227,15 @@ class TierList:
         sp = tk.Label(mid, text=spec, font=("Segoe UI", 9, "bold"), bg=bg, fg=TXT, anchor="w"); sp.pack(fill="x"); wl.append(sp)
         rt = tk.Frame(top, bg=bg); rt.pack(side="right", padx=(8, 0)); wl.append(rt)
         if t["badge"]: b = tk.Label(rt, text=t["badge"], font=("Segoe UI", 8, "bold"), bg="#00c2ff" if deal_badge(t["badge"]) else "#0b5fff", fg="#03203a" if deal_badge(t["badge"]) else "white", padx=8, pady=2, pill=True); b.pack(anchor="e"); wl.append(b)
-        per0 = per_day(self.dlg.pr, t["ram"], t["cpu"]); per = qd_low(per0, "cp"); has_qd = qd_best("cp") is not None
-        pr = tk.Label(rt, text=(f"từ {vnd(per)}" if has_qd else vnd(per)), font=("Segoe UI", 13, "bold"), bg=bg, fg=MONEY, anchor="e"); pr.pack(anchor="e")
+        per = per_day(self.dlg.pr, t["ram"], t["cpu"])     # 11/12k · #95: giá GỐC / ngày y hệt thẻ gói web (trước "từ" + trừ bậc giảm cao nhất + Noel → rẻ hơn web 34%, không mua được)
+        pr = tk.Label(rt, text=vnd(per), font=("Segoe UI", 13, "bold"), bg=bg, fg=MONEY, anchor="e"); pr.pack(anchor="e")
         pd = tk.Label(rt, text="/ ngày", font=("Segoe UI", 8), bg=bg, fg=DIM, anchor="e"); pd.pack(anchor="e"); wl += [pr, pd]
         btn = tk.Label(top, text="Chọn", font=("Segoe UI", 9, "bold"), bg=_mix(acc, CARD, .30), fg=TXT, padx=12, pady=5, cursor="hand2", pill=True)
         btn.pack(side="right", padx=(10, 0)); wl.append(btn)
         more = tk.Frame(body, bg=bg)
         mw = []
         for f in t["fit"]: y = tk.Label(more, text="✓  " + f, font=("Segoe UI", 9), bg=bg, fg=TXT, anchor="w"); y.pack(fill="x"); mw.append(y)
-        z = tk.Label(more, text=(f"≈ từ {vnd(per * 30)} / 30 ngày" if has_qd else f"≈ {vnd(per * 30)} / 30 ngày"), font=("Segoe UI", 8), bg=bg, fg=DIM, anchor="w"); z.pack(fill="x"); mw.append(z)
+        z = tk.Label(more, text=f"≈ {vnd(per * 30)} / 30 ngày", font=("Segoe UI", 8), bg=bg, fg=DIM, anchor="w"); z.pack(fill="x"); mw.append(z)
         def click(_e, t=t): self.dlg.pick_tier(t)
         for w in wl + [more] + mw: w.bind("<Button-1>", click)
         return t, c, btn, more, ic
@@ -5061,9 +5062,9 @@ class OrderDlg(Dlg):
         if self.st.get("maint") and self.prof.get("role") != "admin":           # admin vẫn thuê được khi bảo trì (giống web) để thử máy
             self.loading("Hệ thống đang bảo trì" + (": " + str(self.st.get("maint_msg")) if self.st.get("maint_msg") else "") + ". Vui lòng quay lại sau."); return
         self.s = {"ram": cl(2, p["min_ram"], p["max_ram"]), "cpu": cl(2, p["min_cpu"], p["max_cpu"]), "days": cl(7, p["min_days"], p["max_days"]),
-                  "res": "720x1280", "fps": cl(30, p["min_fps"], p["max_fps"]), "qty": 1, "android": "9", "free": False, "test": False}
+                  "res": "720x1280", "fps": cl(30, p["min_fps"], p["max_fps"]), "qty": 1, "android": AND_DEF, "free": False, "test": False}
         avs = and_list(p); ok = [v for v in avs if not and_why(self.st, v, *self.fit(v))]
-        self.s["android"] = "9" if "9" in ok else (ok[0] if ok else ("9" if "9" in avs else avs[0]))
+        self.s["android"] = AND_DEF if AND_DEF in ok else (ok[0] if ok else (AND_DEF if AND_DEF in avs else avs[0]))   # 11/12k: mặc định Android 12
         if self.want_free and free_live(p): self.set_free(True)
         else: self.build()
 
@@ -5131,7 +5132,7 @@ class OrderDlg(Dlg):
         self.tl = [] if s["free"] or is_test else tiers_list(site)
         need = self.need()
         # ① Hệ điều hành — ô to
-        f = self.step(1, "Chọn hệ điều hành", "Chưa chắc thì chọn Android 9 — ổn định, chạy được nhiều app nhất." if len(avs) > 1 and "9" in avs else "")
+        f = self.step(1, "Chọn hệ điều hành", "Chưa chắc thì cứ để Android 12 (đã chọn sẵn) — chạy được nhiều app nhất." if len(avs) > 1 and AND_DEF in avs else "")
         self.rows.append(AndTiles(self.app, f, [(v, AND_HINT.get(v, "").split(" · ")[0]) for v in avs], get("android"), self.set_android, self.upd,
                                   why=lambda v: and_why(self.st, v, *((self.s["ram"], self.s["cpu"]) if self.s.get("test") else self.fit(v))) if self.prof.get("role") != "admin" else ""))
         self.rows[-1].frame.pack(fill="x", pady=(4, 0))
@@ -5253,7 +5254,7 @@ class OrderDlg(Dlg):
         ands = self.tier_ands(t)
         if ands and s["android"] not in ands:
             free = [v for v in ands if not and_why(self.st, v, t["ram"], t["cpu"])]
-            s["android"] = (free or ands)[0]
+            c = free or ands; s["android"] = AND_DEF if AND_DEF in c else c[0]          # 11/12k: ưu tiên Android 12
             self._tier_msg = f"Gói {t['name']} chạy trên Android {' / '.join(ands)} — đã chuyển sang Android {s['android']}."
         ar, ac = and_lim(p, s["android"]); cl = lambda v, a, b: max(a, min(b, v))
         s["ram"], s["cpu"] = cl(t["ram"], lo("min_ram"), ar), cl(t["cpu"], lo("min_cpu"), ac)
@@ -5390,7 +5391,7 @@ class OrderDlg(Dlg):
             ok = [v for v in and_list(p) if not and_why(self.st, v, s["ram"], s["cpu"])                # chỉ đổi sang bản chứa VỪA cấu hình đang chọn
                   and s["ram"] <= and_lim(p, v)[0] and s["cpu"] <= and_lim(p, v)[1]]
             if ok:
-                nv = "9" if "9" in ok else ok[0]
+                nv = AND_DEF if AND_DEF in ok else ok[0]
                 if nv != s["android"]: s["android"] = nv; self.app.root.after_idle(lambda: self.alive and self.build())
         for r in self.rows: r.paint()
         need = self.need()
@@ -5466,7 +5467,7 @@ class OrderDlg(Dlg):
             what = f"🧪 {cp_test_name(site)} · Android {s['android']} · {s['ram']}GB · {s['cpu']} nhân · {s['days']} ngày · {s['res']} · {s['fps']} FPS"
             if not mb.askyesno("Xác nhận thuê gói test", what + f"\n\nGiá cố định: {vnd(price)}", parent=self.win): return
             self.go.config(state="disabled", text="Đang tạo đơn…")
-            args = {"p_android": s["android"] or "9", "p_res": s["res"], "p_fps": s["fps"], "p_name": None}
+            args = {"p_android": s["android"] or AND_DEF, "p_res": s["res"], "p_fps": s["fps"], "p_name": None}
             def done_test(_r):
                 notify_admin(f"🧪 <b>Đơn GÓI TEST ĐT đám mây</b> — app PC\n1 máy × Android {s['android']} · "
                              f"{s['ram']}GB / {s['cpu']} nhân / {s['days']} ngày / {s['res']} / {s['fps']} FPS\nGiá: {vnd(price)}"

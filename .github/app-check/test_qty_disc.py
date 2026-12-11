@@ -132,12 +132,18 @@ ck("RealPhone.java áp QtyDisc cho thẻ + chip + hộp đặt + xác nhận",
    "QtyDisc.fetch(false)" in RP_J and 'QtyDisc.badge("real")' in RP_J
    and 'QtyDisc.low(lowDay(), "real")' in RP_J and 'QtyDisc.apply(sub0, "real", qty[0])' in RP_J
    and 'QtyDisc.hint("real", qty[0], sub0)' in RP_J)
-ck("MainActivity.java + Tiers.java áp QtyDisc cho trang Thuê máy + thẻ gói + hộp đặt ĐT đám mây",
+ck("MainActivity.java áp QtyDisc cho trang Thuê máy + hộp đặt ĐT đám mây",
    "QtyDisc.load(this::qdChanged)" in MA_J and 'QtyDisc.badge("cp")' in MA_J
-   and 'QtyDisc.low(perDay(t.ram, t.cpu), "cp")' in MA_J and 'QtyDisc.apply(sub0, "cp", sQty)' in MA_J
-   and 'QtyDisc.hint("cp", sQty, sub0)' in MA_J and 'QtyDisc.best("cp")' in TR_J)
+   and 'QtyDisc.apply(sub0, "cp", sQty)' in MA_J and 'QtyDisc.hint("cp", sQty, sub0)' in MA_J)
+ck("11/12k · #95: thẻ gói ĐT đám mây hiện giá GỐC / ngày như web — không \"từ\", không trừ bậc giảm cao nhất / Noel",
+   "Tiers.Card cd = new Tiers.Card(this, t, perDay(t.ram, t.cpu), ands, busy," in MA_J and 'QtyDisc.low(perDay(t.ram, t.cpu), "cp")' not in MA_J
+   and "TextView p = Ui.text(c, Ui.vnd(perDay), 17, Ui.MONEY, true);" in TR_J and 'QtyDisc.best("cp")' not in TR_J)
 
 print("4. app PC — logic + REST + hộp thuê + bản dịch tiếng Anh")
+PCS = open(os.path.join(ROOT, "pc-client", "bluepc.py"), encoding="utf-8").read()
+ck("11/12k · #95: app PC thẻ gói ĐT đám mây hiện giá GỐC / ngày như web (không \"từ\", không trừ bậc giảm cao nhất / Noel)",
+   'per = per_day(self.dlg.pr, t["ram"], t["cpu"])' in PCS and 'per = qd_low(per0, "cp")' not in PCS
+   and 'text=vnd(per), font=("Segoe UI", 13, "bold")' in PCS and 'text=f"≈ {vnd(per * 30)} / 30 ngày"' in PCS)
 sys.path.insert(0, os.path.join(ROOT, "pc-client"))
 d = tempfile.mkdtemp(); os.environ["APPDATA"] = d; os.environ["HOME"] = d
 os.makedirs(os.path.join(d, "BlueRobloxPC"), exist_ok=True)

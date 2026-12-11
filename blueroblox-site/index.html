@@ -9306,7 +9306,7 @@ const CP_GRACE_MIN = 30;
 const CP_DEF = { price_ram_gb_day: 2500, price_cpu_day: 2000, min_ram: 1, max_ram: 16, min_cpu: 1, max_cpu: 16, min_days: 1, max_days: 90, min_fps: 10, max_fps: 120 };
 const CP_CARD_DEF = { name: "Điện thoại đám mây (Cloud Phone)", feats: "Android 24/7, Chạy game, App PC + Android mượt",
   desc: "Thuê điện thoại Android chạy trên cloud — tự chọn RAM, CPU, số ngày. Cài game, treo acc, điều khiển mượt bằng app máy tính (Windows) hoặc app Android." };
-let CPpricing = null, cpSel = { ram: 2, cpu: 2, days: 7, res: "720x1280", fps: 30, qty: 1, android: "9", node: "" }, myCloud = [], cpPollT = null;
+let CPpricing = null, cpSel = { ram: 2, cpu: 2, days: 7, res: "720x1280", fps: 30, qty: 1, android: "12", node: "" }, myCloud = [], cpPollT = null;
 function cpAndLim(v) {         // trần 1 máy của bản Android v = min(trần chung trong bảng giá, trần của bản Android đó)
   const b = CPpricing || CP_DEF, al = b.android_limits && typeof b.android_limits === "object" ? b.android_limits : {};
   const d = { ...(CP_AND_LIM[v] || CP_AND_LIM["9"]), ...(al[v] || {}) };
@@ -9684,7 +9684,10 @@ function cpResChips() {
 }
 // HỆ ĐIỀU HÀNH: bản Android đang bán — đúng thứ tự admin nhập ở cloudphone_pricing.android_versions (VD "9,12,7"); trống → Android 9
 const cpAndList = () => { const l = String((CPpricing && CPpricing.android_versions) || "9").split(",").map(s => s.trim()).filter((v, i, a) => /^\d{1,2}$/.test(v) && a.indexOf(v) === i); return l.length ? l : ["9"]; };
-const CP_AND_HINT = { "9": ["Ổn định · phổ biến", "Stable · popular"], "12": ["Mới", "New"], "15": ["Mới nhất", "Newest"], "7": ["Nhẹ", "Light"] };
+/* 11/12k · #97 (chủ shop): web · app điện thoại · app PC đều CHỌN SẴN Android 12 — khách hay bấm nhầm Android 9 (nhiều app không chạy);
+   muốn Android 9 / 15 thì khách tự bấm. Bản 12 hết chỗ / bảo trì / không bán → bản đầu tiên còn chỗ (theo thứ tự admin nhập). */
+const CP_AND_DEF = "12";
+const CP_AND_HINT = { "9": ["Bản cũ", "Older"], "12": ["Khuyên dùng · chạy nhiều app nhất", "Recommended · runs the most apps"], "15": ["Mới nhất", "Newest"], "7": ["Nhẹ", "Light"] };
 /* Chỗ trống từng bản Android — RPC cloudphone_status trả android: {"9": {online, free_ram, free_cpu}, "12": {…}} */
 const cpAndMap = () => CPstatus && CPstatus.android && typeof CPstatus.android === "object" ? CPstatus.android : null;
 /* 11/12e · SQL v95: mỗi bản Android có thêm "rooms" = [[RAM trống, nhân trống], …] của TỪNG máy chủ (đã trừ ngưỡng tự ngừng + đơn đang chờ).
@@ -9723,9 +9726,9 @@ function cpAndWhy(v) {        // "" = còn chỗ · "off" = máy chủ bản nà
   const l = cpAndLim(v), q = cpSel.qty || 1;          // chuyển sang bản v thì RAM/CPU tự kẹp theo trần của bản v → so với cấu hình SAU khi kẹp
   return cpFits(a, Math.min(cpSel.ram, l.ram), Math.min(cpSel.cpu, l.cpu), q) ? "" : "full";      // 11/12e: theo từng máy chủ (rooms)
 }
-function cpAndPick() {        // mặc định Android 9; bản 9 hết chỗ / bảo trì → bản đầu tiên còn chỗ
+function cpAndPick() {        // 11/12k: mặc định Android 12 (CP_AND_DEF); bản 12 hết chỗ / bảo trì → bản đầu tiên còn chỗ
   const l = cpAndList(), ok = l.filter(v => !cpAndWhy(v));
-  return ok.includes("9") ? "9" : ok[0] || (l.includes("9") ? "9" : l[0]);
+  return ok.includes(CP_AND_DEF) ? CP_AND_DEF : ok[0] || (l.includes(CP_AND_DEF) ? CP_AND_DEF : l[0]);
 }
 /* Gợi ý cấu hình theo nhu cầu (bấm để điền sẵn) */
 const CP_GUIDE = [
@@ -9751,7 +9754,7 @@ document.addEventListener("click", e => {
 function cpAndChips() {       // vẽ lại mỗi lần đổi cấu hình (cpOrderUpd) → bản không đủ RAM/CPU cho cấu hình mới tự mờ "Hết chỗ"
   const box = $("cp-and"); if (!box) return;
   const l0 = cpAndList();
-  if (!l0.includes(cpSel.android)) cpSel.android = l0.includes("9") ? "9" : l0[0];
+  if (!l0.includes(cpSel.android)) cpSel.android = cpAndPick();          // 11/12k: bản đang chọn không còn bán → Android 12 (hết chỗ → bản còn chỗ)
   const lb = $("cp-and-l"); if (lb) lb.textContent = L("Hệ điều hành", "Operating system");
   box.innerHTML = l0.map(v => {
     const why = cpAndWhy(v), h = CP_AND_HINT[v], on = v === cpSel.android, a = (cpAndMap() || {})[v] || {};
@@ -9789,8 +9792,8 @@ async function openCpOrder(wantFree, wantTest) {
     else nt.innerHTML = LANG === "en" ? "Every phone is a <b>brand-new</b> Android device with no one else's data or Gmail account. When it expires it pauses; renew within <b>30 minutes</b> or the phone and all its data are deleted." : nt.dataset.def; } } catch (e) {}
   try { cpTestHide(false); } catch (e) {}           // 11/12b: lần trước đóng bảng lúc đang chọn gói test → trả các ô về như cũ
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
-  cpSel = { ram: clamp(2, p.min_ram, p.max_ram), cpu: clamp(2, p.min_cpu, p.max_cpu), days: clamp(7, p.min_days, p.max_days), res: "720x1280", fps: clamp(30, p.min_fps, p.max_fps), qty: 1, android: "9", node: "" };
-  cpSel.android = cpAndPick();                       // hệ điều hành mặc định Android 9 (hết chỗ / bảo trì → bản đầu tiên còn chỗ)
+  cpSel = { ram: clamp(2, p.min_ram, p.max_ram), cpu: clamp(2, p.min_cpu, p.max_cpu), days: clamp(7, p.min_days, p.max_days), res: "720x1280", fps: clamp(30, p.min_fps, p.max_fps), qty: 1, android: CP_AND_DEF, node: "" };
+  cpSel.android = cpAndPick();                       // 11/12k · #97: hệ điều hành mặc định Android 12 (hết chỗ / bảo trì → bản đầu tiên còn chỗ)
   cpRamCpu();
   cpChips("cp-days", CP_DAYS.filter(v => v >= p.min_days && v <= p.max_days), "days", " ngày");
   cpChips("cp-fps", CP_FPS.filter(v => v >= p.min_fps && v <= p.max_fps), "fps", " FPS");
@@ -9860,7 +9863,7 @@ async function cpBuy() {
     if (n2 !== cpSel.node) { cpSel.node = n2; cpSrvChips(); }
   }
   const node = isAdmin() && cpSel.node ? cpSel.node : "";                          // chọn máy chủ: CHỈ admin (SQL cũng chặn khách)
-  const args = { p_ram: cpSel.ram, p_cpu: cpSel.cpu, p_days: cpSel.days, p_res: cpSel.res, p_name: null, p_fps: cpSel.fps, p_qty: cpSel.qty, p_android: cpSel.android || "9", ...(free ? { p_free: true } : {}), ...(code ? { p_promo: code } : {}), ...(bu > 0 ? { p_blue: true } : {}) };
+  const args = { p_ram: cpSel.ram, p_cpu: cpSel.cpu, p_days: cpSel.days, p_res: cpSel.res, p_name: null, p_fps: cpSel.fps, p_qty: cpSel.qty, p_android: cpSel.android || CP_AND_DEF, ...(free ? { p_free: true } : {}), ...(code ? { p_promo: code } : {}), ...(bu > 0 ? { p_blue: true } : {}) };
   const { error } = await sb.rpc(node ? "cloudphone_order_at" : "cloudphone_order_custom", node ? { p_node: node, ...args } : args);
   if (error) { if (!free) prmFail("cpn", error); $("cp-err").textContent = errMsg(error); if (/BLUE_/.test(error.message || "")) blueLoad().then(() => cpOrderUpd()); return; }
   const _cpAr = $("cp-ar-cb") && $("cp-ar-cb").checked && !free; if ($("cp-ar-cb")) $("cp-ar-cb").checked = false;
@@ -13006,8 +13009,8 @@ const HELP = [
    `<ul><li>Bấm <b>Đăng nhập</b> ở góc trên (đăng ký bằng email nếu chưa có tài khoản).</li><li>Bấm <b>Nạp tiền</b> → chọn chuyển khoản / thẻ cào / USDT… → làm theo hướng dẫn, tiền vào tài khoản tự động.</li><li>Khi có <b>ưu đãi miễn phí</b>, bạn nhận máy 0đ không cần nạp (mỗi tài khoản 1 máy).</li></ul>`,
    `<ul><li>Tap <b>Sign in</b> at the top (register with email if you're new).</li><li>Tap <b>Top up</b> → pick a method → follow the steps; your balance updates automatically.</li><li>During a <b>free trial</b> promo you can get a phone for free (one per account).</li></ul>`],
   ["Thuê máy", "Rent a phone",
-   `<ul><li>Bấm <b>Thuê điện thoại đám mây</b> (hoặc tab <b>Thuê máy</b> trong app).</li><li>Chọn <b>hệ điều hành</b>: <b>Android 9</b> (ổn định), <b>Android 12</b> (mới nhất) hoặc <b>Android 7</b> (nhẹ).</li><li>Bấm 1 <b>gợi ý cấu hình</b> cho nhanh: treo app 2GB · game 3D tối thiểu 4GB · 4 nhân · treo 2–4 tab game nên 8GB · 6–8 nhân.</li><li>Chọn số ngày, số máy → bấm <b>Thuê</b>. Máy được tạo trong <b>2–3 phút</b>, trang tự cập nhật.</li></ul>`,
-   `<ul><li>Tap <b>Rent a cloud phone</b> (or the <b>Rent</b> tab in the app).</li><li>Pick an <b>operating system</b>: <b>Android 9</b> (stable), <b>Android 12</b> (newest) or <b>Android 7</b> (light).</li><li>Tap a <b>preset</b>: apps 2GB · 3D games at least 4GB · 4 cores · 2–4 game tabs 8GB · 6–8 cores.</li><li>Choose days and quantity → <b>Rent</b>. The phone is ready in <b>2–3 minutes</b>.</li></ul>`],
+   `<ul><li>Bấm <b>Thuê điện thoại đám mây</b> (hoặc tab <b>Thuê máy</b> trong app).</li><li>Chọn <b>hệ điều hành</b>: web / app đã chọn sẵn <b>Android 12</b> (khuyên dùng — chạy được nhiều app nhất); cần bản khác (Android 9 · 15…) thì bấm vào bản đó.</li><li>Bấm 1 <b>gợi ý cấu hình</b> cho nhanh: treo app 2GB · game 3D tối thiểu 4GB · 4 nhân · treo 2–4 tab game nên 8GB · 6–8 nhân.</li><li>Chọn số ngày, số máy → bấm <b>Thuê</b>. Máy được tạo trong <b>2–3 phút</b>, trang tự cập nhật.</li></ul>`,
+   `<ul><li>Tap <b>Rent a cloud phone</b> (or the <b>Rent</b> tab in the app).</li><li>Pick an <b>operating system</b>: <b>Android 12</b> is pre-selected (recommended — runs the most apps); tap another version (Android 9 · 15…) if you need it.</li><li>Tap a <b>preset</b>: apps 2GB · 3D games at least 4GB · 4 cores · 2–4 game tabs 8GB · 6–8 cores.</li><li>Choose days and quantity → <b>Rent</b>. The phone is ready in <b>2–3 minutes</b>.</li></ul>`],
   ["Mở & điều khiển máy", "Open & control your phone",
    `<ul><li>Vào <b>Máy của tôi</b> → bấm <b>Mở trong app</b> → mở bằng <b>app máy tính (Windows)</b> hoặc <b>app Android</b>. Chưa có app? Tải về, đăng nhập cùng tài khoản là thấy máy.</li><li><b>iPhone, iPad, Mac:</b> bấm <b>Mở máy</b> là điều khiển ngay trên trình duyệt (mọi iPhone — iOS 16.4 trở lên mượt nhất). Mẹo: Chia sẻ → <b>Thêm vào MH chính</b> để mở như app.</li><li>Bấm / kéo trên màn hình như điện thoại thật. Trên máy tính gõ phím trực tiếp, <kbd>Ctrl</kbd>+<kbd>V</kbd> để dán chữ (có dấu).</li><li>Nút bên cạnh: Quay lại · Màn chính · Đa nhiệm · Âm lượng · Xoay · Chụp màn · Toàn màn.</li><li>Máy chạy <b>24/7</b> — bạn tắt trình duyệt / tắt máy vẫn chạy.</li></ul>`,
    `<ul><li>Go to <b>My phones</b> → <b>Open in app</b> → open it with the <b>PC app (Windows)</b> or the <b>Android app</b>. No app yet? Download it and sign in with the same account to see your phones.</li><li><b>iPhone, iPad, Mac:</b> tap <b>Open phone</b> to control it right in the browser (any iPhone — iOS 16.4+ is smoothest). Tip: Share → <b>Add to Home Screen</b> to open it like an app.</li><li>Tap / swipe like a real phone. On PC you can type directly and paste with <kbd>Ctrl</kbd>+<kbd>V</kbd>.</li><li>Side buttons: Back · Home · Recents · Volume · Rotate · Screenshot · Full screen.</li><li>The phone runs <b>24/7</b> — it keeps going when you close the browser.</li></ul>`],
@@ -13310,7 +13313,7 @@ document.addEventListener("click", e => {          // nút 🧪 trên thẻ: m�
 async function cpBuyTest() {
   const c = cpTestCfg(), price = cpTestPrice();
   if (profile.balance < price) { show("cporderdlg", false); openTopup(Math.max(+SITE.minTop || 10000, Math.ceil((price - profile.balance) / 1000) * 1000)); return; }
-  const { error } = await sb.rpc("cloudphone_order_test", { p_android: cpSel.android || "9", p_res: cpSel.res, p_fps: cpSel.fps, p_name: null });
+  const { error } = await sb.rpc("cloudphone_order_test", { p_android: cpSel.android || CP_AND_DEF, p_res: cpSel.res, p_fps: cpSel.fps, p_name: null });
   if (error) { $("cp-err").textContent = /cloudphone_order_test|Could not find the function/i.test(error.message || "") ? L("Gói test chưa sẵn sàng — vui lòng thử lại sau.", "The test plan isn't ready yet — try again later.") : errMsg(error); return; }
   show("cporderdlg", false); await loadProfile(); renderUser(); try { cbSoon(); } catch (e) {}
   CPpricing = null; cpLoadPricing().then(() => { try { renderGrid(); } catch (e) {} });
@@ -13642,7 +13645,7 @@ function prGiftOpts() {      // bản Android đang bán + độ phân giải / 
   const a = $("pg-and"); if (!a) return;
   const cur = a.value, l = cpAndList(), p = CPpricing || CP_DEF;
   a.innerHTML = l.map(v => `<option value="${esc(v)}">Android ${esc(v)}</option>`).join("");
-  a.value = l.includes(cur) ? cur : (l.includes("9") ? "9" : l[0]);
+  a.value = l.includes(cur) ? cur : (l.includes(CP_AND_DEF) ? CP_AND_DEF : l[0]);
   const r = $("pg-res"); if (!r.options.length) r.innerHTML = CP_RES.map(([v, n]) => `<option value="${v}"${v === "720x1280" ? " selected" : ""}>${n} · ${v}</option>`).join("");
   const f = $("pg-fps"), fc = +f.value || 30, fl = CP_FPS.filter(v => v >= +p.min_fps && v <= +p.max_fps), fo = fl.length ? fl : [30];
   f.innerHTML = fo.map(v => `<option value="${v}">${v} FPS</option>`).join(""); f.value = String(fo.includes(fc) ? fc : fo[0]);
@@ -14885,7 +14888,7 @@ function cpTierPick(id) {
   const t = cpTiers().find(x => String(x.id) === String(id)); if (!t || typeof cpSel !== "object" || !cpSel || cpSel.free) return;
   const ands = cpTierAnds(t);
   if (ands.length && !ands.some(a => a.v === cpSel.android)) {          // bản đang chọn không đủ trần (VD Android 9 tối đa 8GB) → chuyển bản
-    const ok = ands.find(a => !a.why) || ands[0];
+    const ok = ands.find(a => !a.why && a.v === CP_AND_DEF) || ands.find(a => !a.why) || ands[0];     // 11/12k: ưu tiên Android 12
     cpSel.android = ok.v;
     toast(L(`Gói ${t.name} chạy trên Android ${ands.map(a => a.v).join(" / ")} — đã chuyển sang Android ${ok.v}.`, `${t.name} runs on Android ${ands.map(a => a.v).join(" / ")} — switched to Android ${ok.v}.`));
   }
@@ -14998,10 +15001,10 @@ document.addEventListener("input", e => { if (typeof cpSel === "object" && cpSel
 cpAndChips = function () {                    // bước 1: ô hệ điều hành to, chia đều (PC + điện thoại)
   const box = $("cp-and"); if (!box || typeof cpSel !== "object" || !cpSel) return;
   const l0 = cpAndList();
-  if (!l0.includes(cpSel.android)) cpSel.android = l0.includes("9") ? "9" : l0[0];
+  if (!l0.includes(cpSel.android)) cpSel.android = cpAndPick();          // 11/12k: bản đang chọn không còn bán → Android 12 (hết chỗ → bản còn chỗ)
   const lb = $("cp-and-l"); if (lb) lb.textContent = L("Chọn hệ điều hành", "Choose Android version");
   const sub = $("cp-and-sub");
-  if (sub) sub.textContent = l0.length < 2 ? "" : l0.includes("9") ? L("Chưa chắc thì chọn Android 9 — ổn định, chạy được nhiều app nhất.", "Not sure? Android 9 is the most stable and runs the most apps.") : L("Bấm để chọn bản Android cho máy.", "Tap to pick the Android version.");
+  if (sub) sub.textContent = l0.length < 2 ? "" : l0.includes(CP_AND_DEF) ? L("Chưa chắc thì cứ để Android 12 (đã chọn sẵn) — chạy được nhiều app nhất.", "Not sure? Keep Android 12 (pre-selected) — it runs the most apps.") : L("Bấm để chọn bản Android cho máy.", "Tap to pick the Android version.");
   box.className = "cpand cpav"; box.style.setProperty("--n", Math.max(1, Math.min(l0.length, 4)));
   box.innerHTML = l0.map(v => {
     const why = cpAndWhy(v), h = CP_AND_HINT[v], on = v === cpSel.android, a = (cpAndMap() || {})[v] || {};

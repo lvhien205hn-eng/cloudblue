@@ -113,14 +113,17 @@ public class MainActivity extends Activity {
         int gr = price == null ? r : price.optInt("max_ram", r), gc = price == null ? c : price.optInt("max_cpu", c);
         return new int[]{Math.max(1, Math.min(Math.min(r, gr <= 0 ? r : gr), 16)), Math.max(1, Math.min(Math.min(c, gc <= 0 ? c : gc), 16))};
     }
-    /** Mặc định Android 9; bản 9 hết chỗ / bảo trì → bản đầu tiên còn chỗ. */
+    /** 11/12k · #97 (chủ shop): web · app điện thoại · app PC đều CHỌN SẴN Android 12 — khách hay bấm nhầm Android 9 (nhiều app không chạy);
+     *  muốn 9 / 15 thì khách tự bấm. */
+    static final String AND_DEF = "12";
+    /** Mặc định Android 12; bản 12 hết chỗ / bảo trì / không bán → bản đầu tiên còn chỗ (theo thứ tự admin nhập). */
     String andPick() {
         java.util.List<String> l = andList(), ok = new java.util.ArrayList<>();
         for (String v : l) if (andWhy(v).isEmpty()) ok.add(v);
-        return ok.contains("9") ? "9" : !ok.isEmpty() ? ok.get(0) : l.contains("9") ? "9" : l.get(0);
+        return ok.contains(AND_DEF) ? AND_DEF : !ok.isEmpty() ? ok.get(0) : l.contains(AND_DEF) ? AND_DEF : l.get(0);
     }
     static String andHint(String v) {
-        return "9".equals(v) ? Ui.L("Ổn định · phổ biến", "Stable · popular") : "12".equals(v) ? Ui.L("Mới", "New") : "15".equals(v) ? Ui.L("Mới nhất", "Newest")
+        return "9".equals(v) ? Ui.L("Bản cũ", "Older") : "12".equals(v) ? Ui.L("Khuyên dùng", "Recommended") : "15".equals(v) ? Ui.L("Mới nhất", "Newest")
                 : "7".equals(v) ? Ui.L("Nhẹ", "Light") : "";
     }
     /** Vẽ lại các nút bản Android theo chỗ trống hiện tại (đổi RAM/CPU là cập nhật ngay). */
@@ -320,6 +323,7 @@ public class MainActivity extends Activity {
     }
 
     // ---------------- Tải dữ liệu ----------------
+    private String priceSig = null;                  // 11/12k · #95: dấu bảng giá lần tải trước
     void refresh() {
         h.removeCallbacks(poll);
         if (destroyed) return;
@@ -332,6 +336,9 @@ public class MainActivity extends Activity {
             if (destroyed) return;                   // màn này đã đóng (xoay máy…) → bỏ kết quả, không hẹn tải lại
             JSONObject[] o = (JSONObject[]) r[0];
             prof = o[0]; price = clampHard(o[1]); status = o[2]; phones = (JSONArray) r[1];
+            String psig = String.valueOf(price);           // 11/12k · #95: admin vừa sửa bảng giá trên web → trang Thuê máy đang mở vẽ lại (trước chỉ vẽ lần đầu, thẻ gói giữ giá cũ)
+            boolean priceNew = priceSig != null && !psig.equals(priceSig);
+            priceSig = psig;
             balTop.setText("💰 " + Ui.vnd(prof.optDouble("balance", 0)));
             if (System.currentTimeMillis() - Blue.at > 60_000L) Blue.load(this::blueChanged);
             if (System.currentTimeMillis() - Offers.at > 120_000L) Offers.load(this::offersChanged);
@@ -346,7 +353,7 @@ public class MainActivity extends Activity {
             else if (tab == 2) { if (!uiDrag) renderAccount(); }   // đang kéo thanh cỡ giao diện → khoan vẽ lại (thanh kéo biến mất dưới tay)
             else if (tab == 3) { if (!loaded || prof.optDouble("balance", 0) != vpsBal) renderVps(); }   // VPS GPU: vẽ lại khi số dư đổi (nạp / mua xong)
             else if (tab == 4) { if (!loaded || prof.optDouble("balance", 0) != vmBal) renderVm(); }     // VPS NVMe: như trên
-            else if (!loaded) renderRent();          // lần đầu: vẽ lại bảng thuê với giá và giới hạn thật
+            else if (!loaded || priceNew) renderRent();          // lần đầu / bảng giá vừa đổi: vẽ lại bảng thuê với giá và giới hạn thật
             loaded = true;
             boolean pending = false;
             for (int i = 0; i < phones.length(); i++) if ("pending".equals(phones.optJSONObject(i).optString("status"))) pending = true;
@@ -2039,7 +2046,7 @@ public class MainActivity extends Activity {
         // ① Hệ điều hành — ô to, bấm là chọn
         LinearLayout s1 = Ui.col(this, 12);
         s1.addView(stepHead("1", Ui.L("Chọn hệ điều hành", "Choose Android version"),
-                avs.size() > 1 && avs.contains("9") ? Ui.L("Chưa chắc thì chọn Android 9 — ổn định, chạy được nhiều app nhất.", "Not sure? Android 9 is the most stable and runs the most apps.") : ""), Ui.fill());
+                avs.size() > 1 && avs.contains(AND_DEF) ? Ui.L("Chưa chắc thì cứ để Android 12 (đã chọn sẵn) — chạy được nhiều app nhất.", "Not sure? Keep Android 12 (pre-selected) — it runs the most apps.") : ""), Ui.fill());
         for (String v : avs) {
             FrameLayout tile = andTile(v);
             tile.setOnClickListener(x -> {
@@ -2080,7 +2087,8 @@ public class MainActivity extends Activity {
             final Tiers.T t = tl.get(i);
             final java.util.List<String> ands = new java.util.ArrayList<>(), busy = new java.util.ArrayList<>();
             for (String v : avs) { int[] l2 = andLim(v); if (t.ram <= l2[0] && t.cpu <= l2[1]) { ands.add(v); if (!andWhy(v, t.ram, t.cpu).isEmpty()) busy.add(v); } }
-            Tiers.Card cd = new Tiers.Card(this, t, QtyDisc.low(perDay(t.ram, t.cpu), "cp"), ands, busy, ands.size() < avs.size() || !busy.isEmpty(), () -> pickTier(t, ands, busy));
+            // 11/12k · #95: giá GỐC / ngày y hệt thẻ gói web (trước = giá trừ bậc giảm cao nhất + Noel, kèm "từ" → app rẻ hơn web 34%, không ai mua được giá đó)
+            Tiers.Card cd = new Tiers.Card(this, t, perDay(t.ram, t.cpu), ands, busy, ands.size() < avs.size() || !busy.isEmpty(), () -> pickTier(t, ands, busy));
             tcs.add(cd);
             s2.addView(cd.view, Ui.fill());
         }
@@ -2334,7 +2342,7 @@ public class MainActivity extends Activity {
         Api.bg(() -> {
             if (isTest) {                                       // 11/12d · 🧪 gói test → RPC riêng (SQL v94)
                 JSONObject a = new JSONObject()
-                        .put("p_android", sAnd.isEmpty() ? "9" : sAnd)
+                        .put("p_android", sAnd.isEmpty() ? andPick() : sAnd)
                         .put("p_res", sRes)
                         .put("p_fps", sFps)
                         .put("p_name", JSONObject.NULL);
@@ -2342,7 +2350,7 @@ public class MainActivity extends Activity {
             }
             JSONObject a = new JSONObject().put("p_ram", sRam).put("p_cpu", sCpu).put("p_days", sDays)
                     .put("p_res", sRes).put("p_name", JSONObject.NULL).put("p_fps", sFps).put("p_qty", sFree ? 1 : sQty)
-                    .put("p_android", sAnd.isEmpty() ? "9" : sAnd).put("p_free", sFree);
+                    .put("p_android", sAnd.isEmpty() ? andPick() : sAnd).put("p_free", sFree);
             if (code != null) a.put("p_promo", code);
             if (blue) a.put("p_blue", true);
             try { return Api.rpc("cloudphone_order_custom", a); }
@@ -2425,6 +2433,7 @@ public class MainActivity extends Activity {
         if (!ands.isEmpty() && !ands.contains(sAnd)) {
             String nv = ands.get(0);
             for (String v : ands) if (!busy.contains(v)) { nv = v; break; }
+            if (ands.contains(AND_DEF) && !busy.contains(AND_DEF)) nv = AND_DEF;          // 11/12k: ưu tiên Android 12
             sAnd = nv;
             String all = android.text.TextUtils.join(" / ", ands);
             Ui.toast(this, Ui.L("Gói " + t.name + " chạy trên Android " + all + " — đã chuyển sang Android " + nv + ".",
