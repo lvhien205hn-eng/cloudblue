@@ -613,7 +613,7 @@ final class PcVps {
         c.addView(Ui.muted(a, Ui.L("✓ Đã copy nội dung dưới đây. Bấm 1 kênh để mở, dán và gửi cho admin — shop xử lý ngay.",
                 "✓ Copied. Open a channel, paste and send it to the admin.")));
         TextView m = Ui.text(a, msg, 12.5f, Ui.FG, false);
-        m.setTypeface(android.graphics.Typeface.MONOSPACE);
+        m.setTypeface(Ui.font(Ui.W500));                                  // 12/12a: nội dung có chữ Việt → Be Vietnam Pro (hết monospace)
         m.setTextIsSelectable(true);
         m.setPadding(Ui.dp(12), Ui.dp(10), Ui.dp(12), Ui.dp(10));
         m.setBackground(Ui.round(Color.argb(40, 0, 0, 0), 12, Color.argb(60, 159, 180, 216)));

@@ -1151,7 +1151,7 @@ public class MainActivity extends Activity {
         final boolean expired = "expired".equals(p.optString("status"));
         final TextView t = Ui.text(this, "", full ? 13.5f : 11, Ui.MUTED, false);
         if (!full) t.setSingleLine(true);
-        final Typeface bold = Typeface.create("sans-serif-medium", Typeface.BOLD);
+        final Typeface bold = Ui.font(Ui.W700), reg = Ui.font(Ui.W400);              // 12/12a: Be Vietnam Pro đúng nét (hết phông đậm giả của máy)
         Runnable r = () -> {
             long remain = exp - System.currentTimeMillis();
             if (!full) {
@@ -1166,7 +1166,7 @@ public class MainActivity extends Activity {
             }
             t.setText(s);
             t.setTextColor(remain <= 0 ? Ui.BAD : remain < 86400000L ? Ui.WAIT : Ui.MUTED);
-            t.setTypeface(remain < 86400000L ? bold : Typeface.DEFAULT);
+            t.setTypeface(remain < 86400000L ? bold : reg);
         };
         r.run();
         into.add(r);
@@ -1737,8 +1737,9 @@ public class MainActivity extends Activity {
         LinearLayout b = Ui.card(this);
         LinearLayout r = Ui.row(this, 10);
         TextView t = Ui.text(this, code, 24, Ui.FG, true);
-        t.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
-        t.setLetterSpacing(.15f);
+        t.setTypeface(Ui.font(Ui.W800));                                   // 12/12a: hết monospace — mã ASCII, giãn nhẹ cho dễ đọc
+        Ui.num(t);
+        t.setLetterSpacing(.08f);
         r.addView(t, Ui.weight(1));
         Button cp = Ui.button(this, "📋 Copy", Ui.PRIMARY);
         cp.setOnClickListener(v -> copyCode(code));

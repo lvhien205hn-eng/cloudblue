@@ -284,7 +284,8 @@ public class ControlActivity extends Activity {
         stage.addView(sink, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.START));
 
         stats = Ui.text(this, "", 11, Color.WHITE, false);
-        stats.setTypeface(Typeface.MONOSPACE);
+        stats.setTypeface(Ui.font(Ui.W500));                    // 12/12a: chuỗi có chữ Việt → Be Vietnam Pro + số thẳng cột (hết monospace)
+        Ui.num(stats);
         stats.setBackground(Ui.round(Color.argb(150, 0, 0, 0), 6, 0));
         stats.setPadding(Ui.dp(6), Ui.dp(2), Ui.dp(6), Ui.dp(2));
         stats.setVisibility(showStats ? View.VISIBLE : View.GONE);
@@ -2060,7 +2061,7 @@ public class ControlActivity extends Activity {
             super(c);
             paint.setColor(Ui.MUTED);
             paint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, Ui.sp(10f), c.getResources().getDisplayMetrics()));
-            paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            paint.setTypeface(Ui.font(Ui.W500));
         }
 
         void setText(String s) {

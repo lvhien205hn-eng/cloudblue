@@ -240,7 +240,7 @@ final class MacroTool {
                 if (W <= 0 || H <= 0) return;
                 float m = Math.min(W, H);
                 pTxt.setTextSize(Ui.dp(11));
-                pTxt.setFakeBoldText(true);
+                pTxt.setTypeface(Ui.font(Ui.W700));                       // 12/12a: Be Vietnam Pro nét đậm thật (không làm đậm giả)
                 pBg.setStyle(Paint.Style.FILL);
                 pBg.setColor(0xDD060C22);
 
