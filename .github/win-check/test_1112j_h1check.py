@@ -72,6 +72,7 @@ HR.set_home(home)
 # Chốt an toàn cho CẢ bài thử: không SSDP thật, không đoán modem thật, không DoH / GitHub / 1.1.1.1 thật
 HR.ssdp_search = lambda *a, **k: []
 HR.detect_lan_ip = lambda: NOTLAN
+UPNP_WAN_REAL = HR.upnp_wan_ip                         # 12/12a: giữ bản thật để thử riêng (luôn qua modem giả)
 HR.upnp_wan_ip = lambda *a, **k: None
 HR.dns_check = lambda *a, **k: None
 HR.latest_gen = lambda c: None
@@ -90,6 +91,7 @@ ST = "urn:schemas-upnp-org:service:WANIPConnection:1"
 class IGD:
     def __init__(s):
         s.table, s.order, s.calls, s.fail_add = {}, [], [], None
+        s.flaky, s.strict, s.no_del = {}, False, set()       # 12/12a: cổng rớt kết nối N lần · 718 cả khi trỏ đúng máy · không cho xoá (606)
         igd = s
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -115,6 +117,9 @@ class IGD:
                 req = self.rfile.read(n).decode("utf-8")
                 act = (self.headers.get("SOAPAction") or "").strip().strip('"').split("#")[-1]
                 code, out = igd.handle(act, dict(re.findall(r"<(New\w+)>([^<]*)</\1>", req)))
+                if code == -1:                                 # modem bận: đóng kết nối không trả lời → máy trạm thấy lỗi mạng (mã 0)
+                    self.close_connection = True
+                    return
                 if code == 200:
                     b = ('<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:%sResponse xmlns:u="%s">%s'
                          '</u:%sResponse></s:Body></s:Envelope>' % (act, ST, "".join("<%s>%s</%s>" % (k, v, k) for k, v in out.items()), act)).encode()
@@ -140,8 +145,11 @@ class IGD:
         if act == "AddPortMapping":
             if s.fail_add:
                 return s.fail_add, {}
+            if s.flaky.get(key[0], 0) > 0:
+                s.flaky[key[0]] -= 1
+                return -1, {}
             cur = s.table.get(key)
-            if cur and cur["client"] != a.get("NewInternalClient"):
+            if cur and (s.strict or cur["client"] != a.get("NewInternalClient")):
                 return 718, {}
             if not cur:
                 s.order.append(key)
@@ -157,6 +165,8 @@ class IGD:
         if act == "DeletePortMapping":
             if key not in s.table:
                 return 714, {}
+            if key[0] in s.no_del:
+                return 606, {}
             del s.table[key]
             s.order.remove(key)
             return 200, {}
@@ -193,8 +203,8 @@ VNR = open(os.path.join(ROOT, "windows", "vnrelay.py"), encoding="utf-8").read()
 CPD = open(os.path.join(ROOT, "cloudphoned.py"), encoding="utf-8").read()
 CPA = open(os.path.join(ROOT, "cpapi.py"), encoding="utf-8").read()
 SUA = open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), encoding="utf-8").read()
-ck("homerelay 11/12j · cb-gen ≥ 2026121201 · vnrelay / cloudphoned / cpapi cb-gen ≥ 2026121201 (máy chủ tự nhận bản mới)",
-   HR.HOMERELAY_VER == "11/12j" and gen(SRC) >= 2026121201 and gen(VNR) >= 2026121201 and gen(CPD) >= 2026121201 and gen(CPA) >= 2026121201,
+ck("homerelay 12/12a · cb-gen ≥ 2026121202 · vnrelay / cloudphoned / cpapi cb-gen ≥ 2026121201 (máy chủ tự nhận bản mới)",
+   HR.HOMERELAY_VER == "12/12a" and gen(SRC) >= 2026121202 and gen(VNR) >= 2026121201 and gen(CPD) >= 2026121201 and gen(CPA) >= 2026121201,
    (HR.HOMERELAY_VER, gen(SRC), gen(VNR), gen(CPD), gen(CPA)))
 ck("dấu bản sua-tat-ca vẫn có trong file mới (VNRELAY_VER 06/12e · cloudphoned bản 10/12z · cpapi bản 10/12j) → sua-tat-ca cài được ngay",
    'VNRELAY_VER = "06/12e"' in VNR and "cloudphoned bản 10/12z" in CPD and "cpapi bản 10/12j" in CPA
@@ -308,6 +318,98 @@ ck("modem tắt / mất mạng LAN → igd False · ok False · lời 'không th
    e10 is None and u10["igd"] is False and u10["ok"] is False and "không thấy modem UPnP" in u10["err"], (u10, e10))
 ck("stat.upnp chỉ có số + lời ngắn (không IP công khai)", not PUB_RX.search(json.dumps([u, u3, u8, u10], ensure_ascii=False)))
 
+print("2b. 12/12a: modem bận giữa loạt lệnh → thử lại NGAY trong lượt · lỗi kéo dài → lượt sau giãn dần 1→30 phút · kiểm nhanh bỏ cổng chưa mở được")
+HR.UPNP_RETRY_WAIT = (0, 0)                                   # bài thử không ngủ thật
+igd3 = IGD()
+ss3 = lambda *a, **k: [igd3.loc]
+igd3.flaky = {40119: 1, 19050: 2}                             # máy trạm thật 12/12: 226/228 · URLError ở 40119 (modem rớt kết nối giữa loạt 228 lệnh)
+st3 = {}
+u11, e11, out11 = quiet(HR.upnp_step, C1, cfg, PL, st3, now=T0, ssdp=ss3)
+ck("cổng rớt kết nối giữa loạt → thử lại trong CÙNG lượt (2 lần) → đủ 228/228 · ok True · err rỗng · nhật ký 'thử lại được 2' · skip rỗng",
+   e11 is None and u11["n"] == 228 and u11["ok"] is True and u11["err"] == "" and igd3.n("AddPortMapping") == 228 + 2 + 1
+   and all((p, "UDP") in igd3.table for p in want) and st3.get("upnp_bad") == 0 and st3.get("upnp_skip") == []
+   and "2 cổng lỗi thoáng qua đã thử lại được" in out11, (u11, e11, out11[-300:], igd3.n("AddPortMapping")))
+igd3.calls.clear()
+u11b = HR.upnp_step(C1, cfg, PL, st3, now=T0 + 60)
+ck("lượt sau (60 giây) chỉ kiểm nhanh 2 cổng, không thêm lại", igd3.n("AddPortMapping") == 0 and u11b["ok"] is True and len(igd3.calls) == 2, igd3.calls)
+
+igd3.flaky = {40119: 10 ** 6}                                 # 1 cổng lỗi KÉO DÀI
+for k in list(igd3.table):
+    del igd3.table[k]
+igd3.order.clear()
+HR.random = types.SimpleNamespace(choice=lambda seq: 40119 if 40119 in seq else seq[0])
+st4, fulls, allc, u12s = {}, [], [], []
+for k in range(41):                                           # vòng run 60 giây / lượt trong 40 phút
+    igd3.calls.clear()
+    u12, e12, _ = quiet(HR.upnp_step, C1, cfg, PL, st4, now=T0 + 60 * k, ssdp=ss3)
+    allc += igd3.calls
+    u12s.append((u12, e12, dict(bad=st4.get("upnp_bad"), skip=list(st4.get("upnp_skip") or []))))
+    if igd3.n("AddPortMapping"):
+        fulls.append(60 * k)
+u12a = u12s[0]
+ck("lỗi kéo dài: 227/228 · ok False · err 'còn 1 cổng lỗi sau 3 lần thử (… cổng 40119)' · upnp_skip = [40119] · upnp_bad 1",
+   u12a[1] is None and u12a[0]["n"] == 227 and u12a[0]["ok"] is False and u12a[0]["conflict"] == 0
+   and "còn 1 cổng lỗi sau 3 lần thử" in u12a[0]["err"] and "40119" in u12a[0]["err"] and u12a[2] == {"bad": 1, "skip": [40119]}, u12a)
+ck("lượt đầy đủ giãn dần 1 · 2 · 4 · 8 · 16 · 30 phút (40 phút chỉ 6 lượt, không phải 41) · kiểm nhanh không bao giờ dò cổng đang lỗi",
+   fulls == [0, 60, 180, 420, 900, 1860] and ("GetSpecificPortMappingEntry", 40119) not in allc
+   and all(x[0]["n"] == 227 and x[1] is None for x in u12s) and [HR.upnp_backoff({"upnp_bad": b}) for b in (None, 0, 1, 2, 3, 4, 5, 6, 9)]
+   == [60, 60, 60, 120, 240, 480, 960, 1800, 1800], (fulls, [HR.upnp_backoff({"upnp_bad": b}) for b in (None, 0, 1, 2, 3, 4, 5, 6, 9)]))
+igd3.calls.clear()
+HR.upnp_step(C1, cfg, PL, st4, now=T0 + 60 * 41, force=True)
+n_force = igd3.n("AddPortMapping")
+igd3.flaky = {}
+igd3.calls.clear()
+u12f, _, out12f = quiet(HR.upnp_step, C1, cfg, PL, st4, now=T0 + 60 * 42, force=True)
+igd3.calls.clear()
+u12g = HR.upnp_step(C1, cfg, PL, st4, now=T0 + 60 * 43)
+ck("🔎 Kiểm tra lại (force) vẫn làm ngay dù đang giãn · modem hết lỗi → 228/228 · bad 0 · skip rỗng · lượt sau chỉ kiểm nhanh",
+   n_force >= 228 and u12f["ok"] is True and u12f["n"] == 228 and st4["upnp_bad"] == 0 and st4["upnp_skip"] == [] and igd3.n("AddPortMapping") == 0
+   and u12g["ok"] is True, (n_force, u12f, st4.get("upnp_bad"), igd3.calls))
+st_old = {"igd": dict(st3["igd"]), "upnp_full_t": T0, "upnp": {"on": True, "igd": True, "ok": False, "n": 226, "want": 228, "conflict": 0,
+                                                             "err": "lỗi UPnP URLError ở cổng 40119", "t": T0}}
+igd3.calls.clear()
+HR.upnp_step(C1, cfg, PL, st_old, now=T0 + 30)
+quick_old = list(igd3.calls)
+igd3.calls.clear()
+u12h = HR.upnp_step(C1, cfg, PL, st_old, now=T0 + 60)
+ck("trạng thái của bản 11/12j (chưa có upnp_bad / upnp_skip, 226/228) → 30 giây: kiểm nhanh · 60 giây: thêm lại đủ 228/228 (như cũ)",
+   all(x[0] == "GetSpecificPortMappingEntry" for x in quick_old) and igd3.n("AddPortMapping") == 228 and u12h["ok"] is True, (quick_old, u12h))
+
+igd4 = IGD()
+igd4.strict = True                                            # modem không cho ghi đè mapping có sẵn (718 cả khi trỏ đúng máy này)
+igd4.put(19020, "127.0.0.1", "CloudBlue h1 UDP 19020")        # đã trỏ đúng máy này → coi như đã mở, KHÔNG xoá
+igd4.put(19021, "127.0.0.1", "Game")                          # app khác trên CHÍNH máy này, cùng cổng → coi như đã mở, không xoá
+igd4.put(19022, "127.0.0.1", "CloudBlue h1 UDP 19022")
+igd4.table[(19022, "UDP")]["en"] = "0"                        # của mình nhưng đang tắt → xoá + thêm lại
+igd4.put(19030, OLDLAN, "CloudBlue h1 UDP 19030")             # của trạm cũ nhưng modem không cho xoá (606) → coi như xung đột, không lặp lại mỗi phút
+igd4.no_del = {19030}
+st5 = {}
+u13, e13, out13 = quiet(HR.upnp_step, C1, cfg, PL, st5, now=T0, ssdp=lambda *a, **k: [igd4.loc])
+ck("modem không cho ghi đè: cổng đã trỏ đúng máy này = đã mở (không xoá 19020 / 'Game' 19021) · của mình đang tắt → xoá + thêm lại · "
+   "không cho xoá mapping trạm cũ → xung đột (bad 0, không làm lại mỗi phút)",
+   e13 is None and u13["n"] == 227 and u13["conflict"] == 1 and u13["ok"] is False and ("DeletePortMapping", 19020) not in igd4.calls
+   and ("DeletePortMapping", 19021) not in igd4.calls and igd4.table[(19021, "UDP")]["desc"] == "Game"
+   and ("DeletePortMapping", 19022) in igd4.calls and igd4.table[(19022, "UDP")]["en"] == "1" and igd4.table[(19030, "UDP")]["client"] == OLDLAN
+   and st5["upnp_bad"] == 0 and st5["upnp_skip"] == [19030], (u13, e13, st5.get("upnp_skip"), out13[-300:]))
+igd4.close()
+
+_sc, seen_sc = HR.soap_call, []
+HR.soap_call = lambda g, *a, **k: (seen_sc.append(g["ctrl"]) or _sc(g, *a, **k))
+try:
+    w1 = UPNP_WAN_REAL(igd=st3["igd"])
+    w2 = UPNP_WAN_REAL()
+    n_seen = len(seen_sc)
+    w3 = UPNP_WAN_REAL(igd={"ctrl": "http://203.0.113.5:5000/ctl/IPConn", "st": ST})
+    w4 = UPNP_WAN_REAL(igd={"ctrl": igd3.url + "/ctl/IPConn", "st": "urn:la"})
+finally:
+    HR.soap_call = _sc
+ck("chẩn đoán NAT hỏi modem bộ giữ cổng đang dùng TRƯỚC (SSDP bị chặn vẫn so được) · igd trỏ ra Internet / loại dịch vụ lạ → bỏ, không gọi",
+   w1 == IP1 and w2 is None and w3 is None and w4 is None and n_seen == 1 and len(seen_sc) == 1, (w1, w2, w3, w4, seen_sc))
+ck("tự kiểm 5 phút · lệnh check · setup đều đưa modem bộ giữ cổng (st igd) cho chẩn đoán NAT",
+   SRC.count('upnp_wan_ip(igd=st.get("igd"))') == 2 and SRC.count('upnp_wan_ip(igd=state_read().get("igd"))') == 1 and "upnp_wan_ip()" not in SRC)
+igd3.close()
+HR.random = types.SimpleNamespace(choice=lambda seq: 19010)
+
 print("3. stat v2 (đúng hợp đồng A1) · không IP công khai · IP LAN chỉ dạng 10/172.16/192.168")
 stv = HR.make_stat(T0, True, True, False, 30.5, None, 0.4, False, host="DESKTOP-TRAM", mid="a1b2c3d4e5f6", since=T0 - 100, boot_t=T0 - 900,
                    lan=LAN, lan_want=IP1, lan_ok=False, dns_ok=True,
@@ -318,7 +420,7 @@ stv = HR.make_stat(T0, True, True, False, 30.5, None, 0.4, False, host="DESKTOP-
 sj = json.dumps(stv, ensure_ascii=False)
 ck("đủ khoá A1: t ok frps caddy turn cert_days ip_changed_t gb_day nat_warn ver host mid since boot_t lan lan_want lan_ok dns_ok upnp moved dup chk",
    set(stv) == {"t", "ok", "frps", "caddy", "turn", "cert_days", "ip_changed_t", "gb_day", "nat_warn", "ver", "host", "mid", "since", "boot_t",
-                "lan", "lan_want", "lan_ok", "dns_ok", "upnp", "moved", "dup", "chk"} and stv["ok"] is False and stv["ver"] == "11/12j", sorted(stv))
+                "lan", "lan_want", "lan_ok", "dns_ok", "upnp", "moved", "dup", "chk"} and stv["ok"] is False and stv["ver"] == HR.HOMERELAY_VER, sorted(stv))
 ck("IP công khai bị che (lan_want công khai → null · 203.0.x.x trong lời) · IP LAN giữ nguyên · tên máy lạ → '?' · chk chỉ nhận 9 khoá",
    stv["lan"] == LAN and stv["lan_want"] is None and not PUB_RX.search(sj) and "10.0.0.77" in sj and "10.0.0.1" in sj and "203.0.x.x" in sj
    and stv["moved"] == {"t": T0 - 50, "from": "?"} and [x["k"] for x in stv["chk"]["items"]] == ["lan"], sj)
@@ -589,7 +691,7 @@ HU = load("homerelay_upd", os.path.join(upd, "homerelay.py"), upd)
 HU.set_home(upd)
 HU.WIN = False
 mine_b = open(os.path.join(upd, "homerelay.py"), "rb").read()
-newer = mine_b.replace(b"cb-gen: %d" % gen(SRC), b"cb-gen: %d" % (gen(SRC) + 7), 1).replace(b'HOMERELAY_VER = "11/12j"', b'HOMERELAY_VER = "11/12k"', 1)
+newer = mine_b.replace(b"cb-gen: %d" % gen(SRC), b"cb-gen: %d" % (gen(SRC) + 7), 1).replace(b'HOMERELAY_VER = "%s"' % HR.HOMERELAY_VER.encode(), b'HOMERELAY_VER = "99/12z"', 1)
 seen_req = []
 
 
