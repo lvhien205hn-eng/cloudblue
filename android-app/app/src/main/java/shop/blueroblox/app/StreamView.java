@@ -78,6 +78,7 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
     // so bằng đúng số thập phân 1.005 / 1.32 kiểu double (như JS play.html) — (double) 1.005f = 1.00499999523… lệch web ngay tại biên
     private static final double AUTO_LO = Double.parseDouble(Float.toString(AUTO_MIN)), AUTO_HI = Double.parseDouble(Float.toString(AUTO_MAX));
     private int dispMode = DISP_FIT;
+    private int rtcPicW = 0, rtcPicH = 0;          // 11/12a: cỡ khung gốc lần cuối mặt vẽ UDP được vẽ đúng (rtcResized) — 0 = chưa có
     private int downMask = 0;
     private final float[] lastX = new float[10], lastY = new float[10];
 
@@ -158,6 +159,8 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
             return;
         }
         rtcMode = active;
+        rtcPicW = 0;                                                  // 11/12a: khung UDP đầu của lượt này tự vẽ đúng cỡ (rtcResized)
+        rtcPicH = 0;
         if (active) {
             rtcNeedKey = false;
             dec.post(() -> { releaseCodec(); wantKey = true; });
@@ -280,8 +283,25 @@ public final class StreamView extends ViewGroup implements SurfaceHolder.Callbac
         sv.layout(vX, vY, vX + vW, vY + vH);
         if (rtcOverlay != null && rtcOverlay.getVisibility() != GONE) {
             rtcOverlay.layout(vX, vY, vX + vW, vY + vH);
+            rtcResized();
         }
         placeCursor();
+    }
+
+    /** 11/12a · #74: mặt vẽ UDP (EGL) KHÔNG tự co giãn khung đang hiện khi ô đổi cỡ (MediaCodec của TCP thì có). Màn máy đứng yên
+     *  (0 khung/s) → không có khung mới → khung cũ nằm nguyên cỡ cũ ở góc trên, phần dư đen (thử thật MuMu 1080x2400: ẩn thanh lúc đi
+     *  UDP → hình dồn lên trên, dư 300 px đen tới khi máy có khung mới). Khung gốc đổi cỡ (ẩn / hiện thanh, xoay, đổi kiểu hiển thị)
+     *  lúc đang đi UDP → xin khung khoá ngay để vẽ lại đúng cỡ (máy chủ chỉ bật lại bộ nén khi > 1,5 giây chưa có khung khoá).
+     *  Phóng to (zs) không đổi khung gốc → không xin. Luồng giao diện. */
+    private void rtcResized() {
+        if (!rtcMode) { rtcPicW = 0; rtcPicH = 0; return; }
+        if (picW == rtcPicW && picH == rtcPicH) return;
+        boolean first = rtcPicW == 0 && rtcPicH == 0;
+        rtcPicW = picW;
+        rtcPicH = picH;
+        if (first) return;                                            // vừa bật UDP: khung UDP đầu tự tới
+        StreamClient c = client;
+        if (c != null) c.requestKeyframeNow();
     }
 
     /** 21/11f · khung hình đang hiện: không phóng = vừa màn (viền đen); phóng to = to hơn khung, kéo được, không lòi mép trống. */

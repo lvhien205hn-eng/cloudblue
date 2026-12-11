@@ -86,6 +86,15 @@ sv_need = ("DISP_AUTO", "DISP_FIT", "DISP_FILL", "setDisplayMode", "isStretched"
 sv_miss = [tok for tok in sv_need if tok not in SV]
 ck("StreamView.java có đủ API DISP_AUTO / DISP_FIT / DISP_FILL / setDisplayMode / isStretched / autoStretch / 1.005 / 1.32",
    not sv_miss, f"thiếu: {sv_miss}")
+# 11/12a (thử thật MuMu 1080x2400): mặt vẽ UDP không tự co giãn khung cũ khi ô đổi cỡ → màn đứng yên thì dồn lên trên, dư dải đen.
+# onLayout phải gọi rtcResized(); rtcResized xin khung khoá (requestKeyframeNow) khi khung gốc đổi cỡ lúc đang đi UDP, bỏ qua lần đầu.
+_rr = SV[SV.find("private void rtcResized()"):]
+_rr = _rr[:_rr.find("\n    }") + 6]
+_ol = SV[SV.find("protected void onLayout("):]
+_ol = _ol[:_ol.find("\n    }") + 6]
+ck("StreamView: đổi cỡ khung gốc lúc đi UDP → xin khung khoá vẽ lại đúng cỡ (rtcResized trong onLayout, bỏ qua lần đầu, không xin khi đi TCP)",
+   "rtcResized();" in _ol and "requestKeyframeNow()" in _rr and "if (first) return;" in _rr and "if (!rtcMode)" in _rr
+   and SV.count("rtcPicW = 0;") >= 2, (_ol[:200], _rr[:300]))
 
 print("3. ControlActivity.java · pref disp / disp_hint / cutout / setDisplayMode")
 ca_need = ('"disp"', '"disp_hint"', "LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES", "setDisplayMode")
