@@ -3812,6 +3812,7 @@ def qd_tiers(key):
 def xs_pct(key=None):
     """07/12 · 🎄 % giảm giá Noel (0 nếu tắt / máy chủ chưa có SQL v91 / quá ngày tự tắt). App chỉ bán cloud phone + máy thật → không có Clone.
        Quy tắc y hệt web + SQL v91: xmas_sale = true, xmas_sale_v >= 91, % = 1–2 chữ số (sai → 25), trần 90."""
+    if key == "clone": return 0
     x = _QD.get("xs") or {}
     if not x.get("on"): return 0
     v = x.get("v")
@@ -3832,6 +3833,19 @@ def xs_pct(key=None):
 def _xs_join(a, b):
     """Gộp giảm theo số lượng a% với giảm Noel b% (làm tròn như SQL v91): 100 − (100 − a)·(100 − b)/100, trần 90."""
     return min(90, 100 - ((100 - a) * (100 - b)) // 100)
+
+
+def xs_apply(v, key=None):
+    """11/12l · Áp % giảm giá Noel lên giá đã tính CTV (làm tròn nửa lên rồi sàn đồng — khớp web xsApply & SQL v91)."""
+    s = max(0, int(math.floor(num(v) + 0.5)))
+    p = xs_pct(key)
+    return (s * (100 - p)) // 100 if p > 0 else s
+
+
+def xs_low(v, key=None):
+    """11/12l · Giá 'từ …' sau giảm giá Noel (khớp web xsLow)."""
+    p = xs_pct(key)
+    return num(v) * (100 - p) / 100.0 if p > 0 else num(v)
 
 
 def qd_pct(key, qty):
@@ -3930,8 +3944,8 @@ def mmss(sec):
     return f"{h}:{m:02d}:{x:02d}" if h else f"{m}:{x:02d}"
 
 
-def is_ctv(prof): return prof.get("ctv_status") == "approved" and num(prof.get("ctv_discount")) > 0
-def ctv(prof, v): return round(v * (100 - num(prof.get("ctv_discount"))) / 100) if is_ctv(prof) else v
+def is_ctv(prof): return bool(prof) and prof.get("ctv_status") == "approved" and num(prof.get("ctv_discount")) > 0
+def ctv(prof, v): return int(math.floor(v * (100 - num(prof.get("ctv_discount"))) / 100 + 0.5)) if is_ctv(prof) else v
 def per_day(pr, ram, cpu): return ram * num(pr.get("price_ram_gb_day")) + cpu * num(pr.get("price_cpu_day"))
 
 
@@ -6106,6 +6120,8 @@ class VpsBuyDlg(Dlg):
         def job():
             try: self.app.shop.site()                                          # 21/11f · trạng thái bảo trì VPS GPU luôn mới khi mở trang
             except Exception: pass
+            try: qd_load(self.app)                                             # 11/12l · 🎄 giảm giá Noel (SQL v91)
+            except Exception: pass
             try: mine = self.app.auth.rpc("pc_my_vps", {})
             except Exception: mine = None
             return vps_shop(self.app.auth, 0), self.app.shop.profile(), mine
@@ -6184,10 +6200,13 @@ class VpsBuyDlg(Dlg):
                 tk.Label(row, text=vps_icon(f) + "  " + f, font=("Segoe UI", 10, "bold"), bg=_mix("#ffffff", hb, .13), fg="#ffffff", padx=11, pady=5,
                          pill=True).pack(side="left", padx=(0, 7), pady=4)
         if ds: fitwrap(tk.Label(hero, text=ds, font=app.f_s, fg="#d2e2ff", bg=hb, anchor="w", justify="left", wraplength=540)).pack(fill="x", padx=20, pady=(6, 0))
+        xk = self._xs_key(); xp = xs_pct(xk); xbadge = qd_badge(xk) if xp else ""
         best = min(pl, key=lambda p: p[1] / p[0])
         pr = tk.Frame(hero, bg=hb); pr.pack(fill="x", padx=20, pady=(10, 18))
         tk.Label(pr, text=L("chỉ từ", "from"), font=app.f_s, fg="#cbdcff", bg=hb).pack(side="left", anchor="s", pady=(0, 4))
-        tk.Label(pr, text=vnd(ctv(self.prof, best[1]) / best[0]) + L(" / ngày", " / day"), font=("Segoe UI", 20, "bold"), fg="#ffffff", bg=hb).pack(side="left", padx=(8, 0))
+        tk.Label(pr, text=vnd(xs_low(ctv(self.prof, best[1]) / best[0], xk)) + L(" / ngày", " / day"), font=("Segoe UI", 20, "bold"), fg="#ffffff", bg=hb).pack(side="left", padx=(8, 0))
+        if xbadge:
+            tk.Label(pr, text=xbadge, font=("Segoe UI", 9, "bold"), tint=D_OK, fg=D_OK, padx=10, pady=3).pack(side="left", padx=(10, 0), anchor="s", pady=(0, 3))
 
         # ---- quyền lợi
         bn = tk.Frame(self.body, bg=CARD, highlightthickness=1, highlightbackground=LINE, radius=18); bn.pack(fill="x", padx=18, pady=(10, 0))
@@ -6226,17 +6245,18 @@ class VpsBuyDlg(Dlg):
 
         # ---- ② thời gian thuê
         f = self.section("②  " + L("Chọn thời gian thuê", "Choose rental time"), L("hết hạn gia hạn ngay trong app", "renew anytime in the app"))
-        base = ctv(self.prof, pl[0][1]) / pl[0][0]                     # giá / ngày của gói ngắn nhất
+        base = xs_apply(ctv(self.prof, pl[0][1]), xk) / pl[0][0]       # giá / ngày của gói ngắn nhất
         self.rows = []
         for d, price in pl:
-            pd = ctv(self.prof, price) / d
+            px = xs_apply(ctv(self.prof, price), xk)
+            pd = px / d
             r = tk.Frame(f, bg=CARD, highlightthickness=1, highlightbackground=LINE, cursor="hand2", radius=16); r.pack(fill="x", pady=(4, 4))
             chk = tk.Label(r, text="○", font=("Segoe UI", 14, "bold"), bg=CARD, fg=DIM); chk.pack(side="left", padx=(14, 6), pady=10)
             mid = tk.Frame(r, bg=CARD); mid.pack(side="left", fill="x", expand=True, pady=8)
             l1 = tk.Label(mid, text=f"{d} " + L("ngày", "days"), font=("Segoe UI", 12, "bold"), fg=TXT, bg=CARD, anchor="w"); l1.pack(fill="x")
             l2 = tk.Label(mid, text=vnd(pd) + L(" / ngày", " / day"), font=app.f_s, fg=DIM, bg=CARD, anchor="w"); l2.pack(fill="x")
             rt = tk.Frame(r, bg=CARD); rt.pack(side="right", padx=(8, 16), pady=8)
-            l3 = tk.Label(rt, text=vnd(ctv(self.prof, price)), font=("Segoe UI", 13, "bold"), fg=SKY, bg=CARD, anchor="e"); l3.pack(anchor="e")
+            l3 = tk.Label(rt, text=vnd(px), font=("Segoe UI", 13, "bold"), fg=SKY, bg=CARD, anchor="e"); l3.pack(anchor="e")
             ws = [r, chk, mid, l1, l2, rt, l3]                          # tô lại nền khi chọn (nhãn % giữ màu riêng)
             hit = list(ws)
             save = round((1 - pd / base) * 100) if base > 0 else 0
@@ -6269,7 +6289,13 @@ class VpsBuyDlg(Dlg):
         self.err = fitwrap(self.label(ft_, "", app.f_s, BAD, wraplength=580)); self.err.pack(fill="x", padx=16, pady=(2, 10))
         self.upd()
 
-    def price(self): return ctv(self.prof, next((pr for d, pr in self.pl if d == self.days), 0))
+    def _xs_key(self, prod=None):
+        p = prod if prod is not None else getattr(self, "prod", None)
+        if not isinstance(p, dict) or p.get("cat") == "clone": return "clone"
+        return "prod:" + str(p.get("id") or "")
+
+    def price_raw(self): return ctv(getattr(self, "prof", None) or {}, next((pr for d, pr in self.pl if d == self.days), 0))
+    def price(self): return xs_apply(self.price_raw(), self._xs_key())
 
     def upd(self):
         if not self.alive or not hasattr(self, "rows"): return
@@ -6296,11 +6322,14 @@ class VpsBuyDlg(Dlg):
                             + ("\n" + L(*VPS_LIN_NOTE) if lin else ""),
                             fg=OK if o.get("fast") else WARN)
         self.promo.order_changed()
-        t0 = self.price(); t = self.promo.price(t0); bal = num(self.prof.get("balance")); self.shown = t
+        raw = self.price_raw(); t0 = self.price(); t = self.promo.price(t0); bal = num(self.prof.get("balance")); self.shown = t
+        xp = xs_pct(self._xs_key())
         nm = vps_texts(self.prod)[0]
         self.sum_l.config(text=f"{nm} · {os_split(o)[1]} · {self.days} " + L("ngày", "days"))
         self.tot_l.config(text=vnd(t))
-        self.calc_l.config(text=L("Số dư: ", "Balance: ") + vnd(bal) + (f"  ·  🏷️ −{vnd(t0 - t)}" if t < t0 else "")
+        self.calc_l.config(text=L("Số dư: ", "Balance: ") + vnd(bal)
+                           + (L(f"  ·  🎄 Noel −{xp}%", f"  ·  🎄 Xmas −{xp}%") if xp and t0 < raw else "")
+                           + (f"  ·  🏷️ −{vnd(t0 - t)}" if t < t0 else "")
                            + (f"  ·  CTV −{int(num(self.prof.get('ctv_discount')))}%" if is_ctv(self.prof) else ""))
         self.err.config(text="" if t <= bal else L("Số dư không đủ — cần nạp thêm ", "Not enough balance — top up ") + vnd(t - bal) + ".", fg=BAD)
         self.go.config(text=L("Mua ngay", "Buy now") if t <= bal else L("Nạp tiền", "Top up"), state="normal")
@@ -6311,7 +6340,11 @@ class VpsBuyDlg(Dlg):
         if getattr(self, "mt", ""): self.upd(); return
         def go():
             self.go.config(state="disabled", text=L("Đang kiểm giá…", "Checking price…"))
-            self.bg(lambda: (vps_shop(self.app.auth, 0), self.app.shop.profile()), self._confirm, self._fail)
+            def job():
+                try: qd_load(self.app)
+                except Exception: pass
+                return vps_shop(self.app.auth, 0), self.app.shop.profile()
+            self.bg(job, self._confirm, self._fail)
         self.promo.ensure(go, self.err)
 
     def _confirm(self, r):
@@ -6322,7 +6355,8 @@ class VpsBuyDlg(Dlg):
         if not (info or {}).get("on") or not prod or price is None or not o:
             mb.showinfo("CloudBlue", L("Bảng giá vừa được shop cập nhật — xem lại rồi bấm mua.", "The price list just changed — please review."), parent=self.win)
             return self._loaded(((info, prod), prof, self.mine))
-        t0 = ctv(prof, price); t = self.promo.price(t0); bal = num(prof.get("balance"))
+        xk = self._xs_key(prod); xp = xs_pct(xk)
+        raw = ctv(prof, price); t0 = xs_apply(raw, xk); t = self.promo.price(t0); bal = num(prof.get("balance"))
         if abs(t - self.shown) > 0.5:
             mb.showinfo("CloudBlue", L("Giá vừa được shop cập nhật: ", "Price updated: ") + vnd(t) + L(" — xem lại rồi bấm mua.", " — please review."), parent=self.win)
             return self._loaded(((info, prod), prof, self.mine))
@@ -6330,6 +6364,7 @@ class VpsBuyDlg(Dlg):
         if t > bal: self.upd(); self.close(); self.app.open_topup(t - bal); return
         code = self.promo.send(); k0, k1 = os_split(o); nm = vps_texts(prod)[0]
         if not mb.askyesno(L("Mua VPS GPU", "Buy GPU VPS"), f"{nm}\n{k0} {k1} · {self.days} " + L("ngày", "days") + "\n"
+                           + (f"🎄 {L(f'Noel giảm {xp}%', f'Xmas {xp}% off')}  −{vnd(raw - t0)}\n" if xp and t0 < raw else "")
                            + (f"🏷️ {code}  −{vnd(t0 - t)}\n" if code else "") + L("Trừ ", "Charge ") + vnd(t) + L(" từ số dư?", " from your balance?"), parent=self.win):
             return self.upd()
         self.go.config(state="disabled", text=L("Đang xử lý…", "Working…"))
@@ -6625,7 +6660,7 @@ def vm_cu(src):
     return c if isinstance(c, dict) else {}
 
 
-def vm_r1k(v): return int(round(num(v) / 1000.0)) * 1000
+def vm_r1k(v): return int(math.floor(num(v) / 1000.0 + 0.5)) * 1000
 
 
 def vm_tier(c, month, days):
@@ -6697,9 +6732,9 @@ def vm_p30(p):
     return next(((d, x) for d, x in pr if d == 30), pr[-1] if pr else None)
 
 
-def vm_low_day(info):
-    v = [x / max(1, d) for p in vm_plans(info) for d, x in vm_prices(p) if x > 0]
-    return min(v) if v else 0
+def vm_low_day(info, prof=None):
+    v = [(ctv(prof, x) if prof else x) / max(1, d) for p in vm_plans(info) for d, x in vm_prices(p) if x > 0]
+    return xs_low(min(v), "vm") if v else 0
 
 
 def vm_gb(mb):
@@ -6772,7 +6807,8 @@ def vm_sig(data, prof=None):
 def vm_hero(app, parent, info):
     """Thẻ nổi bật đầu trang Thuê (như VPS GPU): tên · còn chỗ · cấu hình · quyền lợi · giá thấp nhất / ngày."""
     tk = app.tk; hb = "#14307a"; edge = _mix("#7cbcff", hb, .55)
-    ps = vm_plans(info); free = any(p.get("free") for p in ps); low = vm_low_day(info); mt = vm_maint_msg(info, getattr(app, "prof", None))
+    ps = vm_plans(info); free = any(p.get("free") for p in ps); low = vm_low_day(info, getattr(app, "prof", None)); mt = vm_maint_msg(info, getattr(app, "prof", None))
+    xp = xs_pct("vm"); xbadge = qd_badge("vm") if xp else ""
     hero = tk.Frame(parent, bg=hb, highlightthickness=2, highlightbackground=edge, radius=22)
     top = tk.Frame(hero, bg=hb); top.pack(fill="x", padx=18, pady=(14, 4))
     tk.Label(top, text="⚡", font=("Segoe UI Emoji", 26), bg=hb, fg=D_TXT).pack(side="left", padx=(0, 12))
@@ -6783,6 +6819,8 @@ def vm_hero(app, parent, info):
         pr = tk.Frame(rt, bg=hb); pr.pack(anchor="e", pady=(6, 0))
         tk.Label(pr, text=L("chỉ từ ", "from "), font=app.f_s, fg="#cbdcff", bg=hb).pack(side="left", anchor="s", pady=(0, 3))
         tk.Label(pr, text=vnd(low) + L(" / ngày", " / day"), font=("Segoe UI", 17, "bold"), fg="#ffffff", bg=hb).pack(side="left")
+    if xbadge:
+        tk.Label(rt, text=xbadge, font=("Segoe UI", 9, "bold"), tint=D_OK, fg=D_OK, padx=10, pady=3).pack(anchor="e", pady=(4, 0))
     mid = tk.Frame(top, bg=hb); mid.pack(side="left", fill="x", expand=True)
     tk.Label(mid, text=VM_NAME + " BLUE", font=("Segoe UI", 18, "bold"), fg="#ffffff", bg=hb, anchor="w").pack(fill="x")
     fitwrap(tk.Label(mid, text=L("Máy ảo Windows riêng · SSD NVMe · chạy 24/7", "Your own Windows VM · NVMe SSD · on 24/7"), font=app.f_s, fg="#cbdcff", bg=hb,
@@ -6870,6 +6908,8 @@ class VmBuyDlg(Dlg):
         def job():
             try: self.app.shop.site()
             except Exception: pass
+            try: qd_load(self.app)                                             # 11/12l · 🎄 giảm giá Noel (SQL v91)
+            except Exception: pass
             return vm_shop(self.app.auth, 0), self.app.shop.profile()
         self.bg(job, self._loaded, lambda m: self.loading(L("Chưa mở được trang VPS NVMe — ", "Couldn't open VPS NVMe — ") + vm_err(m)))
 
@@ -6911,7 +6951,8 @@ class VmBuyDlg(Dlg):
             a1 = tk.Label(t, text=str(x.get("name") or x["id"])[:24], font=("Segoe UI", 11, "bold"), fg=TXT if free else DIM, bg=CARD, anchor="w"); a1.pack(fill="x", padx=10, pady=(8, 0))
             a2 = tk.Label(t, text=f"⚙ {int(num(x.get('cores')))} vCPU\n🧠 {vm_gb(x.get('ram_mb'))} RAM" + ("" if self.one_disk else f"\n💾 SSD NVMe {vm_inc(x)} GB"),
                           font=app.f_s, fg=DIM, bg=CARD, anchor="w", justify="left"); a2.pack(fill="x", padx=10)
-            a3 = tk.Label(t, text=(vnd(q[1]) + ("/" + L("tháng", "month") if q[0] == 30 else f"/{q[0]} " + L("ngày", "days"))) if free and q else L("tạm hết chỗ", "sold out"),
+            qp = xs_apply(ctv(self.prof or {}, q[1]), "vm") if q else 0
+            a3 = tk.Label(t, text=(vnd(qp) + ("/" + L("tháng", "month") if q[0] == 30 else f"/{q[0]} " + L("ngày", "days"))) if free and q else L("tạm hết chỗ", "sold out"),
                           font=("Segoe UI", 10, "bold"), fg=SKY if free else DIM, bg=CARD, anchor="w"); a3.pack(fill="x", padx=10, pady=(2, 8))
             ws += [a1, a2, a3]
             if free:
@@ -6971,20 +7012,26 @@ class VmBuyDlg(Dlg):
         p = self.plan() or {}
         return int(num(p.get("ram_mb"))), max(int(num(p.get("disk_gb"))), b["disk"])
 
-    def price_for(self, days):
+    def price_raw(self, days):
         b, c = self.b, vm_cu(self.info)
+        prof = getattr(self, "prof", None) or {}
         if b["cust"]:
             if int(days) not in [int(num(x)) for x in (c.get("days") or [])]: return None
             ex = max(0, b["cd"] - vm_free_gb(self.info))
             if ex > 0 and not vm_disk_on(self.info): return None
-            return vm_tier(c, vm_month(c, b["cc"], b["cr"], ex), days) or None
+            v = vm_tier(c, vm_month(c, b["cc"], b["cr"], ex), days) or None
+            return ctv(prof, v) if v is not None else None
         p = self.plan()
         x = next((pr for d, pr in vm_prices(p) if d == int(days)), None)
         if x is None: return None
         ex = b["disk"] - vm_inc(p)                                         # v61: chỉ phần VƯỢT mức miễn phí của gói mới tính tiền
-        if ex <= 0: return x
+        if ex <= 0: return ctv(prof, x)
         if not vm_disk_on(self.info): return None
-        return x + vm_tier(c, ex * num(c.get("unit_disk")), days)
+        return ctv(prof, x + vm_tier(c, ex * num(c.get("unit_disk")), days))
+
+    def price_for(self, days):
+        v = self.price_raw(days)
+        return xs_apply(v, "vm") if v is not None else None
 
     def days_list(self):
         c = vm_cu(self.info)
@@ -7052,7 +7099,9 @@ class VmBuyDlg(Dlg):
                 try: w.config(bg=bg)
                 except Exception: pass
             c = vm_cu(info)
-            self.cust_pr.config(text=(vnd(max(1000, vm_month(c, b["cc"], b["cr"], max(0, b["cd"] - vm_free_gb(info))))) if on else L("từ ", "from ") + vnd(vm_month(c, 1, 1, 0))) + "/" + L("tháng", "month"))
+            cm = max(1000, vm_month(c, b["cc"], b["cr"], max(0, b["cd"] - vm_free_gb(info)))) if on else vm_month(c, 1, 1, 0)
+            cm_pay = xs_apply(ctv(self.prof or {}, cm), "vm") if on else xs_low(ctv(self.prof or {}, cm), "vm")
+            self.cust_pr.config(text=(vnd(cm_pay) if on else L("từ ", "from ") + vnd(cm_pay)) + "/" + L("tháng", "month"))
             self.cust_sp.config(text=(f"✓ ⚙ {b['cc']} vCPU · 🧠 {b['cr']} GB RAM · 💾 SSD NVMe {b['cd']} GB") if on else L("Chọn vCPU, RAM, ổ theo ý bạn", "Pick vCPU, RAM and disk"))
         self.paint_cfg()
         # ② hệ điều hành: chỉ bản máy chủ đã có máy mẫu (ready) + đủ RAM / ổ; bản thiếu RAM / ổ hiện mờ kèm lý do
@@ -7097,7 +7146,9 @@ class VmBuyDlg(Dlg):
             ls[0].pack_configure(pady=(7, 0)); ls[-1].pack_configure(pady=(0, 7))
             for w in [t] + ls: w.bind("<Button-1>", lambda _e, v=d: (self.b.__setitem__("days", v), self.upd()))
         # chân trang
+        raw = self.price_raw(b["days"]) if b["days"] else None
         pr = self.price_for(b["days"]) if b["days"] else None; bal = num((self.prof or {}).get("balance"))
+        xp = xs_pct("vm")
         p = self.plan() or {}; img = next((i for i in ok if i["id"] == b["image"]), None)
         spec = (f"🛠 {b['cc']} vCPU · {b['cr']} GB RAM · SSD NVMe {b['cd']} GB" if b["cust"]
                 else str(p.get("name") or "") + (f" + {b['disk'] - int(num(p.get('disk_gb')))} GB " + L("ổ", "disk") + f" (SSD NVMe {b['disk']} GB"
@@ -7105,7 +7156,10 @@ class VmBuyDlg(Dlg):
                                                  if b["disk"] > int(num(p.get("disk_gb"))) else ""))
         self.sum_l.config(text=spec + (" · " + vm_short_os(img.get("name")) if img else "") + (f" · {b['days']} " + L("ngày", "days") if b["days"] else ""))
         self.tot_l.config(text=vnd(pr) if pr is not None else "—")
-        self.calc_l.config(text=L("Số dư: ", "Balance: ") + vnd(bal) + ((L("  ·  thiếu ", "  ·  short by ") + vnd(pr - bal)) if pr is not None and pr > bal else ""))
+        self.calc_l.config(text=L("Số dư: ", "Balance: ") + vnd(bal)
+                           + (L(f"  ·  🎄 Noel −{xp}%", f"  ·  🎄 Xmas −{xp}%") if xp and pr is not None and raw is not None and pr < raw else "")
+                           + (f"  ·  CTV −{int(num((self.prof or {}).get('ctv_discount')))}%" if is_ctv(self.prof or {}) else "")
+                           + ((L("  ·  thiếu ", "  ·  short by ") + vnd(pr - bal)) if pr is not None and pr > bal else ""))
         can = pr is not None and bool(b["image"]) and not self.mt
         self.go.config(text=L("Thuê ngay", "Rent now") if pr is None or pr <= bal else L("Nạp tiền", "Top up"), state="normal" if can else "disabled")
         self.err.config(text=self.mt if self.mt else "" if pr is not None else L("Chưa có giá cho cấu hình này — chọn lại.", "No price for this configuration."), fg=WARN if self.mt else BAD)
@@ -7117,13 +7171,16 @@ class VmBuyDlg(Dlg):
         if pr is None or not b["image"]: return
         code = re.sub(r"[^A-Za-z0-9_-]", "", self.promo.get().strip())[:40]
         self.go.config(state="disabled", text=L("Đang kiểm giá…", "Checking price…"))
-        def job(): return vm_shop(self.app.auth, 0), self.app.shop.profile()
+        def job():
+            try: qd_load(self.app)
+            except Exception: pass
+            return vm_shop(self.app.auth, 0), self.app.shop.profile()
         self.bg(job, lambda r: self._confirm(r, pr, code), self._fail)
 
     def _confirm(self, r, shown, code):
         import tkinter.messagebox as mb
         self.info, self.prof = r; b = self.b
-        pr = self.price_for(b["days"])
+        raw = self.price_raw(b["days"]); pr = self.price_for(b["days"]); xp = xs_pct("vm")
         if pr is None or abs(pr - shown) > 0.5:
             mb.showinfo("CloudBlue", L("Bảng giá vừa được shop cập nhật — xem lại rồi bấm thuê.", "The price list just changed — please review."), parent=self.win)
             return self._loaded((self.info, self.prof))
@@ -7135,7 +7192,9 @@ class VmBuyDlg(Dlg):
             return self._loaded((self.info, self.prof))
         p = self.plan() or {}
         spec = (f"🛠 {b['cc']} vCPU · {b['cr']} GB RAM · SSD NVMe {b['cd']} GB" if b["cust"] else f"{p.get('name')} · SSD NVMe {max(b['disk'], int(num(p.get('disk_gb'))))} GB")
-        if not mb.askyesno(L("Thuê VPS NVMe", "Rent VPS NVMe"), f"{spec}\n{img.get('name')} · {b['days']} " + L("ngày", "days") + "\n" + (f"🏷️ {code}\n" if code else "")
+        if not mb.askyesno(L("Thuê VPS NVMe", "Rent VPS NVMe"), f"{spec}\n{img.get('name')} · {b['days']} " + L("ngày", "days") + "\n"
+                           + (f"🎄 {L(f'Noel giảm {xp}%', f'Xmas {xp}% off')}  −{vnd(raw - pr)}\n" if xp and raw is not None and pr < raw else "")
+                           + (f"🏷️ {code}\n" if code else "")
                            + L("Trừ ", "Charge ") + vnd(pr) + (L(" (trước giảm giá)", " (before discount)") if code else "") + L(" từ số dư?", " from your balance?"), parent=self.win):
             return self.upd()
         self.go.config(state="disabled", text=L("Đang xử lý…", "Working…"))

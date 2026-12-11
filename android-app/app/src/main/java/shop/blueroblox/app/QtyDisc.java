@@ -60,6 +60,7 @@ final class QtyDisc {
 
     /** % giảm Noel (0 nếu tắt / máy chủ chưa có v91 / quá ngày). App chỉ bán cloud phone + máy thật → không có Clone. Quy tắc y hệt web + SQL v91. */
     static int xs(String key) {
+        if ("clone".equals(key)) return 0;
         if (!xsOn || !(xsVer >= 91)) return 0;
         String u = xsUntil;
         if (u != null && u.matches("\\d{4}-\\d{2}-\\d{2}")) {
@@ -77,6 +78,19 @@ final class QtyDisc {
 
     /** Gộp giảm theo số lượng a% với giảm Noel b% — làm tròn như SQL v91. */
     static int join(int a, int b) { return Math.min(90, 100 - ((100 - a) * (100 - b)) / 100); }
+
+    /** 11/12l · Áp giảm giá Noel lên giá đã tính CTV (làm tròn xuống đồng — khớp web xsApply & SQL v91). */
+    static double xsApply(double v, String key) {
+        long s = Math.max(0L, Math.round(v));
+        int p = xs(key);
+        return p > 0 ? (double) ((s * (100L - p)) / 100L) : (double) s;
+    }
+
+    /** 11/12l · Giá "từ …" sau giảm giá Noel (khớp web xsLow). */
+    static double xsLow(double v, String key) {
+        int p = xs(key);
+        return p > 0 ? v * (100 - p) / 100.0 : v;
+    }
 
     private static int intVal(Object o) {
         if (!(o instanceof Number)) return -1;
