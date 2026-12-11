@@ -277,6 +277,7 @@ def cfg_of(c):
         "turn_max": tmax,
         "off": home_relay_off(c),
         "cf_token": (c.get("CF_DNS_TOKEN") or "").strip(),
+        "fw_block": str(c.get("HOME_FW_BLOCK", "1")).strip().lower() not in ("0", "off", "false", "no"),   # 0 = không đặt 2 luật chặn cổng nội bộ
     }
 
 
@@ -399,8 +400,17 @@ def firewall_rules(hr_dir, pl, cfg):
     ]
 
 
+def firewall_block_rules(pl):
+    """Luật CHẶN chiều vào (mọi chương trình) cho cổng chỉ dùng trong máy: frps ws 18001-18099 (Caddy nối 127.0.0.1:18000+N) + bảng điều khiển
+       frps 7500 — TCP lẫn UDP. Windows Firewall KHÔNG lọc lưu lượng loopback (127.0.0.1) → Caddy → 127.0.0.1:180xx và homerelay đọc
+       127.0.0.1:7500 không bị ảnh hưởng. Luật chặn thắng luật cho phép → modem / ai đó lỡ mở cổng thì máy khác vẫn không vào được
+       (giống luật DROP trên VPS r1). Tên luật cố định (uninstall gỡ được dù không đọc được dòng id=1)."""
+    ports = "%d-%d,7500" % (int(pl["ws_base"]) + 1, int(pl["ws_base"]) + 99)
+    return [(FW_PREFIX + " block internal TCP", "TCP", ports), (FW_PREFIX + " block internal UDP", "UDP", ports)]
+
+
 def firewall_cmds(hr_dir, pl, cfg):
-    """Tạo danh sách lệnh netsh (xoá luật cũ rồi thêm lại) để cài tường lửa Windows."""
+    """Tạo danh sách lệnh netsh (xoá luật cũ rồi thêm lại) để cài tường lửa Windows: 5 luật cho phép + 2 luật chặn cổng nội bộ."""
     cmds = []
     for name, proto, ports, prog in firewall_rules(hr_dir, pl, cfg):
         cmds.append(["netsh", "advfirewall", "firewall", "delete", "rule", "name=" + name])
@@ -410,12 +420,21 @@ def firewall_cmds(hr_dir, pl, cfg):
             "protocol=" + proto, "localport=" + ports,
             "program=" + prog, "profile=any",
         ])
+    for name, proto, ports in firewall_block_rules(pl):
+        cmds.append(["netsh", "advfirewall", "firewall", "delete", "rule", "name=" + name])
+        if not cfg.get("fw_block", True):        # HOME_FW_BLOCK=0 trong cloudphone.conf → chỉ gỡ, không đặt lại (lối thoát nếu bản Windows nào đó lọc loopback)
+            continue
+        cmds.append([
+            "netsh", "advfirewall", "firewall", "add", "rule",
+            "name=" + name, "dir=in", "action=block",
+            "protocol=" + proto, "localport=" + ports, "profile=any",
+        ])
     return cmds
 
 
 def firewall_delete_cmds(hr_dir, pl, cfg):
-    return [["netsh", "advfirewall", "firewall", "delete", "rule", "name=" + name]
-            for name, _, _, _ in firewall_rules(hr_dir, pl, cfg)]
+    names = [x[0] for x in firewall_rules(hr_dir, pl, cfg)] + [x[0] for x in firewall_block_rules(pl)]
+    return [["netsh", "advfirewall", "firewall", "delete", "rule", "name=" + name] for name in names]
 
 
 ADMIN_KEYS = ("enabled", "label", "prio", "nodes")   # admin chỉnh trên web (bảng Các trung chuyển) — setup chạy lại KHÔNG ghi đè

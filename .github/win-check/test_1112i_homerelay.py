@@ -112,24 +112,38 @@ ck("Caddyfile (8443): site h1.cloudblue.vn:8443 + http_port 8080 + https_port 84
    "\nh1.cloudblue.vn:8443 {\n" in cad8443 and "\thttp_port 8080\n" in cad8443 and "\thttps_port 8443\n" in cad8443
    and cad8443.count("handle_path /n") == 99)
 
-print("4. Danh sách lệnh tường lửa netsh đúng và đủ (KHÔNG mở 18001-18099 hay 7500)")
+print("4. Danh sách lệnh tường lửa netsh đúng và đủ (KHÔNG mở 18001-18099 hay 7500 · có luật CHẶN 2 dải đó)")
 cfg_def = HR.cfg_of({"MAY_CHINH": "1"})
 cmds = HR.firewall_cmds(r"C:\blue\homerelay", PL, cfg_def)
-adds = [c for c in cmds if "add" in c]
+adds_all = [c for c in cmds if "add" in c]
+adds = [c for c in adds_all if "action=allow" in c]
+blocks = [c for c in adds_all if "action=block" in c]
 dels = [c for c in cmds if "delete" in c]
-all_s = "\n".join(" ".join(c) for c in cmds)
-ck("đúng 5 cặp delete+add, mọi tên bắt đầu bằng 'CloudBlue HomeRelay', chiều vào, profile=any",
-   len(adds) == 5 and len(dels) == 5
-   and all(any(x.startswith("name=CloudBlue HomeRelay") for x in c) for c in adds + dels)
-   and all("dir=in" in c and "action=allow" in c and "profile=any" in c and any(x.startswith("program=") for x in c) for c in adds))
+all_s = "\n".join(" ".join(c) for c in adds)
+ck("đúng 7 cặp delete+add (5 cho phép + 2 chặn), mọi tên bắt đầu bằng 'CloudBlue HomeRelay', chiều vào, profile=any · luật cho phép gắn đúng chương trình",
+   len(adds) == 5 and len(blocks) == 2 and len(adds_all) == 7 and len(dels) == 7
+   and all(any(x.startswith("name=CloudBlue HomeRelay") for x in c) for c in adds_all + dels)
+   and all("dir=in" in c and "profile=any" in c for c in adds_all)
+   and all(any(x.startswith("program=") for x in c) for c in adds))
+ck("luật CHẶN chiều vào TCP + UDP cho 18001-18099 và 7500 (mọi chương trình — không gắn program=); uninstall gỡ cả 2",
+   sorted(next(x for x in c if x.startswith("protocol=")) for c in blocks) == ["protocol=TCP", "protocol=UDP"]
+   and all("localport=18001-18099,7500" in c and not any(x.startswith("program=") for x in c) for c in blocks)
+   and {x for c in HR.firewall_delete_cmds(r"C:\blue\homerelay", dict(HR.DEF), cfg_def) for x in c if x.startswith("name=")}
+   == {x for c in dels for x in c if x.startswith("name=")}, blocks)
 ck("mở đúng các cổng cho phép (7000/TCP, 19001-19099 TCP+UDP, 80+443 TCP, 3478+40000-40999 UDP)",
    any("protocol=TCP" in c and "localport=7000" in c and "frps.exe" in " ".join(c) for c in adds)
    and any("protocol=TCP" in c and "localport=19001-19099" in c and "frps.exe" in " ".join(c) for c in adds)
    and any("protocol=UDP" in c and "localport=19001-19099" in c and "frps.exe" in " ".join(c) for c in adds)
    and any("protocol=TCP" in c and "localport=80,443" in c and "caddy.exe" in " ".join(c) for c in adds)
    and any("protocol=UDP" in c and "localport=3478,40000-40999" in c and "cbturn.exe" in " ".join(c) for c in adds))
-ck("TUYỆT ĐỐI không mở 18001-18099 hay 7500",
+ck("TUYỆT ĐỐI không có luật CHO PHÉP nào mở 18001-18099 hay 7500",
    "18001" not in all_s and "18099" not in all_s and "7500" not in all_s, all_s)
+ck("ghi chú trong code: Windows Firewall không lọc loopback → Caddy → 127.0.0.1 không bị luật chặn ảnh hưởng",
+   "KHÔNG lọc lưu lượng loopback" in hr_src.split("def firewall_block_rules")[1][:900])
+_c_nb = HR.firewall_cmds(r"C:\blue\homerelay", PL, HR.cfg_of({"MAY_CHINH": "1", "HOME_FW_BLOCK": "0"}))
+ck("HOME_FW_BLOCK=0 (lối thoát) → vẫn GỠ 2 luật chặn cũ nhưng không đặt lại · 5 luật cho phép giữ nguyên",
+   not any("action=block" in c for c in _c_nb) and sum("delete" in c for c in _c_nb) == 7 and sum("action=allow" in c for c in _c_nb) == 5
+   and cfg_def["fw_block"] is True, _c_nb[-4:])
 
 print("5. Từ chối trên máy chủ thường (RELAY_AUTO != 0 và không có MAY_CHINH=1)")
 def err_of(fn, *a, **k):
@@ -472,9 +486,9 @@ try:
     _caps.clear()
     _, e_un, _ = quiet(HR.cmd_uninstall, {"MAY_CHINH": "1"})
     _j = "\n".join(_caps)
-    ck("uninstall: xoá tác vụ · dừng đúng 3 exe của homerelay · xoá 5 luật tường lửa",
+    ck("uninstall: xoá tác vụ · dừng đúng 3 exe của homerelay · xoá 7 luật tường lửa (5 cho phép + 2 chặn cổng nội bộ)",
        e_un is None and "schtasks /Delete /TN %s /F" % HR.TASK in _j and "($w -contains $_.ExecutablePath)" in _j and "StartsWith" not in _j
-       and _j.count("netsh advfirewall firewall delete rule") == 5, _j)
+       and _j.count("netsh advfirewall firewall delete rule") == 7 and "name=CloudBlue HomeRelay block internal UDP" in _j, _j)
     _caps.clear()
     ok_tr = HR.task_restart()
     ck("cuối setup (task_restart): /End → dừng 3 exe sót → /Run (dịch vụ chạy ngay, setup chạy lại cũng áp cấu hình mới)",
