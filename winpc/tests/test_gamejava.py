@@ -110,17 +110,17 @@ ck("find_javaw: không có Adoptium / JAVA_HOME → Program Files\\Java trước
    and GJ.find_javaw(exists=lambda p: False, env={}, glob_fn=mk_glob({})) is None)
 
 # 1d. gj_state đủ nhánh
-ck("gj_state: đủ 4 nhánh (need / present / done / give_up / JSON chuỗi / JSON hỏng)",
+ck("gj_state: đủ 4 nhánh (need / present / done / give_up sau 5 lần / JSON chuỗi / JSON hỏng)",
    GJ.gj_state(None, False) == "need"
    and GJ.gj_state(None, True) == "present"
    and GJ.gj_state({"ok": True, "ver": "1.0", "tries": 1}, True) == "done"
    and GJ.gj_state({"ok": True, "ver": "1.0", "tries": 1}, False) == "done"
    and GJ.gj_state('{"ok": true}', True) == "done"
    and GJ.gj_state({"ok": False, "tries": 1}, False) == "need"
-   and GJ.gj_state({"ok": False, "tries": 2}, False) == "need"
-   and GJ.gj_state({"ok": False, "tries": 3}, False) == "give_up"
+   and GJ.gj_state({"ok": False, "tries": 4}, False) == "need"
    and GJ.gj_state({"ok": False, "tries": 5}, False) == "give_up"
-   and GJ.gj_state({"ok": False, "tries": 3}, True) == "present"
+   and GJ.gj_state({"ok": False, "tries": 6}, False) == "give_up"
+   and GJ.gj_state({"ok": False, "tries": 5}, True) == "present"
    and GJ.gj_state("{hong", False) == "need")
 
 # 1e. render_ps1
@@ -208,8 +208,8 @@ try:
     def mk_env_glob():
         return {"SystemRoot": r"C:\Windows"}, mk_glob({r"C:\Program Files\Eclipse Adoptium\jre-8*\bin\javaw.exe": [p_adopt]})
 
-    # 2a. Cài mới hoàn toàn (chưa có Java, msiexec trả 0)
-    vfs = FakeVfs(); dl_urls = []; cmds = []; logs = []
+    # 2a. Cài mới hoàn toàn (chưa có Java, msiexec trả 0) — 11.12a: sha256 cố định khớp → KHÔNG gọi verify_sig + ghi log bỏ qua
+    vfs = FakeVfs(); dl_urls = []; cmds = []; logs = []; sig_calls = []
     env, gfn = mk_env_glob()
 
     def dl_full(u, d):
@@ -227,13 +227,14 @@ try:
         return 1, "unknown"
 
     ok, ver, err = GJ.install_win(
-        download=dl_full, verify_sig=lambda p: (True, "OK"), run=run_full,
+        download=dl_full, verify_sig=lambda p: sig_calls.append(p) or (False, "KHONG_DUOC_GOI"), run=run_full,
         exists=vfs.exists, read_file=vfs.read, write_file=vfs.write, makedirs=vfs.makedirs,
         log=logs.append, env=env, glob_fn=gfn, remove=vfs.remove, temp_dir=r"C:\Temp")
     msi_cmd = cmds[0][0] if cmds else []
     reg_cmd = cmds[1][0] if len(cmds) > 1 else []
-    ck("install_win: cài mới đủ bước (Java rc=0 + MicroEmulator + ps1 + -Register), không cài FeatureJarFileRunWith, xoá MSI tạm",
-       ok is True and ver == GJ.GJ_VER and err == ""
+    ck("install_win: cài mới đủ bước (Java rc=0 + MicroEmulator + ps1 + -Register), sha khớp KHÔNG gọi verify_sig + ghi log bỏ qua, xoá MSI tạm",
+       ok is True and ver == GJ.GJ_VER and err == "" and not sig_calls
+       and any("Authenticode" in m and "sha256" in m for m in logs)
        and dl_urls == [GJ.JRE_URL, GJ.ME_URL]
        and "ADDLOCAL=FeatureMain,FeatureEnvironment,FeatureJavaHome" in msi_cmd
        and not any("FeatureJarFileRunWith" in x for x in msi_cmd)
@@ -242,7 +243,7 @@ try:
        and not vfs.exists(r"C:\Temp\cb-temurin8.msi")
        and (GJ.LIB_DIR + r"\games") in vfs.dirs
        and vfs.read(GJ.PS1_PATH) == GJ.ps1_bytes(),
-       (ok, ver, err, dl_urls, cmds))
+       (ok, ver, err, dl_urls, cmds, sig_calls, logs))
 
     # 2b. Đã có sẵn Java → bỏ qua tải / msiexec
     vfs2 = FakeVfs({p_adopt: b"MZ"}); dl2 = []; cmds2 = []
@@ -316,17 +317,38 @@ try:
        ok6 is False and "sha256" in err6 and not ran6 and not vfs6.exists(r"C:\Temp\cb-temurin8.msi"),
        (ok6, err6, ran6))
 
-    # 2g. Chữ ký MSI sai → từ chối
-    vfs7 = FakeVfs(); ran7 = []
+    # 2g. 11.12a: sha256 MSI khớp → không gọi verify_sig (dù verify_sig trả False vẫn cài); _default_verify_sig timeout 180s báo TIMEOUT
+    vfs7 = FakeVfs(); ran7 = []; sig7 = []
+    def run7(argv, timeout):
+        ran7.append(argv[0])
+        if argv[0].lower().startswith("msiexec"):
+            vfs7.write(p_adopt, b"MZ")
+        elif "-Register" in argv:
+            vfs7.write(GJ.DESKTOP_LNK, b"LNK")
+        return 0, ""
     ok7, ver7, err7 = GJ.install_win(
-        download=lambda u, d: vfs7.write(d, MSI_BODY),
-        verify_sig=lambda p: (False, "BAD:NotSigned"),
-        run=lambda a, t: ran7.append("run") or (0, ""),
+        download=lambda u, d: vfs7.write(d, MSI_BODY if u == GJ.JRE_URL else JAR_BODY),
+        verify_sig=lambda p: sig7.append(p) or (False, "BAD:NotSigned"),
+        run=run7,
         exists=vfs7.exists, read_file=vfs7.read, write_file=vfs7.write, makedirs=vfs7.makedirs,
         log=lambda m: None, env=env, glob_fn=gfn, remove=vfs7.remove, temp_dir=r"C:\Temp")
-    ck("install_win: chữ ký Authenticode MSI sai → từ chối, không chạy msiexec",
-       ok7 is False and "Authenticode" in err7 and not ran7 and not vfs7.exists(r"C:\Temp\cb-temurin8.msi"),
-       (ok7, err7, ran7))
+    ck("11.12a install_win: sha256 MSI khớp → không gọi verify_sig, cài bình thường, xoá MSI tạm",
+       ok7 is True and ver7 == GJ.GJ_VER and not sig7 and len(ran7) == 2 and not vfs7.exists(r"C:\Temp\cb-temurin8.msi"),
+       (ok7, err7, sig7, ran7))
+
+    _sub_run0 = GJ.subprocess.run
+    _seen_to = []
+    def _fake_gj_timeout(argv, **kw):
+        _seen_to.append(kw.get("timeout"))
+        raise subprocess.TimeoutExpired(argv, kw.get("timeout"))
+    try:
+        GJ.subprocess.run = _fake_gj_timeout
+        ok_gto, det_gto = GJ._default_verify_sig(r"C:\Temp\x.msi")
+    finally:
+        GJ.subprocess.run = _sub_run0
+    ck("11.12a cbgamejava._default_verify_sig: timeout=SIG_TIMEOUT_S (180s) và TimeoutExpired → (False, 'TIMEOUT …')",
+       GJ.SIG_TIMEOUT_S == 180 and _seen_to == [180] and ok_gto is False and det_gto.startswith("TIMEOUT"),
+       (GJ.SIG_TIMEOUT_S, _seen_to, ok_gto, det_gto))
 
     # 2h. microemulator.jar sai sha256 → từ chối
     vfs8 = FakeVfs({p_adopt: b"MZ"}); ran8 = []
@@ -430,41 +452,59 @@ ck("gamejava_heal: đã có sẵn đủ file → present, ghi gamejava.done (had
    r_pr == "present" and not pr_calls and d_pr and d_pr.get("ok") is True and d_pr.get("had") is True,
    (r_pr, pr_calls, d_pr))
 
-# 3e. Cài lỗi → chưa đủ 2 giờ không thử lại; đủ 2 giờ (GJ_RETRY_S) tự thử lại và thành công
+# 3e. 11.12a · Cài lỗi → thử lại theo bậc 600 / 1800 / 3600 / 7200s (tối đa 5 lần)
 fs_rt = mk_win_fs(marker="vm\\maymau.done"); rt_calls = []
 ag_rt = pcagent.Agent(fs_rt, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
-r1 = ag_rt.gamejava_heal(installer=lambda: rt_calls.append("fail") or (False, "", "loi mang"), exists_fn=lambda: False)
+r1 = ag_rt.gamejava_heal(installer=lambda: rt_calls.append(1) or (False, "", "loi mang"), exists_fn=lambda: False)
 join_gj()
-fs_rt.clock += pcagent.GJ_RETRY_S - 60
-r2 = ag_rt.gamejava_heal(installer=lambda: rt_calls.append("early") or (True, "1.0", ""), exists_fn=lambda: False)
-fs_rt.clock += 60
-r3 = ag_rt.gamejava_heal(installer=lambda: rt_calls.append("ok") or (True, "1.0", ""), exists_fn=lambda: False)
-join_gj()
+steps_ok = (r1 == "start" and rt_calls == [1])
+for idx, step in enumerate((600, 1800, 3600, 7200), start=2):
+    fs_rt.clock += step - 1
+    re_ = ag_rt.gamejava_heal(installer=lambda: rt_calls.append(99) or (False, "", "som"), exists_fn=lambda: False)
+    fs_rt.clock += 1
+    want_ok = (idx == 5)
+    rd_ = ag_rt.gamejava_heal(installer=(lambda ok_=want_ok, k=idx: rt_calls.append(k) or ((True, GJ.GJ_VER, "") if ok_ else (False, "", "loi mang"))),
+                              exists_fn=lambda: False)
+    join_gj()
+    steps_ok = steps_ok and (re_ == "fail" and rd_ == "start" and len(rt_calls) == idx)
 d_rt = C.load_json(fs_rt, "C:\\CloudBluePC\\logs\\gamejava.done")
-ck("gamejava_heal: lỗi → chưa đủ 2h chưa thử lại; đủ 2h tự thử lại và thành công (lần 2)",
-   r1 == "start" and r2 == "fail" and r3 == "start" and rt_calls == ["fail", "ok"]
-   and d_rt and d_rt["ok"] is True and d_rt["tries"] == 2 and ag_rt.gamejava_status == "ok",
-   (r1, r2, r3, rt_calls, d_rt, ag_rt.gamejava_status))
+ck("11.12a gamejava_heal: lỗi → thử lại theo bậc 600 / 1800 / 3600 / 7200s, lần 5 cài thành công",
+   steps_ok and rt_calls == [1, 2, 3, 4, 5] and d_rt and d_rt["ok"] is True and d_rt["tries"] == 5 and ag_rt.gamejava_status == "ok",
+   (steps_ok, rt_calls, d_rt, ag_rt.gamejava_status))
 
-# 3f. Thất bại 3 lần → lần 4 give_up; bản agent cũ lỗi 3 lần → bản mới reset tries thử lại đủ 3 lần
+# 3f. Thất bại 5 lần → lần 6 give_up; bản agent cũ lỗi 3 lần → bản mới reset tries thử lại
 fs_gu = mk_win_fs(marker="vm\\maymau.done"); gu_calls = []
-for _ in range(3):
+for _ in range(5):
     ag_g = pcagent.Agent(fs_gu, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
     rg = ag_g.gamejava_heal(installer=lambda: gu_calls.append(1) or (False, "", "loi tai"), exists_fn=lambda: False)
     join_gj()
     assert rg == "start", rg
-ag_g4 = pcagent.Agent(fs_gu, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
-rg4 = ag_g4.gamejava_heal(installer=lambda: gu_calls.append(1) or (True, "1.0", ""), exists_fn=lambda: False)
+ag_g6 = pcagent.Agent(fs_gu, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+rg6 = ag_g6.gamejava_heal(installer=lambda: gu_calls.append(1) or (True, "1.0", ""), exists_fn=lambda: False)
 
 fs_old = mk_win_fs(marker="vm\\maymau.done"); old_calls = []
 C.save_json(fs_old, "C:\\CloudBluePC\\logs\\gamejava.done", {"ok": False, "ver": "", "tries": 3, "ts": 1, "err": "loi cu", "agent": "07.12i"})
 ag_o1 = pcagent.Agent(fs_old, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
 ro1 = ag_o1.gamejava_heal(installer=lambda: old_calls.append(1) or (True, "1.0", ""), exists_fn=lambda: False)
 join_gj()
-ck("gamejava_heal: thất bại 3 lần → give_up; lỗi 3 lần ở bản agent cũ → bản mới reset tries và cài lại được",
-   len(gu_calls) == 3 and rg4 == "give_up" and ag_g4.gamejava_info() == {"s": "give_up", "n": 3, "e": "loi tai"}
+ck("gamejava_heal: thất bại 5 lần → give_up; lỗi 3 lần ở bản agent cũ → bản mới reset tries và cài lại được",
+   len(gu_calls) == 5 and rg6 == "give_up" and ag_g6.gamejava_info() == {"s": "give_up", "n": 5, "e": "loi tai"}
    and ro1 == "start" and len(old_calls) == 1 and ag_o1.gamejava_status == "ok",
-   (len(gu_calls), rg4, ag_g4.gamejava_info(), ro1, old_calls))
+   (len(gu_calls), rg6, ag_g6.gamejava_info(), ro1, old_calls))
+
+# 3h. 11.12a · not_vm hẹn xét lại sau 300s → khi xuất hiện dấu VPS thì bắt đầu cài
+fs_nv = mk_win_fs(marker=None); nv_calls = []
+ag_nv = pcagent.Agent(fs_nv, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+rn1 = ag_nv.gamejava_heal(installer=lambda: nv_calls.append(1) or (True, GJ.GJ_VER, ""), exists_fn=lambda: False)
+fs_nv.write_text("C:\\CloudBluePC\\vm\\maymau.done", "ok")
+fs_nv.clock += 299
+rn2 = ag_nv.gamejava_heal(installer=lambda: nv_calls.append(2) or (True, GJ.GJ_VER, ""), exists_fn=lambda: False)
+fs_nv.clock += 1
+rn3 = ag_nv.gamejava_heal(installer=lambda: nv_calls.append(3) or (True, GJ.GJ_VER, ""), exists_fn=lambda: False)
+join_gj()
+ck("11.12a gamejava_heal: not_vm chưa đủ 300s chưa xét lại; đủ 300s thấy dấu VPS → bắt đầu cài",
+   rn1 == "not_vm" and rn2 == "not_vm" and rn3 == "start" and nv_calls == [3] and ag_nv.gamejava_status == "ok",
+   (rn1, rn2, rn3, nv_calls, ag_nv.gamejava_status))
 
 # 3g. Đã done mà file .ps1 trên đĩa khác GJ.ps1_bytes() → ghi đè .ps1 (không tải gì), log 1 dòng
 ps1_rel = "program files\\cloudblue game java\\cloudbluegamejava.ps1"

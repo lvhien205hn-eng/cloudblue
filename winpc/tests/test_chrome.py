@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Thử tự cài Google Chrome cho VPS ảo hoá (pcagent.py + cbagent.py) KHÔNG cần Postgres / mạng / msiexec / apt.
    Chạy mọi máy (Windows + Linux):  python winpc/tests/test_chrome.py"""
-import json, os, shutil, sys, tempfile, threading, types
+import json, os, shutil, subprocess, sys, tempfile, threading, time, types
 
 try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except Exception: pass
@@ -83,17 +83,17 @@ ck("chrome_installer_for: build >= 10240 → MSI; 9600 (2012 R2) → chrome_inst
    and pcagent.chrome_installer_for("") is None and pcagent.chrome_installer_for("abc") is None,
    (p16, p12))
 
-ck("chrome_state: mọi nhánh (install / present / done kể cả khi khách gỡ / give_up sau 3 lần / JSON lỗi)",
+ck("chrome_state: mọi nhánh (install / present / done kể cả khi khách gỡ / give_up sau 5 lần / JSON lỗi)",
    pcagent.chrome_state(None, False) == "install"
    and pcagent.chrome_state(None, True) == "present"
    and pcagent.chrome_state({"ok": True, "ver": "131.0.0.1", "tries": 1}, True) == "done"
    and pcagent.chrome_state({"ok": True, "ver": "131.0.0.1", "tries": 1}, False) == "done"
    and pcagent.chrome_state('{"ok": true}', False) == "done"
    and pcagent.chrome_state({"ok": False, "tries": 1}, False) == "install"
-   and pcagent.chrome_state({"ok": False, "tries": 2}, False) == "install"
-   and pcagent.chrome_state({"ok": False, "tries": 3}, False) == "give_up"
-   and pcagent.chrome_state({"ok": False, "tries": 4}, False) == "give_up"
-   and pcagent.chrome_state({"ok": False, "tries": 3}, True) == "present"
+   and pcagent.chrome_state({"ok": False, "tries": 4}, False) == "install"
+   and pcagent.chrome_state({"ok": False, "tries": 5}, False) == "give_up"
+   and pcagent.chrome_state({"ok": False, "tries": 6}, False) == "give_up"
+   and pcagent.chrome_state({"ok": False, "tries": 5}, True) == "present"
    and pcagent.chrome_state("{hong", False) == "install")
 
 print("2. Chuỗi tải + kiểm + cài (pcagent.chrome_install_win, dùng mock — không chạy msiexec thật)")
@@ -104,8 +104,8 @@ try:
     fake_exe = os.path.join(fake_app, "chrome.exe")
     open(fake_exe, "wb").write(b"MZ")
 
-    # 2a. MSI thành công (Server 2016 build 14393)
-    seen_msi = {}
+    # 2a. MSI thành công (Server 2016 build 14393 — không ghim sha256 → VẪN gọi verify_sig)
+    seen_msi = {}; sig_msi = []
     def dl_big(url, dst):
         seen_msi["url"] = url
         with open(dst, "wb") as f: f.write(b"0" * (pcagent.CHROME_MIN_BYTES + 4096))
@@ -114,15 +114,15 @@ try:
         return 0, ""
     pol_called = []
     ok, ver, err = pcagent.chrome_install_win(
-        14393, download=dl_big, verify_sig=lambda p: (True, "OK"),
+        14393, download=dl_big, verify_sig=lambda p: sig_msi.append(p) or (True, "OK"),
         run_inst=run_msi, check_exists=lambda: fake_exe, set_policies=lambda: pol_called.append(1))
-    ck("build 14393: tải MSI, kiểm > 1 MB + chữ ký Google, gọi msiexec /i <msi> /qn /norestart (timeout 1200s), đặt chính sách, đọc bản Chrome",
-       ok is True and ver == "131.0.6778.86" and err == ""
+    ck("build 14393: tải MSI không ghim sha → VẪN gọi verify_sig Google, gọi msiexec /i <msi> /qn /norestart (timeout 1200s), đặt chính sách, đọc bản Chrome",
+       ok is True and ver == "131.0.6778.86" and err == "" and len(sig_msi) == 1
        and seen_msi["url"] == pcagent.CHROME_URL_MSI
        and seen_msi["argv"][0] == "msiexec.exe" and "/qn" in seen_msi["argv"] and "/norestart" in seen_msi["argv"]
-       and seen_msi["timeout"] == 1200 and pol_called == [1], (ok, ver, err, seen_msi))
+       and seen_msi["timeout"] == 1200 and pol_called == [1], (ok, ver, err, seen_msi, sig_msi))
 
-    # 2b. Server 2012 R2 (build 9600) — 07.12b: bộ cài offline Chrome 109 cố định, kiểm sha256 rồi mới chạy (--system-level)
+    # 2b. Server 2012 R2 (build 9600) — 11.12a: bộ cài offline Chrome 109 ghim sha256 → sha khớp thì KHÔNG gọi verify_sig + ghi log bỏ qua
     import hashlib
     body12 = b"1" * (pcagent.CHROME_MIN_BYTES + 10)
     def dl12(u, d):
@@ -131,16 +131,17 @@ try:
     sha0 = pcagent.CHROME_SHA_2012
     try:
         pcagent.CHROME_SHA_2012 = hashlib.sha256(body12).hexdigest()           # bộ thử: file giả → sha256 của chính nó
-        seen_12 = {}; logs_12 = []
+        seen_12 = {}; logs_12 = []; sig_12 = []
         ok12, ver12, err12 = pcagent.chrome_install_win(
-            9600, log=logs_12.append, download=dl12, verify_sig=lambda p: (True, "OK"),
+            9600, log=logs_12.append, download=dl12, verify_sig=lambda p: sig_12.append(p) or (False, "KHONG_DUOC_GOI"),
             run_inst=lambda a, t: seen_12.update(argv=a) or (0, ""),
             check_exists=lambda: fake_exe, set_policies=lambda: None)
     finally:
         pcagent.CHROME_SHA_2012 = sha0
-    ck("build 9600 (2012 R2): tải bộ cài offline Chrome 109 (release2), đúng sha256 → chạy --system-level --do-not-launch-chrome, ghi nhật ký Chrome 109",
-       ok12 is True and seen_12["url"] == pcagent.CHROME_URL_2012 and seen_12["argv"][1:] == list(pcagent.CHROME_ARGS_2012)
-       and seen_12["argv"][1] == "--system-level" and any("2012 R2: Chrome 109" in m for m in logs_12), (ok12, err12, seen_12, logs_12))
+    ck("build 9600 (2012 R2): đúng sha256 → KHÔNG gọi verify_sig, ghi log bỏ qua Authenticode, chạy --system-level",
+       ok12 is True and not sig_12 and seen_12["url"] == pcagent.CHROME_URL_2012 and seen_12["argv"][1:] == list(pcagent.CHROME_ARGS_2012)
+       and seen_12["argv"][1] == "--system-level" and any("2012 R2: Chrome 109" in m for m in logs_12)
+       and any("Authenticode" in m and "sha256" in m for m in logs_12), (ok12, err12, seen_12, sig_12, logs_12))
     seen_12 = {}; ran_12 = []
     ok12b, _, err12b = pcagent.chrome_install_win(                             # sha256 thật ≠ file giả → từ chối, KHÔNG chạy, KHÔNG kiểm chữ ký
         9600, download=dl12, verify_sig=lambda p: ran_12.append("sig") or (True, "OK"),
@@ -162,6 +163,21 @@ try:
         run_inst=lambda a, t: ran_bad.append("run") or (0, ""),
         check_exists=lambda: "")
     ck("chữ ký không hợp lệ → từ chối, KHÔNG chạy bộ cài", not ok_sg and "Authenticode" in err_sg and not ran_bad, (ok_sg, err_sg, ran_bad))
+
+    # 2e. 11.12a · chrome_verify_sig hết giờ (TimeoutExpired) → trả (False, "TIMEOUT …") và dùng SIG_TIMEOUT_S = 180
+    run0_sig = pcagent.subprocess.run
+    seen_to = []
+    def fake_sig_timeout(argv, **kw):
+        seen_to.append(kw.get("timeout"))
+        raise subprocess.TimeoutExpired(argv, kw.get("timeout"))
+    try:
+        pcagent.subprocess.run = fake_sig_timeout
+        ok_to, det_to = pcagent.chrome_verify_sig(fake_exe)
+    finally:
+        pcagent.subprocess.run = run0_sig
+    ck("11.12a chrome_verify_sig: timeout=SIG_TIMEOUT_S (180s) và TimeoutExpired → (False, 'TIMEOUT …')",
+       pcagent.SIG_TIMEOUT_S == 180 and seen_to == [180] and ok_to is False and det_to.startswith("TIMEOUT"),
+       (pcagent.SIG_TIMEOUT_S, seen_to, ok_to, det_to))
 
     print("3. Luồng Agent Windows (pcagent.Agent.chrome_heal)")
     # 3a. PC thật (không có dấu VPS) → không làm gì
@@ -194,39 +210,113 @@ try:
        r_vm == "start" and len(calls) == 1 and d_vm and d_vm["ok"] is True and d_vm["tries"] == 1 and r_vm2 == "done",
        (r_vm, d_vm, r_vm2, calls))
 
-    # 3d. Thất bại 3 lần qua 3 lần khởi động → lần 4 thôi
+    # 3d. Thất bại 5 lần qua 5 lần khởi động → lần 6 thôi
     fs_fl = mk_win_fs(marker="vm\\maymau.done"); fl_calls = []
-    for _ in range(3):
+    for _ in range(5):
         ag_fl = pcagent.Agent(fs_fl, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
         rf = ag_fl.chrome_heal(installer=lambda b: fl_calls.append(b) or (False, "", "loi mang"), exists_fn=lambda: "")
         join_chrome()
         assert rf == "start"
     d_fl = C.load_json(fs_fl, "C:\\CloudBluePC\\logs\\chrome.done")
-    ag_fl4 = pcagent.Agent(fs_fl, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
-    rf4 = ag_fl4.chrome_heal(installer=lambda b: fl_calls.append(b) or (True, "131.0.0.0", ""), exists_fn=lambda: "")
-    ck("thất bại 3 lần qua 3 lần khởi động → tries=3; lần 4 give_up không thử nữa",
-       len(fl_calls) == 3 and d_fl and d_fl["ok"] is False and d_fl["tries"] == 3 and rf4 == "give_up",
-       (len(fl_calls), d_fl, rf4))
+    ag_fl6 = pcagent.Agent(fs_fl, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+    rf6 = ag_fl6.chrome_heal(installer=lambda b: fl_calls.append(b) or (True, "131.0.0.0", ""), exists_fn=lambda: "")
+    ck("thất bại 5 lần qua 5 lần khởi động → tries=5; lần 6 give_up không thử nữa",
+       len(fl_calls) == 5 and d_fl and d_fl["ok"] is False and d_fl["tries"] == 5 and rf6 == "give_up",
+       (len(fl_calls), d_fl, rf6))
 
-    # 3e. 07.12a · đã "thôi" ở bản agent CŨ (chrome.done không có "agent" / khác AGENT_VER) → bản mới thử lại đủ 3 lần rồi mới thôi
+    # 3e. 11.12a · đã "thôi" ở bản agent CŨ (chrome.done không có "agent" / khác AGENT_VER) → bản mới thử lại đủ 5 lần rồi mới thôi
     fs_old = mk_win_fs(marker="vm\\maymau.done"); old_calls = []
     C.save_json(fs_old, "C:\\CloudBluePC\\logs\\chrome.done", {"ok": False, "ver": "", "tries": 3, "ts": 1, "err": "loi cu"})
-    for _ in range(3):
+    for _ in range(5):
         ag_o = pcagent.Agent(fs_old, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
         ro = ag_o.chrome_heal(installer=lambda b: old_calls.append(b) or (False, "", "van loi"), exists_fn=lambda: "")
         join_chrome()
         assert ro == "start", ro
     d_o = C.load_json(fs_old, "C:\\CloudBluePC\\logs\\chrome.done")
-    ag_o4 = pcagent.Agent(fs_old, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
-    ro4 = ag_o4.chrome_heal(installer=lambda b: old_calls.append(b) or (True, "131.0.0.0", ""), exists_fn=lambda: "")
-    ck("đã thôi ở bản agent cũ → bản 07.12a thử lại 3 lần (ghi agent=07.12a) rồi mới thôi",
-       len(old_calls) == 3 and d_o["tries"] == 3 and d_o.get("agent") == pcagent.AGENT_VER and d_o.get("err") == "van loi" and ro4 == "give_up",
-       (len(old_calls), d_o, ro4))
+    ag_o6 = pcagent.Agent(fs_old, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+    ro6 = ag_o6.chrome_heal(installer=lambda b: old_calls.append(b) or (True, "131.0.0.0", ""), exists_fn=lambda: "")
+    ck("đã thôi ở bản agent cũ → bản 11.12a thử lại 5 lần (ghi agent=11.12a) rồi mới thôi",
+       len(old_calls) == 5 and d_o["tries"] == 5 and d_o.get("agent") == pcagent.AGENT_VER and d_o.get("err") == "van loi" and ro6 == "give_up",
+       (len(old_calls), d_o, ro6))
     fs_ok = mk_win_fs(marker="vm\\maymau.done"); ok_calls = []
     C.save_json(fs_ok, "C:\\CloudBluePC\\logs\\chrome.done", {"ok": True, "ver": "131.0.0.1", "tries": 1, "ts": 1})
     ag_ok = pcagent.Agent(fs_ok, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
     rk = ag_ok.chrome_heal(installer=lambda b: ok_calls.append(b) or (True, "131.0.0.0", ""), exists_fn=lambda: "")
     ck("đã cài xong ở bản cũ (khách gỡ sau đó) → bản mới vẫn KHÔNG cài lại", rk == "done" and not ok_calls, (rk, ok_calls))
+
+    # 3f. 11.12a · Bậc thử lại 600 / 1800 / 3600 / 7200 + tối đa 5 lần trong cùng 1 lần chạy agent
+    fs_bk = mk_win_fs(marker="vm\\maymau.done"); bk_calls = []
+    ag_bk = pcagent.Agent(fs_bk, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+    r_b = ag_bk.chrome_heal(installer=lambda b: bk_calls.append(1) or (False, "", "tam loi"), exists_fn=lambda: "")
+    join_chrome()
+    steps_ok = (r_b == "start" and len(bk_calls) == 1)
+    for idx, step in enumerate((600, 1800, 3600, 7200), start=2):
+        fs_bk.clock += step - 1
+        r_early = ag_bk.chrome_heal(installer=lambda b: bk_calls.append(99) or (False, "", "som"), exists_fn=lambda: "")
+        fs_bk.clock += 1
+        r_due = ag_bk.chrome_heal(installer=lambda b: bk_calls.append(idx) or (False, "", "tam loi"), exists_fn=lambda: "")
+        join_chrome()
+        steps_ok = steps_ok and (r_early == "fail" and r_due == "start" and len(bk_calls) == idx)
+    fs_bk.clock += 20000
+    r_end = ag_bk.chrome_heal(installer=lambda b: bk_calls.append(99) or (True, "131.0.0.0", ""), exists_fn=lambda: "")
+    ck("11.12a chrome_heal: thử lại theo bậc 600 / 1800 / 3600 / 7200 giây (tối đa 5 lần), lần 5 lỗi thì thôi",
+       pcagent.RETRY_STEPS_S == (600, 1800, 3600, 7200) and pcagent.CHROME_MAX_TRIES == 5
+       and steps_ok and len(bk_calls) == 5 and r_end == "fail" and ag_bk.chrome_retry_at is None,
+       (steps_ok, bk_calls, r_end, ag_bk.chrome_retry_at))
+
+    # 3g. 11.12a · not_vm hẹn xét lại sau 300 giây → khi xuất hiện dấu VPS thì bắt đầu cài
+    fs_nv = mk_win_fs(marker=None); nv_calls = []
+    ag_nv = pcagent.Agent(fs_nv, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+    rn1 = ag_nv.chrome_heal(installer=lambda b: nv_calls.append(1) or (True, "131.0.0.0", ""), exists_fn=lambda: "")
+    fs_nv.write_text("C:\\CloudBluePC\\vm\\maymau.done", "ok")
+    fs_nv.clock += 299
+    rn2 = ag_nv.chrome_heal(installer=lambda b: nv_calls.append(2) or (True, "131.0.0.0", ""), exists_fn=lambda: "")
+    fs_nv.clock += 1
+    rn3 = ag_nv.chrome_heal(installer=lambda b: nv_calls.append(3) or (True, "131.0.0.0", ""), exists_fn=lambda: "")
+    join_chrome()
+    ck("11.12a chrome_heal: not_vm chưa đủ 300s chưa xét lại; đủ 300s thấy dấu VPS → bắt đầu cài",
+       rn1 == "not_vm" and rn2 == "not_vm" and rn3 == "start" and nv_calls == [3] and ag_nv.chrome_status == "ok",
+       (rn1, rn2, rn3, nv_calls, ag_nv.chrome_status))
+
+    # 3h. 11.12a · Cài lần lượt qua khoá dùng chung: 3 bộ cài giả có sleep không bao giờ chạy chồng nhau, không chặn vòng chính
+    fs_sr = mk_win_fs(marker="vm\\maymau.done")
+    ag_sr = pcagent.Agent(fs_sr, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+    win0_sr = pcagent.WIN
+    pcagent.WIN = True
+    try:
+        mu = threading.Lock(); active = [0]; max_active = [0]; trace = []
+        started1 = threading.Event(); saw_busy = []
+        def mk_slow(name, ret):
+            def fn(*a):
+                with mu:
+                    active[0] += 1
+                    if active[0] > max_active[0]: max_active[0] = active[0]
+                    trace.append((name, "in"))
+                started1.set()
+                time.sleep(0.12)
+                with mu:
+                    trace.append((name, "out"))
+                    active[0] -= 1
+                return ret
+            return fn
+        t0 = time.monotonic()
+        rs_c = ag_sr.chrome_heal(installer=mk_slow("chrome", (True, "131.0.0.0", "")), exists_fn=lambda: "")
+        rs_w = ag_sr.winrar_heal(installer=mk_slow("winrar", (True, "7.23", "")), exists_fn=lambda: "", srv_paths=())
+        rs_g = ag_sr.gamejava_heal(installer=mk_slow("gamejava", (True, "1.1", "")), exists_fn=lambda: "")
+        dt_call = time.monotonic() - t0
+        started1.wait(2.0)
+        busy_cnt = sum(s == "busy" for s in (ag_sr.chrome_status, ag_sr.winrar_status, ag_sr.gamejava_status))
+        saw_busy.append(busy_cnt)
+        for t in threading.enumerate():
+            if t.name in ("chrome-heal", "winrar-heal", "gamejava-heal"): t.join(10)
+    finally:
+        pcagent.WIN = win0_sr
+    paired = len(trace) == 6 and all(trace[i][0] == trace[i + 1][0] and trace[i][1] == "in" and trace[i + 1][1] == "out" for i in (0, 2, 4))
+    ck("11.12a khoá cài lần lượt: 3 bộ cài có sleep không chạy chồng nhau (max_active=1), chờ khoá vẫn busy, không chặn luồng chính",
+       rs_c == "start" and rs_w == "start" and rs_g == "start" and dt_call < 0.1
+       and max_active[0] == 1 and paired and saw_busy[0] >= 2
+       and ag_sr.chrome_status == "ok" and ag_sr.winrar_status == "ok" and ag_sr.gamejava_status == "ok",
+       (rs_c, rs_w, rs_g, dt_call, max_active, trace, saw_busy, ag_sr.chrome_status, ag_sr.winrar_status, ag_sr.gamejava_status))
 
     print("4. Luồng Agent Linux (cbagent.chrome_install + LinuxAgent.chrome_heal, mock sh)")
     _vm0, _kr0, _ls0, _sh0, _wh0 = cbagent.VM_MARK, cbagent.CHROME_KEYRING, cbagent.CHROME_LIST, cbagent.sh, cbagent.shutil.which
@@ -284,19 +374,19 @@ try:
            rl_ok == "start" and lcalls == ["l"] and dl_ok["ok"] is True and dl_ok["tries"] == 1 and rl_ok2 == "done",
            (rl_ok, dl_ok, rl_ok2, lcalls))
 
-        # 4e. VPS Linux lỗi 3 lần → lần 4 give_up
+        # 4e. VPS Linux lỗi 5 lần → lần 6 give_up
         bl_fl = os.path.join(tmp, "opt_fl"); os.makedirs(bl_fl)
         lfl = []
-        for _ in range(3):
+        for _ in range(5):
             al_fl = cbagent.LinuxAgent(cbagent.LinuxSys(), DummyHost(), None, bl_fl, lambda m: None, rec=object())
             rf = al_fl.chrome_heal(installer=lambda: lfl.append(1) or (False, "apt loi"), exists_fn=lambda: False)
             join_chrome()
             assert rf == "start"
-        al_fl4 = cbagent.LinuxAgent(cbagent.LinuxSys(), DummyHost(), None, bl_fl, lambda m: None, rec=object())
-        rf4 = al_fl4.chrome_heal(installer=lambda: lfl.append(1) or (True, "131.0.0.0"), exists_fn=lambda: False)
-        ck("VPS Linux lỗi 3 lần → tries=3; lần 4 give_up không thử nữa",
-           len(lfl) == 3 and json.load(open(os.path.join(bl_fl, "logs", "chrome.done")))["tries"] == 3 and rf4 == "give_up",
-           (len(lfl), rf4))
+        al_fl6 = cbagent.LinuxAgent(cbagent.LinuxSys(), DummyHost(), None, bl_fl, lambda m: None, rec=object())
+        rf6 = al_fl6.chrome_heal(installer=lambda: lfl.append(1) or (True, "131.0.0.0"), exists_fn=lambda: False)
+        ck("VPS Linux lỗi 5 lần → tries=5; lần 6 give_up không thử nữa",
+           len(lfl) == 5 and json.load(open(os.path.join(bl_fl, "logs", "chrome.done")))["tries"] == 5 and rf6 == "give_up",
+           (len(lfl), rf6))
     finally:
         cbagent.VM_MARK, cbagent.CHROME_KEYRING, cbagent.CHROME_LIST, cbagent.sh, cbagent.shutil.which = _vm0, _kr0, _ls0, _sh0, _wh0
 finally:
