@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121103 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121104 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -2258,6 +2258,16 @@ def relay_info(path=None):
             and re.search(r"\.[a-z][a-z0-9-]*\Z", h_)): out["host"] = h_     # chỉ TÊN MIỀN (đuôi bắt đầu bằng chữ) — lỡ nhập IP thì không gửi web
     ns_ = d.get("next_s")
     if isinstance(ns_, int) and not isinstance(ns_, bool) and 0 < ns_ <= 86400: out["next_s"] = ns_
+    sn_ = d.get("seen")                                              # 11/12i·d: lần dò từng trung chuyển (cả trung chuyển nhà đang TẮT) → web "h1 nối được
+    if isinstance(sn_, dict):                                        #   từ N/M máy chủ" — CHỈ {rid: {ok, t}}, không địa chỉ / mã, tối đa 20 dòng
+        sv = {}
+        for k, v in sn_.items():
+            if len(sv) >= 20: break
+            t_ = v.get("t") if isinstance(v, dict) else None
+            if (isinstance(k, str) and re.fullmatch(r"[0-9]{1,4}", k) and 1 <= int(k) <= 1000 and isinstance(v, dict) and isinstance(v.get("ok"), bool)
+                    and isinstance(t_, int) and not isinstance(t_, bool) and 1e9 < t_ < 4e9):
+                sv[str(int(k))] = {"ok": v["ok"], "t": t_}
+        if sv: out["seen"] = sv
     return out
 
 # ---------------- 03/12m · SỔ KHỞI ĐỘNG LẠI + SỔ ĐƯỜNG NỐI → thẻ máy chủ trên web admin ----------------

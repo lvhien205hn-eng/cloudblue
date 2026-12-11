@@ -15,6 +15,8 @@
    13. cloudphoned: relay_due theo next_s (kẹp 120..1800) · dò nhanh hỏng 2 lần mới kích (≤ 1 lần / 300 giây) · relay_info không gửi địa chỉ / mã
    14. đổi trung chuyển mà đường mới chưa thông → bỏ RELAY_* đang chỉ trung chuyển cũ (frpc đã rời) · kiểm tĩnh (VNRELAY_VER · CPD_VER · cb-gen · guard)
    15. nhiều dòng → còn 1 dòng (admin tắt h1): đường r1 chưa thông thì bỏ RELAY_* đang chỉ h1 ngay · không mang mốc dự phòng (fell_t) cũ qua lượt 1 dòng
+   18. 11/12i·d: DÒ THỬ trung chuyển nhà (cả dòng đang TẮT / không áp dụng) ≤ 1 lần / 600 giây → relay.json seen · nhớ trong lượt (mỗi dòng dò 1 lần)
+       · máy nhà không dò · xoá dòng → bỏ seen · lượt trả về sớm giữ seen · relay_info chỉ gửi {rid: {ok, t}}
    Địa chỉ trong bài thử chỉ dùng dải tài liệu (RFC 5737).   Chạy: python3 .github/win-check/test_1112i_multirelay.py"""
 import ast, contextlib, io, json, os, re, shutil, ssl, sys, tempfile, time as _tm, types, urllib.error, urllib.request
 
@@ -260,9 +262,10 @@ ck("night_vn: 02:00 / 05:59 giờ VN đúng · 01:59 / 06:00 sai", [w.m.night_vn
 print("6. nodes = '23' → máy chủ n5 không bao giờ chọn dòng 2")
 w = W2(node="sv-5"); w.rows = {1: w.r1(), 2: w.r2(nodes="23")}; w.up = {ADDR: True, A2: True}
 sts = [w.go(dt=300) for _ in range(3)]
-ck("n5: luôn r1 (còn 1 ứng viên → không dò sức khoẻ, next_s 1800), không bao giờ ghi h1",
-   all(x.get("rid") == 1 and x.get("next_s") == 1800 for x in sts) and not w.hc and w.toml()["addr"] == ADDR
-   and w.conf().get("RELAY_WSS") == "wss://r1.example.net/n5/v2/stream", sts)
+ck("n5: luôn r1 (còn 1 ứng viên → không dò sức khoẻ r1, next_s 1800), không bao giờ ghi h1 · 11/12i·d: chỉ DÒ THỬ h1 (seen) cho admin xem",
+   all(x.get("rid") == 1 and x.get("next_s") == 1800 for x in sts) and all(h[0] != ADDR for h in w.hc) and w.toml()["addr"] == ADDR
+   and w.conf().get("RELAY_WSS") == "wss://r1.example.net/n5/v2/stream" and all(((x.get("seen") or {}).get("2") or {}).get("ok") is True for x in sts)
+   and "1" not in (sts[-1].get("seen") or {}), sts)
 w.close()
 w = W2(node="sv-23"); w.rows = {1: w.r1(), 2: w.r2(nodes="5,23")}; w.up = {ADDR: True, A2: True}
 ck("n23 nằm trong '5,23' → chọn h1", w.go().get("rid") == 2)
@@ -581,8 +584,9 @@ w = W2(); w.rows = {1: w.r1(), 2: w.r2()}; w.up = {ADDR: True, A2: True}
 w.go()
 gi = pick(CPM, {"relay_info"}, {"os": os, "json": json, "re": re, "RELAY_STATE_F": w.m.STATE_F}, "cloudphoned.py")["relay_info"]()
 ck("relay.json do vnrelay thật ghi → cloudphoned gửi web đúng các khoá cho phép, không địa chỉ / mã",
-   set(gi) <= {"st", "n", "t", "ver", "msg", "parked", "rtt", "mbps", "rtt_max", "mbps_min", "udp", "rid", "kind", "host", "next_s"}
-   and gi.get("rid") == 2 and gi.get("kind") == "home" and gi.get("host") == H1 and gi.get("next_s") == 1800 and clean(json.dumps(gi, ensure_ascii=False)), gi)
+   set(gi) <= {"st", "n", "t", "ver", "msg", "parked", "rtt", "mbps", "rtt_max", "mbps_min", "udp", "rid", "kind", "host", "next_s", "seen"}
+   and gi.get("rid") == 2 and gi.get("kind") == "home" and gi.get("host") == H1 and gi.get("next_s") == 1800 and clean(json.dumps(gi, ensure_ascii=False))
+   and gi.get("seen") == {"2": {"ok": True, "t": int(w.clock[0])}}, gi)
 w.close()
 
 
@@ -703,6 +707,82 @@ w = W2(); w.rows = {1: w.r1(), 2: w.r2()}; w.up = {ADDR: True, A2: True}
 ck("máy chủ thường (không frps.toml, không MAY_CHINH) vẫn chọn h1 như cũ", w.go().get("rid") == 2)
 w.close()
 
+# ========================================================================= 18
+print("18. 11/12i·d · máy chủ DÒ THỬ trung chuyển nhà (cả dòng đang TẮT / không áp dụng) → relay.json seen → cloudphoned gửi web")
+w = W2(); w.rows = {1: w.r1(), 2: w.r2(enabled=False)}; w.up = {ADDR: True, A2: True}
+st = w.go()
+ck("h1 đang TẮT + r1 bật → vẫn chọn r1 như trước · seen chỉ có '2' (ok, t = lúc dò) · r1 không bị dò (1 ứng viên) · in 1 dòng chỉ tên miền",
+   st.get("st") == "on" and st.get("rid") == 1 and w.toml()["addr"] == ADDR and st.get("seen") == {"2": {"ok": True, "t": int(w.clock[0])}}
+   and w.hc == [(A2, H1, 443)] and "   · dò trung chuyển nhà h1.cloudblue.vn: nối được" in w.out.splitlines() and no_leak(w), (st, w.hc, w.out))
+t18 = int(w.clock[0])
+st = w.go(dt=100)
+ck("lượt sau 100 giây (< 600) → KHÔNG dò lại h1 · seen giữ mốc cũ", not w.hc and not any(x[0] == A2 for x in w.tc)
+   and st.get("seen") == {"2": {"ok": True, "t": t18}} and "dò trung chuyển nhà" not in w.out, (st, w.hc, w.tc))
+w.up[A2] = False
+st = w.go(dt=600)
+ck("700 giây sau lần dò trước → dò lại · h1 chết → seen ok False · vẫn r1 · in 'chưa nối được'",
+   st.get("rid") == 1 and st.get("seen") == {"2": {"ok": False, "t": int(w.clock[0])}} and [x[:2] for x in w.tc if x[0] == A2] == [(A2, 7000)]
+   and "   · dò trung chuyển nhà h1.cloudblue.vn: chưa nối được" in w.out.splitlines() and no_leak(w), (st, w.tc, w.out))
+del w.rows[2]
+st = w.go(dt=1800)
+ck("admin xoá dòng nhà khỏi web → seen bỏ '2' (không báo mãi số cũ)", st.get("rid") == 1 and "2" not in (st.get("seen") or {}), st)
+w.rows[2] = w.r2(enabled=False); w.up[A2] = True
+w.go(dt=1800)
+s_old = json.loads(w.raw_state()).get("seen")
+w.table = False
+st = w.go(dt=1800)
+ck("web chưa có bảng (404 → nosql, lượt trả về sớm) → relay.json vẫn giữ seen cũ", st.get("st") == "nosql" and s_old and st.get("seen") == s_old
+   and json.loads(w.raw_state()).get("seen") == s_old, (st, s_old))
+w.close()
+
+w = W2(); w.rows = {1: w.r1(), 2: w.r2()}; w.up = {ADDR: True, A2: False}
+st = w.go()
+cnt18 = lambda a: sum(1 for x in w.tc if x[0] == a and x[2] == 2)
+ck("nhiều ứng viên: h1 dò thử 1 lần, phần chọn trung chuyển dùng lại kết quả (mỗi dòng đúng 1 lần dò TCP 2 lượt) · h1 chết → r1 · seen có cả 1 và 2",
+   st.get("rid") == 1 and cnt18(A2) == 1 and cnt18(ADDR) == 1 and w.hc == [(ADDR, HOST, 443)]
+   and st.get("seen") == {"1": {"ok": True, "t": int(w.clock[0])}, "2": {"ok": False, "t": int(w.clock[0])}}, (st, w.tc, w.hc))
+w.close()
+
+w = W2(conf_extra="MAY_CHINH=1\r\n"); w.rows = {1: w.r1(), 2: w.r2(enabled=False)}; w.up = {ADDR: True, A2: True}
+st = w.go()
+ck("máy nhà (MAY_CHINH=1): không dò thử dòng nhà (không TCP / không /cb-ok tới IP nhà) · seen không có '2'",
+   st.get("rid") == 1 and not w.hc and not any(x[0] == A2 for x in w.tc) and "2" not in (st.get("seen") or {}) and "dò trung chuyển nhà" not in w.out,
+   (st, w.tc, w.out))
+w.close()
+
+w = W2(node="sv-5"); w.rows = {1: w.r1(), 2: w.r2(enabled=False, token=None)}; w.up = {ADDR: True, A2: True}
+st = w.go()
+ck("dòng nhà chưa có mã (chưa chạy homerelay setup) → không dò", not w.hc and "seen" not in st and st.get("rid") == 1, (st, w.hc))
+w.close()
+
+m18 = W2().m
+big = {str(i): {"ok": True, "t": 1796900000 + i} for i in range(1, 26)}
+mm = m18.seen_merge(dict(big, x={"ok": "yes", "t": 5}, y=[1], z={"ok": True, "t": True}, q=None), None, {}, 1796999999)
+ck("seen_merge: giữ tối đa 20 dòng MỚI nhất · bỏ dòng hỏng (ok không phải bool / t là bool / không phải dict) · dữ liệu cũ hỏng không làm lỗi",
+   len(mm) == 20 and set(mm) == {str(i) for i in range(6, 26)} and m18.seen_merge(None, None, {}, 1) == {}
+   and m18.seen_merge([1], {"1"}, {1: True}, 7) == {"1": {"ok": True, "t": 7}}
+   and m18.seen_merge({"1": {"ok": True, "t": 3}, "2": {"ok": True, "t": 4}}, {"2"}, {}, 9) == {"2": {"ok": True, "t": 4}}, mm)
+
+td = tempfile.mkdtemp(prefix="cpd-1112id-"); SF2 = os.path.join(td, "relay.json")
+ri2 = pick(CPM, {"relay_info"}, {"os": os, "json": json, "re": re, "RELAY_STATE_F": SF2}, "cloudphoned.py")["relay_info"]
+T0 = 1796950000
+json.dump({"st": "on", "seen": {"2": {"ok": True, "t": T0, "addr": "203.0.113.9", "token": "bi-mat"}, "1": {"ok": False, "t": T0 - 5},
+                                "x": {"ok": True, "t": T0}, "0": {"ok": True, "t": T0}, "1001": {"ok": True, "t": T0}, "3": {"ok": "yes", "t": T0},
+                                "4": {"ok": True, "t": True}, "5": {"ok": True, "t": "1796950000"}, "6": {"ok": True, "t": 5}, "7": [True, T0],
+                                "8": None, "9": {"ok": 1, "t": T0}, "١٢": {"ok": True, "t": T0}}}, open(SF2, "w", encoding="utf-8"))
+o18 = ri2(SF2)
+ck("relay_info: seen chỉ nhận rid 1..1000 + {ok bool, t hợp lệ} · bỏ khoá / giá trị sai · bỏ trường thừa (addr / token) · giá trị không phải dict không làm lỗi",
+   o18.get("seen") == {"2": {"ok": True, "t": T0}, "1": {"ok": False, "t": T0 - 5}} and "bi-mat" not in json.dumps(o18), o18)
+json.dump({"st": "on", "seen": {str(i): {"ok": True, "t": T0} for i in range(1, 40)}}, open(SF2, "w"))
+o2 = ri2(SF2)
+json.dump({"st": "on", "seen": {"x": {"ok": True, "t": T0}}}, open(SF2, "w"))
+o3 = ri2(SF2)
+json.dump({"st": "on", "seen": [1, 2]}, open(SF2, "w"))
+o4 = ri2(SF2)
+ck("relay_info: tối đa 20 dòng seen · không còn dòng hợp lệ / seen không phải dict → không gửi khoá seen (các khoá khác vẫn gửi)",
+   len(o2.get("seen") or {}) == 20 and "seen" not in o3 and "seen" not in o4 and o4.get("st") == "on", (len(o2.get("seen") or {}), o3, o4))
+shutil.rmtree(td, ignore_errors=True)
+
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 ck('VNRELAY_VER = "06/12e" và CPD_VER = "10/12z" giữ nguyên · cb-gen 2 file ≥ 2026121103',
    'VNRELAY_VER = "06/12e"' in VNR and 'CPD_VER = "10/12z"' in CPD and gen(VNR) >= 2026121103 and gen(CPD) >= 2026121103, (gen(VNR), gen(CPD)))
@@ -710,7 +790,7 @@ ck("guard MUST của vnrelay còn (def udp_port( · VNRELAY_VER) · đọc MỌI
    "def udp_port(" in VNR and 'cloud_relay?select=*&order=id.asc' in VNR and 'cloud_relay?id=eq.1&select=*' not in VNR)
 ck("không dòng say() nào in mã / địa chỉ (row['token'] · ['addr'] · ['direct_host'] · TOKEN · ip)",
    not re.search(r"say\([^\n]*(\[.token.\]|\[.addr.\]|\[.direct_host.\]|TOKEN|\bip\b)", VNR))
-ck("relay.json: vnrelay chỉ thêm rid / kind / host / up / fell_t / next_s / ddns_t (không addr / direct_host / token)",
+ck("relay.json: vnrelay chỉ thêm rid / kind / host / up / fell_t / next_s / ddns_t / seen (không addr / direct_host / token)",
    re.search(r'sel\.update\(rid=rid\(row\), kind=rkind\(row\), host=str\(row\["host"\]\)\[:80\],', VNR) is not None
    and not re.search(r'sel\[["\'](addr|direct_host|token)', VNR))
 src_ok = True

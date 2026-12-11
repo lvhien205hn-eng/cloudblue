@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121103 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121104 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # vnrelay.py — 30/11a · VPS TRUNG CHUYỂN NỘI ĐỊA (đường trong nước cho web / iPhone) — MÁY CHỦ TỰ CÀI, không phải dán lệnh từng máy.
 #
 # VPS trong nước chạy frps + Caddy (tên miền mây xám). Mỗi máy chủ Windows chạy frpc.exe (tác vụ "CloudBlue-FRP", tự chạy khi Windows
@@ -56,6 +56,8 @@ NIGHT_VN = (2, 6)                                    # 11/12i: 02:00–06:00 gi�
 QUIET_AGE = 180                                      # 11/12i: sổ đường nối cũ hơn mức này → không tin là vắng khách
 NEXT_OK, NEXT_SOON, NEXT_NOW = 1800, 300, 120        # 11/12i: relay.json next_s — cloudphoned gọi lại vnrelay sau chừng này giây
 DDNS_GAP = 600                                       # 11/12i: sửa bản ghi A của trung chuyển nhà tối đa 1 lần / 600 giây / máy chủ
+SEEN_MIN_S = 600                                     # 11/12i·d: dò thử trung chuyển nhà (kể cả đang TẮT / không áp dụng máy chủ này) ≤ 1 lần / 600 giây / dòng
+SEEN_MAX_HOME, SEEN_MAX = 3, 20                      # 11/12i·d: mỗi lượt dò thử tối đa 3 dòng nhà · relay.json "seen" giữ tối đa 20 dòng
 CF_API = "https://api.cloudflare.com/client/v4"
 NOT_PUB4 = ("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16", "198.18.0.0/15",
             "224.0.0.0/3")                           # 11/12i: IPv4 KHÔNG dùng được trên Internet (mạng nội bộ / CGNAT / loopback / multicast…)
@@ -590,6 +592,21 @@ def rrev(r):
     return hashlib.sha256("\x1f".join("" if r.get(k) is None else str(r.get(k)) for k in REV_KEYS).encode("utf-8")).hexdigest()[:16]
 
 
+def seen_merge(old, ids, fresh, now):
+    """11/12i·d · relay.json "seen" = {"<rid>": {"ok": bool, "t": unix}}: lần dò gần nhất của máy chủ này tới từng trung chuyển (cloudphoned gửi web →
+       admin thấy "h1 nối được từ N/M máy chủ" TRƯỚC khi bật cho tất cả). old = seen lượt trước · ids = các rid còn trên web (None = lượt này chưa
+       đọc được bảng → giữ nguyên) · fresh = {rid: ok} vừa dò trong lượt. Không chứa địa chỉ / mã. Giữ tối đa SEEN_MAX dòng mới nhất."""
+    out = {}
+    for k, v in (old.items() if isinstance(old, dict) else ()):
+        t = v.get("t") if isinstance(v, dict) else None
+        if (isinstance(k, str) and isinstance(v, dict) and isinstance(v.get("ok"), bool) and isinstance(t, int) and not isinstance(t, bool)
+                and (ids is None or k in ids)):
+            out[k] = {"ok": v["ok"], "t": t}
+    for k, ok in (fresh or {}).items(): out[str(k)] = {"ok": bool(ok), "t": int(now)}
+    if len(out) > SEEN_MAX: out = dict(sorted(out.items(), key=lambda kv: -kv[1]["t"])[:SEEN_MAX])
+    return out
+
+
 def https_port(r):
     p = _int(r.get("https_port"))
     return p if isinstance(p, int) and 1 <= p <= 65535 else 443
@@ -809,14 +826,22 @@ def n_clash(c, node, n):
 def step():
     c = conf(); node = (c.get("NODE_ID") or "").strip(); prev = state_read()
     sel = {}                                                       # 11/12i: trung chuyển đã chọn + mốc chọn → relay.json (KHÔNG có địa chỉ / mã)
+    ac, sids = {}, [None]                                          # 11/12i·d: alive() đã dò trong lượt (rid → ok) · các rid còn trên web (None = chưa đọc được)
 
     def done(st, msg, **kw):
         d = dict({"t": int(time.time()), "ver": VNRELAY_VER, "st": st, "msg": msg[:240]}, **kw)
         if "nh" not in d and isinstance(prev.get("nh"), list): d["nh"] = prev["nh"][-60:]      # 03/12m: giữ các lần đo cũ qua lượt lỗi / lượt chỉ kiểm
         for k, v in sel.items(): d.setdefault(k, v)
+        if "seen" not in d:                                        # 11/12i·d: lần dò từng trung chuyển — lượt trả về sớm vẫn giữ số cũ
+            sn = seen_merge(prev.get("seen"), sids[0], ac, d["t"])
+            if sn: d["seen"] = sn
         if not ONLY_CHECK: state_write(d)
         say("   " + {"on": "✓", "off": "=", "none": "-", "nosql": "-", "err": "✗"}.get(st, "·") + " VPS trung chuyển: " + msg)
         return d
+
+    def alive_of(r):                                               # 11/12i·d: alive() nhớ trong lượt — dò thử dòng nhà + chọn trung chuyển dùng chung 1 lần dò
+        if rid(r) not in ac: ac[rid(r)] = bool(alive(r))
+        return ac[rid(r)]
 
     def keep(msg):                                                 # không hỏi được web → KHÔNG đổi gì, giữ trạng thái cũ
         say("   · VPS trung chuyển: " + msg)
@@ -866,6 +891,16 @@ def step():
         if dt: sel["ddns_t"] = int(dt)
     if "ddns_t" not in sel and isinstance(prev.get("ddns_t"), int) and not isinstance(prev.get("ddns_t"), bool): sel["ddns_t"] = prev["ddns_t"]
 
+    # ---- 11/12i·d: dò THỬ trung chuyển nhà — cả dòng đang TẮT / không áp dụng cho máy chủ này (máy nhà đã bỏ dòng nhà ở trên) — để admin thấy
+    #      "h1 nối được từ N/M máy chủ" trước khi bật cho tất cả. Chỉ dò (TCP frps + /cb-ok), KHÔNG đổi cách chọn · ≤ 1 lần / SEEN_MIN_S / dòng.
+    sids[0] = {str(rid(r)) for r in rows}
+    ps0, now0 = (prev.get("seen") if isinstance(prev.get("seen"), dict) else {}), time.time()
+    for r in [r for r in rows if rkind(r) == "home" and r.get("token") and r.get("addr") and host_ok(r.get("host"))][:SEEN_MAX_HOME]:
+        o = ps0.get(str(rid(r)))
+        t0 = o.get("t") if isinstance(o, dict) else None
+        if isinstance(t0, int) and not isinstance(t0, bool) and 0 <= now0 - t0 < SEEN_MIN_S: continue
+        say(f"   · dò trung chuyển nhà {str(r.get('host'))[:80]}: " + ("nối được" if alive_of(r) else "chưa nối được"))
+
     on = [r for r in rows if r.get("enabled") and r.get("token")]
     rev = rrev(on[0] if on else row or (rows[0] if rows else None))           # 11/12i: băm trường kết nối (không theo updated_at)
     if not on: return off("admin đang TẮT trên web", rev)
@@ -893,7 +928,7 @@ def step():
                                                              and bw["pct"] >= bw["park_pct"] - BW_RESUME_GAP))
 
     def healthy(r):                                                # sống (TCP frps + /cb-ok) VÀ không bị chặn băng thông — tính lười, nhớ trong lượt
-        if rid(r) not in hc: hc[rid(r)] = alive(r) and not bw_block(r, bw_of(r))
+        if rid(r) not in hc: hc[rid(r)] = alive_of(r) and not bw_block(r, bw_of(r))
         return hc[rid(r)]
 
     match = (next((r for r in cands if t and t["addr"] == str(r["addr"]) and int(t["port"] or 0) == int(r["port"]) and t["token"] == str(r["token"])), None)
