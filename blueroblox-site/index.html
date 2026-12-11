@@ -1062,6 +1062,14 @@ html[data-theme] .cpsrv .sv{background:var(--sunk)}
 .cpfree .sw input:checked+i{background:#ffb800;border-color:#ffb800}
 .cpfree .fsw{display:flex;gap:10px;align-items:center;cursor:pointer;font-weight:700}
 .cpfree small{display:block;color:var(--muted);font-weight:400}
+.cpfree.cpk{border-color:#38bdf8;background:rgba(56,189,248,.1)}
+.cpfree.cpk b{color:#7dd3fc}
+.cpfree.cpk .sw input:checked+i{background:#38bdf8;border-color:#38bdf8}
+.cpk-badge{display:inline-flex;align-items:center;gap:4px;margin-top:6px;max-width:100%;font:700 11.5px/1.35 var(--body);color:#fff;background:linear-gradient(90deg,#0369a1,#0ea5e9);border:1px solid transparent;border-radius:99px;padding:3px 10px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 10px rgba(14,165,233,.3)}
+.cpk-badge:hover{filter:brightness(1.08)}
+.cpk-badge b{color:#fff}
+.cpk-badge.sm{font-size:10.5px;padding:1px 7px;margin:2px 0 0 4px;vertical-align:middle}
+.cpk-pv{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .freebox{grid-template-columns:1fr 1fr!important}
 /* ===== Trang quản trị riêng (/admin): to như trang chính ===== */
 body.admin-page>header.top,body.admin-page>section.wrap,body.admin-page>footer,body.admin-page>.freebar{display:none!important}
@@ -3903,7 +3911,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
       </div>
     </div>
     <div class="dbody" id="pane-cloud" hidden>
-      <div class="subtabs" role="tablist" aria-label="Mục ĐT đám mây"><button type="button" role="tab" data-sub="phones" class="on" aria-selected="true">📋 Máy khách</button><button type="button" role="tab" data-sub="servers" aria-selected="false">🖥️ Máy chủ</button><button type="button" role="tab" data-sub="price" aria-selected="false">💰 Giá &amp; thẻ bán</button><button type="button" role="tab" data-sub="tools" aria-selected="false">🧰 Công cụ</button><button type="button" role="tab" data-sub="sales" aria-selected="false">🧾 Lịch sử bán</button></div>
+      <div class="subtabs" role="tablist" aria-label="Mục ĐT đám mây"><button type="button" role="tab" data-sub="phones" class="on" aria-selected="true">📋 Máy khách</button><button type="button" role="tab" data-sub="servers" aria-selected="false">🖥️ Máy chủ</button><button type="button" role="tab" data-sub="price" aria-selected="false">💰 Giá &amp; thẻ bán</button><button type="button" role="tab" data-sub="test" aria-selected="false">🧪 Gói test</button><button type="button" role="tab" data-sub="tools" aria-selected="false">🧰 Công cụ</button><button type="button" role="tab" data-sub="sales" aria-selected="false">🧾 Lịch sử bán</button></div>
       <div class="subpane" data-sub="phones">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">📋 Máy khách đang thuê <span class="hint">(chỉ admin thấy)</span></h3><span class="hint" id="cpa-count" style="margin-left:auto"></span></div>
       <div class="cpabar">
@@ -3969,6 +3977,25 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
       <div class="acts" style="justify-content:flex-start;flex-wrap:wrap"><button class="btn ghost sm" type="button" id="tier-add">➕ Thêm gói</button><button class="btn ghost sm" type="button" id="tier-def">↺ Về 5 gói mặc định</button><button class="btn" type="button" id="tier-save">💾 Lưu thẻ gói</button></div>
       <div class="hint" style="margin-top:4px">Xem trước (khách thấy như này). Thẻ hiện cho khách không nhắc tên game: chữ “Roblox” tự đổi thành “game”, tên “Blue Roblox” thành “Blue Plus”.</div>
       <div class="cpt-track tier-pv" id="tier-pv" role="list"></div>
+      </div>
+      <div class="subpane" data-sub="test" hidden>
+      <div class="f mtbox freebox" id="cpk-box">
+        <h3>🧪 Gói test — bạn tự nhập số ngày · giá · cấu hình</h3>
+        <div class="hint full" id="cpk-state"></div>
+        <label class="chk full"><input id="cpk-on" type="checkbox"> <b>BẬT gói test</b> — bật thì khách mới thấy (thẻ Điện thoại đám mây + bảng thuê máy), tắt là ẩn</label>
+        <label class="full">Tên gói (khách thấy)<input id="cpk-name" maxlength="60" placeholder="Gói test"></label>
+        <label>Số ngày<input id="cpk-days" type="number" min="1" max="365" step="1" inputmode="numeric" placeholder="VD 1"></label>
+        <label>Giá cả gói (đ)<input id="cpk-price" type="number" min="0" step="1000" inputmode="numeric" placeholder="VD 5000"></label>
+        <label>RAM (GB)<input id="cpk-ram" type="number" min="1" step="1" inputmode="numeric" placeholder="VD 2"></label>
+        <label>CPU (nhân)<input id="cpk-cpu" type="number" min="1" step="1" inputmode="numeric" placeholder="VD 2"></label>
+        <label>🤖 Bản Android <span class="hint">(trống = khách tự chọn)</span><input id="cpk-android" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="VD 12"></label>
+        <label>👤 Mỗi tài khoản mua tối đa (lần) <span class="hint">(0 = không giới hạn)</span><input id="cpk-per" type="number" min="0" max="1000" step="1" inputmode="numeric" value="1"></label>
+        <label class="full">Ghi chú cho khách — tiếng Việt (tuỳ chọn)<input id="cpk-note" maxlength="160" placeholder="VD: Dùng thử 1 ngày — hết hạn gia hạn theo giá thường"></label>
+        <label class="full">Ghi chú — tiếng Anh, khách chọn English sẽ thấy (tuỳ chọn)<input id="cpk-note-en" maxlength="160" placeholder="E.g. 1-day trial — renew at the normal price"></label>
+        <div class="hint full">Giá gói test là giá <b>cố định cả gói</b>: không áp mã giảm giá, giá CTV, giảm theo số lượng hay trả bằng Blue. Mỗi lần mua 1 máy, vẫn tính vào số máy tối đa mỗi tài khoản. Máy gói test chạy tới hết hạn, khách gia hạn theo giá thường. <b>Tắt gói test không xoá máy đã bán.</b></div>
+        <div class="full"><div class="hint" style="margin-bottom:4px">Xem trước — nút khách thấy trên thẻ Điện thoại đám mây:</div><div class="cpk-pv" id="cpk-pv"></div></div>
+        <div class="acts full"><button class="btn" type="button" id="cpk-save">💾 Lưu gói test</button><button class="btn ghost" type="button" id="cpk-reset" style="border-color:#ffb800;color:#ffcf4a">🔄 Làm mới lượt mua (mọi tài khoản)</button></div>
+      </div>
       </div>
       <div class="subpane" data-sub="tools" hidden>
       <div class="gpubox" id="swcbox">
@@ -4387,6 +4414,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
   <div class="dlg cpwide" role="dialog" aria-modal="true" aria-labelledby="cpo-title">
     <div class="cphead"><div class="cpht"><h3 id="cpo-title">Thuê điện thoại đám mây</h3><div class="hint" id="cp-rate"></div></div><div class="cpapphelp" data-compact="1"></div><button class="cpo-x" type="button" id="cp-oclose" aria-label="Đóng">×</button></div>
     <div class="cpfree" id="cp-free" hidden></div>
+    <div class="cpfree cpk" id="cp-test" hidden></div>
     <div class="cpbody"><div class="cpmain">
     <div class="cpstep" id="cp-s1"><div class="cps"><span class="cps-n" aria-hidden="true">1</span><span class="cps-t"><b id="cp-and-l">Chọn hệ điều hành</b><small id="cp-and-sub"></small></span></div><div class="cpand cpav" id="cp-and" role="group" aria-labelledby="cp-and-l"></div></div>
     <div class="cpf cpandf" id="cp-srv-f" hidden><span class="cpl" id="cp-srv-l">Máy chủ</span><div class="cpsrv" id="cp-srv" role="group" aria-labelledby="cp-srv-l"></div></div>
@@ -5745,7 +5773,7 @@ function m3RowCloud() {
       <p class="pdesc">${esc(c.desc)}</p>
       <div class="feats">${c.feats.map(f => `<span>${esc(f)}</span>`).join("")}</div></div>
     <div class="m3-box"><div class="m3p"><small>${t("từ", "from")}</small><span class="price">${priceHtml(qdLow(m3From(), "cp"))}</span><small>/${L("ngày", "day")}</small></div>
-      ${qdBadgeHtml("cp")}
+      ${qdBadgeHtml("cp")}${cpTestBadge()}
       <span class="stock ${st[0]}">${esc(st[1])}</span>
       <button class="btn main" type="button" data-cpbuy="1"${ok ? "" : " disabled"}>${ok ? L("Thuê ngay", "Rent now") : esc(st[1])}</button>
       ${m3AppBtn()}</div></article>`;
@@ -5776,7 +5804,7 @@ function m3RowProd(p) {
 function m3LiCloud() {
   const c = cpCardShow(), st = m3CloudSt(), ok = st[0] === "ok" || isAdmin();
   return `<div class="m3-li" data-cpbuy="1" style="cursor:pointer"><div class="thumb">${m3Thumb({ cloud: true }, false)}</div>
-    <div class="nm"><b>${esc(c.name)}</b><i>${esc(L("ĐT đám mây", "Cloud phone"))}</i>${qdBadgeHtml("cp", 1)}</div>
+    <div class="nm"><b>${esc(c.name)}</b><i>${esc(L("ĐT đám mây", "Cloud phone"))}</i>${qdBadgeHtml("cp", 1)}${cpTestBadge(0, 1)}</div>
     <div class="st"><span class="stock ${st[0]}">${esc(st[1])}</span></div>
     <span class="price"><small style="font-size:12px;color:var(--muted);font-family:var(--body)">${t("từ", "from")} </small>${priceHtml(qdLow(m3From(), "cp"))}<small style="font-size:12px;color:var(--muted);font-family:var(--body)">/${L("ngày", "day")}</small></span>
     <button class="btn sm" type="button" data-cpbuy="1"${ok ? "" : " disabled"}>${ok ? L("Thuê ngay", "Rent now") : esc(st[1])}</button></div>`;
@@ -9248,6 +9276,7 @@ function cpRamCpu() {          // danh sách RAM / CPU theo trần của bản A
 Object.assign(ERR, { BAD_RAM: "RAM nằm ngoài giới hạn cho phép.", BAD_CPU: "Số nhân CPU nằm ngoài giới hạn cho phép.", BAD_DAYS: "Số ngày nằm ngoài giới hạn cho phép.",
   BAD_RES: "Độ phân giải không hợp lệ (dạng 720x1280).", BAD_FPS: "FPS nằm ngoài giới hạn cho phép.", BAD_QTY: "Số lượng không hợp lệ.", PHONE_LOCKED: "Máy đang bị khoá, không gia hạn được. Liên hệ hỗ trợ.", BAD_DISCOUNT: "Mức giảm không hợp lệ (chiết khấu / phần trăm tối đa 90%, số tiền giảm phải lớn hơn 0).", NOT_ADMIN: "Chỉ admin mới làm được việc này.", MAINTENANCE: "Hệ thống đang bảo trì, vui lòng quay lại sau.",
   MAX_PER_USER: "Mỗi tài khoản chỉ được thuê tối đa số máy cho phép — bạn đã đủ máy. Gia hạn máy đang có hoặc xoá máy cũ để thuê máy khác.",
+  TEST_OFF: "Gói test đã tắt.", TEST_USED: "Bạn đã dùng hết lượt mua gói test.", TEST_BAD: "Gói test chưa cài đặt đúng — vui lòng báo admin.",
   FREE_OFF: "Ưu đãi miễn phí đã kết thúc.", FREE_LIMIT: "Máy miễn phí vượt cấu hình tối đa cho phép.", FREE_USED: "Mỗi tài khoản chỉ được dùng thử 1 máy miễn phí — bạn đã nhận rồi.", FREE_ONE: "Máy miễn phí chỉ nhận 1 máy mỗi lần.", FREE_NO_RENEW: "Máy miễn phí không gia hạn được — hãy thuê máy mới.",
   OUT_OF_CAPACITY: "Máy chủ đã hết chỗ cho cấu hình này. Chọn cấu hình nhỏ hơn hoặc quay lại sau.", SERVER_OFFLINE: "Máy chủ bản Android này đang bảo trì.", PHONE_GONE: "Máy đã bị xoá vì hết hạn quá 30 phút — hãy thuê máy mới.", NO_PHONE: "Không tìm thấy máy." });
 
@@ -9366,7 +9395,7 @@ async function cpLoadPricing() {
 }
 const cpN = v => +v || 0;
 function cpPerDay(ram, cpu, pr) { pr = pr || CPpricing || CP_DEF; return ram * cpN(pr.price_ram_gb_day) + cpu * cpN(pr.price_cpu_day); }
-function cpPrice() { if (cpSel.free) return 0; return cv(cpPerDay(cpSel.ram, cpSel.cpu) * cpSel.days) * (cpSel.qty || 1); }
+function cpPrice() { if (cpSel.free) return 0; if (cpSel.test) return cpTestPrice(); return cv(cpPerDay(cpSel.ram, cpSel.cpu) * cpSel.days) * (cpSel.qty || 1); }
 /* 19/11 · 💾 BỘ NHỚ MÁY KHÁCH (SQL v40): máy mới có bộ nhớ miễn phí theo RAM (bậc admin đặt) · khách MUA THÊM khi admin bật + đặt giá.
    Chỉ máy chủ MuMu (Android 12 / 15) — máy Android 9 (LDPlayer) chưa quản bộ nhớ. Máy cũ không đụng tới khi khách mua. */
 function cpDiskTiers(pr) {
@@ -9407,9 +9436,15 @@ function cpCheck() {
     { const fa = cpFreeAnd(); if (fa && String(cpSel.android) !== fa) return L(`Máy miễn phí chỉ có Android ${fa}.`, `Free phones come with Android ${fa} only.`); }
     { const te = cbTrialErr(); if (te) return te; }                // v35: chưa nạp đủ / đã dùng thử rồi
   }
+  if (cpSel.test) {                                     // 11/12b: 🧪 gói test — cấu hình & số ngày cố định theo admin
+    if (!cpTestLive() && !isAdmin()) return L("Gói test đã tắt.", "The test plan is no longer available.");
+    const fa = String(cpTestCfg().android || "").trim();
+    if (fa && String(cpSel.android) !== fa) return L(`Gói test chỉ có Android ${fa}.`, `The test plan comes with Android ${fa} only.`);
+    if (cpSel.ram > p.max_ram || cpSel.cpu > p.max_cpu) return L(`Android ${cpSel.android} tối đa ${p.max_ram}GB · ${p.max_cpu} nhân — chưa chạy được gói test, hãy chọn bản Android khác.`, `Android ${cpSel.android} allows up to ${p.max_ram}GB · ${p.max_cpu} cores — pick another Android version for the test plan.`);
+  }
   if (!(cpSel.ram >= p.min_ram && cpSel.ram <= p.max_ram)) return `RAM phải từ ${p.min_ram} đến ${p.max_ram} GB.`;
   if (!(cpSel.cpu >= p.min_cpu && cpSel.cpu <= p.max_cpu)) return `CPU phải từ ${p.min_cpu} đến ${p.max_cpu} nhân.`;
-  if (!cpSel.free && !(cpSel.days >= p.min_days && cpSel.days <= p.max_days)) return `Số ngày phải từ ${p.min_days} đến ${p.max_days}.`;
+  if (!cpSel.free && !cpSel.test && !(cpSel.days >= p.min_days && cpSel.days <= p.max_days)) return `Số ngày phải từ ${p.min_days} đến ${p.max_days}.`;
   if (!(cpSel.fps >= p.min_fps && cpSel.fps <= p.max_fps)) return `FPS phải từ ${p.min_fps} đến ${p.max_fps}.`;
   if (cpSel.cpu < 4 && cpSel.fps > 60) return L("Máy dưới 4 nhân chỉ chọn tối đa 60 FPS — treo game nên để 30 FPS cho mượt, hoặc chọn từ 4 nhân trở lên.", "Under 4 cores the limit is 60 FPS (30 FPS is smoothest for farming), or pick 4+ cores.");
   if (!(cpSel.qty >= 1 && cpSel.qty <= 20)) return "Số lượng máy phải từ 1 đến 20.";
@@ -9655,7 +9690,7 @@ function cpAndChips() {       // vẽ lại mỗi lần đổi cấu hình (cpOr
   tip.hidden = !tip.innerHTML;
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-and]"); if (!b || b.disabled) return; cpSel.android = b.dataset.and; cpRamCpu(); cpOrderUpd(); });
-async function openCpOrder(wantFree) {
+async function openCpOrder(wantFree, wantTest) {
   if (!profile) { openAuth("login"); return; }
   CPpricing = null; await Promise.all([cpLoadPricing(), cpLoadStatus(), cpLoadServers()]);
   const why = cpBlocked(); if (why) { toast(why, 1); try { renderGrid(); } catch (e) {} return; }
@@ -9676,6 +9711,7 @@ async function openCpOrder(wantFree) {
     const own = LANG === "en" ? (p.order_note_en || "") : (p.order_note || "");
     if (own.trim()) nt.innerHTML = esc(own.trim()).replace(/\n/g, "<br>");
     else nt.innerHTML = LANG === "en" ? "Every phone is a <b>brand-new</b> Android device with no one else's data or Gmail account. When it expires it pauses; renew within <b>30 minutes</b> or the phone and all its data are deleted." : nt.dataset.def; } } catch (e) {}
+  try { cpTestHide(false); } catch (e) {}           // 11/12b: lần trước đóng bảng lúc đang chọn gói test → trả các ô về như cũ
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
   cpSel = { ram: clamp(2, p.min_ram, p.max_ram), cpu: clamp(2, p.min_cpu, p.max_cpu), days: clamp(7, p.min_days, p.max_days), res: "720x1280", fps: clamp(30, p.min_fps, p.max_fps), qty: 1, android: "9", node: "" };
   cpSel.android = cpAndPick();                       // hệ điều hành mặc định Android 9 (hết chỗ / bảo trì → bản đầu tiên còn chỗ)
@@ -9687,6 +9723,7 @@ async function openCpOrder(wantFree) {
     $("cp-qty").querySelectorAll("button").forEach(b => { b.hidden = +b.dataset.v > cpLeft; }); if ($("cp-qty-x")) $("cp-qty-x").max = Math.min(20, cpLeft); window.__cpLeft = cpLeft; }
   cpResChips(); cpAndChips(); cpGuide();
   cpSel.free = false; cpFreeBox(freeLive(p) && (wantFree === true || (wantFree !== false && !cbTrialErr())));
+  cpSel.test = false; try { cpTestBox(wantTest === true); } catch (e) {}        // 11/12b: 🧪 gói test (admin bật mới hiện)
   ["cp-ram-x", "cp-cpu-x", "cp-days-x", "cp-fps-x", "cp-qty-x"].forEach(id => { $(id).value = ""; });
   $("cp-fps-x").min = p.min_fps; $("cp-fps-x").max = p.max_fps;
   $("cp-ram-x").max = cpP().max_ram; $("cp-cpu-x").max = cpP().max_cpu; $("cp-days-x").max = p.max_days;
@@ -9701,13 +9738,23 @@ function cpOrderUpd() {
   cpAndChips();                                      // chỗ trống từng bản Android phụ thuộc RAM/CPU đang chọn
   cpSrvChips();                                      // máy chủ của bản Android đang chọn (admin: chỉ máy chủ đủ chỗ cho cấu hình này mới bấm được)
   const price = cpPrice(), p = cpP(), bad = cpCheck();
-  const pb = $("cp-promo-box"); if (pb) pb.hidden = !!cpSel.free;
+  const pb = $("cp-promo-box"); if (pb) pb.hidden = !!cpSel.free || !!cpSel.test;
   if (cpSel.free) { blueRow("cp-bluebox", "cpn", 0, true);
     if ($("cp-qd")) $("cp-qd").hidden = true;
     $("cp-calc").textContent = L(`🎁 Dùng thử miễn phí ${cbFreeDur(p)}`, `🎁 Free trial · ${cbFreeDur(p)}`) + (cpSel.qty > 1 ? ` × ${cpSel.qty} máy` : "");
     $("cp-total").textContent = bad ? "—" : "0đ"; $("cp-bal").textContent = profile ? fmt(profile.balance) : "—";
     $("cp-err").textContent = bad || ""; $("cp-obuy").textContent = cbFreeBtn(p);
     $("cp-lim").innerHTML = cbHours(p) > 0 ? cbTrialLim(p) : L(`Máy miễn phí: tối đa ${p.free_max_ram}GB RAM · ${p.free_max_cpu} nhân · ${p.free_days} ngày. Hết hạn máy tự tắt, không gia hạn được.`, `Free phone: max ${p.free_max_ram}GB RAM · ${p.free_max_cpu} cores · ${p.free_days} day(s). Stops when it expires; can't be renewed.`);
+    return;
+  }
+  if (cpSel.test) {                                  // 11/12b: 🧪 gói test — giá cố định cả gói (không mã · CTV · giảm SL · Blue)
+    blueRow("cp-bluebox", "cpn", 0, true); { const qel = $("cp-qd"); if (qel) qel.hidden = true; }
+    const c = cpTestCfg(), pay = price;
+    $("cp-calc").textContent = L(`🧪 ${cpTestName()} · ${cpTestSum()} · giá cố định cả gói`, `🧪 ${cpTestName()} · ${cpTestSum()} · fixed price`);
+    $("cp-total").textContent = bad ? "—" : fmt(pay); $("cp-bal").textContent = profile ? fmt(profile.balance) : "—";
+    $("cp-err").textContent = bad || (profile && profile.balance < pay ? L("Số dư không đủ. Cần nạp thêm ", "Need ") + fmt(pay - profile.balance) + "." : "");
+    $("cp-obuy").textContent = !bad && profile && profile.balance < pay ? L("Nạp tiền", "Top up") : L("Thanh toán & tạo máy", "Pay & create phone");
+    $("cp-lim").innerHTML = esc(cpTestNote() || L(`Gói test: ${+c.ram}GB RAM · ${+c.cpu} nhân · ${+c.days} ngày, mỗi lần 1 máy. Hết hạn gia hạn theo giá thường.`, `Test plan: ${+c.ram}GB RAM · ${+c.cpu} cores · ${+c.days} day(s), 1 phone per order. Renew at the normal price.`));
     return;
   }
   const afterQd = qdApply(price, "cp", cpSel.qty || 1);            // 05/12 · G: giảm theo số lượng trước mã giảm giá & Blue
@@ -9725,6 +9772,7 @@ function cpOrderUpd() {
 }
 async function cpBuy() {
   const bad = cpCheck(); if (bad) { $("cp-err").textContent = bad; return; }
+  if (cpSel.test) return cpBuyTest();                // 11/12b: 🧪 gói test → RPC riêng (SQL v94)
   const free = !!cpSel.free;
   if (!free && !(await prmEnsure("cpn", "cp-err"))) return;         // ô mã có chữ → phải là mã hợp lệ (ô trống = mua bình thường)
   const sub0 = cpPrice(), afterQd = free ? sub0 : qdApply(sub0, "cp", cpSel.qty || 1);
@@ -10380,6 +10428,7 @@ $("cps-more") && ($("cps-more").onclick = () => busy($("cps-more"), () => loadCp
 Object.assign(ERR, { BAD_CODE: "Mã không đúng, đã bị huỷ hoặc đã hết hạn.", CODE_USED: "Mã này đã có người dùng rồi.", OWN_PHONE: "Đây là máy của chính bạn.",
   ALREADY_SHARED: "Bạn đã được chia sẻ máy này rồi.", SHARE_LIMIT: "Máy này đã có quá nhiều mã chia sẻ (tối đa 20). Thu hồi bớt rồi tạo lại.",
   PHONE_NOT_ACTIVE: "Máy phải đang chạy mới chia sẻ được.", FPS_TOO_HIGH: "Máy dưới 4 nhân chỉ chọn tối đa 60 FPS.", BAD_ANDROID: "Bản Android này chưa bán.", NOT_ALLOWED: "Bạn không có quyền làm việc này." });
+Object.assign(ERR_EN, { TEST_OFF: "The test plan is no longer available.", TEST_USED: "You have used up your test plan purchases.", TEST_BAD: "The test plan isn't set up correctly — please contact support." });
 Object.assign(ERR_EN, { MAX_PER_USER: "Your account has reached the maximum number of phones. Renew or delete an existing phone to rent another." });
 Object.assign(ERR_EN, { BAD_CODE: "Wrong, cancelled or expired code.", CODE_USED: "This code has already been used.", OWN_PHONE: "This is your own phone.",
   ALREADY_SHARED: "This phone is already shared with you.", SHARE_LIMIT: "Too many share codes for this phone (max 20). Revoke some first.",
@@ -10675,7 +10724,7 @@ function cloudGridCard() {
     <div class="body"><h4>${esc(c.name)}</h4>
     <div class="feats">${c.feats.map(f => `<span>${esc(f)}</span>`).join("")}</div>
     <p class="pdesc">${esc(c.desc)}</p>
-    <div class="row"><span class="price"><small style="font-size:12px;color:var(--muted);font-family:var(--body)">từ </small>${priceHtml(qdLow(from, "cp"))}<small style="font-size:12px;color:var(--muted);font-family:var(--body)">/ngày</small>${qdBadgeHtml("cp", 1)}</span><span class="stock ${st[0]}">${st[1]}</span></div>
+    <div class="row"><span class="price"><small style="font-size:12px;color:var(--muted);font-family:var(--body)">từ </small>${priceHtml(qdLow(from, "cp"))}<small style="font-size:12px;color:var(--muted);font-family:var(--body)">/ngày</small>${qdBadgeHtml("cp", 1)}${cpTestBadge(0, 1)}</span><span class="stock ${st[0]}">${st[1]}</span></div>
     <button class="btn" data-cpbuy="1"${st[0] !== "ok" && !isAdmin() ? " disabled" : ""}>${st[0] === "ok" || isAdmin() ? L("Thuê ngay", "Rent now") : st[1]}</button>
     ${APP_INFO ? (APP_INFO.ios ? `<a class="btn ghost appdl" href="#" data-iosguide="1">📱 ${L("Cài app lên iPhone", "Install on iPhone")}</a>` : `<a class="btn ghost appdl" href="/download/blueroblox-cloud.apk" download="CloudBlue.apk">📱 ${L("Tải app Android", "Get Android app")}</a>`) : ""}</div></article>`;
 }
@@ -13096,6 +13145,7 @@ function cpFreeBox(on) {
 }
 function cpSetFree(on) {
   const p = CPpricing || {};
+  if (on && cpSel.test) { try { cpSetTest(false); } catch (e) {} }      // 11/12b: bật dùng thử miễn phí → bỏ chọn gói test
   cpSel.free = !!on;
   if (on && !isAdmin()) {
     { const fa = cpFreeAnd(); if (fa && cpSel.android !== fa) { cpSel.android = fa; try { cpRamCpu(); } catch (e) {} } }      // web-3.25: máy miễn phí chỉ có bản Android admin đặt
@@ -13109,6 +13159,138 @@ function cpSetFree(on) {
   cpOrderUpd();
 }
 document.addEventListener("change", e => { if (e.target && e.target.id === "cp-free-sw") cpSetFree(e.target.checked); });
+
+/* ========= 🧪 GÓI TEST (11/12b · SQL v94) =========
+   Admin › 📱 ĐT đám mây › 🧪 Gói test → settings.data.cp_test = { on, name, days, price, ram, cpu, android, per_user, since, note, note_en }.
+   Khách chỉ thấy khi on = true VÀ đã chạy SQL v94 (settings.data.cp_test_v ≥ 94): nút trên thẻ Điện thoại đám mây + hộp trong bảng thuê máy.
+   Giá cố định cả gói (SQL cloudphone_order_test tự tính lại — không tin giá từ trình duyệt). */
+function cpTestCfg() { const c = typeof SITE === "object" && SITE ? SITE.cp_test : null; return c && typeof c === "object" ? c : {}; }
+function cpTestReady() { return +((typeof SITE === "object" && SITE && SITE.cp_test_v) || 0) >= 94; }
+function cpTestOk(c) { return +c.days >= 1 && +c.days <= 365 && +c.ram >= 1 && +c.cpu >= 1 && c.price !== "" && c.price != null && isFinite(+c.price) && +c.price >= 0; }
+function cpTestLive() { const c = cpTestCfg(); return cpTestReady() && c.on === true && cpTestOk(c); }
+function cpTestName(c) { c = c || cpTestCfg(); return String(c.name || "").trim() || L("Gói test", "Test plan"); }
+function cpTestNote() { const c = cpTestCfg(); return String((LANG === "en" ? (c.note_en || c.note) : c.note) || "").trim(); }
+function cpTestSum(c) { c = c || cpTestCfg(); return `${+c.days} ${L("ngày", +c.days > 1 ? "days" : "day")} · ${+c.ram}GB RAM · ${+c.cpu} ${L("nhân", "cores")}`; }
+function cpTestPrice() { return Math.max(0, Math.floor(+cpTestCfg().price || 0)); }
+function cpTestBadge(force, sm, c) {
+  c = c || cpTestCfg(); if (!force && !cpTestLive()) return "";
+  return `<button type="button" class="cpk-badge${sm ? " sm" : ""}" data-cptest="1" title="${esc(cpTestName(c) + " · " + cpTestSum(c))}">🧪 ${esc(cpTestName(c))} · ${+c.days} ${L("ngày", +c.days > 1 ? "days" : "day")} · <b>${esc(fmt(Math.max(0, Math.floor(+c.price || 0))))}</b></button>`;
+}
+function cpTestHide(on) {                     // gói test: RAM / CPU / số ngày / số máy cố định → ẩn các ô đó + tự gia hạn; tắt thì trả lại đúng như trước
+  const els = ["cp-ram", "cp-cpu", "cp-days", "cp-qty"].map(id => $(id) && $(id).closest(".cpf")).concat([$("cp-ar-box")]);
+  els.forEach(f => { if (!f) return;
+    if (on) { if (f.dataset.cpkHid == null) f.dataset.cpkHid = f.hidden ? "1" : "0"; f.hidden = true; }
+    else if (f.dataset.cpkHid != null) { f.hidden = f.dataset.cpkHid === "1"; delete f.dataset.cpkHid; } });
+  if (on) { const cb = $("cp-ar-cb"); if (cb) cb.checked = false; }
+}
+function cpTestBox(on) {
+  const box = $("cp-test"); if (!box) return;
+  if (!cpTestLive()) { box.hidden = true; box.innerHTML = ""; if (cpSel.test) cpSetTest(false); return; }
+  const c = cpTestCfg(), note = cpTestNote();
+  box.hidden = false;
+  box.innerHTML = `<label class="fsw"><span class="sw"><input type="checkbox" id="cp-test-sw"${on ? " checked" : ""}><i></i></span>
+    <span>🧪 <b>${esc(cpTestName())}: ${esc(cpTestSum())} — ${esc(fmt(cpTestPrice()))}</b>
+    <small>${esc(note || L("Giá cố định cả gói, trả 1 lần · mỗi lần 1 máy · hết hạn gia hạn theo giá thường.", "Fixed price for the whole plan · 1 phone per order · renew at the normal price."))}</small></span></label>`;
+  cpSetTest(!!on);
+}
+function cpSetTest(on) {
+  on = !!on && (cpTestLive() || (isAdmin() && cpTestOk(cpTestCfg()) && cpTestReady()));
+  if (on && cpSel.free) { const fs = $("cp-free-sw"); if (fs) fs.checked = false; cpSetFree(false); }
+  cpSel.test = on;
+  if (on) {
+    const c = cpTestCfg(), fa = String(c.android || "").trim(), lst = cpAndList();
+    if (fa && lst.includes(fa)) cpSel.android = fa;
+    else if (!fa) { const fit = v => { const l = cpAndLim(v); return +c.ram <= l.ram && +c.cpu <= l.cpu; };      // bản đang chọn không đủ trần → chuyển bản đủ
+      if (!fit(cpSel.android)) { const ok = lst.find(fit); if (ok) cpSel.android = ok; } }
+    try { cpRamCpu(); } catch (e) {}
+    cpSel.ram = +c.ram; cpSel.cpu = +c.cpu; cpSel.days = +c.days; cpSel.qty = 1;
+    if (cpSel.cpu < 4 && cpSel.fps > 60) { cpSel.fps = 60; try { $("cp-fps").querySelectorAll("button").forEach(z => z.classList.toggle("on", +z.dataset.v === 60)); } catch (e) {} }
+    try { cpAndChips(); } catch (e) {}
+  }
+  cpTestHide(on);
+  const sw = $("cp-test-sw"); if (sw) sw.checked = on;
+  cpOrderUpd();
+}
+function cpTestOff() {                          // bấm 1 gói thường khi đang chọn gói test → thuê gói đó (số ngày như lúc mở bảng)
+  cpSetTest(false);
+  const p = CPpricing || {}, on = $("cp-days") && $("cp-days").querySelector("button.on");
+  const d = on ? +on.dataset.v : Math.min(Math.max(7, +p.min_days || 1), +p.max_days || 7);
+  cpSel.days = d; cpSel.qty = 1;
+  $("cp-days") && $("cp-days").querySelectorAll("button").forEach(z => z.classList.toggle("on", +z.dataset.v === d));
+  $("cp-qty") && $("cp-qty").querySelectorAll("button").forEach(z => z.classList.toggle("on", +z.dataset.v === 1));
+  ["cp-days-x", "cp-qty-x"].forEach(i => { const e = $(i); if (e) e.value = ""; });
+  cpOrderUpd();
+}
+document.addEventListener("change", e => { if (e.target && e.target.id === "cp-test-sw") { if (e.target.checked) cpSetTest(true); else cpTestOff(); } });
+document.addEventListener("click", e => {          // nút 🧪 trên thẻ: mở bảng thuê máy chọn sẵn gói test (không để thẻ mở bảng thường)
+  const b = e.target && e.target.closest && e.target.closest("[data-cptest]"); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  if (b.closest("#cpk-pv")) return;                 // xem trước trong admin
+  if (!profile) { openAuth("login"); return; }
+  openCpOrder(false, true);
+}, true);
+async function cpBuyTest() {
+  const c = cpTestCfg(), price = cpTestPrice();
+  if (profile.balance < price) { show("cporderdlg", false); openTopup(Math.max(+SITE.minTop || 10000, Math.ceil((price - profile.balance) / 1000) * 1000)); return; }
+  const { error } = await sb.rpc("cloudphone_order_test", { p_android: cpSel.android || "9", p_res: cpSel.res, p_fps: cpSel.fps, p_name: null });
+  if (error) { $("cp-err").textContent = /cloudphone_order_test|Could not find the function/i.test(error.message || "") ? L("Gói test chưa sẵn sàng — vui lòng thử lại sau.", "The test plan isn't ready yet — try again later.") : errMsg(error); return; }
+  show("cporderdlg", false); await loadProfile(); renderUser(); try { cbSoon(); } catch (e) {}
+  CPpricing = null; cpLoadPricing().then(() => { try { renderGrid(); } catch (e) {} });
+  toast(L("Đã tạo đơn gói test! Máy đang khởi tạo (khoảng 2–3 phút).", "Test plan ordered! Creating your phone (about 2–3 minutes)."));
+  notifyTg && notifyTg(`🧪 <b>Đơn GÓI TEST ĐT đám mây</b>\n1 máy × Android ${cpSel.android || 9} · ${+c.ram}GB / ${+c.cpu} nhân / ${+c.days} ngày / ${cpSel.res} / ${cpSel.fps} FPS\nGiá: ${vnd(price)}`);
+  openCloud();
+}
+// ----- admin: 📱 ĐT đám mây › 🧪 Gói test -----
+function cpTestRead() {
+  const num = (id, lo, hi) => { const el = $(id), s = el ? String(el.value).trim() : ""; if (s === "" || !isFinite(+s)) return null; return Math.min(Math.max(Math.floor(+s), lo), hi); };
+  const per = num("cpk-per", 0, 1000);
+  return { on: !!$("cpk-on").checked, name: $("cpk-name").value.trim().slice(0, 60), days: num("cpk-days", 1, 365), price: num("cpk-price", 0, 1000000000),
+    ram: num("cpk-ram", 1, 64), cpu: num("cpk-cpu", 1, 64), android: $("cpk-android").value.trim(), per_user: per == null ? 1 : per,
+    note: $("cpk-note").value.trim().slice(0, 160), note_en: $("cpk-note-en").value.trim().slice(0, 160), since: cpTestCfg().since || null };
+}
+function cpTestPreview() {
+  const el = $("cpk-pv"); if (!el) return; const c = cpTestRead();
+  el.innerHTML = cpTestOk(c) ? cpTestBadge(1, 0, c) + `<span class="hint">${c.on ? "🟢 đang bật" : "⚪ đang tắt — khách chưa thấy"}</span>` : `<span class="hint">Nhập đủ số ngày · giá · RAM · CPU để xem trước.</span>`;
+}
+async function cpTestState() {
+  const el = $("cpk-state"); if (!el) return; const c = cpTestCfg();
+  let html = !cpTestReady() ? "⚠️ Chưa chạy file SQL <b>cloudblue-v94-cp-goi-test.sql</b> trên Supabase — lưu được cấu hình nhưng khách chưa thấy gói test."
+    : c.on === true && cpTestOk(c) ? `🟢 <b>ĐANG BẬT</b> — khách thấy <b>${esc(cpTestName(c))}</b>: ${esc(cpTestSum(c))} · <b>${vnd(Math.floor(+c.price || 0))}</b>${+c.per_user > 0 || c.per_user == null ? ` · mỗi tài khoản ${c.per_user == null ? 1 : +c.per_user} lần` : " · không giới hạn lượt"}${c.android ? " · chỉ Android " + esc(String(c.android)) : ""}.`
+    : "⚪ <b>Đang tắt</b> — khách không thấy gói test.";
+  el.innerHTML = html;
+  if (!cpTestReady()) return;
+  try { const { count, error } = await sb.from("cloud_phones").select("id", { count: "exact", head: true }).eq("test_pkg", true);
+    if (!error && count != null) el.innerHTML = html + ` Đã bán <b>${count}</b> máy gói test${c.since ? " (lượt mua tính từ " + esc(new Date(c.since).toLocaleString("vi-VN")) + ")" : ""}.`; } catch (e) {}
+}
+function cpTestFill() {
+  if (!$("cpk-box")) return; const c = cpTestCfg();
+  $("cpk-on").checked = c.on === true; $("cpk-name").value = c.name || ""; $("cpk-days").value = c.days != null ? c.days : "";
+  $("cpk-price").value = c.price != null ? c.price : ""; $("cpk-ram").value = c.ram != null ? c.ram : ""; $("cpk-cpu").value = c.cpu != null ? c.cpu : "";
+  $("cpk-android").value = c.android || ""; $("cpk-per").value = c.per_user != null ? c.per_user : 1;
+  $("cpk-note").value = c.note || ""; $("cpk-note-en").value = c.note_en || "";
+  cpTestState(); cpTestPreview();
+}
+document.addEventListener("input", e => { if (e.target && e.target.closest && e.target.closest("#cpk-box")) cpTestPreview(); });
+document.addEventListener("change", e => { if (e.target && e.target.id === "cpk-on") cpTestPreview(); });
+$("cpk-save") && ($("cpk-save").onclick = () => {
+  const c = cpTestRead(), pr = CPpricing || CP_DEF;
+  if (c.on || c.days != null || c.price != null || c.ram != null || c.cpu != null) {
+    if (c.days == null || c.price == null || c.ram == null || c.cpu == null) return toast("Nhập đủ số ngày, giá, RAM và CPU của gói test.", 1);
+    const av = String(pr.android_versions || "9").split(",").map(x => x.trim()).filter(Boolean);
+    if (c.android && !av.includes(c.android)) return toast(`Bản Android "${c.android}" không có trong danh sách đang bán (${av.join(", ")}) — nhập lại hoặc để trống.`, 1);
+    if (c.ram < +pr.min_ram || c.cpu < +pr.min_cpu) return toast(`Gói test cần RAM ≥ ${pr.min_ram}GB và CPU ≥ ${pr.min_cpu} nhân (giới hạn ở 💰 Giá & thẻ bán).`, 1);
+    const fit = (c.android ? [c.android] : av).filter(v => { const l = cpAndLim(v); return c.ram <= l.ram && c.cpu <= l.cpu; });
+    if (!fit.length) return toast(`Chưa bản Android nào chạy được ${c.ram}GB · ${c.cpu} nhân (trần ở 💰 Giá & thẻ bán) — giảm RAM / CPU.`, 1);
+    if (c.price === 0 && c.per_user === 0) c.per_user = 1;              // gói 0đ: mỗi tài khoản tối đa 1 lần (SQL cũng chặn)
+  }
+  saveSettings({ cp_test: c }, $("cpk-save"), c.on ? "🧪 Đã lưu & BẬT gói test — khách thấy ngay." : "Đã lưu gói test (đang TẮT — khách không thấy).")
+    .then(() => { cpTestFill(); try { renderGrid(); } catch (e) {} });
+});
+$("cpk-reset") && ($("cpk-reset").onclick = () => {
+  if (!confirm("Làm mới lượt mua gói test cho TẤT CẢ tài khoản?\nKhách đã mua trước đây được mua lại (theo số lần tối đa). Máy đã bán vẫn giữ nguyên.")) return;
+  saveSettings({ cp_test: { ...cpTestCfg(), since: new Date().toISOString() } }, $("cpk-reset"), "🔄 Đã làm mới lượt mua gói test.").then(() => cpTestFill());
+});
+SUB_HOOK["cloud:test"] = () => { cpLoadPricing().then(() => cpTestFill(), () => cpTestFill()); };
 
 // ----- admin: bật / tắt ưu đãi -----
 function frFill(pr) {
@@ -13716,7 +13898,7 @@ const V29_TXT = "⚠️ Chưa chạy file SQL <b>cloud-phones-v29.sql</b> trong 
 const VIA_TXT = { sepay: "🏦 Ngân hàng (tự động)", crypto: "🪙 Crypto", manual: "✋ Duyệt tay", assign: "🔗 Gán tiền về", play: "▶️ Google Play" };
 const VIA_DO = { credit_topup: "Nạp ngân hàng (tự động)", credit_crypto: "Nạp crypto", credit_play_topup: "▶️ Nạp Google Play", reverse_play_topup: "↩️ Google Play hoàn tiền", admin_topup_approve: "Admin duyệt tay", admin_bank_in_assign: "Admin gán tiền về",
   admin_adjust_balance: "Admin cộng / trừ", admin_set_balance: "Admin đặt số dư", cloudphone_refund: "Hoàn tiền máy tạo lỗi", _refund: "Hoàn đơn hàng", admin_refund_order: "Admin hoàn đơn",
-  cloudphone_order_custom: "Thuê máy", cloudphone_renew: "Gia hạn máy", cloudphone_upgrade: "Nâng cấp máy", buy_product: "Mua hàng", renew_vps: "Gia hạn VPS",
+  cloudphone_order_custom: "Thuê máy", cloudphone_order_test: "Thuê gói test", cloudphone_renew: "Gia hạn máy", cloudphone_upgrade: "Nâng cấp máy", buy_product: "Mua hàng", renew_vps: "Gia hạn VPS",
   blue_checkin: "Điểm danh", blue_task: "Nhiệm vụ Blue", admin_blue_add: "Admin cộng / trừ Blue", admin_user_ban: "Ban (thu hồi)", sec_watch: "Bot gác" };
 const viaTxt = v => VIA_DO[v] || (String(v || "").startsWith("sql:") ? "✍️ Sửa tay bằng SQL" : (v || "?"));
 const secLv = l => l === "crit" ? '<span class="pill bad">ĐỎ</span>' : l === "warn" ? '<span class="pill wt">VÀNG</span>' : '<span class="pill">Tin</span>';
@@ -14612,7 +14794,7 @@ function cpTierSync() {
   g.hidden = !T.length;                         // 16/11c: gói LUÔN hiện (đang bật dùng thử vẫn thấy — web là bộ mặt, phải đủ)
   g.querySelectorAll(".cpt").forEach(el => {
     const t = T.find(x => String(x.id) === el.dataset.tier); if (!t) return;
-    const on = cpTierIs(t), b = el.querySelector(".cpt-btn"), a = el.querySelector(".cpt-and");
+    const on = !cpSel.test && cpTierIs(t), b = el.querySelector(".cpt-btn"), a = el.querySelector(".cpt-and");
     el.classList.toggle("on", on);
     if (b) { b.textContent = on ? "✓ " + L("Đã chọn", "Selected") : L("Chọn gói này", "Choose"); b.setAttribute("aria-pressed", on); }
     if (a) a.innerHTML = cptAndHtml(t);
@@ -14639,6 +14821,7 @@ function cpTierPick(id) {
 }
 document.addEventListener("click", e => {
   const c = e.target.closest("#cp-tiers .cpt"); if (!c) return;
+  if (typeof cpSel === "object" && cpSel && cpSel.test) cpTestOff();   // 11/12b: đang chọn gói test mà bấm 1 gói → thuê gói đó
   if (typeof cpSel === "object" && cpSel && cpSel.free) cpFreeOff();   // 16/11c: đang bật dùng thử mà bấm 1 gói → chuyển sang thuê trả phí gói đó
   cpTierPick(c.dataset.tier);
 });
@@ -14727,7 +14910,7 @@ const cptClean = t => {                       // thẻ hiện cho khách: "Roblo
   return Object.assign({}, t, { name: f(t.name), vi: f(t.vi), en: f(t.en), badge: f(t.badge),
     fvi: Array.isArray(t.fvi) ? t.fvi.map(f) : t.fvi, fen: Array.isArray(t.fen) ? t.fen.map(f) : t.fen });
 };
-const cpNeedPick = () => typeof cpSel === "object" && !!cpSel && !cpSel.free && !cpSel.picked && cpTiers().length > 0;   // còn gói mà khách chưa chọn → chưa hiện giá
+const cpNeedPick = () => typeof cpSel === "object" && !!cpSel && !cpSel.free && !cpSel.test && !cpSel.picked && cpTiers().length > 0;   // còn gói mà khách chưa chọn → chưa hiện giá
 { const _is = cpTierIs; cpTierIs = function (t) { return typeof cpSel === "object" && !!cpSel && !!cpSel.picked && !cpSel.free && _is(t); }; }
 { const _pk = cpTierPick; cpTierPick = function (id) { if (typeof cpSel === "object" && cpSel && !cpSel.free) cpSel.picked = true; return _pk.apply(this, arguments); }; }
 // tự chỉnh RAM / CPU / FPS / độ phân giải cũng tính là "đã chọn" (chạy trước bộ bắt sự kiện cũ)
@@ -14801,11 +14984,11 @@ function cpPickLine() {                       // đầu khung thanh toán: gói 
     el.innerHTML = `<div class="cpp-empty"><i aria-hidden="true">🎴</i><b>${L("Chưa chọn gói", "No plan selected")}</b><small>${L("Chọn 1 gói ở bước 2 — giá hiện ngay tại đây.", "Pick a plan in step 2 — the price shows up here.")}</small></div>`;
     return;
   }
-  const p = CPpricing || {}, t0 = cpSel.free ? null : cpTiers().find(cpTierIs), t = t0 ? cptClean(t0) : null;
-  const name = cpSel.free ? cbFreeName(p) : t ? t.name : L("Cấu hình tự chọn", "Custom setup");
-  const ic = cpSel.free ? "🎁" : t ? (t.icon || "📱") : "⚙️", q = cpSel.qty || 1;
+  const p = CPpricing || {}, t0 = cpSel.free || cpSel.test ? null : cpTiers().find(cpTierIs), t = t0 ? cptClean(t0) : null;
+  const name = cpSel.free ? cbFreeName(p) : cpSel.test ? cpTestName() : t ? t.name : L("Cấu hình tự chọn", "Custom setup");
+  const ic = cpSel.free ? "🎁" : cpSel.test ? "🧪" : t ? (t.icon || "📱") : "⚙️", q = cpSel.qty || 1;
   const days = cpSel.free ? (+p.free_days || 1) : cpSel.days;
-  el.innerHTML = `<div class="cpp" style="--t:${t ? cptColor(t) : cpSel.free ? "#ffb800" : "#8fd0ff"}"><span class="cpp-ic" aria-hidden="true">${esc(ic)}</span>`
+  el.innerHTML = `<div class="cpp" style="--t:${t ? cptColor(t) : cpSel.free ? "#ffb800" : cpSel.test ? "#38bdf8" : "#8fd0ff"}"><span class="cpp-ic" aria-hidden="true">${esc(ic)}</span>`
     + `<div class="cpp-t"><b>${esc(name)}</b><small>Android ${esc(String(cpSel.android || "9"))} · ${cpSel.cpu} ${L("nhân", "cores")} · ${cpSel.ram}GB RAM${(() => { const d = cpDiskOk({ android: cpSel.android }) ? cpDiskFree(cpSel.ram) : null; return d ? ` · 💾 ${d}GB ${L("bộ nhớ", "storage")}` : ""; })()} · ${cpSel.fps} FPS</small></div></div>`
     + `<div class="cpp-r"><span>${L("Thời gian", "Duration")}</span><b>${cpSel.free && cbHours(p) > 0 ? cbFreeDur(p) : `${days} ${L("ngày", days > 1 ? "days" : "day")}`} × ${q} ${L("máy", q > 1 ? "phones" : "phone")}</b></div>`;
 }
@@ -14813,10 +14996,10 @@ function cpBarUpd() {                         // thanh dính đáy (điện tho�
   const bar = $("cp-bar"); if (!bar || typeof cpSel !== "object" || !cpSel) return;
   bar.hidden = false;
   const need = cpNeedPick(), err = (($("cp-err") || {}).textContent || "").trim(), lb = $("cp-bar-l"), v = $("cp-bar-v"), go = $("cp-bar-go"), ob = $("cp-obuy");
-  const t0 = !need && !cpSel.free ? cpTiers().find(cpTierIs) : null, p = CPpricing || {};
+  const t0 = !need && !cpSel.free && !cpSel.test ? cpTiers().find(cpTierIs) : null, p = CPpricing || {};
   if (lb) {
     lb.textContent = need ? L("Chưa chọn gói", "No plan yet") : err ? err
-      : `${cpSel.free ? cbFreeName(p) : t0 ? cptClean(t0).name : L("Tự chọn", "Custom")} · ${cpSel.free && cbHours(p) > 0 ? cbFreeDur(p) : (cpSel.free ? (+p.free_days || 1) : cpSel.days) + " " + L("ngày", "d")}${cpSel.qty > 1 ? ` × ${cpSel.qty} ${L("máy", "phones")}` : ""}`;
+      : `${cpSel.free ? cbFreeName(p) : cpSel.test ? "🧪 " + cpTestName() : t0 ? cptClean(t0).name : L("Tự chọn", "Custom")} · ${cpSel.free && cbHours(p) > 0 ? cbFreeDur(p) : (cpSel.free ? (+p.free_days || 1) : cpSel.days) + " " + L("ngày", "d")}${cpSel.qty > 1 ? ` × ${cpSel.qty} ${L("máy", "phones")}` : ""}`;
     lb.classList.toggle("bad", !need && !!err);
   }
   if (v) v.innerHTML = need ? `<span class="cp-wait">${L("Chọn gói để xem giá", "Pick a plan to see the price")}</span>` : $("cp-total").innerHTML;
@@ -14837,7 +15020,8 @@ function cpGate() {
   dlg.classList.toggle("cp-nopick", need);
   const s2t = $("cp-s2-t"), s2s = $("cp-s2-s");
   if (s2t) s2t.textContent = T.length ? L("Chọn gói", "Choose a plan") : cpSel.free ? L("Cấu hình máy miễn phí", "Free phone setup") : L("Cấu hình máy", "Phone setup");
-  if (s2s) s2s.textContent = cpSel.free ? (T.length ? L("🎁 Đang chọn dùng thử miễn phí — muốn thuê trả phí thì bấm 1 gói bên dưới.", "🎁 Free trial selected — tap a plan below to rent a paid phone instead.")
+  if (s2s) s2s.textContent = cpSel.test ? L("🧪 Đang chọn gói test — muốn thuê gói khác thì bấm 1 gói bên dưới.", "🧪 Test plan selected — tap a plan below to rent another one instead.")
+    : cpSel.free ? (T.length ? L("🎁 Đang chọn dùng thử miễn phí — muốn thuê trả phí thì bấm 1 gói bên dưới.", "🎁 Free trial selected — tap a plan below to rent a paid phone instead.")
       : L(`Tối đa ${p.free_max_ram}GB RAM · ${p.free_max_cpu} nhân — để mặc định là dùng được.`, `Up to ${p.free_max_ram}GB RAM · ${p.free_max_cpu} cores — the defaults work fine.`))
     : T.length ? L("Bấm 1 gói để xem giá — muốn khác thì tự chỉnh ở dưới.", "Tap a plan to see the price — or customize below.") : L("Chọn RAM · CPU · FPS cho máy.", "Pick RAM · CPU · FPS.");
   const s3 = $("cp-s3");
