@@ -773,13 +773,53 @@ def hash_file(path, algo="sha256"):
     return h.hexdigest()
 
 
+# Sổ mã kiểm ghi LÚC TẢI (HR\exe-sha256.json): exe chỉ được dùng lại khi đúng phiên bản + đúng SHA-256 ghi lúc tải và đã đối chiếu với mã kiểm
+# chính thức trên GitHub. Không còn tin chuỗi `-v` / `version` (exe giả in gì cũng được). Lệch / thiếu sổ → tải lại + kiểm lại.
+PIN_NAME = "exe-sha256.json"
+
+
+def pin_read(hr_dir):
+    try:
+        with open(os.path.join(hr_dir, PIN_NAME), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def pin_write(hr_dir, name, ver, sha):
+    d = pin_read(hr_dir)
+    d[name] = {"ver": str(ver), "sha256": str(sha)}
+    p = os.path.join(hr_dir, PIN_NAME)
+    with open(p + ".new", "w", encoding="utf-8", newline="\n") as f:
+        json.dump(d, f)
+    os.replace(p + ".new", p)
+
+
+def pin_clear(hr_dir):
+    try:
+        os.remove(os.path.join(hr_dir, PIN_NAME))
+    except OSError:
+        pass
+
+
+def pinned_ok(hr_dir, name, ver):
+    """exe đang có khớp mã kiểm ghi lúc tải (cùng phiên bản) → True. Không có sổ / khác bản / lệch mã / không đọc được → False."""
+    rec = pin_read(hr_dir).get(name)
+    if not (isinstance(rec, dict) and rec.get("ver") == str(ver) and re.fullmatch(r"[0-9a-f]{64}", str(rec.get("sha256") or ""))):
+        return False
+    exe_p = os.path.join(hr_dir, name)
+    try:
+        return os.path.isfile(exe_p) and hash_file(exe_p, "sha256") == rec["sha256"]
+    except OSError:
+        return False
+
+
 def ensure_frps(ver, hr_dir=None):
     hr_dir = hr_dir or HR
     exe_p = os.path.join(hr_dir, "frps.exe")
-    if os.path.isfile(exe_p):
-        rc, out = run2([exe_p, "-v"], 20)
-        if rc == 0 and ver in (out or ""):
-            return exe_p
+    if pinned_ok(hr_dir, "frps.exe", ver):
+        return exe_p
     data = http_get(FRP_URL.format(v=ver))
     if not data:
         raise Stop("Chưa tải được frp %s từ GitHub." % ver)
@@ -797,16 +837,15 @@ def ensure_frps(ver, hr_dir=None):
     with open(exe_p + ".new", "wb") as f:
         f.write(exe)
     os.replace(exe_p + ".new", exe_p)
+    pin_write(hr_dir, "frps.exe", ver, hashlib.sha256(exe).hexdigest())
     return exe_p
 
 
 def ensure_caddy(ver=CADDY_VER, hr_dir=None):
     hr_dir = hr_dir or HR
     exe_p = os.path.join(hr_dir, "caddy.exe")
-    if os.path.isfile(exe_p):
-        rc, out = run2([exe_p, "version"], 20)
-        if rc == 0 and ver in (out or ""):
-            return exe_p
+    if pinned_ok(hr_dir, "caddy.exe", ver):
+        return exe_p
     data = http_get(CADDY_URL.format(v=ver))
     if not data:
         raise Stop("Chưa tải được Caddy %s từ GitHub." % ver)
@@ -824,6 +863,7 @@ def ensure_caddy(ver=CADDY_VER, hr_dir=None):
     with open(exe_p + ".new", "wb") as f:
         f.write(exe)
     os.replace(exe_p + ".new", exe_p)
+    pin_write(hr_dir, "caddy.exe", ver, hashlib.sha256(exe).hexdigest())
     return exe_p
 
 
@@ -897,6 +937,51 @@ def lock_secret_acl(path):
     if rc != 0:
         rc, _ = run2(["icacls", path, "/inheritance:r", "/grant:r", "SYSTEM:(R,W)", "Administrators:(F)"], 30)
     return rc == 0
+
+
+SID_SYSTEM, SID_ADMINS, SID_USERS, SID_AUTH, SID_ALL = "*S-1-5-18", "*S-1-5-32-544", "*S-1-5-32-545", "*S-1-5-11", "*S-1-1-0"
+
+
+def acl_dir_cmds(hr_dir, data_dir):
+    """Lệnh icacls khoá thư mục HomeRelay. C:\\blue thừa hưởng 'Authenticated Users: sửa' từ C:\\ → người dùng thường thay được frps / caddy / cbturn
+       (chạy bằng SYSTEM) và đọc được khoá riêng TLS. Sau khi khoá:
+         HR          : chủ = Administrators · bỏ thừa kế · SYSTEM + Administrators toàn quyền · Users chỉ đọc + chạy (check chạy thường vẫn xem được)
+         caddy-data  : (khoá riêng TLS của Caddy) CHỈ SYSTEM + Administrators.
+       SID chuẩn (mọi ngôn ngữ Windows). KHÔNG dùng /T với /inheritance:r (file con mất hết quyền) — Windows tự lan quyền thừa kế xuống file con;
+       frps.toml / turn.secret giữ quyền riêng của lock_secret_acl."""
+    return [
+        ["icacls", hr_dir, "/setowner", SID_ADMINS, "/T", "/C", "/Q"],
+        ["icacls", hr_dir, "/inheritance:r", "/grant:r", SID_SYSTEM + ":(OI)(CI)F", SID_ADMINS + ":(OI)(CI)F", SID_USERS + ":(OI)(CI)RX"],
+        ["icacls", hr_dir, "/remove:g", SID_AUTH, SID_ALL],
+        ["icacls", data_dir, "/inheritance:r", "/grant:r", SID_SYSTEM + ":(OI)(CI)F", SID_ADMINS + ":(OI)(CI)F"],
+        ["icacls", data_dir, "/remove:g", SID_USERS, SID_AUTH, SID_ALL],
+    ]
+
+
+def lock_dir_acl(hr_dir=None, data_dir=None):
+    """Chạy acl_dir_cmds (chỉ Windows). → True khi 2 lệnh khoá chính (/inheritance:r + /grant:r) thành công; /setowner, /remove: bỏ qua mã lỗi."""
+    if not WIN:
+        return True
+    hr_dir = hr_dir or HR
+    data_dir = data_dir or os.path.join(hr_dir, "caddy-data")
+    ok = True
+    for cmd in acl_dir_cmds(hr_dir, data_dir):
+        rc, _ = run2(cmd, 120)
+        if "/inheritance:r" in cmd and rc != 0:
+            ok = False
+    return ok
+
+
+def hr_locked_before(hr_dir=None):
+    """Thư mục HR đã được setup khoá từ trước (chủ = Administrators / SYSTEM)? Chưa có / chủ là người dùng thường (tạo sẵn trước khi khoá →
+       có thể cài sẵn exe + sổ mã kiểm giả) → False → setup bỏ sổ mã kiểm, tải lại + kiểm lại mọi exe. Không phải Windows → True."""
+    if not WIN:
+        return True
+    hr_dir = hr_dir or HR
+    if not os.path.isdir(hr_dir):
+        return False
+    rc, out = ps("(Get-Acl -LiteralPath '%s').GetOwner([System.Security.Principal.SecurityIdentifier]).Value" % psq(hr_dir), 30)
+    return rc == 0 and (out or "").strip() in ("S-1-5-32-544", "S-1-5-18")
 
 
 def task_exists():
@@ -1294,6 +1379,15 @@ def cmd_setup(c=None, force=False):
     tkey = turn_key(token)
     sec_mask = [token, tkey, c.get("SUPABASE_SERVICE_KEY") or "", cfg["cf_token"]]
 
+    say("   Khoá quyền thư mục %s (chỉ SYSTEM + Administrators sửa · Users chỉ đọc · caddy-data chỉ SYSTEM + Administrators)…" % HR)
+    trust_pins = hr_locked_before(HR)    # khoá TRƯỚC khi tải; thư mục chưa từng khoá (lần đầu / ai đó tạo sẵn) → không tin sổ mã kiểm cũ
+    caddy_data = os.path.join(HR, "caddy-data")
+    os.makedirs(caddy_data, exist_ok=True)
+    if not lock_dir_acl(HR, caddy_data):
+        say("   ⚠ chưa khoá được quyền thư mục (icacls lỗi) — vẫn cài tiếp; chạy lại setup bằng PowerShell (Admin)")
+    if not trust_pins:
+        pin_clear(HR)
+
     say("1/7 Tải và kiểm tra frps %s…" % pl["frp_ver"])
     ensure_frps(pl["frp_ver"], HR)
     say("2/7 Tải và kiểm tra Caddy %s…" % CADDY_VER)
@@ -1302,9 +1396,6 @@ def cmd_setup(c=None, force=False):
     ensure_cbturn(c, HR)
 
     say("4/7 Ghi frps.toml, Caddyfile, turn.secret…")
-    os.makedirs(HR, exist_ok=True)
-    caddy_data = os.path.join(HR, "caddy-data")
-    os.makedirs(caddy_data, exist_ok=True)
 
     st = state_read()
     ws_user = st.get("ws_user") or "cb"

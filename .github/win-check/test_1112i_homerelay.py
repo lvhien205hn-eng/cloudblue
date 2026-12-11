@@ -611,8 +611,9 @@ finally:
         setattr(HR, k, v)
 
 
-def run_setup(sb_fn, win=False, http_fn=None):
-    """cmd_setup với web / GitHub / Windows giả (như mục 7) → (rc, lỗi, stdout, lệnh run2 + ps, thư mục gốc giả)."""
+def run_setup(sb_fn, win=False, http_fn=None, prep=None, ps_out=""):
+    """cmd_setup với web / GitHub / Windows giả (như mục 7) → (rc, lỗi, stdout, lệnh run2 + ps + tải theo thứ tự, thư mục gốc giả).
+       prep(home) chạy trước setup (VD cài sẵn exe / sổ mã kiểm giả) · ps_out = PowerShell giả trả (VD SID chủ thư mục)."""
     keys = ("sb", "http_get", "run2", "ps", "task_create", "is_admin", "detect_public_ip", "detect_lan_ip", "lock_secret_acl", "cf", "upnp_wan_ip",
             "ensure_cbturn", "WIN")
     saved = {k: getattr(HR, k) for k in keys}
@@ -620,11 +621,13 @@ def run_setup(sb_fn, win=False, http_fn=None):
     home_s = tempfile.mkdtemp(prefix="hr1112i-setup2-")
     try:
         HR.set_home(home_s)
+        if prep:
+            prep(home_s)
         HR.WIN = win
         HR.sb = sb_fn
-        HR.http_get = http_fn or fake_http
+        HR.http_get = lambda url, *a, **k: (calls.append("GET " + url) or (http_fn or fake_http)(url, *a, **k))
         HR.run2 = lambda cmd, t=30: (calls.append(" ".join(str(x) for x in cmd)) or (0, "valid"))
-        HR.ps = lambda script, t=90: (calls.append("PS " + script) or (0, ""))
+        HR.ps = lambda script, t=90: (calls.append("PS " + script) or (0, ps_out))
         HR.task_create = lambda script_path=None: True
         HR.is_admin = lambda: True
         HR.detect_public_ip = lambda: IP1
@@ -668,6 +671,96 @@ ck("câu báo setup chạy lại: 'đã có — chỉ cập nhật trường k�
 p_new = HR.build_upsert_payload(PL, cfg_def, IP1, TOK)
 ck("tạo lần đầu vẫn đủ: enabled=False · prio 10 · nodes None · label 'Nhà FPT' (mục 7 thử qua cmd_setup → POST)",
    p_new.get("enabled") is False and p_new.get("prio") == 10 and "nodes" in p_new and p_new["nodes"] is None and p_new.get("label") == "Nhà FPT", p_new)
+
+print("13. Khoá quyền thư mục (icacls) · frps / caddy chỉ dùng lại khi khớp mã kiểm ghi lúc tải (không tin chuỗi -v)")
+d13 = tempfile.mkdtemp(prefix="hr1112i-pin-")
+_dl, _r2c = [], []
+_saved = {k: getattr(HR, k) for k in ("http_get", "run2", "ps", "WIN")}
+try:
+    HR.http_get = lambda url, *a, **k: (_dl.append(url.rsplit("/", 1)[-1]) or fake_http(url, *a, **k))
+    HR.run2 = lambda cmd, t=30: (_r2c.append(cmd) or (0, "frps version 0.72.0 · v2.11.9"))
+    f1 = HR.ensure_frps("0.72.0", d13); n1 = len(_dl); pin1 = HR.pin_read(d13)
+    HR.ensure_frps("0.72.0", d13); n2 = len(_dl)
+    open(f1, "wb").write(b"EXE-GIA-van-in-dung-0.72.0")
+    HR.ensure_frps("0.72.0", d13); n3 = len(_dl); body3 = open(f1, "rb").read()
+    HR.pin_write(d13, "frps.exe", "0.71.0", pin1["frps.exe"]["sha256"])
+    HR.ensure_frps("0.72.0", d13); n4 = len(_dl)
+    HR.pin_clear(d13)
+    HR.ensure_frps("0.72.0", d13); n5 = len(_dl)
+    k1 = HR.ensure_caddy(HR.CADDY_VER, d13); m1 = len(_dl)
+    HR.ensure_caddy(HR.CADDY_VER, d13); m2 = len(_dl)
+    open(k1, "wb").write(b"CADDY-GIA")
+    HR.ensure_caddy(HR.CADDY_VER, d13); m3 = len(_dl); body_c = open(k1, "rb").read()
+    open(f1, "wb").write(b"EXE-GIA-2")
+    HR.http_get = lambda url, *a, **k: (("0" * 64 + "  frp_0.72.0_windows_amd64.zip\n").encode() if "checksums" in url else fake_http(url, *a, **k))
+    _, e_bad, _ = quiet(HR.ensure_frps, "0.72.0", d13)
+    body_bad = open(f1, "rb").read()
+finally:
+    for k, v in _saved.items():
+        setattr(HR, k, v)
+ck("frps: lần đầu tải zip + mã kiểm chính thức → ghi sổ {ver, sha256 của frps.exe} · lần sau khớp sổ → KHÔNG tải · không bao giờ chạy `frps -v`",
+   n1 == 2 and n2 == 2 and pin1.get("frps.exe") == {"ver": "0.72.0", "sha256": hashlib.sha256(b"FAKE-FRPS").hexdigest()} and not _r2c, (n1, n2, pin1, _r2c))
+ck("exe bị thay (dù in đúng phiên bản) → tải lại + kiểm lại, trả bản thật · sổ ghi phiên bản khác / mất sổ (bản cài cũ) → tải lại",
+   n3 == 4 and body3 == b"FAKE-FRPS" and n4 == 6 and n5 == 8, (n3, body3, n4, n5))
+ck("caddy y hệt: tải → dùng lại → bị thay thì tải lại · mã kiểm GitHub lệch → dừng, KHÔNG thay exe, không ghi sổ",
+   m1 == n5 + 2 and m2 == m1 and m3 == m1 + 2 and body_c == b"FAKE-CADDY" and isinstance(e_bad, HR.Stop) and "không khớp" in str(e_bad)
+   and body_bad == b"EXE-GIA-2" and HR.pin_read(d13)["frps.exe"]["sha256"] == hashlib.sha256(b"FAKE-FRPS").hexdigest(), (m1, m2, m3, e_bad))
+
+HRD, DATA = r"C:\blue\homerelay", r"C:\blue\homerelay\caddy-data"
+_ic, _rc = [], {"v": 0}
+_saved = {k: getattr(HR, k) for k in ("run2", "ps", "WIN")}
+try:
+    HR.WIN = True
+    HR.run2 = lambda cmd, t=30: (_ic.append(list(cmd)) or (_rc["v"] if "/inheritance:r" in cmd else 0, ""))
+    ok_acl = HR.lock_dir_acl(HRD, DATA)
+    _rc["v"] = 5
+    bad_acl = HR.lock_dir_acl(HRD, DATA)
+    HR.ps = lambda script, t=90: (0, "S-1-5-21-1111-2222-3333-1001\r\n")
+    own_user = HR.hr_locked_before(home)
+    HR.ps = lambda script, t=90: (0, "S-1-5-32-544\r\n")
+    own_adm = HR.hr_locked_before(home)
+    own_none = HR.hr_locked_before(os.path.join(home, "khong-co"))
+    HR.WIN = False
+    _n_ic = len(_ic)
+    ok_nowin = HR.lock_dir_acl(HRD, DATA)
+finally:
+    for k, v in _saved.items():
+        setattr(HR, k, v)
+ck("icacls HR: chủ = Administrators · bỏ thừa kế · SYSTEM + Administrators toàn quyền · Users chỉ đọc + chạy (RX) · gỡ Authenticated Users / Everyone",
+   ok_acl is True and _ic[0] == ["icacls", HRD, "/setowner", "*S-1-5-32-544", "/T", "/C", "/Q"]
+   and ["icacls", HRD, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX"] in _ic
+   and ["icacls", HRD, "/remove:g", "*S-1-5-11", "*S-1-1-0"] in _ic, _ic[:5])
+ck("icacls caddy-data (khoá riêng TLS): CHỈ SYSTEM + Administrators, gỡ cả Users · không lệnh nào ghép /T với /inheritance:r",
+   ["icacls", DATA, "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F"] in _ic
+   and ["icacls", DATA, "/remove:g", "*S-1-5-32-545", "*S-1-5-11", "*S-1-1-0"] in _ic
+   and not any("/inheritance:r" in c and "/T" in c for c in _ic), _ic[:5])
+ck("icacls lỗi → lock_dir_acl False (setup báo ⚠) · không phải Windows → không chạy gì · chủ thư mục là người dùng thường / chưa có thư mục → chưa từng khoá",
+   bad_acl is False and ok_nowin is True and len(_ic) == _n_ic and own_user is False and own_adm is True and own_none is False,
+   (bad_acl, own_user, own_adm, own_none))
+
+
+def _plant(h):
+    os.makedirs(os.path.join(h, "homerelay"), exist_ok=True)
+    open(os.path.join(h, "homerelay", "frps.exe"), "wb").write(b"EXE-CAI-SAN")
+    HR.pin_write(os.path.join(h, "homerelay"), "frps.exe", "0.72.0", hashlib.sha256(b"EXE-CAI-SAN").hexdigest())
+
+
+def sb_new(c, method, q, body=None, prefer=None):
+    if method == "GET" and "id=eq.1" in q:
+        return 200, [dict(PL, id=1)], ""
+    if method == "GET" and "id=eq.2" in q:
+        return 200, [], ""
+    return 201, None, ""
+
+
+rc13, e13, out13, calls13, home13 = run_setup(sb_new, win=True, prep=_plant, ps_out="S-1-5-21-1111-2222-3333-1001")
+i_acl = next((i for i, x in enumerate(calls13) if x.startswith("icacls") and "/inheritance:r" in x), 10 ** 6)
+i_dl = next((i for i, x in enumerate(calls13) if x.startswith("GET ") and "frp_0.72.0_windows_amd64.zip" in x), -1)
+hr13 = os.path.join(home13, "homerelay")
+ck("setup (Windows): khoá quyền HR + caddy-data TRƯỚC khi tải exe · thư mục có sẵn do người dùng thường tạo (exe + sổ mã kiểm giả) → bỏ sổ, tải lại, thay exe thật",
+   e13 is None and rc13 == 0 and 0 <= i_acl < i_dl and open(os.path.join(hr13, "frps.exe"), "rb").read() == b"FAKE-FRPS"
+   and HR.pin_read(hr13)["frps.exe"]["sha256"] == hashlib.sha256(b"FAKE-FRPS").hexdigest()
+   and any(x.startswith("icacls " + os.path.join(hr13, "caddy-data") + " /inheritance:r") for x in calls13), (e13, i_acl, i_dl, calls13[:8]))
 
 print(f"\nTổng kết test_1112i_homerelay: {OK}/{OK + FAIL} đạt")
 sys.exit(0 if FAIL == 0 else 1)
