@@ -57,6 +57,7 @@ class W2(World):
         s.orig = {k: getattr(m, k) for k in ("tcp_rtt", "https_ok", "cf_api", "loop_speed", "stun_probe")}   # bản thật (thử riêng ở 9 / 10)
         m.tcp_rtt = s.tcp_rtt; m.https_ok = s.https_ok; m.cf_api = s.cf_api; m.loop_speed = lambda *a, **k: None
         m.stun_probe = lambda h, *a, **k: (9.0 if s.up.get(h) else None)
+        m.my_pub_ip = lambda *a, **k: None   # 11/12j: không hỏi 1.1.1.1 thật trong bài thử (seen không có same)
 
     def r1(s, **kw):
         return s.base_row(**dict({"prio": 100, "kind": "vps", "nodes": None, "https_port": None, "label": "VPS r1"}, **kw))
@@ -128,6 +129,11 @@ def mk_bw(w, used, quota=3500):
 
 
 def no_leak(w): return clean(w.out) and clean(w.raw_state())
+
+
+def okt(sn):
+    """11/12j: seen giờ có thêm u / same / ut (bài 1112j thử riêng) — các bài 11/12i chỉ so ok + t."""
+    return {k: {x: v[x] for x in ("ok", "t") if x in v} for k, v in (sn or {}).items()} if isinstance(sn, dict) else sn
 
 
 # ========================================================================= 1
@@ -586,7 +592,7 @@ gi = pick(CPM, {"relay_info"}, {"os": os, "json": json, "re": re, "RELAY_STATE_F
 ck("relay.json do vnrelay thật ghi → cloudphoned gửi web đúng các khoá cho phép, không địa chỉ / mã",
    set(gi) <= {"st", "n", "t", "ver", "msg", "parked", "rtt", "mbps", "rtt_max", "mbps_min", "udp", "rid", "kind", "host", "next_s", "seen"}
    and gi.get("rid") == 2 and gi.get("kind") == "home" and gi.get("host") == H1 and gi.get("next_s") == 1800 and clean(json.dumps(gi, ensure_ascii=False))
-   and gi.get("seen") == {"2": {"ok": True, "t": int(w.clock[0])}}, gi)
+   and okt(gi.get("seen")) == {"2": {"ok": True, "t": int(w.clock[0])}}, gi)
 w.close()
 
 
@@ -712,16 +718,16 @@ print("18. 11/12i·d · máy chủ DÒ THỬ trung chuyển nhà (cả dòng đa
 w = W2(); w.rows = {1: w.r1(), 2: w.r2(enabled=False)}; w.up = {ADDR: True, A2: True}
 st = w.go()
 ck("h1 đang TẮT + r1 bật → vẫn chọn r1 như trước · seen chỉ có '2' (ok, t = lúc dò) · r1 không bị dò (1 ứng viên) · in 1 dòng chỉ tên miền",
-   st.get("st") == "on" and st.get("rid") == 1 and w.toml()["addr"] == ADDR and st.get("seen") == {"2": {"ok": True, "t": int(w.clock[0])}}
+   st.get("st") == "on" and st.get("rid") == 1 and w.toml()["addr"] == ADDR and okt(st.get("seen")) == {"2": {"ok": True, "t": int(w.clock[0])}}
    and w.hc == [(A2, H1, 443)] and "   · dò trung chuyển nhà h1.cloudblue.vn: nối được" in w.out.splitlines() and no_leak(w), (st, w.hc, w.out))
 t18 = int(w.clock[0])
 st = w.go(dt=100)
 ck("lượt sau 100 giây (< 600) → KHÔNG dò lại h1 · seen giữ mốc cũ", not w.hc and not any(x[0] == A2 for x in w.tc)
-   and st.get("seen") == {"2": {"ok": True, "t": t18}} and "dò trung chuyển nhà" not in w.out, (st, w.hc, w.tc))
+   and okt(st.get("seen")) == {"2": {"ok": True, "t": t18}} and "dò trung chuyển nhà" not in w.out, (st, w.hc, w.tc))
 w.up[A2] = False
 st = w.go(dt=600)
 ck("700 giây sau lần dò trước → dò lại · h1 chết → seen ok False · vẫn r1 · in 'chưa nối được'",
-   st.get("rid") == 1 and st.get("seen") == {"2": {"ok": False, "t": int(w.clock[0])}} and [x[:2] for x in w.tc if x[0] == A2] == [(A2, 7000)]
+   st.get("rid") == 1 and okt(st.get("seen")) == {"2": {"ok": False, "t": int(w.clock[0])}} and [x[:2] for x in w.tc if x[0] == A2] == [(A2, 7000)]
    and "   · dò trung chuyển nhà h1.cloudblue.vn: chưa nối được" in w.out.splitlines() and no_leak(w), (st, w.tc, w.out))
 del w.rows[2]
 st = w.go(dt=1800)
@@ -740,7 +746,7 @@ st = w.go()
 cnt18 = lambda a: sum(1 for x in w.tc if x[0] == a and x[2] == 2)
 ck("nhiều ứng viên: h1 dò thử 1 lần, phần chọn trung chuyển dùng lại kết quả (mỗi dòng đúng 1 lần dò TCP 2 lượt) · h1 chết → r1 · seen có cả 1 và 2",
    st.get("rid") == 1 and cnt18(A2) == 1 and cnt18(ADDR) == 1 and w.hc == [(ADDR, HOST, 443)]
-   and st.get("seen") == {"1": {"ok": True, "t": int(w.clock[0])}, "2": {"ok": False, "t": int(w.clock[0])}}, (st, w.tc, w.hc))
+   and okt(st.get("seen")) == {"1": {"ok": True, "t": int(w.clock[0])}, "2": {"ok": False, "t": int(w.clock[0])}}, (st, w.tc, w.hc))
 w.close()
 
 w = W2(conf_extra="MAY_CHINH=1\r\n"); w.rows = {1: w.r1(), 2: w.r2(enabled=False)}; w.up = {ADDR: True, A2: True}

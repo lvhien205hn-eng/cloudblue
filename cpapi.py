@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121022 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121201 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -1102,7 +1102,7 @@ CPAPI_VER = "10/12j"
 # 10/12j: Clone tab máy ít RAM — mở bản clone khi bản chính đang chạy mà RAM trống < 1500 MB → hỏi tắt bản chính (409 need_close); chờ bản clone đứng trên cùng
 # 10/12h: Clone tab vừa clone xong — pm đọc lại khi Android bận (không còn "Chưa có app nào")
 # 10/12f: mở bản clone thử nhiều kiểu + lỗi gọn 1 dòng (khách Android 12 thấy stack trace)
-CPAPI_CAPS = ("turn", "rtclog")   # 10/12ac: khai báo khả năng của cpapi để web biết an toàn trước khi gọi (cài TURN / đọc log UDP)
+CPAPI_CAPS = ("turn", "rtclog", "relaycheck")   # 10/12ac: khai báo khả năng của cpapi để web biết an toàn trước khi gọi (cài TURN / đọc log UDP) · 11/12j: dò trạm nhà
 NODE_STATE_F = os.path.join(HOME, "logs", "cap-nhat.json")
 NODE_LOG_F = os.path.join(HOME, "logs", "cap-nhat.log")
 SUA_FILE = os.path.join(HOME, "sua-tat-ca.py")
@@ -1150,6 +1150,7 @@ NODE_ACTS = {
     "remake-list": ("Máy khách cần làm mới", ["run.py", "remake.py", "list"], 600, False),
     "remake": ("Làm mới máy khách (tạo lại — app / dữ liệu cũ MẤT)", ["run.py", "remake.py", "all"], 7200, True),
     "cleanup": ("Dọn giả lập thừa (xoá giả lập không thuộc danh sách CloudBlue)", ["phonectl.py", "cleanup"], 1800, True),
+    "relaycheck": ("Dò trạm trung chuyển nhà từ máy chủ này (chỉ đọc · 11/12j)", ["vnrelay.py", "--probe-home"], 120, False),   # 11/12j: nút 🔎 Kiểm tra lại
 }
 NODE_OPTIMIZE_PS = r"""
 powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61 2>$null | Out-Null

@@ -1,22 +1,30 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121103 — SỐ ĐỜI của file (chỉ tăng).
-# homerelay.py — 11/12i · TRUNG CHUYỂN NHÀ trên Windows (bản sao của VPS r1: frps + Caddy + cbturn).
+# cb-gen: 2026121201 — SỐ ĐỜI của file (chỉ tăng).
+# homerelay.py — 11/12j · TRUNG CHUYỂN NHÀ trên Windows (bản sao của VPS r1: frps + Caddy + cbturn).
 #
 # Chỉ chạy trên máy nhà (MAY_CHINH=1 hoặc RELAY_AUTO=0 trong cloudphone.conf; máy chủ thường bị từ chối trừ khi --force).
 # Các lệnh:
 #   python homerelay.py setup [--force]            cài đặt (cần Admin, chạy lại được)
-#   python homerelay.py run [--force]              giữ 3 tiến trình frps / caddy / cbturn + tự cập nhật IP + tự kiểm
+#   python homerelay.py run [--force]              giữ 3 tiến trình frps / caddy / cbturn + tự cập nhật IP + tự kiểm + giữ cổng UDP (UPnP)
 #   python homerelay.py check                      xem tình trạng (chỉ đọc)
 #   python homerelay.py on [--nodes 23,54] [--prio N] [--force]   bật dòng trung chuyển nhà trên web
-#   python homerelay.py off [--force]              tắt dòng trung chuyển nhà trên web
+#   python homerelay.py off [--force]              tắt dòng trung chuyển nhà trên web (MỌI máy chủ thôi đi trạm nhà)
+#   python homerelay.py stop [--force]             11/12j: tắt trạm trên RIÊNG máy này (tác vụ + 3 tiến trình) — KHÔNG đụng web (dùng khi thay máy trạm)
+#   python homerelay.py update [--force]           11/12j: tải bản mới nhất từ GitHub (kiểm kỹ) rồi bật lại tác vụ — chỉ chạy tay, không tự cập nhật
 #   python homerelay.py uninstall [--force]        dừng + xoá tác vụ / tường lửa + tắt trên web (giữ lại file)
+#
+# 11/12j · #104–#106: UDP của modem FPT chỉ mở được qua UPnP (mục mở cổng của modem chỉ có TCP) và mất hết khi modem khởi động lại → vòng run tự
+#   giữ cổng UDP qua UPnP (kiểm 60 giây / lần, thêm lại đủ 30 phút / lần). Mọi lỗi (mất điện, đổi máy, 2 máy cùng chạy, đổi IP LAN, UPnP tắt,
+#   DNS lệch, chứng chỉ…) ghi vào cloud_relay.stat → web admin báo kèm cách sửa; admin bấm 🔎 Kiểm tra lại → trạm kiểm NGAY (≤ 30 giây).
 #
 # KHÔNG BAO GIỜ in hoặc ghi ra nhật ký: SUPABASE_SERVICE_KEY, mã FRP (token), khoá TURN, CF_DNS_TOKEN, IP thật.
 import base64
+import calendar
 import hashlib
 import io
 import json
 import os
+import random
 import re
 import secrets
 import shutil
@@ -31,7 +39,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-HOMERELAY_VER = "11/12i"
+HOMERELAY_VER = "11/12j"
 CADDY_VER = "2.11.9"
 # cbturn.exe dựng lại được từ windows/cbturn (Go 1.27.4, ra đúng từng byte trên mọi máy):
 #   CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" -o ../cbturn.exe .
@@ -153,6 +161,91 @@ def _int(x, d):
         return d
 
 
+def is_rfc1918(ip):
+    """IP LAN thường gặp (10/8 · 172.16/12 · 192.168/16) — CHỈ loại này được ghi vào stat (web admin báo "IP LAN đổi")."""
+    s = str(ip or "").strip()
+    if not re.fullmatch(IP4_RX, s):
+        return False
+    a = [int(x) for x in s.split(".")]
+    return a[0] == 10 or (a[0] == 172 and 16 <= a[1] <= 31) or (a[0] == 192 and a[1] == 168)
+
+
+def host_name():
+    """Tên máy Windows (chỉ chữ / số / . _ -, tối đa 40 ký tự) — web hiện "máy trạm <tên>"."""
+    return re.sub(r"[^A-Za-z0-9._-]", "", socket.gethostname() or "")[:40] or "?"
+
+
+def machine_guid():
+    if not WIN:
+        return ""
+    try:
+        import winreg
+        k = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Cryptography", 0,
+                           winreg.KEY_READ | getattr(winreg, "KEY_WOW64_64KEY", 0))
+        try:
+            v, _ = winreg.QueryValueEx(k, "MachineGuid")
+        finally:
+            winreg.CloseKey(k)
+        return str(v or "").strip()
+    except Exception:
+        return ""
+
+
+def machine_id():
+    """Mã máy (12 ký tự hex) = sha256("cb-mid|" + MachineGuid + "|" + tên máy) — không đọc được MachineGuid thì dùng MAC.
+       Dùng để nhận ra "trạm vừa chuyển sang máy khác" / "2 máy cùng chạy trạm" (không lộ gì về máy)."""
+    g = machine_guid()
+    if not g:
+        import uuid
+        g = "mac-%012x" % uuid.getnode()
+    return hashlib.sha256(("cb-mid|%s|%s" % (g, host_name().lower())).encode("utf-8")).hexdigest()[:12]
+
+
+def boot_time(now=None):
+    """Lúc Windows khởi động (giây unix) — web hiện "máy trạm khởi động lại lúc …" (mất điện / cúp điện). Không đọc được → None."""
+    now = time.time() if now is None else float(now)
+    try:
+        if WIN:
+            import ctypes
+            f = ctypes.windll.kernel32.GetTickCount64
+            f.restype = ctypes.c_ulonglong
+            up = f() / 1000.0
+        else:
+            with open("/proc/uptime", encoding="ascii") as fh:
+                up = float(fh.read().split()[0])
+        return int(now - up)
+    except Exception:
+        return None
+
+
+TS_RX = re.compile(r"^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d):(\d\d)(?:\.\d+)?(Z|[+-]\d\d(?::?\d\d)?)?$")
+
+
+def parse_ts(v):
+    """Chuỗi timestamptz của PostgREST ("2026-12-12T01:02:03.456+00:00") → giây unix LÀM TRÒN XUỐNG (giống web: floor(Date.parse/1000)). Sai → None."""
+    m = TS_RX.match(str(v or "").strip())
+    if not m:
+        return None
+    try:
+        t = calendar.timegm(tuple(int(x) for x in m.groups()[:6]) + (0, 0, 0))
+    except Exception:
+        return None
+    tz = m.group(7)
+    if tz and tz != "Z":
+        sign = -1 if tz[0] == "-" else 1
+        t -= sign * (int(tz[1:3]) * 3600 + (int(tz[-2:]) if len(tz) > 3 else 0) * 60)
+    return int(t)
+
+
+GEN_RX = re.compile(rb"cb-gen:\s*(\d{8,12})")
+
+
+def gen_of(data):
+    """Số đời ghi ở dòng "cb-gen: <số>" đầu file (bytes) — không có → 0."""
+    m = GEN_RX.search((data or b"")[:4096])
+    return int(m.group(1)) if m else 0
+
+
 def _ssl_ca_extra():
     if not WIN:
         return
@@ -264,9 +357,11 @@ def cfg_of(c):
     if not (1 <= https_port <= 65535 and 1 <= http_port <= 65535):
         raise Stop("HOME_HTTPS_PORT / HOME_HTTP_PORT phải trong khoảng 1..65535.")
     tmin = _int(c.get("HOME_TURN_MIN"), 40000)
-    tmax = _int(c.get("HOME_TURN_MAX"), 40999)
+    tmax = _int(c.get("HOME_TURN_MAX"), 40127)          # 11/12j: 128 cổng (trước 40000-40999) — UPnP giữ được hết, modem không phải mở 1000 cổng
     if not (1024 <= tmin <= tmax <= 65535):
         raise Stop("Dải cổng HOME_TURN_MIN / HOME_TURN_MAX không hợp lệ.")
+    lan_want = str(c.get("HOME_LAN_IP") or "").strip()  # 11/12j: IP LAN đã giữ trong modem (DHCP reservation + luật TCP) — setup tự ghi
+    igd_url = str(c.get("HOME_IGD") or "").strip()      # 11/12j: (tuỳ chọn) địa chỉ mô tả modem UPnP, VD http://<IP modem>:5000/rootDesc.xml
     return {
         "host": host,
         "id": rid,
@@ -277,6 +372,9 @@ def cfg_of(c):
         "off": home_relay_off(c),
         "cf_token": (c.get("CF_DNS_TOKEN") or "").strip(),
         "fw_block": str(c.get("HOME_FW_BLOCK", "1")).strip().lower() not in ("0", "off", "false", "no"),   # 0 = không đặt 2 luật chặn cổng nội bộ
+        "upnp": str(c.get("HOME_UPNP", "1")).strip().lower() not in ("0", "off", "false", "no"),          # 11/12j: 0 = không tự giữ cổng UDP qua UPnP
+        "lan_want": lan_want if is_rfc1918(lan_want) else None,
+        "igd_url": igd_url if _igd_url_ok(igd_url) else "",
     }
 
 
@@ -617,11 +715,16 @@ def http_get(url, t=180, cap=120 << 20, headers=None):
 # xin được chứng chỉ thật cho h1 → nhận mã FRP + luồng khách của 14 máy chủ. UPnP chỉ còn để CHẨN ĐOÁN (CGNAT / NAT 2 lớp) — không ghi đi đâu.
 CF_TRACE_URLS = ("https://1.1.1.1/cdn-cgi/trace", "https://1.0.0.1/cdn-cgi/trace")
 NAT_EVERY = 1800                                     # chẩn đoán NAT (UPnP) trong vòng run: tối đa 1 lần / 30 phút
+UPNP_SRV = (
+    "urn:schemas-upnp-org:service:WANIPConnection:1",
+    "urn:schemas-upnp-org:service:WANIPConnection:2",
+    "urn:schemas-upnp-org:service:WANPPPConnection:1",
+)
+_LAN_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # gọi modem trong mạng nhà: KHÔNG qua proxy của Windows
 
 
-def upnp_wan_ip(timeout=2.5):
-    """CHỈ ĐỂ CHẨN ĐOÁN — hỏi modem qua UPnP SSDP + SOAP GetExternalIPAddress → IPv4 WAN modem tự báo (kể cả IP nội bộ / CGNAT) hoặc None.
-       TUYỆT ĐỐI không ghi kết quả này lên cloud_relay / DNS (ai trong mạng nhà cũng trả lời SSDP được)."""
+def ssdp_search(timeout=2.5):
+    """Hỏi SSDP (multicast 239.255.255.250:1900) → danh sách LOCATION (URL mô tả thiết bị) các modem / thiết bị UPnP trả lời."""
     st_list = (
         "urn:schemas-upnp-org:service:WANIPConnection:1",
         "urn:schemas-upnp-org:service:WANPPPConnection:1",
@@ -660,18 +763,21 @@ def upnp_wan_ip(timeout=2.5):
                 pass
         if locs:
             break
+    return locs
 
-    for loc in locs[:4]:
+
+def _igd_iter(timeout=2.5, ssdp=None, locs=None, check=None):
+    """Lần lượt (LOCATION, controlURL, loại dịch vụ WAN*Connection) của các modem tìm được. ssdp = hàm tìm (bài thử tiêm vào) ·
+       locs = danh sách LOCATION có sẵn (bỏ SSDP) · check(url) = lọc URL được phép gọi."""
+    for loc in list(locs if locs is not None else (ssdp or ssdp_search)(timeout))[:4]:
+        if check and not check(loc):
+            continue
         try:
-            with urllib.request.urlopen(urllib.request.Request(loc, headers={"User-Agent": UA}), timeout=timeout) as r:
+            with _LAN_OPENER.open(urllib.request.Request(loc, headers={"User-Agent": UA}), timeout=timeout) as r:
                 xml = r.read(256 << 10).decode("utf-8", "replace")
         except Exception:
             continue
-        for srv_type in (
-            "urn:schemas-upnp-org:service:WANIPConnection:1",
-            "urn:schemas-upnp-org:service:WANIPConnection:2",
-            "urn:schemas-upnp-org:service:WANPPPConnection:1",
-        ):
+        for srv_type in UPNP_SRV:
             idx = xml.find(srv_type)
             if idx < 0:
                 continue
@@ -680,33 +786,249 @@ def upnp_wan_ip(timeout=2.5):
             if not m:
                 continue
             ctrl_url = urllib.parse.urljoin(loc, m.group(1).strip())
-            soap = (
-                '<?xml version="1.0"?>'
-                '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" '
-                's:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">'
-                "<s:Body>"
-                '<u:GetExternalIPAddress xmlns:u="%s"/>'
-                "</s:Body></s:Envelope>" % srv_type
-            ).encode("utf-8")
-            req = urllib.request.Request(
-                ctrl_url,
-                data=soap,
-                method="POST",
-                headers={
-                    "Content-Type": 'text/xml; charset="utf-8"',
-                    "SOAPAction": '"%s#GetExternalIPAddress"' % srv_type,
-                    "User-Agent": UA,
-                },
-            )
-            try:
-                with urllib.request.urlopen(req, timeout=timeout) as r:
-                    body = r.read(16 << 10).decode("utf-8", "replace")
-                mip = re.search(r"<NewExternalIPAddress>\s*([0-9.]+)\s*</NewExternalIPAddress>", body, re.I)
-                if mip and re.fullmatch(IP4_RX, mip.group(1).strip()):
-                    return mip.group(1).strip()
-            except Exception:
+            if check and not check(ctrl_url):
                 continue
+            yield loc, ctrl_url, srv_type
+
+
+def upnp_wan_ip(timeout=2.5):
+    """CHỈ ĐỂ CHẨN ĐOÁN — hỏi modem qua UPnP SSDP + SOAP GetExternalIPAddress → IPv4 WAN modem tự báo (kể cả IP nội bộ / CGNAT) hoặc None.
+       TUYỆT ĐỐI không ghi kết quả này lên cloud_relay / DNS (ai trong mạng nhà cũng trả lời SSDP được)."""
+    for loc, ctrl_url, srv_type in _igd_iter(timeout):
+        try:
+            v = soap_call({"ctrl": ctrl_url, "st": srv_type}, "GetExternalIPAddress", (), timeout)
+        except UpnpErr:
+            continue
+        ip = str(v.get("NewExternalIPAddress") or "").strip()
+        if re.fullmatch(IP4_RX, ip):
+            return ip
     return None
+
+
+# ------------------------------------------------------------------ 11/12j · GIỮ CỔNG UDP QUA UPnP (modem FPT: mục mở cổng chỉ có TCP)
+# Modem tắt / khởi động lại → mất hết cổng UDP đã mở qua UPnP → STUN / TURN / UDP direct của khách hỏng. Vòng run: 60 giây kiểm 2 cổng
+# (3478 + 1 cổng ngẫu nhiên), thiếu / trỏ máy khác → thêm lại TẤT CẢ; 30 phút thêm lại tất cả. Thời hạn 0 (vĩnh viễn), mô tả "CloudBlue h1 UDP <cổng>".
+# KHÔNG BAO GIỜ xoá / sửa mapping của thiết bị khác trong nhà (dữ liệu modem của chủ shop): cổng đang trỏ máy khác (lỗi 718) mà mô tả KHÔNG phải
+# của CloudBlue → chỉ đếm "xung đột". Chỉ đụng mapping mô tả "CloudBlue h1…" (do chính bộ giữ cổng tạo) / "CloudBlue UDP …" (228 cổng thêm tay 11/12).
+UPNP_DESC = "CloudBlue h1"
+UPNP_OURS = (UPNP_DESC, "CloudBlue UDP ")
+UPNP_CHECK_S = 60
+UPNP_FULL_S = 1800
+UPNP_TURN_CAP = 256
+UPNP_SOAP_T = 2.0
+UPNP_MAX_ERR = 20
+UPNP_SCAN_MAX = 1024
+
+
+class UpnpErr(Exception):
+    def __init__(self, code, msg=""):
+        Exception.__init__(self, "%s %s" % (code, msg))
+        self.code = code
+        self.msg = msg
+
+
+def _igd_url_ok(u):
+    """Chỉ gọi modem trong mạng nhà: http + IP 10/8 · 172.16/12 · 192.168/16 (hoặc 127.x cho bài thử). Máy lạ trả SSDP trỏ ra Internet → bỏ."""
+    try:
+        p = urllib.parse.urlsplit(str(u or ""))
+        h = p.hostname or ""
+    except ValueError:
+        return False
+    return p.scheme == "http" and (is_rfc1918(h) or (re.fullmatch(IP4_RX, h) is not None and h.startswith("127.")))
+
+
+def _x(v):
+    return str(v).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def soap_call(igd, action, args=(), timeout=UPNP_SOAP_T):
+    """Gọi lệnh SOAP `action` của modem → {NewXxx: giá trị}. Lỗi UPnP (HTTP 500 + errorCode) → UpnpErr(mã); mạng hỏng → UpnpErr(0)."""
+    st_ = igd["st"]
+    body = ('<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" '
+            's:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:%s xmlns:u="%s">%s</u:%s></s:Body></s:Envelope>'
+            % (action, _x(st_), "".join("<%s>%s</%s>" % (k, _x(v), k) for k, v in args), action)).encode("utf-8")
+    req = urllib.request.Request(igd["ctrl"], data=body, method="POST", headers={
+        "Content-Type": 'text/xml; charset="utf-8"', "SOAPAction": '"%s#%s"' % (st_, action), "User-Agent": UA})
+    try:
+        with _LAN_OPENER.open(req, timeout=timeout) as r:
+            txt = r.read(64 << 10).decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        try:
+            txt = e.read(16 << 10).decode("utf-8", "replace")
+        except Exception:
+            txt = ""
+        m = re.search(r"<errorCode>\s*(\d+)\s*</errorCode>", txt)
+        raise UpnpErr(int(m.group(1)) if m else int(e.code or 0) or 1, "HTTP %s" % e.code)
+    except Exception as e:
+        raise UpnpErr(0, type(e).__name__)
+    return {k: v.strip() for k, v in re.findall(r"<(New[A-Za-z]+)>([^<]*)</\1>", txt)}
+
+
+def igd_find(timeout=2.5, ssdp=None, locs=None):
+    """Modem UPnP-IGD dùng để GIỮ CỔNG → {"ctrl", "st", "loc"} hoặc None. Chỉ nhận modem trong mạng nhà (_igd_url_ok)."""
+    for loc, ctrl, st_ in _igd_iter(timeout, ssdp=ssdp, locs=locs, check=_igd_url_ok):
+        return {"ctrl": ctrl, "st": st_, "loc": loc}
+    return None
+
+
+def lan_ip_to(host, port=80):
+    """IP LAN máy này dùng để đi tới `host` (mở socket UDP connect — không gửi gói nào) → chuỗi hoặc None."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect((str(host), int(port)))
+        ip = s.getsockname()[0]
+        return ip if re.fullmatch(IP4_RX, ip or "") else None
+    except (OSError, ValueError):
+        return None
+    finally:
+        try:
+            s.close()
+        except OSError:
+            pass
+
+
+def upnp_ports(pl, cfg):
+    """Cổng UDP phải giữ: 3478 (STUN/TURN) · tls_base+1..+99 (UDP direct của 99 máy chủ) · dải TURN (tối đa 256 cổng đầu) → (danh sách, có cắt bớt?)."""
+    tb = int(pl["tls_base"])
+    turn = list(range(int(cfg["turn_min"]), int(cfg["turn_max"]) + 1))
+    return list(dict.fromkeys([3478] + list(range(tb + 1, tb + 100)) + turn[:UPNP_TURN_CAP])), len(turn) > UPNP_TURN_CAP
+
+
+def _igd_locate(cfg, st, ssdp=None):
+    """HOME_IGD trong conf → chỉ dùng địa chỉ đó. Không thì SSDP; SSDP im (multicast bị chặn) → địa chỉ lần trước → đoán modem <LAN>.1:5000."""
+    if cfg.get("igd_url"):
+        return igd_find(locs=[cfg["igd_url"]])
+    g = igd_find(ssdp=ssdp)
+    if g:
+        return g
+    cands = []
+    old = st.get("igd_loc")
+    if isinstance(old, str) and _igd_url_ok(old):
+        cands.append(old)
+    lan = detect_lan_ip()
+    if is_rfc1918(lan):
+        guess = "http://%s.1:5000/rootDesc.xml" % ".".join(lan.split(".")[:3])
+        if guess not in cands:
+            cands.append(guess)
+    return igd_find(locs=cands) if cands else None
+
+
+def _map_args(p, lan):
+    return (("NewRemoteHost", ""), ("NewExternalPort", p), ("NewProtocol", "UDP"), ("NewInternalPort", p), ("NewInternalClient", lan),
+            ("NewEnabled", 1), ("NewPortMappingDescription", "%s UDP %d" % (UPNP_DESC, p)), ("NewLeaseDuration", 0))
+
+
+def _key_args(p):
+    return (("NewRemoteHost", ""), ("NewExternalPort", p), ("NewProtocol", "UDP"))
+
+
+def upnp_step(c, cfg, pl, st, force=False, now=None, yield_=False, ssdp=None):
+    """Giữ cổng UDP qua UPnP → st["upnp"] = {on, igd, ok, n, want, conflict, err, t} (stat.upnp — không chứa IP).
+       force = thêm lại tất cả ngay (IP đổi / admin bấm Kiểm tra lại). yield_ = máy này đang nhường máy trạm khác → không đụng modem."""
+    now = int(now or time.time())
+    ports, cap = upnp_ports(pl, cfg)
+    prev = st.get("upnp") if isinstance(st.get("upnp"), dict) else {}
+
+    def put(**kw):
+        d = {"on": True, "igd": None, "ok": None, "n": 0, "want": len(ports), "conflict": 0, "err": "", "t": now}
+        d.update(kw)
+        d["err"] = clean(d["err"])[:120]
+        st["upnp"] = d
+        return d
+
+    if not cfg.get("upnp", True):
+        return put(on=False, err="off")
+    if yield_:
+        return put(err="yield")
+    if not os.path.isfile(os.path.join(HR, "frps.toml")):   # chỉ máy ĐÃ setup trạm mới đụng modem (chạy thử / bài thử trên máy khác → không bao giờ)
+        return put(err="chưa setup trạm trên máy này")
+    igd = st.get("igd") if isinstance(st.get("igd"), dict) else None
+    if igd and not (_igd_url_ok(igd.get("ctrl")) and isinstance(igd.get("st"), str) and igd["st"] in UPNP_SRV):
+        igd = None
+    full = (force or not igd or not (0 <= now - _int(st.get("upnp_full_t"), 0) < UPNP_FULL_S) or prev.get("igd") is not True
+            or _int(prev.get("n"), 0) + _int(prev.get("conflict"), 0) < len(ports))    # lượt trước còn lỗi (không phải xung đột) → làm lại ngay
+    lan = lan_ip_to(urllib.parse.urlsplit(igd["ctrl"]).hostname) if igd else None
+    if not full:                                     # kiểm nhanh 2 cổng: còn đúng → giữ kết quả lượt đầy đủ trước
+        for p in (3478, random.choice(ports[1:]) if len(ports) > 1 else 3478):
+            try:
+                v = soap_call(igd, "GetSpecificPortMappingEntry", _key_args(p))
+            except UpnpErr as e:
+                if e.code == 0:
+                    igd = None                       # modem không trả lời → tìm lại
+                full = True
+                break
+            if v.get("NewInternalClient") != lan or _int(v.get("NewInternalPort"), 0) != p or v.get("NewEnabled", "1") not in ("1", "true", "True"):
+                full = True
+                break
+        if not full:
+            return put(**dict({k: prev.get(k) for k in ("igd", "ok", "n", "conflict", "err")}, igd=True))
+    if not igd:
+        igd = _igd_locate(cfg, st, ssdp=ssdp)
+        if not igd:
+            st.pop("igd", None)
+            return put(igd=False, ok=False, err="không thấy modem UPnP — UPnP trên modem đang tắt?")
+        st["igd"] = {"ctrl": igd["ctrl"], "st": igd["st"], "loc": igd.get("loc")}
+        st["igd_loc"] = igd.get("loc")
+        lan = lan_ip_to(urllib.parse.urlsplit(igd["ctrl"]).hostname)
+    if not (is_rfc1918(lan) or str(lan or "").startswith("127.")):
+        return put(igd=True, ok=False, err="không rõ IP LAN của máy trạm")
+
+    n = conflict = errs = taken = 0
+    err = ""
+    for p in ports:
+        try:
+            soap_call(igd, "AddPortMapping", _map_args(p, lan))
+            n += 1
+            errs = 0
+            continue
+        except UpnpErr as e:
+            if e.code != 718:
+                errs += 1
+                err = "lỗi UPnP %s ở cổng %d" % (e.code or e.msg, p)
+                if errs >= UPNP_MAX_ERR:
+                    err = "dừng lượt sau %d lỗi liền (%s)" % (errs, err)
+                    break
+                continue
+        errs = 0                                     # 718: cổng đang trỏ máy khác
+        try:
+            v = soap_call(igd, "GetSpecificPortMappingEntry", _key_args(p))
+            if str(v.get("NewPortMappingDescription") or "").startswith(UPNP_OURS) and v.get("NewInternalClient") != lan:
+                soap_call(igd, "DeletePortMapping", _key_args(p))     # của trạm CloudBlue cũ (máy trạm đã thay) → lấy lại cho máy này
+                soap_call(igd, "AddPortMapping", _map_args(p, lan))
+                n += 1
+                taken += 1
+                continue
+        except UpnpErr:
+            pass
+        conflict += 1                                # thiết bị khác của chủ shop đang dùng cổng → chỉ đếm, KHÔNG xoá
+    want = set(ports)
+    extra = []
+    if errs < UPNP_MAX_ERR:                          # mapping "CloudBlue h1" THỪA (đổi dải TURN…): chỉ của mình, chỉ trỏ máy này, chỉ cổng không còn cần
+        for i in range(UPNP_SCAN_MAX):               # đọc hết danh sách TRƯỚC rồi mới xoá (xoá giữa chừng làm lệch số thứ tự)
+            try:
+                v = soap_call(igd, "GetGenericPortMappingEntry", (("NewPortMappingIndex", i),))
+            except UpnpErr:
+                break
+            ep = _int(v.get("NewExternalPort"), 0)
+            if (str(v.get("NewProtocol") or "").upper() == "UDP" and str(v.get("NewPortMappingDescription") or "").startswith(UPNP_DESC)
+                    and ep not in want and v.get("NewInternalClient") == lan and ep not in extra):
+                extra.append(ep)
+    removed = 0
+    for ep in extra:
+        try:
+            soap_call(igd, "DeletePortMapping", _key_args(ep))
+            removed += 1
+        except UpnpErr:
+            pass
+    if cap and not err:
+        err = "cap"
+    st["upnp_full_t"] = now
+    ok = n == len(ports)
+    if taken or removed or not ok or prev.get("ok") is not True:
+        log_line("UPnP: giữ %d/%d cổng UDP%s%s%s%s" % (n, len(ports), " · lấy lại %d cổng của máy trạm cũ" % taken if taken else "",
+                                                      " · %d cổng bị thiết bị khác giữ (không đụng)" % conflict if conflict else "",
+                                                      " · dọn %d cổng thừa" % removed if removed else "", " · " + err if err else ""))
+    return put(igd=True, ok=ok, n=n, conflict=conflict, err=err)
 
 
 def https_ctx():
@@ -745,6 +1067,36 @@ def cf_trace_ip(timeout=6, urls=CF_TRACE_URLS):
 def detect_public_ip():
     """IP nhà để GHI lên cloud_relay — CHỈ từ HTTPS có kiểm chứng chỉ (cf_trace_ip). Không bao giờ hỏi UPnP ở đây."""
     return cf_trace_ip()
+
+
+DOH_URLS = ("https://1.1.1.1/dns-query", "https://1.0.0.1/dns-query")
+DNS_EVERY = 600                                      # 11/12j: hỏi DoH bản ghi A của h1 tối đa 1 lần / 10 phút (bấm Kiểm tra lại → hỏi ngay)
+
+
+def doh_a(host, timeout=5, urls=DOH_URLS):
+    """Bản ghi A của host theo DoH JSON của Cloudflare (HTTPS có kiểm chứng chỉ — không tin DNS của modem) → danh sách IPv4; không hỏi được → None."""
+    ctx = https_ctx()
+    q = urllib.parse.urlencode({"name": str(host or ""), "type": "A"})
+    for base in urls:
+        try:
+            req = urllib.request.Request(base + "?" + q, headers={"Accept": "application/dns-json", "User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+                j = json.loads(r.read(65536).decode("utf-8", "replace"))
+        except Exception:
+            continue
+        if not isinstance(j, dict) or j.get("Status") not in (0, 3):
+            continue
+        return [str(a.get("data") or "").strip() for a in (j.get("Answer") or [])
+                if isinstance(a, dict) and a.get("type") == 1 and re.fullmatch(IP4_RX, str(a.get("data") or "").strip())]
+    return None
+
+
+def dns_check(host, ip):
+    """True = bản ghi A của host trỏ đúng IP trạm · False = lệch / chưa có · None = không hỏi được / chưa biết IP."""
+    if not ip:
+        return None
+    ips = doh_a(host)
+    return None if ips is None else (ip in ips)
 
 
 def nat_diag(pub_ip, wan_ip):
@@ -1072,18 +1424,21 @@ def modem_table(pl, cfg, lan_ip):
         ("frps (kết nối máy chủ)", "TCP", str(int(pl["port"]))),
         ("Caddy HTTP (xin chứng chỉ)", "TCP", str(int(cfg["http_port"]))),
         ("Caddy HTTPS (web khách)", "TCP", str(int(cfg["https_port"]))),
-        ("frps direct + UDP", "TCP+UDP", "%d-%d" % (tls1, tls99)),
-        ("cbturn (STUN/TURN)", "UDP", "3478"),
-        ("cbturn (dải relay UDP)", "UDP", "%d-%d" % (int(cfg["turn_min"]), int(cfg["turn_max"]))),
+        ("frps direct", "TCP", "%d-%d" % (tls1, tls99)),
     ]
     out = [
         "",
-        "=== BẢNG MỞ CỔNG MODEM (Port Forwarding → IP LAN %s) ===" % lan_ip,
+        "=== BẢNG MỞ CỔNG MODEM ===",
+        "  TCP — mở TAY trong modem (Port Forwarding / Virtual Server → IP LAN %s):" % lan_ip,
     ]
     for desc, proto, ports in rows:
         out.append("  %-8s %-14s → %s   (%s)" % (proto, ports, lan_ip, desc))
+    out.append("  UDP — 3478 · %d-%d · %d-%d: BẬT UPnP trên modem (Access › UPnP › Enable › Save), trạm TỰ mở và tự giữ%s." % (
+        tls1, tls99, int(cfg["turn_min"]), int(cfg["turn_max"]),
+        "" if cfg.get("upnp", True) else " (đang TẮT: HOME_UPNP=0 → tự mở UDP trên modem)"))
     out.append("  * KHÔNG mở cổng %d-%d hay 7500 ra ngoài." % (int(pl["ws_base"]) + 1, int(pl["ws_base"]) + 99))
     out.append("  * Nhớ đặt DHCP Reservation (gán cố định IP LAN %s cho máy này trong modem)." % lan_ip)
+    out.append("  * BIOS máy trạm: Restore on AC Power Loss = Power On (mất điện xong tự bật lại).")
     return "\n".join(out)
 
 
@@ -1187,10 +1542,37 @@ def frps_gb_day(st, now=None):
         return None
 
 
-def make_stat(now, frps_ok, caddy_ok, turn_ok, cert_days, ip_changed_t, gb_day, nat_warn=None):
-    """Tạo đối tượng stat gửi lên cloud_relay.stat — TUYỆT ĐỐI KHÔNG chứa IP hay bí mật.
-       nat_warn: True = IP WAN modem (UPnP) lệch IP ra Internet (có thể CGNAT / NAT 2 lớp) · False = khớp · None = không so được."""
-    return {
+def clean_pub(text):
+    """Như clean() nhưng GIỮ IP LAN (10/8 · 172.16/12 · 192.168/16) — câu báo trong stat cần ghi "IP LAN đổi A → B"; IP công khai vẫn che."""
+    return IP4_ANY_RX.sub(lambda m: m.group(0) if is_rfc1918(m.group(0)) else "%s.%s.x.x" % (m.group(1), m.group(2)), str(text or ""))
+
+
+HOSTN_RX = re.compile(r"[A-Za-z0-9._-]{1,40}")
+MID_RX = re.compile(r"[0-9a-f]{12}")
+CHK_KEYS = ("svc", "cert", "ip", "nat", "dns", "upnp", "lan", "dup", "ver")
+
+
+def _hn(h):
+    return h if isinstance(h, str) and HOSTN_RX.fullmatch(h) else "?"
+
+
+def _b3(v):
+    return v if v in (True, False) else None
+
+
+def _upnp_clean(u):
+    if not isinstance(u, dict):
+        return None
+    n = lambda k: _int(u.get(k), 0) if not isinstance(u.get(k), bool) else 0
+    return {"on": _b3(u.get("on")), "igd": _b3(u.get("igd")), "ok": _b3(u.get("ok")), "n": n("n"), "want": n("want"),
+            "conflict": n("conflict"), "err": clean_pub(u.get("err") or "")[:120], "t": _int(u.get("t"), 0) or None}
+
+
+def make_stat(now, frps_ok, caddy_ok, turn_ok, cert_days, ip_changed_t, gb_day, nat_warn=None, **ex):
+    """Tạo đối tượng stat gửi lên cloud_relay.stat — TUYỆT ĐỐI KHÔNG chứa IP công khai hay bí mật (IP LAN 10/172.16/192.168 thì được).
+       nat_warn: True = IP WAN modem (UPnP) lệch IP ra Internet (có thể CGNAT / NAT 2 lớp) · False = khớp · None = không so được.
+       ex (11/12j · stat v2): host · mid · since · boot_t · lan · lan_want · lan_ok · dns_ok · upnp · moved · dup · chk."""
+    d = {
         "t": int(now),
         "ok": bool(frps_ok and caddy_ok and turn_ok),
         "frps": bool(frps_ok),
@@ -1202,6 +1584,29 @@ def make_stat(now, frps_ok, caddy_ok, turn_ok, cert_days, ip_changed_t, gb_day, 
         "nat_warn": nat_warn if nat_warn in (True, False) else None,
         "ver": HOMERELAY_VER,
     }
+    if not ex:
+        return d
+    lan, lw = ex.get("lan"), ex.get("lan_want")
+    mv, dp = ex.get("moved"), ex.get("dup")
+    d.update({
+        "host": _hn(ex.get("host")),
+        "mid": ex["mid"] if isinstance(ex.get("mid"), str) and MID_RX.fullmatch(ex["mid"]) else None,
+        "since": _int(ex.get("since"), 0) or None,
+        "boot_t": _int(ex.get("boot_t"), 0) or None,
+        "lan": lan if is_rfc1918(lan) else None,
+        "lan_want": lw if is_rfc1918(lw) else None,
+        "lan_ok": _b3(ex.get("lan_ok")),
+        "dns_ok": _b3(ex.get("dns_ok")),
+        "upnp": _upnp_clean(ex.get("upnp")),
+        "moved": {"t": _int(mv.get("t"), 0), "from": _hn(mv.get("from"))} if isinstance(mv, dict) else None,
+        "dup": {"t": _int(dp.get("t"), 0), "other": _hn(dp.get("other"))} if isinstance(dp, dict) else None,
+    })
+    ck = ex.get("chk")
+    if isinstance(ck, dict):
+        items = [{"k": x["k"], "ok": _b3(x.get("ok")), "msg": clean_pub(x.get("msg") or "")[:140]}
+                 for x in (ck.get("items") or []) if isinstance(x, dict) and x.get("k") in CHK_KEYS]
+        d["chk"] = {"req": _int(ck.get("req"), 0), "t": _int(ck.get("t"), 0), "ok": bool(ck.get("ok")), "items": items}
+    return d
 
 
 # ------------------------------------------------------------------ vòng quản lý tiến trình con & đồng bộ IP
@@ -1282,19 +1687,32 @@ def cbturn_cmd(hr_dir, pub_ip, cfg):
     ]
 
 
-def ip_sync_step(c, cfg, st, last_ip, restart_cbturn_fn=None, now=None):
+def yielding(st, now=None):
+    """11/12j: máy này đang NHƯỜNG máy trạm khác (2 máy cùng chạy, máy kia bật trước) → không ghi IP / DNS / modem."""
+    return _int(st.get("yield_until"), 0) > int(now or time.time())
+
+
+def ip_sync_step(c, cfg, st, last_ip, restart_cbturn_fn=None, now=None, force=False):
     """Bước 60 s: kiểm IP công khai (CHỈ HTTPS có kiểm chứng chỉ); nếu khác lần trước hoặc khác addr trên DB → PATCH + bật lại cbturn + DNS
-       (nếu có token). HTTPS hỏng → giữ IP cũ, không ghi gì."""
+       (nếu có token). HTTPS hỏng → giữ IP cũ, không ghi gì. force (admin bấm Kiểm tra lại) → có token thì so lại DNS dù IP không đổi.
+       11/12j: máy đang nhường máy trạm khác → không ghi gì lên web / DNS."""
     now = int(now or time.time())
     cur_ip = detect_public_ip()
     if not cur_ip or not is_public_ipv4(cur_ip):
         return last_ip, False
+    if yielding(st, now):
+        if last_ip and cur_ip != last_ip and restart_cbturn_fn:
+            restart_cbturn_fn(cur_ip)
+        return cur_ip, False
     row_addr = None
     code, rows, _ = sb(c, "GET", "cloud_relay?id=eq.%d&select=addr" % int(cfg["id"]))
     if code == 200 and isinstance(rows, list) and rows:
         row_addr = str(rows[0].get("addr") or "").strip()
     changed = (cur_ip != last_ip) or (row_addr is not None and cur_ip != row_addr)
     if not changed:
+        if force and cfg.get("cf_token"):
+            ok_d, msg_d = dns_sync(c, cfg["host"], cur_ip)
+            log_line("Kiểm tra lại · DNS %s: %s (%s)" % (cfg["host"], "OK" if ok_d else "lỗi", msg_d))
         return cur_ip, False
     code_p, _, err_p = sb(
         c, "PATCH", "cloud_relay?id=eq.%d" % int(cfg["id"]),
@@ -1313,26 +1731,232 @@ def ip_sync_step(c, cfg, st, last_ip, restart_cbturn_fn=None, now=None):
     st["ip_changed_t"] = now
     st["last_ip_masked"] = mask_ip(cur_ip)
     st["nat_t"] = 0                      # IP vừa đổi → lượt tự kiểm sau chẩn đoán NAT lại ngay
+    st["dns_t"] = 0                      # … và hỏi lại DNS ngay
+    st["upnp_full_t"] = 0                # … và thêm lại đủ cổng UDP ngay
     state_write(st)
     return cur_ip, True
 
 
-def health_step(c, cfg, pl, st, now=None, pub_ip=None):
-    """Bước 5 phút: tự kiểm frps / caddy / turn → ghi homerelay.json + PATCH cloud_relay.stat (không chứa IP).
-       pub_ip (IP HTTPS đang dùng) có → chẩn đoán NAT qua UPnP tối đa 1 lần / 30 phút (chỉ ghi cờ nat_warn, không ghi IP)."""
+# 11/12j · ĐỔI MÁY TRẠM / 2 MÁY CÙNG CHẠY: mỗi lượt tự kiểm đọc stat đang có trên web TRƯỚC khi ghi.
+STAT_FRESH_S = 600       # stat của máy khác mới ≤ 10 phút → máy đó còn chạy trạm
+DUP_KEEP_S = 900         # còn giữ cảnh báo "2 máy cùng chạy" 15 phút sau lần cuối thấy máy kia
+YIELD_S = 900            # máy nhường: không ghi IP / DNS / modem tới 15 phút sau lần cuối thấy máy kia còn chạy
+
+
+def owner_step(st, old, now, me, since):
+    """old = stat đang có trên web. Máy khác (mid khác) còn chạy → dup (máy bật SAU nhường); máy khác đã thôi > 10 phút → máy này tiếp quản,
+       ghi moved {t, from}. Máy nhường mà máy kia thôi chạy > 10 phút → tiếp quản (moved). Không có mid (bản cũ / trống) → không đổi gì."""
+    old = old if isinstance(old, dict) else {}
+    o_mid = old.get("mid") if isinstance(old.get("mid"), str) and MID_RX.fullmatch(old.get("mid")) else None
+    o_host = _hn(old.get("host"))
+    dl = st.get("dup_last") if isinstance(st.get("dup_last"), dict) else None
+    if o_mid and o_mid != me:
+        if 0 <= now - _int(old.get("t"), 0) <= STAT_FRESH_S:
+            st["dup_last"] = {"t": now, "other": o_host}
+            if (_int(old.get("since"), 0), o_mid) < (int(since), me):
+                if not yielding(st, now):
+                    log_line("2 máy cùng chạy trạm: %s (bật trước) và %s — máy này NHƯỜNG: không ghi IP / DNS / modem" % (o_host, host_name()))
+                st["yield_until"] = now + YIELD_S
+            else:
+                st.pop("yield_until", None)
+            return
+        st["moved"] = {"t": now, "from": o_host}
+        st.pop("dup_last", None)
+        st.pop("yield_until", None)
+        log_line("trạm trung chuyển nhà vừa chuyển sang máy này (%s → %s)" % (o_host, host_name()))
+        return
+    if dl:
+        age = now - _int(dl.get("t"), 0)
+        if _int(st.get("yield_until"), 0) and age > STAT_FRESH_S:
+            st["moved"] = {"t": now, "from": _hn(dl.get("other"))}
+            st.pop("dup_last", None)
+            st.pop("yield_until", None)
+            log_line("máy %s thôi chạy trạm — máy này (%s) tiếp quản" % (_hn(dl.get("other")), host_name()))
+        elif not (0 <= age <= DUP_KEEP_S):
+            st.pop("dup_last", None)
+
+
+def own_gen():
+    try:
+        with open(os.path.abspath(__file__), "rb") as f:
+            return gen_of(f.read(4096))
+    except OSError:
+        return 0
+
+
+def latest_gen(c):
+    """Số đời homerelay.py mới nhất trên GitHub (nhánh REPO_RAW / main) — chỉ hỏi khi admin bấm Kiểm tra lại. Không hỏi được → None."""
+    data = http_get(_norm_repo_raw(c.get("REPO_RAW")) + "/windows/homerelay.py?t=%d" % int(time.time()), 20, 1 << 20)
+    g = gen_of(data) if data else 0
+    return g or None
+
+
+def chk_items(c, cfg, pl, st, stat, pub_ip, row_addr):
+    """9 mục của 1 lượt Kiểm tra lại: k ∈ CHK_KEYS · ok True / False / None (không kiểm được) · msg (lỗi thì ghi CÁCH SỬA)."""
+    it = []
+    me_py = os.path.join(B, "homerelay.py")
+
+    def add(k, ok, msg, *alts):
+        # hợp đồng A1: msg ≤ 140 ký tự → lời đầy đủ dài quá (tên máy / đường dẫn / IP dài) thì lấy lời ngắn hơn, KHÔNG cắt mất phần "Sửa: …"
+        m = clean_pub(msg)
+        for a in alts:
+            if len(m) <= 140:
+                break
+            m = clean_pub(a)
+        it.append({"k": k, "ok": _b3(ok), "msg": m[:140]})
+
+    bad = [n for n, ok in (("frps", stat["frps"]), ("HTTPS (Caddy)", stat["caddy"]), ("TURN", stat["turn"])) if not ok]
+    add("svc", not bad, "frps · HTTPS · TURN đang chạy" if not bad else
+        "Hỏng: %s — Sửa: chạy schtasks /Run /TN %s (Admin) hoặc khởi động lại máy trạm" % (", ".join(bad), TASK))
+    cd = stat.get("cert_days")
+    if not isinstance(cd, (int, float)):
+        add("cert", None, "Chưa đọc được hạn chứng chỉ HTTPS" + (" (HTTPS chưa chạy)" if not stat["caddy"] else ""))
+    elif cd < 14:
+        add("cert", False, "Chứng chỉ HTTPS còn %.0f ngày — Sửa: mở TCP 80 trên modem về máy trạm để Caddy tự gia hạn" % cd)
+    else:
+        add("cert", True, "Chứng chỉ HTTPS còn %.0f ngày" % cd)
+    if not pub_ip:
+        add("ip", False, "Không dò được IP công khai — Sửa: kiểm tra Internet của máy trạm (cáp mạng / modem)")
+    elif yielding(st):
+        add("ip", None, "Máy này đang nhường máy trạm khác — không ghi IP")
+    elif row_addr == pub_ip:
+        add("ip", True, "IP công khai khớp dòng trung chuyển trên web")
+    else:
+        add("ip", False, "IP trên web chưa khớp IP nhà — Sửa: trạm tự ghi lại trong 1 phút; còn lệch thì kiểm SUPABASE_SERVICE_KEY trong cloudphone.conf")
+    nw = stat.get("nat_warn")
+    add("nat", None if nw is None else not nw, "Modem không trả lời UPnP — chưa so được NAT" if nw is None else
+        "IP WAN modem khớp IP ra Internet" if not nw else
+        "Có thể CGNAT / NAT 2 lớp — Sửa: gọi FPT xin IP công khai (tắt CGNAT) hoặc chuyển thiết bị phía trước sang bridge")
+    dk = stat.get("dns_ok")
+    add("dns", dk, "%s trỏ đúng IP trạm" % cfg["host"] if dk else "Chưa hỏi được DNS (DoH 1.1.1.1)" if dk is None else
+        "%s chưa trỏ đúng IP trạm — Sửa: chờ 1–2 phút (máy chủ có CF_DNS_TOKEN tự sửa) rồi bấm Kiểm tra lại" % cfg["host"])
+    u = stat.get("upnp") or {}
+    mh = urllib.parse.urlsplit(str((st.get("igd") or {}).get("ctrl") or "")).hostname or ""
+    modem = "Modem %s" % mh if is_rfc1918(mh) else "Modem"
+    if u.get("on") is False:
+        add("upnp", None, "Đã tắt tự giữ cổng (HOME_UPNP=0) — tự mở UDP 3478 · %d-%d · %d-%d trên modem" % (
+            int(pl["tls_base"]) + 1, int(pl["tls_base"]) + 99, cfg["turn_min"], cfg["turn_max"]))
+    elif u.get("err") == "yield":
+        add("upnp", None, "Máy này đang nhường máy trạm khác — không đụng modem")
+    elif u.get("igd") is False:
+        add("upnp", False, "Không thấy UPnP trên modem — Sửa: %s › Access › UPnP › Enable › Save rồi bấm Kiểm tra lại" % modem)
+    elif u.get("ok") is True:
+        add("upnp", True, "%d/%d cổng UDP đã mở qua UPnP" % (u.get("n") or 0, u.get("want") or 0))
+    elif not u:
+        add("upnp", None, "Chưa kiểm cổng UDP")
+    elif u.get("conflict"):
+        nn, nw_, cf = u.get("n") or 0, u.get("want") or 0, int(u["conflict"])
+        add("upnp", False, "Mới mở %d/%d cổng UDP · %d cổng bị máy khác giữ — Sửa: %s › Access › UPnP xem máy nào giữ, tắt UPnP ở app đó rồi bấm Kiểm tra lại"
+            % (nn, nw_, cf, modem),
+            "%d/%d cổng UDP · %d cổng bị máy khác giữ — Sửa: %s › UPnP xem máy nào giữ, tắt UPnP ở app đó" % (nn, nw_, cf, modem),
+            "%d/%d cổng UDP — Sửa: Modem › UPnP xem máy nào giữ cổng, tắt UPnP ở app đó" % (nn, nw_))
+    else:
+        nn, nw_ = u.get("n") or 0, u.get("want") or 0
+        add("upnp", False, "Mới mở %d/%d cổng UDP%s — Sửa: %s › Access › UPnP: tắt rồi bật lại UPnP, Save, bấm Kiểm tra lại" % (
+            nn, nw_, (" · " + str(u["err"])) if u.get("err") else "", modem),
+            "Mới mở %d/%d cổng UDP — Sửa: %s › Access › UPnP: tắt rồi bật lại UPnP, Save, bấm Kiểm tra lại" % (nn, nw_, modem))
+    lw, ln = stat.get("lan_want"), stat.get("lan")
+    if not lw:
+        add("lan", None, "Chưa ghi HOME_LAN_IP — chạy: python %s setup (Admin) để ghi" % me_py,
+            "Chưa ghi HOME_LAN_IP — chạy: python homerelay.py setup (Admin) trong thư mục trạm")
+    elif not ln:
+        add("lan", None, "Không đọc được IP LAN của máy trạm")
+    elif ln == lw:
+        add("lan", True, "IP LAN %s đúng như đã giữ trong modem" % ln)
+    else:
+        add("lan", False, "IP LAN đổi %s → %s — Sửa: Modem › DHCP reservation gán lại %s cho máy này (hoặc sửa luật TCP sang %s + HOME_LAN_IP)"
+            % (lw, ln, lw, ln),
+            "IP LAN đổi %s → %s — Sửa: Modem › DHCP reservation gán lại %s cho máy này" % (lw, ln, lw))
+    dp = stat.get("dup")
+    if not dp:
+        add("dup", True, "Chỉ 1 máy chạy trạm (%s)" % stat.get("host"))
+    else:
+        add("dup", False, "2 máy cùng chạy trạm: %s và %s — Sửa: tắt máy không dùng, hoặc trên máy đó chạy: python %s stop"
+            % (stat.get("host"), dp.get("other"), me_py),
+            "2 máy chạy trạm: %s · %s — Sửa: trên máy không dùng chạy homerelay.py stop hoặc tắt máy đó" % (stat.get("host"), dp.get("other")),
+            "2 máy cùng chạy trạm — Sửa: trên máy không dùng chạy homerelay.py stop (Admin) hoặc tắt máy đó")
+    lg, og = latest_gen(c), own_gen()
+    if not lg or not og:
+        add("ver", None, "Chưa so được với bản trên GitHub (đang chạy %s)" % HOMERELAY_VER)
+    elif lg > og:
+        add("ver", False, "Có bản homerelay mới — Sửa: chạy python %s update (Admin)" % me_py,
+            "Có bản homerelay mới — Sửa: chạy python homerelay.py update (Admin) trong thư mục trạm")
+    else:
+        add("ver", True, "Đang chạy bản mới nhất (%s)" % HOMERELAY_VER)
+    return it
+
+
+def health_step(c, cfg, pl, st, now=None, pub_ip=None, full=False, chk_req=None):
+    """Bước 5 phút: tự kiểm frps / caddy / turn → ghi homerelay.json + PATCH cloud_relay.stat (không chứa IP công khai).
+       pub_ip (IP HTTPS đang dùng) có → chẩn đoán NAT qua UPnP tối đa 1 lần / 30 phút (chỉ ghi cờ nat_warn, không ghi IP) + hỏi DNS 10 phút / lần.
+       11/12j: đọc stat trên web trước (đổi máy / 2 máy cùng chạy) · stat v2 · full + chk_req (admin bấm Kiểm tra lại) → thêm chk 9 mục."""
     now = int(now or time.time())
     frps_ok = tcp_open("127.0.0.1", pl["port"])
     caddy_ok, cert_days = check_caddy_local(cfg["host"], cfg["https_port"])
     turn_ok = stun_probe("127.0.0.1", 3478) is not None
     gb_day = frps_gb_day(st, now)
-    if pub_ip and not (0 <= now - _int(st.get("nat_t"), 0) < NAT_EVERY):
+    if pub_ip and (full or not (0 <= now - _int(st.get("nat_t"), 0) < NAT_EVERY)):
         st["nat_warn"] = nat_diag(pub_ip, upnp_wan_ip())[0]
         st["nat_t"] = now
-    stat = make_stat(now, frps_ok, caddy_ok, turn_ok, cert_days, st.get("ip_changed_t"), gb_day, st.get("nat_warn"))
+    if pub_ip and (full or not (0 <= now - _int(st.get("dns_t"), 0) < DNS_EVERY)):
+        st["dns_ok"] = dns_check(cfg["host"], pub_ip)
+        st["dns_t"] = now
+    me, since = machine_id(), _int(st.get("since"), 0) or now
+    code, rows, _ = sb(c, "GET", "cloud_relay?id=eq.%d&select=addr,stat" % int(cfg["id"]))
+    row = rows[0] if (code == 200 and isinstance(rows, list) and rows and isinstance(rows[0], dict)) else None
+    if row is not None:
+        owner_step(st, row.get("stat"), now, me, since)
+    lan = detect_lan_ip()
+    lan = lan if is_rfc1918(lan) else None
+    lw = cfg.get("lan_want")
+    dl, mv = st.get("dup_last"), st.get("moved")
+    stat = make_stat(now, frps_ok, caddy_ok, turn_ok, cert_days, st.get("ip_changed_t"), gb_day, st.get("nat_warn"),
+                     host=host_name(), mid=me, since=since, boot_t=boot_time(now), lan=lan, lan_want=lw,
+                     lan_ok=(lan == lw) if (lan and lw) else None, dns_ok=st.get("dns_ok") if pub_ip else None, upnp=st.get("upnp"),
+                     moved=mv if isinstance(mv, dict) else None,
+                     dup={"t": dl.get("t"), "other": dl.get("other")} if isinstance(dl, dict) else None,
+                     chk=st.get("chk") if isinstance(st.get("chk"), dict) else None)
+    if chk_req is not None:
+        items = chk_items(c, cfg, pl, st, stat, pub_ip, str((row or {}).get("addr") or "").strip() or None)
+        ok = not any(x["ok"] is False for x in items)
+        st["chk"] = {"req": int(chk_req), "t": now, "ok": ok, "items": items}
+        if isinstance(mv, dict) and ok and int(chk_req) > _int(mv.get("t"), 0):
+            st.pop("moved", None)                    # admin đã xác nhận máy mới + mọi mục ổn → thôi báo "trạm vừa chuyển máy"
+        stat = make_stat(now, frps_ok, caddy_ok, turn_ok, cert_days, st.get("ip_changed_t"), gb_day, st.get("nat_warn"),
+                         **dict({k: stat.get(k) for k in ("host", "mid", "since", "boot_t", "lan", "lan_want", "lan_ok", "dns_ok", "upnp", "dup")},
+                                moved=st.get("moved"), chk=st["chk"]))
     st["stat"] = stat
     state_write(st)
     sb(c, "PATCH", "cloud_relay?id=eq.%d" % int(cfg["id"]), {"stat": stat}, prefer="return=minimal")
     return stat
+
+
+CHK_POLL_S = 20          # 11/12j: hỏi web "admin có bấm Kiểm tra lại không" 20 giây / lần (1 cột, rất nhẹ)
+
+
+def check_req_poll(c, cfg):
+    """cloud_relay.check_req (SQL v97) → giây unix; chưa có cột (chưa chạy v97 → HTTP 400) / chưa bấm / mạng hỏng → None."""
+    code, rows, _ = sb(c, "GET", "cloud_relay?id=eq.%d&select=check_req" % int(cfg["id"]))
+    if code == 200 and isinstance(rows, list) and rows and isinstance(rows[0], dict):
+        return parse_ts(rows[0].get("check_req"))
+    return None
+
+
+def run_check(c, cfg, pl, st, req, last_ip, restart_cbturn_fn=None):
+    """Admin bấm 🔎 Kiểm tra lại → kiểm NGAY: IP (web + DNS) → thêm lại đủ cổng UDP → tự kiểm đủ 9 mục → ghi stat.chk (web thấy ≤ 30 giây)."""
+    log_line("admin bấm Kiểm tra lại — kiểm ngay")
+    ip, _ = ip_sync_step(c, cfg, st, last_ip, restart_cbturn_fn=restart_cbturn_fn, force=True)
+    try:
+        upnp_step(c, cfg, pl, st, force=True, yield_=yielding(st))
+    except Exception as e:
+        log_line("UPnP lỗi: %s" % type(e).__name__)
+    stat = health_step(c, cfg, pl, st, pub_ip=ip, full=True, chk_req=req)
+    st["chk_done"] = int(req)
+    state_write(st)
+    ck = stat.get("chk") or {}
+    bad = [x["k"] for x in ck.get("items") or [] if x.get("ok") is False]
+    log_line("Kiểm tra lại xong: " + ("ổn cả 9 mục" if ck.get("ok") else "còn %d việc (%s)" % (len(bad), ", ".join(bad))))
+    return ip, stat
 
 
 # ------------------------------------------------------------------ khoá 1 tiến trình cho `run`
@@ -1341,7 +1965,7 @@ def _pid_alive(pid):
         return False
     if WIN:
         rc, out = run2(["tasklist", "/FI", "PID eq %d" % pid, "/NH"], 15)
-        return rc == 0 and str(pid) in (out or "")
+        return rc == 0 and str(pid) in (out or "") and "python" in (out or "").lower()   # 11/12j: số PID cũ bị tiến trình khác dùng lại
     try:
         os.kill(pid, 0)
         return True
@@ -1356,7 +1980,12 @@ def acquire_lock():
             old = int(open(LOCK_F, encoding="utf-8").read().strip() or "0")
         except Exception:
             old = 0
-        if old and old != os.getpid() and _pid_alive(old):
+        try:                                     # 11/12j: khoá ghi TRƯỚC lần Windows khởi động này (mất điện) → bỏ, kể cả khi số PID đã bị dùng lại
+            bt = boot_time()
+            stale = bt is not None and os.path.getmtime(LOCK_F) < bt - 5
+        except OSError:
+            stale = False
+        if old and old != os.getpid() and not stale and _pid_alive(old):
             return False
     try:
         with open(LOCK_F, "w", encoding="utf-8") as f:
@@ -1470,15 +2099,42 @@ def cmd_setup(c=None, force=False):
         ok_d, msg_d = dns_sync(c, cfg["host"], pub_ip)
         say("   DNS %s: %s (%s)" % (cfg["host"], "OK" if ok_d else "lỗi", msg_d))
 
+    lan_now = detect_lan_ip()
+    if not cfg["lan_want"]:              # 11/12j: ghi IP LAN đã giữ trong modem (web báo khi IP LAN đổi) — CHỈ nối thêm 1 dòng vào cloudphone.conf
+        old_lw = ((existing or {}).get("stat") or {}).get("lan_want") if isinstance((existing or {}).get("stat"), dict) else None
+        lw = old_lw if is_rfc1918(old_lw) else (lan_now if is_rfc1918(lan_now) else None)
+        if lw and conf_append("HOME_LAN_IP", lw):
+            say("   Ghi HOME_LAN_IP=%s vào cloudphone.conf%s" % (lw, " (theo máy trạm cũ trên web — modem đang mở cổng về IP này)" if lw == old_lw else ""))
+            if is_rfc1918(lan_now) and lan_now != lw:
+                say("   ⚠ Máy này đang là %s: vào modem gán DHCP reservation %s cho máy này (hoặc sửa luật TCP sang %s rồi sửa HOME_LAN_IP)." % (lan_now, lw, lan_now))
     if WIN:
+        for cmd in (["powercfg", "/change", "standby-timeout-ac", "0"], ["powercfg", "/change", "hibernate-timeout-ac", "0"], ["powercfg", "/hibernate", "off"]):
+            run2(cmd, 30)
+        say("   Nguồn điện: không ngủ / không ngủ đông khi cắm điện · tác vụ %s tự chạy khi Windows khởi động (có điện lại là trạm tự lên)" % TASK)
+        say("   ⚠ Nhớ vào BIOS bật: Restore on AC Power Loss = Power On (mất điện xong máy tự bật).")
         ok_t = task_restart()
         say("   Tác vụ %s: %s" % (TASK, "đã bật — frps / Caddy / cbturn chạy nền với cấu hình mới" if ok_t
                                   else "chưa bật được — khởi động lại máy hoặc chạy: schtasks /Run /TN " + TASK))
     on_txt = ("đang TẮT cho tới khi chạy `on` / bật trên web" if not existing
               else "giữ nguyên Bật/Tắt · ưu tiên · máy chủ áp dụng như trên web (%s)" % ("đang BẬT" if existing.get("enabled") else "đang TẮT"))
     say("✓ Cài đặt trung chuyển nhà hoàn tất (host=%s · id=%d · IP=%s · %s)." % (cfg["host"], cfg["id"], mask_ip(pub_ip), on_txt))
-    say(modem_table(pl, cfg, detect_lan_ip()))
+    say(modem_table(pl, cfg, lan_now))
     return 0
+
+
+def conf_append(key, val):
+    """CHỈ nối thêm 1 dòng KEY=VAL vào cuối cloudphone.conf — không viết lại file (giữ nguyên mọi dòng đang có)."""
+    try:
+        try:
+            with open(CONF_F, "rb") as f:
+                raw = f.read()
+        except OSError:
+            raw = b""
+        with open(CONF_F, "ab") as f:
+            f.write((b"" if (not raw or raw.endswith(b"\n")) else b"\r\n") + ("%s=%s\r\n" % (key, val)).encode("utf-8"))
+        return True
+    except OSError:
+        return False
 
 
 def cmd_run(c=None, force=False, once=False):
@@ -1491,11 +2147,25 @@ def cmd_run(c=None, force=False, once=False):
     children = {}
     try:
         st = state_read()
+        st["since"] = int(time.time())          # 11/12j: lúc tiến trình bật (2 máy cùng chạy → máy bật SAU nhường)
+        state_write(st)
         last_ip = None
         last_ip_t = 0.0
-        last_hp_t = 0.0
-        pl = None
+        t0 = time.monotonic()
+        last_hp_t = 0.0 if once else t0 - 300.0 + 45.0   # 11/12j: tự kiểm lần đầu sau 45 giây (frps / Caddy kịp lên — không báo đỏ oan lúc khởi động)
+        last_up_t = 0.0
+        last_ck_t = 0.0
+        pl, pl_t = None, 0.0
         cur = {"cfg": cfg0, "swept": False}
+
+        def safe(name, fn, *a, **k):
+            try:
+                return fn(*a, **k)
+            except (KeyboardInterrupt, Stop):
+                raise
+            except Exception as e:              # 1 bước lỗi không làm sập vòng (frps / Caddy / cbturn vẫn chạy)
+                log_line("%s lỗi: %s" % (name, type(e).__name__))
+                return None
 
         def stop_all():
             for ch in children.values():
@@ -1525,14 +2195,16 @@ def cmd_run(c=None, force=False, once=False):
                 time.sleep(60)
                 continue
 
-            if pl is None:
-                code1, rows1, _ = sb(cur_c, "GET", "cloud_relay?id=eq.1&select=*")
-                if code1 == 200 and isinstance(rows1, list) and rows1:
-                    pl = plan_from_r1(rows1[0])
-                else:
-                    pl = dict(DEF, frp_ver="0.0.0", frp_sha=None)
-
             now_m = time.monotonic()
+            if pl is None or (pl.get("frp_ver") == "0.0.0" and now_m - pl_t >= 300.0):
+                pl_t = now_m                     # 11/12j: lúc khởi động chưa có mạng → dùng cổng mặc định, 5 phút hỏi lại 1 lần
+                code1, rows1, _ = sb(cur_c, "GET", "cloud_relay?id=eq.1&select=*")
+                try:
+                    pl = plan_from_r1(rows1[0]) if (code1 == 200 and isinstance(rows1, list) and rows1) else None
+                except Stop:
+                    pl = None
+                pl = pl or dict(DEF, frp_ver="0.0.0", frp_sha=None)
+
             if not last_ip:
                 last_ip = detect_public_ip()
             if not children and last_ip:
@@ -1548,11 +2220,34 @@ def cmd_run(c=None, force=False, once=False):
 
             if now_m - last_ip_t >= 60.0 or last_ip_t == 0.0:
                 last_ip_t = now_m
-                last_ip, _ = ip_sync_step(cur_c, cfg, st, last_ip, restart_cbturn_fn=restart_cbturn)
+                r_ip = safe("đồng bộ IP", ip_sync_step, cur_c, cfg, st, last_ip, restart_cbturn_fn=restart_cbturn)
+                if r_ip:
+                    last_ip = r_ip[0]
+
+            if now_m - last_up_t >= UPNP_CHECK_S or last_up_t == 0.0:     # 11/12j: giữ cổng UDP qua UPnP (modem khởi động lại → thêm lại)
+                last_up_t = now_m
+                safe("UPnP", upnp_step, cur_c, cfg, pl, st, yield_=yielding(st))
+                state_write(st)
 
             if now_m - last_hp_t >= 300.0 or last_hp_t == 0.0:
                 last_hp_t = now_m
-                health_step(cur_c, cfg, pl, st, pub_ip=last_ip)
+                safe("tự kiểm", health_step, cur_c, cfg, pl, st, pub_ip=last_ip)
+
+            if now_m - last_ck_t >= CHK_POLL_S or last_ck_t == 0.0:       # 11/12j: admin bấm 🔎 Kiểm tra lại trên web → kiểm ngay
+                last_ck_t = now_m
+                req = safe("đọc yêu cầu kiểm tra", check_req_poll, cur_c, cfg)
+                if req and req > _int(st.get("chk_done"), 0):
+                    if req >= _int(st.get("since"), 0) - 120:
+                        r_ck = safe("kiểm tra lại", run_check, cur_c, cfg, pl, st, req, last_ip, restart_cbturn)
+                        if r_ck and r_ck[0]:
+                            last_ip = r_ck[0]
+                        last_hp_t = time.monotonic()
+                        if _int(st.get("chk_done"), 0) < req:     # lượt kiểm lỗi giữa chừng → không lặp lại mãi mỗi 20 giây
+                            st["chk_done"] = int(req)
+                            state_write(st)
+                    else:                        # bấm lúc máy trạm đang tắt → web đã tự báo "không trả lời"; không kiểm bù lúc vừa khởi động
+                        st["chk_done"] = int(req)
+                        state_write(st)
 
             if once:
                 return 0
@@ -1599,6 +2294,21 @@ def cmd_check(c=None):
     ))
     nat_w, nat_msg = nat_diag(pub_ip, upnp_wan_ip() if pub_ip else None)
     say("  %s NAT: %s" % ("⚠" if nat_w else "·", nat_msg))
+    st = state_read()                    # 11/12j: 3 dòng mới — UPnP (vòng run ghi) · IP LAN · DNS (DoH 1.1.1.1)
+    u = st.get("upnp") if isinstance(st.get("upnp"), dict) else {}
+    if not cfg["upnp"]:
+        say("  UPnP (cổng UDP): ĐÃ TẮT (HOME_UPNP=0) — tự mở UDP trên modem")
+    elif not u:
+        say("  UPnP (cổng UDP): chưa có số liệu (vòng run chưa chạy?)")
+    else:
+        say("  UPnP (cổng UDP): %s/%s cổng%s%s" % (u.get("n"), u.get("want"), " · ĐỦ" if u.get("ok") else " · THIẾU",
+                                                   (" · " + clean_pub(u.get("err"))) if u.get("err") else ""))
+    lan_now = detect_lan_ip()
+    lw = cfg["lan_want"]
+    say("  IP LAN: %s%s" % (lan_now if is_rfc1918(lan_now) else "không đọc được",
+                            " · ĐÚNG HOME_LAN_IP" if lw and lan_now == lw else (" · LỆCH HOME_LAN_IP=%s" % lw) if lw else " · chưa có HOME_LAN_IP (chạy setup)"))
+    dok = dns_check(cfg["host"], pub_ip)
+    say("  DNS %s (DoH 1.1.1.1): %s" % (cfg["host"], "KHỚP IP nhà" if dok else "không hỏi được" if dok is None else "LỆCH IP nhà"))
 
     code2, rows2, _ = sb(c, "GET", "cloud_relay?id=eq.%d&select=id,enabled,prio,nodes,kind,label,https_port,stat" % cfg["id"])
     if code2 == 200 and isinstance(rows2, list) and rows2:
@@ -1667,6 +2377,69 @@ def cmd_off(c=None, force=False):
     return 0
 
 
+def cmd_stop(c=None, force=False):
+    """11/12j: tắt trạm trên RIÊNG máy này (VD máy trạm cũ sau khi thay máy): dừng + tắt tác vụ, dừng frps / Caddy / cbturn.
+       KHÔNG đụng web (dòng trung chuyển vẫn bật cho máy trạm mới) và KHÔNG đụng modem."""
+    c = conf() if c is None else c
+    guard_write(c, force=force)
+    if WIN and not is_admin():
+        raise Stop("Lệnh stop cần chạy bằng PowerShell (Admin).")
+    if WIN:
+        run2(["schtasks", "/End", "/TN", TASK], 30)
+        run2(["schtasks", "/Change", "/TN", TASK, "/DISABLE"], 30)
+        stop_own_exes()
+    say("✓ Đã tắt trạm trên máy này (tác vụ %s: TẮT). Web + modem giữ nguyên. Bật lại: schtasks /Change /TN %s /ENABLE rồi /Run." % (TASK, TASK))
+    return 0
+
+
+UPDATE_MAX = 1 << 20
+
+
+def cmd_update(c=None, force=False):
+    """11/12j: tải windows/homerelay.py mới nhất từ GitHub (cùng nguồn với cbturn: REPO_RAW / main) → chỉ nhận khi: HTTPS có kiểm chứng chỉ,
+       < 1 MB, có HOMERELAY_VER, dịch (compile) được, số đời cb-gen LỚN HƠN bản đang chạy → chép bản cũ ra .bak, ghi đè kiểu nguyên tử,
+       bật lại tác vụ. Chỉ chạy tay — trạm không bao giờ tự cập nhật."""
+    c = conf() if c is None else c
+    guard_write(c, force=force)
+    if WIN and not is_admin():
+        raise Stop("Lệnh update cần chạy bằng PowerShell (Admin).")
+    me = os.path.abspath(__file__)
+    url = _norm_repo_raw(c.get("REPO_RAW")) + "/windows/homerelay.py?t=%d" % int(time.time())
+    say("1/3 Tải homerelay.py mới nhất từ GitHub…")
+    data = None
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": UA, "Cache-Control": "no-cache"})
+        with urllib.request.urlopen(req, timeout=60, context=https_ctx()) as r:
+            data = r.read(UPDATE_MAX + 1)
+    except Exception as e:
+        raise Stop("Không tải được từ GitHub (%s) — giữ nguyên bản đang chạy." % type(e).__name__)
+    if not data or len(data) > UPDATE_MAX:
+        raise Stop("File tải về rỗng hoặc quá 1 MB — giữ nguyên bản đang chạy.")
+    try:
+        src = data.decode("utf-8")
+        compile(src, "homerelay.py", "exec")
+    except Exception:
+        raise Stop("File tải về hỏng (không dịch được) — giữ nguyên bản đang chạy.")
+    m = re.search(r'HOMERELAY_VER = "([^"]{1,20})"', src)
+    if not m:
+        raise Stop("File tải về không phải homerelay.py — giữ nguyên bản đang chạy.")
+    g_new, g_cur = gen_of(data), own_gen()
+    if g_new <= g_cur:
+        say("✓ Đang là bản mới nhất (%s · số đời %d) — không đổi gì." % (HOMERELAY_VER, g_cur))
+        return 0
+    say("2/3 Bản mới %s (số đời %d > %d) — chép bản cũ ra homerelay.py.bak rồi thay…" % (m.group(1), g_new, g_cur))
+    shutil.copy2(me, me + ".bak")
+    with open(me + ".new", "wb") as f:
+        f.write(data)
+    os.replace(me + ".new", me)
+    if WIN:
+        say("3/3 Bật lại tác vụ %s…" % TASK)
+        ok_t = task_restart()
+        say("   Tác vụ %s: %s" % (TASK, "đã bật lại với bản mới" if ok_t else "chưa bật được — chạy: schtasks /Run /TN " + TASK))
+    say("✓ Đã cập nhật homerelay %s → %s. Lỗi thì chép homerelay.py.bak đè lại." % (HOMERELAY_VER, m.group(1)))
+    return 0
+
+
 def cmd_uninstall(c=None, force=False):
     c = conf() if c is None else c
     guard_write(c, force=force)
@@ -1693,7 +2466,7 @@ def parse_cli(argv):
         force = True
         args = [x for x in args if x != "--force"]
     if not args:
-        raise Stop("Cách dùng: homerelay.py <setup|run|check|on|off|uninstall> [--nodes 23,54] [--prio N] [--force]")
+        raise Stop("Cách dùng: homerelay.py <setup|run|check|on|off|stop|update|uninstall> [--nodes 23,54] [--prio N] [--force]")
     cmd = args[0].lower()
     rest = args[1:]
     opts = {"force": force, "nodes": None, "prio": None}
@@ -1732,7 +2505,11 @@ def main(argv=None):
             return cmd_off(force=opts["force"])
         if cmd == "uninstall":
             return cmd_uninstall(force=opts["force"])
-        raise Stop("Lệnh không hợp lệ: %s (dùng: setup, run, check, on, off, uninstall)" % cmd)
+        if cmd == "stop":
+            return cmd_stop(force=opts["force"])
+        if cmd == "update":
+            return cmd_update(force=opts["force"])
+        raise Stop("Lệnh không hợp lệ: %s (dùng: setup, run, check, on, off, stop, update, uninstall)" % cmd)
     except Stop as e:
         say("✗ " + clean(str(e)))
         return 2
