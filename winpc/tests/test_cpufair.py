@@ -185,8 +185,9 @@ ck("đã có Chrome → {s: present, v: 131.0.6778.86}", c.chrome_info() == {"s"
 c.chrome_status, c.chrome_ver, c.chrome_tries, c.chrome_err = "fail", "", 2, "URLError: <urlopen error [SSL] … >ạ"
 ck("lỗi → {s: fail, n: 2, e: lỗi (chỉ chữ ASCII)}", c.chrome_info()["s"] == "fail" and c.chrome_info()["n"] == 2 and c.chrome_info()["e"].isascii(), c.chrome_info())
 src = open(A.__file__, encoding="utf-8").read()
-ck("chrome_heal: cài lỗi → 2 giờ sau thử lại ngay trong lần chạy (chrome_retry_at), tới đủ CHROME_MAX_TRIES",
-   "self.chrome_retry_at = self.s.now() + CHROME_RETRY_S" in src and "self.s.now() >= self.chrome_retry_at" in src and A.CHROME_RETRY_S == 7200)
+ck("chrome_heal: cài lỗi → thử lại theo bậc 600/1800/3600/7200s ngay trong lần chạy (chrome_retry_at), tới đủ CHROME_MAX_TRIES=5",
+   "self.chrome_retry_at = self.s.now() + retry_delay_s(tries)" in src and "self.s.now() >= self.chrome_retry_at" in src
+   and A.RETRY_STEPS_S == (600, 1800, 3600, 7200) and A.CHROME_MAX_TRIES == 5)
 ck("info(): gửi chrome + cpu_fair · cmd_run: chạy luồng cân CPU trên Windows", 'i["chrome"] = c' in src and 'i["cpu_fair"] = f' in src
    and "if WIN: cf_start(ag, log)" in src)
 

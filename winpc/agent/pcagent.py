@@ -56,6 +56,9 @@
 #      và không cho Windows Update tự thay driver card đồ hoạ (ExcludeWUDriversInQualityUpdate 1) — 07/12 máy 113 / 100 bị Windows Update khởi động lại.
 #    · (07.12e) 🩺 chi tiết 200 lỗi WHEA mới nhất: thành phần (CPU / RAM / khe PCIe) · kiểu lỗi · APIC ID → CPU 1 hay CPU 2 · thiết bị PCIe
 #      → web hiện "nghi hỏng: …" để chủ shop thay đúng linh kiện (07/12 máy 113: 0x124 + 999 lỗi WHEA, sập ngay khi khách bật tool).
+#    · (11.12a) VPS ảo hoá cài app (Chrome / WinRAR / CloudBlue Game Java) ổn định trên máy yếu: bộ cài đã ghim sha256 khớp → bỏ qua kiểm
+#      Authenticode (timeout kiểm chữ ký cho MSI không ghim 180s, hết giờ báo TIMEOUT); cài lần lượt qua 1 khoá dùng chung; thử lại theo bậc
+#      10 phút / 30 phút / 1 giờ / 2 giờ (tối đa 5 lần); not_vm hẹn xét lại sau 5 phút.
 #  Máy cho thuê KHÔNG giữ khoá bí mật nào của hệ thống: chỉ khoá công khai của web + mã riêng của chính máy này.
 #
 #  Lệnh tại máy (PowerShell Admin):   C:\CloudBluePC\cbpc.cmd status | reinstall <bản> [all|disk|system] | enroll | log
@@ -76,7 +79,7 @@ from cbsys import BUS_EXTERNAL, WIN, WinSys                                    #
 try: import cbgamejava as GJ                                                     # noqa: E402
 except Exception: GJ = None
 
-AGENT_VER = "07.12k"
+AGENT_VER = "11.12a"
 BASE = os.path.abspath(os.path.join(HERE, ".."))                 # C:\CloudBluePC
 UPDATE_REL = re.compile(r"^(agent|lib|os|pe)/[A-Za-z0-9_.-]{1,60}\.(py|cmd|xml|json|txt|pem|ini)$")
 UPDATE_BASE = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/"       # chỉ nhận bản cập nhật từ kho này
@@ -105,9 +108,11 @@ CHROME_URL_MSI = "https://dl.google.com/dl/chrome/install/googlechromestandalone
 CHROME_URL_2012 = "https://dl.google.com/release2/chrome/nvwf3mhcdg76ot6qwp75ovmh2u_109.0.5414.168/109.0.5414.168_chrome_installer.exe"
 CHROME_SHA_2012 = "5fccbc9fb42a616c06b6bda64086d045908a8e6a23ac739baa1454dbf31b091b"
 CHROME_ARGS_2012 = ("--system-level", "--do-not-launch-chrome", "--verbose-logging")   # cài cho cả máy (agent chạy SYSTEM) → C:\Program Files\Google\Chrome
+SIG_TIMEOUT_S = 180                          # 11.12a: timeout kiểm chữ ký Authenticode (máy yếu / PowerShell khởi động chậm)
+RETRY_STEPS_S = (600, 1800, 3600, 7200)      # 11.12a: bậc thử lại theo số lần lỗi (10 phút · 30 phút · 1 giờ · 2 giờ)
+NOT_VM_RETRY_S = 300                         # 11.12a: chưa thấy dấu VPS ảo hoá → 5 phút sau xét lại
 CHROME_MIN_BYTES = 1 << 20                   # bộ cài Chrome tải về phải > 1 MB
-CHROME_MAX_TRIES = 3                         # thất bại 3 lần (đếm qua các lần khởi động) → thôi
-CHROME_RETRY_S = 2 * 3600                    # 07.12a: cài lỗi → 2 giờ sau tự thử lại ngay trong lần agent chạy (tới đủ CHROME_MAX_TRIES)
+CHROME_MAX_TRIES = 5                         # 11.12a: thất bại 5 lần (đếm qua các lần khởi động) → thôi
 CHROME_TIMEOUT_S = 1200                      # tối đa 20 phút cho msiexec / bộ cài Chrome
 CHROME_PATHS = (r"C:\Program Files\Google\Chrome\Application\chrome.exe",
                 r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe")
@@ -119,11 +124,9 @@ WINRAR_ARGS = ("/S",)
 WINRAR_PATHS = (r"C:\Program Files\WinRAR\WinRAR.exe", r"C:\Program Files (x86)\WinRAR\WinRAR.exe")
 WINRAR_SIGNER = "win.rar GmbH"
 WINRAR_MIN_BYTES = 1 << 20
-WINRAR_MAX_TRIES = 3
-WINRAR_RETRY_S = 2 * 3600
+WINRAR_MAX_TRIES = 5
 WINRAR_TIMEOUT_S = 600
-GJ_MAX_TRIES = 3
-GJ_RETRY_S = 2 * 3600
+GJ_MAX_TRIES = 5
 
 
 # ====================================================================================== đọc phần cứng (không cần WMI)
@@ -454,9 +457,15 @@ def soft_state(done_json, exists, max_tries):
     return "install"
 
 
+def retry_delay_s(tries):
+    """11.12a · Số giây chờ thử lại theo bậc từ số lần đã lỗi: lần 1 → 600s, lần 2 → 1800s, lần 3 → 3600s, sau đó → 7200s."""
+    idx = max(0, int(tries) - 1)
+    return RETRY_STEPS_S[idx if idx < len(RETRY_STEPS_S) else -1]
+
+
 def chrome_state(done_json, exists):
     """Hàm thuần: xét trạng thái cài Google Chrome từ logs\\chrome.done (dict / JSON str / None) và chrome.exe đang tồn tại hay không.
-       → 'done' (đã cài xong — khách gỡ sau đó cũng không cài lại) | 'present' (đã có sẵn) | 'give_up' (đã lỗi 3 lần) | 'install'."""
+       → 'done' (đã cài xong — khách gỡ sau đó cũng không cài lại) | 'present' (đã có sẵn) | 'give_up' (đã lỗi 5 lần) | 'install'."""
     return soft_state(done_json, exists, CHROME_MAX_TRIES)
 
 
@@ -515,7 +524,7 @@ def chrome_download(url, dst, base=BASE, timeout=300, limit=300 << 20):
 
 
 def chrome_verify_sig(path, signer="Google"):
-    """Kiểm chữ ký Authenticode của file tải về (Status Valid, Subject chứa `signer`), cửa sổ ẩn, timeout 60s. → (hợp lệ?, chi tiết)."""
+    """Kiểm chữ ký Authenticode của file tải về (Status Valid, Subject chứa `signer`), cửa sổ ẩn, timeout SIG_TIMEOUT_S (180s). → (hợp lệ?, chi tiết)."""
     if not str(signer or "").strip():
         return False, "BAD:no_signer"
     ps = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
@@ -526,9 +535,11 @@ def chrome_verify_sig(path, signer="Google"):
     env = dict(os.environ, CB_SIG_PATH=str(path), CB_SIG_WHO=str(signer))
     try:
         r = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command", cmd],
-                           capture_output=True, timeout=60, env=env, creationflags=0x08000000 if WIN else 0)
+                           capture_output=True, timeout=SIG_TIMEOUT_S, env=env, creationflags=0x08000000 if WIN else 0)
         out = ((r.stdout or b"") + (r.stderr or b"")).decode("utf-8", "replace").strip()
         return (r.returncode == 0 and out.splitlines()[-1].strip() == "OK") if out else False, out[-160:]
+    except subprocess.TimeoutExpired:
+        return False, "TIMEOUT (%ds)" % SIG_TIMEOUT_S
     except Exception as e:
         return False, str(e)[:160]
 
@@ -579,11 +590,13 @@ def chrome_install_win(build, base=BASE, log=lambda m: None, download=None, veri
             h = hashlib.sha256()
             with open(dst, "rb") as fh:
                 for blk in iter(lambda: fh.read(1 << 20), b""): h.update(blk)
-            if h.hexdigest() != plan["sha256"]:
+            if h.hexdigest().lower() != plan["sha256"].lower():
                 return False, "", "sha256 bo cai khong khop (%s)" % h.hexdigest()[:16]
-        ok_sig, detail = vsig(dst)
-        if not ok_sig:
-            return False, "", "chu ky Authenticode khong hop le (%s)" % (detail or "?")
+            log("Google Chrome: sha256 đã khớp — bỏ qua kiểm chữ ký Authenticode")      # 11.12a: sha256 cố định chặt hơn chữ ký
+        else:                                                      # 11.12a: bộ cài không ghim sha256 (MSI mới nhất) → kiểm chữ ký Google
+            ok_sig, detail = vsig(dst)
+            if not ok_sig:
+                return False, "", "chu ky Authenticode khong hop le (%s)" % (detail or "?")
         argv = ["msiexec.exe", "/i", dst, "/qn", "/norestart"] if plan["kind"] == "msi" else [dst] + list(plan.get("args") or ["/silent", "/install"])
         rc, out = rinst(argv, CHROME_TIMEOUT_S)
         exe = chk()
@@ -617,10 +630,9 @@ def winrar_state(done_json, exists):
 
 
 def winrar_install_win(base=BASE, log=lambda m: None, download=None, verify_sig=None, run_inst=None, check_exists=None):
-    """Tải + kiểm kích thước (> 1 MB) + kiểm sha256 + kiểm chữ ký Authenticode (win.rar GmbH) + cài WinRAR im lặng (/S).
+    """Tải + kiểm kích thước (> 1 MB) + kiểm sha256 cố định (bỏ qua Authenticode khi đã khớp) + cài WinRAR im lặng (/S).
        → (ok, ver, err). Không bao giờ ném lỗi."""
     dl = download or (lambda u, d: chrome_download(u, d, base=base))
-    vsig = verify_sig or (lambda p: chrome_verify_sig(p, WINRAR_SIGNER))
     rinst = run_inst or chrome_run_inst
     chk = check_exists or winrar_exe_path
     dst = os.path.join(tempfile.gettempdir(), WINRAR_FILE)
@@ -638,9 +650,7 @@ def winrar_install_win(base=BASE, log=lambda m: None, download=None, verify_sig=
             for blk in iter(lambda: fh.read(1 << 20), b""): h.update(blk)
         if h.hexdigest().lower() != WINRAR_SHA.lower():
             return False, "", "sha256 bo cai khong khop (%s)" % h.hexdigest()[:16]
-        ok_sig, detail = vsig(dst)
-        if not ok_sig:
-            return False, "", "chu ky Authenticode khong hop le (%s)" % (detail or "?")
+        log("WinRAR: sha256 đã khớp — bỏ qua kiểm chữ ký Authenticode")      # 11.12a: sha256 cố định chặt hơn chữ ký, tránh PowerShell timeout trên máy yếu
         argv = [dst] + list(WINRAR_ARGS)
         rc, out = rinst(argv, WINRAR_TIMEOUT_S)
         if rc != 0:
@@ -1577,6 +1587,7 @@ class Agent:
         self.gamejava_status = ""           # "" | "not_vm" | "skip" | "present" | "done" | "give_up" | "busy" | "ok" | "fail" | "err"
         self.gamejava_retry_at = None       # 07.12j: cài lỗi → lúc được thử lại (trong lần agent chạy này)
         self.gamejava_ver = ""; self.gamejava_err = ""; self.gamejava_tries = 0
+        self._inst_lock = threading.Lock()  # 11.12a: khoá dùng chung cho 3 luồng cài (Chrome / WinRAR / Game Java) — cài lần lượt
         self.cf_res = None                  # 07.12a: kết quả cân CPU gần nhất (info.cpu_fair) · cf_at: lúc có kết quả · cf_off: đã trả app về nhóm cũ (admin tắt)
         self.cf_at = 0.0; self.cf_off = False; self.cf_srv = None
         self.hl_res = None; self.hl_at = 0.0     # 07.12c · 🩺 kết quả đọc nhật ký sập (hl_scan) + lúc đọc
@@ -2510,21 +2521,23 @@ class Agent:
 
     def chrome_heal(self, installer=None, exists_fn=None):
         """05.12a · VPS ảo hoá ĐANG CÓ: tự cài Google Chrome 1 lần ở luồng nền (không chặn vòng chính).
-           PC thật / VPS GPU (không có vm\\maymau.ps1 hoặc vm\\maymau.done) → không làm gì.
-           Khách tự gỡ Chrome sau khi đã có logs\\chrome.done (ok=true) → không cài lại. Thất bại 3 lần (qua các lần khởi động) → thôi."""
+           PC thật / VPS GPU (không có vm\\maymau.ps1 hoặc vm\\maymau.done) → not_vm (hẹn xét lại sau 5 phút).
+           Khách tự gỡ Chrome sau khi đã có logs\\chrome.done (ok=true) → không cài lại. Thất bại 5 lần (qua các lần khởi động) → thôi."""
         try:
             if self.chrome_checked:
-                if not (self.chrome_retry_at is not None and self.chrome_status in ("fail", "err") and self.s.now() >= self.chrome_retry_at):
+                if not (self.chrome_retry_at is not None and self.chrome_status in ("fail", "err", "not_vm") and self.s.now() >= self.chrome_retry_at):
                     return self.chrome_status or "done"
-                self.chrome_retry_at = None                         # 07.12a: lần trước lỗi → 2 giờ sau thử lại (không chờ máy khởi động lại)
+                self.chrome_retry_at = None                         # 11.12a: tới hạn thử lại (lỗi theo bậc / not_vm sau 5 phút)
             self.chrome_checked = True
             markers = [p for p in (self.p("vm\\maymau.ps1"), self.p("vm\\maymau.done")) if self.s.exists(p)]
             if not is_vps_vm(markers):
-                self.chrome_status = "not_vm"; return "not_vm"
+                self.chrome_status = "not_vm"
+                self.chrome_retry_at = self.s.now() + NOT_VM_RETRY_S
+                return "not_vm"
             done_path = self.p("logs\\chrome.done")
             done = C.load_json(self.s, done_path)
             if isinstance(done, dict) and done.get("ok") is not True and done.get("agent") != AGENT_VER and int(done.get("tries") or 0) > 0:
-                done = dict(done, tries=0)                          # 07.12a: lỗi ghi ở bản agent CŨ (kể cả đã "thôi" sau 3 lần) → bản mới được thử lại đủ 3 lần
+                done = dict(done, tries=0)                          # 07.12a: lỗi ghi ở bản agent CŨ (kể cả đã "thôi") → bản mới được thử lại đủ số lần
             chk = exists_fn or chrome_exe_path
             exe = chk()
             st = chrome_state(done, bool(exe))
@@ -2551,14 +2564,15 @@ class Agent:
 
             def run():
                 try:
-                    ok, ver, err = inst(build)
+                    with self._inst_lock:                           # 11.12a: cài lần lượt, không tải / cài song song trên máy yếu
+                        ok, ver, err = inst(build)
                     rec = {"ok": bool(ok), "ver": ver or "", "tries": tries, "ts": int(self.s.now()), "agent": AGENT_VER}
                     if not ok and err: rec["err"] = str(err)[:200]
                     try: C.save_json(self.s, done_path, rec)
                     except Exception: pass
                     self.chrome_status = "ok" if ok else "fail"
                     self.chrome_tries = tries; self.chrome_ver = ver or ""; self.chrome_err = "" if ok else str(err or "")[:200]
-                    if not ok and tries < CHROME_MAX_TRIES: self.chrome_retry_at = self.s.now() + CHROME_RETRY_S
+                    if not ok and tries < CHROME_MAX_TRIES: self.chrome_retry_at = self.s.now() + retry_delay_s(tries)
                     if ok:
                         self.log("Google Chrome: đã cài xong (%s, lần %d)" % (ver or "?", tries))
                     else:
@@ -2570,7 +2584,7 @@ class Agent:
                     except Exception: pass
                     self.chrome_status = "fail"
                     self.chrome_tries = tries; self.chrome_err = str(e)[:200]
-                    if tries < CHROME_MAX_TRIES: self.chrome_retry_at = self.s.now() + CHROME_RETRY_S
+                    if tries < CHROME_MAX_TRIES: self.chrome_retry_at = self.s.now() + retry_delay_s(tries)
                     self.log("Google Chrome: lỗi luồng cài (lần %d/%d): %r" % (tries, CHROME_MAX_TRIES, e))
             threading.Thread(target=run, name="chrome-heal", daemon=True).start()
             return "start"
@@ -2581,12 +2595,12 @@ class Agent:
 
     def winrar_heal(self, installer=None, exists_fn=None, srv_paths=CF_SRV):
         """07.12i · Mọi máy Windows khách thuê (trừ máy chủ cloud phone): tự cài WinRAR 1 lần ở luồng nền (không chặn vòng chính).
-           Khách tự gỡ WinRAR sau khi đã có logs\\winrar.done (ok=true) → không cài lại. Thất bại 3 lần → thôi."""
+           Khách tự gỡ WinRAR sau khi đã có logs\\winrar.done (ok=true) → không cài lại. Thất bại 5 lần → thôi."""
         try:
             if self.winrar_checked:
                 if not (self.winrar_retry_at is not None and self.winrar_status in ("fail", "err") and self.s.now() >= self.winrar_retry_at):
                     return self.winrar_status or "done"
-                self.winrar_retry_at = None                         # lần trước lỗi → 2 giờ sau thử lại (không chờ máy khởi động lại)
+                self.winrar_retry_at = None                         # 11.12a: lần trước lỗi → tới bậc thử lại
             self.winrar_checked = True
             if not WIN:
                 self.winrar_status = "skip"; return "skip"
@@ -2598,7 +2612,7 @@ class Agent:
                 try: old_tries = int(done.get("tries") or 0)
                 except (TypeError, ValueError): old_tries = 0
                 if old_tries > 0:
-                    done = dict(done, tries=0)                      # lỗi ghi ở bản agent CŨ (kể cả đã "thôi" sau 3 lần) → bản mới được thử lại đủ 3 lần
+                    done = dict(done, tries=0)                      # lỗi ghi ở bản agent CŨ (kể cả đã "thôi") → bản mới được thử lại đủ số lần
             chk = exists_fn or winrar_exe_path
             exe = chk()
             st = winrar_state(done, bool(exe))
@@ -2621,14 +2635,15 @@ class Agent:
 
             def run():
                 try:
-                    ok, ver, err = inst()
+                    with self._inst_lock:                           # 11.12a: cài lần lượt, dùng chung khoá với Chrome / Game Java
+                        ok, ver, err = inst()
                     rec = {"ok": bool(ok), "ver": ver or "", "tries": tries, "ts": int(self.s.now()), "agent": AGENT_VER}
                     if not ok and err: rec["err"] = str(err)[:200]
                     try: C.save_json(self.s, done_path, rec)
                     except Exception: pass
                     self.winrar_status = "ok" if ok else "fail"
                     self.winrar_tries = tries; self.winrar_ver = ver or ""; self.winrar_err = "" if ok else str(err or "")[:200]
-                    if not ok and tries < WINRAR_MAX_TRIES: self.winrar_retry_at = self.s.now() + WINRAR_RETRY_S
+                    if not ok and tries < WINRAR_MAX_TRIES: self.winrar_retry_at = self.s.now() + retry_delay_s(tries)
                     if ok:
                         self.log("WinRAR: đã cài xong (%s, lần %d)" % (ver or "?", tries))
                     else:
@@ -2640,7 +2655,7 @@ class Agent:
                     except Exception: pass
                     self.winrar_status = "fail"
                     self.winrar_tries = tries; self.winrar_err = str(e)[:200]
-                    if tries < WINRAR_MAX_TRIES: self.winrar_retry_at = self.s.now() + WINRAR_RETRY_S
+                    if tries < WINRAR_MAX_TRIES: self.winrar_retry_at = self.s.now() + retry_delay_s(tries)
                     self.log("WinRAR: lỗi luồng cài (lần %d/%d): %r" % (tries, WINRAR_MAX_TRIES, e))
             threading.Thread(target=run, name="winrar-heal", daemon=True).start()
             return "start"
@@ -2651,11 +2666,11 @@ class Agent:
 
     def gamejava_heal(self, installer=None, exists_fn=None):
         """07.12j · VPS ảo hoá: tự cài CloudBlue Game Java 1 lần ở luồng nền (không chặn vòng chính).
-           PC thật / VPS GPU (không có vm\\maymau.ps1 hoặc vm\\maymau.done) → not_vm.
+           PC thật / VPS GPU (không có vm\\maymau.ps1 hoặc vm\\maymau.done) → not_vm (hẹn xét lại sau 5 phút).
            Đã done mà file .ps1 trên đĩa khác GJ.ps1_bytes() → tự ghi đè .ps1 (không tải lại gì)."""
         try:
             if self.gamejava_checked:
-                if not (self.gamejava_retry_at is not None and self.gamejava_status in ("fail", "err") and self.s.now() >= self.gamejava_retry_at):
+                if not (self.gamejava_retry_at is not None and self.gamejava_status in ("fail", "err", "not_vm") and self.s.now() >= self.gamejava_retry_at):
                     return self.gamejava_status or "done"
                 self.gamejava_retry_at = None
             self.gamejava_checked = True
@@ -2663,7 +2678,9 @@ class Agent:
                 self.gamejava_status = "skip"; return "skip"
             markers = [p for p in (self.p("vm\\maymau.ps1"), self.p("vm\\maymau.done")) if self.s.exists(p)]
             if not is_vps_vm(markers):
-                self.gamejava_status = "not_vm"; return "not_vm"
+                self.gamejava_status = "not_vm"
+                self.gamejava_retry_at = self.s.now() + NOT_VM_RETRY_S
+                return "not_vm"
             done_path = self.p("logs\\gamejava.done")
             done = C.load_json(self.s, done_path)
             if isinstance(done, dict) and done.get("ok") is not True and done.get("agent") != AGENT_VER:
@@ -2706,14 +2723,15 @@ class Agent:
 
             def run():
                 try:
-                    ok, ver, err = inst()
+                    with self._inst_lock:                           # 11.12a: cài lần lượt, dùng chung khoá với Chrome / WinRAR
+                        ok, ver, err = inst()
                     rec = {"ok": bool(ok), "ver": ver or "", "tries": tries, "ts": int(self.s.now()), "agent": AGENT_VER}
                     if not ok and err: rec["err"] = str(err)[:200]
                     try: C.save_json(self.s, done_path, rec)
                     except Exception: pass
                     self.gamejava_status = "ok" if ok else "fail"
                     self.gamejava_tries = tries; self.gamejava_ver = ver or ""; self.gamejava_err = "" if ok else str(err or "")[:200]
-                    if not ok and tries < GJ_MAX_TRIES: self.gamejava_retry_at = self.s.now() + GJ_RETRY_S
+                    if not ok and tries < GJ_MAX_TRIES: self.gamejava_retry_at = self.s.now() + retry_delay_s(tries)
                     if ok:
                         self.log("CloudBlue Game Java: đã cài xong (%s, lần %d)" % (ver or "?", tries))
                     else:
@@ -2725,7 +2743,7 @@ class Agent:
                     except Exception: pass
                     self.gamejava_status = "fail"
                     self.gamejava_tries = tries; self.gamejava_err = str(e)[:200]
-                    if tries < GJ_MAX_TRIES: self.gamejava_retry_at = self.s.now() + GJ_RETRY_S
+                    if tries < GJ_MAX_TRIES: self.gamejava_retry_at = self.s.now() + retry_delay_s(tries)
                     self.log("CloudBlue Game Java: lỗi luồng cài (lần %d/%d): %r" % (tries, GJ_MAX_TRIES, e))
             threading.Thread(target=run, name="gamejava-heal", daemon=True).start()
             return "start"
@@ -2739,11 +2757,12 @@ class Agent:
         nap = self._tick()
         if not self.rebooting:
             self.remote_keep()
-            self.chrome_heal()
+            # 11.12a: cài lần lượt (chung 1 khoá) → bộ nhỏ / khách cần trước: WinRAR → Game Java → Chrome (bộ cài to nhất, có thể tới 20 phút)
             try: self.winrar_heal()
             except Exception as e: self.log("WinRAR: lỗi gọi cài đặt: %r" % (e,))
             try: self.gamejava_heal()
             except Exception as e: self.log("CloudBlue Game Java: lỗi gọi cài đặt: %r" % (e,))
+            self.chrome_heal()
         self.write_status()
         return nap
 

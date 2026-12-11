@@ -28,7 +28,8 @@ DESKTOP_LNK = r"C:\Users\Public\Desktop\CloudBlue Game Java.lnk"
 MSI_FILE = "cb-temurin8.msi"
 MSI_TIMEOUT_S = 900
 REG_TIMEOUT_S = 120
-GJ_MAX_TRIES = 3
+SIG_TIMEOUT_S = 180              # 11.12a: timeout kiểm chữ ký Authenticode (máy yếu / PowerShell khởi động chậm)
+GJ_MAX_TRIES = 5                 # 11.12a: thất bại 5 lần → thôi
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -1292,10 +1293,12 @@ def _default_verify_sig(path, signer=JRE_SIGNER):
     env = dict(os.environ, CB_SIG_PATH=str(path), CB_SIG_WHO=str(signer))
     try:
         r = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command", cmd],
-                           capture_output=True, timeout=60, env=env,
+                           capture_output=True, timeout=SIG_TIMEOUT_S, env=env,
                            creationflags=0x08000000 if os.name == "nt" else 0)
         out = ((r.stdout or b"") + (r.stderr or b"")).decode("utf-8", "replace").strip()
         return (r.returncode == 0 and out.splitlines()[-1].strip() == "OK") if out else False, out[-160:]
+    except subprocess.TimeoutExpired:
+        return False, "TIMEOUT (%ds)" % SIG_TIMEOUT_S
     except Exception as e:
         return False, str(e)[:160]
 
@@ -1404,9 +1407,8 @@ def _install_win_steps(dl, vsig, run_cmd, ex, rf, wf, md, lg, rm, env_map, glob_
                 got_sha = hashlib.sha256(msi_raw).hexdigest().lower()
                 if got_sha != JRE_SHA.lower():
                     return False, "", "sha256 bo cai Java khong khop (%s)" % got_sha[:16]
-                ok_sig, detail = vsig(msi_path)
-                if not ok_sig:
-                    return False, "", "chu ky Authenticode Java khong hop le (%s)" % (detail or "?")
+                # 11.12a: sha256 cố định đã khớp → không kiểm Authenticode (chặt hơn chữ ký, tránh PowerShell timeout trên máy yếu)
+                lg("CloudBlue Game Java: sha256 Java đã khớp — bỏ qua kiểm chữ ký Authenticode")
                 argv = ["msiexec.exe", "/i", msi_path, "/qn", "/norestart",
                         "ADDLOCAL=FeatureMain,FeatureEnvironment,FeatureJavaHome"]
                 rc, out = run_cmd(argv, MSI_TIMEOUT_S)

@@ -1098,7 +1098,7 @@ else:
     recb.vol.put("cb\\cb.json", good)
     q("select pc_admin_set_flags('{\"cust_admin\": false}'::jsonb)", **A)
 
-print("25. 05.12a · Tự cài Google Chrome trên VPS ảo hoá (hàm thuần + luồng nền + không đụng PC thật + khách gỡ không cài lại + lỗi 3 lần thôi)")
+print("25. 05.12a · Tự cài Google Chrome trên VPS ảo hoá (hàm thuần + luồng nền + không đụng PC thật + khách gỡ không cài lại + lỗi 5 lần thôi)")
 ck("is_vps_vm: có vm\\maymau.ps1 hoặc vm\\maymau.done → True; PC thật / rỗng → False",
    pcagent.is_vps_vm([r"C:\CloudBluePC\vm\maymau.ps1"]) is True
    and pcagent.is_vps_vm([r"C:\CloudBluePC\vm\maymau.done"]) is True
@@ -1116,16 +1116,16 @@ ck("chrome_installer_for: build >= 10240 → MSI; 9600 (2012 R2) → chrome_inst
    and p12s and p12s["kind"] == "exe"
    and pcagent.chrome_installer_for(0) is None and pcagent.chrome_installer_for("") is None and pcagent.chrome_installer_for(None) is None,
    (p16, p12))
-ck("chrome_state: chưa có → install · đã có sẵn → present · ok=True (kể cả khi khách gỡ) → done · lỗi 1-2 lần → install · lỗi 3 lần → give_up",
+ck("chrome_state: chưa có → install · đã có sẵn → present · ok=True (kể cả khi khách gỡ) → done · lỗi 1-4 lần → install · lỗi 5 lần → give_up",
    pcagent.chrome_state(None, False) == "install"
    and pcagent.chrome_state(None, True) == "present"
    and pcagent.chrome_state({"ok": True, "ver": "131.0.0.1", "tries": 1}, True) == "done"
    and pcagent.chrome_state({"ok": True, "ver": "131.0.0.1", "tries": 1}, False) == "done"
    and pcagent.chrome_state('{"ok": true}', False) == "done"
    and pcagent.chrome_state({"ok": False, "tries": 1}, False) == "install"
-   and pcagent.chrome_state({"ok": False, "tries": 2}, False) == "install"
-   and pcagent.chrome_state({"ok": False, "tries": 3}, False) == "give_up"
-   and pcagent.chrome_state({"ok": False, "tries": 3}, True) == "present")
+   and pcagent.chrome_state({"ok": False, "tries": 4}, False) == "install"
+   and pcagent.chrome_state({"ok": False, "tries": 5}, False) == "give_up"
+   and pcagent.chrome_state({"ok": False, "tries": 5}, True) == "present")
 
 import threading as _cth
 def _join_chrome():
@@ -1171,19 +1171,19 @@ ck("VPS chưa có Chrome → cài nền 1 lần, ghi logs\\chrome.done (ok, ver,
    r_vm == "start" and len(calls_c) == 1 and done_vm and done_vm.get("ok") is True and done_vm.get("ver") == "131.0.6778.86"
    and done_vm.get("tries") == 1 and isinstance(done_vm.get("ts"), int) and r_vm2 == "done", (r_vm, done_vm, r_vm2, calls_c))
 
-# Thất bại 3 lần qua các lần khởi động → lần 4 thôi
+# Thất bại 5 lần qua các lần khởi động → lần 6 thôi
 fs_fail = _mk_win_fs(is_vm=True)
 fail_n = []
-for i in range(3):
+for i in range(5):
     ag_f = agent(fs_fail, SqlNet(), FakeHost(fs_fail))
     rf = ag_f.chrome_heal(installer=lambda b: fail_n.append(b) or (False, "", "mang loi"), exists_fn=lambda: "")
     _join_chrome()
     assert rf == "start"
-done_f3 = C.load_json(fs_fail, "C:\\CloudBluePC\\logs\\chrome.done")
-ag_f4 = agent(fs_fail, SqlNet(), FakeHost(fs_fail))
-rf4 = ag_f4.chrome_heal(installer=lambda b: fail_n.append(b) or (True, "131.0.0.0", ""), exists_fn=lambda: "")
-ck("thất bại 3 lần qua 3 lần khởi động → ghi tries=3; lần 4 thôi không thử nữa",
-   len(fail_n) == 3 and done_f3 and done_f3.get("ok") is False and done_f3.get("tries") == 3 and rf4 == "give_up", (len(fail_n), done_f3, rf4))
+done_f5 = C.load_json(fs_fail, "C:\\CloudBluePC\\logs\\chrome.done")
+ag_f6 = agent(fs_fail, SqlNet(), FakeHost(fs_fail))
+rf6 = ag_f6.chrome_heal(installer=lambda b: fail_n.append(b) or (True, "131.0.0.0", ""), exists_fn=lambda: "")
+ck("thất bại 5 lần qua 5 lần khởi động → ghi tries=5; lần 6 thôi không thử nữa",
+   len(fail_n) == 5 and done_f5 and done_f5.get("ok") is False and done_f5.get("tries") == 5 and rf6 == "give_up", (len(fail_n), done_f5, rf6))
 
 print(f"\n{OK}/{OK + FAIL} đạt")
 sys.exit(1 if FAIL else 0)

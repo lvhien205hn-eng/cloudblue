@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Thử tự cài WinRAR cho mọi máy Windows khách thuê (pcagent.py) KHÔNG cần Postgres / mạng / bộ cài thật.
    Chạy mọi máy (Windows + Linux):  python winpc/tests/test_winrar.py"""
-import hashlib, os, shutil, sys, tempfile, threading, types
+import hashlib, os, shutil, subprocess, sys, tempfile, threading, types
 
 try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except Exception: pass
@@ -59,17 +59,17 @@ def mk_win_fs(marker=None, extra_files=None):
 
 
 print("1. Hàm thuần (pcagent): winrar_state · winrar_exe_path · chrome_verify_sig")
-ck("winrar_state: đủ 4 nhánh (install / present / done kể cả khi khách gỡ / give_up sau 3 lần / JSON lỗi)",
+ck("winrar_state: đủ 4 nhánh (install / present / done kể cả khi khách gỡ / give_up sau 5 lần / JSON lỗi)",
    pcagent.winrar_state(None, False) == "install"
    and pcagent.winrar_state(None, True) == "present"
    and pcagent.winrar_state({"ok": True, "ver": "7.23", "tries": 1}, True) == "done"
    and pcagent.winrar_state({"ok": True, "ver": "7.23", "tries": 1}, False) == "done"
    and pcagent.winrar_state('{"ok": true}', False) == "done"
    and pcagent.winrar_state({"ok": False, "tries": 1}, False) == "install"
-   and pcagent.winrar_state({"ok": False, "tries": 2}, False) == "install"
-   and pcagent.winrar_state({"ok": False, "tries": 3}, False) == "give_up"
-   and pcagent.winrar_state({"ok": False, "tries": 4}, False) == "give_up"
-   and pcagent.winrar_state({"ok": False, "tries": 3}, True) == "present"
+   and pcagent.winrar_state({"ok": False, "tries": 4}, False) == "install"
+   and pcagent.winrar_state({"ok": False, "tries": 5}, False) == "give_up"
+   and pcagent.winrar_state({"ok": False, "tries": 6}, False) == "give_up"
+   and pcagent.winrar_state({"ok": False, "tries": 5}, True) == "present"
    and pcagent.winrar_state("{hong", False) == "install")
 
 tmp = tempfile.mkdtemp(prefix="cbwinrar_")
@@ -85,7 +85,7 @@ try:
     seen_sig = []
 
     def fake_sub_run(argv, **kw):
-        seen_sig.append((argv, kw.get("env") or {}))
+        seen_sig.append((argv, kw.get("env") or {}, kw.get("timeout")))
         out = b"OK\r\n" if (kw.get("env") or {}).get("CB_SIG_WHO") in ("Google", pcagent.WINRAR_SIGNER) else b"BAD:UnknownError\r\n"
         return types.SimpleNamespace(returncode=0, stdout=out, stderr=b"")
 
@@ -96,17 +96,25 @@ try:
         ok_e, det_e = pcagent.chrome_verify_sig(fake_rar, "")
     finally:
         pcagent.subprocess.run = run0
-    cmd_g, env_g = seen_sig[0]
-    cmd_w, env_w = seen_sig[1]
+    cmd_g, env_g, to_g = seen_sig[0]
+    cmd_w, env_w, to_w = seen_sig[1]
     ps_str_g = cmd_g[-1]
     ps_str_w = cmd_w[-1]
-    ck("chrome_verify_sig: truyền signer qua biến môi trường CB_SIG_WHO (Google mặc định & win.rar GmbH), không nối chuỗi vào lệnh PS",
-       ok_g is True and det_g == "OK" and env_g.get("CB_SIG_WHO") == "Google" and env_g.get("CB_SIG_PATH") == fake_rar
-       and ok_w is True and det_w == "OK" and env_w.get("CB_SIG_WHO") == pcagent.WINRAR_SIGNER
+    ck("chrome_verify_sig: truyền signer qua biến môi trường CB_SIG_WHO (Google mặc định & win.rar GmbH), timeout=180s, không nối chuỗi vào lệnh PS",
+       ok_g is True and det_g == "OK" and env_g.get("CB_SIG_WHO") == "Google" and env_g.get("CB_SIG_PATH") == fake_rar and to_g == pcagent.SIG_TIMEOUT_S == 180
+       and ok_w is True and det_w == "OK" and env_w.get("CB_SIG_WHO") == pcagent.WINRAR_SIGNER and to_w == 180
        and "CB_SIG_WHO" in ps_str_g and "Google" not in ps_str_g
        and "CB_SIG_WHO" in ps_str_w and pcagent.WINRAR_SIGNER not in ps_str_w
        and ok_e is False and len(seen_sig) == 2,
-       (ok_g, det_g, ok_w, det_w, ok_e, len(seen_sig)))
+       (ok_g, det_g, ok_w, det_w, ok_e, len(seen_sig), to_g, to_w))
+
+    try:
+        pcagent.subprocess.run = lambda argv, **kw: (_ for _ in ()).throw(subprocess.TimeoutExpired(argv, kw.get("timeout")))
+        ok_to, det_to = pcagent.chrome_verify_sig(fake_rar, pcagent.WINRAR_SIGNER)
+    finally:
+        pcagent.subprocess.run = run0
+    ck("11.12a chrome_verify_sig: hết giờ (TimeoutExpired) → (False, 'TIMEOUT …')",
+       ok_to is False and det_to.startswith("TIMEOUT"), (ok_to, det_to))
 
     print("2. Chuỗi tải + kiểm + cài (pcagent.winrar_install_win, dùng mock)")
     body_ok = b"W" * (pcagent.WINRAR_MIN_BYTES + 4096)
@@ -121,19 +129,20 @@ try:
     try:
         pcagent.WINRAR_SHA = sha_ok
 
-        # 2a. Thành công
-        seen_ok = {}; logs_ok = []
+        # 2a. Thành công — 11.12a: sha256 cố định đã khớp → KHÔNG gọi verify_sig, ghi log bỏ qua Authenticode
+        seen_ok = {}; logs_ok = []; sig_ok = []
         ok, ver, err = pcagent.winrar_install_win(
-            log=logs_ok.append, download=dl_ok, verify_sig=lambda p: (True, "OK"),
+            log=logs_ok.append, download=dl_ok, verify_sig=lambda p: sig_ok.append(p) or (False, "KHONG_DUOC_GOI"),
             run_inst=lambda a, t: seen_ok.update(argv=a, timeout=t) or (0, ""),
             check_exists=lambda: fake_rar)
-        ck("winrar_install_win: ok → tải đúng URL, kiểm cỡ + sha256 + chữ ký, chạy /S (timeout 600s), trả (True, '7.23', ''), xoá file tạm",
-           ok is True and ver == "7.23" and err == ""
+        ck("winrar_install_win: ok → tải đúng URL, đúng sha256 thì KHÔNG gọi verify_sig + ghi log bỏ qua, chạy /S (timeout 600s), trả (True, '7.23', ''), xoá file tạm",
+           ok is True and ver == "7.23" and err == "" and not sig_ok
            and seen_ok["url"] == pcagent.WINRAR_URL
            and seen_ok["argv"][1:] == ["/S"] and seen_ok["timeout"] == pcagent.WINRAR_TIMEOUT_S
            and any("WinRAR: đang tải" in m for m in logs_ok)
+           and any("Authenticode" in m and "sha256" in m for m in logs_ok)
            and not os.path.exists(dst_expected),
-           (ok, ver, err, seen_ok, logs_ok))
+           (ok, ver, err, seen_ok, sig_ok, logs_ok))
 
         # 2b. File nhỏ (<= 1 MB)
         ran_sm = []
@@ -157,15 +166,15 @@ try:
            ok_sh is False and ver_sh == "" and "sha256" in err_sh and not ran_sh and not os.path.exists(dst_expected),
            (ok_sh, ver_sh, err_sh, ran_sh))
 
-        # 2d. Chữ ký Authenticode sai
-        ran_sg = []
+        # 2d. 11.12a: sha256 cố định đã khớp → bỏ qua verify_sig (dù verify_sig giả trả False vẫn cài bình thường)
+        ran_sg = []; sig_sg = []
         ok_sg, ver_sg, err_sg = pcagent.winrar_install_win(
-            download=dl_ok, verify_sig=lambda p: (False, "BAD:NotSigned"),
+            download=dl_ok, verify_sig=lambda p: sig_sg.append(p) or (False, "BAD:NotSigned"),
             run_inst=lambda a, t: ran_sg.append("run") or (0, ""),
             check_exists=lambda: fake_rar)
-        ck("chữ ký Authenticode sai → từ chối, không chạy bộ cài, xoá file tạm",
-           ok_sg is False and ver_sg == "" and "Authenticode" in err_sg and not ran_sg and not os.path.exists(dst_expected),
-           (ok_sg, ver_sg, err_sg, ran_sg))
+        ck("11.12a sha256 khớp → không gọi verify_sig, vẫn cài thành công và xoá file tạm",
+           ok_sg is True and ver_sg == "7.23" and err_sg == "" and not sig_sg and ran_sg == ["run"] and not os.path.exists(dst_expected),
+           (ok_sg, ver_sg, err_sg, sig_sg, ran_sg))
 
         # 2e. Bộ cài chạy xong (rc=0) nhưng không thấy WinRAR.exe
         ok_ne, ver_ne, err_ne = pcagent.winrar_install_win(
@@ -252,53 +261,57 @@ try:
            and r_wr2 == "done",
            (r_ch, r_wr, d_pc, inf_pc.get("winrar"), r_wr2, pc_logs))
 
-        # 3e. Thất bại 3 lần qua 3 lần khởi động → lần 4 give_up
+        # 3e. Thất bại 5 lần qua 5 lần khởi động → lần 6 give_up
         fs_fl = mk_win_fs(); fl_calls = []; fl_logs = []
-        for _ in range(3):
+        for _ in range(5):
             ag_fl = pcagent.Agent(fs_fl, DummyHost(), None, "C:\\CloudBluePC", fl_logs.append)
             rf = ag_fl.winrar_heal(installer=lambda: fl_calls.append(1) or (False, "", "loi mang"), exists_fn=lambda: "", srv_paths=())
             join_winrar()
             assert rf == "start", rf
         d_fl = C.load_json(fs_fl, "C:\\CloudBluePC\\logs\\winrar.done")
-        ag_fl4 = pcagent.Agent(fs_fl, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
-        rf4 = ag_fl4.winrar_heal(installer=lambda: fl_calls.append(1) or (True, "7.23", ""), exists_fn=lambda: "", srv_paths=())
-        ck("thất bại 3 lần → tries=3, log đủ lần N/3; lần 4 give_up không thử nữa",
-           len(fl_calls) == 3 and d_fl and d_fl["ok"] is False and d_fl["tries"] == 3 and rf4 == "give_up"
-           and any("WinRAR: chưa cài được (lần 1/3): loi mang" in m for m in fl_logs)
-           and any("WinRAR: chưa cài được (lần 3/3): loi mang" in m for m in fl_logs)
-           and ag_fl4.winrar_info() == {"s": "give_up", "n": 3, "e": "loi mang"},
-           (len(fl_calls), d_fl, rf4, ag_fl4.winrar_info()))
+        ag_fl6 = pcagent.Agent(fs_fl, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+        rf6 = ag_fl6.winrar_heal(installer=lambda: fl_calls.append(1) or (True, "7.23", ""), exists_fn=lambda: "", srv_paths=())
+        ck("thất bại 5 lần → tries=5, log đủ lần N/5; lần 6 give_up không thử nữa",
+           len(fl_calls) == 5 and d_fl and d_fl["ok"] is False and d_fl["tries"] == 5 and rf6 == "give_up"
+           and any("WinRAR: chưa cài được (lần 1/5): loi mang" in m for m in fl_logs)
+           and any("WinRAR: chưa cài được (lần 5/5): loi mang" in m for m in fl_logs)
+           and ag_fl6.winrar_info() == {"s": "give_up", "n": 5, "e": "loi mang"},
+           (len(fl_calls), d_fl, rf6, ag_fl6.winrar_info()))
 
-        # 3f. Lỗi rồi 2 giờ sau tự thử lại ngay trong cùng lần chạy agent
+        # 3f. 11.12a · Lỗi → thử lại theo bậc 600 / 1800 / 3600 / 7200 giây (tối đa 5 lần) ngay trong cùng lần chạy agent
         fs_rt = mk_win_fs(); rt_calls = []
         ag_rt = pcagent.Agent(fs_rt, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
-        r1 = ag_rt.winrar_heal(installer=lambda: rt_calls.append("fail") or (False, "", "tam mat mang"), exists_fn=lambda: "", srv_paths=())
+        r1 = ag_rt.winrar_heal(installer=lambda: rt_calls.append(1) or (False, "", "tam mat mang"), exists_fn=lambda: "", srv_paths=())
         join_winrar()
-        fs_rt.clock += pcagent.WINRAR_RETRY_S - 60
-        r2 = ag_rt.winrar_heal(installer=lambda: rt_calls.append("early") or (True, "7.23", ""), exists_fn=lambda: "", srv_paths=())
-        fs_rt.clock += 60
-        r3 = ag_rt.winrar_heal(installer=lambda: rt_calls.append("ok") or (True, "7.23", ""), exists_fn=lambda: "", srv_paths=())
-        join_winrar()
+        steps_ok = (r1 == "start" and rt_calls == [1])
+        for idx, step in enumerate((600, 1800, 3600, 7200), start=2):
+            fs_rt.clock += step - 1
+            re_ = ag_rt.winrar_heal(installer=lambda: rt_calls.append(99) or (False, "", "som"), exists_fn=lambda: "", srv_paths=())
+            fs_rt.clock += 1
+            want_ok = (idx == 5)
+            rd_ = ag_rt.winrar_heal(installer=(lambda ok_=want_ok, k=idx: rt_calls.append(k) or ((True, "7.23", "") if ok_ else (False, "", "tam mat mang"))),
+                                    exists_fn=lambda: "", srv_paths=())
+            join_winrar()
+            steps_ok = steps_ok and (re_ == "fail" and rd_ == "start" and len(rt_calls) == idx)
         d_rt = C.load_json(fs_rt, "C:\\CloudBluePC\\logs\\winrar.done")
-        ck("cài lỗi → chưa đủ 2 giờ chưa thử lại; đủ 2 giờ (WINRAR_RETRY_S) tự thử lại và cài thành công (lần 2)",
-           r1 == "start" and r2 == "fail" and r3 == "start" and rt_calls == ["fail", "ok"]
-           and d_rt and d_rt["ok"] is True and d_rt["tries"] == 2 and ag_rt.winrar_status == "ok",
-           (r1, r2, r3, rt_calls, d_rt, ag_rt.winrar_status))
+        ck("11.12a cài lỗi → thử lại đúng bậc 600 / 1800 / 3600 / 7200s, lần 5 cài thành công",
+           steps_ok and rt_calls == [1, 2, 3, 4, 5] and d_rt and d_rt["ok"] is True and d_rt["tries"] == 5 and ag_rt.winrar_status == "ok",
+           (steps_ok, rt_calls, d_rt, ag_rt.winrar_status))
 
-        # 3g. Agent cũ ghi lỗi (kể cả đã tries=3) → reset tries, bản mới thử đủ 3 lần rồi mới thôi
+        # 3g. Agent cũ ghi lỗi (kể cả đã tries=3) → reset tries, bản mới thử đủ 5 lần rồi mới thôi
         fs_old = mk_win_fs(); old_calls = []
         C.save_json(fs_old, "C:\\CloudBluePC\\logs\\winrar.done", {"ok": False, "ver": "", "tries": 3, "ts": 1, "err": "loi cu", "agent": "07.12h"})
-        for _ in range(3):
+        for _ in range(5):
             ag_o = pcagent.Agent(fs_old, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
             ro = ag_o.winrar_heal(installer=lambda: old_calls.append(1) or (False, "", "van loi"), exists_fn=lambda: "", srv_paths=())
             join_winrar()
             assert ro == "start", ro
         d_o = C.load_json(fs_old, "C:\\CloudBluePC\\logs\\winrar.done")
-        ag_o4 = pcagent.Agent(fs_old, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
-        ro4 = ag_o4.winrar_heal(installer=lambda: old_calls.append(1) or (True, "7.23", ""), exists_fn=lambda: "", srv_paths=())
-        ck("agent cũ ghi lỗi (tries=3) → bản mới reset tries, thử lại đủ 3 lần (ghi agent mới) rồi mới give_up",
-           len(old_calls) == 3 and d_o["tries"] == 3 and d_o.get("agent") == pcagent.AGENT_VER and d_o.get("err") == "van loi" and ro4 == "give_up",
-           (len(old_calls), d_o, ro4))
+        ag_o6 = pcagent.Agent(fs_old, DummyHost(), None, "C:\\CloudBluePC", lambda m: None)
+        ro6 = ag_o6.winrar_heal(installer=lambda: old_calls.append(1) or (True, "7.23", ""), exists_fn=lambda: "", srv_paths=())
+        ck("agent cũ ghi lỗi (tries=3) → bản mới reset tries, thử lại đủ 5 lần (ghi agent mới) rồi mới give_up",
+           len(old_calls) == 5 and d_o["tries"] == 5 and d_o.get("agent") == pcagent.AGENT_VER and d_o.get("err") == "van loi" and ro6 == "give_up",
+           (len(old_calls), d_o, ro6))
 
         # 3h. Agent cũ đã cài ok (khách gỡ sau đó) → bản mới vẫn KHÔNG cài lại
         fs_ok = mk_win_fs(); ok_calls = []
