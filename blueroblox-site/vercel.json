@@ -9,6 +9,9 @@
   "functions": {
     "api/notify-admin.js": {
       "maxDuration": 30
+    },
+    "api/vps-expiry-cron.js": {
+      "maxDuration": 60
     }
   },
   "headers": [
