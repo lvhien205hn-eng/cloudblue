@@ -4227,15 +4227,15 @@ class TierList:
         sp = tk.Label(mid, text=spec, font=("Segoe UI", 9, "bold"), bg=bg, fg=TXT, anchor="w"); sp.pack(fill="x"); wl.append(sp)
         rt = tk.Frame(top, bg=bg); rt.pack(side="right", padx=(8, 0)); wl.append(rt)
         if t["badge"]: b = tk.Label(rt, text=t["badge"], font=("Segoe UI", 8, "bold"), bg="#00c2ff" if deal_badge(t["badge"]) else "#0b5fff", fg="#03203a" if deal_badge(t["badge"]) else "white", padx=8, pady=2, pill=True); b.pack(anchor="e"); wl.append(b)
-        per0 = per_day(self.dlg.pr, t["ram"], t["cpu"]); per = qd_low(per0, "cp"); has_qd = qd_best("cp") is not None
-        pr = tk.Label(rt, text=(f"từ {vnd(per)}" if has_qd else vnd(per)), font=("Segoe UI", 13, "bold"), bg=bg, fg=MONEY, anchor="e"); pr.pack(anchor="e")
+        per = per_day(self.dlg.pr, t["ram"], t["cpu"])     # 11/12k · #95: giá GỐC / ngày y hệt thẻ gói web (trước "từ" + trừ bậc giảm cao nhất + Noel → rẻ hơn web 34%, không mua được)
+        pr = tk.Label(rt, text=vnd(per), font=("Segoe UI", 13, "bold"), bg=bg, fg=MONEY, anchor="e"); pr.pack(anchor="e")
         pd = tk.Label(rt, text="/ ngày", font=("Segoe UI", 8), bg=bg, fg=DIM, anchor="e"); pd.pack(anchor="e"); wl += [pr, pd]
         btn = tk.Label(top, text="Chọn", font=("Segoe UI", 9, "bold"), bg=_mix(acc, CARD, .30), fg=TXT, padx=12, pady=5, cursor="hand2", pill=True)
         btn.pack(side="right", padx=(10, 0)); wl.append(btn)
         more = tk.Frame(body, bg=bg)
         mw = []
         for f in t["fit"]: y = tk.Label(more, text="✓  " + f, font=("Segoe UI", 9), bg=bg, fg=TXT, anchor="w"); y.pack(fill="x"); mw.append(y)
-        z = tk.Label(more, text=(f"≈ từ {vnd(per * 30)} / 30 ngày" if has_qd else f"≈ {vnd(per * 30)} / 30 ngày"), font=("Segoe UI", 8), bg=bg, fg=DIM, anchor="w"); z.pack(fill="x"); mw.append(z)
+        z = tk.Label(more, text=f"≈ {vnd(per * 30)} / 30 ngày", font=("Segoe UI", 8), bg=bg, fg=DIM, anchor="w"); z.pack(fill="x"); mw.append(z)
         def click(_e, t=t): self.dlg.pick_tier(t)
         for w in wl + [more] + mw: w.bind("<Button-1>", click)
         return t, c, btn, more, ic

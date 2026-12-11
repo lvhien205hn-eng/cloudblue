@@ -323,6 +323,7 @@ public class MainActivity extends Activity {
     }
 
     // ---------------- Tải dữ liệu ----------------
+    private String priceSig = null;                  // 11/12k · #95: dấu bảng giá lần tải trước
     void refresh() {
         h.removeCallbacks(poll);
         if (destroyed) return;
@@ -335,6 +336,9 @@ public class MainActivity extends Activity {
             if (destroyed) return;                   // màn này đã đóng (xoay máy…) → bỏ kết quả, không hẹn tải lại
             JSONObject[] o = (JSONObject[]) r[0];
             prof = o[0]; price = clampHard(o[1]); status = o[2]; phones = (JSONArray) r[1];
+            String psig = String.valueOf(price);           // 11/12k · #95: admin vừa sửa bảng giá trên web → trang Thuê máy đang mở vẽ lại (trước chỉ vẽ lần đầu, thẻ gói giữ giá cũ)
+            boolean priceNew = priceSig != null && !psig.equals(priceSig);
+            priceSig = psig;
             balTop.setText("💰 " + Ui.vnd(prof.optDouble("balance", 0)));
             if (System.currentTimeMillis() - Blue.at > 60_000L) Blue.load(this::blueChanged);
             if (System.currentTimeMillis() - Offers.at > 120_000L) Offers.load(this::offersChanged);
@@ -349,7 +353,7 @@ public class MainActivity extends Activity {
             else if (tab == 2) { if (!uiDrag) renderAccount(); }   // đang kéo thanh cỡ giao diện → khoan vẽ lại (thanh kéo biến mất dưới tay)
             else if (tab == 3) { if (!loaded || prof.optDouble("balance", 0) != vpsBal) renderVps(); }   // VPS GPU: vẽ lại khi số dư đổi (nạp / mua xong)
             else if (tab == 4) { if (!loaded || prof.optDouble("balance", 0) != vmBal) renderVm(); }     // VPS NVMe: như trên
-            else if (!loaded) renderRent();          // lần đầu: vẽ lại bảng thuê với giá và giới hạn thật
+            else if (!loaded || priceNew) renderRent();          // lần đầu / bảng giá vừa đổi: vẽ lại bảng thuê với giá và giới hạn thật
             loaded = true;
             boolean pending = false;
             for (int i = 0; i < phones.length(); i++) if ("pending".equals(phones.optJSONObject(i).optString("status"))) pending = true;
@@ -2083,7 +2087,8 @@ public class MainActivity extends Activity {
             final Tiers.T t = tl.get(i);
             final java.util.List<String> ands = new java.util.ArrayList<>(), busy = new java.util.ArrayList<>();
             for (String v : avs) { int[] l2 = andLim(v); if (t.ram <= l2[0] && t.cpu <= l2[1]) { ands.add(v); if (!andWhy(v, t.ram, t.cpu).isEmpty()) busy.add(v); } }
-            Tiers.Card cd = new Tiers.Card(this, t, QtyDisc.low(perDay(t.ram, t.cpu), "cp"), ands, busy, ands.size() < avs.size() || !busy.isEmpty(), () -> pickTier(t, ands, busy));
+            // 11/12k · #95: giá GỐC / ngày y hệt thẻ gói web (trước = giá trừ bậc giảm cao nhất + Noel, kèm "từ" → app rẻ hơn web 34%, không ai mua được giá đó)
+            Tiers.Card cd = new Tiers.Card(this, t, perDay(t.ram, t.cpu), ands, busy, ands.size() < avs.size() || !busy.isEmpty(), () -> pickTier(t, ands, busy));
             tcs.add(cd);
             s2.addView(cd.view, Ui.fill());
         }
