@@ -36,6 +36,13 @@ home = tempfile.mkdtemp(prefix="cb0312b_")
 os.makedirs(os.path.join(home, "redroid")); os.makedirs(os.path.join(home, "logs"))
 
 
+def _brand_on(D, c):
+    """10/12z: đếm app giả lập còn bật theo ĐÚNG danh sách trong lệnh hỏi trạng thái (grep -c -E '^package:(...)$') như máy thật."""
+    m = re.search(r"grep -c -E '\^package:\(([^)]*)\)\$'", c)
+    lst = {x.replace("[.]", ".") for x in m.group(1).split("|")} if m else set(D.brand)
+    return len([p for p in D.brand if p in lst])
+
+
 class Dev:
     def __init__(s, sdk="32"):
         s.pkgs = set(); s.files = {}; s.home = STOCK; s.top = "com.mumu.launcher"; s.log = []; s.keys = 0; s.am = []; s.fail = []; s.sdk = sdk; s.booted = True
@@ -61,7 +68,7 @@ def adb(*a, timeout=None):
     elif a[0] == "shell":
         c = a[1]
         if c.startswith("echo M="):
-            out = "M=%s\nP=%s\nH=%s\nE=%d\n" % (D.files.get(".cb_home", ""), "package:/data/app/~~x/base.apk" if PKG in D.pkgs else "", D.home or "No activity found", len(D.brand)) + "U=%d\n" % D.uptime
+            out = "M=%s\nP=%s\nH=%s\nE=%d\n" % (D.files.get(".cb_home", ""), "package:/data/app/~~x/base.apk" if PKG in D.pkgs else "", D.home or "No activity found", _brand_on(D, c)) + "U=%d\n" % D.uptime
         elif re.match(r"echo \w+ > /data/local/tmp/\.cb_home$", c): D.files[".cb_home"] = c.split()[1]
         elif ".cb_home_old ] || echo" in c:
             if not D.files.get(".cb_home_old"): D.files[".cb_home_old"] = re.search(r"echo '([^']+)'", c).group(1)
@@ -102,9 +109,11 @@ def adb(*a, timeout=None):
             if D.can_off: D.disabled.add(FILESP)
             if FILESP not in D.files.get(".cb_hidden", ""): D.files[".cb_hidden"] = D.files.get(".cb_hidden", "") + FILESP + "\n"
             out = "OFF=%d\n" % (1 if FILESP in D.disabled else 0)
-        elif c.startswith("for p in com.mumu.store"):
-            for p in sorted(D.brand): out += "HID=%s\n" % p; D.files[".cb_hidden"] = (D.files.get(".cb_hidden", "") + p + "\n")
-            D.brand = set()
+        elif c.startswith("for p in ") and "pm disable-user" in c:     # 10/12z: chỉ tắt đúng BRAND_APPS có trong lệnh (com.mumu.store được GIỮ)
+            lst = c[len("for p in "):].split(";")[0].split()
+            for p in sorted(D.brand):
+                if p in lst: out += "HID=%s\n" % p; D.files[".cb_hidden"] = (D.files.get(".cb_hidden", "") + p + "\n")
+            D.brand = {p for p in D.brand if p not in lst}
         elif c.startswith("cat /data/local/tmp/.cb_hidden"): out = D.files.get(".cb_hidden", "")
         elif c.startswith("pm enable "):
             for p in re.findall(r"pm enable ([\w.]+)", c):
@@ -362,8 +371,9 @@ ck("… máy không có mục nào mang tên giả lập trong Files → không 
 del DEVS[16600]
 B = DEVS[16700] = Dev(); B.brand = {"com.mumu.store", "com.netease.mumu.cloner"}
 (r, out) = quiet(G["set_launcher"], "cp_16700", 16700)
-ck("máy vừa dùng CloudBlue Home → TẮT (không gỡ) app cửa hàng + nhân bản của giả lập, ghi sổ để bật lại được",
-   r is True and B.brand == set() and "com.mumu.store" in B.files.get(".cb_hidden", "") and "🙈" in out and not any(x[0] == "uninstall" for x in B.log), (r, out))
+ck("máy vừa dùng CloudBlue Home → TẮT (không gỡ) app nhân bản của giả lập, ghi sổ để bật lại được · 10/12z: GIỮ com.mumu.store (MuMu cài APK qua app này)",
+   r is True and B.brand == {"com.mumu.store"} and "com.netease.mumu.cloner" in B.files.get(".cb_hidden", "")
+   and "com.mumu.store" not in B.files.get(".cb_hidden", "") and "🙈" in out and not any(x[0] == "uninstall" for x in B.log), (r, out))
 B.log.clear(); (r, out) = quiet(G["set_launcher"], "cp_16700", 16700)
 ck("… lượt canh sau: không còn app nào để tắt → vẫn chỉ 1 lệnh adb", r is False and len(B.log) == 1, B.log)
 (r, out) = quiet(G["unset_launcher"], "cp_16700", 16700)
