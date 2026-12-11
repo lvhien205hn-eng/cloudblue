@@ -26,8 +26,8 @@ def ck(name, cond, info=None):
 def iso(s): return (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=s)).isoformat()
 
 
-PRICING = {"id": 1, "android_versions": "9,12,15", "max_ram": 16, "max_cpu": 32, "max_days": 90, "price_ram_gb_day": 1000, "price_cpu_day": 500,
-           "android_limits": {"9": {"ram": 8, "cpu": 8}, "12": {"ram": 16, "cpu": 32}, "15": {"ram": 16, "cpu": 32}}}
+PRICING = {"id": 1, "android_versions": "9,12,15", "max_ram": 16, "max_cpu": 16, "max_days": 90, "price_ram_gb_day": 1000, "price_cpu_day": 500,
+           "android_limits": {"9": {"ram": 8, "cpu": 8}, "12": {"ram": 16, "cpu": 16}, "15": {"ram": 16, "cpu": 16}}}
 def phone(i, name, android, ram, cpu, paid=None, **kw):
     p = {"id": "00000000-0000-4000-8000-00000000a00%d" % i, "user_id": UID, "name": name, "android": android, "ram": ram, "cpu": cpu, "res": "720x1280", "fps": 30,
          "status": "active", "expires_at": iso(5 * 86400), "created_at": iso(-i * 60), "node": "win1", "is_free": False, "pending_renew_days": 0}

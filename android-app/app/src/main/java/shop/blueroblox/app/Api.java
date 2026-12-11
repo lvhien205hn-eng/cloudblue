@@ -706,6 +706,11 @@ public final class Api {
                 {"WHEEL_DAY_MAX", "Hôm nay bạn đã quay đủ số lượt miễn phí tối đa — mai quay tiếp, lượt còn lại vẫn giữ nguyên.", "You've used today's free spins — come back tomorrow, your remaining spins are kept."},
                 {"WHEEL_TERMS_CHANGED", "Điều kiện mua lượt / vé vừa đổi — xem lại rồi bấm lại.", "The spin / ticket terms just changed — check them and try again."},
                 {"WHEEL_NO_LUCKY", "Hiện không bán vé may mắn.", "Lucky tickets aren't on sale right now."},
+                // 11/12d · 🧪 gói test Cloud Phone (SQL v94)
+                {"TEST_OFF", "Gói test đã tắt.", "The test plan is no longer available."},
+                {"TEST_USED", "Bạn đã dùng hết lượt mua gói test.", "You have used up your test plan purchases."},
+                {"TEST_BAD", "Gói test chưa cài đặt đúng — vui lòng báo admin.", "The test plan isn't set up correctly — please contact support."},
+                {"cloudphone_order_test", "Gói test chưa sẵn sàng — vui lòng thử lại sau.", "The test plan isn't ready yet — try again later."},
                 // mã tặng máy (SQL v23) — đặt TRƯỚC "TOO_MANY" để PROMO_TOO_MANY không bị hiểu nhầm
                 {"PROMO_TOO_MANY", "Bạn nhập sai mã quá nhiều lần — thử lại sau 10 phút.", "Too many wrong codes — try again in 10 minutes."},
                 {"PROMO_INVALID", "Mã không đúng hoặc đã bị tắt.", "Wrong or disabled code."},

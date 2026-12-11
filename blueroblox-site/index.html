@@ -4002,7 +4002,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
         <label>Số ngày tối thiểu<input id="cpa-mindays" type="number" min="1"></label>
         <label>Số ngày tối đa<input id="cpa-maxdays" type="number" min="1"></label>
         <label class="full">Phiên bản Android đang bán (cách nhau dấu phẩy, VD 12,10 — bản 9 / 10 dựng bằng android-versions.sh build)<input id="cpa-andv" maxlength="40" placeholder="12,10,9,11,13,14"></label>
-        <label class="full">Trần 1 máy theo bản Android (bản=RAM/nhân, cách nhau dấu phẩy · tối đa 16GB · 32 nhân · trần thật = nhỏ hơn giữa ô này và RAM/CPU tối đa ở trên)<input id="cpa-andlim" maxlength="120" placeholder="9=8/8, 12=16/32, 15=16/32"></label>
+        <label class="full">Trần 1 máy theo bản Android (bản=RAM/nhân, cách nhau dấu phẩy · tối đa 16GB · 16 nhân · trần thật = nhỏ hơn giữa ô này và RAM/CPU tối đa ở trên)<input id="cpa-andlim" maxlength="120" placeholder="9=8/8, 12=16/16, 15=16/16"></label>
         <label>FPS tối thiểu<input id="cpa-minfps" type="number" min="1" max="240"></label>
         <label>FPS tối đa<input id="cpa-maxfps" type="number" min="1" max="240"></label>
         <label>👤 Số máy tối đa mỗi tài khoản (cả miễn phí + trả phí · 0 = không giới hạn · admin không bị giới hạn)<input id="cpa-maxuser" type="number" min="0" step="1" value="1"></label>
@@ -9296,14 +9296,14 @@ $("tg-test") && ($("tg-test").onclick = async () => {
 
 
 /* ===================== ĐIỆN THOẠI ĐÁM MÂY (khách) ===================== */
-// Trần RAM / CPU mỗi máy THEO BẢN ANDROID (bảng giá android_limits): Android 9 (LDPlayer) = 8GB · 8 nhân · Android 12 / 15 (MuMu) = 16GB · 32 nhân
-// · Android 7 = 16GB · 16 nhân. Trần tuyệt đối 16GB · 32 nhân (MuMu cho tối đa 16GB · 32 nhân 1 máy).
-const CP_HARD = { ram: 16, cpu: 32, fps: 60 };
-const CP_AND_LIM = { "9": { ram: 8, cpu: 8 }, "12": { ram: 16, cpu: 32 }, "15": { ram: 16, cpu: 32 }, "7": { ram: 16, cpu: 16 } };
-const CP_RAM = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16], CP_CPU = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 20, 24, 32], CP_DAYS = [7, 15, 30, 60], CP_FPS = [30, 60], CP_QTY = [1, 2, 5, 10];
+// Trần RAM / CPU mỗi máy THEO BẢN ANDROID (bảng giá android_limits): Android 9 (LDPlayer) = 8GB · 8 nhân · Android 12 / 15 (MuMu) = 16GB · 16 nhân (11/12d: ngừng bán 32 nhân)
+// · Android 7 = 16GB · 16 nhân. Trần tuyệt đối 16GB · 16 nhân (MuMu cho tối đa 16GB · 16 nhân 1 máy).
+const CP_HARD = { ram: 16, cpu: 16, fps: 60 };
+const CP_AND_LIM = { "9": { ram: 8, cpu: 8 }, "12": { ram: 16, cpu: 16 }, "15": { ram: 16, cpu: 16 }, "7": { ram: 16, cpu: 16 } };
+const CP_RAM = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16], CP_CPU = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16], CP_DAYS = [7, 15, 30, 60], CP_FPS = [30, 60], CP_QTY = [1, 2, 5, 10];
 const CP_RES = [["540x960", "Nhẹ máy"], ["720x1280", "HD"], ["720x1600", "HD+ dài"], ["1080x1920", "Full HD"]];
 const CP_GRACE_MIN = 30;
-const CP_DEF = { price_ram_gb_day: 2500, price_cpu_day: 2000, min_ram: 1, max_ram: 16, min_cpu: 1, max_cpu: 32, min_days: 1, max_days: 90, min_fps: 10, max_fps: 120 };
+const CP_DEF = { price_ram_gb_day: 2500, price_cpu_day: 2000, min_ram: 1, max_ram: 16, min_cpu: 1, max_cpu: 16, min_days: 1, max_days: 90, min_fps: 10, max_fps: 120 };
 const CP_CARD_DEF = { name: "Điện thoại đám mây (Cloud Phone)", feats: "Android 24/7, Chạy game, App PC + Android mượt",
   desc: "Thuê điện thoại Android chạy trên cloud — tự chọn RAM, CPU, số ngày. Cài game, treo acc, điều khiển mượt bằng app máy tính (Windows) hoặc app Android." };
 let CPpricing = null, cpSel = { ram: 2, cpu: 2, days: 7, res: "720x1280", fps: 30, qty: 1, android: "9", node: "" }, myCloud = [], cpPollT = null;
@@ -10785,7 +10785,7 @@ function cpaStatus(p) {
   const m = { pending: ["wt", "Đang tạo"], active: ["ok", "Đang chạy"], error: ["bad", "Lỗi"], expired: ["bad", "Hết hạn (chờ 30p)"], cancelling: ["wt", "Đang huỷ"], cancelled: ["", "Đã huỷ"] };
   const s = m[p.status] || ["", p.status]; return `<span class="pill ${s[0]}">${esc(s[1])}</span>`;
 }
-function cpaLimText(pr) {      // "9=8/8, 12=16/32, 15=16/32" — trần từng bản Android đang dùng (bảng giá ghi đè mặc định)
+function cpaLimText(pr) {      // "9=8/8, 12=16/16, 15=16/16" — trần từng bản Android đang dùng (bảng giá ghi đè mặc định · 11/12d)
   const al = pr && pr.android_limits && typeof pr.android_limits === "object" ? pr.android_limits : {};
   const vs = [...new Set(String(pr && pr.android_versions || "9,12,7").split(",").map(s => s.trim()).filter(Boolean).concat(Object.keys(al)))];
   return vs.map(v => { const d = { ...(CP_AND_LIM[v] || CP_AND_LIM["9"]), ...(al[v] || {}) }; return `${v}=${Math.min(+d.ram || 8, CP_HARD.ram)}/${Math.min(+d.cpu || 8, CP_HARD.cpu)}`; }).join(", ");
@@ -10794,7 +10794,7 @@ function cpaLimParse(txt) {    // → { "9": {ram, cpu}, … } · sai cú pháp 
   const out = {};
   for (const part of String(txt || "").split(",").map(s => s.trim()).filter(Boolean)) {
     const m = part.match(/^(\d{1,2})\s*=\s*(\d{1,3})\s*\/\s*(\d{1,3})$/);
-    if (!m) return `Sai dạng "${part}" — viết kiểu 12=16/32 (bản=RAM/nhân).`;
+    if (!m) return `Sai dạng "${part}" — viết kiểu 12=16/16 (bản=RAM/nhân).`;
     const ram = +m[2], cpu = +m[3];
     if (ram < 1 || cpu < 1 || ram > CP_HARD.ram || cpu > CP_HARD.cpu) return `Android ${m[1]}: tối đa ${CP_HARD.ram}GB RAM · ${CP_HARD.cpu} nhân / máy.`;
     out[m[1]] = { ram, cpu };
