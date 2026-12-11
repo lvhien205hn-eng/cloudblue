@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121201 — SỐ ĐỜI của file (chỉ tăng).
-# homerelay.py — 11/12j · TRUNG CHUYỂN NHÀ trên Windows (bản sao của VPS r1: frps + Caddy + cbturn).
+# cb-gen: 2026121202 — SỐ ĐỜI của file (chỉ tăng).
+# homerelay.py — 12/12a · TRUNG CHUYỂN NHÀ trên Windows (bản sao của VPS r1: frps + Caddy + cbturn).
 #
 # Chỉ chạy trên máy nhà (MAY_CHINH=1 hoặc RELAY_AUTO=0 trong cloudphone.conf; máy chủ thường bị từ chối trừ khi --force).
 # Các lệnh:
@@ -39,7 +39,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-HOMERELAY_VER = "11/12j"
+HOMERELAY_VER = "12/12a"
 CADDY_VER = "2.11.9"
 # cbturn.exe dựng lại được từ windows/cbturn (Go 1.27.4, ra đúng từng byte trên mọi máy):
 #   CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" -o ../cbturn.exe .
@@ -791,10 +791,18 @@ def _igd_iter(timeout=2.5, ssdp=None, locs=None, check=None):
             yield loc, ctrl_url, srv_type
 
 
-def upnp_wan_ip(timeout=2.5):
-    """CHỈ ĐỂ CHẨN ĐOÁN — hỏi modem qua UPnP SSDP + SOAP GetExternalIPAddress → IPv4 WAN modem tự báo (kể cả IP nội bộ / CGNAT) hoặc None.
+def upnp_wan_ip(timeout=2.5, igd=None):
+    """CHỈ ĐỂ CHẨN ĐOÁN — hỏi modem qua UPnP SOAP GetExternalIPAddress → IPv4 WAN modem tự báo (kể cả IP nội bộ / CGNAT) hoặc None.
+       igd = modem bộ giữ cổng đang dùng (st["igd"] — đã lọc chỉ modem trong mạng nhà) → hỏi modem đó TRƯỚC; không được mới dò SSDP
+       (12/12a: nhiều modem / Windows chặn multicast SSDP → trước đây báo oan "modem không trả lời UPnP" dù bộ giữ cổng vẫn nói chuyện được).
        TUYỆT ĐỐI không ghi kết quả này lên cloud_relay / DNS (ai trong mạng nhà cũng trả lời SSDP được)."""
-    for loc, ctrl_url, srv_type in _igd_iter(timeout):
+    def cands():
+        if isinstance(igd, dict) and _igd_url_ok(igd.get("ctrl")) and igd.get("st") in UPNP_SRV:
+            yield igd["ctrl"], igd["st"]
+        for _loc, ctrl_url, srv_type in _igd_iter(timeout):
+            yield ctrl_url, srv_type
+
+    for ctrl_url, srv_type in cands():
         try:
             v = soap_call({"ctrl": ctrl_url, "st": srv_type}, "GetExternalIPAddress", (), timeout)
         except UpnpErr:
@@ -810,6 +818,8 @@ def upnp_wan_ip(timeout=2.5):
 # (3478 + 1 cổng ngẫu nhiên), thiếu / trỏ máy khác → thêm lại TẤT CẢ; 30 phút thêm lại tất cả. Thời hạn 0 (vĩnh viễn), mô tả "CloudBlue h1 UDP <cổng>".
 # KHÔNG BAO GIỜ xoá / sửa mapping của thiết bị khác trong nhà (dữ liệu modem của chủ shop): cổng đang trỏ máy khác (lỗi 718) mà mô tả KHÔNG phải
 # của CloudBlue → chỉ đếm "xung đột". Chỉ đụng mapping mô tả "CloudBlue h1…" (do chính bộ giữ cổng tạo) / "CloudBlue UDP …" (228 cổng thêm tay 11/12).
+# 12/12a: modem bận giữa loạt 228 lệnh → vài cổng lỗi thoáng qua (URLError) → nghỉ 1 s / 3 s rồi thử lại NGAY trong lượt; vẫn thiếu → lượt sau
+# giãn dần 1 · 2 · 4 · 8 · 16 · 30 phút (không dội modem mỗi phút). Kiểm nhanh chỉ dò cổng ĐÃ mở được (bỏ cổng xung đột / còn lỗi → không làm lại oan).
 UPNP_DESC = "CloudBlue h1"
 UPNP_OURS = (UPNP_DESC, "CloudBlue UDP ")
 UPNP_CHECK_S = 60
@@ -818,6 +828,9 @@ UPNP_TURN_CAP = 256
 UPNP_SOAP_T = 2.0
 UPNP_MAX_ERR = 20
 UPNP_SCAN_MAX = 1024
+UPNP_RETRY_WAIT = (1.0, 3.0)     # nghỉ trước mỗi lượt thử lại cổng lỗi (2 lượt)
+UPNP_RETRY_T = 5.0               # … chờ modem lâu hơn
+UPNP_RETRY_MAX_ERR = 5           # … lỗi liền 5 cổng trong 1 lượt thử lại → modem đang hỏng, thôi (lượt sau làm lại)
 
 
 class UpnpErr(Exception):
@@ -922,9 +935,18 @@ def _key_args(p):
     return (("NewRemoteHost", ""), ("NewExternalPort", p), ("NewProtocol", "UDP"))
 
 
+def upnp_backoff(st):
+    """Lượt đầy đủ trước còn THIẾU cổng (lỗi, không phải xung đột) → số giây tới lượt làm lại: 1 · 2 · 4 · 8 · 16 · 30 phút
+       (st["upnp_bad"] = số lượt thiếu liền; bản 11/12j chưa ghi → 1 phút như cũ). Không dội modem 228 lệnh mỗi phút khi lỗi kéo dài."""
+    k = max(1, min(_int(st.get("upnp_bad"), 1), 6))
+    return min(UPNP_FULL_S, UPNP_CHECK_S << (k - 1))
+
+
 def upnp_step(c, cfg, pl, st, force=False, now=None, yield_=False, ssdp=None):
     """Giữ cổng UDP qua UPnP → st["upnp"] = {on, igd, ok, n, want, conflict, err, t} (stat.upnp — không chứa IP).
-       force = thêm lại tất cả ngay (IP đổi / admin bấm Kiểm tra lại). yield_ = máy này đang nhường máy trạm khác → không đụng modem."""
+       force = thêm lại tất cả ngay (IP đổi / admin bấm Kiểm tra lại). yield_ = máy này đang nhường máy trạm khác → không đụng modem.
+       12/12a: cổng lỗi thoáng qua → thử lại ngay trong lượt (UPNP_RETRY_WAIT) · còn thiếu → lượt sau giãn dần (upnp_backoff) ·
+       st["upnp_skip"] = cổng lượt trước chưa mở được (xung đột / lỗi) → kiểm nhanh không dò các cổng đó."""
     now = int(now or time.time())
     ports, cap = upnp_ports(pl, cfg)
     prev = st.get("upnp") if isinstance(st.get("upnp"), dict) else {}
@@ -945,11 +967,18 @@ def upnp_step(c, cfg, pl, st, force=False, now=None, yield_=False, ssdp=None):
     igd = st.get("igd") if isinstance(st.get("igd"), dict) else None
     if igd and not (_igd_url_ok(igd.get("ctrl")) and isinstance(igd.get("st"), str) and igd["st"] in UPNP_SRV):
         igd = None
-    full = (force or not igd or not (0 <= now - _int(st.get("upnp_full_t"), 0) < UPNP_FULL_S) or prev.get("igd") is not True
-            or _int(prev.get("n"), 0) + _int(prev.get("conflict"), 0) < len(ports))    # lượt trước còn lỗi (không phải xung đột) → làm lại ngay
+    t_full = _int(st.get("upnp_full_t"), 0)
+    full = (force or not igd or prev.get("igd") is not True or _int(prev.get("want"), 0) != len(ports)
+            or not (0 <= now - t_full < UPNP_FULL_S)
+            or (_int(prev.get("n"), 0) + _int(prev.get("conflict"), 0) < len(ports)     # lượt trước còn thiếu (lỗi, không phải xung đột)
+                and not (0 <= now - t_full < upnp_backoff(st))))                      # → làm lại, giãn dần 1 → 30 phút
     lan = lan_ip_to(urllib.parse.urlsplit(igd["ctrl"]).hostname) if igd else None
-    if not full:                                     # kiểm nhanh 2 cổng: còn đúng → giữ kết quả lượt đầy đủ trước
-        for p in (3478, random.choice(ports[1:]) if len(ports) > 1 else 3478):
+    if not full:                                     # kiểm nhanh 2 cổng ĐÃ mở được ở lượt trước: còn đúng → giữ kết quả lượt đầy đủ trước
+        sk = st.get("upnp_skip")
+        skip = {x for x in sk if isinstance(x, int)} if isinstance(sk, list) else set()
+        good = [p for p in ports if p not in skip]
+        rest = [p for p in good if p != 3478]
+        for p in ([3478] if 3478 in good else []) + ([random.choice(rest)] if rest else []):
             try:
                 v = soap_call(igd, "GetSpecificPortMappingEntry", _key_args(p))
             except UpnpErr as e:
@@ -973,37 +1002,86 @@ def upnp_step(c, cfg, pl, st, force=False, now=None, yield_=False, ssdp=None):
     if not (is_rfc1918(lan) or str(lan or "").startswith("127.")):
         return put(igd=True, ok=False, err="không rõ IP LAN của máy trạm")
 
-    n = conflict = errs = taken = 0
-    err = ""
-    for p in ports:
+    def add1(p, t):
+        """Mở 1 cổng → "ok" · "taken" (lấy lại của trạm CloudBlue cũ) · "conflict" (thiết bị khác giữ — KHÔNG xoá) · UpnpErr (lỗi — thử lại được)."""
         try:
-            soap_call(igd, "AddPortMapping", _map_args(p, lan))
-            n += 1
-            errs = 0
-            continue
+            soap_call(igd, "AddPortMapping", _map_args(p, lan), t)
+            return "ok"
         except UpnpErr as e:
             if e.code != 718:
-                errs += 1
-                err = "lỗi UPnP %s ở cổng %d" % (e.code or e.msg, p)
-                if errs >= UPNP_MAX_ERR:
-                    err = "dừng lượt sau %d lỗi liền (%s)" % (errs, err)
+                return e
+        try:                                         # 718: cổng đang có mapping khác
+            v = soap_call(igd, "GetSpecificPortMappingEntry", _key_args(p), t)
+        except UpnpErr as e:
+            return e if e.code == 0 else "conflict"  # modem không trả lời → thử lại · không đọc được (luật riêng của modem…) → xung đột
+        if v.get("NewInternalClient") == lan and _int(v.get("NewInternalPort"), 0) == p and v.get("NewEnabled", "1") in ("1", "true", "True"):
+            return "ok"                              # đã trỏ đúng máy này (modem không cho ghi đè mapping có sẵn) → coi như đã mở
+        if not str(v.get("NewPortMappingDescription") or "").startswith(UPNP_OURS):
+            return "conflict"                        # thiết bị khác của chủ shop đang dùng cổng → chỉ đếm, KHÔNG xoá
+        try:                                         # của trạm CloudBlue cũ (máy trạm đã thay) → lấy lại cho máy này
+            soap_call(igd, "DeletePortMapping", _key_args(p), t)
+        except UpnpErr as e:
+            return e if e.code == 0 else "conflict"  # modem không cho xoá (chế độ an toàn: chỉ máy tạo mới xoá được) → coi như xung đột
+        try:
+            soap_call(igd, "AddPortMapping", _map_args(p, lan), t)
+        except UpnpErr as e:
+            return e                                 # cổng đã trống → lượt thử lại thêm được
+        return "taken"
+
+    okp, left = set(), []
+    conflict = taken = errs = fixed = 0
+    err = ""
+
+    def tally(p, r):
+        nonlocal conflict, taken
+        if r == "conflict":
+            conflict += 1
+        else:
+            okp.add(p)
+            taken += r == "taken"
+
+    for p in ports:
+        r = add1(p, UPNP_SOAP_T)
+        if isinstance(r, UpnpErr):
+            left.append(p)
+            errs += 1
+            err = "lỗi UPnP %s ở cổng %d" % (r.code or r.msg, p)
+            if errs >= UPNP_MAX_ERR:
+                break
+            continue
+        errs = 0
+        tally(p, r)
+    stop = errs >= UPNP_MAX_ERR
+    tries = 1
+    for w in (() if stop else UPNP_RETRY_WAIT):      # 12/12a: modem bận giữa loạt lệnh → nghỉ rồi thử lại NGAY các cổng lỗi (không chờ 30 phút)
+        if not left:
+            break
+        time.sleep(w)
+        tries += 1
+        again, e2 = [], 0
+        for i, p in enumerate(left):
+            r = add1(p, UPNP_RETRY_T)
+            if isinstance(r, UpnpErr):
+                again.append(p)
+                e2 += 1
+                err = "lỗi UPnP %s ở cổng %d" % (r.code or r.msg, p)
+                if e2 >= UPNP_RETRY_MAX_ERR:         # modem lại hỏng hẳn → thôi, lượt sau làm lại
+                    again.extend(left[i + 1:])
                     break
                 continue
-        errs = 0                                     # 718: cổng đang trỏ máy khác
-        try:
-            v = soap_call(igd, "GetSpecificPortMappingEntry", _key_args(p))
-            if str(v.get("NewPortMappingDescription") or "").startswith(UPNP_OURS) and v.get("NewInternalClient") != lan:
-                soap_call(igd, "DeletePortMapping", _key_args(p))     # của trạm CloudBlue cũ (máy trạm đã thay) → lấy lại cho máy này
-                soap_call(igd, "AddPortMapping", _map_args(p, lan))
-                n += 1
-                taken += 1
-                continue
-        except UpnpErr:
-            pass
-        conflict += 1                                # thiết bị khác của chủ shop đang dùng cổng → chỉ đếm, KHÔNG xoá
+            e2 = 0
+            fixed += 1
+            tally(p, r)
+        left = again
+    if stop:
+        err = "dừng lượt sau %d lỗi liền (%s)" % (UPNP_MAX_ERR, err)
+    elif left:
+        err = "còn %d cổng lỗi sau %d lần thử (%s)" % (len(left), tries, err)
+    else:
+        err = ""
     want = set(ports)
     extra = []
-    if errs < UPNP_MAX_ERR:                          # mapping "CloudBlue h1" THỪA (đổi dải TURN…): chỉ của mình, chỉ trỏ máy này, chỉ cổng không còn cần
+    if not stop:                                     # mapping "CloudBlue h1" THỪA (đổi dải TURN…): chỉ của mình, chỉ trỏ máy này, chỉ cổng không còn cần
         for i in range(UPNP_SCAN_MAX):               # đọc hết danh sách TRƯỚC rồi mới xoá (xoá giữa chừng làm lệch số thứ tự)
             try:
                 v = soap_call(igd, "GetGenericPortMappingEntry", (("NewPortMappingIndex", i),))
@@ -1022,12 +1100,17 @@ def upnp_step(c, cfg, pl, st, force=False, now=None, yield_=False, ssdp=None):
             pass
     if cap and not err:
         err = "cap"
+    n = len(okp)
     st["upnp_full_t"] = now
+    st["upnp_bad"] = 0 if n + conflict >= len(ports) else _int(st.get("upnp_bad"), 0) + 1
+    st["upnp_skip"] = sorted(want - okp)
     ok = n == len(ports)
-    if taken or removed or not ok or prev.get("ok") is not True:
-        log_line("UPnP: giữ %d/%d cổng UDP%s%s%s%s" % (n, len(ports), " · lấy lại %d cổng của máy trạm cũ" % taken if taken else "",
-                                                      " · %d cổng bị thiết bị khác giữ (không đụng)" % conflict if conflict else "",
-                                                      " · dọn %d cổng thừa" % removed if removed else "", " · " + err if err else ""))
+    if taken or removed or fixed or not ok or prev.get("ok") is not True:
+        log_line("UPnP: giữ %d/%d cổng UDP%s%s%s%s%s" % (n, len(ports), " · lấy lại %d cổng của máy trạm cũ" % taken if taken else "",
+                                                        " · %d cổng bị thiết bị khác giữ (không đụng)" % conflict if conflict else "",
+                                                        " · dọn %d cổng thừa" % removed if removed else "",
+                                                        " · %d cổng lỗi thoáng qua đã thử lại được" % fixed if fixed else "",
+                                                        " · " + err if err else ""))
     return put(igd=True, ok=ok, n=n, conflict=conflict, err=err)
 
 
@@ -1850,11 +1933,12 @@ def chk_items(c, cfg, pl, st, stat, pub_ip, row_addr):
             % (nn, nw_, cf, modem),
             "%d/%d cổng UDP · %d cổng bị máy khác giữ — Sửa: %s › UPnP xem máy nào giữ, tắt UPnP ở app đó" % (nn, nw_, cf, modem),
             "%d/%d cổng UDP — Sửa: Modem › UPnP xem máy nào giữ cổng, tắt UPnP ở app đó" % (nn, nw_))
-    else:
+    else:                                            # 12/12a: lỗi thoáng qua trạm tự thử lại → bấm Kiểm tra lại trước; vẫn thiếu mới tắt / bật UPnP
         nn, nw_ = u.get("n") or 0, u.get("want") or 0
-        add("upnp", False, "Mới mở %d/%d cổng UDP%s — Sửa: %s › Access › UPnP: tắt rồi bật lại UPnP, Save, bấm Kiểm tra lại" % (
+        add("upnp", False, "Mới mở %d/%d cổng UDP%s — Sửa: bấm Kiểm tra lại (trạm tự thử lại); vẫn thiếu thì %s › Access › UPnP: tắt, bật lại, Save" % (
             nn, nw_, (" · " + str(u["err"])) if u.get("err") else "", modem),
-            "Mới mở %d/%d cổng UDP — Sửa: %s › Access › UPnP: tắt rồi bật lại UPnP, Save, bấm Kiểm tra lại" % (nn, nw_, modem))
+            "Mới mở %d/%d cổng UDP — Sửa: bấm Kiểm tra lại (trạm tự thử lại); vẫn thiếu thì %s › Access › UPnP: tắt, bật lại, Save" % (nn, nw_, modem),
+            "Mới mở %d/%d cổng UDP — Sửa: bấm Kiểm tra lại; vẫn thiếu thì Modem › Access › UPnP: tắt, bật lại, Save" % (nn, nw_))
     lw, ln = stat.get("lan_want"), stat.get("lan")
     if not lw:
         add("lan", None, "Chưa ghi HOME_LAN_IP — chạy: python %s setup (Admin) để ghi" % me_py,
@@ -1896,7 +1980,7 @@ def health_step(c, cfg, pl, st, now=None, pub_ip=None, full=False, chk_req=None)
     turn_ok = stun_probe("127.0.0.1", 3478) is not None
     gb_day = frps_gb_day(st, now)
     if pub_ip and (full or not (0 <= now - _int(st.get("nat_t"), 0) < NAT_EVERY)):
-        st["nat_warn"] = nat_diag(pub_ip, upnp_wan_ip())[0]
+        st["nat_warn"] = nat_diag(pub_ip, upnp_wan_ip(igd=st.get("igd")))[0]     # 12/12a: hỏi modem bộ giữ cổng đang dùng trước (SSDP hay bị chặn)
         st["nat_t"] = now
     if pub_ip and (full or not (0 <= now - _int(st.get("dns_t"), 0) < DNS_EVERY)):
         st["dns_ok"] = dns_check(cfg["host"], pub_ip)
@@ -2083,7 +2167,7 @@ def cmd_setup(c=None, force=False):
     pub_ip = detect_public_ip()
     if not pub_ip:
         raise Stop("Không dò được IP công khai của mạng nhà qua HTTPS (https://1.1.1.1 và https://1.0.0.1 /cdn-cgi/trace đều thất bại) — chưa ghi gì.")
-    nat_w, nat_msg = nat_diag(pub_ip, upnp_wan_ip())
+    nat_w, nat_msg = nat_diag(pub_ip, upnp_wan_ip(igd=state_read().get("igd")))
     say("   %s NAT: %s" % ("⚠" if nat_w else "·", nat_msg))
     payload = build_upsert_payload(pl, cfg, pub_ip, token, existing=bool(existing))
     if existing:                         # chạy lại: chỉ trường kỹ thuật — Bật / ưu tiên / máy chủ áp dụng / tên admin đặt trên web giữ nguyên
@@ -2292,9 +2376,9 @@ def cmd_check(c=None):
         ", ".join(mask_ip(x) for x in dns_ips) if dns_ips else "chưa có bản ghi A",
         "KHỚP" if dns_match else "LỆCH",
     ))
-    nat_w, nat_msg = nat_diag(pub_ip, upnp_wan_ip() if pub_ip else None)
-    say("  %s NAT: %s" % ("⚠" if nat_w else "·", nat_msg))
     st = state_read()                    # 11/12j: 3 dòng mới — UPnP (vòng run ghi) · IP LAN · DNS (DoH 1.1.1.1)
+    nat_w, nat_msg = nat_diag(pub_ip, upnp_wan_ip(igd=st.get("igd")) if pub_ip else None)
+    say("  %s NAT: %s" % ("⚠" if nat_w else "·", nat_msg))
     u = st.get("upnp") if isinstance(st.get("upnp"), dict) else {}
     if not cfg["upnp"]:
         say("  UPnP (cổng UDP): ĐÃ TẮT (HOME_UPNP=0) — tự mở UDP trên modem")
