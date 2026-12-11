@@ -6068,10 +6068,14 @@ function setCur(c) { cur = c; try { $("cur-vnd").classList.toggle("on", c === "V
 /* ---------- mua hàng ---------- */
 const selP = () => P.find(p => p.id === sel);
 const unitPrice = p => { const pl = plansOf(p); if (!pl.length) return cv(+p.price); const x = pl.find(x => +x.days === +selDays) || pl[0]; return cv(+x.price); };
+function planTxt(p, x) {   // 11/12m (#95): VPS GPU — gói ngày hiện giá đã trừ 🎄 Noel như app (máy chủ trừ y hệt — SQL v91), gạch giá trước giảm
+  const c = cv(+x.price), k = "prod:" + p.id, xp = p && p.cat === "vps" && typeof xsPct === "function" ? xsPct(k) : 0;
+  return xp ? `<s style="opacity:.55;margin-right:4px">${fmt(c)}</s>${fmt(xsApply(c, k))}` : fmt(c);
+}
 function renderPlans() {
   const p = selP(), pl = p ? plansOf(p) : [];
   show("m-plans-box", pl.length > 0);
-  $("m-plans").innerHTML = pl.map(x => `<button type="button" data-d="${x.days}" class="${+x.days === +selDays ? "on" : ""}"><b>${x.days} ${L("ngày", "days")}</b><small>${fmt(cv(+x.price))}</small></button>`).join("");
+  $("m-plans").innerHTML = pl.map(x => `<button type="button" data-d="${x.days}" class="${+x.days === +selDays ? "on" : ""}"><b>${x.days} ${L("ngày", "days")}</b><small>${planTxt(p, x)}</small></button>`).join("");
 }
 $("m-plans").onclick = e => { const b = e.target.closest("button"); if (!b) return; selDays = +b.dataset.d; renderPlans(); upd(); };
 const buyQty = p => Math.max(1, Math.min(+p.stock || 1, Math.floor(+$("m-qty").value || 1)));
@@ -17818,7 +17822,7 @@ header.top nav a#nav-vm{cursor:pointer}
     let h = $i("pcs-hero");
     if (!h) { h = document.createElement("div"); h.id = "pcs-hero"; h.className = "pcs-hero"; dl.prepend(h); }
     const I = O(PC.info), pl = (() => { try { return plansOf(p); } catch (e) { return []; } })().filter(x => +x.days > 0);
-    const best = pl.length ? Math.min(...pl.map(x => cv(+x.price) / +x.days)) : 0;
+    const best = pl.length ? (b => typeof xsLow === "function" ? xsLow(b, "prod:" + p.id) : b)(Math.min(...pl.map(x => cv(+x.price) / +x.days))) : 0;   // 11/12m (#95): 🎄 Noel như app
     const fast = A(I.os).some(o => o.fast), mx = +I.reinstall_max >= 0 ? +I.reinstall_max : 2;
     const feats = A(LANG === "en" && A(p.features_en).length ? p.features_en : p.features).map(f => S(f, 40).trim()).filter(Boolean).slice(0, 6);
     let nm = ""; try { nm = pName(p); } catch (e) { nm = S(p.name, 80); }
@@ -19148,7 +19152,10 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   // 26/11 (2): VPS NVMe là 1 DÒNG trong danh sách Sản phẩm (như Cloud Phone BLUE). Bấm Thuê ngay → hộp chọn cấu hình: gói → hệ điều hành → số ngày.
   const plansOk = () => A(O(VM.info).plans).filter(p => A(p.prices).length);
   const rowOn = () => { const I = O(VM.info); return (I.sell === true || (I.admin === true && isAdm())) && plansOk().length > 0; };
-  const lowDay = () => { const v = plansOk().flatMap(p => A(p.prices).map(x => N(x.price) / Math.max(1, N(x.days)))).filter(x => x > 0); return v.length ? Math.min(...v) : 0; };   // giá mồi: rẻ nhất tính theo NGÀY
+  const vmC = v => v == null ? v : (typeof cv === "function" ? cv(N(v)) : N(v));                // 11/12m (#95): giá CTV — máy chủ (vm_buy → buy_product) trừ CTV, trước web hiện giá chưa trừ
+  const vmX = v => v == null ? v : (typeof xsApply === "function" ? xsApply(N(v), "vm") : N(v)); // 11/12m (#95): 🎄 Noel trên từng gói như app (máy chủ trừ y hệt — SQL v91)
+  const vmXL = v => typeof xsLow === "function" ? xsLow(N(v), "vm") : N(v);
+  const lowDay = () => { const v = plansOk().flatMap(p => A(p.prices).map(x => vmC(x.price) / Math.max(1, N(x.days)))).filter(x => x > 0); return v.length ? Math.min(...v) : 0; };   // giá mồi: rẻ nhất tính theo NGÀY (11/12m: đã trừ CTV)
   const span = a => { const lo = Math.min(...a), hi = Math.max(...a); return lo === hi ? String(lo) : lo + "–" + hi; };
   const perOf = x => N(x.days) === 30 ? L("tháng", "month") : N(x.days) + " " + L("ngày", "days");
   // 27/11 · SQL v59: đơn giá (tự chọn cấu hình · ổ thêm · nâng cấp) — CÙNG công thức với máy chủ (_vm_month / _vm_tier): làm tròn 1.000đ, tối thiểu 1.000đ,
@@ -19215,7 +19222,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     try { navVm(); } catch (e) {}
   }
   function heroHtml() {                                              // thẻ nổi bật như VPS GPU: tên · trạng thái · cấu hình · quyền lợi · giá thấp nhất / ngày
-    const I = O(VM.info), ps = plansOk(), low = lowDay(), free = ps.some(p => p.free), mt = vmMaint(), mx = N(I.reinstall_max);
+    const I = O(VM.info), ps = plansOk(), low = vmXL(lowDay()), free = ps.some(p => p.free), mt = vmMaint(), mx = N(I.reinstall_max);   // 11/12m: 🎄 Noel như dạng dòng
     const os = [...new Set(A(I.images).filter(i => i.ready).map(i => shortOs(i.name)))].slice(0, 4);
     const chips = !ps.length ? [] : [["⚙️", span(ps.map(p => N(p.cores))) + " vCPU"], ["🧠", span(ps.map(p => Math.round(N(p.ram_mb) / 102.4) / 10)) + " GB RAM"],
       ["💾", "custom" in I ? (fr => L(`SSD NVMe ${fr} GB miễn phí`, `${fr} GB NVMe SSD free`))(span([...(custOn() ? [freeGb()] : []), ...ps.map(planInc)])) : "SSD NVMe " + span(ps.map(p => N(p.disk_gb))) + " GB"]];
@@ -19303,10 +19310,10 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     $i("vms-plan").innerHTML = all.map(x => { const q = p30(x), on = !cu && x.id === p.id;
       return `<button type="button" data-vmplan="${esc(S(x.id, 30))}" class="vmb-pl${on ? " on" : ""}" aria-pressed="${on}"${x.free || on ? "" : " disabled"}>
         <b class="nm">${on ? "✓ " : ""}${esc(S(x.name, 40))}</b>${ics2(x.cores, x.ram_mb, one ? 0 : planInc(x))}
-        <span class="pr">${x.free ? (q ? `<b>${esc(money(q.price))}</b><small>/${esc(perOf(q))}</small>` : "") : `<small>${L("tạm hết chỗ", "sold out")}</small>`}</span></button>`; }).join("")
+        <span class="pr">${x.free ? (q ? `<b>${esc(money(vmX(vmC(q.price))))}</b><small>/${esc(perOf(q))}</small>` : "") : `<small>${L("tạm hết chỗ", "sold out")}</small>`}</span></button>`; }).join("")
       + (custOn() ? `<button type="button" data-vmplan="custom" class="vmb-pl cust${cu ? " on" : ""}" aria-pressed="${cu}"><b class="nm">${cu ? "✓ " : ""}🛠 ${L("Tự chọn cấu hình", "Custom specs")}</b>
         <span class="vms-ics"><span class="vms-ic"><i>⚙️</i>${cu ? N(VM.b.cc) + " vCPU" : L("vCPU tuỳ ý", "any vCPU")}</span><span class="vms-ic"><i>🧠</i>${cu ? N(VM.b.cr) + " GB RAM" : L("RAM tuỳ ý", "any RAM")}</span><span class="vms-ic"><i>💾</i>${cu ? "SSD NVMe " + N(VM.b.cd) + " GB" : L("ổ tuỳ ý", "any disk")}</span></span>
-        <span class="pr">${cu ? `<b>${esc(money(Math.max(1000, monthOf(CU(), VM.b.cc, VM.b.cr, Math.max(0, N(VM.b.cd) - freeGb())))))}</b>` : `<small>${L("từ", "from")}&nbsp;</small><b>${esc(money(custFrom()))}</b>`}<small>/${L("tháng", "month")}</small></span></button>` : "");
+        <span class="pr">${cu ? `<b>${esc(money(vmX(vmC(Math.max(1000, monthOf(CU(), VM.b.cc, VM.b.cr, Math.max(0, N(VM.b.cd) - freeGb())))))))}</b>` : `<small>${L("từ", "from")}&nbsp;</small><b>${esc(money(vmXL(vmC(custFrom()))))}</b>`}<small>/${L("tháng", "month")}</small></span></button>` : "");
     cfgPaint(p);
     const osR = os.filter(i => i.ready);                               // 26/11: bản chưa có máy mẫu trên máy chủ → ẨN tạm (có máy mẫu là tự hiện lại)
     $i("vms-os").innerHTML = osR.length ? osR.map(i => { const on = i.id === VM.b.image, k = osKey(i.name);
@@ -19318,10 +19325,10 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       return `<button type="button" class="vmb-o" disabled data-vmneed="${esc(S(i.id, 30))}"><small class="k">${esc(k[0])}</small><b>${esc(k[1])}</b>
         <small>${N(i.min_ram) > ram ? L(`cần gói từ ${gb(i.min_ram)} RAM`, `needs a plan with ${gb(i.min_ram)} RAM`) : L(`cần ổ từ ${N(i.min_disk)} GB`, `needs a ${N(i.min_disk)} GB disk`)}</small></button>`; }).join(""));
     const ds = curDays(p); if (!ds.includes(N(VM.b.days))) VM.b.days = ds.includes(30) ? 30 : (ds[0] || 0);
-    const pd = x => N(x.price) / Math.max(1, N(x.days)), prs = ds.map(d => ({ days: d, price: cu ? custPrice(d) : planPrice(p, d) })), base = prs.length ? pd(prs[0]) : 0;
+    const pd = x => vmX(x.price) / Math.max(1, N(x.days)), prs = ds.map(d => ({ days: d, price: vmC(cu ? custPrice(d) : planPrice(p, d)) })), base = prs.length ? pd(prs[0]) : 0;   // 11/12m (#95): CTV + 🎄 Noel như app
     $i("vms-days").innerHTML = prs.map(x => { const sv = base > 0 ? Math.round((1 - pd(x) / base) * 100) : 0, on = N(x.days) === VM.b.days;
       return `<button type="button" data-vmdays="${N(x.days)}" class="vmb-d${on ? " on" : ""}" aria-pressed="${on}">
-        <b>${on ? "✓ " : ""}${N(x.days)} ${L("ngày", "days")}</b><span>${money(x.price)}</span>${prs.length > 1 ? `<small class="pd">${money(pd(x))}/${L("ngày", "day")}</small>` : ""}${sv >= 1 ? `<i class="sv">−${sv}%</i>` : ""}</button>`; }).join("");
+        <b>${on ? "✓ " : ""}${N(x.days)} ${L("ngày", "days")}</b><span>${money(vmX(x.price))}</span>${prs.length > 1 ? `<small class="pd">${money(pd(x))}/${L("ngày", "day")}</small>` : ""}${sv >= 1 ? `<i class="sv">−${sv}%</i>` : ""}</button>`; }).join("");
     const pr = prs.find(x => N(x.days) === VM.b.days), u = me(), img = os.find(i => i.id === VM.b.image);
     const spec = cu ? `🛠 ${N(VM.b.cc)} vCPU · ${N(VM.b.cr)} GB RAM · SSD NVMe ${N(VM.b.cd)} GB` : `${esc(S(p.name, 40))}${disk > N(p.disk_gb) ? ` + ${disk - N(p.disk_gb)} GB ${L("ổ", "disk")} (SSD NVMe ${disk} GB${disk <= planInc(p) ? " · " + L("miễn phí", "free")
         : planInc(p) > N(p.disk_gb) ? ` · ${L("tính tiền", "charged")} ${disk - planInc(p)} GB` : ""})` : ""}`;
@@ -19330,7 +19337,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     $i("vms-sum").innerHTML = pr ? `<div class="vmb-line">${spec}${img ? " · " + esc(shortOs(img.name)) : ""} · ${N(pr.days)} ${L("ngày", "days")}</div>
         ${xp ? `<div class="qd-hit xs">🎄 ${esc(L(`Giảm giá Noel ${xp}%`, `Christmas sale ${xp}% off`))}: −${esc(money(N(pr.price) - payV))}</div>` : ""}
         <div class="vmb-tot"><span>${L("Tổng", "Total")}</span><b>${xp ? `<s style="opacity:.55;font-weight:500;margin-right:6px">${money(pr.price)}</s>` : ""}${money(payV)}</b></div>${typeof qdRentNote === "function" ? qdRentNote("vm") : ""}
-        ${u ? `<div class="hint">${L("Số dư", "Balance")} ${money(u.balance)}${lack > 0 ? ` · <span class="vmb-lack">${L("thiếu", "short by")} ${money(lack)} — ${L("bấm Thanh toán để nạp", "press Pay to top up")}</span>` : ""}</div>` : ""}`
+        ${u ? `<div class="hint">${L("Số dư", "Balance")} ${money(u.balance)}${typeof isCtv === "function" && isCtv() ? ` · CTV −${ctvPct()}%` : ""}${lack > 0 ? ` · <span class="vmb-lack">${L("thiếu", "short by")} ${money(lack)} — ${L("bấm Thanh toán để nạp", "press Pay to top up")}</span>` : ""}</div>` : ""}`
       : cu ? `<span class="hint">${L("Chưa có giá cho cấu hình này — chọn lại.", "No price for this configuration.")}</span>` : "";
     const b = $i("vms-pay"); if (b) b.disabled = vmMaint() || !pr;
   }
@@ -19341,7 +19348,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (!VM.b.image) return dErr(L("Chọn hệ điều hành trước.", "Choose an operating system first."));
     const cu = VM.b.cust && custOn(), price = cu ? custPrice(VM.b.days) : planPrice(p, VM.b.days);
     if (price === null) return dErr(L("Chọn thời gian.", "Choose a duration."));
-    const pr = { price: typeof xsApply === "function" ? xsApply(price, "vm") : price };   // 07/12 · 🎄 Noel (chỉ để xét đủ số dư — máy chủ tự trừ)
+    const pr = { price: vmX(vmC(price)) };   // 07/12 · 🎄 Noel · 11/12m: + CTV (chỉ để xét đủ số dư — máy chủ tự trừ)
     const code = S($i("vms-promo") && $i("vms-promo").value, 40).trim(), u = me();
     if (!code && u && N(u.balance) < N(pr.price)) {
       closeDlg(); try { openTopup(Math.max(N(SITE && SITE.minTop) || 10000, Math.ceil((N(pr.price) - N(u.balance)) / 1000) * 1000)); } catch (e) { toast(L("Số dư không đủ — nạp thêm tiền.", "Insufficient balance."), 1); } return;
