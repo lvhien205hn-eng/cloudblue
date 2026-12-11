@@ -49,7 +49,8 @@ class World:
         s.node = node; s.admin = admin; s.calls = []; s.task = False; s.task_on = True; s.running = False; s.reg_ok = True
         s.table = True; s.net = True; s.row = None; s.nodes = [{"id": node, "updated_at": s.iso(0)}]; s.posts = []
         s.vps_token = TOKEN; s.vps_up = True; s.bs_up = True; s.cert_bad = False; s.exe = EXE; s.sums_ok = True; s.dl = 0; s.clock = [_tm.time()]
-        m.WIN = True; m.sb = s.sb; m.run2 = s.run2; m.ps = s.ps; m.is_admin = lambda: s.admin; m.probe = s.probe; m.http_get = s.http_get; m.stun_probe = lambda *a, **k: None
+        s.bw = None; s.rv = None
+        m.WIN = True; m.sb = s.sb; m.run2 = s.run2; m.ps = s.ps; m.is_admin = lambda: s.admin; m.probe = s.probe; m.http_get = s.http_get; m.bw_get = s.bw_get; m.stun_probe = lambda *a, **k: None
         m.time = types.SimpleNamespace(time=lambda: s.clock[0], sleep=lambda x: None, strftime=_tm.strftime, gmtime=_tm.gmtime)
 
     @staticmethod
@@ -66,6 +67,7 @@ class World:
         if not s.net: return 0, None
         if c.get("SUPABASE_SERVICE_KEY") != "khoa-may-chu-bi-mat": return 401, None
         if q.startswith("cloud_nodes"): return 200, list(s.nodes)
+        if q.startswith("settings"): return (200, [{"rv": s.rv}]) if s.rv is not None else (404, None)
         if not q.startswith("cloud_relay"): return 404, None
         if not s.table: return 404, None
         if method == "GET": return 200, ([dict(s.row)] if s.row else [])
@@ -119,6 +121,12 @@ class World:
             s.zip = b.getvalue(); return s.zip
         if url.endswith("checksums.txt"):
             return ((hashlib.sha256(s.zip).hexdigest() if s.sums_ok else "0" * 64) + "  frp_0.61.1_windows_amd64.zip\n").encode()
+        return None
+
+    def bw_get(s, url, t=8, cap=4096):
+        s.calls.append(("bw", url))
+        if isinstance(s.bw, dict): return json.dumps(s.bw).encode()
+        if isinstance(s.bw, bytes): return s.bw
         return None
 
     # ---- chạy 1 lượt
@@ -336,7 +344,7 @@ ri = g["relay_info"]()
 ck("cloudphoned: báo web trạng thái gọn (st · n · t · ver · msg ≤ 160 ký tự), không kèm trường khác", ri and ri["st"] == "on" and ri["n"] == 7 and len(ri["msg"]) == 160
    and set(ri) == {"st", "n", "t", "ver", "msg"}, ri)
 ck("cloudphoned 30/11a: ~3 phút sau khi bật rồi ~30 phút / lần (luồng riêng) · tắt riêng bằng RELAY_AUTO=0 · heartbeat ghi metrics.relay",
-   'if WIN and RELAY_AUTO and (n == 12 or n % 120 == 72):' in CPD and 'bg_job("relay", _bg_relay)' in CPD and 'CFG.get("RELAY_AUTO", "1")' in CPD
+   'if WIN and RELAY_AUTO and relay_due(n, time.time()):' in CPD and "def relay_due(" in CPD and 'bg_job("relay", _bg_relay)' in CPD and 'CFG.get("RELAY_AUTO", "1")' in CPD
    and 'if _ri: metrics["relay"] = _ri' in CPD and 'CPD_VER = "10/12z"' in CPD and "cloudphoned bản 10/12z chạy" in CPD)
 shutil.rmtree(td, ignore_errors=True)
 

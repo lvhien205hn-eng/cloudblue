@@ -420,8 +420,8 @@ gr["vt_note"]("hold", now=t0 - 10); gr["vt_note"]("cut", now=t0 - 20); gr["vt_no
 st = gr["route_state"](now=t0)
 ck("bluestream route_state đếm 'hold' vào vt2h (sổ đường hình)", st.get("vt2h") == {"hold": 2, "cut": 1}, st)
 gen_of = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
-ck("cb-gen = 2026121022 ở dòng 2 của bluestream.py và cloudphoned.py",
-   all(s.split("\n")[1].startswith("# cb-gen: 2026121022 ") for s in (BSS, CPD)) and gen_of(BSS) == gen_of(CPD) == 2026121022,
+ck("cb-gen ≥ 2026121022 ở dòng 2 của bluestream.py và cloudphoned.py (11/12h: cloudphoned đã lên 2026121102)",
+   all(s.split("\n")[1].startswith("# cb-gen: ") for s in (BSS, CPD)) and gen_of(BSS) >= 2026121022 and gen_of(CPD) >= 2026121022,
    (BSS.split("\n")[1][:30], CPD.split("\n")[1][:30]))
 raw = {p: open(os.path.join(ROOT, *p), "rb").read() for p in (("windows", "bluestream.py"), ("cloudphoned.py",))}
 ck("bluestream.py / cloudphoned.py không lẫn kiểu xuống dòng (toàn CRLF như máy Windows, hoặc toàn LF như kho GitHub / CI Linux)",

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121101 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121102 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # vnrelay.py — 30/11a · VPS TRUNG CHUYỂN NỘI ĐỊA (đường trong nước cho web / iPhone) — MÁY CHỦ TỰ CÀI, không phải dán lệnh từng máy.
 #
 # VPS trong nước chạy frps + Caddy (tên miền mây xám). Mỗi máy chủ Windows chạy frpc.exe (tác vụ "CloudBlue-FRP", tự chạy khi Windows
@@ -17,9 +17,10 @@
 #     thông rồi mới ghi RELAY_WSS / RELAY_DIRECT (không thông thì không đụng đường khách đang đi);
 #   • admin đổi mã FRP / đổi VPS / tắt trên web → mọi máy chủ tự làm theo (≤ 30 phút); frpc chết → bật lại;
 #   • VPS hỏng 2 lượt liền → tạm quay về đường cũ, VPS sống lại → tự bật lại.
+#   • 11/12h: VPS sắp hết băng thông tháng (≥ 97% hạn mức, đọc https://<host>/cb-bw.json + settings.data.relay_vps) → tạm đỗ TRƯỚC khi bị cắt, mua thêm / sang tháng (< ngưỡng − 2%) → tự bật lại.
 # Ai gọi: sua-tat-ca.py (mỗi lần cập nhật) · cloudphoned (30 phút / lần, --tu-dong) · tay: python vnrelay.py   (--chi-kiem = chỉ xem).
 # KHÔNG BAO GIỜ in mã FRP / địa chỉ VPS ra màn hình hay nhật ký.
-import os, sys, re, io, json, time, hashlib, socket, struct, subprocess, zipfile
+import os, sys, re, io, json, math, time, hashlib, socket, struct, subprocess, zipfile
 import urllib.request, urllib.error, urllib.parse
 
 VNRELAY_VER = "06/12e"
@@ -40,6 +41,10 @@ UA = "cloudblue-vnrelay"
 FRP_URL = "https://github.com/fatedier/frp/releases/download/v{v}/frp_{v}_windows_amd64.zip"
 FRP_SUMS = "https://github.com/fatedier/frp/releases/download/v{v}/frp_sha256_checksums.txt"
 PARK_AFTER = 2                                       # số lượt liền đường qua VPS không thông → tạm quay về đường cũ
+BW_PARK_PCT = 97.0                                   # 11/12h: phần trăm hạn mức tháng thì tạm đỗ
+BW_RESUME_GAP = 2.0                                  # đã đỗ vì băng thông thì chỉ bật lại khi pct < ngưỡng − 2 (chống bật/tắt liên tục)
+BW_MAX_AGE = 3 * 3600                                # bộ đếm cũ hơn mức này thì coi như không biết
+RELAY_KEYS = ("RELAY_WSS", "RELAY_DIRECT", "RELAY_UDP", "RELAY_TURN", "RELAY_TURN_KEY")
 TOP_OURS = ("serveraddr", "serverport", "auth.method", "auth.token", "token", "loginfailexit", "log.to", "log.level", "log.maxdays")
 
 
@@ -344,6 +349,51 @@ def log_hint():
     return "ok" if p_ok >= 0 else ""
 
 
+def bw_get(url, t=8, cap=4096):
+    """11/12h: đọc bộ đếm băng thông công khai trên VPS qua urllib. Quá cap hoặc lỗi → None."""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=t) as r:
+            data = r.read(cap + 1)
+        return data if len(data) <= cap else None
+    except Exception:
+        return None
+
+
+def bw_read(c, row, now=None):
+    """11/12h: đọc băng thông tháng của VPS (cb-bw.json) + hạn mức/ngưỡng ghi đè trên web (settings.data.relay_vps). Không biết → None."""
+    try:
+        if str(c.get("RELAY_BW_GUARD", "1")).strip() == "0": return None
+        if now is None: now = time.time()
+        code, rows = sb(c, "GET", "settings?id=eq.1&select=rv:data->relay_vps")
+        rv = rows[0].get("rv") if (code == 200 and isinstance(rows, list) and rows and isinstance(rows[0], dict) and isinstance(rows[0].get("rv"), dict)) else {}
+        if rv.get("bw_guard") is False: return None
+        x = rv.get("bw_pct")
+        park_pct = float(x) if (isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and 50 <= x <= 100) else BW_PARK_PCT
+        q = rv.get("quota_gb")
+        q_over = float(q) if (isinstance(q, (int, float)) and not isinstance(q, bool) and math.isfinite(q) and 0 < q <= 1_000_000) else 0.0
+        url = "https://%s/cb-bw.json" % row["host"]
+        data = bw_get(url)
+        if data is None: return None
+        j = json.loads(data.decode("utf-8", "replace"))
+        if not isinstance(j, dict): return None
+        used = j.get("used_gb")
+        if isinstance(used, bool) or not isinstance(used, (int, float)) or not math.isfinite(used) or used < 0: return None
+        ts = j.get("t")
+        if isinstance(ts, bool) or not isinstance(ts, (int, float)) or not math.isfinite(ts) or ts <= 0 or abs(now - ts) > BW_MAX_AGE: return None
+        mo = j.get("month")
+        if mo and isinstance(mo, str) and mo != time.strftime("%Y-%m", time.gmtime(now + 7 * 3600)): return None
+        if q_over > 0:
+            quota = q_over
+        else:
+            jq = j.get("quota_gb")
+            if isinstance(jq, bool) or not isinstance(jq, (int, float)) or not math.isfinite(jq) or jq <= 0: return None
+            quota = float(jq)
+        return {"pct": round(used / quota * 100, 1), "used": round(float(used), 1), "quota": round(quota, 1), "park_pct": park_pct}
+    except Exception:
+        return None
+
+
 def probe(host, n, path="/v2/stream", t=8):
     """Thử CẢ đường: VPS (Caddy) → frps → frpc máy này → cổng WebSocket của phát hình. True thông · False không · None không thử được."""
     try:
@@ -596,6 +646,13 @@ def step():
         other = n_clash(c, node, n)
         if other: return done("err", f"số n{n} trùng với máy chủ {other[:30]} — không tự cài (đổi NODE_ID 1 trong 2 máy)", n=n, rev=rev)
     host, path = str(row["host"]), str(row["wss_path"])
+    bw = bw_read(c, row)                                            # 11/12h: VPS sắp hết băng thông tháng → tạm đỗ TRƯỚC khi nhà cung cấp cắt mạng
+    if bw and (bw["pct"] >= bw["park_pct"] or (prev.get("bw_park") and bw["pct"] >= bw["park_pct"] - BW_RESUME_GAP)):
+        had = any((c.get(k) or "").strip() for k in RELAY_KEYS)
+        msg = f"n{n}: VPS sắp hết băng thông tháng ({bw['pct']:g}% · {bw['used']:g}/{bw['quota']:g} GB) → TẠM quay về đường cũ — mua thêm + sửa hạn mức (admin › 🛰) là tự bật lại"
+        if ONLY_CHECK: return done("err", msg + (" (lần chạy thật sẽ đỗ)" if had else ""), n=n, rev=rev, parked=1, bw=bw["pct"])
+        if had: conf_set({k: "" for k in RELAY_KEYS})
+        return done("err", msg, n=n, rev=rev, parked=1, bw_park=1, bw=bw["pct"])
     lws = _int(c.get("STREAM_WS_PORT"), 8020) or 8020; ltls = _int(c.get("STREAM_PORT"), 8189) or 8189; ludp = udp_port(c)
     want_p = {"n%d-ws" % n: (lws, int(row["ws_base"]) + n), "n%d-tls" % n: (ltls, int(row["tls_base"]) + n)}
     if ludp: want_p["n%d-udp" % n] = (ludp, int(row["tls_base"]) + n)       # 06/12e: UDP cùng số cổng với n<N>-tls (TCP/UDP không đụng nhau)
@@ -661,7 +718,7 @@ def step():
         say("   · đường tới VPS: " + " · ".join(x for x in (("trễ %s ms" % net["rtt"]) if net.get("rtt") is not None else "",
                                                              ("cả vòng %s Mbps" % net["mbps"]) if net.get("mbps") is not None else "") if x))
     if ludp: net["udp"] = 1                                          # 06/12e: có đường UDP/WebRTC qua VPS (thẻ máy chủ)
-    return done("on", f"đang đi {host} (n{n})" + (" · UDP qua VPS" if ludp else "") + (" — vừa làm: " + ", ".join(x for x in did if x) if did else ""), n=n, rev=rev, **net)
+    return done("on", f"đang đi {host} (n{n})" + (" · UDP qua VPS" if ludp else "") + (" — vừa làm: " + ", ".join(x for x in did if x) if did else ""), **({"bw": bw["pct"]} if bw else {}), n=n, rev=rev, **net)
 
 
 def main():
