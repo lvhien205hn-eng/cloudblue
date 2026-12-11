@@ -1,0 +1,31 @@
+E1 như hiện nay (ép đổi cỡ) · game 4 không đổi cỡ: cửa sổ freeform 640x405 · app thấy 640x361 · khung game 640x405 → TRÀN VIỀN (app bị ép nhỏ, khung game không co)
+E1 kết quả=tran
+E2 tắt ép đổi cỡ + cho app không đổi cỡ vào cửa sổ · game 4: cửa sổ freeform 640x405 · app thấy 640x361 · khung game 640x405 → TRÀN VIỀN (app bị ép nhỏ, khung game không co)
+E2 kết quả=tran
+E3a cùng cài đặt E2 · game 5 KHAI BÁO đổi cỡ được: cửa sổ freeform 640x418 · app thấy 640x374 · khung game 1280x616 → TRÀN VIỀN (app bị ép nhỏ, khung game không co)
+E3a kết quả=tran
+E3 lệnh am compat: Enabled change 181136395 for vn.cloudblue.wintest5.
+E3b + am compat FORCE_NON_RESIZE_APP · game 5: cửa sổ freeform 640x418 · app thấy 1280x596 · khung game 1280x616 → TRÀN VIỀN (app bị ép nhỏ, khung game không co) · compat: mSizeCompatScale=0.5 mSizeCompatBounds=Rect(0, 26 - 640, 346)
+E3b kết quả=tran
+E4 đổi cài đặt lúc game đang chạy · game 4: cửa sổ freeform 640x405 · app thấy 640x361 · khung game 640x405 → TRÀN VIỀN (app bị ép nhỏ, khung game không co)
+E4 kết quả=tran
+E5 lệnh am compat --no-kill: Enabled change 181136395 for vn.cloudblue.wintest5.
+E5 am compat --no-kill lúc game đang chạy rồi thu nhỏ · game 5: cửa sổ freeform 640x418 · app thấy 1280x596 · khung game 1280x616 → TRÀN VIỀN (app bị ép nhỏ, khung game không co) · compat: mSizeCompatScale=0.5 mSizeCompatBounds=Rect(0, 26 - 640, 346)
+E5 kết quả=tran · game không bị tắt=True
+E6 mở lại game trong cửa sổ: chỗ cũ (0, 26, 640, 431) · mở lại vào (0, 0, 640, 1280) (chỗ khác → đổi cỡ ngay)
+E6 mở lại game trong cửa sổ · game 4: cửa sổ freeform 640x405 · app thấy 640x361 · khung game 640x1280 → TRÀN VIỀN (app bị ép nhỏ, khung game không co)
+E6 kết quả=tran
+Bep am task focus (đưa tab lên không gửi lệnh mở): Setting focus to task 42
+Bep0 có 2 tab nhỏ: trạng thái {'3': 'RESUMED', '4': 'RESUMED'} · pid {3: '21525', 4: '21462'}
+Bep1 mở app 1 toàn màn đè lên 15 giây: trạng thái {'1': 'RESUMED', '3': 'STOPPED', '4': 'STOPPED'} · pid giữ nguyên=True · tải lại=False ({3: 1, 4: 2}→{3: 1, 4: 2})
+Bep1 oom_score_adj (càng cao càng dễ bị Android tắt khi thiếu RAM): 3:700 4:900
+Bep2 app mới thành cửa sổ to (đổi=True): trạng thái {'1': 'RESUMED', '3': 'STOPPED', '4': 'STOPPED'} · tải lại=False ({3: 1, 4: 2}) · oom 3:910 4:900
+Bep3 Sắp xếp tab: 200 Đã xếp 3 tab nhỏ (1 cột × 3 hàng). 1 game đã mở lại để vẽ vừa ô mới. · trạng thái {'1': 'RESUMED', '3': 'RESUMED', '4': 'RESUMED'} · pid giữ nguyên=True · tải lại=False (trước Sắp xếp {3: 1, 4: 2} → sau {3: 1, 4: 2})
+Bep nhật ký app 3/4: 12-11 19:46:13.069 21525 21525 I wintest : n=3 u=0 size=640x1236 · 12-11 19:46:14.503 21525 21525 I wintest : n=3 u=0 size=640x374 · 12-11 19:46:17.374 21462 21462 I wintest : n=4 u=0 pause · 12-11 19:46:17.377 21525 21525 I wintest : n=3 u=0 pause · 12-11 19:46:18.006 21462 21462 I wintest : n=4 u=0 stop · 12-11 19:46:18.007 21525 21525 I wintest : n=3 u=0 stop · 12-11 19:46:44.257 21462 21462 I wintest : n=4 u=0 start · 12-11 19:46:44.257 21462 21462 I wintest : n=4 u=0 resume · 12-11 19:46:44.280 21525 21525 I wintest : n=3 u=0 start · 12-11 19:46:44.280 21525 21525 I wintest : n=3 u=0 resume · 12-11 19:46:44.490 21525 21525 I wintest : n=3 u=0 pause · 12-11 19:46:44.490 21525 21525 I wintest : n=3 u=0 stop · 12-11 19:46:44.491 21462 21462 I wintest : n=4 u=0 pause · 12-11 19:46:44.494 21462 21462 I wintest : n=4 u=0 stop · 12-11 19:46:45.635 21462 21462 I wintest : n=4 u=0 start · 12-11 19:46:45.635 21462 21462 I wintest : n=4 u=0 resume · 12-11 19:46:45.656 21525 21525 I wintest : n=3 u=0 start · 12-11 19:46:45.656 21525 21525 I wintest : n=3 u=0 resume
+B am task focus (đưa tab lên không gửi lệnh mở): Setting focus to task 45
+B0 có 2 tab nhỏ: trạng thái {'3': 'RESUMED', '4': 'RESUMED'} · pid {3: '22581', 4: '22523'}
+B1 mở app 1 toàn màn đè lên 15 giây: trạng thái {'1': 'RESUMED', '3': 'STOPPED', '4': 'STOPPED'} · pid giữ nguyên=True · tải lại=False ({3: 1, 4: 2}→{3: 1, 4: 2})
+B1 oom_score_adj (càng cao càng dễ bị Android tắt khi thiếu RAM): 3:700 4:900
+B2 app mới thành cửa sổ to (đổi=True): trạng thái {'1': 'RESUMED', '3': 'STOPPED', '4': 'STOPPED'} · tải lại=False ({3: 1, 4: 2}) · oom 3:910 4:900
+B3 Sắp xếp tab: 200 Đã xếp 3 tab nhỏ (1 cột × 3 hàng). 1 game đã mở lại để vẽ vừa ô mới. · trạng thái {'1': 'RESUMED', '3': 'RESUMED', '4': 'RESUMED'} · pid giữ nguyên=True · tải lại=False (trước Sắp xếp {3: 1, 4: 2} → sau {3: 1, 4: 2})
+B nhật ký app 3/4: 12-11 19:47:07.189 22581 22581 I wintest : n=3 u=0 size=640x1236 · 12-11 19:47:08.673 22581 22581 I wintest : n=3 u=0 size=640x374 · 12-11 19:47:11.539 22523 22523 I wintest : n=4 u=0 pause · 12-11 19:47:11.547 22581 22581 I wintest : n=3 u=0 pause · 12-11 19:47:12.097 22581 22581 I wintest : n=3 u=0 stop · 12-11 19:47:12.097 22523 22523 I wintest : n=4 u=0 stop · 12-11 19:47:38.330 22523 22523 I wintest : n=4 u=0 start · 12-11 19:47:38.330 22523 22523 I wintest : n=4 u=0 resume · 12-11 19:47:38.394 22581 22581 I wintest : n=3 u=0 start · 12-11 19:47:38.394 22581 22581 I wintest : n=3 u=0 resume · 12-11 19:47:38.626 22523 22523 I wintest : n=4 u=0 pause · 12-11 19:47:38.627 22581 22581 I wintest : n=3 u=0 pause · 12-11 19:47:38.627 22523 22523 I wintest : n=4 u=0 stop · 12-11 19:47:38.627 22581 22581 I wintest : n=3 u=0 stop · 12-11 19:47:39.727 22523 22523 I wintest : n=4 u=0 start · 12-11 19:47:39.728 22523 22523 I wintest : n=4 u=0 resume · 12-11 19:47:39.790 22581 22581 I wintest : n=3 u=0 start · 12-11 19:47:39.790 22581 22581 I wintest : n=3 u=0 resume
