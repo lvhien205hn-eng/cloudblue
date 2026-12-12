@@ -165,6 +165,16 @@ body.rot .toast{bottom:calc(14px + var(--sab))}
    (vẫn trong cú chạm). iOS bật bàn phím cho ô nhìn thấy được; nếu vẫn chưa lên, khách chạm thẳng vào thanh là lên. Vị trí: kbvPlace(). */
 body.kbv #kb{z-index:40;opacity:1;height:42px;padding:10px 12px;border:1px solid rgba(143,208,255,.55);border-radius:12px;outline:0;background:rgba(10,16,40,.94);color:#fff;caret-color:#8fd0ff;font-family:var(--font);line-height:20px;overflow:hidden;box-shadow:0 6px 22px rgba(0,0,0,.5)}
 body.kbv .toast{bottom:calc(124px + var(--sab))}            /* lời nhắc nằm trên thanh gõ, không che thanh */
+/* 12/12c (web-3.49) · #112: chạm ô chữ trong máy → bàn phím tự lên. Lúc CHỜ (kbarm): ô gõ giữ tiêu điểm với inputmode=none (không bàn phím, không thấy gì)
+   ở đúng chỗ thanh gõ — iOS chỉ bỏ qua ô 2 px nằm dưới mọi lớp. Máy báo ô chữ được chọn → đổi inputmode → bàn phím lên + hiện thanh gõ (kbv).
+   Bàn phím chưa lên (iPhone chặn bật bằng mã) → thanh gõ nháy + "Chạm vào đây để gõ": cú chạm THẬT của khách thì iOS luôn bật. */
+body.kbarm:not(.kbv) #kb{z-index:1;opacity:0;height:42px;pointer-events:none}
+#kbh{position:fixed;z-index:41;display:flex;align-items:center;justify-content:center;gap:6px;height:42px;border-radius:12px;pointer-events:none;
+  font:600 15px/1 var(--font);color:#fff;background:linear-gradient(90deg,rgba(47,140,255,.92),rgba(80,170,255,.92));box-shadow:0 6px 22px rgba(0,0,0,.45);
+  animation:kbh-p 1.1s cubic-bezier(.2,.8,.2,1) infinite alternate}
+#kbh[hidden]{display:none}
+@keyframes kbh-p{from{transform:scale(1);opacity:1}to{transform:scale(1.03);opacity:.82}}
+@media (prefers-reduced-motion:reduce){#kbh{animation:none}}
 
 .ovl{position:absolute;inset:0;display:grid;place-items:center;padding:24px;background:rgba(3,6,16,.62);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);overflow:hidden}
 .ovl-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.35;pointer-events:none;z-index:0}
@@ -580,6 +590,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
     </button>
   </nav>
   <textarea id="kb" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Gõ chữ vào máy"></textarea>
+  <div id="kbh" hidden aria-hidden="true">⌨ <span>Chạm vào đây để gõ</span></div>
   <input type="file" id="apkf" accept=".apk,.xapk,.apks,.apkm,application/vnd.android.package-archive" hidden>
 </section>
 
@@ -665,6 +676,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
     </div>
     <label class="rsw" for="m-land" id="m-land-row" hidden style="margin-top:8px"><span><b>Tự hiện màn ngang</b><small>Máy đang ngang (game) → hình tự xoay ngang to hết màn, cầm ngang điện thoại là chơi — khỏi bật xoay màn hình rồi xoay điện thoại mỗi lần vào</small></span><input type="checkbox" class="tg" id="m-land" role="switch"></label>
     <button type="button" class="lnk" data-a="landflip" id="m-land-flip" hidden>⇅ Hình bị ngược? Đảo chiều màn ngang</button>
+    <label class="rsw" for="m-kbauto" id="m-kbauto-row" hidden style="margin-top:8px"><span><b>Chạm ô chữ là hiện bàn phím</b><small>Chạm vào ô nhập chữ trong máy (tên, mật khẩu, khung chat…) → bàn phím điện thoại tự hiện, gõ thẳng vào ô — khỏi bấm ⌨</small></span><input type="checkbox" class="tg" id="m-kbauto" role="switch"></label>
     <!-- web-3.21: cài đặt dải vuốt chuyển máy (lưu cb_swr) -->
     <div id="m-swr-box" data-noi18n style="margin-top:8px">
       <label class="rsw" for="m-swr-on"><span><b id="m-swr-t">Dải vuốt chuyển máy</b><small id="m-swr-d">Vuốt lên / xuống ở mép màn hình để qua máy khác nhanh</small></span><input type="checkbox" class="tg" id="m-swr-on" role="switch"></label>
@@ -901,7 +913,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.48";                // web-3.48 · 11/12j (#96 video khách iPhone): thanh gõ hiện, ô gõ nhận tiêu điểm mà iPhone KHÔNG bật bàn phím → sau 1 s tự chuyển sang hộp "Gõ chữ vào máy" KHÔNG focus sẵn (khách chạm vào ô = iOS chắc chắn bật bàn phím), nhớ 3 ngày: ⌨ mở thẳng hộp · web-3.47 · 11/12g (#92 video khách): iPhone / iPad bấm ⌨ → thôi xoay + hiện thanh gõ thật trên thanh công cụ rồi mới focus (ô ẩn 2 px iOS bỏ qua) · web-3.46 · 11/12f: iPhone / iPad bấm ⌨ Bàn phím không lên bàn phím (ô gõ ẩn thừa hưởng -webkit-user-select:none của trang xem máy → nay đặt text) · web-3.45 · 11/12a: #74 Kiểu hiển thị (auto / fit / fill, cb_disp) — tự kéo vừa toàn màn trên điện thoại khi tỉ lệ lệch ít (1,005 < r ≤ 1,32) · web-3.44 10/12p: Clone tab tạo bao nhiêu bản cũng được — vượt sức RAM thì hỏi trước (máy yếu mở cùng lúc nhiều bản có thể sập) · Android 12 tối đa 2 bản · web-3.43 10/12: Clone tab — máy ít RAM hỏi tắt bản chính trước khi mở bản clone (hết mất hình) · web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
+const VER = "web-3.49";                // web-3.49 · 12/12c (#112 video chủ shop iPhone 13:39): chạm vào ô nhập chữ trong máy → bàn phím TỰ LÊN, gõ thẳng vào ô (máy chủ báo ô đang chọn — S_IME), chạm ra ngoài tự cụp · bỏ hộp "Gõ chữ vào máy" + OK (iPhone chặn bật bằng mã → thanh gõ nháy "Chạm vào đây để gõ") · ⋯ "Chạm ô chữ là hiện bàn phím" · chữ không dấu ở hộp Gõ chữ đi như phím thật (không qua bộ nhớ copy) · web-3.48 · 11/12j (#96 video khách iPhone): thanh gõ hiện, ô gõ nhận tiêu điểm mà iPhone KHÔNG bật bàn phím → sau 1 s tự chuyển sang hộp "Gõ chữ vào máy" KHÔNG focus sẵn (khách chạm vào ô = iOS chắc chắn bật bàn phím), nhớ 3 ngày: ⌨ mở thẳng hộp · web-3.47 · 11/12g (#92 video khách): iPhone / iPad bấm ⌨ → thôi xoay + hiện thanh gõ thật trên thanh công cụ rồi mới focus (ô ẩn 2 px iOS bỏ qua) · web-3.46 · 11/12f: iPhone / iPad bấm ⌨ Bàn phím không lên bàn phím (ô gõ ẩn thừa hưởng -webkit-user-select:none của trang xem máy → nay đặt text) · web-3.45 · 11/12a: #74 Kiểu hiển thị (auto / fit / fill, cb_disp) — tự kéo vừa toàn màn trên điện thoại khi tỉ lệ lệch ít (1,005 < r ≤ 1,32) · web-3.44 10/12p: Clone tab tạo bao nhiêu bản cũng được — vượt sức RAM thì hỏi trước (máy yếu mở cùng lúc nhiều bản có thể sập) · Android 12 tối đa 2 bản · web-3.43 10/12: Clone tab — máy ít RAM hỏi tắt bản chính trước khi mở bản clone (hết mất hình) · web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -2126,13 +2138,15 @@ function onMsg(buf) {
   if (t === T.WELCOME) { if (P.cx) P.cx.welAt = Date.now(); const j = json(p); P.srv = j; P.wfps = +j.fps || 0; if (j.w && j.h) { P.vw = j.w; P.vh = j.h; worSave(P.id, j.w, j.h); layout(); } setName(j.name, j.android); if (j.android && P.kind !== "pc") $("m-sub").textContent = "Android " + j.android;
     if (TILE && T_KBPS) sendJSON(T.QUALITY, { q: P.q, fps: T_FPS, kbps: T_KBPS });                // web-1.8: ô nhỏ (lưới ≥ 5 máy) → trần băng thông
     RT.want = !!j.rtc; if (RT.want) rtcSiteChk(); if (RT.want && rtcCan()) rtcStart();             // 06/12a: máy chủ có đường UDP → mở song song, có hình UDP mới chuyển
+    imeHello(j);                                                                                   // 12/12c · #112: máy chủ báo được ô chữ → xin theo dõi
     return; }
   if (t === T.SIZE) { const j = json(p); if (j.w && j.h) { P.vw = j.w; P.vh = j.h; worSave(P.id, j.w, j.h); layout(); } P.needKey = true; return; }
   if (t === T.CLIPBOARD) { const s = dec8.decode(p); if (s) onPhoneClip(s); return; }
   if (t === T.PONG) { if (p.length >= 8) P.rtt = Math.max(0, Date.now() - Number(new DataView(p.buffer, p.byteOffset, 8).getBigUint64(0))); return; }
   if (t === T.ERROR) return onErr(json(p));
   if (t === T_RTC_S) return rtcMsg(json(p));
-  if (t === T.STATS) { const j = json(p); P.sst = j; P.sstT = Date.now(); P.srv = Object.assign(P.srv || {}, j); gfxNote(j); return; }
+  if (t === T_IME_S) return imeMsg(json(p));                                         // 12/12c · #112: máy báo ô nhập chữ đang được chọn
+  if (t === T.STATS) { const j = json(p); P.sst = j; P.sstT = Date.now(); P.srv = Object.assign(P.srv || {}, j); gfxNote(j); imePc(j); return; }
   if (t === T.MACRO_IN) { if (window._onPcMacroReply) window._onPcMacroReply(json(p)); return; }
   if (t === T.AUDIO_INFO) return audOnInfo(json(p));
   if (t === T.AUDIO) return audOnPkt(p);
@@ -2167,6 +2181,7 @@ function onErr(j) {
    đi UDP qua VPS trung chuyển: máy chủ báo thêm ứng viên "relay" VPS:cổng); admin tắt chung cho mọi khách web: settings.data.rtc = false (nút 📶 ở trang admin, ?rtc=1 vẫn ép bật).
    Chỉ màn điều khiển 1 máy (không ô lưới / xem trước / máy PC). */
 const T_RTC = 0x1E, T_RTC_S = 0x8B;
+const T_IME_S = 0x8C;                               // 12/12c · #112: máy chủ → {ime: 1|0, it: inputType Android, n: lượt chạm}
 const RTC_IN = new Set([0x10, 0x11, 0x12, 0x13, 0x14, 0x18]);           // chạm · phím · chữ · cuộn · lệnh · dán (khớp RTC_INPUT ở máy chủ)
 const HAS_RTC = typeof RTCPeerConnection === "function" && typeof VideoFrame === "function"
   && (typeof MediaStreamTrackProcessor === "function" || (typeof HTMLVideoElement !== "undefined" && "requestVideoFrameCallback" in HTMLVideoElement.prototype));
@@ -3057,13 +3072,15 @@ cv.addEventListener("pointermove", e => {
 }, { passive: false });
 function ptrEnd(e, action) {
   if (P.kind === "pc" && e.pointerType === "mouse") return pcMouse(e, 2);
-  if (pcinOn() && pcinPtr(e, action === 3 ? 3 : 2)) return;
+  if (pcinOn() && pcinPtr(e, action === 3 ? 3 : 2)) { if (action === 1 && !IS_IOS) imeArm(e); return; }
   const p = ptrs.get(e.pointerId); if (!p) return;
   e.preventDefault(); clearTimeout(p.pend); ptrs.delete(e.pointerId);
   const [x, y] = action === 3 ? [p.x, p.y] : rel(e);
   touch(action, p.id, x, y);
+  if (action === 1 && !ptrs.size && !IS_IOS) imeArm(e);    // 12/12c · #112: ngay trong cú chạm — ô gõ chờ sẵn, máy báo ô chữ là bàn phím lên
 }
 cv.addEventListener("pointerup", e => ptrEnd(e, 1), { passive: false });
+cv.addEventListener("touchend", e => { if (IS_IOS && !e.touches.length && e.changedTouches.length) imeArm(e.changedTouches[0]); }, { passive: true });
 cv.addEventListener("pointercancel", e => ptrEnd(e, 3), { passive: false });
 cv.addEventListener("contextmenu", e => e.preventDefault());
 cv.addEventListener("wheel", e => {
@@ -3089,35 +3106,190 @@ let kbvT = 0;
    iPad (hay gắn bàn phím rời: khung nhìn không thấp đi) giữ như 3.47. */
 const IPHONE = KBV && /iPhone|iPod/.test(navigator.userAgent);
 const KBDLG_K = "cb_kbdlg";
-let KBDLG_MS = 1000;
-function kbdlgOn() { const t = +(lsGet(KBDLG_K) || 0); return IPHONE && t > 0 && Date.now() - t < 3 * 864e5; }
-function kbTapDlg() { kbHide(); openDlg("type", null, true); }
+/* 12/12c (web-3.49) · #112 (video chủ shop trên iPhone 13:39: "khách bấm ô nhập chữ phải hiện thẳng bàn phím để gõ"): BỎ hộp "Gõ chữ vào máy" + OK
+   (3.48 mở hộp, khách phải chạm hộp → gõ → OK; chữ còn đi qua bộ nhớ copy nên có máy báo "Đã dán" mà ô vẫn trống).
+   1. Máy chủ mới (WELCOME.ime) → xin "imewatch". Mỗi cú chạm vào màn máy (ngay trong cú chạm) ô gõ giữ sẵn tiêu điểm với inputmode=none
+      (bàn phím CHƯA lên, không thấy gì). Máy báo ô chữ vừa được chọn (S_IME) → đổi inputmode theo ô của máy (chữ / số / điện thoại / email / web)
+      → iOS / Android bật bàn phím luôn, gõ là chữ vào thẳng ô (chữ không dấu đi như phím thật). Chạm ra ngoài ô (máy báo tắt) → bàn phím tự cụp.
+   2. 0,9 giây chưa thấy bàn phím (iPhone chặn bật bằng mã — #96): thanh gõ hiện + nháy "⌨ Chạm vào đây để gõ" → cú chạm THẬT của khách iOS luôn bật.
+   3. ⋯ → "Chạm ô chữ là hiện bàn phím" (cb_kbauto, mặc định bật). Máy PC: theo "ime" trong thông số app máy PC gửi. Máy chủ cũ: bấm ⌨ như trước. */
+try { localStorage.removeItem(KBDLG_K); } catch {}              // 3.48 nhớ "mở thẳng hộp gõ" 3 ngày → bỏ
+function kbdlgOn() { return false; }
+const VK = "virtualKeyboard" in navigator;                     // Chrome / Edge / Samsung Internet Android: bật / cụp bàn phím bằng mã (virtualkeyboardpolicy=manual)
+const TOUCHDEV = (() => { try { return IS_IOS || matchMedia("(pointer:coarse)").matches; } catch { return IS_IOS; } })();
+const IME = { srv: false, on: false, auto: false, it: 0, tapAt: 0, hintT: 0, hint: false, keep: false, h0: 0, hwAt: 0, pcOn: null,
+              ty: -1, fy: -1, sq: "", dis: null, pcAt: 0 };          // ty: chỗ chạm cuối (dọc, 0–1 màn máy) · fy: hàng ô chữ vừa bật · dis: khách tự cụp
+const IME_NEAR = 0.07;                                         // chạm lại cách hàng ô chữ < 7 % chiều cao màn máy = chạm lại ô đó
+const KBAUTO_K = "cb_kbauto";
+function imeAutoOn() { return lsGet(KBAUTO_K) !== "0"; }
+function imeWanted() { return IME.srv && imeAutoOn() && TOUCHDEV && !TILE && !PREVIEW; }
+function imeMode(it) {                                         // inputType Android → inputmode của bàn phím điện thoại khách
+  it = +it || 0; const cls = it & 0xf, v = it & 0xff0;
+  if (cls === 2) return (it & 0x2000) ? "decimal" : "numeric";
+  if (cls === 3) return "tel";
+  if (cls === 1 && (v === 0x20 || v === 0xd0)) return "email";
+  if (cls === 1 && v === 0x10) return "url";
+  return "text";
+}
+function kbOpen() { return document.activeElement === kb && kb.getAttribute("inputmode") !== "none"; }
+function kbUpNow(h0) {                                         // bàn phím ảo đang chiếm màn (khung nhìn thấp đi ≥ 120 px)
+  const vv = window.visualViewport;
+  return !!((vv && innerHeight - vv.height > 120) || (h0 && vpSize()[1] < h0 - 120));
+}
+function imeHello(j) {
+  IME.on = false; IME.pcOn = null; IME.pcAt = 0; IME.dis = null; IME.sq = "";
+  if (P.kind === "pc") { imeMenuPaint(); return; }               // máy PC: app máy PC tự báo ô chữ trong thông số
+  IME.srv = !!(j && j.ime);
+  if (imeWanted()) sendJSON(T.CMD, { cmd: "imewatch", on: 1 });
+  imeMenuPaint();
+}
+function imePc(j) {                                            // máy PC: S_STATS {ime: 0|1, pw} — báo khi đổi / khi có cú chạm mới
+  if (P.kind !== "pc" || !j || j.ime == null) return;
+  if (!IME.srv) { IME.srv = true; imeMenuPaint(); }
+  const on = +j.ime === 1, edge = on !== IME.pcOn, tap = IME.tapAt > IME.pcAt;
+  IME.pcOn = on;
+  if (!edge && !(on && tap)) return;
+  IME.pcAt = IME.tapAt;
+  imeMsg({ ime: on ? 1 : 0, it: j.pw ? 0x81 : 1, pc: 1 });
+}
+const KBARM_BAD_K = "cb_kbarm_bad";
+function imeArmOk() { const t = +(lsGet(KBARM_BAD_K) || 0); return !(t > 0 && Date.now() - t < 7 * 864e5); }
+function imeArm(e) {                                           // gọi trong cú chạm (nhấc tay khỏi màn máy) — e: PointerEvent / Touch (iOS)
+  IME.tapAt = Date.now();
+  try { IME.ty = e && e.clientY != null ? rel(e)[1] : -1; } catch { IME.ty = -1; }
+  if (!imeWanted() || !imeArmOk() || (e && e.pointerType === "mouse") || document.activeElement === kb) return;
+  if (!$("dlg").hidden || !$("menu").hidden || document.body.dataset.view !== "v-play") return;
+  if (IME.hint) kbHint(false);                                   // đang nhắc "Chạm vào đây để gõ" mà khách chạm màn máy → bỏ nhắc, giữ ô chờ lại
+  if (KBV) { document.body.classList.add("kbarm"); kbvPlace(); }
+  kb.setAttribute("inputmode", "none");
+  if (VK) try { kb.virtualKeyboardPolicy = "manual"; } catch {}
+  kb.value = SENT; kbPrev = SENT;
+  const h0 = vpSize()[1];
+  try { kb.focus({ preventScroll: true }); } catch {}
+  if (document.activeElement !== kb) { document.body.classList.remove("kbarm"); return; }
+  IME.h0 = h0;
+  setTimeout(() => {                                           // máy nào giữ ô chờ mà vẫn hiện thanh ˄˅ Xong (khung nhìn thấp đi) → thôi giữ 7 ngày,
+    if (document.activeElement !== kb || IME.on || kb.getAttribute("inputmode") !== "none") return;   // dùng "Chạm vào đây để gõ"
+    const d = h0 - vpSize()[1];
+    if (d > 20) { lsSet(KBARM_BAD_K, String(Date.now())); kbHide(); }
+  }, 450);
+}
+function imeMsg(j) {
+  if (!j || TILE) return;
+  IME.srv = true;
+  if (!imeAutoOn()) return;
+  const on = +j.ime === 1, sq = j.sq ? String(j.sq) : "", fresh = !!sq && sq !== IME.sq;   // fresh: app trong máy vừa XIN HIỆN bàn phím lần mới
+  if (sq) IME.sq = sq;
+  if (!on) {
+    IME.dis = null;
+    const was = IME.on; IME.on = false;
+    if (was && IME.auto) imeKbDown();
+    return;
+  }
+  const it = +j.it || 0;
+  if (kbOpen()) { IME.it = it; IME.on = true; const m = imeMode(it); if (kb.getAttribute("inputmode") !== m) kb.setAttribute("inputmode", m); return; }
+  if (Date.now() - IME.tapAt > (j.pc ? 4000 : 3000)) return;     // chỉ bật theo cú chạm vừa rồi — không tự bật khi khách đang không làm gì
+  const d = IME.dis, near = !!d && IME.ty >= 0 && d.fy >= 0 && Math.abs(IME.ty - d.fy) < IME_NEAR;
+  if (d && !fresh && d.it === it && !near) return;               // khách vừa tự cụp bàn phím, ô cũ vẫn chọn, chạm chỗ khác → KHÔNG bật lại
+  IME.dis = null; IME.it = it; IME.on = true; IME.fy = IME.ty; imeKbUp();
+}
+function imeKbUp() {
+  IME.auto = true; clearTimeout(IME.hintT);
+  if (document.activeElement !== kb) return kbHint(true);       // chưa giữ được tiêu điểm → nhắc chạm vào thanh gõ
+  if (KBV) { document.body.classList.add("kbv"); if (isRot()) fitApp(); kbvPlace(); }
+  kb.setAttribute("inputmode", imeMode(IME.it));
+  if (VK && kb.virtualKeyboardPolicy === "manual") try { navigator.virtualKeyboard.show(); } catch {}
+  $("kb-btn").classList.add("on");
+  const h0 = IME.h0;
+  IME.hintT = setTimeout(() => {
+    if (!IME.auto || !IME.on || kbUpNow(h0) || Date.now() - IME.hwAt < 120000) return;   // đã lên · iPad gắn bàn phím rời thì khỏi nhắc
+    kbHint(true);
+  }, 900);
+}
+function imeKbDown() {
+  IME.auto = false; clearTimeout(IME.hintT); kbHint(false);
+  if (document.activeElement === kb) {
+    kb.setAttribute("inputmode", "none");
+    if (VK && kb.virtualKeyboardPolicy === "manual") try { navigator.virtualKeyboard.hide(); } catch {}
+  }
+  $("kb-btn").classList.remove("on"); kbvOff();
+}
+function kbHint(on) {                                          // thanh gõ thật + "⌨ Chạm vào đây để gõ" (cú chạm của khách = bàn phím chắc chắn lên)
+  const h = $("kbh"); clearTimeout(IME.hintT);
+  if (!on) { if (IME.hint) { IME.hint = false; h.hidden = true; } return; }
+  IME.hint = true;
+  kb.setAttribute("inputmode", imeMode(IME.it));
+  if (VK) try { kb.virtualKeyboardPolicy = "auto"; } catch {}
+  document.body.classList.add("kbv"); if (isRot()) fitApp(); kbvPlace();
+  if (document.activeElement === kb) { IME.keep = true; kb.blur(); IME.keep = false; }    // bỏ tiêu điểm cũ → cú chạm của khách là focus mới
+  kb.value = SENT; kbPrev = SENT; h.hidden = false; kbvPlace();
+  IME.hintT = setTimeout(() => { if (IME.hint && document.activeElement !== kb) { kbHint(false); kbvOff(); } }, 9000);
+}
+function imeMenuPaint() {
+  const row = $("m-kbauto-row"), sw = $("m-kbauto"); if (!row || !sw) return;
+  row.hidden = !(TOUCHDEV && !TILE && IME.srv); sw.checked = imeAutoOn();
+}
 function kbvPlace() {                            // thanh gõ: mép dưới khung hình = ngay trên thanh công cụ (cầm dọc) · cạnh dưới (cầm ngang)
-  if (!document.body.classList.contains("kbv")) return;
+  const bc = document.body.classList; if (!bc.contains("kbv") && !bc.contains("kbarm")) return;
   const st = $("stage"); if (!st) return;
   const r = st.getBoundingClientRect(), w = Math.max(140, Math.min(560, r.width - 16));
-  kb.style.left = Math.round(r.left + (r.width - w) / 2) + "px"; kb.style.width = Math.round(w) + "px";
-  kb.style.top = Math.round(Math.max(r.top + 4, r.bottom - 50)) + "px";
+  const L0 = Math.round(r.left + (r.width - w) / 2), T0 = Math.round(Math.max(r.top + 4, r.bottom - 50));
+  kb.style.left = L0 + "px"; kb.style.width = Math.round(w) + "px"; kb.style.top = T0 + "px";
+  const h = $("kbh"); if (h && !h.hidden) { h.style.left = L0 + "px"; h.style.width = Math.round(w) + "px"; h.style.top = T0 + "px"; }
 }
-function kbvOff() { clearTimeout(kbvT); if (!document.body.classList.contains("kbv")) return; document.body.classList.remove("kbv"); kb.style.left = kb.style.top = kb.style.width = ""; }
-function kbShow() {
+function kbvOff() {
+  clearTimeout(kbvT); if (IME.hint) kbHint(false);
+  if (!document.body.classList.contains("kbv")) return; document.body.classList.remove("kbv");
+  if (document.body.classList.contains("kbarm")) kbvPlace(); else kb.style.left = kb.style.top = kb.style.width = "";
+}
+function kbShow() {                              // ⌨ (bấm tay): bật bàn phím ngay trong cú chạm
+  kbHint(false); IME.auto = false; IME.dis = null;
   if (KBV) { document.body.classList.add("kbv"); if (isRot()) fitApp(); kbvPlace(); }      // thôi xoay ngang + hiện thanh TRƯỚC khi focus
+  kb.setAttribute("inputmode", imeMode(IME.on ? IME.it : 0));
+  if (VK) try { kb.virtualKeyboardPolicy = "auto"; } catch {}
+  if (document.activeElement === kb) { IME.keep = true; kb.blur(); IME.keep = false; }   // đang chờ ô chữ (inputmode none) → focus lại trong cú chạm
   kb.value = SENT; kbPrev = SENT; kb.focus({ preventScroll: true }); try { kb.setSelectionRange(kb.value.length, kb.value.length); } catch {} $("kb-btn").classList.add("on");
-  if (KBV && PHONE) {                            // 1 s sau khung nhìn chưa thấp đi (bàn phím chưa lên): iPhone → hộp gõ (11/12j) · iPad → nhắc chạm vào thanh
+  if (KBV && PHONE) {                            // 1 s sau khung nhìn chưa thấp đi (bàn phím chưa lên) → thanh gõ nháy "Chạm vào đây để gõ" (12/12c: thay hộp gõ 3.48)
     const h0 = vpSize()[1]; clearTimeout(kbvT);
     kbvT = setTimeout(() => {
-      const down = vpSize()[1] > h0 - 120;
-      if (!down) { if (IPHONE) lsSet(KBDLG_K, "0"); return; }                                  // bàn phím đã lên → máy này focus bằng mã được
+      if (kbUpNow(h0) || Date.now() - IME.hwAt < 120000) return;
       if (document.activeElement !== kb || !document.body.classList.contains("kbv")) return;
-      if (IPHONE) { lsSet(KBDLG_K, String(Date.now())); return kbTapDlg(); }
-      toast(L("Bàn phím chưa hiện? Chạm vào ô gõ ngay trên thanh công cụ.", "Keyboard not showing? Tap the typing box just above the toolbar."), null, 5000);
-    }, KBDLG_MS);
+      kbHint(true);
+    }, 1000);
   }
 }
-function kbHide() { if (document.activeElement === kb) kb.blur(); $("kb-btn").classList.remove("on"); kbvOff(); }
-kb.addEventListener("blur", () => { $("kb-btn").classList.remove("on"); kbvOff(); });
+function kbHide() { kbHint(false); IME.auto = false; if (document.activeElement === kb) kb.blur(); $("kb-btn").classList.remove("on"); kbvOff(); document.body.classList.remove("kbarm"); }
+kb.addEventListener("blur", () => {
+  if (IME.keep) return;
+  if (IME.on && kb.getAttribute("inputmode") !== "none") IME.dis = { it: IME.it, fy: IME.fy };
+  document.body.classList.remove("kbarm"); IME.auto = false;
+  if (IME.hint) return;                                          // đang nhắc chạm thanh gõ: giữ thanh
+  $("kb-btn").classList.remove("on"); kbvOff();
+});
+kb.addEventListener("focus", () => {
+  if (!IME.hint) return;                                         // khách chạm vào thanh gõ → bàn phím lên, thôi nhắc
+  kbHint(false); IME.auto = IME.on; document.body.classList.add("kbv"); kbvPlace(); $("kb-btn").classList.add("on");
+});
+kb.addEventListener("keydown", e => { if (e.key && e.key.length === 1 && !kbUpNow(IME.h0)) IME.hwAt = Date.now(); });   // gõ bằng bàn phím rời (iPad)
+let kbUpSeen = false;
+function kbVv() {
+  if (document.activeElement !== kb || kb.getAttribute("inputmode") === "none") { kbUpSeen = false; return; }
+  if (kbUpNow(IME.h0)) { kbUpSeen = true; return; }
+  if (!kbUpSeen || IS_IOS) return;                               // iPhone: cụp bàn phím = bỏ tiêu điểm (sự kiện blur ở trên)
+  kbUpSeen = false;
+  if (IME.on) IME.dis = { it: IME.it, fy: IME.fy };
+  kb.setAttribute("inputmode", "none"); IME.auto = false; $("kb-btn").classList.remove("on"); kbvOff();
+}
+if (window.visualViewport) visualViewport.addEventListener("resize", () => setTimeout(kbVv, 60));
+$("m-kbauto").addEventListener("change", e => {
+  lsSet(KBAUTO_K, e.target.checked ? "1" : "0");
+  if (P.kind !== "pc" && IME.srv) sendJSON(T.CMD, { cmd: "imewatch", on: e.target.checked ? 1 : 0 });
+  if (!e.target.checked && IME.auto) imeKbDown();
+  toast(e.target.checked ? L("Bật: chạm vào ô nhập chữ trong máy là bàn phím hiện.", "On: tap a text field on the phone and the keyboard appears.")
+                         : L("Tắt: bấm ⌨ để hiện bàn phím.", "Off: tap ⌨ to show the keyboard."));
+});
 let kbDownAt = 0;                                 // 11/12g: nhấn ⌨ lúc ô gõ đang mở = TẮT — Safari / iOS / Chrome bỏ tiêu điểm ô gõ ngay lúc nhấn nút
-$("kb-btn").addEventListener("pointerdown", () => { kbDownAt = document.activeElement === kb ? Date.now() : 0; });   // (trước sự kiện click) → trước đây bấm lần 2 lại mở lại
+$("kb-btn").addEventListener("pointerdown", () => { kbDownAt = kbOpen() ? Date.now() : 0; });   // (trước sự kiện click) → trước đây bấm lần 2 lại mở lại
 const PASTE = { at: 0, pm: true, kb: false };
 function pasteOut(t, pm) {                       // 05/12: dán qua bộ nhớ copy của máy — giữ nguyên dấu tiếng Việt, xuống dòng, chữ dài
   if (!t) return;
@@ -3224,7 +3396,7 @@ document.addEventListener("click", e => {
     case "volup": return audStepVol(10);
     case "voldown": return audStepVol(-10);
     case "rotate": return rotDo();                       // 23/11d: xoay qua máy chủ (máy bỏ qua khoá xoay của Android → cửa sổ phủ ép màn ngang)
-    case "kb": { const was = document.activeElement === kb || Date.now() - kbDownAt < 1500; kbDownAt = 0; if (!was && kbdlgOn()) return kbTapDlg(); return was ? kbHide() : kbShow(); }
+    case "kb": { const was = kbOpen() || Date.now() - kbDownAt < 1500; kbDownAt = 0; return was ? kbHide() : kbShow(); }
     case "aud": return audToggle();
     case "menu": kbHide(); $("menu").hidden = false; audSyncUi(); homeSync(); return;
     case "dpibig": return dpiStep(1);                    // web-3.20: cỡ hiển thị của CẢ máy (DPI) to / nhỏ hơn 1 nấc, về mặc định
@@ -3383,6 +3555,12 @@ async function dlgOk() {
     try { await api(P.id + "/url", { json: { url: u } }); toast(L("Đã mở trên máy.", "Opened on the phone.")); }
     catch (e) { toast(L("Không mở được: ", "Couldn't open it: ") + jobT(e.message)); }
     return;
+  }
+  if (DLG.kind === "type" && /^[\x20-\x7e\n]+$/.test($("d-ta").value)) {      // 12/12c · #112: chữ không dấu → gõ như phím thật (không qua bộ nhớ copy:
+    const t = $("d-ta").value;                                                  //   video chủ shop — máy thật báo "Đã dán" mà ô web vẫn trống)
+    if (!P.ws || P.ws.readyState !== 1) { $("d-h").textContent = L("Chưa gõ được — đang mất kết nối với máy. Chờ nối lại rồi bấm OK lần nữa.", "Couldn't type — the phone is disconnected. Wait for it to reconnect, then tap OK again."); return; }
+    t.split("\n").forEach((x, j) => { if (j) key(66); typeText(x); });
+    toast(L("Đã gõ vào máy.", "Typed on the phone."), null, 1500); $("dlg").hidden = true; return;
   }
   if (DLG.kind === "paste" || DLG.kind === "type") {
     const t = $("d-ta").value; if (!t) { $("dlg").hidden = true; return; }
