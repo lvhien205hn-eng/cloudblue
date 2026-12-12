@@ -237,6 +237,57 @@ final class Home {
         return out;
     }
 
+    /** Màn điều khiển (#111): máy đang mở → Mach (hạn · giữ máy · gia hạn được · mã) cho dải trên ĐỎ / VÀNG và "Thông tin máy".
+     *  pc = máy PC (VPS GPU / VPS ảo hoá) tìm theo mã máy PC trong danh sách app đã tải · chưa có dữ liệu → null (không báo, không gọi API). */
+    static Mach ctl(JSONObject p, boolean pc, String id) {
+        if (id == null || id.isEmpty()) return null;
+        long now = System.currentTimeMillis();
+        Mach m = new Mach();
+        if (!pc) {
+            if (p == null || !id.equals(p.optString("id"))) return null;
+            m.o = p; m.key = id; m.code = id;
+            m.prod = RealPhone.isReal(p) ? 3 : 0;
+            m.name = p.optString("name", Ui.L("Máy", "Phone"));
+            m.exp = MainActivity.parseTime(p.optString("expires_at"));
+            String st = p.optString("status"), ow = p.optString("user_id", "");
+            if ("expired".equals(st) && m.exp > 0) m.hold = m.exp + 30 * 60000L;
+            m.shared = p.optBoolean("shared", false) || (!ow.isEmpty() && !Api.uid.isEmpty() && !ow.equals(Api.uid));
+            m.renewable = Api.SHOP && !m.shared && !MainActivity.locked(p) && ("active".equals(st) || "expired".equals(st)) && p.optInt("trial_hours", 0) <= 0;
+            return m;
+        }
+        try {
+            JSONArray it = PcVps.mineItems();
+            for (int i = 0; i < it.length(); i++) {
+                JSONObject x = it.optJSONObject(i), c = x == null ? null : x.optJSONObject("pc");
+                if (c == null || !id.equals(c.optString("id"))) continue;
+                m.o = x; m.key = "pc:" + id; m.prod = 1; m.code = c.optString("code", "");
+                String lb = x.optString("label", "").trim();
+                m.name = !lb.isEmpty() && !"null".equals(lb) ? lb : c.optString("name", "VPS GPU");
+                boolean act = "active".equals(x.optString("state"));
+                if (act) {
+                    m.exp = MainActivity.parseTime(x.optString("until", ""));
+                    long gu = MainActivity.parseTime(x.optString("grace_until", ""));
+                    if (m.exp > 0 && m.exp <= now && gu > now) m.hold = gu;
+                }
+                m.renewable = act && !x.isNull("rental") && Api.SHOP;
+                return m;
+            }
+            JSONArray vm = VmNvme.items();
+            for (int i = 0; i < vm.length(); i++) {
+                JSONObject v = vm.optJSONObject(i);
+                if (v == null || !id.equals(v.optString("pc"))) continue;
+                m.o = v; m.key = "pc:" + id; m.prod = 2; m.code = v.optString("name", "");   // MainActivity.renewKey: "pc:" khớp cả VPS ảo hoá theo mã máy PC
+                m.name = VmNvme.name(v);
+                m.exp = MainActivity.parseTime(v.optString("until", ""));
+                if (v.optBoolean("expired")) { long da = MainActivity.parseTime(v.optString("delete_at", "")); if (da > now) m.hold = da; }
+                JSONArray pa = v.optJSONArray("prices");
+                m.renewable = Api.SHOP && pa != null && pa.length() > 0 && !"inst".equals(VmNvme.state(v)[0]);
+                return m;
+            }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
     /** Sắp xếp chồng thẻ: ĐỎ → VÀNG → đang chạy → còn lại (cùng nhóm giữ thứ tự gốc). */
     static void sort(List<Mach> l) {
         Collections.sort(l, (x, y) -> {

@@ -153,6 +153,12 @@ public class ControlActivity extends Activity {
     private TextView swrBtn, swrCnt, swrPill, swrCardTitle, swrCardSub;
     private VLabel swrNx;
     private final Rect swrExcl = new Rect();
+    // 12/12a · VTX2 (#109 · #111 · SPEC 2.7): giao diện mới — thanh dưới 6 nút · ngăn kéo Công cụ · dải trên (ping · FPS · số dư · hạn đỏ / vàng)
+    private boolean vtx = true;                  // false = khách chọn "Dùng giao diện cũ" (Ui.classic) → màn điều khiển y như cũ
+    private ToolDrawer drawer;
+    private TextView vLine, vBal, vExp;
+    private LinearLayout vBalBox;
+    private String vSig = "", vExpSig = "";
 
     @Override
     protected void onCreate(Bundle b) {
@@ -163,6 +169,7 @@ public class ControlActivity extends Activity {
             StreamClient.uiHz = hz >= 105f ? 120 : hz >= 80f ? 90 : 60;
         } catch (Throwable ignored) { }
         Ui.init(this);
+        vtx = !Ui.classic(this);                                // 12/12a · VTX2: Tài khoản › Giao diện › "Dùng giao diện cũ" → giữ màn cũ
         id = phoneId(getIntent());
         pc = isPcLink(getIntent());
         if (!Api.loggedIn()) {                   // mở từ link blueroblox://phone/… khi chưa đăng nhập → đăng nhập trước, xong tự mở lại máy này
@@ -224,14 +231,16 @@ public class ControlActivity extends Activity {
         TextView q = Ui.pill(this, "", Ui.SKY);
         q.setOnClickListener(v -> pickQuality());
         q.setTag("q");
-        topBar.addView(q, Ui.wrap());
+        if (vtx) vtxTop(tt);                     // 12/12a · VTX2: dòng ping · FPS · mức nét (bấm = chọn chất lượng) + số dư · Nạp
+        else topBar.addView(q, Ui.wrap());
         if (!pc) topBar.addView(audioTop = barBtn(audioOn ? "🔊" : "🔇", Ui.L("Âm thanh máy", "Phone audio"), v -> toggleAudio()),   // 05/12c · H
                 new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40)));
-        if (!pc) topBar.addView(winTop = WinTab.button(this, Ui.FG, v -> winTab("mini"), v -> { winMenu(); return true; }),   // 23/11: 🗗 thu nhỏ tab (app trong máy)
+        if (!pc && !vtx) topBar.addView(winTop = WinTab.button(this, Ui.FG, v -> winTab("mini"), v -> { winMenu(); return true; }),   // 23/11: 🗗 thu nhỏ tab (app trong máy) · VTX2: ngăn kéo › Cửa sổ / Tab
                 new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40)));
         topBar.addView(barBtn("⛶", Ui.L("Ẩn thanh — hình to hết màn", "Hide bars — full screen"), v -> { autoFull = false; setFull(true); }),
                 new LinearLayout.LayoutParams(Ui.dp(40), Ui.dp(40)));
         root.addView(topBar, Ui.fill());
+        if (vtx) root.addView(vExp, Ui.fill());  // #111: dải hạn máy đang dùng (≤ 24 giờ ĐỎ · ≤ 48 giờ VÀNG) ngay dưới dải trên
 
         // Màn hình máy (SurfaceView + bộ giải mã phần cứng)
         stage = new FrameLayout(this);
@@ -434,12 +443,15 @@ public class ControlActivity extends Activity {
         navBar = Ui.row(this, 0);
         navBar.setBackgroundColor(Ui.BG);
         navBar.setPadding(Ui.dp(6), 0, Ui.dp(6), 0);
-        navBar.addView(barBtn(pc ? "Esc" : "◁", pc ? "Esc" : Ui.L("Quay lại", "Back"), v -> cmd("back")), new LinearLayout.LayoutParams(0, Ui.dp(44), 1));
-        navBar.addView(barBtn(pc ? "⊞" : "○", pc ? Ui.L("Nút Windows", "Windows key") : Ui.L("Màn chính", "Home"), v -> cmd(pc ? "win" : "home")), new LinearLayout.LayoutParams(0, Ui.dp(44), 1));
-        navBar.addView(barBtn("▢", pc ? Ui.L("Chuyển cửa sổ (Win+Tab)", "Switch windows") : Ui.L("Đa nhiệm", "Recents"), v -> cmd("recents")), new LinearLayout.LayoutParams(0, Ui.dp(44), 1));
-        navBar.addView(barBtn(pc ? "🖐" : "🔄", pc ? Ui.L("Kiểu chạm · xoay màn", "Touch & rotation") : Ui.L("Xoay ngang / dọc", "Rotate"),
-                v -> { if (pc) pcView(); else quickRotate(); }), new LinearLayout.LayoutParams(0, Ui.dp(44), 1));
-        navBar.addView(barBtn("⋯", Ui.L("Công cụ", "Tools"), v -> tools()), new LinearLayout.LayoutParams(0, Ui.dp(44), 1));
+        if (vtx) vtxNav();                       // 12/12a · VTX2 (#109): 6 nút Quay lại · Màn chính · Đa nhiệm · Bàn phím · Dán chữ · Công cụ
+        else {
+            navBar.addView(barBtn(pc ? "Esc" : "◁", pc ? "Esc" : Ui.L("Quay lại", "Back"), v -> cmd("back")), new LinearLayout.LayoutParams(0, Ui.dp(44), 1));
+            navBar.addView(barBtn(pc ? "⊞" : "○", pc ? Ui.L("Nút Windows", "Windows key") : Ui.L("Màn chính", "Home"), v -> cmd(pc ? "win" : "home")), new LinearLayout.LayoutParams(0, Ui.dp(44), 1));
+            navBar.addView(barBtn("▢", pc ? Ui.L("Chuyển cửa sổ (Win+Tab)", "Switch windows") : Ui.L("Đa nhiệm", "Recents"), v -> cmd("recents")), new LinearLayout.LayoutParams(0, Ui.dp(44), 1));
+            navBar.addView(barBtn(pc ? "🖐" : "🔄", pc ? Ui.L("Kiểu chạm · xoay màn", "Touch & rotation") : Ui.L("Xoay ngang / dọc", "Rotate"),
+                    v -> { if (pc) pcView(); else quickRotate(); }), new LinearLayout.LayoutParams(0, Ui.dp(44), 1));
+            navBar.addView(barBtn("⋯", Ui.L("Công cụ", "Tools"), v -> tools()), new LinearLayout.LayoutParams(0, Ui.dp(44), 1));
+        }
         root.addView(navBar, Ui.fill());
 
         Ui.insets(root, true, true);
@@ -620,6 +632,7 @@ public class ControlActivity extends Activity {
                 : phone.optInt("ram") + "GB · " + phone.optInt("cpu") + Ui.L(" nhân · ", " cores · ") + res + " · " + phone.optInt("fps", 30) + " FPS");
         if (winTop != null) winTop.setVisibility(real ? View.GONE : View.VISIBLE);
         if (winMini != null) winMini.setVisibility(real ? View.GONE : View.VISIBLE);
+        vtxTick();                                                     // 12/12a · VTX2: dải trên (FPS · hạn máy) theo máy vừa đọc
     }
 
     /** Mở phiên phát hình (04/12d · ưu tiên nhận lại phiên đang đậu trong StreamPool; chưa có thì nối mới). */
@@ -1208,6 +1221,7 @@ public class ControlActivity extends Activity {
     private final Runnable netTick = new Runnable() {
         @Override public void run() {
             netBadge();
+            vtxTick();                                                 // 12/12a · VTX2: dải trên đếm ngược hạn từng giây
             if (resumed) h.postDelayed(this, 1000);
         }
     };
@@ -1267,6 +1281,7 @@ public class ControlActivity extends Activity {
 
     private boolean hardwareKey(KeyEvent e) {
         if (sink != null && sink.hasFocus()) return false;
+        if (drawer != null && drawer.isOpen()) return false;    // 12/12a · VTX2: ngăn kéo Công cụ đang mở → không gửi phím sang máy
         InputDevice d = e.getDevice();
         if (d == null || d.isVirtual() || d.getKeyboardType() != InputDevice.KEYBOARD_TYPE_ALPHABETIC) return false;
         if ((e.getSource() & InputDevice.SOURCE_KEYBOARD) != InputDevice.SOURCE_KEYBOARD) return false;
@@ -1304,6 +1319,7 @@ public class ControlActivity extends Activity {
     };
 
     private void kbShow(boolean on) {
+        if (drawer != null && drawer.searching()) return;       // 12/12a · VTX2: khách đang gõ ô "Tìm công cụ…" → không giành / tắt bàn phím
         kbOpen = on;
         InputMethodManager im = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         if (on) {
@@ -1444,96 +1460,358 @@ public class ControlActivity extends Activity {
     }
 
     private void tools() {
+        if (vtx) { toolDrawer(); return; }                // 12/12a · VTX2 (#109): ngăn kéo Công cụ — giao diện cũ giữ bảng lưới dưới đây
         Ui.Wrap g = new Ui.Wrap(this, 6);
         final Dialog[] d = new Dialog[1];
         int w = (getResources().getDisplayMetrics().widthPixels - Ui.dp(64)) / 4;
-        Object[][] items = pc ? new Object[][]{           // 21/11: máy PC thật — phím Windows thay cho công cụ Android
-                {"🖐", Ui.L("Kiểu chạm · xoay", "Touch & rotate"), (Runnable) this::pcView},
-                {"⇅", Ui.L("Dải vuốt: " + (swrOn ? "BẬT" : "TẮT"), "Swipe bar: " + (swrOn ? "ON" : "OFF")), (Runnable) this::toggleSwr},
-                {"⊞", Ui.L("Nút Windows", "Windows key"), (Runnable) () -> cmd("win")},
-                {"⇄", "Alt + Tab", (Runnable) () -> cmd("alttab")},
-                {"✕", "Alt + F4", (Runnable) () -> cmd("altf4")},
-                {"📊", "Task Manager", (Runnable) () -> cmd("taskmgr")},
-                {"⚡", Ui.L("Tự động click", "Auto click"), (Runnable) () -> { if (macro != null) macro.openSheet(); }},
-                {"📁", "File Explorer", (Runnable) () -> cmd("explorer")},
-                {"🖥", Ui.L("Màn hình nền", "Desktop"), (Runnable) () -> cmd("desktop")},
-                {"↵", "Enter", (Runnable) () -> cmd("enter")},
-                {"🔇", Ui.L("Tắt tiếng", "Mute"), (Runnable) () -> cmd("mute")},
-                {"🔊", Ui.L("Tăng âm", "Vol +"), (Runnable) () -> adjustClientVolume(AudioManager.ADJUST_RAISE)},
-                {"🔉", Ui.L("Giảm âm", "Vol −"), (Runnable) () -> adjustClientVolume(AudioManager.ADJUST_LOWER)},
-                {"⌨️", Ui.L("Bàn phím", "Keyboard"), (Runnable) () -> kbShow(!(kbOpen && imeUp))},
-                {"🔘", Ui.L("Nút ⌨️ nổi", "Floating ⌨️"), (Runnable) this::toggleKbFab},
-                {"📋", Ui.L("Dán chữ vào máy", "Paste into PC"), (Runnable) this::pasteFromPhone},
-                {"📄", Ui.L("Copy từ máy", "Copy out"), (Runnable) this::copyFromPhone},
-                {"📝", Ui.L("Gõ chữ", "Type text"), (Runnable) this::typeText},
-                {"✨", Ui.L("Chất lượng · FPS", "Quality · FPS"), (Runnable) this::pickQuality},
-                {"📊", Ui.L("Thông số", "Stats"), (Runnable) this::toggleStats},
-                {"📺", dispMenuLabel(), (Runnable) this::pickDisplay},
-                {"⛶", Ui.L("Ẩn thanh", "Hide bars"), (Runnable) () -> { autoFull = false; setFull(true); }},
-                {"🎮", Ui.L("Nhiều máy", "Multi"), (Runnable) this::openMulti},
-                {"↻", Ui.L("Tải lại hình", "Reload"), (Runnable) this::connect},
-        } : new Object[][]{
-                {"⚡", Ui.L("Tự động click", "Auto click"), (Runnable) () -> { if (macro != null) macro.openSheet(); }},
-                {"🔊", Ui.L("Tăng âm", "Vol +"), (Runnable) () -> adjustClientVolume(AudioManager.ADJUST_RAISE)},
-                {"🔉", Ui.L("Giảm âm", "Vol −"), (Runnable) () -> adjustClientVolume(AudioManager.ADJUST_LOWER)},
-                {"⏻", Ui.L("Tắt/mở màn", "Power"), (Runnable) () -> cmd("power")},
-                {"🔄", Ui.L("Xoay màn", "Rotate"), (Runnable) this::rotateMenu},
-                {"⇅", Ui.L("Dải vuốt: " + (swrOn ? "BẬT" : "TẮT"), "Swipe bar: " + (swrOn ? "ON" : "OFF")), (Runnable) this::toggleSwr},
-                {"🔋", Ui.L("Giữ kết nối 5p: " + (keepOn ? "BẬT" : "TẮT"), "Keep 5m: " + (keepOn ? "ON" : "OFF")), (Runnable) this::toggleKeep},
-                {"📐", Ui.L("Độ rộng nhỏ nhất", "Smallest width"), (Runnable) this::smallestWidth},
-                {"🔔", Ui.L("Thông báo", "Notifications"), (Runnable) () -> cmd("notif")},
-                {"📷", Ui.L("Chụp màn", "Screenshot"), (Runnable) this::shot},
-                {"⌨️", Ui.L("Bàn phím", "Keyboard"), (Runnable) () -> kbShow(!(kbOpen && imeUp))},
-                {"🔘", Ui.L("Nút ⌨️ nổi", "Floating ⌨️"), (Runnable) this::toggleKbFab},
-                {"📋", Ui.L("Dán chữ vào máy", "Paste into phone"), (Runnable) this::pasteFromPhone},
-                {"📄", Ui.L("Copy từ máy", "Copy out"), (Runnable) this::copyFromPhone},
-                {"📝", Ui.L("Gõ chữ", "Type text"), (Runnable) this::typeText},
-                {"🌐", Ui.L("Mở web", "Open link"), (Runnable) this::openUrl},
-                {"📦", Ui.L("Cài APK", "Install APK"), (Runnable) this::pickApk},
-                {"🔗", Ui.L("Cài từ link", "From link"), (Runnable) this::fromLink},
-                {"🛍", Ui.L("Kho app", "App store"), (Runnable) this::store},
-                {"▦", Ui.L("Ứng dụng", "Apps"), (Runnable) this::apps},
-                {"🧬", "Clone tab", (Runnable) this::cloneTab},
-                {"↙️", Ui.L("Thu nhỏ tab", "Minimize tab"), (Runnable) () -> winTab("mini")},
-                {"🔲", Ui.L("Sắp xếp tab", "Arrange tabs"), (Runnable) () -> winTab("tile")},
-                {"↗️", Ui.L("Phóng to tab", "Maximize tab"), (Runnable) () -> winTab("full")},
-                {"🖼️", Ui.L("Vừa khung", "Refit"), (Runnable) () -> { if (!pc && id != null) WinTab.refit(this, api, id); }},   // 23/11b
-                {"➕", Ui.L("Cửa sổ to", "Bigger"), (Runnable) () -> winTab("grow")},                                             // 23/11c
-                {"➖", Ui.L("Cửa sổ nhỏ", "Smaller"), (Runnable) () -> winTab("shrink")},
-                {"🔎", Ui.L("Hiển thị to", "Bigger"), (Runnable) () -> homeUi(true)},                                            // 03/12: cỡ hiển thị của CẢ máy (DPI) to / nhỏ hơn 1 nấc
-                {"🔍", Ui.L("Hiển thị nhỏ", "Smaller"), (Runnable) () -> homeUi(false)},
-                {"🖥", Ui.L("Màn rộng", "Wide"), (Runnable) () -> { if (!pc && id != null) WinTab.wide(this, api, id); }},
-                {"📍", Ui.L("Vị trí GPS", "GPS"), (Runnable) this::gps},
-                {"🔓", "Root", (Runnable) this::root},
-                {"🔓", Ui.L("Root toàn máy", "Root all apps"), (Runnable) this::rootAll},
-                {"🌐", "Proxy", (Runnable) this::proxy},
-                {"✨", Ui.L("Chất lượng", "Quality"), (Runnable) this::pickQuality},
-                {"📊", Ui.L("Thông số", "Stats"), (Runnable) this::toggleStats},
-                {"📺", dispMenuLabel(), (Runnable) this::pickDisplay},
-                {"⛶", Ui.L("Ẩn thanh", "Hide bars"), (Runnable) () -> { autoFull = false; setFull(true); }},
-                {"📱", Ui.L("Đổi máy", "Switch"), (Runnable) this::switchPhone},
-                {"🎮", Ui.L("Nhiều máy", "Multi"), (Runnable) this::openMulti},
-                {"🤖", Ui.L("Đổi Android / máy chủ", "Android / server"), (Runnable) this::switchAndroid},
-                {"🔀", Ui.L("Đổi máy chủ", "Switch server"), (Runnable) () -> switchAndroid(true)},
-                {"↻", Ui.L("Tải lại hình", "Reload"), (Runnable) this::forceConnect},
-                {"⚡", Ui.L("Khởi động lại", "Reboot"), (Runnable) this::reboot},
-        };
-        java.util.Set<String> noReal = new java.util.HashSet<>(java.util.Arrays.asList(          // 05/12 · 📱 máy thật: chỉ ẩn Đổi Android / máy chủ
-                Ui.L("Đổi Android / máy chủ", "Android / server"),
-                Ui.L("Đổi máy chủ", "Switch server")));
-        final String rootAllLabel = Ui.L("Root toàn máy", "Root all apps");
-        for (Object[] it : items) {
-            if (Api.PLAY && ("Clone tab".equals(it[1]) || "Root".equals(it[1]) || rootAllLabel.equals(it[1]) || "Proxy".equals(it[1]))) continue;   // bản CH Play: ẩn Clone + Root + Proxy (đặt proxy trên web)
-            if ((!real || pc) && rootAllLabel.equals(it[1])) continue;     // 05/12 · F: Root toàn máy chỉ có ở máy thật (Magisk)
-            if (real && !pc && (noReal.contains((String) it[1]) || "⇅".equals(it[0]))) continue;
-            Runnable r = (Runnable) it[2];
-            LinearLayout t = Ui.tool(this, (String) it[0], (String) it[1], v -> { if (d[0] != null) d[0].dismiss(); r.run(); });
+        for (Object[] it : toolItems()) {
+            if (!toolShown((String) it[0])) continue;
+            Runnable r = (Runnable) it[4];
+            LinearLayout t = Ui.tool(this, (String) it[1], (String) it[2], v -> { if (d[0] != null) d[0].dismiss(); r.run(); });
             t.setLayoutParams(new FrameLayout.LayoutParams(w, -2));
             t.setMinimumWidth(w);
             g.addView(t, new android.view.ViewGroup.LayoutParams(w, -2));
         }
         d[0] = Ui.sheet(this, Ui.L("Công cụ", "Tools"), g);
         d[0].show();
+    }
+
+    /** 12/12a · VTX2 (#109): DANH MỤC công cụ có KHOÁ ổn định — bảng lưới cũ (tools) và ngăn kéo mới dùng chung, đúng thứ tự + nhãn cũ.
+     *  Mỗi dòng: {khoá, biểu tượng, nhãn, nhóm ngăn kéo, việc, trạng thái công tắc (null = nút thường)} · ẩn / hiện: toolShown(khoá). */
+    private Object[][] toolItems() {
+        final int SC = ToolDrawer.G_SCREEN, AU = ToolDrawer.G_AUDIO, TX = ToolDrawer.G_TEXT, FI = ToolDrawer.G_FILES,
+                WI = ToolDrawer.G_WIN, MA = ToolDrawer.G_MACH, NE = ToolDrawer.G_NET, AT = ToolDrawer.G_AUTO;
+        final boolean kf = pref.getBoolean("show_kbfab", true);
+        return pc ? new Object[][]{           // 21/11: máy PC thật — phím Windows thay cho công cụ Android
+                {"pcview", "🖐", Ui.L("Kiểu chạm · xoay", "Touch & rotate"), SC, (Runnable) this::pcView, null},
+                {"swr", "⇅", Ui.L("Dải vuốt: " + (swrOn ? "BẬT" : "TẮT"), "Swipe bar: " + (swrOn ? "ON" : "OFF")), MA, (Runnable) this::toggleSwr, swrOn},
+                {"win", "⊞", Ui.L("Nút Windows", "Windows key"), WI, (Runnable) () -> cmd("win"), null},
+                {"alttab", "⇄", "Alt + Tab", WI, (Runnable) () -> cmd("alttab"), null},
+                {"altf4", "✕", "Alt + F4", WI, (Runnable) () -> cmd("altf4"), null},
+                {"taskmgr", "📊", "Task Manager", FI, (Runnable) () -> cmd("taskmgr"), null},
+                {"macro", "⚡", Ui.L("Tự động click", "Auto click"), AT, (Runnable) () -> { if (macro != null) macro.openSheet(); }, null},
+                {"explorer", "📁", "File Explorer", FI, (Runnable) () -> cmd("explorer"), null},
+                {"desktop", "🖥", Ui.L("Màn hình nền", "Desktop"), WI, (Runnable) () -> cmd("desktop"), null},
+                {"enter", "↵", "Enter", TX, (Runnable) () -> cmd("enter"), null},
+                {"mute", "🔇", Ui.L("Tắt tiếng", "Mute"), AU, (Runnable) () -> cmd("mute"), null},
+                {"vol_up", "🔊", Ui.L("Tăng âm", "Vol +"), AU, (Runnable) () -> adjustClientVolume(AudioManager.ADJUST_RAISE), null},
+                {"vol_down", "🔉", Ui.L("Giảm âm", "Vol −"), AU, (Runnable) () -> adjustClientVolume(AudioManager.ADJUST_LOWER), null},
+                {"kb", "⌨️", Ui.L("Bàn phím", "Keyboard"), TX, (Runnable) () -> kbShow(!(kbOpen && imeUp)), null},
+                {"kbfab", "🔘", Ui.L("Nút ⌨️ nổi", "Floating ⌨️"), TX, (Runnable) this::toggleKbFab, kf},
+                {"paste", "📋", Ui.L("Dán chữ vào máy", "Paste into PC"), TX, (Runnable) this::pasteFromPhone, null},
+                {"copyin", "📄", Ui.L("Copy từ máy", "Copy out"), TX, (Runnable) this::copyFromPhone, null},
+                {"typetx", "📝", Ui.L("Gõ chữ", "Type text"), TX, (Runnable) this::typeText, null},
+                {"quality", "✨", Ui.L("Chất lượng · FPS", "Quality · FPS"), SC, (Runnable) this::pickQuality, null},
+                {"stats", "📊", Ui.L("Thông số", "Stats"), NE, (Runnable) this::toggleStats, showStats},
+                {"disp", "📺", dispMenuLabel(), SC, (Runnable) this::pickDisplay, null},
+                {"hide", "⛶", Ui.L("Ẩn thanh", "Hide bars"), SC, (Runnable) () -> { autoFull = false; setFull(true); }, null},
+                {"multi", "🎮", Ui.L("Nhiều máy", "Multi"), MA, (Runnable) this::openMulti, null},
+                {"reload", "↻", Ui.L("Tải lại hình", "Reload"), NE, (Runnable) this::connect, null},
+        } : new Object[][]{
+                {"macro", "⚡", Ui.L("Tự động click", "Auto click"), AT, (Runnable) () -> { if (macro != null) macro.openSheet(); }, null},
+                {"vol_up", "🔊", Ui.L("Tăng âm", "Vol +"), AU, (Runnable) () -> adjustClientVolume(AudioManager.ADJUST_RAISE), null},
+                {"vol_down", "🔉", Ui.L("Giảm âm", "Vol −"), AU, (Runnable) () -> adjustClientVolume(AudioManager.ADJUST_LOWER), null},
+                {"power", "⏻", Ui.L("Tắt/mở màn", "Power"), MA, (Runnable) () -> cmd("power"), null},
+                {"rotate", "🔄", Ui.L("Xoay màn", "Rotate"), SC, (Runnable) this::rotateMenu, null},
+                {"swr", "⇅", Ui.L("Dải vuốt: " + (swrOn ? "BẬT" : "TẮT"), "Swipe bar: " + (swrOn ? "ON" : "OFF")), MA, (Runnable) this::toggleSwr, swrOn},
+                {"keep", "🔋", Ui.L("Giữ kết nối 5p: " + (keepOn ? "BẬT" : "TẮT"), "Keep 5m: " + (keepOn ? "ON" : "OFF")), NE, (Runnable) this::toggleKeep, keepOn},
+                {"swidth", "📐", Ui.L("Độ rộng nhỏ nhất", "Smallest width"), SC, (Runnable) this::smallestWidth, null},
+                {"notif", "🔔", Ui.L("Thông báo", "Notifications"), MA, (Runnable) () -> cmd("notif"), null},
+                {"shot", "📷", Ui.L("Chụp màn", "Screenshot"), SC, (Runnable) this::shot, null},
+                {"kb", "⌨️", Ui.L("Bàn phím", "Keyboard"), TX, (Runnable) () -> kbShow(!(kbOpen && imeUp)), null},
+                {"kbfab", "🔘", Ui.L("Nút ⌨️ nổi", "Floating ⌨️"), TX, (Runnable) this::toggleKbFab, kf},
+                {"paste", "📋", Ui.L("Dán chữ vào máy", "Paste into phone"), TX, (Runnable) this::pasteFromPhone, null},
+                {"copyin", "📄", Ui.L("Copy từ máy", "Copy out"), TX, (Runnable) this::copyFromPhone, null},
+                {"typetx", "📝", Ui.L("Gõ chữ", "Type text"), TX, (Runnable) this::typeText, null},
+                {"web", "🌐", Ui.L("Mở web", "Open link"), FI, (Runnable) this::openUrl, null},
+                {"apkfile", "📦", Ui.L("Cài APK", "Install APK"), FI, (Runnable) this::pickApk, null},
+                {"apklink", "🔗", Ui.L("Cài từ link", "From link"), FI, (Runnable) this::fromLink, null},
+                {"store", "🛍", Ui.L("Kho app", "App store"), FI, (Runnable) this::store, null},
+                {"apps", "▦", Ui.L("Ứng dụng", "Apps"), FI, (Runnable) this::apps, null},
+                {"clone", "🧬", "Clone tab", FI, (Runnable) this::cloneTab, null},
+                {"winmini", "↙️", Ui.L("Thu nhỏ tab", "Minimize tab"), WI, (Runnable) () -> winTab("mini"), null},
+                {"wintile", "🔲", Ui.L("Sắp xếp tab", "Arrange tabs"), WI, (Runnable) () -> winTab("tile"), null},
+                {"winfull", "↗️", Ui.L("Phóng to tab", "Maximize tab"), WI, (Runnable) () -> winTab("full"), null},
+                {"winrefit", "🖼️", Ui.L("Vừa khung", "Refit"), WI, (Runnable) () -> { if (!pc && id != null) WinTab.refit(this, api, id); }, null},   // 23/11b
+                {"wingrow", "➕", Ui.L("Cửa sổ to", "Bigger"), WI, (Runnable) () -> winTab("grow"), null},                                             // 23/11c
+                {"winshrink", "➖", Ui.L("Cửa sổ nhỏ", "Smaller"), WI, (Runnable) () -> winTab("shrink"), null},
+                {"dpibig", "🔎", Ui.L("Hiển thị to", "Bigger"), SC, (Runnable) () -> homeUi(true), null},                                            // 03/12: cỡ hiển thị của CẢ máy (DPI) to / nhỏ hơn 1 nấc
+                {"dpismall", "🔍", Ui.L("Hiển thị nhỏ", "Smaller"), SC, (Runnable) () -> homeUi(false), null},
+                {"winwide", "🖥", Ui.L("Màn rộng", "Wide"), WI, (Runnable) () -> { if (!pc && id != null) WinTab.wide(this, api, id); }, null},
+                {"gps", "📍", Ui.L("Vị trí GPS", "GPS"), NE, (Runnable) this::gps, null},
+                {"root", "🔓", "Root", MA, (Runnable) this::root, null},
+                {"rootall", "🔓", Ui.L("Root toàn máy", "Root all apps"), MA, (Runnable) this::rootAll, null},
+                {"proxy", "🌐", "Proxy", NE, (Runnable) this::proxy, null},
+                {"quality", "✨", Ui.L("Chất lượng", "Quality"), SC, (Runnable) this::pickQuality, null},
+                {"stats", "📊", Ui.L("Thông số", "Stats"), NE, (Runnable) this::toggleStats, showStats},
+                {"disp", "📺", dispMenuLabel(), SC, (Runnable) this::pickDisplay, null},
+                {"hide", "⛶", Ui.L("Ẩn thanh", "Hide bars"), SC, (Runnable) () -> { autoFull = false; setFull(true); }, null},
+                {"swphone", "📱", Ui.L("Đổi máy", "Switch"), MA, (Runnable) this::switchPhone, null},
+                {"multi", "🎮", Ui.L("Nhiều máy", "Multi"), MA, (Runnable) this::openMulti, null},
+                {"android", "🤖", Ui.L("Đổi Android / máy chủ", "Android / server"), MA, (Runnable) this::switchAndroid, null},
+                {"chgsrv", "🔀", Ui.L("Đổi máy chủ", "Switch server"), MA, (Runnable) () -> switchAndroid(true), null},
+                {"reload", "↻", Ui.L("Tải lại hình", "Reload"), NE, (Runnable) this::forceConnect, null},
+                {"reboot", "⚡", Ui.L("Khởi động lại", "Reboot"), MA, (Runnable) this::reboot, null},
+        };
+    }
+
+    /** Mục CHỈ ngăn kéo có (giao diện cũ để ở chỗ khác): Xoay nhanh (nút 🔄 thanh dưới cũ) · Âm thanh máy (🔊 dải trên) ·
+     *  Menu tab cửa sổ (giữ lâu 🗗 dải trên cũ) · Gia hạn máy này · Thông tin máy · Về danh sách máy (‹ dải trên). */
+    private Object[][] toolExtras() {
+        final int SC = ToolDrawer.G_SCREEN, AU = ToolDrawer.G_AUDIO, WI = ToolDrawer.G_WIN, MA = ToolDrawer.G_MACH;
+        Object[][] own = {
+                {"renew", "⏳", Ui.L("Gia hạn máy này", "Renew this machine"), MA, (Runnable) this::vtxRenew, null},
+                {"minfo", "ℹ️", Ui.L("Thông tin máy", "Machine info"), MA, (Runnable) this::vtxInfo, null},
+                {"list", "↩️", Ui.L("Về danh sách máy", "Back to machine list"), MA, (Runnable) this::vtxList, null},
+        };
+        if (pc) return own;
+        Object[][] ph = {
+                {"qrot", "🔄", Ui.L("Xoay nhanh ngang / dọc", "Quick rotate"), SC, (Runnable) this::quickRotate, null},
+                {"aud", audioOn ? "🔊" : "🔇", Ui.L("Âm thanh máy", "Phone audio"), AU, (Runnable) this::toggleAudio, audioOn},
+                {"winmenu", "🗂️", Ui.L("Menu tab cửa sổ", "Window tab menu"), WI, (Runnable) this::winMenu, null},
+        };
+        Object[][] all = new Object[ph.length + own.length][];
+        System.arraycopy(ph, 0, all, 0, ph.length);
+        System.arraycopy(own, 0, all, ph.length, own.length);
+        return all;
+    }
+
+    /** Ẩn / hiện theo KHOÁ ổn định (trước 12/12a so theo chữ nhãn đã dịch) — luật giữ nguyên như bảng cũ. */
+    private boolean toolShown(String k) {
+        if (Api.PLAY && ("clone".equals(k) || "root".equals(k) || "rootall".equals(k) || "proxy".equals(k))) return false;   // bản CH Play: ẩn Clone + Root + Proxy (đặt proxy trên web)
+        if ((!real || pc) && "rootall".equals(k)) return false;         // 05/12 · F: Root toàn máy chỉ có ở máy thật (Magisk)
+        if (real && !pc && ("android".equals(k) || "chgsrv".equals(k) || "swr".equals(k))) return false;   // 05/12 · 📱 máy thật: ẩn Đổi Android / máy chủ + dải vuốt
+        if ((pc || real) && "winmenu".equals(k)) return false;          // menu tab cửa sổ: như nút 🗗 cũ (máy thật / máy PC không có)
+        if (!Api.SHOP && "renew".equals(k)) return false;               // bản CH Play: gia hạn trên web
+        return true;
+    }
+
+    /** Ngăn kéo = bảng cũ (cùng khoá, cùng luật ẩn / hiện) + mục riêng của ngăn kéo — đã lọc theo loại máy. */
+    private List<ToolDrawer.Tool> toolList() {
+        List<ToolDrawer.Tool> l = new ArrayList<>();
+        for (Object[][] src : new Object[][][]{toolItems(), toolExtras()})
+            for (Object[] it : src)
+                if (toolShown((String) it[0]))
+                    l.add(new ToolDrawer.Tool((String) it[0], (String) it[1], (String) it[2], (Integer) it[3], (Boolean) it[5], (Runnable) it[4]));
+        return l;
+    }
+
+    private void toolDrawer() {
+        if (drawer == null) drawer = new ToolDrawer(this, pref, new ToolDrawer.Host() {
+            @Override public List<ToolDrawer.Tool> tools() { return toolList(); }
+            @Override public String title() { return ControlActivity.this.title == null ? "" : ControlActivity.this.title.getText().toString(); }
+            @Override public boolean pc() { return ControlActivity.this.pc; }
+        });
+        hideMini();
+        drawer.open();
+    }
+
+    // ---------------- 12/12a · VTX2 (#109 · #111 · SPEC 2.7): dải trên + thanh dưới 6 nút ----------------
+    /** Dải trên giao diện mới: [‹] [tên máy / ● ping · FPS · mức nét] [số dư · Nạp] [🔊] [⛶] — cấu hình máy chuyển vào
+     *  ngăn kéo › Thông tin máy · dải hạn ĐỎ / VÀNG (vExp) nằm ngay dưới. */
+    private void vtxTop(LinearLayout tt) {
+        info.setVisibility(View.GONE);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        vLine = Ui.text(this, "", 11.5f, Ui.MUTED, false);
+        vLine.setTypeface(Ui.font(Ui.W500));
+        vLine.setSingleLine(true);
+        vLine.setEllipsize(TextUtils.TruncateAt.END);
+        vLine.setContentDescription(Ui.L("Độ trễ · khung hình · chất lượng — bấm để đổi", "Latency · FPS · quality — tap to change"));
+        vLine.setOnClickListener(v -> pickQuality());
+        tt.addView(vLine);
+        vBalBox = Ui.row(this, 6);
+        vBalBox.setGravity(Gravity.CENTER_VERTICAL);
+        vBalBox.setPadding(Ui.dp(10), Ui.dp(3), Ui.dp(3), Ui.dp(3));
+        vBalBox.setBackground(Ui.round(Ui.alpha(Ui.SKY, 22), 99, Ui.alpha(Ui.SKY, 90)));
+        vBal = Ui.text(this, "", 12, Ui.MONEY, true);
+        vBal.setSingleLine(true);
+        TextView nap = Ui.text(this, Ui.L("Nạp", "Top up"), 11.5f, Color.WHITE, true);
+        nap.setPadding(Ui.dp(9), Ui.dp(2), Ui.dp(9), Ui.dp(3));
+        Ui.glossy(nap, 99);
+        vBalBox.addView(vBal, Ui.wrap());
+        vBalBox.addView(nap, Ui.wrap());
+        vBalBox.setClickable(true);
+        vBalBox.setContentDescription(Ui.L("Số dư — bấm để nạp tiền", "Balance — tap to top up"));
+        vBalBox.setOnClickListener(v -> vtxTopup());
+        Ui.press(vBalBox);
+        vBalBox.setVisibility(View.GONE);
+        topBar.addView(vBalBox, Ui.wrap());
+        vExp = Ui.text(this, "", 12.5f, Color.WHITE, true);
+        vExp.setSingleLine(true);
+        vExp.setEllipsize(TextUtils.TruncateAt.END);
+        vExp.setGravity(Gravity.CENTER_VERTICAL);
+        vExp.setPadding(Ui.dp(14), Ui.dp(6), Ui.dp(14), Ui.dp(7));
+        vExp.setOnClickListener(v -> vtxRenew());
+        vExp.setVisibility(View.GONE);
+    }
+
+    /** Thanh dưới 6 nút: Quay lại · Màn chính · Đa nhiệm · Bàn phím · Dán chữ · Công cụ (nổi bật). Máy PC: 3 nút đầu như cũ
+     *  (Esc · ⊞ Windows · ▢ Win+Tab). Xoay nhanh (nút 🔄 cũ) → ngăn kéo › Màn hình + GIỮ LÂU nút Công cụ (máy PC: kiểu chạm · xoay). */
+    private void vtxNav() {
+        navBar.setPadding(Ui.dp(4), Ui.dp(3), Ui.dp(4), Ui.dp(3));
+        Object[][] b = {
+                {pc ? "Esc" : "◁", pc ? "Esc" : Ui.L("Quay lại", "Back"), (Runnable) () -> cmd("back")},
+                {pc ? "⊞" : "○", pc ? "Windows" : Ui.L("Màn chính", "Home"), (Runnable) () -> cmd(pc ? "win" : "home")},
+                {"▢", pc ? "Win+Tab" : Ui.L("Đa nhiệm", "Recents"), (Runnable) () -> cmd("recents")},
+                {"⌨️", Ui.L("Bàn phím", "Keyboard"), (Runnable) () -> kbShow(!(kbOpen && imeUp))},
+                {"📋", Ui.L("Dán chữ", "Paste"), (Runnable) this::pasteFromPhone},
+                {"🛠️", Ui.L("Công cụ", "Tools"), (Runnable) this::tools},
+        };
+        for (int i = 0; i < b.length; i++) {
+            final Runnable r = (Runnable) b[i][2];
+            final boolean hot = i == b.length - 1;
+            LinearLayout k = Ui.col(this, 0);
+            k.setGravity(Gravity.CENTER);
+            TextView ic = Ui.text(this, (String) b[i][0], pc && i == 0 ? 13 : 17, hot ? Color.WHITE : Ui.FG, pc && i == 0);
+            ic.setGravity(Gravity.CENTER);
+            ic.setSingleLine(true);
+            TextView lb = Ui.text(this, (String) b[i][1], 10, hot ? Color.WHITE : Ui.MUTED, false);
+            lb.setTypeface(Ui.font(Ui.W600));
+            lb.setGravity(Gravity.CENTER);
+            lb.setSingleLine(true);
+            lb.setEllipsize(TextUtils.TruncateAt.END);
+            k.addView(ic, Ui.fill());
+            k.addView(lb, Ui.fill());
+            k.setClickable(true);
+            k.setFocusable(true);
+            k.setContentDescription((String) b[i][1]);
+            if (hot) {
+                k.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(70, 255, 255, 255)), Ui.gloss(14), null));
+                k.setContentDescription(Ui.L("Công cụ (giữ lâu: xoay nhanh)", "Tools (long-press: quick rotate)"));
+                k.setOnLongClickListener(v -> { if (pc) pcView(); else quickRotate(); return true; });
+            } else Ui.ripple(k, Color.TRANSPARENT, 12, 0);
+            k.setOnClickListener(v -> r.run());
+            Ui.press(k);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(46), 1);
+            lp.setMargins(Ui.dp(2), 0, Ui.dp(2), 0);
+            navBar.addView(k, lp);
+        }
+    }
+
+    /** Dải trên (mỗi giây qua netTick + khi ping đổi): ● ping · FPS · mức nét · số dư (CHỈ đọc Api.lastProfile đã có, không gọi API thêm)
+     *  · hạn máy đang dùng ≤ 24 giờ ĐỎ / ≤ 48 giờ VÀNG "Hết hạn sau HH:MM:SS · Gia hạn" (#111). Ẩn thanh (toàn màn) → ẩn dải hạn. */
+    private void vtxTick() {
+        if (!vtx || vLine == null) return;
+        int f = pc ? pcf : phone.optInt("fps", real ? 0 : 30);
+        String ql = "";
+        for (String[] q : (pc ? PC_QUAL : QUAL)) if (q[0].equals(quality)) ql = Ui.L(q[1], q[2]);
+        String t = (ping >= 0 ? ping + " ms" : "– ms") + (f > 0 ? " · " + f + " FPS" : "") + (ql.isEmpty() ? "" : " · " + ql);
+        int col = ping < 0 ? Ui.MUTED : ping < 80 ? Ui.OK : ping < 160 ? Ui.WAIT : Ui.BAD;
+        String sig = t + "|" + col;
+        if (!sig.equals(vSig)) {
+            vSig = sig;
+            android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder("● ");
+            sb.setSpan(new android.text.style.ForegroundColorSpan(col), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.append(Ui.tnum(t));
+            vLine.setText(sb);
+        }
+        if (vBalBox != null) {
+            JSONObject pf = Api.lastProfile;
+            boolean has = Api.SHOP && pf != null && pf.has("balance") && !pf.isNull("balance");
+            if (has) {
+                String bs = Ui.vnd(pf.optDouble("balance", 0));
+                if (!bs.contentEquals(vBal.getText())) vBal.setText(Ui.tnum(bs));
+            }
+            int vis = has ? View.VISIBLE : View.GONE;
+            if (vBalBox.getVisibility() != vis) vBalBox.setVisibility(vis);
+        }
+        if (vExp != null) {
+            Home.Mach m = Home.ctl(phone, pc, id);
+            int lv = m != null && m.warn() ? m.lvl() : 0;
+            if (lv > 0) {
+                long now = System.currentTimeMillis(), rem = m.exp - now;
+                String s = (rem > 0 ? (lv == 2 ? "⚠ " : "⏳ ") + Ui.L("Hết hạn sau ", "Expires in ") + Home.hms(rem)
+                        : "⛔ " + Ui.L("Đã hết hạn — còn ", "Expired — ") + Home.hms(m.hold - now) + Ui.L(" để gia hạn", " left to renew"))
+                        + "  ·  " + Ui.L("Gia hạn ›", "Renew ›");
+                int c = lv == 2 ? Ui.BAD : Ui.WAIT;
+                String es = s + "|" + lv;
+                if (!es.equals(vExpSig)) {
+                    if (!vExpSig.endsWith("|" + lv)) {
+                        GradientDrawable g = new GradientDrawable();
+                        g.setColor(vMix(Ui.BG, c, Ui.LIGHT ? 0.14f : 0.22f));
+                        g.setStroke(Math.max(1, Ui.dp(1)), Ui.alpha(c, 170));
+                        vExp.setBackground(g);
+                        vExp.setTextColor(c);
+                    }
+                    vExpSig = es;
+                    vExp.setText(Ui.tnum(s));
+                }
+            } else vExpSig = "";
+            int vis = lv > 0 && !full ? View.VISIBLE : View.GONE;
+            if (vExp.getVisibility() != vis) vExp.setVisibility(vis);
+        }
+    }
+
+    private static int vMix(int a, int b, float k) {
+        return Color.rgb(Math.round(Color.red(a) * (1 - k) + Color.red(b) * k), Math.round(Color.green(a) * (1 - k) + Color.green(b) * k),
+                Math.round(Color.blue(a) * (1 - k) + Color.blue(b) * k));
+    }
+
+    /** ⏳ Gia hạn máy đang dùng: mở app ở Trang chủ + đúng hộp gia hạn của máy ("renew" — như nút trên thông báo nhắc hạn).
+     *  Màn điều khiển đóng lại, phiên vẫn được giữ 5 phút (StreamPool) nên mở lại máy vẫn nhanh. */
+    private void vtxRenew() {
+        if (!Api.SHOP || id == null) return;
+        try { startActivity(new Intent(this, MainActivity.class).putExtra("tab", MainActivity.T_HOME).putExtra("renew", pc ? "pc:" + id : id)); }
+        catch (Exception ignored) { }
+    }
+
+    /** Nạp tiền (nút Nạp ở dải trên): mở hộp nạp của app như cũ. */
+    private void vtxTopup() {
+        if (!Api.SHOP) return;
+        try { startActivity(new Intent(this, MainActivity.class).putExtra("topup", true)); } catch (Exception ignored) { }
+    }
+
+    /** ↩️ Về danh sách máy (như nút ‹): mở từ link / thông báo (không có danh sách phía sau) → mở danh sách trước. */
+    private void vtxList() {
+        if (isTaskRoot()) { try { startActivity(new Intent(this, MainActivity.class)); } catch (Exception ignored) { } }
+        finish();
+    }
+
+    /** ℹ️ Thông tin máy (SPEC 2.7): tên · loại · hệ điều hành · cấu hình · hạn dùng · ping / FPS · sao chép mã máy. */
+    private void vtxInfo() {
+        Home.Mach m = Home.ctl(phone, pc, id);
+        LinearLayout c = Ui.col(this, 10);
+        String kind = m != null ? Home.name(m.prod) : pc ? Ui.L("Máy PC", "PC") : Home.name(real ? 3 : 0);
+        String os;
+        if (pc) {
+            String on = m != null && m.o != null ? m.o.optString("os_name", "") : "";
+            os = on.isEmpty() || "null".equals(on) ? "Windows" : on;
+        } else {
+            String av = phone.optString("android", "").trim();
+            os = av.isEmpty() || "null".equals(av) ? "Android" : "Android " + av;
+        }
+        int f = pc ? pcf : phone.optInt("fps", real ? 0 : 30);
+        String[][] rows = {
+                {Ui.L("Tên máy", "Name"), title.getText().toString()},
+                {Ui.L("Loại", "Type"), kind},
+                {Ui.L("Hệ điều hành", "OS"), os},
+                {Ui.L("Cấu hình", "Specs"), info.getText().toString()},
+                {Ui.L("Hạn dùng", "Expires"), m != null && m.exp > 0 ? MainActivity.fdate(m.exp) + " · " + Home.leftText(m) : ""},
+                {Ui.L("Mạng", "Network"), (ping >= 0 ? ping + " ms" : "– ms") + (f > 0 ? " · " + f + " FPS" : "")},
+        };
+        for (String[] r : rows) {
+            if (r[1] == null || r[1].trim().isEmpty()) continue;
+            LinearLayout l = Ui.row(this, 10);
+            l.addView(Ui.text(this, r[0], 13, Ui.MUTED, false), new LinearLayout.LayoutParams(Ui.dp(104), -2));
+            TextView v = Ui.text(this, "", 14, Ui.FG, false);
+            v.setTypeface(Ui.font(Ui.W500));
+            v.setText(Ui.tnum(r[1]));
+            l.addView(v, Ui.weight(1));
+            c.addView(l, Ui.fill());
+        }
+        final String code = m != null && m.code != null && !m.code.isEmpty() ? m.code : id;
+        if (code != null && !code.isEmpty()) {
+            Button cp = Ui.button(this, "📋 " + Ui.L("Sao chép mã máy", "Copy machine code"), Ui.GHOST);
+            cp.setOnClickListener(v -> {
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("code", code));
+                    Ui.toast(this, Ui.L("Đã sao chép mã máy.", "Machine code copied."));
+                } catch (Exception ignored) { }
+            });
+            c.addView(cp, Ui.fill());
+        }
+        Ui.sheet(this, "ℹ️ " + Ui.L("Thông tin máy", "Machine info"), c).show();
     }
 
     // ---------------- 🗗 Tab cửa sổ nhỏ (23/11): app trong máy thành cửa sổ nhỏ / sắp xếp / phóng to — xem WinTab ----------------
@@ -3140,6 +3418,7 @@ public class ControlActivity extends Activity {
         g.setColor(Color.argb(200, 8, 12, 22));
         g.setStroke(Ui.dp(2), ring);
         ball.setBackground(g);
+        vtxTick();                                                     // 12/12a · VTX2: ping trên dải trên đổi cùng lúc
     }
 
     private void restoreBall() {
@@ -3384,6 +3663,7 @@ public class ControlActivity extends Activity {
                     | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                     : View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         }
+        vtxTick();                                                     // 12/12a · VTX2: ẩn thanh → ẩn luôn dải hạn · hiện thanh → hiện lại
     }
 
     @SuppressWarnings("deprecation")
@@ -3394,6 +3674,7 @@ public class ControlActivity extends Activity {
 
     /** Back khi đang ẩn thanh: đóng thanh nút nhỏ / hiện lại thanh — không thoát màn điều khiển (game ngang tự ẩn thanh, vuốt nhầm mép màn rất hay gặp). */
     private boolean handleBack() {
+        if (drawer != null && drawer.isOpen()) { drawer.close(); return true; }    // 12/12a · VTX2: Back đóng ngăn kéo Công cụ trước
         if (!full) return false;
         if (mini.getVisibility() == View.VISIBLE) { hideMini(); return true; }
         autoFull = false;
