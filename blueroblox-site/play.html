@@ -162,6 +162,10 @@ body[data-view="v-play"]{position:fixed;inset:0;overflow:hidden;overscroll-behav
 .bar .dot{position:absolute;right:calc(50% - 20px);top:5px;width:8px;height:8px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--card)}
 .bar .dot.ok{background:var(--ok)} .bar .dot.bad{background:var(--bad)}
 @media (min-width:700px) and (min-height:561px){.bar{align-self:center;width:min(640px,calc(100% - 20px - var(--sal) - var(--sar)))}}   /* máy tính / máy tính bảng: thanh gọn giữa, không kéo dài cả màn */
+@media (max-width:389px){body:not(.rot) .bar{gap:1px;padding:4px;margin-left:calc(6px + var(--sal));margin-right:calc(6px + var(--sar))}
+  body:not(.rot) .bar button{padding:0 1px;font-size:9.5px}}   /* điện thoại 360–375px: chữ dưới biểu tượng vẫn đủ ("Màn chính", "Bàn phím"), không cụt "…" */
+@media (max-width:340px){body:not(.rot) .bar button{font-size:9px}}
+@media (max-width:430px){body.pcm:not(.rot) .bar{gap:1px;padding:4px} body.pcm:not(.rot) .bar button{padding:0;font-size:9px}}   /* máy PC trên điện thoại: tới 7 nút (Esc · Win+D · Win+Tab · … · Kiểu chạm) */
 @media (orientation:landscape) and (max-height:560px){
   #v-play{flex-direction:row}
   .stage{padding:calc(var(--sat) + var(--swr-t)) var(--swr-r) calc(var(--sab) + var(--swr-b)) calc(var(--sal) + var(--swr-l))}
@@ -536,7 +540,11 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
 .tbar.bad .tb-pill{border-color:var(--bad)}
 .tbar.bad .tb-exp{color:var(--bad);border-color:var(--bad);background:linear-gradient(var(--bad-bg),var(--bad-bg)),var(--hdr)}
 .tbar.bad .tb-exp a{background:var(--bad)}
-@media (max-width:430px){.tb-bal svg{display:none}}            /* điện thoại: nhường chỗ cho tên máy · ping · FPS */
+/* điện thoại: gọn lại để đủ chỗ cho tên máy · ping · FPS (390px có thanh chuyển máy vẫn vừa 1 hàng) */
+@media (max-width:430px){.tb-pill{gap:2px}.tb-r{padding-left:6px}.tb-ic{width:28px;height:28px}.tb-ic svg{width:19px;height:19px}
+  .tb-bal{padding:0 3px 0 1px}.tb-bal svg{display:none}.tb-bal b{font-size:12.5px}.tb-nap{padding:0 8px;font-size:12px}.tb-sep{margin:0 3px}}
+/* vẫn chật (máy 360px + thanh chuyển máy, số dư dài, tiếng Anh…) → tbFit() giấu nút Thu nhỏ tab (vẫn có trong ngăn kéo › Cửa sổ / Tab) */
+.tbar.tight #win-btn{display:none}
 @media (hover:hover){.tb-ic:hover{background:var(--soft)}}
 body:not(.pcm) #pc-sec, body:not(.pcm) #pc-grid{display:none!important}     /* về lại điện thoại sau khi xem máy PC: ẩn phím Windows */
 
@@ -579,7 +587,9 @@ body:not(.pcm) #pc-sec, body:not(.pcm) #pc-grid{display:none!important}     /* v
 #menu .drw-chips button{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;padding:8px 3px;border:1px solid var(--line);border-radius:12px;background:var(--card2);color:var(--fg);
   font-size:11.5px;font-weight:600;line-height:1.3;text-align:center;cursor:pointer;transition:transform .16s var(--ease)}
 #menu .drw-chips button:active{transform:scale(.97)}
-#menu .drw-chips span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#menu .drw-chips span{max-width:100%;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:break-word}   /* tên dài ("Copy từ máy") xuống 2 dòng thay vì cụt */
+#menu .seg button{padding-left:2px;padding-right:2px;font-size:12.5px}   /* ngăn kéo hẹp hơn tấm cũ: "Cân bằng" vẫn 1 dòng ở 390px */
+html.dock #menu .seg button{font-size:12px}                               /* cột phải 300px trên máy tính */
 #menu .drw-chips i.ic{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--soft)}
 #menu .drw-chips i.ic svg{width:18px;height:18px;fill:none;stroke:var(--blue);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #menu .drw-chips i.ic svg .f{fill:var(--blue);stroke:none}
@@ -6330,7 +6340,14 @@ function topPaint() {
     expRemind(until, ms);
   }
   topTitle(!!cls);
-  topSize();
+  tbFit(); topSize();
+}
+function tbFit() {                                      // dòng ping · FPS bị cắt vì chật → giấu nút Thu nhỏ tab; đủ chỗ lại (≥ 34px trống) → hiện lại
+  const bar = $("tbar"), R = bar && bar.querySelector(".tb-r"); if (!R || bar.hidden) return;
+  const net = R.querySelector(".tb-net"), w = $("win-btn"), cut = net.scrollWidth > net.clientWidth;
+  if (!bar.classList.contains("tight")) { if (cut && w && w.offsetWidth) bar.classList.add("tight"); return; }
+  const lp = bar.querySelector(".tb-l"), free = R.parentNode.clientWidth - lp.offsetWidth - R.offsetWidth - 6;
+  if (!cut && free >= 34) bar.classList.remove("tight");
 }
 function topBack() {                                    // quay lại tab (vd vừa nạp / gia hạn ở tab web chính) → đọc lại số dư + hạn
   if (TILE || document.visibilityState !== "visible" || document.body.dataset.view !== "v-play") return;
