@@ -1614,9 +1614,32 @@ class Viewer:
                 self._swr_apply_filter(); dirty = True
             elif k == "focus": self.dock.focus()
             elif k == "full": self.full = bool(c.get("on"))          # 17/11e: app thôi toàn màn cho máy này (máy khác vừa xin / ô đóng)
+            elif k == "tool": dirty |= self._tool_ipc(c)             # 12/12a (#108): bấm công cụ ở Ngăn kéo Công cụ của app
         if self.docked and self.dock is not None and self.vw and (self.vw, self.vh) != getattr(self, "_ar_sent", None):
             self._ar_sent = (self.vw, self.vh); self.dock.send("size", w=self.vw, h=self.vh)
+        now = time.time()
+        if self.docked and self.dock is not None and self.state[0] == "connected" and now - getattr(self, "_vt_st", 0.0) >= 1.0:
+            self._vt_st = now                                    # 12/12a (#108): 1 giây / lần → thanh thông tin trên ô máy của app (KHÔNG gửi đường đi / UDP)
+            st = self.stats if isinstance(self.stats, dict) else {}
+            self.dock.send("stats", t="stats", fps=round(self.fps_show if now - self.fps_t < 2.5 else 0.0, 1),
+                           mbps=round(num(st.get("kbps")) / 1000.0, 2), ping=int(num(self._ping_ui())))
         return dirty
+
+    def _tool_ipc(self, c):
+        """12/12a (#108): app bấm 1 công cụ ở Ngăn kéo Công cụ (tin {"cmd": "tool", "t": "tool", "k": …}) → làm y như bấm nút đó trên thanh
+           công cụ của cửa sổ này. Chỉ nhận khoá có trên thanh của đúng loại máy (TOOLS · REAL_TOOLS · PC_TOOLS) + reload (F5) · mute · keep."""
+        k = str(c.get("k") or "")
+        ok = {t[0] for t in (PC_TOOLS if self.pc else REAL_TOOLS if self.real else TOOLS)} - {"tools"}
+        try:
+            import pygame
+            if k == "reload": self._reload()
+            elif k == "mute" and not self.pc: self._audio_toggle()
+            elif k == "keep" and not self.pc: self._toggle_keep()
+            elif k in ok: self._tool(k, pygame)
+            else: return False
+        except Exception:
+            log("tool ipc:", traceback.format_exc()); return False
+        return True
 
     def _cx(self):
         """Luồng hình để gửi thao tác của khách. Đang 🔗 đồng bộ → kèm ghi vào sổ cho các máy bạn làm theo (18/11b)."""
@@ -11264,6 +11287,8 @@ class _DockSess:
         self.hwnd = 0; self.proc = None; self.child = 0; self.t0 = time.time(); self.pc = False
         self.ok = False; self.gone = False; self.kill_at = 0.0; self.undock_at = 0.0; self.rect = None
         self.ar = 9 / 16                                   # tỉ lệ rộng / cao của hình máy (máy xoay ngang, game → 16 / 9)
+        self.st0 = ""; self.stats = None                   # 12/12a (#108): trạng thái nối · số liệu 1 giây (FPS · Mbps · trễ mạng)
+        self.row2 = self.inf_l = self.exp_l = None          #   dòng thông tin dưới thanh tên (giao diện mới): chữ số liệu · nhãn hết hạn
 
     def alive(self):
         try: return self.proc is not None and self.proc.poll() is None
@@ -11291,7 +11316,7 @@ class DockPanel:
     def __init__(self, app, api=None, launch=None):
         self.app = app; self.api = api or W32(); self.launch = launch or launch_viewer
         self.sess = []; self.old = []; self.act = None; self.full = None; self.list_off = False
-        self.grown = None; self.job = None
+        self.grown = None; self.job = None; self.drawer = None   # 12/12a (#108): 🧰 Ngăn kéo Công cụ (giao diện mới)
         self.sync = False                                 # 18/11b: 🔗 đồng bộ thao tác giữa các máy đang mở
         self.ipc = os.path.join(DATA, "ipc", str(os.getpid()))
         try:                                              # dọn thư mục tin của các lần mở app trước (quá 12 giờ)
@@ -11413,6 +11438,7 @@ class DockPanel:
 
     def _relabel(self):
         """1 máy: nút ghi đủ chữ như 17/11d · ≥ 2 máy: nút gọn + thanh chung (số máy, thu danh sách, đóng tất cả)."""
+        self._vt_drawer_sync()
         lv = self.live(); one = len(lv) <= 1
         for s in lv:
             try:
@@ -11438,7 +11464,7 @@ class DockPanel:
 
     def _padx(self):
         """Lề trái / phải vùng máy: cạnh danh sách thì sát (2) · danh sách đã thu thì cách mép cửa sổ đều 2 bên."""
-        return (14 if self.list_off else 2, 14)
+        return (14 if self.list_off else 2, 14 + self._vt_dpad())
 
     def _activate(self, s):
         """Ô đang được chọn (bàn phím gõ vào): viền xanh khi đang mở ≥ 2 máy."""
@@ -11618,7 +11644,7 @@ class DockPanel:
         try:
             if root.state() != "normal" or self.full is not None: return
             rw, rh = max(root.winfo_width(), 300), max(root.winfo_height(), 300)
-            need = (0 if self.list_off else self.stage_w(rw, cap=False)) + self._need_w(rh)
+            need = (0 if self.list_off else self.stage_w(rw, cap=False)) + self._need_w(rh) + self._vt_dpad()
             if rw >= need: return
             scr = root.winfo_screenwidth(); nw = min(scr - 16, need)
             if nw <= rw + 2: return
@@ -11715,6 +11741,7 @@ class DockPanel:
                 if not self.list_off: a.stage.pack(side="left", fill="y", expand=False, before=self.frame)
                 self._relabel()
         except Exception: log("dock full:", traceback.format_exc())
+        self._vt_drawer_sync()                             # 12/12a (#108): toàn màn hình → ẩn Ngăn kéo Công cụ · thôi → hiện lại
         self._place()
 
     def _fit_child(self, s):
@@ -11780,6 +11807,16 @@ class DockPanel:
             col = OK if st == "connected" else BAD if st in ("error", "kicked") else WARN
             txt = L("Đang chạy", "Running") if st == "connected" else str(m.get("text") or "")[:60]
             self._status(s, txt, col)
+            s.st0 = st; self._vt_head(s)
+        elif k == "stats":                                                 # 12/12a (#108): số liệu 1 giây / lần → thanh thông tin (KHÔNG đường đi / UDP)
+            st = {"fps": num(m.get("fps")), "mbps": num(m.get("mbps")), "ping": num(m.get("ping")), "_t": time.time()}
+            s.stats = st
+            try:
+                vs = getattr(self.app, "_vt_stats", None)
+                if not isinstance(vs, dict): vs = self.app._vt_stats = {}
+                vs[s.pid] = st
+            except Exception: pass
+            self._vt_head(s)
         elif k == "title" and m.get("name"):
             s.name = str(m["name"])[:40]
             try: s.name_l.config(text=s.name)
@@ -11808,8 +11845,88 @@ class DockPanel:
             if w > 0 and h > 0 and abs(w / h - s.ar) > 0.05:                   # máy xoay ngang / dọc → chia lại lưới theo hình mới
                 s.ar = w / h; self._place()
         elif k == "tools":
+            d = getattr(self, "drawer", None)
+            if d is not None and d.shown and not d.on: d.toggle(True); return      # 12/12a (#108): giao diện mới → mở Ngăn kéo Công cụ (đang mở thì vào trang Công cụ)
             p = self._row(m.get("pid") or s.pid)
             if p is not None: self.app.open_tools_page(p)
+
+    # ---------- 🧰 giao diện mới (12/12a · #108): Ngăn kéo Công cụ · thanh thông tin trên ô máy ----------
+    def send_tool(self, k, s=None):
+        """Ngăn kéo Công cụ → cửa sổ máy đang chọn làm như bấm nút k trên thanh công cụ của nó (tin MỚI {"cmd": "tool", "t": "tool", "k": …})."""
+        s = s or self.cur
+        if s is None or s.gone or not k: return False
+        ok = ipc_put(self.ipc, ipc_name(f"to-{s.tok}-"), {"cmd": "tool", "t": "tool", "k": str(k)})
+        if ok and k != "macro": self.focus(s)                       # bàn phím về lại máy (macro mở hộp riêng của cửa sổ máy)
+        return ok
+
+    def _vt_dpad(self):
+        d = getattr(self, "drawer", None)
+        try: return d.pad() if d is not None and d.shown else 0
+        except Exception: return 0
+
+    def _vt_drawer_sync(self):
+        """Ngăn kéo Công cụ chỉ có ở giao diện mới, khi đang mở máy và không toàn màn hình (giao diện cũ: y như trước)."""
+        try:
+            want = (not vt_classic()) and bool(self.frame.winfo_manager()) and self.full is None and bool(self.live())
+            d = getattr(self, "drawer", None)
+            if want and d is None: d = self.drawer = VtDrawer(self)
+            if d is not None: d.show(want)
+        except Exception: log("vt drawer:", traceback.format_exc())
+        for s in self.live(): self._vt_head(s)                           # toàn màn hình → ẩn dòng thông tin của máy đó
+
+    def _vt_head(self, s):
+        """Thanh thông tin trên ô máy (giao diện mới) — dòng 2 dưới thanh tên: "Android 12 · 6 ms · 60 FPS" tô màu hạn (#111) ·
+           bên phải "⏱ Hết hạn sau HH:MM:SS · Gia hạn" khi ≤ 48 giờ. Khách chỉ thấy khung/s và trễ mạng — KHÔNG đường đi / UDP (test_stats_khach)."""
+        vt = getattr(self.app, "vt", None)
+        if s is None or s.gone or vt is None or not vt.alive() or s.tile is None: return
+        it = next((x for x in vt.items if x.get("pid") == s.pid), None)
+        lvl = it["lvl"] if it else 0; col = BAD if lvl == 2 else WARN if lvl == 1 else None
+        try:
+            tk = self.app.tk
+            if getattr(s, "row2", None) is None:
+                s.row2 = tk.Frame(s.tile, bg=BG)
+                s.inf_l = tk.Label(s.row2, text="", font=(FONT, 9), fg=DIM, bg=BG, anchor="w"); s.inf_l.pack(side="left", fill="x", expand=True)
+                s.exp_l = tk.Label(s.row2, text="", font=(FONT, 9, "bold"), fg=BAD, bg=BG, cursor="hand2")
+                s.exp_l.bind("<Button-1>", lambda e, s=s: self._vt_renew(s))
+                for w in (s.row2, s.inf_l): w.bind("<Button-1>", lambda e, s=s: self.focus(s), add="+")
+            con = s.st0 == "connected"
+            if con:                                                        # nối rồi: chữ trạng thái ở dòng 2 (thanh tên chỉ còn tên + nút)
+                st = s.stats if isinstance(s.stats, dict) and time.time() - s.stats.get("_t", 0) < 4 else None
+                parts = [it["os"]] if it and it.get("os") else []
+                if st:
+                    if st.get("ping"): parts.append(f"{int(st['ping'])} ms")
+                    parts.append(f"{int(round(st.get('fps') or 0))} FPS")
+                t = " · ".join(parts) or L("Đang chạy", "Running")
+                if s.inf_l.cget("text") != t or str(s.inf_l.cget("fg")) != (col or DIM): s.inf_l.config(text=t, fg=col or DIM)
+                if s.st_l.winfo_manager(): s.st_l.pack_forget()
+            else:
+                if s.inf_l.cget("text"): s.inf_l.config(text="")
+                if not s.st_l.winfo_manager(): s.st_l.pack(side="left", fill="x", expand=True)
+                s.st_l.config(fg=BAD if s.st0 in ("error", "kicked") else WARN)
+            ex = bool(lvl and it and it["acts"].get("renew"))
+            if ex:
+                left = it["left"] if it["left"] is not None else 0
+                t = (L("⏱ Hết hạn sau ", "⏱ Expires in ") + vt_hms(left) if left > 0 else L("⏱ Đã hết hạn", "⏱ Expired")) + L(" · Gia hạn", " · Renew")
+                if s.exp_l.cget("text") != t or str(s.exp_l.cget("fg")) != col: s.exp_l.config(text=t, fg=col)
+                if not s.exp_l.winfo_manager(): s.exp_l.pack(side="right")
+            elif s.exp_l.winfo_manager(): s.exp_l.pack_forget()
+            want = self.full is not s and (con or ex)
+            if want and not s.row2.winfo_manager(): s.row2.pack(side="top", fill="x", pady=(0, 6), before=s.hold)
+            elif not want and s.row2.winfo_manager(): s.row2.pack_forget()
+        except Exception: log("vt head:", traceback.format_exc())
+
+    def _vt_renew(self, s):
+        vt = getattr(self.app, "vt", None)
+        it = next((x for x in vt.items if x.get("pid") == s.pid), None) if vt is not None and vt.alive() else None
+        if it is not None: vt.renew(it)
+
+    def vt_tick(self):
+        """VtHome gọi 1 giây / lần: đếm ngược hạn trên thanh thông tin · Ngăn kéo vẽ lại khi trạng thái công tắc đổi."""
+        for s in self.live(): self._vt_head(s)
+        d = getattr(self, "drawer", None)
+        if d is not None and d.shown:
+            try: d.render()
+            except Exception: log("vt drawer:", traceback.format_exc())
 
 
 # ================================================================ 💳 VÍ THẺ XẾP v2 (12/12a · #107–#111) — màn chính giao diện mới
@@ -12831,6 +12948,10 @@ class VtHome:
         if not self.alive(): return
         try: self._tick_texts()
         except Exception: log("vt tick:", traceback.format_exc())
+        try:
+            d = getattr(self.app, "dockp", None)
+            if d: d.vt_tick()                                                   # ô máy đang mở: đếm ngược hạn trên thanh thông tin · Ngăn kéo Công cụ
+        except Exception: log("vt dock tick:", traceback.format_exc())
         try: self.frm.after(1000, self._sec)
         except Exception: pass
 
@@ -13165,6 +13286,400 @@ class RentHubDlg(Dlg):
             self.body.update_idletasks()
             vt_scroll(self.app, cv, max(0, sec.winfo_y() - 8) / float(max(1, self.body.winfo_height())))
         except Exception: pass
+
+
+# ---------------------------------------------------------------- 🧰 NGĂN KÉO CÔNG CỤ (12/12a · #108 · SPEC mục 2.7 + phần PC) — cột phải 296dp cạnh ô máy
+VT_DRAW_W = 296
+VT_TOOL_GROUPS = (("screen", "Màn hình", "Screen"), ("audio", "Âm thanh", "Sound"), ("keys", "Bàn phím & chữ", "Keyboard & text"),
+                  ("files", "Tệp & ứng dụng", "Files & apps"), ("win", "Cửa sổ / Tab", "Windows / tabs"), ("machine", "Máy", "Machine"),
+                  ("net", "Kết nối", "Connection"), ("auto", "Tự động (macro)", "Automation (macro)"))
+VT_K_PHONE, VT_K_ALL, VT_K_CP, VT_K_PC = ("cp", "real"), ("cp", "real", "vps", "vm"), ("cp",), ("vps", "vm")
+VT_QUICK = {"phone": ("back", "home", "recents", "paste", "shot", "full"), "pc": ("pc:back", "win", "pc:recents", "alttab", "paste", "full")}
+VT_SHORT = {"paste": ("Dán chữ", "Paste"), "shot": ("Chụp màn", "Screenshot"), "full": ("Toàn màn", "Full screen"), "win": ("Windows", "Windows"),
+            "pc:recents": ("Win+Tab", "Win+Tab"), "recents": ("Đa nhiệm", "Recents")}
+VT_NO_RECENT = ("close", "undock", "list", "minfo")
+
+
+def vt_tools():
+    """Mọi công cụ của Ngăn kéo: (khoá, icon, chữ Việt, chữ Anh, nhóm, loại máy dùng được, việc, phím tắt).
+       việc: ("v", k) = cửa sổ máy làm như bấm nút k trên thanh công cụ (IPC "tool") · ("t", thẻ) = trang Công cụ đúng thẻ · ("a", tên) = việc của app.
+       Phủ ĐỦ TOOLS · REAL_TOOLS · PC_TOOLS · ToolsDlg.TABS + hành động máy; loại máy đúng như bây giờ (bài kiểm test_pc_vtx2 đếm)."""
+    P, A, C, X = VT_K_PHONE, VT_K_ALL, VT_K_CP, VT_K_PC
+    return (
+        ("rotate", "⟳", "Xoay màn", "Rotate screen", "screen", C, ("v", "rotate"), ""),
+        ("full", "⛶", "Toàn màn hình", "Full screen", "screen", A, ("v", "full"), "F11"),
+        ("quality", "◐", "Chất lượng hình", "Picture quality", "screen", A, ("v", "quality"), ""),
+        ("fps", "🎞", "Khung hình / giây", "Frame rate", "screen", X, ("v", "fps"), ""),
+        ("shot", "📷", "Chụp màn hình", "Screenshot", "screen", P, ("v", "shot"), ""),
+        ("hide", "▭", "Ẩn / hiện thanh công cụ", "Hide / show the toolbar", "screen", A, ("v", "hide"), "F10"),
+        ("tab:screen", "📐", "Độ phân giải · độ rộng nhỏ nhất…", "Resolution · smallest width…", "screen", C, ("t", "screen"), ""),
+        ("audio", "🔊", "Âm lượng", "Volume", "audio", P, ("v", "audio"), ""),
+        ("mute", "🔇", "Tắt / bật tiếng", "Mute / unmute", "audio", P, ("v", "mute"), ""),
+        ("paste", "📋", "Dán chữ từ máy tính", "Paste text from this PC", "keys", A, ("v", "paste"), "Ctrl+V"),
+        ("back", "◁", "Quay lại", "Back", "keys", P, ("v", "back"), ""),
+        ("home", "○", "Màn chính", "Home", "keys", P, ("v", "home"), ""),
+        ("recents", "▢", "Đa nhiệm", "Recent apps", "keys", P, ("v", "recents"), ""),
+        ("pc:back", "⎋", "Esc", "Esc", "keys", X, ("v", "back"), ""),
+        ("win", "⊞", "Phím Windows", "Windows key", "keys", X, ("v", "win"), ""),
+        ("pc:recents", "▦", "Win+Tab", "Win+Tab", "keys", X, ("v", "recents"), ""),
+        ("alttab", "⇆", "Alt+Tab", "Alt+Tab", "keys", X, ("v", "alttab"), ""),
+        ("taskmgr", "📊", "Task Manager", "Task Manager", "keys", X, ("v", "taskmgr"), "Ctrl+Shift+Esc"),
+        ("tools", "🧰", "Trang Công cụ đầy đủ", "Full Tools page", "files", P, ("a", "tools"), ""),
+        ("tab:install", "📦", "Cài app (APK / link) · gửi tệp", "Install apps (APK / link) · send files", "files", P, ("t", "install"), ""),
+        ("tab:store", "🛍", "Kho app", "App store", "files", C, ("t", "store"), ""),
+        ("tab:apps", "📱", "Ứng dụng trong máy", "Apps on the machine", "files", P, ("t", "apps"), ""),
+        ("tab:clone", "🧬", "Clone tab (chạy nhiều bản 1 app)", "Clone tab (run an app several times)", "files", C, ("t", "clone"), ""),
+        ("tab:root", "🔓", "Root theo app", "Root per app", "files", C, ("t", "root"), ""),
+        ("winmini", "🗗", "Thu nhỏ tab", "Mini window tab", "win", C, ("v", "winmini"), ""),
+        ("wintile", "▤", "Sắp xếp tab", "Tile tabs", "win", C, ("v", "wintile"), ""),
+        ("swr", "↕", "Dải vuốt chuyển máy", "Swipe switcher strip", "win", ("cp", "vps", "vm"), ("v", "swr"), "Alt+PgUp/PgDn"),
+        ("undock", "⧉", "Mở cửa sổ riêng", "Open in its own window", "win", A, ("a", "undock"), ""),
+        ("close", "✕", "Đóng máy này (máy vẫn chạy)", "Close this machine (it keeps running)", "win", A, ("a", "close"), ""),
+        ("renew", "⏱", "Gia hạn máy này", "Renew this machine", "machine", A, ("a", "renew"), ""),
+        ("upgrade", "⬆", "Nâng cấp RAM / CPU", "Upgrade RAM / CPU", "machine", C, ("a", "upgrade"), ""),
+        ("switch", "🔁", "Đổi Android / máy chủ", "Change Android / server", "machine", C, ("a", "switch"), ""),
+        ("fpsdlg", "🎞", "Đổi FPS của máy", "Change the machine's FPS", "machine", C, ("a", "fpsdlg"), ""),
+        ("reboot", "⟳", "Khởi động lại", "Restart", "machine", P, ("a", "reboot"), ""),
+        ("power", "⏻", "Nguồn (bật · tắt · khởi động lại)", "Power (on · off · restart)", "machine", ("vps",), ("a", "power"), ""),
+        ("vmreset", "⟳", "Khởi động lại", "Restart", "machine", ("vm",), ("a", "vmreset"), ""),
+        ("tab:more", "⚙", "Khác: mở link, GPS, nút nguồn…", "More: open link, GPS, power key…", "machine", P, ("t", "more"), ""),
+        ("more", "⋯", "Tuỳ chọn khác của máy…", "More machine options…", "machine", A, ("a", "more"), ""),
+        ("minfo", "ℹ", "Thông tin máy", "Machine info", "machine", A, ("a", "minfo"), ""),
+        ("list", "☰", "Về danh sách máy", "Back to the machine list", "machine", A, ("a", "list"), ""),
+        ("info", "📈", "Thông số kết nối", "Connection stats", "net", A, ("v", "info"), "F3"),
+        ("reload", "↻", "Tải lại hình", "Reload the picture", "net", A, ("v", "reload"), "F5"),
+        ("keep", "🔗", "Giữ kết nối máy vừa rời 5 phút", "Keep the last phone connected 5 min", "net", P, ("v", "keep"), ""),
+        ("tab:proxy", "🌐", "Proxy riêng của máy", "Machine proxy", "net", C, ("t", "proxy"), ""),
+        ("macro", "🖱", "Auto click · macro", "Auto click · macro", "auto", A, ("v", "macro"), ""),
+    )
+
+
+class VtDrawer:
+    """🧰 Ngăn kéo Công cụ (12/12a · #108 · mục 2.7): cột phải 296dp cạnh các ô máy (DockPanel) · gập được (nhớ settings.json "vt_drawer") ·
+       trượt mượt bằng place() + after(16) ~10 khung, chậm dần. Tác động lên máy ĐANG CHỌN trong DockPanel: công cụ của cửa sổ máy qua IPC "tool" ·
+       trang Công cụ đúng thẻ · việc của app (gia hạn, nâng cấp, đổi Android, khởi động lại…). Ô "Tìm công cụ…" so bỏ dấu, KHÔNG tự focus ·
+       "Hay dùng" 4 công cụ gần nhất (settings.json "vt_recent") · 6 công cụ nhanh · nhóm có nhãn · phím tắt · trạng thái Bật / Tắt của công tắc."""
+    fobj = VtHome.fobj
+    fit = VtHome.fit
+
+    def __init__(self, dock):
+        self.dock = dock; self.app = app = dock.app; self.tk = tk = app.tk
+        self.px = getattr(tk, "px", lambda n: int(n)); dp = getattr(tk, "dp", 1.0)
+        self.w = int(VT_DRAW_W * dp); self.hw = self.px(26)
+        self.on = prefs().get("vt_drawer", True) is not False
+        self.shown = False; self.q = ""; self.sig = None; self.anim = None; self.inner = None; self._fo = {}
+        f = dock.frame
+        self.frm = tk.Frame(f, bg=VT_COL, highlightbackground=LINE, highlightthickness=1)
+        self.hdl = tk.Canvas(f, width=self.hw, bg=VT_COL, highlightthickness=0, cursor="hand2")
+        self.hdl.bind("<Configure>", lambda e: self._hdl_draw(), add="+")
+        self.hdl.bind("<Button-1>", lambda e: self.toggle(True))
+        self._build()
+
+    def pad(self): return self.w + self.px(10) if self.on else self.hw + self.px(6)
+
+    # ---------- khung ----------
+    def _build(self):
+        tk, app, f = self.tk, self.app, self.frm
+        hd = tk.Frame(f, bg=VT_COL); hd.pack(fill="x", padx=12, pady=(10, 0))
+        app.btn(hd, "›", lambda: self.toggle(False), "ghost", padx=10, pady=1, font=(FONT, 11, "bold")).pack(side="right")
+        tk.Label(hd, text="🧰 " + L("Công cụ", "Tools"), font=vt_font("xb", 12), fg=TXT, bg=VT_COL, anchor="w").pack(side="left")
+        self.who = tk.Label(f, text="", font=(FONT, 8), fg=DIM, bg=VT_COL, anchor="w"); self.who.pack(fill="x", padx=14, pady=(2, 0))
+        qb = tk.Frame(f, bg=VT_COL); qb.pack(fill="x", padx=12, pady=(8, 6))
+        self.qent = tk.Entry(qb, font=(FONT, 10), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
+        self.qent.pack(fill="x", ipady=4)
+        self.qent.bind("<KeyRelease>", lambda e: self._query(), add="+")
+        try: qbg = self.qent.cget("bg")
+        except Exception: qbg = CARD
+        self.qph = tk.Label(qb, text="🔎  " + L("Tìm công cụ…", "Search tools…"), font=(FONT, 9), fg=DIM, bg=qbg, cursor="xterm")
+        self.qph.bind("<Button-1>", lambda e: self.qent.focus_set())
+        self.qent.bind("<Configure>", lambda e: self._qph(), add="+")
+        wrap = tk.Frame(f, bg=VT_COL); wrap.pack(fill="both", expand=True)
+        self.cv = cv = tk.Canvas(wrap, bg=VT_COL, highlightthickness=0)
+        self.box = tk.Frame(cv, bg=VT_COL); bid = cv.create_window((0, 0), window=self.box, anchor="nw")
+        self.box.bind("<Configure>", lambda e: cv.configure(scrollregion=cv.bbox("all")), add="+")
+        cv.bind("<Configure>", lambda e: cv.itemconfigure(bid, width=e.width), add="+")
+        cv.pack(fill="both", expand=True)
+        app.scrollers[str(cv)] = cv; app.scrollers[str(f)] = cv
+
+    def _qph(self):
+        try:
+            if self.qent.get(): self.qph.place_forget()
+            else: self.qph.place(in_=self.qent, x=4, rely=0.5, anchor="w")
+        except Exception: pass
+
+    def _query(self):
+        q = self.qent.get(); self._qph()
+        if q != self.q: self.q = q; self.render()
+
+    def _hdl_show(self):
+        self.hdl.place(relx=1.0, x=0, y=0, relheight=1.0, width=self.hw, anchor="ne")
+        try: self.hdl.tk.call("raise", self.hdl._w)                       # Canvas.lift() là nâng hình vẽ — nâng chính ô vẽ phải gọi thẳng lệnh raise
+        except Exception: pass
+
+    def _hdl_draw(self):
+        cv = self.hdl
+        try: W, H = cv.winfo_width(), cv.winfo_height()
+        except Exception: return
+        if W < 4 or H < 40: return
+        cv.delete("all")
+        cv.create_line(1, 0, 1, H, fill=LINE)
+        cv.create_text(W // 2, self.px(18), text="‹", fill=ACC, font=(FONT, 13, "bold"))
+        cv.create_text(W // 2, H // 2, text="🧰  " + L("Công cụ", "Tools"), angle=90, fill=ACC, font=vt_font("semi", 9))
+
+    def show(self, want):
+        """DockPanel gọi (mở / đóng máy, đổi máy chọn, toàn màn): hiện / ẩn ngăn kéo (hoặc dải gập) và vẽ lại nếu cần."""
+        if not want:
+            if self.shown:
+                self.shown = False
+                for w in (self.frm, self.hdl):
+                    try: w.place_forget()
+                    except Exception: pass
+            return
+        if not self.shown:
+            self.shown = True
+            if self.on: self.frm.place(relx=1.0, x=0, y=0, relheight=1.0, width=self.w, anchor="ne"); self.frm.lift()
+            else: self._hdl_show()
+        self.render()
+
+    def toggle(self, on=None):
+        """Mở / gập ngăn kéo: vùng máy chừa chỗ trước (đổi cỡ màn máy 1 lần) rồi ngăn kéo trượt vào · gập: trượt ra rồi trả chỗ."""
+        on = (not self.on) if on is None else bool(on)
+        if on == self.on or not self.shown: return
+        self.on = on
+        try: prefs({"vt_drawer": on})
+        except Exception: pass
+        if on:
+            self.hdl.place_forget(); self.dock._relabel(); self.dock._place()
+            self.frm.place(relx=1.0, x=self.w, y=0, relheight=1.0, width=self.w, anchor="ne"); self.frm.lift()
+            self.sig = None; self.render(); self._slide(self.w, 0)
+        else:
+            def done():
+                try: self.frm.place_forget()
+                except Exception: pass
+                if self.shown and not self.on: self._hdl_show()
+                self.dock._relabel(); self.dock._place()
+            self._slide(0, self.w, done)
+
+    def _slide(self, a, b, done=None, n=10):
+        if self.anim is not None:
+            try: self.frm.after_cancel(self.anim)
+            except Exception: pass
+            self.anim = None
+        def step(i):
+            self.anim = None
+            try:
+                self.frm.place_configure(x=int(round(a + (b - a) * (1 - (1 - i / n) ** 3))))
+                if i < n: self.anim = self.frm.after(16, lambda: step(i + 1)); return
+            except Exception: pass
+            if done: done()
+        step(1)
+
+    # ---------- dữ liệu ----------
+    def _item(self, s):
+        vt = getattr(self.app, "vt", None)
+        if s is None or vt is None or not vt.alive(): return None
+        return next((x for x in vt.items if x.get("pid") == s.pid), None)
+
+    def _kind(self, s, it):
+        if it is not None: return it["k"]
+        if s is None: return "cp"
+        if s.pc: return "vps"
+        return "real" if (self.dock._row(s.pid) or {}).get("real_device") else "cp"
+
+    def _p(self, s, it):
+        return (it or {}).get("p") or (self.dock._row(s.pid) if s is not None else None) or {}
+
+    def _en(self, key, it, p):
+        """Bấm được không — đúng điều kiện như menu / thẻ máy cũ (máy khoá, đang đổi Android, đã hết hạn…)."""
+        app = self.app; a = (it or {}).get("acts") or {}
+        role = (getattr(app, "prof", None) or {}).get("role")
+        act = p.get("status") == "active"
+        if key.startswith("tab:") or key == "tools": return act and (not p.get("locked") or role == "admin")
+        if key == "renew": return bool(a.get("renew")) if it is not None else True
+        if key == "upgrade": return act and not p.get("locked") and not p.get("is_free") and p.get("pending_ram") is None
+        if key in ("switch", "fpsdlg"):
+            try: sw = app.switching(p)
+            except Exception: sw = False
+            return act and not p.get("locked") and not sw
+        if key == "reboot": return bool(a.get("reboot")) if it is not None else act
+        if key == "power": return bool(a.get("power")) and bool(a.get("power_ok"))
+        if key == "vmreset": return bool(a.get("reset"))
+        if key == "more": return bool(a.get("more")) if it is not None else True
+        return True
+
+    def _state(self, key, pf, kind):
+        """Chữ trạng thái bên phải dòng: công tắc → (Bật / Tắt, True / False) · mức đang chọn → (chữ, None) · không có → None."""
+        pc = kind in VT_K_PC
+        if key == "hide": on = not pf.get("bar_hidden")
+        elif key == "swr": on = pf.get("swr_on", True) is not False
+        elif key == "keep": on = pf.get("keep_alive", True) is not False
+        elif key == "info": on = bool(pf.get("info"))
+        elif key == "mute": on = pf.get("audio_on", True) is not False
+        elif key == "quality":
+            q = pf.get("pcq" if pc else "q", "auto")
+            return (T(dict(PC_QUALITIES if pc else QUALITIES).get(q, QUALITIES[0][1])), None)
+        elif key == "fps" and pc:
+            f = int(num(pf.get("pcf")))
+            return ((f"{f} FPS" if f else L("Theo mức nét", "Per quality")), None)
+        else: return None
+        return (L("Bật", "On") if on else L("Tắt", "Off"), on)
+
+    # ---------- vẽ ----------
+    def render(self, force=False):
+        """Vẽ lại khi đổi máy chọn / loại máy / chữ tìm / trạng thái công tắc / "Hay dùng" (so chữ ký — không nháy)."""
+        if not self.shown or not self.on: return
+        s = self.dock.cur; it = self._item(s); kind = self._kind(s, it); p = self._p(s, it); pf = prefs()
+        tools = [t for t in vt_tools() if kind in t[5]]
+        en = {t[0]: self._en(t[0], it, p) for t in tools}
+        st = {t[0]: self._state(t[0], pf, kind) for t in tools}
+        rec = [k for k in (pf.get("vt_recent") or []) if isinstance(k, str)]
+        sig = json.dumps([s.pid if s else None, s.name if s else "", kind, self.q, en, st, rec, LANG], default=str, sort_keys=True)
+        if not force and sig == self.sig: return
+        self.sig = sig; tk, app = self.tk, self.app
+        self.who.config(text=(L("Đang chỉnh: ", "For: ") + s.name + " · " + vt_pname(vt_prod(kind))) if s is not None else L("Chưa mở máy nào", "No machine open"))
+        old = self.inner; self.inner = box = tk.Frame(self.box, bg=VT_COL)
+        by = {t[0]: t for t in tools}
+        q = vt_fold(self.q).strip()
+        if q:
+            gl = {g[0]: L(g[1], g[2]) for g in VT_TOOL_GROUPS}
+            hit = [t for t in tools if q in vt_fold(" ".join((t[2], t[3], gl.get(t[4], ""), t[7])))]
+            if not hit: tk.Label(box, text=L("Không thấy công cụ nào.", "No tools match."), font=(FONT, 9), fg=DIM, bg=VT_COL).pack(pady=16)
+            else: self._card(box, hit, en, st)
+        else:
+            rc = [by[k] for k in rec if k in by and k not in VT_NO_RECENT][:4]
+            if rc:
+                self._label(box, L("Hay dùng", "Recently used"))
+                g = tk.Frame(box, bg=VT_COL); g.pack(fill="x", padx=12, pady=(0, 4))
+                for i, t in enumerate(rc):
+                    g.grid_columnconfigure(i % 2, weight=1, uniform="vtr")
+                    b = app.btn(g, t[1] + " " + self.fit(self._short(t), (FONT, 8, "bold"), self.px(100)), None, "soft", padx=6, pady=4, font=(FONT, 8, "bold"))
+                    b.config(command=(lambda t=t, b=b: self.run(t, b)))
+                    if not en.get(t[0]): b.config(state="disabled")
+                    b.grid(row=i // 2, column=i % 2, sticky="ew", padx=(0 if i % 2 == 0 else 4, 0), pady=2)
+            self._quick(box, [by[k] for k in VT_QUICK["pc" if kind in VT_K_PC else "phone"] if k in by], en)
+            for gk, gv, ge in VT_TOOL_GROUPS:
+                rows = [t for t in tools if t[4] == gk]
+                if not rows: continue
+                self._label(box, L(gv, ge)); self._card(box, rows, en, st)
+            self._label(box, L("Phím tắt (khi đang bấm vào màn máy)", "Shortcuts (while the machine screen has focus)"))
+            c = tk.Frame(box, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=12); c.pack(fill="x", padx=12, pady=(0, 12))
+            for k_, d_ in vt_keys():
+                r = tk.Frame(c, bg=CARD); r.pack(fill="x", padx=10, pady=(5, 0))
+                tk.Label(r, text=k_, font=(FONT, 8, "bold"), tint=ACC, padx=6, pady=1).pack(side="left")
+                tk.Label(r, text=d_, font=(FONT, 8), fg=TXT, bg=CARD, anchor="w").pack(side="left", fill="x", expand=True, padx=(8, 0))
+            tk.Frame(c, bg=CARD, height=6).pack()
+        box.pack(fill="x")
+        if old is not None:
+            try: old.destroy()
+            except Exception: pass
+
+    def _short(self, t):
+        v = VT_SHORT.get(t[0])
+        return L(v[0], v[1]) if v else L(t[2], t[3])
+
+    def _label(self, box, text):
+        self.tk.Label(box, text=text.upper(), font=vt_font("semi", 8), fg=DIM, bg=VT_COL, anchor="w").pack(fill="x", padx=14, pady=(10, 4))
+
+    def _quick(self, box, tl, en):
+        """6 công cụ nhanh (lưới 3 × 2): điện thoại Quay lại · Màn chính · Đa nhiệm · Dán chữ · Chụp màn · Toàn màn — máy PC: Esc · Windows · Win+Tab · Alt+Tab · Dán chữ · Toàn màn."""
+        tk = self.tk
+        g = tk.Frame(box, bg=VT_COL); g.pack(fill="x", padx=12, pady=(6, 0))
+        for i, t in enumerate(tl):
+            g.grid_columnconfigure(i % 3, weight=1, uniform="vtq")
+            ok = en.get(t[0], True)
+            c = tk.Frame(g, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=12, cursor="hand2" if ok else "")
+            c.grid(row=i // 3, column=i % 3, sticky="nsew", padx=(0 if i % 3 == 0 else 5, 0), pady=(0, 5))
+            a = tk.Label(c, text=t[1], font=("Segoe UI Emoji", 12), fg=ACC if ok else DIM, bg=CARD); a.pack(pady=(7, 0))
+            b = tk.Label(c, text=self.fit(self._short(t), (FONT, 8), self.px(80)), font=(FONT, 8), fg=TXT if ok else DIM, bg=CARD); b.pack(pady=(0, 7))
+            if ok: vt_bind(c, lambda t=t, c=c: self.run(t, c)); self._hover(c, (c, a, b))
+
+    def _card(self, box, rows, en, st):
+        tk = self.tk
+        c = tk.Frame(box, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=12); c.pack(fill="x", padx=12)
+        for i, t in enumerate(rows):
+            if i: tk.Frame(c, bg=LINE, height=1).pack(fill="x", padx=10)
+            ok = en.get(t[0], True); s_ = st.get(t[0])
+            r = tk.Frame(c, bg=CARD, cursor="hand2" if ok else ""); r.pack(fill="x", padx=2, pady=1)
+            ic = tk.Label(r, text=t[1], font=("Segoe UI Emoji", 10), fg=ACC if ok else DIM, bg=CARD, width=2); ic.pack(side="left", padx=(8, 4), pady=5)
+            ws = [r, ic]
+            if s_ is not None:
+                tk.Label(r, text=self.fit(s_[0], (FONT, 8, "bold"), self.px(92)), font=(FONT, 8, "bold"), tint=ACC if s_[1] is None else OK if s_[1] else DIM,
+                         padx=7, pady=1).pack(side="right", padx=(4, 8))
+            elif t[7]:
+                h = tk.Label(r, text=t[7], font=(FONT, 8), fg=DIM, bg=CARD); h.pack(side="right", padx=(4, 10)); ws.append(h)
+            nm = tk.Label(r, text=L(t[2], t[3]), font=(FONT, 9), fg=TXT if ok else DIM, bg=CARD, anchor="w"); nm.pack(side="left", fill="x", expand=True)
+            ws.append(nm)
+            if ok: vt_bind(r, lambda t=t, r=r: self.run(t, r)); self._hover(r, ws)
+        tk.Frame(c, bg=CARD, height=3).pack()
+
+    def _hover(self, w, ws):
+        def paint(on):
+            for x in ws:
+                try: x.config(bg=VT_CARD2 if on else CARD)
+                except Exception: pass
+        w.bind("<Enter>", lambda e: paint(True), add="+"); w.bind("<Leave>", lambda e: paint(False), add="+")
+
+    # ---------- làm ----------
+    def run(self, t, w=None):
+        """Bấm 1 công cụ → làm trên máy ĐANG CHỌN của DockPanel; nhớ vào "Hay dùng" (4 công cụ gần nhất)."""
+        s = self.dock.cur
+        if s is None: return
+        key, act = t[0], t[6]
+        if key not in VT_NO_RECENT:
+            try:
+                r = [key] + [k for k in (prefs().get("vt_recent") or []) if k != key]
+                prefs({"vt_recent": r[:4]})
+            except Exception: pass
+        try:
+            if act[0] == "v": self.dock.send_tool(act[1], s)
+            elif act[0] == "t": self._tab(s, act[1])
+            else: self._app(act[1], s, w)
+        except Exception: log("vt tool:", traceback.format_exc())
+        try: self.frm.after(500, self.render)                 # công tắc vừa bấm (cửa sổ máy ghi settings.json) → dòng đổi Bật / Tắt
+        except Exception: pass
+
+    def _tab(self, s, tab):
+        app = self.app; p = self._p(s, self._item(s))
+        if not p.get("id"): return
+        for x in list(getattr(app, "pages", [])):
+            if isinstance(x, ToolsDlg) and x.alive and str(x.p.get("id")) == str(p.get("id")):
+                try: x.close()
+                except Exception: pass
+        ToolsDlg(app, p, tab)
+
+    def _app(self, name, s, w=None):
+        app = self.app; it = self._item(s); p = self._p(s, it); vt = getattr(app, "vt", None)
+        if name == "tools": app.open_tools_page(p)
+        elif name == "undock": self.dock.undock(s)
+        elif name == "close": self.dock.close_one(s)
+        elif name == "renew":
+            if vt is not None and it is not None: vt.renew(it)
+            elif p.get("id"): app.open_renew(p)
+        elif name == "upgrade": app.open_upgrade(p)
+        elif name == "switch": app.open_switch(p)
+        elif name == "fpsdlg": FpsDlg(app, p)
+        elif name == "reboot": app.reboot(p)
+        elif name == "power": VpsPowerDlg(app, p)
+        elif name == "vmreset": vm_power(app, p, "reset")
+        elif name == "more":
+            if vt is not None and it is not None: vt.more(it, w if w is not None else self.frm)
+            else: app.more(p, w if w is not None else self.frm)
+        elif name == "minfo": self._minfo(s, it)
+        elif name == "list":
+            self.dock.set_list(True)
+            if vt is not None and it is not None: vt.expand(it["key"])
+
+    def _minfo(self, s, it):
+        """Thông tin máy: tên · loại · hệ điều hành · cấu hình · còn hạn · trễ mạng / FPS (khách — không đường đi / UDP)."""
+        st = s.stats if isinstance(getattr(s, "stats", None), dict) else {}
+        ln = [L("Tên: ", "Name: ") + (it["name"] if it else s.name)]
+        if it is not None:
+            ln += [L("Loại: ", "Type: ") + vt_pname(vt_prod(it["k"])) + " · " + vt_psub(vt_prod(it["k"])), L("Hệ điều hành: ", "OS: ") + (it["os"] or "—"),
+                   L("Cấu hình: ", "Specs: ") + (it["cfg"] or "—"), L("Thời hạn: ", "Term: ") + (vt_term(it) or "—")]
+        if st.get("ping") or st.get("fps"):
+            ln.append(L("Đường truyền: ", "Connection: ") + " · ".join(x for x in ((f"{int(st['ping'])} ms" if st.get("ping") else ""),
+                                                                                (f"{int(round(st.get('fps') or 0))} FPS")) if x))
+        Modal(self.app, L("Thông tin máy", "Machine info"), "\n".join(ln), "info")
 
 
 class Launcher:
