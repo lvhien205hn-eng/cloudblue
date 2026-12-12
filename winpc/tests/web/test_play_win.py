@@ -88,7 +88,7 @@ with sync_playwright() as pw:
     for lang in ("vi", "en"):
         print(f"— {'Tiếng Việt' if lang == 'vi' else 'English'}")
         ctx = br.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
-        ctx.add_init_script(f"try {{ localStorage.setItem('br_lang', '{lang}'); }} catch (e) {{}}")
+        ctx.add_init_script(f"try {{ localStorage.setItem('br_lang', '{lang}'); localStorage.setItem('cb_tbar', '1'); }} catch (e) {{}}")
         page = ctx.new_page(); errs = []
         page.on("pageerror", lambda e: errs.append(str(e)[:300]))
         S.update(posts=[], old=False)

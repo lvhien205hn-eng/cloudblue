@@ -1,0 +1,262 @@
+# -*- coding: utf-8 -*-
+"""THỬ bằng TRÌNH DUYỆT THẬT: 12/12h (web-3.54) · #121 #122 — khách: "Bỏ 2 cái ở 2 góc này… vướng quá" · chủ shop: ẩn 2 thanh (khách bật
+   mới hiện / hiện trong Công cụ) + tràn màn hình như app + thêm Siêu nét (bấm Nét vẫn mờ).
+   · DẢI TRÊN mặc định ẩn · Công cụ → "Dải số dư · ping" bật / tắt (cb_tbar, trạng thái Bật / Tắt) · ô thông tin đầu ngăn Công cụ: số dư + Nạp
+     (tab mới) · ping · FPS · hạn ≤ 24 giờ đỏ + Gia hạn
+   · TRÀN MÀN HÌNH Tự động: iPhone 390×844 + máy cloud NGANG → xoay ngang + ẩn thanh dưới + dải trên, hình kín CẢ màn (kể cả tai thỏ),
+     nút tròn nổi hiện; chạm nút tròn → thanh nút nhỏ (Quay lại gửi lệnh, thanh vẫn mở) · kéo nút tròn (màn đang xoay) dời đúng hướng + nhớ
+     cb_ball · Hiện thanh → thanh dưới về, nút tròn ẩn · máy về dọc → thôi tràn; ngang lại → tự tràn lại · Luôn bật (cả máy dọc) · Tắt
+   · máy tính 1280×800: Tự động KHÔNG tràn (máy ngang) · Luôn bật → tràn, bấm chuột nút tròn mở / gập thanh nút nhỏ
+   · SIÊU NÉT có cho điện thoại: gửi {q:"hd", uhd:1} (máy chủ cũ hiểu là Nét) · máy PC vẫn {q:"uhd"} · HELLO kèm rs=1 sau khi đổi độ phân giải
+   · Nâng máy lên Full HD: resFhd (720x1280 → 1080x1920 …) · dòng "Độ phân giải máy" trong Chất lượng · bấm → cpapi /display {res} → nối lại
+     (P.rs = 1) · trả về cỡ cũ · chọn Nét trên máy 720x1280 → mời Nâng lên Full HD · máy thật / máy PC: không mời
+   Ảnh: iPhone ngang tràn màn hình (thanh nút nhỏ mở) · iPhone dọc (không dải trên) · ngăn Công cụ (ô thông tin + Tràn màn hình + Siêu nét).
+   Chạy:  python3 winpc/tests/web/test_play_tran.py [play.html] [thư mục ảnh]"""
+import http.server, json, os, re, sys, tempfile, threading, urllib.parse
+from playwright.sync_api import sync_playwright
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PLAY = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", "..", "..", "blueroblox-site", "play.html")
+SHOTS = sys.argv[2] if len(sys.argv) > 2 else tempfile.mkdtemp(prefix="cbtran-shots-")
+os.makedirs(SHOTS, exist_ok=True)
+PID = "00000000-0000-4000-8000-000000000002"
+OK = [0, 0]
+
+
+def ck(name, cond, extra=""):
+    OK[1] += 1
+    if cond: OK[0] += 1; print("  ✓", name, flush=True)
+    else: print("  ✗", name, "→", json.dumps(extra, ensure_ascii=False, default=str)[:700], flush=True)
+
+
+ALLOW = ("localhost", "127.0.0.1", "fonts.googleapis.com", "fonts.gstatic.com", "cdn.jsdelivr.net")
+BLOCKED = []
+
+
+def guard(route):
+    if (urllib.parse.urlsplit(route.request.url).hostname or "") in ALLOW: return route.continue_()
+    BLOCKED.append(route.request.url); return route.abort()
+
+
+SRC = open(PLAY, encoding="utf-8").read()
+print("— mã nguồn")
+ck('const VER = "web-3.54" trở lên', re.search(r'^const VER = "web-3\.(5[4-9]|[6-9]\d)";', SRC, re.M) is not None)
+ck("nút Siêu nét KHÔNG còn chỉ máy PC (class pc-only)", '<button type="button" data-q="uhd">Siêu nét</button>' in SRC and 'data-q="uhd" class="pc-only"' not in SRC)
+ck("HELLO dùng qWire (Siêu nét điện thoại = {q:'hd', uhd:1}) + rs=1 sau khi đổi độ phân giải · WELCOME xoá cờ rs",
+   "...(PREVIEW ? { q: \"eco\" } : qWire(P.q))" in SRC and "P.rs ? { rs: 1 } : {}" in SRC and "if (t === T.WELCOME) { P.rs = 0;" in SRC)
+ck("nút tròn + thanh nút nhỏ nằm trong khung hình (#stage), thanh nút nhỏ có đủ 9 nút",
+   SRC.index('id="ball"') > SRC.index('id="stage"') and SRC.index('id="ball"') < SRC.index('<nav class="bar"')
+   and all(f'data-a="{a}"' in SRC[SRC.index('id="mini"'):SRC.index('<nav class="bar"')] for a in ("back", "home", "recents", "kb", "paste", "pcin", "winmini", "menu", "bars")))
+
+site = tempfile.mkdtemp(prefix="cbsite-")
+open(os.path.join(site, "play.html"), "w", encoding="utf-8").write(SRC)
+
+
+class Q(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k): super().__init__(*a, directory=site, **k)
+    def log_message(self, *a): pass
+
+
+hs = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Q); threading.Thread(target=hs.serve_forever, daemon=True).start()
+URL = f"http://localhost:{hs.server_address[1]}/play.html?test=1&id={PID}&ws=ws://127.0.0.1:9/v2/stream&api=http://127.0.0.1:9&name=M%C3%A1y%2002"
+
+HOOK = """() => {
+  window.__sent = []; const dec = new TextDecoder();
+  send = (t, b) => { let j = null; try { j = JSON.parse(dec.decode(new Uint8Array(b || []))); } catch (e) {} window.__sent.push([t, j]); return true; };
+  window.__api = []; window.__conn = 0;
+  api = async (path, opt) => { window.__api.push([path, opt && opt.json ? opt.json : null]); return { job: "j1" }; };
+  watchJob = async () => ({ state: "done", msg: "Đã đổi" });
+  window.confirm = () => true;
+  sb = { from: t => ({ select: c => ({ eq: (k, v) => ({ maybeSingle: async () => (c === "res" ? { data: { res: window.__res || "720x1280" }, error: null }
+                                                                                   : { data: { balance: 11534 }, error: null }) }) }) }) };
+  TOPB.balTry = 0; balLoad(true);
+}"""
+# giả máy đang chạy (không có máy thật trong bài thử): dừng vòng tự nối, bỏ lớp "đang mở máy", vẽ màn mẫu đúng cỡ máy
+LIVE = """([w, h]) => {
+  clearTimeout(P.timer); P.cseq++; connect = async () => { window.__conn++; }; overlay = () => {};
+  P.first = true; P.fps = 60; P.rtt = 18; RT.on = true; RT.rtt = 16; $("ovl").hidden = true;
+  const c = $("cv"); c.width = w; c.height = h; P.vw = w; P.vh = h;
+  const g = c.getContext("2d"), gr = g.createLinearGradient(0, 0, w, h);
+  gr.addColorStop(0, "#0b5fff"); gr.addColorStop(.55, "#1b7fd6"); gr.addColorStop(1, "#0a1a3a"); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.fillStyle = "rgba(255,255,255,.95)"; g.textAlign = "center"; g.font = "700 72px sans-serif"; g.fillText(w > h ? "GAME NGANG" : "21:40", w / 2, h * .3);
+  g.fillStyle = "#ffd60a"; g.fillRect(16, h - 96, 80, 80); g.fillRect(w - 96, h - 96, 80, 80); g.fillRect(16, 16, 80, 80); g.fillRect(w - 96, 16, 80, 80);
+  fitApp(); topPaint();
+}"""
+STATE = """() => { const vis = el => !!el && !el.hidden && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0;
+  const bar = document.querySelector('#v-play > .bar'), c = cv.getBoundingClientRect(), b = document.getElementById('ball');
+  return { bleed: document.body.classList.contains('bleed'), rot: document.body.classList.contains('rot'), tbar: vis(document.getElementById('tbar')),
+    bar: vis(bar), ball: vis(b), mini: vis(document.getElementById('mini')), cv: [Math.round(c.left), Math.round(c.top), Math.round(c.width), Math.round(c.height)],
+    vp: [innerWidth, innerHeight], bl: b.offsetLeft, bt: b.offsetTop, tmp: BLEED.tmp, mode: BLEED.mode }; }"""
+QSENT = "() => window.__sent.filter(([t]) => t === T.QUALITY).map(([, j]) => j)"
+
+
+def tap(page, sel):
+    r = page.evaluate("(s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }", sel)
+    page.touchscreen.tap(r[0], r[1]); page.wait_for_timeout(250)
+
+
+with sync_playwright() as pw:
+    br = pw.chromium.launch()
+
+    # ===================== iPhone 390×844 =====================
+    print("— iPhone 390×844 (cảm ứng)")
+    ctx = br.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True, locale="vi-VN"); ctx.route("**/*", guard)
+    ctx.add_init_script("try { localStorage.setItem('br_lang', 'vi'); localStorage.setItem('br_theme', 'dark'); localStorage.setItem('cb_fs', '0'); } catch (e) {}")
+    page = ctx.new_page(); errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)[:300]))
+    page.goto(URL); page.wait_for_timeout(900)
+    page.evaluate(HOOK); page.evaluate(LIVE, [720, 1280]); page.wait_for_timeout(1300)
+    s = page.evaluate(STATE)
+    ck("máy dọc · mặc định: KHÔNG có dải trên (2 viên ở 2 góc), thanh dưới vẫn có, không tràn", not s["tbar"] and s["bar"] and not s["bleed"] and not s["ball"], s)
+    page.screenshot(path=os.path.join(SHOTS, "1-iphone-doc-khong-dai-tren.png"))
+
+    print("— ngăn Công cụ: ô thông tin + Dải số dư · ping")
+    page.click('.bar [data-a="menu"]'); page.wait_for_timeout(450)
+    info = page.evaluate("""() => ({ vis: !!document.getElementById('drw-info').getClientRects().length, bal: document.getElementById('di-bal').textContent,
+      ping: document.getElementById('di-ping').textContent, fps: document.getElementById('di-fps').textContent,
+      nap: [document.getElementById('di-nap').getAttribute('href'), document.getElementById('di-nap').getAttribute('target')],
+      stt: document.querySelector('#menu [data-a="tbar"]').getAttribute('data-stt'), q: Array.from(document.querySelectorAll('#q-seg button')).filter(b => b.getClientRects().length).map(b => b.dataset.q) })""")
+    ck("đầu ngăn Công cụ: số dư 11.534đ · Nạp → /#topup tab mới · ping · FPS", info["vis"] and info["bal"] == "11.534đ" and info["nap"] == ["/#topup", "_blank"]
+       and info["ping"] == "16 ms" and info["fps"] == "60 FPS", info)
+    ck("mục 'Dải số dư · ping' trạng thái Tắt", info["stt"] == "Tắt", info)
+    ck("Chất lượng hình của ĐIỆN THOẠI có đủ 5 mức gồm Siêu nét", info["q"] == ["auto", "eco", "bal", "hd", "uhd"], info["q"])
+    page.evaluate("() => { window.__res = '720x1280'; }")
+    page.wait_for_timeout(300)
+    rl = page.evaluate("() => ({ vis: !document.getElementById('res-line').hidden, t: document.getElementById('res-line').textContent })")
+    ck("dòng 'Độ phân giải máy: 720×1280 · ⬆ Nâng lên Full HD'", rl["vis"] and "720×1280" in rl["t"] and "Nâng lên Full HD" in rl["t"], rl)
+    page.screenshot(path=os.path.join(SHOTS, "2-iphone-cong-cu.png"))
+    page.evaluate("() => { const x = document.querySelector('#q-seg'); x.scrollIntoView({ block: 'center' }); }"); page.wait_for_timeout(200)
+    page.screenshot(path=os.path.join(SHOTS, "3-iphone-cong-cu-sieu-net.png"))
+    page.click('#menu [data-a="tbar"]'); page.wait_for_timeout(1200)
+    s = page.evaluate(STATE)
+    ck("bật 'Dải số dư · ping' → dải trên hiện, nhớ cb_tbar=1", s["tbar"] and page.evaluate("localStorage.getItem('cb_tbar')") == "1", s)
+    page.click('.bar [data-a="menu"]'); page.wait_for_timeout(400)
+    ck("… trạng thái Bật", page.get_attribute('#menu [data-a="tbar"]', "data-stt") == "Bật")
+    page.click('#menu [data-a="tbar"]'); page.wait_for_timeout(1200)
+    ck("tắt lại → dải trên ẩn", not page.evaluate(STATE)["tbar"] and page.evaluate("localStorage.getItem('cb_tbar')") == "0")
+    u = page.evaluate("""() => { const u = new Date(Date.now() + 5 * 3600e3).toISOString(); window.swList = () => [{ id: P.id, kind: "", name: P.name, until: u }]; topPaint();
+      return { exp: !document.getElementById('di-exp').hidden, cls: document.getElementById('drw-info').className, t: document.getElementById('di-exp-t').textContent,
+               href: document.getElementById('di-renew').getAttribute('href'), ball: document.getElementById('ball').className }; }""")
+    ck("còn 5 giờ → ô thông tin ĐỎ 'Hết hạn sau 05:00:00' (đếm lùi) + Gia hạn → /#renew=<máy>", u["exp"] and "bad" in u["cls"]
+       and re.match(r"^Hết hạn sau (05:00:00|04:59:[0-5]\d)$", u["t"]) and u["href"] == "/#renew=" + PID, u)
+    page.evaluate("() => { window.swList = () => []; topPaint(); }")
+
+    print("— Siêu nét (điện thoại)")
+    page.evaluate("() => { window.__sent = []; try { localStorage.removeItem('cb_res_nt_' + P.id); } catch (e) {} }")
+    page.evaluate("() => setQ('uhd', true)"); page.wait_for_timeout(2300)
+    qs = page.evaluate(QSENT)
+    ck("chọn Siêu nét → gửi {q:'hd', uhd:1} (máy chủ cũ hiểu là Nét) · nhớ cb_q=uhd", qs and qs[-1].get("q") == "hd" and qs[-1].get("uhd") == 1
+       and page.evaluate("localStorage.getItem('cb_q')") == "uhd" and page.evaluate("P.q") == "uhd", qs)
+    tt = page.evaluate("() => ({ vis: !document.getElementById('toast').hidden, t: document.getElementById('toast-t').textContent, b: Array.from(document.querySelectorAll('#toast .btn')).map(b => b.textContent) })")
+    ck("máy 720x1280 → mời 'Nâng lên Full HD' (máy Full HD 1080×1920)", tt["vis"] and "1080×1920" in tt["t"] and tt["b"] == ["Nâng lên Full HD"], tt)
+    ck("qWire: điện thoại uhd → {q:'hd',uhd:1} · Nét → {q:'hd'} · máy PC uhd → {q:'uhd'}", page.evaluate("""() => { const a = JSON.stringify(qWire('uhd')), b = JSON.stringify(qWire('hd'));
+      P.kind = 'pc'; const c = JSON.stringify(qWire('uhd')); P.kind = 'phone'; return [a, b, c]; }""") == ['{"q":"hd","uhd":1}', '{"q":"hd"}', '{"q":"uhd"}'])
+    ck("resFhd: 720x1280 → 1080x1920 · 720x1600 → 1080x2400 · 540x960 → 1080x1920 · 1080x1920 / sai → null",
+       page.evaluate("() => [resFhd('720x1280'), resFhd('720x1600'), resFhd('540x960'), resFhd('1080x1920'), resFhd('abc')]") == [[1080, 1920], [1080, 2400], [1080, 1920], None, None])
+    page.evaluate("() => { window.__api = []; window.__conn = 0; P.rs = 0; }")
+    page.evaluate("() => resUp()"); page.wait_for_timeout(600)
+    r = page.evaluate("() => ({ api: window.__api, old: localStorage.getItem('cb_res0_' + P.id), rs: P.rs, conn: window.__conn, res: RESC[P.id] })")
+    ck("Nâng lên Full HD → cpapi <máy>/display {res:'1080x1920'} · nhớ cỡ cũ · nối lại (rs=1)", r["api"] == [[PID + "/display", {"res": "1080x1920"}]] and r["old"] == "720x1280"
+       and r["rs"] == 1 and r["conn"] >= 1 and r["res"] == "1080x1920", r)
+    page.evaluate("() => resPaint()"); page.wait_for_timeout(300)
+    ck("dòng độ phân giải → 'Độ phân giải máy: 1080×1920 (Full HD) · ↩ Trả về 720×1280'",
+       "1080×1920 (Full HD)" in page.inner_text("#res-line") and "Trả về 720×1280" in page.inner_text("#res-line"), page.inner_text("#res-line"))
+    page.evaluate("() => { window.__api = []; }"); page.evaluate("() => resUp()"); page.wait_for_timeout(600)
+    r = page.evaluate("() => ({ api: window.__api, old: localStorage.getItem('cb_res0_' + P.id), res: RESC[P.id] })")
+    ck("Trả về → /display {res:'720x1280'} · bỏ nhớ cỡ cũ", r["api"] == [[PID + "/display", {"res": "720x1280"}]] and r["old"] is None and r["res"] == "720x1280", r)
+    ck("máy thật / máy PC / Android 9 → không mời Nâng lên Full HD", page.evaluate("""() => { const a = []; P.real = true; a.push(resCan()); P.real = false;
+      P.kind = 'pc'; a.push(resCan()); P.kind = 'phone'; P.android = '9'; a.push(resCan()); P.android = '12'; a.push(resCan()); return a; }""") == [False, False, False, True])
+    page.evaluate("() => setQ('auto', false)")
+
+    print("— Tràn màn hình (Tự động) · máy cloud NGANG")
+    page.evaluate("() => { document.getElementById('menu').hidden = true; document.getElementById('toast').hidden = true; }")
+    page.evaluate(LIVE, [1280, 720]); page.wait_for_timeout(700)
+    s = page.evaluate(STATE)
+    ck("máy ngang → xoay ngang + TRÀN: thanh dưới ẩn, dải trên ẩn, nút tròn hiện", s["rot"] and s["bleed"] and not s["bar"] and not s["tbar"] and s["ball"], s)
+    ck("hình kín CẢ màn điện thoại (390×844, kể cả phần tai thỏ / thanh vuốt)", abs(s["cv"][2] - 390) <= 1 and abs(s["cv"][3] - 844) <= 1 and s["cv"][0] <= 1 and s["cv"][1] <= 1, s)
+    page.screenshot(path=os.path.join(SHOTS, "4-iphone-tran-man-hinh.png"))
+    tap(page, "#ball")
+    s = page.evaluate(STATE)
+    ck("chạm nút tròn → thanh nút nhỏ hiện", s["mini"], s)
+    page.screenshot(path=os.path.join(SHOTS, "5-iphone-tran-nut-nho.png"))
+    page.evaluate("() => { window.__sent = []; }")
+    tap(page, '#mini [data-a="back"]')
+    sent = page.evaluate("() => window.__sent.filter(([t]) => t === T.CMD).length")
+    ck("Quay lại trong thanh nút nhỏ → gửi lệnh xuống máy, thanh vẫn mở (bấm liên tiếp được)", sent >= 1 and page.evaluate(STATE)["mini"], sent)
+    page.wait_for_timeout(5300)
+    ck("5 giây không bấm → thanh nút nhỏ tự ẩn", not page.evaluate(STATE)["mini"])
+    b0 = page.evaluate(STATE)
+    page.evaluate("""() => { const b = document.getElementById('ball'), r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const ev = (t, X, Y) => b.dispatchEvent(new PointerEvent(t, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: X, clientY: Y, bubbles: true, cancelable: true }));
+      ev('pointerdown', x, y); ev('pointermove', x, y + 60); ev('pointermove', x, y + 120); ev('pointerup', x, y + 120); }""")
+    page.wait_for_timeout(200)
+    b1 = page.evaluate(STATE)
+    ck("kéo nút tròn xuống 120px trên màn đang xoay → nút dời 120px theo chiều ngang của khung (đúng hướng), không mở thanh nút nhỏ",
+       abs((b1["bl"] - b0["bl"]) - 120) <= 2 and abs(b1["bt"] - b0["bt"]) <= 2 and not b1["mini"], [b0, b1])
+    ck("… nhớ chỗ (cb_ball)", bool(re.match(r"^\d\.\d{3},\d\.\d{3}$", page.evaluate("localStorage.getItem('cb_ball') || ''"))), page.evaluate("localStorage.getItem('cb_ball')"))
+    tap(page, "#ball"); tap(page, '#mini [data-a="bars"]'); page.wait_for_timeout(300)
+    s = page.evaluate(STATE)
+    ck("Hiện thanh → thanh dưới về, nút tròn ẩn (tạm, BLEED.tmp)", s["bar"] and not s["ball"] and not s["bleed"] and s["tmp"], s)
+    page.evaluate(LIVE, [720, 1280]); page.wait_for_timeout(400)
+    s = page.evaluate(STATE)
+    ck("máy về dọc → thôi tràn, bỏ cờ tạm", not s["bleed"] and not s["tmp"] and s["bar"], s)
+    page.evaluate(LIVE, [1280, 720]); page.wait_for_timeout(400)
+    ck("máy ngang lại → TỰ tràn lại", page.evaluate(STATE)["bleed"])
+
+    print("— Công cụ → Tràn màn hình: Tắt · Luôn bật · Tự động")
+    tap(page, "#ball"); tap(page, '#mini [data-a="menu"]'); page.wait_for_timeout(450)
+    ck("nút tròn → Công cụ mở ngăn kéo (thanh nút nhỏ thu lại)", page.is_visible("#menu .in") and not page.evaluate(STATE)["mini"])
+    page.click('#bleed-seg [data-bleed="off"]'); page.wait_for_timeout(400)
+    s = page.evaluate(STATE)
+    ck("Tắt → máy ngang vẫn hiện thanh, nhớ cb_bleed=off", not s["bleed"] and s["bar"] and page.evaluate("localStorage.getItem('cb_bleed')") == "off", s)
+    page.evaluate("() => { document.getElementById('menu').hidden = true; }"); page.evaluate(LIVE, [720, 1280]); page.wait_for_timeout(300)
+    page.click('.bar [data-a="menu"]'); page.wait_for_timeout(400)
+    page.click('#bleed-seg [data-bleed="on"]'); page.wait_for_timeout(300)
+    page.evaluate("() => { document.getElementById('menu').hidden = true; }"); page.wait_for_timeout(300)
+    s = page.evaluate(STATE)
+    ck("Luôn bật → máy DỌC cũng tràn (thanh dưới ẩn, nút tròn)", s["bleed"] and not s["bar"] and s["ball"] and not s["rot"], s)
+    ck("… hình kín màn dọc 390×844", abs(s["cv"][2] - 390) <= 1 and abs(s["cv"][3] - 844) <= 1, s)
+    page.screenshot(path=os.path.join(SHOTS, "6-iphone-doc-luon-tran.png"))
+    tap(page, "#ball"); tap(page, '#mini [data-a="menu"]'); page.wait_for_timeout(400)
+    page.click('#bleed-seg [data-bleed="auto"]'); page.wait_for_timeout(400)
+    s = page.evaluate(STATE)
+    ck("Tự động → máy dọc thôi tràn", not s["bleed"] and s["bar"] and s["mode"] == "auto", s)
+    ck("không lỗi trang", not errs, errs)
+    ctx.close()
+
+    # ===================== máy tính 1280×800 =====================
+    print("— máy tính 1280×800 (chuột)")
+    ctx = br.new_context(viewport={"width": 1280, "height": 800}, locale="vi-VN"); ctx.route("**/*", guard)
+    ctx.add_init_script("try { localStorage.setItem('br_lang', 'vi'); localStorage.removeItem('cb_bleed'); } catch (e) {}")
+    page = ctx.new_page(); errs = []
+    page.on("pageerror", lambda e: errs.append(str(e)[:300]))
+    page.goto(URL); page.wait_for_timeout(900)
+    page.evaluate(HOOK); page.evaluate(LIVE, [1280, 720]); page.wait_for_timeout(600)
+    s = page.evaluate(STATE)
+    ck("máy tính + máy ngang + Tự động → KHÔNG tràn (thanh dưới, không dải trên)", not s["bleed"] and s["bar"] and not s["tbar"], s)
+    page.evaluate("() => { BLEED.mode = 'on'; fitApp(); }"); page.wait_for_timeout(400)
+    s = page.evaluate(STATE)
+    ck("Luôn bật → tràn trên máy tính, nút tròn hiện", s["bleed"] and s["ball"] and not s["bar"], s)
+    page.click("#ball"); page.wait_for_timeout(250)
+    m = page.evaluate("""() => { const m = document.getElementById('mini').getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect();
+      return { vis: !document.getElementById('mini').hidden, inside: m.left >= st.left - 1 && m.right <= st.right + 1 && m.top >= st.top - 1 && m.bottom <= st.bottom + 1 }; }""")
+    ck("bấm chuột nút tròn → thanh nút nhỏ mở, nằm gọn trong khung", m["vis"] and m["inside"], m)
+    page.click("#ball"); page.wait_for_timeout(250)
+    ck("bấm lần nữa → gập", not page.evaluate(STATE)["mini"])
+    ck("không lỗi trang", not errs, errs)
+    ctx.close()
+
+    # ===================== tiếng Anh =====================
+    ctx = br.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, locale="en-US"); ctx.route("**/*", guard)
+    ctx.add_init_script("try { localStorage.setItem('br_lang', 'en'); localStorage.setItem('cb_fs', '0'); } catch (e) {}")
+    page = ctx.new_page(); page.goto(URL); page.wait_for_timeout(900); page.evaluate(HOOK); page.evaluate(LIVE, [720, 1280]); page.wait_for_timeout(300)
+    page.click('.bar [data-a="menu"]'); page.wait_for_timeout(450)
+    en = page.evaluate("""() => ({ tb: document.querySelector('#menu [data-a="tbar"]').textContent.trim(), bt: document.getElementById('m-bleed-t').textContent,
+      seg: Array.from(document.querySelectorAll('#bleed-seg button')).map(b => b.textContent), nap: document.getElementById('di-nap').textContent })""")
+    ck("tiếng Anh: Top info bar · Edge-to-edge (Auto · Always · Off) · Top up", en == {"tb": "Top info bar", "bt": "Edge-to-edge", "seg": ["Auto", "Always", "Off"], "nap": "Top up"}, en)
+    ctx.close()
+    br.close()
+
+ck("bài thử không gọi máy chủ thật", not [u for u in BLOCKED if "127.0.0.1:9" not in u], BLOCKED[:5])
+print(f"\n== {OK[0]}/{OK[1]} đạt · ảnh: {SHOTS} ==")
+sys.exit(0 if OK[0] == OK[1] else 1)
