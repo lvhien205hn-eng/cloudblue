@@ -143,7 +143,7 @@ print("4. app PC — logic + REST + hộp thuê + bản dịch tiếng Anh")
 PCS = open(os.path.join(ROOT, "pc-client", "bluepc.py"), encoding="utf-8").read()
 ck("11/12k · #95: app PC thẻ gói ĐT đám mây hiện giá GỐC / ngày như web (không \"từ\", không trừ bậc giảm cao nhất / Noel)",
    'per = per_day(self.dlg.pr, t["ram"], t["cpu"])' in PCS and 'per = qd_low(per0, "cp")' not in PCS
-   and 'text=vnd(per), font=("Segoe UI", 13, "bold")' in PCS and 'text=f"≈ {vnd(per * 30)} / 30 ngày"' in PCS)
+   and 'text=vnd(per), font=(FONT, 13, "bold")' in PCS and 'text=f"≈ {vnd(per * 30)} / 30 ngày"' in PCS)
 sys.path.insert(0, os.path.join(ROOT, "pc-client"))
 d = tempfile.mkdtemp(); os.environ["APPDATA"] = d; os.environ["HOME"] = d
 os.makedirs(os.path.join(d, "BlueRobloxPC"), exist_ok=True)

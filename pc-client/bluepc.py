@@ -76,6 +76,73 @@ def ui_theme():
 LIGHT = ui_theme() == "light"
 
 
+# 12/12a (#107) · FONT CHUẨN Be Vietnam Pro (SIL OFL 1.1 — pc-client/fonts/OFL.txt) cho MỌI chữ của app: đủ 5 nét 400 / 500 / 600 / 700 / 800 đi kèm app
+#   (chạy mã nguồn: pc-client/fonts · bản đóng gói PyInstaller: _internal/fonts = sys._MEIPASS/fonts). Nạp RIÊNG cho tiến trình (FR_PRIVATE — không cài vào Windows)
+#   TRƯỚC khi tạo cửa sổ Tk / chữ pygame. GDI tách các nét ngoài Thường / Đậm thành họ riêng → 4 hằng FONT · FONT_MED · FONT_SEMI · FONT_XB;
+#   họ nào không nạp được hoặc Tk không thấy (tkinter.font.families()) thì lùi về "Segoe UI" như trước. Họ riêng (Medium / SemiBold / ExtraBold) KHÔNG kèm "bold".
+FONT_FILES = ("BeVietnamPro-Regular.ttf", "BeVietnamPro-Medium.ttf", "BeVietnamPro-SemiBold.ttf", "BeVietnamPro-Bold.ttf", "BeVietnamPro-ExtraBold.ttf")
+FONT_FAM = (("Be Vietnam Pro", ("BeVietnamPro-Regular.ttf", "BeVietnamPro-Bold.ttf")), ("Be Vietnam Pro Medium", ("BeVietnamPro-Medium.ttf",)),
+            ("Be Vietnam Pro SemiBold", ("BeVietnamPro-SemiBold.ttf",)), ("Be Vietnam Pro ExtraBold", ("BeVietnamPro-ExtraBold.ttf",)))
+FONT_REG = {"done": False, "dir": None, "ok": set()}
+
+
+def font_dir():
+    """Thư mục chứa 5 file font: _internal/fonts (bản đóng gói) · pc-client/fonts (mã nguồn). Không có → None."""
+    for d in (getattr(sys, "_MEIPASS", None), HERE, os.path.join(HERE, "_internal"), os.path.dirname(os.path.abspath(__file__))):
+        if d and os.path.isfile(os.path.join(d, "fonts", FONT_FILES[0])): return os.path.join(d, "fonts")
+    return None
+
+
+def fonts_register():
+    """Nạp 5 file font cho RIÊNG tiến trình này (AddFontResourceExW · FR_PRIVATE = 0x10) — gọi nhiều lần không sao. Trả tập file đã nạp được."""
+    if FONT_REG["done"]: return FONT_REG["ok"]
+    FONT_REG["done"] = True; d = font_dir(); FONT_REG["dir"] = d
+    if not d or os.name != "nt": return FONT_REG["ok"]
+    try:
+        import ctypes
+        add = ctypes.windll.gdi32.AddFontResourceExW
+        add.argtypes = (ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_void_p); add.restype = ctypes.c_int
+        for f in FONT_FILES:
+            p = os.path.join(d, f)
+            if os.path.isfile(p) and add(p, 0x10, None) > 0: FONT_REG["ok"].add(f)
+    except Exception as e: log("font:", e)
+    return FONT_REG["ok"]
+
+
+def font_names(fams=None):
+    """(FONT, FONT_MED, FONT_SEMI, FONT_XB): họ chưa nạp được file — hoặc có danh sách họ của Tk (fams) mà không thấy — → "Segoe UI"."""
+    ok = FONT_REG["ok"]; low = {str(x).lower() for x in fams} if fams is not None else None
+    return tuple(n if all(f in ok for f in fs) and (low is None or n.lower() in low) else "Segoe UI" for n, fs in FONT_FAM)
+
+
+fonts_register()
+FONT, FONT_MED, FONT_SEMI, FONT_XB = font_names()
+
+
+def fonts_pick(root):
+    """Sau khi có cửa sổ Tk: kiểm lại bằng tkinter.font.families() (họ nào Tk không thấy → Segoe UI) · chữ mặc định của Tk (menu, ô nhập, hộp hỏi…) = FONT."""
+    global FONT, FONT_MED, FONT_SEMI, FONT_XB
+    try:
+        import tkinter.font as tkf
+        FONT, FONT_MED, FONT_SEMI, FONT_XB = font_names(tkf.families(root))
+        if FONT != "Segoe UI":
+            for n in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont", "TkCaptionFont", "TkSmallCaptionFont", "TkIconFont", "TkTooltipFont"):
+                try: tkf.nametofont(n, root).configure(family=FONT)
+                except Exception: pass
+    except Exception as e: log("font pick:", e)
+    return FONT
+
+
+def pg_font(pygame, size, bold=False):
+    """12/12a (#107): chữ trong cửa sổ máy (pygame) = file Be Vietnam Pro đi kèm app; thiếu file → Segoe UI / Arial của Windows như trước."""
+    d = FONT_REG.get("dir") or font_dir()
+    p = os.path.join(d, FONT_FILES[3] if bold else FONT_FILES[0]) if d else ""
+    if p and os.path.isfile(p):
+        try: return pygame.font.Font(p, size)
+        except Exception as e: log("pg font:", e)
+    return pygame.font.SysFont("segoeui,arial", size, bold=bold)
+
+
 # 16/11c · TIẾNG VIỆT / ENGLISH: khách chọn ở 🌐 (màn đăng nhập · dưới "Máy của tôi" · 🎨 Giao diện) → nhớ trong settings.json.
 #   Chưa chọn → theo Windows: ngôn ngữ hiển thị / định dạng / vùng là Việt Nam → tiếng Việt, còn lại → English.
 #   English: bluepc_en.py dịch mọi chữ Tk (nhãn, nút, menu, hộp thoại, tiêu đề) + chữ cửa sổ máy (T()). Thiếu file → tiếng Việt như cũ.
@@ -1472,7 +1539,7 @@ class Viewer:
         self.EV_FRAME = pygame.event.custom_type(); self.EV_UI = pygame.event.custom_type()
         try: pygame.scrap.init()
         except Exception: pass
-        self.font = pygame.font.SysFont("segoeui,arial", 15); self.font_s = pygame.font.SysFont("segoeui,arial", 12); self.font_b = pygame.font.SysFont("segoeui,arial", 18, bold=True)
+        self.font = pg_font(pygame, 15); self.font_s = pg_font(pygame, 12); self.font_b = pg_font(pygame, 18, bold=True)   # 12/12a (#107): Be Vietnam Pro đi kèm app (thiếu → Segoe UI)
         sw, sh = (pygame.display.get_desktop_sizes() or [(1280, 800)])[0]
         vh = int(sh * 0.82); vw = int(vh * 9 / 16)
         self.gpu = False
@@ -1547,9 +1614,32 @@ class Viewer:
                 self._swr_apply_filter(); dirty = True
             elif k == "focus": self.dock.focus()
             elif k == "full": self.full = bool(c.get("on"))          # 17/11e: app thôi toàn màn cho máy này (máy khác vừa xin / ô đóng)
+            elif k == "tool": dirty |= self._tool_ipc(c)             # 12/12a (#108): bấm công cụ ở Ngăn kéo Công cụ của app
         if self.docked and self.dock is not None and self.vw and (self.vw, self.vh) != getattr(self, "_ar_sent", None):
             self._ar_sent = (self.vw, self.vh); self.dock.send("size", w=self.vw, h=self.vh)
+        now = time.time()
+        if self.docked and self.dock is not None and self.state[0] == "connected" and now - getattr(self, "_vt_st", 0.0) >= 1.0:
+            self._vt_st = now                                    # 12/12a (#108): 1 giây / lần → thanh thông tin trên ô máy của app (KHÔNG gửi đường đi / UDP)
+            st = self.stats if isinstance(self.stats, dict) else {}
+            self.dock.send("stats", t="stats", fps=round(self.fps_show if now - self.fps_t < 2.5 else 0.0, 1),
+                           mbps=round(num(st.get("kbps")) / 1000.0, 2), ping=int(num(self._ping_ui())))
         return dirty
+
+    def _tool_ipc(self, c):
+        """12/12a (#108): app bấm 1 công cụ ở Ngăn kéo Công cụ (tin {"cmd": "tool", "t": "tool", "k": …}) → làm y như bấm nút đó trên thanh
+           công cụ của cửa sổ này. Chỉ nhận khoá có trên thanh của đúng loại máy (TOOLS · REAL_TOOLS · PC_TOOLS) + reload (F5) · mute · keep."""
+        k = str(c.get("k") or "")
+        ok = {t[0] for t in (PC_TOOLS if self.pc else REAL_TOOLS if self.real else TOOLS)} - {"tools"}
+        try:
+            import pygame
+            if k == "reload": self._reload()
+            elif k == "mute" and not self.pc: self._audio_toggle()
+            elif k == "keep" and not self.pc: self._toggle_keep()
+            elif k in ok: self._tool(k, pygame)
+            else: return False
+        except Exception:
+            log("tool ipc:", traceback.format_exc()); return False
+        return True
 
     def _cx(self):
         """Luồng hình để gửi thao tác của khách. Đang 🔗 đồng bộ → kèm ghi vào sổ cho các máy bạn làm theo (18/11b)."""
@@ -2871,8 +2961,8 @@ def run_viewer(pid, dock=None, ipc=None, tok=None, pc=False):
 #     · Entry                                    → ô nhập bo tròn, viền xanh khi đang gõ
 #     · Scrollbar                                → thanh cuộn mảnh · Checkbutton → công tắc gạt
 #   Ảnh tự vẽ bằng Python thuần (PNG, có khử răng cưa) nên không cần thêm thư viện nào; mọi thứ khác (Tk, Canvas, Menu…) lấy thẳng từ tkinter.
-SUNK, SKY = ("#eaf3fc", "#1f6fd0") if LIGHT else ("#06112a", "#8cc4ff")                   # nền ô nhập (lõm xuống) · xanh trời (chip Làm mới / Blue)
-BTN_TOP, BTN_BOT = "#5c9dff", "#2b6ef0"            # nút chính: bóng chuyển màu trên → dưới (giống nút "▶ Điều khiển" trên điện thoại)
+SUNK, SKY = ("#eef4fc", "#1b7fd6") if LIGHT else ("#06112a", "#8cc4ff")                   # nền ô nhập (lõm xuống) · xanh trời (chip Làm mới / Blue) — 12/12a: token web --sunk / --cyan
+BTN_TOP, BTN_BOT = "#3d86ff", "#0b5fff"            # nút chính: bóng chuyển màu trên → dưới — 12/12a: đúng nút chính của web linear-gradient(#3D86FF, #0B5FFF)
 
 
 def _png(w, h, rows, alpha=False):
@@ -3524,10 +3614,10 @@ class Modal:
         self.shadow = tk.Frame(root, bg="#02060f", radius=22)
         self.card = c = tk.Frame(root, bg=CARD, highlightbackground=_mix(ACC, CARD, .55), highlightthickness=1, radius=18, class_="Modal")
         hd = tk.Frame(c, bg=CARD); hd.pack(fill="x", padx=20, pady=(18, 4))
-        if sym: tk.Label(hd, text=sym, font=("Segoe UI", 13, "bold"), fg=col, bg=CARD).pack(side="left", padx=(0, 8))
-        tk.Label(hd, text=str(title or "CloudBlue"), font=("Segoe UI", 12, "bold"), fg=TXT, bg=CARD, anchor="w", justify="left",
+        if sym: tk.Label(hd, text=sym, font=(FONT, 13, "bold"), fg=col, bg=CARD).pack(side="left", padx=(0, 8))
+        tk.Label(hd, text=str(title or "CloudBlue"), font=(FONT, 12, "bold"), fg=TXT, bg=CARD, anchor="w", justify="left",
                  wraplength=int((W - 80) / max(dp, 1.0))).pack(side="left", fill="x", expand=True)
-        tk.Label(c, text=str(message or ""), font=("Segoe UI", 10), fg=_mix(TXT, DIM, .55), bg=CARD, anchor="w", justify="left",
+        tk.Label(c, text=str(message or ""), font=(FONT, 10), fg=_mix(TXT, DIM, .55), bg=CARD, anchor="w", justify="left",
                  wraplength=int((W - 44) / max(dp, 1.0))).pack(fill="x", padx=20, pady=(4, 0))
         bb = tk.Frame(c, bg=CARD); bb.pack(fill="x", padx=16, pady=(16, 16))
         self.btns = {}
@@ -3599,17 +3689,19 @@ def install_modals(app):
 # ================================================================ CỬA SỔ DANH SÁCH (tkinter)
 # 17/11c: bảng màu "Thuỷ đêm" của app điện thoại (nền xanh đêm · tấm nổi · viền xanh mờ · chữ trắng xanh)
 # 03/12: bảng "Trời xanh" (LIGHT) — nền trời nhạt · tấm trắng · viền xanh nhạt · chữ xanh đậm; màu trạng thái đậm hơn cho đủ tương phản trên nền sáng
-BG, CARD, LINE, TXT, DIM, ACC, OK, WARN, BAD = (("#d8ecff", "#ffffff", "#b4cfee", "#17335c", "#4a6388", "#2a6df4", "#0b8457", "#a86200", "#cf3b45") if LIGHT else
+# 12/12a (VTX2): ĐÚNG token web (index.html html[data-theme]) — Sáng: --bg · --card · --line2 (trên nền trắng) · --fg · --muted · --blue · --ok · --warn · --bad;
+#   Tối: bg · panel · line .30 (trên panel) · fg · muted · blue · ok · warn · bad. Viền Tk chỉ 1px không đổ bóng → lấy mức --line2 cho đủ thấy (Tối vốn đã bằng mức này).
+BG, CARD, LINE, TXT, DIM, ACC, OK, WARN, BAD = (("#e6f3ff", "#ffffff", "#bfd4fb", "#0a1a3a", "#4a5d82", "#2b6ef0", "#0e9f74", "#b26b00", "#e0354f") if LIGHT else
                                                ("#071226", "#0d1d3d", "#244978", "#e8f1ff", "#9fb4d8", "#3d86ff", "#3ce0b0", "#ffd666", "#ff6b81"))
-MONEY = "#0f3fb3" if LIGHT else "#a7f3ff"          # 28/11 bản 5 "Arctic Glow" · màu BĂNG cho TIỀN & ƯU ĐÃI (giá, tổng, số dư, % giảm) — đúng màu giá của web
+MONEY = "#0f3fb3" if LIGHT else "#f2f7ff"          # màu TIỀN & ƯU ĐÃI (giá, tổng, số dư, % giảm) — 12/12a: token web --money (Sáng #0f3fb3 · Tối #f2f7ff)
 def deal_badge(t):         # nhãn gói nói về GIÁ (Giá tốt, Rẻ, Tiết kiệm, Giảm…) = xanh ngọc #00c2ff như nhãn ưu đãi của web; nhãn khác (Bán chạy, Đề xuất, Mới…) = xanh điện #0b5fff như HOT / MỚI
     s = str(t or "").lower()
     return any(k in s for k in ("giá", "rẻ", "tiết kiệm", "giảm", "sale", "%", "best value", "saver", "cheap"))
 SEL_A, SEL_B = ("#dbe8ff", "#dbe8ff") if LIGHT else ("#1c3f93", "#17336f")                                   # 03/12: nền ô ĐANG CHỌN (hệ điều hành, gói, số ngày…)
-SEL_FG, SEL_SUB, SEL_RING = ("#17335c", "#2a5fd0", "#2a6df4") if LIGHT else ("#ffffff", "#cfe4ff", "#7cbcff")    # chữ chính · chữ phụ · viền của ô đang chọn
+SEL_FG, SEL_SUB, SEL_RING = ("#0a1a3a", "#1f5fe0", "#2b6ef0") if LIGHT else ("#ffffff", "#cfe4ff", "#7cbcff")    # chữ chính · chữ phụ · viền của ô đang chọn
 D_TXT, D_WARN = "#e8f1ff", "#ffd666"       # chữ / màu chờ SÁNG cố định — cho băng nổi nền tối (VPS GPU, VPS NVMe) ở cả 2 giao diện
 D_OK, D_BAD = "#3ce0b0", "#ff6b81"          # 03/12: màu trạng thái SÁNG cố định — cho chữ nằm trên nền tối cố định (hộp vòng quay) ở cả 2 giao diện
-BRAND = "#2a6df4" if LIGHT else "#4f95ff"          # màu chữ "Blue" trong tên CloudBlue
+BRAND = "#2b6ef0" if LIGHT else "#3d86ff"          # màu chữ "Blue" trong tên CloudBlue — 12/12a: token web --blue
 STATUS = {"active": ("Đang chạy", OK), "pending": ("Đang tạo…", WARN), "expired": ("Hết hạn — chờ gia hạn", BAD), "error": ("Lỗi", BAD)}
 
 
@@ -4117,7 +4209,7 @@ class Chips:
         for i, (val, text) in enumerate(items):
             if row is None or (wrap and i % wrap == 0):
                 row = tk.Frame(self.frame, bg=BG); row.pack(fill="x", anchor="w")
-            lb = tk.Label(row, text=text, font=("Segoe UI", 10, "bold"), bg=CARD, fg=TXT, padx=12, pady=6, justify="center",
+            lb = tk.Label(row, text=text, font=(FONT, 10, "bold"), bg=CARD, fg=TXT, padx=12, pady=6, justify="center",
                           highlightthickness=1, highlightbackground=LINE, cursor="hand2")
             lb.pack(side="left", padx=(0, 6), pady=3)
             def click(_e, v=val):
@@ -4192,9 +4284,9 @@ class AndTiles:
             t = tk.Frame(self.frame, bg=CARD, highlightthickness=1, highlightbackground=LINE, cursor="hand2", height=tk.px(86))
             t.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 8, 0), pady=2); t.grid_propagate(False); t.pack_propagate(False)
             inner = tk.Frame(t, bg=CARD); inner.place(relx=.5, rely=.5, anchor="center")
-            k = tk.Label(inner, text="Android", font=("Segoe UI", 9, "bold"), bg=CARD, fg=DIM)
-            n = tk.Label(inner, text=str(val), font=("Segoe UI", 22, "bold"), bg=CARD, fg=TXT)
-            h = tk.Label(inner, text=hint, font=("Segoe UI", 8, "bold"), bg=CARD, fg=WARN)
+            k = tk.Label(inner, text="Android", font=(FONT, 9, "bold"), bg=CARD, fg=DIM)
+            n = tk.Label(inner, text=str(val), font=(FONT, 22, "bold"), bg=CARD, fg=TXT)
+            h = tk.Label(inner, text=hint, font=(FONT, 8, "bold"), bg=CARD, fg=WARN)
             for w in (k, n, h): w.pack()
             def click(_e, v=val):
                 if self.why and self.why(v): return
@@ -4230,26 +4322,26 @@ class TierList:
         bar = tk.Frame(c, bg=acc, width=4); bar.pack(side="left", fill="y", padx=(9, 0), pady=11)       # 17/11c: vạch màu thụt vào trong (thẻ đã bo góc)
         body = tk.Frame(c, bg=bg); body.pack(side="left", fill="both", expand=True, padx=(10, 12), pady=9)
         top = tk.Frame(body, bg=bg); top.pack(fill="x")
-        ic = tk.Label(top, text=t["icon"], font=("Segoe UI", 16), bg=bg, fg=TXT, width=2); ic.pack(side="left", padx=(0, 8))
+        ic = tk.Label(top, text=t["icon"], font=(FONT, 16), bg=bg, fg=TXT, width=2); ic.pack(side="left", padx=(0, 8))
         mid = tk.Frame(top, bg=bg); mid.pack(side="left", fill="x", expand=True)
-        nm = tk.Label(mid, text=t["name"], font=("Segoe UI", 12, "bold"), bg=bg, fg=_mix(acc, "#ffffff", .55), anchor="w"); nm.pack(fill="x")
+        nm = tk.Label(mid, text=t["name"], font=(FONT, 12, "bold"), bg=bg, fg=_mix(acc, "#ffffff", .55), anchor="w"); nm.pack(fill="x")
         wl = [c, bar, body, top, ic, mid, nm]
-        if t["vi"]: x = tk.Label(mid, text=t["vi"], font=("Segoe UI", 9), bg=bg, fg=DIM, anchor="w"); x.pack(fill="x"); wl.append(x)
+        if t["vi"]: x = tk.Label(mid, text=t["vi"], font=(FONT, 9), bg=bg, fg=DIM, anchor="w"); x.pack(fill="x"); wl.append(x)
         ands = self.dlg.tier_ands(t); allv = and_list(self.dlg.pr)
         spec = f"{t['cpu']} nhân · {t['ram']}GB RAM · {t['fps']} FPS"
         if len(ands) < len(allv): spec += "   ·   Android " + (" / ".join(ands) if ands else "— vượt trần")
-        sp = tk.Label(mid, text=spec, font=("Segoe UI", 9, "bold"), bg=bg, fg=TXT, anchor="w"); sp.pack(fill="x"); wl.append(sp)
+        sp = tk.Label(mid, text=spec, font=(FONT, 9, "bold"), bg=bg, fg=TXT, anchor="w"); sp.pack(fill="x"); wl.append(sp)
         rt = tk.Frame(top, bg=bg); rt.pack(side="right", padx=(8, 0)); wl.append(rt)
-        if t["badge"]: b = tk.Label(rt, text=t["badge"], font=("Segoe UI", 8, "bold"), bg="#00c2ff" if deal_badge(t["badge"]) else "#0b5fff", fg="#03203a" if deal_badge(t["badge"]) else "white", padx=8, pady=2, pill=True); b.pack(anchor="e"); wl.append(b)
+        if t["badge"]: b = tk.Label(rt, text=t["badge"], font=(FONT, 8, "bold"), bg="#00c2ff" if deal_badge(t["badge"]) else "#0b5fff", fg="#03203a" if deal_badge(t["badge"]) else "white", padx=8, pady=2, pill=True); b.pack(anchor="e"); wl.append(b)
         per = per_day(self.dlg.pr, t["ram"], t["cpu"])     # 11/12k · #95: giá GỐC / ngày y hệt thẻ gói web (trước "từ" + trừ bậc giảm cao nhất + Noel → rẻ hơn web 34%, không mua được)
-        pr = tk.Label(rt, text=vnd(per), font=("Segoe UI", 13, "bold"), bg=bg, fg=MONEY, anchor="e"); pr.pack(anchor="e")
-        pd = tk.Label(rt, text="/ ngày", font=("Segoe UI", 8), bg=bg, fg=DIM, anchor="e"); pd.pack(anchor="e"); wl += [pr, pd]
-        btn = tk.Label(top, text="Chọn", font=("Segoe UI", 9, "bold"), bg=_mix(acc, CARD, .30), fg=TXT, padx=12, pady=5, cursor="hand2", pill=True)
+        pr = tk.Label(rt, text=vnd(per), font=(FONT, 13, "bold"), bg=bg, fg=MONEY, anchor="e"); pr.pack(anchor="e")
+        pd = tk.Label(rt, text="/ ngày", font=(FONT, 8), bg=bg, fg=DIM, anchor="e"); pd.pack(anchor="e"); wl += [pr, pd]
+        btn = tk.Label(top, text="Chọn", font=(FONT, 9, "bold"), bg=_mix(acc, CARD, .30), fg=TXT, padx=12, pady=5, cursor="hand2", pill=True)
         btn.pack(side="right", padx=(10, 0)); wl.append(btn)
         more = tk.Frame(body, bg=bg)
         mw = []
-        for f in t["fit"]: y = tk.Label(more, text="✓  " + f, font=("Segoe UI", 9), bg=bg, fg=TXT, anchor="w"); y.pack(fill="x"); mw.append(y)
-        z = tk.Label(more, text=f"≈ {vnd(per * 30)} / 30 ngày", font=("Segoe UI", 8), bg=bg, fg=DIM, anchor="w"); z.pack(fill="x"); mw.append(z)
+        for f in t["fit"]: y = tk.Label(more, text="✓  " + f, font=(FONT, 9), bg=bg, fg=TXT, anchor="w"); y.pack(fill="x"); mw.append(y)
+        z = tk.Label(more, text=f"≈ {vnd(per * 30)} / 30 ngày", font=(FONT, 8), bg=bg, fg=DIM, anchor="w"); z.pack(fill="x"); mw.append(z)
         def click(_e, t=t): self.dlg.pick_tier(t)
         for w in wl + [more] + mw: w.bind("<Button-1>", click)
         return t, c, btn, more, ic
@@ -4276,9 +4368,9 @@ class Dlg:
         Page = getattr(tk, "Page", None) or page_classes(tk)[0]
         self.win = d = Page(pg, self, bg=BG)                                 # cột nội dung ở giữa (rộng tối đa ≈ cỡ hộp cũ)
         self.appbar = bar = tk.Frame(d, bg=BG); bar.pack(side="top", fill="x", padx=14, pady=(12, 2))
-        self.back_btn = app.btn(bar, L("←  Quay lại", "←  Back"), self.close, "ghost", padx=12, pady=5, font=("Segoe UI", 9, "bold"))
+        self.back_btn = app.btn(bar, L("←  Quay lại", "←  Back"), self.close, "ghost", padx=12, pady=5, font=(FONT, 9, "bold"))
         self.back_btn.pack(side="left")
-        self.title_lab = tk.Label(bar, text="", font=("Segoe UI", 12, "bold"), fg=TXT, bg=BG, anchor="w")
+        self.title_lab = tk.Label(bar, text="", font=(FONT, 12, "bold"), fg=TXT, bg=BG, anchor="w")
         self.title_lab.pack(side="left", fill="x", expand=True, padx=(12, 0))
         d.title(title)
         d.bind("<Escape>", lambda e: (self.close(), "break")[1])
@@ -4351,7 +4443,7 @@ class Dlg:
         tk = self.app.tk
         f = tk.Frame(parent or self.body, bg=BG); f.pack(fill="x", padx=18, pady=(12, 2))
         hr = tk.Frame(f, bg=BG); hr.pack(fill="x")
-        self.label(hr, title, ("Segoe UI", 10, "bold"), DIM).pack(side="left")
+        self.label(hr, title, (FONT, 10, "bold"), DIM).pack(side="left")
         if right: self.label(hr, right, self.app.f_s, DIM).pack(side="right")
         return f
 
@@ -4384,7 +4476,7 @@ class PromoBox:
         self.frame = tk.Frame(parent, bg=parent["bg"])
         row = tk.Frame(self.frame, bg=parent["bg"]); row.pack(fill="x")
         tk.Label(row, text="🏷️", font=("Segoe UI Emoji", 12), bg=parent["bg"], fg=TXT).pack(side="left")
-        self.ent = tk.Entry(row, font=("Segoe UI", 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
+        self.ent = tk.Entry(row, font=(FONT, 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
         self.ent.pack(side="left", fill="x", expand=True, ipady=5, padx=(6, 6))
         dlg.app.btn(row, "Áp dụng", lambda: self.check(), "soft").pack(side="left")
         self.res = dlg.label(self.frame, "Mã giảm giá (nếu có) — nhập rồi bấm Áp dụng.", dlg.app.f_s, DIM, wraplength=520); self.res.pack(fill="x", pady=(3, 0))
@@ -4539,7 +4631,7 @@ class BluePay:
         tk = dlg.app.tk; self.dlg = dlg
         self.var = tk.BooleanVar(value=on)
         self.frame = tk.Frame(parent, bg=CARD, highlightbackground=LINE, highlightthickness=1)
-        self.cb = tk.Checkbutton(self.frame, text="  💎 Trả bằng Blue", variable=self.var, command=changed, font=("Segoe UI", 10, "bold"), fg=TXT, bg=CARD,
+        self.cb = tk.Checkbutton(self.frame, text="  💎 Trả bằng Blue", variable=self.var, command=changed, font=(FONT, 10, "bold"), fg=TXT, bg=CARD,
                                  selectcolor=BG, activebackground=CARD, activeforeground=TXT, anchor="w", cursor="hand2")
         self.cb.pack(fill="x", padx=8, pady=(6, 0))
         self.sub = dlg.label(self.frame, "", dlg.app.f_s, DIM, wraplength=500); self.sub.pack(fill="x", padx=34, pady=(0, 6))
@@ -4577,7 +4669,7 @@ class BlueDlg(Dlg):
             self.loading("Tích Blue đang tạm tắt." if i else "Chưa mở được Tích Blue — máy chủ chưa bật tính năng này."); return
         cfg = i.get("cfg") or {}
         hero = tk.Frame(self.body, bg=CARD, highlightbackground=ACC, highlightthickness=1); hero.pack(fill="x", padx=18, pady=(16, 0))
-        tk.Label(hero, text=f"💎 {blue_n(i.get('blue'))} Blue", font=("Segoe UI", 20, "bold"), fg=TXT, bg=CARD, anchor="w").pack(fill="x", padx=14, pady=(10, 0))
+        tk.Label(hero, text=f"💎 {blue_n(i.get('blue'))} Blue", font=(FONT, 20, "bold"), fg=TXT, bg=CARD, anchor="w").pack(fill="x", padx=14, pady=(10, 0))
         mp = int(num(cfg.get("max_pct") if cfg.get("max_pct") is not None else 100))
         self.label(hero, "1 Blue = 1đ khi thuê / gia hạn điện thoại đám mây" + (f" (tối đa {mp}% mỗi đơn)" if mp < 100 else "")
                    + " — bật 💎 Trả bằng Blue lúc thanh toán.", self.app.f_s, DIM, wraplength=490).pack(fill="x", padx=14, pady=(0, 10))
@@ -4600,7 +4692,7 @@ class BlueDlg(Dlg):
                 c.pack(side="left", fill="x", expand=True, padx=2)
                 tk.Label(c, text="Hôm nay" if k == now else f"Ngày {k}", font=self.app.f_s, fg=DIM, bg=CARD).pack()
                 tk.Label(c, text="✓" if got else "+" + blue_n(num(cfg.get("checkin")) + (num(cfg.get("streak_bonus")) if big else 0)),
-                         font=("Segoe UI", 10, "bold"), fg=OK if got else (ACC if big else TXT), bg=CARD).pack(pady=(0, 4))
+                         font=(FONT, 10, "bold"), fg=OK if got else (ACC if big else TXT), bg=CARD).pack(pady=(0, 4))
         ts = i.get("tasks") or []
         f = self.section("Nhiệm vụ hôm nay", f"{sum(1 for t in ts if t.get('done'))}/{len(ts)} xong")
         self.msg = self.label(f, "", self.app.f_s, OK, wraplength=520)
@@ -4610,14 +4702,14 @@ class BlueDlg(Dlg):
             if tid == "play" and not t.get("ready") and not t.get("done"): sub = "Cần có 1 máy đang chạy — thuê máy rồi mở là nhận"
             fr = tk.Frame(f, bg=CARD, highlightbackground=LINE, highlightthickness=1); fr.pack(fill="x", pady=(0, 6))
             tk.Label(fr, text=ic, font=("Segoe UI Emoji", 15), bg=CARD, fg=TXT, width=2).pack(side="left", padx=(10, 6), pady=8)
-            if t.get("done"): self.label(fr, "✓ Đã nhận", ("Segoe UI", 10, "bold"), OK).pack(side="right", padx=12)
+            if t.get("done"): self.label(fr, "✓ Đã nhận", (FONT, 10, "bold"), OK).pack(side="right", padx=12)
             else:
                 act = {"checkin": ("Điểm danh", self.checkin), "share": ("Chia sẻ", self.share),
                        "invite": ("Nhận", lambda: self.task("invite")) if t.get("ready") else ("Copy link mời", self.share),
                        "play": ("Mở máy", self.close) if t.get("ready") else ("Thuê máy", lambda: (self.close(), self.app.open_order()))}.get(tid)
                 if act: self.app.btn(fr, act[0], act[1], "primary" if tid in ("checkin", "share") or t.get("ready") else "soft").pack(side="right", padx=10)
             tx = tk.Frame(fr, bg=CARD); tx.pack(side="left", fill="x", expand=True, pady=6)
-            self.label(tx, f"{name}   +{blue_n(t.get('got'))}", ("Segoe UI", 10, "bold"), TXT).pack(fill="x")
+            self.label(tx, f"{name}   +{blue_n(t.get('got'))}", (FONT, 10, "bold"), TXT).pack(fill="x")
             self.label(tx, sub, self.app.f_s, DIM, wraplength=330).pack(fill="x")
         self.msg.pack(fill="x")
         more = []
@@ -4633,7 +4725,7 @@ class BlueDlg(Dlg):
                 d = parse_iso(x.get("t")); dv = int(num(x.get("delta")))
                 self.label(r, (d.astimezone().strftime("%d/%m %H:%M") + " · " if d else "") + str(x.get("note") or self.KIND.get(x.get("kind"), x.get("kind"))),
                            self.app.f_s, DIM).pack(side="left")
-                self.label(r, ("+" if dv >= 0 else "−") + blue_n(abs(dv)), ("Segoe UI", 9, "bold"), OK if dv >= 0 else BAD).pack(side="right")
+                self.label(r, ("+" if dv >= 0 else "−") + blue_n(abs(dv)), (FONT, 9, "bold"), OK if dv >= 0 else BAD).pack(side="right")
         bb = tk.Frame(self.foot, bg=CARD); bb.pack(fill="x", padx=16, pady=10)
         self.app.btn(bb, "Đóng", self.close, "soft").pack(side="right")
         self.app.refresh(quiet=True)
@@ -4754,10 +4846,10 @@ def offers_after_top(dlg, amt):
             bb = dlg.done_btn.master
             if new:
                 dlg.label(dlg.foot, f"🎁 Bạn được tặng mã giảm giá cloud phone:  {code_label(new[0])}  — mã nằm ở 🎁 Ưu đãi, bấm chọn khi thuê / gia hạn máy.",
-                          ("Segoe UI", 9, "bold"), OK, wraplength=540).pack(fill="x", padx=16, pady=(4, 0), before=bb)
+                          (FONT, 9, "bold"), OK, wraplength=540).pack(fill="x", padx=16, pady=(4, 0), before=bb)
             if opened:
                 h = int(num(t.get("hours")))
-                dlg.label(dlg.foot, f"📱 Đã mở dùng thử 1 cloud phone {str(h) + ' giờ ' if h > 0 else ''}miễn phí.", ("Segoe UI", 9, "bold"), OK, wraplength=540).pack(
+                dlg.label(dlg.foot, f"📱 Đã mở dùng thử 1 cloud phone {str(h) + ' giờ ' if h > 0 else ''}miễn phí.", (FONT, 9, "bold"), OK, wraplength=540).pack(
                     fill="x", padx=16, pady=(4, 0), before=bb)
                 app.btn(bb, "📱 Nhận máy dùng thử", lambda: (dlg.close(), OrderDlg(app, True)), "soft").pack(side="right", padx=(0, 8))
         except Exception: log("offers:", traceback.format_exc())
@@ -4789,7 +4881,7 @@ class Ticker:
             except Exception: pass
             return
         import tkinter.font as tkfont
-        f = tkfont.Font(family="Segoe UI", size=10, weight="bold"); unit = t + self.GAP
+        f = tkfont.Font(family=FONT, size=10, weight="bold"); unit = t + self.GAP
         self.w = max(1, f.measure(unit)); self.cv.delete("all")
         self.cv.create_text(0, self.h // 2, text=unit * (2 + int(2600 / self.w)), anchor="w", fill="#ffe7a3", font=f, tags="t")      # lặp đủ dài để phủ kín cửa sổ rộng
         self.x = 0.0
@@ -4824,7 +4916,7 @@ class OffersDlg(Dlg):
     def card(self, title):
         tk = self.app.tk
         c = tk.Frame(self.body, bg=CARD, highlightbackground=LINE, highlightthickness=1); c.pack(fill="x", padx=18, pady=(10, 0))
-        self.label(c, title, ("Segoe UI", 11, "bold"), TXT).pack(fill="x", padx=12, pady=(10, 2))
+        self.label(c, title, (FONT, 11, "bold"), TXT).pack(fill="x", padx=12, pady=(10, 2))
         return c
 
     def copy(self, v, lbl):
@@ -4847,12 +4939,12 @@ class OffersDlg(Dlg):
             st = ("Đã dùng" if x.get("used") else "Dùng được đến " + (exp.astimezone().strftime("%H:%M %d/%m") if exp else "") if ok
                   else "Hết hạn" if exp is not None and exp <= now else "Đã tắt")
             r = tk.Frame(c, bg=BG, highlightbackground=LINE, highlightthickness=1); r.pack(fill="x", padx=12, pady=2)
-            tk.Label(r, text=f"{int(num(x.get('pct')))}%" if num(x.get("pct")) > 0 else vnd(x.get("amount")), font=("Segoe UI", 10, "bold"), fg=OK if ok else DIM, bg=BG, width=6).pack(side="left", padx=6, pady=6)
+            tk.Label(r, text=f"{int(num(x.get('pct')))}%" if num(x.get("pct")) > 0 else vnd(x.get("amount")), font=(FONT, 10, "bold"), fg=OK if ok else DIM, bg=BG, width=6).pack(side="left", padx=6, pady=6)
             if ok: self.app.btn(r, "Chép", lambda v=str(x.get("code")): self.copy(v, msg), "soft", padx=10, pady=2).pack(side="right", padx=8)
             tx = tk.Frame(r, bg=BG); tx.pack(side="left", fill="x", expand=True)
             tk.Label(tx, text=str(x.get("code")), font=("Consolas", 10, "bold"), fg=TXT if ok else DIM, bg=BG, anchor="w").pack(fill="x")
             tk.Label(tx, text=SRC_NAME.get(x.get("src"), "🎁 Mã giảm giá") + " · " + st + (" · 🤝 tặng bạn bè được" if ok and x.get("share") else ""),
-                     font=("Segoe UI", 8), fg=DIM, bg=BG, anchor="w").pack(fill="x")
+                     font=(FONT, 8), fg=DIM, bg=BG, anchor="w").pack(fill="x")
         msg.pack(fill="x", padx=12, pady=(4, 10))
 
     def draw(self):
@@ -4868,7 +4960,7 @@ class OffersDlg(Dlg):
         if tc:
             c = self.card("💰 Ưu đãi khi nạp")
             for x in tc["levels"]:
-                if isinstance(x, dict): self.label(c, f"Nạp 1 lần từ {vnd(x.get('min'))}  →  mã giảm {int(num(x.get('pct')))}%", ("Segoe UI", 10, "bold"), MONEY).pack(fill="x", padx=12)
+                if isinstance(x, dict): self.label(c, f"Nạp 1 lần từ {vnd(x.get('min'))}  →  mã giảm {int(num(x.get('pct')))}%", (FONT, 10, "bold"), MONEY).pack(fill="x", padx=12)
             self.label(c, f"Mỗi tài khoản nhận 1 mã (mức cao nhất của lần nạp đó), dùng 1 lần, hạn {int(num(tc.get('days')) or 7)} ngày"
                           + (f", giảm tối đa {vnd(tc.get('max'))}" if num(tc.get("max")) > 0 else "") + ". Chỉ dùng cho cloud phone: thuê, gia hạn, nâng cấp máy.",
                        self.app.f_s, DIM, wraplength=530).pack(fill="x", padx=12, pady=(4, 0))
@@ -4925,9 +5017,9 @@ class CreatorDlg(Dlg):
         if not cr:
             self.label(self.body, "Chương trình Kiếm tiền đang tạm tắt.", app.f_t, DIM).pack(padx=18, pady=30); return
         hero = tk.Frame(self.body, bg=CARD, highlightbackground=OK, highlightthickness=1); hero.pack(fill="x", padx=18, pady=(14, 0))
-        self.label(hero, f"{blue_n(cr.get('per'))} view = {blue_n(cr.get('rate'))} 💎", ("Segoe UI", 18, "bold"), OK).pack(fill="x", padx=14, pady=(10, 0))
+        self.label(hero, f"{blue_n(cr.get('per'))} view = {blue_n(cr.get('rate'))} 💎", (FONT, 18, "bold"), OK).pack(fill="x", padx=14, pady=(10, 0))
         self.label(hero, "1 💎 Blue = 1đ khi thuê / gia hạn cloud phone", app.f_s, DIM).pack(fill="x", padx=14)
-        self.sum = self.label(hero, "", ("Segoe UI", 9, "bold"), TXT); self.sum.pack(fill="x", padx=14, pady=(4, 10))
+        self.sum = self.label(hero, "", (FONT, 9, "bold"), TXT); self.sum.pack(fill="x", padx=14, pady=(4, 10))
         pl = [str(x) for x in (cr.get("platforms") or [])]
         pf = ", ".join(PLATFORM.get(x, x) for x in pl if x != "other") + (" và nền tảng khác" if "other" in pl else "")
         caps = " · ".join(x for x in (f"Tối đa {blue_n(cr.get('video_max'))} 💎 / video" if num(cr.get("video_max")) > 0 else "",
@@ -4945,13 +5037,13 @@ class CreatorDlg(Dlg):
                   + ". Không dùng cho sản phẩm khác."):
             if t: self.label(f, t, app.f_s, DIM, wraplength=540).pack(fill="x", pady=1)
         f = self.section("Gửi video")
-        self.url = tk.Entry(f, font=("Segoe UI", 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.url.pack(fill="x", ipady=5)
+        self.url = tk.Entry(f, font=(FONT, 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.url.pack(fill="x", ipady=5)
         self.label(f, "Link video (TikTok, YouTube…) — dán link đầy đủ bắt đầu bằng https://", app.f_s, DIM).pack(fill="x")
         line = tk.Frame(f, bg=BG); line.pack(fill="x", pady=(6, 0))
         self.label(line, "Số view hiện tại:", app.f_s, DIM).pack(side="left")
-        self.views = tk.Entry(line, width=10, font=("Segoe UI", 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.views.pack(side="left", padx=6, ipady=4)
+        self.views = tk.Entry(line, width=10, font=(FONT, 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.views.pack(side="left", padx=6, ipady=4)
         self.label(line, "Ghi chú:", app.f_s, DIM).pack(side="left", padx=(8, 0))
-        self.note = tk.Entry(line, font=("Segoe UI", 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.note.pack(side="left", fill="x", expand=True, padx=6, ipady=4)
+        self.note = tk.Entry(line, font=(FONT, 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.note.pack(side="left", fill="x", expand=True, padx=6, ipady=4)
         self.err = self.label(f, "", app.f_s, BAD, wraplength=540); self.err.pack(fill="x", pady=(4, 0))
         self.send = app.btn(f, "Gửi video", self.submit); self.send.pack(anchor="w", pady=(4, 0))
         self.list_f = self.section("Video của bạn")
@@ -4970,8 +5062,8 @@ class CreatorDlg(Dlg):
         for v in vs:
             st = v.get("status"); r = tk.Frame(f, bg=CARD, highlightbackground=LINE, highlightthickness=1); r.pack(fill="x", pady=3)
             hd = tk.Frame(r, bg=CARD); hd.pack(fill="x", padx=10, pady=(8, 0))
-            tk.Label(hd, text=PLATFORM.get(str(v.get("platform")), str(v.get("platform") or "")), font=("Segoe UI", 9, "bold"), fg=ACC, bg=CARD).pack(side="left")
-            tk.Label(hd, text="Đã duyệt" if st == "ok" else "Từ chối" if st == "rejected" else "Chờ duyệt", font=("Segoe UI", 9, "bold"),
+            tk.Label(hd, text=PLATFORM.get(str(v.get("platform")), str(v.get("platform") or "")), font=(FONT, 9, "bold"), fg=ACC, bg=CARD).pack(side="left")
+            tk.Label(hd, text="Đã duyệt" if st == "ok" else "Từ chối" if st == "rejected" else "Chờ duyệt", font=(FONT, 9, "bold"),
                      fg=OK if st == "ok" else BAD if st == "rejected" else WARN, bg=CARD).pack(side="right")
             u = str(v.get("url") or "")
             self.label(r, u if len(u) <= 76 else u[:50] + "…" + u[-22:], app.f_s, DIM).pack(fill="x", padx=10)
@@ -4980,7 +5072,7 @@ class CreatorDlg(Dlg):
             if v.get("admin_note"): self.label(r, "💬 " + str(v.get("admin_note")), app.f_s, BAD if st == "rejected" else DIM, wraplength=520).pack(fill="x", padx=10)
             if st == "ok":
                 ln = tk.Frame(r, bg=CARD); ln.pack(fill="x", padx=10, pady=(4, 0))
-                e = tk.Entry(ln, width=12, font=("Segoe UI", 10), bg=BG, fg=TXT, insertbackground=TXT, relief="flat"); e.pack(side="left", ipady=3)
+                e = tk.Entry(ln, width=12, font=(FONT, 10), bg=BG, fg=TXT, insertbackground=TXT, relief="flat"); e.pack(side="left", ipady=3)
                 app.btn(ln, "Báo view mới", lambda vid=v.get("id"), ent=e: self.report(vid, ent), "soft", padx=10, pady=2).pack(side="left", padx=8)
             tk.Frame(r, bg=CARD, height=8).pack()
 
@@ -5079,6 +5171,12 @@ class OrderDlg(Dlg):
                   "res": "720x1280", "fps": cl(30, p["min_fps"], p["max_fps"]), "qty": 1, "android": AND_DEF, "free": False, "test": False}
         avs = and_list(p); ok = [v for v in avs if not and_why(self.st, v, *self.fit(v))]
         self.s["android"] = AND_DEF if AND_DEF in ok else (ok[0] if ok else (AND_DEF if AND_DEF in avs else avs[0]))   # 11/12k: mặc định Android 12
+        pre = getattr(self, "preset", None)                                 # 12/12a (#108): Thuê nhanh ở màn chính → chọn sẵn Android · số ngày · gói
+        if isinstance(pre, dict) and not self.want_free:
+            if str(pre.get("android") or "") in avs: self.s["android"] = str(pre["android"])
+            if num(pre.get("days")) > 0: self.s["days"] = cl(int(num(pre["days"])), p["min_days"], p["max_days"])
+            t = next((x for x in tiers_list(self.site) if x["id"] == pre.get("tier")), None)
+            if t is not None: self.pick_tier(t); return
         if self.want_free and free_live(p): self.set_free(True)
         else: self.build()
 
@@ -5093,9 +5191,9 @@ class OrderDlg(Dlg):
         f = tk.Frame(self.body, bg=BG); f.pack(fill="x", padx=18, pady=(16, 6))
         hr = tk.Frame(f, bg=BG); hr.pack(fill="x")
         m = tk.px(28); cv = tk.Canvas(hr, width=m, height=m, bg=BG, highlightthickness=0); cv.pack(side="left", padx=(0, 10))
-        cv.create_oval(2, 2, m - 2, m - 2, fill=ACC, outline="#9fd0ff", width=1); cv.create_text(m // 2, m // 2, text=str(n), fill="white", font=("Segoe UI", 11, "bold"))
+        cv.create_oval(2, 2, m - 2, m - 2, fill=ACC, outline="#9fd0ff", width=1); cv.create_text(m // 2, m // 2, text=str(n), fill="white", font=(FONT, 11, "bold"))
         tx = tk.Frame(hr, bg=BG); tx.pack(side="left", fill="x", expand=True)
-        self.label(tx, title, ("Segoe UI", 12, "bold"), TXT).pack(fill="x")
+        self.label(tx, title, (FONT, 12, "bold"), TXT).pack(fill="x")
         if sub: self.label(tx, sub, self.app.f_s, DIM, wraplength=500).pack(fill="x")
         return f
 
@@ -5107,15 +5205,15 @@ class OrderDlg(Dlg):
         lo = lambda k: int(num(p.get(k)))
         if self.prof.get("role") == "admin" and (self.st.get("maint") or self.st.get("online") is False):
             self.label(self.body, "⚠ Đang bật BẢO TRÌ — khách không thuê được. Tài khoản admin vẫn thuê được (không giới hạn chỗ trống) để thử máy.",
-                       ("Segoe UI", 10, "bold"), WARN, wraplength=540).pack(fill="x", padx=18, pady=(14, 0))
+                       (FONT, 10, "bold"), WARN, wraplength=540).pack(fill="x", padx=18, pady=(14, 0))
         qdb = qd_badge("cp")
         if qdb and not s["free"] and not is_test:
-            self.label(self.body, qdb, ("Segoe UI", 10, "bold"), OK, wraplength=540).pack(fill="x", padx=18, pady=(10, 0))
+            self.label(self.body, qdb, (FONT, 10, "bold"), OK, wraplength=540).pack(fill="x", padx=18, pady=(10, 0))
         if free_live(p):
             fb = tk.Frame(self.body, bg=CARD, highlightbackground=WARN if s["free"] else LINE, highlightthickness=1); fb.pack(fill="x", padx=18, pady=(14, 0))
             v = tk.BooleanVar(value=s["free"])
             tk.Checkbutton(fb, text=f"  ★ Dùng thử MIỄN PHÍ {trial_dur(p)}", variable=v, command=lambda: self.set_free(v.get()),
-                           font=("Segoe UI", 11, "bold"), fg=TXT, bg=CARD, selectcolor=BG, activebackground=CARD, activeforeground=TXT,
+                           font=(FONT, 11, "bold"), fg=TXT, bg=CARD, selectcolor=BG, activebackground=CARD, activeforeground=TXT,
                            anchor="w", cursor="hand2").pack(fill="x", padx=10, pady=(8, 0))
             self.label(fb, f"Tối đa {lo('free_max_ram')}GB RAM · {lo('free_max_cpu')} nhân · mỗi tài khoản 1 máy"
                            + (f" · dành cho tài khoản đã nạp 1 lần từ {vnd(trial_need(p))}" if trial_need(p) > 0 else "")
@@ -5124,14 +5222,14 @@ class OrderDlg(Dlg):
             if trial_locked(p, self.prof.get("role") == "admin"):          # chưa nạp đủ → nói rõ + nút nạp đúng số tiền
                 lk = tk.Frame(fb, bg=CARD); lk.pack(fill="x", padx=12, pady=(0, 8))
                 self.app.btn(lk, f"Nạp {vnd(trial_need(p))}", lambda: (self.close(), self.app.open_topup(trial_need(p))), "soft", padx=10, pady=3).pack(side="right")
-                self.label(lk, f"🔒 Nạp 1 lần từ {vnd(trial_need(p))} để mở dùng thử miễn phí.", ("Segoe UI", 9, "bold"), WARN).pack(side="left")
+                self.label(lk, f"🔒 Nạp 1 lần từ {vnd(trial_need(p))} để mở dùng thử miễn phí.", (FONT, 9, "bold"), WARN).pack(side="left")
         # 11/12d · 🧪 Gói test Cloud Phone (admin bật + SQL v94)
         if cp_test_live(site):
             tb = tk.Frame(self.body, bg=CARD, highlightbackground=ACC if is_test else LINE, highlightthickness=1); tb.pack(fill="x", padx=18, pady=(14, 0))
             tv = tk.BooleanVar(value=is_test)
             tk.Checkbutton(tb, text=f"  🧪 {cp_test_name(site)}: {cp_test_sum(site)} — {vnd(cp_test_price(site))}", variable=tv,
                            command=lambda: self.set_test(tv.get()),
-                           font=("Segoe UI", 11, "bold"), fg=TXT, bg=CARD, selectcolor=BG, activebackground=CARD, activeforeground=TXT,
+                           font=(FONT, 11, "bold"), fg=TXT, bg=CARD, selectcolor=BG, activebackground=CARD, activeforeground=TXT,
                            anchor="w", cursor="hand2").pack(fill="x", padx=10, pady=(8, 0))
             tnote = cp_test_note(site) or "Giá cố định cả gói, trả 1 lần · mỗi lần 1 máy · hết hạn gia hạn theo giá thường."
             self.label(tb, tnote, self.app.f_s, DIM, wraplength=520).pack(fill="x", padx=12, pady=(0, 8))
@@ -5158,7 +5256,7 @@ class OrderDlg(Dlg):
         self.cust_lbl = None
         if is_test:
             f = self.step(2, "Cấu hình gói test")
-            self.label(f, f"🧪 {cp_test_sum(site)}", ("Segoe UI", 11, "bold"), TXT).pack(fill="x", pady=(4, 0))
+            self.label(f, f"🧪 {cp_test_sum(site)}", (FONT, 11, "bold"), TXT).pack(fill="x", pady=(4, 0))
             f = self.section("Độ phân giải")
             self.rows.append(Chips(self.app, f, [(r, f"{n}\n{r}") for r, n in CP_RES], get("res"), chp("res"), self.upd)); self.rows[-1].frame.pack(fill="x")
             f = self.section("FPS (khung hình / giây)")
@@ -5176,8 +5274,8 @@ class OrderDlg(Dlg):
             if self.tl:
                 if self.picked and not any(self.tier_match(t) for t in self.tl): self.custom = True
                 tg = tk.Frame(self.body, bg=CARD, highlightbackground=LINE, highlightthickness=1, cursor="hand2"); tg.pack(fill="x", padx=18, pady=(2, 2))
-                self.cust_lbl = self.label(tg, "", ("Segoe UI", 10, "bold"), TXT, cursor="hand2"); self.cust_lbl.pack(side="left", padx=10, pady=8)
-                arw = self.label(tg, "▴" if self.custom else "▾", ("Segoe UI", 11, "bold"), DIM, cursor="hand2"); arw.pack(side="right", padx=10)
+                self.cust_lbl = self.label(tg, "", (FONT, 10, "bold"), TXT, cursor="hand2"); self.cust_lbl.pack(side="left", padx=10, pady=8)
+                arw = self.label(tg, "▴" if self.custom else "▾", (FONT, 11, "bold"), DIM, cursor="hand2"); arw.pack(side="right", padx=10)
                 for w in (tg, self.cust_lbl, arw): w.bind("<Button-1>", lambda _e: self.toggle_custom())
             if not self.tl or self.custom:
                 ar, ac = and_lim(p, s["android"])                                   # trần theo bản Android đang chọn (Android 9: 8GB · 8 nhân · Android 12 / 15: 16GB · 16 nhân)
@@ -5198,7 +5296,7 @@ class OrderDlg(Dlg):
             self.step(3, "Số ngày & số máy" if self.left > 1 else "Số ngày thuê")
             f = self.section("Số ngày", f"{lo('min_days')}–{lo('max_days')} ngày")
             line = tk.Frame(f, bg=BG); line.pack(fill="x")
-            self.days_x = tk.Entry(line, width=6, font=("Segoe UI", 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
+            self.days_x = tk.Entry(line, width=6, font=(FONT, 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
             def typed(_e=None):
                 try: v = int(self.days_x.get())
                 except ValueError: return
@@ -5225,11 +5323,11 @@ class OrderDlg(Dlg):
         self.label(self.body, note, self.app.f_s, DIM, wraplength=530).pack(fill="x", padx=18, pady=(14, 18))
         # ---- chân: gói đang chọn + tổng tiền + nút ----
         ft = self.foot
-        self.pick_lbl = self.label(ft, "", ("Segoe UI", 10, "bold"), TXT); self.pick_lbl.pack(fill="x", padx=16, pady=(10, 0))
+        self.pick_lbl = self.label(ft, "", (FONT, 10, "bold"), TXT); self.pick_lbl.pack(fill="x", padx=16, pady=(10, 0))
         self.calc = self.label(ft, "", self.app.f_s, DIM); self.calc.pack(fill="x", padx=16)
-        self.qd_lbl = self.label(ft, "", ("Segoe UI", 9, "bold"), OK, wraplength=540); self.qd_lbl.pack(fill="x", padx=16)
+        self.qd_lbl = self.label(ft, "", (FONT, 9, "bold"), OK, wraplength=540); self.qd_lbl.pack(fill="x", padx=16)
         r = tk.Frame(ft, bg=CARD); r.pack(fill="x", padx=16)
-        self.total = self.label(r, "", ("Segoe UI", 18, "bold"), MONEY); self.total.pack(side="left")
+        self.total = self.label(r, "", (FONT, 18, "bold"), MONEY); self.total.pack(side="left")
         self.bal = self.label(r, "", self.app.f_t, DIM); self.bal.pack(side="right")
         self.err = self.label(ft, "", self.app.f_s, BAD, wraplength=540); self.err.pack(fill="x", padx=16)
         if not hasattr(self, "_ar_var"): self._ar_var = tk.BooleanVar(value=False)
@@ -5541,6 +5639,7 @@ class RenewDlg(Dlg):
     def _loaded(self, r):
         tk = self.app.tk; self.pr, self.prof = r; p = self.p; self.clear()
         mx = int(num(self.pr.get("max_days"))) or 90; self.days = min(30, mx)
+        if num(getattr(self, "want_days", 0)) > 0: self.days = max(1, min(int(num(self.want_days)), mx))    # 12/12a (#108): Gia hạn nhanh +7 / +30 ngày
         self.label(self.body, p.get("name") or "Máy", self.app.f_h2).pack(fill="x", padx=18, pady=(16, 0))
         self.label(self.body, f"{p.get('ram')}GB RAM · {p.get('cpu')} nhân{paid_tag(p)} · Android {p.get('android') or '9'} · {fmt_left(p.get('expires_at'))}",
                    self.app.f_t, DIM, wraplength=490).pack(fill="x", padx=18)
@@ -5555,7 +5654,7 @@ class RenewDlg(Dlg):
         self.ch.frame.pack(fill="x")
         line = tk.Frame(f, bg=BG); line.pack(fill="x", pady=(4, 0))
         self.label(line, "Số ngày khác:", self.app.f_s, DIM).pack(side="left")
-        self.x = tk.Entry(line, width=6, font=("Segoe UI", 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.x.pack(side="left", padx=6, ipady=4)
+        self.x = tk.Entry(line, width=6, font=(FONT, 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.x.pack(side="left", padx=6, ipady=4)
         def typed(_e=None):
             try: v = int(self.x.get())
             except ValueError: return
@@ -5790,20 +5889,20 @@ def vps_cards(app, slot, data, more=True, prof=None, mt_bar=True):
     live = vps_live(data)
     can_ren = bool((data or {}).get("rename"))                                          # 27/11 · SQL v60: khách tự đặt tên riêng cho máy
     hd = tk.Frame(slot, bg=BG); hd.pack(fill="x", pady=(10, 4), padx=8)
-    tk.Label(hd, text=L("🖥 VPS GPU của bạn", "🖥 Your GPU VPS"), font=("Segoe UI", 13, "bold"), fg=TXT, bg=BG).pack(side="left")
+    tk.Label(hd, text=L("🖥 VPS GPU của bạn", "🖥 Your GPU VPS"), font=(FONT, 13, "bold"), fg=TXT, bg=BG).pack(side="left")
     mini = more and bool(prefs().get("vps_min"))                                     # 27/11 · Ẩn ▴ / Hiện ▾ (nhớ trên máy) — chỉ ở Máy của tôi
     if more:
         def tog():
             prefs({"vps_min": not mini}); app._vps_sig = None; app._paint_vps(getattr(app, "vps_last", None))
-        app.btn(hd, L("Hiện ▾", "Show ▾") if mini else L("Ẩn ▴", "Hide ▴"), tog, "ghost", padx=10, pady=4, font=("Segoe UI", 9, "bold")).pack(side="right")
+        app.btn(hd, L("Hiện ▾", "Show ▾") if mini else L("Ẩn ▴", "Hide ▴"), tog, "ghost", padx=10, pady=4, font=(FONT, 9, "bold")).pack(side="right")
         if mini: return
-    if more: app.btn(hd, L("+ Thuê thêm", "+ Rent more"), lambda: VpsBuyDlg(app), tint=SKY, padx=11, pady=4, font=("Segoe UI", 9, "bold")).pack(side="right", padx=(0, 6))
+    if more: app.btn(hd, L("+ Thuê thêm", "+ Rent more"), lambda: VpsBuyDlg(app), tint=SKY, padx=11, pady=4, font=(FONT, 9, "bold")).pack(side="right", padx=(0, 6))
     if hasattr(app, "open_wall") and any(isinstance(x.get("pc"), dict) and x["pc"].get("id") and x.get("state") == "active" for x in items):   # 22.11c: lưới xem trực tiếp mọi VPS GPU
         app.btn(hd, L("▦ Xem tất cả", "▦ View all"), lambda: app.open_wall("pc"), tint=OK, padx=11, pady=4,
-                font=("Segoe UI", 9, "bold")).pack(side="right", padx=(0, 6))
+                font=(FONT, 9, "bold")).pack(side="right", padx=(0, 6))
     if len(live) >= 2 and not mt and hasattr(app, "open_pc"):                       # mở hết các máy đang bật vào ô bên phải (mỗi máy 1 ô)
         app.btn(hd, L(f"▦ Mở tất cả ({len(live)})", f"▦ Open all ({len(live)})"), lambda ids=tuple(live): [app.open_pc(i) for i in ids], "ghost",
-                padx=11, pady=4, font=("Segoe UI", 9, "bold")).pack(side="right", padx=(0, 6))
+                padx=11, pady=4, font=(FONT, 9, "bold")).pack(side="right", padx=(0, 6))
     if mt and mt_bar: vps_maint_bar(app, slot, mt).pack(fill="x", padx=8, pady=(2, 4))      # trang VPS GPU đã có dòng bảo trì ở đầu trang → không lặp
     for x in items:
         pc = x.get("pc") or {}; code, st, col, why = vps_state(x); pid = str(pc.get("id") or "")
@@ -5811,12 +5910,12 @@ def vps_cards(app, slot, data, more=True, prof=None, mt_bar=True):
         c.pack(fill="x", padx=8, pady=4)
         row = tk.Frame(c, bg=CARD); row.pack(fill="x", padx=16, pady=(12, 2))
         tk.Label(row, text=str(x.get("label") or pc.get("name") or L("VPS GPU", "GPU VPS"))[:40] + ("" if x.get("label") else (f"  ·  {int(num(x.get('days')))} " + L("ngày", "days") if x.get("days") else "")),
-                 font=("Segoe UI", 12, "bold"), fg=TXT, bg=CARD).pack(side="left")
+                 font=(FONT, 12, "bold"), fg=TXT, bg=CARD).pack(side="left")
         if x.get("label") and pc.get("name"): tk.Label(row, text="  " + str(pc.get("name"))[:30], font=app.f_s, fg=DIM, bg=CARD).pack(side="left", pady=(2, 0))
         if can_ren and x.get("state") == "active" and pid:
             rn = tk.Label(row, text=" ✏️", font=("Segoe UI Emoji", 10), fg=DIM, bg=CARD, cursor="hand2"); rn.pack(side="left")
             rn.bind("<Button-1>", lambda _e, q=x: vps_rename(app, q))
-        tk.Label(row, text=st, font=("Segoe UI", 9, "bold"), tint=col, padx=10, pady=3).pack(side="right")
+        tk.Label(row, text=st, font=(FONT, 9, "bold"), tint=col, padx=10, pady=3).pack(side="right")
         spec = ([str(x.get("os_name") or "")] + [str(g) for g in (pc.get("gpus") or [])[:1] if g and not vps_lin(pc.get("os"))]          # Linux không dùng card đồ hoạ
                 + ([f"{round(num(pc.get('ram_gb')))}GB RAM"] if num(pc.get("ram_gb")) > 0 else []))
         tk.Label(c, text=" · ".join(q for q in spec if q), font=app.f_t, fg=DIM, bg=CARD, anchor="w").pack(fill="x", padx=16)
@@ -5826,7 +5925,7 @@ def vps_cards(app, slot, data, more=True, prof=None, mt_bar=True):
             jm = str((pc.get("last_job") or {}).get("msg") or "").strip()
             if jm: fitwrap(tk.Label(c, text=jm, font=app.f_s, fg=BAD, bg=CARD, anchor="w", wraplength=460, justify="left")).pack(fill="x", padx=16, pady=(2, 0))
             app.btn(c, "📋 " + L("Báo admin", "Report to the admin"), lambda q=x: VpsReportDlg(app, q), "ghost", padx=12, pady=5,
-                    font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=16, pady=(6, 0))
+                    font=(FONT, 9, "bold")).pack(anchor="w", padx=16, pady=(6, 0))
         if code in ("inst", "wait"): vps_progress(app, c, x, code == "inst")      # 21/11f · thanh tiến độ có đếm giờ
         if x.get("state") == "active" and x.get("until") and left_secs(x["until"]) > 0:
             tk.Label(c, text="⏱ " + fmt_left(x["until"]), font=app.f_s, fg=WARN if left_secs(x["until"]) < 86400 else DIM, bg=CARD, anchor="w").pack(fill="x", padx=16, pady=(2, 0))
@@ -5873,7 +5972,7 @@ class VpsShareDlg(Dlg):
         self.b_mk.pack(side="left", padx=(0, 8))
         self.b_tr = app.btn(br, "🎁 " + L("Tạo mã chuyển nhượng", "Transfer code"), lambda: self._make("transfer"), "ghost", padx=12, pady=6)
         self.b_tr.pack(side="left")
-        self.code_lbl = tk.Label(self.body, text="", font=("Consolas", 13, "bold"), fg="#2fd9a6", bg=BG)
+        self.code_lbl = tk.Label(self.body, text="", font=(FONT, 13, "bold"), fg="#2fd9a6", bg=BG)
         self.code_lbl.pack(fill="x", padx=16, pady=(4, 4))
         self.lst = tk.Frame(self.body, bg=BG); self.lst.pack(fill="both", expand=True, padx=16, pady=6)
         self._load()
@@ -5931,7 +6030,7 @@ def vps_rename(app, x):
 def vps_more(app, x, widget, os_list, mx, mt, can_cancel, can_ren=False):
     """Menu "Khác ▾" của 1 VPS GPU: cài lại / đổi Windows · mở cửa sổ riêng · ✏️ đổi tên (SQL v60) · báo admin · 🗑 Huỷ máy (không hoàn tiền)."""
     pc = x.get("pc") or {}; pid = str(pc.get("id") or ""); code = vps_state(x)[0]; left = int(num(x.get("left")))
-    m = app.tk.Menu(app.root, tearoff=0, bg=CARD, fg=TXT, activebackground=ACC, activeforeground=TXT, font=("Segoe UI", 10))
+    m = app.tk.Menu(app.root, tearoff=0, bg=CARD, fg=TXT, activebackground=ACC, activeforeground=TXT, font=(FONT, 10))
     if x.get("rental") is not None:
         m.add_command(label=L(f"🔄 Cài lại / đổi hệ điều hành ({left}/{mx} lượt)…", f"🔄 Reinstall / switch the OS ({left}/{mx})…"),
                       command=lambda: VpsReDlg(app, x, os_list, mx), state="disabled" if left < 1 or code in ("inst", "exp") or not os_list or mt else "normal")
@@ -5950,7 +6049,7 @@ def vps_maint_bar(app, parent, msg):
     """21/11f · Dòng vàng "VPS GPU đang bảo trì" (admin bật riêng cho VPS GPU trên web)."""
     tk = app.tk; ac = "#ffc861"; bg = _mix(ac, BG, .14)
     f = tk.Frame(parent, bg=bg, highlightthickness=1, highlightbackground=_mix(ac, BG, .6), radius=14)
-    fitwrap(tk.Label(f, text=msg, font=("Segoe UI", 10, "bold"), fg="#ffe3a3", bg=bg, anchor="w", justify="left", wraplength=520)).pack(fill="x", padx=14, pady=10)
+    fitwrap(tk.Label(f, text=msg, font=(FONT, 10, "bold"), fg="#ffe3a3", bg=bg, anchor="w", justify="left", wraplength=520)).pack(fill="x", padx=14, pady=10)
     return f
 
 
@@ -5976,7 +6075,7 @@ def vps_progress(app, parent, x, inst):
                            font=app.f_s, fg=WARN, bg=CARD, anchor="w", justify="left")
             lbl.pack(fill="x"); fitwrap(lbl)
             app.btn(box, "📋 " + L("Báo admin", "Report to the admin"), lambda: VpsReportDlg(app, x), "ghost", padx=12, pady=5,
-                    font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(6, 0))
+                    font=(FONT, 9, "bold")).pack(anchor="w", pady=(6, 0))
         else:
             lbl = tk.Label(box, text="⏳ " + L("Đang gửi lệnh tới máy…", "Sending command to the machine…"),
                            font=app.f_s, fg=DIM, bg=CARD, anchor="w", justify="left")
@@ -5987,7 +6086,7 @@ def vps_progress(app, parent, x, inst):
     exp = (45 if lin else 25 if inst else 10) * 60; osu = str(job.get("os") or "").upper()
     cv = tk.Canvas(box, height=max(6, tk.px(8)), bg=CARD, highlightthickness=0); cv.pack(fill="x")
     lbl = tk.Label(box, text="", font=app.f_s, fg=DIM, bg=CARD, anchor="w", justify="left"); lbl.pack(fill="x", pady=(4, 0)); fitwrap(lbl)
-    rep = app.btn(box, "📋 " + L("Báo admin", "Report to the admin"), lambda: VpsReportDlg(app, x), "ghost", padx=12, pady=5, font=("Segoe UI", 9, "bold"))
+    rep = app.btn(box, "📋 " + L("Báo admin", "Report to the admin"), lambda: VpsReportDlg(app, x), "ghost", padx=12, pady=5, font=(FONT, 9, "bold"))
     st = {"late": None, "pct": 0, "col": SKY}
     cv.bind("<Configure>", lambda e: _bar_draw(cv, st["pct"] / 100, st["col"]), add="+")
     def tick():
@@ -6048,7 +6147,7 @@ class VpsReportDlg(Dlg):
         fitwrap(self.label(self.body, L("✓ Đã copy nội dung dưới đây. Bấm 1 kênh để mở, dán (Ctrl+V) và gửi cho admin — shop xử lý ngay.",
                                         "✓ Copied. Open a channel, paste (Ctrl+V) and send it to the admin."), app.f_t, OK, wraplength=500)).pack(fill="x", padx=18, pady=(16, 8))
         box = tk.Frame(self.body, bg=SUNK, highlightthickness=1, highlightbackground=LINE, radius=14); box.pack(fill="x", padx=18)
-        fitwrap(tk.Label(box, text=self.msg, font=("Consolas", 10), fg=TXT, bg=SUNK, anchor="w", justify="left", wraplength=480)).pack(fill="x", padx=14, pady=12)
+        fitwrap(tk.Label(box, text=self.msg, font=(FONT, 10), fg=TXT, bg=SUNK, anchor="w", justify="left", wraplength=480)).pack(fill="x", padx=14, pady=12)
         d = SITE.get("d") or {}; n = 0
         row = tk.Frame(self.body, bg=BG); row.pack(fill="x", padx=18, pady=(12, 0))
         for k, t in (("linkDc", "🎮 Discord"), ("linkZl", "💬 Zalo"), ("linkTg", "✈ Telegram")):
@@ -6156,7 +6255,7 @@ class VpsBuyDlg(Dlg):
         tk.Label(hd, text=L("Máy tính thật có card đồ hoạ rời — cả máy chỉ mình bạn dùng.", "A real PC with a dedicated GPU — the whole machine is yours."),
                  font=app.f_t, fg=DIM, bg=BG, anchor="w").pack(side="left")
         app.btn(hd, "🎬 " + L("Video hướng dẫn", "Video guide"), lambda: webbrowser.open(WEB + self.VIDEO), tint=SKY, padx=11, pady=4,
-                font=("Segoe UI", 9, "bold")).pack(side="right")
+                font=(FONT, 9, "bold")).pack(side="right")
         self.mt = pc_maint_msg(self.prof)                                     # 21/11f · bảo trì riêng VPS GPU (admin vẫn mua / vào được để thử)
         if self.mt: vps_maint_bar(app, self.body, self.mt).pack(fill="x", padx=18, pady=(10, 0))
         vmp = getattr(app, "vm_pcs", set())
@@ -6167,7 +6266,7 @@ class VpsBuyDlg(Dlg):
             tk.Label(mb_, text=L(f"🖥 Bạn đang có {n_mine} VPS GPU — điều khiển, gia hạn, cài lại, huỷ máy ở Máy của tôi.",
                                  f"🖥 You have {n_mine} GPU VPS — control, renew, reinstall or cancel them in My machines."),
                      font=app.f_s, fg=TXT, bg=CARD, anchor="w", justify="left", wraplength=400).pack(side="left", fill="x", expand=True, padx=14, pady=10)
-            app.btn(mb_, L("Máy của tôi  ›", "My machines  ›"), self.close, tint=SKY, padx=12, pady=5, font=("Segoe UI", 9, "bold")).pack(side="right", padx=12)
+            app.btn(mb_, L("Máy của tôi  ›", "My machines  ›"), self.close, tint=SKY, padx=12, pady=5, font=(FONT, 9, "bold")).pack(side="right", padx=12)
         pl, os_ = vps_plans(self.prod), [o for o in (self.info or {}).get("os") or [] if o.get("id")]
         if not (self.info or {}).get("on") or not self.prod or not pl or not os_:
             c = tk.Frame(self.body, bg=CARD, highlightthickness=1, highlightbackground=LINE); c.pack(fill="x", padx=18, pady=16)
@@ -6186,10 +6285,10 @@ class VpsBuyDlg(Dlg):
         hero = tk.Frame(self.body, bg=hb, highlightthickness=2, highlightbackground=edge, radius=22); hero.pack(fill="x", padx=18, pady=(14, 4))
         top = tk.Frame(hero, bg=hb); top.pack(fill="x", padx=20, pady=(18, 6))
         tk.Label(top, text="🖥", font=("Segoe UI Emoji", 30), bg=hb, fg=D_TXT).pack(side="left", padx=(0, 14))
-        tk.Label(top, text=("⚡ " + L("Có máy sẵn", "In stock")) if ready else ("⏳ " + L("Đặt trước", "Pre-order")), font=("Segoe UI", 9, "bold"),
+        tk.Label(top, text=("⚡ " + L("Có máy sẵn", "In stock")) if ready else ("⏳ " + L("Đặt trước", "Pre-order")), font=(FONT, 9, "bold"),
                  tint=D_OK if ready else D_WARN, fg=D_OK if ready else D_WARN, padx=10, pady=3).pack(side="right", anchor="n", padx=(8, 0))
         mid = tk.Frame(top, bg=hb); mid.pack(side="left", fill="x", expand=True)
-        fitwrap(tk.Label(mid, text=nm, font=("Segoe UI", 19, "bold"), fg="#ffffff", bg=hb, anchor="w", justify="left")).pack(fill="x")
+        fitwrap(tk.Label(mid, text=nm, font=(FONT, 19, "bold"), fg="#ffffff", bg=hb, anchor="w", justify="left")).pack(fill="x")
         fitwrap(tk.Label(mid, text=L("Máy PC thật · 1 cấu hình · tự giao + tự cài Windows", "Real PC · one configuration · auto delivery + Windows setup"),
                          font=app.f_s, fg="#cbdcff", bg=hb, anchor="w", justify="left")).pack(fill="x")
         if ft:
@@ -6197,16 +6296,16 @@ class VpsBuyDlg(Dlg):
             row = None
             for i, f in enumerate(ft):
                 if i % 3 == 0: row = tk.Frame(chips, bg=hb); row.pack(fill="x", anchor="w")
-                tk.Label(row, text=vps_icon(f) + "  " + f, font=("Segoe UI", 10, "bold"), bg=_mix("#ffffff", hb, .13), fg="#ffffff", padx=11, pady=5,
+                tk.Label(row, text=vps_icon(f) + "  " + f, font=(FONT, 10, "bold"), bg=_mix("#ffffff", hb, .13), fg="#ffffff", padx=11, pady=5,
                          pill=True).pack(side="left", padx=(0, 7), pady=4)
         if ds: fitwrap(tk.Label(hero, text=ds, font=app.f_s, fg="#d2e2ff", bg=hb, anchor="w", justify="left", wraplength=540)).pack(fill="x", padx=20, pady=(6, 0))
         xk = self._xs_key(); xp = xs_pct(xk); xbadge = qd_badge(xk) if xp else ""
         best = min(pl, key=lambda p: p[1] / p[0])
         pr = tk.Frame(hero, bg=hb); pr.pack(fill="x", padx=20, pady=(10, 18))
         tk.Label(pr, text=L("chỉ từ", "from"), font=app.f_s, fg="#cbdcff", bg=hb).pack(side="left", anchor="s", pady=(0, 4))
-        tk.Label(pr, text=vnd(xs_low(ctv(self.prof, best[1]) / best[0], xk)) + L(" / ngày", " / day"), font=("Segoe UI", 20, "bold"), fg="#ffffff", bg=hb).pack(side="left", padx=(8, 0))
+        tk.Label(pr, text=vnd(xs_low(ctv(self.prof, best[1]) / best[0], xk)) + L(" / ngày", " / day"), font=(FONT, 20, "bold"), fg="#ffffff", bg=hb).pack(side="left", padx=(8, 0))
         if xbadge:
-            tk.Label(pr, text=xbadge, font=("Segoe UI", 9, "bold"), tint=D_OK, fg=D_OK, padx=10, pady=3).pack(side="left", padx=(10, 0), anchor="s", pady=(0, 3))
+            tk.Label(pr, text=xbadge, font=(FONT, 9, "bold"), tint=D_OK, fg=D_OK, padx=10, pady=3).pack(side="left", padx=(10, 0), anchor="s", pady=(0, 3))
 
         # ---- quyền lợi
         bn = tk.Frame(self.body, bg=CARD, highlightthickness=1, highlightbackground=LINE, radius=18); bn.pack(fill="x", padx=18, pady=(10, 0))
@@ -6219,7 +6318,7 @@ class VpsBuyDlg(Dlg):
             cell = tk.Frame(bn, bg=CARD); cell.grid(row=i // 2, column=i % 2, sticky="ew", padx=14, pady=(12 if i < 2 else 4, 12 if i >= 2 else 4))
             tk.Label(cell, text=ic, font=("Segoe UI Emoji", 16), bg=CARD, fg=TXT).pack(side="left", padx=(0, 10))
             tx = tk.Frame(cell, bg=CARD); tx.pack(side="left", fill="x", expand=True)
-            tk.Label(tx, text=t1, font=("Segoe UI", 10, "bold"), fg=TXT, bg=CARD, anchor="w").pack(fill="x")
+            tk.Label(tx, text=t1, font=(FONT, 10, "bold"), fg=TXT, bg=CARD, anchor="w").pack(fill="x")
             tk.Label(tx, text=t2, font=app.f_s, fg=DIM, bg=CARD, anchor="w").pack(fill="x")
 
         # ---- ① Windows
@@ -6233,11 +6332,11 @@ class VpsBuyDlg(Dlg):
             t = tk.Frame(grid, bg=CARD, highlightthickness=1, highlightbackground=LINE, cursor="hand2", height=tk.px(92))
             t.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 8, 0), pady=2); t.grid_propagate(False); t.pack_propagate(False)
             inner = tk.Frame(t, bg=CARD); inner.place(relx=.5, rely=.5, anchor="center")
-            a1 = tk.Label(inner, text=k0, font=("Segoe UI", 9, "bold"), bg=CARD, fg=DIM)
-            a2 = tk.Label(inner, text=k1, font=("Segoe UI", 21, "bold"), bg=CARD, fg=TXT)
+            a1 = tk.Label(inner, text=k0, font=(FONT, 9, "bold"), bg=CARD, fg=DIM)
+            a2 = tk.Label(inner, text=k1, font=(FONT, 21, "bold"), bg=CARD, fg=TXT)
             rdy = o.get("ready") if isinstance(o.get("ready"), bool) else ready                   # SQL v50: có máy trống cài được ĐÚNG bản này
             a3 = tk.Label(inner, text=("⚡ " + L("Giao ngay", "Instant")) if o.get("fast") else ("⏳ " + ((L("Cài ~45 phút", "~45 min setup") if vps_lin(o.get("id")) else L("Cài ~20 phút", "~20 min setup")) if rdy else L("Chờ máy", "Waiting"))),
-                          font=("Segoe UI", 8, "bold"), bg=CARD, fg=OK if o.get("fast") else WARN)
+                          font=(FONT, 8, "bold"), bg=CARD, fg=OK if o.get("fast") else WARN)
             for w in (a1, a2, a3): w.pack()
             for w in (t, inner, a1, a2, a3): w.bind("<Button-1>", lambda _e, v=o["id"]: (setattr(self, "os", v), self.upd()))
             self.tiles.append((o, t, inner, a1, a2, a3))
@@ -6251,17 +6350,17 @@ class VpsBuyDlg(Dlg):
             px = xs_apply(ctv(self.prof, price), xk)
             pd = px / d
             r = tk.Frame(f, bg=CARD, highlightthickness=1, highlightbackground=LINE, cursor="hand2", radius=16); r.pack(fill="x", pady=(4, 4))
-            chk = tk.Label(r, text="○", font=("Segoe UI", 14, "bold"), bg=CARD, fg=DIM); chk.pack(side="left", padx=(14, 6), pady=10)
+            chk = tk.Label(r, text="○", font=(FONT, 14, "bold"), bg=CARD, fg=DIM); chk.pack(side="left", padx=(14, 6), pady=10)
             mid = tk.Frame(r, bg=CARD); mid.pack(side="left", fill="x", expand=True, pady=8)
-            l1 = tk.Label(mid, text=f"{d} " + L("ngày", "days"), font=("Segoe UI", 12, "bold"), fg=TXT, bg=CARD, anchor="w"); l1.pack(fill="x")
+            l1 = tk.Label(mid, text=f"{d} " + L("ngày", "days"), font=(FONT, 12, "bold"), fg=TXT, bg=CARD, anchor="w"); l1.pack(fill="x")
             l2 = tk.Label(mid, text=vnd(pd) + L(" / ngày", " / day"), font=app.f_s, fg=DIM, bg=CARD, anchor="w"); l2.pack(fill="x")
             rt = tk.Frame(r, bg=CARD); rt.pack(side="right", padx=(8, 16), pady=8)
-            l3 = tk.Label(rt, text=vnd(px), font=("Segoe UI", 13, "bold"), fg=SKY, bg=CARD, anchor="e"); l3.pack(anchor="e")
+            l3 = tk.Label(rt, text=vnd(px), font=(FONT, 13, "bold"), fg=SKY, bg=CARD, anchor="e"); l3.pack(anchor="e")
             ws = [r, chk, mid, l1, l2, rt, l3]                          # tô lại nền khi chọn (nhãn % giữ màu riêng)
             hit = list(ws)
             save = round((1 - pd / base) * 100) if base > 0 else 0
             if save >= 1:
-                sv = tk.Label(rt, text=f"−{save}%" + L(" / ngày", " / day"), font=("Segoe UI", 8, "bold"), tint=MONEY, padx=8, pady=1); sv.pack(anchor="e", pady=(2, 0)); hit.append(sv)
+                sv = tk.Label(rt, text=f"−{save}%" + L(" / ngày", " / day"), font=(FONT, 8, "bold"), tint=MONEY, padx=8, pady=1); sv.pack(anchor="e", pady=(2, 0)); hit.append(sv)
             for w in hit: w.bind("<Button-1>", lambda _e, v=d: (setattr(self, "days", v), self.upd()))
             self.rows.append((d, r, chk, ws))
 
@@ -6278,7 +6377,7 @@ class VpsBuyDlg(Dlg):
         top = tk.Frame(ft_, bg=CARD); top.pack(fill="x", padx=16, pady=(10, 0))
         left = tk.Frame(top, bg=CARD); left.pack(side="left", fill="x", expand=True)
         self.sum_l = self.label(left, "", app.f_s, DIM); self.sum_l.pack(fill="x")
-        self.tot_l = self.label(left, "", ("Segoe UI", 17, "bold"), MONEY); self.tot_l.pack(fill="x")
+        self.tot_l = self.label(left, "", (FONT, 17, "bold"), MONEY); self.tot_l.pack(fill="x")
         self.calc_l = self.label(left, "", app.f_s, DIM); self.calc_l.pack(fill="x")
         self.go = app.btn(top, L("Mua ngay", "Buy now"), self.buy, padx=20, pady=10); self.go.pack(side="right", padx=(10, 0))
         self._ar_var = tk.BooleanVar(value=False)
@@ -6449,15 +6548,15 @@ class VpsCancelDlg(Dlg):
         rest = fmt_left(item["until"]) if item.get("until") and left_secs(item["until"]) > 0 else ""
         box = tk.Frame(self.body, bg=_mix(BAD, CARD, .12), highlightthickness=1, highlightbackground=_mix(BAD, CARD, .5), radius=14)
         box.pack(fill="x", padx=18, pady=(18, 0))
-        for t, f, col in ((L("⚠️ Máy bị GỠ KHỎI TÀI KHOẢN của bạn ngay.", "⚠️ The machine is REMOVED from your account right away."), ("Segoe UI", 11, "bold"), TXT),
+        for t, f, col in ((L("⚠️ Máy bị GỠ KHỎI TÀI KHOẢN của bạn ngay.", "⚠️ The machine is REMOVED from your account right away."), (FONT, 11, "bold"), TXT),
                           (L("Shop thu hồi máy và XOÁ SẠCH toàn bộ dữ liệu (mọi ổ đĩa) để giao khách khác.", "The shop takes it back and ERASES all data (every drive)."), app.f_t, TXT),
                           ("💸 " + L("KHÔNG hoàn tiền", "NO refund") + (L(f" phần thời gian còn lại ({rest})", f" for the remaining time ({rest})") if rest else "")
-                           + L(". Không hoàn tác được.", ". This cannot be undone."), ("Segoe UI", 10, "bold"), "#ffb3be")):
+                           + L(". Không hoàn tác được.", ". This cannot be undone."), (FONT, 10, "bold"), "#ffb3be")):
             fitwrap(tk.Label(box, text=t, font=f, fg=col, bg=_mix(BAD, CARD, .12), anchor="w", justify="left", wraplength=470)).pack(fill="x", padx=14, pady=(8, 0))
         tk.Frame(box, bg=_mix(BAD, CARD, .12), height=10).pack(fill="x")
         self.ok = tk.BooleanVar(value=False)
         tk.Checkbutton(self.body, text="  " + L("Tôi hiểu: mất hết dữ liệu, không hoàn tiền", "I understand: all data is erased, no refund"), variable=self.ok,
-                       command=self._arm, font=("Segoe UI", 10, "bold"), fg=TXT, bg=BG, activebackground=BG, activeforeground=TXT, selectcolor=CARD,
+                       command=self._arm, font=(FONT, 10, "bold"), fg=TXT, bg=BG, activebackground=BG, activeforeground=TXT, selectcolor=CARD,
                        anchor="w").pack(fill="x", padx=18, pady=(14, 0))
         ft = self.foot
         self.err = self.label(ft, "", self.app.f_s, BAD, wraplength=500); self.err.pack(fill="x", padx=16, pady=(10, 0))
@@ -6497,7 +6596,7 @@ class VpsPowerDlg(Dlg):
         def box(col, mix, title, text):
             bg = _mix(col, CARD, mix)
             f = tk.Frame(self.body, bg=bg, highlightthickness=1, highlightbackground=_mix(col, CARD, .5), radius=14)
-            tk.Label(f, text=title, font=("Segoe UI", 12, "bold"), fg=TXT, bg=bg, anchor="w").pack(fill="x", padx=14, pady=(12, 0))
+            tk.Label(f, text=title, font=(FONT, 12, "bold"), fg=TXT, bg=bg, anchor="w").pack(fill="x", padx=14, pady=(12, 0))
             fitwrap(tk.Label(f, text=text, font=app.f_t, fg=TXT, bg=bg, anchor="w", justify="left", wraplength=470)).pack(fill="x", padx=14, pady=(4, 0))
             return f, bg
 
@@ -6513,7 +6612,7 @@ class VpsPowerDlg(Dlg):
         sd.pack(fill="x", padx=18, pady=(12, 0))
         self.ok = tk.BooleanVar(value=False)
         tk.Checkbutton(sd, text="  " + L("Tôi hiểu: máy tắt hẳn, cần nhắn shop bật lại", "I understand: it stays off until the shop powers it on"), variable=self.ok,
-                       command=self._arm, font=("Segoe UI", 10, "bold"), fg=TXT, bg=sbg, activebackground=sbg, activeforeground=TXT, selectcolor=CARD,
+                       command=self._arm, font=(FONT, 10, "bold"), fg=TXT, bg=sbg, activebackground=sbg, activeforeground=TXT, selectcolor=CARD,
                        anchor="w").pack(fill="x", padx=14, pady=(10, 0))
         self.go_sd = app.btn(sd, "⏻ " + L("Tắt máy", "Shut down"), lambda: self.run("shutdown"), tint=BAD, padx=16, pady=8)
         self.go_sd.pack(anchor="w", padx=14, pady=(8, 14))
@@ -6814,15 +6913,15 @@ def vm_hero(app, parent, info):
     tk.Label(top, text="⚡", font=("Segoe UI Emoji", 26), bg=hb, fg=D_TXT).pack(side="left", padx=(0, 12))
     rt = tk.Frame(top, bg=hb); rt.pack(side="right", anchor="n")
     tk.Label(rt, text=("🛠 " + L("Bảo trì", "Maintenance")) if mt else ("⚡ " + L("Còn chỗ", "Available")) if free else ("⏳ " + L("Tạm hết chỗ", "Sold out")),
-             font=("Segoe UI", 9, "bold"), tint=D_WARN if mt or not free else D_OK, fg=D_WARN if mt or not free else D_OK, padx=10, pady=3).pack(anchor="e")
+             font=(FONT, 9, "bold"), tint=D_WARN if mt or not free else D_OK, fg=D_WARN if mt or not free else D_OK, padx=10, pady=3).pack(anchor="e")
     if low:
         pr = tk.Frame(rt, bg=hb); pr.pack(anchor="e", pady=(6, 0))
         tk.Label(pr, text=L("chỉ từ ", "from "), font=app.f_s, fg="#cbdcff", bg=hb).pack(side="left", anchor="s", pady=(0, 3))
-        tk.Label(pr, text=vnd(low) + L(" / ngày", " / day"), font=("Segoe UI", 17, "bold"), fg="#ffffff", bg=hb).pack(side="left")
+        tk.Label(pr, text=vnd(low) + L(" / ngày", " / day"), font=(FONT, 17, "bold"), fg="#ffffff", bg=hb).pack(side="left")
     if xbadge:
-        tk.Label(rt, text=xbadge, font=("Segoe UI", 9, "bold"), tint=D_OK, fg=D_OK, padx=10, pady=3).pack(anchor="e", pady=(4, 0))
+        tk.Label(rt, text=xbadge, font=(FONT, 9, "bold"), tint=D_OK, fg=D_OK, padx=10, pady=3).pack(anchor="e", pady=(4, 0))
     mid = tk.Frame(top, bg=hb); mid.pack(side="left", fill="x", expand=True)
-    tk.Label(mid, text=VM_NAME + " BLUE", font=("Segoe UI", 18, "bold"), fg="#ffffff", bg=hb, anchor="w").pack(fill="x")
+    tk.Label(mid, text=VM_NAME + " BLUE", font=(FONT, 18, "bold"), fg="#ffffff", bg=hb, anchor="w").pack(fill="x")
     fitwrap(tk.Label(mid, text=L("Máy ảo Windows riêng · SSD NVMe · chạy 24/7", "Your own Windows VM · NVMe SSD · on 24/7"), font=app.f_s, fg="#cbdcff", bg=hb,
                      anchor="w", justify="left")).pack(fill="x")
     def span(a):
@@ -6843,7 +6942,7 @@ def vm_hero(app, parent, info):
         if not grp: continue
         row = flow_box(tk, hero, hb); row.pack(fill="x", padx=18, pady=(6, 0))
         for ic, t in grp:
-            tk.Label(row, text=ic + "  " + t, font=("Segoe UI", 10 if big else 9, "bold"), bg=_mix("#ffffff", hb, .13 if big else .07), fg="#ffffff" if big else "#d9e6ff",
+            tk.Label(row, text=ic + "  " + t, font=(FONT, 10 if big else 9, "bold"), bg=_mix("#ffffff", hb, .13 if big else .07), fg="#ffffff" if big else "#d9e6ff",
                      padx=10 if big else 8, pady=4 if big else 2, pill=True)
     tk.Frame(hero, bg=hb, height=12).pack(fill="x")
     return hero
@@ -6856,13 +6955,13 @@ class VmStep:
         bg = parent["bg"]
         self.frame = f = tk.Frame(parent, bg=bg)
         tx = tk.Frame(f, bg=bg); tx.pack(side="left", fill="x", expand=True)
-        tk.Label(tx, text=title, font=("Segoe UI", 10, "bold"), fg=TXT, bg=bg, anchor="w").pack(fill="x")
+        tk.Label(tx, text=title, font=(FONT, 10, "bold"), fg=TXT, bg=bg, anchor="w").pack(fill="x")
         if sub: fitwrap(tk.Label(tx, text=sub, font=dlg.app.f_s, fg=DIM, bg=bg, anchor="w", justify="left", wraplength=300)).pack(fill="x")
         self.v = int(max(self.lo, min(self.hi, int(num(value)))))
-        self.minus = dlg.app.btn(f, "−", lambda: self.add(-self.step), "soft", padx=10, pady=3, font=("Segoe UI", 12, "bold")); self.minus.pack(side="left")
-        self.ent = tk.Entry(f, width=5, font=("Segoe UI", 12, "bold"), justify="center", bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
+        self.minus = dlg.app.btn(f, "−", lambda: self.add(-self.step), "soft", padx=10, pady=3, font=(FONT, 12, "bold")); self.minus.pack(side="left")
+        self.ent = tk.Entry(f, width=5, font=(FONT, 12, "bold"), justify="center", bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
         self.ent.pack(side="left", padx=6, ipady=4); self.ent.insert(0, str(self.v))
-        self.plus = dlg.app.btn(f, "+", lambda: self.add(self.step), "soft", padx=10, pady=3, font=("Segoe UI", 12, "bold")); self.plus.pack(side="left")
+        self.plus = dlg.app.btn(f, "+", lambda: self.add(self.step), "soft", padx=10, pady=3, font=(FONT, 12, "bold")); self.plus.pack(side="left")
         self.ent.bind("<KeyRelease>", lambda e: self.typed(False)); self.ent.bind("<FocusOut>", lambda e: self.typed(True)); self.ent.bind("<Return>", lambda e: self.typed(True))
         if not enabled:
             for w in (self.minus, self.plus): w.config(state="disabled")
@@ -6948,12 +7047,12 @@ class VmBuyDlg(Dlg):
             t.grid(row=i // cols, column=i % cols, sticky="nsew", padx=(0 if i % cols == 0 else 6, 0), pady=3)
             q = vm_p30(x); free = bool(x.get("free"))
             ws = [t]
-            a1 = tk.Label(t, text=str(x.get("name") or x["id"])[:24], font=("Segoe UI", 11, "bold"), fg=TXT if free else DIM, bg=CARD, anchor="w"); a1.pack(fill="x", padx=10, pady=(8, 0))
+            a1 = tk.Label(t, text=str(x.get("name") or x["id"])[:24], font=(FONT, 11, "bold"), fg=TXT if free else DIM, bg=CARD, anchor="w"); a1.pack(fill="x", padx=10, pady=(8, 0))
             a2 = tk.Label(t, text=f"⚙ {int(num(x.get('cores')))} vCPU\n🧠 {vm_gb(x.get('ram_mb'))} RAM" + ("" if self.one_disk else f"\n💾 SSD NVMe {vm_inc(x)} GB"),
                           font=app.f_s, fg=DIM, bg=CARD, anchor="w", justify="left"); a2.pack(fill="x", padx=10)
             qp = xs_apply(ctv(self.prof or {}, q[1]), "vm") if q else 0
             a3 = tk.Label(t, text=(vnd(qp) + ("/" + L("tháng", "month") if q[0] == 30 else f"/{q[0]} " + L("ngày", "days"))) if free and q else L("tạm hết chỗ", "sold out"),
-                          font=("Segoe UI", 10, "bold"), fg=SKY if free else DIM, bg=CARD, anchor="w"); a3.pack(fill="x", padx=10, pady=(2, 8))
+                          font=(FONT, 10, "bold"), fg=SKY if free else DIM, bg=CARD, anchor="w"); a3.pack(fill="x", padx=10, pady=(2, 8))
             ws += [a1, a2, a3]
             if free:
                 for w in ws: w.bind("<Button-1>", lambda _e, v=x["id"]: self.pick(v))
@@ -6962,8 +7061,8 @@ class VmBuyDlg(Dlg):
         if vm_cust_on(info):
             t = tk.Frame(f, bg=CARD, highlightthickness=1, highlightbackground=LINE, cursor="hand2", radius=14); t.pack(fill="x", pady=(6, 0))
             r1 = tk.Frame(t, bg=CARD); r1.pack(fill="x", padx=12, pady=(8, 0))
-            n1 = tk.Label(r1, text="🛠  " + L("Tự chọn cấu hình", "Custom specs"), font=("Segoe UI", 11, "bold"), fg=TXT, bg=CARD, anchor="w"); n1.pack(side="left")
-            self.cust_pr = tk.Label(r1, text="", font=("Segoe UI", 10, "bold"), fg=SKY, bg=CARD); self.cust_pr.pack(side="right")
+            n1 = tk.Label(r1, text="🛠  " + L("Tự chọn cấu hình", "Custom specs"), font=(FONT, 11, "bold"), fg=TXT, bg=CARD, anchor="w"); n1.pack(side="left")
+            self.cust_pr = tk.Label(r1, text="", font=(FONT, 10, "bold"), fg=SKY, bg=CARD); self.cust_pr.pack(side="right")
             self.cust_sp = tk.Label(t, text="", font=app.f_s, fg=DIM, bg=CARD, anchor="w"); self.cust_sp.pack(fill="x", padx=12, pady=(0, 8))
             for w in (t, r1, n1, self.cust_pr, self.cust_sp): w.bind("<Button-1>", lambda _e: self.pick("custom"))
             self.cust_t = (t, [t, r1, n1, self.cust_pr, self.cust_sp])
@@ -6975,7 +7074,7 @@ class VmBuyDlg(Dlg):
         f = self.section(L("Mã giảm giá", "Discount code"))
         row = tk.Frame(f, bg=BG); row.pack(fill="x", pady=(2, 0))
         tk.Label(row, text="🏷️", font=("Segoe UI Emoji", 12), bg=BG, fg=TXT).pack(side="left")
-        self.promo = tk.Entry(row, font=("Segoe UI", 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
+        self.promo = tk.Entry(row, font=(FONT, 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
         self.promo.pack(side="left", fill="x", expand=True, ipady=5, padx=(6, 0))
         fitwrap(self.label(self.body, L("✅ Thanh toán xong máy chủ tự tạo VPS (thường 3–10 phút) — xem ở ⚡ VPS NVMe của bạn (Máy của tôi). Hạn tính từ lúc VPS lên. Hết chỗ thì không trừ tiền.",
                                         "✅ After payment the VPS is created automatically (usually 3–10 min). Time starts when it is up. No capacity → no charge."),
@@ -6984,7 +7083,7 @@ class VmBuyDlg(Dlg):
         top = tk.Frame(ft_, bg=CARD); top.pack(fill="x", padx=16, pady=(10, 0))
         left = tk.Frame(top, bg=CARD); left.pack(side="left", fill="x", expand=True)
         self.sum_l = fitwrap(self.label(left, "", app.f_s, DIM, wraplength=420)); self.sum_l.pack(fill="x")
-        self.tot_l = self.label(left, "", ("Segoe UI", 17, "bold"), MONEY); self.tot_l.pack(fill="x")
+        self.tot_l = self.label(left, "", (FONT, 17, "bold"), MONEY); self.tot_l.pack(fill="x")
         self.calc_l = self.label(left, "", app.f_s, DIM); self.calc_l.pack(fill="x")
         self.go = app.btn(top, L("Thuê ngay", "Rent now"), self.buy, padx=20, pady=10); self.go.pack(side="right", padx=(10, 0))
         self._ar_var = tk.BooleanVar(value=False)
@@ -7063,7 +7162,7 @@ class VmBuyDlg(Dlg):
         box = tk.Frame(self.cfg, bg=CARD, highlightthickness=1, highlightbackground=LINE, radius=14); box.pack(fill="x", pady=(8, 0))
         tk.Label(box, text=("🛠  " + L("Cấu hình tự chọn", "Your custom specs")) if b["cust"] else ("💾  " + (L(f"Ổ SSD NVMe — miễn phí tới {inc} GB", f"SSD NVMe disk — free up to {inc} GB")
                                                                                                          if inc > d0 else L("Thêm ổ (không bắt buộc)", "Extra disk (optional)"))),
-                 font=("Segoe UI", 10, "bold"), fg=TXT, bg=CARD, anchor="w").pack(fill="x", padx=14, pady=(10, 2))
+                 font=(FONT, 10, "bold"), fg=TXT, bg=CARD, anchor="w").pack(fill="x", padx=14, pady=(10, 2))
         def put(st): st.frame.pack(fill="x", padx=14, pady=(4, 4))
         if b["cust"]:
             self.st_c = VmStep(self, box, "⚙ vCPU", vnd(c.get("unit_cpu")) + " / vCPU / " + L("tháng", "month") + f" · {L('tối đa', 'max')} {lim[0]}", b["cc"], 1, lim[0], 1, lambda: self._cfg_set("cc", self.st_c.v)); put(self.st_c)
@@ -7119,11 +7218,11 @@ class VmBuyDlg(Dlg):
             t = tk.Frame(self.os_box, bg=bg, highlightthickness=2 if on else 1, highlightbackground=SEL_RING if on else LINE, cursor="hand2" if can else "arrow", radius=14)
             t.grid(row=k // 3, column=k % 3, sticky="nsew", padx=(0 if k % 3 == 0 else 6, 0), pady=3)
             k0, k1 = vm_os_key(i.get("name"))
-            ls = [tk.Label(t, text=("✓ " if on else "") + k0, font=("Segoe UI", 9, "bold"), bg=bg, fg=SEL_SUB if on else DIM),
-                  tk.Label(t, text=k1, font=("Segoe UI", 15, "bold"), bg=bg, fg=("#ffffff" if on else TXT) if can else DIM),
+            ls = [tk.Label(t, text=("✓ " if on else "") + k0, font=(FONT, 9, "bold"), bg=bg, fg=SEL_SUB if on else DIM),
+                  tk.Label(t, text=k1, font=(FONT, 15, "bold"), bg=bg, fg=("#ffffff" if on else TXT) if can else DIM),
                   tk.Label(t, text=("⚡ " + L("có sẵn", "ready")) if can else (L(f"cần gói từ {vm_gb(i.get('min_ram'))} RAM", f"needs {vm_gb(i.get('min_ram'))} RAM") if num(i.get("min_ram")) > ram
                                                                               else L(f"cần ổ từ {int(num(i.get('min_disk')))} GB", f"needs a {int(num(i.get('min_disk')))} GB disk")),
-                           font=("Segoe UI", 8, "bold"), bg=bg, fg=OK if can else DIM)]
+                           font=(FONT, 8, "bold"), bg=bg, fg=OK if can else DIM)]
             for w in ls: w.pack(pady=(0, 0))
             ls[0].pack_configure(pady=(8, 0)); ls[-1].pack_configure(pady=(0, 8))
             if can:
@@ -7139,9 +7238,9 @@ class VmBuyDlg(Dlg):
             t = tk.Frame(self.days_box, bg=bg, highlightthickness=2 if on else 1, highlightbackground=SEL_RING if on else LINE, cursor="hand2", radius=14)
             t.grid(row=0, column=k, sticky="nsew", padx=(0 if k == 0 else 6, 0), pady=3)
             sv = round((1 - pd / base) * 100) if base > 0 else 0
-            ls = [tk.Label(t, text=("✓ " if on else "") + f"{d} " + L("ngày", "days"), font=("Segoe UI", 11, "bold"), bg=bg, fg=TXT),
-                  tk.Label(t, text=vnd(pr), font=("Segoe UI", 10, "bold"), bg=bg, fg=SKY),
-                  tk.Label(t, text=vnd(pd) + "/" + L("ngày", "day") + (f"  −{sv}%" if sv >= 1 else ""), font=("Segoe UI", 8, "bold"), bg=bg, fg=MONEY if sv >= 1 else DIM)]
+            ls = [tk.Label(t, text=("✓ " if on else "") + f"{d} " + L("ngày", "days"), font=(FONT, 11, "bold"), bg=bg, fg=TXT),
+                  tk.Label(t, text=vnd(pr), font=(FONT, 10, "bold"), bg=bg, fg=SKY),
+                  tk.Label(t, text=vnd(pd) + "/" + L("ngày", "day") + (f"  −{sv}%" if sv >= 1 else ""), font=(FONT, 8, "bold"), bg=bg, fg=MONEY if sv >= 1 else DIM)]
             for w in ls: w.pack()
             ls[0].pack_configure(pady=(7, 0)); ls[-1].pack_configure(pady=(0, 7))
             for w in [t] + ls: w.bind("<Button-1>", lambda _e, v=d: (self.b.__setitem__("days", v), self.upd()))
@@ -7231,7 +7330,7 @@ class VmRenewDlg(Dlg):
         self.ch = Chips(app, f, [(d, f"+{d} " + L("ngày", "days") + "\n" + vnd(pr)) for d, pr in self.pl], lambda: self.days, lambda x: setattr(self, "days", x), self.upd, wrap=4)
         self.ch.frame.pack(fill="x")
         f = self.section(L("Mã giảm giá (nếu có)", "Discount code (optional)"))
-        self.promo = tk.Entry(f, font=("Segoe UI", 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.promo.pack(fill="x", ipady=5)
+        self.promo = tk.Entry(f, font=(FONT, 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.promo.pack(fill="x", ipady=5)
         ft = self.foot
         self.sum = self.label(ft, "", app.f_t, TXT); self.sum.pack(fill="x", padx=16, pady=(10, 0))
         self.err = fitwrap(self.label(ft, "", app.f_s, BAD, wraplength=500)); self.err.pack(fill="x", padx=16)
@@ -7292,7 +7391,7 @@ class VmUpDlg(Dlg):
                                         "Increase only. Price = monthly difference × days left / 30. More vCPU / RAM restarts the VPS (~1–2 min). Disk only: no restart. Data is kept."),
                            app.f_s, DIM, wraplength=540)).pack(fill="x", padx=18, pady=(10, 0))
         f = self.section(L("Mã giảm giá (nếu có)", "Discount code (optional)"))
-        self.promo = tk.Entry(f, font=("Segoe UI", 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.promo.pack(fill="x", ipady=5)
+        self.promo = tk.Entry(f, font=(FONT, 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.promo.pack(fill="x", ipady=5)
         ft = self.foot
         self.sum = fitwrap(self.label(ft, "", app.f_t, TXT, wraplength=520)); self.sum.pack(fill="x", padx=16, pady=(10, 0))
         self.err = fitwrap(self.label(ft, "", app.f_s, BAD, wraplength=520)); self.err.pack(fill="x", padx=16)
@@ -7369,7 +7468,7 @@ class VmReDlg(Dlg):
                          font=app.f_t, fg=TXT, bg=_mix(BAD, CARD, .12), anchor="w", justify="left", wraplength=480)).pack(fill="x", padx=14, pady=10)
         self.ok = tk.BooleanVar(value=False)
         tk.Checkbutton(self.body, text="  " + L("Tôi hiểu: mất hết dữ liệu trong VPS", "I understand: all data in the VPS is lost"), variable=self.ok, command=self._arm,
-                       font=("Segoe UI", 10, "bold"), fg=TXT, bg=BG, activebackground=BG, activeforeground=TXT, selectcolor=CARD, anchor="w").pack(fill="x", padx=18, pady=(12, 0))
+                       font=(FONT, 10, "bold"), fg=TXT, bg=BG, activebackground=BG, activeforeground=TXT, selectcolor=CARD, anchor="w").pack(fill="x", padx=18, pady=(12, 0))
         ft = self.foot
         self.err = fitwrap(self.label(ft, "", app.f_s, BAD, wraplength=500)); self.err.pack(fill="x", padx=16, pady=(10, 0))
         bb = tk.Frame(ft, bg=CARD); bb.pack(fill="x", padx=16, pady=(6, 12))
@@ -7401,10 +7500,10 @@ class VmDelDlg(Dlg):
         box = tk.Frame(self.body, bg=bg, highlightthickness=1, highlightbackground=_mix(BAD, CARD, .5), radius=14); box.pack(fill="x", padx=18, pady=(18, 0))
         fitwrap(tk.Label(box, text=L("⚠️ VPS bị xoá hẳn khỏi máy chủ, dữ liệu mất hết, KHÔNG hoàn tiền phần hạn còn lại. Không hoàn tác được.",
                                      "⚠️ The VPS is removed from the host, all data is lost and the remaining time is NOT refunded. This cannot be undone."),
-                         font=("Segoe UI", 10, "bold"), fg=TXT, bg=bg, anchor="w", justify="left", wraplength=470)).pack(fill="x", padx=14, pady=12)
+                         font=(FONT, 10, "bold"), fg=TXT, bg=bg, anchor="w", justify="left", wraplength=470)).pack(fill="x", padx=14, pady=12)
         self.ok = tk.BooleanVar(value=False)
         tk.Checkbutton(self.body, text="  " + L("Tôi hiểu: xoá hẳn, không hoàn tiền", "I understand: permanent, no refund"), variable=self.ok, command=self._arm,
-                       font=("Segoe UI", 10, "bold"), fg=TXT, bg=BG, activebackground=BG, activeforeground=TXT, selectcolor=CARD, anchor="w").pack(fill="x", padx=18, pady=(14, 0))
+                       font=(FONT, 10, "bold"), fg=TXT, bg=BG, activebackground=BG, activeforeground=TXT, selectcolor=CARD, anchor="w").pack(fill="x", padx=18, pady=(14, 0))
         ft = self.foot
         self.err = fitwrap(self.label(ft, "", app.f_s, BAD, wraplength=500)); self.err.pack(fill="x", padx=16, pady=(10, 0))
         bb = tk.Frame(ft, bg=CARD); bb.pack(fill="x", padx=16, pady=(6, 12))
@@ -7482,7 +7581,7 @@ def vm_more(app, v, data, widget):
     code = vm_state(v)[0]; pid = str(v.get("pc") or ""); on = code in ("run", "boot", "cfg")
     mt = vm_maint_msg(data, getattr(app, "prof", None))
     c = vm_cu(data); up = (data or {}).get("upgrade") is True and (num(c.get("unit_cpu")) > 0 or num(c.get("unit_ram")) > 0 or num(c.get("unit_disk")) > 0)
-    m = app.tk.Menu(app.root, tearoff=0, bg=CARD, fg=TXT, activebackground=ACC, activeforeground=TXT, font=("Segoe UI", 10))
+    m = app.tk.Menu(app.root, tearoff=0, bg=CARD, fg=TXT, activebackground=ACC, activeforeground=TXT, font=(FONT, 10))
     m.add_command(label=L("⧉ Mở cửa sổ riêng", "⧉ Open in its own window"), command=lambda: spawn_viewer(pid, "--view", "--pc"), state="normal" if pid and on else "disabled")
     if code == "off": m.add_command(label=L("⏻ Bật VPS", "⏻ Start"), command=lambda: vm_power(app, v, "start"))
     else: m.add_command(label=L("⏻ Tắt VPS", "⏻ Stop"), command=lambda: vm_power(app, v, "stop"), state="normal" if on else "disabled")
@@ -7505,13 +7604,13 @@ def vm_cards(app, slot, data, prof=None):
     tk = app.tk; mini = bool(prefs().get("vm_min"))
     run = len([x for x in items if vm_state(x)[0] == "run"])
     hd = tk.Frame(slot, bg=BG); hd.pack(fill="x", pady=(10, 4), padx=8)
-    tk.Label(hd, text="⚡ " + L("VPS NVMe của bạn", "Your VPS NVMe"), font=("Segoe UI", 13, "bold"), fg=TXT, bg=BG).pack(side="left")
+    tk.Label(hd, text="⚡ " + L("VPS NVMe của bạn", "Your VPS NVMe"), font=(FONT, 13, "bold"), fg=TXT, bg=BG).pack(side="left")
     tk.Label(hd, text=L(f"  {len(items)} VPS · {run} đang chạy", f"  {len(items)} VPS · {run} running"), font=app.f_s, fg=SKY, bg=BG).pack(side="left", pady=(3, 0))
     def tog():
         prefs({"vm_min": not mini}); app._vm_sig = None; app._paint_vm(getattr(app, "vm_last", None))
-    app.btn(hd, L("Hiện ▾", "Show ▾") if mini else L("Ẩn ▴", "Hide ▴"), tog, "ghost", padx=10, pady=4, font=("Segoe UI", 9, "bold")).pack(side="right")
+    app.btn(hd, L("Hiện ▾", "Show ▾") if mini else L("Ẩn ▴", "Hide ▴"), tog, "ghost", padx=10, pady=4, font=(FONT, 9, "bold")).pack(side="right")
     if mini: return
-    app.btn(hd, L("+ Thuê thêm", "+ Rent more"), lambda: VmBuyDlg(app), tint=SKY, padx=11, pady=4, font=("Segoe UI", 9, "bold")).pack(side="right", padx=(0, 6))
+    app.btn(hd, L("+ Thuê thêm", "+ Rent more"), lambda: VmBuyDlg(app), tint=SKY, padx=11, pady=4, font=(FONT, 9, "bold")).pack(side="right", padx=(0, 6))
     mt = vm_maint_msg(data, prof if prof is not None else getattr(app, "prof", None))
     if mt: vps_maint_bar(app, slot, mt).pack(fill="x", padx=8, pady=(2, 4))
     try: docked = app.docked_pids()
@@ -7521,11 +7620,11 @@ def vm_cards(app, slot, data, prof=None):
         c = tk.Frame(slot, bg=CARD, highlightbackground=OK if code == "run" else BAD if code in ("exp", "warn") else WARN, highlightthickness=1, radius=16)
         c.pack(fill="x", padx=8, pady=4)
         row = tk.Frame(c, bg=CARD); row.pack(fill="x", padx=16, pady=(12, 2))
-        tk.Label(row, text=vm_name(v), font=("Segoe UI", 12, "bold"), fg=TXT, bg=CARD).pack(side="left")
+        tk.Label(row, text=vm_name(v), font=(FONT, 12, "bold"), fg=TXT, bg=CARD).pack(side="left")
         if v.get("label"): tk.Label(row, text="  " + str(v.get("name") or ""), font=app.f_s, fg=DIM, bg=CARD).pack(side="left", pady=(2, 0))
         rn = tk.Label(row, text=" ✏️", font=("Segoe UI Emoji", 10), fg=DIM, bg=CARD, cursor="hand2"); rn.pack(side="left")
         rn.bind("<Button-1>", lambda _e, q=v: vm_rename(app, q))
-        tk.Label(row, text=st, font=("Segoe UI", 9, "bold"), tint=col, padx=10, pady=3).pack(side="right")
+        tk.Label(row, text=st, font=(FONT, 9, "bold"), tint=col, padx=10, pady=3).pack(side="right")
         tk.Label(c, text=vm_spec(v), font=app.f_t, fg=DIM, bg=CARD, anchor="w").pack(fill="x", padx=16)
         if why: fitwrap(tk.Label(c, text=why, font=app.f_s, fg=BAD if code in ("exp", "warn") else WARN, bg=CARD, anchor="w", wraplength=460, justify="left")).pack(fill="x", padx=16, pady=(2, 0))
         if v.get("until") and left_secs(v["until"]) > 0:
@@ -7566,14 +7665,14 @@ class TopupDlg(Dlg):
         self.ch.frame.pack(fill="x")
         line = tk.Frame(f, bg=BG); line.pack(fill="x", pady=(6, 0))
         self.label(line, "Số khác:", self.app.f_s, DIM).pack(side="left")
-        self.x = tk.Entry(line, width=12, font=("Segoe UI", 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.x.pack(side="left", padx=6, ipady=4)
+        self.x = tk.Entry(line, width=12, font=(FONT, 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.x.pack(side="left", padx=6, ipady=4)
         self.label(line, "đ", self.app.f_t, DIM).pack(side="left")
         def typed(_e=None):
             v = int(re.sub(r"\D", "", self.x.get()) or 0)
             if v: self.amt = v; self.upd()
         self.x.bind("<KeyRelease>", typed)
         self.wh = self.label(f, "", self.app.f_s, W_SKY, wraplength=540)      # 🎡 "Lệnh nạp này được +N lượt quay" (wheel_hint tự hiện / ẩn)
-        self.oh = self.label(f, "", ("Segoe UI", 9, "bold"), OK, wraplength=540)   # 🎁 "Lần nạp này được tặng mã giảm N%" (offers_hint tự hiện / ẩn)
+        self.oh = self.label(f, "", (FONT, 9, "bold"), OK, wraplength=540)   # 🎁 "Lần nạp này được tặng mã giảm N%" (offers_hint tự hiện / ẩn)
         self.label(self.body, "Chuyển khoản ngân hàng: quét mã QR bằng app ngân hàng bất kỳ, tiền tự cộng vào số dư sau khoảng 1 phút.",
                    self.app.f_s, DIM, wraplength=540).pack(fill="x", padx=18, pady=(14, 4))
         lk = self.label(self.body, "Nạp bằng USDT / LTC trên web ↗", self.app.f_s, ACC, cursor="hand2"); lk.pack(fill="x", padx=18)
@@ -7593,7 +7692,7 @@ class TopupDlg(Dlg):
         if not tc and not trial: return
         c = tk.Frame(self.body, bg=CARD, highlightbackground=LINE, highlightthickness=1); c.pack(fill="x", padx=18, pady=(8, 0))
         if tc:
-            self.label(c, "💰 Nạp 1 lần — nhận 1 mã giảm giá cloud phone", ("Segoe UI", 10, "bold"), TXT).pack(fill="x", padx=12, pady=(8, 2))
+            self.label(c, "💰 Nạp 1 lần — nhận 1 mã giảm giá cloud phone", (FONT, 10, "bold"), TXT).pack(fill="x", padx=12, pady=(8, 2))
             row = tk.Frame(c, bg=CARD); row.pack(fill="x", padx=12)
             for x in tc["levels"]:
                 if not isinstance(x, dict): continue
@@ -7602,7 +7701,7 @@ class TopupDlg(Dlg):
                        self.app.f_s, DIM, wraplength=530).pack(fill="x", padx=12, pady=(4, 0))
             if my.get("topup_got"):
                 mine = next((x for x in (my.get("codes") or []) if isinstance(x, dict) and x.get("src") == "topup" and x.get("usable")), None)
-                self.label(c, "🎫 " + ("Mã của bạn: " + code_label(mine) if mine else "Bạn đã nhận mã của đợt này rồi."), ("Segoe UI", 9, "bold"), OK).pack(fill="x", padx=12, pady=(2, 0))
+                self.label(c, "🎫 " + ("Mã của bạn: " + code_label(mine) if mine else "Bạn đã nhận mã của đợt này rồi."), (FONT, 9, "bold"), OK).pack(fill="x", padx=12, pady=(2, 0))
         if trial:
             t = trial_my() or {}; h = int(num(tr.get("hours"))); dur = f"{h} giờ" if h > 0 else f"{int(num(tr.get('days')) or 1)} ngày"
             self.label(c, "📱 " + ("Bạn đã dùng thử 1 máy rồi." if t.get("used")
@@ -7653,14 +7752,14 @@ class TopupDlg(Dlg):
             r = tk.Frame(info, bg=BG); r.pack(fill="x", pady=3)
             self.label(r, lab, self.app.f_s, DIM).pack(fill="x")
             vr = tk.Frame(r, bg=BG); vr.pack(fill="x")
-            self.label(vr, val, ("Segoe UI", 13 if big else 11, "bold"), col).pack(side="left")
+            self.label(vr, val, (FONT, 13 if big else 11, "bold"), col).pack(side="left")
             if copy: self.app.btn(vr, "Chép", lambda: self.copy(copy), "soft", padx=8, pady=2).pack(side="right")
         row("Ngân hàng", BANKS.get(bin_, bin_)); row("Số tài khoản", acc, acc); row("Chủ tài khoản", name)
         row("Số tiền", vnd(amount), str(amount)); row("Nội dung chuyển khoản (ghi ĐÚNG)", memo, memo, True, WARN)
         self.label(self.body, "Mở app ngân hàng → Quét mã QR: số tiền và nội dung tự điền. Chuyển tay thì ghi đúng nội dung ở trên, "
                               "nếu không tiền sẽ không tự cộng. Mã có hiệu lực 20 phút.", self.app.f_s, DIM, wraplength=540).pack(fill="x", padx=18)
         ft = self.foot
-        self.state = self.label(ft, "⏳ Đang chờ ngân hàng báo có… (tự kiểm tra, không cần bấm gì)", ("Segoe UI", 10, "bold"), WARN, wraplength=540)
+        self.state = self.label(ft, "⏳ Đang chờ ngân hàng báo có… (tự kiểm tra, không cần bấm gì)", (FONT, 10, "bold"), WARN, wraplength=540)
         self.state.pack(fill="x", padx=16, pady=(10, 0))
         bb = tk.Frame(ft, bg=CARD); bb.pack(fill="x", padx=16, pady=(6, 12))
         self.done_btn = self.app.btn(bb, "Đóng", self.close, "soft"); self.done_btn.pack(side="right")
@@ -7869,8 +7968,8 @@ def wheel_banner(owner, holder):
     wheel_icon(ic, m)
     ic.bind("<Button-1>", lambda e: wheel_open(app, owner if isinstance(owner, Dlg) else None)); ic.configure(cursor="hand2")
     tx = tk.Frame(f, bg=W_CARD); tx.pack(side="left", fill="x", expand=True, padx=10, pady=8)
-    tk.Label(tx, text=f"Vòng quay may mắn · mã giảm đến {wheel_top(s)}%", font=("Segoe UI", 10, "bold"), fg=W_PEARL, bg=W_CARD, anchor="w").pack(fill="x")
-    tk.Label(tx, text=sub, font=("Segoe UI", 9), fg=W_SUB, bg=W_CARD, anchor="w", justify="left", wraplength=300).pack(fill="x")
+    tk.Label(tx, text=f"Vòng quay may mắn · mã giảm đến {wheel_top(s)}%", font=(FONT, 10, "bold"), fg=W_PEARL, bg=W_CARD, anchor="w").pack(fill="x")
+    tk.Label(tx, text=sub, font=(FONT, 9), fg=W_SUB, bg=W_CARD, anchor="w", justify="left", wraplength=300).pack(fill="x")
 
 def wheel_hint(dlg):
     """Dòng '🎡 Lệnh nạp này được +N lượt quay' dưới ô số tiền (hộp Nạp tiền)."""
@@ -7951,9 +8050,9 @@ class WheelDlg(Dlg):
     def build(self):
         tk = self.app.tk; self.clear()
         hd = tk.Frame(self.body, bg=W_DEEP); hd.pack(fill="x", padx=18, pady=(16, 0))
-        tk.Label(hd, text="Vòng quay may mắn", font=("Segoe UI", 17, "bold"), fg=W_PEARL, bg=W_DEEP).pack(side="left")
-        tk.Label(hd, text=" VIP ", font=("Segoe UI", 8, "bold"), fg=W_INK, bg=W_PEARL2, padx=5, pady=1, pill=True).pack(side="left", padx=8, pady=(4, 0))
-        self.left_l = tk.Label(hd, text="", font=("Segoe UI", 10, "bold"), bg=W_DEEP, padx=12, pady=3, pill=True); self.left_l.pack(side="right")
+        tk.Label(hd, text="Vòng quay may mắn", font=(FONT, 17, "bold"), fg=W_PEARL, bg=W_DEEP).pack(side="left")
+        tk.Label(hd, text=" VIP ", font=(FONT, 8, "bold"), fg=W_INK, bg=W_PEARL2, padx=5, pady=1, pill=True).pack(side="left", padx=8, pady=(4, 0))
+        self.left_l = tk.Label(hd, text="", font=(FONT, 10, "bold"), bg=W_DEEP, padx=12, pady=3, pill=True); self.left_l.pack(side="right")
         self.sub_l = self.label(self.body, "", self.app.f_s, W_SUB, wraplength=500); self.sub_l.pack(fill="x", padx=18, pady=(4, 0))
         self.cv = tk.Canvas(self.body, width=self.S, height=int(self.S * 1.07), bg=W_DEEP, highlightthickness=0); self.cv.pack(pady=(6, 0))
         self.cv.tag_bind("hub", "<Button-1>", lambda e: self.hub())
@@ -7963,12 +8062,12 @@ class WheelDlg(Dlg):
         self.err_l = self.label(self.body, "", self.app.f_s, BAD, wraplength=500); self.err_l.pack(fill="x", padx=18)
         self.guide_f = tk.Frame(self.body, bg=W_DEEP); self.guide_f.pack(fill="x", padx=18, pady=(8, 0))
         self.mine_f = tk.Frame(self.body, bg=W_DEEP); self.mine_f.pack(fill="x", padx=18, pady=(12, 0))
-        self.rules_b = self.label(self.body, "📜 Thể lệ  ▸", ("Segoe UI", 10, "bold"), W_PEARL, cursor="hand2"); self.rules_b.pack(fill="x", padx=18, pady=(12, 14))
+        self.rules_b = self.label(self.body, "📜 Thể lệ  ▸", (FONT, 10, "bold"), W_PEARL, cursor="hand2"); self.rules_b.pack(fill="x", padx=18, pady=(12, 14))
         self.rules_b.bind("<Button-1>", lambda e: self.toggle_rules())
         self.rules_f = tk.Frame(self.body, bg=W_DEEP)
         bb = tk.Frame(self.foot, bg=W_FOOT); bb.pack(fill="x", padx=16, pady=10)
         self.app.btn(bb, "Đóng", self.close, "soft").pack(side="left")
-        self.go = self.app.btn(bb, "Quay", self.main, padx=18, pady=10); self.go.config(font=("Segoe UI", 11, "bold"))
+        self.go = self.app.btn(bb, "Quay", self.main, padx=18, pady=10); self.go.config(font=(FONT, 11, "bold"))
         self.go.pack(side="right", fill="x", expand=True, padx=(10, 0))
         self.render(); self._bulbs()
 
@@ -7991,10 +8090,10 @@ class WheelDlg(Dlg):
         b = self.app.btn(c, "Dùng vé", self.ask_lucky, padx=14, pady=6)
         b.config(bg="#2fd9a6", fg="#03261b", activebackground="#5cf0c2", activeforeground="#03261b", state="disabled" if self.busy else "normal")
         b.pack(side="right", padx=10, pady=8)
-        tk.Label(c, text="🍀", font=("Segoe UI", 18), fg="#ffffff", bg="#0f3d37").pack(side="left", padx=(10, 6))
+        tk.Label(c, text="🍀", font=(FONT, 18), fg="#ffffff", bg="#0f3d37").pack(side="left", padx=(10, 6))
         tx = tk.Frame(c, bg="#0f3d37"); tx.pack(side="left", fill="x", expand=True, pady=8)
-        tk.Label(tx, text=f"Vé may mắn · {vnd(k['price'])}", font=("Segoe UI", 10, "bold"), fg="#dcfff2", bg="#0f3d37", anchor="w").pack(fill="x")
-        tk.Label(tx, text=wheel_lucky_line(k), font=("Segoe UI", 9), fg="#a9dcc9", bg="#0f3d37", anchor="w", justify="left", wraplength=330).pack(fill="x")
+        tk.Label(tx, text=f"Vé may mắn · {vnd(k['price'])}", font=(FONT, 10, "bold"), fg="#dcfff2", bg="#0f3d37", anchor="w").pack(fill="x")
+        tk.Label(tx, text=wheel_lucky_line(k), font=(FONT, 9), fg="#a9dcc9", bg="#0f3d37", anchor="w", justify="left", wraplength=330).pack(fill="x")
 
     def balance(self):
         s = self.st or {}
@@ -8165,7 +8264,7 @@ class WheelDlg(Dlg):
         for rr, col in ((33, "#0b1233"), (31.5, "#8e9cb6"), (29.5, "#e9eef8"), (26, "#c6d1e6"), (24, "#0d2170"), (20, "#1b3fae"), (15, "#3d7bff")):  # núm QUAY
             cv.create_oval(cx - rr * k, cy - rr * k, cx + rr * k, cy + rr * k, fill=col if on or rr > 24 else wheel_mix(col, "#2a3150", .55), outline="", tags=H)
         cv.create_oval(cx - 12 * k, cy - 16 * k, cx - 2 * k, cy - 9 * k, fill="#9cc0ff" if on else "#5f6f95", outline="", tags=H)
-        cv.create_text(cx, cy + .5 * k, text="QUAY", font=("Segoe UI", -int(10.5 * k), "bold"), fill="#ffffff" if on else "#aab4cf", tags=H)
+        cv.create_text(cx, cy + .5 * k, text="QUAY", font=(FONT, -int(10.5 * k), "bold"), fill="#ffffff" if on else "#aab4cf", tags=H)
 
     def draw_disc(self):
         cv = self.cv
@@ -8200,14 +8299,14 @@ class WheelDlg(Dlg):
             ang = (-a) % 360
             if self.mys:
                 x, y = cx + 54 * k * math.sin(ar), cy - 54 * k * math.cos(ar)
-                cv.create_text(x, y, text="?", angle=ang, font=("Segoe UI", -int(19 * k), "bold"), fill="#dfe9ff", tags=T)
+                cv.create_text(x, y, text="?", angle=ang, font=(FONT, -int(19 * k), "bold"), fill="#dfe9ff", tags=T)
                 continue
             rr = 58 * k if gone else 54 * k; x, y = cx + rr * math.sin(ar), cy - rr * math.cos(ar)
             ink = ("#2a1c00" if lkr(pct) == 0 else "#effff9") if self.luck else "#6f7da3" if gone else W_INK if pct >= 40 else "#eef4ff"
-            cv.create_text(x, y, text=f"{pct}%", angle=ang, font=("Segoe UI", fs, "bold"), fill=ink, tags=T)
+            cv.create_text(x, y, text=f"{pct}%", angle=ang, font=(FONT, fs, "bold"), fill=ink, tags=T)
             if gone:
                 x2, y2 = cx + 42 * k * math.sin(ar), cy - 42 * k * math.cos(ar)
-                cv.create_text(x2, y2, text="HẾT", angle=ang, font=("Segoe UI", -int(7 * k), "bold"), fill="#8a95b8", tags=T)
+                cv.create_text(x2, y2, text="HẾT", angle=ang, font=(FONT, -int(7 * k), "bold"), fill="#8a95b8", tags=T)
         cv.tag_raise("over")
 
     def _bulbs(self):
@@ -8227,7 +8326,7 @@ class WheelDlg(Dlg):
         tk = self.app.tk; f = self.guide_f
         for w in f.winfo_children(): w.destroy()
         s = self.st or {}; a, n = wheel_first(s); sp = wheel_per(s); days = int(num(s.get("days")) or 7)
-        self.label(f, "📖 Hướng dẫn chơi", ("Segoe UI", 11, "bold"), W_PEARL).pack(fill="x", pady=(0, 4))
+        self.label(f, "📖 Hướng dẫn chơi", (FONT, 11, "bold"), W_PEARL).pack(fill="x", pady=(0, 4))
         steps = [("💳", f"Nạp {vnd(a)} = {n} lượt", f"Cứ {vnd(s.get('per'))} nạp được {sp} lượt quay miễn phí. Nạp ngân hàng hay crypto đều tính."),
                  ("🎡", "Bấm QUAY", "Đang quay, số trên vòng ẩn hết. Kim dừng là hộp quà nổ ra mã của bạn."),
                  ("🏷", "Dùng mã khi thanh toán", f"Nhập ở ô 🏷️ Mã giảm giá khi thuê / gia hạn máy. Mã dùng 1 lần, hạn {days} ngày.")]
@@ -8241,10 +8340,10 @@ class WheelDlg(Dlg):
         for i, (ic, t, d) in enumerate(steps):
             c = tk.Frame(grid, bg=W_TILE, highlightbackground=W_EDGE, highlightthickness=1)
             c.grid(row=i // 2, column=i % 2, sticky="nsew", padx=(0, 4) if i % 2 == 0 else (4, 0), pady=3)
-            tk.Label(c, text=ic, font=("Segoe UI", 12), fg="#ffffff", bg="#2f66ec", width=2).pack(side="left", anchor="n", padx=8, pady=8)
+            tk.Label(c, text=ic, font=(FONT, 12), fg="#ffffff", bg="#2f66ec", width=2).pack(side="left", anchor="n", padx=8, pady=8)
             tx = tk.Frame(c, bg=W_TILE); tx.pack(side="left", fill="both", expand=True, pady=6, padx=(0, 8))
-            tk.Label(tx, text=t, font=("Segoe UI", 9, "bold"), fg="#ffffff", bg=W_TILE, anchor="w", justify="left", wraplength=185).pack(fill="x")
-            tk.Label(tx, text=d, font=("Segoe UI", 8), fg=W_SUB, bg=W_TILE, anchor="w", justify="left", wraplength=185).pack(fill="x")
+            tk.Label(tx, text=t, font=(FONT, 9, "bold"), fg="#ffffff", bg=W_TILE, anchor="w", justify="left", wraplength=185).pack(fill="x")
+            tk.Label(tx, text=d, font=(FONT, 8), fg=W_SUB, bg=W_TILE, anchor="w", justify="left", wraplength=185).pack(fill="x")
         grid.grid_columnconfigure(0, weight=1, uniform="g"); grid.grid_columnconfigure(1, weight=1, uniform="g")
         self.label(f, "🌐 Chơi được cả trên web (vòng quay ngay trang chủ) và app Android (bản tải từ web). "
                       "Lượt quay, vé và mã dùng chung cho cả tài khoản.", self.app.f_s, W_SUB, wraplength=500).pack(fill="x", pady=(6, 0))
@@ -8253,7 +8352,7 @@ class WheelDlg(Dlg):
         tk = self.app.tk; f = self.mine_f
         for w in f.winfo_children(): w.destroy()
         cs = (self.st or {}).get("codes") or []
-        self.label(f, "🎟 Mã của tôi", ("Segoe UI", 11, "bold"), W_PEARL).pack(fill="x", pady=(0, 4))
+        self.label(f, "🎟 Mã của tôi", (FONT, 11, "bold"), W_PEARL).pack(fill="x", pady=(0, 4))
         if not cs: self.label(f, "Mã bạn quay trúng sẽ nằm ở đây.", self.app.f_s, W_SUB).pack(fill="x"); return
         now = now_utc()
         for c in cs[:12]:
@@ -8265,12 +8364,12 @@ class WheelDlg(Dlg):
             if live and c.get("share"): st += "  ·  🤝 tặng bạn bè được"
             r = tk.Frame(f, bg="#111b4c", highlightbackground="#26345f", highlightthickness=1); r.pack(fill="x", pady=2)
             big = num(c.get("pct")) >= 40
-            tk.Label(r, text=f"{int(num(c.get('pct')))}%", font=("Segoe UI", 10, "bold"), fg=W_INK if big else "#ffffff",
+            tk.Label(r, text=f"{int(num(c.get('pct')))}%", font=(FONT, 10, "bold"), fg=W_INK if big else "#ffffff",
                      bg=(W_PEARL2 if big else "#2f66ec") if live else "#2c3352", width=5).pack(side="left", padx=8, pady=6)
             if live: self.app.btn(r, "Chép", lambda v=str(c.get("code")): self.copy(v), "soft", padx=10, pady=2).pack(side="right", padx=8)
             tx = tk.Frame(r, bg="#111b4c"); tx.pack(side="left", fill="x", expand=True)
             tk.Label(tx, text=str(c.get("code")), font=("Consolas", 10, "bold"), fg="#ffffff" if live else "#7f8bab", bg="#111b4c", anchor="w").pack(fill="x")
-            tk.Label(tx, text=st, font=("Segoe UI", 8), fg=W_SUB if live else "#6c779a", bg="#111b4c", anchor="w").pack(fill="x")
+            tk.Label(tx, text=st, font=(FONT, 8), fg=W_SUB if live else "#6c779a", bg="#111b4c", anchor="w").pack(fill="x")
 
     def copy(self, v):
         try: self.app.root.clipboard_clear(); self.app.root.clipboard_append(v)
@@ -8345,19 +8444,19 @@ class RevealWin:
     def make_card(self):
         tk = self.dlg.app.tk; r = self.r; big = self.big; app = self.dlg.app; bg = "#15215c"
         c = tk.Frame(self.cv, bg=bg, highlightbackground=W_PEARL2 if big else "#5a6c9c", highlightthickness=2 if big else 1)
-        if r.get("lucky"): tk.Label(c, text=" 🍀 Vé may mắn ", font=("Segoe UI", 9, "bold"), fg="#03261b", bg="#5cf0c2").pack(pady=(14, 0))
-        tk.Label(c, text=("🎉 " if big else "🎁 ") + "Chúc mừng! Bạn nhận được", font=("Segoe UI", 11, "bold"), fg=W_SKY, bg=bg).pack(pady=(8 if r.get("lucky") else 18, 0))
-        tk.Label(c, text=f"−{int(num(r.get('pct')))}%", font=("Segoe UI", 46, "bold"), fg=W_PEARL, bg=bg).pack()
-        tk.Label(c, text="mã giảm giá", font=("Segoe UI", 11, "bold"), fg=W_SUB, bg=bg).pack(pady=(0, 10))
+        if r.get("lucky"): tk.Label(c, text=" 🍀 Vé may mắn ", font=(FONT, 9, "bold"), fg="#03261b", bg="#5cf0c2").pack(pady=(14, 0))
+        tk.Label(c, text=("🎉 " if big else "🎁 ") + "Chúc mừng! Bạn nhận được", font=(FONT, 11, "bold"), fg=W_SKY, bg=bg).pack(pady=(8 if r.get("lucky") else 18, 0))
+        tk.Label(c, text=f"−{int(num(r.get('pct')))}%", font=(FONT, 46, "bold"), fg=W_PEARL, bg=bg).pack()
+        tk.Label(c, text="mã giảm giá", font=(FONT, 11, "bold"), fg=W_SUB, bg=bg).pack(pady=(0, 10))
         cr = tk.Frame(c, bg=bg); cr.pack()
         tk.Label(cr, text=str(r.get("code")), font=("Consolas", 15, "bold"), fg="#ffffff", bg="#060a1c", padx=12, pady=6).pack(side="left")
         self.cp = app.btn(cr, "Chép mã", self.copy, "soft", padx=10, pady=6); self.cp.pack(side="left", padx=(8, 0))
         exp = parse_iso(r.get("expires_at")); exp = exp.astimezone().strftime("%H:%M %d/%m/%Y") if exp else ""
         tk.Label(c, text=f"Dùng 1 lần · hạn đến {exp} · " + ("giữ dùng sau hoặc tặng bạn bè dùng đều được" if r.get("share") else "chỉ tài khoản của bạn dùng được")
                          + ". Nhập ở ô 🏷️ Mã giảm giá khi thuê / gia hạn máy.",
-                 font=("Segoe UI", 9), fg=W_SUB, bg=bg, justify="center", wraplength=int(self.W / self.sc) - 110).pack(padx=16, pady=(10, 0))
+                 font=(FONT, 9), fg=W_SUB, bg=bg, justify="center", wraplength=int(self.W / self.sc) - 110).pack(padx=16, pady=(10, 0))
         if num(r.get("paid")) > 0:
-            tk.Label(c, text=f"Đã trừ {vnd(r.get('paid'))} · số dư còn {vnd(r.get('balance'))}", font=("Segoe UI", 9), fg=W_SUB, bg=bg).pack(pady=(4, 0))
+            tk.Label(c, text=f"Đã trừ {vnd(r.get('paid'))} · số dư còn {vnd(r.get('balance'))}", font=(FONT, 9), fg=W_SUB, bg=bg).pack(pady=(4, 0))
         s = self.dlg.st or {}; lk = bool(r.get("lucky")); left = 0 if lk else int(num(s.get("left"))); buy = not lk and left <= 0 and bool(s.get("can_buy"))
         k = wheel_lucky(s); more = lk and k is not None and s.get("can_lucky") is not False
         bb = tk.Frame(c, bg=bg); bb.pack(fill="x", padx=18, pady=(14, 16))
@@ -8629,7 +8728,7 @@ class SwitchDlg(Dlg):
         self.note = self.label(self.body, "", self.app.f_s, DIM, wraplength=510); self.note.pack(fill="x", padx=18, pady=(8, 0))
         w = tk.Frame(self.body, bg=CARD, highlightbackground=BAD, highlightthickness=1); w.pack(fill="x", padx=18, pady=(12, 4))
         self.label(w, "⚠ Đổi Android hoặc đổi máy chủ sẽ XOÁ SẠCH toàn bộ dữ liệu trong máy: app, game, tài khoản đã đăng nhập, ảnh, file — không khôi phục được.",
-                   ("Segoe UI", 10, "bold"), BAD, wraplength=500).pack(fill="x", padx=10, pady=(8, 2))
+                   (FONT, 10, "bold"), BAD, wraplength=500).pack(fill="x", padx=10, pady=(8, 2))
         self.label(w, "Bấm Đổi là máy cũ bị XOÁ NGAY (không mở được nữa), xoá xong mới tạo máy mới — khoảng 2–5 phút. Máy mới miễn phí, giữ nguyên hạn dùng.",
                    self.app.f_s, TXT, wraplength=500).pack(fill="x", padx=10, pady=(0, 8))
         self.okv = tk.BooleanVar(value=False)
@@ -8837,6 +8936,8 @@ class RealOrderDlg(Dlg):
             self.label(self.body, "Tạm ngừng cho thuê máy thật — quay lại sau nhé.", self.app.f_t, DIM, wraplength=540).pack(fill="x", padx=18, pady=18)
             self.app.btn(self.foot, "Đóng", self.close, "soft").pack(side="left", padx=16, pady=12); return
         self.m = next((m["id"] for m in ms if real_shown(m) > 0), ms[0]["id"])
+        wm = getattr(self, "want_m", None)                                  # 12/12a (#108): Thuê nhanh / Thuê máy → chọn sẵn mẫu máy
+        if wm is not None and any(m["id"] == wm for m in ms): self.m = wm
         self.mx = max(1, min(90, int(num((self.cat or {}).get("max_days")) or 90)))
         self.build()
 
@@ -8849,7 +8950,7 @@ class RealOrderDlg(Dlg):
         self.label(self.body, f"📱 {(self.cat or {}).get('name') or 'BlueReal'} — điện thoại Samsung THẬT đặt tại shop, không phải giả lập", self.app.f_h2,
                    wraplength=560).pack(fill="x", padx=18, pady=(14, 0))
         qdb = qd_badge("real")
-        if qdb: self.label(self.body, qdb, ("Segoe UI", 10, "bold"), OK, wraplength=540).pack(fill="x", padx=18, pady=(6, 0))
+        if qdb: self.label(self.body, qdb, (FONT, 10, "bold"), OK, wraplength=540).pack(fill="x", padx=18, pady=(6, 0))
         # ① Chọn mẫu máy
         self.step(1, "Chọn mẫu máy", "Chạy game / app y như máy thật, điều khiển bằng app này, web hoặc app Android.")
         s = self.section("Mẫu máy")
@@ -8866,7 +8967,7 @@ class RealOrderDlg(Dlg):
         self.step(2, "Số ngày & số máy" if self.qmax() > 1 else "Số ngày thuê")
         f = self.section("Số ngày", f"1–{self.mx} ngày")
         line = tk.Frame(f, bg=BG); line.pack(fill="x")
-        self.days_x = tk.Entry(line, width=6, font=("Segoe UI", 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
+        self.days_x = tk.Entry(line, width=6, font=(FONT, 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
         if self.days not in self.DAYS: self.days_x.insert(0, str(self.days))
         def typed(_e=None):
             try: v = int(self.days_x.get())
@@ -8882,7 +8983,7 @@ class RealOrderDlg(Dlg):
             self.rows.append(Chips(self.app, f, [(v, f"{v} máy") for v in self.QTY if v <= self.qmax()], lambda: self.qty, lambda v: setattr(self, "qty", v), self.upd))
             self.rows[-1].frame.pack(fill="x")
         f = self.section("Tên máy (tuỳ chọn)")
-        self.nm = tk.Entry(f, font=("Segoe UI", 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.nm.pack(fill="x", ipady=5)
+        self.nm = tk.Entry(f, font=(FONT, 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.nm.pack(fill="x", ipady=5)
         if getattr(self, "_name", ""): self.nm.insert(0, self._name)
         self.nm.bind("<KeyRelease>", lambda *_: setattr(self, "_name", self.nm.get()[:40]))
         # 🏷️ Mã giảm giá + 💎 Trả bằng Blue
@@ -8895,11 +8996,11 @@ class RealOrderDlg(Dlg):
                               "quá thời gian app + dữ liệu của bạn bị xoá, máy về lại shop.", self.app.f_s, DIM, wraplength=530).pack(fill="x", padx=18, pady=(14, 18))
         # ---- chân: mẫu đang chọn + tổng tiền + nút (như hộp ĐT đám mây) ----
         ft = self.foot
-        self.pick_lbl = self.label(ft, "", ("Segoe UI", 10, "bold"), TXT); self.pick_lbl.pack(fill="x", padx=16, pady=(10, 0))
+        self.pick_lbl = self.label(ft, "", (FONT, 10, "bold"), TXT); self.pick_lbl.pack(fill="x", padx=16, pady=(10, 0))
         self.calc = self.label(ft, "", self.app.f_s, DIM); self.calc.pack(fill="x", padx=16)
-        self.qd_lbl = self.label(ft, "", ("Segoe UI", 9, "bold"), OK, wraplength=540); self.qd_lbl.pack(fill="x", padx=16)
+        self.qd_lbl = self.label(ft, "", (FONT, 9, "bold"), OK, wraplength=540); self.qd_lbl.pack(fill="x", padx=16)
         r = tk.Frame(ft, bg=CARD); r.pack(fill="x", padx=16)
-        self.total = self.label(r, "", ("Segoe UI", 18, "bold"), MONEY); self.total.pack(side="left")
+        self.total = self.label(r, "", (FONT, 18, "bold"), MONEY); self.total.pack(side="left")
         self.bal = self.label(r, "", self.app.f_t, DIM); self.bal.pack(side="right")
         self.err = self.label(ft, "", self.app.f_s, BAD, wraplength=540); self.err.pack(fill="x", padx=16)
         bb = tk.Frame(ft, bg=CARD); bb.pack(fill="x", padx=16, pady=(6, 12))
@@ -9012,7 +9113,7 @@ class RealRenewDlg(Dlg):
         self.cd.frame.pack(fill="x")
         line = tk.Frame(f, bg=BG); line.pack(fill="x", pady=(4, 0))
         self.label(line, "Số ngày khác:", self.app.f_s, DIM).pack(side="left")
-        self.x = tk.Entry(line, width=6, font=("Segoe UI", 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.x.pack(side="left", padx=6, ipady=4)
+        self.x = tk.Entry(line, width=6, font=(FONT, 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat"); self.x.pack(side="left", padx=6, ipady=4)
         def typed(_e=None):
             try: v = int(self.x.get())
             except ValueError: return
@@ -9115,6 +9216,10 @@ class LookDlg(Dlg):
                                          "Keep left phone connected for 5 min (instant switch back, up to 3 phones)"),
                        variable=self.kv, command=lambda: prefs({"keep_alive": bool(self.kv.get())}), font=app.f_t, fg=TXT, bg=BG, anchor="w",
                        cursor="hand2", wraplength=440, justify="left").pack(fill="x", padx=14, pady=(0, 12))
+        self.uv = tk.BooleanVar(value=vt_classic())                                    # 12/12a (#108): lối lùi an toàn về giao diện cũ
+        tk.Checkbutton(self.body, text=L("Dùng giao diện cũ (danh sách thẻ như trước)", "Use the old layout (card list as before)"),
+                       variable=self.uv, command=self.classic, font=app.f_t, fg=TXT, bg=BG, anchor="w",
+                       cursor="hand2", wraplength=440, justify="left").pack(fill="x", padx=14, pady=(0, 12))
         bb = tk.Frame(self.foot, bg=CARD); bb.pack(fill="x", padx=16, pady=12)
         app.btn(bb, "Đóng", self.close, "soft").pack(side="left")
         self.go = app.btn(bb, "Áp dụng", self.apply); self.go.pack(side="right")
@@ -9129,11 +9234,20 @@ class LookDlg(Dlg):
     def upd(self):
         v = self.value(); ch = v != self.cur
         self.val.config(text=f"{v}%" + (" (mặc định)" if v == 100 else "") + (f"  ·  đang dùng {self.cur}%" if ch else ""))
-        self.demo.config(font=("Segoe UI", max(6, int(round(10 * v / self.cur)))))            # hộp này đang vẽ ở cỡ hiện tại → chữ mẫu theo tỉ lệ
+        self.demo.config(font=(FONT, max(6, int(round(10 * v / self.cur)))))            # hộp này đang vẽ ở cỡ hiện tại → chữ mẫu theo tỉ lệ
         self.go.config(state="normal" if ch else "disabled", bg=ACC if ch else LINE)
 
     def promo(self):
         prefs({"promo_hide": not self.pv.get()}); self.app._promo_sig = None; self.app._paint_promo()
+
+    def classic(self):
+        """12/12a (#108): "Dùng giao diện cũ" → vẽ lại màn chính ngay (giao diện cũ = y nguyên mã cũ) · máy đang mở trong app giữ nguyên."""
+        prefs({"ui_classic": bool(self.uv.get())})
+        try: self.app.show_list()
+        except Exception: log("ui classic:", traceback.format_exc())
+        try:
+            if self.app.dockp: self.app.dockp._relabel(); self.app.dockp._place()
+        except Exception: pass
 
     def apply(self):
         v = self.value()
@@ -9220,7 +9334,7 @@ class ToolsDlg(Dlg):
         self._wrap(self.label(parent, text, self.app.f_s, DIM, wraplength=540)).pack(fill="x")
 
     def msg(self, parent, pady=(8, 0)):
-        lb = self._wrap(self.label(parent, "", ("Segoe UI", 10, "bold"), TXT, wraplength=540)); lb.pack(fill="x", pady=pady)
+        lb = self._wrap(self.label(parent, "", (FONT, 10, "bold"), TXT, wraplength=540)); lb.pack(fill="x", pady=pady)
         return lb
 
     def _show_tab(self):
@@ -9294,12 +9408,12 @@ class ToolsDlg(Dlg):
         f = self.section("Độ rộng nhỏ nhất (Smallest width)", parent=pg)
         self.muted(f, "Như \"Độ rộng nhỏ nhất\" trong Tuỳ chọn nhà phát triển của Android: số càng LỚN thì chữ, biểu tượng, cửa sổ app càng NHỎ — "
                       "màn chứa được nhiều hơn (VD xếp nhiều tab clone). Số càng nhỏ thì mọi thứ càng to.")
-        self.dens_now = self.label(f, "Đang đọc màn hình máy…", ("Segoe UI", 11, "bold"), TXT); self.dens_now.pack(fill="x", pady=(8, 2))
+        self.dens_now = self.label(f, "Đang đọc màn hình máy…", (FONT, 11, "bold"), TXT); self.dens_now.pack(fill="x", pady=(8, 2))
         self.c_sw = Chips(self.app, f, [(v, f"{v} dp") for v in self.SW], lambda: (self.dens or {}).get("sw"), self.set_density, lambda: None, wrap=4)
         self.c_sw.frame.pack(fill="x", pady=(4, 0))
         r = tk.Frame(f, bg=BG); r.pack(fill="x", pady=(8, 0))
         self.label(r, "Số khác (240 – 1600):", self.app.f_t, DIM).pack(side="left")
-        self.sw_ent = tk.Entry(r, font=("Segoe UI", 11), width=7, bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
+        self.sw_ent = tk.Entry(r, font=(FONT, 11), width=7, bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
         self.sw_ent.pack(side="left", padx=6, ipady=5); self.sw_ent.bind("<Return>", lambda e: self.custom_density())
         self.app.btn(r, "Đặt", self.custom_density).pack(side="left")
         self.sw_reset = self.app.btn(r, "Trả về mặc định", lambda: self.set_density(0, True), "soft"); self.sw_reset.pack(side="right")
@@ -9395,7 +9509,7 @@ class ToolsDlg(Dlg):
         r = tk.Frame(f, bg=BG); r.pack(fill="x", pady=(8, 0))
         self.pick_btn = self.app.btn(r, "Chọn file trên máy tính…", self.pick); self.pick_btn.pack(side="left")
         lr = tk.Frame(f, bg=BG); lr.pack(fill="x", pady=(8, 0))
-        self.link = tk.Entry(lr, font=("Segoe UI", 10), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
+        self.link = tk.Entry(lr, font=(FONT, 10), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
         self.link.pack(side="left", fill="x", expand=True, ipady=6)
         self.link_btn = self.app.btn(lr, "Cài từ link", self.from_link, "soft"); self.link_btn.pack(side="left", padx=(6, 0))
         self.label(f, "Link tải trực tiếp file (thường kết thúc bằng .apk), không phải link trang web.", self.app.f_s, DIM).pack(fill="x", pady=(2, 0))
@@ -9490,7 +9604,7 @@ class ToolsDlg(Dlg):
                 self.app.btn(br, text, lambda a=act, p=pkg: self.app_act(a, p), kind, padx=9, pady=4).pack(side="left", padx=(4, 0))
             lf = tk.Frame(row, bg=CARD); lf.pack(side="left", fill="x", expand=True, padx=10, pady=6)
             k = self.counts.get(pkg, 0)
-            self.label(lf, app_label(pkg) + (f"  ·  {k} bản clone" if k else ""), ("Segoe UI", 10, "bold"), TXT).pack(fill="x")
+            self.label(lf, app_label(pkg) + (f"  ·  {k} bản clone" if k else ""), (FONT, 10, "bold"), TXT).pack(fill="x")
             if app_label(pkg) != pkg: self.label(lf, pkg, self.app.f_s, DIM).pack(fill="x")
 
     def app_act(self, act, pkg):
@@ -9525,10 +9639,10 @@ class ToolsDlg(Dlg):
         if not self.apps:
             self.label(self.clone_box, "Máy chưa có app nào. Cài app trước (VD game từ CH Play trong máy, hoặc file APK ở thẻ Cài app) rồi bấm Làm mới.",
                        self.app.f_t, DIM, wraplength=580).pack(fill="x"); return
-        self.label(self.clone_box, "App cần clone", ("Segoe UI", 10, "bold"), DIM).pack(fill="x")
+        self.label(self.clone_box, "App cần clone", (FONT, 10, "bold"), DIM).pack(fill="x")
         items = [(k, app_label(k) + (f"  ×{self.counts[k]}" if self.counts.get(k) else "")) for k in self.apps]
         self.c_app = Chips(self.app, self.clone_box, items, lambda: self.pkg, self._pick_app, self.draw, wrap=3); self.c_app.frame.pack(fill="x")
-        self.label(self.clone_box, f"Số bản clone muốn có (tổng, tối đa {self.max})", ("Segoe UI", 10, "bold"), DIM).pack(fill="x", pady=(8, 0))
+        self.label(self.clone_box, f"Số bản clone muốn có (tổng, tối đa {self.max})", (FONT, 10, "bold"), DIM).pack(fill="x", pady=(8, 0))
         nr = tk.Frame(self.clone_box, bg=BG); nr.pack(fill="x")
         self.c_n = Chips(self.app, nr, [(i, f"{i} bản") for i in range(1, self.max + 1)], lambda: self.n, lambda v: setattr(self, "n", v), self._paint_n)
         self.c_n.frame.pack(side="left")
@@ -9536,7 +9650,7 @@ class ToolsDlg(Dlg):
         k = self.counts.get(self.pkg, 0)
         if k:
             row = tk.Frame(self.clone_box, bg=CARD, highlightbackground=LINE, highlightthickness=1); row.pack(fill="x", pady=(10, 0))
-            self.label(row, f"{app_label(self.pkg)} đang có {k} bản clone", ("Segoe UI", 10, "bold"), TXT).pack(fill="x", padx=10, pady=(8, 2))
+            self.label(row, f"{app_label(self.pkg)} đang có {k} bản clone", (FONT, 10, "bold"), TXT).pack(fill="x", padx=10, pady=(8, 2))
             br = tk.Frame(row, bg=CARD); br.pack(fill="x", padx=10, pady=(0, 8))
             for i in range(1, k + 1):
                 self.app.btn(br, f"▶ Mở bản {i}", lambda i=i: self.open_clone(i), padx=10, pady=4).pack(side="left", padx=(0, 6))
@@ -9605,7 +9719,7 @@ class ToolsDlg(Dlg):
         tk = self.app.tk; pg = self.pages["more"]
         f = self.section("Mở link trên máy", parent=pg)
         r = tk.Frame(f, bg=BG); r.pack(fill="x", pady=(6, 0))
-        self.url_ent = tk.Entry(r, font=("Segoe UI", 10), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
+        self.url_ent = tk.Entry(r, font=(FONT, 10), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
         self.url_ent.pack(side="left", fill="x", expand=True, ipady=6); self.url_ent.bind("<Return>", lambda e: self.open_url())
         self.app.btn(r, "Mở trên máy", self.open_url, "soft").pack(side="left", padx=(6, 0))
         self.url_msg = self.msg(f, (4, 0))
@@ -9620,7 +9734,7 @@ class ToolsDlg(Dlg):
         f = self.section("Vị trí GPS giả (máy Android 12 trở lên)", parent=pg)
         self.muted(f, "Nhập toạ độ dạng: vĩ độ, kinh độ — trên Google Maps bấm chuột phải vào 1 điểm rồi bấm dòng số để copy. VD Hà Nội: 21.0285, 105.8542")
         r = tk.Frame(f, bg=BG); r.pack(fill="x", pady=(6, 0))
-        self.gps_ent = tk.Entry(r, font=("Segoe UI", 10), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
+        self.gps_ent = tk.Entry(r, font=(FONT, 10), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
         self.gps_ent.insert(0, str(prefs().get("gps_" + str(self.p["id"])) or ""))
         self.gps_ent.pack(side="left", fill="x", expand=True, ipady=6); self.gps_ent.bind("<Return>", lambda e: self.set_gps())
         self.app.btn(r, "Đặt vị trí", self.set_gps).pack(side="left", padx=(6, 0))
@@ -9714,7 +9828,7 @@ class ToolsDlg(Dlg):
             b = self.app.btn(fr, "Cài lại" if inst else "Cài", lambda body=body, name=name: self.store_install(body, name), "soft" if inst else "primary")
             b.pack(side="right", padx=10)
             tx = tk.Frame(fr, bg=CARD); tx.pack(side="left", fill="x", expand=True, pady=6)
-            self.label(tx, name, ("Segoe UI", 10, "bold"), TXT).pack(fill="x")
+            self.label(tx, name, (FONT, 10, "bold"), TXT).pack(fill="x")
             self.label(tx, desc + ("   ✓ Đã cài" if inst else ""), self.app.f_s, OK if inst else DIM, wraplength=420).pack(fill="x")
 
     def store_install(self, body, name):
@@ -9739,12 +9853,12 @@ class ToolsDlg(Dlg):
         self.muted(f, "Chỉ app được bật bên dưới mới dùng được lệnh su (vd Termux). App khác xin root sẽ bị từ chối và hiện ở mục \"Vừa xin root\".")
         sw = tk.Frame(f, bg=CARD, highlightbackground=LINE, highlightthickness=1); sw.pack(fill="x", pady=(8, 0))
         self.rt_on = tk.BooleanVar(value=False)
-        self.rt_cb = tk.Checkbutton(sw, text="  Bật root cho máy này", variable=self.rt_on, command=self._on_rt_on, font=("Segoe UI", 11, "bold"),
+        self.rt_cb = tk.Checkbutton(sw, text="  Bật root cho máy này", variable=self.rt_on, command=self._on_rt_on, font=(FONT, 11, "bold"),
                                     fg=TXT, bg=CARD, selectcolor=BG, activebackground=CARD, activeforeground=TXT, anchor="w", cursor="hand2", state="disabled")
         self.rt_cb.pack(fill="x", padx=10, pady=(8, 0))
         self.rt_st = self.label(sw, "Đang đọc…", self.app.f_s, DIM, wraplength=560); self.rt_st.pack(fill="x", padx=36, pady=(0, 8))
         self.rt_all = tk.BooleanVar(value=False)
-        self.rt_all_cb = tk.Checkbutton(sw, text="  Mọi app được dùng root (tự đồng ý)", variable=self.rt_all, command=self._on_rt_all, font=("Segoe UI", 10, "bold"),
+        self.rt_all_cb = tk.Checkbutton(sw, text="  Mọi app được dùng root (tự đồng ý)", variable=self.rt_all, command=self._on_rt_all, font=(FONT, 10, "bold"),
                                         fg=TXT, bg=CARD, selectcolor=BG, activebackground=CARD, activeforeground=TXT, anchor="w", cursor="hand2", state="disabled")
         tr = tk.Frame(f, bg=BG); tr.pack(fill="x", pady=(8, 0))         # 05/12 · ⌨️ Root cho Termux + 🔓 Root toàn máy 1 chạm (giống web + app Android)
         self.rt_tx = self.app.btn(tr, "⌨ Root cho Termux (1 chạm)", self.termux_root); self.rt_tx.pack(side="left")
@@ -9803,7 +9917,7 @@ class ToolsDlg(Dlg):
         def row(pkg, on, extra="", ask=False):
             fr = tk.Frame(self.rt_box, bg=CARD, highlightbackground=WARN if ask else LINE, highlightthickness=1); fr.pack(fill="x", pady=(0, 6))
             v = tk.BooleanVar(value=on); self.rt_vars.append((pkg, v))
-            tk.Checkbutton(fr, text="  " + app_label(pkg), variable=v, font=("Segoe UI", 10, "bold"), fg=TXT, bg=CARD, selectcolor=BG,
+            tk.Checkbutton(fr, text="  " + app_label(pkg), variable=v, font=(FONT, 10, "bold"), fg=TXT, bg=CARD, selectcolor=BG,
                            activebackground=CARD, activeforeground=TXT, anchor="w", cursor="hand2").pack(fill="x", padx=8, pady=(5, 0))
             if app_label(pkg) != pkg or extra: self.label(fr, pkg + extra, self.app.f_s, DIM).pack(fill="x", padx=34, pady=(0, 5))
             else: tk.Frame(fr, bg=CARD, height=5).pack(fill="x")
@@ -9912,9 +10026,9 @@ class ToolsDlg(Dlg):
         f = self.section("Proxy riêng của máy", parent=pg)
         self.muted(f, "Mọi app trong máy đi Internet qua proxy của bạn. Proxy chết hoặc sai mật khẩu → máy tự đi mạng thường (không mất mạng), proxy sống lại thì tự dùng lại.")
         box = tk.Frame(f, bg=CARD, highlightbackground=LINE, highlightthickness=1); box.pack(fill="x", pady=(8, 0))
-        self.px_cur = self._wrap(self.label(box, "Đang đọc…", ("Segoe UI", 11, "bold"), TXT, wraplength=500)); self.px_cur.pack(fill="x", padx=12, pady=(8, 0))
+        self.px_cur = self._wrap(self.label(box, "Đang đọc…", (FONT, 11, "bold"), TXT, wraplength=500)); self.px_cur.pack(fill="x", padx=12, pady=(8, 0))
         self.px_st = self._wrap(self.label(box, "", self.app.f_s, DIM, wraplength=500)); self.px_st.pack(fill="x", padx=12, pady=(2, 8))
-        self.label(f, "Proxy mới", ("Segoe UI", 10, "bold"), DIM).pack(fill="x", pady=(12, 2))
+        self.label(f, "Proxy mới", (FONT, 10, "bold"), DIM).pack(fill="x", pady=(12, 2))
         self.px_ent = tk.Entry(f, font=("Consolas", 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
         self.px_ent.pack(fill="x", ipady=6); self.px_ent.bind("<Return>", lambda e: self.px_do("set"))
         self.px_kind = "auto"; self.px_touched = False
@@ -10366,8 +10480,8 @@ def run_finish_update(install, wait_pid, test_out=None, open_id=None):
     import tkinter as tk
     root = tk.Tk(); root.title("CloudBlue — đang cập nhật"); root.configure(bg=BG); root.resizable(False, False)
     sw, sh = root.winfo_screenwidth(), root.winfo_screenheight(); root.geometry(f"470x150+{(sw - 470) // 2}+{(sh - 150) // 3}")
-    tk.Label(root, text="Đang cập nhật CloudBlue PC…", font=("Segoe UI", 12, "bold"), fg=TXT, bg=BG, anchor="w").pack(fill="x", padx=20, pady=(22, 4))
-    sub = tk.Label(root, text="Chờ app cũ đóng…", font=("Segoe UI", 10), fg=DIM, bg=BG, anchor="w", justify="left", wraplength=430)
+    tk.Label(root, text="Đang cập nhật CloudBlue PC…", font=(FONT, 12, "bold"), fg=TXT, bg=BG, anchor="w").pack(fill="x", padx=20, pady=(22, 4))
+    sub = tk.Label(root, text="Chờ app cũ đóng…", font=(FONT, 10), fg=DIM, bg=BG, anchor="w", justify="left", wraplength=430)
     sub.pack(fill="x", padx=20)
     q = queue.Queue()
     def work():
@@ -10389,7 +10503,7 @@ def run_finish_update(install, wait_pid, test_out=None, open_id=None):
                 if exe and os.path.isfile(exe):
                     try: launch_app(exe)
                     except Exception as e: log("update: mở lại bản cũ lỗi:", e)
-                tk.Button(root, text="Đóng", command=root.destroy, bg=LINE, fg=TXT, relief="flat", bd=0, font=("Segoe UI", 10, "bold"),
+                tk.Button(root, text="Đóng", command=root.destroy, bg=LINE, fg=TXT, relief="flat", bd=0, font=(FONT, 10, "bold"),
                           padx=14, pady=5, cursor="hand2").pack(anchor="e", padx=20, pady=(8, 0))
                 root.geometry("470x200"); return
         except queue.Empty: pass
@@ -10412,7 +10526,7 @@ class UpdateDlg(Dlg):
             txt = ("App đang nằm chung thư mục với file khác (hoặc trong thư mục không được ghi) nên không tự thay được. "
                    "Bấm Tải về → đóng app → giải nén file vừa tải đè lên thư mục app cũ → mở lại CloudBluePC.exe.")
         self.label(f, txt, self.app.f_t, TXT, wraplength=490).pack(fill="x")
-        self.msg = self.label(f, "", ("Segoe UI", 10, "bold"), TXT, wraplength=490); self.msg.pack(fill="x", pady=(14, 0))
+        self.msg = self.label(f, "", (FONT, 10, "bold"), TXT, wraplength=490); self.msg.pack(fill="x", pady=(14, 0))
         bb = tk.Frame(self.foot, bg=CARD); bb.pack(fill="x", padx=16, pady=10)
         self.later = self.app.btn(bb, "Để sau", self.close, "soft"); self.later.pack(side="left")
         self.go = self.app.btn(bb, "Cập nhật ngay" if self.auto else "Tải về", self.start if self.auto else self.manual); self.go.pack(side="right")
@@ -10724,14 +10838,14 @@ class WallDlg(Dlg):
         self.lay = {"pc": (0, 0), "phone": (0, 0)}         # mỗi lưới: (số cột, bề ngang ô)
         self.chips = tk.Frame(self.body, bg=BG)
         self.sum = self.label(self.body, "", app.f_t, DIM)
-        self.hd_pc = self.label(self.body, "🖥 VPS GPU", ("Segoe UI", 11, "bold"), TXT)
+        self.hd_pc = self.label(self.body, "🖥 VPS GPU", (FONT, 11, "bold"), TXT)
         self.grid_pc = tk.Frame(self.body, bg=BG)
-        self.hd_ph = self.label(self.body, "📱 Cloud Phone", ("Segoe UI", 11, "bold"), TXT)
+        self.hd_ph = self.label(self.body, "📱 Cloud Phone", (FONT, 11, "bold"), TXT)
         self.grid = tk.Frame(self.body, bg=BG)
         bb = tk.Frame(self.foot, bg=CARD); bb.pack(fill="x", padx=16, pady=10)
         self.label(bb, L("Bấm vào ô để điều khiển máy · chỉ ô đang thấy mới phát hình", "Click a machine to control it · only visible tiles play"),
                    app.f_s, DIM).pack(side="left")
-        app.btn(bb, L("⟳ Làm mới", "⟳ Refresh"), self.reload, "ghost", padx=12, pady=5, font=("Segoe UI", 9, "bold")).pack(side="right")
+        app.btn(bb, L("⟳ Làm mới", "⟳ Refresh"), self.reload, "ghost", padx=12, pady=5, font=(FONT, 9, "bold")).pack(side="right")
         for g in (self.grid, self.grid_pc): g.bind("<Configure>", lambda e: self._relayout(), add="+")
         self.update_rows(list(getattr(app, "rows_last", []) or []))
         self.win.after(120, self._tick)
@@ -10791,7 +10905,7 @@ class WallDlg(Dlg):
                 ("pc", f"🖥 VPS GPU ({len(self.pcs)})"), ("phone", f"📱 Cloud Phone ({len(self.rows)})"))
         for k, t in opts:
             on = k == self.kind
-            b = self.app.btn(self.chips, t, lambda k=k: self.set_kind(k), "primary" if on else "ghost", padx=12, pady=4, font=("Segoe UI", 9, "bold"))
+            b = self.app.btn(self.chips, t, lambda k=k: self.set_kind(k), "primary" if on else "ghost", padx=12, pady=4, font=(FONT, 9, "bold"))
             b.pack(side="left", padx=(0, 6))
         return True
 
@@ -10843,11 +10957,11 @@ class WallDlg(Dlg):
         cover = tk.Frame(box, bg="#02040c", cursor="hand2" if live else "")
         inner = tk.Frame(cover, bg="#02040c"); inner.place(relx=.5, rely=.5, anchor="center")
         ic = tk.Label(inner, text=icon, font=("Segoe UI Emoji", 22), fg="#ffffff", bg="#02040c"); ic.pack()
-        s1 = tk.Label(inner, text=txt, font=("Segoe UI", 9, "bold"), fg=tone if live or tone == WARN else _mix(BAD, "#ffffff", .8), bg="#02040c",
+        s1 = tk.Label(inner, text=txt, font=(FONT, 9, "bold"), fg=tone if live or tone == WARN else _mix(BAD, "#ffffff", .8), bg="#02040c",
                       wraplength=220, justify="center"); s1.pack(pady=(4, 0))
-        s2 = tk.Label(inner, text=sub, font=("Segoe UI", 8), fg=_mix("#ffffff", "#02040c", .7), bg="#02040c", justify="center"); s2.pack()
+        s2 = tk.Label(inner, text=sub, font=(FONT, 8), fg=_mix("#ffffff", "#02040c", .7), bg="#02040c", justify="center"); s2.pack()
         cover.place(x=0, y=0, relwidth=1, relheight=1)
-        dot = tk.Label(box, text="●" if live else "○", font=("Segoe UI", 9, "bold"), fg=tone, bg="#02040c")
+        dot = tk.Label(box, text="●" if live else "○", font=(FONT, 9, "bold"), fg=tone, bg="#02040c")
         dot.place(relx=1.0, x=-8, y=6, anchor="ne")
         for w in (box, scr, cover, inner, ic, s1, s2, dot): w.bind("<Button-1>", click)
         return {"box": box, "scr": scr, "cover": cover, "s1": s1, "s2": s2, "dot": dot, "img": None, "live": live, "shown": False}
@@ -10862,7 +10976,7 @@ class WallDlg(Dlg):
               ("◌ " + L("Đang tạo…", "Creating…")) if st == "pending" else ("⏸ " + L("Tạm dừng — chờ gia hạn", "Paused — renew to use")) if st == "expired" \
               else ("◌ " + L("Đang huỷ…", "Cancelling…")) if st == "cancelling" else ("⚠ " + L("Lỗi", "Error"))
         c = self._box(cell, live, tone, "📱", txt, L("Bấm để điều khiển", "Click to control") if live else "", lambda _e=None, p=p: self.open(p))
-        nm = tk.Label(cell, text=p.get("name") or L("Máy", "Phone"), font=("Segoe UI", 10, "bold"), fg=TXT, bg=BG, anchor="w")
+        nm = tk.Label(cell, text=p.get("name") or L("Máy", "Phone"), font=(FONT, 10, "bold"), fg=TXT, bg=BG, anchor="w")
         nm.pack(fill="x", pady=(6, 0))
         info = f"{p.get('ram')}GB · Android {p.get('android') or '9'}"
         if p.get("expires_at"):
@@ -10881,7 +10995,7 @@ class WallDlg(Dlg):
         txt = ("● " + L("Đang chạy", "Running")) if live else (L("🛠 Đang bảo trì", "🛠 Maintenance") if mt and code in ("run", "warn") else st)
         c = self._box(cell, live, tone, "🖥", txt, L("Bấm để điều khiển", "Click to control") if live else "", lambda _e=None, q=x: self.open_pc(q))
         nm = str(pc.get("name") or L("VPS GPU", "GPU VPS")) + (f"  ·  {pc.get('code')}" if pc.get("code") and str(pc.get("code")) not in str(pc.get("name") or "") else "")
-        tk.Label(cell, text=nm, font=("Segoe UI", 10, "bold"), fg=TXT, bg=BG, anchor="w").pack(fill="x", pady=(6, 0))
+        tk.Label(cell, text=nm, font=(FONT, 10, "bold"), fg=TXT, bg=BG, anchor="w").pack(fill="x", pady=(6, 0))
         spec = [str(x.get("os_name") or "")] + [str(g) for g in (pc.get("gpus") or [])[:1] if g]
         lf = left_secs(x["until"]) if x.get("until") else 9e9
         if x.get("until"): spec.append(short_left(x["until"]))
@@ -11186,6 +11300,8 @@ class _DockSess:
         self.hwnd = 0; self.proc = None; self.child = 0; self.t0 = time.time(); self.pc = False
         self.ok = False; self.gone = False; self.kill_at = 0.0; self.undock_at = 0.0; self.rect = None
         self.ar = 9 / 16                                   # tỉ lệ rộng / cao của hình máy (máy xoay ngang, game → 16 / 9)
+        self.st0 = ""; self.stats = None                   # 12/12a (#108): trạng thái nối · số liệu 1 giây (FPS · Mbps · trễ mạng)
+        self.row2 = self.inf_l = self.exp_l = None          #   dòng thông tin dưới thanh tên (giao diện mới): chữ số liệu · nhãn hết hạn
 
     def alive(self):
         try: return self.proc is not None and self.proc.poll() is None
@@ -11213,7 +11329,7 @@ class DockPanel:
     def __init__(self, app, api=None, launch=None):
         self.app = app; self.api = api or W32(); self.launch = launch or launch_viewer
         self.sess = []; self.old = []; self.act = None; self.full = None; self.list_off = False
-        self.grown = None; self.job = None
+        self.grown = None; self.job = None; self.drawer = None   # 12/12a (#108): 🧰 Ngăn kéo Công cụ (giao diện mới)
         self.sync = False                                 # 18/11b: 🔗 đồng bộ thao tác giữa các máy đang mở
         self.ipc = os.path.join(DATA, "ipc", str(os.getpid()))
         try:                                              # dọn thư mục tin của các lần mở app trước (quá 12 giờ)
@@ -11223,7 +11339,7 @@ class DockPanel:
                 q = os.path.join(base, n)
                 if n != str(os.getpid()) and time.time() - os.path.getmtime(q) > 43200: shutil.rmtree(q, ignore_errors=True)
         except Exception: pass
-        tk = app.tk; f_s = getattr(app, "f_s", ("Segoe UI", 9)); bf = ("Segoe UI", 9, "bold")
+        tk = app.tk; f_s = getattr(app, "f_s", (FONT, 9)); bf = (FONT, 9, "bold")
         self.frame = tk.Frame(app.shell, bg=BG)                                       # chưa hiện tới khi mở máy
         self.bar = tk.Frame(self.frame, bg=BG)                                        # thanh chung — chỉ hiện khi mở ≥ 2 máy
         self.b_all = app.btn(self.bar, L("✕  Đóng tất cả", "✕  Close all"), self.close_all, "ghost", padx=11, pady=4, font=bf)
@@ -11232,7 +11348,7 @@ class DockPanel:
         self.b_list.pack(side="right", padx=(0, 6))
         self.b_sync = app.btn(self.bar, L("🔗  Đồng bộ: tắt", "🔗  Sync: off"), self.toggle_sync, "ghost", padx=11, pady=4, font=bf)
         self.b_sync.pack(side="right", padx=(0, 6))
-        self.cnt_l = tk.Label(self.bar, text="", font=("Segoe UI", 12, "bold"), fg=TXT, bg=BG, anchor="w"); self.cnt_l.pack(side="left")
+        self.cnt_l = tk.Label(self.bar, text="", font=(FONT, 12, "bold"), fg=TXT, bg=BG, anchor="w"); self.cnt_l.pack(side="left")
         self.tip_l = tk.Label(self.bar, text=L("bấm vào máy nào thì gõ phím vào máy đó", "keys go to the phone you click"),
                               font=f_s, fg=DIM, bg=BG, anchor="w")
         self.tip_l.pack(side="left", fill="x", expand=True, padx=(10, 8))
@@ -11313,15 +11429,15 @@ class DockPanel:
         return True
 
     def _mk_tile(self, s):
-        a = self.app; tk = a.tk; px = getattr(tk, "px", lambda n: n); f_s = getattr(a, "f_s", ("Segoe UI", 9)); bf = ("Segoe UI", 9, "bold")
+        a = self.app; tk = a.tk; px = getattr(tk, "px", lambda n: n); f_s = getattr(a, "f_s", (FONT, 9)); bf = (FONT, 9, "bold")
         t = tk.Frame(self.area, bg=BG)
         hd = tk.Frame(t, bg=BG); hd.pack(side="top", fill="x", pady=(0, 7))
         s.b_close = a.btn(hd, "✕", lambda s=s: self.close_one(s), "ghost", padx=9, pady=4, font=bf)
         s.b_close.pack(side="right")                                                 # nút xếp trước → ô hẹp thì tên máy bị cắt bớt, nút vẫn đủ
         s.b_pop = a.btn(hd, "⧉", lambda s=s: self.undock(s), "ghost", padx=9, pady=4, font=bf)
         s.b_pop.pack(side="right", padx=(0, 6))
-        s.dot = tk.Label(hd, text="●", font=("Segoe UI", 10, "bold"), fg=WARN, bg=BG); s.dot.pack(side="left")
-        s.name_l = tk.Label(hd, text=s.name, font=("Segoe UI", 11, "bold"), fg=TXT, bg=BG, anchor="w"); s.name_l.pack(side="left", padx=(6, 8))
+        s.dot = tk.Label(hd, text="●", font=(FONT, 10, "bold"), fg=WARN, bg=BG); s.dot.pack(side="left")
+        s.name_l = tk.Label(hd, text=s.name, font=(FONT, 11, "bold"), fg=TXT, bg=BG, anchor="w"); s.name_l.pack(side="left", padx=(6, 8))
         s.st_l = tk.Label(hd, text=L("Đang mở máy…", "Opening…"), font=f_s, fg=WARN, bg=BG, anchor="w"); s.st_l.pack(side="left", fill="x", expand=True)
         s.hold = tk.Frame(t, bg="#000000", highlightbackground=LINE, highlightthickness=1, radius=14)
         s.hold.pack(side="top", fill="both", expand=True)
@@ -11335,12 +11451,12 @@ class DockPanel:
 
     def _relabel(self):
         """1 máy: nút ghi đủ chữ như 17/11d · ≥ 2 máy: nút gọn + thanh chung (số máy, thu danh sách, đóng tất cả)."""
+        self._vt_drawer_sync()
         lv = self.live(); one = len(lv) <= 1
         for s in lv:
             try:
-                s.b_close.config(text=L("✕  Đóng máy", "✕  Close") if one else "✕", padx=11 if one else 9)
-                s.b_pop.config(text=L("⧉  Cửa sổ riêng", "⧉  Own window") if one else "⧉", padx=11 if one else 9)
-                s.name_l.config(font=("Segoe UI", 12 if one else 11, "bold"))
+                s.lbl_long = None; self._vt_lbl(s, one)
+                s.name_l.config(font=(FONT, 12 if one else 11, "bold"))
                 s.hold.config(highlightbackground=ACC if (s is self.act and not one) else LINE)
             except Exception: pass
         try:
@@ -11360,7 +11476,7 @@ class DockPanel:
 
     def _padx(self):
         """Lề trái / phải vùng máy: cạnh danh sách thì sát (2) · danh sách đã thu thì cách mép cửa sổ đều 2 bên."""
-        return (14 if self.list_off else 2, 14)
+        return (14 if self.list_off else 2, 14 + self._vt_dpad())
 
     def _activate(self, s):
         """Ô đang được chọn (bàn phím gõ vào): viền xanh khi đang mở ≥ 2 máy."""
@@ -11540,7 +11656,7 @@ class DockPanel:
         try:
             if root.state() != "normal" or self.full is not None: return
             rw, rh = max(root.winfo_width(), 300), max(root.winfo_height(), 300)
-            need = (0 if self.list_off else self.stage_w(rw, cap=False)) + self._need_w(rh)
+            need = (0 if self.list_off else self.stage_w(rw, cap=False)) + self._need_w(rh) + self._vt_dpad()
             if rw >= need: return
             scr = root.winfo_screenwidth(); nw = min(scr - 16, need)
             if nw <= rw + 2: return
@@ -11558,6 +11674,8 @@ class DockPanel:
         except Exception: rw = rw or 1000
         top = next((p for p in reversed(getattr(a, "pages", [])) if p.alive), None)
         want = max(int(min(max(540 * dp, rw * 0.36), 640 * dp)), min(getattr(top, "pw_px", 0), int(700 * dp)))
+        vt = getattr(a, "vt", None)
+        if top is None and vt is not None and vt.alive(): want = vt.col_px()      # 12/12a (#108): giao diện mới — chỉ cột Thẻ ví + chồng thẻ, màn máy rộng nhất có thể
         return int(max(300, min(want, rw - 340 * dp))) if cap else int(want)
 
     def relayout(self):
@@ -11635,6 +11753,7 @@ class DockPanel:
                 if not self.list_off: a.stage.pack(side="left", fill="y", expand=False, before=self.frame)
                 self._relabel()
         except Exception: log("dock full:", traceback.format_exc())
+        self._vt_drawer_sync()                             # 12/12a (#108): toàn màn hình → ẩn Ngăn kéo Công cụ · thôi → hiện lại
         self._place()
 
     def _fit_child(self, s):
@@ -11700,6 +11819,16 @@ class DockPanel:
             col = OK if st == "connected" else BAD if st in ("error", "kicked") else WARN
             txt = L("Đang chạy", "Running") if st == "connected" else str(m.get("text") or "")[:60]
             self._status(s, txt, col)
+            s.st0 = st; self._vt_head(s)
+        elif k == "stats":                                                 # 12/12a (#108): số liệu 1 giây / lần → thanh thông tin (KHÔNG đường đi / UDP)
+            st = {"fps": num(m.get("fps")), "mbps": num(m.get("mbps")), "ping": num(m.get("ping")), "_t": time.time()}
+            s.stats = st
+            try:
+                vs = getattr(self.app, "_vt_stats", None)
+                if not isinstance(vs, dict): vs = self.app._vt_stats = {}
+                vs[s.pid] = st
+            except Exception: pass
+            self._vt_head(s)
         elif k == "title" and m.get("name"):
             s.name = str(m["name"])[:40]
             try: s.name_l.config(text=s.name)
@@ -11728,8 +11857,1972 @@ class DockPanel:
             if w > 0 and h > 0 and abs(w / h - s.ar) > 0.05:                   # máy xoay ngang / dọc → chia lại lưới theo hình mới
                 s.ar = w / h; self._place()
         elif k == "tools":
+            d = getattr(self, "drawer", None)
+            if d is not None and d.shown and not d.on: d.toggle(True); return      # 12/12a (#108): giao diện mới → mở Ngăn kéo Công cụ (đang mở thì vào trang Công cụ)
             p = self._row(m.get("pid") or s.pid)
             if p is not None: self.app.open_tools_page(p)
+
+    # ---------- 🧰 giao diện mới (12/12a · #108): Ngăn kéo Công cụ · thanh thông tin trên ô máy ----------
+    def send_tool(self, k, s=None):
+        """Ngăn kéo Công cụ → cửa sổ máy đang chọn làm như bấm nút k trên thanh công cụ của nó (tin MỚI {"cmd": "tool", "t": "tool", "k": …})."""
+        s = s or self.cur
+        if s is None or s.gone or not k: return False
+        ok = ipc_put(self.ipc, ipc_name(f"to-{s.tok}-"), {"cmd": "tool", "t": "tool", "k": str(k)})
+        if ok and k != "macro": self.focus(s)                       # bàn phím về lại máy (macro mở hộp riêng của cửa sổ máy)
+        return ok
+
+    def _vt_dpad(self):
+        d = getattr(self, "drawer", None)
+        try: return d.pad() if d is not None and d.shown else 0
+        except Exception: return 0
+
+    def _vt_drawer_sync(self):
+        """Ngăn kéo Công cụ chỉ có ở giao diện mới, khi đang mở máy và không toàn màn hình (giao diện cũ: y như trước)."""
+        try:
+            want = (not vt_classic()) and bool(self.frame.winfo_manager()) and self.full is None and bool(self.live())
+            d = getattr(self, "drawer", None)
+            if want and d is None: d = self.drawer = VtDrawer(self)
+            if d is not None: d.show(want)
+        except Exception: log("vt drawer:", traceback.format_exc())
+        for s in self.live(): self._vt_head(s)                           # toàn màn hình → ẩn dòng thông tin của máy đó
+
+    def _vt_head(self, s):
+        """Thanh thông tin trên ô máy (giao diện mới) — dòng 2 dưới thanh tên: "Android 12 · 6 ms · 60 FPS" tô màu hạn (#111) ·
+           bên phải "⏱ Hết hạn sau HH:MM:SS · Gia hạn" khi ≤ 48 giờ. Khách chỉ thấy khung/s và trễ mạng — KHÔNG đường đi / UDP (test_stats_khach)."""
+        vt = getattr(self.app, "vt", None)
+        if s is None or s.gone or vt is None or not vt.alive() or s.tile is None: return
+        it = next((x for x in vt.items if x.get("pid") == s.pid), None)
+        lvl = it["lvl"] if it else 0; col = BAD if lvl == 2 else WARN if lvl == 1 else None
+        try:
+            tk = self.app.tk
+            if getattr(s, "row2", None) is None:
+                s.row2 = tk.Frame(s.tile, bg=BG)
+                s.inf_l = tk.Label(s.row2, text="", font=(FONT, 9), fg=DIM, bg=BG, anchor="w"); s.inf_l.pack(side="left", fill="x", expand=True)
+                s.exp_l = tk.Label(s.row2, text="", font=(FONT, 9, "bold"), fg=BAD, bg=BG, cursor="hand2")
+                s.exp_l.bind("<Button-1>", lambda e, s=s: self._vt_renew(s))
+                for w in (s.row2, s.inf_l): w.bind("<Button-1>", lambda e, s=s: self.focus(s), add="+")
+            con = s.st0 == "connected"
+            if con:                                                        # nối rồi: chữ trạng thái ở dòng 2 (thanh tên chỉ còn tên + nút)
+                t = vt_info_txt(it, s.stats if isinstance(s.stats, dict) and time.time() - s.stats.get("_t", 0) < 4 else None)
+                if s.inf_l.cget("text") != t or str(s.inf_l.cget("fg")) != (col or DIM): s.inf_l.config(text=t, fg=col or DIM)
+                if s.st_l.winfo_manager(): s.st_l.pack_forget()
+            else:
+                if s.inf_l.cget("text"): s.inf_l.config(text="")
+                if not s.st_l.winfo_manager(): s.st_l.pack(side="left", fill="x", expand=True)
+                s.st_l.config(fg=BAD if s.st0 in ("error", "kicked") else WARN)
+            px = getattr(tk, "px", lambda n: int(n)); w = s.tile.winfo_width()
+            self._vt_lbl(s, len(self.live()) <= 1)
+            ex = bool(lvl and it and it["acts"].get("renew"))
+            if ex:
+                left = it["left"] if it["left"] is not None else 0
+                t = (L("⏱ Hết hạn sau ", "⏱ Expires in ") + vt_hms(left) if left > 0 else L("⏱ Đã hết hạn", "⏱ Expired")) + L(" · Gia hạn", " · Renew")
+                if left > 0 and w > 1 and vt_text_w(s.exp_l, t) > w - px(8): t = "⏱ " + vt_hms(left) + L(" · Gia hạn", " · Renew")   # ô rất hẹp: bỏ chữ "Hết hạn sau"
+                if s.exp_l.cget("text") != t or str(s.exp_l.cget("fg")) != col: s.exp_l.config(text=t, fg=col)
+            has_i = bool(s.inf_l.cget("text")); nar = bool(getattr(s, "r2n", False))
+            if ex and has_i and w > 1:                     # 1 dòng (thông tin trái · hạn phải); ô hẹp (màn 1024 · nhiều máy cạnh nhau) → hạn xuống dòng riêng
+                nar = s.inf_l.winfo_reqwidth() + s.exp_l.winfo_reqwidth() + px(16) + (px(24) if nar else 0) > w      # +24: không nhảy qua lại khi số đếm đổi bề ngang
+            s.r2n = nar; lay = (ex, has_i, nar)
+            if getattr(s, "r2lay", None) != lay:
+                s.r2lay = lay; s.inf_l.pack_forget(); s.exp_l.pack_forget()
+                if ex and (nar or not has_i):
+                    if has_i: s.inf_l.pack(side="top", fill="x")
+                    s.exp_l.pack(side="top", anchor="w")
+                elif ex: s.exp_l.pack(side="right"); s.inf_l.pack(side="left", fill="x", expand=True)
+                elif has_i: s.inf_l.pack(side="left", fill="x", expand=True)
+            want = self.full is not s and (con or ex)
+            if want and not s.row2.winfo_manager(): s.row2.pack(side="top", fill="x", pady=(0, 6), before=s.hold)
+            elif not want and s.row2.winfo_manager(): s.row2.pack_forget()
+        except Exception: log("vt head:", traceback.format_exc())
+
+    def _vt_lbl(self, s, one):
+        """Nút ô máy ghi đủ chữ ("⧉ Cửa sổ riêng" · "✕ Đóng máy") khi chỉ mở 1 máy — giao diện mới: thêm điều kiện ô máy rộng ≥ 380 điểm
+           (Ngăn kéo Công cụ chiếm bên phải → màn 1024 ô máy hẹp: nút gọn để tên máy không bị cắt). Giao diện cũ: y như trước."""
+        lng = bool(one)
+        if lng and not vt_classic():
+            w = s.tile.winfo_width() if s.tile is not None else 0
+            if w > 1: lng = w >= getattr(self.app.tk, "px", lambda n: int(n))(380)
+        if getattr(s, "lbl_long", None) == lng: return
+        s.lbl_long = lng
+        s.b_close.config(text=L("✕  Đóng máy", "✕  Close") if lng else "✕", padx=11 if lng else 9)
+        s.b_pop.config(text=L("⧉  Cửa sổ riêng", "⧉  Own window") if lng else "⧉", padx=11 if lng else 9)
+
+    def _vt_renew(self, s):
+        vt = getattr(self.app, "vt", None)
+        it = next((x for x in vt.items if x.get("pid") == s.pid), None) if vt is not None and vt.alive() else None
+        if it is not None: vt.renew(it)
+
+    def vt_tick(self):
+        """VtHome gọi 1 giây / lần: đếm ngược hạn trên thanh thông tin · Ngăn kéo vẽ lại khi trạng thái công tắc đổi."""
+        for s in self.live(): self._vt_head(s)
+        d = getattr(self, "drawer", None)
+        if d is not None and d.shown:
+            try: d.render()
+            except Exception: log("vt drawer:", traceback.format_exc())
+
+
+# ================================================================ 💳 VÍ THẺ XẾP v2 (12/12a · #107–#111) — màn chính giao diện mới
+#   Cột trái: Thẻ ví (số dư · Nạp tiền · Nhập mã · Ưu đãi · 💎 Blue · CTV) → thanh cảnh báo hết hạn (#111) → "Chồng thẻ đổi máy" gồm MỌI máy
+#   (Cloud Phone · Cloud thật · VPS GPU · VPS ảo hoá): thẻ gập 1 dòng có dải màu sản phẩm, bấm để bung (chỉ 1 thẻ bung, nhớ ở settings.json) → ＋ Thuê thêm máy.
+#   Vùng phải: chưa mở máy → lời chào · ưu đãi · Thuê nhanh 4 sản phẩm · phím tắt; mở máy → ô máy (DockPanel) như cũ, cột trái vẫn đổi máy được.
+#   Nút / trang cũ vẫn tới được hết (menu ⋯, Khác ▾ của từng máy). 🎨 Giao diện › "Dùng giao diện cũ" (ui_classic) → show_list chạy Y NGUYÊN mã cũ.
+VT_W = 312                                                  # bề ngang cột trái (điểm ảnh ở màn 100%)
+VT_COL = "#f3f8ff" if LIGHT else "#0a1731"                  # nền cột trái (Thẻ ví + chồng thẻ)
+VT_CARD2 = "#eef4ff" if LIGHT else "#132a52"                # ô thông số trong thẻ bung
+VT_PREV = "#071226"                                         # nền ảnh xem trước (trùng nền logo cá voi)
+VT_PRODUCTS = (                                             # #109: tên · dòng phụ · màu dải (Sáng / Tối) — thứ tự cố định Cloud Phone → VPS GPU → VPS ảo hoá → Cloud thật
+    {"k": "cp", "icon": "📱", "name": "Cloud Phone", "en": "Cloud Phone", "sub": "Điện thoại đám mây", "sub_en": "Android phone in the cloud", "col": ("#2b6ef0", "#3d86ff"),
+     "desc": "Android 9 · 12 · 15 chạy 24/7 — treo game, nuôi tài khoản", "desc_en": "Android 9 · 12 · 15 running 24/7 — idle games, grow accounts"},
+    {"k": "vps", "icon": "🖥", "name": "VPS GPU", "en": "GPU VPS", "sub": "Máy tính có card đồ hoạ", "sub_en": "PC with a graphics card", "col": ("#1b7fd6", "#8cc4ff"),
+     "desc": "Windows có card đồ hoạ rời — chơi game, làm đồ hoạ", "desc_en": "Windows with a dedicated graphics card — gaming, graphics work"},
+    {"k": "vm", "icon": "⚡", "name": "VPS ảo hoá", "en": "Virtual VPS (NVMe)", "tab_en": "Virtual VPS", "sub": "Máy chủ ảo ổ NVMe", "sub_en": "NVMe virtual server", "col": ("#0f3fb3", "#2b6ef0"),
+     "desc": "Máy chủ ảo ổ NVMe — chạy tool, treo phần mềm", "desc_en": "NVMe virtual server — run tools, keep software running"},
+    {"k": "real", "icon": "📲", "name": "Cloud thật", "en": "Real Phone", "sub": "Điện thoại thật", "sub_en": "A physical phone", "col": ("#0e9f74", "#3ce0b0"),
+     "desc": "Điện thoại thật, điều khiển từ xa", "desc_en": "A real phone, controlled remotely"},
+)
+VT_RENT = {"t": 0.0, "v": None, "busy": False, "try": 0.0}   # bảng giá 4 sản phẩm (đọc ở luồng nền, nhớ 5 phút — trang Thuê máy luôn đọc mới)
+VT_DAYS = (1, 3, 7, 15, 30)
+VT_PEEK = 40                                                                   # cao thẻ gập (dp)
+VT_MARKS = (172800, 129600, 86400, 64800, 43200, 21600, 10800, 3600, 900)      # #111 mốc nhắc hạn: 48h · 36h · 24h · 18h · 12h · 6h · 3h · 1h · 15 phút
+
+
+def vt_text_w(w, text):
+    """Bề ngang (điểm ảnh) chữ text khi vẽ bằng font của nhãn w — 0 khi không đo được."""
+    try: return int(w.tk.call("font", "measure", w.cget("font"), text))
+    except Exception: return 0
+
+
+def vt_info_txt(it, st):
+    """Chữ thanh thông tin trên ô máy cho KHÁCH: "Android 12 · 6 ms · 60 FPS" — chỉ hệ điều hành · trễ mạng · khung/s,
+       KHÔNG đường đi / UDP (quy tắc test_stats_khach). st = số liệu 1 giây của cửa sổ máy (None = chưa có / đã cũ)."""
+    parts = [str(it["os"])] if it and it.get("os") else []
+    if st:
+        if st.get("ping"): parts.append(f"{int(st['ping'])} ms")
+        parts.append(f"{int(round(st.get('fps') or 0))} FPS")
+    return " · ".join(parts) or L("Đang chạy", "Running")
+
+
+def vt_mark(left):
+    """Mốc nhắc hạn vừa qua (giây): còn 20 giờ → mốc 24h · còn > 48 giờ hoặc đã hết hạn → None."""
+    if left is None or left <= 0 or left > VT_MARKS[0]: return None
+    return min(m for m in VT_MARKS if left <= m)
+
+
+def vt_mark_txt(m):
+    return L(f"{m // 3600} giờ", f"{m // 3600} hours") if m >= 3600 else L(f"{m // 60} phút", f"{m // 60} minutes")
+
+
+def flash_window(root):
+    """#111: nháy nút app trên thanh tác vụ Windows (FlashWindowEx · FLASHW_ALL | FLASHW_TIMERNOFG — nháy tới khi khách bấm vào app)."""
+    if os.name != "nt": return False
+    try:
+        import ctypes
+        from ctypes import wintypes as WT
+        class FLASHWINFO(ctypes.Structure):
+            _fields_ = [("cbSize", WT.UINT), ("hwnd", WT.HWND), ("dwFlags", WT.DWORD), ("uCount", WT.UINT), ("dwTimeout", WT.DWORD)]
+        try: hw = int(root.wm_frame(), 16)
+        except Exception: hw = ctypes.windll.user32.GetParent(root.winfo_id())
+        fi = FLASHWINFO(ctypes.sizeof(FLASHWINFO), hw, 0x3 | 0xC, 0, 0)
+        return bool(ctypes.windll.user32.FlashWindowEx(ctypes.byref(fi)) or True)
+    except Exception as e:
+        log("flash:", e); return False
+
+
+def vt_classic():
+    """🎨 Giao diện › "Dùng giao diện cũ" (settings.json ui_classic) → màn chính chạy Y NGUYÊN mã cũ. Mặc định: giao diện mới."""
+    return prefs().get("ui_classic") is True
+
+
+def vt_prod(k): return next((p for p in VT_PRODUCTS if p["k"] == k), VT_PRODUCTS[0])
+def vt_pname(p): return L(p["name"], p["en"])
+def vt_ptab(p): return L(p["name"], p.get("tab_en") or p["en"])          # nút tab hẹp (Thuê nhanh): tên tiếng Anh ngắn
+def vt_days(n): return L(f"{n} ngày", f"{n} day" if n == 1 else f"{n} days")
+def vt_psub(p): return L(p["sub"], p["sub_en"])
+def vt_pdesc(p): return L(p["desc"], p["desc_en"])
+def vt_pcol(p): return p["col"][0 if LIGHT else 1]
+
+
+def vt_font(kind, size):
+    """Chữ VTX2: "semi" · "xb" (ExtraBold) · "med" — máy thiếu Be Vietnam Pro thì lùi về Segoe UI (semi / xb = đậm)."""
+    fam = {"semi": FONT_SEMI, "xb": FONT_XB, "med": FONT_MED}.get(kind, FONT)
+    if fam == "Segoe UI" and kind in ("semi", "xb"): return (FONT, size, "bold")
+    return (fam, size)
+
+
+def vt_fold(s):
+    """Bỏ dấu + chữ thường để tìm: "xoay" khớp "Xoay màn", "dien thoai" khớp "Điện thoại"."""
+    import unicodedata
+    s = unicodedata.normalize("NFD", str(s or "").replace("đ", "d").replace("Đ", "D"))
+    return "".join(c for c in s if unicodedata.category(c) != "Mn").lower()
+
+
+def vt_level(left):
+    """Mức cảnh báo hết hạn (#111): 2 = ĐỎ (còn ≤ 24 giờ, kể cả đã quá hạn mà còn gia hạn được) · 1 = VÀNG (≤ 48 giờ) · 0 = thường."""
+    if left is None: return 0
+    return 2 if left <= 86400 else 1 if left <= 172800 else 0
+
+
+def vt_hms(left):
+    v = max(0, int(left)); return f"{v // 3600:02d}:{v % 3600 // 60:02d}:{v % 60:02d}"
+
+
+def vt_left_txt(left, lvl=0):
+    """Thời hạn ngắn: ≤ 48 giờ → đếm ngược "còn HH:MM:SS" · còn lại → "còn N ngày"."""
+    if left is None: return ""
+    if left <= 0: return L("Đã hết hạn", "Expired")
+    if lvl or left <= 172800: return L("còn ", "") + vt_hms(left) + L("", " left")
+    return L(f"còn {int(left // 86400)} ngày", f"{int(left // 86400)} days left")
+
+
+def vt_term(it):
+    """Ô "Thời hạn" của thẻ bung: "còn N ngày · hết dd/mm/yyyy"."""
+    e = parse_iso(it.get("exp")) if it.get("exp") else None
+    if e is None: return L("Không giới hạn", "No end date")
+    left = left_secs(it["exp"])
+    return vt_left_txt(left, vt_level(left)) + " · " + L("hết ", "ends ") + e.astimezone().strftime("%d/%m/%Y")
+
+
+def vt_short(st):
+    """"● Đang chạy" → "Đang chạy" (bỏ ký hiệu đầu)."""
+    return re.sub(r"^\W+", "", str(st or "")).strip()
+
+
+def vt_items(app, rows):
+    """MỌI máy của khách cho chồng thẻ: Cloud Phone + Cloud thật (auth.phones) · VPS GPU (pc_my_vps) · VPS ảo hoá (vm_my).
+       Mỗi máy 1 dict: k · key · pid · p (dữ liệu gốc) · name · sub · os · cfg · exp · left · lvl (lvl_ok: được nhắc hạn) · run · on (đang mở)
+       · st · short · stc · can_open · note [(chữ, màu)] · acts {hành động: được bấm?} — đúng điều kiện như thẻ máy cũ."""
+    out = []; prof = getattr(app, "prof", None) or {}; adm = prof.get("role") == "admin"
+    try: docked = app.docked_pids()
+    except Exception: docked = set()
+    for p in rows or []:
+        if not isinstance(p, dict) or p.get("id") is None: continue
+        pid = str(p["id"]); real = bool(p.get("real_device")); stt = p.get("status")
+        st, col = STATUS.get(stt, (stt or "", DIM))
+        left = left_secs(p["expires_at"]) if p.get("expires_at") else None
+        av = str(p.get("android") or ("?" if real else "9"))
+        if real:
+            mn = real_model_name(p.get("real_model")); sub = f"{mn} · Android {av}"; cfg = f"{mn} · {p.get('ram')}GB RAM"
+        else:
+            sub = f"{p.get('ram')}GB · Android {av}"
+            cfg = f"{p.get('ram')}GB RAM · {p.get('cpu')} " + L("nhân", "cores") + f"{paid_tag(p)} · {p.get('fps') or 30} FPS"
+        note = []
+        if stt == "error" and p.get("error"): note.append((str(p["error"]), BAD))
+        if int(num(p.get("trial_hours"))) > 0 and stt != "error":
+            note.append((f"🎁 Máy dùng thử {int(num(p.get('trial_hours')))} giờ — hết giờ máy và dữ liệu tự xoá, không gia hạn được.", WARN))
+        try:
+            if p.get("replaces") and stt in ("pending", "creating"): note.append((app.switch_note(p), WARN))
+            elif app.switching(p): note.append(("🔄 Đang đổi Android: máy mới đang tạo, máy này vẫn dùng được tới lúc đó rồi tự xoá.", WARN))
+            elif stt == "active" and str(p.get("error") or "").startswith(("Đổi Android", "Đổi máy chủ")): note.append((str(p["error"]), BAD))
+        except Exception: pass
+        if p.get("pending_ram") is not None: note.append((f"⏳ Đang nâng cấp lên {p.get('pending_ram')}GB · {p.get('pending_cpu')} nhân…", WARN))
+        active = stt == "active" and (not p.get("locked") or adm)
+        ok = not p.get("shared") and not p.get("is_free") and int(num(p.get("trial_hours"))) <= 0 and stt in ("active", "expired")
+        out.append({"k": "real" if real else "cp", "key": "cp:" + pid, "pid": pid, "p": p, "name": str(p.get("name") or L("Máy", "Machine")),
+                    "sub": sub, "os": "Android " + av, "cfg": cfg, "exp": p.get("expires_at"), "left": left, "lvl_ok": ok, "lvl": vt_level(left) if ok else 0,
+                    "run": stt == "active", "on": pid in docked, "st": st, "short": vt_short(st), "stc": col, "can_open": active, "note": note,
+                    "acts": {"renew": stt in ("active", "expired") and not p.get("is_free") and not p.get("shared"), "reboot": active and not real,
+                             "more": not p.get("shared"), "retry": stt == "error" and bool(p.get("replaces")) and not p.get("shared")}})
+    vd = getattr(app, "vps_last", None) or {}; vmp = getattr(app, "vm_pcs", set()) or set(); now_ = now_utc(); mt = pc_maint_msg(prof)
+    for x in vd.get("items") or []:
+        if not isinstance(x, dict) or vps_hidden(x, now_): continue
+        pc = x.get("pc") or {}; pid = str(pc.get("id") or "")
+        if pid and pid in vmp: continue                                         # máy ảo VPS ảo hoá → nằm ở phần VPS ảo hoá
+        code, st, col, why = vps_state(x)
+        left = left_secs(x["until"]) if x.get("until") else None; act = x.get("state") == "active"
+        gpu = next((str(g) for g in (pc.get("gpus") or [])[:1] if g and not vps_lin(pc.get("os"))), "")
+        ram = f"{round(num(pc.get('ram_gb')))}GB RAM" if num(pc.get("ram_gb")) > 0 else ""
+        osn = str(x.get("os_name") or "Windows")
+        note = [(why, BAD if code in ("exp", "warn") else WARN if code in ("off", "inst", "wait", "boot", "down", "offd") else DIM)] if why else []
+        if code == "warn":
+            jm = str((pc.get("last_job") or {}).get("msg") or "").strip()
+            if jm: note.append((jm, BAD))
+        hide = parse_iso(x.get("hide_at")) if x.get("hide_at") else None
+        if code == "end" and hide: note.append(("🕒 " + L("Thẻ này tự ẩn lúc ", "This card disappears at ") + hide.astimezone().strftime("%H:%M"), DIM))
+        key = "vps:" + (pid or str(x.get("id") or x.get("rental") or x.get("label") or ""))
+        out.append({"k": "vps", "key": key, "pid": pid, "p": x, "name": str(x.get("label") or pc.get("name") or L("VPS GPU", "GPU VPS"))[:40],
+                    "sub": gpu or osn, "os": osn, "cfg": " · ".join(q for q in (gpu, ram) if q) or osn, "exp": x.get("until"), "left": left,
+                    "lvl_ok": act, "lvl": vt_level(left) if act else 0, "run": code in ("run", "warn", "boot"), "on": bool(pid) and pid in docked,
+                    "st": st, "short": vt_short(st), "stc": col, "can_open": act and bool(pid) and code in ("run", "warn", "boot") and not mt,
+                    "note": note, "code": code,
+                    "acts": {"renew": act and x.get("rental") is not None, "power": act and bool(vd.get("power")) and bool(pid), "power_ok": code in ("run", "warn") and not mt,
+                             "more": act and bool(pid), "share": act and bool(pid) and code != "exp", "report": code == "warn", "prog": code if code in ("inst", "wait") else ""}})
+    md = getattr(app, "vm_last", None)
+    for v in vm_items(md):
+        code, st, col, why = vm_state(v); pid = str(v.get("pc") or ""); on_ = code in ("run", "boot", "cfg")
+        left = left_secs(v["until"]) if v.get("until") else None
+        osn = str(v.get("image_name") or "Windows")
+        out.append({"k": "vm", "key": "vm:" + str(v.get("id")), "pid": pid, "p": v, "name": vm_name(v), "sub": str(v.get("plan_name") or "") or osn, "os": osn,
+                    "cfg": f"{int(num(v.get('cores')))} vCPU · {vm_gb(v.get('ram_mb'))} RAM · NVMe {int(num(v.get('disk_gb')))} GB", "exp": v.get("until"), "left": left,
+                    "lvl_ok": True, "lvl": vt_level(left), "run": code == "run", "on": bool(pid) and pid in docked, "st": st, "short": vt_short(st), "stc": col,
+                    "can_open": bool(pid) and on_, "note": [(why, BAD if code in ("exp", "warn") else WARN)] if why else [], "code": code,
+                    "acts": {"renew": bool(v.get("until")) and bool(vm_prices(v)), "reset": on_, "more": True}})
+    return out
+
+
+def vt_sort(items):
+    """ĐỎ → VÀNG (sắp hết trước đứng trước) → đang chạy → còn lại (giữ thứ tự cũ)."""
+    def key(a):
+        i, it = a
+        g = 0 if it["lvl"] == 2 else 1 if it["lvl"] == 1 else 2 if it["run"] else 3
+        return (g, it["left"] if g < 2 and it["left"] is not None else 0, i)
+    return [it for _i, it in sorted(enumerate(items), key=key)]
+
+
+def vt_card_img(tk, w, h, r, out, fill, band=None, s=0, ring=None, t=0):
+    """Ảnh nền thẻ bo góc có DẢI MÀU s px trên cùng (dải đi theo đúng đường bo). Vỏ dự phòng (PlainSkin) → None (vẽ hình chữ nhật)."""
+    ph = getattr(tk, "_photo", None)
+    if ph is None: return None
+    w, h = max(2, int(w)), max(2, int(h)); s = max(0, min(int(s), h))
+    def make():
+        a = _rr_rows(w, h, r, tk.rgb(out), tk.rgb(fill), tk.rgb(fill), tk.rgb(ring) if ring else None, t)
+        if band and s: a = _rr_rows(w, h, r, tk.rgb(out), tk.rgb(band), tk.rgb(band), tk.rgb(band) if ring else None, t)[:s] + a[s:]
+        return w, h, a, False
+    return ph(("vtc", w, h, int(r), out, fill, band, s, ring, t), make)
+
+
+def vt_rent_load(app, force=False):
+    """Bảng giá 4 sản phẩm cho Thuê nhanh / Thuê máy (gọi ở luồng nền): CP (pricing · status · site) · VPS GPU (vps_shop) · VPS ảo hoá (vm_shop)
+       · Cloud thật (real_catalog) · giảm giá (qd_load). Nhớ 5 phút; force = đọc mới. Phần nào lỗi → None (trang đó tự báo khi mở)."""
+    if not force and VT_RENT["v"] is not None and time.time() - VT_RENT["t"] < 300: return VT_RENT["v"]
+    sh = app.shop; v = {}
+    for k, fn in (("site", sh.site), ("pr", sh.pricing), ("st", sh.status), ("prof", sh.profile)):
+        try: v[k] = fn()
+        except ApiError as e:
+            if e.code == 401: raise
+            v[k] = None
+        except Exception: v[k] = None
+    for k, fn in (("vps", lambda: vps_shop(app.auth)), ("vm", lambda: vm_shop(app.auth)), ("real", lambda: real_catalog(app))):
+        try: v[k] = fn()
+        except Exception: v[k] = None
+    try: qd_load(app)
+    except Exception: pass
+    VT_RENT.update(t=time.time(), v=v)
+    return v
+
+
+def vt_cp_lo(pr):
+    """RAM · nhân nhỏ nhất bán được của Cloud Phone (cấu hình rẻ nhất 1 máy)."""
+    return ((cp_opts(CP_RAM, int(num(pr.get("min_ram"))) or 1, int(num(pr.get("max_ram"))) or 16) or [1])[0],
+            (cp_opts(CP_CPU, int(num(pr.get("min_cpu"))) or 1, int(num(pr.get("max_cpu"))) or 16) or [1])[0])
+
+
+def vt_from(k, v, prof=None):
+    """"Từ X đ/ngày" (#109): giá thấp nhất KHÁCH MUA ĐƯỢC — 1 máy, sau CTV + Noel, KHÔNG tính bậc giảm theo số lượng (bài học #95). 0 = chưa có giá."""
+    v = v or {}; prof = prof if prof is not None else (v.get("prof") or {})
+    try:
+        if k == "cp":
+            pr = v.get("pr") or {}
+            if not pr.get("price_ram_gb_day") and not pr.get("price_cpu_day"): return 0
+            return qd_apply(ctv(prof, per_day(pr, *vt_cp_lo(pr))), "cp", 1)
+        if k == "vps":
+            _info, prod = v.get("vps") or (None, None)
+            pl = vps_plans(prod)
+            if not pl: return 0
+            d, x = min(pl, key=lambda t: t[1] / max(1, t[0]))
+            key = "clone" if (prod or {}).get("cat") == "clone" else "prod:" + str((prod or {}).get("id") or "")
+            return int(xs_low(ctv(prof, x) / max(1, d), key) + 0.5)
+        if k == "vm": return int(vm_low_day(v.get("vm"), prof) + 0.5)
+        if k == "real":
+            ms = [m for m in ((v.get("real") or {}).get("models") or []) if num(m.get("price_day")) > 0]
+            ms = [m for m in ms if real_shown(m) > 0] or ms
+            return min(qd_apply(ctv(prof, num(m.get("price_day"))), "real", 1) for m in ms) if ms else 0
+    except Exception: log("vt from:", traceback.format_exc())
+    return 0
+
+
+def vt_stock(k, v, prof=None):
+    """(chữ, màu) tồn kho theo đúng dữ liệu từng trang: Còn hàng · Hết hàng / Tạm hết chỗ · Đặt trước · Bảo trì · Tạm ngưng. Chưa đọc được → None."""
+    v = v or {}; prof = prof if prof is not None else (v.get("prof") or {})
+    ok_, out_ = (L("Còn hàng", "In stock"), OK), (L("Hết hàng", "Sold out"), BAD)
+    mt_, off_ = (L("Bảo trì", "Maintenance"), WARN), (L("Tạm ngưng", "Paused"), DIM)
+    try:
+        if k == "cp":
+            pr, st = v.get("pr") or {}, v.get("st") or {}
+            if not pr: return None
+            if st.get("maint"): return mt_
+            ram, cpu = vt_cp_lo(pr)
+            return ok_ if any(not and_why(st, a, ram, cpu) for a in and_list(pr)) else out_
+        if k == "vps":
+            info, prod = v.get("vps") or (None, None)
+            if not info: return None
+            if not (info.get("on") and prod and vps_plans(prod)): return off_
+            if pc_maint_msg(prof): return mt_
+            return ok_ if info.get("ready") else (L("Đặt trước", "Pre-order"), WARN)
+        if k == "vm":
+            info = v.get("vm")
+            if not info: return None
+            if not (info.get("sell") is True and vm_plans(info)): return off_
+            if vm_maint_msg(info, prof): return mt_
+            return ok_ if any(p.get("free") for p in vm_plans(info)) else (L("Tạm hết chỗ", "Temporarily full"), BAD)
+        if k == "real":
+            cat = v.get("real")
+            if not cat: return None
+            if cat.get("on") is False: return off_
+            return ok_ if any(real_shown(m) > 0 for m in (cat.get("models") or []) if num(m.get("price_day")) > 0) else out_
+    except Exception: log("vt stock:", traceback.format_exc())
+    return None
+
+
+def vt_rows(k, v, prof=None):
+    """Các gói chính của 1 sản phẩm (Thuê nhanh + trang Thuê máy): [{id · name · spec · price · unit · badge · ok · …}] — giá đúng hàm giá của trang thuê:
+       Cloud Phone giá gốc / ngày như thẻ gói (#95) · VPS GPU giá gói sau CTV + Noel · VPS ảo hoá "từ … / ngày" · Cloud thật giá / ngày sau CTV + Noel."""
+    v = v or {}; prof = prof if prof is not None else (v.get("prof") or {}); out = []
+    try:
+        if k == "cp":
+            pr = v.get("pr") or {}
+            if pr:
+                for t in tiers_list(v.get("site") or {}):
+                    out.append({"id": t["id"], "icon": t["icon"], "name": t["name"], "spec": f"{t['cpu']} " + L("nhân", "cores") + f" · {t['ram']}GB · {t['fps']} FPS",
+                                "price": int(round(per_day(pr, t["ram"], t["cpu"]))), "unit": L("/ngày", "/day"), "badge": t.get("badge") or "", "ok": True, "t": t})
+        elif k == "vps":
+            info, prod = v.get("vps") or (None, None)
+            key = "clone" if (prod or {}).get("cat") == "clone" else "prod:" + str((prod or {}).get("id") or "")
+            nm = vps_texts(prod)[0] if prod else ""
+            for d, x in vps_plans(prod):
+                out.append({"id": d, "days": d, "name": L(f"{d} ngày", f"{d} days"), "spec": nm, "price": int(round(xs_low(ctv(prof, x), key))), "unit": "",
+                            "badge": "", "ok": bool((info or {}).get("on"))})
+        elif k == "vm":
+            for p in vm_plans(v.get("vm")):
+                ps = [ctv(prof, x) / max(1, d) for d, x in vm_prices(p) if x > 0]
+                out.append({"id": p["id"], "name": str(p.get("name") or p["id"]), "from": True, "badge": "", "ok": bool(p.get("free")),
+                            "spec": f"{int(num(p.get('cores')))} vCPU · {vm_gb(p.get('ram_mb'))} RAM · NVMe {int(num(p.get('disk_gb')))} GB"
+                                    + ("" if p.get("free") else " · " + L("tạm hết chỗ", "full")),
+                            "price": int(round(xs_low(min(ps), "vm"))) if ps else 0, "unit": L("/ngày", "/day")})
+        elif k == "real":
+            for m in ((v.get("real") or {}).get("models") or []):
+                if num(m.get("price_day")) <= 0: continue
+                n = real_shown(m)
+                out.append({"id": m.get("id"), "name": str(m.get("name") or m.get("id")), "badge": "", "ok": n > 0, "unit": L("/ngày", "/day"),
+                            "spec": L(f"còn {n} máy", f"{n} available") if n > 0 else L("Hết máy", "Out of stock"),
+                            "price": qd_apply(ctv(prof, num(m.get("price_day"))), "real", 1)})
+    except Exception: log("vt rows:", traceback.format_exc())
+    return out
+
+
+def vt_go(app, k, row=None, pre=None):
+    """Mở ĐÚNG trang thuê hiện có của sản phẩm k — chọn sẵn gói / số ngày / mẫu máy (trang tự đọc giá mới nhất rồi mới hỏi)."""
+    if k == "cp":
+        d = OrderDlg(app)
+        if pre: d.preset = dict(pre)
+        elif row: d.preset = {"tier": row.get("id")}
+        return d
+    if k == "vps":
+        d = VpsBuyDlg(app)
+        if row and row.get("days"): d.days = row["days"]
+        return d
+    if k == "vm": return VmBuyDlg(app, plan=row.get("id") if row else None)
+    d = RealOrderDlg(app)
+    if row: d.want_m = row.get("id")
+    return d
+
+
+def vt_scroll(app, cv, frac, n=12):
+    """Cuộn mượt khung cv tới vị trí frac (0 = đầu) — ~12 khung, chậm dần."""
+    try: a = cv.yview()[0]
+    except Exception: return
+    b = max(0.0, min(1.0, frac))
+    def step(i):
+        try:
+            if not cv.winfo_exists(): return
+            cv.yview_moveto(a + (b - a) * (1 - (1 - i / n) ** 3))
+            if i < n: cv.after(16, lambda: step(i + 1))
+        except Exception: pass
+    step(1)
+
+
+def vt_bind(w, fn):
+    """Bấm vào khung hoặc bất kỳ chữ nào trong khung → fn()."""
+    try: w.bind("<Button-1>", lambda e: fn(), add="+")
+    except Exception: pass
+    for c in w.winfo_children():
+        if c.winfo_class() not in ("Button", "Entry"): vt_bind(c, fn)
+
+
+def vt_plan_row(app, parent, row, sel=False, cmd=None):
+    """1 dòng gói (Thuê nhanh · trang Thuê máy): tên + cấu hình bên trái · giá bên phải · gói đang chọn viền xanh."""
+    tk = app.tk; bg = SEL_B if sel else CARD
+    f = tk.Frame(parent, bg=bg, highlightbackground=SEL_RING if sel else LINE, highlightthickness=2 if sel else 1, radius=14, cursor="hand2")
+    lf = tk.Frame(f, bg=bg); lf.pack(side="left", fill="x", expand=True, padx=(14, 6), pady=8)
+    hr = tk.Frame(lf, bg=bg); hr.pack(fill="x")
+    tk.Label(hr, text=((row["icon"] + " ") if row.get("icon") else "") + str(row.get("name") or ""), font=vt_font("semi", 10), fg=SEL_FG if sel else TXT, bg=bg,
+             anchor="w").pack(side="left")
+    if row.get("badge"): tk.Label(hr, text=row["badge"], font=(FONT, 8, "bold"), tint=OK if deal_badge(row["badge"]) else ACC, padx=7, pady=1).pack(side="left", padx=(6, 0))
+    if row.get("spec"): tk.Label(lf, text=row["spec"], font=(FONT, 8), fg=DIM if row.get("ok", True) else BAD, bg=bg, anchor="w").pack(fill="x")
+    rf = tk.Frame(f, bg=bg); rf.pack(side="right", padx=(6, 14), pady=8)
+    if row.get("price"):
+        tk.Label(rf, text=(L("từ ", "from ") if row.get("from") else "") + vnd(row["price"]), font=vt_font("semi", 11), fg=MONEY, bg=bg).pack(side="left")
+        if row.get("unit"): tk.Label(rf, text=row["unit"], font=(FONT, 8), fg=DIM, bg=bg).pack(side="left", pady=(3, 0))
+    if cmd is not None: vt_bind(f, cmd)
+    return f
+
+
+def vt_keys():
+    """Gợi ý phím tắt của cửa sổ máy (đúng phím trình xem đang bắt)."""
+    return [("F11", L("Toàn màn hình", "Full screen")), ("F10", L("Ẩn / hiện thanh công cụ", "Hide / show the toolbar")),
+            ("F5", L("Tải lại hình", "Reload the picture")), ("F3", L("Thông tin kết nối", "Connection info")),
+            ("Ctrl+V", L("Dán chữ từ máy tính vào máy", "Paste text into the machine")), ("Alt+PgUp / PgDn", L("Đổi máy đang xem", "Switch machine"))]
+
+
+class _VtBal:
+    """app.bal ở giao diện mới — refresh() gọi .config(text=…) / .winfo_exists() như nhãn số dư cũ → chữ vẽ lên Thẻ ví."""
+    def __init__(self, home): self.h = home
+    def winfo_exists(self): return self.h.alive()
+    def config(self, text=None, **_kw):
+        if text is not None and str(text) != self.h.bal_t: self.h.bal_t = str(text); self.h._wal_draw()
+    configure = config
+    def cget(self, k): return self.h.bal_t if k == "text" else ""
+
+
+class _VtBlue:
+    """app.blue_btn ở giao diện mới — _paint_blue() gọi config(text=) · pack() · pack_forget() · winfo_manager() → chip 💎 Blue trên Thẻ ví."""
+    def __init__(self, home): self.h = home; self.on = False; self.text = ""
+    def winfo_exists(self): return self.h.alive()
+    def winfo_manager(self): return "pack" if self.on else ""
+    def config(self, text=None, **_kw):
+        if text is not None and str(text) != self.text: self.text = str(text); self.h._wal_draw()
+    configure = config
+    def pack(self, *_a, **_kw):
+        if not self.on: self.on = True; self.h._wal_draw()
+    def pack_forget(self):
+        if self.on: self.on = False; self.h._wal_draw()
+
+
+class _VtMsg:
+    """app.msg ở giao diện mới — refresh() lỗi mạng gọi .config(text=…) → dòng chữ đỏ nhỏ trên chồng thẻ (trống = ẩn)."""
+    def __init__(self, lbl, before): self.l = lbl; self.before = before
+    def winfo_exists(self):
+        try: return bool(self.l.winfo_exists())
+        except Exception: return False
+    def config(self, text="", **_kw):
+        try:
+            self.l.configure(text=text or "")
+            if text and not self.l.winfo_manager(): self.l.pack(fill="x", pady=(0, 4), before=self.before)
+            elif not text and self.l.winfo_manager(): self.l.pack_forget()
+        except Exception: pass
+    configure = config
+
+
+class VtHome:
+    """💳 Màn chính giao diện mới (#108) dựng trong app.body. Giữ đủ các ô mã cũ vẽ vào (bal · blue_btn · upd_slot · tick_slot · ticker · zl_lbl ·
+       promo_bar · wheel_slot · offers_slot · list_wrap · list · msg) nên refresh() / _paint_* chạy y như cũ. Làm mới 20 giây: so chữ ký —
+       không đổi thì KHÔNG dựng lại thẻ (hết nháy), chỉ đổi chữ đếm ngược (1 giây / lần)."""
+    def __init__(self, app):
+        self.app = app; tk = self.tk = app.tk; self.sk = hasattr(tk, "_photo")
+        self.items = []; self.sig = None; self.inner = None; self.cards = {}; self._fo = {}; self._wide = None; self._wsig = None; self._hsig = None
+        self.open_key = prefs().get("vt_open"); self.flt = "all"; self.q = ""; self.fold = False; self._anim_key = None; self.warn_lbls = {}
+        self.bal_t = "…"; self.rent_tab = "cp"; self.rs = {"and": AND_DEF, "days": 30, "tier": None}; self._rent_t = None; self.rent_body = None
+        self.t0 = time.time()
+        self.frm = tk.Frame(app.body, bg=VT_COL); self.frm.pack(fill="both", expand=True)
+        self.left = tk.Frame(self.frm, bg=VT_COL, width=self.col_px())
+        self.right = tk.Frame(self.frm, bg=BG)
+        self._build_left(); self._build_right()
+        self.frm.bind("<Configure>", self._relay, add="+")
+        self.left.bind("<Configure>", lambda e: self.left.after_idle(self._warn_build) if self.items else None, add="+")
+        self._relay()
+        self.frm.after(1000, self._sec)
+
+    # ---------- khung ----------
+    def col_px(self): return int(VT_W * getattr(self.tk, "dp", 1.0))
+
+    def alive(self):
+        try: return bool(self.frm.winfo_exists())
+        except Exception: return False
+
+    def fobj(self, font):
+        f = self._fo.get(font)
+        if f is None:
+            import tkinter.font as tkf
+            f = self._fo[font] = tkf.Font(root=self.app.root, family=font[0], size=font[1], weight="bold" if "bold" in font[2:] else "normal")
+        return f
+
+    def fit(self, text, font, w):
+        """Cắt chữ cho vừa w điểm ảnh (thêm "…")."""
+        f = self.fobj(font); t = str(text or "")
+        if f.measure(t) <= w: return t
+        while t and f.measure(t + "…") > w: t = t[:-1]
+        return (t.rstrip() + "…") if t else ""
+
+    def _relay(self, e=None):
+        """Cửa sổ đủ rộng và chưa mở máy → cột trái + vùng phải · hẹp / đang mở máy (ô máy chiếm bên phải) → chỉ cột trái."""
+        try:
+            W = self.frm.winfo_width()
+            if W <= 1: W = max(1, self.app.root.winfo_width())
+            docked = bool(self.app.docked_pids())
+        except Exception: return
+        wide = W >= self.tk.px(VT_W + 420) and not docked
+        if wide == self._wide: return
+        self._wide = wide
+        try:
+            self.left.pack_forget(); self.right.pack_forget()
+            if wide:
+                self.left.configure(width=self.col_px()); self.left.pack_propagate(False)
+                self.left.pack(side="left", fill="y"); self.right.pack(side="left", fill="both", expand=True)
+            else:
+                self.left.pack_propagate(False); self.left.pack(side="left", fill="both", expand=True)
+        except Exception: log("vt relay:", traceback.format_exc())
+
+    def dock_changed(self):
+        self._wide = None; self._relay()
+
+    # ---------- cột trái ----------
+    def _build_left(self):
+        app, tk, lc = self.app, self.tk, self.left
+        self.wal = tk.Canvas(lc, height=tk.px(136), bg=VT_COL, highlightthickness=0)
+        self.wal.pack(fill="x", padx=12, pady=(12, 0))
+        self.wal.bind("<Configure>", lambda e: self._wal_draw(), add="+")
+        app.bal = _VtBal(self); app.blue_btn = _VtBlue(self)
+        self.warn = tk.Frame(lc, bg=VT_COL)                                   # thanh cảnh báo hết hạn (#111) — chỉ hiện khi có máy ≤ 48 giờ
+        app.upd_slot = tk.Frame(lc, bg=VT_COL); app.upd_slot.pack(fill="x", padx=12)
+        app._paint_update(); self._fit_upd()
+        hd = tk.Frame(lc, bg=VT_COL); hd.pack(fill="x", padx=12, pady=(12, 2))
+        self.cnt = tk.Label(hd, text=L("Chồng thẻ đổi máy", "Machine stack"), font=vt_font("xb", 11), fg=ACC, bg=VT_COL, anchor="w"); self.cnt.pack(side="left")
+        f9 = (FONT, 10, "bold")
+        mo = app.btn(hd, "⋯", None, "ghost", padx=9, pady=1, font=f9); mo.config(command=lambda w=mo: self.menu(w)); mo.pack(side="right")
+        app.btn(hd, "▦", lambda: app.open_wall(), "ghost", padx=8, pady=1, font=f9).pack(side="right", padx=(0, 4))
+        app.btn(hd, "⟳", lambda: app.refresh(), "ghost", padx=8, pady=1, font=f9).pack(side="right", padx=(0, 4))
+        self.chips = tk.Frame(lc, bg=VT_COL); self.chips.pack(fill="x", padx=12, pady=(6, 2))
+        self.qbox = tk.Frame(lc, bg=VT_COL)                                   # ô tìm — chỉ hiện khi > 6 máy
+        tk.Label(self.qbox, text="🔎", font=("Segoe UI Emoji", 10), fg=DIM, bg=VT_COL).pack(side="left")
+        self.qent = tk.Entry(self.qbox, font=(FONT, 10), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
+        self.qent.pack(side="left", fill="x", expand=True, padx=(6, 0), ipady=3)
+        self.qent.bind("<KeyRelease>", lambda e: self._query(), add="+")
+        try: qbg = self.qent.cget("bg")
+        except Exception: qbg = CARD
+        self.qph = tk.Label(self.qbox, text=L("Tìm máy theo tên…", "Search machines…"), font=(FONT, 9), fg=DIM, bg=qbg, cursor="xterm")
+        self.qph.bind("<Button-1>", lambda e: self.qent.focus_set())
+        self.qent.bind("<Configure>", lambda e: self._qph(), add="+")
+        self.foot = tk.Frame(lc, bg=VT_COL); self.foot.pack(side="bottom", fill="x", padx=12, pady=(6, 12))
+        app.btn(self.foot, "＋  " + L("Thuê thêm máy", "Rent another machine"), lambda: RentHubDlg(app), pady=9, font=(FONT, 10, "bold")).pack(fill="x")
+        self.wrap = wrap = tk.Frame(lc, bg=VT_COL); wrap.pack(fill="both", expand=True, padx=12, pady=(4, 0))
+        self.msg_l = tk.Label(wrap, text="", font=(FONT, 9), fg=BAD, bg=VT_COL, anchor="w", justify="left", wraplength=260)
+        self.scv = cv = tk.Canvas(wrap, bg=VT_COL, highlightthickness=0)
+        self.box = tk.Frame(cv, bg=VT_COL); bid = cv.create_window((0, 0), window=self.box, anchor="nw")
+        self.box.bind("<Configure>", lambda e: cv.configure(scrollregion=cv.bbox("all")), add="+")
+        cv.bind("<Configure>", lambda e: cv.itemconfigure(bid, width=e.width), add="+")
+        cv.pack(fill="both", expand=True)
+        app.scrollers[str(cv)] = cv; app.scrollers[str(lc)] = cv
+        app.list = self.box; app.msg = _VtMsg(self.msg_l, cv)
+        self.inner = tk.Frame(self.box, bg=VT_COL); self.inner.pack(fill="x")
+        tk.Label(self.inner, text=L("Đang tải…", "Loading…"), font=(FONT, 10), fg=DIM, bg=VT_COL).pack(pady=24)
+
+    def _fit_upd(self):
+        """Dải "Có bản app mới" (mã cũ, chữ rộng 400–420) nằm trong cột trái hẹp → xuống dòng theo cột, nền chữ trùng nền cột."""
+        try: w = max(160, (self.left.winfo_width() or self.col_px()) - self.tk.px(64))
+        except Exception: return
+        def walk(x):
+            for c in x.winfo_children():
+                try:
+                    if c.winfo_class() == "Label":
+                        if float(str(c.cget("wraplength")) or 0) > 0: c.configure(wraplength=w)
+                        if str(c.cget("bg")) == BG: c.configure(bg=VT_COL)
+                except Exception: pass
+                walk(c)
+        try: walk(self.app.upd_slot)
+        except Exception: pass
+
+    def _who(self):
+        pf = getattr(self.app, "prof", None) or {}
+        n = str(pf.get("username") or "").strip() or str(getattr(self.app.auth, "email", "") or "").split("@")[0]
+        return n[:22]
+
+    def _hot(self, cv, tag, fn):
+        cv.tag_bind(tag, "<Button-1>", lambda e: fn())
+        cv.tag_bind(tag, "<Enter>", lambda e: cv.configure(cursor="hand2"))
+        cv.tag_bind(tag, "<Leave>", lambda e: cv.configure(cursor=""))
+
+    def _pill(self, cv, keep, x, y, text, tag, fn, kind="o", H=100, c=("#2b6ef0", "#1b7fd6"), small=False, right=False):
+        """Nút viên thuốc vẽ thẳng lên Thẻ ví (nền chuyển màu): "w" = trắng nổi · "o" = viền trắng mờ. Trả mép phải."""
+        tk = self.tk; f = vt_font("semi", 8 if small else 9)
+        h = tk.px(22 if small else 30); w = self.fobj(f).measure(text) + tk.px(16 if small else 22)
+        if right: x = x - w
+        top = y - h // 2
+        mid = tk.mix(c[1], c[0], max(0.0, min(1.0, (top + h / 2.0) / max(1, H)))) if self.sk else c[0]
+        fill = "#ffffff" if kind == "w" else (tk.mix("#ffffff", mid, 0.16) if self.sk else c[0])
+        im = tk.rr(w, h, h // 2, mid, fill, ring=None if kind == "w" else tk.mix("#ffffff", mid, 0.55), t=tk.ring(1)) if self.sk else None
+        tags = (tag,) if tag else ()
+        if im is not None: cv.create_image(x, top, image=im, anchor="nw", tags=tags); keep.append(im)
+        else: cv.create_rectangle(x, top, x + w, top + h, fill=fill, outline="#ffffff", tags=tags)
+        cv.create_text(x + w // 2, y, text=text, fill=c[0] if kind == "w" else "#ffffff", font=f, tags=tags)
+        if fn is not None and tag: self._hot(cv, tag, fn)
+        return x + w
+
+    def _wal_draw(self):
+        """Thẻ ví (#108 · 2.1): "Thẻ ví CloudBlue · tên" + "N mã giảm giá" · SỐ DƯ rất to (bấm = làm mới) · chip CTV / 💎 Blue · Nạp tiền · Nhập mã · Ưu đãi."""
+        cv = getattr(self, "wal", None)
+        try:
+            if cv is None or not cv.winfo_exists(): return
+            W = cv.winfo_width()
+        except Exception: return
+        if W < 120: return
+        tk = self.tk; app = self.app; p = tk.px(16)
+        main, _sep, extra = self.bal_t.partition("  · ")
+        bl = getattr(app, "blue_btn", None); blue = bool(isinstance(bl, _VtBlue) and bl.on and bl.text)
+        cts = [t for t in (extra.strip(), bl.text if blue else "") if t]
+        fb = vt_font("xb", 22); lh = self.fobj(fb).metrics("linespace"); y0 = p + tk.px(18)
+        cw = sum(self.fobj(vt_font("semi", 8)).measure(t) + tk.px(22) for t in cts)
+        inline = bool(cts) and p + self.fobj(fb).measure(main or "…") + tk.px(10) + cw <= W - p       # chip CTV / 💎 cạnh số dư nếu đủ chỗ, không thì 1 hàng riêng
+        yb = y0 + lh + tk.px(6) + (tk.px(28) if cts and not inline else 0); H = yb + tk.px(30) + p
+        if int(float(cv.cget("height"))) != H: cv.configure(height=H)
+        c1, c2 = ("#2b6ef0", "#1b7fd6") if LIGHT else ("#2b6ef0", "#0f3fb3")
+        cv.delete("all"); keep = []
+        im = tk.rr(W, H, tk.px(20), VT_COL, c1, c2) if self.sk else None
+        if im is not None: cv.create_image(0, 0, image=im, anchor="nw"); keep.append(im)
+        else: cv.create_rectangle(0, 0, W, H, fill=c1, outline="")
+        who = self._who(); n = len(my_codes())
+        rt = None
+        if n:
+            rt = cv.create_text(W - p, p, text=L(f"{n} mã giảm giá", f"{n} discount codes"), anchor="ne", fill="#ffffff", font=vt_font("semi", 9), tags=("codes",))
+            self._hot(cv, "codes", lambda: OffersDlg(app))
+        lim = ((cv.bbox(rt) or (W - p,))[0] - tk.px(10)) if rt else W - p
+        cv.create_text(p, p, text=self.fit(L("Thẻ ví CloudBlue", "CloudBlue wallet") + (f" · {who}" if who else ""), vt_font("semi", 9), lim - p),
+                       anchor="nw", fill="#dce8ff", font=vt_font("semi", 9))
+        b = cv.create_text(p, y0, text=main or "…", anchor="nw", fill="#ffffff", font=fb, tags=("bal",))
+        self._hot(cv, "bal", lambda: app.refresh())
+        if cts:
+            bb = cv.bbox(b) or (p, y0, p, y0 + lh)
+            x, y = (bb[2] + tk.px(10), y0 + lh // 2 + tk.px(2)) if inline else (p, y0 + lh + tk.px(14))
+            if extra.strip(): x = self._pill(cv, keep, x, y, extra.strip(), "ctv", None, H=H, c=(c1, c2), small=True) + tk.px(6)
+            if blue: self._pill(cv, keep, x, y, bl.text, "blue", lambda: BlueDlg(app), H=H, c=(c1, c2), small=True)
+        x = p; y = yb + tk.px(15)
+        for key, lab, kind, fn in (("top", L("Nạp tiền", "Top up"), "w", lambda: app.open_topup()), ("code", L("Nhập mã", "Enter code"), "o", lambda: CodeDlg(app)),
+                                   ("off", L("Ưu đãi", "Offers"), "o", lambda: OffersDlg(app))):
+            x = self._pill(cv, keep, x, y, lab, key, fn, kind=kind, H=H, c=(c1, c2)) + tk.px(6)
+        cv._keep = keep
+
+    # ---------- dữ liệu ----------
+    def render(self, rows):
+        """Gọi từ Launcher.render (refresh 20 giây · đổi máy đang mở): chồng thẻ + thanh cảnh báo + Thẻ ví + Thuê nhanh."""
+        app = self.app
+        if not self.alive(): return
+        self._relay(); self._fit_upd(); self._hello()
+        if must_update():                                                      # app quá cũ: không cho mở / thuê máy tới khi cập nhật
+            self.items = []
+            if self.sig != "must":
+                self.sig = "must"; box = self._swap(); tk = self.tk
+                tk.Label(box, text=L("Cần cập nhật app để dùng tiếp", "Update the app to keep using it"), font=vt_font("semi", 12), fg=TXT, bg=VT_COL).pack(pady=(30, 6))
+                fitwrap(tk.Label(box, text=L("Bấm ⬇ Cập nhật ngay ở dải đỏ phía trên — app tự tải, thay bản mới và mở lại.",
+                                             "Click ⬇ Update now on the red bar above — the app downloads, installs and reopens itself."),
+                                 font=(FONT, 9), fg=DIM, bg=VT_COL, justify="left", wraplength=260)).pack(fill="x")
+            self._warn_build(); return
+        if app._fast: app.root.after_cancel(app._fast); app._fast = None
+        if any(p.get("status") in ("pending", "cancelling") or p.get("pending_ram") is not None for p in rows or [] if isinstance(p, dict)):
+            app._fast = app.root.after(6000, lambda: app.refresh(quiet=True))  # máy đang tạo / nâng cấp → cập nhật nhanh hơn
+        self.items = vt_sort(vt_items(app, rows))
+        self._stack(); self._warn_build()
+        if app.open_id:
+            pid, app.open_id = app.open_id, None
+            if any(str(p.get("id")) == pid for p in rows or [] if isinstance(p, dict)): app.open_machine(pid)
+        self._rent_fetch()
+
+    def _sig(self):
+        try:
+            return json.dumps([[it["key"], it["name"], it["sub"], it["os"], it["cfg"], it["st"], it["stc"], it["lvl"], it["run"], it["on"], it["can_open"],
+                                it["note"], it["acts"], "" if it["lvl"] or it["left"] is None or it["left"] <= 172800 else vt_left_txt(it["left"])] for it in self.items]
+                              + [self.open_key, self.flt, self.q, (getattr(self.app, "prof", None) or {}).get("role"), bool((VT_RENT["v"] or {}).get("pr"))],
+                              sort_keys=True, default=str)
+        except Exception: return None
+
+    def _visible(self):
+        q = vt_fold(self.q).strip(); out = []
+        for it in self.items:
+            if self.flt == "run" and not it["run"]: continue
+            if self.flt == "exp" and not it["lvl"]: continue
+            if self.flt == "off" and it["run"]: continue
+            if q and q not in vt_fold(" ".join((it["name"], it["sub"], it["os"], it["cfg"], vt_pname(vt_prod(it["k"]))))): continue
+            out.append(it)
+        return out
+
+    def _swap(self):
+        """Khung thẻ mới thay khung cũ trong CÙNG 1 lượt vẽ (dựng xong mới đổi) → không nháy."""
+        old = self.inner; self.inner = f = self.tk.Frame(self.box, bg=VT_COL)
+        if old is not None:
+            try: old.pack_forget(); old.destroy()
+            except Exception: pass
+        f.pack(fill="x"); self.cards = {}
+        return f
+
+    def _stack(self, force=False):
+        """Chồng thẻ: thẻ gập (đã sắp ĐỎ → VÀNG → đang chạy → còn lại) rồi 1 thẻ bung ở cuối (như mẫu 15). Chữ ký không đổi → giữ nguyên."""
+        sig = self._sig()
+        if not force and sig is not None and sig == self.sig: return
+        first = self.sig is None; self.sig = sig; tk = self.tk; n = len(self.items)
+        self.cnt.config(text=L(f"Chồng thẻ đổi máy ({n})", f"Machine stack ({n})"))
+        self._chips_build(n)
+        box = self._swap()
+        if not self.items: self._empty(box); return
+        vis = self._visible()
+        if not vis:
+            tk.Label(box, text=L("Không có máy nào khớp.", "No machines match."), font=(FONT, 9), fg=DIM, bg=VT_COL).pack(pady=16); return
+        ok = self.open_key if any(it["key"] == self.open_key for it in vis) else vis[0]["key"]
+        for it in vis:
+            if it["key"] != ok: self._peek(box, it)
+        self._big(box, next(it for it in vis if it["key"] == ok))
+        if first or time.time() - self.t0 < 15: self.box.after(150, self._show_open)   # lúc mới mở (VPS / VM tải sau): thẻ bung nằm cuối chồng → cuộn vừa đủ cho thấy nó
+
+    def _chips_build(self, n):
+        app, tk = self.app, self.tk
+        for w in self.chips.winfo_children(): w.destroy()
+        if n == 0: return
+        items = (("all", L(f"Tất cả {n}", f"All {n}")), ("run", L("Đang chạy", "Running")), ("exp", L("Sắp hết hạn", "Expiring")), ("off", L("Đang tắt", "Off")))
+        for i, (k, t) in enumerate(items):
+            self.chips.grid_columnconfigure(i, weight=1, uniform="vtc")
+            app.btn(self.chips, t, lambda k=k: self._filter(k), "primary" if self.flt == k else "soft", padx=4, pady=3,
+                    font=(FONT, 8, "bold")).grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 3, 0))
+        try:
+            if n > 6 and not self.qbox.winfo_manager(): self.qbox.pack(fill="x", padx=12, pady=(4, 2), after=self.chips)
+            elif n <= 6 and self.qbox.winfo_manager(): self.qbox.pack_forget(); self.q = ""; self.qent.delete(0, "end")
+        except Exception: pass
+
+    def _filter(self, k):
+        self.flt = k; self._stack()
+
+    def _qph(self):
+        """Chữ mờ "Tìm máy theo tên…" khi ô tìm trống (không tự focus ô tìm)."""
+        try:
+            if self.qent.get(): self.qph.place_forget()
+            else: self.qph.place(in_=self.qent, x=4, rely=0.5, anchor="w")
+        except Exception: pass
+
+    def _query(self):
+        q = self.qent.get(); self._qph()
+        if q != self.q: self.q = q; self._stack()
+
+    def _empty(self, box):
+        """Chưa có máy nào → thẻ mời "Bạn chưa có máy nào — chọn 1 trong 4 dịch vụ" + 4 nút sản phẩm."""
+        tk, app = self.tk, self.app
+        c = tk.Frame(box, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=16); c.pack(fill="x", pady=(4, 8))
+        tk.Label(c, text="☁️", font=("Segoe UI Emoji", 20), fg=ACC, bg=CARD).pack(pady=(14, 0))
+        fitwrap(tk.Label(c, text=L("Bạn chưa có máy nào — chọn 1 trong 4 dịch vụ", "You have no machines yet — pick one of 4 services"), font=vt_font("semi", 10),
+                         fg=TXT, bg=CARD, justify="center", wraplength=240)).pack(fill="x", padx=14, pady=(4, 8))
+        for p in VT_PRODUCTS:
+            app.btn(c, p["icon"] + "  " + vt_pname(p), lambda k=p["k"]: vt_go(app, k), "soft", pady=6, font=(FONT, 9, "bold")).pack(fill="x", padx=14, pady=3)
+        tk.Frame(c, bg=CARD, height=10).pack()
+
+    # ---------- thẻ gập ----------
+    def band(self, it): return BAD if it["lvl"] == 2 else WARN if it["lvl"] == 1 else vt_pcol(vt_prod(it["k"]))
+
+    def _right_txt(self, it):
+        """Chữ bên phải thẻ gập: ĐỎ / VÀNG → đếm ngược · đang mở → "Đang mở · còn …" · đang chạy → "còn N ngày" (chấm xanh đã nói đang chạy) · khác → "Đang tắt · còn …"."""
+        lt = vt_left_txt(it["left"], it["lvl"])
+        if it["lvl"]: return lt
+        if it["on"]: return L("Đang mở", "Open") + (f" · {lt}" if lt else "")
+        if it["run"]: return lt or it["short"]
+        return f"{it['short']} · {lt}" if lt and it["short"] else (it["short"] or lt)
+
+    def _peek(self, parent, it):
+        tk = self.tk
+        cv = tk.Canvas(parent, height=tk.px(VT_PEEK), bg=VT_COL, highlightthickness=0, cursor="hand2"); cv.pack(fill="x", pady=(0, 5))
+        d = {"cv": cv, "it": it, "w": 0}; self.cards[it["key"]] = d
+        cv.bind("<Configure>", lambda e, d=d: self._peek_draw(d), add="+")
+        cv.bind("<Button-1>", lambda e, k=it["key"]: self.expand(k))
+        return d
+
+    def _peek_draw(self, d, force=False):
+        cv, it = d["cv"], d["it"]; tk = self.tk
+        try: W = cv.winfo_width()
+        except Exception: return
+        if W < 60 or (W == d["w"] and not force): return
+        d["w"] = W; H = int(float(cv.cget("height"))); s = tk.px(4); x = tk.px(12); y = s + (H - s) // 2
+        cv.delete("all"); band = self.band(it)
+        im = vt_card_img(tk, W, H, tk.px(12), VT_COL, CARD, band, s)
+        if im is not None: cv.create_image(0, 0, image=im, anchor="nw"); d["im"] = im
+        else: cv.create_rectangle(0, 0, W - 1, H - 1, fill=CARD, outline=LINE); cv.create_rectangle(0, 0, W, s, fill=band, outline="")
+        d["rt"] = cv.create_text(W - x, y, text=self._right_txt(it), anchor="e", fill=BAD if it["lvl"] == 2 else WARN if it["lvl"] else DIM, font=vt_font("med", 9))
+        bb = cv.bbox(d["rt"]) or (W - x, 0, W - x, 0)
+        d["dot"] = cv.create_text(bb[0] - tk.px(4), y, text="●", anchor="e", fill=OK if it["on"] else it["stc"], font=(FONT, 8))
+        avail = bb[0] - tk.px(18) - x; fn, fs = vt_font("semi", 10), (FONT, 8)
+        t1 = cv.create_text(x, y, text=self.fit(it["name"], fn, max(tk.px(40), int(avail * 0.78))), anchor="w", fill=TXT, font=fn)
+        b1 = cv.bbox(t1) or (x, 0, x, 0)
+        rest = avail - (b1[2] - b1[0]) - tk.px(6)
+        if rest > tk.px(28) and it.get("sub"):
+            cv.create_text(b1[2] + tk.px(6), y + 1, text=self.fit("· " + it["sub"], fs, rest), anchor="w", fill=DIM, font=fs)
+
+    # ---------- thẻ bung ----------
+    def _big(self, parent, it):
+        tk, app = self.tk, self.app; s, m = tk.px(5), tk.px(12)
+        cv = tk.Canvas(parent, bg=VT_COL, highlightthickness=0, height=tk.px(120)); cv.pack(fill="x", pady=(0, 6))
+        inner = tk.Frame(cv, bg=CARD); wid = cv.create_window(m, s + tk.px(9), window=inner, anchor="nw")
+        d = {"cv": cv, "it": it, "inner": inner, "big": True, "anim": None, "bgsz": None}; self.cards[it["key"]] = d
+        def lay(e=None):
+            try:
+                W = cv.winfo_width()
+                if W < 60: return
+                cv.itemconfigure(wid, width=W - 2 * m)
+                H = inner.winfo_reqheight() + s + tk.px(9) + m
+                if d["anim"] is None and int(float(cv.cget("height"))) != H: cv.configure(height=H)
+                self._big_bg(d)
+            except Exception: pass
+        d["lay"] = lay
+        inner.bind("<Configure>", lay, add="+"); cv.bind("<Configure>", lay, add="+")
+        try: self._big_fill(inner, it, d)
+        except Exception: log("vt card:", traceback.format_exc())
+        if self._anim_key == it["key"]:
+            self._anim_key = None; cv.after(10, lambda: self._grow(d, tk.px(VT_PEEK)))
+        return d
+
+    def _big_bg(self, d):
+        cv, it = d["cv"], d["it"]; tk = self.tk
+        try: W, H = cv.winfo_width(), int(float(cv.cget("height")))
+        except Exception: return
+        if W < 60 or d["bgsz"] == (W, H): return
+        d["bgsz"] = (W, H); ring = BAD if it["lvl"] == 2 else WARN if it["lvl"] else SEL_RING
+        im = vt_card_img(tk, W, H, tk.px(16), VT_COL, CARD, self.band(it), tk.px(5), ring, tk.ring(2 if it["lvl"] else 1)) if self.sk else None
+        cv.delete("bg")
+        if im is not None: cv.create_image(0, 0, image=im, anchor="nw", tags=("bg",)); d["im"] = im
+        else: cv.create_rectangle(0, 0, W - 1, H - 1, fill=CARD, outline=ring, tags=("bg",)); cv.create_rectangle(0, 0, W, tk.px(5), fill=self.band(it), outline="", tags=("bg",))
+        cv.tag_lower("bg")
+
+    def _grow(self, d, h0, n=10):
+        """Bung thẻ: cao dần từ cỡ thẻ gập tới cỡ thật trong ~10 khung (chậm dần), xong cuộn tới thẻ."""
+        cv, inner = d["cv"], d["inner"]; tk = self.tk; d["anim"] = True
+        def step(i):
+            try:
+                if not cv.winfo_exists(): return
+                H1 = inner.winfo_reqheight() + tk.px(5) + tk.px(9) + tk.px(12)
+                cv.configure(height=max(1, int(h0 + (H1 - h0) * (1 - (1 - i / n) ** 3)))); self._big_bg(d)
+                if i < n: cv.after(16, lambda: step(i + 1)); return
+                d["anim"] = None; d["lay"](); cv.after(30, self._show_open)
+            except Exception: d["anim"] = None
+        step(1)
+
+    def _show_open(self):
+        d = next((x for x in self.cards.values() if x.get("big")), None)
+        if not d: return
+        try:
+            self.box.update_idletasks(); cv = self.scv
+            full = float(max(1, self.box.winfo_height())); y = d["cv"].winfo_y() + self.inner.winfo_y(); h = d["cv"].winfo_height(); vh = cv.winfo_height()
+            if vh < self.tk.px(60) or h < self.tk.px(60):                          # cửa sổ chưa hiện xong → đo lại sau
+                if time.time() - self.t0 < 20: self.box.after(250, self._show_open)
+                return
+            cur = cv.yview()[0] * full; g = self.tk.px(6); ctx = min(int(self.tk.px(VT_PEEK + 5) * 1.5), int(vh * 0.3))
+            if y < cur: to = y - g
+            elif y + h > cur + vh: to = min(y - g - ctx, y + h + g - vh)            # cuộn vừa đủ thấy trọn thẻ · thẻ cao hơn khung → mép trên thẻ + ~1,5 thẻ gập phía trên
+            else: return
+            vt_scroll(self.app, cv, max(0.0, min(to, full - vh)) / full)
+        except Exception: pass
+
+    def expand(self, key):
+        """Bấm thẻ gập → bung thẻ đó (thẻ đang bung tự gập), nhớ trong settings.json."""
+        self.open_key = key; self._anim_key = key
+        try: prefs({"vt_open": key})
+        except Exception: pass
+        self._stack(force=True)
+
+    def _cell3(self, it):
+        st = (getattr(self.app, "_vt_stats", None) or {}).get(it["pid"]) if it["on"] else None
+        if st and (st.get("ping") or st.get("fps")):
+            return L("Đường truyền", "Connection"), " · ".join(q for q in ((f"{int(st['ping'])} ms" if st.get("ping") else ""), (f"{int(st['fps'])} FPS" if st.get("fps") else "")) if q)
+        return L("Trạng thái", "Status"), (L("Đang mở", "Open") if it["on"] else it["short"])
+
+    def _big_fill(self, inner, it, d):
+        tk, app = self.tk, self.app; p = it["p"]; pr = vt_prod(it["k"]); col = vt_pcol(pr); a = it["acts"]
+        hr = tk.Frame(inner, bg=CARD); hr.pack(fill="x")
+        tk.Label(hr, text=it["name"], font=vt_font("xb", 12), fg=TXT, bg=CARD, anchor="w").pack(side="left", fill="x", expand=True)
+        tk.Label(hr, text="● " + (L("Đang mở", "Open") if it["on"] else it["short"]), font=(FONT, 8, "bold"), tint=OK if it["on"] else it["stc"], padx=8, pady=2).pack(side="right")
+        tk.Label(inner, text=pr["icon"] + " " + vt_pname(pr) + "  ·  " + vt_psub(pr), font=(FONT, 8), fg=col, bg=CARD, anchor="w").pack(fill="x", pady=(1, 6))
+        pv = tk.Canvas(inner, height=tk.px(112), bg=CARD, highlightthickness=0, cursor="hand2" if it["can_open"] else "")
+        pv.pack(fill="x")
+        def pv_draw(e=None):
+            try: W, H = pv.winfo_width(), int(float(pv.cget("height")))
+            except Exception: return
+            if W < 40: return
+            pv.delete("all")
+            im = tk.rr(W, H, tk.px(12), CARD, VT_PREV) if self.sk else None
+            if im is not None: pv.create_image(0, 0, image=im, anchor="nw"); pv._im = im
+            else: pv.create_rectangle(0, 0, W, H, fill=VT_PREV, outline="")
+            lg = self._logo(54)
+            if lg is not None: pv.create_image(W // 2, H // 2 - tk.px(10), image=lg)
+            msg = (L("Đang mở ở khung bên phải  →", "Open in the panel on the right  →") if it["on"] else
+                   L("Bấm ▶ Mở máy để điều khiển", "Click ▶ Open machine to control it") if it["can_open"] else it["short"])
+            pv.create_text(W // 2, H - tk.px(14), text=msg, fill="#cfe1ff", font=vt_font("med", 9))
+            pv.create_oval(tk.px(10), tk.px(10), tk.px(18), tk.px(18), fill=OK if it["on"] else it["stc"], outline="")
+        pv.bind("<Configure>", pv_draw, add="+")
+        if it["can_open"]: pv.bind("<Button-1>", lambda e: self.open(it))
+        info = it["k"] == "vps" and not a.get("more")                             # VPS đang chờ máy / đã kết thúc: chỉ thông tin (như thẻ cũ)
+        if not info:                                                               # nút ngay dưới ảnh màn → cột hẹp vẫn thấy ▶ Mở máy không phải cuộn
+            b = app.btn(inner, ("▶  " + L("Đang mở", "Open now")) if it["on"] else ("▶  " + L("Mở máy", "Open machine")), lambda: self.open(it), pady=8)
+            b.pack(fill="x", pady=(10, 0))
+            if it["on"]: b.config(bg="#2fd9a6", fg="#03261b")
+            if not it["can_open"]: b.config(state="disabled", bg=LINE)
+            acts = self._acts(it)
+            for k0 in range(0, len(acts), 3):
+                row = tk.Frame(inner, bg=CARD); row.pack(fill="x", pady=(6, 0))
+                for j, (lab, fn, en, pop) in enumerate(acts[k0:k0 + 3]):
+                    row.grid_columnconfigure(j, weight=1, uniform="vta")
+                    bb = app.btn(row, lab, None, "ghost", padx=4, pady=6, font=(FONT, 9, "bold"))
+                    bb.config(command=(lambda fn=fn, w=bb: fn(w)) if pop else fn)
+                    bb.grid(row=0, column=j, sticky="ew", padx=(0 if j == 0 else 4, 0))
+                    if not en: bb.config(state="disabled")
+            self._quick_renew(inner, it)
+        g = tk.Frame(inner, bg=CARD); g.pack(fill="x", pady=(8, 0))
+        for j in (0, 1): g.grid_columnconfigure(j, weight=1, uniform="vtg")
+        cells = [(L("Hệ điều hành", "OS"), it["os"]), (L("Cấu hình", "Specs"), it["cfg"]), self._cell3(it), (L("Thời hạn", "Term"), vt_term(it))]
+        for i, (cap, val) in enumerate(cells):
+            c = tk.Frame(g, bg=VT_CARD2, radius=10); c.grid(row=i // 2, column=i % 2, sticky="nsew", padx=(0, 3) if i % 2 == 0 else (3, 0), pady=3)
+            tk.Label(c, text=cap, font=(FONT, 8), fg=DIM, bg=VT_CARD2, anchor="w").pack(fill="x", padx=9, pady=(6, 0))
+            v = fitwrap(tk.Label(c, text=val, font=vt_font("semi", 9), fg=(BAD if it["lvl"] == 2 else WARN if it["lvl"] else TXT) if i == 3 else TXT, bg=VT_CARD2,
+                                 anchor="w", justify="left", wraplength=110))
+            v.pack(fill="x", padx=9, pady=(0, 7))
+            if i == 3: d["term"] = v
+        for t, c_ in it["note"]:
+            if t: fitwrap(tk.Label(inner, text=t, font=(FONT, 8), fg=c_, bg=CARD, anchor="w", justify="left", wraplength=240)).pack(fill="x", pady=(6, 0))
+        if it["k"] == "vps" and a.get("prog"):
+            try: vps_progress(app, inner, p, a["prog"] == "inst")
+            except Exception: log("vt prog:", traceback.format_exc())
+        self._copy_row(inner, it)
+
+    def _acts(self, it):
+        """Hàng nút của thẻ bung: (chữ, lệnh, bấm được?, lệnh cần nút để bật menu?) — đúng điều kiện như thẻ máy cũ."""
+        app = self.app; p = it["p"]; a = it["acts"]; k = it["k"]; out = []
+        rn = ("⏱ " + L("Gia hạn", "Renew"), lambda: self.renew(it), True, False)
+        mo = (L("Khác ▾", "More ▾"), lambda w: self.more(it, w), True, True)
+        if k in ("cp", "real"):
+            if a.get("retry"): out.append(("🔁 " + L("Tạo lại", "Retry"), lambda: app.switch_retry(p), True, False))
+            if a.get("renew"): out.append(rn)
+            if a.get("reboot"): out.append(("⟳ " + L("Khởi động lại", "Restart"), lambda: app.reboot(p), True, False))
+            if a.get("more"): out.append(mo)
+        elif k == "vps":
+            if a.get("renew"): out.append(rn)
+            if a.get("power"): out.append(("⏻ " + L("Nguồn", "Power"), lambda: VpsPowerDlg(app, p), bool(a.get("power_ok")), False))
+            out.append(mo)
+            if a.get("share"):
+                nm = str(p.get("label") or (p.get("pc") or {}).get("name") or "VPS GPU")
+                out.append(("👥 " + L("Chia sẻ", "Share"), lambda: VpsShareDlg(app, it["pid"], nm), True, False))
+            if a.get("report"): out.append(("📋 " + L("Báo admin", "Report"), lambda: VpsReportDlg(app, p), True, False))
+        else:
+            out.append(("⏱ " + L("Gia hạn", "Renew"), lambda: self.renew(it), bool(a.get("renew")), False))
+            out.append(("🔁 " + L("Khởi động lại", "Restart"), lambda: vm_power(app, p, "reset"), bool(a.get("reset")), False))
+            out.append(mo)
+        return out
+
+    def _quick_renew(self, inner, it):
+        """Gia hạn nhanh (#108 · 2.4): "+7 ngày X đ · +30 ngày Y đ" — giá đúng hộp Gia hạn (ctv(per_day) × ngày); bấm → hộp Gia hạn chọn sẵn số ngày."""
+        if it["k"] != "cp" or not it["acts"].get("renew"): return
+        pr = (VT_RENT["v"] or {}).get("pr") or {}
+        if not pr.get("price_ram_gb_day") and not pr.get("price_cpu_day"): return
+        tk = self.tk; p = it["p"]; prof = getattr(self.app, "prof", None) or {}
+        per = ctv(prof, per_day(pr, int(num(p.get("ram"))), int(num(p.get("cpu"))))); mx = int(num(pr.get("max_days"))) or 90
+        q = tk.Frame(inner, bg=CARD); q.pack(fill="x", pady=(8, 0))
+        tk.Label(q, text=L("Gia hạn nhanh:", "Quick renew:"), font=(FONT, 8), fg=DIM, bg=CARD).pack(side="left")
+        for dd in (7, 30):
+            if dd > mx: continue
+            lb = tk.Label(q, text=f" +{dd} " + L("ngày", "days") + f" {vnd(per * dd)}", font=(FONT, 8, "bold"), fg=MONEY, bg=CARD, cursor="hand2")
+            lb.pack(side="left"); lb.bind("<Button-1>", lambda e, dd=dd: self.renew(it, dd))
+
+    def _copy_row(self, inner, it):
+        """⧉ Sao chép mã máy (gửi hỗ trợ cho nhanh)."""
+        tk = self.tk; p = it["p"]
+        v = (str(p.get("id")) if it["k"] in ("cp", "real") else str((p.get("pc") or {}).get("name") or it["pid"] or "") if it["k"] == "vps"
+             else str(p.get("name") or p.get("id") or ""))
+        if not v: return
+        lb = tk.Label(inner, text="⧉ " + L("Sao chép mã máy", "Copy machine ID"), font=(FONT, 8), fg=DIM, bg=CARD, cursor="hand2", anchor="w")
+        lb.pack(fill="x", pady=(8, 0))
+        def go(e=None):
+            try: self.app.root.clipboard_clear(); self.app.root.clipboard_append(v)
+            except Exception: return
+            lb.config(text="✓ " + L("Đã chép: ", "Copied: ") + v, fg=OK)
+            lb.after(2500, lambda: lb.winfo_exists() and lb.config(text="⧉ " + L("Sao chép mã máy", "Copy machine ID"), fg=DIM))
+        lb.bind("<Button-1>", go)
+
+    def _logo(self, size):
+        app = self.app; dp = getattr(self.tk, "dp", 1.0)
+        try:
+            n = min(LOGO_PNG, key=lambda k: abs(k - size * dp)); im = app._logos.get(n)
+            if im is None: im = app._logos[n] = self.tk.PhotoImage(master=app.root, data=LOGO_PNG[n], format="png")
+            return im
+        except Exception: return None
+
+    # ---------- hành động ----------
+    def open(self, it):
+        app = self.app
+        if not it["can_open"] or not it["pid"]: return
+        if it["k"] in ("cp", "real"): app.open_machine(it["pid"])
+        else: app.open_pc(it["pid"], vm=it["k"] == "vm")
+
+    def renew(self, it, days=None):
+        app = self.app; p = it["p"]
+        if it["k"] == "vps": return VpsRenewDlg(app, p) if p.get("rental") is not None else None
+        if it["k"] == "vm": return VmRenewDlg(app, p)
+        if p.get("real_device"): return RealRenewDlg(app, p)
+        d = RenewDlg(app, p)
+        if days: d.want_days = int(days)
+        return d
+
+    def more(self, it, w):
+        app = self.app; k = it["k"]
+        if k in ("cp", "real"): return app.more(it["p"], w)
+        if k == "vps":
+            vd = getattr(app, "vps_last", None) or {}
+            return vps_more(app, it["p"], w, [o for o in (vd.get("os") or []) if isinstance(o, dict) and o.get("id")], int(num(vd.get("reinstall_max", 2))),
+                            pc_maint_msg(getattr(app, "prof", None)), bool(vd.get("cancel")), bool(vd.get("rename")))
+        return vm_more(app, it["p"], getattr(app, "vm_last", None), w)
+
+    def menu(self, w):
+        """⋯ : tài khoản + mọi lối vào cũ (Thuê máy · Ưu đãi · Tích Blue · Xem tất cả · Giao diện · ngôn ngữ · web · Zalo · Đăng xuất)."""
+        app = self.app
+        m = self.tk.Menu(app.root, tearoff=0, bg=CARD, fg=TXT, activebackground=ACC, activeforeground="#ffffff", font=(FONT, 10))
+        m.add_command(label=str(getattr(app.auth, "email", "") or ""), state="disabled")
+        m.add_separator()
+        m.add_command(label="🛒 " + L("Thuê máy (4 dịch vụ)…", "Rent a machine (4 services)…"), command=lambda: RentHubDlg(app))
+        m.add_command(label="🎁 " + L("Ưu đãi…", "Offers…"), command=lambda: OffersDlg(app))
+        if blue_on(): m.add_command(label="💎 " + L("Tích Blue…", "Blue points…"), command=lambda: BlueDlg(app))
+        m.add_command(label="▦ " + L("Xem tất cả máy", "View all machines"), command=lambda: app.open_wall())
+        m.add_separator()
+        m.add_command(label="🎨 " + L("Giao diện…", "Appearance…"), command=lambda: LookDlg(app))
+        m.add_command(label="🌐 English" if LANG == "vi" else "🌐 Tiếng Việt", command=lambda: app.set_lang("en" if LANG == "vi" else "vi"))
+        m.add_command(label=L("Mở web ↗", "Open website ↗"), command=lambda: webbrowser.open(WEB))
+        if getattr(app, "_zl_url", ""): m.add_command(label=L("💬 Nhóm Zalo ↗", "💬 Zalo group ↗"), command=lambda: webbrowser.open(app._zl_url))
+        m.add_separator()
+        m.add_command(label=L("Đăng xuất", "Log out"), command=app.logout)
+        try: m.tk_popup(w.winfo_rootx(), w.winfo_rooty() + w.winfo_height())
+        finally: m.grab_release()
+
+    # ---------- thanh cảnh báo (#111) + đếm ngược 1 giây ----------
+    def _warn_when(self, it, more=0):
+        """Dòng 2 của 1 máy trên thanh cảnh báo: "hết hạn sau HH:MM:SS" (đếm từng giây) / "đã hết hạn" · thu gọn: thêm "· +N máy khác"."""
+        left = it["left"] if it["left"] is not None else 0
+        t = L("đã hết hạn", "has expired") if left <= 0 else L("hết hạn sau ", "expires in ") + vt_hms(left)
+        return t + (L(f" · +{more} máy khác", f" · +{more} more") if more else "")
+
+    def _warn_build(self):
+        """Ngay dưới Thẻ ví: mỗi máy ≤ 48 giờ 1 dòng "⚠ <tên> hết hạn sau HH:MM:SS — [Gia hạn ngay]" · "Thu gọn" chỉ trong phiên này (không tắt hẳn)."""
+        hot = [it for it in self.items if it["lvl"] and it["acts"].get("renew")]
+        tk = self.tk
+        try: ww = max(tk.px(120), (self.left.winfo_width() if self.left.winfo_width() > 1 else self.col_px()) - tk.px(150))
+        except Exception: ww = tk.px(160)
+        sig = json.dumps([[it["key"], it["name"], it["lvl"]] for it in hot] + [self.fold, ww // max(1, tk.px(24)) if hot else 0])
+        if sig == self._wsig: return
+        self._wsig = sig; self._warn_w = ww; app, w = self.app, self.warn
+        for c in w.winfo_children(): c.destroy()
+        self.warn_lbls = {}
+        if not hot:
+            w.pack_forget(); return
+        col = BAD if any(it["lvl"] == 2 for it in hot) else WARN
+        bgc = tk.mix(col, CARD, 0.10) if self.sk else CARD
+        box = tk.Frame(w, bg=bgc, highlightbackground=col, highlightthickness=1, radius=14); box.pack(fill="x")
+        hd = tk.Frame(box, bg=bgc); hd.pack(fill="x", padx=12, pady=(8, 4))
+        tk.Label(hd, text=L(f"{len(hot)} máy sắp hết hạn", f"{len(hot)} machine(s) expiring soon"), font=vt_font("semi", 9), fg=col, bg=bgc).pack(side="left")
+        tg = tk.Label(hd, text=L("Mở rộng ▾", "Expand ▾") if self.fold else L("Thu gọn ▴", "Collapse ▴"), font=(FONT, 8), fg=DIM, bg=bgc, cursor="hand2")
+        tg.pack(side="right"); tg.bind("<Button-1>", lambda e: self._warn_fold())
+        self._warn_more = len(hot) - 1 if self.fold else 0
+        fn = vt_font("semi", 9)
+        for it in (hot[:1] if self.fold else hot[:6]):
+            r = tk.Frame(box, bg=bgc); r.pack(fill="x", padx=12, pady=(0, 7))
+            app.btn(r, L("Gia hạn ngay", "Renew now"), lambda it=it: self.renew(it), "danger" if it["lvl"] == 2 else "soft", padx=8, pady=3,
+                    font=(FONT, 8, "bold")).pack(side="right", padx=(6, 0))
+            tx = tk.Frame(r, bg=bgc); tx.pack(side="left", fill="x", expand=True)      # 2 dòng: "⚠ <tên máy>" · "hết hạn sau HH:MM:SS" (cột hẹp vẫn đọc đủ tên)
+            tk.Label(tx, text="⚠ " + self.fit(it["name"], fn, self._warn_w - self.fobj(fn).measure("⚠ ")), font=fn, fg=TXT, bg=bgc, anchor="w").pack(fill="x")
+            lb = tk.Label(tx, text=self._warn_when(it, self._warn_more), font=(FONT, 8), fg=BAD if it["lvl"] == 2 else WARN, bg=bgc, anchor="w")
+            lb.pack(fill="x")
+            self.warn_lbls[it["key"]] = lb
+        try: w.pack(fill="x", padx=12, pady=(8, 0), after=self.wal)
+        except Exception: pass
+
+    def _warn_fold(self):
+        self.fold = not self.fold; self._wsig = None; self._warn_build()
+
+    def _sec(self):
+        if not self.alive(): return
+        try: self._tick_texts()
+        except Exception: log("vt tick:", traceback.format_exc())
+        try:
+            d = getattr(self.app, "dockp", None)
+            if d: d.vt_tick()                                                   # ô máy đang mở: đếm ngược hạn trên thanh thông tin · Ngăn kéo Công cụ
+        except Exception: log("vt dock tick:", traceback.format_exc())
+        try: self._remind()
+        except Exception: log("vt remind:", traceback.format_exc())
+        try: self.frm.after(1000, self._sec)
+        except Exception: pass
+
+    def _tick_texts(self):
+        """1 giây / lần: đếm ngược ở thẻ gập · ô Thời hạn · thanh cảnh báo. Máy đổi mức (vàng → đỏ…) → xếp lại chồng thẻ."""
+        relvl = False
+        for it in self.items:
+            if not it.get("exp") or not it.get("lvl_ok"): continue
+            left = left_secs(it["exp"])
+            if left > 172800 + 2 and not it["lvl"]: continue
+            it["left"] = left
+            if vt_level(left) != it["lvl"]: it["lvl"] = vt_level(left); relvl = True
+            d = self.cards.get(it["key"])
+            if d and d.get("rt") is not None and not d.get("big"):
+                t = self._right_txt(it)
+                if d["cv"].itemcget(d["rt"], "text") != t:
+                    d["cv"].itemconfigure(d["rt"], text=t); bb = d["cv"].bbox(d["rt"])
+                    if bb: d["cv"].coords(d["dot"], bb[0] - self.tk.px(4), d["cv"].coords(d["dot"])[1])
+            if d and d.get("term") is not None:
+                t = vt_term(it)
+                if d["term"].cget("text") != t: d["term"].config(text=t)
+            lb = self.warn_lbls.get(it["key"])
+            if lb is not None:
+                t = self._warn_when(it, getattr(self, "_warn_more", 0))
+                if lb.cget("text") != t: lb.config(text=t)
+        if relvl:
+            self.items = vt_sort(self.items); self._stack(); self._warn_build()
+
+    # ---------- nhắc hạn theo mốc (#111) ----------
+    def _remind(self, now=None):
+        """Tới mốc 48h · 36h · 24h · 18h · 12h · 6h · 3h · 1h · 15 phút trước hạn → hộp nhắc nổi KHÔNG chặn + nháy thanh tác vụ.
+           Mỗi mốc của mỗi máy (theo hạn hiện tại — gia hạn xong thì tính lại) chỉ nhắc 1 lần, nhớ trong settings.json "exp_noti".
+           Nhiều máy tới mốc cùng lúc → gộp 1 hộp. Trả danh sách máy vừa nhắc."""
+        now = time.time() if now is None else now
+        if now - getattr(self, "_rm_t", 0.0) < 5: return []
+        self._rm_t = now
+        due = []
+        for it in self.items:
+            if not it.get("exp") or not it.get("lvl_ok") or not it["acts"].get("renew"): continue
+            m = vt_mark(left_secs(it["exp"]))
+            if m: due.append((it, m, f"{it['key']}|{it['exp']}|{m}"))
+        if not due: return []
+        pf = prefs(); seen = pf.get("exp_noti") if isinstance(pf.get("exp_noti"), dict) else {}
+        new = [x for x in due if x[2] not in seen]
+        if not new: return []
+        seen = {k: v for k, v in seen.items() if now - num(v) < 4 * 86400}           # bỏ mốc cũ hơn 4 ngày cho file gọn
+        for _it, _m, k in new: seen[k] = int(now)
+        prefs({"exp_noti": seen})
+        items = [x[0] for x in new]
+        self._notice(items, min(x[1] for x in new), len({x[1] for x in new}) > 1)
+        flash_window(self.app.root)
+        return items
+
+    def _notice(self, items, m, mixed=False):
+        """Hộp nhắc nổi góc dưới trái (KHÔNG chặn bấm chỗ khác): mỗi máy 1 dòng + [Gia hạn] · [Để sau] · tự ẩn sau 3 phút
+           (thanh cảnh báo đỏ / vàng dưới Thẻ ví vẫn còn)."""
+        app, tk = self.app, self.tk; self._notice_close()
+        lv = [vt_level(left_secs(it["exp"])) for it in items]; col = BAD if 2 in lv else WARN
+        px = getattr(tk, "px", lambda n: int(n))
+        c = self._nt = tk.Frame(app.root, bg=CARD, highlightbackground=col, highlightthickness=2, radius=16, class_="Modal")
+        hd = tk.Frame(c, bg=CARD); hd.pack(fill="x", padx=14, pady=(12, 0))
+        tk.Label(hd, text="⏰", font=("Segoe UI Emoji", 13), fg=col, bg=CARD).pack(side="left", padx=(0, 8))
+        x = tk.Label(hd, text="✕", font=(FONT, 10, "bold"), fg=DIM, bg=CARD, cursor="hand2"); x.pack(side="right")
+        x.bind("<Button-1>", lambda e: self._notice_close())
+        n = len(items)
+        tk.Label(hd, text=L("Máy sắp hết hạn", "Machine expiring soon") if n == 1 else L(f"{n} máy sắp hết hạn", f"{n} machines expiring soon"),
+                 font=vt_font("semi", 11), fg=TXT, bg=CARD, anchor="w").pack(side="left", fill="x", expand=True)
+        fitwrap(tk.Label(c, text=L("Các máy dưới đây sắp hết hạn — gia hạn để giữ máy và dữ liệu.", "These machines expire soon — renew to keep them and their data.") if mixed
+                         else L(f"Còn dưới {vt_mark_txt(m)} — gia hạn để giữ máy và dữ liệu.", f"Less than {vt_mark_txt(m)} left — renew to keep the machine and its data."),
+                         font=(FONT, 9), fg=DIM, bg=CARD, anchor="w", justify="left", wraplength=260)).pack(fill="x", padx=14, pady=(4, 0))
+        for it, lvl in list(zip(items, lv))[:5]:
+            r = tk.Frame(c, bg=CARD); r.pack(fill="x", padx=14, pady=(8, 0))
+            app.btn(r, L("Gia hạn", "Renew"), lambda it=it: (self._notice_close(), self.renew(it)), "danger" if lvl == 2 else "soft", padx=10, pady=3,
+                    font=(FONT, 8, "bold")).pack(side="right", padx=(8, 0))
+            tx = tk.Frame(r, bg=CARD); tx.pack(side="left", fill="x", expand=True)
+            tk.Label(tx, text=self.fit(it["name"], vt_font("semi", 9), px(190)), font=vt_font("semi", 9), fg=TXT, bg=CARD, anchor="w").pack(fill="x")
+            tk.Label(tx, text=vt_term(it), font=(FONT, 8), fg=BAD if lvl == 2 else WARN, bg=CARD, anchor="w").pack(fill="x")
+        if n > 5: tk.Label(c, text=L(f"+{n - 5} máy khác — xem thanh cảnh báo", f"+{n - 5} more — see the warning bar"), font=(FONT, 8), fg=DIM, bg=CARD, anchor="w").pack(fill="x", padx=14, pady=(6, 0))
+        bb = tk.Frame(c, bg=CARD); bb.pack(fill="x", padx=14, pady=(10, 12))
+        app.btn(bb, L("Để sau", "Later"), self._notice_close, "ghost", padx=12, pady=5, font=(FONT, 9, "bold")).pack(side="right")
+        try:
+            W = min(px(330), max(px(240), app.root.winfo_width() - px(24)))
+            c.place(in_=app.root, x=px(12), rely=1.0, y=-px(12), anchor="sw", width=W); c.lift()
+            self._nt_job = c.after(180000, self._notice_close)
+        except Exception: log("vt notice:", traceback.format_exc())
+        return c
+
+    def _notice_close(self):
+        c = getattr(self, "_nt", None); self._nt = None
+        if c is not None:
+            try: c.destroy()
+            except Exception: pass
+
+    # ---------- vùng phải: chào · ưu đãi · Thuê nhanh · phím tắt ----------
+    def _build_right(self):
+        app, tk, R = self.app, self.tk, self.right
+        self.rcv = cv = tk.Canvas(R, bg=BG, highlightthickness=0); sb = tk.Scrollbar(R, orient="vertical", command=cv.yview)
+        self.page = pg = tk.Frame(cv, bg=BG); pid_ = cv.create_window((0, 0), window=pg, anchor="nw")
+        pg.bind("<Configure>", lambda e: cv.configure(scrollregion=cv.bbox("all")), add="+")
+        def fitw(e):
+            w = min(e.width - tk.px(28), tk.px(820)); cv.coords(pid_, max(tk.px(14), (e.width - w) // 2), 0); cv.itemconfigure(pid_, width=max(1, w))
+        cv.bind("<Configure>", fitw, add="+")
+        cv.configure(yscrollcommand=sb.set); cv.pack(side="left", fill="both", expand=True); sb.pack(side="right", fill="y")
+        app.scrollers[str(cv)] = cv; app.scrollers[str(R)] = cv; app.scrollers[str(app.root)] = cv
+        hd = tk.Frame(pg, bg=BG); hd.pack(fill="x", padx=8, pady=(16, 0))
+        self.hello = tk.Label(hd, text=L("Xin chào 👋", "Hello 👋"), font=vt_font("xb", 17), fg=TXT, bg=BG, anchor="w"); self.hello.pack(fill="x")
+        fitwrap(tk.Label(hd, text=L("Bấm 1 thẻ ở cột trái để bung, rồi ▶ Mở máy — máy hiện ngay trong cửa sổ này, cột trái vẫn đổi máy được.",
+                                    "Click a card on the left to expand it, then ▶ Open machine — it opens right in this window and you can still switch from the left."),
+                         font=(FONT, 9), fg=DIM, bg=BG, anchor="w", justify="left", wraplength=560)).pack(fill="x", pady=(2, 0))
+        lk = tk.Frame(pg, bg=BG); lk.pack(fill="x", padx=8, pady=(6, 0))
+        for t, fn, c in ((L("🎨 Giao diện", "🎨 Appearance"), lambda: LookDlg(app), ACC), ("🌐 English" if LANG == "vi" else "🌐 Tiếng Việt",
+                          lambda: app.set_lang("en" if LANG == "vi" else "vi"), DIM), (L("Mở web ↗", "Open website ↗"), lambda: webbrowser.open(WEB), ACC),
+                         (L("Đăng xuất", "Log out"), app.logout, DIM)):
+            x = tk.Label(lk, text=t, font=(FONT, 9), fg=c, bg=BG, cursor="hand2"); x.pack(side="left", padx=(0, 14))
+            x.bind("<Button-1>", lambda e, fn=fn: fn())
+        app.zl_lbl = tk.Label(lk, text=L("💬 Nhóm Zalo ↗", "💬 Zalo group ↗"), font=(FONT, 9), fg=ACC, bg=BG, cursor="hand2"); app._zl_on = False
+        app.zl_lbl.bind("<Button-1>", lambda *_: webbrowser.open(app._zl_url) if getattr(app, "_zl_url", "") else None)
+        app._paint_site()
+        app.tick_slot = tk.Frame(pg, bg=BG); app.tick_slot.pack(fill="x")      # 📣 dòng chữ chạy ưu đãi (mã cũ)
+        app.ticker = Ticker(app, app.tick_slot); app._offers_sig = None
+        app.promo_bar = tk.Label(pg, text="", font=app.f_s, fg=DIM, bg=BG, cursor="hand2")
+        app.promo_bar.bind("<Button-1>", lambda *_: app.toggle_promo()); app._promo_sig = None
+        app.wheel_slot = tk.Frame(pg, bg=BG); app.wheel_slot.pack(fill="x", padx=8)
+        app._paint_wheel()
+        app.offers_slot = tk.Frame(pg, bg=BG); app.offers_slot.pack(fill="x", padx=8)
+        app._paint_offers()
+        app.list_wrap = tk.Frame(pg, bg=BG, height=1); app.list_wrap.pack(fill="x")
+        app._paint_promo()
+        self._rent_card(pg)
+        self._tips(pg)
+
+    def _hello(self):
+        n = self._who(); sig = (n, LANG)
+        if sig == self._hsig: return
+        self._hsig = sig
+        try: self.hello.config(text=L(f"Xin chào, {n} 👋", f"Hello, {n} 👋") if n else L("Xin chào 👋", "Hello 👋"))
+        except Exception: pass
+        self._wal_draw()
+
+    def _tips(self, pg):
+        tk = self.tk
+        c = tk.Frame(pg, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=18); c.pack(fill="x", padx=8, pady=(12, 18))
+        tk.Label(c, text="⌨  " + L("Phím tắt khi đang dùng máy", "Shortcuts while using a machine"), font=vt_font("semi", 11), fg=TXT, bg=CARD,
+                 anchor="w").pack(fill="x", padx=16, pady=(12, 6))
+        g = tk.Frame(c, bg=CARD); g.pack(fill="x", padx=16, pady=(0, 14))
+        for i, (kk, t) in enumerate(vt_keys()):
+            cell = tk.Frame(g, bg=CARD); cell.grid(row=i // 2, column=i % 2, sticky="w", padx=(0, 18), pady=3)
+            tk.Label(cell, text=kk, font=(FONT, 8, "bold"), tint=ACC, padx=7, pady=1).pack(side="left")
+            tk.Label(cell, text=t, font=(FONT, 9), fg=DIM, bg=CARD).pack(side="left", padx=(6, 0))
+
+    def _rent_card(self, pg):
+        """Thuê nhanh (#108 · 2.5): 4 tab sản phẩm · CP: Android (chọn sẵn 12) + thời hạn + gói + Tạm tính · 3 tab còn lại: gói chính + giá
+           · [Thuê ngay] mở ĐÚNG hộp đặt hàng hiện có, chọn sẵn các lựa chọn."""
+        tk = self.tk
+        c = tk.Frame(pg, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=18); c.pack(fill="x", padx=8, pady=(14, 0))
+        hd = tk.Frame(c, bg=CARD); hd.pack(fill="x", padx=16, pady=(14, 0))
+        tk.Label(hd, text=L("Thuê thêm máy", "Rent another machine"), font=vt_font("xb", 14), fg=TXT, bg=CARD, anchor="w").pack(side="left")
+        self.rent_stock = tk.Label(hd, text="", font=(FONT, 8, "bold"), fg=DIM, bg=CARD); self.rent_stock.pack(side="right")
+        self.rent_tabs = tk.Frame(c, bg=CARD); self.rent_tabs.pack(fill="x", padx=16, pady=(10, 0))
+        self.rent_body = tk.Frame(c, bg=CARD); self.rent_body.pack(fill="x", padx=16, pady=(8, 16))
+        self._rent_build()
+
+    def _rent_tabs_build(self):
+        app = self.app
+        for w in self.rent_tabs.winfo_children(): w.destroy()
+        for i, p in enumerate(VT_PRODUCTS):
+            self.rent_tabs.grid_columnconfigure(i, weight=1, uniform="vtr")
+            app.btn(self.rent_tabs, p["icon"] + " " + vt_ptab(p), lambda k=p["k"]: self._rent_set("tab", k), "primary" if p["k"] == self.rent_tab else "soft",
+                    padx=4, pady=5, font=(FONT, 9, "bold")).grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 4, 0))
+
+    def _rent_set(self, k, v):
+        if k == "tab": self.rent_tab = v
+        else: self.rs[k] = v
+        self._rent_build()
+
+    def _rent_fetch(self, force=False):
+        fresh = VT_RENT["v"] is not None and time.time() - VT_RENT["t"] < 300
+        if fresh and not force:
+            if self._rent_t != VT_RENT["t"]: self._rent_t = VT_RENT["t"]; self._rent_build(); self._stack()
+            return
+        if VT_RENT["busy"] or (not force and time.time() - VT_RENT["try"] < 30): return
+        VT_RENT["busy"] = True; VT_RENT["try"] = time.time()
+        def job():
+            try: vt_rent_load(self.app, True)
+            except Exception: log("vt rent:", traceback.format_exc())
+            finally: VT_RENT["busy"] = False
+            self.app.ui(lambda: self.alive() and self._rent_fetch())
+        threading.Thread(target=job, daemon=True).start()
+
+    def _rent_build(self):
+        app, tk, box = self.app, self.tk, self.rent_body
+        try:
+            if box is None or not box.winfo_exists(): return
+        except Exception: return
+        for w in box.winfo_children(): w.destroy()
+        self._rent_tabs_build()
+        v = VT_RENT["v"]; k = self.rent_tab
+        if v is None:
+            tk.Label(box, text=L("Đang tải bảng giá…", "Loading prices…"), font=(FONT, 10), fg=DIM, bg=CARD).pack(pady=16); return
+        prof = getattr(app, "prof", None) or v.get("prof") or {}
+        sk = vt_stock(k, v, prof)
+        self.rent_stock.config(text=("● " + sk[0]) if sk else "", fg=sk[1] if sk else DIM)
+        rows = vt_rows(k, v, prof)
+        try:
+            if k == "cp": return self._rent_cp(box, v, prof, rows)
+        except Exception: log("vt rent cp:", traceback.format_exc())
+        if not rows:
+            fitwrap(tk.Label(box, text=L("Chưa đọc được gói — bấm Mở trang thuê để xem.", "Plans aren't loaded — open the rental page to see them."), font=(FONT, 9),
+                             fg=DIM, bg=CARD, anchor="w", justify="left", wraplength=400)).pack(fill="x", pady=(6, 0))
+            return self._rent_foot(box, vt_pname(vt_prod(k)), "", lambda: vt_go(app, k))
+        cur = self.rs.get(k) if any(r["id"] == self.rs.get(k) for r in rows) else next((r["id"] for r in rows if r.get("ok")), rows[0]["id"])
+        self.rs[k] = cur
+        for r in rows[:6]: vt_plan_row(app, box, r, r["id"] == cur, lambda r=r: self._rent_set(k, r["id"])).pack(fill="x", pady=3)
+        row = next(r for r in rows if r["id"] == cur)
+        lab = (f"{row['spec']} · {row['name']}" if k == "vps" and row.get("spec") else row["name"])
+        amt = ((L("từ ", "from ") if row.get("from") else "") + vnd(row["price"]) + (row.get("unit") or "")) if row.get("price") else ""
+        self._rent_foot(box, lab, amt, lambda: vt_go(app, k, row))
+
+    def _rent_cp(self, box, v, prof, rows):
+        app, tk = self.app, self.tk; pr = v.get("pr") or {}; st = v.get("st") or {}; rs = self.rs
+        if not pr or not rows:
+            tk.Label(box, text=L("Chưa đọc được bảng giá — bấm Thuê ngay để mở trang thuê.", "Prices aren't loaded — click Rent now to open the rental page."),
+                     font=(FONT, 9), fg=DIM, bg=CARD, anchor="w").pack(fill="x", pady=(6, 0))
+            return self._rent_foot(box, "Cloud Phone", "", lambda: vt_go(app, "cp"))
+        avs = and_list(pr)
+        if rs["and"] not in avs: rs["and"] = AND_DEF if AND_DEF in avs else avs[0]
+        lo, hi = int(num(pr.get("min_days"))) or 1, int(num(pr.get("max_days"))) or 90
+        days = [d for d in VT_DAYS if lo <= d <= hi] or [lo]
+        if rs["days"] not in days: rs["days"] = 30 if 30 in days else days[-1]
+        self._chip_row(box, L("Hệ điều hành", "Operating system"), [(a, f"Android {a}" + (L(" · Mặc định", " · Default") if a == AND_DEF else "")) for a in avs],
+                       rs["and"], lambda a: self._rent_set("and", a))
+        self._chip_row(box, L("Thời hạn", "Duration"), [(d, vt_days(d)) for d in days], rs["days"], lambda d: self._rent_set("days", d))
+        cur = rs["tier"] if any(r["id"] == rs["tier"] for r in rows) else next((r["id"] for r in rows if r.get("badge")), rows[0]["id"])
+        rs["tier"] = cur
+        tk.Label(box, text=L("Gói", "Plan"), font=(FONT, 8, "bold"), fg=DIM, bg=CARD, anchor="w").pack(fill="x", pady=(8, 2))
+        for r in rows: vt_plan_row(app, box, r, r["id"] == cur, lambda r=r: self._rent_set("tier", r["id"])).pack(fill="x", pady=3)
+        row = next(r for r in rows if r["id"] == cur); t = row["t"]
+        ands = [a for a in avs if t["ram"] <= and_lim(pr, a)[0] and t["cpu"] <= and_lim(pr, a)[1]]        # như OrderDlg.pick_tier: bản Android không đủ trần → chuyển bản
+        av = rs["and"]
+        if ands and av not in ands:
+            fr = [a for a in ands if not and_why(st, a, t["ram"], t["cpu"])] or ands; av = AND_DEF if AND_DEF in fr else fr[0]
+        ar, ac = and_lim(pr, av); cl = lambda x, a, b: max(int(num(a)), min(int(b), x))
+        tot = qd_apply(ctv(prof, per_day(pr, cl(t["ram"], pr.get("min_ram"), ar), cl(t["cpu"], pr.get("min_cpu"), ac)) * rs["days"]), "cp", 1)
+        pre = {"android": av, "days": rs["days"], "tier": cur}
+        self._rent_foot(box, f"{row['name']} · " + vt_days(rs["days"]) + f" · Android {av}", vnd(tot), lambda: vt_go(app, "cp", pre=pre))
+
+    def _chip_row(self, box, title, items, cur, fn):
+        tk = self.tk
+        tk.Label(box, text=title, font=(FONT, 8, "bold"), fg=DIM, bg=CARD, anchor="w").pack(fill="x", pady=(6, 3))
+        r = tk.Frame(box, bg=CARD); r.pack(fill="x")
+        for val, lab in items:
+            self.app.btn(r, lab, lambda v_=val: fn(v_), "primary" if val == cur else "soft", padx=10, pady=4, font=(FONT, 9, "bold")).pack(side="left", padx=(0, 6), pady=2)
+
+    def _rent_foot(self, box, label, amount, go):
+        tk = self.tk
+        ft = tk.Frame(box, bg=CARD); ft.pack(fill="x", pady=(12, 0))
+        tk.Frame(ft, bg=LINE, height=1).pack(fill="x", pady=(0, 10))
+        lf = tk.Frame(ft, bg=CARD); lf.pack(side="left", fill="x", expand=True)
+        tk.Label(lf, text=label, font=(FONT, 8), fg=DIM, bg=CARD, anchor="w").pack(fill="x")
+        if amount: tk.Label(lf, text=amount, font=vt_font("xb", 15), fg=MONEY, bg=CARD, anchor="w").pack(fill="x")
+        self.app.btn(ft, "＋  " + L("Thuê ngay", "Rent now"), go, padx=16, pady=8).pack(side="right")
+
+
+class RentHubDlg(Dlg):
+    """🛒 Thuê máy (#109): 4 sản phẩm đúng thứ tự Cloud Phone → VPS GPU → VPS ảo hoá → Cloud thật (tên · dòng phụ · mô tả · "Từ X đ/ngày" · tồn kho · [Xem gói])
+       · thanh tab 4 sản phẩm dính trên cùng (bấm = cuộn mượt tới mục) · mỗi sản phẩm 1 mục: gói chính + giá, bấm mở ĐÚNG trang thuê hiện có
+       · "Dịch vụ khác" (Proxy) ở cuối — không làm mất sản phẩm đang có."""
+    def __init__(self, app, k=None):
+        super().__init__(app, L("Thuê máy", "Rent a machine"), 1000, 820)
+        self.k = k if k in [p["k"] for p in VT_PRODUCTS] else "cp"; self.v = None; self.secs = {}; self.cards = {}; self.ncol = 0
+        self.tabs = app.tk.Frame(self.win, bg=BG)
+        try: self.tabs.pack(side="top", fill="x", padx=18, pady=(4, 6), before=self.body.master.master)
+        except Exception: self.tabs.pack(side="top", fill="x")
+        self._tabs()
+        self.loading(L("Đang tải bảng giá…", "Loading prices…"))
+        self.bg(lambda: vt_rent_load(app, True), self._loaded, lambda m: self.loading(m))
+
+    def _tabs(self):
+        app = self.app
+        for w in self.tabs.winfo_children(): w.destroy()
+        for i, p in enumerate(VT_PRODUCTS):
+            self.tabs.grid_columnconfigure(i, weight=1, uniform="vtt")
+            app.btn(self.tabs, p["icon"] + "  " + vt_pname(p), lambda k=p["k"]: self.go(k), "primary" if p["k"] == self.k else "soft", padx=8, pady=6,
+                    font=(FONT, 10, "bold")).grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 6, 0))
+
+    def _loaded(self, v):
+        self.v = v or {}; self.clear(); tk, app = self.app.tk, self.app
+        prof = getattr(app, "prof", None) or self.v.get("prof") or {}
+        hd = tk.Frame(self.body, bg=BG); hd.pack(fill="x", padx=18, pady=(10, 0))
+        tk.Label(hd, text=L("Thuê máy", "Rent a machine"), font=vt_font("xb", 20), fg=TXT, bg=BG, anchor="w").pack(fill="x")
+        tk.Label(hd, text=L("4 dịch vụ CloudBlue — chọn đúng loại bạn cần", "4 CloudBlue services — pick the one you need"), font=(FONT, 10), fg=DIM, bg=BG,
+                 anchor="w").pack(fill="x")
+        self.grid = tk.Frame(self.body, bg=BG); self.grid.pack(fill="x", padx=12, pady=(12, 4))
+        for p in VT_PRODUCTS: self.cards[p["k"]] = self._card(p, prof)
+        self.grid.bind("<Configure>", lambda e: self._lay(), add="+"); self._lay(True)
+        for p in VT_PRODUCTS: self.secs[p["k"]] = self._sec(p, prof)
+        self._other()
+        if self.k != "cp": self.app.root.after(120, lambda: self.alive and self.go(self.k))
+
+    def _lay(self, force=False):
+        """Máy tính rộng: 4 cột · hẹp: 2 × 2."""
+        try: n = 4 if self.grid.winfo_width() >= self.app.tk.px(860) or (force and self.pw_px >= self.app.tk.px(860)) else 2
+        except Exception: n = 2
+        if n == self.ncol and not force: return
+        self.ncol = n
+        for j in range(4): self.grid.grid_columnconfigure(j, weight=1 if j < n else 0, uniform="vtp" if j < n else "")
+        for i, p in enumerate(VT_PRODUCTS):
+            self.cards[p["k"]].grid(row=i // n, column=i % n, sticky="nsew", padx=6, pady=6)
+
+    def desc(self, p):
+        if p["k"] == "vps":
+            prod = ((self.v or {}).get("vps") or (None, None))[1]
+            ds = vps_texts(prod)[1] if prod else ""
+            if ds: return ds if len(ds) <= 110 else ds[:108].rstrip() + "…"
+        return vt_pdesc(p)
+
+    def fits(self, p):
+        """2–3 gạch "Phù hợp cho…" — chỉ lấy từ mô tả / đặc điểm đang có (gói Cloud Phone · cấu hình VPS GPU), không bịa."""
+        v = self.v or {}
+        if p["k"] == "cp":
+            out = []
+            for t in tiers_list(v.get("site") or {}):
+                for f in t.get("fit") or []:
+                    if f and f not in out: out.append(f)
+            return out[:3]
+        if p["k"] == "vps":
+            prod = (v.get("vps") or (None, None))[1]
+            return vps_texts(prod)[2][:3] if prod else []
+        return []
+
+    def _card(self, p, prof):
+        tk, app = self.app.tk, self.app; k = p["k"]; col = vt_pcol(p); sel = k == self.k
+        c = tk.Frame(self.grid, bg=CARD, highlightbackground=SEL_RING if sel else LINE, highlightthickness=2 if sel else 1, radius=16, cursor="hand2")
+        st = tk.Canvas(c, height=tk.px(5), bg=CARD, highlightthickness=0); st.pack(fill="x", padx=16, pady=(12, 0))
+        st.bind("<Configure>", lambda e, st=st, col=col: (st.delete("all"), st.create_rectangle(0, 0, e.width, e.height, fill=col, outline="")), add="+")
+        top = tk.Frame(c, bg=CARD); top.pack(fill="x", padx=16, pady=(10, 0))
+        tk.Label(top, text=p["icon"], font=("Segoe UI Emoji", 20), bg=CARD, fg=col).pack(side="left")
+        sk = vt_stock(k, self.v, prof)
+        if sk: tk.Label(top, text="● " + sk[0], font=(FONT, 8, "bold"), tint=sk[1], padx=8, pady=2).pack(side="right")
+        tk.Label(c, text=vt_pname(p), font=vt_font("xb", 14), fg=TXT, bg=CARD, anchor="w").pack(fill="x", padx=16, pady=(6, 0))
+        tk.Label(c, text=vt_psub(p), font=(FONT, 9), fg=col, bg=CARD, anchor="w").pack(fill="x", padx=16)
+        fitwrap(tk.Label(c, text=self.desc(p), font=(FONT, 9), fg=DIM, bg=CARD, anchor="nw", justify="left", wraplength=200, height=3)).pack(fill="x", padx=16, pady=(6, 0))
+        f = vt_from(k, self.v, prof)
+        tk.Label(c, text=(L("Từ ", "From ") + vnd(f) + L("/ngày", "/day")) if f else L("Xem giá trong trang thuê", "See prices inside"), font=vt_font("semi", 12),
+                 fg=MONEY, bg=CARD, anchor="w").pack(fill="x", padx=16, pady=(8, 0))
+        app.btn(c, L("Xem gói", "View plans"), lambda: vt_go(app, k), padx=14, pady=6, font=(FONT, 9, "bold")).pack(anchor="w", padx=16, pady=(10, 14))
+        vt_bind(c, lambda: self.go(k))
+        return c
+
+    def _sec(self, p, prof):
+        tk, app = self.app.tk, self.app; k = p["k"]; col = vt_pcol(p)
+        s = tk.Frame(self.body, bg=BG); s.pack(fill="x", padx=12, pady=(20, 0))
+        hd = tk.Frame(s, bg=BG); hd.pack(fill="x", padx=6)
+        tk.Label(hd, text=p["icon"], font=("Segoe UI Emoji", 16), bg=BG, fg=col).pack(side="left", padx=(0, 8))
+        tx = tk.Frame(hd, bg=BG); tx.pack(side="left", fill="x", expand=True)
+        tk.Label(tx, text=vt_pname(p), font=vt_font("xb", 14), fg=TXT, bg=BG, anchor="w").pack(fill="x")
+        tk.Label(tx, text=vt_psub(p) + " — " + self.desc(p), font=(FONT, 9), fg=DIM, bg=BG, anchor="w").pack(fill="x")
+        app.btn(hd, L("Mở trang thuê  →", "Open rental page  →"), lambda: vt_go(app, k), padx=12, pady=6, font=(FONT, 9, "bold")).pack(side="right")
+        fs = self.fits(p)
+        if fs:
+            tk.Label(s, text=L("Phù hợp cho:", "Good for:"), font=(FONT, 8, "bold"), fg=DIM, bg=BG, anchor="w").pack(fill="x", padx=(46, 6), pady=(6, 0))
+            for b in fs: tk.Label(s, text="•  " + str(b), font=(FONT, 9), fg=TXT, bg=BG, anchor="w").pack(fill="x", padx=(52, 6))
+        box = tk.Frame(s, bg=BG); box.pack(fill="x", pady=(8, 0))
+        rows = vt_rows(k, self.v, prof)
+        if not rows:
+            tk.Label(box, text=L("Chưa có gói nào mở bán — quay lại sau nhé.", "No plans on sale yet — check back later."), font=(FONT, 9), fg=DIM, bg=BG,
+                     anchor="w").pack(fill="x", padx=6)
+        for r in rows[:8]:
+            vt_plan_row(app, box, r, False, lambda r=r: vt_go(app, k, r, pre={"tier": r["id"]} if k == "cp" else None)).pack(fill="x", padx=6, pady=3)
+        return s
+
+    def _other(self):
+        """Dịch vụ khác (Proxy) — sản phẩm thứ 5 trên web: không nằm trong 4 mục chính nhưng không mất lối vào."""
+        tk, app = self.app.tk, self.app
+        s = tk.Frame(self.body, bg=BG); s.pack(fill="x", padx=12, pady=(24, 16))
+        tk.Label(s, text=L("Dịch vụ khác", "Other services"), font=vt_font("semi", 11), fg=DIM, bg=BG, anchor="w").pack(fill="x", padx=6)
+        c = tk.Frame(s, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=14); c.pack(fill="x", padx=6, pady=(6, 0))
+        r = tk.Frame(c, bg=CARD); r.pack(fill="x", padx=14, pady=10)
+        tk.Label(r, text="🌐", font=("Segoe UI Emoji", 14), bg=CARD, fg=ACC).pack(side="left", padx=(0, 10))
+        tx = tk.Frame(r, bg=CARD); tx.pack(side="left", fill="x", expand=True)
+        tk.Label(tx, text=L("Proxy riêng", "Private proxy"), font=vt_font("semi", 10), fg=TXT, bg=CARD, anchor="w").pack(fill="x")
+        tk.Label(tx, text=L("Proxy dân cư — mua trên web, gắn cho từng máy ở Công cụ › Proxy riêng của máy.",
+                            "Residential proxies — buy on the website, attach one to each machine in Tools › Machine proxy."), font=(FONT, 8), fg=DIM, bg=CARD,
+                 anchor="w").pack(fill="x")
+        app.btn(r, L("Mở trên web ↗", "Open on the website ↗"), lambda: webbrowser.open(WEB.rstrip("/") + "/#proxy-dan-cu"), "soft", padx=12, pady=6,
+                font=(FONT, 9, "bold")).pack(side="right")
+
+    def go(self, k):
+        """Bấm tab / thẻ sản phẩm → chọn + cuộn mượt tới mục của sản phẩm đó."""
+        self.k = k; self._tabs()
+        for kk, c in self.cards.items():
+            try: c.configure(highlightbackground=SEL_RING if kk == k else LINE, highlightthickness=2 if kk == k else 1)
+            except Exception: pass
+        sec = self.secs.get(k); cv = self.app.scrollers.get(str(self.win))
+        if sec is None or cv is None: return
+        try:
+            self.body.update_idletasks()
+            vt_scroll(self.app, cv, max(0, sec.winfo_y() - 8) / float(max(1, self.body.winfo_height())))
+        except Exception: pass
+
+
+# ---------------------------------------------------------------- 🧰 NGĂN KÉO CÔNG CỤ (12/12a · #108 · SPEC mục 2.7 + phần PC) — cột phải 296dp cạnh ô máy
+VT_DRAW_W = 296
+VT_TOOL_GROUPS = (("screen", "Màn hình", "Screen"), ("audio", "Âm thanh", "Sound"), ("keys", "Bàn phím & chữ", "Keyboard & text"),
+                  ("files", "Tệp & ứng dụng", "Files & apps"), ("win", "Cửa sổ / Tab", "Windows / tabs"), ("machine", "Máy", "Machine"),
+                  ("net", "Kết nối", "Connection"), ("auto", "Tự động (macro)", "Automation (macro)"))
+VT_K_PHONE, VT_K_ALL, VT_K_CP, VT_K_PC = ("cp", "real"), ("cp", "real", "vps", "vm"), ("cp",), ("vps", "vm")
+VT_QUICK = {"phone": ("back", "home", "recents", "paste", "shot", "full"), "pc": ("pc:back", "win", "pc:recents", "alttab", "paste", "full")}
+VT_SHORT = {"paste": ("Dán chữ", "Paste"), "shot": ("Chụp màn", "Screenshot"), "full": ("Toàn màn", "Full screen"), "win": ("Windows", "Windows"),
+            "pc:recents": ("Win+Tab", "Win+Tab"), "recents": ("Đa nhiệm", "Recents")}
+VT_NO_RECENT = ("close", "undock", "list", "minfo")
+
+
+def vt_tools():
+    """Mọi công cụ của Ngăn kéo: (khoá, icon, chữ Việt, chữ Anh, nhóm, loại máy dùng được, việc, phím tắt).
+       việc: ("v", k) = cửa sổ máy làm như bấm nút k trên thanh công cụ (IPC "tool") · ("t", thẻ) = trang Công cụ đúng thẻ · ("a", tên) = việc của app.
+       Phủ ĐỦ TOOLS · REAL_TOOLS · PC_TOOLS · ToolsDlg.TABS + hành động máy; loại máy đúng như bây giờ (bài kiểm test_pc_vtx2 đếm)."""
+    P, A, C, X = VT_K_PHONE, VT_K_ALL, VT_K_CP, VT_K_PC
+    return (
+        ("rotate", "⟳", "Xoay màn", "Rotate screen", "screen", C, ("v", "rotate"), ""),
+        ("full", "⛶", "Toàn màn hình", "Full screen", "screen", A, ("v", "full"), "F11"),
+        ("quality", "◐", "Chất lượng hình", "Picture quality", "screen", A, ("v", "quality"), ""),
+        ("fps", "🎞", "Khung hình / giây", "Frame rate", "screen", X, ("v", "fps"), ""),
+        ("shot", "📷", "Chụp màn hình", "Screenshot", "screen", P, ("v", "shot"), ""),
+        ("hide", "▭", "Ẩn / hiện thanh công cụ", "Hide / show the toolbar", "screen", A, ("v", "hide"), "F10"),
+        ("tab:screen", "📐", "Độ phân giải · độ rộng nhỏ nhất…", "Resolution · smallest width…", "screen", C, ("t", "screen"), ""),
+        ("audio", "🔊", "Âm lượng", "Volume", "audio", P, ("v", "audio"), ""),
+        ("mute", "🔇", "Tắt / bật tiếng", "Mute / unmute", "audio", P, ("v", "mute"), ""),
+        ("paste", "📋", "Dán chữ từ máy tính", "Paste text from this PC", "keys", A, ("v", "paste"), "Ctrl+V"),
+        ("back", "◁", "Quay lại", "Back", "keys", P, ("v", "back"), ""),
+        ("home", "○", "Màn chính", "Home", "keys", P, ("v", "home"), ""),
+        ("recents", "▢", "Đa nhiệm", "Recent apps", "keys", P, ("v", "recents"), ""),
+        ("pc:back", "⎋", "Esc", "Esc", "keys", X, ("v", "back"), ""),
+        ("win", "⊞", "Phím Windows", "Windows key", "keys", X, ("v", "win"), ""),
+        ("pc:recents", "▦", "Win+Tab", "Win+Tab", "keys", X, ("v", "recents"), ""),
+        ("alttab", "⇆", "Alt+Tab", "Alt+Tab", "keys", X, ("v", "alttab"), ""),
+        ("taskmgr", "📊", "Task Manager", "Task Manager", "keys", X, ("v", "taskmgr"), "Ctrl+Shift+Esc"),
+        ("tools", "🧰", "Trang Công cụ đầy đủ", "Full Tools page", "files", P, ("a", "tools"), ""),
+        ("tab:install", "📦", "Cài app (APK / link) · gửi tệp", "Install apps (APK / link) · send files", "files", P, ("t", "install"), ""),
+        ("tab:store", "🛍", "Kho app", "App store", "files", C, ("t", "store"), ""),
+        ("tab:apps", "📱", "Ứng dụng trong máy", "Apps on the machine", "files", P, ("t", "apps"), ""),
+        ("tab:clone", "🧬", "Clone tab (chạy nhiều bản 1 app)", "Clone tab (run an app several times)", "files", C, ("t", "clone"), ""),
+        ("tab:root", "🔓", "Root theo app", "Root per app", "files", C, ("t", "root"), ""),
+        ("winmini", "🗗", "Thu nhỏ tab", "Mini window tab", "win", C, ("v", "winmini"), ""),
+        ("wintile", "▤", "Sắp xếp tab", "Tile tabs", "win", C, ("v", "wintile"), ""),
+        ("swr", "↕", "Dải vuốt chuyển máy", "Swipe switcher strip", "win", ("cp", "vps", "vm"), ("v", "swr"), "Alt+PgUp/PgDn"),
+        ("undock", "⧉", "Mở cửa sổ riêng", "Open in its own window", "win", A, ("a", "undock"), ""),
+        ("close", "✕", "Đóng máy này (máy vẫn chạy)", "Close this machine (it keeps running)", "win", A, ("a", "close"), ""),
+        ("renew", "⏱", "Gia hạn máy này", "Renew this machine", "machine", A, ("a", "renew"), ""),
+        ("upgrade", "⬆", "Nâng cấp RAM / CPU", "Upgrade RAM / CPU", "machine", C, ("a", "upgrade"), ""),
+        ("switch", "🔁", "Đổi Android / máy chủ", "Change Android / server", "machine", C, ("a", "switch"), ""),
+        ("fpsdlg", "🎞", "Đổi FPS của máy", "Change the machine's FPS", "machine", C, ("a", "fpsdlg"), ""),
+        ("reboot", "⟳", "Khởi động lại", "Restart", "machine", P, ("a", "reboot"), ""),
+        ("power", "⏻", "Nguồn (bật · tắt · khởi động lại)", "Power (on · off · restart)", "machine", ("vps",), ("a", "power"), ""),
+        ("vmreset", "⟳", "Khởi động lại", "Restart", "machine", ("vm",), ("a", "vmreset"), ""),
+        ("tab:more", "⚙", "Khác: mở link, GPS, nút nguồn…", "More: open link, GPS, power key…", "machine", P, ("t", "more"), ""),
+        ("more", "⋯", "Tuỳ chọn khác của máy…", "More machine options…", "machine", A, ("a", "more"), ""),
+        ("minfo", "ℹ", "Thông tin máy", "Machine info", "machine", A, ("a", "minfo"), ""),
+        ("list", "☰", "Về danh sách máy", "Back to the machine list", "machine", A, ("a", "list"), ""),
+        ("info", "📈", "Thông số kết nối", "Connection stats", "net", A, ("v", "info"), "F3"),
+        ("reload", "↻", "Tải lại hình", "Reload the picture", "net", A, ("v", "reload"), "F5"),
+        ("keep", "🔗", "Giữ kết nối máy vừa rời 5 phút", "Keep the last phone connected 5 min", "net", P, ("v", "keep"), ""),
+        ("tab:proxy", "🌐", "Proxy riêng của máy", "Machine proxy", "net", C, ("t", "proxy"), ""),
+        ("macro", "🖱", "Auto click · macro", "Auto click · macro", "auto", A, ("v", "macro"), ""),
+    )
+
+
+class VtDrawer:
+    """🧰 Ngăn kéo Công cụ (12/12a · #108 · mục 2.7): cột phải 296dp cạnh các ô máy (DockPanel) · gập được (nhớ settings.json "vt_drawer") ·
+       trượt mượt bằng place() + after(16) ~10 khung, chậm dần. Tác động lên máy ĐANG CHỌN trong DockPanel: công cụ của cửa sổ máy qua IPC "tool" ·
+       trang Công cụ đúng thẻ · việc của app (gia hạn, nâng cấp, đổi Android, khởi động lại…). Ô "Tìm công cụ…" so bỏ dấu, KHÔNG tự focus ·
+       "Hay dùng" 4 công cụ gần nhất (settings.json "vt_recent") · 6 công cụ nhanh · nhóm có nhãn · phím tắt · trạng thái Bật / Tắt của công tắc."""
+    fobj = VtHome.fobj
+    fit = VtHome.fit
+
+    def __init__(self, dock):
+        self.dock = dock; self.app = app = dock.app; self.tk = tk = app.tk
+        self.px = getattr(tk, "px", lambda n: int(n)); dp = getattr(tk, "dp", 1.0)
+        self.w = int(VT_DRAW_W * dp); self.hw = self.px(26)
+        self.on = prefs().get("vt_drawer", True) is not False
+        self.shown = False; self.q = ""; self.sig = None; self.anim = None; self.inner = None; self._fo = {}
+        f = dock.frame
+        self.frm = tk.Frame(f, bg=VT_COL, highlightbackground=LINE, highlightthickness=1)
+        self.hdl = tk.Canvas(f, width=self.hw, bg=VT_COL, highlightthickness=0, cursor="hand2")
+        self.hdl.bind("<Configure>", lambda e: self._hdl_draw(), add="+")
+        self.hdl.bind("<Button-1>", lambda e: self.toggle(True))
+        self._build()
+
+    def pad(self): return self.w + self.px(10) if self.on else self.hw + self.px(6)
+
+    # ---------- khung ----------
+    def _build(self):
+        tk, app, f = self.tk, self.app, self.frm
+        hd = tk.Frame(f, bg=VT_COL); hd.pack(fill="x", padx=12, pady=(10, 0))
+        app.btn(hd, "›", lambda: self.toggle(False), "ghost", padx=10, pady=1, font=(FONT, 11, "bold")).pack(side="right")
+        tk.Label(hd, text="🧰 " + L("Công cụ", "Tools"), font=vt_font("xb", 12), fg=TXT, bg=VT_COL, anchor="w").pack(side="left")
+        self.who = tk.Label(f, text="", font=(FONT, 8), fg=DIM, bg=VT_COL, anchor="w"); self.who.pack(fill="x", padx=14, pady=(2, 0))
+        qb = tk.Frame(f, bg=VT_COL); qb.pack(fill="x", padx=12, pady=(8, 6))
+        self.qent = tk.Entry(qb, font=(FONT, 10), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
+        self.qent.pack(fill="x", ipady=4)
+        self.qent.bind("<KeyRelease>", lambda e: self._query(), add="+")
+        try: qbg = self.qent.cget("bg")
+        except Exception: qbg = CARD
+        self.qph = tk.Label(qb, text="🔎  " + L("Tìm công cụ…", "Search tools…"), font=(FONT, 9), fg=DIM, bg=qbg, cursor="xterm")
+        self.qph.bind("<Button-1>", lambda e: self.qent.focus_set())
+        self.qent.bind("<Configure>", lambda e: self._qph(), add="+")
+        wrap = tk.Frame(f, bg=VT_COL); wrap.pack(fill="both", expand=True)
+        self.cv = cv = tk.Canvas(wrap, bg=VT_COL, highlightthickness=0)
+        self.box = tk.Frame(cv, bg=VT_COL); bid = cv.create_window((0, 0), window=self.box, anchor="nw")
+        self.box.bind("<Configure>", lambda e: cv.configure(scrollregion=cv.bbox("all")), add="+")
+        cv.bind("<Configure>", lambda e: cv.itemconfigure(bid, width=e.width), add="+")
+        cv.pack(fill="both", expand=True)
+        app.scrollers[str(cv)] = cv; app.scrollers[str(f)] = cv
+
+    def _qph(self):
+        try:
+            if self.qent.get(): self.qph.place_forget()
+            else: self.qph.place(in_=self.qent, x=4, rely=0.5, anchor="w")
+        except Exception: pass
+
+    def _query(self):
+        q = self.qent.get(); self._qph()
+        if q != self.q: self.q = q; self.render()
+
+    def _hdl_show(self):
+        self.hdl.place(relx=1.0, x=0, y=0, relheight=1.0, width=self.hw, anchor="ne")
+        try: self.hdl.tk.call("raise", self.hdl._w)                       # Canvas.lift() là nâng hình vẽ — nâng chính ô vẽ phải gọi thẳng lệnh raise
+        except Exception: pass
+
+    def _hdl_draw(self):
+        cv = self.hdl
+        try: W, H = cv.winfo_width(), cv.winfo_height()
+        except Exception: return
+        if W < 4 or H < 40: return
+        cv.delete("all")
+        cv.create_line(1, 0, 1, H, fill=LINE)
+        cv.create_text(W // 2, self.px(18), text="‹", fill=ACC, font=(FONT, 13, "bold"))
+        cv.create_text(W // 2, H // 2, text="🧰  " + L("Công cụ", "Tools"), angle=90, fill=ACC, font=vt_font("semi", 9))
+
+    def show(self, want):
+        """DockPanel gọi (mở / đóng máy, đổi máy chọn, toàn màn): hiện / ẩn ngăn kéo (hoặc dải gập) và vẽ lại nếu cần."""
+        if not want:
+            if self.shown:
+                self.shown = False
+                for w in (self.frm, self.hdl):
+                    try: w.place_forget()
+                    except Exception: pass
+            return
+        if not self.shown:
+            self.shown = True
+            if self.on: self.frm.place(relx=1.0, x=0, y=0, relheight=1.0, width=self.w, anchor="ne"); self.frm.lift()
+            else: self._hdl_show()
+        self.render()
+
+    def toggle(self, on=None):
+        """Mở / gập ngăn kéo: vùng máy chừa chỗ trước (đổi cỡ màn máy 1 lần) rồi ngăn kéo trượt vào · gập: trượt ra rồi trả chỗ."""
+        on = (not self.on) if on is None else bool(on)
+        if on == self.on or not self.shown: return
+        self.on = on
+        try: prefs({"vt_drawer": on})
+        except Exception: pass
+        if on:
+            self.hdl.place_forget(); self.dock._relabel(); self.dock._place()
+            self.frm.place(relx=1.0, x=self.w, y=0, relheight=1.0, width=self.w, anchor="ne"); self.frm.lift()
+            self.sig = None; self.render(); self._slide(self.w, 0)
+        else:
+            def done():
+                try: self.frm.place_forget()
+                except Exception: pass
+                if self.shown and not self.on: self._hdl_show()
+                self.dock._relabel(); self.dock._place()
+            self._slide(0, self.w, done)
+
+    def _slide(self, a, b, done=None, n=10):
+        if self.anim is not None:
+            try: self.frm.after_cancel(self.anim)
+            except Exception: pass
+            self.anim = None
+        def step(i):
+            self.anim = None
+            try:
+                self.frm.place_configure(x=int(round(a + (b - a) * (1 - (1 - i / n) ** 3))))
+                if i < n: self.anim = self.frm.after(16, lambda: step(i + 1)); return
+            except Exception: pass
+            if done: done()
+        step(1)
+
+    # ---------- dữ liệu ----------
+    def _item(self, s):
+        vt = getattr(self.app, "vt", None)
+        if s is None or vt is None or not vt.alive(): return None
+        return next((x for x in vt.items if x.get("pid") == s.pid), None)
+
+    def _kind(self, s, it):
+        if it is not None: return it["k"]
+        if s is None: return "cp"
+        if s.pc: return "vps"
+        return "real" if (self.dock._row(s.pid) or {}).get("real_device") else "cp"
+
+    def _p(self, s, it):
+        return (it or {}).get("p") or (self.dock._row(s.pid) if s is not None else None) or {}
+
+    def _en(self, key, it, p):
+        """Bấm được không — đúng điều kiện như menu / thẻ máy cũ (máy khoá, đang đổi Android, đã hết hạn…)."""
+        app = self.app; a = (it or {}).get("acts") or {}
+        role = (getattr(app, "prof", None) or {}).get("role")
+        act = p.get("status") == "active"
+        if key.startswith("tab:") or key == "tools": return act and (not p.get("locked") or role == "admin")
+        if key == "renew": return bool(a.get("renew")) if it is not None else True
+        if key == "upgrade": return act and not p.get("locked") and not p.get("is_free") and p.get("pending_ram") is None
+        if key in ("switch", "fpsdlg"):
+            try: sw = app.switching(p)
+            except Exception: sw = False
+            return act and not p.get("locked") and not sw
+        if key == "reboot": return bool(a.get("reboot")) if it is not None else act
+        if key == "power": return bool(a.get("power")) and bool(a.get("power_ok"))
+        if key == "vmreset": return bool(a.get("reset"))
+        if key == "more": return bool(a.get("more")) if it is not None else True
+        return True
+
+    def _state(self, key, pf, kind):
+        """Chữ trạng thái bên phải dòng: công tắc → (Bật / Tắt, True / False) · mức đang chọn → (chữ, None) · không có → None."""
+        pc = kind in VT_K_PC
+        if key == "hide": on = not pf.get("bar_hidden")
+        elif key == "swr": on = pf.get("swr_on", True) is not False
+        elif key == "keep": on = pf.get("keep_alive", True) is not False
+        elif key == "info": on = bool(pf.get("info"))
+        elif key == "mute": on = pf.get("audio_on", True) is not False
+        elif key == "quality":
+            q = pf.get("pcq" if pc else "q", "auto")
+            return (T(dict(PC_QUALITIES if pc else QUALITIES).get(q, QUALITIES[0][1])), None)
+        elif key == "fps" and pc:
+            f = int(num(pf.get("pcf")))
+            return ((f"{f} FPS" if f else L("Theo mức nét", "Per quality")), None)
+        else: return None
+        return (L("Bật", "On") if on else L("Tắt", "Off"), on)
+
+    # ---------- vẽ ----------
+    def render(self, force=False):
+        """Vẽ lại khi đổi máy chọn / loại máy / chữ tìm / trạng thái công tắc / "Hay dùng" (so chữ ký — không nháy)."""
+        if not self.shown or not self.on: return
+        s = self.dock.cur; it = self._item(s); kind = self._kind(s, it); p = self._p(s, it); pf = prefs()
+        tools = [t for t in vt_tools() if kind in t[5]]
+        en = {t[0]: self._en(t[0], it, p) for t in tools}
+        st = {t[0]: self._state(t[0], pf, kind) for t in tools}
+        rec = [k for k in (pf.get("vt_recent") or []) if isinstance(k, str)]
+        sig = json.dumps([s.pid if s else None, s.name if s else "", kind, self.q, en, st, rec, LANG], default=str, sort_keys=True)
+        if not force and sig == self.sig: return
+        self.sig = sig; tk, app = self.tk, self.app
+        self.who.config(text=(L("Đang chỉnh: ", "For: ") + s.name + " · " + vt_pname(vt_prod(kind))) if s is not None else L("Chưa mở máy nào", "No machine open"))
+        old = self.inner; self.inner = box = tk.Frame(self.box, bg=VT_COL)
+        by = {t[0]: t for t in tools}
+        q = vt_fold(self.q).strip()
+        if q:
+            gl = {g[0]: L(g[1], g[2]) for g in VT_TOOL_GROUPS}
+            hit = [t for t in tools if q in vt_fold(" ".join((t[2], t[3], gl.get(t[4], ""), t[7])))]
+            if not hit: tk.Label(box, text=L("Không thấy công cụ nào.", "No tools match."), font=(FONT, 9), fg=DIM, bg=VT_COL).pack(pady=16)
+            else: self._card(box, hit, en, st)
+        else:
+            rc = [by[k] for k in rec if k in by and k not in VT_NO_RECENT][:4]
+            if rc:
+                self._label(box, L("Hay dùng", "Recently used"))
+                g = tk.Frame(box, bg=VT_COL); g.pack(fill="x", padx=12, pady=(0, 4))
+                for i, t in enumerate(rc):
+                    g.grid_columnconfigure(i % 2, weight=1, uniform="vtr")
+                    b = app.btn(g, t[1] + " " + self.fit(self._short(t), (FONT, 8, "bold"), self.px(100)), None, "soft", padx=6, pady=4, font=(FONT, 8, "bold"))
+                    b.config(command=(lambda t=t, b=b: self.run(t, b)))
+                    if not en.get(t[0]): b.config(state="disabled")
+                    b.grid(row=i // 2, column=i % 2, sticky="ew", padx=(0 if i % 2 == 0 else 4, 0), pady=2)
+            self._quick(box, [by[k] for k in VT_QUICK["pc" if kind in VT_K_PC else "phone"] if k in by], en)
+            for gk, gv, ge in VT_TOOL_GROUPS:
+                rows = [t for t in tools if t[4] == gk]
+                if not rows: continue
+                self._label(box, L(gv, ge)); self._card(box, rows, en, st)
+            self._label(box, L("Phím tắt (khi đang bấm vào màn máy)", "Shortcuts (while the machine screen has focus)"))
+            c = tk.Frame(box, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=12); c.pack(fill="x", padx=12, pady=(0, 12))
+            for k_, d_ in vt_keys():
+                r = tk.Frame(c, bg=CARD); r.pack(fill="x", padx=10, pady=(5, 0))
+                tk.Label(r, text=k_, font=(FONT, 8, "bold"), tint=ACC, padx=6, pady=1).pack(side="left")
+                tk.Label(r, text=d_, font=(FONT, 8), fg=TXT, bg=CARD, anchor="w").pack(side="left", fill="x", expand=True, padx=(8, 0))
+            tk.Frame(c, bg=CARD, height=6).pack()
+        box.pack(fill="x")
+        if old is not None:
+            try: old.destroy()
+            except Exception: pass
+
+    def _short(self, t):
+        v = VT_SHORT.get(t[0])
+        return L(v[0], v[1]) if v else L(t[2], t[3])
+
+    def _label(self, box, text):
+        self.tk.Label(box, text=text.upper(), font=vt_font("semi", 8), fg=DIM, bg=VT_COL, anchor="w").pack(fill="x", padx=14, pady=(10, 4))
+
+    def _quick(self, box, tl, en):
+        """6 công cụ nhanh (lưới 3 × 2): điện thoại Quay lại · Màn chính · Đa nhiệm · Dán chữ · Chụp màn · Toàn màn — máy PC: Esc · Windows · Win+Tab · Alt+Tab · Dán chữ · Toàn màn."""
+        tk = self.tk
+        g = tk.Frame(box, bg=VT_COL); g.pack(fill="x", padx=12, pady=(6, 0))
+        for i, t in enumerate(tl):
+            g.grid_columnconfigure(i % 3, weight=1, uniform="vtq")
+            ok = en.get(t[0], True)
+            c = tk.Frame(g, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=12, cursor="hand2" if ok else "")
+            c.grid(row=i // 3, column=i % 3, sticky="nsew", padx=(0 if i % 3 == 0 else 5, 0), pady=(0, 5))
+            a = tk.Label(c, text=t[1], font=("Segoe UI Emoji", 12), fg=ACC if ok else DIM, bg=CARD); a.pack(pady=(7, 0))
+            b = tk.Label(c, text=self.fit(self._short(t), (FONT, 8), self.px(80)), font=(FONT, 8), fg=TXT if ok else DIM, bg=CARD); b.pack(pady=(0, 7))
+            if ok: vt_bind(c, lambda t=t, c=c: self.run(t, c)); self._hover(c, (c, a, b))
+
+    def _card(self, box, rows, en, st):
+        tk = self.tk
+        c = tk.Frame(box, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=12); c.pack(fill="x", padx=12)
+        for i, t in enumerate(rows):
+            if i: tk.Frame(c, bg=LINE, height=1).pack(fill="x", padx=10)
+            ok = en.get(t[0], True); s_ = st.get(t[0])
+            r = tk.Frame(c, bg=CARD, cursor="hand2" if ok else ""); r.pack(fill="x", padx=2, pady=1)
+            ic = tk.Label(r, text=t[1], font=("Segoe UI Emoji", 10), fg=ACC if ok else DIM, bg=CARD, width=2); ic.pack(side="left", padx=(8, 4), pady=5)
+            ws = [r, ic]
+            if s_ is not None:
+                tk.Label(r, text=self.fit(s_[0], (FONT, 8, "bold"), self.px(92)), font=(FONT, 8, "bold"), tint=ACC if s_[1] is None else OK if s_[1] else DIM,
+                         padx=7, pady=1).pack(side="right", padx=(4, 8))
+            elif t[7]:
+                h = tk.Label(r, text=t[7], font=(FONT, 8), fg=DIM, bg=CARD); h.pack(side="right", padx=(4, 10)); ws.append(h)
+            nm = tk.Label(r, text=L(t[2], t[3]), font=(FONT, 9), fg=TXT if ok else DIM, bg=CARD, anchor="w"); nm.pack(side="left", fill="x", expand=True)
+            ws.append(nm)
+            if ok: vt_bind(r, lambda t=t, r=r: self.run(t, r)); self._hover(r, ws)
+        tk.Frame(c, bg=CARD, height=3).pack()
+
+    def _hover(self, w, ws):
+        def paint(on):
+            for x in ws:
+                try: x.config(bg=VT_CARD2 if on else CARD)
+                except Exception: pass
+        w.bind("<Enter>", lambda e: paint(True), add="+"); w.bind("<Leave>", lambda e: paint(False), add="+")
+
+    # ---------- làm ----------
+    def run(self, t, w=None):
+        """Bấm 1 công cụ → làm trên máy ĐANG CHỌN của DockPanel; nhớ vào "Hay dùng" (4 công cụ gần nhất)."""
+        s = self.dock.cur
+        if s is None: return
+        key, act = t[0], t[6]
+        if key not in VT_NO_RECENT:
+            try:
+                r = [key] + [k for k in (prefs().get("vt_recent") or []) if k != key]
+                prefs({"vt_recent": r[:4]})
+            except Exception: pass
+        try:
+            if act[0] == "v": self.dock.send_tool(act[1], s)
+            elif act[0] == "t": self._tab(s, act[1])
+            else: self._app(act[1], s, w)
+        except Exception: log("vt tool:", traceback.format_exc())
+        try: self.frm.after(500, self.render)                 # công tắc vừa bấm (cửa sổ máy ghi settings.json) → dòng đổi Bật / Tắt
+        except Exception: pass
+
+    def _tab(self, s, tab):
+        app = self.app; p = self._p(s, self._item(s))
+        if not p.get("id"): return
+        for x in list(getattr(app, "pages", [])):
+            if isinstance(x, ToolsDlg) and x.alive and str(x.p.get("id")) == str(p.get("id")):
+                try: x.close()
+                except Exception: pass
+        ToolsDlg(app, p, tab)
+
+    def _app(self, name, s, w=None):
+        app = self.app; it = self._item(s); p = self._p(s, it); vt = getattr(app, "vt", None)
+        if name == "tools": app.open_tools_page(p)
+        elif name == "undock": self.dock.undock(s)
+        elif name == "close": self.dock.close_one(s)
+        elif name == "renew":
+            if vt is not None and it is not None: vt.renew(it)
+            elif p.get("id"): app.open_renew(p)
+        elif name == "upgrade": app.open_upgrade(p)
+        elif name == "switch": app.open_switch(p)
+        elif name == "fpsdlg": FpsDlg(app, p)
+        elif name == "reboot": app.reboot(p)
+        elif name == "power": VpsPowerDlg(app, p)
+        elif name == "vmreset": vm_power(app, p, "reset")
+        elif name == "more":
+            if vt is not None and it is not None: vt.more(it, w if w is not None else self.frm)
+            else: app.more(p, w if w is not None else self.frm)
+        elif name == "minfo": self._minfo(s, it)
+        elif name == "list":
+            self.dock.set_list(True)
+            if vt is not None and it is not None: vt.expand(it["key"])
+
+    def _minfo(self, s, it):
+        """Thông tin máy: tên · loại · hệ điều hành · cấu hình · còn hạn · trễ mạng / FPS (khách — không đường đi / UDP)."""
+        st = s.stats if isinstance(getattr(s, "stats", None), dict) else {}
+        ln = [L("Tên: ", "Name: ") + (it["name"] if it else s.name)]
+        if it is not None:
+            ln += [L("Loại: ", "Type: ") + vt_pname(vt_prod(it["k"])) + " · " + vt_psub(vt_prod(it["k"])), L("Hệ điều hành: ", "OS: ") + (it["os"] or "—"),
+                   L("Cấu hình: ", "Specs: ") + (it["cfg"] or "—"), L("Thời hạn: ", "Term: ") + (vt_term(it) or "—")]
+        if st.get("ping") or st.get("fps"):
+            ln.append(L("Đường truyền: ", "Connection: ") + " · ".join(x for x in ((f"{int(st['ping'])} ms" if st.get("ping") else ""),
+                                                                                (f"{int(round(st.get('fps') or 0))} FPS")) if x))
+        Modal(self.app, L("Thông tin máy", "Machine info"), "\n".join(ln), "info")
 
 
 class Launcher:
@@ -11742,6 +13835,7 @@ class Launcher:
         if FROZEN and not tools_for: threading.Thread(target=cleanup_update_leftovers, daemon=True).start()   # dọn thư mục của lần cập nhật trước
         self.scrollers = {}; self._fast = None; self._q = queue.Queue(); self._logos = {}; self._list_sig = None
         self.root = tk.Tk(); self.root.title("CloudBlue PC"); self.root.configure(bg=BG)
+        fonts_pick(self.root)                             # 12/12a (#107): Tk thấy Be Vietnam Pro chưa (không thấy → Segoe UI) + chữ mặc định của Tk theo FONT
         self.scale = ui_scale() / 100.0 * UI_ZOOM         # 16/11: cỡ chữ khách tự chỉnh (🎨 Giao diện) — chữ Tk tính theo điểm nên nhân hệ số là to / nhỏ theo · 17/11c: × UI_ZOOM
         if abs(self.scale - 1.0) > 0.01:
             try: self.root.tk.call("tk", "scaling", float(self.root.tk.call("tk", "scaling")) * self.scale)
@@ -11751,7 +13845,8 @@ class Launcher:
         g = max(1.0, self.scale)                          # chữ to → cửa sổ rộng / cao theo (chữ nhỏ thì giữ cỡ cửa sổ cũ)
         try: sw_, sh_ = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
         except Exception: sw_, sh_ = 1920, 1080
-        self.root.geometry(f"{min(int(600 * g), max(480, sw_ - 40))}x{min(int(760 * g), max(540, sh_ - 80))}"); self.root.minsize(480, 540)
+        w0 = 600 if tools_for or vt_classic() else 1080          # 12/12a (#108): giao diện mới = cột Thẻ ví + vùng Thuê nhanh → cửa sổ rộng hơn
+        self.root.geometry(f"{min(int(w0 * g), max(480, sw_ - 40))}x{min(int(760 * g), max(540, sh_ - 80))}"); self.root.minsize(480, 540)
         self.root.bind_all("<MouseWheel>", self._wheel)
         self.root.after(40, self._pump)
         try:
@@ -11760,7 +13855,7 @@ class Launcher:
         except Exception: pass
         self._noel_ico = NOEL_ICON["on"]
         threading.Thread(target=lambda: (noel_fetch(), self._q.put(self._noel_icon_sync)), daemon=True).start()
-        self.f_h1 = ("Segoe UI", 18, "bold"); self.f_h2 = ("Segoe UI", 12, "bold"); self.f_t = ("Segoe UI", 10); self.f_s = ("Segoe UI", 9)
+        self.f_h1 = (FONT, 18, "bold"); self.f_h2 = (FONT, 12, "bold"); self.f_t = (FONT, 10); self.f_s = (FONT, 9)
         try: self.tk = tk = Skin(tk, self.root)                     # 17/11c: từ đây mọi cửa sổ dựng bằng widget đã "mặc áo" (bo góc, nút viên thuốc…)
         except Exception:
             log("skin:", traceback.format_exc()); self.tk = tk = PlainSkin(tk)   # vỏ lỗi → widget Tk thường, app vẫn dùng được
@@ -11816,7 +13911,8 @@ class Launcher:
                 elif p.page.winfo_manager(): p.page.place_forget()
             except Exception: pass
         try:
-            if top is None: self.body.place(relx=0.5, y=0, anchor="n", relheight=1, width=min(W, int(1180 * dp))); self.body.tkraise()
+            vt = getattr(self, "vt", None)                     # 12/12a (#108): giao diện mới phủ hết bề ngang (cột trái + vùng phải tự chia)
+            if top is None: self.body.place(relx=0.5, y=0, anchor="n", relheight=1, width=W if vt is not None and vt.alive() else min(W, int(1180 * dp))); self.body.tkraise()
             elif self.body.winfo_manager(): self.body.place_forget()
         except Exception: pass
         if getattr(self, "dockp", None): self.dockp.relayout()       # đang gắn máy: cột trái rộng theo trang đang mở
@@ -11899,6 +13995,8 @@ class Launcher:
         try:
             if getattr(self, "rows_last", None) is not None and hasattr(self, "list") and self.list.winfo_exists(): self.render(self.rows_last)   # thẻ máy đang mở ghi "Đang mở"
         except Exception: log("dock:", traceback.format_exc())
+        vt = getattr(self, "vt", None)
+        if vt is not None and vt.alive(): vt.dock_changed()      # 12/12a (#108): mở máy → ô máy chiếm bên phải, chỉ còn cột Thẻ ví · đóng hết → hiện lại Thuê nhanh
 
     def _wall_rows(self, rows):
         for p in list(self.pages):
@@ -11922,7 +14020,7 @@ class Launcher:
 
     def btn(self, parent, text, cmd, kind="primary", **kw):
         """Nút viên thuốc (17/11c): primary = xanh bóng · ghost / soft = nền tấm viền mảnh · danger = đỏ nhạt · flat = không viền · tint="#màu" = chip màu."""
-        o = dict(padx=14, pady=7, font=("Segoe UI", 10, "bold")); o.update(kw)
+        o = dict(padx=14, pady=7, font=(FONT, 10, "bold")); o.update(kw)
         return self.tk.Button(parent, text=text, command=cmd, kind=kind, **o)
 
     def ui(self, fn):
@@ -12092,7 +14190,7 @@ class Launcher:
 
     def more(self, p, widget):
         """Menu "Khác" của 1 máy: công cụ (xoay màn, độ rộng, cài app, ứng dụng, clone tab…), nâng cấp RAM/CPU, huỷ máy."""
-        m = self.tk.Menu(self.root, tearoff=0, bg=CARD, fg=TXT, activebackground=ACC, activeforeground=TXT, font=("Segoe UI", 10))
+        m = self.tk.Menu(self.root, tearoff=0, bg=CARD, fg=TXT, activebackground=ACC, activeforeground=TXT, font=(FONT, 10))
         m.add_command(label="✏️ Đổi tên máy…", command=lambda: self.rename(p))       # 24/11: khách tự đổi tên ĐT đám mây (máy chia sẻ không có menu này)
         m.add_separator()
         if p.get("real_device"):                    # 28/11 · SQL v70: 📱 máy THẬT — không công cụ giả lập / nâng cấp / đổi Android / FPS
@@ -12130,14 +14228,14 @@ class Launcher:
         self.logo(box, 72).pack(pady=(0, 10))
         hb = tk.Frame(box, bg=BG); hb.pack()                        # chữ "CloudBlue" 2 màu giống logo web
         for t, c in (("Cloud", TXT), ("Blue", BRAND)):
-            tk.Label(hb, text=t, font=("Segoe UI", 26, "bold"), fg=c, bg=BG, bd=0, padx=0, highlightthickness=0).pack(side="left")
+            tk.Label(hb, text=t, font=(FONT, 26, "bold"), fg=c, bg=BG, bd=0, padx=0, highlightthickness=0).pack(side="left")
         tk.Label(box, text="Điện thoại đám mây — điều khiển trên máy tính", font=self.f_t, fg=DIM, bg=BG).pack(pady=(2, 18))
         card = tk.Frame(box, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=20); card.pack(fill="x")     # 17/11c: tấm nổi bo góc như app điện thoại
         inn = tk.Frame(card, bg=CARD); inn.pack(fill="x", padx=20, pady=18)
         ents = {}
         for k, lab, show in (("email", "Email", ""), ("pw", "Mật khẩu", "•")):
             tk.Label(inn, text=lab, font=self.f_t, fg=DIM, bg=CARD, anchor="w").pack(fill="x")
-            e = tk.Entry(inn, font=("Segoe UI", 12), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat", show=show, width=30)
+            e = tk.Entry(inn, font=(FONT, 12), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat", show=show, width=30)
             e.pack(fill="x", ipady=6, pady=(4, 12)); ents[k] = e
         ents["email"].insert(0, prefs().get("email", ""))
         err = tk.Label(inn, text=msg, font=self.f_t, fg=BAD, bg=CARD, wraplength=320, justify="left"); err.pack(fill="x")
@@ -12164,21 +14262,24 @@ class Launcher:
     # ---------- danh sách máy ----------
     def show_list(self):
         """17/11c · bố cục giống app điện thoại: logo + CloudBlue · viên số dư / Blue ở góc phải · dòng chữ chạy bo tròn ·
-           "Máy của tôi" + chip Làm mới · thẻ máy bo góc · thanh nổi dưới cùng (Thuê máy · Nạp tiền · Nhập mã)."""
+           "Máy của tôi" + chip Làm mới · thẻ máy bo góc · thanh nổi dưới cùng (Thuê máy · Nạp tiền · Nhập mã).
+           12/12a (#108): mặc định là giao diện mới (VtHome) — khách chọn "Dùng giao diện cũ" (ui_classic) thì chạy Y NGUYÊN mã dưới đây."""
+        if not vt_classic(): return self._vt_show()
+        self.vt = None
         tk = self.tk; self.clear(); self._list_sig = None
         top = tk.Frame(self.body, bg=BG); top.pack(fill="x", padx=18, pady=(14, 0))
         self.logo(top).pack(side="left", padx=(0, 9))
         for t, c in (("Cloud", TXT), ("Blue", BRAND)):
-            tk.Label(top, text=t, font=("Segoe UI", 17, "bold"), fg=c, bg=BG, bd=0, padx=0, highlightthickness=0).pack(side="left")
+            tk.Label(top, text=t, font=(FONT, 17, "bold"), fg=c, bg=BG, bd=0, padx=0, highlightthickness=0).pack(side="left")
         bp = tk.Frame(top, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=99, cursor="hand2"); bp.pack(side="right")     # viên số dư — bấm để nạp tiền
         ci = tk.Label(bp, image=tk.coin(CARD), bg=CARD, bd=0, cursor="hand2"); ci.pack(side="left", padx=(10, 5), pady=5)
-        self.bal = tk.Label(bp, text="…", font=("Segoe UI", 11, "bold"), fg=MONEY, bg=CARD, cursor="hand2"); self.bal.pack(side="left", padx=(0, 13))
+        self.bal = tk.Label(bp, text="…", font=(FONT, 11, "bold"), fg=MONEY, bg=CARD, cursor="hand2"); self.bal.pack(side="left", padx=(0, 13))
         for w in (bp, ci, self.bal): w.bind("<Button-1>", lambda *_: self.open_topup())
         self.blue_btn = self.btn(top, "💎 Tích Blue", lambda: BlueDlg(self), tint=SKY, padx=12, pady=5)      # hiện khi máy chủ đã bật Tích Blue (SQL v27)
         sub = tk.Frame(self.body, bg=BG); sub.pack(fill="x", padx=18, pady=(8, 0))
         tk.Label(sub, text=self.auth.email, font=self.f_s, fg=DIM, bg=BG).pack(side="left")
-        self.btn(sub, "Đăng xuất", self.logout, "ghost", padx=10, pady=3, font=("Segoe UI", 9, "bold")).pack(side="right")
-        self.btn(sub, "🎨 Giao diện", lambda: LookDlg(self), "ghost", padx=10, pady=3, font=("Segoe UI", 9, "bold")).pack(side="right", padx=6)       # 16/11: cỡ chữ · ẩn / hiện ô ưu đãi
+        self.btn(sub, "Đăng xuất", self.logout, "ghost", padx=10, pady=3, font=(FONT, 9, "bold")).pack(side="right")
+        self.btn(sub, "🎨 Giao diện", lambda: LookDlg(self), "ghost", padx=10, pady=3, font=(FONT, 9, "bold")).pack(side="right", padx=6)       # 16/11: cỡ chữ · ẩn / hiện ô ưu đãi
         lk = tk.Label(sub, text="Mở web ↗", font=self.f_s, fg=ACC, bg=BG, cursor="hand2"); lk.pack(side="right", padx=(0, 8))
         lk.bind("<Button-1>", lambda *_: webbrowser.open(WEB))
         lg = tk.Label(sub, text="🌐 English" if LANG == "vi" else "🌐 Tiếng Việt", font=self.f_s, fg=DIM, bg=BG, cursor="hand2"); lg.pack(side="right", padx=(0, 14))
@@ -12192,8 +14293,8 @@ class Launcher:
         self._paint_update()
         hd = tk.Frame(self.body, bg=BG); hd.pack(fill="x", padx=18, pady=(12, 0))
         tk.Label(hd, text="Máy của tôi", font=self.f_h1, fg=TXT, bg=BG).pack(side="left")
-        self.btn(hd, "⟳ Làm mới", self.refresh, tint=SKY, padx=11, pady=4, font=("Segoe UI", 9, "bold")).pack(side="right")
-        self.btn(hd, L("▦ Xem tất cả", "▦ View all"), self.open_wall, tint=OK, padx=11, pady=4, font=("Segoe UI", 9, "bold")).pack(side="right", padx=(0, 8))   # 17/11d
+        self.btn(hd, "⟳ Làm mới", self.refresh, tint=SKY, padx=11, pady=4, font=(FONT, 9, "bold")).pack(side="right")
+        self.btn(hd, L("▦ Xem tất cả", "▦ View all"), self.open_wall, tint=OK, padx=11, pady=4, font=(FONT, 9, "bold")).pack(side="right", padx=(0, 8))   # 17/11d
         nav = tk.Frame(self.body, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=22)      # thanh nổi dưới cùng (giống thanh thẻ của app điện thoại)
         nav.pack(side="bottom", fill="x", padx=18, pady=(4, 14))
         navs = (("📱 Cloud Phone", self.open_order, "primary"), ("📲 Máy thật", lambda: RealOrderDlg(self), "primary"), ("🖥 VPS GPU", lambda: VpsBuyDlg(self), "primary"),
@@ -12224,6 +14325,14 @@ class Launcher:
         self._cards = []; self._ncol = 0; self.list.bind("<Configure>", lambda e: self._lay_cards(), add="+")
         self.list_wrap = self.list; self._paint_promo()
         self.msg = tk.Label(self.list, text="Đang tải…", font=self.f_t, fg=DIM, bg=BG); self.msg.pack(pady=30)
+        self.refresh()
+        self._tick()
+
+    def _vt_show(self):
+        """12/12a (#108): màn chính giao diện mới (Ví Thẻ Xếp v2) — xem VtHome. refresh() / _tick() / _paint_* dùng chung với giao diện cũ."""
+        self.clear(); self._list_sig = None
+        self.vt = VtHome(self)
+        self._layout_stage()
         self.refresh()
         self._tick()
 
@@ -12349,7 +14458,7 @@ class Launcher:
         def tile(col, icon, title, sub, cmd, edge):
             f = tk.Frame(slot, bg=CARD, highlightbackground=edge, highlightthickness=1, cursor="hand2")
             f.grid(row=0, column=col, sticky="nsew", padx=(0 if col == 0 else 6, 0), pady=(8, 0))
-            t1 = tk.Label(f, text=icon + "  " + title, font=("Segoe UI", 10, "bold"), fg=TXT, bg=CARD, anchor="w", cursor="hand2")
+            t1 = tk.Label(f, text=icon + "  " + title, font=(FONT, 10, "bold"), fg=TXT, bg=CARD, anchor="w", cursor="hand2")
             t2 = tk.Label(f, text=sub, font=self.f_s, fg=DIM, bg=CARD, anchor="w", justify="left", wraplength=250, cursor="hand2")
             t1.pack(fill="x", padx=10, pady=(7, 0)); t2.pack(fill="x", padx=10, pady=(0, 7))
             for w in (f, t1, t2): w.bind("<Button-1>", lambda *_: cmd())
@@ -12396,18 +14505,18 @@ class Launcher:
             go = self.btn(b, "⬇ Cập nhật ngay", (lambda: UpdateDlg(self, u)) if u else (lambda: webbrowser.open(WEB.rstrip("/") + "/download/CloudBluePC.zip")),
                           padx=12, pady=6)
             go.pack(side="right", padx=10, pady=10)
-            tk.Label(b, text=f"⛔ Bắt buộc cập nhật — bản {APP_VER} đã cũ", font=("Segoe UI", 11, "bold"), fg="#ffd0d0", bg=C2, anchor="w").pack(fill="x", padx=12, pady=(10, 0))
+            tk.Label(b, text=f"⛔ Bắt buộc cập nhật — bản {APP_VER} đã cũ", font=(FONT, 11, "bold"), fg="#ffd0d0", bg=C2, anchor="w").pack(fill="x", padx=12, pady=(10, 0))
             tk.Label(b, text=(f"Cập nhật lên bản {u.get('version')} mới dùng tiếp được. " if u and u.get("version") else "Tải bản mới nhất mới dùng tiếp được. ")
                      + "Tài khoản và máy của bạn giữ nguyên.", font=self.f_s, fg=TXT, bg=C2, anchor="w", justify="left", wraplength=420).pack(fill="x", padx=12, pady=(0, 10))
             return
         if not u:
             if self.just_updated:
-                tk.Label(slot, text=f"✓ Đã cập nhật lên bản {APP_VER}.", font=("Segoe UI", 10, "bold"), fg=OK, bg=BG, anchor="w").pack(fill="x", pady=(8, 0))
+                tk.Label(slot, text=f"✓ Đã cập nhật lên bản {APP_VER}.", font=(FONT, 10, "bold"), fg=OK, bg=BG, anchor="w").pack(fill="x", pady=(8, 0))
             return
         C2 = "#14324f"
         b = tk.Frame(slot, bg=C2, highlightbackground=ACC, highlightthickness=1, cursor="hand2"); b.pack(fill="x", pady=(10, 0))
         go = self.btn(b, "Cập nhật", lambda: UpdateDlg(self, u), padx=12, pady=5); go.pack(side="right", padx=10, pady=8)
-        t1 = tk.Label(b, text=f"Có bản app mới {u.get('version') or ''} (đang dùng {APP_VER})", font=("Segoe UI", 10, "bold"), fg=TXT, bg=C2, anchor="w", cursor="hand2")
+        t1 = tk.Label(b, text=f"Có bản app mới {u.get('version') or ''} (đang dùng {APP_VER})", font=(FONT, 10, "bold"), fg=TXT, bg=C2, anchor="w", cursor="hand2")
         t2 = tk.Label(b, text="Bấm Cập nhật: app tự tải, thay bản mới rồi tự mở lại — tài khoản giữ nguyên." if can_self_update() and parent_writable()
                       else "Bấm Cập nhật để xem cách tải bản mới.", font=self.f_s, fg=DIM, bg=C2, anchor="w", cursor="hand2", justify="left", wraplength=400)
         t1.pack(fill="x", padx=12, pady=(8, 0)); t2.pack(fill="x", padx=12, pady=(0, 8))
@@ -12474,6 +14583,8 @@ class Launcher:
     def render(self, rows):
         tk = self.tk; self.rows_last = rows
         self._wall_rows(rows)                             # 17/11d: trang ▦ Xem tất cả (nếu đang mở) cập nhật theo
+        vt = getattr(self, "vt", None)
+        if vt is not None and vt.alive(): return vt.render(rows)      # 12/12a (#108): giao diện mới — chồng thẻ tự so chữ ký, chỉ vẽ lại khi đổi
         if not self.list.winfo_exists(): return
         sig = self._rows_sig(rows)                          # 17/11c: 20 giây app tự hỏi máy chủ 1 lần — không có gì đổi thì GIỮ NGUYÊN các thẻ (hết nháy màn)
         same = sig is not None and sig == self._list_sig and bool(self.list.winfo_children())
@@ -12494,7 +14605,7 @@ class Launcher:
                 if any(isinstance(x, dict) and x.get("state") in ("active", "waiting") for x in ((getattr(self, "vps_last", None) or {}).get("items") or [])):
                     r_ = tk.Frame(self.list, bg=BG); r_.pack(fill="x", padx=16, pady=(14, 4))      # 21.11k: khách chỉ có VPS GPU → 1 dòng gọn mời thuê Cloud Phone
                     tk.Label(r_, text=L("☁️ Bạn chưa có Cloud Phone.", "☁️ No cloud phones yet."), font=self.f_t, fg=DIM, bg=BG).pack(side="left")
-                    self.btn(r_, L("+ Thuê Cloud Phone", "+ Rent a cloud phone"), self.open_order, "ghost", padx=11, pady=4, font=("Segoe UI", 9, "bold")).pack(side="right")
+                    self.btn(r_, L("+ Thuê Cloud Phone", "+ Rent a cloud phone"), self.open_order, "ghost", padx=11, pady=4, font=(FONT, 9, "bold")).pack(side="right")
                 else:
                     tk.Label(self.list, text="Bạn chưa có máy nào.", font=self.f_h2, fg=TXT, bg=BG).pack(pady=(40, 6))
                     tk.Label(self.list, text="Thuê máy ngay trong app — chọn cấu hình, thanh toán bằng số dư.", font=self.f_t, fg=DIM, bg=BG).pack()
@@ -12525,9 +14636,9 @@ class Launcher:
         tk = self.tk
         c = tk.Frame(self.list, bg=CARD, highlightbackground=LINE, highlightthickness=1)
         row = tk.Frame(c, bg=CARD); row.pack(fill="x", padx=16, pady=(13, 3))
-        tk.Label(row, text=p.get("name") or "Máy", font=("Segoe UI", 13, "bold"), fg=TXT, bg=CARD).pack(side="left")
+        tk.Label(row, text=p.get("name") or "Máy", font=(FONT, 13, "bold"), fg=TXT, bg=CARD).pack(side="left")
         st, col = STATUS.get(p.get("status"), (p.get("status") or "", DIM))
-        tk.Label(row, text="● " + st, font=("Segoe UI", 9, "bold"), tint=col, padx=10, pady=3).pack(side="right")
+        tk.Label(row, text="● " + st, font=(FONT, 9, "bold"), tint=col, padx=10, pady=3).pack(side="right")
         info = f"{p.get('ram')}GB RAM · {p.get('cpu')} nhân{paid_tag(p)} · {p.get('res') or ''} · {p.get('fps') or 30} FPS · Android {p.get('android') or '9'}"
         if p.get("real_device"): info = f"📱 Máy thật · {real_model_name(p.get('real_model'))} · Android {p.get('android') or '?'} · {p.get('ram')}GB RAM"   # 28/11 · SQL v70
         if p.get("shared"): info += " · được chia sẻ"
@@ -12593,12 +14704,12 @@ def skin_selftest():
         root.withdraw(); sk = Skin(tk, root); hits = []
         top = sk.Toplevel(root); top.configure(bg=BG); top.geometry("560x460+40+40")
         card = sk.Frame(top, bg=CARD, highlightbackground=LINE, highlightthickness=1); card.pack(fill="x", padx=18, pady=14)
-        sk.Label(card, text="Máy thử", font=("Segoe UI", 12, "bold"), fg=TXT, bg=CARD).pack(anchor="w", padx=16, pady=(12, 2))
-        chip = sk.Label(card, text="● Đang chạy", font=("Segoe UI", 9, "bold"), tint=OK, padx=10, pady=3); chip.pack(anchor="w", padx=16)
-        b = sk.Button(card, text="▶  Điều khiển", command=lambda: hits.append(1), kind="primary", font=("Segoe UI", 10, "bold"), padx=18, pady=8); b.pack(side="left", padx=16, pady=12)
-        g = sk.Button(card, text="Gia hạn", command=None, kind="ghost", font=("Segoe UI", 10, "bold")); g.pack(side="right", padx=16)
+        sk.Label(card, text="Máy thử", font=(FONT, 12, "bold"), fg=TXT, bg=CARD).pack(anchor="w", padx=16, pady=(12, 2))
+        chip = sk.Label(card, text="● Đang chạy", font=(FONT, 9, "bold"), tint=OK, padx=10, pady=3); chip.pack(anchor="w", padx=16)
+        b = sk.Button(card, text="▶  Điều khiển", command=lambda: hits.append(1), kind="primary", font=(FONT, 10, "bold"), padx=18, pady=8); b.pack(side="left", padx=16, pady=12)
+        g = sk.Button(card, text="Gia hạn", command=None, kind="ghost", font=(FONT, 10, "bold")); g.pack(side="right", padx=16)
         wide = sk.Button(top, text="Thuê máy", command=None, kind="primary"); wide.pack(fill="x", padx=18)
-        e = sk.Entry(top, font=("Segoe UI", 11)); e.pack(fill="x", padx=18, pady=10, ipady=4); e.insert(0, "abc")
+        e = sk.Entry(top, font=(FONT, 11)); e.pack(fill="x", padx=18, pady=10, ipady=4); e.insert(0, "abc")
         var = tk.IntVar(value=100); sc = sk.Scale(top, from_=80, to=130, resolution=5, variable=var); sc.pack(fill="x", padx=18)
         bv = tk.BooleanVar(value=False); cb = sk.Checkbutton(top, text="  công tắc", variable=bv, fg=TXT, bg=BG); cb.pack(anchor="w", padx=18)
         t_end = time.time() + 4.0
