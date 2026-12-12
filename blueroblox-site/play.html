@@ -555,6 +555,7 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
   .tb-bal{padding:0 3px 0 1px}.tb-bal svg{display:none}.tb-bal b{font-size:12.5px}.tb-nap{padding:0 8px;font-size:12px}.tb-sep{margin:0 3px}}
 /* vẫn chật (máy 360px + thanh chuyển máy, số dư dài, tiếng Anh…) → tbFit() giấu nút Thu nhỏ tab (vẫn có trong ngăn kéo › Cửa sổ / Tab) */
 .tbar.tight #win-btn{display:none}
+.tbar.tight #fs-btn{display:none}                 /* 12/12g (web-3.53) · #120: nút ⛶ (chỉ máy tính) — chật thì giấu như Thu nhỏ tab */
 @media (hover:hover){.tb-ic:hover{background:var(--soft)}}
 body:not(.pcm) #pc-sec, body:not(.pcm) #pc-grid{display:none!important}     /* về lại điện thoại sau khi xem máy PC: ẩn phím Windows */
 
@@ -741,6 +742,10 @@ html.dock body.mopen .toast{margin-left:-150px}
             <b id="tb-nm">Máy</b>
             <small class="tb-net"><i class="tb-dot" id="tb-dot"></i><span id="tb-ping">— ms</span><span class="tb-sep">·</span><span id="tb-fps">0 FPS</span></small>
           </span>
+          <button type="button" class="tb-ic" data-a="full" id="fs-btn" aria-label="Toàn màn hình" title="Toàn màn hình">
+            <svg id="fs-ic-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5.5A1.5 1.5 0 015.5 4H9M15 4h3.5A1.5 1.5 0 0120 5.5V9M20 15v3.5a1.5 1.5 0 01-1.5 1.5H15M9 20H5.5A1.5 1.5 0 014 18.5V15"/></svg>
+            <svg id="fs-ic-out" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v3.5A1.5 1.5 0 017.5 9H4M20 9h-3.5A1.5 1.5 0 0115 7.5V4M15 20v-3.5a1.5 1.5 0 011.5-1.5H20M4 15h3.5A1.5 1.5 0 019 16.5V20"/></svg>
+          </button>
           <button type="button" class="tb-ic" data-a="winmini" id="win-btn" aria-label="Thu nhỏ tab (giữ: sắp xếp / phóng to)" title="Thu nhỏ tab (giữ: sắp xếp / phóng to)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><rect x="11.5" y="11.5" width="7" height="5.5" rx="1.2" fill="currentColor" stroke="none"/></svg>
           </button>
@@ -1157,7 +1162,7 @@ html.dock body.mopen .toast{margin-left:-150px}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.52";                // web-3.52 · 12/12f (#119 video khách 19:25: gõ có dấu là mất chữ): bộ gõ đang GHÉP chữ (Gboard Telex / VNI, bộ gõ Trung · Nhật · Hàn…) thì không đặt lại ô gõ giữa chừng (lệch bộ gõ → lặp / mất chữ) · so chữ thật bỏ ký tự giữ chỗ (bộ gõ xoá cả từ không còn xoá dư 2 chữ trong máy) · máy chủ 12/12f dán chữ có dấu vào trang web (Chrome / WebView / Firefox) bằng Ctrl+V · web-3.51 · 12/12a (#107–#111): giao diện Ví Thẻ Xếp v2 — dải trên đè lên hình (số dư + Nạp · tên máy · ping · FPS · còn ≤ 48 giờ vàng / ≤ 24 giờ đỏ đếm ngược + Gia hạn tab mới · nhắc theo mốc) · ngăn kéo Công cụ 8 nhóm (điện thoại trượt phải ~82% · máy tính cột phải 300px · tìm bỏ dấu · Hay dùng) · thanh dưới 6 nút · Sáng / Tối theo web · font chuẩn Be Vietnam Pro · web-3.50 · 12/12d (#114 video khách 17:23 / 17:33): bật "Tự hiện màn ngang" mà chạm điều khiển game là màn tụt về DỌC (web-3.49 giữ sẵn ô gõ ẩn sau mỗi cú chạm → tưởng khách đang gõ chữ) — ô gõ chỉ giữ sẵn (chưa bàn phím) không còn tính là đang gõ; cụp bàn phím / máy hết ô chữ → tự xoay ngang lại · web-3.49 · 12/12c (#112 video chủ shop iPhone 13:39): chạm vào ô nhập chữ trong máy → bàn phím TỰ LÊN, gõ thẳng vào ô (máy chủ báo ô đang chọn — S_IME), chạm ra ngoài tự cụp · bỏ hộp "Gõ chữ vào máy" + OK (iPhone chặn bật bằng mã → thanh gõ nháy "Chạm vào đây để gõ") · ⋯ "Chạm ô chữ là hiện bàn phím" · chữ không dấu ở hộp Gõ chữ đi như phím thật (không qua bộ nhớ copy) · web-3.48 · 11/12j (#96 video khách iPhone): thanh gõ hiện, ô gõ nhận tiêu điểm mà iPhone KHÔNG bật bàn phím → sau 1 s tự chuyển sang hộp "Gõ chữ vào máy" KHÔNG focus sẵn (khách chạm vào ô = iOS chắc chắn bật bàn phím), nhớ 3 ngày: ⌨ mở thẳng hộp · web-3.47 · 11/12g (#92 video khách): iPhone / iPad bấm ⌨ → thôi xoay + hiện thanh gõ thật trên thanh công cụ rồi mới focus (ô ẩn 2 px iOS bỏ qua) · web-3.46 · 11/12f: iPhone / iPad bấm ⌨ Bàn phím không lên bàn phím (ô gõ ẩn thừa hưởng -webkit-user-select:none của trang xem máy → nay đặt text) · web-3.45 · 11/12a: #74 Kiểu hiển thị (auto / fit / fill, cb_disp) — tự kéo vừa toàn màn trên điện thoại khi tỉ lệ lệch ít (1,005 < r ≤ 1,32) · web-3.44 10/12p: Clone tab tạo bao nhiêu bản cũng được — vượt sức RAM thì hỏi trước (máy yếu mở cùng lúc nhiều bản có thể sập) · Android 12 tối đa 2 bản · web-3.43 10/12: Clone tab — máy ít RAM hỏi tắt bản chính trước khi mở bản clone (hết mất hình) · web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
+const VER = "web-3.53";                // web-3.53 · 12/12g (#120 chủ shop 19:55, Chrome Android: thanh địa chỉ + thanh trạng thái chiếm chỗ): TOÀN MÀN HÌNH NHƯ APP — điện thoại / máy tính bảng chạm màn máy là tự vào toàn màn hình (lỡ vuốt thoát thì chạm lại tự vào; Công cụ → Toàn màn hình lúc đang toàn màn hình = thoát + thôi tự vào, nhớ cb_fs) · máy tính: nút ⛶ trên dải trên · iPhone: Công cụ → Toàn màn hình chỉ cách Thêm vào MH chính · app web cài từ Chrome mở toàn màn hình · web-3.52 · 12/12f (#119 video khách 19:25: gõ có dấu là mất chữ): bộ gõ đang GHÉP chữ (Gboard Telex / VNI, bộ gõ Trung · Nhật · Hàn…) thì không đặt lại ô gõ giữa chừng (lệch bộ gõ → lặp / mất chữ) · so chữ thật bỏ ký tự giữ chỗ (bộ gõ xoá cả từ không còn xoá dư 2 chữ trong máy) · máy chủ 12/12f dán chữ có dấu vào trang web (Chrome / WebView / Firefox) bằng Ctrl+V · web-3.51 · 12/12a (#107–#111): giao diện Ví Thẻ Xếp v2 — dải trên đè lên hình (số dư + Nạp · tên máy · ping · FPS · còn ≤ 48 giờ vàng / ≤ 24 giờ đỏ đếm ngược + Gia hạn tab mới · nhắc theo mốc) · ngăn kéo Công cụ 8 nhóm (điện thoại trượt phải ~82% · máy tính cột phải 300px · tìm bỏ dấu · Hay dùng) · thanh dưới 6 nút · Sáng / Tối theo web · font chuẩn Be Vietnam Pro · web-3.50 · 12/12d (#114 video khách 17:23 / 17:33): bật "Tự hiện màn ngang" mà chạm điều khiển game là màn tụt về DỌC (web-3.49 giữ sẵn ô gõ ẩn sau mỗi cú chạm → tưởng khách đang gõ chữ) — ô gõ chỉ giữ sẵn (chưa bàn phím) không còn tính là đang gõ; cụp bàn phím / máy hết ô chữ → tự xoay ngang lại · web-3.49 · 12/12c (#112 video chủ shop iPhone 13:39): chạm vào ô nhập chữ trong máy → bàn phím TỰ LÊN, gõ thẳng vào ô (máy chủ báo ô đang chọn — S_IME), chạm ra ngoài tự cụp · bỏ hộp "Gõ chữ vào máy" + OK (iPhone chặn bật bằng mã → thanh gõ nháy "Chạm vào đây để gõ") · ⋯ "Chạm ô chữ là hiện bàn phím" · chữ không dấu ở hộp Gõ chữ đi như phím thật (không qua bộ nhớ copy) · web-3.48 · 11/12j (#96 video khách iPhone): thanh gõ hiện, ô gõ nhận tiêu điểm mà iPhone KHÔNG bật bàn phím → sau 1 s tự chuyển sang hộp "Gõ chữ vào máy" KHÔNG focus sẵn (khách chạm vào ô = iOS chắc chắn bật bàn phím), nhớ 3 ngày: ⌨ mở thẳng hộp · web-3.47 · 11/12g (#92 video khách): iPhone / iPad bấm ⌨ → thôi xoay + hiện thanh gõ thật trên thanh công cụ rồi mới focus (ô ẩn 2 px iOS bỏ qua) · web-3.46 · 11/12f: iPhone / iPad bấm ⌨ Bàn phím không lên bàn phím (ô gõ ẩn thừa hưởng -webkit-user-select:none của trang xem máy → nay đặt text) · web-3.45 · 11/12a: #74 Kiểu hiển thị (auto / fit / fill, cb_disp) — tự kéo vừa toàn màn trên điện thoại khi tỉ lệ lệch ít (1,005 < r ≤ 1,32) · web-3.44 10/12p: Clone tab tạo bao nhiêu bản cũng được — vượt sức RAM thì hỏi trước (máy yếu mở cùng lúc nhiều bản có thể sập) · Android 12 tối đa 2 bản · web-3.43 10/12: Clone tab — máy ít RAM hỏi tắt bản chính trước khi mở bản clone (hết mất hình) · web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -3704,7 +3709,7 @@ document.addEventListener("click", e => {
     case "mcguide": { const g = $("mc-guide"); if (g) g.hidden = !g.hidden; return; }
     case "mcwcfg": return MC.toggleWCfg();
     case "mcwcfgsave": return MC.saveWCfg();
-    case "full": return toggleFull();
+    case "full": return fsBtn();
     case "landflip": LCCW = !LCCW; try { localStorage.setItem("cb_land_ccw", LCCW ? "1" : "0"); } catch {} fitApp(); return toast("Đã đảo chiều màn ngang.");
     case "reboot": return reboot();
     case "typetx": return openDlg("type", null, kbdlgOn());                              // web-3.40: công cụ như app điện thoại
@@ -3752,12 +3757,61 @@ document.addEventListener("click", e => {
 });
 for (const id of ["menu", "dlg", "rootdlg", "storedlg", "tooldlg"]) $(id).addEventListener("click", e => { if (e.target === $(id) && !(id === "dlg" && DLG.busy)) $(id).hidden = true; });
 const FS_OK = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
-if (!FS_OK) $("m-full").hidden = true;
 function toggleFull() {
   const d = document, el = d.documentElement;
   if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
   else (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
 }
+/* 12/12g (web-3.53) · #120 (chủ shop 19:55, ảnh Chrome Android: thanh địa chỉ + thanh trạng thái chiếm chỗ): TOÀN MÀN HÌNH NHƯ APP.
+   - Máy tính: nút ⛶ trên dải trên. Điện thoại / máy tính bảng: dải trên giữ như cũ (nút Thu nhỏ tab khách hay dùng), thay vào đó TỰ vào khi chạm.
+   - Điện thoại / máy tính bảng có toàn màn hình (Android mọi trình duyệt, iPad): chạm vào MÀN MÁY hoặc thanh dưới là TỰ vào toàn màn hình
+     (ẩn thanh địa chỉ + thanh trạng thái + thanh điều hướng, trình duyệt chỉ cho vào trong cú chạm). Lỡ vuốt thoát → lần chạm sau tự vào lại.
+     Lần đầu nhắc cách thoát / tắt. Công cụ → Toàn màn hình (hoặc ⛶) lúc đang toàn màn hình = thoát + THÔI tự vào (nhớ cb_fs); bấm lần nữa = vào + tự vào lại.
+   - iPhone: Safari không cho trang web toàn màn hình → Công cụ → Toàn màn hình chỉ cách Thêm vào MH chính (mở từ biểu tượng = không thanh Safari).
+   - App web cài từ Chrome (⋮ → Thêm vào màn hình chính) mở toàn màn hình: play.webmanifest display_override fullscreen. */
+const FS_K = "cb_fs";
+const fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const FS_PWA = !fsOn() && (STANDALONE || matchMedia("(display-mode: fullscreen)").matches);      // mở từ màn hình chính (app web) — đã toàn màn hình
+const FS_TOUCH = matchMedia("(pointer: coarse)").matches || IS_IOS;            // điện thoại / máy tính bảng (máy tính màn cảm ứng: con trỏ chính là chuột → vẫn có nút ⛶)
+$("m-full").hidden = FS_PWA || (!FS_OK && !IS_IOS);                              // ngăn Công cụ: iPhone vẫn có mục này (chỉ cách Thêm vào MH chính)
+function fsEnter() {
+  const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!f || fsOn()) return;
+  try { const p = f.call(el, { navigationUI: "hide" }); if (p && p.catch) p.catch(() => {}); } catch {}
+}
+function fsBtn() {                                // nút ⛶ (dải trên) + "Toàn màn hình" trong ngăn Công cụ
+  if (FS_OK) {
+    if (fsOn()) { lsSet(FS_K, "0"); toggleFull(); }
+    else { lsSet(FS_K, "1"); fsEnter(); }
+    return;
+  }
+  if (IS_IOS) return toast(L("iPhone chưa cho trang web toàn màn hình. Bấm nút Chia sẻ của Safari → Thêm vào MH chính, rồi mở CloudBlue từ biểu tượng trên màn hình chính: toàn màn hình như app.",
+    "iPhone doesn't allow web pages to go fullscreen. Tap Safari's Share button → Add to Home Screen, then open CloudBlue from the home screen icon: fullscreen like an app."), null, 9000);
+  toast(L("Trình duyệt này chưa cho toàn màn hình. Mở menu trình duyệt → Thêm vào màn hình chính rồi mở CloudBlue từ biểu tượng đó.",
+    "This browser doesn't allow fullscreen. Open the browser menu → Add to Home screen, then open CloudBlue from that icon."), null, 8000);
+}
+function fsPaint() {                              // biểu tượng ⛶ ↔ thu về theo trạng thái thật
+  const on = fsOn(), b = $("fs-btn"); if (!b) return;
+  b.hidden = FS_PWA || TILE || FS_TOUCH;            // điện thoại / máy tính bảng: dải trên giữ như cũ (tự vào khi chạm + mục trong Công cụ)
+  $("fs-ic-in").style.display = on ? "none" : "";
+  $("fs-ic-out").style.display = on ? "" : "none";
+  const t = on ? L("Thoát toàn màn hình", "Exit fullscreen") : L("Toàn màn hình", "Fullscreen");
+  b.setAttribute("aria-label", t); b.title = t;
+}
+for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(ev, () => { fsPaint(); if (typeof drwStates === "function") try { drwStates(); } catch {} });
+fsPaint();
+document.addEventListener("pointerup", e => {     // chạm màn máy / thanh dưới → tự vào toàn màn hình (cú chạm = điều kiện của trình duyệt)
+  if (!FS_OK || !FS_TOUCH || FS_PWA || TILE || e.pointerType === "mouse" || fsOn() || lsGet(FS_K) === "0") return;
+  if (document.body.dataset.view !== "v-play" || !$("dlg").hidden) return;
+  const t = e.target;
+  if (t !== cv && !(t && t.closest && t.closest("nav.bar"))) return;
+  fsEnter();
+  if (!lsGet("cb_fs_tip")) {                       // lần đầu: chỉ cách thoát / tắt
+    lsSet("cb_fs_tip", "1");
+    toast(L("Đã vào toàn màn hình như app. Thoát: vuốt từ mép trên xuống. Tắt tự vào: Công cụ → Toàn màn hình.",
+      "Fullscreen like an app. Exit: swipe down from the top edge. Turn off: Tools → Fullscreen."), null, 6000);
+  }
+}, true);
 function copyLegacy(s) {                         // 05/12: dự phòng khi trình duyệt không có / chặn navigator.clipboard (trang trong app, iOS cũ)
   const ta = document.createElement("textarea"); let ok = false;
   ta.value = s; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;font-size:16px";
@@ -4759,7 +4813,7 @@ function muMore() {
     addIt(g1, "power", L("Nút nguồn", "Power"), () => muCmd("power"));
     addIt(g1, "paste", L("Dán chữ", "Paste text"), muType);
     addIt(g1, "stats", L("Thông số", "Stats"), () => muSendTargets({ k: "stats" }));
-    addIt(g1, "full", L("Toàn màn hình", "Fullscreen"), toggleFull);
+    addIt(g1, "full", L("Toàn màn hình", "Fullscreen"), fsBtn);
     if (!isPc) {
       mkSec(L("Tab cửa sổ nhỏ", "Floating windows"));
       const gW = mkGrid();
@@ -6542,7 +6596,7 @@ function topPaint() {
 }
 function tbFit() {                                      // dòng ping · FPS bị cắt vì chật → giấu nút Thu nhỏ tab; đủ chỗ lại (≥ 34px trống) → hiện lại
   const bar = $("tbar"), R = bar && bar.querySelector(".tb-r"); if (!R || bar.hidden) return;
-  const net = R.querySelector(".tb-net"), w = $("win-btn"), cut = net.scrollWidth > net.clientWidth;
+  const net = R.querySelector(".tb-net"), w = [$("win-btn"), $("fs-btn")].find(b => b && b.offsetWidth) || $("win-btn"), cut = net.scrollWidth > net.clientWidth;   // 12/12g: ⛶ ở chỗ Thu nhỏ tab (điện thoại)
   if (!bar.classList.contains("tight")) { if (cut && w && w.offsetWidth) bar.classList.add("tight"); return; }
   const lp = bar.querySelector(".tb-l"), free = R.parentNode.clientWidth - lp.offsetWidth - R.offsetWidth - 6;
   if (!cut && free >= 34) bar.classList.remove("tight");
