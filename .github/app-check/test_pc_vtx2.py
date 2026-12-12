@@ -197,7 +197,21 @@ dq.frame = types.SimpleNamespace(winfo_manager=lambda: "pack"); dq.sess = [B._Do
 dq._vt_head = lambda s: None
 dq._vt_drawer_sync()
 ck("giao diện cũ: KHÔNG tạo Ngăn kéo, lề ô máy y như cũ (2, 14)", dq.drawer is None and dq._padx() == (2, 14), (dq.drawer, dq._padx()))
+class _W:
+    def __init__(self, w=0): self.w = w; self.cfg = {}
+    def winfo_width(self): return self.w
+    def config(self, **k): self.cfg.update(k)
+lb = object.__new__(B.DockPanel); lb.app = types.SimpleNamespace(tk=types.SimpleNamespace(px=lambda n: int(n)))
+sl = types.SimpleNamespace(tile=_W(1), b_close=_W(), b_pop=_W(), lbl_long=None)
+lb._vt_lbl(sl, True); lbl = [sl.b_close.cfg.get("text")]                     # giao diện cũ (đang bật): 1 máy → đủ chữ như trước
 B.prefs({"ui_classic": False})
+for w_, one in ((300, True), (500, True), (500, False), (1, True)):
+    sl.tile.w = w_; lb._vt_lbl(sl, one); lbl.append(sl.b_close.cfg.get("text"))
+ck("nút ô máy: 1 máy + ô ≥ 380 điểm → đủ chữ · ô hẹp (màn 1024 + Ngăn kéo) → gọn ⧉ ✕ (tên máy không bị cắt) · ≥ 2 máy → gọn · giao diện cũ như trước",
+   lbl == ["✕  Đóng máy", "✕", "✕  Đóng máy", "✕", "✕  Đóng máy"] and sl.b_pop.cfg.get("text") == "⧉  Cửa sổ riêng", lbl)
+hd = src(B.DockPanel._vt_head)
+ck("thanh thông tin ô máy hẹp: hạn xuống dòng riêng (có khoảng đệm chống nhảy) · ô rất hẹp bỏ chữ 'Hết hạn sau'",
+   "s.exp_l.pack(side=\"top\", anchor=\"w\")" in hd and "px(24) if nar else 0" in hd and "vt_text_w(s.exp_l, t)" in hd)
 ck("🎨 Giao diện có công tắc 'Dùng giao diện cũ (danh sách thẻ như trước)' → ui_classic + vẽ lại màn chính",
    "Dùng giao diện cũ (danh sách thẻ như trước)" in src(B.LookDlg) and 'prefs({"ui_classic": bool(self.uv.get())})' in src(B.LookDlg) and "self.app.show_list()" in src(B.LookDlg))
 

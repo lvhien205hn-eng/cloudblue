@@ -11455,8 +11455,7 @@ class DockPanel:
         lv = self.live(); one = len(lv) <= 1
         for s in lv:
             try:
-                s.b_close.config(text=L("✕  Đóng máy", "✕  Close") if one else "✕", padx=11 if one else 9)
-                s.b_pop.config(text=L("⧉  Cửa sổ riêng", "⧉  Own window") if one else "⧉", padx=11 if one else 9)
+                s.lbl_long = None; self._vt_lbl(s, one)
                 s.name_l.config(font=(FONT, 12 if one else 11, "bold"))
                 s.hold.config(highlightbackground=ACC if (s is self.act and not one) else LINE)
             except Exception: pass
@@ -11911,17 +11910,41 @@ class DockPanel:
                 if s.inf_l.cget("text"): s.inf_l.config(text="")
                 if not s.st_l.winfo_manager(): s.st_l.pack(side="left", fill="x", expand=True)
                 s.st_l.config(fg=BAD if s.st0 in ("error", "kicked") else WARN)
+            px = getattr(tk, "px", lambda n: int(n)); w = s.tile.winfo_width()
+            self._vt_lbl(s, len(self.live()) <= 1)
             ex = bool(lvl and it and it["acts"].get("renew"))
             if ex:
                 left = it["left"] if it["left"] is not None else 0
                 t = (L("⏱ Hết hạn sau ", "⏱ Expires in ") + vt_hms(left) if left > 0 else L("⏱ Đã hết hạn", "⏱ Expired")) + L(" · Gia hạn", " · Renew")
+                if left > 0 and w > 1 and vt_text_w(s.exp_l, t) > w - px(8): t = "⏱ " + vt_hms(left) + L(" · Gia hạn", " · Renew")   # ô rất hẹp: bỏ chữ "Hết hạn sau"
                 if s.exp_l.cget("text") != t or str(s.exp_l.cget("fg")) != col: s.exp_l.config(text=t, fg=col)
-                if not s.exp_l.winfo_manager(): s.exp_l.pack(side="right")
-            elif s.exp_l.winfo_manager(): s.exp_l.pack_forget()
+            has_i = bool(s.inf_l.cget("text")); nar = bool(getattr(s, "r2n", False))
+            if ex and has_i and w > 1:                     # 1 dòng (thông tin trái · hạn phải); ô hẹp (màn 1024 · nhiều máy cạnh nhau) → hạn xuống dòng riêng
+                nar = s.inf_l.winfo_reqwidth() + s.exp_l.winfo_reqwidth() + px(16) + (px(24) if nar else 0) > w      # +24: không nhảy qua lại khi số đếm đổi bề ngang
+            s.r2n = nar; lay = (ex, has_i, nar)
+            if getattr(s, "r2lay", None) != lay:
+                s.r2lay = lay; s.inf_l.pack_forget(); s.exp_l.pack_forget()
+                if ex and (nar or not has_i):
+                    if has_i: s.inf_l.pack(side="top", fill="x")
+                    s.exp_l.pack(side="top", anchor="w")
+                elif ex: s.exp_l.pack(side="right"); s.inf_l.pack(side="left", fill="x", expand=True)
+                elif has_i: s.inf_l.pack(side="left", fill="x", expand=True)
             want = self.full is not s and (con or ex)
             if want and not s.row2.winfo_manager(): s.row2.pack(side="top", fill="x", pady=(0, 6), before=s.hold)
             elif not want and s.row2.winfo_manager(): s.row2.pack_forget()
         except Exception: log("vt head:", traceback.format_exc())
+
+    def _vt_lbl(self, s, one):
+        """Nút ô máy ghi đủ chữ ("⧉ Cửa sổ riêng" · "✕ Đóng máy") khi chỉ mở 1 máy — giao diện mới: thêm điều kiện ô máy rộng ≥ 380 điểm
+           (Ngăn kéo Công cụ chiếm bên phải → màn 1024 ô máy hẹp: nút gọn để tên máy không bị cắt). Giao diện cũ: y như trước."""
+        lng = bool(one)
+        if lng and not vt_classic():
+            w = s.tile.winfo_width() if s.tile is not None else 0
+            if w > 1: lng = w >= getattr(self.app.tk, "px", lambda n: int(n))(380)
+        if getattr(s, "lbl_long", None) == lng: return
+        s.lbl_long = lng
+        s.b_close.config(text=L("✕  Đóng máy", "✕  Close") if lng else "✕", padx=11 if lng else 9)
+        s.b_pop.config(text=L("⧉  Cửa sổ riêng", "⧉  Own window") if lng else "⧉", padx=11 if lng else 9)
 
     def _vt_renew(self, s):
         vt = getattr(self.app, "vt", None)
@@ -11960,6 +11983,12 @@ VT_RENT = {"t": 0.0, "v": None, "busy": False, "try": 0.0}   # bảng giá 4 s�
 VT_DAYS = (1, 3, 7, 15, 30)
 VT_PEEK = 40                                                                   # cao thẻ gập (dp)
 VT_MARKS = (172800, 129600, 86400, 64800, 43200, 21600, 10800, 3600, 900)      # #111 mốc nhắc hạn: 48h · 36h · 24h · 18h · 12h · 6h · 3h · 1h · 15 phút
+
+
+def vt_text_w(w, text):
+    """Bề ngang (điểm ảnh) chữ text khi vẽ bằng font của nhãn w — 0 khi không đo được."""
+    try: return int(w.tk.call("font", "measure", w.cget("font"), text))
+    except Exception: return 0
 
 
 def vt_info_txt(it, st):

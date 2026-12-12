@@ -374,7 +374,8 @@ s = dock.cur; s.ok = True
 dock._msg({"cmd": "state", "tok": s.tok, "st": "connected", "text": "x"})
 dock._msg({"cmd": "stats", "tok": s.tok, "t": "stats", "fps": 59.6, "mbps": 3.2, "ping": 6}); pump(1.5)
 grab("pc-37-vtx2-ngan-keo.png")                            # Ngăn kéo Công cụ (Hay dùng · nhanh · 8 nhóm) + "Android 9 · 6 ms · 60 FPS" · ⏱ Hết hạn sau … · Gia hạn
-vt_ok += [bool(dock.drawer and dock.drawer.shown), "60 FPS" in s.inf_l.cget("text"), bool(s.exp_l and s.exp_l.winfo_ismapped())]
+vt_ok += [bool(dock.drawer and dock.drawer.shown), "60 FPS" in s.inf_l.cget("text"), bool(s.exp_l and s.exp_l.winfo_ismapped()),
+          s.name_l.winfo_width() >= s.name_l.winfo_reqwidth(), s.exp_l.winfo_width() >= s.exp_l.winfo_reqwidth()]      # màn 1024: tên máy + dòng hạn không bị cắt
 dock.close_all(); pump(0.5)
 print("VTX2:", vt_ok, flush=True)
 ok_vt = all(vt_ok)
