@@ -13802,6 +13802,51 @@ $("appnews").onclick = e => { if (e.target.id === "appnews") appNewsClose(); };
 })();
 
 
+// ---- VTX2 QL BEGIN · web-3.51 · 12/12a (#107–#111): đường dẫn nhanh (play.html + email nhắc hạn dùng) ----
+//   /#topup → openTopup() · /#renew=<máy> → chờ myCloud tải xong rồi cpRenew (máy thật: cpRenew tự chuyển sang REALSHOP.renew)
+//   /#renew=vps:<máy> (bảng vps_machines) → openVmach() CHỜ danh sách tải xong rồi openRenew; không có máy đó → chỉ để danh sách
+//   /#rent=cp|gpu|vm|real → cuộn tới mục sản phẩm đó. Xử lý xong xoá hash (history.replaceState) để tải lại trang không mở lại hộp.
+(function vtxQuickLinks() {
+  const m = /^#(topup|renew=(vps:)?([0-9a-z-]{1,64})|rent=(cp|gpu|vm|real))$/i.exec(location.hash || ""); if (!m) return;
+  try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+  const vps = !!m[2], id = String(m[3] || "").toLowerCase(), rent = String(m[4] || "").toLowerCase(), topup = /^topup$/i.test(m[1]);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const until = async (f, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (f()) return true; } catch (e) {} await sleep(250); } return false; };
+  const rentGo = async () => {
+    const cls = { cp: "cloud", gpu: "vps", vm: "vm", real: "real" }[rent], row = () => document.querySelector("#grid > .m3-row." + cls);
+    await until(row, 8000);                       // hàng sản phẩm vẽ xong (VPS ảo hoá / máy thật tải riêng)
+    if (window.VTX && VTX.on && typeof VTX.hubGo === "function") { await until(() => document.getElementById("vtx-sec-" + rent), 1500); VTX.hubGo(rent); return; }
+    const el = row() || document.getElementById("shop");
+    if (el) el.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+  const go = async () => {
+    try {
+      if (topup) { openTopup(); return; }
+      if (vps) {
+        await openVmach();
+        const v = (Array.isArray(myMachines) ? myMachines : []).find(x => String(x.id).toLowerCase() === id);
+        if (v) openRenew(v.id);
+        return;
+      }
+      if (!(m3MineT > 0)) { if (!m3MineBusy) m3MineLoad(true); await until(() => m3MineT > 0, 15000); }
+      const find = () => (Array.isArray(myCloud) ? myCloud : []).find(x => String(x.id).toLowerCase() === id);
+      let p = find();
+      if (!p) { await m3MineLoad(true); p = find(); }
+      if (p) cpRenew(p.id); else openCloud();
+    } catch (e) {}
+  };
+  let n = 0;
+  const t = setInterval(() => {
+    if (++n > 40) return clearInterval(t);
+    if (!window.__siteLoaded) return;
+    clearInterval(t);
+    if (rent) { rentGo(); return; }
+    if (profile) go(); else { openAuth("login"); const iv = setInterval(() => { if (profile) { clearInterval(iv); show("auth", false); go(); } }, 700); setTimeout(() => clearInterval(iv), 600000); }
+  }, 300);
+})();
+// ---- VTX2 QL END ----
+
+
 /* ========= TRANG QUẢN TRỊ RIÊNG (/admin) ========= */
 function adminPageBoot() {
   if (!ADMIN_PAGE) return;
@@ -22756,18 +22801,129 @@ button.vr-plan:active{transform:scale(.985)}
 /* các khung máy VPS cũ đứng ngay dưới, cùng kiểu thẻ */
 body.vtx-on #pcs-mine .m3m-box,body.vtx-on #vm-mine .m3m-box,body.vtx-on #vsh-mine .m3m-box,body.vtx-on #px-mine .m3m-box{max-width:1180px;margin-left:auto;margin-right:auto}
 /* (giữ nguyên bóng viền theo TRẠNG THÁI của thẻ VPS cũ — xanh lá khi chạy; không phủ màu sản phẩm lên) */
+/* ---- Trang Thuê máy (#109): 4 sản phẩm + tab dính + đầu mục ---- */
+#vtx-hub,#vtx-hubtabs{display:none}
+body.vtx-on #vtx-hub{display:block;position:relative;z-index:3;margin:0 0 8px;color:var(--fg);font-family:var(--body);font-variant-numeric:tabular-nums}
+#vtx-hub *,#vtx-hubtabs *,#grid>.vh-sec *{letter-spacing:0}
+/* #shop (chủ đề trời) ép biến màu SÁNG cho cả trang tối → khối mới của VTX trả lại đúng token Tối "Thuỷ đêm" */
+html[data-theme=dark] body.vtx-on #vtx-hub,html[data-theme=dark] body.vtx-on #vtx-hubtabs,html[data-theme=dark] body.vtx-on #grid>.vh-sec{--fg:#e8f1ff;--muted:#9fb4d8;--card:#0d1d3d;--card2:#10244a;--line:rgba(90,175,255,.22);--line2:rgba(90,175,255,.36);--blue:#3d86ff;--money:#f2f7ff;--ok:#3ce0b0;--warn:#ffd666;--bad:#ff6b81;--ring:rgba(61,134,255,.32)}
+.vh-hd h2{margin:0;font-size:clamp(24px,2.4vw,32px);font-weight:800;line-height:1.25;color:var(--fg)}
+.vh-hd p{margin:4px 0 0;font-size:15px;line-height:1.45;color:var(--muted)}
+.vh-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:14px}
+@media (max-width:900px){.vh-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+.vh-card{position:relative;display:flex;flex-direction:column;gap:4px;padding:18px 14px 14px;border-radius:18px;background:var(--card);box-shadow:0 0 0 1px var(--line),0 8px 22px rgba(16,50,120,.07);cursor:pointer;--pc:var(--p-cp);transition:transform .2s var(--vez);outline:none;min-width:0}
+.vh-card:active{transform:scale(.985)}
+.vh-card::before{content:"";position:absolute;left:0;right:0;top:0;height:5px;border-radius:18px 18px 0 0;background:var(--pc)}
+.vh-card.k-gpu,.vh-sec.k-gpu{--pc:var(--p-gpu)}
+.vh-card.k-vm,.vh-sec.k-vm{--pc:var(--p-vm)}
+.vh-card.k-real,.vh-sec.k-real{--pc:var(--p-real)}
+.vh-card.on{box-shadow:0 0 0 2px var(--blue),0 0 0 6px var(--ring),0 10px 26px rgba(16,50,120,.1)}
+.vh-ic{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:13px;color:#fff;background:var(--pc,var(--blue));flex:none}
+html[data-theme=dark] .vh-card.k-gpu .vh-ic,html[data-theme=dark] .vh-sec.k-gpu .vh-ic,html[data-theme=dark] .vh-card.k-real .vh-ic,html[data-theme=dark] .vh-sec.k-real .vh-ic{color:#071226}
+.vh-ic .vic{width:22px;height:22px}
+.vh-nm{margin-top:6px;font-size:17px;font-weight:800;line-height:1.3}
+.vh-sub{font-size:13px;line-height:1.35;color:var(--muted)}
+.vh-desc{margin:4px 0 0;font-size:13.5px;line-height:1.45;color:var(--fg);flex:1}
+.vh-pr{margin-top:6px;font-size:13px;line-height:1.3;color:var(--muted)}
+.vh-pr b{font-size:19px;font-weight:800;color:var(--money)}
+.vh-ft{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.vh-ft .vbtn{margin-left:auto}
+.vh-stk{display:inline-flex;align-items:center;min-height:24px;padding:0 9px;border-radius:99px;font-size:12px;font-weight:700;line-height:1.3}
+.vh-stk.ok{color:var(--ok);background:rgba(14,159,116,.12)}
+.vh-stk.out{color:var(--bad);background:rgba(224,53,79,.1)}
+.vh-stk.wt{color:var(--warn);background:rgba(178,107,0,.12)}
+.vh-tabs{position:sticky;top:0;z-index:30;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:16px 0 4px;padding:4px;border-radius:14px;background:var(--card);box-shadow:0 0 0 1px var(--line2),0 8px 20px rgba(16,50,120,.12)}
+.vh-tabs button{position:relative;z-index:1;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:0 6px;border:0;border-radius:10px;background:none;color:var(--muted);font:700 13.5px/1.25 var(--body);cursor:pointer;transition:color .16s var(--vez)}
+.vh-tabs button.on{color:#fff}
+.vh-tabs .vic{width:17px;height:17px}
+/* thanh tab đứng NGOÀI #vtx-hub, là con trực tiếp của #shop → position:sticky dính suốt cả 4 mục sản phẩm (sticky không thoát được khung cha) */
+body.vtx-on #vtx-hubtabs{display:grid;font-family:var(--body)}
+/* body bản cũ đặt overflow-x:hidden → body thành khung cuộn riêng, position:sticky KHÔNG BAO GIỜ dính. Giao diện mới đổi sang clip (cắt tràn ngang như cũ nhưng
+   không tạo khung cuộn; Safari < 16 không hiểu clip → giữ hidden, chỉ mất hiệu ứng dính) + giữ thanh đầu trang KHÔNG dính như bản cũ */
+body.vtx-on{overflow-x:clip}
+body.vtx-on header.top{position:relative}
+.vh-ind{position:absolute;left:4px;top:4px;bottom:4px;width:calc((100% - 8px) / 4);border-radius:10px;background:linear-gradient(#3d86ff,#0b5fff);transform:translateX(calc(var(--i,0) * 100%));transition:transform .22s var(--vez)}
+@media (max-width:560px){.vh-tabs button .vic{display:none}.vh-tabs button{font-size:12.5px;padding:0 3px}.vh-card{padding:16px 12px 12px}.vh-nm{font-size:15.5px}.vh-desc{font-size:12.5px}}
+body.vtx-on #grid>.vh-sec{grid-column:1/-1;display:flex;align-items:center;gap:12px;margin:14px 0 -2px;padding:12px 14px;border-radius:16px;background:var(--card);box-shadow:inset 4px 0 0 var(--pc),0 0 0 1px var(--line);--pc:var(--p-cp);font-family:var(--body);color:var(--fg)}
+body.vtx-on #grid>.vh-sec.k-other{--pc:var(--line2)}
+/* mục chỉ có 1 thẻ → thẻ đứng GIỮA hàng, rộng bằng 1 cột (khỏi lệch trái chừa khoảng trống bên phải); mục có thẻ Nổi bật → chừa chỗ cho khinh khí cầu to */
+body.vtx-on #shop #grid>.m3-row[data-vhsolo]{grid-column:1/-1;justify-self:center}
+@media (min-width:361px) and (max-width:640px){body.vtx-on #shop #grid>.m3-row[data-vhsolo]{max-width:calc((100% - 12px) / 2)}}
+@media (min-width:641px){body.vtx-on #shop #grid>.m3-row[data-vhsolo]{max-width:256px}body.vtx-on #grid>.vh-sec.has-feat{margin-bottom:40px}}
+.vh-sec .vh-ic{width:38px;height:38px;border-radius:12px}
+.vh-st{min-width:0}
+.vh-st h3{margin:0;font-size:18px;font-weight:800;line-height:1.3;color:var(--fg)}
+.vh-st h3 small{font-size:13.5px;font-weight:600;color:var(--muted)}
+.vh-st p{margin:2px 0 0;font-size:13px;line-height:1.4;color:var(--muted)}
 /* ---- hộp nhắc hết hạn ---- */
-.vtx-remind{position:fixed;right:16px;bottom:16px;z-index:9000;width:min(360px,calc(100vw - 32px));padding:12px;border-radius:16px;background:var(--card);
+.vtx-remind{position:fixed;right:16px;bottom:16px;z-index:48;width:min(360px,calc(100vw - 32px));padding:12px;border-radius:16px;background:var(--card);
   box-shadow:0 0 0 1.5px var(--bad),0 18px 44px rgba(10,30,80,.28);display:grid;gap:8px;opacity:0;transform:translateY(10px);transition:opacity .2s var(--vez),transform .2s var(--vez)}
-.vtx-remind.in{opacity:1;transform:none}
+.vtx-remind.vrm-on{opacity:1;transform:none}
 .vrm-h{display:flex;align-items:center;gap:8px;color:var(--bad);font-size:14.5px;line-height:1.3}
 .vrm-h b{flex:1;font-weight:800}
 .vrm-x{display:inline-flex;padding:4px;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer}
 .vrm-r{display:flex;align-items:center;gap:8px;font-size:13.5px;line-height:1.35}
 .vrm-r span{flex:1;min-width:0}
 .vrm-r b{font-weight:800;color:var(--bad);font-variant-numeric:tabular-nums}
+.vrm-r b.w{color:var(--warn)}
+/* ---- Thanh menu dưới (≤ 700px, chỉ giao diện mới) + sheet Tài khoản ---- */
+.vtx-bbar{display:none}
+@media (max-width:700px){
+  body.vtx-on{--vbb:calc(64px + env(safe-area-inset-bottom,0px));padding-bottom:var(--vbb)}
+  body.vtx-on .vtx-bbar{position:fixed;left:0;right:0;bottom:0;z-index:46;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:var(--vbb);padding:0 4px env(safe-area-inset-bottom,0px);
+    background:var(--card);box-shadow:0 -1px 0 var(--line),0 -8px 24px rgba(10,30,80,.08);font-family:var(--body)}
+  body.vtx-on header.top nav{display:none!important}
+  body.vtx-on .toast{bottom:calc(var(--vbb) + 12px)}
+  body.vtx-on .lwfab{bottom:calc(var(--vbb) + 14px)}
+  body.vtx-on .lwfab.up{bottom:calc(var(--vbb) + 86px)}
+  body.vtx-on .appbar{bottom:calc(var(--vbb) + 8px)}
+  body.vtx-on .cbdrop{bottom:calc(var(--vbb) + 12px)}
+  body.vtx-on .maintbar{bottom:calc(var(--vbb) + 10px)}
+  body.vtx-on .vtx-remind{bottom:calc(var(--vbb) + 12px)}
+}
+.vtx-bbar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;padding:6px 2px;border:0;background:none;color:var(--muted);
+  font:600 11.5px/1.2 var(--body);letter-spacing:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.vtx-bbar button .vic{width:22px;height:22px;transition:transform .18s var(--vez)}
+.vtx-bbar button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vtx-bbar button.on{color:var(--blue)}
+.vtx-bbar button.on .vic{transform:translateY(-1px) scale(1.08)}
+.vtx-bbar button:active .vic{transform:scale(.92)}
+.vtx-bbar button:focus-visible{outline:2px solid var(--blue);outline-offset:-4px;border-radius:12px}
+.vtx-sheet{position:fixed;left:0;right:0;top:0;bottom:0;z-index:49;font-family:var(--body);letter-spacing:0}
+.vtx-sheet[hidden]{display:none}
+.vsh-bg{position:absolute;left:0;right:0;top:0;bottom:0;background:rgba(6,16,40,.45);opacity:0;transition:opacity .22s var(--vez)}
+.vtx-sheet.vsh-on .vsh-bg{opacity:1}
+.vsh-pan{position:absolute;left:0;right:0;bottom:0;max-height:min(86vh,720px);overflow:auto;-webkit-overflow-scrolling:touch;padding:8px 14px calc(14px + env(safe-area-inset-bottom,0px));
+  border-radius:22px 22px 0 0;background:var(--card);color:var(--fg);box-shadow:0 -12px 40px rgba(10,30,80,.25);transform:translateY(100%);transition:transform .24s var(--vez)}
+.vtx-sheet.vsh-on .vsh-pan{transform:none}
+@media (min-width:701px){
+  .vsh-pan{left:auto;right:16px;bottom:16px;width:380px;border-radius:20px;opacity:0;transform:translateY(16px);transition:transform .22s var(--vez),opacity .22s var(--vez)}
+  .vtx-sheet.vsh-on .vsh-pan{opacity:1;transform:none}
+}
+.vsh-grab{width:40px;height:4px;margin:2px auto 10px;border-radius:4px;background:var(--line2)}
+.vsh-me{display:flex;align-items:center;gap:12px;padding:4px 2px 12px;border-bottom:1px solid var(--line)}
+.vsh-av{flex:none;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#2b6ef0,#1b7fd6);color:#fff;font-size:18px;font-weight:800}
+.vsh-who{flex:1;min-width:0;display:grid}
+.vsh-who b{font-size:16px;font-weight:800;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vsh-who small{font-size:13px;line-height:1.35;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vsh-x{flex:none;display:inline-flex;padding:8px;border:0;border-radius:10px;background:var(--card2);color:var(--muted);cursor:pointer}
+.vsh-x .vic{width:18px;height:18px}
+.vsh-list{display:grid;padding-top:4px}
+.vsh-row{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:8px 4px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);font:600 15px/1.35 var(--body);text-align:left;cursor:pointer}
+.vsh-row:last-child{border-bottom:0}
+.vsh-row>.vic{flex:none;width:20px;height:20px;color:var(--blue)}
+.vsh-row>.vic:last-child{width:16px;height:16px;color:var(--muted)}
+.vsh-tx{flex:1;min-width:0}
+.vsh-tx b{font-weight:800;color:var(--blue);font-variant-numeric:tabular-nums}
+.vsh-static{cursor:default}
+.vsh-bd{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;margin-left:4px;padding:0 6px;border-radius:99px;background:var(--bad);color:#fff;font:800 12px/1 var(--body);font-style:normal;vertical-align:1px}
+.vsh-seg{flex:none;display:inline-flex;padding:3px;border-radius:10px;background:var(--card2);box-shadow:inset 0 0 0 1px var(--line)}
+.vsh-seg button{min-height:32px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--muted);font:600 13px/1.2 var(--body);cursor:pointer}
+.vsh-seg button.on{background:var(--card);color:var(--blue);box-shadow:0 1px 4px rgba(16,50,120,.15)}
+.vsh-row.vsh-out,.vsh-row.vsh-out>.vic{color:var(--bad)}
+.vtx-uilink{padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
 @media (prefers-reduced-motion:reduce){
-  #vtx-home *,#vtx-home *::before,#vtx-home *::after,.vtx-remind,.vtx-remind *{transition:none!important;animation:none!important}
+  #vtx-home *,#vtx-home *::before,#vtx-home *::after,.vtx-remind,.vtx-remind *,.vtx-sheet *,.vtx-bbar *{transition:none!important;animation:none!important}
 }
 </style>
 <script>
@@ -23081,6 +23237,8 @@ body.vtx-on #pcs-mine .m3m-box,body.vtx-on #vm-mine .m3m-box,body.vtx-on #vsh-mi
     const w = VTX.want();
     if (w !== VTX.on) { VTX.on = w; document.body.classList.toggle("vtx-on", w); if (w) mount(); else unmount(); try { document.dispatchEvent(new Event("vtx-mode")); } catch (e) {} }
     if (w) renderAll();
+    const k = (me() ? "1" : "0") + (VTX.classic() ? "c" : "n") + safe(() => LANG, "");   // lối "Dùng giao diện mới / cũ" ở chân trang
+    if (k !== VTX.uiK) { VTX.uiK = k; try { uiLink(); } catch (e) {} }
   };
 
   // ---- vẽ (tại chỗ)
@@ -23357,17 +23515,263 @@ body.vtx-on #pcs-mine .m3m-box,body.vtx-on #vm-mine .m3m-box,body.vtx-on #vsh-mi
     if (!b) {
       b = document.createElement("div"); b.id = "vtx-remind"; b.className = "vtx-remind"; b.hidden = true; b.setAttribute("role", "alert"); b.setAttribute("data-noi18n", "");
       document.body.appendChild(b);
-      b.addEventListener("click", e => { if (e.target.closest("[data-vrm]") || e.target.closest("[data-cprenew]")) { b.classList.remove("in"); setTimeout(() => { b.hidden = true; }, 200); setTitle(false); } });
+      b.addEventListener("click", e => { if (e.target.closest("[data-vrm]") || e.target.closest("[data-cprenew]")) { b.classList.remove("vrm-on"); setTimeout(() => { b.hidden = true; }, 200); setTitle(false); } });
     }
     b.innerHTML = `<div class="vrm-h">${I.bell}<b>${L("Máy sắp hết hạn", "Machine expiring soon")}</b><button type="button" class="vrm-x" data-vrm="x" aria-label="${esc(L("Đóng", "Close"))}">${I.x}</button></div>`
-      + ps.map(p => `<div class="vrm-r"><span>${esc(p.name)} — ${L("còn", "")} <b data-cd="${esc(p.expires_at)}">${esc(cdText(p.expires_at))}</b>${L("", " left")}</span><button type="button" class="vbtn sm pri" data-cprenew="${esc(p.id)}">${L("Gia hạn", "Renew")}</button></div>`).join("");
-    b.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => b.classList.add("in")));
+      + ps.map(p => `<div class="vrm-r"><span>${esc(p.name)} — ${L("còn", "")} <b${lvl(p) === "warn" ? ' class="w"' : ""} data-cd="${esc(p.expires_at)}">${esc(cdText(p.expires_at))}</b>${L("", " left")}</span><button type="button" class="vbtn sm pri" data-cprenew="${esc(p.id)}">${L("Gia hạn", "Renew")}</button></div>`).join("");
+    b.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => b.classList.add("vrm-on")));
     setTitle(true);
     if ("Notification" in window && Notification.permission === "granted") {
       try { const n = new Notification(L("CloudBlue — Máy sắp hết hạn", "CloudBlue — machine expiring soon"), { body: ps.map(p => `${p.name} · ${L("còn", "left")} ${cdText(p.expires_at)}`).join("\n"), tag: "cb-vtx-exp" });
         n.onclick = () => { try { window.focus(); } catch (e) {} n.close(); }; } catch (e) {}
     }
   }
+
+  // ================= Trang Thuê máy (#109): 4 sản phẩm + thanh tab dính + mỗi sản phẩm 1 mục + "Dịch vụ khác" (Proxy …) =================
+  //   Không vẽ lại sản phẩm: các dòng .m3-row do renderGrid / VMSHOP / REALSHOP / PXSHOP vẽ vẫn là con trực tiếp của #grid (bấm vẫn qua bộ định tuyến cũ);
+  //   khối này chỉ CHÈN đầu mục và xếp lại thứ tự dòng theo 4 sản phẩm cố định, sau mỗi lần #grid đổi (MutationObserver).
+  const FIT = () => ({ cp: L("treo game · nuôi tài khoản · chạy app 24/7", "idle games · account farming · apps 24/7"), gpu: L("chơi game · làm đồ hoạ", "gaming · graphics work"),
+    vm: L("chạy tool · treo phần mềm", "running tools · keeping software on"), real: L("điều khiển điện thoại thật từ xa", "controlling a real phone remotely") });
+  const KIND = el => el.classList.contains("cloud") ? "cp" : el.classList.contains("vps") ? "gpu" : el.classList.contains("vm") ? "vm" : el.classList.contains("real") ? "real" : "other";
+  VTX.from = k => {                           // "từ X đ/ngày": 1 máy, sau CTV + Noel, KHÔNG tính bậc giảm theo số lượng (#95)
+    if (k === "cp") return [cv(xsLow(m3From(), "cp")), true];
+    if (k === "gpu") { const ds = vsGpu().map(VTX.gpuDay), pd = ds.filter(d => d[1]), pool = pd.length ? pd : ds; return pool.length ? pool.reduce((a, b) => (b[0] < a[0] ? b : a)) : null; }
+    if (k === "vm") { const on = safe(() => VMSHOP.rowOn(), false), v = safe(() => VMSHOP.from(), 0); return on && v > 0 ? [v, true] : null; }
+    if (k === "real") { const v = VTX.realModels().map(m => cv(xsLow(N(m.price_day), "real"))); return v.length ? [Math.min.apply(null, v), true] : null; }
+    return null;
+  };
+  VTX.stock = k => {                          // ["ok" | "out" | "wt", chữ] theo dữ liệu đang có của từng sản phẩm
+    const OKs = ["ok", L("Còn hàng", "In stock")], OUT = ["out", L("Hết hàng", "Sold out")], MT = ["wt", L("Bảo trì", "Maintenance")];
+    if (k === "cp") { const s = safe(() => m3CloudSt(), ["ok"]); return s[0] === "ok" ? OKs : s[0] === "out" ? OUT : MT; }
+    if (k === "gpu") { if (safe(() => !!(SITE && SITE.pc_maint) && !isAdmin(), false)) return MT; return vsGpu().some(p => +p.stock > 0) ? OKs : OUT; }
+    if (k === "vm") { if (!safe(() => VMSHOP.rowOn(), false)) return OUT; const st = safe(() => { const d = document.createElement("div"); d.innerHTML = VMSHOP.row(); const e = d.querySelector(".stock"); return e ? [e.className, e.textContent] : null; }, null);
+      return !st ? OUT : /bảo trì|maintenance/i.test(st[1]) ? MT : /\bok\b/.test(st[0]) ? OKs : OUT; }
+    if (k === "real") return safe(() => REALSHOP.rowOn(), false) && VTX.realModels().some(m => N(m.stock) > 0) ? OKs : OUT;
+    return OKs;
+  };
+  VTX.hubK = "cp";
+  const stickyTop = () => { const h = document.querySelector("header.top"); if (!h) return 0; const cs = getComputedStyle(h), r = h.getBoundingClientRect();
+    return (cs.position === "sticky" || cs.position === "fixed") && r.top <= 1 && r.width > innerWidth * 0.6 ? Math.round(r.bottom) : 0; };
+  function hubClick(e) { const b = e.target.closest && e.target.closest("[data-vhgo],[data-vhk]"); if (b) VTX.hubGo(b.dataset.vhgo || b.dataset.vhk); }
+  function hubShell() {
+    const shop = $i("shop"), bar = shop && shop.querySelector(":scope > .bar"); if (!shop || !bar) return null;
+    let hub = $i("vtx-hub");
+    if (!hub) {
+      hub = document.createElement("div"); hub.id = "vtx-hub"; hub.className = "vh"; hub.setAttribute("data-noi18n", "");
+      bar.parentNode.insertBefore(hub, bar);
+      hub.addEventListener("click", hubClick);
+    }
+    let tabs = $i("vtx-hubtabs");
+    if (!tabs) {                              // con TRỰC TIẾP của #shop (không nằm trong #vtx-hub): sticky chỉ dính trong khung cha → dính suốt danh sách sản phẩm
+      tabs = document.createElement("div"); tabs.id = "vtx-hubtabs"; tabs.className = "vh-tabs"; tabs.setAttribute("role", "tablist"); tabs.setAttribute("data-noi18n", "");
+      tabs.addEventListener("click", hubClick);
+    }
+    if (hub.nextSibling !== tabs) hub.parentNode.insertBefore(tabs, hub.nextSibling);
+    return hub;
+  }
+  function hubRender(force) {
+    const hub = hubShell(); if (!hub) return;
+    const ps = VTX.prods(), fr = ps.map(p => VTX.from(p.k)), st = ps.map(p => VTX.stock(p.k));
+    const s = JSON.stringify([LANG, safe(() => cur, ""), fr, st, ps.map(p => p.desc)]);
+    if (!force && s === VTX.sig.hub && hub.firstChild) { paintHubSel(); return; }
+    VTX.sig.hub = s;
+    hub.innerHTML = `<div class="vh-hd"><h2>${L("Thuê máy", "Rent a machine")}</h2><p>${L("4 dịch vụ CloudBlue — chọn đúng loại bạn cần", "4 CloudBlue services — pick the one you need")}</p></div>
+      <div class="vh-cards">${ps.map((p, i) => { const f = fr[i];
+        return `<article class="vh-card k-${p.k}" data-vhk="${p.k}" tabindex="-1"><span class="vh-ic">${p.ic}</span><b class="vh-nm">${esc(p.name)}</b><small class="vh-sub">${esc(p.sub)}</small>
+          <p class="vh-desc">${esc(p.desc)}</p>
+          <div class="vh-pr">${f ? `${L("từ", "from")} <b>${esc(fmt(f[0]))}</b>${f[1] ? `/${L("ngày", "day")}` : ""}` : "&nbsp;"}</div>
+          <div class="vh-ft"><span class="vh-stk ${st[i][0]}">${esc(st[i][1])}</span><button type="button" class="vbtn sm" data-vhgo="${p.k}">${L("Xem gói", "See plans")}${I.chev}</button></div></article>`; }).join("")}</div>`;
+    const tabs = $i("vtx-hubtabs");
+    if (tabs) tabs.innerHTML = ps.map((p, i) => `<button type="button" role="tab" data-vhgo="${p.k}" data-i="${i}">${p.ic}<span>${esc(p.name)}</span></button>`).join("") + `<i class="vh-ind" aria-hidden="true"></i>`;
+    paintHubSel(); decorate();
+  }
+  function paintHubSel() {
+    const k = VTX.hubK, hub = $i("vtx-hub"); if (!hub) return;
+    hub.querySelectorAll(".vh-card").forEach(c => c.classList.toggle("on", c.dataset.vhk === k));
+    const tb = $i("vtx-hubtabs"); if (!tb) return;
+    tb.querySelectorAll("[data-vhgo]").forEach(b => { const o = b.dataset.vhgo === k; b.classList.toggle("on", o); b.setAttribute("aria-selected", String(o)); if (o) { const ind = tb.querySelector(".vh-ind"); if (ind) ind.style.setProperty("--i", b.dataset.i); } });
+    const t = stickyTop() + "px"; if (tb.style.top !== t) tb.style.top = t;
+  }
+  let gridMo = null;
+  function decorate() {
+    const g = $i("grid"); if (!g) return;
+    if (gridMo) gridMo.disconnect();
+    try {
+      g.querySelectorAll(":scope > .vh-sec").forEach(x => x.remove());
+      if (!VTX.on) return;
+      const kids = Array.from(g.children), rows = kids.filter(x => x.classList.contains("m3-row"));
+      const sub = kids.filter(x => x.classList.contains("m3-subh") || x.classList.contains("m3-sub")), misc = kids.filter(x => !rows.includes(x) && !sub.includes(x));
+      if (!rows.length && !sub.length) return;
+      const by = { cp: [], gpu: [], vm: [], real: [], other: [] }; rows.forEach(r => { r.removeAttribute("data-vhsolo"); by[KIND(r)].push(r); });   // thuộc tính, KHÔNG thêm class vào dòng cũ (bài cũ so className)
+      const out = [], ps = VTX.prods(), fit = FIT();
+      for (const p of ps) if (by[p.k].length) {
+        const h = document.createElement("div"); h.className = "vh-sec k-" + p.k; h.id = "vtx-sec-" + p.k; h.setAttribute("data-noi18n", "");
+        if (by[p.k].some(r => r.classList.contains("feat"))) h.classList.add("has-feat");   // thẻ Nổi bật: khinh khí cầu to nhô lên → chừa chỗ dưới đầu mục
+        if (by[p.k].length === 1) by[p.k][0].setAttribute("data-vhsolo", "");                       // mục 1 thẻ → đặt giữa hàng
+        h.innerHTML = `<span class="vh-ic">${p.ic}</span><div class="vh-st"><h3>${esc(p.name)} <small>${esc(p.sub)}</small></h3><p>${L("Phù hợp cho", "Good for")}: ${esc(fit[p.k])}</p></div>`;
+        out.push(h); out.push.apply(out, by[p.k]);
+      }
+      if (by.other.length || sub.length) {
+        const h = document.createElement("div"); h.className = "vh-sec k-other"; h.id = "vtx-sec-other"; h.setAttribute("data-noi18n", "");
+        h.innerHTML = `<div class="vh-st"><h3>${L("Dịch vụ khác", "Other services")}</h3><p>${L("Proxy và các sản phẩm khác của CloudBlue", "Proxies and other CloudBlue products")}</p></div>`;
+        out.push(h); out.push.apply(out, by.other); out.push.apply(out, sub);
+      }
+      out.push.apply(out, misc);
+      out.forEach((el, i) => { if (g.children[i] !== el) g.insertBefore(el, g.children[i] || null); });
+    } finally { if (gridMo) gridMo.observe(g, { childList: true }); }
+  }
+  VTX.decorate = decorate;
+  VTX.hubGo = k => {
+    if (!["cp", "gpu", "vm", "real", "other"].includes(k)) k = "cp";
+    if (!VTX.on) { location.hash = "#shop"; return; }
+    let sec = $i("vtx-sec-" + k);
+    if (!sec) {                               // đang lọc chuyên mục / đang tìm → bỏ lọc để thấy mục đó
+      try { const q = $i("q"); if (q && q.value) q.value = ""; if (typeof cat !== "undefined" && cat !== "all") cat = "all"; renderGrid(); } catch (e) {}
+      decorate(); sec = $i("vtx-sec-" + k);
+    }
+    if (k !== "other") VTX.hubK = k;
+    paintHubSel();
+    const el = sec || document.querySelector(`#vtx-hub .vh-card[data-vhk="${k}"]`) || $i("shop"); if (!el) return;
+    const tb = $i("vtx-hubtabs"), off = stickyTop() + (tb ? tb.offsetHeight + 12 : 12);
+    VTX.hubLock = Date.now() + 900;
+    scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + scrollY - off), behavior: RM() ? "auto" : "smooth" });
+  };
+  let hubRaf = 0;
+  window.addEventListener("scroll", () => {      // dò mục đang xem (rAF, passive) → tab sáng theo
+    if (!VTX.on || hubRaf) return;
+    hubRaf = requestAnimationFrame(() => {
+      hubRaf = 0; if (VTX.hubLock && Date.now() < VTX.hubLock) return;
+      const tb = $i("vtx-hubtabs"); if (!tb) return;
+      const lim = stickyTop() + tb.offsetHeight + 40; let k = null;
+      for (const p of ["cp", "gpu", "vm", "real"]) { const s = $i("vtx-sec-" + p); if (s && s.getBoundingClientRect().top <= lim) k = p; }
+      if (k && k !== VTX.hubK) { VTX.hubK = k; paintHubSel(); }
+    });
+  }, { passive: true });
+  window.addEventListener("resize", () => { if (VTX.on) paintHubSel(); }, { passive: true });
+  function navLabel(on) {                     // menu "Sản phẩm" → "Thuê máy" (chỉ giao diện mới)
+    document.querySelectorAll('header.top nav a[href="#shop"] span').forEach(s => {
+      if (on) { if (s.dataset.vtx0 == null) s.dataset.vtx0 = s.textContent; s.textContent = L("Thuê máy", "Rent"); }
+      else if (s.dataset.vtx0 != null) { s.textContent = s.dataset.vtx0; delete s.dataset.vtx0; }
+    });
+  }
+  VTX.hooks.push(f => { hubRender(f); navLabel(true); });
+  document.addEventListener("vtx-mode", () => {
+    const g = $i("grid");
+    if (VTX.on) { if (!gridMo && g && window.MutationObserver) { gridMo = new MutationObserver(() => { if (VTX.on) decorate(); }); gridMo.observe(g, { childList: true }); } }
+    else { if (gridMo) { gridMo.disconnect(); gridMo = null; } ["vtx-hub", "vtx-hubtabs"].forEach(id => { const x = $i(id); if (x) x.remove(); }); try { renderGrid(); } catch (e) { decorate(); } navLabel(false); }
+  });
+  document.addEventListener("br-lang", () => { if (VTX.on) { navLabel(true); VTX.sig.hub = ""; hubRender(true); } });
+
+  // ================= Thanh menu dưới (≤ 700px) + sheet Tài khoản; lối "Dùng giao diện cũ / mới" =================
+  function bbShell() {
+    let bb = $i("vtx-bbar");
+    if (!bb) {
+      bb = document.createElement("div"); bb.id = "vtx-bbar"; bb.className = "vtx-bbar"; bb.setAttribute("role", "navigation"); bb.setAttribute("data-noi18n", ""); document.body.appendChild(bb);
+      bb.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-vbb]"); if (b) bbGo(b.dataset.vbb); });
+    }
+    bb.setAttribute("aria-label", L("Menu chính", "Main menu"));
+    bb.innerHTML = [["home", I.home, L("Trang chủ", "Home")], ["mine", I.grid, L("Máy của tôi", "My machines")], ["rent", I.bag, L("Thuê máy", "Rent")],
+      ["topup", I.wallet, L("Nạp tiền", "Top up")], ["acct", I.user, L("Tài khoản", "Account")]]
+      .map(x => `<button type="button" data-vbb="${x[0]}">${x[1]}<span>${x[2]}</span></button>`).join("");
+    bbPaint();
+  }
+  function bbPaint() {
+    const bb = $i("vtx-bbar"); if (!bb) return;
+    const sh = $i("vtx-sheet"), acct = !!(sh && !sh.hidden && sh.classList.contains("vsh-on")), hub = $i("vtx-hub");
+    const k = acct ? "acct" : hub && hub.getBoundingClientRect().top < innerHeight * 0.5 && $i("shop") && $i("shop").getBoundingClientRect().bottom > 80 ? "rent" : "home";
+    bb.querySelectorAll("[data-vbb]").forEach(b => { const o = b.dataset.vbb === k; b.classList.toggle("on", o); if (o) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+  }
+  function bbGo(k) {
+    if (k !== "acct") sheet(false);
+    if (k === "home") scrollTo({ top: 0, behavior: RM() ? "auto" : "smooth" });
+    else if (k === "mine") openCloud();
+    else if (k === "rent") VTX.hubGo(VTX.hubK || "cp");
+    else if (k === "topup") openTopup();
+    else if (k === "acct") { const s = $i("vtx-sheet"); sheet(!(s && !s.hidden && s.classList.contains("vsh-on"))); }
+  }
+  const noEmo = s => String(s || "").replace(/^(?:[\uD800-\uDBFF][\uDC00-\uDFFF]|[←-⯿]|️|‍|\s)+/, "").trim();
+  function sheetHtml() {
+    const u = me() || {}, em = safe(() => (session && session.user && session.user.email) || "", "") || u.email || "";
+    const ctv = $i("ctv-btn"), ref = $i("ref-btn"), th = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+    const row = (k, ic, t, end, cl) => `<button type="button" class="vsh-row${cl ? " " + cl : ""}" data-vsa="${k}">${ic}<span class="vsh-tx">${t}</span>${end == null ? I.chev : end}</button>`;
+    // thanh menu đầu trang bị ẩn trên điện thoại → mọi mục của nó (trừ mục đã có ở thanh dưới) chép vào đây, bấm = bấm đúng mục cũ
+    const navRows = [["nav-vps", I.monitor], ["nav-vm", I.server], ["nav-px", I.globe]].map(x => {
+      const a = $i(x[0]); if (!a || a.hidden) return "";
+      const lb = a.querySelector("[data-i18n]"), bd = a.querySelector(".badge:not([hidden])"), n = bd ? bd.textContent.trim() : "";   // số trên menu (vd máy sắp hết hạn) → chấm số riêng
+      return row("nav", x[1], (esc(noEmo(lb ? lb.textContent : a.textContent)) || x[0]) + (n ? ` <i class="vsh-bd">${esc(n)}</i>` : "")).replace('data-vsa="nav"', `data-vsa="nav" data-id="${x[0]}"`);
+    }).join("");
+    const pol = document.querySelector('header.top nav a[href="#policy"]');
+    return `<div class="vsh-bg" data-vsa="x"></div><div class="vsh-pan" role="dialog" aria-modal="true" aria-labelledby="vsh-t">
+      <div class="vsh-grab" aria-hidden="true"></div>
+      <div class="vsh-me"><span class="vsh-av">${esc(String(u.username || "?").charAt(0).toUpperCase())}</span><div class="vsh-who"><b id="vsh-t">${esc(u.username || "")}</b><small>${esc(em)}</small></div>
+        <button type="button" class="vsh-x" data-vsa="x" aria-label="${esc(L("Đóng", "Close"))}">${I.x}</button></div>
+      <div class="vsh-list">
+        ${safe(() => blueOn(), false) ? row("blue", I.gem, `${L("Tích Blue", "Blue rewards")} · <b>${esc(bnum(BLUE.blue))}</b>`) : ""}
+        ${ctv && !ctv.hidden ? row("ctv", I.pct, esc(noEmo(ctv.textContent)) || "CTV") : ""}
+        ${ref && !ref.hidden ? row("ref", I.link, esc(noEmo(ref.textContent)) || L("Mời bạn", "Invite")) : ""}
+        ${row("orders", I.list, L("Đơn hàng", "Orders"))}
+        ${row("offers", I.ticket, L("Mã giảm giá", "Vouchers"))}
+        ${navRows}
+        <div class="vsh-row vsh-static">${I.lang}<span class="vsh-tx">${L("Ngôn ngữ", "Language")}</span><span class="vsh-seg"><button type="button" data-vsa="lang" data-v="vi" class="${LANG === "en" ? "" : "on"}">Tiếng Việt</button><button type="button" data-vsa="lang" data-v="en" class="${LANG === "en" ? "on" : ""}">English</button></span></div>
+        <div class="vsh-row vsh-static">${th === "dark" ? I.moon : I.sun}<span class="vsh-tx">${L("Màu giao diện", "Theme")}</span><span class="vsh-seg"><button type="button" data-vsa="theme" data-v="light" class="${th === "light" ? "on" : ""}">${L("Sáng", "Light")}</button><button type="button" data-vsa="theme" data-v="dark" class="${th === "dark" ? "on" : ""}">${L("Tối", "Dark")}</button></span></div>
+        ${safe(() => isAdmin(), false) ? row("admin", I.layout, L("Quản trị", "Admin")) : ""}
+        ${pol ? row("policy", I.check, esc(noEmo(pol.textContent)) || L("Chính sách", "Policy")) : ""}
+        ${row("classic", I.layout, L("Dùng giao diện cũ", "Use the classic layout"))}
+        ${row("logout", I.out, L("Đăng xuất", "Log out"), "", "vsh-out")}
+      </div></div>`;
+  }
+  function sheet(on) {
+    let s = $i("vtx-sheet");
+    if (!on) { if (s && !s.hidden) { s.classList.remove("vsh-on"); setTimeout(() => { if (!s.classList.contains("vsh-on")) s.hidden = true; bbPaint(); }, 240); } bbPaint(); return; }
+    if (!s) {
+      s = document.createElement("div"); s.id = "vtx-sheet"; s.className = "vtx-sheet"; s.hidden = true; s.setAttribute("data-noi18n", ""); document.body.appendChild(s);
+      s.addEventListener("click", sheetClick);
+    }
+    s.innerHTML = sheetHtml(); s.hidden = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => { s.classList.add("vsh-on"); bbPaint(); }));
+  }
+  VTX.sheet = sheet;
+  function sheetClick(e) {
+    const b = e.target.closest && e.target.closest("[data-vsa]"); if (!b) return;
+    const k = b.dataset.vsa;
+    if (k === "x") return sheet(false);
+    if (k === "lang") { try { setLang(b.dataset.v); } catch (er) {} sheet(true); return; }
+    if (k === "theme") { try { BRsetTheme(b.dataset.v); } catch (er) {} sheet(true); return; }
+    sheet(false);
+    if (k === "blue") { try { openBlue(); } catch (er) {} }
+    else if (k === "ctv") { const x = $i("ctv-btn"); if (x) x.click(); }
+    else if (k === "ref") { const x = $i("ref-btn"); if (x) x.click(); }
+    else if (k === "orders") openOrders();
+    else if (k === "offers") openOffers();
+    else if (k === "admin") { const x = $i("admin-open"); if (x) x.click(); }
+    else if (k === "nav") { const x = $i(b.dataset.id || ""); if (x) x.click(); }
+    else if (k === "policy") { const x = document.querySelector('header.top nav a[href="#policy"]'); if (x) x.click(); }
+    else if (k === "classic") VTX.setClassic(true);
+    else if (k === "logout") { const x = $i("btn-logout"); if (x) x.click(); }
+  }
+  VTX.setClassic = on => {
+    lsSet("cb_ui", on ? "classic" : null); VTX.sync(); uiLink();
+    try { scrollTo(0, 0); } catch (e) {}
+    try { toast(on ? L("Đã chuyển về giao diện cũ — bật lại ở chân trang: “Dùng giao diện mới”.", "Switched to the classic layout — turn the new one back on from the page footer.") : L("Đã bật giao diện mới.", "The new layout is on.")); } catch (e) {}
+  };
+  function uiLink() {                         // chân trang: "Dùng giao diện mới" (giao diện cũ) / "Dùng giao diện cũ" (giao diện mới)
+    const ul = document.querySelector("footer ul"); if (!ul) return;
+    let li = $i("vtx-ui-li");
+    if (!me() || document.body.classList.contains("admin-page")) { if (li) li.hidden = true; return; }
+    if (!li) {
+      li = document.createElement("li"); li.id = "vtx-ui-li"; li.setAttribute("data-noi18n", ""); ul.appendChild(li);
+      li.addEventListener("click", e => { if (e.target.closest && e.target.closest("button")) VTX.setClassic(!VTX.classic()); });
+    }
+    li.hidden = false;
+    const tx = VTX.classic() ? L("Dùng giao diện mới", "Use the new layout") : L("Dùng giao diện cũ", "Use the classic layout");
+    const b = li.querySelector("button"); if (!b || b.textContent !== tx) li.innerHTML = `<button type="button" class="vtx-uilink" id="vtx-uilink">${tx}</button>`;
+  }
+  VTX.uiLink = uiLink;
+  VTX.hooks.push(() => { if (!$i("vtx-bbar")) bbShell(); else bbPaint(); });
+  document.addEventListener("vtx-mode", () => { const bb = $i("vtx-bbar"); if (!VTX.on) { if (bb) bb.remove(); sheet(false); } });
+  document.addEventListener("br-lang", () => { if (VTX.on) bbShell(); uiLink(); });
+  window.addEventListener("scroll", () => { if (VTX.on && !VTX.bbRaf) VTX.bbRaf = requestAnimationFrame(() => { VTX.bbRaf = 0; bbPaint(); }); }, { passive: true });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { const s = $i("vtx-sheet"); if (s && !s.hidden) sheet(false); } });
 
   // ---- móc vào luồng sẵn có (bọc thêm 1 lớp, không khai báo lại)
   if (typeof renderUser === "function") { const _ru = renderUser; renderUser = function () { const r = _ru.apply(this, arguments); try { VTX.sync(); } catch (e) {} return r; }; }
