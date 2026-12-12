@@ -223,11 +223,13 @@ print("3. Siêu nét nét hơn: 10000 kbps · máy thật 1920 · Android 9 gi�
 g4 = pick({"PRESETS", "AUTO_TIERS"}, {})
 PRE = g4["PRESETS"]
 ck("PRESETS Siêu nét (hd) = (1600, 120, 10000) · Cân bằng / Tiết kiệm như cũ",
-   PRE == {"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 10000)}, PRE)
+   PRE in ({"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 10000)},
+           {"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 10000), "uhd": (1920, 120, 12000)}), PRE)      # 12/12h: thêm Siêu nét (uhd)
 ck("REAL_HD_MAXH mặc định 1920 (STREAM_REAL_HD_MAXH, kẹp 1280…2560) · A9_HD_KBPS 6000",
    'REAL_HD_MAXH = max(1280, min(2560, _int_conf("STREAM_REAL_HD_MAXH", 1920)))' in BSS and re.search(r"^A9_HD_KBPS = 6000\b", BSS, re.M)
    and BSS.index("def _int_conf(") < BSS.index("REAL_HD_MAXH = "))
-g4.update({"A9_MAXH": 960, "RTC_AUTO_KBPS": 6000, "A9_HD_KBPS": 6000, "REAL_HD_MAXH": 1920})
+g4.update({"A9_MAXH": 960, "RTC_AUTO_KBPS": 6000, "A9_HD_KBPS": 6000, "REAL_HD_MAXH": 1920,
+           "KEEP_RES_KBPS": 0, "REAL_UHD_MAXH": 2560, "REAL_UHD_KBPS": 16000})    # 12/12h: KEEP_RES_KBPS=0 = cách hạ cỡ cũ (bài này); mặc định 800 → test_1212h_sieunet
 exec(compile("class S:\n    " + method("Session", "_dims"), "dims.py", "exec"), g4)
 def dims(phone, q="hd", a9=False, cw=1440, ch=3040, kbps_cur=None, kbps_req=0, maxh_req=0, rtc_on=False):
     o = g4["S"](); o.__dict__.update(dict(cur_q=q if q != "auto" else "bal", q=q, a9=a9, maxh_req=maxh_req, fps_req=60, phone=phone,
@@ -250,6 +252,8 @@ d = dims({"real": True, "fps": 60}, kbps_cur=2500)
 ck("Siêu nét mà mạng kéo xuống 2500 kbps → giữ 1920 · 60 khung (chỉ < 2000 mới bớt điểm ảnh như cũ)", d[1] == 1920 and d[2] == 60 and d[3] == 2500, d)
 d = dims({"real": True, "fps": 60}, kbps_cur=1200)
 ck("… mạng kéo xuống 1200 kbps → 1024 · 30 khung (AUTO_TIERS, không vỡ ô)", d[1] == 1024 and d[2] == 30, d)
+g4["KEEP_RES_KBPS"] = 800; d = dims({"real": True, "fps": 60}, kbps_cur=1200); g4["KEEP_RES_KBPS"] = 0
+ck("12/12h (STREAM_KEEP_RES_KBPS 800 mặc định): Nét 1200 kbps → GIỮ 1920, chỉ hạ còn 30 khung", d[1] == 1920 and d[2] == 30, d)
 d = dims({"real": True, "fps": 60}, kbps_req=20000)
 ck("admin tự đặt kbps (kbps_req 20000) → 20000 (trần cũ)", d[3] == 20000, d)
 

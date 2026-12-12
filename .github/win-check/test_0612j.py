@@ -88,7 +88,8 @@ print("2. bluestream _dims: số khung = nhỏ nhất của (mức · app xin ·
 g2 = pick({"PRESETS", "AUTO_TIERS"}, {})
 PRE, TIERS = g2["PRESETS"], g2["AUTO_TIERS"]
 ck("PRESETS: Cân bằng / Nét trần 120 · Tiết kiệm vẫn 30 · cỡ hình + kbps như cũ",
-   PRE in ({"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 6000)}, {"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 10000)}), PRE)
+   PRE in ({"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 6000)}, {"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 10000)},
+           {"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 10000), "uhd": (1920, 120, 12000)}), PRE)      # 12/12h: thêm Siêu nét
 ck("AUTO_TIERS (mạng yếu tự hạ) giữ nguyên", TIERS == ((300, 480, 15), (450, 640, 20), (800, 854, 24), (1300, 1024, 30), (2000, 1280, 30)), TIERS)
 g2.update({"A9_MAXH": 960, "RTC_AUTO_KBPS": 6000, "A9_HD_KBPS": 6000, "REAL_HD_MAXH": 1920})
 exec(compile("class S:\n    " + method("Session", "_dims"), "dims.py", "exec"), g2)
@@ -124,7 +125,8 @@ print("3. web play.html web-3.37")
 PH = rd("blueroblox-site", "play.html")
 ck("VER web-3.37", re.search(r'^const VER = "web-3\.(\d+)";', PH, re.M) and int(re.search(r'^const VER = "web-3\.(\d+)";', PH, re.M).group(1)) >= 37)
 ck("HELLO xin fps: fpsWant() · khôi phục phiên QUALITY: fps30/sw → 30, không thì fpsWant()",
-   "client: \"web\", ver: VER, q: PREVIEW ? \"eco\" : P.q, fps: fpsWant()," in PH
+   ("client: \"web\", ver: VER, q: PREVIEW ? \"eco\" : P.q, fps: fpsWant()," in PH
+    or "client: \"web\", ver: VER, ...(PREVIEW ? { q: \"eco\" } : qWire(P.q)), fps: fpsWant()," in PH)      # 12/12h: Siêu nét điện thoại = {q:"hd", uhd:1}
    and "sendJSON(T.QUALITY, { q: P.q, fps: P.fps30 || P.sw ? 30 : fpsWant() });" in PH)
 ck("Safari / iPhone HẾT khoá 30 (không còn IS_WEBKIT trong số khung xin) · decOver tự về 30 cho mọi trình duyệt",
    "IS_WEBKIT || P.fps30" not in PH and "P.fps30 && !IS_WEBKIT" not in PH
