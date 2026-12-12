@@ -167,7 +167,7 @@ ck('CPAPI_VER = "10/12j" + chú thích', cp.CPAPI_VER == "10/12j" and "\n# 10/12
 ck("dòng khởi động 'cpapi bản 10/12j chạy ở'", "cpapi bản 10/12j chạy ở" in SRC and "cpapi bản 10/12f chạy ở" not in SRC)
 ck("cpapi cb-gen ≥ 2026121008", gen(SRC) >= 2026121008, SRC.splitlines()[1][:40])
 ck("sua-tat-ca VER 10/12h · cb-gen ≥ 2026121008 · lịch sử 10/12h ngay trên 10/12g",
-   re.search(r'^VER = "10/12[hij]"$', SUA, re.M) and gen(SUA) >= 2026121008
+   re.search(r'^VER = "(10/12[hij]|12/12c)"$', SUA, re.M) and gen(SUA) >= 2026121008
    and "#        10/12h — Clone tab: vừa clone xong không còn báo 'Chưa có app nào' (cpapi 10/12h đọc lại khi Android đang bận)\n#        10/12g — " in SUA)
 ck("sua-tat-ca FILES + MARK_RUN ghim 'cpapi bản 10/12j'",
    '("cpapi.py", "cpapi.py", "cpapi bản 10/12j", "cpapi")' in SUA and '"cpapi": "cpapi bản 10/12j"' in SUA)

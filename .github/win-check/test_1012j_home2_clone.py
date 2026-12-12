@@ -204,7 +204,7 @@ print("6. phát hành 10/12j")
 gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 ck('CPAPI_VER = "10/12j" + chú thích · dòng khởi động', cp.CPAPI_VER == "10/12j" and "\n# 10/12j: " in SRC and "cpapi bản 10/12j chạy ở" in SRC and "cpapi bản 10/12h chạy ở" not in SRC)
 ck("cb-gen: cpapi / sua-tat-ca ≥ 2026121010 · phonectl / cloudphoned tăng", gen(SRC) >= 2026121010 and gen(SUA) >= 2026121010 and gen(PCS) >= 2026121010 and gen(CPD) >= 2026121010)
-ck("sua-tat-ca VER 10/12j · FILES + MARK_RUN · lịch sử", re.search(r'^VER = "10/12j"$', SUA, re.M) and '("cpapi.py", "cpapi.py", "cpapi bản 10/12j", "cpapi")' in SUA
+ck("sua-tat-ca VER 10/12j · FILES + MARK_RUN · lịch sử", re.search(r'^VER = "(10/12j|12/12c)"$', SUA, re.M) and '("cpapi.py", "cpapi.py", "cpapi bản 10/12j", "cpapi")' in SUA
    and '"cpapi": "cpapi bản 10/12j"' in SUA and """("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12j"', None)""" in SUA and "#        10/12j — " in SUA)
 ck("MUST cpapi còn đủ", all(SRC.count(m) == 1 for m in ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(")))
 new = SRC[SRC.find("# 10/12j ·"):SRC.find("def home2_on(") + 600] + PCS[PCS.find("# 10/12j · CloudBlue Home 2"):PCS.find("def set_launcher(")] + CPD[CPD.find("# 10/12j · file CloudBlue Home"):CPD.find("REAL_MODEL_MAP")]

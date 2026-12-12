@@ -136,6 +136,8 @@ public class ControlActivity extends Activity {
     private ImeSink sink;
     private String mirror = "";              // chữ đang có trong ô gõ vô hình = phần đã gửi sang máy
     private boolean sinkMute = false, kbOpen = false, kbBusy = false, kbDead = false, remoteIme = false, imeUp = false;
+    private boolean imeSrv = false;                 // 12/12c · #112: máy chủ tự báo ô nhập chữ (S_IME) → thôi hỏi cpapi /ime
+    private long imeTapAt = 0;                      // lúc khách chạm màn máy gần nhất (uptimeMillis)
     private int kbOff = 0;
     // chữ app vừa dán sang máy (máy báo copy lại đúng chữ đó thì không đưa về điện thoại)
     private final java.util.LinkedHashMap<String, Long> sentClips = new java.util.LinkedHashMap<>();
@@ -743,6 +745,12 @@ public class ControlActivity extends Activity {
 
         @Override public void onWelcome(JSONObject w, boolean direct) {
             if (!pc && !audioOn && client != null) client.audioCtl(false);   // 05/12c · H: khách đang tắt tiếng → báo máy chủ thôi gửi
+            if (!pc && client != null) {                                     // 12/12c · #112: máy chủ báo được ô nhập chữ → xin báo, thôi hỏi cpapi
+                imeSrv = w.optInt("ime", 0) == 1;
+                h.removeCallbacks(kbPoll);
+                if (imeSrv) client.imeWatch(true);
+                else if (resumed && !kbDead) h.postDelayed(kbPoll, 1500);
+            }
             if (!pc && rtc != null && client != null) rtc.onWelcome(client, w);   // 06/12a: WELCOME có "rtc":1 → mở đường UDP song song
             if (stats.getVisibility() == View.VISIBLE) {
                 String line = direct ? Ui.L("trực tiếp", "direct") : Ui.L("trung chuyển", "relay");   // 28/11: không nêu nhà cung cấp
@@ -755,6 +763,7 @@ public class ControlActivity extends Activity {
         @Override public void onClipboard(String text) { phoneCopied(text); }
 
         @Override public void onRemoteIme(boolean on, boolean pw) { if (pc) pcIme(on); }
+        @Override public void onPhoneIme(JSONObject j) { if (!pc) phoneIme(j); }
         @Override public void onMacro(JSONObject res) { if (macro != null) macro.onRelayReply(res); }
 
         @Override public void onStats(int fps, int kbps, int ping, boolean direct, JSONObject server) {
@@ -1298,7 +1307,7 @@ public class ControlActivity extends Activity {
     /** Hỏi máy cloud mỗi ~1 giây: có đang chờ gõ chữ không → tự hiện / ẩn bàn phím điện thoại (máy chủ không có /ime thì thôi hỏi). */
     private final Runnable kbPoll = new Runnable() {
         @Override public void run() {
-            if (!resumed || id == null || kbDead) return;
+            if (!resumed || id == null || kbDead || imeSrv) return;
             if (kbBusy || client == null) { h.postDelayed(this, 1200); return; }        // cả khi ẩn thanh / màn ngang (chat trong game)
             kbBusy = true;
             final String pid = id, base = api;
@@ -1338,6 +1347,7 @@ public class ControlActivity extends Activity {
 
     /** Chạm vào hình: chỗ gõ trên máy có thể đã đổi → làm trống ô gõ; máy vẫn đang chờ gõ mà bàn phím đã bị ẩn → bật lại. */
     private void touchedScreen() {
+        imeTapAt = SystemClock.uptimeMillis();
         if (!mirror.isEmpty() || sink.length() > 0) resetSink();
         if (remoteIme && kbOpen && !imeUp) h.postDelayed(() -> { if (remoteIme && kbOpen && !imeUp) kbShow(true); }, 350);
     }
@@ -3290,6 +3300,39 @@ public class ControlActivity extends Activity {
     }
 
     private final Runnable pcImeOff = () -> { if (pc && !remoteIme && kbOpen && pref.getBoolean("pc_autokb", false)) kbShow(false); };
+
+    /** 12/12c · #112 / #113: bluestream báo ô nhập chữ trong máy (S_IME, đọc 0,3 giây sau cú chạm) → bàn phím điện thoại TỰ HIỆN, gõ thẳng
+     *  vào ô; chạm ra ngoài (máy báo tắt) → tự cụp. Bàn phím đổi theo kiểu ô của máy (số · điện thoại · email · web). Chạy cả máy thật
+     *  (cpapi /ime trả 404 cho máy thật nên trước đây app không tự bật). Chỉ bật theo cú chạm vừa rồi (≤ 3 giây). */
+    private void phoneIme(JSONObject j) {
+        if (!imeSrv || id == null || isFinishing()) return;
+        if (j.optInt("ime", 0) == 1) {
+            if (!remoteIme && SystemClock.uptimeMillis() - imeTapAt > 3000) return;
+            sinkType(j.optInt("it", 1));
+            kbOff = 0;
+            if (!remoteIme || !kbOpen || !imeUp) kbShow(true);
+            remoteIme = true;
+        } else {
+            remoteIme = false;
+            if (kbOpen) kbShow(false);
+        }
+    }
+
+    /** Kiểu bàn phím theo inputType ô của máy: số / điện thoại / email / web; còn lại chữ như cũ (gõ Telex, nhiều dòng, không gợi ý). */
+    private void sinkType(int it) {
+        int cls = it & InputType.TYPE_MASK_CLASS, v = it & InputType.TYPE_MASK_VARIATION, t;
+        if (cls == InputType.TYPE_CLASS_NUMBER) t = InputType.TYPE_CLASS_NUMBER | (it & (InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED));
+        else if (cls == InputType.TYPE_CLASS_PHONE) t = InputType.TYPE_CLASS_PHONE;
+        else if (cls == InputType.TYPE_CLASS_TEXT && (v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
+            t = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        else if (cls == InputType.TYPE_CLASS_TEXT && v == InputType.TYPE_TEXT_VARIATION_URI)
+            t = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        else t = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        if (sink == null || sink.getInputType() == t) return;
+        sink.setInputType(t);
+        InputMethodManager im = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (im != null && sink.hasFocus()) im.restartInput(sink);
+    }
 
     /** Nút 🔄: đổi sang hướng kia. */
     private void quickRotate() { rotateTo(!streamLand); }
