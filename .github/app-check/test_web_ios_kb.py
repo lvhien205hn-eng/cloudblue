@@ -30,9 +30,11 @@ ck("#kb tự đặt -webkit-user-select:text + user-select:text",
 ck("#kb mặc định vẫn ẩn (opacity 0, 2px, chữ 16px để iPhone không phóng to) — Android / máy tính dùng như cũ",
    rule and all(k in rule.group(1) for k in ("opacity:0", "width:2px", "font-size:16px")))
 ck("ô dán trong hộp thoại vẫn đặt text như cũ", ".msheet textarea{" in PLAY and "-webkit-user-select:text;user-select:text}" in PLAY)
-ck("VER web-3.48 · 11/12j (giữ ghi chú web-3.47 · 11/12g + web-3.46 · 11/12f + web-3.45 · 11/12a cho bài kiểm cũ)",
-   'const VER = "web-3.48";' in PLAY and "web-3.48 · 11/12j" in PLAY and "web-3.47 · 11/12g" in PLAY
-   and "web-3.46 · 11/12f" in PLAY and "web-3.45 · 11/12a" in PLAY)
+# 12/12a (VTX2 G2): play.html lên web-3.51 → ghim bản đổi thành "từ web-3.48 trở lên" (giữ nguyên ý kiểm: bản có bản vá 11/12j + đủ ghi chú cũ)
+_vm = re.search(r'^const VER = "web-3\.(\d+)";', PLAY, re.M)
+ck("VER web-3.48+ · 11/12j (giữ ghi chú web-3.47 · 11/12g + web-3.46 · 11/12f + web-3.45 · 11/12a cho bài kiểm cũ)",
+   _vm and int(_vm.group(1)) >= 48 and "web-3.48 · 11/12j" in PLAY and "web-3.47 · 11/12g" in PLAY
+   and "web-3.46 · 11/12f" in PLAY and "web-3.45 · 11/12a" in PLAY, _vm and _vm.group(0))
 
 # ---- 11/12g · #92: thanh gõ nhìn thấy được trên iPhone / iPad
 ck("chỉ iPhone / iPad (html.ios) và không phải ô trong lưới nhiều máy mới dùng thanh gõ",
