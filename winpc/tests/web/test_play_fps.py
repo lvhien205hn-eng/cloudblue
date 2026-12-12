@@ -186,6 +186,8 @@ with sync_playwright() as pw:
     setup(page, {"fps": 30, "user_id": "test", "status": "active"})
     open_menu(page); page.click('#m-fps'); page.wait_for_timeout(700); s = page.evaluate(ST)
     ck("English: 'Phone frame rate (FPS)' + lời nhắc tiếng Anh", s["t"] == "Phone frame rate (FPS)" and "Pick 60 FPS" in s["d"], s)
+    lbl = page.evaluate("() => document.getElementById('m-fps').textContent.replace(/\s+/g, ' ').trim()")
+    ck("English: nút ghi 'Boost FPS' (không còn chữ Việt)", lbl == "Boost FPS", lbl)
     page.screenshot(path=os.path.join(SHOTS, "130-web-hang-fps-may-tinh-toi.png"))
     ck("không lỗi JavaScript trên trang (máy tính)", not errs, errs)
     ctx.close()
