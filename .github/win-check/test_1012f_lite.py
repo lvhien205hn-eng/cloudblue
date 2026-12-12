@@ -151,7 +151,7 @@ def gen(s):
     m = re.search(r"cb-gen:\s*(\d+)", s); return int(m.group(1)) if m else 0
 ck("phonectl PCTL_SUB 10/12f · cb-gen ≥ 2026121006", re.search(r'^PCTL_SUB = "10/12j"', PCS, re.M) and gen(PCS) >= 2026121006)
 ck("sua-tat-ca VER 10/12f · cb-gen ≥ 2026121006 · FILES + MARK_RUN · lịch sử 10/12f",
-   re.search(r'^VER = "10/12[f-j]"', SUA, re.M) and gen(SUA) >= 2026121006
+   re.search(r'^VER = "(10/12[f-j]|12/12c)"', SUA, re.M) and gen(SUA) >= 2026121006
    and """("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12j"', None)""" in SUA
    and '("cpapi.py", "cpapi.py", "cpapi bản 10/12j", "cpapi")' in SUA
    and '"cpapi": "cpapi bản 10/12j"' in SUA
