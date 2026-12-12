@@ -276,6 +276,73 @@ with sync_playwright() as pw:
     ck("không lỗi trang", not errs, errs)
     ctx.close()
 
+    # ===================== iPhone 15 Pro thật: Dynamic Island · #125 =====================
+    # web-3.56 · 12/12j: khách iPhone khoá xoay + mở từ MH chính → màn xoay CSS; mép trái hình = dải thanh trạng thái 59 px (Dynamic Island) mà iOS
+    # không đưa cú chạm xuống trang · đảo chiều: mép đó là thanh vuốt 34 px. Giả khoảng chừa thật bằng CDP Emulation.setSafeAreaInsetsOverride.
+    UA_IP = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+    GEO = """() => { const R = id => { const e = document.getElementById(id); if (!e || e.hidden || !e.getClientRects().length) return null; const r = e.getBoundingClientRect();
+        return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; };
+      return { ios: document.documentElement.classList.contains('ios'), rot: document.body.classList.contains('rot'), bleed: document.body.classList.contains('bleed'),
+        ball: R('ball'), mini: R('mini'), cv: R('cv'), bg: getComputedStyle(document.getElementById('v-play')).backgroundColor }; }"""
+    DEAD = lambda r, top=59, bot=852 - 34: bool(r) and r[1] >= top and r[3] <= bot and r[0] >= 0 and r[2] <= 393   # khung (toạ độ màn dọc thật) nằm ngoài dải chết
+
+    def ip_page(ua, ccw=False, ball=None):
+        c = br.new_context(viewport={"width": 393, "height": 852}, device_scale_factor=3, is_mobile=True, has_touch=True, locale="vi-VN", **({"user_agent": ua} if ua else {}))
+        c.route("**/*", guard)
+        c.add_init_script("try { localStorage.setItem('br_lang','vi'); localStorage.setItem('cb_fs','0'); localStorage.setItem('cb_a2hs_off','1');"
+                          + (" localStorage.setItem('cb_land_ccw','1');" if ccw else "") + (f" localStorage.setItem('cb_ball','{ball}');" if ball else "") + " } catch (e) {}")
+        p = c.new_page(); er = []; p.on("pageerror", lambda e: er.append(str(e)[:300]))
+        c.new_cdp_session(p).send("Emulation.setSafeAreaInsetsOverride", {"insets": {"top": 59, "bottom": 34, "left": 0, "right": 0}})
+        p.goto(URL); p.wait_for_timeout(900); p.evaluate(HOOK); p.evaluate(LIVE, [1280, 720]); p.wait_for_timeout(900)
+        return c, p, er
+
+    print("— iPhone 15 Pro (Dynamic Island · thanh trạng thái 59 px · thanh vuốt 34 px) khoá xoay · #125")
+    ctx, page, errs = ip_page(UA_IP)
+    g = page.evaluate(GEO)
+    ck("iPhone + máy ngang → xoay ngang + tràn màn hình", g["ios"] and g["rot"] and g["bleed"], g)
+    ck("nút tròn KHÔNG nằm ở dải Dynamic Island / thanh trạng thái (trên 59 px) hay thanh vuốt (dưới 34 px)", DEAD(g["ball"]), g)
+    ck("hình chừa đúng dải chết: kín phần chạm được (y 59 → 818), vẫn hết bề ngang", g["cv"] == [0, 59, 393, 818], g)
+    ck("dải chừa màu đen (thanh trạng thái chữ trắng đọc được, như game toàn màn)", g["bg"] == "rgb(0, 0, 0)", g)
+    page.screenshot(path=os.path.join(SHOTS, "7-iphone15pro-tran-tranh-dynamic-island.png"))
+    tap(page, "#ball"); g = page.evaluate(GEO)
+    ck("chạm nút tròn → thanh nút nhỏ hiện, cũng nằm trọn trong vùng chạm được", g["mini"] is not None and DEAD(g["mini"]), g)
+    page.screenshot(path=os.path.join(SHOTS, "8-iphone15pro-nut-nho.png"))
+    page.evaluate("() => { window.__sent = []; }"); tap(page, '#mini [data-a="home"]')
+    ck("… bấm Màn chính → gửi lệnh xuống máy (hết kẹt, về được màn chính)", page.evaluate("() => window.__sent.filter(([t]) => t === T.CMD).length") >= 1)
+    page.wait_for_timeout(5300)
+    page.evaluate("""() => { const b = document.getElementById('ball'), r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const ev = (t, X, Y) => b.dispatchEvent(new PointerEvent(t, { pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: X, clientY: Y, bubbles: true, cancelable: true }));
+      ev('pointerdown', x, y); ev('pointermove', x, y - 60); ev('pointermove', x - 300, y - 400); ev('pointerup', x - 300, y - 400); }""")
+    page.wait_for_timeout(200); g = page.evaluate(GEO)
+    ck("kéo nút tròn hết cỡ về phía Dynamic Island → dừng ở mép vùng chạm được (không chui vào dải chết)", DEAD(g["ball"]) and g["ball"][1] <= 59 + 6, g)
+    ck("không lỗi trang", not errs, errs)
+    ctx.close()
+    for cb in ("0.000,0.300", "0,0", "1,1", "0.000,1.000"):
+        ctx, page, errs = ip_page(UA_IP, ball=cb); g = page.evaluate(GEO)
+        ck(f"chỗ đã nhớ cũ cb_ball={cb} (nằm ở dải chết trước web-3.56) → tự kéo vào vùng chạm được", DEAD(g["ball"]) and not errs, [g, errs])
+        ctx.close()
+    ctx, page, errs = ip_page(UA_IP, ccw=True); g = page.evaluate(GEO)
+    ck("đảo chiều xoay (thanh vuốt về MH chính ở mép trái hình) → nút tròn + hình vẫn tránh dải chết", DEAD(g["ball"]) and g["cv"] == [0, 59, 393, 818] and not errs, [g, errs])
+    tap(page, "#ball"); g = page.evaluate(GEO)
+    ck("… thanh nút nhỏ trong vùng chạm được", g["mini"] is not None and DEAD(g["mini"]), g)
+    ctx.close()
+    ctx, page, errs = ip_page(None); g = page.evaluate(GEO)
+    ck("Android (cùng khoảng chừa): tràn kín cả màn như cũ (cú chạm quanh tai thỏ vẫn tới) · nút tròn vẫn trong vùng an toàn",
+       not g["ios"] and g["cv"] == [0, 0, 393, 852] and DEAD(g["ball"]) and not errs, [g, errs])
+    ctx.close()
+    # iPhone MỞ khoá xoay, cầm ngang thật (không xoay CSS): Dynamic Island ở mép trái → khoảng chừa trái / phải 59 px, thanh vuốt dưới 21 px
+    ctx = br.new_context(viewport={"width": 852, "height": 393}, device_scale_factor=3, is_mobile=True, has_touch=True, locale="vi-VN", user_agent=UA_IP); ctx.route("**/*", guard)
+    ctx.add_init_script("try { localStorage.setItem('br_lang','vi'); localStorage.setItem('cb_fs','0'); localStorage.setItem('cb_a2hs_off','1'); localStorage.setItem('cb_ball','0,0.5'); } catch (e) {}")
+    page = ctx.new_page(); errs = []; page.on("pageerror", lambda e: errs.append(str(e)[:300]))
+    ctx.new_cdp_session(page).send("Emulation.setSafeAreaInsetsOverride", {"insets": {"top": 0, "bottom": 21, "left": 59, "right": 59}})
+    page.goto(URL); page.wait_for_timeout(900); page.evaluate(HOOK); page.evaluate(LIVE, [1280, 720]); page.wait_for_timeout(900)
+    g = page.evaluate(GEO)
+    ck("iPhone cầm ngang thật (mở khoá xoay): tràn, không xoay CSS · hình + nút tròn tránh Dynamic Island (trái 59) / mép phải 59 / thanh vuốt 21",
+       g["bleed"] and not g["rot"] and g["cv"] and g["cv"][0] >= 59 and g["cv"][2] <= 852 - 59 and g["cv"][3] <= 393 - 21
+       and g["ball"] and g["ball"][0] >= 59 and g["ball"][2] <= 852 - 59 and g["ball"][3] <= 393 - 21 and not errs, [g, errs])
+    page.screenshot(path=os.path.join(SHOTS, "9-iphone-ngang-that.png"))
+    ctx.close()
+
     # ===================== máy tính 1280×800 =====================
     print("— máy tính 1280×800 (chuột)")
     ctx = br.new_context(viewport={"width": 1280, "height": 800}, locale="vi-VN"); ctx.route("**/*", guard)
