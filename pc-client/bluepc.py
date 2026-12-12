@@ -9216,6 +9216,10 @@ class LookDlg(Dlg):
                                          "Keep left phone connected for 5 min (instant switch back, up to 3 phones)"),
                        variable=self.kv, command=lambda: prefs({"keep_alive": bool(self.kv.get())}), font=app.f_t, fg=TXT, bg=BG, anchor="w",
                        cursor="hand2", wraplength=440, justify="left").pack(fill="x", padx=14, pady=(0, 12))
+        self.uv = tk.BooleanVar(value=vt_classic())                                    # 12/12a (#108): lối lùi an toàn về giao diện cũ
+        tk.Checkbutton(self.body, text=L("Dùng giao diện cũ (danh sách thẻ như trước)", "Use the old layout (card list as before)"),
+                       variable=self.uv, command=self.classic, font=app.f_t, fg=TXT, bg=BG, anchor="w",
+                       cursor="hand2", wraplength=440, justify="left").pack(fill="x", padx=14, pady=(0, 12))
         bb = tk.Frame(self.foot, bg=CARD); bb.pack(fill="x", padx=16, pady=12)
         app.btn(bb, "Đóng", self.close, "soft").pack(side="left")
         self.go = app.btn(bb, "Áp dụng", self.apply); self.go.pack(side="right")
@@ -9235,6 +9239,15 @@ class LookDlg(Dlg):
 
     def promo(self):
         prefs({"promo_hide": not self.pv.get()}); self.app._promo_sig = None; self.app._paint_promo()
+
+    def classic(self):
+        """12/12a (#108): "Dùng giao diện cũ" → vẽ lại màn chính ngay (giao diện cũ = y nguyên mã cũ) · máy đang mở trong app giữ nguyên."""
+        prefs({"ui_classic": bool(self.uv.get())})
+        try: self.app.show_list()
+        except Exception: log("ui classic:", traceback.format_exc())
+        try:
+            if self.app.dockp: self.app.dockp._relabel(); self.app.dockp._place()
+        except Exception: pass
 
     def apply(self):
         v = self.value()
@@ -11951,6 +11964,33 @@ VT_PRODUCTS = (                                             # #109: tên · dòn
 VT_RENT = {"t": 0.0, "v": None, "busy": False, "try": 0.0}   # bảng giá 4 sản phẩm (đọc ở luồng nền, nhớ 5 phút — trang Thuê máy luôn đọc mới)
 VT_DAYS = (1, 3, 7, 15, 30)
 VT_PEEK = 40                                                                   # cao thẻ gập (dp)
+VT_MARKS = (172800, 129600, 86400, 64800, 43200, 21600, 10800, 3600, 900)      # #111 mốc nhắc hạn: 48h · 36h · 24h · 18h · 12h · 6h · 3h · 1h · 15 phút
+
+
+def vt_mark(left):
+    """Mốc nhắc hạn vừa qua (giây): còn 20 giờ → mốc 24h · còn > 48 giờ hoặc đã hết hạn → None."""
+    if left is None or left <= 0 or left > VT_MARKS[0]: return None
+    return min(m for m in VT_MARKS if left <= m)
+
+
+def vt_mark_txt(m):
+    return L(f"{m // 3600} giờ", f"{m // 3600} hours") if m >= 3600 else L(f"{m // 60} phút", f"{m // 60} minutes")
+
+
+def flash_window(root):
+    """#111: nháy nút app trên thanh tác vụ Windows (FlashWindowEx · FLASHW_ALL | FLASHW_TIMERNOFG — nháy tới khi khách bấm vào app)."""
+    if os.name != "nt": return False
+    try:
+        import ctypes
+        from ctypes import wintypes as WT
+        class FLASHWINFO(ctypes.Structure):
+            _fields_ = [("cbSize", WT.UINT), ("hwnd", WT.HWND), ("dwFlags", WT.DWORD), ("uCount", WT.UINT), ("dwTimeout", WT.DWORD)]
+        try: hw = int(root.wm_frame(), 16)
+        except Exception: hw = ctypes.windll.user32.GetParent(root.winfo_id())
+        fi = FLASHWINFO(ctypes.sizeof(FLASHWINFO), hw, 0x3 | 0xC, 0, 0)
+        return bool(ctypes.windll.user32.FlashWindowEx(ctypes.byref(fi)) or True)
+    except Exception as e:
+        log("flash:", e); return False
 
 
 def vt_classic():
@@ -12952,6 +12992,8 @@ class VtHome:
             d = getattr(self.app, "dockp", None)
             if d: d.vt_tick()                                                   # ô máy đang mở: đếm ngược hạn trên thanh thông tin · Ngăn kéo Công cụ
         except Exception: log("vt dock tick:", traceback.format_exc())
+        try: self._remind()
+        except Exception: log("vt remind:", traceback.format_exc())
         try: self.frm.after(1000, self._sec)
         except Exception: pass
 
@@ -12979,6 +13021,71 @@ class VtHome:
                 if lb.cget("text") != t: lb.config(text=t)
         if relvl:
             self.items = vt_sort(self.items); self._stack(); self._warn_build()
+
+    # ---------- nhắc hạn theo mốc (#111) ----------
+    def _remind(self, now=None):
+        """Tới mốc 48h · 36h · 24h · 18h · 12h · 6h · 3h · 1h · 15 phút trước hạn → hộp nhắc nổi KHÔNG chặn + nháy thanh tác vụ.
+           Mỗi mốc của mỗi máy (theo hạn hiện tại — gia hạn xong thì tính lại) chỉ nhắc 1 lần, nhớ trong settings.json "exp_noti".
+           Nhiều máy tới mốc cùng lúc → gộp 1 hộp. Trả danh sách máy vừa nhắc."""
+        now = time.time() if now is None else now
+        if now - getattr(self, "_rm_t", 0.0) < 5: return []
+        self._rm_t = now
+        due = []
+        for it in self.items:
+            if not it.get("exp") or not it.get("lvl_ok") or not it["acts"].get("renew"): continue
+            m = vt_mark(left_secs(it["exp"]))
+            if m: due.append((it, m, f"{it['key']}|{it['exp']}|{m}"))
+        if not due: return []
+        pf = prefs(); seen = pf.get("exp_noti") if isinstance(pf.get("exp_noti"), dict) else {}
+        new = [x for x in due if x[2] not in seen]
+        if not new: return []
+        seen = {k: v for k, v in seen.items() if now - num(v) < 4 * 86400}           # bỏ mốc cũ hơn 4 ngày cho file gọn
+        for _it, _m, k in new: seen[k] = int(now)
+        prefs({"exp_noti": seen})
+        items = [x[0] for x in new]
+        self._notice(items, min(x[1] for x in new), len({x[1] for x in new}) > 1)
+        flash_window(self.app.root)
+        return items
+
+    def _notice(self, items, m, mixed=False):
+        """Hộp nhắc nổi góc dưới trái (KHÔNG chặn bấm chỗ khác): mỗi máy 1 dòng + [Gia hạn] · [Để sau] · tự ẩn sau 3 phút
+           (thanh cảnh báo đỏ / vàng dưới Thẻ ví vẫn còn)."""
+        app, tk = self.app, self.tk; self._notice_close()
+        lv = [vt_level(left_secs(it["exp"])) for it in items]; col = BAD if 2 in lv else WARN
+        px = getattr(tk, "px", lambda n: int(n))
+        c = self._nt = tk.Frame(app.root, bg=CARD, highlightbackground=col, highlightthickness=2, radius=16, class_="Modal")
+        hd = tk.Frame(c, bg=CARD); hd.pack(fill="x", padx=14, pady=(12, 0))
+        tk.Label(hd, text="⏰", font=("Segoe UI Emoji", 13), fg=col, bg=CARD).pack(side="left", padx=(0, 8))
+        x = tk.Label(hd, text="✕", font=(FONT, 10, "bold"), fg=DIM, bg=CARD, cursor="hand2"); x.pack(side="right")
+        x.bind("<Button-1>", lambda e: self._notice_close())
+        n = len(items)
+        tk.Label(hd, text=L("Máy sắp hết hạn", "Machine expiring soon") if n == 1 else L(f"{n} máy sắp hết hạn", f"{n} machines expiring soon"),
+                 font=vt_font("semi", 11), fg=TXT, bg=CARD, anchor="w").pack(side="left", fill="x", expand=True)
+        fitwrap(tk.Label(c, text=L("Các máy dưới đây sắp hết hạn — gia hạn để giữ máy và dữ liệu.", "These machines expire soon — renew to keep them and their data.") if mixed
+                         else L(f"Còn dưới {vt_mark_txt(m)} — gia hạn để giữ máy và dữ liệu.", f"Less than {vt_mark_txt(m)} left — renew to keep the machine and its data."),
+                         font=(FONT, 9), fg=DIM, bg=CARD, anchor="w", justify="left", wraplength=260)).pack(fill="x", padx=14, pady=(4, 0))
+        for it, lvl in list(zip(items, lv))[:5]:
+            r = tk.Frame(c, bg=CARD); r.pack(fill="x", padx=14, pady=(8, 0))
+            app.btn(r, L("Gia hạn", "Renew"), lambda it=it: (self._notice_close(), self.renew(it)), "danger" if lvl == 2 else "soft", padx=10, pady=3,
+                    font=(FONT, 8, "bold")).pack(side="right", padx=(8, 0))
+            tx = tk.Frame(r, bg=CARD); tx.pack(side="left", fill="x", expand=True)
+            tk.Label(tx, text=self.fit(it["name"], vt_font("semi", 9), px(190)), font=vt_font("semi", 9), fg=TXT, bg=CARD, anchor="w").pack(fill="x")
+            tk.Label(tx, text=vt_term(it), font=(FONT, 8), fg=BAD if lvl == 2 else WARN, bg=CARD, anchor="w").pack(fill="x")
+        if n > 5: tk.Label(c, text=L(f"+{n - 5} máy khác — xem thanh cảnh báo", f"+{n - 5} more — see the warning bar"), font=(FONT, 8), fg=DIM, bg=CARD, anchor="w").pack(fill="x", padx=14, pady=(6, 0))
+        bb = tk.Frame(c, bg=CARD); bb.pack(fill="x", padx=14, pady=(10, 12))
+        app.btn(bb, L("Để sau", "Later"), self._notice_close, "ghost", padx=12, pady=5, font=(FONT, 9, "bold")).pack(side="right")
+        try:
+            W = min(px(330), max(px(240), app.root.winfo_width() - px(24)))
+            c.place(in_=app.root, x=px(12), rely=1.0, y=-px(12), anchor="sw", width=W); c.lift()
+            self._nt_job = c.after(180000, self._notice_close)
+        except Exception: log("vt notice:", traceback.format_exc())
+        return c
+
+    def _notice_close(self):
+        c = getattr(self, "_nt", None); self._nt = None
+        if c is not None:
+            try: c.destroy()
+            except Exception: pass
 
     # ---------- vùng phải: chào · ưu đãi · Thuê nhanh · phím tắt ----------
     def _build_right(self):
