@@ -516,6 +516,24 @@ def main():
                 errs += s.errors + ["console: " + x for x in s.console]
                 s.close()
 
+        print("11b. Dải chữ chạy dài (như web thật ~7000 px) không kéo rộng cột phải / không cắt khung Thuê thêm máy")
+        FB = """() => { const fb = document.getElementById('freebar'), tr = document.getElementById('fb-track'); if (!fb || !tr) return 'thiếu #freebar';
+          tr.innerHTML = ('<span>💰 Nạp 1 lần: 300.000đ → giảm 30% · 400.000đ → giảm 35% · 1.000.000đ → giảm 40% — điện thoại đám mây ai nhanh tay thì được trước!</span>').repeat(10);
+          fb.hidden = false; return 'ok'; }"""
+        MEAS = """() => { const q = s => document.querySelector(s), r = e => e ? e.getBoundingClientRect() : null, g = r(q('.vtx-grid')), sd = r(q('.vtx-side')),
+            rent = r(q('#vtx-rent')), slot = r(q('#vtx-fbslot')), tr = q('#fb-track'), vw = document.documentElement.clientWidth;
+          return { vw, grid: g && Math.round(g.right), side: sd && [Math.round(sd.left), Math.round(sd.right), Math.round(sd.width)], rent: rent && Math.round(rent.width),
+            slot: slot && Math.round(slot.width), track: tr ? Math.round(tr.getBoundingClientRect().width) : 0, inSlot: !!(tr && q('#vtx-fbslot') && q('#vtx-fbslot').contains(tr)),
+            hs: document.documentElement.scrollWidth > innerWidth }; }"""
+        for (w, h) in ((1366, 860), (1280, 800), (390, 844)):
+            s = Site(br, html, vp=(w, h)); s.ready(); r0 = s.js(FB); s.page.wait_for_timeout(500); m = s.js(MEAS)
+            ck("%dpx: dải chữ dài nằm trong cột phải (#vtx-fbslot); cột phải, khung Thuê thêm máy và khe dải chữ KHÔNG rộng quá lưới / màn" % w,
+               r0 == "ok" and m["inSlot"] and m["track"] > 3000 and bool(m["side"]) and m["side"][1] <= min(m["grid"], m["vw"]) + 1
+               and m["rent"] <= m["side"][2] + 1 and m["slot"] <= m["side"][2] + 1 and not m["hs"], (r0, m))
+            if w == 1366: s.shot("vtx2-dai-chu-chay-1366.png")
+            errs += s.errors + ["console: " + x for x in s.console]
+            s.close()
+
         print("12. Không lỗi JS / console")
         ck("không có lỗi trang / lỗi console / hộp thoại ngoài ý muốn ở mọi bước", not errs, errs[:12])
         br.close()
