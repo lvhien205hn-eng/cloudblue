@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121208 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121209 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -2688,6 +2688,16 @@ try: TAP_HOLD = max(0.0, min(0.5, float(str(C.get("TAP_HOLD_MS", "0")).strip() o
 except Exception: TAP_HOLD = 0.0
 TAP_SLOP = 16        # điểm ảnh của máy (≈ 1,5 mm trên màn 1080p): nhích ít hơn vẫn tính là bấm
 LATE_UP = 0.35       # nhả tay tới máy chủ trễ hơn mức này (không nhích) → đếm "chạm trễ" để báo trong nhật ký
+# 12/12j · #127: mạng khách giật (4G, UDP mất gói rồi gửi lại) → nhiều lệnh "kéo" của 1 ngón tới máy chủ DỒN 1 CỤC → scrcpy bơm
+# vào máy cùng 1 mili giây (giờ của sự kiện = lúc bơm) rồi im lâu → Android tính đà vuốt sai / bằng 0 (2 mẫu cách > 40 ms = coi như
+# ngón đã dừng) → vuốt màn đa nhiệm "mãi không qua được app khác", danh sách thả tay không trôi. Giờ: lệnh kéo dồn cục được giãn ra
+# ≈ nhịp gửi thật của máy khách (đo trong 0,2 giây gần nhất, 4–14 ms/lệnh); mỗi lệnh chờ tối đa TOUCH_PACE_MS kể từ lúc tới.
+# Mạng êm (lệnh tới đều) → không chờ gì. TOUCH_PACE_MS=0 để tắt.
+try: TOUCH_PACE = max(0.0, min(0.1, float(str(C.get("TOUCH_PACE_MS", "40")).strip() or 0) / 1000.0))
+except Exception: TOUCH_PACE = 0.04
+# 12/12j · #123: tắt viên "Shell đã dán từ bảng nhớ tạm" của Android 12+ (hiện sau mỗi chữ có dấu máy chủ dán vào). CLIPN_OFF=0 để giữ.
+CLIPN_OFF = str(C.get("CLIPN_OFF", "1")).strip().lower() not in ("0", "off", "false", "no")
+_CLIPN = set()                            # máy đã tắt viên đó trong lần chạy này
 
 # MÀN ẢO (Android 14/15, máy MuMu): mỗi luồng hình scrcpy là 1 màn hình ảo trong máy. Android có lúc mở app lên MÀN ẢO
 # thay vì màn chính → khách bấm app chỉ thấy icon phóng to rồi thôi (app chạy trên màn không ai thấy, lỗi khách báo 09/11).
@@ -3144,6 +3154,8 @@ class Control:
         self.dfix_at = 0.0; self.dfix_busy = False                                              # đưa app từ màn ảo về màn chính
         self.miss_t = 0.0; self.miss_log = 0.0; self.n_miss = 0; self.miss_same = 0             # scrcpy bỏ cú chạm vì sai cỡ màn hình
         self.fg = ""; self.fg_t = 0.0; self.fg_ic = ""                                                           # 17/11e: app đang mở (để dán vào Termux)
+        self.lw = {}; self.tw = {}; self.tiv = 0.007; self.n_pace = 0                            # 12/12j · #127: giờ gửi lệnh trước của từng ngón · nhịp tới
+        self.rot_t = 0.0                                                                        # 12/12j · #127: lúc thấy máy đang xoay (hình chưa kịp xoay theo)
 
     # ---------- khởi động (luồng nền) ----------
     def start(self):
@@ -3157,6 +3169,7 @@ class Control:
             if self.dead: return self._cleanup()
             self._open_scrcpy()
             self.mode = "scrcpy"; self.ready.set()
+            self._clipn_off()
         except Exception as e:
             if self.dead: return self._cleanup()
             log(f"  [điều khiển {self.serial}] scrcpy lỗi ({str(e).strip()[:160]}) → tạm dùng lệnh input, đang nối lại scrcpy…")
@@ -3201,6 +3214,23 @@ class Control:
             with self.lock: self.sock = sock
             threading.Thread(target=self._reader, args=(sock,), daemon=True).start()
 
+    def _clipn_off(self):
+        """12/12j · #123: Android 12+ hiện viên "Shell đã dán từ bảng nhớ tạm" sau MỖI lần máy chủ dán chữ có dấu → khách gõ tiếng Việt thấy
+           viên đó nhảy liên tục đè lên màn, tưởng chữ vào "ô dán". Tắt thông báo đó 1 lần cho mỗi máy (chỉ khi chưa ai đặt: khách tự bật
+           lại trong Cài đặt › Quyền riêng tư thì giữ nguyên). Thử thật MuMu Android 15 12/12: tắt rồi chữ vẫn dán đúng ô, hết viên."""
+        if SELFTEST or not CLIPN_OFF or self.serial in _CLIPN: return
+        _CLIPN.add(self.serial)
+        def run():
+            try:
+                rc, out, _ = adb(self.serial, "shell", "v=$(settings get secure clipboard_show_access_notifications); "
+                                 "[ x$v = xnull ] && settings put secure clipboard_show_access_notifications 0; echo $v", timeout=10)
+                if rc != 0: _CLIPN.discard(self.serial); return
+                if (out or "").strip() == "null":
+                    log(f"  [điều khiển {self.serial}] đã tắt viên \"đã dán từ bảng nhớ tạm\" (Android 12+ hiện sau mỗi chữ có dấu)")
+            except Exception:
+                _CLIPN.discard(self.serial)
+        threading.Thread(target=run, daemon=True).start()
+
     def _kick_retry(self):
         """Đang chạm bằng lệnh input (chậm, adb hỏng là mất chạm) → luồng nền thử nối lại scrcpy cho tới khi được."""
         with self.lock:
@@ -3220,8 +3250,9 @@ class Control:
                     self._open_scrcpy()
                     if self.dead: break
                     with self.tlock: self.held.clear(); self.active.clear()
-                    self.mode = "scrcpy"; self.down.clear()
+                    self.mode = "scrcpy"; self.down.clear(); self.lw.clear(); self.tw.clear()
                     log(f"  [điều khiển {self.serial}] đã nối lại scrcpy → chạm nhanh trở lại")
+                    self._clipn_off()
                     return
                 except Exception:
                     self._cleanup(keep_queue=True)
@@ -3257,6 +3288,19 @@ class Control:
             try: n2 = device_size_cur(self.serial)
             except Exception: n2 = None
             if n2: n = n2
+            vw, vh = self.vw, self.vh
+            if n2 and vw and vh and n2[0] != n2[1]:
+                if (n2[0] > n2[1]) != (vw > vh):
+                    # 12/12j · #127: máy ĐÃ XOAY mà hình chưa kịp xoay theo → scrcpy bỏ cú chạm vẽ trên hình cũ là ĐÚNG, không phải
+                    # scrcpy nhớ cỡ cũ → không đếm (trước: cứ 2 lần xoay là hạ xuống lệnh input chậm — vào đa nhiệm từ game ngang,
+                    # vuốt không ăn). Lệch hướng quá 8 giây (hình không bao giờ xoay theo) → đếm như cũ.
+                    now = time.time()
+                    if not self.rot_t: self.rot_t = now
+                    if now - self.rot_t < 8:
+                        self.nat = n2; self.nat_t = now
+                        return
+                else:
+                    self.rot_t = 0.0
         if n: self.nat = n; self.nat_t = time.time()
         if n and not same(n, old):
             self.miss_same = 0
@@ -3351,6 +3395,15 @@ class Control:
                 time.sleep(0.15)                             # chờ app trong máy dán xong (dán là bất đồng bộ) rồi mới gửi lệnh sau
             elif kind == "raw":
                 self._raw(val)
+            elif kind == "touch":                            # 12/12j · #127: lệnh chạm — giãn nhịp lệnh "kéo" tới dồn cục
+                b, act, ptr, t_in = val
+                if act == 2 and TOUCH_PACE > 0:
+                    wt = self._pace_wait(ptr, t_in)
+                    if wt > 0.0005: time.sleep(wt); self.n_pace += 1
+                elif act == 0: self.tw[ptr] = collections.deque([t_in], maxlen=64)      # nhịp đo từ lúc đặt ngón
+                self._raw(b)
+                if act == 1: self.lw.pop(ptr, None); self.tw.pop(ptr, None)
+                else: self.lw[ptr] = time.perf_counter()      # perf_counter: monotonic của Python 3.12 trên Windows chỉ chia 15,6 ms
             elif kind == "shell":
                 cmd, t0 = val if isinstance(val, tuple) else (val, 0.0)
                 if t0 and cmd.startswith("input ") and time.time() - t0 > 4: continue      # chạm đã cũ (adb kẹt) → bỏ, khỏi bấm nhầm muộn
@@ -3411,10 +3464,30 @@ class Control:
     def _send(self, b):
         if self.mode in ("scrcpy",) or not self.ready.is_set(): self._put("raw", b)
 
+    def _send_t(self, b, action, pointer):
+        """12/12j · #127: lệnh chạm (đặt / kéo / nhấc) kèm giờ tới máy chủ → luồng gửi giãn nhịp lệnh "kéo" tới dồn cục."""
+        if self.mode in ("scrcpy",) or not self.ready.is_set(): self._put("touch", (b, action, pointer, time.perf_counter()))
+
+    def _pace_wait(self, ptr, t_in):
+        """(luồng gửi) 12/12j · #127: số giây phải chờ trước khi gửi lệnh "kéo" của ngón ptr (tới máy chủ lúc t_in) để cách lệnh trước của
+           ngón đó ≈ nhịp gửi thật của máy khách (trung bình 0,2 giây gần nhất, tính cả lúc đặt ngón · 4–14 ms). Lệnh tới đều → 0. Chờ tối đa TOUCH_PACE kể từ lúc tới."""
+        w = self.tw.get(ptr)
+        if w is None: w = self.tw[ptr] = collections.deque(maxlen=64)
+        w.append(t_in)
+        while len(w) > 2 and t_in - w[0] > 0.2: w.popleft()
+        if len(w) >= 3 and w[-1] - w[0] >= 0.05: self.tiv = min(0.05, (w[-1] - w[0]) / (len(w) - 1))   # đủ 50 ms mới tin (1 cục dồn ≠ nhịp thật)
+        last = self.lw.get(ptr)
+        if last is None: return 0.0
+        gap = min(0.014, max(0.004, self.tiv * 0.85))
+        now = time.perf_counter()
+        return max(0.0, min(last + gap - now, t_in + TOUCH_PACE - now))
+
     def _shell(self, c): self._put("shell", (c, time.time()))
 
     # ---------- toạ độ ----------
     def set_view(self, vw, vh):
+        if vw and vh and self.vw and self.vh and (vw > vh) != (self.vw > self.vh):
+            self.miss_same = 0; self.rot_t = 0.0                      # 12/12j · #127: máy vừa xoay xong → đếm lại từ đầu (không hạ cấp oan)
         self.vw, self.vh = vw, vh
 
     def screen(self):
@@ -3482,7 +3555,7 @@ class Control:
             if d: self._count(abs(x - d[0]) + abs(y - d[1]) <= TAP_SLOP, time.monotonic() - d[2])
         pkt = self._pkt(action, pointer, x, y, w, h)
         if not TAP_HOLD:
-            self._send(pkt); return
+            self._send_t(pkt, action, pointer); return
         with self.tlock:
             hd = self.held.get(pointer)
             if action == 0:
@@ -3530,6 +3603,10 @@ class Control:
         self.n_tap += 1
         if gap >= LATE_UP: self.n_late += 1
         if time.time() - self.stat_t >= 300:
+            if self.n_pace:
+                log(f"  [điều khiển {self.serial}] 5 phút qua: giãn nhịp {self.n_pace} lệnh kéo tới dồn cục (mạng khách giật · nhịp máy khách "
+                    f"≈ {self.tiv * 1000:.0f} ms) — giữ đà vuốt")
+                self.n_pace = 0
             if self.n_late:
                 log(f"  [điều khiển {self.serial}] 5 phút qua: {self.n_tap} cú bấm, {self.n_late} lần lệnh nhả tay tới máy chủ trễ ≥ {LATE_UP:.2f} giây "
                     f"(mạng khách giật) · {f'giữ cú bấm {int(TAP_HOLD * 1000)} ms' if TAP_HOLD else 'không giữ cú bấm'}")
@@ -7766,6 +7843,9 @@ async def main():
     log("mở máy: " + ("màn hình Android đang tắt → tự bật sáng trước khi lấy hình (WAKE_ON_OPEN)" if WAKE_ON_OPEN else "KHÔNG tự bật sáng màn hình (WAKE_ON_OPEN=0)"))
     log("bản 12/12c: chạm vào ô nhập chữ trong máy → web / app TỰ BẬT bàn phím (" + ("BẬT — chỉ đọc khi app khách xin, 0,3 giây sau cú chạm cuối"
         if IME_WATCH else "TẮT (STREAM_IME=0)") + ")")
+    log("bản 12/12j: vuốt đa nhiệm / thả tay có đà — " + (f"giãn nhịp lệnh kéo tới dồn cục (chờ tối đa {int(TOUCH_PACE * 1000)} ms)"
+        if TOUCH_PACE else "TẮT giãn nhịp (TOUCH_PACE_MS=0)") + " · xoay máy không hạ xuống lệnh input · "
+        + ("tắt viên \"đã dán từ bảng nhớ tạm\" (Android 12+)" if CLIPN_OFF else "giữ viên \"đã dán\" (CLIPN_OFF=0)"))
     log(f"bản 12/12i: Nét 2K (cạnh dài {PRESETS['2k'][0]} · {PRESETS['2k'][2]} kbps; máy thật {max(REAL_UHD_MAXH, REAL_2K_MAXH)} · "
         f"{max(REAL_UHD_KBPS, REAL_2K_KBPS)} kbps) — web / app gửi {{q:\"hd\", uhd:2}}")
     log(f"bản 12/12h: Siêu nét cho điện thoại (cạnh dài {PRESETS['uhd'][0]} · {PRESETS['uhd'][2]} kbps; máy thật {REAL_UHD_MAXH} · {REAL_UHD_KBPS} kbps) · "

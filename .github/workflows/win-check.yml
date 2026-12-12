@@ -184,6 +184,8 @@ jobs:
         run: python3 .github/win-check/test_1212h_sieunet.py
       - name: "12/12i — #124 Nét 2K (q_pick {q:hd, uhd:2} · cạnh dài 2560 · máy thật 3200 · 20 Mbps · giữ độ phân giải)"
         run: python3 .github/win-check/test_1212i_2k.py
+      - name: "12/12j — #127 vuốt đa nhiệm có đà (giãn nhịp lệnh kéo dồn cục · mô phỏng VelocityTracker · xoay máy không hạ xuống input) · #123 tắt viên 'đã dán' Android 12+"
+        run: python3 .github/win-check/test_1212j_vuot.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod
