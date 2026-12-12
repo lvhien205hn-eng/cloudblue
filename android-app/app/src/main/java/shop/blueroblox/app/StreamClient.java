@@ -265,6 +265,14 @@ public final class StreamClient {
     public boolean isParked() { return parked; }
     public String phoneId() { return phone; }
     public String quality() { return q; }
+
+    private boolean rs;                                        // 12/12i · #124: vừa đổi độ phân giải máy → HELLO rs=1 (máy chủ đọc lại cỡ màn hình)
+    public void setRs(boolean v) { rs = v; }
+
+    /** 12/12i · #124: Nét 2K của điện thoại gửi dạng {q:"hd", uhd:2} — máy chủ 12/12i = 2K, 12/12h = Siêu nét, cũ hơn = Nét. Máy PC gửi nguyên. */
+    private JSONObject putQ(JSONObject o, String v) throws org.json.JSONException {
+        return "2k".equals(v) && !pc ? o.put("q", "hd").put("uhd", 2) : o.put("q", v);
+    }
     public JSONObject lastEndpoint() { return lastEp; }
     public JSONObject lastWelcome() { return lastWelcome; }
     public boolean lastDirect() { return lastDirect; }
@@ -303,7 +311,7 @@ public final class StreamClient {
      *  số fps cũ khi tin không có; có "fps" + không đổi mức → máy chủ coi là app tự chỉnh, không xoá mức mạng đã dò. */
     private boolean sendLimit() {
         try {
-            return send(C_QUALITY, new JSONObject().put("q", q).put("fps", tileFps > 0 ? tileFps : Math.max(60, Math.min(120, uiHz))).put("kbps", tileKbps)
+            return send(C_QUALITY, putQ(new JSONObject(), q).put("fps", tileFps > 0 ? tileFps : Math.max(60, Math.min(120, uiHz))).put("kbps", tileKbps)
                     .toString().getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) { return false; }
     }
@@ -417,7 +425,7 @@ public final class StreamClient {
     public void quality(String nq) {
         if (nq == null || nq.isEmpty()) return;
         q = nq;
-        try { send(C_QUALITY, new JSONObject().put("q", nq).toString().getBytes(StandardCharsets.UTF_8)); } catch (Exception ignored) { }
+        try { send(C_QUALITY, putQ(new JSONObject(), nq).toString().getBytes(StandardCharsets.UTF_8)); } catch (Exception ignored) { }
     }
 
     /** Đặt bộ nhớ copy của máy ảo; paste = dán luôn vào ô đang nhập. */
@@ -863,8 +871,10 @@ public final class StreamClient {
         try {
             if (closed) return;
             JSONObject hello = new JSONObject().put("v", 2).put("token", token).put(pc ? "pc" : "phone", phone)
-                    .put("client", "android").put("ver", Api.version).put("q", q)
+                    .put("client", "android").put("ver", Api.version)
                     .put("net", netTag());                       // w = wifi · c = 4G/5G → chế độ Tự động bắt đầu nhẹ hơn khi dùng 4G
+            putQ(hello, q);                                      // 12/12i · #124: Nét 2K = {q:"hd", uhd:2}
+            if (rs && !preview) hello.put("rs", 1);              // 12/12i · #124: vừa đổi độ phân giải máy (nối lại tự động cũng gửi — vô hại)
             if (preview) hello.put("mode", "preview").put("maxh", previewMax);
             else { int dl = downKbps(); if (dl > 0) hello.put("dl", dl); }   // 16/11: mạng yếu → gợi ý tốc độ (máy chủ cũ bỏ qua trường lạ)
             if (!preview && tileMaxh > 0) hello.put("maxh", tileMaxh);       // 18/11: ô "nhiều máy" — hình nhỏ hơn mức chất lượng
