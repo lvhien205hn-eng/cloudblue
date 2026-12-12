@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121203 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121206 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -456,6 +456,32 @@ CEIL_CALM_S = max(60.0, _float_conf("CEIL_CALM_S", 180.0))
 PASTE_TERMUX = str(C.get("PASTE_TERMUX", "1")).strip() != "0"
 PASTE_CAV_PKGS = tuple(p.strip() for p in ("com.termux," + str(C.get("PASTE_CTRL_ALT_V") or "")).split(",") if p.strip())
 _FG_RE = re.compile(r"\bu\d+\s+([A-Za-z][\w.]*)/")
+# 12/12f · #119 (video khách 19:25: gõ CÓ DẤU vào ô chat của game WEB mở trong Chrome của máy → chữ có dấu biến mất, chữ không dấu vẫn vào).
+#   Chữ ngoài ASCII (tiếng Việt, Trung, Thái, Nga…) không gõ được bằng phím → đi đường dán: đặt bộ nhớ copy + phím PASTE. Chrome / WebView
+#   (mọi trình duyệt nhân Chromium + app nhúng trang web) và Firefox BỎ QUA phím PASTE → "ô", "à" mất. Nay đọc ô đang nhận chữ (dumpsys
+#   input_method: kết nối org.chromium… / org.mozilla…) hoặc app đang mở là trình duyệt → đặt bộ nhớ copy, chờ app thấy bộ nhớ mới, rồi bấm
+#   Ctrl+V (trình duyệt dán thật). App thường (EditText) vẫn dùng phím PASTE như cũ. Tắt: PASTE_CTRL_V=0 · thêm app dán bằng Ctrl+V: PASTE_CV_PKGS=gói1,gói2
+PASTE_CV = str(C.get("PASTE_CTRL_V", "1")).strip().lower() not in ("0", "off", "false", "no")
+PASTE_CV_PKGS = tuple(p.strip() for p in (
+    "com.android.chrome,com.chrome.,org.chromium.,com.google.android.apps.chrome,com.microsoft.emmx,com.brave.browser,com.opera.,"
+    "com.sec.android.app.sbrowser,com.coccoc.,com.vivaldi.,com.kiwibrowser.,com.UCMobile,com.uc.browser,com.yandex.browser,"
+    "com.mi.globalbrowser,com.android.browser,com.duckduckgo.mobile.android,com.huawei.browser,com.heytap.browser,com.vivo.browser,"
+    "mark.via,org.mozilla.," + str(C.get("PASTE_CV_PKGS") or "")).split(",") if p.strip())
+_IC_RE = re.compile(r"mServedInputConnection(?:Wrapper)?=(.*)")
+
+
+def paste_how(pkg, ic):
+    """Cách dán chữ ngoài ASCII vào app đang mở: "cav" = Ctrl+Alt+V (Termux) · "cv" = Ctrl+V (trình duyệt / WebView / Firefox — bỏ qua
+       phím PASTE) · "key" = phím PASTE (app thường, như cũ). pkg = gói app đang mở ('' = không đọc được), ic = dòng kết nối nhập chữ
+       của `dumpsys input_method` ('' = không đọc được)."""
+    pkg, ic = pkg or "", ic or ""
+    if pkg and PASTE_TERMUX and any(pkg == p or pkg.startswith(p + ".") for p in PASTE_CAV_PKGS): return "cav"
+    if not PASTE_CV: return "key"
+    if "org.chromium." in ic or "org.mozilla." in ic or "android.webkit.WebView" in ic: return "cv"
+    if "connection=" in ic and "connection=null" not in ic: return "key"          # biết rõ ô đang nhận chữ là ô thường (EditText…) → phím PASTE
+    low = pkg.lower()
+    if pkg and (any(pkg == p.rstrip(".") or pkg.startswith(p if p.endswith(".") else p + ".") for p in PASTE_CV_PKGS) or "browser" in low): return "cv"
+    return "key"
 # 12/12c · #112 (video chủ shop thử trên iPhone 13:39): khách chạm vào Ô NHẬP CHỮ trong máy → web / app TỰ BẬT bàn phím, gõ thẳng vào ô
 #   (trước đây phải bấm ⌨ → hộp "Gõ chữ vào máy" → chạm hộp → gõ → OK). App khách xin theo dõi bằng C_CMD {"cmd": "imewatch", "on": 1};
 #   sau mỗi cú chạm / phím Enter·Tab·Back (DỒN: chạm liên tục chỉ đọc 1 lần, 0,3 giây sau cú CUỐI) máy chủ đọc `dumpsys input_method`
@@ -519,6 +545,7 @@ def ime_probe(serial):
     on, it = ime_parse(out)
     return on, it, ime_sig(out)
 _CAV_SAID = set()
+_CV_SAID = set()
 # 16/11 — HẾT QUAY MÃI "Máy chủ chưa bật được hình": lỗi lặt vặt lúc bật hình lần đầu → thử lại tại chỗ (app được giữ kết nối);
 # adb KHÔNG thấy máy (máy đang tắt mà không phải "ngủ", Android treo / chưa lên) → gọi `phonectl wake` (CHỈ bật máy đang TẮT, không
 # bao giờ khởi động lại máy đang chạy) + báo khách đúng tình trạng + trường fix="reboot" để app hiện nút "Khởi động lại máy".
@@ -3087,7 +3114,7 @@ class Control:
         self.n_tap = 0; self.n_late = 0; self.stat_t = time.time(); self.dpos = {}
         self.dfix_at = 0.0; self.dfix_busy = False                                              # đưa app từ màn ảo về màn chính
         self.miss_t = 0.0; self.miss_log = 0.0; self.n_miss = 0; self.miss_same = 0             # scrcpy bỏ cú chạm vì sai cỡ màn hình
-        self.fg = ""; self.fg_t = 0.0                                                           # 17/11e: app đang mở (để dán vào Termux)
+        self.fg = ""; self.fg_t = 0.0; self.fg_ic = ""                                                           # 17/11e: app đang mở (để dán vào Termux)
 
     # ---------- khởi động (luồng nền) ----------
     def start(self):
@@ -3276,13 +3303,20 @@ class Control:
                     if nx is not None and nx[0] == "paste": text += nx[1]; continue
                     carry = nx; break
                 b = text.encode("utf-8")[:200000]; self.seq += 1
-                pkg = self._fg_pkg() if PASTE_TERMUX else ""
-                if pkg and self._cav_app(pkg):                   # 17/11e: Termux bỏ qua phím PASTE → đặt bộ nhớ copy rồi Ctrl+Alt+V (dán của Termux)
+                pkg = self._fg_pkg() if (PASTE_TERMUX or PASTE_CV) else ""
+                how = paste_how(pkg, self.fg_ic)
+                if how == "cav":                                 # 17/11e: Termux bỏ qua phím PASTE → đặt bộ nhớ copy rồi Ctrl+Alt+V (dán của Termux)
                     self._raw(struct.pack(">BqBI", 9, self.seq, 0, len(b)) + b)
                     time.sleep(0.12)
                     self._raw(self._cav_pkt(0) + self._cav_pkt(1))
                     if self.serial not in _CAV_SAID:
                         _CAV_SAID.add(self.serial); log(f"  [điều khiển {self.serial}] dán vào {pkg} bằng Ctrl+Alt+V (app này bỏ qua phím PASTE)")
+                elif how == "cv":                                # 12/12f · #119: Chrome / WebView / Firefox bỏ qua phím PASTE → bộ nhớ copy + Ctrl+V
+                    self._raw(struct.pack(">BqBI", 9, self.seq, 0, len(b)) + b)
+                    time.sleep(0.12)                             # chờ trình duyệt nhận tin "bộ nhớ copy đổi" (không thì dán chữ cũ / rỗng)
+                    self._raw(self._cv_pkt(0) + self._cv_pkt(1))
+                    if self.serial not in _CV_SAID:
+                        _CV_SAID.add(self.serial); log(f"  [điều khiển {self.serial}] dán chữ có dấu vào {pkg or 'trình duyệt'} bằng Ctrl+V (trình duyệt bỏ qua phím PASTE)")
                 else:
                     self._raw(struct.pack(">BqBI", 9, self.seq, 1, len(b)) + b)
                 time.sleep(0.15)                             # chờ app trong máy dán xong (dán là bất đồng bộ) rồi mới gửi lệnh sau
@@ -3298,10 +3332,15 @@ class Control:
         """Gói app đang hiện trên màn máy ('' = không đọc được). Nhớ 2 giây (dán liên tiếp khỏi hỏi lại). Chỉ gọi từ luồng gửi."""
         now = time.time()
         if now - self.fg_t < 2.0: return self.fg
-        pkg = ""
+        pkg, ic = "", ""
         try:
-            rc, out, _ = adb(self.serial, "shell", "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", timeout=4)
+            cmd = "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'"
+            if PASTE_CV: cmd += "; dumpsys input_method | grep -E 'mServedInputConnection(Wrapper)?='"     # 12/12f · #119: ô nhận chữ là trang web?
+            rc, out, _ = adb(self.serial, "shell", cmd, timeout=4)
             if rc == 0:
+                for ln in (out or "").splitlines():
+                    m = _IC_RE.search(ln)
+                    if m: ic = m.group(1).strip()[:300]; break
                 for key in ("mCurrentFocus", "mFocusedApp"):          # cửa sổ đang nhận phím trước; popup / bàn phím → app đang mở
                     for ln in (out or "").splitlines():
                         if key in ln:
@@ -3309,14 +3348,19 @@ class Control:
                             if m: pkg = m.group(1); break
                     if pkg: break
         except Exception:
-            pkg = ""
-        self.fg, self.fg_t = pkg, time.time()
+            pkg, ic = "", ""
+        self.fg, self.fg_ic, self.fg_t = pkg, ic, time.time()
         return pkg
 
     @staticmethod
     def _cav_app(pkg):
         """App dán bằng Ctrl+Alt+V (Termux + bản Termux khác tên gói con) thay cho phím PASTE."""
         return any(pkg == p or pkg.startswith(p + ".") for p in PASTE_CAV_PKGS)
+
+    @staticmethod
+    def _cv_pkt(action):
+        # phím V (50) kèm Ctrl trái: META_CTRL_ON | META_CTRL_LEFT_ON — phím tắt dán của Chrome / WebView / Firefox (và cả EditText)
+        return struct.pack(">BBiii", 0, action, 50, 0, 0x1000 | 0x2000)
 
     @staticmethod
     def _cav_pkt(action):
@@ -7681,6 +7725,8 @@ async def main():
     log("mở máy: " + ("màn hình Android đang tắt → tự bật sáng trước khi lấy hình (WAKE_ON_OPEN)" if WAKE_ON_OPEN else "KHÔNG tự bật sáng màn hình (WAKE_ON_OPEN=0)"))
     log("bản 12/12c: chạm vào ô nhập chữ trong máy → web / app TỰ BẬT bàn phím (" + ("BẬT — chỉ đọc khi app khách xin, 0,3 giây sau cú chạm cuối"
         if IME_WATCH else "TẮT (STREAM_IME=0)") + ")")
+    log("bản 12/12f: chữ có dấu / chữ nước ngoài vào ô trang web (Chrome, WebView, Firefox) — " + ("dán bằng Ctrl+V (trình duyệt bỏ qua phím PASTE)"
+        if PASTE_CV else "TẮT (PASTE_CTRL_V=0) — vẫn phím PASTE"))
     log(f"bản 17/11e: dán vào Termux bằng Ctrl+Alt+V {'BẬT' if PASTE_TERMUX else 'TẮT (PASTE_TERMUX=0)'} · mạng yếu: mức nhớ cũ hơn "
         f"{RATE_FRESH_S / 60:g} phút → bắt đầu ≥ {RATE_FRESH_KBPS} kbps, khách tự chọn chất lượng → dò lại, yên {CEIL_CALM_S / 60:g} phút → bỏ trần cũ")
     _cbv_enc = (f"nén bằng openh264 (libcbenc md5 {CBV_LIB[1][:8]}, {CBV_THREADS} luồng)" if CBV_ENC != "omx" and len(CBV_LIB[1]) == 32
