@@ -12,21 +12,37 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="CloudBlue">
-<meta name="theme-color" content="#060a1c">
-<script>/* web-1.9: iPhone / iPad → giao diện kiểu iOS (chữ hệ thống, nền kính mờ, tấm trượt có tay kéo) */if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) document.documentElement.classList.add("ios");</script>
+<meta name="theme-color" content="#e6f3ff">
+<script>/* web-1.9: iPhone / iPad → giao diện kiểu iOS (tấm trượt có tay kéo) */if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) document.documentElement.classList.add("ios");</script>
+<script>/* 12/12a (web-3.51) · VTX2: chế độ Sáng / Tối theo ĐÚNG lựa chọn trên web chính (br_theme) — chưa chọn → Sáng như web */(function () { var t = null; try { t = localStorage.getItem("br_theme"); } catch (e) {} if (t !== "light" && t !== "dark") t = "light"; document.documentElement.setAttribute("data-theme", t); var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", t === "dark" ? "#071226" : "#e6f3ff"); })();</script>
 <link rel="preconnect" href="https://nprftgodswlpzomcttal.supabase.co" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap">
 <style>
 /* CloudBlue — trang điều khiển máy trên trình duyệt (iPhone / iPad / Mac / máy tính chưa cài app).
-   Màu theo web chính: nền xanh đêm, xanh trời cho điều hướng, chữ trắng ngà. Màn hình máy là trung tâm — mọi thứ khác thu nhỏ quanh nó. */
+   12/12a (web-3.51) · VTX2: màu theo ĐÚNG token web chính (Sáng "Thuỷ ngày" mặc định · Tối "Thuỷ đêm", br_theme) · 1 font Be Vietnam Pro cho mọi chữ.
+   Màn hình máy là trung tâm — mọi thứ khác thu nhỏ quanh nó; lớp phủ đè lên hình (đang nối, thông số, mạng, macro) giữ nền tối ở cả 2 chế độ. */
 :root{
-  --bg:#060a1c; --bg2:#070c22; --panel:#0e1638; --panel2:#16224f; --line:rgba(143,208,255,.14); --line2:rgba(143,208,255,.28);
-  --fg:#eef3ff; --muted:#97a5cf; --blue:#3d7bff; --blue2:#2a5fe0; --sky:#8fd0ff; --ok:#3ce0b0; --warn:#ffc46b; --bad:#ff6b81;
-  --font:"Be Vietnam Pro",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  --bg:#e6f3ff; --bg2:#d6ebff; --panel:#ffffff; --panel2:#eef5ff; --card:#ffffff; --card2:#f2f8ff; --sunk:#eef4fc; --soft:rgba(43,110,240,.07);
+  --line:rgba(43,110,240,.16); --line2:rgba(43,110,240,.30); --ring:rgba(70,165,255,.30);
+  --fg:#0a1a3a; --muted:#4a5d82; --blue:#2b6ef0; --blue2:#1f5fe0; --sky:#2b6ef0; --cyan:#1b7fd6; --deep:#0f3fb3; --money:#0f3fb3;
+  --ok:#0e9f74; --warn:#b26b00; --bad:#e0354f; --warn-bg:rgba(178,107,0,.10); --bad-bg:rgba(224,53,79,.09);
+  --hdr:rgba(243,247,252,.97); --stage:#dcebfa; --tg-off:#c5d3e8; --shadow:0 10px 28px -14px rgba(15,63,179,.45);
+  --grad:linear-gradient(180deg,#3d86ff,#0b5fff); --ease:cubic-bezier(.2,.8,.2,1); --dur:.22s;
+  --font:"Be Vietnam Pro","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px); --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
   --app-h:100dvh;
   --swr-w:30px; --swr-l:0px; --swr-r:0px; --swr-t:0px; --swr-b:0px;
+  --tbh:0px; --tbo:0px;                                   /* dải trên: chỗ chừa trên đầu khung hình (dọc / máy tính) · chỗ lùi cho thông số / mạng / macro */
+  color-scheme:light;
+}
+html[data-theme=dark]{
+  --bg:#071226; --bg2:#0b1a36; --panel:#0d1d3d; --panel2:#10244a; --card:#0d1d3d; --card2:#10244a; --sunk:rgba(3,10,26,.55); --soft:rgba(140,196,255,.08);
+  --line:rgba(90,175,255,.22); --line2:rgba(90,175,255,.36); --ring:rgba(90,175,255,.30);
+  --fg:#e8f1ff; --muted:#9fb4d8; --blue:#3d86ff; --blue2:#2b6ef0; --sky:#8cc4ff; --cyan:#8cc4ff; --deep:#8cc4ff; --money:#f2f7ff;
+  --ok:#3ce0b0; --warn:#ffd666; --bad:#ff6b81; --warn-bg:rgba(255,214,102,.12); --bad-bg:rgba(255,107,129,.14);
+  --hdr:rgba(7,18,38,.97); --stage:#000; --tg-off:#28325e; --shadow:0 12px 30px -14px rgba(0,0,0,.7);
   color-scheme:dark;
 }
 *,*::before,*::after{box-sizing:border-box}
@@ -547,36 +563,66 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
       <span class="swr-cnt" id="swr-cnt"></span>
       <span class="swr-nx" id="swr-nx"></span>
     </div>
+    <!-- 12/12a (web-3.51) · VTX2 #108/#111: DẢI TRÊN — ‹ về danh sách · số dư + Nạp (tab mới) … tên máy · ping · FPS · nút cửa sổ nhỏ / loa · dòng nhắc hạn (≤ 48 giờ vàng, ≤ 24 giờ đỏ) -->
+    <div class="tbar" id="tbar" role="toolbar" aria-label="Thông tin máy" hidden>
+      <div class="tb-row">
+        <button type="button" class="tb-ic" data-a="list" aria-label="Về danh sách máy" title="Về danh sách máy">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <span class="tb-bal" id="tb-bal-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V5.5A1.5 1.5 0 0017.5 4H5a2 2 0 000 4h14.5a1.5 1.5 0 011.5 1.5V12"/><path d="M3 6v12a2 2 0 002 2h14.5a1.5 1.5 0 001.5-1.5V16"/><path d="M21 12h-3.5a2 2 0 000 4H21z"/></svg>
+          <b id="tb-bal" data-noi18n>—</b>
+          <a class="tb-nap" id="tb-nap" href="/#topup" target="_blank" rel="noopener" data-noi18n>Nạp</a>
+        </span>
+        <span class="tb-mid" data-noi18n>
+          <b id="tb-nm">Máy</b>
+          <small class="tb-net"><i class="tb-dot" id="tb-dot"></i><span id="tb-ping">— ms</span><span class="tb-sep">·</span><span id="tb-fps">0 FPS</span></small>
+        </span>
+        <button type="button" class="tb-ic" data-a="winmini" id="win-btn" aria-label="Thu nhỏ tab (giữ: sắp xếp / phóng to)" title="Thu nhỏ tab (giữ: sắp xếp / phóng to)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><rect x="11.5" y="11.5" width="7" height="5.5" rx="1.2" fill="currentColor" stroke="none"/></svg>
+        </button>
+        <button type="button" class="tb-ic" data-a="aud" id="aud-btn" hidden aria-label="Âm thanh" title="Âm thanh">
+          <svg id="aud-ic-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 010 7"/><path d="M19 5a10 10 0 010 14"/></svg>
+          <svg id="aud-ic-off" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        </button>
+      </div>
+      <div class="tb-exp" id="tb-exp" role="status" hidden data-noi18n>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+        <span id="tb-exp-t"></span>
+        <a id="tb-renew" href="/#renew=" target="_blank" rel="noopener">Gia hạn</a>
+      </div>
+    </div>
   </div>
+  <!-- 12/12a (web-3.51) · VTX2: THANH DƯỚI 6 NÚT — Quay lại · Màn chính · Đa nhiệm · Bàn phím · Dán chữ · Công cụ (máy PC: Esc / Win+D / Win+Tab; nút thứ 7 Kiểu chạm khi PC cảm ứng) -->
   <nav class="bar" aria-label="Điều khiển">
-    <button type="button" data-a="list" aria-label="Về danh sách máy" title="Danh sách máy">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
-    </button>
     <button type="button" data-a="back" aria-label="Quay lại" title="Quay lại">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M17 5v14L6 12z"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg>
+      <span class="bl" data-noi18n>Quay lại</span>
     </button>
     <button type="button" data-a="home" aria-label="Màn hình chính" title="Màn hình chính">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7.5"/></svg>
+      <span class="bl" data-noi18n>Màn chính</span>
     </button>
     <button type="button" data-a="recents" aria-label="Ứng dụng gần đây" title="Ứng dụng gần đây">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>
+      <span class="bl" data-noi18n>Đa nhiệm</span>
     </button>
     <button type="button" data-a="kb" id="kb-btn" aria-label="Bàn phím" title="Bàn phím">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M7 14h10"/></svg>
+      <span class="bl" data-noi18n>Bàn phím</span>
+    </button>
+    <button type="button" data-a="paste" aria-label="Dán chữ" title="Dán chữ">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2.5" width="8" height="4" rx="1"/><path d="M16 4.5h1.5a2 2 0 012 2V19a2 2 0 01-2 2h-11a2 2 0 01-2-2V6.5a2 2 0 012-2H8"/><path d="M9 12h6M9 16h4"/></svg>
+      <span class="bl" data-noi18n>Dán chữ</span>
+    </button>
+    <button type="button" data-a="menu" class="cta" aria-label="Công cụ" title="Công cụ" aria-controls="menu">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><circle cx="17" cy="17" r="3.6"/></svg>
+      <span class="bl" data-noi18n>Công cụ</span>
+      <span class="dot" id="dot"></span>
     </button>
     <button type="button" data-a="pcin" hidden aria-label="Kiểu chạm · xoay màn" title="Kiểu chạm · xoay màn">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5.5a1.5 1.5 0 013 0V11m0-1.5a1.5 1.5 0 013 0V12m0-1a1.5 1.5 0 013 0v4.5A5.5 5.5 0 0112.5 21h-1.2a5 5 0 01-3.9-1.9L4.6 15.6a1.6 1.6 0 012.4-2.1L9 15.5V11"/></svg>
-    </button>
-    <button type="button" data-a="winmini" id="win-btn" aria-label="Thu nhỏ tab (giữ: sắp xếp / phóng to)" title="Thu nhỏ tab (giữ: sắp xếp / phóng to)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><rect x="11.5" y="11.5" width="7" height="5.5" rx="1.2" fill="currentColor" stroke="none"/></svg>
-    </button>
-    <button type="button" data-a="aud" id="aud-btn" hidden aria-label="Âm thanh" title="Âm thanh">
-      <svg id="aud-ic-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 010 7"/><path d="M19 5a10 10 0 010 14"/></svg>
-      <svg id="aud-ic-off" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
-    </button>
-    <button type="button" data-a="menu" aria-label="Thêm" title="Thêm">
-      <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>
-      <span class="dot" id="dot"></span>
+      <span class="bl" data-noi18n>Kiểu chạm</span>
     </button>
   </nav>
   <textarea id="kb" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Gõ chữ vào máy"></textarea>
@@ -612,117 +658,161 @@ body.tile #swr,body.tile #sw-pill,body.tile #sw-card{display:none!important}
   </div>
 </div>
 
-<!-- MENU -->
+<!-- MENU · 12/12a (web-3.51) · VTX2 #108: NGĂN KÉO CÔNG CỤ — điện thoại / máy tính bảng: trượt từ mép phải (~82%, nền mờ) · máy tính ≥ 1024px: cột phải 300px,
+     khung hình thu lại (không che). Nhóm có nhãn (không mang data-a): Màn hình · Âm thanh · Bàn phím & chữ · Tệp & ứng dụng · Cửa sổ / Tab · Máy · Kết nối ·
+     Tự động (macro). Ô "Tìm công cụ…" + hàng "Hay dùng" do JS tạo lúc chạy (drwInit) → số nút data-a tĩnh không đổi. -->
 <div class="sheet" id="menu" hidden>
   <div class="in" role="dialog" aria-modal="true" aria-labelledby="m-nm">
-    <div class="hd"><div><b id="m-nm">Máy</b><br><small id="m-sub"></small></div><button class="lnk" type="button" data-a="close">Đóng</button></div>
-    <div class="sec">Chất lượng hình</div>
-    <div class="seg" id="q-seg">
-      <button type="button" data-q="auto">Tự động</button><button type="button" data-q="eco">Tiết kiệm</button>
-      <button type="button" data-q="bal">Cân bằng</button><button type="button" data-q="hd">Nét</button><button type="button" data-q="uhd" class="pc-only">Siêu nét</button>
+    <div class="hd">
+      <div class="hdt"><span class="drw-t">Công cụ</span><b id="m-nm">Máy</b><small id="m-sub"></small></div>
+      <button class="lnk drw-x" type="button" data-a="close" aria-label="Đóng" title="Đóng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg><span>Đóng</span></button>
     </div>
-    <div class="sec pc-only">Khung hình / giây</div>
-    <div class="seg pc-only" id="f-seg">
-      <button type="button" data-f="0">Mặc định</button><button type="button" data-f="30">30 FPS</button><button type="button" data-f="60">60 FPS</button><button type="button" data-f="120">120 FPS</button>
-    </div>
-    <div id="pcin-box" hidden>
-      <div class="sec">Kiểu chạm</div>
-      <div class="seg pcin" id="pcin-seg"><button type="button" data-pcin="0">👆 Chạm trực tiếp</button><button type="button" data-pcin="1">🖱️ Bàn di chuột</button><button type="button" data-pcin="2">🔍 Chạm + 2 ngón phóng to</button><button type="button" data-pcin="3">🔍 Chạm + 3 ngón phóng to</button></div>
-      <small class="pcin-d" id="pcin-d"></small>
-      <div class="sec">Xoay màn</div>
-      <div class="seg" id="pcor-seg"><button type="button" data-pcor="auto">🔄 Theo điện thoại</button><button type="button" data-pcor="land">▭ Luôn màn ngang</button></div>
-    </div>
-    <div id="m-aud-box" hidden data-noi18n>
-      <div class="sec" id="m-aud-t">Âm thanh máy</div>
-      <div class="aud-box"><button type="button" id="aud-mut" aria-label="Bật / tắt tiếng">🔊</button><input type="range" id="aud-vol" min="0" max="100" value="80"><small id="aud-pct">80%</small></div>
-      <div class="aud-off" id="aud-off" hidden></div>
-    </div>
-    <div class="sec">Nút của máy</div>
-    <div class="grid">
-      <button type="button" data-a="voldown"><i data-ic="voldown"></i>Nhỏ tiếng</button>
-      <button type="button" data-a="volup"><i data-ic="volup"></i>To tiếng</button>
-      <button type="button" data-a="rotate"><i data-ic="rotate"></i>Xoay</button>
-      <button type="button" data-a="notif"><i data-ic="notif"></i>Thông báo</button>
-      <button type="button" data-a="power"><i data-ic="power"></i>Nút nguồn</button>
-      <button type="button" data-a="paste"><i data-ic="paste"></i>Dán chữ</button>
-      <button type="button" data-a="copyin"><i data-ic="copyin"></i>Copy từ máy</button>
-      <button type="button" data-a="stats"><i data-ic="stats"></i>Thông số</button>
-      <button type="button" data-a="full" id="m-full"><i data-ic="full"></i>Toàn màn hình</button>
-      <button type="button" data-a="kb"><i data-ic="kbd"></i>Bàn phím</button>
-      <button type="button" data-a="typetx"><i data-ic="typetx"></i>Gõ chữ</button>
-      <button type="button" data-a="shot" class="ao"><i data-ic="shot"></i>Chụp màn</button>
-      <button type="button" data-a="reload"><i data-ic="reload"></i>Tải lại hình</button>
-      <button type="button" data-a="quality"><i data-ic="quality"></i>Chất lượng</button>
-    </div>
-    <!-- web-3.45 · 11/12a: kiểu hiển thị (lưu cb_disp, mặc định auto) -->
-    <div id="m-disp-box" data-noi18n style="margin-top:8px">
-      <div class="sec" id="m-disp-t">Kiểu hiển thị</div>
-      <div class="seg s3" id="disp-seg">
-        <button type="button" data-disp="auto">Tự động</button>
-        <button type="button" data-disp="fit">Giữ tỉ lệ</button>
-        <button type="button" data-disp="fill">Kéo giãn</button>
+    <div class="drw-top" id="drw-top" data-noi18n></div>
+    <div class="mg" role="group" data-g="scr" aria-labelledby="mg-scr">
+      <div class="mgt" id="mg-scr">Màn hình</div>
+      <div class="grid">
+        <button type="button" data-a="rotate" data-kw="xoay man hinh ngang doc rotate"><i data-ic="rotate"></i>Xoay màn</button>
+        <button type="button" data-a="full" id="m-full" data-kw="toan man hinh full screen f11"><i data-ic="full"></i>Toàn màn hình</button>
+        <button type="button" data-a="quality" data-kw="chat luong hinh net quality"><i data-ic="quality"></i>Chất lượng</button>
+        <button type="button" data-a="shot" class="ao" data-kw="chup man hinh anh screenshot"><i data-ic="shot"></i>Chụp màn</button>
       </div>
-    </div>
-    <label class="rsw" for="m-land" id="m-land-row" hidden style="margin-top:8px"><span><b>Tự hiện màn ngang</b><small>Máy đang ngang (game) → hình tự xoay ngang to hết màn, cầm ngang điện thoại là chơi — khỏi bật xoay màn hình rồi xoay điện thoại mỗi lần vào</small></span><input type="checkbox" class="tg" id="m-land" role="switch"></label>
-    <button type="button" class="lnk" data-a="landflip" id="m-land-flip" hidden>⇅ Hình bị ngược? Đảo chiều màn ngang</button>
-    <!-- web-3.21: cài đặt dải vuốt chuyển máy (lưu cb_swr) -->
-    <div id="m-swr-box" data-noi18n style="margin-top:8px">
-      <label class="rsw" for="m-swr-on"><span><b id="m-swr-t">Dải vuốt chuyển máy</b><small id="m-swr-d">Vuốt lên / xuống ở mép màn hình để qua máy khác nhanh</small></span><input type="checkbox" class="tg" id="m-swr-on" role="switch"></label>
-      <div class="swr-opts" id="m-swr-opts">
-        <div class="seg s2" id="swr-side-seg">
-          <button type="button" data-swr-side="l">Mép trái</button>
-          <button type="button" data-swr-side="r">Mép phải</button>
+      <div class="mblk" data-kw="chat luong hinh net tiet kiem can bang khung hinh fps quality frame rate">
+        <div class="sec">Chất lượng hình</div>
+        <div class="seg" id="q-seg">
+          <button type="button" data-q="auto">Tự động</button><button type="button" data-q="eco">Tiết kiệm</button>
+          <button type="button" data-q="bal">Cân bằng</button><button type="button" data-q="hd">Nét</button><button type="button" data-q="uhd" class="pc-only">Siêu nét</button>
         </div>
-        <div class="seg s2" id="swr-wide-seg">
-          <button type="button" data-swr-wide="0">Hẹp (30px)</button>
-          <button type="button" data-swr-wide="1">Rộng (40px)</button>
+        <div class="sec pc-only">Khung hình / giây</div>
+        <div class="seg pc-only" id="f-seg">
+          <button type="button" data-f="0">Mặc định</button><button type="button" data-f="30">30 FPS</button><button type="button" data-f="60">60 FPS</button><button type="button" data-f="120">120 FPS</button>
         </div>
       </div>
+      <div id="pcin-box" class="mblk" hidden data-kw="kieu cham ban di chuot xoay man ngang touch trackpad rotate">
+        <div class="sec">Kiểu chạm</div>
+        <div class="seg pcin" id="pcin-seg"><button type="button" data-pcin="0">👆 Chạm trực tiếp</button><button type="button" data-pcin="1">🖱️ Bàn di chuột</button><button type="button" data-pcin="2">🔍 Chạm + 2 ngón phóng to</button><button type="button" data-pcin="3">🔍 Chạm + 3 ngón phóng to</button></div>
+        <small class="pcin-d" id="pcin-d"></small>
+        <div class="sec">Xoay màn</div>
+        <div class="seg" id="pcor-seg"><button type="button" data-pcor="auto">🔄 Theo điện thoại</button><button type="button" data-pcor="land">▭ Luôn màn ngang</button></div>
+      </div>
+      <!-- web-3.45 · 11/12a: kiểu hiển thị (lưu cb_disp, mặc định auto) -->
+      <div id="m-disp-box" class="mblk" data-noi18n style="margin-top:8px" data-kw="kieu hien thi giu ti le keo gian display fit fill">
+        <div class="sec" id="m-disp-t">Kiểu hiển thị</div>
+        <div class="seg s3" id="disp-seg">
+          <button type="button" data-disp="auto">Tự động</button>
+          <button type="button" data-disp="fit">Giữ tỉ lệ</button>
+          <button type="button" data-disp="fill">Kéo giãn</button>
+        </div>
+      </div>
+      <label class="rsw mblk" for="m-land" id="m-land-row" hidden style="margin-top:8px" data-kw="tu hien man ngang xoay landscape"><span><b>Tự hiện màn ngang</b><small>Máy đang ngang (game) → hình tự xoay ngang to hết màn, cầm ngang điện thoại là chơi — khỏi bật xoay màn hình rồi xoay điện thoại mỗi lần vào</small></span><input type="checkbox" class="tg" id="m-land" role="switch"></label>
+      <button type="button" class="lnk mblk" data-a="landflip" id="m-land-flip" hidden data-kw="dao chieu man ngang nguoc flip">⇅ Hình bị ngược? Đảo chiều màn ngang</button>
+      <div class="sec" id="dpi-sec">Cỡ hiển thị của máy (DPI)</div>
+      <small class="pcin-d" id="dpi-d">Chữ và biểu tượng của CẢ máy to hơn / nhỏ hơn (như chỉnh DPI). App đang mở sẽ tự vẽ lại, game có thể tải lại.</small>
+      <div class="grid" id="dpi-grid">
+        <button type="button" data-a="dpibig" data-kw="dpi co chu to"><i data-ic="wingrow"></i>Hiển thị to hơn</button>
+        <button type="button" data-a="dpismall" data-kw="dpi co chu nho"><i data-ic="winshrink"></i>Hiển thị nhỏ hơn</button>
+        <button type="button" data-a="dpireset" data-kw="dpi mac dinh"><i data-ic="winnarrow"></i>Cỡ mặc định</button>
+        <button type="button" data-a="swidth" data-kw="dpi do rong smallest width"><i data-ic="swidth"></i>Độ rộng nhỏ nhất</button>
+      </div>
     </div>
-    <!-- 04/12d: giữ kết nối máy vừa rời 5 phút (lưu cb_keep, mặc định bật) -->
-    <div id="m-keep-box" data-noi18n style="margin-top:8px">
-      <label class="rsw" for="m-keep-on"><span><b id="m-keep-t">Giữ kết nối máy vừa rời 5 phút</b><small id="m-keep-d">Chuyển máy hoặc về danh sách rồi quay lại sẽ vào ngay, không phải kết nối lại (tối đa 3 máy)</small></span><input type="checkbox" class="tg" id="m-keep-on" role="switch"></label>
+    <div class="mg" role="group" data-g="aud" aria-labelledby="mg-aud">
+      <div class="mgt" id="mg-aud">Âm thanh</div>
+      <div id="m-aud-box" class="mblk" hidden data-noi18n data-kw="am thanh loa tieng nghe audio sound volume mute">
+        <div class="sec" id="m-aud-t">Âm thanh máy</div>
+        <div class="aud-box"><button type="button" id="aud-mut" aria-label="Bật / tắt tiếng">🔊</button><input type="range" id="aud-vol" min="0" max="100" value="80"><small id="aud-pct">80%</small></div>
+        <div class="aud-off" id="aud-off" hidden></div>
+      </div>
+      <div class="grid">
+        <button type="button" data-a="volup" data-kw="to tieng tang am volume up"><i data-ic="volup"></i>To tiếng</button>
+        <button type="button" data-a="voldown" data-kw="nho tieng giam am volume down"><i data-ic="voldown"></i>Nhỏ tiếng</button>
+      </div>
     </div>
-    <div class="sec" id="win-sec">Tab cửa sổ nhỏ</div>
-    <small class="pcin-d" id="win-d">Mở app rồi bấm Thu nhỏ tab → app thành cửa sổ nhỏ ngay trên màn hình máy, vẫn chạy và bấm được. Game kiểu cũ được mở lại 1 lần để vẽ vừa cửa sổ. Mở tab khác rồi thu nhỏ tiếp. Kéo thanh trên cùng của cửa sổ để dời. Bấm vào 1 cửa sổ rồi bấm Cửa sổ to hơn / nhỏ hơn để đổi cỡ. Màn ngang rộng: màn chính nằm ngang, chữ nhỏ lại, xếp được nhiều tab clone. Hình game chưa vừa cửa sổ (hoặc vừa đổi cỡ cửa sổ): bấm vào cửa sổ đó rồi bấm Mở lại vừa khung (game khởi động lại, vẽ đúng cỡ cửa sổ).</small>
-    <div class="grid" id="win-grid">
-      <button type="button" data-a="winmini"><i data-ic="winmini"></i>Thu nhỏ tab</button>
-      <button type="button" data-a="wintile"><i data-ic="wintile"></i>Sắp xếp tab</button>
-      <button type="button" data-a="winfull"><i data-ic="winfull"></i>Phóng to tab</button>
-      <button type="button" data-a="winrefit"><i data-ic="winrefit"></i>Mở lại vừa khung</button>
-      <button type="button" data-a="wingrow"><i data-ic="wingrow"></i>Cửa sổ to hơn</button>
-      <button type="button" data-a="winshrink"><i data-ic="winshrink"></i>Cửa sổ nhỏ hơn</button>
-      <button type="button" data-a="winwide"><i data-ic="winwide"></i>Màn ngang rộng</button>
-      <button type="button" data-a="winnarrow"><i data-ic="winnarrow"></i>Màn dọc như cũ</button>
+    <div class="mg" role="group" data-g="kb" aria-labelledby="mg-kb">
+      <div class="mgt" id="mg-kb">Bàn phím &amp; chữ</div>
+      <div class="grid">
+        <button type="button" data-a="kb" data-kw="ban phim keyboard go"><i data-ic="kbd"></i>Bàn phím</button>
+        <button type="button" data-a="typetx" data-kw="go chu type text"><i data-ic="typetx"></i>Gõ chữ</button>
+        <button type="button" data-a="paste" data-kbd="Ctrl+V" data-kw="dan chu paste"><i data-ic="paste"></i>Dán chữ</button>
+        <button type="button" data-a="copyin" data-kbd="Ctrl+C" data-kw="copy chep tu may clipboard"><i data-ic="copyin"></i>Copy từ máy</button>
+      </div>
     </div>
-    <div class="sec" id="dpi-sec">Cỡ hiển thị của máy (DPI)</div>
-    <small class="pcin-d" id="dpi-d">Chữ và biểu tượng của CẢ máy to hơn / nhỏ hơn (như chỉnh DPI). App đang mở sẽ tự vẽ lại, game có thể tải lại.</small>
-    <div class="grid" id="dpi-grid">
-      <button type="button" data-a="dpibig"><i data-ic="wingrow"></i>Hiển thị to hơn</button>
-      <button type="button" data-a="dpismall"><i data-ic="winshrink"></i>Hiển thị nhỏ hơn</button>
-      <button type="button" data-a="dpireset"><i data-ic="winnarrow"></i>Cỡ mặc định</button>
-      <button type="button" data-a="swidth"><i data-ic="swidth"></i>Độ rộng nhỏ nhất</button>
+    <div class="mg" role="group" data-g="app" aria-labelledby="mg-app">
+      <div class="mgt" id="mg-app">Tệp &amp; ứng dụng</div>
+      <div class="grid">
+        <button type="button" data-a="apkfile" data-kw="cai apk file tep install"><i data-ic="apkfile"></i>Cài file APK</button>
+        <button type="button" data-a="apklink" data-kw="cai apk link url install"><i data-ic="apklink"></i>Cài APK từ link</button>
+        <button type="button" data-a="store" data-kw="kho app store"><i data-ic="store"></i>Kho app</button>
+        <button type="button" data-a="apps" class="ao" data-kw="ung dung app mo dung go"><i data-ic="apps"></i>Ứng dụng</button>
+        <button type="button" data-a="clone" class="ao" data-kw="clone nhan ban tab"><i data-ic="clone"></i>Clone tab</button>
+        <button type="button" data-a="web" class="ao" data-kw="mo web link trinh duyet browser url"><i data-ic="web"></i>Mở web</button>
+      </div>
     </div>
-    <div class="sec">Công cụ</div>
-    <div class="grid">
-      <button type="button" data-a="macro"><i data-ic="macro"></i>Tự động click</button>
-      <button type="button" data-a="web" class="ao"><i data-ic="web"></i>Mở web</button>
-      <button type="button" data-a="apps" class="ao"><i data-ic="apps"></i>Ứng dụng</button>
-      <button type="button" data-a="clone" class="ao"><i data-ic="clone"></i>Clone tab</button>
-      <button type="button" data-a="gps" class="ao"><i data-ic="gps"></i>Vị trí GPS</button>
-      <button type="button" data-a="apkfile"><i data-ic="apkfile"></i>Cài file APK</button>
-      <button type="button" data-a="apklink"><i data-ic="apklink"></i>Cài APK từ link</button>
-      <button type="button" data-a="store"><i data-ic="store"></i>Kho app</button>
-      <button type="button" data-a="root"><i data-ic="root"></i>Root</button>
-      <button type="button" data-a="termux"><i data-ic="termux"></i>Root Termux</button>
-      <button type="button" data-a="rootall"><i data-ic="root"></i>Root toàn máy</button>
-      <button type="button" data-a="proxy"><i data-ic="proxy"></i>Proxy</button>
-      <button type="button" data-a="reboot"><i data-ic="reboot"></i>Khởi động lại</button>
-      <button type="button" data-a="multi" data-noi18n><i data-ic="multi"></i><span id="m-multi-t">Nhiều máy</span></button>
-      <button type="button" data-a="swphone"><i data-ic="swphone"></i>Đổi máy</button>
-      <button type="button" data-a="android" class="ao"><i data-ic="android"></i>Đổi Android / máy chủ</button>
-      <button type="button" data-a="list"><i data-ic="list"></i>Danh sách máy</button>
+    <div class="mg" role="group" data-g="win" aria-labelledby="mg-win">
+      <div class="mgt" id="mg-win">Cửa sổ / Tab</div>
+      <span id="pck-at" hidden></span>
+      <div class="sec" id="win-sec">Tab cửa sổ nhỏ</div>
+      <small class="pcin-d" id="win-d">Mở app rồi bấm Thu nhỏ tab → app thành cửa sổ nhỏ ngay trên màn hình máy, vẫn chạy và bấm được. Game kiểu cũ được mở lại 1 lần để vẽ vừa cửa sổ. Mở tab khác rồi thu nhỏ tiếp. Kéo thanh trên cùng của cửa sổ để dời. Bấm vào 1 cửa sổ rồi bấm Cửa sổ to hơn / nhỏ hơn để đổi cỡ. Màn ngang rộng: màn chính nằm ngang, chữ nhỏ lại, xếp được nhiều tab clone. Hình game chưa vừa cửa sổ (hoặc vừa đổi cỡ cửa sổ): bấm vào cửa sổ đó rồi bấm Mở lại vừa khung (game khởi động lại, vẽ đúng cỡ cửa sổ).</small>
+      <div class="grid" id="win-grid">
+        <button type="button" data-a="winmini"><i data-ic="winmini"></i>Thu nhỏ tab</button>
+        <button type="button" data-a="wintile"><i data-ic="wintile"></i>Sắp xếp tab</button>
+        <button type="button" data-a="winfull"><i data-ic="winfull"></i>Phóng to tab</button>
+        <button type="button" data-a="winrefit"><i data-ic="winrefit"></i>Mở lại vừa khung</button>
+        <button type="button" data-a="wingrow"><i data-ic="wingrow"></i>Cửa sổ to hơn</button>
+        <button type="button" data-a="winshrink"><i data-ic="winshrink"></i>Cửa sổ nhỏ hơn</button>
+        <button type="button" data-a="winwide"><i data-ic="winwide"></i>Màn ngang rộng</button>
+        <button type="button" data-a="winnarrow"><i data-ic="winnarrow"></i>Màn dọc như cũ</button>
+      </div>
     </div>
+    <div class="mg" role="group" data-g="dev" aria-labelledby="mg-dev">
+      <div class="mgt" id="mg-dev">Máy</div>
+      <div class="grid">
+        <button type="button" data-a="minfo" data-kw="thong tin may cau hinh info"><i data-ic="minfo"></i>Thông tin máy</button>
+        <button type="button" data-a="renew" data-kw="gia han het han renew"><i data-ic="renew"></i>Gia hạn máy này</button>
+        <button type="button" data-a="power" data-kw="nut nguon tat mo man power"><i data-ic="power"></i>Nút nguồn</button>
+        <button type="button" data-a="notif" data-kw="thong bao notification"><i data-ic="notif"></i>Thông báo</button>
+        <button type="button" data-a="reboot" data-kw="khoi dong lai restart reboot"><i data-ic="reboot"></i>Khởi động lại</button>
+        <button type="button" data-a="root" data-kw="root su"><i data-ic="root"></i>Root</button>
+        <button type="button" data-a="termux" data-kw="root termux"><i data-ic="termux"></i>Root Termux</button>
+        <button type="button" data-a="rootall" data-kw="root toan may magisk"><i data-ic="root"></i>Root toàn máy</button>
+        <button type="button" data-a="android" class="ao" data-kw="doi android may chu server"><i data-ic="android"></i>Đổi Android / máy chủ</button>
+        <button type="button" data-a="swphone" data-kw="doi may chuyen may switch"><i data-ic="swphone"></i>Đổi máy</button>
+        <button type="button" data-a="multi" data-noi18n data-kw="nhieu may multi"><i data-ic="multi"></i><span id="m-multi-t">Nhiều máy</span></button>
+        <button type="button" data-a="list" data-kw="ve danh sach may list"><i data-ic="list"></i>Về danh sách máy</button>
+      </div>
+    </div>
+    <div class="mg" role="group" data-g="net" aria-labelledby="mg-net">
+      <div class="mgt" id="mg-net">Kết nối</div>
+      <div class="grid">
+        <button type="button" data-a="stats" data-kw="thong so ping fps mang stats"><i data-ic="stats"></i>Thông số</button>
+        <button type="button" data-a="reload" data-kw="tai lai hinh reload ket noi"><i data-ic="reload"></i>Tải lại hình</button>
+        <button type="button" data-a="proxy" data-kw="proxy ip mang"><i data-ic="proxy"></i>Proxy</button>
+        <button type="button" data-a="gps" class="ao" data-kw="vi tri gps location"><i data-ic="gps"></i>Vị trí GPS</button>
+      </div>
+      <!-- web-3.21: cài đặt dải vuốt chuyển máy (lưu cb_swr) -->
+      <div id="m-swr-box" class="mblk" data-noi18n style="margin-top:8px" data-kw="dai vuot chuyen may swipe">
+        <label class="rsw" for="m-swr-on"><span><b id="m-swr-t">Dải vuốt chuyển máy</b><small id="m-swr-d">Vuốt lên / xuống ở mép màn hình để qua máy khác nhanh</small></span><input type="checkbox" class="tg" id="m-swr-on" role="switch"></label>
+        <div class="swr-opts" id="m-swr-opts">
+          <div class="seg s2" id="swr-side-seg">
+            <button type="button" data-swr-side="l">Mép trái</button>
+            <button type="button" data-swr-side="r">Mép phải</button>
+          </div>
+          <div class="seg s2" id="swr-wide-seg">
+            <button type="button" data-swr-wide="0">Hẹp (30px)</button>
+            <button type="button" data-swr-wide="1">Rộng (40px)</button>
+          </div>
+        </div>
+      </div>
+      <!-- 04/12d: giữ kết nối máy vừa rời 5 phút (lưu cb_keep, mặc định bật) -->
+      <div id="m-keep-box" class="mblk" data-noi18n style="margin-top:8px" data-kw="giu ket noi keep">
+        <label class="rsw" for="m-keep-on"><span><b id="m-keep-t">Giữ kết nối máy vừa rời 5 phút</b><small id="m-keep-d">Chuyển máy hoặc về danh sách rồi quay lại sẽ vào ngay, không phải kết nối lại (tối đa 3 máy)</small></span><input type="checkbox" class="tg" id="m-keep-on" role="switch"></label>
+      </div>
+    </div>
+    <div class="mg" role="group" data-g="mac" aria-labelledby="mg-mac">
+      <div class="mgt" id="mg-mac">Tự động (macro)</div>
+      <div class="grid">
+        <button type="button" data-a="macro" data-kw="tu dong click macro auto ghi thao tac"><i data-ic="macro"></i>Tự động click</button>
+      </div>
+    </div>
+    <p class="drw-none" id="drw-none" hidden data-noi18n></p>
   </div>
 </div>
 
