@@ -1557,6 +1557,7 @@ public class ControlActivity extends Activity {
                 {"rootall", "🔓", Ui.L("Root toàn máy", "Root all apps"), MA, (Runnable) this::rootAll, null},
                 {"proxy", "🌐", "Proxy", NE, (Runnable) this::proxy, null},
                 {"quality", "✨", Ui.L("Chất lượng", "Quality"), SC, (Runnable) this::pickQuality, null},
+                {"fps", "🎞", Ui.L("Tăng FPS (" + fpsCur() + ")", "Boost FPS (" + fpsCur() + ")"), SC, (Runnable) this::pickFps, null},   // 12/12l · #130
                 {"stats", "📊", Ui.L("Thông số", "Stats"), NE, (Runnable) this::toggleStats, showStats},
                 {"disp", "📺", dispMenuLabel(), SC, (Runnable) this::pickDisplay, null},
                 {"hide", "⛶", Ui.L("Ẩn thanh", "Hide bars"), SC, (Runnable) () -> { autoFull = false; setFull(true); }, null},
@@ -1596,6 +1597,7 @@ public class ControlActivity extends Activity {
         if ((!real || pc) && "rootall".equals(k)) return false;         // 05/12 · F: Root toàn máy chỉ có ở máy thật (Magisk)
         if (real && !pc && ("android".equals(k) || "chgsrv".equals(k) || "swr".equals(k))) return false;   // 05/12 · 📱 máy thật: ẩn Đổi Android / máy chủ + dải vuốt
         if ((pc || real) && "winmenu".equals(k)) return false;          // menu tab cửa sổ: như nút 🗗 cũ (máy thật / máy PC không có)
+        if ("fps".equals(k) && !fpsCan()) return false;                // 12/12l · #130: Tăng FPS chỉ máy cloud của chính khách
         if (!Api.SHOP && "renew".equals(k)) return false;               // bản CH Play: gia hạn trên web
         return true;
     }
@@ -1948,8 +1950,8 @@ public class ControlActivity extends Activity {
         final Dialog[] d = new Dialog[1];
         String[] desc = {Ui.L("Tự đo mạng, chọn độ nét + khung hình hợp lý — khuyên dùng", "Measures your network, picks sharpness + FPS — recommended"),
                 Ui.L("Nhẹ nhất, 30 FPS — mạng 4G/wifi yếu", "Lightest, 30 FPS — weak 4G/wifi"),
-                Ui.L("Mượt 60 FPS, nét vừa", "Smooth 60 FPS"),
-                Ui.L("Nét nhất, 60 FPS — cần mạng khoẻ", "Sharpest, 60 FPS — needs a fast network"),
+                Ui.L("Mượt, nét vừa", "Smooth, medium sharpness"),                // 12/12l · #130: bỏ "60 FPS" — FPS thật theo FPS của máy (hàng dưới)
+                Ui.L("Nét nhất — cần mạng khoẻ", "Sharpest — needs a fast network"),
                 Ui.L("Nét 2K cho màn điện thoại 2K (máy 1440×2560) — cần mạng khoẻ, ít khung hơn", "2K for 2K screens (phone 1440×2560) — needs a fast network, fewer FPS")};
         for (int i = 0; i < QUAL.length; i++) {
             final String k = QUAL[i][0];
@@ -1981,6 +1983,19 @@ public class ControlActivity extends Activity {
                     c.addView(b, Ui.fill());
                 }
             }
+        }
+        if (fpsCan()) {                                                          // 12/12l · #130: FPS CỦA MÁY — 30 thường · 60 tối đa
+            final int cur = fpsCur();
+            c.addView(Ui.muted(this, Ui.L("Khung hình / giây của máy: " + cur + " FPS", "Phone frame rate: " + cur + " FPS")
+                    + (cur < 60 ? Ui.L(" — mọi mức chất lượng tối đa " + cur + " khung/giây. Chọn 60 FPS để mượt gấp đôi.",
+                                       " — every quality tops out at " + cur + " FPS. Pick 60 FPS for twice the smoothness.") : "")), Ui.fill());
+            LinearLayout fr = Ui.row(this, 6);
+            for (final int f : fpsOpts(cur)) {
+                Button b = Ui.button(this, f + " FPS", f == cur ? Ui.PRIMARY : Ui.GHOST);
+                b.setOnClickListener(v -> { d[0].dismiss(); if (f != cur) askFps(cur, f); });
+                fr.addView(b, Ui.weight(1));
+            }
+            c.addView(fr, Ui.fill());
         }
         d[0] = Ui.sheet(this, Ui.L("Chất lượng hình", "Video quality"), c);
         d[0].show();
@@ -2077,6 +2092,87 @@ public class ControlActivity extends Activity {
             resRs = true;
             forceConnect();                                                    // nối lại: máy chủ đọc lại cỡ màn hình mới (HELLO rs=1)
         }, m -> { resBusy = false; Ui.toast(this, m); });
+    }
+
+    // ---------------- 12/12l · #130: TĂNG FPS CỦA MÁY (30 thường · 60 tối đa) — như web-3.58 ----------------
+    // Chủ shop 23:35: "thêm cái phần tăng fps … tối đa 60 fps và trung bình 30 fps … nhiều khách bấm vào 60 fps mà nó cứ mặc định mãi 30fps".
+    // Hộp Chất lượng ghi "Cân bằng — Mượt 60 FPS" / "Siêu nét — 60 FPS" nhưng chỉ đổi HÌNH TRUYỀN: máy mua 30 FPS thì giả lập vẽ 30 khung và máy
+    // chủ không phát quá ô fps (bluestream _dims) → khách bấm "60 FPS" mà dải trên vẫn "30 FPS". Nay: Công cụ → Tăng FPS + hàng FPS trong
+    // Chất lượng → hỏi 1 bước → cloudphone_set_fps (như 🎞 Đổi FPS ở danh sách: miễn phí, giữ dữ liệu) → máy cần khởi động lại (Android 12 / 15:
+    // MuMu chỉ ghi khung / giây lúc máy tắt) thì TỰ khởi động lại luôn (fixReboot: màn chờ đếm giây → xong tự vào) · không cần thì nối lại ngay.
+    /** Máy cloud của chính khách (không phải máy PC / máy thật / máy được chia sẻ). */
+    private boolean fpsCan() { return !pc && !real && id != null && phone != null && !phone.optBoolean("shared", false); }
+
+    private int fpsCur() { int f = phone == null ? 30 : phone.optInt("fps", 30); return f > 0 ? f : 30; }
+
+    /** 30 · 60 (+ số máy đang dùng nếu khác, VD 45), tăng dần. */
+    static int[] fpsOpts(int cur) {
+        java.util.TreeSet<Integer> t = new java.util.TreeSet<>(java.util.Arrays.asList(30, 60));
+        if (cur > 0) t.add(cur);
+        int[] a = new int[t.size()]; int i = 0;
+        for (int x : t) a[i++] = x;
+        return a;
+    }
+
+    private boolean fpsBusy = false;
+
+    /** Công cụ → 🎞 Tăng FPS: hộp riêng [30 FPS] [60 FPS] + lời nhắc. */
+    private void pickFps() {
+        if (!fpsCan()) return;
+        final int cur = fpsCur();
+        LinearLayout c = Ui.col(this, 10);
+        c.addView(Ui.muted(this, cur >= 60
+                ? Ui.L("Máy đang " + cur + " FPS — mức tối đa, mượt nhất. Treo game cả ngày nên để 30 FPS cho máy nhẹ, đỡ tốn mạng.",
+                       "The phone runs at " + cur + " FPS — the maximum, smoothest. For all-day idling use 30 FPS: lighter and uses less data.")
+                : Ui.L("Máy đang " + cur + " FPS (thường). Chọn 60 FPS để hình mượt gấp đôi — miễn phí, giữ nguyên dữ liệu; máy tự khởi động lại 1 lần (1–2 phút).",
+                       "The phone runs at " + cur + " FPS (normal). Pick 60 FPS for twice the smoothness — free, data kept; the phone restarts once (1–2 minutes).")), Ui.fill());
+        final Dialog[] d = new Dialog[1];
+        LinearLayout r = Ui.row(this, 8);
+        for (final int f : fpsOpts(cur)) {
+            Button b = Ui.button(this, f + " FPS", f == cur ? Ui.PRIMARY : Ui.GHOST);
+            b.setOnClickListener(v -> { d[0].dismiss(); if (f != cur) askFps(cur, f); });
+            r.addView(b, Ui.weight(1));
+        }
+        c.addView(r, Ui.fill());
+        c.addView(Ui.muted(this, Ui.L("30 FPS = thường (treo game, nhẹ máy) · 60 FPS = tối đa (mượt nhất).", "30 FPS = normal (idling, light) · 60 FPS = maximum (smoothest).")), Ui.fill());
+        d[0] = Ui.sheet(this, "🎞 " + Ui.L("FPS của máy", "Phone FPS"), c);
+        d[0].show();
+    }
+
+    private void askFps(int cur, int want) {
+        if (isFinishing() || isDestroyed() || fpsBusy || !fpsCan()) return;
+        final boolean up = want > cur;
+        Ui.confirm(this, up ? Ui.L("Tăng máy lên " + want + " FPS?", "Raise the phone to " + want + " FPS?") : Ui.L("Đổi máy về " + want + " FPS?", "Set the phone to " + want + " FPS?"),
+                up ? Ui.L("• Hình mượt hơn: " + cur + " → " + want + " khung/giây — game, vuốt, cuộn trơn hơn.\n• Miễn phí · giữ nguyên dữ liệu · không tạo máy mới.\n"
+                                + "• Máy tự khởi động lại 1 lần (1–2 phút) để áp dụng — app / game đang mở sẽ tắt.\n• Máy chạy nặng hơn và tốn mạng hơn; treo game cả ngày nên để 30 FPS.",
+                        "• Smoother: " + cur + " → " + want + " frames per second — games, swipes and scrolling feel smoother.\n• Free · data kept · same phone.\n"
+                                + "• The phone restarts once (1–2 minutes) to apply it — open apps / games will close.\n• Heavier on the phone and your data; for all-day idling use 30 FPS.")
+                   : Ui.L("• Máy nhẹ hơn, đỡ tốn mạng — hợp treo game cả ngày.\n• Miễn phí · giữ nguyên dữ liệu.\n• Máy tự khởi động lại 1 lần (1–2 phút) để áp dụng — app / game đang mở sẽ tắt.",
+                        "• Lighter and uses less data — good for all-day idling.\n• Free · data kept.\n• The phone restarts once (1–2 minutes) to apply it — open apps / games will close."),
+                up ? Ui.L("Tăng lên " + want + " FPS", "Raise to " + want + " FPS") : Ui.L("Đổi về " + want + " FPS", "Set " + want + " FPS"),
+                () -> setFps(want));
+    }
+
+    /** Lưu FPS (cloudphone_set_fps) → máy chủ báo cần khởi động lại → khởi động lại luôn + màn chờ, xong tự vào · không cần → nối lại ngay. */
+    private void setFps(final int want) {
+        if (fpsBusy || !fpsCan()) return;
+        fpsBusy = true;
+        final String pid = id;
+        Ui.toast(this, Ui.L("Đang lưu " + want + " FPS…", "Saving " + want + " FPS…"));
+        Api.bg(() -> Api.rpc("cloudphone_set_fps", new JSONObject().put("p_id", pid).put("p_fps", want)), r -> {
+            fpsBusy = false;
+            if (!pid.equals(id) || isFinishing()) return;
+            try { phone.put("fps", want); } catch (Exception ignored) { }
+            applyPhoneMeta(phone);
+            JSONObject j = r instanceof JSONObject ? (JSONObject) r : new JSONObject();
+            if (j.optBoolean("reboot", false)) {
+                Ui.toast(this, Ui.L("Đã lưu " + want + " FPS — đang khởi động lại máy để áp dụng (1–2 phút)…", "Saved " + want + " FPS — restarting the phone to apply it (1–2 minutes)…"));
+                fixReboot();
+            } else {
+                Ui.toast(this, Ui.L("Đã đổi sang " + want + " FPS.", "Changed to " + want + " FPS."));
+                forceConnect();                                                // máy chủ đọc FPS mới mỗi lần mở
+            }
+        }, m -> { fpsBusy = false; Ui.toast(this, m); });
     }
 
     /** 21.11k · máy PC (VPS GPU): chọn độ nét (thêm Siêu nét 2K) + khung hình/giây (Mặc định · 30 · 60 · 120). Máy PC cần agent 21.11g. */
