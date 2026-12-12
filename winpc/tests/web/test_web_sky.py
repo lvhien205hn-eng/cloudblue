@@ -110,7 +110,7 @@ def main():
         pg = s2.page.evaluate("""() => { const q = s => document.querySelector(s), cs = e => getComputedStyle(e);
           return { body: cs(document.body).backgroundImage.slice(0, 40), video: !!q('#m3-bgv') || !!q('.m3h-win video'), racks: document.querySelectorAll('.m3h-win svg.hsc .rk rect').length,
                    seaFooter: !!q('footer > .sk-sea svg.sk-whale'), seaShop: !!q('#shop .sk-sea'), deco: document.querySelectorAll('.dz > .dk-deco').length,
-                   decoPe: [...document.querySelectorAll('.dk-deco')].every(d => cs(d).pointerEvents === 'none'), pay: cs(q('#pay')).backgroundColor, feat: [...document.querySelectorAll('#grid > .m3-row.feat')].map(r => r.className) }; }""")
+                   decoPe: [...document.querySelectorAll('.dk-deco')].every(d => cs(d).pointerEvents === 'none'), pay: cs(q('#pay')).backgroundColor, feat: [...document.querySelectorAll('#grid > .m3-row.feat')].map(r => [...r.classList].filter(c => !/^nr-(off|scroll)$/.test(c)).join(' ')) }; }   /* 12/12 nr-off = cờ tạm (thẻ ngoài màn) → bỏ qua */""")
         ck("nền cả trang là trời xanh", pg["body"].startswith("linear-gradient(rgb(191, 228, 255)"), pg["body"])
         ck("đầu trang: cảnh máy chủ trên mây (SVG), không còn video nền", not pg["video"] and pg["racks"] >= 4, pg)
         ck("biển nằm ở chân trang (không còn trong mục Sản phẩm)", pg["seaFooter"] and not pg["seaShop"], pg)
