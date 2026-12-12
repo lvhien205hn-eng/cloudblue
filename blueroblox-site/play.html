@@ -6917,10 +6917,10 @@ async function resUp() {                                // nâng lên Full HD / 
   if (up) {
     to = up[0] + "x" + up[1];
     if (!confirm(L("Nâng máy lên " + resX(to) + " (Full HD)?\n\n• Chữ, biểu tượng, game trong máy nét hơn hẳn khi xem Nét / Siêu nét (đang " + resX(cur) + ").\n"
-      + "• Miễn phí · giữ nguyên dữ liệu · không khởi động lại máy.\n• App / game đang mở có thể tự tải lại 1 lần · máy chạy nặng hơn một chút · kịch bản tự click theo hình có thể phải ghi lại.\n"
+      + "• Miễn phí · giữ nguyên dữ liệu · thường không phải khởi động lại máy.\n• App / game đang mở có thể tự tải lại 1 lần · máy chạy nặng hơn một chút · kịch bản tự click theo hình có thể phải ghi lại.\n"
       + "• Muốn trả lại: Công cụ → Chất lượng → Trả về " + resX(cur) + ".",
       "Upgrade the phone to " + resX(to) + " (Full HD)?\n\n• Text, icons and games look much sharper in HD / UHD (now " + resX(cur) + ").\n"
-      + "• Free · data kept · no restart.\n• Open apps / games may reload once · slightly heavier · image-based auto-click scripts may need re-recording.\n"
+      + "• Free · data kept · usually no restart.\n• Open apps / games may reload once · slightly heavier · image-based auto-click scripts may need re-recording.\n"
       + "• To undo: Tools → Quality → Back to " + resX(cur) + "."))) return;
   } else if (old && resFhd(old)) {
     to = old;
