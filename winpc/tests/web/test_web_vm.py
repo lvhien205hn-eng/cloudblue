@@ -620,6 +620,8 @@ def main():
         s.page.keyboard.press("Escape"); s.page.wait_for_timeout(150)
         ck("Esc → đóng bảng", not s.vis("#vmmgr"))
         print("6b. ĐT đám mây: khách đổi tên máy ngay ở khung trang chủ")
+        # 12/12a VTX2: khung "Máy của bạn" cũ (#m3-mine) chỉ còn ở giao diện cũ — giao diện mới thay bằng chồng thẻ, đổi tên ở menu ⋯ của thẻ máy (kiểm ở test_web_vtx2.py) → phần này ghim giao diện cũ (cb_ui=classic), giữ nguyên các phép kiểm bên dưới
+        s.js("() => { localStorage.setItem('cb_ui', 'classic'); renderUser(); }"); s.page.wait_for_timeout(300)
         ren = s.js("() => [...document.querySelectorAll('#m3-mine-list .m3m-card')].map(c => [c.querySelector('.m3m-nm').innerText.replace(/\\s+/g, ' '), !!c.querySelector('.m3m-ren[data-cprename]')])")
         ck("máy của mình có nút ✏️ cạnh tên; máy được chia sẻ thì không", ["Máy farm 1 ✏️", True] in ren and any(r[0].startswith("Máy được chia sẻ") and not r[1] for r in ren), ren)
         n0 = s.js("() => window.__FAKE.calls.filter(c => c.kind === 'from' && c.table === 'cloud_phones').length")
