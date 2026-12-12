@@ -6,7 +6,7 @@ rem ======================================================================
 cd /d %~dp0
 py -3.12 -m pip install --upgrade pip
 py -3.12 -m pip install --upgrade pyinstaller av pygame-ce numpy pillow aiortc
-py -3.12 -m PyInstaller --noconfirm --clean --windowed --name CloudBluePC --collect-submodules av --collect-submodules aiortc --collect-submodules aioice --collect-all pylibsrtp --collect-all google_crc32c --icon icon.png --add-data "icon.png;." --add-data "icon_noel.png;." bluepc.py
+py -3.12 -m PyInstaller --noconfirm --clean --windowed --name CloudBluePC --collect-submodules av --collect-submodules aiortc --collect-submodules aioice --collect-all pylibsrtp --collect-all google_crc32c --icon icon.png --add-data "icon.png;." --add-data "icon_noel.png;." --add-data "fonts;fonts" bluepc.py
 if errorlevel 1 goto :err
 powershell -NoProfile -Command "Compress-Archive -Force -Path dist\CloudBluePC -DestinationPath dist\CloudBluePC.zip"
 echo.

@@ -6,6 +6,16 @@
 import datetime, json, os, threading, time
 
 
+def _ui_font(root):
+    """12/12a (#107): app chính đã nạp Be Vietnam Pro cho tiến trình (bluepc.fonts_register) — Tk thấy thì dùng, không thì Segoe UI như cũ."""
+    try:
+        import tkinter.font as tkf
+        if "be vietnam pro" in {str(x).lower() for x in tkf.families(root)}: return "Be Vietnam Pro"
+    except Exception:
+        pass
+    return "Segoe UI"
+
+
 def _def_cfg():
     return {"mode": "count", "count": 1, "mins": 30, "gap": 1.0, "speed": 1.0}
 
@@ -576,6 +586,7 @@ class MacroController:
 
         BG, CARD, FG, DIM, ACC = "#0b1333", "#111c48", "#eef4ff", "#9bb0dc", "#0b5fff"
         root = tk.Tk()
+        UF = _ui_font(root)          # 12/12a (#107): font chuẩn Be Vietnam Pro của app (thiếu → Segoe UI)
         root.title("⚡ Tự động click — CloudBlue")
         root.geometry("460x560")
         root.configure(bg=BG)
@@ -633,7 +644,7 @@ class MacroController:
             except Exception:
                 messagebox.showerror("Lỗi", "File kịch bản không hợp lệ.", parent=root)
 
-        tk.Button(top1, text="🔴 Quay ngay", bg=ACC, fg="#fff", relief="flat", padx=14, pady=7, font=("Segoe UI", 10, "bold"), command=do_rec).pack(side="left", expand=True, fill="x", padx=(0, 6))
+        tk.Button(top1, text="🔴 Quay ngay", bg=ACC, fg="#fff", relief="flat", padx=14, pady=7, font=(UF, 10, "bold"), command=do_rec).pack(side="left", expand=True, fill="x", padx=(0, 6))
         tk.Button(top1, text="Xuất", bg=CARD, fg=FG, relief="flat", padx=10, pady=7, command=do_export).pack(side="left", padx=(0, 4))
         tk.Button(top1, text="Nhập", bg=CARD, fg=FG, relief="flat", padx=10, pady=7, command=do_import).pack(side="left")
 
@@ -698,7 +709,7 @@ class MacroController:
                 except Exception:
                     messagebox.showerror("Lỗi", "Giá trị số không hợp lệ.", parent=win)
 
-            tk.Button(win, text="Lưu cài đặt", bg=ACC, fg="#fff", relief="flat", padx=16, pady=8, font=("Segoe UI", 10, "bold"), command=save_c).pack(fill="x", padx=14, pady=14)
+            tk.Button(win, text="Lưu cài đặt", bg=ACC, fg="#fff", relief="flat", padx=16, pady=8, font=(UF, 10, "bold"), command=save_c).pack(fill="x", padx=14, pady=14)
 
         def render_macros():
             for w in list_box.winfo_children():
@@ -711,8 +722,8 @@ class MacroController:
                 card.pack(fill="x", pady=4)
                 left = tk.Frame(card, bg=CARD)
                 left.pack(side="left", fill="x", expand=True)
-                tk.Label(left, text=m.get("name", ""), bg=CARD, fg=FG, font=("Segoe UI", 10, "bold"), anchor="w").pack(fill="x")
-                tk.Label(left, text=f"{m.get('dur', 0) / 1000:.1f}s · {len(m.get('ev') or [])} bước · {_cfg_desc(m.get('cfg'))}", bg=CARD, fg=DIM, font=("Segoe UI", 8), anchor="w").pack(fill="x")
+                tk.Label(left, text=m.get("name", ""), bg=CARD, fg=FG, font=(UF, 10, "bold"), anchor="w").pack(fill="x")
+                tk.Label(left, text=f"{m.get('dur', 0) / 1000:.1f}s · {len(m.get('ev') or [])} bước · {_cfg_desc(m.get('cfg'))}", bg=CARD, fg=DIM, font=(UF, 8), anchor="w").pack(fill="x")
 
                 def _run(mid=m["id"]):
                     phones = []
@@ -732,7 +743,7 @@ class MacroController:
                         vars_map = []
                         def tog_all():
                             for _, v in vars_map: v.set(v_all.get())
-                        tk.Checkbutton(pw, text=f"Chọn tất cả ({len(phones)} máy)", variable=v_all, command=tog_all, bg=BG, fg=FG, selectcolor=CARD, activebackground=BG, activeforeground=FG, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=14, pady=(10, 4))
+                        tk.Checkbutton(pw, text=f"Chọn tất cả ({len(phones)} máy)", variable=v_all, command=tog_all, bg=BG, fg=FG, selectcolor=CARD, activebackground=BG, activeforeground=FG, font=(UF, 10, "bold")).pack(anchor="w", padx=14, pady=(10, 4))
                         cur_pid = getattr(self.p, "pid", None)
                         for pid_, pnm_ in phones:
                             vv = tk.BooleanVar(value=(pid_ == cur_pid))
@@ -743,7 +754,7 @@ class MacroController:
                             if not sel: return messagebox.showwarning("Chọn máy", "Hãy chọn ít nhất 1 máy.", parent=pw)
                             pw.destroy(); close()
                             threading.Thread(target=self.play_start, args=(mid, sel), daemon=True).start()
-                        tk.Button(pw, text="▶ Vận hành ngay (24/7)", bg=ACC, fg="#fff", relief="flat", pady=8, font=("Segoe UI", 10, "bold"), command=go_pick).pack(fill="x", padx=14, pady=12)
+                        tk.Button(pw, text="▶ Vận hành ngay (24/7)", bg=ACC, fg="#fff", relief="flat", pady=8, font=(UF, 10, "bold"), command=go_pick).pack(fill="x", padx=14, pady=12)
                         return
                     close()
                     threading.Thread(target=self.play_start, args=(mid,), daemon=True).start()
@@ -777,7 +788,7 @@ class MacroController:
             close()
             self.img_toggle()
 
-        tk.Button(top2, text="➕ Chọn điểm canh trên màn hình", bg=ACC, fg="#fff", relief="flat", padx=10, pady=7, font=("Segoe UI", 9, "bold"), command=do_pick).pack(side="left", expand=True, fill="x", padx=(0, 6))
+        tk.Button(top2, text="➕ Chọn điểm canh trên màn hình", bg=ACC, fg="#fff", relief="flat", padx=10, pady=7, font=(UF, 9, "bold"), command=do_pick).pack(side="left", expand=True, fill="x", padx=(0, 6))
         tk.Button(top2, text=("⏹ Dừng canh" if self.mode == "img" else "▶ Bắt đầu canh"), bg=CARD, fg=FG, relief="flat", padx=10, pady=7, command=do_img_run).pack(side="left")
 
         if self._img_draft:
@@ -788,7 +799,7 @@ class MacroController:
             hd = tk.Frame(ed, bg=CARD)
             hd.pack(fill="x", pady=(0, 6))
             tk.Label(hd, text="  ", bg=hexc, width=2).pack(side="left", padx=(0, 8))
-            tk.Label(hd, text="Lưu điểm canh vừa chọn", bg=CARD, fg=FG, font=("Segoe UI", 10, "bold")).pack(side="left")
+            tk.Label(hd, text="Lưu điểm canh vừa chọn", bg=CARD, fg=FG, font=(UF, 10, "bold")).pack(side="left")
             v_nm = tk.StringVar(value=f"Điểm canh {len(self.imgs) + 1}")
             v_cd = tk.StringVar(value="match")
             opts = ["Click tại vị trí này"] + [f"Chạy: {x['name']}" for x in self.macros]
@@ -842,10 +853,10 @@ class MacroController:
                     tk.Label(card, text="  ", bg=f"#{av[0]:02x}{av[1]:02x}{av[2]:02x}", width=2).pack(side="left", padx=(0, 8))
                 left = tk.Frame(card, bg=CARD)
                 left.pack(side="left", fill="x", expand=True)
-                tk.Label(left, text=f"#{idx_i+1} {r.get('name', '')}", bg=CARD, fg=FG, font=("Segoe UI", 10, "bold"), anchor="w").pack(fill="x")
+                tk.Label(left, text=f"#{idx_i+1} {r.get('name', '')}", bg=CARD, fg=FG, font=(UF, 10, "bold"), anchor="w").pack(fill="x")
                 c_txt = "Khi mất" if r.get("cond") == "absent" else "Khi đổi" if r.get("cond") == "change" else "Khi thấy"
                 xy_txt = f"X={round(float(r.get('nx',0.5))*100)}%,Y={round(float(r.get('ny',0.5))*100)}%"
-                tk.Label(left, text=f"{c_txt} ({xy_txt}) · giống ≥{r.get('sim', 78)}%", bg=CARD, fg=DIM, font=("Segoe UI", 8), anchor="w").pack(fill="x")
+                tk.Label(left, text=f"{c_txt} ({xy_txt}) · giống ≥{r.get('sim', 78)}%", bg=CARD, fg=DIM, font=(UF, 8), anchor="w").pack(fill="x")
 
                 def _di(iid=r["id"]):
                     self.imgs = [x for x in self.imgs if x.get("id") != iid]
