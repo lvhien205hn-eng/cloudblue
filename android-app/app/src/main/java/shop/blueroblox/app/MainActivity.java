@@ -52,6 +52,8 @@ public class MainActivity extends Activity {
     String rentPromo = "";                            // mã giảm giá đang gõ ở bảng thuê (giữ khi bảng vẽ lại)
     private Runnable rentUpd;                         // tính lại tổng tiền bảng thuê (Blue tải xong → cập nhật)
     private final TextView[] nav = new TextView[5];
+    /** 12/12a (VTX2 · #107–#111) · tab mới của giao diện "Ví Thẻ Xếp": 5 Trang chủ · 6 Cloud thật — GIỮ NGUYÊN số cũ 0 · 1 · 2 · 3 · 4. */
+    static final int T_HOME = 5, T_REAL = 6;
     private int tab = 0;
     private boolean loaded = false;
     private final Handler h = new Handler(Looper.getMainLooper());

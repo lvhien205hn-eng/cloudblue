@@ -97,6 +97,19 @@ final class PcVps {
         return out;
     }
 
+    /** 12/12a (VTX2 · Trang chủ): các VPS GPU của khách đúng như mục "VPS GPU của bạn" (đã bỏ máy ảo VPS ảo hoá + thẻ kết thúc đã tự ẩn). */
+    static JSONArray mineItems() { return items(); }
+
+    /** 12/12a (VTX2): thẻ đầy đủ của 1 VPS GPU (▶ Điều khiển · ⏱ Gia hạn · ⋯) — Trang chủ dùng làm phần bung của thẻ gập. */
+    static View cardOf(MainActivity a, JSONObject x) { return card(a, x); }
+
+    /** 12/12a (VTX2): mở đúng hộp gia hạn của VPS GPU này (thanh cảnh báo hết hạn · thông báo nhắc hạn · màn điều khiển). false = không gia hạn trong app được. */
+    static boolean renewItem(MainActivity a, JSONObject x) {
+        if (x == null || x.optJSONObject("pc") == null || x.isNull("rental") || !Api.SHOP) return false;
+        renew(a, x);
+        return true;
+    }
+
     /** 21.11k · mã các VPS đang thuê + máy đang bật (điều khiển được ngay) — cho nút ▦ Nhiều máy. */
     static int controllable() {
         JSONArray it = items(); int n = 0;

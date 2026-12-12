@@ -376,12 +376,22 @@ final class RealPhone {
 
     // ---------------------------------------------------------------- gia hạn
     /** Gia hạn máy thật: số ngày × giá / ngày HIỆN TẠI của mẫu máy (realphone_renew) — máy giữ nguyên app, dữ liệu. */
-    static void renew(MainActivity a, JSONObject p) {
-        Api.bg(() -> { fetch(); return Api.profile(); }, prof -> { if (!a.isFinishing()) renewSheet(a, p, prof); }, m -> Ui.toast(a, m));
+    static void renew(MainActivity a, JSONObject p) { renew(a, p, 0); }
+
+    /** 12/12a (VTX2 · 2.4 gia hạn nhanh): pre = số ngày chọn sẵn (+7 / +30 ở thẻ máy) — 0 = như cũ (7 ngày). */
+    static void renew(MainActivity a, JSONObject p, int pre) {
+        Api.bg(() -> { fetch(); return Api.profile(); }, prof -> { if (!a.isFinishing()) renewSheet(a, p, prof, pre); }, m -> Ui.toast(a, m));
+    }
+
+    /** Giá gia hạn n ngày đúng như hộp gia hạn (CTV, chưa mã / Blue) — mẫu máy chưa có giá → -1. */
+    static double renewPrice(MainActivity a, JSONObject p, int days) {
+        JSONObject md = model(p.optString("real_model", ""));
+        double per = md == null ? 0 : md.optDouble("price_day", 0);
+        return per <= 0 || days > maxDays() ? -1 : a.ctv(per * days);
     }
 
     /** Hộp gia hạn như ĐT đám mây (28/11f): giá CTV · 🏷️ mã giảm giá (realphone_promo_check, cp_renew) · 💎 trả bằng Blue. */
-    private static void renewSheet(MainActivity a, JSONObject p, JSONObject prof) {
+    private static void renewSheet(MainActivity a, JSONObject p, JSONObject prof, int pre) {
         JSONObject md = model(p.optString("real_model", ""));
         final double per = md == null ? 0 : md.optDouble("price_day", 0);
         if (per <= 0) {
@@ -390,7 +400,7 @@ final class RealPhone {
         }
         final int mx = maxDays();
         final double bal = prof.optDouble("balance", 0);
-        final int[] days = {Math.min(7, mx)};
+        final int[] days = {pre > 0 && pre <= mx ? pre : Math.min(7, mx)};
         final boolean[] busy = {false};
         final String[] se = {""};
         final long exp = MainActivity.parseTime(p.optString("expires_at"));
