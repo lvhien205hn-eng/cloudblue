@@ -102,10 +102,10 @@ EXP_PC = ["pcview", "swr", "win", "alttab", "altf4", "taskmgr", "macro", "explor
           "kb", "kbfab", "paste", "copyin", "typetx", "quality", "stats", "disp", "hide", "multi", "reload"]
 EXP_PH = ["macro", "vol_up", "vol_down", "power", "rotate", "swr", "keep", "swidth", "notif", "shot", "kb", "kbfab", "paste", "copyin",
           "typetx", "web", "apkfile", "apklink", "store", "apps", "clone", "winmini", "wintile", "winfull", "winrefit", "wingrow",
-          "winshrink", "dpibig", "dpismall", "winwide", "gps", "root", "rootall", "proxy", "quality", "stats", "disp", "hide",
+          "winshrink", "dpibig", "dpismall", "winwide", "gps", "root", "rootall", "proxy", "quality", "fps", "stats", "disp", "hide",
           "swphone", "multi", "android", "chgsrv", "reload", "reboot"]
 ck("toolItems: máy PC đủ 24 công cụ đúng thứ tự bảng cũ (khoá ổn định)", PC_KEYS == EXP_PC, PC_KEYS)
-ck("toolItems: điện thoại đủ 44 công cụ đúng thứ tự bảng cũ (khoá ổn định)", PH_KEYS == EXP_PH, PH_KEYS)
+ck("toolItems: điện thoại đủ 45 công cụ đúng thứ tự bảng cũ (khoá ổn định) · 12/12l #130: + Tăng FPS sau Chất lượng", PH_KEYS == EXP_PH, PH_KEYS)
 LABELS = ["Kiểu chạm · xoay", "Nút Windows", '"Alt + Tab"', '"Alt + F4"', '"Task Manager"', '"File Explorer"', "Màn hình nền", '"Enter"',
           "Tắt tiếng", "Tăng âm", "Giảm âm", "Tắt/mở màn", "Xoay màn", "Dải vuốt: ", "Giữ kết nối 5p: ", "Độ rộng nhỏ nhất", "Thông báo",
           "Chụp màn", "Bàn phím", "Nút ⌨️ nổi", "Dán chữ vào máy", "Copy từ máy", "Gõ chữ", "Mở web", "Cài APK", "Cài từ link", "Kho app",
@@ -114,7 +114,7 @@ LABELS = ["Kiểu chạm · xoay", "Nút Windows", '"Alt + Tab"', '"Alt + F4"', 
           "dispMenuLabel()", "Ẩn thanh", "Đổi máy", "Nhiều máy", "Đổi Android / máy chủ", "Đổi máy chủ", "Tải lại hình", "Khởi động lại", "Tự động click"]
 ck("giữ NGUYÊN nhãn cũ của mọi công cụ", all(l in items for l in LABELS), [l for l in LABELS if l not in items])
 grp = re.findall(r'^\s*\{"[a-z0-9_]+", [^\n]*?, (SC|AU|TX|FI|WI|MA|NE|AT), \(Runnable\)', items, re.M)
-ck("mỗi công cụ có nhóm ngăn kéo (68 dòng)", len(grp) == 68, len(grp))
+ck("mỗi công cụ có nhóm ngăn kéo (69 dòng · 12/12l #130: + Tăng FPS)", len(grp) == 69, len(grp))
 old = method(CA, "private void tools()")
 ck("tools(): giao diện mới → ngăn kéo; giao diện cũ → bảng lưới cũ đọc cùng danh mục + toolShown(khoá)",
    "if (vtx) { toolDrawer(); return; }" in old and "for (Object[] it : toolItems())" in old and "if (!toolShown((String) it[0])) continue;" in old
