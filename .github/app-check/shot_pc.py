@@ -319,6 +319,7 @@ def _rpc2(self, fn, args=None):
 
 
 FakeAuth.rpc = _rpc2
+B.prefs({"blue_intro_" + FakeAuth.uid: 1, "blue_nudge_" + FakeAuth.uid: B.vn_today()})      # 12/12a: hộp "🎉 Mới: Tích Blue" / nhắc điểm danh là hộp chặn — lần làm mới 20 giây kế tiếp sẽ treo bài chụp
 B.BLUE["info"] = dict(RBLUE)
 app.root.geometry("680x900+0+0"); pump(0.5)
 od = B.RealOrderDlg(app); pump(3)
@@ -334,8 +335,51 @@ real_ok.append(rr.pay() == (42000, 42000, 0, 42000))
 grab("pc-34-real-gia-han.png"); rr.close(); pump(0.4)
 print("BlueReal:", real_ok, flush=True)
 ok_real = all(real_ok)
+
+# 12/12a (#107–#111) · Ví Thẻ Xếp v2 = giao diện MẶC ĐỊNH của khách: màn chính (ví · chồng thẻ ĐỎ → VÀNG → đang chạy · cột phải) · ⏰ nhắc hạn · 🛒 Thuê máy 4 sản phẩm
+#   · Ngăn kéo Công cụ cạnh ô máy + thanh thông tin (hệ điều hành · ping · FPS · ⏱ hạn). Màn máy CI 1024×768 → cửa sổ 1020×740 (máy 125% nhân theo cỡ chữ → bố cục y hệt).
+PR = {"price_ram_gb_day": 350, "price_cpu_day": 300, "min_ram": 1, "max_ram": 16, "min_cpu": 1, "max_cpu": 16, "min_days": 1, "max_days": 90, "min_fps": 30, "max_fps": 60,
+      "android_versions": "9,12,15", "max_per_user": 20}
+FakeShop.pricing = lambda self: dict(PR)
+VTP = [dict(PHONES[0], name="Máy 01 · Blue Pro", expires_at=LEFT(12 * 24)), dict(PHONES[1], name="Máy 02 · Game", expires_at=LEFT(20)),
+       dict(PHONES[2], name="Máy 03", expires_at=LEFT(40)), dict(PHONES[3], name="Máy 04"),
+       dict(PHONES[0], id="00000000-0000-4000-8000-0000000000e5", name="S10 thật", real_device="d1", real_model="s10", expires_at=LEFT(5 * 24))]
+FakeAuth.phones = lambda self: [dict(p) for p in VTP]
+
+
+class FakeProc:                                            # ô máy giả — không mở cửa sổ máy thật
+    pid = 0
+    def poll(self): return None
+    def wait(self, timeout=None): return 0
+    def terminate(self): pass
+    def kill(self): pass
+
+
+_k = max(0.5, float(getattr(app, "scale", 1.12) or 1.12)) / 1.12
+app.root.geometry("%dx%d+0+0" % (int(1020 * _k), int(740 * _k)))
+B.prefs({"ui_classic": False}); app.show_list(); app.refresh(quiet=True); pump(4)
+vt = app.vt
+if vt is not None and getattr(vt, "_nt", None) is None: vt._rm_t = 0; vt._remind(); pump(0.8)
+vt_ok = [vt is not None and vt.alive(), len(vt.items) == 9 if vt else False, getattr(vt, "_nt", None) is not None]
+grab("pc-38-vtx2-nhac-han.png")                            # #111 nhắc hạn: hộp nổi góc dưới trái (không chặn) · mỗi máy 1 dòng [Gia hạn] · [Để sau]
+vt._notice_close(); pump(0.5)
+grab("pc-35-vtx2-man-chinh.png")                           # ví · cảnh báo hạn · chồng thẻ · cột phải Thuê nhanh
+rh = B.RentHubDlg(app); pump(3)
+vt_ok += [len(rh.cards) == 4, all(B.vt_from(p["k"], rh.v) > 0 for p in B.VT_PRODUCTS)]
+grab("pc-36-vtx2-thue-may.png")                            # 🛒 Thuê máy: Cloud Phone → VPS GPU → VPS ảo hoá → Cloud thật + "Từ … /ngày"
+rh.close(); pump(0.5)
+dock = app.dockp = B.DockPanel(app, launch=lambda a: FakeProc())
+dock.open(VTP[1]["id"]); pump(1.5)                         # Máy 02 — còn 20 giờ (ĐỎ)
+s = dock.cur; s.ok = True
+dock._msg({"cmd": "state", "tok": s.tok, "st": "connected", "text": "x"})
+dock._msg({"cmd": "stats", "tok": s.tok, "t": "stats", "fps": 59.6, "mbps": 3.2, "ping": 6}); pump(1.5)
+grab("pc-37-vtx2-ngan-keo.png")                            # Ngăn kéo Công cụ (Hay dùng · nhanh · 8 nhóm) + "Android 9 · 6 ms · 60 FPS" · ⏱ Hết hạn sau … · Gia hạn
+vt_ok += [bool(dock.drawer and dock.drawer.shown), "60 FPS" in s.inf_l.cget("text"), bool(s.exp_l and s.exp_l.winfo_ismapped())]
+dock.close_all(); pump(0.5)
+print("VTX2:", vt_ok, flush=True)
+ok_vt = all(vt_ok)
 mine = [f for f in os.listdir(OUT) if f.startswith(PFX + "pc-")]
-ok = len(mine) == 34 and all(os.path.getsize(os.path.join(OUT, f)) > 5000 for f in mine) and ok_chips and ok_pc and ok_vm and ok_real
+ok = len(mine) == 38 and all(os.path.getsize(os.path.join(OUT, f)) > 5000 for f in mine) and ok_chips and ok_pc and ok_vm and ok_real and ok_vt
 print("XONG", LANG, len(mine), "ảnh", "ĐẠT" if ok else "ẢNH RỖNG")
 app.root.destroy()
 sys.exit(0 if ok else 1)

@@ -11904,12 +11904,7 @@ class DockPanel:
                 for w in (s.row2, s.inf_l): w.bind("<Button-1>", lambda e, s=s: self.focus(s), add="+")
             con = s.st0 == "connected"
             if con:                                                        # nối rồi: chữ trạng thái ở dòng 2 (thanh tên chỉ còn tên + nút)
-                st = s.stats if isinstance(s.stats, dict) and time.time() - s.stats.get("_t", 0) < 4 else None
-                parts = [it["os"]] if it and it.get("os") else []
-                if st:
-                    if st.get("ping"): parts.append(f"{int(st['ping'])} ms")
-                    parts.append(f"{int(round(st.get('fps') or 0))} FPS")
-                t = " · ".join(parts) or L("Đang chạy", "Running")
+                t = vt_info_txt(it, s.stats if isinstance(s.stats, dict) and time.time() - s.stats.get("_t", 0) < 4 else None)
                 if s.inf_l.cget("text") != t or str(s.inf_l.cget("fg")) != (col or DIM): s.inf_l.config(text=t, fg=col or DIM)
                 if s.st_l.winfo_manager(): s.st_l.pack_forget()
             else:
@@ -11956,7 +11951,7 @@ VT_PRODUCTS = (                                             # #109: tên · dòn
      "desc": "Android 9 · 12 · 15 chạy 24/7 — treo game, nuôi tài khoản", "desc_en": "Android 9 · 12 · 15 running 24/7 — idle games, grow accounts"},
     {"k": "vps", "icon": "🖥", "name": "VPS GPU", "en": "GPU VPS", "sub": "Máy tính có card đồ hoạ", "sub_en": "PC with a graphics card", "col": ("#1b7fd6", "#8cc4ff"),
      "desc": "Windows có card đồ hoạ rời — chơi game, làm đồ hoạ", "desc_en": "Windows with a dedicated graphics card — gaming, graphics work"},
-    {"k": "vm", "icon": "⚡", "name": "VPS ảo hoá", "en": "Virtual VPS (NVMe)", "sub": "Máy chủ ảo ổ NVMe", "sub_en": "NVMe virtual server", "col": ("#0f3fb3", "#2b6ef0"),
+    {"k": "vm", "icon": "⚡", "name": "VPS ảo hoá", "en": "Virtual VPS (NVMe)", "tab_en": "Virtual VPS", "sub": "Máy chủ ảo ổ NVMe", "sub_en": "NVMe virtual server", "col": ("#0f3fb3", "#2b6ef0"),
      "desc": "Máy chủ ảo ổ NVMe — chạy tool, treo phần mềm", "desc_en": "NVMe virtual server — run tools, keep software running"},
     {"k": "real", "icon": "📲", "name": "Cloud thật", "en": "Real Phone", "sub": "Điện thoại thật", "sub_en": "A physical phone", "col": ("#0e9f74", "#3ce0b0"),
      "desc": "Điện thoại thật, điều khiển từ xa", "desc_en": "A real phone, controlled remotely"},
@@ -11965,6 +11960,16 @@ VT_RENT = {"t": 0.0, "v": None, "busy": False, "try": 0.0}   # bảng giá 4 s�
 VT_DAYS = (1, 3, 7, 15, 30)
 VT_PEEK = 40                                                                   # cao thẻ gập (dp)
 VT_MARKS = (172800, 129600, 86400, 64800, 43200, 21600, 10800, 3600, 900)      # #111 mốc nhắc hạn: 48h · 36h · 24h · 18h · 12h · 6h · 3h · 1h · 15 phút
+
+
+def vt_info_txt(it, st):
+    """Chữ thanh thông tin trên ô máy cho KHÁCH: "Android 12 · 6 ms · 60 FPS" — chỉ hệ điều hành · trễ mạng · khung/s,
+       KHÔNG đường đi / UDP (quy tắc test_stats_khach). st = số liệu 1 giây của cửa sổ máy (None = chưa có / đã cũ)."""
+    parts = [str(it["os"])] if it and it.get("os") else []
+    if st:
+        if st.get("ping"): parts.append(f"{int(st['ping'])} ms")
+        parts.append(f"{int(round(st.get('fps') or 0))} FPS")
+    return " · ".join(parts) or L("Đang chạy", "Running")
 
 
 def vt_mark(left):
@@ -12000,6 +12005,8 @@ def vt_classic():
 
 def vt_prod(k): return next((p for p in VT_PRODUCTS if p["k"] == k), VT_PRODUCTS[0])
 def vt_pname(p): return L(p["name"], p["en"])
+def vt_ptab(p): return L(p["name"], p.get("tab_en") or p["en"])          # nút tab hẹp (Thuê nhanh): tên tiếng Anh ngắn
+def vt_days(n): return L(f"{n} ngày", f"{n} day" if n == 1 else f"{n} days")
 def vt_psub(p): return L(p["sub"], p["sub_en"])
 def vt_pdesc(p): return L(p["desc"], p["desc_en"])
 def vt_pcol(p): return p["col"][0 if LIGHT else 1]
@@ -13161,7 +13168,7 @@ class VtHome:
         for w in self.rent_tabs.winfo_children(): w.destroy()
         for i, p in enumerate(VT_PRODUCTS):
             self.rent_tabs.grid_columnconfigure(i, weight=1, uniform="vtr")
-            app.btn(self.rent_tabs, p["icon"] + " " + vt_pname(p), lambda k=p["k"]: self._rent_set("tab", k), "primary" if p["k"] == self.rent_tab else "soft",
+            app.btn(self.rent_tabs, p["icon"] + " " + vt_ptab(p), lambda k=p["k"]: self._rent_set("tab", k), "primary" if p["k"] == self.rent_tab else "soft",
                     padx=4, pady=5, font=(FONT, 9, "bold")).grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 4, 0))
 
     def _rent_set(self, k, v):
@@ -13225,7 +13232,7 @@ class VtHome:
         if rs["days"] not in days: rs["days"] = 30 if 30 in days else days[-1]
         self._chip_row(box, L("Hệ điều hành", "Operating system"), [(a, f"Android {a}" + (L(" · Mặc định", " · Default") if a == AND_DEF else "")) for a in avs],
                        rs["and"], lambda a: self._rent_set("and", a))
-        self._chip_row(box, L("Thời hạn", "Duration"), [(d, L(f"{d} ngày", f"{d} days")) for d in days], rs["days"], lambda d: self._rent_set("days", d))
+        self._chip_row(box, L("Thời hạn", "Duration"), [(d, vt_days(d)) for d in days], rs["days"], lambda d: self._rent_set("days", d))
         cur = rs["tier"] if any(r["id"] == rs["tier"] for r in rows) else next((r["id"] for r in rows if r.get("badge")), rows[0]["id"])
         rs["tier"] = cur
         tk.Label(box, text=L("Gói", "Plan"), font=(FONT, 8, "bold"), fg=DIM, bg=CARD, anchor="w").pack(fill="x", pady=(8, 2))
@@ -13238,7 +13245,7 @@ class VtHome:
         ar, ac = and_lim(pr, av); cl = lambda x, a, b: max(int(num(a)), min(int(b), x))
         tot = qd_apply(ctv(prof, per_day(pr, cl(t["ram"], pr.get("min_ram"), ar), cl(t["cpu"], pr.get("min_cpu"), ac)) * rs["days"]), "cp", 1)
         pre = {"android": av, "days": rs["days"], "tier": cur}
-        self._rent_foot(box, f"{row['name']} · " + L(f"{rs['days']} ngày", f"{rs['days']} days") + f" · Android {av}", vnd(tot), lambda: vt_go(app, "cp", pre=pre))
+        self._rent_foot(box, f"{row['name']} · " + vt_days(rs["days"]) + f" · Android {av}", vnd(tot), lambda: vt_go(app, "cp", pre=pre))
 
     def _chip_row(self, box, title, items, cur, fn):
         tk = self.tk
