@@ -31,6 +31,13 @@ ROWS = """() => [...document.querySelectorAll('#grid .m3-row')].map(r => { const
            btnBg: getComputedStyle(bt).backgroundColor }; })"""
 
 
+def classic(s):
+    """12/12a VTX2 (#109): khách đã đăng nhập mặc định dùng giao diện mới — trang Thuê máy chia MỖI SẢN PHẨM 1 MỤC (có đầu mục), nên các thẻ
+       không còn đứng chung 1 hàng. Các ý 'thẻ đứng cạnh nhau / thẳng hàng / 2 cột' là bố cục của giao diện cũ → đo ở cb_ui=classic (giao diện cũ
+       Y NGUYÊN như trước). Giao diện mới kiểm ở test_web_vtx2.py (vẫn thẻ khinh khí cầu, ảnh → tên → giá → nút, nút mua bấm được)."""
+    s.page.evaluate("() => { try { localStorage.setItem('cb_ui', 'classic'); } catch (e) {} }"); s.page.reload(wait_until="load"); s.page.wait_for_timeout(2400)
+
+
 def main():
     html = open(HTML, encoding="utf-8").read()
     ck("có khối kiểu mới", 'id="skycss"' in html and "web-3.26" in html)
@@ -38,7 +45,7 @@ def main():
     with sync_playwright() as pw:
         br = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
         print("1. máy tính")
-        s = R.Site(br, html); s.page.evaluate(FILL); s.page.wait_for_timeout(500)
+        s = R.Site(br, html); classic(s); s.page.evaluate(FILL); s.page.wait_for_timeout(500)
         s.page.evaluate("() => document.getElementById('shop').scrollIntoView()"); s.page.wait_for_timeout(300)
         rows = s.page.evaluate(ROWS)
         ck("vẽ đủ các thẻ chính", len(rows) >= 3, rows)
@@ -144,7 +151,7 @@ def main():
         ck("chọn ⭐ rồi chuyển sang Phụ → tự bỏ Nổi bật (dòng Phụ không có thẻ to)", b1 == "cloudphone" and b2 == ["", "sub"], (b1, b2))
         ck("không lỗi trang (admin)", not s3.errors, s3.errors); s3.ctx.close()
         print("2. điện thoại")
-        s = R.Site(br, html); s.page.set_viewport_size({"width": 390, "height": 844}); s.page.evaluate(FILL); s.page.wait_for_timeout(600)
+        s = R.Site(br, html); classic(s); s.page.set_viewport_size({"width": 390, "height": 844}); s.page.evaluate(FILL); s.page.wait_for_timeout(600)
         s.page.evaluate("() => document.getElementById('grid').scrollIntoView()"); s.page.wait_for_timeout(300)
         rows = s.page.evaluate(ROWS); ov = s.page.evaluate("() => [document.documentElement.scrollWidth, innerWidth]")
         ck("không tràn ngang", ov[0] <= ov[1] + 1, ov)
