@@ -112,7 +112,7 @@ with sync_playwright() as pw:
     # ===================== iPhone 390×844 (Sáng) =====================
     print("— iPhone 390×844 · Sáng · Tiếng Việt")
     ctx = br.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True, locale="vi-VN"); ctx.route("**/*", guard)
-    ctx.add_init_script("try { localStorage.setItem('br_lang', 'vi'); localStorage.setItem('br_theme', 'light'); localStorage.removeItem('cb_tool_recent'); } catch (e) {}")
+    ctx.add_init_script("try { localStorage.setItem('br_lang', 'vi'); localStorage.setItem('br_theme', 'light'); localStorage.removeItem('cb_tool_recent'); localStorage.setItem('cb_tbar', '1'); } catch (e) {}")
     page = ctx.new_page(); errs = []
     page.on("pageerror", lambda e: errs.append(str(e)[:300]))
     page.goto(URL); page.wait_for_timeout(900)
@@ -268,7 +268,7 @@ with sync_playwright() as pw:
     # ===================== iPhone 390×844 (Tối · English) =====================
     print("— iPhone 390×844 · Tối · English")
     ctx = br.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True); ctx.route("**/*", guard)
-    ctx.add_init_script("try { localStorage.setItem('br_lang', 'en'); localStorage.setItem('br_theme', 'dark'); } catch (e) {}")
+    ctx.add_init_script("try { localStorage.setItem('br_lang', 'en'); localStorage.setItem('br_theme', 'dark'); localStorage.setItem('cb_tbar', '1'); } catch (e) {}")
     page = ctx.new_page(); errs = []
     page.on("pageerror", lambda e: errs.append(str(e)[:300]))
     page.goto(URL); page.wait_for_timeout(900)
@@ -294,7 +294,7 @@ with sync_playwright() as pw:
     for theme in ("light", "dark"):
         print(f"— máy tính 1440×900 · {'Sáng' if theme == 'light' else 'Tối'}")
         ctx = br.new_context(viewport={"width": 1440, "height": 900}, locale="vi-VN"); ctx.route("**/*", guard)
-        ctx.add_init_script(f"try {{ localStorage.setItem('br_lang', 'vi'); localStorage.setItem('br_theme', '{theme}'); }} catch (e) {{}}")
+        ctx.add_init_script(f"try {{ localStorage.setItem('br_lang', 'vi'); localStorage.setItem('br_theme', '{theme}'); localStorage.setItem('cb_tbar', '1'); }} catch (e) {{}}")
         page = ctx.new_page(); errs = []
         page.on("pageerror", lambda e: errs.append(str(e)[:300]))
         page.goto(URL); page.wait_for_timeout(900)

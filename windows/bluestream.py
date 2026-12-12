@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121206 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121207 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -168,7 +168,14 @@ JAR_DEV = "/data/local/tmp/br-scrcpy-2.4.jar"
 CERT, CKEY = os.path.join(RTC, "stream-cert.pem"), os.path.join(RTC, "stream-key.pem")
 PHONES_JSON = os.path.join(B, "redroid", "phones.json")
 
-PRESETS = {"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 10000)}    # cạnh dài tối đa, FPS, kbps
+PRESETS = {"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 10000), "uhd": (1920, 120, 12000)}    # cạnh dài tối đa, FPS, kbps
+# 12/12h · #121 (chủ shop 20:34, ảnh khách iPhone: "bấm Nét vẫn mờ mờ … thêm mục Siêu nét, nét kiểu 2K"): web có thêm mức SIÊU NÉT cho ĐIỆN THOẠI
+#        (trước chỉ máy PC). uhd = cạnh dài tới 1920 (máy Full HD 1080x1920 ra ĐỦ điểm ảnh — Nét chỉ 1600) · 12000 kbps = trần của bộ nén phần mềm
+#        c2.android.avc.encoder (MuMu / Android 12 — quá 12 Mbps bộ nén bỏ cấu hình bitrate) · máy thật tới REAL_UHD_MAXH · REAL_UHD_KBPS.
+#        Nét / Siêu nét mà mạng kéo bitrate xuống: GIỮ đủ điểm ảnh tới khi dưới KEEP_RES_KBPS (chỉ bớt khung / giây) — khách chọn nét là muốn nét.
+#        Máy cloud 720x1280 phát đủ điểm ảnh vẫn mờ khi phóng to lên màn điện thoại 3x → web mời "Nâng máy lên Full HD" (cpapi /display: wm size
+#        + wm density, không khởi động lại) rồi nối lại với HELLO rs=1 (đọc lại cỡ màn hình, bỏ số nhớ 10 phút của device_size).
+#        Web gửi Siêu nét của điện thoại dạng {q:"hd", uhd:1} → máy chủ cũ (chưa 12/12h) hiểu là Nét, không lỗi (q_pick).
 # 06/12k: Siêu nét (hd) 6000 → 10000 kbps — ảnh chủ shop 20:32: S10 Wi-Fi, Siêu nét đã kịch 6000 kbps mà chữ trong game vẫn nhoè
 #        (bộ nén điện thoại chỉ hồ sơ Baseline, 60 khung/giây ăn hết bit). Máy thật Siêu nét còn được cạnh dài REAL_HD_MAXH (1920).
 # 06/12j: trần FPS của Cân bằng / Nét = 120 (trước 60) — số khung thật = số NHỎ NHẤT của: FPS máy (gói máy ảo / màn hình máy thật),
@@ -176,6 +183,14 @@ PRESETS = {"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 1
 # Chế độ TỰ ĐỘNG: bitrate tự hạ / tự tăng theo tốc độ app nhận thật (ACK). Bitrate thấp → giảm luôn độ nét + khung/giây
 # (ít điểm ảnh = ít dữ liệu, máy ảo mã hoá + điện thoại giải mã kịp → hết giật, hết trễ dồn). Mạng khoẻ thì về đủ 1280 · 60 FPS.
 AUTO_TIERS = ((300, 480, 15), (450, 640, 20), (800, 854, 24), (1300, 1024, 30), (2000, 1280, 30))      # (dưới kbps, cạnh dài tối đa, FPS tối đa)
+def q_pick(j):
+    """12/12h · #121: mức nét app / web xin (HELLO / gói đổi chất lượng). {q:"hd", uhd:1} = Siêu nét (web mới, máy chủ cũ coi là Nét).
+       Không hợp lệ → None (lúc chào: "auto"; đổi giữa chừng: giữ mức cũ)."""
+    q = j.get("q") if isinstance(j, dict) else None
+    if q == "hd" and j.get("uhd"): q = "uhd"
+    return q if (q in PRESETS or q == "auto") else None
+
+
 AUTO_CELL_KBPS = 1500                     # app báo đang dùng 4G/5G → bắt đầu nhẹ (1280 · 30 FPS), mạng ổn thì tự tăng sau ~20 giây
 # Đường VÒNG qua Cloudflare (WebSocket — web luôn đi đường này, app khi không nối thẳng được) chậm hơn đường thẳng nhiều
 # (09/11 đo ~300–600 kbps) → Tự động bắt đầu nhẹ, khỏi 5 giây đầu hình đứng / bỏ khung. Đổi: STREAM_WS_START_KBPS trong conf.
@@ -271,6 +286,9 @@ REAL_FPS_F = os.path.join(B, "logs", "real-fps.json")          # 05/12: cpapi /d
 REAL_HZ_MAX = 120                                               # 06/12j: trần số khung máy thật (màn 144 Hz → 120)
 REAL_HD_MAXH = max(1280, min(2560, _int_conf("STREAM_REAL_HD_MAXH", 1920)))   # 06/12k: máy thật (bộ nén phần cứng) mức Siêu nét
 A9_HD_KBPS = 6000                                                                # 06/12k: Android 9 (nén phần mềm) Siêu nét giữ 6000 như cũ
+REAL_UHD_MAXH = max(1280, min(2560, _int_conf("STREAM_REAL_UHD_MAXH", 2560)))   # 12/12h · #121: máy thật (bộ nén phần cứng) mức Siêu nét (uhd) — cạnh dài
+REAL_UHD_KBPS = max(3000, min(20000, _int_conf("STREAM_REAL_UHD_KBPS", 16000)))  # … và bitrate trần
+KEEP_RES_KBPS = max(0, _int_conf("STREAM_KEEP_RES_KBPS", 800))                   # 12/12h · #121: Nét / Siêu nét giữ đủ điểm ảnh tới khi bitrate dưới mức này (0 = như cũ)
 _REAL_HZ = {}                                                   # 06/12j: serial máy thật → (tần số quét màn hình, lúc đo)
 CBV_API = (C.get("REPO_API") or "https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents").rstrip("/") + "/windows/"
 CBV_STATS = max(0, _int_conf("STREAM_CBV_STATS_S", 5))                  # cbvideo báo thống kê mỗi chừng này giây → Thông số web (nhật ký chỉ ghi 10 phút / lần)
@@ -4344,11 +4362,12 @@ class Session:
         self.link, self.me, self.phone, self.hello, self.t_hello = link, me, phone, hello, t_hello
         self.pid = phone["id"]; self.name = phone["container"]
         self.serial = phone.get("serial") or f"127.0.0.1:{phone['port']}"      # 28/11e: máy thật → số máy USB (serial adb)
-        self.q = hello.get("q") if hello.get("q") in ("eco", "bal", "hd", "auto") else "auto"
+        self.q = q_pick(hello) or "auto"                             # 12/12h · #121: + Siêu nét (uhd) của điện thoại
         self.cur_q = "bal" if self.q == "auto" else self.q
         try: self.fps_req = int(hello.get("fps") or 0); self.maxh_req = int(hello.get("maxh") or 0)
         except (TypeError, ValueError): self.fps_req = self.maxh_req = 0
         self.cbv_req = str(hello.get("cbv") or "").strip()[:1]        # 27/11f: web ?cbv=1 / 0 → ép cbvideo / scrcpy cho phiên này
+        if hello.get("rs"): _devsize.pop(self.serial, None)            # 12/12h · #121: web vừa đổi độ phân giải máy (Nâng lên Full HD) → đọc lại cỡ màn hình
         self.kbps_req = 0
         self.loop = asyncio.get_running_loop()
         self.aq = asyncio.Queue(); self.src = None; self.enc = None; self.ctl = None; self.vlock = asyncio.Lock()
@@ -4665,9 +4684,11 @@ class Session:
 
     def _dims(self):
         maxh, fps, kbps = PRESETS[self.cur_q]
-        if self.a9 and A9_MAXH and self.cur_q != "hd": maxh = min(maxh, max(480, A9_MAXH))   # 27/11e: Android 9 nén phần mềm → hình ≤ 960
+        sharp = self.cur_q in ("hd", "uhd")                                  # 12/12h · #121: khách chọn Nét / Siêu nét
+        if self.a9 and A9_MAXH and not sharp: maxh = min(maxh, max(480, A9_MAXH))   # 27/11e: Android 9 nén phần mềm → hình ≤ 960
         if self.a9: kbps = min(kbps, A9_HD_KBPS)                              # 06/12k: Android 9 nén phần mềm — Siêu nét như cũ (6000)
         elif self.cur_q == "hd" and (self.phone or {}).get("real"): maxh = max(maxh, REAL_HD_MAXH)   # 06/12k: máy thật Siêu nét → 1920 (đỡ phóng to nhoè)
+        elif self.cur_q == "uhd" and (self.phone or {}).get("real"): maxh, kbps = max(maxh, REAL_UHD_MAXH), max(kbps, REAL_UHD_KBPS)   # 12/12h: máy thật Siêu nét (2K)
         if self.maxh_req: maxh = min(maxh, max(320, self.maxh_req))
         if self.fps_req: fps = max(10, min(fps, self.fps_req))
         try:
@@ -4690,7 +4711,10 @@ class Session:
                 if kbe < lim: maxh, fps = min(maxh, mh), min(fps, mf); break
         else:                                                  # 16/11c: Tiết kiệm / Cân bằng / Nét mà mạng kéo bitrate xuống DƯỚI mức gói
             for lim, mh, mf in AUTO_TIERS:                     # → bớt điểm ảnh / khung theo bậc như Tự động: mỗi điểm nhiều dữ liệu hơn → hết vỡ ô
-                if kbe < lim: maxh, fps = min(maxh, mh), min(fps, mf); break      # (đo: 600 kbps 960 → 640: SSIM khi cuộn 0,84 → 0,89 · 450 kbps 0,74 → 0,87)
+                if kbe < lim:                                  # (đo: 600 kbps 960 → 640: SSIM khi cuộn 0,84 → 0,89 · 450 kbps 0,74 → 0,87)
+                    if sharp and KEEP_RES_KBPS and kbe >= KEEP_RES_KBPS: fps = min(fps, mf)   # 12/12h · #121: Nét / Siêu nét GIỮ đủ điểm ảnh, chỉ bớt khung / giây
+                    else: maxh, fps = min(maxh, mh), min(fps, mf)
+                    break
         sw, sh = self.src.cw, self.src.ch
         sc = min(1.0, maxh / max(sw, sh, 1))
         ow, oh = (sw, sh) if sc >= 0.999 else (max(16, int(sw * sc) & ~7), max(16, int(sh * sc) & ~7))
@@ -5573,8 +5597,8 @@ class Session:
                 elif t == C_QUALITY:
                     j = json.loads(p.decode() or "{}")
                     old_q = self.q; prev_req = self.kbps_req
-                    if j.get("q") in PRESETS or j.get("q") == "auto":
-                        self.q = j["q"]; self.cur_q = "bal" if self.q == "auto" else self.q
+                    if q_pick(j):                               # 12/12h · #121: + Siêu nét (uhd) của điện thoại ({q:"hd", uhd:1})
+                        self.q = q_pick(j); self.cur_q = "bal" if self.q == "auto" else self.q
                     self.fps_req = int(j.get("fps") or self.fps_req or 0); self.kbps_req = int(j.get("kbps") or 0)
                     if self.kbps_req and not prev_req: self._kbps_pre = (self.kbps_cur,)     # 06/12g: app ĐẬU phiên (10 khung · 300 kbps) / ô nhỏ → nhớ mức đang chạy
                     self.kbps_cur = self._kbps_start(); self.restart_req = "quality"
@@ -7725,6 +7749,8 @@ async def main():
     log("mở máy: " + ("màn hình Android đang tắt → tự bật sáng trước khi lấy hình (WAKE_ON_OPEN)" if WAKE_ON_OPEN else "KHÔNG tự bật sáng màn hình (WAKE_ON_OPEN=0)"))
     log("bản 12/12c: chạm vào ô nhập chữ trong máy → web / app TỰ BẬT bàn phím (" + ("BẬT — chỉ đọc khi app khách xin, 0,3 giây sau cú chạm cuối"
         if IME_WATCH else "TẮT (STREAM_IME=0)") + ")")
+    log(f"bản 12/12h: Siêu nét cho điện thoại (cạnh dài {PRESETS['uhd'][0]} · {PRESETS['uhd'][2]} kbps; máy thật {REAL_UHD_MAXH} · {REAL_UHD_KBPS} kbps) · "
+        f"Nét / Siêu nét giữ đủ điểm ảnh tới {KEEP_RES_KBPS} kbps" + (" (TẮT: STREAM_KEEP_RES_KBPS=0)" if not KEEP_RES_KBPS else ""))
     log("bản 12/12f: chữ có dấu / chữ nước ngoài vào ô trang web (Chrome, WebView, Firefox) — " + ("dán bằng Ctrl+V (trình duyệt bỏ qua phím PASTE)"
         if PASTE_CV else "TẮT (PASTE_CTRL_V=0) — vẫn phím PASTE"))
     log(f"bản 17/11e: dán vào Termux bằng Ctrl+Alt+V {'BẬT' if PASTE_TERMUX else 'TẮT (PASTE_TERMUX=0)'} · mạng yếu: mức nhớ cũ hơn "

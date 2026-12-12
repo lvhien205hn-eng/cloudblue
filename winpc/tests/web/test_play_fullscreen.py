@@ -6,7 +6,7 @@
    · play.webmanifest: display_override fullscreen (app web cài từ Chrome mở toàn màn hình), display standalone giữ cho iPhone
    Cần:  python -m playwright install chromium
    Chạy:  python winpc/tests/web/test_play_fullscreen.py [play.html]"""
-import http.server, json, os, shutil, sys, tempfile, threading
+import http.server, json, os, re, shutil, sys, tempfile, threading
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -38,7 +38,7 @@ def ck(n, c, x=""):
 
 HOOK = """() => { window.__sent = []; P.kind = "phone"; document.body.dataset.view = "v-play";
   document.getElementById("menu").hidden = true; document.getElementById("dlg").hidden = true;
-  send = (t, b) => { window.__sent.push([t]); return true; }; try { localStorage.removeItem("cb_fs"); } catch (e) {} }"""
+  send = (t, b) => { window.__sent.push([t]); return true; }; try { localStorage.removeItem("cb_fs"); localStorage.setItem("cb_tbar", "1"); } catch (e) {} }"""
 ST = """() => { const b = document.getElementById("fs-btn");
   return { fs: !!document.fullscreenElement, hid: b.hidden, inV: document.getElementById("fs-ic-in").style.display !== "none",
     outV: document.getElementById("fs-ic-out").style.display !== "none", title: b.title, pref: localStorage.getItem("cb_fs"),
@@ -103,7 +103,7 @@ with sync_playwright() as pw:
     tap_cv(pg)
     ck("không ở màn điều khiển máy (danh sách) → không tự vào", not pg.evaluate(ST)["fs"], pg.evaluate(ST))
     pg.evaluate("() => { document.body.dataset.view = 'v-play'; }")
-    ck("bản web-3.53", pg.evaluate("() => typeof fsBtn === 'function' && VER") == "web-3.53")
+    ck("bản web-3.53 trở lên", bool(re.match(r"^web-3\.(5[3-9]|[6-9]\d)$", pg.evaluate("() => typeof fsBtn === 'function' && VER") or "")))
     ck("không lỗi JavaScript", not [e for e in errs if "WebSocket" not in e], errs)
     ctx.close()
 
