@@ -122,6 +122,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_android_race.py ..
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          python ..\.github\app-check\test_android_ime.py ..
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_audio_clients.py ..
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_qty_disc.py ..
