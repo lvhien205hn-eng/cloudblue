@@ -117,5 +117,70 @@ console.log("7. Enter / dán / gợi ý");
   ck("chọn gợi ý 'đi chơi ' → máy 'đi chơi '", cloud("", k.ops.slice(2)) === "đi chơi ", k.ops);
 }
 
+// 12/12k (web-3.57) · #123: bàn phím đang mở, khách chạm sang ô khác trong máy → kbFresh làm mới ô gõ (như app Android resetSink)
+console.log("8. Chạm sang ô khác khi bàn phím đang mở (kbFresh · #123)");
+function make2() {
+  const L = {}, ops = [], log = [];
+  const fire = (t, ev) => (L[t] || []).forEach(f => f(ev || {}));
+  const kb = {
+    value: "", addEventListener: (t, f) => { (L[t] = L[t] || []).push(f); },
+    blur() { log.push("blur"); if (api.comp) fire("compositionend"); fire("blur"); },     // trình duyệt: mất tiêu điểm → chốt từ đang ghép
+    focus() { log.push("focus"); }, setSelectionRange(a, b) { log.push("sel:" + a + "-" + b); },
+  };
+  const IME = { keep: false, keepSeen: [] };
+  const env = new Function("$", "key", "typeText", "setTimeout", "IME",
+    kbDecl + handler + "\nreturn { get prev() { return kbPrev; }, set prev(v) { kbPrev = v; }, get comp() { return kbComp; }, SENT, " +
+    "kbFresh: typeof kbFresh === 'function' ? kbFresh : null };");
+  const timers = [];
+  const api = env(() => kb, code => ops.push(code === 67 ? "DEL" : code === 66 ? "ENTER" : "K" + code), s => { if (s) ops.push("T:" + s); },
+                  f => timers.push(f), IME);
+  kb.value = api.SENT;
+  const flush = () => { while (timers.length) timers.shift()(); };
+  return { kb, ops, api, fire, flush, log, IME };
+}
+{
+  const k = make2();
+  ck("play.html có kbFresh trong đoạn mã ô gõ", !!k.api.kbFresh);
+  for (const v of ["xin", "xin chào"]) { k.kb.value = SENT + v; k.fire("input", { inputType: "insertText" }); }
+  const nA = k.ops.length;
+  k.api.kbFresh();
+  ck("gõ 'xin chào' ở ô A rồi chạm sang ô B → ô gõ về ký tự giữ chỗ, KHÔNG gửi gì thêm", k.kb.value === SENT && k.api.prev === SENT
+     && k.ops.length === nA && cloud("", k.ops) === "xin chào", { ops: k.ops, v: k.kb.value });
+  ck("không đang ghép → không bỏ tiêu điểm (bàn phím không chớp), chỉ đặt con trỏ cuối", !k.log.includes("blur") && !k.log.includes("focus")
+     && k.log.includes("sel:2-2"), k.log);
+  k.fire("compositionstart");
+  for (const v of ["m", "ma", "mà"]) { k.kb.value = SENT + v; k.fire("input", { isComposing: true }); }
+  k.fire("compositionend"); k.flush();
+  ck("gõ tiếp Telex 'maf' ở ô B → ô B có đúng 'mà' (không xoá nhầm chữ ô A)", cloud("", k.ops.slice(nA)) === "mà", k.ops.slice(nA));
+}
+{
+  const k = make2();
+  k.fire("compositionstart");
+  for (const v of ["c", "ch", "cha", "chaf"]) { k.kb.value = SENT + v; k.fire("input", { isComposing: true }); }
+  k.kb.value = SENT + "chà"; k.fire("input", { isComposing: true });
+  const nA = k.ops.length, before = cloud("", k.ops);
+  k.api.kbFresh(); k.flush();
+  ck("đang GHÉP 'chà' mà chạm sang ô khác → chốt từ (bỏ tiêu điểm rồi lấy lại ngay), ô gõ mới, không gửi lại chữ",
+     k.log.join() === "blur,focus,sel:2-2" && !k.api.comp && k.kb.value === SENT && k.api.prev === SENT && k.ops.length === nA && before === "chà",
+     { log: k.log, ops: k.ops, comp: k.api.comp });
+  ck("lúc bỏ tiêu điểm có cờ IME.keep (không cụp thanh gõ / không tính là khách tự cụp)", k.IME.keep === false);
+  k.fire("compositionstart");
+  for (const v of ["s", "so", "sos"]) { k.kb.value = SENT + v; k.fire("input", { isComposing: true }); }
+  k.kb.value = SENT + "số"; k.fire("input", { isComposing: true }); k.fire("compositionend"); k.flush();
+  ck("gõ Telex 'soos' ở ô mới → ô mới có đúng 'số', ô cũ vẫn 'chà' (bộ gõ không sửa tiếp từ cũ)", cloud("", k.ops.slice(nA)) === "số"
+     && cloud("", k.ops.slice(0, nA)) === "chà", k.ops);
+}
+{
+  const k = make2();
+  k.api.kbFresh();
+  ck("ô gõ đang trống (vừa làm mới) → không làm gì (không blur / focus / đặt con trỏ)", k.log.length === 0 && k.ops.length === 0, k.log);
+}
+{
+  const IMEARM = SRC.slice(SRC.indexOf("function imeArm(e)"), SRC.indexOf("function imeMsg(j)"));
+  ck("imeArm: ô gõ đang giữ tiêu điểm + chạm bằng tay (không phải chuột, không phải lưới nhiều máy) → kbFresh; rồi thôi như cũ",
+     /if \(document\.activeElement === kb\) \{ if \(!\(e && e\.pointerType === "mouse"\) && !TILE\) kbFresh\(\); return; \}/.test(IMEARM)
+     && !/\|\| document\.activeElement === kb\) return;/.test(IMEARM));
+}
+
 console.log(`\n== ${OK} đạt, ${FAIL} lỗi ==`);
 process.exit(FAIL ? 1 : 0);
