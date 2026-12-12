@@ -176,6 +176,14 @@ jobs:
         run: python3 .github/win-check/test_1112i_multirelay.py
       - name: "11/12j — #104–#106 trạm nhà h1: giữ cổng UDP qua UPnP (modem giả 127.0.0.1) · stat v2 · đổi máy / 2 máy cùng chạy · nút 🔎 Kiểm tra lại · UDP qua trạm nhà chỉ khi STUN trả lời · vnrelay --probe-home (CBPROBE)"
         run: python3 .github/win-check/test_1112j_h1check.py
+      - name: "12/12c — #112/#113 chạm ô chữ trong máy → bàn phím tự hiện (S_IME · ime_parse · imewatch)"
+        run: python3 .github/win-check/test_1212c_ime.py
+      - name: "12/12f — #119 chữ có dấu vào ô trang web trong máy (paste_how · Ctrl+V cho Chrome / WebView / Firefox)"
+        run: python3 .github/win-check/test_1212f_dan.py
+      - name: "12/12h — #121 Siêu nét điện thoại (q_pick {q:hd, uhd:1} · giữ độ phân giải · máy thật 2560 · HELLO rs=1)"
+        run: python3 .github/win-check/test_1212h_sieunet.py
+      - name: "12/12i — #124 Nét 2K (q_pick {q:hd, uhd:2} · cạnh dài 2560 · máy thật 3200 · 20 Mbps · giữ độ phân giải)"
+        run: python3 .github/win-check/test_1212i_2k.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod

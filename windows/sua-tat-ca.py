@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121207 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121208 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        12/12i — 🖼 Nét 2K cho điện thoại (cạnh dài 2560 · máy cloud nâng lên 1440x2560; máy thật tới 3200 · 20 Mbps) (bluestream 12/12i)
 #        12/12h — ✨ Siêu nét cho điện thoại trên web (cạnh dài 1920 · 12 Mbps; máy thật 2K) · Nét / Siêu nét giữ đủ điểm ảnh khi mạng chậm (bluestream 12/12h)
 #        12/12c — ⌨ chạm vào ô nhập chữ trong máy → web / app TỰ BẬT bàn phím (bluestream đọc ô chữ đang chọn sau cú chạm, chỉ khi app khách xin)
 #        10/12j — Clone tab máy ít RAM: hỏi tắt bản chính trước khi mở bản clone (cpapi 10/12j) · CloudBlue Home 2 chỉ cho máy mới · Chrome MuMu cài được APK (phonectl 10/12j) · máy thật mới nhận CloudBlue Home mới nhất
@@ -393,7 +394,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "12/12h"
+VER = "12/12i"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
