@@ -265,7 +265,7 @@ gen = lambda s: int(re.search(r"cb-gen:\s*(\d+)", s).group(1))
 ck("cloudphoned CPD_VER 09/12n · cb-gen ≥ 2026120901 · dòng khởi động", 'CPD_VER = "10/12z"' in CPD and gen(CPD) >= 2026120901 and 'print(f"cloudphoned bản 10/12z chạy' in CPD)
 ck("phonectl PCTL_SUB 09/12n · cb-gen ≥ 2026120901", re.search(r'^PCTL_SUB = "10/12[efj]"', PCS, re.M) and gen(PCS) >= 2026120901)
 spec = importlib.util.spec_from_file_location("sua_0912n", os.path.join(ROOT, "windows", "sua-tat-ca.py"))
-ck("sua-tat-ca VER 09/12n · cb-gen ≥ 2026120901 · lịch sử", re.search(r'^VER = "(09/12n|10/12[a-j])"', SUA, re.M) and gen(SUA) >= 2026120901 and "#        09/12n —" in SUA)
+ck("sua-tat-ca VER 09/12n · cb-gen ≥ 2026120901 · lịch sử", re.search(r'^VER = "(09/12n|10/12[a-j]|12/12c)"', SUA, re.M) and gen(SUA) >= 2026120901 and "#        09/12n —" in SUA)
 ck("sua-tat-ca FILES + MARK_RUN khớp dấu bản thật",
    '("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12z", "cloudphoned")' in SUA
    and '''("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12j"', None)''' in SUA and 'MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12z"' in SUA)

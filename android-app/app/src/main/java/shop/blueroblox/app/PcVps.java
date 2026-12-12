@@ -97,6 +97,34 @@ final class PcVps {
         return out;
     }
 
+    /** 12/12a (VTX2 · Trang chủ): các VPS GPU của khách đúng như mục "VPS GPU của bạn" (đã bỏ máy ảo VPS ảo hoá + thẻ kết thúc đã tự ẩn). */
+    static JSONArray mineItems() { return items(); }
+
+    /** 12/12a (VTX2): thẻ đầy đủ của 1 VPS GPU (▶ Điều khiển · ⏱ Gia hạn · ⋯) — Trang chủ dùng làm phần bung của thẻ gập. */
+    static View cardOf(MainActivity a, JSONObject x) { return card(a, x); }
+
+    /** 12/12a (VTX2): mở đúng hộp gia hạn của VPS GPU này (thanh cảnh báo hết hạn · thông báo nhắc hạn · màn điều khiển). false = không gia hạn trong app được. */
+    static boolean renewItem(MainActivity a, JSONObject x) {
+        if (x == null || x.optJSONObject("pc") == null || x.isNull("rental") || !Api.SHOP) return false;
+        renew(a, x);
+        return true;
+    }
+
+    /** 12/12a (VTX2 · Trang chủ): đọc lại "VPS GPU của bạn" (pc_my_vps) tối đa 1 lần / 15 giây — chồng thẻ không cần mở mục VPS GPU.
+     *  Dữ liệu còn mới / đang đọc → không làm gì (then chỉ chạy khi vừa có dữ liệu mới). */
+    private static boolean mineLoading = false;
+    static void loadMine(MainActivity a, Done then) {
+        if (mineLoading || (mine != null && System.currentTimeMillis() - mineAt <= 15000)) return;
+        mineLoading = true;
+        Api.bg(() -> Api.rpc("pc_my_vps", new JSONObject()), r -> {
+            mineLoading = false;
+            if (!(r instanceof JSONObject) || a.isFinishing()) return;
+            mine = (JSONObject) r; mineAt = System.currentTimeMillis();
+            refill(a);
+            if (then != null) then.run();
+        }, m -> { mineLoading = false; });
+    }
+
     /** 21.11k · mã các VPS đang thuê + máy đang bật (điều khiển được ngay) — cho nút ▦ Nhiều máy. */
     static int controllable() {
         JSONArray it = items(); int n = 0;
@@ -613,7 +641,7 @@ final class PcVps {
         c.addView(Ui.muted(a, Ui.L("✓ Đã copy nội dung dưới đây. Bấm 1 kênh để mở, dán và gửi cho admin — shop xử lý ngay.",
                 "✓ Copied. Open a channel, paste and send it to the admin.")));
         TextView m = Ui.text(a, msg, 12.5f, Ui.FG, false);
-        m.setTypeface(android.graphics.Typeface.MONOSPACE);
+        m.setTypeface(Ui.font(Ui.W500));                                  // 12/12a: nội dung có chữ Việt → Be Vietnam Pro (hết monospace)
         m.setTextIsSelectable(true);
         m.setPadding(Ui.dp(12), Ui.dp(10), Ui.dp(12), Ui.dp(10));
         m.setBackground(Ui.round(Color.argb(40, 0, 0, 0), 12, Color.argb(60, 159, 180, 216)));
