@@ -55,7 +55,7 @@ ck(f"ngăn kéo (#menu tĩnh) có đủ {len(OLD_MENU)} data-a cũ + Gia hạn m
 ck("nhãn nhóm KHÔNG mang data-a", not re.search(r'class="mgt"[^>]*data-a=', menu_src))
 m = re.search(r'for \(const sid of \[([^\]]*)\]\) \{ const se = \$\(sid\); if \(se\) se\.hidden = true; \}', SRC)
 ck("đổi máy (swGo) đóng cả ngăn kéo lẫn hộp công cụ tooldlg", m and '"menu"' in m.group(1) and '"tooldlg"' in m.group(1), m and m.group(1))
-ck('const VER = "web-3.51"', re.search(r'^const VER = "web-3\.51";', SRC, re.M) is not None)
+ck('const VER = "web-3.51" trở lên (3.52 #119 · 3.53 #120)', re.search(r'^const VER = "web-3\.5[1-9]";', SRC, re.M) is not None)
 ck("có preconnect fonts.gstatic.com + Be Vietnam Pro 400–800",
    'rel="preconnect" href="https://fonts.gstatic.com" crossorigin' in SRC and re.search(r"Be\+Vietnam\+Pro:wght@400;500;600;700;800", SRC) is not None)
 ck("không đè --font bằng chữ hệ thống trên iOS", not re.search(r"html\.ios\{--font:", SRC))

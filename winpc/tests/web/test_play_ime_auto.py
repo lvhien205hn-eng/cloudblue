@@ -45,7 +45,7 @@ HOOK = """(kind) => {
   window.__vk = { show: 0, hide: 0 };
   if (navigator.virtualKeyboard) { navigator.virtualKeyboard.show = () => { window.__vk.show++; }; navigator.virtualKeyboard.hide = () => { window.__vk.hide++; }; }
   window.__msg = (t, o) => { const b = new TextEncoder().encode(JSON.stringify(o)), u = new Uint8Array(b.length + 1); u[0] = t; u.set(b, 1); onMsg(u.buffer); };
-  try { localStorage.removeItem("cb_kbauto"); localStorage.removeItem("cb_kbarm_bad"); } catch (e) {}
+  try { localStorage.removeItem("cb_kbauto"); localStorage.removeItem("cb_kbarm_bad"); localStorage.setItem("cb_fs", "0"); } catch (e) {}   // web-3.53: tắt tự toàn màn hình (bài này đổi cỡ cửa sổ)
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }"""
 SENT = """() => window.__sent.map(([t, b]) => { const d = new TextDecoder();
