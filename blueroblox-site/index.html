@@ -688,6 +688,10 @@ html[data-theme] .nbulk>.nacts{background:var(--sunk)}
 .rl-tbl .rl-prio{width:62px}.rl-tbl .rl-nodes{width:92px}
 .rl-kind{display:inline-block;padding:1px 6px;border-radius:999px;font-size:11px;margin-left:5px;border:1px solid var(--line);color:var(--muted)}
 .rl-kind.home{border-color:rgba(60,224,176,.45);color:var(--ok)}
+/* 12/12j · #126 chủ shop: "thêm cái đổi tên" — tên trung chuyển (vd "Nhà FPT", "VPS Vietnix") chỉ để dễ nhận biết, không đổi gì khác */
+.rl-ren{margin-left:6px;padding:1px 7px;font-size:11px;vertical-align:middle}
+.rl-ren-box{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:3px}
+.rl-tbl .rl-ren-box .rl-lbl{flex:1 1 130px;min-width:120px;font-size:13px}
 .rl-st-ok{color:var(--ok);font-weight:600}.rl-st-warn{color:#ffc861;font-weight:600}.rl-st-bad{color:var(--bad);font-weight:600}
 .rl-chips{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
 .rl-stale .rl-st-ok{opacity:.42}
@@ -12668,6 +12672,7 @@ function nmgSaveAuto() {
         cấu hình ở bảng riêng cloud_relay — web chỉ nhận trạng thái, KHÔNG BAO GIỜ nhận lại mã FRP / địa chỉ IP. Chưa chạy SQL v73 → ẩn khối nmg-rl; chưa chạy v96 → ẩn thẻ rl-card trong tab 🛰. ---- */
 let RL = null, RL_LIST = null;
 let RL_ARM = { id: 0, at: 0, tm: null };
+let RL_REN = { id: 0, v: "" };                         // 12/12j · #126: dòng trung chuyển đang đổi tên (giữ qua các lần vẽ lại bảng) + chữ đang gõ
 const RL_CHK = new Map();
 let RL_CHK_POLL_MS = 3000, RL_CHK_MAX_MS = 150000;   // trạm đọc yêu cầu 20 s/lần + mở lại 228 cổng UPnP + tự kiểm đủ ≈ 60–90 s → chờ tối đa 150 s
 const RL_CHK_LBL = { svc: "Dịch vụ", cert: "Chứng chỉ", ip: "IP công khai", nat: "NAT / CGNAT", dns: "DNS", upnp: "UPnP UDP", lan: "IP LAN", dup: "Trùng máy", ver: "Phiên bản" };
@@ -13141,7 +13146,10 @@ function rlMultiDraw() {
   if (hide) { tb.innerHTML = ""; return; }
   tb.innerHTML = RL_LIST.map(r => {
     const id = Number(r.id), isHome = r.kind === "home";
-    const lbl = r.label || (isHome ? "Trung chuyển nhà" : `VPS #${id}`);
+    const defLbl = isHome ? "Trung chuyển nhà" : `VPS #${id}`, lbl = r.label || defLbl;
+    const nameHtml = RL_REN.id === id      // 12/12j · #126: ô đổi tên tại chỗ (Enter = lưu · Esc = huỷ · để trống = tên mặc định)
+      ? `<div class="rl-ren-box"><input class="in rl-lbl" type="text" maxlength="40" data-rlid="${id}" value="${esc(RL_REN.v)}" placeholder="${esc(defLbl)}" aria-label="Tên mới cho ${esc(lbl)}" autocomplete="off"><button class="btn sm rl-ren-ok" type="button" data-rlid="${id}">💾 Lưu tên</button><button class="btn ghost sm rl-ren-x" type="button" data-rlid="${id}">Huỷ</button></div><div class="hint">Tên chỉ để dễ nhận biết · tối đa 40 ký tự · để trống = "${esc(defLbl)}"</div>`
+      : `<b>${esc(lbl)}</b><span class="rl-kind${isHome ? " home" : ""}">${isHome ? "Nhà" : "VPS"}</span><button class="btn ghost sm rl-ren" type="button" data-rlid="${id}" title="Đổi tên cho dễ nhận biết (chỉ là tên hiển thị)" aria-label="Đổi tên ${esc(lbl)}">✏️ Đổi tên</button>`;
     const hp = r.https_port && Number(r.https_port) !== 443 ? `:${Number(r.https_port)}` : "";
     const stHtml = isHome ? (rlHomeStatHtml(r) + rlReachHtml(r)) : rlStatHtml(r.stat);
     const chk = isHome ? RL_CHK.get(id) : null;
@@ -13150,7 +13158,7 @@ function rlMultiDraw() {
       : `<button class="btn ghost sm rl-save2" type="button" data-rlid="${id}">Lưu</button>`;
     const chkRow = chk ? `<tr class="rl-chk-row" data-rlchk="${id}"><td colspan="7">${rlChkBoxHtml(id, chk)}</td></tr>` : "";
     return `<tr data-rlid="${id}" data-kind="${isHome ? "home" : "vps"}">
-      <td><b>${esc(lbl)}</b><span class="rl-kind${isHome ? " home" : ""}">${isHome ? "Nhà" : "VPS"}</span><div class="hint">${esc(r.host || "?")}${esc(hp)}</div></td>
+      <td>${nameHtml}<div class="hint">${esc(r.host || "?")}${esc(hp)}</div></td>
       <td><input type="checkbox" class="rl-en" data-rlid="${id}" ${r.enabled ? "checked" : ""} aria-label="Bật/tắt trung chuyển ${esc(lbl)}"></td>
       <td><input class="in rl-prio" type="number" min="0" max="1000" step="1" value="${esc(String(r.prio ?? 100))}" aria-label="Ưu tiên"></td>
       <td>${id === 1 ? `<input class="in rl-nodes" type="text" value="" placeholder="tất cả (dự phòng chung)" disabled title="VPS #1 luôn là dự phòng chung cho mọi máy chủ" aria-label="Máy chủ áp dụng">`
@@ -13248,7 +13256,47 @@ $("rl-tbody") && ($("rl-tbody").onchange = e => {
   rlArmReset();
   rlSet2(id, { enabled: cb.checked, prio: row.prio, nodes: row.nodes }, cb.checked ? `Đã bật trung chuyển #${id}.` : `Đã tắt trung chuyển #${id}.`);
 });
+/* 12/12j · #126 chủ shop: "phần nhập tên đường truyền mạng để tui nhập sau tìm mạng cho dễ … chỉ là đổi tên để dễ nhận biết" —
+   ✏️ Đổi tên → ô gõ tại chỗ · Enter / 💾 Lưu tên = admin_relay_set2 {label} (SQL v96 đã nhận label ≤ 40 ký tự, 1 dòng) · Esc / Huỷ · trống = tên mặc định */
+function rlLblNorm(v) {                                  // gộp khoảng trắng, bỏ xuống dòng · > 40 ký tự → null
+  const s = String(v == null ? "" : v).replace(/\s+/g, " ").trim();
+  return Array.from(s).length > 40 ? null : s;
+}
+function rlRenOpen(id) {
+  const r = (RL_LIST || []).find(x => Number(x.id) === Number(id)); if (!r) return;
+  RL_REN = { id: Number(id), v: r.label || "" };
+  rlMultiDraw();
+  const inp = document.querySelector(`#rl-tbody .rl-lbl[data-rlid="${Number(id)}"]`);
+  if (inp) { inp.focus(); try { inp.select(); } catch (e) {} }
+}
+function rlRenClose() { RL_REN = { id: 0, v: "" }; rlMultiDraw(); }
+async function rlRenSave(id) {
+  const inp = document.querySelector(`#rl-tbody .rl-lbl[data-rlid="${Number(id)}"]`);
+  const raw = inp ? inp.value : RL_REN.v, v = rlLblNorm(raw);
+  if (v === null) { toast("Tên tối đa 40 ký tự.", true); return; }
+  const r = (RL_LIST || []).find(x => Number(x.id) === Number(id));
+  const def = r && r.kind === "home" ? "Trung chuyển nhà" : `VPS #${Number(id)}`;
+  RL_REN = { id: 0, v: "" };
+  const ok = await rlSet2(Number(id), { label: v }, v ? `Đã đổi tên thành "${v}".` : `Đã trả về tên mặc định "${def}".`);
+  if (!ok) { RL_REN = { id: Number(id), v: String(raw || "") }; rlMultiDraw(); }
+}
+$("rl-tbody") && $("rl-tbody").addEventListener("input", e => {
+  const inp = e.target.closest(".rl-lbl"); if (inp && Number(inp.dataset.rlid) === RL_REN.id) RL_REN.v = inp.value;
+});
+$("rl-tbody") && $("rl-tbody").addEventListener("keydown", e => {
+  const inp = e.target.closest(".rl-lbl"); if (!inp) return;
+  if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); rlRenSave(inp.dataset.rlid); }
+  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); rlRenClose(); }   // Esc chỉ huỷ đổi tên — không để lên document (Esc chung đóng mọi .modal / ngăn kéo)
+});
 $("rl-tbody") && ($("rl-tbody").onclick = e => {
+  const ren = e.target.closest(".rl-ren, .rl-ren-ok, .rl-ren-x");
+  if (ren) {
+    const rid = Number(ren.dataset.rlid); if (!rid) return;
+    if (ren.classList.contains("rl-ren")) rlRenOpen(rid);
+    else if (ren.classList.contains("rl-ren-ok")) rlRenSave(rid);
+    else rlRenClose();
+    return;
+  }
   const btn = e.target.closest(".rl-save2, .rl-test1, .rl-all, .rl-chk, .rl-chk-x"); if (!btn) return;
   const id = Number(btn.dataset.rlid); if (!id) return;
   if (btn.classList.contains("rl-chk-x")) {
@@ -13283,7 +13331,13 @@ $("rl-tbody") && ($("rl-tbody").onclick = e => {
   const row = rlReadRow(tr, id);
   if (row.err) { toast(row.err, true); return; }
   rlArmReset();
-  rlSet2(id, { prio: row.prio, nodes: row.nodes }, `Đã lưu cài đặt trung chuyển #${id}.`);
+  const patch = { prio: row.prio, nodes: row.nodes };
+  if (RL_REN.id === id) {                                // đang mở ô đổi tên mà bấm Lưu của dòng → lưu luôn tên
+    const li = tr.querySelector(".rl-lbl"), lv = rlLblNorm(li ? li.value : RL_REN.v);
+    if (lv === null) { toast("Tên tối đa 40 ký tự.", true); return; }
+    patch.label = lv; RL_REN = { id: 0, v: "" };
+  }
+  rlSet2(id, patch, `Đã lưu cài đặt trung chuyển #${id}.`);
 });
 /* ---- web-3.23 · máy chủ 03/12k (web-3.43 · 10/12aa: + cài TURN cho VPS đang dùng · web-3.44 · 10/12ac: khoá nút TURN khi máy chủ thiếu caps.turn + gợi ý điền IP VPS đang dùng): THAY VPS trung chuyển bằng SSH. Web gửi thứ admin nhập cho cpapi của ĐÚNG máy chủ đang mở hộp (admin/relay-add) —
         máy chủ đó tự SSH vào VPS, cài, tạo tên miền, ghi cấu hình mới. Mật khẩu: gửi 1 lần, xoá khỏi ô ngay, không lưu / không ghi vào biến nào khác. ---- */

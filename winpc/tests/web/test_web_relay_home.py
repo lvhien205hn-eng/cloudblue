@@ -330,6 +330,48 @@ def main():
                                            "7000", "19001", "3478", "40000", "KHÔNG mở", "18001"))
            and "win90" not in g["txt"].lower() and "homerelay.py off" not in g["txt"], g)
 
+        print("9. ✏️ Đổi tên trung chuyển (12/12j · #126: 'thêm cái đổi tên … để dễ nhận biết')")
+        clear_rpc()
+        nb = page.evaluate("() => Array.from(document.querySelectorAll('#rl-tbody tr[data-rlid] .rl-ren')).map(b => [b.closest('tr').dataset.rlid, b.textContent.trim()])")
+        ck("mỗi dòng trung chuyển có nút '✏️ Đổi tên'", nb == [["1", "✏️ Đổi tên"], ["2", "✏️ Đổi tên"]], nb)
+        page.click('#rl-tbody tr[data-rlid="2"] .rl-ren'); page.wait_for_timeout(200)
+        st = page.evaluate("""() => { const i = document.querySelector('#rl-tbody tr[data-rlid="2"] .rl-lbl');
+          return i ? { v: i.value, focus: document.activeElement === i, max: i.maxLength, ph: i.placeholder } : null; }""")
+        ck("bấm ✏️ → ô gõ tên tại chỗ, sẵn tên cũ, đang chọn sẵn (gõ đè luôn) · tối đa 40 · gợi ý tên mặc định",
+           st == {"v": "h1", "focus": True, "max": 40, "ph": "Trung chuyển nhà"}, st)
+        page.fill('#rl-tbody tr[data-rlid="2"] .rl-lbl', "  Nhà   FPT  "); page.keyboard.press("Enter"); page.wait_for_timeout(500)
+        c = rpc("admin_relay_set2")
+        ck("gõ '  Nhà   FPT  ' + Enter → admin_relay_set2(2, {label:'Nhà FPT'}) (gộp khoảng trắng) — không đụng bật / ưu tiên / máy chủ",
+           c == [{"p_id": 2, "p": {"label": "Nhà FPT"}}], c)
+        nm = page.evaluate("""() => { const tr = document.querySelector('#rl-tbody tr[data-rlid="2"]'); return { b: tr.querySelector('b') && tr.querySelector('b').textContent, ed: !!tr.querySelector('.rl-lbl') }; }""")
+        ck("… bảng hiện tên mới 'Nhà FPT', ô gõ đóng · báo 'Đã đổi tên'", nm == {"b": "Nhà FPT", "ed": False} and "Đã đổi tên thành" in page.inner_text("#toast"), (nm, page.inner_text("#toast")))
+        clear_rpc()
+        page.click('#rl-tbody tr[data-rlid="1"] .rl-ren'); page.wait_for_timeout(150)
+        page.fill('#rl-tbody tr[data-rlid="1"] .rl-lbl', "Thử huỷ"); page.keyboard.press("Escape"); page.wait_for_timeout(250)
+        ck("Esc → huỷ, không gọi máy chủ, tên giữ nguyên", rpc("admin_relay_set2") == [] and page.evaluate("""() => document.querySelector('#rl-tbody tr[data-rlid="1"] b').textContent""") == "VPS #1"
+           and not page.query_selector('#rl-tbody .rl-lbl'))
+        page.click('#rl-tbody tr[data-rlid="1"] .rl-ren'); page.wait_for_timeout(150)
+        page.fill('#rl-tbody tr[data-rlid="1"] .rl-lbl', "Mạng Viettel")
+        page.click("#rl-card h4"); page.evaluate("() => rlMultiDraw()"); page.wait_for_timeout(150)
+        ck("đang gõ dở mà bảng tự vẽ lại (đọc tình trạng 30 s/lần) → ô gõ + chữ đang gõ vẫn còn",
+           page.evaluate("""() => { const i = document.querySelector('#rl-tbody tr[data-rlid="1"] .rl-lbl'); return i && i.value; }""") == "Mạng Viettel")
+        page.click('#rl-tbody tr[data-rlid="1"] .rl-ren-ok'); page.wait_for_timeout(500)
+        ck("💾 Lưu tên → admin_relay_set2(1, {label:'Mạng Viettel'}) · bảng hiện tên mới", rpc("admin_relay_set2") == [{"p_id": 1, "p": {"label": "Mạng Viettel"}}]
+           and page.evaluate("""() => document.querySelector('#rl-tbody tr[data-rlid="1"] b').textContent""") == "Mạng Viettel", rpc("admin_relay_set2"))
+        clear_rpc()
+        page.click('#rl-tbody tr[data-rlid="1"] .rl-ren'); page.wait_for_timeout(150)
+        page.fill('#rl-tbody tr[data-rlid="1"] .rl-lbl', ""); page.click('#rl-tbody tr[data-rlid="1"] .rl-ren-ok'); page.wait_for_timeout(500)
+        ck("để trống + Lưu → label '' (trả về tên mặc định 'VPS #1')", rpc("admin_relay_set2") == [{"p_id": 1, "p": {"label": ""}}]
+           and page.evaluate("""() => document.querySelector('#rl-tbody tr[data-rlid="1"] b').textContent""") == "VPS #1", rpc("admin_relay_set2"))
+        clear_rpc()
+        page.click('#rl-tbody tr[data-rlid="2"] .rl-ren'); page.wait_for_timeout(150)
+        page.fill('#rl-tbody tr[data-rlid="2"] .rl-lbl', "Nhà FPT 2"); page.click('#rl-tbody tr[data-rlid="2"] .rl-save2'); page.wait_for_timeout(500)
+        c = rpc("admin_relay_set2")
+        ck("đang mở ô tên mà bấm 'Lưu' của dòng → lưu cả tên cùng ưu tiên / máy chủ", len(c) == 1 and c[0]["p_id"] == 2 and c[0]["p"].get("label") == "Nhà FPT 2"
+           and "prio" in c[0]["p"] and "nodes" in c[0]["p"], c)
+        ck("rlLblNorm: > 40 ký tự → null · xuống dòng / nhiều khoảng trắng → 1 dòng gọn · 40 ký tự có dấu vẫn nhận",
+           page.evaluate("() => [rlLblNorm('a'.repeat(41)), rlLblNorm(' Nhà\\n  FPT\\t '), rlLblNorm('ệ'.repeat(40)) === 'ệ'.repeat(40)]") == [None, "Nhà FPT", True])
+
         ck("không lỗi JavaScript", not errors, errors)
         br.close()
 
