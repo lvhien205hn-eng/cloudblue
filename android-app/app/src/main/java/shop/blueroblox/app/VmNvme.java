@@ -143,6 +143,15 @@ final class VmNvme {
         return s;
     }
     static int live() { return items().length(); }
+    /** 12/12a (VTX2 · Trang chủ): thẻ đầy đủ của 1 VPS ảo hoá (▶ Điều khiển · ⏱ Gia hạn · ⋯) làm phần bung của thẻ gập. */
+    static View cardOf(MainActivity a, JSONObject v) { return card(a, v, null); }
+    /** 12/12a (VTX2): mở đúng hộp gia hạn của VPS ảo hoá này. false = VPS này không gia hạn trong app được. */
+    static boolean renewItem(MainActivity a, JSONObject v) {
+        JSONArray pa = v == null ? null : v.optJSONArray("prices");
+        if (!Api.SHOP || pa == null || pa.length() == 0 || "inst".equals(state(v)[0])) return false;
+        renew(a, v);
+        return true;
+    }
     static String name(JSONObject v) { String l = v.optString("label", "").trim(); return !l.isEmpty() && !"null".equals(l) ? l : v.optString("name", "VPS"); }
     static String spec(JSONObject v) {
         StringBuilder b = new StringBuilder();
