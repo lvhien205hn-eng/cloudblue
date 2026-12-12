@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121022 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121203 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -456,6 +456,68 @@ CEIL_CALM_S = max(60.0, _float_conf("CEIL_CALM_S", 180.0))
 PASTE_TERMUX = str(C.get("PASTE_TERMUX", "1")).strip() != "0"
 PASTE_CAV_PKGS = tuple(p.strip() for p in ("com.termux," + str(C.get("PASTE_CTRL_ALT_V") or "")).split(",") if p.strip())
 _FG_RE = re.compile(r"\bu\d+\s+([A-Za-z][\w.]*)/")
+# 12/12c · #112 (video chủ shop thử trên iPhone 13:39): khách chạm vào Ô NHẬP CHỮ trong máy → web / app TỰ BẬT bàn phím, gõ thẳng vào ô
+#   (trước đây phải bấm ⌨ → hộp "Gõ chữ vào máy" → chạm hộp → gõ → OK). App khách xin theo dõi bằng C_CMD {"cmd": "imewatch", "on": 1};
+#   sau mỗi cú chạm / phím Enter·Tab·Back (DỒN: chạm liên tục chỉ đọc 1 lần, 0,3 giây sau cú CUỐI) máy chủ đọc `dumpsys input_method`
+#   (~20 ms trong máy) → gửi S_IME {"ime": 1|0, "it": inputType Android, "n": số lượt chạm, "sq": dấu lần app XIN HIỆN bàn phím gần nhất}.
+#   Bật = app chọn 1 ô chữ VÀ đang xin hiện bàn phím (mInputShown — giống hệt điện thoại thật: game giữ ô ẩn mà không xin bàn phím thì
+#   không bật). "sq" đổi = khách vừa chạm lại đúng ô (Android 11+) → web bật lại dù khách đã tự cụp bàn phím. Chưa thấy ô chữ → đọc lại
+#   1 lần sau 0,7 giây (trang web chọn ô chậm). Không xin thì không đọc gì (app cũ / máy tính không tốn thêm). STREAM_IME=0: tắt hẳn.
+IME_WATCH = str(C.get("STREAM_IME", "1")).strip().lower() not in ("0", "off", "false", "no")
+S_IME = 0x8C
+IME_DELAY = 0.3
+IME_CMD = ("dumpsys input_method | grep -E -B1 -A1 "
+           "'mCurrentEditorInfo|mCurrentTextBoxAttribute|mServedInputConnection(Wrapper)?=|mInputShown=|reason=SHOW_[A-Z_]* inFullscreenMode'")
+_IME_ED = re.compile(r"^\s*(?:mCurrentEditorInfo|mCurrentTextBoxAttribute):\s*(null)?\s*$")
+_IME_IT = re.compile(r"\binputType=0x([0-9a-fA-F]+)")
+_IME_T = re.compile(r"\btime=(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)")
+
+
+def ime_parse(out):
+    """Chữ của `dumpsys input_method` (Android 9 → 15) → (on, inputType).
+       on = app đang hiện trên màn chọn 1 ô nhập chữ (inputType ≠ 0, kết nối nhập chữ mServedInputConnection / …Wrapper còn sống)
+       VÀ đang xin hiện bàn phím (mInputShown=true — đúng lúc điện thoại thật hiện bàn phím; game giữ ô ẩn đã cụp bàn phím → tắt).
+       Android 9–12 ghi mCurrentTextBoxAttribute, 13+ ghi mCurrentEditorInfo (dòng ngay sau là "inputType=0x…").
+       Không thấy phần của app (bản Android lạ) → theo mInputShown (bàn phím trong máy đang hiện)."""
+    out = out or ""
+    lines = out.splitlines()
+    it, conn, ed = 0, None, False
+    for i, ln in enumerate(lines):
+        m = _IME_ED.match(ln)
+        if m and not ed:
+            ed = True
+            if m.group(1) is None and i + 1 < len(lines):
+                mm = _IME_IT.search(lines[i + 1])
+                if mm: it = int(mm.group(1), 16)
+            continue
+        s = ln.strip()
+        if conn is None and s.startswith(("mServedInputConnection=", "mServedInputConnectionWrapper=")):
+            conn = s.split("=", 1)[1].strip()
+    shown = "mInputShown=true" in out
+    if not ed and conn is None: return shown, (1 if shown else 0)
+    live = conn is None or (not conn.startswith("null") and "finished=true" not in conn)      # không thấy dòng kết nối (ROM lạ) → không xét
+    return bool(it) and live and (shown or "mInputShown=" not in out), it
+
+
+def ime_sig(out):
+    """Dấu lần app trong máy XIN HIỆN bàn phím gần nhất (Android 11+: mSoftInputShowHideHistory — dòng time= ngay trước
+       "reason=SHOW_… inFullscreenMode"). Mỗi lần khách chạm vào ô chữ app lại xin hiện → dấu đổi. Android cũ / không có → "".
+    """
+    best, prev = "", ""
+    for ln in (out or "").splitlines():
+        if "reason=SHOW_" in ln:
+            m = _IME_T.search(prev)
+            if m and m.group(1) > best: best = m.group(1)
+        prev = ln
+    return re.sub(r"\D", "", best)
+
+
+def ime_probe(serial):
+    """→ (on, inputType, dấu xin hiện) · None khi adb lỗi / quá giờ (lượt đó bỏ, không báo sai cho khách)."""
+    rc, out, _ = adb(serial, "shell", IME_CMD, timeout=4)
+    if rc not in (0, 1) or (rc != 0 and out.strip()): return None     # grep không thấy dòng nào = 1 (máy không có ô nào) → coi là tắt
+    on, it = ime_parse(out)
+    return on, it, ime_sig(out)
 _CAV_SAID = set()
 # 16/11 — HẾT QUAY MÃI "Máy chủ chưa bật được hình": lỗi lặt vặt lúc bật hình lần đầu → thử lại tại chỗ (app được giữ kết nối);
 # adb KHÔNG thấy máy (máy đang tắt mà không phải "ngủ", Android treo / chưa lên) → gọi `phonectl wake` (CHỈ bật máy đang TẮT, không
@@ -4246,6 +4308,7 @@ class Session:
         self.kbps_req = 0
         self.loop = asyncio.get_running_loop()
         self.aq = asyncio.Queue(); self.src = None; self.enc = None; self.ctl = None; self.vlock = asyncio.Lock()
+        self.ime_w = False; self.ime_n = 0; self.ime_rep = 0; self.ime_due = 0.0; self.ime_th = None; self.ime_ev = threading.Event()   # 12/12c · #112
         self.closed = False; self.last_rx = time.time()
         self.sent = 0; self.bytes = 0; self.drop = 0; self.wait_key = True; self.last_restart = 0.0; self.last_key_sent = 0.0
         self.congest = collections.deque(maxlen=20); self.calm_since = time.time(); self.restart_req = None
@@ -4793,6 +4856,7 @@ class Session:
                "enc": self._enc_name(), "name": self.phone.get("name") or self.name,
                "android": str(self.phone.get("android") or ""), "q": self.q}
         if self.want_rtc and RTC_HUB.ready: wel["rtc"] = 1                 # 06/12a: máy chủ có đường UDP → web gửi offer qua C_RTC
+        if IME_WATCH and not self.is_preview: wel["ime"] = 1              # 12/12c · #112: máy chủ báo được ô nhập chữ đang chọn → app xin "imewatch"
         self.link.send_nowait(S_WELCOME, json.dumps(wel, ensure_ascii=False).encode())
         if GFX_CHECK and not self.is_preview:                  # 28/11b: canh màn thật bị vẽ hỏng (luồng nền, tự dừng khi phiên đóng)
             threading.Thread(target=self._gfx_watch, daemon=True).start()
@@ -5370,11 +5434,52 @@ class Session:
         try: self._input(t, body[1:])
         except (ValueError, TypeError, struct.error, json.JSONDecodeError, AttributeError): pass
 
+    # ---------- 12/12c · #112: ô nhập chữ trong máy đang được chọn → web / app tự bật bàn phím ----------
+    def _ime_kick(self, delay):
+        """Hẹn đọc trạng thái ô nhập chữ sau `delay` giây. Chạm liên tục (game) → hẹn lùi lại, chỉ đọc 1 lần sau cú chạm CUỐI."""
+        if not (IME_WATCH and self.ime_w) or self.closed: return
+        self.ime_n += 1; self.ime_rep = 1
+        self.ime_due = time.time() + delay
+        th = self.ime_th
+        if th is None or not th.is_alive():
+            self.ime_th = threading.Thread(target=self._ime_loop, name="ime", daemon=True); self.ime_th.start()
+        self.ime_ev.set()
+
+    def _ime_loop(self):
+        idle = 0
+        while not self.closed and self.ime_w:
+            due = self.ime_due
+            if not due:
+                if self.ime_ev.wait(10.0): self.ime_ev.clear(); idle = 0
+                else:
+                    idle += 1
+                    if idle >= 30: return                          # 5 phút không chạm → thôi luồng (cú chạm sau tự bật lại)
+                continue
+            wait = due - time.time()
+            if wait > 0:
+                if self.ime_ev.wait(min(wait, 1.0)): self.ime_ev.clear()
+                continue
+            n = self.ime_n; self.ime_due = 0.0
+            st = ime_probe(self.serial)
+            if st is None or self.closed: continue
+            on, it, sq = (tuple(st) + ("",))[:3]
+            if not on and self.ime_rep > 0 and not self.ime_due:      # chưa thấy ô chữ: trang web / app chọn ô chậm → đọc lại 1 lần
+                self.ime_rep -= 1; self.ime_due = time.time() + 0.7
+            body = json.dumps({"ime": 1 if on else 0, "it": int(it), "n": n, "sq": str(sq or "")}).encode()
+            try: self.loop.call_soon_threadsafe(self._ime_send, body)
+            except RuntimeError: return                               # vòng chính đã đóng
+
+    def _ime_send(self, body):
+        if self.closed: return
+        try: self.link.send_nowait(S_IME, body)
+        except Exception: pass
+
     def _input(self, t, p):
         """Thao tác của khách (chạm / phím / chữ / cuộn / lệnh / bộ nhớ tạm) → máy. Dùng chung cho TCP / WebSocket và kênh "in" của đường UDP."""
         c = self.ctl
         if t == C_TOUCH and len(p) >= 6:
             a, ptr, x, y = struct.unpack(">BBHH", p[:6]); c.touch(a, ptr, x, y)
+            if a == 1 and self.ime_w: self._ime_kick(IME_DELAY)       # 12/12c · #112: nhấc tay → xem có ô nhập chữ vừa được chọn không
         elif t == C_KEY and len(p) >= 9:
             a, code, meta = struct.unpack(">BII", p[:9])
             if IM_LOA and code in VOL_KEYCODES:
@@ -5383,6 +5488,7 @@ class Session:
                     log(f"  {self.name}: chặn phím âm lượng (mã {code}) vào máy (STREAM_IM_LOA)")
             else:
                 c.key(1 if a else 0, code, meta)
+                if a and self.ime_w and code in (4, 61, 66, 111, 160): self._ime_kick(IME_DELAY + 0.05)   # Back · Tab · Enter · Esc: ô chữ có thể vừa đổi
         elif t == C_TEXT:
             c.text(p.decode("utf-8", "replace"))
         elif t == C_SCROLL and len(p) >= 8:
@@ -5393,7 +5499,12 @@ class Session:
                 if not getattr(self, "_vol_blk_logged", False):
                     self._vol_blk_logged = True
                     log(f"  {self.name}: chặn lệnh âm lượng ({cmd}) vào máy (STREAM_IM_LOA)")
-            elif cmd in KEYCODE: c.press(KEYCODE[cmd])
+            elif cmd == "imewatch":                                    # 12/12c · #112: app khách xin báo ô nhập chữ (web iPhone / Android …)
+                self.ime_w = bool(IME_WATCH and jc.get("on", 1))
+                if self.ime_w: self._ime_kick(0.05)
+            elif cmd in KEYCODE:
+                c.press(KEYCODE[cmd])
+                if self.ime_w: self._ime_kick(0.6)                     # Back / Home / đa nhiệm → ô chữ thường mất chọn
             elif cmd == "rotate": c.rotate(jc.get("to"))
             elif cmd == "notif": c.notif()
             elif cmd == "getclip" and hasattr(c, "get_clip"): c.get_clip()
@@ -7568,6 +7679,8 @@ async def main():
         + (f" · bộ đệm {VBV_S:g} giây" if VBV_S > 0 else "") + " · mạng kéo bitrate xuống thì bớt điểm ảnh / khung (mọi chất lượng)"
         " · máy Android gửi nhiều khung hơn đã xin thì tính bù · máy đang khởi động lại → báo khách chờ, tự vào khi máy lên")
     log("mở máy: " + ("màn hình Android đang tắt → tự bật sáng trước khi lấy hình (WAKE_ON_OPEN)" if WAKE_ON_OPEN else "KHÔNG tự bật sáng màn hình (WAKE_ON_OPEN=0)"))
+    log("bản 12/12c: chạm vào ô nhập chữ trong máy → web / app TỰ BẬT bàn phím (" + ("BẬT — chỉ đọc khi app khách xin, 0,3 giây sau cú chạm cuối"
+        if IME_WATCH else "TẮT (STREAM_IME=0)") + ")")
     log(f"bản 17/11e: dán vào Termux bằng Ctrl+Alt+V {'BẬT' if PASTE_TERMUX else 'TẮT (PASTE_TERMUX=0)'} · mạng yếu: mức nhớ cũ hơn "
         f"{RATE_FRESH_S / 60:g} phút → bắt đầu ≥ {RATE_FRESH_KBPS} kbps, khách tự chọn chất lượng → dò lại, yên {CEIL_CALM_S / 60:g} phút → bỏ trần cũ")
     _cbv_enc = (f"nén bằng openh264 (libcbenc md5 {CBV_LIB[1][:8]}, {CBV_THREADS} luồng)" if CBV_ENC != "omx" and len(CBV_LIB[1]) == 32

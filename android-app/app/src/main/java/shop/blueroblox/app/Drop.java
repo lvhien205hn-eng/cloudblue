@@ -265,7 +265,8 @@ final class Drop {
         badge.setBackground(amber(12));
         big.addView(badge, new LinearLayout.LayoutParams(Ui.dp(62), Ui.dp(50)));
         TextView code = Ui.text(a, r.optString("code"), 19, Ui.FG, true);
-        code.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        code.setTypeface(Ui.font(Ui.W800));                               // 12/12a: Be Vietnam Pro (hết monospace)
+        Ui.num(code);
         code.setTextIsSelectable(true);
         big.addView(code, Ui.weight(1));
         Button cp = small(a, Ui.L("Chép mã", "Copy"), false);

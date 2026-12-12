@@ -331,6 +331,7 @@ public final class Api {
 
     public static void logout() {
         access = refresh = uid = email = ""; expiresAt = 0;
+        lastProfile = null;
         if (prefs != null) prefs.edit().clear().apply();
     }
 
@@ -419,9 +420,14 @@ public final class Api {
         try { return Double.parseDouble(t); } catch (Exception e) { return t; }
     }
 
+    /** 12/12a (VTX2 · 2.7) · hồ sơ đọc gần nhất — màn điều khiển hiện số dư từ đây, KHÔNG gọi API thêm. null = chưa đọc lần nào. */
+    static volatile JSONObject lastProfile = null;
+
     public static JSONObject profile() throws Exception {
         JSONArray a = (JSONArray) get("profiles?id=eq." + uid + "&select=username,email,balance,ctv_status,ctv_discount,locked,role");
-        return a.length() > 0 ? a.getJSONObject(0) : new JSONObject();
+        JSONObject p = a.length() > 0 ? a.getJSONObject(0) : new JSONObject();
+        if (a.length() > 0) lastProfile = p;
+        return p;
     }
 
     /** Máy của tôi + máy người khác chia sẻ cho tôi (có "shared": true, "owner_name", "share_id"). */

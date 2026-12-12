@@ -47,28 +47,94 @@ import java.util.Locale;
 /** Màu, chữ, nút, thẻ… dùng chung cho mọi màn hình.
  *  Giao diện CLOUD BLUE (mệnh Thuỷ) giống web: 2 chế độ Sáng / Tối, nền chấm bong bóng, viền xanh neon. */
 public final class Ui {
-    public static int BG, PANEL, PANEL2, LINE, LINE2, FG, MUTED, BLUE, SKY, OK, WAIT, BAD, SUNK, RING, HINT, MONEY;   // MONEY: màu tiền & ưu đãi (28/11 bản 5 "Arctic Glow": băng #a7f3ff tối · xanh điện #0b5fff sáng — cùng web)
+    public static int BG, PANEL, PANEL2, LINE, LINE2, FG, MUTED, BLUE, SKY, OK, WAIT, BAD, SUNK, RING, HINT, MONEY;   // MONEY: màu tiền & ưu đãi
+    public static int BG2, CARD2, BLUE2, CYAN;                                                // 12/12a · token web thêm (SPEC VTX2 1.3)
     public static boolean LIGHT;
     static { apply(false); }
 
-    /** Đổi bảng màu. light = Thuỷ ngày (nền trắng bạc), ngược lại = Thuỷ đêm (xanh mực). */
+    /** Đổi bảng màu. light = Thuỷ ngày (nền trời), ngược lại = Thuỷ đêm (xanh mực).
+     *  12/12a (#107–#111 · SPEC VTX2 1.3): ĐÚNG token web (index.html html[data-theme=light|dark]) — bg / bg2 / panel / card2 / panel2 / sunk /
+     *  line / line2 / fg / muted / blue / blue2 / cyan / money(deep) / ok / warn / bad / ring. */
     public static void apply(boolean light) {
         LIGHT = light;
         if (light) {
-            // 03/12: giao diện Sáng = "Trời xanh" (đồng bộ web 3.27) — nền trời nhạt, tấm trắng, chữ xanh đậm; màu trạng thái đậm hơn cho dễ đọc
-            BG = Color.rgb(216, 236, 255); PANEL = Color.rgb(255, 255, 255); PANEL2 = Color.rgb(238, 246, 255);
-            LINE = Color.argb(41, 43, 110, 240); LINE2 = Color.argb(77, 43, 110, 240);
-            FG = Color.rgb(23, 51, 92); MUTED = Color.rgb(74, 99, 136); BLUE = Color.rgb(42, 109, 244); SKY = Color.rgb(15, 63, 179);
-            OK = Color.rgb(11, 132, 87); WAIT = Color.rgb(168, 98, 0); BAD = Color.rgb(207, 59, 69); MONEY = Color.rgb(11, 95, 255);
-            SUNK = Color.rgb(234, 243, 252); RING = Color.argb(77, 70, 165, 255); HINT = Color.argb(150, 74, 99, 136);
+            BG = Color.rgb(230, 243, 255); BG2 = Color.rgb(214, 235, 255);                                    // #e6f3ff · #d6ebff
+            PANEL = Color.rgb(255, 255, 255); CARD2 = Color.rgb(242, 248, 255); PANEL2 = Color.rgb(238, 245, 255); // #fff · #f2f8ff · #eef5ff
+            LINE = Color.argb(41, 43, 110, 240); LINE2 = Color.argb(77, 43, 110, 240);                        // rgba(43,110,240,.16 / .30)
+            FG = Color.rgb(10, 26, 58); MUTED = Color.rgb(74, 93, 130);                                       // #0a1a3a · #4a5d82
+            BLUE = Color.rgb(43, 110, 240); BLUE2 = Color.rgb(31, 95, 224); CYAN = Color.rgb(27, 127, 214);    // #2b6ef0 · #1f5fe0 · #1b7fd6
+            SKY = Color.rgb(15, 63, 179); MONEY = Color.rgb(15, 63, 179);                                     // deep / money #0f3fb3
+            OK = Color.rgb(14, 159, 116); WAIT = Color.rgb(178, 107, 0); BAD = Color.rgb(224, 53, 79);         // #0e9f74 · #b26b00 · #e0354f
+            SUNK = Color.rgb(238, 244, 252); RING = Color.argb(77, 70, 165, 255); HINT = Color.argb(150, 74, 93, 130); // #eef4fc · rgba(70,165,255,.30)
         } else {
-            BG = Color.rgb(7, 18, 38); PANEL = Color.rgb(13, 29, 61); PANEL2 = Color.rgb(16, 36, 74);
-            LINE = Color.argb(56, 90, 175, 255); LINE2 = Color.argb(92, 90, 175, 255);
-            FG = Color.rgb(232, 241, 255); MUTED = Color.rgb(159, 180, 216); BLUE = Color.rgb(61, 134, 255); SKY = Color.rgb(140, 196, 255);
-            OK = Color.rgb(60, 224, 176); WAIT = Color.rgb(255, 214, 102); BAD = Color.rgb(255, 107, 129); MONEY = Color.rgb(167, 243, 255);
+            BG = Color.rgb(7, 18, 38); BG2 = Color.rgb(11, 26, 54);                                           // #071226 · #0b1a36
+            PANEL = Color.rgb(13, 29, 61); CARD2 = Color.rgb(16, 36, 74); PANEL2 = Color.rgb(16, 36, 74);      // #0d1d3d · #10244a
+            LINE = Color.argb(56, 90, 175, 255); LINE2 = Color.argb(92, 90, 175, 255);                        // rgba(90,175,255,.22 / .36)
+            FG = Color.rgb(232, 241, 255); MUTED = Color.rgb(159, 180, 216);                                  // #e8f1ff · #9fb4d8
+            BLUE = Color.rgb(61, 134, 255); BLUE2 = Color.rgb(43, 110, 240); CYAN = Color.rgb(140, 196, 255);  // #3d86ff · #2b6ef0 · #8cc4ff
+            SKY = Color.rgb(140, 196, 255); MONEY = Color.rgb(242, 247, 255);                                 // deep #8cc4ff · money #f2f7ff
+            OK = Color.rgb(60, 224, 176); WAIT = Color.rgb(255, 214, 102); BAD = Color.rgb(255, 107, 129);     // #3ce0b0 · #ffd666 · #ff6b81
             SUNK = Color.rgb(6, 17, 42); RING = Color.argb(77, 90, 175, 255); HINT = Color.argb(150, 159, 180, 216);
         }
         bubbles = null;
+    }
+
+    /** 12/12a (#109 · bảng 1.2) · màu dải của 4 sản phẩm, đúng thứ tự cố định: 0 Cloud Phone · 1 VPS GPU · 2 VPS ảo hoá · 3 Cloud thật. */
+    public static int prodColor(int k) {
+        switch (k) {
+            case 1: return LIGHT ? Color.rgb(27, 127, 214) : Color.rgb(140, 196, 255);   // #1b7fd6 / #8cc4ff
+            case 2: return LIGHT ? Color.rgb(15, 63, 179) : Color.rgb(43, 110, 240);     // #0f3fb3 / #2b6ef0
+            case 3: return LIGHT ? Color.rgb(14, 159, 116) : Color.rgb(60, 224, 176);    // #0e9f74 / #3ce0b0
+            default: return LIGHT ? Color.rgb(43, 110, 240) : Color.rgb(61, 134, 255);   // #2b6ef0 / #3d86ff
+        }
+    }
+
+    /** 12/12a (#108 · 2.1) · Thẻ ví: chuyển màu 135° #2b6ef0 → #1b7fd6, chữ trắng — dùng y hệt ở cả Sáng lẫn Tối. */
+    public static GradientDrawable wallet(int radius) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{Color.rgb(43, 110, 240), Color.rgb(27, 127, 214)});
+        g.setCornerRadius(dp(rad(radius)));
+        return g;
+    }
+
+    /** Màu c với độ trong a (0–255). */
+    public static int alpha(int c, int a) { return Color.argb(a, Color.red(c), Color.green(c), Color.blue(c)); }
+
+    // ---------------- Giao diện cũ (12/12a · SPEC VTX2 1.8) ----------------
+    /** SharedPreferences "ui" › ui_classic = true → app chạy Y NGUYÊN bố cục cũ (thanh dưới cũ, trang máy cũ, bảng công cụ cũ).
+     *  Mặc định (chưa chọn) = giao diện mới "Ví Thẻ Xếp". Đổi ở Tài khoản › Giao diện. */
+    public static boolean classic(Context c) {
+        try { return c.getSharedPreferences("ui", Context.MODE_PRIVATE).getBoolean("ui_classic", false); } catch (Exception e) { return false; }
+    }
+    public static void setClassic(Context c, boolean on) {
+        c.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putBoolean("ui_classic", on).apply();
+    }
+
+    // ---------------- Chuyển động (12/12a · #110 · SPEC VTX2 1.5) ----------------
+    /** Đường cong chung của web và app: cubic-bezier(.2,.8,.2,1) — nhanh lúc đầu, êm lúc dừng. */
+    public static final android.view.animation.Interpolator EASE = new android.view.animation.PathInterpolator(.2f, .8f, .2f, 1f);
+    /** Khách TẮT hoạt ảnh (Tuỳ chọn nhà phát triển / Trợ năng: ANIMATOR_DURATION_SCALE = 0) → app không chạy hoạt ảnh nào. */
+    public static boolean motion(Context c) {
+        try { return android.provider.Settings.Global.getFloat(c.getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f; }
+        catch (Exception e) { return true; }
+    }
+    /** Hiện dần (đổi tab: crossfade 150ms). Tắt hoạt ảnh → hiện ngay. */
+    public static void fadeIn(View v, int ms) {
+        if (v == null) return;
+        v.animate().cancel();
+        if (!motion(v.getContext())) { v.setAlpha(1f); return; }
+        v.setAlpha(0f);
+        v.animate().alpha(1f).setDuration(ms).setInterpolator(EASE).start();
+    }
+    /** Bung / gập mượt (thẻ bung): đổi chiều cao bằng LayoutTransition.CHANGING; tắt hoạt ảnh → đổi ngay. */
+    public static void smooth(ViewGroup g) {
+        if (g == null || !motion(g.getContext())) return;
+        android.animation.LayoutTransition lt = new android.animation.LayoutTransition();
+        lt.enableTransitionType(android.animation.LayoutTransition.CHANGING);
+        lt.setDuration(200);
+        lt.setInterpolator(android.animation.LayoutTransition.CHANGING, EASE);
+        lt.setInterpolator(android.animation.LayoutTransition.CHANGE_APPEARING, EASE);
+        lt.setInterpolator(android.animation.LayoutTransition.CHANGE_DISAPPEARING, EASE);
+        g.setLayoutTransition(lt);
     }
 
     /** Lưu lựa chọn Sáng/Tối (lần đầu: theo cài đặt của máy). */
@@ -107,6 +173,7 @@ public final class Ui {
     /** Cỡ chữ (sp) đã nhân cỡ giao diện — cho những chỗ tự gọi setTextSize. */
     public static float sp(float v) { return v * scale; }
     public static void init(Context c) {
+        loadFonts(c);
         loadLang(c);
         scale = scalePct(c) / 100f;
         density = c.getResources().getDisplayMetrics().density * scale; Api.init(c);
@@ -183,7 +250,7 @@ public final class Ui {
         private final Path path = new Path();
         @Override public void draw(Canvas cv) {
             Rect b = getBounds(); float w = b.width(), h = b.height(); if (w <= 0 || h <= 0) return;
-            p.setShader(new LinearGradient(0, b.top, 0, b.bottom, new int[]{Color.rgb(191, 228, 255), Color.rgb(220, 240, 255), Color.rgb(232, 245, 255)},
+            p.setShader(new LinearGradient(0, b.top, 0, b.bottom, new int[]{Color.rgb(191, 228, 255), Color.rgb(216, 238, 255), Color.rgb(230, 244, 255)},   // 12/12a: #BFE4FF → #D8EEFF → #E6F4FF (web)
                     new float[]{0f, .55f, 1f}, Shader.TileMode.CLAMP));
             cv.drawRect(b, p); p.setShader(null);
             float u = dp(1);
@@ -225,23 +292,91 @@ public final class Ui {
         return v;
     }
 
+    // ---------------- Phông chữ (12/12a · #107 · SPEC VTX2 1.4) ----------------
+    // MỘT phông cho mọi chữ: Be Vietnam Pro (SIL OFL 1.1 — assets/fonts/OFL.txt), nhúng ĐỦ 5 nét 400/500/600/700/800.
+    // Trước đây chữ đậm = phông "medium" của máy + BOLD → mỗi hãng máy tự làm đậm giả 1 kiểu, dấu tiếng Việt lệch / vỡ.
+    // Chiều cao dòng: phông này cao 1,265 em (hhea) → hệ số 1,05 = 1,33 em ≥ 1,3 cho chữ nội dung; tiêu đề lớn 1,0 = 1,265 em ≥ 1,2.
+    // Giữ includeFontPadding mặc định (bật) → chữ HOA có dấu (MÀN HÌNH, ÂM THANH…) không bị cắt dấu ở mép trên.
+    public static final int W400 = 0, W500 = 1, W600 = 2, W700 = 3, W800 = 4;
+    private static final String[] FONT_FILE = {"Regular", "Medium", "SemiBold", "Bold", "ExtraBold"};
+    private static final Typeface[] FONTS = new Typeface[5];
+    /** Nạp 5 nét 1 lần cho cả tiến trình (Ui.init gọi). Thiếu tệp / lỗi → phông hệ thống, không làm sập app. */
+    static synchronized void loadFonts(Context c) {
+        for (int i = 0; i < FONTS.length; i++) {
+            if (FONTS[i] != null) continue;
+            try { FONTS[i] = Typeface.createFromAsset(c.getApplicationContext().getAssets(), "fonts/BeVietnamPro-" + FONT_FILE[i] + ".ttf"); }
+            catch (Exception ignored) { }
+        }
+    }
+    /** Phông theo nét W400 … W800. */
+    public static Typeface font(int w) {
+        int k = Math.max(W400, Math.min(W800, w));
+        Typeface t = FONTS[k];
+        return t != null ? t : Typeface.create(Typeface.SANS_SERIF, k >= W600 ? Typeface.BOLD : Typeface.NORMAL);
+    }
+    /** Đặt nét cho 1 chữ đã tạo. */
+    public static <T extends TextView> T face(T t, int w) { t.setTypeface(font(w)); return t; }
+
+    /** Số thẳng cột (#107): bật "tnum" — máy / phông nào có bảng tnum thì dùng ngay. */
+    public static <T extends TextView> T num(T t) { t.setFontFeatureSettings("tnum"); return t; }
+    /** Be Vietnam Pro bản tĩnh KHÔNG có bảng tnum (chữ số rộng hẹp khác nhau) → số đổi liên tục (đếm ngược, ping, số dư) bọc thêm
+     *  tnum(chuỗi): mỗi chữ số đứng giữa 1 ô rộng bằng chữ số rộng nhất → không còn "nhảy" chữ mỗi giây. Màu: dùng setTextColor. */
+    public static CharSequence tnum(CharSequence s) {
+        if (s == null) return "";
+        android.text.SpannableString sp = null;
+        int n = s.length(), i = 0;
+        while (i < n) {
+            char ch = s.charAt(i);
+            if (ch < '0' || ch > '9') { i++; continue; }
+            int j = i;
+            while (j < n && s.charAt(j) >= '0' && s.charAt(j) <= '9') j++;
+            if (sp == null) sp = new android.text.SpannableString(s);
+            sp.setSpan(new Tnum(), i, j, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            i = j;
+        }
+        return sp != null ? sp : s;
+    }
+    static final class Tnum extends android.text.style.ReplacementSpan {
+        private static float cell(Paint p) {
+            float w = 0;
+            for (char d = '0'; d <= '9'; d++) w = Math.max(w, p.measureText(String.valueOf(d)));
+            return w;
+        }
+        @Override public int getSize(Paint p, CharSequence s, int a, int b, Paint.FontMetricsInt fm) {
+            if (fm != null) {
+                Paint.FontMetricsInt m = p.getFontMetricsInt();
+                fm.ascent = m.ascent; fm.descent = m.descent; fm.top = m.top; fm.bottom = m.bottom; fm.leading = m.leading;
+            }
+            return (int) Math.ceil(cell(p) * (b - a));
+        }
+        @Override public void draw(Canvas cv, CharSequence s, int a, int b, float x, int top, int y, int bottom, Paint p) {
+            float w = cell(p);
+            for (int i = a; i < b; i++) {
+                float cw = p.measureText(s, i, i + 1);
+                cv.drawText(s, i, i + 1, x + (w - cw) / 2f, y, p);
+                x += w;
+            }
+        }
+    }
+
     // ---------------- Chữ ----------------
     public static TextView text(Context c, String s, float sp, int color, boolean bold) {
         TextView t = new TextView(c);
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp * scale);
         t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        t.setLineSpacing(0, 1.15f);
+        t.setTypeface(font(bold ? W700 : W400));
+        t.setLineSpacing(0, 1.05f);
         return t;
     }
 
-    public static TextView h1(Context c, String s) { return text(c, s, 24, FG, true); }
-    public static TextView h2(Context c, String s) { return text(c, s, 17, FG, true); }
+    public static TextView h1(Context c, String s) { TextView t = text(c, s, 24, FG, true); t.setTypeface(font(W800)); t.setLineSpacing(0, 1f); return t; }
+    public static TextView h2(Context c, String s) { TextView t = text(c, s, 17, FG, true); t.setLineSpacing(0, 1f); return t; }
     public static TextView muted(Context c, String s) { return text(c, s, 13.5f, MUTED, false); }
 
     public static TextView pill(Context c, String s, int color) {
         TextView t = text(c, s, 12, color, true);
+        num(t);
         t.setPadding(dp(10), dp(3), dp(10), dp(4));
         t.setBackground(round(Color.argb(30, Color.red(color), Color.green(color), Color.blue(color)), 99,
                 Color.argb(110, Color.red(color), Color.green(color), Color.blue(color))));
@@ -256,7 +391,8 @@ public final class Ui {
         b.setText(s);
         b.setAllCaps(false);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15 * scale);
-        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        b.setTypeface(font(W700));
+        b.setFontFeatureSettings("tnum");
         b.setStateListAnimator(null);
         b.setMinHeight(dp(46));
         b.setMinimumHeight(dp(46));
@@ -277,6 +413,7 @@ public final class Ui {
         TextView i = text(c, icon, 20, FG, false);
         i.setGravity(Gravity.CENTER);
         TextView t = text(c, label, 11.5f, MUTED, false);
+        t.setTypeface(font(W500));
         t.setGravity(Gravity.CENTER);
         t.setMaxLines(2);
         l.addView(i);
@@ -297,6 +434,7 @@ public final class Ui {
         e.setHintTextColor(HINT);
         e.setTextColor(FG);
         e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16 * scale);
+        e.setTypeface(font(W400));
         e.setInputType(type);
         e.setSingleLine(type != (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE));
         e.setPadding(dp(14), dp(12), dp(14), dp(12));
@@ -556,6 +694,8 @@ public final class Ui {
     /** Chip chọn 1 trong nhiều (VD: 2GB / 4GB / 8GB). */
     public static TextView chip(Context c, String s, boolean on) {
         TextView t = text(c, s, 14, on ? Color.WHITE : FG, on);
+        t.setTypeface(font(W600));                                    // 12/12a: 1 nét cho cả 2 trạng thái → chọn / bỏ chọn không đổi bề rộng chip
+        num(t);
         t.setGravity(Gravity.CENTER);
         t.setMinWidth(dp(64));
         t.setPadding(dp(14), dp(10), dp(14), dp(10));
