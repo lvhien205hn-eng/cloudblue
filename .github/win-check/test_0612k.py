@@ -224,12 +224,13 @@ g4 = pick({"PRESETS", "AUTO_TIERS"}, {})
 PRE = g4["PRESETS"]
 ck("PRESETS Siêu nét (hd) = (1600, 120, 10000) · Cân bằng / Tiết kiệm như cũ",
    PRE in ({"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 10000)},
-           {"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 10000), "uhd": (1920, 120, 12000)}), PRE)      # 12/12h: thêm Siêu nét (uhd)
+           {"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 10000), "uhd": (1920, 120, 12000)},
+           {"eco": (960, 30, 1500), "bal": (1280, 120, 3000), "hd": (1600, 120, 10000), "uhd": (1920, 120, 12000), "2k": (2560, 120, 12000)}), PRE)      # 12/12h: thêm Siêu nét (uhd) · 12/12i: + Nét 2K
 ck("REAL_HD_MAXH mặc định 1920 (STREAM_REAL_HD_MAXH, kẹp 1280…2560) · A9_HD_KBPS 6000",
    'REAL_HD_MAXH = max(1280, min(2560, _int_conf("STREAM_REAL_HD_MAXH", 1920)))' in BSS and re.search(r"^A9_HD_KBPS = 6000\b", BSS, re.M)
    and BSS.index("def _int_conf(") < BSS.index("REAL_HD_MAXH = "))
 g4.update({"A9_MAXH": 960, "RTC_AUTO_KBPS": 6000, "A9_HD_KBPS": 6000, "REAL_HD_MAXH": 1920,
-           "KEEP_RES_KBPS": 0, "REAL_UHD_MAXH": 2560, "REAL_UHD_KBPS": 16000})    # 12/12h: KEEP_RES_KBPS=0 = cách hạ cỡ cũ (bài này); mặc định 800 → test_1212h_sieunet
+           "KEEP_RES_KBPS": 0, "REAL_UHD_MAXH": 2560, "REAL_UHD_KBPS": 16000, "REAL_2K_MAXH": 3200, "REAL_2K_KBPS": 20000})    # 12/12h: KEEP_RES_KBPS=0 = cách hạ cỡ cũ (bài này); mặc định 800 → test_1212h_sieunet
 exec(compile("class S:\n    " + method("Session", "_dims"), "dims.py", "exec"), g4)
 def dims(phone, q="hd", a9=False, cw=1440, ch=3040, kbps_cur=None, kbps_req=0, maxh_req=0, rtc_on=False):
     o = g4["S"](); o.__dict__.update(dict(cur_q=q if q != "auto" else "bal", q=q, a9=a9, maxh_req=maxh_req, fps_req=60, phone=phone,
@@ -386,7 +387,7 @@ gen = lambda s: int(re.search(r"cb-gen: (\d+)", s).group(1))
 sua = load_mod("sua_0612k", os.path.join("windows", "sua-tat-ca.py"))
 grd = load_mod("grd_0612k", os.path.join(".github", "guard", "check.py"))
 SUA = rd("windows", "sua-tat-ca.py")
-ck("sua-tat-ca VER 06/12k · cb-gen ≥ 2026120610 · lịch sử 06/12k", sua.VER in ("06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h") and gen(SUA) >= 2026120610 and "#        06/12k —" in SUA)
+ck("sua-tat-ca VER 06/12k · cb-gen ≥ 2026120610 · lịch sử 06/12k", sua.VER in ("06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i") and gen(SUA) >= 2026120610 and "#        06/12k —" in SUA)
 ck("bluestream cb-gen ≥ 2026120610 · dấu FILES (BS_SUB 06/12g) + MARK_RUN khớp",
    gen(BSS) >= 2026120610 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and 'log("' + sua.MARK_RUN["bluestream"] in BSS)
