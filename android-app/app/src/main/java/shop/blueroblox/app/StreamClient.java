@@ -63,7 +63,7 @@ public final class StreamClient {
             C_QUALITY = 0x16, C_KEYFRAME = 0x17, C_CLIP = 0x18, C_BYE = 0x19, C_ACK = 0x1A, C_MOUSE = 0x1B, C_MACRO = 0x1C, C_AUDIO_CTL = 0x1D,
             C_RTC = 0x1E;   // C_MACRO: máy PC · 05/12c: 0x1D AUDIO_CTL · 06/12a: 0x1E C_RTC (báo hiệu đường UDP WebRTC)
     static final int S_WELCOME = 0x81, S_VIDEO = 0x82, S_SIZE = 0x83, S_CLIP = 0x84, S_PONG = 0x85, S_ERROR = 0x86, S_STATS = 0x87, S_MACRO = 0x88,
-            S_AUDIO_INFO = 0x89, S_AUDIO = 0x8A, S_RTC = 0x8B;
+            S_AUDIO_INFO = 0x89, S_AUDIO = 0x8A, S_RTC = 0x8B, S_IME = 0x8C;
 
     public static final int TOUCH_DOWN = 0, TOUCH_UP = 1, TOUCH_MOVE = 2, TOUCH_CANCEL = 3;
     public static final int KEY_DOWN = 0, KEY_UP = 1;
@@ -95,6 +95,9 @@ public final class StreamClient {
         /** 22/11 · máy PC (agent 22.11b) báo con trỏ đang đứng trong ô nhập chữ (on) / đã rời (off) — báo NGAY khi đổi, không chờ nhịp 1 giây.
          *  pw = ô mật khẩu. Mặc định không làm gì (ô xem trước, màn nhiều máy). */
         default void onRemoteIme(boolean on, boolean pw) { }
+        /** 12/12c · #112: bluestream (máy Android cloud / máy thật) báo ô nhập chữ trong máy, đọc 0,3 giây sau cú chạm của khách —
+         *  S_IME 0x8C {ime: 1|0, it: inputType Android, n, sq}. Chỉ có khi app đã xin imeWatch (WELCOME có "ime": 1). Mặc định không làm gì. */
+        default void onPhoneIme(JSONObject j) { }
         /** Dừng hẳn, không tự nối lại: KICKED, LOGIN (phải đăng nhập lại), AUTH, NOT_YOURS, LOCKED, BAD, NOT_FOUND, NOT_ALLOWED, NOT_ACTIVE, NO_RPC;
          *  ô xem trước thêm: NO_PREVIEW (máy chủ chưa hỗ trợ), PREVIEW_LIMIT (máy đang được xem trước ở quá nhiều nơi). */
         void onStopped(String code, String msg);
@@ -391,6 +394,11 @@ public final class StreamClient {
     /** Lệnh hệ thống: back · home · recents · power · volup · voldown · rotate · notif · menu. */
     public void cmd(String name) {
         try { send(C_CMD, new JSONObject().put("cmd", name).toString().getBytes(StandardCharsets.UTF_8)); } catch (Exception ignored) { }
+    }
+
+    /** 12/12c · #112: xin máy chủ báo ô nhập chữ trong máy (S_IME) — chỉ máy chủ có WELCOME "ime": 1 mới hiểu (máy chủ cũ bỏ qua). */
+    public void imeWatch(boolean on) {
+        try { send(C_CMD, new JSONObject().put("cmd", "imewatch").put("on", on ? 1 : 0).toString().getBytes(StandardCharsets.UTF_8)); } catch (Exception ignored) { }
     }
 
     /** Xoay máy: "land" (khoá ngang) · "port" (khoá dọc). Máy chủ cũ chỉ hiểu "rotate" (đổi qua lại) — vẫn chạy. */
@@ -987,6 +995,11 @@ public final class StreamClient {
                     final boolean pw = j.optInt("pw", 0) == 1;
                     if (on != s.ime) { s.ime = on; post(l -> l.onRemoteIme(on == 1, pw)); }
                 }
+                break;
+            }
+            case S_IME: {                                                  // 12/12c · #112: ô nhập chữ trong máy vừa được chọn / bỏ chọn
+                final JSONObject j = json(m);
+                post(l -> l.onPhoneIme(j));
                 break;
             }
             case S_RTC: {                                                  // 06/12a: báo hiệu đường UDP (answer / err / down)
