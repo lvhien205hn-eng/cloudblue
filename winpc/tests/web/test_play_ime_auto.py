@@ -93,6 +93,30 @@ def start(br, ua, kind="phone", welcome=None):
 
 
 with sync_playwright() as pw:
+    def rot_case(pg, errs, who, android):
+        rot = lambda: pg.evaluate("() => document.body.classList.contains('rot')")
+        pg.evaluate("() => { PHONE = true; LAND = true; P.vw = 1280; P.vh = 720; fitApp(); }"); pg.wait_for_timeout(200)
+        ck(f"#114 {who}: máy ngang + điện thoại dọc + Tự hiện màn ngang → đang xoay", rot())
+        for i in range(3): tap(pg, 0.3 + 0.2 * i, 0.5)
+        s = pg.evaluate(ST)
+        ck(f"#114 {who}: chạm điều khiển game 3 lần → ô gõ giữ sẵn (inputmode=none) mà màn VẪN xoay ngang", s["act"] == "kb" and s["im"] == "none" and rot(), s)
+        if android:
+            tap(pg, 0.5, 0.4); ime(pg, True, 0x1, "g1"); pg.set_viewport_size({"width": 390, "height": 480}); pg.wait_for_timeout(300); s = pg.evaluate(ST)
+            ck(f"#114 {who}: máy báo ô chữ (chat game) → bàn phím lên → tạm thôi xoay để gõ", s["im"] == "text" and not rot(), s)
+            pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(350); s = pg.evaluate(ST)
+            ck(f"#114 {who}: khách cụp bàn phím (Back) → tự xoay ngang lại", s["im"] == "none" and rot(), s)
+            tap(pg, 0.5, 0.6); ime(pg, True, 0x1, "g2"); pg.wait_for_timeout(100); ime(pg, False, 0, "g2"); pg.wait_for_timeout(150); s = pg.evaluate(ST)
+            ck(f"#114 {who}: máy báo hết ô chữ → bàn phím cụp, màn vẫn / lại xoay ngang", s["im"] == "none" and rot(), s)
+        else:
+            ime(pg, True, 0x1, "g1"); s = pg.evaluate(ST)
+            ck(f"#114 {who}: máy báo ô chữ → thôi xoay để gõ (thanh gõ đúng chiều)", s["im"] == "text" and not rot(), s)
+            ime(pg, False, 0, "g1"); pg.wait_for_timeout(150)
+            ck(f"#114 {who}: máy báo hết ô chữ → tự xoay ngang lại", rot(), pg.evaluate(ST))
+        for i in range(2): tap(pg, 0.4 + 0.2 * i, 0.7)
+        ck(f"#114 {who}: chạm tiếp → vẫn ngang", rot(), pg.evaluate(ST))
+        pg.evaluate("() => { LAND = false; P.vw = 720; P.vh = 1280; fitApp(); }"); pg.wait_for_timeout(150)
+        ck(f"#114 {who}: không lỗi JavaScript", not [e for e in errs if "WebSocket" not in e], errs)
+
     # ======================= iPhone (WebKit) =======================
     br = pw.webkit.launch()
     print("iPhone · máy chủ cũ (không báo ime)")
@@ -169,7 +193,13 @@ with sync_playwright() as pw:
     ck("hộp Gõ chữ: chữ có dấu → vẫn dán qua bộ nhớ copy (giữ dấu)", [x for x in sent(pg) if x[0] in ("text", "clip")] == [["clip", "xin chào"]], sent(pg))
     pg.evaluate("() => { P.ws = window.__ws0; }")
     ck("iPhone: không lỗi JavaScript (trừ cổng WebSocket giả)", not [e for e in errs if "WebSocket" not in e], errs)
-    ctx.close(); br.close()
+    ctx.close()
+
+    print("iPhone · máy game ngang + Tự hiện màn ngang (#114)")
+    ctx, pg, errs = start(br, IOS, welcome={"w": 1280, "h": 720, "name": "Máy game", "android": "12", "ime": 1})
+    rot_case(pg, errs, "iPhone", False); ctx.close()
+
+    br.close()
 
     # ======================= Android (Chromium) =======================
     br = pw.chromium.launch()
@@ -199,6 +229,10 @@ with sync_playwright() as pw:
     ck("Android: gõ → TEXT xuống máy", "".join(x[1] for x in sent(pg, "text")) == "ok", sent(pg))
     ck("Android: không lỗi JavaScript", not [e for e in errs if "WebSocket" not in e], errs)
     ctx.close()
+
+    print("Android · máy game ngang + Tự hiện màn ngang (#114)")
+    ctx, pg, errs = start(br, AND, welcome={"w": 1280, "h": 720, "name": "Máy game", "android": "12", "ime": 1})
+    rot_case(pg, errs, "Android", True); ctx.close()
 
     print("Máy PC (S_STATS ime / pw)")
     ctx, pg, errs = start(br, AND, kind="pc", welcome={"w": 1280, "h": 720, "name": "PC thử"})

@@ -541,7 +541,7 @@ final class Wheel {
                 pb.setCornerRadius(Ui.dp(8)); p.setBackground(pb);
                 r.addView(p, new LinearLayout.LayoutParams(Ui.dp(52), Ui.dp(30)));
                 LinearLayout tx = Ui.col(a, 1);
-                TextView ct = Ui.text(a, code, 13.5f, Color.WHITE, true); ct.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+                TextView ct = Ui.text(a, code, 13.5f, Color.WHITE, true); ct.setTypeface(Ui.font(Ui.W800)); Ui.num(ct);
                 tx.addView(ct);
                 tx.addView(Ui.text(a, (used ? Ui.L("Đã dùng", "Used") : !act ? Ui.L("Đã tắt", "Disabled") : gone ? Ui.L("Hết hạn", "Expired") : Ui.L("Dùng được đến ", "Valid until ") + MainActivity.fdate(exp))
                         + (live && c.optBoolean("share") ? " · " + Ui.L("🤝 tặng bạn bè được", "🤝 shareable") : ""), 12, SUB, false));
@@ -604,7 +604,7 @@ final class Wheel {
 
         WheelView(Context c) {
             super(c);
-            tp.setTextAlign(Paint.Align.CENTER); tp.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            tp.setTextAlign(Paint.Align.CENTER); tp.setTypeface(Ui.font(Ui.W700));
             lo1 = rg(Color.rgb(13, 22, 68), Color.rgb(38, 56, 143)); lo2 = rg(Color.rgb(9, 17, 55), Color.rgb(26, 41, 114)); mid = rg(Color.rgb(26, 69, 189), Color.rgb(91, 149, 255));
             hi = rg(Color.rgb(195, 208, 232), Color.WHITE); gone = rg(Color.rgb(23, 28, 51), Color.rgb(44, 51, 82));
             m1 = rg(Color.rgb(10, 18, 64), Color.rgb(34, 50, 127)); m2 = rg(Color.rgb(15, 25, 82), Color.rgb(44, 67, 166));
@@ -748,7 +748,7 @@ final class Wheel {
             TextView v2 = Ui.text(a, Ui.L("mã giảm giá", "discount code"), 15, SUB, true); v2.setGravity(Gravity.CENTER);
             final String code = r.optString("code");
             LinearLayout cr = Ui.row(a, 8); cr.setGravity(Gravity.CENTER);
-            TextView ct = Ui.text(a, code, 17, Color.WHITE, true); ct.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            TextView ct = Ui.text(a, code, 17, Color.WHITE, true); ct.setTypeface(Ui.font(Ui.W800)); Ui.num(ct);
             ct.setPadding(Ui.dp(12), Ui.dp(7), Ui.dp(12), Ui.dp(7)); ct.setBackground(Ui.round(Color.argb(150, 6, 10, 28), 10, Color.argb(90, 220, 232, 255)));
             ct.setTextIsSelectable(true);
             Button cp = Ui.button(a, Ui.L("Chép mã", "Copy code"), Ui.GHOST);

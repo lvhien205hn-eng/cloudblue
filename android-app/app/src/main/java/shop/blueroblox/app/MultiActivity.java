@@ -1181,7 +1181,7 @@ public class MultiActivity extends Activity {
             setBackgroundColor(Color.rgb(6, 12, 26));
             setContentDescription(Ui.L("Thanh đổi máy: vuốt lên hoặc xuống để qua máy khác", "Phone switcher: swipe up or down"));
             p.setTextAlign(Paint.Align.CENTER);
-            p.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            p.setTypeface(Ui.font(Ui.W700));
         }
 
         private float arrowH() { return Math.min(Ui.dp(40), getHeight() * 0.16f); }
