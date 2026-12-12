@@ -1,7 +1,8 @@
 // Quét máy VPS sắp/đã hết hạn → nhắn về Telegram của shop. Chạy tự động mỗi ngày (Vercel Cron).
-// Biến môi trường: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, (CRON_SECRET)
+// 12/12a (#111): thêm thư nhắc KHÁCH có máy hết hạn trong 48 giờ tới (chỉ khi đã cấu hình gửi thư — RESEND_API_KEY).
+// Biến môi trường: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, (CRON_SECRET), (RESEND_API_KEY, MAIL_FROM)
 // Lịch đặt trong vercel.json. Vercel tự gửi header Authorization: Bearer <CRON_SECRET> khi chạy cron.
-const { sb, tg, esc, whoAmI, same } = require("./_lib");
+const { sb, tg, esc, whoAmI, same, mail } = require("./_lib");
 
 const vnDate = iso => new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
 const daysLeft = iso => Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000);
@@ -135,6 +136,103 @@ async function relayCheck() {
   }
 }
 
+// 12/12a (#111) · Thư nhắc KHÁCH: máy hết hạn trong 48 giờ tới (Cloud Phone · Cloud thật · VPS GPU) — gộp 1 thư / khách / lần chạy.
+// Cron chạy 08:00 mỗi ngày → mỗi máy được nhắc 1–2 lần trước hạn (khoảng 1–2 ngày và trong ngày cuối).
+// Chỉ chạy khi đã cấu hình gửi thư (RESEND_API_KEY — đúng điều kiện của mail() trong _lib). Cả khối nằm trong try/catch riêng ở dưới:
+// lỗi ở đây KHÔNG làm hỏng phần báo Telegram. KHÔNG ghi địa chỉ thư, khoá hay nội dung lỗi của dịch vụ thư ra log.
+const XM_WIN = 48 * 3600000;                 // cửa sổ nhắc
+const XM_MAX = 60;                           // tối đa 60 thư / lần chạy (giữ trong hạn mức dịch vụ thư); ưu tiên khách có máy hết hạn sớm nhất
+const XM_BUDGET = 35000;                     // tổng thời gian dành cho phần thư (hàm được chạy tối đa 60 giây — vercel.json)
+const XM_SITE = "https://cloudblue.vn";
+const XM_SUBJECT = "[CloudBlue] Máy của bạn sắp hết hạn";
+const xmGap = () => { const g = Number(process.env.EXP_MAIL_GAP_MS); return process.env.EXP_MAIL_GAP_MS !== undefined && isFinite(g) && g >= 0 && g <= 5000 ? g : 550; };   // dịch vụ thư nhận ~2 thư/giây
+const xmOkEmail = s => typeof s === "string" && s.length <= 254 && /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(s);
+function xmLeft(iso, nowMs) {
+  const ms = new Date(iso).getTime() - nowMs;
+  if (!(ms > 0)) return "sắp hết hạn";
+  const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
+  return h >= 1 ? `còn ${h} giờ${m ? ` ${m} phút` : ""}` : `còn ${Math.max(1, m)} phút`;
+}
+function xmHtml(user, items, nowMs) {
+  const F = "font-family:'Be Vietnam Pro','Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif";
+  const rows = items.map(it => {
+    const red = new Date(it.exp).getTime() - nowMs <= 86400000;
+    return `<tr><td style="padding:12px 16px;border-top:1px solid #e3ecfa;${F}">`
+      + `<div style="font-size:12px;line-height:1.4;color:#4a5d82;font-weight:600">${esc(it.kind)}</div>`
+      + `<div style="font-size:16px;line-height:1.4;color:#0a1a3a;font-weight:700">${esc(it.name)}</div>`
+      + `<div style="font-size:14px;line-height:1.4;color:${red ? "#e0354f" : "#b26b00"};font-weight:700">${esc(xmLeft(it.exp, nowMs))}</div>`
+      + `<div style="font-size:12px;line-height:1.4;color:#4a5d82">Hết hạn lúc ${esc(vnDate(it.exp))}</div></td>`
+      + `<td style="padding:12px 16px;border-top:1px solid #e3ecfa;text-align:right;white-space:nowrap;${F}">`
+      + `<a href="${esc(it.link)}" style="display:inline-block;background:#2b6ef0;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;line-height:1.3;padding:10px 16px;border-radius:10px">Gia hạn ngay</a></td></tr>`;
+  }).join("");
+  return `<div style="background:#e6f3ff;padding:24px 12px;${F}">`
+    + `<div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #d6e6fb;border-radius:16px;overflow:hidden">`
+    + `<div style="background-color:#2b6ef0;background-image:linear-gradient(135deg,#2b6ef0,#1b7fd6);color:#ffffff;padding:18px 20px">`
+    + `<div style="font-size:13px;line-height:1.4;font-weight:600">CloudBlue</div>`
+    + `<div style="font-size:20px;line-height:1.3;font-weight:800">Máy của bạn sắp hết hạn</div></div>`
+    + `<div style="padding:16px 20px 8px;font-size:14px;line-height:1.5;color:#0a1a3a">Chào ${esc(user || "bạn")},<br>`
+    + `Bạn có <b>${items.length} máy</b> sẽ hết hạn trong 48 giờ tới. Gia hạn sớm để máy chạy liên tục, không bị gián đoạn.</div>`
+    + `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse">${rows}</table>`
+    + `<div style="padding:14px 20px 18px;font-size:12px;line-height:1.5;color:#4a5d82">Máy hết hạn sẽ bị tạm dừng; quá thời gian giữ máy thì máy và dữ liệu trên máy có thể bị xoá.<br>`
+    + `Bạn nhận thư này vì đang thuê máy tại <a href="${XM_SITE}" style="color:#2b6ef0">cloudblue.vn</a>.</div></div></div>`;
+}
+async function expiryMail(nowMs) {
+  if (!process.env.RESEND_API_KEY) return { off: true };            // chưa cấu hình gửi thư → bỏ qua êm, không đọc gì thêm
+  const t0 = Date.now(), from = new Date(nowMs).toISOString(), to = new Date(nowMs + XM_WIN).toISOString();
+  const err = [];
+  const [cps, vps] = await Promise.all([
+    // Cloud Phone + Cloud thật (bảng cloud_phones): đang chạy, không phải máy miễn phí; user_id = CHỦ máy (người được chia sẻ không nằm ở đây)
+    sb(`/rest/v1/cloud_phones?select=*&status=eq.active&is_free=not.is.true&expires_at=gt.${from}&expires_at=lte.${to}&order=expires_at&limit=1000`)
+      .catch(() => { err.push("cloud_phones"); return []; }),
+    // VPS GPU của khách (bảng vps_machines — cùng bảng phần báo Telegram ở dưới đang đọc)
+    sb(`/rest/v1/vps_machines?select=id,machine_name,expires_at,user_id,product_name&status=eq.active&expires_at=gt.${from}&expires_at=lte.${to}&order=expires_at&limit=1000`)
+      .catch(() => { err.push("vps_machines"); return []; })
+  ]);
+  const by = new Map();
+  const add = (uid, it) => {
+    if (!uid || !it.id || !isFinite(new Date(it.exp).getTime())) return;
+    if (!by.has(uid)) by.set(uid, []);
+    by.get(uid).push(it);
+  };
+  for (const p of Array.isArray(cps) ? cps : []) {
+    if (!p || p.is_free || p.locked) continue;                       // máy bị khoá / miễn phí: không nhắc
+    add(p.user_id, { id: p.id, exp: p.expires_at, kind: p.real_device ? "Cloud thật · Điện thoại thật" : `Cloud Phone${p.android ? ` · Android ${p.android}` : ""}`,
+      name: String(p.name || "").trim() || `Máy ${String(p.id).slice(0, 8)}`, link: `${XM_SITE}/#renew=${encodeURIComponent(p.id)}` });
+  }
+  for (const m of Array.isArray(vps) ? vps : []) {
+    if (!m) continue;
+    add(m.user_id, { id: m.id, exp: m.expires_at, kind: `VPS GPU${m.product_name ? ` · ${m.product_name}` : ""}`,
+      name: String(m.machine_name || "").trim() || `VPS ${String(m.id).slice(0, 8)}`, link: `${XM_SITE}/#renew=vps:${encodeURIComponent(m.id)}` });
+  }
+  const groups = [...by.entries()].map(([uid, items]) => {
+    items.sort((a, b) => new Date(a.exp) - new Date(b.exp));
+    return { uid, items, first: new Date(items[0].exp).getTime() };
+  }).sort((a, b) => a.first - b.first);
+  const machines = groups.reduce((s, g) => s + g.items.length, 0);
+  const out = { users: groups.length, machines, sent: 0, failed: 0, skipped: 0, left: 0 };
+  if (err.length) out.read_error = err;
+  if (!groups.length) return out;
+  const pick = groups.slice(0, XM_MAX);
+  out.left = groups.length - pick.length;
+  let prof = [];
+  try {
+    prof = await sb(`/rest/v1/profiles?select=id,email,username,locked&id=in.(${pick.map(g => encodeURIComponent(g.uid)).join(",")})`);
+  } catch (e) { out.read_error = (out.read_error || []).concat("profiles"); out.skipped = pick.length; return out; }
+  const P = new Map((Array.isArray(prof) ? prof : []).map(p => [p.id, p]));
+  const gap = xmGap();
+  for (let i = 0; i < pick.length; i++) {
+    if (Date.now() - t0 > XM_BUDGET) { out.left += pick.length - i; break; }
+    const g = pick[i], p = P.get(g.uid);
+    if (!p || p.locked || !xmOkEmail(p.email)) { out.skipped++; continue; }
+    try {
+      const r = await mail(p.email, XM_SUBJECT, xmHtml(p.username, g.items, nowMs));
+      if (r && r.id) out.sent++; else out.failed++;
+    } catch (e) { out.failed++; }
+    if (gap && i < pick.length - 1) await new Promise(ok => setTimeout(ok, gap));
+  }
+  return out;
+}
+
 module.exports = async (req, res) => {
   // Bảo vệ LUÔN BẬT: đúng CRON_SECRET (Vercel Cron tự gửi kèm; chạy tay thì ?key=) hoặc tài khoản admin đã đăng nhập.
   // Chưa đặt CRON_SECRET trên Vercel → lịch tự chạy hằng ngày bị chặn (đặt biến này là xong).
@@ -172,7 +270,11 @@ module.exports = async (req, res) => {
     let relay = null;
     try { relay = await relayCheck(); }
     catch (re) { console.error("vps-expiry-cron relayCheck", re); relay = { error: String((re && re.message) || re) }; }
-    return res.status(200).json({ ok: true, warned: warn.length, expired: expd.length, sent, relay });
+    // 12/12a (#111) · Thư nhắc khách trong try/catch riêng (không làm hỏng phần báo ở trên; log không chứa địa chỉ thư)
+    let mailRes = null;
+    try { mailRes = await expiryMail(Date.now()); }
+    catch (me) { console.error("vps-expiry-cron expiryMail", String((me && me.message) || me).replace(/[^\s@<>"']+@[^\s@<>"']+/g, "<email>").slice(0, 200)); mailRes = { error: true }; }
+    return res.status(200).json({ ok: true, warned: warn.length, expired: expd.length, sent, relay, mail: mailRes });
   } catch (e) {
     console.error("vps-expiry-cron", e);
     return res.status(500).json({ error: String(e && e.message || e) });
