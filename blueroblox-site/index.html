@@ -22944,7 +22944,7 @@ body.vtx-on #shop #grid>.m3-row[data-vhsolo]{grid-column:1/-1;justify-self:cente
   const tOf = v => { const t = Date.parse(v || ""); return Number.isFinite(t) ? t : null; };
   const safe = (f, d) => { try { const v = f(); return v === undefined ? d : v; } catch (e) { return d; } };
   const RM = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
-  VTX.classic = () => lsGet("cb_ui") === "classic";
+  VTX.classic = () => lsGet("cb_ui") !== "new";   // 12/12e (#115/#117): chủ shop chốt trang web GIAO DIỆN CŨ là mặc định — giao diện mới đủ chỉ khi cb_ui = "new"
   VTX.want = () => !!me() && !VTX.classic() && !document.body.classList.contains("admin-page");
 
   // ---- icon nét kiểu Lucide (không dùng emoji làm icon trong giao diện mới)
@@ -23751,14 +23751,14 @@ body.vtx-on #shop #grid>.m3-row[data-vhsolo]{grid-column:1/-1;justify-self:cente
     else if (k === "logout") { const x = $i("btn-logout"); if (x) x.click(); }
   }
   VTX.setClassic = on => {
-    lsSet("cb_ui", on ? "classic" : null); VTX.sync(); uiLink();
+    lsSet("cb_ui", on ? "classic" : "new"); VTX.sync(); uiLink();
     try { scrollTo(0, 0); } catch (e) {}
-    try { toast(on ? L("Đã chuyển về giao diện cũ — bật lại ở chân trang: “Dùng giao diện mới”.", "Switched to the classic layout — turn the new one back on from the page footer.") : L("Đã bật giao diện mới.", "The new layout is on.")); } catch (e) {}
+    try { toast(on ? L("Đã chuyển về giao diện cũ.", "Switched to the classic layout.") : L("Đã bật giao diện mới.", "The new layout is on.")); } catch (e) {}
   };
   function uiLink() {                         // chân trang: "Dùng giao diện mới" (giao diện cũ) / "Dùng giao diện cũ" (giao diện mới)
     const ul = document.querySelector("footer ul"); if (!ul) return;
     let li = $i("vtx-ui-li");
-    if (!me() || document.body.classList.contains("admin-page")) { if (li) li.hidden = true; return; }
+    if (!me() || document.body.classList.contains("admin-page") || VTX.classic()) { if (li) li.hidden = true; return; }   // 12/12e: giao diện cũ là mặc định → không mời sang giao diện mới
     if (!li) {
       li = document.createElement("li"); li.id = "vtx-ui-li"; li.setAttribute("data-noi18n", ""); ul.appendChild(li);
       li.addEventListener("click", e => { if (e.target.closest && e.target.closest("button")) VTX.setClassic(!VTX.classic()); });
