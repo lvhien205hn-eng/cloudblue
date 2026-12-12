@@ -24,6 +24,13 @@ final class Home {
     /** Tab của từng sản phẩm trong MainActivity — giữ số cũ 1 / 3 / 4 cho mọi lối nhảy cũ (vpsAuto, "Thuê thêm"…); Cloud thật là tab mới. */
     static final int[] TAB = {1, 3, 4, MainActivity.T_REAL};
 
+    /** "Phù hợp cho…" của đầu mục sản phẩm — đúng phần sau dấu "—" trong câu mô tả mặc định của SPEC 1.2 (không bịa tính năng). */
+    static final String[][][] FITS = {
+            {{"Treo game", "Idle games"}, {"Nuôi tài khoản", "Farm accounts"}},
+            {{"Chơi game", "Gaming"}, {"Làm đồ hoạ", "Design work"}},
+            {{"Chạy tool", "Run tools"}, {"Treo phần mềm", "Keep software running 24/7"}},
+            {{"Điện thoại thật", "A real phone"}, {"Điều khiển từ xa", "Remote control"}}};
+
     static String name(int k) { return Ui.L(PROD[k][1], PROD[k][3]); }
     static String sub(int k) { return Ui.L(PROD[k][2], PROD[k][4]); }
     /** Tab t thuộc sản phẩm nào của trang Thuê máy (-1 = không phải trang Thuê máy). */
@@ -127,6 +134,7 @@ final class Home {
         int stCol;
         long exp, hold;            // hết hạn · quá hạn nhưng còn giữ máy tới (0 = không)
         boolean run, shared, renewable;
+        int lv;                    // mức lúc vẽ (đổi mức → Trang chủ vẽ lại để xếp lại chồng thẻ)
         /** 2 = ĐỎ (≤ 24 giờ / quá hạn còn giữ) · 1 = VÀNG (≤ 48 giờ) · 0 = thường. */
         int lvl() {
             long now = System.currentTimeMillis(), rem = exp - now;

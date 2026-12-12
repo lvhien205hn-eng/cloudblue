@@ -54,6 +54,10 @@ public class MainActivity extends Activity {
     private final TextView[] nav = new TextView[5];
     /** 12/12a (VTX2 · #107–#111) · tab mới của giao diện "Ví Thẻ Xếp": 5 Trang chủ · 6 Cloud thật — GIỮ NGUYÊN số cũ 0 · 1 · 2 · 3 · 4. */
     static final int T_HOME = 5, T_REAL = 6;
+    /** true = giao diện mới (mặc định) · false = khách chọn "Dùng giao diện cũ" (Tài khoản › Giao diện) → bố cục cũ Y NGUYÊN (SPEC 1.8). */
+    boolean vtx = true;
+    private final TextView[] vnav = new TextView[5];             // thanh dưới mới: Trang chủ · Máy của tôi · Thuê máy · Nạp tiền · Tài khoản
+    private static final int[] VNAV = {T_HOME, 0, 1, -1, 2};     // tab của từng mục (-1 = Nạp tiền: mở hộp nạp, không giữ tab)
     private int tab = 0;
     private boolean loaded = false;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -181,6 +185,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Ui.init(this);
+        vtx = !Ui.classic(this);                    // 12/12a (VTX2 · 1.8): "Dùng giao diện cũ" → bố cục cũ y nguyên
         StreamPool.init(this);                      // 04/12d · đăng ký theo dõi nền/hiện cho bể giữ kết nối 5 phút
         if (!Api.loggedIn()) { toLogin(); return; }
         Ui.edgeToEdge(this);
@@ -241,7 +246,8 @@ public class MainActivity extends Activity {
         bar.setPadding(Ui.dp(6), Ui.dp(5), Ui.dp(6), Ui.dp(5));
         bar.setElevation(Ui.dp(6));
         String[][] items = {{"📱", Ui.L("Máy của tôi", "My devices")}, {"☁️", "Cloud Phone"}, {"👤", Ui.L("Tài khoản", "Account")}, {"🖥️", "VPS GPU"}, {"⚡", "VPS NVMe"}};
-        for (int i : new int[]{0, 1, 3, 4, 2}) {                      // 21/11e: tab VPS GPU (số 3) · 27/11: tab VPS NVMe (số 4) — đứng trước Tài khoản
+        if (vtx) vtxBar(bar);                                          // 12/12a (VTX2 · §7): thanh dưới 5 mục mới — số tab cũ giữ nguyên
+        else for (int i : new int[]{0, 1, 3, 4, 2}) {                    // 21/11e: tab VPS GPU (số 3) · 27/11: tab VPS NVMe (số 4) — đứng trước Tài khoản
             final int t = i;
             TextView n = Ui.text(this, items[i][0] + "\n" + items[i][1], Api.SHOP ? 10 : 12, Ui.MUTED, true);   // 5 tab → chữ nhỏ hơn chút cho vừa màn hẹp
             n.setMaxLines(2);
@@ -263,14 +269,25 @@ public class MainActivity extends Activity {
 
         askNotifyPermission();
         Updater.check(this, false);                 // có bản app mới → hiện thông báo cập nhật ngay trong app
-        show(getIntent().getIntExtra("tab", 0));
+        takeExtras(getIntent());                    // 12/12a (VTX2 · #111): mở từ thông báo nhắc hạn ("Gia hạn") / màn điều khiển ("Nạp")
+        show(getIntent().getIntExtra("tab", vtx ? T_HOME : 0));
         refresh();
+    }
+
+    /** 12/12a (VTX2): MainActivity là singleTask — bấm "Gia hạn" trên thông báo / dải màn điều khiển khi app đang mở → tới đây. */
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        if (i == null || destroyed) return;
+        takeExtras(i);
+        if (i.hasExtra("tab")) { int t = i.getIntExtra("tab", tab); i.removeExtra("tab"); if (t != tab) show(t); }
+        pendingGo();
     }
 
     private final Reboots.Watch rbWatch = (pid, done, ok, msg) -> {      // 16/11c: máy bắt đầu / xong khởi động lại → vẽ lại thẻ máy
         if (destroyed) return;
         phonesSig = null;
         if (tab == 0) renderPhones();
+        else if (tab == T_HOME) { homeSig = null; renderHome(); }
         if (done && resumed) Ui.toast(this, (ok ? "✅ " : "⚠ ") + msg);
     };
 
@@ -286,6 +303,8 @@ public class MainActivity extends Activity {
         PlayPay.resume(this, this::credited);       // ▶️ bản CH Play: đã trả tiền Google Play mà chưa cộng (mất mạng / tắt app) → gửi lại
         h.removeCallbacks(vis);
         h.postDelayed(vis, 400);                    // quay lại màn này → bật lại hình các ô đang hiện
+        h.removeCallbacks(homeTk);
+        if (tab == T_HOME) h.postDelayed(homeTk, 1000);   // 12/12a (VTX2 · #111): đếm ngược hết hạn từng giây
     }
 
     @Override protected void onPause() {
@@ -296,6 +315,7 @@ public class MainActivity extends Activity {
         PlayPay.pause(this);
         h.removeCallbacks(poll);
         h.removeCallbacks(vis);
+        h.removeCallbacks(homeTk);
         for (LivePreview lp : previews.values()) lp.pause();   // rời màn (vào điều khiển, ra ngoài…) → tắt hết hình xem trước
     }
 
@@ -342,13 +362,16 @@ public class MainActivity extends Activity {
             boolean priceNew = priceSig != null && !psig.equals(priceSig);
             priceSig = psig;
             balTop.setText("💰 " + Ui.vnd(prof.optDouble("balance", 0)));
+            if (wBal != null) wBal.setText(Ui.tnum(Ui.vnd(prof.optDouble("balance", 0))));   // VTX2: số dư trên Thẻ ví đổi tại chỗ
             if (System.currentTimeMillis() - Blue.at > 60_000L) Blue.load(this::blueChanged);
             if (System.currentTimeMillis() - Offers.at > 120_000L) Offers.load(this::offersChanged);
             if (Drop.on() && System.currentTimeMillis() - Drop.at > (Drop.live() ? 15_000L : 45_000L)) Drop.load(this::dropChanged);   // ⚡ đợt phát mã
             if (Api.SHOP && System.currentTimeMillis() - RealPhone.at > 60_000L) RealPhone.load(this::realChanged);   // 📱 máy thật (SQL v70)
             if (Api.SHOP && System.currentTimeMillis() - QtyDisc.at > 60_000L) QtyDisc.load(this::qdChanged);        // 05/12 · G: giảm giá theo số lượng
             ExpiryAlarm.schedule(this, phones);
-            if (tab == 0) {
+            if (tab == T_HOME) homeData();                      // 12/12a (VTX2): Trang chủ — chồng thẻ không đổi thì chỉ cập nhật chữ, không vẽ lại
+            else if (tab == T_REAL) { if (!loaded || priceNew) renderReal(); else hubPaint(); }
+            else if (tab == 0) {
                 if (phonesSig().equals(phonesSig)) tick();      // không có gì đổi → chỉ cập nhật chữ thời hạn (ô xem trước chạy liền, không nháy)
                 else renderPhones();
             }
@@ -357,6 +380,8 @@ public class MainActivity extends Activity {
             else if (tab == 4) { if (!loaded || prof.optDouble("balance", 0) != vmBal) renderVm(); }     // VPS NVMe: như trên
             else if (!loaded || priceNew) renderRent();          // lần đầu / bảng giá vừa đổi: vẽ lại bảng thuê với giá và giới hạn thật
             loaded = true;
+            hubPaint();                                          // VTX2: giá "Từ X đ/ngày" + tồn kho của 4 sản phẩm cập nhật tại chỗ
+            pendingGo();                                         // VTX2: "Gia hạn" từ thông báo / màn điều khiển chờ dữ liệu
             boolean pending = false;
             for (int i = 0; i < phones.length(); i++) if ("pending".equals(phones.optJSONObject(i).optString("status"))) pending = true;
             if (resumed) h.postDelayed(poll, pending ? 8000 : 30000);    // đang ở màn khác → thôi tự tải lại (quay về onResume tải ngay)
@@ -380,6 +405,8 @@ public class MainActivity extends Activity {
         boolean mine = false;
         for (int i = 0; i < phones.length(); i++) if (RealPhone.isReal(phones.optJSONObject(i))) mine = true;
         if (tab == 1) renderRent(); else if (tab == 0 && mine) renderPhones();
+        else if (tab == T_REAL) renderReal(); else if (tab == T_HOME && mine) { homeSig = null; renderHome(); }   // VTX2
+        hubPaint();
     }
 
     /** 05/12 · G: cấu hình giảm giá theo số lượng thay đổi → vẽ lại trang Thuê máy. */
@@ -390,6 +417,8 @@ public class MainActivity extends Activity {
         if (sig.equals(qdSig)) return;
         qdSig = sig;
         if (loaded && tab == 1) renderRent();
+        if (loaded && tab == T_REAL) renderReal();               // VTX2: mục Cloud thật (thẻ BlueReal có nhãn giảm giá)
+        hubPaint();
     }
 
     /** Vừa thuê máy thật → về "Máy của tôi" xem máy đang chuẩn bị, tải lại vài lần cho tới khi máy chạy. */
@@ -419,6 +448,7 @@ public class MainActivity extends Activity {
         offersSig = sig;
         if (!loaded) return;
         if (tab == 0) renderPhones(); else if (tab == 1 && Api.SHOP) renderRent();
+        else if (tab == T_HOME) { homeSig = null; renderHome(); }   // VTX2: "n mã giảm giá" trên Thẻ ví + ô ưu đãi
     }
     /** Mở trang Thuê máy ở chế độ dùng thử. */
     void openTrial() {
@@ -481,6 +511,7 @@ public class MainActivity extends Activity {
         boolean on = Blue.on(); int todo = Blue.todo();
         blueTop.setVisibility(on ? View.VISIBLE : View.GONE);
         if (on) blueTop.setText("💎 " + Blue.n(Blue.bal()) + (todo > 0 ? " •" : ""));
+        if (wBlue != null) { wBlue.setVisibility(on ? View.VISIBLE : View.GONE); if (on) wBlue.setText(Ui.tnum("💎 " + Blue.n(Blue.bal()) + " Blue")); }   // VTX2: chip trên Thẻ ví
         if (blueAcc != null && blueAcc.isAttachedToWindow())
             blueAcc.setText(on ? "💎 " + Blue.n(Blue.bal()) + " Blue" + (todo > 0 ? Ui.L("  ·  " + todo + " nhiệm vụ nhận được", "  ·  " + todo + " mission(s) ready") : "") : "");
         if (tab == 1 && loaded && Api.SHOP && rentUpd != null) rentUpd.run();
@@ -508,18 +539,28 @@ public class MainActivity extends Activity {
     }
 
     void show(int t) {
+        if (!vtx && (t == T_HOME || t == T_REAL)) t = t == T_REAL && Api.SHOP ? 1 : 0;   // giao diện cũ: không có Trang chủ · Cloud thật nằm trong trang Cloud Phone
+        if (!Api.SHOP && t == T_REAL) t = T_HOME;
         if (!Api.SHOP && (t == 1 || t == 3 || t == 4)) t = 0;     // không mua trong app → không có màn Cloud Phone / VPS GPU / VPS NVMe
         if (t == 1 && tab != 1) rentPicked = false;     // vào lại trang Thuê máy → chưa chọn gói, chưa hiện tiền
+        final int was = tab;
         tab = t;
         try { getIntent().putExtra("tab", t); } catch (Exception ignored) { }   // 16/11: màn vẽ lại (Sáng/Tối, cỡ giao diện, xoay máy) → ở lại tab này
-        for (int i = 0; i < nav.length; i++) {
+        if (vtx) vtxNav(t);
+        else for (int i = 0; i < nav.length; i++) {
             nav[i].setTextColor(i == t ? Ui.SKY : Ui.MUTED);
             nav[i].setBackground(i == t ? Ui.round(Ui.LIGHT ? Color.argb(28, 43, 110, 240) : Color.argb(40, 90, 175, 255), 99, 0) : null);
         }
-        if (t != 0) { releasePreviews(); phonesSig = null; ticks.clear(); }     // sang tab khác → tắt hẳn hình xem trước (đỡ pin + mạng)
+        if (t != 0 && t != T_HOME) { releasePreviews(); phonesSig = null; ticks.clear(); }     // sang tab khác → tắt hẳn hình xem trước (đỡ pin + mạng)
+        if (t != T_HOME) { homeSig = null; homeStack = null; wBal = null; wBlue = null; h.removeCallbacks(homeTk); }
+        else { phonesSig = null; ticks.clear(); }
+        if (t == 0) homeSig = null;
+        if (Home.prodOfTab(t) >= 0) getSharedPreferences("ui", MODE_PRIVATE).edit().putInt("vtx_hub", t).apply();   // VTX2: "Thuê máy" mở lại đúng sản phẩm vừa xem
         if (t == 3) PcVps.tErrAt = 0;                    // vào tab VPS GPU → đọc lại bảng giá (kể cả lần trước lỗi)
         if (t == 4) VmNvme.infoErrAt = 0;                // vào tab VPS NVMe → như trên
-        if (t == 0) renderPhones(); else if (t == 1) renderRent(); else if (t == 3) renderVps(); else if (t == 4) renderVm(); else renderAccount();
+        if (t == T_HOME) renderHome(); else if (t == T_REAL) renderReal();
+        else if (t == 0) renderPhones(); else if (t == 1) renderRent(); else if (t == 3) renderVps(); else if (t == 4) renderVm(); else renderAccount();
+        if (vtx && was != t) Ui.fadeIn(content, 150);   // VTX2 · #110: đổi tab crossfade 150ms (tắt hoạt ảnh → hiện ngay)
     }
 
     // ---------------- TAB VPS GPU (21/11e) ----------------
@@ -544,7 +585,7 @@ public class MainActivity extends Activity {
     }
 
     /** Bảng giá VPS GPU vừa tải / vừa mua xong → vẽ lại nếu đang ở tab VPS GPU. */
-    void vpsChanged() { if (!destroyed && tab == 3) renderVps(); vpsGrid(); }      // 22.11c: + lưới "Xem tất cả" (ô VPS GPU)
+    void vpsChanged() { if (!destroyed && tab == 3) renderVps(); vpsGrid(); homeMachines(); hubPaint(); }      // 22.11c: + lưới "Xem tất cả" (ô VPS GPU) · VTX2: Trang chủ + giá 4 sản phẩm
 
     // ---------------- TAB VPS NVMe (27/11) — VmNvme.tab dựng nội dung (như tab VPS GPU) ----------------
     private ScrollView vmSv = null;
@@ -567,12 +608,13 @@ public class MainActivity extends Activity {
     }
 
     /** Bảng giá / lựa chọn VPS NVMe vừa đổi → vẽ lại nếu đang ở tab VPS NVMe. */
-    void vmChanged() { if (!destroyed && tab == 4) renderVm(); }
+    void vmChanged() { if (!destroyed && tab == 4) renderVm(); hubPaint(); }
 
     /** "VPS NVMe của tôi" vừa tải lại sau 1 thao tác (gia hạn, nâng cấp, đổi tên…) → vẽ lại trang đang mở. */
     void vmMineChanged() {
         if (destroyed) return;
         if (tab == 0) { phonesSig = null; renderPhones(); } else if (tab == 4) renderVm();
+        else if (tab == T_HOME) { homeSig = null; renderHome(); }      // VTX2
     }
 
     private ScrollView page(LinearLayout body) {
@@ -580,6 +622,10 @@ public class MainActivity extends Activity {
         ScrollView sv = Ui.scroll(this, body);
         content.removeAllViews();
         content.addView(sv, new FrameLayout.LayoutParams(-1, -1));
+        prodTiles.clear();                                  // VTX2: ô giá 4 sản phẩm của trang cũ đã bỏ
+        prodTiles.addAll(newTiles);
+        newTiles.clear();
+        if (vtx && Home.prodOfTab(tab) >= 0) hubHead(body, sv);   // VTX2 · #109: đầu trang Thuê máy 4 sản phẩm + thanh phân đoạn dính trên
         return sv;
     }
 
@@ -1010,6 +1056,7 @@ public class MainActivity extends Activity {
             gridCells.clear();
             gridTicks.clear();
             if (!isFinishing() && tab == 0) renderPhones();     // ô xem trước về lại thẻ máy trong danh sách
+            else if (!isFinishing() && tab == T_HOME) { homeSig = null; renderHome(); }   // VTX2: về lại thẻ bung ở Trang chủ
         });
         gridDlg = d;
         gridRoot = root;
@@ -1277,10 +1324,13 @@ public class MainActivity extends Activity {
         return c;
     }
 
-    void renew(JSONObject p) {
-        if (RealPhone.isReal(p)) { RealPhone.renew(this, p); return; }      // 28/11 · SQL v70: máy thật gia hạn theo giá / ngày của mẫu máy
+    void renew(JSONObject p) { renew(p, 0); }
+
+    /** pre = số ngày chọn sẵn (12/12a · VTX2 2.4 "Gia hạn nhanh" +7 / +30) — 0 = như cũ (30 ngày). */
+    void renew(JSONObject p, int pre) {
+        if (RealPhone.isReal(p)) { RealPhone.renew(this, p, pre); return; }      // 28/11 · SQL v70: máy thật gia hạn theo giá / ngày của mẫu máy
         int max = price.optInt("max_days", 365);
-        final int[] days = {Math.min(30, max)};
+        final int[] days = {pre > 0 && pre <= max ? pre : Math.min(30, max)};
         LinearLayout c = Ui.col(this, 12);
         c.addView(Ui.muted(this, p.optInt("ram") + "GB · " + p.optInt("cpu") + Ui.L(" nhân", " cores") + SwitchAndroid.paidTag(p) + " · " + left(parseTime(p.optString("expires_at")))));
         if (!SwitchAndroid.paidTag(p).isEmpty()) {          // 22/11 · SQL v49b: gia hạn lúc TẠM hạ → cấu hình đã mua hạ theo cấu hình đang chạy
@@ -1877,7 +1927,7 @@ public class MainActivity extends Activity {
                 "3 steps: Android version → plan → days. Fresh device with Play Store.")), Ui.fill());
         promo(body, false);                         // 🎡 vòng quay may mắn — dải gọn, bấm là mở · khách ẩn / hiện được (16/11)
         if (Api.SHOP) {                             // 28/11 · SQL v70: 📱 BlueReal — thuê điện thoại THẬT (admin mở bán ≥ 1 mẫu máy)
-            if (RealPhone.on()) body.addView(RealPhone.card(this), Ui.fill());
+            if (RealPhone.on() && !vtx) body.addView(RealPhone.card(this), Ui.fill());   // VTX2 · #109: Cloud thật có mục riêng trong Thuê máy
             if (System.currentTimeMillis() - RealPhone.at > 60_000L) RealPhone.load(this::realChanged);
             if (System.currentTimeMillis() - QtyDisc.at > 60_000L) QtyDisc.load(this::qdChanged);
             if (System.currentTimeMillis() - CpTest.at > 60_000L) {     // 11/12d · 🧪 đọc nền settings nếu cũ > 60 giây
@@ -2669,6 +2719,16 @@ public class MainActivity extends Activity {
         if (Api.SHOP && Offers.on())                    // bản có ô ưu đãi / vòng quay ở đầu trang — công tắc thật (16/11c)
             s.addView(Ui.toggle(this, "🎁 " + Ui.L("Ô ưu đãi · vòng quay ở đầu trang", "Offers · lucky wheel on top"),
                     Ui.L("Tắt nếu muốn trang gọn hơn.", "Turn off for a cleaner screen."), !promoHidden(), on -> setPromoHidden(!on)), Ui.fill());
+        // 12/12a (VTX2 · 1.8): lối lùi an toàn — bật = bố cục cũ Y NGUYÊN (thanh dưới cũ, trang máy cũ, bảng công cụ cũ); tắt = giao diện mới
+        s.addView(Ui.toggle(this, "🧩 " + Ui.L("Dùng giao diện cũ", "Use the classic layout"),
+                Ui.classic(this) ? Ui.L("Tắt để dùng giao diện mới: Trang chủ, Thẻ ví, chồng thẻ máy, ngăn kéo công cụ.", "Turn off for the new design: Home, wallet card, card stack, tools drawer.")
+                        : Ui.L("Bố cục trước đây (thanh dưới cũ, bảng công cụ cũ) — đổi lại lúc nào cũng được.", "The previous layout (old bottom bar and tools sheet) — switch back any time."),
+                Ui.classic(this), on -> {
+                    if (on == Ui.classic(this) || destroyed || isFinishing()) return;
+                    Ui.setClassic(this, on);
+                    getIntent().putExtra("tab", 2);         // vẽ lại cả màn, ở lại Tài khoản
+                    h.postDelayed(() -> { if (!destroyed && !isFinishing()) recreate(); }, 220);   // công tắc kịp trượt xong rồi mới vẽ lại
+                }), Ui.fill());
         return s;
     }
 
@@ -2732,7 +2792,8 @@ public class MainActivity extends Activity {
         LinearLayout s = Ui.card(this);
         s.addView(Ui.h2(this, Ui.L("Cài đặt", "Settings")));
         s.addView(Ui.toggle(this, "🔔 " + Ui.L("Nhắc khi máy sắp hết hạn", "Expiry reminders"),
-                Ui.L("Nhắc trước 1 ngày và 1 giờ khi máy sắp hết hạn.", "Reminds you 1 day and 1 hour before a phone expires."),
+                Ui.L("Nhắc trước 48 · 36 · 24 · 18 · 12 · 6 · 3 · 1 giờ và 15 phút khi máy sắp hết hạn (cả VPS) — nhiều máy cùng lúc gộp 1 thông báo, bấm \"Gia hạn\" là mở đúng máy.",
+                        "Reminds you 48 · 36 · 24 · 18 · 12 · 6 · 3 · 1 hours and 15 minutes before a machine expires (VPS too) — machines due together share one notification; \"Renew\" opens the right one."),
                 ExpiryAlarm.enabled(this), on -> { ExpiryAlarm.setEnabled(this, on); ExpiryAlarm.schedule(this, phones); }), Ui.fill());
         body.addView(s, Ui.fill());
 
@@ -3045,6 +3106,955 @@ public class MainActivity extends Activity {
     void openWeb(String u) {
         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); }
         catch (Exception e) { Ui.toast(this, u); }
+    }
+
+    // ================================================================ 12/12a · VTX2 "Ví Thẻ Xếp" (#107–#111) — giao diện mới
+    // Trang chủ (Thẻ ví · cảnh báo hết hạn · chồng thẻ máy · Thuê thêm máy) + Thuê máy 4 sản phẩm. Mã giao diện cũ GIỮ NGUYÊN:
+    // khách bật "Dùng giao diện cũ" (Tài khoản › Giao diện) → vtx = false → mọi màn chạy y như trước.
+    private String homeSig = null;                       // chữ ký chồng thẻ đang vẽ (giống → chỉ cập nhật chữ thời hạn, không vẽ lại)
+    private ScrollView homeSv = null;
+    private String homeFilter = "all", homeQ = "";       // lọc + ô tìm của chồng thẻ (trong phiên)
+    private static boolean warnFolded = false;           // "Thu gọn" thanh cảnh báo: chỉ trong phiên này — mở app lần sau lại hiện đủ (#111)
+    private final java.util.ArrayList<Runnable> homeTicks = new java.util.ArrayList<>(), stackTicks = new java.util.ArrayList<>();
+    private final Runnable homeTk = this::homeTick;
+    private LinearLayout homeStack = null;
+    private java.util.List<Home.Mach> homeAll = new java.util.ArrayList<>();
+    private TextView wBal = null, wBlue = null;          // số dư · chip 💎 trên Thẻ ví (cập nhật tại chỗ)
+    private long homeLoadAt = 0;
+    private String pendRenew = null;                     // "Gia hạn" từ thông báo / màn điều khiển → chờ dữ liệu rồi mở đúng hộp gia hạn
+    private boolean pendTop = false;
+    private int pendTry = 0;
+
+    /** Ô "Từ X đ/ngày" + tồn kho của 1 sản phẩm (cập nhật tại chỗ khi bảng giá / kho tải xong). */
+    private static final class ProdTile {
+        final int k; final TextView price, stock;
+        ProdTile(int k, TextView price, TextView stock) { this.k = k; this.price = price; this.stock = stock; }
+    }
+    private final java.util.ArrayList<ProdTile> prodTiles = new java.util.ArrayList<>(), newTiles = new java.util.ArrayList<>();
+
+    /** Thanh dưới 5 mục (SPEC §7). Bản không bán trong app: ẩn Thuê máy + Nạp tiền. */
+    private void vtxBar(LinearLayout bar) {
+        String[][] it = {{"🏠", Ui.L("Trang chủ", "Home")}, {"📱", Ui.L("Máy của tôi", "My devices")}, {"🛒", Ui.L("Thuê máy", "Rent")},
+                {"💳", Ui.L("Nạp tiền", "Top up")}, {"👤", Ui.L("Tài khoản", "Account")}};
+        for (int i = 0; i < it.length; i++) {
+            final int k = i;
+            TextView n = Ui.text(this, it[i][0] + "\n" + it[i][1], Api.SHOP ? 10.5f : 12, Ui.MUTED, true);
+            n.setMaxLines(2);
+            n.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            n.setGravity(Gravity.CENTER);
+            n.setPadding(0, Ui.dp(8), 0, Ui.dp(8));
+            n.setContentDescription(it[i][1]);
+            n.setOnClickListener(v -> {
+                if (VNAV[k] < 0) { openTopup(); return; }                       // Nạp tiền: mở hộp nạp, không đổi tab
+                boolean here = k == 2 ? Home.prodOfTab(tab) >= 0 : VNAV[k] == tab;
+                if (here) { View c0 = content.getChildAt(0); if (c0 instanceof ScrollView) ((ScrollView) c0).smoothScrollTo(0, 0); return; }   // bấm lại mục đang mở → lên đầu trang
+                show(k == 2 ? hubTab() : VNAV[k]);
+            });
+            Ui.ripple(n, Color.TRANSPARENT, 99, 0);
+            Ui.press(n);
+            vnav[i] = n;
+            if (!Api.SHOP && (k == 2 || k == 3)) n.setVisibility(View.GONE);
+            bar.addView(n, Ui.weight(1));
+        }
+    }
+
+    private void vtxNav(int t) {
+        for (int i = 0; i < vnav.length; i++) {
+            TextView n = vnav[i];
+            if (n == null) continue;
+            boolean on = i == 2 ? Home.prodOfTab(t) >= 0 : VNAV[i] == t;
+            n.setTextColor(on ? Ui.SKY : Ui.MUTED);
+            if (on) n.setBackground(Ui.round(Ui.LIGHT ? Color.argb(28, 43, 110, 240) : Color.argb(40, 90, 175, 255), 99, 0));
+            else Ui.ripple(n, Color.TRANSPARENT, 99, 0);
+        }
+    }
+
+    /** "Thuê máy" mở lại đúng sản phẩm khách xem lần trước (mặc định Cloud Phone). */
+    private int hubTab() {
+        int t = getSharedPreferences("ui", MODE_PRIVATE).getInt("vtx_hub", 1);
+        return Home.prodOfTab(t) >= 0 ? t : 1;
+    }
+
+    // ---------------- mở từ thông báo nhắc hạn / màn điều khiển ----------------
+    /** Đọc "renew" (khoá máy) / "topup" từ Intent rồi XOÁ khỏi Intent (vẽ lại màn không mở lại lần nữa). */
+    private void takeExtras(Intent i) {
+        if (i == null) return;
+        try {
+            String r = i.getStringExtra("renew");
+            if (r != null && !r.isEmpty()) { pendRenew = r; pendTry = 0; }
+            if (i.getBooleanExtra("topup", false)) pendTop = true;
+            i.removeExtra("renew");
+            i.removeExtra("topup");
+        } catch (Exception ignored) { }
+    }
+
+    /** Dữ liệu đã tải → mở hộp nạp / đúng hộp gia hạn đang chờ. Chưa thấy máy (danh sách VPS chưa tải) → tải rồi thử lại, tối đa 3 lần. */
+    private void pendingGo() {
+        if (destroyed || !loaded || isFinishing()) return;
+        if (pendTop) { pendTop = false; if (Api.SHOP) openTopup(); }
+        final String k = pendRenew;
+        if (k == null) return;
+        if (renewKey(k)) { pendRenew = null; return; }
+        if (++pendTry > 3) {
+            pendRenew = null;
+            Ui.toast(this, Ui.L("Không tìm thấy máy cần gia hạn — có thể máy đã bị xoá.", "Couldn't find that machine — it may have been deleted."));
+            return;
+        }
+        homeLoadAt = 0; PcVps.mineAt = 0; VmNvme.mineAt = 0;
+        homeLoad();
+        h.postDelayed(this::pendingGo, 2500);
+    }
+
+    /** Mở hộp gia hạn theo khoá máy: mã Cloud Phone / Cloud thật · "pc:<mã máy PC>" (VPS GPU — máy ảo VPS ảo hoá cũng mở bằng mã máy PC)
+     *  · "vm:<mã VPS ảo hoá>". true = đã xử lý (mở hộp / báo không gia hạn được) · false = chưa thấy máy trong dữ liệu đã tải. */
+    boolean renewKey(String k) {
+        if (k == null || k.isEmpty() || !Api.SHOP) return true;
+        if (k.startsWith("pc:") || k.startsWith("vm:")) {
+            final String id = k.substring(3);
+            if (k.startsWith("pc:")) {
+                JSONArray it = PcVps.mineItems();
+                for (int i = 0; i < it.length(); i++) {
+                    JSONObject x = it.optJSONObject(i), pc = x == null ? null : x.optJSONObject("pc");
+                    if (pc != null && id.equals(pc.optString("id"))) { if (!PcVps.renewItem(this, x)) noRenew(); return true; }
+                }
+            }
+            JSONArray vm = VmNvme.items();
+            for (int i = 0; i < vm.length(); i++) {
+                JSONObject v = vm.optJSONObject(i);
+                if (v != null && (id.equals(v.optString("id")) || id.equals(v.optString("pc")))) { if (!VmNvme.renewItem(this, v)) noRenew(); return true; }
+            }
+            return false;
+        }
+        for (int i = 0; i < phones.length(); i++) {
+            JSONObject p = phones.optJSONObject(i);
+            if (p == null || !k.equals(p.optString("id"))) continue;
+            String st = p.optString("status");
+            if (p.optBoolean("shared", false) || locked(p) || !("active".equals(st) || "expired".equals(st))) noRenew();
+            else renew(p, 0);
+            return true;
+        }
+        return false;
+    }
+
+    private void noRenew() { Ui.toast(this, Ui.L("Máy này hiện không gia hạn trong app được.", "This machine can't be renewed in the app right now.")); }
+
+    /** Gia hạn 1 máy của chồng thẻ / thanh cảnh báo — đúng hộp gia hạn hiện có của từng sản phẩm. */
+    private void renewMach(Home.Mach m) {
+        if (m == null || !Api.SHOP) return;
+        if (m.prod == 1) { if (!PcVps.renewItem(this, m.o)) noRenew(); }
+        else if (m.prod == 2) { if (!VmNvme.renewItem(this, m.o)) noRenew(); }
+        else renew(m.o, 0);
+    }
+
+    // ---------------- dữ liệu Trang chủ ----------------
+    /** Tải lại (30 giây / lần) khi đang ở Trang chủ: chồng thẻ không đổi → chỉ cập nhật chữ (ô xem trước chạy liền, không nháy). */
+    private void homeData() {
+        homeLoad();
+        if (homeSig != null && homeSig.equals(homeSigNow())) { tick(); homeTick(); }
+        else renderHome();
+    }
+
+    private String homeSigNow() {
+        return phonesSig() + "\n#" + Home.sig(Home.machines(this)) + "#" + isCtv() + prof.optInt("ctv_discount") + "#" + Offers.on();
+    }
+
+    /** Danh sách VPS GPU / VPS ảo hoá (chồng thẻ + nhắc hạn) + bảng giá 4 sản phẩm — tải nền, tối đa 1 lần / 15 giây. */
+    private void homeLoad() {
+        long now = System.currentTimeMillis();
+        if (now - homeLoadAt < 15000) return;
+        homeLoadAt = now;
+        PcVps.loadMine(this, this::homeMachines);
+        if (!VmNvme.mineLoading && !VmNvme.missing && (VmNvme.mine == null || now - VmNvme.mineAt > 15000)) VmNvme.loadMine(this, this::homeMachines);
+        if (Api.SHOP) hubLoad();
+    }
+
+    /** Bảng giá / kho của 4 sản phẩm (giá "Từ X đ/ngày" + tồn kho) — mỗi lớp tự giữ nhịp đọc lại như trang của nó. */
+    private void hubLoad() {
+        long now = System.currentTimeMillis();
+        if ((PcVps.info == null || now - PcVps.infoAt > 45000) && now - PcVps.tErrAt > 15000) PcVps.loadTab(this);          // → vpsChanged()
+        if (!VmNvme.missing && (VmNvme.info == null || now - VmNvme.infoAt > 45000) && now - VmNvme.infoErrAt > 15000) VmNvme.loadInfo(this);   // → vmChanged()
+        if (now - RealPhone.at > 60_000L) RealPhone.load(this::realChanged);
+        if (now - QtyDisc.at > 60_000L) QtyDisc.load(this::qdChanged);
+    }
+
+    /** VPS GPU / VPS ảo hoá vừa tải lại → đặt lại nhắc hạn (cả VPS) + Trang chủ vẽ lại nếu chồng thẻ đổi. */
+    void homeMachines() {
+        if (destroyed || !loaded) return;
+        ExpiryAlarm.schedule(this, phones);
+        if (tab == T_HOME && !homeSigNow().equals(homeSig)) renderHome();
+    }
+
+    /** Mỗi giây khi đang ở Trang chủ: đếm ngược hết hạn (thanh cảnh báo + thẻ máy). Máy đổi mức (vàng → đỏ, quá hạn) → vẽ lại để xếp lại. */
+    private void homeTick() {
+        h.removeCallbacks(homeTk);
+        if (destroyed || !resumed || tab != T_HOME) return;
+        for (Runnable r : homeTicks) r.run();
+        for (Runnable r : stackTicks) r.run();
+        for (Home.Mach m : homeAll) if (m.lv != m.lvl()) { homeSig = null; renderHome(); return; }
+        h.postDelayed(homeTk, 1000);
+    }
+
+    // ---------------- 🏠 Trang chủ ----------------
+    /** SPEC 2.1–2.5 · §7: Thẻ ví → thanh cảnh báo hết hạn → "Máy của bạn (n)" (chồng thẻ, lọc, tìm, 1 thẻ bung) → ưu đãi · nhập mã
+     *  → máy được chia sẻ → "Thuê thêm máy" 4 sản phẩm. Hàng cũ (▦ Xem tất cả · làm mới · nhiều máy · ưu đãi · nhập mã) đều có ở đây. */
+    void renderHome() {
+        if (destroyed) return;
+        final int keepY = homeSv != null && homeSv.getParent() != null ? homeSv.getScrollY() : 0;
+        homeTicks.clear();
+        stackTicks.clear();
+        parkPreviews();                                 // ô xem trước sắp chuyển sang thẻ mới → dừng bộ giải mã trước
+        homeLoad();
+        homeAll = Home.machines(this);
+        Home.sort(homeAll);
+        for (Home.Mach m : homeAll) m.lv = m.lvl();
+        LinearLayout body = Ui.col(this, 14);
+        if (status.optBoolean("maint", false)) body.addView(maintNote(), Ui.fill());
+        body.addView(walletCard(), Ui.fill());
+        View wb = warnBar(homeAll);
+        if (wb != null) body.addView(wb, Ui.fill());
+
+        LinearLayout head = Ui.row(this, 8);
+        head.addView(Ui.h2(this, Ui.L("Máy của bạn", "Your machines") + " (" + homeAll.size() + ")"), Ui.weight(1));
+        if (phones.length() > 0 || !PcVps.gridItems().isEmpty()) {
+            TextView all = Ui.pill(this, "▦ " + Ui.L("Xem tất cả", "View all"), Ui.OK);
+            all.setOnClickListener(v -> openGrid());
+            head.addView(all, Ui.wrap());
+        }
+        TextView rf = Ui.pill(this, "⟳", Ui.SKY);
+        rf.setContentDescription(Ui.L("Làm mới", "Refresh"));
+        rf.setOnClickListener(v -> {
+            Ui.toast(this, Ui.L("Đang làm mới…", "Refreshing…"));
+            for (LivePreview lp : previews.values()) lp.retry();
+            phonesSig = null; homeSig = null; homeLoadAt = 0; PcVps.mineAt = 0; VmNvme.mineAt = 0;
+            refresh();
+        });
+        head.addView(rf, Ui.wrap());
+        body.addView(head, Ui.fill());
+        if (ctlCount() >= 2) body.addView(multiRow(), Ui.fill());       // 🎮 điều khiển nhiều máy cùng lúc
+        homeStack = null;
+        if (homeAll.isEmpty()) body.addView(emptyCard(), Ui.fill());
+        else {
+            body.addView(filterRow(), Ui.fill());
+            if (homeAll.size() > 6) body.addView(searchBox(), Ui.fill());
+            homeStack = Ui.col(this, 10);
+            body.addView(homeStack, Ui.fill());
+            fillStack();
+        }
+        promo(body, true);                              // 🎡 vòng quay · 🎬 Kiếm tiền · 🎁 Ưu đãi (ẩn / hiện như cũ)
+        LinearLayout cr = Ui.row(this, 8);              // nhập mã tặng máy / chia sẻ / chuyển nhượng (như trang Máy của tôi)
+        EditText code = Ui.input(this, Ui.L("🔑 Mã tặng máy / chia sẻ / chuyển nhượng", "🔑 Gift / share / transfer code"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        cr.addView(code, Ui.weight(1));
+        Button cb = Ui.button(this, Ui.L("Nhập mã", "Redeem"), Ui.GHOST);
+        cb.setOnClickListener(v -> claim(code, cb));
+        cr.addView(cb, Ui.wrap());
+        body.addView(cr, Ui.fill());
+        PcVps.sharedSection(this, body);                // VPS được chia sẻ cho bạn
+        if (Api.SHOP) body.addView(rentMore(), Ui.fill());
+        final ScrollView sv = page(body);
+        homeSv = sv;
+        if (keepY > 0) sv.post(() -> sv.scrollTo(0, keepY));
+        homePrune();
+        if (gridOpen()) fillGrid();                     // đang mở "Xem tất cả" → lưới vẽ lại (ô xem trước nằm bên đó)
+        homeSig = homeSigNow();
+        h.removeCallbacks(vis);
+        if (resumed) h.postDelayed(vis, 300);
+        h.removeCallbacks(homeTk);
+        if (resumed) h.postDelayed(homeTk, 1000);
+    }
+
+    private View maintNote() {
+        LinearLayout m = Ui.card(this);
+        m.setBackground(Ui.round(Color.argb(30, 255, 200, 97), 18, Color.argb(120, 255, 200, 97)));
+        m.addView(Ui.text(this, "🛠 " + Ui.L("Đang bảo trì", "Under maintenance"), 15, Ui.WAIT, true));
+        String msg = status.optString("maint_msg", "");
+        m.addView(Ui.muted(this, isAdmin() ? Ui.L("Khách đang không dùng được. Tài khoản admin vẫn toàn quyền.", "Customers are blocked. Admin keeps full access.")
+                : msg.isEmpty() || msg.equals("null") ? Ui.L("Máy của bạn vẫn được giữ, không bị tính hết hạn trong lúc bảo trì.", "Your phones are kept during maintenance.")
+                : Ui.vi() ? msg : Srv.en(msg, false, "Your phones are kept during maintenance. Please try again later.")));
+        return m;
+    }
+
+    /** Thẻ ví (2.1): "Thẻ ví CloudBlue · tên" · "n mã giảm giá" · số dư rất to (bấm = làm mới) · CTV −x% · [Nạp tiền] [Mã giảm giá] [💎 Blue]. */
+    private View walletCard() {
+        final int W = Color.WHITE, W2 = Color.argb(214, 255, 255, 255);
+        LinearLayout w = Ui.col(this, 10);
+        w.setPadding(Ui.dp(18), Ui.dp(16), Ui.dp(18), Ui.dp(16));
+        w.setBackground(Ui.wallet(22));
+        w.setElevation(Ui.dp(3));
+        LinearLayout topRow = Ui.row(this, 8);
+        String nm = prof.optString("username", "");
+        if (nm.isEmpty() || "null".equals(nm)) nm = Api.email == null ? "" : Api.email;
+        TextView t1 = Ui.text(this, Ui.L("Thẻ ví CloudBlue", "CloudBlue wallet") + (nm.isEmpty() ? "" : " · " + nm), 12.5f, W2, true);
+        t1.setSingleLine(true);
+        t1.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        topRow.addView(t1, Ui.weight(1));
+        final boolean cps = Api.SHOP && Offers.on();
+        if (cps) {
+            int nc = Offers.codes(null).size();
+            TextView cn = Ui.text(this, "🎫 " + nc + Ui.L(" mã giảm giá", nc == 1 ? " coupon" : " coupons"), 12.5f, W, true);
+            Ui.num(cn);
+            cn.setPadding(Ui.dp(10), Ui.dp(4), Ui.dp(10), Ui.dp(5));
+            Ui.ripple(cn, Color.argb(36, 255, 255, 255), 99, Color.argb(90, 255, 255, 255));
+            cn.setOnClickListener(v -> Offers.sheet(this));
+            topRow.addView(cn, Ui.wrap());
+        }
+        w.addView(topRow, Ui.fill());
+        wBal = null;
+        if (Api.SHOP) {
+            LinearLayout br = Ui.row(this, 10);
+            wBal = Ui.text(this, "", 34, W, true);
+            wBal.setTypeface(Ui.font(Ui.W800));
+            wBal.setText(Ui.tnum(Ui.vnd(prof.optDouble("balance", 0))));
+            wBal.setSingleLine(true);
+            wBal.setContentDescription(Ui.L("Số dư — bấm để làm mới", "Balance — tap to refresh"));
+            wBal.setOnClickListener(v -> { Ui.toast(this, Ui.L("Đang làm mới số dư…", "Refreshing balance…")); refresh(); });
+            br.addView(wBal, Ui.wrap());
+            if (isCtv()) {
+                TextView ct = Ui.text(this, "🤝 CTV −" + prof.optInt("ctv_discount") + "%", 12, W, true);
+                ct.setPadding(Ui.dp(9), Ui.dp(3), Ui.dp(9), Ui.dp(4));
+                ct.setBackground(Ui.round(Color.argb(40, 255, 255, 255), 99, Color.argb(110, 255, 255, 255)));
+                br.addView(ct, Ui.wrap());
+            }
+            w.addView(br, Ui.fill());
+        } else {
+            TextView n = Ui.text(this, Ui.L(homeAll.size() + " máy", homeAll.size() + " machine(s)"), 26, W, true);
+            n.setTypeface(Ui.font(Ui.W800));
+            w.addView(n, Ui.fill());
+        }
+        LinearLayout bt = Ui.row(this, 8);
+        if (Api.SHOP) {
+            Button tp = Ui.button(this, "💳 " + Ui.L("Nạp tiền", "Top up"), Ui.GHOST);
+            tp.setTextColor(Ui.BLUE2);
+            Ui.ripple(tp, Color.WHITE, 99, 0);
+            tp.setElevation(Ui.dp(2));
+            tp.setOnClickListener(v -> openTopup());
+            bt.addView(tp, Ui.weight(1));
+        }
+        if (cps) {
+            Button cp = Ui.button(this, "🎫 " + Ui.L("Mã giảm giá", "Coupons"), Ui.GHOST);
+            cp.setTextColor(W);
+            Ui.ripple(cp, Color.argb(24, 255, 255, 255), 99, Color.argb(150, 255, 255, 255));
+            cp.setOnClickListener(v -> Offers.sheet(this));
+            bt.addView(cp, Ui.weight(1));
+        }
+        wBlue = Ui.text(this, "", 13, W, true);
+        wBlue.setGravity(Gravity.CENTER);
+        wBlue.setPadding(Ui.dp(12), Ui.dp(9), Ui.dp(12), Ui.dp(10));
+        Ui.ripple(wBlue, Color.argb(36, 255, 255, 255), 99, Color.argb(110, 255, 255, 255));
+        wBlue.setContentDescription(Ui.L("Tích Blue", "Blue rewards"));
+        wBlue.setOnClickListener(v -> Blue.sheet(this));
+        boolean bOn = Blue.on();
+        wBlue.setVisibility(bOn ? View.VISIBLE : View.GONE);
+        if (bOn) wBlue.setText(Ui.tnum("💎 " + Blue.n(Blue.bal()) + " Blue"));
+        bt.addView(wBlue, Ui.wrap());
+        if (bt.getChildCount() > 0) w.addView(bt, Ui.fill());
+        return w;
+    }
+
+    /** Thanh cảnh báo hết hạn (#111 · 2.2): ngay dưới Thẻ ví — máy của khách ≤ 48 giờ (ĐỎ ≤ 24 giờ / quá hạn còn giữ), đếm ngược từng giây,
+     *  mỗi máy 1 nút [Gia hạn ngay]. Không tắt hẳn được: "Thu gọn" chỉ thu thành 1 dòng trong phiên này. Không có máy nào → ẩn hẳn. */
+    private View warnBar(java.util.List<Home.Mach> all) {
+        final java.util.ArrayList<Home.Mach> w = new java.util.ArrayList<>();
+        for (Home.Mach m : all) if (m.warn()) w.add(m);
+        if (w.isEmpty()) return null;
+        final boolean red = w.get(0).lvl() == 2;          // đã xếp: đỏ trước
+        final int col = red ? Ui.BAD : Ui.WAIT;
+        final LinearLayout b = Ui.col(this, 8);
+        b.setPadding(Ui.dp(14), Ui.dp(12), Ui.dp(14), Ui.dp(12));
+        b.setBackground(Ui.round(Ui.alpha(col, Ui.LIGHT ? 24 : 38), 16, Ui.alpha(col, 170)));
+        final Runnable[] paint = new Runnable[1];
+        paint[0] = () -> {
+            b.removeAllViews();
+            if (warnFolded) {
+                LinearLayout r = Ui.row(this, 8);
+                final TextView t = Ui.text(this, "", 13.5f, col, true);
+                t.setSingleLine(true);
+                t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                final Home.Mach m0 = w.get(0);
+                Runnable tk = () -> t.setText(Ui.tnum(Home.warnText(m0) + (w.size() > 1 ? Ui.L("  (+" + (w.size() - 1) + " máy)", "  (+" + (w.size() - 1) + ")") : "")));
+                tk.run();
+                homeTicks.add(tk);
+                r.addView(t, Ui.weight(1));
+                TextView op = Ui.pill(this, Ui.L("Mở ▾", "Show ▾"), col);
+                op.setOnClickListener(v -> { warnFolded = false; paint[0].run(); });
+                r.addView(op, Ui.wrap());
+                r.setOnClickListener(v -> { warnFolded = false; paint[0].run(); });
+                b.addView(r, Ui.fill());
+                return;
+            }
+            LinearLayout hd = Ui.row(this, 8);
+            hd.addView(Ui.text(this, (red ? "⚠ " : "⏳ ") + Ui.L("Máy sắp hết hạn — gia hạn để giữ máy và dữ liệu", "Expiring soon — renew to keep your machine and data"), 13.5f, col, true), Ui.weight(1));
+            TextView fd = Ui.pill(this, Ui.L("Thu gọn ▴", "Collapse ▴"), Ui.MUTED);
+            fd.setOnClickListener(v -> { warnFolded = true; paint[0].run(); });
+            hd.addView(fd, Ui.wrap());
+            b.addView(hd, Ui.fill());
+            for (final Home.Mach m : w) {
+                LinearLayout r = Ui.row(this, 8);
+                final TextView t = Ui.text(this, "", 13.5f, m.lvl() == 2 ? Ui.BAD : Ui.WAIT, true);
+                Runnable tk = () -> t.setText(Ui.tnum(Home.warnText(m)));
+                tk.run();
+                homeTicks.add(tk);
+                r.addView(t, Ui.weight(1));
+                Button go = Ui.button(this, Ui.L("Gia hạn ngay", "Renew now"), m.lvl() == 2 ? Ui.DANGER : Ui.GHOST);
+                go.setMinHeight(Ui.dp(38));
+                go.setMinimumHeight(Ui.dp(38));
+                go.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Ui.sp(13));
+                go.setPadding(Ui.dp(12), 0, Ui.dp(12), 0);
+                go.setOnClickListener(v -> renewMach(m));
+                r.addView(go, Ui.wrap());
+                b.addView(r, Ui.fill());
+            }
+        };
+        paint[0].run();
+        Ui.smooth(b);
+        return b;
+    }
+
+    /** Hàng chip lọc (2.3): [Tất cả n] [Đang chạy] [Sắp hết hạn] [Đang tắt]. */
+    private View filterRow() {
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        final LinearLayout r = Ui.row(this, 8);
+        int run = 0, warn = 0, off = 0;
+        for (Home.Mach m : homeAll) { if (m.run) run++; else off++; if (!m.shared && m.lvl() > 0) warn++; }
+        String[][] f = {{"all", Ui.L("Tất cả ", "All ") + homeAll.size()}, {"run", Ui.L("Đang chạy ", "Running ") + run},
+                {"warn", Ui.L("Sắp hết hạn ", "Expiring ") + warn}, {"off", Ui.L("Đang tắt ", "Off ") + off}};
+        for (String[] x : f) {
+            TextView ch = Ui.chip(this, x[1], x[0].equals(homeFilter));
+            ch.setMinWidth(0);
+            ch.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Ui.sp(13));
+            ch.setPadding(Ui.dp(12), Ui.dp(7), Ui.dp(12), Ui.dp(8));
+            ch.setTag(x[0]);
+            ch.setOnClickListener(v -> {
+                homeFilter = (String) v.getTag();
+                for (int i = 0; i < r.getChildCount(); i++) Ui.setChip((TextView) r.getChildAt(i), homeFilter.equals(r.getChildAt(i).getTag()));
+                fillStack();
+            });
+            r.addView(ch, Ui.wrap());
+        }
+        hs.addView(r);
+        return hs;
+    }
+
+    /** Ô tìm (> 6 máy): so chữ bỏ dấu theo tên · cấu hình · mã máy. */
+    private View searchBox() {
+        final EditText q = Ui.input(this, "🔎 " + Ui.L("Tìm máy theo tên / mã…", "Search by name / code…"), InputType.TYPE_CLASS_TEXT);
+        q.setText(homeQ);
+        q.addTextChangedListener(new Simple(() -> {
+            String s = q.getText().toString();
+            if (s.equals(homeQ)) return;
+            homeQ = s;
+            fillStack();
+        }));
+        return q;
+    }
+
+    /** Vẽ chồng thẻ theo lọc + ô tìm. Thẻ đang bung nhớ trong prefs "ui" › "vtx_open" (chỉ 1 thẻ bung). */
+    private void fillStack() {
+        final LinearLayout st = homeStack;
+        if (st == null || destroyed) return;
+        st.setLayoutTransition(null);
+        st.removeAllViews();
+        stackTicks.clear();
+        String open = getSharedPreferences("ui", MODE_PRIVATE).getString("vtx_open", "");
+        String q = Home.fold(homeQ.trim());
+        int n = 0;
+        for (Home.Mach m : homeAll) {
+            if ("run".equals(homeFilter) && !m.run) continue;
+            if ("warn".equals(homeFilter) && (m.shared || m.lvl() == 0)) continue;
+            if ("off".equals(homeFilter) && m.run) continue;
+            if (!q.isEmpty() && !Home.fold(m.name + " " + m.sub + " " + m.code + " " + m.key).contains(q)) continue;
+            st.addView(m.key.equals(open) ? openCard(m) : foldCard(m), Ui.fill());
+            n++;
+        }
+        if (n == 0) {
+            TextView e = Ui.muted(this, Ui.L("Không có máy nào khớp bộ lọc.", "No machines match this filter."));
+            e.setGravity(Gravity.CENTER);
+            e.setPadding(0, Ui.dp(10), 0, Ui.dp(10));
+            st.addView(e, Ui.fill());
+        }
+        Ui.smooth(st);                                  // từ giờ bung / gập đổi tại chỗ, LayoutTransition làm mượt
+        homePrune();
+        h.removeCallbacks(vis);
+        if (resumed) h.postDelayed(vis, 300);
+    }
+
+    /** Vỏ thẻ máy: bo 16, viền đỏ / vàng khi sắp hết hạn, dải màu 5dp trên cùng (sản phẩm · đỏ · vàng). */
+    private LinearLayout machShell(Home.Mach m) {
+        LinearLayout c = Ui.col(this, 0);
+        int lv = m.shared ? 0 : m.lvl();
+        android.graphics.drawable.GradientDrawable bg = Ui.round(Ui.PANEL, 16, 0);
+        bg.setStroke(Ui.dp(lv > 0 ? 1.5f : 1f), lv == 2 ? Ui.alpha(Ui.BAD, 210) : lv == 1 ? Ui.alpha(Ui.WAIT, 180) : Ui.LINE2);
+        c.setBackground(bg);
+        c.setClipToOutline(true);
+        View strip = new View(this);
+        strip.setBackgroundColor(lv == 2 ? Ui.BAD : lv == 1 ? Ui.WAIT : Ui.prodColor(m.prod));
+        c.addView(strip, new LinearLayout.LayoutParams(-1, Ui.dp(5)));
+        c.setTag(m.key);
+        return c;
+    }
+
+    /** Hàng đầu thẻ: tên · cấu hình bên trái — chấm trạng thái · "còn N ngày" / đếm ngược bên phải. */
+    private LinearLayout machHead(final Home.Mach m, boolean open) {
+        LinearLayout r = Ui.row(this, 10);
+        LinearLayout l = Ui.col(this, 2);
+        TextView nm = Ui.text(this, Home.PROD[m.prod][0] + " " + m.name, 15.5f, Ui.FG, true);
+        nm.setSingleLine(true);
+        nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        l.addView(nm);
+        if (!m.sub.isEmpty()) {
+            TextView sb = Ui.text(this, m.sub, 12, Ui.MUTED, false);
+            sb.setSingleLine(true);
+            sb.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            l.addView(sb);
+        }
+        if (m.shared) l.addView(Ui.text(this, "👥 " + Ui.L("Được chia sẻ cho bạn", "Shared with you"), 11.5f, Ui.SKY, false));
+        r.addView(l, Ui.weight(1));
+        LinearLayout rt = Ui.col(this, 2);
+        rt.setGravity(Gravity.END);
+        TextView stv = Ui.text(this, m.stTxt, 12, m.stCol, true);
+        stv.setSingleLine(true);
+        rt.addView(stv, Ui.wrap());
+        final int lv = m.shared ? 0 : m.lvl();
+        final TextView lt = Ui.text(this, "", 12.5f, lv == 2 ? Ui.BAD : lv == 1 ? Ui.WAIT : Ui.MUTED, lv > 0);
+        lt.setSingleLine(true);
+        Runnable tk = () -> lt.setText(Ui.tnum(Home.leftText(m)));
+        tk.run();
+        stackTicks.add(tk);
+        rt.addView(lt, Ui.wrap());
+        r.addView(rt, Ui.wrap());
+        r.addView(Ui.text(this, open ? "▴" : "▾", 15, Ui.MUTED, true), Ui.wrap());
+        return r;
+    }
+
+    /** Thẻ gập (2.3) — bấm để bung. */
+    private View foldCard(final Home.Mach m) {
+        LinearLayout c = machShell(m);
+        LinearLayout r = machHead(m, false);
+        r.setPadding(Ui.dp(14), Ui.dp(11), Ui.dp(14), Ui.dp(12));
+        c.addView(r, Ui.fill());
+        c.setForeground(rippleFg(16));
+        c.setOnClickListener(v -> toggleOpen(m.key));
+        c.setContentDescription(m.name + " — " + Ui.L("bấm để xem chi tiết", "tap for details"));
+        return c;
+    }
+
+    private static android.graphics.drawable.Drawable rippleFg(int radius) {
+        return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(50, 143, 208, 255)), null, Ui.round(Color.WHITE, radius, 0));
+    }
+
+    /** Thẻ bung (2.4): xem trước trực tiếp (CHỈ 1 ô ở Trang chủ) · lưới 2×2 · ghi chú · [Mở máy] [Gia hạn] [⋯] · gia hạn nhanh · sao chép mã máy.
+     *  VPS GPU / VPS ảo hoá: thẻ đầy đủ đang có của chúng (▶ Điều khiển · Gia hạn · ⋯) — đủ mọi thao tác như mục cũ. */
+    private View openCard(final Home.Mach m) {
+        LinearLayout c = machShell(m);
+        LinearLayout hd = machHead(m, true);
+        hd.setPadding(Ui.dp(14), Ui.dp(11), Ui.dp(14), Ui.dp(4));
+        hd.setOnClickListener(v -> toggleOpen(m.key));
+        c.addView(hd, Ui.fill());
+        LinearLayout in = Ui.col(this, 10);
+        in.setPadding(Ui.dp(12), Ui.dp(6), Ui.dp(12), Ui.dp(14));
+        if (m.prod == 1) in.addView(PcVps.cardOf(this, m.o), Ui.fill());
+        else if (m.prod == 2) in.addView(VmNvme.cardOf(this, m.o), Ui.fill());
+        else phoneOpen(m, in);
+        if (m.renewable && (m.prod == 0 || m.prod == 3)) { View q = quickRenew(m); if (q != null) in.addView(q, Ui.fill()); }
+        if (!m.code.isEmpty() && !"null".equals(m.code)) {
+            final String cd = m.code;
+            TextView cp = Ui.text(this, "📋 " + Ui.L("Sao chép mã máy", "Copy machine code") + " · " + (cd.length() > 14 ? cd.substring(0, 8) + "…" : cd), 12.5f, Ui.SKY, true);
+            cp.setPadding(Ui.dp(10), Ui.dp(6), Ui.dp(10), Ui.dp(7));
+            Ui.ripple(cp, Color.TRANSPARENT, 99, 0);
+            cp.setContentDescription(Ui.L("Sao chép mã máy", "Copy machine code"));
+            cp.setOnClickListener(v -> copyCode(cd));
+            in.addView(cp, Ui.wrap());
+        }
+        c.addView(in, Ui.fill());
+        return c;
+    }
+
+    /** Phần bung của Cloud Phone / Cloud thật. */
+    private void phoneOpen(final Home.Mach m, LinearLayout in) {
+        final JSONObject p = m.o;
+        final String pid = p.optString("id"), st = p.optString("status");
+        final boolean lk = locked(p), real = m.prod == 3, can = canCtl(p);
+        if (can) {                                      // xem trước trực tiếp — bấm vào để điều khiển
+            FrameLayout box = new FrameLayout(this);
+            box.setBackground(Ui.round(Color.rgb(2, 4, 12), 10, Color.argb(60, 120, 160, 255)));
+            int bz = Ui.dp(4);
+            box.setPadding(bz, bz, bz, bz);
+            box.addView(gridOpen() ? phoneTile(p, 30) : livePreview(p, 30), new FrameLayout.LayoutParams(-1, -1));
+            box.setOnClickListener(v -> startActivity(new Intent(this, ControlActivity.class).putExtra("id", pid)));
+            int[] wh = resWH(p);
+            int bw, bh, maxW = getResources().getDisplayMetrics().widthPixels - Ui.dp(96);
+            if (wh[1] >= wh[0]) { bh = Ui.dp(200); bw = Math.max(Ui.dp(96), bh * wh[0] / wh[1]); }
+            else { bw = Math.min(Ui.dp(300), maxW); bh = Math.max(Ui.dp(110), bw * wh[1] / wh[0]); }
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(bw + 2 * bz, bh + 2 * bz);
+            blp.gravity = Gravity.CENTER_HORIZONTAL;
+            in.addView(box, blp);
+        }
+        String av = p.optString("android", "").trim();
+        boolean noAv = av.isEmpty() || "null".equals(av);
+        String os = real ? RealPhone.mName(p.optString("real_model", "")) + (noAv ? "" : " · Android " + av) : noAv ? "Android" : "Android " + av;
+        String cfg = real ? p.optInt("ram") + "GB RAM · " + p.optInt("fps", 30) + " FPS"
+                : p.optInt("ram") + "GB · " + p.optInt("cpu") + Ui.L(" nhân", " cores") + SwitchAndroid.paidTag(p) + " · " + p.optInt("fps", 30) + " FPS";
+        final TextView[] ev = new TextView[1];
+        in.addView(grid2(new String[][]{{Ui.L("Hệ điều hành", "OS"), os}, {Ui.L("Cấu hình", "Specs"), cfg},
+                {Ui.L("Trạng thái", "Status"), m.stTxt}, {Ui.L("Thời hạn", "Term"), "—"}}, new int[]{0, 0, m.stCol, 0}, ev), Ui.fill());
+        if (ev[0] != null && m.exp > 0) {
+            final TextView e = ev[0];
+            final String end = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(new Date(m.exp));
+            final int lv = m.shared ? 0 : m.lvl();
+            e.setTextColor(lv == 2 ? Ui.BAD : lv == 1 ? Ui.WAIT : Ui.FG);
+            Runnable tk = () -> e.setText(Ui.tnum(Home.leftText(m) + " · " + Ui.L("hết ", "ends ") + end));
+            tk.run();
+            stackTicks.add(tk);
+        }
+        if (lk) {
+            String why = p.optString("lock_reason", "");
+            in.addView(Ui.text(this, Ui.L("Máy đang bị khoá", "This phone is locked") + (why.isEmpty() || why.equals("null") ? "" : ": " + why), 13, Ui.BAD, false), Ui.fill());
+        }
+        if (SwitchAndroid.isNewFromSwitch(p)) in.addView(Ui.text(this, "🤖 " + SwitchAndroid.newNote(p, phones), 13, Ui.WAIT, false), Ui.fill());
+        else if ("pending".equals(st)) in.addView(Ui.muted(this, real ? RealPhone.pendingNote()
+                : Ui.L("Máy đang khởi động và cài app sẵn, khoảng 2–3 phút. Trang tự cập nhật.", "Booting and installing apps, about 2–3 minutes.")), Ui.fill());
+        JSONObject swTo = SwitchAndroid.switching(p, phones);
+        if (swTo != null) in.addView(Ui.text(this, "🤖 " + Ui.L("Đang đổi sang Android " + SwitchAndroid.cur(swTo) + ": máy mới đang tạo, máy này vẫn dùng được tới lúc đó rồi tự xoá.",
+                "Switching to Android " + SwitchAndroid.cur(swTo) + ": the new phone is being created; this one keeps working until then."), 13, Ui.WAIT, false), Ui.fill());
+        if ("error".equals(st)) {
+            String er = p.optString("error", "");
+            if (!er.isEmpty() && !"null".equals(er)) in.addView(Ui.text(this, Ui.srv(er), 13, Ui.BAD, false), Ui.fill());
+            if (!p.isNull("replaces") && !m.shared) {
+                Button rt = Ui.button(this, "🔁 " + Ui.L("Thử tạo lại máy", "Try again"), Ui.GHOST);
+                rt.setOnClickListener(v -> switchRetry(p, rt));
+                in.addView(rt, Ui.fill());
+            }
+        }
+        { String tn = Offers.phoneNote(p); if (tn != null && !"error".equals(st)) in.addView(Ui.text(this, tn, 13, Ui.WAIT, false), Ui.fill()); }
+        String swFail = SwitchAndroid.failNote(p);
+        if (swFail != null && swTo == null) in.addView(Ui.text(this, swFail, 13, Ui.BAD, false), Ui.fill());
+        if (m.shared) {
+            long se = parseTime(p.optString("share_expires", ""));
+            in.addView(Ui.text(this, "👥 " + Ui.L("Được chia sẻ bởi ", "Shared by ") + p.optString("owner_name", "?")
+                    + (se > 0 ? Ui.L(" · đến ", " · until ") + fdate(se) : Ui.L(" · theo hạn máy", " · until expiry")), 13, Ui.SKY, false), Ui.fill());
+        }
+        LinearLayout acts = Ui.row(this, 8);
+        Button ctl = Ui.button(this, "▶ " + Ui.L("Mở máy", "Open"), Ui.PRIMARY);
+        ctl.setEnabled(can);
+        ctl.setAlpha(can ? 1f : .45f);
+        ctl.setOnClickListener(v -> startActivity(new Intent(this, ControlActivity.class).putExtra("id", pid)));
+        acts.addView(ctl, Ui.weight(1.4f));
+        if (m.shared) {
+            Button lv = Ui.button(this, "🚪 " + Ui.L("Rời máy", "Leave"), Ui.GHOST);
+            lv.setOnClickListener(v -> Ui.confirm(this, Ui.L("Rời máy này?", "Leave this phone?"),
+                    Ui.L("Bạn sẽ không điều khiển được máy này nữa (chủ máy có thể chia sẻ lại).", "You will lose access (the owner can share it again)."),
+                    Ui.L("Rời máy", "Leave"), () -> Api.bg(() -> Api.rpc("cp_share_revoke", new JSONObject().put("p_id", p.optString("share_id"))),
+                            r -> { Ui.toast(this, Ui.L("Đã rời máy.", "You left the phone.")); refresh(); }, msg -> Ui.toast(this, msg))));
+            acts.addView(lv, Ui.weight(1));
+            in.addView(acts, Ui.fill());
+            return;
+        }
+        if (Api.SHOP) {
+            Button rn = Ui.button(this, Ui.L("Gia hạn", "Renew"), Ui.GHOST);
+            rn.setOnClickListener(v -> renew(p));
+            boolean canRn = !lk && ("active".equals(st) || "expired".equals(st));
+            rn.setEnabled(canRn);
+            rn.setAlpha(canRn ? 1f : .45f);
+            acts.addView(rn, Ui.weight(1));
+        }
+        Button more = Ui.button(this, "⋯", Ui.GHOST);
+        more.setContentDescription(Ui.L("Thêm thao tác: nâng cấp, FPS, Android, chia sẻ, đổi tên, xoá", "More: upgrade, FPS, Android, share, rename, delete"));
+        more.setOnClickListener(v -> moreMenu(p));
+        acts.addView(more, Ui.wrap());
+        in.addView(acts, Ui.fill());
+    }
+
+    /** Lưới 2×2 thông số của thẻ bung; out[0] = ô thứ 4 (thời hạn, tự cập nhật). colors[i] = 0 → màu chữ thường. */
+    private LinearLayout grid2(String[][] cells, int[] colors, TextView[] out) {
+        LinearLayout g = Ui.col(this, 8);
+        for (int ri = 0; ri < 2; ri++) {
+            LinearLayout row = Ui.row(this, 8);
+            for (int ci = 0; ci < 2; ci++) {
+                int i = ri * 2 + ci;
+                LinearLayout cell = Ui.col(this, 2);
+                cell.setPadding(Ui.dp(11), Ui.dp(9), Ui.dp(11), Ui.dp(10));
+                cell.setBackground(Ui.round(Ui.SUNK, 12, Ui.LINE));
+                cell.addView(Ui.text(this, cells[i][0], 11, Ui.MUTED, false));
+                TextView val = Ui.text(this, cells[i][1], 13, colors[i] != 0 ? colors[i] : Ui.FG, true);
+                val.setMaxLines(2);
+                val.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                cell.addView(val);
+                if (i == 3 && out != null) out[0] = val;
+                row.addView(cell, new LinearLayout.LayoutParams(0, -1, 1));
+            }
+            g.addView(row, Ui.fill());
+        }
+        return g;
+    }
+
+    /** "Gia hạn nhanh" (2.4): +7 ngày X đ · +30 ngày Y đ — giá theo ĐÚNG phép tính của hộp gia hạn (Cloud Phone: ctv(perDay) × ngày;
+     *  Cloud thật: RealPhone.renewPrice). Bấm → mở hộp gia hạn hiện có, chọn sẵn số ngày (mã giảm giá / Blue chọn trong hộp). */
+    private View quickRenew(final Home.Mach m) {
+        if (!Api.SHOP) return null;
+        final JSONObject p = m.o;
+        LinearLayout r = Ui.row(this, 8);
+        r.addView(Ui.text(this, "⚡ " + Ui.L("Gia hạn nhanh", "Quick renew"), 12.5f, Ui.MUTED, true), Ui.wrap());
+        int n = 0, max = price.optInt("max_days", 365);
+        for (final int d : new int[]{7, 30}) {
+            double cost = m.prod == 3 ? RealPhone.renewPrice(this, p, d) : d > max ? -1 : ctv(perDay(p.optInt("ram"), p.optInt("cpu"))) * d;
+            if (cost < 0) continue;
+            TextView ch = Ui.chip(this, "+" + d + Ui.L(" ngày · ", " days · ") + Ui.vnd(cost), false);
+            ch.setMinWidth(0);
+            ch.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Ui.sp(12.5f));
+            ch.setPadding(Ui.dp(11), Ui.dp(6), Ui.dp(11), Ui.dp(7));
+            ch.setOnClickListener(x -> renew(p, d));
+            r.addView(ch, Ui.wrap());
+            n++;
+        }
+        if (n == 0) return null;
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(r);
+        return hs;
+    }
+
+    /** Bấm thẻ: bung thẻ này (thẻ khác tự gập) / bấm lại thì gập — nhớ trong prefs; đổi TẠI CHỖ (LayoutTransition làm mượt). */
+    private void toggleOpen(String key) {
+        final LinearLayout st = homeStack;
+        if (st == null || destroyed || key == null) return;
+        android.content.SharedPreferences sp = getSharedPreferences("ui", MODE_PRIVATE);
+        String cur = sp.getString("vtx_open", "");
+        final String next = key.equals(cur) ? "" : key;
+        sp.edit().putString("vtx_open", next).apply();
+        if (!cur.isEmpty()) swapCard(st, cur, false);
+        if (!next.isEmpty()) swapCard(st, next, true);
+        homePrune();
+        h.removeCallbacks(vis);
+        if (resumed) h.postDelayed(vis, 300);
+        if (next.isEmpty()) return;
+        st.postDelayed(() -> {                          // thẻ vừa bung tràn xuống dưới màn → cuộn mượt cho thấy trọn
+            ScrollView sv = homeSv;
+            View c = null;
+            for (int i = 0; i < st.getChildCount(); i++) if (next.equals(st.getChildAt(i).getTag())) c = st.getChildAt(i);
+            if (c == null || sv == null || st.getParent() == null) return;
+            int top = st.getTop() + c.getTop(), bottom = top + c.getHeight(), vb = sv.getScrollY() + sv.getHeight();
+            if (bottom > vb) sv.smoothScrollTo(0, Math.max(0, Math.min(top - Ui.dp(8), bottom - sv.getHeight() + Ui.dp(12))));
+        }, 260);
+    }
+
+    private void swapCard(LinearLayout st, String key, boolean open) {
+        Home.Mach m = null;
+        for (Home.Mach x : homeAll) if (x.key.equals(key)) { m = x; break; }
+        for (int i = 0; i < st.getChildCount(); i++) {
+            View ch = st.getChildAt(i);
+            if (!key.equals(ch.getTag())) continue;
+            st.removeViewAt(i);
+            if (m != null) st.addView(open ? openCard(m) : foldCard(m), i, Ui.fill());
+            return;
+        }
+    }
+
+    /** Trang chủ giữ ĐÚNG 1 ô xem trước sống — của thẻ đang bung (đang mở "Xem tất cả" thì lưới tự lo). */
+    private void homePrune() {
+        if (gridOpen()) return;
+        java.util.HashSet<String> keep = new java.util.HashSet<>();
+        String open = getSharedPreferences("ui", MODE_PRIVATE).getString("vtx_open", "");
+        for (Home.Mach m : homeAll) if (m.key.equals(open) && (m.prod == 0 || m.prod == 3) && canCtl(m.o)) keep.add(m.key);
+        prunePreviews(keep);
+    }
+
+    /** Chưa có máy nào (2.3): thẻ mời + 4 nút sản phẩm. */
+    private View emptyCard() {
+        LinearLayout e = Ui.card(this);
+        e.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView ic = Ui.text(this, "☁️", 40, Ui.FG, false);
+        ic.setGravity(Gravity.CENTER);
+        e.addView(ic, Ui.fill());
+        TextView t = Ui.h2(this, Api.SHOP ? Ui.L("Bạn chưa có máy nào — chọn 1 trong 4 dịch vụ", "No machines yet — pick one of 4 services") : Ui.L("Bạn chưa có máy nào", "You have no machines yet"));
+        t.setGravity(Gravity.CENTER);
+        e.addView(t, Ui.fill());
+        if (!Api.SHOP) {
+            TextView d = Ui.muted(this, Ui.L("Máy Android đám mây của bạn và máy được chia sẻ cho bạn sẽ hiện ở đây.", "Your cloud Android phones and phones shared with you appear here."));
+            d.setGravity(Gravity.CENTER);
+            e.addView(d, Ui.fill());
+            return e;
+        }
+        for (int ri = 0; ri < 2; ri++) {
+            LinearLayout row = Ui.row(this, 8);
+            for (int ci = 0; ci < 2; ci++) {
+                final int k = ri * 2 + ci;
+                Button b = Ui.button(this, Home.PROD[k][0] + " " + Home.name(k), k == 0 ? Ui.PRIMARY : Ui.GHOST);
+                b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Ui.sp(13.5f));
+                b.setOnClickListener(v -> show(Home.TAB[k]));
+                row.addView(b, Ui.weight(1));
+            }
+            e.addView(row, Ui.fill());
+        }
+        return e;
+    }
+
+    /** "Thuê thêm máy" (2.5): 4 thẻ sản phẩm 2×2 — "Từ X đ/ngày" (1 máy, sau CTV + Noel) + tồn kho; bấm mở đúng mục trong Thuê máy. */
+    private View rentMore() {
+        LinearLayout c = Ui.col(this, 10);
+        LinearLayout hd = Ui.row(this, 8);
+        hd.addView(Ui.h2(this, "🛒 " + Ui.L("Thuê thêm máy", "Rent more")), Ui.weight(1));
+        TextView all = Ui.pill(this, Ui.L("Xem tất cả ›", "See all ›"), Ui.SKY);
+        all.setOnClickListener(v -> show(hubTab()));
+        hd.addView(all, Ui.wrap());
+        c.addView(hd, Ui.fill());
+        for (int ri = 0; ri < 2; ri++) {
+            LinearLayout row = Ui.row(this, 10);
+            for (int ci = 0; ci < 2; ci++) row.addView(prodCard(ri * 2 + ci, false, false), new LinearLayout.LayoutParams(0, -1, 1));
+            c.addView(row, Ui.fill());
+        }
+        return c;
+    }
+
+    /** Thẻ 1 sản phẩm (#109 · 2.6): dải màu · icon · tên · dòng phụ · (mô tả) · "Từ X đ/ngày" · tồn kho · (Xem gói). sel = đang xem: viền xanh + quầng. */
+    private View prodCard(final int k, boolean sel, boolean full) {
+        LinearLayout c = Ui.col(this, 0);
+        android.graphics.drawable.GradientDrawable bg = Ui.round(Ui.PANEL, 16, 0);
+        bg.setStroke(Ui.dp(sel ? 2f : 1f), sel ? Ui.BLUE : Ui.LINE2);
+        c.setBackground(bg);
+        c.setClipToOutline(true);
+        if (sel) c.setElevation(Ui.dp(6));
+        View strip = new View(this);
+        strip.setBackgroundColor(Ui.prodColor(k));
+        c.addView(strip, new LinearLayout.LayoutParams(-1, Ui.dp(4)));
+        LinearLayout in = Ui.col(this, 4);
+        in.setPadding(Ui.dp(12), Ui.dp(10), Ui.dp(12), Ui.dp(12));
+        LinearLayout t = Ui.row(this, 6);
+        t.addView(Ui.text(this, Home.PROD[k][0], 18, Ui.FG, false), Ui.wrap());
+        TextView nm = Ui.text(this, Home.name(k), 14.5f, Ui.FG, true);
+        nm.setSingleLine(true);
+        nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.addView(nm, Ui.weight(1));
+        in.addView(t, Ui.fill());
+        TextView sb = Ui.text(this, Home.sub(k), 11.5f, Ui.MUTED, false);
+        sb.setMaxLines(2);
+        in.addView(sb, Ui.fill());
+        if (full) {
+            TextView d = Ui.text(this, Home.desc(this, k), 12, Ui.FG, false);
+            d.setMaxLines(3);
+            d.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            in.addView(d, Ui.fill());
+        }
+        TextView pr = Ui.text(this, "…", 13.5f, Ui.MONEY, true);
+        in.addView(pr, Ui.fill());
+        TextView sk = Ui.text(this, "…", 11.5f, Ui.MUTED, true);
+        in.addView(sk, Ui.fill());
+        if (full) {
+            TextView go = Ui.pill(this, Ui.L("Xem gói ›", "See plans ›"), Ui.SKY);
+            LinearLayout.LayoutParams gl = Ui.wrap();
+            gl.topMargin = Ui.dp(4);
+            in.addView(go, gl);
+        }
+        c.addView(in, Ui.fill());
+        ProdTile tl = new ProdTile(k, pr, sk);
+        paintTile(tl);
+        newTiles.add(tl);
+        c.setForeground(rippleFg(16));
+        c.setContentDescription(Home.name(k) + " — " + Home.sub(k));
+        c.setOnClickListener(v -> { if (Home.TAB[k] != tab) show(Home.TAB[k]); });
+        Ui.press(c);
+        return c;
+    }
+
+    private void paintTile(ProdTile t) {
+        double v = Home.from(this, t.k);
+        String[] s = Home.stock(this, t.k);
+        t.price.setText(v > 0 ? Ui.tnum(Ui.L("Từ ", "From ") + Ui.vnd(v) + Ui.L("/ngày", "/day")) : "…".equals(s[0]) ? Ui.L("Đang tải giá…", "Loading price…") : "—");
+        t.stock.setText(s[0]);
+        t.stock.setTextColor(Home.levelColor(s[1]));
+    }
+
+    /** Bảng giá / kho 1 sản phẩm vừa tải → cập nhật tại chỗ mọi ô "Từ X đ/ngày" + tồn kho đang hiện (không vẽ lại trang). */
+    void hubPaint() {
+        if (destroyed) return;
+        for (ProdTile t : prodTiles) paintTile(t);
+    }
+
+    /** Đầu trang Thuê máy (#109 · 2.6): "Thuê máy" · 4 thẻ sản phẩm (cuộn ngang) · thanh 4 mục · đầu mục sản phẩm đang xem.
+     *  Thanh 4 mục DÍNH trên cùng khi cuộn qua (bản nổi hiện / ẩn theo vị trí cuộn). Thân trang = trang đặt hàng HIỆN CÓ của sản phẩm. */
+    private void hubHead(LinearLayout body, ScrollView sv) {
+        final int cur = Home.prodOfTab(tab);
+        if (cur < 0 || !Api.SHOP) return;
+        hubLoad();
+        final LinearLayout hb = Ui.col(this, 12);
+        hb.addView(Ui.h1(this, "🛒 " + Ui.L("Thuê máy", "Rent")), Ui.fill());
+        hb.addView(Ui.muted(this, Ui.L("4 dịch vụ CloudBlue — chọn đúng loại bạn cần", "4 CloudBlue services — pick the one you need")), Ui.fill());
+        final android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setClipToPadding(false);
+        hs.setPadding(0, Ui.dp(2), 0, Ui.dp(8));       // chừa chỗ quầng của thẻ đang chọn
+        final LinearLayout row = Ui.row(this, 10);
+        row.setGravity(Gravity.TOP);
+        for (int k = 0; k < 4; k++) row.addView(prodCard(k, k == cur, true), new LinearLayout.LayoutParams(Ui.dp(188), -1));
+        hs.addView(row);
+        hb.addView(hs, Ui.fill());
+        final View seg = segBar(cur);
+        hb.addView(seg, Ui.fill());
+        hb.addView(prodHead(cur), Ui.fill());
+        body.addView(hb, 0, Ui.fill());
+        prodTiles.addAll(newTiles);
+        newTiles.clear();
+        final View pin = segBar(cur);
+        pin.setVisibility(View.GONE);
+        pin.setElevation(Ui.dp(6));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+        lp.setMargins(Ui.dp(12), Ui.dp(4), Ui.dp(12), 0);
+        content.addView(pin, lp);
+        sv.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+            boolean on = y > hb.getTop() + seg.getTop();
+            if (on != (pin.getVisibility() == View.VISIBLE)) pin.setVisibility(on ? View.VISIBLE : View.GONE);
+        });
+        hs.post(() -> { View c = row.getChildAt(cur); if (c != null && c.getRight() > hs.getWidth()) hs.scrollTo(Math.max(0, c.getLeft() - Ui.dp(8)), 0); });
+    }
+
+    /** Thanh 4 mục sản phẩm (đúng thứ tự cố định): mục đang xem nền xanh. */
+    private View segBar(final int cur) {
+        LinearLayout r = Ui.row(this, 4);
+        r.setPadding(Ui.dp(4), Ui.dp(4), Ui.dp(4), Ui.dp(4));
+        r.setBackground(Ui.round(Ui.PANEL, 99, Ui.LINE2));
+        String[] nm = {"Cloud Phone", "VPS GPU", Ui.L("VPS ảo hoá", "Virtual VPS"), Ui.L("Cloud thật", "Real Phone")};
+        for (int k = 0; k < 4; k++) {
+            final int kk = k;
+            TextView s = Ui.text(this, Home.PROD[k][0] + "\n" + nm[k], 10.5f, k == cur ? Color.WHITE : Ui.FG, true);
+            s.setGravity(Gravity.CENTER);
+            s.setMaxLines(2);
+            s.setPadding(Ui.dp(2), Ui.dp(6), Ui.dp(2), Ui.dp(7));
+            if (k == cur) Ui.glossy(s, 99); else Ui.ripple(s, Color.TRANSPARENT, 99, 0);
+            s.setContentDescription(Home.name(k));
+            s.setOnClickListener(v -> { if (kk != cur) show(Home.TAB[kk]); });
+            Ui.press(s);
+            r.addView(s, Ui.weight(1));
+        }
+        return r;
+    }
+
+    /** Đầu mục sản phẩm (2.6): icon + tên + dòng phụ + gạch "Phù hợp cho…" (từ câu mô tả mặc định của SPEC). */
+    private View prodHead(int k) {
+        LinearLayout c = Ui.col(this, 4);
+        c.setPadding(Ui.dp(14), Ui.dp(12), Ui.dp(14), Ui.dp(12));
+        c.setBackground(Ui.round(Ui.alpha(Ui.prodColor(k), Ui.LIGHT ? 20 : 34), 16, Ui.alpha(Ui.prodColor(k), 120)));
+        c.addView(Ui.text(this, Home.PROD[k][0] + " " + Home.name(k) + " · " + Home.sub(k), 15, Ui.FG, true), Ui.fill());
+        StringBuilder f = new StringBuilder();
+        for (String[] x : Home.FITS[k]) f.append(f.length() > 0 ? "   •  " : "•  ").append(Ui.L(x[0], x[1]));
+        c.addView(Ui.text(this, Ui.L("Phù hợp cho:  ", "Good for:  ") + f, 12.5f, Ui.MUTED, false), Ui.fill());
+        return c;
+    }
+
+    /** 📱 Mục Cloud thật trong Thuê máy (#109): thẻ BlueReal + hộp đặt hàng hiện có (RealPhone.card → RealPhone.order). */
+    void renderReal() {
+        if (destroyed) return;
+        LinearLayout body = Ui.col(this, 14);
+        if (Api.SHOP) {
+            if (System.currentTimeMillis() - RealPhone.at > 60_000L) RealPhone.load(this::realChanged);
+            if (RealPhone.on()) body.addView(RealPhone.card(this), Ui.fill());
+            else {
+                LinearLayout c = Ui.card(this);
+                boolean wait = RealPhone.cat == null && RealPhone.at == 0;
+                c.addView(Ui.muted(this, wait ? "⏳ " + Ui.L("Đang tải danh sách máy thật…", "Loading real phones…")
+                        : "📱 " + Ui.L("Cloud thật đang tạm hết / chưa mở bán — quay lại sau nhé.", "Real phones aren't on sale right now — check back later.")), Ui.fill());
+                body.addView(c, Ui.fill());
+            }
+        }
+        page(body);
     }
 
     /** TextWatcher gọn. */

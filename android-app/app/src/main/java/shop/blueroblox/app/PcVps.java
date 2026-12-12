@@ -110,6 +110,21 @@ final class PcVps {
         return true;
     }
 
+    /** 12/12a (VTX2 · Trang chủ): đọc lại "VPS GPU của bạn" (pc_my_vps) tối đa 1 lần / 15 giây — chồng thẻ không cần mở mục VPS GPU.
+     *  Dữ liệu còn mới / đang đọc → không làm gì (then chỉ chạy khi vừa có dữ liệu mới). */
+    private static boolean mineLoading = false;
+    static void loadMine(MainActivity a, Done then) {
+        if (mineLoading || (mine != null && System.currentTimeMillis() - mineAt <= 15000)) return;
+        mineLoading = true;
+        Api.bg(() -> Api.rpc("pc_my_vps", new JSONObject()), r -> {
+            mineLoading = false;
+            if (!(r instanceof JSONObject) || a.isFinishing()) return;
+            mine = (JSONObject) r; mineAt = System.currentTimeMillis();
+            refill(a);
+            if (then != null) then.run();
+        }, m -> { mineLoading = false; });
+    }
+
     /** 21.11k · mã các VPS đang thuê + máy đang bật (điều khiển được ngay) — cho nút ▦ Nhiều máy. */
     static int controllable() {
         JSONArray it = items(); int n = 0;
