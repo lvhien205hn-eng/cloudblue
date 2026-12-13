@@ -58,7 +58,7 @@ def _sb(method, path, body=None, token=None, extra=None, timeout=15):
 B = {"re": re, "time": _tm, "json": json, "os": os, "sys": sys, "PHONES_JSON": PJ, "NODE_PARK_F": PARK, "NODE_ID": "winA", "PRIMARY": False, "SELFTEST": False,
      "WIN": False, "PHONECTL": os.path.join(td, "phonectl.py"), "B": td, "_REALCOL": {"off": 0.0}, "log": lambda *a: LOGS.append(" ".join(str(x) for x in a)),
      "whoami": lambda t: {"uid": "u1", "admin": False} if t == "t1" else {"uid": "adm", "admin": True} if t == "ta" else None, "sb": _sb,
-     "shared_with": lambda pid, uid: False, "locked": lambda p: False, "maint": lambda: {},
+     "shared_with": lambda pid, uid: False, "locked": lambda p: False, "maint": lambda: {}, "_sess_alive": lambda sid: None,
      "urllib": types.SimpleNamespace(error=types.SimpleNamespace(HTTPError=_HE), parse=urllib.parse),
      "subprocess": types.SimpleNamespace(Popen=lambda *a, **k: KICK.append(a), DEVNULL=-3)}
 pick(BSM, ("Deny", "phones_local", "phones_json", "node_parked", "foreign_note", "_foreign", "authorize"), B, "bluestream.py")
@@ -284,7 +284,7 @@ print("4. dấu bản khớp · bảng CloudBlue · thẻ máy chủ trên web")
 src = {"cloudphoned.py": CPD, "windows/bluestream.py": BSS, "cpapi.py": CPA, "windows/panel.py": PAN, "windows/vnrelay.py": rd("windows", "vnrelay.py"),
        "windows/pcrelay.py": rd("windows", "pcrelay.py"), "windows/phonectl.py": rd("windows", "phonectl.py"), "windows/vpsrelay.py": rd("windows", "vpsrelay.py"), "windows/maythat.py": rd("windows", "maythat.py")}
 miss = [(gp, mark) for gp, local, mark, svc in sua.FILES if mark not in src.get(gp, "")]
-ck("sua-tat-ca 30/11e: MỌI dấu bản trong FILES đều có trong file trên GitHub (không còn dấu cũ làm lượt cập nhật báo 'GitHub chưa có bản mới')", sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j") and not miss, miss)
+ck("sua-tat-ca 30/11e: MỌI dấu bản trong FILES đều có trong file trên GitHub (không còn dấu cũ làm lượt cập nhật báo 'GitHub chưa có bản mới')", sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a") and not miss, miss)
 ck("  … đủ file: cloudphoned 30/11e · bluestream 30/11e · vnrelay 30/11a · pcrelay · panel 30/11e · phonectl 28/11h · cpapi 30/11e",
    [(gp, mark) for gp, local, mark, svc in sua.FILES] == [("cloudphoned.py", "cloudphoned bản 10/12z"), ("windows/bluestream.py", 'BS_SUB = "06/12g"'),
                                                           ("windows/vnrelay.py", 'VNRELAY_VER = "06/12e"'), ("windows/pcrelay.py", 'PCRELAY_VER = "03/12n"'),

@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121209 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        13/12a — 🔐 khách đổi mật khẩu / đăng xuất thiết bị → máy đang mở ở thiết bị đó bị ngắt ngay · quyền admin ở cpapi phải qua mã 2 bước (bluestream + cpapi 13/12a)
 #        12/12j — 👆 vuốt đa nhiệm / thả tay có đà khi mạng giật (giãn nhịp lệnh kéo dồn cục) · xoay máy không hạ xuống lệnh input chậm · tắt viên "đã dán từ bảng nhớ tạm" khi gõ tiếng Việt (bluestream 12/12j)
 #        12/12i — 🖼 Nét 2K cho điện thoại (cạnh dài 2560 · máy cloud nâng lên 1440x2560; máy thật tới 3200 · 20 Mbps) (bluestream 12/12i)
 #        12/12h — ✨ Siêu nét cho điện thoại trên web (cạnh dài 1920 · 12 Mbps; máy thật 2K) · Nét / Siêu nét giữ đủ điểm ảnh khi mạng chậm (bluestream 12/12h)
@@ -395,7 +396,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "12/12j"
+VER = "13/12a"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -427,7 +428,7 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12z", "cloud
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
-        "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait("),
+        "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive("),
         "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all("),
         "panel.py": ("def ask_identity(", "def handoff_admin("),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan("),

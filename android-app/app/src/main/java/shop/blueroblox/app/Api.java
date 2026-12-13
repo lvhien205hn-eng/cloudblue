@@ -335,6 +335,141 @@ public final class Api {
         if (prefs != null) prefs.edit().clear().apply();
     }
 
+    // ---------------- 13/12a · #131: Bảo mật tài khoản (đổi mật khẩu · thiết bị · tự văng · MFA admin) ----------------
+    private static volatile long secOffUntil = 0L;
+
+    public static String accessNow() { return access; }
+
+    /** 13/12a · #131: phiên hiện tại còn sống? 1 còn / 0 đã bị đăng xuất / -1 chưa biết (KHÔNG văng oan). */
+    public static int sessionOk() {
+        if (!loggedIn() || System.currentTimeMillis() < secOffUntil) return -1;
+        try {
+            Object v = rpc("my_session_ok", new JSONObject());
+            if (Boolean.FALSE.equals(v)) return 0;
+            if (Boolean.TRUE.equals(v)) return 1;
+            return -1;
+        } catch (ApiError e) {
+            String m = e.getMessage() == null ? "" : e.getMessage();
+            if (m.contains("SESSION_EXPIRED")) return 0;
+            if (e.status == 404 || m.contains("my_session_ok") || m.contains("Could not find the function") || m.contains("PGRST202")) {
+                secOffUntil = System.currentTimeMillis() + 1_800_000L;
+            }
+            return -1;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** 13/12a · #131: đổi mật khẩu — xác minh mật khẩu cũ (phiên tạm, huỷ ngay) → PUT /auth/v1/user → đăng xuất thiết bị khác → pw_changed. */
+    public static void changePassword(String cur, String nw) throws Exception {
+        String em = email == null ? "" : email.trim();
+        if (em.isEmpty()) throw new ApiError(400, "NO_EMAIL");
+        Res vr = http("POST", SB + "/auth/v1/token?grant_type=password", "application/json",
+                js(new JSONObject().put("email", em).put("password", cur)), new String[][]{{"apikey", KEY}});
+        if (vr.code == 400 || vr.code == 401) throw new ApiError(400, "WRONG_PASSWORD");
+        if (vr.code == 429) throw new ApiError(429, "PW_TOO_MANY");
+        if (vr.code >= 300) throw new ApiError(vr.code, errorText(vr));
+        try {
+            String tmp = new JSONObject(vr.text()).optString("access_token", "");
+            if (!tmp.isEmpty()) http("POST", SB + "/auth/v1/logout?scope=local", "application/json", new byte[0],
+                    new String[][]{{"apikey", KEY}, {"Authorization", "Bearer " + tmp}});
+        } catch (Exception ignored) { }
+        String tok = token();
+        Res ur = http("PUT", SB + "/auth/v1/user", "application/json",
+                js(new JSONObject().put("password", nw)), new String[][]{{"apikey", KEY}, {"Authorization", "Bearer " + tok}});
+        if (ur.code >= 300) {
+            String ec = "";
+            try { ec = new JSONObject(ur.text()).optString("error_code", ""); } catch (Exception ignored) { }
+            if ("same_password".equals(ec)) throw new ApiError(ur.code, "SAME_PASSWORD");
+            if ("weak_password".equals(ec)) throw new ApiError(ur.code, "WEAK_PASSWORD");
+            if ("reauthentication_needed".equals(ec)) throw new ApiError(ur.code, "REAUTH_NEEDED");
+            throw new ApiError(ur.code, errorText(ur));
+        }
+        try {
+            http("POST", SB + "/auth/v1/logout?scope=others", "application/json", new byte[0],
+                    new String[][]{{"apikey", KEY}, {"Authorization", "Bearer " + token()}});
+        } catch (Exception ignored) { }
+        try { rpc("pw_changed", new JSONObject()); } catch (Exception ignored) { }
+    }
+
+    /** 13/12a · #131: đăng xuất mọi thiết bị khác (giữ máy này). */
+    public static void logoutOthers() throws Exception {
+        Res r = http("POST", SB + "/auth/v1/logout?scope=others", "application/json", new byte[0],
+                new String[][]{{"apikey", KEY}, {"Authorization", "Bearer " + token()}});
+        if (r.code >= 300 && r.code != 204) throw new ApiError(r.code, errorText(r));
+    }
+
+    /** 13/12a · #131: báo máy chủ huỷ riêng phiên này (timeout 4 giây, nuốt mọi lỗi). */
+    public static void logoutServer(String tok) {
+        if (tok == null || tok.isEmpty() || Guard.bad) return;
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(SB + "/auth/v1/logout?scope=local").openConnection();
+            if (c instanceof javax.net.ssl.HttpsURLConnection) {
+                javax.net.ssl.SSLSocketFactory f = sbSsl();
+                if (f != null) ((javax.net.ssl.HttpsURLConnection) c).setSSLSocketFactory(f);
+            }
+            c.setConnectTimeout(4000);
+            c.setReadTimeout(4000);
+            c.setRequestMethod("POST");
+            c.setRequestProperty("Accept", "application/json");
+            c.setRequestProperty("User-Agent", "BlueRobloxApp/" + version);
+            c.setRequestProperty("apikey", KEY);
+            c.setRequestProperty("Authorization", "Bearer " + tok);
+            c.setDoOutput(true);
+            c.setFixedLengthStreamingMode(0);
+            try (OutputStream o = c.getOutputStream()) { o.flush(); }
+            c.getResponseCode();
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) try { c.disconnect(); } catch (Exception ignored) { }
+        }
+    }
+
+    public static JSONArray sessions() throws Exception {
+        Object v = rpc("my_sessions", new JSONObject());
+        return v instanceof JSONArray ? (JSONArray) v : new JSONArray();
+    }
+
+    public static boolean revokeSession(String id) throws Exception {
+        return Boolean.TRUE.equals(rpc("my_session_revoke", new JSONObject().put("p_id", id)));
+    }
+
+    public static boolean isAdminNow() throws Exception {
+        return Boolean.TRUE.equals(rpc("is_admin", new JSONObject()));
+    }
+
+    public static String mfaFactor() throws Exception {
+        Res r = http("GET", SB + "/auth/v1/user", null, null,
+                new String[][]{{"apikey", KEY}, {"Authorization", "Bearer " + token()}});
+        if (r.code >= 300) throw new ApiError(r.code, errorText(r));
+        JSONArray fs = new JSONObject(r.text()).optJSONArray("factors");
+        if (fs != null) {
+            for (int i = 0; i < fs.length(); i++) {
+                JSONObject f = fs.optJSONObject(i);
+                if (f != null && "verified".equals(f.optString("status")) && "totp".equals(f.optString("factor_type"))) {
+                    String id = f.optString("id", "");
+                    if (!id.isEmpty()) return id;
+                }
+            }
+        }
+        return null;
+    }
+
+    public static void mfaVerify(String fid, String code) throws Exception {
+        String tok = token();
+        Res ch = http("POST", SB + "/auth/v1/factors/" + fid + "/challenge", "application/json", js(new JSONObject()),
+                new String[][]{{"apikey", KEY}, {"Authorization", "Bearer " + tok}});
+        if (ch.code >= 300) throw new ApiError(ch.code, errorText(ch));
+        String cid = new JSONObject(ch.text()).optString("id", "");
+        Res vr = http("POST", SB + "/auth/v1/factors/" + fid + "/verify", "application/json",
+                js(new JSONObject().put("challenge_id", cid).put("code", code)),
+                new String[][]{{"apikey", KEY}, {"Authorization", "Bearer " + tok}});
+        if (vr.code == 200) { saveSession(new JSONObject(vr.text())); return; }
+        if (vr.code == 400 || vr.code == 422) throw new ApiError(400, "MFA_BAD_CODE");
+        throw new ApiError(vr.code, errorText(vr));
+    }
+
     public static void login(String mail, String pass) throws Exception {
         JSONObject b = new JSONObject().put("email", mail).put("password", pass);
         Res r = http("POST", SB + "/auth/v1/token?grant_type=password", "application/json", js(b), new String[][]{{"apikey", KEY}});
@@ -771,6 +906,17 @@ public final class Api {
                 {"USERNAME_TAKEN", "Tên đăng nhập đã có người dùng.", "This username is taken."},
                 {"already registered", "Email này đã đăng ký.", "This email is already registered."},
                 {"Password should be", "Mật khẩu phải từ 6 ký tự.", "Password must be at least 6 characters."},
+                // 13/12a · #131: bảo mật tài khoản (đặt PW_TOO_MANY TRƯỚC TOO_MANY để không lẫn với nạp tiền)
+                {"WRONG_PASSWORD", "Mật khẩu hiện tại không đúng.", "The current password is incorrect."},
+                {"PW_TOO_MANY", "Thử quá nhiều lần — đợi vài phút rồi thử lại.", "Too many attempts — wait a few minutes and try again."},
+                {"SAME_PASSWORD", "Mật khẩu mới phải khác mật khẩu hiện tại.", "The new password must be different from the current one."},
+                {"WEAK_PASSWORD", "Mật khẩu mới quá yếu — dùng ít nhất 8 ký tự, có cả chữ và số.", "The new password is too weak — use at least 8 characters with letters and numbers."},
+                {"REAUTH_NEEDED", "Vì an toàn, hãy đăng xuất rồi đăng nhập lại, sau đó đổi mật khẩu.", "For your safety, log out and back in, then change your password."},
+                {"NO_EMAIL", "Không đọc được email tài khoản — đăng xuất rồi đăng nhập lại.", "Couldn't read the account email — log out and back in."},
+                {"ADMIN_PROTECTED", "Tài khoản quản trị được bảo vệ — không đổi / đăng xuất từ đây.", "Admin accounts are protected — this can't be done here."},
+                {"THIS_DEVICE", "Đây là thiết bị bạn đang dùng — bấm Đăng xuất ở cuối trang Tài khoản.", "This is the device you're using — tap Log out at the bottom of the Account page."},
+                {"MFA_BAD_CODE", "Mã không đúng hoặc đã hết hạn — nhập mã mới trong Google Authenticator.", "Wrong or expired code — enter a new code from Google Authenticator."},
+                {"SIGNED_OUT_ELSEWHERE", "Tài khoản vừa đổi mật khẩu hoặc đã đăng xuất khỏi mọi thiết bị — hãy đăng nhập lại.", "This account's password was changed or it was signed out of all devices — please log in again."},
                 {"SESSION_EXPIRED", "Phiên đăng nhập hết hạn, hãy đăng nhập lại.", "Session expired, please log in again."},
                 {"NOT_LOGGED_IN", "Hãy đăng nhập.", "Please log in."},
                 {"INSUFFICIENT_BALANCE", "Số dư không đủ.", "Not enough balance."},

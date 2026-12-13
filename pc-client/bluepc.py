@@ -206,6 +206,9 @@ ERRORS = {
     "TEST_OFF": "Gói test đã tắt.", "TEST_USED": "Bạn đã dùng hết lượt mua gói test.",
     "TEST_BAD": "Gói test chưa cài đặt đúng — vui lòng báo admin.",
     "cloudphone_order_test": "Gói test chưa sẵn sàng — vui lòng thử lại sau.",
+    # 13/12a · #131: bảo mật tài khoản
+    "ADMIN_PROTECTED": "Tài khoản quản trị được bảo vệ — không đổi / đăng xuất từ đây.",
+    "THIS_DEVICE": "Đây là thiết bị bạn đang dùng — bấm Đăng xuất ở menu.",
 }
 
 
@@ -302,7 +305,7 @@ class FileLock:
 
 class Auth:
     """Phiên đăng nhập dùng chung giữa cửa sổ danh sách và các cửa sổ máy (khoá file khi làm mới mã)."""
-    def __init__(self): self.s = self._load()
+    def __init__(self): self.s = self._load(); self._sec_off = 0.0
 
     def _load(self):
         try: return json.load(open(SESS, encoding="utf-8"))
@@ -371,6 +374,92 @@ class Auth:
         if code >= 300: raise ApiError(code, err_text(code, raw))
         try: return json.loads(raw.decode("utf-8") or "{}")
         except Exception: return {}
+
+    # ---------------- 13/12a · #131: Bảo mật tài khoản (đổi mật khẩu · thiết bị · tự văng · MFA admin) ----------------
+    def session_ok(self):
+        """1 còn / 0 đã bị đăng xuất / -1 chưa biết (không văng oan)."""
+        if not self.logged_in or time.time() < getattr(self, "_sec_off", 0.0): return -1
+        try:
+            v = self.rpc("my_session_ok", {})
+            if v is False: return 0
+            if v is True: return 1
+            return -1
+        except ApiError as e:
+            m = str(e)
+            if e.code == 401 and ("SESSION_EXPIRED" in m or "hết hạn" in m or "expired" in m.lower()): return 0
+            if e.code == 404 or any(x in m for x in ("my_session_ok", "Could not find the function", "PGRST202")):
+                self._sec_off = time.time() + 1800
+            return -1
+        except Exception:
+            return -1
+
+    def change_password(self, cur, new):
+        em = (self.email or self._load().get("email") or "").strip()
+        if not em:
+            raise ApiError(400, L("Không đọc được email tài khoản — đăng xuất rồi đăng nhập lại.", "Couldn't read the account email — log out and back in."))
+        code, raw = http("POST", SB + "/auth/v1/token?grant_type=password", {"email": em, "password": cur}, {"apikey": KEY})
+        if code in (400, 401): raise ApiError(400, L("Mật khẩu hiện tại không đúng.", "The current password is incorrect."))
+        if code == 429: raise ApiError(429, L("Thử quá nhiều lần — đợi vài phút rồi thử lại.", "Too many attempts — wait a few minutes and try again."))
+        if code >= 300: raise ApiError(code, err_text(code, raw))
+        try:
+            tmp = (json.loads(raw.decode("utf-8") or "{}") or {}).get("access_token") or ""
+            if tmp: http("POST", SB + "/auth/v1/logout?scope=local", b"", {"apikey": KEY, "Authorization": "Bearer " + tmp}, timeout=6)
+        except Exception: pass
+        tok = self.token()
+        code, raw = http("PUT", SB + "/auth/v1/user", {"password": new}, {"apikey": KEY, "Authorization": "Bearer " + tok})
+        if code >= 300:
+            try: ec = (json.loads(raw.decode("utf-8") or "{}") or {}).get("error_code") or ""
+            except Exception: ec = ""
+            if ec == "same_password": raise ApiError(code, L("Mật khẩu mới phải khác mật khẩu hiện tại.", "The new password must be different from the current one."))
+            if ec == "weak_password": raise ApiError(code, L("Mật khẩu mới quá yếu — dùng ít nhất 8 ký tự, có cả chữ và số.", "The new password is too weak — use at least 8 characters with letters and numbers."))
+            if ec == "reauthentication_needed": raise ApiError(code, L("Vì an toàn, hãy đăng xuất rồi đăng nhập lại, sau đó đổi mật khẩu.", "For your safety, log out and back in, then change your password."))
+            raise ApiError(code, err_text(code, raw))
+        try: http("POST", SB + "/auth/v1/logout?scope=others", b"", {"apikey": KEY, "Authorization": "Bearer " + self.token()}, timeout=10)
+        except Exception: pass
+        try: self.rpc("pw_changed", {})
+        except Exception: pass
+
+    def logout_others(self):
+        code, raw = http("POST", SB + "/auth/v1/logout?scope=others", b"", {"apikey": KEY, "Authorization": "Bearer " + self.token()})
+        if code >= 300 and code != 204: raise ApiError(code, err_text(code, raw))
+
+    def logout_server(self, tok):
+        if not tok: return
+        try: http("POST", SB + "/auth/v1/logout?scope=local", b"", {"apikey": KEY, "Authorization": "Bearer " + tok}, timeout=4)
+        except Exception: pass
+
+    def sessions(self):
+        v = self.rpc("my_sessions", {})
+        return v if isinstance(v, list) else []
+
+    def revoke_session(self, sid):
+        return self.rpc("my_session_revoke", {"p_id": sid}) is True
+
+    def is_admin_now(self):
+        return self.rpc("is_admin", {}) is True
+
+    def mfa_factor(self):
+        code, raw = http("GET", SB + "/auth/v1/user", headers={"apikey": KEY, "Authorization": "Bearer " + self.token()})
+        if code >= 300: raise ApiError(code, err_text(code, raw))
+        j = json.loads(raw.decode("utf-8") or "{}")
+        for f in (j.get("factors") or []):
+            if isinstance(f, dict) and f.get("status") == "verified" and f.get("factor_type") == "totp" and f.get("id"):
+                return f["id"]
+        return None
+
+    def mfa_verify(self, fid, code_str):
+        tok = self.token()
+        code, raw = http("POST", f"{SB}/auth/v1/factors/{fid}/challenge", {}, {"apikey": KEY, "Authorization": "Bearer " + tok})
+        if code >= 300: raise ApiError(code, err_text(code, raw))
+        cid = (json.loads(raw.decode("utf-8") or "{}") or {}).get("id") or ""
+        code, raw = http("POST", f"{SB}/auth/v1/factors/{fid}/verify", {"challenge_id": cid, "code": code_str},
+                         {"apikey": KEY, "Authorization": "Bearer " + tok})
+        if code == 200:
+            with FileLock(LOCKF): self._save(json.loads(raw))
+            return
+        if code in (400, 422):
+            raise ApiError(400, L("Mã không đúng hoặc đã hết hạn — nhập mã mới trong Google Authenticator.", "Wrong or expired code — enter a new code from Google Authenticator."))
+        raise ApiError(code, err_text(code, raw))
 
 
 class CpClient:
@@ -5136,6 +5225,226 @@ class CodeDlg(Dlg):
                 return self.app.auth.rpc("pc_share_claim", {"p_code": c.upper()})
             return self.app.auth.rpc("cp_share_claim", {"p_code": c})
         self.bg(_claim_rpc, done2, lambda m: (self.err.config(text=m), self.b.config(state="normal", text="Nhận")))
+
+
+def ua_label(ua):
+    """13/12a · #131: đổi User-Agent phiên đăng nhập thành nhãn dễ hiểu (cùng quy tắc với web / Android)."""
+    s = str(ua or "").strip()
+    if not s: return L("Thiết bị không rõ", "Unknown device")
+    m = re.match(r"^BlueRobloxApp/([\d.]+)", s)
+    if m: return "📱 " + L("App Android ", "Android app ") + m.group(1)
+    m = re.match(r"^BlueRobloxPC/([\d.]+)", s)
+    if m: return "💻 " + L("App máy tính ", "PC app ") + m.group(1)
+    lo = s.lower()
+    os_n = ("iPhone" if "iphone" in lo else "iPad" if "ipad" in lo else "Android" if "android" in lo
+            else "Windows" if "windows" in lo else "Mac" if ("mac os x" in lo or "macintosh" in lo)
+            else "Chromebook" if "cros" in lo else "Linux" if "linux" in lo else "")
+    br = ("Edge" if "edg/" in lo else "Opera" if ("opr/" in lo or "opera" in lo)
+          else "Chrome" if ("crios" in lo or "chrome/" in lo) else "Firefox" if ("fxios" in lo or "firefox/" in lo)
+          else "Safari" if "safari/" in lo else L("Trình duyệt", "Browser"))
+    ic = "📱" if os_n in ("iPhone", "iPad", "Android") else "💻"
+    return ic + " " + br + (" · " + os_n if os_n else "")
+
+
+def _sec_parse_ts(iso):
+    if not iso: return None
+    try: return datetime.datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    except Exception: return None
+
+
+def _sec_fmt_date(iso):
+    d = _sec_parse_ts(iso)
+    return d.astimezone().strftime("%d/%m %H:%M") if d else ""
+
+
+def _sec_rel(iso):
+    d = _sec_parse_ts(iso)
+    if not d: return ""
+    s = max(0, int(time.time() - d.timestamp()))
+    if s < 60: return L("vừa xong", "just now")
+    if s < 3600: return f"{s // 60}" + L(" phút trước", " min ago")
+    if s < 86400: return f"{s // 3600}" + L(" giờ trước", " h ago")
+    return f"{s // 86400}" + L(" ngày trước", " days ago")
+
+
+class MfaDlg(Dlg):
+    """13/12a · #131: admin nhập mã 6 số (Google Authenticator) trong app PC để đủ quyền admin."""
+    def __init__(self, app, fid):
+        super().__init__(app, "🔐 " + L("Xác minh 2 bước (admin)", "2-step verification (admin)"), 460, 320)
+        self.fid = fid; tk = app.tk
+        self.label(self.body, L(
+            "Tài khoản admin đã bật xác minh 2 bước. Mở app Google Authenticator, nhập mã 6 số của CloudBlue để dùng quyền admin trong app.",
+            "This admin account has 2-step verification. Open Google Authenticator and enter the 6-digit CloudBlue code to use admin features in the app."),
+            self.app.f_t, DIM, wraplength=410).pack(fill="x", padx=18, pady=(16, 10))
+        self.ent = tk.Entry(self.body, font=("Consolas", 18, "bold"), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat", justify="center")
+        self.ent.pack(fill="x", padx=18, ipady=8); self.ent.focus_set(); self.ent.bind("<Return>", lambda *_: self.go())
+        self.err = self.label(self.body, "", self.app.f_s, BAD, wraplength=410); self.err.pack(fill="x", padx=18, pady=(8, 0))
+        bb = tk.Frame(self.foot, bg=CARD); bb.pack(fill="x", padx=16, pady=10)
+        self.app.btn(bb, L("Để sau", "Later"), self.close, "soft").pack(side="left")
+        self.b = self.app.btn(bb, L("Xác nhận", "Verify"), self.go); self.b.pack(side="right")
+
+    def go(self):
+        import tkinter.messagebox as mb
+        c = re.sub(r"\D", "", self.ent.get())[:8]
+        if len(c) < 6:
+            self.err.config(text=L("Nhập đủ 6 số trong Google Authenticator.", "Enter all 6 digits from Google Authenticator."))
+            return
+        self.err.config(text=""); self.b.config(state="disabled", text=L("Đang kiểm tra…", "Verifying…"))
+        def done(_):
+            self.app._mfa_need = False; self.app._mfa_fid = None
+            self.close(); self.app.refresh()
+            mb.showinfo("CloudBlue", L("✅ Đã xác minh 2 bước — đủ quyền admin.", "✅ 2-step verified — full admin access."), parent=self.app.root)
+        self.bg(lambda: self.app.auth.mfa_verify(self.fid, c), done,
+                lambda m: (self.err.config(text=m), self.b.config(state="normal", text=L("Xác nhận", "Verify"))))
+
+
+class SecurityDlg(Dlg):
+    """13/12a · #131: Bảo mật tài khoản — đổi mật khẩu · danh sách thiết bị · đăng xuất thiết bị khác (admin: chỉ xem, được bảo vệ)."""
+    def __init__(self, app):
+        super().__init__(app, "🔐 " + L("Bảo mật tài khoản", "Account security"), 560, 680)
+        self._busy_pw = False
+        self._load_all()
+
+    def _load_all(self):
+        self.clear()
+        self.label(self.body, L("Đang tải…", "Loading…"), self.app.f_t, DIM).pack(pady=30)
+        def fetch():
+            prof = self.app.auth.rest(f"profiles?id=eq.{self.app.auth.uid}&select=role") or []
+            role = (prof[0].get("role") if prof and isinstance(prof[0], dict) else "") or (getattr(self.app, "prof", None) or {}).get("role") or ""
+            sess, serr = [], ""
+            try: sess = self.app.auth.sessions()
+            except Exception as e: serr = str(e)
+            mfa_fid = None
+            if role == "admin":
+                try:
+                    if not self.app.auth.is_admin_now(): mfa_fid = self.app.auth.mfa_factor()
+                except Exception: pass
+            return role, sess, serr, mfa_fid
+        self.bg(fetch, self._paint, lambda m: (self.clear(), self.label(self.body, m, self.app.f_t, BAD, wraplength=480).pack(padx=18, pady=24)))
+
+    def _paint(self, res):
+        role, sess, serr, mfa_fid = res
+        tk = self.app.tk; adm = role == "admin"
+        self.clear()
+        bb = tk.Frame(self.foot, bg=CARD); bb.pack(fill="x", padx=16, pady=10)
+        self.app.btn(bb, L("Đóng", "Close"), self.close, "soft").pack(side="left")
+        if adm:
+            c = tk.Frame(self.body, bg=CARD, highlightbackground=ACC, highlightthickness=1, radius=16)
+            c.pack(fill="x", padx=18, pady=(14, 10))
+            self.label(c, "🛡 " + L("Tài khoản quản trị được bảo vệ", "Admin account protected"), self.app.f_h2, TXT, bg=CARD).pack(anchor="w", padx=14, pady=(12, 6))
+            self.label(c, L(
+                "Không đổi mật khẩu / email, không đăng xuất hàng loạt, không khoá hay xoá được tài khoản admin từ web, app hay khoá máy chủ — chỉ chủ shop làm được trong Supabase SQL Editor. Mỗi lần admin đăng nhập ở phiên mới, Telegram báo ngay.",
+                "The admin password and email can't be changed, and the account can't be mass-signed-out, locked or deleted from the web, the apps or a server key — only the owner can, in the Supabase SQL Editor. Every new admin sign-in is reported on Telegram right away."),
+                self.app.f_s, DIM, bg=CARD, wraplength=480).pack(fill="x", padx=14, pady=(0, 12))
+            if mfa_fid:
+                self.app.btn(bb, "🔐 " + L("Nhập mã 2 bước (admin)", "Enter 2-step code (admin)"),
+                             lambda f=mfa_fid: MfaDlg(self.app, f)).pack(side="right")
+            self._paint_sessions(sess, serr, read_only=True)
+            return
+        self.label(self.body, L(
+            "Nghi người khác biết mật khẩu? Đổi mật khẩu — mọi thiết bị khác đang đăng nhập sẽ bị văng ra ngay.",
+            "Think someone else knows your password? Change it — every other signed-in device is signed out right away."),
+            self.app.f_s, DIM, wraplength=500).pack(fill="x", padx=18, pady=(12, 8))
+        # Khối Đổi mật khẩu
+        pwc = tk.Frame(self.body, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=16)
+        pwc.pack(fill="x", padx=18, pady=(0, 12))
+        self.label(pwc, "🔑 " + L("Đổi mật khẩu", "Change password"), self.app.f_h2, TXT, bg=CARD).pack(anchor="w", padx=14, pady=(12, 6))
+        self._e = {}
+        for k, lab in (("cur", L("Mật khẩu hiện tại", "Current password")),
+                       ("n1", L("Mật khẩu mới (ít nhất 8 ký tự)", "New password (at least 8 characters)")),
+                       ("n2", L("Nhập lại mật khẩu mới", "Repeat new password"))):
+            self.label(pwc, lab, self.app.f_s, DIM, bg=CARD).pack(anchor="w", padx=14, pady=(4, 2))
+            e = tk.Entry(pwc, font=(FONT, 11), bg=BG, fg=TXT, insertbackground=TXT, relief="flat", show="•")
+            e.pack(fill="x", padx=14, ipady=6); self._e[k] = e
+        self._pw_err = self.label(pwc, "", self.app.f_s, BAD, bg=CARD, wraplength=470); self._pw_err.pack(fill="x", padx=14, pady=(6, 0))
+        self._pw_btn = self.app.btn(pwc, L("Đổi mật khẩu", "Change password"), self._do_pw)
+        self._pw_btn.pack(anchor="e", padx=14, pady=(8, 4))
+        self.label(pwc, L(
+            "Đổi xong, mọi thiết bị khác (web, app điện thoại, app máy tính) bị đăng xuất ngay — máy đang mở ở đó cũng bị ngắt. Thiết bị này vẫn đăng nhập.",
+            "Once changed, all other devices (web, phone app, PC app) are signed out right away — phones open there are disconnected. This device stays signed in."),
+            self.app.f_s, DIM, bg=CARD, wraplength=470).pack(fill="x", padx=14, pady=(2, 12))
+        # Danh sách thiết bị + nút đăng xuất tất cả thiết bị khác
+        self._paint_sessions(sess, serr, read_only=False)
+        self.app.btn(bb, "🚪 " + L("Đăng xuất tất cả thiết bị khác", "Sign out all other devices"),
+                     self._do_others, "danger").pack(side="right")
+
+    def _paint_sessions(self, sess, serr, read_only):
+        tk = self.app.tk
+        sc = tk.Frame(self.body, bg=CARD, highlightbackground=LINE, highlightthickness=1, radius=16)
+        sc.pack(fill="x", padx=18, pady=(0, 14))
+        self.label(sc, "📋 " + L("Thiết bị đang đăng nhập", "Signed-in devices"), self.app.f_h2, TXT, bg=CARD).pack(anchor="w", padx=14, pady=(12, 8))
+        if serr:
+            msg = (L("Chưa xem được danh sách thiết bị (máy chủ đang cập nhật).", "The device list isn't available yet (server updating).")
+                   if any(x in serr for x in ("my_sessions", "Could not find the function", "404", "PGRST202")) else serr)
+            self.label(sc, msg, self.app.f_s, DIM, bg=CARD, wraplength=470).pack(fill="x", padx=14, pady=(0, 12))
+            return
+        if not sess:
+            self.label(sc, L("Chỉ có thiết bị này.", "Only this device."), self.app.f_s, DIM, bg=CARD).pack(anchor="w", padx=14, pady=(0, 12))
+            return
+        has_other = any(not r.get("is_current") for r in sess if isinstance(r, dict))
+        for r in sess:
+            if not isinstance(r, dict): continue
+            row = tk.Frame(sc, bg=BG, highlightbackground=LINE, highlightthickness=1, radius=12)
+            row.pack(fill="x", padx=14, pady=(0, 8))
+            left = tk.Frame(row, bg=BG); left.pack(side="left", fill="x", expand=True, padx=10, pady=8)
+            ttl = ua_label(r.get("user_agent")) + ((" · " + L("Thiết bị này", "This device")) if r.get("is_current") else "")
+            self.label(left, ttl, (FONT, 10, "bold"), ACC if r.get("is_current") else TXT, bg=BG).pack(anchor="w")
+            parts = []
+            if r.get("ip"): parts.append(str(r["ip"]))
+            cr = _sec_fmt_date(r.get("created_at"))
+            if cr: parts.append(L("đăng nhập ", "signed in ") + cr)
+            la = _sec_rel(r.get("last_at"))
+            if la: parts.append(L("hoạt động ", "active ") + la)
+            if read_only:
+                parts.append(L("đã nhập mã 2 bước", "2-step verified") if r.get("aal") == "aal2" else L("CHƯA nhập mã 2 bước", "NOT 2-step verified"))
+            self.label(left, " · ".join(parts), self.app.f_s, DIM, bg=BG, wraplength=360).pack(anchor="w")
+            if not read_only and not r.get("is_current") and r.get("id"):
+                self.app.btn(row, L("Đăng xuất", "Sign out"), lambda sid=r["id"]: self._do_revoke(sid),
+                             "ghost", padx=10, pady=4, font=(FONT, 9, "bold")).pack(side="right", padx=8, pady=8)
+        if not has_other:
+            self.label(sc, L("Chỉ có thiết bị này.", "Only this device."), self.app.f_s, DIM, bg=CARD).pack(anchor="w", padx=14, pady=(0, 12))
+
+    def _do_pw(self):
+        import tkinter.messagebox as mb
+        if self._busy_pw: return
+        cur, n1, n2 = self._e["cur"].get(), self._e["n1"].get(), self._e["n2"].get()
+        if not cur: self._pw_err.config(text=L("Nhập mật khẩu hiện tại.", "Enter your current password.")); return
+        if len(n1) < 8: self._pw_err.config(text=L("Mật khẩu mới cần ít nhất 8 ký tự.", "The new password needs at least 8 characters.")); return
+        if n1 != n2: self._pw_err.config(text=L("Hai mật khẩu mới không khớp.", "The new passwords do not match.")); return
+        if n1 == cur: self._pw_err.config(text=L("Mật khẩu mới phải khác mật khẩu hiện tại.", "The new password must be different from the current one.")); return
+        self._pw_err.config(text=""); self._busy_pw = True
+        self._pw_btn.config(state="disabled", text=L("Đang đổi…", "Changing…"))
+        def done(_):
+            self._busy_pw = False
+            mb.showinfo("CloudBlue", L("✅ Đã đổi mật khẩu. Mọi thiết bị khác đã bị đăng xuất.", "✅ Password changed. All other devices have been signed out."), parent=self.app.root)
+            self._load_all()
+        def err(m):
+            self._busy_pw = False
+            self._pw_err.config(text=m)
+            self._pw_btn.config(state="normal", text=L("Đổi mật khẩu", "Change password"))
+        self.bg(lambda: self.app.auth.change_password(cur, n1), done, err)
+
+    def _do_revoke(self, sid):
+        import tkinter.messagebox as mb
+        if not mb.askyesno(L("Đăng xuất thiết bị?", "Sign out device?"),
+                           L("Đăng xuất thiết bị đó? Thiết bị đó văng ra ngay, máy đang mở ở đó bị ngắt.",
+                             "Sign out that device? It is signed out right away and any phone open there is disconnected."),
+                           parent=self.app.root): return
+        def done(_):
+            mb.showinfo("CloudBlue", L("Đã đăng xuất thiết bị đó.", "That device has been signed out."), parent=self.app.root)
+            self._load_all()
+        self.bg(lambda: self.app.auth.revoke_session(sid), done, lambda m: mb.showerror("CloudBlue", m, parent=self.app.root))
+
+    def _do_others(self):
+        import tkinter.messagebox as mb
+        if not mb.askyesno(L("Đăng xuất mọi thiết bị khác?", "Sign out all other devices?"),
+                           L("Đăng xuất mọi thiết bị khác?\nMọi nơi khác đang đăng nhập tài khoản này (web, app điện thoại, app máy tính) bị văng ra ngay, máy đang mở ở đó bị ngắt. Thiết bị này vẫn đăng nhập. Nghi lộ mật khẩu thì đổi mật khẩu luôn.",
+                             "Sign out all other devices?\nEvery other place signed in to this account (web, phone app, PC app) is signed out right away and phones open there are disconnected. This device stays signed in. If you think your password leaked, change it too."),
+                           icon="warning", default="no", parent=self.app.root): return
+        def done(_):
+            mb.showinfo("CloudBlue", L("✅ Đã đăng xuất mọi thiết bị khác.", "✅ All other devices have been signed out."), parent=self.app.root)
+            self._load_all()
+        self.bg(self.app.auth.logout_others, done, lambda m: mb.showerror("CloudBlue", m, parent=self.app.root))
 
 
 class OrderDlg(Dlg):
@@ -12967,6 +13276,7 @@ class VtHome:
         if blue_on(): m.add_command(label="💎 " + L("Tích Blue…", "Blue points…"), command=lambda: BlueDlg(app))
         m.add_command(label="▦ " + L("Xem tất cả máy", "View all machines"), command=lambda: app.open_wall())
         m.add_separator()
+        m.add_command(label="🔐 " + L("Bảo mật tài khoản…", "Account security…"), command=lambda: SecurityDlg(app))
         m.add_command(label="🎨 " + L("Giao diện…", "Appearance…"), command=lambda: LookDlg(app))
         m.add_command(label="🌐 English" if LANG == "vi" else "🌐 Tiếng Việt", command=lambda: app.set_lang("en" if LANG == "vi" else "vi"))
         m.add_command(label=L("Mở web ↗", "Open website ↗"), command=lambda: webbrowser.open(WEB))
@@ -13866,6 +14176,9 @@ class Launcher:
         self.body = tk.Frame(self.stage, bg=BG); self.pages = []; self.dockp = None; self.tools_only = bool(tools_for)
         self.stage.bind("<Configure>", lambda e: self._layout_stage(), add="+")
         self.root.bind("<Escape>", self.back, add="+")
+        self._sec_t = 0.0; self._sec_busy = False; self._mfa_asked = False; self._mfa_need = False; self._mfa_fid = None   # 13/12a · #131
+        self.root.bind("<FocusIn>", lambda e: self._sec_check(False) if e.widget is self.root else None, add="+")
+        self.root.after(60000, self._sec_tick)
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
         install_modals(self)
         if isinstance(pos, (list, tuple)) and len(pos) == 2 and not tools_for:
@@ -14246,7 +14559,7 @@ class Launcher:
             self.busy = True; b.config(text="Đang đăng nhập…")
             def job():
                 try:
-                    self.auth.login(em, pw); prefs({"email": em}); self.ui(self.show_list)
+                    self.auth.login(em, pw); self._mfa_asked = False; prefs({"email": em}); self.ui(self.show_list)
                 except Exception as e:
                     m = str(e); self.ui(lambda m=m: (err.config(text=m), b.config(text="Đăng nhập")))
                 finally: self.busy = False
@@ -14379,7 +14692,7 @@ class Launcher:
                 if time.time() - OFFERS["t"] > 120: offers_load(self.auth)     # 🎁 ưu đãi + Kiếm tiền (tối đa 1 lần / 2 phút)
                 def show():
                     self._paint_update(); self._paint_blue(); self._paint_wheel(); self._paint_offers(); self._paint_promo(); self._paint_site(); self._auto_update()
-                    if prof is not None: self.prof = prof
+                    if prof is not None: self.prof = prof; self._admin_mfa_check()
                     if prof is not None and hasattr(self, "bal") and self.bal.winfo_exists():
                         self.bal.config(text=vnd(prof.get("balance")) + (f"  · CTV −{int(num(prof.get('ctv_discount')))}%" if is_ctv(prof) else ""))
                     self.vps_last = vps                                         # 21.11k: trước render → khách chỉ có VPS thì danh sách Cloud Phone hiện 1 dòng gọn
@@ -14688,7 +15001,50 @@ class Launcher:
                 m = str(e); self.ui(lambda m=m: mb.showerror("CloudBlue", m))
         threading.Thread(target=job, daemon=True).start()
 
+    def _sec_tick(self):
+        self._sec_check(False)
+        try: self.root.after(60000, self._sec_tick)
+        except Exception: pass
+
+    def _sec_check(self, force=False):
+        """13/12a · #131: phiên này bị đăng xuất từ nơi khác → về màn đăng nhập; KHÔNG đụng tài khoản admin."""
+        if self._sec_busy or not self.auth.logged_in: return
+        prof = getattr(self, "prof", None)
+        if not isinstance(prof, dict) or not prof or prof.get("role") == "admin": return
+        now = time.time()
+        if not force and now - self._sec_t < 20: return
+        self._sec_busy = True; self._sec_t = now
+        def job():
+            try:
+                if self.auth.session_ok() == 0:
+                    msg = L("Tài khoản vừa đổi mật khẩu hoặc đã đăng xuất khỏi mọi thiết bị — hãy đăng nhập lại.",
+                            "This account's password was changed or it was signed out of all devices — please log in again.")
+                    self.ui(lambda m=msg: (self.auth.logout(), self.show_login(m)))
+            finally:
+                self._sec_busy = False
+        threading.Thread(target=job, daemon=True).start()
+
+    def _admin_mfa_check(self):
+        """13/12a · #131: admin đã bật 2 bước mà phiên chưa nhập mã → mở MfaDlg 1 lần mỗi phiên chạy."""
+        if self._mfa_asked or not self.auth.logged_in: return
+        prof = getattr(self, "prof", None)
+        if not isinstance(prof, dict) or prof.get("role") != "admin": return
+        self._mfa_asked = True
+        def job():
+            try:
+                if self.auth.is_admin_now():
+                    self._mfa_need = False; self._mfa_fid = None; return
+                fid = self.auth.mfa_factor()
+                if fid:
+                    self._mfa_need = True; self._mfa_fid = fid
+                    self.ui(lambda f=fid: MfaDlg(self, f))
+            except Exception: pass
+        threading.Thread(target=job, daemon=True).start()
+
     def logout(self):
+        tok = self.auth.s.get("access", "")
+        threading.Thread(target=self.auth.logout_server, args=(tok,), daemon=True).start()   # 13/12a · #131
+        self.prof = None; self._mfa_asked = False; self._mfa_need = False; self._mfa_fid = None
         self.auth.logout(); self.show_login()
 
     def run(self): self.root.mainloop()

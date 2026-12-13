@@ -864,6 +864,18 @@ html[data-theme=light] .cpmore>summary b{color:#1f5fe0}
 @media (max-width:640px){ .cpt-track{grid-auto-columns:76%} .cpt-nav{display:none} .cpmore>.cpgrid,.cpgrid.cp2{grid-template-columns:1fr} }
 .fg-again{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.fg-again .btn{flex:none}
 .pwdlg{max-width:440px}.pwdlg p{line-height:1.5;margin:6px 0 10px}
+.secdlg{max-width:520px;max-height:88vh;overflow:auto}.secdlg p{line-height:1.5;margin:6px 0 10px}
+.sec-hd{display:flex;align-items:center;justify-content:space-between;gap:8px}.sec-hd h3{margin:0}
+.sec-box{margin:12px 0;padding:12px;border-radius:12px;border:1px solid var(--line);background:rgba(128,150,200,.05)}
+.sec-box h4{margin:0 0 8px;font-size:14.5px}.sec-box label{display:grid;gap:4px;margin:8px 0;font-size:13px}
+.sec-note{font-size:12.5px;color:var(--muted);line-height:1.45;margin:8px 0 0}
+.sec-adm{border-color:rgba(61,123,255,.45);background:rgba(61,123,255,.08)}
+.sec-list{display:grid;gap:8px;margin-top:6px}
+.sec-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--line)}
+.sec-row .sec-info{min-width:0;flex:1}.sec-row .sec-ua{font-weight:600;font-size:13.5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sec-row .sec-meta{font-size:12px;color:var(--muted);margin-top:2px;word-break:break-word}
+.sec-cur{font-size:11px;padding:1px 7px;border-radius:99px;background:rgba(61,123,255,.16);color:var(--blue);font-weight:600}
+.sec-foot{margin-top:12px;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .bandlg{text-align:center;max-width:470px}.bandlg .ban-ic{font-size:44px;line-height:1;margin:2px 0 6px}.bandlg h3{margin:0 0 8px;color:var(--bad)}
 .bandlg p{margin:6px 0;line-height:1.5}.bandlg .ban-list{text-align:left;margin:10px 0;padding-left:20px;line-height:1.5}.bandlg .ban-list li{margin:3px 0}
 .bandlg .contacts{display:grid;gap:8px;margin:12px 0 4px;text-align:left}.bandlg .ban-ok{display:flex;justify-content:center;margin-top:12px}.bandlg .ban-ok .btn{min-width:140px}
@@ -2978,7 +2990,7 @@ html[data-theme] .lwh-chips span.lk{background:linear-gradient(135deg,rgba(0,194
         <button class="btn sm" id="btn-topup" data-i18n="btn_topup">+ Nạp</button>
         <button class="btn ghost sm ctvchip" id="ctv-btn" type="button" hidden></button>
         <button class="btn ghost sm ctvchip" id="ref-btn" type="button" hidden>🎁 Mời bạn</button>
-        <span class="who"><span class="av" id="who-av">?</span><span id="who-name"></span><button class="btn ghost sm" id="btn-logout" data-i18n="logout">Thoát</button></span>
+        <span class="who"><span class="av" id="who-av">?</span><span id="who-name"></span><button class="btn ghost sm" id="btn-sec" type="button" title="Bảo mật tài khoản" aria-label="Bảo mật tài khoản">🔐</button><button class="btn ghost sm" id="btn-logout" data-i18n="logout">Thoát</button></span>
       </span>
       <button class="btn gold" id="admin-open" hidden>Quản trị <span class="badge" id="adm-badge" hidden></span></button>
     </div>
@@ -6289,7 +6301,7 @@ $("f-login").onsubmit = e => { e.preventDefault(); busy($("li-btn"), async () =>
     $("li-err").textContent = /confirm/i.test(error.message) ? L("Email chưa được xác nhận. Kiểm tra hộp thư của bạn.", "Email not confirmed yet. Check your inbox.")
       : /invalid login|invalid_credentials|invalid_grant/i.test(error.message + " " + (error.code || "")) ? L("Sai email hoặc mật khẩu.", "Wrong email or password.") : errMsg(error); return; }
   await loadProfile();
-  if (profile && profile.locked) { const who = profile.username || $("li-e").value.trim(); await sb.auth.signOut(); $("li-p").value = ""; $("li-err").textContent = ""; show("auth", false); banNotice(who); return; }
+  if (profile && profile.locked) { const who = profile.username || $("li-e").value.trim(); SEC.userOut = true; await sb.auth.signOut(); $("li-p").value = ""; $("li-err").textContent = ""; show("auth", false); banNotice(who); return; }
   $("f-login").reset(); show("auth", false); renderUser();
   if (MFA.need) { mfaAsk(); return; }                             // 21.11l: admin đã bật 2 bước → hỏi mã 6 số
   if (isAdmin() && ADMIN_PAGE) openAdmin(); else toast(L("Đăng nhập thành công.", "Logged in."));
@@ -6397,8 +6409,193 @@ $("fg-back").onclick = () => authTab("login");
 $("at-login").onclick = () => authTab("login"); $("at-reg").onclick = () => authTab("reg");
 $("auth-close").onclick = () => show("auth", false);
 $("btn-login").onclick = () => openAuth("login"); $("btn-reg").onclick = () => openAuth("reg");
-async function logout() { await sb.auth.signOut(); profile = null; renderUser(); toast(L("Đã đăng xuất.", "Logged out.")); }
+/* 13/12a · #131: phiên này bị đăng xuất từ nơi khác (đổi mật khẩu / "đăng xuất mọi thiết bị") → văng ra ngay (≤ 1 phút), không chờ hết hạn mã (1 giờ) */
+const SEC = { t: 0, busy: false, off: 0, userOut: false, auto: false };
+const SEC_GONE = () => L("Tài khoản vừa đổi mật khẩu hoặc đã đăng xuất khỏi mọi thiết bị — hãy đăng nhập lại.", "This account's password was changed or it was signed out of all devices — please log in again.");
+async function secCheck(force) {
+  if (!session || !profile || profile.role === "admin" || SEC.busy || document.hidden) return;
+  const now = Date.now(); if (now < SEC.off || (!force && now - SEC.t < 20000)) return;
+  SEC.busy = true; SEC.t = now;
+  try {
+    const { data, error } = await sb.rpc("my_session_ok");
+    if (error) { if (/my_session_ok|Could not find the function|PGRST202/i.test(error.message || "") || error.code === "PGRST202") SEC.off = now + 1800000; return; }
+    if (data === false) await secKick();
+  } catch (e) {} finally { SEC.busy = false; }
+}
+async function secKick() { SEC.userOut = true; try { await sb.auth.signOut({ scope: "local" }); } catch (e) {} session = null; profile = null; renderUser(); toast(SEC_GONE()); try { openAuth("login"); } catch (e) {} }
+setInterval(() => secCheck(false), 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) secCheck(false); });
+window.addEventListener("focus", () => secCheck(false)); window.addEventListener("online", () => secCheck(true));
+
+/* 13/12a · #131: Bảo mật tài khoản (đổi mật khẩu + danh sách thiết bị + đăng xuất thiết bị khác; admin: chỉ xem, được bảo vệ) */
+function uaLabel(ua) {
+  const s = String(ua || "").trim();
+  if (!s) return L("Thiết bị không rõ", "Unknown device");
+  let m = /^BlueRobloxApp\/([\d.]+)/.exec(s);
+  if (m) return "📱 " + L("App Android ", "Android app ") + m[1];
+  m = /^BlueRobloxPC\/([\d.]+)/.exec(s);
+  if (m) return "💻 " + L("App máy tính ", "PC app ") + m[1];
+  const os = /iPhone/i.test(s) ? "iPhone" : /iPad/i.test(s) ? "iPad" : /Android/i.test(s) ? "Android" : /Windows/i.test(s) ? "Windows" : /Mac OS X|Macintosh/i.test(s) ? "Mac" : /CrOS/i.test(s) ? "Chromebook" : /Linux/i.test(s) ? "Linux" : "";
+  const br = /Edg\//i.test(s) ? "Edge" : /OPR\/|Opera/i.test(s) ? "Opera" : /CriOS|Chrome\//i.test(s) ? "Chrome" : /FxiOS|Firefox\//i.test(s) ? "Firefox" : /Safari\//i.test(s) ? "Safari" : L("Trình duyệt", "Browser");
+  const ic = (os === "iPhone" || os === "iPad" || os === "Android") ? "📱" : "💻";
+  return ic + " " + br + (os ? " · " + os : "");
+}
+function secFmtDate(iso) {
+  if (!iso) return "";
+  const d = new Date(iso); if (isNaN(d.getTime())) return "";
+  const p = n => String(n).padStart(2, "0");
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function secRel(iso) {
+  if (!iso) return "";
+  const d = new Date(iso); if (isNaN(d.getTime())) return "";
+  const s = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+  if (s < 60) return L("vừa xong", "just now");
+  if (s < 3600) return Math.floor(s / 60) + L(" phút trước", " min ago");
+  if (s < 86400) return Math.floor(s / 3600) + L(" giờ trước", " h ago");
+  return Math.floor(s / 86400) + L(" ngày trước", " days ago");
+}
+async function secList(readOnly) {
+  const el = $("sec-list"); if (!el) return;
+  el.innerHTML = `<div class="sec-note">${esc(L("Đang tải danh sách thiết bị…", "Loading signed-in devices…"))}</div>`;
+  try {
+    const { data, error } = await sb.rpc("my_sessions");
+    if (error) {
+      const m = String(error.message || "") + " " + String(error.code || "");
+      el.innerHTML = `<div class="sec-note">${esc(/my_sessions|Could not find the function|PGRST202|404/i.test(m)
+        ? L("Chưa xem được danh sách thiết bị (máy chủ đang cập nhật).", "The device list isn't available yet (server updating).")
+        : errMsg(error))}</div>`;
+      return;
+    }
+    const rows = Array.isArray(data) ? data : [];
+    if (!rows.length) { el.innerHTML = `<div class="sec-note">${esc(L("Chỉ có thiết bị này.", "Only this device."))}</div>`; return; }
+    const hasOther = rows.some(r => !r.is_current);
+    el.innerHTML = rows.map(r => {
+      const meta = [
+        r.ip ? String(r.ip) : "",
+        r.created_at ? L("đăng nhập ", "signed in ") + secFmtDate(r.created_at) : "",
+        r.last_at ? L("hoạt động ", "active ") + secRel(r.last_at) : "",
+        readOnly ? (r.aal === "aal2" ? L("đã nhập mã 2 bước", "2-step verified") : L("CHƯA nhập mã 2 bước", "NOT 2-step verified")) : ""
+      ].filter(Boolean).join(" · ");
+      const cur = r.is_current ? `<span class="sec-cur">${esc(L("Thiết bị này", "This device"))}</span>` : "";
+      const act = (!readOnly && !r.is_current) ? `<button class="btn ghost sm" type="button" data-rev="${esc(r.id)}">${esc(L("Đăng xuất", "Sign out"))}</button>` : "";
+      return `<div class="sec-row"><div class="sec-info"><div class="sec-ua"><span>${esc(uaLabel(r.user_agent))}</span>${cur}</div><div class="sec-meta">${esc(meta)}</div></div>${act}</div>`;
+    }).join("") + (!hasOther ? `<div class="sec-note">${esc(L("Chỉ có thiết bị này.", "Only this device."))}</div>` : "");
+    if (!readOnly) {
+      el.querySelectorAll("[data-rev]").forEach(b => {
+        b.onclick = () => {
+          const p_id = b.dataset.rev;
+          if (!confirm(L("Đăng xuất thiết bị đó? Thiết bị đó văng ra ngay, máy đang mở ở đó bị ngắt.", "Sign out that device? It is signed out right away and any phone open there is disconnected."))) return;
+          busy(b, async () => {
+            const { error: e2 } = await sb.rpc("my_session_revoke", { p_id });
+            if (e2) { toast(errMsg(e2), 1); return; }
+            toast(L("Đã đăng xuất thiết bị đó.", "That device has been signed out."));
+            await secList(false);
+          });
+        };
+      });
+    }
+  } catch (e) {
+    el.innerHTML = `<div class="sec-note">${esc(errMsg(e))}</div>`;
+  }
+}
+function acctSec() {
+  if (!session || !profile) { openAuth("login"); return; }
+  let m = document.getElementById("secdlg");
+  if (!m) {
+    m = document.createElement("div"); m.className = "modal"; m.id = "secdlg"; m.hidden = true;
+    m.addEventListener("click", e => { if (e.target === m) m.hidden = true; });
+    document.body.appendChild(m);
+  }
+  const adm = profile.role === "admin";
+  if (adm) {
+    m.innerHTML = `<div class="dlg secdlg" role="dialog" aria-modal="true" aria-labelledby="sec-t">
+      <div class="sec-hd"><h3 id="sec-t">🛡 ${esc(L("Tài khoản quản trị được bảo vệ", "Admin account protected"))}</h3><button class="btn ghost sm" type="button" id="sec-x" aria-label="Đóng">✕</button></div>
+      <div class="sec-box sec-adm"><p>${esc(L("Không đổi mật khẩu / email, không đăng xuất hàng loạt, không khoá hay xoá được tài khoản admin từ web, app hay khoá máy chủ — chỉ chủ shop làm được trong Supabase SQL Editor. Mỗi lần admin đăng nhập ở phiên mới, Telegram báo ngay.",
+        "The admin password and email can't be changed, and the account can't be mass-signed-out, locked or deleted from the web, the apps or a server key — only the owner can, in the Supabase SQL Editor. Every new admin sign-in is reported on Telegram right away."))}</p></div>
+      <div class="sec-box"><h4>📋 ${esc(L("Thiết bị đang đăng nhập", "Signed-in devices"))}</h4><div class="sec-list" id="sec-list"></div></div>
+    </div>`;
+    m.hidden = false;
+    $("sec-x").onclick = () => { m.hidden = true; };
+    secList(true);
+    return;
+  }
+  m.innerHTML = `<div class="dlg secdlg" role="dialog" aria-modal="true" aria-labelledby="sec-t">
+    <div class="sec-hd"><h3 id="sec-t">🔐 ${esc(L("Bảo mật tài khoản", "Account security"))}</h3><button class="btn ghost sm" type="button" id="sec-x" aria-label="Đóng">✕</button></div>
+    <p>${esc(L("Nghi người khác biết mật khẩu? Đổi mật khẩu — mọi thiết bị khác đang đăng nhập sẽ bị văng ra ngay.", "Think someone else knows your password? Change it — every other signed-in device is signed out right away."))}</p>
+    <div class="sec-box">
+      <h4>🔑 ${esc(L("Đổi mật khẩu", "Change password"))}</h4>
+      <label><span>${esc(L("Mật khẩu hiện tại", "Current password"))}</span><input class="in" id="sec-cur" type="password" autocomplete="current-password"></label>
+      <label><span>${esc(L("Mật khẩu mới (ít nhất 8 ký tự)", "New password (at least 8 characters)"))}</span><input class="in" id="sec-n1" type="password" minlength="8" autocomplete="new-password"></label>
+      <label><span>${esc(L("Nhập lại mật khẩu mới", "Repeat new password"))}</span><input class="in" id="sec-n2" type="password" minlength="8" autocomplete="new-password"></label>
+      <div class="err" id="sec-err"></div>
+      <div class="sec-foot"><button class="btn" type="button" id="sec-pw">${esc(L("Đổi mật khẩu", "Change password"))}</button></div>
+      <div class="sec-note">${esc(L("Đổi xong, mọi thiết bị khác (web, app điện thoại, app máy tính) bị đăng xuất ngay — máy đang mở ở đó cũng bị ngắt. Thiết bị này vẫn đăng nhập.", "Once changed, all other devices (web, phone app, PC app) are signed out right away — phones open there are disconnected. This device stays signed in."))}</div>
+    </div>
+    <div class="sec-box">
+      <h4>📋 ${esc(L("Thiết bị đang đăng nhập", "Signed-in devices"))}</h4>
+      <div class="sec-list" id="sec-list"></div>
+      <div class="sec-foot"><button class="btn danger" type="button" id="sec-others">🚪 ${esc(L("Đăng xuất tất cả thiết bị khác", "Sign out all other devices"))}</button></div>
+    </div>
+  </div>`;
+  m.hidden = false;
+  $("sec-x").onclick = () => { m.hidden = true; };
+  secList(false);
+  $("sec-pw").onclick = () => busy($("sec-pw"), async () => {
+    const er = $("sec-err"); er.textContent = "";
+    const cur = $("sec-cur").value, n1 = $("sec-n1").value, n2 = $("sec-n2").value;
+    if (!cur) { er.textContent = L("Nhập mật khẩu hiện tại.", "Enter your current password."); return; }
+    if (n1.length < 8) { er.textContent = L("Mật khẩu mới cần ít nhất 8 ký tự.", "The new password needs at least 8 characters."); return; }
+    if (n1 !== n2) { er.textContent = L("Hai mật khẩu mới không khớp.", "The new passwords do not match."); return; }
+    if (n1 === cur) { er.textContent = L("Mật khẩu mới phải khác mật khẩu hiện tại.", "The new password must be different from the current one."); return; }
+    const em = (session && session.user && session.user.email) || (profile && profile.email) || "";
+    if (!em) { er.textContent = L("Không đọc được email tài khoản — đăng xuất rồi đăng nhập lại.", "Couldn't read the account email — log out and back in."); return; }
+    let vr;
+    try {
+      vr = await fetch(CFG.supabaseUrl + "/auth/v1/token?grant_type=password", {
+        method: "POST", headers: { apikey: CFG.supabaseAnonKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ email: em, password: cur })
+      });
+    } catch (e) { er.textContent = errMsg(e); return; }
+    if (vr.status === 400 || vr.status === 401) { er.textContent = L("Mật khẩu hiện tại không đúng.", "The current password is incorrect."); return; }
+    if (vr.status === 429) { er.textContent = L("Thử quá nhiều lần — đợi vài phút rồi thử lại.", "Too many attempts — wait a few minutes and try again."); return; }
+    if (!vr.ok) { const j = await vr.json().catch(() => ({})); er.textContent = errMsg(j && (j.msg || j.error_description || j.message) ? j : { message: "HTTP " + vr.status }); return; }
+    const vd = await vr.json().catch(() => ({}));
+    if (vd && vd.access_token) fetch(CFG.supabaseUrl + "/auth/v1/logout?scope=local", { method: "POST", headers: { apikey: CFG.supabaseAnonKey, Authorization: "Bearer " + vd.access_token } }).catch(() => {});
+    const { error } = await sb.auth.updateUser({ password: n1 });
+    if (error) {
+      const ec = String(error.code || ""), emsg = String(error.message || "");
+      if (ec === "same_password" || /same|different/i.test(emsg)) er.textContent = L("Mật khẩu mới phải khác mật khẩu hiện tại.", "The new password must be different from the current one.");
+      else if (ec === "weak_password" || /weak_password/i.test(emsg)) er.textContent = L("Mật khẩu mới quá yếu — dùng ít nhất 8 ký tự, có cả chữ và số.", "The new password is too weak — use at least 8 characters with letters and numbers.");
+      else if (ec === "reauthentication_needed" || /reauth/i.test(emsg)) er.textContent = L("Vì an toàn, hãy đăng xuất rồi đăng nhập lại, sau đó đổi mật khẩu.", "For your safety, log out and back in, then change your password.");
+      else er.textContent = errMsg(error);
+      return;
+    }
+    try { await sb.auth.signOut({ scope: "others" }); } catch (e) {}
+    pwChangedQuiet();
+    $("sec-cur").value = ""; $("sec-n1").value = ""; $("sec-n2").value = "";
+    toast(L("✅ Đã đổi mật khẩu. Mọi thiết bị khác đã bị đăng xuất.", "✅ Password changed. All other devices have been signed out."));
+    await secList(false);
+  });
+  $("sec-others").onclick = () => {
+    if (!confirm(L("Đăng xuất mọi thiết bị khác?\nMọi nơi khác đang đăng nhập tài khoản này (web, app điện thoại, app máy tính) bị văng ra ngay, máy đang mở ở đó bị ngắt. Thiết bị này vẫn đăng nhập. Nghi lộ mật khẩu thì đổi mật khẩu luôn.",
+      "Sign out all other devices?\nEvery other place signed in to this account (web, phone app, PC app) is signed out right away and phones open there are disconnected. This device stays signed in. If you think your password leaked, change it too."))) return;
+    busy($("sec-others"), async () => {
+      const { error } = await sb.auth.signOut({ scope: "others" });
+      if (error) { toast(errMsg(error), 1); return; }
+      toast(L("✅ Đã đăng xuất mọi thiết bị khác.", "✅ All other devices have been signed out."));
+      await secList(false);
+    });
+  };
+}
+function secAutoOpen() {
+  if (SEC.auto || !session || !profile) return;
+  const h = (location.hash || "").toLowerCase(), q = new URLSearchParams(location.search || "");
+  if (h === "#bao-mat" || q.get("sec") === "1") { SEC.auto = true; acctSec(); }
+}
+async function logout() { SEC.userOut = true; try { localStorage.setItem("cb_out_t", String(Date.now())); } catch (e) {} await sb.auth.signOut({ scope: "local" }); session = null; profile = null; renderUser(); toast(L("Đã đăng xuất.", "Logged out.")); }
 $("btn-logout").onclick = logout;
+if ($("btn-sec")) $("btn-sec").onclick = () => acctSec();
 
 /* ---------- nạp tiền ---------- */
 let topMethod = "bank", topPre = 0, cryptoCoin = "usdttrc20";
@@ -8458,10 +8655,12 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { show("draw
 /* ---------- khởi động ---------- */
 try { $("lang-vi").classList.toggle("on", LANG === "vi"); $("lang-en").classList.toggle("on", LANG === "en"); $("cur-vnd").classList.toggle("on", cur === "VND"); $("cur-usd").classList.toggle("on", cur === "USD"); } catch(e){} applyStatic(); renderSite(); renderCats();
 sb.auth.onAuthStateChange((ev, s) => {
+  const hadSess = !!session, wasAdmin = !!(profile && profile.role === "admin");
   session = s;
+  if (ev === "SIGNED_OUT") { let selfOut = false; try { selfOut = Date.now() - (+localStorage.getItem("cb_out_t") || 0) < 15000; } catch (e) {} if (!SEC.userOut && !selfOut && hadSess && !wasAdmin) toast(SEC_GONE()); SEC.userOut = false; }   // cb_out_t: tab khác vừa tự bấm Đăng xuất → không báo nhầm "đổi mật khẩu"
   setTimeout(async () => { await loadProfile();
-    if (profile && profile.locked) { const who = profile.username; profile = null; renderUser(); try { await sb.auth.signOut(); } catch (e) {} banNotice(who); return; }   // đang đăng nhập mà bị ban → đăng xuất + báo
-    renderUser(); if (ev === "PASSWORD_RECOVERY") openAuth("newpw"); else pwForce(); if (profile) { minePending = null; watchMine(); pollPending(); }
+    if (profile && profile.locked) { const who = profile.username; profile = null; renderUser(); SEC.userOut = true; try { await sb.auth.signOut(); } catch (e) {} banNotice(who); return; }   // đang đăng nhập mà bị ban → đăng xuất + báo
+    renderUser(); if (ev === "PASSWORD_RECOVERY") openAuth("newpw"); else pwForce(); if (profile) { minePending = null; watchMine(); pollPending(); secAutoOpen(); }
     if (MFA.need) mfaAsk(); else if ($("mfa") && !$("mfa").hidden && !$("mfa-ask").hidden) show("mfa", false);
     try { lwLoad(); } catch (e) {} try { promoLoad(); } catch (e) {} }, 0);
 });
@@ -15142,7 +15341,7 @@ function pwForce() {
     if (e2 || !data || !data.ok) { er.textContent = e2 ? errMsg(e2) : L("Mật khẩu chưa được đổi — thử lại.", "The password was not changed — try again."); return; }
     profile.pw_must_change = false; m._done = true; m.hidden = true; toast(L("Đã đổi mật khẩu. Lần sau đăng nhập bằng mật khẩu mới.", "Password changed. Use the new password next time."));
   });
-  document.getElementById("pw-out").onclick = async () => { m._done = true; m.hidden = true; try { await sb.auth.signOut(); } catch (e) {} };
+  document.getElementById("pw-out").onclick = async () => { m._done = true; m.hidden = true; SEC.userOut = true; try { localStorage.setItem("cb_out_t", String(Date.now())); } catch (e) {} try { await sb.auth.signOut({ scope: "local" }); } catch (e) {} };
 }
 // mở link trong email lỗi (bị ban / link hết hạn / đã dùng) → báo rõ thay vì im lặng
 (function pwLinkErr() {

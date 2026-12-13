@@ -186,6 +186,8 @@ jobs:
         run: python3 .github/win-check/test_1212i_2k.py
       - name: "12/12j — #127 vuốt đa nhiệm có đà (giãn nhịp lệnh kéo dồn cục · mô phỏng VelocityTracker · xoay máy không hạ xuống input) · #123 tắt viên 'đã dán' Android 12+"
         run: python3 .github/win-check/test_1212j_vuot.py
+      - name: "13/12a — #131 bảo mật tài khoản (bluestream _jwt_sid / _sess_alive / recheck / authorize · cpapi is_admin + đệm 60s)"
+        run: python3 .github/win-check/test_1312a_phien.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod

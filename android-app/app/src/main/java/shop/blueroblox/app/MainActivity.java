@@ -81,6 +81,13 @@ public class MainActivity extends Activity {
     JSONArray phones = new JSONArray();
     JSONObject prof = new JSONObject(), price = new JSONObject(), status = new JSONObject();
 
+    // 13/12a · #131: bảo mật tài khoản (tự văng phiên bị đăng xuất + admin nhập mã 2 bước trong app)
+    boolean mfaNeed; String mfaFid; long mfaAskedAt;
+    private long secLastAt = 0; private volatile boolean secBusy = false;
+    private final Runnable secTick = new Runnable() {
+        @Override public void run() { secGuard(false); h.postDelayed(this, 60000); }
+    };
+
     // lựa chọn khi thuê máy
     int sRam = 2, sCpu = 2, sDays = 7, sFps = 30, sQty = 1;
     String sRes = "720x1280", sAnd = "";
@@ -305,6 +312,9 @@ public class MainActivity extends Activity {
         h.postDelayed(vis, 400);                    // quay lại màn này → bật lại hình các ô đang hiện
         h.removeCallbacks(homeTk);
         if (tab == T_HOME) h.postDelayed(homeTk, 1000);   // 12/12a (VTX2 · #111): đếm ngược hết hạn từng giây
+        h.removeCallbacks(secTick);                       // 13/12a · #131: kiểm phiên đăng nhập mỗi 60 giây
+        secGuard(false);
+        h.postDelayed(secTick, 60000);
     }
 
     @Override protected void onPause() {
@@ -316,6 +326,7 @@ public class MainActivity extends Activity {
         h.removeCallbacks(poll);
         h.removeCallbacks(vis);
         h.removeCallbacks(homeTk);
+        h.removeCallbacks(secTick);                       // 13/12a · #131
         for (LivePreview lp : previews.values()) lp.pause();   // rời màn (vào điều khiển, ra ngoài…) → tắt hết hình xem trước
     }
 
@@ -358,6 +369,7 @@ public class MainActivity extends Activity {
             if (destroyed) return;                   // màn này đã đóng (xoay máy…) → bỏ kết quả, không hẹn tải lại
             JSONObject[] o = (JSONObject[]) r[0];
             prof = o[0]; price = clampHard(o[1]); status = o[2]; phones = (JSONArray) r[1];
+            adminMfaCheck(false);                            // 13/12a · #131: admin đã bật 2 bước mà phiên chưa nhập mã 6 số → mời nhập
             String psig = String.valueOf(price);           // 11/12k · #95: admin vừa sửa bảng giá trên web → trang Thuê máy đang mở vẽ lại (trước chỉ vẽ lần đầu, thẻ gói giữ giá cũ)
             boolean priceNew = priceSig != null && !psig.equals(priceSig);
             priceSig = psig;
@@ -2747,6 +2759,7 @@ public class MainActivity extends Activity {
             c.addView(top, Ui.fill());
         }
         body.addView(c, Ui.fill());
+        body.addView(secCard(), Ui.fill());             // 13/12a · #131: bảo mật tài khoản (admin: chỉ xem, được bảo vệ)
         body.addView(lookCard(), Ui.fill());            // 🎨 16/11: cỡ chữ & nút · ẩn / hiện ô ưu đãi
         if (Api.SHOP && Wheel.on()) body.addView(Wheel.card(this), Ui.fill());    // 🎡 vòng quay may mắn (SQL v34c) — bản CH Play không có
 
@@ -2826,7 +2839,10 @@ public class MainActivity extends Activity {
 
         Button out = Ui.button(this, Ui.L("Đăng xuất", "Log out"), Ui.DANGER);
         out.setOnClickListener(v -> Ui.confirm(this, Ui.L("Đăng xuất?", "Log out?"), Ui.L("Máy của bạn vẫn chạy bình thường.", "Your phones keep running."),
-                Ui.L("Đăng xuất", "Log out"), () -> { StreamPool.closeAll(); ExpiryAlarm.cancelAll(this); Api.logout(); toLogin(); }));
+                Ui.L("Đăng xuất", "Log out"), () -> {
+                    final String tok = Api.accessNow(); new Thread(() -> Api.logoutServer(tok)).start();   // 13/12a · #131
+                    StreamPool.closeAll(); ExpiryAlarm.cancelAll(this); Api.logout(); toLogin();
+                }));
         body.addView(out, Ui.fill());
         Button upd = Ui.button(this, "🔄 " + Ui.L("Kiểm tra cập nhật", "Check for updates"), Ui.GHOST);
         upd.setOnClickListener(v -> Updater.check(this, true));
@@ -2837,6 +2853,285 @@ public class MainActivity extends Activity {
         final ScrollView sv = page(body);
         accSv = sv;
         if (keepY > 0) sv.post(() -> sv.scrollTo(0, keepY));
+    }
+
+    // ---------------- 13/12a · #131: Bảo mật tài khoản (đổi mật khẩu · thiết bị · đăng xuất mọi thiết bị · tự văng · MFA admin) ----------------
+    LinearLayout secCard() {
+        LinearLayout sc = Ui.card(this);
+        if (isAdmin()) {
+            sc.addView(Ui.h2(this, "🛡 " + Ui.L("Tài khoản quản trị được bảo vệ", "Admin account protected")));
+            sc.addView(Ui.muted(this, Ui.L(
+                    "Không đổi mật khẩu / email, không đăng xuất hàng loạt, không khoá hay xoá được tài khoản admin từ web, app hay khoá máy chủ — chỉ chủ shop làm được trong Supabase SQL Editor. Mỗi lần admin đăng nhập ở phiên mới, Telegram báo ngay.",
+                    "The admin password and email can't be changed, and the account can't be mass-signed-out, locked or deleted from the web, the apps or a server key — only the owner can, in the Supabase SQL Editor. Every new admin sign-in is reported on Telegram right away.")));
+            Button devs = Ui.button(this, "📋 " + Ui.L("Thiết bị đang đăng nhập", "Signed-in devices"), Ui.GHOST);
+            devs.setOnClickListener(v -> showSessions(true));
+            sc.addView(devs, Ui.fill());
+            if (mfaNeed) {
+                Button mb = Ui.button(this, "🔐 " + Ui.L("Nhập mã 2 bước (admin)", "Enter 2-step code (admin)"), Ui.PRIMARY);
+                mb.setOnClickListener(v -> askMfa());
+                sc.addView(mb, Ui.fill());
+            }
+            return sc;
+        }
+        sc.addView(Ui.h2(this, "🔐 " + Ui.L("Bảo mật tài khoản", "Account security")));
+        sc.addView(Ui.muted(this, Ui.L("Đổi mật khẩu, xem thiết bị đang đăng nhập, đăng xuất mọi thiết bị khác.",
+                "Change your password, view signed-in devices, or sign out all other devices.")));
+        Button bPw = Ui.button(this, "🔑 " + Ui.L("Đổi mật khẩu", "Change password"), Ui.GHOST);
+        bPw.setOnClickListener(v -> changePwDialog());
+        sc.addView(bPw, Ui.fill());
+        Button bDev = Ui.button(this, "📋 " + Ui.L("Thiết bị đang đăng nhập", "Signed-in devices"), Ui.GHOST);
+        bDev.setOnClickListener(v -> showSessions(false));
+        sc.addView(bDev, Ui.fill());
+        Button bOut = Ui.button(this, "🚪 " + Ui.L("Đăng xuất tất cả thiết bị khác", "Sign out all other devices"), Ui.DANGER);
+        bOut.setOnClickListener(v -> Ui.confirm(this,
+                Ui.L("Đăng xuất mọi thiết bị khác?", "Sign out all other devices?"),
+                Ui.L("Mọi nơi khác đang đăng nhập tài khoản này (web, app điện thoại, app máy tính) bị văng ra ngay, máy đang mở ở đó bị ngắt. Thiết bị này vẫn đăng nhập. Nghi lộ mật khẩu thì đổi mật khẩu luôn.",
+                        "Every other place signed in to this account (web, phone app, PC app) is signed out right away and phones open there are disconnected. This device stays signed in. If you think your password leaked, change it too."),
+                Ui.L("Đăng xuất", "Sign out"),
+                () -> Api.bg(() -> { Api.logoutOthers(); return Boolean.TRUE; },
+                        ok -> { if (!isFinishing()) Ui.toast(this, Ui.L("✅ Đã đăng xuất mọi thiết bị khác.", "✅ All other devices have been signed out.")); },
+                        err -> { if (!isFinishing()) Ui.toast(this, err); })));
+        sc.addView(bOut, Ui.fill());
+        return sc;
+    }
+
+    void changePwDialog() {
+        if (isAdmin()) return;
+        LinearLayout box = Ui.col(this, 10);
+        int pwType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
+        EditText eCur = Ui.input(this, Ui.L("Mật khẩu hiện tại", "Current password"), pwType);
+        EditText eN1 = Ui.input(this, Ui.L("Mật khẩu mới (ít nhất 8 ký tự)", "New password (at least 8 characters)"), pwType);
+        EditText eN2 = Ui.input(this, Ui.L("Nhập lại mật khẩu mới", "Repeat new password"), pwType);
+        TextView errV = Ui.text(this, "", 13, Ui.BAD, false);
+        errV.setVisibility(View.GONE);
+        Button ok = Ui.button(this, Ui.L("Đổi mật khẩu", "Change password"), Ui.PRIMARY);
+        box.addView(Ui.muted(this, Ui.L("Đổi xong, mọi thiết bị khác (web, app điện thoại, app máy tính) bị đăng xuất ngay — máy đang mở ở đó cũng bị ngắt. Thiết bị này vẫn đăng nhập.",
+                "Once changed, all other devices (web, phone app, PC app) are signed out right away — phones open there are disconnected. This device stays signed in.")));
+        box.addView(eCur, Ui.fill());
+        box.addView(eN1, Ui.fill());
+        box.addView(eN2, Ui.fill());
+        box.addView(errV, Ui.fill());
+        box.addView(ok, Ui.fill());
+        Dialog d = Ui.sheet(this, "🔑 " + Ui.L("Đổi mật khẩu", "Change password"), box);
+        final boolean[] busy = {false};
+        ok.setOnClickListener(v -> {
+            if (busy[0]) return;
+            String cur = eCur.getText().toString(), n1 = eN1.getText().toString(), n2 = eN2.getText().toString();
+            String msg = null;
+            if (cur.isEmpty()) msg = Ui.L("Nhập mật khẩu hiện tại.", "Enter your current password.");
+            else if (n1.length() < 8) msg = Ui.L("Mật khẩu mới cần ít nhất 8 ký tự.", "The new password needs at least 8 characters.");
+            else if (!n1.equals(n2)) msg = Ui.L("Hai mật khẩu mới không khớp.", "The new passwords do not match.");
+            else if (n1.equals(cur)) msg = Ui.L("Mật khẩu mới phải khác mật khẩu hiện tại.", "The new password must be different from the current one.");
+            if (msg != null) { errV.setText(msg); errV.setVisibility(View.VISIBLE); return; }
+            errV.setVisibility(View.GONE);
+            busy[0] = true; ok.setEnabled(false); ok.setAlpha(0.55f);
+            Api.bg(() -> { Api.changePassword(cur, n1); return Boolean.TRUE; },
+                    r -> {
+                        busy[0] = false;
+                        if (isFinishing()) return;
+                        d.dismiss();
+                        Ui.toast(this, Ui.L("✅ Đã đổi mật khẩu. Mọi thiết bị khác đã bị đăng xuất.", "✅ Password changed. All other devices have been signed out."));
+                    },
+                    err -> {
+                        busy[0] = false;
+                        if (isFinishing()) return;
+                        ok.setEnabled(true); ok.setAlpha(1f);
+                        errV.setText(err); errV.setVisibility(View.VISIBLE);
+                    });
+        });
+        d.show();
+    }
+
+    private static long parseIsoMs(String iso) {
+        if (iso == null || iso.isEmpty()) return 0;
+        try {
+            if (Build.VERSION.SDK_INT >= 26) return java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli();
+        } catch (Exception ignored) { }
+        try {
+            String s = iso.replace("Z", "+0000").replaceFirst("\\.\\d+", "").replaceFirst("([+-]\\d\\d):(\\d\\d)$", "$1$2");
+            Date dt = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US).parse(s);
+            return dt == null ? 0 : dt.getTime();
+        } catch (Exception ignored) { return 0; }
+    }
+
+    private static String secFmtDate(String iso) {
+        long ms = parseIsoMs(iso);
+        if (ms <= 0) return "";
+        return new SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(new Date(ms));
+    }
+
+    private static String secRel(String iso) {
+        long ms = parseIsoMs(iso);
+        if (ms <= 0) return "";
+        long s = Math.max(0, (System.currentTimeMillis() - ms) / 1000L);
+        if (s < 60) return Ui.L("vừa xong", "just now");
+        if (s < 3600) return (s / 60) + Ui.L(" phút trước", " min ago");
+        if (s < 86400) return (s / 3600) + Ui.L(" giờ trước", " h ago");
+        return (s / 86400) + Ui.L(" ngày trước", " days ago");
+    }
+
+    void showSessions(boolean readOnly) {
+        LinearLayout box = Ui.col(this, 10);
+        TextView ld = Ui.muted(this, Ui.L("Đang tải danh sách thiết bị…", "Loading signed-in devices…"));
+        box.addView(ld, Ui.fill());
+        Dialog d = Ui.sheet(this, "📋 " + Ui.L("Thiết bị đang đăng nhập", "Signed-in devices"), box);
+        d.show();
+        final Runnable[] load = new Runnable[1];
+        load[0] = () -> Api.bg(Api::sessions, arr -> {
+            if (isFinishing() || !d.isShowing()) return;
+            box.removeAllViews();
+            if (arr.length() == 0) {
+                box.addView(Ui.muted(this, Ui.L("Chỉ có thiết bị này.", "Only this device.")), Ui.fill());
+                return;
+            }
+            boolean hasOther = false;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject r = arr.optJSONObject(i);
+                if (r == null) continue;
+                final String sid = r.optString("id", "");
+                boolean cur = r.optBoolean("is_current", false);
+                if (!cur) hasOther = true;
+                LinearLayout row = Ui.card(this);
+                LinearLayout top = Ui.row(this, 8);
+                TextView ttl = Ui.text(this, Ui.uaLabel(r.optString("user_agent", "")), 14, Ui.FG, true);
+                top.addView(ttl, Ui.weight(1));
+                if (cur) top.addView(Ui.pill(this, Ui.L("Thiết bị này", "This device"), Ui.BLUE), Ui.wrap());
+                row.addView(top, Ui.fill());
+                StringBuilder meta = new StringBuilder();
+                String ip = r.optString("ip", "");
+                if (!ip.isEmpty() && !"null".equals(ip)) meta.append(ip);
+                String cr = secFmtDate(r.optString("created_at", ""));
+                if (!cr.isEmpty()) { if (meta.length() > 0) meta.append(" · "); meta.append(Ui.L("đăng nhập ", "signed in ")).append(cr); }
+                String la = secRel(r.optString("last_at", ""));
+                if (!la.isEmpty()) { if (meta.length() > 0) meta.append(" · "); meta.append(Ui.L("hoạt động ", "active ")).append(la); }
+                if (readOnly) {
+                    if (meta.length() > 0) meta.append(" · ");
+                    meta.append("aal2".equals(r.optString("aal")) ? Ui.L("đã nhập mã 2 bước", "2-step verified") : Ui.L("CHƯA nhập mã 2 bước", "NOT 2-step verified"));
+                }
+                row.addView(Ui.muted(this, meta.toString()), Ui.fill());
+                if (!readOnly && !cur && !sid.isEmpty()) {
+                    Button rev = Ui.button(this, Ui.L("Đăng xuất", "Sign out"), Ui.GHOST);
+                    rev.setOnClickListener(v -> Ui.confirm(this,
+                            Ui.L("Đăng xuất thiết bị đó?", "Sign out that device?"),
+                            Ui.L("Thiết bị đó văng ra ngay, máy đang mở ở đó bị ngắt.", "It is signed out right away and any phone open there is disconnected."),
+                            Ui.L("Đăng xuất", "Sign out"),
+                            () -> Api.bg(() -> Api.revokeSession(sid),
+                                    ok -> {
+                                        if (isFinishing()) return;
+                                        Ui.toast(this, Ui.L("Đã đăng xuất thiết bị đó.", "That device has been signed out."));
+                                        load[0].run();
+                                    },
+                                    err -> { if (!isFinishing()) Ui.toast(this, err); })));
+                    row.addView(rev, Ui.wrap());
+                }
+                box.addView(row, Ui.fill());
+            }
+            if (!hasOther) box.addView(Ui.muted(this, Ui.L("Chỉ có thiết bị này.", "Only this device.")), Ui.fill());
+        }, err -> {
+            if (isFinishing()) return;
+            String m = err == null ? "" : err;
+            if (m.contains("my_sessions") || m.contains("Could not find the function") || m.contains("404") || m.contains("PGRST202")) {
+                d.dismiss();
+                Ui.toast(this, Ui.L("Chưa xem được danh sách thiết bị (máy chủ đang cập nhật).", "The device list isn't available yet (server updating)."));
+            } else {
+                box.removeAllViews();
+                box.addView(Ui.muted(this, m), Ui.fill());
+            }
+        });
+        load[0].run();
+    }
+
+    void adminMfaCheck(boolean force) {
+        if (!isAdmin() || !Api.loggedIn()) return;
+        long now = SystemClock.elapsedRealtime();
+        if (!force && mfaAskedAt > 0 && now - mfaAskedAt < 600_000L) return;
+        mfaAskedAt = now;
+        Api.bg(() -> {
+            if (Api.isAdminNow()) return null;
+            return Api.mfaFactor();
+        }, fid -> {
+            if (destroyed || isFinishing()) return;
+            if (fid != null && !fid.isEmpty()) {
+                mfaFid = fid;
+                boolean was = mfaNeed;
+                mfaNeed = true;
+                if (!was || force) askMfa();
+                if (tab == 2 && !uiDrag) renderAccount();
+            } else if (mfaNeed) {
+                mfaNeed = false;
+                if (tab == 2 && !uiDrag) renderAccount();
+            }
+        }, err -> { });
+    }
+
+    void askMfa() {
+        if (mfaFid == null || mfaFid.isEmpty() || isFinishing()) return;
+        LinearLayout box = Ui.col(this, 10);
+        box.addView(Ui.muted(this, Ui.L(
+                "Tài khoản admin đã bật xác minh 2 bước. Mở app Google Authenticator, nhập mã 6 số của CloudBlue để dùng quyền admin trong app.",
+                "This admin account has 2-step verification. Open Google Authenticator and enter the 6-digit CloudBlue code to use admin features in the app.")));
+        EditText eCode = Ui.input(this, Ui.L("Mã 6 số", "6-digit code"), InputType.TYPE_CLASS_NUMBER);
+        eCode.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8)});
+        TextView errV = Ui.text(this, "", 13, Ui.BAD, false);
+        errV.setVisibility(View.GONE);
+        LinearLayout row = Ui.row(this, 10);
+        Button later = Ui.button(this, Ui.L("Để sau", "Later"), Ui.GHOST);
+        Button ok = Ui.button(this, Ui.L("Xác nhận", "Verify"), Ui.PRIMARY);
+        row.addView(later, Ui.weight(1));
+        row.addView(ok, Ui.weight(1));
+        box.addView(eCode, Ui.fill());
+        box.addView(errV, Ui.fill());
+        box.addView(row, Ui.fill());
+        Dialog d = Ui.sheet(this, "🔐 " + Ui.L("Xác minh 2 bước (admin)", "2-step verification (admin)"), box);
+        later.setOnClickListener(v -> d.dismiss());
+        final boolean[] busy = {false};
+        ok.setOnClickListener(v -> {
+            if (busy[0]) return;
+            String code = eCode.getText().toString().replaceAll("\\D", "");
+            if (code.length() < 6) {
+                errV.setText(Ui.L("Nhập đủ 6 số trong Google Authenticator.", "Enter all 6 digits from Google Authenticator."));
+                errV.setVisibility(View.VISIBLE);
+                return;
+            }
+            errV.setVisibility(View.GONE);
+            busy[0] = true; ok.setEnabled(false); ok.setAlpha(0.55f);
+            Api.bg(() -> { Api.mfaVerify(mfaFid, code); return Boolean.TRUE; },
+                    r -> {
+                        busy[0] = false;
+                        if (isFinishing()) return;
+                        d.dismiss();
+                        mfaNeed = false;
+                        Ui.toast(this, Ui.L("✅ Đã xác minh 2 bước — đủ quyền admin.", "✅ 2-step verified — full admin access."));
+                        refresh();
+                    },
+                    err -> {
+                        busy[0] = false;
+                        if (isFinishing()) return;
+                        ok.setEnabled(true); ok.setAlpha(1f);
+                        errV.setText(err); errV.setVisibility(View.VISIBLE);
+                    });
+        });
+        d.show();
+    }
+
+    void secGuard(boolean force) {
+        if (!Api.loggedIn() || prof.length() == 0 || isAdmin() || secBusy) return;
+        long now = SystemClock.elapsedRealtime();
+        if (!force && now - secLastAt < 20_000L) return;
+        secBusy = true; secLastAt = now;
+        new Thread(() -> {
+            try {
+                int r = Api.sessionOk();
+                if (r == 0) h.post(() -> {
+                    if (!isFinishing() && !destroyed && !isAdmin()) {
+                        StreamPool.closeAll(); ExpiryAlarm.cancelAll(this); Api.logout();
+                        Ui.toast(this, Ui.L("Tài khoản vừa đổi mật khẩu hoặc đã đăng xuất khỏi mọi thiết bị — hãy đăng nhập lại.",
+                                "This account's password was changed or it was signed out of all devices — please log in again."));
+                        toLogin();
+                    }
+                });
+            } finally { secBusy = false; }
+        }, "CB-sec").start();
     }
 
     // ---------------- Nạp tiền ngay trong app: chuyển khoản + mã VietQR, ngân hàng báo có là tự cộng số dư (giống web) ----------------

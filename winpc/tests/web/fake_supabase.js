@@ -150,8 +150,11 @@
   const client = {
     from: query, rpc,
     auth: Object.assign({
-      onAuthStateChange(cb) { setTimeout(() => cb(session ? "SIGNED_IN" : "INITIAL_SESSION", session), 0); return { data: { subscription: { unsubscribe() {} } } }; },
-      getSession: ok({ session }), getUser: ok({ user: session && session.user }), signOut: ok({}), updateUser: ok({}), resetPasswordForEmail: ok({}),
+      onAuthStateChange(cb) { F._authCb = cb; setTimeout(() => cb(session ? "SIGNED_IN" : "INITIAL_SESSION", session), 0); return { data: { subscription: { unsubscribe() {} } } }; },
+      getSession: ok({ session }), getUser: ok({ user: session && session.user }),
+      signOut(o) { F.calls.push({ kind: "signOut", args: clone(o || {}) }); const hk = (window.__FAKE_HOOK || {}).signOut; return Promise.resolve(typeof hk === "function" ? hk(clone(o || {}), F) : { data: {}, error: null }); },
+      updateUser(o) { F.calls.push({ kind: "updateUser", args: clone(o || {}) }); const hk = (window.__FAKE_HOOK || {}).updateUser; return Promise.resolve(typeof hk === "function" ? hk(clone(o || {}), F) : { data: {}, error: null }); },
+      resetPasswordForEmail: ok({}),
       signUp: ok({}), signInWithPassword: ok({ session }), verifyOtp: ok({}), refreshSession: ok({ session }),
     }, mfa ? { mfa } : {}),
     storage: { from: () => new Proxy({}, { get: (t, k) => k === "getPublicUrl" ? () => ({ data: { publicUrl: "" } }) : ok(null) }) },

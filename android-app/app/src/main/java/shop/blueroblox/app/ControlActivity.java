@@ -1076,6 +1076,9 @@ public class ControlActivity extends Activity {
         }
         if ("LOGIN".equals(code)) { StreamPool.closeAll(); Api.logout(); toLogin(); return; }
         stopped = true;
+        if ("AUTH".equals(code) && msg != null && (msg.contains("đổi mật khẩu") || msg.contains("đăng xuất khỏi mọi thiết bị"))) {   // 13/12a · #131
+            StreamPool.closeAll(); Api.logout(); Ui.toast(this, Ui.srv(msg)); toLogin(); return;
+        }
         if ("AUTH".equals(code)) {
             showVeil(Ui.srv(msg), false, Ui.L("Đăng nhập lại", "Log in again"), () -> { StreamPool.closeAll(); Api.logout(); toLogin(); });
             return;
