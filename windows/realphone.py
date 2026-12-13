@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# cb-gen: 2026121404
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -788,8 +789,9 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #     UDC (máy cũ không có thì tắt-bật sys.usb.config). 4 lần đầu mỗi 60 giây, sau đó 10 phút / lần (cục sạc thường / PC tắt hẳn).
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "06.12a"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "14.12d"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
                        # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cắm cổng USB bằng phần mềm
+                       # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
 GUARD_DEV = "/data/adb/service.d/cbguard.sh"
 GUARD_PID = "/data/adb/cbguard.pid"
 GUARD_WPID = "/data/adb/cbguard.wpid"   # tiến trình con canh tắt nguồn (resetprop -w)
@@ -880,9 +882,47 @@ keep_adb() {
   [ "$(settings get global development_settings_enabled)" = "1" ] || settings put global development_settings_enabled 1
   [ "$(settings get global adb_enabled)" = "1" ] || { settings put global adb_enabled 1; lg "bat lai Go loi USB"; }
 }
+LF=$R/data/adb/cb_lan_adb
+LT=$R/data/adb/cbguard.lan
+lan_up() {
+  for ni in eth0 usb0; do
+    [ -d "$R/sys/class/net/$ni" ] || continue
+    car=; ost=
+    read car < "$R/sys/class/net/$ni/carrier" 2>/dev/null
+    read ost < "$R/sys/class/net/$ni/operstate" 2>/dev/null
+    case "$car:$ost" in 1:*|*:up|*:unknown) return 0 ;; esac
+  done
+  return 1
+}
+keep_lan_adb() {
+  # 14.12d: Box P30 OTG/LAN — co mang day eth0/usb0 hoac co /data/adb/cb_lan_adb -> giu mo cong ADB TCP (5555)
+  lp=
+  if [ -f "$LF" ]; then
+    read lp < "$LF" 2>/dev/null
+    case "$lp" in ''|*[!0-9]*) lp=5555 ;; esac
+  elif lan_up; then
+    lp=5555
+  else
+    return 0
+  fi
+  cur=$(getprop service.adb.tcp.port)
+  [ "$cur" = "$lp" ] && return 0
+  now=$(date +%s); tl=0
+  [ -f "$LT" ] && read tl < "$LT" 2>/dev/null
+  [ -z "$tl" ] && tl=0
+  [ $((now - tl)) -ge 60 ] || [ -n "$CBG_ONCE" ] || return 0
+  echo "$now" > "$LT"
+  setprop service.adb.tcp.port "$lp"
+  stop adbd 2>/dev/null; start adbd 2>/dev/null
+  lg "Box P30 LAN: mo cong ADB TCP $lp"
+}
 UF=$R/data/adb/cbguard.usb
 usb_fix() {
   # 06.12a: may chu sap / khoi dong lai -> cap co dien nhung dien thoai khong noi lai du lieu USB -> tu rut-cam cong USB bang phan mem
+  # 14.12d: dang chay che do Box P30 OTG/LAN (co eth0/usb0 hoac co /data/adb/cb_lan_adb) -> KHONG reset USB (tranh ngat mang day OTG)
+  if lan_up || [ -f "$LF" ]; then [ -f $UF ] && rm -f $UF; return 0; fi
+  tp=$(getprop service.adb.tcp.port)
+  case "$tp" in ''|-1|0) ;; *) [ -f $UF ] && rm -f $UF; return 0 ;; esac
   on=; st=; u=
   read on < $R/sys/class/power_supply/usb/online 2>/dev/null
   for u in $R/sys/class/udc/*; do [ -f $u/state ] && read st < $u/state 2>/dev/null; break; done
@@ -913,7 +953,7 @@ n=0
 while true; do
   if [ "$WATCH" != 1 ]; then sd "$(getprop sys.shutdown.requested)" || { [ -n "$CBG_ONCE" ] || sleep 5; }; fi
   if [ $((n % 60)) -eq 0 ]; then
-    cap; keep_adb; usb_fix
+    cap; keep_adb; keep_lan_adb; usb_fix
     if [ "$WATCH" = 1 ]; then
       w=$(cat $WF 2>/dev/null)
       if [ -z "$w" ] || ! grep -q cbguard /proc/$w/cmdline 2>/dev/null; then lg "tien trinh canh tat nguon da dung -> chay lai"; start_watch; fi
@@ -2269,3 +2309,16 @@ class Dev:
             self._sh("reboot recovery")
             return "rebooting"
         return False
+
+    def enable_lan_adb(self, port: int = 5555) -> bool:
+        """14/12d: bật ADB qua mạng LAN (Box P30 OTG/LAN) bền vững trên máy thật đã root."""
+        p = max(1, min(65535, int(port or 5555)))
+        self._sh("settings put global adb_allowed_connection_time 0")
+        if not self.has_root():
+            return False
+        _, out = self._sh(
+            f"su -c 'mkdir -p /data/adb && echo {p} > /data/adb/cb_lan_adb && chmod 644 /data/adb/cb_lan_adb "
+            f"&& setprop service.adb.tcp.port {p} && echo LAN_OK'",
+            timeout=20,
+        )
+        return "LAN_OK" in (out or "")

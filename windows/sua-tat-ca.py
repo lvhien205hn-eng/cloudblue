@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121403 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121404 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        14/12d — 🌐 #149 TÍCH HỢP LAN CHO BOX P30 (CloudBlue Máy Thật): reallan.py (tự dò dải LAN + quét nhanh cổng ADB 5555 + ánh xạ bền vững Serial phần cứng ↔ IP LAN chống mất đơn khi đổi IP DHCP + gộp trùng USB/LAN + 1 chạm bật ADB LAN 5555) · cbguard 14.12d (tự mở lại cổng 5555 khi khởi động lại & usb_fix bỏ qua chế độ OTG/LAN) · cloudphoned/cpapi/bluestream/maythat/cai-may-that nhận đủ máy LAN Box P30 · bang-may-that thêm tab 🌐 Box P30 LAN + nút 🔄 Cập nhật bản mới · sua-tat-ca cập nhật trọn bộ tệp máy thật
 #        14/12c — 🚀 #148 SIÊU MƯỢT 0 TRỄ · NÉT TỐI ĐA · DÙNG VPS NHÀ h1 BỎ r1 · QUẢN LÝ & ĐẾM BĂNG THÔNG 1.1.1.1: cbrtc 14.12c (sửa lỗi timer Windows làm tràn ss.q ở 04:14:38 · lô 6 gói · rải khung khoá 28 ms / 55 Mbps · đo dbytes/turn_src đếm 1.1.1.1) · bluestream 14/12c (Tự động UDP mở Full HD 1920 / máy thật 2K 2560 & 12 Mbps hết mờ 592p · playout-delay 0,20 ms Wi-Fi / 10,35 ms 4G · khởi đầu Wi-Fi 3500 kbps · nhảy UDP 5000/8000 kbps · dò lên nhanh ×1,35/2.5s · NVENC spatial-aq · đồng bộ & tự dừng băng thông 1.1.1.1 từ Admin) · vnrelay 14/12c (hỗ trợ UDP/TURN trạm nhà h1 cho cả máy cùng LAN) · cpapi 14/12c (admin/cf-turn lưu mã kín vào cloud_relay id=99 + kiểm thử 1.1.1.1) · Web play.html web-3.62 (đệm 35/70 ms · chạm 4 ms / 250 Hz · 2K ≥ 2560px) · App Android ZeroPlayoutDelay
 #        14/12b — 🚀 #145/#146 ĐO THẬT TRÊN S25 ULTRA 5G → 4G/5G MƯỢT NHƯ WI-FI: cbrtc 14.12b (rải khung khoá I-frame êm ≤ 35 Mbps lô 2 gói, diệt vòng xoáy congPLI hạ về 180 kbps) · bluestream 14/12b (bật UDP xong nhảy ngay 3500/4800 kbps hết 12 giây đầu 15 FPS · playout-delay 10,50 ms · dò lên nhanh ×1,28/3s & thoát sớm giữ trần sau 15 giây sạch) · App Android (LowLatencyDecoding diệt đệm 10 khung Qualcomm · GATHER_CONTINUALLY · bỏ LAN trên 4G/5G · ưu tiên WSS r1 VN · chuyển UDP ở khung đầu · lùi ALL tức thì khi relay lỗi)
 #        14/12a — 🚀 #144 KẾT NỐI MỚI CHO MẠNG DI ĐỘNG 4G/5G: cbrtc 14.12a (Multi-TURN · TURNS TLS 5349/443 · Cloudflare Realtime TURN Anycast = đường 1.1.1.1 tích hợp không cần cài app · DataChannel in_fast unordered cho vuốt/kéo) · bluestream 14/12a (cấp ICE/TURN cho cả client · tự chuyển nóng P2P → Relay khi P2P lag cứu cả iPhone Safari · tách kênh điều khiển Dual-Channel mode="ctl" cho Touch/Ping + chống bufferbloat TCP) · vpsrelay/vnrelay (TCP BBR + fq + frp QUIC + TURNS TLS) · cbquic (UDP 443 + XOR-FEC + Connection Migration)
@@ -400,7 +401,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "14/12c"
+VER = "14/12d"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -427,7 +428,12 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12z", "cloud
          ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12j"', None),
          ("cpapi.py", "cpapi.py", "cpapi bản 10/12j", "cpapi"),
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
-         ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None)]              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
+         ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None),              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
+         ("windows/reallan.py", "reallan.py", 'REALLAN_VER = "14/12d"', "cloudphoned"),    # 14/12d · tích hợp LAN cho Box P30 (cài kèm realphone.py trên máy chủ máy thật)
+         ("windows/realphone.py", "realphone.py", 'GUARD_VER = "14.12d"', "cloudphoned"),  # 14/12d · vòng đời máy thật + cbguard hỗ trợ Box P30 LAN/OTG
+         ("windows/realtools.py", "realtools.py", "def real_rootcfg_get(", "cpapi"),       # 14/12d · công cụ máy thật cho cpapi
+         ("windows/bang-may-that.pyw", "bang-may-that.pyw", 'LAN_VER = "14/12d"', None),   # 14/12d · bảng điều khiển máy chủ máy thật (+ tab 🌐 Box P30 LAN + 🔄 Cập nhật)
+         ("windows/cai-may-that.pyw", "cai-may-that.pyw", "def _resolve_adb_serial(", None)]
 #              # 03/12k · file MỚI (thay VPS trung chuyển bằng SSH) — cài kèm cpapi, xem NEW_WITH
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
@@ -439,13 +445,19 @@ MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", 
         "pcrelay.py": ("self.adm_told", "def _recheck("),
         "vnrelay.py": ('VNRELAY_VER = "', "def udp_port("),
         "vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),
-        "maythat.py": ("def check_all(", "def plan_of(", "def list_devs(")}
+        "maythat.py": ("def check_all(", "def plan_of(", "def list_devs("),
+        "reallan.py": ("def list_unified(", "def scan_and_connect(", "def resolve_target(", "def enable_phone_lan_adb("),
+        "realphone.py": ("def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb"),
+        "realtools.py": ("def real_rootcfg_get(", "def real_px_apply(", "def real_busy_set("),
+        "bang-may-that.pyw": ("def adb_devices(", "def _build_lan_tab(", "def act_update_software("),
+        "cai-may-that.pyw": ("def adb_devices(", "def _resolve_adb_serial(", "def probe_device(")}
 GEN_RX = re.compile(rb"cb-gen:\s*(\d{8,12})")
 def gen_of(data):
     """Số đời ghi trong file máy chủ (dòng "cb-gen: <số>") — file cũ chưa có dòng này = 0."""
     m = GEN_RX.search(data or b"")
     return int(m.group(1)) if m else 0
-NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py", "vpsrelay.py": "cpapi.py", "maythat.py": "cpapi.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
+NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py", "vpsrelay.py": "cpapi.py", "maythat.py": "cpapi.py",
+            "reallan.py": "realphone.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (reallan.py cài kèm realphone.py trên máy chủ máy thật)
 MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12z", "bluestream": "bản 06/12g: lệnh tại chỗ cho bộ nén", "cpapi": "cpapi bản 10/12j"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}

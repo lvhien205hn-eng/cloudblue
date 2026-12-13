@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121403 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121404 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -910,12 +910,20 @@ def authorize(hello):
     if p.get("status") != "active": raise Deny("OFFLINE", "Máy chưa chạy (đang tạo, tạm dừng hoặc đã hết hạn).")
     if locked(p) and not me["admin"]: raise Deny("LOCKED", "Máy đang bị khoá: " + (p.get("lock_reason") or "liên hệ hỗ trợ."))
     if (maint().get("maint")) and not me["admin"]: raise Deny("MAINT", maint().get("maint_msg") or "Hệ thống đang bảo trì, quay lại sau ít phút.")
-    if p.get("real_device"):                              # 28/11e · 📱 BlueReal: điện thoại THẬT cắm USB vào máy chủ này → adb theo số máy (serial)
+    if p.get("real_device"):                              # 28/11e · 📱 BlueReal: điện thoại THẬT cắm USB / 14/12d: Box P30 LAN → adb theo số máy (ánh xạ sang IP:5555 nếu LAN)
         try: d = (sb("GET", f"/rest/v1/real_devices?id=eq.{p['real_device']}&select=serial,node,status") or [None])[0]
         except Exception: d = None
         if not d or not d.get("serial") or d.get("node") != NODE_ID:
             raise Deny("OFFLINE", "Máy thật chưa sẵn sàng ở máy chủ này — thử lại sau ít phút.")
-        p["serial"], p["real"] = d["serial"], True
+        sr_tgt = d["serial"]
+        try:
+            _rd = os.path.dirname(os.path.abspath(__file__))
+            if _rd not in sys.path: sys.path.insert(0, _rd)
+            import reallan as _reallan
+            sr_tgt = _reallan.resolve_target(sr_tgt, os.path.join(HOME, "logs", "real-lan-map.json"))
+        except Exception:
+            pass
+        p["serial"], p["real"] = sr_tgt, True
         p["container"] = p.get("container") or "real_" + str(p["real_device"])[:8]
         p["port"] = p.get("port") or 0
         return me, p

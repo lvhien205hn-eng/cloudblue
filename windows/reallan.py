@@ -1,0 +1,1187 @@
+# -*- coding: utf-8 -*-
+# cb-gen: 2026121404
+"""
+reallan.py — 14/12d · Tích hợp kết nối LAN (OTG / Ethernet / ADB TCP-IP) cho Box Phone Farm P30 (CloudBlue Máy Thật).
+
+Chức năng chính:
+  1. Tự phát hiện dải mạng LAN cục bộ (ipconfig / arp -a) + đọc cấu hình REAL_LAN_* trong cloudphone.conf.
+  2. Quét nhanh song song các máy đang mở cổng ADB TCP (mặc định 5555 — chuẩn Box P30 OTG/LAN) và gọi `adb connect`.
+  3. Ánh xạ bền vững: Serial phần cứng (`ro.serialno`) ↔ địa chỉ ADB LAN (`<ip>:5555`).
+     • Đổi IP DHCP hay chuyển Box P30 qua lại giữa USB ↔ LAN đều GIỮ NGUYÊN 1 máy trong kho & đơn thuê (không bị trùng máy).
+     • Nếu nhiều máy trong box trùng serial mẫu (`0123456789ABCDEF` / rỗng), tự dùng MAC `eth0` (`lan-<mac>`) hoặc `ip:port` để không đè nhau.
+     • Tuyệt đối loại bỏ mọi máy ảo giả lập (`127.0.0.1:*`, `localhost:*`, `[::1]:*`, `emulator-*`, `ro.kernel.qemu=1`).
+  4. Ghi nguyên tử bảng ánh xạ `logs/real-lan-map.json` để `cloudphoned`, `cpapi`, `bluestream`, `bang-may-that`, `cai-may-that`, `maythat`
+     dùng chung `resolve_target(serial)` theo thời gian thực.
+  5. Hỗ trợ bật 1 chạm ADB qua LAN (5555) cho điện thoại đang cắm USB trên Box P30 (`adb tcpip 5555` + ghi cờ `/data/adb/cb_lan_adb`
+     cho `cbguard` giữ cổng 5555 tự động sau mỗi lần khởi động lại).
+
+Không cần thư viện ngoài (chỉ dùng thư viện chuẩn Python 3).
+"""
+import concurrent.futures
+import ipaddress
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+REALLAN_VER = "14/12d"
+WIN = os.name == "nt"
+NW = 0x08000000 if WIN else 0
+
+DEFAULT_PORT = 5555
+DEFAULT_SCAN_S = 60.0
+DEFAULT_CONNECT_TIMEOUT = 0.35
+DEFAULT_WORKERS = 64
+MAX_SCAN_HOSTS = 1024
+
+EMU_PREFIXES = ("127.0.0.1:", "localhost:", "[::1]:", "emulator-", "0.0.0.0:")
+SERIAL_RX = re.compile(r"^[A-Za-z0-9._:-]{3,64}$")
+LAN_TARGET_RX = re.compile(r"^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$")
+DUMMY_SERIALS = {
+    "", "unknown", "none", "null", "default", "n/a",
+    "0123456789abcdef", "1234567890abcdef", "0000000000000000",
+    "0123456789", "1234567890", "ffffffffffffffff", "00000000",
+}
+VIRTUAL_ADAPTER_KW = (
+    "vethernet", "hyper-v", "wsl", "docker", "virtualbox", "vmware",
+    "loopback", "teredo", "isatap", "bluetooth", "tailscale", "zerotier",
+    "wireguard", "wintun", "tap-windows", "openvpn", "radmin", "hamachi",
+    "npcap", "nordlynx", "cloudflare", "warp",
+)
+
+_LOCK = threading.Lock()
+_META_CACHE = {}     # target -> {"serial", "model", "eth0", "mac", "qemu", "ts"}
+_MAP_CACHE = {}      # path -> (mtime, size, data_dict)
+_SCAN_STATE = {"last_full": 0.0, "last_fast": 0.0, "offline_cnt": {}}
+
+
+# ---------------------------------------------------------------------------
+# Hàm thuần: nhận diện serial / LAN target / cấu hình
+# ---------------------------------------------------------------------------
+
+def is_emu_id(serial: str) -> bool:
+    """True nếu chuỗi là thiết bị giả lập cục bộ (MuMu / MEmu / LDPlayer / AVD) — TUYỆT ĐỐI bỏ qua."""
+    s = str(serial or "").strip()
+    if not s:
+        return True
+    low = s.lower()
+    if low.startswith(EMU_PREFIXES):
+        return True
+    m = LAN_TARGET_RX.match(s)
+    if m:
+        try:
+            ip = ipaddress.IPv4Address(m.group(1))
+            if ip.is_loopback or ip.is_unspecified:
+                return True
+        except ValueError:
+            return True
+    return False
+
+
+def is_lan_target(serial: str) -> bool:
+    """True nếu `serial` là địa chỉ ADB TCP/IP hợp lệ trên mạng LAN (`a.b.c.d:port`, không phải loopback)."""
+    s = str(serial or "").strip()
+    m = LAN_TARGET_RX.match(s)
+    if not m:
+        return False
+    try:
+        ip = ipaddress.IPv4Address(m.group(1))
+        port = int(m.group(2))
+    except ValueError:
+        return False
+    if ip.is_loopback or ip.is_unspecified or ip.is_multicast or not (1 <= port <= 65535):
+        return False
+    return True
+
+
+def is_real_adb_id(serial: str) -> bool:
+    """True nếu là serial USB thật HOẶC địa chỉ LAN thật (không phải giả lập cục bộ)."""
+    s = str(serial or "").strip()
+    if not s or is_emu_id(s):
+        return False
+    return bool(SERIAL_RX.fullmatch(s))
+
+
+def safe_filename_id(serial: str) -> str:
+    """Biến serial (kể cả dạng `192.168.1.50:5555`) thành tên tệp an toàn trên Windows (không có `:`)."""
+    s = re.sub(r"[^A-Za-z0-9._-]", "_", str(serial or "").strip())
+    return s or "unknown"
+
+
+def split_lan_target(target: str):
+    """'192.168.1.50:5555' -> ('192.168.1.50', 5555) hoặc ('', 0)."""
+    m = LAN_TARGET_RX.match(str(target or "").strip())
+    if not m:
+        return "", 0
+    return m.group(1), int(m.group(2))
+
+
+def is_valid_hw_serial(sr: str) -> bool:
+    """True nếu `ro.serialno` có thể dùng làm khoá phần cứng duy nhất (không rỗng, không phải chuỗi giả/mặc định)."""
+    s = str(sr or "").strip()
+    if len(s) < 4 or len(s) > 64:
+        return False
+    if s.lower() in DUMMY_SERIALS:
+        return False
+    if ":" in s or " " in s or not SERIAL_RX.fullmatch(s):
+        return False
+    if len(set(s.lower())) <= 1:
+        return False
+    return True
+
+
+def normalize_mac(mac: str) -> str:
+    """'aa:bb:cc:dd:ee:ff' -> 'aabbccddeeff' (rỗng nếu không hợp lệ / toàn 0)."""
+    s = re.sub(r"[^0-9a-fA-F]", "", str(mac or "")).lower()
+    if len(s) != 12 or s in ("000000000000", "ffffffffffff", "020000000000"):
+        return ""
+    return s
+
+
+def lan_cfg(cfg=None) -> dict:
+    """Đọc các khoá REAL_LAN_* từ dict cấu hình `cloudphone.conf`."""
+    c = cfg if isinstance(cfg, dict) else {}
+
+    def _bool(key, default):
+        raw = str(c.get(key, "")).strip().lower()
+        if raw == "":
+            return default
+        return raw not in ("0", "false", "off", "no")
+
+    def _float(key, default, lo=5.0, hi=3600.0):
+        try:
+            v = float(c.get(key, default) or default)
+            return max(lo, min(hi, v))
+        except (TypeError, ValueError):
+            return default
+
+    ports = []
+    raw_ports = str(c.get("REAL_LAN_PORTS") or DEFAULT_PORT)
+    for tok in re.split(r"[,;\s]+", raw_ports):
+        if tok.isdigit():
+            p = int(tok)
+            if 1 <= p <= 65535 and p not in ports:
+                ports.append(p)
+    if not ports:
+        ports = [DEFAULT_PORT]
+
+    subnets = [x.strip() for x in re.split(r"[,;\n]+", str(c.get("REAL_LAN_SUBNETS") or "")) if x.strip()]
+    hosts = [x.strip() for x in re.split(r"[,;\n]+", str(c.get("REAL_LAN_HOSTS") or "")) if x.strip()]
+
+    return {
+        "on": _bool("REAL_LAN", True),
+        "subnets": subnets,
+        "hosts": hosts,
+        "ports": ports,
+        "scan_s": _float("REAL_LAN_SCAN_S", DEFAULT_SCAN_S, lo=15.0, hi=1800.0),
+        "prefer_lan": _bool("REAL_LAN_PREFER", False),
+        "auto_tcpip": _bool("REAL_LAN_AUTO_TCPIP", True),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Phân tích mạng LAN cục bộ (ipconfig / arp -a / ip addr / ip neigh)
+# ---------------------------------------------------------------------------
+
+def _is_usable_lan_ip(ip_str: str) -> bool:
+    try:
+        ip = ipaddress.IPv4Address(ip_str)
+    except ValueError:
+        return False
+    if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved:
+        return False
+    return ip.is_private
+
+
+def parse_ipconfig(text: str) -> list:
+    """Phân tích output `ipconfig` (Windows) -> [{"name", "ip", "mask", "cidr"}]. Bỏ adapter ảo (WSL/Hyper-V/Docker/VPN)."""
+    out = []
+    cur_name = ""
+    cur_ip = ""
+    cur_mask = ""
+    cur_gw = False
+
+    def flush():
+        nonlocal cur_name, cur_ip, cur_mask, cur_gw
+        if cur_name and cur_ip and _is_usable_lan_ip(cur_ip):
+            low = cur_name.lower()
+            if not any(kw in low for kw in VIRTUAL_ADAPTER_KW):
+                try:
+                    net = ipaddress.IPv4Network(f"{cur_ip}/{cur_mask or '255.255.255.0'}", strict=False)
+                    # Kẹp tối đa /24 để không bao giờ quét 65.534 IP trên mạng /16
+                    if net.prefixlen < 24:
+                        net = ipaddress.IPv4Network(f"{cur_ip}/24", strict=False)
+                    out.append({
+                        "name": cur_name.strip().rstrip(":"),
+                        "ip": cur_ip,
+                        "mask": cur_mask or "255.255.255.0",
+                        "cidr": str(net),
+                        "has_gw": cur_gw,
+                    })
+                except ValueError:
+                    pass
+        cur_ip = ""
+        cur_mask = ""
+        cur_gw = False
+
+    for raw in (text or "").splitlines():
+        ln = raw.rstrip()
+        if ln and not ln[0].isspace() and ln.endswith(":"):
+            flush()
+            cur_name = ln[:-1].strip()
+            continue
+        m_ip = re.search(r"IPv4[^:]*:\s*(\d{1,3}(?:\.\d{1,3}){3})", ln, re.I)
+        if m_ip:
+            cur_ip = m_ip.group(1)
+            continue
+        m_mk = re.search(r"Subnet Mask[^:]*:\s*(\d{1,3}(?:\.\d{1,3}){3})", ln, re.I)
+        if m_mk:
+            cur_mask = m_mk.group(1)
+            continue
+        if re.search(r"Default Gateway[^:]*:\s*\d{1,3}\.", ln, re.I):
+            cur_gw = True
+    flush()
+    # Ưu tiên adapter có gateway (mạng LAN chính) trước
+    out.sort(key=lambda x: (not x.get("has_gw"), x["ip"]))
+    return out
+
+
+def parse_arp(text: str) -> list:
+    """Phân tích `arp -a` (Windows) hoặc `ip neigh` (Linux) -> danh sách IPv4 nội bộ đang sống (bỏ broadcast/multicast)."""
+    ips = []
+    seen = set()
+    for raw in (text or "").splitlines():
+        s = raw.strip()
+        if not s or s.lower().startswith("interface:"):
+            continue
+        m = re.match(r"^(\d{1,3}(?:\.\d{1,3}){3})\b", s)
+        if not m:
+            continue
+        ip_s = m.group(1)
+        if ip_s in seen or not _is_usable_lan_ip(ip_s):
+            continue
+        # Bỏ địa chỉ broadcast .255 / .0 và dòng FAILED/INCOMPLETE
+        if ip_s.endswith(".255") or ip_s.endswith(".0"):
+            continue
+        low = s.lower()
+        if "ff-ff-ff-ff-ff-ff" in low or "ff:ff:ff:ff:ff:ff" in low or "incomplete" in low or "failed" in low:
+            continue
+        seen.add(ip_s)
+        ips.append(ip_s)
+    return ips
+
+
+def detect_local_adapters() -> list:
+    """Lấy danh sách card mạng LAN cục bộ thật trên máy chủ này."""
+    if WIN:
+        try:
+            r = subprocess.run(["ipconfig"], capture_output=True, timeout=8, creationflags=NW, stdin=subprocess.DEVNULL)
+            out = (r.stdout or b"").decode("utf-8", "replace")
+            adapters = parse_ipconfig(out)
+            if adapters:
+                return adapters
+        except Exception:
+            pass
+    else:
+        try:
+            r = subprocess.run(["ip", "-o", "-4", "addr", "show"], capture_output=True, timeout=8, stdin=subprocess.DEVNULL)
+            txt = (r.stdout or b"").decode("utf-8", "replace")
+            res = []
+            for ln in txt.splitlines():
+                m = re.search(r"^\d+:\s+(\S+)\s+inet\s+(\d+\.\d+\.\d+\.\d+)/(\d+)", ln.strip())
+                if not m:
+                    continue
+                ifname, ip_s, pfx = m.group(1), m.group(2), int(m.group(3))
+                if not _is_usable_lan_ip(ip_s):
+                    continue
+                if any(kw in ifname.lower() for kw in VIRTUAL_ADAPTER_KW):
+                    continue
+                net = ipaddress.IPv4Network(f"{ip_s}/{max(24, pfx)}", strict=False)
+                res.append({"name": ifname, "ip": ip_s, "mask": str(net.netmask), "cidr": str(net), "has_gw": True})
+            if res:
+                return res
+        except Exception:
+            pass
+    # Fallback nhẹ bằng UDP socket (không gửi gói ra ngoài)
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(1.0)
+        s.connect(("8.8.8.8", 80))
+        ip_s = s.getsockname()[0]
+        s.close()
+        if _is_usable_lan_ip(ip_s):
+            net = ipaddress.IPv4Network(f"{ip_s}/24", strict=False)
+            return [{"name": "LAN", "ip": ip_s, "mask": "255.255.255.0", "cidr": str(net), "has_gw": True}]
+    except Exception:
+        pass
+    return []
+
+
+def detect_arp_ips() -> list:
+    """Đọc bảng ARP của hệ điều hành để lấy nhanh các thiết bị vừa hoạt động trong LAN."""
+    cmd = ["arp", "-a"] if WIN else ["ip", "neigh"]
+    try:
+        r = subprocess.run(cmd, capture_output=True, timeout=8, creationflags=NW, stdin=subprocess.DEVNULL)
+        return parse_arp((r.stdout or b"").decode("utf-8", "replace"))
+    except Exception:
+        return []
+
+
+def detect_p30_serial_ports() -> list:
+    """Windows (chỉ đọc): phát hiện cổng COM điều khiển Box P30 (chip CH340 / CP210x / USB-SERIAL) để hiển thị chẩn đoán."""
+    if not WIN:
+        return []
+    ps_cmd = (
+        "[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
+        "Get-CimInstance Win32_PnPEntity -Filter \"Name LIKE '%(COM%'\" -ErrorAction SilentlyContinue | "
+        "ForEach-Object { $_.Name }"
+    )
+    try:
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_cmd],
+            capture_output=True, timeout=10, creationflags=NW, stdin=subprocess.DEVNULL,
+        )
+        out = (r.stdout or b"").decode("utf-8", "replace")
+    except Exception:
+        return []
+    ports = []
+    for ln in out.splitlines():
+        s = ln.strip()
+        if not s:
+            continue
+        if re.search(r"CH340|CH341|CP210|USB[- ]SERIAL|FTDI|PROLIFIC", s, re.I):
+            ports.append(s)
+    return ports
+
+
+def parse_range_spec(spec: str, default_ports=(DEFAULT_PORT,), max_hosts=MAX_SCAN_HOSTS) -> list:
+    """Mở rộng 1 chuỗi địa chỉ/dải IP -> [(ip, port), ...].
+    Hỗ trợ:
+      - '192.168.1.50'
+      - '192.168.1.50:5556'
+      - '192.168.1.0/24'
+      - '192.168.1.50-192.168.1.80'
+      - '192.168.1.50-80'
+    """
+    s = str(spec or "").strip()
+    if not s or s.lower() == "auto":
+        return []
+    ports = list(default_ports or (DEFAULT_PORT,))
+    out = []
+
+    # ip:port đơn lẻ
+    m_hp = LAN_TARGET_RX.match(s)
+    if m_hp:
+        ip_s, p = m_hp.group(1), int(m_hp.group(2))
+        if _is_usable_lan_ip(ip_s) and 1 <= p <= 65535:
+            return [(ip_s, p)]
+        return []
+
+    # CIDR a.b.c.d/24
+    if "/" in s:
+        try:
+            net = ipaddress.IPv4Network(s, strict=False)
+            if net.num_addresses > max_hosts + 2:
+                # Kẹp về /24 quanh địa chỉ đã nhập để tránh quét quá lớn
+                ip0 = s.split("/", 1)[0]
+                net = ipaddress.IPv4Network(f"{ip0}/24", strict=False)
+            for host in net.hosts():
+                ip_s = str(host)
+                if _is_usable_lan_ip(ip_s):
+                    for p in ports:
+                        out.append((ip_s, p))
+                        if len(out) >= max_hosts:
+                            return out
+        except ValueError:
+            return []
+        return out
+
+    # Dải a.b.c.10-a.b.c.50 hoặc a.b.c.10-50
+    if "-" in s:
+        a, b = [x.strip() for x in s.split("-", 1)]
+        try:
+            ip_a = ipaddress.IPv4Address(a)
+            if "." not in b and b.isdigit():
+                octs = a.split(".")
+                ip_b = ipaddress.IPv4Address(".".join(octs[:3] + [b]))
+            else:
+                ip_b = ipaddress.IPv4Address(b)
+            lo, hi = int(ip_a), int(ip_b)
+            if lo > hi:
+                lo, hi = hi, lo
+            for n in range(lo, min(hi + 1, lo + max_hosts)):
+                ip_s = str(ipaddress.IPv4Address(n))
+                if _is_usable_lan_ip(ip_s):
+                    for p in ports:
+                        out.append((ip_s, p))
+                        if len(out) >= max_hosts:
+                            return out
+        except ValueError:
+            return []
+        return out
+
+    # IP đơn lẻ a.b.c.d
+    if _is_usable_lan_ip(s):
+        return [(s, p) for p in ports]
+    return []
+
+
+def expand_targets(cfg=None, known_hosts=(), arp_ips=(), adapters=None, own_ips=None,
+                   include_subnets=True, max_hosts=MAX_SCAN_HOSTS) -> list:
+    """Tổng hợp danh sách (ip, port) cần kiểm tra cổng mở — luôn loại IP của chính máy chủ & loopback."""
+    lc = lan_cfg(cfg)
+    ports = lc["ports"]
+    if adapters is None and include_subnets and (not lc["subnets"] or any(x.lower() == "auto" for x in lc["subnets"])):
+        adapters = detect_local_adapters()
+    own = set(own_ips or ())
+    for ad in (adapters or ()):
+        if ad.get("ip"):
+            own.add(ad["ip"])
+
+    res = []
+    seen = set()
+
+    def add(ip_s, p):
+        if not ip_s or ip_s in own or not _is_usable_lan_ip(ip_s):
+            return
+        k = (ip_s, int(p))
+        if k not in seen and len(res) < max_hosts:
+            seen.add(k)
+            res.append(k)
+
+    # 1. Các máy LAN đã từng thấy (nhanh nhất)
+    for h in (known_hosts or ()):
+        for ip_s, p in parse_range_spec(h, ports, max_hosts):
+            add(ip_s, p)
+    # 2. Danh sách REAL_LAN_HOSTS cấu hình tay
+    for h in lc["hosts"]:
+        for ip_s, p in parse_range_spec(h, ports, max_hosts):
+            add(ip_s, p)
+    # 3. Các máy đang có trong bảng ARP
+    for ip_s in (arp_ips or ()):
+        for p in ports:
+            add(ip_s, p)
+    # 4. Quét toàn dải subnet (cấu hình tay hoặc tự dò LAN cục bộ)
+    if include_subnets:
+        subs = lc["subnets"]
+        use_auto = (not subs) or any(x.lower() == "auto" for x in subs)
+        for spec in subs:
+            if spec.lower() == "auto":
+                continue
+            for ip_s, p in parse_range_spec(spec, ports, max_hosts):
+                add(ip_s, p)
+        if use_auto:
+            for ad in (adapters or ()):
+                for ip_s, p in parse_range_spec(ad.get("cidr", ""), ports, max_hosts):
+                    add(ip_s, p)
+    return res
+
+
+# ---------------------------------------------------------------------------
+# Thăm dò cổng TCP 5555 song song + adb connect
+# ---------------------------------------------------------------------------
+
+def _tcp_open(ip_s: str, port: int, timeout: float = DEFAULT_CONNECT_TIMEOUT) -> bool:
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    try:
+        return s.connect_ex((ip_s, int(port))) == 0
+    except OSError:
+        return False
+    finally:
+        try:
+            s.close()
+        except OSError:
+            pass
+
+
+def probe_open_ports(targets: list, timeout: float = DEFAULT_CONNECT_TIMEOUT,
+                     workers: int = DEFAULT_WORKERS, probe_fn=None) -> list:
+    """Quét song song danh sách (ip, port) -> trả các cặp đang MỞ cổng ADB TCP."""
+    if not targets:
+        return []
+    fn = probe_fn or (lambda ip_s, p: _tcp_open(ip_s, p, timeout))
+    n_workers = max(1, min(int(workers or DEFAULT_WORKERS), len(targets)))
+    opened = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=n_workers) as ex:
+        futs = {ex.submit(fn, ip_s, p): (ip_s, p) for ip_s, p in targets}
+        for f in concurrent.futures.as_completed(futs):
+            try:
+                if f.result():
+                    opened.append(futs[f])
+            except Exception:
+                pass
+    opened.sort(key=lambda x: (tuple(int(o) for o in x[0].split(".")), x[1]))
+    return opened
+
+
+# ---------------------------------------------------------------------------
+# Lưu / đọc bảng ánh xạ nguyên tử `logs/real-lan-map.json` & `real-lan-hosts.json`
+# ---------------------------------------------------------------------------
+
+def default_map_path(home: str = None) -> str:
+    b = home or os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(b, "logs", "real-lan-map.json")
+
+
+def default_hosts_path(home: str = None) -> str:
+    b = home or os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(b, "logs", "real-lan-hosts.json")
+
+
+def load_map(map_path: str = None) -> dict:
+    """Đọc `real-lan-map.json` có đệm mtime để gọi siêu nhanh trong `cpapi` / `bluestream` / `cloudphoned`."""
+    p = map_path or default_map_path()
+    try:
+        st = os.stat(p)
+        sig = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return {"by_serial": {}, "by_target": {}}
+    with _LOCK:
+        hit = _MAP_CACHE.get(p)
+        if hit and hit[0] == sig:
+            return hit[1]
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+        if not isinstance(d, dict):
+            d = {}
+        data = {
+            "by_serial": d.get("by_serial") if isinstance(d.get("by_serial"), dict) else {},
+            "by_target": d.get("by_target") if isinstance(d.get("by_target"), dict) else {},
+        }
+    except Exception:
+        data = {"by_serial": {}, "by_target": {}}
+    with _LOCK:
+        _MAP_CACHE[p] = (sig, data)
+    return data
+
+
+def save_map(map_path: str, by_serial: dict, by_target: dict = None) -> bool:
+    """Ghi nguyên tử bảng ánh xạ serial <-> ADB target (chỉ ghi khi nội dung đổi)."""
+    p = map_path or default_map_path()
+    if by_target is None:
+        by_target = {}
+        for sr, info in (by_serial or {}).items():
+            if not isinstance(info, dict):
+                continue
+            for k in ("target", "lan_target"):
+                t = info.get(k)
+                if t and is_lan_target(t):
+                    by_target[t] = sr
+    payload = {"v": 1, "by_serial": by_serial or {}, "by_target": by_target}
+    cur = load_map(p)
+    if cur.get("by_serial") == payload["by_serial"] and cur.get("by_target") == payload["by_target"]:
+        return True
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(p)), exist_ok=True)
+        tmp = p + f".tmp.{os.getpid()}"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=1, sort_keys=True)
+            f.flush()
+        os.replace(tmp, p)
+        with _LOCK:
+            _MAP_CACHE.pop(p, None)
+        return True
+    except OSError:
+        return False
+
+
+def load_known_hosts(hosts_path: str = None) -> list:
+    p = hosts_path or default_hosts_path()
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, list):
+            return [str(x) for x in d if is_lan_target(str(x))]
+    except Exception:
+        pass
+    return []
+
+
+def save_known_hosts(hosts_path: str, hosts: list) -> bool:
+    p = hosts_path or default_hosts_path()
+    clean = sorted({str(x) for x in (hosts or ()) if is_lan_target(str(x))})
+    if clean == load_known_hosts(p):
+        return True
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(p)), exist_ok=True)
+        tmp = p + f".tmp.{os.getpid()}"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(clean, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, p)
+        return True
+    except OSError:
+        return False
+
+
+def resolve_target(serial: str, map_path: str = None) -> str:
+    """Dịch serial gốc trong kho (vd `R58M24VYL5W`) sang địa chỉ ADB đang hoạt động (`R58M24VYL5W` nếu USB hoặc `192.168.1.50:5555` nếu Box P30 LAN)."""
+    sr = str(serial or "").strip()
+    if not sr:
+        return sr
+    if is_lan_target(sr):
+        return sr
+    m = load_map(map_path)
+    rec = m.get("by_serial", {}).get(sr)
+    if isinstance(rec, dict):
+        tgt = str(rec.get("target") or "").strip()
+        if tgt and is_real_adb_id(tgt):
+            return tgt
+    return sr
+
+
+def device_info_from_map(serial: str, map_path: str = None) -> dict:
+    """Đọc thông tin kết nối đã lưu của 1 serial (`via`, `target`, `ip`, `port`, `mac`) từ `real-lan-map.json`."""
+    sr = str(serial or "").strip()
+    m = load_map(map_path)
+    rec = m.get("by_serial", {}).get(sr)
+    return dict(rec) if isinstance(rec, dict) else {}
+
+
+# ---------------------------------------------------------------------------
+# Giao tiếp ADB + nhận diện serial thật & hợp nhất USB / LAN
+# ---------------------------------------------------------------------------
+
+def default_adb_exe(home: str = None) -> str:
+    b = home or os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
+    cand = os.path.join(b, "platform-tools", "adb.exe" if WIN else "adb")
+    if os.path.isfile(cand):
+        return cand
+    return shutil.which("adb") or "adb"
+
+
+def _adb_env(home: str = None) -> dict:
+    e = dict(os.environ, ADB_LOCAL_TRANSPORT_MAX_PORT="5553")
+    if home:
+        pt = os.path.join(home, "platform-tools")
+        if os.path.isdir(pt):
+            e["PATH"] = pt + os.pathsep + e.get("PATH", "")
+    return e
+
+
+def _default_adb_run(adb_exe: str, home: str = None):
+    env = _adb_env(home)
+
+    def _run(args, timeout=15):
+        try:
+            r = subprocess.run(
+                [adb_exe] + list(args),
+                capture_output=True, timeout=timeout,
+                creationflags=NW, stdin=subprocess.DEVNULL, env=env,
+            )
+            out = ((r.stdout or b"") + (r.stderr or b"")).decode("utf-8", "replace")
+            return r.returncode, out
+        except subprocess.TimeoutExpired:
+            return 124, "timeout"
+        except Exception as e:
+            return 1, str(e)
+
+    return _run
+
+
+def parse_adb_devices(text: str) -> list:
+    """Phân tích `adb devices -l` -> [{"target", "state", "model", "via", "tid"}], bỏ giả lập cục bộ."""
+    rows = []
+    for raw in (text or "").splitlines():
+        s = raw.strip()
+        if not s or s.startswith("*") or s.lower().startswith("list of devices") or s.lower().startswith("adb "):
+            continue
+        p = s.split()
+        if len(p) < 2:
+            continue
+        tgt, st = p[0], p[1]
+        if st == "no" and len(p) > 2 and p[2].startswith("permissions"):
+            st = "no permissions"
+        if not is_real_adb_id(tgt):
+            continue
+        get = lambda k: next((x.split(":", 1)[1] for x in p[2:] if x.startswith(k + ":")), "")
+        via = "lan" if is_lan_target(tgt) else "usb"
+        rows.append({
+            "target": tgt,
+            "state": st,
+            "model": get("model").replace("_", "-")[:40],
+            "tid": get("transport_id")[:10],
+            "via": via,
+        })
+    return rows
+
+
+_LAN_PROBE_SH = (
+    "echo @@sr=$(getprop ro.serialno); "
+    "echo @@bsr=$(getprop ro.boot.serialno); "
+    "echo @@model=$(getprop ro.product.model); "
+    "echo @@qemu=$(getprop ro.kernel.qemu); "
+    "echo @@eth=$(ip -o -4 addr show eth0 2>/dev/null | head -n1); "
+    "echo @@mac=$(cat /sys/class/net/eth0/address 2>/dev/null || cat /sys/class/net/wlan0/address 2>/dev/null)"
+)
+
+
+def parse_lan_probe(text: str) -> dict:
+    kv = {}
+    for ln in (text or "").splitlines():
+        m = re.match(r"\s*@@([a-z]+)=(.*)$", ln)
+        if m:
+            kv[m.group(1)] = m.group(2).strip()
+    sr = kv.get("sr") or kv.get("bsr") or ""
+    if not is_valid_hw_serial(sr) and is_valid_hw_serial(kv.get("bsr", "")):
+        sr = kv["bsr"]
+    eth_ip = ""
+    m_ip = re.search(r"\binet\s+(\d{1,3}(?:\.\d{1,3}){3})", kv.get("eth") or "")
+    if m_ip:
+        eth_ip = m_ip.group(1)
+    return {
+        "hw_serial": sr if is_valid_hw_serial(sr) else "",
+        "model": (kv.get("model") or "").strip().replace("_", "-")[:40],
+        "qemu": (kv.get("qemu") or "").strip() == "1",
+        "eth0": eth_ip,
+        "mac": normalize_mac(kv.get("mac") or ""),
+    }
+
+
+def _probe_lan_target(target: str, run_fn, ttl: float = 300.0) -> dict:
+    now_t = time.time()
+    with _LOCK:
+        hit = _META_CACHE.get(target)
+        if hit and now_t - hit.get("ts", 0) < ttl:
+            return hit
+    code, out = run_fn(["-s", target, "shell", _LAN_PROBE_SH], timeout=8)
+    if code != 0 or "@@sr=" not in out:
+        return {}
+    meta = parse_lan_probe(out)
+    meta["ts"] = now_t
+    with _LOCK:
+        _META_CACHE[target] = meta
+    return meta
+
+
+def list_unified(adb_exe: str = None, home: str = None, cfg=None, map_path: str = None,
+                 run_fn=None, cleanup_offline: bool = True) -> dict:
+    """Đọc `adb devices -l`, ánh xạ thiết bị LAN -> serial phần cứng bền vững, gộp trùng USB+LAN,
+    ghi `logs/real-lan-map.json`.
+    Trả về `{canonical_serial: {"state", "model", "via", "target", "ip", "port", "mac", "usb_target", "lan_target"}}`.
+    """
+    lc = lan_cfg(cfg)
+    mp = map_path or default_map_path(home)
+    run = run_fn or _default_adb_run(adb_exe or default_adb_exe(home), home)
+
+    code, out = run(["devices", "-l"], timeout=15)
+    raw_rows = parse_adb_devices(out if code == 0 else "")
+
+    old_map = load_map(mp)
+    old_by_target = old_map.get("by_target") or {}
+    old_by_serial = old_map.get("by_serial") or {}
+
+    usb_rows = [r for r in raw_rows if r["via"] == "usb"]
+    lan_rows = [r for r in raw_rows if r["via"] == "lan"]
+
+    # Thăm dò song song các thiết bị LAN đang ở trạng thái device để lấy ro.serialno / MAC / model
+    lan_metas = {}
+    online_lan = [r["target"] for r in lan_rows if r["state"] == "device"]
+    if online_lan:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(16, len(online_lan))) as ex:
+            futs = {ex.submit(_probe_lan_target, t, run): t for t in online_lan}
+            for f in concurrent.futures.as_completed(futs):
+                t = futs[f]
+                try:
+                    lan_metas[t] = f.result() or {}
+                except Exception:
+                    lan_metas[t] = {}
+
+    # Xoá cache meta cho các target LAN đã offline / mất
+    live_lan_set = set(online_lan)
+    with _LOCK:
+        for k in list(_META_CACHE):
+            if k not in live_lan_set:
+                _META_CACHE.pop(k, None)
+
+    # Phát hiện trường hợp nhiều máy LAN cùng báo 1 ro.serialno giả/trùng (ROM box chưa đổi serial)
+    hw_counts = {}
+    for t, meta in lan_metas.items():
+        if meta.get("qemu"):
+            continue
+        hw = meta.get("hw_serial") or ""
+        if hw:
+            hw_counts[hw] = hw_counts.get(hw, 0) + 1
+
+    # Dọn các kết nối LAN bị offline kéo dài (≥ 2 lượt) để ADB không tích tụ máy chết
+    if cleanup_offline:
+        cur_off = {r["target"] for r in lan_rows if r["state"] == "offline"}
+        with _LOCK:
+            oc = _SCAN_STATE["offline_cnt"]
+            for k in list(oc):
+                if k not in cur_off:
+                    oc.pop(k, None)
+            to_drop = []
+            for t in cur_off:
+                oc[t] = oc.get(t, 0) + 1
+                if oc[t] >= 2:
+                    to_drop.append(t)
+                    oc.pop(t, None)
+        for t in to_drop:
+            try:
+                run(["disconnect", t], timeout=6)
+            except Exception:
+                pass
+
+    unified = {}
+    new_by_serial = dict(old_by_serial)
+    new_by_target = dict(old_by_target)
+
+    # 1. Nạp máy USB trước
+    for r in usb_rows:
+        sr = r["target"]
+        unified[sr] = {
+            "state": r["state"],
+            "model": r["model"],
+            "via": "usb",
+            "target": sr,
+            "usb_target": sr,
+            "lan_target": "",
+            "ip": "",
+            "port": 0,
+            "mac": "",
+        }
+
+    # 2. Nạp & gộp máy LAN (Box P30 OTG/LAN)
+    live_known_hosts = []
+    for r in lan_rows:
+        tgt = r["target"]
+        st = r["state"]
+        ip_s, port_n = split_lan_target(tgt)
+        meta = lan_metas.get(tgt) or {}
+        if meta.get("qemu"):
+            continue
+        if st == "device":
+            live_known_hosts.append(tgt)
+
+        hw = meta.get("hw_serial") or ""
+        mac = meta.get("mac") or ""
+        if hw and hw_counts.get(hw, 0) == 1:
+            canon = hw
+        elif st != "device" and old_by_target.get(tgt):
+            canon = old_by_target[tgt]
+        elif mac:
+            canon = f"lan-{mac}"
+        else:
+            canon = tgt
+
+        model = r["model"] or meta.get("model") or ""
+        if canon in unified:
+            # Cùng 1 máy vật lý đang nối cả USB lẫn LAN -> gộp thành 1 dòng (không tạo máy trùng!)
+            u = unified[canon]
+            u["lan_target"] = tgt
+            u["ip"] = ip_s
+            u["port"] = port_n
+            if mac:
+                u["mac"] = mac
+            if not u["model"] and model:
+                u["model"] = model
+            if u["state"] == "device" and st == "device":
+                u["via"] = "usb+lan"
+                u["target"] = tgt if lc["prefer_lan"] else u["usb_target"]
+            elif st == "device":
+                u["state"] = "device"
+                u["via"] = "lan"
+                u["target"] = tgt
+            # (nếu USB đang 'device' còn LAN 'offline' -> giữ nguyên USB!)
+        else:
+            unified[canon] = {
+                "state": st,
+                "model": model,
+                "via": "lan",
+                "target": tgt,
+                "usb_target": "",
+                "lan_target": tgt,
+                "ip": ip_s,
+                "port": port_n,
+                "mac": mac,
+            }
+
+    # 3. Cập nhật bảng ánh xạ bền vững (xóa ánh xạ cũ nếu máy đã chuyển IP mới)
+    now_i = int(time.time())
+    for canon, info in unified.items():
+        if info["via"] in ("lan", "usb+lan") and info["state"] == "device":
+            # Nếu máy trước đó có IP khác, gỡ ánh xạ by_target cũ
+            prev = new_by_serial.get(canon)
+            if isinstance(prev, dict) and prev.get("lan_target") and prev["lan_target"] != info["lan_target"]:
+                new_by_target.pop(prev["lan_target"], None)
+            new_by_serial[canon] = {
+                "target": info["target"],
+                "via": info["via"],
+                "lan_target": info["lan_target"],
+                "ip": info["ip"],
+                "port": info["port"],
+                "mac": info["mac"],
+                "model": info["model"],
+                "ts": now_i,
+            }
+            if info["lan_target"]:
+                new_by_target[info["lan_target"]] = canon
+        elif info["via"] == "usb" and info["state"] == "device":
+            # Máy đang cắm USB trực tiếp -> đảm bảo resolve_target trả về serial USB (không trỏ sang IP LAN cũ đã chết)
+            if canon in new_by_serial:
+                prev = dict(new_by_serial[canon])
+                prev["target"] = canon
+                prev["via"] = "usb"
+                prev["ts"] = now_i
+                new_by_serial[canon] = prev
+
+    save_map(mp, new_by_serial, new_by_target)
+    if live_known_hosts:
+        hp = default_hosts_path(home)
+        merged_hosts = sorted(set(load_known_hosts(hp)) | set(live_known_hosts))
+        save_known_hosts(hp, merged_hosts)
+
+    return unified
+
+
+def scan_and_connect(cfg=None, adb_exe: str = None, home: str = None, full: bool = True,
+                     extra_specs=(), run_fn=None, probe_fn=None, log=None) -> dict:
+    """Quét mạng LAN (Box P30) tìm các máy mở cổng ADB TCP (5555...) và gọi `adb connect`.
+    Trả về {"scanned": int, "open": [...], "connected": [...], "already": [...], "failed": [...], "adapters": [...]}.
+    """
+    lc = lan_cfg(cfg)
+    log_fn = log or (lambda *a: None)
+    run = run_fn or _default_adb_run(adb_exe or default_adb_exe(home), home)
+
+    adapters = detect_local_adapters() if full else []
+    arp_ips = detect_arp_ips()
+    known = load_known_hosts(default_hosts_path(home))
+
+    cfg_use = dict(cfg) if isinstance(cfg, dict) else {}
+    if extra_specs:
+        prev_h = str(cfg_use.get("REAL_LAN_HOSTS") or "")
+        cfg_use["REAL_LAN_HOSTS"] = ",".join([prev_h] + [str(x) for x in extra_specs if x])
+
+    targets = expand_targets(
+        cfg_use,
+        known_hosts=known,
+        arp_ips=arp_ips,
+        adapters=adapters if full else (),
+        include_subnets=full,
+    )
+
+    # Đọc danh sách đang kết nối sẵn trong ADB để không gọi lại adb connect vô ích
+    _, out_dev = run(["devices", "-l"], timeout=12)
+    cur_rows = {r["target"]: r["state"] for r in parse_adb_devices(out_dev) if r["via"] == "lan"}
+
+    opened = probe_open_ports(targets, probe_fn=probe_fn)
+    already, connected, failed = [], [], []
+    to_connect = []
+    for ip_s, p in opened:
+        tgt = f"{ip_s}:{p}"
+        if cur_rows.get(tgt) == "device":
+            already.append(tgt)
+        else:
+            to_connect.append(tgt)
+
+    if to_connect:
+        def _conn(tgt):
+            if cur_rows.get(tgt) == "offline":
+                run(["disconnect", tgt], timeout=5)
+            rc, o = run(["connect", tgt], timeout=6)
+            low = (o or "").lower()
+            ok = rc == 0 and ("connected to" in low or "already connected" in low) and "cannot" not in low and "failed" not in low
+            return tgt, ok, (o or "").strip()
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(16, len(to_connect))) as ex:
+            for tgt, ok, msg in ex.map(_conn, to_connect):
+                if ok:
+                    connected.append(tgt)
+                else:
+                    failed.append((tgt, msg[:120]))
+
+    if connected:
+        log_fn(f"[reallan] 🌐 đã nối thêm {len(connected)} máy Box P30 LAN: {', '.join(connected[:8])}"
+               + (f" (+{len(connected) - 8})" if len(connected) > 8 else ""))
+        hp = default_hosts_path(home)
+        save_known_hosts(hp, list(set(known) | set(connected) | set(already)))
+
+    return {
+        "scanned": len(targets),
+        "open": [f"{ip}:{p}" for ip, p in opened],
+        "connected": connected,
+        "already": already,
+        "failed": failed,
+        "adapters": adapters,
+    }
+
+
+def scan_if_due(cfg=None, adb_exe: str = None, home: str = None, run_fn=None, probe_fn=None, log=None) -> dict:
+    """Gọi định kỳ từ `cloudphoned` (30 giây / lần):
+      - Lượt nhanh (mỗi 25s): kiểm các máy đã biết + ARP (~0,2 giây).
+      - Lượt đầy đủ (mỗi REAL_LAN_SCAN_S = 60s): quét cả dải mạng LAN tìm máy Box P30 mới (~1,5 giây).
+    """
+    lc = lan_cfg(cfg)
+    if not lc["on"]:
+        return {"skipped": True}
+    now_t = time.time()
+    do_full = (now_t - _SCAN_STATE["last_full"]) >= lc["scan_s"]
+    do_fast = (now_t - _SCAN_STATE["last_fast"]) >= 25.0
+    if not do_full and not do_fast:
+        return {"skipped": True}
+    if do_full:
+        _SCAN_STATE["last_full"] = now_t
+    _SCAN_STATE["last_fast"] = now_t
+    return scan_and_connect(cfg=cfg, adb_exe=adb_exe, home=home, full=do_full,
+                            run_fn=run_fn, probe_fn=probe_fn, log=log)
+
+
+# ---------------------------------------------------------------------------
+# Bật ADB qua LAN (5555) bền vững cho điện thoại Box P30 đang cắm USB
+# ---------------------------------------------------------------------------
+
+def enable_phone_lan_adb(target: str, port: int = DEFAULT_PORT, adb_exe: str = None,
+                         home: str = None, run_fn=None) -> dict:
+    """Bật ADB qua mạng LAN (cổng 5555) cho 1 điện thoại thật (đang cắm USB hoặc LAN trên Box P30):
+      1. Tắt tự thu hồi quyền gỡ lỗi USB sau 7 ngày (`adb_allowed_connection_time 0`).
+      2. Nếu máy đã root (Magisk): ghi cờ `/data/adb/cb_lan_adb` (chứa số cổng) để `cbguard` tự giữ mở cổng 5555 sau mỗi lần khởi động lại.
+      3. Nếu đang cắm USB: chạy `adb -s <target> tcpip <port>` để mở ngay cổng 5555.
+      4. Đọc địa chỉ IP hiện tại của máy (`eth0` / `usb0` / `wlan0`).
+    """
+    p = max(1, min(65535, int(port or DEFAULT_PORT)))
+    run = run_fn or _default_adb_run(adb_exe or default_adb_exe(home), home)
+
+    run(["-s", target, "shell", "settings put global adb_allowed_connection_time 0"], timeout=10)
+
+    # Kiểm tra root & đặt cờ bền vững cho cbguard
+    persistent = False
+    _, out_id = run(["-s", target, "shell", "su -c id"], timeout=10)
+    if "uid=0" in (out_id or ""):
+        _, out_mk = run(
+            ["-s", target, "shell", f"su -c 'mkdir -p /data/adb && echo {p} > /data/adb/cb_lan_adb && chmod 644 /data/adb/cb_lan_adb && echo OK'"],
+            timeout=12,
+        )
+        persistent = "OK" in (out_mk or "")
+
+    # Đọc IP trước khi gọi tcpip (vì tcpip khởi động lại adbd ~1 giây)
+    _, out_ip = run(
+        ["-s", target, "shell", "for i in eth0 usb0 wlan0; do ip -o -4 addr show $i 2>/dev/null; done"],
+        timeout=10,
+    )
+    ip_found, iface_found = "", ""
+    for ln in (out_ip or "").splitlines():
+        m = re.search(r"^\d+:\s+(\S+)\s+inet\s+(\d{1,3}(?:\.\d{1,3}){3})", ln.strip())
+        if m and _is_usable_lan_ip(m.group(2)):
+            iface_found, ip_found = m.group(1), m.group(2)
+            break
+
+    tcpip_ok = True
+    tcpip_msg = ""
+    if not is_lan_target(target):
+        rc, o = run(["-s", target, "tcpip", str(p)], timeout=12)
+        tcpip_ok = (rc == 0) or ("restarting in tcp mode" in (o or "").lower())
+        tcpip_msg = (o or "").strip()
+
+    msg = f"Đã bật ADB LAN cổng {p}"
+    if persistent:
+        msg += " (bền vững qua khởi động lại nhờ Magisk/cbguard)"
+    if ip_found:
+        msg += f" · IP {iface_found}: {ip_found}:{p}"
+    elif not tcpip_ok:
+        msg = f"Lỗi bật tcpip {p}: {tcpip_msg[:120]}"
+
+    return {
+        "ok": tcpip_ok,
+        "port": p,
+        "ip": ip_found,
+        "iface": iface_found,
+        "persistent_root": persistent,
+        "msg": msg,
+    }
+
+
+def save_lan_conf(conf_path: str, updates: dict) -> bool:
+    """Cập nhật an toàn các khoá REAL_LAN_* vào `cloudphone.conf` (giữ nguyên mọi khoá khác & thứ tự file)."""
+    allowed = {"REAL_LAN", "REAL_LAN_SUBNETS", "REAL_LAN_HOSTS", "REAL_LAN_PORTS", "REAL_LAN_SCAN_S", "REAL_LAN_PREFER", "REAL_LAN_AUTO_TCPIP"}
+    clean = {k: str(v).strip() for k, v in (updates or {}).items() if k in allowed}
+    if not clean:
+        return True
+    try:
+        lines = open(conf_path, encoding="utf-8-sig").read().splitlines()
+    except OSError:
+        lines = []
+    seen = set()
+    out = []
+    for ln in lines:
+        s = ln.strip()
+        if s and not s.startswith("#") and "=" in s:
+            k = s.split("=", 1)[0].strip()
+            if k in clean:
+                out.append(f"{k}={clean[k]}")
+                seen.add(k)
+                continue
+        out.append(ln)
+    for k, v in clean.items():
+        if k not in seen:
+            out.append(f"{k}={v}")
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(conf_path)), exist_ok=True)
+        tmp = conf_path + f".tmp.{os.getpid()}"
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(out) + "\n")
+        os.replace(tmp, conf_path)
+        return True
+    except OSError:
+        return False
+
+
+def _load_conf_file(path: str) -> dict:
+    d = {}
+    try:
+        for ln in open(path, encoding="utf-8-sig"):
+            s = ln.strip()
+            if s and not s.startswith("#") and "=" in s:
+                k, v = s.split("=", 1)
+                d[k.strip()] = v.strip().strip('"')
+    except OSError:
+        pass
+    return d
+
+
+def _main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+    home = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
+    cfg = _load_conf_file(os.path.join(home, "cloudphone.conf"))
+    if "--scan" in args or not args:
+        print(f"CloudBlue reallan {REALLAN_VER} — quét mạng LAN Box P30…")
+        res = scan_and_connect(cfg=cfg, home=home, full=True, log=print)
+        print(f"Card mạng: {', '.join(a['name'] + ' ' + a['cidr'] for a in res['adapters']) or '(không rõ)'}")
+        print(f"Đã quét {res['scanned']} địa chỉ · mở cổng ADB: {len(res['open'])} · nối mới: {len(res['connected'])} · đã nối sẵn: {len(res['already'])}")
+        devs = list_unified(home=home, cfg=cfg)
+        if not devs:
+            print("Chưa thấy điện thoại nào (USB hoặc LAN).")
+        for sr, info in sorted(devs.items()):
+            print(f"  {sr:18s}  {info['via']:7s}  {info['state']:12s}  {info['model'] or '?':16s}  {info['target']}")
+        return 0
+    if "--enable-lan" in args:
+        devs = list_unified(home=home, cfg=cfg)
+        port = lan_cfg(cfg)["ports"][0]
+        usb_devs = [(sr, i) for sr, i in devs.items() if i["state"] == "device" and i["via"] in ("usb", "usb+lan")]
+        if not usb_devs:
+            print("Không có điện thoại USB nào đang nối để bật ADB LAN.")
+            return 1
+        for sr, info in usb_devs:
+            r = enable_phone_lan_adb(info["usb_target"] or info["target"], port=port, home=home)
+            print(f"  {sr}: {r['msg']}")
+        return 0
+    if "--list" in args:
+        devs = list_unified(home=home, cfg=cfg)
+        print(json.dumps(devs, ensure_ascii=False, indent=2))
+        return 0
+    print("Cách dùng: python reallan.py [--scan | --enable-lan | --list]")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(_main())

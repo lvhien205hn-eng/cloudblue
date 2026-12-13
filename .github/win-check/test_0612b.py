@@ -55,7 +55,7 @@ bs.log = lambda *a: None
 # ========================================================================= 1. cbrtc (Go)
 print("1. cbrtc: pacing · kênh đệm 6 khung · TrackLocalStaticRTP · giả lập mạng kém")
 ck("cbrtc VER 06.12b · TrackLocalStaticRTP · rtp.NewPacketizer(paceMTU, …, H264Payloader)",
-   re.search(r'const VER = "(06\.12[bk]|10\.12[a-z]+|13\.12[a-z]+)"', GO) and "NewTrackLocalStaticRTP" in GO and "TrackLocalStaticSample" not in GO
+   re.search(r'const VER = "(06\.12[bk]|10\.12[a-z]+|13\.12[a-z]+|14\.12[a-z]+)"', GO) and "NewTrackLocalStaticRTP" in GO and "TrackLocalStaticSample" not in GO
    and "rtp.NewPacketizer(" in GO and "&codecs.H264Payloader{}" in GO)
 ck("kênh đệm 6 khung · goroutine gửi (sendLoop) · kênh đầy → qdrop + keyed=false + askKey",
    "frameQCap     = 6" in GO and "go s.sendLoop(ss)" in GO and "ss.qdrop.Add(1)" in GO
@@ -190,7 +190,7 @@ ck("bluestream BS_SUB 06/12b · cb-gen ≥ 2026120602 · dòng khởi động 06
    bs.BS_SUB in ("06/12b", "06/12e", "06/12g") and gen(BSS) >= 2026120602 and 'log("bản 06/12b: đường UDP mượt mạng kém' in BSS)
 ck("md5 RTC_FILE trong bluestream KHỚP windows/cbrtc.exe", md5 and bs.RTC_FILE == ("cbrtc.exe", md5), (bs.RTC_FILE, md5))
 ck("sua-tat-ca VER 06/12b+ · cb-gen ≥ 2026120602 · FILES + MARK_RUN + lịch sử đầu file",
-   sua.VER in ("06/12b", "06/12c", "06/12d", "06/12e", "06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c") and gen(SUA) >= 2026120602
+   sua.VER in ("06/12b", "06/12c", "06/12d", "06/12e", "06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d") and gen(SUA) >= 2026120602
    and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and sua.MARK_RUN["bluestream"] == "bản 06/12g: lệnh tại chỗ cho bộ nén"
    and 'log("' + sua.MARK_RUN["bluestream"] in BSS

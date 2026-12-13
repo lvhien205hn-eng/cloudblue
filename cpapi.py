@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121401 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121404 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -388,6 +388,25 @@ try:
     import realtools
 except Exception as _rte:
     realtools = None
+try:
+    for _rld in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"), os.path.dirname(os.path.abspath(__file__))):
+        if os.path.isfile(os.path.join(_rld, "reallan.py")) and _rld not in sys.path:
+            sys.path.insert(0, _rld)
+    import reallan
+except Exception:
+    reallan = None
+
+
+def _real_adb_target(port):
+    """14/12d: ánh xạ serial máy thật sang địa chỉ ADB LAN (`ip:5555`) nếu máy đang nối qua Box P30 LAN."""
+    sr = str(port)
+    _rlm = globals().get("reallan")
+    if _rlm is not None:
+        try:
+            return _rlm.resolve_target(sr, os.path.join(HOME, "logs", "real-lan-map.json"))
+        except Exception:
+            pass
+    return sr
     print("⚠ máy thật: thiếu windows/realtools.py:", _rte)
 
 REAL_ROOT_APPS = str(CFG.get("REAL_ROOT_APPS", "0")).strip().lower() in ("1", "true", "yes", "on")   # 05/12: =1 ép luôn cho khách bật root (bỏ qua công tắc web)
@@ -987,12 +1006,12 @@ def _macro_worker(pid, port, job, steps, cfg):
                 _MACRO_JOBS.pop(pid, None)
 
 def adb(port, args, timeout=60):
-    real = isinstance(port, RealSerial)              # 28/11e: 📱 máy thật cắm USB → số máy USB, không phải cổng máy ảo
-    serial = str(port) if real else f"127.0.0.1:{int(port)}"
+    real = isinstance(port, RealSerial)              # 28/11e: 📱 máy thật cắm USB / 14/12d: Box P30 LAN → số máy (tự ánh xạ IP:5555 nếu nối LAN)
+    serial = _real_adb_target(port) if real else f"127.0.0.1:{int(port)}"
     cmd = ["docker", "exec", WSNAME, "adb", "-s", serial] + args
     r = subprocess.run(cmd, capture_output=True, timeout=timeout)
     err = (r.stderr or b"").decode(errors="ignore")
-    if not real and r.returncode != 0 and ("not found" in err or "offline" in err):
+    if (not real or ":" in serial) and r.returncode != 0 and ("not found" in err or "offline" in err):
         subprocess.run(["docker", "exec", WSNAME, "adb", "connect", serial], capture_output=True, timeout=20)
         r = subprocess.run(cmd, capture_output=True, timeout=timeout)
     return r
