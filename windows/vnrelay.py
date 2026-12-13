@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121302 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121401 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # vnrelay.py — 30/11a · VPS TRUNG CHUYỂN NỘI ĐỊA (đường trong nước cho web / iPhone) — MÁY CHỦ TỰ CÀI, không phải dán lệnh từng máy.
 #
 # VPS trong nước chạy frps + Caddy (tên miền mây xám). Mỗi máy chủ Windows chạy frpc.exe (tác vụ "CloudBlue-FRP", tự chạy khi Windows
@@ -52,7 +52,7 @@ PARK_AFTER = 2                                       # số lượt liền đư�
 BW_PARK_PCT = 97.0                                   # 11/12h: phần trăm hạn mức tháng thì tạm đỗ
 BW_RESUME_GAP = 2.0                                  # đã đỗ vì băng thông thì chỉ bật lại khi pct < ngưỡng − 2 (chống bật/tắt liên tục)
 BW_MAX_AGE = 3 * 3600                                # bộ đếm cũ hơn mức này thì coi như không biết
-RELAY_KEYS = ("RELAY_WSS", "RELAY_DIRECT", "RELAY_UDP", "RELAY_TURN", "RELAY_TURN_KEY", "RELAY_TURN_VPS", "RELAY_TURN_VPS_KEY")
+RELAY_KEYS = ("RELAY_WSS", "RELAY_DIRECT", "RELAY_UDP", "RELAY_TURN", "RELAY_TURN_KEY", "RELAY_TURN_VPS", "RELAY_TURN_VPS_KEY", "RELAY_TURN_TLS", "RELAY_TURN_TLS_KEY")
 ROUTES_F = os.path.join(LOGS, "routes.json")          # 11/12i: sổ đường nối của phát hình (bluestream ghi 60 giây / lần) → máy chủ có vắng khách trung chuyển không
 UP_NEED = 2                                          # 11/12i: dòng ưu tiên hơn phải thông 2 lượt liền mới chuyển về
 FALLBACK_S = 6 * 3600                                # 11/12i: đã đi dự phòng ≥ 6 giờ → chuyển về dù còn khách
@@ -225,14 +225,16 @@ def toml_read(text):
     return out
 
 
-def toml_make(row, n, lws, ltls, ludp=0):
+def toml_make(row, n, lws, ltls, ludp=0, quic=False):
     q = lambda s: '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
     extra = [l for l in str(row.get("extra") or "").splitlines() if l.strip() and "=" in l and not l.strip().startswith(("[", "#"))
              and l.split("=", 1)[0].strip().lower() not in TOP_OURS][:20]
+    srv_port = int(row["port"]) + 1 if quic else int(row["port"])
+    tr_lines = ['transport.protocol = "quic"'] if quic else []
     return "\n".join(
         ["# CloudBlue · VPS trung chuyển nội địa — file do vnrelay.py TỰ GHI (đổi ở web admin; sửa tay sẽ bị ghi đè ở lượt sau).",
-         "serverAddr = " + q(row["addr"]), "serverPort = %d" % int(row["port"]),
-         'auth.method = "token"', "auth.token = " + q(row["token"]), "loginFailExit = false",
+         "serverAddr = " + q(row["addr"]), "serverPort = %d" % srv_port] + tr_lines +
+        ['auth.method = "token"', "auth.token = " + q(row["token"]), "loginFailExit = false",
          "log.to = " + q(FLOG.replace("\\", "/")), 'log.level = "info"', "log.maxDays = 3"] + extra +
         ["", "[[proxies]]", 'name = "n%d-ws"' % n, 'type = "tcp"', 'localIP = "127.0.0.1"', "localPort = %d" % lws,
          "remotePort = %d" % (int(row["ws_base"]) + n),
@@ -240,6 +242,19 @@ def toml_make(row, n, lws, ltls, ludp=0):
          "remotePort = %d" % (int(row["tls_base"]) + n), ""] +
         (["[[proxies]]", 'name = "n%d-udp"' % n, 'type = "udp"', 'localIP = "127.0.0.1"', "localPort = %d" % ludp,   # 06/12e: UDP/WebRTC qua VPS
           "remotePort = %d" % (int(row["tls_base"]) + n), ""] if ludp else []))
+
+
+def turn_tls_probe(host, port=5349, timeout=1.5):
+    """14/12a · #144: dò nhanh cổng TURNS TLS (mặc định 5349) trên VPS. Mở → số ms (float), đóng / lỗi → None."""
+    host = str(host or "").strip()
+    if not host: return None
+    clk = getattr(time, "monotonic", time.time)
+    t0 = clk()
+    try:
+        with socket.create_connection((host, int(port)), timeout=float(timeout)):
+            return round(max(0.0, (clk() - t0) * 1000.0), 1)
+    except OSError:
+        return None
 
 
 def udp_port(c):
@@ -1088,7 +1103,7 @@ def step():
     if ludp: want_p["n%d-udp" % n] = (ludp, int(row["tls_base"]) + n)       # 06/12e: UDP cùng số cổng với n<N>-tls (TCP/UDP không đụng nhau)
     toml_ok = bool(t) and t["addr"] == str(row["addr"]) and int(t["port"] or 0) == int(row["port"]) and t["token"] == str(row["token"]) and t["proxies"] == want_p
     dh = "%s:%d" % (row.get("direct_host") or row["addr"], int(row["tls_base"]) + n)
-    want_c = {"RELAY_WSS": "wss://%s/n%d%s" % (host, n, path), "RELAY_DIRECT": dh, "RELAY_UDP": dh if ludp else "", "RELAY_TURN": "", "RELAY_TURN_KEY": "", "RELAY_TURN_VPS": "", "RELAY_TURN_VPS_KEY": ""}
+    want_c = {"RELAY_WSS": "wss://%s/n%d%s" % (host, n, path), "RELAY_DIRECT": dh, "RELAY_UDP": dh if ludp else "", "RELAY_TURN": "", "RELAY_TURN_KEY": "", "RELAY_TURN_VPS": "", "RELAY_TURN_VPS_KEY": "", "RELAY_TURN_TLS": "", "RELAY_TURN_TLS_KEY": ""}
     home = rkind(row) == "home"
     probe_turn = str(c.get("RELAY_TURN_PROBE", "1")).strip() != "0"
     if ludp and (probe_turn or home):                              # 11/12j: trạm nhà → luôn dò STUN (cổng UDP của modem nhà có thể đã mất)
@@ -1100,6 +1115,9 @@ def step():
             if not home:
                 want_c["RELAY_TURN_VPS"] = want_c["RELAY_TURN"]
                 want_c["RELAY_TURN_VPS_KEY"] = want_c["RELAY_TURN_KEY"]
+                if turn_tls_probe(hname) is not None:
+                    want_c["RELAY_TURN_TLS"] = f"turns:{hname}:5349?transport=tcp"
+                    want_c["RELAY_TURN_TLS_KEY"] = want_c["RELAY_TURN_KEY"]
         if home and turn_ms is None:                               # modem nhà chưa mở UDP (UPnP tắt / modem vừa khởi động lại) → khách đi TCP, không treo UDP
             want_c["RELAY_UDP"] = ""
             say("   · UDP qua trạm nhà: tắt (STUN 3478 không trả lời — modem chưa mở UDP/UPnP)")
@@ -1115,10 +1133,14 @@ def step():
                 if vms is not None:
                     want_c["RELAY_TURN_VPS"] = f"turn:{vh}:3478?transport=udp"
                     want_c["RELAY_TURN_VPS_KEY"] = turn_key(str(vr["token"]))
+                    vh_dom = str(vr.get("host") or "").strip()
+                    if vh_dom and turn_tls_probe(vh_dom) is not None:
+                        want_c["RELAY_TURN_TLS"] = f"turns:{vh_dom}:5349?transport=tcp"
+                        want_c["RELAY_TURN_TLS_KEY"] = want_c["RELAY_TURN_VPS_KEY"]
                     say(f"   · TURN VPS (riêng 4G/5G): trả lời sau {vms:.0f} ms")
                     break
     c_diff = {k: v for k, v in want_c.items() if (c.get(k) or "").strip() != v}
-    core = {k: v for k, v in c_diff.items() if k not in ("RELAY_TURN", "RELAY_TURN_KEY", "RELAY_TURN_VPS", "RELAY_TURN_VPS_KEY")   # 11/12a + 13/12b: VPS chết → dò STUN hỏng chỉ làm RELAY_TURN* khác — vẫn phải đỗ
+    core = {k: v for k, v in c_diff.items() if k not in ("RELAY_TURN", "RELAY_TURN_KEY", "RELAY_TURN_VPS", "RELAY_TURN_VPS_KEY", "RELAY_TURN_TLS", "RELAY_TURN_TLS_KEY")   # 11/12a + 13/12b + 14/12a: VPS chết → dò STUN hỏng chỉ làm RELAY_TURN* khác — vẫn phải đỗ
             and not (home and k == "RELAY_UDP" and v == "")}       # 11/12j: trạm nhà chết → STUN hỏng gạt RELAY_UDP — vẫn phải đỗ như cũ
     have_exe = bool(frpc_ver()); have_task = task_exists(); running = frpc_running()
     need = [x for x, ok in (("frpc.exe", have_exe), ("frpc.toml", toml_ok), ("tác vụ", have_task), ("bật frpc", running)) if not ok]

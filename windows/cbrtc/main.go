@@ -46,7 +46,7 @@ import (
 	"github.com/pion/webrtc/v4"
 )
 
-const VER = "13.12b"
+const VER = "14.12a"
 
 // Thông số rải gói đều (pacing) cho khung lớn
 const (
@@ -95,7 +95,7 @@ const (
 )
 
 // caps: tính năng báo bluestream trong HELLO (bluestream mới chỉ gửi T_CONF / chờ R_CONG khi cbrtc có)
-var caps = []string{"turn", "cong", "path", "vpsrelay"}
+var caps = []string{"turn", "cong", "path", "vpsrelay", "multiice", "infast"}
 
 var (
 	ctlAddr  = flag.String("ctl", "127.0.0.1:8190", "địa chỉ nội bộ cho bluestream")
@@ -219,20 +219,23 @@ func newSess(sid uint32, track rtpWriter) *sess {
 }
 
 type server struct {
-	ctl      *ctl
-	se       webrtc.SettingEngine
-	seTurn   webrtc.SettingEngine // 10/12aa: như se, dùng cho phiên có TURN (máy không còn card mạng "thật" → bỏ lọc tên card, xem setup)
-	ice      []webrtc.ICEServer
-	mu       sync.Mutex
-	sessions map[uint32]*sess
+	ctl       *ctl
+	se        webrtc.SettingEngine
+	seTurn    webrtc.SettingEngine // 10/12aa: như se, dùng cho phiên có TURN (máy không còn card mạng "thật" → bỏ lọc tên card, xem setup)
+	seTurnTLS webrtc.SettingEngine // 14/12a: như seTurn + bật TCP4 để đi TURNS (TLS 443/5349) / TURN-TCP khi mạng 4G/5G chặn UDP
+	ice       []webrtc.ICEServer
+	mu        sync.Mutex
+	sessions  map[uint32]*sess
 
-	turnC       atomic.Pointer[turnConf] // 10/12aa: TURN do bluestream gửi (T_CONF) — nil = tắt
-	turnMu      sync.Mutex               // giữ turnFail / turnOff / đổi turnC
-	turnFail    int                      // số phiên LIỀN NHAU có TURN mà answer không có ứng viên relay
-	turnOff     time.Time                // tạm bỏ TURN tới lúc này (2 lần hỏng liền)
-	turnVPSC    atomic.Pointer[turnConf] // 13/12b: TURN VPS riêng cho 4G/5G (bypass bóp QoS nhà mạng ↔ FPT nhà)
-	turnVPSFail int                      // số phiên 4G/5G LIỀN NHAU không gom được relay VPS
-	turnVPSOff  time.Time                // tạm bỏ TURN VPS tới lúc này (2 lần hỏng liền)
+	turnC       atomic.Pointer[turnConf]            // 10/12aa: TURN do bluestream gửi (T_CONF) — nil = tắt
+	turnMu      sync.Mutex                          // giữ turnFail / turnOff / đổi turnC
+	turnFail    int                                 // số phiên LIỀN NHAU có TURN mà answer không có ứng viên relay
+	turnOff     time.Time                           // tạm bỏ TURN tới lúc này (2 lần hỏng liền)
+	turnVPSC    atomic.Pointer[turnConf]            // 13/12b: TURN VPS riêng cho 4G/5G (bypass bóp QoS nhà mạng ↔ FPT nhà)
+	turnTLSC    atomic.Pointer[turnConf]            // 14/12a: TURNS (TLS 5349/443) trên VPS khi mạng 4G/5G chặn/bóp UDP cổng cao
+	cfICE       atomic.Pointer[[]webrtc.ICEServer]  // 14/12a: ICE bổ sung (Cloudflare Realtime TURN Anycast = đường 1.1.1.1 tích hợp)
+	turnVPSFail int                                 // số phiên 4G/5G LIỀN NHAU không gom được relay VPS
+	turnVPSOff  time.Time                           // tạm bỏ TURN VPS tới lúc này (2 lần hỏng liền)
 }
 
 func h264Codecs() []webrtc.RTPCodecParameters {
@@ -319,31 +322,38 @@ func (s *server) open(sid uint32, body []byte) {
 			pdb = b
 		}
 	}
-	// 13/12b: khách 4G/5G xin đi TURN VPS (o.VPS=true) → thử ICETransportPolicyRelay qua turnVPSC trước để né tuyến
-	// Viettel/VNPT/MobiFone 4G/5G ↔ FPT dân cư bị bóp QoS giờ tối (không rò prflx-host về IP nhà). Nếu không gom được
-	// ứng viên relay → tự đóng PC relay-only, ghi nhận lỗi TURN VPS và lùi êm về ICETransportPolicyAll (P2P + TURN thường).
+	// 13/12b + 14/12a: khách 4G/5G (hoặc tự nâng cấp khi P2P lag) xin đi Relay (o.VPS=true) → thử ICETransportPolicyRelay
+	// qua tập TURN ưu tiên (Cloudflare Realtime TURN Anycast 1.1.1.1 + TURN VPS UDP + TURNS TLS 5349/443) để né bóp QoS 4G/5G.
+	// Nếu không gom được ứng viên relay → đóng PC relay-only, ghi nhận lỗi và lùi êm về ICETransportPolicyAll (P2P + TURN thường).
 	now := time.Now()
 	var tc *turnConf
+	var tcTLS *turnConf
+	var cfList []webrtc.ICEServer
 	vpsRelay := false
 	if o.VPS {
-		if vc := s.turnPickVPS(now); vc != nil {
-			tc = vc
+		vc, vt, cf := s.turnPickRelay4G(now)
+		if vc != nil || vt != nil || len(cf) > 0 {
+			tc, tcTLS, cfList = vc, vt, cf
 			vpsRelay = true
 		}
 	}
-	if tc == nil {
+	if !vpsRelay {
 		tc = s.turnPick(now)
 	}
-	mkPC := func(curTC *turnConf, relayOnly bool) (*webrtc.PeerConnection, *webrtc.RTPSender, string, error) {
+	mkPC := func(curTC *turnConf, curTLS *turnConf, curCF []webrtc.ICEServer, relayOnly bool) (*webrtc.PeerConnection, *webrtc.RTPSender, string, error) {
+		iceList := s.iceForMulti(curTC, curTLS, curCF, now)
+		needTCP := curTLS != nil || iceNeedsTCP(curCF)
 		se := s.se
-		if curTC != nil {
+		if needTCP {
+			se = s.seTurnTLS
+		} else if curTC != nil || len(curCF) > 0 {
 			se = s.seTurn
 		}
 		api, err := s.newAPI(o.Kbps, pdb != nil, se, func(e cc.BandwidthEstimator) { ss.bwe.Store(e) })
 		if err != nil {
 			return nil, nil, "", fmt.Errorf("api: %w", err)
 		}
-		cfg := webrtc.Configuration{ICEServers: s.iceFor(curTC, now), BundlePolicy: webrtc.BundlePolicyMaxBundle}
+		cfg := webrtc.Configuration{ICEServers: iceList, BundlePolicy: webrtc.BundlePolicyMaxBundle}
 		if relayOnly {
 			cfg.ICETransportPolicy = webrtc.ICETransportPolicyRelay
 		}
@@ -375,7 +385,8 @@ func (s *server) open(sid uint32, body []byte) {
 			}
 		})
 		pc.OnDataChannel(func(dc *webrtc.DataChannel) {
-			if dc.Label() != "in" {
+			// 14/12a: nhận cả "in" (ordered — chạm nhấn/nhả/phím/dán) và "in_fast" (unordered — vuốt/kéo mượt trên 4G/5G)
+			if dc.Label() != "in" && dc.Label() != "in_fast" {
 				return
 			}
 			dc.OnMessage(func(m webrtc.DataChannelMessage) {
@@ -408,23 +419,29 @@ func (s *server) open(sid uint32, body []byte) {
 		return pc, sender, pc.LocalDescription().SDP, nil
 	}
 
-	pc, sender, sdp, err := mkPC(tc, vpsRelay)
+	pc, sender, sdp, err := mkPC(tc, tcTLS, cfList, vpsRelay)
 	if vpsRelay && (err != nil || !hasRelay(sdp)) {
 		if pc != nil {
 			pc.Close()
 		}
-		logf("TURN VPS: phiên %d không gom được relay (%s) — lùi về P2P", sid, tc.host)
+		hostLog := "multi-relay"
+		if tc != nil {
+			hostLog = tc.host
+		} else if tcTLS != nil {
+			hostLog = tcTLS.host
+		}
+		logf("TURN VPS: phiên %d không gom được relay (%s) — lùi về P2P", sid, hostLog)
 		s.turnDoneVPS(tc, false, time.Now())
 		vpsRelay = false
 		tc = s.turnPick(time.Now())
-		pc, sender, sdp, err = mkPC(tc, false)
+		pc, sender, sdp, err = mkPC(tc, nil, nil, false)
 	}
 	if err != nil && tc != nil && !vpsRelay {
 		// TURN không bao giờ được làm hỏng phiên: lỗi thì mở lại y như 10.12a + tính 1 lần hỏng (2 lần → tạm bỏ).
 		logf("TURN: không dùng được cho phiên %d (%v) — mở không TURN", sid, err)
 		s.turnDone(tc, false, time.Now())
 		tc = nil
-		pc, sender, sdp, err = mkPC(nil, false)
+		pc, sender, sdp, err = mkPC(nil, nil, nil, false)
 	}
 	if err != nil {
 		s.ctl.sendJSON(tAnswer, sid, map[string]string{"err": err.Error()})
@@ -1114,7 +1131,7 @@ var (
 	errTurnKey = errors.New("khoá TURN sai") // không kèm khoá
 )
 
-// parseTurn kiểm 1 cặp (turn, key) của T_CONF. (nil, nil) = tắt TURN; lỗi = bỏ qua cả lệnh (giữ cấu hình cũ).
+// parseTurn kiểm 1 cặp (turn, key) của T_CONF (chỉ UDP turn:). (nil, nil) = tắt TURN; lỗi = bỏ qua cả lệnh.
 func parseTurn(turn, key string) (*turnConf, error) {
 	if turn == "" {
 		return nil, nil
@@ -1127,6 +1144,24 @@ func parseTurn(turn, key string) (*turnConf, error) {
 	}
 	u, err := stun.ParseURI(turn) // cùng bộ đọc với pion → URL qua được đây thì NewPeerConnection không vấp
 	if err != nil || u.Scheme != stun.SchemeTypeTURN || u.Host == "" || u.Port < 1 || u.Port > 65535 {
+		return nil, errTurnURL
+	}
+	return &turnConf{url: turn, key: key, host: u.Host}, nil
+}
+
+// parseTurnTLS kiểm 1 cặp (turn_tls, key_tls) của T_CONF — cho phép turns: (TLS 5349/443) hoặc turn:...?transport=tcp (14/12a).
+func parseTurnTLS(turn, key string) (*turnConf, error) {
+	if turn == "" {
+		return nil, nil
+	}
+	if len(turn) > turnMaxURL || (!strings.HasPrefix(turn, "turns:") && !strings.HasPrefix(turn, "turn:")) {
+		return nil, errTurnURL
+	}
+	if n := len(key); n < turnMinKey || n > turnMaxKey || !isHex(key) {
+		return nil, errTurnKey
+	}
+	u, err := stun.ParseURI(turn)
+	if err != nil || (u.Scheme != stun.SchemeTypeTURNS && u.Scheme != stun.SchemeTypeTURN) || u.Host == "" || u.Port < 1 || u.Port > 65535 {
 		return nil, errTurnURL
 	}
 	return &turnConf{url: turn, key: key, host: u.Host}, nil
@@ -1154,13 +1189,66 @@ func turnCred(key string, now time.Time) (user, pass string) {
 // hasRelay: answer có ứng viên relay (TURN gom được).
 func hasRelay(sdp string) bool { return strings.Contains(sdp, " typ relay") }
 
-// setConf xử lý T_CONF. Sai → ghi 1 dòng ngắn, bỏ qua (giữ cấu hình cũ). Không có trường "turn" / "turn_vps" → không đổi phần đó.
+type iceExtra struct {
+	URLs       []string `json:"urls"`
+	Username   string   `json:"username,omitempty"`
+	Credential string   `json:"credential,omitempty"`
+}
+
+func parseExtraICE(raw []iceExtra) []webrtc.ICEServer {
+	var out []webrtc.ICEServer
+	for _, x := range raw {
+		var urls []string
+		for _, u := range x.URLs {
+			u = strings.TrimSpace(u)
+			if len(u) == 0 || len(u) > turnMaxURL {
+				continue
+			}
+			pu, err := stun.ParseURI(u)
+			if err != nil || pu.Host == "" || pu.Port < 1 || pu.Port > 65535 {
+				continue
+			}
+			if pu.Scheme != stun.SchemeTypeSTUN && pu.Scheme != stun.SchemeTypeTURN && pu.Scheme != stun.SchemeTypeTURNS {
+				continue
+			}
+			urls = append(urls, u)
+		}
+		if len(urls) == 0 {
+			continue
+		}
+		sv := webrtc.ICEServer{URLs: urls}
+		if x.Username != "" {
+			sv.Username = x.Username
+			sv.Credential = x.Credential
+			sv.CredentialType = webrtc.ICECredentialTypePassword
+		}
+		out = append(out, sv)
+	}
+	return out
+}
+
+func iceNeedsTCP(list []webrtc.ICEServer) bool {
+	for _, s := range list {
+		for _, u := range s.URLs {
+			ul := strings.ToLower(u)
+			if strings.HasPrefix(ul, "turns:") || strings.Contains(ul, "transport=tcp") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// setConf xử lý T_CONF. Sai → ghi 1 dòng ngắn, bỏ qua (giữ cấu hình cũ). Không có trường nào → không đổi phần đó.
 func (s *server) setConf(body []byte) {
 	var m struct {
-		Turn    *string `json:"turn"`
-		Key     string  `json:"key"`
-		TurnVPS *string `json:"turn_vps"`
-		KeyVPS  string  `json:"key_vps"`
+		Turn     *string    `json:"turn"`
+		Key      string     `json:"key"`
+		TurnVPS  *string    `json:"turn_vps"`
+		KeyVPS   string     `json:"key_vps"`
+		TurnTLS  *string    `json:"turn_tls"`
+		KeyTLS   string     `json:"key_tls"`
+		IceExtra *[]iceExtra `json:"ice_extra"`
 	}
 	if err := json.Unmarshal(body, &m); err != nil {
 		logf("T_CONF sai (không đọc được JSON) — bỏ qua")
@@ -1182,6 +1270,64 @@ func (s *server) setConf(body []byte) {
 			s.turnSetVPS(c)
 		}
 	}
+	if m.TurnTLS != nil {
+		c, err := parseTurnTLS(*m.TurnTLS, m.KeyTLS)
+		if err != nil {
+			logf("T_CONF TLS sai (%v) — bỏ qua, giữ cấu hình cũ", err)
+		} else {
+			s.turnSetTLS(c)
+		}
+	}
+	if m.IceExtra != nil {
+		list := parseExtraICE(*m.IceExtra)
+		s.turnMu.Lock()
+		if len(list) == 0 {
+			if s.cfICE.Load() != nil {
+				s.cfICE.Store(nil)
+				logf("ICE bổ sung (Cloudflare TURN): tắt")
+			}
+		} else {
+			cp := append([]webrtc.ICEServer(nil), list...)
+			s.cfICE.Store(&cp)
+			s.turnVPSFail, s.turnVPSOff = 0, time.Time{}
+			logf("ICE bổ sung (Cloudflare TURN): bật (%d mục)", len(cp))
+		}
+		s.turnMu.Unlock()
+	}
+}
+
+func (s *server) turnSetTLS(c *turnConf) {
+	s.turnMu.Lock()
+	defer s.turnMu.Unlock()
+	old := s.turnTLSC.Load()
+	if c == nil {
+		if old != nil {
+			s.turnTLSC.Store(nil)
+			logf("TURNS TLS (4G/5G): tắt")
+		}
+		return
+	}
+	if old != nil && old.url == c.url && old.key == c.key {
+		return
+	}
+	s.turnTLSC.Store(c)
+	s.turnVPSFail, s.turnVPSOff = 0, time.Time{}
+	logf("TURNS TLS (4G/5G): bật %s", c.host)
+}
+
+func (s *server) turnPickRelay4G(now time.Time) (*turnConf, *turnConf, []webrtc.ICEServer) {
+	s.turnMu.Lock()
+	defer s.turnMu.Unlock()
+	if now.Before(s.turnVPSOff) {
+		return nil, nil, nil
+	}
+	vc := s.turnVPSC.Load()
+	vt := s.turnTLSC.Load()
+	var cf []webrtc.ICEServer
+	if p := s.cfICE.Load(); p != nil {
+		cf = append(cf, (*p)...)
+	}
+	return vc, vt, cf
 }
 
 func (s *server) turnSetVPS(c *turnConf) {
@@ -1294,13 +1440,25 @@ func (s *server) turnDone(c *turnConf, ok bool, now time.Time) {
 
 // iceFor: máy STUN (cờ -stun) + 1 TURN (nếu dùng) cho 1 phiên.
 func (s *server) iceFor(c *turnConf, now time.Time) []webrtc.ICEServer {
-	if c == nil {
-		return s.ice
-	}
-	user, pass := turnCred(c.key, now)
-	out := make([]webrtc.ICEServer, 0, len(s.ice)+1)
+	return s.iceForMulti(c, nil, nil, now)
+}
+
+// iceForMulti: STUN + TURN UDP + TURNS TLS + ICE bổ sung (Cloudflare Realtime TURN) cho 1 phiên.
+func (s *server) iceForMulti(c *turnConf, cTLS *turnConf, extra []webrtc.ICEServer, now time.Time) []webrtc.ICEServer {
+	out := make([]webrtc.ICEServer, 0, len(s.ice)+len(extra)+2)
 	out = append(out, s.ice...)
-	return append(out, webrtc.ICEServer{URLs: []string{c.url}, Username: user, Credential: pass, CredentialType: webrtc.ICECredentialTypePassword})
+	if len(extra) > 0 {
+		out = append(out, extra...)
+	}
+	if c != nil {
+		user, pass := turnCred(c.key, now)
+		out = append(out, webrtc.ICEServer{URLs: []string{c.url}, Username: user, Credential: pass, CredentialType: webrtc.ICECredentialTypePassword})
+	}
+	if cTLS != nil {
+		user, pass := turnCred(cTLS.key, now)
+		out = append(out, webrtc.ICEServer{URLs: []string{cTLS.url}, Username: user, Credential: pass, CredentialType: webrtc.ICECredentialTypePassword})
+	}
+	return out
 }
 
 // ---------------- khởi động ----------------
@@ -1404,6 +1562,8 @@ func (s *server) setup(mux ice.UDPMux, pub, stuns []string) {
 	if !hasRealIface() {
 		s.seTurn.SetInterfaceFilter(func(string) bool { return true })
 	}
+	s.seTurnTLS = s.seTurn
+	s.seTurnTLS.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4, webrtc.NetworkTypeTCP4})
 }
 
 // hello: báo bluestream phiên bản + cổng UDP + tính năng (10/12aa: "caps").
