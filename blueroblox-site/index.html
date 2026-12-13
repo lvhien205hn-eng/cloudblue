@@ -6108,7 +6108,8 @@ function m3NavBadge(n) {
 }
 function m3MineCard(p) {
   const exp = p.expires_at ? new Date(p.expires_at) : null, ms = exp ? exp.getTime() - Date.now() : 0, locked = cpLocked(p), run = p.status === "active" && !locked;
-  const g = cpGraceLeft(p), canRenew = !p.shared && !p.is_free && !locked && (p.status === "active" || (p.status === "expired" && g > 0));
+  const g = cpGraceLeft(p), rlTrial = !!(p.real_device && (p.real_test || +p.trial_hours > 0));   // 13/12b · #137 bán thử máy thật
+  const canRenew = !p.shared && !p.is_free && !rlTrial && !locked && (p.status === "active" || (p.status === "expired" && g > 0));
   const soon = run && ms > 0 && ms < 864e5;            // còn dưới 1 ngày → nhắc gia hạn
   const state = locked ? `<div class="m3m-exp bad">🔒 ${L("Máy đang bị khoá", "Phone is locked")}</div>`
     : p.status === "expired" ? `<div class="m3m-exp bad">${g > 0 ? L(`Đã tạm dừng — gia hạn trong <b>${g} phút</b> để giữ máy`, `Paused — renew within <b>${g} min</b>`) : L("Đã quá hạn — máy đang bị xoá", "Expired — being deleted")}</div>`
@@ -6117,7 +6118,7 @@ function m3MineCard(p) {
   const open = run ? (WEB_FIRST ? `<a class="btn sm" href="${cpWebLink(p.id)}">▶ ${L("Mở máy", "Open")}</a>` : `<button class="btn sm" type="button" data-cpopen="${esc(p.id)}">▶ ${L("Mở máy", "Open")}</button>`)
     : `<button class="btn sm" type="button" disabled>${locked ? "🔒" : p.status === "pending" ? L("Đang tạo…", "Creating…") : p.status === "expired" ? L("Tạm dừng", "Paused") : L("Chưa sẵn sàng", "Not ready")}</button>`;
   return `<div class="m3m-card${run ? " run" : ""}${soon || p.status === "expired" ? " soon" : ""}">
-    <div class="m3m-top">${cpPill(p)}${p.is_free ? `<span class="pill">🎁 ${esc(cbPhoneTag(p))}</span>` : ""}${p.shared ? `<span class="pill">👥 ${L("Được chia sẻ", "Shared")}</span>` : ""}</div>
+    <div class="m3m-top">${cpPill(p)}${p.is_free ? `<span class="pill">🎁 ${esc(cbPhoneTag(p))}</span>` : ""}${rlTrial ? `<span class="pill">${esc(window.REALSHOP && REALSHOP.trialBadge ? REALSHOP.trialBadge(p) : ("🧪 " + L(`Thử ${+p.trial_hours || 1} giờ`, `${+p.trial_hours || 1}h trial`)))}</span>` : ""}${p.shared ? `<span class="pill">👥 ${L("Được chia sẻ", "Shared")}</span>` : ""}</div>
     <b class="m3m-nm">${esc(p.name || "Máy")}${!p.shared && !["cancelled", "cancelling"].includes(p.status) ? ` <button type="button" class="m3m-ren" data-cprename="${esc(p.id)}" title="${esc(L("Đổi tên máy", "Rename phone"))}" aria-label="${esc(L("Đổi tên máy", "Rename phone"))}">✏️</button>` : ""}</b>
     <small class="m3m-spec">Android ${esc(p.android || "9")} · ${+p.ram || "?"}GB · ${+p.cpu || "?"} ${L("nhân", "cores")}${cpPaidTag(p)}</small>
     ${state}
@@ -9867,8 +9868,9 @@ function renderCloud() {
     const locked = cpLocked(p);
     const run = p.status === "active" && !locked;          // máy đang chạy → mở được bằng app máy tính / app Android
     const lk = run && !!p.stream_url;                      // (giữ điều kiện cũ cho nút Root máy)
-    const canRenew = !p.shared && !p.is_free && !locked && (p.status === "active" || (p.status === "expired" && g > 0));
     const rl = !!p.real_device;                            // 28/11 · SQL v70: 📱 máy THẬT (BlueReal) — không đổi Android / nâng cấp / root / proxy
+    const rlTrial = !!(rl && (p.real_test || +p.trial_hours > 0));   // 13/12b · #137 bán thử máy thật: máy thật thử không gia hạn
+    const canRenew = !p.shared && !p.is_free && !rlTrial && !locked && (p.status === "active" || (p.status === "expired" && g > 0));
     return `<div class="vmi${rl ? " real" : ""}"><div class="top"><div class="nm">📱 ${esc(p.name)}<small>${rl && window.REALSHOP ? REALSHOP.tag(p) + " · " : ""}${p.is_free ? "🎁 " + esc(cbPhoneTag(p)) + " · " : ""}Android ${esc(p.android || "9")} · ${p.ram}GB · ${p.cpu} nhân${cpPaidTag(p)}${+p.disk_gb > 0 ? ` · 💾 ${+p.disk_gb}GB` : ""} · ${esc(p.res || "")} · ${p.fps || 30} FPS${cpSrvName(p.node) ? ` · 🖥 ${esc(cpSrvName(p.node))}` : ""}</small></div>${cpPill(p)}</div>
       ${exp ? `<div class="exp">${L("Hết hạn", "Expires")}: ${exp.toLocaleString(LANG === "en" ? "en-GB" : "vi-VN")}${left ? " · " + left : ""}</div>` : ""}
       ${cpIdleNote(p)}
@@ -14949,7 +14951,7 @@ const V29_TXT = "⚠️ Chưa chạy file SQL <b>cloud-phones-v29.sql</b> trong 
 const VIA_TXT = { sepay: "🏦 Ngân hàng (tự động)", crypto: "🪙 Crypto", manual: "✋ Duyệt tay", assign: "🔗 Gán tiền về", play: "▶️ Google Play" };
 const VIA_DO = { credit_topup: "Nạp ngân hàng (tự động)", credit_crypto: "Nạp crypto", credit_play_topup: "▶️ Nạp Google Play", reverse_play_topup: "↩️ Google Play hoàn tiền", admin_topup_approve: "Admin duyệt tay", admin_bank_in_assign: "Admin gán tiền về",
   admin_adjust_balance: "Admin cộng / trừ", admin_set_balance: "Admin đặt số dư", cloudphone_refund: "Hoàn tiền máy tạo lỗi", _refund: "Hoàn đơn hàng", admin_refund_order: "Admin hoàn đơn",
-  cloudphone_order_custom: "Thuê máy", cloudphone_order_test: "Thuê gói test", cloudphone_renew: "Gia hạn máy", cloudphone_upgrade: "Nâng cấp máy", buy_product: "Mua hàng", renew_vps: "Gia hạn VPS",
+  cloudphone_order_custom: "Thuê máy", cloudphone_order_test: "Thuê gói test", realphone_order_test: "Thuê thử máy thật", cloudphone_renew: "Gia hạn máy", cloudphone_upgrade: "Nâng cấp máy", buy_product: "Mua hàng", renew_vps: "Gia hạn VPS",
   blue_checkin: "Điểm danh", blue_task: "Nhiệm vụ Blue", admin_blue_add: "Admin cộng / trừ Blue", admin_user_ban: "Ban (thu hồi)", sec_watch: "Bot gác" };
 const viaTxt = v => VIA_DO[v] || (String(v || "").startsWith("sql:") ? "✍️ Sửa tay bằng SQL" : (v || "?"));
 const secLv = l => l === "crit" ? '<span class="pill bad">ĐỎ</span>' : l === "warn" ? '<span class="pill wt">VÀNG</span>' : '<span class="pill">Tin</span>';
@@ -22115,8 +22117,23 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     REAL_RENTED: "Máy đang có khách thuê — chỉ sửa được tên / ghi chú.", REAL_DUP_SERIAL: "Số máy này đã có trong kho.",
     REAL_NEED_LINK: "Máy chưa gắn máy chủ + số máy (serial) — chưa để Sẵn sàng được.", REAL_MODEL_USED: "Mẫu này còn máy trong kho — xoá / chuyển máy trước, hoặc chỉ tắt bán.",
     REAL_BAD_PRICE: "Giá / ngày là số nguyên từ 0 đến 100.000.000.", REAL_BAD_ID: "Mã mẫu máy chỉ gồm chữ thường không dấu, số, - và _.", REAL_BAD_NAME: "Tên 1–40 ký tự." };
-  try { Object.assign(ERR, RERR); } catch (e) {}
-  const rerr = e => { const m = String((e && e.message) || e || ""); const k = Object.keys(RERR).find(x => m.includes(x)); return k ? RERR[k] : errMsg(e); };
+  // 13/12b · #137 bán thử máy thật
+  const RTERR = Object.fromEntries([
+    ["REAL_TEST_OFF", "Bán thử máy thật hiện đang tắt.", "Real phone trial is currently turned off."],
+    ["REAL_TEST_TOPUP", "Tài khoản chưa nạp đủ mức tối thiểu để thuê thử máy thật.", "Your account hasn't reached the minimum top-up required for a real phone trial."],
+    ["REAL_TEST_USED", "Bạn đã dùng hết lượt thuê thử máy thật — thuê giá thường để dùng tiếp.", "You have already used your real phone trial — rent at the regular price to continue."],
+    ["REAL_TEST_MODEL", "Mẫu máy này không áp dụng cho gói thuê thử.", "This model is not available for the trial."],
+    ["REAL_TEST_BAD", "Cấu hình bán thử máy thật chưa hợp lệ — vui lòng báo admin.", "Real phone trial configuration is invalid — please contact support."],
+    ["REAL_TEST_NO_RENEW", "Máy thật thuê thử không gia hạn được — hết giờ máy tự trả, hãy thuê máy thường.", "Trial real phones cannot be renewed — the phone returns automatically when time is up; rent a regular phone instead."]
+  ].map(([k, vi, en]) => [k, [vi, en]]));
+  try { Object.assign(ERR, RERR); for (const [k, v] of Object.entries(RTERR)) { ERR[k] = v[0]; if (typeof ERR_EN !== "undefined") ERR_EN[k] = v[1]; } } catch (e) {}
+  const rerr = e => {
+    const m = String((e && e.message) || e || "");
+    const tk = Object.keys(RTERR).find(x => m.includes(x));
+    if (tk) return L(RTERR[tk][0], RTERR[tk][1]);
+    const k = Object.keys(RERR).find(x => m.includes(x));
+    return k ? RERR[k] : errMsg(e);
+  };
   const mOf = id => A(RS.cat && RS.cat.models).find(x => x.id === id) || A(RS.adm && RS.adm.models).find(x => x.id === id) || null;
   const mName = id => { const m = mOf(id); return m ? m.name : (id ? String(id).toUpperCase() : ""); };
   async function cat(force) {
@@ -22141,6 +22158,17 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   const stBadge = () => stock() > 0 ? ["ok", L(`Còn ${stock()} máy`, `${stock()} left`)] : ["out", L("Hết máy", "Sold out")];
   const desc = () => L("Thuê điện thoại Samsung THẬT đặt tại shop — không phải giả lập: chạy game / app y như máy thật, điều khiển qua web, app PC, app Android.",
                        "Rent a REAL Samsung phone hosted at our shop — not an emulator. Control it from the web, PC app or Android app.");
+  // 13/12b · #137 bán thử máy thật
+  const testOf = () => { const t = RS.cat && RS.cat.test; return t && t.on === true ? t : null; };
+  const testModels = t => { const ms = models(), md = String((t && t.model) || "").trim(); return md ? ms.filter(m => m.id === md) : ms; };
+  const testStock = t => testModels(t).reduce((a, m) => a + shown(m), 0);
+  function testBtnHtml(sm) {
+    const t = testOf(); if (!t) return "";
+    const hrs = Math.max(1, Math.floor(N(t.hours) || 2)), pr = Math.max(0, Math.floor(N(t.price)));
+    const pTxt = pr > 0 ? fmt(pr) : L("Miễn phí", "Free");
+    const ok = testStock(t) > 0 || isAdmin();
+    return `<button class="cpk-badge${sm ? " sm" : ""}" type="button" data-realbuy="1" data-realtest="1"${ok ? "" : ' disabled style="opacity:.5;cursor:not-allowed"'} title="${esc(L(`Thuê thử máy thật ${hrs} giờ`, `Try a real phone for ${hrs}h`))}">🧪 ${esc(L(`Thuê thử ${hrs} giờ`, `Try ${hrs}h`))} · <b>${esc(pTxt)}</b></button>`;
+  }
   function rowHtml() {
     const st = stBadge(), ok = st[0] === "ok" || isAdmin();
     return `<article class="m3-row real" data-realbuy="1" style="cursor:pointer">
@@ -22151,12 +22179,12 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       <div class="m3-box"><div class="m3p"><small>${t("từ", "from")}</small><span class="price">${priceHtml(typeof qdLow === "function" ? qdLow(lowDay(), "real") : lowDay())}</span><small>/${L("ngày", "day")}</small></div>
         ${typeof qdBadgeHtml === "function" ? qdBadgeHtml("real") : ""}
         <span class="stock ${st[0]}">${esc(st[1])}</span>
-        <button class="btn main" type="button" data-realbuy="1"${ok ? "" : " disabled"}>${ok ? L("Thuê máy thật", "Rent a real phone") : esc(st[1])}</button></div></article>`;
+        <button class="btn main" type="button" data-realbuy="1"${ok ? "" : " disabled"}>${ok ? L("Thuê máy thật", "Rent a real phone") : esc(st[1])}</button>${testBtnHtml(0)}</div></article>`;
   }
   function liHtml() {
     const st = stBadge(), ok = st[0] === "ok" || isAdmin();
     return `<div class="m3-li" data-realbuy="1" style="cursor:pointer"><div class="thumb"><canvas data-id="bluereal" data-c="phone" data-static="1"></canvas></div>
-      <div class="nm"><b>📱 ${esc(pname())}</b><i>${esc(L("Điện thoại thật", "Real phone"))}</i>${typeof qdBadgeHtml === "function" ? qdBadgeHtml("real", 1) : ""}</div>
+      <div class="nm"><b>📱 ${esc(pname())}</b><i>${esc(L("Điện thoại thật", "Real phone"))}</i>${typeof qdBadgeHtml === "function" ? qdBadgeHtml("real", 1) : ""}${testBtnHtml(1)}</div>
       <div class="st"><span class="stock ${st[0]}">${esc(st[1])}</span></div>
       <span class="price"><small style="font-size:12px;color:var(--muted);font-family:var(--body)">${t("từ", "from")} </small>${priceHtml(typeof qdLow === "function" ? qdLow(lowDay(), "real") : lowDay())}<small style="font-size:12px;color:var(--muted);font-family:var(--body)">/${L("ngày", "day")}</small></span>
       <button class="btn sm" type="button" data-realbuy="1"${ok ? "" : " disabled"}>${ok ? L("Thuê ngay", "Rent now") : esc(st[1])}</button></div>`;
@@ -22203,12 +22231,16 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   const QTYS = [1, 2, 5, 10], RDAYS = [1, 3, 7, 30];          // 4 ô / hàng như hộp ĐT đám mây (số khác: tự nhập)
   const note = () => L("Điện thoại THẬT đặt tại shop, đã xoá sạch dữ liệu khách trước. Hết hạn máy tạm dừng; không gia hạn trong <b>30 phút</b> thì app + dữ liệu của bạn bị xoá, máy về lại shop. Điều khiển bằng web, app máy tính (Windows) hoặc app Android.",
                        "A REAL phone hosted at our shop, wiped before every rental. When it expires it pauses; if not renewed within <b>30 minutes</b> your apps and data are wiped and the phone returns to the shop. Control it from the web, the PC app (Windows) or the Android app.");
-  async function buyOpen(pre) {
+  async function buyOpen(pre, wantTest) {
     if (!profile) return openAuth("login");
     await cat(true);
     const ms = models(); if (!ms.length) return toast(RS.miss ? L("Tính năng đang cập nhật — thử lại sau ít phút.", "Coming soon.") : RERR.REAL_NO_PRICE, 1);
     const mx = Math.max(1, Math.min(90, N(RS.cat.max_days) || 90));
-    let mid = (ms.find(x => x.id === pre && shown(x) > 0) || ms.find(x => shown(x) > 0) || ms[0]).id, days = 7, qty = 1, nm = "", going = false;
+    // 13/12b · #137 bán thử máy thật
+    const t0 = testOf();
+    let isTest = !!(wantTest && t0);
+    const tLock0 = isTest && t0 && String(t0.model || "").trim();
+    let mid = (tLock0 && ms.find(x => x.id === tLock0) || ms.find(x => x.id === pre && shown(x) > 0) || ms.find(x => shown(x) > 0) || ms[0]).id, days = 7, qty = 1, nm = "", going = false;
     const m = dlg("rldlg");
     const md = () => ms.find(x => x.id === mid);
     const qmax = () => Math.max(1, Math.min(10, isAdmin() ? 10 : N(md().stock) || 1));
@@ -22216,6 +22248,48 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const base = () => N(md().price_day) * days * qty;
     const sum = () => {
       if (!$i("rl-go")) return;
+      // 13/12b · #137 bán thử máy thật: chế độ thử ẩn giảm SL / mã giảm giá / Blue, tổng = test.price
+      if (isTest) {
+        const t = testOf(), adm = isAdmin(), out = !shown(md()) && !adm;
+        const qel = $i("rl-qd"); if (qel) { qel.innerHTML = ""; qel.hidden = true; }
+        blueRow("rl-bluebox", "rln", 0, true);
+        if (!t) {
+          $i("rl-calc").textContent = "—"; $i("rl-total").textContent = "—";
+          $i("rl-bal").textContent = fmt(N(profile && profile.balance));
+          $i("rl-err").textContent = L(RTERR.REAL_TEST_OFF[0], RTERR.REAL_TEST_OFF[1]);
+          $i("rl-go").disabled = true; $i("rl-go").textContent = L("Thuê thử", "Trial"); return;
+        }
+        const hrs = Math.max(1, Math.floor(N(t.hours) || 2)), price = Math.max(0, Math.floor(N(t.price)));
+        const perUser = Math.max(1, Math.floor(N(t.per_user) || 1)), me = t.me, bal = N(profile && profile.balance);
+        $i("rl-calc").textContent = L(`Thuê thử ${hrs} giờ · 1 máy`, `${hrs}h trial · 1 phone`);
+        $i("rl-total").textContent = price > 0 ? fmt(price) : L("Miễn phí (0đ)", "Free ($0)");
+        $i("rl-bal").textContent = fmt(bal);
+        if (out) {
+          $i("rl-err").textContent = RERR.REAL_OUT;
+          $i("rl-go").disabled = true; $i("rl-go").textContent = L("Hết máy", "Sold out"); return;
+        }
+        if (!adm && me && me.ok === false) {
+          if (N(me.used) >= perUser) {
+            $i("rl-err").textContent = L("Bạn đã dùng lượt thuê thử — thuê giá thường để dùng tiếp", "You have already used your trial — rent at the regular price to continue");
+            $i("rl-go").disabled = true; $i("rl-go").textContent = L("Đã dùng lượt thuê thử", "Trial used"); return;
+          }
+          if (N(me.need) > 0) {
+            $i("rl-err").textContent = L(`Cần nạp thêm ${fmt(N(me.need))} để đủ điều kiện thuê thử.`, `Top up ${fmt(N(me.need))} more to unlock the trial.`);
+            $i("rl-go").disabled = false; $i("rl-go").textContent = L(`Nạp thêm ${fmt(N(me.need))} để thuê thử`, `Top up ${fmt(N(me.need))} for trial`); return;
+          }
+          $i("rl-err").textContent = L("Tài khoản chưa đủ điều kiện thuê thử.", "Your account is not eligible for the trial.");
+          $i("rl-go").disabled = true; $i("rl-go").textContent = L("Chưa đủ điều kiện", "Not eligible"); return;
+        }
+        if (price > 0 && bal < price) {
+          $i("rl-err").textContent = L("Số dư không đủ. Cần nạp thêm ", "Not enough balance. Top up ") + fmt(price - bal) + ".";
+          $i("rl-go").disabled = false; $i("rl-go").textContent = L("Nạp thêm tiền", "Top up"); return;
+        }
+        $i("rl-err").textContent = "";
+        $i("rl-go").disabled = false;
+        const admTag = adm && me && me.ok === false ? " " + L("(admin thử)", "(admin test)") : "";
+        $i("rl-go").textContent = L("🧪 Thuê thử ngay", "🧪 Start trial") + " · " + (price > 0 ? fmt(price) : L("Miễn phí", "Free")) + admTag;
+        return;
+      }
       const sub0 = okD() ? cv(base()) : 0, tot = okD() && typeof qdApply === "function" ? qdApply(sub0, "real", qty) : sub0;    // 05/12 · G: giảm theo số lượng trước mã giảm giá & Blue
       const bal = N(profile && profile.balance), out = !shown(md()) && !isAdmin();     // giá thường = giá CTV (như máy chủ)
       const qel = $i("rl-qd"); if (qel) { const qh = okD() && typeof qdOrderHintHtml === "function" ? qdOrderHintHtml("real", qty, sub0, fmt) : ""; qel.innerHTML = qh; qel.hidden = !qh; }
@@ -22230,29 +22304,51 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       $i("rl-go").textContent = okD() && bal < pay ? L("Nạp thêm tiền", "Top up") : L("Thuê ngay", "Rent now") + (okD() ? " · " + fmt(pay) : "");
     };
     const draw = () => {
+      const t = testOf();
+      if (!t && isTest) isTest = false;
+      const lockMid = isTest && t && String(t.model || "").trim() ? String(t.model).trim() : "";
+      if (lockMid && ms.some(x => x.id === lockMid) && mid !== lockMid) mid = lockMid;
       const d = md(), out = !shown(d) && !isAdmin();
       if (qty > qmax()) qty = qmax();
       rlCss();
       const card = x => {
-        const so = !shown(x), dis = so && !isAdmin(), on = x.id === mid, qb = typeof qdBest === "function" ? qdBest("real") : null;
+        const notAllowed = !!(lockMid && x.id !== lockMid);
+        const so = !shown(x), dis = notAllowed || (so && !isAdmin()), on = x.id === mid, qb = typeof qdBest === "function" ? qdBest("real") : null;
         const pDay = typeof qdLow === "function" ? qdLow(cv(N(x.price_day)), "real") : cv(N(x.price_day));
-        const h = [`Android ${x.android}`, `${N(x.ram)}GB RAM`, `${qb ? L("từ ", "from ") : ""}${fmt(pDay)}/${L("ngày", "day")}`, so ? L("Hết máy", "Sold out") : L(`Còn ${shown(x)} máy`, `${shown(x)} left`)];
-        return `<button type="button" data-rlm="${esc(x.id)}" class="${on ? "on" : ""}${so ? " off" : ""}" aria-pressed="${on}"${dis ? " disabled" : ""}>`
+        const h = [`Android ${x.android}`, `${N(x.ram)}GB RAM`, `${qb ? L("từ ", "from ") : ""}${fmt(pDay)}/${L("ngày", "day")}`, notAllowed ? L("Không áp dụng thử", "Not in trial") : so ? L("Hết máy", "Sold out") : L(`Còn ${shown(x)} máy`, `${shown(x)} left`)];
+        return `<button type="button" data-rlm="${esc(x.id)}" class="${on ? "on" : ""}${so || notAllowed ? " off" : ""}" aria-pressed="${on}"${dis ? " disabled" : ""}${notAllowed ? ' style="opacity:.42"' : ""}>`
           + `<span class="av-name"><em>${esc(x.name)}</em></span><small class="av-h">${esc(h[2])} · ${esc(h[3])}<span class="av-h2"> · ${esc(h[0])} · ${esc(h[1])}</span></small><i class="av-ck" aria-hidden="true">✓</i></button>`;
       };
+      // 13/12b · #137 bán thử máy thật: hộp chọn chế độ thử trong bảng thuê
+      const testBox = (() => {
+        if (!t) return "";
+        const hrs = Math.max(1, Math.floor(N(t.hours) || 2)), pr = Math.max(0, Math.floor(N(t.price)));
+        const per = Math.max(1, Math.floor(N(t.per_user) || 1)), mn = Math.max(0, Math.floor(N(t.min_topup)));
+        const tNote = String((LANG === "en" ? (t.note_en || t.note) : t.note) || "").trim();
+        const cond = mn > 0
+          ? L(`Mỗi tài khoản ${per} máy · cần đã nạp tổng từ ${fmt(mn)} · hết giờ máy tự trả, không gia hạn`,
+              `${per} phone(s) per account · requires ${fmt(mn)}+ total top-ups · phone returns automatically when time is up, no renewal`)
+          : L(`Mỗi tài khoản ${per} máy · hết giờ máy tự trả, không gia hạn`,
+              `${per} phone(s) per account · phone returns automatically when time is up, no renewal`);
+        const admNote = isAdmin() && t.me && t.me.ok === false ? " " + L("(admin thử)", "(admin test)") : "";
+        return `<div class="cpfree cpk" id="rl-test"><label class="fsw"><span class="sw"><input type="checkbox" id="rl-test-sw"${isTest ? " checked" : ""}><i></i></span>`
+          + `<span>🧪 <b>${esc(L(`Thuê thử ${hrs} giờ`, `Try for ${hrs}h`))} · ${esc(pr > 0 ? fmt(pr) : L("Miễn phí", "Free"))}${esc(admNote)}</b>`
+          + `<small>${esc(cond)}${tNote ? " · " + esc(tNote) : ""}</small></span></label></div>`;
+      })();
       m.innerHTML = `<div class="dlg cpwide" role="dialog" aria-modal="true" aria-labelledby="rl-t">
         <div class="cphead"><div class="cpht"><h3 id="rl-t">📱 ${esc(L("Thuê điện thoại thật", "Rent a real phone"))} · ${esc(pname())}</h3></div><div class="cpapphelp" data-compact="1"></div><button class="cpo-x" type="button" data-rlx aria-label="${esc(L("Đóng", "Close"))}">×</button></div>
+        ${testBox}
         <div class="cpbody"><div class="cpmain">
         <div class="cpstep" id="rl-s1"><div class="cps"><span class="cps-n" aria-hidden="true">1</span><span class="cps-t"><b>${L("Chọn mẫu máy", "Choose a model")}</b><small>${esc(desc())}</small></span></div>
           <div class="cpav" id="rl-mods" role="group" aria-label="${esc(L("Mẫu máy", "Model"))}" style="--n:${Math.max(1, Math.min(3, ms.length))}">${ms.map(card).join("")}</div>
           ${d.note ? `<div class="hint" style="margin-top:10px">${esc(d.note)}</div>` : ""}</div>
         <div class="note" id="rl-note">${note()}</div>
         </div>
-        <div class="cpstep" id="rl-s3"><div class="cps"><span class="cps-n" aria-hidden="true">2</span><span class="cps-t"><b>${L("Số ngày &amp; số máy", "Days &amp; phones")}</b></span></div>
+        <div class="cpstep" id="rl-s3"><div class="cps"><span class="cps-n" aria-hidden="true">2</span><span class="cps-t"><b>${isTest ? L("Thuê thử", "Trial rental") : L("Số ngày &amp; số máy", "Days &amp; phones")}</b></span></div>
         <div class="cpgrid cp2">
-          <div class="cpf"><label class="cpl" for="rl-days">${L("Số ngày thuê", "Rental days")}</label><div class="amts">${RDAYS.filter(x => x <= mx).map(x => `<button type="button" data-rld="${x}" class="${x === days ? "on" : ""}">${x} ${L("ngày", x > 1 ? "days" : "day")}</button>`).join("")}</div>
+          <div class="cpf"${isTest ? " hidden" : ""}><label class="cpl" for="rl-days">${L("Số ngày thuê", "Rental days")}</label><div class="amts">${RDAYS.filter(x => x <= mx).map(x => `<button type="button" data-rld="${x}" class="${x === days ? "on" : ""}">${x} ${L("ngày", x > 1 ? "days" : "day")}</button>`).join("")}</div>
             <input class="in cpx" id="rl-days" type="number" min="1" max="${mx}" step="1" inputmode="numeric" placeholder="${esc(L(`Hoặc tự nhập số ngày (1–${mx})`, `Or type the days (1–${mx})`))}"${RDAYS.includes(days) ? "" : ` value="${days}"`}></div>
-          <div class="cpf"><label class="cpl" for="rl-qty">${L("Số lượng máy (cùng mẫu)", "Phones (same model)")}</label><div class="amts">${QTYS.filter(x => x <= qmax()).map(x => `<button type="button" data-rlq="${x}" class="${x === qty ? "on" : ""}">${x} ${L("máy", x > 1 ? "phones" : "phone")}</button>`).join("")}</div>
+          <div class="cpf"${isTest ? " hidden" : ""}><label class="cpl" for="rl-qty">${L("Số lượng máy (cùng mẫu)", "Phones (same model)")}</label><div class="amts">${QTYS.filter(x => x <= qmax()).map(x => `<button type="button" data-rlq="${x}" class="${x === qty ? "on" : ""}">${x} ${L("máy", x > 1 ? "phones" : "phone")}</button>`).join("")}</div>
             ${qmax() > 1 ? `<input class="in cpx" id="rl-qty" type="number" min="1" max="${qmax()}" step="1" inputmode="numeric" placeholder="${esc(L(`Hoặc tự nhập số máy, tối đa ${qmax()}`, `Or type how many, up to ${qmax()}`))}"${QTYS.includes(qty) ? "" : ` value="${qty}"`}>` : `<div class="hint">${out ? "" : L("Mẫu này chỉ còn 1 máy rảnh.", "Only 1 phone of this model is free.")}</div>`}</div>
           <div class="cpf"><label class="cpl" for="rl-name">${L("Tên máy (tuỳ chọn)", "Phone name (optional)")}</label><input class="in cpx" id="rl-name" maxlength="40" value="${esc(nm)}" placeholder="${esc(d.name)}"></div>
         </div></div>
@@ -22261,11 +22357,11 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
             <div class="cpp" style="--t:#7cbcff"><span class="cpp-ic" aria-hidden="true">📱</span><span class="cpp-t"><b>${esc(d.name)}</b><small>Android ${esc(d.android)} · ${N(d.ram)}GB RAM · ${L("điện thoại thật", "real phone")}</small></span></div>
             <div class="sum"><span>${L("Cách tính", "Price")}</span><span id="rl-calc"></span></div>
             <div id="rl-qd" class="qd-box" hidden></div>
-            ${prmRowHtml("rln")}
+            ${isTest ? "" : prmRowHtml("rln")}
             <div class="bluepay" id="rl-bluebox" hidden></div>
             <div class="sum"><span>${L("Tổng thanh toán", "Total")}</span><b id="rl-total"></b></div>
             <div class="sum"><span>${L("Số dư hiện tại", "Current balance")}</span><span id="rl-bal" style="font-family:var(--mono)"></span></div>
-            <div class="hint">${L("Hạn tính từ lúc máy giao cho bạn (thường dưới 1 phút).", "Time starts when the phone is handed over (usually under a minute).")}</div>
+            <div class="hint">${isTest ? L("Hết giờ máy tự trả và xoá dữ liệu, không gia hạn được.", "When time is up the phone returns automatically and data is wiped; cannot be renewed.") : L("Hạn tính từ lúc máy giao cho bạn (thường dưới 1 phút).", "Time starts when the phone is handed over (usually under a minute).")}</div>
           </div>
           <div class="cpside">
             <div class="err" id="rl-err"></div>
@@ -22273,18 +22369,52 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           </div>
         </div>
         </div></div>`;
-      m.querySelectorAll("[data-rlm]").forEach(b => b.onclick = () => { mid = b.dataset.rlm; draw(); });
+      if ($i("rl-test-sw")) $i("rl-test-sw").onchange = () => { isTest = !!$i("rl-test-sw").checked; const tt = testOf(); if (isTest && tt && tt.model && ms.some(x => x.id === tt.model)) mid = tt.model; draw(); };
+      m.querySelectorAll("[data-rlm]").forEach(b => b.onclick = () => { if (lockMid && b.dataset.rlm !== lockMid) return; mid = b.dataset.rlm; draw(); });
       m.querySelectorAll("[data-rld]").forEach(b => b.onclick = () => { days = +b.dataset.rld; draw(); });
       m.querySelectorAll("[data-rlq]").forEach(b => b.onclick = () => { qty = +b.dataset.rlq; draw(); });
-      $i("rl-days").onchange = () => { const v = Math.floor(+$i("rl-days").value); if (v >= 1 && v <= mx) days = v; draw(); };
+      if ($i("rl-days")) $i("rl-days").onchange = () => { const v = Math.floor(+$i("rl-days").value); if (v >= 1 && v <= mx) days = v; draw(); };
       if ($i("rl-qty")) $i("rl-qty").onchange = () => { const v = Math.floor(+$i("rl-qty").value); if (v >= 1 && v <= qmax()) qty = v; draw(); };
       $i("rl-name").oninput = () => { nm = $i("rl-name").value; };
       $i("rl-go").onclick = () => busy($i("rl-go"), go);
       try { renderAppHelp(); } catch (e) {}                                      // 📲 Tải app Android + 📖 Hướng dẫn A→Z như hộp ĐT đám mây
-      prmShow("rln"); sum();
+      if (!isTest) prmShow("rln");
+      sum();
     };
     const go = async () => {
       if (going) return;
+      // 13/12b · #137 bán thử máy thật: gửi RPC realphone_order_test
+      if (isTest) {
+        if (!profile) { m.hidden = true; return openAuth("login"); }
+        const t = testOf();
+        if (!t) { $i("rl-err").textContent = L(RTERR.REAL_TEST_OFF[0], RTERR.REAL_TEST_OFF[1]); return; }
+        const adm = isAdmin(), me = t.me, perUser = Math.max(1, Math.floor(N(t.per_user) || 1));
+        if (!adm && me && me.ok === false) {
+          if (N(me.used) >= perUser) return sum();
+          if (N(me.need) > 0) { m.hidden = true; return openTopup(Math.max(+SITE.minTop || 10000, Math.ceil(N(me.need) / 1000) * 1000)); }
+          return sum();
+        }
+        const price = Math.max(0, Math.floor(N(t.price))), bal = N(profile.balance);
+        if (price > 0 && bal < price) { m.hidden = true; return openTopup(Math.max(+SITE.minTop || 10000, Math.ceil((price - bal) / 1000) * 1000)); }
+        going = true;
+        try {
+          const d = md(), hrs = Math.max(1, Math.floor(N(t.hours) || 2));
+          const { error } = await sb.rpc("realphone_order_test", { p_model: mid, p_name: (nm || "").trim() || null });
+          if (error) {
+            $i("rl-err").textContent = /realphone_order_test|schema cache|Could not find/i.test(error.message || "")
+              ? L("Tính năng đang cập nhật — thử lại sau ít phút.", "Coming soon.") : rerr(error);
+            await cat(true); return;
+          }
+          m.hidden = true;
+          toast(L(`Đã thuê thử ${d.name} (${hrs} giờ) — máy đang được chuẩn bị (thường dưới 1 phút), xem ở "Máy của tôi".`,
+                  `Trial ${d.name} (${hrs}h) ordered — getting it ready (usually under a minute).`));
+          try { notifyTg && notifyTg(`🧪 <b>Đơn THUÊ THỬ máy thật (${esc(pname())})</b>\n1 máy × ${esc(d.name)} · Android ${esc(d.android)} · ${hrs} giờ\nGiá: ${price > 0 ? vnd(price) : "Miễn phí"}`); } catch (e) {}
+          try { await loadProfile(); renderUser(); } catch (e) {}
+          try { cbSoon(); } catch (e) {}
+          cat(true); try { openCloud(); } catch (e) {}
+        } finally { going = false; }
+        return;
+      }
       if (!okD()) return sum();
       going = true;
       try {
@@ -22317,6 +22447,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   /* ---- gia hạn máy thật (28/11f: mã giảm giá + 💎 Blue như ĐT đám mây) ---- */
   async function renew(id) {
     const p = (typeof myCloud !== "undefined" ? myCloud : []).find(x => x.id === id); if (!p) return;
+    if (isTrial(p)) return toast(L(RTERR.REAL_TEST_NO_RENEW[0], RTERR.REAL_TEST_NO_RENEW[1]), 1);   // 13/12b · #137 bán thử máy thật
     await cat(true);
     const md = mOf(p.real_model); const per = N(md && md.price_day);
     if (!per) return toast(RERR.REAL_NO_PRICE, 1);
@@ -22368,8 +22499,27 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (profile && typeof BLUE !== "undefined" && !BLUE) blueLoad().then(() => { try { if (!m.hidden) sum(); } catch (e) {} });
   }
   const isReal = p => !!(p && p.real_device);
-  const tag = p => `📱 ${L("Máy thật", "Real phone")} · ${esc(mName(p.real_model))}`;
-  document.addEventListener("click", e => { const b = e.target.closest("[data-realbuy]"); if (!b || b.disabled) return; e.preventDefault(); buyOpen(b.dataset.realbuy !== "1" ? b.dataset.realbuy : ""); });
+  // 13/12b · #137 bán thử máy thật
+  const isTrial = p => !!(p && p.real_device && (p.real_test || N(p.trial_hours) > 0));
+  function trialLeft(iso) {
+    if (!iso) return "";
+    const ms = Date.parse(iso) - Date.now();
+    if (!isFinite(ms) || ms <= 0) return L("hết giờ", "ended");
+    const mins = Math.ceil(ms / 60000), h = Math.floor(mins / 60), mn = mins % 60;
+    return L("còn ", "") + (h > 0 ? `${h} ${L("giờ", "h")}${mn > 0 ? ` ${mn} ${L("phút", "m")}` : ""}` : `${mn} ${L("phút", "m")}`) + L("", " left");
+  }
+  function trialBadge(p) {
+    if (!isTrial(p)) return "";
+    const h = Math.max(1, Math.floor(N(p.trial_hours) || 1)), lf = p.trial_end ? trialLeft(p.trial_end) : "";
+    return `🧪 ${L(`Thử ${h} giờ`, `${h}h trial`)}${lf ? " · " + lf : ""}`;
+  }
+  const tag = p => `📱 ${L("Máy thật", "Real phone")} · ${esc(mName(p.real_model))}${isTrial(p) ? " · " + esc(trialBadge(p)) : ""}`;
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-realbuy]"); if (!b || b.disabled) return;
+    if (b.closest("#rla-t-pv")) return;   // 13/12b · #137 bán thử máy thật: xem trước trong admin
+    e.preventDefault();
+    buyOpen(b.dataset.realbuy !== "1" ? b.dataset.realbuy : "", b.dataset.realtest === "1");
+  });
 
   /* ---- admin: Máy cho thuê › 📱 Máy thật ---- */
   const ago2 = s => { if (!s) return "chưa thấy"; const m = Math.floor((Date.now() - Date.parse(s)) / 60000); return m < 1 ? "vừa xong" : m < 60 ? m + " phút trước" : Math.floor(m / 60) + " giờ trước"; };
@@ -22501,10 +22651,29 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     rlkSay(`✅ Đã thêm ${ok} máy vào kho` + (fail ? ` · ${fail} máy lỗi (${last})` : "") + (why ? " · bỏ qua: " + why : ""));
     await admLoad();
   }
+  // 13/12b · #137 bán thử máy thật: đọc cấu hình admin (settings.data.real_test) & kiểm tra SQL v99
+  const rtRaw = () => { const c = typeof SITE !== "undefined" && SITE && SITE.real_test; return c && typeof c === "object" ? c : {}; };
+  const rtCfg = () => {
+    const c = rtRaw();
+    return {
+      on: c.on === true,
+      hours: c.hours != null && isFinite(+c.hours) ? Math.floor(+c.hours) : 2,
+      price: c.price != null && isFinite(+c.price) ? Math.floor(+c.price) : 0,
+      model: typeof c.model === "string" ? c.model : "",
+      min_topup: c.min_topup != null && isFinite(+c.min_topup) ? Math.floor(+c.min_topup) : 100000,
+      per_user: c.per_user != null && isFinite(+c.per_user) ? Math.floor(+c.per_user) : 1,
+      since: c.since || null,
+      note: typeof c.note === "string" ? c.note : "",
+      note_en: typeof c.note_en === "string" ? c.note_en : ""
+    };
+  };
+  const rtReady = () => N(typeof SITE !== "undefined" && SITE && SITE.real_test_v) >= 99;
   function admDraw() {
     const d = RS.adm, box = $i("rla"); if (!d || !box) return;
     const ms = A(d.models), dv = A(d.devices), seen = A(d.seen);
     const mOpt = sel => ms.map(m => `<option value="${esc(m.id)}"${m.id === sel ? " selected" : ""}>${esc(m.name)}</option>`).join("");
+    const rt = rtCfg();
+    const rtModOpt = `<option value="">Mọi mẫu</option>` + mOpt(rt.model) + (rt.model && !ms.some(m => m.id === rt.model) ? `<option value="${esc(rt.model)}" selected>${esc(rt.model)}</option>` : "");
     const need = dv.filter(x => x.status === "maint").length;
     const bd = $i("real-badge"); if (bd) { bd.hidden = !need; bd.textContent = need || ""; }
     box.innerHTML = `
@@ -22512,6 +22681,27 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <label>Tên sản phẩm (khách thấy)<input class="in" id="rla-name" maxlength="40" value="${esc(d.name || "BlueReal")}"></label>
         <label class="mtrow" style="align-self:center"><span class="sw bl"><input type="checkbox" id="rla-on"${d.on !== false ? " checked" : ""}><i></i></span><span><b>Đang cho thuê</b><small>Gạt là lưu ngay · tắt = ẩn sản phẩm ở web + app Android + app PC</small></span></label>
         <button class="btn" type="button" id="rla-save">Lưu</button></div>
+      <div id="rla-t-box" style="margin-top:10px;padding:12px 14px;border:1px solid var(--line,rgba(120,150,210,.25));border-radius:12px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+          <h3 style="margin:0">🧪 Bán thử nghiệm</h3>
+          <label class="mtrow"><span class="sw bl"><input type="checkbox" id="rla-t-on"${rt.on ? " checked" : ""}><i></i></span><span><b>Đang bán thử</b><small>Gạt là lưu ngay</small></span></label>
+        </div>
+        ${rtReady() ? "" : `<div class="hint" id="rla-t-warn" style="color:var(--warn,#d97706);background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.35);border-radius:8px;padding:6px 10px;margin:6px 0">⚠️ Cần chạy SQL v99 trước — khách chưa thấy.</div>`}
+        <div class="f" style="grid-template-columns:repeat(auto-fit,minmax(145px,1fr));align-items:end;gap:8px;margin-top:6px">
+          <label>Số giờ test (1–72)<input class="in" id="rla-t-hours" type="number" min="1" max="72" step="1" inputmode="numeric" value="${rt.hours}"></label>
+          <label>Giá cả lượt đ (0 = miễn phí)<input class="in" id="rla-t-price" type="number" min="0" step="1000" inputmode="numeric" value="${rt.price}"></label>
+          <label>Mẫu máy<select class="in" id="rla-t-model">${rtModOpt}</select></label>
+          <label>Nạp tối thiểu đ<input class="in" id="rla-t-min" type="number" min="0" step="10000" inputmode="numeric" value="${rt.min_topup}"></label>
+          <label>Mỗi tài khoản tối đa (1–10)<input class="in" id="rla-t-per" type="number" min="1" max="10" step="1" inputmode="numeric" value="${rt.per_user}"></label>
+        </div>
+        <div class="f" style="grid-template-columns:1fr auto auto;align-items:end;gap:8px;margin-top:8px">
+          <label>Ghi chú (tuỳ chọn)<input class="in" id="rla-t-note" type="text" maxlength="160" value="${esc(rt.note)}" placeholder="VD: Dùng thử trải nghiệm tốc độ máy thật"></label>
+          <button class="btn" type="button" id="rla-t-save">Lưu</button>
+          <button class="btn ghost sm" type="button" id="rla-t-reset">🔄 Làm mới lượt thử</button>
+        </div>
+        <div id="rla-t-pv" style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"></div>
+        <div class="hint" id="rla-t-cnt" style="margin-top:4px" hidden></div>
+      </div>
       <div class="f" style="grid-template-columns:auto 1fr auto;align-items:end;margin-top:8px">
         <label>⚡ Hiệu năng tối đa (%)<input class="in" id="rla-perf" type="number" min="50" max="100" step="1" inputmode="numeric" style="width:96px" value="${esc(String(realPerfPct()))}"></label>
         <div class="hint">CPU + GPU của mọi máy thật chỉ chạy tối đa mức này (mặc định 85%) — khách không ép xung được. 100 = không giới hạn, thấp nhất 50. Máy chủ áp lại trong khoảng 1 phút, kể cả máy đang có khách thuê. Khách bấm tắt nguồn → máy tự khởi động lại.</div>
@@ -22573,6 +22763,60 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       if (String(SITE && SITE.real_on) !== (on ? "true" : "false")) { $i("rla-on").checked = !on; return; }     // lưu lỗi (đã báo) → trả công tắc về như cũ
       if (RS.adm) RS.adm.on = on; if (RS.cat) RS.cat.on = on; try { renderSite(); } catch (e) {}
     };
+    // 13/12b · #137 bán thử máy thật: xem trước, kiểm hợp lệ, lưu settings.data.real_test, làm mới lượt & đếm số máy đã bán thử
+    const rtPrev = () => {
+      const pv = $i("rla-t-pv"); if (!pv) return;
+      const h = Math.floor(+$i("rla-t-hours").value || 0), p = Math.floor(+$i("rla-t-price").value || 0);
+      const pTxt = p > 0 ? vnd(p) : "Miễn phí", on = !!($i("rla-t-on") && $i("rla-t-on").checked);
+      pv.innerHTML = `<span class="hint">Xem trước:</span> <button class="cpk-badge" type="button" data-realbuy="1" data-realtest="1">🧪 Thuê thử ${h > 0 ? h : "?"} giờ · <b>${esc(pTxt)}</b></button> <span class="hint">${on ? "🟢 đang bật" : "⚪ đang tắt"}</span>`;
+    };
+    const rtRead = () => {
+      const rawH = String($i("rla-t-hours").value).trim(), rawP = String($i("rla-t-price").value).trim();
+      const rawM = String($i("rla-t-min").value).trim(), rawPer = String($i("rla-t-per").value).trim();
+      const hours = Number(rawH), price = Number(rawP), min_topup = Number(rawM), per_user = Number(rawPer);
+      if (rawH === "" || !Number.isInteger(hours) || hours < 1 || hours > 72) return { err: "Số giờ test phải là số nguyên từ 1 đến 72." };
+      if (rawP === "" || !Number.isInteger(price) || price < 0) return { err: "Giá cả lượt phải là số nguyên ≥ 0 (0 = miễn phí)." };
+      if (rawM === "" || !Number.isInteger(min_topup) || min_topup < 0) return { err: "Nạp tối thiểu phải là số nguyên ≥ 0." };
+      if (rawPer === "" || !Number.isInteger(per_user) || per_user < 1 || per_user > 10) return { err: "Mỗi tài khoản tối đa phải là số nguyên từ 1 đến 10." };
+      const cur = rtRaw();
+      return { val: { ...cur, on: !!$i("rla-t-on").checked, hours, price, model: String($i("rla-t-model").value || "").trim(), min_topup, per_user,
+        since: cur.since || null, note: String($i("rla-t-note").value || "").trim().slice(0, 160), note_en: typeof cur.note_en === "string" ? cur.note_en : "" } };
+    };
+    ["rla-t-hours", "rla-t-price", "rla-t-model", "rla-t-min", "rla-t-per", "rla-t-note"].forEach(id => {
+      const el = $i(id); if (el) { el.oninput = rtPrev; el.onchange = rtPrev; }
+    });
+    rtPrev();
+    $i("rla-t-on").onchange = async () => {
+      const on = !!$i("rla-t-on").checked, rd = rtRead();
+      if (rd.err) { $i("rla-t-on").checked = !on; return toast(rd.err, 1); }
+      await saveSettings({ real_test: { ...rd.val, on } }, $i("rla-t-on"), on ? "Đã BẬT bán thử — khách thấy ngay" : "Đã TẮT bán thử — khách chỉ thuê giá thật");
+      if (!(SITE && SITE.real_test && SITE.real_test.on === on)) { $i("rla-t-on").checked = !on; rtPrev(); return; }
+      RS.catAt = 0; cat(true).then(() => { try { renderGrid(); } catch (e) {} });
+      rtPrev();
+    };
+    $i("rla-t-save").onclick = async () => {
+      const rd = rtRead();
+      if (rd.err) return toast(rd.err, 1);
+      await saveSettings({ real_test: rd.val }, $i("rla-t-save"), rd.val.on ? "Đã lưu & BẬT bán thử máy thật." : "Đã lưu cấu hình bán thử máy thật.");
+      RS.catAt = 0; cat(true).then(() => { try { renderGrid(); } catch (e) {} });
+      rtPrev();
+    };
+    $i("rla-t-reset").onclick = async () => {
+      if (!confirm("Làm mới lượt thuê thử cho TẤT CẢ tài khoản?\nKhách đã dùng lượt trước đây sẽ được thuê thử lại. Các máy đang thuê vẫn giữ nguyên.")) return;
+      await saveSettings({ real_test: { ...rtCfg(), since: new Date().toISOString() } }, $i("rla-t-reset"), "🔄 Đã làm mới lượt thuê thử máy thật.");
+      RS.catAt = 0; admDraw();
+    };
+    (async () => {
+      const el = $i("rla-t-cnt"); if (!el) return;
+      try {
+        let q = sb.from("cloud_phones").select("id", { count: "exact", head: true }).eq("real_test", true);
+        if (rt.since) q = q.gte("created_at", rt.since);
+        const { count, error } = await q;
+        if (error || count == null) { el.hidden = true; return; }
+        el.textContent = `Đã bán thử: ${count} máy` + (rt.since ? ` kể từ lần làm mới (${new Date(rt.since).toLocaleString("vi-VN")})` : " kể từ lần làm mới");
+        el.hidden = false;
+      } catch (e) { el.hidden = true; }
+    })();
     $i("rla-perf-save").onclick = () => {      // 05/12 15:15: giới hạn hiệu năng máy thật (settings.real_perf_pct) — cloudphoned đọc mỗi phút, áp lại cbguard mọi máy
       const v = Math.round(+$i("rla-perf").value);
       if (!(v >= 50 && v <= 100)) return toast("Nhập số từ 50 đến 100 (100 = không giới hạn).", 1);
@@ -22621,7 +22865,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         if (error) return toast(rerr(error), 1); toast("Đã thêm " + label + " — ✅ Sẵn sàng cho thuê."); admLoad(); }); }
   });
   if (typeof setTab === "function") { const _st = setTab; setTab = function (t) { _st(t); try { show("pane-real", t === "real"); if (t === "real") admLoad(); } catch (e) {} }; }
-  RS.rowOn = rowOn; RS.row = rowHtml; RS.li = liHtml; RS.from = () => typeof qdLow === "function" ? qdLow(lowDay(), "real") : lowDay(); RS.load = cat; RS.buy = buyOpen; RS.renew = renew; RS.isReal = isReal; RS.tag = tag; RS.admLoad = admLoad; RS.mName = mName;
+  RS.rowOn = rowOn; RS.row = rowHtml; RS.li = liHtml; RS.from = () => typeof qdLow === "function" ? qdLow(lowDay(), "real") : lowDay(); RS.load = cat; RS.buy = buyOpen; RS.renew = renew; RS.isReal = isReal; RS.isTrial = isTrial; RS.trialBadge = trialBadge; RS.tag = tag; RS.admLoad = admLoad; RS.mName = mName;
   cat().then(() => { try { if (rowOn()) renderGrid(); } catch (e) {} });
 })();
 </script>
