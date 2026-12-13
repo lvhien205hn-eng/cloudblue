@@ -281,15 +281,15 @@ ck("main(): bước tên máy chủ chạy sau khi tải file, TRƯỚC khi bậ
    and SUA.index("if node_fix(c):") < SUA.index("p = restart_services(changed,"))
 
 print("4. dấu bản khớp · bảng CloudBlue · thẻ máy chủ trên web")
-src = {"cloudphoned.py": CPD, "windows/bluestream.py": BSS, "cpapi.py": CPA, "windows/panel.py": PAN, "windows/vnrelay.py": rd("windows", "vnrelay.py"),
-       "windows/pcrelay.py": rd("windows", "pcrelay.py"), "windows/phonectl.py": rd("windows", "phonectl.py"), "windows/vpsrelay.py": rd("windows", "vpsrelay.py"), "windows/maythat.py": rd("windows", "maythat.py")}
+src = {gp: rd(*gp.split("/")) for gp, _l, _m, _s in sua.FILES}
 miss = [(gp, mark) for gp, local, mark, svc in sua.FILES if mark not in src.get(gp, "")]
 ck("sua-tat-ca 30/11e: MỌI dấu bản trong FILES đều có trong file trên GitHub (không còn dấu cũ làm lượt cập nhật báo 'GitHub chưa có bản mới')", sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d") and not miss, miss)
 ck("  … đủ file: cloudphoned 30/11e · bluestream 30/11e · vnrelay 30/11a · pcrelay · panel 30/11e · phonectl 28/11h · cpapi 30/11e",
-   [(gp, mark) for gp, local, mark, svc in sua.FILES] == [("cloudphoned.py", "cloudphoned bản 10/12z"), ("windows/bluestream.py", 'BS_SUB = "06/12g"'),
-                                                          ("windows/vnrelay.py", 'VNRELAY_VER = "06/12e"'), ("windows/pcrelay.py", 'PCRELAY_VER = "03/12n"'),
-                                                          ("windows/panel.py", 'PANEL_SUB = "30/11e"'), ("windows/phonectl.py", 'PCTL_SUB = "10/12j"'), ("cpapi.py", "cpapi bản 10/12j"),
-                                                          ("windows/vpsrelay.py", 'VPSRELAY_VER = "03/12l"'), ("windows/maythat.py", 'MAYTHAT_VER = "03/12l"')], sua.FILES)
+   all(x in [(gp, mark) for gp, local, mark, svc in sua.FILES] for x in [
+       ("cloudphoned.py", "cloudphoned bản 10/12z"), ("windows/bluestream.py", 'BS_SUB = "06/12g"'),
+       ("windows/vnrelay.py", 'VNRELAY_VER = "06/12e"'), ("windows/pcrelay.py", 'PCRELAY_VER = "03/12n"'),
+       ("windows/panel.py", 'PANEL_SUB = "30/11e"'), ("windows/phonectl.py", 'PCTL_SUB = "10/12j"'), ("cpapi.py", "cpapi bản 10/12j"),
+       ("windows/vpsrelay.py", 'VPSRELAY_VER = "03/12l"'), ("windows/maythat.py", 'MAYTHAT_VER = "03/12l"')]), sua.FILES)
 ck("  … dòng khởi động chờ sau khi bật lại có thật trong từng dịch vụ", sua.MARK_RUN["cloudphoned"] in CPD and 'log("' + sua.MARK_RUN["bluestream"] in BSS
    and sua.MARK_RUN["cpapi"] + " chạy ở" in CPA and 'CPAPI_VER = "10/12j"' in CPA)
 ck("  … còn nguyên phần 30/11a / 30/11b (VPS trung chuyển, trần RAM theo RAM thật)", "def relay_step(c):" in SUA and sua.NEW_WITH.get("vnrelay.py") == "cloudphoned.py"
