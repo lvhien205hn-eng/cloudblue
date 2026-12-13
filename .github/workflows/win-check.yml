@@ -188,6 +188,8 @@ jobs:
         run: python3 .github/win-check/test_1212j_vuot.py
       - name: "13/12a — #131 bảo mật tài khoản (bluestream _jwt_sid / _sess_alive / recheck / authorize · cpapi is_admin + đệm 60s)"
         run: python3 .github/win-check/test_1312a_phien.py
+      - name: "13/12b — #142/#143 4G/5G hết đứng 0–4 FPS + né bóp QoS nhà mạng (cbrtc 13.12b MTU 1100 · PLI · TURN VPS 4G/5G · bluestream + vnrelay)"
+        run: python3 .github/win-check/test_1312b_4g.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod

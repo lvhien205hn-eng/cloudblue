@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121302 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -18,6 +18,9 @@
 #  Web thẳng:   trình duyệt (web, iPhone) nối THẲNG vào chính cổng TLS của app: wss://dN.<miền>:STREAM_PORT/v2/stream —
 #               SNI dN.<miền> → chứng chỉ Let's Encrypt (tự xin / gia hạn bằng mã Cloudflare CF_DNS_TOKEN), tên tự trỏ IP nhà
 #               mạng; app nối bằng IP vẫn chứng chỉ tự ký cũ. Bật 1 lần: python bluestream.py --webdirect — bản 11/12b
+# 13/12b · #142/#143: 4G/5G hết đứng 0–4 FPS + né bóp QoS nhà mạng — cbrtc 13.12b (MTU 1100 an toàn IPv6/464XLAT 1280 · giãn PLI 800 ms ·
+#               báo R_CONG "pli" · TURN VPS riêng cho 4G/5G bằng ICETransportPolicyRelay) · khởi đầu nhẹ trên 4G/5G và lúc bắt tay UDP (kể cả Nét 2K) ·
+#               không xả 60 FPS qua TCP lúc chờ nối UDP (hết dội ping > 2000 ms) · phát hiện kẹt giải mã phía app (pk ≥ 15, fd ≤ 2) → hạ bitrate + hạ cỡ nhanh trên 4G/5G
 # 13/12a · #131: phiên đăng nhập bị xoá (khách đổi mật khẩu / đăng xuất thiết bị) → ngắt máy đang mở ≤ 20–35 giây (SQL v98 cb_session_alive)
 #  Chạy:  python bluestream.py            (bảng BlueRoblox tự chạy — dịch vụ "phat-hinh")
 #         python bluestream.py --selftest (máy Linux/thử: nguồn hình giả, không cần đăng nhập)
@@ -102,7 +105,10 @@ RELAY_DIRECT = (C.get("RELAY_DIRECT") or "").strip()
 RELAY_UDP = (C.get("RELAY_UDP") or "").strip()           # 06/12e: "<VPS>:<cổng>" — vnrelay mở đường frp UDP VPS:cổng → cbrtc (trống = không có)
 RELAY_TURN = (C.get("RELAY_TURN") or "").strip()         # 10/12aa: "turn:<VPS>:3478?transport=udp" — đường UDP thật qua VPS (coturn)
 RELAY_TURN_KEY = (C.get("RELAY_TURN_KEY") or "").strip()
+RELAY_TURN_VPS = (C.get("RELAY_TURN_VPS") or "").strip() # 13/12b · #143: TURN của VPS Datacenter dành riêng cho khách 4G/5G (dù máy chủ đang đi trạm nhà h1)
+RELAY_TURN_VPS_KEY = (C.get("RELAY_TURN_VPS_KEY") or "").strip()
 RTC_TURN = str(C.get("STREAM_RTC_TURN", "1")).strip() != "0"
+RTC_CELL_RELAY = str(C.get("STREAM_RTC_CELL_RELAY", "1")).strip().lower() not in ("0", "off", "false", "no")
 def _conf_mt():
     try: return os.path.getmtime(os.path.join(B, "cloudphone.conf"))
     except OSError: return None
@@ -114,7 +120,7 @@ _relay = {"t": 0.0, "mt": _conf_mt()}
 def relay_now(now=None):
     """30/11a: đọc lại RELAY_WSS / RELAY_DIRECT khi cloudphone.conf đổi (vnrelay.py tự ghi lúc cài / tắt VPS trung chuyển) → KHÔNG phải bật
        lại phát hình. Xem file tối đa 20 giây / lần. Trả (RELAY_WSS, RELAY_HOST, RELAY_DIRECT) đang dùng."""
-    global RELAY_WSS, RELAY_HOST, RELAY_DIRECT, RELAY_UDP, RELAY_TURN, RELAY_TURN_KEY
+    global RELAY_WSS, RELAY_HOST, RELAY_DIRECT, RELAY_UDP, RELAY_TURN, RELAY_TURN_KEY, RELAY_TURN_VPS, RELAY_TURN_VPS_KEY
     now = time.time() if now is None else now
     if now - _relay["t"] >= 20:
         _relay["t"] = now
@@ -128,6 +134,7 @@ def relay_now(now=None):
                     w, d = (c.get("RELAY_WSS") or "").strip(), (c.get("RELAY_DIRECT") or "").strip()
                     u = (c.get("RELAY_UDP") or "").strip()
                     tu, tk = (c.get("RELAY_TURN") or "").strip(), (c.get("RELAY_TURN_KEY") or "").strip()
+                    tv, tvk = (c.get("RELAY_TURN_VPS") or "").strip(), (c.get("RELAY_TURN_VPS_KEY") or "").strip()
                     if u != RELAY_UDP:
                         RELAY_UDP = u
                         log("VPS trung chuyển: đường UDP (WebRTC) qua VPS " + ("BẬT" if u else "TẮT"))
@@ -135,6 +142,10 @@ def relay_now(now=None):
                         RELAY_TURN, RELAY_TURN_KEY = tu, tk
                         th = (tu[5:] if tu.startswith("turn:") else tu).split("?", 1)[0].split(":", 1)[0]
                         log("VPS trung chuyển: TURN " + ("bật " + th if tu else "tắt"))
+                    if (tv, tvk) != (globals().get("RELAY_TURN_VPS", ""), globals().get("RELAY_TURN_VPS_KEY", "")):
+                        RELAY_TURN_VPS, RELAY_TURN_VPS_KEY = tv, tvk
+                        tvh = (tv[5:] if tv.startswith("turn:") else tv).split("?", 1)[0].split(":", 1)[0]
+                        log("VPS trung chuyển: TURN VPS (4G/5G) " + ("bật " + tvh if tv else "tắt"))
                     if (w, d) != (RELAY_WSS, RELAY_DIRECT):
                         RELAY_WSS, RELAY_DIRECT = w, d
                         RELAY_HOST = (urllib.parse.urlparse(w).hostname or "").lower() if w else ""
@@ -299,6 +310,10 @@ A9_HD_KBPS = 6000                                                               
 REAL_UHD_MAXH = max(1280, min(2560, _int_conf("STREAM_REAL_UHD_MAXH", 2560)))   # 12/12h · #121: máy thật (bộ nén phần cứng) mức Siêu nét (uhd) — cạnh dài
 REAL_UHD_KBPS = max(3000, min(20000, _int_conf("STREAM_REAL_UHD_KBPS", 16000)))  # … và bitrate trần
 KEEP_RES_KBPS = max(0, _int_conf("STREAM_KEEP_RES_KBPS", 800))                   # 12/12h · #121: Nét / Siêu nét giữ đủ điểm ảnh tới khi bitrate dưới mức này (0 = như cũ)
+CELL_KEEP_RES_KBPS = max(0, _int_conf("STREAM_CELL_KEEP_RES_KBPS", 2500))        # 13/12b · #142: trên 4G/5G (net="c"), dưới 2500 kbps cho hạ cỡ hình (tránh nén 2K ở 1 Mbps gây treo 0–4 FPS)
+CELL_START_KBPS = max(0, _int_conf("STREAM_CELL_START_KBPS", 1500))              # 13/12b · #142: 4G/5G khởi đầu nhẹ 1500 kbps (cả Nét / Siêu nét / 2K; 0 = tắt)
+RTC_INIT_KBPS = max(0, _int_conf("STREAM_RTC_INIT_KBPS", 1500))                  # 13/12b · #142: khởi đầu nhẹ lúc đang chờ nối đường UDP (hết nổ 20 Mbps qua TCP; 0 = tắt)
+RTC_TCP_WAIT_S = max(0.0, min(10.0, _float_conf("STREAM_RTC_TCP_WAIT_S", 4.0)))  # 13/12b · #142: tối đa 4 giây chờ UDP chỉ gửi khung khoá đầu qua TCP (tránh dội ping TCP > 2000 ms; 0 = tắt)
 REAL_2K_MAXH = max(1280, min(3200, _int_conf("STREAM_REAL_2K_MAXH", 3200)))     # 12/12i · #124: máy thật mức Nét 2K — cạnh dài (S10 1440x3040 đủ điểm ảnh)
 REAL_2K_KBPS = max(3000, min(20000, _int_conf("STREAM_REAL_2K_KBPS", 20000)))   # … và bitrate trần
 _REAL_HZ = {}                                                   # 06/12j: serial máy thật → (tần số quét màn hình, lúc đo)
@@ -4057,7 +4072,7 @@ class WSLink(Link):
 # Web không thấy hình UDP (mạng chặn UDP…) → tự về TCP như cũ. Tắt: STREAM_RTC=0 trong cloudphone.conf.
 # Cổng UDP: STREAM_RTC_PORT (mặc định = STREAM_PORT; TCP và UDP cùng số không đụng nhau) — UPnP tự mở thêm cổng UDP này trên modem.
 RTC_EXE = os.path.join(B, "cbrtc.exe")
-RTC_FILE = ("cbrtc.exe", "dc736bf12c990f2417e8b83aaec49022")          # md5 ghim (nguồn windows/cbrtc/, Go + pion · 10/12aa: TURN (T_CONF) + báo nghẽn sớm R_CONG + path · 10/12a: RTT + mất gói từ Receiver Report của khách · 06/12k: playout-delay + nhãn thời gian theo đồng hồ thật khi màn đứng yên) — file lạ / sai bản không bao giờ chạy
+RTC_FILE = ("cbrtc.exe", "d60a9c646d0c12d0e1ac8ab24bf9f3d0")          # md5 ghim (nguồn windows/cbrtc/, Go + pion · 13/12b: MTU 1100 an toàn 4G/5G + giãn PLI 800 ms + R_CONG "pli" + TURN VPS riêng 4G/5G · 10/12aa: TURN (T_CONF) + báo nghẽn sớm R_CONG + path · 10/12a: RTT + mất gói từ Receiver Report của khách · 06/12k: playout-delay + nhãn thời gian theo đồng hồ thật khi màn đứng yên) — file lạ / sai bản không bao giờ chạy
 RTC_ON = WIN and str(C.get("STREAM_RTC", "1")).strip().lower() not in ("0", "off", "false", "no")
 RTC_UDP_PORT = _int_conf("STREAM_RTC_PORT", PORT)
 RTC_AUTO_KBPS = max(1500, _int_conf("STREAM_RTC_AUTO_KBPS", 6000))     # trần của Tự động khi hình đi UDP (TCP: theo mức, Cân bằng 3000)
@@ -4218,19 +4233,28 @@ class RtcHub:
         return True
 
     def _push_conf(self):
-        """10/12aa: gửi cấu hình TURN cho cbrtc (chỉ khi cbrtc có 'turn' trong HELLO caps và khi đổi). Không bao giờ in khoá."""
+        """10/12aa + 13/12b: gửi cấu hình TURN (+ TURN VPS riêng cho 4G/5G) cho cbrtc. Không bao giờ in khoá."""
         try: relay_now()
         except Exception: pass
         if "turn" not in self.caps: return
-        cur = (RELAY_TURN, RELAY_TURN_KEY) if (RTC_TURN and RELAY_TURN.startswith("turn:") and RELAY_TURN_KEY) else ("", "")
+        cur_t = (RELAY_TURN, RELAY_TURN_KEY) if (RTC_TURN and RELAY_TURN.startswith("turn:") and RELAY_TURN_KEY) else ("", "")
+        has_vr = "vpsrelay" in self.caps
+        cur_v = (RELAY_TURN_VPS, RELAY_TURN_VPS_KEY) if (has_vr and RTC_TURN and RTC_CELL_RELAY and RELAY_TURN_VPS.startswith("turn:") and RELAY_TURN_VPS_KEY) else ("", "")
+        cur = (cur_t, cur_v) if has_vr else cur_t
         if cur == self.conf_sent: return
-        if self._send(self.T_CONF, 0, json.dumps({"turn": cur[0], "key": cur[1]}).encode()):
+        msg = {"turn": cur_t[0], "key": cur_t[1]}
+        if has_vr:
+            msg["turn_vps"] = cur_v[0]
+            msg["key_vps"] = cur_v[1]
+        if self._send(self.T_CONF, 0, json.dumps(msg).encode()):
             self.conf_sent = cur
-            th = cur[0][5:].split("?", 1)[0].split(":", 1)[0] if cur[0] else ""
-            log("đường UDP: gửi cấu hình TURN cho cbrtc — " + ("bật " + th if cur[0] else "tắt"))
+            th = cur_t[0][5:].split("?", 1)[0].split(":", 1)[0] if cur_t[0] else ""
+            tvh = cur_v[0][5:].split("?", 1)[0].split(":", 1)[0] if cur_v[0] else ""
+            log("đường UDP: gửi cấu hình TURN cho cbrtc — " + ("bật " + th if cur_t[0] else "tắt")
+                + (f" · TURN VPS 4G/5G: {tvh}" if tvh else ""))
 
-    async def offer(self, s, sdp, kbps):
-        """→ {"sid", "sdp"} hoặc {"err"}. Đợi cbrtc trả lời ≤ 8 giây."""
+    async def offer(self, s, sdp, kbps, vps=False):
+        """→ {"sid", "sdp", "pd", "vps"} hoặc {"err"}. Đợi cbrtc trả lời ≤ 8 giây."""
         if not self.ready: return {"err": "đường UDP chưa sẵn sàng (" + self.why + ")"}
         self._push_conf()
         self.nsid = self.nsid % 0x7FFFFFF0 + 1; sid = self.nsid
@@ -4238,6 +4262,7 @@ class RtcHub:
         self.pend[sid] = fut; self.sess[sid] = s
         o = {"sdp": sdp, "kbps": int(kbps or 0)}
         if RTC_PD: o["pd"] = RTC_PD                       # 06/12k: cbrtc 06.12k gắn playout-delay (bản cũ bỏ qua trường lạ)
+        if vps and "vpsrelay" in self.caps: o["vps"] = True  # 13/12b: khách 4G/5G → ưu tiên TURN VPS (ICETransportPolicyRelay)
         self._send(self.T_OFFER, sid, json.dumps(o).encode())
         try:
             j = await asyncio.wait_for(fut, 8)
@@ -4247,7 +4272,9 @@ class RtcHub:
             self.pend.pop(sid, None)
         if isinstance(j, dict) and j.get("sdp"):
             self.opened += 1
-            return {"sid": sid, "sdp": str(j["sdp"]), "pd": j.get("pd")}
+            out = {"sid": sid, "sdp": str(j["sdp"]), "pd": j.get("pd")}
+            if j.get("vps"): out["vps"] = True
+            return out
         self.close(sid)
         return {"err": str((j or {}).get("err") or "?")[:200]}
 
@@ -4517,6 +4544,12 @@ class Session:
         self.ceil_kbps = 0; self.ceil_until = 0.0; self.ceil_s = 0.0             # trần vừa đo (kbps) · còn hiệu lực tới lúc · số giây giữ trần
         self.prodlog = collections.deque(); self.t_rate0 = time.time()           # (lúc, byte) bộ nén vừa ra · lúc bắt đầu mức bitrate hiện tại
         self.kf_legacy = _KF_LEGACY.get(self.serial, 0) > time.time(); self.kf_probe = False; self.vid_ok_t = 0.0
+        # 06/12a: đường UDP (WebRTC qua cbrtc) — đặt TRƯỚC _kbps_start() để 13/12b khởi đầu nhẹ khi đang chờ nối UDP
+        self.want_rtc = bool(hello.get("rtc")) and not self.is_preview and RTC_ON
+        self.rtc_sid = 0; self.rtc_on = False; self.rtc_on_t = 0.0; self.rtc_st = {}; self.rtc_cst = {}
+        self.rtc_bad = 0; self.rtc_boost = False; self.rtc_n = 0; self.rtc_in_n = 0
+        self.rtc_path = ""; self._vt_noted = False
+        self._t_wel = 0.0; self._tcp_hs_n = 0; self._tcp_hs_t = 0.0; self._rtc_hs_off = False
         self.kbps_cur = self._kbps_start()
         self._rate_load()
         self.inflight = collections.deque(); self.delivered = collections.deque(); self.lat = collections.deque()
@@ -4539,11 +4572,6 @@ class Session:
         # 05/12d: im loa máy chính trước khi bật tiếng (cả phiên không xin tiếng) + chặn phím âm lượng
         self._sil_ev = threading.Event(); self._sil_started = False; self._sil_info = None
         self._vol_blk_logged = False
-        # 06/12a: đường UDP (WebRTC qua cbrtc) — web gửi HELLO "rtc":1 khi trình duyệt làm được
-        self.want_rtc = bool(hello.get("rtc")) and not self.is_preview and RTC_ON
-        self.rtc_sid = 0; self.rtc_on = False; self.rtc_on_t = 0.0; self.rtc_st = {}; self.rtc_cst = {}
-        self.rtc_bad = 0; self.rtc_boost = False; self.rtc_n = 0; self.rtc_in_n = 0
-        self.rtc_path = ""; self._vt_noted = False
 
     def _gfx_watch(self):
         """28/11b: (luồng nền của phiên điều khiển) canh màn THẬT bị giả lập vẽ hỏng — 28/11 Máy 12GB: hình nền / icon / ảnh thành rác màu, khách
@@ -4703,11 +4731,21 @@ class Session:
     # ---------- hình ----------
     def _kbps_start(self):
         """Bitrate lúc bắt đầu (None = trần của mức chất lượng). Tự động + 4G/5G → bắt đầu nhẹ, mạng ổn tự tăng dần.
-           Tự động + đường vòng Cloudflare → bắt đầu WS_START_KBPS."""
+           Tự động + đường vòng Cloudflare → bắt đầu WS_START_KBPS.
+           13/12b · #142: 4G/5G (net='c') hoặc đang chờ mở đường UDP (kể cả Nét / Siêu nét / Nét 2K) → bắt đầu nhẹ
+           (≤ CELL_START_KBPS / RTC_INIT_KBPS) để không xả 20 Mbps vào TCP lúc bắt tay UDP hay làm tràn sóng 5G giây đầu."""
         k = AUTO_CELL_KBPS if self.q == "auto" and self.net == "c" else None
         if self.q == "auto" and getattr(self.link, "kind", "") == "ws": k = min(k or WS_START_KBPS, WS_START_KBPS)
         if self.q == "auto" and 0 < self.dl < DL_HINT_MAX:     # app / web tự báo mạng đang yếu → bắt đầu ~60% tốc độ đó, mạng ổn tự tăng
             k = min(k or 10 ** 9, max(START_MIN_KBPS, int(self.dl * 0.6)))     # 06/12g: sàn START_MIN_KBPS (trước MIN_KBPS + 120 = 300)
+        if not getattr(self, "is_preview", False):
+            cs = globals().get("CELL_START_KBPS", 0)
+            if self.net == "c" and cs > 0:
+                k = min(k or cs, cs)
+            ri = globals().get("RTC_INIT_KBPS", 0)
+            if (getattr(self, "want_rtc", False) and RTC_HUB.ready and not getattr(self, "rtc_on", False)
+                    and not getattr(self, "_rtc_hs_off", False) and ri > 0):
+                k = min(k or ri, ri)
         return k
 
     def _adm(self):
@@ -4838,9 +4876,10 @@ class Session:
             for lim, mh, mf in AUTO_TIERS:
                 if kbe < lim: maxh, fps = min(maxh, mh), min(fps, mf); break
         else:                                                  # 16/11c: Tiết kiệm / Cân bằng / Nét mà mạng kéo bitrate xuống DƯỚI mức gói
+            kr = (globals().get("CELL_KEEP_RES_KBPS", 0) if getattr(self, "net", "") == "c" else 0) or globals().get("KEEP_RES_KBPS", 0)
             for lim, mh, mf in AUTO_TIERS:                     # → bớt điểm ảnh / khung theo bậc như Tự động: mỗi điểm nhiều dữ liệu hơn → hết vỡ ô
                 if kbe < lim:                                  # (đo: 600 kbps 960 → 640: SSIM khi cuộn 0,84 → 0,89 · 450 kbps 0,74 → 0,87)
-                    if sharp and KEEP_RES_KBPS and kbe >= KEEP_RES_KBPS: fps = min(fps, mf)   # 12/12h · #121: Nét / Siêu nét GIỮ đủ điểm ảnh, chỉ bớt khung / giây
+                    if sharp and kr and kbe >= kr: fps = min(fps, mf)   # 12/12h + 13/12b: Wi-Fi giữ nét tới 800 kbps · 4G/5G dưới 2500 kbps cho hạ cỡ hình
                     else: maxh, fps = min(maxh, mh), min(fps, mf)
                     break
         sw, sh = self.src.cw, self.src.ch
@@ -5053,6 +5092,7 @@ class Session:
                "android": str(self.phone.get("android") or ""), "q": self.q}
         if self.want_rtc and RTC_HUB.ready: wel["rtc"] = 1                 # 06/12a: máy chủ có đường UDP → web gửi offer qua C_RTC
         if IME_WATCH and not self.is_preview: wel["ime"] = 1              # 12/12c · #112: máy chủ báo được ô nhập chữ đang chọn → app xin "imewatch"
+        self._t_wel = time.time()
         self.link.send_nowait(S_WELCOME, json.dumps(wel, ensure_ascii=False).encode())
         if GFX_CHECK and not self.is_preview:                  # 28/11b: canh màn thật bị vẽ hỏng (luồng nền, tự dừng khi phiên đóng)
             threading.Thread(target=self._gfx_watch, daemon=True).start()
@@ -5220,6 +5260,21 @@ class Session:
                 self.sent += 1; self.bytes += len(data); self.t_au = now_
                 if key: self.key_grace = time.time() + 1.0; self.last_key_sent = time.time()
                 return
+        # 13/12b · #142: trong tối đa RTC_TCP_WAIT_S giây chờ bắt tay UDP, chỉ gửi khung khoá đầu qua TCP (không xả 60 FPS làm dội ping TCP > 2000 ms)
+        if (getattr(self, "want_rtc", False) and RTC_HUB.ready and not getattr(self, "rtc_on", False)
+                and not getattr(self, "_rtc_hs_off", False) and RTC_TCP_WAIT_S > 0):
+            now_hs = time.time()
+            if getattr(self, "_tcp_hs_n", 0) >= 1:
+                t0_hs = float(getattr(self, "_t_wel", 0.0) or getattr(self, "_tcp_hs_t", 0.0) or self.t_rate0 or now_hs)
+                if now_hs - t0_hs < RTC_TCP_WAIT_S:
+                    return
+                self._rtc_hs_off = True
+                if not key:
+                    self.wait_key = True
+                    if self._kcmd(): self._cbv_key(force=True)
+                    return
+            else:
+                self._tcp_hs_n = 1; self._tcp_hs_t = now_hs
         await self.link.send(S_VIDEO, struct.pack(">BQ", (1 if key else 0) | (2 if cfg else 0), pts) + data, timeout=10)
         self.sent += 1; self.bytes += len(data)
         self.inflight.append((pts, len(data), time.time()))
@@ -5368,13 +5423,17 @@ class Session:
             log(f"  {self.name}: hình đi đường UDP ✓ (web thấy hình sau {str(j.get('ms', '?'))[:8]} ms · {str(j.get('pair', ''))[:40]})")
         elif t == "off":
             w = str(j.get('why') or '?')[:60]
+            self._rtc_hs_off = True
             self._rtc_stop(f"web báo {w}", tell=False, note="park" if w.startswith("đỗ nền") else "fall")
         elif t == "st":
             j["_t"] = time.time(); self.rtc_cst = j; self.rtc_csth.append(j)
 
     async def _rtc_offer(self, sdp):
         if self.rtc_sid: self._rtc_stop("mở lại", tell=False, note="")
-        r = await RTC_HUB.offer(self, sdp, self.kbps_cur or self.kbps_cap or 0)
+        want_vps = bool(globals().get("RTC_CELL_RELAY") and getattr(self, "net", "") == "c"
+                        and str(globals().get("RELAY_TURN_VPS") or "").startswith("turn:") and globals().get("RELAY_TURN_VPS_KEY"))
+        k0 = self.kbps_cur or self.kbps_cap or 0
+        r = await (RTC_HUB.offer(self, sdp, k0, vps=True) if want_vps else RTC_HUB.offer(self, sdp, k0))
         if self.closed:
             if r.get("sid"): RTC_HUB.close(r["sid"])
             return
@@ -5384,13 +5443,17 @@ class Session:
             if isinstance(pdv, list) and len(pdv) == 2 and not getattr(self, "_pd_said", False):
                 self._pd_said = True; log(f"  {self.name}: đường UDP: bộ đệm chống giật của app ≤ {pdv[1]} ms (4G/5G hết trễ dồn ¼ giây)")
             sdp2 = r["sdp"]
-            try:                                                   # 06/12e: máy chủ có đường UDP qua VPS → báo thêm ứng viên VPS
-                va = await asyncio.wait_for(asyncio.to_thread(rtc_vps_addr), 3)
-                if va: sdp2 = rtc_sdp_add_vps(sdp2, va)
-            except Exception: pass
+            if r.get("vps"):
+                log(f"  {self.name}: đường UDP 4G/5G: ưu tiên TURN VPS (né bóp QoS nhà mạng)")
+            else:
+                try:                                               # 06/12e: máy chủ có đường UDP qua VPS → báo thêm ứng viên VPS
+                    va = await asyncio.wait_for(asyncio.to_thread(rtc_vps_addr), 3)
+                    if va: sdp2 = rtc_sdp_add_vps(sdp2, va)
+                except Exception: pass
             if self.closed or self.rtc_sid != r["sid"]: return
             self.link.send_nowait(S_RTC, json.dumps({"t": "answer", "sdp": sdp2}).encode())
         else:
+            self._rtc_hs_off = True
             log(f"  {self.name}: đường UDP không mở được: {r.get('err', '?')}")
             self.link.send_nowait(S_RTC, json.dumps({"t": "err", "why": str(r.get("err", "?"))[:120]}, ensure_ascii=False).encode())
 
@@ -5454,11 +5517,15 @@ class Session:
         cur = int(self.kbps_cur or self.kbps_cap or 0)
         loss = float(j.get("loss") or 0); bwe = int(j.get("bwe") or 0); sent = int(j.get("kbps") or 0)
         cs = self.rtc_cst or {}
-        frz = now - float(cs.get("_t", 0)) < 2.5 and int(cs.get("frz") or 0) > 0
-        if frz and now - float(getattr(self, "t_sgap", 0.0) or 0.0) < RTC_SGAP_HOLD: frz = False   # 06/12k: màn đứng yên (ta không gửi) ≠ mạng nghẽn — trước: S10 đứng yên bị hạ bitrate oan
-        if self._rtc_fast_ok(j) and self._rtc_fast(now, j, cur, loss, bwe, frz): return     # 10/12a: bám trễ thật, đổi bitrate tại chỗ
+        fresh_cs = now - float(cs.get("_t", 0)) < 2.5
+        frz = fresh_cs and int(cs.get("frz") or 0) > 0
+        # 13/12b · #142: phát hiện kẹt giải mã phía app (nhận ≥ 15 gói/s nhưng giải mã ≤ 2 khung/s dù RTT thấp — vd rớt gói lớn / 2K quá nặng trên 4G/5G)
+        stall = fresh_cs and int(cs.get("pk") or 0) >= 15 and int(cs.get("fd") or 0) <= 2
+        if (frz or stall) and now - float(getattr(self, "t_sgap", 0.0) or 0.0) < RTC_SGAP_HOLD: frz = False; stall = False   # 06/12k: màn đứng yên ≠ mạng nghẽn
+        if self._rtc_fast_ok(j) and self._rtc_fast(now, j, cur, loss, bwe, frz, stall): return     # 10/12a: bám trễ thật, đổi bitrate tại chỗ
         bloat = self._rtt_bloat(now, j.get("rtt"))                       # 06/12k: 4G/5G không mất gói mà hàng chờ trạm dồn → trễ tăng dần
         bad = loss >= RTC_LOSS_BAD or frz or bloat > 0 or (bwe > 0 and sent >= cur * 0.5 and bwe < cur * 0.6)
+        if stall: bad = True
         self.rtc_bad = self.rtc_bad + 1 if bad else 0
         if bad: self.congest.append(now); self.calm_since = now
         if self.rtc_bad >= 3 and now - self.rate_t > RATE_DOWN_GAP and not self.restart_req and cur:
@@ -5505,16 +5572,19 @@ class Session:
         why = str(j.get("why") or "gcc")
         try: dly = int(j.get("dly") or 0); sent = int(j.get("sent") or 0)
         except (TypeError, ValueError): return
-        tgt = cur * (0.7 if why == "q" else 0.8)
-        if dly > 0: tgt = min(tgt, dly * 0.9)
+        tgt = cur * (0.65 if why == "pli" else 0.7 if why == "q" else 0.8)
+        if dly > 0 and why != "pli": tgt = min(tgt, dly * 0.9)
         new = int(max(MIN_KBPS, cur * 0.5, tgt))
         if new >= cur * 0.95: return
         f.update(mod=0, good=0, ceil=cur, ceil_t=now, drop_t=now, drop_d=0, chk=False)
         self.ceil_kbps = cur; self.ceil_s = CEIL_S; self.ceil_until = now + 60.0
         self.kbps_cur = new; self.rate_t = now; self.restart_req = "quality"; self.rtc_bad = 0
         self.last_cong = now; self.congest.append(now); self._rate_save(1)
+        if why == "pli" and getattr(self, "net", "") == "c":
+            self._dims_due = min(float(getattr(self, "_dims_due", 0.0) or 1e18), now + 3.0)
         vt_note("cong"); f.setdefault("cuts", collections.deque(maxlen=20)).append((now, cur, new))     # 10/12ac: nhớ lần hạ (giữ trần thích ứng)
-        log(f"  {self.name}: đường UDP — GCC báo nghẽn (" + ("hàng đệm cbrtc đầy" if why == "q" else "trễ tăng")
+        wtxt = "khách xin khung khoá liên tục (mất gói / khó giải mã)" if why == "pli" else ("hàng đệm cbrtc đầy" if why == "q" else "trễ tăng")
+        log(f"  {self.name}: đường UDP — GCC báo nghẽn ({wtxt}"
             + (f" · ước lượng theo trễ {dly} kbps" if dly > 0 else "") + (f" · đang gửi {sent} kbps" if sent > 0 else "")
             + f") → hạ ngay {cur} → {new} kbps (tại chỗ)")
         if len(f["cuts"]) >= 3: self._rtc_hold(f, now)                    # 10/12ac: < 3 lần hạ → như cũ
@@ -5543,7 +5613,7 @@ class Session:
             log(f"  {self.name}: đường UDP chập chờn ({k} lần hạ / {int(CEIL_S // 60)} phút) → giữ trần {hc} kbps trong {hs} giây")
         return first
 
-    def _rtc_fast(self, now, j, cur, loss, bwe, frz):
+    def _rtc_fast(self, now, j, cur, loss, bwe, frz, stall=False):
         """10/12a: bộ điều nhanh của đường UDP (xem RTC_FAST). Mỗi giây 1 lần (số liệu cbrtc). True = đã xử lý (bỏ luật cũ).
            10/12ac: hạ lặp lại (≥ 3 lần / CEIL_S giây) → giữ trần rồi dò chậm (xem RTC_HOLD, _rtc_hold)."""
         f = self._fq_get()
@@ -5558,26 +5628,29 @@ class Session:
             if 0 < r < 5000 and d >= 0.75 * f["drop_d"]:                  # hạ rồi mà trễ không bớt → ping nền đổi, không phải hàng chờ do mình
                 h.clear(); h.append((now, r)); d = 0
                 log(f"  {self.name}: đường UDP — đã hạ mà ping vẫn ~{r} ms → ping nền của mạng đổi, lấy mức này làm nền")
-        sev = d >= RTC_Q_SEV or loss >= 0.15
+        sev = d >= RTC_Q_SEV or loss >= 0.15 or stall
         mod = d >= RTC_Q_MOD or loss >= 0.05 or frz
         f["mod"] = f["mod"] + 1 if mod else 0
         if sev or mod: f["good"] = 0; self.calm_since = now
         elif d < 25 and loss < 0.01: f["good"] += 1
-        if f["drop_t"] and now - f["drop_t"] < 3.5 and d < f["drop_d"] + 100 and loss < 0.3:     # vừa hạ: chờ hàng chờ trạm rút (RTT báo trễ ~1 giây)
+        if f["drop_t"] and now - f["drop_t"] < 3.5 and d < f["drop_d"] + 100 and loss < 0.3 and not stall:     # vừa hạ: chờ hàng chờ trạm rút (RTT báo trễ ~1 giây)
             sev = False; f["mod"] = 0                                     #   → không hạ chồng lần 2 (đo: 3354 → 1362 → 681 kbps oan)
         if self.restart_req or not cur: return True
         gap = now - self.rate_t
         if (sev and gap >= 1.5) or (f["mod"] >= 2 and gap >= 2):
             tgt = cur * (0.5 if sev else 0.7)
-            if bwe > 0: tgt = max(cur * 0.4, min(tgt, bwe * 0.85))
+            if bwe > 0 and not stall: tgt = max(cur * 0.4, min(tgt, bwe * 0.85))
             new = int(max(MIN_KBPS, tgt))
             if new < cur * 0.95:
                 f.update(mod=0, good=0, ceil=cur, ceil_t=now, drop_t=now, drop_d=d, chk=d >= RTC_Q_MOD)
                 self.ceil_kbps = cur; self.ceil_s = CEIL_S; self.ceil_until = now + 60.0
                 self.kbps_cur = new; self.rate_t = now; self.restart_req = "quality"; self.rtc_bad = 0
                 self.last_cong = now; self.congest.append(now); self._rate_save(1)
+                if stall and getattr(self, "net", "") == "c":
+                    self._dims_due = min(float(getattr(self, "_dims_due", 0.0) or 1e18), now + 3.0)
                 vt_note("cut"); f.setdefault("cuts", collections.deque(maxlen=20)).append((now, cur, new))     # 10/12ac: nhớ lần hạ (giữ trần thích ứng)
-                log(f"  {self.name}: đường UDP " + (f"trễ dồn +{d} ms" if d >= RTC_Q_MOD else f"mất {loss * 100:.0f}% gói" if loss >= 0.05 else "app đứng hình")
+                reason = "app nhận gói nhưng không giải mã được" if stall else (f"trễ dồn +{d} ms" if d >= RTC_Q_MOD else f"mất {loss * 100:.0f}% gói" if loss >= 0.05 else "app đứng hình")
+                log(f"  {self.name}: đường UDP {reason}"
                     + (f" · ước lượng {bwe} kbps" if bwe > 0 else "") + f" → hạ ngay {cur} → {new} kbps (tại chỗ)")
                 if len(f["cuts"]) >= 3: self._rtc_hold(f, now)            # 10/12ac: < 3 lần hạ → như cũ
             return True

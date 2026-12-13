@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121302 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        13/12b — 📶 4G/5G hết đứng 0–4 FPS + né bóp QoS nhà mạng (không cần bật VPN 1.1.1.1): cbrtc 13.12b (MTU 1100 an toàn IPv6/464XLAT 1280 · giãn PLI 800 ms · R_CONG "pli" · TURN VPS riêng cho 4G/5G bằng ICETransportPolicyRelay) · bluestream 13/12b (khởi đầu nhẹ 1500 kbps · không xả 60 FPS qua TCP lúc chờ nối UDP · hạ cỡ hình dưới 2500 kbps trên 4G/5G · phát hiện kẹt giải mã pk ≥ 15 / fd ≤ 2) · vnrelay 13/12b (giữ trạm nhà cho Wi-Fi/TCP nhưng luôn dò thêm TURN VPS cho riêng 4G/5G)
 #        13/12a — 🔐 khách đổi mật khẩu / đăng xuất thiết bị → máy đang mở ở thiết bị đó bị ngắt ngay · quyền admin ở cpapi phải qua mã 2 bước (bluestream + cpapi 13/12a)
 #        12/12j — 👆 vuốt đa nhiệm / thả tay có đà khi mạng giật (giãn nhịp lệnh kéo dồn cục) · xoay máy không hạ xuống lệnh input chậm · tắt viên "đã dán từ bảng nhớ tạm" khi gõ tiếng Việt (bluestream 12/12j)
 #        12/12i — 🖼 Nét 2K cho điện thoại (cạnh dài 2560 · máy cloud nâng lên 1440x2560; máy thật tới 3200 · 20 Mbps) (bluestream 12/12i)
@@ -396,7 +397,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "13/12a"
+VER = "13/12b"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")

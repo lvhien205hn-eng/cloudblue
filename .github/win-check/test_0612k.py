@@ -44,7 +44,7 @@ def method(cls, name):
 # ========================================================================= 1
 print("1. cbrtc 06.12k: playout-delay trên mọi gói hình")
 GO = rd("windows", "cbrtc", "main.go")
-ck("VER 06.12k+ (10/12a+: 10.12a+) · URI playout-delay chuẩn libwebrtc", re.search(r'const VER = "(06\.12k|10\.12[a-z]+)"', GO)
+ck("VER 06.12k+ (10/12a+: 10.12a+) · URI playout-delay chuẩn libwebrtc", re.search(r'const VER = "(06\.12k|10\.12[a-z]+|13\.12[a-z]+)"', GO)
    and 'const pdURI = "http://www.webrtc.org/experiments/rtp-hdrext/playout-delay"' in GO)
 ck("pdPayload: kiểm min ≤ max ≤ 40950 ms · đơn vị 10 ms (làm tròn) · dùng rtp.PlayoutDelayExtension",
    "func pdPayload(minMs, maxMs int) ([]byte, bool) {" in GO and "minMs > maxMs || maxMs > 40950" in GO
@@ -68,7 +68,7 @@ m = re.search(r'^RTC_FILE = \("cbrtc\.exe", "([0-9a-f]{32})"\)', BSS, re.M)
 ck("md5 ghim RTC_FILE KHỚP windows/cbrtc.exe (máy chủ tự tải bản mới theo md5)", m and md5 and m.group(1) == md5, (m and m.group(1), md5))
 if os.name == "nt" and md5:
     r = subprocess.run([cb, "-version"], capture_output=True, text=True, timeout=20)
-    ck("cbrtc.exe chạy được và báo bản 06.12k+", r.returncode == 0 and ("06.12k" in r.stdout or "10.12" in r.stdout), r.stdout + r.stderr)
+    ck("cbrtc.exe chạy được và báo bản 06.12k+", r.returncode == 0 and ("06.12k" in r.stdout or "10.12" in r.stdout or "13.12" in r.stdout), r.stdout + r.stderr)
 
 # ========================================================================= 2
 print("2. bluestream: xin playout-delay · hạ khi RTT dồn")
@@ -387,7 +387,7 @@ gen = lambda s: int(re.search(r"cb-gen: (\d+)", s).group(1))
 sua = load_mod("sua_0612k", os.path.join("windows", "sua-tat-ca.py"))
 grd = load_mod("grd_0612k", os.path.join(".github", "guard", "check.py"))
 SUA = rd("windows", "sua-tat-ca.py")
-ck("sua-tat-ca VER 06/12k · cb-gen ≥ 2026120610 · lịch sử 06/12k", sua.VER in ("06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a") and gen(SUA) >= 2026120610 and "#        06/12k —" in SUA)
+ck("sua-tat-ca VER 06/12k · cb-gen ≥ 2026120610 · lịch sử 06/12k", sua.VER in ("06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b") and gen(SUA) >= 2026120610 and "#        06/12k —" in SUA)
 ck("bluestream cb-gen ≥ 2026120610 · dấu FILES (BS_SUB 06/12g) + MARK_RUN khớp",
    gen(BSS) >= 2026120610 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and 'log("' + sua.MARK_RUN["bluestream"] in BSS)

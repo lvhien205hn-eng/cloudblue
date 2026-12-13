@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121202 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121302 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # vnrelay.py — 30/11a · VPS TRUNG CHUYỂN NỘI ĐỊA (đường trong nước cho web / iPhone) — MÁY CHỦ TỰ CÀI, không phải dán lệnh từng máy.
 #
 # VPS trong nước chạy frps + Caddy (tên miền mây xám). Mỗi máy chủ Windows chạy frpc.exe (tác vụ "CloudBlue-FRP", tự chạy khi Windows
@@ -52,7 +52,7 @@ PARK_AFTER = 2                                       # số lượt liền đư�
 BW_PARK_PCT = 97.0                                   # 11/12h: phần trăm hạn mức tháng thì tạm đỗ
 BW_RESUME_GAP = 2.0                                  # đã đỗ vì băng thông thì chỉ bật lại khi pct < ngưỡng − 2 (chống bật/tắt liên tục)
 BW_MAX_AGE = 3 * 3600                                # bộ đếm cũ hơn mức này thì coi như không biết
-RELAY_KEYS = ("RELAY_WSS", "RELAY_DIRECT", "RELAY_UDP", "RELAY_TURN", "RELAY_TURN_KEY")
+RELAY_KEYS = ("RELAY_WSS", "RELAY_DIRECT", "RELAY_UDP", "RELAY_TURN", "RELAY_TURN_KEY", "RELAY_TURN_VPS", "RELAY_TURN_VPS_KEY")
 ROUTES_F = os.path.join(LOGS, "routes.json")          # 11/12i: sổ đường nối của phát hình (bluestream ghi 60 giây / lần) → máy chủ có vắng khách trung chuyển không
 UP_NEED = 2                                          # 11/12i: dòng ưu tiên hơn phải thông 2 lượt liền mới chuyển về
 FALLBACK_S = 6 * 3600                                # 11/12i: đã đi dự phòng ≥ 6 giờ → chuyển về dù còn khách
@@ -951,7 +951,7 @@ def step():
     def off(why, rev):                                             # admin TẮT trên web (11/12i: / không còn trung chuyển nào cho máy chủ này) → quay về đường cũ
         had = any((c.get(k) or "").strip() for k in RELAY_KEYS)
         if ONLY_CHECK: return done("off", why + (" — máy chủ này còn bật (lần chạy thật sẽ tắt)" if had else ""))
-        if had: conf_set({"RELAY_WSS": "", "RELAY_DIRECT": "", "RELAY_UDP": "", "RELAY_TURN": "", "RELAY_TURN_KEY": ""})
+        if had: conf_set({k: "" for k in RELAY_KEYS})
         if is_admin() and (frpc_running() or task_exists()):
             frpc_stop(); run2(["schtasks", "/Change", "/TN", TASK, "/DISABLE"], 30)
         return done("off", why + " — máy chủ này đi đường cũ" + (" (vừa tắt)" if had else ""), rev=rev)
@@ -1088,7 +1088,7 @@ def step():
     if ludp: want_p["n%d-udp" % n] = (ludp, int(row["tls_base"]) + n)       # 06/12e: UDP cùng số cổng với n<N>-tls (TCP/UDP không đụng nhau)
     toml_ok = bool(t) and t["addr"] == str(row["addr"]) and int(t["port"] or 0) == int(row["port"]) and t["token"] == str(row["token"]) and t["proxies"] == want_p
     dh = "%s:%d" % (row.get("direct_host") or row["addr"], int(row["tls_base"]) + n)
-    want_c = {"RELAY_WSS": "wss://%s/n%d%s" % (host, n, path), "RELAY_DIRECT": dh, "RELAY_UDP": dh if ludp else "", "RELAY_TURN": "", "RELAY_TURN_KEY": ""}
+    want_c = {"RELAY_WSS": "wss://%s/n%d%s" % (host, n, path), "RELAY_DIRECT": dh, "RELAY_UDP": dh if ludp else "", "RELAY_TURN": "", "RELAY_TURN_KEY": "", "RELAY_TURN_VPS": "", "RELAY_TURN_VPS_KEY": ""}
     home = rkind(row) == "home"
     probe_turn = str(c.get("RELAY_TURN_PROBE", "1")).strip() != "0"
     if ludp and (probe_turn or home):                              # 11/12j: trạm nhà → luôn dò STUN (cổng UDP của modem nhà có thể đã mất)
@@ -1097,14 +1097,28 @@ def step():
         if turn_ms is not None and probe_turn:
             want_c["RELAY_TURN"] = f"turn:{th}:3478?transport=udp"
             want_c["RELAY_TURN_KEY"] = turn_key(str(row["token"]))
+            if not home:
+                want_c["RELAY_TURN_VPS"] = want_c["RELAY_TURN"]
+                want_c["RELAY_TURN_VPS_KEY"] = want_c["RELAY_TURN_KEY"]
         if home and turn_ms is None:                               # modem nhà chưa mở UDP (UPnP tắt / modem vừa khởi động lại) → khách đi TCP, không treo UDP
             want_c["RELAY_UDP"] = ""
             say("   · UDP qua trạm nhà: tắt (STUN 3478 không trả lời — modem chưa mở UDP/UPnP)")
         if probe_turn:
             say(f"   · TURN trên {via}: " + (f"trả lời sau {turn_ms:.0f} ms" if turn_ms is not None else "chưa cài (admin bấm 📡 Cài TURN)" if via == "VPS"
                                          else "chưa trả lời (máy nhà: python homerelay.py check)"))
+        if home and probe_turn:                                    # 13/12b · #143: đang đi trạm nhà (tiết kiệm băng thông VPS cho Wi-Fi/TCP) vẫn lấy TURN của VPS khoẻ cho riêng 4G/5G
+            for vr in cands:
+                if rkind(vr) != "vps": continue
+                if bw_block(vr, bw_of(vr)): continue
+                vh = str(vr.get("direct_host") or vr["addr"]).strip()
+                vms = stun_probe(vh)
+                if vms is not None:
+                    want_c["RELAY_TURN_VPS"] = f"turn:{vh}:3478?transport=udp"
+                    want_c["RELAY_TURN_VPS_KEY"] = turn_key(str(vr["token"]))
+                    say(f"   · TURN VPS (riêng 4G/5G): trả lời sau {vms:.0f} ms")
+                    break
     c_diff = {k: v for k, v in want_c.items() if (c.get(k) or "").strip() != v}
-    core = {k: v for k, v in c_diff.items() if k not in ("RELAY_TURN", "RELAY_TURN_KEY")   # 11/12a: VPS chết → dò STUN hỏng chỉ làm RELAY_TURN khác — vẫn phải đỗ
+    core = {k: v for k, v in c_diff.items() if k not in ("RELAY_TURN", "RELAY_TURN_KEY", "RELAY_TURN_VPS", "RELAY_TURN_VPS_KEY")   # 11/12a + 13/12b: VPS chết → dò STUN hỏng chỉ làm RELAY_TURN* khác — vẫn phải đỗ
             and not (home and k == "RELAY_UDP" and v == "")}       # 11/12j: trạm nhà chết → STUN hỏng gạt RELAY_UDP — vẫn phải đỗ như cũ
     have_exe = bool(frpc_ver()); have_task = task_exists(); running = frpc_running()
     need = [x for x, ok in (("frpc.exe", have_exe), ("frpc.toml", toml_ok), ("tác vụ", have_task), ("bật frpc", running)) if not ok]
@@ -1146,7 +1160,7 @@ def step():
         why = (hint if hint and hint != "ok" else "frpc KHÔNG chạy" if not frpc_running() else "phát hình (bluestream) có đang chạy không?")
         if multi: sel["next_s"] = NEXT_NOW                         # 11/12i: dòng đang đi vừa hỏng → kiểm lại sớm
         if fails >= PARK_AFTER and not core:                       # VPS hỏng nhiều lượt liền → tạm cho khách đi đường cũ
-            conf_set({"RELAY_WSS": "", "RELAY_DIRECT": "", "RELAY_UDP": "", "RELAY_TURN": "", "RELAY_TURN_KEY": ""})
+            conf_set({k: "" for k in RELAY_KEYS})
             if multi: sel["next_s"] = NEXT_SOON
             return done("err", f"n{n}: đường qua {via} không thông {fails} lượt liền → TẠM quay về đường cũ (thông lại sẽ tự bật) — {why}", n=n, rev=rev, fails=fails, parked=1)
         old = wss_host(c.get("RELAY_WSS"))
