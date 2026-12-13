@@ -30,6 +30,11 @@ MUST = {
     "windows/vnrelay.py": ('VNRELAY_VER = "', "def udp_port("),
     "windows/vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),
     "windows/maythat.py": ("def check_all(", "def plan_of(", "def list_devs("),
+    "windows/reallan.py": ("def list_unified(", "def scan_and_connect(", "def resolve_target(", "def enable_phone_lan_adb("),
+    "windows/realphone.py": ("def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb"),
+    "windows/realtools.py": ("def real_rootcfg_get(", "def real_px_apply(", "def real_busy_set("),
+    "windows/bang-may-that.pyw": ("def adb_devices(", "def _build_lan_tab(", "def act_update_software("),
+    "windows/cai-may-that.pyw": ("def adb_devices(", "def _resolve_adb_serial(", "def probe_device("),
     "windows/sua-tat-ca.py": ("def node_fix(", "def relay_step(", "MUST = {", "def gen_of(", "cloudblue-sua-tat-ca"),
 }
 # File tải NHẦM THƯ MỤC (kéo cả thư mục giải nén vào GitHub, gõ sai tên thư mục…): nằm ở đây thì web / app / máy chủ KHÔNG dùng tới — người tải

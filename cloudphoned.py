@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121201 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121404 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3427,14 +3427,36 @@ REAL_WIPE = _f("REAL_WIPE", 1) > 0
 REAL_KEEP = {x.strip() for x in str(CFG.get("REAL_KEEP") or "").split(",") if x.strip()}
 REAL_DIRS = ("DCIM", "Pictures", "Download", "Movies", "Music", "Documents", "Recordings", "Screenshots")
 _real = {"t": 0.0, "devs": {}, "bat": {}, "said": {}, "off": 0.0, "seen": {}, "seen_t": 0.0}
+try:
+    for _rld in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"), os.path.dirname(os.path.abspath(__file__))):
+        if os.path.isfile(os.path.join(_rld, "reallan.py")) and _rld not in sys.path:
+            sys.path.insert(0, _rld)
+    import reallan
+except Exception:
+    reallan = None
+REAL_LAN = REAL_ON and reallan is not None and _f("REAL_LAN", 1) > 0
+REAL_LAN_MAP_F = os.path.join(HOME, "logs", "real-lan-map.json")
 
 def real_adb(serial, *args, timeout=20):
-    code, out, err, _ = _run_tf(["adb", "-s", serial, *args], timeout)
+    _rlm = globals().get("reallan")
+    tgt = _rlm.resolve_target(serial, globals().get("REAL_LAN_MAP_F")) if _rlm else serial
+    code, out, err, _ = _run_tf(["adb", "-s", tgt, *args], timeout)
     return code, out or "", err or ""
 
 def real_list(fresh=False):
-    """adb devices -l → {số máy: {state, model}} — CHỈ điện thoại thật (bỏ máy ảo 127.0.0.1:… / emulator-… / localhost:…). Nhớ 10 giây."""
+    """adb devices -l → {số máy: {state, model}} — CHỈ điện thoại thật (USB + Box P30 LAN; bỏ máy ảo 127.0.0.1:… / emulator-… / localhost:…). Nhớ 10 giây."""
     if not fresh and time.time() - _real["seen_t"] < 10: return _real["seen"]
+    _rlm = globals().get("reallan")
+    if _rlm is not None and globals().get("REAL_LAN"):
+        def _adb_r(a, timeout=15):
+            c, o, e, _ = _run_tf(["adb", *a], timeout)
+            return c, (o or "") + (e or "")
+        u = _rlm.list_unified(home=globals().get("HOME"), cfg=globals().get("CFG"),
+                              map_path=globals().get("REAL_LAN_MAP_F"), run_fn=_adb_r)
+        res = {sr: {"state": v["state"], "model": v["model"], "via": v["via"], "target": v["target"], "ip": v["ip"]}
+               for sr, v in u.items()}
+        _real["seen"], _real["seen_t"] = res, time.time()
+        return res
     code, out, _, _ = _run_tf(["adb", "devices", "-l"], 15)
     res = {}
     for ln in (out or "").splitlines()[1:]:
@@ -3470,8 +3492,17 @@ def real_said(key, every=3600):
     _real["said"][key] = time.time(); return True
 
 def real_tick():
-    """30 giây / lần (luồng riêng): báo máy thật đang cắm + cập nhật lần thấy / pin máy trong kho · máy đang thuê mất kết nối → báo admin."""
+    """30 giây / lần (luồng riêng): quét Box P30 LAN (nếu bật) + báo máy thật đang cắm + cập nhật lần thấy / pin máy trong kho · máy đang thuê mất kết nối → báo admin."""
     if not REAL_ON or time.time() < _real["off"]: return
+    _rlm = globals().get("reallan")
+    if _rlm is not None and globals().get("REAL_LAN"):
+        try:
+            def _adb_scan_r(a, timeout=15):
+                c, o, e, _ = _run_tf(["adb", *a], timeout)
+                return c, (o or "") + (e or "")
+            _rlm.scan_if_due(cfg=globals().get("CFG"), home=globals().get("HOME"), run_fn=_adb_scan_r, log=print)
+        except Exception as e:
+            print("   máy thật: lỗi quét LAN Box P30:", e)
     seen = real_list(fresh=True)
     devs = real_devs()
     if not seen and not devs: return
@@ -3540,9 +3571,9 @@ def real_prepare(sr):
         try: real_devobj(sr).wake(stay=True)
         except Exception as e: print("   máy thật: lỗi đánh thức:", e)
         _rl["slept"].discard(sr)
-    for cmd in (("shell", "svc power stayon usb"), ("shell", "input keyevent 224"), ("shell", "wm dismiss-keyguard"),
+    for cmd in (("shell", "svc power stayon usb"), ("shell", "svc power stayon true"), ("shell", "input keyevent 224"), ("shell", "wm dismiss-keyguard"),
                 ("shell", "settings put system screen_off_timeout 1800000"),
-                ("shell", "settings put global adb_allowed_connection_time 0")):       # 03/12l: Android 11+ không tự thu hồi quyền gỡ lỗi USB sau 7 ngày (máy đang thuê rớt adb)
+                ("shell", "settings put global adb_allowed_connection_time 0")):       # 03/12l: Android 11+ không tự thu hồi quyền gỡ lỗi USB sau 7 ngày (máy đang thuê rớt adb) · 14/12d: stayon true cho nguồn Box P30 OTG/LAN
         real_adb(sr, *cmd, timeout=12)
     if REAL_MUTE and realphone is not None:                       # 05/12c · H1: giao máy → tắt hết loa + rung của máy thật
         try:
@@ -4175,9 +4206,10 @@ def real_do_root(d, sr):
     try:
         logs_dir = os.path.join(HOME, "logs")
         os.makedirs(logs_dir, exist_ok=True)
-        st_path = os.path.join(logs_dir, f"autoroot-{sr}.json")
+        safe_sr = re.sub(r"[^A-Za-z0-9._-]", "_", str(sr or "")) or "dev"
+        st_path = os.path.join(logs_dir, f"autoroot-{safe_sr}.json")
         cancel_path = st_path + ".cancel"
-        log_path = os.path.join(logs_dir, f"autoroot-{sr}.log")
+        log_path = os.path.join(logs_dir, f"autoroot-{safe_sr}.log")
         for old_f in (cancel_path, st_path):
             try: os.remove(old_f)
             except FileNotFoundError: pass
@@ -4350,7 +4382,8 @@ def real_auto_tick(seen, devs):
         # 08/12 (Claude): cắm máy là tự kiểm — máy ROOT ĐƯỢC (S7/S9/S10 bản F/N/K…, không phải bản Mỹ khoá bootloader) mà CHƯA root
         # → tự root + cài Magisk bằng ROM Tool, kể cả máy đã chuẩn bị (✅ Sẵn sàng chưa root → kéo về 🆕, không bán máy chưa root).
         sv = seen.get(sr) or {}
-        rootable = bool(AUTO_ROOT and realphone and realphone.root_supported(sv.get("model") or ""))
+        # 14/12d: Odin nạp ROM chỉ hoạt động qua cáp USB — máy đang nối thuần LAN (Box P30 OTG) thì không tự gọi Odin
+        rootable = bool(AUTO_ROOT and realphone and realphone.root_supported(sv.get("model") or "") and sv.get("via") != "lan")
         if rootable and st == "ready" and not d.get("phone_id") and b.get("baseline") and _romtool_ok():
             chk = _rl["root_chk"].get(sr)
             if not chk or (time.time() - chk[1]) >= 600:

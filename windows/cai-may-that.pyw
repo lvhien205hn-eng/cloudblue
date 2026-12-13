@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# cb-gen: 2026121404
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -78,6 +79,23 @@ try:                                                        # 10/12j · CloudBlu
     from realphone import launcher_due, launcher_fetch, launcher_pick  # noqa: E402
 except ImportError:
     launcher_due = launcher_fetch = launcher_pick = None
+
+try:                                                        # 14/12d · Tích hợp LAN cho Box P30 (OTG/LAN ADB TCP 5555)
+    import reallan  # noqa: E402
+except Exception:
+    reallan = None
+
+LAN_MAP_F = os.path.join(LOGS, "real-lan-map.json")
+_EMU_PREFIXES = ("127.0.0.1:", "localhost:", "[::1]:", "emulator-", "0.0.0.0:")
+
+
+def _resolve_adb_serial(serial: str) -> str:
+    if reallan is not None:
+        try:
+            return reallan.resolve_target(serial, LAN_MAP_F)
+        except Exception:
+            pass
+    return serial
 
 
 def launcher_apk():
@@ -465,12 +483,15 @@ def svc_env() -> dict:
 
 
 def adb_run(args: list, timeout: int = 15):
-    """Chạy adb với timeout (mặc định <= 20s), trả về (returncode, stdout+stderr)."""
+    """Chạy adb với timeout (mặc định <= 20s), trả về (returncode, stdout+stderr). Tự dịch serial gốc sang IP:5555 khi máy nối LAN Box P30."""
     if not os.path.isfile(ADB):
         return 127, "không tìm thấy adb.exe"
+    a = list(args or [])
+    if len(a) >= 2 and a[0] == "-s":
+        a[1] = _resolve_adb_serial(a[1])
     try:
         r = subprocess.run(
-            [ADB] + list(args),
+            [ADB] + a,
             capture_output=True,
             timeout=timeout,
             creationflags=NOWIN,
@@ -486,9 +507,25 @@ def adb_run(args: list, timeout: int = 15):
 
 
 def adb_devices() -> dict:
-    """Đọc danh sách máy USB thật từ `adb devices -l` (timeout 15s)."""
+    """Đọc danh sách máy thật (USB + Box P30 LAN) từ `adb devices -l` (timeout 15s)."""
     if not os.path.isfile(ADB):
         return {}
+    if reallan is not None:
+        try:
+            u = reallan.list_unified(adb_exe=ADB, home=B, map_path=LAN_MAP_F)
+            return {
+                sr: {
+                    "state": v["state"],
+                    "model": normalize_model(v.get("model") or ""),
+                    "via": v.get("via") or "usb",
+                    "target": v.get("target") or sr,
+                    "ip": v.get("ip") or "",
+                    "port": v.get("port") or 0,
+                }
+                for sr, v in u.items()
+            }
+        except Exception:
+            pass
     try:
         r = subprocess.run(
             [ADB, "devices", "-l"],
@@ -508,24 +545,25 @@ def adb_devices() -> dict:
         if not s or s.startswith("*") or s.lower().startswith("list of devices"):
             continue
         q = s.split()
-        if len(q) >= 2 and ":" not in q[0]:
+        if len(q) >= 2 and not q[0].lower().startswith(_EMU_PREFIXES):
             m = re.search(r"model:(\S+)", ln)
-            d[q[0]] = {"state": q[1], "model": normalize_model(m.group(1) if m else "")}
+            via = "lan" if ":" in q[0] else "usb"
+            d[q[0]] = {"state": q[1], "model": normalize_model(m.group(1) if m else ""), "via": via, "target": q[0], "ip": q[0].split(":")[0] if via == "lan" else ""}
     return d
 
 
 def make_sh(serial: str):
-    """Tạo callable sh(cmd, timeout=20) cho realphone.Dev."""
+    """Tạo callable sh(cmd, timeout=20) cho realphone.Dev (tự dịch serial sang IP:5555 nếu máy nối LAN Box P30)."""
     def _sh(cmd: str, timeout: int = 20):
         t = max(5, int(timeout or 20))
-        return adb_run(["-s", serial, "shell", cmd], timeout=t)
+        return adb_run(["-s", _resolve_adb_serial(serial), "shell", cmd], timeout=t)
     return _sh
 
 
 def make_install(serial: str):
-    """Tạo callable install(apk) chạy `adb -s <serial> install -r --user 0 <apk>`."""
+    """Tạo callable install(apk) chạy `adb -s <target> install -r --user 0 <apk>`."""
     def _install(apk: str):
-        return adb_run(["-s", serial, "install", "-r", "--user", "0", apk], timeout=120)
+        return adb_run(["-s", _resolve_adb_serial(serial), "install", "-r", "--user", "0", apk], timeout=120)
     return _install
 
 
@@ -617,7 +655,12 @@ def probe_device(serial: str, usb_meta: dict, db_row: dict, baselines: dict, bus
                            skip=bool(busy_what))
         if isinstance(cache, dict) and not busy_what:
             cache[serial] = (time.time(), state, adb_d)
-    return _compose(serial, state, adb_d, db_row, baselines, busy_what)
+    res = _compose(serial, state, adb_d, db_row, baselines, busy_what)
+    um = usb_meta or {}
+    res["via"] = um.get("via") or ("lan" if ":" in str(serial) else "usb")
+    res["target"] = um.get("target") or _resolve_adb_serial(serial)
+    res["ip"] = um.get("ip") or ""
+    return res
 
 
 def _probe_adb(serial: str, state: str, fallback_model: str, skip: bool = False) -> dict:
@@ -886,8 +929,8 @@ class App:
             font=("Segoe UI", 9, "bold"),
         ).pack(side="right")
 
-        # Bảng các máy đang cắm
-        f_tbl = tk.LabelFrame(r, text=" Điện thoại thật đang cắm USB ", bg=BG, fg=MUTED, font=("Segoe UI", 10))
+        # Bảng các máy đang nối (USB & Box P30 LAN)
+        f_tbl = tk.LabelFrame(r, text=" Điện thoại thật đang nối (USB & Box P30 LAN) ", bg=BG, fg=MUTED, font=("Segoe UI", 10))
         f_tbl.pack(fill="both", expand=True, padx=14, pady=4)
 
         cols = ("may", "serial", "android", "root_ok", "rooted", "home", "auto", "kho", "baseline")
@@ -1283,8 +1326,10 @@ class App:
         db_row = info.get("db") or {}
         rec_note = " · S10 root qua recovery" if info.get("root_via_recovery") else ""
         busy_note = f" · ⏳ Đang bận ({info['busy']})" if info.get("busy") else ""
+        via = info.get("via") or "usb"
+        lan_tag = f"🌐 LAN ({info.get('target') or info.get('ip')})" if via == "lan" else (f"🔌+🌐 USB+LAN ({info.get('ip')})" if via == "usb+lan" else "🔌 USB")
         lines = [
-            f"Máy: {info['display']}   |   Serial: {info['serial']}   |   USB: {info['usb_state']}   |   Android: {info['android']}{busy_note}",
+            f"Máy: {info['display']}   |   Serial: {info['serial']}   |   Kết nối: {lan_tag} ({info['usb_state']})   |   Android: {info['android']}{busy_note}",
             f"Phân loại: {info['root_status']}{rec_note}   |   Đã root: {info['rooted_text']}   |   OEM unlock: {info['oem_text']}   |   Knox: {info.get('warranty_bit') or '—'}",
             f"Wi-Fi: {info.get('wifi_ssid') or '(không/chưa nối)'}   |   Pin: {info.get('battery') or '—'}   |   Màn chính: {info.get('home') or '—'}",
             f"Kho: {info['kho_text']}"
@@ -1358,6 +1403,13 @@ class App:
         self.romtool_dir = rt_dir
 
         serial = info["serial"]
+        if (info.get("via") or "usb") == "lan":
+            self.mb.showwarning(
+                "Cần cáp USB để Root",
+                f"Máy {info['display']} ({serial}) đang nối qua LAN Box P30 ({info.get('target') or ''}).\n\n"
+                "Odin nạp ROM + Magisk bắt buộc dùng chế độ USB. Hãy chuyển Box P30 sang chế độ USB rồi bấm Root, sau khi xong chuyển lại LAN.",
+            )
+            return
         msg = (
             f"Bạn chắc chắn muốn Root + Magisk cho {info['display']} ({serial})?\n\n"
             "CẢNH BÁO: Máy sẽ bị XOÁ SẠCH và nạp lại ROM + Magisk, mất 20–60 phút, cần Wi-Fi.\n"
@@ -1368,8 +1420,9 @@ class App:
 
         def _job():
             os.makedirs(LOGS, exist_ok=True)
-            status_path = os.path.join(LOGS, f"autoroot-{serial}.json")
-            log_path = os.path.join(LOGS, f"autoroot-{serial}.log")
+            safe_sr = re.sub(r"[^A-Za-z0-9._-]", "_", str(serial)) or "dev"
+            status_path = os.path.join(LOGS, f"autoroot-{safe_sr}.json")
+            log_path = os.path.join(LOGS, f"autoroot-{safe_sr}.log")
             cancel_path = status_path + ".cancel"
             for p in (status_path, cancel_path):
                 try:

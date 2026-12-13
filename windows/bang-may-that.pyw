@@ -1,20 +1,42 @@
 # -*- coding: utf-8 -*-
-# bang-may-that.pyw — 08/12a · BẢNG MÁY CHỦ MÁY THẬT trên máy tính cá nhân (MAY_CHINH=1, EMU=none — ví dụ win90).
-#   • Gộp 3 tab trong 1 cửa sổ: 🖥 Máy chủ & dịch vụ · 📱 Nhận diện & Cài máy (nhúng cai-may-that) · 💿 ROM & Root
+# cb-gen: 2026121404
+# bang-may-that.pyw — 08/12a · 14/12d · BẢNG MÁY CHỦ MÁY THẬT trên máy tính cá nhân (MAY_CHINH=1, EMU=none — ví dụ win90) + tích hợp Box P30 LAN.
+#   • Gộp 4 tab trong 1 cửa sổ: 🖥 Máy chủ & dịch vụ · 📱 Nhận diện & Cài máy (nhúng cai-may-that) · 💿 ROM & Root · 🌐 Box P30 LAN
 #   • Bật / tắt / bật lại 3 dịch vụ (cpapi · cloudphoned · bluestream) + đường hầm Cloudflare, nhật ký ghi tiếp vào logs/<dịch vụ>.log
 #   • Tự canh: dịch vụ nào chết thì tự bật lại (khi bảng đang mở, kể cả lúc thu nhỏ)
 #   • Tự bật khi mở máy: lối tắt trong thư mục Startup của Windows (đăng nhập là bảng tự mở + tự bật dịch vụ)
 #   • Máy thật cắm vào máy chủ này: CHỈ ADMIN THỬ (công tắc "Đang cho thuê máy thật" — settings.real_on, như web admin › 📱 Máy thật)
 #   • Không tắt python / adb nào khác ngoài 3 dịch vụ của thư mục này. Không bao giờ in khoá bí mật.
-import ctypes, importlib.machinery, importlib.util, json, os, re, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
+import ast, ctypes, importlib.machinery, importlib.util, json, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import messagebox, simpledialog, ttk
 
 VER = "08/12a"
+LAN_VER = "14/12d"
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
+if B not in sys.path:
+    sys.path.insert(0, B)
 LOGS = os.path.join(B, "logs")
 STATE_F = os.path.join(LOGS, "bang-may-that.json")
+LAN_MAP_F = os.path.join(LOGS, "real-lan-map.json")
 ADB = os.path.join(B, "platform-tools", "adb.exe")
+try:
+    import reallan
+except Exception:
+    reallan = None
+_EMU_PREFIXES = ("127.0.0.1:", "localhost:", "[::1]:", "emulator-", "0.0.0.0:")
+UPDATE_FILES = (
+    ("windows/reallan.py", "reallan.py"),
+    ("windows/realphone.py", "realphone.py"),
+    ("windows/realtools.py", "realtools.py"),
+    ("windows/maythat.py", "maythat.py"),
+    ("windows/cai-may-that.pyw", "cai-may-that.pyw"),
+    ("windows/bang-may-that.pyw", "bang-may-that.pyw"),
+    ("cloudphoned.py", "cloudphoned.py"),
+    ("cpapi.py", "cpapi.py"),
+    ("windows/bluestream.py", "bluestream.py"),
+    ("windows/sua-tat-ca.py", "sua-tat-ca.py"),
+)
 _vpy = os.path.join(B, "venv", "Scripts", "python.exe")
 PY = _vpy if os.path.isfile(_vpy) else (os.path.join(os.path.dirname(sys.executable), "python.exe") if sys.executable.lower().endswith("pythonw.exe") else sys.executable)
 PYW = os.path.join(os.path.dirname(PY), "pythonw.exe")
@@ -148,7 +170,25 @@ def adb_ensure():
 
 
 def adb_devices():
+    """Đọc danh sách điện thoại thật đang nối (cả USB và Box P30 LAN; bỏ giả lập cục bộ)."""
     if not os.path.isfile(ADB): return {}
+    if reallan is not None:
+        try:
+            u = reallan.list_unified(adb_exe=ADB, home=B, cfg=conf(), map_path=LAN_MAP_F)
+            return {
+                sr: {
+                    "state": v["state"],
+                    "model": (v.get("model") or "").replace("_", " "),
+                    "via": v.get("via") or "usb",
+                    "target": v.get("target") or sr,
+                    "ip": v.get("ip") or "",
+                    "port": v.get("port") or 0,
+                    "mac": v.get("mac") or "",
+                }
+                for sr, v in u.items()
+            }
+        except Exception:
+            pass
     try:
         r = subprocess.run([ADB, "devices", "-l"], capture_output=True, timeout=15, creationflags=NOWIN, env=svc_env(), cwd=B)
         out = (r.stdout or b"").decode("utf-8", "replace")
@@ -157,10 +197,33 @@ def adb_devices():
     d = {}
     for ln in out.splitlines()[1:]:
         q = ln.split()
-        if len(q) >= 2 and ":" not in q[0]:                            # bỏ máy ảo / kết nối mạng (127.0.0.1:…)
+        if len(q) >= 2 and not q[0].lower().startswith(_EMU_PREFIXES):  # bỏ máy ảo cục bộ (127.0.0.1:… / emulator-…), GIỮ Box P30 LAN
             m = re.search(r"model:(\S+)", ln)
-            d[q[0]] = {"state": q[1], "model": (m.group(1) if m else "").replace("_", " ")}
+            via = "lan" if ":" in q[0] else "usb"
+            d[q[0]] = {"state": q[1], "model": (m.group(1) if m else "").replace("_", " "), "via": via, "target": q[0], "ip": q[0].split(":")[0] if via == "lan" else "", "port": 5555 if via == "lan" else 0, "mac": ""}
     return d
+
+
+def fetch_github_file(rel_path: str, cfg: dict = None) -> bytes:
+    """Tải 1 tệp mã nguồn mới nhất từ GitHub (ưu tiên API contents?ref=main, dự phòng raw.githubusercontent)."""
+    c = cfg if isinstance(cfg, dict) else {}
+    raw_base = (c.get("REPO_RAW") or "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/main").rstrip("/")
+    urls = [
+        (f"https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/{rel_path}?ref=main",
+         {"Accept": "application/vnd.github.raw", "User-Agent": "CloudBlue-MayThat"}),
+        (f"{raw_base}/{rel_path}?t={int(time.time())}",
+         {"Cache-Control": "no-cache", "User-Agent": "CloudBlue-MayThat"}),
+    ]
+    last_err = None
+    for url, hdr in urls:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=30) as r:
+                data = r.read()
+                if data:
+                    return data
+        except Exception as e:
+            last_err = e
+    raise RuntimeError(f"không tải được {rel_path}: {last_err}")
 
 
 # ---------------------------------------------------------------- Supabase (khoá dịch vụ trong cloudphone.conf — KHÔNG in ra)
@@ -322,15 +385,17 @@ class App:
         self.tab_srv = tk.Frame(self.nb, bg=BG)
         self.tab_cai = tk.Frame(self.nb, bg=BG)
         self.tab_rom = tk.Frame(self.nb, bg=BG)
+        self.tab_lan = tk.Frame(self.nb, bg=BG)
         self.nb.add(self.tab_srv, text="🖥 Máy chủ & dịch vụ")
         self.nb.add(self.tab_cai, text="📱 Nhận diện & Cài máy")
         self.nb.add(self.tab_rom, text="💿 ROM & Root")
+        self.nb.add(self.tab_lan, text="🌐 Box P30 LAN")
 
         # -------- Tab 1: Máy chủ & dịch vụ (giữ nguyên 100% giao diện & giám sát) --------
         t1 = self.tab_srv
         top = tk.Frame(t1, bg=BG); top.pack(fill="x", padx=14, pady=(12, 4))
         tk.Label(top, text="🐋 CloudBlue · máy chủ MÁY THẬT", fg=BLUE, bg=BG, font=("Segoe UI", 17, "bold")).pack(side="left")
-        tk.Label(top, text=f"  {self.db.node or '?'} · {self.c.get('PUBLIC_BASE', '')} · bảng {VER}", fg=MUTED, bg=BG, font=("Segoe UI", 10)).pack(side="left", pady=(6, 0))
+        tk.Label(top, text=f"  {self.db.node or '?'} · {self.c.get('PUBLIC_BASE', '')} · bảng {VER} · Box P30 LAN {LAN_VER}", fg=MUTED, bg=BG, font=("Segoe UI", 10)).pack(side="left", pady=(6, 0))
         # dải "chỉ admin thử"
         self.ban = tk.Frame(t1, bg=CARD); self.ban.pack(fill="x", padx=14, pady=6)
         self.ban_lbl = tk.Label(self.ban, text="🔒 Đang đọc chế độ cho thuê…", fg=FG, bg=CARD, font=("Segoe UI", 12, "bold"), anchor="w", justify="left")
@@ -340,14 +405,16 @@ class App:
         # nút
         bar = tk.Frame(t1, bg=BG); bar.pack(fill="x", padx=14, pady=4)
         def btn(t, cmd, col=BLUE):
-            b = tk.Button(bar, text=t, command=cmd, bg=col, fg="white", relief="flat", padx=14, pady=7, font=("Segoe UI", 10, "bold"), activebackground=col)
-            b.pack(side="left", padx=(0, 8)); return b
+            b = tk.Button(bar, text=t, command=cmd, bg=col, fg="white", relief="flat", padx=12, pady=7, font=("Segoe UI", 10, "bold"), activebackground=col)
+            b.pack(side="left", padx=(0, 6)); return b
         btn("▶ Bật tất cả", lambda: self.run_bg(self.start_all), OK)
         btn("■ Tắt tất cả", self.stop_all_ask, BAD)
         btn("↻ Bật lại", lambda: self.run_bg(self.restart_all), "#6366f1")
         btn("🧰 Nhận diện & Cài máy", lambda: self.nb.select(self.tab_cai), "#0ea5e9")
-        btn("📂 Thư mục nhật ký", lambda: os.startfile(LOGS) if os.path.isdir(LOGS) else None, "#334155")
-        btn("🌐 Trang admin", lambda: webbrowser.open("https://cloudblue.vn/"), "#334155")
+        btn("🌐 Box P30 LAN", lambda: self.nb.select(self.tab_lan), "#0891b2")
+        btn("🔄 Cập nhật", self.act_update_software, "#d97706")
+        btn("📂 Nhật ký", lambda: os.startfile(LOGS) if os.path.isdir(LOGS) else None, "#334155")
+        btn("🌍 Admin", lambda: webbrowser.open("https://cloudblue.vn/"), "#334155")
         self.v_auto = tk.BooleanVar(value=os.path.isfile(STARTUP_LNK))
         tk.Checkbutton(bar, text="Tự bật khi mở máy", variable=self.v_auto, command=self.toggle_autostart, bg=BG, fg=FG, selectcolor=CARD,
                        activebackground=BG, activeforeground=FG, font=("Segoe UI", 10)).pack(side="right")
@@ -360,10 +427,10 @@ class App:
             self.svc_lbl[n] = tk.Label(row, text="…", fg=MUTED, bg=BG, anchor="w", font=("Segoe UI", 10, "bold")); self.svc_lbl[n].pack(side="left")
         self.web_lbl = tk.Label(f1, text="", fg=MUTED, bg=BG, anchor="w", font=("Segoe UI", 9)); self.web_lbl.pack(fill="x", padx=8, pady=(2, 6))
         # máy thật
-        f2 = tk.LabelFrame(t1, text=" Điện thoại thật cắm vào máy này ", bg=BG, fg=MUTED, font=("Segoe UI", 10)); f2.pack(fill="both", expand=True, padx=14, pady=6)
+        f2 = tk.LabelFrame(t1, text=" Điện thoại thật đang nối vào máy này (USB & Box P30 LAN) ", bg=BG, fg=MUTED, font=("Segoe UI", 10)); f2.pack(fill="both", expand=True, padx=14, pady=6)
         cols = ("may", "serial", "usb", "kho", "ai")
         self.tv = ttk.Treeview(f2, columns=cols, show="headings", height=5)
-        for c_, t_, w_ in (("may", "Máy", 230), ("serial", "Serial", 140), ("usb", "Cáp USB", 150), ("kho", "Trong kho", 160), ("ai", "Ai đang dùng", 220)):
+        for c_, t_, w_ in (("may", "Máy", 220), ("serial", "Serial", 145), ("usb", "Kết nối (USB / LAN)", 215), ("kho", "Trong kho", 155), ("ai", "Ai đang dùng", 210)):
             self.tv.heading(c_, text=t_); self.tv.column(c_, width=w_, anchor="w")
         self.tv.pack(fill="both", expand=True, padx=8, pady=6)
         # nhật ký bảng
@@ -388,6 +455,9 @@ class App:
 
         # -------- Tab 3: ROM & Root --------
         self._build_rom_tab()
+
+        # -------- Tab 4: Box P30 LAN (14/12d) --------
+        self._build_lan_tab()
 
         self.say(f"Bảng máy thật {VER} · thư mục {B} · python {PY}")
         if self.caimay_err: self.say(f"⚠ Không nhúng được cai-may-that.pyw: {self.caimay_err}")
@@ -476,6 +546,255 @@ class App:
         except Exception as e:
             self.say(f"✗ Không mở được ROM Tool: {e}")
             messagebox.showerror("Không mở được ROM Tool", str(e))
+
+    # ---- Tab 4: Box P30 LAN (14/12d)
+    def _build_lan_tab(self):
+        t4 = self.tab_lan
+        hdr = tk.Frame(t4, bg=BG); hdr.pack(fill="x", padx=14, pady=(12, 4))
+        tk.Label(hdr, text="🌐 Tích hợp LAN cho Box Phone Farm P30 (OTG / Ethernet · ADB TCP)", fg=BLUE, bg=BG, font=("Segoe UI", 15, "bold")).pack(side="left")
+        tk.Label(hdr, text=f"  bản {LAN_VER}", fg=MUTED, bg=BG, font=("Segoe UI", 10)).pack(side="left", pady=(4, 0))
+
+        # Thanh chẩn đoán mạng & COM CH340 của Box P30
+        f_net = tk.LabelFrame(t4, text=" Mạng LAN máy chủ & cổng điều khiển Box P30 ", bg=BG, fg=MUTED, font=("Segoe UI", 10))
+        f_net.pack(fill="x", padx=14, pady=5)
+        self.lan_net_lbl = tk.Label(f_net, text="Đang đọc card mạng LAN & cổng COM Box P30…", fg=FG, bg=CARD, anchor="w", justify="left", font=("Consolas", 9), padx=10, pady=8)
+        self.lan_net_lbl.pack(fill="x", padx=8, pady=6)
+
+        # Cấu hình quét LAN (cloudphone.conf)
+        lc = reallan.lan_cfg(self.c) if reallan is not None else {"on": True, "subnets": [], "hosts": [], "ports": [5555], "prefer_lan": False}
+        f_cfg = tk.LabelFrame(t4, text=" Cấu hình tự quét & kết nối Box P30 LAN (lưu vào cloudphone.conf) ", bg=BG, fg=MUTED, font=("Segoe UI", 10))
+        f_cfg.pack(fill="x", padx=14, pady=5)
+
+        r1 = tk.Frame(f_cfg, bg=BG); r1.pack(fill="x", padx=10, pady=(6, 4))
+        self.v_lan_on = tk.BooleanVar(value=bool(lc["on"]))
+        self.v_lan_pref = tk.BooleanVar(value=bool(lc["prefer_lan"]))
+        tk.Checkbutton(r1, text="Tự động quét & giữ kết nối Box P30 LAN (REAL_LAN=1)", variable=self.v_lan_on, bg=BG, fg=FG, selectcolor=CARD,
+                       activebackground=BG, activeforeground=FG, font=("Segoe UI", 10, "bold")).pack(side="left", padx=(0, 18))
+        tk.Checkbutton(r1, text="Ưu tiên đường LAN khi máy nối cả USB + LAN (REAL_LAN_PREFER=1)", variable=self.v_lan_pref, bg=BG, fg=FG, selectcolor=CARD,
+                       activebackground=BG, activeforeground=FG, font=("Segoe UI", 9)).pack(side="left")
+
+        r2 = tk.Frame(f_cfg, bg=BG); r2.pack(fill="x", padx=10, pady=3)
+        tk.Label(r2, text="Dải mạng / IP Box P30 (trống = tự dò LAN):", fg=MUTED, bg=BG, width=36, anchor="w", font=("Segoe UI", 9)).pack(side="left")
+        self.e_lan_sub = tk.Entry(r2, bg=CARD, fg=FG, insertbackground=FG, relief="flat", font=("Consolas", 10))
+        self.e_lan_sub.insert(0, ", ".join(lc["subnets"]))
+        self.e_lan_sub.pack(side="left", fill="x", expand=True, padx=(0, 12), ipady=4)
+        tk.Label(r2, text="Cổng ADB:", fg=MUTED, bg=BG, font=("Segoe UI", 9)).pack(side="left")
+        self.e_lan_ports = tk.Entry(r2, bg=CARD, fg=FG, insertbackground=FG, relief="flat", font=("Consolas", 10), width=14)
+        self.e_lan_ports.insert(0, ",".join(str(p) for p in lc["ports"]))
+        self.e_lan_ports.pack(side="left", padx=(6, 0), ipady=4)
+
+        r3 = tk.Frame(f_cfg, bg=BG); r3.pack(fill="x", padx=10, pady=(3, 6))
+        tk.Label(r3, text="IP cố định thêm (vd 192.168.1.101, ...):", fg=MUTED, bg=BG, width=36, anchor="w", font=("Segoe UI", 9)).pack(side="left")
+        self.e_lan_hosts = tk.Entry(r3, bg=CARD, fg=FG, insertbackground=FG, relief="flat", font=("Consolas", 10))
+        self.e_lan_hosts.insert(0, ", ".join(lc["hosts"]))
+        self.e_lan_hosts.pack(side="left", fill="x", expand=True, ipady=4)
+
+        bbar = tk.Frame(f_cfg, bg=BG); bbar.pack(fill="x", padx=10, pady=(2, 8))
+        def lbtn(text, cmd, col):
+            b = tk.Button(bbar, text=text, command=cmd, bg=col, fg="white", relief="flat", padx=12, pady=6, font=("Segoe UI", 9, "bold"), activebackground=col)
+            b.pack(side="left", padx=(0, 8)); return b
+        lbtn("🔍 Quét Box P30 LAN ngay", self.act_lan_scan, OK)
+        lbtn("⚡ Bật ADB LAN (5555) cho máy USB", self.act_lan_enable_usb, BLUE)
+        lbtn("➕ Nối 1 IP thủ công", self.act_lan_add_ip, "#0891b2")
+        lbtn("🧹 Ngắt LAN offline", self.act_lan_clean_offline, "#475569")
+        lbtn("💾 Lưu cấu hình LAN", self.act_lan_save, "#7c3aed")
+
+        self.lan_status_lbl = tk.Label(f_cfg, text="Sẵn sàng — cắm dây mạng LAN Box P30 chung Router với máy chủ rồi bấm « 🔍 Quét Box P30 LAN ngay ».",
+                                       fg=MUTED, bg=BG, anchor="w", font=("Segoe UI", 9))
+        self.lan_status_lbl.pack(fill="x", padx=10, pady=(0, 6))
+
+        # Bảng thiết bị Box P30 (USB & LAN)
+        f_lt = tk.LabelFrame(t4, text=" Danh sách máy Box P30 (ánh xạ tự động Serial gốc ↔ IP LAN — đổi IP DHCP không mất đơn) ", bg=BG, fg=MUTED, font=("Segoe UI", 10))
+        f_lt.pack(fill="both", expand=True, padx=14, pady=5)
+        lcols = ("sr", "model", "via", "ip", "mac", "st")
+        self.lan_tv = ttk.Treeview(f_lt, columns=lcols, show="headings", height=7)
+        for cid, title, w in (("sr", "Serial gốc (kho)", 175), ("model", "Mẫu máy", 150), ("via", "Đường nối", 130),
+                              ("ip", "Địa chỉ LAN (IP:Port)", 175), ("mac", "MAC (eth0)", 135), ("st", "Trạng thái", 140)):
+            self.lan_tv.heading(cid, text=title); self.lan_tv.column(cid, width=w, anchor="w")
+        self.lan_tv.pack(fill="both", expand=True, padx=8, pady=6)
+
+        # Hướng dẫn nhanh Box P30
+        f_h = tk.LabelFrame(t4, text=" Hướng dẫn nhanh Box P30 (USB ↔ OTG/LAN) ", bg=BG, fg=MUTED, font=("Segoe UI", 10))
+        f_h.pack(fill="x", padx=14, pady=(2, 10))
+        guide = (
+            "1. Cắm dây mạng LAN của Box P30 vào CÙNG Router / Switch với máy tính chủ này (cùng lớp mạng, vd 192.168.1.x).\n"
+            "2. Nếu máy trong Box P30 chưa mở sẵn cổng ADB 5555: để Box ở chế độ USB → bấm « ⚡ Bật ADB LAN (5555) cho máy USB » (máy đã root Magisk sẽ tự lưu qua mọi lần khởi động lại nhờ cbguard 14.12d).\n"
+            "3. Chuyển Box P30 sang chế độ OTG / LAN (nút chuyển trên box hoặc phần mềm điều khiển mạch box) → bấm « 🔍 Quét Box P30 LAN ngay ». CloudBlue tự nối và giữ nguyên 1 serial gốc kể cả khi đổi IP DHCP."
+        )
+        tk.Label(f_h, text=guide, fg=FG, bg=CARD, anchor="w", justify="left", wraplength=1180, font=("Segoe UI", 9), padx=10, pady=8).pack(fill="x", padx=8, pady=6)
+
+        threading.Thread(target=self._refresh_lan_diag, daemon=True).start()
+
+    def _refresh_lan_diag(self):
+        if reallan is None:
+            self.r.after(0, lambda: self.lan_net_lbl.config(text="⚠ Thiếu tệp reallan.py — bấm « 🔄 Cập nhật » ở tab 1 để tải bản mới.", fg=BAD))
+            return
+        ads = reallan.detect_local_adapters()
+        coms = reallan.detect_p30_serial_ports()
+        ad_txt = "  |  ".join(f"{a['name']}: {a['ip']} (dải {a['cidr']})" for a in ads) if ads else "(chưa nhận card mạng LAN nội bộ)"
+        com_txt = ", ".join(coms) if coms else "không thấy (nếu dùng nút cứng trên Box P30 để chuyển USB ↔ LAN thì không cần cáp COM)"
+        txt = f"Card mạng LAN: {ad_txt}\nCổng COM Box P30 (CH340): {com_txt}"
+        self.r.after(0, lambda t=txt: self.lan_net_lbl.config(text=t, fg=FG))
+
+    def _lan_form_updates(self):
+        return {
+            "REAL_LAN": "1" if self.v_lan_on.get() else "0",
+            "REAL_LAN_PREFER": "1" if self.v_lan_pref.get() else "0",
+            "REAL_LAN_SUBNETS": self.e_lan_sub.get().strip(),
+            "REAL_LAN_HOSTS": self.e_lan_hosts.get().strip(),
+            "REAL_LAN_PORTS": self.e_lan_ports.get().strip() or "5555",
+        }
+
+    def act_lan_save(self):
+        if reallan is None:
+            messagebox.showerror("Thiếu reallan.py", "Chưa có tệp reallan.py trong thư mục máy chủ."); return
+        upd = self._lan_form_updates()
+        ok = reallan.save_lan_conf(os.path.join(B, "cloudphone.conf"), upd)
+        if ok:
+            self.c = conf()
+            self.lan_status_lbl.config(text="✓ Đã lưu cấu hình Box P30 LAN vào cloudphone.conf (bấm ↻ Bật lại ở tab 1 để cloudphoned áp dụng ngay).", fg=OK)
+            self.say("💾 Đã lưu cấu hình Box P30 LAN vào cloudphone.conf")
+        else:
+            self.lan_status_lbl.config(text="✗ Chưa ghi được cloudphone.conf.", fg=BAD)
+
+    def act_lan_scan(self):
+        if reallan is None:
+            messagebox.showerror("Thiếu reallan.py", "Chưa có tệp reallan.py."); return
+        upd = self._lan_form_updates()
+        cfg_tmp = dict(self.c); cfg_tmp.update(upd)
+        self.lan_status_lbl.config(text="⏳ Đang quét dải mạng LAN tìm Box P30 (mở cổng ADB 5555)…", fg=WARN)
+
+        def w():
+            adb_ensure()
+            res = reallan.scan_and_connect(cfg=cfg_tmp, adb_exe=ADB, home=B, full=True, log=self.say)
+            devs = adb_devices()
+            n_lan = sum(1 for v in devs.values() if v.get("via") in ("lan", "usb+lan"))
+            msg = (f"✓ Đã quét {res['scanned']} địa chỉ · mở cổng ADB: {len(res['open'])} · "
+                   f"nối mới: {len(res['connected'])} · tổng máy LAN đang thấy: {n_lan}")
+            self.say("🌐 Box P30 LAN: " + msg)
+            self.r.after(0, lambda m=msg: self.lan_status_lbl.config(text=m, fg=OK if (res["open"] or n_lan) else WARN))
+            self._refresh_lan_diag()
+        self.run_bg(w)
+
+    def act_lan_enable_usb(self):
+        if reallan is None:
+            messagebox.showerror("Thiếu reallan.py", "Chưa có tệp reallan.py."); return
+        ports = reallan.lan_cfg(dict(self.c, **self._lan_form_updates()))["ports"]
+        port = ports[0] if ports else 5555
+        if not messagebox.askyesno(
+            "Bật ADB LAN cho máy đang cắm USB",
+            f"Bật cổng ADB TCP {port} (và lưu bền vững qua khởi động lại cho máy đã root Magisk) cho TẤT CẢ điện thoại đang cắm USB?\n\n"
+            "Sau bước này, bạn chỉ cần chuyển Box P30 sang chế độ OTG / LAN rồi bấm « 🔍 Quét Box P30 LAN ngay ».",
+        ):
+            return
+        self.lan_status_lbl.config(text=f"⏳ Đang bật ADB LAN cổng {port} cho các máy đang cắm USB…", fg=WARN)
+
+        def w():
+            devs = adb_devices()
+            usb_list = [(sr, v) for sr, v in devs.items() if v.get("state") == "device" and v.get("via") in ("usb", "usb+lan")]
+            if not usb_list:
+                self.r.after(0, lambda: self.lan_status_lbl.config(text="⚠ Không thấy máy USB nào ở trạng thái device.", fg=WARN))
+                return
+            ok_n = 0
+            for sr, v in usb_list:
+                r = reallan.enable_phone_lan_adb(v.get("target") or sr, port=port, adb_exe=ADB, home=B)
+                if r.get("ok"): ok_n += 1
+                self.say(f"⚡ {sr}: {r.get('msg')}")
+            msg = f"✓ Đã bật ADB LAN ({port}) cho {ok_n}/{len(usb_list)} máy USB — giờ có thể chuyển Box P30 sang chế độ LAN/OTG."
+            self.r.after(0, lambda m=msg: self.lan_status_lbl.config(text=m, fg=OK if ok_n else BAD))
+        self.run_bg(w)
+
+    def act_lan_add_ip(self):
+        if reallan is None:
+            messagebox.showerror("Thiếu reallan.py", "Chưa có tệp reallan.py."); return
+        raw = simpledialog.askstring("Nối máy Box P30 theo IP", "Nhập IP hoặc IP:cổng (vd 192.168.1.50 hoặc 192.168.1.50:5555):", parent=self.r)
+        if not raw or not raw.strip():
+            return
+        val = raw.strip()
+        if ":" not in val:
+            ports = reallan.lan_cfg(self.c)["ports"]
+            val = f"{val}:{ports[0] if ports else 5555}"
+        if not reallan.is_lan_target(val):
+            messagebox.showerror("Sai địa chỉ IP", f"Địa chỉ « {val} » không phải IP LAN hợp lệ."); return
+        cur = [x.strip() for x in re.split(r"[,;\n]+", self.e_lan_hosts.get()) if x.strip()]
+        if val not in cur:
+            cur.append(val)
+            self.e_lan_hosts.delete(0, "end"); self.e_lan_hosts.insert(0, ", ".join(cur))
+        self.act_lan_save()
+        self.lan_status_lbl.config(text=f"⏳ Đang nối tới {val}…", fg=WARN)
+
+        def w():
+            adb_ensure()
+            res = reallan.scan_and_connect(cfg=dict(self.c, REAL_LAN_HOSTS=val), adb_exe=ADB, home=B, full=False, log=self.say)
+            ok = val in res["connected"] or val in res["already"]
+            msg = f"✓ Đã nối {val}" if ok else f"✗ Không nối được {val} (kiểm tra máy cùng mạng LAN và mở cổng ADB)"
+            self.say("🌐 " + msg)
+            self.r.after(0, lambda m=msg, k=ok: self.lan_status_lbl.config(text=m, fg=OK if k else BAD))
+        self.run_bg(w)
+
+    def act_lan_clean_offline(self):
+        def w():
+            if not os.path.isfile(ADB): return
+            r = subprocess.run([ADB, "devices"], capture_output=True, timeout=15, creationflags=NOWIN, env=svc_env(), cwd=B)
+            out = (r.stdout or b"").decode("utf-8", "replace")
+            dropped = []
+            for ln in out.splitlines()[1:]:
+                p = ln.split()
+                if len(p) >= 2 and p[1] == "offline" and ":" in p[0] and not p[0].lower().startswith(_EMU_PREFIXES):
+                    subprocess.run([ADB, "disconnect", p[0]], capture_output=True, timeout=8, creationflags=NOWIN, env=svc_env(), cwd=B)
+                    dropped.append(p[0])
+            msg = f"🧹 Đã ngắt {len(dropped)} kết nối LAN offline." if dropped else "✓ Không có máy LAN nào bị offline."
+            self.say(msg)
+            self.r.after(0, lambda m=msg: self.lan_status_lbl.config(text=m, fg=OK))
+        self.run_bg(w)
+
+    def act_update_software(self):
+        if not messagebox.askyesno(
+            "Cập nhật phần mềm CloudBlue Máy Thật",
+            "Tải bản mới nhất từ GitHub (gồm tích hợp Box P30 LAN, realphone, cloudphoned, cpapi, bluestream, bảng máy thật), "
+            "sao lưu bản cũ vào thư mục logs rồi khởi động lại 3 dịch vụ?",
+        ):
+            return
+
+        def w():
+            ts = time.strftime("%Y%m%d-%H%M%S")
+            bak_dir = os.path.join(LOGS, f"backup-update-{ts}")
+            os.makedirs(bak_dir, exist_ok=True)
+            changed = []
+            self_changed = False
+            self.say("🔄 Đang tải bản mới nhất từ GitHub…")
+            for rel, local in UPDATE_FILES:
+                try:
+                    data = fetch_github_file(rel, self.c)
+                    if local.endswith((".py", ".pyw")):
+                        ast.parse(data.decode("utf-8-sig"))
+                    dst = os.path.join(B, local)
+                    old = open(dst, "rb").read() if os.path.isfile(dst) else None
+                    if old == data:
+                        continue
+                    if old is not None:
+                        shutil.copy2(dst, os.path.join(bak_dir, local))
+                    tmp = dst + f".tmp.{os.getpid()}"
+                    with open(tmp, "wb") as f:
+                        f.write(data)
+                    os.replace(tmp, dst)
+                    changed.append(local)
+                    if local == "bang-may-that.pyw":
+                        self_changed = True
+                    self.say(f"  ✓ đã cập nhật {local} ({len(data):,} byte)")
+                except Exception as e:
+                    self.say(f"  ✗ lỗi tải {local}: {e}")
+            if not changed:
+                self.say("✓ Máy chủ đã đang ở bản mới nhất — không cần thay tệp nào.")
+                self.r.after(0, lambda: messagebox.showinfo("Cập nhật CloudBlue", "Máy chủ đã đang ở bản mới nhất!"))
+                return
+            self.say(f"✓ Đã cập nhật {len(changed)} tệp (bản cũ lưu ở {bak_dir}) → khởi động lại dịch vụ…")
+            self.restart_all()
+            note = (f"Đã cập nhật xong {len(changed)} tệp:\n• " + "\n• ".join(changed)
+                    + f"\n\nBản cũ sao lưu tại:\n{bak_dir}"
+                    + ("\n\n⚠ Bảng Máy Thật vừa có bản mới — hãy đóng (chọn Không khi hỏi thu nhỏ) rồi mở lại lối tắt « CloudBlue Máy Thật » để dùng giao diện mới." if self_changed else ""))
+            self.r.after(0, lambda n=note: messagebox.showinfo("Cập nhật xong", n))
+        self.run_bg(w)
 
     # ---- tiện ích
     def say(self, t):
@@ -610,12 +929,38 @@ class App:
         by_sr = {d.get("serial"): d for d in rows if d.get("serial")}
         for sr in sorted(set(devs) | set(by_sr)):
             d = by_sr.get(sr) or {}; a = devs.get(sr) or {}
-            usb = ("✓ đã cắm" if a.get("state") == "device" else "⚠ " + a.get("state", "")) if a else "✗ không thấy"
-            if a.get("state") == "unauthorized": usb = "⚠ bấm 'Cho phép' trên ĐT"
+            via = a.get("via") or "usb"
+            if a:
+                if a.get("state") == "device":
+                    if via == "lan":
+                        usb = f"🌐 LAN {a.get('ip') or a.get('target')}"
+                    elif via == "usb+lan":
+                        usb = f"🔌+🌐 USB+LAN {a.get('ip')}"
+                    else:
+                        usb = "🔌 USB · đã cắm"
+                elif a.get("state") == "unauthorized":
+                    usb = "⚠ bấm 'Cho phép' trên ĐT"
+                else:
+                    usb = ("🌐 " if via == "lan" else "⚠ ") + a.get("state", "")
+            else:
+                usb = "✗ không thấy"
             kho = ST_VN.get(d.get("status"), d.get("status") or "chưa vào kho")
             who = (("admin thử" if d.get("who") == "admin" else "⚠ KHÁCH" if d.get("who") == "KHÁCH" else d.get("who") or "")
                    + (" · hết " + local_time(d["exp"]) if d.get("exp") else "")) if d.get("phone_id") else "—"
-            self.tv.insert("", "end", values=(d.get("label") or a.get("model") or "?", sr[-8:], usb, kho, who))
+            sr_disp = sr if len(sr) <= 14 else sr[-10:]
+            self.tv.insert("", "end", values=(d.get("label") or a.get("model") or "?", sr_disp, usb, kho, who))
+        # Cập nhật bảng Tab 4 (Box P30 LAN)
+        if hasattr(self, "lan_tv"):
+            self.lan_tv.delete(*self.lan_tv.get_children())
+            for sr, a in sorted(devs.items()):
+                via = a.get("via") or "usb"
+                via_txt = "🌐 Box P30 LAN" if via == "lan" else ("🔌+🌐 USB + LAN" if via == "usb+lan" else "🔌 USB")
+                addr = (a.get("target") if via in ("lan", "usb+lan") and ":" in str(a.get("target") or "")
+                        else (f"{a['ip']}:{a.get('port') or 5555}" if a.get("ip") else "—"))
+                mac_raw = a.get("mac") or ""
+                mac_fmt = ":".join(mac_raw[i:i+2] for i in range(0, 12, 2)) if len(mac_raw) == 12 else "—"
+                st_txt = "✓ Sẵn sàng" if a.get("state") == "device" else f"⚠ {a.get('state') or '?'}"
+                self.lan_tv.insert("", "end", values=(sr, a.get("model") or "?", via_txt, addr, mac_fmt, st_txt))
 
     def on_close(self):
         extra = "\n⚠ Tab Nhận diện & Cài máy đang có thao tác chạy (Root / Chuẩn bị / Kiểm)." if (self.caimay and getattr(self.caimay, "working", False)) else ""

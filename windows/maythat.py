@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026120312
+# cb-gen: 2026121404
 # =====================================================================================================
 #  maythat.py — 📱 KẾT NỐI · KIỂM · CHUẨN BỊ ĐIỆN THOẠI THẬT / BOX PHONE (BlueReal) — CloudBlue 03/12l
 #
@@ -192,6 +192,8 @@ HOWTO = """CÁCH NỐI MÁY (làm 1 lần cho mỗi máy · Android 10 · 12 · 
   4. Cắm cáp USB có dây dữ liệu (không phải cáp chỉ sạc) vào máy chủ → trên máy tick "Luôn cho phép từ máy tính này" → Cho phép.
   BOX PHONE: cắm nguồn box + 1 cáp USB của box (hoặc hub của từng khay) vào máy chủ — mọi máy trong box hiện cùng lúc. Nên dùng hub USB có nguồn
        riêng; mỗi cổng USB 3.0 của máy chủ không nên gánh quá ~30 máy. ROM box thường đã bật sẵn Gỡ lỗi USB.
+  BOX P30 (USB + LAN / OTG): cắm dây mạng LAN từ Box P30 vào cùng Router/Switch với máy chủ, chuyển box sang chế độ OTG/LAN (cổng ADB 5555).
+       Chạy "maythat.py --lan" hoặc mở tab "🌐 Box P30 LAN" trong Bảng Máy Thật để tự quét dải IP và nối toàn bộ máy trong box.
   Windows không thấy máy nào: mở Device Manager — có dòng dấu ! vàng (ADB Interface / tên máy) → cài driver USB của hãng (tải ở trang chính hãng)."""
 
 
@@ -364,6 +366,13 @@ def main(argv=None):
         if only and not re.fullmatch(SERIAL_RX, only): raise ValueError("Số máy không hợp lệ.")
         adb = adb_exe()
         if not adb: raise ValueError("Không tìm thấy adb trên máy chủ này (C:\\blue\\platform-tools) — chạy Cập nhật máy chủ / lệnh A trước.")
+        if "--lan" in a or (not web and str(conf().get("REAL_LAN", "1")).strip().lower() not in ("0", "false", "off")):
+            try:
+                if B not in sys.path: sys.path.insert(0, B)
+                import reallan as _rl
+                _rl.scan_and_connect(cfg=conf(), adb_exe=adb, home=B, full=True, log=say if "--lan" in a else None)
+            except Exception:
+                pass
         if "--theo-doi" in a: watch(adb, apply); return 0
         rows, dups, summ, kho_ok = check_all(adb, apply, only, web)
         if "--json" in a:

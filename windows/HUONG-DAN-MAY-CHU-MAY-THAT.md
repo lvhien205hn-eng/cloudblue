@@ -224,3 +224,30 @@ Chế độ 1 chạm cho phép **mọi ứng dụng trên máy thật** (kể c�
 - **Tự thêm app mới (~30 giây):** khi bật, `cpapi` cấp policy `ALLOW` cho toàn bộ gói có `uid >= 10000` (trừ Magisk và CloudBlue Home), đặt `su_auto_response="2"` trong tệp preferences của app Magisk (`/data/user_de/0/com.topjohnwu.magisk/shared_prefs/com.topjohnwu.magisk_preferences.xml`, giữ nguyên chủ sở hữu, quyền `660`, nhãn SELinux rồi `am force-stop com.topjohnwu.magisk`), và ghi cờ vào `logs/real-rootall.json`. Mỗi vòng (~30 giây), `cloudphoned` quét các máy thật đang thuê có bật cờ và gọi `real_rootall_sync` để bổ sung policy `ALLOW` cho các app khách mới cài thêm — app mới cài xin root ngay trong 30 giây đầu có thể bị từ chối 1 lần, bấm lại sau ít giây là được. Lưu ý Magisk 31.1: daemon **từ chối im lặng** mọi app chưa có dòng `policies` (không hỏi app Magisk, khoá `su_auto_response` chỉ còn tác dụng với Magisk cũ) — nên chính policy `ALLOW` + vòng đồng bộ mới là thứ cấp root.
 - **Hết thuê tự thu hồi:** khi kết thúc lượt thuê, quy trình dọn máy (`real_do_wipe` → `soft_wipe` / `_magisk_lockdown`, và cả `real_wipe` khi `REAL_AUTO=0`) tự động xoá toàn bộ policies (`uid >= 10000`), đặt lại `root_access=2`, `su_auto_response=1`, đặt `su_auto_response="1"` trong tệp preferences của Magisk (tự từ chối, bỏ tự đồng ý), và xoá cờ trong `logs/real-rootall.json`. Bước tự kiểm (`verify`) sẽ chặn đưa máy về ✅ Sẵn sàng nếu còn sót quyền root hoặc cấu hình tự đồng ý.
 - **Rủi ro:** khi bật root toàn máy, **bất kỳ app nào** trên máy đều có thể lấy quyền root (`uid=0`), bao gồm tắt `cbguard`, vượt giới hạn % hiệu năng CPU/GPU, tắt nguồn hoặc sửa hệ thống. Chủ shop có thể tạm chặn toàn bộ quyền root máy thật bất cứ lúc nào bằng công tắc trên web ở mục 8.2.
+
+---
+
+## 9. Tích hợp LAN cho Box Phone Farm P30 (USB + OTG/LAN · 14/12d)
+
+Dòng **Box Phone Farm P30 / P30v4 (USB + LAN / OTG)** hỗ trợ 2 chế độ: **USB trực tiếp** và **LAN / OTG Ethernet** (mỗi main điện thoại nhận IP nội bộ qua chip USB-LAN tích hợp trên mạch box và mở cổng ADB TCP `5555`). CloudBlue Máy Thật (`reallan.py` + `cloudphoned` + `cpapi` + `bluestream` + `bang-may-that` + `cai-may-that` + `cbguard 14.12d`) hỗ trợ đầy đủ cả hai chế độ và chuyển đổi liền mạch:
+
+### 9.1 Cách hoạt động
+- **Tự quét & tự nối Box P30 LAN:** mỗi 30 giây `cloudphoned` kiểm tra lại các máy đã biết / bảng ARP và mỗi 60 giây tự quét dải LAN cục bộ tìm cổng ADB `5555` đang mở rồi gọi `adb connect` (bỏ qua hoàn toàn mọi giả lập `127.0.0.1` / `emulator-*` / `ro.kernel.qemu=1`).
+- **Không mất máy / không trùng máy khi đổi IP DHCP hoặc đổi USB ↔ LAN:** `reallan.py` đọc `ro.serialno` (dự phòng MAC `eth0` nếu ROM box trùng serial) để giữ **1 mã serial gốc duy nhất** trong kho `real_devices` và ánh xạ động sang `IP:5555` trong `logs/real-lan-map.json`. Khi Router cấp IP mới hoặc chuyển box từ USB sang LAN, khách đang thuê vẫn kết nối vào đúng máy đó.
+- **Giữ cổng 5555 sau khi khởi động lại (`cbguard 14.12d`):** trên máy đã root Magisk, khi có giao diện `eth0`/`usb0` hoặc tệp cờ `/data/adb/cb_lan_adb`, `cbguard.sh` tự đặt `service.adb.tcp.port=5555` sau mỗi lần reboot; đồng thời `usb_fix` tự bỏ qua để **không** ngắt kết nối USB OTG Ethernet của Box P30.
+
+### 9.2 Cách cài & sử dụng trên máy chủ Box P30
+1. **Cập nhật máy chủ:** mở **Bảng Máy Thật** (`bang-may-that.pyw`) bấm **🔄 Cập nhật** (hoặc chạy `sua-tat-ca.py` / bấm Cập nhật máy chủ từ trang Admin).
+2. **Nếu điện thoại trong Box P30 chưa mở sẵn cổng 5555:** để box ở chế độ **USB**, mở tab **🌐 Box P30 LAN** trong Bảng Máy Thật → bấm **⚡ Bật ADB LAN (5555) cho máy USB**.
+3. **Chuyển sang LAN / OTG:** cắm dây mạng RJ45 từ Box P30 vào cùng Router/Switch với máy chủ → chuyển Box P30 sang chế độ **OTG / LAN** → bấm **🔍 Quét Box P30 LAN ngay** (hoặc để `cloudphoned` tự quét sau ≤ 60 giây).
+4. **Cấu hình tuỳ chọn trong `cloudphone.conf`:**
+
+| Khoá | Mặc định | Ý nghĩa |
+|---|---|---|
+| `REAL_LAN` | `1` | Bật/tắt tự quét & kết nối Box P30 LAN (`0` = tắt). |
+| `REAL_LAN_SUBNETS` | *(trống — tự dò LAN)* | Dải IP cần quét, cách nhau bằng dấu phẩy (VD `192.168.1.0/24, 192.168.2.50-192.168.2.90`). |
+| `REAL_LAN_HOSTS` | *(trống)* | Danh sách IP cố định ưu tiên nối nhanh (VD `192.168.1.101, 192.168.1.102:5556`). |
+| `REAL_LAN_PORTS` | `5555` | Cổng ADB TCP cần quét (có thể nhiều cổng: `5555,5556`). |
+| `REAL_LAN_SCAN_S` | `60` | Chu kỳ quét toàn dải LAN (giây). |
+| `REAL_LAN_PREFER` | `0` | Đặt `1` để ưu tiên đường LAN nếu 1 máy nối song song cả USB và LAN. |
+
