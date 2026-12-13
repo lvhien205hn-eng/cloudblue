@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121209 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -18,6 +18,7 @@
 #  Web thẳng:   trình duyệt (web, iPhone) nối THẲNG vào chính cổng TLS của app: wss://dN.<miền>:STREAM_PORT/v2/stream —
 #               SNI dN.<miền> → chứng chỉ Let's Encrypt (tự xin / gia hạn bằng mã Cloudflare CF_DNS_TOKEN), tên tự trỏ IP nhà
 #               mạng; app nối bằng IP vẫn chứng chỉ tự ký cũ. Bật 1 lần: python bluestream.py --webdirect — bản 11/12b
+# 13/12a · #131: phiên đăng nhập bị xoá (khách đổi mật khẩu / đăng xuất thiết bị) → ngắt máy đang mở ≤ 20–35 giây (SQL v98 cb_session_alive)
 #  Chạy:  python bluestream.py            (bảng BlueRoblox tự chạy — dịch vụ "phat-hinh")
 #         python bluestream.py --selftest (máy Linux/thử: nguồn hình giả, không cần đăng nhập)
 #         python bluestream.py --upnp     (thử mở cổng trên modem bằng UPnP 1 lần, in kết quả — không chạy máy chủ)
@@ -626,6 +627,40 @@ def sb(method, path, body=None, token=None, timeout=15, extra=None):
 _ucache, _mcache = {}, {"t": 0, "v": {}}
 
 
+SESS_GONE = "Tài khoản vừa đổi mật khẩu hoặc đã đăng xuất khỏi mọi thiết bị — hãy đăng nhập lại."
+_SESS, _SESS_OFF = {}, [0.0]       # 13/12a · #131: session_id → (còn sống?, hết hạn đệm) · nghỉ hỏi tới lúc (máy chủ chưa chạy SQL v98)
+
+
+def _jwt_sid(token):
+    """13/12a · #131: mã phiên (session_id) trong token đăng nhập — token ĐÃ được /auth/v1/user kiểm ở whoami → đọc phần giữa là đủ."""
+    try:
+        p = token.split(".")[1]; p += "=" * (-len(p) % 4)
+        s = json.loads(base64.urlsafe_b64decode(p.encode()).decode()).get("session_id")
+        return s if isinstance(s, str) and re.fullmatch(r"[0-9a-fA-F-]{36}", s) else None
+    except Exception:
+        return None
+
+
+def _sess_alive(sid):
+    """13/12a · #131: phiên đăng nhập còn sống? True / False / None (không biết → KHÔNG ngắt oan). Hỏi SQL v98 cb_session_alive (khoá service),
+       đệm 15 giây / phiên. Máy chủ Supabase chưa chạy v98 (404 / 4xx) → nghỉ hỏi 10 phút."""
+    if not sid or SELFTEST: return None
+    now = time.time()
+    if now < _SESS_OFF[0]: return None
+    c = _SESS.get(sid)
+    if c and c[1] > now: return c[0]
+    try: v = sb("POST", "/rest/v1/rpc/cb_session_alive", {"p_sid": sid}, timeout=8)
+    except urllib.error.HTTPError as e:
+        if 400 <= e.code < 500 and e.code != 429: _SESS_OFF[0] = now + 600
+        return None
+    except Exception:
+        return None
+    if v is not True and v is not False: return None
+    if len(_SESS) > 5000: _SESS.clear()
+    _SESS[sid] = (v, now + 15)
+    return v
+
+
 def whoami(token):
     if not token or len(token) > 4096: return None
     k = hashlib.sha256(token.encode()).hexdigest(); now = time.time(); c = _ucache.get(k)
@@ -638,6 +673,7 @@ def whoami(token):
     except Exception: p = {}
     if p.get("locked"): return None
     me = {"uid": uid, "admin": False}
+    me["sid"] = _jwt_sid(token); me["role_admin"] = p.get("role") == "admin"            # 13/12a · #131
     if p.get("role") == "admin":            # 21.11l: admin = hàm SQL is_admin() của CHÍNH phiên này → đã bật xác minh 2 bước mà chưa nhập mã 6 số thì không phải admin
         try: me["admin"] = sb("POST", "/rest/v1/rpc/is_admin", {}, token=token) is True
         except Exception: me["admin"] = False                           # hỏi không được → không cho quyền admin (chặn chứ không mở)
@@ -687,6 +723,7 @@ def _share_now(pid, uid):
 def recheck(pid, me):
     """Phiên đang mở còn quyền không → None (còn) hoặc Deny (ngắt). Admin không bị kiểm."""
     if SELFTEST or not me or me.get("admin"): return None
+    if not me.get("role_admin") and _sess_alive(me.get("sid")) is False: return Deny("AUTH", SESS_GONE)      # 13/12a · #131: phiên đã bị đăng xuất → ngắt
     try: rows = sb("GET", f"/rest/v1/cloud_phones?id=eq.{pid}&select=user_id,locked,locked_until,lock_reason")
     except Exception: return None
     if rows is None: return None
@@ -819,6 +856,7 @@ def authorize(hello):
     if SELFTEST: return {"uid": "test", "admin": True}, {"id": pid, "name": "Máy thử", "container": "selftest", "port": 0, "android": "9", "status": "active"}
     me = whoami(hello.get("token") or "")
     if not me: raise Deny("AUTH", "Phiên đăng nhập hết hạn, hãy đăng nhập lại.")
+    if not me.get("admin") and not me.get("role_admin") and _sess_alive(me.get("sid")) is False: raise Deny("AUTH", SESS_GONE)   # 13/12a · #131
     cols = "id,user_id,name,container,port,node,status,locked,locked_until,lock_reason,android,fps"
     rows = None
     if time.time() > _REALCOL["off"]:                       # 28/11e (SQL v70): đơn máy THẬT có cột real_device

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121201 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -152,9 +152,17 @@ def whoami(token):
     except Exception:
         p = {}
     if p.get("locked"): return None
-    me = {"uid": uid, "admin": p.get("role") == "admin"}
+    adm = False
+    if p.get("role") == "admin":            # 13/12a · #131: quyền admin = hàm SQL is_admin() của CHÍNH phiên này (đã nhập mã 6 số) — như bluestream
+        try:
+            req = urllib.request.Request(SB + "/rest/v1/rpc/is_admin", data=b"{}", method="POST",
+                                         headers={"apikey": KEY, "Authorization": "Bearer " + token, "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=15) as r: adm = json.loads(r.read().decode() or "null") is True
+        except Exception:
+            adm = False                     # hỏi không được → không cho quyền admin (chặn chứ không mở)
+    me = {"uid": uid, "admin": adm}
     if len(_ucache) > 5000: _ucache.clear()
-    _ucache[token] = (me, now + 300)
+    _ucache[token] = (me, now + 60)         # 13/12a · #131: 300 → 60 giây (phiên bị đăng xuất hết dùng cpapi nhanh hơn)
     return me
 
 

@@ -100,6 +100,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_pc_keep.py .
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          python ..\.github\app-check\test_pc_sec.py .
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_android_swr.py ..
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_android_keep.py ..
@@ -127,6 +129,8 @@ jobs:
           python ..\.github\app-check\test_android_2k.py ..
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_android_fps.py ..
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python ..\.github\app-check\test_android_sec.py ..
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python ..\.github\app-check\test_audio_clients.py ..
           if ($LASTEXITCODE -ne 0) { exit 1 }

@@ -601,6 +601,31 @@ public final class Ui {
         d.show();
     }
 
+    /** 13/12a · #131: đổi User-Agent phiên đăng nhập thành nhãn dễ hiểu (cùng quy tắc với web). */
+    public static String uaLabel(String ua) {
+        String s = ua == null ? "" : ua.trim();
+        if (s.isEmpty()) return L("Thiết bị không rõ", "Unknown device");
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^BlueRobloxApp/([\\d.]+)").matcher(s);
+        if (m.find()) return "📱 " + L("App Android ", "Android app ") + m.group(1);
+        m = java.util.regex.Pattern.compile("^BlueRobloxPC/([\\d.]+)").matcher(s);
+        if (m.find()) return "💻 " + L("App máy tính ", "PC app ") + m.group(1);
+        String lo = s.toLowerCase(Locale.US);
+        String os = lo.contains("iphone") ? "iPhone"
+                : lo.contains("ipad") ? "iPad"
+                : lo.contains("android") ? "Android"
+                : lo.contains("windows") ? "Windows"
+                : (lo.contains("mac os x") || lo.contains("macintosh")) ? "Mac"
+                : lo.contains("cros") ? "Chromebook"
+                : lo.contains("linux") ? "Linux" : "";
+        String br = lo.contains("edg/") ? "Edge"
+                : (lo.contains("opr/") || lo.contains("opera")) ? "Opera"
+                : (lo.contains("crios") || lo.contains("chrome/")) ? "Chrome"
+                : (lo.contains("fxios") || lo.contains("firefox/")) ? "Firefox"
+                : lo.contains("safari/") ? "Safari" : L("Trình duyệt", "Browser");
+        String ic = ("iPhone".equals(os) || "iPad".equals(os) || "Android".equals(os)) ? "📱" : "💻";
+        return ic + " " + br + (os.isEmpty() ? "" : " · " + os);
+    }
+
     // ---------------- Bố cục xếp chip tự xuống dòng ----------------
     public static class Wrap extends ViewGroup {
         private final int gap;
