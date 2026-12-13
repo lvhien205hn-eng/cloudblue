@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121401 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121402 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -18,6 +18,12 @@
 #  Web thẳng:   trình duyệt (web, iPhone) nối THẲNG vào chính cổng TLS của app: wss://dN.<miền>:STREAM_PORT/v2/stream —
 #               SNI dN.<miền> → chứng chỉ Let's Encrypt (tự xin / gia hạn bằng mã Cloudflare CF_DNS_TOKEN), tên tự trỏ IP nhà
 #               mạng; app nối bằng IP vẫn chứng chỉ tự ký cũ. Bật 1 lần: python bluestream.py --webdirect — bản 11/12b
+# 14/12b · #145/#146: đo thực tế máy thật S25 Ultra 5G Viettel → khắc phục triệt để 4 nguyên nhân lag di động so với Wi-Fi:
+#               (1) cbrtc 14.12b: rải khung khoá I-frame êm (paceKeySpread ≤ 35 Mbps · lô 2 gói · ≤ 45 ms, chống burst 200+ Mbps làm trạm 4G/5G rớt gói) +
+#               giãn báo R_CONG "pli" ≥ 4 giây & đặt lại pliAt (diệt tận gốc vòng xoáy hạ 19 Mbps → 180 kbps dù băng thông ước lượng 30 Mbps) ·
+#               (2) nâng bitrate tức thì ngay khi vào UDP (t="on" → 3500 kbps 4G/5G · 4800 kbps Wi-Fi, hết 12 giây đầu mờ 592p & 15 FPS) ·
+#               (3) bộ đệm playout-delay 10,50 ms (giảm ½ độ trễ chống giật trên 4G/5G cho cảm giác mượt như Wi-Fi) ·
+#               (4) tăng tốc độ dò lên khi đường sạch (×1,28 / 3s) & thoát sớm chế độ giữ trần chậm sau 15 giây yên tuyệt đối (hết kẹt 5 phút)
 # 14/12a · #144: kết nối thế hệ mới chống lag & ping cao trên mạng di động 4G/5G — cbrtc 14.12a (Multi-TURN · TURNS TLS 5349/443 ·
 #               Cloudflare Realtime TURN Anycast = đường 1.1.1.1 tích hợp không cần cài app · DataChannel in_fast unordered cho vuốt/kéo) ·
 #               cấp ICE/TURN cho cả client · tự nâng cấp nóng P2P → Relay khi P2P bị bóp QoS (cứu cả iPhone Safari không gửi net="c") ·
@@ -4088,7 +4094,7 @@ class WSLink(Link):
 # Web không thấy hình UDP (mạng chặn UDP…) → tự về TCP như cũ. Tắt: STREAM_RTC=0 trong cloudphone.conf.
 # Cổng UDP: STREAM_RTC_PORT (mặc định = STREAM_PORT; TCP và UDP cùng số không đụng nhau) — UPnP tự mở thêm cổng UDP này trên modem.
 RTC_EXE = os.path.join(B, "cbrtc.exe")
-RTC_FILE = ("cbrtc.exe", "199d1e9ee49cd67df5fa05e825bd0d34")          # md5 ghim (nguồn windows/cbrtc/, Go + pion · 14/12a: Multi-TURN / TURNS TLS 5349-443 / Cloudflare TURN Anycast + DataChannel in_fast unordered · 13/12b: MTU 1100 an toàn 4G/5G + giãn PLI 800 ms + R_CONG "pli" + TURN VPS riêng 4G/5G · 10/12aa: TURN + R_CONG + path) — file lạ / sai bản không bao giờ chạy
+RTC_FILE = ("cbrtc.exe", "3737bfe25a18b665c4eefc98871861d0")          # md5 ghim (nguồn windows/cbrtc/, Go + pion · 14/12b: rải khung khoá I-frame êm + diệt vòng xoáy congPLI · 14/12a: Multi-TURN / TURNS TLS 5349-443 / Cloudflare TURN Anycast + DataChannel in_fast unordered · 13/12b: MTU 1100 an toàn 4G/5G + giãn PLI 800 ms + R_CONG "pli" + TURN VPS riêng 4G/5G · 10/12aa: TURN + R_CONG + path) — file lạ / sai bản không bao giờ chạy
 RTC_ON = WIN and str(C.get("STREAM_RTC", "1")).strip().lower() not in ("0", "off", "false", "no")
 RTC_UDP_PORT = _int_conf("STREAM_RTC_PORT", PORT)
 RTC_AUTO_KBPS = max(1500, _int_conf("STREAM_RTC_AUTO_KBPS", 6000))     # trần của Tự động khi hình đi UDP (TCP: theo mức, Cân bằng 3000)
@@ -4102,7 +4108,10 @@ def rtc_pd(v):
     except (TypeError, ValueError):
         return None
     return [a, b] if 0 <= a <= b <= 1000 else None
-RTC_PD = rtc_pd(C.get("STREAM_RTC_PD", "10,100"))
+RTC_PD = rtc_pd(C.get("STREAM_RTC_PD", "10,50"))
+RTC_ON_BOOST_CELL = max(1500, _int_conf("STREAM_RTC_ON_BOOST_CELL", 3500))  # 14/12b: vừa vào UDP trên 4G/5G → nhảy ngay lên 3500 kbps (60 FPS nét ngay, hết 12 giây đầu 15 FPS)
+RTC_ON_BOOST_WIFI = max(1500, _int_conf("STREAM_RTC_ON_BOOST_WIFI", 4800))  # 14/12b: vừa vào UDP trên Wi-Fi → nhảy ngay lên 4800 kbps
+RTC_PLI_CONG_GAP = max(1.0, float(C.get("STREAM_RTC_PLI_CONG_GAP", "4.0") or 4.0))  # 14/12b: giãn 2 lần hạ vì R_CONG "pli" ≥ 4 giây
 RTC_BLOAT_MS = max(40, _int_conf("STREAM_RTC_BLOAT_MS", 100))   # 06/12k: RTT vượt mức thấp nhất 30 giây qua chừng này ms = hàng chờ trạm 4G/5G đang dồn → hạ
 RTC_RTT_WIN = 30.0
 RTC_SGAP_S = 0.15                                                       # 06/12k: máy chủ ngừng gửi khung lâu hơn chừng này → app / web báo "đứng hình" ≠ mạng
@@ -5564,6 +5573,14 @@ class Session:
         elif t == "on" and self.rtc_sid and not self.rtc_on:
             self.rtc_on = True; self.rtc_on_t = time.time(); self.rtc_n += 1
             self.inflight.clear(); self.ack_pts = None              # hình không còn đi TCP → bỏ sổ ACK (không bỏ khung oan vì "app chậm")
+            # 14/12b · #145: lúc bắt tay TCP bị kìm ở RTC_INIT_KBPS (1500 kbps) để tránh dội ping → vừa lên UDP xong nhảy ngay lên mức mượt (60 FPS nét ngay, hết 12 giây đầu 15 FPS)
+            if not self.is_preview and not self.kbps_req and not self.last_cong and self.kbps_cap:
+                boost = RTC_ON_BOOST_CELL if getattr(self, "net", "") == "c" else RTC_ON_BOOST_WIFI
+                cur_k = int(self.kbps_cur or 0)
+                want_k = int(min(self.kbps_cap, boost))
+                if cur_k > 0 and want_k >= cur_k * 1.15:
+                    self.kbps_cur = want_k; self.rate_t = time.time()
+                    if not self.restart_req: self.restart_req = "quality"
             log(f"  {self.name}: hình đi đường UDP ✓ (web thấy hình sau {str(j.get('ms', '?'))[:8]} ms · {str(j.get('pair', ''))[:40]})")
         elif t == "off":
             w = str(j.get('why') or '?')[:60]
@@ -5671,7 +5688,7 @@ class Session:
         if stall: bad = True
         # 14/12a · #144: Auto-Relay Escalation — kể cả khi Client (iPhone Safari / Chrome 4G) không gửi net="c", nếu đang P2P (direct)
         # mà bị RTT > 120 ms hoặc mất gói ≥ 4% liên tục 3 giây → tự gửi S_RTC "reice" chuyển nóng sang Relay (TURN VPS / Cloudflare 1.1.1.1 / TURNS 443)
-        if (globals().get("RTC_AUTO_ESCALATE", True) and self.rtc_path == "direct"
+        if (globals().get("RTC_AUTO_ESCALATE", True) and getattr(self, "rtc_path", "") == "direct"
                 and not getattr(self, "_rtc_esc", False) and not getattr(self, "_force_vps", False) and has_cell_relay()):
             rtt_v = float(j.get("rtt") or 0)
             p2p_bad = (rtt_v > 120) or (loss >= 0.04) or stall
@@ -5726,10 +5743,16 @@ class Session:
         f = self._fq_get()
         if now - f["drop_t"] < RTC_CONG_GAP or now - self.rate_t < RTC_CONG_GAP: return
         why = str(j.get("why") or "gcc")
+        if why == "pli" and now - float(f.get("pli_t") or 0.0) < RTC_PLI_CONG_GAP: return
         try: dly = int(j.get("dly") or 0); sent = int(j.get("sent") or 0)
         except (TypeError, ValueError): return
-        tgt = cur * (0.65 if why == "pli" else 0.7 if why == "q" else 0.8)
-        if dly > 0 and why != "pli": tgt = min(tgt, dly * 0.9)
+        # 14/12b: khi GCC theo trễ vẫn báo dư băng thông (dly > cur) mà có bão PLI → hạ vừa (×0,78) thay vì ×0,65 liên hoàn về 180 kbps
+        if why == "pli":
+            tgt = cur * (0.78 if dly > cur else 0.65)
+            f["pli_t"] = now
+        else:
+            tgt = cur * (0.7 if why == "q" else 0.8)
+            if dly > 0: tgt = min(tgt, dly * 0.9)
         new = int(max(MIN_KBPS, cur * 0.5, tgt))
         if new >= cur * 0.95: return
         f.update(mod=0, good=0, ceil=cur, ceil_t=now, drop_t=now, drop_d=0, chk=False)
@@ -5812,6 +5835,13 @@ class Session:
             return True
         cap = int(self.kbps_cap or 0)
         step, every = (1.15, 5.0) if self.net == "c" else (1.25, 4.0)
+        # 14/12b: thoát sớm chế độ giữ trần / dò chậm 5 phút nếu đường đã yên tuyệt đối ≥ 15 giây liên tục (0% mất, trễ dồn < 15 ms)
+        if d < 15 and loss < 0.005:
+            f["clean_s"] = int(f.get("clean_s") or 0) + 1
+            if f["clean_s"] >= 15 and float(f.get("hold_u") or 0.0) > 0 and now >= float(f.get("hold_u") or 0.0):
+                f["hold_u"] = 0.0
+        else:
+            f["clean_s"] = 0
         if cap and cur < cap and f["good"] >= every and gap >= every and now - f["drop_t"] >= 10:
             new = int(min(cap, cur * step + 50))
             if f["ceil"] and now - f["ceil_t"] < 60: new = int(min(new, max(cur, f["ceil"] * 0.95)))

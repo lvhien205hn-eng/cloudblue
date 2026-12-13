@@ -411,7 +411,7 @@ func TestKeyRetryWhileWaiting(t *testing.T) {
 	srv.close(9, "xong")
 }
 
-// 13/12b · bão PLI (≥ 2 PLI trong 4 giây khi đang gửi ≥ 300 kbps) → báo R_CONG "pli" (chung khoảng cách 1500 ms với "gcc"/"q").
+// 14/12b · bão PLI (≥ 2 PLI trong 4 giây khi đang gửi ≥ 300 kbps) → báo R_CONG "pli", giãn ≥ 4 giây giữa 2 lần báo + đặt lại pliAt (chống vòng xoáy hạ về 180 kbps).
 func TestCongPLIStorm(t *testing.T) {
 	var c congState
 	c.gcc(smp(10_000, false, 3000, 2000)) // đang gửi 2000 kbps, RTT êm (không overuse)
@@ -422,18 +422,25 @@ func TestCongPLIStorm(t *testing.T) {
 		t.Fatal("PLI thứ 2 trong 4 giây khi đang gửi 2000 kbps phải báo R_CONG \"pli\"")
 	}
 	if c.pli(12_300) {
-		t.Fatal("chưa đủ 1500 ms từ lần báo trước — không báo lặp")
+		t.Fatal("chưa đủ 4 giây từ lần báo PLI trước + đã đặt lại pliAt — không báo lặp")
 	}
-	if !c.pli(13_100) {
-		t.Fatal("đủ 1500 ms và vẫn trong 4 giây từ PLI trước → phải báo lại")
+	if c.pli(13_500) {
+		t.Fatal("vẫn trong khoảng nghỉ 4 giây sau lần báo PLI trước — không hạ dồn về 180 kbps")
+	}
+	// Sau ≥ 4 giây mới tính cơn bão PLI mới (2 PLI liên tiếp)
+	if c.pli(16_000) {
+		t.Fatal("PLI đầu của đợt mới — chờ PLI thứ 2 mới báo")
+	}
+	if !c.pli(17_000) {
+		t.Fatal("đủ 4 giây + 2 PLI mới trong 4 giây → phải báo R_CONG \"pli\"")
 	}
 	// PLI cách xa > 4 giây → không tính bão
-	if c.pli(18_000) {
+	if c.pli(22_500) {
 		t.Fatal("PLI cách xa > 4 giây — không báo")
 	}
 	// Đang gửi < 300 kbps (màn đứng yên) → không báo
-	c.gcc(smp(18_500, false, 3000, 150))
-	if c.pli(19_000) {
+	c.gcc(smp(23_000, false, 3000, 150))
+	if c.pli(23_500) {
 		t.Fatal("đang gửi < 300 kbps — không báo")
 	}
 }

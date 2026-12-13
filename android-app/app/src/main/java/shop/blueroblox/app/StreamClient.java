@@ -668,8 +668,10 @@ public final class StreamClient {
         List<Path> out = new ArrayList<>();
         if (st == null) return out;
         JSONArray d = st.optJSONArray("direct");
+        boolean isCell = "c".equals(netTag());
         if (!cert.isEmpty() && d != null) {                           // không có mã chứng chỉ → bỏ đường trực tiếp
             for (int pass = 0; pass < 2; pass++) {
+                if (isCell && pass == 0) continue;                    // 14/12b: 4G/5G bỏ qua IP LAN 192.168.x.x (đỡ tốn 400 ms chờ vô ích mỗi lần mở)
                 for (int i = 0; i < d.length(); i++) {
                     JSONObject e = d.optJSONObject(i);
                     if (e == null) continue;
@@ -682,14 +684,16 @@ public final class StreamClient {
                 }
             }
         }
+        String wss = str(st, "wss").trim();                           // 14/12b: đường WSS qua VPS Việt Nam (r1.cloudblue.vn ~25 ms) ưu tiên trước Cloudflare
+        if (wss.startsWith("wss://") || wss.startsWith("ws://")) out.add(new Path(true, wss, 0, 5000, "wss"));
         String ws = str(st, "ws").trim();
-        if (ws.startsWith("wss://") || ws.startsWith("ws://")) out.add(new Path(true, ws, 0, 8000, "ws"));
+        if ((ws.startsWith("wss://") || ws.startsWith("ws://")) && !ws.equals(wss)) out.add(new Path(true, ws, 0, 8000, "ws"));
         String last = prefs.getString(pathKey(), "");
         // Cloudflare (ws) chỉ được đưa lên đầu khi đường trực tiếp đã hỏng trong 6 giờ qua (cùng máy chủ + loại mạng).
         // Trước đây app nhớ Cloudflare mãi mãi → modem mở cổng rồi vẫn đi đường vòng (trễ ~100 ms, giật).
         long age = System.currentTimeMillis() - prefs.getLong(failKey(), 0L);
         boolean wsFirst = age >= 0 && age < 6L * 3600_000L;
-        if (last.startsWith("d:") || ("ws".equals(last) && wsFirst)) {
+        if (last.startsWith("d:") || (("ws".equals(last) || "wss".equals(last)) && wsFirst)) {
             for (int i = 1; i < out.size(); i++) {
                 if (out.get(i).key.equals(last)) { out.add(0, out.remove(i)); break; }
             }
@@ -737,6 +741,7 @@ public final class StreamClient {
         dialing = raw;
         try {
             try { raw.setReceiveBufferSize(1 << 20); } catch (Exception ignored) { }
+            try { raw.setTrafficClass(0xB8); } catch (Exception ignored) { }
             raw.connect(new InetSocketAddress(p.host, p.port), p.timeout);
             if (closed) throw new IOException("closed");
             raw.setTcpNoDelay(true);
@@ -789,6 +794,7 @@ public final class StreamClient {
         Socket raw = new Socket();
         dialing = raw;
         try {
+            try { raw.setTrafficClass(0xB8); } catch (Exception ignored) { }
             raw.connect(new InetSocketAddress(host, port), p.timeout);
             if (closed) throw new IOException("closed");
             raw.setTcpNoDelay(true);

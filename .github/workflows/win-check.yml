@@ -192,6 +192,8 @@ jobs:
         run: python3 .github/win-check/test_1312b_4g.py
       - name: "14/12a — #144 kết nối thế hệ mới cho 4G/5G (cbrtc 14.12a Multi-TURN/TURNS/in_fast · cbquic UDP-443 XOR-FEC · Dual-Channel CTL · Auto-Relay reice · BBR)"
         run: python3 .github/win-check/test_1412a_4gv3.py
+      - name: "14/12b — #145/#146 đo thật S25 Ultra 5G (cbrtc 14.12b rải I-frame êm + diệt congPLI · bluestream nhảy bitrate ngay khi vào UDP + playout 10,50 + thoát giữ trần · App Android LowLatencyDecoding + GATHER_CONTINUALLY + WSS VN)"
+        run: python3 .github/win-check/test_1412b_s25u.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod
