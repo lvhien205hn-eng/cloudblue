@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121402 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121403 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -1434,6 +1434,7 @@ class Encoder:
         if self.enc == "nvenc":
             if vf: cmd += ["-vf", ",".join(vf)]
             cmd += ["-c:v", "h264_nvenc", "-preset", nvenc_preset(), "-tune", "ull", "-zerolatency", "1", "-delay", "0", "-rc", "cbr",
+                    "-spatial-aq", "1", "-aq-strength", "8",
                     "-profile:v", "baseline", "-bf", "0", "-g", gop, "-forced-idr", "1", "-strict_gop", "1",
                     "-b:v", f"{k}k", "-maxrate", f"{k}k", "-bufsize", buf]
         else:
@@ -3915,6 +3916,10 @@ def route_state(now=None):
     if vt: out["vt"] = dict(vt)
     if vt2h: out["vt2h"] = dict(vt2h)
     if _direct_ok_t > 0: out["dok"] = int(_direct_ok_t)
+    try:
+        cfb = cf_bw_snapshot(now)
+        if cfb: out["cf_bw"] = cfb                                     # 14/12c: lưu lượng 1.1.1.1 (Cloudflare TURN) trong tháng → Admin cộng gộp toàn dàn
+    except Exception: pass
     return out
 
 
@@ -4094,23 +4099,23 @@ class WSLink(Link):
 # Web không thấy hình UDP (mạng chặn UDP…) → tự về TCP như cũ. Tắt: STREAM_RTC=0 trong cloudphone.conf.
 # Cổng UDP: STREAM_RTC_PORT (mặc định = STREAM_PORT; TCP và UDP cùng số không đụng nhau) — UPnP tự mở thêm cổng UDP này trên modem.
 RTC_EXE = os.path.join(B, "cbrtc.exe")
-RTC_FILE = ("cbrtc.exe", "3737bfe25a18b665c4eefc98871861d0")          # md5 ghim (nguồn windows/cbrtc/, Go + pion · 14/12b: rải khung khoá I-frame êm + diệt vòng xoáy congPLI · 14/12a: Multi-TURN / TURNS TLS 5349-443 / Cloudflare TURN Anycast + DataChannel in_fast unordered · 13/12b: MTU 1100 an toàn 4G/5G + giãn PLI 800 ms + R_CONG "pli" + TURN VPS riêng 4G/5G · 10/12aa: TURN + R_CONG + path) — file lạ / sai bản không bao giờ chạy
+RTC_FILE = ("cbrtc.exe", "5769ea80ca102a80320a9e366b1310bc")          # md5 ghim (nguồn windows/cbrtc/, Go + pion · 14/12c: sửa lỗi timer Windows gây tràn hàng đệm ss.q + rải khung khoá 28 ms / 55 Mbps + báo dbytes/turn_src đếm băng thông 1.1.1.1 · 14/12b: rải khung khoá I-frame êm + diệt vòng xoáy congPLI · 14/12a: Multi-TURN / TURNS TLS 5349-443 / Cloudflare TURN Anycast + DataChannel in_fast unordered · 13/12b: MTU 1100 an toàn 4G/5G + giãn PLI 800 ms + R_CONG "pli" + TURN VPS riêng 4G/5G · 10/12aa: TURN + R_CONG + path) — file lạ / sai bản không bao giờ chạy
 RTC_ON = WIN and str(C.get("STREAM_RTC", "1")).strip().lower() not in ("0", "off", "false", "no")
 RTC_UDP_PORT = _int_conf("STREAM_RTC_PORT", PORT)
-RTC_AUTO_KBPS = max(1500, _int_conf("STREAM_RTC_AUTO_KBPS", 6000))     # trần của Tự động khi hình đi UDP (TCP: theo mức, Cân bằng 3000)
+RTC_AUTO_KBPS = max(1500, _int_conf("STREAM_RTC_AUTO_KBPS", 12000))    # 14/12c: trần của Tự động khi hình đi UDP lên 12 Mbps (nét Full HD / 2K ngay)
 RTC_START_KBPS = max(800, _int_conf("STREAM_RTC_START_KBPS", 3000))   # vừa lên UDP mà đang ở mức khởi đầu thấp → tăng 1 lần tới mức này
 def rtc_pd(v):
     """06/12k: "min,max" ms (STREAM_RTC_PD) → [min, max] gửi cbrtc (playout-delay: bộ đệm chống giật của trình duyệt / app Android
-       ≥ min và ≤ max ms). "off" / sai → None (cbrtc không gắn, như 06/12b). Mặc định 10,100: KHÔNG để min 0 — libwebrtc khi đó hiện
-       khung ngay khi đủ gói, bỏ đệm hẳn → đo Chrome thật trên 4G rung: trễ 56 → 28 ms nhưng giật gấp ~10 lần (app Android không tự chỉnh đệm)."""
+       ≥ min và ≤ max ms). "off" / sai → None (cbrtc không gắn, như 06/12b). Mặc định 10,35 (4G/5G) · Wi-Fi 0,20 (không đệm)."""
     try:
         a, b = [int(float(x)) for x in str(v).replace(" ", "").split(",")]
     except (TypeError, ValueError):
         return None
     return [a, b] if 0 <= a <= b <= 1000 else None
-RTC_PD = rtc_pd(C.get("STREAM_RTC_PD", "10,50"))
-RTC_ON_BOOST_CELL = max(1500, _int_conf("STREAM_RTC_ON_BOOST_CELL", 3500))  # 14/12b: vừa vào UDP trên 4G/5G → nhảy ngay lên 3500 kbps (60 FPS nét ngay, hết 12 giây đầu 15 FPS)
-RTC_ON_BOOST_WIFI = max(1500, _int_conf("STREAM_RTC_ON_BOOST_WIFI", 4800))  # 14/12b: vừa vào UDP trên Wi-Fi → nhảy ngay lên 4800 kbps
+RTC_PD = rtc_pd(C.get("STREAM_RTC_PD", "10,35"))
+RTC_PD_WIFI = rtc_pd(C.get("STREAM_RTC_PD_WIFI", "0,20"))              # 14/12c: Wi-Fi / LAN dùng đệm 0..20 ms (gần 0 độ trễ, không chờ jitter buffer)
+RTC_ON_BOOST_CELL = max(1500, _int_conf("STREAM_RTC_ON_BOOST_CELL", 5000))  # 14/12c: vừa vào UDP trên 4G/5G → nhảy ngay 5000 kbps (60 FPS nét ngay)
+RTC_ON_BOOST_WIFI = max(1500, _int_conf("STREAM_RTC_ON_BOOST_WIFI", 8000))  # 14/12c: vừa vào UDP trên Wi-Fi → nhảy ngay 8000 kbps (nét 2K tức thì)
 RTC_PLI_CONG_GAP = max(1.0, float(C.get("STREAM_RTC_PLI_CONG_GAP", "4.0") or 4.0))  # 14/12b: giãn 2 lần hạ vì R_CONG "pli" ≥ 4 giây
 RTC_BLOAT_MS = max(40, _int_conf("STREAM_RTC_BLOAT_MS", 100))   # 06/12k: RTT vượt mức thấp nhất 30 giây qua chừng này ms = hàng chờ trạm 4G/5G đang dồn → hạ
 RTC_RTT_WIN = 30.0
@@ -4240,6 +4245,152 @@ def _rtc_free_port():
 
 _CF_TURN_CACHE = {"t": 0.0, "ice": [], "err_t": 0.0}
 _CF_TURN_STUN = [{"urls": ["stun:stun.l.google.com:19302"]}, {"urls": ["stun:stun.cloudflare.com:3478"]}]
+_CF_SB_CACHE = {"t": 0.0, "id": "", "tok": "", "on": False, "mode": "cell", "quota_gb": 1000.0, "park_pct": 95.0, "offset_gb": 0.0, "offset_month": "", "fleet_gb": 0.0}
+CF_BW_F = os.path.join(B, "logs", "cf_turn_bw.json")
+_CF_BW = {"m": "", "bytes": 0, "sessions": 0, "flush_t": 0.0, "sids": set()}
+_CF_BW_LOCK = threading.Lock()
+
+
+def _cf_month(now=None):
+    """Tháng hiện tại theo giờ VN (UTC+7) dạng 'YYYY-MM'."""
+    t = time.time() if now is None else float(now)
+    return time.strftime("%Y-%m", time.gmtime(t + 7 * 3600))
+
+
+def _cf_bw_load(now=None):
+    mo = _cf_month(now)
+    with _CF_BW_LOCK:
+        if _CF_BW["m"] == mo:
+            return
+        _CF_BW["m"] = mo; _CF_BW["bytes"] = 0; _CF_BW["sessions"] = 0; _CF_BW["sids"].clear()
+        try:
+            d = json.load(open(CF_BW_F, encoding="utf-8"))
+            if isinstance(d, dict) and d.get("m") == mo:
+                _CF_BW["bytes"] = max(0, int(d.get("bytes") or 0))
+                _CF_BW["sessions"] = max(0, int(d.get("sessions") or 0))
+        except Exception:
+            pass
+
+
+def cf_bw_add(dbytes, sid=0, now=None):
+    """14/12c: cộng dồn lưu lượng đi qua Cloudflare 1.1.1.1 TURN (×1,08 tính thêm phần đầu gói RTP/SRTP/STUN để cảnh báo sớm)."""
+    try:
+        db = int(dbytes or 0)
+    except (TypeError, ValueError):
+        return
+    if db <= 0:
+        return
+    now = time.time() if now is None else float(now)
+    _cf_bw_load(now)
+    mo = _cf_month(now)
+    flush = False
+    with _CF_BW_LOCK:
+        if _CF_BW["m"] != mo:
+            _CF_BW["m"] = mo; _CF_BW["bytes"] = 0; _CF_BW["sessions"] = 0; _CF_BW["sids"].clear()
+        _CF_BW["bytes"] += int(db * 1.08)
+        if sid and sid not in _CF_BW["sids"]:
+            _CF_BW["sids"].add(sid)
+            _CF_BW["sessions"] += 1
+            if len(_CF_BW["sids"]) > 5000:
+                _CF_BW["sids"].clear()
+        if now - _CF_BW["flush_t"] >= 30.0:
+            _CF_BW["flush_t"] = now
+            snap = {"m": _CF_BW["m"], "bytes": _CF_BW["bytes"], "sessions": _CF_BW["sessions"], "t": int(now)}
+            flush = True
+    if flush:
+        try:
+            os.makedirs(os.path.dirname(CF_BW_F), exist_ok=True)
+            tmp = CF_BW_F + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(snap, f)
+            os.replace(tmp, CF_BW_F)
+        except Exception:
+            pass
+
+
+def cf_bw_snapshot(now=None):
+    """Bản tóm tắt lưu lượng 1.1.1.1 trong tháng hiện tại cho logs/routes.json → Admin cộng gộp mọi máy chủ."""
+    now = time.time() if now is None else float(now)
+    _cf_bw_load(now)
+    live = 0
+    try:
+        for x in list(SESSIONS.values()):
+            if not getattr(x, "closed", False) and getattr(x, "rtc_on", False) and getattr(x, "rtc_turn_src", "") == "cf":
+                live += 1
+    except Exception:
+        pass
+    with _CF_BW_LOCK:
+        gb = round(_CF_BW["bytes"] / 1e9, 3)
+        if gb <= 0 and live == 0 and _CF_BW["sessions"] == 0:
+            return None
+        return {"m": _CF_BW["m"], "gb": gb, "live": live, "s": _CF_BW["sessions"]}
+
+
+def _cf_turn_sync_sb(force=False):
+    """14/12c: đồng bộ cấu hình & mã 1.1.1.1 (Cloudflare Realtime TURN) từ Supabase (cloud_relay id=99 + settings.data.cf_turn) mỗi 60s.
+       Mã bí mật chỉ nằm trong cloud_relay (RLS chặn khách), KHÔNG nằm trong settings."""
+    now = time.time()
+    if not force and now - _CF_SB_CACHE["t"] < 60:
+        return _CF_SB_CACHE
+    _CF_SB_CACHE["t"] = now
+    if not SB or not KEY or SELFTEST:
+        return _CF_SB_CACHE
+    hdr = {"apikey": KEY, "Authorization": "Bearer " + KEY, "User-Agent": "CloudBlue/14.12c"}
+    try:
+        with urllib.request.urlopen(urllib.request.Request(SB + "/rest/v1/settings?id=eq.1&select=data", headers=hdr), timeout=6) as r:
+            rows = json.loads(r.read().decode("utf-8", "replace"))
+        cf = ((rows[0].get("data") or {}).get("cf_turn") if rows and isinstance(rows[0], dict) else None) or {}
+        if isinstance(cf, dict):
+            _CF_SB_CACHE["on"] = bool(cf.get("enabled"))
+            _CF_SB_CACHE["mode"] = "all" if str(cf.get("mode") or "") == "all" else "cell"
+            try: _CF_SB_CACHE["quota_gb"] = max(10.0, float(cf.get("quota_gb") or 1000.0))
+            except (TypeError, ValueError): _CF_SB_CACHE["quota_gb"] = 1000.0
+            try: _CF_SB_CACHE["park_pct"] = max(50.0, min(100.0, float(cf.get("park_pct") or 95.0)))
+            except (TypeError, ValueError): _CF_SB_CACHE["park_pct"] = 95.0
+            try: _CF_SB_CACHE["offset_gb"] = max(0.0, float(cf.get("offset_gb") or 0.0))
+            except (TypeError, ValueError): _CF_SB_CACHE["offset_gb"] = 0.0
+            _CF_SB_CACHE["offset_month"] = str(cf.get("offset_month") or "")
+    except Exception:
+        pass
+    try:
+        with urllib.request.urlopen(urllib.request.Request(SB + "/rest/v1/cloud_relay?id=eq.99&select=addr,token,host", headers=hdr), timeout=6) as r:
+            rows = json.loads(r.read().decode("utf-8", "replace"))
+        if rows and isinstance(rows[0], dict) and rows[0].get("host") == "cf-turn.cloudblue.invalid":
+            nid = str(rows[0].get("addr") or "").strip()
+            ntok = str(rows[0].get("token") or "").strip()
+            if (nid, ntok) != (_CF_SB_CACHE["id"], _CF_SB_CACHE["tok"]):
+                _CF_SB_CACHE["id"], _CF_SB_CACHE["tok"] = nid, ntok
+                _CF_TURN_CACHE["t"] = 0.0
+        else:
+            _CF_SB_CACHE["id"], _CF_SB_CACHE["tok"] = "", ""
+    except Exception:
+        pass
+    try:
+        mo = _cf_month(now)
+        with urllib.request.urlopen(urllib.request.Request(SB + "/rest/v1/cloud_nodes?select=metrics", headers=hdr), timeout=6) as r:
+            ns = json.loads(r.read().decode("utf-8", "replace"))
+        tot = 0.0
+        for nd in (ns or []):
+            cfb = ((nd.get("metrics") or {}).get("routes") or {}).get("cf_bw")
+            if isinstance(cfb, dict) and cfb.get("m") == mo:
+                tot += max(0.0, float(cfb.get("gb") or 0.0))
+        _CF_SB_CACHE["fleet_gb"] = tot
+    except Exception:
+        pass
+    return _CF_SB_CACHE
+
+
+def _cf_bw_over_quota(now=None):
+    """True khi tổng lưu lượng 1.1.1.1 tháng này (cả dàn + số bù) đã chạm ngưỡng tự dừng (mặc định 95% của 1000 GB)."""
+    mo = _cf_month(now)
+    _cf_bw_load(now)
+    with _CF_BW_LOCK:
+        loc_gb = _CF_BW["bytes"] / 1e9
+    quota = float(_CF_SB_CACHE.get("quota_gb") or 1000.0)
+    park = float(_CF_SB_CACHE.get("park_pct") or 95.0)
+    off = float(_CF_SB_CACHE.get("offset_gb") or 0.0) if _CF_SB_CACHE.get("offset_month") in ("", mo) else 0.0
+    used = max(loc_gb, float(_CF_SB_CACHE.get("fleet_gb") or 0.0)) + off
+    return quota > 0 and (used / quota) * 100.0 >= park
 
 
 def turn_rest_cred(key, ttl=86400, now=None):
@@ -4251,11 +4402,36 @@ def turn_rest_cred(key, ttl=86400, now=None):
 
 
 def _cf_turn_creds_cfg():
-    """Đọc CF_TURN_ID / CF_TURN_TOKEN từ cloudphone.conf (ưu tiên) hoặc từ settings.data.cf_turn trên Supabase."""
+    """Đọc CF_TURN_ID / CF_TURN_TOKEN từ cloudphone.conf (ưu tiên) hoặc từ Supabase (cloud_relay id=99 khi Admin bật 1.1.1.1).
+       Tự dừng khi băng thông tháng chạm ngưỡng park_pct (mặc định 95%) để không phát sinh phí vượt 1 TB."""
+    if _cf_bw_over_quota():
+        return "", ""
     cid = str(globals().get("CF_TURN_ID") or "").strip()
     tok = str(globals().get("CF_TURN_TOKEN") or "").strip()
     if cid and tok: return cid, tok
+    if _CF_SB_CACHE.get("on") and _CF_SB_CACHE.get("id") and _CF_SB_CACHE.get("tok"):
+        return _CF_SB_CACHE["id"], _CF_SB_CACHE["tok"]
     return "", ""
+
+
+def _is_priv_host(h):
+    """True nếu host là IPv4 mạng nội bộ (RFC1918 — dùng cho máy chủ cùng LAN với trạm nhà h1)."""
+    s = str(h or "").strip()
+    return bool(re.match(r"^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)", s))
+
+
+def _pub_turn_url(tu):
+    """Nếu RELAY_TURN trỏ IP LAN nội bộ của trạm nhà h1 → đổi sang IP công khai (RELAY_DIRECT) khi gửi cho khách ngoài mạng."""
+    if not tu.startswith("turn:"): return tu
+    rest = tu[5:]
+    hp, sep, q = rest.partition("?")
+    h, _, p = hp.rpartition(":")
+    if h and _is_priv_host(h):
+        rd = str(globals().get("RELAY_DIRECT") or "").strip()
+        pub_h = rd.rsplit(":", 1)[0].strip() if ":" in rd else rd
+        if pub_h and not _is_priv_host(pub_h):
+            return f"turn:{pub_h}:{p}" + (sep + q if sep else "")
+    return tu
 
 
 def cf_turn_ice(force=False):
@@ -4319,11 +4495,14 @@ def client_ice_servers(for_cell=False, now=None):
             u, p = turn_rest_cred(ttk, now=now)
             out.append({"urls": [tt], "username": u, "credential": p})
     else:
+        if _CF_SB_CACHE.get("mode") == "all" and _cf_turn_creds_cfg()[0]:
+            for cf in cf_turn_ice():
+                out.append(cf)
         tu = str(globals().get("RELAY_TURN") or "").strip()
         tk = str(globals().get("RELAY_TURN_KEY") or "").strip()
         if tu.startswith("turn:") and tk:
             u, p = turn_rest_cred(tk, now=now)
-            out.append({"urls": [tu], "username": u, "credential": p})
+            out.append({"urls": [_pub_turn_url(tu)], "username": u, "credential": p})
     return out
 
 
@@ -4394,7 +4573,10 @@ class RtcHub:
         fut = asyncio.get_running_loop().create_future()
         self.pend[sid] = fut; self.sess[sid] = s
         o = {"sdp": sdp, "kbps": int(kbps or 0)}
-        if RTC_PD: o["pd"] = RTC_PD                       # 06/12k: cbrtc 06.12k gắn playout-delay (bản cũ bỏ qua trường lạ)
+        is_cell = getattr(s, "net", "") == "c"
+        _pd_w = globals().get("RTC_PD_WIFI")
+        pd_use = RTC_PD if is_cell else (_pd_w if (RTC_PD is not None and _pd_w is not None) else RTC_PD)
+        if pd_use: o["pd"] = pd_use                       # 06/12k + 14/12c: Wi-Fi 0..20 ms (không đệm) · 4G/5G 10..35 ms
         if vps and "vpsrelay" in self.caps: o["vps"] = True  # 13/12b: khách 4G/5G → ưu tiên TURN VPS (ICETransportPolicyRelay)
         self._send(self.T_OFFER, sid, json.dumps(o).encode())
         try:
@@ -4879,7 +5061,8 @@ class Session:
             ri = globals().get("RTC_INIT_KBPS", 0)
             if (getattr(self, "want_rtc", False) and RTC_HUB.ready and not getattr(self, "rtc_on", False)
                     and not getattr(self, "_rtc_hs_off", False) and ri > 0):
-                k = min(k or ri, ri)
+                ri_use = ri if self.net == "c" else max(ri, 3500)      # 14/12c: Wi-Fi bắt đầu 3500 kbps (nét ngay khung đầu, không phải khởi động lại bộ nén)
+                k = min(k or ri_use, ri_use)
         return k
 
     def _adm(self):
@@ -4999,7 +5182,10 @@ class Session:
             fps = max(10, min(fps, cap))
         except (TypeError, ValueError): pass
         if self.kbps_req: kbps = max(300, min(20000, self.kbps_req))
-        elif self.rtc_on and self.q == "auto": kbps = max(kbps, RTC_AUTO_KBPS)   # 06/12a: đường UDP chịu tải tốt → Tự động được lên cao hơn (nét hơn)
+        elif self.rtc_on and self.q == "auto":
+            kbps = max(kbps, RTC_AUTO_KBPS)   # 06/12a + 14/12c: đường UDP chịu tải tốt → Tự động lên tới 12 Mbps + mở cỡ Full HD / 2K (hết mờ 592p)
+            if not self.a9:
+                maxh = max(maxh, REAL_UHD_MAXH if (self.phone or {}).get("real") else 1920)
         self.kbps_cap = kbps
         if self.kbps_cur is None or self.kbps_cur > kbps: self.kbps_cur = kbps
         kbps = self.kbps_cur                                   # tự hạ theo mạng khách (đo bằng ACK)
@@ -5355,7 +5541,7 @@ class Session:
                 while not self.aq.empty(): items.append(self.aq.get_nowait())
                 items = [x for x in items if x[0] == self.gen]
                 if not items: continue
-                if time.monotonic() - items[0][5] > (A9_QWAIT if self._a9slow() else 0.15):     # 27/11e: Android 9 (scrcpy) bỏ khung rất đắt → chịu lâu hơn
+                if time.monotonic() - items[0][5] > (A9_QWAIT if self._a9slow() else (0.045 if self.rtc_on else 0.15)):     # 14/12c: UDP bỏ khung chờ > 45 ms (không tích trễ 150 ms)
                     ki = max((i for i, x in enumerate(items) if x[2] and x[1] is not None), default=None)
                     if ki is None:
                         self.drop += len(items); self._dropx("q", len(items)); self.wait_key = True; self._congested(hard=True); continue
@@ -5674,6 +5860,13 @@ class Session:
                 self._vt_noted = True; vt_note(p)
         elif "path" not in j and not getattr(self, "_vt_noted", False):
             self._vt_noted = True; vt_note("udp")
+        tsrc = str(j.get("turn_src") or "")
+        if p == "turn" and tsrc:
+            self.rtc_turn_src = tsrc
+            if tsrc == "cf":
+                cf_bw_add(j.get("dbytes") or 0, getattr(self, "rtc_sid", 0), now)
+        elif p != "turn":
+            self.rtc_turn_src = ""
         cur = int(self.kbps_cur or self.kbps_cap or 0)
         loss = float(j.get("loss") or 0); bwe = int(j.get("bwe") or 0); sent = int(j.get("kbps") or 0)
         cs = self.rtc_cst or {}
@@ -5834,7 +6027,7 @@ class Session:
                 if len(f["cuts"]) >= 3: self._rtc_hold(f, now)            # 10/12ac: < 3 lần hạ → như cũ
             return True
         cap = int(self.kbps_cap or 0)
-        step, every = (1.15, 5.0) if self.net == "c" else (1.25, 4.0)
+        step, every = (1.25, 3.0) if self.net == "c" else (1.35, 2.5)
         # 14/12b: thoát sớm chế độ giữ trần / dò chậm 5 phút nếu đường đã yên tuyệt đối ≥ 15 giây liên tục (0% mất, trễ dồn < 15 ms)
         if d < 15 and loss < 0.005:
             f["clean_s"] = int(f.get("clean_s") or 0) + 1
@@ -5842,9 +6035,9 @@ class Session:
                 f["hold_u"] = 0.0
         else:
             f["clean_s"] = 0
-        if cap and cur < cap and f["good"] >= every and gap >= every and now - f["drop_t"] >= 10:
+        if cap and cur < cap and f["good"] >= every and gap >= every and now - f["drop_t"] >= 8:
             new = int(min(cap, cur * step + 50))
-            if f["ceil"] and now - f["ceil_t"] < 60: new = int(min(new, max(cur, f["ceil"] * 0.95)))
+            if f["ceil"] and now - f["ceil_t"] < 20: new = int(min(new, max(cur, f["ceil"] * 0.95)))
             hu = float(f.get("hold_u") or 0.0); probe = False
             if now < hu: new = min(new, int(f.get("hold_c") or new))       # 10/12ac: đang giữ trần (đường lên chập chờn) → không vượt
             elif hu and now - hu < 300:                                      # 10/12ac: hết giữ chưa quá 5 phút → dò chậm: +5% mỗi 20 giây (mốc riêng up_t)
@@ -6855,6 +7048,8 @@ def publish_loop(fp):
     warned = False; last = None
     while True:
         routes_write()                                    # 03/12m: sổ đường nối (không lỗi ra ngoài)
+        try: _cf_turn_sync_sb()                           # 14/12c: đồng bộ cấu hình 1.1.1.1 (Cloudflare TURN) & hạn mức toàn dàn mỗi 60s
+        except Exception: pass
         try:
             direct = []
             relay_now()                                   # 30/11a: vnrelay.py vừa ghi RELAY_* → dùng ngay ở vòng này

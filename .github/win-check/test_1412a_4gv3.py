@@ -55,12 +55,12 @@ print("1. cbrtc 14.12a — Multi-TURN · TURNS TLS · Cloudflare ICE · in_fast 
 cb_path = os.path.join(ROOT, "windows", "cbrtc.exe")
 cb_md5 = hashlib.md5(open(cb_path, "rb").read()).hexdigest() if os.path.isfile(cb_path) else ""
 ck('cbrtc 14.12a có caps multiice + infast + seTurnTLS + in_fast',
-   ('const VER = "14.12a"' in GO or 'const VER = "14.12b"' in GO) and '"multiice"' in GO and '"infast"' in GO
+   ('const VER = "14.12a"' in GO or 'const VER = "14.12b"' in GO or 'const VER = "14.12c"' in GO) and '"multiice"' in GO and '"infast"' in GO
    and 'dc.Label() != "in_fast"' in GO and 'seTurnTLS' in GO)
 ck("RTC_FILE khớp MD5 cbrtc.exe", cb_md5 and bs.RTC_FILE == ("cbrtc.exe", cb_md5), (bs.RTC_FILE, cb_md5))
 if os.name == "nt" and os.path.isfile(cb_path):
     r = subprocess.run([cb_path, "-version"], capture_output=True, text=True, timeout=10)
-    ck("cbrtc.exe -version báo 14.12a", r.returncode == 0 and ("14.12a" in r.stdout or "14.12b" in r.stdout), r.stdout + r.stderr)
+    ck("cbrtc.exe -version báo 14.12a", r.returncode == 0 and ("14.12a" in r.stdout or "14.12b" in r.stdout or "14.12c" in r.stdout), r.stdout + r.stderr)
 
 print("2. cbquic 14.12a — UDP 443 + XOR-FEC + Connection Migration")
 go_bin = shutil.which("go")
@@ -165,7 +165,7 @@ ck("vnrelay RELAY_KEYS có RELAY_TURN_TLS + RELAY_TURN_TLS_KEY",
 
 print("5. Web play.html (web-3.60) & App Android (RtcLink.java)")
 ck("play.html VER=web-3.60 · nút m-cell-on · Dual-WS CTL · in_fast · reice · RT.ice",
-   ('const VER = "web-3.60"' in PLAY or 'const VER = "web-3.61"' in PLAY) and 'id="m-cell-on"' in PLAY and 'function ctlStart(' in PLAY
+   ('const VER = "web-3.60"' in PLAY or 'const VER = "web-3.61"' in PLAY or 'const VER = "web-3.62"' in PLAY) and 'id="m-cell-on"' in PLAY and 'function ctlStart(' in PLAY
    and 'createDataChannel("in_fast"' in PLAY and 'j.t === "reice"' in PLAY and 'cfg.iceTransportPolicy = "relay"' in PLAY)
 ck("Android RtcLink.java nạp srvIce + srvRelay + TcpCandidatePolicy.ENABLED + in_fast + reice",
    'createDataChannel("in_fast"' in RTC_JAVA and '"reice".equals(t)' in RTC_JAVA
@@ -188,7 +188,7 @@ if node:
     ck(f"parse JS của play.html qua node --check ({len(scripts)} khối)", not bad, bad)
 
 print("6. sua-tat-ca + guard")
-ck("sua-tat-ca VER == '14/12a'", sua.VER in ("14/12a", "14/12b"), sua.VER)
+ck("sua-tat-ca VER == '14/12a'", sua.VER in ("14/12a", "14/12b", "14/12c"), sua.VER)
 r_g = subprocess.run([sys.executable, os.path.join(ROOT, ".github", "guard", "check.py")], capture_output=True, text=True, timeout=30)
 ck(".github/guard/check.py đạt 0 lỗi", r_g.returncode == 0, r_g.stdout + r_g.stderr)
 

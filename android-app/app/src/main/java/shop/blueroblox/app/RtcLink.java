@@ -209,7 +209,7 @@ final class RtcLink implements StreamClient.RtcBridge {
             AudioDeviceModule adm = null;
             try {
                 PeerConnectionFactory.InitializationOptions.Builder ib = PeerConnectionFactory.InitializationOptions.builder(app)
-                        .setFieldTrials("WebRTC-Video-LowLatencyDecoding/Enabled/WebRTC-Bwe-LossBasedBweV2/Enabled:true/")
+                        .setFieldTrials("WebRTC-Video-LowLatencyDecoding/Enabled/WebRTC-Bwe-LossBasedBweV2/Enabled:true/WebRTC-ZeroPlayoutDelay/min_pacing:0ms,max_decode_queue_size:3/")
                         .setEnableInternalTracer(false);
                 org.webrtc.NativeLibraryLoader ld = RtcLib.loader();        // 06/12f: bộ UDP đã tải (files/webrtc) — null = nạp từ APK như cũ
                 if (ld != null) ib.setNativeLibraryLoader(ld);

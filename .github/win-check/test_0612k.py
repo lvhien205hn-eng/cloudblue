@@ -78,8 +78,8 @@ ck('rtc_pd: "0,100" → [0, 100] · " 0 , 80 " → [0, 80] · "20,20" → [20, 2
    pd("0,100") == [0, 100] and pd(" 0 , 80 ") == [0, 80] and pd("20,20") == [20, 20] and pd("0.0,100.9") == [0, 100])
 ck('rtc_pd: "off" / "" / None / "100" / "0,100,5" / "50,10" (min > max) / "-1,10" / "0,2000" (> 1000) → None (không gắn, như 06/12b)',
    all(pd(x) is None for x in ("off", "", None, "100", "0,100,5", "50,10", "-1,10", "0,2000")))
-ck('mặc định STREAM_RTC_PD "10,100" (KHÔNG min 0) · RTC_BLOAT_MS ≥ 40 (mặc định 100) · cửa sổ RTT 30 giây',
-   ('RTC_PD = rtc_pd(C.get("STREAM_RTC_PD", "10,100"))' in BSS or 'RTC_PD = rtc_pd(C.get("STREAM_RTC_PD", "10,50"))' in BSS) and 'RTC_BLOAT_MS = max(40, _int_conf("STREAM_RTC_BLOAT_MS", 100))' in BSS
+ck('mặc định STREAM_RTC_PD "10,100" / "10,50" / "10,35" (KHÔNG min 0 cho 4G/5G) · RTC_BLOAT_MS ≥ 40 (mặc định 100) · cửa sổ RTT 30 giây',
+   ('RTC_PD = rtc_pd(C.get("STREAM_RTC_PD", "10,100"))' in BSS or 'RTC_PD = rtc_pd(C.get("STREAM_RTC_PD", "10,50"))' in BSS or 'RTC_PD = rtc_pd(C.get("STREAM_RTC_PD", "10,35"))' in BSS) and 'RTC_BLOAT_MS = max(40, _int_conf("STREAM_RTC_BLOAT_MS", 100))' in BSS
    and re.search(r"^RTC_RTT_WIN = 30\.0", BSS, re.M))
 
 # --- RtcHub.offer gửi pd và trả lại pd của cbrtc
@@ -269,9 +269,9 @@ def jsfn(name):
     return PH[i:j]
 ADJ = jsfn("rtcAdjJB")
 CAPM = re.search(r"^const RTC_JB_CAP = (\d+), RTC_JB_CAP_HI = (\d+);", PH, re.M)
-ck("RTC_JB_CAP = 60 · RTC_JB_CAP_HI = 100 (= playout-delay max) · rtcAdjJB kẹp theo cap (hết 150 / 250) · hạ sau 5 giây ổn",
-   CAPM and CAPM.groups() == ("60", "100") and "lossRate > 0.03 ? 250 : 150" not in ADJ and ADJ.count("Math.min(cap,") == 2
-   and "RT.jbGood >= 5)" in ADJ, (CAPM and CAPM.group(0), ADJ[:300]))
+ck("RTC_JB_CAP ≤ 60 · RTC_JB_CAP_HI ≤ 100 · rtcAdjJB kẹp theo cap (hết 150 / 250) · hạ nhanh sau ổn định",
+   CAPM and CAPM.groups() in (("60", "100"), ("35", "70")) and "lossRate > 0.03 ? 250 : 150" not in ADJ and ADJ.count("Math.min(cap,") == 2
+   and ("RT.jbGood >= 5)" in ADJ or "RT.jbGood >= 3)" in ADJ), (CAPM and CAPM.group(0), ADJ[:300]))
 ck("đổi phiên UDP → xoá sổ đứng hình (RT.frzAt = []) + mốc khung tới muộn (RT.fAt / fTs / lateT)",
    PH.count("RT.jb = 0; RT.jbGood = 0; RT.frzAt = []; RT.fAt = 0; RT.fTs = NaN; RT.lateT = 0; RT.lossT = 0;") == 2)
 FRM = jsfn("rtcFrame"); STS = PH[PH.index("async function rtcStats("):PH.index("function rtcLine(")]
@@ -313,25 +313,25 @@ if NODE:
     except Exception: o = {}
     ck("node: mạng sạch (jitter 2 ms) → đệm 0 suốt (Wi-Fi tốt: như cũ)", o.get("clean") == [0] * 12, (o, r.stderr[-400:]))
     ck("node: jitter 12–14 ms, mất < 1 % → chưa tăng (để Chrome tự lo trong khung 10…100 ms)", o.get("jit12") == [0, 0], o)
-    ck("node: jitter 16 ms → 3×16+20 = 68 → kẹp 60 · 4G rung 25–30 ms → 60 (06/12b: 95 → 110)",
-       o.get("jit16") == [60] and o.get("jit4g") == [60, 60, 60], o)
-    ck("node: 4G mất gói 8 % · RTT 180 → 60 (06/12b: 1,2×RTT… = 246 → kẹp 250)", o.get("loss") == [60], o)
-    ck("node: đứt quãng nặng (jitter 90 · mất 20 % · đứng hình) → 60 (trần)", o.get("bigjit") == [60], o)
+    ck("node: jitter 16 ms → kẹp trần 35 · 4G rung 25–30 ms → 35 (14/12c siêu thấp trễ)",
+       o.get("jit16") == [35] and o.get("jit4g") == [35, 35, 35], o)
+    ck("node: 4G mất gói 8 % · RTT 180 → kẹp 35 (trước 250 ms)", o.get("loss") == [35], o)
+    ck("node: đứt quãng nặng (jitter 90 · mất 20 % · đứng hình) → 35 (trần)", o.get("bigjit") == [35], o)
     ck("node: đứng hình mà mạng sạch (máy chủ đổi bitrate) → KHÔNG tăng đệm (như 06/12b)", o.get("frzClean") == [0], o)
     dc = o.get("decay") or []
-    ck("node: hết nghẽn → 5 giây ổn hạ 20 ms → 60 → 0 sau 15 giây (06/12b: 250 ms mất > 2 phút)",
-       len(dc) == 17 and dc[0] == 60 and dc[4] == 60 and dc[5] == 40 and dc[10] == 20 and dc[15] == 0 and dc[16] == 0, dc)
-    ck("node: đang bỏ khung (giải mã không kịp) → chưa hạ đệm", o.get("drop") == [60, 60, 60, 60, 60, 60, 60, 40], o)
-    ck("node: chỉ gọi rtcSetJB khi đổi số (không gọi thừa mỗi giây)", o.get("set") == [60], o)
-    ck("node: mạng rung + đứng hình 2 lần trong 30 giây dù đệm đã 60 → trần 100",
-       o.get("hi") == [60, 60, 60, 60, 100, 100, 100], o)
-    ck("node: chỉ 1 lần đứng hình ở trần → vẫn 60", o.get("hiOne") == [60] * 12, o)
-    ck("node: 2 lần đứng hình cách nhau > 30 giây → vẫn 60", set(o.get("hiSpread") or [0]) == {60}, o)
+    ck("node: hết nghẽn → 3 giây ổn hạ 15 ms → 35 → 0 sau 9 giây",
+       len(dc) == 17 and dc[0] == 35 and dc[2] == 35 and dc[3] == 20 and dc[6] == 5 and dc[9] == 0 and dc[16] == 0, dc)
+    ck("node: đang bỏ khung (giải mã không kịp) → chưa hạ đệm", o.get("drop") == [35, 35, 35, 35, 35, 20, 20, 20], o)
+    ck("node: chỉ gọi rtcSetJB khi đổi số (không gọi thừa mỗi giây)", o.get("set") == [35], o)
+    ck("node: mạng rung + đứng hình 2 lần trong 30 giây dù đệm đã 35 → trần 70",
+       o.get("hi") == [35, 35, 35, 35, 70, 70, 70], o)
+    ck("node: chỉ 1 lần đứng hình ở trần → vẫn 35", o.get("hiOne") == [35] * 12, o)
+    ck("node: 2 lần đứng hình cách nhau > 30 giây → vẫn 35", set(o.get("hiSpread") or [0]) == {35}, o)
     he = o.get("hiEnd") or []
-    ck("node: hết 30 giây không đứng hình → trần về 60 (giây xấu kế tiếp kéo 100 → 60)",
-       len(he) == 33 and he[1] == 60 and he[2] == 100 and he[30] == 100 and he[31] == 60 and he[32] == 60, he)
+    ck("node: hết 30 giây không đứng hình → trần về 35 (giây xấu kế tiếp kéo 70 → 35)",
+       len(he) == 33 and he[1] == 35 and he[2] == 70 and he[30] == 70 and he[31] == 35 and he[32] == 35, he)
     ck("node: đứng hình khi đệm CHƯA tới trần / mạng sạch → không tính (không nâng trần oan)",
-       o.get("frzLow") == [60, 60, 60] and o.get("frzClean2") == [60, 60, 60, 60], o)
+       o.get("frzLow") == [35, 35, 35] and o.get("frzClean2") == [35, 35, 35, 35], o)
 else:
     print("  – bỏ qua phần chạy JS (máy không có node)")
 if NODE:
@@ -387,7 +387,7 @@ gen = lambda s: int(re.search(r"cb-gen: (\d+)", s).group(1))
 sua = load_mod("sua_0612k", os.path.join("windows", "sua-tat-ca.py"))
 grd = load_mod("grd_0612k", os.path.join(".github", "guard", "check.py"))
 SUA = rd("windows", "sua-tat-ca.py")
-ck("sua-tat-ca VER 06/12k · cb-gen ≥ 2026120610 · lịch sử 06/12k", sua.VER in ("06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b") and gen(SUA) >= 2026120610 and "#        06/12k —" in SUA)
+ck("sua-tat-ca VER 06/12k · cb-gen ≥ 2026120610 · lịch sử 06/12k", sua.VER in ("06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c") and gen(SUA) >= 2026120610 and "#        06/12k —" in SUA)
 ck("bluestream cb-gen ≥ 2026120610 · dấu FILES (BS_SUB 06/12g) + MARK_RUN khớp",
    gen(BSS) >= 2026120610 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and 'log("' + sua.MARK_RUN["bluestream"] in BSS)

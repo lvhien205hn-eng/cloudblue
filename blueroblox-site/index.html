@@ -4005,6 +4005,28 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
           <div class="rv-card"><h4>📅 Hạn VPS</h4><div id="rv-exp-st"><div class="hint">Chưa nhập ngày hết hạn.</div></div></div>
         </div>
         <div class="rv-card"><h4>🖥️ Máy chủ đi qua VPS</h4><div id="rv-nodes"><div class="hint">Đang tải danh sách máy chủ…</div></div></div>
+        <div class="rv-card" id="cf-card">
+          <div class="gph" style="margin-bottom:8px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h4 style="margin:0">☁️ Đường mạng 1.1.1.1 (Cloudflare Realtime TURN — 1 TB/tháng miễn phí)</h4><span class="pill" id="cf-chip">Chưa bật</span></div><button class="btn ghost sm" type="button" id="cf-test">🔎 Kiểm tra 1.1.1.1</button></div>
+          <div id="cf-bw"><div class="hint">Chưa có lưu lượng 1.1.1.1 trong tháng này.</div></div>
+          <details class="rl-guide" style="margin-top:8px">
+            <summary>📖 Cách lấy mã 1.1.1.1 miễn phí 1.000 GB/tháng (làm 1 lần, mọi máy chủ tự nhận)</summary>
+            <ol>
+              <li>Vào <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener">dash.cloudflare.com</a> → menu trái chọn <b>Realtime</b> (hoặc <b>Calls</b>) → <b>TURN App</b> → <b>Create</b>.</li>
+              <li>Chép <b>TURN Token ID</b> và <b>API Token</b> dán vào 2 ô bên dưới rồi bấm <b>💾 Lưu 1.1.1.1</b>.</li>
+              <li>Khách 4G/5G sẽ tự đi thẳng đường xương sống <b>1.1.1.1 Anycast</b> mà không cần cài app 1.1.1.1; khi chạm ngưỡng băng thông tự dừng (mặc định 95%) hệ thống tự quay về <b>VPS nhà h1</b>, không phát sinh phí vượt mức.</li>
+            </ol>
+          </details>
+          <div class="f" id="cf-form" style="margin-top:10px;padding:12px;border:1px solid var(--ln);border-radius:10px">
+            <label style="display:flex;align-items:center;gap:8px;flex-direction:row"><input type="checkbox" id="cf-on" style="width:auto"><span><b>Bật đường 1.1.1.1</b> (mọi máy chủ tự đồng bộ ≤ 1 phút)</span></label>
+            <label>Phạm vi áp dụng<select id="cf-mode"><option value="cell">Chỉ 4G/5G &amp; khách lag (khuyên — tiết kiệm 1 TB)</option><option value="all">Tất cả khách (Wi-Fi + 4G/5G)</option></select></label>
+            <label>TURN Token ID<input id="cf-id" type="text" maxlength="128" autocomplete="off" placeholder="Để trống nếu giữ nguyên mã đã lưu"></label>
+            <label>API Token (lưu kín ở bảng riêng, khách không đọc được)<input id="cf-tok" type="password" maxlength="256" autocomplete="new-password" placeholder="Dán API Token mới khi cài / đổi mã"></label>
+            <label>Hạn mức tháng (GB)<input id="cf-quota" type="number" min="10" max="100000" step="10" value="1000"><span class="hint">Gói miễn phí Cloudflare = 1000 GB/tháng</span></label>
+            <label>Tự dừng về VPS nhà khi đạt (%)<input id="cf-park" type="number" min="50" max="100" step="1" value="95"><span class="hint">Chạm ngưỡng này tự ngừng cấp 1.1.1.1, tránh phát sinh phí</span></label>
+            <label>Bù số đã dùng tháng này (GB)<input id="cf-off" type="number" min="0" max="100000" step="1" value="0"><span class="hint">Dùng nếu muốn khớp số hiển thị trên Cloudflare Dashboard</span></label>
+            <div class="acts full" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="cf-save">💾 Lưu 1.1.1.1</button><button class="btn ghost sm" type="button" id="cf-clear">🗑️ Xoá mã</button><span class="hint" id="cf-msg"></span></div>
+          </div>
+        </div>
         <div class="rv-card" id="rl-card" hidden>
           <h4>🔀 Các trung chuyển (VPS + nhà)</h4>
           <details id="rl-guide" class="rl-guide">
@@ -13345,7 +13367,8 @@ function rlMultiDraw() {
   if (card) card.hidden = hide;
   box.hidden = hide;
   if (hide) { tb.innerHTML = ""; return; }
-  tb.innerHTML = RL_LIST.map(r => {
+  const visList = RL_LIST.filter(r => r && Number(r.id) !== 99 && String(r.host || "").toLowerCase() !== "cf-turn.cloudblue.invalid");
+  tb.innerHTML = visList.map(r => {
     const id = Number(r.id), isHome = r.kind === "home";
     const defLbl = isHome ? "Trung chuyển nhà" : `VPS #${id}`, lbl = r.label || defLbl;
     const nameHtml = RL_REN.id === id      // 12/12j · #126: ô đổi tên tại chỗ (Enter = lưu · Esc = huỷ · để trống = tên mặc định)
@@ -17042,44 +17065,110 @@ function rvNodesSum(nodes, nowMs) {
   }
   return { total: enabled.length, on, err, parked, off, down, reported: on.length + err.length };
 }
+function rvVpsOff(list) {
+  const src = Array.isArray(list) ? list : (Array.isArray(RL_LIST) ? RL_LIST : []);
+  if (!src.length) return false;
+  const vpsOn = src.some(r => r && r.kind !== "home" && Number(r.id) !== 99 && String(r.host || "").toLowerCase() !== "cf-turn.cloudblue.invalid" && r.enabled);
+  const homeOn = src.some(r => r && r.kind === "home" && r.enabled);
+  return !vpsOn && homeOn;
+}
+function cfCfg(site) {
+  const src = site !== undefined ? site : (typeof SITE !== "undefined" ? SITE : {});
+  const raw = src && src.cf_turn && typeof src.cf_turn === "object" ? src.cf_turn : {};
+  const q = Number(raw.quota_gb), pk = Number(raw.park_pct), off = Number(raw.offset_gb);
+  return {
+    enabled: !!raw.enabled,
+    has_key: !!raw.has_key,
+    id_hint: String(raw.id_hint || ""),
+    mode: raw.mode === "all" ? "all" : "cell",
+    quota_gb: isFinite(q) && q >= 10 && q <= 100000 ? q : 1000,
+    park_pct: isFinite(pk) && pk >= 50 && pk <= 100 ? pk : 95,
+    offset_gb: isFinite(off) && off >= 0 && off <= 100000 ? off : 0,
+    offset_month: String(raw.offset_month || ""),
+    updated_at: Number(raw.updated_at || 0) || 0,
+  };
+}
+function cfCalc(nodes, cfg, nowMs) {
+  const c = cfg && typeof cfg === "object" ? cfg : cfCfg();
+  const now = nowMs != null ? +nowMs : Date.now();
+  const vnMs = now + 7 * 3600000, vnD = new Date(vnMs);
+  const mo = `${vnD.getUTCFullYear()}-${String(vnD.getUTCMonth() + 1).padStart(2, "0")}`;
+  let meas = 0, live = 0, sess = 0;
+  const byNode = [];
+  for (const n of (Array.isArray(nodes) ? nodes : [])) {
+    const b = n && n.metrics && n.metrics.routes && n.metrics.routes.cf_bw;
+    if (!b || typeof b !== "object" || b.m !== mo) continue;
+    const gb = Math.max(0, Number(b.gb) || 0), lv = Math.max(0, Number(b.live) || 0), ss = Math.max(0, Number(b.s) || 0);
+    meas += gb; live += lv; sess += ss;
+    if (gb > 0 || lv > 0) byNode.push({ name: n.name || n.id, gb, live: lv });
+  }
+  const off = (!c.offset_month || c.offset_month === mo) ? c.offset_gb : 0;
+  const used = meas + off, quota = c.quota_gb || 1000;
+  const pct = quota > 0 ? (used / quota) * 100 : 0;
+  const left = Math.max(0, quota - used);
+  const mStart = Date.UTC(vnD.getUTCFullYear(), vnD.getUTCMonth(), 1);
+  const elapsed = Math.max((vnMs - mStart) / 86400000, 1);
+  const rate = used / elapsed;
+  const days = rate > 0 ? left / rate : null;
+  byNode.sort((a, b) => b.gb - a.gb);
+  return { month: mo, moNum: vnD.getUTCMonth() + 1, used, meas, off, quota, pct, left, rate, days, live, sess, park_pct: c.park_pct, byNode };
+}
+function cfAlerts(cfg, nodes, nowMs) {
+  const c = cfg && typeof cfg === "object" ? cfg : cfCfg();
+  if (!c.enabled || !c.has_key) return [];
+  const s = cfCalc(nodes, c, nowMs);
+  const out = [];
+  const pTxt = s.pct.toFixed(1).replace(".", ",");
+  const dTxt = s.days != null ? ` ≈ ${s.days.toFixed(1).replace(".", ",")} ngày` : "";
+  if (s.pct >= s.park_pct) {
+    out.push(["r", `☁️ <b>Đường 1.1.1.1 đã chạm ngưỡng tự dừng (${pTxt}% ≥ ${s.park_pct}%)</b> — đã dùng ${s.used.toFixed(1)} / ${s.quota} GB, hệ thống đã tự quay về VPS nhà h1. Đổi mã mới hoặc chờ sang tháng.`, "cf_bw"]);
+  } else if (s.pct >= 80 || (s.days != null && s.days < 3)) {
+    out.push(["y", `☁️ <b>Đường 1.1.1.1 băng thông cao (${pTxt}%)</b> — đã dùng ${s.used.toFixed(1)} / ${s.quota} GB (còn ${Math.round(s.left)} GB${dTxt}). Mở 📱 ĐT đám mây › 🛰 Trung chuyển để theo dõi.`, "cf_bw"]);
+  }
+  return out;
+}
 function rvAlerts(state) {
   const st = state && typeof state === "object" ? state : { j: RV_STATE.j, err: RV_STATE.err, cfg: rvCfg(), nodes: typeof NODES !== "undefined" ? NODES : [], nowMs: Date.now() };
   const cfg = st.cfg && typeof st.cfg === "object" ? st.cfg : rvCfg(st.site);
   const now = st.nowMs != null ? +st.nowMs : Date.now();
   const nodes = Array.isArray(st.nodes) ? st.nodes : [];
   const out = [];
-  const c = st.j != null ? rvCalc(st.j, cfg, now) : null;
-  if (st.err || (st.j != null && !c)) {
-    out.push(["r", "🛰 <b>VPS trung chuyển không trả lời</b> — có thể VPS tắt / hết băng thông / hết hạn. Mở 📱 ĐT đám mây › 🛰 VPS trung chuyển.", "down"]);
-  } else if (c) {
-    if (c.ageMin != null && c.ageMin > 40) {
-      out.push(["r", `🛰 <b>Số đo VPS trung chuyển đã cũ ${Math.round(c.ageMin)} phút</b> — bộ đếm trên VPS có thể đã dừng / VPS treo. Mở 📱 ĐT đám mây › 🛰 VPS trung chuyển.`, "stale"]);
+  const vpsOff = st.vpsOff !== undefined ? !!st.vpsOff : rvVpsOff(st.list);
+  const c = !vpsOff && st.j != null ? rvCalc(st.j, cfg, now) : null;
+  if (!vpsOff) {
+    if (st.err || (st.j != null && !c)) {
+      out.push(["r", "🛰 <b>VPS trung chuyển không trả lời</b> — có thể VPS tắt / hết băng thông / hết hạn. Mở 📱 ĐT đám mây › 🛰 VPS trung chuyển.", "down"]);
+    } else if (c) {
+      if (c.ageMin != null && c.ageMin > 40) {
+        out.push(["r", `🛰 <b>Số đo VPS trung chuyển đã cũ ${Math.round(c.ageMin)} phút</b> — bộ đếm trên VPS có thể đã dừng / VPS treo. Mở 📱 ĐT đám mây › 🛰 VPS trung chuyển.`, "stale"]);
+      }
+      if (c.quota > 0) {
+        const pTxt = c.pct.toFixed(1).replace(".", ",");
+        const dTxt = c.days != null ? ` ≈ ${c.days.toFixed(1).replace(".", ",")} ngày` : "";
+        if (c.pct >= 95) {
+          out.push(["r", `🛰 <b>VPS trung chuyển sắp hết băng thông (${pTxt}%)</b> — đã dùng ${Math.round(c.used)} / ${Math.round(c.quota)} GB (còn ${Math.round(c.left)} GB${dTxt}). Mở 📱 ĐT đám mây › 🛰 VPS trung chuyển.`, "bw"]);
+        } else if (c.pct >= 80 || (c.days != null && c.days < 3)) {
+          out.push(["y", `🛰 <b>VPS trung chuyển băng thông cao (${pTxt}%)</b> — đã dùng ${Math.round(c.used)} / ${Math.round(c.quota)} GB (còn ${Math.round(c.left)} GB${dTxt}). Mở 📱 ĐT đám mây › 🛰 VPS trung chuyển.`, "bw"]);
+        }
+      }
     }
-    if (c.quota > 0) {
-      const pTxt = c.pct.toFixed(1).replace(".", ",");
-      const dTxt = c.days != null ? ` ≈ ${c.days.toFixed(1).replace(".", ",")} ngày` : "";
-      if (c.pct >= 95) {
-        out.push(["r", `🛰 <b>VPS trung chuyển sắp hết băng thông (${pTxt}%)</b> — đã dùng ${Math.round(c.used)} / ${Math.round(c.quota)} GB (còn ${Math.round(c.left)} GB${dTxt}). Mở 📱 ĐT đám mây › 🛰 VPS trung chuyển.`, "bw"]);
-      } else if (c.pct >= 80 || (c.days != null && c.days < 3)) {
-        out.push(["y", `🛰 <b>VPS trung chuyển băng thông cao (${pTxt}%)</b> — đã dùng ${Math.round(c.used)} / ${Math.round(c.quota)} GB (còn ${Math.round(c.left)} GB${dTxt}). Mở 📱 ĐT đám mây › 🛰 VPS trung chuyển.`, "bw"]);
+    const ed = rvExpDays(cfg.exp, now);
+    if (ed != null) {
+      const dt = rvFmtDate(cfg.exp);
+      if (ed <= 3) {
+        const why = ed < 0 ? `ĐÃ HẾT HẠN ${-ed} ngày` : ed === 0 ? "HẾT HẠN HÔM NAY" : `sắp hết hạn — còn ${ed} ngày`;
+        out.push(["r", `🛰 <b>VPS trung chuyển ${why}</b> (${esc(dt)}). Mở 📱 ĐT đám mây › 🛰 VPS trung chuyển.`, "exp"]);
+      } else if (ed <= 7) {
+        out.push(["y", `🛰 <b>VPS trung chuyển sắp hết hạn — còn ${ed} ngày</b> (${esc(dt)}). Mở 📱 ĐT đám mây › 🛰 VPS trung chuyển.`, "exp"]);
       }
     }
   }
-  const ed = rvExpDays(cfg.exp, now);
-  if (ed != null) {
-    const dt = rvFmtDate(cfg.exp);
-    if (ed <= 3) {
-      const why = ed < 0 ? `ĐÃ HẾT HẠN ${-ed} ngày` : ed === 0 ? "HẾT HẠN HÔM NAY" : `sắp hết hạn — còn ${ed} ngày`;
-      out.push(["r", `🛰 <b>VPS trung chuyển ${why}</b> (${esc(dt)}). Mở 📱 ĐT đám mây › 🛰 VPS trung chuyển.`, "exp"]);
-    } else if (ed <= 7) {
-      out.push(["y", `🛰 <b>VPS trung chuyển sắp hết hạn — còn ${ed} ngày</b> (${esc(dt)}). Mở 📱 ĐT đám mây › 🛰 VPS trung chuyển.`, "exp"]);
-    }
-  }
+  out.push(...cfAlerts(cfCfg(st.site), nodes, now));
   const ns = rvNodesSum(nodes, now);
   if (ns.err.length >= 1) {
     const lv = ns.err.length >= 2 && ns.err.length * 2 >= ns.reported ? "r" : "y";
     const names = ns.err.map(x => esc(x.n.name)).join(", ");
-    out.push([lv, `🛰 <b>${ns.err.length}/${ns.reported} máy chủ lỗi đường VPS trung chuyển</b> (${names}). Mở 📱 ĐT đám mây › 🛰 VPS trung chuyển.`, "nodes"]);
+    out.push([lv, `🛰 <b>${ns.err.length}/${ns.reported} máy chủ lỗi đường trung chuyển</b> (${names}). Mở 📱 ĐT đám mây › 🛰 VPS trung chuyển.`, "nodes"]);
   }
   return out;
 }
@@ -17182,8 +17271,13 @@ function rvRender() {
     else { chip.className = "pill ok"; chip.textContent = "🟢 Ổn"; }
   }
   const bwEl = $("rv-bw");
+  const vpsOff = rvVpsOff();
   if (bwEl) {
-    if (RV_STATE.err) {
+    if (vpsOff) {
+      const hr = (RL_LIST || []).find(x => x && x.kind === "home" && x.enabled);
+      const gd = hr && hr.stat && typeof hr.stat.gb_day === "number" ? ` · hiện chạy ~${hr.stat.gb_day} GB/ngày` : "";
+      bwEl.innerHTML = `<div style="color:var(--ok);font-weight:700">🟢 Đang chạy VPS nhà (${esc((hr && hr.host) || "h1.cloudblue.vn")}) — không giới hạn băng thông</div><div class="hint" style="margin-top:4px">Đã tắt VPS thuê ngoài (r1) nên không tốn tiền băng thông VPSTTT${esc(gd)}.</div>`;
+    } else if (RV_STATE.err) {
       bwEl.innerHTML = `<div style="color:var(--bad);font-weight:700">🔴 Không đọc được bộ đếm</div><div class="hint" style="margin-top:4px">${esc(RV_STATE.err)}</div>`;
     } else if (RV_STATE.j) {
       const c = rvCalc(RV_STATE.j, cfg, now);
@@ -17212,6 +17306,9 @@ function rvRender() {
   }
   const expEl = $("rv-exp-st");
   if (expEl) {
+    if (vpsOff) {
+      expEl.innerHTML = `<div style="color:var(--ok);font-weight:700">🏠 VPS nhà tự vận hành (0đ băng thông)</div><div class="hint" style="margin-top:4px">VPS thuê ngoài đã tắt ở bảng Các trung chuyển bên dưới.</div>`;
+    } else {
     const ed = rvExpDays(cfg.exp, now);
     let html = "";
     if (ed == null) {
@@ -17225,7 +17322,9 @@ function rvRender() {
     if (cfg.prov) html += `<div class="hint" style="margin-top:4px">Nhà cung cấp: <b>${esc(cfg.prov)}</b></div>`;
     if (cfg.url) html += `<div style="margin-top:6px"><a class="btn ghost sm" href="${esc(cfg.url)}" target="_blank" rel="noopener">🌐 Mở trang quản lý VPS</a></div>`;
     expEl.innerHTML = html;
+    }
   }
+  cfRender();
   const ndEl = $("rv-nodes");
   if (ndEl) {
     const ns = rvNodesSum(NODES, now);
@@ -17296,8 +17395,120 @@ $("rv-reload") && ($("rv-reload").onclick = () => busy($("rv-reload"), async () 
   try { renderAlerts(); } catch (e) {}
 }));
 $("rv-copy") && ($("rv-copy").onclick = () => rvCopy());
+function cfRender() {
+  if (!$("cf-card")) return;
+  const c = cfCfg(), s = cfCalc(NODES, c);
+  const chip = $("cf-chip");
+  if (chip) {
+    if (!c.has_key) { chip.className = "pill"; chip.textContent = "⚪ Chưa nhập mã"; }
+    else if (!c.enabled) { chip.className = "pill"; chip.textContent = "⏸ Đang tắt"; }
+    else if (s.pct >= s.park_pct) { chip.className = "pill bad"; chip.textContent = `🔴 Đã dừng (${s.pct.toFixed(1)}%)`; }
+    else if (s.pct >= 80 || (s.days != null && s.days < 3)) { chip.className = "pill wt"; chip.textContent = `🟡 Cao (${s.pct.toFixed(1)}%)`; }
+    else { chip.className = "pill ok"; chip.textContent = `🟢 Đang bật${s.live ? ` · ${s.live} phiên` : ""}`; }
+  }
+  const bw = $("cf-bw");
+  if (bw) {
+    const pctStr = s.pct.toFixed(1).replace(".", ",");
+    const valTxt = `Tháng ${s.moNum}: ${s.used.toFixed(1)} / ${s.quota} GB (${pctStr}%)`;
+    const subTxt = s.left <= 0
+      ? `Đã chạm hạn mức (${s.rate.toFixed(1)} GB/ngày) · tự quay về VPS nhà h1 · đầu tháng sau tự về 0`
+      : `Còn ${s.left.toFixed(1)} GB${s.days != null ? ` ≈ ${s.days.toFixed(1).replace(".", ",")} ngày` : ""} (≈ ${s.rate.toFixed(1)} GB/ngày) · ${s.live} phiên đang đi 1.1.1.1 · ${s.sess} lượt tháng này · tự dừng ở ${s.park_pct}%`;
+    const topNodes = s.byNode.length ? `<div class="hint" style="margin-top:3px">Theo máy chủ: ${s.byNode.slice(0, 8).map(x => `${esc(x.name)} (${x.gb.toFixed(2)} GB${x.live ? ` · ${x.live} đang xem` : ""})`).join(" · ")}</div>` : "";
+    const keyHint = c.has_key ? `<div class="hint" style="margin-top:3px">Mã đã lưu: <code>${esc(c.id_hint || "đã có")}</code> · phạm vi: <b>${c.mode === "all" ? "Tất cả khách" : "Chỉ 4G/5G & khách lag"}</b></div>` : `<div class="hint" style="margin-top:3px">Chưa nhập mã 1.1.1.1 — hiện khách đang đi trực tiếp / VPS nhà h1.</div>`;
+    bw.innerHTML = nRow("Băng thông 1.1.1.1", esc(valTxt), s.pct, s.park_pct, "Cộng dồn từ mọi máy chủ (kèm bù số nếu nhập). Vàng từ 80%, tự dừng khi chạm ngưỡng.", 80)
+      + `<div class="hint" style="margin-top:6px">${esc(subTxt)}</div>` + keyHint + topNodes;
+  }
+}
+const CF_FIELDS = ["cf-on", "cf-mode", "cf-quota", "cf-park", "cf-off"];
+function cfFill(force) {
+  if (!$("cf-form")) return;
+  const c = cfCfg();
+  if ($("cf-on") && (force || !$("cf-on").dataset.dirty)) $("cf-on").checked = c.enabled;
+  if ($("cf-mode") && (force || !$("cf-mode").dataset.dirty)) $("cf-mode").value = c.mode;
+  if ($("cf-quota") && (force || !$("cf-quota").dataset.dirty)) $("cf-quota").value = String(c.quota_gb);
+  if ($("cf-park") && (force || !$("cf-park").dataset.dirty)) $("cf-park").value = String(c.park_pct);
+  if ($("cf-off") && (force || !$("cf-off").dataset.dirty)) $("cf-off").value = String(c.offset_gb);
+  if ($("cf-id")) $("cf-id").placeholder = c.has_key ? `Đã lưu (${c.id_hint}) — để trống nếu giữ nguyên` : "Dán TURN Token ID từ Cloudflare Realtime";
+}
+CF_FIELDS.forEach(id => { const el = $(id); if (el) el.addEventListener("change", () => { el.dataset.dirty = "1"; }); });
+function cfPickBase() {
+  const live = (Array.isArray(NODES) ? NODES : []).filter(n => n && rvNodeAge(n) <= 3 && typeof nrbNodeBase === "function" && nrbNodeBase(n));
+  const best = live.find(n => n.id !== "win90") || live[0];
+  return best ? nrbNodeBase(best) : "";
+}
+async function cfCall(payload, btn, busyTxt) {
+  const base = cfPickBase();
+  if (!base) throw new Error("Không thấy máy chủ nào đang trực tuyến để xử lý mã 1.1.1.1.");
+  const old = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = busyTxt; }
+  try {
+    return await cpapiCall("admin/cf-turn", { method: "POST", json: payload, base });
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = old; }
+  }
+}
+$("cf-test") && ($("cf-test").onclick = async () => {
+  const msg = $("cf-msg");
+  try {
+    const tid = ($("cf-id") && $("cf-id").value || "").trim(), tok = ($("cf-tok") && $("cf-tok").value || "").trim();
+    const r = await cfCall({ action: "test", turn_id: tid, turn_token: tok }, $("cf-test"), "⏳ Đang kiểm tra…");
+    const txt = `✅ 1.1.1.1 hoạt động tốt (${r.ms} ms · ${r.count} tuyến TURN Anycast).`;
+    if (msg) msg.textContent = txt;
+    toast(txt);
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    if (msg) msg.textContent = "✗ " + m;
+    toast("❌ Kiểm tra 1.1.1.1: " + m, 1);
+  }
+});
+$("cf-save") && ($("cf-save").onclick = async () => {
+  const msg = $("cf-msg");
+  const tid = ($("cf-id") && $("cf-id").value || "").trim(), tok = ($("cf-tok") && $("cf-tok").value || "").trim();
+  if ((tid && !tok) || (!tid && tok)) return toast("Cần nhập đủ cả TURN Token ID và API Token khi đổi mã.", 1);
+  const quota_gb = Number($("cf-quota").value || 1000), park_pct = Number($("cf-park").value || 95), offset_gb = Number($("cf-off").value || 0);
+  if (!isFinite(quota_gb) || quota_gb < 10 || quota_gb > 100000) return toast("Hạn mức 1.1.1.1 phải từ 10 đến 100.000 GB.", 1);
+  if (!isFinite(park_pct) || park_pct < 50 || park_pct > 100) return toast("Ngưỡng tự dừng phải từ 50% đến 100%.", 1);
+  if (!isFinite(offset_gb) || offset_gb < 0 || offset_gb > 100000) return toast("Số bù phải từ 0 đến 100.000 GB.", 1);
+  const payload = { action: "save", enabled: !!$("cf-on").checked, mode: $("cf-mode").value, quota_gb, park_pct, offset_gb };
+  if (tid && tok) { payload.turn_id = tid; payload.turn_token = tok; }
+  try {
+    const r = await cfCall(payload, $("cf-save"), "⏳ Đang lưu…");
+    if (r && r.cf_turn && typeof SITE === "object" && SITE) SITE.cf_turn = r.cf_turn;
+    if ($("cf-id")) $("cf-id").value = "";
+    if ($("cf-tok")) $("cf-tok").value = "";
+    CF_FIELDS.forEach(id => { const el = $(id); if (el) delete el.dataset.dirty; });
+    cfFill(true); cfRender();
+    try { renderAlerts(); } catch (e) {}
+    const txt = `✓ Đã lưu 1.1.1.1` + (r && r.test_ms != null ? ` (đã kiểm ${r.test_ms} ms)` : "") + ` — các máy chủ tự nhận trong ≤ 1 phút.`;
+    if (msg) msg.textContent = txt;
+    toast(txt);
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    if (msg) msg.textContent = "✗ " + m;
+    toast("❌ Lưu 1.1.1.1: " + m, 1);
+  }
+});
+$("cf-clear") && ($("cf-clear").onclick = async () => {
+  const msg = $("cf-msg");
+  try {
+    const r = await cfCall({ action: "clear" }, $("cf-clear"), "⏳ Đang xoá…");
+    if (r && r.cf_turn && typeof SITE === "object" && SITE) SITE.cf_turn = r.cf_turn;
+    if ($("cf-id")) $("cf-id").value = "";
+    if ($("cf-tok")) $("cf-tok").value = "";
+    CF_FIELDS.forEach(id => { const el = $(id); if (el) delete el.dataset.dirty; });
+    cfFill(true); cfRender();
+    try { renderAlerts(); } catch (e) {}
+    if (msg) msg.textContent = "Đã xoá mã 1.1.1.1 và tắt đường 1.1.1.1.";
+    toast("Đã xoá mã 1.1.1.1.");
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    if (msg) msg.textContent = "✗ " + m;
+    toast("❌ Xoá mã 1.1.1.1: " + m, 1);
+  }
+});
 function rvOpen() {
   rvFill(false);
+  cfFill(false);
   rvRender();
   const pNodes = loadNodes().catch(() => {}), pList = rlListLoad().catch(() => {});
   Promise.all([pNodes, pList]).then(() => { rlMultiDraw(); rvRender(); });
