@@ -55,19 +55,19 @@ SC_JAVA = rd("android-app", "app", "src", "main", "java", "shop", "blueroblox", 
 print("1. cbrtc 14.12b — rải khung khoá I-frame êm + diệt vòng xoáy congPLI + MD5")
 cb_path = os.path.join(ROOT, "windows", "cbrtc.exe")
 cb_md5 = hashlib.md5(open(cb_path, "rb").read()).hexdigest() if os.path.isfile(cb_path) else ""
-ck('cbrtc 14.12b có paceKeySpread + paceKeyBatch + pliCongGapMs',
-   'const VER = "14.12b"' in GO and 'func paceKeySpread(' in GO and 'paceKeyBatch  = 2' in GO and 'pliCongGapMs  = 4000' in GO)
-ck("RTC_FILE khớp MD5 cbrtc.exe 14.12b", cb_md5 and bs.RTC_FILE == ("cbrtc.exe", cb_md5), (bs.RTC_FILE, cb_md5))
+ck('cbrtc 14.12b+ có paceKeySpread + paceKeyBatch + pliCongGapMs',
+   ('const VER = "14.12b"' in GO or 'const VER = "14.12c"' in GO) and 'func paceKeySpread(' in GO and re.search(r'paceKeyBatch\s*=\s*[26]', GO) and 'pliCongGapMs  = 4000' in GO)
+ck("RTC_FILE khớp MD5 cbrtc.exe 14.12b+", cb_md5 and bs.RTC_FILE == ("cbrtc.exe", cb_md5), (bs.RTC_FILE, cb_md5))
 if os.name == "nt" and os.path.isfile(cb_path):
     r = subprocess.run([cb_path, "-version"], capture_output=True, text=True, timeout=10)
-    ck("cbrtc.exe -version báo 14.12b", r.returncode == 0 and "14.12b" in r.stdout, r.stdout + r.stderr)
+    ck("cbrtc.exe -version báo 14.12b+", r.returncode == 0 and ("14.12b" in r.stdout or "14.12c" in r.stdout), r.stdout + r.stderr)
 
-print("2. bluestream 14/12b — nhảy bitrate ngay khi vào UDP · RTC_PD 10,50 · chống vòng xoáy PLI · thoát sớm giữ trần")
-ck("RTC_PD mặc định [10, 50] · RTC_ON_BOOST_CELL=3500 · RTC_ON_BOOST_WIFI=4800",
-   bs.RTC_PD == [10, 50] and bs.RTC_ON_BOOST_CELL == 3500 and bs.RTC_ON_BOOST_WIFI == 4800,
+print("2. bluestream 14/12b+ — nhảy bitrate ngay khi vào UDP · RTC_PD · chống vòng xoáy PLI · thoát sớm giữ trần")
+ck("RTC_PD ≤ [10, 50] · RTC_ON_BOOST_CELL ≥ 3500 · RTC_ON_BOOST_WIFI ≥ 4800",
+   bs.RTC_PD in ([10, 50], [10, 35]) and bs.RTC_ON_BOOST_CELL >= 3500 and bs.RTC_ON_BOOST_WIFI >= 4800,
    (bs.RTC_PD, bs.RTC_ON_BOOST_CELL, bs.RTC_ON_BOOST_WIFI))
 
-# Test boost on UDP t="on" for 4G/5G (1500 -> 3500) and Wi-Fi (1500 -> 4800)
+# Test boost on UDP t="on" for 4G/5G and Wi-Fi
 def make_on_sess(net="c", cur=1500, cap=20000):
     return types.SimpleNamespace(
         name="s25u", net=net, is_preview=False, kbps_req=0, last_cong=0.0,
@@ -78,13 +78,13 @@ def make_on_sess(net="c", cur=1500, cap=20000):
 
 sc = make_on_sess("c", 1500, 20000)
 bs.Session._rtc_msg(sc, json.dumps({"t": "on", "ms": 380}).encode())
-ck("4G/5G vừa vào UDP (t='on') → nhảy ngay 1500 → 3500 kbps (60 FPS nét ngay)",
-   sc.rtc_on is True and sc.kbps_cur == 3500 and sc.restart_req == "quality", (sc.rtc_on, sc.kbps_cur, sc.restart_req))
+ck("4G/5G vừa vào UDP (t='on') → nhảy ngay ≥ 3500 kbps (60 FPS nét ngay)",
+   sc.rtc_on is True and sc.kbps_cur == bs.RTC_ON_BOOST_CELL and sc.restart_req == "quality", (sc.rtc_on, sc.kbps_cur, sc.restart_req))
 
 sw = make_on_sess("w", 1500, 20000)
 bs.Session._rtc_msg(sw, json.dumps({"t": "on", "ms": 180}).encode())
-ck("Wi-Fi vừa vào UDP (t='on') → nhảy ngay 1500 → 4800 kbps",
-   sw.rtc_on is True and sw.kbps_cur == 4800 and sw.restart_req == "quality", (sw.rtc_on, sw.kbps_cur, sw.restart_req))
+ck("Wi-Fi vừa vào UDP (t='on') → nhảy ngay ≥ 4800 kbps",
+   sw.rtc_on is True and sw.kbps_cur == bs.RTC_ON_BOOST_WIFI and sw.restart_req == "quality", (sw.rtc_on, sw.kbps_cur, sw.restart_req))
 
 # Test _rtc_cong("pli") cooldown 4s + gentle cut (0.78) when dly > cur
 now = time.time()
@@ -145,8 +145,8 @@ ck("StreamClient.java: 4G/5G bỏ IP LAN · ưu tiên WSS VPS Việt Nam trướ
    'if (isCell && pass == 0) continue;' in SC_JAVA
    and 'String wss = str(st, "wss").trim();' in SC_JAVA
    and 'setTrafficClass(0xB8)' in SC_JAVA)
-ck("play.html web-3.61: khung đầu RT.n>=1 · lùi ALL khi RT.relay lỗi",
-   'const VER = "web-3.61"' in PLAY and 'if (RT.n >= 1)' in PLAY
+ck("play.html web-3.61+: khung đầu RT.n>=1 · lùi ALL khi RT.relay lỗi",
+   ('const VER = "web-3.61"' in PLAY or 'const VER = "web-3.62"' in PLAY) and 'if (RT.n >= 1)' in PLAY
    and 'if (had && RT.relay && !was)' in PLAY)
 
 node = shutil.which("node")
@@ -166,7 +166,7 @@ if node:
     ck(f"parse JS của play.html web-3.61 qua node --check ({len(scripts)} khối)", not bad, bad)
 
 print("4. sua-tat-ca VER 14/12b + guard")
-ck("sua-tat-ca VER == '14/12b'", sua.VER == "14/12b", sua.VER)
+ck("sua-tat-ca VER == '14/12b+'", sua.VER in ("14/12b", "14/12c"), sua.VER)
 r_g = subprocess.run([sys.executable, os.path.join(ROOT, ".github", "guard", "check.py")], capture_output=True, text=True, timeout=30)
 ck(".github/guard/check.py đạt 0 lỗi", r_g.returncode == 0, r_g.stdout + r_g.stderr)
 

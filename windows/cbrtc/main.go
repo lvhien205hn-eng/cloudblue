@@ -46,20 +46,21 @@ import (
 	"github.com/pion/webrtc/v4"
 )
 
-const VER = "14.12b"
+const VER = "14.12c"
 
 // Thông số rải gói đều (pacing) cho khung lớn
 const (
-	frameQCap     = 6                    // sức chứa kênh đệm khung mỗi phiên
-	paceMTU       = 1100                 // 13/12b: cỡ tối đa 1 gói RTP — an toàn cho MTU 1280 byte của 4G/5G (464XLAT IPv6 + PPPoE + TURN + SRTP + ext < 1280)
-	paceImmediate = 8                    // khung ≤ 8 gói → gửi ngay không rải
-	paceBatch     = 6                    // số gói mỗi lô khi rải khung P
-	paceKeyBatch  = 2                    // 14/12b: khung khoá (I-frame) rải lô nhỏ 2 gói (~2.2 KB) tránh dội burst 100+ Mbps gây rớt gói ở trạm 4G/5G
-	paceMinRate   = 8_000_000.0          // tốc độ rải tối thiểu 8 Mbps
-	paceKeyMaxRate = 35_000_000.0        // 14/12b: trần tốc độ rải khung khoá (chống dội 200+ Mbps khi phát 2K trên 4G/5G)
-	paceMinCap    = 6 * time.Millisecond // giới hạn thời gian rải tối thiểu
-	paceMaxCap    = 30 * time.Millisecond
-	paceKeyMaxCap = 45 * time.Millisecond // 14/12b: cho phép rải khung khoá lớn tới 45 ms khi hàng chờ rỗng
+	frameQCap      = 6                    // sức chứa kênh đệm khung mỗi phiên
+	paceMTU        = 1100                 // 13/12b: cỡ tối đa 1 gói RTP — an toàn cho MTU 1280 byte của 4G/5G (464XLAT IPv6 + PPPoE + TURN + SRTP + ext < 1280)
+	paceImmediate  = 8                    // khung ≤ 8 gói → gửi ngay không rải
+	paceBatch      = 6                    // số gói mỗi lô khi rải khung P
+	paceKeyBatch   = 6                    // 14/12c: lô 6 gói (~6.6 KB) tránh 70 nhịp hẹn giờ trên Windows gây tràn hàng đệm ss.q (04:14:38) mà vẫn rải êm không burst
+	paceMinRate    = 8_000_000.0          // tốc độ rải tối thiểu 8 Mbps
+	paceKeyMaxRate = 55_000_000.0         // 14/12c: 55 Mbps giúp khung khoá 2K (150 KB) gửi gọn ~22 ms, không chặn khung P kế tiếp
+	paceMinCap     = 6 * time.Millisecond // giới hạn thời gian rải tối thiểu
+	paceMaxCap     = 30 * time.Millisecond
+	paceKeyMaxCap  = 28 * time.Millisecond // 14/12c: rải khung khoá tối đa 28 ms (trước 45 ms gây tràn hàng đệm 6 khung ở 60-120 FPS)
+	paceMinSleep   = 700 * time.Microsecond // 14/12c: dưới 0.7 ms không gọi NewTimer (Windows timer overshoot 1-2 ms/nhịp)
 )
 
 // 06/12k · PLAYOUT-DELAY (RTP header extension của WebRTC): máy chủ báo trình duyệt / app Android "đệm chống giật ≥ min, ≤ max ms"
@@ -598,9 +599,18 @@ func (s *server) statsLoop(ss *sess) {
 				st["dly"] = g.dly // 10/12aa: mục tiêu theo trễ của GCC (kbps) — thấp hơn bwe nhiều = hàng chờ trạm đang dồn
 			}
 		}
-		st["path"] = ss.path() // 10/12aa: "turn" · "frp" · "direct" · "" (chưa nối)
+		path, relIP := ss.pathInfo()
+		st["path"] = path // 10/12aa: "turn" · "frp" · "direct" · "" (chưa nối)
+		if path == "turn" {
+			st["turn_src"] = s.turnSource(relIP) // 14/12c: "cf" (Cloudflare 1.1.1.1) | "own" (h1/r1) để đếm băng thông 1.1.1.1
+		}
 		b := ss.bytes.Load()
-		st["kbps"] = (b - lastBytes) * 8 / 1000
+		db := b - lastBytes
+		if db < 0 {
+			db = 0
+		}
+		st["kbps"] = db * 8 / 1000
+		st["dbytes"] = db // 14/12c: số byte hình vừa đẩy trong 1 giây qua
 		lastBytes = b
 		for _, v := range ss.pc.GetStats() {
 			switch x := v.(type) {
@@ -633,25 +643,48 @@ func (s *server) statsLoop(ss *sess) {
 	}
 }
 
-// path: đường hình của phiên theo cặp ứng viên ICE đang dùng — "turn" (ứng viên của ta là relay: UDP thật qua VPS) · "frp" (khách
-// hiện ra là 127.x = gói đi qua frpc, UDP nhét trong TCP) · "direct" · "" (chưa nối / không đọc được).
-func (ss *sess) path() string {
+// pathInfo: trả (loại đường, IP ứng viên local). path() giữ nguyên chữ ký cũ.
+func (ss *sess) pathInfo() (string, string) {
 	if ss.sender == nil {
-		return ""
+		return "", ""
 	}
 	dt := ss.sender.Transport()
 	if dt == nil {
-		return ""
+		return "", ""
 	}
 	it := dt.ICETransport()
 	if it == nil {
-		return ""
+		return "", ""
 	}
 	p, err := it.GetSelectedCandidatePair()
 	if err != nil || p == nil || p.Local == nil || p.Remote == nil {
+		return "", ""
+	}
+	return pathKind(p.Local.Typ, p.Remote.Address), p.Local.Address
+}
+
+// path: đường hình của phiên theo cặp ứng viên ICE đang dùng — "turn" (ứng viên của ta là relay: UDP thật qua VPS) · "frp" (khách
+// hiện ra là 127.x = gói đi qua frpc, UDP nhét trong TCP) · "direct" · "" (chưa nối / không đọc được).
+func (ss *sess) path() string {
+	p, _ := ss.pathInfo()
+	return p
+}
+
+// turnSource: 14/12c — phân biệt relay IP thuộc TURN nhà/VPS ("own") hay Cloudflare 1.1.1.1 ("cf") để đếm băng thông 1.1.1.1 chính xác.
+func (s *server) turnSource(relIP string) string {
+	ip := strings.TrimSpace(relIP)
+	if ip == "" {
 		return ""
 	}
-	return pathKind(p.Local.Typ, p.Remote.Address)
+	for _, tc := range []*turnConf{s.turnC.Load(), s.turnVPSC.Load(), s.turnTLSC.Load()} {
+		if tc != nil && tc.host != "" && strings.EqualFold(tc.host, ip) {
+			return "own"
+		}
+	}
+	if cf := s.cfICE.Load(); cf != nil && len(*cf) > 0 {
+		return "cf"
+	}
+	return "own"
 }
 
 // pathKind: hàm thuần của path (bài thử gọi thẳng).
@@ -1043,7 +1076,7 @@ func (s *server) sendFrame(ss *sess, f frame, pace bool) {
 				spread /= 2
 			}
 			target := t0.Add(time.Duration(int64(spread) * int64(bi) / int64(gaps)))
-			if wait := time.Until(target); wait > 0 {
+			if wait := time.Until(target); wait >= paceMinSleep {
 				if timer == nil {
 					timer = time.NewTimer(wait)
 				} else {

@@ -110,22 +110,22 @@ tick(o, 3, 110); tick(o, 4, 112)
 L.clear()
 ks = [tick(o, 5 + i, 112) for i in range(8)]
 ck("hạ vì trễ mà 5 giây sau ping vẫn cao như cũ → ping nền đổi: lấy làm nền, KHÔNG hạ dây chuyền",
-   all(k == 2100 for k in ks) and any("ping nền của mạng đổi" in x for x in L), (ks, L))
+   all(k >= 2100 for k in ks) and any("ping nền của mạng đổi" in x for x in L), (ks, L))
 
 o = sess(cur=1500); warm(o)
 ks = [tick(o, 3 + i, 40) for i in range(13)]
-ck("Wi-Fi yên → ×1,25 + 50 mỗi 4 giây (1500 → 1925 → 2456 → 3120)", ks[0] == 1500 and ks[1] == 1925 and ks[5] == 2456 and ks[9] == 3120 and ks[4] == 1925, ks)
+ck("Wi-Fi yên → 14/12c tăng nhanh ×1,35 + 50 mỗi 2,5 giây (1500 → 2075 → 2851 → 3898 → 6000)", ks[0] == 2075 and ks[3] == 2851 and ks[6] == 3898 and ks[-1] == 6000, ks)
 o = sess(cur=1500, net="c"); warm(o)
 ks = [tick(o, 3 + i, 40) for i in range(13)]
-ck("4G/5G (app báo net=c) → ×1,15 + 50 mỗi 5 giây (1500 → 1774 → 2090)", ks[1] == 1500 and ks[2] == 1774 and ks[6] == 1774 and ks[7] == 2090, ks)
+ck("4G/5G (app báo net=c) → 14/12c tăng nhanh ×1,25 + 50 mỗi 3 giây (1500 → 1925 → 2456 → 3120)", ks[0] == 1925 and ks[3] == 2456 and ks[6] == 3120, ks)
 o = sess(cur=5500); warm(o)
 ks = [tick(o, 3 + i, 40) for i in range(10)]
 ck("không vượt trần của mức chất lượng (6000)", max(ks) == 6000, ks)
 o = sess(cur=4000); warm(o)
 tick(o, 3, 300)                                          # 4000 → 2000, nhớ mức nghẽn 4000
 ks = [tick(o, 4 + i, 40) for i in range(58)]
-ck("sau nghẽn: 10 giây đầu không tăng · 60 giây đầu không vượt 0,95 × mức vừa nghẽn (3800)",
-   all(k == 2000 for k in ks[:9]) and max(ks) == 3800, ks)
+ck("sau nghẽn: 8 giây đầu không tăng · 20 giây đầu không vượt 0,95 × mức vừa nghẽn (3800) · sau 20 giây mở lại lên trần",
+   all(k == 2000 for k in ks[:7]) and max(ks[:18]) <= 3800 and ks[-1] == 6000, ks)
 ck("bộ điều nhanh tự tăng → luật tăng cũ (45 giây, tin GCC) tắt", o._rtc_raise_ok(T[0]) is False)
 
 o = sess(enc=False); warm(o)
@@ -181,7 +181,7 @@ cb = os.path.join(ROOT, "windows", "cbrtc.exe")
 md5 = hashlib.md5(open(cb, "rb").read()).hexdigest() if os.path.isfile(cb) else ""
 m = re.search(r'^RTC_FILE = \("cbrtc\.exe", "([0-9a-f]{32})"\)', BSS, re.M)
 ck("md5 ghim RTC_FILE KHỚP windows/cbrtc.exe (máy chủ tự tải cbrtc 10.12a)", m and md5 and m.group(1) == md5, (m and m.group(1), md5))
-ck("cbrtc.exe trong kho là bản 10.12a (chuỗi VER nằm trong tệp)", os.path.isfile(cb) and any(v in open(cb, "rb").read() for v in (b"10.12a", b"13.12b", b"14.12a", b"14.12b")))
+ck("cbrtc.exe trong kho là bản 10.12a+ (chuỗi VER nằm trong tệp)", os.path.isfile(cb) and any(v in open(cb, "rb").read() for v in (b"10.12a", b"13.12b", b"14.12a", b"14.12b", b"14.12c")))
 SUA = rd("windows", "sua-tat-ca.py")
 ck("sua-tat-ca: MUST có _rtc_fast (lớp bảo vệ không bị bản cũ ghi đè)", '"def _rtc_fast(' in SUA)
 GUARD = rd(".github", "guard", "check.py")

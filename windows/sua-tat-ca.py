@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121402 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121403 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        14/12c — 🚀 #148 SIÊU MƯỢT 0 TRỄ · NÉT TỐI ĐA · DÙNG VPS NHÀ h1 BỎ r1 · QUẢN LÝ & ĐẾM BĂNG THÔNG 1.1.1.1: cbrtc 14.12c (sửa lỗi timer Windows làm tràn ss.q ở 04:14:38 · lô 6 gói · rải khung khoá 28 ms / 55 Mbps · đo dbytes/turn_src đếm 1.1.1.1) · bluestream 14/12c (Tự động UDP mở Full HD 1920 / máy thật 2K 2560 & 12 Mbps hết mờ 592p · playout-delay 0,20 ms Wi-Fi / 10,35 ms 4G · khởi đầu Wi-Fi 3500 kbps · nhảy UDP 5000/8000 kbps · dò lên nhanh ×1,35/2.5s · NVENC spatial-aq · đồng bộ & tự dừng băng thông 1.1.1.1 từ Admin) · vnrelay 14/12c (hỗ trợ UDP/TURN trạm nhà h1 cho cả máy cùng LAN) · cpapi 14/12c (admin/cf-turn lưu mã kín vào cloud_relay id=99 + kiểm thử 1.1.1.1) · Web play.html web-3.62 (đệm 35/70 ms · chạm 4 ms / 250 Hz · 2K ≥ 2560px) · App Android ZeroPlayoutDelay
 #        14/12b — 🚀 #145/#146 ĐO THẬT TRÊN S25 ULTRA 5G → 4G/5G MƯỢT NHƯ WI-FI: cbrtc 14.12b (rải khung khoá I-frame êm ≤ 35 Mbps lô 2 gói, diệt vòng xoáy congPLI hạ về 180 kbps) · bluestream 14/12b (bật UDP xong nhảy ngay 3500/4800 kbps hết 12 giây đầu 15 FPS · playout-delay 10,50 ms · dò lên nhanh ×1,28/3s & thoát sớm giữ trần sau 15 giây sạch) · App Android (LowLatencyDecoding diệt đệm 10 khung Qualcomm · GATHER_CONTINUALLY · bỏ LAN trên 4G/5G · ưu tiên WSS r1 VN · chuyển UDP ở khung đầu · lùi ALL tức thì khi relay lỗi)
 #        14/12a — 🚀 #144 KẾT NỐI MỚI CHO MẠNG DI ĐỘNG 4G/5G: cbrtc 14.12a (Multi-TURN · TURNS TLS 5349/443 · Cloudflare Realtime TURN Anycast = đường 1.1.1.1 tích hợp không cần cài app · DataChannel in_fast unordered cho vuốt/kéo) · bluestream 14/12a (cấp ICE/TURN cho cả client · tự chuyển nóng P2P → Relay khi P2P lag cứu cả iPhone Safari · tách kênh điều khiển Dual-Channel mode="ctl" cho Touch/Ping + chống bufferbloat TCP) · vpsrelay/vnrelay (TCP BBR + fq + frp QUIC + TURNS TLS) · cbquic (UDP 443 + XOR-FEC + Connection Migration)
 #        13/12b — 📶 4G/5G hết đứng 0–4 FPS + né bóp QoS nhà mạng (không cần bật VPN 1.1.1.1): cbrtc 13.12b (MTU 1100 an toàn IPv6/464XLAT 1280 · giãn PLI 800 ms · R_CONG "pli" · TURN VPS riêng cho 4G/5G bằng ICETransportPolicyRelay) · bluestream 13/12b (khởi đầu nhẹ 1500 kbps · không xả 60 FPS qua TCP lúc chờ nối UDP · hạ cỡ hình dưới 2500 kbps trên 4G/5G · phát hiện kẹt giải mã pk ≥ 15 / fd ≤ 2) · vnrelay 13/12b (giữ trạm nhà cho Wi-Fi/TCP nhưng luôn dò thêm TURN VPS cho riêng 4G/5G)
@@ -399,7 +400,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "14/12b"
+VER = "14/12c"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")

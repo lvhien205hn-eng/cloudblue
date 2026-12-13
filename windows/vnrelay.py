@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121401 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121402 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # vnrelay.py — 30/11a · VPS TRUNG CHUYỂN NỘI ĐỊA (đường trong nước cho web / iPhone) — MÁY CHỦ TỰ CÀI, không phải dán lệnh từng máy.
 #
 # VPS trong nước chạy frps + Caddy (tên miền mây xám). Mỗi máy chủ Windows chạy frpc.exe (tác vụ "CloudBlue-FRP", tự chạy khi Windows
@@ -976,7 +976,7 @@ def step():
     code, rows = sb(c, "GET", "cloud_relay?select=*&order=id.asc")         # 11/12i: MỌI dòng (VPS r1 + trung chuyển nhà…) — trước chỉ id=1
     if code == 404: return done("nosql", "web chưa chạy SQL v73 (bảng cloud_relay) — máy chủ giữ nguyên như đang chạy")
     if code != 200 or not isinstance(rows, list): return keep("chưa hỏi được web (mạng?) — giữ nguyên như đang chạy")
-    rows = [r for r in rows if isinstance(r, dict)]
+    rows = [r for r in rows if isinstance(r, dict) and rid(r) != 99 and str(r.get("host") or "").lower() != "cf-turn.cloudblue.invalid"]
     if self_home(c) and any(rkind(r) == "home" for r in rows):    # 11/12i: máy nhà không bao giờ tự dùng / tự dò trung chuyển nhà
         say(f"   · máy này chạy trung chuyển nhà (homerelay / MAY_CHINH=1) → bỏ qua {sum(rkind(r) == 'home' for r in rows)} dòng trung chuyển nhà")
         rows = [r for r in rows if rkind(r) != "home"]
@@ -1118,9 +1118,24 @@ def step():
                 if turn_tls_probe(hname) is not None:
                     want_c["RELAY_TURN_TLS"] = f"turns:{hname}:5349?transport=tcp"
                     want_c["RELAY_TURN_TLS_KEY"] = want_c["RELAY_TURN_KEY"]
-        if home and turn_ms is None:                               # modem nhà chưa mở UDP (UPnP tắt / modem vừa khởi động lại) → khách đi TCP, không treo UDP
-            want_c["RELAY_UDP"] = ""
-            say("   · UDP qua trạm nhà: tắt (STUN 3478 không trả lời — modem chưa mở UDP/UPnP)")
+        if home and turn_ms is None:                               # modem nhà chưa mở UDP — trừ trường hợp máy chủ CÙNG MẠNG LAN với trạm (NAT hairpinning chặn STUN ra IP công khai)
+            is_same = bool(sx.get(rid(row), {}).get("same"))
+            st_h = row.get("stat") if isinstance(row.get("stat"), dict) else {}
+            lan_h = str(st_h.get("lan") or "").strip()
+            up_h = st_h.get("upnp") if isinstance(st_h.get("upnp"), dict) else {}
+            st_ok = bool(st_h.get("turn") and up_h.get("ok") and abs(time.time() - float(st_h.get("t") or 0)) < 900)
+            lan_ms = stun_probe(lan_h) if (is_same and lan_h and probe_turn) else None
+            if is_same and (lan_ms is not None or st_ok):
+                if lan_ms is not None and probe_turn:
+                    want_c["RELAY_TURN"] = f"turn:{lan_h}:3478?transport=udp"
+                    want_c["RELAY_TURN_KEY"] = turn_key(str(row["token"]))
+                    turn_ms = lan_ms
+                    say(f"   · TURN trạm nhà qua LAN ({lan_h}): trả lời sau {lan_ms:.0f} ms (máy chủ cùng mạng với trạm)")
+                else:
+                    say("   · UDP qua trạm nhà: giữ BẬT (máy chủ cùng mạng với trạm · UPnP/TURN của trạm nhà đang xanh)")
+            else:
+                want_c["RELAY_UDP"] = ""
+                say("   · UDP qua trạm nhà: tắt (STUN 3478 không trả lời — modem chưa mở UDP/UPnP)")
         if probe_turn:
             say(f"   · TURN trên {via}: " + (f"trả lời sau {turn_ms:.0f} ms" if turn_ms is not None else "chưa cài (admin bấm 📡 Cài TURN)" if via == "VPS"
                                          else "chưa trả lời (máy nhà: python homerelay.py check)"))

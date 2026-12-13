@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121301 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121401 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -97,6 +97,129 @@ def sb_patch(path, body):
     req = urllib.request.Request(SB + path, data=json.dumps(body).encode(), method="PATCH",
                                  headers={"apikey": KEY, "Authorization": "Bearer " + KEY, "Content-Type": "application/json", "Prefer": "return=minimal"})
     with urllib.request.urlopen(req, timeout=15) as r: r.read()
+
+
+def cf_turn_probe(turn_id, turn_token):
+    """14/12c: kiểm thử nhanh mã Cloudflare Realtime TURN (1.1.1.1 Anycast) → (ok, ms, urls_or_err). Không bao giờ trả/log token."""
+    tid = str(turn_id or "").strip()
+    tok = str(turn_token or "").strip()
+    if not tid or not tok:
+        return False, 0, "Thiếu TURN Token ID hoặc API Token."
+    if re.search(r"[\s\"'<>\\]", tid) or re.search(r"[\s\"'<>\\]", tok) or len(tid) > 128 or len(tok) > 256:
+        return False, 0, "TURN Token ID hoặc API Token chứa ký tự không hợp lệ."
+    url = f"https://rtc.live.cloudflare.com/v1/turn/keys/{urllib.parse.quote(tid, safe='')}/credentials/generate-ice-servers"
+    t0 = time.perf_counter()
+    try:
+        req = urllib.request.Request(
+            url,
+            data=json.dumps({"ttl": 300}).encode("utf-8"),
+            headers={"Authorization": "Bearer " + tok, "Content-Type": "application/json", "User-Agent": "CloudBlue/14.12c"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10) as r:
+            j = json.loads(r.read().decode("utf-8", "replace"))
+        ms = int(round((time.perf_counter() - t0) * 1000))
+        raw = j.get("iceServers") if isinstance(j, dict) else None
+        if isinstance(raw, dict): raw = [raw]
+        urls = []
+        for it in (raw or []):
+            u = it.get("urls") if isinstance(it, dict) else None
+            if isinstance(u, str): urls.append(u)
+            elif isinstance(u, list): urls.extend(str(x) for x in u if isinstance(x, str))
+        if not urls:
+            return False, ms, "Cloudflare trả về danh sách ICE rỗng."
+        return True, ms, urls[:6]
+    except urllib.error.HTTPError as e:
+        return False, int(round((time.perf_counter() - t0) * 1000)), f"Cloudflare từ chối (HTTP {e.code}) — kiểm tra lại TURN Token ID và API Token."
+    except Exception as e:
+        return False, int(round((time.perf_counter() - t0) * 1000)), f"Không nối được tới Cloudflare ({type(e).__name__})."
+
+
+def cf_turn_admin_handle(body):
+    """14/12c: lưu / kiểm / xoá cấu hình 1.1.1.1 (Cloudflare Realtime TURN). Khoá bí mật lưu ở bảng cloud_relay (id=99, RLS chặn khách),
+       còn settings.data.cf_turn chỉ lưu siêu dữ liệu không nhạy cảm (enabled, mode, quota_gb, park_pct, offset_gb, has_key, id_hint)."""
+    b = body if isinstance(body, dict) else {}
+    act = str(b.get("action") or "save").strip().lower()
+    hdr = {"apikey": KEY, "Authorization": "Bearer " + KEY, "Content-Type": "application/json"}
+    cur_row = None
+    try:
+        rs = sb_get("/rest/v1/cloud_relay?id=eq.99&select=id,addr,token,host")
+        if rs and isinstance(rs, list) and rs[0].get("host") == "cf-turn.cloudblue.invalid":
+            cur_row = rs[0]
+    except Exception:
+        cur_row = None
+    if act == "test":
+        tid = str(b.get("turn_id") or "").strip() or (str(cur_row.get("addr") or "").strip() if cur_row else "")
+        tok = str(b.get("turn_token") or "").strip() or (str(cur_row.get("token") or "").strip() if cur_row else "")
+        ok, ms, info = cf_turn_probe(tid, tok)
+        if not ok:
+            return 400, {"ok": False, "ms": ms, "error": info}
+        return 200, {"ok": True, "ms": ms, "count": len(info), "urls": info}
+    st_rows = sb_get("/rest/v1/settings?id=eq.1&select=data")
+    st_data = dict((st_rows[0].get("data") if st_rows and isinstance(st_rows[0], dict) else None) or {})
+    prev_cf = dict(st_data.get("cf_turn") if isinstance(st_data.get("cf_turn"), dict) else {})
+    if act == "clear":
+        req = urllib.request.Request(SB + "/rest/v1/cloud_relay?id=eq.99&host=eq.cf-turn.cloudblue.invalid", headers=hdr, method="DELETE")
+        try:
+            with urllib.request.urlopen(req, timeout=15) as r: r.read()
+        except Exception:
+            pass
+        prev_cf.update(enabled=False, has_key=False, id_hint="", updated_at=int(time.time()))
+        st_data["cf_turn"] = prev_cf
+        sb_patch("/rest/v1/settings?id=eq.1", {"data": st_data})
+        return 200, {"ok": True, "cf_turn": prev_cf}
+    if act != "save":
+        return 400, {"error": "Hành động không hợp lệ."}
+    tid_in = str(b.get("turn_id") or "").strip()
+    tok_in = str(b.get("turn_token") or "").strip()
+    test_ms = None
+    if tid_in or tok_in:
+        if not (tid_in and tok_in):
+            return 400, {"error": "Cần nhập đủ cả TURN Token ID và API Token khi đổi mã mới."}
+        if not b.get("skip_test"):
+            ok, ms, info = cf_turn_probe(tid_in, tok_in)
+            if not ok:
+                return 400, {"ok": False, "error": info}
+            test_ms = ms
+        row = {
+            "id": 99, "enabled": False, "kind": "vps", "prio": 1000,
+            "host": "cf-turn.cloudblue.invalid", "wss_path": "/cf-turn",
+            "addr": tid_in, "direct_host": "turn.live.cloudflare.com",
+            "port": 443, "token": tok_in, "ws_base": 18000, "tls_base": 19000,
+            "label": "Cloudflare 1.1.1.1",
+        }
+        req = urllib.request.Request(
+            SB + "/rest/v1/cloud_relay?on_conflict=id",
+            data=json.dumps(row).encode("utf-8"),
+            headers=dict(hdr, Prefer="resolution=merge-duplicates,return=minimal"),
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=15) as r:
+            r.read()
+        has_key = True
+        id_hint = (tid_in[:4] + "…" + tid_in[-4:]) if len(tid_in) >= 10 else (tid_in[:2] + "…")
+    else:
+        has_key = bool(cur_row and cur_row.get("addr") and cur_row.get("token"))
+        a0 = str(cur_row.get("addr") or "") if cur_row else ""
+        id_hint = (a0[:4] + "…" + a0[-4:]) if len(a0) >= 10 else prev_cf.get("id_hint", "")
+    mode = "all" if str(b.get("mode") or prev_cf.get("mode") or "cell") == "all" else "cell"
+    try: quota_gb = max(10, min(100000, int(round(float(b.get("quota_gb", prev_cf.get("quota_gb", 1000)))))))
+    except (TypeError, ValueError): quota_gb = 1000
+    try: park_pct = max(50, min(100, int(round(float(b.get("park_pct", prev_cf.get("park_pct", 95)))))))
+    except (TypeError, ValueError): park_pct = 95
+    try: offset_gb = max(0.0, min(100000.0, round(float(b.get("offset_gb", prev_cf.get("offset_gb", 0))), 2)))
+    except (TypeError, ValueError): offset_gb = 0.0
+    mo_now = time.strftime("%Y-%m", time.gmtime(time.time() + 7 * 3600))
+    offset_month = str(b.get("offset_month") or mo_now)[:7]
+    enabled = bool(b.get("enabled", prev_cf.get("enabled", False))) and has_key
+    meta = {
+        "enabled": enabled, "mode": mode, "quota_gb": quota_gb, "park_pct": park_pct,
+        "offset_gb": offset_gb, "offset_month": offset_month,
+        "has_key": has_key, "id_hint": id_hint, "updated_at": int(time.time()),
+    }
+    st_data["cf_turn"] = meta
+    sb_patch("/rest/v1/settings?id=eq.1", {"data": st_data})
+    return 200, {"ok": True, "cf_turn": meta, "test_ms": test_ms}
 
 
 def fps_limits():
@@ -3708,6 +3831,12 @@ class H(BaseHTTPRequestHandler):
                     finally: _REALJOB["t"] = 0
                 run_job(jid, rwork)
                 return self.send_json(200, {"job": jid})
+            if act == "cf-turn" and self.command == "POST":          # 14/12c · ☁️ quản lý đường 1.1.1.1 (Cloudflare Realtime TURN) + lưu khoá bí mật vào cloud_relay id=99
+                try:
+                    code_cf, res_cf = cf_turn_admin_handle(self.jbody())
+                except Exception as e:
+                    code_cf, res_cf = 500, {"error": f"Lỗi lưu cấu hình 1.1.1.1: {type(e).__name__}"}
+                return self.send_json(code_cf, res_cf)
             if act == "relay-add" and self.command == "POST":       # 03/12k · 🛰 thay VPS trung chuyển bằng SSH (10/12aa: + cài TURN)
                 if not IS_WIN: return self.send_json(400, {"error": "Chỉ làm được trên máy chủ Windows."})
                 if not os.path.isfile(os.path.join(HOME, "vpsrelay.py")): return self.send_json(409, {"error": "Máy chủ này chưa có vpsrelay.py — bấm Cập nhật máy chủ trước."})
