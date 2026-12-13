@@ -446,8 +446,8 @@ func TestTurnConfViaCtl(t *testing.T) {
 		t.Fatalf("HELLO sai: %v", h)
 	}
 	cs, _ := h["caps"].([]any)
-	if fmt.Sprint(cs) != "[turn cong path vpsrelay]" {
-		t.Fatalf("HELLO caps = %v, cần [turn cong path vpsrelay]", cs)
+	if fmt.Sprint(cs) != "[turn cong path vpsrelay multiice infast]" {
+		t.Fatalf("HELLO caps = %v, cần [turn cong path vpsrelay multiice infast]", cs)
 	}
 
 	key, key2 := testKey(t), testKey(t)
@@ -842,5 +842,83 @@ func TestVPSRelayPolicy4G(t *testing.T) {
 	}
 	if p := waitReady(33).path(); p != "direct" {
 		t.Fatalf("TURN VPS chết → phải lùi êm về direct, got %q", p)
+	}
+}
+
+// 14/12a · #144: kiểm ice_extra (Cloudflare Realtime TURN) + turn_tls + DataChannel "in_fast" (unordered cho vuốt/kéo 4G/5G).
+func TestMultiICEAndInFastDC(t *testing.T) {
+	ip := lanIP(t)
+	key := testKey(t)
+	turnURL, tsrv := startTURN(t, ip, key)
+	ts := newTestSrv(t)
+
+	// 1. parseTurnTLS chấp nhận turns:5349 và turn:...transport=tcp; từ chối URL rỗng/sai
+	if c, err := parseTurnTLS("turns:r1.cloudblue.vn:5349?transport=tcp", key); err != nil || c == nil || c.host != "r1.cloudblue.vn" {
+		t.Fatalf("parseTurnTLS turns: lỗi %v / %+v", err, c)
+	}
+	if _, err := parseTurnTLS("http://bad", key); err == nil {
+		t.Fatal("parseTurnTLS phải từ chối http://")
+	}
+
+	// 2. Cấu hình ice_extra (giống Cloudflare Realtime TURN API trả về) + mở phiên vps=true → phải đi TURN dù turn_vps rỗng
+	user, pass := turnCred(key, time.Now())
+	cfgB, _ := json.Marshal(map[string]any{
+		"ice_extra": []map[string]any{{
+			"urls":       []string{turnURL},
+			"username":   user,
+			"credential": pass,
+		}},
+	})
+	writeFrame(t, ts.bs, tConf, 0, cfgB)
+	dl := time.Now().Add(2 * time.Second)
+	for ts.srv.cfICE.Load() == nil {
+		if time.Now().After(dl) {
+			t.Fatal("không nạp được ice_extra")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	// Tạo client có cả DataChannel "in" (ordered) và "in_fast" (unordered, maxRetransmits=0)
+	pc, _ := newOfferer(t, nil)
+	ord := false
+	mr := uint16(0)
+	dcFast, err := pc.CreateDataChannel("in_fast", &webrtc.DataChannelInit{Ordered: &ord, MaxRetransmits: &mr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(map[string]any{"sdp": offerSDP(t, pc), "kbps": 1500, "vps": true})
+	writeFrame(t, ts.bs, tOffer, 41, b)
+	j, ok := ts.rx.nextJSON(t, tAnswer, 41, 5*time.Second)
+	if !ok || j["err"] != nil {
+		t.Fatalf("answer multi-ice lỗi: %v", j)
+	}
+	if v, _ := j["vps"].(bool); !v {
+		t.Fatalf("ice_extra phải bật vps=true: %v", j)
+	}
+	ans, _ := j["sdp"].(string)
+	if !hasRelay(ans) {
+		t.Fatalf("answer ice_extra phải có ứng viên relay:\n%s", ans)
+	}
+	if err := pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: ans}); err != nil {
+		t.Fatal(err)
+	}
+	// Chờ dcFast mở rồi gửi 1 gói chạm MOVE giả qua in_fast → cbrtc phải đẩy tIn lên bluestream
+	opened := make(chan struct{})
+	dcFast.OnOpen(func() { close(opened) })
+	select {
+	case <-opened:
+	case <-time.After(6 * time.Second):
+		t.Fatal("DataChannel in_fast không mở")
+	}
+	payload := []byte{0x10, 0x02, 0x01, 0x02, 0x03}
+	if err := dcFast.Send(payload); err != nil {
+		t.Fatal(err)
+	}
+	msg, ok := ts.rx.next(tIn, 41, 3*time.Second)
+	if !ok || string(msg.body) != string(payload) {
+		t.Fatalf("tIn từ in_fast sai: ok=%v body=%x", ok, msg.body)
+	}
+	if tsrv.AllocationCount() < 1 {
+		t.Fatal("ice_extra TURN phải có cấp phát")
 	}
 }

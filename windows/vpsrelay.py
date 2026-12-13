@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121020 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121401 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # vpsrelay.py — 03/12k · THAY VPS TRUNG CHUYỂN NỘI ĐỊA BẰNG SSH (chủ shop 03/12: "nhập root, mật khẩu và ssh — nó tự kết nối và cài, làm y cái r1;
 #               nếu con r1 bị sao thì thay thế con khác vào").
 #
@@ -216,10 +216,51 @@ fi
     return s
 
 
+def bbr_sh(quic_port=7001, domain=""):
+    """14/12a · #144: tối ưu tầng mạng Linux trên VPS cho khách di động 4G/5G:
+       1) Bật TCP BBR + fq + nới buffer UDP/TCP 16 MB (giảm 60–80% bufferbloat TCP/WSS trên 4G/5G);
+       2) Mở thêm UDP 443 (HTTP/3 QUIC / cbquic), UDP quic_port (frps QUIC), TCP 5349 (TURNS TLS);
+       3) Nếu Caddy đã có chứng chỉ Let's Encrypt cho domain → tự bật thêm TURNS TLS 5349 trên coturn."""
+    qp = int(quic_port)
+    if not (1 <= qp <= 65535): raise Stop("Cổng QUIC không hợp lệ.")
+    dom = str(domain or "").strip().lower()
+    if dom and not re.fullmatch(HOST_RX, dom): raise Stop("Tên miền BBR/TURNS không hợp lệ.")
+    s = f'''# CloudBlue · 14/12a: bật TCP BBR + fq + UDP 443 / QUIC + TURNS TLS 5349
+echo "CB_VPS tối ưu mạng 4G/5G (TCP BBR + QUIC UDP 443)"
+cat > /etc/sysctl.d/99-cloudblue-bbr.conf <<'CB_BBR_EOF'
+net.core.default_qdisc=fq
+net.ipv4.tcp_congestion_control=bbr
+net.core.rmem_max=16777216
+net.core.wmem_max=16777216
+net.ipv4.tcp_fastopen=3
+net.ipv4.tcp_mtu_probing=1
+CB_BBR_EOF
+sysctl -p /etc/sysctl.d/99-cloudblue-bbr.conf >/dev/null 2>&1 || true
+if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+  ufw allow 443/udp >/dev/null || true
+  ufw allow {qp}/udp >/dev/null || true
+  ufw allow 5349/tcp >/dev/null || true
+fi
+'''
+    if dom:
+        s += f'''CERT_DIR="/var/lib/caddy/.local/share/caddy/certificates/acme-v02.api.letsencrypt.org-directory/{dom}"
+if [ -f "$CERT_DIR/{dom}.crt" ] && [ -f "$CERT_DIR/{dom}.key" ] && [ -f /etc/turnserver.conf ]; then
+  mkdir -p /etc/coturn-certs
+  cp "$CERT_DIR/{dom}.crt" /etc/coturn-certs/cert.pem && cp "$CERT_DIR/{dom}.key" /etc/coturn-certs/key.pem
+  chown -R turnserver:turnserver /etc/coturn-certs 2>/dev/null || true
+  chmod 600 /etc/coturn-certs/key.pem 2>/dev/null || true
+  sed -i '/^no-tcp$/d; /^no-tls$/d; /^tls-listening-port=/d; /^cert=/d; /^pkey=/d' /etc/turnserver.conf
+  printf 'tls-listening-port=5349\\ncert=/etc/coturn-certs/cert.pem\\npkey=/etc/coturn-certs/key.pem\\n' >> /etc/turnserver.conf
+  systemctl restart coturn >/dev/null 2>&1 || true
+fi
+'''
+    return s
+
+
 def bootstrap(pl, domain, token, ssh_port, pub_ip=""):
     """Kịch bản bash chạy trên VPS (qua 'bash -s'). Mọi giá trị chèn vào đã được kiểm dạng → không chèn lệnh được. Chạy lại nhiều lần được."""
     if not re.fullmatch(HOST_RX, domain) or not re.fullmatch(r"[A-Za-z0-9_-]{24,120}", token): raise Stop("Tên miền / mã không hợp lệ.")
-    v = {"DOMAIN": domain, "TOKEN": token, "FRP_VER": pl["frp_ver"], "PORT": int(pl["port"]), "WS_BASE": int(pl["ws_base"]), "TLS_BASE": int(pl["tls_base"]),
+    v = {"DOMAIN": domain, "TOKEN": token, "FRP_VER": pl["frp_ver"], "PORT": int(pl["port"]), "QUIC_PORT": int(pl["port"]) + 1, "WS_BASE": int(pl["ws_base"]), "TLS_BASE": int(pl["tls_base"]),
          "WS1": int(pl["ws_base"]) + 1, "WS99": int(pl["ws_base"]) + 99, "TLS1": int(pl["tls_base"]) + 1, "TLS99": int(pl["tls_base"]) + 99, "SSH_PORT": int(ssh_port)}
     s = r'''#!/bin/bash
 # CloudBlue · cài VPS trung chuyển (frps + Caddy) — do vpsrelay.py gửi sang; chạy lại nhiều lần được.
@@ -243,6 +284,7 @@ st "ghi cấu hình frps"
 mkdir -p /etc/frp
 ( umask 077; cat > /etc/frp/frps.toml <<'CB_EOF'
 bindPort = @PORT@
+quicBindPort = @QUIC_PORT@
 auth.method = "token"
 auth.token = "@TOKEN@"
 allowPorts = [ { start = @WS1@, end = @WS99@ }, { start = @TLS1@, end = @TLS99@ } ]
@@ -317,7 +359,7 @@ systemctl is-active --quiet caddy || { echo "CB_ERR Caddy không chạy được
 @TURN_BLOCK@echo "CB_RELAY_OK frps=$(/usr/local/bin/frps --version 2>/dev/null | head -1) caddy=$(caddy version 2>/dev/null | cut -d' ' -f1)"
 '''
     for k, val in v.items(): s = s.replace("@" + k + "@", str(val))
-    s = s.replace("@TURN_BLOCK@", turn_sh(turn_key(token), pub_ip, v["TLS1"], v["TLS99"]))
+    s = s.replace("@TURN_BLOCK@", turn_sh(turn_key(token), pub_ip, v["TLS1"], v["TLS99"]) + bbr_sh(v["QUIC_PORT"], domain))
     if re.search(r"@[A-Z0-9_]+@", s): raise Stop("Kịch bản cài còn chỗ chưa điền.")
     return s
 

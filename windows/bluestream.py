@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121302 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121401 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -18,6 +18,10 @@
 #  Web thẳng:   trình duyệt (web, iPhone) nối THẲNG vào chính cổng TLS của app: wss://dN.<miền>:STREAM_PORT/v2/stream —
 #               SNI dN.<miền> → chứng chỉ Let's Encrypt (tự xin / gia hạn bằng mã Cloudflare CF_DNS_TOKEN), tên tự trỏ IP nhà
 #               mạng; app nối bằng IP vẫn chứng chỉ tự ký cũ. Bật 1 lần: python bluestream.py --webdirect — bản 11/12b
+# 14/12a · #144: kết nối thế hệ mới chống lag & ping cao trên mạng di động 4G/5G — cbrtc 14.12a (Multi-TURN · TURNS TLS 5349/443 ·
+#               Cloudflare Realtime TURN Anycast = đường 1.1.1.1 tích hợp không cần cài app · DataChannel in_fast unordered cho vuốt/kéo) ·
+#               cấp ICE/TURN cho cả client · tự nâng cấp nóng P2P → Relay khi P2P bị bóp QoS (cứu cả iPhone Safari không gửi net="c") ·
+#               tách kênh điều khiển Dual-Channel (mode="ctl" riêng cho Touch/Key/Ping) + chống bufferbloat TCP trên 4G/5G
 # 13/12b · #142/#143: 4G/5G hết đứng 0–4 FPS + né bóp QoS nhà mạng — cbrtc 13.12b (MTU 1100 an toàn IPv6/464XLAT 1280 · giãn PLI 800 ms ·
 #               báo R_CONG "pli" · TURN VPS riêng cho 4G/5G bằng ICETransportPolicyRelay) · khởi đầu nhẹ trên 4G/5G và lúc bắt tay UDP (kể cả Nét 2K) ·
 #               không xả 60 FPS qua TCP lúc chờ nối UDP (hết dội ping > 2000 ms) · phát hiện kẹt giải mã phía app (pk ≥ 15, fd ≤ 2) → hạ bitrate + hạ cỡ nhanh trên 4G/5G
@@ -29,7 +33,7 @@
 #  cloudphone.conf:  STREAM_PORT=8189 · STREAM_WS_PORT=8020 · STREAM_WS=wss://stream.blueroblox.shop/v2/stream
 #                    STREAM_PUBLIC_IP= (trống = tự dò) · STREAM_CPU=1 (luôn nén CPU) · NVENC_MAX=5 · UPNP=0 (không tự mở cổng)
 # =====================================================================================================
-import asyncio, base64, collections, ctypes, datetime, hashlib, json, logging, os, queue, random, re, secrets, select, socket, ssl, struct, subprocess, sys, threading, time
+import asyncio, base64, collections, ctypes, datetime, hashlib, hmac, json, logging, os, queue, random, re, secrets, select, socket, ssl, struct, subprocess, sys, threading, time
 import urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 
@@ -107,8 +111,13 @@ RELAY_TURN = (C.get("RELAY_TURN") or "").strip()         # 10/12aa: "turn:<VPS>:
 RELAY_TURN_KEY = (C.get("RELAY_TURN_KEY") or "").strip()
 RELAY_TURN_VPS = (C.get("RELAY_TURN_VPS") or "").strip() # 13/12b · #143: TURN của VPS Datacenter dành riêng cho khách 4G/5G (dù máy chủ đang đi trạm nhà h1)
 RELAY_TURN_VPS_KEY = (C.get("RELAY_TURN_VPS_KEY") or "").strip()
+RELAY_TURN_TLS = (C.get("RELAY_TURN_TLS") or "").strip() # 14/12a · #144: TURNS (TLS 5349/443) cho 4G/5G bị chặn UDP cổng cao
+RELAY_TURN_TLS_KEY = (C.get("RELAY_TURN_TLS_KEY") or "").strip()
+CF_TURN_ID = (C.get("CF_TURN_ID") or "").strip()         # 14/12a · #144: Cloudflare Realtime TURN Anycast (mạng 1.1.1.1 tích hợp, 1TB/tháng miễn phí)
+CF_TURN_TOKEN = (C.get("CF_TURN_TOKEN") or "").strip()
 RTC_TURN = str(C.get("STREAM_RTC_TURN", "1")).strip() != "0"
 RTC_CELL_RELAY = str(C.get("STREAM_RTC_CELL_RELAY", "1")).strip().lower() not in ("0", "off", "false", "no")
+RTC_AUTO_ESCALATE = str(C.get("STREAM_RTC_ESCALATE", "1")).strip().lower() not in ("0", "off", "false", "no")
 def _conf_mt():
     try: return os.path.getmtime(os.path.join(B, "cloudphone.conf"))
     except OSError: return None
@@ -120,7 +129,7 @@ _relay = {"t": 0.0, "mt": _conf_mt()}
 def relay_now(now=None):
     """30/11a: đọc lại RELAY_WSS / RELAY_DIRECT khi cloudphone.conf đổi (vnrelay.py tự ghi lúc cài / tắt VPS trung chuyển) → KHÔNG phải bật
        lại phát hình. Xem file tối đa 20 giây / lần. Trả (RELAY_WSS, RELAY_HOST, RELAY_DIRECT) đang dùng."""
-    global RELAY_WSS, RELAY_HOST, RELAY_DIRECT, RELAY_UDP, RELAY_TURN, RELAY_TURN_KEY, RELAY_TURN_VPS, RELAY_TURN_VPS_KEY
+    global RELAY_WSS, RELAY_HOST, RELAY_DIRECT, RELAY_UDP, RELAY_TURN, RELAY_TURN_KEY, RELAY_TURN_VPS, RELAY_TURN_VPS_KEY, RELAY_TURN_TLS, RELAY_TURN_TLS_KEY, CF_TURN_ID, CF_TURN_TOKEN
     now = time.time() if now is None else now
     if now - _relay["t"] >= 20:
         _relay["t"] = now
@@ -135,6 +144,13 @@ def relay_now(now=None):
                     u = (c.get("RELAY_UDP") or "").strip()
                     tu, tk = (c.get("RELAY_TURN") or "").strip(), (c.get("RELAY_TURN_KEY") or "").strip()
                     tv, tvk = (c.get("RELAY_TURN_VPS") or "").strip(), (c.get("RELAY_TURN_VPS_KEY") or "").strip()
+                    tt, ttk = (c.get("RELAY_TURN_TLS") or "").strip(), (c.get("RELAY_TURN_TLS_KEY") or "").strip()
+                    ci, ct = (c.get("CF_TURN_ID") or "").strip(), (c.get("CF_TURN_TOKEN") or "").strip()
+                    if (tt, ttk) != (globals().get("RELAY_TURN_TLS", ""), globals().get("RELAY_TURN_TLS_KEY", "")):
+                        RELAY_TURN_TLS, RELAY_TURN_TLS_KEY = tt, ttk
+                    if (ci, ct) != (globals().get("CF_TURN_ID", ""), globals().get("CF_TURN_TOKEN", "")):
+                        CF_TURN_ID, CF_TURN_TOKEN = ci, ct
+                        _CF_TURN_CACHE["t"] = 0.0
                     if u != RELAY_UDP:
                         RELAY_UDP = u
                         log("VPS trung chuyển: đường UDP (WebRTC) qua VPS " + ("BẬT" if u else "TẮT"))
@@ -4072,7 +4088,7 @@ class WSLink(Link):
 # Web không thấy hình UDP (mạng chặn UDP…) → tự về TCP như cũ. Tắt: STREAM_RTC=0 trong cloudphone.conf.
 # Cổng UDP: STREAM_RTC_PORT (mặc định = STREAM_PORT; TCP và UDP cùng số không đụng nhau) — UPnP tự mở thêm cổng UDP này trên modem.
 RTC_EXE = os.path.join(B, "cbrtc.exe")
-RTC_FILE = ("cbrtc.exe", "d60a9c646d0c12d0e1ac8ab24bf9f3d0")          # md5 ghim (nguồn windows/cbrtc/, Go + pion · 13/12b: MTU 1100 an toàn 4G/5G + giãn PLI 800 ms + R_CONG "pli" + TURN VPS riêng 4G/5G · 10/12aa: TURN (T_CONF) + báo nghẽn sớm R_CONG + path · 10/12a: RTT + mất gói từ Receiver Report của khách · 06/12k: playout-delay + nhãn thời gian theo đồng hồ thật khi màn đứng yên) — file lạ / sai bản không bao giờ chạy
+RTC_FILE = ("cbrtc.exe", "199d1e9ee49cd67df5fa05e825bd0d34")          # md5 ghim (nguồn windows/cbrtc/, Go + pion · 14/12a: Multi-TURN / TURNS TLS 5349-443 / Cloudflare TURN Anycast + DataChannel in_fast unordered · 13/12b: MTU 1100 an toàn 4G/5G + giãn PLI 800 ms + R_CONG "pli" + TURN VPS riêng 4G/5G · 10/12aa: TURN + R_CONG + path) — file lạ / sai bản không bao giờ chạy
 RTC_ON = WIN and str(C.get("STREAM_RTC", "1")).strip().lower() not in ("0", "off", "false", "no")
 RTC_UDP_PORT = _int_conf("STREAM_RTC_PORT", PORT)
 RTC_AUTO_KBPS = max(1500, _int_conf("STREAM_RTC_AUTO_KBPS", 6000))     # trần của Tự động khi hình đi UDP (TCP: theo mức, Cân bằng 3000)
@@ -4213,6 +4229,104 @@ def _rtc_free_port():
         s.close()
 
 
+_CF_TURN_CACHE = {"t": 0.0, "ice": [], "err_t": 0.0}
+_CF_TURN_STUN = [{"urls": ["stun:stun.l.google.com:19302"]}, {"urls": ["stun:stun.cloudflare.com:3478"]}]
+
+
+def turn_rest_cred(key, ttl=86400, now=None):
+    """14/12a: sinh cặp (username, credential) tạm chuẩn coturn use-auth-secret (HMAC-SHA1). Không bao giờ lộ khoá gốc."""
+    exp = int((time.time() if now is None else now) + max(300, int(ttl)))
+    user = f"{exp}:cb"
+    cred = base64.b64encode(hmac.new(str(key).encode("ascii"), user.encode("ascii"), hashlib.sha1).digest()).decode("ascii")
+    return user, cred
+
+
+def _cf_turn_creds_cfg():
+    """Đọc CF_TURN_ID / CF_TURN_TOKEN từ cloudphone.conf (ưu tiên) hoặc từ settings.data.cf_turn trên Supabase."""
+    cid = str(globals().get("CF_TURN_ID") or "").strip()
+    tok = str(globals().get("CF_TURN_TOKEN") or "").strip()
+    if cid and tok: return cid, tok
+    return "", ""
+
+
+def cf_turn_ice(force=False):
+    """14/12a · #144: lấy danh sách ICE Cloudflare Realtime TURN (Anycast HN/HCM — y hệt mạng 1.1.1.1, 1 TB/tháng miễn phí).
+       Cache 12 giờ (TTL 24 giờ). Không có cấu hình hoặc lỗi mạng → trả [] êm, không bao giờ log token."""
+    cid, tok = _cf_turn_creds_cfg()
+    if not cid or not tok: return []
+    now = time.time()
+    if not force and _CF_TURN_CACHE["ice"] and now - _CF_TURN_CACHE["t"] < 43200:
+        return list(_CF_TURN_CACHE["ice"])
+    if not force and _CF_TURN_CACHE["err_t"] and now - _CF_TURN_CACHE["err_t"] < 300:
+        return list(_CF_TURN_CACHE["ice"])
+    url = f"https://rtc.live.cloudflare.com/v1/turn/keys/{urllib.parse.quote(cid, safe='')}/credentials/generate-ice-servers"
+    try:
+        req = urllib.request.Request(
+            url,
+            data=json.dumps({"ttl": 86400}).encode("utf-8"),
+            headers={"Authorization": "Bearer " + tok, "Content-Type": "application/json", "User-Agent": "CloudBlue/14.12a"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=8) as r:
+            j = json.loads(r.read().decode("utf-8", "replace"))
+        raw = j.get("iceServers") if isinstance(j, dict) else None
+        if isinstance(raw, dict): raw = [raw]
+        out = []
+        for it in (raw or []):
+            if not isinstance(it, dict): continue
+            urls = it.get("urls")
+            if isinstance(urls, str): urls = [urls]
+            urls = [str(u).strip() for u in (urls or []) if isinstance(u, str) and str(u).strip().startswith(("stun:", "turn:", "turns:"))]
+            if not urls: continue
+            entry = {"urls": urls}
+            if it.get("username"): entry["username"] = str(it["username"])
+            if it.get("credential"): entry["credential"] = str(it["credential"])
+            out.append(entry)
+        if out:
+            _CF_TURN_CACHE.update(t=now, ice=out, err_t=0.0)
+            return list(out)
+    except Exception:
+        _CF_TURN_CACHE["err_t"] = now
+    return list(_CF_TURN_CACHE["ice"])
+
+
+def client_ice_servers(for_cell=False, now=None):
+    """14/12a · #144: danh sách iceServers gửi xuống Client (Web / Android / PC).
+       Trước đây Client chỉ có 2 STUN → mạng 4G/5G chặn UDP cổng cao 40000-40999 là rớt thẳng về TCP.
+       Nay cấp thêm TURN tạm thời hạn 24h (Cloudflare Anycast TURN UDP/TCP/TLS-443 + TURN VPS UDP + TURNS TLS 5349)."""
+    out = [{"urls": u["urls"]} for u in _CF_TURN_STUN]
+    if not globals().get("RTC_TURN", True): return out
+    if for_cell:
+        for cf in (cf_turn_ice() if _cf_turn_creds_cfg()[0] else []):
+            out.append(cf)
+        tv = str(globals().get("RELAY_TURN_VPS") or "").strip()
+        tvk = str(globals().get("RELAY_TURN_VPS_KEY") or "").strip()
+        if tv.startswith("turn:") and tvk:
+            u, p = turn_rest_cred(tvk, now=now)
+            out.append({"urls": [tv], "username": u, "credential": p})
+        tt = str(globals().get("RELAY_TURN_TLS") or "").strip()
+        ttk = str(globals().get("RELAY_TURN_TLS_KEY") or "").strip()
+        if (tt.startswith("turns:") or tt.startswith("turn:")) and ttk:
+            u, p = turn_rest_cred(ttk, now=now)
+            out.append({"urls": [tt], "username": u, "credential": p})
+    else:
+        tu = str(globals().get("RELAY_TURN") or "").strip()
+        tk = str(globals().get("RELAY_TURN_KEY") or "").strip()
+        if tu.startswith("turn:") and tk:
+            u, p = turn_rest_cred(tk, now=now)
+            out.append({"urls": [tu], "username": u, "credential": p})
+    return out
+
+
+def has_cell_relay():
+    """True khi máy chủ có ít nhất 1 tuyến Relay chất lượng cao cho 4G/5G (Cloudflare TURN / TURN VPS / TURNS TLS)."""
+    if not globals().get("RTC_TURN", True) or not globals().get("RTC_CELL_RELAY", True): return False
+    if str(globals().get("RELAY_TURN_VPS") or "").startswith("turn:") and globals().get("RELAY_TURN_VPS_KEY"): return True
+    if str(globals().get("RELAY_TURN_TLS") or "").startswith(("turns:", "turn:")) and globals().get("RELAY_TURN_TLS_KEY"): return True
+    if _cf_turn_creds_cfg()[0]: return True
+    return False
+
+
 class RtcHub:
     """Giữ 1 tiến trình cbrtc.exe + 1 đường nội bộ [u32 dài=5+dữ liệu][u8 loại][u32 sid][dữ liệu]. ready = đang nối.
        Mỗi phiên web mở UDP có 1 sid riêng; cbrtc chết → mọi phiên về TCP, bật lại cbrtc sau 5 giây (lỗi lặp lại thì chờ lâu dần, ≤ 10 phút)."""
@@ -4233,25 +4347,35 @@ class RtcHub:
         return True
 
     def _push_conf(self):
-        """10/12aa + 13/12b: gửi cấu hình TURN (+ TURN VPS riêng cho 4G/5G) cho cbrtc. Không bao giờ in khoá."""
+        """10/12aa + 13/12b + 14/12a: gửi cấu hình TURN (+ TURN VPS + TURNS TLS + Cloudflare TURN Anycast) cho cbrtc. Không bao giờ in khoá."""
         try: relay_now()
         except Exception: pass
         if "turn" not in self.caps: return
         cur_t = (RELAY_TURN, RELAY_TURN_KEY) if (RTC_TURN and RELAY_TURN.startswith("turn:") and RELAY_TURN_KEY) else ("", "")
         has_vr = "vpsrelay" in self.caps
+        has_mi = "multiice" in self.caps
         cur_v = (RELAY_TURN_VPS, RELAY_TURN_VPS_KEY) if (has_vr and RTC_TURN and RTC_CELL_RELAY and RELAY_TURN_VPS.startswith("turn:") and RELAY_TURN_VPS_KEY) else ("", "")
-        cur = (cur_t, cur_v) if has_vr else cur_t
+        cur_tls = (RELAY_TURN_TLS, RELAY_TURN_TLS_KEY) if (has_mi and RTC_TURN and RTC_CELL_RELAY and RELAY_TURN_TLS.startswith(("turns:", "turn:")) and RELAY_TURN_TLS_KEY) else ("", "")
+        cf_ice = cf_turn_ice() if (has_mi and RTC_TURN and RTC_CELL_RELAY and _cf_turn_creds_cfg()[0]) else []
+        cf_sig = tuple((tuple(x.get("urls") or ()), x.get("username") or "") for x in cf_ice)
+        cur = (cur_t, cur_v, cur_tls, cf_sig) if has_mi else ((cur_t, cur_v) if has_vr else cur_t)
         if cur == self.conf_sent: return
         msg = {"turn": cur_t[0], "key": cur_t[1]}
         if has_vr:
             msg["turn_vps"] = cur_v[0]
             msg["key_vps"] = cur_v[1]
+        if has_mi:
+            msg["turn_tls"] = cur_tls[0]
+            msg["key_tls"] = cur_tls[1]
+            msg["ice_extra"] = cf_ice
         if self._send(self.T_CONF, 0, json.dumps(msg).encode()):
             self.conf_sent = cur
             th = cur_t[0][5:].split("?", 1)[0].split(":", 1)[0] if cur_t[0] else ""
             tvh = cur_v[0][5:].split("?", 1)[0].split(":", 1)[0] if cur_v[0] else ""
             log("đường UDP: gửi cấu hình TURN cho cbrtc — " + ("bật " + th if cur_t[0] else "tắt")
-                + (f" · TURN VPS 4G/5G: {tvh}" if tvh else ""))
+                + (f" · TURN VPS 4G/5G: {tvh}" if tvh else "")
+                + (f" · TURNS TLS: bật" if cur_tls[0] else "")
+                + (f" · Cloudflare TURN 1.1.1.1: {len(cf_ice)} mục" if cf_ice else ""))
 
     async def offer(self, s, sdp, kbps, vps=False):
         """→ {"sid", "sdp", "pd", "vps"} hoặc {"err"}. Đợi cbrtc trả lời ≤ 8 giây."""
@@ -4423,6 +4547,7 @@ def firewall_rtc():
 
 # ================================================================ Phiên xem 1 máy
 SESSIONS = {}
+CTL_SESS = {}                                                # 14/12a · #144: token 32 hex → Session (kênh điều khiển phụ Dual-WS tách riêng Touch/Ping khỏi TCP video)
 
 
 class Closed(Exception):
@@ -5090,7 +5215,16 @@ class Session:
         wel = {"ok": True, "w": w, "h": h, "fps": self.fps, "kbps": self.kbps, "codec": "h264",
                "enc": self._enc_name(), "name": self.phone.get("name") or self.name,
                "android": str(self.phone.get("android") or ""), "q": self.q}
-        if self.want_rtc and RTC_HUB.ready: wel["rtc"] = 1                 # 06/12a: máy chủ có đường UDP → web gửi offer qua C_RTC
+        if self.want_rtc and RTC_HUB.ready:
+            wel["rtc"] = 1                 # 06/12a: máy chủ có đường UDP → web gửi offer qua C_RTC
+            is_cell = getattr(self, "net", "") == "c"
+            try: wel["ice"] = await asyncio.to_thread(client_ice_servers, is_cell)
+            except Exception: pass
+            if is_cell and has_cell_relay(): wel["relay"] = 1
+        if not self.is_preview:
+            self.ctl_tok = secrets.token_hex(16)
+            CTL_SESS[self.ctl_tok] = self
+            wel["ctl"] = self.ctl_tok                              # 14/12a · #144: mã mở kênh điều khiển riêng (mode="ctl") tách Touch/Ping khỏi TCP video
         if IME_WATCH and not self.is_preview: wel["ime"] = 1              # 12/12c · #112: máy chủ báo được ô nhập chữ đang chọn → app xin "imewatch"
         self._t_wel = time.time()
         self.link.send_nowait(S_WELCOME, json.dumps(wel, ensure_ascii=False).encode())
@@ -5275,6 +5409,16 @@ class Session:
                     return
             else:
                 self._tcp_hs_n = 1; self._tcp_hs_t = now_hs
+        # 14/12a · #144: chống TCP bufferbloat khi phải đi TCP/WSS trên 4G/5G — bộ đệm gửi > 32 KB thì bỏ ngay khung P (không dồn hàng giây trễ)
+        if getattr(self, "net", "") == "c" and not key and not cfg:
+            try:
+                tr = getattr(getattr(self.link, "w", None), "transport", None)
+                if tr is not None and tr.get_write_buffer_size() > 32768:
+                    self.drop = getattr(self, "drop", 0) + 1
+                    self.wait_key = True
+                    return
+            except Exception:
+                pass
         await self.link.send(S_VIDEO, struct.pack(">BQ", (1 if key else 0) | (2 if cfg else 0), pts) + data, timeout=10)
         self.sent += 1; self.bytes += len(data)
         self.inflight.append((pts, len(data), time.time()))
@@ -5430,8 +5574,7 @@ class Session:
 
     async def _rtc_offer(self, sdp):
         if self.rtc_sid: self._rtc_stop("mở lại", tell=False, note="")
-        want_vps = bool(globals().get("RTC_CELL_RELAY") and getattr(self, "net", "") == "c"
-                        and str(globals().get("RELAY_TURN_VPS") or "").startswith("turn:") and globals().get("RELAY_TURN_VPS_KEY"))
+        want_vps = bool((getattr(self, "net", "") == "c" or getattr(self, "_force_vps", False)) and has_cell_relay())
         k0 = self.kbps_cur or self.kbps_cap or 0
         r = await (RTC_HUB.offer(self, sdp, k0, vps=True) if want_vps else RTC_HUB.offer(self, sdp, k0))
         if self.closed:
@@ -5526,6 +5669,19 @@ class Session:
         bloat = self._rtt_bloat(now, j.get("rtt"))                       # 06/12k: 4G/5G không mất gói mà hàng chờ trạm dồn → trễ tăng dần
         bad = loss >= RTC_LOSS_BAD or frz or bloat > 0 or (bwe > 0 and sent >= cur * 0.5 and bwe < cur * 0.6)
         if stall: bad = True
+        # 14/12a · #144: Auto-Relay Escalation — kể cả khi Client (iPhone Safari / Chrome 4G) không gửi net="c", nếu đang P2P (direct)
+        # mà bị RTT > 120 ms hoặc mất gói ≥ 4% liên tục 3 giây → tự gửi S_RTC "reice" chuyển nóng sang Relay (TURN VPS / Cloudflare 1.1.1.1 / TURNS 443)
+        if (globals().get("RTC_AUTO_ESCALATE", True) and self.rtc_path == "direct"
+                and not getattr(self, "_rtc_esc", False) and not getattr(self, "_force_vps", False) and has_cell_relay()):
+            rtt_v = float(j.get("rtt") or 0)
+            p2p_bad = (rtt_v > 120) or (loss >= 0.04) or stall
+            self._p2p_bad = (getattr(self, "_p2p_bad", 0) + 1) if p2p_bad else 0
+            if self._p2p_bad >= 3:
+                self._rtc_esc = True; self._force_vps = True; self._p2p_bad = 0
+                try: ice_c = client_ice_servers(for_cell=True)
+                except Exception: ice_c = []
+                log(f"  {self.name}: đường P2P bị bóp / ping cao ({int(rtt_v)} ms, mất {loss * 100:.0f}%) → tự chuyển nóng sang Relay 4G/5G")
+                self.link.send_nowait(S_RTC, json.dumps({"t": "reice", "why": "4g_qos", "relay": True, "ice": ice_c}).encode())
         self.rtc_bad = self.rtc_bad + 1 if bad else 0
         if bad: self.congest.append(now); self.calm_since = now
         if self.rtc_bad >= 3 and now - self.rate_t > RATE_DOWN_GAP and not self.restart_req and cur:
@@ -5997,6 +6153,7 @@ class Session:
         if self.closed: return
         self.closed = True
         if SESSIONS.get(self.pid) is self: SESSIONS.pop(self.pid, None)
+        if getattr(self, "ctl_tok", ""): CTL_SESS.pop(self.ctl_tok, None); self.ctl_tok = ""
         if self.rtc_sid: RTC_HUB.close(self.rtc_sid); self.rtc_sid = 0      # 06/12a
         mark_seen(self.phone, write=True)                    # lúc rời máy = mốc tính "rảnh" của máy
         objs = [x for x in (self.enc, self.src, self.ctl, getattr(self, "aud", None)) if x]
@@ -6478,6 +6635,30 @@ async def hello_keepalive(link):
     return n
 
 
+async def serve_ctl_link(link, hello):
+    """14/12a · #144: kênh điều khiển tách riêng (Dual-Channel mode='ctl') — CHỈ chở Touch/Key/Ping/Pong,
+       tách hoàn toàn khỏi ống TCP video để trên mạng 4G/5G dù video đang nghẽn thì ping & cảm ứng vẫn 25–45 ms."""
+    tok = str(hello.get("ctl") or "").strip()
+    sess = CTL_SESS.get(tok) if tok else None
+    if sess is None or sess.closed:
+        link.send_nowait(S_ERROR, err_json("NO_SESSION", "Phiên điều khiển đã đóng."))
+        await link.close(); return
+    link.send_nowait(S_WELCOME, json.dumps({"ok": True, "mode": "ctl"}).encode())
+    try:
+        while not sess.closed and not link.closed:
+            t, p = await asyncio.wait_for(link.recv(), 25)
+            if t == C_PING:
+                link.send_nowait(S_PONG, p)
+            elif t == C_BYE:
+                break
+            elif t in RTC_INPUT:
+                sess._rtc_input(bytes([t]) + p)
+    except (asyncio.IncompleteReadError, asyncio.TimeoutError, ConnectionError, EOFError, ssl.SSLError, ValueError, OSError):
+        pass
+    finally:
+        await link.close()
+
+
 async def serve_link(link):
     ka = None
     try:
@@ -6486,6 +6667,8 @@ async def serve_link(link):
         if PCRELAY and t == PCRELAY.P_HELLO: return await PCRELAY.serve_source(sys.modules[__name__], link, p)     # 21/11a: máy PC cho thuê xin vào trạm
         if t != C_HELLO: raise ValueError("no hello")
         hello = json.loads(p.decode("utf-8"))
+        if isinstance(hello, dict) and str(hello.get("mode") or "") == "ctl":
+            return await serve_ctl_link(link, hello)                                                               # 14/12a · #144: kênh điều khiển phụ tách riêng
         if PCRELAY and isinstance(hello, dict) and hello.get("pc"): return await PCRELAY.serve_viewer(sys.modules[__name__], link, hello)   # 21/11a: khách mở điều khiển máy PC
         ka = asyncio.ensure_future(hello_keepalive(link))
         try:

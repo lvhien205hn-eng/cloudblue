@@ -8,6 +8,7 @@ import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.webrtc.DataChannel;
 import org.webrtc.DefaultVideoDecoderFactory;
@@ -275,6 +276,9 @@ final class RtcLink implements StreamClient.RtcBridge {
     private PeerConnection pc;
     private final Object dcLock = new Object();
     private DataChannel dc;
+    private DataChannel dcFast;                                      // 14/12a · #144: kênh unordered (in_fast) cho TOUCH MOVE trên 4G/5G
+    private JSONArray srvIce;                                        // 14/12a · #144: iceServers (TURN / TURNS TLS / Cloudflare TURN) máy chủ cấp
+    private boolean srvRelay = false;                                // 14/12a · #144: ép RELAY khi 4G/5G hoặc reice
     private VideoTrack videoTrack;
     private VideoSink frameSink;
     private boolean waitingIce = false;
@@ -319,6 +323,8 @@ final class RtcLink implements StreamClient.RtcBridge {
         if (wasOn) exitRtcUiAsync();
         rtcH.post(() -> {
             serverWants = false;
+            srvIce = null;
+            srvRelay = false;
             lastWhy = "";
             fails = 0;
             nextRetryAt = 0L;
@@ -360,9 +366,13 @@ final class RtcLink implements StreamClient.RtcBridge {
     void onWelcome(StreamClient c, JSONObject welcome) {
         if (released || c == null || welcome == null) return;
         final boolean want = truthy(welcome.opt("rtc"));
+        final JSONArray iceArr = welcome.optJSONArray("ice");
+        final boolean relFlag = truthy(welcome.opt("relay"));
         rtcH.post(() -> {
             if (released || client != c) return;
             serverWants = want;
+            srvIce = iceArr;
+            srvRelay = relFlag;
             if (!want) {
                 lastWhy = "";
                 stopTick();
@@ -445,7 +455,11 @@ final class RtcLink implements StreamClient.RtcBridge {
         int plen = payload == null ? 0 : payload.length;
         if (plen > MAX_DC_PAYLOAD) return false;
         synchronized (dcLock) {
-            DataChannel ch = dc;
+            boolean useFast = type == StreamClient.C_TOUCH && plen > 0 && payload[0] == 2 && dcFast != null;
+            DataChannel ch = useFast ? dcFast : dc;
+            if (useFast) {
+                try { if (ch.state() != DataChannel.State.OPEN) ch = dc; } catch (Throwable ignored) { ch = dc; }
+            }
             if (!on || ch == null) return false;
             try {
                 if (ch.state() != DataChannel.State.OPEN) return false;
@@ -548,16 +562,50 @@ final class RtcLink implements StreamClient.RtcBridge {
 
         PeerConnection newPc;
         try {
-            List<PeerConnection.IceServer> ice = Arrays.asList(
-                    PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),
-                    PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer()
-            );
+            List<PeerConnection.IceServer> ice = new ArrayList<>();
+            boolean hasTurn = false;
+            boolean hasTurnTcp = false;
+            if (srvIce != null && srvIce.length() > 0) {
+                for (int i = 0; i < srvIce.length(); i++) {
+                    JSONObject o = srvIce.optJSONObject(i);
+                    if (o == null) continue;
+                    List<String> urls = new ArrayList<>();
+                    JSONArray ua = o.optJSONArray("urls");
+                    if (ua != null) {
+                        for (int j = 0; j < ua.length(); j++) {
+                            String u = ua.optString(j, "").trim();
+                            if (!u.isEmpty()) urls.add(u);
+                        }
+                    } else {
+                        String u = o.optString("urls", "").trim();
+                        if (!u.isEmpty()) urls.add(u);
+                    }
+                    if (urls.isEmpty()) continue;
+                    for (String u : urls) {
+                        String ul = u.toLowerCase(Locale.ROOT);
+                        if (ul.startsWith("turn:") || ul.startsWith("turns:")) hasTurn = true;
+                        if (ul.startsWith("turns:") || ul.contains("transport=tcp")) hasTurnTcp = true;
+                    }
+                    PeerConnection.IceServer.Builder b = PeerConnection.IceServer.builder(urls);
+                    String un = o.optString("username", "").trim();
+                    String cr = o.optString("credential", "").trim();
+                    if (!un.isEmpty()) { b.setUsername(un); b.setPassword(cr); }
+                    ice.add(b.createIceServer());
+                }
+            }
+            if (ice.isEmpty()) {
+                ice.add(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer());
+                ice.add(PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer());
+            }
             PeerConnection.RTCConfiguration cfg = new PeerConnection.RTCConfiguration(ice);
             cfg.sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN;
             cfg.bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE;
             cfg.rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE;
             cfg.continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_ONCE;
-            cfg.tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.DISABLED;
+            cfg.tcpCandidatePolicy = hasTurnTcp ? PeerConnection.TcpCandidatePolicy.ENABLED : PeerConnection.TcpCandidatePolicy.DISABLED;
+            if (srvRelay && hasTurn) {
+                cfg.iceTransportsType = PeerConnection.IceTransportsType.RELAY;
+            }
 
             newPc = sharedFactory.createPeerConnection(cfg, new PcObserver(my));
             if (newPc == null) {
@@ -599,8 +647,14 @@ final class RtcLink implements StreamClient.RtcBridge {
             DataChannel.Init dcInit = new DataChannel.Init();
             dcInit.ordered = true;
             DataChannel newDc = newPc.createDataChannel("in", dcInit);
+            DataChannel.Init fastInit = new DataChannel.Init();
+            fastInit.ordered = false;
+            fastInit.maxRetransmits = 0;
+            DataChannel newDcFast = null;
+            try { newDcFast = newPc.createDataChannel("in_fast", fastInit); } catch (Throwable ignored) { }
             synchronized (dcLock) {
                 dc = newDc;
+                dcFast = newDcFast;
             }
 
             newPc.createOffer(new SdpAdapter() {
@@ -706,6 +760,14 @@ final class RtcLink implements StreamClient.RtcBridge {
     private void handleServerMsg(JSONObject j) {
         if (released || j == null) return;
         String t = j.optString("t", "");
+        if ("reice".equals(t)) {                                     // 14/12a · #144: máy chủ phát hiện P2P bị bóp → chuyển nóng sang Relay 4G/5G
+            JSONArray ia = j.optJSONArray("ice");
+            if (ia != null && ia.length() > 0) srvIce = ia;
+            srvRelay = j.optBoolean("relay", true);
+            nextRetryAt = 0L;
+            if (canStartInternal()) startInternal();
+            return;
+        }
         if ("down".equals(t)) {
             if (pc != null) downInternal("máy chủ: " + j.optString("why", "?"), true);
             return;
@@ -1059,13 +1121,20 @@ final class RtcLink implements StreamClient.RtcBridge {
         }
 
         DataChannel oldDc;
+        DataChannel oldDcFast;
         synchronized (dcLock) {
             oldDc = dc;
+            oldDcFast = dcFast;
             dc = null;
+            dcFast = null;
         }
         if (wasOn) {
             StreamClient c = client;
             if (c != null) c.onRtcFallbackToTcp();                   // 06/12b: lật on true → false → xả ngón / phím giữ trên DC qua TCP ngay
+        }
+        if (oldDcFast != null) {
+            try { oldDcFast.close(); } catch (Throwable ignored) { }
+            try { oldDcFast.dispose(); } catch (Throwable ignored) { }
         }
         if (oldDc != null) {
             try { oldDc.close(); } catch (Throwable ignored) { }
