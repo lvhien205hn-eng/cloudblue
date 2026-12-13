@@ -48,8 +48,9 @@ func TestPacketize150KB(t *testing.T) {
 
 	nalSize := 150 * 1024 // 153600 byte
 	data := makeFakeH264(nalSize)
-	// payloadMTU = 1200 - 12 = 1188; mỗi gói FU-A chở 1188 - 2 = 1186 byte (bỏ 1 byte header NAL)
-	wantPkts := (nalSize - 1 + 1185) / 1186
+	// payloadMTU = paceMTU - 12; mỗi gói FU-A chở payloadMTU - 2 byte (bỏ 1 byte header NAL)
+	fuaMax := paceMTU - 12 - 2
+	wantPkts := (nalSize - 1 + fuaMax - 1) / fuaMax
 
 	srv.sendFrame(ss, frame{data: data, pts: 1_000_000, key: true}, false)
 	if len(tr.pkts) != wantPkts {
@@ -87,6 +88,38 @@ func TestPacketize150KB(t *testing.T) {
 			t.Fatalf("khung 2 gói %d: Marker=%v sai", i, p.Marker)
 		}
 	}
+}
+
+// 13/12b · MTU an toàn 4G/5G: mọi gói RTP (đã gắn extension playout-delay) + TWCC(8) + SRTP(10) + UDP(8) + IPv6(40) + TURN(36) + PPPoE(8) ≤ 1280 byte.
+func TestMobileMTUSafe(t *testing.T) {
+	tr := &recTrack{}
+	srv := &server{sessions: map[uint32]*sess{}}
+	ss := newSess(99, tr)
+	pdb, ok := pdPayload(10, 100)
+	if !ok {
+		t.Fatal("pdPayload lỗi")
+	}
+	ss.pdID, ss.pdBuf = 5, pdb
+	srv.sendFrame(ss, frame{data: makeFakeH264(64 * 1024), pts: 1_000_000, key: true}, false)
+	if len(tr.pkts) == 0 {
+		t.Fatal("không tạo được gói RTP")
+	}
+	maxWire := 0
+	for i, p := range tr.pkts {
+		raw, err := p.Marshal()
+		if err != nil {
+			t.Fatalf("gói %d Marshal lỗi: %v", i, err)
+		}
+		// TWCC(8) + SRTP auth(10) + UDP(8) + IPv6 464XLAT(40) + TURN SendInd(36) + PPPoE(8) = 110 byte
+		wire := len(raw) + 110
+		if wire > maxWire {
+			maxWire = wire
+		}
+		if wire > 1280 {
+			t.Fatalf("gói %d vượt MTU 1280 byte của 4G/5G IPv6: RTP=%d + 110 = %d byte", i, len(raw), wire)
+		}
+	}
+	t.Logf("13/12b MTU an toàn: paceMTU=%d → gói lớn nhất cả IPv6+TURN+PPPoE+SRTP = %d ≤ 1280 byte", paceMTU, maxWire)
 }
 
 // (b) thời gian rải nằm trong giới hạn (cả công thức paceSpread lẫn chạy thật sendFrame).

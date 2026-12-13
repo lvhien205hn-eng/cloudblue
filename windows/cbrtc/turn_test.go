@@ -446,8 +446,8 @@ func TestTurnConfViaCtl(t *testing.T) {
 		t.Fatalf("HELLO sai: %v", h)
 	}
 	cs, _ := h["caps"].([]any)
-	if fmt.Sprint(cs) != "[turn cong path]" {
-		t.Fatalf("HELLO caps = %v, cần [turn cong path]", cs)
+	if fmt.Sprint(cs) != "[turn cong path vpsrelay]" {
+		t.Fatalf("HELLO caps = %v, cần [turn cong path vpsrelay]", cs)
 	}
 
 	key, key2 := testKey(t), testKey(t)
@@ -718,5 +718,129 @@ func TestTurnDeadPauses(t *testing.T) {
 	ts.conf(t, url2, key)
 	if c := ts.srv.turnPick(time.Now()); c == nil || c.url != url2 {
 		t.Fatal("cấu hình mới → thử lại ngay")
+	}
+}
+
+// 13/12b · #143: khách 4G/5G (offer "vps": true) khi có TURN VPS (T_CONF turn_vps/key_vps) → ép đi relay qua TURN VPS
+// (ICETransportPolicyRelay, kể cả khi đường P2P trực tiếp thông 100% — né tuyến bóp QoS Viettel 4G/5G ↔ FPT nhà);
+// khách Wi-Fi ("vps": false) vẫn đi direct (0 tốn băng thông VPS); TURN VPS chết → tự lùi êm về P2P.
+func TestVPSRelayPolicy4G(t *testing.T) {
+	ip := lanIP(t)
+	key := testKey(t)
+	url, tsrv := startTURN(t, ip, key)
+	ts := newTestSrv(t)
+
+	// Gửi T_CONF chỉ cài TURN VPS (turn_vps), không đụng turn thường
+	b, _ := json.Marshal(map[string]string{"turn_vps": url, "key_vps": key})
+	writeFrame(t, ts.bs, tConf, 0, b)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if c := ts.srv.turnVPSC.Load(); c != nil && c.url == url {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("cbrtc không áp dụng turn_vps")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	offerOpt := func(sid uint32, sdp string, vps bool) map[string]any {
+		t.Helper()
+		m := map[string]any{"sdp": sdp, "kbps": 1500}
+		if vps {
+			m["vps"] = true
+		}
+		raw, _ := json.Marshal(m)
+		writeFrame(t, ts.bs, tOffer, sid, raw)
+		j, ok := ts.rx.nextJSON(t, tAnswer, sid, 10*time.Second)
+		if !ok {
+			t.Fatalf("phiên %d: không có answer", sid)
+		}
+		return j
+	}
+	waitReady := func(sid uint32) *sess {
+		t.Helper()
+		dl := time.Now().Add(10 * time.Second)
+		for {
+			ts.srv.mu.Lock()
+			ss := ts.srv.sessions[sid]
+			ts.srv.mu.Unlock()
+			if ss != nil && ss.ready.Load() {
+				return ss
+			}
+			if time.Now().After(dl) {
+				t.Fatalf("phiên %d: không nối xong trong 10 giây", sid)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+
+	// 1. Khách Wi-Fi (vps: false) → đi direct, không tốn TURN VPS
+	pcWifi, _ := newOfferer(t, nil)
+	jWifi := offerOpt(31, offerSDP(t, pcWifi), false)
+	ansWifi, _ := jWifi["sdp"].(string)
+	if hasRelay(ansWifi) {
+		t.Fatal("phiên Wi-Fi không xin vps mà answer lại có relay")
+	}
+	if err := pcWifi.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: ansWifi}); err != nil {
+		t.Fatal(err)
+	}
+	if p := waitReady(31).path(); p != "direct" {
+		t.Fatalf("phiên Wi-Fi phải đi direct, got %q", p)
+	}
+
+	// 2. Khách 4G/5G (vps: true) — đường P2P vẫn thông 100%, nhưng cbrtc ép ICETransportPolicyRelay → đi "turn" qua VPS
+	pc4g, _ := newOfferer(t, nil)
+	j4g := offerOpt(32, offerSDP(t, pc4g), true)
+	ans4g, _ := j4g["sdp"].(string)
+	if v, _ := j4g["vps"].(bool); !v {
+		t.Fatalf("answer 4G/5G phải báo vps=true: %v", j4g)
+	}
+	if !hasRelay(ans4g) {
+		t.Fatal("answer 4G/5G phải có ứng viên relay")
+	}
+	if strings.Contains(ans4g, " typ host") || strings.Contains(ans4g, " typ srflx") {
+		t.Fatalf("answer relay-only không được chứa host/srflx:\n%s", ans4g)
+	}
+	if err := pc4g.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: ans4g}); err != nil {
+		t.Fatal(err)
+	}
+	if p := waitReady(32).path(); p != "turn" {
+		t.Fatalf("phiên 4G/5G xin vps phải đi TURN, got %q", p)
+	}
+	if tsrv.AllocationCount() < 1 {
+		t.Fatal("TURN VPS phải có cấp phát")
+	}
+
+	// 3. TURN VPS chết → phiên 4G/5G tự lùi êm về P2P (direct), không lỗi
+	l, err := net.ListenPacket("udp4", net.JoinHostPort(ip.String(), "0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadURL := fmt.Sprintf("turn:%s:%d?transport=udp", ip, l.LocalAddr().(*net.UDPAddr).Port)
+	l.Close()
+	b2, _ := json.Marshal(map[string]string{"turn_vps": deadURL, "key_vps": key})
+	writeFrame(t, ts.bs, tConf, 0, b2)
+	dl2 := time.Now().Add(2 * time.Second)
+	for {
+		if c := ts.srv.turnVPSC.Load(); c != nil && c.url == deadURL {
+			break
+		}
+		if time.Now().After(dl2) {
+			t.Fatal("không đổi được turn_vps")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	pcFb, _ := newOfferer(t, nil)
+	jFb := offerOpt(33, offerSDP(t, pcFb), true)
+	ansFb, _ := jFb["sdp"].(string)
+	if v, _ := jFb["vps"].(bool); v {
+		t.Fatal("TURN VPS chết → phải lùi về P2P (vps=false)")
+	}
+	if err := pcFb.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: ansFb}); err != nil {
+		t.Fatal(err)
+	}
+	if p := waitReady(33).path(); p != "direct" {
+		t.Fatalf("TURN VPS chết → phải lùi êm về direct, got %q", p)
 	}
 }

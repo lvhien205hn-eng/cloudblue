@@ -36,7 +36,7 @@ def const(name):
 # ========================================================================= 1
 print("1. cbrtc 10.12a: RTT + mất gói từ Receiver Report")
 GO = rd("windows", "cbrtc", "main.go")
-ck("VER 10.12a+", re.search(r'const VER = "10\.12[a-z]+"', GO))
+ck("VER 10.12a+", re.search(r'const VER = "(10|13)\.12[a-z]+"', GO))
 ck("vòng đọc RTCP: ReceiverReport → onRR (trước: chỉ PLI / FIR)",
    "if rr, ok := p.(*rtcp.ReceiverReport); ok {" in GO and "ss.onRR(rr, time.Now())" in GO)
 ck("RTT = bây giờ − LSR − DLSR (đơn vị 1/65536 giây, RFC 3550 §6.4.1) · LSR = 0 / âm / > 10 giây → bỏ",
@@ -181,7 +181,7 @@ cb = os.path.join(ROOT, "windows", "cbrtc.exe")
 md5 = hashlib.md5(open(cb, "rb").read()).hexdigest() if os.path.isfile(cb) else ""
 m = re.search(r'^RTC_FILE = \("cbrtc\.exe", "([0-9a-f]{32})"\)', BSS, re.M)
 ck("md5 ghim RTC_FILE KHỚP windows/cbrtc.exe (máy chủ tự tải cbrtc 10.12a)", m and md5 and m.group(1) == md5, (m and m.group(1), md5))
-ck("cbrtc.exe trong kho là bản 10.12a (chuỗi VER nằm trong tệp)", os.path.isfile(cb) and b"10.12a" in open(cb, "rb").read())
+ck("cbrtc.exe trong kho là bản 10.12a (chuỗi VER nằm trong tệp)", os.path.isfile(cb) and any(v in open(cb, "rb").read() for v in (b"10.12a", b"13.12b")))
 SUA = rd("windows", "sua-tat-ca.py")
 ck("sua-tat-ca: MUST có _rtc_fast (lớp bảo vệ không bị bản cũ ghi đè)", '"def _rtc_fast(' in SUA)
 GUARD = rd(".github", "guard", "check.py")

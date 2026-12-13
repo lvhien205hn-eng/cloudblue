@@ -46,12 +46,12 @@ import (
 	"github.com/pion/webrtc/v4"
 )
 
-const VER = "10.12aa"
+const VER = "13.12b"
 
 // Thông số rải gói đều (pacing) cho khung lớn
 const (
 	frameQCap     = 6                    // sức chứa kênh đệm khung mỗi phiên
-	paceMTU       = 1200                 // cỡ tối đa 1 gói RTP
+	paceMTU       = 1100                 // 13/12b: cỡ tối đa 1 gói RTP — an toàn cho MTU 1280 byte của 4G/5G (464XLAT IPv6 + PPPoE + TURN + SRTP + ext < 1280)
 	paceImmediate = 8                    // khung ≤ 8 gói → gửi ngay không rải
 	paceBatch     = 6                    // số gói mỗi lô khi rải
 	paceMinRate   = 8_000_000.0          // tốc độ rải tối thiểu 8 Mbps
@@ -95,7 +95,7 @@ const (
 )
 
 // caps: tính năng báo bluestream trong HELLO (bluestream mới chỉ gửi T_CONF / chờ R_CONG khi cbrtc có)
-var caps = []string{"turn", "cong", "path"}
+var caps = []string{"turn", "cong", "path", "vpsrelay"}
 
 var (
 	ctlAddr  = flag.String("ctl", "127.0.0.1:8190", "địa chỉ nội bộ cho bluestream")
@@ -226,10 +226,13 @@ type server struct {
 	mu       sync.Mutex
 	sessions map[uint32]*sess
 
-	turnC    atomic.Pointer[turnConf] // 10/12aa: TURN do bluestream gửi (T_CONF) — nil = tắt
-	turnMu   sync.Mutex               // giữ turnFail / turnOff / đổi turnC
-	turnFail int                      // số phiên LIỀN NHAU có TURN mà answer không có ứng viên relay
-	turnOff  time.Time                // tạm bỏ TURN tới lúc này (2 lần hỏng liền)
+	turnC       atomic.Pointer[turnConf] // 10/12aa: TURN do bluestream gửi (T_CONF) — nil = tắt
+	turnMu      sync.Mutex               // giữ turnFail / turnOff / đổi turnC
+	turnFail    int                      // số phiên LIỀN NHAU có TURN mà answer không có ứng viên relay
+	turnOff     time.Time                // tạm bỏ TURN tới lúc này (2 lần hỏng liền)
+	turnVPSC    atomic.Pointer[turnConf] // 13/12b: TURN VPS riêng cho 4G/5G (bypass bóp QoS nhà mạng ↔ FPT nhà)
+	turnVPSFail int                      // số phiên 4G/5G LIỀN NHAU không gom được relay VPS
+	turnVPSOff  time.Time                // tạm bỏ TURN VPS tới lúc này (2 lần hỏng liền)
 }
 
 func h264Codecs() []webrtc.RTPCodecParameters {
@@ -290,7 +293,8 @@ func (s *server) newAPI(kbps int, pd bool, se webrtc.SettingEngine, onBWE func(c
 type offerMsg struct {
 	SDP  string `json:"sdp"`
 	Kbps int    `json:"kbps"`
-	PD   []int  `json:"pd,omitempty"` // 06/12k: [min, max] ms playout-delay · thiếu = không gửi (như 06.12b)
+	PD   []int  `json:"pd,omitempty"`  // 06/12k: [min, max] ms playout-delay · thiếu = không gửi (như 06.12b)
+	VPS  bool   `json:"vps,omitempty"` // 13/12b: khách 4G/5G → ưu tiên ép đi TURN VPS (ICETransportPolicyRelay), lỗi tự lùi P2P
 }
 
 func (s *server) open(sid uint32, body []byte) {
@@ -315,95 +319,131 @@ func (s *server) open(sid uint32, body []byte) {
 			pdb = b
 		}
 	}
-	// 10/12aa: TURN chỉ áp dụng cho phiên mở SAU T_CONF; đang tạm bỏ (2 lần hỏng liền) → như 10.12a
-	tc := s.turnPick(time.Now())
-	se := s.se
-	if tc != nil {
-		se = s.seTurn
+	// 13/12b: khách 4G/5G xin đi TURN VPS (o.VPS=true) → thử ICETransportPolicyRelay qua turnVPSC trước để né tuyến
+	// Viettel/VNPT/MobiFone 4G/5G ↔ FPT dân cư bị bóp QoS giờ tối (không rò prflx-host về IP nhà). Nếu không gom được
+	// ứng viên relay → tự đóng PC relay-only, ghi nhận lỗi TURN VPS và lùi êm về ICETransportPolicyAll (P2P + TURN thường).
+	now := time.Now()
+	var tc *turnConf
+	vpsRelay := false
+	if o.VPS {
+		if vc := s.turnPickVPS(now); vc != nil {
+			tc = vc
+			vpsRelay = true
+		}
 	}
-	api, err := s.newAPI(o.Kbps, pdb != nil, se, func(e cc.BandwidthEstimator) { ss.bwe.Store(e) })
-	if err != nil {
-		s.ctl.sendJSON(tAnswer, sid, map[string]string{"err": "api: " + err.Error()})
-		return
+	if tc == nil {
+		tc = s.turnPick(now)
 	}
-	pc, err := api.NewPeerConnection(webrtc.Configuration{ICEServers: s.iceFor(tc, time.Now()), BundlePolicy: webrtc.BundlePolicyMaxBundle})
-	if err != nil && tc != nil {
-		// TURN không bao giờ được làm hỏng phiên: lỗi thì mở lại y như 10.12a + tính 1 lần hỏng (2 lần → tạm bỏ). Gần như không xảy ra
-		// (parseTurn đã đọc URL bằng cùng bộ đọc của pion); pion dựng interceptor TRƯỚC khi kiểm cấu hình → mỗi lần thế rò 1 bộ GCC.
+	mkPC := func(curTC *turnConf, relayOnly bool) (*webrtc.PeerConnection, *webrtc.RTPSender, string, error) {
+		se := s.se
+		if curTC != nil {
+			se = s.seTurn
+		}
+		api, err := s.newAPI(o.Kbps, pdb != nil, se, func(e cc.BandwidthEstimator) { ss.bwe.Store(e) })
+		if err != nil {
+			return nil, nil, "", fmt.Errorf("api: %w", err)
+		}
+		cfg := webrtc.Configuration{ICEServers: s.iceFor(curTC, now), BundlePolicy: webrtc.BundlePolicyMaxBundle}
+		if relayOnly {
+			cfg.ICETransportPolicy = webrtc.ICETransportPolicyRelay
+		}
+		pc, err := api.NewPeerConnection(cfg)
+		if err != nil {
+			return nil, nil, "", fmt.Errorf("pc: %w", err)
+		}
+		if err := pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: o.SDP}); err != nil {
+			pc.Close()
+			return nil, nil, "", fmt.Errorf("remote: %w", err)
+		}
+		// AddTrack sau SetRemoteDescription → pion gắn vào transceiver video "recvonly" mà trình duyệt đã đề nghị
+		sender, err := pc.AddTrack(track)
+		if err != nil {
+			pc.Close()
+			return nil, nil, "", fmt.Errorf("addtrack: %w", err)
+		}
+		pc.OnConnectionStateChange(func(st webrtc.PeerConnectionState) {
+			if ss.pc != pc {
+				return
+			}
+			s.ctl.sendJSON(tState, sid, map[string]string{"s": st.String()})
+			switch st {
+			case webrtc.PeerConnectionStateConnected:
+				ss.ready.Store(true)
+				s.askKey(ss) // nối xong → xin khung khoá để trình duyệt bắt đầu giải mã ngay
+			case webrtc.PeerConnectionStateFailed, webrtc.PeerConnectionStateClosed:
+				s.close(sid, st.String())
+			}
+		})
+		pc.OnDataChannel(func(dc *webrtc.DataChannel) {
+			if dc.Label() != "in" {
+				return
+			}
+			dc.OnMessage(func(m webrtc.DataChannelMessage) {
+				if ss.pc == pc && len(m.Data) > 0 && len(m.Data) < 65536 && !ss.closed.Load() {
+					s.ctl.send(tIn, sid, m.Data)
+				}
+			})
+		})
+		answer, err := pc.CreateAnswer(nil)
+		if err != nil {
+			pc.Close()
+			return nil, nil, "", fmt.Errorf("answer: %w", err)
+		}
+		if pdb != nil { // 06/12k: số hiệu extension do bên đề nghị chọn (Chrome thường là 5) — không đề nghị thì không gửi
+			for _, e := range sender.GetParameters().HeaderExtensions {
+				if e.URI == pdURI && e.ID > 0 && e.ID < 15 {
+					ss.pdID, ss.pdBuf = uint8(e.ID), pdb
+				}
+			}
+		}
+		gather := webrtc.GatheringCompletePromise(pc)
+		if err := pc.SetLocalDescription(answer); err != nil {
+			pc.Close()
+			return nil, nil, "", fmt.Errorf("local: %w", err)
+		}
+		select {
+		case <-gather:
+		case <-time.After(gatherWait): // STUN / TURN chậm → gửi luôn ứng viên đã có
+		}
+		return pc, sender, pc.LocalDescription().SDP, nil
+	}
+
+	pc, sender, sdp, err := mkPC(tc, vpsRelay)
+	if vpsRelay && (err != nil || !hasRelay(sdp)) {
+		if pc != nil {
+			pc.Close()
+		}
+		logf("TURN VPS: phiên %d không gom được relay (%s) — lùi về P2P", sid, tc.host)
+		s.turnDoneVPS(tc, false, time.Now())
+		vpsRelay = false
+		tc = s.turnPick(time.Now())
+		pc, sender, sdp, err = mkPC(tc, false)
+	}
+	if err != nil && tc != nil && !vpsRelay {
+		// TURN không bao giờ được làm hỏng phiên: lỗi thì mở lại y như 10.12a + tính 1 lần hỏng (2 lần → tạm bỏ).
 		logf("TURN: không dùng được cho phiên %d (%v) — mở không TURN", sid, err)
 		s.turnDone(tc, false, time.Now())
 		tc = nil
-		pc, err = api.NewPeerConnection(webrtc.Configuration{ICEServers: s.ice, BundlePolicy: webrtc.BundlePolicyMaxBundle})
+		pc, sender, sdp, err = mkPC(nil, false)
 	}
 	if err != nil {
-		s.ctl.sendJSON(tAnswer, sid, map[string]string{"err": "pc: " + err.Error()})
+		s.ctl.sendJSON(tAnswer, sid, map[string]string{"err": err.Error()})
 		return
 	}
 	ss.pc = pc
-	if err := pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: o.SDP}); err != nil {
-		pc.Close()
-		s.ctl.sendJSON(tAnswer, sid, map[string]string{"err": "remote: " + err.Error()})
-		return
-	}
-	// AddTrack sau SetRemoteDescription → pion gắn vào transceiver video "recvonly" mà trình duyệt đã đề nghị
-	sender, err := pc.AddTrack(track)
-	if err != nil {
-		pc.Close()
-		s.ctl.sendJSON(tAnswer, sid, map[string]string{"err": "addtrack: " + err.Error()})
-		return
-	}
 	ss.sender = sender
-	pc.OnConnectionStateChange(func(st webrtc.PeerConnectionState) {
-		s.ctl.sendJSON(tState, sid, map[string]string{"s": st.String()})
-		switch st {
-		case webrtc.PeerConnectionStateConnected:
-			ss.ready.Store(true)
-			s.askKey(ss) // nối xong → xin khung khoá để trình duyệt bắt đầu giải mã ngay
-		case webrtc.PeerConnectionStateFailed, webrtc.PeerConnectionStateClosed:
-			s.close(sid, st.String())
-		}
-	})
-	pc.OnDataChannel(func(dc *webrtc.DataChannel) {
-		if dc.Label() != "in" {
-			return
-		}
-		dc.OnMessage(func(m webrtc.DataChannelMessage) {
-			if len(m.Data) > 0 && len(m.Data) < 65536 && !ss.closed.Load() {
-				s.ctl.send(tIn, sid, m.Data)
-			}
-		})
-	})
-	answer, err := pc.CreateAnswer(nil)
-	if err != nil {
-		pc.Close()
-		s.ctl.sendJSON(tAnswer, sid, map[string]string{"err": "answer: " + err.Error()})
-		return
-	}
-	if pdb != nil { // 06/12k: số hiệu extension do bên đề nghị chọn (Chrome thường là 5) — không đề nghị thì không gửi
-		for _, e := range sender.GetParameters().HeaderExtensions {
-			if e.URI == pdURI && e.ID > 0 && e.ID < 15 {
-				ss.pdID, ss.pdBuf = uint8(e.ID), pdb
-			}
-		}
-	}
-	gather := webrtc.GatheringCompletePromise(pc)
-	if err := pc.SetLocalDescription(answer); err != nil {
-		pc.Close()
-		s.ctl.sendJSON(tAnswer, sid, map[string]string{"err": "local: " + err.Error()})
-		return
-	}
-	select {
-	case <-gather:
-	case <-time.After(gatherWait): // STUN / TURN chậm → gửi luôn ứng viên đã có
-	}
 	s.mu.Lock()
 	s.sessions[sid] = ss
 	s.mu.Unlock()
-	sdp := pc.LocalDescription().SDP
-	if tc != nil { // 10/12aa: TURN bật mà answer không có ứng viên relay → tính 1 lần hỏng (2 lần liền → tạm bỏ 5 phút)
+	if vpsRelay {
+		s.turnDoneVPS(tc, true, time.Now())
+	} else if tc != nil { // 10/12aa: TURN bật mà answer không có ứng viên relay → tính 1 lần hỏng (2 lần liền → tạm bỏ 5 phút)
 		s.turnDone(tc, hasRelay(sdp), time.Now())
 	}
 	ans := map[string]any{"sdp": sdp}
+	if vpsRelay {
+		ans["vps"] = true
+	}
 	if ss.pdID > 0 {
 		ans["pd"] = o.PD // 06/12k: báo bluestream extension đã bật (ghi nhật ký / Thông số admin)
 	}
@@ -505,10 +545,13 @@ func (s *server) rtcpLoop(ss *sess) {
 			case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
 				ss.nPLI.Add(1)
 				// trình duyệt mất khung không cứu được → cần khung khoá; nhưng KHÔNG bỏ khung đang gửi
+				// 13/12b: giãn PLI của khách ≥ 800 ms (trước 300 ms → khung khoá 2K ~300 KB lặp 3 lần/giây gây bão trên 4G/5G)
+				// + báo nghẽn R_CONG "pli" khi khách xin khung khoá liên tục (ping thấp 17–29 ms nhưng mất gói / không giải mã được)
 				now := time.Now().UnixMilli()
-				if now-ss.lastPLI.Load() >= 300 {
+				if now-ss.lastPLI.Load() >= pliGapMs {
 					ss.lastPLI.Store(now)
 					s.ctl.send(tPLI, ss.sid, nil)
+					s.congPLI(ss, now)
 				}
 			}
 		}
@@ -605,13 +648,15 @@ func pathKind(local webrtc.ICECandidateType, remote string) string {
 // ---------------- 10/12aa · báo nghẽn sớm (R_CONG) ----------------
 
 const (
-	congTick    = 100 * time.Millisecond // nhịp đọc GCC (transport-cc của khách ~100 ms/lần)
-	congOverN   = 3                      // số mẫu "overuse" LIỀN NHAU mới báo (≥ 300 ms — bỏ rung lắc lẻ)
-	congDlyFrac = 0.85                   // mục tiêu theo trễ < 0,85 × đang gửi = phải hạ thật (GCC hạ = 0,85 × tốc độ khách nhận)
-	congMinSent = 300                    // kbps — gửi ít hơn thì không báo (màn đứng yên / khung nhỏ)
-	congGapMs   = 1500                   // khoảng cách tối thiểu 2 lần báo của 1 phiên (chung "gcc" + "q")
-	qKeyGapMs   = 1000                   // xin khung khoá do hàng đệm đầy: thưa ≥ 1 giây
-	keyRetryMs  = 1000                   // đang chờ khung khoá: ≥ 1 giây chưa xin lại thì xin lại (au)
+	congTick      = 100 * time.Millisecond // nhịp đọc GCC (transport-cc của khách ~100 ms/lần)
+	congOverN     = 3                      // số mẫu "overuse" LIỀN NHAU mới báo (≥ 300 ms — bỏ rung lắc lẻ)
+	congDlyFrac   = 0.85                   // mục tiêu theo trễ < 0,85 × đang gửi = phải hạ thật (GCC hạ = 0,85 × tốc độ khách nhận)
+	congMinSent   = 300                    // kbps — gửi ít hơn thì không báo (màn đứng yên / khung nhỏ)
+	congGapMs     = 1500                   // khoảng cách tối thiểu 2 lần báo của 1 phiên (chung "gcc" + "q" + "pli")
+	qKeyGapMs     = 1000                   // xin khung khoá do hàng đệm đầy: thưa ≥ 1 giây
+	keyRetryMs    = 1000                   // đang chờ khung khoá: ≥ 1 giây chưa xin lại thì xin lại (au)
+	pliGapMs      = 800                    // 13/12b: giãn PLI từ khách ≥ 800 ms (tránh bão khung khoá 2K trên 4G/5G)
+	pliStormWinMs = 4000                   // 13/12b: ≥ 2 PLI trong 4 giây khi đang gửi ≥ 300 kbps → báo R_CONG "pli"
 )
 
 // gccSample: 1 mẫu GCC + tốc độ gửi thật, đưa vào bộ quyết định.
@@ -641,8 +686,9 @@ func (g gccSample) msg(why string) congMsg {
 type congState struct {
 	overN int       // số mẫu "overuse" liền nhau
 	fired bool      // đã báo lần nào chưa
-	last  int64     // unix ms lần báo gần nhất (chung "gcc" + "q")
-	cur   gccSample // mẫu gần nhất (điền số cho R_CONG "q")
+	last  int64     // unix ms lần báo gần nhất (chung "gcc" + "q" + "pli")
+	cur   gccSample // mẫu gần nhất (điền số cho R_CONG "q" / "pli")
+	pliAt int64     // 13/12b: thời điểm PLI gần trước đó (unix ms)
 }
 
 // gcc nhận 1 mẫu 100 ms → true = báo R_CONG "gcc" ngay. Đủ cả: "overuse" ≥ 3 mẫu liền · dly < 0,85 × sent · sent ≥ 300 kbps
@@ -662,6 +708,16 @@ func (c *congState) gcc(g gccSample) bool {
 
 // q: hàng đệm đầy (bỏ khung) → true = báo R_CONG "q" (chung khoảng cách 1500 ms với "gcc").
 func (c *congState) q(at int64) bool { return c.gap(at) }
+
+// pli: 13/12b — khách gửi ≥ 2 PLI trong 4 giây khi đang gửi ≥ 300 kbps (mất gói / không giải mã được dù RTT thấp) → báo R_CONG "pli".
+func (c *congState) pli(at int64) bool {
+	prev := c.pliAt
+	c.pliAt = at
+	if prev == 0 || at-prev > pliStormWinMs || c.cur.sent < congMinSent {
+		return false
+	}
+	return c.gap(at)
+}
 
 func (c *congState) gap(at int64) bool {
 	if c.fired && at-c.last < congGapMs {
@@ -773,6 +829,17 @@ func (s *server) congQ(ss *sess) {
 	ss.congMu.Unlock()
 	if fire && s.ctl != nil {
 		s.ctl.sendJSON(tCong, ss.sid, g.msg("q"))
+	}
+}
+
+// congPLI: 13/12b — khách xin khung khoá liên tục (≥ 2 PLI / 4 giây, đang gửi ≥ 300 kbps) → báo bluestream hạ bitrate ngay (R_CONG "pli").
+func (s *server) congPLI(ss *sess, at int64) {
+	ss.congMu.Lock()
+	fire := ss.cong.pli(at)
+	g := ss.cong.cur
+	ss.congMu.Unlock()
+	if fire && s.ctl != nil {
+		s.ctl.sendJSON(tCong, ss.sid, g.msg("pli"))
 	}
 }
 
@@ -1087,25 +1154,86 @@ func turnCred(key string, now time.Time) (user, pass string) {
 // hasRelay: answer có ứng viên relay (TURN gom được).
 func hasRelay(sdp string) bool { return strings.Contains(sdp, " typ relay") }
 
-// setConf xử lý T_CONF. Sai → ghi 1 dòng ngắn, bỏ qua (giữ cấu hình cũ). Không có trường "turn" → không đổi TURN.
+// setConf xử lý T_CONF. Sai → ghi 1 dòng ngắn, bỏ qua (giữ cấu hình cũ). Không có trường "turn" / "turn_vps" → không đổi phần đó.
 func (s *server) setConf(body []byte) {
 	var m struct {
-		Turn *string `json:"turn"`
-		Key  string  `json:"key"`
+		Turn    *string `json:"turn"`
+		Key     string  `json:"key"`
+		TurnVPS *string `json:"turn_vps"`
+		KeyVPS  string  `json:"key_vps"`
 	}
 	if err := json.Unmarshal(body, &m); err != nil {
 		logf("T_CONF sai (không đọc được JSON) — bỏ qua")
 		return
 	}
-	if m.Turn == nil {
+	if m.Turn != nil {
+		c, err := parseTurn(*m.Turn, m.Key)
+		if err != nil {
+			logf("T_CONF sai (%v) — bỏ qua, giữ cấu hình cũ", err)
+		} else {
+			s.turnSet(c)
+		}
+	}
+	if m.TurnVPS != nil {
+		c, err := parseTurn(*m.TurnVPS, m.KeyVPS)
+		if err != nil {
+			logf("T_CONF VPS sai (%v) — bỏ qua, giữ cấu hình cũ", err)
+		} else {
+			s.turnSetVPS(c)
+		}
+	}
+}
+
+func (s *server) turnSetVPS(c *turnConf) {
+	s.turnMu.Lock()
+	defer s.turnMu.Unlock()
+	old := s.turnVPSC.Load()
+	if c == nil {
+		if old != nil {
+			s.turnVPSC.Store(nil)
+			logf("TURN VPS (4G/5G): tắt")
+		}
 		return
 	}
-	c, err := parseTurn(*m.Turn, m.Key)
-	if err != nil {
-		logf("T_CONF sai (%v) — bỏ qua, giữ cấu hình cũ", err)
+	if old != nil && old.url == c.url && old.key == c.key {
 		return
 	}
-	s.turnSet(c)
+	s.turnVPSC.Store(c)
+	s.turnVPSFail, s.turnVPSOff = 0, time.Time{}
+	logf("TURN VPS (4G/5G): bật %s", c.host)
+}
+
+func (s *server) turnPickVPS(now time.Time) *turnConf {
+	c := s.turnVPSC.Load()
+	if c == nil {
+		return nil
+	}
+	s.turnMu.Lock()
+	defer s.turnMu.Unlock()
+	if now.Before(s.turnVPSOff) {
+		return nil
+	}
+	return c
+}
+
+func (s *server) turnDoneVPS(c *turnConf, ok bool, now time.Time) {
+	s.turnMu.Lock()
+	defer s.turnMu.Unlock()
+	if c == nil || c != s.turnVPSC.Load() {
+		return
+	}
+	if ok {
+		s.turnVPSFail, s.turnVPSOff = 0, time.Time{}
+		return
+	}
+	if now.Before(s.turnVPSOff) {
+		return
+	}
+	s.turnVPSFail++
+	if s.turnVPSFail >= turnFailMax {
+		s.turnVPSFail, s.turnVPSOff = 0, now.Add(turnPause)
+		logf("TURN VPS (4G/5G): %d phiên liền không gom được ứng viên relay (%s) → tạm bỏ %v", turnFailMax, c.host, turnPause)
+	}
 }
 
 // turnSet lưu cấu hình (nil = tắt). Gửi lại y hệt → giữ bộ đếm hỏng / tạm bỏ; cấu hình mới → thử lại ngay.
