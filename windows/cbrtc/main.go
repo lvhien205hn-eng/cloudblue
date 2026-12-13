@@ -46,17 +46,20 @@ import (
 	"github.com/pion/webrtc/v4"
 )
 
-const VER = "14.12a"
+const VER = "14.12b"
 
 // Thông số rải gói đều (pacing) cho khung lớn
 const (
 	frameQCap     = 6                    // sức chứa kênh đệm khung mỗi phiên
 	paceMTU       = 1100                 // 13/12b: cỡ tối đa 1 gói RTP — an toàn cho MTU 1280 byte của 4G/5G (464XLAT IPv6 + PPPoE + TURN + SRTP + ext < 1280)
 	paceImmediate = 8                    // khung ≤ 8 gói → gửi ngay không rải
-	paceBatch     = 6                    // số gói mỗi lô khi rải
+	paceBatch     = 6                    // số gói mỗi lô khi rải khung P
+	paceKeyBatch  = 2                    // 14/12b: khung khoá (I-frame) rải lô nhỏ 2 gói (~2.2 KB) tránh dội burst 100+ Mbps gây rớt gói ở trạm 4G/5G
 	paceMinRate   = 8_000_000.0          // tốc độ rải tối thiểu 8 Mbps
+	paceKeyMaxRate = 35_000_000.0        // 14/12b: trần tốc độ rải khung khoá (chống dội 200+ Mbps khi phát 2K trên 4G/5G)
 	paceMinCap    = 6 * time.Millisecond // giới hạn thời gian rải tối thiểu
 	paceMaxCap    = 30 * time.Millisecond
+	paceKeyMaxCap = 45 * time.Millisecond // 14/12b: cho phép rải khung khoá lớn tới 45 ms khi hàng chờ rỗng
 )
 
 // 06/12k · PLAYOUT-DELAY (RTP header extension của WebRTC): máy chủ báo trình duyệt / app Android "đệm chống giật ≥ min, ≤ max ms"
@@ -674,6 +677,7 @@ const (
 	keyRetryMs    = 1000                   // đang chờ khung khoá: ≥ 1 giây chưa xin lại thì xin lại (au)
 	pliGapMs      = 800                    // 13/12b: giãn PLI từ khách ≥ 800 ms (tránh bão khung khoá 2K trên 4G/5G)
 	pliStormWinMs = 4000                   // 13/12b: ≥ 2 PLI trong 4 giây khi đang gửi ≥ 300 kbps → báo R_CONG "pli"
+	pliCongGapMs  = 4000                   // 14/12b: giãn 2 lần báo R_CONG "pli" ≥ 4 giây + đặt lại pliAt sau khi báo (chống vòng xoáy hạ 19 Mbps → 180 kbps)
 )
 
 // gccSample: 1 mẫu GCC + tốc độ gửi thật, đưa vào bộ quyết định.
@@ -701,11 +705,12 @@ func (g gccSample) msg(why string) congMsg {
 
 // congState: bộ quyết định R_CONG của 1 phiên (hàm THUẦN — không khoá, không đồng hồ; người gọi giữ sess.congMu).
 type congState struct {
-	overN int       // số mẫu "overuse" liền nhau
-	fired bool      // đã báo lần nào chưa
-	last  int64     // unix ms lần báo gần nhất (chung "gcc" + "q" + "pli")
-	cur   gccSample // mẫu gần nhất (điền số cho R_CONG "q" / "pli")
-	pliAt int64     // 13/12b: thời điểm PLI gần trước đó (unix ms)
+	overN      int       // số mẫu "overuse" liền nhau
+	fired      bool      // đã báo lần nào chưa
+	last       int64     // unix ms lần báo gần nhất (chung "gcc" + "q" + "pli")
+	cur        gccSample // mẫu gần nhất (điền số cho R_CONG "q" / "pli")
+	pliAt      int64     // 13/12b: thời điểm PLI gần trước đó (unix ms)
+	pliCutAt   int64     // 14/12b: thời điểm báo R_CONG "pli" gần nhất (giãn ≥ 4 giây chống hạ dồn về 180 kbps)
 }
 
 // gcc nhận 1 mẫu 100 ms → true = báo R_CONG "gcc" ngay. Đủ cả: "overuse" ≥ 3 mẫu liền · dly < 0,85 × sent · sent ≥ 300 kbps
@@ -726,14 +731,23 @@ func (c *congState) gcc(g gccSample) bool {
 // q: hàng đệm đầy (bỏ khung) → true = báo R_CONG "q" (chung khoảng cách 1500 ms với "gcc").
 func (c *congState) q(at int64) bool { return c.gap(at) }
 
-// pli: 13/12b — khách gửi ≥ 2 PLI trong 4 giây khi đang gửi ≥ 300 kbps (mất gói / không giải mã được dù RTT thấp) → báo R_CONG "pli".
+// pli: 14/12b — khách gửi ≥ 2 PLI trong 4 giây khi đang gửi ≥ 300 kbps → báo R_CONG "pli", giãn ≥ 4 giây giữa 2 lần báo
+// và đặt lại pliAt sau khi báo để bộ nén kịp hạ bitrate (không còn hạ liên hoàn 6 lần trong 12 giây về 180 kbps).
 func (c *congState) pli(at int64) bool {
+	if c.pliCutAt > 0 && at-c.pliCutAt < pliCongGapMs {
+		return false
+	}
 	prev := c.pliAt
 	c.pliAt = at
 	if prev == 0 || at-prev > pliStormWinMs || c.cur.sent < congMinSent {
 		return false
 	}
-	return c.gap(at)
+	if !c.gap(at) {
+		return false
+	}
+	c.pliCutAt = at
+	c.pliAt = 0
+	return true
 }
 
 func (c *congState) gap(at int64) bool {
@@ -935,7 +949,34 @@ func paceSpread(totalBytes int, frameGap time.Duration, bweBps int, queued int) 
 	return spread
 }
 
-// sendLoop là goroutine gửi riêng của mỗi phiên: đọc khung từ kênh đệm, đóng gói RTP và rải gói đều.
+// paceKeySpread: 14/12b — rải khung khoá (I-frame) êm hơn để tránh burst 100–250 Mbps gây trạm 4G/5G tail-drop gói RTP.
+// Tốc độ rải kẹp trong [8 Mbps, 35 Mbps] (≈ 1,8 × bwe), tổng thời gian ≤ 45 ms khi hàng chờ rỗng (có khung mới chờ → chia đôi).
+func paceKeySpread(totalBytes int, frameGap time.Duration, bweBps int, queued int) time.Duration {
+	rate := paceMinRate
+	if bweBps > 0 {
+		if r := 1.8 * float64(bweBps); r > rate {
+			rate = r
+		}
+	}
+	if rate > paceKeyMaxRate {
+		rate = paceKeyMaxRate
+	}
+	spread := time.Duration(float64(totalBytes*8) / rate * float64(time.Second))
+	capDur := paceKeyMaxCap
+	if frameGap > 0 && frameGap < 16*time.Millisecond {
+		capDur = 30 * time.Millisecond
+	}
+	if spread < paceMinCap {
+		spread = paceMinCap
+	}
+	if spread > capDur {
+		spread = capDur
+	}
+	if queued > 0 {
+		spread /= 2
+	}
+	return spread
+}
 func (s *server) sendLoop(ss *sess) {
 	for {
 		select {
@@ -977,8 +1018,15 @@ func (s *server) sendFrame(ss *sess, f frame, pace bool) {
 		bweBps = e.GetTargetBitrate()
 	}
 	queued := len(ss.q)
-	spread := paceSpread(totalBytes, d, bweBps, queued)
-	batches := (len(pkts) + paceBatch - 1) / paceBatch
+	batchSz := paceBatch
+	var spread time.Duration
+	if f.key {
+		spread = paceKeySpread(totalBytes, d, bweBps, queued)
+		batchSz = paceKeyBatch
+	} else {
+		spread = paceSpread(totalBytes, d, bweBps, queued)
+	}
+	batches := (len(pkts) + batchSz - 1) / batchSz
 	gaps := batches - 1
 	fast := queued > 0
 
@@ -1008,8 +1056,8 @@ func (s *server) sendFrame(ss *sess, f frame, pace bool) {
 				}
 			}
 		}
-		start := bi * paceBatch
-		end := start + paceBatch
+		start := bi * batchSz
+		end := start + batchSz
 		if end > len(pkts) {
 			end = len(pkts)
 		}

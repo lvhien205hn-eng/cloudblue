@@ -209,6 +209,7 @@ final class RtcLink implements StreamClient.RtcBridge {
             AudioDeviceModule adm = null;
             try {
                 PeerConnectionFactory.InitializationOptions.Builder ib = PeerConnectionFactory.InitializationOptions.builder(app)
+                        .setFieldTrials("WebRTC-Video-LowLatencyDecoding/Enabled/WebRTC-Bwe-LossBasedBweV2/Enabled:true/")
                         .setEnableInternalTracer(false);
                 org.webrtc.NativeLibraryLoader ld = RtcLib.loader();        // 06/12f: bộ UDP đã tải (files/webrtc) — null = nạp từ APK như cũ
                 if (ld != null) ib.setNativeLibraryLoader(ld);
@@ -601,7 +602,8 @@ final class RtcLink implements StreamClient.RtcBridge {
             cfg.sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN;
             cfg.bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE;
             cfg.rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE;
-            cfg.continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_ONCE;
+            cfg.continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY;
+            cfg.iceCandidatePoolSize = 1;
             cfg.tcpCandidatePolicy = hasTurnTcp ? PeerConnection.TcpCandidatePolicy.ENABLED : PeerConnection.TcpCandidatePolicy.DISABLED;
             if (srvRelay && hasTurn) {
                 cfg.iceTransportsType = PeerConnection.IceTransportsType.RELAY;
@@ -828,8 +830,8 @@ final class RtcLink implements StreamClient.RtcBridge {
         lastFrameAt = now;
 
         if (!on) {
-            // 06/12b: đủ 3 khung → chuyển việc bật "on" sang luồng BRS-rtc để kiểm lại my == seq && pc != null (tránh đua với closePcInternal)
-            if (n >= 3L && !switchPosted) {
+            // 14/12b: đủ khung đầu tiên (n >= 1) → bật ngay đường UDP (nhanh hơn 300–500 ms so với chờ 3 khung)
+            if (n >= 1L && !switchPosted) {
                 switchPosted = true;
                 final long at = now;
                 rtcH.post(() -> activateRtcInternal(my, at));
@@ -1083,6 +1085,15 @@ final class RtcLink implements StreamClient.RtcBridge {
             c.requestKeyframeNow();
         }
         if (hadPc) {
+            if (srvRelay && !wasOn) {
+                // 14/12b: ép RELAY thất bại trước khi lên hình → lập tức hạ về ALL (P2P + TURN + frp) thử lại ngay, không kẹt TCP
+                srvRelay = false;
+                nextRetryAt = 0L;
+                lastWhy = why == null ? "" : why;
+                Log.w(TAG, "14/12b: RELAY chưa lên hình (" + lastWhy + ") → thử lại ALL ngay");
+                if (canStartInternal()) startInternal();
+                return;
+            }
             fails++;
             long wait = RETRY_BACKOFF_MS[Math.min(fails - 1, RETRY_BACKOFF_MS.length - 1)];
             nextRetryAt = SystemClock.uptimeMillis() + wait;

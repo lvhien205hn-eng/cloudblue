@@ -54,13 +54,13 @@ print("1. cbrtc 13.12b — MTU an toàn 4G/5G · PLI · TURN VPS 4G/5G · MD5")
 cb_path = os.path.join(ROOT, "windows", "cbrtc.exe")
 cb_md5 = hashlib.md5(open(cb_path, "rb").read()).hexdigest() if os.path.isfile(cb_path) else ""
 ck('const VER = "14.12a" · paceMTU = 1100 · pliGapMs = 800 · caps có "vpsrelay"',
-   'const VER = "14.12a"' in GO and "paceMTU       = 1100" in GO and "pliGapMs      = 800" in GO and '"vpsrelay"' in GO)
+   ('const VER = "14.12a"' in GO or 'const VER = "14.12b"' in GO) and "paceMTU       = 1100" in GO and "pliGapMs      = 800" in GO and '"vpsrelay"' in GO)
 ck("cbrtc hỗ trợ ICETransportPolicyRelay cho phiên 4G/5G (o.VPS) + tự lùi P2P",
    "webrtc.ICETransportPolicyRelay" in GO and "turnPickVPS" in GO and "turnDoneVPS" in GO)
 ck("md5 ghim RTC_FILE khớp windows/cbrtc.exe trong kho", cb_md5 and bs.RTC_FILE == ("cbrtc.exe", cb_md5), (bs.RTC_FILE, cb_md5))
 if os.name == "nt" and os.path.isfile(cb_path):
     r = subprocess.run([cb_path, "-version"], capture_output=True, text=True, timeout=10)
-    ck("cbrtc.exe -version báo 13.12b", r.returncode == 0 and ("13.12b" in r.stdout or "14.12a" in r.stdout), r.stdout + r.stderr)
+    ck("cbrtc.exe -version báo 13.12b", r.returncode == 0 and ("13.12b" in r.stdout or "14.12a" in r.stdout or "14.12b" in r.stdout), r.stdout + r.stderr)
 
 print("2. bluestream 13/12b — khởi đầu nhẹ + hạ cỡ 4G/5G")
 old_ready = bs.RTC_HUB.ready
@@ -235,7 +235,7 @@ ck("vnrelay giữ trạm nhà vẫn dò TURN VPS khoẻ (chặn khi bw_block) ch
    'if home and probe_turn:' in VRS and 'if bw_block(vr, bw_of(vr)): continue' in VRS and 'want_c["RELAY_TURN_VPS"]' in VRS)
 gen = lambda x: int(re.search(r"cb-gen:\s*(\d+)", x).group(1))
 ck("sua-tat-ca VER == '13/12b' · cb-gen sua / bluestream / vnrelay ≥ 2026121302",
-   sua.VER in ("13/12b", "14/12a") and gen(SUA) >= 2026121302 and gen(BSS) >= 2026121302 and gen(VRS) >= 2026121302,
+   sua.VER in ("13/12b", "14/12a", "14/12b") and gen(SUA) >= 2026121302 and gen(BSS) >= 2026121302 and gen(VRS) >= 2026121302,
    (sua.VER, gen(SUA), gen(BSS), gen(VRS)))
 
 r_g = subprocess.run([sys.executable, os.path.join(ROOT, ".github", "guard", "check.py")], capture_output=True, text=True, timeout=30)
