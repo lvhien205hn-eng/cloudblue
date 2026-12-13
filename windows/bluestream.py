@@ -4876,7 +4876,7 @@ class Session:
             for lim, mh, mf in AUTO_TIERS:
                 if kbe < lim: maxh, fps = min(maxh, mh), min(fps, mf); break
         else:                                                  # 16/11c: Tiết kiệm / Cân bằng / Nét mà mạng kéo bitrate xuống DƯỚI mức gói
-            kr = CELL_KEEP_RES_KBPS if (getattr(self, "net", "") == "c" and CELL_KEEP_RES_KBPS) else KEEP_RES_KBPS
+            kr = (globals().get("CELL_KEEP_RES_KBPS", 0) if getattr(self, "net", "") == "c" else 0) or globals().get("KEEP_RES_KBPS", 0)
             for lim, mh, mf in AUTO_TIERS:                     # → bớt điểm ảnh / khung theo bậc như Tự động: mỗi điểm nhiều dữ liệu hơn → hết vỡ ô
                 if kbe < lim:                                  # (đo: 600 kbps 960 → 640: SSIM khi cuộn 0,84 → 0,89 · 450 kbps 0,74 → 0,87)
                     if sharp and kr and kbe >= kr: fps = min(fps, mf)   # 12/12h + 13/12b: Wi-Fi giữ nét tới 800 kbps · 4G/5G dưới 2500 kbps cho hạ cỡ hình
