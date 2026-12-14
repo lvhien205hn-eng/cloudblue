@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121413 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121414 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3591,7 +3591,8 @@ def real_wipe(sr):
     gone = 0
     for ln in out.splitlines():
         pk = ln.split(":", 1)[1].strip() if ln.startswith("package:") else ""
-        if not pk or pk in REAL_KEEP or (realphone is not None and realphone.is_never_touch(pk)): continue
+        _rp = globals().get("realphone")
+        if not pk or pk in REAL_KEEP or (_rp is not None and _rp.is_never_touch(pk)): continue
         _, o, _ = real_adb(sr, "uninstall", pk, timeout=90)
         if "Success" in o: gone += 1
     real_adb(sr, "shell", "rm -rf " + " ".join(f"/sdcard/{d}/*" for d in REAL_DIRS), timeout=120)
@@ -3677,9 +3678,11 @@ def real_finish(row, why):
             except Exception as e: print("   lỗi dọn máy thật:", e)
     patch(row["id"], {"status": "cancelled", "error": why})
     if d and gone is not None:
-        _real_set(d["id"], {"status": "ready", "note": None}, "&phone_id=is.null")
+        _rs = globals().get("_real_set")
+        if _rs is not None: _rs(d["id"], {"status": "ready", "note": None}, "&phone_id=is.null")
+        else: sb("PATCH", f"real_devices?id=eq.{d['id']}&phone_id=is.null", {"status": "ready", "note": None, "updated_at": now().isoformat()}, {"Prefer": "return=minimal"})
         print(f"[máy thật] ✅ trả {lb} (đơn {row['id'][:8]}) · gỡ {gone} app → tự về Sẵn sàng")
-        notify(f"✅ Máy thật <b>{lb}</b> ({NODE_ID}) đã tự dọn sạch (gỡ {gone} app + xoá ảnh/file) → tự về Sẵn sàng.")
+        notify(f"✅ Máy thật <b>{lb}</b> ({NODE_ID}) đã tự dọn sạch (đã gỡ {gone} app + xoá ảnh/file) → tự về Sẵn sàng.")
         return
     print(f"[máy thật] trả {lb} (đơn {row['id'][:8]})" + (f" · đã gỡ {gone} app khách cài" if gone is not None else ""))
     notify(f"🧹 Máy thật <b>{lb}</b> khách đã trả — CHƯA dọn được (máy mất kết nối). Khi cắm lại máy chủ sẽ tự dọn & về ✅ Sẵn sàng.")
