@@ -146,7 +146,7 @@ ck("StreamClient.java: 4G/5G bỏ IP LAN · ưu tiên WSS VPS Việt Nam trướ
    and 'String wss = str(st, "wss").trim();' in SC_JAVA
    and 'setTrafficClass(0xB8)' in SC_JAVA)
 ck("play.html web-3.61+: khung đầu RT.n>=1 · lùi ALL khi RT.relay lỗi",
-   ('const VER = "web-3.61"' in PLAY or 'const VER = "web-3.62"' in PLAY) and 'if (RT.n >= 1)' in PLAY
+   re.search(r'const VER = "web-3\.6[1-9]\d*"', PLAY) is not None and 'if (RT.n >= 1)' in PLAY
    and 'if (had && RT.relay && !was)' in PLAY)
 
 node = shutil.which("node")
@@ -166,7 +166,7 @@ if node:
     ck(f"parse JS của play.html web-3.61 qua node --check ({len(scripts)} khối)", not bad, bad)
 
 print("4. sua-tat-ca VER 14/12b + guard")
-ck("sua-tat-ca VER == '14/12b+'", sua.VER in ("14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k"), sua.VER)
+ck("sua-tat-ca VER == '14/12b+'", sua.VER in ("14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l"), sua.VER)
 r_g = subprocess.run([sys.executable, os.path.join(ROOT, ".github", "guard", "check.py")], capture_output=True, text=True, timeout=30)
 ck(".github/guard/check.py đạt 0 lỗi", r_g.returncode == 0, r_g.stdout + r_g.stderr)
 

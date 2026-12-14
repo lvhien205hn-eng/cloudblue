@@ -434,7 +434,7 @@ ck("14/12g cloudphoned._real_take_reqs xử lý 'pif' qua real_do_pif & bỏ qua
 
 sua_src = open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), encoding="utf-8").read()
 ck("14/12g sua-tat-ca.py nâng VER='14/12g' + cb-gen 2026121407 để toàn bộ máy chủ (win93 + 17 server) tự cập nhật",
-   any(f'VER = "{v}"' in sua_src for v in ("14/12g", "14/12i", "14/12j", "14/12k")) and int(__import__("re").search(r"cb-gen:\s*(\d+)", sua_src).group(1)) >= 2026121407)
+   any(f'VER = "{v}"' in sua_src for v in ("14/12g", "14/12i", "14/12j", "14/12k", "14/12l")) and int(__import__("re").search(r"cb-gen:\s*(\d+)", sua_src).group(1)) >= 2026121407)
 
 print(f"\n{OK}/{OK + FAIL} đạt ({FAIL} lỗi)")
 sys.exit(0 if FAIL == 0 else 1)

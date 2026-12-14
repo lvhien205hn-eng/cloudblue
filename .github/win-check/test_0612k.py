@@ -387,7 +387,7 @@ gen = lambda s: int(re.search(r"cb-gen: (\d+)", s).group(1))
 sua = load_mod("sua_0612k", os.path.join("windows", "sua-tat-ca.py"))
 grd = load_mod("grd_0612k", os.path.join(".github", "guard", "check.py"))
 SUA = rd("windows", "sua-tat-ca.py")
-ck("sua-tat-ca VER 06/12k · cb-gen ≥ 2026120610 · lịch sử 06/12k", sua.VER in ("06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k") and gen(SUA) >= 2026120610 and "#        06/12k —" in SUA)
+ck("sua-tat-ca VER 06/12k · cb-gen ≥ 2026120610 · lịch sử 06/12k", sua.VER in ("06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l") and gen(SUA) >= 2026120610 and "#        06/12k —" in SUA)
 ck("bluestream cb-gen ≥ 2026120610 · dấu FILES (BS_SUB 06/12g) + MARK_RUN khớp",
    gen(BSS) >= 2026120610 and ("windows/bluestream.py", "bluestream.py", 'BS_SUB = "06/12g"', "bluestream") in sua.FILES
    and 'log("' + sua.MARK_RUN["bluestream"] in BSS)

@@ -22758,6 +22758,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       try { const q = await sb.from("cloud_nodes").select("id,name,metrics"); if (q && Array.isArray(q.data)) RLK.nodes = q.data; } catch (e) {}
     }
     admDraw();
+    rlRevLoad();
   }
   /* web-3.24 · máy chủ 03/12l: 📦 BOX PHONE / NHIỀU MÁY — kiểm + chuẩn bị mọi máy đang cắm (cpapi admin/real-check chạy maythat.py trên đúng máy chủ đó)
      và thêm TẤT CẢ máy đang cắm vào kho 1 lần (tự chọn mẫu theo bản Android từng máy). Trạng thái giữ ở RLK để vẽ lại không mất. */
@@ -22901,14 +22902,106 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     };
   };
   const rtReady = () => N(typeof SITE !== "undefined" && SITE && SITE.real_test_v) >= 99;
-  // 14/12f · #151 + 14/12j · #162: chọn nhiều máy thật + tích sẵn cài đặt chạy hàng loạt + thu hồi tự làm trắng máy
+  // 14/12l · #169: chọn nhiều máy thật + tích sẵn cài đặt chạy hàng loạt + thu hồi tự làm trắng + cộng ngày + doanh thu bán thật
   const RLSEL = new Set();
   const RLB = { busy: false, msg: "", last: "", acts: { lock: false, prep: false, wipe: false, pif: false, check: false, root: false, reclaim: false }, status: "" };
+  const RLREV = { data: null, at: 0, busy: false, err: "", src: "" };
   const rlbDevHasMiss = x => { const j = rlInfo(x); return !!(j && A(j.miss).length); };
+  function rlRevDraw() {
+    const body = $i("rla-rev-body"); if (!body) return;
+    if (RLREV.busy && !RLREV.data) { body.innerHTML = `<div class="hint">⏳ Đang tính doanh thu bán thật…</div>`; return; }
+    if (RLREV.err && !RLREV.data) { body.innerHTML = `<div class="hint">${esc(RLREV.err)}</div>`; return; }
+    const r = RLREV.data;
+    if (!r) { body.innerHTML = `<div class="hint">Chưa có dữ liệu doanh thu.</div>`; return; }
+    const tile = (val, lbl, sub, hot) => `<div style="padding:8px 10px;border-radius:10px;border:1px solid ${hot ? "rgba(37,99,235,.45)" : "rgba(120,150,210,.22)"};background:${hot ? "rgba(37,99,235,.09)" : "rgba(120,150,210,.05)"}"><b style="display:block;font-size:15px">${esc(val)}</b><span class="hint" style="display:block">${esc(lbl)}${sub ? " · " + esc(sub) : ""}</span></div>`;
+    const bm = A(r.by_model), bd = A(r.by_device), rec = A(r.recent);
+    const det = (bm.length || bd.length || rec.length) ? `<details style="margin-top:8px"><summary class="hint" style="cursor:pointer">📊 Chi tiết theo mẫu máy · từng máy · giao dịch bán thật gần đây (${rec.length})</summary>
+      ${bm.length ? `<div class="tbl" style="margin-top:6px"><table><thead><tr><th>Mẫu máy</th><th class="num">Lượt bán</th><th class="num">Tháng này</th><th class="num">Tổng doanh thu</th></tr></thead><tbody>${bm.map(x => `<tr><td><b>${esc(x.name || mName(x.model_id) || "?")}</b></td><td class="num">${N(x.orders)}</td><td class="num">${vnd(N(x.month))}</td><td class="num"><b>${vnd(N(x.total))}</b></td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${bd.length ? `<div class="tbl" style="margin-top:6px"><table><thead><tr><th>Máy</th><th class="num">Lượt bán</th><th class="num">Tháng này</th><th class="num">Tổng doanh thu</th></tr></thead><tbody>${bd.map(x => `<tr><td><b>${esc(x.label || "?")}</b></td><td class="num">${N(x.orders)}</td><td class="num">${vnd(N(x.month))}</td><td class="num"><b>${vnd(N(x.total))}</b></td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${rec.length ? `<div class="tbl" style="margin-top:6px"><table><thead><tr><th>Thời gian</th><th>Khách</th><th>Loại</th><th>Máy / mẫu</th><th class="num">Ngày</th><th class="num">Tiền</th></tr></thead><tbody>${rec.slice(0, 15).map(x => `<tr><td>${x.at ? esc(new Date(x.at).toLocaleString("vi-VN")) : "—"}</td><td>${esc(x.user || "?")}</td><td>${x.kind === "renew" ? "🔁 Gia hạn" : x.kind === "refund" ? "↩️ Hoàn" : "🆕 Thuê mới"}</td><td>${esc(x.item || "")}</td><td class="num">${x.days != null ? N(x.days) : "—"}</td><td class="num"><b>${vnd(N(x.amt))}</b></td></tr>`).join("")}</tbody></table></div>` : ""}
+    </details>` : "";
+    body.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:6px">
+      ${tile(vnd(N(r.today)), "Hôm nay", N(r.today_orders) ? `${N(r.today_orders)} lượt` : "", false)}
+      ${tile(vnd(N(r.month)), "Tháng này", N(r.month_orders) ? `${N(r.month_orders)} lượt` : "", true)}
+      ${tile(vnd(N(r.prev)), "Tháng trước", "", false)}
+      ${tile(vnd(N(r.total)), "Tổng bán thật", `${N(r.paid_orders)} lượt trả tiền`, false)}
+    </div>
+    <div class="hint" style="margin-top:6px">🆕 Thuê mới: <b>${vnd(N(r.new_amt))}</b> (${N(r.new_cnt)} lượt) · 🔁 Gia hạn: <b>${vnd(N(r.renew_amt))}</b> (${N(r.renew_cnt)} lượt)${N(r.trial_paid_cnt) ? ` · 🧪 Thử trả phí: <b>${N(r.trial_paid_cnt)}</b>` : ""}${N(r.trial_free_cnt) ? ` · 🎁 Thử 0đ: ${N(r.trial_free_cnt)} (không tính doanh thu)` : ""}${N(r.refund_amt) ? ` · ↩️ Hoàn: ${vnd(N(r.refund_amt))}` : ""}${RLREV.src === "v71" ? " · <i>Đọc từ SQL v71 — chạy SQL v100 để xem thêm theo từng máy & mẫu máy</i>" : ""}</div>${det}`;
+  }
+  async function rlRevLoad(force) {
+    if (!isAdmin() || RLREV.busy) return;
+    if (!force && RLREV.data && Date.now() - RLREV.at < 60000) { rlRevDraw(); return; }
+    RLREV.busy = true; RLREV.err = ""; rlRevDraw();
+    try {
+      const { data, error } = await sb.rpc("admin_real_revenue", { p_months: 6 });
+      if (!error && data) {
+        RLREV.data = data; RLREV.at = Date.now(); RLREV.src = "v100"; RLREV.err = "";
+      } else {
+        const msg = String((error && error.message) || "");
+        if (!/admin_real_revenue|schema cache|Could not find|does not exist/i.test(msg)) {
+          RLREV.err = errMsg(error);
+        } else {
+          // Lùi về SQL v71 (admin_rev_services + admin_rev_list p_svc='real') khi chưa chạy SQL v100
+          const [sRes, lRes] = await Promise.all([
+            sb.rpc("admin_rev_services"),
+            sb.rpc("admin_rev_list", { p_svc: "real", p_kind: null, p_limit: 25 })
+          ]);
+          if (sRes && !sRes.error && sRes.data) {
+            const rows = A(sRes.data.rows).filter(x => x.svc === "real");
+            const sum = (p, kinds) => rows.filter(x => x.p === p && (!kinds || kinds.includes(x.kind)))
+              .reduce((o, x) => ({ n: o.n + N(x.n), amt: o.amt + N(x.amt) }), { n: 0, amt: 0 });
+            const tAll = sum("all"), tMon = sum("month"), tTod = sum("today"), tPrv = sum("prev");
+            const aNew = sum("all", ["new"]), aRen = sum("all", ["renew"]), aRef = sum("all", ["refund"]);
+            RLREV.data = {
+              today: tTod.amt, today_orders: tTod.n, month: tMon.amt, month_orders: tMon.n,
+              prev: tPrv.amt, total: tAll.amt, paid_orders: aNew.n + aRen.n,
+              new_amt: aNew.amt, new_cnt: aNew.n, renew_amt: aRen.amt, renew_cnt: aRen.n,
+              refund_amt: aRef.amt, refund_cnt: aRef.n,
+              recent: lRes && !lRes.error ? A(lRes.data) : []
+            };
+            RLREV.at = Date.now(); RLREV.src = "v71"; RLREV.err = "";
+          } else {
+            RLREV.err = "Chưa có dữ liệu doanh thu máy thật (chạy SQL v71 hoặc v100).";
+          }
+        }
+      }
+    } catch (e) {
+      RLREV.err = errMsg(e);
+    } finally {
+      RLREV.busy = false; rlRevDraw();
+    }
+  }
+  async function rlAddDays(devs) {
+    const targets = A(devs).filter(x => x && x.phone_id && !(x.phone && x.phone.status === "cancelling"));
+    if (!targets.length) return toast("Chọn ít nhất 1 máy đang thuê để cộng ngày.", 1);
+    const who = targets.length === 1 ? `máy "${targets[0].label}" (khách ${(targets[0].phone && targets[0].phone.user) || "?"})` : `${targets.length} máy đang thuê đã chọn`;
+    const v = prompt(`Cộng thêm bao nhiêu ngày cho ${who}?\n(1–365 ngày, khách KHÔNG bị trừ tiền)`, "1");
+    if (v === null) return;
+    const d = Math.floor(+String(v).trim());
+    if (!(d >= 1 && d <= 365)) return toast("Số ngày phải từ 1 đến 365.", 1);
+    const note = prompt("Ghi chú (không bắt buộc — VD: đền bù / tặng thêm):", "");
+    if (note === null) return;
+    const pids = targets.map(x => x.phone_id), cleanNote = note.trim() || null;
+    let res = await sb.rpc("admin_real_add_days", { p_phone_ids: pids, p_days: d, p_note: cleanNote });
+    if (res && res.error && /admin_real_add_days|does not exist|schema cache|Could not find/i.test(res.error.message || "")) {
+      res = await sb.rpc("admin_cloud_add_days", { p_ids: pids, p_days: d, p_note: cleanNote });
+      if (res && res.error && /REAL_TEST_NO_RENEW/i.test(res.error.message || "")) {
+        return toast("Máy thuê thử cần chạy SQL v100 để cộng thêm ngày (hoặc thu hồi cho thuê gói thường).", 1);
+      }
+    }
+    if (res && res.error) return toast(rerr(res.error), 1);
+    const dt = (res && res.data) || {};
+    const added = N(dt.added || pids.length), sk = A(dt.skipped);
+    toast((added ? `➕ Đã cộng +${d} ngày cho ${added} máy thật — máy chủ ghi hạn mới trong khoảng 15 giây.` : "Chưa cộng được máy nào.")
+      + (sk.length ? ` Bỏ qua ${sk.length} máy: ${sk.map(x => (x.name || "?") + " — " + (x.why || "")).join("; ")}` : ""), added ? 0 : 1);
+    await admLoad();
+    setTimeout(() => { try { admLoad(); } catch (e) {} }, 8000);
+  }
   function rlbSync() {
     const dv = A(RS.adm && RS.adm.devices);
     for (const id of [...RLSEL]) if (!dv.some(x => x.id === id)) RLSEL.delete(id);
     const n = RLSEL.size, tot = dv.length;
+    const rentSel = dv.filter(x => RLSEL.has(x.id) && x.phone_id && !(x.phone && x.phone.status === "cancelling")).length;
     const all = $i("rl-all");
     if (all) { all.checked = tot > 0 && n === tot; all.indeterminate = n > 0 && n < tot; }
     const cnt = $i("rlb-cnt");
@@ -22918,6 +23011,11 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (run) {
       run.disabled = RLB.busy || !n || !pickedActs;
       run.textContent = RLB.busy ? "⏳ Đang chạy…" : n && pickedActs ? `▶ Chạy tất (${pickedActs} mục · ${n} máy)` : "▶ Chạy tất";
+    }
+    const db = $i("rlb-days");
+    if (db) {
+      db.disabled = RLB.busy || !rentSel;
+      db.textContent = rentSel ? `➕ Cộng ngày (${rentSel})` : "➕ Cộng ngày";
     }
     const ms = $i("rlb-msg"); if (ms) ms.textContent = RLB.msg;
   }
@@ -23052,6 +23150,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (st) st.onchange = () => { RLB.status = st.value; rlbSync(); };
     const run = $i("rlb-run");
     if (run) run.onclick = rlbRun;
+    const db = $i("rlb-days");
+    if (db) db.onclick = () => rlAddDays(A(RS.adm && RS.adm.devices).filter(x => RLSEL.has(x.id)));
     document.querySelectorAll('#rla [data-rlba]').forEach(cb => {
       cb.onchange = () => { RLB.acts[cb.dataset.rlba] = !!cb.checked; rlbSync(); };
     });
@@ -23102,6 +23202,13 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <label>Tên sản phẩm (khách thấy)<input class="in" id="rla-name" maxlength="40" value="${esc(d.name || "BlueReal")}"></label>
         <label class="mtrow" style="align-self:center"><span class="sw bl"><input type="checkbox" id="rla-on"${d.on !== false ? " checked" : ""}><i></i></span><span><b>Đang cho thuê</b><small>Gạt là lưu ngay · tắt = ẩn sản phẩm ở web + app Android + app PC</small></span></label>
         <button class="btn" type="button" id="rla-save">Lưu</button></div>
+      <div id="rla-rev-box" style="margin-top:10px;padding:12px 14px;border:1px solid var(--line,rgba(120,150,210,.25));border-radius:12px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <h3 style="margin:0">💰 Doanh thu máy thật <span class="hint">(bán thật — tự động tính, không tính admin & đơn 0đ)</span></h3>
+          <button class="btn ghost sm" type="button" id="rla-rev-reload">⟳ Cập nhật</button>
+        </div>
+        <div id="rla-rev-body"></div>
+      </div>
       <div id="rla-t-box" style="margin-top:10px;padding:12px 14px;border:1px solid var(--line,rgba(120,150,210,.25));border-radius:12px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px">
           <h3 style="margin:0">🧪 Bán thử nghiệm</h3>
@@ -23176,7 +23283,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
               <option value="maint"${RLB.status === "maint" ? " selected" : ""}>→ 🛠 Bảo trì</option>
               <option value="off"${RLB.status === "off" ? " selected" : ""}>→ ⛔ Tắt</option>
             </select>
-            <button class="btn sm" type="button" id="rlb-run" style="margin-left:auto">▶ Chạy tất</button>
+            <button class="btn ghost sm" type="button" id="rlb-days" title="Cộng thêm ngày cho các máy đang thuê đã chọn (không trừ tiền)" style="margin-left:auto">➕ Cộng ngày</button>
+            <button class="btn sm" type="button" id="rlb-run">▶ Chạy tất</button>
           </div>
           <div class="hint" id="rlb-msg" role="status" style="margin-top:6px">${esc(RLB.msg)}</div>
         </div>`;
@@ -23188,7 +23296,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           <td>${esc(mName(x.model_id))}</td><td>${esc(x.node || "—")}<div class="hint">${esc(x.serial || "—")}</div></td>
           <td><span class="pill ${wiping ? "wt" : st[1]}">${esc(wiping ? "⏳ Đang làm trắng…" : st[0])}</span>${x.status === "maint" && x.ended_at && !wiping ? `<div class="hint">hết thuê ${esc(new Date(x.ended_at).toLocaleString("vi-VN"))} — tự làm trắng hoặc bấm 🧹 Làm trắng máy</div>` : ""}${x.note ? `<div class="hint">${esc(x.note)}</div>` : ""}</td>
           <td>${ph ? `<b>${esc(ph.user || "?")}</b> · ${esc(ph.name || "")}<div class="hint">${esc(ph.status)}${ph.expires_at ? " · hết hạn " + esc(new Date(ph.expires_at).toLocaleString("vi-VN")) : ""}</div>` : '<span class="hint">—</span>'}</td>
-          <td style="white-space:nowrap;text-align:right">${x.phone_id ? (reclaiming ? `<span class="pill wt" style="margin-right:4px">⏳ Đang thu hồi…</span>` : `<button class="btn danger sm" type="button" data-rlreclaim="1" title="Thu hồi máy đang thuê về kho (máy chủ tự dọn dữ liệu khách)">↩️ Thu hồi</button> `) : `${x.status !== "ready" ? `<button class="btn okb sm" type="button" data-rlst="ready">✅ Sẵn sàng</button> ` : ""}${x.status !== "maint" ? `<button class="btn ghost sm" type="button" data-rlst="maint">🛠 Bảo trì</button> ` : ""}${x.status !== "off" ? `<button class="btn ghost sm" type="button" data-rlst="off">⛔ Tắt</button> ` : ""}`}
+          <td style="white-space:nowrap;text-align:right">${x.phone_id ? (reclaiming ? `<span class="pill wt" style="margin-right:4px">⏳ Đang thu hồi…</span>` : `<button class="btn ghost sm" type="button" data-rldays="1" title="Cộng thêm ngày cho khách (không trừ tiền)">➕ Ngày</button> <button class="btn danger sm" type="button" data-rlreclaim="1" title="Thu hồi máy đang thuê về kho (máy chủ tự dọn dữ liệu khách)">↩️ Thu hồi</button> `) : `${x.status !== "ready" ? `<button class="btn okb sm" type="button" data-rlst="ready">✅ Sẵn sàng</button> ` : ""}${x.status !== "maint" ? `<button class="btn ghost sm" type="button" data-rlst="maint">🛠 Bảo trì</button> ` : ""}${x.status !== "off" ? `<button class="btn ghost sm" type="button" data-rlst="off">⛔ Tắt</button> ` : ""}`}
             <button class="btn ghost sm" type="button" data-rlren="1">✏️</button>${x.phone_id ? "" : ` <button class="btn danger sm" type="button" data-rldel="1">🗑️</button>`}</td></tr>${rlChk(x)}`; }).join("")
         : `<tr><td colspan="7" class="hint" style="text-align:center;padding:14px">Chưa có máy nào trong kho — cắm điện thoại vào máy chủ (xem hướng dẫn dưới), máy sẽ hiện ở mục "Máy đang cắm".</td></tr>`}</tbody></table></div>
       <h3 style="margin:14px 0 4px">🔌 Máy đang cắm, chưa thêm vào kho${seen.length ? ` (${seen.length})` : ""}</h3>
@@ -23214,6 +23322,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         📦 <b>Box phone / nhiều máy</b>: cắm nguồn + cáp USB của box vào máy chủ → mọi máy hiện cùng lúc → bấm <b>🛠 Kiểm + chuẩn bị</b> (biết từng máy Android mấy, còn thiếu gì) → tạo mẫu cho từng bản Android (10 · 12 · 15) ở bảng Mẫu máy → <b>➕ Thêm tất cả vào kho</b>.</div>`;
     rlkWire();
     rlbWire();
+    rlRevDraw();
+    if ($i("rla-rev-reload")) $i("rla-rev-reload").onclick = () => rlRevLoad(true);
     $i("rla-save").onclick = () => saveSettings({ real_name: $i("rla-name").value.trim() || "BlueReal", real_on: $i("rla-on").checked ? "true" : "false" }, $i("rla-save"), "Đã lưu — khách thấy ngay.");
     $i("rla-on").onchange = async () => {     // 05/12: gạt Đang cho thuê là lưu ngay (settings.real_on — realphone_catalog.on: web + app Android + app PC cùng ẩn / hiện)
       const on = !!$i("rla-on").checked;
@@ -23301,7 +23411,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   document.addEventListener("click", async e => {
     if (!isAdmin()) return;
     const ms = e.target.closest("[data-rlmsave]"), md = e.target.closest("[data-rlmdel]"), st = e.target.closest("[data-rlst]"), rn = e.target.closest("[data-rlren]"),
-          dl = e.target.closest("[data-rldel]"), rc = e.target.closest("[data-rlreclaim]"), ad = e.target.closest("[data-rladd]");
+          dl = e.target.closest("[data-rldel]"), rc = e.target.closest("[data-rlreclaim]"), dy = e.target.closest("[data-rldays]"), ad = e.target.closest("[data-rladd]");
     if (ms) { const tr = ms.closest("[data-rlmod]"), g = k => tr.querySelector(`[data-k="${k}"]`);
       return busy(ms, async () => { const body = { id: tr.dataset.rlmod, name: g("name").value.trim(), android: g("android").value.trim(), ram: g("ram").value.trim(), cpu: g("cpu").value.trim(),
         price_day: g("price_day").value.trim().replace(/[.,\s]/g, ""), active: g("active").checked };
@@ -23317,6 +23427,10 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (st && tr) return busy(st, async () => { const { error } = await sb.rpc("admin_real_device_save", { p: { id: tr.dataset.rldev, status: st.dataset.rlst } }); if (error) return toast(rerr(error), 1); admLoad(); });
     if (rn && tr) { const cur = A(RS.adm && RS.adm.devices).find(x => x.id === tr.dataset.rldev) || {}; const v = prompt("Tên máy:", cur.label || ""); if (v == null || !v.trim()) return;
       const { error } = await sb.rpc("admin_real_device_save", { p: { id: tr.dataset.rldev, label: v.trim() } }); if (error) return toast(rerr(error), 1); return admLoad(); }
+    if (dy && tr) {
+      const cur = A(RS.adm && RS.adm.devices).find(x => x.id === tr.dataset.rldev);
+      if (cur && cur.phone_id) return busy(dy, () => rlAddDays([cur]));
+    }
     if (rc && tr) {
       const cur = A(RS.adm && RS.adm.devices).find(x => x.id === tr.dataset.rldev);
       if (!cur || !cur.phone_id) return;

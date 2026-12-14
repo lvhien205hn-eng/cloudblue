@@ -211,6 +211,8 @@ jobs:
         run: python3 .github/win-check/test_1412j_all.py
       - name: "14/12k — #165 sửa dứt điểm Ẩn root & Play Integrity máy thật (pif_prop_fetch · spoofProvider=1 · cb_integrity 14.12k · ẩn app Magisk · S10 reboot recovery · chẩn đoán máy chưa root lộ bootloader)"
         run: python3 .github/win-check/test_1412k_hideroot.py
+      - name: "14/12l — #166 #168 #169 hoàn thiện máy thật A→Z (bàn phím ảo · bộ cài APK & Files by Google · Admin + ngày · tự làm sạch về Sẵn sàng · doanh thu bán thật · Box P30 tcpip)"
+        run: python3 .github/win-check/test_1412l_all.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121410 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121412 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3582,13 +3582,13 @@ def real_prepare(sr):
         except Exception as e: print("   máy thật: lỗi khoá âm thanh lúc giao máy:", e)
 
 def real_wipe(sr):
-    """Dọn máy sau khi khách trả: gỡ mọi app khách cài (pm list packages -3, trừ REAL_KEEP) · xoá ảnh / video / file tải về · xoá dữ liệu
+    """Dọn máy sau khi khách trả: gỡ mọi app khách cài (pm list packages -3, trừ REAL_KEEP & NEVER_TOUCH) · xoá ảnh / video / file tải về · xoá dữ liệu
        trình duyệt · thu hồi quyền root của mọi app (Magisk: xoá policies uid >= 10000 + root_access=2). Trả số app đã gỡ."""
     _, out, _ = real_adb(sr, "shell", "pm list packages -3", timeout=30)
     gone = 0
     for ln in out.splitlines():
         pk = ln.split(":", 1)[1].strip() if ln.startswith("package:") else ""
-        if not pk or pk in REAL_KEEP: continue
+        if not pk or pk in REAL_KEEP or (realphone is not None and realphone.is_never_touch(pk)): continue
         _, o, _ = real_adb(sr, "uninstall", pk, timeout=90)
         if "Success" in o: gone += 1
     real_adb(sr, "shell", "rm -rf " + " ".join(f"/sdcard/{d}/*" for d in REAL_DIRS), timeout=120)
@@ -3629,14 +3629,21 @@ def real_create(row):
             print(f"[máy thật] đơn {pid[:8]}: {d.get('label') or sr} chưa kết nối" + (f" ({st})" if st else "") + " — chờ tối đa 10 phút")
         return
     real_prepare(sr)
-    days = max(1, int(row.get("days") or 1))
+    th = int(row.get("trial_hours") or 0)
+    if th > 0:
+        exp_dt = now() + datetime.timedelta(hours=th)
+        dur_lbl = f"{th} giờ"
+    else:
+        days = max(1, int(row.get("days") or 1))
+        exp_dt = now() + datetime.timedelta(days=days)
+        dur_lbl = f"{days} ngày"
     live = {"status": "active", "container": "real_" + str(d["id"])[:8], "node": NODE_ID,
-            "expires_at": (now() + datetime.timedelta(days=days)).isoformat(), "error": None}
+            "expires_at": exp_dt.isoformat(), "error": None}
     got = sb("PATCH", f"cloud_phones?id=eq.{pid}&status=eq.pending", {**live, "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat()},
              {"Prefer": "return=representation"})
     if got:
-        print(f"[máy thật] ✓ giao {d.get('label') or sr} cho đơn {pid[:8]} ({days} ngày)")
-        notify(f"📱 Máy thật <b>{d.get('label') or sr}</b> đã giao cho khách ({days} ngày) — {NODE_ID}.")
+        print(f"[máy thật] ✓ giao {d.get('label') or sr} cho đơn {pid[:8]} ({dur_lbl})")
+        notify(f"📱 Máy thật <b>{d.get('label') or sr}</b> đã giao cho khách ({dur_lbl}) — {NODE_ID}.")
 
 def real_renew(row):
     d = int(row.get("pending_renew_days") or 0)
@@ -3644,35 +3651,44 @@ def real_renew(row):
     base = max([x for x in (parse_dt(row["expires_at"]) if row.get("expires_at") else None, now()) if x])
     new = base + datetime.timedelta(days=d)
     print(f"[máy thật] gia hạn đơn {row['id'][:8]} +{d}n → {new:%d/%m %H:%M}")
-    patch(row["id"], {"pending_renew_days": 0, "expires_at": new.isoformat(), "status": "active", "error": None})
+    upd = {"pending_renew_days": 0, "expires_at": new.isoformat(), "status": "active", "error": None}
+    if row.get("trial_end"):
+        upd["trial_end"] = new.isoformat()
+    patch(row["id"], upd)
 
 def real_finish(row, why):
-    """Khách trả máy (hết hạn quá GRACE_MIN / huỷ): dọn máy rồi huỷ đơn → web để máy ở 🧹 Cần reset."""
+    """14/12l · #169: Khách trả máy (hết hạn / thu hồi): tự làm sạch và tự chuyển về ✅ Sẵn sàng A→Z."""
     d = real_dev(row); lb = (d or {}).get("label") or row.get("name") or "?"
-    if REAL_AUTO and d and d.get("serial") and REAL_WIPE and row.get("expires_at"):
-        # 05/12: huỷ đơn trước (trigger _real_release → máy về 'maint'), rồi xoá sạch mềm bằng root + tự kiểm ở luồng riêng.
+    if REAL_AUTO and d and d.get("serial") and REAL_WIPE:
+        # 05/12: huỷ đơn trước (trigger _real_release → máy về 'maint'), rồi xoá sạch mềm + tự kiểm + tự về ✅ Sẵn sàng ở luồng riêng.
         _rbase_set(d["serial"], wipe_pending=True, wipe_dev=d["id"])
         patch(row["id"], {"status": "cancelled", "error": why})
-        print(f"[máy thật] trả {lb} (đơn {row['id'][:8]}) → dọn sạch tự động")
-        real_job(d["serial"], "wipe", lambda: real_do_wipe(d))
+        d_clean = dict(d, phone_id=None)
+        print(f"[máy thật] trả {lb} (đơn {row['id'][:8]}) → dọn sạch & tự về ✅ Sẵn sàng")
+        real_job(d["serial"], "wipe", lambda d_clean=d_clean: real_do_wipe(d_clean))
         return
     gone = None
-    if d and d.get("serial") and REAL_WIPE and row.get("expires_at"):
+    if d and d.get("serial") and REAL_WIPE:
         if real_list().get(d["serial"], {}).get("state") == "device":
             try: gone = real_wipe(d["serial"])
             except Exception as e: print("   lỗi dọn máy thật:", e)
     patch(row["id"], {"status": "cancelled", "error": why})
+    if d and gone is not None:
+        _real_set(d["id"], {"status": "ready", "note": None}, "&phone_id=is.null")
+        print(f"[máy thật] ✅ trả {lb} (đơn {row['id'][:8]}) · gỡ {gone} app → tự về Sẵn sàng")
+        notify(f"✅ Máy thật <b>{lb}</b> ({NODE_ID}) đã tự dọn sạch (gỡ {gone} app + xoá ảnh/file) → tự về Sẵn sàng.")
+        return
     print(f"[máy thật] trả {lb} (đơn {row['id'][:8]})" + (f" · đã gỡ {gone} app khách cài" if gone is not None else ""))
-    notify(f"🧹 Máy thật <b>{lb}</b> khách đã trả" + (f" — đã gỡ {gone} app + xoá ảnh / file của khách" if gone is not None else " — CHƯA dọn được (máy mất kết nối)")
-           + ". Khôi phục cài đặt gốc nếu cần rồi bấm ✅ Sẵn sàng trong admin › 📱 Máy thật.")
+    notify(f"🧹 Máy thật <b>{lb}</b> khách đã trả — CHƯA dọn được (máy mất kết nối). Khi cắm lại máy chủ sẽ tự dọn & về ✅ Sẵn sàng.")
 
 def real_expiry(row):
     if int(row.get("pending_renew_days") or 0) > 0 or not row.get("expires_at"): return
     exp = parse_dt(row["expires_at"]); t = now(); m = maint_state()
     if m["on"]: return
     start = max(exp, m["off_at"]) if m["off_at"] else exp
-    if t > start + datetime.timedelta(minutes=GRACE_MIN):
-        real_finish(row, f"Hết hạn quá {GRACE_MIN} phút không gia hạn — máy thật đã trả lại cửa hàng, app và file của bạn đã được xoá.")
+    is_trial = bool(row.get("real_test") or int(row.get("trial_hours") or 0) > 0)
+    if (is_trial and t > exp) or t > start + datetime.timedelta(minutes=GRACE_MIN):
+        real_finish(row, f"Hết hạn{' (gói thử)' if is_trial else f' quá {GRACE_MIN} phút'} không gia hạn — máy thật đã tự làm sạch và trả lại kho.")
     elif t > exp and row["status"] == "active":
         print(f"[máy thật] đơn {row['id'][:8]} hết hạn → tạm dừng, chờ gia hạn {GRACE_MIN} phút")
         patch(row["id"], {"status": "expired"})
@@ -3800,6 +3816,15 @@ def real_launcher_apk():
     """File CloudBlue Home để cài cho máy thật CHƯA có launcher — đọc lại mỗi lần dùng."""
     try: return lch_pick(real_launcher_dirs())
     except Exception as e: print("   máy thật: lỗi chọn file CloudBlue Home:", e); return None
+
+def real_files_apk():
+    """14/12l · #168: Đường dẫn FilesByGoogle.apk trong kho-app nếu có."""
+    for kd in (os.path.join(HOME, "kho-app"), os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows", "kho-app")):
+        for fn in ("FilesByGoogle.apk", "files-by-google.apk"):
+            fp = os.path.join(kd, fn)
+            if os.path.isfile(fp):
+                return fp
+    return None
 
 def _lch_gh_get(fn):
     """windows/<fn> từ GitHub: API contents?ref=main (Accept raw) rồi raw.githubusercontent (nhánh REPO_RAW, rồi main). Lỗi → None."""
@@ -4136,7 +4161,7 @@ def real_do_prep(d, sr):
     """Chuẩn bị máy lần đầu (hoặc sau khi admin bấm ✅ mà chưa có ảnh gốc) → lưu ảnh gốc → tự kiểm lên ✅ (nếu REAL_AUTO_READY=1) → ngủ đông."""
     dev = real_devobj(sr)
     _real_root(sr, dev)
-    r = dev.prep(launcher_apk=real_launcher_apk())
+    r = dev.prep(launcher_apk=real_launcher_apk(), files_apk=real_files_apk())
     _rbase_set(sr, baseline=r["baseline"], prepped=now().isoformat())
     lb = d.get("label") or sr
     print(f"[máy thật] ✓ chuẩn bị {lb}: tắt {len(r['disabled'])} app, màn chính {r['home'] or '?'}")
@@ -4205,9 +4230,15 @@ def real_do_pif(d, sr):
         _rl.setdefault("chk_last", {}).pop(sr, None)
 
 def real_do_wipe(d):
-    """14/12j · #162: Xoá sạch mềm (làm trắng máy: gỡ app khách · xoá tài khoản có/không root · xoá file · đặt lại cài đặt)
-       → khởi động lại nếu cần → chuẩn bị lại → tự kiểm → ✅ Sẵn sàng / 🧹 kèm lý do."""
+    """14/12j · #162 + 14/12l · #169: Xoá sạch mềm (làm trắng máy: gỡ app khách · xoá tài khoản có/không root · xoá file · đặt lại cài đặt)
+       → khởi động lại nếu cần → chuẩn bị lại → tự sửa nếu còn vướng → tự kiểm → ✅ Sẵn sàng / 🧹 kèm lý do."""
     sr = d["serial"]; lb = d.get("label") or sr
+    if real_list(fresh=True).get(sr, {}).get("state") != "device":
+        _rbase_set(sr, wipe_pending=True, wipe_dev=d["id"])
+        if not d.get("phone_id"):
+            _real_set(d["id"], {"status": "maint", "note": "🧹 Chờ máy kết nối lại để tự làm trắng & về ✅ Sẵn sàng"}, "&phone_id=is.null")
+        print(f"[máy thật] ⏳ {lb}: đang mất kết nối → giữ hàng đợi làm trắng tự động khi cắm lại")
+        return
     if not d.get("phone_id"):
         _real_set(d["id"], {"note": "⏳ Đang tự làm trắng máy (gỡ app · xoá tài khoản · xoá file)…"}, "&phone_id=is.null")
     try:                                                    # 05/12: proxy (có mật khẩu) + cờ root toàn máy của khách trước KHÔNG được sang khách sau
@@ -4217,18 +4248,33 @@ def real_do_wipe(d):
     except Exception as e: print(f"[máy thật] {lb}: chưa xoá được proxy / rootall đã lưu: {e!r}")
     _rl["rootall_t"].pop(sr, None)
     dev = real_devobj(sr)
+    try: dev.wake(stay=True)
+    except Exception: pass
     base = (_rbase_get(sr).get("baseline") or {})
     rooted = _real_root(sr, dev)
     r = dev.soft_wipe(base, keep=REAL_KEEP, shop_ssid=base.get("wifi_ssid") or None)
     if r.get("need_reboot"): _real_wait_boot(sr)
     if realphone.model_root_via_recovery(base.get("model") or ""): _real_root(sr, dev)
-    dev.prep(launcher_apk=real_launcher_apk())
+    lch_apk = real_launcher_apk()
+    f_apk = real_files_apk()
+    dev.prep(launcher_apk=lch_apk, files_apk=f_apk)
     v = dev.verify(base, keep=REAL_KEEP)
+    if not v.get("ok") and v.get("issues"):
+        try:
+            dev.fix_issues(v.get("issues"), launcher_apk=lch_apk, files_apk=f_apk)
+            v = dev.verify(base, keep=REAL_KEEP)
+        except Exception as fe:
+            print(f"[máy thật] {lb}: lỗi tự sửa sau làm trắng: {fe!r}")
     issues = list(r.get("issues") or []) + [x for x in v.get("issues") or [] if x not in (r.get("issues") or [])]
-    _rbase_set(sr, wipe_pending=False, wiped=now().isoformat(), wipe_ok=bool(v.get("ok")),
-               wiped_ended_at=str(d.get("ended_at") or ""))
     if v.get("ok"):
+        issues = [x for x in issues if "còn tài khoản" not in x]
+    ok_clean = bool(v.get("ok")) and not issues
+    _rbase_set(sr, wipe_pending=False, wiped=now().isoformat(), wipe_ok=ok_clean,
+               wiped_ended_at=str(d.get("ended_at") or ""), wipe_ver="14.12l")
+    if ok_clean:
         _real_set(d["id"], {"status": "ready", "note": None}, "&phone_id=is.null")
+        try: real_devs(force=True)
+        except Exception: pass
         print(f"[máy thật] ✅ {lb}: đã làm trắng + kiểm đạt → Sẵn sàng (gỡ {len(r.get('removed') or [])} app)")
         notify(f"✅ Máy thật <b>{lb}</b> ({NODE_ID}) đã tự làm trắng + kiểm đạt → tự về Sẵn sàng.")
     else:
@@ -4454,13 +4500,18 @@ def real_auto_tick(seen, devs):
         sr = d.get("serial")
         if not sr or seen.get(sr, {}).get("state") != "device" or _rl["busy"].get(sr) or _real_ext_busy(sr): continue
         st = d.get("status"); b = _rbase_get(sr)
-        # 14/12j · #162: máy về Cần reset (maint) sau thu hồi / hết thuê → tự chạy làm trắng ngay cả khi không còn cờ wipe_pending cục bộ
+        # 14/12j · #162 + 14/12l · #169: máy về Cần reset (maint) sau thu hồi / hết thuê → tự chạy làm trắng & tự về ✅ Sẵn sàng A→Z
         _ended = str(d.get("ended_at") or "")
+        _note_s = str(d.get("note") or "")
+        _retry_acc = bool(REAL_AUTO and _note_s.startswith("🧹 Dọn tự động chưa đạt: còn tài khoản") and b.get("wipe_ver") != "14.12l")
+        _stuck_wipe = bool(REAL_AUTO and (_note_s.startswith("⏳ Đang tự làm trắng") or _note_s.startswith("🧹 Chờ máy kết nối")))
         _need_auto_wipe = bool(
             st == "maint" and not d.get("phone_id") and REAL_WIPE and (
                 b.get("wipe_pending")
+                or _retry_acc
+                or _stuck_wipe
                 or (REAL_AUTO and _ended and _ended != str(b.get("wiped_ended_at") or "")
-                    and not str(d.get("note") or "").startswith("🧹 Dọn tự động chưa đạt"))
+                    and not _note_s.startswith("🧹 Dọn tự động chưa đạt"))
             )
         )
         if _need_auto_wipe:

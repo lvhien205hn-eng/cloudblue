@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121409
+# cb-gen: 2026121412
 """
 reallan.py — 14/12d · Tích hợp kết nối LAN (OTG / Ethernet / ADB TCP-IP) cho Box Phone Farm P30 (CloudBlue Máy Thật).
 
@@ -1213,6 +1213,17 @@ def enable_phone_lan_adb(target: str, port: int = DEFAULT_PORT, adb_exe: str = N
         rc, o = run(["-s", target, "tcpip", str(p)], timeout=12)
         tcpip_ok = (rc == 0) or ("restarting in tcp mode" in (o or "").lower())
         tcpip_msg = (o or "").strip()
+        if tcpip_ok:
+            # 14/12l · #166: tcpip khởi động lại adbd ~1–2s → đợi máy lên lại hẳn để bước kiểm root/ẩn root ngay sau đó không bị device offline
+            try:
+                run(["-s", target, "wait-for-device"], timeout=8)
+                for _ in range(6):
+                    rc_chk, o_chk = run(["-s", target, "shell", "echo cbok"], timeout=5)
+                    if rc_chk == 0 and "cbok" in (o_chk or ""):
+                        break
+                    time.sleep(0.4)
+            except Exception:
+                pass
 
     msg = f"Đã bật ADB LAN cổng {p}"
     if persistent:

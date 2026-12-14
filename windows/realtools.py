@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121410
+# cb-gen: 2026121412
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -1143,12 +1143,29 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
             net_tag = "⚠ CHƯA CÓ MẠNG (không có eth0 & không có Wi-Fi)"
         sh_fn = lambda cmd, timeout=30, _t=tgt: run_adb(["-s", _t, "shell", cmd], timeout)
         push_fn = lambda src, dst, timeout=90, _t=tgt: run_adb(["-s", _t, "push", src, dst], timeout)
-        dev = rp.Dev(sh_fn, model=mdl, log=log_fn)
+        inst_fn = lambda apk, timeout=240, _t=tgt: run_adb(["-s", _t, "install", "-r", apk], timeout)
+        dev = rp.Dev(sh_fn, install=inst_fn, model=mdl, log=log_fn)
         item = {"serial": sr, "target": tgt, "model": mdl, "via": via, "net": net_info,
                 "rented": is_rented, "rooted": False, "guard_ok": False, "integrity_ok": False, "needs_reboot": False, "rebooted": False}
         if busy_f and not is_rented:
             real_busy_set(busy_f, sr, "az", ttl=300)
         try:
+            if hasattr(dev, "ensure_apk_installer"):
+                files_apk = ""
+                for kd in (os.path.join(home, "kho-app") if home else "", os.path.join(os.path.dirname(os.path.abspath(__file__)), "kho-app")):
+                    if not kd:
+                        continue
+                    for fn in ("FilesByGoogle.apk", "files-by-google.apk"):
+                        fp = os.path.join(kd, fn)
+                        if os.path.isfile(fp):
+                            files_apk = fp
+                            break
+                    if files_apk:
+                        break
+                try:
+                    dev.ensure_apk_installer(files_apk=files_apk or None)
+                except Exception:
+                    pass
             if not dev.has_root():
                 st_u = dev.integrity_status()
                 item["integrity_status"] = st_u
@@ -1235,6 +1252,11 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
             f"💡 Cảnh báo ẩn root: có {unrooted_leaks}/{len(online)} máy CHƯA có quyền root Magisk nhưng bootloader đang mở / ROM tuỳ biến (vd Box P30 đã sửa model/props). "
             "Khi chưa có Magisk root thì Android không cho chạy resetprop hay PlayIntegrityFork, nên game kiểm tra Play Integrity vẫn báo 'unverified / rooted'. "
             "Hãy nạp Magisk (ROM Tool / nút 🔓 Root ngay) hoặc khởi động S10 qua Recovery rồi bấm lại 🛡 Ẩn root!"
+        )
+    elif rooted_n == 0 and len(online) > 0:
+        log_fn(
+            f"ℹ {len(online)}/{len(online)} máy đang ở ROM sạch chưa nạp Magisk (không có dấu hiệu lộ root/bootloader nên không cần ẩn root/PIF; "
+            "muốn cấp quyền root cho khách thì nạp Magisk qua ROM Tool / nút 🔓 Root ngay rồi chạy lại A→Z)."
         )
     if eth0_ok == 0 and adb_usb_n > 0:
         log_fn(
