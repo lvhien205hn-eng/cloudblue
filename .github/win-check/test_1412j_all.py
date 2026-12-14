@@ -305,7 +305,7 @@ spec = importlib.util.spec_from_file_location("sua_tat_ca", os.path.join(ROOT, "
 sua = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sua)
 ck("sua-tat-ca.py VER == '14/12j+' + cb-gen >= 2026121409 + remake.py trong FILES",
-   sua.VER in ("14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d")
+   sua.VER in ("14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e")
    and sua.gen_of(open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), "rb").read()) >= 2026121409
    and any(dst == "remake.py" for _, dst, _, _ in sua.FILES))
 

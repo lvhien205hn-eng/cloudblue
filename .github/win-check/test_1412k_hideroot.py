@@ -79,7 +79,7 @@ ck("2. model_root_via_recovery nhận SM-G973F, SM_G973F và Armor-33-Pro trên 
 ips = rp.integrity_props_script()
 gsh = rp.guard_script(85, "SM_G973F")
 ck("3a. GUARD_VER == '14.12k+' & cb_integrity.sh che đủ bootloader, Knox, S10 recovery, debuggable, secure, selinux, compact",
-   rp.GUARD_VER in ("14.12k", "14.12o", "15.12a", "15.12d")
+   rp.GUARD_VER in ("14.12k", "14.12o", "15.12a", "15.12d", "15.12e")
    and ("cb_integrity 14.12k" in ips or "cb_integrity 14.12o" in ips)
    and all(x in ips for x in (
        "resetprop -n ro.boot.verifiedbootstate green",
@@ -327,7 +327,7 @@ for gp, local, mark, _svc in sua.FILES:
         if m.encode("utf-8") not in data:
             miss.append(f"must:{local}:{m}")
 ck("9e. sua-tat-ca.py VER >= 14/12k · cb-gen >= 2026121410 · mọi FILES mark & MUST khớp 100%",
-   sua.VER in ("14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d") and sua.gen_of(sua_src.encode()) >= 2026121410 and len(miss) == 0, miss)
+   sua.VER in ("14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e") and sua.gen_of(sua_src.encode()) >= 2026121410 and len(miss) == 0, miss)
 
 total = OK + FAIL
 print(f"\nKết quả test_1412k_hideroot: {OK}/{total} đạt ({FAIL} lỗi)")

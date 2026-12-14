@@ -93,7 +93,7 @@ print("\n== 2. cb_integrity 14.12o + cb_integrity_late + Zygisk-Assistant + PIFo
 ips = rp.integrity_props_script()
 ils = rp.integrity_late_script()
 ck("2a. cb_integrity 14.12o che vbmeta.digest, fingerprint/description, kg.bit, QEMU & cb_integrity_late đợi boot_completed",
-   rp.GUARD_VER in ("14.12o", "15.12a", "15.12d")
+   rp.GUARD_VER in ("14.12o", "15.12a", "15.12d", "15.12e")
    and "cb_integrity 14.12o" in ips
    and "ro.boot.vbmeta.digest" in ips
    and "ro.kernel.qemu" in ips
@@ -273,7 +273,7 @@ ck("4c. play.html có nút 🔓 Ép cài Root Magisk ngay + 🛡 Ẩn root & Pla
    and "async function forceRealRoot()" in play_src
    and 'case "rforceroot": return forceRealRoot();' in play_src)
 ck("4d. sua-tat-ca.py nâng bản 14/12o & chốt GUARD_VER = 14.12o",
-   sua.VER in ("14/12o", "15/12a", "15/12b", "15/12c", "15/12d") and any(f'GUARD_VER = "{g}"' in open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), encoding="utf-8").read() for g in ("14.12o", "15.12a", "15.12d")))
+   sua.VER in ("14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e") and any(f'GUARD_VER = "{g}"' in open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), encoding="utf-8").read() for g in ("14.12o", "15.12a", "15.12d", "15.12e")))
 
 print("\n== 5. Playwright UI kiểm chứng thật Admin Máy thật (#180 tìm email/tên khách + lọc + badges root/PIF) ==")
 FAKE = os.path.join(ROOT, "winpc", "tests", "web", "fake_supabase.js")

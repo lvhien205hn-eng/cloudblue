@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121504
+# cb-gen: 2026121505
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -1061,7 +1061,7 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #     UDC (máy cũ không có thì tắt-bật sys.usb.config). 4 lần đầu mỗi 60 giây, sau đó 10 phút / lần (cục sạc thường / PC tắt hẳn).
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "15.12d"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "15.12e"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
                        # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cam cổng USB bằng phần mềm
                        # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
                        # 14.12e: ẨN ROOT & PLAY INTEGRITY — tự resetprop che bootloader/Knox + tự đưa app/game không xin root vào Magisk DenyList
@@ -1807,6 +1807,7 @@ def parse_deep_diag(out: str) -> dict:
         "pkgs3": pkgs3,
         "suspicious_pkgs": suspicious_pkgs,
         "box_props": (sections.get("box_props") or "")[:3000],
+        "rom_files": (sections.get("rom_files") or "")[:2000],
         "bins": sections.get("bins") or "",
         "sdcard": sections.get("sdcard") or "",
         "tmp": sections.get("tmp") or "",
@@ -3074,6 +3075,31 @@ class Dev:
             self._sh(f"pm install -r -g {rapk} 2>/dev/null || true", timeout=60)
         except Exception:
             pass
+        # 15/12e · #190: Cài sẵn cb_lan_adb + service.d/cb_lan_boot.sh + cb_integrity.sh TRƯỚC khi reboot
+        # để máy Box P30 chạy thuần LAN tự mở lại cổng ADB 5555 ngay ở lần khởi động Magisk đầu tiên (không mất mạng LAN!)
+        try:
+            lan_boot_sh = (
+                "#!/system/bin/sh\n"
+                "# cb_lan_boot 15.12e (CloudBlue) - mo san cong ADB LAN 5555 ngay lan boot Magisk dau tien\n"
+                "i=0; while [ \"$(getprop sys.boot_completed)\" != \"1\" ] && [ $i -lt 90 ]; do sleep 1; i=$((i+1)); done\n"
+                "setprop persist.adb.tcp.port 5555 2>/dev/null\n"
+                "setprop service.adb.tcp.port 5555 2>/dev/null\n"
+                "stop adbd 2>/dev/null; start adbd 2>/dev/null\n"
+                "exit 0\n"
+            )
+            b64_lb = base64.b64encode(lan_boot_sh.encode("utf-8")).decode("ascii")
+            self._root_sh(
+                "mkdir -p /data/adb/service.d /data/adb/post-fs-data.d && "
+                "echo 5555 > /data/adb/cb_lan_adb && "
+                f"echo {b64_lb} | base64 -d > /data/adb/service.d/cb_lan_boot.sh && "
+                "chmod 755 /data/adb/service.d/cb_lan_boot.sh && "
+                "setprop persist.adb.tcp.port 5555 2>/dev/null; true",
+                timeout=20,
+                mode=rm,
+            )
+            self.install_integrity_props(force=True, root_mode=rm)
+        except Exception:
+            pass
         self._root_sh(f"rm -rf {work}", timeout=15, mode=rm)
         return {
             "ok": True,
@@ -3477,7 +3503,10 @@ class Dev:
             "  echo \"$k=$(getprop $k 2>/dev/null)\"; "
             "done; "
             "echo ===BOX_PROPS===; "
-            "getprop 2>/dev/null | grep -iE 'box|fake|spoof|hook|xposed|lsposed|magisk|ksu|apatch|su\\.|persist\\.sys\\.|persist\\.vendor\\.|ro\\.vendor\\.build\\.fingerprint|ro\\.system\\.build\\.fingerprint|ro\\.odm\\.|ulefone|armor|chang|farm|cloud' | head -n 90; "
+            "getprop 2>/dev/null | grep -iE 'box|fake|spoof|hook|xposed|lsposed|magisk|ksu|apatch|su\\.|persist\\.sys\\.|persist\\.vendor\\.|ro\\.vendor\\.build\\.fingerprint|ro\\.system\\.build\\.fingerprint|ro\\.odm\\.|ulefone|armor|chang|farm|cloud|spdbg|settingpatch' | head -n 100; "
+            "echo ===ROM_FILES===; "
+            "ls -la /data/local /data/misc/sp* /persist 2>/dev/null | head -n 40; "
+            "find /system/bin /system/xbin /vendor/bin /product/bin -maxdepth 2 \\( -iname '*box*' -o -iname '*spoof*' -o -iname '*fake*' -o -iname '*su*' -o -iname '*magisk*' -o -iname '*spdbg*' \\) 2>/dev/null | head -n 40; "
             "echo ===SETTINGS===; "
             "for ns_k in 'global adb_enabled' 'global development_settings_enabled' 'global adb_wifi_enabled' "
             "'global stay_on_while_plugged_in' 'global http_proxy' 'global install_non_market_apps' "
