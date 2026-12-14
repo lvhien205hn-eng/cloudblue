@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121501 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121503 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -908,15 +908,63 @@ class CaptureBlocked(Exception):
     """Windows không cho quay cửa sổ giả lập (hoặc quay mà không ra khung nào) → phiên này lấy hình THẲNG từ Android (scrcpy)."""
 
 
-def _wake_real_admin_bg(serial_target):
-    """14/12n · #171/#172: Đánh thức máy thật trong kho (chạy nền, không chặn) khi Admin vào điều khiển trực tiếp."""
+def resolve_real_lan_target(serial, info=None, home=None):
+    """15/12c · #188/#189: Ánh xạ serial máy thật sang địa chỉ ADB LAN (ip:5555) qua logs/real-lan-map.json (dùng B thay HOME bị thiếu ở bluestream.py),
+    có dự phòng từ real_devices.info (via=lan, lan_ip/eth0) khi file map chưa kịp cập nhật."""
+    sr = str(serial or "").strip()
+    if not sr:
+        return sr
+    if ":" in sr:
+        return sr
+    base = home or B
+    map_f = os.path.join(base, "logs", "real-lan-map.json")
+    mapped = None
+    has_rec = False
     try:
-        adb_exe = os.path.join(HOME, "platform-tools", "adb.exe" if WIN else "adb")
+        _rd = os.path.dirname(os.path.abspath(__file__))
+        for _d in (_rd, base):
+            if _d and _d not in sys.path and os.path.isfile(os.path.join(_d, "reallan.py")):
+                sys.path.insert(0, _d)
+        import reallan as _reallan
+        mapped = _reallan.resolve_target(sr, map_f)
+        if hasattr(_reallan, "device_info_from_map"):
+            has_rec = bool(_reallan.device_info_from_map(sr, map_f))
+    except Exception:
+        mapped = None
+    if mapped and mapped != sr:
+        return mapped
+    if not has_rec and info:
+        try:
+            dinfo = json.loads(info) if isinstance(info, str) else info
+            if isinstance(dinfo, dict) and str(dinfo.get("via") or "").lower() == "lan":
+                ip = str(dinfo.get("lan_ip") or dinfo.get("eth0") or "").strip()
+                if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", ip) and not ip.startswith(("127.", "0.")):
+                    try:
+                        pt = int(dinfo.get("adb_tcp_port") or 5555)
+                    except Exception:
+                        pt = 5555
+                    if not (1 <= pt <= 65535):
+                        pt = 5555
+                    return f"{ip}:{pt}"
+        except Exception:
+            pass
+    return sr
+
+
+def _wake_real_admin_bg(serial_target):
+    """14/12n · #171/#172 (15/12c: dùng ADB/B thay HOME bị thiếu, nối sẵn LAN nếu có): Đánh thức máy thật trong kho (chạy nền, không chặn) khi Admin vào điều khiển trực tiếp."""
+    try:
+        tgt = str(serial_target or "").strip()
+        if not tgt:
+            return
+        adb_exe = ADB if os.path.isfile(str(ADB)) else os.path.join(B, "platform-tools", "adb.exe" if WIN else "adb")
         if not os.path.isfile(adb_exe):
-            adb_exe = shutil.which("adb") or "adb"
+            adb_exe = "adb"
         kw = {"creationflags": 0x08000000} if WIN else {}
+        if ":" in tgt:
+            subprocess.run([adb_exe, "connect", tgt], capture_output=True, timeout=6, stdin=subprocess.DEVNULL, **kw)
         subprocess.run(
-            [adb_exe, "-s", str(serial_target), "shell", "svc power stayon true; input keyevent 224; wm dismiss-keyguard"],
+            [adb_exe, "-s", tgt, "shell", "svc power stayon true; input keyevent 224; wm dismiss-keyguard"],
             capture_output=True, timeout=8, stdin=subprocess.DEVNULL, **kw,
         )
     except Exception:
@@ -938,20 +986,12 @@ def authorize(hello):
         if not me.get("admin"):
             raise Deny("NOT_YOURS", "Chỉ tài khoản Admin mới được điều khiển trực tiếp máy thật trong kho.")
         try:
-            d = (sb("GET", f"/rest/v1/real_devices?id=eq.{rid}&select=id,label,serial,node,status,phone_id,model_id") or [None])[0]
+            d = (sb("GET", f"/rest/v1/real_devices?id=eq.{rid}&select=id,label,serial,node,status,phone_id,model_id,info") or [None])[0]
         except Exception:
             d = None
         if not d or not d.get("serial") or d.get("node") != NODE_ID:
             raise Deny("OFFLINE", "Máy thật không nằm ở máy chủ này hoặc chưa kết nối.")
-        sr_tgt = d["serial"]
-        try:
-            _rd = os.path.dirname(os.path.abspath(__file__))
-            if _rd not in sys.path:
-                sys.path.insert(0, _rd)
-            import reallan as _reallan
-            sr_tgt = _reallan.resolve_target(sr_tgt, os.path.join(HOME, "logs", "real-lan-map.json"))
-        except Exception:
-            pass
+        sr_tgt = resolve_real_lan_target(d["serial"], d.get("info"))
         threading.Thread(target=_wake_real_admin_bg, args=(sr_tgt,), daemon=True).start()
         p = {
             "id": pid,
@@ -963,6 +1003,7 @@ def authorize(hello):
             "android": "10",
             "fps": 60,
             "real_device": rid,
+            "real_serial": d["serial"],
             "serial": sr_tgt,
             "real": True,
             "admin_direct": True,
@@ -989,19 +1030,13 @@ def authorize(hello):
     if p.get("status") != "active": raise Deny("OFFLINE", "Máy chưa chạy (đang tạo, tạm dừng hoặc đã hết hạn).")
     if locked(p) and not me["admin"]: raise Deny("LOCKED", "Máy đang bị khoá: " + (p.get("lock_reason") or "liên hệ hỗ trợ."))
     if (maint().get("maint")) and not me["admin"]: raise Deny("MAINT", maint().get("maint_msg") or "Hệ thống đang bảo trì, quay lại sau ít phút.")
-    if p.get("real_device"):                              # 28/11e · 📱 BlueReal: điện thoại THẬT cắm USB / 14/12d: Box P30 LAN → adb theo số máy (ánh xạ sang IP:5555 nếu LAN)
-        try: d = (sb("GET", f"/rest/v1/real_devices?id=eq.{p['real_device']}&select=serial,node,status") or [None])[0]
+    if p.get("real_device"):                              # 28/11e · 📱 BlueReal: điện thoại THẬT cắm USB / 14/12d+15/12c: Box P30 LAN → adb theo số máy (ánh xạ sang IP:5555 nếu LAN)
+        try: d = (sb("GET", f"/rest/v1/real_devices?id=eq.{p['real_device']}&select=serial,node,status,info") or [None])[0]
         except Exception: d = None
         if not d or not d.get("serial") or d.get("node") != NODE_ID:
             raise Deny("OFFLINE", "Máy thật chưa sẵn sàng ở máy chủ này — thử lại sau ít phút.")
-        sr_tgt = d["serial"]
-        try:
-            _rd = os.path.dirname(os.path.abspath(__file__))
-            if _rd not in sys.path: sys.path.insert(0, _rd)
-            import reallan as _reallan
-            sr_tgt = _reallan.resolve_target(sr_tgt, os.path.join(HOME, "logs", "real-lan-map.json"))
-        except Exception:
-            pass
+        sr_tgt = resolve_real_lan_target(d["serial"], d.get("info"))
+        p["real_serial"] = d["serial"]
         p["serial"], p["real"] = sr_tgt, True
         p["container"] = p.get("container") or "real_" + str(p["real_device"])[:8]
         p["port"] = p.get("port") or 0
@@ -5667,7 +5702,7 @@ class Session:
            · không thấy cửa sổ máy mà Android vẫn chạy → lấy hình thẳng từ Android;
            · adb KHÔNG thấy máy → boot_if_off (phonectl wake: chỉ bật máy đang TẮT) → báo khách đúng tình trạng (app PC được giữ chờ);
            · thử hết vẫn lỗi → OFFLINE + fix="reboot" (app hiện nút Khởi động lại máy)."""
-        t0 = time.time(); n = 0; held = False
+        t0 = time.time(); n = 0; held = False; real_re = False
         while True:
             n += 1; err = None; gone = False
             try:
@@ -5715,8 +5750,15 @@ class Session:
                         log(f"  {self.name}: quay cửa sổ / nén trên Windows lỗi, Android vẫn chạy → thử lấy hình thẳng từ Android (scrcpy, {self.serial})")
                     await asyncio.sleep(min(3.0, 1.0 * n)); continue
                 raise Deny("OFFLINE", MSG_NOVIDEO, fix="reboot")
-            if self.phone.get("real"):                         # 28/11e: máy thật — không có giả lập để bật lại
-                raise Deny("OFFLINE", "Máy thật đang mất kết nối với máy chủ (cáp USB / gỡ lỗi USB) — shop đang kiểm tra, thử lại sau ít phút.")
+            if self.phone.get("real"):                         # 28/11e (15/12c): máy thật — thử đọc lại map LAN/USB 1 lần phòng đổi IP/chuyển cổng trước khi báo mất kết nối
+                if not real_re and self.phone.get("real_serial"):
+                    real_re = True
+                    _old_sr = self.serial
+                    self._reserial()
+                    if self.serial != _old_sr:
+                        log(f"  {self.name}: máy thật đổi địa chỉ ADB {_old_sr} → {self.serial} → thử nối lại")
+                        n = 0; continue
+                raise Deny("OFFLINE", "Máy thật đang mất kết nối với máy chủ (cáp USB / LAN Box P30 / gỡ lỗi USB) — shop đang kiểm tra, thử lại sau ít phút.")
             rs = await asyncio.to_thread(restarting, getattr(self, "phone", None))
             wk = ("kdl", rs) if rs is not None else await asyncio.to_thread(boot_if_off, self.phone)
             if wk[0] in ("bat", "kdl") and not held and str(self.hello.get("client") or "") == "pc":
@@ -5727,8 +5769,12 @@ class Session:
 
     def _reserial(self):
         """Máy vừa được bật lại: cổng adb có thể đổi → dùng cổng mới cho hình + điều khiển."""
-        if self.phone.get("real"): return                     # máy thật: số máy không đổi
-        s = f"127.0.0.1:{self.phone['port']}"
+        if self.phone.get("real"):
+            rsr = self.phone.get("real_serial")
+            if not rsr: return
+            s = resolve_real_lan_target(rsr)
+        else:
+            s = f"127.0.0.1:{self.phone['port']}"
         if s == self.serial: return
         self.serial = s
         old, self.ctl = self.ctl, Control(self.serial, self._on_clip, dfix=(not getattr(self, "a9", False) and not bool(self.phone.get("real"))), real=bool(self.phone.get("real")))

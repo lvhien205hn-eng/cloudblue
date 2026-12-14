@@ -268,12 +268,12 @@ ck("4b. Admin Máy thật có đủ tính năng như CloudPhone (Khoá, Mở kho
        "function rlLockDevs(", "function rlUnlockDevs(", "function rlBanOwners(",
    )))
 ck("4c. play.html có nút 🔓 Ép cài Root Magisk ngay + 🛡 Ẩn root & Play Integrity riêng cho máy thật (P.real)",
-   ('const VER = "web-3.67"' in play_src or 'const VER = "web-3.68"' in play_src)
+   ('const VER = "web-3.67"' in play_src or ('const VER = "web-3.68"' in play_src or 'const VER = "web-3.69"' in play_src))
    and 'id="r-forceroot-btn"' in play_src
    and "async function forceRealRoot()" in play_src
    and 'case "rforceroot": return forceRealRoot();' in play_src)
 ck("4d. sua-tat-ca.py nâng bản 14/12o & chốt GUARD_VER = 14.12o",
-   sua.VER in ("14/12o", "15/12a", "15/12b") and any(f'GUARD_VER = "{g}"' in open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), encoding="utf-8").read() for g in ("14.12o", "15.12a")))
+   sua.VER in ("14/12o", "15/12a", "15/12b", "15/12c") and any(f'GUARD_VER = "{g}"' in open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), encoding="utf-8").read() for g in ("14.12o", "15.12a")))
 
 print("\n== 5. Playwright UI kiểm chứng thật Admin Máy thật (#180 tìm email/tên khách + lọc + badges root/PIF) ==")
 FAKE = os.path.join(ROOT, "winpc", "tests", "web", "fake_supabase.js")
