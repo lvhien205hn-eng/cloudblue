@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121505
+# cb-gen: 2026121506
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -1044,15 +1044,24 @@ def real_integrity_apply(sh, push_fn=None, home: str = "", install_pif: bool = T
     pif_zip = ""
     pif_prop = ""
     za_zip = ""
+    ts_zip = ""
+    keybox_xml = ""
     dirs = [os.path.join(home, "kho-app")] if home else []
     here = os.path.dirname(os.path.abspath(__file__))
     k_here = os.path.join(here, "kho-app")
     if k_here not in dirs:
         dirs.append(k_here)
+    for kd in dirs:
+        kb = os.path.join(kd, "keybox.xml")
+        if os.path.isfile(kb):
+            keybox_xml = kb
+            break
     if install_pif and push_fn:
         pif_zip = rp.pif_fetch(dirs)
         if hasattr(rp, "zygisk_assistant_fetch"):
             za_zip = rp.zygisk_assistant_fetch(dirs)
+        if keybox_xml and hasattr(rp, "tricky_store_fetch"):
+            ts_zip = rp.tricky_store_fetch(dirs)
     if install_pif and hasattr(rp, "pif_prop_fetch"):
         pif_prop = rp.pif_prop_fetch(dirs)
     dev = rp.Dev(lambda c, timeout=30: (0, sh(c, timeout) or ""), log=lambda *a: None)
@@ -1065,6 +1074,8 @@ def real_integrity_apply(sh, push_fn=None, home: str = "", install_pif: bool = T
         pif_prop=pif_prop,
         hide_magisk_app=hide_magisk_app,
         za_zip=za_zip,
+        ts_zip=ts_zip,
+        keybox_xml=keybox_xml,
     )
 
 

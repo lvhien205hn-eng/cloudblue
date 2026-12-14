@@ -227,6 +227,8 @@ jobs:
         run: python3 .github/win-check/test_1512c_real_lan_stream.py
       - name: "15/12d — #190 Khắc phục toàn diện máy thật & chống game chặn (phát hiện ROM Box P30 giả qua ro.product.board + Frankenstein FP · chống anti-cheat · NEVER_TOUCH Google safetycore/verifier · không reboot máy LAN chưa root · real-diag)"
         run: python3 .github/win-check/test_1512d_real_anticheat.py
+      - name: "15/12f — #190 Hoàn thiện chống game chặn máy thật (chặn bluestream đẩy cb-su x86_64 · dọn /data/local/tmp/cb-su-* · sạch install_non_market_apps Android 10+ · TrickyStore + keybox.xml · sửa _remove_accounts_ui tránh Autofill AOSP 12L)"
+        run: python3 .github/win-check/test_1512f_real_anticheat_full.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod

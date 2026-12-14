@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121505
+# cb-gen: 2026121506
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -1061,7 +1061,7 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #     UDC (máy cũ không có thì tắt-bật sys.usb.config). 4 lần đầu mỗi 60 giây, sau đó 10 phút / lần (cục sạc thường / PC tắt hẳn).
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "15.12e"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "15.12f"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
                        # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cam cổng USB bằng phần mềm
                        # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
                        # 14.12e: ẨN ROOT & PLAY INTEGRITY — tự resetprop che bootloader/Knox + tự đưa app/game không xin root vào Magisk DenyList
@@ -1069,7 +1069,8 @@ GUARD_VER = "15.12e"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả 
                        # 14.12o: #179/#181/#182 — che thêm vbmeta.digest, build.fingerprint/description, QEMU/emulator markers, Zygisk Assistant, xoá cache DroidGuard GMS, hỗ trợ TrickyStore target.txt + vá boot Magisk trực tiếp trên máy khi có adb root / TWRP
                        # 15.12a: #184 — chống văng game (tắt Android 12 Phantom Process Killer, Cached Apps Freezer, Adaptive Battery, Doze, Samsung GOS; giãn hide_root_apps từ 30s → 5 phút) & chống đá game/nghẽn ADB khi đang thuê (lock_home go_home=False + mute rented nhẹ)
                        # 15.12d: #190 — chống chặn game máy thật toàn diện (che dấu vết ROM tuỳ biến / USB debug / thư mục anti-cheat / mock location / adb_wifi + phát hiện chính xác Box P30 spoofed ROM qua ro.product.board & Frankenstein fingerprint + chẩn đoán sâu)
-REAL_GAME_STAB_VER = "15.12d"
+                       # 15.12f: #190 — dọn /data/local/tmp/cb-su-* & scrcpy rác, sạch install_non_market_apps/package_verifier Android 10+, thêm TrickyStore + keybox.xml, sửa _remove_accounts_ui ưu tiên email trước 'google' (tránh bấm nhầm Autofill trên AOSP 12L) + stayon true cho LAN
+REAL_GAME_STAB_VER = "15.12f"
 ANTICHEAT_SDCARD_JUNK = (
     "TWRP", "OrangeFox", "Fox", "PBRP", "SHRP", "Magisk",
     "LSPosed", "Xposed", "Frida", "LuckyPatcher", "GameGuardian",
@@ -1082,6 +1083,12 @@ PIF_MOD_DIR = "/data/adb/modules/playintegrityfix"
 PIF_UPDATE_DIR = "/data/adb/modules_update/playintegrityfix"
 ZA_MOD_DIR = "/data/adb/modules/zygisk-assistant"
 ZA_UPDATE_DIR = "/data/adb/modules_update/zygisk-assistant"
+TS_MOD_DIR = "/data/adb/modules/tricky_store"
+TS_UPDATE_DIR = "/data/adb/modules_update/tricky_store"
+TS_GH_API = "https://api.github.com/repos/5ec1cff/TrickyStore/releases/latest"
+TS_GH_URLS = (
+    "https://github.com/5ec1cff/TrickyStore/releases/latest/download/Tricky-Store-v1.2.1-173-release.zip",
+)
 MAGISK_APK_BAK = "/data/adb/cb_magisk_bak.apk"
 PIF_GH_URLS = (
     "https://github.com/osm0sis/PlayIntegrityFork/releases/latest/download/PlayIntegrityFork-v19.zip",
@@ -1387,16 +1394,27 @@ def game_stability_cmds(sdk: int = 0, rooted: bool = False) -> list:
 
 
 def game_anticheat_hardening_cmds(sdk: int = 0, rooted: bool = False) -> list:
-    """15/12d · #190: Hàm thuần trả danh sách lệnh shell làm sạch & chống game chặn trên điện thoại thật (an toàn cho cả máy chưa root lẫn đã root, KHÔNG ngắt ADB/LAN/game đang chạy):
-    1) Dọn thư mục kích hoạt anti-cheat trên /sdcard (TWRP/Magisk/LSPosed/Frida/LuckyPatcher/GameGuardian...) và tệp rác /data/local/tmp.
-    2) Tắt mock_location test provider & adb_wifi_enabled (flag wireless debugging hay bị anti-cheat bắt, không ảnh hưởng ADB tcpip 5555).
+    """15/12d + 15/12f · #190: Hàm thuần trả danh sách lệnh shell làm sạch & chống game chặn trên điện thoại thật (an toàn cho cả máy chưa root lẫn đã root, KHÔNG ngắt ADB/LAN/game đang chạy):
+    1) Dọn thư mục kích hoạt anti-cheat trên /sdcard (TWRP/Magisk/LSPosed/Frida/LuckyPatcher/GameGuardian...) và tệp rác /data/local/tmp (kể cả cb-su-*, scrcpy-server.jar, ws_scrcpy.pid, cb_orig_*.img).
+    2) Tắt mock_location test provider & adb_wifi_enabled (flag wireless debugging hay bị anti-cheat bắt, không ảnh hưởng ADB tcpip 5555). Trên Android 10+ (SDK >= 29): trả install_non_market_apps=0 & package_verifier_enable=1 (app cài APK vẫn dùng appops REQUEST_INSTALL_PACKAGES).
     3) Trên máy đã root: che thêm thuộc tính ROM tuỳ biến (lineage/cm/crdroid/aospa/pixelos) & che sys.usb.state/config/init.svc.adbd bằng resetprop -n (chỉ đổi bộ nhớ, KHÔNG tắt adbd)."""
+    try:
+        s = int(sdk or 0)
+    except (TypeError, ValueError):
+        s = 0
     junk = " ".join(f"/sdcard/{j}" for j in ANTICHEAT_SDCARD_JUNK)
+    sec_clean = (
+        "settings put global install_non_market_apps 0 2>/dev/null; "
+        "settings put secure install_non_market_apps 0 2>/dev/null; "
+        "settings put global package_verifier_enable 1 2>/dev/null; "
+        if (s == 0 or s >= 29) else ""
+    )
     cmds = [
-        f"rm -rf {junk} /data/local/tmp/frida* /data/local/tmp/*xposed* /data/local/tmp/*magisk* 2>/dev/null; true",
+        f"rm -rf {junk} /data/local/tmp/cb-s[u]-* /data/local/tmp/ws_scrcpy.pid /data/local/tmp/scrcpy-server.jar /data/local/tmp/cb_orig_*.img /data/local/tmp/frida* /data/local/tmp/*xposed* /data/local/tmp/*magisk* 2>/dev/null; true",
         (
             "settings put global adb_wifi_enabled 0 2>/dev/null; "
             "settings put secure mock_location 0 2>/dev/null; "
+            + sec_clean +
             "for P in gps network fused; do cmd location providers remove-test-provider $P >/dev/null 2>&1; done; "
             "appops set com.android.shell android:mock_location default >/dev/null 2>&1; "
             "true"
@@ -1477,6 +1495,7 @@ resetprop -n init.svc.adbd stopped 2>/dev/null
 for p in $(resetprop 2>/dev/null | grep -oE 'ro\.(lineage|cm|crdroid|aospa|pixelos|evolution|omni|pa)\.[A-Za-z0-9_.-]+'); do
   resetprop --delete "$p" 2>/dev/null
 done
+rm -rf /data/local/tmp/cb-su-* /data/local/tmp/ws_scrcpy.pid /data/local/tmp/scrcpy-server.jar /sdcard/TWRP /sdcard/Magisk /sdcard/LSPosed /sdcard/Frida 2>/dev/null
 [ "$(getprop ro.boot.mode)" = "recovery" ] && resetprop -n ro.boot.mode unknown 2>/dev/null
 [ "$(getprop ro.bootmode)" = "recovery" ] && resetprop -n ro.bootmode unknown 2>/dev/null
 [ "$(getprop vendor.boot.mode)" = "recovery" ] && resetprop -n vendor.boot.mode unknown 2>/dev/null
@@ -2130,6 +2149,57 @@ def zygisk_assistant_fetch(dirs, get=None, log=None) -> str:
         except Exception as e:
             if log:
                 log(f"[realphone] tải Zygisk-Assistant ({u[:60]}): {e}")
+    return ""
+
+
+def tricky_store_fetch(dirs, get=None, log=None) -> str:
+    """15/12f · #190: Tìm hoặc tải cache TrickyStore.zip (5ec1cff/TrickyStore) vào kho-app để vượt Keystore2 ErrorCode(-1000) / Hardware Attestation."""
+    dirs = [d for d in (dirs or ()) if d]
+    for d in dirs:
+        for fn in ("TrickyStore.zip", "Tricky-Store.zip", "trickystore.zip"):
+            p = os.path.join(d, fn)
+            try:
+                if os.path.isfile(p) and _pif_zip_ok(open(p, "rb").read()):
+                    return p
+            except OSError:
+                pass
+    if not dirs:
+        return ""
+    if get is None:
+        def get(u, timeout=60):
+            import urllib.request
+            req = urllib.request.Request(u, headers={"User-Agent": "CloudBlue-TS"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+    urls = list(TS_GH_URLS)
+    try:
+        import json as _js
+        rel = _js.loads(get(TS_GH_API, 20).decode("utf-8", "replace"))
+        for a in rel.get("assets") or ():
+            du = a.get("browser_download_url") or ""
+            nm = (a.get("name") or "").lower()
+            if du.lower().endswith(".zip") and "tricky" in nm:
+                if du not in urls:
+                    urls.insert(0, du)
+    except Exception:
+        pass
+    dst_dir = dirs[0]
+    os.makedirs(dst_dir, exist_ok=True)
+    dst = os.path.join(dst_dir, "TrickyStore.zip")
+    for u in urls:
+        try:
+            b = get(u, 90)
+            if _pif_zip_ok(b):
+                tmp = dst + ".tmp"
+                with open(tmp, "wb") as f:
+                    f.write(b)
+                os.replace(tmp, dst)
+                if log:
+                    log(f"[realphone] đã tải TrickyStore ({len(b)} B) → {dst}")
+                return dst
+        except Exception as e:
+            if log:
+                log(f"[realphone] tải TrickyStore ({u[:60]}): {e}")
     return ""
 
 
@@ -3560,6 +3630,7 @@ class Dev:
             self._sh("settings put global verifier_verify_adb_installs 0")
             self._sh("settings put global package_verifier_enable 0")
             self.install(files_apk)
+            self._sh("settings put global package_verifier_enable 1 2>/dev/null; true")
             _, out_after = self._sh("pm list packages")
             if "com.google.android.apps.nbu.files" in parse_pkgs(out_after):
                 all_p.add("com.google.android.apps.nbu.files")
@@ -3567,9 +3638,21 @@ class Dev:
         present_src = [p for p in APK_INSTALL_SOURCES if p in all_p]
         if present_src:
             src_list = " ".join(present_src)
-            self._sh(
+            sdk_now = 0
+            try:
+                sdk_now = self._get_sdk()
+            except Exception:
+                sdk_now = 0
+            # 15/12f · #190: Android 10+ (SDK >= 29) dùng appops REQUEST_INSTALL_PACKAGES, KHÔNG bật cờ cũ install_non_market_apps=1 gây anti-cheat báo lỗi
+            legacy_cmd = (
                 "settings put secure install_non_market_apps 1 >/dev/null 2>&1; "
                 "settings put global install_non_market_apps 1 >/dev/null 2>&1; "
+                if (0 < sdk_now < 29) else
+                "settings put secure install_non_market_apps 0 >/dev/null 2>&1; "
+                "settings put global install_non_market_apps 0 >/dev/null 2>&1; "
+            )
+            self._sh(
+                legacy_cmd +
                 f"for p in {src_list}; do cmd appops set \"$p\" REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1; done; true",
                 timeout=25,
             )
@@ -3741,6 +3824,8 @@ class Dev:
         if not before:
             return 0
         self.wake(stay=True)
+        # 15/12f · #190: Box P30 LAN (không cắm cáp USB-PC) cần stayon true để màn hình không tắt giữa lúc dọn tài khoản
+        self._sh("svc power stayon true >/dev/null 2>&1; input keyevent 224 >/dev/null 2>&1; wm dismiss-keyguard >/dev/null 2>&1; true")
         # 14/12m · #170: khoá dọc trước khi đọc cỡ màn để toạ độ vuốt không lệch khi máy nằm ngang trong Box P30
         self._sh("settings put system accelerometer_rotation 0; settings put system user_rotation 0; wm user-rotation lock 0 >/dev/null 2>&1")
         _, wm_sz0 = self._sh("wm size")
@@ -3755,26 +3840,51 @@ class Dev:
         mgr_specific = ("quản lý tài khoản", "manage accounts", "mật khẩu và tài khoản", "passwords & accounts", "người dùng và tài khoản", "users & accounts", "tài khoản và sao lưu", "accounts and backup")
         mgr_generic = ("tài khoản", "accounts")
         more_pats = ("tuỳ chọn khác", "tùy chọn khác", "more options")
+        # 15/12f · #190: Tránh bấm nhầm mục "Dịch vụ tự động điền: Google" (Autofill) nằm trên cùng màn hình Mật khẩu & tài khoản Android 12L AOSP
+        autofill_skip = ("tự động điền", "autofill", "dịch vụ tự động", "mật khẩu đã lưu", "saved passwords")
         for _ in range(max_rounds):
             _, acc_now = self._sh("dumpsys account")
             cur = parse_account_list(acc_now)
             if not cur:
                 break
-            names = []
+            exact_names = []
+            provider_names = []
             for nm, tp in cur:
                 if nm:
-                    names.append(nm)
+                    exact_names.append(nm)
                     if "@" in nm and nm.split("@", 1)[0]:
-                        names.append(nm.split("@", 1)[0])
+                        exact_names.append(nm.split("@", 1)[0])
                 if tp == "com.google":
-                    names.append("google")
+                    provider_names.append("google")
                 elif "samsung" in (tp or "").lower():
-                    names.append("samsung")
+                    provider_names.append("samsung")
                 elif tp:
                     seg = [p for p in re.split(r"[._-]+", tp) if len(p) >= 3 and p.lower() not in ("com", "org", "net", "auth", "login", "app", "android")]
                     if seg:
-                        names.append(seg[-1])
-            self._sh("am force-stop com.android.settings >/dev/null 2>&1; true")
+                        provider_names.append(seg[-1])
+
+            def _find_acc_target(nd_list):
+                t1 = self._find_ui_node(nd_list, exact_names)
+                if t1:
+                    return t1
+                # Chỉ dùng tên nhà cung cấp (vd "google") nếu loại trừ mục Autofill ở đầu danh sách
+                filt = [
+                    n for n in (nd_list or ())
+                    if not any(sk in ((n.get("text") or "") + " " + (n.get("desc") or "")).lower() for sk in autofill_skip)
+                ]
+                # Nếu trên màn hình có chữ "tự động điền" / "autofill" thì chỉ lấy node nằm dưới y > 350 của nút đó
+                af_y = 0
+                for n in (nd_list or ()):
+                    txt_l = ((n.get("text") or "") + " " + (n.get("desc") or "")).lower()
+                    if any(sk in txt_l for sk in ("tự động điền", "autofill")):
+                        af_y = max(af_y, int(n.get("cy") or 0) + 120)
+                if af_y > 0:
+                    filt_below = [n for n in filt if int(n.get("cy") or 0) > af_y]
+                    if filt_below:
+                        filt = filt_below
+                return self._find_ui_node(filt, provider_names)
+
+            self._sh("input keyevent 224 >/dev/null 2>&1; wm dismiss-keyguard >/dev/null 2>&1; am force-stop com.android.settings >/dev/null 2>&1; true")
             nodes = []
             for act in ("android.settings.SYNC_SETTINGS", "android.settings.MANAGE_ACCOUNTS", "android.settings.ACCOUNT_SYNC_SETTINGS", "android.settings.SETTINGS"):
                 self._sh(f"am start -W -f 0x10008000 -a {act} >/dev/null 2>&1", timeout=15)
@@ -3785,7 +3895,7 @@ class Dev:
             if not nodes:
                 break
             # Samsung One UI / Android 12–14 AOSP ("Mật khẩu và tài khoản" / "Tài khoản và sao lưu")
-            target = self._find_ui_node(nodes, names)
+            target = _find_acc_target(nodes)
             if not target:
                 mgr = (self._find_ui_node(nodes, mgr_specific)
                        or self._find_ui_node(nodes, mgr_generic, prefer_clickable=True))
@@ -3793,14 +3903,14 @@ class Dev:
                     self._sh(f"input tap {mgr['cx']} {mgr['cy']}")
                     time.sleep(1.0)
                     nodes = self._dump_ui()
-                    target = self._find_ui_node(nodes, names)
+                    target = _find_acc_target(nodes)
             for _sw in range(3):
                 if target:
                     break
                 self._sh(f"input swipe {sx} {sy1} {sx} {sy2} 250")
                 time.sleep(0.6)
                 nodes = self._dump_ui()
-                target = self._find_ui_node(nodes, names)
+                target = _find_acc_target(nodes)
             if not target:
                 break
             self._sh(f"input tap {target['cx']} {target['cy']}")
@@ -4340,6 +4450,8 @@ class Dev:
         pif_prop: str = "",
         hide_magisk_app: bool = True,
         za_zip: str = "",
+        ts_zip: str = "",
+        keybox_xml: str = "",
     ) -> dict:
         """14/12o · #181: Cài trọn bộ ẩn root + vượt xác minh thiết bị (Play Integrity + game chống root như Realm of Legends) cho máy thật đã root:
         1. Cài + chạy ngay /data/adb/post-fs-data.d/cb_integrity.sh & /data/adb/service.d/cb_integrity_late.sh (che bootloader/Knox/vbmeta/debug/test-keys/QEMU).
@@ -4535,14 +4647,43 @@ class Dev:
                 )
 
         # 14/12o · #181: Nếu máy có TrickyStore (/data/adb/tricky_store) → tự đồng bộ target.txt cho GMS, Play Store & toàn bộ game/app ẩn root
-        if before.get("tricky_store"):
+        # 15/12f · #190: Hỗ trợ cài TrickyStore.zip & đẩy keybox.xml (nếu chủ bỏ vào kho-app/keybox.xml) để vượt Keystore2 ErrorCode(-1000) / STRONG integrity
+        ts_installed = bool(before.get("tricky_store"))
+        newly_installed_ts = False
+        if (not ts_installed) and ts_zip and push_fn and os.path.isfile(ts_zip):
+            rtszip = "/data/local/tmp/cb_ts.zip"
+            try:
+                push_fn(ts_zip, rtszip, 90)
+                _, tmo = self._root_sh(
+                    f"{_mod_inst_cmd(rtszip)}; rm -f {rtszip}; "
+                    f"mkdir -p /data/adb/tricky_store; "
+                    f"if [ -f {TS_UPDATE_DIR}/module.prop ] || [ -f {TS_MOD_DIR}/module.prop ]; then echo TS_MOD_VERIFIED; fi",
+                    timeout=60,
+                    mode=rm,
+                )
+                if "TS_MOD_VERIFIED" in (tmo or "") or "done" in (tmo or "").lower() or "success" in (tmo or "").lower():
+                    ts_installed = True
+                    newly_installed_ts = True
+            except Exception as e:
+                self.log(f"[realphone] đẩy TrickyStore lỗi: {e}")
+        if ts_installed:
+            if keybox_xml and push_fn and os.path.isfile(keybox_xml):
+                try:
+                    push_fn(keybox_xml, "/data/local/tmp/cb_keybox.xml", 30)
+                    self._root_sh(
+                        "mkdir -p /data/adb/tricky_store && mv -f /data/local/tmp/cb_keybox.xml /data/adb/tricky_store/keybox.xml && chmod 600 /data/adb/tricky_store/keybox.xml",
+                        timeout=15,
+                        mode=rm,
+                    )
+                except Exception:
+                    pass
             ts_pkgs = ["com.google.android.gms", "com.android.vending", "com.google.android.gsf"] + [
                 p for p in hide_pkgs if p not in ("com.google.android.gms", "com.android.vending", "com.google.android.gsf")
             ]
             ts_txt = "\n".join(dict.fromkeys(ts_pkgs)) + "\n"
             b64_ts = base64.b64encode(ts_txt.encode("utf-8")).decode("ascii")
             self._root_sh(
-                f"[ -d /data/adb/tricky_store ] && echo {b64_ts} | base64 -d > /data/adb/tricky_store/target.txt && chmod 644 /data/adb/tricky_store/target.txt",
+                f"mkdir -p /data/adb/tricky_store && echo {b64_ts} | base64 -d > /data/adb/tricky_store/target.txt && chmod 644 /data/adb/tricky_store/target.txt",
                 timeout=15,
                 mode=rm,
             )
@@ -4554,7 +4695,7 @@ class Dev:
         if clear_gms:
             self._sh("pm clear com.android.vending; pm clear com.google.android.gms", timeout=40)
 
-        needs_reboot = (not before.get("zygisk")) or newly_installed_pif or (pif_staged and not pif_active) or newly_installed_za or (za_staged and not za_active)
+        needs_reboot = (not before.get("zygisk")) or newly_installed_pif or (pif_staged and not pif_active) or newly_installed_za or (za_staged and not za_active) or newly_installed_ts
         core_ok = bool(props_ok) and (pif_installed if (pif_zip or pif_active) else True)
         if pif_installed and run_autopif and not autopif_ok and not before.get("pif_fp"):
             core_ok = False
