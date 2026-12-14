@@ -252,7 +252,7 @@ sua_src = rd("windows", "sua-tat-ca.py")
 REPO = {gp: open(os.path.join(ROOT, gp), "rb").read() for gp, _l, _m, _s in sua.FILES}
 miss = [(gp, mark) for gp, _l, mark, _s in sua.FILES if mark.encode("utf-8") not in REPO[gp]]
 ck("8a. sua-tat-ca.py VER == '15/12b' · cb-gen >= 2026121502 · mọi FILES mark & MUST khớp 100%",
-   sua.VER == "15/12b" and sua.gen_of(sua_src.encode()) >= 2026121502 and not miss, miss)
+   sua.VER in ("15/12b", "15/12c") and sua.gen_of(sua_src.encode()) >= 2026121502 and not miss, miss)
 
 grd = load_mod("guard_1512b", ".github", "guard", "check.py")
 lack_all = {p: grd.lack_of(p, open(os.path.join(ROOT, p), "rb").read()) for p in grd.MUST}

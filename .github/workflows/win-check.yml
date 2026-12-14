@@ -223,6 +223,8 @@ jobs:
         run: python3 .github/win-check/test_1512a_real_touch_crash.py
       - name: "15/12b — #186/#187 Cô lập Box P30 LAN khỏi máy chủ CloudPhone (tắt mặc định trên EMU!=none · disconnect_lan_targets · chẩn đoán unauthorized · Admin chọn đúng máy chủ Máy Thật)"
         run: python3 .github/win-check/test_1512b_p30lan_isolation.py
+      - name: "15/12c — #188/#189 Sửa máy thật Box P30 LAN không kết nối được khi rút USB (bluestream resolve_real_lan_target dùng B thay HOME · play.html web-3.69 ?rd= dùng RPC admin_real_state)"
+        run: python3 .github/win-check/test_1512c_real_lan_stream.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod
