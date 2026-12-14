@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121412
+# cb-gen: 2026121414
 """
 reallan.py — 14/12d · Tích hợp kết nối LAN (OTG / Ethernet / ADB TCP-IP) cho Box Phone Farm P30 (CloudBlue Máy Thật).
 
@@ -29,13 +29,13 @@ import sys
 import threading
 import time
 
-REALLAN_VER = "14/12d"
+REALLAN_VER = "14/12n"
 WIN = os.name == "nt"
 NW = 0x08000000 if WIN else 0
 
 DEFAULT_PORT = 5555
 DEFAULT_SCAN_S = 60.0
-DEFAULT_CONNECT_TIMEOUT = 0.35
+DEFAULT_CONNECT_TIMEOUT = 0.85
 DEFAULT_WORKERS = 64
 MAX_SCAN_HOSTS = 1024
 
@@ -749,15 +749,21 @@ _NET_PROBE_SH = (
     "echo @@eth1=$(ip -o -4 addr show eth1 2>/dev/null | head -n1); "
     "echo @@usb=$(ip -o -4 addr show usb0 2>/dev/null | head -n1); "
     "echo @@rndis=$(ip -o -4 addr show rndis0 2>/dev/null | head -n1); "
+    "echo @@ncm=$(ip -o -4 addr show ncm0 2>/dev/null | head -n1); "
+    "echo @@anyeth=$(ip -o -4 addr show 2>/dev/null | grep -E '^[0-9]+: (eth[0-9]+|usb[0-9]+|rndis[0-9]+|ncm[0-9]+|enx[0-9a-fA-F]+)' | head -n1); "
     "echo @@wlan=$(ip -o -4 addr show wlan0 2>/dev/null | head -n1); "
-    "echo @@ethlink=$(ip -o link show 2>/dev/null | grep -E '^[0-9]+: (eth[0-9]+|usb[0-9]+|rndis[0-9]+):' | head -n3 | tr '\\n' ';'); "
+    "echo @@ethlink=$(ip -o link show 2>/dev/null | grep -E '^[0-9]+: (eth[0-9]+|usb[0-9]+|rndis[0-9]+|ncm[0-9]+|enx[0-9a-fA-F]+):' | head -n4 | tr '\\n' ';'); "
     "echo @@wifi_on=$(settings get global wifi_on 2>/dev/null | head -n1); "
-    "echo @@route=$(ip route get 8.8.8.8 2>/dev/null | head -n1)"
+    "echo @@route=$(ip route get 8.8.8.8 2>/dev/null | head -n1); "
+    "echo @@tcpport=$(getprop service.adb.tcp.port 2>/dev/null | head -n1); "
+    "echo @@usbstate=$(getprop sys.usb.state 2>/dev/null | head -n1); "
+    "echo @@board=$(getprop ro.product.board 2>/dev/null | head -n1); "
+    "echo @@bl=$(getprop ro.bootloader 2>/dev/null | head -n1)"
 )
 
 
 def parse_phone_net(text: str) -> dict:
-    """14/12j · #158/#161 · Phân tích kết quả dò mạng trên điện thoại thật (dây LAN eth0/eth1/usb0 vs Wi-Fi wlan0)."""
+    """14/12n · #158/#161/#173/#178 · Phân tích kết quả dò mạng trên điện thoại thật (dây LAN eth0/eth1/usb0/ncm0/enx* vs Wi-Fi wlan0 + trạng thái USB/ADB TCP)."""
     kv = {}
     for ln in (text or "").splitlines():
         m = re.match(r"\s*@@([a-z0-9_]+)=(.*)$", ln)
@@ -768,22 +774,35 @@ def parse_phone_net(text: str) -> dict:
         m = re.search(r"\binet\s+(\d{1,3}(?:\.\d{1,3}){3})", s or "")
         return m.group(1) if m else ""
 
-    eth0 = _ip(kv.get("eth")) or _ip(kv.get("eth1")) or _ip(kv.get("usb")) or _ip(kv.get("rndis"))
+    eth0 = _ip(kv.get("eth")) or _ip(kv.get("eth1")) or _ip(kv.get("usb")) or _ip(kv.get("rndis")) or _ip(kv.get("ncm")) or _ip(kv.get("anyeth"))
     wlan0 = _ip(kv.get("wlan"))
     route_line = kv.get("route") or ""
     m_dev = re.search(r"\bdev\s+(\S+)", route_line)
     route_dev = m_dev.group(1) if m_dev else ""
 
     eth_if = ""
-    m_if = re.search(r"\b(eth\d+|usb\d+|rndis\d+):", kv.get("ethlink") or "")
+    m_if = re.search(r"\b(eth\d+|usb\d+|rndis\d+|ncm\d+|enx[0-9a-fA-F]+):", kv.get("ethlink") or "")
     if m_if:
         eth_if = m_if.group(1)
     elif eth0:
-        eth_if = "eth0" if _ip(kv.get("eth")) else ("eth1" if _ip(kv.get("eth1")) else ("usb0" if _ip(kv.get("usb")) else "rndis0"))
+        if _ip(kv.get("eth")):
+            eth_if = "eth0"
+        elif _ip(kv.get("eth1")):
+            eth_if = "eth1"
+        elif _ip(kv.get("usb")):
+            eth_if = "usb0"
+        elif _ip(kv.get("rndis")):
+            eth_if = "rndis0"
+        elif _ip(kv.get("ncm")):
+            eth_if = "ncm0"
+        else:
+            m_a = re.search(r"^\d+:\s+(\S+)", kv.get("anyeth") or "")
+            eth_if = (m_a.group(1).rstrip(":") if m_a else "eth0")
 
-    if eth0 and (not route_dev or route_dev.startswith(("eth", "usb", "rndis"))):
+    eth_prefixes = ("eth", "usb", "rndis", "ncm", "enx")
+    if eth0 and (not route_dev or route_dev.startswith(eth_prefixes)):
         net_via = "lan"
-    elif route_dev.startswith(("eth", "usb", "rndis")):
+    elif route_dev.startswith(eth_prefixes):
         net_via = "lan"
     elif eth0 and not wlan0:
         net_via = "lan"
@@ -795,6 +814,8 @@ def parse_phone_net(text: str) -> dict:
         net_via = "none"
 
     wifi_raw = (kv.get("wifi_on") or "").strip()
+    tcp_raw = (kv.get("tcpport") or "").strip()
+    tcp_port = int(tcp_raw) if tcp_raw.isdigit() and 1 <= int(tcp_raw) <= 65535 else 0
     return {
         "net_via": net_via,
         "eth0": eth0,
@@ -802,6 +823,10 @@ def parse_phone_net(text: str) -> dict:
         "route_dev": route_dev,
         "eth_if": eth_if,
         "wifi_on": wifi_raw not in ("0", "false"),
+        "adb_tcp_port": tcp_port,
+        "usb_state": (kv.get("usbstate") or "").strip(),
+        "hw_board": (kv.get("board") or "").strip(),
+        "hw_bootloader": (kv.get("bl") or "").strip(),
     }
 
 
@@ -834,8 +859,8 @@ def ensure_phone_lan(target: str, port: int = DEFAULT_PORT, allow_tcpip: bool = 
         try:
             run(["-s", target, "shell",
                  f"svc ethernet enable 2>/dev/null; ip link set {eth_if} up 2>/dev/null; "
-                 f"su -c 'ip link set {eth_if} up; ndc interface setcfg {eth_if} up 2>/dev/null; dhcpcd -n {eth_if} 2>/dev/null' 2>/dev/null; true"],
-                timeout=10)
+                 f"su -c 'svc ethernet enable 2>/dev/null; ip link set {eth_if} up; ndc interface setcfg {eth_if} up 2>/dev/null; dhcpcd -n {eth_if} 2>/dev/null; dhclient {eth_if} 2>/dev/null' 2>/dev/null; true"],
+                timeout=12)
             time.sleep(1.5)
             info = probe_phone_net(target, adb_exe=adb_exe, home=home, run_fn=run)
         except Exception:
@@ -850,27 +875,36 @@ def ensure_phone_lan(target: str, port: int = DEFAULT_PORT, allow_tcpip: bool = 
         except Exception:
             pass
 
-    # 3) Bật sẵn ADB LAN cổng 5555 cho máy đang cắm USB rảnh (chuyển sang OTG/LAN là tự kết nối ngay)
+    # 3) Bật sẵn ADB LAN cổng 5555 cho máy đang cắm USB (chuyển sang OTG/LAN là tự kết nối ngay)
     tcpip_ok = False
     tcpip_msg = ""
-    if allow_tcpip and not is_lan_target(target):
+    cur_tcp = int(info.get("adb_tcp_port") or 0)
+    if cur_tcp == int(port or DEFAULT_PORT):
+        tcpip_ok = True
+        tcpip_msg = f"Đã mở sẵn ADB LAN cổng {cur_tcp}"
+    elif allow_tcpip and not is_lan_target(target):
         try:
             r_tcp = enable_phone_lan_adb(target, port=port, adb_exe=adb_exe, home=home, run_fn=run)
             tcpip_ok = bool(r_tcp.get("ok"))
             tcpip_msg = str(r_tcp.get("msg") or "")
+            if tcpip_ok:
+                info["adb_tcp_port"] = int(port or DEFAULT_PORT)
         except Exception as e:
             tcpip_msg = str(e)
 
     hint = ""
     if info.get("net_via") == "lan":
         hint = f"Đã nhận dây LAN ({info.get('eth0') or info.get('eth_if') or 'eth0'})"
+    elif eth_if and not info.get("eth0"):
+        hint = (f"Đã thấy card dây LAN ({eth_if}) nhưng chưa nhận IP từ Router/DHCP "
+                "— kiểm tra dây mạng LAN Box P30 cắm chung Router DHCP với máy chủ")
     elif info.get("net_via") == "wifi":
         hint = (f"Đang dùng Wi-Fi ({info.get('wlan0') or 'wlan0'}), chưa thấy card LAN eth0 "
-                "— Box P30 đang ở chế độ USB (gạt sang OTG/LAN hoặc rút cáp USB khỏi PC để chạy dây LAN)")
+                "— Box P30 đang ở chế độ USB-PC (bấm đúp 2 lần nút OTG/USB trên mặt Box P30 hoặc rút cáp USB khỏi PC để chuyển sang OTG/LAN)")
     else:
         hint = ("Chưa có mạng (không thấy eth0 và chưa nối Wi-Fi) "
-                "— Box P30 đang ở chế độ USB nên mạch OTG/LAN bị tách khỏi điện thoại; "
-                "đã bật sẵn ADB LAN 5555, gạt công tắc Box P30 sang OTG/LAN (hoặc bật Wi-Fi) để máy có mạng")
+                "— đèn LAN trên Box P30 sáng nhưng Box vẫn đang ở chế độ USB-PC nên mạch OTG/LAN chưa cấp vào điện thoại; "
+                "đã bật sẵn ADB LAN 5555, bấm đúp 2 lần nút OTG/USB trên mặt Box P30 (hoặc rút cáp USB nối Box→PC, giữ nguyên nguồn + dây LAN) để máy nhận eth0 & lên web!")
 
     out = dict(info)
     out["tcpip_ok"] = tcpip_ok
@@ -1107,6 +1141,26 @@ def scan_and_connect(cfg=None, adb_exe: str = None, home: str = None, full: bool
     cur_rows = {r["target"]: r["state"] for r in parse_adb_devices(out_dev) if r["via"] == "lan"}
 
     opened = probe_open_ports(targets, probe_fn=probe_fn)
+    # 14/12n · #173/#178: Lượt 2 sau quét toàn dải LAN — lượt 1 đã làm nóng bảng ARP Windows, quét lại ngay các IP vừa xuất hiện trong ARP với timeout dài hơn (1.2s) để không bao giờ sót máy Box P30 vừa nhận DHCP!
+    arp_after = arp_ips
+    if full and probe_fn is None:
+        try:
+            arp_after = detect_arp_ips()
+            own_set = {ad.get("ip") for ad in (adapters or ()) if ad.get("ip")}
+            seen_open = set(opened)
+            ports_use = lc["ports"]
+            retry_targets = [
+                (ip_s, p) for ip_s in arp_after
+                if ip_s not in own_set
+                for p in ports_use
+                if (ip_s, p) not in seen_open
+            ]
+            if retry_targets:
+                extra_open = probe_open_ports(retry_targets, timeout=1.2, workers=min(32, len(retry_targets)))
+                if extra_open:
+                    opened = sorted(set(opened) | set(extra_open), key=lambda x: (tuple(int(o) for o in x[0].split(".")), x[1]))
+        except Exception:
+            pass
     already, connected, failed = [], [], []
     to_connect = []
     for ip_s, p in opened:
@@ -1140,6 +1194,7 @@ def scan_and_connect(cfg=None, adb_exe: str = None, home: str = None, full: bool
 
     return {
         "scanned": len(targets),
+        "arp_count": len(arp_after),
         "open": [f"{ip}:{p}" for ip, p in opened],
         "connected": connected,
         "already": already,
@@ -1195,13 +1250,18 @@ def enable_phone_lan_adb(target: str, port: int = DEFAULT_PORT, adb_exe: str = N
         )
         persistent = "OK" in (out_mk or "")
 
-    # Đọc IP trước khi gọi tcpip (vì tcpip khởi động lại adbd ~1 giây)
+    # Đọc IP + kiểm cổng ADB TCP hiện tại trước khi gọi tcpip (tránh restart adbd không cần thiết nếu cổng đã mở đúng!)
     _, out_ip = run(
-        ["-s", target, "shell", "for i in eth0 usb0 wlan0; do ip -o -4 addr show $i 2>/dev/null; done"],
+        ["-s", target, "shell", "echo @@tcp=$(getprop service.adb.tcp.port 2>/dev/null); for i in eth0 eth1 usb0 ncm0 wlan0; do ip -o -4 addr show $i 2>/dev/null; done"],
         timeout=10,
     )
-    ip_found, iface_found = "", ""
+    ip_found, iface_found, cur_tcp = "", "", 0
     for ln in (out_ip or "").splitlines():
+        if ln.strip().startswith("@@tcp="):
+            v_t = ln.strip().split("=", 1)[1].strip()
+            if v_t.isdigit():
+                cur_tcp = int(v_t)
+            continue
         m = re.search(r"^\d+:\s+(\S+)\s+inet\s+(\d{1,3}(?:\.\d{1,3}){3})", ln.strip())
         if m and _is_usable_lan_ip(m.group(2)):
             iface_found, ip_found = m.group(1), m.group(2)
@@ -1209,7 +1269,8 @@ def enable_phone_lan_adb(target: str, port: int = DEFAULT_PORT, adb_exe: str = N
 
     tcpip_ok = True
     tcpip_msg = ""
-    if not is_lan_target(target):
+    already_open = (cur_tcp == p)
+    if not is_lan_target(target) and not already_open:
         rc, o = run(["-s", target, "tcpip", str(p)], timeout=12)
         tcpip_ok = (rc == 0) or ("restarting in tcp mode" in (o or "").lower())
         tcpip_msg = (o or "").strip()
@@ -1225,7 +1286,7 @@ def enable_phone_lan_adb(target: str, port: int = DEFAULT_PORT, adb_exe: str = N
             except Exception:
                 pass
 
-    msg = f"Đã bật ADB LAN cổng {p}"
+    msg = f"Đã mở sẵn ADB LAN cổng {p}" if already_open else f"Đã bật ADB LAN cổng {p}"
     if persistent:
         msg += " (bền vững qua khởi động lại nhờ Magisk/cbguard)"
     if ip_found:
@@ -1235,11 +1296,102 @@ def enable_phone_lan_adb(target: str, port: int = DEFAULT_PORT, adb_exe: str = N
 
     return {
         "ok": tcpip_ok,
+        "already_open": already_open,
         "port": p,
         "ip": ip_found,
         "iface": iface_found,
         "persistent_root": persistent,
         "msg": msg,
+    }
+
+
+def diagnose_box_p30(home: str = None, cfg=None, adb_exe: str = None, arm_tcpip: bool = True,
+                     run_fn=None, log=None) -> dict:
+    """14/12n · #173/#178 · Chẩn đoán & kích hoạt đầy đủ Box P30 LAN (quét LAN 2 lượt + kiểm COM CH340 + kiểm từng máy eth0/usb/tcpip 5555)."""
+    log_fn = log if callable(log) else (lambda *a: None)
+    adb = adb_exe or default_adb_exe(home)
+    run = run_fn or _default_adb_run(adb, home)
+    lc = lan_cfg(cfg)
+    port = int((lc.get("ports") or [DEFAULT_PORT])[0])
+
+    ads = detect_local_adapters()
+    coms = detect_p30_serial_ports()
+    scan = scan_and_connect(cfg=cfg, adb_exe=adb, home=home, full=True, run_fn=run, log=log_fn)
+    devs = list_unified(adb_exe=adb, home=home, cfg=cfg, run_fn=run)
+
+    items = []
+    usb_n = lan_n = eth_n = wifi_n = nonet_n = tcp_ready_n = 0
+    for sr, d in sorted(devs.items()):
+        if d.get("state") != "device":
+            items.append({"serial": sr, "model": d.get("model", ""), "via": d.get("via", "usb"), "state": d.get("state", ""), "net_via": "offline"})
+            continue
+        tgt = d.get("target") or sr
+        via = d.get("via") or "usb"
+        if via in ("usb", "usb+lan"):
+            usb_n += 1
+        if via in ("lan", "usb+lan"):
+            lan_n += 1
+        net = ensure_phone_lan(tgt, port=port, allow_tcpip=(arm_tcpip and via == "usb"), adb_exe=adb, home=home, run_fn=run)
+        nv = net.get("net_via") or "none"
+        if nv == "lan":
+            eth_n += 1
+        elif nv == "wifi":
+            wifi_n += 1
+        else:
+            nonet_n += 1
+        if net.get("tcpip_ok") or int(net.get("adb_tcp_port") or 0) == port or via in ("lan", "usb+lan"):
+            tcp_ready_n += 1
+        items.append({
+            "serial": sr,
+            "target": tgt,
+            "model": d.get("model", ""),
+            "via": via,
+            "ip": d.get("ip", ""),
+            "state": "device",
+            "net_via": nv,
+            "eth0": net.get("eth0", ""),
+            "eth_if": net.get("eth_if", ""),
+            "wlan0": net.get("wlan0", ""),
+            "adb_tcp_port": int(net.get("adb_tcp_port") or 0),
+            "usb_state": net.get("usb_state", ""),
+            "hw_board": net.get("hw_board", ""),
+            "hw_bootloader": net.get("hw_bootloader", ""),
+            "hint": net.get("lan_hint", ""),
+        })
+
+    online_n = sum(1 for x in items if x.get("state") == "device")
+    if eth_n > 0:
+        summary = f"✅ Box P30 LAN hoạt động: {eth_n}/{online_n} máy đã nhận dây LAN (eth0) · ADB LAN: {lan_n} · ADB USB: {usb_n}"
+        action = ""
+    elif online_n > 0 and usb_n > 0:
+        summary = (
+            f"⚡ Đã mở sẵn ADB LAN cổng {port} cho {tcp_ready_n}/{online_n} máy (ADB USB: {usb_n} · ADB LAN: {lan_n} · eth0: 0 · Wi-Fi: {wifi_n} · mất mạng: {nonet_n}). "
+            f"Quét LAN {scan.get('scanned', 0)} IP (ARP: {scan.get('arp_count', 0)}) → mở ADB: {len(scan.get('open') or ())}."
+        )
+        action = (
+            "Đèn LAN trên Box P30 đã sáng (mạch switch có điện), NHƯNG toàn bộ điện thoại vẫn đang nối ở chế độ USB-PC nên Android chưa thấy card mạng eth0. "
+            "Bấm ĐÚP 2 LẦN nút nguồn/OTG trên mặt Box P30 (hoặc rút cáp USB nối Box→PC, giữ nguyên dây nguồn + dây LAN cắm cùng Router với máy chủ) — sau 5–10 giây toàn bộ máy sẽ tự nhận mạng dây LAN eth0 & lên web!"
+        )
+    else:
+        summary = f"Quét LAN {scan.get('scanned', 0)} IP (ARP: {scan.get('arp_count', 0)}) · mở ADB: {len(scan.get('open') or ())} · máy online: {online_n}."
+        action = "Kiểm tra dây LAN Box P30 có cắm cùng Router/Switch với máy chủ và các điện thoại đã bật nguồn + mở ADB 5555 chưa."
+
+    return {
+        "ok": True,
+        "adapters": ads,
+        "com_ports": coms,
+        "scan": scan,
+        "online": online_n,
+        "usb": usb_n,
+        "lan": lan_n,
+        "eth0": eth_n,
+        "wifi": wifi_n,
+        "no_net": nonet_n,
+        "tcpip_ready": tcp_ready_n,
+        "port": port,
+        "summary": summary,
+        "action": action,
+        "items": items,
     }
 
 

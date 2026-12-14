@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121409 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121414 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  panel.py — BẢNG ĐIỀU KHIỂN CloudBlue trên Windows (LDPlayer 9 · MuMu · MEmu)
 #  Mở: bấm đúp biểu tượng "BlueRoblox" trên Desktop  (hoặc: pythonw C:\blue\panel.py)
@@ -1046,7 +1046,7 @@ Write-Host '[OK] Khong ngu, khong tat man hinh'
                 if coms:
                     self.say("Việc đang làm", "Cổng điều khiển Box P30 (COM): " + ", ".join(coms[:4]))
                 sr = reallan.scan_and_connect(cfg=c, adb_exe=adb_exe, home=B, full=True, log=lambda m: self.say("Việc đang làm", m))
-                self.say("Việc đang làm", f"Quét LAN xong: {sr.get('scanned', 0)} IP · mở ADB: {len(sr.get('open') or ())} · nối mới: {len(sr.get('connected') or ())} · sẵn có: {len(sr.get('already') or ())}")
+                self.say("Việc đang làm", f"Quét LAN xong: {sr.get('scanned', 0)} IP (ARP: {sr.get('arp_count', 0)}) · mở ADB: {len(sr.get('open') or ())} · nối mới: {len(sr.get('connected') or ())} · sẵn có: {len(sr.get('already') or ())}")
                 realtools.real_az_all(B, adb=adb_exe, cfg=c, log=lambda m: self.say("Việc đang làm", m), include_pif=False, reboot_idle=False, scan_lan=False)
             except Exception as e:
                 self.say("Việc đang làm", f"✗ Lỗi kiểm tra Box P30 LAN: {e}")

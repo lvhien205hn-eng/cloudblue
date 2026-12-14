@@ -402,10 +402,11 @@ if sync_playwright:
            len(del_ids2) >= 2 and del_ids2[-1] == ["ph-1", "ph-2"], del_ids2)
         ck("#151 bấm ▶ Chạy tất: đổi trạng thái máy rảnh d3 → maint (bỏ qua máy đang thuê)",
            dsave == [{"id": "d3", "status": "maint"}], dsave)
-        ck("#151 bấm ▶ Chạy tất: gửi bulk admin/real-act (d1 khách thật chỉ nhận lock+check; d2+d3 nhận đủ prep+lock+pif+check)",
-           len(cpapi_reqs) == 2
-           and any(r.get("serials") == ["29b95621a1d1c9"] and r.get("acts") == ["lock", "check"] for r in cpapi_reqs)
-           and any(r.get("serials") == ["31ea9e2ba03f32", "366ddc14822eaf"] and r.get("acts") == ["prep", "lock", "pif", "check"] for r in cpapi_reqs),
+        ck("#151/#172 bấm ▶ Chạy tất: gửi bulk admin/real-act (quyền Admin ép chạy đủ prep+lock+pif+check cho tất cả máy đã chọn)",
+           len(cpapi_reqs) >= 1
+           and any(set(r.get("serials") or ()) == {"29b95621a1d1c9", "31ea9e2ba03f32", "366ddc14822eaf"}
+                   and r.get("acts") == ["prep", "lock", "pif", "check"]
+                   and r.get("force") is True for r in cpapi_reqs),
            cpapi_reqs)
         ck("#151 không pageerror", not errs, errs)
         ctx.close()
@@ -443,7 +444,7 @@ ck("14/12g cloudphoned._real_take_reqs xử lý 'pif' qua real_do_pif & bỏ qua
 
 sua_src = open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), encoding="utf-8").read()
 ck("14/12g sua-tat-ca.py nâng VER='14/12g' + cb-gen 2026121407 để toàn bộ máy chủ (win93 + 17 server) tự cập nhật",
-   any(f'VER = "{v}"' in sua_src for v in ("14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m")) and int(__import__("re").search(r"cb-gen:\s*(\d+)", sua_src).group(1)) >= 2026121407)
+   any(f'VER = "{v}"' in sua_src for v in ("14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n")) and int(__import__("re").search(r"cb-gen:\s*(\d+)", sua_src).group(1)) >= 2026121407)
 
 print(f"\n{OK}/{OK + FAIL} đạt ({FAIL} lỗi)")
 sys.exit(0 if FAIL == 0 else 1)

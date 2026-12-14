@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121413
+# cb-gen: 2026121414
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -769,12 +769,13 @@ def real_busy_set(path: str, serial: str, what: str = "reboot", ttl: int = 210):
         pass
 
 
-REAL_REQ_ACTS = ("lock", "root", "prep", "check", "pif", "wipe")
+REAL_REQ_ACTS = ("lock", "root", "prep", "check", "pif", "wipe", "lan")
 
 
-def real_req_add(path: str, serial: str, act) -> bool:
+def real_req_add(path: str, serial: str, act, force: bool = False) -> bool:
     """08/12 (Claude): web admin bấm nút điều khiển máy thật (cpapi gọi) → ghi yêu cầu vào logs/real-req.json, cloudphoned đọc ở lượt 30 giây kế tiếp.
     14/12f · #151: hỗ trợ truyền 1 việc (str) HOẶC nhiều việc (list/tuple) và gộp với việc chưa hết hạn của cùng serial (không ghi đè mất việc trước).
+    14/12n · #172: force=True → lệnh ép chạy theo quyền Admin (vẫn chạy cả khi máy đang có khách thuê / mọi trạng thái).
     Chỉ nhận act trong REAL_REQ_ACTS + serial đúng dạng. Yêu cầu cũ hơn 15 phút tự bỏ."""
     acts_in = [act] if isinstance(act, str) else list(act) if isinstance(act, (list, tuple)) else []
     acts_clean = []
@@ -806,7 +807,11 @@ def real_req_add(path: str, serial: str, act) -> bool:
         for a in acts_clean:
             if a not in merged:
                 merged.append(a)
-        j[serial] = {"act": merged[-1], "acts": merged, "t": now_t}
+        is_force = bool(force) or bool(prev.get("force"))
+        rec = {"act": merged[-1], "acts": merged, "t": now_t}
+        if is_force:
+            rec["force"] = True
+        j[serial] = rec
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(j, f, ensure_ascii=False)
@@ -816,8 +821,8 @@ def real_req_add(path: str, serial: str, act) -> bool:
         return False
 
 
-def real_req_take_all(path: str) -> dict:
-    """14/12f · #151: cloudphoned lấy hết yêu cầu (serial → [act, ...]) rồi xoá file. Tương thích cả bản cũ chỉ có khoá 'act'."""
+def real_req_take_ex(path: str) -> dict:
+    """14/12n · #172: cloudphoned lấy hết yêu cầu kèm cờ force ({serial: {'acts': [...], 'force': bool}}) rồi xoá file."""
     try:
         with open(path, encoding="utf-8") as f:
             j = json.load(f)
@@ -839,8 +844,13 @@ def real_req_take_all(path: str) -> dict:
         elif v.get("act") in REAL_REQ_ACTS:
             acts.append(v["act"])
         if acts:
-            out[str(k)] = acts
+            out[str(k)] = {"acts": acts, "force": bool(v.get("force"))}
     return out
+
+
+def real_req_take_all(path: str) -> dict:
+    """14/12f · #151: cloudphoned lấy hết yêu cầu (serial → [act, ...]) rồi xoá file. Tương thích cả bản cũ chỉ có khoá 'act'."""
+    return {k: v["acts"] for k, v in real_req_take_ex(path).items() if v.get("acts")}
 
 
 def real_req_take(path: str) -> dict:
@@ -963,9 +973,9 @@ def _real_discover_devices(home: str, adb_exe: str, cfg: dict, log, scan_lan: bo
             if scan_lan and hasattr(rl, "scan_and_connect") and _adb_run is None:
                 lc = rl.lan_cfg(cfg) if hasattr(rl, "lan_cfg") else {"on": True}
                 if lc.get("on", True):
-                    sr = rl.scan_and_connect(cfg=cfg, adb_exe=adb_exe, home=home, full=False, log=log)
-                    if sr and (sr.get("connected") or sr.get("open_ports")):
-                        log(f"🌐 Box P30 LAN: dò thấy {len(sr.get('connected') or ())} máy LAN")
+                    sr = rl.scan_and_connect(cfg=cfg, adb_exe=adb_exe, home=home, full=True, log=log)
+                    if sr and (sr.get("connected") or sr.get("open")):
+                        log(f"🌐 Box P30 LAN: dò thấy {len(sr.get('open') or ())} máy mở ADB LAN · nối mới {len(sr.get('connected') or ())}")
             if hasattr(rl, "list_unified"):
                 rows = rl.list_unified(adb_exe=adb_exe, home=home, cfg=cfg, run_fn=_adb_run)
                 devs = []
@@ -1120,7 +1130,7 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
         if rl_mod is not None and hasattr(rl_mod, "ensure_phone_lan"):
             try:
                 net_info = rl_mod.ensure_phone_lan(
-                    tgt, port=lan_port, allow_tcpip=(auto_tcpip and not is_rented and via == "usb"),
+                    tgt, port=lan_port, allow_tcpip=(auto_tcpip and via == "usb"),
                     adb_exe=adb_exe, home=home, run_fn=run_adb,
                 )
             except Exception:
@@ -1265,9 +1275,9 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
         )
     if eth0_ok == 0 and adb_usb_n > 0:
         log_fn(
-            f"💡 Hướng dẫn Box P30 LAN: hiện {adb_usb_n}/{len(online)} máy đang nối qua cáp USB nên mạch OTG/LAN chưa cấp mạng dây (eth0) cho điện thoại"
-            + (f" (có {no_net} máy đang chưa có mạng)" if no_net else "")
-            + f". Đã bật sẵn ADB LAN cổng {lan_port} cho các máy rảnh — chỉ cần gạt công tắc Box P30 sang OTG/LAN (hoặc rút cáp USB nối PC, giữ nguyên dây LAN + nguồn cùng router với máy chủ) để toàn bộ máy tự nhận mạng dây LAN & lên web!"
+            f"💡 Hướng dẫn Box P30 LAN: hiện {adb_usb_n}/{len(online)} máy đang nối qua cáp USB-PC nên mạch OTG/LAN chưa cấp mạng dây (eth0) vào điện thoại (dù đèn cổng LAN trên Box P30 đã sáng)"
+            + (f" — có {no_net} máy chưa có mạng" if no_net else "")
+            + f". Đã mở sẵn ADB LAN cổng {lan_port} cho {tcpip_ok_n}/{len(online)} máy — hãy bấm ĐÚP 2 LẦN nút nguồn/OTG trên mặt Box P30 (hoặc rút cáp USB nối Box→PC, giữ nguyên dây LAN + nguồn cùng Router với máy chủ) để toàn bộ máy tự nhận mạng dây LAN eth0 & lên web!"
         )
     return {
         "ok": len(errors) == 0,
