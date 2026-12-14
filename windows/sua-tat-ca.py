@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121407 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121408 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        14/12i — 🛠 #156 #157 SỬA TRIỆT ĐỂ CẬP NHẬT MÁY THẬT + TÍCH HỢP 🛡 ẨN ROOT / PLAY INTEGRITY & TỰ CHẠY A→Z: (1) Sửa gốc lỗi bấm ① Cài đặt/Cập nhật trên win93 vẫn gọi curl.exe vì sua-tat-ca trước đây cập nhật panel.py trên đĩa nhưng không mở lại tiến trình panel.py cũ đang chạy trong RAM → sua-tat-ca tự tải lại panel.py mới trên máy chủ máy thật (EMU=none) + tự đồng bộ setup.ps1 · panel.py tải setup.ps1 vào .tmp an toàn không xoá mất file cũ & tự bật lại dịch vụ nếu tải lỗi · (2) Tích hợp đầy đủ 🛡 Ẩn root & Play Integrity (cbguard + resetprop che bootloader/Knox + Magisk Zygisk + Enforce DenyList + PlayIntegrityFork + autopif) vào cả panel.py, bang-may-that.pyw, cai-may-that.pyw (Tự làm hết) và sua-tat-ca.py · (3) Bấm Cập nhật trên cả panel.py lẫn bang-may-that.pyw xong tự mở lại bản mới (--post-update) và TỰ CHẠY A→Z xử lý toàn bộ dịch vụ + Box P30 LAN + 🛡 Ẩn root & Play Integrity (máy đang có khách thuê giữ nguyên phiên, không reboot)
 #        14/12g — 🔧 #151–#154 ĐỒNG BỘ TOÀN BỘ MÁY CHỦ + HOÀN THIỆN MÁY THẬT: đẩy bản 14/12f+g xuống toàn đội máy chủ (win93 & 17 máy chủ Cloud Phone tự kéo bản mới: Đa nhiệm Recents máy thật Android 10+ cả bluestream lẫn cpapi /key · bỏ cảnh báo giả "Mẫu máy lạ" cho máy Box P30/tùy chỉnh đã có trong kho · thêm 🛡 Ẩn root / Play Integrity vào chạy hàng loạt Admin › 📱 Kho máy thật · gộp nhiều lệnh real-act & nút ↩️ Thu hồi)
 #        14/12e — 🛠 #150 SỬA 3 LỖI LỚN: (1) Windows 10 1511 / Server 2016 không có curl.exe làm lỗi Cài đặt/Cập nhật trong bảng CloudBlue (panel.py · setup.ps1 · may-moi.ps1 · capnhat-ngu.ps1 · thu-webrtc.ps1 tự fallback Invoke-WebRequest TLS 1.2 + Python OpenSSL) · (2) Game phóng to form chữ không nhập được trên Cloud Phone (phonectl.py liveres_dpi giữ đúng dp khi nâng 2K + cập nhật cb_dpi_default + font_scale=1.0 + nhận diện/chuyển WebView mới nhất · cpapi /density fix_form + nút 🔧 Sửa form chữ to trên web) · (3) App/game báo "This device could not be verified / rooted" trên điện thoại thật (cbguard 14.12e + post-fs-data cb_integrity.sh che bootloader/Knox bằng resetprop + tự thêm app/game chưa cấp root vào Magisk DenyList + cài/cập nhật PlayIntegrityFork v19 & Zygisk qua cai-may-that.pyw / cpapi /pif & /gfix)
 #        14/12d — 🌐 #149 TÍCH HỢP LAN CHO BOX P30 (CloudBlue Máy Thật): reallan.py (tự dò dải LAN + quét nhanh cổng ADB 5555 + ánh xạ bền vững Serial phần cứng ↔ IP LAN chống mất đơn khi đổi IP DHCP + gộp trùng USB/LAN + 1 chạm bật ADB LAN 5555) · cbguard 14.12d (tự mở lại cổng 5555 khi khởi động lại & usb_fix bỏ qua chế độ OTG/LAN) · cloudphoned/cpapi/bluestream/maythat/cai-may-that nhận đủ máy LAN Box P30 · bang-may-that thêm tab 🌐 Box P30 LAN + nút 🔄 Cập nhật bản mới · sua-tat-ca cập nhật trọn bộ tệp máy thật
@@ -403,7 +404,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "14/12g"
+VER = "14/12i"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -442,7 +443,7 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12z", "cloud
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
         "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "REAL_RECENTS_HEAL_SH", "def recents("),
         "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all(", "def real_do_pif("),
-        "panel.py": ("def ask_identity(", "def handoff_admin("),
+        "panel.py": ("def ask_identity(", "def handoff_admin(", "def real_integrity_az(", "--post-update"),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan("),
         "pcrelay.py": ("self.adm_told", "def _recheck("),
         "vnrelay.py": ('VNRELAY_VER = "', "def udp_port("),
@@ -450,8 +451,8 @@ MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", 
         "maythat.py": ("def check_all(", "def plan_of(", "def list_devs("),
         "reallan.py": ("def list_unified(", "def scan_and_connect(", "def resolve_target(", "def enable_phone_lan_adb("),
         "realphone.py": ("def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb", "RECENTS_HOMES", "def setup_integrity("),
-        "realtools.py": ("def real_rootcfg_get(", "def real_px_apply(", "def real_busy_set(", "def real_req_take_all(", "def real_integrity_apply("),
-        "bang-may-that.pyw": ("def adb_devices(", "def _build_lan_tab(", "def act_update_software("),
+        "realtools.py": ("def real_rootcfg_get(", "def real_px_apply(", "def real_busy_set(", "def real_req_take_all(", "def real_integrity_apply(", "def real_az_all("),
+        "bang-may-that.pyw": ("def adb_devices(", "def _build_lan_tab(", "def act_update_software(", "def act_integrity_all(", "--post-update"),
         "cai-may-that.pyw": ("def adb_devices(", "def _resolve_adb_serial(", "def probe_device(")}
 GEN_RX = re.compile(rb"cb-gen:\s*(\d{8,12})")
 def gen_of(data):
@@ -792,6 +793,18 @@ def update_files(c=None):
             changed.append(svc or local)
         except Exception as e:
             say(f"   ✗ {local}: không ghi được ({e}) — đóng chương trình đang mở file này rồi chạy lại"); problems.append(f"không ghi được {local}")
+    # 14/12i · đồng bộ thêm setup.ps1 (không qua AST Python) để C:\blue\setup.ps1 luôn là bản mới không phụ thuộc curl.exe
+    try:
+        sp_path = os.path.join(B, "setup.ps1")
+        sp_data = gh_get("windows/setup.ps1")
+        if sp_data and len(sp_data) >= 5000 and b"Invoke-WebRequest" in sp_data and b"setup.ps1" in sp_data:
+            cur_sp = open(sp_path, "rb").read() if os.path.isfile(sp_path) else b""
+            if cur_sp != sp_data:
+                put_file(sp_path, sp_data)
+                say("   ✓ setup.ps1: đã cập nhật bản mới (tương thích Win10 1511 không có curl.exe)")
+                changed.append("setup.ps1")
+    except Exception:
+        pass
     return changed, problems
 
 # ------------------------------------------------------------------ 0. tên máy chủ (30/11e)
@@ -1284,6 +1297,87 @@ def restart_services(changed, done_new=()):
         else:
             say(f"   ✗ {SVC_VN[svc]}: CHƯA chạy lại sau 90 giây → mở bảng CloudBlue bấm ▶ Bật tất cả"); probs.append(f"{SVC_VN[svc]} chưa chạy lại")
     return probs
+
+
+def restart_panel_if_old(c, changed):
+    """14/12i · #156 · Trên máy chủ máy thật (EMU=none) hoặc khi chưa có dịch vụ nào chạy: nếu panel.py đang mở
+    là bản CŨ hơn file C:\\blue\\panel.py trên đĩa → tự khởi động lại bảng CloudBlue (giữ quyền Admin qua tác vụ
+    BlueRoblox nếu có) để giao diện nhận ngay bản mới (hết lỗi bấm ① Cài đặt / Cập nhật vẫn chạy curl.exe cũ)."""
+    if ONLY_CHECK or may_chinh(c) or os.name != "nt":
+        return False
+    fp = os.path.join(B, "panel.py")
+    if not os.path.isfile(fp):
+        return False
+    pr = procs(r"panel\.py")
+    if not pr:
+        return False
+    try:
+        age_file = time.time() - os.path.getmtime(fp)
+    except OSError:
+        age_file = 0
+    is_old = ("panel" in (changed or ())) or any(age > age_file + 5 for _, age in pr)
+    if not is_old:
+        return False
+    any_svc = any(procs(SVC_RX[s]) for s in ("cloudphoned", "bluestream", "cpapi"))
+    if (not emu_none(c)) and any_svc:
+        return False                               # máy chủ giả lập đang có khách xem: giữ an toàn, chỉ nạp lại khi bấm trong bảng / reboot
+    say(f"   … bảng CloudBlue đang chạy bản cũ (pid {', '.join(str(p) for p, _ in pr)}) → tự mở lại bản mới…")
+    for pid, _ in pr:
+        kill(pid)
+    time.sleep(2)
+    launched = False
+    try:
+        q = run(["schtasks", "/query", "/tn", "BlueRoblox"], 20)
+        if "BlueRoblox" in (q or ""):
+            r = run(["schtasks", "/run", "/tn", "BlueRoblox"], 20)
+            if "SUCCESS" in (r or "").upper() or "ATTEMPTED" in (r or "").upper():
+                launched = True
+    except Exception:
+        pass
+    if not launched:
+        try:
+            subprocess.Popen(
+                [pythonw(), fp, "--auto"], cwd=B, env=ENV,
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                close_fds=True, creationflags=(0x00000008 | 0x00000200),
+            )
+            launched = True
+        except Exception as e:
+            say(f"   ⚠ không mở lại được bảng CloudBlue bản mới ({e})")
+            return False
+    t0 = time.time()
+    while time.time() - t0 < 35:
+        if procs(r"panel\.py"):
+            say(f"   ✓ bảng CloudBlue bản mới đã mở lại sau {time.time() - t0:.0f} giây")
+            return True
+        time.sleep(2)
+    say("   ⚠ đã gửi lệnh mở lại bảng CloudBlue — kiểm tra sau ít giây")
+    return True
+
+
+def real_az_step(c):
+    """14/12i · #157 · Trên máy chủ máy thật (EMU=none): tự động chạy A→Z (Box P30 LAN + cbguard + 🛡 Ẩn root & Play Integrity)
+    cho toàn bộ điện thoại thật đã root đang nối máy chủ."""
+    if ONLY_CHECK:
+        say("5/6 · 6/6 Chế độ chỉ máy thật (EMU=none) — bỏ qua chạy A→Z máy thật (--chi-kiem).")
+        return None
+    if B not in sys.path:
+        sys.path.insert(0, B)
+    try:
+        import importlib, realtools
+        realtools = importlib.reload(realtools)
+    except Exception as e:
+        say(f"5/6 · 6/6 Chế độ chỉ máy thật (EMU=none) — chưa nạp được realtools.py ({e}).")
+        return None
+    say("5/6 · 6/6 Chế độ máy thật (EMU=none) → tự chạy A→Z (Box P30 LAN + cbguard + 🛡 Ẩn root & Play Integrity)…")
+    return realtools.real_az_all(
+        B,
+        adb=ADB,
+        cfg=c,
+        log=say,
+        include_pif=True,
+        reboot_idle=(not AUTO),
+    )
 
 # ------------------------------------------------------------------ 3. tự chạy khi Windows khởi động lại
 AUTOSTART_PS = r"""
@@ -2735,6 +2829,11 @@ def main():
     p = restart_services(changed, {svc for gp, local, mark, svc in FILES if svc and os.path.isfile(os.path.join(B, local))
                                    and mark.encode() in open(os.path.join(B, local), "rb").read()})
     probs += p; RUN["p_rst"] = list(p)
+    panel_restarted = False
+    try:
+        panel_restarted = restart_panel_if_old(c, changed)
+    except Exception as e_:
+        say(f"   (mở lại bảng CloudBlue lỗi: {type(e_).__name__}: {str(e_)[:100]})")
     if not may_chinh(c): probs += fix_autostart()
     try: probs += iso_tune(c)                               # 27/11j: tối ưu Windows như máy cài từ ISO (mỗi lần chạy, đủ rồi thì không đổi gì)
     except Exception as e_: say(f"   (tối ưu như ISO lỗi: {e_})")
@@ -2760,7 +2859,12 @@ def main():
         res, extra, done, final = [], {}, [], []
         probs.append("vừa mở lại bảng — 10 phút nữa chạy lại lệnh để kiểm máy khách")
     elif emu_none(c):
-        say("5/6 · 6/6 Bỏ qua kiểm / sửa máy ảo — chế độ chỉ máy thật (EMU=none).")
+        try:
+            az_res = real_az_step(c)
+            if isinstance(az_res, dict) and az_res.get("errors"):
+                probs.append("máy thật A→Z: " + "; ".join(az_res["errors"][:3]))
+        except Exception as e_:
+            say(f"   (A→Z máy thật lỗi: {type(e_).__name__}: {str(e_)[:140]})")
         res, extra, done, final = [], {}, [], []
     elif AUTO:
         say("5/6 · 6/6 Bỏ qua kiểm / sửa máy khách — đây là lượt TỰ CẬP NHẬT (chỉ thay bản mới + bật lại dịch vụ). Cần kiểm từng máy: chạy lệnh A bằng tay.")
@@ -2795,7 +2899,11 @@ def main():
     except Exception: pass
     say(f"== TÓM TẮT {node} ==")
     if changed: say("   ✓ đã cập nhật: " + ", ".join(sorted(set(changed))))
-    if "panel" in changed: say("   (bảng CloudBlue bản mới chạy từ lần mở bảng / khởi động lại Windows kế tiếp — KHÔNG cần đóng bảng bây giờ)")
+    if "panel" in changed:
+        if panel_restarted:
+            say("   ✓ bảng CloudBlue bản mới đã được mở lại tự động")
+        else:
+            say("   (bảng CloudBlue bản mới chạy từ lần mở bảng / khởi động lại Windows kế tiếp — KHÔNG cần đóng bảng bây giờ)")
     for ln in tune_line(): say("   " + ln)
     if RELAY["line"]: say("   🛰 " + RELAY["line"].lstrip("✓✗=-· "))
     if NF["line"]: say("   🪪 " + NF["line"])

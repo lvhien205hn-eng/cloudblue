@@ -203,6 +203,10 @@ jobs:
         run: python3 .github/win-check/test_1412d_p30lan.py
       - name: "14/12e — #150 sửa 3 lỗi: Win10 1511 không có curl.exe · phóng to form chữ Cloud Phone (DPI 2K/font_scale/WebView) · máy thật ẩn root & Play Integrity (cbguard 14.12e · PIFork · Zygisk/DenyList)"
         run: python3 .github/win-check/test_1412e_fix3.py
+      - name: "14/12f+g — #151–#154 máy thật: nút Đa nhiệm · bật thử 0đ · Admin Thu hồi & chạy hàng loạt · Box P30 checklist"
+        run: python3 .github/win-check/test_1412f_realphone.py
+      - name: "14/12i — #156 #157 sửa triệt để cập nhật máy thật (win93/Win10 1511) · tích hợp 🛡 Ẩn root & Play Integrity · bấm Cập nhật tự chạy A→Z"
+        run: python3 .github/win-check/test_1412i_realaz.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod
