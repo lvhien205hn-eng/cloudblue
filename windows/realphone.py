@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121412
+# cb-gen: 2026121413
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -426,6 +426,20 @@ def parse_account_list(dumpsys_account_out: str) -> list:
 def parse_accounts(dumpsys_account_out: str) -> int:
     """Đếm số tài khoản từ `dumpsys account`, chỉ tính các dòng `Account {name=..., type=...}` trong phần `Accounts:`."""
     return len(parse_account_list(dumpsys_account_out))
+
+
+_AUTH_DESC_RE = re.compile(r"AuthenticatorDescription\s*\{type=([^}]+)\}.*?ComponentInfo\{([^/]+)/", re.IGNORECASE)
+
+
+def parse_account_auth_pkgs(dumpsys_account_out: str) -> dict:
+    """Trả `{account_type: package_name}` từ phần RegisteredServicesCache trong `dumpsys account`."""
+    out = {}
+    for m in _AUTH_DESC_RE.finditer(dumpsys_account_out or ""):
+        tp = m.group(1).strip()
+        pk = m.group(2).strip()
+        if tp and pk and tp not in out:
+            out[tp] = pk
+    return out
 
 
 def parse_ui_nodes(xml_text: str) -> list:
@@ -2065,7 +2079,7 @@ _FIX_RULES = (
     (r"Magisk|quyền root cho app", "Công cụ tự khoá Magisk: root chỉ cho ADB, app xin root tự bị từ chối.", True),
     (r"override kích thước|wm size", "Công cụ tự trả kích thước màn hình (wm size reset).", True),
     (r"mật độ hiển thị|wm density", "Công cụ tự trả mật độ hiển thị về mặc định CloudBlue.", True),
-    (r"xoay màn hình", "Công cụ tự bật lại tự xoay, hướng dọc.", True),
+    (r"xoay màn hình", "Công cụ tự khoá hướng dọc mặc định (tắt tự xoay cảm biến).", True),
     (r"GPS mock|vị trí giả", "Công cụ tự gỡ vị trí giả.", True),
     (r"http_proxy|cbproxy|CBPX", "Công cụ tự gỡ proxy.", True),
     (r"người dùng clone", "Công cụ tự xoá người dùng clone.", True),
@@ -2725,9 +2739,10 @@ class Dev:
         self._sh("settings put system screen_off_timeout 60000")
         self._sh("settings put global stay_on_while_plugged_in 0")
         self._sh("settings put global protect_battery 1")   # 05/12 (Claude): Samsung "Bảo vệ pin" sạc tối đa 85% — máy cắm USB 24/7
-        # 05/12 · B2: xoay về mặc định (tự xoay bật, user_rotation=0) · 14/12l #168: luôn giữ bàn phím ảo trên máy
-        self._sh("settings put system accelerometer_rotation 1")
+        # 14/12m · #170: mặc định khoá màn dọc (tắt tự xoay cảm biến để máy nằm ngang trong Box P30 không tự xoay) · #168: giữ bàn phím ảo trên máy
+        self._sh("settings put system accelerometer_rotation 0")
         self._sh("settings put system user_rotation 0")
+        self._sh("wm user-rotation lock 0 >/dev/null 2>&1")
         self._sh("settings put secure show_ime_with_hard_keyboard 1")
 
         # 1b. 05/12 (Claude): khách / lần trước lỡ tắt Chrome, CH Play, bộ cài APK hay màn chính CloudBlue → bật lại + cấp quyền cài APK
@@ -2826,15 +2841,17 @@ class Dev:
         return True
 
     def _dump_ui(self) -> list:
-        """Chụp cây giao diện hiện tại qua `uiautomator dump` → list[node] (trả [] nếu lỗi)."""
+        """Chụp cây giao diện hiện tại qua `uiautomator dump` → list[node] (có thử lại khi máy đang dựng hình)."""
         tmp = "/data/local/tmp/cb_ui_wipe.xml"
-        _, out = self._sh(f"rm -f {tmp}; uiautomator dump {tmp} >/dev/null 2>&1 && cat {tmp}; rm -f {tmp}", timeout=15)
-        if "<node" not in (out or ""):
-            return []
-        return parse_ui_nodes(out)
+        for flag in ("--compressed ", ""):
+            _, out = self._sh(f"rm -f {tmp}; uiautomator dump {flag}{tmp} >/dev/null 2>&1 && cat {tmp}; rm -f {tmp}", timeout=15)
+            if "<node" in (out or ""):
+                return parse_ui_nodes(out)
+            time.sleep(0.5)
+        return []
 
     @staticmethod
-    def _find_ui_node(nodes: list, patterns, rid_patterns=()) -> dict:
+    def _find_ui_node(nodes: list, patterns, rid_patterns=(), prefer_clickable: bool = False) -> dict:
         """Tìm nút khớp text / content-desc / resource-id (ưu tiên nút clickable)."""
         pats = [p.lower() for p in (patterns or ()) if p]
         rids = [r.lower() for r in (rid_patterns or ()) if r]
@@ -2856,27 +2873,31 @@ class Dev:
             if hit:
                 if n.get("clickable"):
                     return n
-                if best is None:
+                if not prefer_clickable and best is None:
                     best = n
         return best
 
     def _remove_accounts_ui(self, max_rounds: int = 8) -> int:
-        """14/12j · #162 + 14/12l · #169: Tự xoá tài khoản (Google / Samsung / app) trên máy CHƯA root qua Cài đặt → Quản lý tài khoản + uiautomator.
+        """14/12j · #162 + 14/12l · #169 + 14/12m · #170: Tự xoá tài khoản (Google / Samsung / app) trên máy CHƯA root qua Cài đặt → Quản lý tài khoản + uiautomator.
         Trả số tài khoản đã xoá được."""
         _, acc0 = self._sh("dumpsys account")
         before = parse_account_list(acc0)
         if not before:
             return 0
         self.wake(stay=True)
+        # 14/12m · #170: khoá dọc trước khi đọc cỡ màn để toạ độ vuốt không lệch khi máy nằm ngang trong Box P30
+        self._sh("settings put system accelerometer_rotation 0; settings put system user_rotation 0; wm user-rotation lock 0 >/dev/null 2>&1")
         _, wm_sz0 = self._sh("wm size")
         m_sz = re.search(r"(\d{3,4})x(\d{3,4})", wm_sz0 or "")
-        sw_w = int(m_sz.group(1)) if m_sz else 1080
-        sw_h = int(m_sz.group(2)) if m_sz else 1920
+        a_sz = int(m_sz.group(1)) if m_sz else 1080
+        b_sz = int(m_sz.group(2)) if m_sz else 1920
+        sw_w, sw_h = min(a_sz, b_sz), max(a_sz, b_sz)
         sx, sy1, sy2 = max(100, sw_w // 2), max(400, int(sw_h * 0.75)), max(150, int(sw_h * 0.25))
         removed = 0
-        rem_pats = ("xoá tài khoản", "xóa tài khoản", "remove account", "delete account", "đăng xuất", "sign out")
-        cfm_pats = ("xoá tài khoản", "xóa tài khoản", "remove account", "delete account", "đăng xuất", "sign out", "xoá", "xóa", "remove", "ok")
-        mgr_pats = ("quản lý tài khoản", "manage accounts", "mật khẩu và tài khoản", "passwords & accounts", "người dùng và tài khoản", "users & accounts", "tài khoản và sao lưu", "accounts and backup", "tài khoản", "accounts")
+        rem_pats = ("xoá tài khoản", "xóa tài khoản", "gỡ tài khoản", "remove account", "delete account", "đăng xuất", "sign out")
+        cfm_pats = ("xoá tài khoản", "xóa tài khoản", "gỡ tài khoản", "remove account", "delete account", "đăng xuất", "sign out", "gỡ bỏ", "xác nhận", "đồng ý", "xoá", "xóa", "remove", "delete", "confirm", "ok")
+        mgr_specific = ("quản lý tài khoản", "manage accounts", "mật khẩu và tài khoản", "passwords & accounts", "người dùng và tài khoản", "users & accounts", "tài khoản và sao lưu", "accounts and backup")
+        mgr_generic = ("tài khoản", "accounts")
         more_pats = ("tuỳ chọn khác", "tùy chọn khác", "more options")
         for _ in range(max_rounds):
             _, acc_now = self._sh("dumpsys account")
@@ -2893,24 +2914,25 @@ class Dev:
                     names.append("google")
                 elif "samsung" in (tp or "").lower():
                     names.append("samsung")
+                elif tp:
+                    seg = [p for p in re.split(r"[._-]+", tp) if len(p) >= 3 and p.lower() not in ("com", "org", "net", "auth", "login", "app", "android")]
+                    if seg:
+                        names.append(seg[-1])
             self._sh("am force-stop com.android.settings >/dev/null 2>&1; true")
-            self._sh("am start -W -f 0x10008000 -a android.settings.SYNC_SETTINGS >/dev/null 2>&1", timeout=15)
-            time.sleep(1.1)
-            nodes = self._dump_ui()
-            if not nodes:
-                self._sh("am start -W -f 0x10008000 -a android.settings.ACCOUNT_SYNC_SETTINGS >/dev/null 2>&1", timeout=15)
-                time.sleep(1.0)
+            nodes = []
+            for act in ("android.settings.SYNC_SETTINGS", "android.settings.MANAGE_ACCOUNTS", "android.settings.ACCOUNT_SYNC_SETTINGS", "android.settings.SETTINGS"):
+                self._sh(f"am start -W -f 0x10008000 -a {act} >/dev/null 2>&1", timeout=15)
+                time.sleep(1.1)
                 nodes = self._dump_ui()
-            if not nodes:
-                self._sh("am start -W -f 0x10008000 -a android.settings.SETTINGS >/dev/null 2>&1", timeout=15)
-                time.sleep(1.0)
-                nodes = self._dump_ui()
+                if nodes:
+                    break
             if not nodes:
                 break
             # Samsung One UI / Android 12–14 AOSP ("Mật khẩu và tài khoản" / "Tài khoản và sao lưu")
             target = self._find_ui_node(nodes, names)
             if not target:
-                mgr = self._find_ui_node(nodes, mgr_pats)
+                mgr = (self._find_ui_node(nodes, mgr_specific)
+                       or self._find_ui_node(nodes, mgr_generic, prefer_clickable=True))
                 if mgr:
                     self._sh(f"input tap {mgr['cx']} {mgr['cy']}")
                     time.sleep(1.0)
@@ -2928,7 +2950,7 @@ class Dev:
             self._sh(f"input tap {target['cx']} {target['cy']}")
             time.sleep(1.0)
             nodes2 = self._dump_ui()
-            btn_rm = self._find_ui_node(nodes2, rem_pats, rid_patterns=("remove_account", "button_remove"))
+            btn_rm = self._find_ui_node(nodes2, rem_pats, rid_patterns=("remove_account", "button_remove", "com.android.settings:id/button"))
             if not btn_rm:
                 # Một số ROM (Google / AOSP) cần bấm vào tên tài khoản 1 bước nữa sau khi bấm "Google"
                 sub_t = self._find_ui_node(nodes2, [nm for nm, _ in cur if nm])
@@ -2936,30 +2958,35 @@ class Dev:
                     self._sh(f"input tap {sub_t['cx']} {sub_t['cy']}")
                     time.sleep(0.9)
                     nodes2 = self._dump_ui()
-                    btn_rm = self._find_ui_node(nodes2, rem_pats, rid_patterns=("remove_account", "button_remove"))
+                    btn_rm = self._find_ui_node(nodes2, rem_pats, rid_patterns=("remove_account", "button_remove", "com.android.settings:id/button"))
             for _sw2 in range(2):
                 if btn_rm:
                     break
                 self._sh(f"input swipe {sx} {sy1} {sx} {sy2} 250")
                 time.sleep(0.5)
                 nodes2 = self._dump_ui()
-                btn_rm = self._find_ui_node(nodes2, rem_pats, rid_patterns=("remove_account", "button_remove"))
+                btn_rm = self._find_ui_node(nodes2, rem_pats, rid_patterns=("remove_account", "button_remove", "com.android.settings:id/button"))
             if not btn_rm:
                 more = self._find_ui_node(nodes2, more_pats)
                 if more:
                     self._sh(f"input tap {more['cx']} {more['cy']}")
                     time.sleep(0.6)
                     nodes2 = self._dump_ui()
-                    btn_rm = self._find_ui_node(nodes2, rem_pats, rid_patterns=("remove_account", "button_remove"))
+                    btn_rm = self._find_ui_node(nodes2, rem_pats, rid_patterns=("remove_account", "button_remove", "com.android.settings:id/button"))
             if not btn_rm:
                 break
             self._sh(f"input tap {btn_rm['cx']} {btn_rm['cy']}")
             time.sleep(0.9)
-            nodes3 = self._dump_ui()
-            btn_ok = self._find_ui_node(nodes3, cfm_pats, rid_patterns=("android:id/button1", "button1", "remove_account"))
-            if btn_ok:
+            for _cf in range(2):
+                nodes3 = self._dump_ui()
+                btn_ok = self._find_ui_node(nodes3, cfm_pats, rid_patterns=("android:id/button1", "button1", "remove_account"))
+                if not btn_ok:
+                    break
                 self._sh(f"input tap {btn_ok['cx']} {btn_ok['cy']}")
-                time.sleep(1.3)
+                time.sleep(1.2)
+                _, acc_chk = self._sh("dumpsys account")
+                if len(parse_account_list(acc_chk)) < len(cur):
+                    break
             _, acc_after = self._sh("dumpsys account")
             after = parse_account_list(acc_after)
             if len(after) < len(cur):
@@ -3006,8 +3033,16 @@ class Dev:
                 except Exception as e:
                     self.log(f"[realphone] tự xoá tài khoản UI lỗi: {e}")
                 _, acc_out2 = self._sh("dumpsys account")
-                if parse_accounts(acc_out2) > 0:
-                    for apkg in ("com.osp.app.signin", "com.samsung.android.mobileservice"):
+                rem_accs = parse_account_list(acc_out2)
+                if rem_accs:
+                    auth_map = parse_account_auth_pkgs(acc_out2)
+                    cleared_auth = set()
+                    for _, tp in rem_accs:
+                        ap = auth_map.get(tp)
+                        if ap and ap in all_pkgs and ap not in cleared_auth and not is_never_touch(ap) and not ap.startswith(("com.google.android.gms", "com.google.android.gsf", "com.android.")):
+                            cleared_auth.add(ap)
+                            self._sh(f"pm clear {ap}")
+                    for apkg in ("com.osp.app.signin", "com.samsung.android.mobileservice", "com.samsung.android.scloud"):
                         if apkg in all_pkgs:
                             self._sh(f"pm clear {apkg}")
                     _, acc_out3 = self._sh("dumpsys account")
@@ -3025,7 +3060,7 @@ class Dev:
         # 3b. Có root → xoá thẳng DB tài khoản
         if rooted:
             code, out = self._root_sh(
-                "rm -f /data/system_ce/0/accounts_ce.db* /data/system_de/0/accounts_de.db*",
+                "rm -f /data/system_ce/0/accounts_ce.db* /data/system_de/0/accounts_de.db* /data/system/users/0/accounts.db*",
                 mode=root_mode,
             )
             if code == 0:
@@ -3063,9 +3098,9 @@ class Dev:
         cbd = self._cb_dpi_default()
         self._sh(f"wm density {cbd}" if cbd else "wm density reset")
         self._sh(f"am force-stop {ROT_HELPER_PKG} >/dev/null 2>&1")
-        self._sh("wm user-rotation free >/dev/null 2>&1")
-        self._sh("settings put system accelerometer_rotation 1")
+        self._sh("settings put system accelerometer_rotation 0")
         self._sh("settings put system user_rotation 0")
+        self._sh("wm user-rotation lock 0 >/dev/null 2>&1")
         self._sh("for P in gps network fused; do cmd location providers remove-test-provider $P >/dev/null 2>&1; done; true")
         self._sh("appops set com.android.shell android:mock_location default")
         self._sh("settings delete global http_proxy")
@@ -3097,8 +3132,13 @@ class Dev:
         # 7. Chạy lại prep() (màn chính, tắt lại app bị bật)
         self.prep()
 
-        # 8. Khởi động lại nếu cần (S10 dùng reboot recovery để giữ root)
+        # 8. Khởi động lại nếu cần (S10 dùng reboot recovery để giữ root; dừng framework rồi xoá lại DB tài khoản tránh system_server ghi ngược lúc tắt)
         if need_reboot:
+            if rooted:
+                self._root_sh(
+                    "stop; rm -f /data/system_ce/0/accounts_ce.db* /data/system_de/0/accounts_de.db* /data/system/users/0/accounts.db*; sync",
+                    mode=root_mode,
+                )
             base_model = baseline.get("model", "") if isinstance(baseline, dict) else ""
             model = self._resolve_model(fallback=base_model)
             if model_root_via_recovery(model):
@@ -3137,7 +3177,7 @@ class Dev:
             self._sh(f"wm density {cbd}" if cbd else "wm density reset"); done.append("wm density")
         if re.search(r"xoay", txt):
             self._sh(f"am force-stop {ROT_HELPER_PKG} >/dev/null 2>&1")
-            self._sh("settings put system accelerometer_rotation 1"); self._sh("settings put system user_rotation 0"); done.append("xoay")
+            self._sh("settings put system accelerometer_rotation 0"); self._sh("settings put system user_rotation 0"); self._sh("wm user-rotation lock 0 >/dev/null 2>&1"); done.append("xoay")
         if re.search(r"GPS|vị trí giả", txt):
             self._sh("for P in gps network fused; do cmd location providers remove-test-provider $P >/dev/null 2>&1; done; true")
             self._sh("appops set com.android.shell android:mock_location default"); done.append("gỡ GPS giả")
@@ -3199,7 +3239,7 @@ class Dev:
         _, usr_rot = self._sh("settings get system user_rotation")
         _, ps_out = self._sh("ps -A", timeout=15)
         rot_dirty = (
-            (acc_rot or "").strip() == "0"
+            (acc_rot or "").strip() == "1"
             or (usr_rot or "").strip() not in ("", "0", "null")
             or bool(re.search(r"\bvn\.cloudblue\.xoay\b", ps_out or ""))
         )

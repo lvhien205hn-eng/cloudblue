@@ -213,6 +213,8 @@ jobs:
         run: python3 .github/win-check/test_1412k_hideroot.py
       - name: "14/12l — #166 #168 #169 hoàn thiện máy thật A→Z (bàn phím ảo · bộ cài APK & Files by Google · Admin + ngày · tự làm sạch về Sẵn sàng · doanh thu bán thật · Box P30 tcpip)"
         run: python3 .github/win-check/test_1412l_all.py
+      - name: "14/12m — #170 màn dọc mặc định · chia 2 bên Kho máy / Máy khách đang chạy + ngày · tự xoá tài khoản & tự về Sẵn sàng"
+        run: python3 .github/win-check/test_1412m_all.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod

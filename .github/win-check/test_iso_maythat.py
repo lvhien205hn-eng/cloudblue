@@ -144,7 +144,7 @@ cap_txt = cap_bytes.decode("utf-8")
 ck("capnhat-ngu.ps1 thuần ASCII + đọc REPO_RAW + ?ref=$b", all(b < 128 for b in cap_bytes) and "REPO_RAW" in cap_txt and "?ref=$b" in cap_txt)
 
 print("4. cloudphoned REAL_AUTO_READY")
-ck("mặc định REAL_AUTO_READY tắt (False khi không khai báo)", cpd.REAL_AUTO_READY is False)
+ck("mặc định REAL_AUTO_READY bật (True khi không khai báo)", cpd.REAL_AUTO_READY is True)
 
 # Chuẩn bị giả lập cho real_do_prep
 PATCHES = []
@@ -165,7 +165,7 @@ class _FakeDev:
     def has_root(self):
         return self._rooted
 
-    def prep(self, launcher_apk=None):
+    def prep(self, launcher_apk=None, files_apk=None):
         return {
             "disabled": ["com.sec.android.app.sbrowser"],
             "home": "vn.cloudblue.launcher/.Home",

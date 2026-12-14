@@ -247,7 +247,7 @@ class FakePhone:
         self.wm_size_out = "Physical size: 1440x3040"
         self.wm_density_out = "Physical density: 560"
         self.cb_dpi_default = "null"
-        self.accel_rot = "1"
+        self.accel_rot = "0"
         self.user_rot = "0"
         self.xoay_running = False
         self.gps_mock_loc = ""
@@ -1136,7 +1136,7 @@ class TestDevLifecycle(unittest.TestCase):
         phone = FakePhone(model="SM-G973F", rooted=True)
         phone.wm_size_out = "Physical size: 1440x3040\nOverride size: 720x1520"
         phone.wm_density_out = "Physical density: 560\nOverride density: 320"
-        phone.accel_rot = "0"
+        phone.accel_rot = "1"
         phone.user_rot = "1"
         phone.xoay_running = True
         phone.gps_mock_loc = "TestProvider gps enabled=true"

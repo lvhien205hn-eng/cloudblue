@@ -289,7 +289,7 @@ print("6. Kiểm tĩnh")
 gen = lambda x: int(re.search(r"cb-gen:\s*(\d+)", x).group(1))
 SUA = rd("windows", "sua-tat-ca.py"); GRD = rd(".github", "guard", "check.py")
 sua = load_mod("sua_1212j", "windows", "sua-tat-ca.py")
-ck("sua-tat-ca VER 12/12j · cb-gen sua + bluestream ≥ 2026121209 · lịch sử 12/12j", sua.VER in ("12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l") and gen(SUA) >= 2026121209
+ck("sua-tat-ca VER 12/12j · cb-gen sua + bluestream ≥ 2026121209 · lịch sử 12/12j", sua.VER in ("12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m") and gen(SUA) >= 2026121209
    and gen(BSS) >= 2026121209 and "12/12j — " in SUA, (sua.VER, gen(SUA), gen(BSS)))
 ck("MUST bluestream có def _pace_wait( (sua-tat-ca + guard) và mọi MUST có thật trong file",
    "def _pace_wait(" in sua.MUST["bluestream.py"] and '"def q_pick(", "def _pace_wait("' in GRD and all(m in BSS for m in sua.MUST["bluestream.py"]))

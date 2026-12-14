@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121412
+# cb-gen: 2026121413
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -1150,6 +1150,11 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
         if busy_f and not is_rented:
             real_busy_set(busy_f, sr, "az", ttl=300)
         try:
+            if not is_rented:
+                try:
+                    sh_fn("settings put system accelerometer_rotation 0; settings put system user_rotation 0; wm user-rotation lock 0 >/dev/null 2>&1", timeout=15)
+                except Exception:
+                    pass
             if hasattr(dev, "ensure_apk_installer"):
                 files_apk = ""
                 for kd in (os.path.join(home, "kho-app") if home else "", os.path.join(os.path.dirname(os.path.abspath(__file__)), "kho-app")):

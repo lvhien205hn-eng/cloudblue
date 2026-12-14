@@ -719,6 +719,14 @@ html[data-theme] .nbulk>.nacts{background:var(--sunk)}
 .rl-ptbl th{color:var(--muted);font-weight:600;background:rgba(255,255,255,.03)}
 .vsh-claim{display:flex;gap:8px;margin:10px 0 0}.vsh-claim .in{flex:1;min-width:0;text-transform:uppercase}
 .rlk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 8px}.rlk .in{width:auto;max-width:100%}.rlk .nmg-out{flex-basis:100%;margin:0}
+.rl-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start;margin-top:14px}
+.rl-pane{min-width:0;padding:12px 14px;border:1px solid var(--line,rgba(120,150,210,.25));border-radius:14px;background:var(--card,rgba(120,150,210,.05))}
+.rl-pane-h{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.rl-pane-h h3{margin:0}
+.rl-pane .tbl{overflow-x:auto}
+.rl-pane .tbl th,.rl-pane .tbl td{padding:7px 6px;font-size:12.5px}
+.rl-pane tr[data-rldev] td:nth-child(2) b{white-space:nowrap}
+@media (max-width:1120px){.rl-split{grid-template-columns:1fr}}
 .nmg-out{max-height:min(40vh,300px);overflow:auto;background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:10px;padding:10px;font:12px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;margin:10px 0 0}
 #nmgdlg .amts button:disabled{opacity:.45;cursor:not-allowed}
 .nrb-one{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px}.nrb-one summary{cursor:pointer;font-weight:600;font-size:14px}.nrb-one #nrb-q{margin-top:10px}
@@ -12310,7 +12318,7 @@ $("cpa-blk") && ($("cpa-blk").onclick = () => cpaLock([...cpaSel]));
 $("cpa-bun") && ($("cpa-bun").onclick = () => cpaUnlock([...cpaSel]));
 $("cpa-bdel") && ($("cpa-bdel").onclick = () => cpaDelete([...cpaSel]));
 $("cpa-bdays") && ($("cpa-bdays").onclick = () => cpaAddDays([...cpaSel]));
-/* ---- Admin CỘNG NGÀY TAY cho khách (SQL v26 admin_cloud_add_days): đi đúng đường gia hạn → máy chủ cộng vào máy rồi ghi hạn mới ---- */
+/* ---- Admin CỘNG NGÀY TAY cho khách (SQL v26 admin_cloud_add_days / SQL v100 admin_real_add_days): đi đúng đường gia hạn → máy chủ cộng vào máy rồi ghi hạn mới ---- */
 async function cpaAddDays(ids) {
   const rows = CPA_ROWS.filter(p => ids.includes(p.id) && ["active", "expired"].includes(p.status));
   if (!rows.length) return toast("Chỉ cộng được ngày cho máy đang chạy hoặc vừa hết hạn (trong 30 phút).", 1);
@@ -12319,11 +12327,30 @@ async function cpaAddDays(ids) {
   const d = Math.floor(+String(v).trim());
   if (!(d >= 1 && d <= 365)) return toast("Số ngày phải từ 1 đến 365.", 1);
   const note = prompt("Ghi chú (không bắt buộc — VD: đền bù máy lỗi):", ""); if (note === null) return;
-  const { data, error } = await sb.rpc("admin_cloud_add_days", { p_ids: rows.map(p => p.id), p_days: d, p_note: note.trim() || null });
-  if (error) return toast(/admin_cloud_add_days|does not exist|schema cache/i.test(error.message || "") ? "Chưa chạy file SQL v26 trong Supabase." : errMsg(error), 1);
-  const sk = (data && data.skipped) || [], n = (data && data.added) || 0;
+  const cleanNote = note.trim() || null;
+  const realRows = rows.filter(p => p.real_device), cloudRows = rows.filter(p => !p.real_device);
+  let n = 0, sk = [];
+  if (realRows.length) {
+    const pids = realRows.map(p => p.id);
+    let rRes = await sb.rpc("admin_real_add_days", { p_phone_ids: pids, p_days: d, p_note: cleanNote });
+    if (rRes && rRes.error && /admin_real_add_days|does not exist|schema cache|Could not find/i.test(rRes.error.message || "")) {
+      rRes = await sb.rpc("admin_cloud_add_days", { p_ids: pids, p_days: d, p_note: cleanNote });
+      if (rRes && rRes.error && /REAL_TEST_NO_RENEW/i.test(rRes.error.message || "")) {
+        return toast("Máy thật thuê thử cần chạy SQL v100 để cộng thêm ngày.", 1);
+      }
+    }
+    if (rRes && rRes.error) return toast(/admin_cloud_add_days|does not exist|schema cache/i.test(rRes.error.message || "") ? "Chưa chạy file SQL v26 / v100 trong Supabase." : errMsg(rRes.error), 1);
+    n += +((rRes.data && rRes.data.added) || 0);
+    sk = sk.concat((rRes.data && rRes.data.skipped) || []);
+  }
+  if (cloudRows.length) {
+    const { data, error } = await sb.rpc("admin_cloud_add_days", { p_ids: cloudRows.map(p => p.id), p_days: d, p_note: cleanNote });
+    if (error) return toast(/admin_cloud_add_days|does not exist|schema cache/i.test(error.message || "") ? "Chưa chạy file SQL v26 trong Supabase." : errMsg(error), 1);
+    n += +((data && data.added) || 0);
+    sk = sk.concat((data && data.skipped) || []);
+  }
   toast((n ? `➕ Đã cộng ${d} ngày cho ${n} máy — máy chủ ghi hạn mới trong khoảng 15 giây.` : "Chưa cộng được máy nào.")
-    + (sk.length ? ` Bỏ qua ${sk.length} máy: ${sk.map(x => x.name + " — " + x.why).join("; ")}` : ""), n ? 0 : 1);
+    + (sk.length ? ` Bỏ qua ${sk.length} máy: ${sk.map(x => (x.name || "?") + " — " + x.why).join("; ")}` : ""), n ? 0 : 1);
   reloadCpa();
 }
 /* ---- Admin: 🧹 MÁY ĐỔI ANDROID (SQL v28) — máy cũ còn sót / đang xoá · máy mới kẹt / lỗi → Xoá sạch (web + từng máy chủ) · 🔁 Tạo lại ---- */
@@ -22776,8 +22803,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   /* 08/12 · web-3.43 — máy thật CÒN THIẾU GÌ + CÁCH LÀM + NÚT ĐIỀU KHIỂN (máy chủ 08/12: cloudphoned 2 phút / máy ghi real_devices.info,
      nút gửi cpapi admin/real-act trên ĐÚNG máy chủ đang cắm máy đó → cloudphoned làm ở lượt 30 giây kế tiếp). Máy chủ cũ chưa ghi info → chỉ hiện nút. */
   function rlInfo(x) { try { const j = typeof x.info === "string" ? JSON.parse(x.info) : x.info; return j && typeof j === "object" ? j : null; } catch (e) { return null; } }
-  function rlChk(x) {
-    const j = rlInfo(x), miss = A(j && j.miss), ok = A(j && j.ok);
+  function rlChk(x, cols) {
+    const j = rlInfo(x), miss = A(j && j.miss), ok = A(j && j.ok), span = N(cols) || 7;
     const btn = (a, t, tip) => `<button class="btn ghost sm" type="button" data-rlact="${a}" title="${esc(tip)}">${t}</button>`;
     const cust = x.phone_id && j && j.rented_by === "customer";
     const acts = x.node && x.serial && x.online ? [btn("lock", "🔒 Khoá màn chính", "Ép màn chính CloudBlue, tắt màn chính gốc Samsung"),
@@ -22798,8 +22825,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         + netBadge
         + (ok.length ? ` <span class="hint">· ${ok.map(esc).join(" · ")}</span>` : "") + (j.at ? ` <span class="hint">· kiểm ${esc(ago2(j.at))}</span>` : "");
     const list = miss.length ? `<ol style="margin:6px 0 0 18px;padding:0">${miss.map(m => `<li style="margin:3px 0"><b>${esc(m.t)}</b><div class="hint">👉 ${esc(m.how)}${m.url && /^https:\/\//.test(m.url) ? ` <a href="${esc(m.url)}" target="_blank" rel="noopener" class="btn ghost sm" style="margin-left:4px">🌐 Mở trang tải</a>` : ""}</div></li>`).join("")}</ol>` : "";
-    return `<tr data-rlnode="${esc(x.node || "")}" data-rlser="${esc(x.serial || "")}" class="rlchk"><td colspan="7" style="padding-top:0;border-top:0;white-space:normal">
-      <div style="position:sticky;left:8px;box-sizing:border-box;max-width:min(980px,calc(100vw - 90px));white-space:normal;overflow-wrap:anywhere;padding:8px 10px;border:1px dashed rgba(120,150,210,.3);border-radius:10px">${head}${list}<div style="margin-top:6px">${acts} <span class="hint" data-rlmsg></span></div></div></td></tr>`;
+    return `<tr data-rlnode="${esc(x.node || "")}" data-rlser="${esc(x.serial || "")}" class="rlchk"><td colspan="${span}" style="padding-top:0;border-top:0;white-space:normal">
+      <div style="box-sizing:border-box;max-width:100%;white-space:normal;overflow-wrap:anywhere;padding:8px 10px;border:1px dashed rgba(120,150,210,.3);border-radius:10px">${head}${list}<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center">${acts} <span class="hint" data-rlmsg></span></div></div></td></tr>`;
   }
   document.addEventListener("click", async e => {
     const b = e.target && e.target.closest && e.target.closest("[data-rlact]"); if (!b) return;
@@ -23000,22 +23027,33 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   function rlbSync() {
     const dv = A(RS.adm && RS.adm.devices);
     for (const id of [...RLSEL]) if (!dv.some(x => x.id === id)) RLSEL.delete(id);
-    const n = RLSEL.size, tot = dv.length;
-    const rentSel = dv.filter(x => RLSEL.has(x.id) && x.phone_id && !(x.phone && x.phone.status === "cancelling")).length;
-    const all = $i("rl-all");
-    if (all) { all.checked = tot > 0 && n === tot; all.indeterminate = n > 0 && n < tot; }
+    const freeDevs = dv.filter(x => !x.phone_id), rentDevs = dv.filter(x => !!x.phone_id);
+    const freeSel = freeDevs.filter(x => RLSEL.has(x.id)).length;
+    const rentSel = rentDevs.filter(x => RLSEL.has(x.id) && !(x.phone && x.phone.status === "cancelling")).length;
+    const rentPick = rentDevs.filter(x => RLSEL.has(x.id)).length;
+    const allFree = $i("rl-all-free");
+    if (allFree) { allFree.checked = freeDevs.length > 0 && freeSel === freeDevs.length; allFree.indeterminate = freeSel > 0 && freeSel < freeDevs.length; }
+    const allRent = $i("rl-all-rent");
+    if (allRent) { allRent.checked = rentDevs.length > 0 && rentPick === rentDevs.length; allRent.indeterminate = rentPick > 0 && rentPick < rentDevs.length; }
     const cnt = $i("rlb-cnt");
-    if (cnt) cnt.textContent = `Đã chọn ${n} / ${tot} máy`;
+    if (cnt) cnt.textContent = `Đã chọn ${freeSel} / ${freeDevs.length} máy kho`;
+    const rcnt = $i("rlr-cnt");
+    if (rcnt) rcnt.textContent = `Đã chọn ${rentPick} / ${rentDevs.length} máy đang chạy`;
     const run = $i("rlb-run");
     const pickedActs = Object.keys(RLB.acts).filter(k => RLB.acts[k]).length + (RLB.status ? 1 : 0);
     if (run) {
-      run.disabled = RLB.busy || !n || !pickedActs;
-      run.textContent = RLB.busy ? "⏳ Đang chạy…" : n && pickedActs ? `▶ Chạy tất (${pickedActs} mục · ${n} máy)` : "▶ Chạy tất";
+      run.disabled = RLB.busy || !RLSEL.size || !pickedActs;
+      run.textContent = RLB.busy ? "⏳ Đang chạy…" : RLSEL.size && pickedActs ? `▶ Chạy tất (${pickedActs} mục · ${RLSEL.size} máy)` : "▶ Chạy tất";
     }
     const db = $i("rlb-days");
     if (db) {
       db.disabled = RLB.busy || !rentSel;
       db.textContent = rentSel ? `➕ Cộng ngày (${rentSel})` : "➕ Cộng ngày";
+    }
+    const rb = $i("rlb-reclaim");
+    if (rb) {
+      rb.disabled = RLB.busy || !rentSel;
+      rb.textContent = rentSel ? `↩️ Thu hồi (${rentSel})` : "↩️ Thu hồi & làm trắng";
     }
     const ms = $i("rlb-msg"); if (ms) ms.textContent = RLB.msg;
   }
@@ -23139,32 +23177,59 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     }
   }
   function rlbWire() {
-    const all = $i("rl-all");
-    if (all) all.onchange = () => {
-      const dv = A(RS.adm && RS.adm.devices);
-      dv.forEach(x => all.checked ? RLSEL.add(x.id) : RLSEL.delete(x.id));
-      document.querySelectorAll('#rla [data-rlsel]').forEach(c => { c.checked = !!all.checked; });
-      rlbSync();
+    const dv = A(RS.adm && RS.adm.devices);
+    const wireAll = (el, pred) => {
+      if (!el) return;
+      el.onchange = () => {
+        dv.filter(pred).forEach(x => el.checked ? RLSEL.add(x.id) : RLSEL.delete(x.id));
+        document.querySelectorAll('#rla [data-rlsel]').forEach(c => { c.checked = RLSEL.has(c.dataset.rlsel); });
+        rlbSync();
+      };
     };
+    wireAll($i("rl-all-free"), x => !x.phone_id);
+    wireAll($i("rl-all-rent"), x => !!x.phone_id);
     const st = $i("rlb-st");
     if (st) st.onchange = () => { RLB.status = st.value; rlbSync(); };
     const run = $i("rlb-run");
     if (run) run.onclick = rlbRun;
     const db = $i("rlb-days");
-    if (db) db.onclick = () => rlAddDays(A(RS.adm && RS.adm.devices).filter(x => RLSEL.has(x.id)));
+    if (db) db.onclick = () => rlAddDays(A(RS.adm && RS.adm.devices).filter(x => RLSEL.has(x.id) && x.phone_id));
+    const rb = $i("rlb-reclaim");
+    if (rb) rb.onclick = async () => {
+      const targets = A(RS.adm && RS.adm.devices).filter(x => RLSEL.has(x.id) && x.phone_id && !(x.phone && x.phone.status === "cancelling"));
+      if (!targets.length) return toast("Chọn ít nhất 1 máy khách đang chạy để thu hồi.", 1);
+      if (!confirm(`Thu hồi ${targets.length} máy đang thuê về kho?\n\nMáy chủ tự làm trắng máy (gỡ app, xoá tài khoản, xoá file) và tự trả về ✅ Sẵn sàng.`)) return;
+      RLB.busy = true; rlbSync();
+      try {
+        const r = await rlReclaim(targets);
+        if (r.err) toast(r.err, 1);
+        else toast(`↩️ Đã thu hồi ${r.ok} máy — máy chủ đang tự làm trắng và đưa về ✅ Sẵn sàng.`);
+        await admLoad();
+        setTimeout(() => { try { admLoad(); } catch (e) {} }, 8000);
+      } finally { RLB.busy = false; rlbSync(); }
+    };
     document.querySelectorAll('#rla [data-rlba]').forEach(cb => {
       cb.onchange = () => { RLB.acts[cb.dataset.rlba] = !!cb.checked; rlbSync(); };
     });
     document.querySelectorAll('#rla [data-rlpick]').forEach(b => {
       b.onclick = () => {
-        const dv = A(RS.adm && RS.adm.devices), k = b.dataset.rlpick;
-        RLSEL.clear();
-        if (k === "all") dv.forEach(x => RLSEL.add(x.id));
-        else if (k === "online") dv.filter(x => x.online).forEach(x => RLSEL.add(x.id));
-        else if (k === "rented") dv.filter(x => x.phone_id).forEach(x => RLSEL.add(x.id));
-        else if (k === "ready") dv.filter(x => x.status === "ready").forEach(x => RLSEL.add(x.id));
-        else if (k === "maint") dv.filter(x => x.status === "maint").forEach(x => RLSEL.add(x.id));
-        else if (k === "miss") dv.filter(rlbDevHasMiss).forEach(x => RLSEL.add(x.id));
+        const k = b.dataset.rlpick;
+        if (k === "free" || k === "free_on" || k === "ready" || k === "maint" || k === "miss" || k === "none_free") {
+          dv.filter(x => !x.phone_id).forEach(x => RLSEL.delete(x.id));
+          if (k === "free") dv.filter(x => !x.phone_id).forEach(x => RLSEL.add(x.id));
+          else if (k === "free_on") dv.filter(x => !x.phone_id && x.online).forEach(x => RLSEL.add(x.id));
+          else if (k === "ready") dv.filter(x => !x.phone_id && x.status === "ready").forEach(x => RLSEL.add(x.id));
+          else if (k === "maint") dv.filter(x => !x.phone_id && x.status === "maint").forEach(x => RLSEL.add(x.id));
+          else if (k === "miss") dv.filter(x => !x.phone_id && rlbDevHasMiss(x)).forEach(x => RLSEL.add(x.id));
+        } else if (k === "rented" || k === "rent_on" || k === "none_rent") {
+          dv.filter(x => !!x.phone_id).forEach(x => RLSEL.delete(x.id));
+          if (k === "rented") dv.filter(x => !!x.phone_id).forEach(x => RLSEL.add(x.id));
+          else if (k === "rent_on") dv.filter(x => !!x.phone_id && x.online).forEach(x => RLSEL.add(x.id));
+        } else {
+          RLSEL.clear();
+          if (k === "all") dv.forEach(x => RLSEL.add(x.id));
+          else if (k === "online") dv.filter(x => x.online).forEach(x => RLSEL.add(x.id));
+        }
         document.querySelectorAll('#rla [data-rlsel]').forEach(c => { c.checked = RLSEL.has(c.dataset.rlsel); });
         rlbSync();
       };
@@ -23176,7 +23241,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (!cb || !isAdmin()) return;
     const id = cb.dataset.rlsel;
     if (e.shiftKey && RLB.last && RLB.last !== id) {
-      const ids = A(RS.adm && RS.adm.devices).map(x => x.id);
+      const tbl = cb.closest("table");
+      const ids = tbl ? [...tbl.querySelectorAll('input[data-rlsel]')].map(c => c.dataset.rlsel) : A(RS.adm && RS.adm.devices).map(x => x.id);
       const i1 = ids.indexOf(RLB.last), i2 = ids.indexOf(id);
       if (i1 >= 0 && i2 >= 0) {
         const lo = Math.min(i1, i2), hi = Math.max(i1, i2);
@@ -23252,53 +23318,80 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <td class="num"><input class="in" id="rla-nr" inputmode="numeric" placeholder="8" style="width:56px"></td><td class="num"><input class="in" id="rla-nc" inputmode="numeric" placeholder="8" style="width:56px"></td>
         <td class="num"><input class="in" id="rla-np" inputmode="numeric" placeholder="giá / ngày" style="width:110px"></td><td></td><td></td><td></td>
         <td style="text-align:right"><button class="btn okb sm" type="button" id="rla-add">Thêm mẫu</button></td></tr></tbody></table></div>
-      <h3 style="margin:14px 0 4px">📱 Kho máy thật</h3>
-      ${dv.length ? (() => {
-        const nOn = dv.filter(x => x.online).length, nRent = dv.filter(x => x.phone_id).length,
-              nRdy = dv.filter(x => x.status === "ready").length, nMaint = dv.filter(x => x.status === "maint").length,
-              nMiss = dv.filter(rlbDevHasMiss).length;
+      ${(() => {
+        const freeDevs = dv.filter(x => !x.phone_id), rentDevs = dv.filter(x => !!x.phone_id);
+        const nFreeOn = freeDevs.filter(x => x.online).length, nRdy = freeDevs.filter(x => x.status === "ready").length,
+              nMaint = freeDevs.filter(x => x.status === "maint").length, nOff = freeDevs.filter(x => x.status === "off").length,
+              nFreeMiss = freeDevs.filter(rlbDevHasMiss).length;
+        const nRentOn = rentDevs.filter(x => x.online).length,
+              nRentAct = rentDevs.filter(x => x.phone && x.phone.status === "active").length;
         const opt = (k, lbl, danger) => `<label style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:8px;border:1px solid ${danger ? "rgba(239,68,68,.4)" : "rgba(120,150,210,.28)"};background:${danger ? "rgba(239,68,68,.08)" : "rgba(120,150,210,.07)"};cursor:pointer;font-size:12.5px;user-select:none"><input type="checkbox" data-rlba="${k}"${RLB.acts[k] ? " checked" : ""} style="width:15px;height:15px;accent-color:var(--blue)"> ${lbl}</label>`;
-        return `<div id="rl-bulk" style="margin:6px 0 8px;padding:10px 12px;border:1px solid var(--line,rgba(120,150,210,.28));border-radius:12px;background:rgba(120,150,210,.05)">
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px">
-            <b id="rlb-cnt" style="margin-right:4px">Đã chọn 0 / ${dv.length} máy</b>
-            <button class="btn ghost sm" type="button" data-rlpick="all">☑ Chọn tất cả</button>
-            <button class="btn ghost sm" type="button" data-rlpick="online">🟢 Online (${nOn})</button>
-            ${nRent ? `<button class="btn ghost sm" type="button" data-rlpick="rented">👤 Đang thuê (${nRent})</button>` : ""}
-            ${nRdy ? `<button class="btn ghost sm" type="button" data-rlpick="ready">✅ Sẵn sàng (${nRdy})</button>` : ""}
-            ${nMaint ? `<button class="btn ghost sm" type="button" data-rlpick="maint">🧹 Cần reset (${nMaint})</button>` : ""}
-            ${nMiss ? `<button class="btn ghost sm" type="button" data-rlpick="miss">⚠ Thiếu việc (${nMiss})</button>` : ""}
-            <button class="btn ghost sm" type="button" data-rlpick="none">✕ Bỏ chọn</button>
+        const freeRows = freeDevs.length ? freeDevs.map(x => {
+          const st = ST[x.status] || [x.status, ""], wiping = !!(x.status === "maint" && x.note && String(x.note).startsWith("⏳"));
+          return `<tr data-rldev="${esc(x.id)}"><td style="width:30px"><input type="checkbox" data-rlsel="${esc(x.id)}"${RLSEL.has(x.id) ? " checked" : ""} aria-label="Chọn ${esc(x.label)}" style="width:16px;height:16px;accent-color:var(--blue)"></td>
+            <td><b>${esc(x.label)}</b><div class="hint">${x.online ? "🟢" : "⚪"} ${esc(ago2(x.last_seen))}${x.battery != null ? ` · 🔋 ${N(x.battery)}%` : ""}</div></td>
+            <td>${esc(mName(x.model_id))}</td><td>${esc(x.node || "—")}<div class="hint">${esc(x.serial || "—")}</div></td>
+            <td><span class="pill ${wiping ? "wt" : st[1]}">${esc(wiping ? "⏳ Đang làm trắng…" : st[0])}</span>${x.status === "maint" && x.ended_at && !wiping ? `<div class="hint">hết thuê ${esc(new Date(x.ended_at).toLocaleString("vi-VN"))} — tự làm trắng về ✅</div>` : ""}${x.note ? `<div class="hint">${esc(x.note)}</div>` : ""}</td>
+            <td style="white-space:nowrap;text-align:right">${x.status !== "ready" ? `<button class="btn okb sm" type="button" data-rlst="ready">✅ Sẵn sàng</button> ` : ""}${x.status !== "maint" ? `<button class="btn ghost sm" type="button" data-rlst="maint">🛠 Bảo trì</button> ` : ""}${x.status !== "off" ? `<button class="btn ghost sm" type="button" data-rlst="off">⛔ Tắt</button> ` : ""}<button class="btn ghost sm" type="button" data-rlren="1">✏️</button> <button class="btn danger sm" type="button" data-rldel="1">🗑️</button></td></tr>${rlChk(x, 6)}`;
+        }).join("") : `<tr><td colspan="6" class="hint" style="text-align:center;padding:14px">${dv.length ? "Mọi máy trong kho đều đang có khách chạy ở cột bên phải." : 'Chưa có máy nào trong kho — cắm điện thoại vào máy chủ, máy sẽ hiện ở mục "Máy đang cắm".'}</td></tr>`;
+        const rentRows = rentDevs.length ? rentDevs.map(x => {
+          const ph = x.phone || {}, reclaiming = !!(ph && ph.status === "cancelling");
+          const expStr = ph.expires_at ? new Date(ph.expires_at).toLocaleString("vi-VN") : "—";
+          const leftStr = ph.expires_at ? trialLeft(ph.expires_at) : "";
+          return `<tr data-rldev="${esc(x.id)}"><td style="width:30px"><input type="checkbox" data-rlsel="${esc(x.id)}"${RLSEL.has(x.id) ? " checked" : ""} aria-label="Chọn ${esc(x.label)}" style="width:16px;height:16px;accent-color:var(--blue)"></td>
+            <td><b>${esc(x.label)}</b><div class="hint">${x.online ? "🟢" : "⚪"} ${esc(ago2(x.last_seen))}${x.battery != null ? ` · 🔋 ${N(x.battery)}%` : ""} · ${esc(mName(x.model_id))}</div><div class="hint">${esc(x.node || "—")} · ${esc(x.serial || "—")}</div></td>
+            <td><b>${esc(ph.user || "?")}</b> · ${esc(ph.name || "")}<div class="hint"><span class="pill ${ph.status === "active" ? "ok" : "wt"}" style="font-size:11px">${esc(ph.status || "rented")}</span></div></td>
+            <td><div>${esc(expStr)}</div>${leftStr ? `<div class="hint">${esc(leftStr)}</div>` : ""}${x.note ? `<div class="hint">${esc(x.note)}</div>` : ""}</td>
+            <td style="white-space:nowrap;text-align:right">${reclaiming ? `<span class="pill wt" style="margin-right:4px">⏳ Đang thu hồi…</span>` : `<button class="btn okb sm" type="button" data-rldays="1" title="Cộng thêm ngày cho khách (không trừ tiền)">➕ Ngày</button> ${ph.status === "active" ? `<a class="btn ghost sm" href="/play.html?id=${encodeURIComponent(x.phone_id)}" target="_blank" rel="noopener" title="Mở xem / điều khiển máy">▶ Xem</a> ` : ""}<button class="btn danger sm" type="button" data-rlreclaim="1" title="Thu hồi máy đang thuê về kho (máy chủ tự dọn dữ liệu khách & tự về Sẵn sàng)">↩️ Thu hồi</button> `}<button class="btn ghost sm" type="button" data-rlren="1">✏️</button></td></tr>${rlChk(x, 5)}`;
+        }).join("") : `<tr><td colspan="5" class="hint" style="text-align:center;padding:18px">Chưa có máy khách nào đang chạy.</td></tr>`;
+        return `<div class="rl-split" id="rl-split">
+          <div class="rl-pane" id="rl-pane-free">
+            <div class="rl-pane-h"><h3>📦 Kho máy (${freeDevs.length})</h3><span class="hint">✅ Sẵn sàng: <b>${nRdy}</b>${nMaint ? ` · 🧹 Cần reset: <b>${nMaint}</b>` : ""}${nOff ? ` · ⛔ Tắt: ${nOff}` : ""}</span></div>
+            ${freeDevs.length ? `<div id="rl-bulk" style="margin:6px 0 8px;padding:10px 12px;border:1px solid var(--line,rgba(120,150,210,.28));border-radius:12px;background:rgba(120,150,210,.05)">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+                <b id="rlb-cnt" style="margin-right:4px">Đã chọn 0 / ${freeDevs.length} máy kho</b>
+                <button class="btn ghost sm" type="button" data-rlpick="free">☑ Chọn kho</button>
+                <button class="btn ghost sm" type="button" data-rlpick="free_on">🟢 Online (${nFreeOn})</button>
+                ${nRdy ? `<button class="btn ghost sm" type="button" data-rlpick="ready">✅ Sẵn sàng (${nRdy})</button>` : ""}
+                ${nMaint ? `<button class="btn ghost sm" type="button" data-rlpick="maint">🧹 Cần reset (${nMaint})</button>` : ""}
+                ${nFreeMiss ? `<button class="btn ghost sm" type="button" data-rlpick="miss">⚠ Thiếu việc (${nFreeMiss})</button>` : ""}
+                <button class="btn ghost sm" type="button" data-rlpick="none_free">✕ Bỏ chọn</button>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                ${opt("lock", "🔒 Khoá màn chính")}
+                ${opt("wipe", "🧹 Làm trắng máy")}
+                ${opt("prep", "🧹 Chuẩn bị lại")}
+                ${opt("pif", "🛡 Ẩn root / Play Integrity")}
+                ${opt("check", "🔄 Kiểm lại")}
+                ${opt("root", "🔓 Root ngay")}
+                <select class="in" id="rlb-st" aria-label="Đổi trạng thái kho hàng loạt" style="width:auto;min-width:155px;padding:4px 8px;font-size:12.5px">
+                  <option value=""${RLB.status === "" ? " selected" : ""}>Trạng thái: Không đổi</option>
+                  <option value="ready"${RLB.status === "ready" ? " selected" : ""}>→ ✅ Sẵn sàng</option>
+                  <option value="maint"${RLB.status === "maint" ? " selected" : ""}>→ 🛠 Bảo trì</option>
+                  <option value="off"${RLB.status === "off" ? " selected" : ""}>→ ⛔ Tắt</option>
+                </select>
+                <button class="btn sm" type="button" id="rlb-run" style="margin-left:auto">▶ Chạy tất</button>
+              </div>
+              <div class="hint" id="rlb-msg" role="status" style="margin-top:6px">${esc(RLB.msg)}</div>
+            </div>` : ""}
+            <div class="tbl"><table id="rl-tbl-free"><thead><tr><th style="width:30px"><input type="checkbox" id="rl-all-free" aria-label="Chọn tất cả máy trong kho" style="width:16px;height:16px;accent-color:var(--blue)"></th><th>Máy</th><th>Mẫu</th><th>Máy chủ</th><th>Trạng thái</th><th></th></tr></thead><tbody>${freeRows}</tbody></table></div>
           </div>
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-            ${opt("lock", "🔒 Khoá màn chính")}
-            ${opt("wipe", "🧹 Làm trắng máy")}
-            ${opt("prep", "🧹 Chuẩn bị lại")}
-            ${opt("pif", "🛡 Ẩn root / Play Integrity")}
-            ${opt("check", "🔄 Kiểm lại")}
-            ${opt("root", "🔓 Root ngay")}
-            ${opt("reclaim", "↩️ Thu hồi & tự làm trắng", 1)}
-            <select class="in" id="rlb-st" aria-label="Đổi trạng thái kho hàng loạt" style="width:auto;min-width:165px;padding:4px 8px;font-size:12.5px">
-              <option value=""${RLB.status === "" ? " selected" : ""}>Trạng thái: Không đổi</option>
-              <option value="ready"${RLB.status === "ready" ? " selected" : ""}>→ ✅ Sẵn sàng</option>
-              <option value="maint"${RLB.status === "maint" ? " selected" : ""}>→ 🛠 Bảo trì</option>
-              <option value="off"${RLB.status === "off" ? " selected" : ""}>→ ⛔ Tắt</option>
-            </select>
-            <button class="btn ghost sm" type="button" id="rlb-days" title="Cộng thêm ngày cho các máy đang thuê đã chọn (không trừ tiền)" style="margin-left:auto">➕ Cộng ngày</button>
-            <button class="btn sm" type="button" id="rlb-run">▶ Chạy tất</button>
+          <div class="rl-pane" id="rl-pane-rent">
+            <div class="rl-pane-h"><h3>👤 Máy khách đang chạy (${rentDevs.length})</h3><span class="hint">🟢 Đang chạy: <b>${nRentAct}</b>${rentDevs.length > nRentAct ? ` · khác: ${rentDevs.length - nRentAct}` : ""}</span></div>
+            <div id="rl-rent-bar" style="margin:6px 0 8px;padding:10px 12px;border:1px solid var(--line,rgba(120,150,210,.28));border-radius:12px;background:rgba(120,150,210,.05)">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <b id="rlr-cnt" style="margin-right:4px">Đã chọn 0 / ${rentDevs.length} máy đang chạy</b>
+                ${rentDevs.length ? `<button class="btn ghost sm" type="button" data-rlpick="rented">☑ Chọn tất cả</button>
+                <button class="btn ghost sm" type="button" data-rlpick="rent_on">🟢 Online (${nRentOn})</button>
+                <button class="btn ghost sm" type="button" data-rlpick="none_rent">✕ Bỏ chọn</button>` : ""}
+                <button class="btn okb sm" type="button" id="rlb-days" title="Cộng thêm ngày cho các máy đang thuê đã chọn (không trừ tiền)" style="margin-left:auto">➕ Cộng ngày</button>
+                <button class="btn danger sm" type="button" id="rlb-reclaim" title="Thu hồi các máy đang thuê đã chọn về kho (tự làm trắng & tự về Sẵn sàng)">↩️ Thu hồi & làm trắng</button>
+              </div>
+            </div>
+            <div class="tbl"><table id="rl-tbl-rent"><thead><tr><th style="width:30px"><input type="checkbox" id="rl-all-rent" aria-label="Chọn tất cả máy khách đang chạy" style="width:16px;height:16px;accent-color:var(--blue)"></th><th>Máy</th><th>Khách</th><th>Hết hạn</th><th></th></tr></thead><tbody>${rentRows}</tbody></table></div>
           </div>
-          <div class="hint" id="rlb-msg" role="status" style="margin-top:6px">${esc(RLB.msg)}</div>
         </div>`;
-      })() : ""}
-      <div class="tbl"><table><thead><tr><th style="width:30px"><input type="checkbox" id="rl-all" aria-label="Chọn tất cả máy thật" style="width:16px;height:16px;accent-color:var(--blue)"></th><th>Máy</th><th>Mẫu</th><th>Máy chủ · số máy</th><th>Trạng thái</th><th>Khách / hạn</th><th></th></tr></thead><tbody>
-      ${dv.length ? dv.map(x => { const st = ST[x.status] || [x.status, ""], ph = x.phone, reclaiming = !!(ph && ph.status === "cancelling"), wiping = !!(x.status === "maint" && x.note && String(x.note).startsWith("⏳"));
-        return `<tr data-rldev="${esc(x.id)}"><td style="width:30px"><input type="checkbox" data-rlsel="${esc(x.id)}"${RLSEL.has(x.id) ? " checked" : ""} aria-label="Chọn ${esc(x.label)}" style="width:16px;height:16px;accent-color:var(--blue)"></td>
-          <td><b>${esc(x.label)}</b><div class="hint">${x.online ? "🟢" : "⚪"} ${esc(ago2(x.last_seen))}${x.battery != null ? ` · 🔋 ${N(x.battery)}%` : ""}</div></td>
-          <td>${esc(mName(x.model_id))}</td><td>${esc(x.node || "—")}<div class="hint">${esc(x.serial || "—")}</div></td>
-          <td><span class="pill ${wiping ? "wt" : st[1]}">${esc(wiping ? "⏳ Đang làm trắng…" : st[0])}</span>${x.status === "maint" && x.ended_at && !wiping ? `<div class="hint">hết thuê ${esc(new Date(x.ended_at).toLocaleString("vi-VN"))} — tự làm trắng hoặc bấm 🧹 Làm trắng máy</div>` : ""}${x.note ? `<div class="hint">${esc(x.note)}</div>` : ""}</td>
-          <td>${ph ? `<b>${esc(ph.user || "?")}</b> · ${esc(ph.name || "")}<div class="hint">${esc(ph.status)}${ph.expires_at ? " · hết hạn " + esc(new Date(ph.expires_at).toLocaleString("vi-VN")) : ""}</div>` : '<span class="hint">—</span>'}</td>
-          <td style="white-space:nowrap;text-align:right">${x.phone_id ? (reclaiming ? `<span class="pill wt" style="margin-right:4px">⏳ Đang thu hồi…</span>` : `<button class="btn ghost sm" type="button" data-rldays="1" title="Cộng thêm ngày cho khách (không trừ tiền)">➕ Ngày</button> <button class="btn danger sm" type="button" data-rlreclaim="1" title="Thu hồi máy đang thuê về kho (máy chủ tự dọn dữ liệu khách)">↩️ Thu hồi</button> `) : `${x.status !== "ready" ? `<button class="btn okb sm" type="button" data-rlst="ready">✅ Sẵn sàng</button> ` : ""}${x.status !== "maint" ? `<button class="btn ghost sm" type="button" data-rlst="maint">🛠 Bảo trì</button> ` : ""}${x.status !== "off" ? `<button class="btn ghost sm" type="button" data-rlst="off">⛔ Tắt</button> ` : ""}`}
-            <button class="btn ghost sm" type="button" data-rlren="1">✏️</button>${x.phone_id ? "" : ` <button class="btn danger sm" type="button" data-rldel="1">🗑️</button>`}</td></tr>${rlChk(x)}`; }).join("")
-        : `<tr><td colspan="7" class="hint" style="text-align:center;padding:14px">Chưa có máy nào trong kho — cắm điện thoại vào máy chủ (xem hướng dẫn dưới), máy sẽ hiện ở mục "Máy đang cắm".</td></tr>`}</tbody></table></div>
+      })()}
       <h3 style="margin:14px 0 4px">🔌 Máy đang cắm, chưa thêm vào kho${seen.length ? ` (${seen.length})` : ""}</h3>
       <div class="rlk" id="rlk">
         <select class="in" id="rlk-node" aria-label="Máy chủ đang cắm máy thật">${rlkNodes(dv, seen).map(x => `<option value="${esc(x.id)}"${x.id === RLK.node ? " selected" : ""}>${esc(x.name)}${x.n ? ` · ${x.n} máy` : ""}</option>`).join("") || '<option value="">(chưa có máy chủ)</option>'}</select>
@@ -23318,7 +23411,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         : `<tr><td colspan="4" class="hint" style="text-align:center;padding:12px">Chưa thấy điện thoại nào đang cắm (máy chủ báo mỗi 30 giây).</td></tr>`}</tbody></table></div>
       <div class="hint" style="margin-top:8px">🔌 <b>Cắm máy</b>: cáp USB vào máy chủ (cài CloudBlue bản 28/11e trở lên) → trên điện thoại bật <b>Tuỳ chọn nhà phát triển › Gỡ lỗi USB</b>, bấm <b>Cho phép</b> (tick "luôn cho phép") → sau ~30 giây máy hiện ở mục trên.
         Nên tắt khoá màn hình (không đặt mật khẩu). Máy chủ chỉ để cắm điện thoại (không chạy giả lập): bấm "Ngừng nhận máy" ở thẻ máy chủ — máy thật vẫn giao bình thường.
-        Khách trả máy → máy chủ tự gỡ app + xoá file của khách, máy về 🧹 Cần reset: khôi phục cài đặt gốc nếu cần rồi bấm ✅ Sẵn sàng.<br>
+        Khách trả máy → máy chủ tự gỡ app + xoá tài khoản + xoá file, tự kiểm đạt và tự về ✅ Sẵn sàng A→Z (nếu có lỗi chưa xử lý được mới báo ở cột Trạng thái).<br>
         📦 <b>Box phone / nhiều máy</b>: cắm nguồn + cáp USB của box vào máy chủ → mọi máy hiện cùng lúc → bấm <b>🛠 Kiểm + chuẩn bị</b> (biết từng máy Android mấy, còn thiếu gì) → tạo mẫu cho từng bản Android (10 · 12 · 15) ở bảng Mẫu máy → <b>➕ Thêm tất cả vào kho</b>.</div>`;
     rlkWire();
     rlbWire();
