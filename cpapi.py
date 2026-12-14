@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121415 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121502 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -3955,11 +3955,18 @@ class H(BaseHTTPRequestHandler):
                     if res.get("action"):
                         lines.append("👉 " + res["action"])
                     for it in (res.get("items") or ()):
-                        lines.append(
-                            f"  • [{it.get('serial')}] {it.get('model') or '?'} · ADB:{it.get('via')} · "
-                            f"net:{it.get('net_via')} eth0:{it.get('eth0') or '-'} tcp:{it.get('adb_tcp_port') or 0} "
-                            f"usb:{it.get('usb_state') or '-'} hw:{it.get('hw_board') or '?'}/{it.get('hw_bootloader') or '?'}"
-                        )
+                        st_it = it.get("state") or "device"
+                        if st_it != "device":
+                            lines.append(
+                                f"  • [{it.get('serial')}] {it.get('model') or '?'} · ADB:{it.get('via')} · "
+                                f"trạng thái:{st_it} ({'chưa cấp quyền ADB cho máy chủ này' if st_it == 'unauthorized' else 'ngoại tuyến'})"
+                            )
+                        else:
+                            lines.append(
+                                f"  • [{it.get('serial')}] {it.get('model') or '?'} · ADB:{it.get('via')} · "
+                                f"net:{it.get('net_via')} eth0:{it.get('eth0') or '-'} tcp:{it.get('adb_tcp_port') or 0} "
+                                f"usb:{it.get('usb_state') or '-'} hw:{it.get('hw_board') or '?'}/{it.get('hw_bootloader') or '?'}"
+                            )
                     JOBS[j]["out"] = "\n".join(lines)
                     JOBS[j]["data"] = res
                     return res.get("summary") or "Đã kiểm tra Box P30 LAN."

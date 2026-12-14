@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121404
+# cb-gen: 2026121502
 # =====================================================================================================
 #  maythat.py — 📱 KẾT NỐI · KIỂM · CHUẨN BỊ ĐIỆN THOẠI THẬT / BOX PHONE (BlueReal) — CloudBlue 03/12l
 #
@@ -366,11 +366,13 @@ def main(argv=None):
         if only and not re.fullmatch(SERIAL_RX, only): raise ValueError("Số máy không hợp lệ.")
         adb = adb_exe()
         if not adb: raise ValueError("Không tìm thấy adb trên máy chủ này (C:\\blue\\platform-tools) — chạy Cập nhật máy chủ / lệnh A trước.")
-        if "--lan" in a or (not web and str(conf().get("REAL_LAN", "1")).strip().lower() not in ("0", "false", "off")):
+        if "--lan" in a or not web:
             try:
                 if B not in sys.path: sys.path.insert(0, B)
                 import reallan as _rl
-                _rl.scan_and_connect(cfg=conf(), adb_exe=adb, home=B, full=True, log=say if "--lan" in a else None)
+                _c_mt = conf()
+                if "--lan" in a or _rl.lan_cfg(_c_mt).get("on"):
+                    _rl.scan_and_connect(cfg=_c_mt, adb_exe=adb, home=B, full=True, log=say if "--lan" in a else None)
             except Exception:
                 pass
         if "--theo-doi" in a: watch(adb, apply); return 0
