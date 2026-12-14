@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121504
+# cb-gen: 2026121505
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -988,16 +988,32 @@ def real_busy_clear(path: str, serial: str):
 # 14/12e · Ẩn root & Play Integrity trên máy thật (sửa lỗi game báo rooted / unverified)
 # ---------------------------------------------------------------------------
 
+_RP_MTIME = {}
+
+
 def _load_realphone():
+    import importlib
+    mod = None
     try:
         import realphone as _rp
-        return _rp
+        mod = _rp
     except Exception:
         try:
             from windows import realphone as _rp
-            return _rp
+            mod = _rp
         except Exception:
             return None
+    try:
+        fp = getattr(mod, "__file__", "") or ""
+        if fp and os.path.isfile(fp):
+            mt = os.path.getmtime(fp)
+            prev = _RP_MTIME.get(fp)
+            if prev is not None and mt != prev:
+                mod = importlib.reload(mod)
+            _RP_MTIME[fp] = mt
+    except Exception:
+        pass
+    return mod
 
 
 def real_integrity_status(sh) -> dict:
