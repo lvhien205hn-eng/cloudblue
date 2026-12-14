@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121404
+# cb-gen: 2026121408
 # bang-may-that.pyw — 08/12a · 14/12d · BẢNG MÁY CHỦ MÁY THẬT trên máy tính cá nhân (MAY_CHINH=1, EMU=none — ví dụ win90) + tích hợp Box P30 LAN.
 #   • Gộp 4 tab trong 1 cửa sổ: 🖥 Máy chủ & dịch vụ · 📱 Nhận diện & Cài máy (nhúng cai-may-that) · 💿 ROM & Root · 🌐 Box P30 LAN
 #   • Bật / tắt / bật lại 3 dịch vụ (cpapi · cloudphoned · bluestream) + đường hầm Cloudflare, nhật ký ghi tiếp vào logs/<dịch vụ>.log
@@ -32,6 +32,8 @@ UPDATE_FILES = (
     ("windows/maythat.py", "maythat.py"),
     ("windows/cai-may-that.pyw", "cai-may-that.pyw"),
     ("windows/bang-may-that.pyw", "bang-may-that.pyw"),
+    ("windows/panel.py", "panel.py"),
+    ("windows/setup.ps1", "setup.ps1"),
     ("cloudphoned.py", "cloudphoned.py"),
     ("cpapi.py", "cpapi.py"),
     ("windows/bluestream.py", "bluestream.py"),
@@ -366,7 +368,7 @@ def romtool_entry(cfg, finder=None):
 
 # ---------------------------------------------------------------- giao diện
 class App:
-    def __init__(self, auto=False, start_min=False):
+    def __init__(self, auto=False, start_min=False, post_update=False):
         self.c = conf(); self.db = Db(self.c); self.st = state_load()
         self.st.setdefault("want", True)
         self.procs = {n: [] for n, *_ in SVCS}; self.dead_since = {}; self.busy = False; self.last_db = 0.0; self.rlock = threading.Lock()
@@ -412,7 +414,8 @@ class App:
         btn("↻ Bật lại", lambda: self.run_bg(self.restart_all), "#6366f1")
         btn("🧰 Nhận diện & Cài máy", lambda: self.nb.select(self.tab_cai), "#0ea5e9")
         btn("🌐 Box P30 LAN", lambda: self.nb.select(self.tab_lan), "#0891b2")
-        btn("🔄 Cập nhật", self.act_update_software, "#d97706")
+        btn("🛡 Ẩn root & Play Integrity", self.act_integrity_all, "#2563eb")
+        btn("🔄 Cập nhật & A→Z", self.act_update_software, "#d97706")
         btn("📂 Nhật ký", lambda: os.startfile(LOGS) if os.path.isdir(LOGS) else None, "#334155")
         btn("🌍 Admin", lambda: webbrowser.open("https://cloudblue.vn/"), "#334155")
         self.v_auto = tk.BooleanVar(value=os.path.isfile(STARTUP_LNK))
@@ -462,7 +465,10 @@ class App:
         self.say(f"Bảng máy thật {VER} · thư mục {B} · python {PY}")
         if self.caimay_err: self.say(f"⚠ Không nhúng được cai-may-that.pyw: {self.caimay_err}")
         if not self.db.ok(): self.say("⚠ cloudphone.conf thiếu SUPABASE_URL / khoá dịch vụ — không đọc được kho máy và chế độ cho thuê")
-        if auto:
+        if post_update:
+            self.say("♻ Bảng Máy Thật bản mới đã mở → tự động chạy tiếp A→Z (dịch vụ + Box P30 LAN + 🛡 Ẩn root & Play Integrity)…")
+            self.r.after(800, lambda: self.run_bg(lambda: self._run_post_update_az(relaunch_done=True)))
+        elif auto:
             if self.st.get("want", True):
                 self.say("Mở máy → tự bật dịch vụ…"); self.run_bg(self.start_all)
             else:
@@ -748,11 +754,80 @@ class App:
             self.r.after(0, lambda m=msg: self.lan_status_lbl.config(text=m, fg=OK))
         self.run_bg(w)
 
+    def _run_real_az(self, reboot_idle=True):
+        """14/12i · #157 · Tự chạy A→Z máy thật (Box P30 LAN + cbguard + 🛡 Ẩn root & Play Integrity) cho toàn bộ máy thật đang nối."""
+        import importlib
+        try:
+            import realtools as _rt
+            _rt = importlib.reload(_rt)
+        except Exception as e:
+            self.say(f"✗ Không nạp được realtools.py: {e}")
+            return {"ok": False, "msg": str(e)}
+        return _rt.real_az_all(
+            B,
+            adb=ADB,
+            cfg=conf(),
+            log=self.say,
+            include_pif=True,
+            reboot_idle=reboot_idle,
+        )
+
+    def _run_post_update_az(self, changed=None, bak_dir="", relaunch_done=False):
+        """14/12i · #157 · Chạy tiếp trọn bộ A→Z sau khi cập nhật: bật/khởi động lại 3 dịch vụ → quét Box P30 LAN → cbguard + 🛡 Ẩn root & Play Integrity."""
+        self.c = conf()
+        self.say("🚀 [A→Z 1/3] Khởi động lại dịch vụ CloudBlue với bản mới nhất…")
+        self.restart_all()
+        time.sleep(2)
+        self.say("🚀 [A→Z 2/3] Quét Box P30 LAN & tự xử lý cbguard + 🛡 Ẩn root & Play Integrity cho toàn bộ máy thật…")
+        az = self._run_real_az(reboot_idle=True)
+        self.say("🚀 [A→Z 3/3] Hoàn tất kiểm tra & đồng bộ trạng thái bảng.")
+        self.last_db = 0
+        summary = (
+            (f"Đã cập nhật {len(changed)} tệp:\n• " + "\n• ".join(changed) + (f"\n(Bản cũ: {bak_dir})\n\n" if bak_dir else "\n\n") if changed else
+             ("Bảng bản mới đã khởi chạy lại và hoàn tất A→Z!\n\n" if relaunch_done else "Phần mềm đã ở bản mới nhất — đã tự chạy xong A→Z!\n\n"))
+            + az.get("msg", "")
+        )
+        self.r.after(0, lambda n=summary: messagebox.showinfo("Cập nhật & A→Z xong", n))
+
+    def _relaunch_post_update(self):
+        """14/12i · Tự đóng bản cũ & mở bản mới kèm --post-update để chạy tiếp A→Z trong code mới."""
+        exe = PYW if os.path.isfile(PYW) else PY
+        release_single_instance()
+        try:
+            subprocess.Popen(
+                [exe, os.path.abspath(__file__), "--post-update"],
+                cwd=B, env=svc_env(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                close_fds=True, creationflags=(0x00000008 | 0x00000200),
+            )
+            self.r.after(200, lambda: (self.r.destroy(), os._exit(0)))
+            return True
+        except Exception as e:
+            self.say(f"⚠ Không tự mở lại bảng mới ({e}) — tiếp tục chạy A→Z ngay trong bảng hiện tại…")
+            return False
+
+    def act_integrity_all(self):
+        if not messagebox.askyesno(
+            "🛡 Ẩn root & Play Integrity (tất cả máy thật)",
+            "Tự động quét USB + Box P30 LAN và chạy trọn bộ cho TẤT CẢ điện thoại thật đã root:\n"
+            "• Cập nhật cbguard + che bootloader/Knox (resetprop)\n"
+            "• Bật Magisk Zygisk + Enforce DenyList cho mọi app/game chưa cấp root\n"
+            "• Cài / làm mới PlayIntegrityFork & vân tay Play Integrity\n"
+            "• Máy đang có khách thuê được giữ nguyên phiên (không khởi động lại).\n\nBắt đầu ngay?",
+        ):
+            return
+        def w():
+            az = self._run_real_az(reboot_idle=True)
+            self.r.after(0, lambda m=az.get("msg", "Xong"): messagebox.showinfo("🛡 Ẩn root & Play Integrity", m))
+        self.run_bg(w)
+
     def act_update_software(self):
         if not messagebox.askyesno(
-            "Cập nhật phần mềm CloudBlue Máy Thật",
-            "Tải bản mới nhất từ GitHub (gồm tích hợp Box P30 LAN, realphone, cloudphoned, cpapi, bluestream, bảng máy thật), "
-            "sao lưu bản cũ vào thư mục logs rồi khởi động lại 3 dịch vụ?",
+            "Cập nhật & Tự chạy A→Z (CloudBlue Máy Thật)",
+            "Tải bản mới nhất từ GitHub (gồm realphone, realtools, reallan, panel, setup.ps1, cloudphoned, cpapi, bluestream, bảng máy thật), "
+            "sao lưu bản cũ vào logs rồi TỰ ĐỘNG chạy A→Z:\n"
+            "• Khởi động lại dịch vụ\n"
+            "• Tự quét Box P30 LAN + cập nhật cbguard\n"
+            "• Tự xử lý 🛡 Ẩn root & Play Integrity cho toàn bộ máy thật đang cắm?",
         ):
             return
 
@@ -768,6 +843,8 @@ class App:
                     data = fetch_github_file(rel, self.c)
                     if local.endswith((".py", ".pyw")):
                         ast.parse(data.decode("utf-8-sig"))
+                    elif local.endswith(".ps1") and len(data) < 5000:
+                        raise ValueError("setup.ps1 tải về quá ngắn")
                     dst = os.path.join(B, local)
                     old = open(dst, "rb").read() if os.path.isfile(dst) else None
                     if old == data:
@@ -784,16 +861,15 @@ class App:
                     self.say(f"  ✓ đã cập nhật {local} ({len(data):,} byte)")
                 except Exception as e:
                     self.say(f"  ✗ lỗi tải {local}: {e}")
-            if not changed:
-                self.say("✓ Máy chủ đã đang ở bản mới nhất — không cần thay tệp nào.")
-                self.r.after(0, lambda: messagebox.showinfo("Cập nhật CloudBlue", "Máy chủ đã đang ở bản mới nhất!"))
-                return
-            self.say(f"✓ Đã cập nhật {len(changed)} tệp (bản cũ lưu ở {bak_dir}) → khởi động lại dịch vụ…")
-            self.restart_all()
-            note = (f"Đã cập nhật xong {len(changed)} tệp:\n• " + "\n• ".join(changed)
-                    + f"\n\nBản cũ sao lưu tại:\n{bak_dir}"
-                    + ("\n\n⚠ Bảng Máy Thật vừa có bản mới — hãy đóng (chọn Không khi hỏi thu nhỏ) rồi mở lại lối tắt « CloudBlue Máy Thật » để dùng giao diện mới." if self_changed else ""))
-            self.r.after(0, lambda n=note: messagebox.showinfo("Cập nhật xong", n))
+            if self_changed:
+                self.say(f"✓ Đã cập nhật {len(changed)} tệp (gồm bang-may-that.pyw) → tự mở lại bảng bản mới để chạy tiếp A→Z…")
+                if self._relaunch_post_update():
+                    return
+            if changed:
+                self.say(f"✓ Đã cập nhật {len(changed)} tệp (bản cũ lưu ở {bak_dir}) → bắt đầu tự chạy A→Z…")
+            else:
+                self.say("✓ Phần mềm đã đang ở bản mới nhất → tự chạy A→Z (dịch vụ + Box P30 LAN + 🛡 Ẩn root & Play Integrity)…")
+            self._run_post_update_az(changed=changed, bak_dir=bak_dir)
         self.run_bg(w)
 
     # ---- tiện ích
@@ -970,12 +1046,30 @@ class App:
         else: self.r.destroy()
 
 
+_MUTEX_H = None
+
+
 def single_instance():
+    global _MUTEX_H
     try:
         h = ctypes.windll.kernel32.CreateMutexW(None, False, "CloudBlueBangMayThat")
-        return not (h and ctypes.windll.kernel32.GetLastError() == 183)
+        if h and ctypes.windll.kernel32.GetLastError() == 183:
+            ctypes.windll.kernel32.CloseHandle(h)
+            return False
+        _MUTEX_H = h
+        return True
     except Exception:
         return True
+
+
+def release_single_instance():
+    global _MUTEX_H
+    try:
+        if _MUTEX_H:
+            ctypes.windll.kernel32.CloseHandle(_MUTEX_H)
+            _MUTEX_H = None
+    except Exception:
+        pass
 
 
 def install_shortcuts():
@@ -990,9 +1084,17 @@ def install_shortcuts():
 if __name__ == "__main__":
     if "--lap-dat" in sys.argv:
         print(install_shortcuts()); sys.exit(0)
-    if not single_instance():
-        try:
-            r = tk.Tk(); r.withdraw(); messagebox.showinfo("CloudBlue", "Bảng máy thật đang mở rồi (xem thanh tác vụ).")
-        except Exception: pass
+    _post_upd = "--post-update" in sys.argv
+    _got = False
+    for _ in range(16 if _post_upd else 1):
+        if single_instance():
+            _got = True; break
+        if _post_upd:
+            time.sleep(0.5)
+    if not _got:
+        if not _post_upd:
+            try:
+                r = tk.Tk(); r.withdraw(); messagebox.showinfo("CloudBlue", "Bảng máy thật đang mở rồi (xem thanh tác vụ).")
+            except Exception: pass
         sys.exit(0)
-    App(auto="--auto" in sys.argv, start_min="--min" in sys.argv).r.mainloop()
+    App(auto="--auto" in sys.argv, start_min="--min" in sys.argv, post_update=_post_upd).r.mainloop()

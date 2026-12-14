@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121405
+# cb-gen: 2026121408
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -1157,7 +1157,7 @@ class App:
             self.mb.showinfo("Chưa chọn máy", "Chọn 1 máy trong bảng trước."); return
         if self.auto:
             self.auto = None; self.say("⏹ Đã dừng « Tự làm hết »."); self.btn_auto.config(text="🛠 Tự làm hết việc còn thiếu"); return
-        self.auto = {"serial": self.selected_serial, "last": None, "rep": 0, "t": 0, "t0": time.time(), "rom_open": False, "n": 0}
+        self.auto = {"serial": self.selected_serial, "last": None, "rep": 0, "t": 0, "t0": time.time(), "rom_open": False, "pif_done": False, "n": 0}
         self.btn_auto.config(text="⏹ Dừng tự làm")
         self.say(f"🛠 Tự làm hết cho {self.selected_serial} — mỗi việc làm xong công cụ tự kiểm lại rồi làm việc kế tiếp.")
         self._auto_step()
@@ -1181,6 +1181,13 @@ class App:
         self.selected_serial = sr
         ck = tool_checklist(info, self.romtool_dir or "", (self.c.get("ROM_REPO") or "").strip())
         act, msg = auto_next_step(info, ck, self.db.ok())
+        if act in ("verify", "done") and info.get("rooted") and not a.get("pif_done") and not (info.get("db") or {}).get("phone_id"):
+            a["pif_done"] = True
+            a["n"] += 1
+            a["last"] = "pif"
+            self.say(f"🛠 Bước {a['n']}: 🛡 Cài ẩn root & Play Integrity (Zygisk + DenyList + PlayIntegrityFork + resetprop)")
+            self.act_integrity(ask=False)
+            return
         if act == "done":
             return self._auto_stop(f"✅ {info.get('display') or sr}: xong hết — máy sẵn sàng.")
         if act == "manual":
@@ -1388,15 +1395,16 @@ class App:
 
         threading.Thread(target=_worker, daemon=True).start()
 
-    # ---- 14/12e · Nút 🛡 Ẩn root & Play Integrity ----
-    def act_integrity(self):
+    # ---- 14/12e · 14/12i · Nút 🛡 Ẩn root & Play Integrity ----
+    def act_integrity(self, ask: bool = True):
         info = self.devices.get(self.selected_serial)
         if not info or not info.get("rooted"):
-            self.mb.showwarning("Chưa đủ điều kiện", "Chọn 1 điện thoại thật đã root Magisk (đang online) rồi bấm lại.")
+            if ask:
+                self.mb.showwarning("Chưa đủ điều kiện", "Chọn 1 điện thoại thật đã root Magisk (đang online) rồi bấm lại.")
             return
         serial = info["serial"]
         target = _resolve_adb_serial(serial)
-        if not self.mb.askyesno(
+        if ask and not self.mb.askyesno(
             "Ẩn root & Play Integrity",
             f"Cài PlayIntegrityFork + bật Zygisk / Enforce DenyList + che bootloader/Knox cho {info['display']} ({serial})?\n\n"
             "• Tự ẩn root khỏi mọi game / app chưa cấp quyền root\n"

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121405 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121408 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  panel.py — BẢNG ĐIỀU KHIỂN CloudBlue trên Windows (LDPlayer 9 · MuMu · MEmu)
 #  Mở: bấm đúp biểu tượng "BlueRoblox" trên Desktop  (hoặc: pythonw C:\blue\panel.py)
@@ -38,8 +38,9 @@ def raw_candidates(base, path):
     return urls
 
 def _setup_ps_cmd():
-    """05/12 · 14/12e · lệnh PowerShell tải setup.ps1 theo REPO_RAW (quay về main nếu nhánh mất) + truyền CB_REPO_RAW.
-    14/12e: Windows 10 1511 / Server 2016 KHÔNG có curl.exe → tự thử curl.exe (nếu có) → Invoke-WebRequest (TLS 1.2) → Python OpenSSL."""
+    """05/12 · 14/12e · 14/12i · lệnh PowerShell tải setup.ps1 theo REPO_RAW (quay về main nếu nhánh mất) + truyền CB_REPO_RAW.
+    14/12e/i: Windows 10 1511 / Server 2016 KHÔNG có curl.exe → tự thử curl.exe (nếu có) → Invoke-WebRequest (TLS 1.2) → Python OpenSSL.
+    Tải vào setup.ps1.tmp trước khi thay để không bao giờ mất C:\\blue\\setup.ps1 nếu mạng chập chờn."""
     base = repo_raw(conf())
     m = _REPO_RAW_RX.fullmatch(base)
     br = m.group(1) if m else "main"
@@ -50,6 +51,7 @@ def _setup_ps_cmd():
         "$ProgressPreference = 'SilentlyContinue'",
         "try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}",
         f"$env:CB_REPO_RAW = '{base}'",
+        "New-Item -ItemType Directory -Force C:\\blue | Out-Null",
         "function _CbGet($u, $o, $raw) {",
         "  if (Get-Command curl.exe -ErrorAction SilentlyContinue) {",
         "    if ($raw) { & curl.exe -fsSL -H 'Accept: application/vnd.github.raw' -H 'User-Agent: BlueRoblox' -o $o $u 2>$null }",
@@ -71,19 +73,28 @@ def _setup_ps_cmd():
         "    & $py -c $hc $u $o $(if ($raw) { '1' } else { '0' }) 2>$null",
         "  }",
         "}",
-        "if ((Test-Path C:\\blue\\setup.ps1) -and (Get-Item C:\\blue\\setup.ps1).Length -ge 5000) { Copy-Item -Force C:\\blue\\setup.ps1 C:\\blue\\setup.ps1.bak -ErrorAction SilentlyContinue }",
-        "Remove-Item C:\\blue\\setup.ps1 -Force -ErrorAction SilentlyContinue",
+        "$tmp = 'C:\\blue\\setup.ps1.tmp'",
+        "Remove-Item $tmp -Force -ErrorAction SilentlyContinue",
     ]
     brs = [br, "main"] if br != "main" else ["main"]
     for b, ru in zip(brs, cands):
         lines.append(
-            f"if (-not (Test-Path C:\\blue\\setup.ps1) -or (Get-Item C:\\blue\\setup.ps1).Length -lt 5000) {{ "
-            f"_CbGet 'https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/windows/setup.ps1?ref={b}' 'C:\\blue\\setup.ps1' $true }}"
+            f"if (-not (Test-Path $tmp) -or (Get-Item $tmp).Length -lt 5000) {{ "
+            f"_CbGet 'https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/windows/setup.ps1?ref={b}' $tmp $true }}"
         )
         lines.append(
-            f"if (-not (Test-Path C:\\blue\\setup.ps1) -or (Get-Item C:\\blue\\setup.ps1).Length -lt 5000) {{ "
-            f"_CbGet '{ru}?t={ts}' 'C:\\blue\\setup.ps1' $false }}"
+            f"if (-not (Test-Path $tmp) -or (Get-Item $tmp).Length -lt 5000) {{ "
+            f"_CbGet '{ru}?t={ts}' $tmp $false }}"
         )
+    lines.append(
+        "if ((Test-Path $tmp) -and (Get-Item $tmp).Length -ge 5000) { "
+        "if ((Test-Path C:\\blue\\setup.ps1) -and (Get-Item C:\\blue\\setup.ps1).Length -ge 5000) { Copy-Item -Force C:\\blue\\setup.ps1 C:\\blue\\setup.ps1.bak -ErrorAction SilentlyContinue }; "
+        "Move-Item -Force $tmp C:\\blue\\setup.ps1 }"
+    )
+    lines.append(
+        "if (-not (Test-Path C:\\blue\\setup.ps1) -or (Get-Item C:\\blue\\setup.ps1).Length -lt 5000) { "
+        "if ((Test-Path C:\\blue\\setup.ps1.bak) -and (Get-Item C:\\blue\\setup.ps1.bak).Length -ge 5000) { Copy-Item -Force C:\\blue\\setup.ps1.bak C:\\blue\\setup.ps1 } }"
+    )
     lines.append(
         "if (-not (Test-Path C:\\blue\\setup.ps1) -or (Get-Item C:\\blue\\setup.ps1).Length -lt 5000) { "
         "Write-Host 'LOI: Khong tai duoc C:\\blue\\setup.ps1 tu GitHub (kiem tra mang / TLS 1.2).' -ForegroundColor Red; exit 1 }"
@@ -506,7 +517,9 @@ class Svc:
     def alive(self): return bool(self.p and self.p.poll() is None)
 
 class App:
-    def __init__(self, auto=False):
+    def __init__(self, auto=False, post_update=False, lock_sock=None):
+        self._lock_sock = lock_sock
+        self._self_sig = self._file_sig(os.path.abspath(__file__))
         self.q = queue.Queue()
         r = self.root = tk.Tk(); r.title("CloudBlue — Bảng điều khiển máy chủ Windows"); r.geometry("1100x720"); r.configure(bg=BG)
         r.minsize(900, 600)
@@ -558,6 +571,7 @@ class App:
         btn("🙈 Ẩn cửa sổ giả lập", lambda: self.job("Cho cửa sổ giả lập chạy ngầm", [PY, "phonectl.py", "hide"]))
         btn("🧹 Dọn giả lập thừa", self.cleanup, "#3a2a10", "#ffd9a0")
         btn("⚡ Tối ưu Windows", self.optimize)
+        btn("🛡 Ẩn root / Play Integrity", self.real_integrity_az, "#1b4332", "#b7e4c7")
         btn("🛣 Đường thẳng (ít trễ)", self.fast_setup)
         btn("🔑 Tự đăng nhập + tự chạy", self.autologon, "#2a2350", "#d9ccff")
         btn("⏻ Thoát hẳn", self.quit_all, "#3a2030", "#ffb3bb")
@@ -580,9 +594,10 @@ class App:
             r.protocol("WM_SAVE_YOURSELF", self.on_winoff)
             ctypes.windll.kernel32.SetProcessShutdownParameters(0x3FF, 0)     # bảng được Windows báo TRƯỚC các chương trình khác (giả lập còn chạy)
         except Exception: pass
-        if auto: r.after(1500, self.boot_auto)          # Windows khởi động lại → tự bật A→Z
+        if post_update: r.after(1200, lambda: self.auto(skip_install=True))
+        elif auto: r.after(1500, self.boot_auto)        # Windows khởi động lại → tự bật A→Z
         else: r.after(4000, self._auto_if_idle)         # 14/11: bảng mở KHÔNG kèm --auto mà chưa chạy gì → cũng tự bật A→Z
-        if not conf().get("EMU") and not may_chinh() and not auto: r.after(1200, self.choose_emu)    # lần đầu: hỏi máy chủ này chạy LDPlayer hay MuMu/MEmu/không giả lập
+        if not conf().get("EMU") and not may_chinh() and not auto and not post_update: r.after(1200, self.choose_emu)    # lần đầu: hỏi máy chủ này chạy LDPlayer hay MuMu/MEmu/không giả lập
 
     # ---------- nhật ký ----------
     def say(self, tab, line): self.q.put((tab, line))
@@ -952,15 +967,109 @@ Write-Host '[OK] Khong ngu, khong tat man hinh'
         if wait: return go()
         threading.Thread(target=go, daemon=True).start()
 
+    @staticmethod
+    def _file_sig(path):
+        try:
+            st = os.stat(path)
+            return (int(st.st_mtime), int(st.st_size))
+        except OSError:
+            return None
+
+    def _run_real_az(self, reboot_idle=True, tab="Việc đang làm"):
+        """14/12i · #157 · Tự chạy A→Z máy thật (Box P30 LAN + cbguard + 🛡 Ẩn root & Play Integrity) cho toàn bộ máy thật đang cắm."""
+        if B not in sys.path:
+            sys.path.insert(0, B)
+        try:
+            import importlib, realtools
+            realtools = importlib.reload(realtools)
+        except Exception as e:
+            self.say(tab, f"✗ Không nạp được realtools.py: {e}")
+            return {"ok": False, "msg": str(e)}
+        return realtools.real_az_all(
+            B,
+            adb=os.path.join(B, "platform-tools", "adb.exe"),
+            cfg=conf(),
+            log=lambda m: self.say(tab, m),
+            include_pif=True,
+            reboot_idle=reboot_idle,
+        )
+
+    def real_integrity_az(self):
+        if getattr(self, "_real_az_on", False):
+            messagebox.showinfo("Đang chạy", "Đang chạy ẩn root & Play Integrity cho máy thật — xem tab Việc đang làm.")
+            return
+        if not messagebox.askyesno(
+            "🛡 Ẩn root & Play Integrity (A→Z)",
+            "Tự động quét toàn bộ điện thoại thật đang nối máy chủ (USB & Box P30 LAN) rồi chạy trọn bộ:\n"
+            "• Cập nhật cbguard + che bootloader/Knox (resetprop)\n"
+            "• Bật Magisk Zygisk + Enforce DenyList cho mọi app/game chưa cấp root\n"
+            "• Cài / làm mới PlayIntegrityFork & vân tay Play Integrity\n"
+            "• Máy đang có khách thuê được giữ nguyên phiên (không khởi động lại).\n\nBắt đầu ngay?",
+        ):
+            return
+        self._real_az_on = True
+        self.root.after(0, self.nb.select, len(SERVICES) + 1)
+        self.say("Việc đang làm", "\n===== 🛡 Ẩn root & Play Integrity (A→Z máy thật) =====")
+        def w():
+            try:
+                self._run_real_az(reboot_idle=True, tab="Việc đang làm")
+            finally:
+                self._real_az_on = False
+        threading.Thread(target=w, daemon=True).start()
+
+    def _relaunch_post_update(self):
+        """14/12i · Khi panel.py vừa có bản mới sau cập nhật → tự mở bản mới kèm --post-update và thoát bản cũ êm."""
+        pyw = os.path.join(os.path.dirname(PY), "pythonw.exe")
+        exe = pyw if os.path.isfile(pyw) else PY
+        try:
+            if self._lock_sock is not None:
+                self._lock_sock.close()
+                self._lock_sock = None
+        except Exception:
+            pass
+        try:
+            subprocess.Popen(
+                [exe, os.path.abspath(__file__), "--post-update"],
+                cwd=B, env=ENV, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                close_fds=True, creationflags=(0x00000008 | 0x00000200),
+            )
+            self.root.after(200, lambda: (self.root.destroy(), os._exit(0)))
+            return True
+        except Exception as e:
+            self.say("Việc đang làm", f"⚠ Không tự mở lại bảng mới ({e}) — tiếp tục chạy A→Z ngay trong bảng hiện tại…")
+            return False
+
     def install(self):
-        if not messagebox.askyesno("Cài đặt / Cập nhật", "Tải bản mới nhất từ GitHub và cài đủ (Node.js, adb, Cloudflare, trình phát hình)?\n"
-                                   "Windows sẽ hỏi quyền Admin. Các dịch vụ sẽ tạm tắt trong lúc cài."): return
+        if not messagebox.askyesno(
+            "Cài đặt / Cập nhật & Tự chạy A→Z",
+            "Tải bản mới nhất từ GitHub, cài đủ (Node.js, adb, Cloudflare, trình phát hình, phần mềm máy thật) "
+            "rồi TỰ ĐỘNG chạy A→Z (bật lại dịch vụ + tự xử lý 🛡 Ẩn root & Play Integrity cho máy thật)?\n\n"
+            "Windows sẽ hỏi quyền Admin. Các dịch vụ sẽ tạm tắt trong lúc cài rồi tự bật lại.",
+        ):
+            return
         self.stop_all()
         log = os.path.join(LOGS, "setup.log")
         try: os.remove(log)
         except OSError: pass
         run_admin(_setup_ps_cmd(), log)
-        self.tail(log, "Cài đặt / Cập nhật")
+        def _after_install():
+            ok_tail = self.tail(log, "Cài đặt / Cập nhật", 3600, wait=True)
+            log_txt = ""
+            try: log_txt = open(log, encoding="utf-8", errors="replace").read()
+            except OSError: pass
+            dl_err = "LOI: Khong tai duoc" in log_txt or "CommandNotFoundException" in log_txt
+            if not ok_tail or dl_err:
+                self.say("Việc đang làm", "⚠ Cập nhật có lỗi (xem log ở trên) → tự bật lại các dịch vụ để máy chủ không bị gián đoạn…")
+                self.start_all()
+                return
+            self.say("Tổng quan", "✓ Cập nhật xong → tự động chạy tiếp A→Z…")
+            new_sig = self._file_sig(os.path.abspath(__file__))
+            if (not FROZEN) and new_sig and self._self_sig and new_sig != self._self_sig:
+                self.say("Việc đang làm", "♻ Bảng CloudBlue vừa có bản mới → tự mở lại bản mới và chạy tiếp A→Z…")
+                if self._relaunch_post_update():
+                    return
+            self.auto(skip_install=True)
+        threading.Thread(target=_after_install, daemon=True).start()
 
     def choose_emu(self, first=False):
         """Máy chủ này chạy giả lập nào → nhận đơn bản Android nào. Mỗi máy chủ 1 loại; web tự chia đơn đúng máy chủ."""
@@ -1218,12 +1327,12 @@ Write-Host '[OK] PowerShell / .NET dung TLS 1.2 (Windows cu het loi SSL/TLS)'
             finally: ev.set()
         self.root.after(0, w); ev.wait(); return box.get("r")
 
-    def auto(self):
+    def auto(self, skip_install=False):
         if getattr(self, "_auto_on", False): return
         self._auto_on = True
-        threading.Thread(target=self._auto, daemon=True).start()
+        threading.Thread(target=self._auto, kwargs={"skip_install": skip_install}, daemon=True).start()
 
-    def _auto(self):
+    def _auto(self, skip_install=False):
         S = lambda m: self.say("Tổng quan", m)
         res = []
         def step(name, ok, note=""):
@@ -1232,7 +1341,7 @@ Write-Host '[OK] PowerShell / .NET dung TLS 1.2 (Windows cu het loi SSL/TLS)'
             self.root.after(0, self.nb.select, 0)
             S("\n🚀 ========== TỰ ĐỘNG A→Z: bắt đầu ==========")
             # 1) cài đặt
-            if not (os.path.isfile(os.path.join(B, "platform-tools", "adb.exe")) and os.path.isfile(os.path.join(B, "ws-scrcpy", "dist", "index.js"))):
+            if (not skip_install) and not (os.path.isfile(os.path.join(B, "platform-tools", "adb.exe")) and os.path.isfile(os.path.join(B, "ws-scrcpy", "dist", "index.js"))):
                 S("1/6 Đang cài đặt (Windows sẽ hỏi quyền Admin → bấm Yes)…")
                 self.stop_all(); log = os.path.join(LOGS, "setup.log")
                 try: os.remove(log)
@@ -1268,9 +1377,11 @@ Write-Host '[OK] PowerShell / .NET dung TLS 1.2 (Windows cu het loi SSL/TLS)'
             while time.time() - t0 < 90 and not (port_open(8000) and port_open(8010)): time.sleep(2)
             okd = port_open(8000) and port_open(8010) and self.svcs["cloudphoned"].alive()
             step("4/6 Bật trình phát hình + cổng bảo vệ + nhận đơn", okd, "" if okd else "xem tab ws-scrcpy / cpapi / cloudphoned")
-            # 5) thử MEmu (bỏ khi EMU=none)
+            # 5) thử MEmu (bỏ khi EMU=none → chạy A→Z máy thật: Box P30 LAN + cbguard + 🛡 Ẩn root & Play Integrity)
             if emu_none():
-                step("5/6 Chế độ chỉ máy thật (EMU=none)", True, "bỏ qua tạo máy thử test1")
+                S("5/6 Chế độ máy thật (EMU=none): đang tự chạy A→Z (Box P30 LAN + cbguard + 🛡 Ẩn root & Play Integrity)…")
+                az = self._run_real_az(reboot_idle=True, tab="Tổng quan")
+                step("5/6 Máy thật A→Z (cbguard + 🛡 Ẩn root & Play Integrity)", bool(az.get("ok", True)), az.get("msg", ""))
             else:
                 code, out = self.job("Danh sách máy", [PY, "phonectl.py", "list"], wait=True)
                 if "chưa có máy nào" in out:
@@ -1338,14 +1449,21 @@ Write-Host '[OK] PowerShell / .NET dung TLS 1.2 (Windows cu het loi SSL/TLS)'
 
 if __name__ == "__main__":
     _boost_self()
-    try:   # chỉ mở 1 bảng điều khiển
-        _lock = socket.socket(); _lock.bind(("127.0.0.1", 47123))
-    except OSError:
-        if "--auto" not in sys.argv:          # 14/11: bản tự chạy lúc đăng nhập thứ 2 (tác vụ + lối tắt) → thoát êm, không hiện hộp thoại
+    _post_upd = "--post-update" in sys.argv
+    _lock = None
+    for _try in range(16 if _post_upd else 1):   # --post-update chờ bản cũ nhả cổng 47123 (tối đa ~8 giây)
+        try:
+            _lock = socket.socket(); _lock.bind(("127.0.0.1", 47123)); break
+        except OSError:
+            _lock = None
+            if _post_upd:
+                time.sleep(0.5)
+    if _lock is None:
+        if "--auto" not in sys.argv and not _post_upd:   # 14/11: bản tự chạy lúc đăng nhập thứ 2 (tác vụ + lối tắt) → thoát êm, không hiện hộp thoại
             ctypes.windll.user32.MessageBoxW(0, "Bảng điều khiển CloudBlue đang mở rồi.", "CloudBlue", 0)
         sys.exit(0)
     if handoff_admin(_lock): sys.exit(0)      # 10/12b: bảng quyền thường → bảng Admin (tác vụ BlueRoblox) thay chỗ
     if _lock.fileno() == -1:                  # đã nhả khoá mà tác vụ không mở được bảng mới → lấy lại khoá, chạy như cũ
         try: _lock = socket.socket(); _lock.bind(("127.0.0.1", 47123))
         except OSError: sys.exit(0)           # bảng mới lên muộn đã giữ khoá → bản này thoát
-    App(auto="--auto" in sys.argv).root.mainloop()
+    App(auto="--auto" in sys.argv, post_update=_post_upd, lock_sock=_lock).root.mainloop()

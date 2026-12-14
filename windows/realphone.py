@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121407
+# cb-gen: 2026121408
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -2590,18 +2590,18 @@ class Dev:
         st["rooted"] = True
         return st
 
-    def setup_integrity(self, pif_zip: str = "", push_fn=None, run_autopif: bool = True, clear_gms: bool = False) -> dict:
-        """14/12e · Cài trọn bộ ẩn root + vượt xác minh thiết bị (Play Integrity) cho máy thật đã root:
+    def setup_integrity(self, pif_zip: str = "", push_fn=None, run_autopif: bool = True, clear_gms: bool = False, force_pif: bool = False) -> dict:
+        """14/12e · 14/12i · Cài trọn bộ ẩn root + vượt xác minh thiết bị (Play Integrity) cho máy thật đã root:
         1. Cài + chạy ngay /data/adb/post-fs-data.d/cb_integrity.sh (resetprop che bootloader/Knox).
         2. Bật Magisk Zygisk + Enforce DenyList + đưa toàn bộ app/game chưa cấp root vào DenyList (trừ com.google.android.gms khi có PIFork).
-        3. Cài module PlayIntegrityFork (nếu có pif_zip + push_fn) + chạy autopif4.sh/autopif2.sh + killpi.sh."""
+        3. Cài module PlayIntegrityFork (nếu chưa cài hoặc force_pif=True, có pif_zip + push_fn) + chạy autopif4.sh/autopif2.sh + killpi.sh."""
         if not self.has_root():
             return {"ok": False, "needs_reboot": False, "msg": "Máy thật chưa có quyền root (Magisk)."}
         before = self.integrity_status()
         props_ok = self.install_integrity_props()
         pif_installed = bool(before.get("pif_installed"))
         newly_installed_pif = False
-        if pif_zip and push_fn and os.path.isfile(pif_zip):
+        if (not pif_installed or force_pif) and pif_zip and push_fn and os.path.isfile(pif_zip):
             rzip = "/data/local/tmp/cb_pif.zip"
             try:
                 push_fn(pif_zip, rzip, 90)

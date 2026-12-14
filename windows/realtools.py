@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121407
+# cb-gen: 2026121408
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -886,8 +886,8 @@ def real_integrity_status(sh) -> dict:
     return dev.integrity_status()
 
 
-def real_integrity_apply(sh, push_fn=None, home: str = "", install_pif: bool = True, clear_gms: bool = False) -> dict:
-    """14/12e · Cài / làm mới ẩn root + PlayIntegrityFork + Zygisk + DenyList + resetprop trên máy thật."""
+def real_integrity_apply(sh, push_fn=None, home: str = "", install_pif: bool = True, clear_gms: bool = False, force_pif: bool = False) -> dict:
+    """14/12e · 14/12i · Cài / làm mới ẩn root + PlayIntegrityFork + Zygisk + DenyList + resetprop trên máy thật."""
     rp = _load_realphone()
     if not rp:
         return {"ok": False, "msg": "Thiếu module realphone.py trên máy chủ."}
@@ -899,4 +899,241 @@ def real_integrity_apply(sh, push_fn=None, home: str = "", install_pif: bool = T
             dirs.append(os.path.join(here, "kho-app"))
         pif_zip = rp.pif_fetch(dirs)
     dev = rp.Dev(lambda c, timeout=30: (0, sh(c, timeout) or ""), log=lambda *a: None)
-    return dev.setup_integrity(pif_zip=pif_zip, push_fn=push_fn, run_autopif=True, clear_gms=clear_gms)
+    return dev.setup_integrity(pif_zip=pif_zip, push_fn=push_fn, run_autopif=True, clear_gms=clear_gms, force_pif=force_pif)
+
+
+def _load_reallan():
+    try:
+        import reallan as _rl
+        return _rl
+    except Exception:
+        try:
+            from windows import reallan as _rl
+            return _rl
+        except Exception:
+            return None
+
+
+def _real_rented_serials(cfg: dict) -> set:
+    """14/12i · Lấy tập serial máy thật đang được thuê trên node này (để không reboot / clear GMS giữa phiên khách)."""
+    out = set()
+    if not isinstance(cfg, dict):
+        return out
+    url = str(cfg.get("SUPABASE_URL") or "").strip().rstrip("/")
+    key = str(cfg.get("SUPABASE_SERVICE_KEY") or "").strip()
+    node = str(cfg.get("NODE_ID") or "").strip()
+    if not (url and key):
+        return out
+    try:
+        import urllib.parse, urllib.request
+        q = f"/rest/v1/real_devices?select=serial,status,phone_id" + (f"&node_id=eq.{urllib.parse.quote(node)}" if node else "")
+        req = urllib.request.Request(url + q, headers={"apikey": key, "Authorization": "Bearer " + key, "User-Agent": "CloudBlue-realaz"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            rows = json.loads(r.read().decode("utf-8", "replace") or "[]")
+        for row in (rows if isinstance(rows, list) else ()):
+            if row.get("status") == "rented" or row.get("phone_id"):
+                sr = str(row.get("serial") or "").strip()
+                if sr:
+                    out.add(sr)
+    except Exception:
+        pass
+    return out
+
+
+def _real_discover_devices(home: str, adb_exe: str, cfg: dict, log, scan_lan: bool = True, _adb_run=None, _reallan=None) -> list:
+    """14/12i · Tìm toàn bộ điện thoại thật (USB + Box P30 LAN). Trả list[{'serial', 'target', 'model', 'via', 'state'}]."""
+    rl = _reallan if _reallan is not None else _load_reallan()
+    if rl is not None:
+        try:
+            if scan_lan and hasattr(rl, "scan_and_connect") and _adb_run is None:
+                lc = rl.lan_cfg(cfg) if hasattr(rl, "lan_cfg") else {"on": True}
+                if lc.get("on", True):
+                    sr = rl.scan_and_connect(cfg=cfg, adb_exe=adb_exe, home=home, full=False, log=log)
+                    if sr and (sr.get("connected") or sr.get("open_ports")):
+                        log(f"🌐 Box P30 LAN: dò thấy {len(sr.get('connected') or ())} máy LAN")
+            if hasattr(rl, "list_unified"):
+                rows = rl.list_unified(adb_exe=adb_exe, home=home, cfg=cfg, run_fn=_adb_run)
+                devs = []
+                for d in (rows or ()):
+                    if isinstance(d, dict) and d.get("serial"):
+                        devs.append({
+                            "serial": str(d.get("serial")),
+                            "target": str(d.get("target") or d.get("serial")),
+                            "model": str(d.get("model") or ""),
+                            "via": str(d.get("via") or "usb"),
+                            "state": str(d.get("state") or "device"),
+                        })
+                return devs
+        except Exception as e:
+            log(f"⚠ Dò Box P30 LAN bỏ qua ({e}) — dùng danh sách ADB USB")
+    # Fallback thuần ADB USB/TCP (bỏ giả lập 127.0.0.1 / emulator-)
+    emu_pfx = ("127.0.0.1:", "localhost:", "[::1]:", "emulator-", "0.0.0.0:")
+    try:
+        if _adb_run is not None:
+            rc, out = _adb_run(["devices", "-l"], 15)
+        else:
+            import subprocess
+            kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
+            r = subprocess.run([adb_exe, "devices", "-l"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15, **kw)
+            rc, out = r.returncode, (r.stdout or "")
+        devs = []
+        for ln in (out or "").splitlines()[1:]:
+            p = ln.strip().split()
+            if len(p) < 2:
+                continue
+            sr, st = p[0], p[1]
+            if any(sr.startswith(x) for x in emu_pfx):
+                continue
+            m = re.search(r"model:(\S+)", ln)
+            devs.append({"serial": sr, "target": sr, "model": (m.group(1) if m else ""), "via": ("lan" if ":" in sr else "usb"), "state": st})
+        return devs
+    except Exception as e:
+        log(f"✗ Không gọi được adb devices: {e}")
+        return []
+
+
+def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_pif: bool = True,
+                reboot_idle: bool = False, scan_lan: bool = True, rented_serials=None,
+                _adb_run=None, _reallan=None) -> dict:
+    """14/12i · #157 · Tự chạy A→Z trọn bộ cho TẤT CẢ điện thoại thật đang nối máy chủ (USB & Box P30 LAN):
+      1. Quét & nối Box P30 LAN + nhận diện toàn bộ điện thoại thật online.
+      2. Tải / dùng cache PlayIntegrityFork.zip (không cần curl.exe).
+      3. Trên từng máy thật đã root Magisk:
+         - Cập nhật / bật cbguard (chống phá máy + giữ ADB LAN + tự ẩn root nền).
+         - Cài & kích hoạt trọn bộ 🛡 Ẩn root & Play Integrity (cb_integrity.sh resetprop che bootloader/Knox +
+           Magisk Zygisk + Enforce DenyList cho mọi app/game chưa cấp root + PlayIntegrityFork + autopif + killpi).
+         - Máy đang có khách thuê: chạy chế độ an toàn nền (không clear GMS, không khởi động lại để không rớt phiên khách).
+         - Máy đang rảnh: làm mới Play Store/GMS và tự khởi động lại 1 lần nếu vừa bật Zygisk/PIFork (khi reboot_idle=True).
+    """
+    log_fn = log if callable(log) else (lambda *a: None)
+    cfg = cfg if isinstance(cfg, dict) else {}
+    adb_exe = adb or os.path.join(home or "", "platform-tools", "adb.exe" if os.name == "nt" else "adb")
+    rp = _load_realphone()
+    if not rp:
+        msg = "Thiếu module realphone.py trên máy chủ."
+        log_fn("✗ " + msg)
+        return {"ok": False, "total": 0, "rooted": 0, "integrity_ok": 0, "guard_ok": 0,
+                "rebooted": [], "needs_reboot": [], "skipped_rented": [], "errors": [msg], "items": [], "msg": msg}
+
+    if _adb_run is not None:
+        run_adb = _adb_run
+    else:
+        import subprocess
+        env = dict(os.environ, ADB_LOCAL_TRANSPORT_MAX_PORT="5553")
+        kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
+        def run_adb(args, timeout=30):
+            try:
+                r = subprocess.run([adb_exe] + [str(a) for a in args], capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace", timeout=timeout, env=env, **kw)
+                return r.returncode, (r.stdout or "") + (("\n" + r.stderr) if r.stderr else "")
+            except Exception as e:
+                return 1, str(e)
+
+    devs = _real_discover_devices(home, adb_exe, cfg, log_fn, scan_lan=scan_lan, _adb_run=_adb_run, _reallan=_reallan)
+    online = [d for d in devs if d.get("state") == "device"]
+    if not online:
+        msg = "Không thấy điện thoại thật nào đang online (USB / Box P30 LAN)."
+        log_fn("ℹ " + msg)
+        return {"ok": True, "total": 0, "rooted": 0, "integrity_ok": 0, "guard_ok": 0,
+                "rebooted": [], "needs_reboot": [], "skipped_rented": [], "errors": [], "items": [], "msg": msg}
+
+    rented = set(rented_serials) if rented_serials is not None else _real_rented_serials(cfg)
+    pif_zip = ""
+    if include_pif:
+        dirs = [os.path.join(home, "kho-app")] if home else []
+        here = os.path.dirname(os.path.abspath(__file__))
+        k_here = os.path.join(here, "kho-app")
+        if k_here not in dirs:
+            dirs.append(k_here)
+        pif_zip = rp.pif_fetch(dirs, log=log_fn)
+        if pif_zip:
+            log_fn(f"🛡 Đã sẵn sàng PlayIntegrityFork: {os.path.basename(pif_zip)}")
+        else:
+            log_fn("⚠ Chưa tải được PlayIntegrityFork.zip — vẫn tiếp tục cài ẩn root (resetprop + Zygisk + DenyList)")
+
+    log_fn(f"🚀 Tự chạy A→Z máy thật (cbguard + 🛡 Ẩn root & Play Integrity) cho {len(online)} máy online…")
+    rooted_n = integrity_ok = guard_ok = 0
+    rebooted, needs_reboot, skipped_rented, errors, items = [], [], [], [], []
+    busy_f = os.path.join(home, "logs", "real-busy.json") if home else ""
+
+    for d in online:
+        sr = d["serial"]
+        tgt = d.get("target") or sr
+        mdl = d.get("model") or ""
+        is_rented = sr in rented or tgt in rented
+        sh_fn = lambda cmd, timeout=30, _t=tgt: run_adb(["-s", _t, "shell", cmd], timeout)
+        push_fn = lambda src, dst, timeout=90, _t=tgt: run_adb(["-s", _t, "push", src, dst], timeout)
+        dev = rp.Dev(sh_fn, model=mdl, log=log_fn)
+        item = {"serial": sr, "target": tgt, "model": mdl, "rented": is_rented, "rooted": False, "guard_ok": False, "integrity_ok": False, "needs_reboot": False, "rebooted": False}
+        if busy_f and not is_rented:
+            real_busy_set(busy_f, sr, "az", ttl=300)
+        try:
+            if not dev.has_root():
+                log_fn(f"  • [{sr}] chưa root Magisk — bỏ qua ẩn root/cbguard")
+                items.append(item)
+                continue
+            item["rooted"] = True
+            rooted_n += 1
+            # 1) Cập nhật / đảm bảo cbguard đang chạy bản mới nhất
+            try:
+                g_ok = bool(dev.install_guard(model=mdl))
+                item["guard_ok"] = g_ok
+                if g_ok:
+                    guard_ok += 1
+            except Exception as ge:
+                log_fn(f"  ⚠ [{sr}] cập nhật cbguard lỗi: {ge}")
+            # 2) Cài / làm mới trọn bộ 🛡 Ẩn root & Play Integrity
+            if include_pif:
+                res = dev.setup_integrity(pif_zip=pif_zip, push_fn=push_fn, run_autopif=True, clear_gms=(not is_rented))
+                item["integrity_ok"] = bool(res.get("ok"))
+                item["needs_reboot"] = bool(res.get("needs_reboot"))
+                item["msg"] = res.get("msg", "")
+                if res.get("ok"):
+                    integrity_ok += 1
+                    log_fn(f"  ✅ [{sr}] {res.get('msg', 'OK')}")
+                else:
+                    err_m = f"[{sr}] {res.get('msg', 'lỗi ẩn root')}"
+                    errors.append(err_m)
+                    log_fn(f"  ✗ {err_m}")
+                if res.get("needs_reboot"):
+                    if is_rented:
+                        skipped_rented.append(sr)
+                        needs_reboot.append(sr)
+                        log_fn(f"  ℹ [{sr}] đang có khách thuê → đã ẩn root nền, KHÔNG khởi động lại để giữ phiên khách")
+                    elif reboot_idle:
+                        run_adb(["-s", tgt, "reboot"], 20)
+                        item["rebooted"] = True
+                        rebooted.append(sr)
+                        log_fn(f"  ♻ [{sr}] máy rảnh vừa bật Zygisk/PIFork → đã tự khởi động lại 1 lần để có hiệu lực")
+                    else:
+                        needs_reboot.append(sr)
+        except Exception as e:
+            err_m = f"[{sr}] lỗi A→Z: {e}"
+            errors.append(err_m)
+            log_fn(f"  ✗ {err_m}")
+        finally:
+            if busy_f and not is_rented:
+                real_busy_clear(busy_f, sr)
+        items.append(item)
+
+    msg = (
+        f"Xong A→Z máy thật: {len(online)} máy online · {rooted_n} máy đã root · "
+        f"cbguard {guard_ok}/{rooted_n} · 🛡 Ẩn root & Play Integrity {integrity_ok}/{rooted_n}"
+        + (f" · tự khởi động lại {len(rebooted)} máy rảnh" if rebooted else "")
+        + (f" · {len(skipped_rented)} máy đang thuê giữ nguyên phiên" if skipped_rented else "")
+        + (f" · {len(errors)} lỗi" if errors else "")
+    )
+    log_fn(("✅ " if not errors else "⚠ ") + msg)
+    return {
+        "ok": len(errors) == 0,
+        "total": len(online),
+        "rooted": rooted_n,
+        "integrity_ok": integrity_ok,
+        "guard_ok": guard_ok,
+        "rebooted": rebooted,
+        "needs_reboot": needs_reboot,
+        "skipped_rented": skipped_rented,
+        "errors": errors,
+        "items": items,
+        "msg": msg,
+    }
