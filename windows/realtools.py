@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121414
+# cb-gen: 2026121415
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -213,11 +213,121 @@ def parse_pkg_uids(out: str) -> dict:
 
 
 def real_root_check(sh):
-    """05/12 · Chỉ KIỂM tra root trên máy thật qua `su -c id` (không cài gì)."""
+    """14/12o · Kiểm tra root trên máy thật (su -c id, adbd uid=0, su 0 id, hoặc su theo đường dẫn thay thế)."""
     out = sh("su -c id", 15) or ""
     if "uid=0" in out:
         return True, "✅ Máy thật đã root (Magisk)."
+    out0 = sh("id", 10) or ""
+    if "uid=0" in out0:
+        return True, "✅ Máy thật đã có quyền root (adbd uid=0)."
+    out2 = sh("su 0 id", 10) or ""
+    if "uid=0" in out2:
+        return True, "✅ Máy thật đã root (su 0)."
     return False, "Máy thật chưa có quyền root (su -c id không trả về uid=0). Kiểm tra Magisk hoặc khởi động lại qua recovery (S10)."
+
+
+def real_root_force_now(
+    sh,
+    adb_fn=None,
+    push_fn=None,
+    home: str = "",
+    serial: str = "",
+    req_path: str = "",
+    wait_boot_fn=None,
+    log=None,
+):
+    """14/12o · #179/#182: Ép kích hoạt / cài Root Magisk ngay cho máy thật:
+      1. Đã có root (su / adbd uid=0 / su 0) → trả OK ngay.
+      2. Đã cài sẵn Magisk nhưng mất su (VD S10 khởi động thường) → reboot recovery để bật lại Magisk.
+      3. Thử `adb root` (máy ROM tuỳ biến / Box P30 userdebug): nếu lên được uid=0 → tự tải Magisk.apk, vá trực tiếp phân vùng boot/recovery trên máy (có backup), nạp lại & khởi động lại rồi cài luôn 🛡 Ẩn root & Play Integrity!
+      4. Nếu ROM production chặn `adb root` → tự xếp hàng lệnh ép root (`force=True`) sang cloudphoned (ROM Tool / Odin) + báo chẩn đoán phần cứng rõ ràng."""
+    lg = log if callable(log) else (lambda *a: None)
+    ok_r, msg_r = real_root_check(sh)
+    if ok_r:
+        return True, msg_r, {"stage": "already_rooted"}
+    rp = _load_realphone()
+    if not rp:
+        return False, "Thiếu module realphone.py trên máy chủ.", {"stage": "no_realphone"}
+    dev = rp.Dev(lambda c, timeout=30: (0, sh(c, timeout) or ""), log=lg)
+    rs = dev.root_state()
+    if rs == "root":
+        return True, "✅ Máy thật đã có quyền root (Magisk).", {"stage": "already_rooted"}
+
+    def _wait_up():
+        if callable(wait_boot_fn):
+            return bool(wait_boot_fn())
+        t0 = time.time()
+        time.sleep(8)
+        while time.time() - t0 < 120:
+            try:
+                bc = (sh("getprop sys.boot_completed", 10) or "").strip()
+                if bc == "1":
+                    time.sleep(3)
+                    return True
+            except Exception:
+                pass
+            time.sleep(3)
+        return False
+
+    if rs == "magisk_no_root" and callable(adb_fn):
+        lg(f"[realtools] {serial}: magisk_no_root → reboot recovery để kích hoạt Magisk")
+        try:
+            adb_fn(["reboot", "recovery"], 20)
+            if _wait_up():
+                ok2, msg2 = real_root_check(sh)
+                if ok2 or dev.has_root():
+                    return True, "✅ Đã tự khởi động lại qua Recovery và kích hoạt lại Root Magisk!", {"stage": "recovery_activated"}
+        except Exception as e:
+            lg(f"[realtools] {serial}: reboot recovery lỗi: {e}")
+
+    # Bước 3: Thử `adb root` → vá trực tiếp boot/recovery bằng Magisk.apk (chạy được trên Box P30 ROM tuỳ biến không cần Odin / kho-rom)
+    adb_root_out = ""
+    if callable(adb_fn) and callable(push_fn):
+        try:
+            adb_root_out = str(adb_fn(["root"], 20) or "").strip()
+            low_ar = adb_root_out.lower()
+            if "cannot run as root" not in low_ar and "production" not in low_ar:
+                time.sleep(2.5)
+                id_after = sh("id", 10) or ""
+                if "uid=0" in id_after:
+                    dirs = [os.path.join(home, "kho-app")] if home else []
+                    here = os.path.dirname(os.path.abspath(__file__))
+                    k_here = os.path.join(here, "kho-app")
+                    if k_here not in dirs:
+                        dirs.append(k_here)
+                    mag_apk = rp.magisk_apk_fetch(dirs, log=lg) if hasattr(rp, "magisk_apk_fetch") else ""
+                    if mag_apk and hasattr(dev, "patch_boot_with_magisk"):
+                        bak_dir = os.path.join(home, "logs", "boot-bak", re.sub(r"[^A-Za-z0-9._-]", "_", str(serial or "dev"))) if home else ""
+                        pr = dev.patch_boot_with_magisk(mag_apk, push_fn=push_fn, backup_dir=bak_dir)
+                        if pr.get("ok"):
+                            rb_args = ["reboot", "recovery"] if pr.get("recovery_reboot") else ["reboot"]
+                            adb_fn(rb_args, 20)
+                            if _wait_up() and (real_root_check(sh)[0] or dev.has_root()):
+                                try:
+                                    real_integrity_apply(sh, push_fn=push_fn, home=home, install_pif=True, clear_gms=False)
+                                except Exception:
+                                    pass
+                                return True, "✅ Đã tự ép cài Root Magisk trực tiếp trên máy (vá phân vùng + kích hoạt thành công)!", {"stage": "adb_root_patched", "part": pr.get("part")}
+                            return True, pr.get("msg") or "✅ Đã nạp Magisk vào boot — máy đang khởi động lại để kích hoạt root.", {"stage": "adb_root_rebooting"}
+                        lg(f"[realtools] {serial}: patch_boot_with_magisk chưa xong: {pr.get('msg')}")
+        except Exception as e:
+            lg(f"[realtools] {serial}: thử adb root lỗi: {e}")
+
+    # Bước 4: Xếp hàng ép cài Root Magisk sang cloudphoned (ROM Tool / Odin) + báo chẩn đoán phần cứng rõ ràng
+    hw = dev.probe_hw_identity() if hasattr(dev, "probe_hw_identity") else {}
+    queued = False
+    if req_path and serial:
+        try:
+            queued = bool(real_req_add(req_path, serial, "root", force=True))
+        except Exception:
+            queued = False
+    chip = hw.get("chip_family") or hw.get("board") or "?"
+    mdl = hw.get("model") or "?"
+    real_m = hw.get("real_model") or ""
+    if queued:
+        extra = f" (phần cứng {chip}" + (f" · model thật {real_m}" if real_m else f" · model ROM {mdl}") + ("; ROM Box P30 đã sửa model giả" if hw.get("spoofed_rom") else "") + ")"
+        return False, f"⏳ Đã gửi lệnh ÉP cài Root Magisk tới máy chủ{extra} — xem tiến độ ở Admin › Máy thật (cột Trạng thái). Nếu máy chạy ROM production chặn adb root cần có ROM gốc trong kho-rom hoặc TWRP.", {"stage": "queued_romtool", "hw": hw, "queued": True}
+    return False, f"Máy thật chưa có quyền root (chip {chip} · model {mdl} · adb root: {adb_root_out[:80] or 'không hỗ trợ'}). Hãy kiểm tra ROM Tool / nạp Magisk qua Odin hoặc TWRP.", {"stage": "failed", "hw": hw, "queued": False}
 
 
 def build_rootcfg_cmds(on: bool, uids: list, all_apps: bool = False) -> list:
@@ -900,12 +1010,13 @@ def real_integrity_status(sh) -> dict:
 
 
 def real_integrity_apply(sh, push_fn=None, home: str = "", install_pif: bool = True, clear_gms: bool = False, force_pif: bool = False, hide_magisk_app: bool = True) -> dict:
-    """14/12k · Cài / làm mới trọn bộ ẩn root + PlayIntegrityFork + vân tay custom.pif.prop (tải sẵn từ máy chủ) + Zygisk + DenyList + ẩn app Magisk + resetprop trên máy thật."""
+    """14/12o · #181: Cài / làm mới trọn bộ ẩn root + PlayIntegrityFork + Zygisk-Assistant + vân tay custom.pif.prop (spoofProvider=1 + spoofVendingFinger=1) + Zygisk + DenyList + xoá cache DroidGuard GMS + ẩn app Magisk + resetprop trên máy thật."""
     rp = _load_realphone()
     if not rp:
         return {"ok": False, "msg": "Thiếu module realphone.py trên máy chủ."}
     pif_zip = ""
     pif_prop = ""
+    za_zip = ""
     dirs = [os.path.join(home, "kho-app")] if home else []
     here = os.path.dirname(os.path.abspath(__file__))
     k_here = os.path.join(here, "kho-app")
@@ -913,6 +1024,8 @@ def real_integrity_apply(sh, push_fn=None, home: str = "", install_pif: bool = T
         dirs.append(k_here)
     if install_pif and push_fn:
         pif_zip = rp.pif_fetch(dirs)
+        if hasattr(rp, "zygisk_assistant_fetch"):
+            za_zip = rp.zygisk_assistant_fetch(dirs)
     if install_pif and hasattr(rp, "pif_prop_fetch"):
         pif_prop = rp.pif_prop_fetch(dirs)
     dev = rp.Dev(lambda c, timeout=30: (0, sh(c, timeout) or ""), log=lambda *a: None)
@@ -924,6 +1037,7 @@ def real_integrity_apply(sh, push_fn=None, home: str = "", install_pif: bool = T
         force_pif=force_pif,
         pif_prop=pif_prop,
         hide_magisk_app=hide_magisk_app,
+        za_zip=za_zip,
     )
 
 
@@ -1086,6 +1200,7 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
     rented = set(rented_serials) if rented_serials is not None else _real_rented_serials(cfg)
     pif_zip = ""
     pif_prop = ""
+    za_zip = ""
     if include_pif:
         dirs = [os.path.join(home, "kho-app")] if home else []
         here = os.path.dirname(os.path.abspath(__file__))
@@ -1097,6 +1212,10 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
             log_fn(f"🛡 Đã sẵn sàng PlayIntegrityFork: {os.path.basename(pif_zip)}")
         else:
             log_fn("⚠ Chưa tải được PlayIntegrityFork.zip — vẫn tiếp tục cài ẩn root (resetprop + Zygisk + DenyList)")
+        if hasattr(rp, "zygisk_assistant_fetch"):
+            za_zip = rp.zygisk_assistant_fetch(dirs, log=log_fn)
+            if za_zip:
+                log_fn(f"🛡 Đã sẵn sàng Zygisk-Assistant: {os.path.basename(za_zip)}")
         if hasattr(rp, "pif_prop_fetch"):
             pif_prop = rp.pif_prop_fetch(dirs, log=log_fn)
             if pif_prop:
@@ -1212,6 +1331,7 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
                     run_autopif=True,
                     clear_gms=(not is_rented),
                     pif_prop=pif_prop,
+                    za_zip=za_zip,
                 )
                 item["integrity_ok"] = bool(res.get("ok"))
                 item["needs_reboot"] = bool(res.get("needs_reboot"))

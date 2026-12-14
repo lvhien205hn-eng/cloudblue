@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121416 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121417 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4041,6 +4041,15 @@ def _real_publish_check(d, sr):
         rom_ok = True
         _rl.setdefault("root_chk", {}).pop(sr, None); _rl.setdefault("root_try", {}).pop(sr, None)
     b = _rbase_get(sr)
+    ist = {}
+    try:
+        if hasattr(dv, "integrity_status"):
+            _ist = dv.integrity_status()
+            if isinstance(_ist, dict):
+                ist = _ist
+    except Exception:
+        ist = {}
+    _pif_iss = ist.get("issues") if isinstance(ist.get("issues"), (list, tuple)) else []
     st = {"usb_state": "device", "model": model, "rooted": rs == "root", "magisk": rs in ("root", "magisk_no_root"), "home": home,
           "battery": bat, "rented_by": rented_by, "in_kho": True, "has_baseline": bool(b.get("baseline")), "oem_unlock": oem,
           "romtool_ok": rt_ok, "rom_ok": rom_ok, "rom_dir": rom_dir}
@@ -4050,6 +4059,16 @@ def _real_publish_check(d, sr):
             "eth0": net_info.get("eth0") or "", "eth_if": net_info.get("eth_if") or "", "wlan0": net_info.get("wlan0") or "",
             "adb_tcp_port": int(net_info.get("adb_tcp_port") or 0), "usb_state": net_info.get("usb_state") or "",
             "hw_board": net_info.get("hw_board") or "", "hw_bootloader": net_info.get("hw_bootloader") or "",
+            "pif_ok": bool(ist.get("ok")) if ist else None,
+            "pif_ver": str(ist.get("pif_ver") or ""),
+            "zygisk": bool(ist.get("zygisk")),
+            "za": bool(ist.get("zygisk_assistant")),
+            "spoofed_rom": bool(ist.get("spoofed_rom")),
+            "real_hw_model": str(ist.get("real_hw_model") or ""),
+            "chip_family": str(ist.get("chip_family") or ""),
+            "vb": str(ist.get("verified_boot") or ""),
+            "dbg": str(ist.get("debuggable") or ""),
+            "pif_issues": list(_pif_iss)[:3],
             "miss": c["miss"], "ok": c["ok"], "done": c["done"]}
     key = json.dumps(info, ensure_ascii=False, sort_keys=True)
     last = _rl.setdefault("chk_last", {}).get(sr)
@@ -4285,17 +4304,17 @@ def real_do_pif(d, sr):
                 st_after = _rt.real_integrity_status(sh_r)
                 if st_after.get("ok"):
                     print(f"[máy thật] ✅ {lb}: sau khởi động lại kiểm tra Ẩn root & Play Integrity ĐẠT")
-                    if not d.get("phone_id"):
-                        _real_set(d["id"], {"note": None}, "&phone_id=is.null")
+                    _real_set(d["id"], {"note": "✅ Ẩn root & Play Integrity ĐẠT (Zygisk + PIFork + Zygisk-Assistant)" if d.get("phone_id") else None})
                 else:
                     why = "; ".join(st_after.get("issues") or ()) or "chưa đạt sau khởi động lại"
                     print(f"[máy thật] ⚠ {lb}: sau khởi động lại vẫn còn lỗi ẩn root: {why}")
-                    if not d.get("phone_id"):
-                        _real_set(d["id"], {"note": f"🛡 Ẩn root chưa đạt: {why}"}, "&phone_id=is.null")
-        elif not res.get("ok") and not d.get("phone_id"):
-            _real_set(d["id"], {"note": f"🛡 Ẩn root chưa đạt: {msg}"}, "&phone_id=is.null")
-        elif res.get("ok") and not res.get("needs_reboot") and not d.get("phone_id"):
-            if str(d.get("note") or "").startswith("🛡"):
+                    _real_set(d["id"], {"note": f"🛡 Ẩn root chưa đạt: {why}"})
+        elif not res.get("ok"):
+            _real_set(d["id"], {"note": f"🛡 Ẩn root chưa đạt: {msg}"})
+        elif res.get("ok") and not res.get("needs_reboot"):
+            if d.get("phone_id"):
+                _real_set(d["id"], {"note": "✅ Ẩn root & Play Integrity ĐẠT (đã làm mới vân tay + xoá cache DroidGuard)"})
+            elif str(d.get("note") or "").startswith("🛡"):
                 _real_set(d["id"], {"note": None}, "&phone_id=is.null")
     except Exception as e:
         print(f"[máy thật] ⚠ {lb}: lỗi cài Ẩn root / Play Integrity: {e!r}")
@@ -4433,7 +4452,44 @@ def real_do_root(d, sr, force=False):
                         _rl["root_chk"].pop(sr, None); _rl.setdefault("chk_last", {}).pop(sr, None)
                         _real_set(d["id"], {"note": "✅ Đã kích hoạt lại Root Magisk (qua Recovery)!"})
                         print(f"[máy thật] ✅ {lb}: đã kích hoạt lại Root Magisk qua Recovery")
+                        try: real_do_pif(d, sr)
+                        except Exception: pass
                         return
+                # 14/12o · #179/#182: Thử `adb root` + vá trực tiếp phân vùng boot/recovery bằng Magisk.apk (không cần Odin hay kho-rom; chạy được trên Box P30 sửa model giả!)
+                _c_ar, _o_ar, _e_ar = real_adb(sr, "root", timeout=20)
+                _ar_txt = ((_o_ar or "") + " " + (_e_ar or "")).strip().lower()
+                if "cannot run as root" not in _ar_txt and "production" not in _ar_txt:
+                    time.sleep(2.5)
+                    _, _o_id, _ = real_adb(sr, "shell", "id", timeout=10)
+                    if "uid=0" in (_o_id or "") and realphone and hasattr(realphone, "magisk_apk_fetch") and hasattr(dv, "patch_boot_with_magisk"):
+                        _real_set(d["id"], {"note": "🔓 Máy có adb root (uid=0) → đang tải Magisk & tự vá boot trực tiếp trên máy…"})
+                        _dirs_m = [os.path.join(HOME, "kho-app"), os.path.join(os.path.dirname(os.path.abspath(__file__)), "kho-app")]
+                        _mag_apk = realphone.magisk_apk_fetch(_dirs_m, log=print)
+                        if _mag_apk:
+                            _push_m = lambda src, dst, t=90: real_adb(sr, "push", src, dst, timeout=t)
+                            _pull_m = lambda src, dst, t=60: real_adb(sr, "pull", src, dst, timeout=t)
+                            _bak_m = os.path.join(HOME, "logs", "boot-bak", re.sub(r"[^A-Za-z0-9._-]", "_", str(sr)))
+                            _pr = dv.patch_boot_with_magisk(_mag_apk, push_fn=_push_m, pull_fn=_pull_m, backup_dir=_bak_m)
+                            if _pr.get("ok"):
+                                _real_set(d["id"], {"note": "♻ Đã nạp Magisk vào boot — đang khởi động lại để kích hoạt root…"})
+                                if _pr.get("recovery_reboot"):
+                                    real_adb(sr, "reboot", "recovery", timeout=20)
+                                else:
+                                    real_adb(sr, "reboot", timeout=20)
+                                if _real_wait_boot(sr) and dv.has_root():
+                                    try:
+                                        if REAL_GUARD:
+                                            dv.install_guard()
+                                    except Exception:
+                                        pass
+                                    _rl["root_chk"].pop(sr, None); _rl.setdefault("chk_last", {}).pop(sr, None)
+                                    _real_set(d["id"], {"note": "✅ Đã tự ép cài Root Magisk thành công (vá boot trực tiếp) — đang bật 🛡 Ẩn root…"})
+                                    print(f"[máy thật] ✅ {lb}: đã tự vá boot & cài Root Magisk trực tiếp")
+                                    try: real_do_pif(d, sr)
+                                    except Exception: pass
+                                    return
+                            else:
+                                print(f"[máy thật] ⚠ {lb}: vá boot trực tiếp chưa xong: {_pr.get('msg')}")
             except Exception as e_chk:
                 print(f"[máy thật] ⚠ {lb}: lỗi kiểm nhanh trước khi ép root: {e_chk!r}")
             sv_now = real_list(fresh=True).get(sr) or {}
@@ -4450,6 +4506,14 @@ def real_do_root(d, sr, force=False):
             if pin_now is not None and pin_now < 20:
                 _real_set(d["id"], {"note": f"🔋 Pin quá thấp ({pin_now}% < 20%) — cắm nguồn thêm vài phút rồi bấm ép root lại!"})
                 return
+            # 14/12o · #179/#182: Đọc chẩn đoán phần cứng thật trước khi gọi ROM Tool (tránh treo vô hạn ở 0/5 trên ROM Box P30 giả model)
+            hw_diag = {}
+            try:
+                _dv_hw = real_devobj(sr)
+                if hasattr(_dv_hw, "probe_hw_identity"):
+                    hw_diag = _dv_hw.probe_hw_identity() or {}
+            except Exception:
+                hw_diag = {}
 
         logs_dir = os.path.join(HOME, "logs")
         os.makedirs(logs_dir, exist_ok=True)
@@ -4486,12 +4550,14 @@ def real_do_root(d, sr, force=False):
         last_dev_t = t0
         last_state = None
         last_msg = ""
+        wait_blk_t0 = None
+        wait_blk_codes = ()
         alerted = set()
         cancel_sent = False
         max_total_s = (AUTO_ROOT_WAIT_H + 1.0) * 3600
 
         def _poll_status(allow_note=True):
-            nonlocal last_state, last_msg
+            nonlocal last_state, last_msg, wait_blk_t0, wait_blk_codes
             try:
                 with open(st_path, "r", encoding="utf-8") as sf:
                     st = json.load(sf)
@@ -4502,13 +4568,22 @@ def real_do_root(d, sr, force=False):
             phase = str(st.get("phase") or "")
             step_i = st.get("step_i", 0)
             msg = str(st.get("msg") or "").strip()
+            blks = st.get("blockers") or []
             if msg:
                 last_msg = msg
+            if phase == "wait" and blks:
+                codes = tuple(sorted(str(b.get("code") or "") for b in blks if isinstance(b, dict)))
+                if codes != wait_blk_codes:
+                    wait_blk_codes = codes
+                    wait_blk_t0 = time.time()
+            else:
+                wait_blk_codes = ()
+                wait_blk_t0 = None
             if allow_note and not st.get("done") and msg and (phase, step_i, msg) != last_state:
                 last_state = (phase, step_i, msg)
                 pfx = "🔓 Admin ép root" if force else "🔓 Tự root"
                 _real_set(d["id"], {"note": f"{pfx} {step_i}/5: {msg}"[:400]}, note_cond)
-            for b in (st.get("blockers") or []):
+            for b in blks:
                 if isinstance(b, dict) and b.get("human"):
                     code = str(b.get("code") or "").strip()
                     if code and code not in alerted:
@@ -4522,6 +4597,33 @@ def real_do_root(d, sr, force=False):
             if rc is not None:
                 break
             now_t = time.time()
+            # 14/12o · #179/#182: Khi Admin ÉP root mà ROM Tool kẹt blocker cứng (locked / rom / odin) > 35 giây → dừng ngay & báo rõ chẩn đoán phần cứng thay vì treo 3 giờ ở 0/5!
+            if force and wait_blk_t0 and (now_t - wait_blk_t0) >= 35 and any(c in ("locked", "rom", "odin") for c in wait_blk_codes):
+                _hw = hw_diag if "hw_diag" in locals() and isinstance(hw_diag, dict) else {}
+                _chip = _hw.get("chip_family") or _hw.get("board") or "?"
+                _rmdl = _hw.get("real_model") or ""
+                _mdl = _hw.get("model") or "?"
+                if _hw.get("spoofed_rom"):
+                    last_msg = (
+                        f"ROM Box P30 giả model '{_mdl}' trên {_chip}"
+                        + (f" (mã thật {_rmdl})" if _rmdl else "")
+                        + f" · chặn adb root (dbg={_hw.get('debuggable') or '0'}, bl={_hw.get('flash_locked') or '?'}) → ROM Tool không khớp kho-rom. Cần nạp Magisk qua TWRP hoặc thêm ROM gốc Samsung {_rmdl or _chip} vào kho-rom trên {NODE_ID}."
+                    )
+                else:
+                    last_msg = f"Thiếu điều kiện ROM Tool ({', '.join(wait_blk_codes)}): {last_msg}"
+                try:
+                    with open(cancel_path, "w", encoding="utf-8") as cf:
+                        cf.write("cancel\n")
+                except Exception:
+                    pass
+                try: proc.terminate()
+                except Exception: pass
+                try: proc.wait(timeout=10)
+                except Exception:
+                    try: proc.kill()
+                    except Exception: pass
+                rc = 2
+                break
             if (now_t - t0) > max_total_s:
                 last_msg = last_msg or f"quá thời gian tối đa ({AUTO_ROOT_WAIT_H + 1:g} giờ)"
                 print(f"[máy thật] ⚠ {lb}: tự root quá hạn → dừng tiến trình ROM Tool")
@@ -4554,6 +4656,9 @@ def real_do_root(d, sr, force=False):
             print(f"[máy thật] ✅ {lb}: đã tự root (Magisk) — đang chuẩn bị máy")
             notify(f"✅ Máy thật <b>{lb}</b> ({NODE_ID}) đã tự root (Magisk) xong — đang chuẩn bị máy.")
             real_do_prep(d, sr)
+            if force:
+                try: real_do_pif(d, sr)
+                except Exception: pass
         elif rc in (5, 6):
             # 05/12: máy này / máy khác đang được 1 tiến trình ROM Tool khác root (VD cloudphoned vừa khởi động lại) → 10 phút nữa xem lại
             _rl["root_try"][sr] = time.time() - 6 * 3600 + 600

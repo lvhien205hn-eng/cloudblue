@@ -217,6 +217,8 @@ jobs:
         run: python3 .github/win-check/test_1412m_all.py
       - name: "14/12n — #171–#178 Admin điều khiển trực tiếp máy thật (?rd=) · Ép Root Magisk theo quyền Admin · Box P30 LAN 2 lượt ARP + tự mở 5555 · Chia 4 mục VPS GPU / VPS ảo hoá / Máy thật + Chi phí điện"
         run: python3 .github/win-check/test_1412n_all.py
+      - name: "14/12o — #179–#183 Ép root máy thật (adb root vá boot / recovery / chẩn đoán Box P30) · Ẩn root Zygisk-Assistant + PIFork sửa lỗi vào game · Admin Máy thật tìm khách/email đủ tính năng như CloudPhone"
+        run: python3 .github/win-check/test_1412o_all.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod
