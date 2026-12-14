@@ -112,8 +112,8 @@ public class ControlActivity extends Activity {
     private JSONObject phone = new JSONObject();
     private String id;
     private boolean pc = false;              // 21/11: điều khiển MÁY PC THẬT (VPS GPU) — extra "pc" hoặc link blueroblox://pc/<mã>
-    private boolean real = false;            // 28/11 · SQL v70: 📱 điện thoại THẬT (BlueReal) — không Root / Proxy / khởi động lại / tab cửa sổ nhỏ…
-    private View winTop, winMini;            // nút 🗗 thu nhỏ tab (thanh trên + thanh nổi) — máy thật thì ẩn
+    private boolean real = false;            // 28/11 · SQL v70: 📱 điện thoại THẬT (BlueReal) · 14/12h: bật đủ dải vuốt chuyển máy + tab cửa sổ nhỏ như Cloud Phone
+    private View winTop, winMini;            // nút 🗗 thu nhỏ tab (thanh trên + thanh nổi) — dùng cho cả Cloud Phone và máy thật
     // 05/12c · H: âm thanh Opus từ máy (MediaCodec → AudioTrack, nút 🔊/🔇 nhớ trong SharedPreferences)
     private TextView audioTop, audioMini;
     private boolean audioOn = true;
@@ -533,7 +533,7 @@ public class ControlActivity extends Activity {
         h.removeCallbacks(netTick);
         h.postDelayed(netTick, 1000);
         h.removeCallbacks(swrPoll);
-        if (swrFirstLoaded && !real) h.postDelayed(swrPoll, 60000L);
+        if (swrFirstLoaded) h.postDelayed(swrPoll, 60000L);
         Api.onOutdated = () -> { if (!isFinishing()) Updater.check(this, false); };   // máy chủ báo app cũ → hộp bắt buộc cập nhật
         Updater.check(this, false);
     }
@@ -635,8 +635,8 @@ public class ControlActivity extends Activity {
         swrSync();
         info.setText(real ? RealPhone.info(phone)
                 : phone.optInt("ram") + "GB · " + phone.optInt("cpu") + Ui.L(" nhân · ", " cores · ") + res + " · " + phone.optInt("fps", 30) + " FPS");
-        if (winTop != null) winTop.setVisibility(real ? View.GONE : View.VISIBLE);
-        if (winMini != null) winMini.setVisibility(real ? View.GONE : View.VISIBLE);
+        if (winTop != null) winTop.setVisibility(View.VISIBLE);
+        if (winMini != null) winMini.setVisibility(View.VISIBLE);
         vtxTick();                                                     // 12/12a · VTX2: dải trên (FPS · hạn máy) theo máy vừa đọc
     }
 
@@ -698,11 +698,9 @@ public class ControlActivity extends Activity {
         JSONObject wel = client.lastWelcome() != null ? client.lastWelcome() : e.welcome;
         if (wel != null) net.onWelcome(wel, client.lastDirect());
         veil.setVisibility(View.GONE);
-        if (!real) {
-            if (!swrFirstLoaded) { swrFirstLoaded = true; swrRefresh(null); }
-            h.removeCallbacks(swrPoll);
-            h.postDelayed(swrPoll, 60000L);
-        }
+        if (!swrFirstLoaded) { swrFirstLoaded = true; swrRefresh(null); }
+        h.removeCallbacks(swrPoll);
+        h.postDelayed(swrPoll, 60000L);
     }
 
     /** 04/12d · Đậu phiên đang sống vào StreamPool (giữ 5 phút) nếu hợp lệ; còn lại đóng hẳn bằng stopStream(). */
@@ -1104,11 +1102,9 @@ public class ControlActivity extends Activity {
         veil.setVisibility(View.GONE);
         maybeDispHint();
         Blue.playTask(this);                     // 💎 nhiệm vụ "mở máy đám mây" (SQL v27) — mỗi ngày 1 lần, im lặng nếu đã nhận / chưa bật
-        if (!real) {
-            if (!swrFirstLoaded) { swrFirstLoaded = true; swrRefresh(null); }
-            h.removeCallbacks(swrPoll);
-            h.postDelayed(swrPoll, 60000L);
-        }
+        if (!swrFirstLoaded) { swrFirstLoaded = true; swrRefresh(null); }
+        h.removeCallbacks(swrPoll);
+        h.postDelayed(swrPoll, 60000L);
     }
 
     private boolean rebooting() { return rebootUntil > SystemClock.uptimeMillis(); }
@@ -1598,8 +1594,8 @@ public class ControlActivity extends Activity {
     private boolean toolShown(String k) {
         if (Api.PLAY && ("clone".equals(k) || "root".equals(k) || "rootall".equals(k) || "proxy".equals(k))) return false;   // bản CH Play: ẩn Clone + Root + Proxy (đặt proxy trên web)
         if ((!real || pc) && "rootall".equals(k)) return false;         // 05/12 · F: Root toàn máy chỉ có ở máy thật (Magisk)
-        if (real && !pc && ("android".equals(k) || "chgsrv".equals(k) || "swr".equals(k))) return false;   // 05/12 · 📱 máy thật: ẩn Đổi Android / máy chủ + dải vuốt
-        if ((pc || real) && "winmenu".equals(k)) return false;          // menu tab cửa sổ: như nút 🗗 cũ (máy thật / máy PC không có)
+        if (real && !pc && ("android".equals(k) || "chgsrv".equals(k))) return false;   // 14/12h · 📱 máy thật: chỉ ẩn Đổi Android / máy chủ (bật Dải vuốt + Tab cửa sổ nhỏ như Cloud Phone)
+        if (pc && "winmenu".equals(k)) return false;          // menu tab cửa sổ: chỉ ẩn trên máy PC (cả Cloud Phone và máy thật đều dùng)
         if ("fps".equals(k) && !fpsCan()) return false;                // 12/12l · #130: Tăng FPS chỉ máy cloud của chính khách
         if (!Api.SHOP && "renew".equals(k)) return false;               // bản CH Play: gia hạn trên web
         return true;
@@ -2294,7 +2290,7 @@ public class ControlActivity extends Activity {
 
     private void swrSync() {
         if (swr == null || screen == null) return;
-        boolean show = swrOn && !real && swrList.size() >= 2;
+        boolean show = swrOn && swrList.size() >= 2;
         swr.setVisibility(show ? View.VISIBLE : View.GONE);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) screen.getLayoutParams();
         int want = show ? Ui.dp(SWR_W_DP) : 0;
@@ -2358,19 +2354,13 @@ public class ControlActivity extends Activity {
 
     private final Runnable swrPoll = new Runnable() {
         @Override public void run() {
-            if (!resumed || isFinishing() || real) return;
+            if (!resumed || isFinishing()) return;
             swrRefresh(null);
             h.postDelayed(this, 60000L);
         }
     };
 
     private void swrRefresh(Api.Cb<List<JSONObject>> onDone) {
-        if (real) {
-            swrList.clear();
-            swrSync();
-            if (onDone != null) onDone.ok(swrList);
-            return;
-        }
         if (swrLoading && onDone == null) return;
         swrLoading = true;
         final boolean isPc = pc;
@@ -2639,7 +2629,8 @@ public class ControlActivity extends Activity {
                 String untilStr = p.optString("expires_at", p.optString("until", ""));
                 long expMs = MainActivity.parseTime(untilStr);
                 String extra = "";
-                if (!pc && p.optInt("ram") > 0) extra += " · " + p.optInt("ram") + "GB";
+                if (!pc && RealPhone.isReal(p)) extra += " · 📱 " + RealPhone.mName(p.optString("real_model", ""));
+                else if (!pc && p.optInt("ram") > 0) extra += " · " + p.optInt("ram") + "GB";
                 if (expMs > 0) extra += " · ⏱ " + MainActivity.left(expMs);
                 final int rowIdx = i;
                 Button b = Ui.button(this, (me ? "● " : (i + 1) + ". ") + nm + extra, me ? Ui.PRIMARY : Ui.GHOST);

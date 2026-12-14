@@ -75,7 +75,7 @@ ck("swr_next_name: [] → '' · 1 máy → '' · thiếu name → ''",
 ck("swr_next_name: 3 máy, cur=0 → May 2, cur=2 → May 1, cur=-1 → May 2",
    (B.swr_next_name(three, 0), B.swr_next_name(three, 2), B.swr_next_name(three, -1)) == ("May 2", "May 1", "May 2"))
 
-print("2. _video_rect chừa đúng 28px bên trái khi dải bật, 0px khi tắt / máy thật / < 2 máy")
+print("2. _video_rect chừa đúng 28px bên trái khi dải bật (cả Cloud Phone và máy thật), 0px khi tắt / < 2 máy")
 v = B.Viewer(P1, None, pc=False)
 v._size = lambda: (500, 800)
 v.bar_on = True; v.vw = 0; v.vh = 0; v.real = False; v.swr_on = True
@@ -91,8 +91,8 @@ v.real = False; v.swr_list = [{"id": P1, "name": "M1", "until": ""}]
 r_one = v._sw()
 ck("dải bật: _sw() == 28, _video_rect chừa 28px bên trái (x=28, aw=W-BAR-28)",
    r_on == (28, 0, 500 - B.BAR - 28, 800) and r_on_vid[0] >= 28, (r_on, r_on_vid))
-ck("dải tắt: _video_rect bắt đầu từ x < 28 (chừa 0px); máy thật / < 2 máy thì _sw() == 0",
-   r_off_vid[0] == (500 - B.BAR - r_off_vid[2]) // 2 and r_real == 0 and r_one == 0, (r_off_vid, r_real, r_one))
+ck("dải tắt: _video_rect bắt đầu từ x < 28 (chừa 0px); máy thật ≥ 2 máy vẫn hiện dải (_sw() == 28); < 2 máy thì _sw() == 0",
+   r_off_vid[0] == (500 - B.BAR - r_off_vid[2]) // 2 and r_real == B.SWR_W and r_one == 0, (r_off_vid, r_real, r_one))
 
 print("3. Chuột / lăn chuột trong dải KHÔNG gọi gửi chạm của client giả")
 v.swr_on = True; v.real = False; v.state = ("connected", ""); v.macro = None
@@ -212,8 +212,8 @@ ck("lọc VPS: giữ active+online+remote!=False+!lock (P1, P3), bỏ remote=Fal
    [x["id"] for x in got_v] == [P1, P3], got_v)
 
 print("8. Thanh công cụ + vẽ dải + tiếng Anh")
-ck("TOOLS và PC_TOOLS có nút 'swr', REAL_TOOLS không có 'swr'",
-   "swr" in dict(B.TOOLS) and "swr" in dict(B.PC_TOOLS) and "swr" not in dict(B.REAL_TOOLS))
+ck("TOOLS, PC_TOOLS và REAL_TOOLS đều có nút 'swr' (máy thật bật dải chuyển máy như Cloud Phone)",
+   "swr" in dict(B.TOOLS) and "swr" in dict(B.PC_TOOLS) and "swr" in dict(B.REAL_TOOLS))
 class _Draw:
     def __init__(self): self.n = 0
     def __getattr__(self, k):
