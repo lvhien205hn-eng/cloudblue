@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121414 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121415 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -4956,11 +4956,21 @@ class H(BaseHTTPRequestHandler):
             return self.send_json(200, {"job": jid})
 
         if act == "root" and self.command == "POST":        # khách bấm "Root máy": kiểm tra + bật root (su) cho máy
-            if p.get("real_device") and realtools:          # 05/12 · B1: máy thật chỉ KIỂM tra `su -c id`, không cài gì
-                jid = new_job(me["uid"], "Kiểm tra root")
+            if p.get("real_device") and realtools:          # 14/12o · #179/#182: máy thật ÉP kích hoạt / cài Root Magisk (recovery / adb root vá boot / xếp hàng ROM Tool) thay vì chỉ báo lỗi su -c id
+                jid = new_job(me["uid"], "Ép root máy thật")
                 def work_r(j):
-                    JOBS[j]["msg"] = "Đang kiểm tra quyền root (Magisk)…"
-                    ok_r, msg_r = realtools.real_root_check(lambda c, t=15: out(shell(port, c, t)))
+                    JOBS[j]["msg"] = "Đang kiểm tra & ép kích hoạt Root Magisk trên máy thật…"
+                    sh_r = lambda c, t=20: out(shell(port, c, t))
+                    adb_r = lambda args, t=30: out(adb(port, args, t))
+                    push_r = lambda src, dst, t=90: adb(port, ["push", src, dst], t)
+                    if hasattr(realtools, "real_root_force_now"):
+                        ok_r, msg_r, info_r = realtools.real_root_force_now(
+                            sh_r, adb_fn=adb_r, push_fn=push_r, home=HOME, serial=str(port), req_path=REAL_REQ_F,
+                        )
+                        if ok_r or (isinstance(info_r, dict) and info_r.get("queued")):
+                            return msg_r
+                        raise RuntimeError(msg_r)
+                    ok_r, msg_r = realtools.real_root_check(sh_r)
                     if ok_r: return msg_r
                     raise RuntimeError(msg_r)
                 run_job(jid, work_r)
@@ -4999,6 +5009,16 @@ class H(BaseHTTPRequestHandler):
                 def work_rc(j):
                     try:
                         JOBS[j]["msg"] = "Đang bật root toàn máy trên máy thật…" if (on and all_apps) else "Đang áp dụng cấu hình Magisk trên máy thật…"
+                        if on and not realtools.real_root_check(sh_r)[0] and hasattr(realtools, "real_root_force_now"):
+                            # 14/12o · #179/#182: máy thật chưa có su → tự ép kích hoạt (recovery / adb root vá Magisk / xếp hàng ROM Tool) trước khi cấp quyền app
+                            JOBS[j]["msg"] = "Máy thật chưa có su — đang ép kích hoạt / cài Root Magisk…"
+                            adb_r = lambda args, t=30: out(adb(port, args, t))
+                            push_r = lambda src, dst, t=90: adb(port, ["push", src, dst], t)
+                            ok_f, msg_f, info_f = realtools.real_root_force_now(
+                                sh_r, adb_fn=adb_r, push_fn=push_r, home=HOME, serial=str(port), req_path=REAL_REQ_F,
+                            )
+                            if not ok_f:
+                                raise RuntimeError(msg_f)
                         if on and all_apps:
                             ok_c, msg_c = realtools.real_rootcfg_set(sh_r, True, [], all_apps=True)
                             if ok_c:

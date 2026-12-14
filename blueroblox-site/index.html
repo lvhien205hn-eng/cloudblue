@@ -22968,6 +22968,55 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   const realPerfPct = () => { const v = parseInt(typeof SITE !== "undefined" && SITE ? SITE.real_perf_pct : "", 10); return v >= 50 && v <= 100 ? v : 85; };
   const realRootOn = () => { const v = typeof SITE !== "undefined" && SITE ? SITE.real_root_apps : undefined; if (v === undefined || v === null || v === "") return true; return !(v === false || v === 0 || /^(false|0|off|no)$/i.test(String(v).trim())); };   // 05/12: mặc định khách ĐƯỢC bật root — chỉ tắt khi admin chặn rõ
   const slug = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24) || "may";
+  const RL_U = new Map(), RL_PH = new Map();
+  let rlUBusy = false;
+  const rlNorm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+  const rlUser = id => (typeof ADM !== "undefined" && ADM && Array.isArray(ADM.users) && ADM.users.find(x => x.id === id)) || RL_U.get(id) || null;
+  const rlPhoneExtra = pid => (pid && RL_PH.get(pid)) || null;
+  const rlPhoneLocked = p => !!(p && p.locked && (!p.locked_until || Date.parse(p.locked_until) > Date.now()));
+  async function rlEnrichCustomers(extraUids) {
+    if (rlUBusy || !isAdmin()) return;
+    rlUBusy = true;
+    try {
+      const dv = A(RS.adm && RS.adm.devices);
+      const pids = [...new Set(dv.map(x => x.phone_id).filter(Boolean))];
+      if (pids.length) {
+        try {
+          const { data } = await sb.from("cloud_phones")
+            .select("id,user_id,name,status,expires_at,locked,locked_until,lock_reason,real_test,trial_hours,pending_renew_days,error,paid,days")
+            .in("id", pids);
+          (data || []).forEach(r => { if (r && r.id) RL_PH.set(r.id, r); });
+        } catch (e) {}
+      }
+      const uids = new Set(A(extraUids).filter(Boolean));
+      dv.forEach(x => {
+        const ex = rlPhoneExtra(x.phone_id);
+        const uid = (ex && ex.user_id) || (x.phone && x.phone.user_id);
+        if (uid) uids.add(uid);
+      });
+      A(RLHIST && RLHIST.rows).forEach(r => { if (r && r.user_id) uids.add(r.user_id); });
+      const miss = [...uids].filter(id => id && !rlUser(id));
+      if (miss.length) {
+        try {
+          const { data } = await sb.from("profiles").select("id,username,email,role,locked").in("id", miss);
+          (data || []).forEach(u => { if (u && u.id) RL_U.set(u.id, u); });
+          miss.forEach(id => { if (!RL_U.has(id)) RL_U.set(id, { id, username: "", email: "", missing: 1 }); });
+        } catch (e) {}
+      }
+    } finally {
+      rlUBusy = false;
+    }
+    try { rlDrawTables(); } catch (e) {}
+    try { rlHistDraw(); } catch (e) {}
+  }
+  function rlCustCell(uid, fallbackName) {
+    const u = uid ? rlUser(uid) : null;
+    if (u && !u.missing) {
+      return `<button class="cpa-cust" type="button" data-rlcust="${esc(u.id)}" title="Mở thông tin khách"><b>${esc(u.username || fallbackName || "(chưa đặt tên)")}</b>${u.email ? `<span>${esc(u.email)}</span>` : ""}</button>`;
+    }
+    if (uid && !u) return `<b>${esc(fallbackName || "Đang tải…")}</b>`;
+    return `<b>${esc(fallbackName || "—")}</b>`;
+  }
   async function admLoad() {
     const box = $i("rla"); if (!box || !isAdmin()) return;
     const { data, error } = await sb.rpc("admin_real_state");
@@ -22977,6 +23026,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       try { const q = await sb.from("cloud_nodes").select("id,name,metrics"); if (q && Array.isArray(q.data)) RLK.nodes = q.data; } catch (e) {}
     }
     admDraw();
+    rlEnrichCustomers();
     rlRevLoad();
   }
   /* web-3.24 · máy chủ 03/12l: 📦 BOX PHONE / NHIỀU MÁY — kiểm + chuẩn bị mọi máy đang cắm (cpapi admin/real-check chạy maythat.py trên đúng máy chủ đó)
@@ -23015,14 +23065,18 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           ? ` <span class="pill bad" style="font-size:11px">⚠ Chưa có mạng (chưa nhận LAN/Wi-Fi)</span>`
           : "")
       + (j.via ? ` <span class="hint">· ADB: ${esc(j.via === "usb+lan" ? "USB+LAN" : j.via === "lan" ? "Box P30 LAN" : "USB")}${j.lan_ip ? " (" + esc(j.lan_ip) + ")" : ""}</span>` : "")
-      + (N(j.adb_tcp_port) > 0 ? ` <span class="pill ok" style="font-size:11px">⚡ ADB LAN ${N(j.adb_tcp_port)} sẵn sàng</span>` : "");
+      + (N(j.adb_tcp_port) > 0 ? ` <span class="pill ok" style="font-size:11px">⚡ ADB LAN ${N(j.adb_tcp_port)} sẵn sàng</span>` : "")
+      + (j.root === "root" ? ` <span class="pill ok" style="font-size:11px">🔓 Đã root</span>` : j.root === "magisk_no_root" ? ` <span class="pill warn" style="font-size:11px">⚠ Có Magisk (cần Recovery)</span>` : ` <span class="pill bad" style="font-size:11px">🔒 Chưa root</span>`)
+      + (j.pif_ok === true ? ` <span class="pill ok" style="font-size:11px">🛡 Ẩn root OK${j.za ? " · ZA" : ""}</span>` : j.pif_ok === false ? ` <span class="pill warn" style="font-size:11px" title="${esc(A(j.pif_issues).join(" · "))}">⚠ Game có thể chặn</span>` : "")
+      + (j.spoofed_rom ? ` <span class="pill warn" style="font-size:11px" title="ROM Box P30 sửa model giả (${esc(j.model || "")} trên ${esc(j.hw_board || "")})">📦 ROM giả model (${esc(j.chip_family || j.hw_board || "Box")})</span>` : "");
     const head = !j ? `<span class="hint">Chưa có kết quả tự kiểm (máy chủ chưa lên bản 08/12 hoặc máy chưa cắm).</span>`
       : `${j.done ? '<b style="color:var(--ok,#16a34a)">✅ Máy đủ hết</b>' : `<b style="color:var(--warn,#d97706)">⚠ Còn thiếu ${miss.length} việc</b>`}`
         + netBadge
         + (ok.length ? ` <span class="hint">· ${ok.map(esc).join(" · ")}</span>` : "") + (j.at ? ` <span class="hint">· kiểm ${esc(ago2(j.at))}</span>` : "");
+    const pifWarn = (j && j.pif_ok === false && A(j.pif_issues).length) ? `<div class="hint" style="margin-top:4px;color:var(--warn,#d97706)">🛡 ${esc(A(j.pif_issues).join(" · "))}</div>` : "";
     const list = miss.length ? `<ol style="margin:6px 0 0 18px;padding:0">${miss.map(m => `<li style="margin:3px 0"><b>${esc(m.t)}</b><div class="hint">👉 ${esc(m.how)}${m.url && /^https:\/\//.test(m.url) ? ` <a href="${esc(m.url)}" target="_blank" rel="noopener" class="btn ghost sm" style="margin-left:4px">🌐 Mở trang tải</a>` : ""}</div></li>`).join("")}</ol>` : "";
     return `<tr data-rlnode="${esc(x.node || "")}" data-rlser="${esc(x.serial || "")}" class="rlchk"><td colspan="${span}" style="padding-top:0;border-top:0;white-space:normal">
-      <div style="box-sizing:border-box;max-width:100%;white-space:normal;overflow-wrap:anywhere;padding:8px 10px;border:1px dashed rgba(120,150,210,.3);border-radius:10px">${head}${list}<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center">${acts} <span class="hint" data-rlmsg></span></div></div></td></tr>`;
+      <div style="box-sizing:border-box;max-width:100%;white-space:normal;overflow-wrap:anywhere;padding:8px 10px;border:1px dashed rgba(120,150,210,.3);border-radius:10px">${head}${pifWarn}${list}<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center">${acts} <span class="hint" data-rlmsg></span></div></div></td></tr>`;
   }
   document.addEventListener("click", async e => {
     const b = e.target && e.target.closest && e.target.closest("[data-rlact]"); if (!b) return;
@@ -23153,6 +23207,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   // 14/12l · #169: chọn nhiều máy thật + tích sẵn cài đặt chạy hàng loạt + thu hồi tự làm trắng + cộng ngày + doanh thu bán thật
   const RLSEL = new Set();
   const RLB = { busy: false, msg: "", last: "", acts: { lock: false, prep: false, wipe: false, pif: false, check: false, root: false, lan: false, reclaim: false }, status: "" };
+  const RLF = { freeQ: "", freeSt: "", rentQ: "", rentSt: "" };
   const RLREV = { data: null, at: 0, busy: false, err: "", src: "" };
   const RLHIST = { rows: [], at: 0, busy: false, err: "" };
   let RL_SUB = "all";
@@ -23169,7 +23224,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         .order("updated_at", { ascending: false })
         .limit(100);
       if (error) RLHIST.err = errMsg(error);
-      else { RLHIST.rows = Array.isArray(data) ? data : []; RLHIST.err = ""; RLHIST.at = Date.now(); }
+      else { RLHIST.rows = Array.isArray(data) ? data : []; RLHIST.err = ""; RLHIST.at = Date.now(); rlEnrichCustomers(RLHIST.rows.map(r => r.user_id)); }
     } catch (e) { RLHIST.err = String(e && e.message || e); }
     finally { RLHIST.busy = false; rlHistDraw(); }
   }
@@ -23179,22 +23234,24 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (RLHIST.busy && !RLHIST.rows.length) { body.innerHTML = `<div class="hint">⏳ Đang tải lịch sử máy thật…</div>`; return; }
     if (RLHIST.err && !RLHIST.rows.length) { body.innerHTML = `<div class="hint">⚠ ${esc(RLHIST.err)}</div>`; return; }
     const dvById = {}; A(RS.adm && RS.adm.devices).forEach(x => { if (x && x.id) dvById[x.id] = x; });
-    const q = String(($i("rl-hist-q") && $i("rl-hist-q").value) || "").trim().toLowerCase();
+    const q = rlNorm(($i("rl-hist-q") && $i("rl-hist-q").value) || "").trim();
     const list = q ? RLHIST.rows.filter(r => {
       const dev = dvById[r.real_device] || {};
-      return [r.name, r.node, r.real_model, r.error, dev.label, dev.serial].map(x => String(x || "").toLowerCase()).join(" ").includes(q);
+      const u = rlUser(r.user_id) || {};
+      return rlNorm([r.name, r.node, r.real_model, r.error, dev.label, dev.serial, u.username, u.email].join(" ")).includes(q);
     }) : RLHIST.rows;
-    body.innerHTML = list.length ? `<div class="tbl"><table><thead><tr><th>Máy / Mẫu</th><th>Loại</th><th>Thời lượng</th><th class="num">Tiền trả</th><th>Kết thúc</th><th>Ghi chú</th></tr></thead><tbody>${list.map(r => {
+    body.innerHTML = list.length ? `<div class="tbl"><table><thead><tr><th>Máy / Mẫu</th><th>Khách</th><th>Loại</th><th>Thời lượng</th><th class="num">Tiền trả</th><th>Kết thúc</th><th>Ghi chú</th></tr></thead><tbody>${list.map(r => {
       const dev = dvById[r.real_device] || {};
       const dur = N(r.trial_hours) > 0 ? `${N(r.trial_hours)} giờ` : `${N(r.days) || 1} ngày`;
       const endT = r.updated_at ? new Date(r.updated_at).toLocaleString("vi-VN") : "—";
       return `<tr><td><b>${esc(dev.label || r.name || "?")}</b><div class="hint">${esc(r.node || "—")}${dev.serial ? " · " + esc(dev.serial) : ""} · ${esc(mName(r.real_model) || r.real_model || "")}</div></td>
+        <td>${rlCustCell(r.user_id, "")}</td>
         <td>${r.real_test ? '<span class="pill wt">🧪 Thử</span>' : '<span class="pill">📱 Thuê</span>'}</td>
         <td>${esc(dur)}<div class="hint">mua ${r.created_at ? esc(new Date(r.created_at).toLocaleString("vi-VN")) : "—"}</div></td>
         <td class="num"><b>${vnd(N(r.paid))}</b></td>
         <td>${esc(endT)}</td>
         <td style="white-space:normal;max-width:260px"><span class="hint">${esc(r.error || r.status || "—")}</span></td></tr>`;
-    }).join("")}</tbody></table></div>` : `<div class="hint" style="padding:14px;text-align:center">Chưa có lịch sử đơn máy thật đã kết thúc / huỷ.</div>`;
+    }).join("")}</tbody></table></div>` : `<div class="hint" style="padding:14px;text-align:center">${q ? "Không có đơn lịch sử nào khớp từ khoá." : "Chưa có lịch sử đơn máy thật đã kết thúc / huỷ."}</div>`;
   }
   function rlSubApply(sub) {
     RL_SUB = ["all", "hosts", "rented", "history", "finance"].includes(sub) ? sub : "all";
@@ -23323,10 +23380,136 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     await admLoad();
     setTimeout(() => { try { admLoad(); } catch (e) {} }, 8000);
   }
+  function rlFilterFree(devs) {
+    const q = rlNorm(RLF.freeQ).trim(), st = RLF.freeSt || "";
+    return A(devs).filter(x => {
+      const j = rlInfo(x) || {};
+      if (st === "ready" && x.status !== "ready") return false;
+      if (st === "maint" && x.status !== "maint") return false;
+      if (st === "off" && x.status !== "off") return false;
+      if (st === "online" && !x.online) return false;
+      if (st === "offline" && x.online) return false;
+      if (st === "miss" && !rlbDevHasMiss(x)) return false;
+      if (st === "rooted" && j.root !== "root") return false;
+      if (st === "unrooted" && j.root === "root") return false;
+      if (!q) return true;
+      return rlNorm([x.label, x.serial, x.node, mName(x.model_id), x.model_id, x.note, j.model, j.hw_board, j.eth0, j.wlan0].join(" ")).includes(q);
+    });
+  }
+  function rlFilterRent(devs) {
+    const q = rlNorm(RLF.rentQ).trim(), st = RLF.rentSt || "";
+    const nowMs = Date.now();
+    return A(devs).filter(x => {
+      const ph = x.phone || {}, ex = rlPhoneExtra(x.phone_id) || {}, j = rlInfo(x) || {};
+      const stVal = ex.status || ph.status || "active";
+      const lk = rlPhoneLocked(ex);
+      const expIso = ex.expires_at || ph.expires_at || "";
+      const expMs = expIso ? Date.parse(expIso) : 0;
+      const isTr = !!(ex.real_test || N(ex.trial_hours) > 0);
+      if (st === "active" && (stVal !== "active" || lk)) return false;
+      if (st === "locked" && !lk) return false;
+      if (st === "trial" && !isTr) return false;
+      if (st === "soon" && !(expMs > nowMs && expMs - nowMs <= 86400000)) return false;
+      if (st === "expired" && stVal !== "expired" && !(expMs > 0 && expMs <= nowMs)) return false;
+      if (st === "cancelling" && stVal !== "cancelling") return false;
+      if (st === "offline" && x.online) return false;
+      if (st === "noroot" && j.root === "root" && j.pif_ok !== false) return false;
+      if (!q) return true;
+      const uid = ex.user_id || ph.user_id || "";
+      const u = uid ? (rlUser(uid) || {}) : {};
+      return rlNorm([x.label, x.serial, x.node, mName(x.model_id), x.model_id, x.note, ph.name, ex.name, ph.user, u.username, u.email, ex.lock_reason, j.model, j.hw_board].join(" ")).includes(q);
+    });
+  }
+  function rlDrawTables() {
+    const d = RS.adm; if (!d) return;
+    const dv = A(d.devices);
+    const freeAll = dv.filter(x => !x.phone_id), rentAll = dv.filter(x => !!x.phone_id);
+    const freeVis = rlFilterFree(freeAll), rentVis = rlFilterRent(rentAll);
+    const ftb = $i("rl-free-tbody"), rtb = $i("rl-rent-tbody");
+    if (ftb) {
+      ftb.innerHTML = freeVis.length ? freeVis.map(x => {
+        const st = ST[x.status] || [x.status, ""], wiping = !!(x.status === "maint" && x.note && String(x.note).startsWith("⏳"));
+        return `<tr data-rldev="${esc(x.id)}"><td style="width:30px"><input type="checkbox" data-rlsel="${esc(x.id)}"${RLSEL.has(x.id) ? " checked" : ""} aria-label="Chọn ${esc(x.label)}" style="width:16px;height:16px;accent-color:var(--blue)"></td>
+          <td><b>${esc(x.label)}</b><div class="hint">${x.online ? "🟢" : "⚪"} ${esc(ago2(x.last_seen))}${x.battery != null ? ` · 🔋 ${N(x.battery)}%` : ""}</div></td>
+          <td>${esc(mName(x.model_id))}</td><td>${esc(x.node || "—")}<div class="hint">${esc(x.serial || "—")}</div></td>
+          <td><span class="pill ${wiping ? "wt" : st[1]}">${esc(wiping ? "⏳ Đang làm trắng…" : st[0])}</span>${x.status === "maint" && x.ended_at && !wiping ? `<div class="hint">hết thuê ${esc(new Date(x.ended_at).toLocaleString("vi-VN"))} — tự làm trắng về ✅</div>` : ""}${x.note ? `<div class="hint">${esc(x.note)}</div>` : ""}</td>
+          <td style="white-space:nowrap;text-align:right"><a class="btn sm" href="/play.html?rd=${encodeURIComponent(x.id)}" target="_blank" rel="noopener" title="Admin vào xem & điều khiển trực tiếp máy thật này (kể cả chưa có khách / chưa bàn giao)">▶ Điều khiển</a> ${x.status !== "ready" ? `<button class="btn okb sm" type="button" data-rlst="ready">✅ Sẵn sàng</button> ` : ""}${x.status !== "maint" ? `<button class="btn ghost sm" type="button" data-rlst="maint">🛠 Bảo trì</button> ` : ""}${x.status !== "off" ? `<button class="btn ghost sm" type="button" data-rlst="off">⛔ Tắt</button> ` : ""}<button class="btn ghost sm" type="button" data-rlren="1">✏️</button> <button class="btn danger sm" type="button" data-rldel="1">🗑️</button></td></tr>${rlChk(x, 6)}`;
+      }).join("") : `<tr><td colspan="6" class="hint" style="text-align:center;padding:14px">${RLF.freeQ || RLF.freeSt ? "Không có máy kho nào khớp bộ lọc." : (dv.length ? "Mọi máy trong kho đều đang có khách chạy ở cột bên phải." : 'Chưa có máy nào trong kho — cắm điện thoại vào máy chủ, máy sẽ hiện ở mục "Máy đang cắm".')}</td></tr>`;
+    }
+    if (rtb) {
+      rtb.innerHTML = rentVis.length ? rentVis.map(x => {
+        const ph = x.phone || {}, ex = rlPhoneExtra(x.phone_id) || {};
+        const stVal = ex.status || ph.status || "rented";
+        const reclaiming = stVal === "cancelling";
+        const lk = rlPhoneLocked(ex);
+        const uid = ex.user_id || ph.user_id || "";
+        const expIso = ex.expires_at || ph.expires_at || "";
+        const expStr = expIso ? new Date(expIso).toLocaleString("vi-VN") : "—";
+        const leftStr = expIso ? trialLeft(expIso) : "";
+        const isTr = !!(ex.real_test || N(ex.trial_hours) > 0);
+        return `<tr data-rldev="${esc(x.id)}"${lk ? ' style="opacity:.88"' : ""}><td style="width:30px"><input type="checkbox" data-rlsel="${esc(x.id)}"${RLSEL.has(x.id) ? " checked" : ""} aria-label="Chọn ${esc(x.label)}" style="width:16px;height:16px;accent-color:var(--blue)"></td>
+          <td><b>${esc(x.label)}</b><div class="hint">${x.online ? "🟢" : "⚪"} ${esc(ago2(x.last_seen))}${x.battery != null ? ` · 🔋 ${N(x.battery)}%` : ""} · ${esc(mName(x.model_id))}</div><div class="hint">${esc(x.node || "—")} · ${esc(x.serial || "—")}</div></td>
+          <td>${rlCustCell(uid, ph.user || "?")}<div class="hint">${esc(ex.name || ph.name || "")} <span class="pill ${stVal === "active" ? "ok" : "wt"}" style="font-size:11px">${esc(stVal)}</span>${isTr ? ' <span class="pill wt" style="font-size:11px">🧪 Thử</span>' : ""}</div>${N(ex.pending_renew_days) > 0 ? `<div class="hint" style="color:var(--gold-hi)">⏳ chờ cộng +${N(ex.pending_renew_days)} ngày</div>` : ""}${lk ? `<div style="margin-top:3px"><span class="pill bad" style="font-size:11px">🔒 Khoá ${ex.locked_until ? "tới " + esc(new Date(ex.locked_until).toLocaleString("vi-VN")) : "vĩnh viễn"}</span>${ex.lock_reason ? `<div class="hint">${esc(ex.lock_reason)}</div>` : ""}</div>` : ""}</td>
+          <td><div>${esc(expStr)}</div>${leftStr ? `<div class="hint">${esc(leftStr)}</div>` : ""}${x.note ? `<div class="hint">${esc(x.note)}</div>` : ""}</td>
+          <td style="white-space:nowrap;text-align:right">${reclaiming ? `<span class="pill wt" style="margin-right:4px">⏳ Đang thu hồi…</span>` : `<a class="btn sm" href="/play.html?rd=${encodeURIComponent(x.id)}" target="_blank" rel="noopener" title="Admin vào kiểm tra / điều khiển trực tiếp máy khách đang chạy">▶ Điều khiển</a> ${lk ? `<button class="btn ghost sm" type="button" data-rlunlock="1" title="Mở khoá máy khách">🔓 Mở khoá</button>` : `<button class="btn ghost sm" type="button" data-rllock="1" title="Khoá tạm / vĩnh viễn máy khách">🔒 Khoá</button>`} <button class="btn okb sm" type="button" data-rldays="1" title="Cộng thêm ngày cho khách (không trừ tiền)">➕ Ngày</button> <button class="btn danger sm" type="button" data-rlreclaim="1" title="Thu hồi máy đang thuê về kho (máy chủ tự dọn dữ liệu khách & tự về Sẵn sàng)">↩️ Thu hồi</button> `}<button class="btn ghost sm" type="button" data-rlren="1">✏️</button></td></tr>${rlChk(x, 5)}`;
+      }).join("") : `<tr><td colspan="5" class="hint" style="text-align:center;padding:18px">${RLF.rentQ || RLF.rentSt ? "Không có máy khách nào khớp từ khoá / bộ lọc." : "Chưa có máy khách nào đang chạy."}</td></tr>`;
+    }
+    const fCnt = $i("rl-free-fcount");
+    if (fCnt) fCnt.textContent = (RLF.freeQ || RLF.freeSt) ? `Đang lọc: ${freeVis.length} / ${freeAll.length} máy kho` : "";
+    const rCnt = $i("rl-rent-fcount");
+    if (rCnt) {
+      const nLk = rentAll.filter(x => rlPhoneLocked(rlPhoneExtra(x.phone_id))).length;
+      rCnt.textContent = `${rentAll.length} máy${nLk ? " · 🔒 khoá " + nLk : ""}${(RLF.rentQ || RLF.rentSt) ? ` · đang lọc ${rentVis.length}` : ""}`;
+    }
+    rlbSync();
+  }
+  async function rlLockDevs(devs) {
+    const targets = A(devs).filter(x => x && x.phone_id);
+    if (!targets.length) return toast("Chọn ít nhất 1 máy khách đang chạy để khoá.", 1);
+    const hrsRaw = prompt(`Khoá ${targets.length} máy thật trong bao nhiêu giờ?\n(Nhập 0 = khoá vĩnh viễn · VD 24 = khoá 1 ngày)`, "24");
+    if (hrsRaw === null) return;
+    const hrs = Number(String(hrsRaw).trim());
+    if (!isFinite(hrs) || hrs < 0) return toast("Số giờ khoá phải ≥ 0 (0 = vĩnh viễn).", 1);
+    const reason = prompt("Lý do khoá (khách sẽ thấy, không bắt buộc):", "");
+    if (reason === null) return;
+    const until = hrs > 0 ? new Date(Date.now() + hrs * 3600000).toISOString() : null;
+    const { data, error } = await sb.rpc("admin_cloud_lock", { p_ids: targets.map(x => x.phone_id), p_until: until, p_reason: reason.trim() || null });
+    if (error) return toast(errMsg(error), 1);
+    toast(`🔒 Đã khoá ${N(data) || targets.length} máy thật ${until ? "tới " + new Date(until).toLocaleString("vi-VN") : "vĩnh viễn"}.`);
+    await admLoad();
+  }
+  async function rlUnlockDevs(devs) {
+    const targets = A(devs).filter(x => x && x.phone_id);
+    if (!targets.length) return toast("Chọn ít nhất 1 máy khách để mở khoá.", 1);
+    const { data, error } = await sb.rpc("admin_cloud_unlock", { p_ids: targets.map(x => x.phone_id) });
+    if (error) return toast(errMsg(error), 1);
+    toast(`🔓 Đã mở khoá ${N(data) || targets.length} máy thật.`);
+    await admLoad();
+  }
+  function rlBanOwners(devs) {
+    const owners = [];
+    const seenU = new Set();
+    for (const x of A(devs)) {
+      const ex = rlPhoneExtra(x.phone_id) || {}, ph = x.phone || {};
+      const uid = ex.user_id || ph.user_id;
+      if (!uid || seenU.has(uid)) continue;
+      if (typeof profile !== "undefined" && profile && uid === profile.id) continue;
+      const u = rlUser(uid);
+      if (u && u.role === "admin") continue;
+      seenU.add(uid);
+      owners.push({ id: uid, name: (u && (u.username || u.email)) || ph.user || uid });
+    }
+    if (!owners.length) return toast("Máy đã chọn không có khách nào để ban (máy của admin được bỏ qua).", 1);
+    if (typeof bkBan === "function") {
+      bkBan(owners, () => { RLSEL.clear(); try { admLoad(); } catch (e) {} });
+    } else {
+      toast("Chưa tải được hộp Ban khách.", 1);
+    }
+  }
   function rlbSync() {
     const dv = A(RS.adm && RS.adm.devices);
     for (const id of [...RLSEL]) if (!dv.some(x => x.id === id)) RLSEL.delete(id);
-    const freeDevs = dv.filter(x => !x.phone_id), rentDevs = dv.filter(x => !!x.phone_id);
+    const freeDevs = rlFilterFree(dv.filter(x => !x.phone_id)), rentDevs = rlFilterRent(dv.filter(x => !!x.phone_id));
     const freeSel = freeDevs.filter(x => RLSEL.has(x.id)).length;
     const rentSel = rentDevs.filter(x => RLSEL.has(x.id) && !(x.phone && x.phone.status === "cancelling")).length;
     const rentPick = rentDevs.filter(x => RLSEL.has(x.id)).length;
@@ -23353,6 +23536,10 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (rb) {
       rb.disabled = RLB.busy || !rentSel;
       rb.textContent = rentSel ? `↩️ Thu hồi (${rentSel})` : "↩️ Thu hồi & làm trắng";
+    }
+    for (const [bid, lbl] of [["rlb-lock", "🔒 Khoá"], ["rlb-unlock", "🔓 Mở khoá"], ["rlb-ban", "🔒 Ban chủ máy"], ["rlb-rroot", "🔓 Ép Root"], ["rlb-rpif", "🛡 Ẩn root"]]) {
+      const el = $i(bid);
+      if (el) { el.disabled = RLB.busy || !rentPick; el.textContent = rentPick ? `${lbl} (${rentPick})` : lbl; }
     }
     const ms = $i("rlb-msg"); if (ms) ms.textContent = RLB.msg;
   }
@@ -23472,22 +23659,51 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   }
   function rlbWire() {
     const dv = A(RS.adm && RS.adm.devices);
-    const wireAll = (el, pred) => {
+    const wireAll = (el, getList) => {
       if (!el) return;
       el.onchange = () => {
-        dv.filter(pred).forEach(x => el.checked ? RLSEL.add(x.id) : RLSEL.delete(x.id));
+        getList().forEach(x => el.checked ? RLSEL.add(x.id) : RLSEL.delete(x.id));
         document.querySelectorAll('#rla [data-rlsel]').forEach(c => { c.checked = RLSEL.has(c.dataset.rlsel); });
         rlbSync();
       };
     };
-    wireAll($i("rl-all-free"), x => !x.phone_id);
-    wireAll($i("rl-all-rent"), x => !!x.phone_id);
+    wireAll($i("rl-all-free"), () => rlFilterFree(A(RS.adm && RS.adm.devices).filter(x => !x.phone_id)));
+    wireAll($i("rl-all-rent"), () => rlFilterRent(A(RS.adm && RS.adm.devices).filter(x => !!x.phone_id)));
+    if ($i("rl-free-q")) $i("rl-free-q").oninput = e => { RLF.freeQ = e.target.value || ""; rlDrawTables(); };
+    if ($i("rl-free-st")) $i("rl-free-st").onchange = e => { RLF.freeSt = e.target.value || ""; rlDrawTables(); };
+    if ($i("rl-rent-q")) $i("rl-rent-q").oninput = e => { RLF.rentQ = e.target.value || ""; rlDrawTables(); };
+    if ($i("rl-rent-st")) $i("rl-rent-st").onchange = e => { RLF.rentSt = e.target.value || ""; rlDrawTables(); };
     const st = $i("rlb-st");
     if (st) st.onchange = () => { RLB.status = st.value; rlbSync(); };
     const run = $i("rlb-run");
     if (run) run.onclick = rlbRun;
     const db = $i("rlb-days");
     if (db) db.onclick = () => rlAddDays(A(RS.adm && RS.adm.devices).filter(x => RLSEL.has(x.id) && x.phone_id));
+    const bl = $i("rlb-lock");
+    if (bl) bl.onclick = () => rlLockDevs(A(RS.adm && RS.adm.devices).filter(x => RLSEL.has(x.id) && x.phone_id));
+    const bu = $i("rlb-unlock");
+    if (bu) bu.onclick = () => rlUnlockDevs(A(RS.adm && RS.adm.devices).filter(x => RLSEL.has(x.id) && x.phone_id));
+    const bb = $i("rlb-ban");
+    if (bb) bb.onclick = () => rlBanOwners(A(RS.adm && RS.adm.devices).filter(x => RLSEL.has(x.id) && x.phone_id));
+    const sendRentAct = async (act, label) => {
+      const targets = A(RS.adm && RS.adm.devices).filter(x => RLSEL.has(x.id) && x.phone_id && x.online && x.node && x.serial);
+      if (!targets.length) return toast(`Chọn ít nhất 1 máy khách đang online để chạy ${label}.`, 1);
+      if (!confirm(`Chạy ${label} cho ${targets.length} máy khách đang chạy đã chọn?`)) return;
+      RLB.busy = true; rlbSync();
+      try {
+        const groups = new Map();
+        for (const x of targets) { if (!groups.has(x.node)) groups.set(x.node, []); groups.get(x.node).push(x.serial); }
+        let ok = 0, errs = [];
+        for (const [nd, srs] of groups.entries()) {
+          const r = await rlbSendActs(nd, srs, [act]);
+          ok += r.ok; if (r.err) errs.push(nd + ": " + r.err);
+        }
+        toast(errs.length ? `⚠ Gửi ${label} cho ${ok} máy (lỗi: ${errs[0]})` : `✅ Đã gửi ${label} cho ${ok} máy — chạy trong ≤ 30 giây.`, errs.length && !ok ? 1 : 0);
+        setTimeout(() => { try { admLoad(); } catch (e) {} }, 12000);
+      } finally { RLB.busy = false; rlbSync(); }
+    };
+    if ($i("rlb-rroot")) $i("rlb-rroot").onclick = () => sendRentAct("root", "🔓 Ép cài Root Magisk");
+    if ($i("rlb-rpif")) $i("rlb-rpif").onclick = () => sendRentAct("pif", "🛡 Ẩn root & Play Integrity");
     const rb = $i("rlb-reclaim");
     if (rb) rb.onclick = async () => {
       const targets = A(RS.adm && RS.adm.devices).filter(x => RLSEL.has(x.id) && x.phone_id && !(x.phone && x.phone.status === "cancelling"));
@@ -23508,27 +23724,30 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     document.querySelectorAll('#rla [data-rlpick]').forEach(b => {
       b.onclick = () => {
         const k = b.dataset.rlpick;
+        const curDv = A(RS.adm && RS.adm.devices);
+        const freeCur = rlFilterFree(curDv.filter(x => !x.phone_id));
+        const rentCur = rlFilterRent(curDv.filter(x => !!x.phone_id));
         if (k === "free" || k === "free_on" || k === "ready" || k === "maint" || k === "miss" || k === "none_free") {
-          dv.filter(x => !x.phone_id).forEach(x => RLSEL.delete(x.id));
-          if (k === "free") dv.filter(x => !x.phone_id).forEach(x => RLSEL.add(x.id));
-          else if (k === "free_on") dv.filter(x => !x.phone_id && x.online).forEach(x => RLSEL.add(x.id));
-          else if (k === "ready") dv.filter(x => !x.phone_id && x.status === "ready").forEach(x => RLSEL.add(x.id));
-          else if (k === "maint") dv.filter(x => !x.phone_id && x.status === "maint").forEach(x => RLSEL.add(x.id));
-          else if (k === "miss") dv.filter(x => !x.phone_id && rlbDevHasMiss(x)).forEach(x => RLSEL.add(x.id));
+          curDv.filter(x => !x.phone_id).forEach(x => RLSEL.delete(x.id));
+          if (k === "free") freeCur.forEach(x => RLSEL.add(x.id));
+          else if (k === "free_on") freeCur.filter(x => x.online).forEach(x => RLSEL.add(x.id));
+          else if (k === "ready") freeCur.filter(x => x.status === "ready").forEach(x => RLSEL.add(x.id));
+          else if (k === "maint") freeCur.filter(x => x.status === "maint").forEach(x => RLSEL.add(x.id));
+          else if (k === "miss") freeCur.filter(rlbDevHasMiss).forEach(x => RLSEL.add(x.id));
         } else if (k === "rented" || k === "rent_on" || k === "none_rent") {
-          dv.filter(x => !!x.phone_id).forEach(x => RLSEL.delete(x.id));
-          if (k === "rented") dv.filter(x => !!x.phone_id).forEach(x => RLSEL.add(x.id));
-          else if (k === "rent_on") dv.filter(x => !!x.phone_id && x.online).forEach(x => RLSEL.add(x.id));
+          curDv.filter(x => !!x.phone_id).forEach(x => RLSEL.delete(x.id));
+          if (k === "rented") rentCur.forEach(x => RLSEL.add(x.id));
+          else if (k === "rent_on") rentCur.filter(x => x.online).forEach(x => RLSEL.add(x.id));
         } else {
           RLSEL.clear();
-          if (k === "all") dv.forEach(x => RLSEL.add(x.id));
-          else if (k === "online") dv.filter(x => x.online).forEach(x => RLSEL.add(x.id));
+          if (k === "all") curDv.forEach(x => RLSEL.add(x.id));
+          else if (k === "online") curDv.filter(x => x.online).forEach(x => RLSEL.add(x.id));
         }
         document.querySelectorAll('#rla [data-rlsel]').forEach(c => { c.checked = RLSEL.has(c.dataset.rlsel); });
         rlbSync();
       };
     });
-    rlbSync();
+    rlDrawTables();
   }
   document.addEventListener("click", e => {
     const cb = e.target && e.target.closest && e.target.closest('#rla input[data-rlsel]');
@@ -23579,7 +23798,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       <div id="rl-sec-hist" hidden style="margin-top:8px">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
           <h3 style="margin:0">📜 Lịch sử đơn máy thật đã kết thúc / huỷ</h3>
-          <input class="search" id="rl-hist-q" placeholder="Tìm máy, serial, mẫu, ghi chú…" style="margin-left:auto;max-width:280px" autocomplete="off">
+          <input class="search" id="rl-hist-q" placeholder="Tìm tên khách, email, máy, serial, mẫu, ghi chú…" style="margin-left:auto;max-width:320px" autocomplete="off">
           <button class="btn ghost sm" type="button" id="rl-hist-reload">⟳ Tải lại</button>
         </div>
         <div id="rl-hist-body"></div>
@@ -23641,27 +23860,24 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         const nRentOn = rentDevs.filter(x => x.online).length,
               nRentAct = rentDevs.filter(x => x.phone && x.phone.status === "active").length;
         const opt = (k, lbl, danger) => `<label style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:8px;border:1px solid ${danger ? "rgba(239,68,68,.4)" : "rgba(120,150,210,.28)"};background:${danger ? "rgba(239,68,68,.08)" : "rgba(120,150,210,.07)"};cursor:pointer;font-size:12.5px;user-select:none"><input type="checkbox" data-rlba="${k}"${RLB.acts[k] ? " checked" : ""} style="width:15px;height:15px;accent-color:var(--blue)"> ${lbl}</label>`;
-        const freeRows = freeDevs.length ? freeDevs.map(x => {
-          const st = ST[x.status] || [x.status, ""], wiping = !!(x.status === "maint" && x.note && String(x.note).startsWith("⏳"));
-          return `<tr data-rldev="${esc(x.id)}"><td style="width:30px"><input type="checkbox" data-rlsel="${esc(x.id)}"${RLSEL.has(x.id) ? " checked" : ""} aria-label="Chọn ${esc(x.label)}" style="width:16px;height:16px;accent-color:var(--blue)"></td>
-            <td><b>${esc(x.label)}</b><div class="hint">${x.online ? "🟢" : "⚪"} ${esc(ago2(x.last_seen))}${x.battery != null ? ` · 🔋 ${N(x.battery)}%` : ""}</div></td>
-            <td>${esc(mName(x.model_id))}</td><td>${esc(x.node || "—")}<div class="hint">${esc(x.serial || "—")}</div></td>
-            <td><span class="pill ${wiping ? "wt" : st[1]}">${esc(wiping ? "⏳ Đang làm trắng…" : st[0])}</span>${x.status === "maint" && x.ended_at && !wiping ? `<div class="hint">hết thuê ${esc(new Date(x.ended_at).toLocaleString("vi-VN"))} — tự làm trắng về ✅</div>` : ""}${x.note ? `<div class="hint">${esc(x.note)}</div>` : ""}</td>
-            <td style="white-space:nowrap;text-align:right"><a class="btn sm" href="/play.html?rd=${encodeURIComponent(x.id)}" target="_blank" rel="noopener" title="Admin vào xem & điều khiển trực tiếp máy thật này (kể cả chưa có khách / chưa bàn giao)">▶ Điều khiển</a> ${x.status !== "ready" ? `<button class="btn okb sm" type="button" data-rlst="ready">✅ Sẵn sàng</button> ` : ""}${x.status !== "maint" ? `<button class="btn ghost sm" type="button" data-rlst="maint">🛠 Bảo trì</button> ` : ""}${x.status !== "off" ? `<button class="btn ghost sm" type="button" data-rlst="off">⛔ Tắt</button> ` : ""}<button class="btn ghost sm" type="button" data-rlren="1">✏️</button> <button class="btn danger sm" type="button" data-rldel="1">🗑️</button></td></tr>${rlChk(x, 6)}`;
-        }).join("") : `<tr><td colspan="6" class="hint" style="text-align:center;padding:14px">${dv.length ? "Mọi máy trong kho đều đang có khách chạy ở cột bên phải." : 'Chưa có máy nào trong kho — cắm điện thoại vào máy chủ, máy sẽ hiện ở mục "Máy đang cắm".'}</td></tr>`;
-        const rentRows = rentDevs.length ? rentDevs.map(x => {
-          const ph = x.phone || {}, reclaiming = !!(ph && ph.status === "cancelling");
-          const expStr = ph.expires_at ? new Date(ph.expires_at).toLocaleString("vi-VN") : "—";
-          const leftStr = ph.expires_at ? trialLeft(ph.expires_at) : "";
-          return `<tr data-rldev="${esc(x.id)}"><td style="width:30px"><input type="checkbox" data-rlsel="${esc(x.id)}"${RLSEL.has(x.id) ? " checked" : ""} aria-label="Chọn ${esc(x.label)}" style="width:16px;height:16px;accent-color:var(--blue)"></td>
-            <td><b>${esc(x.label)}</b><div class="hint">${x.online ? "🟢" : "⚪"} ${esc(ago2(x.last_seen))}${x.battery != null ? ` · 🔋 ${N(x.battery)}%` : ""} · ${esc(mName(x.model_id))}</div><div class="hint">${esc(x.node || "—")} · ${esc(x.serial || "—")}</div></td>
-            <td><b>${esc(ph.user || "?")}</b> · ${esc(ph.name || "")}<div class="hint"><span class="pill ${ph.status === "active" ? "ok" : "wt"}" style="font-size:11px">${esc(ph.status || "rented")}</span></div></td>
-            <td><div>${esc(expStr)}</div>${leftStr ? `<div class="hint">${esc(leftStr)}</div>` : ""}${x.note ? `<div class="hint">${esc(x.note)}</div>` : ""}</td>
-            <td style="white-space:nowrap;text-align:right">${reclaiming ? `<span class="pill wt" style="margin-right:4px">⏳ Đang thu hồi…</span>` : `<a class="btn sm" href="/play.html?rd=${encodeURIComponent(x.id)}" target="_blank" rel="noopener" title="Admin vào kiểm tra / điều khiển trực tiếp máy khách đang chạy">▶ Điều khiển</a> <button class="btn okb sm" type="button" data-rldays="1" title="Cộng thêm ngày cho khách (không trừ tiền)">➕ Ngày</button> <button class="btn danger sm" type="button" data-rlreclaim="1" title="Thu hồi máy đang thuê về kho (máy chủ tự dọn dữ liệu khách & tự về Sẵn sàng)">↩️ Thu hồi</button> `}<button class="btn ghost sm" type="button" data-rlren="1">✏️</button></td></tr>${rlChk(x, 5)}`;
-        }).join("") : `<tr><td colspan="5" class="hint" style="text-align:center;padding:18px">Chưa có máy khách nào đang chạy.</td></tr>`;
         return `<div class="rl-split" id="rl-split">
           <div class="rl-pane" id="rl-pane-free">
             <div class="rl-pane-h"><h3>📦 Kho máy (${freeDevs.length})</h3><span class="hint">✅ Sẵn sàng: <b>${nRdy}</b>${nMaint ? ` · 🧹 Cần reset: <b>${nMaint}</b>` : ""}${nOff ? ` · ⛔ Tắt: ${nOff}` : ""}</span></div>
+            <div class="cpabar" style="margin:6px 0">
+              <input class="search" id="rl-free-q" value="${esc(RLF.freeQ)}" placeholder="Tìm tên máy, serial, máy chủ, mẫu, ghi chú…" autocomplete="off">
+              <select class="in" id="rl-free-st" aria-label="Lọc trạng thái kho máy" style="width:auto;min-width:145px">
+                <option value=""${RLF.freeSt === "" ? " selected" : ""}>Mọi trạng thái</option>
+                <option value="ready"${RLF.freeSt === "ready" ? " selected" : ""}>✅ Sẵn sàng</option>
+                <option value="maint"${RLF.freeSt === "maint" ? " selected" : ""}>🧹 Cần reset / Bảo trì</option>
+                <option value="off"${RLF.freeSt === "off" ? " selected" : ""}>⛔ Tắt</option>
+                <option value="online"${RLF.freeSt === "online" ? " selected" : ""}>🟢 Online</option>
+                <option value="offline"${RLF.freeSt === "offline" ? " selected" : ""}>⚪ Offline</option>
+                <option value="miss"${RLF.freeSt === "miss" ? " selected" : ""}>⚠ Thiếu việc</option>
+                <option value="rooted"${RLF.freeSt === "rooted" ? " selected" : ""}>🔓 Đã root</option>
+                <option value="unrooted"${RLF.freeSt === "unrooted" ? " selected" : ""}>🔒 Chưa root</option>
+              </select>
+              <span class="hint" id="rl-free-fcount"></span>
+            </div>
             ${freeDevs.length ? `<div id="rl-bulk" style="margin:6px 0 8px;padding:10px 12px;border:1px solid var(--line,rgba(120,150,210,.28));border-radius:12px;background:rgba(120,150,210,.05)">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px">
                 <b id="rlb-cnt" style="margin-right:4px">Đã chọn 0 / ${freeDevs.length} máy kho</b>
@@ -23690,21 +23906,40 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
               </div>
               <div class="hint" id="rlb-msg" role="status" style="margin-top:6px">${esc(RLB.msg)}</div>
             </div>` : ""}
-            <div class="tbl"><table id="rl-tbl-free"><thead><tr><th style="width:30px"><input type="checkbox" id="rl-all-free" aria-label="Chọn tất cả máy trong kho" style="width:16px;height:16px;accent-color:var(--blue)"></th><th>Máy</th><th>Mẫu</th><th>Máy chủ</th><th>Trạng thái</th><th></th></tr></thead><tbody>${freeRows}</tbody></table></div>
+            <div class="tbl"><table id="rl-tbl-free"><thead><tr><th style="width:30px"><input type="checkbox" id="rl-all-free" aria-label="Chọn tất cả máy trong kho" style="width:16px;height:16px;accent-color:var(--blue)"></th><th>Máy</th><th>Mẫu</th><th>Máy chủ</th><th>Trạng thái</th><th></th></tr></thead><tbody id="rl-free-tbody"></tbody></table></div>
           </div>
           <div class="rl-pane" id="rl-pane-rent">
-            <div class="rl-pane-h"><h3>👤 Máy khách đang chạy (${rentDevs.length})</h3><span class="hint">🟢 Đang chạy: <b>${nRentAct}</b>${rentDevs.length > nRentAct ? ` · khác: ${rentDevs.length - nRentAct}` : ""}</span></div>
+            <div class="rl-pane-h"><h3>👤 Máy khách đang chạy (${rentDevs.length})</h3><span class="hint" id="rl-rent-fcount">🟢 Đang chạy: <b>${nRentAct}</b>${rentDevs.length > nRentAct ? ` · khác: ${rentDevs.length - nRentAct}` : ""}</span></div>
+            <div class="cpabar" style="margin:6px 0">
+              <input class="search" id="rl-rent-q" value="${esc(RLF.rentQ)}" placeholder="Tìm tên khách, email, tên máy, serial, máy chủ…" autocomplete="off">
+              <select class="in" id="rl-rent-st" aria-label="Lọc trạng thái máy khách đang chạy" style="width:auto;min-width:145px">
+                <option value=""${RLF.rentSt === "" ? " selected" : ""}>Mọi trạng thái</option>
+                <option value="active"${RLF.rentSt === "active" ? " selected" : ""}>🟢 Đang chạy</option>
+                <option value="locked"${RLF.rentSt === "locked" ? " selected" : ""}>🔒 Đang bị khoá</option>
+                <option value="trial"${RLF.rentSt === "trial" ? " selected" : ""}>🧪 Thuê thử</option>
+                <option value="soon"${RLF.rentSt === "soon" ? " selected" : ""}>⏰ Sắp hết hạn (≤24h)</option>
+                <option value="expired"${RLF.rentSt === "expired" ? " selected" : ""}>⌛ Hết hạn</option>
+                <option value="cancelling"${RLF.rentSt === "cancelling" ? " selected" : ""}>⏳ Đang thu hồi</option>
+                <option value="offline"${RLF.rentSt === "offline" ? " selected" : ""}>⚪ Offline</option>
+                <option value="noroot"${RLF.rentSt === "noroot" ? " selected" : ""}>⚠ Chưa root / lỗi ẩn root</option>
+              </select>
+            </div>
             <div id="rl-rent-bar" style="margin:6px 0 8px;padding:10px 12px;border:1px solid var(--line,rgba(120,150,210,.28));border-radius:12px;background:rgba(120,150,210,.05)">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
                 <b id="rlr-cnt" style="margin-right:4px">Đã chọn 0 / ${rentDevs.length} máy đang chạy</b>
                 ${rentDevs.length ? `<button class="btn ghost sm" type="button" data-rlpick="rented">☑ Chọn tất cả</button>
                 <button class="btn ghost sm" type="button" data-rlpick="rent_on">🟢 Online (${nRentOn})</button>
                 <button class="btn ghost sm" type="button" data-rlpick="none_rent">✕ Bỏ chọn</button>` : ""}
-                <button class="btn okb sm" type="button" id="rlb-days" title="Cộng thêm ngày cho các máy đang thuê đã chọn (không trừ tiền)" style="margin-left:auto">➕ Cộng ngày</button>
+                <button class="btn ghost sm" type="button" id="rlb-lock" title="Khoá tạm hoặc vĩnh viễn các máy đang chọn">🔒 Khoá</button>
+                <button class="btn ghost sm" type="button" id="rlb-unlock" title="Mở khoá các máy đang chọn">🔓 Mở khoá</button>
+                <button class="btn okb sm" type="button" id="rlb-days" title="Cộng thêm ngày cho các máy đang thuê đã chọn (không trừ tiền)">➕ Cộng ngày</button>
+                <button class="btn ghost sm" type="button" id="rlb-rroot" title="Admin ÉP cài Root Magisk cho các máy đang chọn">🔓 Ép Root</button>
+                <button class="btn ghost sm" type="button" id="rlb-rpif" title="Cài Ẩn root & Play Integrity sửa lỗi vào game cho các máy đang chọn">🛡 Ẩn root</button>
+                <button class="btn danger sm" type="button" id="rlb-ban" title="Ban chủ của các máy thật đã chọn">🔒 Ban chủ máy</button>
                 <button class="btn danger sm" type="button" id="rlb-reclaim" title="Thu hồi các máy đang thuê đã chọn về kho (tự làm trắng & tự về Sẵn sàng)">↩️ Thu hồi & làm trắng</button>
               </div>
             </div>
-            <div class="tbl"><table id="rl-tbl-rent"><thead><tr><th style="width:30px"><input type="checkbox" id="rl-all-rent" aria-label="Chọn tất cả máy khách đang chạy" style="width:16px;height:16px;accent-color:var(--blue)"></th><th>Máy</th><th>Khách</th><th>Hết hạn</th><th></th></tr></thead><tbody>${rentRows}</tbody></table></div>
+            <div class="tbl"><table id="rl-tbl-rent"><thead><tr><th style="width:30px"><input type="checkbox" id="rl-all-rent" aria-label="Chọn tất cả máy khách đang chạy" style="width:16px;height:16px;accent-color:var(--blue)"></th><th>Máy</th><th>Khách</th><th>Hết hạn</th><th></th></tr></thead><tbody id="rl-rent-tbody"></tbody></table></div>
           </div>
         </div>`;
       })()}
@@ -23827,7 +24062,18 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   document.addEventListener("click", async e => {
     if (!isAdmin()) return;
     const ms = e.target.closest("[data-rlmsave]"), md = e.target.closest("[data-rlmdel]"), st = e.target.closest("[data-rlst]"), rn = e.target.closest("[data-rlren]"),
-          dl = e.target.closest("[data-rldel]"), rc = e.target.closest("[data-rlreclaim]"), dy = e.target.closest("[data-rldays]"), ad = e.target.closest("[data-rladd]");
+          dl = e.target.closest("[data-rldel]"), rc = e.target.closest("[data-rlreclaim]"), dy = e.target.closest("[data-rldays]"), ad = e.target.closest("[data-rladd]"),
+          lkBtn = e.target.closest("[data-rllock]"), ulBtn = e.target.closest("[data-rlunlock]"), custBtn = e.target.closest("[data-rlcust]");
+    if (custBtn) {
+      const uid = custBtn.dataset.rlcust;
+      if (uid) {
+        const u = RL_U.get(uid);
+        if (u && !u.missing && typeof ADM !== "undefined" && ADM && Array.isArray(ADM.users) && !ADM.users.some(x => x.id === uid) && typeof custMerge === "function") custMerge([u]);
+        if (typeof CUSTX !== "undefined" && CUSTX && CUSTX.touch) CUSTX.touch.add(uid);
+        if (typeof openCust === "function") openCust(uid);
+      }
+      return;
+    }
     if (ms) { const tr = ms.closest("[data-rlmod]"), g = k => tr.querySelector(`[data-k="${k}"]`);
       return busy(ms, async () => { const body = { id: tr.dataset.rlmod, name: g("name").value.trim(), android: g("android").value.trim(), ram: g("ram").value.trim(), cpu: g("cpu").value.trim(),
         price_day: g("price_day").value.trim().replace(/[.,\s]/g, ""), active: g("active").checked };
@@ -23846,6 +24092,14 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (dy && tr) {
       const cur = A(RS.adm && RS.adm.devices).find(x => x.id === tr.dataset.rldev);
       if (cur && cur.phone_id) return busy(dy, () => rlAddDays([cur]));
+    }
+    if (lkBtn && tr) {
+      const cur = A(RS.adm && RS.adm.devices).find(x => x.id === tr.dataset.rldev);
+      if (cur && cur.phone_id) return busy(lkBtn, () => rlLockDevs([cur]));
+    }
+    if (ulBtn && tr) {
+      const cur = A(RS.adm && RS.adm.devices).find(x => x.id === tr.dataset.rldev);
+      if (cur && cur.phone_id) return busy(ulBtn, () => rlUnlockDevs([cur]));
     }
     if (rc && tr) {
       const cur = A(RS.adm && RS.adm.devices).find(x => x.id === tr.dataset.rldev);
