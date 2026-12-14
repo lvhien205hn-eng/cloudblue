@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121406 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121407 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -3909,7 +3909,8 @@ class H(BaseHTTPRequestHandler):
                 log("admin điều khiển máy thật:", me["uid"], sr, ra)
                 return self.send_json(200, {"ok": True, "msg": {"lock": "Đã gửi: khoá màn chính CloudBlue (≤ 30 giây).", "check": "Đã gửi: kiểm lại máy (≤ 1 phút).",
                                                                "root": "Đã gửi: tự root ngay nếu đủ điều kiện (pin ≥ 50 %, có ROM, không phải khách thật đang thuê).",
-                                                               "prep": "Đã gửi: chuẩn bị lại máy (cài CloudBlue Home, tắt app thừa)."}.get(ra, "Đã gửi.")})
+                                                               "prep": "Đã gửi: chuẩn bị lại máy (cài CloudBlue Home, tắt app thừa).",
+                                                               "pif": "Đã gửi: cài Ẩn root & Play Integrity (cb_integrity + Zygisk/DenyList + PlayIntegrityFork — ≤ 1 phút)."}.get(ra, "Đã gửi.")})
             if act == "real-check" and self.command == "POST":      # 03/12l · 📱 kiểm / chuẩn bị mọi điện thoại thật (box phone) đang cắm vào máy chủ này
                 if not os.path.isfile(os.path.join(HOME, "maythat.py")): return self.send_json(409, {"error": "Máy chủ này chưa có maythat.py — bấm Cập nhật máy chủ trước."})
                 ra = real_check_args(self.jbody())
@@ -4085,7 +4086,20 @@ class H(BaseHTTPRequestHandler):
         if act == "key" and self.command == "POST":
             code = int(self.jbody().get("code") or 0)
             if code not in KEYS: return self.send_json(400, {"error": "Phím không hợp lệ."})
-            shell(port, f"input keyevent {code}", 15)
+            if code == 187 and p.get("real_device"):
+                shell(port,
+                      "sdk=$(getprop ro.build.version.sdk 2>/dev/null); "
+                      "if [ \"${sdk:-0}\" -ge 29 ] 2>/dev/null; then "
+                      "dis=$(pm list packages -d 2>/dev/null); fixed=0; "
+                      "for pk in com.sec.android.app.launcher com.android.launcher3 com.google.android.apps.nexuslauncher; do "
+                      "case \"$dis\" in *\"package:$pk\"*) pm enable \"$pk\" >/dev/null 2>&1 && fixed=1 ;; esac; "
+                      "done; "
+                      "if [ \"$fixed\" = 1 ]; then "
+                      "cmd package set-home-activity vn.cloudblue.launcher/.Home >/dev/null 2>&1; "
+                      "cmd role add-role-holder --user 0 android.app.role.HOME vn.cloudblue.launcher >/dev/null 2>&1; "
+                      "sleep 0.25; fi; fi; input keyevent 187", 20)
+            else:
+                shell(port, f"input keyevent {code}", 15)
             return self.send_json(200, {"ok": True})
 
         if act == "ime" and self.command == "GET":           # máy đang mở bàn phím (khách bấm vào ô nhập)? → app điện thoại tự bật bàn phím

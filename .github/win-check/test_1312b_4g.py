@@ -235,7 +235,7 @@ ck("vnrelay giữ trạm nhà vẫn dò TURN VPS khoẻ (chặn khi bw_block) ch
    'if home and probe_turn:' in VRS and 'if bw_block(vr, bw_of(vr)): continue' in VRS and 'want_c["RELAY_TURN_VPS"]' in VRS)
 gen = lambda x: int(re.search(r"cb-gen:\s*(\d+)", x).group(1))
 ck("sua-tat-ca VER == '13/12b' · cb-gen sua / bluestream / vnrelay ≥ 2026121302",
-   sua.VER in ("13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e") and gen(SUA) >= 2026121302 and gen(BSS) >= 2026121302 and gen(VRS) >= 2026121302,
+   sua.VER in ("13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g") and gen(SUA) >= 2026121302 and gen(BSS) >= 2026121302 and gen(VRS) >= 2026121302,
    (sua.VER, gen(SUA), gen(BSS), gen(VRS)))
 
 r_g = subprocess.run([sys.executable, os.path.join(ROOT, ".github", "guard", "check.py")], capture_output=True, text=True, timeout=30)

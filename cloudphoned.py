@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121406 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121407 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4017,6 +4017,10 @@ def _real_take_reqs(devs):
                     print(f"[máy thật] ✋ {sr}: khách thật đang thuê → không chuẩn bị lại"); continue
                 _rl["prep_try"][sr] = time.time()
                 real_job(sr, "prep", lambda d=d, sr=sr: real_do_prep(d, sr))
+            elif act == "pif":
+                if d.get("phone_id") and not _real_admin_rent(d):
+                    print(f"[máy thật] ✋ {sr}: khách thật đang thuê → không cài Ẩn root / Play Integrity"); continue
+                real_job(sr, "pif", lambda d=d, sr=sr: real_do_pif(d, sr))
 
 def real_bg_due(sr, t_now=None):
     """09/12n · hàm thuần: tới lượt đặt ảnh nền CloudBlue cho máy sr chưa (lần đầu → có)."""
@@ -4135,6 +4139,23 @@ def real_do_prep(d, sr):
             print(f"[máy thật] ⚠ {lb}: {note}")
     if d.get("status") != "rented":
         dev.sleep(); _rl["slept"].add(sr)
+
+def real_do_pif(d, sr):
+    """14/12g · #154: cài Ẩn root & Play Integrity (cb_integrity.sh + Zygisk/DenyList + PlayIntegrityFork) từ hàng đợi admin."""
+    lb = d.get("label") or sr
+    try:
+        import realtools as _rt
+        if not hasattr(_rt, "real_integrity_apply"):
+            print(f"[máy thật] ⚠ {lb}: realtools chưa có real_integrity_apply"); return
+        sh_r = lambda c, t=30: real_adb(sr, "shell", c, timeout=t)[1]
+        push_r = lambda src, dst, t=90: real_adb(sr, "push", src, dst, timeout=t)
+        res = _rt.real_integrity_apply(sh_r, push_fn=push_r, home=HOME, install_pif=True, clear_gms=True)
+        print(f"[máy thật] 🛡 {lb}: {res.get('msg') or ('OK' if res.get('ok') else 'lỗi')}")
+    except Exception as e:
+        print(f"[máy thật] ⚠ {lb}: lỗi cài Ẩn root / Play Integrity: {e!r}")
+    finally:
+        _rl.setdefault("chk_t", {}).pop(sr, None)
+        _rl.setdefault("chk_last", {}).pop(sr, None)
 
 def real_do_wipe(d):
     """Xoá sạch mềm sau khi khách trả → khởi động lại → chuẩn bị lại → tự kiểm → ✅ Sẵn sàng / 🧹 kèm lý do."""

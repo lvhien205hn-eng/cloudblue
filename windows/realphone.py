@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121406
+# cb-gen: 2026121407
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -657,7 +657,7 @@ def device_checklist(st: dict) -> dict:
             "hoặc Cài đặt › Tùy chọn nhà phát triển › tắt rồi bật lại Gỡ lỗi USB.")
         return {"miss": miss, "ok": ok, "done": False}
     known = model.startswith(("SM-G93", "SM-G96", "SM-G97"))
-    if not known:
+    if not known and not st.get("in_kho"):
         add("Mẫu máy lạ (" + (model or "?") + ") — không phải S7 / S9 / S10",
             "Hệ thống chỉ tự thêm kho S7 (SM-G93x) · S9 (SM-G96x) · S10 (SM-G97x). Máy khác: thêm tay ở web admin › Máy cho thuê › 📱 Máy thật.")
     if not st.get("in_kho"):
