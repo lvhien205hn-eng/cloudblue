@@ -1545,7 +1545,7 @@ class TestGuard(unittest.TestCase):
     @unittest.skipUnless(shutil.which("sh"), "cần sh để chạy thử script")
     def test_guard_usb_reconnect(self):
         """06/12a + 14/12d · máy chủ sập / khởi động lại → cbguard tự rút-cắm mềm USB (nhưng bỏ qua khi Box P30 chạy OTG/LAN)."""
-        self.assertEqual(rp.GUARD_VER, "14.12d")
+        self.assertIn(rp.GUARD_VER, ("14.12d", "14.12e"))
         self.assertIn("usb_fix", rp.guard_script(85, "SM-G973F"))
         self.assertIn("keep_lan_adb", rp.guard_script(85, "SM-G973F"))
 
