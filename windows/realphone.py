@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121415
+# cb-gen: 2026121501
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -1024,12 +1024,15 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #     UDC (máy cũ không có thì tắt-bật sys.usb.config). 4 lần đầu mỗi 60 giây, sau đó 10 phút / lần (cục sạc thường / PC tắt hẳn).
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "14.12o"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "15.12a"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
                        # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cam cổng USB bằng phần mềm
                        # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
                        # 14.12e: ẨN ROOT & PLAY INTEGRITY — tự resetprop che bootloader/Knox + tự đưa app/game không xin root vào Magisk DenyList
                        # 14.12k: SỬA DỨT ĐIỂM ẨN ROOT — che thêm ro.boot.mode=recovery (S10), ro.debuggable=0, ro.secure=1, ro.adb.secure=1, vendor.boot.*, gỡ com.android.vending khỏi DenyList khi có PIF, ẩn app Magisk, tự tải & đẩy custom.pif.prop (spoofProvider=1) từ máy chủ
                        # 14.12o: #179/#181/#182 — che thêm vbmeta.digest, build.fingerprint/description, QEMU/emulator markers, Zygisk Assistant, xoá cache DroidGuard GMS, hỗ trợ TrickyStore target.txt + vá boot Magisk trực tiếp trên máy khi có adb root / TWRP
+                       # 15.12a: #184 — chống văng game (tắt Android 12 Phantom Process Killer, Cached Apps Freezer, Adaptive Battery, Doze, Samsung GOS; giãn hide_root_apps từ 30s → 5 phút) & chống đá game/nghẽn ADB khi đang thuê (lock_home go_home=False + mute rented nhẹ)
+REAL_GAME_STAB_VER = "15.12a"
+REAL_GAME_KILLERS = ("com.samsung.android.game.gos", "com.samsung.android.sm.devicesecurity")
 GUARD_DEV = "/data/adb/service.d/cbguard.sh"
 INTEGRITY_PROPS_DEV = "/data/adb/post-fs-data.d/cb_integrity.sh"
 INTEGRITY_LATE_DEV = "/data/adb/service.d/cb_integrity_late.sh"
@@ -1255,17 +1258,27 @@ hide_root_apps() {
     magisk --denylist add "$pk" >/dev/null 2>&1
   done
 }
+keep_game_stab() {
+  # 15.12a (#184): tat Phantom Process Killer & Cached Apps Freezer (Android 12+) de khong giet game/auto sau 5-15 phut
+  [ "$(settings get global settings_enable_monitor_phantom_procs 2>/dev/null)" = "false" ] || settings put global settings_enable_monitor_phantom_procs false 2>/dev/null
+  [ "$(settings get global cached_apps_freezer 2>/dev/null)" = "disabled" ] || settings put global cached_apps_freezer disabled 2>/dev/null
+  device_config set_sync_disabled_for_tests persistent >/dev/null 2>&1 || true
+  device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2>&1 || true
+}
 [ -z "$CBG_ONCE" ] && start_watch
 lg "chay ban __VER__ (PCT=$PCT RB=$RB canh=$WATCH ngu=$ZF)"
 n=0
 while true; do
   if [ "$WATCH" != 1 ]; then sd "$(getprop sys.shutdown.requested)" || { [ -n "$CBG_ONCE" ] || sleep 5; }; fi
   if [ $((n % 60)) -eq 0 ]; then
-    cap; keep_adb; keep_lan_adb; usb_fix; hide_root_apps
+    cap; keep_adb; keep_lan_adb; usb_fix
     if [ "$WATCH" = 1 ]; then
       w=$(cat $WF 2>/dev/null)
       if [ -z "$w" ] || ! grep -q cbguard /proc/$w/cmdline 2>/dev/null; then lg "tien trinh canh tat nguon da dung -> chay lai"; start_watch; fi
     fi
+  fi
+  if [ $((n % 600)) -eq 0 ]; then
+    hide_root_apps; keep_game_stab
   fi
   # GPU: dich vu epic cua Samsung nha khoa gpu_max_clock vai giay / lan -> dat lai ngay (read la lenh san cua shell, khong tao tien trinh)
   if [ -n "$GT" ]; then gv=; read gv < $GF 2>/dev/null; [ "$gv" = "$GT" ] || echo $GT > $GF 2>/dev/null; fi
@@ -1273,6 +1286,62 @@ while true; do
   n=$((n + 1)); zz 0.5
 done
 """
+
+
+def game_stability_cmds(sdk: int = 0, rooted: bool = False) -> list:
+    """15/12a · #184: Hàm thuần trả danh sách lệnh shell chống văng game trên điện thoại thật (Android 10–15 / Samsung Exynos Box P30):
+    1) Tắt Android 12+ Phantom Process Killer (max_phantom_processes=32 giết game & overlay auto sau 5–15 phút bằng Signal 9).
+    2) Tắt Cached Apps Freezer, Adaptive Battery, App Standby, Doze (deviceidle disable), always_finish_activities=0.
+    3) Tắt Samsung GOS (com.samsung.android.game.gos) nếu có & whitelist Doze + RUN_ANY_IN_BACKGROUND cho toàn bộ app/game người dùng (`pm list packages -3`).
+    Chạy an toàn cả máy chưa root lẫn máy đã root, KHÔNG đóng game đang mở."""
+    try:
+        s = int(sdk or 0)
+    except (TypeError, ValueError):
+        s = 0
+    cmds = []
+    # 1. Tắt Phantom Process Killer (Android 12+ / SDK >= 31, vô hại trên SDK thấp hơn) + Cached Apps Freezer + pin thích ứng
+    c_sys = (
+        "settings put global settings_enable_monitor_phantom_procs false 2>/dev/null; "
+        "settings put global cached_apps_freezer disabled 2>/dev/null; "
+        "settings put global adaptive_battery_management_enabled 0 2>/dev/null; "
+        "settings put global app_standby_enabled 0 2>/dev/null; "
+        "settings put global always_finish_activities 0 2>/dev/null; "
+        "settings put global activity_starts_logging_enabled 0 2>/dev/null; "
+        "settings put secure send_action_app_error 0 2>/dev/null; "
+        "dumpsys deviceidle disable >/dev/null 2>&1 || cmd deviceidle disable >/dev/null 2>&1 || true; "
+        "cmd deviceidle unforce >/dev/null 2>&1 || true; "
+        "true"
+    )
+    cmds.append(c_sys)
+    if s == 0 or s >= 30:
+        cmds.append(
+            "device_config set_sync_disabled_for_tests persistent >/dev/null 2>&1 || true; "
+            "device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2>&1 || true; "
+            "device_config put activity_manager max_cached_processes 64 >/dev/null 2>&1 || true; "
+            "true"
+        )
+    # 2. Tắt Samsung GOS / Device Security bóp hiệu năng & giết game chạy nền (nếu cài)
+    killers = " ".join(REAL_GAME_KILLERS)
+    cmds.append(
+        f"for p in {killers}; do "
+        'pm path "$p" >/dev/null 2>&1 && pm disable-user --user 0 "$p" >/dev/null 2>&1; '
+        "done; true"
+    )
+    # 3. Whitelist Doze + cấp RUN_ANY_IN_BACKGROUND cho mọi app/game người dùng (không bị LMK/SmartManager giết sau 5 phút)
+    cmds.append(
+        "for p in $(pm list packages -3 2>/dev/null | cut -d: -f2); do "
+        '[ -n "$p" ] || continue; '
+        'dumpsys deviceidle whitelist +"$p" >/dev/null 2>&1 || cmd deviceidle whitelist +"$p" >/dev/null 2>&1 || true; '
+        'cmd appops set "$p" RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1 || true; '
+        'cmd appops set "$p" RUN_IN_BACKGROUND allow >/dev/null 2>&1 || true; '
+        "done; true"
+    )
+    if rooted:
+        cmds.append(
+            "su -c 'setprop persist.sys.fflag.override.settings_enable_monitor_phantom_procs false 2>/dev/null; "
+            "setprop persist.sys.fflag.override.settings_enable_monitor_phantom_procs_enabled false 2>/dev/null; true'"
+        )
+    return cmds
 
 
 def guard_script(perf_pct=PERF_PCT, model: str = "") -> str:
@@ -3037,14 +3106,20 @@ class Dev:
         self._sdk_cache = sdk
         return sdk
 
-    def lock_home(self, launcher_apk=None) -> dict:
+    def lock_home(self, launcher_apk=None, go_home: bool = True) -> dict:
         """08/12 (Claude): ép màn chính = CloudBlue Home + tắt màn chính gốc (không cần root). Chạy lại nhiều lần vô hại:
         đã khoá đúng thì chỉ tốn 3 lệnh đọc. Trả {ok, changed: [..], home, why}.
         09/12: có launcher_apk mà máy chưa có CloudBlue Home → tự cài trước (trước đây báo « chưa cài » mãi).
         14/12f · #153: Android 10+ (SDK >= 29) GIỮ BẬT RECENTS_HOMES (và tự bật lại nếu từng bị tắt) để nút Đa nhiệm chạy bình thường,
-        đồng thời khoá CloudBlue Home bằng set-home-activity + cmd role add-role-holder."""
+        đồng thời khoá CloudBlue Home bằng set-home-activity + cmd role add-role-holder.
+        15/12a · #184: go_home=False (máy ĐANG CÓ KHÁCH THUÊ) → nếu màn chính đã là CloudBlue thì trả ngay bằng 1 lệnh đọc nhẹ
+        (không spam `pm list packages`), và TUYỆT ĐỐI không gửi `input keyevent 3` (HOME) tránh đá khách văng ra khỏi game!"""
         if launcher_apk:
             self.ensure_launcher(launcher_apk)
+        if not go_home:
+            home_fast = self._get_home()
+            if home_fast.split("/", 1)[0] == LAUNCHER_PKG:
+                return {"ok": True, "changed": [], "home": home_fast, "why": ""}
         _, out_all = self._sh("pm list packages")
         pk = set(parse_pkgs(out_all))
         _, out_d = self._sh("pm list packages -d")
@@ -3102,8 +3177,8 @@ class Dev:
             home = self._get_home()
         if changed:
             self.log(f"[realphone] 🔒 khoá màn chính CloudBlue: {' '.join(changed)} → {home or '?'}")
-        if ok and (newly or re_enabled):
-            self._sh("input keyevent 3")         # về màn chính CloudBlue ngay
+        if ok and go_home and (newly or re_enabled):
+            self._sh("input keyevent 3")         # về màn chính CloudBlue ngay (chỉ khi máy rảnh; đang thuê go_home=False không đá khỏi game)
         return {"ok": ok, "changed": changed, "home": home, "why": "" if ok else "màn chính chưa về CloudBlue"}
 
     def unlock_home(self) -> bool:
@@ -3131,8 +3206,10 @@ class Dev:
         self._sh("su -c 'pm set-user-restriction no_factory_reset 0'", timeout=20)
         return "GR_OK" in out
 
-    def mute(self, sdk: int = 0, mute_music: bool = True, full: bool = False) -> bool:
-        """05/12c · H1: tắt toàn bộ loa + rung của máy thật (Android 8 / 10 / 12 / 15). Bỏ qua nếu MUTE_ON=False."""
+    def mute(self, sdk: int = 0, mute_music: bool = True, full: bool = False, rented: bool = False) -> bool:
+        """05/12c · H1: tắt toàn bộ loa + rung của máy thật (Android 8 / 10 / 12 / 15). Bỏ qua nếu MUTE_ON=False.
+        15/12a · #184: rented=True (máy đang có khách chơi game) → chế độ nhẹ: chỉ kiểm `dumpsys audio` và chỉ chỉnh luồng loa nào thực sự > Min,
+        và chỉ chặn rung cho gói người dùng (`pm list packages -3`, bỏ qua 350+ gói hệ thống) để không làm chớp thanh âm lượng / tắc ADB giữa trận."""
         if not MUTE_ON:
             return False
         s = int(sdk or 0)
@@ -3140,6 +3217,28 @@ class Dev:
             _, out_sdk = self._sh("getprop ro.build.version.sdk", timeout=10)
             s = int(out_sdk.strip()) if (out_sdk or "").strip().isdigit() else 0
         rooted = self.has_root()
+        if rented and not full:
+            _, a_out = self._sh(SILENCE_DUMPSYS_CMD, timeout=15)
+            plan = silence_plan(audio_streams_parse(a_out))
+            if not mute_music:
+                plan = [x for x in plan if x[0] != MUTE_STREAM_MUSIC]
+            if plan:
+                parts = []
+                for sid, mn in plan:
+                    if sid == MUTE_STREAM_MUSIC:
+                        parts.append(f'pgrep -f "{SILENCE_PGREP_PAT}" >/dev/null 2>&1 || ({_vol_cmd_expr(s, str(sid), str(mn))})')
+                    else:
+                        parts.append(f"({_vol_cmd_expr(s, str(sid), str(mn))})")
+                cmd_st = "; ".join(parts) + "; true"
+                self._sh(f"su -c '{cmd_st}'" if rooted else cmd_st, timeout=20)
+            c_vib3 = (
+                "f=" + VIB_DONE_F + "; touch $f; "
+                'for p in $(pm list packages -3 2>/dev/null | cut -d: -f2); do '
+                '[ -n "$p" ] || continue; grep -qx "$p" $f 2>/dev/null && continue; '
+                '{ cmd appops set "$p" VIBRATE ignore || appops set "$p" VIBRATE ignore; } >/dev/null 2>&1; echo "$p" >> $f; done; true'
+            )
+            self._sh(f"su -c '{c_vib3}'" if rooted else c_vib3, timeout=25)
+            return True
         for cmd in mute_cmds(s, mute_music=mute_music, full=full):
             if rooted:
                 self._sh(cmd, timeout=45)
@@ -3147,6 +3246,29 @@ class Dev:
                 inner = cmd[7:-1] if cmd.startswith("su -c '") and cmd.endswith("'") else cmd
                 self._sh(inner, timeout=45)
         return True
+
+    def optimize_game_stability(self, sdk: int = 0) -> dict:
+        """15/12a · #184: Áp cấu hình chống văng game (Phantom Process Killer, Cached Apps Freezer, Adaptive Battery, Doze, GOS, Doze whitelist app khách)."""
+        s = int(sdk or 0)
+        if s <= 0:
+            try:
+                s = self._get_sdk()
+            except Exception:
+                s = 0
+        rooted = False
+        try:
+            rooted = self.has_root()
+        except Exception:
+            rooted = False
+        cmds = game_stability_cmds(sdk=s, rooted=rooted)
+        ran = 0
+        for cmd in cmds:
+            try:
+                self._sh(cmd, timeout=25)
+                ran += 1
+            except Exception:
+                pass
+        return {"ok": ran > 0, "ran": ran, "sdk": s, "rooted": rooted, "ver": REAL_GAME_STAB_VER}
 
     def mute_status(self, sdk: int = 0) -> dict:
         """05/12c · H1: đọc + đánh giá trạng thái im lặng của máy thật."""
@@ -3272,6 +3394,11 @@ class Dev:
 
         # 3c. 05/12c · H1: tắt hết loa + rung của máy thật (chỉ phát tiếng qua máy khách)
         muted = self.mute(full=True) if MUTE_ON else False
+        # 3d. 15/12a · #184: chống văng game (Phantom Process Killer, Cached Apps Freezer, Adaptive Battery, Doze, GOS)
+        try:
+            self.optimize_game_stability()
+        except Exception as e:
+            self.log(f"[realphone] tối ưu chống văng game: {e}")
 
         # 4. Chụp baseline và trả kết quả
         snap = self.snapshot()
@@ -3292,12 +3419,14 @@ class Dev:
         if wifi_off:
             self._sh("svc wifi disable")
         self._sh("input keyevent 223")
+        self._sh("dumpsys deviceidle enable >/dev/null 2>&1 || true")
         self._sh("cmd deviceidle force-idle")
         return True
 
     def wake(self, stay: bool = True) -> bool:
-        """Đánh thức máy khi có khách (bật lại Wi-Fi nếu tắt, bật màn, mở khoá vuốt)."""
+        """Đánh thức máy khi có khách (bật lại Wi-Fi nếu tắt, bật màn, mở khoá vuốt, tắt Doze chống văng game)."""
         self._sh("cmd deviceidle unforce")
+        self._sh("dumpsys deviceidle disable >/dev/null 2>&1 || cmd deviceidle disable >/dev/null 2>&1 || true")
         if not self._wifi_enabled():
             self._sh("svc wifi enable")
         self._sh("input keyevent 224")

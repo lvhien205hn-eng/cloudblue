@@ -56,7 +56,7 @@ ck("1. AST hợp lệ cho 8 file Python", True)
 
 # 2. #173/#178 Box P30 LAN
 ck("2a. reallan timeout >= 0.8s & REALLAN_VER == '14/12n'",
-   rl.DEFAULT_CONNECT_TIMEOUT >= 0.8 and rl.REALLAN_VER in ("14/12n", "14/12o"), (rl.DEFAULT_CONNECT_TIMEOUT, rl.REALLAN_VER))
+   rl.DEFAULT_CONNECT_TIMEOUT >= 0.8 and rl.REALLAN_VER in ("14/12n", "14/12o", "15/12a"), (rl.DEFAULT_CONNECT_TIMEOUT, rl.REALLAN_VER))
 
 p_ncm = rl.parse_phone_net(
     "@@eth=\n@@eth1=\n@@usb=\n@@rndis=\n@@ncm=12: ncm0    inet 192.168.1.144/24 brd 192.168.1.255 scope global ncm0\n"
@@ -120,7 +120,7 @@ ck("4b. cloudphoned._real_take_reqs & real_do_root(force=True) ép chạy theo q
    and 'if not is_force and d.get("phone_id") and not _real_admin_rent(d):' in cpd_src)
 
 ck("4c. play.html web-3.66+ hỗ trợ ?rd=<uuid> (Admin điều khiển trực tiếp máy thật)",
-   ('VER = "web-3.66"' in play_src or 'VER = "web-3.67"' in play_src) and 'const RDM =' in play_src and 'P.kind === "rd"' in play_src and 'openPhone(RDM, "rd")' in play_src)
+   ('VER = "web-3.66"' in play_src or 'VER = "web-3.67"' in play_src or 'VER = "web-3.68"' in play_src) and 'const RDM =' in play_src and 'P.kind === "rd"' in play_src and 'openPhone(RDM, "rd")' in play_src)
 
 # 5. sua-tat-ca.py 14/12n
 sua_src = rd("windows", "sua-tat-ca.py")
@@ -133,7 +133,7 @@ for gp, local, mark, _svc in sua.FILES:
         if m.encode("utf-8") not in data:
             miss.append(f"must:{local}:{m}")
 ck("5. sua-tat-ca.py VER == '14/12n' · cb-gen >= 2026121416 · mọi FILES mark & MUST khớp 100%",
-   sua.VER in ("14/12n", "14/12o") and sua.gen_of(sua_src.encode()) >= 2026121416 and len(miss) == 0, miss)
+   sua.VER in ("14/12n", "14/12o", "15/12a") and sua.gen_of(sua_src.encode()) >= 2026121416 and len(miss) == 0, miss)
 
 # 6. Playwright UI test: #171 #172 #176 (VPS GPU, VPS ảo hoá, Máy thật + chi phí điện + ▶ Điều khiển + 🔓 Cài Root Magisk)
 idx_src = rd("blueroblox-site", "index.html")

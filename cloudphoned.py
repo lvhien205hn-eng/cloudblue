@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121417 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121501 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3541,9 +3541,12 @@ def real_tick():
             if _lc.get("auto_tcpip", True):
                 _lp = int((_lc.get("ports") or [5555])[0])
                 _tt = _rl.setdefault("tcpip_t", {})
+                _rented_srs = {str(x.get("serial") or "") for x in devs.values() if x.get("status") == "rented" or x.get("phone_id")}
                 now_t = time.time()
                 for sr, v in seen.items():
                     if v.get("state") != "device" or v.get("via") != "usb":
+                        continue
+                    if sr in _rented_srs:  # 15/12a · #184: không tự gọi adb tcpip trên máy đang có khách thuê (tránh ngắt adbd/scrcpy giữa trận)
                         continue
                     if _rl["busy"].get(sr) or _real_ext_busy(sr):
                         continue
@@ -3608,6 +3611,13 @@ def real_prepare(sr):
             real_devobj(sr).mute(full=True)                       # giao máy: chặn rung lại MỌI gói (khách trước có thể đã gỡ / cài lại)
             _rl["mute_t"][sr] = time.time()
         except Exception as e: print("   máy thật: lỗi khoá âm thanh lúc giao máy:", e)
+    if realphone is not None:                                     # 15/12a · #184: chống văng game khi giao máy (tắt Phantom Process Killer, Cached Apps Freezer, Doze, GOS)
+        try:
+            dv_st = real_devobj(sr)
+            if hasattr(dv_st, "optimize_game_stability"):
+                dv_st.optimize_game_stability()
+                _rbase_set(sr, stab_ver=getattr(realphone, "REAL_GAME_STAB_VER", "15.12a"))
+        except Exception as e: print("   máy thật: lỗi tối ưu chống văng game lúc giao máy:", e)
 
 def real_wipe(sr):
     """Dọn máy sau khi khách trả: gỡ mọi app khách cài (pm list packages -3, trừ REAL_KEEP & NEVER_TOUCH) · xoá ảnh / video / file tải về · xoá dữ liệu
@@ -3746,11 +3756,14 @@ REAL_PERF_PCT = int(max(50, min(100, _f("REAL_PERF_PCT", 85))))
 # 05/12d · 05/12c: máy thật im tuyệt đối (tắt loa + tắt rung + chặn PLAY_AUDIO đồng hồ, định kỳ 180 giây cho MỌI máy trong kho đang cắm; REAL_MUTE=0 để tắt)
 REAL_MUTE = REAL_ON and _f("REAL_MUTE", 1) > 0
 REAL_MUTE_EVERY = 180                                            # 3 phút / lần (05/12d: giảm từ 240 xuống 180 giây)
+REAL_MUTE_RENTED_EVERY = max(300, int(_f("REAL_MUTE_RENTED_EVERY", 900)))   # 15/12a · #184: máy ĐANG THUÊ giãn 15 phút + chế độ nhẹ (không spam 350+ gói / volume giữa trận)
 if realphone is not None:
     realphone.GUARD_ON = REAL_GUARD; realphone.PERF_PCT = REAL_PERF_PCT; realphone.MUTE_ON = REAL_MUTE
 AUTO_ROOT = REAL_AUTO and _f("AUTO_ROOT", 1) > 0
 REAL_HOME_LOCK = REAL_AUTO and _f("REAL_HOME_LOCK", 1) > 0          # 08/12: khoá màn chính CloudBlue (tắt màn chính gốc) · REAL_HOME_LOCK=0 tắt
 REAL_HOME_LOCK_S = max(30.0, _f("REAL_HOME_LOCK_S", 60))
+REAL_HOME_LOCK_RENTED_S = max(300.0, _f("REAL_HOME_LOCK_RENTED_S", 600))    # 15/12a · #184: máy ĐANG THUÊ 10 phút / lần + 1 lệnh đọc nhẹ, không bấm Home
+REAL_CHECK_RENTED_S = max(300.0, _f("REAL_CHECK_RENTED_S", 600))            # 15/12a · #184: máy ĐANG THUÊ 10 phút / lần kiểm checklist (giảm nghẽn USB ADB khi chơi game)
 # 09/12n (chủ 09/12 04:48 "chưa có ảnh nền" + 10/12 "xem thay cả ảnh nền, lúc trước làm dở"): ảnh nền CloudBlue trước chỉ đặt lúc vừa cài
 #   CloudBlue Home / admin bấm sửa → máy đã có CloudBlue Home từ trước (S9, S10) vẫn giữ ảnh Samsung. Giờ máy TRONG KHO, KHÔNG ai thuê
 #   (mới / sẵn sàng / bảo trì): lúc khoá màn chính đặt lại ảnh nền CloudBlue — lần đầu ngay khi thấy máy, sau đó REAL_BG_S giây / lần (6 giờ).
@@ -4193,7 +4206,10 @@ def _real_home_lock(sr, bg=False, rented=False):
             pass
     dv = real_devobj(sr)
     if hasattr(dv, "lock_home"):
-        r = dv.lock_home()
+        try:
+            r = dv.lock_home(go_home=(not rented))
+        except TypeError:
+            r = dv.lock_home()
         if hasattr(dv, "launcher_cfg") and ((bg and real_bg_due(sr)) or (rented and real_bg_once_due(sr))):
             _rl.setdefault("bg_t", {})[sr] = time.time()
             try:
@@ -4837,11 +4853,17 @@ def real_auto_tick(seen, devs):
                 if REAL_HOME_LOCK and hasattr(dv, "unlock_home"): dv.unlock_home()   # 08/12: máy 🚫 Tắt hẳn → trả lại màn chính gốc
             real_job(sr, "guard_off", _off); continue
         # 05/12d: máy thật im tuyệt đối (loa + rung + PLAY_AUDIO đồng hồ) cho MỌI máy trong kho đang cắm
-        # (new / ready / rented / maint / off), mỗi REAL_MUTE_EVERY (180 giây). CHỈ bỏ qua máy đang có việc (_rl["busy"] / _rl["rooting"] / _real_ext_busy).
+        # (new / ready / rented / maint / off), mỗi REAL_MUTE_EVERY (180 giây; máy ĐANG THUÊ giãn REAL_MUTE_RENTED_EVERY=900s + chế độ nhẹ).
         # Nghiệm thu: đặt TRƯỚC khối root toàn máy — khối đó `continue` mỗi vòng 30 giây với máy thuê có cờ nên khối im loa đặt sau sẽ không bao giờ tới.
-        if REAL_MUTE and _rl.get("rooting") != sr and time.time() - _rl["mute_t"].get(sr, 0) >= REAL_MUTE_EVERY:
+        _is_rented = bool(st == "rented" or d.get("phone_id"))
+        _mute_gap = REAL_MUTE_RENTED_EVERY if _is_rented else REAL_MUTE_EVERY
+        if REAL_MUTE and _rl.get("rooting") != sr and time.time() - _rl["mute_t"].get(sr, 0) >= _mute_gap:
             _rl["mute_t"][sr] = time.time()
-            real_job(sr, "mute", lambda sr=sr: real_devobj(sr).mute()); continue
+            def _do_mute(sr=sr, _is_rented=_is_rented):
+                dv_m = real_devobj(sr)
+                try: dv_m.mute(rented=_is_rented)
+                except TypeError: dv_m.mute()
+            real_job(sr, "mute", _do_mute); continue
         # 14/12m · #170: máy new đã có baseline từ bản cũ & REAL_AUTO_READY=1 → tự kiểm + khoá dọc + lên ✅ Sẵn sàng 1 lần
         if st == "new" and not d.get("phone_id") and b.get("baseline") and REAL_AUTO_READY and not _wait_root and _rl.get("rooting") != sr and b.get("ready_ver") != "14.12m":
             _rl["prep_try"][sr] = time.time()
@@ -4858,25 +4880,39 @@ def real_auto_tick(seen, devs):
                             n_add = _rt.real_rootall_sync(sh_r)
                             if n_add:
                                 print(f"[máy thật] 🔓 {sr}: tự thêm quyền root cho {n_add} app mới")
-                            if REAL_HOME_LOCK and time.time() - _rl.setdefault("home_t", {}).get(sr, 0) >= REAL_HOME_LOCK_S:
-                                _rl.setdefault("home_t", {})[sr] = time.time(); _real_home_lock(sr)     # 08/12: máy thuê có cờ root toàn máy — khoá màn chính đi kèm
-                            if realphone and hasattr(realphone, "device_checklist") and time.time() - _rl.setdefault("chk_t", {}).get(sr, 0) >= REAL_CHECK_S:
+                            if REAL_HOME_LOCK and time.time() - _rl.setdefault("home_t", {}).get(sr, 0) >= REAL_HOME_LOCK_RENTED_S:
+                                _rl.setdefault("home_t", {})[sr] = time.time(); _real_home_lock(sr, False, rented=True)     # 08/12 + 15/12a: máy thuê — không bấm Home
+                            if realphone and hasattr(realphone, "device_checklist") and time.time() - _rl.setdefault("chk_t", {}).get(sr, 0) >= REAL_CHECK_RENTED_S:
                                 _rl["chk_t"][sr] = time.time(); _real_publish_check(d, sr)          # 08/12: … và đăng « còn thiếu gì » lên web
                         except Exception as e:
                             print(f"[máy thật] lỗi đồng bộ root toàn máy {sr}: {e!r}")
                     real_job(sr, "rootall", _sync_ra); continue
             except Exception as e:
                 print(f"   máy thật: lỗi kiểm cờ root toàn máy {sr}: {e}")
-        # 08/12 (Claude): KHOÁ MÀN CHÍNH bắt buộc — mọi máy trong kho đang cắm (kể cả đang thuê, máy không root) 1 phút kiểm 1 lần:
-        # màn chính phải là CloudBlue Home, màn chính gốc Samsung bị tắt → khách không thoát ra được. Đã đúng thì chỉ 3 lệnh đọc.
-        if REAL_HOME_LOCK and _rl.get("rooting") != sr and b.get("baseline") and st in ("new", "ready", "rented", "maint") and time.time() - _rl.setdefault("home_t", {}).get(sr, 0) >= REAL_HOME_LOCK_S:
+        # 08/12 (Claude): KHOÁ MÀN CHÍNH bắt buộc — mọi máy trong kho đang cắm (kể cả đang thuê, máy không root):
+        # máy rảnh 1 phút/lần · máy ĐANG THUÊ 10 phút/lần (go_home=False, 1 lệnh đọc nhẹ, không bấm Home đá văng game).
+        _home_gap = REAL_HOME_LOCK_RENTED_S if _is_rented else REAL_HOME_LOCK_S
+        if REAL_HOME_LOCK and _rl.get("rooting") != sr and b.get("baseline") and st in ("new", "ready", "rented", "maint") and time.time() - _rl.setdefault("home_t", {}).get(sr, 0) >= _home_gap:
             _rl.setdefault("home_t", {})[sr] = time.time()
             real_job(sr, "home", lambda sr=sr, bg=(st != "rented" and not d.get("phone_id")): _real_home_lock(sr, bg, rented=not bg)); continue
+        # 15/12a · #184: máy đang thuê chưa áp cấu hình chống văng game 15.12a → áp 1 lần nhẹ trong nền (đặt sau mute/rootall/home để không chen các vòng ưu tiên)
+        _stab_ver = getattr(realphone, "REAL_GAME_STAB_VER", "15.12a") if realphone else "15.12a"
+        if _is_rented and realphone is not None and _rl.get("rooting") != sr and b.get("stab_ver") != _stab_ver and time.time() - _rl.setdefault("stab_try", {}).get(sr, 0) >= 600:
+            _rl["stab_try"][sr] = time.time()
+            def _do_stab(sr=sr, _sv=_stab_ver):
+                dv_s = real_devobj(sr)
+                if hasattr(dv_s, "optimize_game_stability"):
+                    res_s = dv_s.optimize_game_stability()
+                    if res_s.get("ok"):
+                        _rbase_set(sr, stab_ver=_sv)
+                        print(f"[máy thật] 🎮 {sr}: đã áp tối ưu chống văng game ({_sv})")
+            real_job(sr, "stab", _do_stab); continue
         if st in ("new", "ready", "maint", "off") and not d.get("phone_id") and sr not in _rl["slept"]:
             _rl["slept"].add(sr)
             real_job(sr, "sleep", lambda sr=sr: real_devobj(sr).sleep()); continue
-        # 08/12 (Claude): 2 phút / máy đăng « còn thiếu gì + cách làm » lên web admin › 📱 Máy thật (real_devices.info)
-        if realphone and hasattr(realphone, "device_checklist") and _rl.get("rooting") != sr                 and time.time() - _rl.setdefault("chk_t", {}).get(sr, 0) >= REAL_CHECK_S:
+        # 08/12 (Claude): 2 phút / máy (máy ĐANG THUÊ 10 phút) đăng « còn thiếu gì + cách làm » lên web admin › 📱 Máy thật (real_devices.info)
+        _chk_gap = REAL_CHECK_RENTED_S if _is_rented else REAL_CHECK_S
+        if realphone and hasattr(realphone, "device_checklist") and _rl.get("rooting") != sr                 and time.time() - _rl.setdefault("chk_t", {}).get(sr, 0) >= _chk_gap:
             _rl["chk_t"][sr] = time.time()
             real_job(sr, "chk", lambda d=d, sr=sr: _real_publish_check(d, sr))
 
