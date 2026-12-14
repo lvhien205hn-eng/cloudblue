@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121405
+# cb-gen: 2026121406
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -769,10 +769,18 @@ def real_busy_set(path: str, serial: str, what: str = "reboot", ttl: int = 210):
 REAL_REQ_ACTS = ("lock", "root", "prep", "check")
 
 
-def real_req_add(path: str, serial: str, act: str) -> bool:
+def real_req_add(path: str, serial: str, act) -> bool:
     """08/12 (Claude): web admin bấm nút điều khiển máy thật (cpapi gọi) → ghi yêu cầu vào logs/real-req.json, cloudphoned đọc ở lượt 30 giây kế tiếp.
+    14/12f · #151: hỗ trợ truyền 1 việc (str) HOẶC nhiều việc (list/tuple) và gộp với việc chưa hết hạn của cùng serial (không ghi đè mất việc trước).
     Chỉ nhận act trong REAL_REQ_ACTS + serial đúng dạng. Yêu cầu cũ hơn 15 phút tự bỏ."""
-    if act not in REAL_REQ_ACTS or not isinstance(serial, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", serial):
+    acts_in = [act] if isinstance(act, str) else list(act) if isinstance(act, (list, tuple)) else []
+    acts_clean = []
+    for a in acts_in:
+        if not isinstance(a, str) or a not in REAL_REQ_ACTS:
+            return False
+        if a not in acts_clean:
+            acts_clean.append(a)
+    if not acts_clean or not isinstance(serial, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", serial):
         return False
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -785,7 +793,17 @@ def real_req_add(path: str, serial: str, act: str) -> bool:
             j = {}
         now_t = time.time()
         j = {k: v for k, v in j.items() if isinstance(v, dict) and now_t - float(v.get("t") or 0) < 900}
-        j[serial] = {"act": act, "t": now_t}
+        prev = j.get(serial) or {}
+        prev_acts = []
+        if isinstance(prev.get("acts"), list):
+            prev_acts = [x for x in prev["acts"] if isinstance(x, str) and x in REAL_REQ_ACTS]
+        elif prev.get("act") in REAL_REQ_ACTS:
+            prev_acts = [prev["act"]]
+        merged = list(prev_acts)
+        for a in acts_clean:
+            if a not in merged:
+                merged.append(a)
+        j[serial] = {"act": merged[-1], "acts": merged, "t": now_t}
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(j, f, ensure_ascii=False)
@@ -795,8 +813,8 @@ def real_req_add(path: str, serial: str, act: str) -> bool:
         return False
 
 
-def real_req_take(path: str) -> dict:
-    """08/12 (Claude): cloudphoned lấy hết yêu cầu (serial → act) rồi xoá file. Yêu cầu quá 15 phút / act lạ → bỏ."""
+def real_req_take_all(path: str) -> dict:
+    """14/12f · #151: cloudphoned lấy hết yêu cầu (serial → [act, ...]) rồi xoá file. Tương thích cả bản cũ chỉ có khoá 'act'."""
     try:
         with open(path, encoding="utf-8") as f:
             j = json.load(f)
@@ -808,9 +826,23 @@ def real_req_take(path: str) -> dict:
         pass
     now_t = time.time(); out = {}
     for k, v in (j.items() if isinstance(j, dict) else ()):
-        if isinstance(v, dict) and v.get("act") in REAL_REQ_ACTS and now_t - float(v.get("t") or 0) < 900:
-            out[str(k)] = v["act"]
+        if not isinstance(v, dict) or now_t - float(v.get("t") or 0) >= 900:
+            continue
+        acts = []
+        if isinstance(v.get("acts"), list):
+            for a in v["acts"]:
+                if isinstance(a, str) and a in REAL_REQ_ACTS and a not in acts:
+                    acts.append(a)
+        elif v.get("act") in REAL_REQ_ACTS:
+            acts.append(v["act"])
+        if acts:
+            out[str(k)] = acts
     return out
+
+
+def real_req_take(path: str) -> dict:
+    """08/12 (Claude): cloudphoned lấy hết yêu cầu rồi xoá file. 1 việc → str (tương thích bản cũ); nhiều việc → list[str]. Yêu cầu quá 15 phút / act lạ → bỏ."""
+    return {k: (v[0] if len(v) == 1 else v) for k, v in real_req_take_all(path).items() if v}
 
 
 def real_busy_clear(path: str, serial: str):

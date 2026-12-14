@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121405 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121406 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -3886,10 +3886,25 @@ class H(BaseHTTPRequestHandler):
                         _REBOOT["t"] = 0; raise
                 run_job(jid, work)
                 return self.send_json(200, {"job": jid})
-            if act == "real-act" and self.command == "POST":        # 08/12 · 📱 nút điều khiển 1 máy thật trên web admin (khoá màn chính / root ngay / chuẩn bị lại / kiểm lại)
-                b = self.jbody(); sr = b.get("serial"); ra = b.get("act")
+            if act == "real-act" and self.command == "POST":        # 08/12 · 📱 nút điều khiển máy thật trên web admin (14/12f: hỗ trợ chạy hàng loạt nhiều máy + nhiều việc)
+                b = self.jbody()
                 rq = getattr(realtools, "real_req_add", None) if realtools else None
                 if not rq: return self.send_json(409, {"error": "Máy chủ này chưa có bản mới (realtools.py) — bấm Cập nhật máy chủ trước."})
+                if isinstance(b.get("serials"), list) or isinstance(b.get("acts"), list):
+                    srs = b.get("serials") if isinstance(b.get("serials"), list) else ([b.get("serial")] if b.get("serial") else [])
+                    ras = b.get("acts") if isinstance(b.get("acts"), list) else ([b.get("act")] if b.get("act") else [])
+                    if not srs or not ras or len(srs) > 200:
+                        return self.send_json(400, {"error": "Yêu cầu hàng loạt không hợp lệ (máy / việc)."})
+                    ok_n = 0; bad_n = 0
+                    for s1 in srs:
+                        if rq(REAL_REQ_F, s1, ras): ok_n += 1
+                        else: bad_n += 1
+                    if not ok_n:
+                        return self.send_json(400, {"error": "Yêu cầu không hợp lệ (máy / việc)."})
+                    log("admin điều khiển hàng loạt máy thật:", me["uid"], f"{ok_n} máy", ras)
+                    return self.send_json(200, {"ok": True, "count": ok_n, "skipped": bad_n, "acts": ras,
+                                                "msg": f"Đã gửi {len(ras)} việc cho {ok_n} máy (chạy trong ≤ 30 giây)."})
+                sr = b.get("serial"); ra = b.get("act")
                 if not rq(REAL_REQ_F, sr, ra): return self.send_json(400, {"error": "Yêu cầu không hợp lệ (máy / việc)."})
                 log("admin điều khiển máy thật:", me["uid"], sr, ra)
                 return self.send_json(200, {"ok": True, "msg": {"lock": "Đã gửi: khoá màn chính CloudBlue (≤ 30 giây).", "check": "Đã gửi: kiểm lại máy (≤ 1 phút).",

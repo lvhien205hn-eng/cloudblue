@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121404 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121406 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3987,31 +3987,36 @@ def _real_publish_check(d, sr):
 
 def _real_take_reqs(devs):
     """08/12 (Claude): yêu cầu từ web admin (cpapi ghi logs/real-req.json): lock = khoá màn chính ngay · check = kiểm lại ngay ·
-    root = tự root ngay (bỏ chờ 6 giờ; vẫn theo luật: khách thật đang thuê / pin thấp / thiếu ROM → không root) · prep = chuẩn bị lại (không đụng máy khách thật)."""
+    root = tự root ngay (bỏ chờ 6 giờ; vẫn theo luật: khách thật đang thuê / pin thấp / thiếu ROM → không root) · prep = chuẩn bị lại (không đụng máy khách thật).
+    14/12f · #151: hỗ trợ nhiều việc cùng lúc cho 1 máy (real_req_take trả str hoặc list[str])."""
     try:
         import realtools as _rt
         reqs = _rt.real_req_take(REAL_REQ_F) if hasattr(_rt, "real_req_take") else {}
     except Exception:
         reqs = {}
     by_sr = {x.get("serial"): x for x in devs.values() if x.get("serial")}
-    for sr, act in reqs.items():
+    for sr, raw_acts in reqs.items():
+        acts = [raw_acts] if isinstance(raw_acts, str) else list(raw_acts or ())
+        if not acts:
+            continue
         d = by_sr.get(sr)
-        print(f"[máy thật] 🛠 web admin yêu cầu « {act} » cho {sr}" + ("" if d else " — không thấy trong kho máy chủ này"))
+        print(f"[máy thật] 🛠 web admin yêu cầu « {', '.join(acts)} » cho {sr}" + ("" if d else " — không thấy trong kho máy chủ này"))
         if not d:
             continue
         _rl.setdefault("chk_t", {}).pop(sr, None); _rl.setdefault("chk_last", {}).pop(sr, None)
-        if act == "lock":
-            _rl.setdefault("home_t", {}).pop(sr, None)
-        elif act == "check":
-            _rl["root_chk"].pop(sr, None)
-        elif act == "root":
-            _rl["root_try"].pop(sr, None); _rl["root_chk"].pop(sr, None); _rl["root_warned"].discard(sr)
-            _rl.setdefault("root_bat", set()).discard(sr)
-        elif act == "prep":
-            if d.get("phone_id") and not _real_admin_rent(d):
-                print(f"[máy thật] ✋ {sr}: khách thật đang thuê → không chuẩn bị lại"); continue
-            _rl["prep_try"][sr] = time.time()
-            real_job(sr, "prep", lambda d=d, sr=sr: real_do_prep(d, sr))
+        for act in acts:
+            if act == "lock":
+                _rl.setdefault("home_t", {}).pop(sr, None)
+            elif act == "check":
+                _rl["root_chk"].pop(sr, None)
+            elif act == "root":
+                _rl["root_try"].pop(sr, None); _rl["root_chk"].pop(sr, None); _rl["root_warned"].discard(sr)
+                _rl.setdefault("root_bat", set()).discard(sr)
+            elif act == "prep":
+                if d.get("phone_id") and not _real_admin_rent(d):
+                    print(f"[máy thật] ✋ {sr}: khách thật đang thuê → không chuẩn bị lại"); continue
+                _rl["prep_try"][sr] = time.time()
+                real_job(sr, "prep", lambda d=d, sr=sr: real_do_prep(d, sr))
 
 def real_bg_due(sr, t_now=None):
     """09/12n · hàm thuần: tới lượt đặt ảnh nền CloudBlue cho máy sr chưa (lần đầu → có)."""
