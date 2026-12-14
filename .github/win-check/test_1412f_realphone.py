@@ -373,9 +373,10 @@ if sync_playwright:
         ck("#151 tích ô Chọn tất cả (#rl-all) → chọn đủ 3/3 máy",
            cnt_txt == "Đã chọn 3 / 3 máy" and page.evaluate("() => document.querySelectorAll('#rla input[data-rlsel]:checked').length === 3"), cnt_txt)
 
-        # Tích sẵn cài đặt: Khoá màn chính + Chuẩn bị lại + Kiểm lại + Thu hồi về kho + đổi trạng thái Bảo trì
+        # Tích sẵn cài đặt: Khoá màn chính + Chuẩn bị lại + Ẩn root/PIF + Kiểm lại + Thu hồi về kho + đổi trạng thái Bảo trì
         page.click('#rla [data-rlba="lock"]')
         page.click('#rla [data-rlba="prep"]')
+        page.click('#rla [data-rlba="pif"]')
         page.click('#rla [data-rlba="check"]')
         page.click('#rla [data-rlba="reclaim"]')
         page.select_option("#rlb-st", "maint")
@@ -392,14 +393,48 @@ if sync_playwright:
            len(del_ids2) >= 2 and del_ids2[-1] == ["ph-1", "ph-2"], del_ids2)
         ck("#151 bấm ▶ Chạy tất: đổi trạng thái máy rảnh d3 → maint (bỏ qua máy đang thuê)",
            dsave == [{"id": "d3", "status": "maint"}], dsave)
-        ck("#151 bấm ▶ Chạy tất: gửi bulk admin/real-act (d1 khách thật chỉ nhận lock+check; d2+d3 nhận đủ prep+lock+check)",
+        ck("#151 bấm ▶ Chạy tất: gửi bulk admin/real-act (d1 khách thật chỉ nhận lock+check; d2+d3 nhận đủ prep+lock+pif+check)",
            len(cpapi_reqs) == 2
            and any(r.get("serials") == ["29b95621a1d1c9"] and r.get("acts") == ["lock", "check"] for r in cpapi_reqs)
-           and any(r.get("serials") == ["31ea9e2ba03f32", "366ddc14822eaf"] and r.get("acts") == ["prep", "lock", "check"] for r in cpapi_reqs),
+           and any(r.get("serials") == ["31ea9e2ba03f32", "366ddc14822eaf"] and r.get("acts") == ["prep", "lock", "pif", "check"] for r in cpapi_reqs),
            cpapi_reqs)
         ck("#151 không pageerror", not errs, errs)
         ctx.close()
         br.close()
+
+# ============================================================== 5. #154 (14/12g) Box P30 checklist + pif bulk + cpapi /key 187 + sua-tat-ca 14/12g
+print("\n5. #154 (14/12g) — Box P30 device_checklist · bulk pif · cpapi /key 187 · sua-tat-ca 14/12g")
+c_in = realphone.device_checklist({
+    "usb_state": "device", "model": "Armor-17-Pro", "in_kho": True,
+    "has_baseline": True, "home": "vn.cloudblue.launcher/.Home", "battery": 95,
+})
+ck("14/12g device_checklist: máy Box P30/tùy chỉnh đã vào kho (in_kho=True) không còn báo giả 'Mẫu máy lạ'",
+   c_in["done"] is True and not c_in["miss"] and "Màn chính CloudBlue" in c_in["ok"], c_in)
+c_out = realphone.device_checklist({
+    "usb_state": "device", "model": "Armor-17-Pro", "in_kho": False,
+    "has_baseline": False, "home": "", "battery": 95,
+})
+ck("14/12g device_checklist: máy mẫu lạ chưa vào kho (in_kho=False) vẫn nhắc thêm tay",
+   c_out["done"] is False and any("Mẫu máy lạ" in m["t"] for m in c_out["miss"]), c_out)
+
+rq_pif = os.path.join(tempfile.mkdtemp(prefix="cbpif_"), "logs", "real-req.json")
+ck("14/12g realtools.real_req_add nhận 'pif' cùng các lệnh khác",
+   realtools.real_req_add(rq_pif, "366ddc14822eaf", ["lock", "pif"])
+   and realtools.real_req_take_all(rq_pif) == {"366ddc14822eaf": ["lock", "pif"]})
+
+cpa_src = open(os.path.join(ROOT, "cpapi.py"), encoding="utf-8").read()
+ck("14/12g cpapi /key code=187 máy thật tự hồi Quickstep + /admin/real-act có thông báo pif",
+   'if code == 187 and p.get("real_device"):' in cpa_src
+   and "com.sec.android.app.launcher com.android.launcher3" in cpa_src
+   and '"pif":' in cpa_src)
+
+cpd_src = open(os.path.join(ROOT, "cloudphoned.py"), encoding="utf-8").read()
+ck("14/12g cloudphoned._real_take_reqs xử lý 'pif' qua real_do_pif & bỏ qua máy khách thật",
+   'elif act == "pif":' in cpd_src and "def real_do_pif(" in cpd_src)
+
+sua_src = open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), encoding="utf-8").read()
+ck("14/12g sua-tat-ca.py nâng VER='14/12g' + cb-gen 2026121407 để toàn bộ máy chủ (win93 + 17 server) tự cập nhật",
+   'VER = "14/12g"' in sua_src and "cb-gen: 2026121407" in sua_src)
 
 print(f"\n{OK}/{OK + FAIL} đạt ({FAIL} lỗi)")
 sys.exit(0 if FAIL == 0 else 1)

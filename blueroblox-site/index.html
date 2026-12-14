@@ -22943,10 +22943,10 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (RLB.busy) return;
     const dv = A(RS.adm && RS.adm.devices).filter(x => RLSEL.has(x.id));
     if (!dv.length) return toast("Hãy tích chọn ít nhất 1 máy trong kho.", 1);
-    const actOrder = ["prep", "lock", "root", "check"].filter(k => RLB.acts[k]);
+    const actOrder = ["prep", "lock", "pif", "root", "check"].filter(k => RLB.acts[k]);
     const doReclaim = !!RLB.acts.reclaim, newSt = RLB.status || "";
     if (!actOrder.length && !doReclaim && !newSt) return toast("Hãy tích chọn ít nhất 1 cài đặt muốn chạy.", 1);
-    const ACT_LBL = { lock: "🔒 Khoá màn chính", prep: "🧹 Chuẩn bị lại", check: "🔄 Kiểm lại", root: "🔓 Root ngay" };
+    const ACT_LBL = { lock: "🔒 Khoá màn chính", prep: "🧹 Chuẩn bị lại", pif: "🛡 Ẩn root / Play Integrity", check: "🔄 Kiểm lại", root: "🔓 Root ngay" };
     const ST_LBL = { ready: "✅ Sẵn sàng", maint: "🛠 Bảo trì", off: "⛔ Tắt" };
     const parts = [];
     if (doReclaim) parts.push("↩️ Thu hồi về kho (máy đang thuê — khách mất quyền dùng ngay, máy chủ tự dọn dữ liệu)");
@@ -23129,6 +23129,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             ${opt("lock", "🔒 Khoá màn chính")}
             ${opt("prep", "🧹 Chuẩn bị lại")}
+            ${opt("pif", "🛡 Ẩn root / Play Integrity")}
             ${opt("check", "🔄 Kiểm lại")}
             ${opt("root", "🔓 Root ngay")}
             ${opt("reclaim", "↩️ Thu hồi về kho", 1)}

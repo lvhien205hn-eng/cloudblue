@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121406
+# cb-gen: 2026121407
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -766,7 +766,7 @@ def real_busy_set(path: str, serial: str, what: str = "reboot", ttl: int = 210):
         pass
 
 
-REAL_REQ_ACTS = ("lock", "root", "prep", "check")
+REAL_REQ_ACTS = ("lock", "root", "prep", "check", "pif")
 
 
 def real_req_add(path: str, serial: str, act) -> bool:

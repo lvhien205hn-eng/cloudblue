@@ -258,7 +258,7 @@ sua_src = rd("windows", "sua-tat-ca.py")
 ck("cpapi có /pif trong REAL_ACTS + /gfix gọi real_integrity_apply · cai-may-that có nút 🛡 Ẩn root & Play Integrity · sua-tat-ca 14/12e",
    '"pif"' in cp_src and 'if act == "pif":' in cp_src and "real_integrity_apply(" in cp_src
    and "def act_integrity(" in cm_src and "Ẩn root & Play Integrity" in cm_src
-   and 'VER = "14/12e"' in sua_src and 'GUARD_VER = "14.12e"' in sua_src)
+   and re.search(r'^VER = "14/12[e-z]"', sua_src, re.M) is not None and 'GUARD_VER = "14.12e"' in sua_src)
 
 total = OK + FAIL
 print(f"\n{OK}/{total} pass ({FAIL} lỗi)")

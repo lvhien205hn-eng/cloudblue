@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121405 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121407 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        14/12g — 🔧 #151–#154 ĐỒNG BỘ TOÀN BỘ MÁY CHỦ + HOÀN THIỆN MÁY THẬT: đẩy bản 14/12f+g xuống toàn đội máy chủ (win93 & 17 máy chủ Cloud Phone tự kéo bản mới: Đa nhiệm Recents máy thật Android 10+ cả bluestream lẫn cpapi /key · bỏ cảnh báo giả "Mẫu máy lạ" cho máy Box P30/tùy chỉnh đã có trong kho · thêm 🛡 Ẩn root / Play Integrity vào chạy hàng loạt Admin › 📱 Kho máy thật · gộp nhiều lệnh real-act & nút ↩️ Thu hồi)
 #        14/12e — 🛠 #150 SỬA 3 LỖI LỚN: (1) Windows 10 1511 / Server 2016 không có curl.exe làm lỗi Cài đặt/Cập nhật trong bảng CloudBlue (panel.py · setup.ps1 · may-moi.ps1 · capnhat-ngu.ps1 · thu-webrtc.ps1 tự fallback Invoke-WebRequest TLS 1.2 + Python OpenSSL) · (2) Game phóng to form chữ không nhập được trên Cloud Phone (phonectl.py liveres_dpi giữ đúng dp khi nâng 2K + cập nhật cb_dpi_default + font_scale=1.0 + nhận diện/chuyển WebView mới nhất · cpapi /density fix_form + nút 🔧 Sửa form chữ to trên web) · (3) App/game báo "This device could not be verified / rooted" trên điện thoại thật (cbguard 14.12e + post-fs-data cb_integrity.sh che bootloader/Knox bằng resetprop + tự thêm app/game chưa cấp root vào Magisk DenyList + cài/cập nhật PlayIntegrityFork v19 & Zygisk qua cai-may-that.pyw / cpapi /pif & /gfix)
 #        14/12d — 🌐 #149 TÍCH HỢP LAN CHO BOX P30 (CloudBlue Máy Thật): reallan.py (tự dò dải LAN + quét nhanh cổng ADB 5555 + ánh xạ bền vững Serial phần cứng ↔ IP LAN chống mất đơn khi đổi IP DHCP + gộp trùng USB/LAN + 1 chạm bật ADB LAN 5555) · cbguard 14.12d (tự mở lại cổng 5555 khi khởi động lại & usb_fix bỏ qua chế độ OTG/LAN) · cloudphoned/cpapi/bluestream/maythat/cai-may-that nhận đủ máy LAN Box P30 · bang-may-that thêm tab 🌐 Box P30 LAN + nút 🔄 Cập nhật bản mới · sua-tat-ca cập nhật trọn bộ tệp máy thật
 #        14/12c — 🚀 #148 SIÊU MƯỢT 0 TRỄ · NÉT TỐI ĐA · DÙNG VPS NHÀ h1 BỎ r1 · QUẢN LÝ & ĐẾM BĂNG THÔNG 1.1.1.1: cbrtc 14.12c (sửa lỗi timer Windows làm tràn ss.q ở 04:14:38 · lô 6 gói · rải khung khoá 28 ms / 55 Mbps · đo dbytes/turn_src đếm 1.1.1.1) · bluestream 14/12c (Tự động UDP mở Full HD 1920 / máy thật 2K 2560 & 12 Mbps hết mờ 592p · playout-delay 0,20 ms Wi-Fi / 10,35 ms 4G · khởi đầu Wi-Fi 3500 kbps · nhảy UDP 5000/8000 kbps · dò lên nhanh ×1,35/2.5s · NVENC spatial-aq · đồng bộ & tự dừng băng thông 1.1.1.1 từ Admin) · vnrelay 14/12c (hỗ trợ UDP/TURN trạm nhà h1 cho cả máy cùng LAN) · cpapi 14/12c (admin/cf-turn lưu mã kín vào cloud_relay id=99 + kiểm thử 1.1.1.1) · Web play.html web-3.62 (đệm 35/70 ms · chạm 4 ms / 250 Hz · 2K ≥ 2560px) · App Android ZeroPlayoutDelay
@@ -402,7 +403,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "14/12e"
+VER = "14/12g"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -439,8 +440,8 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12z", "cloud
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
-        "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive("),
-        "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all("),
+        "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "REAL_RECENTS_HEAL_SH", "def recents("),
+        "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all(", "def real_do_pif("),
         "panel.py": ("def ask_identity(", "def handoff_admin("),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan("),
         "pcrelay.py": ("self.adm_told", "def _recheck("),
@@ -448,8 +449,8 @@ MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", 
         "vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),
         "maythat.py": ("def check_all(", "def plan_of(", "def list_devs("),
         "reallan.py": ("def list_unified(", "def scan_and_connect(", "def resolve_target(", "def enable_phone_lan_adb("),
-        "realphone.py": ("def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb"),
-        "realtools.py": ("def real_rootcfg_get(", "def real_px_apply(", "def real_busy_set("),
+        "realphone.py": ("def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb", "RECENTS_HOMES", "def setup_integrity("),
+        "realtools.py": ("def real_rootcfg_get(", "def real_px_apply(", "def real_busy_set(", "def real_req_take_all(", "def real_integrity_apply("),
         "bang-may-that.pyw": ("def adb_devices(", "def _build_lan_tab(", "def act_update_software("),
         "cai-may-that.pyw": ("def adb_devices(", "def _resolve_adb_serial(", "def probe_device(")}
 GEN_RX = re.compile(rb"cb-gen:\s*(\d{8,12})")
