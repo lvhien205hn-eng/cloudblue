@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121409 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121410 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        14/12k — 🛡 #165 SỬA DỨT ĐIỂM ẨN ROOT & PLAY INTEGRITY MÁY THẬT: (1) pif_prop_fetch tải sẵn vân tay Pixel Canary (spoofProvider=1, first_api≤34) ngay trên PC máy chủ & đẩy vào cả modules lẫn modules_update (trị dứt điểm lỗi autopif4.sh đặt spoofProvider=0 & lỗi không chạy trước reboot/khi máy mất mạng) · (2) cb_integrity 14.12k + cbguard 14.12k che thêm ro.boot.mode=recovery (S10), ro.debuggable=0, ro.secure=1, ro.adb.secure=1, vendor.boot.*, mọi ro.*.build.tags/type, gỡ cả com.android.vending khỏi DenyList khi có PIFork, thêm cả tiến trình phụ vào DenyList · (3) Ẩn gói com.topjohnwu.magisk (sao lưu APK trước vào /data/adb/cb_magisk_bak.apk) để game không quét PackageManager thấy Magisk · (4) Tự khởi động lại QUA RECOVERY cho S10 (kể cả Box P30 đổi model qua exynos9820/beyond*) trong real_az_all & cloudphoned.real_do_pif (tránh mất root Magisk sau reboot) · (5) Chẩn đoán rõ dấu hiệu bootloader mở / ROM tuỳ biến ngay cả trên máy chưa root + thêm UI 🛡 Ẩn root trên play.html (web-3.64) & từng thẻ máy trong Admin Kho máy thật
 #        14/12j — 🚀 #158 #159 #161 #162: (1) Sửa gốc lỗi "Không thấy điện thoại thật nào đang online" trên win93 (realtools._real_discover_devices đọc dict từ reallan.list_unified + _real_rented_serials cột node) · nâng cấp Box P30 LAN (reallan.ensure_phone_lan tự kích hoạt eth0/Wi-Fi + bật sẵn ADB LAN 5555 + báo rõ trạng thái dây LAN trên panel.py & web Admin + nút 🌐 Box P30 LAN trên panel.py) · (2) Cho khách sao chép nội dung từ trong máy ra máy chính 1 chạm trên Web (play.html web-3.63), App Android (ControlActivity), App PC (bluepc.py nút Copy ra + Ctrl+Shift+C), bluestream (COPY_KEY_NONE + dự phòng ADB), winpc (getclip) · (3) Bấm Thu hồi máy thật tự làm trắng máy hoàn toàn (gỡ app + xoá file + tự xoá tài khoản cả máy chưa root qua UI Cài đặt + nút 🧹 Làm trắng máy + tự về ✅ Sẵn sàng, không còn kẹt Cần reset)
 #        14/12i — 🛠 #156 #157 SỬA TRIỆT ĐỂ CẬP NHẬT MÁY THẬT + TÍCH HỢP 🛡 ẨN ROOT / PLAY INTEGRITY & TỰ CHẠY A→Z: (1) Sửa gốc lỗi bấm ① Cài đặt/Cập nhật trên win93 vẫn gọi curl.exe vì sua-tat-ca trước đây cập nhật panel.py trên đĩa nhưng không mở lại tiến trình panel.py cũ đang chạy trong RAM → sua-tat-ca tự tải lại panel.py mới trên máy chủ máy thật (EMU=none) + tự đồng bộ setup.ps1 · panel.py tải setup.ps1 vào .tmp an toàn không xoá mất file cũ & tự bật lại dịch vụ nếu tải lỗi · (2) Tích hợp đầy đủ 🛡 Ẩn root & Play Integrity (cbguard + resetprop che bootloader/Knox + Magisk Zygisk + Enforce DenyList + PlayIntegrityFork + autopif) vào cả panel.py, bang-may-that.pyw, cai-may-that.pyw (Tự làm hết) và sua-tat-ca.py · (3) Bấm Cập nhật trên cả panel.py lẫn bang-may-that.pyw xong tự mở lại bản mới (--post-update) và TỰ CHẠY A→Z xử lý toàn bộ dịch vụ + Box P30 LAN + 🛡 Ẩn root & Play Integrity (máy đang có khách thuê giữ nguyên phiên, không reboot)
 #        14/12g — 🔧 #151–#154 ĐỒNG BỘ TOÀN BỘ MÁY CHỦ + HOÀN THIỆN MÁY THẬT: đẩy bản 14/12f+g xuống toàn đội máy chủ (win93 & 17 máy chủ Cloud Phone tự kéo bản mới: Đa nhiệm Recents máy thật Android 10+ cả bluestream lẫn cpapi /key · bỏ cảnh báo giả "Mẫu máy lạ" cho máy Box P30/tùy chỉnh đã có trong kho · thêm 🛡 Ẩn root / Play Integrity vào chạy hàng loạt Admin › 📱 Kho máy thật · gộp nhiều lệnh real-act & nút ↩️ Thu hồi)
@@ -405,7 +406,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "14/12j"
+VER = "14/12k"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -434,7 +435,7 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12z", "cloud
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
          ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None),              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
          ("windows/reallan.py", "reallan.py", 'REALLAN_VER = "14/12d"', "cloudphoned"),    # 14/12d · tích hợp LAN cho Box P30 (cài kèm realphone.py trên máy chủ máy thật)
-         ("windows/realphone.py", "realphone.py", 'GUARD_VER = "14.12e"', "cloudphoned"),  # 14/12e · vòng đời máy thật + cbguard hỗ trợ Box P30 LAN/OTG + ẩn root & Play Integrity
+         ("windows/realphone.py", "realphone.py", 'GUARD_VER = "14.12k"', "cloudphoned"),  # 14/12k · vòng đời máy thật + cbguard hỗ trợ Box P30 LAN/OTG + sửa dứt điểm ẩn root & Play Integrity
          ("windows/realtools.py", "realtools.py", "def real_rootcfg_get(", "cpapi"),       # 14/12d · công cụ máy thật cho cpapi
          ("windows/remake.py", "remake.py", "def is_real_phone_row(", None),               # 14/12j · phân tách máy thật khi kiểm làm mới máy khách
          ("windows/bang-may-that.pyw", "bang-may-that.pyw", 'LAN_VER = "14/12d"', None),   # 14/12d · bảng điều khiển máy chủ máy thật (+ tab 🌐 Box P30 LAN + 🔄 Cập nhật)
@@ -452,7 +453,7 @@ MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", 
         "vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),
         "maythat.py": ("def check_all(", "def plan_of(", "def list_devs("),
         "reallan.py": ("def list_unified(", "def scan_and_connect(", "def resolve_target(", "def enable_phone_lan_adb(", "def probe_phone_net(", "def ensure_phone_lan("),
-        "realphone.py": ("def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb", "RECENTS_HOMES", "def setup_integrity(", "def _remove_accounts_ui("),
+        "realphone.py": ("def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb", "RECENTS_HOMES", "def setup_integrity(", "def _remove_accounts_ui(", "def pif_prop_fetch(", "def hide_magisk_manager("),
         "realtools.py": ("def real_rootcfg_get(", "def real_px_apply(", "def real_busy_set(", "def real_req_take_all(", "def real_integrity_apply(", "def real_az_all("),
         "bang-may-that.pyw": ("def adb_devices(", "def _build_lan_tab(", "def act_update_software(", "def act_integrity_all(", "--post-update"),
         "cai-may-that.pyw": ("def adb_devices(", "def _resolve_adb_serial(", "def probe_device(")}

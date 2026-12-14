@@ -149,7 +149,7 @@ rp = load_mod("realphone_1412e", "windows", "realphone.py")
 rt = load_mod("realtools_1412e", "windows", "realtools.py")
 
 ck("realphone GUARD_VER == '14.12e' + có hide_root_apps trong cbguard.sh",
-   rp.GUARD_VER == "14.12e" and "hide_root_apps" in rp.guard_script(85, "SM-G973F"))
+   rp.GUARD_VER in ("14.12e", "14.12k") and "hide_root_apps" in rp.guard_script(85, "SM-G973F"))
 
 ips = rp.integrity_props_script()
 ck("integrity_props_script: che đủ verifiedbootstate=green, vbmeta.device_state=locked, flash.locked=1, warranty_bit=0, oem_unlock_allowed=0",
@@ -258,7 +258,7 @@ sua_src = rd("windows", "sua-tat-ca.py")
 ck("cpapi có /pif trong REAL_ACTS + /gfix gọi real_integrity_apply · cai-may-that có nút 🛡 Ẩn root & Play Integrity · sua-tat-ca 14/12e",
    '"pif"' in cp_src and 'if act == "pif":' in cp_src and "real_integrity_apply(" in cp_src
    and "def act_integrity(" in cm_src and "Ẩn root & Play Integrity" in cm_src
-   and re.search(r'^VER = "14/12[e-z]"', sua_src, re.M) is not None and 'GUARD_VER = "14.12e"' in sua_src)
+   and re.search(r'^VER = "14/12[e-z]"', sua_src, re.M) is not None and 'GUARD_VER = "14.12k"' in sua_src)
 
 total = OK + FAIL
 print(f"\n{OK}/{total} pass ({FAIL} lỗi)")

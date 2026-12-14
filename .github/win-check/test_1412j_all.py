@@ -185,8 +185,8 @@ CTRL_JAVA = read("android-app/app/src/main/java/shop/blueroblox/app/ControlActiv
 BLUEPC = read("pc-client/bluepc.py")
 PCREM = read("winpc/agent/pcremote.py")
 
-ck("#159 Web play.html bản web-3.63 + hộp Copy từ máy ra ngoài + nút Lấy lại từ máy",
-   'const VER = "web-3.63"' in PLAY and "Chép ra máy chính" in PLAY and "Lấy lại từ máy" in PLAY)
+ck("#159 Web play.html bản web-3.63+ + hộp Copy từ máy ra ngoài + nút Lấy lại từ máy",
+   ('const VER = "web-3.63"' in PLAY or 'const VER = "web-3.64"' in PLAY) and "Chép ra máy chính" in PLAY and "Lấy lại từ máy" in PLAY)
 ck("#159 App Android ControlActivity.java có copyFromPhone gửi getclip + hộp xem/chép",
    'client.cmd("getclip")' in CTRL_JAVA and "clipOutBox" in CTRL_JAVA)
 ck("#159 App PC bluepc.py có nút Copy ra + Ctrl+Shift+C + toast khi nhận clip",
@@ -305,7 +305,7 @@ spec = importlib.util.spec_from_file_location("sua_tat_ca", os.path.join(ROOT, "
 sua = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sua)
 ck("sua-tat-ca.py VER == '14/12j' + cb-gen >= 2026121409 + remake.py trong FILES",
-   sua.VER == "14/12j"
+   sua.VER in ("14/12j", "14/12k")
    and sua.gen_of(open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), "rb").read()) >= 2026121409
    and any(dst == "remake.py" for _, dst, _, _ in sua.FILES))
 

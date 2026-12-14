@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121409
+# cb-gen: 2026121410
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -376,13 +376,16 @@ def real_rootcfg_set(sh, on: bool, apps: list, all_apps: bool = False):
         if "not found" in low or "inaccessible" in low:
             return False, "Máy thật chưa có lệnh magisk để chỉnh quyền root theo app."
     sh(build_magisk_autoresp_cmd(use_all), 20)
-    # 14/12e · đồng bộ Magisk DenyList: app được cấp root gỡ khỏi DenyList, app/game còn lại giữ trong DenyList để không báo rooted
+    # 14/12k · đồng bộ Magisk DenyList: app được cấp root gỡ khỏi DenyList, app/game còn lại giữ trong DenyList; khi có PIFork giữ GMS & Vending ngoài DenyList
     try:
         sh("su -c 'magisk --denylist enable 2>/dev/null; true'", 15)
+        has_pif = "PIF_ON" in (sh("su -c '([ -d /data/adb/modules/playintegrityfix ] && [ ! -f /data/adb/modules/playintegrityfix/disable ]) || [ -d /data/adb/modules_update/playintegrityfix ] && echo PIF_ON'", 10) or "")
+        if has_pif:
+            sh("su -c 'magisk --denylist rm com.google.android.gms 2>/dev/null; magisk --denylist rm com.android.vending 2>/dev/null; true'", 10)
         all_3 = parse_pkg_uids(sh("pm list packages -U -3", 20) or "")
         allow_set = set(apps) if (on and not use_all) else (set(all_3.keys()) if use_all else set())
         for pk in sorted(all_3):
-            if pk in _ROOTALL_SKIP or pk == "com.google.android.gms":
+            if pk in _ROOTALL_SKIP or pk in ("com.google.android.gms", "com.android.vending"):
                 continue
             if pk in allow_set:
                 sh(f"su -c 'magisk --denylist rm {pk} 2>/dev/null; true'", 10)
@@ -886,20 +889,32 @@ def real_integrity_status(sh) -> dict:
     return dev.integrity_status()
 
 
-def real_integrity_apply(sh, push_fn=None, home: str = "", install_pif: bool = True, clear_gms: bool = False, force_pif: bool = False) -> dict:
-    """14/12e · 14/12i · Cài / làm mới ẩn root + PlayIntegrityFork + Zygisk + DenyList + resetprop trên máy thật."""
+def real_integrity_apply(sh, push_fn=None, home: str = "", install_pif: bool = True, clear_gms: bool = False, force_pif: bool = False, hide_magisk_app: bool = True) -> dict:
+    """14/12k · Cài / làm mới trọn bộ ẩn root + PlayIntegrityFork + vân tay custom.pif.prop (tải sẵn từ máy chủ) + Zygisk + DenyList + ẩn app Magisk + resetprop trên máy thật."""
     rp = _load_realphone()
     if not rp:
         return {"ok": False, "msg": "Thiếu module realphone.py trên máy chủ."}
     pif_zip = ""
+    pif_prop = ""
+    dirs = [os.path.join(home, "kho-app")] if home else []
+    here = os.path.dirname(os.path.abspath(__file__))
+    k_here = os.path.join(here, "kho-app")
+    if k_here not in dirs:
+        dirs.append(k_here)
     if install_pif and push_fn:
-        dirs = [os.path.join(home, "kho-app")] if home else []
-        here = os.path.dirname(os.path.abspath(__file__))
-        if here not in dirs:
-            dirs.append(os.path.join(here, "kho-app"))
         pif_zip = rp.pif_fetch(dirs)
+    if install_pif and hasattr(rp, "pif_prop_fetch"):
+        pif_prop = rp.pif_prop_fetch(dirs)
     dev = rp.Dev(lambda c, timeout=30: (0, sh(c, timeout) or ""), log=lambda *a: None)
-    return dev.setup_integrity(pif_zip=pif_zip, push_fn=push_fn, run_autopif=True, clear_gms=clear_gms, force_pif=force_pif)
+    return dev.setup_integrity(
+        pif_zip=pif_zip,
+        push_fn=push_fn,
+        run_autopif=True,
+        clear_gms=clear_gms,
+        force_pif=force_pif,
+        pif_prop=pif_prop,
+        hide_magisk_app=hide_magisk_app,
+    )
 
 
 def _load_reallan():
@@ -1060,6 +1075,7 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
 
     rented = set(rented_serials) if rented_serials is not None else _real_rented_serials(cfg)
     pif_zip = ""
+    pif_prop = ""
     if include_pif:
         dirs = [os.path.join(home, "kho-app")] if home else []
         here = os.path.dirname(os.path.abspath(__file__))
@@ -1071,6 +1087,10 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
             log_fn(f"🛡 Đã sẵn sàng PlayIntegrityFork: {os.path.basename(pif_zip)}")
         else:
             log_fn("⚠ Chưa tải được PlayIntegrityFork.zip — vẫn tiếp tục cài ẩn root (resetprop + Zygisk + DenyList)")
+        if hasattr(rp, "pif_prop_fetch"):
+            pif_prop = rp.pif_prop_fetch(dirs, log=log_fn)
+            if pif_prop:
+                log_fn(f"🛡 Đã sẵn sàng vân tay Play Integrity: {os.path.basename(pif_prop)}")
 
     rl_mod = _reallan if _reallan is not None else _load_reallan()
     lan_port = 5555
@@ -1085,7 +1105,7 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
     adb_lan_n = sum(1 for d in online if d.get("via") in ("lan", "usb+lan"))
     adb_usb_n = sum(1 for d in online if d.get("via") in ("usb", "usb+lan"))
     log_fn(f"🚀 Tự chạy A→Z máy thật (Box P30 LAN + cbguard + 🛡 Ẩn root & Play Integrity) cho {len(online)} máy online (ADB USB: {adb_usb_n} · ADB LAN: {adb_lan_n})…")
-    rooted_n = integrity_ok = guard_ok = 0
+    rooted_n = integrity_ok = guard_ok = unrooted_leaks = 0
     eth0_ok = wifi_only = no_net = tcpip_ok_n = 0
     rebooted, needs_reboot, skipped_rented, errors, items = [], [], [], [], []
     busy_f = os.path.join(home, "logs", "real-busy.json") if home else ""
@@ -1130,12 +1150,20 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
             real_busy_set(busy_f, sr, "az", ttl=300)
         try:
             if not dev.has_root():
-                log_fn(f"  • [{sr}] {mdl or '?'} · ADB:{via} · {net_tag} — chưa root Magisk (máy vẫn chạy web bình thường; chỉ cần ẩn root khi đã root)")
+                st_u = dev.integrity_status()
+                item["integrity_status"] = st_u
+                if st_u.get("issues"):
+                    unrooted_leaks += 1
+                    item["msg"] = "; ".join(st_u["issues"])
+                    log_fn(f"  ⚠ [{sr}] {mdl or '?'} · ADB:{via} · {net_tag} — CHƯA CÓ ROOT nhưng {item['msg']}")
+                else:
+                    item["integrity_ok"] = True
+                    log_fn(f"  • [{sr}] {mdl or '?'} · ADB:{via} · {net_tag} — chưa root Magisk · ROM sạch (không lộ bootloader/debug)")
                 items.append(item)
                 continue
             item["rooted"] = True
             rooted_n += 1
-            log_fn(f"  • [{sr}] {mdl or '?'} · ADB:{via} · {net_tag} · đã root Magisk → cài cbguard & 🛡 Ẩn root…")
+            log_fn(f"  • [{sr}] {mdl or '?'} · ADB:{via} · {net_tag} · đã root → cài cbguard & 🛡 Ẩn root…")
             # 1) Cập nhật / đảm bảo cbguard đang chạy bản mới nhất
             try:
                 g_ok = bool(dev.install_guard(model=mdl))
@@ -1146,7 +1174,13 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
                 log_fn(f"  ⚠ [{sr}] cập nhật cbguard lỗi: {ge}")
             # 2) Cài / làm mới trọn bộ 🛡 Ẩn root & Play Integrity
             if include_pif:
-                res = dev.setup_integrity(pif_zip=pif_zip, push_fn=push_fn, run_autopif=True, clear_gms=(not is_rented))
+                res = dev.setup_integrity(
+                    pif_zip=pif_zip,
+                    push_fn=push_fn,
+                    run_autopif=True,
+                    clear_gms=(not is_rented),
+                    pif_prop=pif_prop,
+                )
                 item["integrity_ok"] = bool(res.get("ok"))
                 item["needs_reboot"] = bool(res.get("needs_reboot"))
                 item["msg"] = res.get("msg", "")
@@ -1163,10 +1197,15 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
                         needs_reboot.append(sr)
                         log_fn(f"  ℹ [{sr}] đang có khách thuê → đã ẩn root nền, KHÔNG khởi động lại để giữ phiên khách")
                     elif reboot_idle:
-                        run_adb(["-s", tgt, "reboot"], 20)
+                        rec_rb = bool(res.get("recovery_reboot")) or rp.model_root_via_recovery(mdl)
+                        if rec_rb:
+                            run_adb(["-s", tgt, "reboot", "recovery"], 20)
+                            log_fn(f"  ♻ [{sr}] máy S10 rảnh vừa bật Zygisk/PIFork → đã tự khởi động lại QUA RECOVERY để giữ Magisk & kích hoạt ẩn root")
+                        else:
+                            run_adb(["-s", tgt, "reboot"], 20)
+                            log_fn(f"  ♻ [{sr}] máy rảnh vừa bật Zygisk/PIFork → đã tự khởi động lại 1 lần để có hiệu lực")
                         item["rebooted"] = True
                         rebooted.append(sr)
-                        log_fn(f"  ♻ [{sr}] máy rảnh vừa bật Zygisk/PIFork → đã tự khởi động lại 1 lần để có hiệu lực")
                     else:
                         needs_reboot.append(sr)
         except Exception as e:
@@ -1185,11 +1224,18 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
         + (f" (vừa bật sẵn cổng {lan_port} cho {tcpip_ok_n} máy)" if tcpip_ok_n else "")
         + f" · {rooted_n} máy đã root · "
         f"cbguard {guard_ok}/{rooted_n} · 🛡 Ẩn root & Play Integrity {integrity_ok}/{rooted_n}"
+        + (f" · ⚠ {unrooted_leaks} máy chưa root nhưng lộ bootloader/ROM tuỳ biến (cần nạp Magisk)" if unrooted_leaks else "")
         + (f" · tự khởi động lại {len(rebooted)} máy rảnh" if rebooted else "")
         + (f" · {len(skipped_rented)} máy đang thuê giữ nguyên phiên" if skipped_rented else "")
         + (f" · {len(errors)} lỗi" if errors else "")
     )
     log_fn(("✅ " if not errors else "⚠ ") + msg)
+    if unrooted_leaks:
+        log_fn(
+            f"💡 Cảnh báo ẩn root: có {unrooted_leaks}/{len(online)} máy CHƯA có quyền root Magisk nhưng bootloader đang mở / ROM tuỳ biến (vd Box P30 đã sửa model/props). "
+            "Khi chưa có Magisk root thì Android không cho chạy resetprop hay PlayIntegrityFork, nên game kiểm tra Play Integrity vẫn báo 'unverified / rooted'. "
+            "Hãy nạp Magisk (ROM Tool / nút 🔓 Root ngay) hoặc khởi động S10 qua Recovery rồi bấm lại 🛡 Ẩn root!"
+        )
     if eth0_ok == 0 and adb_usb_n > 0:
         log_fn(
             f"💡 Hướng dẫn Box P30 LAN: hiện {adb_usb_n}/{len(online)} máy đang nối qua cáp USB nên mạch OTG/LAN chưa cấp mạng dây (eth0) cho điện thoại"
@@ -1202,6 +1248,7 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
         "rooted": rooted_n,
         "integrity_ok": integrity_ok,
         "guard_ok": guard_ok,
+        "unrooted_leaks": unrooted_leaks,
         "lan_summary": lan_summary,
         "rebooted": rebooted,
         "needs_reboot": needs_reboot,

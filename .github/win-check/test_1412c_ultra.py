@@ -128,7 +128,7 @@ ck("play.html web-3.62: đệm 35/70 ms · chạm 4 ms · 2K ≥ 2560px",
 ck("Admin index.html có thẻ #cf-card quản lý 1.1.1.1 + cfCalc/cfAlerts + rvVpsOff (không báo đỏ r1 khi đã tắt VPS thuê ngoài)",
    'id="cf-card"' in IDX and "function rvVpsOff(" in IDX and "function cfCalc(" in IDX and "function cfAlerts(" in IDX and "cf-turn.cloudblue.invalid" in IDX)
 ck("RtcLink.java bật WebRTC-ZeroPlayoutDelay", "WebRTC-ZeroPlayoutDelay/" in RTC_JAVA)
-ck("sua-tat-ca VER == '14/12c'", sua.VER in ("14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j"), sua.VER)
+ck("sua-tat-ca VER == '14/12c'", sua.VER in ("14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k"), sua.VER)
 
 node = shutil.which("node")
 if node:

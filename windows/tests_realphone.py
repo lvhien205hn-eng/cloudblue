@@ -290,6 +290,13 @@ class FakePhone:
             self.guard = False
             return 0, "GR_OK"
 
+        if "CUR_OK" in c:
+            if not self.rooted:
+                return 1, "sh: su: not found"
+            return 0, ("CUR_OK" if self.guard else "")
+        if "CBINT_OK" in c:
+            return (0, "CBINT_OK") if self.rooted else (1, "sh: su: not found")
+
         if c == "su -c id":
             return (0, "uid=0(root) gid=0(root) groups=0(root)") if self.rooted else (127, "sh: su: not found")
 
@@ -986,8 +993,11 @@ class TestDevLifecycle(unittest.TestCase):
         self.assertEqual(rep["removed"], ["com.khach.app"])
         self.assertFalse(rep["need_reboot"])
 
-        # Không có bất kỳ lệnh su nào ngoài bước kiểm tra has_root() (`su -c id`)
-        non_probe_su = [c for c in phone.cmds if c != "su -c id" and re.search(r"\bsu\b", c)]
+        # Không có bất kỳ lệnh su nào ngoài bước kiểm tra has_root() (`su -c id`, `su 0 id`, dò SUPATH)
+        non_probe_su = [
+            c for c in phone.cmds
+            if c not in ("su -c id", "su 0 id") and "SUPATH=" not in c and re.search(r"\bsu\b", c)
+        ]
         self.assertEqual(non_probe_su, [], f"Không root nhưng vẫn phát lệnh su: {non_probe_su}")
 
         # Không reboot vì need_reboot=False, không cố phá khoá

@@ -22780,6 +22780,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const btn = (a, t, tip) => `<button class="btn ghost sm" type="button" data-rlact="${a}" title="${esc(tip)}">${t}</button>`;
     const cust = x.phone_id && j && j.rented_by === "customer";
     const acts = x.node && x.serial && x.online ? [btn("lock", "🔒 Khoá màn chính", "Ép màn chính CloudBlue, tắt màn chính gốc Samsung"),
+      cust ? "" : btn("pif", "🛡 Ẩn root", "Cài trọn bộ Ẩn root & Play Integrity (resetprop + Zygisk/DenyList + PlayIntegrityFork + vân tay mới + ẩn app Magisk + tự khởi động lại nếu cần)"),
       cust ? "" : btn("wipe", "🧹 Làm trắng máy", "Xoá sạch app khách, tài khoản (cả máy chưa root), file rồi tự về ✅ Sẵn sàng"),
       cust ? "" : btn("root", "🔓 Root ngay", "Tự root + cài Magisk ngay nếu đủ điều kiện (pin ≥ 50 %, có ROM gốc, không phải khách thật đang thuê)"),
       cust ? "" : btn("prep", "🧹 Chuẩn bị lại", "Cài CloudBlue Home, tắt app thừa, chụp lại ảnh gốc"),
