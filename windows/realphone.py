@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121405
+# cb-gen: 2026121406
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -26,6 +26,12 @@ LAUNCHER_PKG = "vn.cloudblue.launcher"
 LAUNCHER_HOME = "vn.cloudblue.launcher/.Home"
 # 08/12 (Claude): KHOÁ MÀN CHÍNH — khách không được thoát ra màn chính gốc của máy (Samsung One UI / TouchWiz…).
 # Chỉ tắt (pm disable-user, đảo được) khi CloudBlue Home đã cài + bật; tắt xong mà màn chính không về CloudBlue → bật lại ngay (an toàn).
+# 14/12f · #153: Android 10+ (SDK >= 29: Galaxy S10 Android 12, Ulefone Armor Android 12–14…) — nút Đa nhiệm (Recents / Quickstep /
+# KEYCODE_APP_SWITCH=187) chạy NHỜ màn chính gốc (com.sec.android.app.launcher · com.android.launcher3 · nexuslauncher).
+# Tắt các gói RECENTS_HOMES trên Android 10+ làm nút Đa nhiệm bấm không chạy → Android 10+ phải GIỮ BẬT RECENTS_HOMES
+# (và tự bật lại nếu trước đó bị tắt), khoá CloudBlue Home bằng set-home-activity + cmd role add-role-holder.
+RECENTS_HOMES = ("com.sec.android.app.launcher", "com.android.launcher3", "com.google.android.apps.nexuslauncher")
+STOCK_HOMES_DISABLE = ("com.sec.android.app.easylauncher", "com.sec.android.emergencylauncher")
 STOCK_HOMES = ("com.sec.android.app.launcher", "com.sec.android.app.easylauncher", "com.android.launcher3",
                "com.google.android.apps.nexuslauncher", "com.sec.android.emergencylauncher")
 
@@ -48,7 +54,9 @@ NEVER_TOUCH = KEEP_VISIBLE | {
     "android",
     "com.android.systemui",
     "com.android.settings",
-    "com.sec.android.app.launcher",  # giữ làm dự phòng nếu CloudBlue Home lỗi
+    "com.sec.android.app.launcher",  # giữ làm dự phòng nếu CloudBlue Home lỗi + chạy Đa nhiệm (Android 10+)
+    "com.android.launcher3",         # 14/12f · #153: giữ để Đa nhiệm (Quickstep) hoạt động trên Android 10+ (AOSP/Ulefone)
+    "com.google.android.apps.nexuslauncher",
     # GMS / GSF / WebView
     "com.google.android.gms",
     "com.google.android.gsf",
@@ -1991,10 +1999,23 @@ class Dev:
                 shown.append(comp)
         return shown
 
+    def _get_sdk(self) -> int:
+        """Đọc phiên bản Android SDK (ro.build.version.sdk) 1 lần / phiên và lưu đệm (0 = không đọc được)."""
+        cached = getattr(self, "_sdk_cache", None)
+        if cached is not None:
+            return cached
+        _, out = self._sh("getprop ro.build.version.sdk")
+        m = re.search(r"\b(\d{2})\b", out or "")
+        sdk = int(m.group(1)) if m else 0
+        self._sdk_cache = sdk
+        return sdk
+
     def lock_home(self, launcher_apk=None) -> dict:
         """08/12 (Claude): ép màn chính = CloudBlue Home + tắt màn chính gốc (không cần root). Chạy lại nhiều lần vô hại:
         đã khoá đúng thì chỉ tốn 3 lệnh đọc. Trả {ok, changed: [..], home, why}.
-        09/12: có launcher_apk mà máy chưa có CloudBlue Home → tự cài trước (trước đây báo « chưa cài » mãi)."""
+        09/12: có launcher_apk mà máy chưa có CloudBlue Home → tự cài trước (trước đây báo « chưa cài » mãi).
+        14/12f · #153: Android 10+ (SDK >= 29) GIỮ BẬT RECENTS_HOMES (và tự bật lại nếu từng bị tắt) để nút Đa nhiệm chạy bình thường,
+        đồng thời khoá CloudBlue Home bằng set-home-activity + cmd role add-role-holder."""
         if launcher_apk:
             self.ensure_launcher(launcher_apk)
         _, out_all = self._sh("pm list packages")
@@ -2013,11 +2034,26 @@ class Dev:
             self._sh(f"pm enable {LAUNCHER_PKG}")
             changed.append("+" + LAUNCHER_PKG)
         home = self._get_home()
-        if home.split("/", 1)[0] != LAUNCHER_PKG:
+        sdk = self._get_sdk() if (any(p in pk for p in RECENTS_HOMES) and (getattr(self, "_sdk_cache", None) is None)) else getattr(self, "_sdk_cache", 0)
+        keep_recents = sdk >= 29
+        re_enabled = []
+        if keep_recents:
+            for p in RECENTS_HOMES:
+                if p in pk and p in dis:
+                    code, out = self._sh(f"pm enable {p}")
+                    if code == 0 and "Failure" not in out and "Exception" not in out:
+                        re_enabled.append(p)
+                        changed.append("+" + p)
+                        dis.discard(p)
+        if home.split("/", 1)[0] != LAUNCHER_PKG or re_enabled:
             self._sh(f"cmd package set-home-activity {LAUNCHER_HOME}")
-            changed.append("home")
+            if keep_recents:
+                self._sh(f"cmd role add-role-holder --user 0 android.app.role.HOME {LAUNCHER_PKG}")
+            if home.split("/", 1)[0] != LAUNCHER_PKG:
+                changed.append("home")
         newly = []
-        for p in STOCK_HOMES:
+        to_disable = STOCK_HOMES_DISABLE if keep_recents else STOCK_HOMES
+        for p in to_disable:
             if p in pk and p not in dis:
                 code, out = self._sh(f"pm disable-user --user 0 {p}")
                 if code == 0 and "Failure" not in out and "Exception" not in out:
@@ -2029,6 +2065,8 @@ class Dev:
             home = self._get_home()
             if home.split("/", 1)[0] != LAUNCHER_PKG:
                 self._sh(f"cmd package set-home-activity {LAUNCHER_HOME}")
+                if keep_recents:
+                    self._sh(f"cmd role add-role-holder --user 0 android.app.role.HOME {LAUNCHER_PKG}")
                 home = self._get_home()
         ok = home.split("/", 1)[0] == LAUNCHER_PKG
         if not ok and newly:
@@ -2037,7 +2075,7 @@ class Dev:
             home = self._get_home()
         if changed:
             self.log(f"[realphone] 🔒 khoá màn chính CloudBlue: {' '.join(changed)} → {home or '?'}")
-        if ok and newly:
+        if ok and (newly or re_enabled):
             self._sh("input keyevent 3")         # về màn chính CloudBlue ngay
         return {"ok": ok, "changed": changed, "home": home, "why": "" if ok else "màn chính chưa về CloudBlue"}
 

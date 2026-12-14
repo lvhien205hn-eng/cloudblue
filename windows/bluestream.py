@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121404 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121406 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -643,6 +643,23 @@ def _is_black(a):
     except Exception: return False
 _RATE_MEM = {}                            # (uid, mã máy, loại đường) → {"k": kbps, "until": giữ tới lúc, "hs": số giây giữ, "lc": lúc nghẽn, "t": lúc ghi}
 KEYCODE = {"back": 4, "home": 3, "recents": 187, "power": 26, "volup": 24, "voldown": 25, "menu": 82}
+# 14/12f · #153: máy thật Android 10+ (S10 One UI, Ulefone Armor AOSP…) — nếu gói màn chính gốc từng bị tắt bởi lock_home cũ
+# thì nút Đa nhiệm (KEYCODE_APP_SWITCH=187) bấm không chạy. Tự bật lại gói Quickstep 1 lần / máy + giữ CloudBlue Home + gửi keyevent 187.
+_RECENTS_HEALED = set()
+REAL_RECENTS_HEAL_SH = (
+    "sdk=$(getprop ro.build.version.sdk 2>/dev/null); "
+    "if [ \"${sdk:-0}\" -ge 29 ] 2>/dev/null; then "
+    "dis=$(pm list packages -d 2>/dev/null); fixed=0; "
+    "for p in com.sec.android.app.launcher com.android.launcher3 com.google.android.apps.nexuslauncher; do "
+    "case \"$dis\" in *\"package:$p\"*) pm enable \"$p\" >/dev/null 2>&1 && fixed=1 ;; esac; "
+    "done; "
+    "if [ \"$fixed\" = 1 ]; then "
+    "cmd package set-home-activity vn.cloudblue.launcher/.Home >/dev/null 2>&1; "
+    "cmd role add-role-holder --user 0 android.app.role.HOME vn.cloudblue.launcher >/dev/null 2>&1; "
+    "sleep 0.25; "
+    "fi; fi; "
+    "input keyevent 187"
+)
 
 # loại tin nhắn (docs/STREAM-PROTOCOL.md)
 C_HELLO, C_TOUCH, C_KEY, C_TEXT, C_SCROLL, C_CMD, C_PING, C_QUALITY, C_KEYFRAME, C_CLIP, C_BYE, C_ACK, C_AUDIO_CTL = 0x01, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1D
@@ -3227,8 +3244,9 @@ class Control:
        (không bao giờ chặn vòng chính), giữ đúng thứ tự; chữ có dấu dán qua bộ nhớ copy và chờ máy dán xong rồi mới gửi tiếp."""
     dfix = True                                             # 27/11e: canh "app mở nhầm màn ảo" (Android 9 không có lỗi này → tắt, đỡ dumpsys nặng sau mỗi cú bấm)
 
-    def __init__(self, serial, on_clip, dfix=True):
+    def __init__(self, serial, on_clip, dfix=True, real=False):
         self.serial, self.on_clip, self.dfix = serial, on_clip, bool(dfix)
+        self.real = bool(real) or scrcpy_short_args(serial)
         self.sock = None; self.proc = None; self.fport = None; self.ready = threading.Event(); self.dead = False
         self.q = queue.Queue(maxsize=4000); self.lock = threading.Lock()
         self.nat = None; self.vw = self.vh = 0; self.mode = "scrcpy"; self.down = {}
@@ -3715,6 +3733,17 @@ class Control:
     def press(self, code):
         if self.mode == "input": self._shell(f"input keyevent {int(code)}"); return
         self.key(0, code); self.key(1, code)
+
+    def recents(self):
+        """14/12f · #153: nút Đa nhiệm (KEYCODE_APP_SWITCH=187). Máy thật dùng adb input keyevent 187
+        (+ tự bật lại gói Quickstep lần đầu nếu lock_home cũ từng tắt) để không bị liệt trên Android 10–14."""
+        if not self.real:
+            self.press(KEYCODE["recents"]); return
+        if self.serial not in _RECENTS_HEALED:
+            _RECENTS_HEALED.add(self.serial)
+            self._shell(REAL_RECENTS_HEAL_SH)
+        else:
+            self._shell("input keyevent 187")
 
     def text(self, s):
         if not s: return
@@ -5396,7 +5425,7 @@ class Session:
             except Exception: pass
         if not self.is_preview:
             self._silence_start_bg()                         # 05/12d: im loa TRƯỚC khi bật tiếng (cả phiên cũ không xin tiếng)
-        self.ctl = Control(self.serial, self._on_clip, dfix=not self.a9)
+        self.ctl = Control(self.serial, self._on_clip, dfix=not self.a9, real=bool(self.phone.get("real")))
         threading.Thread(target=self.ctl.start, daemon=True).start()
         try:
             w, h = await self._first_video()
@@ -5518,7 +5547,7 @@ class Session:
         s = f"127.0.0.1:{self.phone['port']}"
         if s == self.serial: return
         self.serial = s
-        old, self.ctl = self.ctl, Control(self.serial, self._on_clip, dfix=not getattr(self, "a9", False))
+        old, self.ctl = self.ctl, Control(self.serial, self._on_clip, dfix=not getattr(self, "a9", False), real=bool(self.phone.get("real")))
         threading.Thread(target=self.ctl.start, daemon=True).start()
         if old: threading.Thread(target=old.stop, daemon=True).start()
         if self.src:
@@ -6142,6 +6171,10 @@ class Session:
                 if not getattr(self, "_vol_blk_logged", False):
                     self._vol_blk_logged = True
                     log(f"  {self.name}: chặn phím âm lượng (mã {code}) vào máy (STREAM_IM_LOA)")
+            elif code == 187 and self.phone.get("real") and hasattr(c, "recents"):
+                if not a:
+                    c.recents()
+                    if self.ime_w: self._ime_kick(0.6)
             else:
                 c.key(1 if a else 0, code, meta)
                 if a and self.ime_w and code in (4, 61, 66, 111, 160): self._ime_kick(IME_DELAY + 0.05)   # Back · Tab · Enter · Esc: ô chữ có thể vừa đổi
@@ -6158,6 +6191,9 @@ class Session:
             elif cmd == "imewatch":                                    # 12/12c · #112: app khách xin báo ô nhập chữ (web iPhone / Android …)
                 self.ime_w = bool(IME_WATCH and jc.get("on", 1))
                 if self.ime_w: self._ime_kick(0.05)
+            elif cmd == "recents" and hasattr(c, "recents"):
+                c.recents()
+                if self.ime_w: self._ime_kick(0.6)
             elif cmd in KEYCODE:
                 c.press(KEYCODE[cmd])
                 if self.ime_w: self._ime_kick(0.6)                     # Back / Home / đa nhiệm → ô chữ thường mất chọn
