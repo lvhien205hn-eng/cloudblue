@@ -366,19 +366,21 @@ if sync_playwright:
         ck("#151 bấm ↩️ Thu hồi máy Galaxy S10 #01 → gọi admin_cloud_delete(['ph-1'])",
            del_ids == [["ph-1"]], del_ids)
 
-        # Tích phát chọn ALL (#rl-all)
-        page.click("#rl-all")
+        # Tích phát chọn ALL bên Kho (#rl-all-free) + bên Máy khách đang chạy (#rl-all-rent)
+        page.click("#rl-all-free")
+        page.click("#rl-all-rent")
         page.wait_for_timeout(200)
         cnt_txt = page.evaluate("() => document.getElementById('rlb-cnt')?.innerText.trim()") or ""
-        ck("#151 tích ô Chọn tất cả (#rl-all) → chọn đủ 3/3 máy",
-           cnt_txt == "Đã chọn 3 / 3 máy" and page.evaluate("() => document.querySelectorAll('#rla input[data-rlsel]:checked').length === 3"), cnt_txt)
+        rcnt_txt = page.evaluate("() => document.getElementById('rlr-cnt')?.innerText.trim()") or ""
+        ck("#151 tích ô Chọn tất cả (#rl-all-free + #rl-all-rent) → chọn đủ 3/3 máy",
+           cnt_txt == "Đã chọn 1 / 1 máy kho" and rcnt_txt == "Đã chọn 2 / 2 máy đang chạy"
+           and page.evaluate("() => document.querySelectorAll('#rla input[data-rlsel]:checked').length === 3"), (cnt_txt, rcnt_txt))
 
-        # Tích sẵn cài đặt: Khoá màn chính + Chuẩn bị lại + Ẩn root/PIF + Kiểm lại + Thu hồi về kho + đổi trạng thái Bảo trì
+        # Tích sẵn cài đặt: Khoá màn chính + Chuẩn bị lại + Ẩn root/PIF + Kiểm lại + đổi trạng thái Bảo trì
         page.click('#rla [data-rlba="lock"]')
         page.click('#rla [data-rlba="prep"]')
         page.click('#rla [data-rlba="pif"]')
         page.click('#rla [data-rlba="check"]')
-        page.click('#rla [data-rlba="reclaim"]')
         page.select_option("#rlb-st", "maint")
         page.wait_for_timeout(200)
         if SHOTS:
@@ -387,6 +389,13 @@ if sync_playwright:
 
         page.click("#rlb-run")
         page.wait_for_timeout(800)
+        page.click("#rl-all-rent")
+        page.wait_for_timeout(200)
+        if not page.evaluate("() => document.querySelectorAll('#rl-tbl-rent input[data-rlsel]:checked').length === 2"):
+            page.click("#rl-all-rent")
+            page.wait_for_timeout(200)
+        page.click("#rlb-reclaim")
+        page.wait_for_timeout(600)
         del_ids2 = page.evaluate("() => window.__T14.delIds")
         dsave = page.evaluate("() => window.__T14.dsave")
         ck("#151 bấm ▶ Chạy tất: thu hồi hàng loạt 2 máy đang thuê (ph-1, ph-2)",
@@ -434,7 +443,7 @@ ck("14/12g cloudphoned._real_take_reqs xử lý 'pif' qua real_do_pif & bỏ qua
 
 sua_src = open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), encoding="utf-8").read()
 ck("14/12g sua-tat-ca.py nâng VER='14/12g' + cb-gen 2026121407 để toàn bộ máy chủ (win93 + 17 server) tự cập nhật",
-   any(f'VER = "{v}"' in sua_src for v in ("14/12g", "14/12i", "14/12j", "14/12k", "14/12l")) and int(__import__("re").search(r"cb-gen:\s*(\d+)", sua_src).group(1)) >= 2026121407)
+   any(f'VER = "{v}"' in sua_src for v in ("14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m")) and int(__import__("re").search(r"cb-gen:\s*(\d+)", sua_src).group(1)) >= 2026121407)
 
 print(f"\n{OK}/{OK + FAIL} đạt ({FAIL} lỗi)")
 sys.exit(0 if FAIL == 0 else 1)

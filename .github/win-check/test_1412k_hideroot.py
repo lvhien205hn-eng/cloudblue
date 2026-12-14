@@ -327,7 +327,7 @@ for gp, local, mark, _svc in sua.FILES:
         if m.encode("utf-8") not in data:
             miss.append(f"must:{local}:{m}")
 ck("9e. sua-tat-ca.py VER >= 14/12k · cb-gen >= 2026121410 · mọi FILES mark & MUST khớp 100%",
-   sua.VER in ("14/12k", "14/12l") and sua.gen_of(sua_src.encode()) >= 2026121410 and len(miss) == 0, miss)
+   sua.VER in ("14/12k", "14/12l", "14/12m") and sua.gen_of(sua_src.encode()) >= 2026121410 and len(miss) == 0, miss)
 
 total = OK + FAIL
 print(f"\nKết quả test_1412k_hideroot: {OK}/{total} đạt ({FAIL} lỗi)")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121412 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121413 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3573,7 +3573,10 @@ def real_prepare(sr):
         _rl["slept"].discard(sr)
     for cmd in (("shell", "svc power stayon usb"), ("shell", "svc power stayon true"), ("shell", "input keyevent 224"), ("shell", "wm dismiss-keyguard"),
                 ("shell", "settings put system screen_off_timeout 1800000"),
-                ("shell", "settings put global adb_allowed_connection_time 0")):       # 03/12l: Android 11+ không tự thu hồi quyền gỡ lỗi USB sau 7 ngày (máy đang thuê rớt adb) · 14/12d: stayon true cho nguồn Box P30 OTG/LAN
+                ("shell", "settings put system accelerometer_rotation 0"),
+                ("shell", "settings put system user_rotation 0"),
+                ("shell", "wm user-rotation lock 0 >/dev/null 2>&1"),
+                ("shell", "settings put global adb_allowed_connection_time 0")):       # 03/12l: Android 11+ không tự thu hồi quyền gỡ lỗi USB sau 7 ngày (máy đang thuê rớt adb) · 14/12d: stayon true cho nguồn Box P30 OTG/LAN · 14/12m #170: mặc định khoá màn dọc
         real_adb(sr, *cmd, timeout=12)
     if REAL_MUTE and realphone is not None:                       # 05/12c · H1: giao máy → tắt hết loa + rung của máy thật
         try:
@@ -3707,7 +3710,7 @@ except Exception as _e:
     print("⚠ máy thật: thiếu windows/realphone.py → chạy kiểu cũ:", _e)
 REAL_AUTO = REAL_ON and realphone is not None and _f("REAL_AUTO", 1) > 0
 REAL_AUTO_ADD = _f("REAL_AUTO_ADD", 1) > 0
-REAL_AUTO_READY = REAL_AUTO and _f("REAL_AUTO_READY", 0) > 0     # 05/12: máy mới (new) chuẩn bị + tự kiểm đạt → tự chuyển ✅ Sẵn sàng (mặc định tắt)
+REAL_AUTO_READY = REAL_AUTO and _f("REAL_AUTO_READY", 1) > 0     # 14/12m · #170: máy mới (new) chuẩn bị + tự kiểm đạt → mặc định tự chuyển ✅ Sẵn sàng (đặt REAL_AUTO_READY=0 để tắt)
 # 05/12 15:01: cbguard trên điện thoại — khách TẮT NGUỒN → tự khởi động lại · CPU/GPU tối đa REAL_PERF_PCT % (mặc định 85, khách không ép xung được) ·
 # khách tắt Gỡ lỗi USB → tự bật lại · chặn khôi phục cài đặt gốc. REAL_GUARD=0 tắt. Máy ở trạng thái 🚫 Tắt → gỡ cbguard (admin tắt hẳn được).
 REAL_GUARD = REAL_AUTO and _f("REAL_GUARD", 1) > 0
@@ -4097,7 +4100,14 @@ def real_bg_once_mark(sr, t_now=None):
 def _real_home_lock(sr, bg=False, rented=False):
     """08/12 (Claude): khoá màn chính CloudBlue (realphone.py cũ chưa có lock_home → chỉ đặt lại màn chính như trước).
        09/12n: bg=True (máy trong kho, không ai thuê) → kèm đặt ảnh nền CloudBlue (REAL_BG_S giây / lần).
-       10/12c: rented=True (máy đang thuê) → đặt ảnh nền CloudBlue đúng 1 lần / máy."""
+       10/12c: rented=True (máy đang thuê) → đặt ảnh nền CloudBlue đúng 1 lần / máy.
+       14/12m · #170: bg=True → khoá màn dọc mặc định 1 lần cho máy rảnh từ bản cũ."""
+    if bg and _rbase_get(sr).get("port_ver") != "14.12m":
+        try:
+            real_adb(sr, "shell", "settings put system accelerometer_rotation 0; settings put system user_rotation 0; wm user-rotation lock 0 >/dev/null 2>&1", timeout=15)
+            _rbase_set(sr, port_ver="14.12m")
+        except Exception:
+            pass
     dv = real_devobj(sr)
     if hasattr(dv, "lock_home"):
         r = dv.lock_home()
@@ -4162,7 +4172,7 @@ def real_do_prep(d, sr):
     dev = real_devobj(sr)
     _real_root(sr, dev)
     r = dev.prep(launcher_apk=real_launcher_apk(), files_apk=real_files_apk())
-    _rbase_set(sr, baseline=r["baseline"], prepped=now().isoformat())
+    _rbase_set(sr, baseline=r["baseline"], prepped=now().isoformat(), ready_ver="14.12m", port_ver="14.12m")
     lb = d.get("label") or sr
     print(f"[máy thật] ✓ chuẩn bị {lb}: tắt {len(r['disabled'])} app, màn chính {r['home'] or '?'}")
     # 05/12 · A3: REAL_AUTO_READY=1 → tự kiểm cho máy 🆕 mới chưa có đơn; đạt → ✅ Sẵn sàng, chưa đạt → ghi lý do vào note (giữ 🆕)
@@ -4233,6 +4243,12 @@ def real_do_wipe(d):
     """14/12j · #162 + 14/12l · #169: Xoá sạch mềm (làm trắng máy: gỡ app khách · xoá tài khoản có/không root · xoá file · đặt lại cài đặt)
        → khởi động lại nếu cần → chuẩn bị lại → tự sửa nếu còn vướng → tự kiểm → ✅ Sẵn sàng / 🧹 kèm lý do."""
     sr = d["serial"]; lb = d.get("label") or sr
+    try:                                                    # 05/12: proxy (có mật khẩu) + cờ root toàn máy của khách trước KHÔNG được sang khách sau (xoá ngay cả khi máy đang offline)
+        import realtools as _rt
+        _rt.real_px_store_set(os.path.join(HOME, "logs", "real-proxy.json"), sr, None)
+        _rt.real_rootall_set(REAL_ROOTALL_F, sr, False)
+    except Exception as e: print(f"[máy thật] {lb}: chưa xoá được proxy / rootall đã lưu: {e!r}")
+    _rl["rootall_t"].pop(sr, None)
     if real_list(fresh=True).get(sr, {}).get("state") != "device":
         _rbase_set(sr, wipe_pending=True, wipe_dev=d["id"])
         if not d.get("phone_id"):
@@ -4241,12 +4257,6 @@ def real_do_wipe(d):
         return
     if not d.get("phone_id"):
         _real_set(d["id"], {"note": "⏳ Đang tự làm trắng máy (gỡ app · xoá tài khoản · xoá file)…"}, "&phone_id=is.null")
-    try:                                                    # 05/12: proxy (có mật khẩu) + cờ root toàn máy của khách trước KHÔNG được sang khách sau
-        import realtools as _rt
-        _rt.real_px_store_set(os.path.join(HOME, "logs", "real-proxy.json"), sr, None)
-        _rt.real_rootall_set(REAL_ROOTALL_F, sr, False)
-    except Exception as e: print(f"[máy thật] {lb}: chưa xoá được proxy / rootall đã lưu: {e!r}")
-    _rl["rootall_t"].pop(sr, None)
     dev = real_devobj(sr)
     try: dev.wake(stay=True)
     except Exception: pass
@@ -4265,12 +4275,14 @@ def real_do_wipe(d):
             v = dev.verify(base, keep=REAL_KEEP)
         except Exception as fe:
             print(f"[máy thật] {lb}: lỗi tự sửa sau làm trắng: {fe!r}")
-    issues = list(r.get("issues") or []) + [x for x in v.get("issues") or [] if x not in (r.get("issues") or [])]
-    if v.get("ok"):
-        issues = [x for x in issues if "còn tài khoản" not in x]
+    issues = list(v.get("issues") or [])
+    if not v.get("ok"):
+        for x in (r.get("issues") or []):
+            if "còn tài khoản" not in x and x not in issues:
+                issues.append(x)
     ok_clean = bool(v.get("ok")) and not issues
     _rbase_set(sr, wipe_pending=False, wiped=now().isoformat(), wipe_ok=ok_clean,
-               wiped_ended_at=str(d.get("ended_at") or ""), wipe_ver="14.12l")
+               wiped_ended_at=str(d.get("ended_at") or ""), wipe_ver="14.12m", port_ver="14.12m")
     if ok_clean:
         _real_set(d["id"], {"status": "ready", "note": None}, "&phone_id=is.null")
         try: real_devs(force=True)
@@ -4500,15 +4512,17 @@ def real_auto_tick(seen, devs):
         sr = d.get("serial")
         if not sr or seen.get(sr, {}).get("state") != "device" or _rl["busy"].get(sr) or _real_ext_busy(sr): continue
         st = d.get("status"); b = _rbase_get(sr)
-        # 14/12j · #162 + 14/12l · #169: máy về Cần reset (maint) sau thu hồi / hết thuê → tự chạy làm trắng & tự về ✅ Sẵn sàng A→Z
+        # 14/12j · #162 + 14/12l · #169 + 14/12m · #170: máy về Cần reset (maint) sau thu hồi / hết thuê → tự chạy làm trắng & tự về ✅ Sẵn sàng A→Z
         _ended = str(d.get("ended_at") or "")
         _note_s = str(d.get("note") or "")
-        _retry_acc = bool(REAL_AUTO and _note_s.startswith("🧹 Dọn tự động chưa đạt: còn tài khoản") and b.get("wipe_ver") != "14.12l")
+        _retry_prev = bool(REAL_AUTO and _note_s.startswith("🧹 Dọn tự động chưa đạt") and b.get("wipe_ver") != "14.12m")
+        _retry_unwiped = bool(REAL_AUTO and _ended and not b.get("wipe_ok") and b.get("wipe_ver") != "14.12m")
         _stuck_wipe = bool(REAL_AUTO and (_note_s.startswith("⏳ Đang tự làm trắng") or _note_s.startswith("🧹 Chờ máy kết nối")))
         _need_auto_wipe = bool(
             st == "maint" and not d.get("phone_id") and REAL_WIPE and (
                 b.get("wipe_pending")
-                or _retry_acc
+                or _retry_prev
+                or _retry_unwiped
                 or _stuck_wipe
                 or (REAL_AUTO and _ended and _ended != str(b.get("wiped_ended_at") or "")
                     and not _note_s.startswith("🧹 Dọn tự động chưa đạt"))
@@ -4548,6 +4562,7 @@ def real_auto_tick(seen, devs):
                             if _rl.get("rooting") == sr:
                                 _rl["rooting"] = None
                     continue
+        _wait_root = False
         if st == "new" and not d.get("phone_id") and rootable and (not b.get("baseline") or _romtool_ok()):
             if True:
                 now_ts = time.time()
@@ -4566,6 +4581,7 @@ def real_auto_tick(seen, devs):
                     else:
                         _rl.setdefault("root_bat", set()).discard(sr)
                 if dec == "wait" and b.get("baseline"):
+                    _wait_root = True
                     dec = "skip"                 # máy đã chuẩn bị: chờ root thì vẫn chạy tiếp khoá màn chính / cbguard / im loa bên dưới
                 if dec == "root":
                     with _rl["lock"]:
@@ -4586,8 +4602,8 @@ def real_auto_tick(seen, devs):
                     continue
                 if b.get("baseline"):
                     pass                         # đã có ảnh gốc → không chuẩn bị lại, đi tiếp các việc giữ máy
-        if st in ("new", "ready") and not d.get("phone_id") and not b.get("baseline"):
-            if time.time() - _rl["prep_try"].get(sr, 0) >= 1800:
+        if st in ("new", "ready") and not d.get("phone_id") and (not b.get("baseline") or (st == "new" and REAL_AUTO_READY and not _wait_root and b.get("ready_ver") != "14.12m")):
+            if time.time() - _rl["prep_try"].get(sr, 0) >= 1800 or (st == "new" and REAL_AUTO_READY and b.get("ready_ver") != "14.12m"):
                 _rl["prep_try"][sr] = time.time()
                 real_job(sr, "prep", lambda d=d, sr=sr: real_do_prep(d, sr)); continue
         # 05/12 15:01: cbguard — 10 phút kiểm 1 lần (đúng bản + đang chạy thì chỉ 1 lệnh đọc), kể cả máy đang thuê: không làm gián đoạn khách
