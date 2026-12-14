@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121414 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121415 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4105,10 +4105,11 @@ def _real_home_lock(sr, bg=False, rented=False):
        09/12n: bg=True (máy trong kho, không ai thuê) → kèm đặt ảnh nền CloudBlue (REAL_BG_S giây / lần).
        10/12c: rented=True (máy đang thuê) → đặt ảnh nền CloudBlue đúng 1 lần / máy.
        14/12m · #170: bg=True → khoá màn dọc mặc định 1 lần cho máy rảnh từ bản cũ."""
-    if bg and _rbase_get(sr).get("port_ver") != "14.12m":
+    _rg = globals().get("_rbase_get"); _rs = globals().get("_rbase_set"); _radb = globals().get("real_adb")
+    if bg and _rg and _rs and _radb and _rg(sr).get("port_ver") != "14.12m":
         try:
-            real_adb(sr, "shell", "settings put system accelerometer_rotation 0; settings put system user_rotation 0; wm user-rotation lock 0 >/dev/null 2>&1", timeout=15)
-            _rbase_set(sr, port_ver="14.12m")
+            _radb(sr, "shell", "settings put system accelerometer_rotation 0; settings put system user_rotation 0; wm user-rotation lock 0 >/dev/null 2>&1", timeout=15)
+            _rs(sr, port_ver="14.12m")
         except Exception:
             pass
     dv = real_devobj(sr)
@@ -4605,8 +4606,8 @@ def real_auto_tick(seen, devs):
                     continue
                 if b.get("baseline"):
                     pass                         # đã có ảnh gốc → không chuẩn bị lại, đi tiếp các việc giữ máy
-        if st in ("new", "ready") and not d.get("phone_id") and (not b.get("baseline") or (st == "new" and REAL_AUTO_READY and not _wait_root and b.get("ready_ver") != "14.12m")):
-            if time.time() - _rl["prep_try"].get(sr, 0) >= 1800 or (st == "new" and REAL_AUTO_READY and b.get("ready_ver") != "14.12m"):
+        if st in ("new", "ready") and not d.get("phone_id") and not b.get("baseline") and _rl.get("rooting") != sr:
+            if time.time() - _rl["prep_try"].get(sr, 0) >= 1800:
                 _rl["prep_try"][sr] = time.time()
                 real_job(sr, "prep", lambda d=d, sr=sr: real_do_prep(d, sr)); continue
         # 05/12 15:01: cbguard — 10 phút kiểm 1 lần (đúng bản + đang chạy thì chỉ 1 lệnh đọc), kể cả máy đang thuê: không làm gián đoạn khách
@@ -4625,6 +4626,10 @@ def real_auto_tick(seen, devs):
         if REAL_MUTE and _rl.get("rooting") != sr and time.time() - _rl["mute_t"].get(sr, 0) >= REAL_MUTE_EVERY:
             _rl["mute_t"][sr] = time.time()
             real_job(sr, "mute", lambda sr=sr: real_devobj(sr).mute()); continue
+        # 14/12m · #170: máy new đã có baseline từ bản cũ & REAL_AUTO_READY=1 → tự kiểm + khoá dọc + lên ✅ Sẵn sàng 1 lần
+        if st == "new" and not d.get("phone_id") and b.get("baseline") and REAL_AUTO_READY and not _wait_root and _rl.get("rooting") != sr and b.get("ready_ver") != "14.12m":
+            _rl["prep_try"][sr] = time.time()
+            real_job(sr, "prep", lambda d=d, sr=sr: real_do_prep(d, sr)); continue
         # 05/12 · F: root toàn máy — máy đang thuê có cờ → thêm policy ALLOW cho app mới cài mỗi vòng (~30 giây) — Magisk 31.1 từ chối im lặng uid chưa có policy, không hỏi app
         if st == "rented" and d.get("phone_id") and time.time() - _rl["rootall_t"].get(sr, 0) >= 25:
             try:
