@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121501
+# cb-gen: 2026121504
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -132,11 +132,25 @@ NEVER_TOUCH = KEEP_VISIBLE | {
     "com.android.providers.downloads.ui",
     "com.android.intentresolver",
     "com.android.photopicker",
+    # 15/12d · #190: Gói hệ thống Google tự đẩy qua Play Store (hiện trong `pm list packages -3` nhưng KHÔNG phải app khách)
+    "com.google.android.safetycore",
+    "com.google.android.verifier",
+    "com.google.android.contactkeys",
+    "com.google.android.gms.supervision",
+    "com.google.android.as",
+    "com.google.android.as.oss",
+    "com.google.android.adservices.api",
+    "com.google.android.modulemetadata",
+    "com.google.android.captiveportallogin",
+    "com.google.android.networkstack",
+    "com.google.android.ext.services",
+    "com.google.android.ext.shared",
 }
 
 # Tiền tố gói tuyệt đối không đụng
 NEVER_TOUCH_PREFIXES = (
     "com.google.android.trichromelibrary",
+    "com.google.mainline.",
     "com.android.providers.",
     "com.samsung.android.providers.",
 )
@@ -881,7 +895,7 @@ def root_supported_hw(model: str = "", board: str = "", bootloader: str = "", mo
 
 
 def parse_cmdline_hw(cmdline: str = "", props: dict = None) -> dict:
-    """14/12o · #179/#181/#182: Phân tích phần cứng thật từ /proc/cmdline + props để phát hiện ROM Box P30 giả model/bootloader."""
+    """14/12o + 15/12d · #179/#181/#182/#190: Phân tích phần cứng thật từ /proc/cmdline + props để phát hiện ROM Box P30 giả model/platform/bootloader/fingerprint."""
     props = props if isinstance(props, dict) else {}
     cl = str(cmdline or "")
     kv = {}
@@ -891,10 +905,22 @@ def parse_cmdline_hw(cmdline: str = "", props: dict = None) -> dict:
             kv[k.strip()] = v.strip()
     em_model = (props.get("ro.boot.em.model") or kv.get("androidboot.em.model") or kv.get("model") or "").strip()
     bl_cmd = (kv.get("androidboot.bootloader") or "").strip()
-    bl_prop = (props.get("ro.boot.bootloader") or "").strip()
-    board = (props.get("ro.board.platform") or props.get("ro.product.board") or kv.get("androidboot.hardware") or "").strip()
+    bl_prop = (props.get("ro.boot.bootloader") or props.get("ro.bootloader") or "").strip()
+    bl_alt = (props.get("ro.bootloader") or "").strip()
+    plat = (props.get("ro.board.platform") or "").strip()
+    pboard = (props.get("ro.product.board") or "").strip()
+    rhw = (props.get("ro.hardware") or kv.get("androidboot.hardware") or "").strip()
+    # Ưu tiên board phần cứng thật (Exynos/Samsung) nếu ro.board.platform bị ROM Box P30 giả sang chip khác (VD MT6789V/CD trên exynos9810)
+    board = ""
+    for b_cand in (pboard, plat, rhw):
+        if b_cand and re.match(r"^(exynos9820|exynos9810|exynos8890|beyond|star|hero)", b_cand.lower()):
+            board = b_cand
+            break
+    if not board:
+        board = plat or pboard or rhw
     model = (props.get("ro.product.model") or "").strip()
     fp = (props.get("ro.build.fingerprint") or "").strip()
+    rel = (props.get("ro.build.version.release") or "").strip()
 
     real_model = ""
     for cand in (em_model, model):
@@ -903,7 +929,7 @@ def parse_cmdline_hw(cmdline: str = "", props: dict = None) -> dict:
             real_model = c
             break
     if not real_model:
-        for b_src in (bl_cmd, bl_prop):
+        for b_src in (bl_cmd, bl_prop, bl_alt):
             m_bl = re.match(r"^(G9[367]\d(?:U1|[A-Z])|N9[3567]\d(?:U1|[A-Z]))", (b_src or "").strip().upper())
             if m_bl:
                 real_model = "SM-" + m_bl.group(1)
@@ -914,10 +940,19 @@ def parse_cmdline_hw(cmdline: str = "", props: dict = None) -> dict:
     spoof_reasons = []
     if is_exynos and model and not re.match(r"(?i)^(SM-)?[GN]\d{3}|Galaxy", model):
         spoof_reasons.append(f"model giả '{model}' trên chip Samsung {board}")
-    if is_exynos and bl_prop and re.match(r"^(AP|BP|UP|TP|SP|ZP)\d[A-Z0-9]\.", bl_prop.upper()):
-        spoof_reasons.append(f"bootloader giả '{bl_prop}' trên {board}")
+    if is_exynos and plat and plat.lower() != bd_low and not re.match(r"^(exynos|universal|samsung|beyond|star|hero)", plat.lower()):
+        spoof_reasons.append(f"platform giả '{plat}' trên board thật '{board}'")
+    bl_chk = bl_prop or bl_alt
+    if is_exynos and bl_chk and re.match(r"^(AP|BP|UP|TP|SP|ZP)\d[A-Z0-9]\.", bl_chk.upper()):
+        spoof_reasons.append(f"bootloader giả '{bl_chk}' trên {board}")
     if fp and ("test-keys" in fp or "dev-keys" in fp or ":userdebug/" in fp or ":eng/" in fp):
         spoof_reasons.append("fingerprint tuỳ biến (test-keys/userdebug)")
+    # Phát hiện fingerprint ghép giả (Frankenstein): Android <= 13 nhưng mang mã dựng Pixel Android 14/15/16 (UP1A/UP2A/AP2A/AP31/BP2A/BP3A)
+    if fp and re.search(r":(10|11|12|13)/[^/]+/(UP|AP|BP)\d[A-Z0-9]\.", fp):
+        spoof_reasons.append("fingerprint ghép giả không có chứng nhận CTS Google")
+    elif rel and rel.split(".")[0] in ("10", "11", "12", "13") and bl_chk and re.match(r"^(UP|AP|BP)\d[A-Z0-9]\.", bl_chk.upper()):
+        if not any("bootloader giả" in r for r in spoof_reasons):
+            spoof_reasons.append(f"mã dựng giả '{bl_chk}' không khớp Android {rel}")
 
     chip_family = ""
     if bd_low.startswith(("exynos9820", "beyond")):
@@ -932,8 +967,10 @@ def parse_cmdline_hw(cmdline: str = "", props: dict = None) -> dict:
         "em_model": em_model,
         "real_model": real_model,
         "board": board,
+        "platform": plat,
+        "product_board": pboard,
         "chip_family": chip_family,
-        "bootloader": bl_prop,
+        "bootloader": bl_chk,
         "cmdline_bootloader": bl_cmd,
         "fingerprint": fp,
         "spoofed_rom": bool(spoof_reasons),
@@ -1024,14 +1061,19 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #     UDC (máy cũ không có thì tắt-bật sys.usb.config). 4 lần đầu mỗi 60 giây, sau đó 10 phút / lần (cục sạc thường / PC tắt hẳn).
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "15.12a"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "15.12d"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
                        # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cam cổng USB bằng phần mềm
                        # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
                        # 14.12e: ẨN ROOT & PLAY INTEGRITY — tự resetprop che bootloader/Knox + tự đưa app/game không xin root vào Magisk DenyList
                        # 14.12k: SỬA DỨT ĐIỂM ẨN ROOT — che thêm ro.boot.mode=recovery (S10), ro.debuggable=0, ro.secure=1, ro.adb.secure=1, vendor.boot.*, gỡ com.android.vending khỏi DenyList khi có PIF, ẩn app Magisk, tự tải & đẩy custom.pif.prop (spoofProvider=1) từ máy chủ
                        # 14.12o: #179/#181/#182 — che thêm vbmeta.digest, build.fingerprint/description, QEMU/emulator markers, Zygisk Assistant, xoá cache DroidGuard GMS, hỗ trợ TrickyStore target.txt + vá boot Magisk trực tiếp trên máy khi có adb root / TWRP
                        # 15.12a: #184 — chống văng game (tắt Android 12 Phantom Process Killer, Cached Apps Freezer, Adaptive Battery, Doze, Samsung GOS; giãn hide_root_apps từ 30s → 5 phút) & chống đá game/nghẽn ADB khi đang thuê (lock_home go_home=False + mute rented nhẹ)
-REAL_GAME_STAB_VER = "15.12a"
+                       # 15.12d: #190 — chống chặn game máy thật toàn diện (che dấu vết ROM tuỳ biến / USB debug / thư mục anti-cheat / mock location / adb_wifi + phát hiện chính xác Box P30 spoofed ROM qua ro.product.board & Frankenstein fingerprint + chẩn đoán sâu)
+REAL_GAME_STAB_VER = "15.12d"
+ANTICHEAT_SDCARD_JUNK = (
+    "TWRP", "OrangeFox", "Fox", "PBRP", "SHRP", "Magisk",
+    "LSPosed", "Xposed", "Frida", "LuckyPatcher", "GameGuardian",
+)
 REAL_GAME_KILLERS = ("com.samsung.android.game.gos", "com.samsung.android.sm.devicesecurity")
 GUARD_DEV = "/data/adb/service.d/cbguard.sh"
 INTEGRITY_PROPS_DEV = "/data/adb/post-fs-data.d/cb_integrity.sh"
@@ -1344,6 +1386,38 @@ def game_stability_cmds(sdk: int = 0, rooted: bool = False) -> list:
     return cmds
 
 
+def game_anticheat_hardening_cmds(sdk: int = 0, rooted: bool = False) -> list:
+    """15/12d · #190: Hàm thuần trả danh sách lệnh shell làm sạch & chống game chặn trên điện thoại thật (an toàn cho cả máy chưa root lẫn đã root, KHÔNG ngắt ADB/LAN/game đang chạy):
+    1) Dọn thư mục kích hoạt anti-cheat trên /sdcard (TWRP/Magisk/LSPosed/Frida/LuckyPatcher/GameGuardian...) và tệp rác /data/local/tmp.
+    2) Tắt mock_location test provider & adb_wifi_enabled (flag wireless debugging hay bị anti-cheat bắt, không ảnh hưởng ADB tcpip 5555).
+    3) Trên máy đã root: che thêm thuộc tính ROM tuỳ biến (lineage/cm/crdroid/aospa/pixelos) & che sys.usb.state/config/init.svc.adbd bằng resetprop -n (chỉ đổi bộ nhớ, KHÔNG tắt adbd)."""
+    junk = " ".join(f"/sdcard/{j}" for j in ANTICHEAT_SDCARD_JUNK)
+    cmds = [
+        f"rm -rf {junk} /data/local/tmp/frida* /data/local/tmp/*xposed* /data/local/tmp/*magisk* 2>/dev/null; true",
+        (
+            "settings put global adb_wifi_enabled 0 2>/dev/null; "
+            "settings put secure mock_location 0 2>/dev/null; "
+            "for P in gps network fused; do cmd location providers remove-test-provider $P >/dev/null 2>&1; done; "
+            "appops set com.android.shell android:mock_location default >/dev/null 2>&1; "
+            "true"
+        ),
+    ]
+    if rooted:
+        cmds.append(
+            "su -c '"
+            "if command -v resetprop >/dev/null 2>&1; then "
+            "  resetprop -n sys.usb.state mtp 2>/dev/null; "
+            "  resetprop -n sys.usb.config mtp 2>/dev/null; "
+            "  resetprop -n persist.sys.usb.config mtp 2>/dev/null; "
+            "  resetprop -n init.svc.adbd stopped 2>/dev/null; "
+            "  for p in $(resetprop 2>/dev/null | grep -oE \"ro\\.(lineage|cm|crdroid|aospa|pixelos|evolution|omni|pa)\\.[A-Za-z0-9_.-]+\"); do "
+            "    resetprop --delete \"$p\" 2>/dev/null; "
+            "  done; "
+            "fi; true'"
+        )
+    return cmds
+
+
 def guard_script(perf_pct=PERF_PCT, model: str = "") -> str:
     """Hàm thuần: nội dung cbguard.sh. S10 (root qua recovery) khởi động lại vào recovery để giữ Magisk."""
     try:
@@ -1396,6 +1470,13 @@ resetprop --delete ro.kernel.qemu 2>/dev/null
 resetprop --delete ro.boot.qemu 2>/dev/null
 resetprop --delete ro.hardware.virtual_device 2>/dev/null
 resetprop --delete ro.boot.hardware.virtual_device 2>/dev/null
+resetprop -n sys.usb.state mtp 2>/dev/null
+resetprop -n sys.usb.config mtp 2>/dev/null
+resetprop -n persist.sys.usb.config mtp 2>/dev/null
+resetprop -n init.svc.adbd stopped 2>/dev/null
+for p in $(resetprop 2>/dev/null | grep -oE 'ro\.(lineage|cm|crdroid|aospa|pixelos|evolution|omni|pa)\.[A-Za-z0-9_.-]+'); do
+  resetprop --delete "$p" 2>/dev/null
+done
 [ "$(getprop ro.boot.mode)" = "recovery" ] && resetprop -n ro.boot.mode unknown 2>/dev/null
 [ "$(getprop ro.bootmode)" = "recovery" ] && resetprop -n ro.bootmode unknown 2>/dev/null
 [ "$(getprop vendor.boot.mode)" = "recovery" ] && resetprop -n vendor.boot.mode unknown 2>/dev/null
@@ -1535,9 +1616,21 @@ def parse_integrity_status(out: str) -> dict:
     magisk_app = kv.get("MAGISK_APP") == "1"
     root_apps = [x for x in (kv.get("ROOT_APPS") or "").split(",") if x]
     hw = kv.get("HW", "")
+    pboard = kv.get("PBOARD", "")
+    rhw = kv.get("RHW", "")
     mdl = kv.get("MODEL", "")
-    bl = kv.get("BL", "")
+    bl = kv.get("BL", "") or kv.get("BBL", "")
+    bbl = kv.get("BBL", "")
     fp = kv.get("FP", "")
+    rel = kv.get("REL", "")
+    sdk_s = kv.get("SDK", "")
+    se = kv.get("SE", "")
+    dev_opt = kv.get("DEV_OPT", "")
+    adb_on = kv.get("ADB_ON", "")
+    adb_wifi = kv.get("ADB_WIFI", "")
+    mock_loc = kv.get("MOCK_LOC", "")
+    acc_on = kv.get("ACC_ON", "")
+    sd_trig = [x for x in (kv.get("SD_TRIG") or "").split(",") if x]
     em_mdl = kv.get("EM_MODEL", "")
     su_paths = [x for x in (kv.get("SU_PATHS") or "").split(",") if x]
     hw_id = parse_cmdline_hw(
@@ -1546,8 +1639,12 @@ def parse_integrity_status(out: str) -> dict:
             "ro.product.model": mdl,
             "ro.boot.em.model": em_mdl,
             "ro.board.platform": hw,
-            "ro.boot.bootloader": bl,
+            "ro.product.board": pboard,
+            "ro.hardware": rhw,
+            "ro.boot.bootloader": kv.get("BL", ""),
+            "ro.bootloader": bbl,
             "ro.build.fingerprint": fp,
+            "ro.build.version.release": rel,
         },
     )
     spoofed_rom = bool(hw_id.get("spoofed_rom"))
@@ -1572,9 +1669,17 @@ def parse_integrity_status(out: str) -> dict:
         bl_leaks.append(f"build.type={btype}")
     if fp and ("test-keys" in fp or "dev-keys" in fp or ":userdebug/" in fp or ":eng/" in fp):
         bl_leaks.append("fingerprint=test-keys/userdebug")
+    if se and se.lower() == "permissive":
+        bl_leaks.append("SELinux=Permissive")
+    if sd_trig:
+        bl_leaks.append(f"sdcard_anticheat={','.join(sd_trig[:4])}")
+    if adb_wifi == "1":
+        bl_leaks.append("adb_wifi_enabled=1")
+    if mock_loc == "1":
+        bl_leaks.append("mock_location=1")
 
     clean_stock = False
-    unreadable = not (mdl or vb or tags or btype or hw)
+    unreadable = not (mdl or vb or tags or btype or hw or pboard)
     if not rooted:
         if magisk_app or su_paths:
             hint_rec = " (Galaxy S10 cần khởi động qua Recovery để nạp Magisk)" if model_root_via_recovery(mdl, hw) else ""
@@ -1643,12 +1748,71 @@ def parse_integrity_status(out: str) -> dict:
         "build_type": btype,
         "bootloader": bl,
         "fingerprint": fp,
-        "hardware": hw,
+        "hardware": hw_id.get("board") or hw,
+        "platform": hw,
+        "product_board": pboard,
         "model": mdl,
+        "selinux": se,
+        "dev_opt": dev_opt,
+        "adb_enabled": adb_on,
+        "adb_wifi": adb_wifi,
+        "mock_location": mock_loc,
+        "accessibility_on": acc_on,
+        "sd_triggers": sd_trig,
+        "sdk": sdk_s,
+        "release": rel,
         "su_paths": su_paths,
         "leaks": bl_leaks,
         "ok": len(issues) == 0,
         "issues": issues,
+    }
+
+
+def parse_deep_diag(out: str) -> dict:
+    """15/12d · #190: Phân tích kết quả chẩn đoán sâu ROM / anti-cheat / tài khoản / gói cài trên điện thoại thật."""
+    sections = {}
+    cur = "header"
+    buf = []
+    for raw in (out or "").splitlines():
+        m = re.match(r"^===([A-Z0-9_]+)===$", raw.strip())
+        if m:
+            sections[cur] = "\n".join(buf).strip()
+            cur = m.group(1).lower()
+            buf = []
+        else:
+            buf.append(raw)
+    sections[cur] = "\n".join(buf).strip()
+    props = {}
+    for ln in (sections.get("props") or "").splitlines():
+        m = re.match(r"^\[([^\]]+)\]:\s*\[(.*)\]$", ln.strip())
+        if m:
+            props[m.group(1)] = m.group(2)
+        elif "=" in ln:
+            k, v = ln.split("=", 1)
+            props[k.strip()] = v.strip()
+    accs = parse_account_list(sections.get("accounts") or "")
+    pkgs3 = parse_pkgs(sections.get("pkgs3") or "")
+    suspicious_pkgs = parse_pkgs(sections.get("sus_pkgs") or "")
+    hw = parse_cmdline_hw(sections.get("cmdline") or "", props)
+    return {
+        "id": sections.get("id") or "",
+        "uname": sections.get("uname") or "",
+        "selinux": sections.get("selinux") or "",
+        "cmdline": sections.get("cmdline") or "",
+        "hw": hw,
+        "props": props,
+        "settings": sections.get("settings") or "",
+        "accounts": [{"name": n, "type": t} for n, t in accs],
+        "accounts_raw": (sections.get("accounts") or "")[:3000],
+        "pkgs3": pkgs3,
+        "suspicious_pkgs": suspicious_pkgs,
+        "box_props": (sections.get("box_props") or "")[:3000],
+        "bins": sections.get("bins") or "",
+        "sdcard": sections.get("sdcard") or "",
+        "tmp": sections.get("tmp") or "",
+        "displays": sections.get("displays") or "",
+        "mounts_sus": sections.get("mounts_sus") or "",
+        "net_listen": sections.get("net_listen") or "",
     }
 
 
@@ -2753,8 +2917,11 @@ class Dev:
             "echo EM_MODEL=$(getprop ro.boot.em.model); "
             "echo BOARD=$(getprop ro.board.platform); "
             "echo PBOARD=$(getprop ro.product.board); "
+            "echo RHW=$(getprop ro.hardware); "
             "echo BL=$(getprop ro.boot.bootloader); "
+            "echo BBL=$(getprop ro.bootloader); "
             "echo FP=$(getprop ro.build.fingerprint); "
+            "echo REL=$(getprop ro.build.version.release); "
             "echo VB=$(getprop ro.boot.verifiedbootstate); "
             "echo FL=$(getprop ro.boot.flash.locked); "
             "echo OEM=$(getprop sys.oem_unlock_allowed); "
@@ -2776,9 +2943,13 @@ class Dev:
             {
                 "ro.product.model": kv.get("MODEL", ""),
                 "ro.boot.em.model": kv.get("EM_MODEL", ""),
-                "ro.board.platform": kv.get("BOARD", "") or kv.get("PBOARD", ""),
+                "ro.board.platform": kv.get("BOARD", ""),
+                "ro.product.board": kv.get("PBOARD", ""),
+                "ro.hardware": kv.get("RHW", ""),
                 "ro.boot.bootloader": kv.get("BL", ""),
+                "ro.bootloader": kv.get("BBL", ""),
                 "ro.build.fingerprint": kv.get("FP", ""),
+                "ro.build.version.release": kv.get("REL", ""),
             },
         )
         hw.update({
@@ -3248,7 +3419,7 @@ class Dev:
         return True
 
     def optimize_game_stability(self, sdk: int = 0) -> dict:
-        """15/12a · #184: Áp cấu hình chống văng game (Phantom Process Killer, Cached Apps Freezer, Adaptive Battery, Doze, GOS, Doze whitelist app khách)."""
+        """15/12a + 15/12d · #184/#190: Áp cấu hình chống văng game + làm sạch chống game chặn (an toàn cho cả máy đang thuê)."""
         s = int(sdk or 0)
         if s <= 0:
             try:
@@ -3268,7 +3439,67 @@ class Dev:
                 ran += 1
             except Exception:
                 pass
-        return {"ok": ran > 0, "ran": ran, "sdk": s, "rooted": rooted, "ver": REAL_GAME_STAB_VER}
+        ac = self.harden_game_anticheat(sdk=s, rooted=rooted)
+        return {"ok": ran > 0, "ran": ran, "anticheat_ran": ac.get("ran", 0), "sdk": s, "rooted": rooted, "ver": REAL_GAME_STAB_VER}
+
+    def harden_game_anticheat(self, sdk: int = 0, rooted: bool = None) -> dict:
+        """15/12d · #190: Dọn sạch thư mục/cờ kích hoạt anti-cheat game trên máy thật (KHÔNG ngắt ADB/LAN/game đang chạy)."""
+        if rooted is None:
+            try:
+                rooted = self.has_root()
+            except Exception:
+                rooted = False
+        cmds = game_anticheat_hardening_cmds(sdk=sdk, rooted=bool(rooted))
+        ran = 0
+        for cmd in cmds:
+            try:
+                self._sh(cmd, timeout=25)
+                ran += 1
+            except Exception:
+                pass
+        return {"ok": ran > 0, "ran": ran, "rooted": bool(rooted), "ver": REAL_GAME_STAB_VER}
+
+    def deep_anti_cheat_diag(self) -> dict:
+        """15/12d · #190: Chẩn đoán sâu CHỈ ĐỌC tình trạng ROM Box P30 / anti-cheat / Play Integrity / tài khoản / gói cài trên máy thật."""
+        cmd = (
+            "echo ===ID===; id 2>/dev/null; "
+            "echo ===UNAME===; uname -a 2>/dev/null; "
+            "echo ===SELINUX===; getenforce 2>/dev/null; "
+            "echo ===CMDLINE===; cat /proc/cmdline 2>/dev/null | tr '\\n' ' '; echo ''; "
+            "echo ===PROPS===; "
+            "for k in ro.product.model ro.product.brand ro.product.manufacturer ro.product.device ro.product.name "
+            "ro.product.board ro.board.platform ro.hardware ro.boot.hardware ro.bootloader ro.boot.bootloader "
+            "ro.boot.em.model ro.build.fingerprint ro.build.display.id ro.build.id ro.build.version.release "
+            "ro.build.version.sdk ro.build.version.security_patch ro.build.tags ro.build.type ro.debuggable "
+            "ro.secure ro.adb.secure ro.boot.verifiedbootstate ro.boot.vbmeta.device_state ro.boot.flash.locked "
+            "ro.boot.warranty_bit sys.oem_unlock_allowed service.adb.tcp.port service.adb.root sys.usb.config "
+            "sys.usb.state persist.sys.usb.config ro.boot.selinux ro.kernel.qemu ro.boot.qemu; do "
+            "  echo \"$k=$(getprop $k 2>/dev/null)\"; "
+            "done; "
+            "echo ===BOX_PROPS===; "
+            "getprop 2>/dev/null | grep -iE 'box|fake|spoof|hook|xposed|lsposed|magisk|ksu|apatch|su\\.|persist\\.sys\\.|persist\\.vendor\\.|ro\\.vendor\\.build\\.fingerprint|ro\\.system\\.build\\.fingerprint|ro\\.odm\\.|ulefone|armor|chang|farm|cloud' | head -n 90; "
+            "echo ===SETTINGS===; "
+            "for ns_k in 'global adb_enabled' 'global development_settings_enabled' 'global adb_wifi_enabled' "
+            "'global stay_on_while_plugged_in' 'global http_proxy' 'global install_non_market_apps' "
+            "'global verifier_verify_adb_installs' 'global package_verifier_enable' "
+            "'secure mock_location' 'secure accessibility_enabled' 'secure enabled_accessibility_services' "
+            "'secure android_id' 'secure install_non_market_apps'; do "
+            "  set -- $ns_k; echo \"$1.$2=$(settings get $1 $2 2>/dev/null)\"; "
+            "done; "
+            "echo ===ACCOUNTS===; dumpsys account 2>/dev/null | head -n 90; "
+            "echo ===PKGS3===; pm list packages -3 2>/dev/null; "
+            "echo ===SUS_PKGS===; pm list packages 2>/dev/null | grep -iE 'magisk|ksu|apatch|supersu|xposed|lsposed|edxposed|frida|fake|spoof|box|farm|changer|hook|lucky|guardian|auto|click|scrcpy|adb|root|zygisk|shamiko|tricky|pif|deviceinfo|hardware|clone|virtual|cloud' | head -n 80; "
+            "echo ===BINS===; "
+            "for b in su magisk ksud apd resetprop busybox daemonsu; do p=$(command -v $b 2>/dev/null); [ -n \"$p\" ] && echo \"$b=$p\"; done; "
+            "for d in /data/adb /sbin /debug_ramdisk /system/xbin /vendor/xbin; do [ -e \"$d\" ] && echo \"DIR $d:\" && ls -la \"$d\" 2>/dev/null | head -n 20; done; "
+            "echo ===SDCARD===; ls -la /sdcard 2>/dev/null | head -n 40; "
+            "echo ===TMP===; ls -la /data/local/tmp 2>/dev/null | head -n 40; "
+            "echo ===DISPLAYS===; dumpsys display 2>/dev/null | grep -E 'mDisplayId=|DisplayDeviceInfo\\{|uniqueId=' | head -n 20; "
+            "echo ===MOUNTS_SUS===; grep -iE 'magisk|ksu|apatch|overlay|zygisk|lsposed|frida|xposed' /proc/mounts 2>/dev/null | head -n 30; "
+            "echo ===NET_LISTEN===; grep ' 0A ' /proc/net/tcp /proc/net/tcp6 2>/dev/null | head -n 20"
+        )
+        _, out = self._sh(cmd, timeout=35)
+        return parse_deep_diag(out)
 
     def mute_status(self, sdk: int = 0) -> dict:
         """05/12c · H1: đọc + đánh giá trạng thái im lặng của máy thật."""
@@ -3592,7 +3823,7 @@ class Dev:
         self._sh("input keyevent 3")
         return removed
 
-    def soft_wipe(self, baseline, keep=(), shop_ssid=None) -> dict:
+    def soft_wipe(self, baseline, keep=(), shop_ssid=None, allow_reboot: bool = True) -> dict:
         """Xoá sạch mềm dữ liệu khách (KHÔNG factory reset). Trả `{removed, need_reboot, issues}`."""
         root_mode = self._root_mode()
         rooted = bool(root_mode)
@@ -3729,7 +3960,8 @@ class Dev:
         self.prep()
 
         # 8. Khởi động lại nếu cần (S10 dùng reboot recovery để giữ root; dừng framework rồi xoá lại DB tài khoản tránh system_server ghi ngược lúc tắt)
-        if need_reboot:
+        # 15/12d · #190: Máy CHƯA root đang chạy thuần LAN (allow_reboot=False) không tự reboot vì sẽ đóng cổng ADB 5555 làm mất kết nối
+        if need_reboot and allow_reboot:
             if rooted:
                 self._root_sh(
                     "stop; rm -f /data/system_ce/0/accounts_ce.db* /data/system_de/0/accounts_de.db* /data/system/users/0/accounts.db*; sync",
@@ -3966,9 +4198,10 @@ class Dev:
         return "CBINT_OK" in (out or "") or "INT_PROPS_OK" in (out or "")
 
     def _probe_public_integrity(self) -> str:
-        """14/12o · Đọc các dấu hiệu bootloader / ROM / app root KHÔNG cần quyền root (chạy được trên mọi máy thật kể cả máy chưa root)."""
+        """14/12o + 15/12d · Đọc các dấu hiệu bootloader / ROM Box P30 / anti-cheat KHÔNG cần quyền root (chạy được trên mọi máy thật kể cả máy chưa root)."""
         rm_checks = " ".join(_ROOT_MANAGER_PKGS)
         su_checks = " ".join(_SU_BIN_PATHS)
+        sd_checks = " ".join(ANTICHEAT_SDCARD_JUNK)
         cmd = (
             "echo VB=$(getprop ro.boot.verifiedbootstate); "
             "echo WB=$(getprop ro.boot.warranty_bit); "
@@ -3979,16 +4212,29 @@ class Dev:
             "echo TAGS=$(getprop ro.build.tags); "
             "echo TYPE=$(getprop ro.build.type); "
             "echo HW=$(getprop ro.board.platform); "
+            "echo PBOARD=$(getprop ro.product.board); "
+            "echo RHW=$(getprop ro.hardware); "
             "echo MODEL=$(getprop ro.product.model); "
             "echo EM_MODEL=$(getprop ro.boot.em.model); "
             "echo BL=$(getprop ro.boot.bootloader); "
+            "echo BBL=$(getprop ro.bootloader); "
             "echo FP=$(getprop ro.build.fingerprint); "
+            "echo REL=$(getprop ro.build.version.release); "
+            "echo SDK=$(getprop ro.build.version.sdk); "
+            "echo SE=$(getenforce 2>/dev/null); "
+            "echo DEV_OPT=$(settings get global development_settings_enabled 2>/dev/null); "
+            "echo ADB_ON=$(settings get global adb_enabled 2>/dev/null); "
+            "echo ADB_WIFI=$(settings get global adb_wifi_enabled 2>/dev/null); "
+            "echo MOCK_LOC=$(settings get secure mock_location 2>/dev/null); "
+            "echo ACC_ON=$(settings get secure accessibility_enabled 2>/dev/null); "
             "echo CMDLINE=$(cat /proc/cmdline 2>/dev/null | tr '\\n' ' '); "
             f"ra=''; for p in {rm_checks}; do pm path \"$p\" 2>/dev/null | grep -q '^package:' && ra=\"${{ra:+$ra,}}$p\"; done; "
             "echo ROOT_APPS=$ra; "
             "case \",$ra,\" in *,com.topjohnwu.magisk,*) echo MAGISK_APP=1;; *) echo MAGISK_APP=0;; esac; "
             f"sp=''; for s in {su_checks}; do [ -e \"$s\" ] && sp=\"${{sp:+$sp,}}$s\"; done; "
-            "echo SU_PATHS=$sp"
+            "echo SU_PATHS=$sp; "
+            f"st=''; for d in {sd_checks}; do [ -e \"/sdcard/$d\" ] && st=\"${{st:+$st,}}$d\"; done; "
+            "echo SD_TRIG=$st"
         )
         _, out = self._sh(cmd, timeout=20)
         return out or ""
@@ -4093,6 +4339,10 @@ class Dev:
         before = self.integrity_status()
         root_kind = before.get("root_kind") or self._detect_root_kind(rm)
         props_ok = self.install_integrity_props(force=True, root_mode=rm)
+        try:
+            self.harden_game_anticheat(rooted=True)
+        except Exception:
+            pass
 
         def _mod_inst_cmd(rpath: str) -> str:
             if root_kind == "ksu":

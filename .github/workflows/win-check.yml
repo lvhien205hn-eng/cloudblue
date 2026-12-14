@@ -225,6 +225,8 @@ jobs:
         run: python3 .github/win-check/test_1512b_p30lan_isolation.py
       - name: "15/12c — #188/#189 Sửa máy thật Box P30 LAN không kết nối được khi rút USB (bluestream resolve_real_lan_target dùng B thay HOME · play.html web-3.69 ?rd= dùng RPC admin_real_state)"
         run: python3 .github/win-check/test_1512c_real_lan_stream.py
+      - name: "15/12d — #190 Khắc phục toàn diện máy thật & chống game chặn (phát hiện ROM Box P30 giả qua ro.product.board + Frankenstein FP · chống anti-cheat · NEVER_TOUCH Google safetycore/verifier · không reboot máy LAN chưa root · real-diag)"
+        run: python3 .github/win-check/test_1512d_real_anticheat.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod

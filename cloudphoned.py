@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121502 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121504 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4385,8 +4385,13 @@ def real_do_wipe(d):
     except Exception: pass
     base = (_rbase_get(sr).get("baseline") or {})
     rooted = _real_root(sr, dev)
-    r = dev.soft_wipe(base, keep=REAL_KEEP, shop_ssid=base.get("wifi_ssid") or None)
-    if r.get("need_reboot"): _real_wait_boot(sr)
+    seen_via = (real_list().get(sr) or {}).get("via") or "usb"
+    allow_rb = bool(rooted or seen_via != "lan")   # 15/12d · #190: máy chưa root chạy thuần LAN không tự reboot (sẽ đóng cổng ADB 5555)
+    try:
+        r = dev.soft_wipe(base, keep=REAL_KEEP, shop_ssid=base.get("wifi_ssid") or None, allow_reboot=allow_rb)
+    except TypeError:
+        r = dev.soft_wipe(base, keep=REAL_KEEP, shop_ssid=base.get("wifi_ssid") or None)
+    if r.get("need_reboot") and allow_rb: _real_wait_boot(sr)
     if realphone.model_root_via_recovery(base.get("model") or ""): _real_root(sr, dev)
     lch_apk = real_launcher_apk()
     f_apk = real_files_apk()
@@ -4405,7 +4410,7 @@ def real_do_wipe(d):
                 issues.append(x)
     ok_clean = bool(v.get("ok")) and not issues
     _rbase_set(sr, wipe_pending=False, wiped=now().isoformat(), wipe_ok=ok_clean,
-               wiped_ended_at=str(d.get("ended_at") or ""), wipe_ver="14.12m", port_ver="14.12m")
+               wiped_ended_at=str(d.get("ended_at") or ""), wipe_ver="15.12d", port_ver="15.12d")
     if ok_clean:
         _real_set(d["id"], {"status": "ready", "note": None}, "&phone_id=is.null")
         try: real_devs(force=True)
@@ -4775,8 +4780,8 @@ def real_auto_tick(seen, devs):
         # 14/12j · #162 + 14/12l · #169 + 14/12m · #170: máy về Cần reset (maint) sau thu hồi / hết thuê → tự chạy làm trắng & tự về ✅ Sẵn sàng A→Z
         _ended = str(d.get("ended_at") or "")
         _note_s = str(d.get("note") or "")
-        _retry_prev = bool(REAL_AUTO and _note_s.startswith("🧹 Dọn tự động chưa đạt") and b.get("wipe_ver") != "14.12m")
-        _retry_unwiped = bool(REAL_AUTO and _ended and not b.get("wipe_ok") and b.get("wipe_ver") != "14.12m")
+        _retry_prev = bool(REAL_AUTO and _note_s.startswith("🧹 Dọn tự động chưa đạt") and b.get("wipe_ver") != "15.12d")
+        _retry_unwiped = bool(REAL_AUTO and _ended and not b.get("wipe_ok") and b.get("wipe_ver") != "15.12d")
         _stuck_wipe = bool(REAL_AUTO and (_note_s.startswith("⏳ Đang tự làm trắng") or _note_s.startswith("🧹 Chờ máy kết nối")))
         _need_auto_wipe = bool(
             st == "maint" and not d.get("phone_id") and REAL_WIPE and (

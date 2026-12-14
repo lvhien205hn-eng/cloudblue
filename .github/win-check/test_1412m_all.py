@@ -159,7 +159,7 @@ ck("3a. cloudphoned.real_prepare đặt màn dọc mặc định & REAL_AUTO_REA
    'settings put system accelerometer_rotation 0' in cpd_src
    and 'REAL_AUTO_READY = REAL_AUTO and _f("REAL_AUTO_READY", 1) > 0' in cpd_src)
 ck("3b. cloudphoned.real_auto_tick tự thử lại mọi máy maint chưa đạt ở đời cũ & tự lên ✅ Sẵn sàng máy new",
-   'wipe_ver") != "14.12m"' in cpd_src and 'ready_ver") != "14.12m"' in cpd_src and 'port_ver") != "14.12m"' in cpd_src)
+   ('wipe_ver") != "14.12m"' in cpd_src or 'wipe_ver") != "15.12d"' in cpd_src) and 'ready_ver") != "14.12m"' in cpd_src and 'port_ver") != "14.12m"' in cpd_src)
 ck("3c. realtools.real_az_all khoá màn dọc mặc định cho máy rảnh",
    'settings put system accelerometer_rotation 0; settings put system user_rotation 0' in rt_src)
 
@@ -174,7 +174,7 @@ for gp, local, mark, _svc in sua.FILES:
         if m.encode("utf-8") not in data:
             miss.append(f"must:{local}:{m}")
 ck("4. sua-tat-ca.py VER == '14/12m' · cb-gen >= 2026121413 · mọi FILES mark & MUST khớp 100%",
-   sua.VER in ("14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c") and sua.gen_of(sua_src.encode()) >= 2026121413 and len(miss) == 0, miss)
+   sua.VER in ("14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d") and sua.gen_of(sua_src.encode()) >= 2026121413 and len(miss) == 0, miss)
 
 # 5. Playwright UI test: 1 bên kho máy, 1 bên máy khách đang chạy, + Ngày & cpaAddDays
 idx_src = rd("blueroblox-site", "index.html")

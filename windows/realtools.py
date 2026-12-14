@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121415
+# cb-gen: 2026121504
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -1009,6 +1009,17 @@ def real_integrity_status(sh) -> dict:
     return dev.integrity_status()
 
 
+def real_deep_diag(sh) -> dict:
+    """15/12d · #190: Chẩn đoán sâu CHỈ ĐỌC ROM Box P30 / anti-cheat / Play Integrity / tài khoản / gói cài trên máy thật."""
+    rp = _load_realphone()
+    if not rp or not hasattr(rp.Dev, "deep_anti_cheat_diag"):
+        return {"ok": False, "error": "thiếu realphone.deep_anti_cheat_diag"}
+    dev = rp.Dev(lambda c, timeout=35: (0, sh(c, timeout) or ""), log=lambda *a: None)
+    data = dev.deep_anti_cheat_diag()
+    data["integrity"] = dev.integrity_status()
+    return {"ok": True, "diag": data}
+
+
 def real_integrity_apply(sh, push_fn=None, home: str = "", install_pif: bool = True, clear_gms: bool = False, force_pif: bool = False, hide_magisk_app: bool = True) -> dict:
     """14/12o · #181: Cài / làm mới trọn bộ ẩn root + PlayIntegrityFork + Zygisk-Assistant + vân tay custom.pif.prop (spoofProvider=1 + spoofVendingFinger=1) + Zygisk + DenyList + xoá cache DroidGuard GMS + ẩn app Magisk + resetprop trên máy thật."""
     rp = _load_realphone()
@@ -1249,7 +1260,7 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
         if rl_mod is not None and hasattr(rl_mod, "ensure_phone_lan"):
             try:
                 net_info = rl_mod.ensure_phone_lan(
-                    tgt, port=lan_port, allow_tcpip=(auto_tcpip and via == "usb"),
+                    tgt, port=lan_port, allow_tcpip=(auto_tcpip and via == "usb" and not is_rented),
                     adb_exe=adb_exe, home=home, run_fn=run_adb,
                 )
             except Exception:
@@ -1298,6 +1309,11 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
                         break
                 try:
                     dev.ensure_apk_installer(files_apk=files_apk or None)
+                except Exception:
+                    pass
+            if hasattr(dev, "optimize_game_stability"):
+                try:
+                    dev.optimize_game_stability()
                 except Exception:
                     pass
             if not dev.has_root():
