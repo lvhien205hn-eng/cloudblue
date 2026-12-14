@@ -4441,7 +4441,8 @@ const TL = (() => {
     let c; try { c = await api(P.id + "/density", { method: "GET" }); } catch (e) { return fail(b, e); }
     b.innerHTML = "";
     const cur = Math.round(+c.sw) || 0, def = Math.round(+c.sw_default) || 0;
-    b.append(el("small", "", L("Đang dùng: ", "Current: ") + (cur || "?") + " dp" + (def ? L(" · mặc định: ", " · default: ") + def + " dp" : "")));
+    const wvWarn = c.webview_old ? L(" · ⚠ WebView cũ (", " · ⚠ Old WebView (") + (c.webview_ver || "?") + ")" : "";
+    b.append(el("small", "", L("Đang dùng: ", "Current: ") + (cur || "?") + " dp" + (def ? L(" · mặc định: ", " · default: ") + def + " dp" : "") + wvWarn));
     const inp = el("input", "tl-in"); inp.type = "number"; inp.min = 240; inp.max = 1600; inp.step = 1; inp.value = cur || ""; inp.inputMode = "numeric";
     const chips = el("div", "tl-chips");
     for (const v of [320, 360, 411, 480, 600, 720]) { const ch = el("button", cur === v ? "on" : "", v + " dp"); ch.type = "button"; ch.onclick = () => { inp.value = v; }; chips.append(ch); }
@@ -4450,7 +4451,8 @@ const TL = (() => {
     };
     const rr = el("div", "tl-row");
     rr.append(btn(L("Áp dụng", "Apply"), () => { const v = Math.round(+inp.value); if (!(v >= 240 && v <= 1600)) return toast(L("Nhập từ 240 đến 1600 dp.", "Enter 240 to 1600 dp.")); go({ sw: v }); }),
-              btn(L("Về mặc định", "Default"), () => go({ reset: true }), true));
+              btn(L("Về mặc định", "Default"), () => go({ reset: true }), true),
+              btn(L("🔧 Sửa form chữ to", "🔧 Fix zoomed form"), () => go({ fix_form: true, open_store: true }), true));
     b.append(inp, chips, rr);
   }
   async function swphone() {

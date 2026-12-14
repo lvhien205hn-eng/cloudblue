@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121012 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121405 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -1789,6 +1789,9 @@ TUNE = (# CLONE TAB cần Android cho phép nhiều người dùng (máy ảo m�
         "chown $(stat -c %u \"$d\"):$(stat -c %g \"$d\") \"$d/user.js\"; }; done 2>/dev/null; "
         # Cổng VPN: Android mở /dev/tun (docker chỉ có /dev/net/tun) → thiếu thì VPN báo "Failed to connect"
         "[ -c /dev/tun ] || { rm -f /dev/tun; mknod /dev/tun c 10 200; }; "
+        # 14/12e · chống phóng to form chữ / game trên Cloud Phone: sửa font_scale lệch chuẩn (≠ 1.0 khi quá to > 1.15 hoặc quá nhỏ < 0.85)
+        #   + đồng bộ lại cb_dpi_default khi máy đã nâng 2K (Override size) mà cb_dpi_default vẫn giữ mức cũ của 720p (tránh phóng to form EditText/WebView)
+        "fs=$(settings get system font_scale 2>/dev/null); case \"$fs\" in ''|null|1|1.0|1.00|0.9*|1.0*|1.1|1.10|1.15) ;; *) settings put system font_scale 1.0 >/dev/null 2>&1;; esac; "
         # 10/12j · máy ≥ 5.5 GB: bật sẵn các hồ sơ bản clone (CloneTab…) → biểu tượng bản clone của CloudBlue Home 2 bấm là mở ngay sau khởi động lại.
         #   Máy 4 GB KHÔNG tự bật (tốn RAM) — bấm biểu tượng thì Home 2 tự xin bật hồ sơ.
         + CLONE_BOOT_SH + "; chmod 666 /dev/tun")
@@ -5310,12 +5313,117 @@ def cmd_reconfig(a):
     st = load(); q = rec(a.name, st); q["res"], q["fps"], q["dpi"] = res, fps, dpi; save(st)
     print(f"✅ '{a.name}' → {res} · {fps} FPS" + ("" if ok else " (đang kết nối lại)"))
 
+def liveres_dpi(res, cur_txt="", sw=None):
+    """14/12e · Tính mật độ DPI hợp lý khi đổi độ phân giải nóng (vd nâng 2K 1440x2560):
+    giữ đúng độ rộng dp (HOME_SW=450 khi máy có CloudBlue Home / cb_dpi_default, hoặc dp khách đang dùng)
+    thay vì ép trần 640 dpi (4x xxxhdpi) gây phóng to form chữ / EditText / WebView trong game."""
+    w, h = (int(x) for x in str(res).split("x", 1))
+    short = min(w, h)
+    if short <= 0:
+        return 320
+    if sw is not None and int(sw) >= 240:
+        return max(120, min(640, round(short * 160 / int(sw))))
+    cur_sw = 0
+    has_cbd = False
+    if cur_txt:
+        m_cbd = re.search(r"CBD=(\d{2,3})", cur_txt)
+        if m_cbd and 120 <= int(m_cbd.group(1)) <= 640:
+            has_cbd = True
+        sz = {k: (int(a), int(b)) for k, a, b in re.findall(r"(Physical|Override) size:\s*(\d+)x(\d+)", cur_txt)}
+        dn = {k: int(v) for k, v in re.findall(r"(Physical|Override) density:\s*(\d+)", cur_txt)}
+        cw, ch = sz.get("Override") or sz.get("Physical") or (0, 0)
+        cd = dn.get("Override") or dn.get("Physical") or 0
+        cshort = min(cw, ch)
+        if cshort > 0 and cd > 0:
+            s_calc = round(cshort * 160 / cd)
+            if 300 <= s_calc <= 650:
+                cur_sw = s_calc
+    if cur_sw:
+        return max(120, min(640, round(short * 160 / cur_sw)))
+    if (has_cbd or HOME_SW) and HOME_SW:
+        return max(120, min(640, round(short * 160 / HOME_SW)))
+    return auto_dpi(res)
+
+
+def parse_webview_info(out):
+    """14/12e · Đọc đầu ra `dumpsys webviewupdate` → {'cur_pkg', 'cur_ver', 'cur_major', 'old', 'valid': [(pkg, ver, major, code), ...]}."""
+    s = out or ""
+    cur_pkg = cur_ver = ""
+    cur_major = 0
+    m = re.search(r"Current WebView package\s*\([^)]*\):\s*\(([^,\s]+)\s*,\s*([^)]+)\)", s)
+    if m:
+        cur_pkg = m.group(1).strip()
+        cur_ver = m.group(2).strip()
+        mm = re.match(r"(\d+)", cur_ver)
+        if mm:
+            cur_major = int(mm.group(1))
+    valid = []
+    for pkg, ver, code in re.findall(
+        r"Valid package\s+([A-Za-z0-9_.]+)\s+\(versionName:\s*([^,\s)]+),\s*versionCode:\s*(\d+)", s
+    ):
+        mm = re.match(r"(\d+)", ver)
+        maj = int(mm.group(1)) if mm else 0
+        valid.append((pkg, ver, maj, int(code)))
+    return {
+        "cur_pkg": cur_pkg,
+        "cur_ver": cur_ver,
+        "cur_major": cur_major,
+        "old": bool(0 < cur_major < 115),
+        "valid": valid,
+    }
+
+
+def pick_best_webview(info):
+    """14/12e · Chọn gói WebView hợp lệ mới nhất (chỉ đổi khi có gói mới hơn hẳn gói đang chạy)."""
+    if not isinstance(info, dict):
+        return ""
+    valid = info.get("valid") or []
+    cur_pkg = info.get("cur_pkg") or ""
+    cur_maj = int(info.get("cur_major") or 0)
+    if not valid:
+        return ""
+    pref = {"com.google.android.webview": 2, "com.android.chrome": 1}
+    best = max(valid, key=lambda x: (x[2], pref.get(x[0], 0), x[3]))
+    if best[0] != cur_pkg and (best[2] > cur_maj or (best[2] == cur_maj and pref.get(best[0], 0) > pref.get(cur_pkg, 0))):
+        return best[0]
+    return ""
+
+
 def cmd_liveres(a):
     st, p = _need(a.name)
     if not re.match(r"^\d{3,4}x\d{3,4}$", a.res): print("LỖI: --res phải dạng 720x1280."); sys.exit(1)
-    dpi = auto_dpi(a.res)
-    adb("-s", serial(p), "shell", "wm", "size", a.res); adb("-s", serial(p), "shell", "wm", "density", str(dpi))
-    p["res"], p["dpi"] = a.res, dpi; save(st); print(f"✅ '{a.name}' → {a.res} (dpi {dpi}) — không khởi động lại")
+    s_ = serial(p)
+    cur_txt = (adb("-s", s_, "shell", "wm size; wm density; echo CBD=$(settings get global cb_dpi_default 2>/dev/null)", timeout=20).stdout or "")
+    dpi = liveres_dpi(a.res, cur_txt)
+    adb("-s", s_, "shell", f"wm size {a.res}; wm density {dpi}; settings put global cb_dpi_default {dpi}; settings put system font_scale 1.0", timeout=25)
+    p["res"], p["dpi"] = a.res, dpi; save(st); print(f"✅ '{a.name}' → {a.res} (dpi {dpi}, font_scale 1.0) — không khởi động lại")
+
+
+def cmd_formfix(a):
+    """14/12e · Sửa lỗi game phóng to form chữ / không nhập được trên Cloud Phone:
+    đặt font_scale=1.0 · tính lại mật độ DPI chuẩn theo cỡ màn hiện tại · cập nhật cb_dpi_default · chuyển sang WebView mới nhất nếu có."""
+    st = load()
+    names = list(a.names or ()) or ([p["name"] for p in st["phones"]] if a.all else [])
+    if not names:
+        print("Cách dùng: phonectl formfix TÊN [TÊN…] | --all", flush=True); return
+    for nm in names:
+        p = rec(nm, st)
+        if not p: continue
+        s_ = serial(p)
+        o = adb("-s", s_, "shell", "wm size; wm density; echo CBD=$(settings get global cb_dpi_default 2>/dev/null); echo FS=$(settings get system font_scale 2>/dev/null); dumpsys webviewupdate 2>/dev/null | head -n 40", timeout=25).stdout or ""
+        sz = {k: (int(x), int(y)) for k, x, y in re.findall(r"(Physical|Override) size:\s*(\d+)x(\d+)", o)}
+        w, h = sz.get("Override") or sz.get("Physical") or (720, 1280)
+        dpi = liveres_dpi(f"{w}x{h}", "", sw=HOME_SW or 450)
+        wv = parse_webview_info(o)
+        best_wv = pick_best_webview(wv)
+        cmds = [f"wm density {dpi}", f"settings put global cb_dpi_default {dpi}", "settings put system font_scale 1.0"]
+        if best_wv:
+            cmds.append(f"cmd webviewupdate set-webview-implementation {best_wv}")
+        adb("-s", s_, "shell", "; ".join(cmds), timeout=25)
+        note = f"dpi={dpi}, font_scale=1.0"
+        if best_wv: note += f", webview→{best_wv}"
+        elif wv.get("old"): note += f", webview cũ ({wv['cur_pkg']} {wv['cur_ver']} — nên cập nhật Android System WebView trên CH Play)"
+        print(f"FORMFIX {nm}: ✅ {w}x{h} ({note})", flush=True)
 
 def cmd_connect_all(a):
     st = load(); v = vms()
@@ -8425,6 +8533,7 @@ def main():
     dk = s.add_parser("disk"); dk.add_argument("name"); dk.add_argument("--gb", type=int, required=True); dk.set_defaults(f=cmd_disk)   # 19/11
     g = s.add_parser("reconfig"); g.add_argument("name"); g.add_argument("--fps", type=int, default=0); g.add_argument("--res", default=""); g.set_defaults(f=cmd_reconfig)
     lr = s.add_parser("liveres"); lr.add_argument("name"); lr.add_argument("--res", required=True); lr.set_defaults(f=cmd_liveres)
+    ff = s.add_parser("formfix"); ff.add_argument("names", nargs="*"); ff.add_argument("--all", action="store_true"); ff.set_defaults(f=cmd_formfix)   # 14/12e: sửa phóng to form chữ / WebView
     pi = s.add_parser("preinstall"); pi.add_argument("name", nargs="?", default=""); pi.add_argument("--all", action="store_true"); pi.add_argument("--force", action="store_true"); pi.set_defaults(f=cmd_preinstall)
     rf = s.add_parser("rootfix"); rf.add_argument("name", nargs="?", default=""); rf.add_argument("--all", action="store_true"); rf.add_argument("--force", action="store_true"); rf.set_defaults(f=cmd_rootfix)
     kp = s.add_parser("ksuprobe"); kp.add_argument("name"); kp.set_defaults(f=cmd_ksuprobe)

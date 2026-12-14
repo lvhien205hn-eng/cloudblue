@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121002 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121405 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  panel.py — BẢNG ĐIỀU KHIỂN CloudBlue trên Windows (LDPlayer 9 · MuMu · MEmu)
 #  Mở: bấm đúp biểu tượng "BlueRoblox" trên Desktop  (hoặc: pythonw C:\blue\panel.py)
@@ -38,24 +38,56 @@ def raw_candidates(base, path):
     return urls
 
 def _setup_ps_cmd():
-    """05/12 · lệnh PowerShell tải setup.ps1 theo REPO_RAW (quay về main nếu nhánh mất) + truyền CB_REPO_RAW."""
+    """05/12 · 14/12e · lệnh PowerShell tải setup.ps1 theo REPO_RAW (quay về main nếu nhánh mất) + truyền CB_REPO_RAW.
+    14/12e: Windows 10 1511 / Server 2016 KHÔNG có curl.exe → tự thử curl.exe (nếu có) → Invoke-WebRequest (TLS 1.2) → Python OpenSSL."""
     base = repo_raw(conf())
     m = _REPO_RAW_RX.fullmatch(base)
     br = m.group(1) if m else "main"
     ts = int(time.time())
     cands = raw_candidates(base, "windows/setup.ps1")
-    lines = ["Set-Location C:\\", f"$env:CB_REPO_RAW = '{base}'", "Remove-Item C:\\blue\\setup.ps1 -Force -ErrorAction SilentlyContinue"]
+    lines = [
+        "Set-Location C:\\",
+        "$ProgressPreference = 'SilentlyContinue'",
+        "try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}",
+        f"$env:CB_REPO_RAW = '{base}'",
+        "function _CbGet($u, $o, $raw) {",
+        "  if (Get-Command curl.exe -ErrorAction SilentlyContinue) {",
+        "    if ($raw) { & curl.exe -fsSL -H 'Accept: application/vnd.github.raw' -H 'User-Agent: BlueRoblox' -o $o $u 2>$null }",
+        "    else { & curl.exe -fsSL -H 'User-Agent: BlueRoblox' -o $o $u 2>$null }",
+        "    if ($LASTEXITCODE -eq 0 -and (Test-Path $o) -and (Get-Item $o).Length -ge 5000) { return }",
+        "  }",
+        "  try {",
+        "    $hd = if ($raw) { @{ Accept = 'application/vnd.github.raw' } } else { @{} }",
+        "    Invoke-WebRequest -UseBasicParsing -UserAgent 'BlueRoblox' -Headers $hd -Uri $u -OutFile $o -ErrorAction Stop",
+        "    if ((Test-Path $o) -and (Get-Item $o).Length -ge 5000) { return }",
+        "  } catch {}",
+        "  $py = @('C:\\blue\\venv\\Scripts\\python.exe','C:\\Program Files\\Python312\\python.exe','C:\\CloudBluePC\\py\\python.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1",
+        "  if (-not $py) { $g = Get-Command python -ErrorAction SilentlyContinue; if ($g) { $py = $g.Source } }",
+        "  if ($py) {",
+        "    $hc = \"import os,ssl,sys,urllib.request; ca=next((p for p in (r'C:\\CloudBluePC\\os\\cacert.pem',) if os.path.isfile(p)), None); \" +",
+        "          \"ctx=ssl.create_default_context(cafile=ca) if ca else ssl.create_default_context(); \" +",
+        "          \"h={'User-Agent':'BlueRoblox'}; (h.update({'Accept':'application/vnd.github.raw'}) if sys.argv[3]=='1' else None); \" +",
+        "          \"open(sys.argv[2],'wb').write(urllib.request.urlopen(urllib.request.Request(sys.argv[1],headers=h),timeout=60,context=ctx).read())\"",
+        "    & $py -c $hc $u $o $(if ($raw) { '1' } else { '0' }) 2>$null",
+        "  }",
+        "}",
+        "if ((Test-Path C:\\blue\\setup.ps1) -and (Get-Item C:\\blue\\setup.ps1).Length -ge 5000) { Copy-Item -Force C:\\blue\\setup.ps1 C:\\blue\\setup.ps1.bak -ErrorAction SilentlyContinue }",
+        "Remove-Item C:\\blue\\setup.ps1 -Force -ErrorAction SilentlyContinue",
+    ]
     brs = [br, "main"] if br != "main" else ["main"]
     for b, ru in zip(brs, cands):
         lines.append(
             f"if (-not (Test-Path C:\\blue\\setup.ps1) -or (Get-Item C:\\blue\\setup.ps1).Length -lt 5000) {{ "
-            f"curl.exe -fsSL -H \"Accept: application/vnd.github.raw\" -H \"User-Agent: BlueRoblox\" -o C:\\blue\\setup.ps1 "
-            f"\"https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/windows/setup.ps1?ref={b}\" }}"
+            f"_CbGet 'https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/windows/setup.ps1?ref={b}' 'C:\\blue\\setup.ps1' $true }}"
         )
         lines.append(
             f"if (-not (Test-Path C:\\blue\\setup.ps1) -or (Get-Item C:\\blue\\setup.ps1).Length -lt 5000) {{ "
-            f"curl.exe -fsSL -o C:\\blue\\setup.ps1 \"{ru}?t={ts}\" }}"
+            f"_CbGet '{ru}?t={ts}' 'C:\\blue\\setup.ps1' $false }}"
         )
+    lines.append(
+        "if (-not (Test-Path C:\\blue\\setup.ps1) -or (Get-Item C:\\blue\\setup.ps1).Length -lt 5000) { "
+        "Write-Host 'LOI: Khong tai duoc C:\\blue\\setup.ps1 tu GitHub (kiem tra mang / TLS 1.2).' -ForegroundColor Red; exit 1 }"
+    )
     lines.append("& C:\\blue\\setup.ps1")
     return "\n".join(lines)
 NOWIN = 0x08000000

@@ -61,15 +61,28 @@ $F = @(
     @('cloudphoned.py', 'cloudphoned.py', 'def idle_job')
 )
 $new = @(); $bad = 0
+function _CbGet([string]$u, [string]$o, [bool]$raw = $false) {
+    $ProgressPreference = 'SilentlyContinue'
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
+    if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+        if ($raw) { & curl.exe -sSL -H "Accept: application/vnd.github.raw" -H "User-Agent: BlueRoblox" -o $o $u 2>$null }
+        else { & curl.exe -sSL -H "User-Agent: BlueRoblox" -o $o $u 2>$null }
+        if ($LASTEXITCODE -eq 0 -and (Test-Path $o) -and (Get-Item $o).Length -gt 0) { return }
+    }
+    try {
+        $hd = if ($raw) { @{ Accept = "application/vnd.github.raw" } } else { @{} }
+        Invoke-WebRequest -UseBasicParsing -UserAgent "BlueRoblox" -Headers $hd -Uri $u -OutFile $o -ErrorAction Stop
+    } catch {}
+}
 foreach ($f in $F) {
     $src = $f[0]; $dst = $f[1]; $mark = $f[2]; $tmp = "$dst.new"
     if (Select-String -Path $dst -Pattern $mark -SimpleMatch -Quiet -ErrorAction SilentlyContinue) { continue }
     $got = $false
     foreach ($b in $BRS) {
-        curl.exe -sSL -H "Accept: application/vnd.github.raw" -o $tmp "$R/$src`?ref=$b"
+        _CbGet "$R/$src`?ref=$b" $tmp $true
         if (Select-String -Path $tmp -Pattern $mark -SimpleMatch -Quiet -ErrorAction SilentlyContinue) { $got = $true; break }
         $wb = 'https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/' + $b
-        curl.exe -sSL -o $tmp "$wb/$src`?t=$(Get-Random)"
+        _CbGet "$wb/$src`?t=$(Get-Random)" $tmp $false
         if (Select-String -Path $tmp -Pattern $mark -SimpleMatch -Quiet -ErrorAction SilentlyContinue) { $got = $true; break }
     }
     if ($got) { $new += $dst }

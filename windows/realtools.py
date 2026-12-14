@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121404
+# cb-gen: 2026121405
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -376,6 +376,20 @@ def real_rootcfg_set(sh, on: bool, apps: list, all_apps: bool = False):
         if "not found" in low or "inaccessible" in low:
             return False, "Máy thật chưa có lệnh magisk để chỉnh quyền root theo app."
     sh(build_magisk_autoresp_cmd(use_all), 20)
+    # 14/12e · đồng bộ Magisk DenyList: app được cấp root gỡ khỏi DenyList, app/game còn lại giữ trong DenyList để không báo rooted
+    try:
+        sh("su -c 'magisk --denylist enable 2>/dev/null; true'", 15)
+        all_3 = parse_pkg_uids(sh("pm list packages -U -3", 20) or "")
+        allow_set = set(apps) if (on and not use_all) else (set(all_3.keys()) if use_all else set())
+        for pk in sorted(all_3):
+            if pk in _ROOTALL_SKIP or pk == "com.google.android.gms":
+                continue
+            if pk in allow_set:
+                sh(f"su -c 'magisk --denylist rm {pk} 2>/dev/null; true'", 10)
+            else:
+                sh(f"su -c 'magisk --denylist add {pk} 2>/dev/null; true'", 10)
+    except Exception:
+        pass
     if use_all:
         return True, "Đã bật root toàn máy — mọi app xin root được tự đồng ý (kể cả app cài sau)."
     if on:
@@ -813,3 +827,44 @@ def real_busy_clear(path: str, serial: str):
         os.replace(tmp, path)
     except Exception:
         pass
+
+
+# ---------------------------------------------------------------------------
+# 14/12e · Ẩn root & Play Integrity trên máy thật (sửa lỗi game báo rooted / unverified)
+# ---------------------------------------------------------------------------
+
+def _load_realphone():
+    try:
+        import realphone as _rp
+        return _rp
+    except Exception:
+        try:
+            from windows import realphone as _rp
+            return _rp
+        except Exception:
+            return None
+
+
+def real_integrity_status(sh) -> dict:
+    """14/12e · Đọc trạng thái ẩn root + Play Integrity trên máy thật."""
+    rp = _load_realphone()
+    if not rp:
+        return {"ok": False, "issues": ["thiếu module realphone.py"]}
+    dev = rp.Dev(lambda c, timeout=30: (0, sh(c, timeout) or ""), log=lambda *a: None)
+    return dev.integrity_status()
+
+
+def real_integrity_apply(sh, push_fn=None, home: str = "", install_pif: bool = True, clear_gms: bool = False) -> dict:
+    """14/12e · Cài / làm mới ẩn root + PlayIntegrityFork + Zygisk + DenyList + resetprop trên máy thật."""
+    rp = _load_realphone()
+    if not rp:
+        return {"ok": False, "msg": "Thiếu module realphone.py trên máy chủ."}
+    pif_zip = ""
+    if install_pif and push_fn:
+        dirs = [os.path.join(home, "kho-app")] if home else []
+        here = os.path.dirname(os.path.abspath(__file__))
+        if here not in dirs:
+            dirs.append(os.path.join(here, "kho-app"))
+        pif_zip = rp.pif_fetch(dirs)
+    dev = rp.Dev(lambda c, timeout=30: (0, sh(c, timeout) or ""), log=lambda *a: None)
+    return dev.setup_integrity(pif_zip=pif_zip, push_fn=push_fn, run_autopif=True, clear_gms=clear_gms)
