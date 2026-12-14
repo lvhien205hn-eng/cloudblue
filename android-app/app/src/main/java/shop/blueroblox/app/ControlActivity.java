@@ -637,6 +637,8 @@ public class ControlActivity extends Activity {
             if (wh.length == 2) screen.setVideoSize(Integer.parseInt(wh[0].trim()), Integer.parseInt(wh[1].trim()));   // đoán tỉ lệ trước khi có hình
         } catch (Exception ignored) { }
         real = RealPhone.isReal(phone);
+        if (kbFab != null) kbFab.setVisibility(!real && pref.getBoolean("show_kbfab", true) ? View.VISIBLE : View.GONE);
+        if (real && kbOpen) kbShow(false);
         swrSync();
         info.setText(real ? RealPhone.info(phone)
                 : phone.optInt("ram") + "GB · " + phone.optInt("cpu") + Ui.L(" nhân · ", " cores · ") + res + " · " + phone.optInt("fps", 30) + " FPS");
@@ -752,11 +754,14 @@ public class ControlActivity extends Activity {
 
         @Override public void onWelcome(JSONObject w, boolean direct) {
             if (!pc && !audioOn && client != null) client.audioCtl(false);   // 05/12c · H: khách đang tắt tiếng → báo máy chủ thôi gửi
-            if (!pc && client != null) {                                     // 12/12c · #112: máy chủ báo được ô nhập chữ → xin báo, thôi hỏi cpapi
+            if (!pc && !real && client != null) {                             // 12/12c · #112 (14/12l · #168: máy thật giữ bàn phím ảo trên máy, không bật bàn phím khách đè lên)
                 imeSrv = w.optInt("ime", 0) == 1;
                 h.removeCallbacks(kbPoll);
                 if (imeSrv) client.imeWatch(true);
                 else if (resumed && !kbDead) h.postDelayed(kbPoll, 1500);
+            } else if (real) {
+                imeSrv = false;
+                h.removeCallbacks(kbPoll);
             }
             if (!pc && rtc != null && client != null) rtc.onWelcome(client, w);   // 06/12a: WELCOME có "rtc":1 → mở đường UDP song song
             if (stats.getVisibility() == View.VISIBLE) {
@@ -770,7 +775,7 @@ public class ControlActivity extends Activity {
         @Override public void onClipboard(String text) { phoneCopied(text); }
 
         @Override public void onRemoteIme(boolean on, boolean pw) { if (pc) pcIme(on); }
-        @Override public void onPhoneIme(JSONObject j) { if (!pc) phoneIme(j); }
+        @Override public void onPhoneIme(JSONObject j) { if (!pc && !real) phoneIme(j); }
         @Override public void onMacro(JSONObject res) { if (macro != null) macro.onRelayReply(res); }
 
         @Override public void onStats(int fps, int kbps, int ping, boolean direct, JSONObject server) {
@@ -1325,6 +1330,7 @@ public class ControlActivity extends Activity {
     /** Hỏi máy cloud mỗi ~1 giây: có đang chờ gõ chữ không → tự hiện / ẩn bàn phím điện thoại (máy chủ không có /ime thì thôi hỏi). */
     private final Runnable kbPoll = new Runnable() {
         @Override public void run() {
+            if (real) return;
             if (!resumed || id == null || kbDead || imeSrv) return;
             if (kbBusy || client == null) { h.postDelayed(this, 1200); return; }        // cả khi ẩn thanh / màn ngang (chat trong game)
             kbBusy = true;
@@ -1610,6 +1616,7 @@ public class ControlActivity extends Activity {
         if (Api.PLAY && ("clone".equals(k) || "root".equals(k) || "rootall".equals(k) || "proxy".equals(k))) return false;   // bản CH Play: ẩn Clone + Root + Proxy (đặt proxy trên web)
         if ((!real || pc) && "rootall".equals(k)) return false;         // 05/12 · F: Root toàn máy chỉ có ở máy thật (Magisk)
         if (real && !pc && ("android".equals(k) || "chgsrv".equals(k))) return false;   // 14/12h · 📱 máy thật: chỉ ẩn Đổi Android / máy chủ (bật Dải vuốt + Tab cửa sổ nhỏ như Cloud Phone)
+        if (real && !pc && "kbfab".equals(k)) return false;                              // 14/12l · #168: máy thật giữ bàn phím ảo trên máy, ẩn nút ⌨️ nổi
         if (pc && "winmenu".equals(k)) return false;          // menu tab cửa sổ: chỉ ẩn trên máy PC (cả Cloud Phone và máy thật đều dùng)
         if ("fps".equals(k) && !fpsCan()) return false;                // 12/12l · #130: Tăng FPS chỉ máy cloud của chính khách
         if (!Api.SHOP && "renew".equals(k)) return false;               // bản CH Play: gia hạn trên web
@@ -3574,6 +3581,7 @@ public class ControlActivity extends Activity {
      *  vào ô; chạm ra ngoài (máy báo tắt) → tự cụp. Bàn phím đổi theo kiểu ô của máy (số · điện thoại · email · web). Chạy cả máy thật
      *  (cpapi /ime trả 404 cho máy thật nên trước đây app không tự bật). Chỉ bật theo cú chạm vừa rồi (≤ 3 giây). */
     private void phoneIme(JSONObject j) {
+        if (real) return;
         if (!imeSrv || id == null || isFinishing()) return;
         if (j.optInt("ime", 0) == 1) {
             if (!remoteIme && SystemClock.uptimeMillis() - imeTapAt > 3000) return;
@@ -3787,8 +3795,9 @@ public class ControlActivity extends Activity {
         boolean on = !pref.getBoolean("show_kbfab", true);
         pref.edit().putBoolean("show_kbfab", on).apply();
         if (kbFab != null) {
-            kbFab.setVisibility(on ? View.VISIBLE : View.GONE);
-            if (on) kbFab.post(() -> restorePos(kbFab, "kbfab", 0.96f, 0.94f));
+            boolean show = on && !real;
+            kbFab.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (show) kbFab.post(() -> restorePos(kbFab, "kbfab", 0.96f, 0.94f));
         }
         Ui.toast(this, on ? Ui.L("Đã bật nút ⌨️ nổi — kéo để dời chỗ", "Floating ⌨️ on — drag to move")
                 : Ui.L("Đã ẩn nút ⌨️ nổi (bật lại trong Công cụ)", "Floating ⌨️ hidden (re-enable in Tools)"));

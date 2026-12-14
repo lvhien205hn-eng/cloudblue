@@ -30,11 +30,11 @@ ck('máy chủ hiểu "imewatch" (bluestream)', 'elif cmd == "imewatch":' in BS)
 
 print("ControlActivity")
 ow = CA[CA.find("@Override public void onWelcome(JSONObject w, boolean direct) {"):][:900]
-ck('onWelcome (không phải máy PC): WELCOME "ime": 1 → imeSrv + xin imeWatch(true) + thôi hỏi cpapi; máy chủ cũ → hỏi cpapi lại',
+ck('onWelcome (không phải máy PC/máy thật): WELCOME "ime": 1 → imeSrv + xin imeWatch(true) + thôi hỏi cpapi; máy chủ cũ → hỏi cpapi lại',
    'imeSrv = w.optInt("ime", 0) == 1;' in ow and "h.removeCallbacks(kbPoll);" in ow and "if (imeSrv) client.imeWatch(true);" in ow
-   and "else if (resumed && !kbDead) h.postDelayed(kbPoll, 1500);" in ow and "if (!pc && client != null) {" in ow, ow[:700])
+   and "else if (resumed && !kbDead) h.postDelayed(kbPoll, 1500);" in ow and "if (!pc && !real && client != null) {" in ow, ow[:700])
 ck("kbPoll dừng khi máy chủ tự báo (imeSrv)", "if (!resumed || id == null || kbDead || imeSrv) return;" in CA)
-ck("listener: onPhoneIme → phoneIme (chỉ máy Android, máy PC đi đường S_STATS cũ)", "@Override public void onPhoneIme(JSONObject j) { if (!pc) phoneIme(j); }" in CA)
+ck("listener: onPhoneIme → phoneIme (chỉ máy Android cloud, bỏ qua máy PC & máy thật)", "@Override public void onPhoneIme(JSONObject j) { if (!pc && !real) phoneIme(j); }" in CA)
 ts = CA[CA.find("private void touchedScreen() {"):][:200]
 ck("chạm màn máy → ghi imeTapAt", "imeTapAt = SystemClock.uptimeMillis();" in ts, ts)
 pi = CA[CA.find("private void phoneIme(JSONObject j) {"):][:900]

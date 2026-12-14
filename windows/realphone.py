@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121410
+# cb-gen: 2026121412
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -39,7 +39,49 @@ STOCK_HOMES = ("com.sec.android.app.launcher", "com.sec.android.app.easylauncher
 KEEP_VISIBLE = {
     "com.android.chrome",
     "com.android.vending",
+    "com.google.android.apps.nbu.files",   # 14/12l · #168: Files by Google để khách mở & cài APK tải từ web
 }
+
+# 14/12l · #168: Bộ cài đặt gói APK (Android Package Kit / Package Installer) & trình tệp / tải xuống — luôn giữ bật & cấp quyền cài APK từ web
+APK_INSTALLER_KEEP = (
+    "com.google.android.packageinstaller",
+    "com.android.packageinstaller",
+    "com.samsung.android.packageinstaller",
+    "com.android.permissioncontroller",
+    "com.google.android.permissioncontroller",
+    "com.android.documentsui",
+    "com.google.android.documentsui",
+    "com.sec.android.app.myfiles",
+    "com.google.android.apps.nbu.files",
+    "com.android.externalstorage",
+    "com.android.providers.downloads",
+    "com.android.providers.downloads.ui",
+    "com.android.intentresolver",
+    "com.android.photopicker",
+)
+APK_INSTALL_SOURCES = (
+    "com.android.chrome",
+    "com.sec.android.app.sbrowser",
+    "com.android.documentsui",
+    "com.google.android.documentsui",
+    "com.google.android.apps.nbu.files",
+    "com.sec.android.app.myfiles",
+    "com.android.providers.downloads",
+    "com.android.providers.downloads.ui",
+)
+APK_RESTORE_CANDS = (
+    "com.google.android.packageinstaller",
+    "com.android.packageinstaller",
+    "com.samsung.android.packageinstaller",
+    "com.android.permissioncontroller",
+    "com.google.android.permissioncontroller",
+    "com.android.documentsui",
+    "com.google.android.documentsui",
+    "com.sec.android.app.myfiles",
+    "com.android.providers.downloads",
+    "com.android.providers.downloads.ui",
+    "com.android.intentresolver",
+)
 
 # 05/12 (Claude): chỉ ẩn BIỂU TƯỢNG (tắt đúng 1 activity, cần root) — app vẫn chạy ngầm. Magisk: khách mở ra tắt quyền root của shell
 # là máy không tự xoá sạch được nữa. Mở lại khi cần: adb shell su -c 'pm enable com.topjohnwu.magisk/.ui.MainActivity'
@@ -81,6 +123,15 @@ NEVER_TOUCH = KEEP_VISIBLE | {
     "com.google.android.permissioncontroller",
     "com.google.android.packageinstaller",
     "com.android.packageinstaller",
+    "com.samsung.android.packageinstaller",
+    "com.android.documentsui",
+    "com.google.android.documentsui",
+    "com.sec.android.app.myfiles",
+    "com.android.externalstorage",
+    "com.android.providers.downloads",
+    "com.android.providers.downloads.ui",
+    "com.android.intentresolver",
+    "com.android.photopicker",
 }
 
 # Tiền tố gói tuyệt đối không đụng
@@ -1284,6 +1335,7 @@ def parse_integrity_status(out: str) -> dict:
         bl_leaks.append(f"build.type={btype}")
 
     clean_stock = False
+    unreadable = not (mdl or vb or tags or btype or hw)
     if not rooted:
         if magisk_app or su_paths:
             hint_rec = " (Galaxy S10 cần khởi động qua Recovery để nạp Magisk)" if model_root_via_recovery(mdl, hw) else ""
@@ -1294,6 +1346,8 @@ def parse_integrity_status(out: str) -> dict:
             issues.append(
                 f"Máy chưa có root Magisk nhưng đang lộ dấu hiệu bootloader mở / ROM tuỳ biến ({', '.join(bl_leaks)}) — game sẽ chặn 'unverified / rooted'; cần nạp Magisk trước rồi chạy 🛡 Ẩn root"
             )
+        elif unreadable:
+            issues.append("Chưa đọc được thông số máy qua ADB (máy vừa khởi động lại / bận) — thử chạy lại")
         elif not magisk_app and not su_paths:
             clean_stock = True
     else:
@@ -2459,6 +2513,7 @@ class Dev:
                     self.log(f"[realphone] không ẩn được biểu tượng {comp}: {out.strip()[:80]}")
         shown = self.show_icons()
         hidden_icons += self.hide_keyword_icons()
+        self.ensure_apk_installer()
         return {"disabled": disabled, "hidden_icons": hidden_icons, "shown_icons": shown, "failed": failed}
 
     def hide_keyword_icons(self) -> list:
@@ -2617,7 +2672,48 @@ class Dev:
         _, out = self._sh(mute_status_cmd(sdk), timeout=30)
         return parse_mute_status(out)
 
-    def prep(self, launcher_apk=None) -> dict:
+    def ensure_apk_installer(self, files_apk=None) -> list:
+        """14/12l · #168: Bảo đảm bộ cài gói APK (Package Installer / DocumentsUI / Files by Google) luôn bật
+        (kể cả khôi phục gói hệ thống lỡ bị gỡ user 0) và Chrome + trình quản lý tệp có quyền cài APK tải từ web."""
+        _, out_d = self._sh("pm list packages -d")
+        dis = set(parse_pkgs(out_d))
+        _, out_all = self._sh("pm list packages")
+        all_p = set(parse_pkgs(out_all))
+        _, out_u = self._sh("pm list packages -u")
+        uninst_u = set(parse_pkgs(out_u)) - all_p
+        done = []
+        for pkg in APK_RESTORE_CANDS:
+            if pkg in uninst_u or (pkg not in all_p and "packageinstaller" in pkg):
+                c_ex, o_ex = self._sh(f"cmd package install-existing --user 0 {pkg} 2>/dev/null || pm install-existing {pkg} 2>/dev/null")
+                if c_ex == 0 and ("installed" in (o_ex or "").lower() or "package" in (o_ex or "").lower()):
+                    all_p.add(pkg)
+                    done.append("restore:" + pkg)
+        for pkg in APK_INSTALLER_KEEP:
+            if pkg in dis:
+                c, o = self._sh(f"pm enable {pkg}")
+                if c == 0 and "Failure" not in o and "Exception" not in o:
+                    done.append("+" + pkg)
+        if files_apk and os.path.isfile(files_apk) and "com.google.android.apps.nbu.files" not in all_p and self.install:
+            self._sh("settings put global verifier_verify_adb_installs 0")
+            self._sh("settings put global package_verifier_enable 0")
+            self.install(files_apk)
+            _, out_after = self._sh("pm list packages")
+            if "com.google.android.apps.nbu.files" in parse_pkgs(out_after):
+                all_p.add("com.google.android.apps.nbu.files")
+                done.append("+install:nbu.files")
+        present_src = [p for p in APK_INSTALL_SOURCES if p in all_p]
+        if present_src:
+            src_list = " ".join(present_src)
+            self._sh(
+                "settings put secure install_non_market_apps 1 >/dev/null 2>&1; "
+                "settings put global install_non_market_apps 1 >/dev/null 2>&1; "
+                f"for p in {src_list}; do cmd appops set \"$p\" REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1; done; true",
+                timeout=25,
+            )
+            done.append("install_sources:" + str(len(present_src)))
+        return done
+
+    def prep(self, launcher_apk=None, files_apk=None) -> dict:
         """Chuẩn bị máy cho thuê (chạy lại nhiều lần vô hại)."""
         lock = self._get_lock()
 
@@ -2629,14 +2725,16 @@ class Dev:
         self._sh("settings put system screen_off_timeout 60000")
         self._sh("settings put global stay_on_while_plugged_in 0")
         self._sh("settings put global protect_battery 1")   # 05/12 (Claude): Samsung "Bảo vệ pin" sạc tối đa 85% — máy cắm USB 24/7
-        # 05/12 · B2: xoay về mặc định (tự xoay bật, user_rotation=0)
+        # 05/12 · B2: xoay về mặc định (tự xoay bật, user_rotation=0) · 14/12l #168: luôn giữ bàn phím ảo trên máy
         self._sh("settings put system accelerometer_rotation 1")
         self._sh("settings put system user_rotation 0")
+        self._sh("settings put secure show_ime_with_hard_keyboard 1")
 
-        # 1b. 05/12 (Claude): khách / lần trước lỡ tắt Chrome, CH Play hay màn chính CloudBlue → bật lại
+        # 1b. 05/12 (Claude): khách / lần trước lỡ tắt Chrome, CH Play, bộ cài APK hay màn chính CloudBlue → bật lại + cấp quyền cài APK
         _, out_d0 = self._sh("pm list packages -d")
         for pkg in sorted((KEEP_VISIBLE | {LAUNCHER_PKG}) & set(parse_pkgs(out_d0))):
             self._sh(f"pm enable {pkg}")
+        self.ensure_apk_installer(files_apk=files_apk)
 
         # 2. Launcher CloudBlue
         _, out_all = self._sh("pm list packages")
@@ -2762,31 +2860,54 @@ class Dev:
                     best = n
         return best
 
-    def _remove_accounts_ui(self, max_rounds: int = 6) -> int:
-        """14/12j · #162 · Tự xoá tài khoản (Google / Samsung / app) trên máy CHƯA root qua Cài đặt → Quản lý tài khoản + uiautomator.
+    def _remove_accounts_ui(self, max_rounds: int = 8) -> int:
+        """14/12j · #162 + 14/12l · #169: Tự xoá tài khoản (Google / Samsung / app) trên máy CHƯA root qua Cài đặt → Quản lý tài khoản + uiautomator.
         Trả số tài khoản đã xoá được."""
         _, acc0 = self._sh("dumpsys account")
         before = parse_account_list(acc0)
         if not before:
             return 0
-        self._sh("input keyevent 224")
-        self._sh("wm dismiss-keyguard")
+        self.wake(stay=True)
+        _, wm_sz0 = self._sh("wm size")
+        m_sz = re.search(r"(\d{3,4})x(\d{3,4})", wm_sz0 or "")
+        sw_w = int(m_sz.group(1)) if m_sz else 1080
+        sw_h = int(m_sz.group(2)) if m_sz else 1920
+        sx, sy1, sy2 = max(100, sw_w // 2), max(400, int(sw_h * 0.75)), max(150, int(sw_h * 0.25))
         removed = 0
-        rem_pats = ("xoá tài khoản", "xóa tài khoản", "remove account", "delete account")
-        cfm_pats = ("xoá tài khoản", "xóa tài khoản", "remove account", "delete account", "xoá", "xóa", "remove", "ok")
-        mgr_pats = ("quản lý tài khoản", "manage accounts")
+        rem_pats = ("xoá tài khoản", "xóa tài khoản", "remove account", "delete account", "đăng xuất", "sign out")
+        cfm_pats = ("xoá tài khoản", "xóa tài khoản", "remove account", "delete account", "đăng xuất", "sign out", "xoá", "xóa", "remove", "ok")
+        mgr_pats = ("quản lý tài khoản", "manage accounts", "mật khẩu và tài khoản", "passwords & accounts", "người dùng và tài khoản", "users & accounts", "tài khoản và sao lưu", "accounts and backup", "tài khoản", "accounts")
+        more_pats = ("tuỳ chọn khác", "tùy chọn khác", "more options")
         for _ in range(max_rounds):
             _, acc_now = self._sh("dumpsys account")
             cur = parse_account_list(acc_now)
             if not cur:
                 break
-            names = [nm for nm, _ in cur if nm]
-            self._sh("am start -W -a android.settings.SYNC_SETTINGS >/dev/null 2>&1", timeout=15)
-            time.sleep(1.0)
+            names = []
+            for nm, tp in cur:
+                if nm:
+                    names.append(nm)
+                    if "@" in nm and nm.split("@", 1)[0]:
+                        names.append(nm.split("@", 1)[0])
+                if tp == "com.google":
+                    names.append("google")
+                elif "samsung" in (tp or "").lower():
+                    names.append("samsung")
+            self._sh("am force-stop com.android.settings >/dev/null 2>&1; true")
+            self._sh("am start -W -f 0x10008000 -a android.settings.SYNC_SETTINGS >/dev/null 2>&1", timeout=15)
+            time.sleep(1.1)
             nodes = self._dump_ui()
             if not nodes:
+                self._sh("am start -W -f 0x10008000 -a android.settings.ACCOUNT_SYNC_SETTINGS >/dev/null 2>&1", timeout=15)
+                time.sleep(1.0)
+                nodes = self._dump_ui()
+            if not nodes:
+                self._sh("am start -W -f 0x10008000 -a android.settings.SETTINGS >/dev/null 2>&1", timeout=15)
+                time.sleep(1.0)
+                nodes = self._dump_ui()
+            if not nodes:
                 break
-            # Samsung One UI đôi khi dừng ở trang "Tài khoản và sao lưu" → bấm vào "Quản lý tài khoản"
+            # Samsung One UI / Android 12–14 AOSP ("Mật khẩu và tài khoản" / "Tài khoản và sao lưu")
             target = self._find_ui_node(nodes, names)
             if not target:
                 mgr = self._find_ui_node(nodes, mgr_pats)
@@ -2795,9 +2916,10 @@ class Dev:
                     time.sleep(1.0)
                     nodes = self._dump_ui()
                     target = self._find_ui_node(nodes, names)
-            if not target:
-                # Cuộn xuống 1 lượt nếu danh sách tài khoản dài
-                self._sh("input swipe 500 1500 500 500 250")
+            for _sw in range(3):
+                if target:
+                    break
+                self._sh(f"input swipe {sx} {sy1} {sx} {sy2} 250")
                 time.sleep(0.6)
                 nodes = self._dump_ui()
                 target = self._find_ui_node(nodes, names)
@@ -2808,20 +2930,36 @@ class Dev:
             nodes2 = self._dump_ui()
             btn_rm = self._find_ui_node(nodes2, rem_pats, rid_patterns=("remove_account", "button_remove"))
             if not btn_rm:
-                # Một số ROM đặt nút "Xoá tài khoản" trong menu 3 chấm góc phải hoặc cuối trang
-                self._sh("input swipe 500 1500 500 500 250")
+                # Một số ROM (Google / AOSP) cần bấm vào tên tài khoản 1 bước nữa sau khi bấm "Google"
+                sub_t = self._find_ui_node(nodes2, [nm for nm, _ in cur if nm])
+                if sub_t:
+                    self._sh(f"input tap {sub_t['cx']} {sub_t['cy']}")
+                    time.sleep(0.9)
+                    nodes2 = self._dump_ui()
+                    btn_rm = self._find_ui_node(nodes2, rem_pats, rid_patterns=("remove_account", "button_remove"))
+            for _sw2 in range(2):
+                if btn_rm:
+                    break
+                self._sh(f"input swipe {sx} {sy1} {sx} {sy2} 250")
                 time.sleep(0.5)
                 nodes2 = self._dump_ui()
                 btn_rm = self._find_ui_node(nodes2, rem_pats, rid_patterns=("remove_account", "button_remove"))
             if not btn_rm:
+                more = self._find_ui_node(nodes2, more_pats)
+                if more:
+                    self._sh(f"input tap {more['cx']} {more['cy']}")
+                    time.sleep(0.6)
+                    nodes2 = self._dump_ui()
+                    btn_rm = self._find_ui_node(nodes2, rem_pats, rid_patterns=("remove_account", "button_remove"))
+            if not btn_rm:
                 break
             self._sh(f"input tap {btn_rm['cx']} {btn_rm['cy']}")
-            time.sleep(0.8)
+            time.sleep(0.9)
             nodes3 = self._dump_ui()
             btn_ok = self._find_ui_node(nodes3, cfm_pats, rid_patterns=("android:id/button1", "button1", "remove_account"))
             if btn_ok:
                 self._sh(f"input tap {btn_ok['cx']} {btn_ok['cy']}")
-                time.sleep(1.2)
+                time.sleep(1.3)
             _, acc_after = self._sh("dumpsys account")
             after = parse_account_list(acc_after)
             if len(after) < len(cur):
@@ -2857,9 +2995,26 @@ class Dev:
                 else:
                     issues.append(f"không gỡ được {pkg}: {err[:80]}")
 
-        # 2. pm clear Chrome, CH Play, GMS, GSF, Samsung Internet (nếu có) + xoá clipboard tạm
+        # 2. Tài khoản (14/12j · #162: chưa root → tự xoá qua UI Cài đặt TRƯỚC khi pm clear GMS/GSF để không bị văng Settings)
         _, out_all = self._sh("pm list packages")
         all_pkgs = set(parse_pkgs(out_all))
+        if not rooted:
+            _, acc_out = self._sh("dumpsys account")
+            if parse_accounts(acc_out) > 0:
+                try:
+                    self._remove_accounts_ui()
+                except Exception as e:
+                    self.log(f"[realphone] tự xoá tài khoản UI lỗi: {e}")
+                _, acc_out2 = self._sh("dumpsys account")
+                if parse_accounts(acc_out2) > 0:
+                    for apkg in ("com.osp.app.signin", "com.samsung.android.mobileservice"):
+                        if apkg in all_pkgs:
+                            self._sh(f"pm clear {apkg}")
+                    _, acc_out3 = self._sh("dumpsys account")
+                    if parse_accounts(acc_out3) > 0:
+                        issues.append("còn tài khoản — cần admin xoá tay")
+
+        # 3. pm clear Chrome, CH Play, GMS, GSF, Samsung Internet (nếu có) + xoá clipboard tạm
         for pkg in CLEAR_PKGS:
             if pkg in all_pkgs:
                 code, out = self._sh(f"pm clear {pkg}")
@@ -2867,7 +3022,7 @@ class Dev:
                     self._root_sh(f"pm clear {pkg}", mode=root_mode)
         self._sh("cmd clipboard set-text '' >/dev/null 2>&1; true")
 
-        # 3. Tài khoản (14/12j · #162: có root → xoá thẳng DB; chưa root → tự xoá qua UI Cài đặt)
+        # 3b. Có root → xoá thẳng DB tài khoản
         if rooted:
             code, out = self._root_sh(
                 "rm -f /data/system_ce/0/accounts_ce.db* /data/system_de/0/accounts_de.db*",
@@ -2877,20 +3032,6 @@ class Dev:
                 need_reboot = True
             else:
                 issues.append(f"xoá database tài khoản thất bại: {out.strip()[:80]}")
-        else:
-            _, acc_out = self._sh("dumpsys account")
-            if parse_accounts(acc_out) > 0:
-                # Xoá dữ liệu 1 số dịch vụ tài khoản Samsung/OEM nếu có trước khi mở Cài đặt
-                for apkg in ("com.osp.app.signin", "com.samsung.android.mobileservice"):
-                    if apkg in all_pkgs:
-                        self._sh(f"pm clear {apkg}")
-                try:
-                    self._remove_accounts_ui()
-                except Exception as e:
-                    self.log(f"[realphone] tự xoá tài khoản UI lỗi: {e}")
-                _, acc_out2 = self._sh("dumpsys account")
-                if parse_accounts(acc_out2) > 0:
-                    issues.append("còn tài khoản — cần admin xoá tay")
 
         # 4. File trên /sdcard
         if rooted:
@@ -2972,7 +3113,7 @@ class Dev:
             "issues": issues,
         }
 
-    def fix_issues(self, issues, launcher_apk=None) -> list:
+    def fix_issues(self, issues, launcher_apk=None, files_apk=None) -> list:
         """09/12: tự sửa các lỗi « Kiểm & Sẵn sàng » mà công cụ sửa được (issue_fix(...)["auto"]). KHÔNG gỡ app / xoá tài khoản /
         phá mã khoá. Trả danh sách việc đã làm."""
         txt = "\n".join(str(x) for x in (issues or ()))
@@ -3029,6 +3170,8 @@ class Dev:
             h = self.hide_extra_apps()
             done.append(f"ẩn {len(h['disabled'])} app" + (" · hiện lại Magisk" if h.get("shown_icons") else "")
                         + (f" (không tắt được {len(h['failed'])})" if h["failed"] else ""))
+        self._sh("settings put secure show_ime_with_hard_keyboard 1")
+        self.ensure_apk_installer(files_apk=files_apk)
         return done
 
     def verify(self, baseline, keep=()) -> dict:

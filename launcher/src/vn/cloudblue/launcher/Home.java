@@ -99,6 +99,7 @@ public class Home extends Activity {
             "com.android.vending",
             "com.roblox.client", "com.roblox.client.vnggames",
             "com.android.documentsui", "com.google.android.documentsui",
+            "com.google.android.apps.nbu.files", "com.sec.android.app.myfiles",
             "com.android.gallery3d", "com.android.apps.photos",
             "com.android.settings"
     };

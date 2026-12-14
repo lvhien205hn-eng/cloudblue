@@ -152,7 +152,7 @@ print("4. Kiểm tĩnh")
 gen = lambda x: int(re.search(r"cb-gen:\s*(\d+)", x).group(1))
 SUA = rd("windows", "sua-tat-ca.py"); GRD = rd(".github", "guard", "check.py")
 sua = load_mod("sua_1212f", "windows", "sua-tat-ca.py")
-ck("sua-tat-ca VER 12/12f · cb-gen sua + bluestream ≥ 2026121206", sua.VER in ("12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k") and gen(SUA) >= 2026121206 and gen(BSS) >= 2026121206,
+ck("sua-tat-ca VER 12/12f · cb-gen sua + bluestream ≥ 2026121206", sua.VER in ("12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l") and gen(SUA) >= 2026121206 and gen(BSS) >= 2026121206,
    (sua.VER, gen(SUA), gen(BSS)))
 ck("MUST bluestream có def paste_how( (sua-tat-ca + guard) và mọi MUST có thật trong file",
    "def paste_how(" in sua.MUST["bluestream.py"] and '"def ime_parse(", "def paste_how("' in GRD and all(m in BSS for m in sua.MUST["bluestream.py"]))

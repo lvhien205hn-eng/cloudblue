@@ -123,12 +123,12 @@ ck("vnrelay 14/12c lọc bỏ dòng 99 (cf-turn) + giữ UDP/TURN cho máy chủ
    "cf-turn.cloudblue.invalid" in vn_src and "TURN trạm nhà qua LAN" in vn_src)
 ck("cpapi 14/12c có POST admin/cf-turn + cf_turn_probe + lưu khoá kín ở cloud_relay id=99",
    'if act == "cf-turn" and self.command == "POST":' in CPAPI and "def cf_turn_probe(" in CPAPI and "cf-turn.cloudblue.invalid" in CPAPI)
-ck("play.html web-3.62: đệm 35/70 ms · chạm 4 ms · 2K ≥ 2560px",
-   'const VER = "web-3.62"' in PLAY and 'const RTC_JB_CAP = 35, RTC_JB_CAP_HI = 70;' in PLAY and "now - p.t >= 4" in PLAY)
+ck("play.html web-3.62+: đệm 35/70 ms · chạm 4 ms · 2K ≥ 2560px",
+   re.search(r'const VER = "web-3\.6[2-9]\d*"', PLAY) is not None and 'const RTC_JB_CAP = 35, RTC_JB_CAP_HI = 70;' in PLAY and "now - p.t >= 4" in PLAY)
 ck("Admin index.html có thẻ #cf-card quản lý 1.1.1.1 + cfCalc/cfAlerts + rvVpsOff (không báo đỏ r1 khi đã tắt VPS thuê ngoài)",
    'id="cf-card"' in IDX and "function rvVpsOff(" in IDX and "function cfCalc(" in IDX and "function cfAlerts(" in IDX and "cf-turn.cloudblue.invalid" in IDX)
 ck("RtcLink.java bật WebRTC-ZeroPlayoutDelay", "WebRTC-ZeroPlayoutDelay/" in RTC_JAVA)
-ck("sua-tat-ca VER == '14/12c'", sua.VER in ("14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k"), sua.VER)
+ck("sua-tat-ca VER == '14/12c'", sua.VER in ("14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l"), sua.VER)
 
 node = shutil.which("node")
 if node:

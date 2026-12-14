@@ -313,8 +313,8 @@ ck("9a. cloudphoned.real_do_pif tự reboot recovery cho S10 + kiểm lại real
    'real_adb(sr, "reboot", "recovery"' in cpd_src and "_rt.real_integrity_status(" in cpd_src)
 ck("9b. cpapi /pif hỗ trợ hide_magisk_app & reboot (recovery trên S10)",
    "hide_magisk_app=bool(" in cp_src and '["reboot", "recovery"]' in cp_src)
-ck("9c. play.html (web-3.64) có hộp chẩn đoán & nút 🛡 Ẩn root & Play Integrity trong #rootdlg",
-   'const VER = "web-3.64"' in play_src and 'id="r-pif-box"' in play_src and "async function applyRealPif()" in play_src and "async function loadRealPif()" in play_src)
+ck("9c. play.html (>= web-3.64) có hộp chẩn đoán & nút 🛡 Ẩn root & Play Integrity trong #rootdlg",
+   re.search(r'const VER = "web-3\.6[4-9]"', play_src) is not None and 'id="r-pif-box"' in play_src and "async function applyRealPif()" in play_src and "async function loadRealPif()" in play_src)
 ck("9d. index.html có nút 🛡 Ẩn root trực tiếp trên từng thẻ máy thật",
    'btn("pif", "🛡 Ẩn root"' in idx_src)
 
@@ -326,8 +326,8 @@ for gp, local, mark, _svc in sua.FILES:
     for m in sua.MUST.get(local, ()):
         if m.encode("utf-8") not in data:
             miss.append(f"must:{local}:{m}")
-ck("9e. sua-tat-ca.py VER == '14/12k' · cb-gen >= 2026121410 · mọi FILES mark & MUST khớp 100%",
-   sua.VER == "14/12k" and sua.gen_of(sua_src.encode()) >= 2026121410 and len(miss) == 0, miss)
+ck("9e. sua-tat-ca.py VER >= 14/12k · cb-gen >= 2026121410 · mọi FILES mark & MUST khớp 100%",
+   sua.VER in ("14/12k", "14/12l") and sua.gen_of(sua_src.encode()) >= 2026121410 and len(miss) == 0, miss)
 
 total = OK + FAIL
 print(f"\nKết quả test_1412k_hideroot: {OK}/{total} đạt ({FAIL} lỗi)")

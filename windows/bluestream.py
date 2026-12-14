@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121409 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121412 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -5530,7 +5530,7 @@ class Session:
             self.ctl_tok = secrets.token_hex(16)
             CTL_SESS[self.ctl_tok] = self
             wel["ctl"] = self.ctl_tok                              # 14/12a · #144: mã mở kênh điều khiển riêng (mode="ctl") tách Touch/Ping khỏi TCP video
-        if IME_WATCH and not self.is_preview: wel["ime"] = 1              # 12/12c · #112: máy chủ báo được ô nhập chữ đang chọn → app xin "imewatch"
+        if IME_WATCH and not self.is_preview and not (getattr(self, "phone", None) or {}).get("real"): wel["ime"] = 1   # 14/12l · #168: máy thật giữ bàn phím ảo trên máy, không bật bàn phím khách đè lên
         self._t_wel = time.time()
         self.link.send_nowait(S_WELCOME, json.dumps(wel, ensure_ascii=False).encode())
         if GFX_CHECK and not self.is_preview:                  # 28/11b: canh màn thật bị vẽ hỏng (luồng nền, tự dừng khi phiên đóng)
@@ -6261,8 +6261,8 @@ class Session:
                 if not getattr(self, "_vol_blk_logged", False):
                     self._vol_blk_logged = True
                     log(f"  {self.name}: chặn lệnh âm lượng ({cmd}) vào máy (STREAM_IM_LOA)")
-            elif cmd == "imewatch":                                    # 12/12c · #112: app khách xin báo ô nhập chữ (web iPhone / Android …)
-                self.ime_w = bool(IME_WATCH and jc.get("on", 1))
+            elif cmd == "imewatch":                                    # 12/12c · #112 (14/12l · #168: bỏ qua trên máy thật để giữ bàn phím ảo trên máy)
+                self.ime_w = bool(IME_WATCH and not (getattr(self, "phone", None) or {}).get("real") and jc.get("on", 1))
                 if self.ime_w: self._ime_kick(0.05)
             elif cmd == "recents" and hasattr(c, "recents"):
                 c.recents()

@@ -164,8 +164,8 @@ ck("vnrelay RELAY_KEYS có RELAY_TURN_TLS + RELAY_TURN_TLS_KEY",
    "RELAY_TURN_TLS" in vr.RELAY_KEYS and "RELAY_TURN_TLS_KEY" in vr.RELAY_KEYS)
 
 print("5. Web play.html (web-3.60) & App Android (RtcLink.java)")
-ck("play.html VER=web-3.60 · nút m-cell-on · Dual-WS CTL · in_fast · reice · RT.ice",
-   ('const VER = "web-3.60"' in PLAY or 'const VER = "web-3.61"' in PLAY or 'const VER = "web-3.62"' in PLAY) and 'id="m-cell-on"' in PLAY and 'function ctlStart(' in PLAY
+ck("play.html VER=web-3.60+ · nút m-cell-on · Dual-WS CTL · in_fast · reice · RT.ice",
+   re.search(r'const VER = "web-3\.6\d+"', PLAY) is not None and 'id="m-cell-on"' in PLAY and 'function ctlStart(' in PLAY
    and 'createDataChannel("in_fast"' in PLAY and 'j.t === "reice"' in PLAY and 'cfg.iceTransportPolicy = "relay"' in PLAY)
 ck("Android RtcLink.java nạp srvIce + srvRelay + TcpCandidatePolicy.ENABLED + in_fast + reice",
    'createDataChannel("in_fast"' in RTC_JAVA and '"reice".equals(t)' in RTC_JAVA
@@ -188,7 +188,7 @@ if node:
     ck(f"parse JS của play.html qua node --check ({len(scripts)} khối)", not bad, bad)
 
 print("6. sua-tat-ca + guard")
-ck("sua-tat-ca VER == '14/12a'", sua.VER in ("14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k"), sua.VER)
+ck("sua-tat-ca VER == '14/12a'", sua.VER in ("14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l"), sua.VER)
 r_g = subprocess.run([sys.executable, os.path.join(ROOT, ".github", "guard", "check.py")], capture_output=True, text=True, timeout=30)
 ck(".github/guard/check.py đạt 0 lỗi", r_g.returncode == 0, r_g.stdout + r_g.stderr)
 

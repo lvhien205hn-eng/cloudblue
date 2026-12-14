@@ -241,7 +241,7 @@ print("3. Kiểm tĩnh")
 codes = {k: v for k, v in vars(bs).items() if re.fullmatch(r"S_[A-Z_]+", k) and isinstance(v, int)}
 ck("S_IME = 0x8C, không trùng mã máy chủ khác", bs.S_IME == 0x8C and list(codes.values()).count(0x8C) == 1, codes)
 ck("WELCOME báo ime 1 (trừ xem trước admin) · có thể tắt STREAM_IME",
-   'if IME_WATCH and not self.is_preview: wel["ime"] = 1' in BSS and 'C.get("STREAM_IME", "1")' in BSS)
+   'if IME_WATCH and not self.is_preview' in BSS and 'wel["ime"] = 1' in BSS and 'C.get("STREAM_IME", "1")' in BSS)
 ck("chạm nhả tay mới đọc (a == 1) · Back / Tab / Enter / Esc", "if a == 1 and self.ime_w: self._ime_kick(IME_DELAY)" in BSS
    and "code in (4, 61, 66, 111, 160)" in BSS)
 ck("dòng khởi động có bản 12/12c", "bản 12/12c: chạm vào ô nhập chữ trong máy" in BSS)
@@ -251,7 +251,7 @@ spec = importlib.util.spec_from_file_location("sua_1212c", os.path.join(ROOT, "w
 sua = importlib.util.module_from_spec(spec); _o = sys.stdout; sys.stdout = io.StringIO()
 try: spec.loader.exec_module(sua)
 finally: sys.stdout = _o
-ck("sua-tat-ca VER 12/12c · cb-gen sua + bluestream ≥ 2026121203", sua.VER in ("12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k") and gen(SUA) >= 2026121203 and gen(BSS) >= 2026121203,
+ck("sua-tat-ca VER 12/12c · cb-gen sua + bluestream ≥ 2026121203", sua.VER in ("12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l") and gen(SUA) >= 2026121203 and gen(BSS) >= 2026121203,
    (sua.VER, gen(SUA), gen(BSS)))
 ck("MUST bluestream có def ime_parse( (sua-tat-ca + guard) và có thật trong file",
    "def ime_parse(" in sua.MUST["bluestream.py"] and '"def _rtc_fast(", "def ime_parse("' in GRD and all(m in BSS for m in sua.MUST["bluestream.py"]))
