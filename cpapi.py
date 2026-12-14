@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121502 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121504 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -472,7 +472,7 @@ _real_reboot_t = {}
 REAL_ACTS = (
     "info", "key", "ime", "text", "url", "shot", "apps", "launch", "stop", "uninstall", "clear",
     "upload", "fromurl", "play", "home", "macro",
-    "rotate", "density", "gsf", "gfix", "pif", "store", "gps", "clone", "win", "display", "root", "rootcfg", "proxy", "reboot",
+    "rotate", "density", "gsf", "gfix", "pif", "clog", "store", "gps", "clone", "win", "display", "root", "rootcfg", "proxy", "reboot",
 )
 _rcache = {}
 
@@ -3938,6 +3938,19 @@ class H(BaseHTTPRequestHandler):
                                                                "wipe": "Đã gửi: tự làm trắng máy (gỡ app khách, xoá tài khoản & file → tự về ✅ Sẵn sàng trong 1–3 phút).",
                                                                "lan": "Đã gửi: kiểm tra & mở sẵn ADB LAN 5555 (Box P30).",
                                                                "pif": "Đã gửi: cài Ẩn root & Play Integrity (cb_integrity + Zygisk/DenyList + PlayIntegrityFork — ≤ 1 phút)."}.get(ra, "Đã gửi.")})
+            if act == "real-diag" and self.command == "POST":       # 15/12d · #190: CHỈ ADMIN, chỉ đọc — chẩn đoán sâu ROM Box P30 / anti-cheat / Play Integrity / tài khoản máy thật
+                if not realtools or not hasattr(realtools, "real_deep_diag"):
+                    return self.send_json(409, {"error": "Máy chủ chưa có realtools.py 15/12d — bấm Cập nhật máy chủ trước."})
+                b = self.jbody()
+                sr_req = str(b.get("serial") or "").strip()
+                if not sr_req or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", sr_req):
+                    return self.send_json(400, {"error": "Thiếu serial máy thật hợp lệ."})
+                tgt_p = RealSerial(sr_req)
+                sh_r = lambda c, t=35: out(shell(tgt_p, c, t))
+                res_d = realtools.real_deep_diag(sh_r)
+                res_d["serial"] = sr_req
+                res_d["target"] = _real_adb_target(tgt_p)
+                return self.send_json(200 if res_d.get("ok") else 500, res_d)
             if act == "real-lan" and self.command == "POST":        # 14/12n · #173/#178: quét & chẩn đoán Box P30 LAN + mở sẵn ADB 5555 từ web admin
                 if not reallan or not hasattr(reallan, "diagnose_box_p30"):
                     return self.send_json(409, {"error": "Máy chủ này chưa có reallan.py 14/12n — bấm Cập nhật máy chủ trước."})
