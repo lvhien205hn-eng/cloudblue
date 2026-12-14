@@ -106,16 +106,16 @@ for vi in ["📲 Máy thật", "📱 Thuê máy thật", "📱 Máy thật · Ga
     en = EN.tr(vi)
     ck("EN: " + vi.replace("\n", " ")[:46] + "… → " + en.replace("\n", " ")[:46] + "…", en != vi and not any(w in en for w in ("ngày", "Máy thật", "còn ", "hết máy"))
        and ("Galaxy S10" in en or "Galaxy S9" in en or "Galaxy" not in vi), en)
-print("4. cửa sổ máy + công cụ của máy thật (cpapi 28/11e chặn phần chỉ giả lập có)")
+print("4. cửa sổ máy + công cụ của máy thật (14/12h: bật đủ chuyển tab / Dải máy / Thu nhỏ tab / Sắp xếp tab / Xoay như ĐT đám mây)")
 v = object.__new__(B.Viewer); v.bar_on = True; v.pc = False; v.real = True
 names = [n for n, _, _ in v._tool_rects(900, 700)]
 v.real = False; names2 = [n for n, _, _ in v._tool_rects(900, 700)]
-ck("thanh công cụ máy thật: bỏ Xoay · Thu nhỏ tab · Sắp xếp tab, còn Quay lại / Màn chính / Chụp màn / Dán chữ / Công cụ",
-   not {"rotate", "winmini", "wintile"} & set(names) and {"back", "home", "shot", "paste", "tools"} <= set(names) and "rotate" in names2, (names, names2))
-ck("bấm phím tắt xoay / tab cửa sổ trên máy thật → báo, không gọi máy chủ", 'if self.real and name in ("rotate", "winmini", "wintile"):' in SRC)
+ck("thanh công cụ máy thật: đủ Xoay · Thu nhỏ tab · Sắp xếp tab · Dải máy (như ĐT đám mây)",
+   {"rotate", "winmini", "wintile", "swr", "back", "home", "shot", "paste", "tools"} <= set(names) and names == names2, (names, names2))
+ck("không còn chặn xoay / tab cửa sổ trên máy thật", 'if self.real and name in ("rotate", "winmini", "wintile"):' not in SRC)
 ck("biết máy thật bằng cột real_device (web chưa chạy v70 → coi như ĐT đám mây)", 'select=real_device") or [{}])[0] or {}).get("real_device"))' in SRC)
-ck("Công cụ của máy thật chỉ có Cài app · Ứng dụng · Khác (không Màn hình / Kho app / Clone / Root / Proxy)",
-   B.ToolsDlg.REAL_TABS == ("install", "apps", "more") and "tabs = [t for t in self.TABS if t[0] in self.REAL_TABS] if self.real else self.TABS" in SRC)
+ck("Công cụ của máy thật có Màn hình (Tab cửa sổ nhỏ · Xoay · DPI) · Cài app · Ứng dụng · Khác",
+   B.ToolsDlg.REAL_TABS == ("screen", "install", "apps", "more") and "tabs = [t for t in self.TABS if t[0] in self.REAL_TABS] if self.real else self.TABS" in SRC)
 ck("thẻ Khác của máy thật: không GPS giả / Root / khởi động lại", SRC.index("if self.real:                                    # 28/11: máy thật — chỉ chụp màn")
    < SRC.index('f = self.section("Vị trí GPS giả (máy Android 12 trở lên)", parent=pg)'))
 en = EN.tr("📱 Máy thật: không có vị trí GPS giả, Root hay khởi động lại — máy tự xoay theo app.")

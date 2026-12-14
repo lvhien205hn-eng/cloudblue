@@ -123,8 +123,8 @@ ck("bỏ lọc theo CHỮ NHÃN đã dịch (noReal / rootAllLabel / \"⇅\".equ
 sh = method(CA, "private boolean toolShown(String k)")
 ck("toolShown: CH Play ẩn clone · root · rootall · proxy",
    'Api.PLAY && ("clone".equals(k) || "root".equals(k) || "rootall".equals(k) || "proxy".equals(k))' in sh)
-ck("toolShown: Root toàn máy chỉ máy thật · máy thật ẩn Đổi Android / Đổi máy chủ / dải vuốt",
-   '(!real || pc) && "rootall".equals(k)' in sh and 'real && !pc && ("android".equals(k) || "chgsrv".equals(k) || "swr".equals(k))' in sh)
+ck("toolShown: Root toàn máy chỉ máy thật · máy thật chỉ ẩn Đổi Android / Đổi máy chủ (bật Dải vuốt + Menu tab như Cloud Phone)",
+   '(!real || pc) && "rootall".equals(k)' in sh and 'real && !pc && ("android".equals(k) || "chgsrv".equals(k))' in sh and '"swr".equals(k)' not in sh)
 tl = method(CA, "private List<ToolDrawer.Tool> toolList()")
 ck("ngăn kéo = toolItems() + toolExtras(), cùng toolShown (phủ ĐỦ khoá bảng cũ)",
    "new Object[][][]{toolItems(), toolExtras()}" in tl and "if (toolShown((String) it[0]))" in tl)

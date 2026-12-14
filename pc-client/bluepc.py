@@ -767,7 +767,7 @@ PC_FPS = [0, 30, 60, 120]
 TOOLS = [("back", "Quay lại"), ("home", "Màn chính"), ("recents", "Đa nhiệm"), ("audio", "Âm thanh"),
          ("rotate", "Xoay"), ("winmini", "Thu nhỏ tab"), ("wintile", "Sắp xếp tab"), ("shot", "Chụp màn"), ("paste", "Dán chữ"),
          ("macro", "Auto click"), ("tools", "Công cụ"), ("quality", "Chất lượng"), ("swr", "Dải máy"), ("full", "Toàn màn"), ("hide", "Ẩn thanh"), ("info", "Thông số")]
-REAL_TOOLS = [t for t in TOOLS if t[0] not in ("rotate", "winmini", "wintile", "swr")]     # 28/11 · 📱 máy thật: tự xoay theo app, không tab cửa sổ nhỏ, không dải chuyển máy
+REAL_TOOLS = list(TOOLS)                                                                   # 14/12h · 📱 máy thật: mở đủ Xoay · Thu nhỏ tab · Sắp xếp tab · Dải máy (chuyển tab) như ĐT đám mây
 KEEP_TTL, KEEP_MAX, KEEP_SWEEP = 300.0, 3, 15.0        # 04/12d: giữ kết nối máy vừa rời 5 phút · tối đa 3 máy · quét mỗi 15 giây
 # 23/11 · 🗗 TAB CỬA SỔ NHỎ (như Redfinger): winmini = app đang mở trong máy thành cửa sổ nhỏ ngay trên màn máy · wintile = xếp mọi cửa sổ
 # 21/11 · MÁY PC THẬT (VPS GPU): thanh công cụ có phím Windows thay cho nút Android
@@ -1459,10 +1459,9 @@ class Viewer:
         elif ep.get("status") and ep.get("status") != "active":
             raise ApiError(0, "Máy chưa chạy (đang tạo, tạm dừng hoặc đã hết hạn).")
         if self.cp is None and not self.pc: self.cp = CpClient(self.auth, self.pid); self.cp.ep = ep
-        if self.real is None and not self.pc:            # 28/11 · SQL v70: máy THẬT → thanh công cụ bỏ Xoay / Thu nhỏ tab / Sắp xếp tab
+        if self.real is None and not self.pc:            # 28/11 · SQL v70: nhận biết máy THẬT (cột real_device)
             try: self.real = bool(((self.auth.rest(f"cloud_phones?id=eq.{self.pid}&select=real_device") or [{}])[0] or {}).get("real_device"))
             except Exception: self.real = None        # web chưa chạy SQL v70 (chưa có cột) / lỗi mạng → như ĐT đám mây, lần nối sau hỏi lại
-            if self.real: self._swr_apply_filter()
         pref = prefs().get("path_" + str(ep.get("node")))
         self.gen += 1; g = self.gen
         use_rtc = (not self.pc) and (not self._rtc_disabled_why())
@@ -1548,8 +1547,7 @@ class Viewer:
                 if not getattr(self, "_blue_tried", False):            # 💎 nhiệm vụ "mở máy đám mây" (SQL v27) — mỗi ngày 1 lần
                     self._blue_tried = True
                     threading.Thread(target=blue_play_task, args=(self.auth, lambda t: self._say(t, 5.0)), daemon=True).start()
-                if not self.real:
-                    self._swr_refresh_bg(force=not bool(self.swr_list_t))
+                self._swr_refresh_bg(force=not bool(self.swr_list_t))
             if d[0] in ("reconnecting", "connecting"):
                 self.need_key = True
                 if self.rtc is not None: self.rtc.stop(send_off=False, clear_want=True)
@@ -1797,7 +1795,7 @@ class Viewer:
         ht = getattr(c, "hello_t", 0) if c is not None else 0
         slow = bool(st in ("connecting", "reconnecting") and not self.fixing and ht and now - ht > 8 and rx and now - rx < 5)
         if slow != self.slow: self.slow = slow; ch = True
-        if self.swr_list_t and not self.real and now - self.swr_list_t >= 60.0:
+        if self.swr_list_t and now - self.swr_list_t >= 60.0:
             self._swr_refresh_bg()
         mnow = time.monotonic()                            # 04/12d: quét đóng phiên đậu nền quá 5 phút mỗi 15 giây + đọc lại cài đặt nếu vừa đổi ở Giao diện
         if mnow - self._park_sweep_t >= KEEP_SWEEP:
@@ -1927,7 +1925,7 @@ class Viewer:
     def _bw(self): return BAR if self.bar_on else BAR_MIN
 
     def _sw(self):
-        return SWR_W if (self.swr_on and not self.real and len(self.swr_list) >= 2) else 0
+        return SWR_W if (self.swr_on and len(self.swr_list) >= 2) else 0
 
     def _size(self):
         if self.gpu: return self.win.size
@@ -2287,8 +2285,6 @@ class Viewer:
         if self.pc and name in ("back", "win", "recents", "alttab", "taskmgr"):     # máy PC: Esc · phím Windows · Win+Tab · Alt+Tab · Ctrl+Shift+Esc
             if c: c.cmd(name)
             return
-        if self.real and name in ("rotate", "winmini", "wintile"):     # 28/11: máy thật tự xoay theo app, không có tab cửa sổ nhỏ
-            return self._say(L("📱 Máy thật không dùng được mục này — máy tự xoay theo app.", "📱 Not available on real phones — the phone rotates with the app."), 4)
         if name in ("back", "home", "recents") and c: c.cmd(name)
         elif name == "rotate": self._rotate()
         elif name in ("winmini", "wintile"): self._win("mini" if name == "winmini" else "tile")
@@ -2618,9 +2614,7 @@ class Viewer:
         return -1
 
     def _swr_apply_filter(self):
-        if self.real:
-            lst = []
-        elif self.swr_raw is None:
+        if self.swr_raw is None:
             lst = list(self.swr_list)
         elif self.pc:
             lst = swr_filter_vps(self.swr_raw, cur_pid=self.pid, dock_open=self.dock_open)
@@ -2633,7 +2627,7 @@ class Viewer:
         self._post()
 
     def _swr_refresh_bg(self, force=False):
-        if self.real or self.swr_loading: return
+        if self.swr_loading: return
         now = time.time()
         if not force and now - self.swr_list_t < 60.0: return
         self.swr_loading = True
@@ -9601,7 +9595,7 @@ class ToolsDlg(Dlg):
        · Clone tab: chạy thêm bản 2, 3… của 1 app (VD Roblox chính thức), mỗi bản 1 hồ sơ riêng để đăng nhập acc khác
        · Khác: mở link, vị trí GPS, chụp màn, nút nguồn, root, khởi động lại. Gọi cpapi qua đường thẳng tới máy chủ (CpClient)."""
     TABS = [("screen", "Màn hình"), ("install", "Cài app"), ("store", "Kho app"), ("apps", "Ứng dụng"), ("clone", "Clone tab"), ("root", "Root"), ("proxy", "Proxy"), ("more", "Khác")]
-    REAL_TABS = ("install", "apps", "more")
+    REAL_TABS = ("screen", "install", "apps", "more")
     SW = [320, 360, 411, 480, 540, 600, 720, 800]
 
     def __init__(self, app, phone, tab=None):
@@ -13759,13 +13753,13 @@ def vt_tools():
        Phủ ĐỦ TOOLS · REAL_TOOLS · PC_TOOLS · ToolsDlg.TABS + hành động máy; loại máy đúng như bây giờ (bài kiểm test_pc_vtx2 đếm)."""
     P, A, C, X = VT_K_PHONE, VT_K_ALL, VT_K_CP, VT_K_PC
     return (
-        ("rotate", "⟳", "Xoay màn", "Rotate screen", "screen", C, ("v", "rotate"), ""),
+        ("rotate", "⟳", "Xoay màn", "Rotate screen", "screen", P, ("v", "rotate"), ""),
         ("full", "⛶", "Toàn màn hình", "Full screen", "screen", A, ("v", "full"), "F11"),
         ("quality", "◐", "Chất lượng hình", "Picture quality", "screen", A, ("v", "quality"), ""),
         ("fps", "🎞", "Khung hình / giây", "Frame rate", "screen", X, ("v", "fps"), ""),
         ("shot", "📷", "Chụp màn hình", "Screenshot", "screen", P, ("v", "shot"), ""),
         ("hide", "▭", "Ẩn / hiện thanh công cụ", "Hide / show the toolbar", "screen", A, ("v", "hide"), "F10"),
-        ("tab:screen", "📐", "Độ phân giải · độ rộng nhỏ nhất…", "Resolution · smallest width…", "screen", C, ("t", "screen"), ""),
+        ("tab:screen", "📐", "Độ phân giải · độ rộng nhỏ nhất…", "Resolution · smallest width…", "screen", P, ("t", "screen"), ""),
         ("audio", "🔊", "Âm lượng", "Volume", "audio", P, ("v", "audio"), ""),
         ("mute", "🔇", "Tắt / bật tiếng", "Mute / unmute", "audio", P, ("v", "mute"), ""),
         ("paste", "📋", "Dán chữ từ máy tính", "Paste text from this PC", "keys", A, ("v", "paste"), "Ctrl+V"),
@@ -13783,9 +13777,9 @@ def vt_tools():
         ("tab:apps", "📱", "Ứng dụng trong máy", "Apps on the machine", "files", P, ("t", "apps"), ""),
         ("tab:clone", "🧬", "Clone tab (chạy nhiều bản 1 app)", "Clone tab (run an app several times)", "files", C, ("t", "clone"), ""),
         ("tab:root", "🔓", "Root theo app", "Root per app", "files", C, ("t", "root"), ""),
-        ("winmini", "🗗", "Thu nhỏ tab", "Mini window tab", "win", C, ("v", "winmini"), ""),
-        ("wintile", "▤", "Sắp xếp tab", "Tile tabs", "win", C, ("v", "wintile"), ""),
-        ("swr", "↕", "Dải vuốt chuyển máy", "Swipe switcher strip", "win", ("cp", "vps", "vm"), ("v", "swr"), "Alt+PgUp/PgDn"),
+        ("winmini", "🗗", "Thu nhỏ tab", "Mini window tab", "win", P, ("v", "winmini"), ""),
+        ("wintile", "▤", "Sắp xếp tab", "Tile tabs", "win", P, ("v", "wintile"), ""),
+        ("swr", "↕", "Dải vuốt chuyển máy", "Swipe switcher strip", "win", A, ("v", "swr"), "Alt+PgUp/PgDn"),
         ("undock", "⧉", "Mở cửa sổ riêng", "Open in its own window", "win", A, ("a", "undock"), ""),
         ("close", "✕", "Đóng máy này (máy vẫn chạy)", "Close this machine (it keeps running)", "win", A, ("a", "close"), ""),
         ("renew", "⏱", "Gia hạn máy này", "Renew this machine", "machine", A, ("a", "renew"), ""),

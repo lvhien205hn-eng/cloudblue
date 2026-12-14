@@ -56,8 +56,8 @@ guard_idx = ctrl.rfind("Build.VERSION.SDK_INT >= 29", 0, excl_idx)
 ck("Build.VERSION.SDK_INT >= 29 đứng ngay trước setSystemGestureExclusionRects", guard_idx >= 0 and excl_idx - guard_idx < 350)
 ck("dải swr rộng 30dp ở mép trái (Gravity.START), chỉnh leftMargin của screen",
    "SWR_W_DP = 30" in ctrl and "Gravity.START" in ctrl and "lp.leftMargin" in ctrl and "screen.requestLayout()" in ctrl)
-ck("ẩn dải khi máy thật (real), dưới 2 máy, hoặc pref swr_on = false",
-   "swrOn && !real && swrList.size() >= 2" in ctrl and 'pref.getBoolean("swr_on", true)' in ctrl and 'putBoolean("swr_on"' in ctrl)
+ck("14/12h: hiện dải cho cả Cloud Phone và máy thật (chỉ ẩn khi dưới 2 máy hoặc pref swr_on = false)",
+   "swrOn && swrList.size() >= 2" in ctrl and "swrOn && !real" not in ctrl and 'pref.getBoolean("swr_on", true)' in ctrl and 'putBoolean("swr_on"' in ctrl)
 
 print("3. ControlActivity.java — cử chỉ, ngưỡng, khoá 700ms, nhãn 1,6s")
 ck("ngưỡng vuốt 56dp · vuốt nhanh 24dp + vận tốc 0,5dp/ms · lực cản 40%",
@@ -107,8 +107,10 @@ ck("restoreFloats đặt lại đủ ball / kbfab / stats / netchip",
 
 print("6. Danh sách máy (ĐT + VPS) và cân bằng ngoặc cơ bản")
 swr_ref = extract_method(ctrl, "private void swrRefresh(")
-ck("ĐT dùng Api.phones() lọc active + !MainActivity.locked(p); PC dùng pc_my_vps",
-   "Api.phones()" in swr_ref and "MainActivity.locked(p)" in swr_ref and '"pc_my_vps"' in swr_ref)
+ck("ĐT (cả Cloud Phone và máy thật) dùng Api.phones() lọc active + !MainActivity.locked(p); PC dùng pc_my_vps",
+   "Api.phones()" in swr_ref and "MainActivity.locked(p)" in swr_ref and '"pc_my_vps"' in swr_ref and "if (real)" not in swr_ref)
+ck("máy thật mở nút Thu nhỏ tab (winTop / winMini) + Menu tab cửa sổ (winmenu) như Cloud Phone",
+   "winTop.setVisibility(View.VISIBLE)" in ctrl and "winMini.setVisibility(View.VISIBLE)" in ctrl and 'if (pc && "winmenu".equals(k)) return false;' in ctrl)
 def brace_balance(src):
     # bỏ chuỗi / comment đúng thứ tự một lượt để kiểm cân bằng { }
     tok = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', re.S)

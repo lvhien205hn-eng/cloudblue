@@ -76,8 +76,8 @@ need_cp = {k for k, _ in B.TOOLS} - {"tools"}
 need_real = {k for k, _ in B.REAL_TOOLS} - {"tools"}
 need_pc = {k for k, _ in B.PC_TOOLS}
 ck("Cloud Phone: đủ mọi nút TOOLS của cửa sổ máy", need_cp <= avail("cp", "v"), need_cp - avail("cp", "v"))
-ck("Cloud thật: đủ REAL_TOOLS và KHÔNG có xoay / tab cửa sổ nhỏ / dải máy (như thanh máy thật)",
-   need_real <= avail("real", "v") and not ({"rotate", "winmini", "wintile", "swr"} & avail("real", "v")), avail("real", "v"))
+ck("Cloud thật: đủ REAL_TOOLS kể cả Xoay · Thu nhỏ tab · Sắp xếp tab · Dải máy (như Cloud Phone)",
+   need_real <= avail("real", "v") and {"rotate", "winmini", "wintile", "swr"} <= avail("real", "v"), avail("real", "v"))
 ck("VPS GPU + VPS ảo hoá: đủ PC_TOOLS (Esc · Windows · Win+Tab · Alt+Tab · Task Mgr…), không nút Android",
    all(need_pc <= avail(k, "v") and not ({"home", "rotate", "shot", "audio"} & avail(k, "v")) for k in ("vps", "vm")), (avail("vps", "v"), avail("vm", "v")))
 ck("Trang Công cụ đầy đủ (khoá tools) cho Cloud Phone + Cloud thật", all(("tools" in [t[0] for t in TL if k in t[5]]) for k in ("cp", "real")))
@@ -129,8 +129,8 @@ v = viewer(pc=True)
 r = [v._tool_ipc({"k": k}) for k in ("win", "alttab", "taskmgr", "fps", "rotate", "home", "mute")]
 ck("trình xem máy PC: chỉ nhận PC_TOOLS (không nhận nút Android)", r == [True, True, True, True, False, False, False] and v.calls == ["win", "alttab", "taskmgr", "fps"], (r, v.calls))
 v = viewer(real=True)
-r = [v._tool_ipc({"k": k}) for k in ("rotate", "swr", "shot")]
-ck("trình xem máy thật: không xoay / dải máy (như REAL_TOOLS)", r == [False, False, True], r)
+r = [v._tool_ipc({"k": k}) for k in ("rotate", "winmini", "wintile", "swr", "shot", "win")]
+ck("trình xem máy thật: nhận Xoay · Thu nhỏ tab · Sắp xếp tab · Dải máy · Chụp màn, từ chối phím Windows", r == [True, True, True, True, True, False], r)
 
 class _Dock:
     def __init__(self, cmds): self.cmds = cmds; self.sent = []
