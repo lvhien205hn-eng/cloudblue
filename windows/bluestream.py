@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121412 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121414 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -903,9 +903,66 @@ class CaptureBlocked(Exception):
     """Windows không cho quay cửa sổ giả lập (hoặc quay mà không ra khung nào) → phiên này lấy hình THẲNG từ Android (scrcpy)."""
 
 
+def _wake_real_admin_bg(serial_target):
+    """14/12n · #171/#172: Đánh thức máy thật trong kho (chạy nền, không chặn) khi Admin vào điều khiển trực tiếp."""
+    try:
+        adb_exe = os.path.join(HOME, "platform-tools", "adb.exe" if WIN else "adb")
+        if not os.path.isfile(adb_exe):
+            adb_exe = shutil.which("adb") or "adb"
+        kw = {"creationflags": 0x08000000} if WIN else {}
+        subprocess.run(
+            [adb_exe, "-s", str(serial_target), "shell", "svc power stayon true; input keyevent 224; wm dismiss-keyguard"],
+            capture_output=True, timeout=8, stdin=subprocess.DEVNULL, **kw,
+        )
+    except Exception:
+        pass
+
+
 def authorize(hello):
     """Kiểm tra quyền xem máy. Trả về (me, phone row)."""
     pid = str(hello.get("phone") or "")
+    # 14/12n · #171/#172: Admin vào kiểm tra / điều khiển TRỰC TIẾP bất kỳ máy thật nào trong kho (rd_<uuid> / rd:<uuid>, kể cả chưa có khách / chưa bàn giao) — KHÔNG đụng luồng CloudPhone!
+    m_rd = re.fullmatch(r"rd[_:]([0-9a-fA-F-]{36})", pid)
+    if m_rd:
+        rid = m_rd.group(1)
+        if SELFTEST:
+            return {"uid": "test", "admin": True}, {"id": pid, "name": "Máy thật (Admin)", "container": "real_" + rid[:8], "port": 0, "android": "10", "status": "active", "real_device": rid, "serial": "selftest", "real": True, "admin_direct": True}
+        me = whoami(hello.get("token") or "")
+        if not me:
+            raise Deny("AUTH", "Phiên đăng nhập hết hạn, hãy đăng nhập lại.")
+        if not me.get("admin"):
+            raise Deny("NOT_YOURS", "Chỉ tài khoản Admin mới được điều khiển trực tiếp máy thật trong kho.")
+        try:
+            d = (sb("GET", f"/rest/v1/real_devices?id=eq.{rid}&select=id,label,serial,node,status,phone_id,model_id") or [None])[0]
+        except Exception:
+            d = None
+        if not d or not d.get("serial") or d.get("node") != NODE_ID:
+            raise Deny("OFFLINE", "Máy thật không nằm ở máy chủ này hoặc chưa kết nối.")
+        sr_tgt = d["serial"]
+        try:
+            _rd = os.path.dirname(os.path.abspath(__file__))
+            if _rd not in sys.path:
+                sys.path.insert(0, _rd)
+            import reallan as _reallan
+            sr_tgt = _reallan.resolve_target(sr_tgt, os.path.join(HOME, "logs", "real-lan-map.json"))
+        except Exception:
+            pass
+        threading.Thread(target=_wake_real_admin_bg, args=(sr_tgt,), daemon=True).start()
+        p = {
+            "id": pid,
+            "name": (d.get("label") or d["serial"]) + " (Admin)",
+            "container": "real_" + rid[:8],
+            "port": 0,
+            "node": NODE_ID,
+            "status": "active",
+            "android": "10",
+            "fps": 60,
+            "real_device": rid,
+            "serial": sr_tgt,
+            "real": True,
+            "admin_direct": True,
+        }
+        return me, p
     if not re.fullmatch(r"[0-9a-fA-F-]{36}", pid): raise Deny("BAD", "Thiếu mã máy.")
     if SELFTEST: return {"uid": "test", "admin": True}, {"id": pid, "name": "Máy thử", "container": "selftest", "port": 0, "android": "9", "status": "active"}
     me = whoami(hello.get("token") or "")

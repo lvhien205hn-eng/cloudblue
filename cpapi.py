@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121410 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121414 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -362,6 +362,21 @@ def local_row(r):
 
 
 def phone_of(me, pid):
+    # 14/12n · #171/#172: Admin vào điều khiển trực tiếp BẤT KỲ máy thật nào trong kho (rd_<uuid> / rd:<uuid>) — KHÔNG đụng luồng CloudPhone!
+    m_rd = re.fullmatch(r"rd[_:]([0-9a-fA-F-]{36})", str(pid or ""))
+    if m_rd:
+        if not me.get("admin"): return None
+        rid = m_rd.group(1)
+        try: d = (sb_get(f"/rest/v1/real_devices?id=eq.{rid}&select=id,label,serial,node,status,phone_id,model_id") or [None])[0]
+        except Exception: d = None
+        if not d or d.get("node") != NODE_ID or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", str(d.get("serial") or "")):
+            return None
+        return {
+            "id": str(pid), "name": (d.get("label") or d["serial"]) + " (Admin)",
+            "node": NODE_ID, "status": "active", "ram": 0, "cpu": 0, "res": "", "fps": 60,
+            "real_device": rid, "port": RealSerial(d["serial"]), "container": "real_" + rid[:8],
+            "admin_direct": True, "rd_status": d.get("status"),
+        }
     if not UUID.match(pid or ""): return None
     rows = sb_get(f"/rest/v1/cloud_phones?id=eq.{pid}&select=*") or []
     if not rows: return None
@@ -3886,10 +3901,14 @@ class H(BaseHTTPRequestHandler):
                         _REBOOT["t"] = 0; raise
                 run_job(jid, work)
                 return self.send_json(200, {"job": jid})
-            if act == "real-act" and self.command == "POST":        # 08/12 · 📱 nút điều khiển máy thật trên web admin (14/12f: hỗ trợ chạy hàng loạt nhiều máy + nhiều việc)
+            if act == "real-act" and self.command == "POST":        # 08/12 · 📱 nút điều khiển máy thật trên web admin (14/12f: hàng loạt · 14/12n #172: cờ force theo quyền Admin)
                 b = self.jbody()
                 rq = getattr(realtools, "real_req_add", None) if realtools else None
                 if not rq: return self.send_json(409, {"error": "Máy chủ này chưa có bản mới (realtools.py) — bấm Cập nhật máy chủ trước."})
+                is_force = bool(b.get("force", True))
+                def _rq_add(s1, a1):
+                    try: return rq(REAL_REQ_F, s1, a1, force=is_force)
+                    except TypeError: return rq(REAL_REQ_F, s1, a1)
                 if isinstance(b.get("serials"), list) or isinstance(b.get("acts"), list):
                     srs = b.get("serials") if isinstance(b.get("serials"), list) else ([b.get("serial")] if b.get("serial") else [])
                     ras = b.get("acts") if isinstance(b.get("acts"), list) else ([b.get("act")] if b.get("act") else [])
@@ -3897,21 +3916,55 @@ class H(BaseHTTPRequestHandler):
                         return self.send_json(400, {"error": "Yêu cầu hàng loạt không hợp lệ (máy / việc)."})
                     ok_n = 0; bad_n = 0
                     for s1 in srs:
-                        if rq(REAL_REQ_F, s1, ras): ok_n += 1
+                        ok_1 = False
+                        if is_force:
+                            try: ok_1 = rq(REAL_REQ_F, s1, ras, force=True)
+                            except TypeError: ok_1 = rq(REAL_REQ_F, s1, ras)
+                        else:
+                            ok_1 = rq(REAL_REQ_F, s1, ras)
+                        if ok_1: ok_n += 1
                         else: bad_n += 1
                     if not ok_n:
                         return self.send_json(400, {"error": "Yêu cầu không hợp lệ (máy / việc)."})
-                    log("admin điều khiển hàng loạt máy thật:", me["uid"], f"{ok_n} máy", ras)
-                    return self.send_json(200, {"ok": True, "count": ok_n, "skipped": bad_n, "acts": ras,
-                                                "msg": f"Đã gửi {len(ras)} việc cho {ok_n} máy (chạy trong ≤ 30 giây)."})
+                    log("admin điều khiển hàng loạt máy thật:", me["uid"], f"{ok_n} máy", ras, "force=" + str(is_force))
+                    return self.send_json(200, {"ok": True, "count": ok_n, "skipped": bad_n, "acts": ras, "force": is_force,
+                                                "msg": f"Đã gửi {len(ras)} việc cho {ok_n} máy" + (" (ép chạy theo quyền Admin)" if is_force else "") + " — chạy trong ≤ 30 giây."})
                 sr = b.get("serial"); ra = b.get("act")
-                if not rq(REAL_REQ_F, sr, ra): return self.send_json(400, {"error": "Yêu cầu không hợp lệ (máy / việc)."})
-                log("admin điều khiển máy thật:", me["uid"], sr, ra)
-                return self.send_json(200, {"ok": True, "msg": {"lock": "Đã gửi: khoá màn chính CloudBlue (≤ 30 giây).", "check": "Đã gửi: kiểm lại máy (≤ 1 phút).",
-                                                               "root": "Đã gửi: tự root ngay nếu đủ điều kiện (pin ≥ 50 %, có ROM, không phải khách thật đang thuê).",
+                if not _rq_add(sr, ra): return self.send_json(400, {"error": "Yêu cầu không hợp lệ (máy / việc)."})
+                log("admin điều khiển máy thật:", me["uid"], sr, ra, "force=" + str(is_force))
+                return self.send_json(200, {"ok": True, "force": is_force, "msg": {"lock": "Đã gửi: khoá màn chính CloudBlue (≤ 30 giây).", "check": "Đã gửi: kiểm lại máy (≤ 1 phút).",
+                                                               "root": "Đã gửi: ÉP cài Root Magisk ngay theo quyền Admin (≤ 30 giây — xem tiến độ ở cột Trạng thái).",
                                                                "prep": "Đã gửi: chuẩn bị lại máy (cài CloudBlue Home, tắt app thừa).",
                                                                "wipe": "Đã gửi: tự làm trắng máy (gỡ app khách, xoá tài khoản & file → tự về ✅ Sẵn sàng trong 1–3 phút).",
+                                                               "lan": "Đã gửi: kiểm tra & mở sẵn ADB LAN 5555 (Box P30).",
                                                                "pif": "Đã gửi: cài Ẩn root & Play Integrity (cb_integrity + Zygisk/DenyList + PlayIntegrityFork — ≤ 1 phút)."}.get(ra, "Đã gửi.")})
+            if act == "real-lan" and self.command == "POST":        # 14/12n · #173/#178: quét & chẩn đoán Box P30 LAN + mở sẵn ADB 5555 từ web admin
+                if not reallan or not hasattr(reallan, "diagnose_box_p30"):
+                    return self.send_json(409, {"error": "Máy chủ này chưa có reallan.py 14/12n — bấm Cập nhật máy chủ trước."})
+                b = self.jbody()
+                arm = b.get("arm_tcpip", True) is not False
+                jid = new_job(me["uid"], "Box P30 LAN · " + NODE_ID)
+                def _lan_work(j):
+                    lines = []
+                    def _lg(m):
+                        lines.append(str(m))
+                        JOBS[j]["out"] = "\n".join(lines[-200:])
+                    JOBS[j]["msg"] = "Đang quét mạng LAN Box P30 & kiểm tra từng máy…"
+                    res = reallan.diagnose_box_p30(home=HOME, cfg=CFG, arm_tcpip=arm, log=_lg)
+                    lines.append(res.get("summary") or "")
+                    if res.get("action"):
+                        lines.append("👉 " + res["action"])
+                    for it in (res.get("items") or ()):
+                        lines.append(
+                            f"  • [{it.get('serial')}] {it.get('model') or '?'} · ADB:{it.get('via')} · "
+                            f"net:{it.get('net_via')} eth0:{it.get('eth0') or '-'} tcp:{it.get('adb_tcp_port') or 0} "
+                            f"usb:{it.get('usb_state') or '-'} hw:{it.get('hw_board') or '?'}/{it.get('hw_bootloader') or '?'}"
+                        )
+                    JOBS[j]["out"] = "\n".join(lines)
+                    JOBS[j]["data"] = res
+                    return res.get("summary") or "Đã kiểm tra Box P30 LAN."
+                run_job(jid, _lan_work)
+                return self.send_json(200, {"job": jid})
             if act == "real-check" and self.command == "POST":      # 03/12l · 📱 kiểm / chuẩn bị mọi điện thoại thật (box phone) đang cắm vào máy chủ này
                 if not os.path.isfile(os.path.join(HOME, "maythat.py")): return self.send_json(409, {"error": "Máy chủ này chưa có maythat.py — bấm Cập nhật máy chủ trước."})
                 ra = real_check_args(self.jbody())

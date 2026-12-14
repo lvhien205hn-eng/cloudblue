@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121413
+# cb-gen: 2026121414
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -855,6 +855,29 @@ def root_supported(model: str) -> bool:
     if model_bootloader_locked(m):
         return False
     return any(m.startswith(p) for p in ROOT_MODELS)
+
+
+def root_supported_hw(model: str = "", board: str = "", bootloader: str = "", model_id: str = "") -> bool:
+    """14/12n · #172/#174: Kiểm hỗ trợ root theo cả tên model, phần cứng (board/bootloader) và model_id trong kho.
+    Hữu ích cho máy trong Box P30 đã đổi ro.product.model (VD Armor-8 / Armor-Pad-3-Pro) chạy main Samsung S7/S9/S10."""
+    if root_supported(model):
+        return True
+    bl = (bootloader or "").strip().upper()
+    if bl:
+        m_bl = re.match(r"^(G9[367]\d[A-Z0-9]{1,2})", bl)
+        if m_bl:
+            cand = "SM-" + m_bl.group(1)
+            if model_bootloader_locked(cand):
+                return False
+            if root_supported(cand):
+                return True
+    bd = (board or "").strip().lower()
+    if bd and re.match(r"^(exynos9820|exynos9810|exynos8890|beyond|star|hero)", bd):
+        return True
+    mid = (model_id or "").strip().lower()
+    if mid in ("s7", "s9", "s10"):
+        return True
+    return False
 
 
 def parse_users(out: str) -> list:
