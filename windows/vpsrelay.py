@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121401 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121405 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # vpsrelay.py — 03/12k · THAY VPS TRUNG CHUYỂN NỘI ĐỊA BẰNG SSH (chủ shop 03/12: "nhập root, mật khẩu và ssh — nó tự kết nối và cài, làm y cái r1;
 #               nếu con r1 bị sao thì thay thế con khác vào").
 #
@@ -227,6 +227,7 @@ def bbr_sh(quic_port=7001, domain=""):
     if dom and not re.fullmatch(HOST_RX, dom): raise Stop("Tên miền BBR/TURNS không hợp lệ.")
     s = f'''# CloudBlue · 14/12a: bật TCP BBR + fq + UDP 443 / QUIC + TURNS TLS 5349
 echo "CB_VPS tối ưu mạng 4G/5G (TCP BBR + QUIC UDP 443)"
+mkdir -p /etc/sysctl.d
 cat > /etc/sysctl.d/99-cloudblue-bbr.conf <<'CB_BBR_EOF'
 net.core.default_qdisc=fq
 net.ipv4.tcp_congestion_control=bbr

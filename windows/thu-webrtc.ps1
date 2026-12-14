@@ -12,6 +12,14 @@ $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $R = "C:\blue\rtc"; New-Item -ItemType Directory -Force $R | Out-Null
 function Ok($m) { Write-Host "  [OK] $m" -ForegroundColor Green }
+function _CbGet($u, $o) {
+  $ProgressPreference = 'SilentlyContinue'
+  if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+    & curl.exe -fsSL -o $o $u
+    if ($LASTEXITCODE -eq 0 -and (Test-Path $o) -and (Get-Item $o).Length -gt 0) { return }
+  }
+  Invoke-WebRequest -UseBasicParsing -UserAgent "BlueRoblox" -Uri $u -OutFile $o -ErrorAction Stop
+}
 
 # 1) FFmpeg (bản chính thức BtbN trên GitHub) + MediaMTX (máy chủ WebRTC mã nguồn mở, GitHub bluenviron)
 # Bản FFmpeg 6.1 (NVENC API 12.1) — bản 7.1+ đòi NVENC 13 (driver NVIDIA 570+); máy đang có NVENC 12.2
@@ -19,8 +27,8 @@ if ((Test-Path "$R\ffmpeg.exe") -and -not (Test-Path "$R\ff61.ok")) { Remove-Ite
 if (-not (Test-Path "$R\ffmpeg.exe")) {
   Write-Host "Tai FFmpeg 6.1 (~80MB)..."
   # bản của Gyan (mirror chính thức trên GitHub GyanD/codexffmpeg)
-  curl.exe -fsSL -o "$R\ff.zip" "https://github.com/GyanD/codexffmpeg/releases/download/6.1.1/ffmpeg-6.1.1-essentials_build.zip"
-  if ($LASTEXITCODE -ne 0) { throw "Khong tai duoc FFmpeg 6.1 — gui ket qua cho ho tro" }
+  _CbGet "https://github.com/GyanD/codexffmpeg/releases/download/6.1.1/ffmpeg-6.1.1-essentials_build.zip" "$R\ff.zip"
+  if (-not (Test-Path "$R\ff.zip") -or (Get-Item "$R\ff.zip").Length -lt 1000000) { throw "Khong tai duoc FFmpeg 6.1 — gui ket qua cho ho tro" }
   Set-Content "$R\ff61.ok" "1"
   Expand-Archive -Force "$R\ff.zip" "$R\fftmp"
   Copy-Item -Force (Get-ChildItem "$R\fftmp" -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName "$R\ffmpeg.exe"
@@ -30,7 +38,7 @@ if (-not (Get-ChildItem $R -Recurse -Filter mediamtx.exe -ErrorAction SilentlyCo
   Write-Host "Tai MediaMTX..."
   $rel = Invoke-RestMethod -UseBasicParsing -UserAgent "BlueRoblox" "https://api.github.com/repos/bluenviron/mediamtx/releases/latest"
   $u = ($rel.assets | Where-Object { $_.name -like "*windows_amd64.zip" } | Select-Object -First 1).browser_download_url
-  curl.exe -fsSL -o "$R\mtx.zip" $u
+  _CbGet $u "$R\mtx.zip"
   Expand-Archive -Force "$R\mtx.zip" $R; Remove-Item "$R\mtx.zip" }
 Ok "mediamtx"
 

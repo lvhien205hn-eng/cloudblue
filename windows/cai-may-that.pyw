@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121404
+# cb-gen: 2026121405
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -1015,6 +1015,7 @@ class App:
             b.pack(side="left", padx=(0, 8))
             return b
         self.btn_auto = mk2("🛠 Tự làm hết việc còn thiếu", self.act_auto, "#16a34a")
+        self.btn_pif = mk2("🛡 Ẩn root & Play Integrity", self.act_integrity, "#2563eb")
         mk2("🌐 Mở trang tải ROM", self.act_rom_page, "#7c3aed")
         mk2("📥 Nhập ROM đã tải", self.act_rom_import, "#0891b2")
         mk2("📂 Mở kho ROM", self.act_rom_dir, "#475569")
@@ -1361,6 +1362,10 @@ class App:
         self.btn_add.config(state="normal" if st["add"] else "disabled")
         self.btn_verify.config(state="normal" if st["verify"] else "disabled")
         self.btn_cancel.config(state="normal" if self.active_cancel_path else "disabled")
+        if hasattr(self, "btn_pif"):
+            info = self.devices.get(self.selected_serial) if self.selected_serial else None
+            pif_ok = bool(info and info.get("usb_state") == "device" and info.get("rooted") and not self.working)
+            self.btn_pif.config(state="normal" if pif_ok else "disabled")
 
     def _run_op(self, fn):
         if self.working:
@@ -1382,6 +1387,40 @@ class App:
                 self.scan_now(force=True)
 
         threading.Thread(target=_worker, daemon=True).start()
+
+    # ---- 14/12e · Nút 🛡 Ẩn root & Play Integrity ----
+    def act_integrity(self):
+        info = self.devices.get(self.selected_serial)
+        if not info or not info.get("rooted"):
+            self.mb.showwarning("Chưa đủ điều kiện", "Chọn 1 điện thoại thật đã root Magisk (đang online) rồi bấm lại.")
+            return
+        serial = info["serial"]
+        target = _resolve_adb_serial(serial)
+        if not self.mb.askyesno(
+            "Ẩn root & Play Integrity",
+            f"Cài PlayIntegrityFork + bật Zygisk / Enforce DenyList + che bootloader/Knox cho {info['display']} ({serial})?\n\n"
+            "• Tự ẩn root khỏi mọi game / app chưa cấp quyền root\n"
+            "• Tự tải PlayIntegrityFork & cập nhật vân tay Play Integrity\n"
+            "• Nếu bật Zygisk lần đầu, máy cần khởi động lại 1 lần để có hiệu lực.",
+        ):
+            return
+
+        def _job():
+            real_busy_set(BUSY_F, serial, "pif", ttl=600)
+            self.say(f"🛡 Bắt đầu cài ẩn root & Play Integrity cho {serial}…")
+            self.set_progress(f"⏳ [{serial}] Đang tải PlayIntegrityFork & cấu hình Zygisk/DenyList…", WARN)
+            try:
+                pif_zip = realphone.pif_fetch([os.path.join(B, "kho-app")], log=self.say)
+                sh_fn = lambda cmd, timeout=30: _adb_sh(target, cmd, timeout=timeout)
+                push_fn = lambda src, dst, timeout=90: _run_adb(["-s", target, "push", src, dst], timeout=timeout)
+                dev = realphone.Dev(sh_fn, model=info.get("model", ""), log=self.say)
+                res = dev.setup_integrity(pif_zip=pif_zip, push_fn=push_fn, run_autopif=True, clear_gms=True)
+                self.say(("✅ " if res.get("ok") else "✗ ") + res.get("msg", ""))
+                self.set_progress(res.get("msg", ""), OK if res.get("ok") else BAD)
+            finally:
+                real_busy_clear(BUSY_F, serial)
+
+        self._run_op(_job)
 
     # ---- Nút a) Root + Magisk (ROM Tool) ----
     def act_root(self):

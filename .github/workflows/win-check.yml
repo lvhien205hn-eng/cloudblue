@@ -201,6 +201,8 @@ jobs:
         run: python3 .github/win-check/test_1412c_ultra.py
       - name: "14/12d — #149 tích hợp LAN cho Box Phone Farm P30 (reallan · cbguard 14.12d · cloudphoned/cpapi/bluestream/bang-may-that/cai-may-that/sua-tat-ca)"
         run: python3 .github/win-check/test_1412d_p30lan.py
+      - name: "14/12e — #150 sửa 3 lỗi: Win10 1511 không có curl.exe · phóng to form chữ Cloud Phone (DPI 2K/font_scale/WebView) · máy thật ẩn root & Play Integrity (cbguard 14.12e · PIFork · Zygisk/DenyList)"
+        run: python3 .github/win-check/test_1412e_fix3.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod

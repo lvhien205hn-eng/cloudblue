@@ -209,9 +209,24 @@ if (-not $noEmu) {
               Where-Object { $_ -and ((Test-Path "$_\nx_main\mumu-cli.exe") -or (Test-Path "$_\nx_main\MuMuManager.exe") -or (Test-Path "$_\shell\MuMuManager.exe")) })[0]
     } catch {}
 }
+function _CbGet([string]$u, [string]$o, [bool]$raw = $false) {
+    $ProgressPreference = 'SilentlyContinue'
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
+    if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+        if ($raw) { & curl.exe -fsSL -H "Accept: application/vnd.github.raw" -H "User-Agent: BlueRoblox" -o $o $u 2>$null }
+        else { & curl.exe -fsSL -H "User-Agent: BlueRoblox" -o $o $u 2>$null }
+        if ($LASTEXITCODE -eq 0 -and (Test-Path $o) -and (Get-Item $o).Length -gt 0) { return $true }
+    }
+    try {
+        $hd = if ($raw) { @{ Accept = "application/vnd.github.raw" } } else { @{} }
+        Invoke-WebRequest -UseBasicParsing -UserAgent "BlueRoblox" -Headers $hd -Uri $u -OutFile $o -ErrorAction Stop
+        if ((Test-Path $o) -and (Get-Item $o).Length -gt 0) { return $true }
+    } catch {}
+    return $false
+}
 Remove-Item "$B\setup.ps1" -ErrorAction SilentlyContinue
-curl.exe -fsSL -H "Accept: application/vnd.github.raw" -o "$B\setup.ps1" "$R/windows/setup.ps1"
-if (-not (Test-Path "$B\setup.ps1") -or (Get-Item "$B\setup.ps1").Length -lt 5000) { curl.exe -fsSL -o "$B\setup.ps1" "$W/windows/setup.ps1?t=$(Get-Random)" }
+[void](_CbGet "$R/windows/setup.ps1" "$B\setup.ps1" $true)
+if (-not (Test-Path "$B\setup.ps1") -or (Get-Item "$B\setup.ps1").Length -lt 5000) { [void](_CbGet "$W/windows/setup.ps1?t=$(Get-Random)" "$B\setup.ps1" $false) }
 if (-not (Test-Path "$B\setup.ps1") -or (Get-Item "$B\setup.ps1").Length -lt 5000) { Write-Host 'Chua tai duoc setup.ps1 tu GitHub (mang?) - thu lai sau 1 phut.' -ForegroundColor Red; return }
 Set-ExecutionPolicy -Scope Process Bypass -Force
 $setupArgs = @{ Node = $Node; PubHost = $Pub }
@@ -301,8 +316,8 @@ if ($cert) {
 # ------------------------------------------------------------------ 4. lenh A
 Set-Location $B
 Write-Host "`n== 4/6 Lenh A (sua-tat-ca): kiem + cap nhat ban moi nhat ==" -ForegroundColor Cyan
-curl.exe -sSL -H "Accept: application/vnd.github.raw" -o "$B\sua-tat-ca.py" "$R/windows/sua-tat-ca.py?ref=main"
-if (-not (Select-String -Path "$B\sua-tat-ca.py" -Pattern 'cloudblue-sua-tat-ca' -SimpleMatch -Quiet -ErrorAction SilentlyContinue)) { curl.exe -sSL -o "$B\sua-tat-ca.py" "$W/windows/sua-tat-ca.py" }
+[void](_CbGet "$R/windows/sua-tat-ca.py?ref=main" "$B\sua-tat-ca.py" $true)
+if (-not (Select-String -Path "$B\sua-tat-ca.py" -Pattern 'cloudblue-sua-tat-ca' -SimpleMatch -Quiet -ErrorAction SilentlyContinue)) { [void](_CbGet "$W/windows/sua-tat-ca.py" "$B\sua-tat-ca.py" $false) }
 if (Select-String -Path "$B\sua-tat-ca.py" -Pattern 'cloudblue-sua-tat-ca' -SimpleMatch -Quiet -ErrorAction SilentlyContinue) { & $PY -u "$B\sua-tat-ca.py" } else { Write-Host 'Chua tai duoc sua-tat-ca.py tu GitHub - chay lai lenh A sau 1 phut (so tay)' -ForegroundColor Red }
 
 # ------------------------------------------------------------------ 5. RAM / phan cung

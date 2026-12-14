@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121404 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121405 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -457,7 +457,7 @@ _real_reboot_t = {}
 REAL_ACTS = (
     "info", "key", "ime", "text", "url", "shot", "apps", "launch", "stop", "uninstall", "clear",
     "upload", "fromurl", "play", "home", "macro",
-    "rotate", "density", "gsf", "gfix", "store", "gps", "clone", "win", "display", "root", "rootcfg", "proxy", "reboot",
+    "rotate", "density", "gsf", "gfix", "pif", "store", "gps", "clone", "win", "display", "root", "rootcfg", "proxy", "reboot",
 )
 _rcache = {}
 
@@ -2841,6 +2841,64 @@ def dens_default(txt):
     return int(m.group(1)) if m and 120 <= int(m.group(1)) <= 640 else 0
 
 
+def parse_font_scale(txt):
+    """14/12e · Hàm thuần: đọc FS=<số> từ `settings get system font_scale` → float (mặc định 1.0)."""
+    m = re.search(r"^FS=(\d+(?:\.\d+)?)\s*$", txt or "", re.M)
+    if not m:
+        return 1.0
+    try:
+        v = float(m.group(1))
+        return round(v, 2) if 0.5 <= v <= 3.0 else 1.0
+    except ValueError:
+        return 1.0
+
+
+def parse_webview_info(out):
+    """14/12e · Hàm thuần: đọc `dumpsys webviewupdate` → gói WebView hiện tại + danh sách gói hợp lệ."""
+    s = out or ""
+    cur_pkg = cur_ver = ""
+    cur_major = 0
+    m = re.search(r"Current WebView package\s*\([^)]*\):\s*\(([^,\s]+)\s*,\s*([^)]+)\)", s)
+    if m:
+        cur_pkg = m.group(1).strip()
+        cur_ver = m.group(2).strip()
+        mm = re.match(r"(\d+)", cur_ver)
+        if mm:
+            cur_major = int(mm.group(1))
+    valid = []
+    for pkg, ver, code in re.findall(
+        r"Valid package\s+([A-Za-z0-9_.]+)\s+\(versionName:\s*([^,\s)]+),\s*versionCode:\s*(\d+)", s
+    ):
+        mm = re.match(r"(\d+)", ver)
+        maj = int(mm.group(1)) if mm else 0
+        valid.append((pkg, ver, maj, int(code)))
+    best = ""
+    if valid:
+        pref = {"com.google.android.webview": 2, "com.android.chrome": 1}
+        top = max(valid, key=lambda x: (x[2], pref.get(x[0], 0), x[3]))
+        if top[0] != cur_pkg and (top[2] > cur_major or (top[2] == cur_major and pref.get(top[0], 0) > pref.get(cur_pkg, 0))):
+            best = top[0]
+    return {
+        "pkg": cur_pkg,
+        "ver": cur_ver,
+        "major": cur_major,
+        "old": bool(0 < cur_major < 115),
+        "best": best,
+    }
+
+
+def density_default_fix(short, pd, has_size_override, cbd, home_sw=450):
+    """14/12e · Hàm thuần: tính mật độ mặc định chuẩn. Nếu máy đã nâng cỡ (vd 2K 1440x2560) mà cb_dpi_default
+    vẫn giữ mức cũ của 720p (vd 256 → sw=900 dp lệch quá xa) → tính lại theo home_sw (512 dpi)."""
+    dd = max(160, min(640, round(short / 2.25))) if (has_size_override and short) else pd
+    if cbd and short:
+        sw_cbd = round(short * 160 / cbd)
+        if has_size_override and (sw_cbd > 650 or sw_cbd < 280):
+            return max(120, min(640, round(short * 160 / (home_sw or 450)))), True
+        return cbd, False
+    return dd, False
+
+
 HOME_PKG = "vn.cloudblue.launcher"
 def home_cmd(do, lang=""):
     """Hàm thuần (bộ thử gọi thẳng): việc web nhờ cho màn hình chính CloudBlue → lệnh gửi vào máy · None = yêu cầu sai.
@@ -4158,34 +4216,61 @@ class H(BaseHTTPRequestHandler):
                 else ("Đã về màn DỌC." if not land2 else "Đã về màn DỌC — app / game đang mở cần màn ngang nên vẫn hiện ngang.")
             return self.send_json(200, {"ok": True, "to": "land" if d else "port", "turned": bool(turned), "msg": msg})
 
-        if act == "density":                                  # ĐỘ RỘNG NHỎ NHẤT (Smallest width): số dp càng lớn → chữ / biểu tượng càng nhỏ, màn chứa được nhiều hơn
+        if act == "density":                                  # ĐỘ RỘNG NHỎ NHẤT (Smallest width) + 14/12e: sửa phóng to form chữ / WebView
             def screen_now():
-                o = out(shell(port, "wm size; wm density; echo CBD=$(settings get global cb_dpi_default 2>/dev/null)", 15))
+                o = out(shell(port, "wm size; wm density; echo CBD=$(settings get global cb_dpi_default 2>/dev/null); echo FS=$(settings get system font_scale 2>/dev/null); dumpsys webviewupdate 2>/dev/null | head -n 40", 15))
                 size = {k: (int(a), int(b)) for k, a, b in re.findall(r"(Physical|Override) size:\s*(\d+)x(\d+)", o)}
                 den = {k: int(v) for k, v in re.findall(r"(Physical|Override) density:\s*(\d+)", o)}
                 w, h = size.get("Override") or size.get("Physical") or (0, 0)
                 pd = den.get("Physical") or 0; d = den.get("Override") or pd; short = min(w, h)
                 # đổi độ phân giải không khởi động lại (phonectl liveres) đặt wm size + wm density theo cỡ mới → mặc định = mật độ đó,
                 # KHÔNG phải mật độ lúc tạo máy (wm density reset lúc đó làm chữ / biểu tượng bé tí)
-                dd = max(160, min(640, round(short / 2.25))) if ("Override" in size and short) else pd
                 cbd = dens_default(o)                             # 03/12f: máy dùng giao diện CloudBlue có mức mặc định riêng (phonectl home_dpi ghi cb_dpi_default)
+                dd = max(160, min(640, round(short / 2.25))) if ("Override" in size and short) else pd
                 if cbd: dd = cbd
-                return {"w": w, "h": h, "density": d, "physical": pd, "default": dd, "size_override": "Override" in size or bool(cbd), "override": d != dd,
-                        "sw": round(short * 160 / d) if d and short else 0, "sw_default": round(short * 160 / dd) if dd and short else 0}
+                dd, cbd_stale = density_default_fix(short, pd, "Override" in size, cbd)
+                fs = parse_font_scale(o)
+                wv = parse_webview_info(o)
+                return {"w": w, "h": h, "density": d, "physical": pd, "default": dd, "size_override": "Override" in size or bool(cbd),
+                        "override": d != dd or abs(fs - 1.0) > 0.01, "sw": round(short * 160 / d) if d and short else 0,
+                        "sw_default": round(short * 160 / dd) if dd and short else 0, "font_scale": fs, "cbd_stale": cbd_stale,
+                        "webview_pkg": wv["pkg"], "webview_ver": wv["ver"], "webview_major": wv["major"],
+                        "webview_old": wv["old"], "webview_best": wv["best"]}
             c = screen_now()
             if not c["density"] or not min(c["w"], c["h"]): return self.send_json(500, {"error": "Chưa đọc được màn hình máy — thử lại sau giây lát."})
             if self.command == "GET": return self.send_json(200, c)
             b = self.jbody()
-            if b.get("reset"):
-                shell(port, f"wm density {c['default']}" if c["size_override"] else "wm density reset", 15)
+            if b.get("reset") or b.get("fix_form"):
+                cmds = [f"wm density {c['default']}" if c["size_override"] else "wm density reset", "settings put system font_scale 1.0"]
+                if c.get("cbd_stale") or (c["size_override"] and b.get("fix_form")):
+                    cmds.append(f"settings put global cb_dpi_default {c['default']}")
+                if c.get("webview_best"):
+                    cmds.append(f"cmd webviewupdate set-webview-implementation {c['webview_best']}")
+                if b.get("open_store") and c.get("webview_old") and not c.get("webview_best"):
+                    cmds.append("am start -a android.intent.action.VIEW -d 'market://details?id=com.google.android.webview' >/dev/null 2>&1")
+                shell(port, "; ".join(cmds), 20)
             else:
                 try: sw = int(b.get("sw"))
                 except (TypeError, ValueError): return self.send_json(400, {"error": "Độ rộng nhỏ nhất không hợp lệ."})
                 if not 240 <= sw <= 1600: return self.send_json(400, {"error": "Độ rộng nhỏ nhất phải từ 240 đến 1600 dp."})
-                shell(port, f"wm density {max(72, min(640, round(min(c['w'], c['h']) * 160 / sw)))}", 15)
+                cmds = [f"wm density {max(72, min(640, round(min(c['w'], c['h']) * 160 / sw)))}"]
+                if b.get("font_scale") is not None:
+                    try:
+                        fsv = float(b.get("font_scale"))
+                        if 0.75 <= fsv <= 1.5:
+                            cmds.append(f"settings put system font_scale {fsv:.2f}")
+                    except (TypeError, ValueError):
+                        pass
+                shell(port, "; ".join(cmds), 15)
             n = screen_now()
-            msg = (f"Đã trả về mặc định: {n['sw']} dp." if b.get("reset")
-                   else f"Đã đặt độ rộng nhỏ nhất {n['sw']} dp. App đang mở sẽ tự vẽ lại giao diện (game có thể tải lại).")
+            if b.get("fix_form"):
+                extra_wv = (f" Đã chuyển WebView sang {c['webview_best']}." if c.get("webview_best")
+                            else (" WebView máy ảo đang cũ (" + n["webview_ver"] + ") — hãy cập nhật Android System WebView trên CH Play nếu game vẫn phóng to form." if n.get("webview_old") else ""))
+                msg = f"Đã sửa cỡ chữ & giao diện game: {n['sw']} dp · cỡ chữ 100%.{extra_wv}"
+            elif b.get("reset"):
+                msg = f"Đã trả về mặc định: {n['sw']} dp (cỡ chữ 100%)."
+            else:
+                msg = f"Đã đặt độ rộng nhỏ nhất {n['sw']} dp. App đang mở sẽ tự vẽ lại giao diện (game có thể tải lại)."
             return self.send_json(200, dict(n, ok=True, msg=msg))
 
         if act == "shot":          # ảnh màn hình; ?w=270 → ẢNH NHỎ (JPEG) cho "màn hình trực tiếp" / "xem tất cả máy"
@@ -4358,9 +4443,31 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(400, {"error": "do = clean | unclean | block | hpoff | tag | fix | undo"})
             r = shell(port, cmd + "echo ---; getprop | grep hot_update; ls -la " + D_ + "/shared_libs | grep hp12", 90)
             return self.send_json(200, {"ok": True, "out": out(r)[-4000:]})
-        if act == "gfix" and self.command == "POST":      # sau khi đăng ký mã: xoá dữ liệu Google Play để nhận chứng nhận mới
+        if act == "gfix" and self.command == "POST":      # sau khi đăng ký mã: xoá dữ liệu Google Play để nhận chứng nhận mới (+ 14/12e: máy thật tự ẩn root & Play Integrity)
+            if p.get("real_device") and realtools:
+                sh_r = lambda c, t=30: out(shell(port, c, t))
+                push_r = lambda src, dst, t=90: adb(port, ["push", src, dst], t)
+                res_pi = realtools.real_integrity_apply(sh_r, push_fn=push_r, home=HOME, install_pif=True, clear_gms=True)
+                return self.send_json(200, dict(res_pi, ok=True, out=res_pi.get("msg", "")))
             r = shell(port, "pm clear com.android.vending; pm clear com.google.android.gms", 60)
             return self.send_json(200, {"ok": True, "out": out(r)[-200:]})
+
+        if act == "pif":                                  # 14/12e · 🛡 Ẩn root & Play Integrity cho máy thật (sửa game báo rooted / device could not be verified)
+            if not (p.get("real_device") and realtools):
+                return self.send_json(400, {"error": "Chỉ áp dụng cho điện thoại thật (máy thật đã root Magisk)."})
+            sh_r = lambda c, t=30: out(shell(port, c, t))
+            if self.command == "GET":
+                return self.send_json(200, realtools.real_integrity_status(sh_r))
+            if self.command != "POST":
+                return self.send_json(405, {"error": "Chỉ GET hoặc POST."})
+            b = self.jbody()
+            push_r = lambda src, dst, t=90: adb(port, ["push", src, dst], t)
+            res_pi = realtools.real_integrity_apply(
+                sh_r, push_fn=push_r, home=HOME,
+                install_pif=bool(b.get("install_pif", True)),
+                clear_gms=bool(b.get("clear_gms", True)),
+            )
+            return self.send_json(200 if res_pi.get("ok") else 409, res_pi)
 
         if act == "store" and self.command == "GET":          # KHO ỨNG DỤNG: app có sẵn trên server (admin bỏ vào ~/apk-cai-san) + trạng thái đã cài
             d = pre_dir()

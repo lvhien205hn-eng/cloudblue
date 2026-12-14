@@ -293,7 +293,11 @@ Step "2/8 Node.js (de chay trinh phat hinh ws-scrcpy)"
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { WgInstall "OpenJS.NodeJS.LTS" }
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {   # Node 22 LTS mới nhất (tên file đọc từ nodejs.org); đọc không được → 22.12.0
   $nv = "22.12.0"
-  try { $s = (& curl.exe -fsSL "https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt") -join "`n"; if ($s -match 'node-v(22\.\d+\.\d+)-x64\.msi') { $nv = $Matches[1] } } catch {}
+  try {
+    $s = if (Get-Command curl.exe -ErrorAction SilentlyContinue) { (& curl.exe -fsSL "https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt") -join "`n" }
+         else { (Invoke-WebRequest -UseBasicParsing -UserAgent "BlueRoblox-setup" -Uri "https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt" -ErrorAction Stop).Content }
+    if ($s -match 'node-v(22\.\d+\.\d+)-x64\.msi') { $nv = $Matches[1] }
+  } catch {}
   Write-Host "  tai Node.js $nv tu nodejs.org..." -ForegroundColor DarkGray
   Get "https://nodejs.org/dist/v$nv/node-v$nv-x64.msi" "$B\node.msi"
   $rc = (Start-Process -Wait -PassThru msiexec.exe -ArgumentList "/i `"$B\node.msi`" /qn /norestart /l*v `"$B\logs\node-setup.log`"").ExitCode

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121404
+# cb-gen: 2026121405
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -789,10 +789,18 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #     UDC (máy cũ không có thì tắt-bật sys.usb.config). 4 lần đầu mỗi 60 giây, sau đó 10 phút / lần (cục sạc thường / PC tắt hẳn).
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "14.12d"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
-                       # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cắm cổng USB bằng phần mềm
+GUARD_VER = "14.12e"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+                       # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cam cổng USB bằng phần mềm
                        # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
+                       # 14.12e: ẨN ROOT & PLAY INTEGRITY — tự resetprop che bootloader/Knox + tự đưa app/game không xin root vào Magisk DenyList (sửa lỗi game báo rooted/device could not be verified trên máy thật)
 GUARD_DEV = "/data/adb/service.d/cbguard.sh"
+INTEGRITY_PROPS_DEV = "/data/adb/post-fs-data.d/cb_integrity.sh"
+PIF_MOD_DIR = "/data/adb/modules/playintegrityfix"
+PIF_GH_URLS = (
+    "https://github.com/osm0sis/PlayIntegrityFork/releases/latest/download/PlayIntegrityFork-v19.zip",
+    "https://github.com/osm0sis/PlayIntegrityFork/releases/download/v19/PlayIntegrityFork-v19.zip",
+)
+PIF_GH_API = "https://api.github.com/repos/osm0sis/PlayIntegrityFork/releases/latest"
 GUARD_PID = "/data/adb/cbguard.pid"
 GUARD_WPID = "/data/adb/cbguard.wpid"   # tiến trình con canh tắt nguồn (resetprop -w)
 GUARD_ON = True            # cloudphoned đặt theo REAL_GUARD trong cloudphone.conf
@@ -947,13 +955,47 @@ usb_fix() {
     setprop sys.usb.config none; sleep 2; setprop sys.usb.config "$c"
   fi
 }
+hide_root_apps() {
+  # 14.12e: che dau hieu mo khoa bootloader/Knox bang resetprop + tu them app/game khong cap root vao Magisk DenyList
+  if command -v resetprop >/dev/null 2>&1; then
+    [ "$(getprop ro.boot.verifiedbootstate)" = "green" ] || resetprop -n ro.boot.verifiedbootstate green 2>/dev/null
+    [ "$(getprop ro.boot.veritymode)" = "enforcing" ] || resetprop -n ro.boot.veritymode enforcing 2>/dev/null
+    [ "$(getprop ro.boot.vbmeta.device_state)" = "locked" ] || resetprop -n ro.boot.vbmeta.device_state locked 2>/dev/null
+    [ "$(getprop ro.boot.flash.locked)" = "1" ] || resetprop -n ro.boot.flash.locked 1 2>/dev/null
+    [ "$(getprop ro.boot.warranty_bit)" = "0" ] || resetprop -n ro.boot.warranty_bit 0 2>/dev/null
+    [ "$(getprop ro.warranty_bit)" = "0" ] || resetprop -n ro.warranty_bit 0 2>/dev/null
+    [ "$(getprop ro.vendor.boot.warranty_bit)" = "0" ] || resetprop -n ro.vendor.boot.warranty_bit 0 2>/dev/null
+    [ "$(getprop ro.vendor.warranty_bit)" = "0" ] || resetprop -n ro.vendor.warranty_bit 0 2>/dev/null
+    [ "$(getprop ro.is_ever_orange)" = "0" ] || resetprop -n ro.is_ever_orange 0 2>/dev/null
+    [ "$(getprop sys.oem_unlock_allowed)" = "0" ] || resetprop -n sys.oem_unlock_allowed 0 2>/dev/null
+    [ "$(getprop ro.build.tags)" = "test-keys" ] && resetprop -n ro.build.tags release-keys 2>/dev/null
+    [ "$(getprop ro.build.type)" = "userdebug" ] && resetprop -n ro.build.type user 2>/dev/null
+  fi
+  command -v magisk >/dev/null 2>&1 || return 0
+  [ -f "$R/data/adb/cb_no_autohide" ] && return 0
+  magisk --denylist status >/dev/null 2>&1 || magisk --denylist enable >/dev/null 2>&1
+  if [ -d "$R/data/adb/modules/playintegrityfix" ] && [ ! -f "$R/data/adb/modules/playintegrityfix/disable" ]; then
+    magisk --denylist rm com.google.android.gms >/dev/null 2>&1
+  fi
+  allow_u=$(magisk --sqlite "SELECT uid FROM policies WHERE policy=2 AND uid>=10000" 2>/dev/null | tr '\n' ' ')
+  cur_dl=$(magisk --denylist ls 2>/dev/null)
+  pm list packages -U -3 2>/dev/null | while IFS= read -r ln; do
+    case "$ln" in package:*) ;; *) continue ;; esac
+    pk=${ln#package:}; pk=${pk%% *}
+    uid=${ln##*uid:}
+    case "$pk" in ''|com.topjohnwu.magisk|vn.cloudblue.*|shop.blueroblox.*) continue ;; esac
+    case " $allow_u " in *"uid=$uid "*|*" $uid "*) continue ;; esac
+    case "$cur_dl" in *"$pk|"*) continue ;; esac
+    magisk --denylist add "$pk" >/dev/null 2>&1
+  done
+}
 [ -z "$CBG_ONCE" ] && start_watch
 lg "chay ban __VER__ (PCT=$PCT RB=$RB canh=$WATCH ngu=$ZF)"
 n=0
 while true; do
   if [ "$WATCH" != 1 ]; then sd "$(getprop sys.shutdown.requested)" || { [ -n "$CBG_ONCE" ] || sleep 5; }; fi
   if [ $((n % 60)) -eq 0 ]; then
-    cap; keep_adb; keep_lan_adb; usb_fix
+    cap; keep_adb; keep_lan_adb; usb_fix; hide_root_apps
     if [ "$WATCH" = 1 ]; then
       w=$(cat $WF 2>/dev/null)
       if [ -z "$w" ] || ! grep -q cbguard /proc/$w/cmdline 2>/dev/null; then lg "tien trinh canh tat nguon da dung -> chay lai"; start_watch; fi
@@ -976,6 +1018,151 @@ def guard_script(perf_pct=PERF_PCT, model: str = "") -> str:
     pct = max(50, min(100, pct))
     rb = "reboot,recovery" if model_root_via_recovery(model) else "reboot,cbguard"
     return _GUARD_SH.replace("__VER__", GUARD_VER).replace("__PCT__", str(pct)).replace("__RB__", rb)
+
+
+_INTEGRITY_PROPS_SH = """#!/system/bin/sh
+# cb_integrity 14.12e (CloudBlue) - che thuoc tinh mo khoa bootloader / Knox o giai doan post-fs-data (truoc Play Services & game)
+command -v resetprop >/dev/null 2>&1 || exit 0
+resetprop -n ro.boot.verifiedbootstate green 2>/dev/null
+resetprop -n ro.boot.veritymode enforcing 2>/dev/null
+resetprop -n ro.boot.vbmeta.device_state locked 2>/dev/null
+resetprop -n ro.boot.flash.locked 1 2>/dev/null
+resetprop -n ro.boot.warranty_bit 0 2>/dev/null
+resetprop -n ro.warranty_bit 0 2>/dev/null
+resetprop -n ro.vendor.boot.warranty_bit 0 2>/dev/null
+resetprop -n ro.vendor.warranty_bit 0 2>/dev/null
+resetprop -n ro.is_ever_orange 0 2>/dev/null
+resetprop -n sys.oem_unlock_allowed 0 2>/dev/null
+[ "$(getprop ro.build.tags)" = "test-keys" ] && resetprop -n ro.build.tags release-keys 2>/dev/null
+[ "$(getprop ro.build.type)" = "userdebug" ] && resetprop -n ro.build.type user 2>/dev/null
+exit 0
+"""
+
+
+def integrity_props_script() -> str:
+    """14/12e · Hàm thuần: nội dung /data/adb/post-fs-data.d/cb_integrity.sh che bootloader/Knox cho Play Integrity."""
+    return _INTEGRITY_PROPS_SH
+
+
+def build_zygisk_denylist_cmds(hide_pkgs=(), unhide_pkgs=(), pif_installed: bool = True) -> list:
+    """14/12e · Hàm thuần: dựng lệnh bật Zygisk + Enforce DenyList + thêm/gỡ app trên Magisk.
+    Lưu ý theo tài liệu PlayIntegrityFork: khi PIFork đang cài, KHÔNG đưa com.google.android.gms vào Enforce DenyList
+    để hook Zygisk của PIFork nạp được vào com.google.android.gms.unstable."""
+    cmds = [
+        _magisk_sql_cmd("REPLACE INTO settings (key,value) VALUES('zygisk',1)"),
+        _magisk_sql_cmd("REPLACE INTO settings (key,value) VALUES('denylist',1)"),
+        "su -c 'magisk --denylist enable 2>/dev/null; true'",
+    ]
+    if pif_installed:
+        cmds.append("su -c 'magisk --denylist rm com.google.android.gms 2>/dev/null; true'")
+    skip = {"com.topjohnwu.magisk", LAUNCHER_PKG, "vn.cloudblue.realguard", "vn.cloudblue.xoay", "com.google.android.gms"}
+    for pk in sorted({str(x).strip() for x in (unhide_pkgs or ()) if _PKG_RE.match(str(x or "").strip())}):
+        cmds.append(f"su -c 'magisk --denylist rm {pk} 2>/dev/null; true'")
+    for pk in sorted({str(x).strip() for x in (hide_pkgs or ()) if _PKG_RE.match(str(x or "").strip()) and str(x).strip() not in skip}):
+        cmds.append(f"su -c 'magisk --denylist add {pk} 2>/dev/null; true'")
+    return cmds
+
+
+def parse_integrity_status(out: str) -> dict:
+    """14/12e · Hàm thuần: đọc kết quả lệnh kiểm tra trạng thái ẩn root / Play Integrity trên máy thật."""
+    kv = {}
+    for ln in (out or "").splitlines():
+        if "=" in ln:
+            k, v = ln.split("=", 1)
+            kv[k.strip()] = v.strip()
+    zygisk = kv.get("ZYGISK") == "1"
+    denylist = kv.get("DENYLIST") == "1"
+    pif_inst = kv.get("PIF") == "1"
+    pif_ver = kv.get("PIF_VER", "")
+    pif_fp = kv.get("PIF_FP") == "1"
+    props_sh = kv.get("PROPS_SH") == "1"
+    vb = kv.get("VB", "")
+    wb = kv.get("WB", "")
+    issues = []
+    if not zygisk:
+        issues.append("Magisk chưa bật Zygisk (cần bật để chạy PlayIntegrityFork & ẩn root)")
+    if not denylist:
+        issues.append("Magisk chưa bật Enforce DenyList (app/game vẫn thấy mount root)")
+    if not pif_inst:
+        issues.append("Chưa cài module PlayIntegrityFork (Play Integrity không đạt DEVICE)")
+    elif not pif_fp:
+        issues.append("PlayIntegrityFork chưa có custom.pif.prop / custom.pif.json (cần chạy autopif)")
+    if not props_sh or (vb and vb != "green") or (wb and wb not in ("0", "")):
+        issues.append(f"Thuộc tính bootloader/Knox đang lộ (verifiedbootstate={vb or '?'}, warranty_bit={wb or '?'})")
+    return {
+        "zygisk": zygisk,
+        "denylist": denylist,
+        "pif_installed": pif_inst,
+        "pif_ver": pif_ver,
+        "pif_fp": pif_fp,
+        "props_script": props_sh,
+        "verified_boot": vb,
+        "warranty_bit": wb,
+        "ok": len(issues) == 0,
+        "issues": issues,
+    }
+
+
+def _pif_zip_ok(data: bytes) -> bool:
+    if not data or len(data) < 20000:
+        return False
+    try:
+        import io, zipfile
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            names = set(z.namelist())
+            return "module.prop" in names
+    except Exception:
+        return False
+
+
+def pif_fetch(dirs, get=None, log=None) -> str:
+    """14/12e · Tìm hoặc tải cache PlayIntegrityFork.zip (osm0sis/PlayIntegrityFork) vào thư mục kho-app. Trả đường dẫn hoặc ''."""
+    dirs = [d for d in (dirs or ()) if d]
+    for d in dirs:
+        for fn in ("PlayIntegrityFork.zip", "PlayIntegrityFork-v19.zip", "playintegrityfix.zip"):
+            p = os.path.join(d, fn)
+            try:
+                if os.path.isfile(p) and _pif_zip_ok(open(p, "rb").read()):
+                    return p
+            except OSError:
+                pass
+    if not dirs:
+        return ""
+    if get is None:
+        def get(u, timeout=60):
+            import urllib.request
+            req = urllib.request.Request(u, headers={"User-Agent": "CloudBlue-PIF"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+    urls = list(PIF_GH_URLS)
+    try:
+        import json as _js
+        rel = _js.loads(get(PIF_GH_API, 20).decode("utf-8", "replace"))
+        for a in rel.get("assets") or ():
+            du = a.get("browser_download_url") or ""
+            if du.lower().endswith(".zip") and "playintegrityfork" in (a.get("name") or "").lower():
+                if du not in urls:
+                    urls.insert(0, du)
+    except Exception:
+        pass
+    dst_dir = dirs[0]
+    os.makedirs(dst_dir, exist_ok=True)
+    dst = os.path.join(dst_dir, "PlayIntegrityFork.zip")
+    for u in urls:
+        try:
+            b = get(u, 90)
+            if _pif_zip_ok(b):
+                tmp = dst + ".tmp"
+                with open(tmp, "wb") as f:
+                    f.write(b)
+                os.replace(tmp, dst)
+                if log:
+                    log(f"[realphone] đã tải PlayIntegrityFork ({len(b)} B) → {dst}")
+                return dst
+        except Exception as e:
+            if log:
+                log(f"[realphone] tải PlayIntegrityFork ({u[:60]}): {e}")
+    return ""
 
 
 def parse_guard_status(out: str) -> dict:
@@ -1969,6 +2156,10 @@ class Dev:
         if rooted:
             magisk_locked, _ = self._magisk_lockdown(clear_policies=True)
             guard = self.install_guard()          # 05/12 15:01: chặn tắt nguồn · CPU/GPU ≤ 85% · giữ Gỡ lỗi USB · chặn khôi phục gốc
+            try:
+                self.install_integrity_props(force=False)   # 14/12e: che bootloader/Knox (bỏ qua nếu đã có đúng bản)
+            except Exception as e:
+                self.log(f"[realphone] cài cb_integrity: {e}")
 
         # 3c. 05/12c · H1: tắt hết loa + rung của máy thật (chỉ phát tiếng qua máy khách)
         muted = self.mute(full=True) if MUTE_ON else False
@@ -2322,3 +2513,109 @@ class Dev:
             timeout=20,
         )
         return "LAN_OK" in (out or "")
+
+    def install_integrity_props(self, force: bool = True) -> bool:
+        """14/12e · Cài /data/adb/post-fs-data.d/cb_integrity.sh + chạy ngay để che bootloader/Knox qua resetprop."""
+        if not self.has_root():
+            return False
+        if not force:
+            _, chk = self._sh(f"su -c '[ -x {INTEGRITY_PROPS_DEV} ] && grep -q \"cb_integrity 14.12e\" {INTEGRITY_PROPS_DEV} 2>/dev/null && echo CUR_OK'", timeout=15)
+            if "CUR_OK" in (chk or ""):
+                return True
+            if self.guard_status().get("alive") and self.guard_status().get("ver") == GUARD_VER:
+                return True
+        b64 = base64.b64encode(integrity_props_script().encode("utf-8")).decode("ascii")
+        _, out = self._sh(
+            f"su -c 'mkdir -p /data/adb/post-fs-data.d && echo {b64} | base64 -d > {INTEGRITY_PROPS_DEV} "
+            f"&& chmod 755 {INTEGRITY_PROPS_DEV} && sh {INTEGRITY_PROPS_DEV} && echo CBINT_OK'",
+            timeout=25,
+        )
+        return "CBINT_OK" in (out or "")
+
+    def integrity_status(self) -> dict:
+        """14/12e · Đọc trạng thái ẩn root + Play Integrity trên máy thật."""
+        if not self.has_root():
+            return {"ok": False, "rooted": False, "issues": ["máy chưa có quyền root (Magisk)"]}
+        cmd = (
+            "su -c '"
+            "echo ZYGISK=$(magisk --sqlite \"SELECT value FROM settings WHERE key=\\\"zygisk\\\"\" 2>/dev/null | sed -n \"s/.*value=//p\" | head -1); "
+            "echo DENYLIST=$(magisk --sqlite \"SELECT value FROM settings WHERE key=\\\"denylist\\\"\" 2>/dev/null | sed -n \"s/.*value=//p\" | head -1); "
+            f"if [ -d {PIF_MOD_DIR} ] && [ ! -f {PIF_MOD_DIR}/disable ]; then echo PIF=1; "
+            f"echo PIF_VER=$(sed -n \"s/^version=//p\" {PIF_MOD_DIR}/module.prop 2>/dev/null | head -1); "
+            f"if [ -s {PIF_MOD_DIR}/custom.pif.prop ] || [ -s {PIF_MOD_DIR}/custom.pif.json ] || [ -s {PIF_MOD_DIR}/pif.prop ] || [ -s {PIF_MOD_DIR}/pif.json ]; then echo PIF_FP=1; else echo PIF_FP=0; fi; "
+            "else echo PIF=0; echo PIF_FP=0; fi; "
+            f"[ -x {INTEGRITY_PROPS_DEV} ] && echo PROPS_SH=1 || echo PROPS_SH=0; "
+            "echo VB=$(getprop ro.boot.verifiedbootstate); echo WB=$(getprop ro.boot.warranty_bit)'"
+        )
+        _, out = self._sh(cmd, timeout=25)
+        st = parse_integrity_status(out)
+        st["rooted"] = True
+        return st
+
+    def setup_integrity(self, pif_zip: str = "", push_fn=None, run_autopif: bool = True, clear_gms: bool = False) -> dict:
+        """14/12e · Cài trọn bộ ẩn root + vượt xác minh thiết bị (Play Integrity) cho máy thật đã root:
+        1. Cài + chạy ngay /data/adb/post-fs-data.d/cb_integrity.sh (resetprop che bootloader/Knox).
+        2. Bật Magisk Zygisk + Enforce DenyList + đưa toàn bộ app/game chưa cấp root vào DenyList (trừ com.google.android.gms khi có PIFork).
+        3. Cài module PlayIntegrityFork (nếu có pif_zip + push_fn) + chạy autopif4.sh/autopif2.sh + killpi.sh."""
+        if not self.has_root():
+            return {"ok": False, "needs_reboot": False, "msg": "Máy thật chưa có quyền root (Magisk)."}
+        before = self.integrity_status()
+        props_ok = self.install_integrity_props()
+        pif_installed = bool(before.get("pif_installed"))
+        newly_installed_pif = False
+        if pif_zip and push_fn and os.path.isfile(pif_zip):
+            rzip = "/data/local/tmp/cb_pif.zip"
+            try:
+                push_fn(pif_zip, rzip, 90)
+                _, mo = self._sh(f"su -c 'magisk --install-module {rzip} 2>&1; rm -f {rzip}'", timeout=60)
+                if "done" in (mo or "").lower() or "success" in (mo or "").lower() or "reboot" in (mo or "").lower() or "playintegrity" in (mo or "").lower():
+                    pif_installed = True
+                    newly_installed_pif = True
+                else:
+                    self.log(f"[realphone] cài PlayIntegrityFork: {(mo or '')[:160]}")
+            except Exception as e:
+                self.log(f"[realphone] đẩy PlayIntegrityFork lỗi: {e}")
+        # Lấy danh sách app bên thứ 3 CHƯA được cấp quyền root để đưa vào DenyList
+        _, out_3 = self._sh("pm list packages -U -3", timeout=25)
+        _, out_pol = self._sh(_magisk_sql_cmd(f"SELECT uid FROM policies WHERE policy={MAGISK_POLICY_ALLOW} AND uid >= 10000"), timeout=15)
+        allow_uids = set(parse_magisk_uids(out_pol))
+        hide_pkgs = []
+        unhide_pkgs = []
+        for raw in (out_3 or "").splitlines():
+            m = re.match(r"^\s*package:(\S+)\s+uid:(\d+)", raw)
+            if not m:
+                continue
+            pk, u = m.group(1).strip(), int(m.group(2))
+            if u in allow_uids:
+                unhide_pkgs.append(pk)
+            else:
+                hide_pkgs.append(pk)
+        for cmd in build_zygisk_denylist_cmds(hide_pkgs, unhide_pkgs, pif_installed=pif_installed):
+            self._sh(cmd, timeout=20)
+        autopif_ok = False
+        if pif_installed and run_autopif:
+            _, ao = self._sh(
+                f"su -c 'D={PIF_MOD_DIR}; "
+                "[ -f $D/autopif4.sh ] && sh $D/autopif4.sh 2>&1 || { [ -f $D/autopif2.sh ] && sh $D/autopif2.sh 2>&1; }; "
+                "[ -f $D/killpi.sh ] && sh $D/killpi.sh 2>&1; echo AUTOPIF_DONE'",
+                timeout=60,
+            )
+            autopif_ok = "AUTOPIF_DONE" in (ao or "")
+        if clear_gms:
+            self._sh("pm clear com.android.vending; pm clear com.google.android.gms", timeout=40)
+        needs_reboot = (not before.get("zygisk")) or newly_installed_pif
+        msg = (
+            f"Đã bật ẩn root & Play Integrity (resetprop={'OK' if props_ok else 'lỗi'} · Zygisk+DenyList cho {len(hide_pkgs)} app"
+            + (f" · PlayIntegrityFork={'OK' if pif_installed else 'chưa cài'}" if pif_installed or pif_zip else "")
+            + (" · đã cập nhật vân tay Play Integrity" if autopif_ok else "")
+            + ("). Khởi động lại máy 1 lần để Zygisk & PlayIntegrityFork có hiệu lực!" if needs_reboot else ").")
+        )
+        return {
+            "ok": True,
+            "props_ok": props_ok,
+            "pif": pif_installed,
+            "autopif": autopif_ok,
+            "hidden_count": len(hide_pkgs),
+            "needs_reboot": needs_reboot,
+            "msg": msg,
+        }
