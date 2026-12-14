@@ -219,6 +219,8 @@ jobs:
         run: python3 .github/win-check/test_1412n_all.py
       - name: "14/12o — #179–#183 Ép root máy thật (adb root vá boot / recovery / chẩn đoán Box P30) · Ẩn root Zygisk-Assistant + PIFork sửa lỗi vào game · Admin Máy thật tìm khách/email đủ tính năng như CloudPhone"
         run: python3 .github/win-check/test_1412o_all.py
+      - name: "15/12a — #184 Sửa triệt để máy thật liệt cảm ứng lặp lại & văng game (real_touch_screen · lọc MOVE mồ côi · tắt dfix/gfx_watch · chống Phantom Process Killer/Doze/GOS · giãn ADB máy đang thuê · play.html web-3.68)"
+        run: python3 .github/win-check/test_1512a_real_touch_crash.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod

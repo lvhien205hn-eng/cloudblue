@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121414 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121501 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -18,6 +18,11 @@
 #  Web thẳng:   trình duyệt (web, iPhone) nối THẲNG vào chính cổng TLS của app: wss://dN.<miền>:STREAM_PORT/v2/stream —
 #               SNI dN.<miền> → chứng chỉ Let's Encrypt (tự xin / gia hạn bằng mã Cloudflare CF_DNS_TOKEN), tên tự trỏ IP nhà
 #               mạng; app nối bằng IP vẫn chứng chỉ tự ký cũ. Bật 1 lần: python bluestream.py --webdirect — bản 11/12b
+#  15/12a · #184: máy thật (Exynos 9810 / Samsung S9/S10 / Box P30) hết liệt cảm ứng lặp lại & giảm văng game:
+#               (1) real_touch_screen(): giữ đúng kích thước màn hình gốc (KHÔNG cắt & ~7 trên máy thật như 1080x2220 → 2216 làm scrcpy bỏ hết cú chạm & hạ xuống input lặp vô hạn) ·
+#               (2) tắt dfix (dumpsys activity sau mọi cú chạm) & _gfx_watch (screencap 35MB) cho máy thật ·
+#               (3) phát hiện chết scrcpy control socket tức thì ở _reader + retry nhanh 0.8–6s + chống gói MOVE mồ côi từ in_fast & chống ngón dính ·
+#               (4) giãn khoảng restart_video tối thiểu 8s cho máy thật khi không có lệnh tại chỗ (tránh tạo/huỷ VirtualDisplay dồn dập gây EGL_CONTEXT_LOST văng game).
 # 14/12b · #145/#146: đo thực tế máy thật S25 Ultra 5G Viettel → khắc phục triệt để 4 nguyên nhân lag di động so với Wi-Fi:
 #               (1) cbrtc 14.12b: rải khung khoá I-frame êm (paceKeySpread ≤ 35 Mbps · lô 2 gói · ≤ 45 ms, chống burst 200+ Mbps làm trạm 4G/5G rớt gói) +
 #               giãn báo R_CONG "pli" ≥ 4 giây & đặt lại pliAt (diệt tận gốc vòng xoáy hạ 19 Mbps → 180 kbps dù băng thông ước lượng 30 Mbps) ·
@@ -3296,6 +3301,20 @@ def fix_displays(serial):
         return []
 
 
+def real_touch_screen(nat, vw, vh):
+    """15/12a · #184: Kích thước màn hình CHUẨN gửi cho scrcpy-server 2.4 trên ĐT THẬT.
+       Samsung S9/S9+/Note9 (Exynos 9810, 1080x2220) và nhiều máy thật (1080x2340…) có cạnh không chia hết cho 8:
+       nếu cắt `& ~7` (2220→2216), scrcpy-server 2.4 báo 'Ignore touch event, it was generated for a different device size',
+       bỏ toàn bộ cú chạm rồi rơi xuống lệnh input chậm lặp đi lặp lại. Có `nat` → giữ nguyên (w, h) chính xác theo hướng hiện tại."""
+    vw, vh = int(vw or 720), int(vh or 1280)
+    if nat and len(nat) >= 2 and int(nat[0] or 0) > 0 and int(nat[1] or 0) > 0:
+        w, h = int(nat[0]), int(nat[1])
+        if (vw > vh) != (w > h):
+            w, h = h, w
+        return w, h
+    return vw, vh
+
+
 class Control:
     """Chạm / phím / chữ → máy Android qua scrcpy-server 2.4 (chỉ điều khiển). Mọi lệnh đi qua 1 hàng đợi + 1 luồng gửi
        (không bao giờ chặn vòng chính), giữ đúng thứ tự; chữ có dấu dán qua bộ nhớ copy và chờ máy dán xong rồi mới gửi tiếp."""
@@ -3316,6 +3335,7 @@ class Control:
         self.lw = {}; self.tw = {}; self.tiv = 0.007; self.n_pace = 0                            # 12/12j · #127: giờ gửi lệnh trước của từng ngón · nhịp tới
         self.rot_t = 0.0                                                                        # 12/12j · #127: lúc thấy máy đang xoay (hình chưa kịp xoay theo)
         self.last_clip = ""; self._clip_seq = 0                                                 # 14/12j · #159: nhớ nội dung clipboard mới nhất của máy để trả về ngay khi khách bấm Copy từ máy
+        self._real_down = {}; self._ctl_eof_t = 0.0                                             # 15/12a · #184: theo dõi ngón đang nhấn & tự nối lại tức thì trên máy thật
 
     # ---------- khởi động (luồng nền) ----------
     def start(self):
@@ -3399,17 +3419,22 @@ class Control:
         threading.Thread(target=self._retry_loop, daemon=True).start()
 
     def _retry_loop(self):
-        delay = 2.0
+        _is_real = getattr(self, "real", False)
+        delay = 0.8 if _is_real else 2.0
+        max_delay = 6.0 if _is_real else 20.0
+        mul = 1.5 if _is_real else 2.0
         try:
             while not self.dead and self.mode == "input":
-                time.sleep(delay); delay = min(delay * 2, 20.0)
+                time.sleep(delay); delay = min(delay * mul, max_delay)
                 if self.dead: break
                 try:
                     if not adb_ready(self.serial, 10): continue
                     if not self.nat: self.nat = device_size(self.serial); self.nat_t = time.time()
                     self._open_scrcpy()
                     if self.dead: break
-                    with self.tlock: self.held.clear(); self.active.clear()
+                    with self.tlock:
+                        self.held.clear(); self.active.clear()
+                        if getattr(self, "_real_down", None) is not None: self._real_down.clear()
                     self.mode = "scrcpy"; self.down.clear(); self.lw.clear(); self.tw.clear()
                     log(f"  [điều khiển {self.serial}] đã nối lại scrcpy → chạm nhanh trở lại")
                     self._clipn_off()
@@ -3501,12 +3526,23 @@ class Control:
                 else: break
         except Exception:
             pass
+        if getattr(self, "real", False) and not self.dead:
+            # 15/12a · #184: scrcpy control trên máy thật đóng đột ngột (adbd/LMK) → phát hiện tức thì ở _reader để nối lại ngay thay vì chờ sendall() báo lỗi chậm
+            with self.lock:
+                still_cur = (self.sock is s and self.mode == "scrcpy")
+            if still_cur:
+                self._ctl_eof_t = time.time()
+                log(f"  [điều khiển {self.serial}] kênh scrcpy control vừa đóng → nối lại ngay")
+                self._cleanup(keep_queue=True); self.mode = "input"; self._kick_retry()
 
     def _cleanup(self, keep_queue=False):
         """Dọn scrcpy-server + adb forward + socket ĐANG có (gọi nhiều lần không sao)."""
         with self.lock:
             s, p, fp = self.sock, self.proc, self.fport
             self.sock = None; self.proc = None; self.fport = None
+        if getattr(self, "real", False) and getattr(self, "_real_down", None) is not None:
+            with self.tlock:
+                self._real_down.clear()
         try:
             if s: s.close()
         except Exception: pass
@@ -3658,6 +3694,8 @@ class Control:
         vw, vh = self.vw or 720, self.vh or 1280
         if not self.nat and time.time() - self.nat_t > 3 and not SELFTEST:
             self.nat_t = time.time(); threading.Thread(target=self._nat_bg, daemon=True).start()
+        if getattr(self, "real", False):
+            return real_touch_screen(self.nat, vw, vh)
         w, h = self.nat if self.nat and min(self.nat) > 0 else (vw, vh)
         if (vw > vh) != (w > h): w, h = h, w
         return w & ~7, h & ~7
@@ -3712,6 +3750,22 @@ class Control:
                 if still and dur < 400 + TAP_HOLD * 1000: self._shell(f"input tap {x} {y}")      # nhả tay tới trễ vì mạng → vẫn là bấm
                 else: self._shell(f"input swipe {x0} {y0} {x} {y} {max(80, min(dur, 1500))}")
             return
+        if getattr(self, "real", False):
+            # 15/12a · #184: máy thật chống MOVE mồ côi từ kênh UDP in_fast (đến sau UP) & tự nhả ngón cũ nếu UP bị rớt trước khi nhận DOWN mới
+            if not hasattr(self, "_real_down"): self._real_down = {}
+            with self.tlock:
+                if action == 2 and pointer not in self._real_down:
+                    return
+                if action == 0:
+                    prev = self._real_down.get(pointer)
+                    if prev is not None:
+                        px0, py0, _ = prev
+                        self._send_t(self._pkt(1, pointer, min(w - 1, px0), min(h - 1, py0), w, h), 1, pointer)
+                    self._real_down[pointer] = (x, y, time.monotonic())
+                elif action == 2:
+                    self._real_down[pointer] = (x, y, time.monotonic())
+                elif action == 1:
+                    self._real_down.pop(pointer, None)
         if action == 0: self.dpos[pointer] = (x, y, time.monotonic())
         elif action == 1:
             d = self.dpos.pop(pointer, None)
@@ -5555,7 +5609,7 @@ class Session:
             except Exception: pass
         if not self.is_preview:
             self._silence_start_bg()                         # 05/12d: im loa TRƯỚC khi bật tiếng (cả phiên cũ không xin tiếng)
-        self.ctl = Control(self.serial, self._on_clip, dfix=not self.a9, real=bool(self.phone.get("real")))
+        self.ctl = Control(self.serial, self._on_clip, dfix=(not self.a9 and not bool(self.phone.get("real"))), real=bool(self.phone.get("real")))
         threading.Thread(target=self.ctl.start, daemon=True).start()
         try:
             w, h = await self._first_video()
@@ -5590,7 +5644,7 @@ class Session:
         if IME_WATCH and not self.is_preview and not (getattr(self, "phone", None) or {}).get("real"): wel["ime"] = 1   # 14/12l · #168: máy thật giữ bàn phím ảo trên máy, không bật bàn phím khách đè lên
         self._t_wel = time.time()
         self.link.send_nowait(S_WELCOME, json.dumps(wel, ensure_ascii=False).encode())
-        if GFX_CHECK and not self.is_preview:                  # 28/11b: canh màn thật bị vẽ hỏng (luồng nền, tự dừng khi phiên đóng)
+        if GFX_CHECK and not self.is_preview and not (self.phone or {}).get("real"):   # 28/11b (15/12a: tắt cho máy thật — tránh chụp screencap 35MB qua USB ADB gây giật/OOM game)
             threading.Thread(target=self._gfx_watch, daemon=True).start()
         aud_task = None
         if self.want_audio and not self.is_preview:            # 05/12c · H: bật luồng tiếng tách riêng (không bao giờ kéo chết luồng hình)
@@ -5677,7 +5731,7 @@ class Session:
         s = f"127.0.0.1:{self.phone['port']}"
         if s == self.serial: return
         self.serial = s
-        old, self.ctl = self.ctl, Control(self.serial, self._on_clip, dfix=not getattr(self, "a9", False), real=bool(self.phone.get("real")))
+        old, self.ctl = self.ctl, Control(self.serial, self._on_clip, dfix=(not getattr(self, "a9", False) and not bool(self.phone.get("real"))), real=bool(self.phone.get("real")))
         threading.Thread(target=self.ctl.start, daemon=True).start()
         if old: threading.Thread(target=old.stop, daemon=True).start()
         if self.src:
@@ -6461,7 +6515,8 @@ class Session:
                 if not self.is_preview and getattr(self.enc, "enc", "") == "scrcpy": self._fps_watch()
                 if getattr(self, "_aud_retry_at", 0.0) and time.time() >= self._aud_retry_at and not self._aud_starting and not self._aud_off_sent:
                     self._aud_retry_at = 0.0; threading.Thread(target=self._audio_start_bg, daemon=True).start()
-                if self.restart_req and time.time() - self.last_restart > 1.0:
+                _min_rs = 8.0 if ((self.phone or {}).get("real") and self.restart_req in ("key", "quality") and not self._kcmd()) else 1.0
+                if self.restart_req and time.time() - self.last_restart > _min_rs:
                     rq = self.restart_req; self.restart_req = None
                     down = rq == "quality" and self.kbps_cur is not None and int(self.kbps_cur) < int(self.kbps or 0)
                     if not (rq == "quality" and self._rate_live(defer=down)): await self.restart_video()     # 06/12g: chỉ đổi bitrate → tại chỗ
