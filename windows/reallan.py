@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121414
+# cb-gen: 2026121502
 """
 reallan.py — 14/12d · Tích hợp kết nối LAN (OTG / Ethernet / ADB TCP-IP) cho Box Phone Farm P30 (CloudBlue Máy Thật).
 
@@ -29,7 +29,7 @@ import sys
 import threading
 import time
 
-REALLAN_VER = "14/12n"
+REALLAN_VER = "15/12b"
 WIN = os.name == "nt"
 NW = 0x08000000 if WIN else 0
 
@@ -173,8 +173,14 @@ def lan_cfg(cfg=None) -> dict:
     subnets = [x.strip() for x in re.split(r"[,;\n]+", str(c.get("REAL_LAN_SUBNETS") or "")) if x.strip()]
     hosts = [x.strip() for x in re.split(r"[,;\n]+", str(c.get("REAL_LAN_HOSTS") or "")) if x.strip()]
 
+    emu = str(c.get("EMU") or "").strip().lower()
+    is_mc = str(c.get("MAY_CHINH") or "").strip().lower() in ("1", "true", "yes", "on")
+    # 15/12b · #186/#187: Chỉ tự bật quét Box P30 LAN trên máy chủ máy thật (EMU=none hoặc chưa khai EMU, không phải MAY_CHINH).
+    # Máy chủ CloudPhone (EMU=mumu/ld/memu) chung mạng LAN 192.168.1.0/24 KHÔNG tự quét cổng 5555 để tránh tranh chấp ADB & tạo hàng loạt unauthorized với máy chủ máy thật (trừ khi ghi rõ REAL_LAN=1).
+    default_on = (not emu or emu == "none") and (not is_mc)
+
     return {
-        "on": _bool("REAL_LAN", True),
+        "on": _bool("REAL_LAN", default_on),
         "subnets": subnets,
         "hosts": hosts,
         "ports": ports,
@@ -1110,6 +1116,30 @@ def list_unified(adb_exe: str = None, home: str = None, cfg=None, map_path: str 
     return unified
 
 
+def disconnect_lan_targets(adb_exe: str = None, home: str = None, run_fn=None, only_states=None) -> list:
+    """15/12b · #186/#187 · Ngắt các kết nối ADB LAN (IP:port mạng nội bộ, KHÔNG BAO GIỜ đụng 127.0.0.1/localhost/emulator-* hay USB).
+    Dùng trên máy chủ CloudPhone (EMU!=none) khi tắt REAL_LAN để gỡ các máy Box P30 từng nối nhầm, tránh tranh chấp cổng 5555 với máy chủ máy thật.
+    """
+    run = run_fn or _default_adb_run(adb_exe or default_adb_exe(home), home)
+    code, out = run(["devices", "-l"], timeout=12)
+    if code != 0:
+        return []
+    allow = set(only_states) if only_states else None
+    dropped = []
+    for r in parse_adb_devices(out):
+        if r.get("via") != "lan" or not is_lan_target(r.get("target")):
+            continue
+        if allow is not None and r.get("state") not in allow:
+            continue
+        tgt = r["target"]
+        try:
+            run(["disconnect", tgt], timeout=6)
+            dropped.append(tgt)
+        except Exception:
+            pass
+    return dropped
+
+
 def scan_and_connect(cfg=None, adb_exe: str = None, home: str = None, full: bool = True,
                      extra_specs=(), run_fn=None, probe_fn=None, log=None) -> dict:
     """Quét mạng LAN (Box P30) tìm các máy mở cổng ADB TCP (5555...) và gọi `adb connect`.
@@ -1161,12 +1191,16 @@ def scan_and_connect(cfg=None, adb_exe: str = None, home: str = None, full: bool
                     opened = sorted(set(opened) | set(extra_open), key=lambda x: (tuple(int(o) for o in x[0].split(".")), x[1]))
         except Exception:
             pass
-    already, connected, failed = [], [], []
+    already, connected, failed, unauth = [], [], [], []
     to_connect = []
     for ip_s, p in opened:
         tgt = f"{ip_s}:{p}"
-        if cur_rows.get(tgt) == "device":
+        st_cur = cur_rows.get(tgt)
+        if st_cur == "device":
             already.append(tgt)
+        elif st_cur == "unauthorized":
+            # 15/12b: Không spam adb connect liên tục lên máy đang unauthorized (vừa vô ích vừa dễ đánh văng phiên của máy chủ khác)
+            unauth.append(tgt)
         else:
             to_connect.append(tgt)
 
@@ -1198,6 +1232,7 @@ def scan_and_connect(cfg=None, adb_exe: str = None, home: str = None, full: bool
         "open": [f"{ip}:{p}" for ip, p in opened],
         "connected": connected,
         "already": already,
+        "unauth": unauth,
         "failed": failed,
         "adapters": adapters,
     }
@@ -1316,14 +1351,56 @@ def diagnose_box_p30(home: str = None, cfg=None, adb_exe: str = None, arm_tcpip:
 
     ads = detect_local_adapters()
     coms = detect_p30_serial_ports()
+
+    # 15/12b · #186/#187: Không quét / adb connect Box P30 LAN trên máy chủ CloudPhone (EMU!=none) hoặc khi REAL_LAN=0
+    # để tránh tranh chấp cổng 5555 và gây hàng loạt unauthorized với máy chủ Máy Thật (vd: Server 18 / win93).
+    if not lc["on"]:
+        emu_name = str((cfg or {}).get("EMU") or "").strip()
+        dropped = disconnect_lan_targets(adb_exe=adb, home=home, run_fn=run)
+        if dropped:
+            log_fn(f"[reallan] 🧹 đã ngắt {len(dropped)} kết nối Box P30 LAN thừa trên máy chủ CloudPhone này để không tranh chấp với máy chủ Máy Thật.")
+        summary = (
+            f"⛔ Máy chủ này đang tắt quét Box P30 LAN"
+            + (f" (đây là máy chủ CloudPhone EMU={emu_name})" if emu_name and emu_name.lower() != "none" else " (REAL_LAN=0)")
+            + (f" · đã tự gỡ {len(dropped)} kết nối LAN thừa." if dropped else ".")
+        )
+        action = (
+            "Hãy chọn đúng máy chủ Máy Thật ở danh sách trên (máy chủ có EMU=none, vd: Server 18-- phone that / win93) rồi bấm lại "
+            "🌐 Kiểm tra & Bật Box P30 LAN! (Chỉ thêm REAL_LAN=1 vào cloudphone.conf nếu thực sự muốn máy chủ này quản lý Box P30 LAN)."
+        )
+        return {
+            "ok": True,
+            "lan_disabled": True,
+            "disconnected": dropped,
+            "adapters": ads,
+            "com_ports": coms,
+            "scan": {"scanned": 0, "arp_count": 0, "open": [], "connected": [], "already": [], "unauth": [], "failed": [], "adapters": ads},
+            "online": 0, "usb": 0, "lan": 0, "eth0": 0, "wifi": 0, "no_net": 0,
+            "unauthorized": 0, "offline": 0, "tcpip_ready": 0, "port": port,
+            "summary": summary,
+            "action": action,
+            "items": [],
+        }
+
     scan = scan_and_connect(cfg=cfg, adb_exe=adb, home=home, full=True, run_fn=run, log=log_fn)
     devs = list_unified(adb_exe=adb, home=home, cfg=cfg, run_fn=run)
 
     items = []
-    usb_n = lan_n = eth_n = wifi_n = nonet_n = tcp_ready_n = 0
+    usb_n = lan_n = eth_n = wifi_n = nonet_n = tcp_ready_n = unauth_n = offline_n = 0
     for sr, d in sorted(devs.items()):
         if d.get("state") != "device":
-            items.append({"serial": sr, "model": d.get("model", ""), "via": d.get("via", "usb"), "state": d.get("state", ""), "net_via": "offline"})
+            st_d = str(d.get("state") or "offline")
+            if st_d == "unauthorized":
+                unauth_n += 1
+            else:
+                offline_n += 1
+            items.append({
+                "serial": sr,
+                "model": d.get("model", ""),
+                "via": d.get("via", "usb"),
+                "state": st_d,
+                "net_via": "unauthorized" if st_d == "unauthorized" else "offline",
+            })
             continue
         tgt = d.get("target") or sr
         via = d.get("via") or "usb"
@@ -1361,8 +1438,19 @@ def diagnose_box_p30(home: str = None, cfg=None, adb_exe: str = None, arm_tcpip:
 
     online_n = sum(1 for x in items if x.get("state") == "device")
     if eth_n > 0:
-        summary = f"✅ Box P30 LAN hoạt động: {eth_n}/{online_n} máy đã nhận dây LAN (eth0) · ADB LAN: {lan_n} · ADB USB: {usb_n}"
-        action = ""
+        extra_st = []
+        if offline_n > 0:
+            extra_st.append(f"offline: {offline_n}")
+        if unauth_n > 0:
+            extra_st.append(f"unauthorized: {unauth_n}")
+        summary = (
+            f"✅ Box P30 LAN hoạt động: {eth_n}/{online_n} máy đã nhận dây LAN (eth0) · ADB LAN: {lan_n} · ADB USB: {usb_n}"
+            + (f" · {', '.join(extra_st)}" if extra_st else "")
+        )
+        action = (
+            f"Còn {offline_n} máy đang offline — nếu máy vừa khởi động lại (chưa root), cắm tạm USB để mở lại ADB 5555 hoặc kiểm tra trùng IP DHCP trong Router."
+            if offline_n > 0 else ""
+        )
     elif online_n > 0 and usb_n > 0:
         summary = (
             f"⚡ Đã mở sẵn ADB LAN cổng {port} cho {tcp_ready_n}/{online_n} máy (ADB USB: {usb_n} · ADB LAN: {lan_n} · eth0: 0 · Wi-Fi: {wifi_n} · mất mạng: {nonet_n}). "
@@ -1371,6 +1459,15 @@ def diagnose_box_p30(home: str = None, cfg=None, adb_exe: str = None, arm_tcpip:
         action = (
             "Đèn LAN trên Box P30 đã sáng (mạch switch có điện), NHƯNG toàn bộ điện thoại vẫn đang nối ở chế độ USB-PC nên Android chưa thấy card mạng eth0. "
             "Bấm ĐÚP 2 LẦN nút nguồn/OTG trên mặt Box P30 (hoặc rút cáp USB nối Box→PC, giữ nguyên dây nguồn + dây LAN cắm cùng Router với máy chủ) — sau 5–10 giây toàn bộ máy sẽ tự nhận mạng dây LAN eth0 & lên web!"
+        )
+    elif unauth_n > 0:
+        summary = (
+            f"⚠ Quét LAN {scan.get('scanned', 0)} IP (ARP: {scan.get('arp_count', 0)}) · mở ADB {port}: {len(scan.get('open') or ())} · "
+            f"{unauth_n} máy UNAUTHORIZED (chưa cấp quyền ADB cho máy chủ này) · online: 0."
+        )
+        action = (
+            "Các máy Box P30 ĐÃ có mạng LAN & mở sẵn cổng ADB 5555, NHƯNG chưa tin cậy khoá ADB (adbkey) của máy chủ này! "
+            "Kiểm tra xem bạn đã chọn đúng máy chủ Máy Thật (vd: Server 18-- phone that / win93) chưa; nếu muốn nối sang máy chủ mới này thì cắm tạm cáp USB 1 lần bấm 'Luôn cho phép gỡ lỗi USB' (hoặc chép tệp adbkey từ máy chủ cũ)."
         )
     else:
         summary = f"Quét LAN {scan.get('scanned', 0)} IP (ARP: {scan.get('arp_count', 0)}) · mở ADB: {len(scan.get('open') or ())} · máy online: {online_n}."
@@ -1387,6 +1484,8 @@ def diagnose_box_p30(home: str = None, cfg=None, adb_exe: str = None, arm_tcpip:
         "eth0": eth_n,
         "wifi": wifi_n,
         "no_net": nonet_n,
+        "unauthorized": unauth_n,
+        "offline": offline_n,
         "tcpip_ready": tcp_ready_n,
         "port": port,
         "summary": summary,

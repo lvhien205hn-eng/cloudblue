@@ -221,6 +221,8 @@ jobs:
         run: python3 .github/win-check/test_1412o_all.py
       - name: "15/12a — #184 Sửa triệt để máy thật liệt cảm ứng lặp lại & văng game (real_touch_screen · lọc MOVE mồ côi · tắt dfix/gfx_watch · chống Phantom Process Killer/Doze/GOS · giãn ADB máy đang thuê · play.html web-3.68)"
         run: python3 .github/win-check/test_1512a_real_touch_crash.py
+      - name: "15/12b — #186/#187 Cô lập Box P30 LAN khỏi máy chủ CloudPhone (tắt mặc định trên EMU!=none · disconnect_lan_targets · chẩn đoán unauthorized · Admin chọn đúng máy chủ Máy Thật)"
+        run: python3 .github/win-check/test_1512b_p30lan_isolation.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121501 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121502 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3434,7 +3434,17 @@ try:
     import reallan
 except Exception:
     reallan = None
-REAL_LAN = REAL_ON and reallan is not None and _f("REAL_LAN", 1) > 0
+def _real_lan_enabled(cfg=None):
+    """15/12b · #186/#187: Chỉ tự bật quét Box P30 LAN trên máy chủ Máy Thật (EMU=none, không phải MAY_CHINH) trừ khi khai rõ REAL_LAN=1."""
+    c = CFG if cfg is None else cfg
+    _rlm = globals().get("reallan")
+    if _rlm is not None and hasattr(_rlm, "lan_cfg"):
+        return bool(_rlm.lan_cfg(c).get("on"))
+    raw = str(c.get("REAL_LAN", "")).strip().lower()
+    if raw != "":
+        return raw not in ("0", "false", "off", "no")
+    return emu_none(c) and not may_chinh(c)
+REAL_LAN = REAL_ON and reallan is not None and _real_lan_enabled(CFG)
 REAL_LAN_MAP_F = os.path.join(HOME, "logs", "real-lan-map.json")
 
 def real_adb(serial, *args, timeout=20):
@@ -3464,6 +3474,8 @@ def real_list(fresh=False):
         if len(p) < 2: continue
         sr, st = p[0], p[1]
         if sr.startswith(("127.0.0.1:", "emulator-", "localhost:", "[::1]:")) or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", sr): continue
+        # 15/12b · #186/#187: Máy chủ không bật REAL_LAN (máy chủ CloudPhone) tuyệt đối không báo IP LAN Box P30 (192.168.x.x:5555) lên real_seen
+        if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}", sr): continue
         model = next((x.split(":", 1)[1] for x in p[2:] if x.startswith("model:")), "")
         res[sr] = {"state": st, "model": model[:40]}
     _real["seen"], _real["seen_t"] = res, time.time()
@@ -3503,6 +3515,18 @@ def real_tick():
             _rlm.scan_if_due(cfg=globals().get("CFG"), home=globals().get("HOME"), run_fn=_adb_scan_r, log=print)
         except Exception as e:
             print("   máy thật: lỗi quét LAN Box P30:", e)
+    elif _rlm is not None and hasattr(_rlm, "disconnect_lan_targets") and time.time() - _real.get("lan_drop_t", 0.0) >= 900:
+        # 15/12b · #186/#187: Trên máy chủ CloudPhone (tắt REAL_LAN), tự ngắt mọi kết nối ADB LAN IP:port thừa còn sót (KHÔNG đụng 127.0.0.1/emulator/USB)
+        _real["lan_drop_t"] = time.time()
+        try:
+            def _adb_drop_r(a, timeout=12):
+                c, o, e, _ = _run_tf(["adb", *a], timeout)
+                return c, (o or "") + (e or "")
+            dropped = _rlm.disconnect_lan_targets(home=globals().get("HOME"), run_fn=_adb_drop_r)
+            if dropped:
+                print(f"   máy thật: đã ngắt {len(dropped)} kết nối Box P30 LAN thừa trên máy chủ CloudPhone (không tranh chấp cổng 5555)")
+        except Exception:
+            pass
     seen = real_list(fresh=True)
     devs = real_devs()
     if not seen and not devs: return

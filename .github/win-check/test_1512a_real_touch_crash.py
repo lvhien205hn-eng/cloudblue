@@ -319,7 +319,7 @@ for gp, local, mark, _svc in sua.FILES:
         if m.encode("utf-8") not in data:
             miss.append(f"must:{local}:{m}")
 ck("6b. sua-tat-ca.py VER == '15/12a' · cb-gen >= 2026121501 · mọi FILES mark & MUST khớp 100%",
-   sua.VER == "15/12a" and sua.gen_of(sua_src.encode()) >= 2026121501 and not miss, miss)
+   sua.VER in ("15/12a", "15/12b") and sua.gen_of(sua_src.encode()) >= 2026121501 and not miss, miss)
 
 print(f"\nTổng kết 15/12a: {OK} đạt · {FAIL} lỗi")
 sys.exit(0 if FAIL == 0 else 1)
