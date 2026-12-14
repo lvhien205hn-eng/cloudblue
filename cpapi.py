@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121409 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121410 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -4482,9 +4482,9 @@ class H(BaseHTTPRequestHandler):
             r = shell(port, "pm clear com.android.vending; pm clear com.google.android.gms", 60)
             return self.send_json(200, {"ok": True, "out": out(r)[-200:]})
 
-        if act == "pif":                                  # 14/12e · 🛡 Ẩn root & Play Integrity cho máy thật (sửa game báo rooted / device could not be verified)
+        if act == "pif":                                  # 14/12k · 🛡 Ẩn root & Play Integrity cho máy thật (sửa game báo rooted / device could not be verified)
             if not (p.get("real_device") and realtools):
-                return self.send_json(400, {"error": "Chỉ áp dụng cho điện thoại thật (máy thật đã root Magisk)."})
+                return self.send_json(400, {"error": "Chỉ áp dụng cho điện thoại thật (máy thật)."})
             sh_r = lambda c, t=30: out(shell(port, c, t))
             if self.command == "GET":
                 return self.send_json(200, realtools.real_integrity_status(sh_r))
@@ -4496,7 +4496,16 @@ class H(BaseHTTPRequestHandler):
                 sh_r, push_fn=push_r, home=HOME,
                 install_pif=bool(b.get("install_pif", True)),
                 clear_gms=bool(b.get("clear_gms", True)),
+                force_pif=bool(b.get("force_pif", False)),
+                hide_magisk_app=bool(b.get("hide_magisk_app", True)),
             )
+            if res_pi.get("ok") and res_pi.get("needs_reboot") and b.get("reboot"):
+                try:
+                    rb_args = ["reboot", "recovery"] if res_pi.get("recovery_reboot") else ["reboot"]
+                    adb(port, rb_args, 20)
+                    res_pi["rebooted"] = True
+                except Exception:
+                    pass
             return self.send_json(200 if res_pi.get("ok") else 409, res_pi)
 
         if act == "store" and self.command == "GET":          # KHO ỨNG DỤNG: app có sẵn trên server (admin bỏ vào ~/apk-cai-san) + trạng thái đã cài

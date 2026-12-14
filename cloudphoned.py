@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121409 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121410 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4162,7 +4162,8 @@ def real_do_prep(d, sr):
         dev.sleep(); _rl["slept"].add(sr)
 
 def real_do_pif(d, sr):
-    """14/12g · #154: cài Ẩn root & Play Integrity (cb_integrity.sh + Zygisk/DenyList + PlayIntegrityFork) từ hàng đợi admin."""
+    """14/12k · #165: cài trọn bộ Ẩn root & Play Integrity (cb_integrity.sh + Zygisk/DenyList + PlayIntegrityFork + custom.pif.prop + ẩn app Magisk) từ hàng đợi admin.
+    Nếu vừa bật Zygisk/PIFork trên máy rảnh → tự khởi động lại 1 lần (qua recovery cho S10), chờ lên và kiểm lại kết quả thật vào note."""
     lb = d.get("label") or sr
     try:
         import realtools as _rt
@@ -4170,8 +4171,33 @@ def real_do_pif(d, sr):
             print(f"[máy thật] ⚠ {lb}: realtools chưa có real_integrity_apply"); return
         sh_r = lambda c, t=30: real_adb(sr, "shell", c, timeout=t)[1]
         push_r = lambda src, dst, t=90: real_adb(sr, "push", src, dst, timeout=t)
-        res = _rt.real_integrity_apply(sh_r, push_fn=push_r, home=HOME, install_pif=True, clear_gms=True)
-        print(f"[máy thật] 🛡 {lb}: {res.get('msg') or ('OK' if res.get('ok') else 'lỗi')}")
+        is_cust_rent = bool(d.get("phone_id") and not _real_admin_rent(d))
+        res = _rt.real_integrity_apply(sh_r, push_fn=push_r, home=HOME, install_pif=True, clear_gms=(not is_cust_rent))
+        msg = res.get("msg") or ("OK" if res.get("ok") else "lỗi ẩn root")
+        print(f"[máy thật] 🛡 {lb}: {msg}")
+        if res.get("needs_reboot") and res.get("ok") and not is_cust_rent:
+            rec_rb = bool(res.get("recovery_reboot")) or (realphone and realphone.model_root_via_recovery(d.get("model") or ""))
+            print(f"[máy thật] ♻ {lb}: khởi động lại" + (" qua Recovery (S10)" if rec_rb else "") + " để kích hoạt Zygisk & PlayIntegrityFork…")
+            if rec_rb:
+                real_adb(sr, "reboot", "recovery", timeout=20)
+            else:
+                real_adb(sr, "reboot", timeout=20)
+            if _real_wait_boot(sr):
+                st_after = _rt.real_integrity_status(sh_r)
+                if st_after.get("ok"):
+                    print(f"[máy thật] ✅ {lb}: sau khởi động lại kiểm tra Ẩn root & Play Integrity ĐẠT")
+                    if not d.get("phone_id"):
+                        _real_set(d["id"], {"note": None}, "&phone_id=is.null")
+                else:
+                    why = "; ".join(st_after.get("issues") or ()) or "chưa đạt sau khởi động lại"
+                    print(f"[máy thật] ⚠ {lb}: sau khởi động lại vẫn còn lỗi ẩn root: {why}")
+                    if not d.get("phone_id"):
+                        _real_set(d["id"], {"note": f"🛡 Ẩn root chưa đạt: {why}"}, "&phone_id=is.null")
+        elif not res.get("ok") and not d.get("phone_id"):
+            _real_set(d["id"], {"note": f"🛡 Ẩn root chưa đạt: {msg}"}, "&phone_id=is.null")
+        elif res.get("ok") and not res.get("needs_reboot") and not d.get("phone_id"):
+            if str(d.get("note") or "").startswith("🛡"):
+                _real_set(d["id"], {"note": None}, "&phone_id=is.null")
     except Exception as e:
         print(f"[máy thật] ⚠ {lb}: lỗi cài Ẩn root / Play Integrity: {e!r}")
     finally:

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121408
+# cb-gen: 2026121410
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -1418,12 +1418,18 @@ class App:
             self.say(f"🛡 Bắt đầu cài ẩn root & Play Integrity cho {serial}…")
             self.set_progress(f"⏳ [{serial}] Đang tải PlayIntegrityFork & cấu hình Zygisk/DenyList…", WARN)
             try:
-                pif_zip = realphone.pif_fetch([os.path.join(B, "kho-app")], log=self.say)
+                pif_dirs = [os.path.join(B, "kho-app")]
+                pif_zip = realphone.pif_fetch(pif_dirs, log=self.say)
+                pif_prop = realphone.pif_prop_fetch(pif_dirs, log=self.say) if hasattr(realphone, "pif_prop_fetch") else ""
                 sh_fn = lambda cmd, timeout=30: _adb_sh(target, cmd, timeout=timeout)
                 push_fn = lambda src, dst, timeout=90: _run_adb(["-s", target, "push", src, dst], timeout=timeout)
                 dev = realphone.Dev(sh_fn, model=info.get("model", ""), log=self.say)
-                res = dev.setup_integrity(pif_zip=pif_zip, push_fn=push_fn, run_autopif=True, clear_gms=True)
+                res = dev.setup_integrity(pif_zip=pif_zip, push_fn=push_fn, run_autopif=True, clear_gms=True, pif_prop=pif_prop)
                 self.say(("✅ " if res.get("ok") else "✗ ") + res.get("msg", ""))
+                if res.get("needs_reboot") and res.get("ok"):
+                    rb_args = ["-s", target, "reboot", "recovery"] if res.get("recovery_reboot") else ["-s", target, "reboot"]
+                    _run_adb(rb_args, timeout=20)
+                    self.say(f"♻ [{serial}] Đã khởi động lại" + (" qua Recovery (S10)" if res.get("recovery_reboot") else "") + " để kích hoạt Zygisk & PlayIntegrityFork.")
                 self.set_progress(res.get("msg", ""), OK if res.get("ok") else BAD)
             finally:
                 real_busy_clear(BUSY_F, serial)
