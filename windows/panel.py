@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121408 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121409 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  panel.py — BẢNG ĐIỀU KHIỂN CloudBlue trên Windows (LDPlayer 9 · MuMu · MEmu)
 #  Mở: bấm đúp biểu tượng "BlueRoblox" trên Desktop  (hoặc: pythonw C:\blue\panel.py)
@@ -572,6 +572,7 @@ class App:
         btn("🧹 Dọn giả lập thừa", self.cleanup, "#3a2a10", "#ffd9a0")
         btn("⚡ Tối ưu Windows", self.optimize)
         btn("🛡 Ẩn root / Play Integrity", self.real_integrity_az, "#1b4332", "#b7e4c7")
+        btn("🌐 Box P30 LAN", self.real_lan_az, "#0c4a6e", "#bae6fd")
         btn("🛣 Đường thẳng (ít trễ)", self.fast_setup)
         btn("🔑 Tự đăng nhập + tự chạy", self.autologon, "#2a2350", "#d9ccff")
         btn("⏻ Thoát hẳn", self.quit_all, "#3a2030", "#ffb3bb")
@@ -981,6 +982,11 @@ Write-Host '[OK] Khong ngu, khong tat man hinh'
             sys.path.insert(0, B)
         try:
             import importlib, realtools
+            try:
+                import reallan as _rlm
+                importlib.reload(_rlm)
+            except Exception:
+                pass
             realtools = importlib.reload(realtools)
         except Exception as e:
             self.say(tab, f"✗ Không nạp được realtools.py: {e}")
@@ -1013,6 +1019,37 @@ Write-Host '[OK] Khong ngu, khong tat man hinh'
         def w():
             try:
                 self._run_real_az(reboot_idle=True, tab="Việc đang làm")
+            finally:
+                self._real_az_on = False
+        threading.Thread(target=w, daemon=True).start()
+
+    def real_lan_az(self):
+        """14/12j · #158/#161 · Nút 🌐 Box P30 LAN trên panel.py: quét mạng LAN Box P30, kiểm tra dây LAN eth0 từng máy, bật sẵn ADB LAN 5555."""
+        if getattr(self, "_real_az_on", False):
+            messagebox.showinfo("Đang chạy", "Đang chạy kiểm tra / A→Z máy thật — xem tab Việc đang làm.")
+            return
+        self._real_az_on = True
+        self.root.after(0, self.nb.select, len(SERVICES) + 1)
+        self.say("Việc đang làm", "\n===== 🌐 Kiểm tra & Kích hoạt Box P30 LAN =====")
+        def w():
+            try:
+                if B not in sys.path:
+                    sys.path.insert(0, B)
+                import importlib, reallan, realtools
+                reallan = importlib.reload(reallan)
+                realtools = importlib.reload(realtools)
+                c = conf()
+                adb_exe = os.path.join(B, "platform-tools", "adb.exe")
+                ads = reallan.detect_local_adapters()
+                coms = reallan.detect_p30_serial_ports()
+                self.say("Việc đang làm", "Card mạng LAN máy chủ: " + (", ".join(f"{a['name']} ({a['ip']} · {a['cidr']})" for a in ads) or "không rõ"))
+                if coms:
+                    self.say("Việc đang làm", "Cổng điều khiển Box P30 (COM): " + ", ".join(coms[:4]))
+                sr = reallan.scan_and_connect(cfg=c, adb_exe=adb_exe, home=B, full=True, log=lambda m: self.say("Việc đang làm", m))
+                self.say("Việc đang làm", f"Quét LAN xong: {sr.get('scanned', 0)} IP · mở ADB: {len(sr.get('open') or ())} · nối mới: {len(sr.get('connected') or ())} · sẵn có: {len(sr.get('already') or ())}")
+                realtools.real_az_all(B, adb=adb_exe, cfg=c, log=lambda m: self.say("Việc đang làm", m), include_pif=False, reboot_idle=False, scan_lan=False)
+            except Exception as e:
+                self.say("Việc đang làm", f"✗ Lỗi kiểm tra Box P30 LAN: {e}")
             finally:
                 self._real_az_on = False
         threading.Thread(target=w, daemon=True).start()

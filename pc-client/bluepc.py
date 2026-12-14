@@ -765,13 +765,13 @@ PC_FPS = [0, 30, 60, 120]
 # 05/12c · máy chính bị tắt tiếng tuyệt đối → 2 nút "Âm + / Âm −" (phím âm lượng của MÁY) không còn tác dụng → gộp thành 1 nút 🔊 Âm thanh
 #   (tiếng phát ở máy khách: bấm = thanh âm lượng · chuột phải = tắt / bật tiếng) — 16 nút, màn 720 px nút vẫn đủ cao để có chữ
 TOOLS = [("back", "Quay lại"), ("home", "Màn chính"), ("recents", "Đa nhiệm"), ("audio", "Âm thanh"),
-         ("rotate", "Xoay"), ("winmini", "Thu nhỏ tab"), ("wintile", "Sắp xếp tab"), ("shot", "Chụp màn"), ("paste", "Dán chữ"),
+         ("rotate", "Xoay"), ("winmini", "Thu nhỏ tab"), ("wintile", "Sắp xếp tab"), ("shot", "Chụp màn"), ("paste", "Dán chữ"), ("copy", "Copy ra"),
          ("macro", "Auto click"), ("tools", "Công cụ"), ("quality", "Chất lượng"), ("swr", "Dải máy"), ("full", "Toàn màn"), ("hide", "Ẩn thanh"), ("info", "Thông số")]
 REAL_TOOLS = list(TOOLS)                                                                   # 14/12h · 📱 máy thật: mở đủ Xoay · Thu nhỏ tab · Sắp xếp tab · Dải máy (chuyển tab) như ĐT đám mây
 KEEP_TTL, KEEP_MAX, KEEP_SWEEP = 300.0, 3, 15.0        # 04/12d: giữ kết nối máy vừa rời 5 phút · tối đa 3 máy · quét mỗi 15 giây
 # 23/11 · 🗗 TAB CỬA SỔ NHỎ (như Redfinger): winmini = app đang mở trong máy thành cửa sổ nhỏ ngay trên màn máy · wintile = xếp mọi cửa sổ
 # 21/11 · MÁY PC THẬT (VPS GPU): thanh công cụ có phím Windows thay cho nút Android
-PC_TOOLS = [("back", "Esc"), ("win", "Windows"), ("recents", "Win+Tab"), ("alttab", "Alt+Tab"), ("taskmgr", "Task Mgr"), ("macro", "Tự động"), ("paste", "Dán chữ"),
+PC_TOOLS = [("back", "Esc"), ("win", "Windows"), ("recents", "Win+Tab"), ("alttab", "Alt+Tab"), ("taskmgr", "Task Mgr"), ("macro", "Tự động"), ("paste", "Dán chữ"), ("copy", "Copy ra"),
             ("quality", "Chất lượng"), ("fps", "FPS"), ("swr", "Dải máy"), ("full", "Toàn màn"), ("hide", "Ẩn thanh"), ("info", "Thông số")]
 
 
@@ -1506,7 +1506,11 @@ class Viewer:
                     w, h = int(d["w"]), int(d["h"]); self._last_wh = (w, h)
                     if not self.pc: self._save_wor(w, h)
                 except (TypeError, ValueError): pass
-        elif k == "clip": clip_put(d)
+        elif k == "clip":
+            clip_put(d)
+            if d:
+                pv = d.replace("\r", " ").replace("\n", " ").strip()
+                self._say("📋 " + L("Đã copy từ máy ra máy tính: ", "Copied from phone: ") + (pv[:50] + "…" if len(pv) > 50 else pv), 3.5)
         elif k == "audio_info":
             if isinstance(d, dict) and d.get("off"):
                 self.audio_off = str(d.get("off"))
@@ -2021,6 +2025,9 @@ class Viewer:
                 pygame.draw.arc(s, c, (cx - r, cy - r, 2 * r, 2 * r), 0.6, 5.6, 2); pygame.draw.polygon(s, c, [(cx + r - 1, cy - 7), (cx + r + 4, cy - 1), (cx + r - 6, cy - 1)])
             elif name == "paste":
                 pygame.draw.rect(s, c, (cx - r + 2, cy - r + 2, 2 * r - 4, 2 * r), 2, border_radius=3); pygame.draw.rect(s, c, (cx - 4, cy - r - 1, 8, 5), 0, border_radius=2)
+            elif name == "copy":                                   # 14/12j · #159: sao chép nội dung từ trong máy ra máy tính
+                pygame.draw.rect(s, c, (cx - r + 4, cy - r + 4, 2 * r - 6, 2 * r - 6), 2, border_radius=2)
+                pygame.draw.rect(s, c, (cx - r + 1, cy - r + 1, 2 * r - 6, 2 * r - 6), 2, border_radius=2)
             elif name == "macro":                                  # 30/11: ⚡ Tự động click (ghi thao tác + canh hình)
                 mc_c = (255, 69, 58) if (self.macro and self.macro.mode == "rec") else (48, 209, 88) if (self.macro and self.macro.mode in ("play", "img")) else c
                 pygame.draw.polygon(s, mc_c, [(cx + 2, cy - r), (cx - r + 2, cy + 1), (cx, cy + 1), (cx - 2, cy + r), (cx + r - 2, cy - 1), (cx, cy - 1)], 2)
@@ -2292,6 +2299,9 @@ class Viewer:
         elif name == "paste" and c:
             t = clip_get()
             if t: c.clip_set(t, True)
+        elif name == "copy" and c:
+            c.cmd("getclip")
+            self._say(L("⏳ Đang lấy nội dung đã copy từ máy ra máy tính…", "⏳ Fetching clipboard from phone to PC…"), 2.5)
         elif name == "quality":
             qs = [q for q, _ in (PC_QUALITIES if self.pc else QUALITIES)]
             i = qs.index(self.q) if self.q in qs else -1; self.q = qs[(i + 1) % len(qs)]; prefs({("pcq" if self.pc else "q"): self.q})
@@ -3015,6 +3025,11 @@ class Viewer:
                 if down:
                     txt = clip_get()
                     if txt: c.clip_set(txt, True)
+                return False
+            if (mods & pygame.KMOD_CTRL) and (mods & pygame.KMOD_SHIFT) and e.key == pygame.K_c:
+                if down:
+                    c.cmd("getclip")
+                    self._say(L("⏳ Đang lấy nội dung đã copy từ máy ra máy tính…", "⏳ Fetching clipboard from phone to PC…"), 2.5)
                 return False
             meta = (META_CTRL if mods & pygame.KMOD_CTRL else 0) | (META_SHIFT if mods & pygame.KMOD_SHIFT else 0) | (META_ALT if mods & pygame.KMOD_ALT else 0)
             code = AK.get(name)
@@ -13763,6 +13778,7 @@ def vt_tools():
         ("audio", "🔊", "Âm lượng", "Volume", "audio", P, ("v", "audio"), ""),
         ("mute", "🔇", "Tắt / bật tiếng", "Mute / unmute", "audio", P, ("v", "mute"), ""),
         ("paste", "📋", "Dán chữ từ máy tính", "Paste text from this PC", "keys", A, ("v", "paste"), "Ctrl+V"),
+        ("copy", "📤", "Copy chữ từ máy ra máy tính", "Copy text from phone to PC", "keys", A, ("v", "copy"), "Ctrl+Shift+C"),
         ("back", "◁", "Quay lại", "Back", "keys", P, ("v", "back"), ""),
         ("home", "○", "Màn chính", "Home", "keys", P, ("v", "home"), ""),
         ("recents", "▢", "Đa nhiệm", "Recent apps", "keys", P, ("v", "recents"), ""),

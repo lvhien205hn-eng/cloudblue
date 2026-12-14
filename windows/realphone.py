@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121408
+# cb-gen: 2026121409
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -204,7 +204,10 @@ ROOT_MODELS = ("SM-G930", "SM-G935", "SM-G960", "SM-G965", "SM-G970", "SM-G973",
 # (Bản quốc tế Exynos F, F/DS, N… vẫn mở khoá được nên vẫn tự root bình thường.)
 _LOCKED_BL_RE = re.compile(r"^(?:SM-)?G9[0-9]{2}(?:U1|U|W)(?:/DS)?$", re.IGNORECASE)
 _PKG_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.]*$")
-_ACCOUNT_LINE_RE = re.compile(r"^Account\s*\{name=.*,\s*type=.*\}$")
+_ACCOUNT_LINE_RE = re.compile(r"^Account\s*\{name=(.+?),\s*type=([^}]+)\}$")
+_UI_NODE_RE = re.compile(r"<node\b([^>]+)/?>")
+_UI_ATTR_RE = re.compile(r'(\w[\w-]*)="([^"]*)"')
+_UI_BOUNDS_RE = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]")
 _ACCOUNTS_HDR_RE = re.compile(r"^Accounts:\s*\d*$")
 _WIFI_SEC_RE = re.compile(
     r"^(?:open|none|wep|owe|wpa\d?|eap|sae|psk|dpp|passpoint|osen|ft|unknown)",
@@ -308,9 +311,9 @@ def plan_uninstall(user_pkgs_now, baseline_user_pkgs, keep=()) -> list:
     )
 
 
-def parse_accounts(dumpsys_account_out: str) -> int:
-    """Đếm số tài khoản từ `dumpsys account`, chỉ tính các dòng `Account {name=..., type=...}` trong phần `Accounts:`."""
-    count = 0
+def parse_account_list(dumpsys_account_out: str) -> list:
+    """14/12j · #162 · Trả danh sách `[(name, type), ...]` các tài khoản từ `dumpsys account`."""
+    out = []
     in_accounts = False
     for raw in (dumpsys_account_out or "").splitlines():
         s = raw.strip()
@@ -321,11 +324,40 @@ def parse_accounts(dumpsys_account_out: str) -> int:
             in_accounts = True
             continue
         if in_accounts:
-            if _ACCOUNT_LINE_RE.match(s):
-                count += 1
+            m = _ACCOUNT_LINE_RE.match(s)
+            if m:
+                out.append((m.group(1).strip(), m.group(2).strip()))
             else:
                 in_accounts = False
-    return count
+    return out
+
+
+def parse_accounts(dumpsys_account_out: str) -> int:
+    """Đếm số tài khoản từ `dumpsys account`, chỉ tính các dòng `Account {name=..., type=...}` trong phần `Accounts:`."""
+    return len(parse_account_list(dumpsys_account_out))
+
+
+def parse_ui_nodes(xml_text: str) -> list:
+    """14/12j · #162 · Phân tích `uiautomator dump` XML thành danh sách nút có toạ độ tâm `(cx, cy)`."""
+    import html as _html
+    nodes = []
+    for m in _UI_NODE_RE.finditer(xml_text or ""):
+        attrs = {k: _html.unescape(v) for k, v in _UI_ATTR_RE.findall(m.group(1))}
+        bm = _UI_BOUNDS_RE.search(attrs.get("bounds") or "")
+        if not bm:
+            continue
+        x1, y1, x2, y2 = (int(bm.group(i)) for i in range(1, 5))
+        if x2 <= x1 or y2 <= y1:
+            continue
+        nodes.append({
+            "text": (attrs.get("text") or "").strip(),
+            "desc": (attrs.get("content-desc") or "").strip(),
+            "rid": (attrs.get("resource-id") or "").strip(),
+            "clickable": attrs.get("clickable") == "true",
+            "cx": (x1 + x2) // 2,
+            "cy": (y1 + y2) // 2,
+        })
+    return nodes
 
 
 def parse_lock(out_locksettings_get_disabled: str, out_dumpsys_lock: str) -> str:
@@ -1791,10 +1823,31 @@ class Dev:
             m = out.strip()
         return m
 
-    def has_root(self) -> bool:
-        """Kiểm tra quyền root qua `su -c id`."""
+    def _root_mode(self) -> str:
+        """14/12j · #162 · Nhận diện cách chạy lệnh root: 'su_c' | 'direct' (adbd đã là uid=0) | 'su_0' | ''."""
         _, out = self._sh("su -c id", timeout=15)
-        return "uid=0" in out
+        if "uid=0" in (out or ""):
+            return "su_c"
+        _, out0 = self._sh("id", timeout=10)
+        if "uid=0" in (out0 or ""):
+            return "direct"
+        _, out2 = self._sh("su 0 id", timeout=10)
+        if "uid=0" in (out2 or ""):
+            return "su_0"
+        return ""
+
+    def _root_sh(self, inner_cmd: str, timeout: int = 30, mode: str = None):
+        """Chạy lệnh shell bằng quyền root theo phương thức máy hỗ trợ."""
+        m = mode or self._root_mode()
+        if m == "direct":
+            return self._sh(inner_cmd, timeout=timeout)
+        if m == "su_0":
+            return self._sh(f"su 0 sh -c {shlex.quote(inner_cmd)}", timeout=timeout)
+        return self._sh(f"su -c {shlex.quote(inner_cmd)}", timeout=timeout)
+
+    def has_root(self) -> bool:
+        """Kiểm tra quyền root (su -c id, adbd uid=0, hoặc su 0 id)."""
+        return bool(self._root_mode())
 
     def magisk_up(self) -> bool:
         """Kiểm tra daemon `magiskd` đang chạy qua `ps -A`."""
@@ -2236,9 +2289,114 @@ class Dev:
         self._sh("settings put system screen_off_timeout 600000")
         return True
 
+    def _dump_ui(self) -> list:
+        """Chụp cây giao diện hiện tại qua `uiautomator dump` → list[node] (trả [] nếu lỗi)."""
+        tmp = "/data/local/tmp/cb_ui_wipe.xml"
+        _, out = self._sh(f"rm -f {tmp}; uiautomator dump {tmp} >/dev/null 2>&1 && cat {tmp}; rm -f {tmp}", timeout=15)
+        if "<node" not in (out or ""):
+            return []
+        return parse_ui_nodes(out)
+
+    @staticmethod
+    def _find_ui_node(nodes: list, patterns, rid_patterns=()) -> dict:
+        """Tìm nút khớp text / content-desc / resource-id (ưu tiên nút clickable)."""
+        pats = [p.lower() for p in (patterns or ()) if p]
+        rids = [r.lower() for r in (rid_patterns or ()) if r]
+        best = None
+        for n in (nodes or ()):
+            t = (n.get("text") or "").lower()
+            d = (n.get("desc") or "").lower()
+            r = (n.get("rid") or "").lower()
+            hit = False
+            for p in pats:
+                if p and (t == p or d == p or p in t or p in d):
+                    hit = True
+                    break
+            if not hit and rids:
+                for rp in rids:
+                    if rp and rp in r:
+                        hit = True
+                        break
+            if hit:
+                if n.get("clickable"):
+                    return n
+                if best is None:
+                    best = n
+        return best
+
+    def _remove_accounts_ui(self, max_rounds: int = 6) -> int:
+        """14/12j · #162 · Tự xoá tài khoản (Google / Samsung / app) trên máy CHƯA root qua Cài đặt → Quản lý tài khoản + uiautomator.
+        Trả số tài khoản đã xoá được."""
+        _, acc0 = self._sh("dumpsys account")
+        before = parse_account_list(acc0)
+        if not before:
+            return 0
+        self._sh("input keyevent 224")
+        self._sh("wm dismiss-keyguard")
+        removed = 0
+        rem_pats = ("xoá tài khoản", "xóa tài khoản", "remove account", "delete account")
+        cfm_pats = ("xoá tài khoản", "xóa tài khoản", "remove account", "delete account", "xoá", "xóa", "remove", "ok")
+        mgr_pats = ("quản lý tài khoản", "manage accounts")
+        for _ in range(max_rounds):
+            _, acc_now = self._sh("dumpsys account")
+            cur = parse_account_list(acc_now)
+            if not cur:
+                break
+            names = [nm for nm, _ in cur if nm]
+            self._sh("am start -W -a android.settings.SYNC_SETTINGS >/dev/null 2>&1", timeout=15)
+            time.sleep(1.0)
+            nodes = self._dump_ui()
+            if not nodes:
+                break
+            # Samsung One UI đôi khi dừng ở trang "Tài khoản và sao lưu" → bấm vào "Quản lý tài khoản"
+            target = self._find_ui_node(nodes, names)
+            if not target:
+                mgr = self._find_ui_node(nodes, mgr_pats)
+                if mgr:
+                    self._sh(f"input tap {mgr['cx']} {mgr['cy']}")
+                    time.sleep(1.0)
+                    nodes = self._dump_ui()
+                    target = self._find_ui_node(nodes, names)
+            if not target:
+                # Cuộn xuống 1 lượt nếu danh sách tài khoản dài
+                self._sh("input swipe 500 1500 500 500 250")
+                time.sleep(0.6)
+                nodes = self._dump_ui()
+                target = self._find_ui_node(nodes, names)
+            if not target:
+                break
+            self._sh(f"input tap {target['cx']} {target['cy']}")
+            time.sleep(1.0)
+            nodes2 = self._dump_ui()
+            btn_rm = self._find_ui_node(nodes2, rem_pats, rid_patterns=("remove_account", "button_remove"))
+            if not btn_rm:
+                # Một số ROM đặt nút "Xoá tài khoản" trong menu 3 chấm góc phải hoặc cuối trang
+                self._sh("input swipe 500 1500 500 500 250")
+                time.sleep(0.5)
+                nodes2 = self._dump_ui()
+                btn_rm = self._find_ui_node(nodes2, rem_pats, rid_patterns=("remove_account", "button_remove"))
+            if not btn_rm:
+                break
+            self._sh(f"input tap {btn_rm['cx']} {btn_rm['cy']}")
+            time.sleep(0.8)
+            nodes3 = self._dump_ui()
+            btn_ok = self._find_ui_node(nodes3, cfm_pats, rid_patterns=("android:id/button1", "button1", "remove_account"))
+            if btn_ok:
+                self._sh(f"input tap {btn_ok['cx']} {btn_ok['cy']}")
+                time.sleep(1.2)
+            _, acc_after = self._sh("dumpsys account")
+            after = parse_account_list(acc_after)
+            if len(after) < len(cur):
+                removed += len(cur) - len(after)
+            else:
+                break
+        self._sh("input keyevent 3")
+        return removed
+
     def soft_wipe(self, baseline, keep=(), shop_ssid=None) -> dict:
         """Xoá sạch mềm dữ liệu khách (KHÔNG factory reset). Trả `{removed, need_reboot, issues}`."""
-        rooted = self.has_root()
+        root_mode = self._root_mode()
+        rooted = bool(root_mode)
         removed = []
         issues = []
         need_reboot = False
@@ -2261,19 +2419,21 @@ class Dev:
                 else:
                     issues.append(f"không gỡ được {pkg}: {err[:80]}")
 
-        # 2. pm clear Chrome, CH Play, GMS, GSF, Samsung Internet (nếu có)
+        # 2. pm clear Chrome, CH Play, GMS, GSF, Samsung Internet (nếu có) + xoá clipboard tạm
         _, out_all = self._sh("pm list packages")
         all_pkgs = set(parse_pkgs(out_all))
         for pkg in CLEAR_PKGS:
             if pkg in all_pkgs:
                 code, out = self._sh(f"pm clear {pkg}")
                 if rooted and (code != 0 or "Failed" in out):
-                    self._sh(f"su -c 'pm clear {pkg}'")
+                    self._root_sh(f"pm clear {pkg}", mode=root_mode)
+        self._sh("cmd clipboard set-text '' >/dev/null 2>&1; true")
 
-        # 3. Tài khoản
+        # 3. Tài khoản (14/12j · #162: có root → xoá thẳng DB; chưa root → tự xoá qua UI Cài đặt)
         if rooted:
-            code, out = self._sh(
-                "su -c 'rm -f /data/system_ce/0/accounts_ce.db* /data/system_de/0/accounts_de.db*'"
+            code, out = self._root_sh(
+                "rm -f /data/system_ce/0/accounts_ce.db* /data/system_de/0/accounts_de.db*",
+                mode=root_mode,
             )
             if code == 0:
                 need_reboot = True
@@ -2282,11 +2442,21 @@ class Dev:
         else:
             _, acc_out = self._sh("dumpsys account")
             if parse_accounts(acc_out) > 0:
-                issues.append("còn tài khoản — cần admin xoá tay")
+                # Xoá dữ liệu 1 số dịch vụ tài khoản Samsung/OEM nếu có trước khi mở Cài đặt
+                for apkg in ("com.osp.app.signin", "com.samsung.android.mobileservice"):
+                    if apkg in all_pkgs:
+                        self._sh(f"pm clear {apkg}")
+                try:
+                    self._remove_accounts_ui()
+                except Exception as e:
+                    self.log(f"[realphone] tự xoá tài khoản UI lỗi: {e}")
+                _, acc_out2 = self._sh("dumpsys account")
+                if parse_accounts(acc_out2) > 0:
+                    issues.append("còn tài khoản — cần admin xoá tay")
 
         # 4. File trên /sdcard
         if rooted:
-            self._sh("su -c 'find /data/media/0 -mindepth 1 -maxdepth 1 ! -name Android -exec rm -rf {} +'")
+            self._root_sh("find /data/media/0 -mindepth 1 -maxdepth 1 ! -name Android -exec rm -rf {} +", mode=root_mode)
         else:
             _, ls_out = self._sh("ls -A /sdcard")
             for raw in ls_out.splitlines():
