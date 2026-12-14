@@ -144,6 +144,11 @@ public class ControlActivity extends Activity {
     private int kbOff = 0;
     // chữ app vừa dán sang máy (máy báo copy lại đúng chữ đó thì không đưa về điện thoại)
     private final java.util.LinkedHashMap<String, Long> sentClips = new java.util.LinkedHashMap<>();
+    // 14/12j · #159: nhớ nội dung clipboard lấy ra từ máy + ô hiện hộp "Copy từ máy"
+    private String lastPhoneClip = "";
+    private long clipWantAt = 0L;
+    private EditText clipOutBox;
+    private TextView clipOutHint;
     // Dải vuốt chuyển máy ở mép TRÁI (giống web PR #157)
     private static final int SWR_W_DP = 30;
     private static final long SWR_LOCK_MS = 700L;
@@ -1252,15 +1257,25 @@ public class ControlActivity extends Activity {
         showVeil(m, false, Ui.L("Thử lại", "Retry"), again);
     }
 
-    /** Máy ảo vừa copy chữ → đưa vào bộ nhớ copy của điện thoại. */
+    /** Máy vừa copy chữ → đưa vào bộ nhớ copy của điện thoại + cập nhật hộp "Copy từ máy" nếu đang mở. */
     private void phoneCopied(String text) {
         if (text == null || text.isEmpty()) return;
-        if (ownClip(text)) return;                                    // chính chữ app vừa dán sang
+        boolean asked = SystemClock.uptimeMillis() - clipWantAt < 6000L;
+        if (!asked && ownClip(text)) return;                          // chính chữ app vừa dán sang
+        lastPhoneClip = text;
+        clipWantAt = 0L;
         try {
             ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Cloud Phone", text));
-            Ui.toast(this, "📋 " + Ui.L("Đã copy từ máy ảo: ", "Copied from cloud phone: ") + (text.length() > 60 ? text.substring(0, 60) + "…" : text));
         } catch (Exception ignored) { }
+        if (clipOutBox != null) {
+            try {
+                clipOutBox.setText(text);
+                if (clipOutHint != null) clipOutHint.setText(Ui.L("✓ Đã lấy nội dung mới từ máy và chép sẵn vào điện thoại của bạn.",
+                        "✓ Fetched latest text and copied to your phone's clipboard."));
+            } catch (Exception ignored) { }
+        }
+        Ui.toast(this, "📋 " + Ui.L("Đã copy từ máy ra điện thoại: ", "Copied from phone: ") + (text.length() > 60 ? text.substring(0, 60) + "…" : text));
     }
 
     private void rememberClip(String t) {
@@ -1911,12 +1926,59 @@ public class ControlActivity extends Activity {
         pasteText(text);
     }
 
-    /** Copy chữ đang bôi đen trên máy (Ctrl+C) — máy báo bộ nhớ copy mới → chữ tự về điện thoại. */
+    /** 14/12j · #159: Lấy nội dung đã copy bên trong máy ra điện thoại khách (gửi lệnh getclip + mở hộp xem & chép). */
     private void copyFromPhone() {
         if (!live()) return;
-        client.press(KeyEvent.KEYCODE_C, META_CTRL);
-        Ui.toast(this, Ui.L("Đã copy chữ đang bôi đen trên máy — chữ tự về điện thoại. (Hoặc bôi đen chữ trên máy rồi bấm Copy)",
-                "Copied the selected text — it comes to your phone automatically."));
+        clipWantAt = SystemClock.uptimeMillis();
+        client.cmd("getclip");
+        LinearLayout c = Ui.col(this, 10);
+        TextView hint = Ui.text(this, lastPhoneClip.isEmpty()
+                ? Ui.L("⏳ Đang lấy nội dung từ bộ nhớ tạm của máy…\nTrong máy: bấm Sao chép (Copy) chữ bất kỳ rồi bấm « Lấy lại từ máy ».",
+                       "⏳ Fetching clipboard from the phone…\nTap Copy inside the phone, then tap Refresh.")
+                : Ui.L("Nội dung vừa sao chép từ máy (đã chép sẵn vào điện thoại bạn — có thể chỉnh hoặc bấm Chép lại):",
+                       "Text copied from the phone (already in your clipboard — edit or tap Copy again):"), 13, Ui.MUTED, false);
+        c.addView(hint, Ui.fill());
+        EditText box = Ui.input(this, Ui.L("Chữ copy từ máy sẽ hiện ở đây…", "Copied text will appear here…"),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        box.setMinLines(4);
+        box.setMaxLines(8);
+        box.setGravity(Gravity.TOP | Gravity.START);
+        if (!lastPhoneClip.isEmpty()) box.setText(lastPhoneClip);
+        c.addView(box, Ui.fill());
+        LinearLayout btns = Ui.row(this, 8);
+        Button refresh = Ui.button(this, Ui.L("🔄 Lấy lại", "🔄 Refresh"), Ui.CARD2);
+        Button copyBtn = Ui.button(this, Ui.L("📋 Chép ra máy", "📋 Copy"), Ui.PRIMARY);
+        btns.addView(refresh, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        btns.addView(copyBtn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f));
+        c.addView(btns, Ui.fill());
+        Dialog d = Ui.sheet(this, Ui.L("📋 Copy nội dung từ máy ra ngoài", "📋 Copy text from phone"), c);
+        clipOutBox = box;
+        clipOutHint = hint;
+        d.setOnDismissListener(di -> {
+            if (clipOutBox == box) { clipOutBox = null; clipOutHint = null; }
+        });
+        refresh.setOnClickListener(v -> {
+            if (!live()) return;
+            clipWantAt = SystemClock.uptimeMillis();
+            client.cmd("getclip");
+            hint.setText(Ui.L("⏳ Đang lấy lại nội dung mới từ máy…", "⏳ Refreshing from phone…"));
+        });
+        copyBtn.setOnClickListener(v -> {
+            String s = box.getText().toString();
+            if (s.isEmpty()) {
+                Ui.toast(this, Ui.L("Chưa có chữ — hãy bấm Copy chữ bên trong máy trước.", "No text yet — copy text inside the phone first."));
+                return;
+            }
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Cloud Phone", s));
+                Ui.toast(this, Ui.L("📋 Đã sao chép ra điện thoại của bạn.", "📋 Copied to your phone."));
+                d.dismiss();
+            } catch (Exception e) {
+                Ui.toast(this, Ui.L("Không chép được — hãy bôi đen chữ ở ô trên rồi chọn Sao chép.", "Couldn't copy — select the text above and tap Copy."));
+            }
+        });
+        d.show();
     }
 
     private void openUrl() {

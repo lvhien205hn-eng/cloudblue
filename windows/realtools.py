@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121408
+# cb-gen: 2026121409
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -766,7 +766,7 @@ def real_busy_set(path: str, serial: str, what: str = "reboot", ttl: int = 210):
         pass
 
 
-REAL_REQ_ACTS = ("lock", "root", "prep", "check", "pif")
+REAL_REQ_ACTS = ("lock", "root", "prep", "check", "pif", "wipe")
 
 
 def real_req_add(path: str, serial: str, act) -> bool:
@@ -926,7 +926,7 @@ def _real_rented_serials(cfg: dict) -> set:
         return out
     try:
         import urllib.parse, urllib.request
-        q = f"/rest/v1/real_devices?select=serial,status,phone_id" + (f"&node_id=eq.{urllib.parse.quote(node)}" if node else "")
+        q = f"/rest/v1/real_devices?select=serial,status,phone_id" + (f"&node=eq.{urllib.parse.quote(node)}" if node else "")
         req = urllib.request.Request(url + q, headers={"apikey": key, "Authorization": "Bearer " + key, "User-Agent": "CloudBlue-realaz"})
         with urllib.request.urlopen(req, timeout=15) as r:
             rows = json.loads(r.read().decode("utf-8", "replace") or "[]")
@@ -954,16 +954,37 @@ def _real_discover_devices(home: str, adb_exe: str, cfg: dict, log, scan_lan: bo
             if hasattr(rl, "list_unified"):
                 rows = rl.list_unified(adb_exe=adb_exe, home=home, cfg=cfg, run_fn=_adb_run)
                 devs = []
-                for d in (rows or ()):
-                    if isinstance(d, dict) and d.get("serial"):
+                if isinstance(rows, dict):
+                    # 14/12j · #158: reallan.list_unified() trả dict {serial: {state, model, via, target, ip, ...}}
+                    for sr, d in rows.items():
+                        if not isinstance(d, dict):
+                            continue
+                        s_id = str(d.get("serial") or sr or "").strip()
+                        if not s_id:
+                            continue
                         devs.append({
-                            "serial": str(d.get("serial")),
-                            "target": str(d.get("target") or d.get("serial")),
+                            "serial": s_id,
+                            "target": str(d.get("target") or s_id),
                             "model": str(d.get("model") or ""),
                             "via": str(d.get("via") or "usb"),
+                            "ip": str(d.get("ip") or ""),
+                            "lan_target": str(d.get("lan_target") or ""),
                             "state": str(d.get("state") or "device"),
                         })
-                return devs
+                else:
+                    for d in (rows or ()):
+                        if isinstance(d, dict) and d.get("serial"):
+                            devs.append({
+                                "serial": str(d.get("serial")),
+                                "target": str(d.get("target") or d.get("serial")),
+                                "model": str(d.get("model") or ""),
+                                "via": str(d.get("via") or "usb"),
+                                "ip": str(d.get("ip") or ""),
+                                "lan_target": str(d.get("lan_target") or ""),
+                                "state": str(d.get("state") or "device"),
+                            })
+                if devs:
+                    return devs
         except Exception as e:
             log(f"⚠ Dò Box P30 LAN bỏ qua ({e}) — dùng danh sách ADB USB")
     # Fallback thuần ADB USB/TCP (bỏ giả lập 127.0.0.1 / emulator-)
@@ -1051,8 +1072,21 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
         else:
             log_fn("⚠ Chưa tải được PlayIntegrityFork.zip — vẫn tiếp tục cài ẩn root (resetprop + Zygisk + DenyList)")
 
-    log_fn(f"🚀 Tự chạy A→Z máy thật (cbguard + 🛡 Ẩn root & Play Integrity) cho {len(online)} máy online…")
+    rl_mod = _reallan if _reallan is not None else _load_reallan()
+    lan_port = 5555
+    auto_tcpip = True
+    if rl_mod is not None and hasattr(rl_mod, "lan_cfg"):
+        try:
+            _lc = rl_mod.lan_cfg(cfg)
+            lan_port = int((_lc.get("ports") or [5555])[0])
+            auto_tcpip = bool(_lc.get("auto_tcpip", True))
+        except Exception:
+            pass
+    adb_lan_n = sum(1 for d in online if d.get("via") in ("lan", "usb+lan"))
+    adb_usb_n = sum(1 for d in online if d.get("via") in ("usb", "usb+lan"))
+    log_fn(f"🚀 Tự chạy A→Z máy thật (Box P30 LAN + cbguard + 🛡 Ẩn root & Play Integrity) cho {len(online)} máy online (ADB USB: {adb_usb_n} · ADB LAN: {adb_lan_n})…")
     rooted_n = integrity_ok = guard_ok = 0
+    eth0_ok = wifi_only = no_net = tcpip_ok_n = 0
     rebooted, needs_reboot, skipped_rented, errors, items = [], [], [], [], []
     busy_f = os.path.join(home, "logs", "real-busy.json") if home else ""
 
@@ -1060,20 +1094,48 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
         sr = d["serial"]
         tgt = d.get("target") or sr
         mdl = d.get("model") or ""
+        via = d.get("via") or "usb"
         is_rented = sr in rented or tgt in rented
+        net_info = {"net_via": "none", "eth0": "", "wlan0": "", "route_dev": ""}
+        if rl_mod is not None and hasattr(rl_mod, "ensure_phone_lan"):
+            try:
+                net_info = rl_mod.ensure_phone_lan(
+                    tgt, port=lan_port, allow_tcpip=(auto_tcpip and not is_rented and via == "usb"),
+                    adb_exe=adb_exe, home=home, run_fn=run_adb,
+                )
+            except Exception:
+                pass
+        elif rl_mod is not None and hasattr(rl_mod, "probe_phone_net"):
+            try:
+                net_info = rl_mod.probe_phone_net(tgt, adb_exe=adb_exe, home=home, run_fn=run_adb)
+            except Exception:
+                pass
+        if net_info.get("tcpip_ok"):
+            tcpip_ok_n += 1
+        if net_info.get("net_via") == "lan":
+            eth0_ok += 1
+            net_tag = f"🌐 LAN ({net_info.get('eth0') or net_info.get('route_dev') or 'eth0'})"
+        elif net_info.get("net_via") == "wifi":
+            wifi_only += 1
+            net_tag = f"📶 Wi-Fi ({net_info.get('wlan0') or 'wlan0'} — chưa nhận dây LAN eth0)"
+        else:
+            no_net += 1
+            net_tag = "⚠ CHƯA CÓ MẠNG (không có eth0 & không có Wi-Fi)"
         sh_fn = lambda cmd, timeout=30, _t=tgt: run_adb(["-s", _t, "shell", cmd], timeout)
         push_fn = lambda src, dst, timeout=90, _t=tgt: run_adb(["-s", _t, "push", src, dst], timeout)
         dev = rp.Dev(sh_fn, model=mdl, log=log_fn)
-        item = {"serial": sr, "target": tgt, "model": mdl, "rented": is_rented, "rooted": False, "guard_ok": False, "integrity_ok": False, "needs_reboot": False, "rebooted": False}
+        item = {"serial": sr, "target": tgt, "model": mdl, "via": via, "net": net_info,
+                "rented": is_rented, "rooted": False, "guard_ok": False, "integrity_ok": False, "needs_reboot": False, "rebooted": False}
         if busy_f and not is_rented:
             real_busy_set(busy_f, sr, "az", ttl=300)
         try:
             if not dev.has_root():
-                log_fn(f"  • [{sr}] chưa root Magisk — bỏ qua ẩn root/cbguard")
+                log_fn(f"  • [{sr}] {mdl or '?'} · ADB:{via} · {net_tag} — chưa root Magisk (máy vẫn chạy web bình thường; chỉ cần ẩn root khi đã root)")
                 items.append(item)
                 continue
             item["rooted"] = True
             rooted_n += 1
+            log_fn(f"  • [{sr}] {mdl or '?'} · ADB:{via} · {net_tag} · đã root Magisk → cài cbguard & 🛡 Ẩn root…")
             # 1) Cập nhật / đảm bảo cbguard đang chạy bản mới nhất
             try:
                 g_ok = bool(dev.install_guard(model=mdl))
@@ -1116,20 +1178,31 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
                 real_busy_clear(busy_f, sr)
         items.append(item)
 
+    lan_summary = {"eth0_ok": eth0_ok, "wifi_only": wifi_only, "no_net": no_net, "adb_lan": adb_lan_n, "adb_usb": adb_usb_n, "tcpip_ok": tcpip_ok_n}
     msg = (
-        f"Xong A→Z máy thật: {len(online)} máy online · {rooted_n} máy đã root · "
+        f"Xong A→Z máy thật: {len(online)} máy online · 🌐 dây LAN (eth0): {eth0_ok}/{len(online)} · "
+        f"📶 Wi-Fi: {wifi_only} · ⚠ mất mạng: {no_net} · ADB LAN: {adb_lan_n}"
+        + (f" (vừa bật sẵn cổng {lan_port} cho {tcpip_ok_n} máy)" if tcpip_ok_n else "")
+        + f" · {rooted_n} máy đã root · "
         f"cbguard {guard_ok}/{rooted_n} · 🛡 Ẩn root & Play Integrity {integrity_ok}/{rooted_n}"
         + (f" · tự khởi động lại {len(rebooted)} máy rảnh" if rebooted else "")
         + (f" · {len(skipped_rented)} máy đang thuê giữ nguyên phiên" if skipped_rented else "")
         + (f" · {len(errors)} lỗi" if errors else "")
     )
     log_fn(("✅ " if not errors else "⚠ ") + msg)
+    if eth0_ok == 0 and adb_usb_n > 0:
+        log_fn(
+            f"💡 Hướng dẫn Box P30 LAN: hiện {adb_usb_n}/{len(online)} máy đang nối qua cáp USB nên mạch OTG/LAN chưa cấp mạng dây (eth0) cho điện thoại"
+            + (f" (có {no_net} máy đang chưa có mạng)" if no_net else "")
+            + f". Đã bật sẵn ADB LAN cổng {lan_port} cho các máy rảnh — chỉ cần gạt công tắc Box P30 sang OTG/LAN (hoặc rút cáp USB nối PC, giữ nguyên dây LAN + nguồn cùng router với máy chủ) để toàn bộ máy tự nhận mạng dây LAN & lên web!"
+        )
     return {
         "ok": len(errors) == 0,
         "total": len(online),
         "rooted": rooted_n,
         "integrity_ok": integrity_ok,
         "guard_ok": guard_ok,
+        "lan_summary": lan_summary,
         "rebooted": rebooted,
         "needs_reboot": needs_reboot,
         "skipped_rented": skipped_rented,

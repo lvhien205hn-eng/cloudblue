@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121407 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121409 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3474,7 +3474,7 @@ def real_devs(force=False):
     if time.time() < _real["off"]: return {}
     if force or time.time() - _real["t"] > 30:
         try:
-            rows = sb("GET", f"real_devices?node=eq.{urllib.parse.quote(NODE_ID, safe='')}&select=id,serial,status,phone_id,label,model_id") or []
+            rows = sb("GET", f"real_devices?node=eq.{urllib.parse.quote(NODE_ID, safe='')}&select=id,serial,status,phone_id,label,model_id,ended_at,note") or []
             _real["devs"] = {r["id"]: r for r in rows}
         except urllib.error.HTTPError as e:
             if e.code in (400, 404): _real["devs"] = {}; _real["off"] = time.time() + 600
@@ -3954,7 +3954,21 @@ def _real_publish_check(d, sr):
     if not (realphone and hasattr(realphone, "device_checklist")):
         return
     dv = real_devobj(sr)
-    model = (real_list().get(sr) or {}).get("model") or ""
+    seen_one = real_list().get(sr) or {}
+    model = seen_one.get("model") or ""
+    adb_via = seen_one.get("via") or "usb"
+    adb_lan_ip = seen_one.get("ip") or ""
+    net_info = {"net_via": "none", "eth0": "", "wlan0": "", "route_dev": ""}
+    _rlm = globals().get("reallan")
+    if _rlm is not None and hasattr(_rlm, "probe_phone_net"):
+        try:
+            def _adb_net(a, timeout=8):
+                c, o, e, _ = _run_tf(["adb", *a], timeout)
+                return c, (o or "") + (e or "")
+            tgt_net = seen_one.get("target") or sr
+            net_info = _rlm.probe_phone_net(tgt_net, run_fn=_adb_net)
+        except Exception:
+            pass
     rs = dv.root_state()
     try: home = dv._get_home()
     except Exception: home = ""
@@ -3976,6 +3990,8 @@ def _real_publish_check(d, sr):
           "romtool_ok": rt_ok, "rom_ok": rom_ok, "rom_dir": rom_dir}
     c = realphone.device_checklist(st)
     info = {"v": 1, "node": NODE_ID, "model": model, "root": rs, "home": home, "bat": bat, "oem": oem, "rented_by": rented_by,
+            "via": adb_via, "lan_ip": adb_lan_ip, "net_via": net_info.get("net_via") or "none",
+            "eth0": net_info.get("eth0") or "", "wlan0": net_info.get("wlan0") or "",
             "miss": c["miss"], "ok": c["ok"], "done": c["done"]}
     key = json.dumps(info, ensure_ascii=False, sort_keys=True)
     last = _rl.setdefault("chk_last", {}).get(sr)
@@ -4021,6 +4037,11 @@ def _real_take_reqs(devs):
                 if d.get("phone_id") and not _real_admin_rent(d):
                     print(f"[máy thật] ✋ {sr}: khách thật đang thuê → không cài Ẩn root / Play Integrity"); continue
                 real_job(sr, "pif", lambda d=d, sr=sr: real_do_pif(d, sr))
+            elif act == "wipe":
+                if d.get("phone_id") and not _real_admin_rent(d):
+                    print(f"[máy thật] ✋ {sr}: khách thật đang thuê → không làm trắng máy"); continue
+                _rbase_set(sr, wipe_pending=True, wipe_dev=d["id"])
+                real_job(sr, "wipe", lambda d=d: real_do_wipe(d))
 
 def real_bg_due(sr, t_now=None):
     """09/12n · hàm thuần: tới lượt đặt ảnh nền CloudBlue cho máy sr chưa (lần đầu → có)."""
@@ -4158,8 +4179,11 @@ def real_do_pif(d, sr):
         _rl.setdefault("chk_last", {}).pop(sr, None)
 
 def real_do_wipe(d):
-    """Xoá sạch mềm sau khi khách trả → khởi động lại → chuẩn bị lại → tự kiểm → ✅ Sẵn sàng / 🧹 kèm lý do."""
+    """14/12j · #162: Xoá sạch mềm (làm trắng máy: gỡ app khách · xoá tài khoản có/không root · xoá file · đặt lại cài đặt)
+       → khởi động lại nếu cần → chuẩn bị lại → tự kiểm → ✅ Sẵn sàng / 🧹 kèm lý do."""
     sr = d["serial"]; lb = d.get("label") or sr
+    if not d.get("phone_id"):
+        _real_set(d["id"], {"note": "⏳ Đang tự làm trắng máy (gỡ app · xoá tài khoản · xoá file)…"}, "&phone_id=is.null")
     try:                                                    # 05/12: proxy (có mật khẩu) + cờ root toàn máy của khách trước KHÔNG được sang khách sau
         import realtools as _rt
         _rt.real_px_store_set(os.path.join(HOME, "logs", "real-proxy.json"), sr, None)
@@ -4175,17 +4199,18 @@ def real_do_wipe(d):
     dev.prep(launcher_apk=real_launcher_apk())
     v = dev.verify(base, keep=REAL_KEEP)
     issues = list(r.get("issues") or []) + [x for x in v.get("issues") or [] if x not in (r.get("issues") or [])]
-    _rbase_set(sr, wipe_pending=False, wiped=now().isoformat(), wipe_ok=bool(v.get("ok")))
+    _rbase_set(sr, wipe_pending=False, wiped=now().isoformat(), wipe_ok=bool(v.get("ok")),
+               wiped_ended_at=str(d.get("ended_at") or ""))
     if v.get("ok"):
-        _real_set(d["id"], {"status": "ready", "note": None}, "&status=eq.maint&phone_id=is.null")
-        print(f"[máy thật] ✅ {lb}: đã dọn sạch + kiểm đạt → Sẵn sàng (gỡ {len(r.get('removed') or [])} app)")
-        notify(f"✅ Máy thật <b>{lb}</b> ({NODE_ID}) đã dọn sạch + tự kiểm đạt → tự về Sẵn sàng.")
+        _real_set(d["id"], {"status": "ready", "note": None}, "&phone_id=is.null")
+        print(f"[máy thật] ✅ {lb}: đã làm trắng + kiểm đạt → Sẵn sàng (gỡ {len(r.get('removed') or [])} app)")
+        notify(f"✅ Máy thật <b>{lb}</b> ({NODE_ID}) đã tự làm trắng + kiểm đạt → tự về Sẵn sàng.")
     else:
         note = ("🧹 Dọn tự động chưa đạt: " + "; ".join(issues))[:400]
-        _real_set(d["id"], {"note": note}, "&status=eq.maint")
+        _real_set(d["id"], {"status": "maint", "note": note}, "&phone_id=is.null")
         print(f"[máy thật] ⚠ {lb}: {note}")
-        notify(f"🧹 Máy thật <b>{lb}</b> ({NODE_ID}) dọn xong nhưng CHƯA đạt: " + "; ".join(issues)[:300]
-               + (" · máy chưa root nên không xoá được tài khoản" if not rooted else "") + ". Xử lý tay rồi bấm ✅ Sẵn sàng.")
+        notify(f"🧹 Máy thật <b>{lb}</b> ({NODE_ID}) làm trắng xong nhưng CHƯA đạt: " + "; ".join(issues)[:300]
+               + (" · máy chưa root và còn tài khoản khoá/không xoá tự động được" if not rooted else "") + ". Xử lý tay rồi bấm ✅ Sẵn sàng.")
     dev.sleep(); _rl["slept"].add(sr)
 
 def real_root_decide(d, seen_v, root_state, now_ts, rl, auto_root, romtool_ok):
@@ -4403,7 +4428,16 @@ def real_auto_tick(seen, devs):
         sr = d.get("serial")
         if not sr or seen.get(sr, {}).get("state") != "device" or _rl["busy"].get(sr) or _real_ext_busy(sr): continue
         st = d.get("status"); b = _rbase_get(sr)
-        if st == "maint" and not d.get("phone_id") and b.get("wipe_pending") and REAL_WIPE:
+        # 14/12j · #162: máy về Cần reset (maint) sau thu hồi / hết thuê → tự chạy làm trắng ngay cả khi không còn cờ wipe_pending cục bộ
+        _ended = str(d.get("ended_at") or "")
+        _need_auto_wipe = bool(
+            st == "maint" and not d.get("phone_id") and REAL_WIPE and (
+                b.get("wipe_pending")
+                or (REAL_AUTO and _ended and _ended != str(b.get("wiped_ended_at") or "")
+                    and not str(d.get("note") or "").startswith("🧹 Dọn tự động chưa đạt"))
+            )
+        )
+        if _need_auto_wipe:
             real_job(sr, "wipe", lambda d=d: real_do_wipe(d)); continue
         # 08/12 (Claude): cắm máy là tự kiểm — máy ROOT ĐƯỢC (S7/S9/S10 bản F/N/K…, không phải bản Mỹ khoá bootloader) mà CHƯA root
         # → tự root + cài Magisk bằng ROM Tool, kể cả máy đã chuẩn bị (✅ Sẵn sàng chưa root → kéo về 🆕, không bán máy chưa root).

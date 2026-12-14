@@ -207,6 +207,8 @@ jobs:
         run: python3 .github/win-check/test_1412f_realphone.py
       - name: "14/12i — #156 #157 sửa triệt để cập nhật máy thật (win93/Win10 1511) · tích hợp 🛡 Ẩn root & Play Integrity · bấm Cập nhật tự chạy A→Z"
         run: python3 .github/win-check/test_1412i_realaz.py
+      - name: "14/12j — #158 #159 #161 #162 Box P30 LAN & real_az_all · Copy từ máy ra ngoài (Web/Android/PC) · Thu hồi tự làm trắng máy (xoá tài khoản cả máy chưa root)"
+        run: python3 .github/win-check/test_1412j_all.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod

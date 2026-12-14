@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121406 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121409 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -3258,6 +3258,7 @@ class Control:
         self.fg = ""; self.fg_t = 0.0; self.fg_ic = ""                                                           # 17/11e: app đang mở (để dán vào Termux)
         self.lw = {}; self.tw = {}; self.tiv = 0.007; self.n_pace = 0                            # 12/12j · #127: giờ gửi lệnh trước của từng ngón · nhịp tới
         self.rot_t = 0.0                                                                        # 12/12j · #127: lúc thấy máy đang xoay (hình chưa kịp xoay theo)
+        self.last_clip = ""; self._clip_seq = 0                                                 # 14/12j · #159: nhớ nội dung clipboard mới nhất của máy để trả về ngay khi khách bấm Copy từ máy
 
     # ---------- khởi động (luồng nền) ----------
     def start(self):
@@ -3432,6 +3433,9 @@ class Control:
                 t = rd(1)[0]
                 if t == 0:                       # máy vừa copy chữ → gửi về app
                     n = struct.unpack(">I", rd(4))[0]; txt = rd(n).decode("utf-8", "replace")
+                    if txt:
+                        self.last_clip = txt
+                        self._clip_seq += 1
                     try: self.on_clip(txt)
                     except Exception: pass
                 elif t == 1: rd(8)               # xác nhận đã đặt bộ nhớ copy
@@ -3759,11 +3763,80 @@ class Control:
             part, b = b[:cut], b[cut:]
             self._send(struct.pack(">BI", 1, len(part)) + part)
 
-    def get_clip(self):
-        """05/12: khách bấm "Copy từ máy" (web / iPhone) → máy bấm phím COPY (chép chữ đang bôi đen).
-           scrcpy đang bật clipboard_autosync → chữ mới tự gửi về khách qua S_CLIP. Chế độ dự phòng adb: không đọc được bộ nhớ copy."""
-        if self.mode == "input": return
-        self._send(bytes([8, 1]))                    # TYPE_GET_CLIPBOARD, copy_key = COPY
+    @staticmethod
+    def parse_adb_clipboard(out):
+        """14/12j · #159 · Phân tích output `cmd clipboard get-text` hoặc `dumpsys clipboard` để lấy chữ hiện có trong clipboard Android."""
+        if not out:
+            return ""
+        s = out.strip()
+        if not s:
+            return ""
+        low = s.lower()
+        # Bỏ các dòng lỗi shell / lệnh không tồn tại
+        if any(x in low for x in ("unknown command", "can't find service", "inaccessible or not found", "exception occurred", "usage: cmd clipboard", "no shell command")):
+            return ""
+        # Kết quả từ `dumpsys clipboard`: tìm primary ClipData Item text (Android 9–14)
+        if "Current clipboard" in s or "ClipData" in s or "mPrimaryClip" in s:
+            for pat in (
+                r'Item\s*\{\s*T(?:\(\d+\))?:(.+?)\s*\}(?:\s*\}|\s*$)',
+                r'ClipData\.Item\s*\{\s*T(?:\(\d+\))?:(.+?)\s*\}',
+                r'\{T(?:\(\d+\))?:([^}\n]+)\}',
+            ):
+                m = re.search(pat, s, re.S)
+                if m and m.group(1).strip():
+                    return m.group(1).strip()
+            return ""
+        return s
+
+    def _adb_read_clip(self):
+        """Dự phòng đọc clipboard qua ADB khi scrcpy không phản hồi hoặc đang ở chế độ input."""
+        if SELFTEST:
+            return ""
+        for cmd_s in ("cmd clipboard get-text 2>/dev/null", "dumpsys clipboard 2>/dev/null | head -n 60"):
+            try:
+                rc, out, _ = adb(self.serial, "shell", cmd_s, timeout=5)
+                if rc == 0:
+                    txt = self.parse_adb_clipboard(out)
+                    if txt:
+                        return txt
+            except Exception:
+                pass
+        return ""
+
+    def get_clip(self, copy=False):
+        """14/12j · #159 · Khách bấm "Copy từ máy" (web / Android / PC):
+           - Mặc định copy=False: gửi TYPE_GET_CLIPBOARD với COPY_KEY_NONE (0) để scrcpy trả NGAY nội dung ĐÃ copy sẵn trong máy
+             (sửa lỗi cũ gửi copy_key=1 khiến khách bấm Copy trong game/app xong bấm "Copy từ máy" không lấy ra được).
+           - Nếu sau 0,35 giây scrcpy chưa trả về (VD khách chỉ bôi đen chưa bấm Copy, hoặc đang ở chế độ input):
+             thử tiếp COPY_KEY_COPY (1) → rồi dự phòng đọc qua ADB → rồi trả lại last_clip gần nhất nếu có."""
+        if self.mode == "input":
+            def _fb_input():
+                txt = self._adb_read_clip() or self.last_clip
+                if txt and not self.dead:
+                    self.last_clip = txt
+                    self._clip_seq += 1
+                    try: self.on_clip(txt)
+                    except Exception: pass
+            threading.Thread(target=_fb_input, daemon=True).start()
+            return
+        seq0 = self._clip_seq
+        self._send(bytes([8, 1 if copy else 0]))      # TYPE_GET_CLIPBOARD: 0 = COPY_KEY_NONE (đọc ngay), 1 = COPY_KEY_COPY (bấm Copy rồi đọc)
+        def _watch():
+            time.sleep(0.35)
+            if self.dead or self._clip_seq != seq0:
+                return
+            if not copy and self.mode == "scrcpy":
+                self._send(bytes([8, 1]))             # thử bấm phím COPY nếu khách đang bôi đen chữ mà chưa bấm Copy
+                time.sleep(0.35)
+                if self.dead or self._clip_seq != seq0:
+                    return
+            txt = self._adb_read_clip() or self.last_clip
+            if txt and not self.dead and self._clip_seq == seq0:
+                self.last_clip = txt
+                self._clip_seq += 1
+                try: self.on_clip(txt)
+                except Exception: pass
+        threading.Thread(target=_watch, daemon=True).start()
 
     def clip_set(self, s, paste):
         if self.mode == "input": self.text(s); return
@@ -6199,7 +6272,7 @@ class Session:
                 if self.ime_w: self._ime_kick(0.6)                     # Back / Home / đa nhiệm → ô chữ thường mất chọn
             elif cmd == "rotate": c.rotate(jc.get("to"))
             elif cmd == "notif": c.notif()
-            elif cmd == "getclip" and hasattr(c, "get_clip"): c.get_clip()
+            elif cmd == "getclip" and hasattr(c, "get_clip"): c.get_clip(copy=bool(jc.get("copy")))
         elif t == C_CLIP and len(p) >= 1:
             c.clip_set(p[1:].decode("utf-8", "replace"), bool(p[0]))
 

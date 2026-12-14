@@ -1004,6 +1004,15 @@ class Session:
             j = json.loads(p.decode("utf-8") or "{}")
             c = str(j.get("cmd") or "") if isinstance(j, dict) else ""
             if c == "wins": self._wins(False); return                   # 28.11g: khách bấm "Kéo cửa sổ về màn hình"
+            if c == "getclip":                                          # 14/12j · #159: khách bấm "Copy từ máy" → gửi ngay clipboard hiện có của máy PC ra
+                try:
+                    cur = self.io.clip_get()
+                    if cur and len(cur) <= CLIP_MAX:
+                        self.clip_last = cur
+                        self.conn.send(S_CLIP, cur.encode("utf-8"))
+                except Exception:
+                    pass
+                return
             combo = CMDS.get(c)
             if combo: self.keys.tap(*combo)
         elif t == C_CLIP and len(p) >= 1:

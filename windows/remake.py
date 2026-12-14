@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# cb-gen: 2026121409
 # =====================================================================
 #  remake.py — LÀM MỚI máy khách đang thuê của MÁY CHỦ NÀY: máy chưa có ở đây (từ server cũ) hoặc máy "ma"
 #   (có trong danh sách nhưng giả lập không còn máy đó — VD bị xoá tay trong Multi-Instance).
@@ -52,8 +53,12 @@ def local():
     except Exception: return {}
 
 PRIMARY = C.get("PRIMARY", "1") == "1"
+def is_real_phone_row(r):
+    """14/12j · #158: máy thật (real_device != null hoặc container bắt đầu bằng real_) không thuộc giả lập Windows."""
+    return bool(r.get("real_device")) or str(r.get("container") or "").startswith("real_")
+
 def rows():
-    rs = sb("GET", "cloud_phones?status=eq.active&select=id,name,container,node,ram,cpu,pending_ram,pending_cpu,res,fps,expires_at,user_id,android&order=created_at.asc") or []
+    rs = sb("GET", "cloud_phones?status=eq.active&select=id,name,container,node,ram,cpu,pending_ram,pending_cpu,res,fps,expires_at,user_id,android,real_device&order=created_at.asc") or []
     L = local(); names = vm_names() if L else set()
     # CHỈ máy của MÁY CHỦ NÀY (nhiều máy chủ: không bao giờ làm lại máy đang chạy ở máy chủ khác).
     # Máy cũ chưa ghi máy chủ → thuộc máy chủ chính (PRIMARY=1).
@@ -92,11 +97,16 @@ def remake(r):
 
 if __name__ == "__main__":
     act = sys.argv[1] if len(sys.argv) > 1 else "list"; L = rows()
-    OK = [r for r in L if want_android(r)]; SKIP = [r for r in L if not want_android(r)]
+    REAL_ROWS = [r for r in L if is_real_phone_row(r)]
+    EMU_ROWS = [r for r in L if not is_real_phone_row(r)]
+    OK = [r for r in EMU_ROWS if want_android(r)]; SKIP = [r for r in EMU_ROWS if not want_android(r)]
     if act == "list":
         print(f"Máy khách đang thuê cần làm mới trên Windows: {len(OK)}  (tổng RAM {sum(float(r['ram']) for r in OK):g} GB)")
         for r in OK: print(f"  {(r.get('container') or '')[:16]:16} {str(r.get('name'))[:24]:24} Android {want_android(r)} · {r.get('pending_ram') or r['ram']}GB/{r.get('pending_cpu') or r['cpu']} nhân"
                            f"  hết hạn {str(r.get('expires_at'))[:16]} · {r.get('_why', '')}")
+        if REAL_ROWS:
+            print(f"ℹ Bỏ qua {len(REAL_ROWS)} điện thoại thật đang chạy (không thuộc giả lập Windows — quản lý trong mục Máy thật): " +
+                  ", ".join(f"{r.get('container') or r.get('name')} (Android {r.get('android') or '?'})" for r in REAL_ROWS))
         if SKIP: print(f"Bỏ qua {len(SKIP)} máy (máy chủ này không chạy bản Android đó): " +
                        ", ".join(f"{r.get('container') or r.get('name')} (Android {r.get('android') or '?'})" for r in SKIP))
     elif act == "one":

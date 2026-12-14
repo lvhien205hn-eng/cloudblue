@@ -92,8 +92,8 @@ ck("bang-may-that.pyw UPDATE_FILES gồm cả panel.py và setup.ps1",
    '("windows/panel.py", "panel.py")' in bmt_src and '("windows/setup.ps1", "setup.ps1")' in bmt_src)
 
 sua = load_mod("sua_1412i", "windows", "sua-tat-ca.py")
-ck("sua-tat-ca VER == '14/12i' & cb-gen == 2026121408",
-   sua.VER == "14/12i" and sua.gen_of(sua_src.encode()) == 2026121408)
+ck("sua-tat-ca VER >= '14/12i' & cb-gen >= 2026121408",
+   sua.VER in ("14/12i", "14/12j") and sua.gen_of(sua_src.encode()) >= 2026121408)
 ck("sua-tat-ca đồng bộ setup.ps1 trong update_files",
    'gh_get("windows/setup.ps1")' in sua_src)
 ck("sua-tat-ca có restart_panel_if_old & real_az_step cho máy chủ máy thật (EMU=none)",
