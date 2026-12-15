@@ -2168,8 +2168,8 @@ public class ControlActivity extends Activity {
     // chủ không phát quá ô fps (bluestream _dims) → khách bấm "60 FPS" mà dải trên vẫn "30 FPS". Nay: Công cụ → Tăng FPS + hàng FPS trong
     // Chất lượng → hỏi 1 bước → cloudphone_set_fps (như 🎞 Đổi FPS ở danh sách: miễn phí, giữ dữ liệu) → máy cần khởi động lại (Android 12 / 15:
     // MuMu chỉ ghi khung / giây lúc máy tắt) thì TỰ khởi động lại luôn (fixReboot: màn chờ đếm giây → xong tự vào) · không cần thì nối lại ngay.
-    /** Máy cloud của chính khách (không phải máy PC / máy thật / máy được chia sẻ). */
-    private boolean fpsCan() { return !pc && !real && id != null && phone != null && !phone.optBoolean("shared", false); }
+    /** 15/12r2: Cả máy cloud lẫn máy thật của khách (trừ máy PC / máy được chia sẻ). */
+    private boolean fpsCan() { return !pc && id != null && phone != null && !phone.optBoolean("shared", false); }
 
     private int fpsCur() { int f = phone == null ? 30 : phone.optInt("fps", 30); return f > 0 ? f : 30; }
 
@@ -2221,11 +2221,37 @@ public class ControlActivity extends Activity {
                 () -> setFps(want));
     }
 
-    /** Lưu FPS (cloudphone_set_fps) → máy chủ báo cần khởi động lại → khởi động lại luôn + màn chờ, xong tự vào · không cần → nối lại ngay. */
+    /** Lưu FPS: máy thật đổi nóng qua /display (không cần khởi động lại); máy cloud giữ nguyên cloudphone_set_fps. */
     private void setFps(final int want) {
         if (fpsBusy || !fpsCan()) return;
         fpsBusy = true;
         final String pid = id;
+        if (real) {
+            final String base = api;
+            Ui.toast(this, Ui.L("Đang đổi máy thật sang " + want + " FPS…", "Setting real phone to " + want + " FPS…"));
+            Api.bgLong(() -> {
+                JSONObject j = Api.cpAt(base, "POST", pid + "/display", new JSONObject().put("fps", want));
+                String job = j.optString("job", "");
+                if (!job.isEmpty()) {
+                    for (int i = 0; i < 40; i++) {
+                        Thread.sleep(1000);
+                        JSONObject q = Api.cpAt(base, "GET", "job?id=" + job, null);
+                        String st = q.optString("state");
+                        if ("done".equals(st)) return q.optString("msg", "");
+                        if ("error".equals(st)) throw new Exception(q.optString("msg", Ui.L("Chưa đổi được FPS.", "Couldn't change FPS.")));
+                    }
+                }
+                return "";
+            }, msg -> {
+                fpsBusy = false;
+                if (!pid.equals(id) || isFinishing()) return;
+                try { phone.put("fps", want); } catch (Exception ignored) { }
+                applyPhoneMeta(phone);
+                Ui.toast(this, Ui.L("Đã đổi máy thật sang " + want + " FPS (áp dụng ngay, không cần khởi động lại).",
+                        "Real phone set to " + want + " FPS (instant, no restart)."));
+            }, m -> { fpsBusy = false; Ui.toast(this, m); });
+            return;
+        }
         Ui.toast(this, Ui.L("Đang lưu " + want + " FPS…", "Saving " + want + " FPS…"));
         Api.bg(() -> Api.rpc("cloudphone_set_fps", new JSONObject().put("p_id", pid).put("p_fps", want)), r -> {
             fpsBusy = false;

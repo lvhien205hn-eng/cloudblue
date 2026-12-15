@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121507 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121508 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -367,10 +367,11 @@ def phone_of(me, pid):
     if m_rd:
         if not me.get("admin"): return None
         rid = m_rd.group(1)
-        try: d = (sb_get(f"/rest/v1/real_devices?id=eq.{rid}&select=id,label,serial,node,status,phone_id,model_id") or [None])[0]
+        try: d = (sb_get(f"/rest/v1/real_devices?id=eq.{rid}&select=id,label,serial,node,status,phone_id,model_id,info") or [None])[0]
         except Exception: d = None
         if not d or d.get("node") != NODE_ID or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", str(d.get("serial") or "")):
             return None
+        _rinfo_set(d["serial"], d.get("info"))
         return {
             "id": str(pid), "name": (d.get("label") or d["serial"]) + " (Admin)",
             "node": NODE_ID, "status": "active", "ram": 0, "cpu": 0, "res": "", "fps": 60,
@@ -412,17 +413,47 @@ except Exception:
     reallan = None
 
 
+_rinfo_cache = {}
+
+
+def _rinfo_set(sr, info):
+    if sr and info:
+        if len(_rinfo_cache) > 500: _rinfo_cache.clear()
+        _rinfo_cache[str(sr)] = info
+
+
 def _real_adb_target(port):
-    """14/12d: ánh xạ serial máy thật sang địa chỉ ADB LAN (`ip:5555`) nếu máy đang nối qua Box P30 LAN."""
-    sr = str(port)
+    """15/12r2: ánh xạ serial máy thật sang địa chỉ ADB LAN (`ip:5555`) qua logs/real-lan-map.json, có dự phòng từ real_devices.info (via=lan, lan_ip/eth0)."""
+    sr = str(port or "").strip()
+    if not sr or ":" in sr:
+        return sr
+    map_f = os.path.join(HOME, "logs", "real-lan-map.json")
+    has_rec = False
     _rlm = globals().get("reallan")
     if _rlm is not None:
         try:
-            return _rlm.resolve_target(sr, os.path.join(HOME, "logs", "real-lan-map.json"))
+            mapped = _rlm.resolve_target(sr, map_f)
+            if hasattr(_rlm, "device_info_from_map"):
+                has_rec = bool(_rlm.device_info_from_map(sr, map_f))
+            if mapped and mapped != sr:
+                return mapped
         except Exception:
             pass
+    if not has_rec:
+        info = _rinfo_cache.get(sr)
+        if info:
+            try:
+                dinfo = json.loads(info) if isinstance(info, str) else info
+                if isinstance(dinfo, dict) and str(dinfo.get("via") or "").lower() == "lan":
+                    ip = str(dinfo.get("lan_ip") or dinfo.get("eth0") or "").strip()
+                    if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", ip) and not ip.startswith(("127.", "0.")):
+                        try: pt = int(dinfo.get("adb_tcp_port") or 5555)
+                        except Exception: pt = 5555
+                        if not (1 <= pt <= 65535): pt = 5555
+                        return f"{ip}:{pt}"
+            except Exception:
+                pass
     return sr
-    print("⚠ máy thật: thiếu windows/realtools.py:", _rte)
 
 REAL_ROOT_APPS = str(CFG.get("REAL_ROOT_APPS", "0")).strip().lower() in ("1", "true", "yes", "on")   # 05/12: =1 ép luôn cho khách bật root (bỏ qua công tắc web)
 _real_root_cache = {"t": 0.0, "v": True}
@@ -485,8 +516,10 @@ def real_serial(p):
     if c and c[1] > now: return c[0]
     sr = None
     try:
-        d = (sb_get(f"/rest/v1/real_devices?id=eq.{rid}&select=serial,node") or [None])[0] or {}
-        if d.get("node") == NODE_ID and re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", str(d.get("serial") or "")): sr = RealSerial(d["serial"])
+        d = (sb_get(f"/rest/v1/real_devices?id=eq.{rid}&select=serial,node,info") or [None])[0] or {}
+        if d.get("node") == NODE_ID and re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", str(d.get("serial") or "")):
+            sr = RealSerial(d["serial"])
+            _rinfo_set(d["serial"], d.get("info"))
     except Exception:
         return c[0] if c else None                   # lỗi mạng → dùng số máy nhớ lần trước (nếu có)
     if len(_rcache) > 500: _rcache.clear()
@@ -572,26 +605,59 @@ def _macro_compile(ev):
     steps.sort(key=lambda x: x[0])
     return steps
 
-def _macro_screen_wh(port):
-    """Đọc chính xác kích thước màn hình thực tế (đã xoay ngang/dọc) trên Android 9, 10, 12 và 15."""
+def _macro_wake_real(port):
+    """15/12r2 · Giữ máy thật luôn sáng màn hình, mở khoá keyguard & đánh dấu bận macro để real_daemon không cho máy ngủ khi khách thoát app."""
+    if not isinstance(port, RealSerial):
+        return
     try:
-        # 1. Đọc 16 byte đầu của screencap (nhanh ~30ms): chứa đúng (W, H) hiện tại trên mọi bản Android 9/10/12/15
-        r0 = adb(port, ["exec-out", "sh", "-c", "screencap | head -c 16"], 6)
-        raw16 = r0.stdout or b""
-        if len(raw16) >= 8:
-            fw = int.from_bytes(raw16[0:4], "little")
-            fh = int.from_bytes(raw16[4:8], "little")
-            if 200 <= fw <= 4096 and 200 <= fh <= 4096:
-                return fw, fh
+        shell(port, "svc power stayon true; dumpsys power 2>/dev/null | grep -q 'mWakefulness=Awake' || (input keyevent 224; wm dismiss-keyguard); true", 12)
     except Exception:
         pass
     try:
-        o = out(shell(port, "dumpsys window displays | grep -E 'cur=|mCurrentRotation|DisplayFrames' | head -n 10 ; dumpsys input | grep -m1 SurfaceOrientation ; wm size", 8))
+        if realtools:
+            realtools.real_busy_set(REAL_BUSY_F, str(port), "macro", ttl=120)
+    except Exception:
+        pass
+
+
+def _macro_clear_busy_real(port):
+    """15/12r2 · Gỡ cờ bận macro của máy thật khi đã dừng hẳn và không còn kịch bản nào khác chạy trên cùng serial."""
+    if not isinstance(port, RealSerial) or not realtools:
+        return
+    sr = str(port)
+    with _MACRO_LOCK:
+        still = any((not j.get("stop")) and str(j.get("port") or "") == sr for j in _MACRO_JOBS.values())
+    if not still:
+        try:
+            realtools.real_busy_clear(REAL_BUSY_F, sr)
+        except Exception:
+            pass
+
+
+def _macro_input(port, cmd, timeout=10):
+    """15/12r2 · Gửi lệnh input tap/swipe trên máy thật: nếu ROM chặn quyền INJECT_EVENTS từ shell → tự thử lại qua su -c."""
+    r = shell(port, cmd, timeout)
+    if isinstance(port, RealSerial):
+        o = out(r)
+        if r.returncode != 0 or any(k in o for k in ("SecurityException", "INJECT_EVENTS", "Permission Denial")):
+            r2 = shell(port, f"su -c {shlex.quote(cmd)}", timeout)
+            if r2.returncode == 0:
+                return r2
+    return r
+
+
+def _macro_screen_wh(port):
+    """Đọc chính xác kích thước màn hình thực tế (đã xoay ngang/dọc) trên Android 9, 10, 12 và 15 (tối ưu riêng cho máy thật)."""
+    is_real = isinstance(port, RealSerial)
+    def _from_dumpsys():
+        o = out(shell(port, "dumpsys window displays | grep -E 'cur=|mCurrentRotation|DisplayFrames' | head -n 12 ; wm size"
+                      + ("" if is_real else " ; dumpsys input | grep -m1 SurfaceOrientation"), 8))
         rot = None
-        mr = re.search(r"SurfaceOrientation:\s*(\d)", o)
-        if mr: rot = int(mr.group(1))
-        elif re.search(r"ROTATION_(90|270)", o): rot = 1
-        elif re.search(r"ROTATION_(0|180)", o): rot = 0
+        if re.search(r"mCurrentRotation=ROTATION_(90|270)|ROTATION_(90|270)", o): rot = 1
+        elif re.search(r"mCurrentRotation=ROTATION_(0|180)|ROTATION_(0|180)", o): rot = 0
+        elif not is_real:
+            mr = re.search(r"SurfaceOrientation:\s*(\d)", o)
+            if mr: rot = int(mr.group(1))
         m = re.search(r"cur=(\d+)x(\d+)", o)
         if m:
             w, h = int(m.group(1)), int(m.group(2))
@@ -612,6 +678,37 @@ def _macro_screen_wh(port):
             if rot in (1, 3) and w < h: w, h = h, w
             elif rot in (0, 2) and w > h: w, h = h, w
             return w, h
+        return None
+    def _from_screencap():
+        r0 = adb(port, ["exec-out", "sh", "-c", "screencap | head -c 16"], 6)
+        raw16 = r0.stdout or b""
+        if len(raw16) >= 8:
+            fw = int.from_bytes(raw16[0:4], "little")
+            fh = int.from_bytes(raw16[4:8], "little")
+            if 200 <= fw <= 4096 and 200 <= fh <= 4096:
+                return fw, fh
+        return None
+    if is_real:
+        # 15/12r2 · Máy thật (Samsung / Box P30 LAN): dumpsys window displays nhanh (~40ms), không bị SIGPIPE/FLAG_SECURE
+        try:
+            res = _from_dumpsys()
+            if res: return res
+        except Exception:
+            pass
+        try:
+            res = _from_screencap()
+            if res: return res
+        except Exception:
+            pass
+        return 1080, 2220
+    try:
+        res = _from_screencap()
+        if res: return res
+    except Exception:
+        pass
+    try:
+        res = _from_dumpsys()
+        if res: return res
     except Exception:
         pass
     return 720, 1280
@@ -652,9 +749,12 @@ def _macro_rule(r):
 
 
 def _macro_alive(pid, port):
-    """30/11e: máy còn là ĐÚNG máy lúc bấm chạy không (còn thuê, không khoá, nằm trên máy chủ này, đúng cổng đó)? Kịch bản chạy ngầm giữ số
-       cổng suốt nhiều giờ: máy hết hạn / bị huỷ / chuyển máy chủ / giả lập đổi cổng mà vẫn bấm tiếp thì bấm vào máy của KHÁCH KHÁC vừa nhận
-       cổng đó. Không hỏi được web (mất mạng tạm) → coi như còn, lượt sau hỏi lại."""
+    """30/11e · 15/12r2: máy còn là ĐÚNG máy lúc bấm chạy không (cả đơn thuê cloud_phones lẫn Admin mở trực tiếp máy thật rd_<uuid>)?"""
+    m_rd = re.fullmatch(r"rd[_:]([0-9a-fA-F-]{36})", str(pid or ""))
+    if m_rd:
+        try: d = (sb_get(f"/rest/v1/real_devices?id=eq.{m_rd.group(1)}&select=id,node,serial") or [None])[0]
+        except Exception: return True
+        return bool(d and d.get("node") == NODE_ID and isinstance(port, RealSerial) and str(d.get("serial") or "") == str(port))
     try: rows = sb_get(f"/rest/v1/cloud_phones?id=eq.{pid}&select=id,status,node,container,port,locked,locked_until,real_device")
     except Exception: return True
     p = (rows or [None])[0]
@@ -841,7 +941,22 @@ def _macro_patch_diff(a, b):
 
 def _macro_grab_raw(port):
     r = adb(port, ["exec-out", "screencap"], 15)
-    return (r.stdout or b"") if not r.returncode else b""
+    raw = (r.stdout or b"") if not r.returncode else b""
+    if raw and _macro_parse_raw(raw):
+        return raw
+    if isinstance(port, RealSerial):
+        try:
+            import io
+            from PIL import Image
+            r2 = adb(port, ["exec-out", "screencap", "-p"], 18)
+            png = (r2.stdout or b"") if not r2.returncode else b""
+            if png.startswith(b"\x89PNG"):
+                im = Image.open(io.BytesIO(png)).convert("RGBA")
+                w, h = im.size
+                return struct.pack("<IIII", w, h, 1, 0) + im.tobytes()
+        except Exception:
+            pass
+    return raw
 
 def _macro_watch_worker(pid, port, job, rules, macros_map, cfg=None):
     cfg = cfg if isinstance(cfg, dict) else {}
@@ -852,12 +967,17 @@ def _macro_watch_worker(pid, port, job, rules, macros_map, cfg=None):
     miss_act = str(cfg.get("miss_act") or "wait")[:80]
     start_wall = time.monotonic()
     cool = {}
+    last_wake = 0.0
     try:
         while not job["stop"]:
             if job["paused"]:
                 time.sleep(0.25)
                 if not _macro_still(job): return
                 continue
+            now_w = time.monotonic()
+            if isinstance(port, RealSerial) and (now_w - last_wake >= 45.0):
+                _macro_wake_real(port)
+                last_wake = now_w
             raw = _macro_grab_raw(port)
             parsed = _macro_parse_raw(raw) if raw else None
             if not parsed:
@@ -911,7 +1031,7 @@ def _macro_watch_worker(pid, port, job, rules, macros_map, cfg=None):
                             tx, ty = nx, ny
                         px = max(0, min(W - 1, int(round(tx * W))))
                         py = max(0, min(H - 1, int(round(ty * H))))
-                        shell(port, f"input tap {px} {py}", 8)
+                        _macro_input(port, f"input tap {px} {py}", 8)
                     elif act.startswith("macro:"):
                         steps = macros_map.get(act[6:]) or []
                         if steps:
@@ -921,10 +1041,10 @@ def _macro_watch_worker(pid, port, job, rules, macros_map, cfg=None):
                                 if not _macro_sleep(job, max(0.0, (t0 - prev_t) / 1000.0)): return
                                 prev_t = t0
                                 px0, py0 = max(0, min(w - 1, int(round(x0 * w)))), max(0, min(h - 1, int(round(y0 * h))))
-                                if kind == "tap": shell(port, f"input tap {px0} {py0}", 8)
+                                if kind == "tap": _macro_input(port, f"input tap {px0} {py0}", 8)
                                 else:
                                     px1, py1 = max(0, min(w - 1, int(round(x1 * w)))), max(0, min(h - 1, int(round(y1 * h))))
-                                    shell(port, f"input swipe {px0} {py0} {px1} {py1} {max(50, dur)}", 12)
+                                    _macro_input(port, f"input swipe {px0} {py0} {px1} {py1} {max(50, dur)}", 12)
                     break
             if not matched_any and miss_act.startswith("macro:") and now >= cool.get("__miss__", 0.0):
                 steps = macros_map.get(miss_act[6:]) or []
@@ -937,10 +1057,10 @@ def _macro_watch_worker(pid, port, job, rules, macros_map, cfg=None):
                         if not _macro_sleep(job, max(0.0, (t0 - prev_t) / 1000.0)): return
                         prev_t = t0
                         px0, py0 = max(0, min(w - 1, int(round(x0 * w)))), max(0, min(h - 1, int(round(y0 * h))))
-                        if kind == "tap": shell(port, f"input tap {px0} {py0}", 8)
+                        if kind == "tap": _macro_input(port, f"input tap {px0} {py0}", 8)
                         else:
                             px1, py1 = max(0, min(w - 1, int(round(x1 * w)))), max(0, min(h - 1, int(round(y1 * h))))
-                            shell(port, f"input swipe {px0} {py0} {px1} {py1} {max(50, dur)}", 12)
+                            _macro_input(port, f"input swipe {px0} {py0} {px1} {py1} {max(50, dur)}", 12)
             if (mode == "count" and job["loop"] >= cnt_max) or (mode == "time" and (time.monotonic() - start_wall) >= mins_max * 60.0):
                 break
             if not _macro_sleep(job, interval): return
@@ -950,6 +1070,7 @@ def _macro_watch_worker(pid, port, job, rules, macros_map, cfg=None):
         with _MACRO_LOCK:
             if _MACRO_JOBS.get(pid) is job:
                 _MACRO_JOBS.pop(pid, None)
+        _macro_clear_busy_real(port)
 
 def _macro_map_axis(n, s_len, d_len, s_ref, d_ref):
     """Ánh xạ tọa độ chuẩn hoá khi tỉ lệ màn hình khác nhau (vd Android 12 16:9 ↔ Android 15 20:9)."""
@@ -991,9 +1112,18 @@ def _macro_worker(pid, port, job, steps, cfg):
     gap = _num(cfg.get("gap") if cfg.get("gap") is not None else 1.0, 0.1, 3600.0, 1.0)
     spd = _num(cfg.get("speed") or 1.0, 0.25, 5.0, 1.0)
     start_wall = time.monotonic()
+    last_wake = 0.0
+    last_wh_t = 0.0
+    w, h = (1080, 2220) if isinstance(port, RealSerial) else (720, 1280)
     try:
         while not job["stop"]:
-            w, h = _macro_screen_wh(port)
+            now_m = time.monotonic()
+            if isinstance(port, RealSerial) and (now_m - last_wake >= 45.0):
+                _macro_wake_real(port)
+                last_wake = now_m
+            if (now_m - last_wh_t >= 4.0) or last_wh_t == 0.0:
+                w, h = _macro_screen_wh(port)
+                last_wh_t = now_m
             sw, sh = int(_num(cfg.get("src_w") or 0, 0, 8192, 0)), int(_num(cfg.get("src_h") or 0, 0, 8192, 0))
             prev_t = 0
             for t0, kind, x0, y0, x1, y1, dur in steps:
@@ -1002,11 +1132,11 @@ def _macro_worker(pid, port, job, steps, cfg):
                 if not _macro_sleep(job, wait): return
                 px0, py0 = _macro_map_xy(x0, y0, sw, sh, w, h)
                 if kind == "tap":
-                    shell(port, f"input tap {px0} {py0}", 8)
+                    _macro_input(port, f"input tap {px0} {py0}", 8)
                 else:
                     px1, py1 = _macro_map_xy(x1, y1, sw, sh, w, h)
                     d_ms = max(50, int(round(dur / spd)))
-                    shell(port, f"input swipe {px0} {py0} {px1} {py1} {d_ms}", 12)
+                    _macro_input(port, f"input swipe {px0} {py0} {px1} {py1} {d_ms}", 12)
             done_cnt = (mode == "count" and job["loop"] >= cnt_max)
             done_time = (mode == "time" and (time.monotonic() - start_wall) >= mins_max * 60.0)
             if done_cnt or done_time:
@@ -1019,16 +1149,20 @@ def _macro_worker(pid, port, job, steps, cfg):
         with _MACRO_LOCK:
             if _MACRO_JOBS.get(pid) is job:
                 _MACRO_JOBS.pop(pid, None)
+        _macro_clear_busy_real(port)
 
 def adb(port, args, timeout=60):
-    real = isinstance(port, RealSerial)              # 28/11e: 📱 máy thật cắm USB / 14/12d: Box P30 LAN → số máy (tự ánh xạ IP:5555 nếu nối LAN)
+    real = isinstance(port, RealSerial)              # 28/11e: 📱 máy thật cắm USB / 14/12d+15/12r2: Box P30 LAN → số máy (tự ánh xạ IP:5555)
     serial = _real_adb_target(port) if real else f"127.0.0.1:{int(port)}"
     cmd = ["docker", "exec", WSNAME, "adb", "-s", serial] + args
     r = subprocess.run(cmd, capture_output=True, timeout=timeout)
-    err = (r.stderr or b"").decode(errors="ignore")
-    if (not real or ":" in serial) and r.returncode != 0 and ("not found" in err or "offline" in err):
-        subprocess.run(["docker", "exec", WSNAME, "adb", "connect", serial], capture_output=True, timeout=20)
-        r = subprocess.run(cmd, capture_output=True, timeout=timeout)
+    err = (r.stderr or b"").decode(errors="ignore").lower()
+    if r.returncode != 0 and any(k in err for k in ("not found", "offline", "closed", "protocol fault")):
+        serial2 = _real_adb_target(port) if real else serial
+        if (not real) or (":" in serial2):
+            subprocess.run(["docker", "exec", WSNAME, "adb", "connect", serial2], capture_output=True, timeout=15)
+            cmd2 = ["docker", "exec", WSNAME, "adb", "-s", serial2] + args
+            r = subprocess.run(cmd2, capture_output=True, timeout=timeout)
     return r
 
 
@@ -1824,10 +1958,15 @@ def deliver(port, path, name, jid=None):
         if e2 and ext in ("", "bin", "zip", "tmp", "download"): name = (name.rsplit(".", 1)[0] if ext else name) + "." + e2; ext = e2
     tmp = "/tmp/cpup_" + secrets.token_hex(6) + ("." + ext if ext else "")   # adb install bắt buộc tên file đuôi .apk
     try:
-        if isinstance(port, RealSerial):                      # 05/12: máy thật cài / đẩy thẳng từ máy chủ, không dùng docker
+        if isinstance(port, RealSerial):                      # 05/12 · 15/12r2: máy thật cài / đẩy thẳng từ máy chủ, không dùng docker
             if ext in ("apk", "apks", "xapk", "apkm"):
                 if jid: JOBS[jid]["msg"] = "Đang cài ứng dụng…"
-                o = realtools.install_pkg_direct(lambda args, timeout=1200: out(adb(port, args, timeout=timeout)), path, name, UP_DIR, timeout=1200)
+                if realtools:
+                    o = realtools.install_pkg_direct(lambda args, timeout=1200: out(adb(port, args, timeout=timeout)), path, name, UP_DIR, timeout=1200)
+                elif ext == "apk":
+                    o = out(adb(port, ["install", "-r", "-g", path], timeout=1200))
+                else:
+                    raise RuntimeError("Thiếu realtools.py để giải nén gói " + ext)
                 if "Success" not in o: raise RuntimeError(install_err(o))
                 obb = push_obb(port, path, jid) if ext in ("apks", "xapk", "apkm") else 0
                 return f"Đã cài xong {name}" + (f" (kèm {obb} file dữ liệu game)" if obb else "")
@@ -1897,11 +2036,15 @@ def push_obb(port, path, jid=None):
                 n = 0
                 for f in obbs:
                     if jid: JOBS[jid]["msg"] = f"Đang chép dữ liệu game {n + 1}/{len(obbs)}…"
-                    z.extract(f, d); tag = "/tmp/obb_" + secrets.token_hex(5)
-                    subprocess.run(["docker", "cp", os.path.join(d, f), f"{WSNAME}:{tag}"], capture_output=True, timeout=1200)
-                    r = push_sd(port, tag, "/sdcard/" + f, timeout=1800)
-                    subprocess.run(["docker", "exec", WSNAME, "rm", "-f", tag], capture_output=True, timeout=60)
-                    os.remove(os.path.join(d, f)); n += 1 if pushed_ok(r) else 0
+                    z.extract(f, d); local_obb = os.path.join(d, f)
+                    if isinstance(port, RealSerial):
+                        r = push_sd(port, local_obb, "/sdcard/" + f, timeout=1800)
+                    else:
+                        tag = "/tmp/obb_" + secrets.token_hex(5)
+                        subprocess.run(["docker", "cp", local_obb, f"{WSNAME}:{tag}"], capture_output=True, timeout=1200)
+                        r = push_sd(port, tag, "/sdcard/" + f, timeout=1800)
+                        subprocess.run(["docker", "exec", WSNAME, "rm", "-f", tag], capture_output=True, timeout=60)
+                    os.remove(local_obb); n += 1 if pushed_ok(r) else 0
                 return n
             finally: shutil.rmtree(d, ignore_errors=True)
     except zipfile.BadZipFile:
@@ -4312,6 +4455,8 @@ class H(BaseHTTPRequestHandler):
                     return self.send_json(500, {"error": "Chưa xoay được — máy chưa sẵn sàng, thử lại sau giây lát."})
                 land = st["geo"]["w"] > st["geo"]["h"]
                 d = 1 if to == "land" or (to != "port" and (b.get("dir") or (not to and not land))) else 0
+                if p.get("real_device") and realtools:        # 15/12r2: máy thật áp luôn wm user-rotation (Android 11+ Samsung/AOSP) để xoay ăn ngay
+                    sh_(realtools.build_rotate_cmd(d), 15)
                 st2, turned = win_rot(sh_, d, time.sleep, lambda: rot_install(port))
                 land2 = bool(st2) and st2["ok"] and st2["geo"]["w"] > st2["geo"]["h"]
             finally: lk.release()
@@ -4653,7 +4798,9 @@ class H(BaseHTTPRequestHandler):
             except ValueError: sdk = 0
             if sdk < 31: return self.send_json(400, {"error": "Đổi vị trí GPS cần máy Android 12 trở lên."})
             loc = f"{lat:.6f},{lng:.6f}"
-            o = out(shell(port, "appops set com.android.shell android:mock_location allow; cmd location set-location-enabled true >/dev/null 2>&1; "
+            o = out(shell(port, "cmd appops set com.android.shell android:mock_location allow >/dev/null 2>&1; "
+                                "appops set com.android.shell android:mock_location allow >/dev/null 2>&1; "
+                                "cmd location set-location-enabled true >/dev/null 2>&1; "
                                 "for P in gps network fused; do cmd location providers add-test-provider $P >/dev/null 2>&1; "
                                 "cmd location providers set-test-provider-enabled $P true >/dev/null 2>&1; "
                                 f"cmd location providers set-test-provider-location $P --location {loc} --accuracy 3 2>&1; done; echo DONE", 40))
@@ -4754,6 +4901,8 @@ class H(BaseHTTPRequestHandler):
             jid = new_job(me["uid"], f"Clone {pkg} ×{n}")
             def work(j):
                 JOBS[j]["msg"] = f"Đang tạo {n} bản clone (mỗi bản ~20 giây)…"
+                if p.get("real_device"):
+                    shell(port, "su -c 'setprop fw.max_users 10; setprop fw.show_multiuserui 1' >/dev/null 2>&1; true", 15)
                 if cont and not str(cont).startswith("cloudgpu") and not p.get("real_device"):   # máy ảo mặc định chỉ cho 1 người dùng → mở thêm (cần quyền root của server)
                     subprocess.run(["docker", "exec", cont, "/system/bin/sh", "-c", "setprop fw.max_users 10"], capture_output=True, timeout=20)
                 q = shlex.quote(pkg)
@@ -4902,43 +5051,54 @@ class H(BaseHTTPRequestHandler):
 
         if act == "display" and self.command == "POST":
             b = self.jbody(); lo, hi = fps_limits()
-            if p.get("real_device") and realtools:            # 05/12 · B1: máy thật đổi kích thước bằng wm size (không khởi động lại), FPS là FPS luồng hình
+            if p.get("real_device") and realtools:            # 05/12 · B1 · 15/12r2: máy thật đổi kích thước bằng wm size (chỉ khi gửi res/reset), đổi FPS nóng không cần khởi động lại
                 reset_sz = bool(b.get("reset"))
+                want_res = b.get("res") is not None and str(b.get("res") or "").strip() != ""
                 try: fps = int(b.get("fps") or p.get("fps") or 30)
                 except Exception: return self.send_json(400, {"error": "FPS không hợp lệ."})
                 if not (lo <= fps <= hi): return self.send_json(400, {"error": f"FPS phải từ {lo} đến {hi}."})
-                sizes = realtools.parse_wm_sizes(out(shell(port, "wm size", 15)))
-                phys = sizes.get("physical")
-                if reset_sz:
-                    res = f"{phys[0]}x{phys[1]}" if phys else str(p.get("res") or "")
-                else:
-                    res = re.sub(r"\s", "", str(b.get("res") or p.get("res") or (f"{phys[0]}x{phys[1]}" if phys else "720x1280"))).lower().replace("*", "x").replace("×", "x")
-                    m = re.match(r"^(\d{3,4})x(\d{3,4})$", res)
-                    if not m: return self.send_json(400, {"error": "Độ phân giải phải dạng rộng x cao, VD 1080x1920."})
-                    w_, h_ = int(m.group(1)), int(m.group(2))
-                    ok_sz, err_sz = realtools.validate_real_size(w_, h_, phys)
-                    if not ok_sz: return self.send_json(400, {"error": err_sz})
+                phys = None
+                res = ""
+                if reset_sz or want_res:
+                    sizes = realtools.parse_wm_sizes(out(shell(port, "wm size", 15)))
+                    phys = sizes.get("physical")
+                    if reset_sz:
+                        res = f"{phys[0]}x{phys[1]}" if phys else str(p.get("res") or "")
+                    else:
+                        res = re.sub(r"\s", "", str(b.get("res") or "")).lower().replace("*", "x").replace("×", "x")
+                        m = re.match(r"^(\d{3,4})x(\d{3,4})$", res)
+                        if not m: return self.send_json(400, {"error": "Độ phân giải phải dạng rộng x cao, VD 1080x1920."})
+                        w_, h_ = int(m.group(1)), int(m.group(2))
+                        ok_sz, err_sz = realtools.validate_real_size(w_, h_, phys)
+                        if not ok_sz: return self.send_json(400, {"error": err_sz})
                 if pid in _busy: return self.send_json(409, {"error": "Máy đang được đổi cấu hình, đợi chút."})
-                jid = new_job(me["uid"], "Mặc định màn hình" if reset_sz else f"{res} · {fps} FPS")
+                jid = new_job(me["uid"], "Mặc định màn hình" if reset_sz else (f"{res} · {fps} FPS" if want_res else f"{fps} FPS"))
                 def work_real(j):
                     _busy.add(pid)
                     try:
-                        JOBS[j]["msg"] = "Đang đặt kích thước màn hình máy thật…"
+                        res_out = ""
                         if reset_sz:
+                            JOBS[j]["msg"] = "Đang trả kích thước màn hình máy thật về mặc định…"
                             shell(port, realtools.build_display_cmd(reset=True), 20)
                             cur = realtools.parse_wm_sizes(out(shell(port, "wm size", 15))).get("physical") or phys
                             res_out = f"{cur[0]}x{cur[1]}" if cur else res
-                        else:
+                        elif want_res:
+                            JOBS[j]["msg"] = "Đang đặt kích thước màn hình máy thật…"
                             w_i, h_i = [int(x) for x in res.split("x", 1)]
                             shell(port, realtools.build_display_cmd(w_i, h_i, reset=False), 20)
                             res_out = f"{w_i}x{h_i}"
-                        patch_body = {"fps": fps}
-                        if res_out: patch_body["res"] = res_out
-                        sb_patch(f"/rest/v1/cloud_phones?id=eq.{pid}", patch_body)
+                        else:
+                            JOBS[j]["msg"] = f"Đang đổi tốc độ khung hình sang {fps} FPS…"
+                        if not p.get("admin_direct"):
+                            patch_body = {"fps": fps}
+                            if res_out: patch_body["res"] = res_out
+                            sb_patch(f"/rest/v1/cloud_phones?id=eq.{pid}", patch_body)
                         realtools.write_real_fps_hint(REAL_FPS_F, pid, fps)
                         if reset_sz:
                             return f"Đã trả kích thước màn hình về mặc định ({res_out or 'gốc'}) · {fps} FPS (không cần khởi động lại)."
-                        return f"Đã đổi sang {res_out} · {fps} FPS (không cần khởi động lại; FPS áp dụng cho hình truyền)."
+                        if want_res:
+                            return f"Đã đổi sang {res_out} · {fps} FPS (không cần khởi động lại; FPS áp dụng cho hình truyền)."
+                        return f"Đã đổi sang {fps} FPS (áp dụng ngay cho máy thật, không cần khởi động lại)."
                     finally:
                         _busy.discard(pid)
                 run_job(jid, work_real)

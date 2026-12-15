@@ -794,6 +794,7 @@ final class MacroTool {
             new Thread(() -> {
                 int okCount = 0;
                 List<String> started = new ArrayList<>();
+                String lastErr = "";
                 for (String pid : ids) {
                     try {
                         String base = resolveBase(pid);
@@ -804,10 +805,14 @@ final class MacroTool {
                         JSONObject cfgS = new JSONObject((item.optJSONObject("cfg") != null ? item.optJSONObject("cfg") : defCfg()).toString()); cfgS.put("src_w", item.optInt("src_w", 0)); cfgS.put("src_h", item.optInt("src_h", 0)); body.put("cfg", cfgS);
                         JSONObject r = host.isPc() ? pcRpc(body) : Api.cpAt(base, "POST", pid + "/macro", body);
                         if (r != null && r.optBoolean("ok", false)) { okCount++; started.add(pid); }
-                    } catch (Exception ignored) { }
+                        else if (r != null && !r.optString("error", "").isEmpty()) { lastErr = r.optString("error"); }
+                    } catch (Exception e) {
+                        if (e.getMessage() != null && !e.getMessage().isEmpty()) lastErr = e.getMessage();
+                    }
                 }
                 final int okF = okCount;
                 final List<String> stF = started;
+                final String errF = lastErr;
                 h.post(() -> {
                     if (okF > 0) {
                         mode = "play"; srvPlay = true; paused = false; playLoop = 1;
@@ -818,10 +823,14 @@ final class MacroTool {
                         host.toast(Ui.L("Đã bật chạy ngầm 24/7 trên máy chủ (" + okF + " máy) — thoát app máy vẫn tự chạy!",
                                 "Running 24/7 on server (" + okF + ") — stays active when you leave!"));
                     } else {
-                        // Dự phòng chạy cục bộ nếu máy chủ chưa cập nhật cpapi 30/11c
+                        // Dự phòng chạy cục bộ nếu máy chủ tạm lỗi — báo rõ cho khách biết
                         mode = "play"; srvPlay = false; paused = false; playCur = item; playLoop = 1; playIdx = 0;
                         playStartWall = SystemClock.uptimeMillis();
                         updateBar();
+                        if (!errF.isEmpty()) {
+                            host.toast(Ui.L("⚠ Máy chủ tạm không nhận chạy ngầm 24/7 (" + errF + ") — đang chạy tạm trên điện thoại (thoát app sẽ dừng).",
+                                    "⚠ Server 24/7 unavailable (" + errF + ") — running locally (stops when leaving app)."));
+                        }
                         stepPlay(++playRunId);
                     }
                 });

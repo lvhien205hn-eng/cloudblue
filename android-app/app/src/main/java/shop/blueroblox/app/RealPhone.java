@@ -142,8 +142,8 @@ final class RealPhone {
     }
 
     static String limitsNote() {
-        return Ui.L("📱 Máy thật: không nâng RAM / CPU, đổi Android / máy chủ, đổi FPS, Root, Proxy hay khởi động lại được.",
-                "📱 Real phone: no RAM / CPU upgrade, Android / server switch, FPS change, Root, Proxy or restart.");
+        return Ui.L("📱 Máy thật: đầy đủ Auto-click 24/7, Root, Proxy, FPS, khởi động lại — chỉ không nâng phần cứng RAM / CPU hay đổi Android / máy chủ.",
+                "📱 Real phone: full 24/7 Auto-click, Root, Proxy, FPS, restart — only hardware RAM / CPU upgrade and Android / server switch are unavailable.");
     }
 
     private static String soon() { return Ui.L("Tính năng đang cập nhật — thử lại sau ít phút.", "Coming soon — try again in a few minutes."); }
