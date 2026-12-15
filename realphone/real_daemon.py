@@ -2071,7 +2071,7 @@ def follow_step(t_now=None, get=None, spawn=None, rows=None, site=None, rnd=rand
     if sw_running(st): return "run"
     auto, soak = follow_conf(site)
     if not auto: _follow["due"] = 0.0; return "off"
-    if rows is None: rows = sb("GET", "cloud_nodes?select=id,engine,metrics,updated_at,phones") or []
+    if rows is None: rows = sb("GET", "cloud_nodes?select=id,metrics,updated_at,phones,engine") or []
     r = first_step(t_now, me_ver, rows, get, spawn)              # 24/11b: GitHub có bản mới chưa máy chủ nào chạy → máy chủ ít khách nhất tự cài thử
     if r != "none": return r
     cands = follow_cands(me_ver, rows, t_now, soak)
