@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121405 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121509 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -3778,6 +3778,8 @@ def wait_boot(name, port, apps=True):
         tune(name, port); grant_perms(name, port)
         _root_keep({"name": name}, port)
         _proxy_keep({"name": name}, port)                # 22/11: máy có 🌐 proxy riêng → bật lại (iptables + tiến trình mất khi máy tắt)
+        try: _block_apply_port(port)                     # 15/12h: 🚫 chặn MXH · mua sắm · cờ bạc ngay khi máy lên
+        except Exception: pass
         if EMU == "mumu" and DISK_FIX: _disk_hook(name, port)     # 19/11: máy MỚI / máy vừa mua thêm bộ nhớ (có dấu disk_new) → nới tới cỡ đích
         if sp0:                                          # 16/11k: giao diện sập giữa lúc tối ưu (PID đổi) → kiểm sổ khoá lần nữa, chờ lên lại
             sp1 = _ss_pid(port)
@@ -5462,6 +5464,78 @@ def cmd_perms(a):
     v = vms()
     for p in load()["phones"]:
         if is_running(p["name"], p, v): grant_perms(p["name"])
+
+
+def _load_cbblock():
+    for d in (os.path.dirname(os.path.abspath(__file__)), HOME):
+        if d and os.path.isfile(os.path.join(d, "cbblock.py")):
+            if d not in sys.path: sys.path.insert(0, d)
+            try:
+                import cbblock as _cbb
+                return _cbb
+            except Exception:
+                return None
+    return None
+
+
+def _block_apply_port(port, cfg=None):
+    """15/12h · Áp dụng chặn MXH · Mua sắm · Cờ bạc cho 1 máy ảo đang chạy."""
+    cbb = _load_cbblock()
+    if not cbb:
+        return None
+    pol = cbb.normalize_policy(cfg) if cfg is not None else cbb.load_policy_cache(HOME, CONF)
+    s_ = f"127.0.0.1:{port}"
+    def _sh(cmd, timeout=30):
+        r = adb("-s", s_, "shell", cmd, timeout=timeout)
+        return r.returncode, (r.stdout or "") + (r.stderr or "")
+    return cbb.enforce_device(_sh, pol, apply_hosts=True, clean_downloads=True, push_guard_list=False)
+
+
+def cmd_block(a):
+    """15/12h · 🚫 Chặn Mạng xã hội · Trung tâm mua sắm · Game cờ bạc cho máy ảo Cloud Phone đang chạy.
+       phonectl block [TÊN …] [--all] [--quiet]"""
+    cbb = _load_cbblock()
+    if not cbb:
+        print("CBBLOCK_KQ " + json.dumps({"ok": False, "err": "missing-cbblock"}, ensure_ascii=False), flush=True)
+        return
+    want = set(getattr(a, "names", None) or [])
+    all_on = bool(getattr(a, "all", False))
+    quiet = bool(getattr(a, "quiet", False))
+    if not want and not all_on:
+        print("Cách dùng: phonectl block TÊN [TÊN…] | --all [--quiet]", flush=True)
+        return
+    pol = cbb.load_policy_cache(HOME, CONF)
+    v = vms()
+    n = 0; hosts_ok = 0; rem_total = 0; dl_total = 0; rem_map = {}
+    for p in load()["phones"]:
+        nm = p["name"]
+        if p.get("kind") in ("gpu", "real"): continue
+        if not ((all_on or nm in want) and is_running(nm, p, v)): continue
+        if not booted(p["port"]): continue
+        n += 1
+        try:
+            r = _block_apply_port(p["port"], pol) or {}
+        except Exception as e:
+            if not quiet: print(f"  ⚠ {nm}: lỗi áp chặn {e}", flush=True)
+            continue
+        if r.get("hosts_ok"): hosts_ok += 1
+        rm = r.get("removed") or []
+        dl = r.get("dl_removed") or []
+        rem_total += len(rm); dl_total += len(dl)
+        if rm: rem_map[nm] = rm[:10]
+        if not quiet and (rm or dl):
+            print(f"  🚫 {nm}: gỡ {len(rm)} app ({', '.join(rm[:5])})" + (f" · xoá {len(dl)} APK" if dl else ""), flush=True)
+    summary = {"at": time.time(), "ver": cbb.CBBLOCK_VER, "on": bool(pol.get("on")), "n": n, "hosts_ok": hosts_ok,
+               "removed": rem_total, "dl_removed": dl_total, "recent": rem_map}
+    try:
+        sf = os.path.join(HOME, "logs", "cbblock-status.json")
+        os.makedirs(os.path.dirname(sf), exist_ok=True)
+        tmp = sf + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh: json.dump(summary, fh, ensure_ascii=False)
+        os.replace(tmp, sf)
+    except OSError:
+        pass
+    print("CBBLOCK_KQ " + json.dumps(summary, ensure_ascii=False), flush=True)
 
 
 def cmd_lite(a):
@@ -8601,6 +8675,9 @@ def main():
     gk = s.add_parser("gkfix"); gk.add_argument("names", nargs="*"); gk.add_argument("--all", action="store_true")
     gk.add_argument("--show", action="store_true")
     gk.set_defaults(f=cmd_gkfix)                                                                        # 10/12o: clone tab không làm sập MuMu A12
+    bk = s.add_parser("block"); bk.add_argument("names", nargs="*"); bk.add_argument("--all", action="store_true")
+    bk.add_argument("--quiet", action="store_true")
+    bk.set_defaults(f=cmd_block)                                                                        # 15/12h: 🚫 chặn MXH · mua sắm · cờ bạc
     for nm, fn in (("connect-all", cmd_connect_all), ("reap", cmd_reap), ("perms", cmd_perms), ("capacity", cmd_capacity), ("list", cmd_list),
                    ("memfix", cmd_noop), ("boost", cmd_noop), ("gpuinfo", cmd_noop)):
         s.add_parser(nm).set_defaults(f=fn)

@@ -30,6 +30,7 @@ on:
       - "windows/reallan.py"
       - "windows/realphone.py"
       - "windows/realtools.py"
+      - "windows/cbblock.py"
       - "windows/bang-may-that.pyw"
       - "windows/cai-may-that.pyw"
       - "realphone/**"
@@ -234,6 +235,8 @@ jobs:
         run: python3 .github/win-check/test_1512g_cloud_real_separation.py
       - name: "15/12r2 — #193 Auto-Click 24/7 chạy ngầm & full chức năng Máy Thật như Cloud Phone (play.html apiAt scope · real_api macro wake/dumpsys/su-fallback/LAN · sua-may-that ppid handoff · KHÔNG đụng Cloud Phone)"
         run: python3 .github/win-check/test_1512r2_real_autoclick_full.py
+      - name: "15/12h + 15/12r3 — #195/#196/#197 Hệ thống CHẶN Mạng xã hội · Trung tâm mua sắm · Game cờ bạc (cbblock.py · Cloud Phone & Cloud Thật · Web Admin)"
+        run: python3 .github/win-check/test_1512h_app_block.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod
