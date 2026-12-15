@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121408
+# cb-gen: 2026121507
 # bang-may-that.pyw — 08/12a · 14/12d · BẢNG MÁY CHỦ MÁY THẬT trên máy tính cá nhân (MAY_CHINH=1, EMU=none — ví dụ win90) + tích hợp Box P30 LAN.
 #   • Gộp 4 tab trong 1 cửa sổ: 🖥 Máy chủ & dịch vụ · 📱 Nhận diện & Cài máy (nhúng cai-may-that) · 💿 ROM & Root · 🌐 Box P30 LAN
 #   • Bật / tắt / bật lại 3 dịch vụ (cpapi · cloudphoned · bluestream) + đường hầm Cloudflare, nhật ký ghi tiếp vào logs/<dịch vụ>.log
@@ -32,12 +32,12 @@ UPDATE_FILES = (
     ("windows/maythat.py", "maythat.py"),
     ("windows/cai-may-that.pyw", "cai-may-that.pyw"),
     ("windows/bang-may-that.pyw", "bang-may-that.pyw"),
-    ("windows/panel.py", "panel.py"),
+    ("realphone/real_panel.py", "panel.py"),
     ("windows/setup.ps1", "setup.ps1"),
-    ("cloudphoned.py", "cloudphoned.py"),
-    ("cpapi.py", "cpapi.py"),
-    ("windows/bluestream.py", "bluestream.py"),
-    ("windows/sua-tat-ca.py", "sua-tat-ca.py"),
+    ("realphone/real_daemon.py", "cloudphoned.py"),
+    ("realphone/real_api.py", "cpapi.py"),
+    ("realphone/real_stream.py", "bluestream.py"),
+    ("realphone/sua-may-that.py", "sua-may-that.py"),
 )
 _vpy = os.path.join(B, "venv", "Scripts", "python.exe")
 PY = _vpy if os.path.isfile(_vpy) else (os.path.join(os.path.dirname(sys.executable), "python.exe") if sys.executable.lower().endswith("pythonw.exe") else sys.executable)

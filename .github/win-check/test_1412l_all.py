@@ -47,14 +47,14 @@ print("=== 14/12l · #166 #168 #169 Máy thật A→Z ===")
 rp = load_mod("realphone_1412l", "windows", "realphone.py")
 rt = load_mod("realtools_1412l", "windows", "realtools.py")
 rl = load_mod("reallan_1412l", "windows", "reallan.py")
-sua = load_mod("sua_1412l", "windows", "sua-tat-ca.py")
+sua = load_mod("sua_1412l", "realphone", "sua-may-that.py")
 
-for rel in ("windows/realphone.py", "windows/realtools.py", "windows/reallan.py", "windows/bluestream.py", "windows/sua-tat-ca.py", "cloudphoned.py"):
+for rel in ("windows/realphone.py", "windows/realtools.py", "windows/reallan.py", "realphone/real_stream.py", "realphone/sua-may-that.py", "realphone/real_daemon.py"):
     ast.parse(rd(*rel.split("/")), rel)
 ck("1. AST hợp lệ cho 6 file Python", True)
 
 # 2. #168 · Bàn phím máy thật (giữ phím ảo trên máy, tắt tự gọi bàn phím khách)
-bs_src = rd("windows", "bluestream.py")
+bs_src = rd("realphone", "real_stream.py")
 play_src = rd("blueroblox-site", "play.html")
 ctrl_src = rd("android-app", "app", "src", "main", "java", "shop", "blueroblox", "app", "ControlActivity.java")
 home_src = rd("launcher", "src", "vn", "cloudblue", "launcher", "Home.java")
@@ -174,7 +174,7 @@ ck("5b. parse_integrity_status KHÔNG báo clean_stock=True khi ADB rỗng/offli
    not st_empty["clean_stock"] and len(st_empty["issues"]) == 1, st_empty)
 
 # 6. cloudphoned.py logic (#169 trial_hours, real_renew trial_end, real_do_wipe offline + auto fix_issues)
-cpd_src = rd("cloudphoned.py")
+cpd_src = rd("realphone/real_daemon.py")
 ck("6a. cloudphoned.real_create tính expires_at theo trial_hours · real_renew nối cả trial_end",
    'int(row.get("trial_hours") or 0)' in cpd_src
    and 'upd["trial_end"] = new.isoformat()' in cpd_src)
@@ -191,7 +191,7 @@ ck("7. cloudblue-v100-may-that-tu-dong-doanh-thu.sql đủ RPC admin_real_add_da
    sql_ok and "admin_real_add_days" in sql_txt and "admin_real_revenue" in sql_txt and "cb.adm_days" in sql_txt and '"real_rev_v": 100' in sql_txt, sql_path)
 
 # 8. sua-tat-ca.py 14/12l
-sua_src = rd("windows", "sua-tat-ca.py")
+sua_src = rd("realphone", "sua-may-that.py")
 miss = []
 for gp, local, mark, _svc in sua.FILES:
     data = open(os.path.join(ROOT, *gp.split("/")), "rb").read()
@@ -201,7 +201,7 @@ for gp, local, mark, _svc in sua.FILES:
         if m.encode("utf-8") not in data:
             miss.append(f"must:{local}:{m}")
 ck("8. sua-tat-ca.py VER == '14/12l' · cb-gen >= 2026121412 · mọi FILES mark & MUST khớp 100%",
-   sua.VER in ("14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f") and sua.gen_of(sua_src.encode()) >= 2026121412 and len(miss) == 0, miss)
+   sua.VER in ("14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1") and sua.gen_of(sua_src.encode()) >= 2026121412 and len(miss) == 0, miss)
 
 # 9. Kiểm tra tĩnh & Playwright Web Admin (#169: + Ngày, Doanh thu bán thật v100 + v71 fallback)
 idx_src = rd("blueroblox-site", "index.html")

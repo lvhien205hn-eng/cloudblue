@@ -60,10 +60,10 @@ def load_mod(mod_name, *rel):
 print("=== 14/12k · #165 Sửa dứt điểm Ẩn root & Play Integrity máy thật ===")
 rp = load_mod("realphone_1412k", "windows", "realphone.py")
 rt = load_mod("realtools_1412k", "windows", "realtools.py")
-sua = load_mod("sua_1412k", "windows", "sua-tat-ca.py")
+sua = load_mod("sua_1412k", "realphone", "sua-may-that.py")
 
 # 1. Cú pháp AST toàn bộ file chạm tới
-for rel in ("windows/realphone.py", "windows/realtools.py", "windows/cai-may-that.pyw", "windows/sua-tat-ca.py", "cloudphoned.py", "cpapi.py"):
+for rel in ("windows/realphone.py", "windows/realtools.py", "windows/cai-may-that.pyw", "realphone/sua-may-that.py", "realphone/real_daemon.py", "realphone/real_api.py"):
     ast.parse(rd(*rel.split("/")), rel)
 ck("1. AST hợp lệ cho 6 file Python/pyw", True)
 
@@ -79,8 +79,8 @@ ck("2. model_root_via_recovery nhận SM-G973F, SM_G973F và Armor-33-Pro trên 
 ips = rp.integrity_props_script()
 gsh = rp.guard_script(85, "SM_G973F")
 ck("3a. GUARD_VER == '14.12k+' & cb_integrity.sh che đủ bootloader, Knox, S10 recovery, debuggable, secure, selinux, compact",
-   rp.GUARD_VER in ("14.12k", "14.12o", "15.12a", "15.12d", "15.12e", "15.12f")
-   and ("cb_integrity 14.12k" in ips or "cb_integrity 14.12o" in ips)
+   rp.GUARD_VER in ("14.12k", "14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1")
+   and (("cb_integrity 14.12k" in ips or "cb_integrity 14.12o" in ips or "cb_integrity 15.12r1" in ips) or ("cb_integrity 14.12o" in ips or "cb_integrity 15.12r1" in ips))
    and all(x in ips for x in (
        "resetprop -n ro.boot.verifiedbootstate green",
        "resetprop -n vendor.boot.verifiedbootstate green",
@@ -303,11 +303,11 @@ ck("8b. real_az_all phát hiện & cảnh báo rõ máy Box P30 chưa root nhưn
    az["unrooted_leaks"] == 1 and any("Cảnh báo ẩn root" in l for l in az_logs), (az.get("unrooted_leaks"), az_logs[-3:]))
 
 # 9. Kiểm tra tích hợp cloudphoned, cpapi, play.html, index.html, sua-tat-ca
-cpd_src = rd("cloudphoned.py")
-cp_src = rd("cpapi.py")
+cpd_src = rd("realphone/real_daemon.py")
+cp_src = rd("realphone/real_api.py")
 play_src = rd("blueroblox-site", "play.html")
 idx_src = rd("blueroblox-site", "index.html")
-sua_src = rd("windows", "sua-tat-ca.py")
+sua_src = rd("realphone", "sua-may-that.py")
 
 ck("9a. cloudphoned.real_do_pif tự reboot recovery cho S10 + kiểm lại real_integrity_status sau khởi động lại",
    'real_adb(sr, "reboot", "recovery"' in cpd_src and "_rt.real_integrity_status(" in cpd_src)
@@ -327,7 +327,7 @@ for gp, local, mark, _svc in sua.FILES:
         if m.encode("utf-8") not in data:
             miss.append(f"must:{local}:{m}")
 ck("9e. sua-tat-ca.py VER >= 14/12k · cb-gen >= 2026121410 · mọi FILES mark & MUST khớp 100%",
-   sua.VER in ("14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f") and sua.gen_of(sua_src.encode()) >= 2026121410 and len(miss) == 0, miss)
+   sua.VER in ("14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1") and sua.gen_of(sua_src.encode()) >= 2026121410 and len(miss) == 0, miss)
 
 total = OK + FAIL
 print(f"\nKết quả test_1412k_hideroot: {OK}/{total} đạt ({FAIL} lỗi)")

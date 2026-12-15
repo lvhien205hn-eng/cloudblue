@@ -64,9 +64,9 @@ def rd(*rel):
 print("=== 15/12b · #186/#187 Cô lập Box P30 LAN khỏi CloudPhone · Chẩn đoán unauthorized · Chọn đúng máy chủ Máy Thật ===")
 
 rl = load_mod("reallan_1512b", "windows", "reallan.py")
-sua = load_mod("sua_1512b", "windows", "sua-tat-ca.py")
+sua = load_mod("sua_1512b", "realphone", "sua-may-that.py")
 
-for rel in ("windows/reallan.py", "windows/maythat.py", "windows/sua-tat-ca.py", "cloudphoned.py", "cpapi.py"):
+for rel in ("windows/reallan.py", "windows/maythat.py", "realphone/sua-may-that.py", "realphone/real_daemon.py", "realphone/real_api.py"):
     ast.parse(rd(*rel.split("/")), rel)
 ck("1. AST hợp lệ cho 5 file Python đã sửa", True)
 
@@ -174,8 +174,8 @@ ck("5b. diagnose_box_p30 phân biệt UNAUTHORIZED rõ ràng (không báo nhầm
    d_un)
 
 # 6. cloudphoned.py & cpapi.py
-cpd_src = rd("cloudphoned.py")
-cp_src = rd("cpapi.py")
+cpd_src = rd("realphone/real_daemon.py")
+cp_src = rd("realphone/real_api.py")
 ck("6a. cloudphoned.py dùng _real_lan_enabled(CFG), lọc LAN IP khi REAL_LAN=False & tự ngắt LAN thừa trên CloudPhone",
    "def _real_lan_enabled(cfg=None):" in cpd_src
    and "REAL_LAN = REAL_ON and reallan is not None and _real_lan_enabled(CFG)" in cpd_src
@@ -248,11 +248,11 @@ else:
     print("  (bỏ qua kiểm Node vì máy chạy không có node)")
 
 # 8. sua-tat-ca.py 15/12b & guard/check.py
-sua_src = rd("windows", "sua-tat-ca.py")
+sua_src = rd("realphone", "sua-may-that.py")
 REPO = {gp: open(os.path.join(ROOT, gp), "rb").read() for gp, _l, _m, _s in sua.FILES}
 miss = [(gp, mark) for gp, _l, mark, _s in sua.FILES if mark.encode("utf-8") not in REPO[gp]]
 ck("8a. sua-tat-ca.py VER == '15/12b' · cb-gen >= 2026121502 · mọi FILES mark & MUST khớp 100%",
-   sua.VER in ("15/12b", "15/12c", "15/12d", "15/12e", "15/12f") and sua.gen_of(sua_src.encode()) >= 2026121502 and not miss, miss)
+   sua.VER in ("15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1") and sua.gen_of(sua_src.encode()) >= 2026121502 and not miss, miss)
 
 grd = load_mod("guard_1512b", ".github", "guard", "check.py")
 lack_all = {p: grd.lack_of(p, open(os.path.join(ROOT, p), "rb").read()) for p in grd.MUST}

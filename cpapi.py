@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121504 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121507 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -362,21 +362,6 @@ def local_row(r):
 
 
 def phone_of(me, pid):
-    # 14/12n · #171/#172: Admin vào điều khiển trực tiếp BẤT KỲ máy thật nào trong kho (rd_<uuid> / rd:<uuid>) — KHÔNG đụng luồng CloudPhone!
-    m_rd = re.fullmatch(r"rd[_:]([0-9a-fA-F-]{36})", str(pid or ""))
-    if m_rd:
-        if not me.get("admin"): return None
-        rid = m_rd.group(1)
-        try: d = (sb_get(f"/rest/v1/real_devices?id=eq.{rid}&select=id,label,serial,node,status,phone_id,model_id") or [None])[0]
-        except Exception: d = None
-        if not d or d.get("node") != NODE_ID or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", str(d.get("serial") or "")):
-            return None
-        return {
-            "id": str(pid), "name": (d.get("label") or d["serial"]) + " (Admin)",
-            "node": NODE_ID, "status": "active", "ram": 0, "cpu": 0, "res": "", "fps": 60,
-            "real_device": rid, "port": RealSerial(d["serial"]), "container": "real_" + rid[:8],
-            "admin_direct": True, "rd_status": d.get("status"),
-        }
     if not UUID.match(pid or ""): return None
     rows = sb_get(f"/rest/v1/cloud_phones?id=eq.{pid}&select=*") or []
     if not rows: return None
@@ -403,25 +388,6 @@ try:
     import realtools
 except Exception as _rte:
     realtools = None
-try:
-    for _rld in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"), os.path.dirname(os.path.abspath(__file__))):
-        if os.path.isfile(os.path.join(_rld, "reallan.py")) and _rld not in sys.path:
-            sys.path.insert(0, _rld)
-    import reallan
-except Exception:
-    reallan = None
-
-
-def _real_adb_target(port):
-    """14/12d: ánh xạ serial máy thật sang địa chỉ ADB LAN (`ip:5555`) nếu máy đang nối qua Box P30 LAN."""
-    sr = str(port)
-    _rlm = globals().get("reallan")
-    if _rlm is not None:
-        try:
-            return _rlm.resolve_target(sr, os.path.join(HOME, "logs", "real-lan-map.json"))
-        except Exception:
-            pass
-    return sr
     print("⚠ máy thật: thiếu windows/realtools.py:", _rte)
 
 REAL_ROOT_APPS = str(CFG.get("REAL_ROOT_APPS", "0")).strip().lower() in ("1", "true", "yes", "on")   # 05/12: =1 ép luôn cho khách bật root (bỏ qua công tắc web)
@@ -472,7 +438,7 @@ _real_reboot_t = {}
 REAL_ACTS = (
     "info", "key", "ime", "text", "url", "shot", "apps", "launch", "stop", "uninstall", "clear",
     "upload", "fromurl", "play", "home", "macro",
-    "rotate", "density", "gsf", "gfix", "pif", "clog", "store", "gps", "clone", "win", "display", "root", "rootcfg", "proxy", "reboot",
+    "rotate", "density", "gsf", "gfix", "pif", "store", "gps", "clone", "win", "display", "root", "rootcfg", "proxy", "reboot",
 )
 _rcache = {}
 
@@ -1021,12 +987,12 @@ def _macro_worker(pid, port, job, steps, cfg):
                 _MACRO_JOBS.pop(pid, None)
 
 def adb(port, args, timeout=60):
-    real = isinstance(port, RealSerial)              # 28/11e: 📱 máy thật cắm USB / 14/12d: Box P30 LAN → số máy (tự ánh xạ IP:5555 nếu nối LAN)
-    serial = _real_adb_target(port) if real else f"127.0.0.1:{int(port)}"
+    real = isinstance(port, RealSerial)              # 28/11e: 📱 máy thật cắm USB → số máy USB, không phải cổng máy ảo
+    serial = str(port) if real else f"127.0.0.1:{int(port)}"
     cmd = ["docker", "exec", WSNAME, "adb", "-s", serial] + args
     r = subprocess.run(cmd, capture_output=True, timeout=timeout)
     err = (r.stderr or b"").decode(errors="ignore")
-    if (not real or ":" in serial) and r.returncode != 0 and ("not found" in err or "offline" in err):
+    if not real and r.returncode != 0 and ("not found" in err or "offline" in err):
         subprocess.run(["docker", "exec", WSNAME, "adb", "connect", serial], capture_output=True, timeout=20)
         r = subprocess.run(cmd, capture_output=True, timeout=timeout)
     return r
@@ -3901,90 +3867,15 @@ class H(BaseHTTPRequestHandler):
                         _REBOOT["t"] = 0; raise
                 run_job(jid, work)
                 return self.send_json(200, {"job": jid})
-            if act == "real-act" and self.command == "POST":        # 08/12 · 📱 nút điều khiển máy thật trên web admin (14/12f: hàng loạt · 14/12n #172: cờ force theo quyền Admin)
-                b = self.jbody()
+            if act == "real-act" and self.command == "POST":        # 08/12 · 📱 nút điều khiển 1 máy thật trên web admin (khoá màn chính / root ngay / chuẩn bị lại / kiểm lại)
+                b = self.jbody(); sr = b.get("serial"); ra = b.get("act")
                 rq = getattr(realtools, "real_req_add", None) if realtools else None
                 if not rq: return self.send_json(409, {"error": "Máy chủ này chưa có bản mới (realtools.py) — bấm Cập nhật máy chủ trước."})
-                is_force = bool(b.get("force", True))
-                def _rq_add(s1, a1):
-                    try: return rq(REAL_REQ_F, s1, a1, force=is_force)
-                    except TypeError: return rq(REAL_REQ_F, s1, a1)
-                if isinstance(b.get("serials"), list) or isinstance(b.get("acts"), list):
-                    srs = b.get("serials") if isinstance(b.get("serials"), list) else ([b.get("serial")] if b.get("serial") else [])
-                    ras = b.get("acts") if isinstance(b.get("acts"), list) else ([b.get("act")] if b.get("act") else [])
-                    if not srs or not ras or len(srs) > 200:
-                        return self.send_json(400, {"error": "Yêu cầu hàng loạt không hợp lệ (máy / việc)."})
-                    ok_n = 0; bad_n = 0
-                    for s1 in srs:
-                        ok_1 = False
-                        if is_force:
-                            try: ok_1 = rq(REAL_REQ_F, s1, ras, force=True)
-                            except TypeError: ok_1 = rq(REAL_REQ_F, s1, ras)
-                        else:
-                            ok_1 = rq(REAL_REQ_F, s1, ras)
-                        if ok_1: ok_n += 1
-                        else: bad_n += 1
-                    if not ok_n:
-                        return self.send_json(400, {"error": "Yêu cầu không hợp lệ (máy / việc)."})
-                    log("admin điều khiển hàng loạt máy thật:", me["uid"], f"{ok_n} máy", ras, "force=" + str(is_force))
-                    return self.send_json(200, {"ok": True, "count": ok_n, "skipped": bad_n, "acts": ras, "force": is_force,
-                                                "msg": f"Đã gửi {len(ras)} việc cho {ok_n} máy" + (" (ép chạy theo quyền Admin)" if is_force else "") + " — chạy trong ≤ 30 giây."})
-                sr = b.get("serial"); ra = b.get("act")
-                if not _rq_add(sr, ra): return self.send_json(400, {"error": "Yêu cầu không hợp lệ (máy / việc)."})
-                log("admin điều khiển máy thật:", me["uid"], sr, ra, "force=" + str(is_force))
-                return self.send_json(200, {"ok": True, "force": is_force, "msg": {"lock": "Đã gửi: khoá màn chính CloudBlue (≤ 30 giây).", "check": "Đã gửi: kiểm lại máy (≤ 1 phút).",
-                                                               "root": "Đã gửi: ÉP cài Root Magisk ngay theo quyền Admin (≤ 30 giây — xem tiến độ ở cột Trạng thái).",
-                                                               "prep": "Đã gửi: chuẩn bị lại máy (cài CloudBlue Home, tắt app thừa).",
-                                                               "wipe": "Đã gửi: tự làm trắng máy (gỡ app khách, xoá tài khoản & file → tự về ✅ Sẵn sàng trong 1–3 phút).",
-                                                               "lan": "Đã gửi: kiểm tra & mở sẵn ADB LAN 5555 (Box P30).",
-                                                               "pif": "Đã gửi: cài Ẩn root & Play Integrity (cb_integrity + Zygisk/DenyList + PlayIntegrityFork — ≤ 1 phút)."}.get(ra, "Đã gửi.")})
-            if act == "real-diag" and self.command == "POST":       # 15/12d · #190: CHỈ ADMIN, chỉ đọc — chẩn đoán sâu ROM Box P30 / anti-cheat / Play Integrity / tài khoản máy thật
-                if not realtools or not hasattr(realtools, "real_deep_diag"):
-                    return self.send_json(409, {"error": "Máy chủ chưa có realtools.py 15/12d — bấm Cập nhật máy chủ trước."})
-                b = self.jbody()
-                sr_req = str(b.get("serial") or "").strip()
-                if not sr_req or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", sr_req):
-                    return self.send_json(400, {"error": "Thiếu serial máy thật hợp lệ."})
-                tgt_p = RealSerial(sr_req)
-                sh_r = lambda c, t=35: out(shell(tgt_p, c, t))
-                res_d = realtools.real_deep_diag(sh_r)
-                res_d["serial"] = sr_req
-                res_d["target"] = _real_adb_target(tgt_p)
-                return self.send_json(200 if res_d.get("ok") else 500, res_d)
-            if act == "real-lan" and self.command == "POST":        # 14/12n · #173/#178: quét & chẩn đoán Box P30 LAN + mở sẵn ADB 5555 từ web admin
-                if not reallan or not hasattr(reallan, "diagnose_box_p30"):
-                    return self.send_json(409, {"error": "Máy chủ này chưa có reallan.py 14/12n — bấm Cập nhật máy chủ trước."})
-                b = self.jbody()
-                arm = b.get("arm_tcpip", True) is not False
-                jid = new_job(me["uid"], "Box P30 LAN · " + NODE_ID)
-                def _lan_work(j):
-                    lines = []
-                    def _lg(m):
-                        lines.append(str(m))
-                        JOBS[j]["out"] = "\n".join(lines[-200:])
-                    JOBS[j]["msg"] = "Đang quét mạng LAN Box P30 & kiểm tra từng máy…"
-                    res = reallan.diagnose_box_p30(home=HOME, cfg=CFG, arm_tcpip=arm, log=_lg)
-                    lines.append(res.get("summary") or "")
-                    if res.get("action"):
-                        lines.append("👉 " + res["action"])
-                    for it in (res.get("items") or ()):
-                        st_it = it.get("state") or "device"
-                        if st_it != "device":
-                            lines.append(
-                                f"  • [{it.get('serial')}] {it.get('model') or '?'} · ADB:{it.get('via')} · "
-                                f"trạng thái:{st_it} ({'chưa cấp quyền ADB cho máy chủ này' if st_it == 'unauthorized' else 'ngoại tuyến'})"
-                            )
-                        else:
-                            lines.append(
-                                f"  • [{it.get('serial')}] {it.get('model') or '?'} · ADB:{it.get('via')} · "
-                                f"net:{it.get('net_via')} eth0:{it.get('eth0') or '-'} tcp:{it.get('adb_tcp_port') or 0} "
-                                f"usb:{it.get('usb_state') or '-'} hw:{it.get('hw_board') or '?'}/{it.get('hw_bootloader') or '?'}"
-                            )
-                    JOBS[j]["out"] = "\n".join(lines)
-                    JOBS[j]["data"] = res
-                    return res.get("summary") or "Đã kiểm tra Box P30 LAN."
-                run_job(jid, _lan_work)
-                return self.send_json(200, {"job": jid})
+                if not rq(REAL_REQ_F, sr, ra): return self.send_json(400, {"error": "Yêu cầu không hợp lệ (máy / việc)."})
+                log("admin điều khiển máy thật:", me["uid"], sr, ra)
+                return self.send_json(200, {"ok": True, "msg": {"lock": "Đã gửi: khoá màn chính CloudBlue (≤ 30 giây).", "check": "Đã gửi: kiểm lại máy (≤ 1 phút).",
+                                                               "root": "Đã gửi: tự root ngay nếu đủ điều kiện (pin ≥ 50 %, có ROM, không phải khách thật đang thuê).",
+                                                               "prep": "Đã gửi: chuẩn bị lại máy (cài CloudBlue Home, tắt app thừa)."}.get(ra, "Đã gửi.")})
             if act == "real-check" and self.command == "POST":      # 03/12l · 📱 kiểm / chuẩn bị mọi điện thoại thật (box phone) đang cắm vào máy chủ này
                 if not os.path.isfile(os.path.join(HOME, "maythat.py")): return self.send_json(409, {"error": "Máy chủ này chưa có maythat.py — bấm Cập nhật máy chủ trước."})
                 ra = real_check_args(self.jbody())
@@ -4160,20 +4051,7 @@ class H(BaseHTTPRequestHandler):
         if act == "key" and self.command == "POST":
             code = int(self.jbody().get("code") or 0)
             if code not in KEYS: return self.send_json(400, {"error": "Phím không hợp lệ."})
-            if code == 187 and p.get("real_device"):
-                shell(port,
-                      "sdk=$(getprop ro.build.version.sdk 2>/dev/null); "
-                      "if [ \"${sdk:-0}\" -ge 29 ] 2>/dev/null; then "
-                      "dis=$(pm list packages -d 2>/dev/null); fixed=0; "
-                      "for pk in com.sec.android.app.launcher com.android.launcher3 com.google.android.apps.nexuslauncher; do "
-                      "case \"$dis\" in *\"package:$pk\"*) pm enable \"$pk\" >/dev/null 2>&1 && fixed=1 ;; esac; "
-                      "done; "
-                      "if [ \"$fixed\" = 1 ]; then "
-                      "cmd package set-home-activity vn.cloudblue.launcher/.Home >/dev/null 2>&1; "
-                      "cmd role add-role-holder --user 0 android.app.role.HOME vn.cloudblue.launcher >/dev/null 2>&1; "
-                      "sleep 0.25; fi; fi; input keyevent 187", 20)
-            else:
-                shell(port, f"input keyevent {code}", 15)
+            shell(port, f"input keyevent {code}", 15)
             return self.send_json(200, {"ok": True})
 
         if act == "ime" and self.command == "GET":           # máy đang mở bàn phím (khách bấm vào ô nhập)? → app điện thoại tự bật bàn phím
@@ -4555,9 +4433,9 @@ class H(BaseHTTPRequestHandler):
             r = shell(port, "pm clear com.android.vending; pm clear com.google.android.gms", 60)
             return self.send_json(200, {"ok": True, "out": out(r)[-200:]})
 
-        if act == "pif":                                  # 14/12k · 🛡 Ẩn root & Play Integrity cho máy thật (sửa game báo rooted / device could not be verified)
+        if act == "pif":                                  # 14/12e · 🛡 Ẩn root & Play Integrity cho máy thật (sửa game báo rooted / device could not be verified)
             if not (p.get("real_device") and realtools):
-                return self.send_json(400, {"error": "Chỉ áp dụng cho điện thoại thật (máy thật)."})
+                return self.send_json(400, {"error": "Chỉ áp dụng cho điện thoại thật (máy thật đã root Magisk)."})
             sh_r = lambda c, t=30: out(shell(port, c, t))
             if self.command == "GET":
                 return self.send_json(200, realtools.real_integrity_status(sh_r))
@@ -4569,16 +4447,7 @@ class H(BaseHTTPRequestHandler):
                 sh_r, push_fn=push_r, home=HOME,
                 install_pif=bool(b.get("install_pif", True)),
                 clear_gms=bool(b.get("clear_gms", True)),
-                force_pif=bool(b.get("force_pif", False)),
-                hide_magisk_app=bool(b.get("hide_magisk_app", True)),
             )
-            if res_pi.get("ok") and res_pi.get("needs_reboot") and b.get("reboot"):
-                try:
-                    rb_args = ["reboot", "recovery"] if res_pi.get("recovery_reboot") else ["reboot"]
-                    adb(port, rb_args, 20)
-                    res_pi["rebooted"] = True
-                except Exception:
-                    pass
             return self.send_json(200 if res_pi.get("ok") else 409, res_pi)
 
         if act == "store" and self.command == "GET":          # KHO ỨNG DỤNG: app có sẵn trên server (admin bỏ vào ~/apk-cai-san) + trạng thái đã cài
@@ -4976,21 +4845,11 @@ class H(BaseHTTPRequestHandler):
             return self.send_json(200, {"job": jid})
 
         if act == "root" and self.command == "POST":        # khách bấm "Root máy": kiểm tra + bật root (su) cho máy
-            if p.get("real_device") and realtools:          # 14/12o · #179/#182: máy thật ÉP kích hoạt / cài Root Magisk (recovery / adb root vá boot / xếp hàng ROM Tool) thay vì chỉ báo lỗi su -c id
-                jid = new_job(me["uid"], "Ép root máy thật")
+            if p.get("real_device") and realtools:          # 05/12 · B1: máy thật chỉ KIỂM tra `su -c id`, không cài gì
+                jid = new_job(me["uid"], "Kiểm tra root")
                 def work_r(j):
-                    JOBS[j]["msg"] = "Đang kiểm tra & ép kích hoạt Root Magisk trên máy thật…"
-                    sh_r = lambda c, t=20: out(shell(port, c, t))
-                    adb_r = lambda args, t=30: out(adb(port, args, t))
-                    push_r = lambda src, dst, t=90: adb(port, ["push", src, dst], t)
-                    if hasattr(realtools, "real_root_force_now"):
-                        ok_r, msg_r, info_r = realtools.real_root_force_now(
-                            sh_r, adb_fn=adb_r, push_fn=push_r, home=HOME, serial=str(port), req_path=REAL_REQ_F,
-                        )
-                        if ok_r or (isinstance(info_r, dict) and info_r.get("queued")):
-                            return msg_r
-                        raise RuntimeError(msg_r)
-                    ok_r, msg_r = realtools.real_root_check(sh_r)
+                    JOBS[j]["msg"] = "Đang kiểm tra quyền root (Magisk)…"
+                    ok_r, msg_r = realtools.real_root_check(lambda c, t=15: out(shell(port, c, t)))
                     if ok_r: return msg_r
                     raise RuntimeError(msg_r)
                 run_job(jid, work_r)
@@ -5029,16 +4888,6 @@ class H(BaseHTTPRequestHandler):
                 def work_rc(j):
                     try:
                         JOBS[j]["msg"] = "Đang bật root toàn máy trên máy thật…" if (on and all_apps) else "Đang áp dụng cấu hình Magisk trên máy thật…"
-                        if on and not realtools.real_root_check(sh_r)[0] and hasattr(realtools, "real_root_force_now"):
-                            # 14/12o · #179/#182: máy thật chưa có su → tự ép kích hoạt (recovery / adb root vá Magisk / xếp hàng ROM Tool) trước khi cấp quyền app
-                            JOBS[j]["msg"] = "Máy thật chưa có su — đang ép kích hoạt / cài Root Magisk…"
-                            adb_r = lambda args, t=30: out(adb(port, args, t))
-                            push_r = lambda src, dst, t=90: adb(port, ["push", src, dst], t)
-                            ok_f, msg_f, info_f = realtools.real_root_force_now(
-                                sh_r, adb_fn=adb_r, push_fn=push_r, home=HOME, serial=str(port), req_path=REAL_REQ_F,
-                            )
-                            if not ok_f:
-                                raise RuntimeError(msg_f)
                         if on and all_apps:
                             ok_c, msg_c = realtools.real_rootcfg_set(sh_r, True, [], all_apps=True)
                             if ok_c:

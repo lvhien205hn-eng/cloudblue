@@ -60,9 +60,9 @@ def load_mod(name, *rel):
     return m
 
 
-bs = load_mod("bluestream_1512a", "windows", "bluestream.py")
+bs = load_mod("bluestream_1512a", "realphone", "real_stream.py")
 rp = load_mod("realphone_1512a", "windows", "realphone.py")
-sua = load_mod("sua_1512a", "windows", "sua-tat-ca.py")
+sua = load_mod("sua_1512a", "realphone", "sua-may-that.py")
 
 print("== 1. bluestream: real_touch_screen & Control.screen() (Exynos 9810 1080x2220 không bị cắt & ~7) ==")
 ck("1a. real_touch_screen dọc (1080x2220) giữ nguyên 1080x2220",
@@ -148,7 +148,7 @@ ck("3a. Control(real=True)._reader() gặp EOF → lập tức chuyển mode='in
    ctl_eof.mode == "input" and len(kicked) == 1 and ctl_eof._ctl_eof_t > 0,
    (ctl_eof.mode, kicked, ctl_eof._ctl_eof_t))
 
-bs_src = rd("windows", "bluestream.py")
+bs_src = rd("realphone", "real_stream.py")
 ck("3b. Session.run() & _reserial() tắt dfix cho máy thật và tắt _gfx_watch cho máy thật",
    'dfix=(not self.a9 and not bool(self.phone.get("real")))' in bs_src
    and 'if GFX_CHECK and not self.is_preview and not (self.phone or {}).get("real"):' in bs_src
@@ -172,7 +172,7 @@ ck("4a. game_stability_cmds tắt Phantom Process Killer, Cached Apps Freezer, A
 
 gsh = rp.guard_script(85, "SM-G973F")
 ck("4b. cbguard 15.12a có keep_game_stab & giãn hide_root_apps lên n % 600 (5 phút thay vì 30s)",
-   rp.GUARD_VER in ("15.12a", "15.12d", "15.12e", "15.12f")
+   rp.GUARD_VER in ("15.12a", "15.12d", "15.12e", "15.12f", "15.12r1")
    and "keep_game_stab()" in gsh
    and "if [ $((n % 600)) -eq 0 ]; then" in gsh
    and "hide_root_apps; keep_game_stab" in gsh
@@ -253,7 +253,7 @@ with tempfile.TemporaryDirectory(prefix="cb_cpd_1512a_") as td:
             "PUBLIC_BASE=https://phone99.cloudblue.vn\n"
             "NODE_ID=win99\nEMU=none\nREAL=1\nREAL_AUTO=1\nREAL_GUARD=0\nAUTO_ROOT=0\n"
         )
-    sp = importlib.util.spec_from_file_location("cpd_1512a", os.path.join(ROOT, "cloudphoned.py"))
+    sp = importlib.util.spec_from_file_location("cpd_1512a", os.path.join(ROOT, "realphone", "real_daemon.py"))
     cpd = importlib.util.module_from_spec(sp)
     orig_eu = os.path.expanduser
     def _fake_eu(p):
@@ -297,7 +297,7 @@ with tempfile.TemporaryDirectory(prefix="cb_cpd_1512a_") as td:
     ck("5c. Máy đang thuê đã áp 15.12a yên tĩnh hoàn toàn trong 10–15 phút (0 job ADB làm giật cảm ứng/game)",
        jobs2 == [], jobs2)
 
-cpd_src = rd("cloudphoned.py")
+cpd_src = rd("realphone/real_daemon.py")
 ck("5d. cloudphoned.real_tick() bỏ qua auto_tcpip cho máy đang rented & real_prepare() gọi optimize_game_stability()",
    "if sr in _rented_srs:" in cpd_src and "dv_st.optimize_game_stability()" in cpd_src)
 
@@ -309,7 +309,7 @@ ck("6a. play.html web-3.68 có realPtrReleaseAll + realPtrPruneStale + lostpoint
    and "if (!P.real || P.kind === \"pc\" || !ptrs.size) return;" in play_src
    and 'cv.addEventListener("lostpointercapture", e => { if (P.real && ptrs.has(e.pointerId)) ptrEnd(e, 3); });' in play_src)
 
-sua_src = rd("windows", "sua-tat-ca.py")
+sua_src = rd("realphone", "sua-may-that.py")
 miss = []
 for gp, local, mark, _svc in sua.FILES:
     data = open(os.path.join(ROOT, gp), "rb").read()
@@ -319,7 +319,7 @@ for gp, local, mark, _svc in sua.FILES:
         if m.encode("utf-8") not in data:
             miss.append(f"must:{local}:{m}")
 ck("6b. sua-tat-ca.py VER == '15/12a' · cb-gen >= 2026121501 · mọi FILES mark & MUST khớp 100%",
-   sua.VER in ("15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f") and sua.gen_of(sua_src.encode()) >= 2026121501 and not miss, miss)
+   sua.VER in ("15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1") and sua.gen_of(sua_src.encode()) >= 2026121501 and not miss, miss)
 
 print(f"\nTổng kết 15/12a: {OK} đạt · {FAIL} lỗi")
 sys.exit(0 if FAIL == 0 else 1)

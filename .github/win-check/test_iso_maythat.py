@@ -56,7 +56,7 @@ BR_BASE = "https://raw.githubusercontent.com/lvhien205hn-eng/cloudblue/may-chu-m
 
 print("1. Hàm thuần repo_raw / raw_candidates")
 sua = load("sua_iso_t", "windows/sua-tat-ca.py")
-cpd = load("cpd_iso_t", "cloudphoned.py")
+cpd = load("cpd_iso_t", "realphone/real_daemon.py")
 cp = load("cp_iso_t", "cpapi.py")
 rt = load("rt_iso_t", "windows/realtools.py")
 # panel.py import tkinter — trên Linux CI không có tkinter thì kiểm bằng trích mã / fallback

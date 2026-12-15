@@ -40,9 +40,9 @@ print("=== 14/12j · #158 #159 #161 #162 ===")
 
 # ------------------------------------------------------------------ 0. Cú pháp Python toàn bộ file sửa
 py_files = [
-    "cloudphoned.py", "cpapi.py", "windows/bluestream.py", "windows/panel.py",
+    "realphone/real_daemon.py", "realphone/real_api.py", "realphone/real_stream.py", "realphone/real_panel.py",
     "windows/reallan.py", "windows/realphone.py", "windows/realtools.py",
-    "windows/remake.py", "windows/sua-tat-ca.py", "pc-client/bluepc.py",
+    "windows/remake.py", "realphone/sua-may-that.py", "pc-client/bluepc.py",
     "winpc/agent/pcremote.py",
 ]
 bad_py = []
@@ -140,7 +140,7 @@ ck("#158/#161 real_az_all thấy đủ 2 máy online + thống kê LAN/mất m�
    f"res={az_res.get('lan_summary')} logs={az_logs[-3:]}")
 
 # 1e. panel.py có nút 🌐 Box P30 LAN + remake.py tách máy thật
-PAN = read("windows/panel.py")
+PAN = read("realphone/real_panel.py")
 ck("#158/#161 panel.py có nút 🌐 Box P30 LAN + hàm real_lan_az",
    'btn("🌐 Box P30 LAN", self.real_lan_az' in PAN and "def real_lan_az(self):" in PAN)
 
@@ -158,7 +158,10 @@ ck("#158 remake.is_real_phone_row phân tách máy thật khỏi giả lập",
 
 # ------------------------------------------------------------------ 2. #159: Copy chữ từ trong máy ra máy chính
 os.environ["BLUESTREAM_SELFTEST"] = "1"
-import bluestream
+import importlib.util as _ilu_1412j
+_bs_sp_1412j = _ilu_1412j.spec_from_file_location("bluestream", os.path.join(ROOT, "realphone", "real_stream.py"))
+bluestream = _ilu_1412j.module_from_spec(_bs_sp_1412j)
+_bs_sp_1412j.loader.exec_module(bluestream)
 
 ck("#159 bluestream parse_adb_clipboard đọc chữ thuần",
    bluestream.Control.parse_adb_clipboard("hello cloudblue\n") == "hello cloudblue")
@@ -290,8 +293,8 @@ with tempfile.TemporaryDirectory() as td:
 ck("#162 realtools.real_req_add / take hỗ trợ lệnh 'wipe'",
    ok_w and got_w.get("29b95621a1d1c9") == ["wipe", "check"], f"ok={ok_w} got={got_w}")
 
-CPD = read("cloudphoned.py")
-CPA = read("cpapi.py")
+CPD = read("realphone/real_daemon.py")
+CPA = read("realphone/real_api.py")
 IDX = read("blueroblox-site/index.html")
 ck("#162 cpapi + cloudphoned hỗ trợ act=='wipe' & tự làm trắng máy maint mới hết thuê",
    '"wipe":' in CPA and 'elif act == "wipe":' in CPD and "wiped_ended_at" in CPD)
@@ -301,12 +304,12 @@ ck("#162 index.html có nút 🧹 Làm trắng máy, bộ lọc Cần reset, bul
 
 # ------------------------------------------------------------------ 4. sua-tat-ca.py 14/12j & cb-gen
 import importlib.util
-spec = importlib.util.spec_from_file_location("sua_tat_ca", os.path.join(ROOT, "windows", "sua-tat-ca.py"))
+spec = importlib.util.spec_from_file_location("sua_tat_ca", os.path.join(ROOT, "realphone", "sua-may-that.py"))
 sua = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sua)
 ck("sua-tat-ca.py VER == '14/12j+' + cb-gen >= 2026121409 + remake.py trong FILES",
-   sua.VER in ("14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f")
-   and sua.gen_of(open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), "rb").read()) >= 2026121409
+   sua.VER in ("14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1")
+   and sua.gen_of(open(os.path.join(ROOT, "realphone", "sua-may-that.py"), "rb").read()) >= 2026121409
    and any(dst == "remake.py" for _, dst, _, _ in sua.FILES))
 
 # Mọi file trong FILES đều pass MUST + mark

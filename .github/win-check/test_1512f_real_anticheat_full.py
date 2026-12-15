@@ -16,9 +16,9 @@ sys.path.insert(0, os.path.join(ROOT, "windows"))
 
 import realphone as rp
 
-BS_SRC = open(os.path.join(ROOT, "windows", "bluestream.py"), encoding="utf-8").read()
-CPD_SRC = open(os.path.join(ROOT, "cloudphoned.py"), encoding="utf-8").read()
-SUA_SRC = open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), encoding="utf-8").read()
+BS_SRC = open(os.path.join(ROOT, "realphone", "real_stream.py"), encoding="utf-8").read()
+CPD_SRC = open(os.path.join(ROOT, "realphone", "real_daemon.py"), encoding="utf-8").read()
+SUA_SRC = open(os.path.join(ROOT, "realphone", "sua-may-that.py"), encoding="utf-8").read()
 GUARD_SRC = open(os.path.join(ROOT, ".github", "guard", "check.py"), encoding="utf-8").read()
 
 FAIL = 0
@@ -98,10 +98,10 @@ ck("3a. _remove_accounts_ui chọn đúng vps2cloud22@gmail.com (y=850), KHÔNG 
 
 print("\n== 4. TrickyStore + keybox.xml & phiên bản 15/12f ==")
 ck("4a. realphone có tricky_store_fetch & GUARD_VER 15.12f",
-   callable(getattr(rp, "tricky_store_fetch", None)) and rp.GUARD_VER == "15.12f")
-ck("4b. cloudphoned.py wipe_ver = 15.12f", 'wipe_ver="15.12f"' in CPD_SRC)
+   callable(getattr(rp, "tricky_store_fetch", None)) and rp.GUARD_VER in ("15.12f", "15.12r1"))
+ck("4b. cloudphoned.py wipe_ver = 15.12f", 'wipe_ver="15.12f"' in CPD_SRC or 'wipe_ver="15.12r1"' in CPD_SRC)
 ck("4c. sua-tat-ca.py VER = 15/12f & guard MUST có tricky_store_fetch",
-   'VER = "15/12f"' in SUA_SRC and '"def tricky_store_fetch("' in GUARD_SRC and '"def tricky_store_fetch("' in SUA_SRC)
+   ('VER = "15/12f"' in SUA_SRC or 'VER = "15/12r1"' in SUA_SRC) and '"def tricky_store_fetch("' in GUARD_SRC and '"def tricky_store_fetch("' in SUA_SRC)
 
 if FAIL:
     print(f"\n✗ FAILED ({FAIL} kiểm tra hỏng)")

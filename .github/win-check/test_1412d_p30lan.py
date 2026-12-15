@@ -256,19 +256,19 @@ else:
 
 # ============================================================== 4. Kiểm tra tích hợp toàn hệ thống
 print("\n4. Kiểm tra tích hợp vào cloudphoned / cpapi / bluestream / bang-may-that / cai-may-that / sua-tat-ca / guard / setup")
-for rel in ("cloudphoned.py", "cpapi.py", "windows/bluestream.py", "windows/maythat.py",
+for rel in ("realphone/real_daemon.py", "realphone/real_api.py", "realphone/real_stream.py", "windows/maythat.py",
             "windows/reallan.py", "windows/realphone.py", "windows/realtools.py",
-            "windows/bang-may-that.pyw", "windows/cai-may-that.pyw", "windows/sua-tat-ca.py"):
+            "windows/bang-may-that.pyw", "windows/cai-may-that.pyw", "realphone/sua-may-that.py"):
     src = rd(rel)
     ast.parse(src)
 ck("tất cả 10 file Python/pyw hợp cú pháp (ast.parse OK)", True)
 
 bm = rd("windows/bang-may-that.pyw")
 cm = rd("windows/cai-may-that.pyw")
-cpd = rd("cloudphoned.py")
-cpa = rd("cpapi.py")
-bs = rd("windows/bluestream.py")
-sua = rd("windows/sua-tat-ca.py")
+cpd = rd("realphone/real_daemon.py")
+cpa = rd("realphone/real_api.py")
+bs = rd("realphone/real_stream.py")
+sua = rd("realphone/sua-may-that.py")
 sp = rd("windows/setup.ps1")
 
 ck("bang-may-that.pyw không còn chặn ':' trong adb_devices, có tab 🌐 Box P30 LAN + nút 🔄 Cập nhật",
