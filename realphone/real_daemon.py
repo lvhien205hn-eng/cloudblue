@@ -3435,7 +3435,7 @@ REAL_KEEP = {x.strip() for x in str(CFG.get("REAL_KEEP") or "").split(",") if x.
 REAL_DIRS = ("DCIM", "Pictures", "Download", "Movies", "Music", "Documents", "Recordings", "Screenshots")
 _real = {"t": 0.0, "devs": {}, "bat": {}, "said": {}, "off": 0.0, "seen": {}, "seen_t": 0.0}
 try:
-    for _rld in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"), os.path.dirname(os.path.abspath(__file__))):
+    for _rld in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"), os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "windows"), os.path.dirname(os.path.abspath(__file__))):
         if os.path.isfile(os.path.join(_rld, "reallan.py")) and _rld not in sys.path:
             sys.path.insert(0, _rld)
     import reallan
@@ -3771,7 +3771,7 @@ def real_expiry(row):
 # khách trả → xoá sạch mềm bằng root (app / tài khoản / file / Wi-Fi lạ; KHÔNG khôi phục cài đặt gốc) → khởi động lại → tự kiểm →
 # đạt thì tự về ✅ Sẵn sàng, chưa đạt thì để 🧹 kèm lý do (cột note). cloudphone.conf: REAL_AUTO=0 tắt · REAL_AUTO_ADD=0 không tự thêm kho.
 try:
-    for _d in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"), os.path.dirname(os.path.abspath(__file__))):
+    for _d in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"), os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "windows"), os.path.dirname(os.path.abspath(__file__))):
         if os.path.isfile(os.path.join(_d, "realphone.py")) and _d not in sys.path: sys.path.insert(0, _d)   # repo: windows/ · máy chủ: thư mục cài đặt (phẳng)
     import realphone
 except Exception as _e:
@@ -3847,7 +3847,7 @@ REAL_BASE_F = os.path.join(HOME, "logs", "real-baseline.json")
 LCH_PKG_REAL = "vn.cloudblue.launcher"
 
 def real_launcher_dirs():
-    return (os.path.join(HOME, "redroid"), HOME, os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"))
+    return (os.path.join(HOME, "redroid"), HOME, os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"), os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "windows"))
 
 def lch_meta_ok(apk, meta):
     """Hàm thuần: APK (bytes) khớp cblauncher.json (sha256 64 ký tự, đúng gói, cỡ hợp lý)."""

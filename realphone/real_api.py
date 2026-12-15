@@ -397,14 +397,14 @@ class RealSerial(str):
 
 # 05/12 · B1: mở đủ công cụ cloud phone cho máy thật (chỉ chặn gfx — GPU thật không có chế độ hình)
 try:
-    for _rtd in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"), os.path.dirname(os.path.abspath(__file__))):
+    for _rtd in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"), os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "windows"), os.path.dirname(os.path.abspath(__file__))):
         if os.path.isfile(os.path.join(_rtd, "realtools.py")) and _rtd not in sys.path:
             sys.path.insert(0, _rtd)
     import realtools
 except Exception as _rte:
     realtools = None
 try:
-    for _rld in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"), os.path.dirname(os.path.abspath(__file__))):
+    for _rld in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"), os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "windows"), os.path.dirname(os.path.abspath(__file__))):
         if os.path.isfile(os.path.join(_rld, "reallan.py")) and _rld not in sys.path:
             sys.path.insert(0, _rld)
     import reallan
