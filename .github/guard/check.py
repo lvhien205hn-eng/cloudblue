@@ -33,7 +33,7 @@ MUST = {
     "windows/maythat.py": ("def check_all(", "def plan_of(", "def list_devs("),
     "windows/sua-tat-ca.py": ("def node_fix(", "def relay_step(", "MUST = {", "def gen_of(", "cloudblue-sua-tat-ca", "def handoff_real_server(", "def cleanup_stray_real_files("),
     # === CLOUD THẬT / MÁY THẬT (thư mục realphone/ + windows/real*.py — độc lập 100%) ===
-    "realphone/real_api.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(", "cloudblue-sua-may-that"),
+    "realphone/real_api.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(", "def _macro_wake_real(", "def _macro_input(", "cloudblue-sua-may-that"),
     "realphone/real_daemon.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def real_do_pif(", "def real_files_apk(", "def _is_real_node_row(", "cloudblue-sua-may-that"),
     "realphone/real_stream.py": ("def phones_local(", "def node_parked(", "REAL_RECENTS_HEAL_SH", "def recents(", "def real_touch_screen(", "def resolve_real_lan_target("),
     "realphone/real_panel.py": ("def ask_identity(", "def handoff_admin(", "def real_integrity_az(", "def real_lan_az(", "--post-update"),

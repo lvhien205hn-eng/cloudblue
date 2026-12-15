@@ -9924,8 +9924,8 @@ function renderCloud() {
     const g = cpGraceLeft(p);
     const locked = cpLocked(p);
     const run = p.status === "active" && !locked;          // máy đang chạy → mở được bằng app máy tính / app Android
-    const lk = run && !!p.stream_url;                      // (giữ điều kiện cũ cho nút Root máy)
-    const rl = !!p.real_device;                            // 28/11 · SQL v70: 📱 máy THẬT (BlueReal) — không đổi Android / nâng cấp / root / proxy
+    const rl = !!p.real_device;                            // 28/11 · SQL v70 · 15/12r2: 📱 máy THẬT (BlueReal) — mở đủ Root / Proxy trên thẻ máy
+    const lk = run && (!!p.stream_url || rl);              // máy thật không cần stream_url cũ vẫn mở được 🔓 Root & 🌐 Proxy
     const rlTrial = !!(rl && (p.real_test || +p.trial_hours > 0));   // 13/12b · #137 bán thử máy thật: máy thật thử không gia hạn
     const canRenew = !p.shared && !p.is_free && !rlTrial && !locked && (p.status === "active" || (p.status === "expired" && g > 0));
     return `<div class="vmi${rl ? " real" : ""}"><div class="top"><div class="nm">📱 ${esc(p.name)}<small>${rl && window.REALSHOP ? REALSHOP.tag(p) + " · " : ""}${p.is_free ? "🎁 " + esc(cbPhoneTag(p)) + " · " : ""}Android ${esc(p.android || "9")} · ${p.ram}GB · ${p.cpu} nhân${cpPaidTag(p)}${+p.disk_gb > 0 ? ` · 💾 ${+p.disk_gb}GB` : ""} · ${esc(p.res || "")} · ${p.fps || 30} FPS${cpSrvName(p.node) ? ` · 🖥 ${esc(cpSrvName(p.node))}` : ""}</small></div>${cpPill(p)}</div>

@@ -103,7 +103,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 
 print("\n== 3. blueroblox-site/play.html (web-3.69) ==")
-ck("3a. play.html có VER web-3.69", 'const VER = "web-3.69"' in play_src)
+ck("3a. play.html có VER web-3.69+", 'const VER = "web-3.69"' in play_src or 'const VER = "web-3.70"' in play_src)
 ck("3b. play.html ?rd=<id> đọc qua RPC admin_real_state trước để tránh lỗi 403 SELECT real_devices",
    'sb.rpc("admin_real_state")' in play_src
    and 'stR.v.data.devices.find(' in play_src)
@@ -112,7 +112,7 @@ ck("3b. play.html ?rd=<id> đọc qua RPC admin_real_state trước để tránh
 print("\n== 4. sua-tat-ca.py (15/12c) & guard/check.py ==")
 m_gen_sua = re.search(r"cb-gen:\s*(\d+)", sua_src)
 ck("4a. sua-tat-ca.py VER = 15/12c & cb-gen >= 2026121503 & MUST có resolve_real_lan_target",
-   ('VER = "15/12c"' in sua_src or 'VER = "15/12d"' in sua_src or 'VER = "15/12e"' in sua_src or 'VER = "15/12f"' in sua_src or 'VER = "15/12r1"' in sua_src)
+   ('VER = "15/12c"' in sua_src or 'VER = "15/12d"' in sua_src or 'VER = "15/12e"' in sua_src or 'VER = "15/12f"' in sua_src or 'VER = "15/12r1"' in sua_src or 'VER = "15/12r2"' in sua_src)
    and bool(m_gen_sua and int(m_gen_sua.group(1)) >= 2026121503)
    and '"def resolve_real_lan_target("' in sua_src)
 ck("4b. guard/check.py MUST['windows/bluestream.py'] có resolve_real_lan_target",

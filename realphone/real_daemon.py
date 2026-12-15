@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121507 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121508 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3708,7 +3708,7 @@ def real_create(row):
         exp_dt = now() + datetime.timedelta(days=days)
         dur_lbl = f"{days} ngày"
     live = {"status": "active", "container": "real_" + str(d["id"])[:8], "node": NODE_ID,
-            "expires_at": exp_dt.isoformat(), "error": None}
+            "stream_url": BASE, "expires_at": exp_dt.isoformat(), "error": None}
     got = sb("PATCH", f"cloud_phones?id=eq.{pid}&status=eq.pending", {**live, "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat()},
              {"Prefer": "return=representation"})
     if got:
@@ -3722,6 +3722,8 @@ def real_renew(row):
     new = base + datetime.timedelta(days=d)
     print(f"[máy thật] gia hạn đơn {row['id'][:8]} +{d}n → {new:%d/%m %H:%M}")
     upd = {"pending_renew_days": 0, "expires_at": new.isoformat(), "status": "active", "error": None}
+    if not row.get("stream_url"):
+        upd["stream_url"] = BASE
     if row.get("trial_end"):
         upd["trial_end"] = new.isoformat()
     patch(row["id"], upd)
@@ -4943,7 +4945,7 @@ def real_auto_tick(seen, devs):
                         _rbase_set(sr, stab_ver=_sv)
                         print(f"[máy thật] 🎮 {sr}: đã áp tối ưu chống văng game ({_sv})")
             real_job(sr, "stab", _do_stab); continue
-        if st in ("new", "ready", "maint", "off") and not d.get("phone_id") and sr not in _rl["slept"]:
+        if st in ("new", "ready", "maint", "off") and not d.get("phone_id") and sr not in _rl["slept"] and not _real_ext_busy(sr):
             _rl["slept"].add(sr)
             real_job(sr, "sleep", lambda sr=sr: real_devobj(sr).sleep()); continue
         # 08/12 (Claude): 2 phút / máy (máy ĐANG THUÊ 10 phút) đăng « còn thiếu gì + cách làm » lên web admin › 📱 Máy thật (real_devices.info)
