@@ -21,22 +21,29 @@ import os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 GEN0 = 2026120301                                   # đời đầu tiên có số đời — mọi file dưới đây phải ≥
 MUST = {
+    # === CLOUD PHONE (tách biệt hoàn toàn khỏi Máy Thật — 15/12g · #192) ===
     "cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
-    "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def real_do_pif(", "def real_files_apk(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all("),
-    "windows/bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "REAL_RECENTS_HEAL_SH", "def recents(", "def real_touch_screen(", "def resolve_real_lan_target("),
-    "windows/panel.py": ("def ask_identity(", "def handoff_admin(", "def real_integrity_az(", "def real_lan_az(", "--post-update"),
+    "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all(", "def _is_real_node_row("),
+    "windows/bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive("),
+    "windows/panel.py": ("def ask_identity(", "def handoff_admin("),
     "windows/phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan("),
     "windows/pcrelay.py": ("self.adm_told", "def _recheck("),
     "windows/vnrelay.py": ('VNRELAY_VER = "', "def udp_port("),
     "windows/vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),
     "windows/maythat.py": ("def check_all(", "def plan_of(", "def list_devs("),
+    "windows/sua-tat-ca.py": ("def node_fix(", "def relay_step(", "MUST = {", "def gen_of(", "cloudblue-sua-tat-ca", "def handoff_real_server(", "def cleanup_stray_real_files("),
+    # === CLOUD THẬT / MÁY THẬT (thư mục realphone/ + windows/real*.py — độc lập 100%) ===
+    "realphone/real_api.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(", "cloudblue-sua-may-that"),
+    "realphone/real_daemon.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def real_do_pif(", "def real_files_apk(", "def _is_real_node_row(", "cloudblue-sua-may-that"),
+    "realphone/real_stream.py": ("def phones_local(", "def node_parked(", "REAL_RECENTS_HEAL_SH", "def recents(", "def real_touch_screen(", "def resolve_real_lan_target("),
+    "realphone/real_panel.py": ("def ask_identity(", "def handoff_admin(", "def real_integrity_az(", "def real_lan_az(", "--post-update"),
+    "realphone/sua-may-that.py": ("def node_fix(", "def relay_step(", "MUST = {", "def gen_of(", "cloudblue-sua-may-that"),
     "windows/reallan.py": ("def list_unified(", "def scan_and_connect(", "def resolve_target(", "def enable_phone_lan_adb(", "def probe_phone_net(", "def ensure_phone_lan(", "def diagnose_box_p30(", "def disconnect_lan_targets("),
-    "windows/realphone.py": ("def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb", "RECENTS_HOMES", "def setup_integrity(", "def _remove_accounts_ui(", "def parse_account_auth_pkgs(", "def pif_prop_fetch(", "def hide_magisk_manager(", "def ensure_apk_installer(", "APK_INSTALLER_KEEP", "def root_supported_hw(", "def parse_cmdline_hw(", "def zygisk_assistant_fetch(", "def magisk_apk_fetch(", "def game_stability_cmds(", "def game_anticheat_hardening_cmds(", "def parse_deep_diag(", "def tricky_store_fetch("),
+    "windows/realphone.py": ("def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb", "RECENTS_HOMES", "def setup_integrity(", "def _remove_accounts_ui(", "def parse_account_auth_pkgs(", "def pif_prop_fetch(", "def hide_magisk_manager(", "def ensure_apk_installer(", "APK_INSTALLER_KEEP", "def root_supported_hw(", "def parse_cmdline_hw(", "def zygisk_assistant_fetch(", "def magisk_apk_fetch(", "def game_stability_cmds(", "def game_anticheat_hardening_cmds(", "def parse_deep_diag(", "def tricky_store_fetch(", "def valid_keybox_xml("),
     "windows/realtools.py": ("def real_rootcfg_get(", "def real_px_apply(", "def real_busy_set(", "def real_req_take_all(", "def real_req_take_ex(", "def real_integrity_apply(", "def real_az_all(", "def real_root_force_now(", "def real_deep_diag("),
     "windows/remake.py": ("def is_real_phone_row(",),
     "windows/bang-may-that.pyw": ("def adb_devices(", "def _build_lan_tab(", "def act_update_software(", "def act_integrity_all(", "--post-update"),
     "windows/cai-may-that.pyw": ("def adb_devices(", "def _resolve_adb_serial(", "def probe_device("),
-    "windows/sua-tat-ca.py": ("def node_fix(", "def relay_step(", "MUST = {", "def gen_of(", "cloudblue-sua-tat-ca"),
 }
 # File tải NHẦM THƯ MỤC (kéo cả thư mục giải nén vào GitHub, gõ sai tên thư mục…): nằm ở đây thì web / app / máy chủ KHÔNG dùng tới — người tải
 # tưởng đã cập nhật mà không có gì đổi (02/12: trang quản trị "vẫn báo 1000 khách"). Guard xoá và ghi rõ thư mục đúng trong lời commit.

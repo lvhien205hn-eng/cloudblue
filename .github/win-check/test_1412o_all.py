@@ -46,7 +46,7 @@ def load_mod(name, *rel):
 
 rp = load_mod("realphone_1412o", "windows", "realphone.py")
 rt = load_mod("realtools_1412o", "windows", "realtools.py")
-sua = load_mod("sua_1412o", "windows", "sua-tat-ca.py")
+sua = load_mod("sua_1412o", "realphone", "sua-may-that.py")
 
 print("== 1. Phát hiện phần cứng thật & ROM Box P30 giả model (#179/#181/#182) ==")
 hw_box = rp.parse_cmdline_hw(
@@ -93,8 +93,8 @@ print("\n== 2. cb_integrity 14.12o + cb_integrity_late + Zygisk-Assistant + PIFo
 ips = rp.integrity_props_script()
 ils = rp.integrity_late_script()
 ck("2a. cb_integrity 14.12o che vbmeta.digest, fingerprint/description, kg.bit, QEMU & cb_integrity_late đợi boot_completed",
-   rp.GUARD_VER in ("14.12o", "15.12a", "15.12d", "15.12e", "15.12f")
-   and "cb_integrity 14.12o" in ips
+   rp.GUARD_VER in ("14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1")
+   and ("cb_integrity 14.12o" in ips or "cb_integrity 15.12r1" in ips)
    and "ro.boot.vbmeta.digest" in ips
    and "ro.kernel.qemu" in ips
    and "build\\.(fingerprint|description)" in ips
@@ -244,8 +244,8 @@ with tempfile.TemporaryDirectory(prefix="cbrootq_") as td:
        and "Exynos 9810" in msg_q,
        f"msg={msg_q} taken={taken}")
 
-cpapi_src = open(os.path.join(ROOT, "cpapi.py"), encoding="utf-8").read()
-cpd_src = open(os.path.join(ROOT, "cloudphoned.py"), encoding="utf-8").read()
+cpapi_src = open(os.path.join(ROOT, "realphone", "real_api.py"), encoding="utf-8").read()
+cpd_src = open(os.path.join(ROOT, "realphone", "real_daemon.py"), encoding="utf-8").read()
 ck("3c. cpapi.py /root & /rootcfg máy thật gọi real_root_force_now (hết chỉ kiểm su -c id)",
    cpapi_src.count("real_root_force_now") >= 2)
 ck("3d. cloudphoned.py real_do_root thử adb root vá boot + dừng nhanh sau 35s báo chẩn đoán phần cứng thay vì treo 3 giờ ở 0/5",
@@ -273,7 +273,7 @@ ck("4c. play.html có nút 🔓 Ép cài Root Magisk ngay + 🛡 Ẩn root & Pla
    and "async function forceRealRoot()" in play_src
    and 'case "rforceroot": return forceRealRoot();' in play_src)
 ck("4d. sua-tat-ca.py nâng bản 14/12o & chốt GUARD_VER = 14.12o",
-   sua.VER in ("14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f") and any(f'GUARD_VER = "{g}"' in open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), encoding="utf-8").read() for g in ("14.12o", "15.12a", "15.12d", "15.12e", "15.12f")))
+   sua.VER in ("14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1") and any(f'GUARD_VER = "{g}"' in open(os.path.join(ROOT, "realphone", "sua-may-that.py"), encoding="utf-8").read() for g in ("14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1")))
 
 print("\n== 5. Playwright UI kiểm chứng thật Admin Máy thật (#180 tìm email/tên khách + lọc + badges root/PIF) ==")
 FAKE = os.path.join(ROOT, "winpc", "tests", "web", "fake_supabase.js")

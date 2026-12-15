@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121506
+# cb-gen: 2026121507
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -934,6 +934,21 @@ def parse_cmdline_hw(cmdline: str = "", props: dict = None) -> dict:
             if m_bl:
                 real_model = "SM-" + m_bl.group(1)
                 break
+    # 15/12r1 · #191/#192: Nhận diện chính xác bo mạch Samsung qua Device Tree nhân Linux (spoofer ROM Box P30 không thể giả)
+    dt_model = (props.get("dt_model") or props.get("ro.product.vendor.device") or props.get("ro.product.odm.device") or "").strip()
+    dt_low = dt_model.lower()
+    if not real_model and dt_low:
+        for kw, sm_code in (
+            ("star2lte", "SM-G965F"), ("star2qlte", "SM-G965U"), ("star2", "SM-G965F"),
+            ("starlte", "SM-G960F"), ("starqlte", "SM-G960U"), ("star", "SM-G960F"),
+            ("crownlte", "SM-N960F"), ("crownqlte", "SM-N960U"), ("crown", "SM-N960F"),
+            ("beyondx", "SM-G977B"), ("beyond2", "SM-G975F"), ("beyond1", "SM-G973F"), ("beyond0", "SM-G970F"),
+            ("hero2lte", "SM-G935F"), ("herolte", "SM-G930F"),
+            ("dream2lte", "SM-G955F"), ("dreamlte", "SM-G950F"),
+        ):
+            if kw in dt_low:
+                real_model = sm_code
+                break
 
     bd_low = board.lower()
     is_exynos = bool(re.match(r"^(exynos9820|exynos9810|exynos8890|beyond|star|hero)", bd_low))
@@ -1061,7 +1076,7 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #     UDC (máy cũ không có thì tắt-bật sys.usb.config). 4 lần đầu mỗi 60 giây, sau đó 10 phút / lần (cục sạc thường / PC tắt hẳn).
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "15.12f"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "15.12r1"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
                        # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cam cổng USB bằng phần mềm
                        # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
                        # 14.12e: ẨN ROOT & PLAY INTEGRITY — tự resetprop che bootloader/Knox + tự đưa app/game không xin root vào Magisk DenyList
@@ -1448,7 +1463,7 @@ def guard_script(perf_pct=PERF_PCT, model: str = "") -> str:
 
 
 _INTEGRITY_PROPS_SH = r"""#!/system/bin/sh
-# cb_integrity 14.12o (CloudBlue) - che thuoc tinh mo khoa bootloader / Knox / recovery / debug / vbmeta / test-keys o giai doan post-fs-data (truoc Play Services & game)
+# cb_integrity 15.12r1 (CloudBlue) - che thuoc tinh mo khoa bootloader / Knox / recovery / debug / vbmeta / test-keys + don ROM gia Box P30 Frankenstein o giai doan post-fs-data
 command -v resetprop >/dev/null 2>&1 || exit 0
 resetprop -n ro.boot.verifiedbootstate green 2>/dev/null
 resetprop -n vendor.boot.verifiedbootstate green 2>/dev/null
@@ -1492,9 +1507,62 @@ resetprop -n sys.usb.state mtp 2>/dev/null
 resetprop -n sys.usb.config mtp 2>/dev/null
 resetprop -n persist.sys.usb.config mtp 2>/dev/null
 resetprop -n init.svc.adbd stopped 2>/dev/null
-for p in $(resetprop 2>/dev/null | grep -oE 'ro\.(lineage|cm|crdroid|aospa|pixelos|evolution|omni|pa)\.[A-Za-z0-9_.-]+'); do
+for p in $(resetprop 2>/dev/null | grep -oE 'ro\.(lineage|cm|crdroid|aospa|pixelos|pixelexperience|protonaosp|pchanger|evolution|omni|pa|spdbg|settingpatch)\.[A-Za-z0-9_.-]+'); do
   resetprop --delete "$p" 2>/dev/null
 done
+# 15/12r1 · #191/#192: Neu ROM Box P30 gia model/platform/bootloader/fingerprint Frankenstein (VD Armor/Ulefone/MTK tren Samsung Exynos 9810/9820), tra lai bo prop Samsung dong nhat de anti-cheat trong game khong bat lech phan cung
+_PB=$(getprop ro.product.board 2>/dev/null)
+_MD=$(getprop ro.product.model 2>/dev/null)
+_PL=$(getprop ro.board.platform 2>/dev/null)
+case "$_PB" in
+  exynos9810*|star*|crown*|exynos9820*|beyond*)
+    _NEED_UNSPOOF=0
+    case "$_MD" in SM-*|Galaxy*) ;; *) _NEED_UNSPOOF=1 ;; esac
+    case "$_PL" in MT*|mt*|qcom*) _NEED_UNSPOOF=1 ;; esac
+    if [ "$_NEED_UNSPOOF" = "1" ]; then
+      _DT=$(tr '\0' ' ' </proc/device-tree/model 2>/dev/null || tr '\0' ' ' </sys/firmware/devicetree/base/model 2>/dev/null)
+      _SM="SM-G960F"; _DV="starlte"; _NM="starltexx"; _BL="G960FXXUHFVG4"; _PLAT="exynos9810"
+      _FP="samsung/starltexx/starlte:10/QP1A.190711.020/G960FXXUHFVG4:user/release-keys"
+      _DESC="starltexx-user 10 QP1A.190711.020 G960FXXUHFVG4 release-keys"
+      case "$_DT$_PB" in
+        *STAR2*|*star2*)
+          _SM="SM-G965F"; _DV="star2lte"; _NM="star2ltexx"; _BL="G965FXXUHFVG4"
+          _FP="samsung/star2ltexx/star2lte:10/QP1A.190711.020/G965FXXUHFVG4:user/release-keys"
+          _DESC="star2ltexx-user 10 QP1A.190711.020 G965FXXUHFVG4 release-keys" ;;
+        *CROWN*|*crown*)
+          _SM="SM-N960F"; _DV="crownlte"; _NM="crownltexx"; _BL="N960FXXS9FVG2"
+          _FP="samsung/crownltexx/crownlte:10/QP1A.190711.020/N960FXXS9FVG2:user/release-keys"
+          _DESC="crownltexx-user 10 QP1A.190711.020 N960FXXS9FVG2 release-keys" ;;
+        *BEYOND*|*beyond*|*exynos9820*)
+          _SM="SM-G973F"; _DV="beyond1"; _NM="beyond1ltexx"; _BL="G973FXXSGHWC1"; _PLAT="exynos9820"
+          _FP="samsung/beyond1ltexx/beyond1:12/SP1A.210812.016/G973FXXSGHWC1:user/release-keys"
+          _DESC="beyond1ltexx-user 12 SP1A.210812.016 G973FXXSGHWC1 release-keys" ;;
+      esac
+      resetprop -n ro.product.brand samsung 2>/dev/null
+      resetprop -n ro.product.manufacturer samsung 2>/dev/null
+      resetprop -n ro.product.model "$_SM" 2>/dev/null
+      resetprop -n ro.product.device "$_DV" 2>/dev/null
+      resetprop -n ro.product.name "$_NM" 2>/dev/null
+      resetprop -n ro.product.system.brand samsung 2>/dev/null
+      resetprop -n ro.product.system.manufacturer samsung 2>/dev/null
+      resetprop -n ro.product.system.model "$_SM" 2>/dev/null
+      resetprop -n ro.product.system.device "$_DV" 2>/dev/null
+      resetprop -n ro.product.vendor.brand samsung 2>/dev/null
+      resetprop -n ro.product.vendor.manufacturer samsung 2>/dev/null
+      resetprop -n ro.product.vendor.model "$_SM" 2>/dev/null
+      resetprop -n ro.product.vendor.device "$_DV" 2>/dev/null
+      resetprop -n ro.board.platform "$_PLAT" 2>/dev/null
+      resetprop -n ro.hardware "$_PLAT" 2>/dev/null
+      resetprop -n ro.boot.hardware "$_PLAT" 2>/dev/null
+      resetprop -n ro.boot.bootloader "$_BL" 2>/dev/null
+      resetprop -n ro.bootloader "$_BL" 2>/dev/null
+      resetprop -n ro.build.fingerprint "$_FP" 2>/dev/null
+      resetprop -n ro.system.build.fingerprint "$_FP" 2>/dev/null
+      resetprop -n ro.vendor.build.fingerprint "$_FP" 2>/dev/null
+      resetprop -n ro.bootimage.build.fingerprint "$_FP" 2>/dev/null
+      resetprop -n ro.build.description "$_DESC" 2>/dev/null
+    fi ;;
+esac
 rm -rf /data/local/tmp/cb-su-* /data/local/tmp/ws_scrcpy.pid /data/local/tmp/scrcpy-server.jar /sdcard/TWRP /sdcard/Magisk /sdcard/LSPosed /sdcard/Frida 2>/dev/null
 [ "$(getprop ro.boot.mode)" = "recovery" ] && resetprop -n ro.boot.mode unknown 2>/dev/null
 [ "$(getprop ro.bootmode)" = "recovery" ] && resetprop -n ro.bootmode unknown 2>/dev/null
@@ -2201,6 +2269,19 @@ def tricky_store_fetch(dirs, get=None, log=None) -> str:
             if log:
                 log(f"[realphone] tải TrickyStore ({u[:60]}): {e}")
     return ""
+
+
+
+
+def valid_keybox_xml(path: str) -> bool:
+    """15/12r1 · #191/#192: Kiểm tra keybox.xml hợp lệ cho TrickyStore (có AndroidAttestation + PrivateKey + Certificate, không rỗng/hỏng)."""
+    if not path or not os.path.isfile(path):
+        return False
+    try:
+        txt = open(path, encoding="utf-8", errors="replace").read(200000)
+    except OSError:
+        return False
+    return ("<AndroidAttestation>" in txt and "<PrivateKey" in txt and "<Certificate" in txt and len(txt) >= 500)
 
 
 def _magisk_apk_ok(data: bytes) -> bool:
@@ -3001,6 +3082,8 @@ class Dev:
             "echo TYPE=$(getprop ro.build.type); "
             "echo ABI=$(getprop ro.product.cpu.abi); "
             "echo SLOT=$(getprop ro.boot.slot_suffix); "
+            "echo DT_MODEL=$(tr '\\0' ' ' </proc/device-tree/model 2>/dev/null || tr '\\0' ' ' </sys/firmware/devicetree/base/model 2>/dev/null); "
+            "echo VDEV=$(getprop ro.product.vendor.device); "
             "echo CMDLINE=$(cat /proc/cmdline 2>/dev/null | tr '\\n' ' ')"
         )
         _, out = self._sh(cmd, timeout=15)
@@ -3016,6 +3099,8 @@ class Dev:
                 "ro.boot.em.model": kv.get("EM_MODEL", ""),
                 "ro.board.platform": kv.get("BOARD", ""),
                 "ro.product.board": kv.get("PBOARD", ""),
+                "dt_model": kv.get("DT_MODEL", ""),
+                "ro.product.vendor.device": kv.get("VDEV", ""),
                 "ro.hardware": kv.get("RHW", ""),
                 "ro.boot.bootloader": kv.get("BL", ""),
                 "ro.bootloader": kv.get("BBL", ""),
@@ -4317,7 +4402,7 @@ class Dev:
             return False
         if not force:
             _, chk = self._root_sh(
-                f'[ -x {INTEGRITY_PROPS_DEV} ] && grep -q "cb_integrity 14.12o" {INTEGRITY_PROPS_DEV} 2>/dev/null '
+                f'[ -x {INTEGRITY_PROPS_DEV} ] && grep -q "cb_integrity 15.12r1" {INTEGRITY_PROPS_DEV} 2>/dev/null '
                 f'&& [ -x {INTEGRITY_LATE_DEV} ] && echo CUR_OK',
                 timeout=15,
                 mode=rm,
@@ -4646,11 +4731,13 @@ class Dev:
                     "AUTOPIF_DONE" in (ao or "") and "error:" not in (ao or "").lower() and "not found" not in (ao or "").lower()
                 )
 
-        # 14/12o · #181: Nếu máy có TrickyStore (/data/adb/tricky_store) → tự đồng bộ target.txt cho GMS, Play Store & toàn bộ game/app ẩn root
-        # 15/12f · #190: Hỗ trợ cài TrickyStore.zip & đẩy keybox.xml (nếu chủ bỏ vào kho-app/keybox.xml) để vượt Keystore2 ErrorCode(-1000) / STRONG integrity
+        # 14/12o + 15/12f + 15/12r1 · #181/#190/#191/#192: Phối hợp thông minh PlayIntegrityFork & TrickyStore:
+        #   - Chỉ cài / bật TrickyStore khi có keybox.xml hợp lệ (tránh cài TrickyStore thiếu keybox làm hỏng PlayIntegrityFork spoofProvider=1)
+        #   - Khi có keybox.xml hợp lệ: ghi keybox.xml + security_patch.txt + target.txt (thêm '!' cho leaf-gen) vượt Keystore2 ErrorCode(-1000) & đạt STRONG/DEVICE
+        has_valid_kb = valid_keybox_xml(keybox_xml)
         ts_installed = bool(before.get("tricky_store"))
         newly_installed_ts = False
-        if (not ts_installed) and ts_zip and push_fn and os.path.isfile(ts_zip):
+        if (not ts_installed) and has_valid_kb and ts_zip and push_fn and os.path.isfile(ts_zip):
             rtszip = "/data/local/tmp/cb_ts.zip"
             try:
                 push_fn(ts_zip, rtszip, 90)
@@ -4667,7 +4754,7 @@ class Dev:
             except Exception as e:
                 self.log(f"[realphone] đẩy TrickyStore lỗi: {e}")
         if ts_installed:
-            if keybox_xml and push_fn and os.path.isfile(keybox_xml):
+            if has_valid_kb and push_fn:
                 try:
                     push_fn(keybox_xml, "/data/local/tmp/cb_keybox.xml", 30)
                     self._root_sh(
@@ -4677,16 +4764,32 @@ class Dev:
                     )
                 except Exception:
                     pass
-            ts_pkgs = ["com.google.android.gms", "com.android.vending", "com.google.android.gsf"] + [
-                p for p in hide_pkgs if p not in ("com.google.android.gms", "com.android.vending", "com.google.android.gsf")
-            ]
-            ts_txt = "\n".join(dict.fromkeys(ts_pkgs)) + "\n"
-            b64_ts = base64.b64encode(ts_txt.encode("utf-8")).decode("ascii")
-            self._root_sh(
-                f"mkdir -p /data/adb/tricky_store && echo {b64_ts} | base64 -d > /data/adb/tricky_store/target.txt && chmod 644 /data/adb/tricky_store/target.txt",
-                timeout=15,
-                mode=rm,
-            )
+            # Chỉ tạm tắt module TrickyStore rỗng nếu chắc chắn máy báo NO_KB (không có keybox.xml); ngược lại đồng bộ target.txt + security_patch.txt
+            _, kb_chk = self._root_sh('[ -s /data/adb/tricky_store/keybox.xml ] && echo HAS_KB || echo NO_KB', timeout=10, mode=rm)
+            if "NO_KB" in (kb_chk or "") and not has_valid_kb:
+                self._root_sh(f"[ -d {TS_MOD_DIR} ] && touch {TS_MOD_DIR}/disable; true", timeout=10, mode=rm)
+            else:
+                self._root_sh(f"rm -f {TS_MOD_DIR}/disable 2>/dev/null; true", timeout=10, mode=rm)
+                ts_pkgs = ["com.google.android.gms!", "com.android.vending!", "com.google.android.gsf!"] + [
+                    (p + "!") for p in hide_pkgs if p not in ("com.google.android.gms", "com.android.vending", "com.google.android.gsf")
+                ]
+                ts_txt = "\n".join(dict.fromkeys(ts_pkgs)) + "\n"
+                b64_ts = base64.b64encode(ts_txt.encode("utf-8")).decode("ascii")
+                sp_txt = "all=2025-11-05\n"
+                if pif_prop and os.path.isfile(pif_prop):
+                    try:
+                        m_sp = re.search(r"SECURITY_PATCH=(\d{4}-\d{2}-\d{2})", open(pif_prop, encoding="utf-8", errors="replace").read())
+                        if m_sp:
+                            sp_txt = f"all={m_sp.group(1)}\n"
+                    except OSError:
+                        pass
+                b64_sp = base64.b64encode(sp_txt.encode("utf-8")).decode("ascii")
+                self._root_sh(
+                    f"mkdir -p /data/adb/tricky_store && echo {b64_ts} | base64 -d > /data/adb/tricky_store/target.txt && chmod 644 /data/adb/tricky_store/target.txt "
+                    f"&& echo {b64_sp} | base64 -d > /data/adb/tricky_store/security_patch.txt && chmod 644 /data/adb/tricky_store/security_patch.txt",
+                    timeout=15,
+                    mode=rm,
+                )
 
         magisk_hidden = False
         if hide_magisk_app and root_kind == "magisk":

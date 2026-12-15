@@ -19,9 +19,9 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-BS_PATH = os.path.join(ROOT, "windows", "bluestream.py")
+BS_PATH = os.path.join(ROOT, "realphone", "real_stream.py")
 PLAY_PATH = os.path.join(ROOT, "blueroblox-site", "play.html")
-SUA_PATH = os.path.join(ROOT, "windows", "sua-tat-ca.py")
+SUA_PATH = os.path.join(ROOT, "realphone", "sua-may-that.py")
 GUARD_PATH = os.path.join(ROOT, ".github", "guard", "check.py")
 
 bs_src = open(BS_PATH, encoding="utf-8").read()
@@ -112,7 +112,7 @@ ck("3b. play.html ?rd=<id> đọc qua RPC admin_real_state trước để tránh
 print("\n== 4. sua-tat-ca.py (15/12c) & guard/check.py ==")
 m_gen_sua = re.search(r"cb-gen:\s*(\d+)", sua_src)
 ck("4a. sua-tat-ca.py VER = 15/12c & cb-gen >= 2026121503 & MUST có resolve_real_lan_target",
-   ('VER = "15/12c"' in sua_src or 'VER = "15/12d"' in sua_src or 'VER = "15/12e"' in sua_src or 'VER = "15/12f"' in sua_src)
+   ('VER = "15/12c"' in sua_src or 'VER = "15/12d"' in sua_src or 'VER = "15/12e"' in sua_src or 'VER = "15/12f"' in sua_src or 'VER = "15/12r1"' in sua_src)
    and bool(m_gen_sua and int(m_gen_sua.group(1)) >= 2026121503)
    and '"def resolve_real_lan_target("' in sua_src)
 ck("4b. guard/check.py MUST['windows/bluestream.py'] có resolve_real_lan_target",

@@ -51,10 +51,10 @@ def load_mod(mod_name, *rel):
 
 # ============================================================== 1. #156: Sửa triệt để cập nhật máy thật (win93 / Win10 1511)
 print("1. #156 — Sửa triệt để cập nhật máy thật (panel.py · sua-tat-ca.py · bang-may-that.pyw · setup.ps1)")
-pan_src = rd("windows", "panel.py")
+pan_src = rd("realphone", "real_panel.py")
 bmt_src = rd("windows", "bang-may-that.pyw")
 cmt_src = rd("windows", "cai-may-that.pyw")
-sua_src = rd("windows", "sua-tat-ca.py")
+sua_src = rd("realphone", "sua-may-that.py")
 stp_src = rd("windows", "setup.ps1")
 
 for rel, src in (("panel.py", pan_src), ("bang-may-that.pyw", bmt_src), ("cai-may-that.pyw", cmt_src),
@@ -66,7 +66,7 @@ for rel, src in (("panel.py", pan_src), ("bang-may-that.pyw", bmt_src), ("cai-ma
     except SyntaxError as e:
         ck(f"AST hợp lệ: {rel}", False, e)
 
-pan_mod = load_mod("panel_1412i", "windows", "panel.py")
+pan_mod = load_mod("panel_1412i", "realphone", "real_panel.py")
 ps_txt = pan_mod._setup_ps_cmd()
 ck("panel._setup_ps_cmd tải vào setup.ps1.tmp trước khi Move-Item (không xoá mất setup.ps1 cũ khi lỗi mạng)",
    "setup.ps1.tmp" in ps_txt and "Move-Item -Force $tmp C:\\blue\\setup.ps1" in ps_txt
@@ -89,11 +89,11 @@ if ps_bin:
 ck("setup.ps1 tải đủ sua-tat-ca.py và vpsrelay.py",
    '"sua-tat-ca.py"' in stp_src and '"vpsrelay.py"' in stp_src)
 ck("bang-may-that.pyw UPDATE_FILES gồm cả panel.py và setup.ps1",
-   '("windows/panel.py", "panel.py")' in bmt_src and '("windows/setup.ps1", "setup.ps1")' in bmt_src)
+   '("realphone/real_panel.py", "panel.py")' in bmt_src and '("windows/setup.ps1", "setup.ps1")' in bmt_src)
 
-sua = load_mod("sua_1412i", "windows", "sua-tat-ca.py")
+sua = load_mod("sua_1412i", "realphone", "sua-may-that.py")
 ck("sua-tat-ca VER >= '14/12i' & cb-gen >= 2026121408",
-   sua.VER in ("14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f") and sua.gen_of(sua_src.encode()) >= 2026121408)
+   sua.VER in ("14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1") and sua.gen_of(sua_src.encode()) >= 2026121408)
 ck("sua-tat-ca đồng bộ setup.ps1 trong update_files",
    'gh_get("windows/setup.ps1")' in sua_src)
 ck("sua-tat-ca có restart_panel_if_old & real_az_step cho máy chủ máy thật (EMU=none)",

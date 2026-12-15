@@ -1,23 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121506 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121507 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
-#        15/12f — 🛡 #190 HOÀN THIỆN CHỐNG GAME CHẶN MÁY THẬT & CỨU TỰ ĐỘNG XOÁ TÀI KHOẢN AOSP 12L (KHÔNG ĐỤNG CLOUD PHONE): (1) bluestream.py: máy thật ARM64 KHÔNG gọi sec_plan() đẩy tệp x86_64 /data/local/tmp/cb-su-* (tránh game anti-cheat quét thấy *su* trong /data/local/tmp) · (2) realphone.py (GUARD_VER 15.12f): dọn sạch /data/local/tmp/cb-su-* / scrcpy-server.jar / ws_scrcpy.pid & thư mục anti-cheat /sdcard · Android 10+ tắt cờ cũ install_non_market_apps=0 & bật package_verifier_enable=1 (giữ appops REQUEST_INSTALL_PACKAGES cho Chrome/Files) · hỗ trợ TrickyStore + keybox.xml vượt Keystore2 ErrorCode(-1000) · sửa _remove_accounts_ui() ưu tiên chọn đúng email trước 'google' + loại trừ mục Autofill 'Dịch vụ tự động điền' ở đầu màn hình AOSP 12L + stayon true cho Box P30 LAN · (3) cloudphoned.py: bump wipe_ver 15.12f tự cứu mọi máy kẹt Cần reset về ✅ Sẵn sàng
-#        15/12e — 🛡 #190 TỰ NẠP LẠI realphone TRONG cpapi + BẢO VỆ ADB LAN 5555 KHI VÁ MAGISK + CHẨN ĐOÁN SÂU BOX P30 (KHÔNG ĐỤNG CLOUD PHONE): (1) realtools._load_realphone(): kiểm mtime tự importlib.reload(realphone) tránh cpapi giữ bản cũ trong RAM · (2) realphone.patch_boot_with_magisk(): cài sẵn /data/adb/cb_lan_adb & /data/adb/service.d/cb_lan_boot.sh + cb_integrity.sh trước khi reboot để máy Box P30 thuần LAN không mất cổng 5555 ở lần boot Magisk đầu tiên · (3) deep_anti_cheat_diag() đọc thêm rom_files / spdbg / settingpatch
-#        15/12d — 🛡 #190 KHẮC PHỤC TOÀN DIỆN MÁY THẬT & CHỐNG GAME CHẶN (KHÔNG ĐỤNG CLOUD PHONE): (1) realphone.py (GUARD_VER 15.12d): phát hiện chính xác ROM Box P30 giả model/platform/fingerprint (đọc đủ ro.product.board + ro.hardware + ro.bootloader + phát hiện lệch platform vs board như MT6789V/CD trên exynos9810 & fingerprint ghép giả Android 12/UP2A) · thêm game_anticheat_hardening_cmds() & harden_game_anticheat() dọn thư mục kích hoạt anti-cheat trên /sdcard (TWRP/Magisk/LSPosed/Frida/LuckyPatcher/GameGuardian), tắt adb_wifi_enabled & mock_location, che thêm sys.usb.state/config/init.svc.adbd & ROM tuỳ biến (lineage/cm/crdroid/...) bằng resetprop -n · đưa các gói hệ thống Google tự đẩy (safetycore/verifier/contactkeys/mainline) vào NEVER_TOUCH để hết kẹt Cần reset · thêm deep_anti_cheat_diag() chẩn đoán sâu ROM/anti-cheat/tài khoản · (2) cloudphoned.py & realtools.py: bảo vệ máy chưa root chạy thuần LAN không tự reboot khi làm trắng (tránh đóng cổng 5555) · không chạy adb tcpip 5555 trên máy đang có khách thuê · bump wipe_ver 15.12d tự cứu máy kẹt Cần reset · (3) cpapi.py: thêm endpoint chỉ đọc /cpapi/admin/real-diag & mở /clog chỉ admin cho máy thật
-#        15/12c — 🌐 #188/#189 SỬA TRIỆT ĐỂ MÁY THẬT BOX P30 LAN KHÔNG KẾT NỐI ĐƯỢC KHI RÚT USB (KHÔNG ĐỤNG CLOUD PHONE): (1) bluestream.py: sửa lỗi NameError biến HOME không tồn tại (dùng B thay HOME) trong resolve_real_lan_target() & _wake_real_admin_bg() làm mọi máy thật Box P30 LAN (đã nhận eth0 + ADB 5555) đều thất bại khi mở trên web/app với thông báo 'mất kết nối cáp USB' · thêm dự phòng đọc lan_ip từ real_devices.info & tự đọc lại map LAN/USB khi đổi IP trong _first_video/_reserial · (2) play.html (web-3.69): Admin mở điều khiển trực tiếp máy thật trong kho (?rd=<id>) đọc qua RPC admin_real_state thay vì SELECT trực tiếp bảng real_devices bị lỗi 403
-#        15/12b — 🌐 #186/#187 CÔ LẬP BOX P30 LAN KHỎI MÁY CHỦ CLOUD PHONE (SỬA DỨT ĐIỂM UNAUTHORIZED & KHÔNG KẾT NỐI ĐƯỢC — KHÔNG ĐỤNG CLOUD PHONE): (1) reallan.lan_cfg() & cloudphoned._real_lan_enabled(): chỉ tự bật quét Box P30 LAN trên máy chủ Máy Thật (EMU=none, không phải MAY_CHINH), mặc định TẮT trên máy chủ CloudPhone (EMU=mumu/ld/memu) chung LAN 192.168.1.0/24 để không tranh chấp cổng ADB 5555 với win93 & không tạo hàng loạt unauthorized · (2) reallan.disconnect_lan_targets(): tự động gỡ các kết nối ADB LAN IP:port thừa trên máy chủ CloudPhone (tuyệt đối không đụng 127.0.0.1/emulator/USB) · (3) reallan.diagnose_box_p30() & cpapi admin/real-lan: chặn quét nhầm trên máy chủ CloudPhone + phân biệt rõ unauthorized vs offline thay vì báo sai 'máy online: 0 · kiểm tra dây LAN' · (4) index.html (Admin › 📱 Máy thật): ưu tiên chọn đúng máy chủ Máy Thật (EMU=none / có kho real_devices như win93) thay vì Server 17 (win38 CloudPhone), ẩn các dòng unauthorized LAN rác từ máy chủ CloudPhone trong bảng Máy đang cắm
-#        15/12a — 📱 #184 SỬA TRIỆT ĐỂ MÁY THẬT LIỆT CẢM ỨNG LẶP LẠI & VĂNG GAME (KHÔNG ĐỤNG CLOUD PHONE): (1) bluestream.real_touch_screen(): giữ nguyên kích thước màn hình gốc của máy thật (KHÔNG cắt & ~7 như 1080x2220 → 2216 trên Exynos 9810 S9/Note9 làm scrcpy-server 2.4 bỏ hết cú chạm và rơi xuống input lặp vô hạn) · tắt dfix (dumpsys activity sau mọi cú chạm) & _gfx_watch (screencap 35MB) trên máy thật · phát hiện chết scrcpy control tức thì ở _reader + retry nhanh 0.8–6s + lọc gói MOVE mồ côi từ kênh UDP in_fast & chống ngón dính · giãn restart_video tối thiểu 8s cho máy thật tránh EGL_CONTEXT_LOST · (2) realphone.game_stability_cmds() & optimize_game_stability() + cbguard 15.12a: tắt Android 12+ Phantom Process Killer (max_phantom_processes=2147483647), Cached Apps Freezer, Adaptive Battery, App Standby, Doze, Samsung GOS, whitelist Doze/RUN_ANY_IN_BACKGROUND cho app khách · giãn hide_root_apps trong cbguard từ 30s → 5 phút · (3) cloudphoned & realphone cho máy ĐANG THUÊ: lock_home(go_home=False) không bấm Home đá văng game + 1 lệnh đọc nhẹ (10 phút/lần), mute(rented=True) chế độ nhẹ (15 phút/lần), checklist 10 phút/lần, bỏ qua auto_tcpip trên máy đang có khách thuê & tự áp chống văng game 15.12a một lần · (4) play.html (web-3.68): máy thật tự nhả ngón kẹt khi lostpointercapture / blur / visibilitychange & dọn pointer mồ côi >15s
-#        14/12o — 📱 #179–#183 ÉP ROOT MÁY THẬT CHẠY THẬT (ADB ROOT VÁ BOOT / RECOVERY / CHẨN ĐOÁN BOX P30) · SỬA LỖI KHÔNG VÀO ĐƯỢC GAME (ZYGISK-ASSISTANT + PLAYINTEGRITYFORK + XOÁ CACHE DROIDGUARD) · ADMIN MÁY THẬT TÌM KHÁCH/EMAIL ĐỦ TÍNH NĂNG NHƯ CLOUD PHONE (KHÔNG ĐỤNG CLOUD PHONE): (1) #179/#182 cpapi /root & /rootcfg máy thật không còn chỉ báo lỗi su -c id mà tự gọi real_root_force_now (nhận su/adbd uid=0/su 0, tự reboot recovery nếu có Magisk, tự thử adb root + tải Magisk.apk vá trực tiếp phân vùng boot/recovery có backup, hoặc xếp hàng ép root sang cloudphoned) · cloudphoned.real_do_root thử adb root vá boot trước ROM Tool và dừng nhanh sau 35s với chẩn đoán phần cứng thật (/proc/cmdline, exynos9810/9820, model giả Box P30) thay vì treo 3 giờ ở 0/5 · play.html thêm nút 🔓 Ép cài Root Magisk ngay cho riêng máy thật · (2) #181 Ẩn root & vượt xác minh game (Realm of Legends…): cb_integrity 14.12o + cb_integrity_late.sh che thêm vbmeta.digest, build.fingerprint/description, QEMU/emulator, cài Zygisk-Assistant song song PlayIntegrityFork (spoofVendingFinger=1), xoá cache DroidGuard GMS (dg.db/app_dg_cache), đồng bộ TrickyStore target.txt, phát hiện ROM Box P30 giả model · (3) #180 Admin › 📱 Máy thật thêm ô tìm tên khách / email / tên máy / serial + lọc trạng thái cho cả Kho máy, Máy khách đang chạy & Lịch sử, hiện email + mở hồ sơ khách, nút Khoá/Mở khoá/Ban chủ máy/Ép Root/Ẩn root hàng loạt như Cloud Phone — giữ nguyên 100% phần Cloud Phone (#183)
-#        14/12n — 📱 #171–#178 ADMIN ĐIỀU KHIỂN TRỰC TIẾP MỌI MÁY THẬT · ÉP CÀI ROOT MAGISK THEO QUYỀN ADMIN · SỬA DỨT ĐIỂM BOX P30 LAN · CHIA MỤC VPS GPU / VPS ẢO HOÁ / MÁY THẬT: (1) #171/#172 Admin vào điều khiển trực tiếp BẤT KỲ máy thật nào qua /play.html?rd=<id> (bluestream/cpapi hỗ trợ rd_<uuid> riêng cho admin, tự đánh thức máy ngủ trong kho, KHÔNG đụng luồng CloudPhone) · (2) #172/#174 Sửa gốc lỗi bấm Root không chạy: cpapi/realtools truyền cờ force=True theo quyền Admin, cloudphoned._real_take_reqs chạy ngay real_do_root(force=True) trên mọi trạng thái & cả máy khách đang thuê, tự bật Recovery Magisk nếu đã cài sẵn, luôn báo rõ tiến độ/lỗi vào cột note (bỏ lọc &status=eq.new), hỗ trợ phần cứng S10 Box P30 đổi model (root_supported_hw) · (3) #173/#178 Box P30 LAN: tăng timeout quét LAN 0.85s + quét 2 lượt ARP, tự giữ mở sẵn ADB LAN 5555 cho mọi máy USB (không ngắt adbd nếu đã mở), dò mọi card Ethernet (eth0/eth1/usb0/ncm0/enx*), thêm API admin/real-lan chẩn đoán Box P30 từ web · (4) #176 Chia rõ 4 mục Máy chủ — Máy khách thuê — Lịch sử — Tiền thu & Chi phí điện (tự tính lãi ròng) cho cả VPS GPU (Máy PC), VPS ảo hoá, và Máy thật (KHÔNG đụng ĐT đám mây)
-#        14/12m — 📱 #170 HOÀN THIỆN MÀN DỌC MẶC ĐỊNH · CHIA KHO MÁY / MÁY KHÁCH ĐANG CHẠY · TỰ XOÁ TÀI KHOẢN & TỰ VỀ SẴN SÀNG: (1) Mặc định khoá màn dọc (accelerometer_rotation=0, user_rotation=0, wm user-rotation lock 0) trong realphone.prep/soft_wipe/fix_issues, cloudphoned.real_prepare/real_auto_tick và realtools.real_az_all — hết xoay ngang theo cảm biến Box P30 · (2) Admin › 📱 Máy thật (index.html) chia 2 cột rõ ràng: bên trái 📦 Kho máy, bên phải 👤 Máy khách đang chạy (có nút ➕ Ngày từng máy & ➕ Cộng ngày / ↩️ Thu hồi & làm trắng hàng loạt; cpaAddDays hỗ trợ cả máy thật thuê thử) · (3) Sửa dứt điểm tự xoá tài khoản máy chưa root (khoá dọc trước khi vuốt UI, uiautomator --compressed + thử lại, tránh bấm tiêu đề, pm clear authenticator lạ) & REAL_AUTO_READY=1 mặc định + cloudphoned tự thử lại mọi máy kẹt Cần reset/Mới về ✅ Sẵn sàng A→Z
-#        14/12l — 📱 #166 #168 #169 HOÀN THIỆN MÁY THẬT A→Z: (1) #168 Bàn phím + Bộ cài APK máy thật: tắt tự gọi bàn phím thiết bị khách đè lên phím ảo máy thật trên Web (play.html web-3.65), App Android (ControlActivity) và bluestream; giữ bàn phím ảo trên máy (show_ime_with_hard_keyboard=1); bảo đảm Package Installer / DocumentsUI / MyFiles / Files by Google luôn bật + khôi phục nếu lỡ gỡ user 0 + cấp REQUEST_INSTALL_PACKAGES cho Chrome & trình tệp (realphone.ensure_apk_installer · Home.java) · (2) #169 Admin Máy thật (index.html + cloudphoned.py + SQL v100): thêm mục ➕ Ngày (từng máy & hàng loạt, kể cả đơn thử), máy hết hạn / thu hồi tự làm sạch + tự sửa lỗi vặt + tự chuyển ✅ Sẵn sàng A→Z (gỡ cả tài khoản máy chưa root trước khi pm clear GMS, giữ hàng đợi nếu mất mạng), thêm bảng 💰 Doanh thu máy thật tự động tính khi bán thật · (3) #166 reallan.enable_phone_lan_adb chờ adbd lên lại sau tcpip tránh device offline khi kiểm root/ẩn root trong real_az_all
-#        14/12k — 🛡 #165 SỬA DỨT ĐIỂM ẨN ROOT & PLAY INTEGRITY MÁY THẬT: (1) pif_prop_fetch tải sẵn vân tay Pixel Canary (spoofProvider=1, first_api≤34) ngay trên PC máy chủ & đẩy vào cả modules lẫn modules_update (trị dứt điểm lỗi autopif4.sh đặt spoofProvider=0 & lỗi không chạy trước reboot/khi máy mất mạng) · (2) cb_integrity 14.12k + cbguard 14.12k che thêm ro.boot.mode=recovery (S10), ro.debuggable=0, ro.secure=1, ro.adb.secure=1, vendor.boot.*, mọi ro.*.build.tags/type, gỡ cả com.android.vending khỏi DenyList khi có PIFork, thêm cả tiến trình phụ vào DenyList · (3) Ẩn gói com.topjohnwu.magisk (sao lưu APK trước vào /data/adb/cb_magisk_bak.apk) để game không quét PackageManager thấy Magisk · (4) Tự khởi động lại QUA RECOVERY cho S10 (kể cả Box P30 đổi model qua exynos9820/beyond*) trong real_az_all & cloudphoned.real_do_pif (tránh mất root Magisk sau reboot) · (5) Chẩn đoán rõ dấu hiệu bootloader mở / ROM tuỳ biến ngay cả trên máy chưa root + thêm UI 🛡 Ẩn root trên play.html (web-3.64) & từng thẻ máy trong Admin Kho máy thật
-#        14/12j — 🚀 #158 #159 #161 #162: (1) Sửa gốc lỗi "Không thấy điện thoại thật nào đang online" trên win93 (realtools._real_discover_devices đọc dict từ reallan.list_unified + _real_rented_serials cột node) · nâng cấp Box P30 LAN (reallan.ensure_phone_lan tự kích hoạt eth0/Wi-Fi + bật sẵn ADB LAN 5555 + báo rõ trạng thái dây LAN trên panel.py & web Admin + nút 🌐 Box P30 LAN trên panel.py) · (2) Cho khách sao chép nội dung từ trong máy ra máy chính 1 chạm trên Web (play.html web-3.63), App Android (ControlActivity), App PC (bluepc.py nút Copy ra + Ctrl+Shift+C), bluestream (COPY_KEY_NONE + dự phòng ADB), winpc (getclip) · (3) Bấm Thu hồi máy thật tự làm trắng máy hoàn toàn (gỡ app + xoá file + tự xoá tài khoản cả máy chưa root qua UI Cài đặt + nút 🧹 Làm trắng máy + tự về ✅ Sẵn sàng, không còn kẹt Cần reset)
-#        14/12i — 🛠 #156 #157 SỬA TRIỆT ĐỂ CẬP NHẬT MÁY THẬT + TÍCH HỢP 🛡 ẨN ROOT / PLAY INTEGRITY & TỰ CHẠY A→Z: (1) Sửa gốc lỗi bấm ① Cài đặt/Cập nhật trên win93 vẫn gọi curl.exe vì sua-tat-ca trước đây cập nhật panel.py trên đĩa nhưng không mở lại tiến trình panel.py cũ đang chạy trong RAM → sua-tat-ca tự tải lại panel.py mới trên máy chủ máy thật (EMU=none) + tự đồng bộ setup.ps1 · panel.py tải setup.ps1 vào .tmp an toàn không xoá mất file cũ & tự bật lại dịch vụ nếu tải lỗi · (2) Tích hợp đầy đủ 🛡 Ẩn root & Play Integrity (cbguard + resetprop che bootloader/Knox + Magisk Zygisk + Enforce DenyList + PlayIntegrityFork + autopif) vào cả panel.py, bang-may-that.pyw, cai-may-that.pyw (Tự làm hết) và sua-tat-ca.py · (3) Bấm Cập nhật trên cả panel.py lẫn bang-may-that.pyw xong tự mở lại bản mới (--post-update) và TỰ CHẠY A→Z xử lý toàn bộ dịch vụ + Box P30 LAN + 🛡 Ẩn root & Play Integrity (máy đang có khách thuê giữ nguyên phiên, không reboot)
-#        14/12g — 🔧 #151–#154 ĐỒNG BỘ TOÀN BỘ MÁY CHỦ + HOÀN THIỆN MÁY THẬT: đẩy bản 14/12f+g xuống toàn đội máy chủ (win93 & 17 máy chủ Cloud Phone tự kéo bản mới: Đa nhiệm Recents máy thật Android 10+ cả bluestream lẫn cpapi /key · bỏ cảnh báo giả "Mẫu máy lạ" cho máy Box P30/tùy chỉnh đã có trong kho · thêm 🛡 Ẩn root / Play Integrity vào chạy hàng loạt Admin › 📱 Kho máy thật · gộp nhiều lệnh real-act & nút ↩️ Thu hồi)
-#        14/12e — 🛠 #150 SỬA 3 LỖI LỚN: (1) Windows 10 1511 / Server 2016 không có curl.exe làm lỗi Cài đặt/Cập nhật trong bảng CloudBlue (panel.py · setup.ps1 · may-moi.ps1 · capnhat-ngu.ps1 · thu-webrtc.ps1 tự fallback Invoke-WebRequest TLS 1.2 + Python OpenSSL) · (2) Game phóng to form chữ không nhập được trên Cloud Phone (phonectl.py liveres_dpi giữ đúng dp khi nâng 2K + cập nhật cb_dpi_default + font_scale=1.0 + nhận diện/chuyển WebView mới nhất · cpapi /density fix_form + nút 🔧 Sửa form chữ to trên web) · (3) App/game báo "This device could not be verified / rooted" trên điện thoại thật (cbguard 14.12e + post-fs-data cb_integrity.sh che bootloader/Knox bằng resetprop + tự thêm app/game chưa cấp root vào Magisk DenyList + cài/cập nhật PlayIntegrityFork v19 & Zygisk qua cai-may-that.pyw / cpapi /pif & /gfix)
-#        14/12d — 🌐 #149 TÍCH HỢP LAN CHO BOX P30 (CloudBlue Máy Thật): reallan.py (tự dò dải LAN + quét nhanh cổng ADB 5555 + ánh xạ bền vững Serial phần cứng ↔ IP LAN chống mất đơn khi đổi IP DHCP + gộp trùng USB/LAN + 1 chạm bật ADB LAN 5555) · cbguard 14.12d (tự mở lại cổng 5555 khi khởi động lại & usb_fix bỏ qua chế độ OTG/LAN) · cloudphoned/cpapi/bluestream/maythat/cai-may-that nhận đủ máy LAN Box P30 · bang-may-that thêm tab 🌐 Box P30 LAN + nút 🔄 Cập nhật bản mới · sua-tat-ca cập nhật trọn bộ tệp máy thật
+#        15/12g — 🔒 #192 TÁCH BIỆT HOÀN TOÀN CLOUD PHONE & CLOUD THẬT · TRẢ CLOUD PHONE VỀ BẢN SẠCH 14/12c/e: khôi phục cloudphoned.py + bluestream.py (14/12c) + cpapi.py + panel.py (14/12e) sạch 100% không còn code Máy Thật, bỏ toàn bộ file máy thật (reallan/realphone/realtools/bang-may-that/cai-may-that) khỏi sua-tat-ca.py của Cloud Phone, cô lập follow_cands/first_pick của Cloud Phone không bao giờ theo máy chủ Máy Thật (engine=none/channel=real); máy chủ Máy Thật (EMU=none) tự chuyển sang kênh riêng realphone/sua-may-that.py.
 #        14/12c — 🚀 #148 SIÊU MƯỢT 0 TRỄ · NÉT TỐI ĐA · DÙNG VPS NHÀ h1 BỎ r1 · QUẢN LÝ & ĐẾM BĂNG THÔNG 1.1.1.1: cbrtc 14.12c (sửa lỗi timer Windows làm tràn ss.q ở 04:14:38 · lô 6 gói · rải khung khoá 28 ms / 55 Mbps · đo dbytes/turn_src đếm 1.1.1.1) · bluestream 14/12c (Tự động UDP mở Full HD 1920 / máy thật 2K 2560 & 12 Mbps hết mờ 592p · playout-delay 0,20 ms Wi-Fi / 10,35 ms 4G · khởi đầu Wi-Fi 3500 kbps · nhảy UDP 5000/8000 kbps · dò lên nhanh ×1,35/2.5s · NVENC spatial-aq · đồng bộ & tự dừng băng thông 1.1.1.1 từ Admin) · vnrelay 14/12c (hỗ trợ UDP/TURN trạm nhà h1 cho cả máy cùng LAN) · cpapi 14/12c (admin/cf-turn lưu mã kín vào cloud_relay id=99 + kiểm thử 1.1.1.1) · Web play.html web-3.62 (đệm 35/70 ms · chạm 4 ms / 250 Hz · 2K ≥ 2560px) · App Android ZeroPlayoutDelay
 #        14/12b — 🚀 #145/#146 ĐO THẬT TRÊN S25 ULTRA 5G → 4G/5G MƯỢT NHƯ WI-FI: cbrtc 14.12b (rải khung khoá I-frame êm ≤ 35 Mbps lô 2 gói, diệt vòng xoáy congPLI hạ về 180 kbps) · bluestream 14/12b (bật UDP xong nhảy ngay 3500/4800 kbps hết 12 giây đầu 15 FPS · playout-delay 10,50 ms · dò lên nhanh ×1,28/3s & thoát sớm giữ trần sau 15 giây sạch) · App Android (LowLatencyDecoding diệt đệm 10 khung Qualcomm · GATHER_CONTINUALLY · bỏ LAN trên 4G/5G · ưu tiên WSS r1 VN · chuyển UDP ở khung đầu · lùi ALL tức thì khi relay lỗi)
 #        14/12a — 🚀 #144 KẾT NỐI MỚI CHO MẠNG DI ĐỘNG 4G/5G: cbrtc 14.12a (Multi-TURN · TURNS TLS 5349/443 · Cloudflare Realtime TURN Anycast = đường 1.1.1.1 tích hợp không cần cài app · DataChannel in_fast unordered cho vuốt/kéo) · bluestream 14/12a (cấp ICE/TURN cho cả client · tự chuyển nóng P2P → Relay khi P2P lag cứu cả iPhone Safari · tách kênh điều khiển Dual-Channel mode="ctl" cho Touch/Ping + chống bufferbloat TCP) · vpsrelay/vnrelay (TCP BBR + fq + frp QUIC + TURNS TLS) · cbquic (UDP 443 + XOR-FEC + Connection Migration)
@@ -416,7 +401,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "15/12f"
+VER = "15/12g"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -443,38 +428,25 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12z", "cloud
          ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12j"', None),
          ("cpapi.py", "cpapi.py", "cpapi bản 10/12j", "cpapi"),
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
-         ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None),              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
-         ("windows/reallan.py", "reallan.py", 'REALLAN_VER = "15/12b"', "cloudphoned"),    # 15/12b · cô lập Box P30 LAN khỏi máy chủ CloudPhone + disconnect_lan_targets + chẩn đoán rõ unauthorized vs offline
-         ("windows/realphone.py", "realphone.py", 'GUARD_VER = "15.12f"', "cloudphoned"),  # 15/12f · vòng đời máy thật + chống văng game + chống game chặn anti-cheat (dọn cb-su, TrickyStore/keybox, sạch cờ Android 10+) + sửa _remove_accounts_ui AOSP 12L
-         ("windows/realtools.py", "realtools.py", "def real_rootcfg_get(", "cpapi"),       # 14/12d · công cụ máy thật cho cpapi
-         ("windows/remake.py", "remake.py", "def is_real_phone_row(", None),               # 14/12j · phân tách máy thật khi kiểm làm mới máy khách
-         ("windows/bang-may-that.pyw", "bang-may-that.pyw", 'LAN_VER = "14/12d"', None),   # 14/12d · bảng điều khiển máy chủ máy thật (+ tab 🌐 Box P30 LAN + 🔄 Cập nhật)
-         ("windows/cai-may-that.pyw", "cai-may-that.pyw", "def _resolve_adb_serial(", None)]
+         ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None)]              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
 #              # 03/12k · file MỚI (thay VPS trung chuyển bằng SSH) — cài kèm cpapi, xem NEW_WITH
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
-        "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "REAL_RECENTS_HEAL_SH", "def recents(", "def real_touch_screen(", "def resolve_real_lan_target("),
-        "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def real_do_pif(", "def real_files_apk(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all("),
-        "panel.py": ("def ask_identity(", "def handoff_admin(", "def real_integrity_az(", "def real_lan_az(", "--post-update"),
+        "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive("),
+        "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all(", "def _is_real_node_row("),
+        "panel.py": ("def ask_identity(", "def handoff_admin("),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan("),
         "pcrelay.py": ("self.adm_told", "def _recheck("),
         "vnrelay.py": ('VNRELAY_VER = "', "def udp_port("),
         "vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),
-        "maythat.py": ("def check_all(", "def plan_of(", "def list_devs("),
-        "reallan.py": ("def list_unified(", "def scan_and_connect(", "def resolve_target(", "def enable_phone_lan_adb(", "def probe_phone_net(", "def ensure_phone_lan(", "def diagnose_box_p30(", "def disconnect_lan_targets("),
-        "realphone.py": ("def guard_script(", "def lock_home(", "def verify_report(", "keep_lan_adb", "RECENTS_HOMES", "def setup_integrity(", "def _remove_accounts_ui(", "def parse_account_auth_pkgs(", "def pif_prop_fetch(", "def hide_magisk_manager(", "def ensure_apk_installer(", "APK_INSTALLER_KEEP", "def root_supported_hw(", "def parse_cmdline_hw(", "def zygisk_assistant_fetch(", "def magisk_apk_fetch(", "def game_stability_cmds(", "def game_anticheat_hardening_cmds(", "def parse_deep_diag(", "def tricky_store_fetch("),
-        "realtools.py": ("def real_rootcfg_get(", "def real_px_apply(", "def real_busy_set(", "def real_req_take_all(", "def real_req_take_ex(", "def real_integrity_apply(", "def real_az_all(", "def real_root_force_now(", "def real_deep_diag("),
-        "remake.py": ("def is_real_phone_row(",),
-        "bang-may-that.pyw": ("def adb_devices(", "def _build_lan_tab(", "def act_update_software(", "def act_integrity_all(", "--post-update"),
-        "cai-may-that.pyw": ("def adb_devices(", "def _resolve_adb_serial(", "def probe_device(")}
+        "maythat.py": ("def check_all(", "def plan_of(", "def list_devs(")}
 GEN_RX = re.compile(rb"cb-gen:\s*(\d{8,12})")
 def gen_of(data):
     """Số đời ghi trong file máy chủ (dòng "cb-gen: <số>") — file cũ chưa có dòng này = 0."""
     m = GEN_RX.search(data or b"")
     return int(m.group(1)) if m else 0
-NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py", "vpsrelay.py": "cpapi.py", "maythat.py": "cpapi.py",
-            "reallan.py": "realphone.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (reallan.py cài kèm realphone.py trên máy chủ máy thật)
+NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py", "vpsrelay.py": "cpapi.py", "maythat.py": "cpapi.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
 MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12z", "bluestream": "bản 06/12g: lệnh tại chỗ cho bộ nén", "cpapi": "cpapi bản 10/12j"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}
@@ -593,6 +565,7 @@ def state_end():
     prev_at = (d.get("last") or {}).get("at") if isinstance(d.get("last"), dict) else None
     if (RUN.get("tune") or {}).get("did"): d["tune_fix"] = {"at": now, "did": [str(x)[:120] for x in RUN["tune"]["did"]][:8]}   # 27/11l: lần tối ưu có sửa gì
     elif prev_tune.get("did") and not d.get("tune_fix"): d["tune_fix"] = {"at": prev_at or now, "did": [str(x)[:120] for x in prev_tune["did"]][:8]}   # sửa ở lần 27/11j
+    d["channel"] = "cloud"
     if upd:
         if d.get("ver") != VER or not d.get("upd") or not d.get("at"): d["at"] = now
         d["ver"], d["upd"] = VER, True
@@ -807,18 +780,6 @@ def update_files(c=None):
             changed.append(svc or local)
         except Exception as e:
             say(f"   ✗ {local}: không ghi được ({e}) — đóng chương trình đang mở file này rồi chạy lại"); problems.append(f"không ghi được {local}")
-    # 14/12i · đồng bộ thêm setup.ps1 (không qua AST Python) để C:\blue\setup.ps1 luôn là bản mới không phụ thuộc curl.exe
-    try:
-        sp_path = os.path.join(B, "setup.ps1")
-        sp_data = gh_get("windows/setup.ps1")
-        if sp_data and len(sp_data) >= 5000 and b"Invoke-WebRequest" in sp_data and b"setup.ps1" in sp_data:
-            cur_sp = open(sp_path, "rb").read() if os.path.isfile(sp_path) else b""
-            if cur_sp != sp_data:
-                put_file(sp_path, sp_data)
-                say("   ✓ setup.ps1: đã cập nhật bản mới (tương thích Win10 1511 không có curl.exe)")
-                changed.append("setup.ps1")
-    except Exception:
-        pass
     return changed, problems
 
 # ------------------------------------------------------------------ 0. tên máy chủ (30/11e)
@@ -1311,92 +1272,6 @@ def restart_services(changed, done_new=()):
         else:
             say(f"   ✗ {SVC_VN[svc]}: CHƯA chạy lại sau 90 giây → mở bảng CloudBlue bấm ▶ Bật tất cả"); probs.append(f"{SVC_VN[svc]} chưa chạy lại")
     return probs
-
-
-def restart_panel_if_old(c, changed):
-    """14/12i · #156 · Trên máy chủ máy thật (EMU=none) hoặc khi chưa có dịch vụ nào chạy: nếu panel.py đang mở
-    là bản CŨ hơn file C:\\blue\\panel.py trên đĩa → tự khởi động lại bảng CloudBlue (giữ quyền Admin qua tác vụ
-    BlueRoblox nếu có) để giao diện nhận ngay bản mới (hết lỗi bấm ① Cài đặt / Cập nhật vẫn chạy curl.exe cũ)."""
-    if ONLY_CHECK or may_chinh(c) or os.name != "nt":
-        return False
-    fp = os.path.join(B, "panel.py")
-    if not os.path.isfile(fp):
-        return False
-    pr = procs(r"panel\.py")
-    if not pr:
-        return False
-    try:
-        age_file = time.time() - os.path.getmtime(fp)
-    except OSError:
-        age_file = 0
-    is_old = ("panel" in (changed or ())) or any(age > age_file + 5 for _, age in pr)
-    if not is_old:
-        return False
-    any_svc = any(procs(SVC_RX[s]) for s in ("cloudphoned", "bluestream", "cpapi"))
-    if (not emu_none(c)) and any_svc:
-        return False                               # máy chủ giả lập đang có khách xem: giữ an toàn, chỉ nạp lại khi bấm trong bảng / reboot
-    say(f"   … bảng CloudBlue đang chạy bản cũ (pid {', '.join(str(p) for p, _ in pr)}) → tự mở lại bản mới…")
-    for pid, _ in pr:
-        kill(pid)
-    time.sleep(2)
-    launched = False
-    try:
-        q = run(["schtasks", "/query", "/tn", "BlueRoblox"], 20)
-        if "BlueRoblox" in (q or ""):
-            r = run(["schtasks", "/run", "/tn", "BlueRoblox"], 20)
-            if "SUCCESS" in (r or "").upper() or "ATTEMPTED" in (r or "").upper():
-                launched = True
-    except Exception:
-        pass
-    if not launched:
-        try:
-            subprocess.Popen(
-                [pythonw(), fp, "--auto"], cwd=B, env=ENV,
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                close_fds=True, creationflags=(0x00000008 | 0x00000200),
-            )
-            launched = True
-        except Exception as e:
-            say(f"   ⚠ không mở lại được bảng CloudBlue bản mới ({e})")
-            return False
-    t0 = time.time()
-    while time.time() - t0 < 35:
-        if procs(r"panel\.py"):
-            say(f"   ✓ bảng CloudBlue bản mới đã mở lại sau {time.time() - t0:.0f} giây")
-            return True
-        time.sleep(2)
-    say("   ⚠ đã gửi lệnh mở lại bảng CloudBlue — kiểm tra sau ít giây")
-    return True
-
-
-def real_az_step(c):
-    """14/12i · #157 · Trên máy chủ máy thật (EMU=none): tự động chạy A→Z (Box P30 LAN + cbguard + 🛡 Ẩn root & Play Integrity)
-    cho toàn bộ điện thoại thật đã root đang nối máy chủ."""
-    if ONLY_CHECK:
-        say("5/6 · 6/6 Chế độ chỉ máy thật (EMU=none) — bỏ qua chạy A→Z máy thật (--chi-kiem).")
-        return None
-    if B not in sys.path:
-        sys.path.insert(0, B)
-    try:
-        import importlib, realtools
-        try:
-            import reallan as _rlm
-            importlib.reload(_rlm)
-        except Exception:
-            pass
-        realtools = importlib.reload(realtools)
-    except Exception as e:
-        say(f"5/6 · 6/6 Chế độ chỉ máy thật (EMU=none) — chưa nạp được realtools.py ({e}).")
-        return None
-    say("5/6 · 6/6 Chế độ máy thật (EMU=none) → tự chạy A→Z (Box P30 LAN + cbguard + 🛡 Ẩn root & Play Integrity)…")
-    return realtools.real_az_all(
-        B,
-        adb=ADB,
-        cfg=c,
-        log=say,
-        include_pif=True,
-        reboot_idle=(not AUTO),
-    )
 
 # ------------------------------------------------------------------ 3. tự chạy khi Windows khởi động lại
 AUTOSTART_PS = r"""
@@ -2816,9 +2691,73 @@ def tune_line():
     if any(sw): out.append("🖥 " + " · ".join(x for x in sw if x))
     return out
 
+
+STRAY_REAL_FILES = ("reallan.py", "realphone.py", "realtools.py", "remake.py", "bang-may-that.pyw", "cai-may-that.pyw")
+
+def handoff_real_server(c):
+    """15/12g · #192: Máy chủ Máy Thật (EMU=none) dùng kênh cập nhật RIÊNG realphone/sua-may-that.py — KHÔNG dùng sua-tat-ca.py của Cloud Phone."""
+    say("🔀 Máy chủ Máy Thật (EMU=none) → chuyển sang kênh cập nhật RIÊNG realphone/sua-may-that.py (tách biệt 100% khỏi Cloud Phone)…")
+    data = gh_get("realphone/sua-may-that.py")
+    if not data or len(data) < 20000 or b"cloudblue-sua-may-that" not in data:
+        say("   ✗ Chưa tải được realphone/sua-may-that.py từ GitHub — giữ nguyên bản hiện tại.")
+        return False
+    try:
+        compile(data.decode("utf-8"), "sua-may-that.py", "exec")
+    except Exception as e:
+        say(f"   ✗ realphone/sua-may-that.py bị lỗi cú pháp: {e}")
+        return False
+    dst = os.path.join(B, "sua-may-that.py")
+    try:
+        with open(dst + ".tmp", "wb") as f:
+            f.write(data)
+        os.replace(dst + ".tmp", dst)
+    except Exception as e:
+        say(f"   ✗ Không ghi được sua-may-that.py: {e}")
+        return False
+    say("   ✓ Đã tải sua-may-that.py — đang chạy trình cập nhật riêng cho Cloud Thật…")
+    r = subprocess.run([sys.executable, dst] + sys.argv[1:], cwd=B, env=ENV)
+    sys.exit(r.returncode)
+
+def cleanup_stray_real_files(c):
+    """15/12g · #192: Dọn sạch file Máy Thật từng lọt lên máy chủ Cloud Phone (backup vào backup-1512g-real-clean) + ngắt ADB LAN Box P30 thừa (không đụng 127.0.0.1/emulator/USB)."""
+    if ONLY_CHECK or emu_none(c) or may_chinh(c):
+        return
+    bak_dir = os.path.join(B, "backup-1512g-real-clean")
+    moved = []
+    for fn in STRAY_REAL_FILES:
+        fp = os.path.join(B, fn)
+        if os.path.isfile(fp):
+            try:
+                os.makedirs(bak_dir, exist_ok=True)
+                shutil.move(fp, os.path.join(bak_dir, fn))
+                moved.append(fn)
+            except Exception:
+                pass
+    if moved:
+        say("   🧹 Đã tách " + str(len(moved)) + " file Máy Thật thừa khỏi máy chủ Cloud Phone → backup-1512g-real-clean: " + ", ".join(moved))
+    # Ngắt kết nối ADB LAN IP:port (Box P30) nếu còn sót trên máy chủ Cloud Phone (chỉ IP mạng LAN, tuyệt đối không đụng 127.0.0.1 / emulator)
+    if os.path.isfile(ADB):
+        try:
+            r = subprocess.run([ADB, "devices"], capture_output=True, text=True, timeout=10, creationflags=NW)
+            dropped = []
+            for ln in (r.stdout or "").splitlines()[1:]:
+                p = ln.split()
+                if not p: continue
+                sr = p[0]
+                if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}", sr) and not sr.startswith(("127.", "0.")):
+                    subprocess.run([ADB, "disconnect", sr], capture_output=True, timeout=6, creationflags=NW)
+                    dropped.append(sr)
+            if dropped:
+                say(f"   🧹 Đã ngắt {len(dropped)} kết nối ADB LAN Box P30 thừa khỏi máy chủ Cloud Phone.")
+        except Exception:
+            pass
+
 def main():
     c = conf(); node = c.get("NODE_ID") or "?"
-    say(f"== CloudBlue · sửa tất cả ({VER}) · máy chủ {node} · {time.strftime('%d/%m %H:%M')}" + (" · CHỈ KIỂM" if ONLY_CHECK else "") + " ==")
+    if emu_none(c) and not may_chinh(c):
+        handoff_real_server(c)
+        return
+    say(f"== CloudBlue · sửa tất cả ({VER}) · máy chủ Cloud Phone {node} · {time.strftime('%d/%m %H:%M')}" + (" · CHỈ KIỂM" if ONLY_CHECK else "") + " ==")
     probs = []
     g = priv_gate()                                         # 17/11e: chạy khác quyền với bảng → dừng NGAY, không đụng gì
     if g and not ONLY_CHECK:
@@ -2828,6 +2767,7 @@ def main():
         RUN["probs"] = ["dừng: " + g]
         return
     if g: say("   ⚠ " + g)
+    cleanup_stray_real_files(c)
     changed, p = update_files()
     try: p = list(p) + pctl_smoke(changed)                  # 03/12h: phonectl vừa thay phải CHẠY ĐƯỢC — không thì trả lại bản trước ngay
     except Exception as e_: say(f"   (chạy thử phonectl lỗi: {type(e_).__name__}: {str(e_)[:120]})")
@@ -2848,11 +2788,6 @@ def main():
     p = restart_services(changed, {svc for gp, local, mark, svc in FILES if svc and os.path.isfile(os.path.join(B, local))
                                    and mark.encode() in open(os.path.join(B, local), "rb").read()})
     probs += p; RUN["p_rst"] = list(p)
-    panel_restarted = False
-    try:
-        panel_restarted = restart_panel_if_old(c, changed)
-    except Exception as e_:
-        say(f"   (mở lại bảng CloudBlue lỗi: {type(e_).__name__}: {str(e_)[:100]})")
     if not may_chinh(c): probs += fix_autostart()
     try: probs += iso_tune(c)                               # 27/11j: tối ưu Windows như máy cài từ ISO (mỗi lần chạy, đủ rồi thì không đổi gì)
     except Exception as e_: say(f"   (tối ưu như ISO lỗi: {e_})")
@@ -2878,12 +2813,7 @@ def main():
         res, extra, done, final = [], {}, [], []
         probs.append("vừa mở lại bảng — 10 phút nữa chạy lại lệnh để kiểm máy khách")
     elif emu_none(c):
-        try:
-            az_res = real_az_step(c)
-            if isinstance(az_res, dict) and az_res.get("errors"):
-                probs.append("máy thật A→Z: " + "; ".join(az_res["errors"][:3]))
-        except Exception as e_:
-            say(f"   (A→Z máy thật lỗi: {type(e_).__name__}: {str(e_)[:140]})")
+        say("5/6 · 6/6 Bỏ qua kiểm / sửa máy ảo — chế độ chỉ máy thật (EMU=none).")
         res, extra, done, final = [], {}, [], []
     elif AUTO:
         say("5/6 · 6/6 Bỏ qua kiểm / sửa máy khách — đây là lượt TỰ CẬP NHẬT (chỉ thay bản mới + bật lại dịch vụ). Cần kiểm từng máy: chạy lệnh A bằng tay.")
@@ -2918,11 +2848,7 @@ def main():
     except Exception: pass
     say(f"== TÓM TẮT {node} ==")
     if changed: say("   ✓ đã cập nhật: " + ", ".join(sorted(set(changed))))
-    if "panel" in changed:
-        if panel_restarted:
-            say("   ✓ bảng CloudBlue bản mới đã được mở lại tự động")
-        else:
-            say("   (bảng CloudBlue bản mới chạy từ lần mở bảng / khởi động lại Windows kế tiếp — KHÔNG cần đóng bảng bây giờ)")
+    if "panel" in changed: say("   (bảng CloudBlue bản mới chạy từ lần mở bảng / khởi động lại Windows kế tiếp — KHÔNG cần đóng bảng bây giờ)")
     for ln in tune_line(): say("   " + ln)
     if RELAY["line"]: say("   🛰 " + RELAY["line"].lstrip("✓✗=-· "))
     if NF["line"]: say("   🪪 " + NF["line"])

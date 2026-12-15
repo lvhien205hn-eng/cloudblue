@@ -136,7 +136,7 @@ ck("plan_disable giữ nguyên cả 3 gói RECENTS_HOMES (chỉ tắt app thừa
 
 # ============================================================== 2. #153 bluestream Control.recents
 print("\n2. #153 — bluestream.Control.recents (máy thật tự hồi Quickstep + input keyevent 187)")
-bs_spec = importlib.util.spec_from_file_location("cb_bs_1412f", os.path.join(WIN, "bluestream.py"))
+bs_spec = importlib.util.spec_from_file_location("cb_bs_1412f", os.path.join(ROOT, "realphone", "real_stream.py"))
 bs = importlib.util.module_from_spec(bs_spec)
 bs_spec.loader.exec_module(bs)
 
@@ -190,7 +190,7 @@ ck("real_req_take vẫn trả {serial: act} như cũ",
    realtools.real_req_take(req_f) == {"366ddc14822eaf": "check"})
 
 # kiểm cpapi.py có nhánh bulk serials/acts
-cpapi_src = open(os.path.join(ROOT, "cpapi.py"), encoding="utf-8").read()
+cpapi_src = open(os.path.join(ROOT, "realphone", "real_api.py"), encoding="utf-8").read()
 ck("cpapi.py admin/real-act hỗ trợ bulk {serials, acts}",
    'isinstance(b.get("serials"), list)' in cpapi_src and 'rq(REAL_REQ_F, s1, ras)' in cpapi_src)
 
@@ -201,7 +201,7 @@ for sub in ("redroid", "logs"):
 with open(os.path.join(home_dir, "cloudphone.conf"), "w", encoding="utf-8") as f:
     f.write("SUPABASE_URL=https://x.supabase.co\nSUPABASE_SERVICE_KEY=sb_secret_" + "c" * 35 +
             "\nPUBLIC_BASE=https://phone99.cloudblue.vn\nNODE_ID=win93\nEMU=none\nREAL=1\nREAL_AUTO=1\n")
-cpd_spec = importlib.util.spec_from_file_location("cb_cpd_1412f", os.path.join(ROOT, "cloudphoned.py"))
+cpd_spec = importlib.util.spec_from_file_location("cb_cpd_1412f", os.path.join(ROOT, "realphone", "real_daemon.py"))
 cpd = importlib.util.module_from_spec(cpd_spec)
 _orig_eu = os.path.expanduser
 def _fake_eu(p):
@@ -432,19 +432,19 @@ ck("14/12g realtools.real_req_add nhận 'pif' cùng các lệnh khác",
    realtools.real_req_add(rq_pif, "366ddc14822eaf", ["lock", "pif"])
    and realtools.real_req_take_all(rq_pif) == {"366ddc14822eaf": ["lock", "pif"]})
 
-cpa_src = open(os.path.join(ROOT, "cpapi.py"), encoding="utf-8").read()
+cpa_src = open(os.path.join(ROOT, "realphone", "real_api.py"), encoding="utf-8").read()
 ck("14/12g cpapi /key code=187 máy thật tự hồi Quickstep + /admin/real-act có thông báo pif",
    'if code == 187 and p.get("real_device"):' in cpa_src
    and "com.sec.android.app.launcher com.android.launcher3" in cpa_src
    and '"pif":' in cpa_src)
 
-cpd_src = open(os.path.join(ROOT, "cloudphoned.py"), encoding="utf-8").read()
+cpd_src = open(os.path.join(ROOT, "realphone", "real_daemon.py"), encoding="utf-8").read()
 ck("14/12g cloudphoned._real_take_reqs xử lý 'pif' qua real_do_pif & bỏ qua máy khách thật",
    'elif act == "pif":' in cpd_src and "def real_do_pif(" in cpd_src)
 
-sua_src = open(os.path.join(ROOT, "windows", "sua-tat-ca.py"), encoding="utf-8").read()
+sua_src = open(os.path.join(ROOT, "realphone", "sua-may-that.py"), encoding="utf-8").read()
 ck("14/12g sua-tat-ca.py nâng VER='14/12g' + cb-gen 2026121407 để toàn bộ máy chủ (win93 + 17 server) tự cập nhật",
-   any(f'VER = "{v}"' in sua_src for v in ("14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f")) and int(__import__("re").search(r"cb-gen:\s*(\d+)", sua_src).group(1)) >= 2026121407)
+   any(f'VER = "{v}"' in sua_src for v in ("14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1")) and int(__import__("re").search(r"cb-gen:\s*(\d+)", sua_src).group(1)) >= 2026121407)
 
 print(f"\n{OK}/{OK + FAIL} đạt ({FAIL} lỗi)")
 sys.exit(0 if FAIL == 0 else 1)
