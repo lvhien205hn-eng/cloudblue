@@ -9274,6 +9274,38 @@ def real_days_list(mid, base_days, mx, cat=None):
             if (not r["model"] or r["model"] == id_) and 1 <= r["days"] <= mx: s.add(r["days"])
     return sorted(s)
 
+
+def real_day_rules_for(mid, cat=None):
+    cfg = real_day_price_cfg(cat)
+    if not cfg: return []
+    id_ = str(mid or "").strip()
+    by_day = {}
+    for r in cfg["rules"]:
+        if not r["model"]: by_day[r["days"]] = r
+    for r in cfg["rules"]:
+        if r["model"] == id_: by_day[r["days"]] = r
+    return [by_day[d] for d in sorted(by_day)]
+
+
+def real_day_summary(cat=None, prof=None, mid=None, limit=2):
+    """16/12 · #199/#200: Dòng tóm tắt mốc giá mặc định máy thật (khớp Web dpSummaryHtml)."""
+    c = (cat if isinstance(cat, dict) else _REAL_CAT.get("v")) or {}
+    cfg = real_day_price_cfg(c)
+    if not cfg or not cfg["rules"]: return ""
+    if mid:
+        items = [(r["days"], r["price"]) for r in real_day_rules_for(mid, c)]
+    else:
+        ms = [m for m in (c.get("models") or []) if num(m.get("price_day")) > 0]
+        seen = {}
+        for m in ms:
+            for r in real_day_rules_for(m.get("id"), c):
+                if r["days"] not in seen or r["price"] < seen[r["days"]]: seen[r["days"]] = r["price"]
+        items = sorted(seen.items())
+    items = items[:max(1, int(limit or 2))]
+    if not items: return ""
+    parts = [f"{dy} {L('ngày', 'days' if dy > 1 else 'day')}: {vnd(ctv(prof, pr))}" for dy, pr in items]
+    return "📅 " + " · ".join(parts)
+
 REAL_ERR = {"REAL_OUT": "Mẫu máy này vừa hết máy — chọn mẫu khác hoặc quay lại sau ít phút.", "REAL_NO_PRICE": "Mẫu máy này chưa mở bán.",
             "REAL_OFF": "Tạm ngừng cho thuê máy thật — quay lại sau.", "REAL_NO_MODEL": "Không có mẫu máy này.",
             "REAL_NOT_REAL": "Đây là ĐT đám mây — gia hạn bằng nút Gia hạn thường.", "INSUFFICIENT_BALANCE": "Số dư không đủ — nạp thêm rồi thử lại."}
@@ -9332,6 +9364,8 @@ class RealOrderDlg(Dlg):
                    wraplength=560).pack(fill="x", padx=18, pady=(14, 0))
         qdb = qd_badge("real")
         if qdb: self.label(self.body, qdb, (FONT, 10, "bold"), OK, wraplength=540).pack(fill="x", padx=18, pady=(6, 0))
+        dpb = real_day_summary(self.cat, self.prof, self.m, limit=3)
+        if dpb: self.label(self.body, dpb, (FONT, 10, "bold"), OK, wraplength=540).pack(fill="x", padx=18, pady=(4, 0))
         # ① Chọn mẫu máy
         self.step(1, "Chọn mẫu máy", "Chạy game / app y như máy thật, điều khiển bằng app này, web hoặc app Android.")
         s = self.section("Mẫu máy")
@@ -9347,21 +9381,23 @@ class RealOrderDlg(Dlg):
         # ② Số ngày & số máy
         self.step(2, "Số ngày & số máy" if self.qmax() > 1 else "Số ngày thuê")
         f = self.section("Số ngày", f"1–{self.mx} ngày")
-        line = tk.Frame(f, bg=BG); line.pack(fill="x")
         day_opts = real_days_list(self.m, self.DAYS, self.mx, self.cat)
+        has_fx = any(real_day_rule(self.m, d, self.cat) for d in day_opts)
+        def _dlbl(d):
+            fx = real_day_rule(self.m, d, self.cat)
+            return f"{d} ngày · {vnd(ctv(self.prof, fx['price']))}" if fx else f"{d} ngày"
+        self.rows.append(Chips(self.app, f, [(d, _dlbl(d)) for d in day_opts], lambda: self.days,
+                               lambda v: (setattr(self, "days", v), self.days_x.delete(0, "end")), self.upd, wrap=3 if has_fx else 5))
+        self.rows[-1].frame.pack(fill="x")
+        line = tk.Frame(f, bg=BG); line.pack(fill="x", pady=(4, 0))
+        self.label(line, "Số ngày khác:", self.app.f_s, DIM).pack(side="left")
         self.days_x = tk.Entry(line, width=6, font=(FONT, 11), bg=CARD, fg=TXT, insertbackground=TXT, relief="flat")
         if self.days not in day_opts: self.days_x.insert(0, str(self.days))
+        self.days_x.pack(side="left", padx=6, ipady=4)
         def typed(_e=None):
             try: v = int(self.days_x.get())
             except ValueError: return
             if 1 <= v <= self.mx: self.days = v; self.upd()
-        def _dlbl(d):
-            fx = real_day_rule(self.m, d, self.cat)
-            return f"{d} ngày · {vnd(ctv(self.prof, fx['price']))}" if fx else f"{d} ngày"
-        self.rows.append(Chips(self.app, line, [(d, _dlbl(d)) for d in day_opts], lambda: self.days,
-                               lambda v: (setattr(self, "days", v), self.days_x.delete(0, "end")), self.upd))
-        self.rows[-1].frame.pack(side="left")
-        self.label(line, "  khác:", self.app.f_s, DIM).pack(side="left"); self.days_x.pack(side="left", ipady=4)
         self.days_x.bind("<KeyRelease>", typed)
         if self.qmax() > 1:
             f = self.section("Số lượng máy", f"còn {self.qmax()} máy rảnh")
@@ -9381,8 +9417,8 @@ class RealOrderDlg(Dlg):
                               "quá thời gian app + dữ liệu của bạn bị xoá, máy về lại shop.", self.app.f_s, DIM, wraplength=530).pack(fill="x", padx=18, pady=(14, 18))
         # ---- chân: mẫu đang chọn + tổng tiền + nút (như hộp ĐT đám mây) ----
         ft = self.foot
-        self.pick_lbl = self.label(ft, "", (FONT, 10, "bold"), TXT); self.pick_lbl.pack(fill="x", padx=16, pady=(10, 0))
-        self.calc = self.label(ft, "", self.app.f_s, DIM); self.calc.pack(fill="x", padx=16)
+        self.pick_lbl = self.label(ft, "", (FONT, 10, "bold"), TXT, wraplength=560); self.pick_lbl.pack(fill="x", padx=16, pady=(10, 0))
+        self.calc = self.label(ft, "", self.app.f_s, DIM, wraplength=560); self.calc.pack(fill="x", padx=16)
         self.qd_lbl = self.label(ft, "", (FONT, 9, "bold"), OK, wraplength=540); self.qd_lbl.pack(fill="x", padx=16)
         r = tk.Frame(ft, bg=CARD); r.pack(fill="x", padx=16)
         self.total = self.label(r, "", (FONT, 18, "bold"), MONEY); self.total.pack(side="left")
@@ -9491,7 +9527,7 @@ class RealRenewDlg(Dlg):
         self.label(self.body, p.get("name") or "Máy", self.app.f_h2).pack(fill="x", padx=18, pady=(16, 0))
         self.label(self.body, f"📱 Máy thật · {real_model_name(p.get('real_model'))} · {fmt_left(p.get('expires_at'))}", self.app.f_t, DIM, wraplength=500).pack(fill="x", padx=18)
         ft = self.foot
-        self.sum = self.label(ft, "", self.app.f_t, TXT); self.sum.pack(fill="x", padx=16, pady=(10, 0))
+        self.sum = self.label(ft, "", self.app.f_t, TXT, wraplength=470); self.sum.pack(fill="x", padx=16, pady=(10, 0))
         self.err = self.label(ft, "", self.app.f_s, BAD, wraplength=500); self.err.pack(fill="x", padx=16)
         bb = tk.Frame(ft, bg=CARD); bb.pack(fill="x", padx=16, pady=(6, 12))
         self.app.btn(bb, "Huỷ", self.close, "soft").pack(side="left")
@@ -9499,10 +9535,11 @@ class RealRenewDlg(Dlg):
             self.err.config(text="Mẫu máy này tạm ngừng gia hạn — nhắn shop."); return
         f = self.section("Gia hạn thêm", f"tối đa {self.mx} ngày")
         day_opts = real_days_list(p.get("real_model"), self.DAYS, self.mx, cat)
+        has_fx = any(real_day_rule(p.get("real_model"), d, cat) for d in day_opts)
         def _rdlbl(d):
             fx = real_day_rule(p.get("real_model"), d, cat)
             return f"{d} ngày · {vnd(ctv(self.prof, fx['price']))}" if fx else f"{d} ngày"
-        self.cd = Chips(self.app, f, [(d, _rdlbl(d)) for d in day_opts], lambda: self.days, lambda v: self._set(v, True), self.upd, wrap=5)
+        self.cd = Chips(self.app, f, [(d, _rdlbl(d)) for d in day_opts], lambda: self.days, lambda v: self._set(v, True), self.upd, wrap=3 if has_fx else 5)
         self.cd.frame.pack(fill="x")
         line = tk.Frame(f, bg=BG); line.pack(fill="x", pady=(4, 0))
         self.label(line, "Số ngày khác:", self.app.f_s, DIM).pack(side="left")
@@ -9541,8 +9578,9 @@ class RealRenewDlg(Dlg):
         p = getattr(self, "p", None) or {}
         u_tot, u_fx, u_per = real_unit_total(getattr(self, "md", None) or {"id": p.get("real_model"), "price_day": self.per}, self.days, getattr(self, "cat", None))
         unit_txt = (L(f"Giá mặc định {self.days} ngày: {vnd(ctv(self.prof, u_tot))}", f"Fixed {self.days}-day price: {vnd(ctv(self.prof, u_tot))}") if u_fx else f"Đơn giá {vnd(ctv(self.prof, u_per))} / ngày")
+        sep_exp = "\n" if u_fx else "  ·  "
         self.sum.config(text=unit_txt + (f" (CTV −{int(num(self.prof.get('ctv_discount')))}%)" if is_ctv(self.prof) else "")
-                        + f"  ·  Hạn mới: {new}\nThanh toán: {vnd(tot)}" + (f" (🏷️ −{vnd(t0 - p1)})" if p1 < t0 else "")
+                        + f"{sep_exp}Hạn mới: {new}\nThanh toán: {vnd(tot)}" + (f" (🏷️ −{vnd(t0 - p1)})" if p1 < t0 else "")
                         + (f" (💎 −{blue_n(bu)} Blue)" if bu > 0 else "") + f"   ·   Số dư: {vnd(bal)}")
         self.err.config(text="" if tot <= bal else "Số dư không đủ — cần nạp thêm " + vnd(tot - bal) + ".")
         self.go.config(text="Đang gia hạn…" if self.busy else (("💎 " if tot <= 0 and bu > 0 else "") + f"Gia hạn {self.days} ngày" if tot <= bal else "Nạp tiền"),
@@ -12691,8 +12729,10 @@ def vt_rows(k, v, prof=None):
             for m in (rc.get("models") or []):
                 if num(m.get("price_day")) <= 0: continue
                 n = real_shown(m)
+                sp = L(f"còn {n} máy", f"{n} available") if n > 0 else L("Hết máy", "Out of stock")
+                dps = real_day_summary(rc, prof, m.get("id"), limit=2)
                 out.append({"id": m.get("id"), "name": str(m.get("name") or m.get("id")), "badge": "", "ok": n > 0, "unit": L("/ngày", "/day"),
-                            "spec": L(f"còn {n} máy", f"{n} available") if n > 0 else L("Hết máy", "Out of stock"),
+                            "spec": f"{sp} · {dps}" if dps else sp,
                             "price": qd_apply(ctv(prof, real_eff_day(m, rc)), "real", 1)})
     except Exception: log("vt rows:", traceback.format_exc())
     return out
@@ -13776,6 +13816,10 @@ class RentHubDlg(Dlg):
         f = vt_from(k, self.v, prof)
         tk.Label(c, text=(L("Từ ", "From ") + vnd(f) + L("/ngày", "/day")) if f else L("Xem giá trong trang thuê", "See prices inside"), font=vt_font("semi", 12),
                  fg=MONEY, bg=CARD, anchor="w").pack(fill="x", padx=16, pady=(8, 0))
+        if k == "real":
+            dps = real_day_summary((self.v or {}).get("real"), prof, limit=2)
+            if dps:
+                tk.Label(c, text=dps, font=(FONT, 8, "bold"), fg=OK, bg=CARD, anchor="w").pack(fill="x", padx=16, pady=(2, 0))
         app.btn(c, L("Xem gói", "View plans"), lambda: vt_go(app, k), padx=14, pady=6, font=(FONT, 9, "bold")).pack(anchor="w", padx=16, pady=(10, 14))
         vt_bind(c, lambda: self.go(k))
         return c

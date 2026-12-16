@@ -286,6 +286,21 @@ def main():
     ck("PC: S10 14 ngày = 80.000 (rule riêng mẫu)", B.real_unit_total(m10, 14, cat_on)[:2] == (80000.0, True))
     ck("PC: S9 14 ngày = 7.000 × 14 = 98.000 (dùng price_1)", B.real_unit_total(m9, 14, cat_on)[:2] == (98000.0, False))
     ck("PC: day_options S10 gồm 14 và 30", 14 in B.real_days_list("s10", (1, 3, 7, 15, 30), 90, cat_on))
+    pc_sum_all = B.real_day_summary(cat_on, {"balance": 0}, limit=2)
+    pc_sum_s10 = B.real_day_summary(cat_on, {"balance": 0}, "s10", limit=3)
+    ck("PC: real_day_summary hiện đúng mốc ngày cố định (khớp Web)",
+       "14 ngày: 80.000" in pc_sum_all and "30 ngày: 150.000" in pc_sum_all and "14 ngày: 80.000" in pc_sum_s10, (pc_sum_all, pc_sum_s10))
+    pc_rows = B.vt_rows("real", {"real": cat_on}, {"balance": 0})
+    s10_row = next((r for r in pc_rows if r.get("id") == "s10"), None)
+    ck("PC: vt_from & vt_rows áp Giá 1 ngày (7.000đ) và hiện mốc ngày cố định trên thẻ Máy thật",
+       B.vt_from("real", {"real": cat_on}, {"balance": 0}) == 7000
+       and s10_row is not None and s10_row.get("price") == 7000
+       and "14 ngày: 80.000" in (s10_row.get("spec") or "") and "30 ngày: 150.000" in (s10_row.get("spec") or ""), s10_row)
+    pc_src = open(os.path.join(ROOT, "pc-client", "bluepc.py"), encoding="utf-8").read()
+    ck("PC: hộp Thuê & Gia hạn máy thật chia dòng chip (wrap=3 if has_fx else 5) + ô 'Số ngày khác:' xuống dòng riêng (không bị cắt)",
+       pc_src.count("wrap=3 if has_fx else 5") >= 2
+       and 'self.label(line, "Số ngày khác:", self.app.f_s, DIM).pack(side="left")' in pc_src
+       and 'self.sum = self.label(ft, "", self.app.f_t, TXT, wraplength=470)' in pc_src)
     shutil.rmtree(td, ignore_errors=True)
 
     rp_java = open(os.path.join(ROOT, "android-app", "app", "src", "main", "java", "shop", "blueroblox", "app", "RealPhone.java"), encoding="utf-8").read()
