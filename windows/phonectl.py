@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121405 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121701 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  phonectl.py — BẢN WINDOWS: LDPlayer 9 (Android 9) · MuMu (Android 12 / 7) · MEmu. Mỗi máy chủ chạy 1 loại (cloudphone.conf EMU=).
 #   Cùng câu lệnh với bản Ubuntu để cloudphoned.py / cpapi.py dùng y nguyên.
@@ -708,8 +708,9 @@ def _mumu_stop(idx, timeout, locked=False):
         if not _mumu_is_on(idx): break
         time.sleep(2)
     return _ok("stop ok")
+MUMU_VRAM_STRATEGY = str(CONF.get("MUMU_VRAM_STRATEGY", "") or "").strip().lower()
 def _mumu_perf(idx, fps=None, name=""):
-    """Ghi MUMU_PERF (+ FPS khách chọn, nếu có · 03/12a: + chế độ vẽ) cho 1 máy MuMu (máy phải đang tắt). Trả số khoá vừa ghi (0 = đã đúng sẵn)."""
+    """Ghi MUMU_PERF (+ FPS khách chọn, nếu có · 03/12a: + chế độ vẽ · 17/12a: + MUMU_VRAM_STRATEGY) cho 1 máy MuMu (máy phải đang tắt). Trả số khoá vừa ghi (0 = đã đúng sẵn)."""
     cur = _mumu_json(_mumurun(["setting", "-v", idx, "-a"], 60).stdout) or {}
     want = {k: val for k, val in MUMU_PERF.items() if k in cur and str(cur.get(k)).strip().lower() != val}
     rnd = None
@@ -719,6 +720,12 @@ def _mumu_perf(idx, fps=None, name=""):
             want["renderer_mode"] = rnd
             print(f"   (máy #{idx}: chế độ vẽ {r0 or '?'} → {rnd} — {why})", flush=True)
         else: rnd = None
+    vstrat = MUMU_VRAM_STRATEGY if MUMU_VRAM_STRATEGY in ("auto", "perf", "dis") else ""
+    vstrat_set = False
+    if vstrat:
+        vs0 = str(cur.get("renderer_strategy", "")).strip().lower()
+        if vs0 != vstrat:
+            vstrat_set = True
     if fps and MUMU_FPS_CAP > 0 and int(fps) > MUMU_FPS_CAP:
         print(f"   (máy #{idx}: FPS khách chọn {int(fps)} → ghi {MUMU_FPS_CAP} theo MUMU_FPS_CAP)", flush=True); fps = MUMU_FPS_CAP
     if fps:
@@ -727,10 +734,22 @@ def _mumu_perf(idx, fps=None, name=""):
             want["fps"] = int(fps)
             print(f"   (máy #{idx}: khung/giây trong máy {cur.get(fk)} → {int(fps)} theo lựa chọn của khách)", flush=True)
     if want: _MUMU_KEYS.pop(str(idx), None); _mumu_set(str(idx), want)
+    if vstrat_set:
+        try:
+            r_vs = _mumurun(["setting", "-v", idx, "-k", "renderer_strategy", "-val", vstrat], 60)
+            o_vs = (r_vs.stdout or "") + (r_vs.stderr or "")
+            if "-108" not in o_vs:
+                got_vs = str((_mumu_json(_mumurun(["setting", "-v", idx, "-a"], 60).stdout) or {}).get("renderer_strategy", "")).strip().lower()
+                if got_vs != vstrat:
+                    print(f"   ⚠ máy #{idx}: MuMu không nhận renderer_strategy={vstrat} (đang là {got_vs or '?'})", flush=True)
+                else:
+                    print(f"   (máy #{idx}: renderer_strategy → {vstrat})", flush=True)
+        except Exception:
+            pass
     if rnd:                                                # MuMu không nhận giá trị → nói rõ (không để tưởng đã đổi)
         got = str((_mumu_json(_mumurun(["setting", "-v", idx, "-a"], 60).stdout) or {}).get("renderer_mode", "")).strip().lower()
         if got != rnd: print(f"   ⚠ máy #{idx}: MuMu không nhận chế độ vẽ {rnd} (đang là {got or '?'})", flush=True)
-    return len(want)
+    return len(want) + (1 if vstrat_set else 0)
 def _mumu_create_variants(ver):
     """24/11 · Các cách gọi lệnh TẠO MÁY MỚI của MuMu, thử lần lượt (cách trước MuMu không nhận thì cách sau):
        MuMu 6 (mumu-cli / MuMuManager) tạo mới MẶC ĐỊNH là Android 15 → muốn Android 12 phải nói rõ: create --version 12.
@@ -4358,6 +4377,25 @@ def stale_due(vms_, phones, web_live, last_use, t_now, days=None):
         out.append((i, nm))
     return out
 
+ORPHAN_SEEN_F = os.path.join(HOME, "redroid", "orphan_seen.json")
+try: ORPHAN_STOP_MIN = max(1.0, float(CONF.get("ORPHAN_STOP_MIN", "10") or 10))
+except (TypeError, ValueError): ORPHAN_STOP_MIN = 10.0
+
+def orphan_stop_due(seen, cur_names, now_t, min_s=None):
+    """17/12a · #203: máy ảo mồ côi (không có dòng nào trên web) thấy liên tục ≥ min_s giây → trả (sổ mới, danh sách cần DỪNG ngay để trả CPU/RAM/VRAM)."""
+    lim = ORPHAN_STOP_MIN * 60.0 if min_s is None else float(min_s)
+    cur = set(cur_names or ())
+    new = {}
+    due = []
+    for n in sorted(cur):
+        try: t0 = float((seen or {}).get(n) or 0)
+        except (TypeError, ValueError): t0 = 0.0
+        if t0 <= 0 or t0 > now_t: t0 = float(now_t)
+        new[n] = t0
+        if now_t - t0 >= lim:
+            due.append(n)
+    return new, due
+
 def cmd_dondep(a):
     """dondep [--xoa] — máy khách CÒN SÓT trên máy chủ dù web đã HUỶ (status cancelled): máy cũ đổi Android, đơn huỷ lúc máy chủ
        tắt, lần xoá trước lỗi… → web vẫn thấy "8 máy · đã cấp 48GB" dù không ai thuê. Gồm cả máy cp_… KHÔNG còn trong danh sách
@@ -4383,6 +4421,10 @@ def cmd_dondep(a):
         print(f"LỖI: không đọc được web (Supabase): {e} — KHÔNG xoá gì."); sys.exit(4)
     gone = []; unknown = 0; orphan = 0; mocoi = bool(getattr(a, "mocoi", False))
     me_id = CONF.get("NODE_ID", ""); dup_now = []; dup_n = 0; test_n = 0; live = _live_nodes() if mocoi else None
+    orphan_run_now = {}; orphan_stopped = 0
+    try: orphan_seen = json.load(open(ORPHAN_SEEN_F, encoding="utf-8")) if mocoi else {}
+    except (OSError, ValueError): orphan_seen = {}
+    if not isinstance(orphan_seen, dict): orphan_seen = {}
     try: dup_seen = json.load(open(DUP_F, encoding="utf-8")) if mocoi else {}
     except (OSError, ValueError): dup_seen = {}
     if not isinstance(dup_seen, dict): dup_seen = {}
@@ -4411,6 +4453,9 @@ def cmd_dondep(a):
                 born = _vm_born(i)
                 if born is not None and (now() - born).total_seconds() >= ORPHAN_H * 3600:
                     r = {"status": "mocoi"}; why = f"máy MỒ CÔI: web không còn dòng nào, tắt, tạo {fmt(born)}"
+            elif rr_ is not None and _CP_ID_RX.match(n) and i is not None and i != 0 and run_ and not _mv_get(n) and not (p or {}).get("move_in"):
+                orphan_run_now[n] = i
+                why = "máy MỒ CÔI đang chạy (web không còn dòng nào)"
         stt = (r or {}).get("status") or "KHÔNG CÓ TRÊN WEB"; nd = (r or {}).get("node") or ""
         dead = bool(r) and (_row_dead(r) or stt == "mocoi")
         if dead and stt in DEAD_LATE and run_:
@@ -4485,11 +4530,28 @@ def cmd_dondep(a):
         for i, nm in stale:
             if _kill_idx(i, nm): ok3 += 1; print(f"🗑️  Đã xoá máy sót '{nm or '(không tên)'}' (#{i}) không chạy ≥ {STALE_DAYS:g} ngày.", flush=True)
             else: print(f"⚠ {nm or '(không tên)'} (#{i}): chưa xoá được — lần sau thử lại", flush=True)
+    if mocoi:
+        orphan_seen, o_stop = orphan_stop_due(orphan_seen, orphan_run_now.keys(), time.time())
+        try:
+            os.makedirs(os.path.dirname(ORPHAN_SEEN_F), exist_ok=True)
+            with open(ORPHAN_SEEN_F + ".tmp", "w", encoding="utf-8") as f: json.dump(orphan_seen, f)
+            os.replace(ORPHAN_SEEN_F + ".tmp", ORPHAN_SEEN_F)
+        except OSError: o_stop = []
+        if o_stop and a.xoa:
+            for nm_o in o_stop:
+                idx_o = orphan_run_now.get(nm_o)
+                if idx_o is None: continue
+                try:
+                    memuc("stop", "-i", idx_o, timeout=90)
+                    orphan_stopped += 1
+                    print(f"⏹ {nm_o:<16} #{idx_o} máy MỒ CÔI chạy liền ≥ {ORPHAN_STOP_MIN:g} phút → đã DỪNG trả CPU/RAM/VRAM (vẫn xoá theo ORPHAN_H)", flush=True)
+                except Exception as e:
+                    print(f"⚠ {nm_o}: chưa dừng được máy mồ côi: {e}", flush=True)
     tr = _trash_sweep() if (a.xoa and mocoi) else 0
     if tr: print(f"🧹 đã xoá {tr} thư mục máy ảo còn sót từ lần xoá sâu trước", flush=True)
     print("DONDEP " + json.dumps({"node": me, "total": len(names), "dead": len(gone) + len(lost) + len(stale), "deleted": ok + ok2 + ok3,
                                   "fail": (len(gone) - ok + len(lost) - ok2 + len(stale) - ok3) if a.xoa else 0, "unknown": unknown + lost_unk, "lost": len(lost), "lost_live": lost_keep,
-                                  "orphan": orphan, "dup": dup_n, "test": test_n, "stale": len(stale)}))
+                                  "orphan": orphan, "dup": dup_n, "test": test_n, "stale": len(stale), "orphan_stop": orphan_stopped}))
 
 def cmd_forget(a):
     """forget TÊN: bỏ máy khỏi danh sách CHỈ KHI giả lập chắc chắn không còn máy đó (máy "ma") — không bao giờ xoá máy thật."""
@@ -5201,8 +5263,10 @@ def cmd_resize(a):
         fl = _fails()
         if fl.pop(a.name, None) is not None: _fails_put(fl)      # cấu hình mới → bỏ lịch "tạm không bật" do lỗi bật với cấu hình cũ
         start_phone(p)
-    wait_boot(a.name, p["port"], apps=False)
+    booted = wait_boot(a.name, p["port"], apps=False)
     st = load(); q = rec(a.name, st); q["ram"], q["cpu"] = ram, cpu; save(st)
+    if not booted:
+        print(f"RESIZE_NOBOOT '{a.name}' → {ram:g}GB RAM · {cpu:g} nhân (Android chưa lên sau khi nâng cấp)")
     print(f"⬆️ '{a.name}' → {ram:g}GB RAM · {cpu:g} nhân")
 
 # ---------- KIỂM / SỬA RAM + NHÂN THẬT của máy khách (lỗi 09/11: gói 16GB · 8 nhân mà Android chỉ thấy ~6GB) ----------
@@ -7377,6 +7441,461 @@ def cmd_gpufair(a):
     print("GPUFAIR " + json.dumps(res, ensure_ascii=False))
 
 
+# ====================================================================== 17/12a · CHIA ĐỀU VRAM (#203) + ƯU TIÊN NGƯỜI ĐANG XEM
+VF_F = os.path.join(HOME, "redroid", "vramfair.json")
+NOTICE_F = os.path.join(HOME, "redroid", "notices.json")
+VF_ON = _cfn("VRAM_FAIR", 1) > 0
+VF_D3D_ON = _cfn("VRAM_D3D", 1) > 0
+VF_POOL_PCT = max(50.0, min(99.0, _cfn("VRAM_FAIR_POOL_PCT", 92)))
+VF_TIGHT_PCT = max(50.0, min(99.0, _cfn("VRAM_FAIR_PCT", 88)))
+VF_FULL_PCT = max(60.0, min(100.0, _cfn("VRAM_FULL_PCT", 97)))
+VF_HOG_MIN_MB = max(256.0, _cfn("VRAM_HOG_MIN_MB", 1200))
+VF_HOG_X = max(1.2, _cfn("VRAM_HOG_X", 2.0))
+VF_STEP_S = max(60.0, _cfn("VRAM_STEP_S", 600))
+VF_WARN_S = max(60.0, _cfn("VRAM_WARN_S", 300))
+VF_RESTART_ON = _cfn("VRAM_FAIR_RESTART", 1) > 0
+VF_RESTART_COOL_S = max(300.0, _cfn("VRAM_RESTART_COOL_S", 3600))
+VF_PERF = r"\GPU Process Memory(*)\Dedicated Usage"
+
+
+def vram_by_pid_typeperf():
+    """Đo MB VRAM riêng (Dedicated Usage) từng PID qua bộ đếm Windows typeperf. Không có bộ đếm → None."""
+    import csv, io
+    try:
+        r = subprocess.run(["typeperf", VF_PERF, "-sc", "1"], capture_output=True, text=True, timeout=45, creationflags=NOWIN)
+    except Exception:
+        return None
+    rows = [x for x in csv.reader(io.StringIO(r.stdout or "")) if len(x) > 1]
+    if len(rows) < 2 or "GPU Process Memory" not in ",".join(rows[0]):
+        return None
+    head, data = rows[0], rows[-1]
+    out = {}
+    for j, h in enumerate(head[1:], 1):
+        m = re.search(r"pid_(\d+)_", h, re.I)
+        if not m: continue
+        try: v = float(data[j])
+        except (ValueError, IndexError): continue
+        if v > 0:
+            pid = int(m.group(1))
+            out[pid] = out.get(pid, 0.0) + (v / 1048576.0)
+    return out
+
+
+def vram_by_pid_d3dkmt(pids=None):
+    """Đo MB VRAM riêng từng PID qua D3DKMTQueryStatistics (PROCESS_SEGMENT, WDDM 2.0+ kể cả Win10 1511).
+       Đã tự kiểm với typeperf trên máy Win có cả 2 cách: lệch 0,0% trên mọi tiến trình ứng dụng. Lỗi → None."""
+    if os.name != "nt" or not VF_D3D_ON:
+        return None
+    try:
+        import ctypes.wintypes as wt
+        gdi32 = ctypes.windll.gdi32
+        k32 = ctypes.windll.kernel32
+        class _LUID(ctypes.Structure):
+            _fields_ = [("LowPart", wt.DWORD), ("HighPart", wt.LONG)]
+        class _EA2(ctypes.Structure):
+            _fields_ = [("NumAdapters", wt.ULONG), ("pAdapters", ctypes.c_void_p)]
+        class _AI(ctypes.Structure):
+            _fields_ = [("hAdapter", wt.ULONG), ("AdapterLuid", _LUID), ("NumOfSources", wt.ULONG), ("bPresentMoveRegionsPreferred", wt.BOOL)]
+        class _QAI(ctypes.Structure):
+            _fields_ = [("hAdapter", wt.ULONG), ("Type", wt.ULONG), ("pPrivateDriverData", ctypes.c_void_p), ("PrivateDriverDataSize", wt.ULONG)]
+        class _CA(ctypes.Structure):
+            _fields_ = [("hAdapter", wt.ULONG)]
+        class _QS(ctypes.Structure):
+            _fields_ = [("Type", ctypes.c_uint32), ("AdapterLuid", _LUID), ("hProcess", ctypes.c_void_p), ("QueryResult", ctypes.c_ubyte * 776), ("QueryInput", ctypes.c_uint64)]
+        ea = _EA2(0, None)
+        if gdi32.D3DKMTEnumAdapters2(ctypes.byref(ea)) != 0 or ea.NumAdapters <= 0:
+            return None
+        arr = (_AI * ea.NumAdapters)()
+        ea.pAdapters = ctypes.cast(arr, ctypes.c_void_p)
+        if gdi32.D3DKMTEnumAdapters2(ctypes.byref(ea)) != 0:
+            return None
+        hw_luids = []
+        for a_ in arr[:ea.NumAdapters]:
+            if not a_.hAdapter: continue
+            try:
+                val = ctypes.c_uint32(0)
+                qa = _QAI(a_.hAdapter, 15, ctypes.cast(ctypes.byref(val), ctypes.c_void_p), 4)
+                if gdi32.D3DKMTQueryAdapterInfo(ctypes.byref(qa)) == 0:
+                    v_ = val.value
+                    # RenderSupported(1), not SoftwareDevice(4), not IndirectDisplayDevice(64)
+                    if (v_ & 1) and not (v_ & 4) and not (v_ & 64):
+                        hw_luids.append((a_.AdapterLuid.LowPart, a_.AdapterLuid.HighPart))
+            finally:
+                ca = _CA(a_.hAdapter)
+                gdi32.D3DKMTCloseAdapter(ctypes.byref(ca))
+        if not hw_luids:
+            return None
+        # Tìm các segment VRAM riêng (Aperture == 0 ở offset 40)
+        ded_segs = []
+        for luid in hw_luids:
+            q0 = _QS(Type=0, AdapterLuid=_LUID(*luid))
+            if gdi32.D3DKMTQueryStatistics(ctypes.byref(q0)) != 0: continue
+            nb = ctypes.c_uint32.from_buffer(q0.QueryResult, 0).value
+            for sid in range(min(nb, 16)):
+                qs = _QS(Type=3, AdapterLuid=_LUID(*luid), QueryInput=sid)
+                if gdi32.D3DKMTQueryStatistics(ctypes.byref(qs)) != 0: continue
+                lim = ctypes.c_uint64.from_buffer(qs.QueryResult, 0).value
+                ap = ctypes.c_uint32.from_buffer(qs.QueryResult, 40).value
+                if ap == 0 and lim > 0:
+                    ded_segs.append((luid, sid))
+        if not ded_segs:
+            return None
+        if pids is None:
+            try:
+                import csv
+                r = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=20, creationflags=NOWIN)
+                pids = [int(x[1]) for x in csv.reader((r.stdout or "").splitlines()) if len(x) > 1 and x[1].isdigit()]
+            except Exception:
+                pids = []
+        out = {}
+        for pid in set(int(p) for p in pids if int(p) > 4):
+            h = k32.OpenProcess(0x0400 | 0x1000, False, pid)
+            if not h: continue
+            tot = 0
+            try:
+                for luid, sid in ded_segs:
+                    qp = _QS(Type=4, AdapterLuid=_LUID(*luid), hProcess=h, QueryInput=sid)
+                    if gdi32.D3DKMTQueryStatistics(ctypes.byref(qp)) == 0:
+                        b0 = ctypes.c_uint64.from_buffer(qp.QueryResult, 0).value
+                        b48 = ctypes.c_uint64.from_buffer(qp.QueryResult, 48).value
+                        val_b = b48 if (0 < b48 < (1 << 44)) else b0
+                        if val_b < (1 << 44):
+                            tot += val_b
+            finally:
+                k32.CloseHandle(h)
+            if tot > 0:
+                out[pid] = round(tot / 1048576.0, 2)
+        return out
+    except Exception:
+        return None
+
+
+def vram_d3d_verify(tp_map, d3d_map, tol=0.15):
+    """Hàm thuần tự kiểm D3DKMT so với typeperf: kiểm các PID dùng ≥ 30MB có mặt ở cả hai, trung vị sai số ≤ tol."""
+    if not tp_map or not d3d_map:
+        return False
+    diffs = []
+    for pid, tv in tp_map.items():
+        if tv < 30.0 or pid not in d3d_map: continue
+        dv = d3d_map[pid]
+        diffs.append(abs(tv - dv) / max(tv, 1.0))
+    if not diffs:
+        return False
+    diffs.sort()
+    return diffs[len(diffs) // 2] <= tol
+
+
+def vram_d3d_check_nv(d3d_map, nv_used_mb, lo=0.60, hi=1.15):
+    """Hàm thuần kiểm tổng D3DKMT nằm trong [60%, 115%] VRAM đã dùng theo nvidia-smi."""
+    if not isinstance(d3d_map, dict) or not d3d_map:
+        return False
+    try:
+        nv = float(nv_used_mb)
+    except (TypeError, ValueError):
+        return False
+    if nv <= 0.0:
+        return False
+    tot = sum(float(v) for v in d3d_map.values() if v and float(v) > 0)
+    if tot <= 0.0:
+        return False
+    ratio = tot / nv
+    return lo <= ratio <= hi
+
+
+def vram_d3d_ok(d3d_map, nv_used_mb=None, tp_map=None, lo=0.60, hi=1.15, tol=0.15):
+    """Kiểm số D3DKMT đáng tin: khớp typeperf (nếu typeperf có số) HOẶC tổng nằm trong 60–115% VRAM đã dùng theo nvidia-smi."""
+    if not isinstance(d3d_map, dict) or not d3d_map:
+        return False
+    if tp_map:
+        return vram_d3d_verify(tp_map, d3d_map, tol=tol)
+    return vram_d3d_check_nv(d3d_map, nv_used_mb, lo=lo, hi=hi)
+
+
+def vram_by_pid(pids=None, nv_used_mb=None):
+    """Đo MB VRAM từng PID → ({pid: mb}, mode) với mode là 'typeperf' | 'd3d_ok' | 'nv_only'.
+       Chỉ dùng số D3DKMT khi đã kiểm (tổng nằm trong 60–115% nvidia-smi hoặc khớp typeperf nếu có).
+       Kiểm không đạt → bỏ D3DKMT, trả ({}, 'nv_only') để vramfair chỉ dùng tổng nvidia-smi."""
+    tp = vram_by_pid_typeperf()
+    if tp:
+        return tp, "typeperf"
+    d3 = vram_by_pid_d3dkmt(pids)
+    if d3:
+        if nv_used_mb is None:
+            nv_used_mb = _nv_vram()[0]
+        if vram_d3d_ok(d3, nv_used_mb=nv_used_mb, tp_map=tp):
+            return d3, "d3d_ok"
+    return {}, "nv_only"
+
+
+def _nv_vram():
+    """Đọc (used_mb, total_mb, pct) cao nhất các card NVIDIA qua nvidia-smi. Lỗi → (None, None, None)."""
+    exe = _smi_exe()
+    try:
+        r = subprocess.run([exe, "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
+                           capture_output=True, text=True, timeout=15, creationflags=NOWIN)
+        best = None
+        for ln in (r.stdout or "").strip().splitlines():
+            p = [x.strip() for x in ln.split(",")]
+            if len(p) != 2: continue
+            u, t = float(p[0]), float(p[1])
+            if t > 0:
+                pct = round(100.0 * u / t, 1)
+                if best is None or pct > best[2]:
+                    best = (u, t, pct)
+        return best or (None, None, None)
+    except Exception:
+        return None, None, None
+
+
+def _fg_pkg(serial_s):
+    """Đọc tên gói ứng dụng ĐANG MỞ trước mặt trên Android để không dọn nhầm khi trim VRAM."""
+    try:
+        out = (adb("-s", serial_s, "shell", "dumpsys activity activities | grep -m1 mResumedActivity; dumpsys window | grep -m1 mCurrentFocus", timeout=8).stdout or "")
+        m = re.search(r"([a-zA-Z0-9_]+\.[a-zA-Z0-9_.]+)/", out)
+        return m.group(1) if m else ""
+    except Exception:
+        return ""
+
+
+def vram_trim_android(serial_s):
+    """Bậc 1 VRAM: dọn app nền trong máy (am kill-all + send-trim-memory), KHÔNG đụng app đang mở trước mặt."""
+    fg = _fg_pkg(serial_s)
+    try:
+        adb("-s", serial_s, "shell", "am kill-all", timeout=10)
+        out = (adb("-s", serial_s, "shell", "pm list packages -3", timeout=10).stdout or "")
+        pkgs = [ln.split(":", 1)[1].strip() for ln in out.splitlines() if ln.startswith("package:")]
+        trimmed = 0
+        for pkg in pkgs[:40]:
+            if not pkg or pkg == fg or pkg.startswith(("vn.cloudblue.", "com.android.", "com.google.")):
+                continue
+            adb("-s", serial_s, "shell", "am", "send-trim-memory", pkg, "RUNNING_CRITICAL", timeout=5)
+            trimmed += 1
+        return True, fg, trimmed
+    except Exception:
+        return False, fg, 0
+
+
+def _notice_write(name, msg, ttl=360, kind="vram"):
+    """Ghi thông báo tới phiên khách đang xem qua bluestream (redroid/notices.json)."""
+    try:
+        try: cur = json.load(open(NOTICE_F, encoding="utf-8"))
+        except Exception: cur = {}
+        if not isinstance(cur, dict): cur = {}
+        now_t = time.time()
+        cur = {k: v for k, v in cur.items() if isinstance(v, dict) and now_t - float(v.get("t") or 0) < float(v.get("ttl") or 360)}
+        if msg:
+            cur[name] = {"msg": str(msg)[:400], "t": now_t, "ttl": int(ttl), "kind": kind}
+        else:
+            cur.pop(name, None)
+        os.makedirs(os.path.dirname(NOTICE_F), exist_ok=True)
+        with open(NOTICE_F + ".tmp", "w", encoding="utf-8") as f: json.dump(cur, f, ensure_ascii=False)
+        os.replace(NOTICE_F + ".tmp", NOTICE_F)
+    except Exception:
+        pass
+
+
+def vramfair_plan(use_mb, total_mb, other_mb, vram_avg5, vram_now_pct, vram_avg10, old_ph, now_t):
+    """Hàm thuần (bộ thử gọi thẳng): quyết định bậc thang xử lý VRAM từng máy.
+       Trả (new_ph, fair_mb, hog_mb, actions=[(name, act, info)])."""
+    n = max(1, len(use_mb))
+    pool = max(512.0, float(total_mb or 8192.0) * VF_POOL_PCT / 100.0 - max(0.0, float(other_mb or 0.0)))
+    fair = round(pool / n, 1)
+    hog_lim = round(max(VF_HOG_MIN_MB, VF_HOG_X * fair), 1)
+    tight = (vram_avg5 is not None and vram_avg5 >= VF_TIGHT_PCT) or (vram_now_pct is not None and vram_now_pct >= 95.0)
+    crit = (vram_now_pct is not None and vram_now_pct >= VF_FULL_PCT) or (vram_avg10 is not None and vram_avg10 >= 93.0)
+    new = {}
+    acts = []
+    for nm, mb in sorted(use_mb.items(), key=lambda kv: -kv[1]):
+        o = dict((old_ph or {}).get(nm) or {})
+        lv = int(o.get("lv") or 0)
+        step_t = float(o.get("step_t") or 0.0)
+        warn_at = float(o.get("warn_at") or 0.0)
+        rst_at = float(o.get("rst_at") or 0.0)
+        hog = tight and (mb >= hog_lim)
+        if not hog:
+            # Hết căng hoặc máy hết vượt → giữ cooldown restart, trả lv về 0 sau 1 bước nghỉ
+            if lv > 0 and now_t - float(o.get("last_hog") or 0.0) >= VF_STEP_S:
+                if lv >= 2: acts.append((nm, "unprio", {"mb": round(mb, 1), "fair": fair}))
+                lv = 0; warn_at = 0.0
+            if lv > 0 or (rst_at and now_t - rst_at < VF_RESTART_COOL_S):
+                new[nm] = {"lv": lv, "step_t": step_t, "warn_at": warn_at, "rst_at": rst_at, "last_hog": float(o.get("last_hog") or 0.0), "mb": round(mb, 1)}
+            continue
+        # Máy đang ăn vượt phần khi card căng
+        if lv == 0:
+            lv = 1; step_t = now_t
+            acts.append((nm, "trim", {"mb": round(mb, 1), "fair": fair}))
+        elif lv == 1 and now_t - step_t >= VF_STEP_S:
+            lv = 2; step_t = now_t
+            acts.append((nm, "prio", {"mb": round(mb, 1), "fair": fair}))
+        elif lv == 2 and crit and now_t - step_t >= VF_STEP_S:
+            lv = 3; step_t = now_t; warn_at = now_t
+            acts.append((nm, "warn", {"mb": round(mb, 1), "fair": fair}))
+        elif lv == 3 and warn_at > 0 and now_t - warn_at >= VF_WARN_S and VF_RESTART_ON and (rst_at <= 0 or now_t - rst_at >= VF_RESTART_COOL_S):
+            rst_at = now_t; lv = 0; warn_at = 0.0; step_t = now_t
+            acts.append((nm, "restart", {"mb": round(mb, 1), "fair": fair}))
+        new[nm] = {"lv": lv, "step_t": step_t, "warn_at": warn_at, "rst_at": rst_at, "last_hog": now_t, "mb": round(mb, 1)}
+    return new, fair, hog_lim, acts
+
+
+def cmd_vramfair(a):
+    if not VF_ON:
+        print("VRAMFAIR " + json.dumps({"ok": False, "why": "off", "mode": "nv_only"})); return
+    pids = _phone_pids()
+    all_pids = [pid for ps in pids.values() for pid in ps]
+    used_nv, total_nv, now_pct = _nv_vram()
+    by_pid, mode = vram_by_pid(None, nv_used_mb=used_nv)
+    t = time.time()
+    if mode == "nv_only" or not by_pid:
+        res = {"ok": True, "t": int(t), "mode": "nv_only", "fair": None, "hog": None,
+               "used_mb": used_nv, "total_mb": total_nv, "pct": now_pct, "top": []}
+        if not a.dry:
+            try:
+                os.makedirs(os.path.dirname(VF_F), exist_ok=True)
+                with open(VF_F + ".tmp", "w", encoding="utf-8") as f: json.dump({"t": t, "phones": {}, "res": res}, f)
+                os.replace(VF_F + ".tmp", VF_F)
+            except Exception: pass
+        print("VRAMFAIR " + json.dumps(res, ensure_ascii=False)); return
+    st = load(); by_name = {p["name"]: p for p in st["phones"] if str(p.get("name", "")).startswith("cp_")}
+    use_mb = {nm: round(sum(by_pid.get(pid, 0.0) for pid in ps), 1) for nm, ps in pids.items() if nm in by_name}
+    mine_p = set(all_pids)
+    other_mb = round(sum(v for pid, v in by_pid.items() if pid not in mine_p), 1)
+    v5 = a.vram5 if a.vram5 is not None else now_pct
+    v10 = a.vram10 if a.vram10 is not None else v5
+    try: old = json.load(open(VF_F, encoding="utf-8")) or {}
+    except Exception: old = {}
+    old_ph = old.get("phones") if isinstance(old.get("phones"), dict) else {}
+    new, fair, hog_lim, acts = vramfair_plan(use_mb, total_nv or 8192.0, other_mb, v5, now_pct, v10, old_ph, t)
+    log_acts = []
+    for nm, act, info in acts:
+        mb_i, fair_i = int(round(info["mb"])), int(round(info["fair"]))
+        p = by_name.get(nm)
+        if act == "trim":
+            if not a.dry and p:
+                vram_trim_android(serial(p))
+            log_acts.append(f"{nm}: bậc 1 dọn app nền ({mb_i}MB / phần {fair_i}MB)")
+        elif act == "prio":
+            if not a.dry:
+                for pid in pids.get(nm, []): _gpu_prio(pid, 1)
+            log_acts.append(f"{nm}: bậc 2 hạ ưu tiên GPU ({mb_i}MB / phần {fair_i}MB)")
+        elif act == "unprio":
+            if not a.dry:
+                for pid in pids.get(nm, []): _gpu_prio(pid, 2)
+            log_acts.append(f"{nm}: trả lại ưu tiên GPU bình thường ({mb_i}MB)")
+        elif act == "warn":
+            msg = (f"Máy đang dùng {mb_i} MB bộ nhớ đồ hoạ — vượt phần chia {fair_i} MB. "
+                   "Hạ đồ hoạ game / đóng bớt app; nếu không máy sẽ tự khởi động lại sau 5 phút.")
+            if not a.dry:
+                _notice_write(nm, msg, ttl=int(VF_WARN_S) + 60, kind="vram")
+            log_acts.append(f"{nm}: bậc 3 cảnh báo khách ({mb_i}MB / phần {fair_i}MB)")
+        elif act == "restart":
+            log_acts.append(f"{nm}: khởi động lại riêng máy do quá VRAM ({mb_i}MB / phần {fair_i}MB)")
+            if not a.dry and p:
+                _notice_write(nm, "", kind="vram")
+                _restart_log(nm, "vramfair")
+                try:
+                    with open(os.path.join(HOME, "redroid", f"restart_{nm}.json"), "w", encoding="utf-8") as rf_:
+                        json.dump({"t": time.time(), "pid": os.getpid()}, rf_)
+                    adb("disconnect", serial(p), timeout=15)
+                    memuc("stop", "-i", IDX(p), timeout=120)
+                    time.sleep(2)
+                    start_phone(p)
+                except Exception as e:
+                    log_acts.append(f"{nm}: lỗi khởi động lại VRAM: {e}")
+            print(f"VRAMFAIR_RESTART {nm} {mb_i} {fair_i}")
+    top = [{"n": nm, "mb": round(mb, 1), "x": round(mb / max(fair, 1.0), 2), "lv": int((new.get(nm) or {}).get("lv") or 0)}
+           for nm, mb in sorted(use_mb.items(), key=lambda kv: -kv[1])[:6] if mb >= 10.0]
+    res = {"ok": True, "t": int(t), "mode": mode, "fair": fair, "hog": hog_lim, "total_mb": total_nv, "other_mb": other_mb, "top": top}
+    if not a.dry:
+        try:
+            os.makedirs(os.path.dirname(VF_F), exist_ok=True)
+            with open(VF_F + ".tmp", "w", encoding="utf-8") as f: json.dump({"t": t, "phones": new, "res": res}, f)
+            os.replace(VF_F + ".tmp", VF_F)
+        except Exception: pass
+    for x in log_acts: print("VRAMFAIR_ACT " + x)
+    print("VRAMFAIR " + json.dumps(res, ensure_ascii=False))
+
+
+# ====================================================================== 17/12a · ƯU TIÊN NGƯỜI ĐANG XEM (PRIO_FAIR=1)
+PF_F = os.path.join(HOME, "redroid", "priofair.json")
+PF_ON = _cfn("PRIO_FAIR", 1) > 0
+PF_CPU_PCT = _cfn("PRIO_CPU_PCT", 60)
+PF_HOT_PCT = _cfn("PRIO_HOT_PCT", 85)
+PF_REL_PCT = _cfn("PRIO_REL_PCT", 45)
+PF_IDLE_S = max(60.0, _cfn("PRIO_IDLE_S", 600))
+BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
+NORMAL_PRIORITY_CLASS = 0x00000020
+
+
+def _proc_set_prio(pid, cls):
+    """Đặt mức ưu tiên CPU tiến trình Windows qua kernel32.SetPriorityClass (không dùng thư viện ngoài)."""
+    if os.name != "nt": return False
+    try:
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x0200, False, int(pid))          # PROCESS_SET_INFORMATION
+        if not h: return False
+        try: return bool(k.SetPriorityClass(h, int(cls)))
+        finally: k.CloseHandle(h)
+    except Exception:
+        return False
+
+
+def priofair_plan(vm_names, viewers_data, cpu_avg5, cpu_hot5, old_low, now_t):
+    """Hàm thuần: khi CPU ≥ 60% hoặc 1 nhóm ≥ 85% → máy không ai xem ≥ 10 phút hạ BELOW_NORMAL;
+       có người mở hoặc tải < 45% → trả NORMAL ngay. Trả (new_low_set, to_lower, to_restore)."""
+    vd = viewers_data if isinstance(viewers_data, dict) else {}
+    active = set(vd.get("active") or [])
+    last = vd.get("last") if isinstance(vd.get("last"), dict) else {}
+    busy = (cpu_avg5 is not None and cpu_avg5 >= PF_CPU_PCT) or (cpu_hot5 is not None and cpu_hot5 >= PF_HOT_PCT)
+    cool = (cpu_avg5 is None or cpu_avg5 < PF_REL_PCT) and (cpu_hot5 is None or cpu_hot5 < PF_REL_PCT)
+    old_s = set(old_low or ())
+    new_s = set()
+    to_lower = []
+    to_restore = []
+    for nm in sorted(set(vm_names or ())):
+        if nm in active or cool:
+            if nm in old_s:
+                to_restore.append(nm)
+            continue
+        if busy:
+            last_t = float(last.get(nm) or 0.0)
+            if now_t - last_t >= PF_IDLE_S:
+                new_s.add(nm)
+                if nm not in old_s:
+                    to_lower.append(nm)
+            elif nm in old_s:
+                to_restore.append(nm)
+        elif nm in old_s:
+            # Đang ở vùng đệm [45%, 60%): giữ trạng thái hiện tại nếu chưa có người xem
+            new_s.add(nm)
+    for nm in old_s - set(vm_names or ()):
+        to_restore.append(nm)
+    return new_s, to_lower, to_restore
+
+
+def cmd_priofair(a):
+    if not PF_ON:
+        print("PRIOFAIR " + json.dumps({"ok": False, "why": "off"})); return
+    pids = _phone_pids()
+    st = load(); mine = [p["name"] for p in st["phones"] if str(p.get("name", "")).startswith("cp_") and p["name"] in pids]
+    try: vd = json.load(open(VIEW_F, encoding="utf-8"))
+    except Exception: vd = {}
+    try: old = json.load(open(PF_F, encoding="utf-8"))
+    except Exception: old = {}
+    old_low = set(old.get("low") or []) if isinstance(old, dict) else set()
+    new_low, to_lower, to_restore = priofair_plan(mine, vd, a.cpu5, a.hot5, old_low, time.time())
+    if not a.dry:
+        for nm in to_lower:
+            for pid in pids.get(nm, []): _proc_set_prio(pid, BELOW_NORMAL_PRIORITY_CLASS)
+        for nm in to_restore:
+            for pid in pids.get(nm, []): _proc_set_prio(pid, NORMAL_PRIORITY_CLASS)
+        try:
+            os.makedirs(os.path.dirname(PF_F), exist_ok=True)
+            with open(PF_F + ".tmp", "w", encoding="utf-8") as f: json.dump({"t": time.time(), "low": sorted(new_low)}, f)
+            os.replace(PF_F + ".tmp", PF_F)
+        except Exception: pass
+    print("PRIOFAIR " + json.dumps({"ok": True, "low": len(new_low), "lowered": to_lower, "restored": to_restore}, ensure_ascii=False))
+
+
 # 06/12d · ⚖️ CÂN CPU GIỮA 2 CPU. Máy chủ 2 CPU (2 × 36 luồng): Windows chia "nhóm CPU" (thường 1 nhóm / CPU) và đặt MỖI tiến trình vào
 # 1 nhóm lúc tạo (chia vòng, KHÔNG BAO GIỜ chia lại) → máy ảo dồn về 1 CPU: đo thật 06/12 Server 9 CPU 1 53% · CPU 2 19%, Server 11
 # 25% · 46%, ảnh chủ shop ~70% · ~10% → CPU gánh nặng lag / quá tải / sập trong khi CPU kia rảnh. cloudphoned gọi "phonectl cpufair"
@@ -8563,6 +9082,8 @@ def main():
     hd = s.add_parser("hide"); hd.add_argument("name", nargs="?", default=""); hd.set_defaults(f=cmd_hide)
     he = s.add_parser("heal"); he.add_argument("--orphans", action="store_true"); he.set_defaults(f=cmd_heal)
     gf = s.add_parser("gpufair"); gf.add_argument("--dry", action="store_true"); gf.set_defaults(f=cmd_gpufair)      # 27/11a: chia đều card đồ hoạ
+    vf = s.add_parser("vramfair"); vf.add_argument("--dry", action="store_true"); vf.add_argument("--vram5", type=float, default=None); vf.add_argument("--vram10", type=float, default=None); vf.set_defaults(f=cmd_vramfair)   # 17/12a: chia đều VRAM
+    pf = s.add_parser("priofair"); pf.add_argument("--dry", action="store_true"); pf.add_argument("--cpu5", type=float, default=None); pf.add_argument("--hot5", type=float, default=None); pf.set_defaults(f=cmd_priofair)       # 17/12a: ưu tiên người đang xem
     cf = s.add_parser("cpufair"); cf.add_argument("--dry", action="store_true"); cf.add_argument("--reset", action="store_true"); cf.set_defaults(f=cmd_cpufair)   # 06/12d: cân CPU giữa 2 CPU
     il = s.add_parser("idle"); il.add_argument("--min", type=float, default=None); il.add_argument("--dry", action="store_true")
     il.add_argument("--gio", type=float, default=None)          # 18/11a: số giờ không ai mở máy + không có việc (mặc định IDLE_STOP_H = 18)

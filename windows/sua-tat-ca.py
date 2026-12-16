@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121507 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121701 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        17/12a — 🛡️ #203/#205/#207/#208 CLOUD PHONE ỔN ĐỊNH: nâng cấp cấu hình chạy luồng riêng + sổ lỗi upg-fail.json + tự hoàn tiền qua cloudphone_upgrade_fail (không lặp vô hạn, không chặn hết hạn/xoá) · hết hạn xoá ngay (cp_expire_grace_min mặc định 0, chốt ≥ 90 giây) + quét nhanh máy đã cancelled 60 giây/lần + dừng máy ảo mồ côi ≥ 10 phút · VRAM chia đều bậc thang (VRAM_FAIR=1, typeperf + D3DKMTQueryStatistics, dọn app nền → hạ GPU → cảnh báo khách → khởi động lại riêng máy) + luật ngưng nhận VRAM 88% / +1 máy ≥ 90% có trễ 5 điểm/5 phút · ưu tiên người đang xem (PRIO_FAIR=1) + tín hiệu lag máy chủ · hết báo oan "Máy đang khởi động lại" (adb hết giờ = không rõ, 2 lần sai cách ≥ 3 giây, không cắt khi vừa có hình 5 giây) · iPhone hết "Đang nối lại" lặp (kênh ctl cập nhật last_rx phiên chính + HELLO os).
 #        15/12g — 🔒 #192 TÁCH BIỆT HOÀN TOÀN CLOUD PHONE & CLOUD THẬT · TRẢ CLOUD PHONE VỀ BẢN SẠCH 14/12c/e: khôi phục cloudphoned.py + bluestream.py (14/12c) + cpapi.py + panel.py (14/12e) sạch 100% không còn code Máy Thật, bỏ toàn bộ file máy thật (reallan/realphone/realtools/bang-may-that/cai-may-that) khỏi sua-tat-ca.py của Cloud Phone, cô lập follow_cands/first_pick của Cloud Phone không bao giờ theo máy chủ Máy Thật (engine=none/channel=real); máy chủ Máy Thật (EMU=none) tự chuyển sang kênh riêng realphone/sua-may-that.py.
 #        14/12c — 🚀 #148 SIÊU MƯỢT 0 TRỄ · NÉT TỐI ĐA · DÙNG VPS NHÀ h1 BỎ r1 · QUẢN LÝ & ĐẾM BĂNG THÔNG 1.1.1.1: cbrtc 14.12c (sửa lỗi timer Windows làm tràn ss.q ở 04:14:38 · lô 6 gói · rải khung khoá 28 ms / 55 Mbps · đo dbytes/turn_src đếm 1.1.1.1) · bluestream 14/12c (Tự động UDP mở Full HD 1920 / máy thật 2K 2560 & 12 Mbps hết mờ 592p · playout-delay 0,20 ms Wi-Fi / 10,35 ms 4G · khởi đầu Wi-Fi 3500 kbps · nhảy UDP 5000/8000 kbps · dò lên nhanh ×1,35/2.5s · NVENC spatial-aq · đồng bộ & tự dừng băng thông 1.1.1.1 từ Admin) · vnrelay 14/12c (hỗ trợ UDP/TURN trạm nhà h1 cho cả máy cùng LAN) · cpapi 14/12c (admin/cf-turn lưu mã kín vào cloud_relay id=99 + kiểm thử 1.1.1.1) · Web play.html web-3.62 (đệm 35/70 ms · chạm 4 ms / 250 Hz · 2K ≥ 2560px) · App Android ZeroPlayoutDelay
 #        14/12b — 🚀 #145/#146 ĐO THẬT TRÊN S25 ULTRA 5G → 4G/5G MƯỢT NHƯ WI-FI: cbrtc 14.12b (rải khung khoá I-frame êm ≤ 35 Mbps lô 2 gói, diệt vòng xoáy congPLI hạ về 180 kbps) · bluestream 14/12b (bật UDP xong nhảy ngay 3500/4800 kbps hết 12 giây đầu 15 FPS · playout-delay 10,50 ms · dò lên nhanh ×1,28/3s & thoát sớm giữ trần sau 15 giây sạch) · App Android (LowLatencyDecoding diệt đệm 10 khung Qualcomm · GATHER_CONTINUALLY · bỏ LAN trên 4G/5G · ưu tiên WSS r1 VN · chuyển UDP ở khung đầu · lùi ALL tức thì khi relay lỗi)
@@ -401,7 +402,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "15/12g"
+VER = "17/12a"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
