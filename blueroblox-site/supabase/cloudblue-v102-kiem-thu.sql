@@ -103,6 +103,8 @@ select
              where x.user_id = m.actor and x.field = 'balance' and x.delta < 0 and x.at = m.at), 0) as spend,
   exists (select 1 from public.ref_commissions rc where rc.referrer_id = m.user_id and rc.referee_id = m.actor and rc.amount = m.delta and rc.created_at = m.at and rc.amount <= ceil(coalesce(rc.base, rc.topup_amount, 0) * (coalesce(rc.pct, public._ref_pct()) + 1) / 100.0)::bigint + 1) as co_ref_row,
   case
+    when not coalesce(m.role in ('authenticated', 'anon'), false)
+    then 'hợp lệ (hệ thống: ' || coalesce(m.role, 'cron') || ')'
     when m.actor is not null and m.user_id <> m.actor
          and coalesce(m.via, '') not like 'sql:%'
          and exists (select 1 from public.ref_commissions rc where rc.referrer_id = m.user_id and rc.referee_id = m.actor and rc.amount = m.delta and rc.created_at = m.at and rc.amount <= ceil(coalesce(rc.base, rc.topup_amount, 0) * (coalesce(rc.pct, public._ref_pct()) + 1) / 100.0)::bigint + 1)
