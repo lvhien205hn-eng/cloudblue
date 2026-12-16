@@ -263,6 +263,68 @@ ck("A3g. vram_d3d_verify: lệch ≤ 15% → True · lệch > 15% → False",
    and ns_vf["vram_d3d_verify"]({1: 500.0, 2: 200.0}, {1: 100.0, 2: 50.0}) is False)
 ck("A3h. MUMU_VRAM_STRATEGY mặc định rỗng trong phonectl.py và có xử lý -108",
    'MUMU_VRAM_STRATEGY = str(CONF.get("MUMU_VRAM_STRATEGY", "")' in PCTL_SRC and '"-108" not in o_vs' in PCTL_SRC)
+ck("A3i. Đã xoá dòng code chết `if False else []` trong vram_by_pid_d3dkmt",
+   "if False else []" not in PCTL_SRC)
+
+# A3j + A3k: Kiểm 2 nhánh vram_by_pid & cmd_vramfair với số đo thật Win10 19045
+# (typeperf rỗng · D3DKMT 14 tiến trình = 1296 MB · nvidia-smi = 1370 MB)
+d3d_win10 = {1000 + i: (96.0 if i < 12 else 72.0) for i in range(14)}  # 12*96 + 2*72 = 1296 MB
+assert sum(d3d_win10.values()) == 1296.0
+vf_state_box = {"tp": {}, "d3": d3d_win10, "nv": (1370.0, 8192.0, 16.7), "restarts": 0, "plans": 0}
+vf_prints = []
+ns_vchk = {
+    "os": os, "json": json, "time": time,
+    "VF_ON": True, "VF_F": os.path.join(td, "vramfair_test.json"),
+    "VF_POOL_PCT": 92.0, "VF_TIGHT_PCT": 88.0, "VF_FULL_PCT": 97.0,
+    "VF_HOG_MIN_MB": 1200.0, "VF_HOG_X": 2.0, "VF_STEP_S": 600.0,
+    "VF_WARN_S": 300.0, "VF_RESTART_ON": True, "VF_RESTART_COOL_S": 3600.0,
+    "vram_by_pid_typeperf": lambda: vf_state_box["tp"],
+    "vram_by_pid_d3dkmt": lambda pids=None: vf_state_box["d3"],
+    "_nv_vram": lambda: vf_state_box["nv"],
+    "_phone_pids": lambda: {"cp_hog": [1000, 1001]},
+    "load": lambda: {"phones": [{"name": "cp_hog", "port": 16384}]},
+    "_restart_log": lambda nm, why: vf_state_box.__setitem__("restarts", vf_state_box["restarts"] + 1),
+    "print": lambda *a, **k: vf_prints.append(" ".join(str(x) for x in a)),
+}
+pick(PCTL_SRC, {"vram_d3d_verify", "vram_d3d_check_nv", "vram_d3d_ok", "vram_by_pid", "vramfair_plan", "cmd_vramfair"}, ns_vchk, "phonectl.py")
+
+# Nhánh 1: Đạt kiểm (Win10 19045: typeperf rỗng, D3DKMT 14 tiến trình = 1296 MB, nvidia-smi = 1370 MB → 94.6% ∈ [60%, 115%])
+m_ok, mode_ok = ns_vchk["vram_by_pid"]()
+vf_prints.clear()
+ns_vchk["cmd_vramfair"](types.SimpleNamespace(dry=True, vram5=None, vram10=None))
+j_ok = json.loads([ln[9:] for ln in vf_prints if ln.startswith("VRAMFAIR ")][-1])
+ck("A3j. Nhánh kiểm ĐẠT (Win10 19045: typeperf rỗng, D3DKMT=1296MB / nv=1370MB = 94.6%) → mode='d3d_ok' + dùng số D3DKMT",
+   mode_ok == "d3d_ok" and len(m_ok) == 14 and sum(m_ok.values()) == 1296.0
+   and j_ok.get("mode") == "d3d_ok" and j_ok.get("fair") is not None
+   and ns_vchk["vram_d3d_ok"]({1: 500.0}, nv_used_mb=100.0, tp_map={1: 505.0}) is True
+   and ns_vchk["vram_d3d_ok"]({1: 500.0}, nv_used_mb=500.0, tp_map={1: 100.0}) is False,
+   (mode_ok, j_ok))
+
+# Nhánh 2: Không đạt kiểm (tổng D3DKMT lệch <60% hoặc >115% nvidia-smi, hoặc nv=None) → bỏ D3DKMT, mode='nv_only', KHÔNG restart máy nào
+vf_state_box["d3"] = {1000: 5000.0}      # lệch 365% > 115% so với 1370MB (hoặc 98% full giả lập)
+vf_state_box["nv"] = (1370.0, 8192.0, 98.0)
+m_hi, mode_hi = ns_vchk["vram_by_pid"]()
+vf_state_box["d3"] = {1000: 200.0}       # lệch 14.6% < 60%
+m_lo, mode_lo = ns_vchk["vram_by_pid"]()
+vf_state_box["nv"] = (None, None, None)
+m_nn, mode_nn = ns_vchk["vram_by_pid"]()
+# Kiểm cmd_vramfair với số D3DKMT chưa đạt kiểm + card 98% căng: KHÔNG gọi vramfair_plan, KHÔNG restart, ghi mode='nv_only'
+vf_state_box["d3"] = {1000: 5000.0}
+vf_state_box["nv"] = (8028.0, 8192.0, 98.0)   # 5000 / 8028 = 62%? Dùng 3000 / 8028 = 37% (<60%) để rớt kiểm dù 3000MB > hog
+vf_state_box["d3"] = {1000: 3000.0}
+vf_prints.clear()
+vf_state_box["restarts"] = 0
+orig_plan = ns_vchk["vramfair_plan"]
+ns_vchk["vramfair_plan"] = lambda *a, **k: (vf_state_box.__setitem__("plans", vf_state_box["plans"] + 1) or orig_plan(*a, **k))
+ns_vchk["cmd_vramfair"](types.SimpleNamespace(dry=False, vram5=95.0, vram10=95.0))
+j_nv = json.loads([ln[9:] for ln in vf_prints if ln.startswith("VRAMFAIR ")][-1])
+ck("A3k. Nhánh kiểm KHÔNG ĐẠT (<60% / >115% / thiếu nv) → bỏ D3DKMT, mode='nv_only', KHÔNG chạy plan / KHÔNG khởi động lại máy nào",
+   m_hi == {} and mode_hi == "nv_only"
+   and m_lo == {} and mode_lo == "nv_only"
+   and m_nn == {} and mode_nn == "nv_only"
+   and j_nv.get("mode") == "nv_only" and j_nv.get("top") == []
+   and vf_state_box["plans"] == 0 and vf_state_box["restarts"] == 0,
+   (mode_hi, mode_lo, mode_nn, j_nv, vf_state_box["plans"], vf_state_box["restarts"]))
 
 print("== 4. A4: Luật ngưng nhận VRAM có trễ + lag_stop_next + priofair_plan ==")
 ns_a4 = {

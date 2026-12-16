@@ -7541,7 +7541,6 @@ def vram_by_pid_d3dkmt(pids=None):
         if not ded_segs:
             return None
         if pids is None:
-            pids = list(_proc_names(set(range(4, 100000))).keys()) if False else []
             try:
                 import csv
                 r = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=20, creationflags=NOWIN)
@@ -7586,15 +7585,46 @@ def vram_d3d_verify(tp_map, d3d_map, tol=0.15):
     return diffs[len(diffs) // 2] <= tol
 
 
-def vram_by_pid(pids=None):
-    """Đo MB VRAM từng PID → ({pid: mb}, mode) với mode là 'typeperf' | 'd3dkmt' | 'none'."""
+def vram_d3d_check_nv(d3d_map, nv_used_mb, lo=0.60, hi=1.15):
+    """Hàm thuần kiểm tổng D3DKMT nằm trong [60%, 115%] VRAM đã dùng theo nvidia-smi."""
+    if not isinstance(d3d_map, dict) or not d3d_map:
+        return False
+    try:
+        nv = float(nv_used_mb)
+    except (TypeError, ValueError):
+        return False
+    if nv <= 0.0:
+        return False
+    tot = sum(float(v) for v in d3d_map.values() if v and float(v) > 0)
+    if tot <= 0.0:
+        return False
+    ratio = tot / nv
+    return lo <= ratio <= hi
+
+
+def vram_d3d_ok(d3d_map, nv_used_mb=None, tp_map=None, lo=0.60, hi=1.15, tol=0.15):
+    """Kiểm số D3DKMT đáng tin: khớp typeperf (nếu typeperf có số) HOẶC tổng nằm trong 60–115% VRAM đã dùng theo nvidia-smi."""
+    if not isinstance(d3d_map, dict) or not d3d_map:
+        return False
+    if tp_map:
+        return vram_d3d_verify(tp_map, d3d_map, tol=tol)
+    return vram_d3d_check_nv(d3d_map, nv_used_mb, lo=lo, hi=hi)
+
+
+def vram_by_pid(pids=None, nv_used_mb=None):
+    """Đo MB VRAM từng PID → ({pid: mb}, mode) với mode là 'typeperf' | 'd3d_ok' | 'nv_only'.
+       Chỉ dùng số D3DKMT khi đã kiểm (tổng nằm trong 60–115% nvidia-smi hoặc khớp typeperf nếu có).
+       Kiểm không đạt → bỏ D3DKMT, trả ({}, 'nv_only') để vramfair chỉ dùng tổng nvidia-smi."""
     tp = vram_by_pid_typeperf()
-    if tp is not None:
+    if tp:
         return tp, "typeperf"
     d3 = vram_by_pid_d3dkmt(pids)
-    if d3 is not None:
-        return d3, "d3dkmt"
-    return {}, "none"
+    if d3:
+        if nv_used_mb is None:
+            nv_used_mb = _nv_vram()[0]
+        if vram_d3d_ok(d3, nv_used_mb=nv_used_mb, tp_map=tp):
+            return d3, "d3d_ok"
+    return {}, "nv_only"
 
 
 def _nv_vram():
@@ -7709,20 +7739,28 @@ def vramfair_plan(use_mb, total_mb, other_mb, vram_avg5, vram_now_pct, vram_avg1
 
 def cmd_vramfair(a):
     if not VF_ON:
-        print("VRAMFAIR " + json.dumps({"ok": False, "why": "off", "mode": "none"})); return
+        print("VRAMFAIR " + json.dumps({"ok": False, "why": "off", "mode": "nv_only"})); return
     pids = _phone_pids()
     all_pids = [pid for ps in pids.values() for pid in ps]
-    by_pid, mode = vram_by_pid(all_pids if all_pids else None)
-    if mode == "none":
-        print("VRAMFAIR " + json.dumps({"ok": True, "mode": "none", "fair": None, "top": []})); return
+    used_nv, total_nv, now_pct = _nv_vram()
+    by_pid, mode = vram_by_pid(None, nv_used_mb=used_nv)
+    t = time.time()
+    if mode == "nv_only" or not by_pid:
+        res = {"ok": True, "t": int(t), "mode": "nv_only", "fair": None, "hog": None,
+               "used_mb": used_nv, "total_mb": total_nv, "pct": now_pct, "top": []}
+        if not a.dry:
+            try:
+                os.makedirs(os.path.dirname(VF_F), exist_ok=True)
+                with open(VF_F + ".tmp", "w", encoding="utf-8") as f: json.dump({"t": t, "phones": {}, "res": res}, f)
+                os.replace(VF_F + ".tmp", VF_F)
+            except Exception: pass
+        print("VRAMFAIR " + json.dumps(res, ensure_ascii=False)); return
     st = load(); by_name = {p["name"]: p for p in st["phones"] if str(p.get("name", "")).startswith("cp_")}
     use_mb = {nm: round(sum(by_pid.get(pid, 0.0) for pid in ps), 1) for nm, ps in pids.items() if nm in by_name}
     mine_p = set(all_pids)
     other_mb = round(sum(v for pid, v in by_pid.items() if pid not in mine_p), 1)
-    used_nv, total_nv, now_pct = _nv_vram()
     v5 = a.vram5 if a.vram5 is not None else now_pct
     v10 = a.vram10 if a.vram10 is not None else v5
-    t = time.time()
     try: old = json.load(open(VF_F, encoding="utf-8")) or {}
     except Exception: old = {}
     old_ph = old.get("phones") if isinstance(old.get("phones"), dict) else {}
