@@ -175,7 +175,8 @@ begin
     v_lock_mode := lower(coalesce(nullif((select data ->> 'sec_autolock' from public.settings where id = 1), ''), 'on'));
     v_do_lock := v_lock_mode <> 'alert';
     v_sfx := case when v_do_lock then '' else ' (chế độ chỉ báo — CHƯA khoá)' end;
-    v_cust := new.role in ('authenticated', 'anon')
+    -- role NULL (pg_cron / SQL Editor) KHÔNG phải khách — coalesce để không rơi nhầm vào nhánh 'khách tự cộng'
+    v_cust := coalesce(new.role in ('authenticated', 'anon'), false)
       and not exists (select 1 from public.profiles where id = new.actor and role = 'admin' and not locked);
 
     if new.actor is not null and new.user_id <> new.actor then
@@ -209,15 +210,17 @@ begin
       end if;
     elsif new.actor is not null and new.user_id <> new.actor then
       -- Khách cộng cho NGƯỜI KHÁC: hợp lệ nếu khớp hoa hồng giới thiệu ref_commissions + không vượt tỷ lệ
+      -- Bằng chứng: dòng ref_commissions do _ref_pay ghi TRONG CÙNG giao dịch (khách không có quyền ghi bảng này),
+      -- đúng người giới thiệu / người mua / số tiền, và hoa hồng ≤ tỷ lệ × phần tính hoa hồng (base) của chính dòng đó.
+      -- Không dựa vào số dư bị trừ (đơn trả bằng Blue / mã giảm giá có thể trừ ít hơn giá tính hoa hồng → khoá oan).
       v_ref_ok := (not v_is_sql)
-        and v_spend > 0
-        and new.delta <= ceil(v_spend * (public._ref_pct() + 1) / 100.0)::bigint + 1
         and exists (
           select 1 from public.ref_commissions rc
            where rc.referrer_id = new.user_id
              and rc.referee_id = new.actor
              and rc.amount = new.delta
-             and rc.created_at >= now() - interval '2 minutes'
+             and rc.created_at = new.at
+             and rc.amount <= ceil(coalesce(rc.base, rc.topup_amount, 0) * (coalesce(rc.pct, public._ref_pct()) + 1) / 100.0)::bigint + 1
         );
       if v_ref_ok then
         if v_via <> '' and not public._money_ok_via(v_via) then

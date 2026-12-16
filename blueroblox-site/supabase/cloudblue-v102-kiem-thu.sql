@@ -42,15 +42,13 @@ with eval as (
     m.role,
     m.via,
     m.delta,
-    (m.role in ('authenticated', 'anon')
+    (coalesce(m.role in ('authenticated', 'anon'), false)
       and not exists (select 1 from public.profiles a where a.id = m.actor and a.role = 'admin' and not a.locked)) as is_cust,
     coalesce((select -sum(x.delta) from public.money_log x
                where x.user_id = m.actor and x.field = 'balance' and x.delta < 0 and x.at = m.at), 0) as spend,
     coalesce((select sum(x.delta) from public.money_log x
                where x.user_id = m.user_id and x.field = 'balance' and x.at = m.at), 0) as net_self,
-    exists (select 1 from public.ref_commissions rc
-             where rc.referrer_id = m.user_id and rc.referee_id = m.actor and rc.amount = m.delta
-               and rc.created_at between m.at - interval '2 minutes' and m.at + interval '2 minutes') as has_ref,
+    exists (select 1 from public.ref_commissions rc where rc.referrer_id = m.user_id and rc.referee_id = m.actor and rc.amount = m.delta and rc.created_at = m.at and rc.amount <= ceil(coalesce(rc.base, rc.topup_amount, 0) * (coalesce(rc.pct, public._ref_pct()) + 1) / 100.0)::bigint + 1) as has_ref,
     exists (select 1 from public.money_via_ok v where v.via = coalesce(m.via, '') and v.kind = 'self') as self_ok
   from public.money_log m
   where m.field = 'balance'
@@ -65,8 +63,7 @@ verdict as (
       when e.actor is not null and e.user_id <> e.actor then
         case
           when coalesce(e.via, '') not like 'sql:%'
-               and e.has_ref and e.spend > 0
-               and e.delta <= ceil(e.spend * (public._ref_pct() + 1) / 100.0)::bigint + 1
+               and e.has_ref
           then 'hợp lệ (hoa hồng)'
           else 'SẼ KHOÁ (cộng cho người khác bất thường)'
         end
@@ -104,18 +101,11 @@ select
   m.delta,
   coalesce((select -sum(x.delta) from public.money_log x
              where x.user_id = m.actor and x.field = 'balance' and x.delta < 0 and x.at = m.at), 0) as spend,
-  exists (select 1 from public.ref_commissions rc
-           where rc.referrer_id = m.user_id and rc.referee_id = m.actor and rc.amount = m.delta
-             and rc.created_at between m.at - interval '2 minutes' and m.at + interval '2 minutes') as co_ref_row,
+  exists (select 1 from public.ref_commissions rc where rc.referrer_id = m.user_id and rc.referee_id = m.actor and rc.amount = m.delta and rc.created_at = m.at and rc.amount <= ceil(coalesce(rc.base, rc.topup_amount, 0) * (coalesce(rc.pct, public._ref_pct()) + 1) / 100.0)::bigint + 1) as co_ref_row,
   case
     when m.actor is not null and m.user_id <> m.actor
          and coalesce(m.via, '') not like 'sql:%'
-         and exists (select 1 from public.ref_commissions rc
-                      where rc.referrer_id = m.user_id and rc.referee_id = m.actor and rc.amount = m.delta
-                        and rc.created_at between m.at - interval '2 minutes' and m.at + interval '2 minutes')
-         and m.delta <= ceil(coalesce((select -sum(x.delta) from public.money_log x
-                                        where x.user_id = m.actor and x.field = 'balance' and x.delta < 0 and x.at = m.at), 0)
-                             * (public._ref_pct() + 1) / 100.0)::bigint + 1
+         and exists (select 1 from public.ref_commissions rc where rc.referrer_id = m.user_id and rc.referee_id = m.actor and rc.amount = m.delta and rc.created_at = m.at and rc.amount <= ceil(coalesce(rc.base, rc.topup_amount, 0) * (coalesce(rc.pct, public._ref_pct()) + 1) / 100.0)::bigint + 1)
     then 'hợp lệ'
     else 'CÒN KHOÁ — KIỂM TRA LẠI'
   end as kq_v102
