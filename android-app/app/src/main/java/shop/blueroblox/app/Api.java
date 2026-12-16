@@ -142,6 +142,68 @@ public final class Api {
         } catch (Exception e) { return null; }
     }
 
+    // ---------------- 🔒 17/12d · #204: Mã hoá token trong SharedPreferences("auth") bằng AES-GCM (AndroidKeyStore) ----------------
+    private static final String AUTH_KEY_ALIAS = "cb_auth_aes_v1";
+    private static final String ENC_PREFIX = "enc1:";
+
+    private static javax.crypto.SecretKey authKey() {
+        try {
+            java.security.KeyStore ks = java.security.KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            java.security.Key existing = ks.getKey(AUTH_KEY_ALIAS, null);
+            if (existing instanceof javax.crypto.SecretKey) return (javax.crypto.SecretKey) existing;
+            javax.crypto.KeyGenerator kg = javax.crypto.KeyGenerator.getInstance(
+                    android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+            kg.init(new android.security.keystore.KeyGenParameterSpec.Builder(
+                    AUTH_KEY_ALIAS,
+                    android.security.keystore.KeyProperties.PURPOSE_ENCRYPT | android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build());
+            return kg.generateKey();
+        } catch (Throwable e) {
+            android.util.Log.w("CloudBlueAuth", "AndroidKeyStore unavailable, falling back to plain prefs: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private static String encTok(String plain) {
+        if (plain == null || plain.isEmpty()) return "";
+        try {
+            javax.crypto.SecretKey k = authKey();
+            if (k == null) return plain;
+            javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(javax.crypto.Cipher.ENCRYPT_MODE, k);
+            byte[] iv = c.getIV();
+            byte[] ct = c.doFinal(plain.getBytes(StandardCharsets.UTF_8));
+            byte[] out = new byte[iv.length + ct.length];
+            System.arraycopy(iv, 0, out, 0, iv.length);
+            System.arraycopy(ct, 0, out, iv.length, ct.length);
+            return ENC_PREFIX + android.util.Base64.encodeToString(out, android.util.Base64.NO_WRAP);
+        } catch (Throwable e) {
+            android.util.Log.w("CloudBlueAuth", "AES-GCM encrypt failed, keeping plain fallback: " + e.getMessage());
+            return plain;
+        }
+    }
+
+    private static String decTok(String stored) {
+        if (stored == null || stored.isEmpty()) return "";
+        if (!stored.startsWith(ENC_PREFIX)) return stored;
+        try {
+            javax.crypto.SecretKey k = authKey();
+            if (k == null) return "";
+            byte[] raw = android.util.Base64.decode(stored.substring(ENC_PREFIX.length()), android.util.Base64.NO_WRAP);
+            if (raw.length <= 12) return "";
+            javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(javax.crypto.Cipher.DECRYPT_MODE, k, new javax.crypto.spec.GCMParameterSpec(128, raw, 0, 12));
+            return new String(c.doFinal(raw, 12, raw.length - 12), StandardCharsets.UTF_8);
+        } catch (Throwable e) {
+            android.util.Log.w("CloudBlueAuth", "AES-GCM decrypt failed: " + e.getMessage());
+            return "";
+        }
+    }
+
     public static void init(Context c) {
         PLAY = "vn.cloudblue.app".equals(c.getPackageName());
         SHOP = !PLAY || PlayPay.ON;                      // ▶️ bản CH Play: mở lại mua hàng khi có nạp qua Google Play
@@ -149,8 +211,18 @@ public final class Api {
         if (prefs != null) return;
         prefs = c.getApplicationContext().getSharedPreferences("auth", Context.MODE_PRIVATE);
         DEV = devId(c.getApplicationContext());
-        access = prefs.getString("access", "");
-        refresh = prefs.getString("refresh", "");
+        String rawAccess = prefs.getString("access", "");
+        String rawRefresh = prefs.getString("refresh", "");
+        access = decTok(rawAccess);
+        refresh = decTok(rawRefresh);
+        // Tự chuyển dữ liệu token plaintext cũ sang mã hoá AES-GCM mà không bắt khách đăng nhập lại
+        if ((!rawAccess.isEmpty() && !rawAccess.startsWith(ENC_PREFIX))
+                || (!rawRefresh.isEmpty() && !rawRefresh.startsWith(ENC_PREFIX))) {
+            String ea = encTok(access), er = encTok(refresh);
+            if ((access.isEmpty() || ea.startsWith(ENC_PREFIX)) && (refresh.isEmpty() || er.startsWith(ENC_PREFIX))) {
+                prefs.edit().putString("access", ea).putString("refresh", er).apply();
+            }
+        }
         uid = prefs.getString("uid", "");
         email = prefs.getString("email", "");
         expiresAt = prefs.getLong("exp", 0);
@@ -325,7 +397,7 @@ public final class Api {
         expiresAt = System.currentTimeMillis() + o.optLong("expires_in", 3600) * 1000L - 60000L;
         JSONObject u = o.optJSONObject("user");
         if (u != null) { uid = u.optString("id", uid); email = u.optString("email", email); }
-        prefs.edit().putString("access", access).putString("refresh", refresh).putString("uid", uid)
+        prefs.edit().putString("access", encTok(access)).putString("refresh", encTok(refresh)).putString("uid", uid)
                 .putString("email", email).putLong("exp", expiresAt).apply();
     }
 

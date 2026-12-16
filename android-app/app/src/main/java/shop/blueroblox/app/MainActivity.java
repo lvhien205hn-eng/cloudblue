@@ -357,6 +357,12 @@ public class MainActivity extends Activity {
 
     // ---------------- Tải dữ liệu ----------------
     private String priceSig = null;                  // 11/12k · #95: dấu bảng giá lần tải trước
+    private final java.util.Map<String, int[]> upgPrev = new java.util.HashMap<>();  // 17/12d · #207: theo dõi máy đang nâng cấp (pending_ram/cpu → xong / lỗi)
+
+    private static boolean hasPendingUpg(JSONObject p) {
+        return p != null && (!p.isNull("pending_ram") || !p.isNull("pending_cpu"));
+    }
+
     void refresh() {
         h.removeCallbacks(poll);
         if (destroyed) return;
@@ -394,9 +400,31 @@ public class MainActivity extends Activity {
             loaded = true;
             hubPaint();                                          // VTX2: giá "Từ X đ/ngày" + tồn kho của 4 sản phẩm cập nhật tại chỗ
             pendingGo();                                         // VTX2: "Gia hạn" từ thông báo / màn điều khiển chờ dữ liệu
-            boolean pending = false;
-            for (int i = 0; i < phones.length(); i++) if ("pending".equals(phones.optJSONObject(i).optString("status"))) pending = true;
-            if (resumed) h.postDelayed(poll, pending ? 8000 : 30000);    // đang ở màn khác → thôi tự tải lại (quay về onResume tải ngay)
+            boolean pending = false, upgPending = false;
+            java.util.Set<String> seenIds = new java.util.HashSet<>();
+            for (int i = 0; i < phones.length(); i++) {
+                JSONObject ph = phones.optJSONObject(i);
+                if (ph == null) continue;
+                String pid = ph.optString("id");
+                seenIds.add(pid);
+                if ("pending".equals(ph.optString("status"))) pending = true;
+                if (hasPendingUpg(ph)) {
+                    upgPending = true;
+                    if (!upgPrev.containsKey(pid)) upgPrev.put(pid, new int[]{ph.optInt("ram", 0), ph.optInt("cpu", 0)});
+                } else if (upgPrev.containsKey(pid)) {
+                    int[] prev = upgPrev.remove(pid);
+                    String er = ph.optString("error", "");
+                    int rNow = ph.optInt("ram", 0), cNow = ph.optInt("cpu", 0);
+                    if (er != null && er.startsWith("Nâng cấp lên")) {
+                        Ui.toast(this, Ui.srv(er));
+                    } else if (prev != null && (rNow != prev[0] || cNow != prev[1])) {
+                        Ui.toast(this, "✅ " + ph.optString("name", Ui.L("Máy", "Phone"))
+                                + Ui.L(" đã lên " + rNow + "GB · " + cNow + " nhân", " upgraded to " + rNow + "GB · " + cNow + " cores"));
+                    }
+                }
+            }
+            upgPrev.keySet().retainAll(seenIds);
+            if (resumed) h.postDelayed(poll, upgPending ? 6000 : (pending ? 8000 : 30000));    // 17/12d · #207: có máy đang nâng cấp → tải lại mỗi 6 giây tới khi hết pending
         }, m -> {
             if (destroyed) return;
             if (!Api.loggedIn()) { toLogin(); return; }
@@ -840,7 +868,7 @@ public class MainActivity extends Activity {
         StringBuilder b = new StringBuilder(256);
         b.append(status.optBoolean("maint", false)).append('|').append(status.optString("maint_msg", "")).append('|')
                 .append(isAdmin()).append('|').append(maintBlocks());
-        String[] keys = {"id", "name", "status", "ram", "cpu", "res", "fps", "expires_at", "lock_reason", "shared", "share_expires", "owner_name", "share_id",
+        String[] keys = {"id", "name", "status", "ram", "cpu", "pending_ram", "pending_cpu", "res", "fps", "expires_at", "lock_reason", "shared", "share_expires", "owner_name", "share_id",
                 "android", "switch_to", "replaces", "error"};
         for (int i = 0; i < phones.length(); i++) {
             JSONObject p = phones.optJSONObject(i);
@@ -1271,6 +1299,16 @@ public class MainActivity extends Activity {
         if (swTo != null)                                // máy CŨ đang chờ máy mới
             c.addView(Ui.text(this, "🤖 " + Ui.L("Đang đổi sang Android " + SwitchAndroid.cur(swTo) + ": máy mới đang tạo, máy này vẫn dùng được tới lúc đó rồi tự xoá.",
                     "Switching to Android " + SwitchAndroid.cur(swTo) + ": the new phone is being created; this one keeps working until then."), 13, Ui.WAIT, false), Ui.fill());
+        if (hasPendingUpg(p)) {                          // 17/12d · #207: hiện tiến độ nâng cấp RAM/CPU ngay trên thẻ máy
+            int pr = p.isNull("pending_ram") ? p.optInt("ram") : p.optInt("pending_ram");
+            int pc_ = p.isNull("pending_cpu") ? p.optInt("cpu") : p.optInt("pending_cpu");
+            c.addView(Ui.text(this, "⏳ " + Ui.L("Đang nâng cấp lên " + pr + "GB · " + pc_ + " nhân (1–3 phút, máy sẽ khởi động lại)",
+                    "Upgrading to " + pr + "GB · " + pc_ + " cores (1–3 min, phone restarts)"), 13, Ui.WAIT, true), Ui.fill());
+        } else if (!"error".equals(st)) {
+            String uer = p.optString("error", "");
+            if (uer != null && uer.startsWith("Nâng cấp lên"))
+                c.addView(Ui.text(this, Ui.srv(uer), 13, Ui.BAD, false), Ui.fill());
+        }
         if ("error".equals(st)) {                        // lỗi tạo máy / đổi Android lỗi hẳn → nói rõ lý do (đã hoàn tiền / admin sẽ tạo lại)
             String er = p.optString("error", "");
             if (!er.isEmpty() && !"null".equals(er)) c.addView(Ui.text(this, Ui.srv(er), 13, Ui.BAD, false), Ui.fill());
@@ -1450,9 +1488,8 @@ public class MainActivity extends Activity {
         LinearLayout pzu = Ui.col(this, 0);
         c.addView(pzu, Ui.fill());
         LinearLayout sb = Ui.card(this); sb.addView(sum); c.addView(sb, Ui.fill());
-        c.addView(Ui.muted(this, gpu
-                ? Ui.L("Máy sẽ tự khởi động lại khoảng 1 phút để nhận cấu hình mới — app và dữ liệu giữ nguyên.", "The phone restarts (~1 min) to apply — apps and data stay.")
-                : Ui.L("Máy không khởi động lại, app và dữ liệu giữ nguyên — tài nguyên mới có sau khoảng 30 giây.", "No restart, apps and data stay — applies in ~30s.")));
+        c.addView(Ui.muted(this, Ui.L("Máy sẽ khởi động lại khoảng 1–3 phút để nhận cấu hình mới — app và dữ liệu giữ nguyên.",
+                "The phone will restart (1–3 min) to apply the new config — apps and data stay.")));
         Button ok = Ui.button(this, Ui.L("Nâng cấp ngay", "Upgrade now"), Ui.PRIMARY);
         c.addView(ok, Ui.fill());
         Runnable[] draw = new Runnable[1];
@@ -1514,8 +1551,8 @@ public class MainActivity extends Activity {
                 catch (Exception e) { String m = String.valueOf(e.getMessage()); if (pr != null && m.contains("PROMO_")) Api.ui(() -> pr.fail(m)); throw e; }
             }, r -> {
                 d.dismiss();
-                Ui.toast(this, Ui.L("Đã nâng lên " + nr[0] + "GB · " + nc[0] + " nhân — máy nhận cấu hình mới trong giây lát.", "Upgraded to " + nr[0] + "GB · " + nc[0] + " cores."));
-                refresh(); h.postDelayed(this::refresh, 5000);
+                Ui.toast(this, Ui.L("Đã đặt nâng lên " + nr[0] + "GB · " + nc[0] + " nhân — mất khoảng 1–3 phút, máy khởi động lại.", "Upgrading to " + nr[0] + "GB · " + nc[0] + " cores — takes 1–3 min, phone will restart."));
+                refresh(); h.postDelayed(this::refresh, 6000);
             }, m -> {
                 ok.setEnabled(true);
                 Ui.toast(this, m.contains("UPGRADE_PENDING") ? Ui.L("Máy đang nâng cấp, đợi chút rồi thử lại.", "An upgrade is already in progress.")

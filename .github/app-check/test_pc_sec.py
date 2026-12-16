@@ -105,10 +105,12 @@ try:
     plan[("POST", "/auth/v1/factors/fac-1/challenge")] = (200, b'{"id":"ch-1"}')
     plan[("POST", "/auth/v1/factors/fac-1/verify")] = (200, b'{"access_token":"tok-aal2","refresh_token":"ref-2","expires_in":3600,"user":{"id":"u-1","email":"khach@cb.test"}}')
     a.mfa_verify("fac-1", "123456")
-    saved = json.load(open(B.SESS, encoding="utf-8"))
-    ck("mfa_verify thành công → gọi challenge + verify và lưu phiên mới (tok-aal2)",
-       saved.get("access") == "tok-aal2" and saved.get("refresh") == "ref-2"
-       and calls[1][2] == {"challenge_id": "ch-1", "code": "123456"}, (saved, calls))
+    saved = a._load()
+    raw_disk = json.load(open(B.SESS, encoding="utf-8"))
+    enc_ok = (raw_disk.get("enc") == "dpapi" and "tok-aal2" not in json.dumps(raw_disk)) if os.name == "nt" else True
+    ck("mfa_verify thành công → gọi challenge + verify và lưu phiên mới (tok-aal2, mã hoá DPAPI trên Windows)",
+       saved.get("access") == "tok-aal2" and saved.get("refresh") == "ref-2" and enc_ok
+       and calls[1][2] == {"challenge_id": "ch-1", "code": "123456"}, (saved, raw_disk, calls))
 
     # 2e. mfa_verify mã sai (422)
     plan[("POST", "/auth/v1/factors/fac-1/verify")] = (422, b'{"message":"Invalid TOTP"}')

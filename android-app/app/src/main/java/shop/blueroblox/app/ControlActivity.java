@@ -2034,22 +2034,20 @@ public class ControlActivity extends Activity {
             });
             c.addView(b, Ui.fill());
         }
-        if (resCan()) {                                                          // 12/12i · #124: độ phân giải máy · ⬆ Nâng lên 2K · ↩ Trả về cỡ gốc
-            final String cur = curRes(), old = pref.getString("res0_" + id, "");
-            final int[] up = res2k(cur);
-            final boolean back = !old.isEmpty() && !old.equals(cur);
-            if (!cur.isEmpty() && (up != null || back)) {
-                c.addView(Ui.muted(this, Ui.L("Độ phân giải máy: ", "Phone resolution: ") + resX(cur) + (up == null ? " (2K)" : "")), Ui.fill());
-                if (up != null) {
-                    Button b = Ui.button(this, Ui.L("⬆ Nâng máy lên 2K (", "⬆ Upgrade to 2K (") + up[0] + "×" + up[1] + ")", Ui.GHOST);
-                    b.setOnClickListener(v -> { d[0].dismiss(); askRes2k(cur, up); });
-                    c.addView(b, Ui.fill());
+        if (resCan()) {                                                          // 17/12d · #206: luôn hiện mục Độ phân giải máy (4 mức, luôn về lại được)
+            final String cur = curRes();
+            c.addView(Ui.muted(this, Ui.L("Độ phân giải máy: ", "Phone resolution: ") + (cur.isEmpty() ? "?" : resX(cur))), Ui.fill());
+            for (int r = 0; r < RES_OPTS.length; r += 2) {
+                LinearLayout rr = Ui.row(this, 6);
+                for (int j = r; j < Math.min(r + 2, RES_OPTS.length); j++) {
+                    final String to = resForOpt(cur, RES_OPTS[j][0], RES_OPTS[j][1]);
+                    final String lbl = Ui.L(RES_OPT_LABELS[j][0], RES_OPT_LABELS[j][1]);
+                    final boolean active = resSame(cur, to);
+                    Button b = Ui.button(this, lbl, active ? Ui.PRIMARY : Ui.GHOST);
+                    b.setOnClickListener(v -> { d[0].dismiss(); if (!active) askResPick(to, lbl); });
+                    rr.addView(b, Ui.weight(1));
                 }
-                if (back) {
-                    Button b = Ui.button(this, Ui.L("↩ Trả về ", "↩ Back to ") + resX(old), Ui.GHOST);
-                    b.setOnClickListener(v -> { d[0].dismiss(); askResBack(old); });
-                    c.addView(b, Ui.fill());
-                }
+                c.addView(rr, Ui.fill());
             }
         }
         if (fpsCan()) {                                                          // 12/12l · #130: FPS CỦA MÁY — 30 thường · 60 tối đa
@@ -2069,13 +2067,51 @@ public class ControlActivity extends Activity {
         d[0].show();
     }
 
-    // ---------------- 12/12i · #124: Nét 2K — nâng máy cloud lên 2K (cpapi /display, như web-3.55) ----------------
+    // ---------------- 12/12i · #124 + 17/12d · #206: Độ phân giải máy (4 mức, luôn về lại được) ----------------
+    private static final int[][] RES_OPTS = {
+            {540, 960},
+            {720, 1280},
+            {1080, 1920},
+            {1440, 2560},
+    };
+    private static final String[][] RES_OPT_LABELS = {
+            {"540×960 · Nhẹ", "540×960 · Light"},
+            {"720×1280 · Chuẩn", "720×1280 · Standard"},
+            {"1080×1920 · Full HD", "1080×1920 · Full HD"},
+            {"1440×2560 · 2K", "1440×2560 · 2K"},
+    };
+
     /** Máy cloud đổi được độ phân giải: không phải máy PC / máy thật / Android 9. */
     private boolean resCan() { return !pc && !real && id != null && !"9".equals(phone.optString("android")); }
 
     private String curRes() { return phone.optString("res", "").replace(" ", "").toLowerCase(Locale.ROOT); }
 
     private static String resX(String r) { return r == null ? "" : r.replace("x", "×"); }
+
+    /** Giữ đúng chiều dọc / ngang hiện tại của máy khi chọn 1 trong 4 mức chuẩn. */
+    static String resForOpt(String cur, int w, int hh) {
+        java.util.regex.Matcher m = RES_RX.matcher(cur == null ? "" : cur);
+        if (m.matches()) {
+            int cw = Integer.parseInt(m.group(1)), ch = Integer.parseInt(m.group(2));
+            if (cw > ch) return hh + "x" + w;
+        }
+        return w + "x" + hh;
+    }
+
+    static boolean resSame(String a, String b) {
+        java.util.regex.Matcher ma = RES_RX.matcher(a == null ? "" : a);
+        java.util.regex.Matcher mb = RES_RX.matcher(b == null ? "" : b);
+        if (!ma.matches() || !mb.matches()) return false;
+        int aw = Integer.parseInt(ma.group(1)), ah = Integer.parseInt(ma.group(2));
+        int bw = Integer.parseInt(mb.group(1)), bh = Integer.parseInt(mb.group(2));
+        return Math.min(aw, ah) == Math.min(bw, bh) && Math.max(aw, ah) == Math.max(bw, bh);
+    }
+
+    /** Màn hình thiết bị hiện tại có cạnh ngắn >= 1440px (màn 2K thật) không — dưới 1440 thì không ép chất lượng 2K. */
+    private boolean screenIs2k() {
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        return Math.min(dm.widthPixels, dm.heightPixels) >= 1440;
+    }
 
     /** Cỡ 2K cùng tỉ lệ: cạnh ngắn 1440, cạnh dài ≤ 2560 (trần bộ nén mềm của máy cloud) · đã đủ / sai dạng → null (như res2k của web). */
     static int[] res2k(String res) {
@@ -2097,21 +2133,30 @@ public class ControlActivity extends Activity {
                 "2K — cloud phones encode on the CPU, so fewer frames (about 15–30 FPS); for fast games pick Ultra HD."));
     }
 
+    private void askResPick(String to, String lbl) {
+        if (isFinishing() || isDestroyed() || to == null || to.isEmpty()) return;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(Ui.L("Đổi độ phân giải sang " + resX(to) + "?", "Change resolution to " + resX(to) + "?"))
+                .setMessage(Ui.L("Không mất dữ liệu, app đang mở có thể tự mở lại. Bạn luôn có thể đổi lại bất kỳ mức nào trong mục Chất lượng hình.",
+                        "No data lost; open apps may reload. You can switch to any level anytime in Video quality."))
+                .setPositiveButton(Ui.L("Đổi ngay", "Change"), (dd, w) -> setRes(to, false))
+                .setNegativeButton(Ui.L("Huỷ", "Cancel"), null)
+                .show();
+    }
+
     private void askRes2k(String cur, int[] up) {
         if (isFinishing() || isDestroyed() || up == null) return;
         final String to = up[0] + "x" + up[1];
-        String old = pref.getString("res0_" + id, "");
-        final String back = old.isEmpty() || old.equals(cur) ? cur : old;
         new android.app.AlertDialog.Builder(this)
                 .setTitle(Ui.L("Nâng máy lên 2K?", "Upgrade the phone to 2K?"))
                 .setMessage(Ui.L("Máy đang " + resX(cur) + " nên chọn Nét 2K chưa nét thêm được. Nâng lên " + resX(to) + " (2K):\n\n"
                                 + "• Nét nhất — hợp màn điện thoại 2K.\n• Miễn phí · giữ nguyên dữ liệu · thường không phải khởi động lại máy.\n"
                                 + "• Máy ảo nén hình bằng CPU: ở 2K khoảng 15–30 khung/giây — hợp xem chữ, app, game nhẹ. Game nhanh nên dùng Siêu nét.\n"
-                                + "• App / game đang mở có thể tự tải lại 1 lần · máy chạy nặng hơn.\n• Muốn trả lại: Chất lượng → Trả về " + resX(back) + ".",
+                                + "• App / game đang mở có thể tự tải lại 1 lần · máy chạy nặng hơn.\n• Muốn đổi lại: Chất lượng → Độ phân giải máy.",
                         "The phone runs at " + resX(cur) + ", so 2K can't add detail yet. Upgrade to " + resX(to) + " (2K):\n\n"
                                 + "• Sharpest — made for 2K phone screens.\n• Free · data kept · usually no restart.\n"
                                 + "• Cloud phones encode video on the CPU: at 2K about 15–30 FPS — great for text, apps, light games. For fast games use Ultra HD.\n"
-                                + "• Open apps / games may reload once · heavier.\n• To undo: Quality → Back to " + resX(back) + "."))
+                                + "• Open apps / games may reload once · heavier.\n• To change back: Quality → Phone resolution."))
                 .setPositiveButton(Ui.L("Nâng lên 2K", "Upgrade"), (dd, w) -> setRes(to, false))
                 .setNegativeButton(Ui.L("Để sau", "Later"), null)
                 .show();
@@ -2152,9 +2197,10 @@ public class ControlActivity extends Activity {
             resBusy = false;
             if (!pid.equals(id) || isFinishing()) return;
             try { phone.put("res", to); } catch (Exception ignored) { }
-            if (back) pref.edit().remove("res0_" + pid).apply();
-            else if (pref.getString("res0_" + pid, "").isEmpty()) pref.edit().putString("res0_" + pid, cur).apply();   // nhớ cỡ GỐC (nâng nhiều lần vẫn Trả về 1 lần)
-            if (!back && !"2k".equals(quality)) { quality = "2k"; pref.edit().putString("q", "2k").apply(); updQ(); }
+            // 17/12d · #206: không lưu cỡ gốc cũ, KHÔNG tự ép chất lượng 2K khi màn thiết bị < 1440px
+            if (!back && res2k(to) == null && screenIs2k() && !"2k".equals(quality)) {
+                quality = "2k"; pref.edit().putString("q", "2k").apply(); updQ();
+            }
             applyPhoneMeta(phone);
             Ui.toast(this, msg == null || msg.isEmpty() ? Ui.L("Đã đổi sang ", "Changed to ") + resX(to) : Ui.srvJob(msg));
             resRs = true;
