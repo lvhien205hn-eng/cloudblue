@@ -3801,7 +3801,31 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
     <div class="dbody" id="pane-sec" hidden>
       <div class="subtabs" role="tablist" aria-label="Mục bảo mật"><button type="button" role="tab" data-sub="alerts" class="on" aria-selected="true">🤖 Bot gác</button><button type="button" role="tab" data-sub="scan" aria-selected="false">🔎 Quét gian lận</button><button type="button" role="tab" data-sub="log" aria-selected="false">📜 Nhật ký tiền</button><button type="button" role="tab" data-sub="bans" aria-selected="false">🚫 Đã khoá</button></div>
       <div class="subpane" data-sub="alerts">
-        <div class="note">🤖 <b>Bot gác</b> tự quét 5 phút / lần, kể cả khi bạn không mở web: tiền tăng sai đường → <b>tự khoá</b> tài khoản · nhiều tài khoản cùng 1 thiết bị cày Blue → <b>tự giữ Blue</b> · Blue phát ra quá ngưỡng trong 1 giờ → <b>tự tắt Tích Blue</b> · tiền về không khớp mã → nhắc bạn gán. Cảnh báo ĐỎ / VÀNG được nhắn Telegram.</div>
+        <div class="note" id="sec-v102-note">🤖 <b>Bot gác v102</b> theo dõi realtime + quét 5 phút / lần: <b>tự khoá</b> khi khách tự cộng số dư ròng dương, cộng cho người khác không khớp hoa hồng giới thiệu, ghi trực tiếp SQL hoặc số dư âm · hoa hồng giới thiệu hợp lệ được tự học vào danh sách cho phép (không khoá oan) · cụm clone cùng thiết bị → <b>tự giữ Blue</b> · Blue phát vượt ngưỡng → <b>tự tắt Tích Blue</b> · lệch chuỗi nhật ký / lệch số dư → báo đỏ.</div>
+        <div class="gpubox" id="sec-v102-box" style="margin:10px 0;padding:12px">
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+            <span id="sec-v102-st" class="hint" style="margin:0">Đang kiểm trạng thái SQL v102…</span>
+            <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <label style="font-size:13px;display:inline-flex;align-items:center;gap:6px;margin:0"><b>Chế độ khoá tự động:</b>
+                <select id="sec-autolock" class="in" style="width:auto;padding:4px 8px">
+                  <option value="on">🔒 Khoá thật (mặc định)</option>
+                  <option value="alert">🔔 Chỉ báo (CHƯA khoá)</option>
+                </select>
+              </label>
+              <button class="btn ghost sm" type="button" id="sec-v102-ref">↻ Kiểm tra lại</button>
+            </span>
+          </div>
+          <details style="margin-top:10px" id="sec-via-det">
+            <summary style="cursor:pointer;font-weight:600;font-size:13.5px">✅ Danh sách đường cộng tiền hợp lệ (<span id="sec-via-cnt">—</span>)</summary>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0">
+              <input id="sec-via-in" class="in" placeholder="Tên hàm RPC (vd: realphone_order)" style="max-width:220px">
+              <select id="sec-via-kind" class="in" style="width:auto"><option value="any">any (hoa hồng / hệ thống)</option><option value="self">self (cho tự cộng)</option></select>
+              <input id="sec-via-note" class="in" placeholder="Ghi chú (tuỳ chọn)" style="max-width:200px">
+              <button class="btn sm" type="button" id="sec-via-add">+ Thêm</button>
+            </div>
+            <div class="tbl" style="max-height:240px;overflow:auto"><table><thead><tr><th>Đường (via)</th><th>Loại</th><th>Ghi chú</th><th></th></tr></thead><tbody id="sec-via-tb"></tbody></table></div>
+          </details>
+        </div>
         <div class="acts"><button class="btn" type="button" id="sec-run">🤖 Quét ngay</button><button class="btn ghost" type="button" id="sec-seen">✓ Đã xem hết</button><span class="hint" id="sec-msg"></span></div>
         <div class="tbl"><table><thead><tr><th>Lúc</th><th>Mức</th><th>Cảnh báo</th><th></th></tr></thead><tbody id="sec-al"></tbody></table></div>
       </div>
@@ -4217,6 +4241,12 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
           <span class="hint" style="margin:0">ngày → xoá vĩnh viễn, không hoàn tiền (0 = tắt · để trống = 7)</span>
           <button class="btn sm" type="button" id="cln-save">Lưu</button><span class="hint" id="cln-smsg" style="margin:0"></span>
         </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+          <b style="font-size:13.5px">⏱ Hết hạn bao nhiêu phút thì xoá máy</b>
+          <input id="cln-grace" class="in" type="number" min="0" max="1440" step="1" inputmode="numeric" style="width:76px" placeholder="0" aria-label="Số phút chờ sau khi hết hạn trước khi xoá máy">
+          <span class="hint" style="margin:0">phút (0 = xoá ngay · chốt an toàn tối thiểu 90 giây)</span>
+          <button class="btn sm" type="button" id="cln-gsave">Lưu</button><span class="hint" id="cln-gmsg" style="margin:0"></span>
+        </div>
         <div class="tbl" id="cln-tblbox" hidden><table><thead><tr><th>Lúc</th><th>Việc</th><th>Máy</th><th>Khách</th><th>Máy chủ</th><th>Ghi chú</th></tr></thead><tbody id="cln-tb"></tbody></table></div>
         <div class="hint" style="margin-top:6px">Tự làm, không cần bấm: máy cũ của lần đổi Android còn sót → xoá · đổi Android quá 1 giờ chưa xong → huỷ lệnh, khách bấm 🔁 Thử lại (hạn giữ nguyên) · máy "đang xoá" quá lâu → ghi đã xoá · hết hạn quá 1 ngày chưa gia hạn → xoá · thuê mới quá 30 phút chưa lên → huỷ + hoàn tiền. Thẻ máy của khách báo trước 3 ngày khi sắp quá số ngày không mở. Máy treo game / có người xem không bị tính là "không mở". Máy thật (BlueReal) không bị đụng tới.</div>
       </div>
@@ -4434,6 +4464,10 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
     <div class="dbody" id="pane-bank" hidden></div>
     <div class="dbody" id="pane-site" hidden>
       <div class="subtabs" role="tablist" aria-label="Mục cài đặt"><button type="button" role="tab" data-sub="web" class="on" aria-selected="true">🌐 Trang web</button><button type="button" role="tab" data-sub="notice" aria-selected="false">📢 Thông báo</button><button type="button" role="tab" data-sub="maint" aria-selected="false">🛠️ Bảo trì</button><button type="button" role="tab" data-sub="noel" aria-selected="false">🎄 Noel</button><button type="button" role="tab" data-sub="bank" aria-selected="false">🏦 Ngân hàng</button><button type="button" role="tab" data-sub="app" aria-selected="false">📲 Ứng dụng</button><button type="button" role="tab" data-sub="promo35" aria-selected="false">🎁 Ưu đãi &amp; Kiếm tiền</button></div>
+      <!-- [máy thật] #211 công tắc nhanh Chặn app máy thật trong ⚙️ Cài đặt (dùng chung settings.data.real_block.on) -->
+      <div class="f mtbox" id="site-real-block-box" style="margin-bottom:12px">
+        <label class="mtrow full" style="margin:0"><span class="sw"><input type="checkbox" id="site-real-block-on"><i></i></span><span><b>🚫 Chặn app máy thật</b><small id="site-real-block-st">Dùng chung cài đặt ở tab 📱 Máy thật — gạt là lưu ngay. Tắt sẽ tự mở chặn các app đã tạm khoá.</small></span></label>
+      </div>
       <div class="subpane" data-sub="web">
       <form class="f" id="sf">
         <h3>Phần đầu trang</h3>
@@ -8441,10 +8475,44 @@ $("sk-clear").onclick = () => busy($("sk-clear"), async () => {
   show("stockdlg", false); toast("Đã xoá " + data + " dòng chưa bán."); await loadProducts();
 });
 
+function siteRealBlockObj() {
+  const rb = (SITE && SITE.real_block && typeof SITE.real_block === "object") ? SITE.real_block : {};
+  const cats = (rb.cats && typeof rb.cats === "object") ? rb.cats : {};
+  return {
+    on: rb.on !== false,
+    mode: rb.mode === "pick" ? "pick" : "all",
+    devices: Array.isArray(rb.devices) ? rb.devices.map(x => String(x || "").trim()).filter(Boolean) : [],
+    cats: { shop: cats.shop !== false, social: cats.social !== false, gamble: cats.gamble !== false },
+    extra: Array.isArray(rb.extra) ? rb.extra : [],
+    allow: Array.isArray(rb.allow) ? rb.allow : [],
+    dns: String(rb.dns || "").trim()
+  };
+}
+function fillSiteRealBlock() {
+  const el = $("site-real-block-on"); if (!el) return;
+  const rb = siteRealBlockObj();
+  el.checked = rb.on;
+  const st = $("site-real-block-st");
+  if (st) {
+    const scope = rb.mode === "pick" ? `chỉ ${rb.devices.length} máy đã chọn` : "tất cả máy thật";
+    st.textContent = (rb.on ? `Đang BẬT (${scope})` : "Đang TẮT — máy sẽ tự mở chặn các app đã tạm khoá") + " · Gạt là lưu ngay (dùng chung tab 📱 Máy thật).";
+  }
+}
+if ($("site-real-block-on")) $("site-real-block-on").onchange = async () => {
+  const el = $("site-real-block-on"), on = !!el.checked;
+  const next = { ...siteRealBlockObj(), on };
+  await saveSettings({ real_block: next }, el, on ? "🚫 Đã BẬT chặn app máy thật." : "🔓 Đã TẮT chặn app máy thật — các máy sẽ tự mở chặn theo sổ.");
+  const curOn = siteRealBlockObj().on;
+  el.checked = curOn;
+  fillSiteRealBlock();
+  if ($("rl-blk-on")) $("rl-blk-on").checked = curOn;
+};
+
 function fillSite() {
   for (const k of Object.keys(DEF_SITE)) { const el = $("sf-" + k); if (el) { if (el.type === "checkbox") el.checked = !!SITE[k]; else el.value = SITE[k] ?? ""; } }
   $("bf-bin").innerHTML = BANKS.map(b => `<option value="${b[0]}">${b[1]}</option>`).join(""); $("bf-bin").value = SITE.bankBin;
   $("bf-acc").value = SITE.bankAcc; $("bf-name").value = SITE.bankName; $("bf-prefix").value = SITE.prefix; $("bf-min").value = SITE.minTop;
+  fillSiteRealBlock();
   rfFill();
 }
 async function saveSettings(patch, btn, msg) { await busy(btn, async () => {
@@ -9864,7 +9932,25 @@ function cpCheck() {
 }
 
 /* ---- Danh sách máy của khách (web chỉ thuê / cấu hình — điều khiển & xem màn hình bằng app, xem "Mở trong app") ---- */
-function cpGraceLeft(p) { if (!p.expires_at) return null; return Math.ceil((new Date(p.expires_at).getTime() + CP_GRACE_MIN * 60000 - Date.now()) / 60000); }
+function cpGraceMin() {
+  const v = SITE && SITE.cp_expire_grace_min;
+  if (v === undefined || v === null || String(v).trim() === "") return 0;
+  const n = Math.floor(+v);
+  return Number.isFinite(n) && n >= 0 ? Math.min(1440, n) : 0;
+}
+function cpGraceLeft(p) { if (!p.expires_at) return null; return Math.ceil((new Date(p.expires_at).getTime() + cpGraceMin() * 60000 - Date.now()) / 60000); }
+const CP_UPG_PREV = new Map();
+const CP_UPG_SEEN = new Map();
+function cpUpgNote(p) {
+  if (p.pending_ram == null && p.pending_cpu == null) return "";
+  const tr = p.pending_ram != null ? +p.pending_ram : +p.ram;
+  const tc = p.pending_cpu != null ? +p.pending_cpu : +p.cpu;
+  const t0 = Date.parse(p.updated_at || "") || CP_UPG_SEEN.get(p.id) || Date.now();
+  if (!CP_UPG_SEEN.has(p.id)) CP_UPG_SEEN.set(p.id, t0);
+  const mins = Math.floor((Date.now() - t0) / 60000);
+  const slow = mins >= 10 ? " · " + L("Máy chủ đang bận — không làm được sẽ tự hoàn tiền", "Server is busy — you'll be refunded automatically if it fails") : "";
+  return `<div class="exp" style="color:var(--gold-hi)">⏳ ${L(`Đang nâng cấp lên <b>${tr}GB · ${tc} nhân</b> — máy khởi động lại 1–3 phút${slow}`, `Upgrading to <b>${tr}GB · ${tc} cores</b> — phone restarts in 1–3 min${slow}`)}</div>`;
+}
 function cpRebootT(id) { try { const t = +localStorage.getItem("cp_rb_" + id) || 0; return t && Date.now() - t < 5 * 60000 ? t : 0; } catch (e) { return 0; } }
 function cpRebootMark(id, on) { try { if (on) localStorage.setItem("cp_rb_" + id, String(Date.now())); else localStorage.removeItem("cp_rb_" + id); } catch (e) {} }
 function cpPill(p) {
@@ -9875,11 +9961,14 @@ function cpPill(p) {
 }
 async function openCloud() {
   if (!profile) { openAuth("login"); return; }
+  const gm = cpGraceMin();
+  const gVi = gm > 0 ? `Hết hạn máy sẽ tạm dừng — gia hạn trong <b>${gm} phút</b>, quá thời gian đó máy và toàn bộ dữ liệu bị xoá.` : `Hết hạn máy sẽ bị ngắt và xoá ngay — hãy gia hạn trước khi hết hạn.`;
+  const gEn = gm > 0 ? `When a phone expires it pauses — renew within <b>${gm} minutes</b>, after that the phone and all its data are deleted.` : `When a phone expires it is stopped and deleted immediately — renew before expiry.`;
   const mn = $("cp-mnote"); if (mn) mn.innerHTML = WEB_FIRST
-    ? L("Máy Android chạy trên cloud 24/7. Bấm <b>Mở máy</b> để điều khiển ngay trên trình duyệt (mọi iPhone — iOS 16.4 trở lên mượt nhất). Hết hạn máy sẽ tạm dừng — gia hạn trong <b>30 phút</b>, quá thời gian đó máy và toàn bộ dữ liệu bị xoá.",
-        "Android phones running in the cloud 24/7. Tap <b>Open phone</b> to control it right in the browser (any iPhone — iOS 16.4 or later is smoothest). When a phone expires it pauses — renew within <b>30 minutes</b>, after that the phone and all its data are deleted.")
-    : L("Máy Android chạy trên cloud 24/7. Bấm <b>Mở trong app</b> để điều khiển máy bằng app máy tính (Windows), app Android hoặc ngay trên trình duyệt. Hết hạn máy sẽ tạm dừng — gia hạn trong <b>30 phút</b>, quá thời gian đó máy và toàn bộ dữ liệu bị xoá.",
-        "Android phones running in the cloud 24/7. Tap <b>Open in app</b> to control a phone with the PC app (Windows), the Android app or right in the browser. When a phone expires it pauses — renew within <b>30 minutes</b>, after that the phone and all its data are deleted.");
+    ? L("Máy Android chạy trên cloud 24/7. Bấm <b>Mở máy</b> để điều khiển ngay trên trình duyệt (mọi iPhone — iOS 16.4 trở lên mượt nhất). " + gVi,
+        "Android phones running in the cloud 24/7. Tap <b>Open phone</b> to control it right in the browser (any iPhone — iOS 16.4 or later is smoothest). " + gEn)
+    : L("Máy Android chạy trên cloud 24/7. Bấm <b>Mở trong app</b> để điều khiển máy bằng app máy tính (Windows), app Android hoặc ngay trên trình duyệt. " + gVi,
+        "Android phones running in the cloud 24/7. Tap <b>Open in app</b> to control a phone with the PC app (Windows), the Android app or right in the browser. " + gEn);
   { const cc = $("cp-code"), cb = $("cp-claim");            // ô nhập mã: mã tặng máy (v23) + mã chia sẻ / chuyển nhượng
     if (cc) cc.placeholder = L("Mã tặng máy / mã chia sẻ / chuyển nhượng — nhập vào đây", "Gift / share / transfer code — enter it here");
     if (cb) cb.textContent = L("Nhập mã", "Redeem"); }
@@ -9887,9 +9976,26 @@ async function openCloud() {
   const [{ data }, , sh] = await Promise.all([sb.from("cloud_phones").select("*").eq("user_id", profile.id).order("created_at", { ascending: false }), cpLoadPricing(),
     sb.rpc("cp_shared_with_me").then(r => r, () => ({})), cpLoadServers()]);
   myCloud = (data || []).filter(p => p.status !== "cancelled" && !(p.status === "cancelling" && p.switch_to)).concat(Array.isArray(sh && sh.data) ? sh.data : []);
+  // #207: phát hiện máy vừa nâng cấp xong hoặc nâng cấp lỗi (đã hoàn tiền)
+  let needBal = false;
+  for (const p of myCloud) {
+    const prev = CP_UPG_PREV.get(p.id);
+    const curPend = p.pending_ram != null || p.pending_cpu != null;
+    if (prev && prev.pend && !curPend) {
+      CP_UPG_SEEN.delete(p.id);
+      if (+p.ram !== +prev.ram || +p.cpu !== +prev.cpu) {
+        toast(L(`✅ ${p.name} đã lên ${p.ram}GB · ${p.cpu} nhân`, `✅ ${p.name} upgraded to ${p.ram}GB · ${p.cpu} cores`));
+      } else if (p.error && /^Nâng cấp lên/.test(String(p.error))) {
+        toast(String(p.error), 1);
+        needBal = true;
+      }
+    }
+    CP_UPG_PREV.set(p.id, { pend: curPend, ram: +p.ram, cpu: +p.cpu });
+  }
+  if (needBal) { try { await loadProfile(); renderUser(); } catch (e) {} }
   renderCloud();
   clearTimeout(cpPollT);
-  if (myCloud.some(p => ["pending", "cancelling", "expired"].includes(p.status) || +p.pending_renew_days > 0 || (+p.pending_disk > 0 && !p.shared))) cpPollT = setTimeout(() => { if (!$("cpdlg").hidden) openCloud(); }, 6000);
+  if (myCloud.some(p => ["pending", "cancelling", "expired"].includes(p.status) || +p.pending_renew_days > 0 || (+p.pending_disk > 0 && !p.shared) || p.pending_ram != null || p.pending_cpu != null)) cpPollT = setTimeout(() => { if (!$("cpdlg").hidden) openCloud(); }, 6000);
 }
 /* 16/11f: máy đang tạo quá 10 phút → nói thật đã chờ bao lâu; quá 30 phút chưa lên máy chủ tự huỷ + hoàn tiền (SQL v36) */
 const CP_STUCK_MIN = 30;
@@ -9932,7 +10038,8 @@ function renderCloud() {
       ${exp ? `<div class="exp">${L("Hết hạn", "Expires")}: ${exp.toLocaleString(LANG === "en" ? "en-GB" : "vi-VN")}${left ? " · " + left : ""}</div>` : ""}
       ${cpIdleNote(p)}
       ${+p.pending_renew_days > 0 && !p.shared ? `<div class="exp" style="color:var(--gold-hi)">⏳ ${L(`Đang cộng thêm <b>${+p.pending_renew_days} ngày</b> — máy chủ ghi hạn mới trong khoảng 15–60 giây, trang tự cập nhật.`, `Adding <b>${+p.pending_renew_days} days</b> — the new expiry shows within ~15–60 seconds.`)}</div>` : ""}
-      ${p.status === "expired" ? `<div class="exp" style="color:var(--bad)">${g > 0 ? `Máy đã tạm dừng. Gia hạn trong <b>${g} phút</b> nữa để giữ dữ liệu, quá hạn máy sẽ bị xoá.` : "Đã quá 30 phút — máy đang bị xoá."}</div>` : ""}
+      ${cpUpgNote(p)}
+      ${p.status === "expired" ? `<div class="exp" style="color:var(--bad)">${g > 0 ? `Máy đã tạm dừng. Gia hạn trong <b>${g} phút</b> nữa để giữ dữ liệu, quá hạn máy sẽ bị xoá.` : (cpGraceMin() > 0 ? `Đã quá ${cpGraceMin()} phút — máy đang bị xoá.` : "Hết hạn không gia hạn — máy đang bị xoá.")}</div>` : ""}
       ${p.status === "pending" && !p.replaces ? (rl ? `<div class="exp">${L("Đang chuẩn bị máy thật (đánh thức, mở khoá) — thường dưới 1 phút, trang tự cập nhật.", "Getting your real phone ready — usually under a minute.")}</div>` : cpWaitNote(p)) : ""}
       ${+p.pending_disk > 0 && !p.shared && p.status === "active" ? `<div class="exp" style="color:var(--gold-hi)">💾 ${L(`Đang nới bộ nhớ lên <b>${+p.pending_disk}GB</b> — máy không tắt, dữ liệu giữ nguyên. Máy đang ngủ thì nới khi bạn mở máy.`, `Expanding storage to <b>${+p.pending_disk}GB</b> — no restart, data kept. A sleeping phone expands when you open it.`)}</div>` : ""}
       ${p.disk_note && !p.shared && !(+p.pending_disk > 0) ? `<div class="exp" style="color:var(--bad)">💾 ${esc(p.disk_note)}</div>` : ""}
@@ -9940,7 +10047,7 @@ function renderCloud() {
       ${p.status === "error" && p.error ? `<div class="exp" style="color:var(--bad)">${esc(p.error)}</div>` : ""}
       ${p.replaces && ["pending", "creating"].includes(p.status) ? `<div class="exp" style="color:var(--gold-hi)">🤖 ${cpSwNote(p)}</div>` : ""}
       ${cpSwitchingTo(p) ? `<div class="exp" style="color:var(--gold-hi)">🤖 ${L("Đang đổi sang Android " + esc(cpSwitchingTo(p).android || "") + ": máy mới đang tạo, máy này vẫn dùng được tới lúc đó rồi tự xoá.", "Switching to Android " + esc(cpSwitchingTo(p).android || "") + ": the new phone is being created; this one keeps working until then.")}</div>` : ""}
-      ${["active", "cancelling"].includes(p.status) && p.error && /^(Đổi Android|Đổi máy chủ|Đã đổi sang Android)/.test(p.error) ? `<div class="exp" style="color:${p.status === "active" ? "var(--bad)" : "var(--muted)"}">${esc(p.error)}</div>` : ""}
+      ${["active", "cancelling"].includes(p.status) && p.error && /^(Đổi Android|Đổi máy chủ|Đã đổi sang Android|Nâng cấp lên)/.test(p.error) ? `<div class="exp" style="color:${p.status === "active" ? "var(--bad)" : "var(--muted)"}">${esc(p.error)}</div>` : ""}
       ${p.shared ? `<div class="shby">👥 ${L("Được chia sẻ bởi", "Shared by")} <b>${esc(p.owner_name || "?")}</b> · ${p.share_expires ? L("đến ", "until ") + new Date(p.share_expires).toLocaleString(LANG === "en" ? "en-GB" : "vi-VN") : L("theo hạn máy", "until the phone expires")}</div>` : ""}
       <div class="acts">
         ${run ? (WEB_FIRST ? `<a class="btn sm" href="${cpWebLink(p.id)}">▶ ${L("Mở máy", "Open phone")}</a> <button class="btn ghost sm" type="button" data-cpopen="${esc(p.id)}">📲 ${L("Cách khác", "Other ways")}</button>`
@@ -9948,7 +10055,7 @@ function renderCloud() {
            : `<button class="btn sm" disabled>${locked ? "🔒 Bị khoá" : p.status === "pending" ? "Đang tạo…" : p.status === "expired" ? "Đã tạm dừng" : "Chưa sẵn sàng"}</button>`}
         ${cbSwRetryOk(p) ? `<button class="btn sm" type="button" data-cbswretry="${esc(p.id)}">🔁 ${L("Thử lại", "Retry")}</button>` : ""}
         ${canRenew ? `<button class="btn ghost sm" data-cprenew="${p.id}">🔄 Gia hạn</button>` : ""}
-        ${canRenew && p.status === "active" && !rl ? (p.pending_ram || p.pending_cpu ? `<button class="btn ghost sm" disabled>⏳ ${L("Đang nâng cấp…", "Upgrading…")}</button>` : `<button class="btn ghost sm" data-cpup="${p.id}">⬆️ ${L("Nâng RAM/CPU", "Upgrade")}</button>`) : ""}
+        ${canRenew && p.status === "active" && !rl ? (p.pending_ram != null || p.pending_cpu != null ? `<button class="btn ghost sm" disabled>⏳ ${L(`Đang nâng cấp lên ${p.pending_ram || p.ram}GB · ${p.pending_cpu || p.cpu} nhân…`, `Upgrading to ${p.pending_ram || p.ram}GB · ${p.pending_cpu || p.cpu} cores…`)}</button>` : `<button class="btn ghost sm" data-cpup="${p.id}">⬆️ ${L("Nâng RAM/CPU", "Upgrade")}</button>`) : ""}
         ${canRenew && p.status === "active" && !rl && cpDiskShop(p) ? (+p.pending_disk > 0 ? `<button class="btn ghost sm" disabled>⏳ ${L("Đang nới bộ nhớ…", "Expanding…")}</button>` : `<button class="btn ghost sm" type="button" data-cpdisk="${p.id}">💾 ${L("Thêm bộ nhớ", "More storage")}</button>`) : ""}
         ${!p.shared && !rl && p.status === "active" && !locked && !cpSwitchingTo(p) ? `<button class="btn ghost sm" data-cpswitch="${p.id}" title="${esc(L("Đổi sang Android khác, hoặc giữ Android này mà sang máy chủ khác — máy mới, giữ hạn, dữ liệu cũ bị xoá", "Switch to another Android, or keep this Android on another server — new phone, same expiry, old data erased"))}">🤖 ${L("Đổi Android / máy chủ", "Switch Android / server")}</button>` : ""}
         ${!p.shared && !rl && p.status === "active" && !locked && !cpSwitchingTo(p) ? `<button class="btn ghost sm" type="button" data-cpfps="${p.id}" title="${esc(L("Đổi số khung hình/giây của máy — không tạo máy mới, không mất dữ liệu, không tốn tiền", "Change this phone's frames per second — same phone, data kept, free"))}">🎞 ${L("Đổi FPS", "Change FPS")}</button>` : ""}
@@ -14608,7 +14715,7 @@ async function cpUpgrade(id) {
         const msg = /cloudphone_upgrade/.test(error.message || "") ? L("Chưa chạy file SQL cloud-phones-v19.sql.", "Server not updated yet.") : errMsg(error);
         toast(msg, 1); if ($("up-err")) $("up-err").textContent = msg; return;
       }
-      m.hidden = true; await loadProfile(); renderUser(); try { cbSoon(); } catch (e) {} toast(L(`Đã nâng lên ${nr}GB · ${nc} nhân — máy nhận tài nguyên mới trong ~30 giây.`, `Upgraded to ${nr}GB · ${nc} cores — applies in ~30s.`)); openCloud();
+      m.hidden = true; await loadProfile(); renderUser(); try { cbSoon(); } catch (e) {} toast(L(`Đã gửi yêu cầu nâng cấp lên ${nr}GB · ${nc} nhân — khoảng 1–3 phút, máy sẽ khởi động lại (dữ liệu giữ nguyên).`, `Upgrade requested to ${nr}GB · ${nc} cores — takes 1–3 min, phone will restart (data kept).`)); openCloud();
     } finally { going = false; }
   };
   prmDef("cup", { inp: "cup-promo", out: "cup-pres", money: vnd, scope: () => "cp_upgrade", upd: () => sum(),
@@ -14620,7 +14727,7 @@ async function cpUpgrade(id) {
       <label>CPU</label><div class="upchips">${CPUS.length ? chips(CPUS, nc, C0, "c", L(" nhân", " cores")) : `<span class="hint">${L("Đã tối đa", "Already max")}</span>`}</div>
       ${prmRowHtml("cup")}
       <div class="sum"><span>${L("Trả thêm cho thời gian còn lại", "Pay for the remaining time")}</span><b id="up-cost"></b></div>
-      <div class="hint">${+p.port >= 5600 ? L("Máy tự khởi động lại khoảng 1 phút để nhận cấu hình mới — app và dữ liệu giữ nguyên. Các lần gia hạn sau tính theo cấu hình mới.", "The phone restarts (~1 min) to apply — apps and data stay. Future renewals use the new config.") : L("Máy không khởi động lại, app và dữ liệu giữ nguyên — tài nguyên mới có trong khoảng 15–30 giây. Các lần gia hạn sau tính theo cấu hình mới.", "No restart, apps and data stay — new resources apply in ~15–30s. Future renewals use the new config.")}<span id="up-low"></span></div>
+      <div class="hint">${L("Mất khoảng 1–3 phút, máy sẽ khởi động lại để nhận cấu hình mới — app và dữ liệu giữ nguyên. Các lần gia hạn sau tính theo cấu hình mới.", "Takes about 1–3 minutes, the phone will restart to apply the new config — apps and data stay. Future renewals use the new config.")}<span id="up-low"></span></div>
       <div class="err" id="up-err"></div>
       <div class="row2"><button class="btn ghost" type="button" data-upclose>${L("Đóng", "Close")}</button><button class="btn" type="button" id="up-go"></button></div></div>`;
     m.querySelectorAll("[data-upr]").forEach(b => b.onclick = () => { nr = +b.dataset.upr; draw(); });
@@ -14988,7 +15095,10 @@ $("swl-save") && ($("swl-save").onclick = () => busy($("swl-save"), async () => 
 /* ===== 🧹 TỰ DỌN MÁY (SQL v71): sổ dọn · Dọn ngay · số ngày không mở thì xoá vĩnh viễn (settings.data.idle_purge_days) ===== */
 const CLN_KIND = { switch_old_live: "Máy cũ đổi Android còn chạy → xoá", switch_old: "Máy cũ đổi Android xoá chậm → ghi đã xoá", cancel_stuck: "Đang xoá quá lâu → ghi đã xoá",
   expired: "Hết hạn quá 1 ngày → xoá", released: "Máy cũ đã xoá → tạo máy mới", switch_stuck: "Đổi Android quá lâu → huỷ lệnh", idle_purge: "💤 Lâu không mở → xoá vĩnh viễn" };
-function clnFill(force) { const el = $("cln-days"); if (!el || (el.dataset.dirty && !force)) return; el.value = cpIdleDays(); }
+function clnFill(force) {
+  const el = $("cln-days"); if (el && (!el.dataset.dirty || force)) el.value = cpIdleDays();
+  const gl = $("cln-grace"); if (gl && (!gl.dataset.dirty || force)) gl.value = cpGraceMin();
+}
 async function clnLoad() {
   const box = $("cln-tblbox"), tb = $("cln-tb"), msg = $("cln-msg"); if (!tb || !isAdmin()) return;
   let r; try { r = await sb.rpc("admin_clean_log", { p_limit: 80 }); } catch (e) { r = { error: e }; }
@@ -15019,6 +15129,16 @@ $("cln-save") && ($("cln-save").onclick = () => busy($("cln-save"), async () => 
   const before = SITE;
   await saveSettings({ idle_purge_days: v }, null, v === "0" ? "Đã tắt xoá máy lâu không mở." : `Đã lưu — máy khách không mở quá ${v || 7} ngày sẽ bị xoá vĩnh viễn (báo trước 3 ngày).`);
   if (SITE !== before) { delete $("cln-days").dataset.dirty; clnFill(true); $("cln-smsg").textContent = "✓ Đã lưu lúc " + new Date().toLocaleTimeString("vi-VN"); }
+}));
+$("cln-grace") && ($("cln-grace").oninput = () => { $("cln-grace").dataset.dirty = "1"; });
+$("cln-gsave") && ($("cln-gsave").onclick = () => busy($("cln-gsave"), async () => {
+  const raw = $("cln-grace").value.trim();
+  const v = raw === "" ? "0" : raw;
+  if (!/^\d{1,4}$/.test(v) || +v > 1440) return toast("Nhập số phút từ 0 đến 1440 (0 = xoá ngay).", 1);
+  try { const { data, error } = await sb.from("settings").select("data").eq("id", 1).maybeSingle(); if (!error && data && data.data) SITE = { ...DEF_SITE, ...data.data }; } catch (e) {}
+  const before = SITE;
+  await saveSettings({ cp_expire_grace_min: +v }, null, +v === 0 ? "Đã lưu — máy hết hạn sẽ bị xoá ngay (sau chốt 90 giây)." : `Đã lưu — máy hết hạn giữ ${+v} phút trước khi xoá.`);
+  if (SITE !== before) { delete $("cln-grace").dataset.dirty; clnFill(true); if ($("cln-gmsg")) $("cln-gmsg").textContent = "✓ Đã lưu lúc " + new Date().toLocaleTimeString("vi-VN"); }
 }));
 SUB_HOOK["cloud:tools"] = (f => () => { try { f && f(); } catch (e) {} try { clnFill(); clnLoad(); } catch (e) {} })(SUB_HOOK["cloud:tools"]);
 
@@ -15227,16 +15347,88 @@ function secPaneLoad() {
   const on = [...document.querySelectorAll('#pane-sec > .subpane')].find(p => !p.hidden); if (on) sub = on.dataset.sub;
   ({ alerts: secAlertsLoad, scan: () => SCAN ? scanRender() : scanRun(), log: mlogLoad, bans: bansLoad })[sub]?.();
 }
+function secAlertEv(r) {
+  const d = r && r.data && typeof r.data === "object" ? r.data : null;
+  if (!d || !["money_odd", "money_self"].includes(r.kind)) return "";
+  const parts = [];
+  if (d.via) parts.push(`via=<code>${esc(d.via)}</code>`);
+  if (d.delta != null) parts.push(`+${vnd(+d.delta)}`);
+  if (d.net != null) parts.push(`ròng=${vnd(+d.net)}`);
+  if (d.spend != null && +d.spend > 0) parts.push(`tiêu=${vnd(+d.spend)}`);
+  const allowBtn = d.via && !String(d.via).startsWith("sql:")
+    ? ` <button class="btn ghost sm" type="button" data-allowvia="${esc(d.via)}" data-allowkind="${r.kind === "money_self" ? "self" : "any"}">✅ Cho phép đường này</button>`
+    : "";
+  return parts.length ? `<div class="hint" style="margin-top:4px">Bằng chứng: ${parts.join(" · ")}${allowBtn}</div>` : "";
+}
+async function secV102Refresh() {
+  if (!isAdmin()) return;
+  try {
+    const { data, error } = await sb.from("settings").select("data").eq("id", 1).maybeSingle();
+    if (!error && data && data.data) SITE = { ...DEF_SITE, ...data.data };
+  } catch (e) {}
+  const v = +(SITE && SITE.sec_v) || 0;
+  const st = $("sec-v102-st");
+  if (st) {
+    st.innerHTML = v >= 102
+      ? `<span class="pill ok">SQL v${v} ✓</span> Bot gác v102 đang hoạt động`
+      : `<span class="pill bad">Chưa chạy SQL v102</span> Chạy <code>cloudblue-v102-bot-gac-nang-cap.sql</code> trong Supabase SQL Editor (tự làm mới không cần F5)`;
+  }
+  const sel = $("sec-autolock");
+  if (sel) sel.value = String((SITE && SITE.sec_autolock) || "on").toLowerCase() === "alert" ? "alert" : "on";
+  await secViaLoad();
+}
+async function secViaLoad() {
+  const tb = $("sec-via-tb"), cnt = $("sec-via-cnt"); if (!tb || !isAdmin()) return;
+  const { data, error } = await sb.rpc("admin_money_via_list");
+  if (error) {
+    if (cnt) cnt.textContent = "chưa có v102";
+    tb.innerHTML = `<tr><td colspan="4" class="hint" style="padding:10px">${/admin_money_via_list|Could not find|does not exist/i.test(error.message || "") ? "Chưa chạy SQL v102." : esc(errMsg(error))}</td></tr>`;
+    return;
+  }
+  const rows = Array.isArray(data) ? data : [];
+  if (cnt) cnt.textContent = String(rows.length);
+  tb.innerHTML = rows.length ? rows.map(x => `<tr><td><code>${esc(x.via)}</code></td><td><span class="pill${x.kind === "self" ? " wt" : ""}">${esc(x.kind)}</span></td><td class="hint">${esc(x.note || "")}</td><td style="text-align:right"><button class="btn ghost sm" type="button" data-delvia="${esc(x.via)}">✕ Bỏ</button></td></tr>`).join("")
+    : `<tr><td colspan="4" class="hint" style="text-align:center;padding:10px">Trống.</td></tr>`;
+}
 async function secAlertsLoad() {
   const tb = $("sec-al"); if (!tb) return;
+  secV102Refresh();
   const { data, error } = await sb.rpc("admin_sec_alerts", { p_limit: 150, p_unseen: false });
   if (error || !data) { tb.innerHTML = `<tr><td colspan="4" class="hint" style="padding:14px">${V29_MISS(error) ? V29_TXT : esc(errMsg(error))}</td></tr>`; return; }
   secBadge(data.unseen);
   const rows = data.rows || [];
-  tb.innerHTML = rows.length ? rows.map(r => `<tr data-bkid="${+r.id}" data-bku="${esc([r.user_id].concat(r.data && Array.isArray(r.data.users) ? r.data.users : []).filter(Boolean).join(","))}"${r.seen ? ' style="opacity:.62"' : ""}><td>${bwhen(r.at)}</td><td>${secLv(r.level)}</td><td style="white-space:normal">${esc(r.kind === "pc_srv_new" ? srvAlertTxt(r.msg) : r.msg)}${r.user ? `<div class="hint">Khách: <a href="#" data-sa="audit" data-id="${esc(r.user_id)}" data-n="${esc(r.user)}">${esc(r.user)}</a></div>` : ""}</td>
+  tb.innerHTML = rows.length ? rows.map(r => `<tr data-bkid="${+r.id}" data-bku="${esc([r.user_id].concat(r.data && Array.isArray(r.data.users) ? r.data.users : []).filter(Boolean).join(","))}"${r.seen ? ' style="opacity:.62"' : ""}><td>${bwhen(r.at)}</td><td>${secLv(r.level)}</td><td style="white-space:normal">${esc(r.kind === "pc_srv_new" ? srvAlertTxt(r.msg) : r.msg)}${r.user ? `<div class="hint">Khách: <a href="#" data-sa="audit" data-id="${esc(r.user_id)}" data-n="${esc(r.user)}">${esc(r.user)}</a></div>` : ""}${secAlertEv(r)}</td>
       <td style="text-align:right">${r.kind === "pw_forgot" && r.user_id ? `<button class="btn sm" data-pwset="${esc(r.user_id)}" data-n="${esc(r.user || "")}">🔑 Mật khẩu tạm</button> ` : ""}${r.user_id ? secActs(r.user_id, r.user || "") : (r.data && Array.isArray(r.data.users) ? `<span class="hint">${r.data.users.length} tài khoản</span>` : "")}</td></tr>`).join("")
     : `<tr><td colspan="4" style="color:var(--muted);text-align:center;padding:18px">✓ Chưa có cảnh báo nào. Bot vẫn đang gác.</td></tr>`;
 }
+$("sec-v102-ref") && ($("sec-v102-ref").onclick = () => busy($("sec-v102-ref"), secV102Refresh));
+$("sec-autolock") && ($("sec-autolock").onchange = async () => {
+  const mode = $("sec-autolock").value === "alert" ? "alert" : "on";
+  await saveSettings({ sec_autolock: mode }, null, mode === "alert" ? "Đã chuyển bot sang chế độ CHỈ BÁO (chưa tự khoá)." : "Đã bật chế độ KHOÁ THẬT cho bot gác.");
+});
+$("sec-via-add") && ($("sec-via-add").onclick = () => busy($("sec-via-add"), async () => {
+  const via = ($("sec-via-in").value || "").trim(), kind = ($("sec-via-kind").value || "any"), note = ($("sec-via-note").value || "").trim();
+  if (!via) return toast("Nhập tên hàm RPC cần cho phép.", 1);
+  const { error } = await sb.rpc("admin_money_via_set", { p_via: via, p_kind: kind, p_on: true, p_note: note || null });
+  if (error) return toast(errMsg(error), 1);
+  $("sec-via-in").value = ""; $("sec-via-note").value = "";
+  toast("Đã thêm đường hợp lệ: " + via); secViaLoad();
+}));
+$("sec-via-tb") && $("sec-via-tb").addEventListener("click", async e => {
+  const b = e.target.closest("[data-delvia]"); if (!b) return;
+  const via = b.dataset.delvia; if (!confirm(`Bỏ đường "${via}" khỏi danh sách hợp lệ?`)) return;
+  const { error } = await sb.rpc("admin_money_via_set", { p_via: via, p_kind: "any", p_on: false, p_note: null });
+  if (error) return toast(errMsg(error), 1);
+  toast("Đã bỏ: " + via); secViaLoad();
+});
+$("sec-al") && $("sec-al").addEventListener("click", async e => {
+  const b = e.target.closest("[data-allowvia]"); if (!b) return;
+  const via = b.dataset.allowvia, kind = b.dataset.allowkind || "any";
+  if (!confirm(`Cho phép đường "${via}" (loại ${kind}) trong money_via_ok?`)) return;
+  const { error } = await sb.rpc("admin_money_via_set", { p_via: via, p_kind: kind, p_on: true, p_note: "Duyệt từ cảnh báo" });
+  if (error) return toast(errMsg(error), 1);
+  toast("Đã cho phép đường: " + via); secViaLoad();
+});
 function secBadge(n) { const b = $("sec-badge"); if (b) { b.textContent = +n || ""; b.hidden = !(+n > 0); } }
 async function secPoll() { if (!isAdmin()) return; try { const { data } = await sb.rpc("admin_sec_alerts", { p_limit: 1, p_unseen: true }); if (data) secBadge(data.unseen); } catch (e) {} try { bankLoad(); } catch (e) {} }
 $("sec-run") && ($("sec-run").onclick = () => busy($("sec-run"), async () => {
@@ -23196,6 +23388,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   function rlChk(x, cols) {
     const j = rlInfo(x), miss = A(j && j.miss), ok = A(j && j.ok), span = N(cols) || 7;
     const btn = (a, t, tip, cls) => `<button class="btn ${cls || "ghost "}sm" type="button" data-rlact="${a}" title="${esc(tip)}">${t}</button>`;
+    const freeDev = !x.phone_id && x.status !== "rented";
     const acts = x.node && x.serial && x.online ? [
       btn("root", "🔓 Cài Root Magisk", "Admin ÉP cài Root Magisk ngay — chạy cả khi máy đang có khách thuê / mọi trạng thái", "okb "),
       btn("pif", "🛡 Ẩn root", "Cài trọn bộ Ẩn root & Play Integrity (resetprop + Zygisk/DenyList + PlayIntegrityFork + vân tay mới + ẩn app Magisk + tự khởi động lại nếu cần)"),
@@ -23203,7 +23396,12 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       btn("lock", "🔒 Khoá màn chính", "Ép màn chính CloudBlue, tắt màn chính gốc Samsung"),
       btn("wipe", "🧹 Làm trắng máy", "Xoá sạch app khách, tài khoản (cả máy chưa root), file rồi tự về ✅ Sẵn sàng"),
       btn("prep", "🧹 Chuẩn bị lại", "Cài CloudBlue Home, tắt app thừa, chụp lại ảnh gốc"),
-      btn("check", "🔄 Kiểm lại", "Kiểm lại ngay (≤ 1 phút)")
+      btn("check", "🔄 Kiểm lại", "Kiểm lại ngay (≤ 1 phút)"),
+      ...(freeDev ? [
+        btn("blink", "💡 Nháy máy", "Bật sáng màn hình + hiện số khe to 10 giây để tìm đúng máy trên box (chỉ máy chưa cho thuê)"),
+        `<button class="btn ghost sm" type="button" data-rlselftest="1" title="Chạy kiểm tra toàn bộ công cụ khách dùng được (chỉ máy chưa cho thuê)">🧪 Kiểm công cụ</button>`,
+        `<button class="btn ghost sm" type="button" data-rlprobe="1" title="Mở thử 1 game (VD com.realm.legends) và đọc logcat + ảnh màn hình (chỉ máy chưa cho thuê)">🎮 Thử game</button>`
+      ] : [])
     ].join(" ") : `<span class="hint">${x.online ? "" : "Máy đang không nối máy chủ — cắm lại USB / LAN để kiểm / điều khiển."}</span>`;
     const netBadge = !j ? "" : (j.net_via === "lan"
       ? ` <span class="pill ok" style="font-size:11px">🌐 Dây LAN (${esc(j.eth0 || "eth0")})</span>`
@@ -23216,7 +23414,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       + (N(j.adb_tcp_port) > 0 ? ` <span class="pill ok" style="font-size:11px">⚡ ADB LAN ${N(j.adb_tcp_port)} sẵn sàng</span>` : "")
       + (j.root === "root" ? ` <span class="pill ok" style="font-size:11px">🔓 Đã root</span>` : j.root === "magisk_no_root" ? ` <span class="pill warn" style="font-size:11px">⚠ Có Magisk (cần Recovery)</span>` : ` <span class="pill bad" style="font-size:11px">🔒 Chưa root</span>`)
       + (j.pif_ok === true ? ` <span class="pill ok" style="font-size:11px">🛡 Ẩn root OK${j.za ? " · ZA" : ""}</span>` : j.pif_ok === false ? ` <span class="pill warn" style="font-size:11px" title="${esc(A(j.pif_issues).join(" · "))}">⚠ Game có thể chặn</span>` : "")
-      + (j.spoofed_rom ? ` <span class="pill warn" style="font-size:11px" title="ROM Box P30 sửa model giả (${esc(j.model || "")} trên ${esc(j.hw_board || "")})">📦 ROM giả model (${esc(j.chip_family || j.hw_board || "Box")})</span>` : "");
+      + (j.spoofed_rom ? ` <span class="pill warn" style="font-size:11px" title="ROM Box P30 sửa model giả (${esc(j.model || "")} trên ${esc(j.hw_board || "")})">📦 ROM giả model (${esc(j.chip_family || j.hw_board || "Box")})</span>` : "")
+      + (j.slot ? ` <span class="pill${j.slot_state === "ok" || !j.slot_state ? " ok" : " warn"}" style="font-size:11px">📦 ${esc(j.box || "Box")} · Khe ${esc(j.slot)}${j.slot_state && j.slot_state !== "ok" ? " (" + esc(j.slot_state) + ")" : ""}</span>` : "");
     const head = !j ? `<span class="hint">Chưa có kết quả tự kiểm (máy chủ chưa lên bản 08/12 hoặc máy chưa cắm).</span>`
       : `${j.done ? '<b style="color:var(--ok,#16a34a)">✅ Máy đủ hết</b>' : `<b style="color:var(--warn,#d97706)">⚠ Còn thiếu ${miss.length} việc</b>`}`
         + netBadge
@@ -23224,7 +23423,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const pifWarn = (j && j.pif_ok === false && A(j.pif_issues).length) ? `<div class="hint" style="margin-top:4px;color:var(--warn,#d97706)">🛡 ${esc(A(j.pif_issues).join(" · "))}</div>` : "";
     const list = miss.length ? `<ol style="margin:6px 0 0 18px;padding:0">${miss.map(m => `<li style="margin:3px 0"><b>${esc(m.t)}</b><div class="hint">👉 ${esc(m.how)}${m.url && /^https:\/\//.test(m.url) ? ` <a href="${esc(m.url)}" target="_blank" rel="noopener" class="btn ghost sm" style="margin-left:4px">🌐 Mở trang tải</a>` : ""}</div></li>`).join("")}</ol>` : "";
     return `<tr data-rlnode="${esc(x.node || "")}" data-rlser="${esc(x.serial || "")}" class="rlchk"><td colspan="${span}" style="padding-top:0;border-top:0;white-space:normal">
-      <div style="box-sizing:border-box;max-width:100%;white-space:normal;overflow-wrap:anywhere;padding:8px 10px;border:1px dashed rgba(120,150,210,.3);border-radius:10px">${head}${pifWarn}${list}<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center">${acts} <span class="hint" data-rlmsg></span></div></div></td></tr>`;
+      <div style="box-sizing:border-box;max-width:100%;white-space:normal;overflow-wrap:anywhere;padding:8px 10px;border:1px dashed rgba(120,150,210,.3);border-radius:10px">${head}${pifWarn}${list}<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center">${acts} <span class="hint" data-rlmsg></span></div><div data-rldiag style="margin-top:6px"></div></div></td></tr>`;
   }
   document.addEventListener("click", async e => {
     const b = e.target && e.target.closest && e.target.closest("[data-rlact]"); if (!b) return;
@@ -23242,6 +23441,42 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     }
     catch (er) { if (msg) msg.textContent = "✗ " + String((er && er.message) || er); }
     finally { b.disabled = false; }
+  });
+  // [máy thật] 17/12b · B3: 🧪 Kiểm công cụ (admin/real-selftest) & 🎮 Thử game (admin/real-probe)
+  document.addEventListener("click", async e => {
+    const bSt = e.target && e.target.closest && e.target.closest("[data-rlselftest]");
+    const bPr = e.target && e.target.closest && e.target.closest("[data-rlprobe]");
+    if (!bSt && !bPr) return;
+    const btnEl = bSt || bPr;
+    const tr = btnEl.closest("tr.rlchk"); if (!tr) return;
+    const nodeId = tr.dataset.rlnode, serial = tr.dataset.rlser, msg = tr.querySelector("[data-rlmsg]"), out = tr.querySelector("[data-rldiag]");
+    const n = rlkNodeList().find(x => x.id === nodeId), base = n && nrbNodeBase(n);
+    if (!base) return toast("Chưa biết địa chỉ máy chủ " + nodeId + ".", 1);
+    if (bSt) {
+      btnEl.disabled = true; if (msg) msg.textContent = "⏳ đang chạy Kiểm công cụ…";
+      try {
+        const r = await cpapiCall("admin/real-selftest", { method: "POST", json: { serial }, base });
+        const rows = A(r && r.results);
+        const okN = rows.filter(x => x.ok).length;
+        if (msg) msg.textContent = `🧪 Đạt ${okN}/${rows.length} công cụ`;
+        if (out) out.innerHTML = `<div class="tbl" style="max-height:260px;overflow:auto"><table><thead><tr><th>Công cụ</th><th>KQ</th><th class="num">ms</th><th>Chi tiết</th></tr></thead><tbody>${rows.map(x => `<tr><td><code>${esc(x.tool)}</code></td><td>${x.ok ? '<span class="pill ok">Đạt</span>' : '<span class="pill bad">Hỏng</span>'}</td><td class="num">${N(x.ms)}</td><td class="hint">${esc(x.msg || "")}</td></tr>`).join("")}</tbody></table></div>`;
+      } catch (er) { if (msg) msg.textContent = "✗ " + String((er && er.message) || er); }
+      finally { btnEl.disabled = false; }
+    } else if (bPr) {
+      const pkg = (prompt("Nhập tên gói game cần thử (VD: com.realm.legends):", "com.realm.legends") || "").trim();
+      if (!pkg) return;
+      btnEl.disabled = true; if (msg) msg.textContent = `⏳ đang thử mở ${pkg} (~25 giây)…`;
+      try {
+        const r = await cpapiCall("admin/real-probe", { method: "POST", json: { serial, pkg, secs: 25 }, base });
+        if (msg) msg.textContent = `🎮 Xong ${pkg} · ${r && r.alive ? "còn sống" : "đã thoát"}`;
+        if (out) {
+          const logs = A(r && r.logcat).slice(0, 80).join("\n");
+          const img = r && r.shot_b64 ? `<img alt="shot" src="data:image/png;base64,${esc(r.shot_b64)}" style="max-height:220px;border-radius:8px;border:1px solid var(--line);margin-top:6px">` : "";
+          out.innerHTML = `<div style="padding:8px;border:1px solid var(--line);border-radius:8px;font-size:12.5px"><b>🎮 Thử game <code>${esc(pkg)}</code></b> · tiến trình: ${r && r.alive ? '<span class="pill ok">còn sống</span>' : '<span class="pill bad">đã văng</span>'} · màn trên cùng: <code>${esc((r && r.top_activity) || "?")}</code> · mã thoát: <code>${esc(String(r && r.exit_code != null ? r.exit_code : "?"))}</code>${img}${logs ? `<pre style="max-height:200px;overflow:auto;margin-top:6px;font-size:11.5px">${esc(logs)}</pre>` : '<div class="hint">Không thấy dòng logcat lọc nào.</div>'}</div>`;
+        }
+      } catch (er) { if (msg) msg.textContent = "✗ " + String((er && er.message) || er); }
+      finally { btnEl.disabled = false; }
+    }
   });
   function rlkInfo(serial) {
     const k = RLK.data[serial]; if (!k) return "";
@@ -24159,11 +24394,186 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         Nên tắt khoá màn hình (không đặt mật khẩu). Máy chủ chỉ để cắm điện thoại (không chạy giả lập): bấm "Ngừng nhận máy" ở thẻ máy chủ — máy thật vẫn giao bình thường.
         Khách trả máy → máy chủ tự gỡ app + xoá tài khoản + xoá file, tự kiểm đạt và tự về ✅ Sẵn sàng A→Z (nếu có lỗi chưa xử lý được mới báo ở cột Trạng thái).<br>
         📦 <b>Box phone / nhiều máy</b>: cắm nguồn + cáp USB của box vào máy chủ → mọi máy hiện cùng lúc → bấm <b>🛠 Kiểm + chuẩn bị</b> (biết từng máy Android mấy, còn thiếu gì) → tạo mẫu cho từng bản Android (10 · 12 · 15) ở bảng Mẫu máy → <b>➕ Thêm tất cả vào kho</b>.</div></div>`;
+      })()}
+      ${(() => {
+        // [máy thật] 17/12b · B3 · #211: Khung 🚫 Chặn ứng dụng (settings.data.real_block: on/mode/devices/cats/extra/allow/dns) + 📦 Kiểm box (settings.data.real_boxes)
+        const rb = (SITE && SITE.real_block && typeof SITE.real_block === "object") ? SITE.real_block : { on: true, mode: "all", devices: [], cats: { shop: true, social: true, gamble: true }, extra: [], allow: [], dns: "" };
+        const blkMode = rb.mode === "pick" ? "pick" : "all";
+        const blkDevs = new Set(A(rb.devices).map(x => String(x || "").trim()).filter(Boolean));
+        const cats = (rb.cats && typeof rb.cats === "object") ? rb.cats : { shop: true, social: true, gamble: true };
+        const pickDevsHtml = dv.length ? dv.map(d => {
+          const sr = String(d.serial || "").trim();
+          if (!sr) return "";
+          const inf = rlInfo(d) || {};
+          const slotTxt = inf.slot ? `${inf.box || "Box"} / Khe ${inf.slot}` : (d.node || "chưa gán khe");
+          const lbl = d.label || sr;
+          return `<label style="display:flex;align-items:center;gap:6px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;margin:0;font-size:12px"><input type="checkbox" class="rl-blk-dev" value="${esc(sr)}"${blkDevs.has(sr) ? " checked" : ""}><span><b>${esc(lbl)}</b> · ${esc(slotTxt)} · <code>${esc(sr)}</code></span></label>`;
+        }).filter(Boolean).join("") : `<div class="hint" style="margin:0">Chưa có máy thật nào trong kho (real_devices).</div>`;
+        const blkPickedCnt = dv.filter(d => blkDevs.has(String(d.serial || "").trim())).length;
+        const boxes = Array.isArray(SITE && SITE.real_boxes) && SITE.real_boxes.length ? SITE.real_boxes : [{ id: "box1", name: "Box 1", node: RLK.node || "", slots: 20, map: {} }];
+        const ST_WHY = {
+          missing: "Không thấy trên LAN — kiểm dây mạng / rút cắm lại bo khe này",
+          usb_only: "Chỉ có USB — kiểm dây LAN / bật ADB TCP 5555",
+          unauthorized: "Chưa cấp quyền ADB — bấm Cho phép gỡ lỗi USB trên máy",
+          offline: "ADB offline — rút cắm lại hoặc khởi động lại bo khe",
+          no_net: "Chưa có mạng — kiểm dây LAN / router",
+          low_bat: "Pin yếu — kiểm nguồn cấp bo khe"
+        };
+        const boxHtml = boxes.map((bx, bi) => {
+          const slots = Math.max(1, Math.min(60, N(bx.slots) || 20));
+          const bmap = (bx.map && typeof bx.map === "object") ? bx.map : {};
+          const bySlot = {};
+          for (const d of dv) {
+            const inf = rlInfo(d) || {};
+            if (inf.slot && (!bx.node || d.node === bx.node) && (!inf.box || inf.box === bx.id || inf.box === bx.name || boxes.length === 1)) {
+              bySlot[String(inf.slot)] = { dev: d, state: inf.slot_state || (d.online ? "ok" : "missing") };
+            }
+          }
+          let okCnt = 0; const badSlots = [];
+          const cells = [];
+          for (let s = 1; s <= slots; s++) {
+            const k = String(s), rec = bySlot[k], mapped = bmap[k] || "";
+            const st = rec ? (rec.state === "ok" && rec.dev && rec.dev.online ? ((rec.dev.battery != null && N(rec.dev.battery) < 15) ? "low_bat" : "ok") : (rec.state || "offline")) : "missing";
+            if (st === "ok") okCnt++; else badSlots.push(s);
+            const tip = st === "ok" ? `Khe ${s}: ✅ đủ (${(rec && rec.dev && rec.dev.label) || mapped})` : `Khe ${s}: ⚠ ${ST_WHY[st] || st}`;
+            const ser = (rec && rec.dev && rec.dev.serial) || mapped;
+            const canBlink = !!(rec && rec.dev && rec.dev.online && !rec.dev.phone_id && ser);
+            cells.push(`<div style="padding:6px;border-radius:8px;border:1px solid ${st === "ok" ? "rgba(22,163,74,.35)" : "rgba(220,38,38,.4)"};background:${st === "ok" ? "rgba(22,163,74,.08)" : "rgba(220,38,38,.08)"};font-size:12px" title="${esc(tip)}"><b>Khe ${s}</b> ${st === "ok" ? "✅" : "⚠"}<div class="hint" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc((rec && rec.dev && rec.dev.label) || mapped || st)}</div>${canBlink ? `<button class="btn ghost sm" style="padding:1px 6px;font-size:11px;margin-top:3px" type="button" data-boxblink="${esc(bx.node || (rec && rec.dev && rec.dev.node) || "")}" data-boxser="${esc(ser)}">💡 Nháy</button>` : ""}</div>`);
+          }
+          const sumTxt = badSlots.length ? `⚠ Thiếu/lỗi ${badSlots.length}/${slots} khe: ${badSlots.join(", ")}` : `✅ Đủ ${okCnt}/${slots} khe`;
+          return `<div style="margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:8px">
+              <span><b>${esc(bx.name || bx.id)}</b>${bx.node ? ` · <code>${esc(bx.node)}</code>` : ""} · <span>${sumTxt}</span></span>
+              <span style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="btn ghost sm" type="button" data-boxscan="${esc(bx.node || RLK.node || "")}">🔄 Quét lại</button>
+                <button class="btn ghost sm" type="button" data-boxedit="${bi}">✏️ Sửa box / gán khe</button>
+              </span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:6px">${cells.join("")}</div>
+          </div>`;
+        }).join("");
+        return `<div class="gpubox" id="rl-block-box" style="margin-top:14px">
+          <div class="gph"><h3 style="margin:0">🚫 Chặn ứng dụng (chỉ Máy thật)</h3><label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;margin:0"><input type="checkbox" id="rl-blk-on"${rb.on !== false ? " checked" : ""}> Bật chặn app</label></div>
+          <div class="hint">Chặn lúc cài (API/store) và quét định kỳ trên máy đang thuê (tạm khoá, không gỡ app — tắt hoặc bỏ chọn máy sẽ tự mở chặn lại). Không đụng ứng dụng hệ thống / launcher / Play Store / Chrome.</div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:8px 0">
+            <span class="hint" style="margin:0">Phạm vi:</span>
+            <label style="margin:0"><input type="radio" name="rl-blk-mode" id="rl-blk-m-all" value="all"${blkMode !== "pick" ? " checked" : ""}> Tất cả máy</label>
+            <label style="margin:0"><input type="radio" name="rl-blk-mode" id="rl-blk-m-pick" value="pick"${blkMode === "pick" ? " checked" : ""}> Chọn máy</label>
+          </div>
+          <div id="rl-blk-pick-wrap" style="margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:8px"${blkMode !== "pick" ? " hidden" : ""}>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
+              <span class="hint" id="rl-blk-pick-cnt" style="margin:0">Đã chọn ${blkPickedCnt}/${dv.length} máy</span>
+              <button class="btn ghost sm" type="button" id="rl-blk-pick-all">✓ Chọn hết</button>
+              <button class="btn ghost sm" type="button" id="rl-blk-pick-none">✕ Bỏ hết</button>
+            </div>
+            <div id="rl-blk-devs" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px;max-height:220px;overflow:auto">${pickDevsHtml}</div>
+          </div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;margin:8px 0">
+            <label style="margin:0"><input type="checkbox" id="rl-blk-shop"${cats.shop !== false ? " checked" : ""}> 🛒 Mua sắm (Shopee, Lazada, Tiki…)</label>
+            <label style="margin:0"><input type="checkbox" id="rl-blk-social"${cats.social !== false ? " checked" : ""}> 📱 Mạng xã hội (Facebook, TikTok, IG…)</label>
+            <label style="margin:0"><input type="checkbox" id="rl-blk-gamble"${cats.gamble !== false ? " checked" : ""}> 🎰 Cờ bạc / cá cược / tài xỉu</label>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0">
+            <label style="margin:0">Chặn thêm (mỗi dòng 1 package)<textarea id="rl-blk-extra" class="in" rows="3" placeholder="com.example.badapp">${esc(A(rb.extra).join("\n"))}</textarea></label>
+            <label style="margin:0">Cho phép riêng (thắng danh sách chặn, mỗi dòng 1 package)<textarea id="rl-blk-allow" class="in" rows="3" placeholder="com.shopee.vn">${esc(A(rb.allow).join("\n"))}</textarea></label>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <input id="rl-blk-dns" class="in" style="max-width:280px" value="${esc(rb.dns || "")}" placeholder="Private DNS chặn (tuỳ chọn, VD: dns.adguard-dns.com)">
+            <button class="btn sm" type="button" id="rl-blk-save">💾 Lưu cài đặt chặn app</button>
+            <span class="hint" id="rl-blk-msg" style="margin:0"></span>
+          </div>
+        </div>
+        <div class="gpubox" id="rl-box-panel" style="margin-top:14px">
+          <div class="gph"><h3 style="margin:0">📦 Kiểm box — phát hiện khe thiếu / lỗi</h3><button class="btn ghost sm" type="button" id="rl-box-add">+ Thêm box</button></div>
+          <div class="hint" id="rl-box-msg">Mỗi box 20 khe (mặc định). Đọc trạng thái khe từ <code>real_devices.info</code> và nút Quét lại qua <code>admin/real-box-check</code>.</div>
+          ${boxHtml}
+        </div>`;
       })()}`;
     rlkWire();
     rlbWire();
     rlRevDraw();
     rlElecDraw();
+    // [máy thật] 17/12b · B3 · #211: wire 🚫 Chặn ứng dụng (Tất cả máy / Chọn máy) & 📦 Kiểm box
+    const rlBlkPickSync = () => {
+      const wrap = $i("rl-blk-pick-wrap");
+      if (wrap) wrap.hidden = !($i("rl-blk-m-pick") && $i("rl-blk-m-pick").checked);
+      const cbs = [...document.querySelectorAll("#rl-blk-devs input.rl-blk-dev")];
+      const cnt = cbs.filter(x => x.checked).length;
+      if ($i("rl-blk-pick-cnt")) $i("rl-blk-pick-cnt").textContent = `Đã chọn ${cnt}/${cbs.length} máy`;
+    };
+    if ($i("rl-blk-m-all")) $i("rl-blk-m-all").onchange = rlBlkPickSync;
+    if ($i("rl-blk-m-pick")) $i("rl-blk-m-pick").onchange = rlBlkPickSync;
+    if ($i("rl-blk-pick-all")) $i("rl-blk-pick-all").onclick = () => { document.querySelectorAll("#rl-blk-devs input.rl-blk-dev").forEach(x => { x.checked = true; }); rlBlkPickSync(); };
+    if ($i("rl-blk-pick-none")) $i("rl-blk-pick-none").onclick = () => { document.querySelectorAll("#rl-blk-devs input.rl-blk-dev").forEach(x => { x.checked = false; }); rlBlkPickSync(); };
+    document.querySelectorAll("#rl-blk-devs input.rl-blk-dev").forEach(x => { x.onchange = rlBlkPickSync; });
+    if ($i("rl-blk-save")) $i("rl-blk-save").onclick = async () => {
+      const splitLines = id => String(($i(id) && $i(id).value) || "").split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean);
+      const mode = ($i("rl-blk-m-pick") && $i("rl-blk-m-pick").checked) ? "pick" : "all";
+      const devices = [...document.querySelectorAll("#rl-blk-devs input.rl-blk-dev:checked")].map(el => String(el.value || "").trim()).filter(Boolean);
+      const val = {
+        on: !!($i("rl-blk-on") && $i("rl-blk-on").checked),
+        mode,
+        devices,
+        cats: {
+          shop: !!($i("rl-blk-shop") && $i("rl-blk-shop").checked),
+          social: !!($i("rl-blk-social") && $i("rl-blk-social").checked),
+          gamble: !!($i("rl-blk-gamble") && $i("rl-blk-gamble").checked)
+        },
+        extra: splitLines("rl-blk-extra"),
+        allow: splitLines("rl-blk-allow"),
+        dns: String(($i("rl-blk-dns") && $i("rl-blk-dns").value) || "").trim().slice(0, 120)
+      };
+      await saveSettings({ real_block: val }, $i("rl-blk-save"), val.on ? "🚫 Đã lưu & BẬT chặn ứng dụng Máy thật." : "Đã lưu (đang TẮT chặn ứng dụng).");
+      if (typeof fillSiteRealBlock === "function") fillSiteRealBlock();
+      if ($i("rl-blk-msg")) $i("rl-blk-msg").textContent = "✓ Đã lưu lúc " + new Date().toLocaleTimeString("vi-VN");
+    };
+    const boxPanel = $i("rl-box-panel");
+    if (boxPanel) {
+      boxPanel.querySelectorAll("[data-boxscan]").forEach(btn => {
+        btn.onclick = async () => {
+          const nid = btn.dataset.boxscan || RLK.node, n = rlkNodeList().find(x => x.id === nid), base = n && nrbNodeBase(n);
+          if (!base) return toast("Chưa biết địa chỉ máy chủ " + (nid || "?"), 1);
+          btn.disabled = true; if ($i("rl-box-msg")) $i("rl-box-msg").textContent = "⏳ đang quét box trên " + nid + "…";
+          try {
+            const r = await cpapiCall("admin/real-box-check", { method: "POST", json: {}, base });
+            if ($i("rl-box-msg")) $i("rl-box-msg").textContent = "✅ Đã quét box: " + ((r && r.summary) || "xong — đang tải lại…");
+            await admLoad();
+          } catch (er) { if ($i("rl-box-msg")) $i("rl-box-msg").textContent = "✗ " + String((er && er.message) || er); }
+          finally { btn.disabled = false; }
+        };
+      });
+      boxPanel.querySelectorAll("[data-boxblink]").forEach(btn => {
+        btn.onclick = async () => {
+          const nid = btn.dataset.boxblink, ser = btn.dataset.boxser, n = rlkNodeList().find(x => x.id === nid), base = n && nrbNodeBase(n);
+          if (!base) return toast("Chưa biết địa chỉ máy chủ " + nid, 1);
+          btn.disabled = true;
+          try { await cpapiCall("admin/real-act", { method: "POST", json: { serial: ser, act: "blink" }, base }); toast("💡 Đã gửi lệnh nháy màn hình máy " + ser); }
+          catch (er) { toast("✗ " + String((er && er.message) || er), 1); }
+          finally { btn.disabled = false; }
+        };
+      });
+      boxPanel.querySelectorAll("[data-boxedit]").forEach(btn => {
+        btn.onclick = async () => {
+          const bi = N(btn.dataset.boxedit);
+          const cur = Array.isArray(SITE && SITE.real_boxes) && SITE.real_boxes.length ? SITE.real_boxes.map(x => ({ ...x })) : [{ id: "box1", name: "Box 1", node: RLK.node || "", slots: 20, map: {} }];
+          const bx = cur[bi] || cur[0];
+          const nm = prompt("Tên box:", bx.name || bx.id); if (nm === null) return;
+          const sl = prompt("Số khe (mặc định 20):", String(bx.slots || 20)); if (sl === null) return;
+          const mpRaw = prompt("Gán khe dạng JSON (vd {\"1\":\"192.168.1.101:5555\"} — để {} = tự xếp):", JSON.stringify(bx.map || {})); if (mpRaw === null) return;
+          let mp = {}; try { mp = JSON.parse(mpRaw || "{}"); } catch { return toast("JSON gán khe không hợp lệ.", 1); }
+          cur[bi] = { ...bx, name: nm.trim() || bx.id, slots: Math.max(1, Math.min(60, Math.floor(+sl) || 20)), map: mp };
+          await saveSettings({ real_boxes: cur }, btn, "📦 Đã lưu cấu hình box.");
+          admDraw();
+        };
+      });
+      if ($i("rl-box-add")) $i("rl-box-add").onclick = async () => {
+        const cur = Array.isArray(SITE && SITE.real_boxes) ? SITE.real_boxes.map(x => ({ ...x })) : [];
+        const id = "box" + (cur.length + 1);
+        cur.push({ id, name: "Box " + (cur.length + 1), node: RLK.node || "", slots: 20, map: {} });
+        await saveSettings({ real_boxes: cur }, $i("rl-box-add"), "📦 Đã thêm " + id);
+        admDraw();
+      };
+    }
     document.querySelectorAll('#rla-subtabs button[data-rlsub]').forEach(b => { b.onclick = () => rlSubApply(b.dataset.rlsub); });
     if ($i("rl-hist-reload")) $i("rl-hist-reload").onclick = () => rlHistLoad(true);
     if ($i("rl-hist-q")) $i("rl-hist-q").oninput = () => rlHistDraw();
