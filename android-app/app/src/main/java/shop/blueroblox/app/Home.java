@@ -78,7 +78,7 @@ final class Home {
             }
             double lo = 0;                                                  // Cloud thật: mẫu rẻ nhất CÒN MÁY (hết hết → mẫu rẻ nhất)
             for (JSONObject m : RealPhone.models()) {
-                double v = m.optDouble("price_day", 0);
+                double v = RealPhone.effDay(m);
                 if (RealPhone.shown(m) > 0 && v > 0 && (lo == 0 || v < lo)) lo = v;
             }
             if (lo == 0) lo = RealPhone.lowDay();
