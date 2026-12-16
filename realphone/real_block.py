@@ -1,0 +1,814 @@
+# -*- coding: utf-8 -*-
+# cb-gen: 2026121701 — SỐ ĐỜI của file (chỉ tăng).
+"""
+17/12r1 · C1 · realphone/real_block.py — Chặn ứng dụng trên MÁY THẬT (CHỈ máy thật, KHÔNG dùng cho Cloud Phone).
+
+Tái sử dụng danh sách & trình soi AXML từ nhánh cbblock (chỉ phần máy thật), đọc cấu hình
+`settings.data.real_block`:
+  {
+    "on": true,
+    "cats": {"shop": true, "social": true, "gamble": true},
+    "extra": [],
+    "allow": [],
+    "dns": ""
+  }
+Chưa đặt trong settings.data → mặc định BẬT cả 3 nhóm (shop, social, gamble).
+Tuyệt đối không đụng KEEP_VISIBLE / NEVER_TOUCH / CloudBlue Home / CH Play / Chrome / bộ cài APK.
+"""
+
+import io
+import json
+import os
+import re
+import struct
+import time
+import urllib.parse
+import zipfile
+
+REAL_BLOCK_VER = "17/12r1"
+
+# ---------------------------------------------------------------------------
+# 1. Danh sách bảo vệ tuyệt đối (KHÔNG BAO GIỜ chặn / gỡ)
+# ---------------------------------------------------------------------------
+
+CORE_PROTECTED_PKGS = frozenset({
+    "android",
+    "com.android.systemui",
+    "com.android.settings",
+    "com.android.chrome",
+    "com.android.vending",
+    "com.google.android.gms",
+    "com.google.android.gsf",
+    "com.google.android.gsf.login",
+    "com.google.android.webview",
+    "com.android.webview",
+    "com.google.android.apps.nbu.files",
+    "com.aefyr.sai",
+    "com.topjohnwu.magisk",
+    "vn.cloudblue.launcher",
+    "vn.cloudblue.realguard",
+    "com.blueroblox.helper",
+    "com.sec.android.app.launcher",
+    "com.android.launcher3",
+    "com.google.android.apps.nexuslauncher",
+    "com.android.packageinstaller",
+    "com.google.android.packageinstaller",
+    "com.samsung.android.packageinstaller",
+    "com.android.permissioncontroller",
+    "com.google.android.permissioncontroller",
+    "com.android.documentsui",
+    "com.google.android.documentsui",
+    "com.sec.android.app.myfiles",
+    "com.android.externalstorage",
+    "com.android.providers.downloads",
+    "com.android.providers.downloads.ui",
+    "com.android.intentresolver",
+    "com.android.photopicker",
+    "com.android.phone",
+    "com.android.telecom",
+    "com.android.server.telecom",
+    "com.android.shell",
+    "com.samsung.android.honeyboard",
+    "com.android.inputmethod.latin",
+    "com.sec.android.inputmethod",
+    "com.roblox.client",
+    "com.roblox.client.vnggames",
+})
+
+CORE_PROTECTED_PREFIXES = (
+    "vn.cloudblue.",
+    "com.blueroblox.",
+    "com.google.android.gms.",
+    "com.google.android.gsf.",
+    "com.google.android.trichromelibrary",
+    "com.google.mainline.",
+    "com.android.providers.",
+    "com.samsung.android.providers.",
+)
+
+
+def _realphone_protected(pkg: str) -> bool:
+    """Bảo vệ mọi gói thuộc KEEP_VISIBLE / NEVER_TOUCH của windows/realphone.py."""
+    try:
+        import realphone as _rp
+        if _rp.is_never_touch(pkg) or pkg in getattr(_rp, "KEEP_VISIBLE", ()):
+            return True
+    except Exception:
+        pass
+    return False
+
+
+# ---------------------------------------------------------------------------
+# 2. Danh sách 3 nhóm chặn: shop · social · gamble
+# ---------------------------------------------------------------------------
+
+SHOP_PKGS = frozenset({
+    # Shopee (VN + ĐNA + Quốc tế + Pay + Food + Seller)
+    "com.shopee.vn",
+    "com.shopee.sg",
+    "com.shopee.my",
+    "com.shopee.th",
+    "com.shopee.id",
+    "com.shopee.ph",
+    "com.shopee.tw",
+    "com.shopee.br",
+    "com.shopee.mx",
+    "com.shopee.co",
+    "com.shopee.cl",
+    "com.shopee.lite",
+    "com.shopee.vn.lite",
+    "com.shopee.id.lite",
+    "com.shopee.ph.lite",
+    "com.shopee.foody",
+    "com.shopee.foody.vn",
+    "com.shopeepay.vn",
+    "com.shopeepay.id",
+    "com.shopeepay.my",
+    "com.shopeepay.th",
+    "com.shopeepay.sg",
+    "com.shopee.sz",
+    "com.shopee.seller",
+    "com.beeasy.shopee",
+    # Lazada (mọi biến thể + Seller + Lite)
+    "com.lazada.android",
+    "com.lazada.android.lite",
+    "com.lazada.seller",
+    "com.lazada.logistics",
+    "com.lazada.vn",
+    "com.lazada.sg",
+    "com.lazada.my",
+    "com.lazada.th",
+    "com.lazada.id",
+    "com.lazada.ph",
+    # Tiki, Sendo, Chợ Tốt, Thế Giới Di Động / Điện Máy Xanh / Bách Hoá Xanh
+    "vn.tiki.app.tikiandroid",
+    "vn.tiki.seller",
+    "com.sendo",
+    "vn.sendo.buyer",
+    "vn.sendo.seller",
+    "com.chotot.vn",
+    "com.mwg.tgdd",
+    "com.mwg.dmx",
+    "com.mwg.bhx",
+    "vn.com.bachhoaxanh",
+    "com.fptshop.app",
+    "vn.cellphones.app",
+    "com.hasaki.vn",
+    # TikTok Shop
+    "com.tiktok.shop.seller",
+    "com.tiktok.shop.seller.us",
+    "com.ss.android.ugc.tiktok.shop",
+    # Quốc tế: Temu, Shein, AliExpress, Alibaba, Taobao, Tmall, 1688, Pinduoduo, Amazon, eBay, Tokopedia, Bukalapak, Flipkart
+    "com.einnovation.temu",
+    "com.zzkko",
+    "com.shein.app",
+    "com.alibaba.aliexpresshd",
+    "com.alibaba.aliexpress.itao",
+    "com.alibaba.intl.android.apps.poseidon",
+    "com.alibaba.wireless",
+    "com.taobao.taobao",
+    "com.taobao.litetao",
+    "com.taobao.idlefish",
+    "com.tmall.wireless",
+    "com.xunmeng.pinduoduo",
+    "com.jingdong.app.mall",
+    "com.amazon.mShop.android.shopping",
+    "com.amazon.windowshop",
+    "com.amazon.sellermobile.android",
+    "com.ebay.mobile",
+    "com.contextlogic.wish",
+    "com.tokopedia.tkpd",
+    "com.bukalapak.android",
+    "com.flipkart.android",
+    "com.mercariapp.mercari",
+    "com.coupang.mobile",
+})
+
+SHOP_PREFIXES = (
+    "com.shopee.",
+    "com.shopeepay.",
+    "com.lazada.",
+    "vn.tiki.",
+    "vn.sendo.",
+    "com.sendo.",
+    "com.einnovation.temu",
+    "com.zzkko",
+    "com.shein.",
+    "com.alibaba.aliexpress",
+    "com.alibaba.wireless",
+    "com.taobao.",
+    "com.tmall.",
+    "com.xunmeng.pinduoduo",
+    "com.amazon.mshop",
+    "com.ebay.",
+    "com.tiktok.shop",
+)
+
+SOCIAL_PKGS = frozenset({
+    # Facebook, Facebook Lite, Messenger, Business
+    "com.facebook.katana",
+    "com.facebook.lite",
+    "com.facebook.orca",
+    "com.facebook.mlite",
+    "com.facebook.pages.app",
+    "com.facebook.adsmanager",
+    "com.facebook.work",
+    "com.facebook.workchat",
+    "com.facebook.creatorstudio",
+    # Instagram & Threads
+    "com.instagram.android",
+    "com.instagram.lite",
+    "com.instagram.barcelona",
+    # TikTok (mọi bản: quốc tế, ĐNA, TQ Douyin, Lite, Now, Studio)
+    "com.zhiliaoapp.musically",
+    "com.zhiliaoapp.musically.go",
+    "com.ss.android.ugc.trill",
+    "com.ss.android.ugc.trill.go",
+    "com.ss.android.ugc.aweme",
+    "com.ss.android.ugc.aweme.lite",
+    "com.ss.android.ugc.tik",
+    "com.ss.android.ugc.tiktok.lite",
+    "com.ss.android.ugc.now",
+    "com.ss.android.ugc.studioapp",
+    "com.tiktok.android",
+    "com.tiktok.lite.go",
+    # X / Twitter, Zalo, Telegram, WeChat, Line, Viber, WhatsApp, Snapchat, Reddit, Pinterest, Kwai, Bigo
+    "com.twitter.android",
+    "com.twitter.android.lite",
+    "com.zing.zalo",
+    "org.telegram.messenger",
+    "org.telegram.messenger.web",
+    "org.thunderdog.challegram",
+    "com.tencent.mm",
+    "jp.naver.line.android",
+    "com.viber.voip",
+    "com.whatsapp",
+    "com.whatsapp.w4b",
+    "com.snapchat.android",
+    "com.reddit.frontpage",
+    "com.pinterest",
+    "com.kwai.video",
+    "com.smile.gifmaker",
+    "sg.bigo.live",
+    "com.vkontakte.android",
+    "com.sina.weibo",
+    "com.xingin.xhs",
+    "com.linkedin.android",
+    "com.tumblr",
+    "tv.twitch.android.app",
+})
+
+SOCIAL_PREFIXES = (
+    "com.facebook.katana",
+    "com.facebook.lite",
+    "com.facebook.orca",
+    "com.facebook.mlite",
+    "com.facebook.pages",
+    "com.facebook.adsmanager",
+    "com.facebook.work",
+    "com.facebook.creator",
+    "com.instagram.",
+    "com.zhiliaoapp.musically",
+    "com.ss.android.ugc.trill",
+    "com.ss.android.ugc.aweme",
+    "com.ss.android.ugc.tik",
+    "com.tiktok.",
+    "com.twitter.",
+    "com.zing.zalo",
+    "org.telegram.",
+)
+
+GAMBLE_PKGS = frozenset({
+    "com.bet365.android",
+    "com.bet365.livecasino",
+    "com.xbet.client",
+    "org.xbet.client1",
+    "org.xbet.client",
+    "com.melbet.client",
+    "com.mostbet.app",
+    "com.parimatch.android",
+    "com.stake.app",
+    "com.w88.android",
+    "com.fb88.app",
+    "com.fun88.android",
+    "com.m88.android",
+    "com.kubet.app",
+    "com.ku777.app",
+    "com.go88.club",
+    "com.sunwin.app",
+    "com.sunwin.club",
+    "com.hitclub.app",
+    "com.rikvip.club",
+    "com.b52.club",
+    "com.iwin.club",
+    "com.yo88.club",
+    "com.gemwin.club",
+    "com.manclub.app",
+    "com.789club.app",
+    "com.zowin.club",
+    "com.twin68.app",
+    "com.cf68.app",
+    "com.kingfun.app",
+    "com.nhatvip.app",
+    "com.vip79.app",
+    "com.socvip.app",
+    "com.taixiu.online",
+    "com.nohu.club",
+    "com.xocdia.online",
+    "com.baccarat.casino",
+    "com.pokerstars.eu",
+    "com.ggpoker.android",
+    "com.zynga.livepoker",
+    "com.productmadness.hovmobile",
+    "com.huuuge.casino.slots",
+    "com.playtika.slotomania",
+    "com.playtika.caesarscasino",
+    "com.gsn.android.casino",
+    "com.bigfishgames.bigfishcasino",
+    "com.superluckycasino.slots",
+    "com.banca.online",
+    "com.banca.doithuong",
+})
+
+_GAMBLE_KW_RE = re.compile(
+    r"(?:^|[._\-\s])("
+    r"casino|gambl(?:e|ing)?|slot(?:s|machine)?|jackpot|roulette|baccarat|blackjack|"
+    r"poker|holdem|sportsbook|bookmaker|betting|parlay|loto|xoso|lode|vietlott|"
+    r"taixiu|tai[\-_]?xiu|xocdia|xoc[\-_]?dia|nohu|no[\-_]?hu|banca|ban[\-_]?ca|"
+    r"doithuong|doi[\-_]?thuong|baicao|tienlen|phom|maubinh|samloc|lieng|bau[\-_]?cua|baucua|"
+    r"daga|da[\-_]?ga|cacuoc|ca[\-_]?cuoc|nhacai|nha[\-_]?cai|sicbo|dragontiger"
+    r")(?:$|[._\-\s\d])",
+    re.I,
+)
+
+_GAMBLE_BRAND_RE = re.compile(
+    r"(?:^|[._\-\s])("
+    r"kubet|ku777|ku11|ku88|thabet|go88|sunwin|hitclub|rikvip|b52club|iwin|yo88|gemwin|"
+    r"manclub|789club|789bet|zowin|fa88|f8bet|hi88|shbet|jun88|new88|mb66|okvip|ae888|"
+    r"sv388|w88|fb88|fun88|m88|bk8|188bet|12bet|dafabet|sbobet|bong88|viva88|suncity|"
+    r"bet365|1xbet|melbet|mostbet|parimatch|bcgame|stake|roobet|betway|888casino|"
+    r"vn88|qh88|mu88|ee88|sodo66|red88|five88|sin88|debet|zbet|oxbet|one88|may88|uk88|"
+    r"twin68|cf68|iwin68|nhatvip|vip79|sonclub|x8club|top88|loc79|kingfun|socvip|nohu90|nohu52"
+    r")(?:$|[._\-\s\d])",
+    re.I,
+)
+
+_SHOP_KW_RE = re.compile(
+    r"(?:^|[._\-\s])(shopee|shopeepay|shopeefood|lazada|tiki|sendo|temu|shein|"
+    r"aliexpress|alibaba|taobao|tmall|pinduoduo|chotot|thegioididong|dienmayxanh|bachhoaxanh)(?:$|[._\-\s\d])",
+    re.I,
+)
+
+_SOCIAL_KW_RE = re.compile(
+    r"(?:^|[._\-\s])(facebook|fb[\-_]?lite|messenger|instagram|threads|tiktok|douyin|"
+    r"musically|twitter|zalo|telegram|wechat|snapchat|reddit|kwai|bigo)(?:$|[._\-\s\d])",
+    re.I,
+)
+
+CAT_LABEL = {
+    "shop": "Mua sắm",
+    "social": "Mạng xã hội",
+    "gamble": "Cờ bạc",
+    "custom": "Danh sách chặn riêng",
+}
+
+DEFAULT_REAL_BLOCK = {
+    "on": True,
+    "cats": {"shop": True, "social": True, "gamble": True},
+    "extra": [],
+    "allow": [],
+    "dns": "",
+}
+
+_DNS_HOST_RE = re.compile(
+    r"^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$"
+)
+_PKG_SAFE_RE = re.compile(r"^[A-Za-z0-9_.-]{3,128}$")
+
+
+# ---------------------------------------------------------------------------
+# 3. Chuẩn hoá cấu hình settings.data.real_block
+# ---------------------------------------------------------------------------
+
+def _clean_pkg_list(val) -> list:
+    if isinstance(val, (list, tuple, set)):
+        raw = [str(x).strip().lower() for x in val]
+    elif isinstance(val, str):
+        raw = [x.strip().lower() for x in re.split(r"[\s,;]+", val)]
+    else:
+        return []
+    out, seen = [], set()
+    for x in raw:
+        if x and len(x) <= 128 and x not in seen:
+            seen.add(x)
+            out.append(x)
+    return out[:500]
+
+
+def validate_dns_host(dns) -> str:
+    """Kiểm tra tên miền Private DNS (DoT) hợp lệ; rỗng hoặc sai dạng → ''."""
+    s = str(dns or "").strip().lower().strip(".")
+    if not s:
+        return ""
+    if any(c in s for c in " \t\r\n;|&$`<>'\"\\/()"):
+        return ""
+    return s if _DNS_HOST_RE.fullmatch(s) else ""
+
+
+def normalize_cfg(raw=None) -> dict:
+    """Chuẩn hoá settings.data.real_block. Thiếu / None → BẬT MẶC ĐỊNH cả 3 nhóm."""
+    cfg = {
+        "on": True,
+        "cats": {"shop": True, "social": True, "gamble": True},
+        "extra": [],
+        "allow": [],
+        "dns": "",
+    }
+    if raw is False:
+        cfg["on"] = False
+        return cfg
+    if not isinstance(raw, dict):
+        return cfg
+    if "on" in raw:
+        cfg["on"] = bool(raw["on"])
+    cats_in = raw.get("cats") if isinstance(raw.get("cats"), dict) else {}
+    for k in ("shop", "social", "gamble"):
+        if k in cats_in:
+            cfg["cats"][k] = bool(cats_in[k])
+        elif k in raw:
+            cfg["cats"][k] = bool(raw[k])
+    if "gamble" not in cats_in and "gamble" not in raw:
+        if "gambling" in cats_in:
+            cfg["cats"]["gamble"] = bool(cats_in["gambling"])
+        elif "gambling" in raw:
+            cfg["cats"]["gamble"] = bool(raw["gambling"])
+    if "extra" in raw:
+        cfg["extra"] = _clean_pkg_list(raw.get("extra"))
+    elif "extra_pkgs" in raw:
+        cfg["extra"] = _clean_pkg_list(raw.get("extra_pkgs"))
+    if "allow" in raw:
+        cfg["allow"] = _clean_pkg_list(raw.get("allow"))
+    elif "allow_pkgs" in raw:
+        cfg["allow"] = _clean_pkg_list(raw.get("allow_pkgs"))
+    if "dns" in raw:
+        cfg["dns"] = validate_dns_host(raw.get("dns"))
+    return cfg
+
+
+def block_msg(cat: str) -> str:
+    return f"Ứng dụng này bị chặn trên Máy thật (nhóm: {CAT_LABEL.get(cat, cat)})."
+
+
+# ---------------------------------------------------------------------------
+# 4. Kiểm tra package / tên file / URL / file APK
+# ---------------------------------------------------------------------------
+
+def _is_protected(pkg_l: str, allow_set: set) -> bool:
+    if not pkg_l:
+        return True
+    if pkg_l in allow_set:
+        return True
+    for al in allow_set:
+        if al.endswith(".") and pkg_l.startswith(al):
+            return True
+    if pkg_l in CORE_PROTECTED_PKGS:
+        return True
+    for pre in CORE_PROTECTED_PREFIXES:
+        if pkg_l.startswith(pre):
+            return True
+    if _realphone_protected(pkg_l):
+        return True
+    return False
+
+
+def check_package(pkg: str, cfg=None) -> tuple:
+    """Kiểm tra tên gói Android → (blocked: bool, cat: str, msg: str)."""
+    p = normalize_cfg(cfg)
+    if not p["on"]:
+        return False, "", ""
+    pk = (pkg or "").strip().lower()
+    if not pk:
+        return False, "", ""
+    allow = set(p["allow"])
+    if _is_protected(pk, allow):
+        return False, "", ""
+    # 1. Danh sách chặn thêm của admin
+    for ep in p["extra"]:
+        if pk == ep or (ep.endswith(".") and pk.startswith(ep)) or pk.startswith(ep + "."):
+            return True, "custom", block_msg("custom")
+    cats = p["cats"]
+    # 2. Khớp chính xác
+    if cats["shop"] and pk in SHOP_PKGS:
+        return True, "shop", block_msg("shop")
+    if cats["social"] and pk in SOCIAL_PKGS:
+        return True, "social", block_msg("social")
+    if cats["gamble"] and pk in GAMBLE_PKGS:
+        return True, "gamble", block_msg("gamble")
+    # 3. Khớp tiền tố
+    if cats["shop"] and any(pk.startswith(pre) for pre in SHOP_PREFIXES):
+        return True, "shop", block_msg("shop")
+    if cats["social"] and any(pk.startswith(pre) for pre in SOCIAL_PREFIXES):
+        return True, "social", block_msg("social")
+    # 4. Khớp từ khoá trong tên package
+    if cats["shop"] and _SHOP_KW_RE.search(pk):
+        return True, "shop", block_msg("shop")
+    if cats["social"] and _SOCIAL_KW_RE.search(pk):
+        return True, "social", block_msg("social")
+    if cats["gamble"] and (_GAMBLE_KW_RE.search(pk) or _GAMBLE_BRAND_RE.search(pk)):
+        return True, "gamble", block_msg("gamble")
+    return False, "", ""
+
+
+def check_filename(filename: str, cfg=None) -> tuple:
+    """Kiểm tra tên file APK/XAPK/APKS/APKM trước khi cài."""
+    p = normalize_cfg(cfg)
+    if not p["on"]:
+        return False, "", ""
+    fn = os.path.basename(filename or "").strip()
+    if not fn:
+        return False, "", ""
+    stem = re.sub(r"\.(apk|xapk|apks|apkm)$", "", fn, flags=re.I)
+    if re.fullmatch(r"[A-Za-z][\w]*(\.[A-Za-z_][\w]*)+", stem):
+        blk, cat, msg = check_package(stem, p)
+        if blk:
+            return True, cat, msg
+    sl = stem.lower()
+    for al in p["allow"]:
+        if al and (al == sl or al in sl):
+            return False, "", ""
+    cats = p["cats"]
+    if cats["shop"] and _SHOP_KW_RE.search(stem):
+        return True, "shop", block_msg("shop")
+    if cats["social"] and _SOCIAL_KW_RE.search(stem):
+        return True, "social", block_msg("social")
+    if cats["gamble"] and (_GAMBLE_KW_RE.search(stem) or _GAMBLE_BRAND_RE.search(stem)):
+        return True, "gamble", block_msg("gamble")
+    return False, "", ""
+
+
+def check_url(url: str, cfg=None) -> tuple:
+    """Kiểm tra URL tải APK / link Play Store trước khi tải."""
+    p = normalize_cfg(cfg)
+    if not p["on"]:
+        return False, "", ""
+    u = (url or "").strip()
+    if not u:
+        return False, "", ""
+    try:
+        pr = urllib.parse.urlparse(u)
+    except Exception:
+        return False, "", ""
+    qs = urllib.parse.parse_qs(pr.query or "")
+    for key in ("id", "pkg", "package", "app"):
+        for val in qs.get(key, ()):
+            blk, cat, msg = check_package(val, p)
+            if blk:
+                return True, cat, msg
+    for seg in (pr.path or "").split("/"):
+        if "." in seg and re.fullmatch(r"[A-Za-z][\w]*(\.[A-Za-z_][\w]*)+", seg):
+            blk, cat, msg = check_package(seg, p)
+            if blk:
+                return True, cat, msg
+        if seg.lower().endswith((".apk", ".xapk", ".apks", ".apkm")):
+            blk, cat, msg = check_filename(seg, p)
+            if blk:
+                return True, cat, msg
+    return False, "", ""
+
+
+def _parse_axml_package(data: bytes) -> str:
+    """Đọc thuộc tính package từ AndroidManifest.xml nhị phân (AXML)."""
+    try:
+        strs, off = [], 8
+        nlen = len(data)
+        while off + 8 <= nlen:
+            typ, hsz, sz = struct.unpack_from("<HHI", data, off)
+            if sz < 8 or off + sz > nlen:
+                break
+            if typ == 0x0001:
+                cnt, _, flags, sstart = struct.unpack_from("<IIII", data, off + 8)
+                utf8 = flags & 0x100
+                for i in range(cnt):
+                    p_ = off + struct.unpack_from("<I", data, off + hsz + i * 4)[0] + sstart
+                    if p_ >= nlen:
+                        strs.append("")
+                        continue
+                    if utf8:
+                        n = data[p_]
+                        p_ += 2 if n & 0x80 else 1
+                        n = data[p_]
+                        q = p_ + (2 if n & 0x80 else 1)
+                        if n & 0x80:
+                            n = ((n & 0x7F) << 8) | data[p_ + 1]
+                        strs.append(data[q:q + n].decode("utf-8", "replace"))
+                    else:
+                        n = struct.unpack_from("<H", data, p_)[0]
+                        strs.append(data[p_ + 2:p_ + 2 + n * 2].decode("utf-16le", "replace"))
+            elif typ == 0x0102:
+                name = struct.unpack_from("<I", data, off + 20)[0]
+                if 0 <= name < len(strs) and strs[name] == "manifest":
+                    astart, asize, acnt = struct.unpack_from("<HHH", data, off + 24)
+                    for i in range(acnt):
+                        a = off + 16 + astart + i * asize
+                        if a + 20 > nlen:
+                            break
+                        an, raw = struct.unpack_from("<II", data, a + 4)
+                        if an < len(strs) and strs[an] == "package":
+                            if raw < len(strs):
+                                return strs[raw]
+                            dtype, val = data[a + 15], struct.unpack_from("<I", data, a + 16)[0]
+                            return strs[val] if dtype == 0x03 and val < len(strs) else ""
+                    return ""
+            off += sz
+    except Exception:
+        return ""
+    return ""
+
+
+def extract_apk_packages(path: str) -> list:
+    """Trích danh sách package name từ .apk / .xapk / .apks / .apkm."""
+    pkgs, seen = [], set()
+
+    def _add(pk):
+        pk = (pk or "").strip()
+        if pk and pk not in seen:
+            seen.add(pk)
+            pkgs.append(pk)
+
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = z.namelist()
+            if "AndroidManifest.xml" in names:
+                _add(_parse_axml_package(z.read("AndroidManifest.xml")))
+            if "manifest.json" in names:
+                try:
+                    mj = json.loads(z.read("manifest.json").decode("utf-8", "replace"))
+                    if isinstance(mj, dict):
+                        _add(mj.get("package_name") or mj.get("package") or "")
+                except Exception:
+                    pass
+            inner = [n for n in names if n.lower().endswith(".apk")]
+            inner.sort(key=lambda n: (0 if os.path.basename(n).lower() in ("base.apk", "base-master.apk") else 1, len(n)))
+            for nm in inner[:4]:
+                try:
+                    with zipfile.ZipFile(io.BytesIO(z.read(nm))) as iz:
+                        if "AndroidManifest.xml" in iz.namelist():
+                            _add(_parse_axml_package(iz.read("AndroidManifest.xml")))
+                except Exception:
+                    continue
+    except Exception:
+        pass
+    return pkgs
+
+
+def inspect_apk_file(path: str, filename: str = "", cfg=None) -> tuple:
+    """Soi gói APK/XAPK/APKS/APKM trước khi cài → (blocked, cat, msg, pkg)."""
+    p = normalize_cfg(cfg)
+    if not p["on"]:
+        return False, "", "", ""
+    pkgs = extract_apk_packages(path) if path and os.path.isfile(path) else []
+    for pk in pkgs:
+        blk, cat, msg = check_package(pk, p)
+        if blk:
+            return True, cat, msg, pk
+    allow = set(p["allow"])
+    if pkgs and all(_is_protected(pk.lower(), allow) for pk in pkgs):
+        return False, "", "", pkgs[0]
+    fn = filename or (os.path.basename(path) if path else "")
+    blk, cat, msg = check_filename(fn, p)
+    if blk:
+        return True, cat, msg, (pkgs[0] if pkgs else "")
+    return False, "", "", (pkgs[0] if pkgs else "")
+
+
+# ---------------------------------------------------------------------------
+# 5. Lớp 2: Quét & gỡ ứng dụng bị chặn trên máy thật đang thuê + Private DNS
+# ---------------------------------------------------------------------------
+
+def _parse_pkg_lines(out: str) -> list:
+    res = []
+    for ln in (out or "").splitlines():
+        s = ln.strip()
+        if s.startswith("package:"):
+            pk = s[8:].strip()
+            if pk:
+                res.append(pk)
+    return res
+
+
+def _append_jsonl(log_path: str, entries: list):
+    if not log_path or not entries:
+        return
+    try:
+        os.makedirs(os.path.dirname(log_path), exist_ok=True)
+        with open(log_path, "a", encoding="utf-8") as fh:
+            for e in entries:
+                fh.write(json.dumps(e, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
+def scan_and_remove(sh, cfg=None, log_path: str = "", serial: str = "", label: str = "") -> dict:
+    """Quét app đang bật trên máy thật và gỡ (pm uninstall --user 0) hoặc tắt nếu là app hệ thống (pm disable-user --user 0).
+
+    `sh(cmd, timeout=25)` trả `(code, out)` hoặc `str` (hỗ trợ cả 2 chữ ký).
+    """
+    p = normalize_cfg(cfg)
+    res = {"on": bool(p["on"]), "checked": 0, "removed": [], "err": ""}
+    if not p["on"]:
+        return res
+
+    def _run(cmd, timeout=25):
+        r = sh(cmd, timeout)
+        if isinstance(r, tuple):
+            return int(r[0]), str(r[1] or "")
+        return 0, str(r or "")
+
+    c_e, o_e = _run("pm list packages -e 2>/dev/null || pm list packages 2>/dev/null", 20)
+    if c_e != 0 and not o_e:
+        res["err"] = "pm-fail"
+        return res
+    enabled = _parse_pkg_lines(o_e)
+    res["checked"] = len(enabled)
+    if not enabled:
+        return res
+
+    _, o_s = _run("pm list packages -s 2>/dev/null", 15)
+    sys_pkgs = set(_parse_pkg_lines(o_s))
+
+    hits = []
+    for pk in enabled:
+        blk, cat, _msg = check_package(pk, p)
+        if blk and _PKG_SAFE_RE.fullmatch(pk):
+            hits.append((pk, cat, pk in sys_pkgs))
+
+    if not hits:
+        return res
+
+    now_ts = int(time.time())
+    log_entries = []
+    for pk, cat, is_sys in hits:
+        if is_sys:
+            _run(f"am force-stop {pk} >/dev/null 2>&1; pm disable-user --user 0 {pk} 2>&1", 20)
+            action = "disable"
+        else:
+            _, u_out = _run(
+                f"am force-stop {pk} >/dev/null 2>&1; "
+                f"pm uninstall --user 0 {pk} 2>&1 || pm disable-user --user 0 {pk} 2>&1",
+                25,
+            )
+            action = "uninstall" if "Success" in u_out else "disable"
+        item = {"pkg": pk, "cat": cat, "action": action, "at": now_ts}
+        res["removed"].append(item)
+        log_entries.append({"ts": now_ts, "serial": serial, "label": label, **item})
+
+    _append_jsonl(log_path, log_entries)
+    return res
+
+
+def apply_private_dns(sh, dns: str) -> dict:
+    """Đặt Private DNS (DoT) khi `dns` khác rỗng; rỗng → khôi phục mặc định (off)."""
+    def _run(cmd, timeout=15):
+        r = sh(cmd, timeout)
+        if isinstance(r, tuple):
+            return int(r[0]), str(r[1] or "")
+        return 0, str(r or "")
+
+    host = validate_dns_host(dns)
+    if not host:
+        return clear_private_dns(sh)
+    c, o = _run(
+        f"settings put global private_dns_mode hostname; "
+        f"settings put global private_dns_specifier {host}; echo DNS_OK",
+        15,
+    )
+    return {"ok": c == 0 and "DNS_OK" in o, "mode": "hostname", "dns": host}
+
+
+def clear_private_dns(sh) -> dict:
+    """Trả Private DNS về mặc định (tắt) khi trả máy / dọn máy."""
+    def _run(cmd, timeout=15):
+        r = sh(cmd, timeout)
+        if isinstance(r, tuple):
+            return int(r[0]), str(r[1] or "")
+        return 0, str(r or "")
+
+    c, o = _run(
+        "settings put global private_dns_mode off; "
+        "settings delete global private_dns_specifier >/dev/null 2>&1; echo DNS_OFF",
+        15,
+    )
+    return {"ok": c == 0 and "DNS_OFF" in o, "mode": "off", "dns": ""}
+
+
+def update_blocked_history(prev_list, new_items, limit: int = 5) -> list:
+    """Gộp tối đa `limit` mục gần nhất cho real_devices.info.blocked."""
+    out = [x for x in (prev_list or []) if isinstance(x, dict) and x.get("pkg")]
+    for it in (new_items or []):
+        if isinstance(it, dict) and it.get("pkg"):
+            out.append({
+                "pkg": str(it["pkg"])[:80],
+                "cat": str(it.get("cat") or ""),
+                "at": int(it.get("at") or time.time()),
+            })
+    return out[-max(1, int(limit)):]

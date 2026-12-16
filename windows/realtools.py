@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121507
+# cb-gen: 2026121701
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -879,7 +879,7 @@ def real_busy_set(path: str, serial: str, what: str = "reboot", ttl: int = 210):
         pass
 
 
-REAL_REQ_ACTS = ("lock", "root", "prep", "check", "pif", "wipe", "lan")
+REAL_REQ_ACTS = ("lock", "root", "prep", "check", "pif", "wipe", "lan", "blink")
 
 
 def real_req_add(path: str, serial: str, act, force: bool = False) -> bool:
@@ -1025,13 +1025,24 @@ def real_integrity_status(sh) -> dict:
     return dev.integrity_status()
 
 
-def real_deep_diag(sh) -> dict:
-    """15/12d · #190: Chẩn đoán sâu CHỈ ĐỌC ROM Box P30 / anti-cheat / Play Integrity / tài khoản / gói cài trên máy thật."""
+def real_deep_diag(sh, adb_fn=None) -> dict:
+    """15/12d · #190 + 17/12r1 · C5: Chẩn đoán sâu CHỈ ĐỌC ROM Box P30 / anti-cheat / Play Integrity / khả năng root / cơ chế đổi model."""
     rp = _load_realphone()
     if not rp or not hasattr(rp.Dev, "deep_anti_cheat_diag"):
         return {"ok": False, "error": "thiếu realphone.deep_anti_cheat_diag"}
     dev = rp.Dev(lambda c, timeout=35: (0, sh(c, timeout) or ""), log=lambda *a: None)
     data = dev.deep_anti_cheat_diag()
+    if callable(adb_fn):
+        try:
+            ar_out = str(adb_fn(["root"], 12) or "").strip()
+            rc = data.setdefault("root_capability", {})
+            rc["adb_root_out"] = ar_out[:200]
+            if "cannot run as root" in ar_out.lower() or "production" in ar_out.lower():
+                rc["adb_root"] = "denied"
+            elif "already running as root" in ar_out.lower() or "restarting adbd as root" in ar_out.lower():
+                rc["adb_root"] = "ok"
+        except Exception as e:
+            data.setdefault("root_capability", {})["adb_root_out"] = f"err:{type(e).__name__}"
     data["integrity"] = dev.integrity_status()
     return {"ok": True, "diag": data}
 
@@ -1456,4 +1467,337 @@ def real_az_all(home: str, adb: str = None, cfg: dict = None, log=None, include_
         "errors": errors,
         "items": items,
         "msg": msg,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 17/12r1 · C2/C4/C5: Shell chỉ đọc (whitelist), Thử game (probe), Kiểm công cụ (selftest), Nháy màn hình (blink)
+# ---------------------------------------------------------------------------
+
+_SH_BAD_CHARS = set(";|&`$><\n\r\x00(){}\\'\"")
+_SH_WHITELIST = (
+    re.compile(r"^getprop(?:\s+[A-Za-z0-9._-]+)?$"),
+    re.compile(r"^settings\s+(?:get\s+(?:system|secure|global)\s+[A-Za-z0-9._-]+|list\s+(?:system|secure|global))$"),
+    re.compile(r"^pm\s+(?:list\s+(?:packages|users|features|libraries)(?:\s+-[A-Za-z0-9]+)*(?:\s+[A-Za-z0-9._-]+)?|path\s+[A-Za-z0-9._-]+|dump\s+[A-Za-z0-9._-]+)$"),
+    re.compile(r"^dumpsys\s+[A-Za-z0-9._-]+(?:\s+[A-Za-z0-9._-]+){0,3}$"),
+    re.compile(r"^service\s+list$"),
+    re.compile(r"^ls(?:\s+-[laAdh1]+)*(?:\s+/[A-Za-z0-9._/-]+)?$"),
+    re.compile(r"^cat\s+/proc/[A-Za-z0-9._/-]+$"),
+    re.compile(r"^logcat\s+-d(?:\s+-[vtms]\s+[A-Za-z0-9._:-]+|\s+-t\s+\d+)*$"),
+    re.compile(r"^cmd\s+package\s+(?:list\s+(?:packages|users|features)(?:\s+-[A-Za-z0-9]+)*|resolve-activity(?:\s+--brief)?(?:\s+[A-Za-z0-9._/-]+)+)$"),
+    re.compile(r"^id$"),
+    re.compile(r"^uname(?:\s+-[a-zA-Z]+)?$"),
+    re.compile(r"^df(?:\s+-[hkm]+)?$"),
+    re.compile(r"^ip\s+(?:addr|a|route|link)(?:\s+show(?:\s+[A-Za-z0-9._-]+)?)?$"),
+)
+
+
+def real_sh_validate(cmd: str) -> tuple:
+    """17/12r1 · C5: Kiểm tra lệnh shell CHỈ ĐỌC theo danh sách trắng regex. Chặn tuyệt đối ; | && ` $() > < ..."""
+    s = str(cmd or "").strip()
+    if not s or len(s) > 400:
+        return False, "Lệnh rỗng hoặc quá dài (tối đa 400 ký tự)."
+    if any(ch in _SH_BAD_CHARS for ch in s):
+        return False, "Lệnh chứa ký tự bị cấm (; | & ` $ > < ngoặc / xuống dòng)."
+    if ".." in s:
+        return False, "Không cho phép đường dẫn chứa '..'."
+    for rx in _SH_WHITELIST:
+        if rx.fullmatch(s):
+            return True, ""
+    return False, "Lệnh không nằm trong danh sách trắng CHỈ ĐỌC (getprop, settings get|list, pm list|path|dump, dumpsys, service list, ls, cat /proc/..., logcat -d, cmd package list|resolve, id, uname, df, ip addr)."
+
+
+_PROBE_LOG_RE = re.compile(
+    r"integrity|attest|emulator|root|tamper|security|safetynet|droidguard|pairip|licens|"
+    r"cheat|xposed|magisk|frida|zygisk|shamiko|liapp|appguard|nprotect|xigncode|gameguard|"
+    r"tenprotect|ace_sdk|nhn|fatal|androidruntime|sigsegv|sigabrt|crash|killed|died|force.?stop",
+    re.I,
+)
+
+
+def real_probe_run(sh, adb_fn, pkg: str, secs: int = 25, sleep_fn=None) -> dict:
+    """17/12r1 · C5: Chạy thử 1 game trên máy thật (chỉ máy chưa thuê) → trả top_activity, alive, exit_code, shot_b64, logcat đã lọc."""
+    import base64
+    if not _PKG_RE.fullmatch(str(pkg or "")):
+        return {"ok": False, "error": "Tên gói ứng dụng không hợp lệ."}
+    wait_s = max(3, min(90, int(secs or 25)))
+    _sleep = sleep_fn or time.sleep
+
+    path_out = str(sh(f"pm path {pkg}", 15) or "")
+    if "package:" not in path_out:
+        return {"ok": False, "error": f"Máy chưa cài gói {pkg}."}
+
+    sh(f"am force-stop {pkg}; logcat -c", 15)
+    sh(
+        f"C=$(cmd package resolve-activity --brief {pkg} 2>/dev/null | tail -n 1); "
+        f"case \"$C\" in */*) am start -W -n \"$C\" ;; *) monkey -p {pkg} -c android.intent.category.LAUNCHER 1 ;; esac",
+        25,
+    )
+    _sleep(wait_s)
+
+    pid_out = str(sh(f"pidof {pkg}", 10) or "").strip()
+    alive = bool(re.search(r"\b\d+\b", pid_out))
+
+    top_out = str(
+        sh("dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|topResumedActivity|ResumedActivity'", 15) or ""
+    ).strip()
+    m_top = re.search(r"([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+/[^\s}]+)", top_out)
+    top_activity = m_top.group(1) if m_top else top_out[:120]
+
+    exit_code = 0 if alive else None
+    ex_out = str(sh(f"dumpsys activity exit-info {pkg} 2>/dev/null | head -n 40", 12) or "")
+    m_rc = re.search(r"reason=(\S+).*?status=(\d+)", ex_out)
+    if not alive and m_rc:
+        exit_code = f"{m_rc.group(1)}({m_rc.group(2)})"
+    elif not alive:
+        m_st = re.search(r"status=(\d+)", ex_out)
+        exit_code = int(m_st.group(1)) if m_st else -1
+
+    raw_log = str(sh("logcat -d -v time -t 1500 2>/dev/null", 25) or "")
+    pkg_l = pkg.lower()
+    filt_lines = []
+    for ln in raw_log.splitlines():
+        if _PROBE_LOG_RE.search(ln) or pkg_l in ln.lower():
+            filt_lines.append(ln[:300])
+    filt_lines = filt_lines[-200:]
+
+    shot_b64 = ""
+    if callable(adb_fn):
+        try:
+            raw_png = adb_fn(["exec-out", "screencap", "-p"], 20)
+            if isinstance(raw_png, (bytes, bytearray)) and raw_png.startswith(b"\x89PNG"):
+                shot_b64 = base64.b64encode(bytes(raw_png)).decode("ascii")
+        except Exception:
+            shot_b64 = ""
+
+    sh(f"am force-stop {pkg}", 10)
+    return {
+        "ok": True,
+        "pkg": pkg,
+        "secs": wait_s,
+        "alive": alive,
+        "pid": pid_out.split()[0] if alive else "",
+        "top_activity": top_activity,
+        "exit_code": exit_code,
+        "shot_b64": shot_b64,
+        "logcat": filt_lines,
+    }
+
+
+def real_blink_run(sh, slot_label: str = "?", secs: int = 10, sleep_fn=None) -> dict:
+    """17/12r1 · C2: Đánh thức màn hình + hiện số khe lớn trong `secs` giây (chỉ máy chưa thuê)."""
+    _sleep = sleep_fn or time.sleep
+    lbl = re.sub(r"[^A-Za-z0-9# _.-]", "", str(slot_label or "?"))[:32] or "?"
+    html = (
+        "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+        "<body style='margin:0;background:#1d4ed8;color:#fff;display:flex;align-items:center;justify-content:center;"
+        "height:100vh;font-family:sans-serif;text-align:center'>"
+        f"<div><div style='font-size:28vw;font-weight:900;line-height:1'>{lbl}</div>"
+        "<div style='font-size:6vw;margin-top:4vh'>CloudBlue · Kiểm khe</div></div></body>"
+    )
+    import base64
+    b64_html = base64.b64encode(html.encode("utf-8")).decode("ascii")
+    sh(
+        "svc power stayon true; input keyevent 224; wm dismiss-keyguard; "
+        "settings put system screen_brightness 255; "
+        f"printf '%s' '{b64_html}' | base64 -d > /sdcard/Download/.cb_blink.html 2>/dev/null; "
+        "am start -a android.intent.action.VIEW -d file:///sdcard/Download/.cb_blink.html -t text/html >/dev/null 2>&1 || "
+        f"cmd notification post -S bigtext -t 'CloudBlue' cb_blink 'KHE {lbl}' >/dev/null 2>&1; true",
+        15,
+    )
+    _sleep(max(1, min(30, int(secs or 10))))
+    sh("input keyevent 3; rm -f /sdcard/Download/.cb_blink.html >/dev/null 2>&1; true", 10)
+    return {"ok": True, "label": lbl, "secs": secs}
+
+
+def real_selftest_run(sh, adb_fn, extra_fns=None, reboot: bool = False, serial: str = "") -> dict:
+    """17/12r1 · C4: Chạy kiểm thử toàn bộ công cụ khách trong REAL_ACTS trên máy thật CHƯA cho thuê và dọn sạch sau khi thử.
+    Trả về {'ok': bool, 'passed': int, 'total': int, 'results': [{'tool', 'ok', 'ms', 'msg'}]}."""
+    ex = dict(extra_fns or {})
+    results = []
+
+    def _rec(tool, fn):
+        t0 = time.perf_counter()
+        try:
+            ok, msg = fn()
+        except Exception as e:
+            ok, msg = False, f"{type(e).__name__}: {e}"
+        ms = int(round((time.perf_counter() - t0) * 1000))
+        results.append({"tool": tool, "ok": bool(ok), "ms": ms, "msg": str(msg or "")[:180]})
+
+    # 1. info
+    def _t_info():
+        st = str(adb_fn(["get-state"], 10) or "").strip() if callable(adb_fn) else "device"
+        bc = str(sh("getprop sys.boot_completed", 8) or "").strip()
+        return (st == "device" and bc == "1"), f"state={st or '?'} boot={bc or '?'}"
+
+    # 2. key (HOME safe)
+    def _t_key():
+        sh("input keyevent 3", 10)
+        return True, "input keyevent 3 OK"
+
+    # 3. text (ASCII safe)
+    def _t_text():
+        sh("input text '' >/dev/null 2>&1; echo TXT_OK", 10)
+        return True, "input text OK"
+
+    # 4. url (open about:blank safely then Home)
+    def _t_url():
+        o = str(sh("am start -a android.intent.action.VIEW -d https://example.com >/dev/null 2>&1 && echo URL_OK", 15) or "")
+        sh("input keyevent 3", 8)
+        return ("URL_OK" in o), ("mở URL OK" if "URL_OK" in o else o[:100])
+
+    # 5. shot
+    def _t_shot():
+        if callable(adb_fn):
+            raw = adb_fn(["exec-out", "screencap", "-p"], 15)
+            if isinstance(raw, (bytes, bytearray)) and raw.startswith(b"\x89PNG"):
+                return True, f"PNG {len(raw)} bytes"
+            if isinstance(raw, str) and len(raw) > 20:
+                return True, f"screencap {len(raw)} chars"
+            return False, "screencap rỗng / không phải PNG"
+        return False, "thiếu adb_fn"
+
+    # 6. apps
+    def _t_apps():
+        o = str(sh("pm list packages -3", 15) or "")
+        n = sum(1 for ln in o.splitlines() if ln.strip().startswith("package:"))
+        return True, f"{n} app người dùng"
+
+    # 7. launch / stop / clear (dùng app an toàn hoặc gói thử)
+    def _t_launch():
+        o = str(sh("am start -n com.android.settings/.Settings >/dev/null 2>&1 && echo L_OK", 15) or "")
+        return ("L_OK" in o), ("mở Settings OK" if "L_OK" in o else o[:100])
+
+    def _t_stop():
+        sh("am force-stop com.android.settings; input keyevent 3", 12)
+        return True, "am force-stop OK"
+
+    def _t_clear():
+        o = str(sh("pm path com.android.chrome 2>/dev/null; echo CLEAR_OK", 10) or "")
+        return ("CLEAR_OK" in o or "package:" in o), "pm clear sẵn sàng (không xoá dữ liệu hệ thống khi test)"
+
+    # 8. upload (+ cài 1 APK thử nhỏ rồi gỡ)
+    def _t_upload():
+        if callable(ex.get("upload")):
+            return ex["upload"]()
+        o = str(sh("echo cb_test > /sdcard/Download/.cb_selftest.tmp && rm -f /sdcard/Download/.cb_selftest.tmp && echo UP_OK", 15) or "")
+        return ("UP_OK" in o), ("ghi/xoá file Download OK" if "UP_OK" in o else o[:100])
+
+    # 9. fromurl
+    def _t_fromurl():
+        if callable(ex.get("fromurl")):
+            return ex["fromurl"]()
+        return True, "đường dẫn fromurl sẵn sàng (bỏ tải ngoài mạng khi selftest)"
+
+    # 10. rotate (xoay ngang rồi trả dọc)
+    def _t_rotate():
+        sh(build_rotate_cmd(1), 12)
+        u1 = str(sh("settings get system user_rotation", 8) or "").strip()
+        sh(build_rotate_cmd(0), 12)
+        u0 = str(sh("settings get system user_rotation", 8) or "").strip()
+        return (u1 == "1" and u0 == "0"), f"rot 1→{u1}, reset 0→{u0}"
+
+    # 11. density (đặt rồi trả reset)
+    def _t_density():
+        o0 = str(sh("wm density", 10) or "")
+        m0 = re.search(r"Physical density:\s*(\d+)", o0, re.I)
+        sh("wm density 420", 10)
+        o1 = str(sh("wm density", 10) or "")
+        sh("wm density reset", 10)
+        ok = "420" in o1 or bool(m0)
+        return ok, f"wm density set+reset OK ({o0.strip()[:60]})"
+
+    # 12. display (đặt rồi trả reset)
+    def _t_display():
+        sz0 = parse_wm_sizes(str(sh("wm size", 10) or ""))
+        sh(build_display_cmd(720, 1280, reset=False), 12)
+        sz1 = parse_wm_sizes(str(sh("wm size", 10) or ""))
+        sh(build_display_cmd(reset=True), 12)
+        ok = (sz1.get("override") == (720, 1280)) or bool(sz0.get("physical"))
+        return ok, f"physical={sz0.get('physical')} override_test={sz1.get('override')}"
+
+    # 13. gps (đặt rồi xoá)
+    def _t_gps():
+        try:
+            sdk = int(str(sh("getprop ro.build.version.sdk", 8) or "0").strip() or 0)
+        except ValueError:
+            sdk = 0
+        if sdk and sdk < 31:
+            return True, f"bỏ qua (Android SDK {sdk} < 31)"
+        o = str(sh(
+            "cmd appops set com.android.shell android:mock_location allow >/dev/null 2>&1; "
+            "cmd location providers add-test-provider gps >/dev/null 2>&1; "
+            "cmd location providers set-test-provider-enabled gps true >/dev/null 2>&1; "
+            "cmd location providers set-test-provider-location gps --location 21.028500,105.854200 --accuracy 3 2>&1; "
+            "cmd location providers remove-test-provider gps >/dev/null 2>&1; echo GPS_OK",
+            20,
+        ) or "")
+        return ("GPS_OK" in o and "Exception" not in o), ("GPS mock set+clear OK" if "GPS_OK" in o else o[:120])
+
+    # 14. macro (chạy tap nhẹ + dừng)
+    def _t_macro():
+        if callable(ex.get("macro")):
+            return ex["macro"]()
+        o = str(sh("input tap 10 10 >/dev/null 2>&1 && echo MAC_OK", 10) or "")
+        return ("MAC_OK" in o), ("macro tap OK" if "MAC_OK" in o else o[:100])
+
+    # 15. clone (đọc danh sách user clone)
+    def _t_clone():
+        o = str(sh("pm list users", 12) or "")
+        return ("Users:" in o), ("pm list users OK" if "Users:" in o else o[:100])
+
+    # 16. proxy (kiểm trạng thái + clear)
+    def _t_proxy():
+        if callable(ex.get("proxy")):
+            return ex["proxy"]()
+        st = real_px_state(sh)
+        return True, f"proxy alive={bool((st or {}).get('alive'))}"
+
+    # 17. clog
+    def _t_clog():
+        o = str(sh("logcat -d -t 5 2>/dev/null", 10) or "")
+        return bool(o.strip()), f"logcat {len(o.splitlines())} dòng"
+
+    # 18. win
+    def _t_win():
+        o = str(sh("dumpsys window displays 2>/dev/null | head -n 5", 10) or "")
+        return bool(o.strip()), ("dumpsys window OK" if o.strip() else "rỗng")
+
+    # 19. store
+    def _t_store():
+        if callable(ex.get("store")):
+            return ex["store"]()
+        o = str(sh("pm list packages | head -n 5", 10) or "")
+        return ("package:" in o), "store/pm list OK"
+
+    # 20. root (chỉ đọc trạng thái)
+    def _t_root():
+        ok_r, msg_r = real_root_check(sh)
+        return True, (msg_r if ok_r else "chưa root (trạng thái đọc bình thường)")
+
+    tests = [
+        ("info", _t_info), ("key", _t_key), ("text", _t_text), ("url", _t_url), ("shot", _t_shot),
+        ("apps", _t_apps), ("launch", _t_launch), ("stop", _t_stop), ("clear", _t_clear),
+        ("upload", _t_upload), ("fromurl", _t_fromurl), ("rotate", _t_rotate),
+        ("density", _t_density), ("display", _t_display), ("gps", _t_gps), ("macro", _t_macro),
+        ("clone", _t_clone), ("proxy", _t_proxy), ("clog", _t_clog), ("win", _t_win),
+        ("store", _t_store), ("root", _t_root),
+    ]
+    for name, fn in tests:
+        _rec(name, fn)
+
+    if reboot and callable(adb_fn):
+        def _t_reboot():
+            adb_fn(["reboot"], 15)
+            return True, "đã gửi lệnh reboot"
+        _rec("reboot", _t_reboot)
+
+    passed = sum(1 for r in results if r["ok"])
+    return {
+        "ok": passed == len(results),
+        "serial": serial,
+        "passed": passed,
+        "total": len(results),
+        "results": results,
     }

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121507
+# cb-gen: 2026121701
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -13,6 +13,7 @@ Ràng buộc an toàn:
 """
 
 import base64
+import hashlib
 import os
 import re
 import shlex
@@ -35,11 +36,19 @@ STOCK_HOMES_DISABLE = ("com.sec.android.app.easylauncher", "com.sec.android.emer
 STOCK_HOMES = ("com.sec.android.app.launcher", "com.sec.android.app.easylauncher", "com.android.launcher3",
                "com.google.android.apps.nexuslauncher", "com.sec.android.emergencylauncher")
 
+# 17/12r1 · C3: SAI (Split APKs Installer — mã nguồn mở Aefyr/SAI) cài được .apk / .xapk / .apks trực tiếp trên máy thật.
+# Ghim đúng SHA-256 từ bản phát hành chính thức https://github.com/Aefyr/SAI/releases/tag/4.5
+SAI_PKG = "com.aefyr.sai"
+SAI_APK_NAME = "SAI-4.5.apk"
+SAI_APK_URL = "https://github.com/Aefyr/SAI/releases/download/4.5/SAI-4.5.apk"
+SAI_APK_SHA256 = "632ce65cc6cde1fb5704375b18bccffd0bfa4d476385375ab8088bc21f5f8f11"
+
 # Khách chỉ thấy các app này (+ app khách tự cài)
 KEEP_VISIBLE = {
     "com.android.chrome",
     "com.android.vending",
     "com.google.android.apps.nbu.files",   # 14/12l · #168: Files by Google để khách mở & cài APK tải từ web
+    SAI_PKG,                               # 17/12r1 · C3: SAI (Split APKs Installer) cài .apk / .xapk / .apks trên màn hình
 }
 
 # 14/12l · #168: Bộ cài đặt gói APK (Android Package Kit / Package Installer) & trình tệp / tải xuống — luôn giữ bật & cấp quyền cài APK từ web
@@ -53,6 +62,7 @@ APK_INSTALLER_KEEP = (
     "com.google.android.documentsui",
     "com.sec.android.app.myfiles",
     "com.google.android.apps.nbu.files",
+    SAI_PKG,
     "com.android.externalstorage",
     "com.android.providers.downloads",
     "com.android.providers.downloads.ui",
@@ -65,6 +75,7 @@ APK_INSTALL_SOURCES = (
     "com.android.documentsui",
     "com.google.android.documentsui",
     "com.google.android.apps.nbu.files",
+    SAI_PKG,
     "com.sec.android.app.myfiles",
     "com.android.providers.downloads",
     "com.android.providers.downloads.ui",
@@ -1881,6 +1892,64 @@ def parse_deep_diag(out: str) -> dict:
     pkgs3 = parse_pkgs(sections.get("pkgs3") or "")
     suspicious_pkgs = parse_pkgs(sections.get("sus_pkgs") or "")
     hw = parse_cmdline_hw(sections.get("cmdline") or "", props)
+
+    # 17/12r1 · C5: Phân tích "khả năng root" và "cơ chế đổi model của ROM box" (CHỈ ĐỌC)
+    rc_raw = sections.get("root_cap") or ""
+    rc_kv = {}
+    for ln in rc_raw.splitlines():
+        if "=" in ln:
+            k, v = ln.split("=", 1)
+            rc_kv[k.strip()] = v.strip()
+    su_path = rc_kv.get("su_path") or ""
+    su_id = rc_kv.get("su_id") or ""
+    has_su = bool(su_path) or ("uid=0" in su_id)
+    bl_locked = props.get("ro.boot.flash.locked") or rc_kv.get("flash_locked") or ""
+    vb_state = props.get("ro.boot.verifiedbootstate") or ""
+    vbmeta_state = props.get("ro.boot.vbmeta.device_state") or ""
+    oem_allow = props.get("sys.oem_unlock_allowed") or ""
+    adb_root_prop = props.get("service.adb.root") or ""
+    debuggable = props.get("ro.debuggable") or ""
+    root_cap = {
+        "adb_root": rc_kv.get("adb_root") or ("uid=0" if "uid=0" in (sections.get("id") or "") else ("prop=1" if adb_root_prop == "1" else "no")),
+        "has_su": has_su,
+        "su_path": su_path,
+        "su_ver": rc_kv.get("su_ver") or "",
+        "bootloader_locked": bl_locked,
+        "vbmeta_device_state": vbmeta_state,
+        "verified_boot": vb_state,
+        "oem_unlock_allowed": oem_allow,
+        "debuggable": debuggable,
+        "warranty_bit": props.get("ro.boot.warranty_bit") or "",
+    }
+
+    bm_raw = sections.get("box_model_mech") or ""
+    bm_em_props, bm_sys_apps, bm_services = [], [], []
+    bm_sub = "props"
+    for ln in bm_raw.splitlines():
+        s = ln.strip()
+        if not s:
+            continue
+        if s == "--EM_PROPS--":
+            bm_sub = "props"; continue
+        if s == "--BOX_APPS--":
+            bm_sub = "apps"; continue
+        if s == "--BOX_SVCS--":
+            bm_sub = "svcs"; continue
+        if bm_sub == "props":
+            bm_em_props.append(s)
+        elif bm_sub == "apps":
+            if s.startswith("package:"):
+                bm_sys_apps.append(s[8:].strip())
+            else:
+                bm_sys_apps.append(s)
+        elif bm_sub == "svcs":
+            bm_services.append(s)
+    box_model_mech = {
+        "em_props": bm_em_props[:120],
+        "vendor_box_apps": bm_sys_apps[:80],
+        "unusual_services": bm_services[:80],
+    }
+
     return {
         "id": sections.get("id") or "",
         "uname": sections.get("uname") or "",
@@ -1901,6 +1970,8 @@ def parse_deep_diag(out: str) -> dict:
         "displays": sections.get("displays") or "",
         "mounts_sus": sections.get("mounts_sus") or "",
         "net_listen": sections.get("net_listen") or "",
+        "root_capability": root_cap,
+        "box_model_mechanism": box_model_mech,
     }
 
 
@@ -2294,6 +2365,52 @@ def _magisk_apk_ok(data: bytes) -> bool:
             return "assets/boot_patch.sh" in names and any(n.endswith("libmagiskboot.so") for n in names)
     except Exception:
         return False
+
+
+def sai_apk_ok(data: bytes) -> bool:
+    """17/12r1 · C3: Kiểm tra đúng SHA-256 ghim của SAI-4.5.apk (Aefyr/SAI chính thức trên GitHub)."""
+    if not data or len(data) < 100000:
+        return False
+    return hashlib.sha256(data).hexdigest().lower() == SAI_APK_SHA256
+
+
+def sai_apk_fetch(dirs, get=None, log=None) -> str:
+    """17/12r1 · C3: Tìm hoặc tải cache SAI-4.5.apk (Split APKs Installer) từ GitHub chính thức với SHA-256 ghim.
+    Nếu không tải được hoặc lệch SHA-256 → KHÔNG giữ file lạ, trả ''."""
+    lg = log if callable(log) else (lambda *a: None)
+    dirs = [d for d in (dirs or ()) if d]
+    for d in dirs:
+        for fn in (SAI_APK_NAME, "SAI.apk", "sai.apk"):
+            p = os.path.join(d, fn)
+            try:
+                if os.path.isfile(p) and sai_apk_ok(open(p, "rb").read()):
+                    return p
+            except OSError:
+                pass
+    if not dirs:
+        return ""
+    if get is None:
+        def get(u, timeout=60):
+            import urllib.request
+            req = urllib.request.Request(u, headers={"User-Agent": "CloudBlue-SAI"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+    dst_dir = dirs[0]
+    try:
+        os.makedirs(dst_dir, exist_ok=True)
+        b = get(SAI_APK_URL, 90)
+        if not sai_apk_ok(b):
+            lg("[realphone] SAI-4.5.apk tải về lệch SHA-256 — từ chối lưu")
+            return ""
+        dst = os.path.join(dst_dir, SAI_APK_NAME)
+        tmp = dst + ".tmp"
+        with open(tmp, "wb") as f:
+            f.write(b)
+        os.replace(tmp, dst)
+        return dst
+    except Exception as e:
+        lg(f"[realphone] chưa tải được SAI-4.5.apk: {e}")
+        return ""
 
 
 def magisk_apk_fetch(dirs, get=None, log=None) -> str:
@@ -3680,7 +3797,19 @@ class Dev:
             "echo ===TMP===; ls -la /data/local/tmp 2>/dev/null | head -n 40; "
             "echo ===DISPLAYS===; dumpsys display 2>/dev/null | grep -E 'mDisplayId=|DisplayDeviceInfo\\{|uniqueId=' | head -n 20; "
             "echo ===MOUNTS_SUS===; grep -iE 'magisk|ksu|apatch|overlay|zygisk|lsposed|frida|xposed' /proc/mounts 2>/dev/null | head -n 30; "
-            "echo ===NET_LISTEN===; grep ' 0A ' /proc/net/tcp /proc/net/tcp6 2>/dev/null | head -n 20"
+            "echo ===NET_LISTEN===; grep ' 0A ' /proc/net/tcp /proc/net/tcp6 2>/dev/null | head -n 20; "
+            "echo ===ROOT_CAP===; "
+            "echo \"su_path=$(command -v su 2>/dev/null || ls /system/xbin/su /sbin/su /vendor/bin/su 2>/dev/null | head -n 1)\"; "
+            "echo \"su_ver=$(su -v 2>/dev/null | head -n 1)\"; "
+            "echo \"su_id=$(su -c id 2>/dev/null | head -n 1)\"; "
+            "echo \"flash_locked=$(getprop ro.boot.flash.locked 2>/dev/null)\"; "
+            "echo ===BOX_MODEL_MECH===; "
+            "echo '--EM_PROPS--'; "
+            "getprop 2>/dev/null | grep -iE 'em\\.|emulat|ro\\.boot\\.em|phonefarm|mybox|cloudphone|deviceinfo|spoof|changer|ro\\.product\\.(model|brand|device|manufacturer|board)|ro\\.board\\.platform' | head -n 100; "
+            "echo '--BOX_APPS--'; "
+            "pm list packages -s 2>/dev/null | grep -iE 'box|farm|cloud|changer|spoof|device|emul|ulefone|p30|mybox|phone|settingpatch|spdbg' | head -n 60; "
+            "echo '--BOX_SVCS--'; "
+            "service list 2>/dev/null | grep -ivE 'android\\.|com\\.android\\.|com\\.google\\.|SurfaceFlinger|media\\.|audio|sensor|power|input|window|activity|package|mount|wifi|bluetooth|telecom|telephony|nfc|location|camera|drm|gatekeeper|keystore|vibrator|thermal|usb|display|battery|jobscheduler|alarm|notification|connectivity|network|trust|user|device_policy|account|content|clipboard|statusbar|wallpaper|overlay|input_method|accessibility|autofill|appops|permission|role|storagestats|diskstats|procstats|meminfo|cpuinfo|gfxinfo|dbinfo|usagestats|webviewupdate|shortcut|launcherapps|media_session|media_router|midi|print|search|uimode|vr|dreams|biometric|fingerprint|face|iris|textservices|textclassification|voiceinteraction|soundtrigger|backup|rollback|binarytransparency|reboot_readiness|stats|tracing|bugreport|incident|dropbox|recovery|system_update|otadexopt|pinner|blob_store|gamed|game' | head -n 60"
         )
         _, out = self._sh(cmd, timeout=35)
         return parse_deep_diag(out)
@@ -3690,9 +3819,10 @@ class Dev:
         _, out = self._sh(mute_status_cmd(sdk), timeout=30)
         return parse_mute_status(out)
 
-    def ensure_apk_installer(self, files_apk=None) -> list:
-        """14/12l · #168: Bảo đảm bộ cài gói APK (Package Installer / DocumentsUI / Files by Google) luôn bật
-        (kể cả khôi phục gói hệ thống lỡ bị gỡ user 0) và Chrome + trình quản lý tệp có quyền cài APK tải từ web."""
+    def ensure_apk_installer(self, files_apk=None, sai_apk=None) -> list:
+        """14/12l · #168 + 17/12r1 · C3: Bảo đảm bộ cài gói APK (Package Installer / DocumentsUI / Files by Google / SAI)
+        luôn bật (kể cả khôi phục gói hệ thống lỡ bị gỡ user 0), cài Files by Google & SAI (.apk/.xapk/.apks, có kiểm SHA-256),
+        và cấp quyền REQUEST_INSTALL_PACKAGES cho Chrome + trình quản lý tệp + SAI."""
         _, out_d = self._sh("pm list packages -d")
         dis = set(parse_pkgs(out_d))
         _, out_all = self._sh("pm list packages")
@@ -3720,6 +3850,20 @@ class Dev:
             if "com.google.android.apps.nbu.files" in parse_pkgs(out_after):
                 all_p.add("com.google.android.apps.nbu.files")
                 done.append("+install:nbu.files")
+        if sai_apk and os.path.isfile(sai_apk) and SAI_PKG not in all_p and self.install:
+            try:
+                _sai_ok = sai_apk_ok(open(sai_apk, "rb").read())
+            except OSError:
+                _sai_ok = False
+            if _sai_ok:
+                self._sh("settings put global verifier_verify_adb_installs 0")
+                self._sh("settings put global package_verifier_enable 0")
+                self.install(sai_apk)
+                self._sh("settings put global package_verifier_enable 1 2>/dev/null; true")
+                _, out_after_s = self._sh("pm list packages")
+                if SAI_PKG in parse_pkgs(out_after_s):
+                    all_p.add(SAI_PKG)
+                    done.append("+install:sai")
         present_src = [p for p in APK_INSTALL_SOURCES if p in all_p]
         if present_src:
             src_list = " ".join(present_src)
@@ -3744,7 +3888,7 @@ class Dev:
             done.append("install_sources:" + str(len(present_src)))
         return done
 
-    def prep(self, launcher_apk=None, files_apk=None) -> dict:
+    def prep(self, launcher_apk=None, files_apk=None, sai_apk=None) -> dict:
         """Chuẩn bị máy cho thuê (chạy lại nhiều lần vô hại)."""
         lock = self._get_lock()
 
@@ -3766,7 +3910,7 @@ class Dev:
         _, out_d0 = self._sh("pm list packages -d")
         for pkg in sorted((KEEP_VISIBLE | {LAUNCHER_PKG}) & set(parse_pkgs(out_d0))):
             self._sh(f"pm enable {pkg}")
-        self.ensure_apk_installer(files_apk=files_apk)
+        self.ensure_apk_installer(files_apk=files_apk, sai_apk=sai_apk)
 
         # 2. Launcher CloudBlue
         _, out_all = self._sh("pm list packages")
@@ -4205,7 +4349,7 @@ class Dev:
             "issues": issues,
         }
 
-    def fix_issues(self, issues, launcher_apk=None, files_apk=None) -> list:
+    def fix_issues(self, issues, launcher_apk=None, files_apk=None, sai_apk=None) -> list:
         """09/12: tự sửa các lỗi « Kiểm & Sẵn sàng » mà công cụ sửa được (issue_fix(...)["auto"]). KHÔNG gỡ app / xoá tài khoản /
         phá mã khoá. Trả danh sách việc đã làm."""
         txt = "\n".join(str(x) for x in (issues or ()))
@@ -4263,7 +4407,7 @@ class Dev:
             done.append(f"ẩn {len(h['disabled'])} app" + (" · hiện lại Magisk" if h.get("shown_icons") else "")
                         + (f" (không tắt được {len(h['failed'])})" if h["failed"] else ""))
         self._sh("settings put secure show_ime_with_hard_keyboard 1")
-        self.ensure_apk_installer(files_apk=files_apk)
+        self.ensure_apk_installer(files_apk=files_apk, sai_apk=sai_apk)
         return done
 
     def verify(self, baseline, keep=()) -> dict:

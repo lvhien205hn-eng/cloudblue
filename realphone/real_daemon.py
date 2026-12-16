@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121508 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121701 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3083,6 +3083,10 @@ def heartbeat():
         ap = autopause_tick(metrics.get("fill_pct"))
         if ap: metrics["autopause"] = ap
     except Exception as e: print("lỗi tự ngừng / nhận máy:", e)
+    try:                                                # 17/12r1 · C2: tình trạng các khe Box P30
+        _bm = (_real.get("box_metrics") if "_real" in globals() else None) or {}
+        if _bm: metrics["real_box"] = dict(_bm)
+    except Exception: pass
     body = {"id": NODE_ID, "cpu_total": cpu_t, "ram_total": round(ram_t, 1), "cap_cpu": round(c_cpu, 1), "cap_ram": round(c_ram, 1),
             "alloc_cpu": a_cpu, "alloc_ram": a_ram, "phones": len(st), "limit_pct": LIMIT_PCT, "metrics": metrics,
             "updated_at": now().isoformat()}
@@ -3433,7 +3437,50 @@ REAL_ON = _f("REAL", 1) > 0
 REAL_WIPE = _f("REAL_WIPE", 1) > 0
 REAL_KEEP = {x.strip() for x in str(CFG.get("REAL_KEEP") or "").split(",") if x.strip()}
 REAL_DIRS = ("DCIM", "Pictures", "Download", "Movies", "Music", "Documents", "Recordings", "Screenshots")
-_real = {"t": 0.0, "devs": {}, "bat": {}, "said": {}, "off": 0.0, "seen": {}, "seen_t": 0.0}
+REAL_BLOCK_SCAN_S = max(15.0, _f("REAL_BLOCK_SCAN_S", 60))
+REAL_BLOCK_LOG_F = os.path.join(HOME, "logs", "real-block.jsonl")
+_real = {"t": 0.0, "devs": {}, "bat": {}, "said": {}, "off": 0.0, "seen": {}, "seen_t": 0.0, "box_by_sr": {}, "box_metrics": {}}
+_real_st_cache = {"t": 0.0, "data": {}}
+try:
+    for _rbd in (os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "realphone")):
+        if os.path.isfile(os.path.join(_rbd, "real_block.py")) and _rbd not in sys.path:
+            sys.path.insert(0, _rbd)
+    import real_block
+except Exception:
+    real_block = None
+
+
+def _real_settings_data(force=False):
+    """17/12r1 · Đọc settings.data (đệm 60 giây) dùng chung cho real_block và real_boxes."""
+    now_t = time.time()
+    if not force and now_t - _real_st_cache["t"] < 60:
+        return _real_st_cache["data"]
+    try:
+        rows = sb("GET", "settings?id=eq.1&select=data") or []
+        d = (rows[0].get("data") if rows and isinstance(rows[0], dict) else None) or {}
+        if isinstance(d, dict):
+            _real_st_cache["data"] = d
+    except Exception:
+        pass
+    _real_st_cache["t"] = now_t
+    return _real_st_cache["data"]
+
+
+def real_block_cfg(force=False):
+    """17/12r1 · C1: Cấu hình settings.data.real_block (đệm 60 giây; chưa đặt = bật cả 3 nhóm)."""
+    d = _real_settings_data(force=force)
+    raw = d.get("real_block") if isinstance(d, dict) else None
+    _rbm = globals().get("real_block")
+    if _rbm is not None:
+        return _rbm.normalize_cfg(raw)
+    return {"on": True, "cats": {"shop": True, "social": True, "gamble": True}, "extra": [], "allow": [], "dns": ""}
+
+
+def real_boxes_cfg(force=False):
+    """17/12r1 · C2: Danh sách cấu hình box từ settings.data.real_boxes (đệm 60 giây)."""
+    d = _real_settings_data(force=force)
+    raw = d.get("real_boxes") if isinstance(d, dict) else None
+    return raw if isinstance(raw, list) else []
 try:
     for _rld in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"), os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "windows"), os.path.dirname(os.path.abspath(__file__))):
         if os.path.isfile(os.path.join(_rld, "reallan.py")) and _rld not in sys.path:
@@ -3546,6 +3593,14 @@ def real_tick():
             m = re.search(r"level:\s*(\d+)", out)
             _real["bat"][sr] = (int(m.group(1)) if m else None, time.time())
     bat = lambda sr: (_real["bat"].get(sr) or (None, 0))[0]
+    if _rlm is not None and hasattr(_rlm, "resolve_box_slots"):
+        try:
+            seen_b = {sr: dict(v, battery=bat(sr)) for sr, v in seen.items()}
+            bres = _rlm.resolve_box_slots(boxes_cfg=real_boxes_cfg(), seen_devs=seen_b, db_devs=devs, node_id=NODE_ID)
+            _real["box_by_sr"] = bres.get("by_serial") or {}
+            _real["box_metrics"] = bres.get("metrics") or {}
+        except Exception as e:
+            print("   máy thật: lỗi tính khe box:", e)
     if seen:
         rows = [{"node": NODE_ID, "serial": sr, "model": v["model"] or None, "battery": bat(sr), "state": v["state"], "last_seen": iso} for sr, v in seen.items()]
         try: sb("POST", "real_seen?on_conflict=node,serial", rows, {"Prefer": "resolution=merge-duplicates,return=minimal"})
@@ -3648,7 +3703,22 @@ def real_prepare(sr):
             if hasattr(dv_st, "optimize_game_stability"):
                 dv_st.optimize_game_stability()
                 _rbase_set(sr, stab_ver=getattr(realphone, "REAL_GAME_STAB_VER", "15.12a"))
+            # 17/12r1 · C3: bảo đảm Files by Google + SAI (.apk/.xapk/.apks) sẵn sàng đầu mỗi lượt thuê
+            if hasattr(dv_st, "ensure_apk_installer"):
+                try:
+                    dv_st.ensure_apk_installer(files_apk=real_files_apk(), sai_apk=real_sai_apk())
+                except TypeError:
+                    dv_st.ensure_apk_installer(files_apk=real_files_apk())
         except Exception as e: print("   máy thật: lỗi tối ưu chống văng game lúc giao máy:", e)
+    _rbm = globals().get("real_block")
+    if _rbm is not None:                                          # 17/12r1 · C1: đặt Private DNS (tuỳ chọn) khi giao máy thuê
+        try:
+            rbc = real_block_cfg()
+            if rbc.get("on") and rbc.get("dns"):
+                _rbm.apply_private_dns(lambda c, t=15: real_adb(sr, "shell", c, timeout=t)[:2], rbc["dns"])
+                _rl.setdefault("dns_set", {})[sr] = rbc["dns"]
+        except Exception as e:
+            print("   máy thật: lỗi đặt Private DNS lúc giao máy:", e)
 
 def real_wipe(sr):
     """Dọn máy sau khi khách trả: gỡ mọi app khách cài (pm list packages -3, trừ REAL_KEEP & NEVER_TOUCH) · xoá ảnh / video / file tải về · xoá dữ liệu
@@ -3664,6 +3734,13 @@ def real_wipe(sr):
     real_adb(sr, "shell", "rm -rf " + " ".join(f"/sdcard/{d}/*" for d in REAL_DIRS), timeout=120)
     for pk in ("com.android.chrome", "com.sec.android.app.sbrowser"):
         real_adb(sr, "shell", f"pm clear {pk}", timeout=30)
+    _rbm = globals().get("real_block")
+    if _rbm is not None:                                          # 17/12r1 · C1: trả Private DNS về mặc định khi khách trả máy
+        try:
+            _rbm.clear_private_dns(lambda c, t=15: real_adb(sr, "shell", c, timeout=t)[:2])
+            _rl.setdefault("dns_set", {}).pop(sr, None)
+        except Exception:
+            pass
     try:
         import realtools as _rt
         _rt.real_rootall_set(REAL_ROOTALL_F, sr, False)
@@ -3903,6 +3980,22 @@ def real_files_apk():
                 return fp
     return None
 
+
+def real_sai_apk():
+    """17/12r1 · C3: Đường dẫn SAI-4.5.apk (Split APKs Installer) trong kho-app (có kiểm SHA-256 ghim)."""
+    _rp = globals().get("realphone")
+    if _rp is None or not hasattr(_rp, "sai_apk_fetch"):
+        return None
+    dirs = [
+        os.path.join(HOME, "kho-app"),
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows", "kho-app"),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "windows", "kho-app"),
+    ]
+    try:
+        return _rp.sai_apk_fetch(dirs, log=print) or None
+    except Exception:
+        return None
+
 def _lch_gh_get(fn):
     """windows/<fn> từ GitHub: API contents?ref=main (Accept raw) rồi raw.githubusercontent (nhánh REPO_RAW, rồi main). Lỗi → None."""
     urls = [(f"https://api.github.com/repos/lvhien205hn-eng/cloudblue/contents/windows/{fn}?ref=main", {"Accept": "application/vnd.github.raw"})]
@@ -4100,11 +4193,15 @@ def _real_publish_check(d, sr):
           "battery": bat, "rented_by": rented_by, "in_kho": True, "has_baseline": bool(b.get("baseline")), "oem_unlock": oem,
           "romtool_ok": rt_ok, "rom_ok": rom_ok, "rom_dir": rom_dir}
     c = realphone.device_checklist(st)
+    _bx = (_real.get("box_by_sr") or {}).get(sr) or {}
+    _blkh = (_rl.get("blocked_hist") or {}).get(sr) or []
     info = {"v": 1, "node": NODE_ID, "model": model, "root": rs, "home": home, "bat": bat, "oem": oem, "rented_by": rented_by,
             "via": adb_via, "lan_ip": adb_lan_ip, "net_via": net_info.get("net_via") or "none",
             "eth0": net_info.get("eth0") or "", "eth_if": net_info.get("eth_if") or "", "wlan0": net_info.get("wlan0") or "",
             "adb_tcp_port": int(net_info.get("adb_tcp_port") or 0), "usb_state": net_info.get("usb_state") or "",
             "hw_board": net_info.get("hw_board") or "", "hw_bootloader": net_info.get("hw_bootloader") or "",
+            "box": _bx.get("box") or "", "slot": _bx.get("slot"), "slot_state": _bx.get("slot_state") or "",
+            "blocked": list(_blkh)[-5:],
             "pif_ok": bool(ist.get("ok")) if ist else None,
             "pif_ver": str(ist.get("pif_ver") or ""),
             "zygisk": bool(ist.get("zygisk")),
@@ -4198,6 +4295,15 @@ def _real_take_reqs(devs):
                     print(f"[máy thật] ✋ {sr}: khách thật đang thuê → không làm trắng máy"); continue
                 _rbase_set(sr, wipe_pending=True, wipe_dev=d["id"])
                 real_job(sr, "wipe", lambda d=d: real_do_wipe(d))
+            elif act == "blink":
+                if d.get("phone_id") or d.get("status") == "rented":
+                    print(f"[máy thật] ✋ {sr}: máy đang cho thuê → không nháy màn hình kiểm khe"); continue
+                def _do_blink(d=d, sr=sr):
+                    import realtools as _rt
+                    bx = (_real.get("box_by_sr") or {}).get(sr) or {}
+                    sl_lbl = f"#{bx['slot']}" if bx.get("slot") else (d.get("label") or sr[-6:])
+                    _rt.real_blink_run(lambda c, t=15: real_adb(sr, "shell", c, timeout=t)[1], slot_label=sl_lbl, secs=10)
+                real_job(sr, "blink", _do_blink)
 
 def real_bg_due(sr, t_now=None):
     """09/12n · hàm thuần: tới lượt đặt ảnh nền CloudBlue cho máy sr chưa (lần đầu → có)."""
@@ -4303,7 +4409,7 @@ def real_do_prep(d, sr):
     """Chuẩn bị máy lần đầu (hoặc sau khi admin bấm ✅ mà chưa có ảnh gốc) → lưu ảnh gốc → tự kiểm lên ✅ (nếu REAL_AUTO_READY=1) → ngủ đông."""
     dev = real_devobj(sr)
     _real_root(sr, dev)
-    r = dev.prep(launcher_apk=real_launcher_apk(), files_apk=real_files_apk())
+    r = dev.prep(launcher_apk=real_launcher_apk(), files_apk=real_files_apk(), sai_apk=real_sai_apk())
     _rbase_set(sr, baseline=r["baseline"], prepped=now().isoformat(), ready_ver="14.12m", port_ver="14.12m")
     lb = d.get("label") or sr
     print(f"[máy thật] ✓ chuẩn bị {lb}: tắt {len(r['disabled'])} app, màn chính {r['home'] or '?'}")
@@ -4402,13 +4508,21 @@ def real_do_wipe(d):
         r = dev.soft_wipe(base, keep=REAL_KEEP, shop_ssid=base.get("wifi_ssid") or None)
     if r.get("need_reboot") and allow_rb: _real_wait_boot(sr)
     if realphone.model_root_via_recovery(base.get("model") or ""): _real_root(sr, dev)
+    _rbm = globals().get("real_block")
+    if _rbm is not None:
+        try:
+            _rbm.clear_private_dns(lambda c, t=15: real_adb(sr, "shell", c, timeout=t)[:2])
+            _rl.setdefault("dns_set", {}).pop(sr, None)
+        except Exception:
+            pass
     lch_apk = real_launcher_apk()
     f_apk = real_files_apk()
-    dev.prep(launcher_apk=lch_apk, files_apk=f_apk)
+    s_apk = real_sai_apk()
+    dev.prep(launcher_apk=lch_apk, files_apk=f_apk, sai_apk=s_apk)
     v = dev.verify(base, keep=REAL_KEEP)
     if not v.get("ok") and v.get("issues"):
         try:
-            dev.fix_issues(v.get("issues"), launcher_apk=lch_apk, files_apk=f_apk)
+            dev.fix_issues(v.get("issues"), launcher_apk=lch_apk, files_apk=f_apk, sai_apk=s_apk)
             v = dev.verify(base, keep=REAL_KEEP)
         except Exception as fe:
             print(f"[máy thật] {lb}: lỗi tự sửa sau làm trắng: {fe!r}")
@@ -4906,6 +5020,34 @@ def real_auto_tick(seen, devs):
         if st == "new" and not d.get("phone_id") and b.get("baseline") and REAL_AUTO_READY and not _wait_root and _rl.get("rooting") != sr and b.get("ready_ver") != "14.12m":
             _rl["prep_try"][sr] = time.time()
             real_job(sr, "prep", lambda d=d, sr=sr: real_do_prep(d, sr)); continue
+        # 17/12r1 · C1: Quét định kỳ ứng dụng bị chặn trên máy đang thuê mỗi REAL_BLOCK_SCAN_S (60s) + đồng bộ Private DNS
+        _rbm = globals().get("real_block")
+        if _is_rented and _rbm is not None and _rl.get("rooting") != sr and time.time() - _rl.setdefault("blk_t", {}).get(sr, 0) >= REAL_BLOCK_SCAN_S:
+            _rl["blk_t"][sr] = time.time()
+            def _do_rblock(d=d, sr=sr, _rbm=_rbm):
+                rbc = real_block_cfg()
+                sh_b = lambda c, t=25: real_adb(sr, "shell", c, timeout=t)[:2]
+                lb_b = d.get("label") or sr
+                res_b = _rbm.scan_and_remove(sh_b, cfg=rbc, log_path=REAL_BLOCK_LOG_F, serial=sr, label=lb_b)
+                want_dns = rbc.get("dns", "") if rbc.get("on") else ""
+                prev_dns = _rl.setdefault("dns_set", {}).get(sr, "")
+                if want_dns != prev_dns:
+                    if want_dns:
+                        _rbm.apply_private_dns(sh_b, want_dns)
+                    else:
+                        _rbm.clear_private_dns(sh_b)
+                    _rl["dns_set"][sr] = want_dns
+                rem = res_b.get("removed") or []
+                if rem:
+                    hist = _rl.setdefault("blocked_hist", {})
+                    hist[sr] = _rbm.update_blocked_history(hist.get(sr), rem, limit=5)
+                    _rl.setdefault("chk_t", {}).pop(sr, None)
+                    _rl.setdefault("chk_last", {}).pop(sr, None)
+                    pkgs_s = ", ".join(f"{x['pkg']} ({x['cat']})" for x in rem[:5])
+                    print(f"[máy thật] 🚫 {lb_b}: đã gỡ/tắt {len(rem)} app bị chặn: {pkgs_s}")
+                    if real_said("rblk:" + sr, 600):
+                        notify(f"🚫 <b>{NODE_ID}</b> · Máy thật <b>{lb_b}</b>: tự gỡ {len(rem)} ứng dụng bị chặn — {pkgs_s}.")
+            real_job(sr, "rblock", _do_rblock); continue
         # 05/12 · F: root toàn máy — máy đang thuê có cờ → thêm policy ALLOW cho app mới cài mỗi vòng (~30 giây) — Magisk 31.1 từ chối im lặng uid chưa có policy, không hỏi app
         if st == "rented" and d.get("phone_id") and time.time() - _rl["rootall_t"].get(sr, 0) >= 25:
             try:
