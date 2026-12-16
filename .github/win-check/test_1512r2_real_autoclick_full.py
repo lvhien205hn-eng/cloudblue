@@ -170,7 +170,7 @@ with tempfile.TemporaryDirectory() as td:
     sm.state_write({"running": {"ver": "15/12r2", "start": int(__import__("time").time()), "auto": True, "pid": 99999991}})
     blk_other = sm.state_begin()
 ck("2h. sua-may-that.py VER == '15/12r2' & state_begin() cho phép nhận bàn giao từ tiến trình cha (os.getppid) nhưng vẫn chặn tiến trình lạ",
-   sm.VER == "15/12r2" and ok_ppid is True and blk_other is False, (sm.VER, ok_ppid, blk_other))
+   bool(re.fullmatch(r"15/12r\d+", str(sm.VER))) and ok_ppid is True and blk_other is False, (sm.VER, ok_ppid, blk_other))
 
 
 print("\n== 3. Kiểm thử đồng bộ App Android ==")

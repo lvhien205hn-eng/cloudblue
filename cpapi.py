@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121507 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121509 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -247,6 +247,58 @@ def maint():
 def maint_text():
     m = maint()
     return "Hệ thống đang bảo trì" + (": " + m["maint_msg"] if m.get("maint_msg") else "") + ". Vui lòng quay lại sau."
+
+
+# 15/12h · 🚫 Chặn Mạng xã hội · Trung tâm mua sắm · Game cờ bạc (cbblock.py)
+_CBBLOCK_MOD = [None]
+_CBBLOCK_POL = {"t": 0.0, "v": None}
+def _load_cbblock():
+    if _CBBLOCK_MOD[0] is not None:
+        return _CBBLOCK_MOD[0] or None
+    for d in (os.path.dirname(os.path.abspath(__file__)), HOME, os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows")):
+        if d and os.path.isfile(os.path.join(d, "cbblock.py")):
+            if d not in sys.path: sys.path.insert(0, d)
+            try:
+                import cbblock as _cbb
+                _CBBLOCK_MOD[0] = _cbb
+                return _cbb
+            except Exception:
+                pass
+    _CBBLOCK_MOD[0] = False
+    return None
+
+def _block_policy():
+    cbb = _load_cbblock()
+    if not cbb: return {"on": False}
+    now = time.time()
+    if _CBBLOCK_POL["v"] is not None and now - _CBBLOCK_POL["t"] < 60:
+        return _CBBLOCK_POL["v"]
+    pol = cbb.load_policy_cache(HOME, CFG)
+    if str(CFG.get("CB_BLOCK", "")).strip().lower() not in ("0", "false", "no", "off"):
+        try:
+            rs = sb_get("/rest/v1/settings?id=eq.1&select=data")
+            if rs and isinstance(rs[0], dict) and isinstance(rs[0].get("data"), dict) and "app_block" in rs[0]["data"]:
+                pol = cbb.normalize_policy(rs[0]["data"].get("app_block"))
+                cbb.save_policy_cache(pol, HOME)
+        except Exception:
+            pass
+    _CBBLOCK_POL["v"] = pol; _CBBLOCK_POL["t"] = now
+    return pol
+
+def _block_check_pkg(pkg):
+    cbb = _load_cbblock()
+    if not cbb: return False, "", ""
+    return cbb.check_package(pkg, _block_policy())
+
+def _block_check_url(link):
+    cbb = _load_cbblock()
+    if not cbb: return False, "", ""
+    return cbb.check_url(link, _block_policy())
+
+def _block_check_apk(path, name=""):
+    cbb = _load_cbblock()
+    if not cbb: return False, "", "", ""
+    return cbb.inspect_apk_file(path, name, _block_policy())
 
 
 _ucache, _pcache = {}, {}
@@ -1790,6 +1842,14 @@ def deliver(port, path, name, jid=None):
         if e2 and ext in ("", "bin", "zip", "tmp", "download"): name = (name.rsplit(".", 1)[0] if ext else name) + "." + e2; ext = e2
     tmp = "/tmp/cpup_" + secrets.token_hex(6) + ("." + ext if ext else "")   # adb install bắt buộc tên file đuôi .apk
     try:
+        if ext in ("apk", "apks", "xapk", "apkm"):
+            blk, _cat, rsn, _bpk = _block_check_apk(path, name)
+            if blk: raise RuntimeError("⛔ " + rsn)
+        else:
+            cbb = _load_cbblock()
+            if cbb:
+                blk, _cat, rsn = cbb.check_filename(name, _block_policy())
+                if blk: raise RuntimeError("⛔ " + rsn)
         if isinstance(port, RealSerial):                      # 05/12: máy thật cài / đẩy thẳng từ máy chủ, không dùng docker
             if ext in ("apk", "apks", "xapk", "apkm"):
                 if jid: JOBS[jid]["msg"] = "Đang cài ứng dụng…"
@@ -4083,6 +4143,8 @@ class H(BaseHTTPRequestHandler):
         if act == "url" and self.command == "POST":
             link = str(self.jbody().get("url") or "").strip()
             if not re.match(r"^https?://\S+$", link) or len(link) > 2000: return self.send_json(400, {"error": "Link phải bắt đầu bằng http:// hoặc https://"})
+            blk, cat, rsn = _block_check_url(link)
+            if blk: return self.send_json(403, {"error": "⛔ " + rsn, "blocked": True, "category": cat})
             r = shell(port, MAIN_SH + "am start $D -a android.intent.action.VIEW -d " + shlex.quote(link), 20)
             return self.send_json(200, {"ok": True, "out": out(r)[-200:]})
 
@@ -4507,6 +4569,8 @@ class H(BaseHTTPRequestHandler):
         if act == "play" and self.command == "POST":           # mở trang app trên Google Play trong máy (Chrome, Firefox…)
             pkg = str(self.jbody().get("pkg") or "")
             if not re.match(r"^[A-Za-z][\w]*(\.[A-Za-z_][\w]*)+$", pkg): return self.send_json(400, {"error": "Tên app không hợp lệ."})
+            blk, cat, rsn = _block_check_pkg(pkg)
+            if blk: return self.send_json(403, {"error": "⛔ " + rsn, "blocked": True, "category": cat})
             r = shell(port, MAIN_SH + "am start $D -a android.intent.action.VIEW -d " + shlex.quote("market://details?id=" + pkg), 20)
             return self.send_json(200, {"ok": True})
 
@@ -4541,6 +4605,9 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(200, dict(j, max=clone_cap(port), ram=ram, safe=clone_safe(ram) if ram > 0 else None))
             b = self.jbody(); pkg = str(b.get("pkg") or "")
             if not PKG.match(pkg): return self.send_json(400, {"error": "Tên ứng dụng không hợp lệ."})
+            if not b.get("remove"):
+                blk, cat, rsn = _block_check_pkg(pkg)
+                if blk: return self.send_json(403, {"error": "⛔ " + rsn, "blocked": True, "category": cat})
             if b.get("remove"):
                 for l in out(shell(port, LU, 20)).splitlines():
                     if len(l.split()) == 2: shell(port, f"pm uninstall --user {l.split()[1]} {shlex.quote(pkg)}", 60)
@@ -4724,6 +4791,10 @@ class H(BaseHTTPRequestHandler):
             pkg = str(self.jbody().get("pkg") or "")
             if not PKG.match(pkg): return self.send_json(400, {"error": "Tên ứng dụng không hợp lệ."})
             if act == "launch":                               # mở TOÀN MÀN (Android 10+: không bật thành cửa sổ nổi) → game cần ngang tự xoay ngang
+                blk, cat, rsn = _block_check_pkg(pkg)
+                if blk:
+                    shell(port, f"am force-stop {pkg}; pm uninstall --user 0 {pkg} >/dev/null 2>&1; pm disable-user --user 0 {pkg} >/dev/null 2>&1; true", 20)
+                    return self.send_json(403, {"error": "⛔ " + rsn, "blocked": True, "category": cat})
                 r = shell(port, f"{FULLSCREEN_SH}C=$(cmd package resolve-activity --brief {pkg} 2>/dev/null | tail -n 1); "   # android/… = hộp chọn (app có 2 màn mở) → monkey
                                 f"case \"$C\" in android/*) monkey -p {pkg} -c android.intent.category.LAUNCHER 1 ;; */*) am start $W {AS_ICON} -n \"$C\" ;; "
                                 f"*) monkey -p {pkg} -c android.intent.category.LAUNCHER 1 ;; esac", 20)
@@ -4738,6 +4809,11 @@ class H(BaseHTTPRequestHandler):
             name = safe_name(q.get("name", ""))
             total, off = int(q.get("total") or 0), int(q.get("off") or 0)
             if total <= 0 or total > MAX_FILE: return self.send_json(400, {"error": "File rỗng hoặc lớn hơn 4GB."})
+            if off == 0:
+                cbb = _load_cbblock()
+                if cbb:
+                    blk, cat, rsn = cbb.check_filename(name, _block_policy())
+                    if blk: return self.send_json(403, {"error": "⛔ " + rsn, "blocked": True, "category": cat})
             path = os.path.join(UP_DIR, f"{pid}_{upid}.part")
             if off == 0:                         # dọn file tải dở bị bỏ quá 6 giờ
                 for f in os.listdir(UP_DIR):
@@ -4761,6 +4837,8 @@ class H(BaseHTTPRequestHandler):
         if act == "fromurl" and self.command == "POST":
             link = str(self.jbody().get("url") or "").strip()
             if not re.match(r"^https?://\S+$", link) or len(link) > 2000: return self.send_json(400, {"error": "Link phải bắt đầu bằng http:// hoặc https://"})
+            blk, cat, rsn = _block_check_url(link)
+            if blk: return self.send_json(403, {"error": "⛔ " + rsn, "blocked": True, "category": cat})
             jid = new_job(me["uid"], link[-60:])
             def work(j):
                 path, name = download(link, j)

@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121507 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121509 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        15/12h — 🚫 #195/#196/#197 HỆ THỐNG CHẶN MẠNG XÃ HỘI · TRUNG TÂM MUA SẮM · GAME CỜ BẠC (CHỐNG LÀM VIỆC PHẠM PHÁP): thêm mô-đun độc lập windows/cbblock.py (chặn FB/Messenger/TikTok/Instagram/Threads/X/Zalo/Telegram/WhatsApp..., Shopee/Lazada/Tiki/Sendo/Temu/Shein/AliExpress..., Sunwin/Go88/789Club/HitClub/Rikvip/Kubet/Jun88/Tài Xỉu/Nổ Hũ/Casino..., bảo vệ tuyệt đối game hợp lệ & hệ thống) · cpapi chặn cài APK/XAPK (soi AndroidManifest.xml + tên file), chặn link, chặn mở CH Play / mở app / clone app cấm · phonectl block + cloudphoned _bg_block tự gỡ app cấm (cả mọi hồ sơ clone), xoá APK cấm trong Download & chặn tên miền bằng /system/etc/hosts bind-mount (SELinux system_file) · bật mặc định và chỉnh được trên web Admin (settings.data.app_block).
 #        15/12g — 🔒 #192 TÁCH BIỆT HOÀN TOÀN CLOUD PHONE & CLOUD THẬT · TRẢ CLOUD PHONE VỀ BẢN SẠCH 14/12c/e: khôi phục cloudphoned.py + bluestream.py (14/12c) + cpapi.py + panel.py (14/12e) sạch 100% không còn code Máy Thật, bỏ toàn bộ file máy thật (reallan/realphone/realtools/bang-may-that/cai-may-that) khỏi sua-tat-ca.py của Cloud Phone, cô lập follow_cands/first_pick của Cloud Phone không bao giờ theo máy chủ Máy Thật (engine=none/channel=real); máy chủ Máy Thật (EMU=none) tự chuyển sang kênh riêng realphone/sua-may-that.py.
 #        14/12c — 🚀 #148 SIÊU MƯỢT 0 TRỄ · NÉT TỐI ĐA · DÙNG VPS NHÀ h1 BỎ r1 · QUẢN LÝ & ĐẾM BĂNG THÔNG 1.1.1.1: cbrtc 14.12c (sửa lỗi timer Windows làm tràn ss.q ở 04:14:38 · lô 6 gói · rải khung khoá 28 ms / 55 Mbps · đo dbytes/turn_src đếm 1.1.1.1) · bluestream 14/12c (Tự động UDP mở Full HD 1920 / máy thật 2K 2560 & 12 Mbps hết mờ 592p · playout-delay 0,20 ms Wi-Fi / 10,35 ms 4G · khởi đầu Wi-Fi 3500 kbps · nhảy UDP 5000/8000 kbps · dò lên nhanh ×1,35/2.5s · NVENC spatial-aq · đồng bộ & tự dừng băng thông 1.1.1.1 từ Admin) · vnrelay 14/12c (hỗ trợ UDP/TURN trạm nhà h1 cho cả máy cùng LAN) · cpapi 14/12c (admin/cf-turn lưu mã kín vào cloud_relay id=99 + kiểm thử 1.1.1.1) · Web play.html web-3.62 (đệm 35/70 ms · chạm 4 ms / 250 Hz · 2K ≥ 2560px) · App Android ZeroPlayoutDelay
 #        14/12b — 🚀 #145/#146 ĐO THẬT TRÊN S25 ULTRA 5G → 4G/5G MƯỢT NHƯ WI-FI: cbrtc 14.12b (rải khung khoá I-frame êm ≤ 35 Mbps lô 2 gói, diệt vòng xoáy congPLI hạ về 180 kbps) · bluestream 14/12b (bật UDP xong nhảy ngay 3500/4800 kbps hết 12 giây đầu 15 FPS · playout-delay 10,50 ms · dò lên nhanh ×1,28/3s & thoát sớm giữ trần sau 15 giây sạch) · App Android (LowLatencyDecoding diệt đệm 10 khung Qualcomm · GATHER_CONTINUALLY · bỏ LAN trên 4G/5G · ưu tiên WSS r1 VN · chuyển UDP ở khung đầu · lùi ALL tức thì khi relay lỗi)
@@ -401,7 +402,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "15/12g"
+VER = "15/12h"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -428,25 +429,27 @@ FILES = [("cloudphoned.py", "cloudphoned.py", "cloudphoned bản 10/12z", "cloud
          ("windows/phonectl.py", "phonectl.py", 'PCTL_SUB = "10/12j"', None),
          ("cpapi.py", "cpapi.py", "cpapi bản 10/12j", "cpapi"),
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
-         ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None)]              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
+         ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None),               # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
+         ("windows/cbblock.py", "cbblock.py", 'CBBLOCK_VER = "15/12h"', "cpapi")]          # 15/12h · file MỚI (chặn MXH · mua sắm · cờ bạc) — cài kèm cpapi
 #              # 03/12k · file MỚI (thay VPS trung chuyển bằng SSH) — cài kèm cpapi, xem NEW_WITH
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
-MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule("),
+MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(", "def _block_check_apk("),
         "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive("),
-        "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _is_real_node_row(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all("),
+        "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def _is_real_node_row(", "def _bg_block(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all("),
         "panel.py": ("def ask_identity(", "def handoff_admin("),
-        "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan("),
+        "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan(", "def cmd_block("),
         "pcrelay.py": ("self.adm_told", "def _recheck("),
         "vnrelay.py": ('VNRELAY_VER = "', "def udp_port("),
         "vpsrelay.py": ("def bootstrap(", "def chk_params(", "def clean("),
-        "maythat.py": ("def check_all(", "def plan_of(", "def list_devs(")}
+        "maythat.py": ("def check_all(", "def plan_of(", "def list_devs("),
+        "cbblock.py": ("def check_package(", "def check_domain(", "def check_url(", "def inspect_apk_file(", "def enforce_device(")}
 GEN_RX = re.compile(rb"cb-gen:\s*(\d{8,12})")
 def gen_of(data):
     """Số đời ghi trong file máy chủ (dòng "cb-gen: <số>") — file cũ chưa có dòng này = 0."""
     m = GEN_RX.search(data or b"")
     return int(m.group(1)) if m else 0
-NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py", "vpsrelay.py": "cpapi.py", "maythat.py": "cpapi.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
+NEW_WITH = {"pcrelay.py": "bluestream.py", "vnrelay.py": "cloudphoned.py", "vpsrelay.py": "cpapi.py", "maythat.py": "cpapi.py", "cbblock.py": "cpapi.py"}       # file mới chưa từng có trên máy chủ: vẫn cài nếu máy chủ có file đi cùng (pcrelay.py là 1 phần của bluestream.py)
 MARK_RUN = {"cloudphoned": "cloudphoned bản 10/12z", "bluestream": "bản 06/12g: lệnh tại chỗ cho bộ nén", "cpapi": "cpapi bản 10/12j"}   # dòng khởi động của bản mới (trong nhật ký)
 SVC_RX = {"cloudphoned": r"cloudphoned\.py\W*$", "bluestream": r"bluestream\.py\W*$", "cpapi": r"cpapi\.py\W*$"}
 SVC_LOG = {"cloudphoned": "cloudphoned.log", "bluestream": "phat-hinh.log", "cpapi": "cpapi.log"}

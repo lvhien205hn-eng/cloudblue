@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121507 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121509 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -1877,7 +1877,7 @@ def sw_info():
     tu, iv = sw_tune(st)
     return {"ver": st.get("ver"), "at": st.get("at"), "upd": bool(st.get("upd")), "ok": bool(st.get("ok")), "auto": bool(st.get("auto")),
             "run": sw_running(st), "last": last, "cpd": CPD_VER, "follow": FOLLOW_ON, "first": True, "win": WIN, "tune": tu, "inv": iv,
-            "home": home_info(), "brand": brand_info(), "feat": (_small(st.get("feat"), 700) if isinstance(st.get("feat"), dict) else None), "channel": "cloud"}   # 03/12h: công tắc chức năng · 15/12g: tách kênh cloud/real
+            "home": home_info(), "brand": brand_info(), "block": block_info(), "feat": (_small(st.get("feat"), 700) if isinstance(st.get("feat"), dict) else None), "channel": "cloud"}   # 03/12h: công tắc chức năng · 15/12g: tách kênh cloud/real · 15/12h: chặn app/MXH/cờ bạc
 
 # 03/12b · 🏠 CLOUDBLUE HOME (màn hình chính riêng trong máy khách) + 🔒 tách ổ chung của giả lập + 🔎 quét nhãn giả lập:
 #   công tắc web admin settings.data.launcher_on:
@@ -1980,6 +1980,50 @@ def home_info(now=None):
             d.update({k: j.get(k) for k in ("at", "all", "n", "ok", "ver", "sh_ok", "sh_bad", "skip", "lbl_bad", "lbl", "why")})   # 03/12j: + lý do từng máy chưa tách / chưa ẩn được
     except Exception: pass
     return d
+
+BLOCK_ST_F = os.path.join(HOME, "logs", "cbblock-status.json")
+def _load_cbblock():
+    for d in (os.path.dirname(os.path.abspath(__file__)), HOME, os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows")):
+        if d and os.path.isfile(os.path.join(d, "cbblock.py")):
+            if d not in sys.path: sys.path.insert(0, d)
+            try:
+                import cbblock as _cbb
+                return _cbb
+            except Exception:
+                return None
+    return None
+
+def _bg_block():
+    """15/12h · 🚫 Đồng bộ chính sách chặn (settings.data.app_block) & thực thi trên mọi Cloud Phone đang chạy."""
+    cbb = _load_cbblock()
+    if not cbb: return
+    try:
+        site = (sb("GET", "settings?id=eq.1&select=data") or [{}])[0].get("data") or {}
+        raw = site.get("app_block") if isinstance(site, dict) else None
+    except Exception:
+        raw = None
+    pol = cbb.normalize_policy(raw) if raw is not None else cbb.load_policy_cache(HOME, CFG)
+    if str(CFG.get("CB_BLOCK", "")).strip().lower() in ("0", "false", "no", "off"):
+        pol["on"] = False
+    cbb.save_policy_cache(pol, HOME)
+    if emu_none(): return
+    try:
+        r = subprocess.run(["python3", PHONECTL, "block", "--all", "--quiet"], capture_output=True, text=True, timeout=300)
+        for ln in ((r.stdout or "") + (r.stderr or "")).splitlines():
+            if ln.strip().startswith(("🚫", "CBBLOCK_KQ")):
+                if '"removed": 0' not in ln or '"dl_removed": 0' not in ln:
+                    print("[block]", ln.strip()[:220])
+    except Exception as e:
+        print("lỗi canh chặn app:", e)
+
+def block_info(now=None):
+    """Tình trạng chặn MXH / mua sắm / cờ bạc báo lên web admin (metrics.sw.block)."""
+    try:
+        with open(BLOCK_ST_F, encoding="utf-8") as h: j = json.load(h)
+        if (now or time.time()) - float(j.get("at", 0)) < 1800:
+            return {k: j.get(k) for k in ("at", "ver", "on", "n", "hosts_ok", "removed", "dl_removed")}
+    except Exception: pass
+    return None
 def brand_info(now=None):
     """Kết quả brandscan cho web admin (metrics.sw.brand) — chỉ báo trong 3 ngày sau khi quét, cắt gọn ≤ ~9 KB."""
     try:
@@ -5156,6 +5200,8 @@ if __name__ == "__main__":
             bg_job("wpall", _bg_wp_all)
         if WIN and not emu_none() and n % 8 == 5:              # 03/12b · ~2 phút: 🏠 CloudBlue Home (công tắc web, canh khách đổi / gỡ) + 🔎 quét nhãn giả lập
             bg_job("home", _bg_home)
+        if WIN and not emu_none() and (n == 2 or n % 8 == 7):  # 15/12h · ~2 phút: 🚫 chặn MXH · mua sắm · cờ bạc (gỡ app + /etc/hosts)
+            bg_job("block", _bg_block)
         if not emu_none() and n % 20 == 9:                     # 28/11f · ~5 phút: 🧹 tự dọn máy kẹt (SQL v71) + 💤 máy không mở N ngày + 🕒 đồng hồ lệch
             bg_job("clean", _bg_clean)
         alive_mark()                        # 28/11f: mốc "máy chủ còn chạy" (máy chủ tắt bao lâu thì không tính vào thời gian máy không dùng)

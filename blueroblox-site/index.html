@@ -4729,6 +4729,26 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
       </select>
       <div class="hint" id="nmg-home-st" role="status"></div>
     </div>
+    <div class="nmg-home" id="nmg-blk-box" style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08)">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="nmg-blk-on" checked><span><b>🚫 Chặn Mạng xã hội · Mua sắm · Game cờ bạc</b> <span class="hint">(chống dùng máy làm việc phạm pháp — chặn cài APK, tự gỡ app &amp; chặn tên miền trên cả Cloud Phone lẫn Cloud Thật · mặc định BẬT)</span></span></label>
+      <div id="nmg-blk-cats" style="display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 4px 22px;font-size:12.5px">
+        <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="nmg-blk-social" checked><span>📱 Mạng xã hội (FB, TikTok, IG, Zalo, Telegram, X…)</span></label>
+        <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="nmg-blk-shop" checked><span>🛒 Mua sắm / TMĐT (Shopee, Lazada, Tiki, Sendo, Temu…)</span></label>
+        <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="nmg-blk-gambling" checked><span>🎰 Game cờ bạc / cá cược (Sunwin, Go88, Kubet, Tài Xỉu…)</span></label>
+        <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="nmg-blk-hosts" checked><span>🌐 Chặn web / tên miền (/etc/hosts)</span></label>
+      </div>
+      <details style="margin:4px 0 4px 22px">
+        <summary style="cursor:pointer;font-size:12.5px;opacity:.85">⚙ Tuỳ chỉnh thêm gói / tên miền chặn &amp; danh sách ngoại lệ</summary>
+        <div style="display:grid;gap:6px;margin-top:6px">
+          <input class="in" id="nmg-blk-epkg" placeholder="Thêm tên gói cần chặn (vd: com.example.bad, cách nhau bởi dấu phẩy)" aria-label="Thêm gói chặn">
+          <input class="in" id="nmg-blk-edom" placeholder="Thêm tên miền cần chặn (vd: example.bet, cách nhau bởi dấu phẩy)" aria-label="Thêm tên miền chặn">
+          <input class="in" id="nmg-blk-apkg" placeholder="Ngoại lệ KHÔNG chặn — tên gói (vd: com.example.game)" aria-label="Gói ngoại lệ">
+          <input class="in" id="nmg-blk-adom" placeholder="Ngoại lệ KHÔNG chặn — tên miền" aria-label="Tên miền ngoại lệ">
+          <div><button class="btn ghost" type="button" id="nmg-blk-save" style="padding:5px 12px;font-size:12.5px">💾 Lưu cấu hình chặn</button></div>
+        </div>
+      </details>
+      <div class="hint" id="nmg-blk-st" role="status" style="margin-left:22px"></div>
+    </div>
     <div id="nmg-rl" hidden>
       <label class="nmg-auto"><input type="checkbox" id="rl-on"><span><b>🛰 VPS trung chuyển trong nước</b>: <span id="rl-st">đang đọc…</span> <span class="hint">(chung cho mọi máy chủ · máy chủ tự cài / tự đổi theo trong ≤ 30 phút · cần bản 30/11a)</span></span></label>
       <div class="rl-tok"><input class="in" id="rl-tok" type="password" autocomplete="new-password" spellcheck="false" placeholder="Mã FRP mới — chỉ nhập khi VPS vừa đổi mã" aria-label="Mã FRP mới"><button class="btn ghost" type="button" id="rl-save">Lưu mã</button></div>
@@ -12821,6 +12841,7 @@ function nmgRender() {
   if (document.activeElement !== $("nmg-soak")) $("nmg-soak").value = +nu.soak_min >= 5 ? +nu.soak_min : 20;
   $("nmg-auto").checked = nu.auto !== false;
   nmgHomeRender();
+  nmgBlockRender();
   vraRender();
 }
 /* web-3.17 (03/12) · 🏠 GIAO DIỆN CLOUDBLUE TRONG MÁY KHÁCH + 🔒 mỗi máy chỉ thấy dữ liệu của mình: settings.data.launcher_on =
@@ -12860,6 +12881,63 @@ function nmgSaveHome() {
       : v === "new" ? "Đã bật cho MÁY MỚI — máy khách mua / đổi từ bây giờ có giao diện mới, máy cũ giữ nguyên."
       : v === "boot" ? "Đã bật: máy mua mới, đổi Android hoặc khởi động lại từ bây giờ đều chạy giao diện mới; máy cũ đang chạy giữ nguyên."
       : v === "remove" ? "Máy chủ sẽ gỡ khỏi mọi máy trong khoảng 2 phút." : "Đã tắt — máy đã cài giữ nguyên, máy chủ thôi cài / canh.").then(nmgHomeRender, nmgHomeRender);
+}
+/* web-3.71 (15/12h · #195/#196/#197) · 🚫 CHẶN MẠNG XÃ HỘI · MUA SẮM · GAME CỜ BẠC (settings.data.app_block) */
+function blockPolicy() {
+  const r = SITE && SITE.app_block;
+  if (r === false) return { on: false, social: true, shop: true, gambling: true, hosts: true, extra_pkgs: [], extra_domains: [], allow_pkgs: [], allow_domains: [] };
+  const d = (r && typeof r === "object") ? r : {};
+  return {
+    on: d.on !== false,
+    social: d.social !== false,
+    shop: d.shop !== false,
+    gambling: d.gambling !== false,
+    hosts: d.hosts !== false,
+    extra_pkgs: Array.isArray(d.extra_pkgs) ? d.extra_pkgs : [],
+    extra_domains: Array.isArray(d.extra_domains) ? d.extra_domains : [],
+    allow_pkgs: Array.isArray(d.allow_pkgs) ? d.allow_pkgs : [],
+    allow_domains: Array.isArray(d.allow_domains) ? d.allow_domains : []
+  };
+}
+function nmgBlockRender() {
+  const onEl = $("nmg-blk-on"), st = $("nmg-blk-st"); if (!onEl || !st) return;
+  const p = blockPolicy();
+  onEl.checked = !!p.on;
+  if ($("nmg-blk-social")) $("nmg-blk-social").checked = !!p.social;
+  if ($("nmg-blk-shop")) $("nmg-blk-shop").checked = !!p.shop;
+  if ($("nmg-blk-gambling")) $("nmg-blk-gambling").checked = !!p.gambling;
+  if ($("nmg-blk-hosts")) $("nmg-blk-hosts").checked = !!p.hosts;
+  if ($("nmg-blk-cats")) $("nmg-blk-cats").style.opacity = p.on ? "1" : ".45";
+  const setVal = (id, arr) => { const e = $(id); if (e && document.activeElement !== e) e.value = (arr || []).join(", "); };
+  setVal("nmg-blk-epkg", p.extra_pkgs); setVal("nmg-blk-edom", p.extra_domains);
+  setVal("nmg-blk-apkg", p.allow_pkgs); setVal("nmg-blk-adom", p.allow_domains);
+  let n = 0, hOk = 0, rem = 0, dl = 0, srv = 0;
+  for (const x of (typeof NODES !== "undefined" && NODES) || []) {
+    const b = x.metrics && x.metrics.sw && x.metrics.sw.block;
+    if (!b || typeof b !== "object" || !b.at) continue;
+    srv++; n += +b.n || 0; hOk += +b.hosts_ok || 0; rem += +b.removed || 0; dl += +b.dl_removed || 0;
+  }
+  if (!p.on) { st.textContent = "Đang TẮT — máy chủ sẽ gỡ chặn /etc/hosts trong ≤ 2 phút."; return; }
+  const parts = ["Đang BẬT (áp dụng toàn hệ thống Cloud Phone & Cloud Thật trong ≤ 2 phút)."];
+  if (srv) parts.push(`Đã đồng bộ ${srv} máy chủ · ${n} máy đang canh (${hOk} máy chặn /etc/hosts` + (rem ? ` · vừa gỡ ${rem} app cấm` : "") + (dl ? ` · xoá ${dl} APK cấm` : "") + ").");
+  st.textContent = parts.join(" ");
+}
+function nmgSaveBlock() {
+  const splitCsv = id => String(($(id) && $(id).value) || "").split(/[\s,;]+/).map(s => s.trim().toLowerCase()).filter(Boolean).slice(0, 500);
+  const app_block = {
+    on: !!($("nmg-blk-on") && $("nmg-blk-on").checked),
+    social: !!($("nmg-blk-social") && $("nmg-blk-social").checked),
+    shop: !!($("nmg-blk-shop") && $("nmg-blk-shop").checked),
+    gambling: !!($("nmg-blk-gambling") && $("nmg-blk-gambling").checked),
+    hosts: !!($("nmg-blk-hosts") && $("nmg-blk-hosts").checked),
+    extra_pkgs: splitCsv("nmg-blk-epkg"),
+    extra_domains: splitCsv("nmg-blk-edom"),
+    allow_pkgs: splitCsv("nmg-blk-apkg"),
+    allow_domains: splitCsv("nmg-blk-adom")
+  };
+  saveSettings({ app_block }, null, app_block.on
+    ? "Đã lưu chính sách CHẶN MXH · Mua sắm · Cờ bạc — các máy chủ tự áp dụng trong ≤ 2 phút."
+    : "Đã TẮT chặn MXH · Mua sắm · Cờ bạc — các máy chủ tự gỡ trong ≤ 2 phút.").then(nmgBlockRender, nmgBlockRender);
 }
 async function nmgLoad(quiet) {
   const n = NODES.find(x => x.id === nmgNode); if (!n) return null;
@@ -13707,6 +13785,8 @@ $("vra-fill") && ($("vra-fill").onclick = () => { const ip = ($("vra-fill").data
 $("nmg-confirm") && ($("nmg-confirm").oninput = nmgRender);
 $("nmg-auto") && ($("nmg-auto").onchange = nmgSaveAuto);
 $("nmg-home") && ($("nmg-home").onchange = nmgSaveHome);
+["nmg-blk-on", "nmg-blk-social", "nmg-blk-shop", "nmg-blk-gambling", "nmg-blk-hosts"].forEach(id => { $(id) && ($(id).onchange = nmgSaveBlock); });
+$("nmg-blk-save") && ($("nmg-blk-save").onclick = nmgSaveBlock);
 $("nmg-soak") && ($("nmg-soak").onchange = nmgSaveAuto);
 $("nmg-close") && ($("nmg-close").onclick = () => { clearTimeout(nmgT); show("nmgdlg", false); });
 $("nmgdlg") && $("nmgdlg").addEventListener("click", e => { const b = e.target.closest("[data-nmg]"); if (b && !b.disabled) nmgDo(b.dataset.nmg); });

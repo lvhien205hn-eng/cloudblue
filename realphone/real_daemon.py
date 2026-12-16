@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121508 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121509 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -1877,7 +1877,7 @@ def sw_info():
     tu, iv = sw_tune(st)
     return {"ver": st.get("ver"), "at": st.get("at"), "upd": bool(st.get("upd")), "ok": bool(st.get("ok")), "auto": bool(st.get("auto")),
             "run": sw_running(st), "last": last, "cpd": CPD_VER, "channel": "real", "follow": FOLLOW_ON, "first": False, "real_first": True, "win": WIN, "tune": tu, "inv": iv,
-            "home": home_info(), "brand": brand_info(), "feat": (_small(st.get("feat"), 700) if isinstance(st.get("feat"), dict) else None)}   # 03/12h: công tắc chức năng (sua-tat-ca tự bật lại)
+            "home": home_info(), "brand": brand_info(), "block": block_info(), "feat": (_small(st.get("feat"), 700) if isinstance(st.get("feat"), dict) else None)}   # 03/12h: công tắc chức năng (sua-tat-ca tự bật lại) · 15/12r3: chặn MXH/mua sắm/cờ bạc
 
 # 03/12b · 🏠 CLOUDBLUE HOME (màn hình chính riêng trong máy khách) + 🔒 tách ổ chung của giả lập + 🔎 quét nhãn giả lập:
 #   công tắc web admin settings.data.launcher_on:
@@ -1980,6 +1980,80 @@ def home_info(now=None):
             d.update({k: j.get(k) for k in ("at", "all", "n", "ok", "ver", "sh_ok", "sh_bad", "skip", "lbl_bad", "lbl", "why")})   # 03/12j: + lý do từng máy chưa tách / chưa ẩn được
     except Exception: pass
     return d
+
+BLOCK_ST_F = os.path.join(HOME, "logs", "cbblock-status.json")
+_REAL_BLK_T = [0.0]
+def _load_cbblock():
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    for d in (base_dir, HOME, os.path.normpath(os.path.join(base_dir, "..", "windows")), os.path.join(base_dir, "windows")):
+        if d and os.path.isfile(os.path.join(d, "cbblock.py")):
+            if d not in sys.path: sys.path.insert(0, d)
+            try:
+                import cbblock as _cbb
+                return _cbb
+            except Exception:
+                return None
+    return None
+
+def block_info(now=None):
+    """Tình trạng chặn MXH / mua sắm / cờ bạc báo lên web admin (metrics.sw.block)."""
+    try:
+        with open(BLOCK_ST_F, encoding="utf-8") as h: j = json.load(h)
+        if (now or time.time()) - float(j.get("at", 0)) < 1800:
+            return {k: j.get(k) for k in ("at", "ver", "on", "n", "hosts_ok", "removed", "dl_removed")}
+    except Exception: pass
+    return None
+
+def _real_block_sweep(seen, devs):
+    """15/12r3 · 🚫 Quét & thực thi chặn MXH · Mua sắm · Cờ bạc cho mọi máy thật đang online (cả đã root lẫn chưa root)."""
+    now_t = time.time()
+    if now_t - _REAL_BLK_T[0] < 60:
+        return
+    _REAL_BLK_T[0] = now_t
+    cbb = _load_cbblock()
+    if not cbb:
+        return
+    try:
+        site = (sb("GET", "settings?id=eq.1&select=data") or [{}])[0].get("data") or {}
+        raw = site.get("app_block") if isinstance(site, dict) else None
+    except Exception:
+        raw = None
+    pol = cbb.normalize_policy(raw) if raw is not None else cbb.load_policy_cache(HOME, CFG)
+    if str(CFG.get("CB_BLOCK", "")).strip().lower() in ("0", "false", "no", "off"):
+        pol["on"] = False
+    cbb.save_policy_cache(pol, HOME)
+    n = 0; hosts_ok = 0; rem_total = 0; dl_total = 0; rem_map = {}
+    for sr, v in (seen or {}).items():
+        if v.get("state") != "device":
+            continue
+        if _rl["busy"].get(sr) or _rl.get("rooting") == sr or _real_ext_busy(sr):
+            continue
+        n += 1
+        def _sh(cmd, timeout=30, _sr=sr):
+            c, o, e = real_adb(_sr, "shell", cmd, timeout=timeout)
+            return c, (o or "") + (("\n" + e) if (e and c != 0) else "")
+        try:
+            r = cbb.enforce_device(_sh, pol, apply_hosts=True, clean_downloads=True, push_guard_list=True) or {}
+        except Exception:
+            continue
+        if r.get("hosts_ok"): hosts_ok += 1
+        rm = r.get("removed") or []
+        dl = r.get("dl_removed") or []
+        rem_total += len(rm); dl_total += len(dl)
+        if rm:
+            rem_map[sr] = rm[:10]
+            print(f"[máy thật][block] 🚫 {sr}: gỡ {len(rm)} app ({', '.join(rm[:5])})")
+        if dl:
+            print(f"[máy thật][block] 🚫 {sr}: xoá {len(dl)} APK cấm trong Download")
+    summary = {"at": time.time(), "ver": cbb.CBBLOCK_VER, "on": bool(pol.get("on")), "n": n, "hosts_ok": hosts_ok,
+               "removed": rem_total, "dl_removed": dl_total, "recent": rem_map}
+    try:
+        os.makedirs(os.path.dirname(BLOCK_ST_F), exist_ok=True)
+        tmp = BLOCK_ST_F + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh: json.dump(summary, fh, ensure_ascii=False)
+        os.replace(tmp, BLOCK_ST_F)
+    except OSError:
+        pass
 def brand_info(now=None):
     """Kết quả brandscan cho web admin (metrics.sw.brand) — chỉ báo trong 3 ngày sau khi quét, cắt gọn ≤ ~9 KB."""
     try:
@@ -3565,6 +3639,8 @@ def real_tick():
     if REAL_AUTO:
         try: real_auto_tick(seen, devs)
         except Exception as e: print("   máy thật: lỗi tự động:", e)
+    try: _real_block_sweep(seen, devs)
+    except Exception as e: print("   máy thật: lỗi canh chặn app:", e)
     # 14/12n · #173/#178: Tự động giữ mở sẵn ADB LAN cổng 5555 cho mọi máy thật đang cắm USB (30 phút / lần; kiểm service.adb.tcp.port trước nên KHÔNG ngắt adbd nếu đã mở sẵn)
     if _rlm is not None and globals().get("REAL_LAN") and hasattr(_rlm, "enable_phone_lan_adb"):
         try:

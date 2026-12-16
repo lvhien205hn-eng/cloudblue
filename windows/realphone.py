@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121507
+# cb-gen: 2026121509
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -1076,7 +1076,7 @@ def _magisk_missing_out(code: int, out: str) -> bool:
 #     UDC (máy cũ không có thì tắt-bật sys.usb.config). 4 lần đầu mỗi 60 giây, sau đó 10 phút / lần (cục sạc thường / PC tắt hẳn).
 # Admin cần tắt hẳn 1 máy: đặt trạng thái 🚫 Tắt trong admin › 📱 Máy thật → cloudphoned gỡ cbguard (remove_guard).
 # ---------------------------------------------------------------------------
-GUARD_VER = "15.12r1"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
+GUARD_VER = "15.12r3"   # b: GPU Exynos đọc gpu_freq_table · c: 100% = trả xung về gốc · d: giữ khoá GPU mỗi 0,5 giây (epic Samsung hay nhả) · e: ít tốn CPU (resetprop -w + fifo)
                        # 06.12a: TỰ NỐI LẠI USB — máy chủ sập / khởi động lại mà điện thoại có điện nhưng không nối dữ liệu → tự rút-cam cổng USB bằng phần mềm
                        # 14.12d: HỖ TRỢ BOX P30 LAN/OTG — giữ mở ADB TCP 5555 qua khởi động lại (khi có eth0/usb0 hoặc /data/adb/cb_lan_adb) + usb_fix bỏ qua khi đang chạy OTG Ethernet
                        # 14.12e: ẨN ROOT & PLAY INTEGRITY — tự resetprop che bootloader/Knox + tự đưa app/game không xin root vào Magisk DenyList
@@ -1329,6 +1329,33 @@ keep_game_stab() {
   device_config set_sync_disabled_for_tests persistent >/dev/null 2>&1 || true
   device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2>&1 || true
 }
+enforce_block() {
+  # 15.12r3 (#195-#197): giu /system/etc/hosts chan MXH/mua sam/co bac & go ngay app trong cb_block_pkgs
+  if [ -s /data/local/tmp/cb_hosts ]; then
+    h1=$(head -n 1 /data/local/tmp/cb_hosts 2>/dev/null)
+    h2=$(head -n 1 /system/etc/hosts 2>/dev/null)
+    if [ -n "$h1" ] && [ "$h1" != "$h2" ]; then
+      chmod 644 /data/local/tmp/cb_hosts 2>/dev/null
+      chcon u:object_r:system_file:s0 /data/local/tmp/cb_hosts 2>/dev/null || true
+      umount /system/etc/hosts 2>/dev/null || true
+      mount -o bind /data/local/tmp/cb_hosts /system/etc/hosts 2>/dev/null || true
+    fi
+  fi
+  if [ -s /data/local/tmp/cb_block_pkgs ]; then
+    cur_p=$(pm list packages -e 2>/dev/null)
+    [ -n "$cur_p" ] || return 0
+    while IFS= read -r bp; do
+      case "$bp" in ''|'#'*) continue ;; esac
+      case "$cur_p" in *"package:$bp"*)
+        am force-stop "$bp" >/dev/null 2>&1
+        pm clear "$bp" >/dev/null 2>&1
+        pm uninstall --user 0 "$bp" >/dev/null 2>&1
+        pm disable-user --user 0 "$bp" >/dev/null 2>&1
+        lg "chan app cam: $bp"
+      ;; esac
+    done < /data/local/tmp/cb_block_pkgs
+  fi
+}
 [ -z "$CBG_ONCE" ] && start_watch
 lg "chay ban __VER__ (PCT=$PCT RB=$RB canh=$WATCH ngu=$ZF)"
 n=0
@@ -1336,6 +1363,7 @@ while true; do
   if [ "$WATCH" != 1 ]; then sd "$(getprop sys.shutdown.requested)" || { [ -n "$CBG_ONCE" ] || sleep 5; }; fi
   if [ $((n % 60)) -eq 0 ]; then
     cap; keep_adb; keep_lan_adb; usb_fix
+    enforce_block
     if [ "$WATCH" = 1 ]; then
       w=$(cat $WF 2>/dev/null)
       if [ -z "$w" ] || ! grep -q cbguard /proc/$w/cmdline 2>/dev/null; then lg "tien trinh canh tat nguon da dung -> chay lai"; start_watch; fi
