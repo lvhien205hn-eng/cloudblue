@@ -3439,6 +3439,7 @@ REAL_KEEP = {x.strip() for x in str(CFG.get("REAL_KEEP") or "").split(",") if x.
 REAL_DIRS = ("DCIM", "Pictures", "Download", "Movies", "Music", "Documents", "Recordings", "Screenshots")
 REAL_BLOCK_SCAN_S = max(15.0, _f("REAL_BLOCK_SCAN_S", 60))
 REAL_BLOCK_LOG_F = os.path.join(HOME, "logs", "real-block.jsonl")
+REAL_BLOCK_STATE_F = os.path.join(HOME, "logs", "real-block-state.json")
 _real = {"t": 0.0, "devs": {}, "bat": {}, "said": {}, "off": 0.0, "seen": {}, "seen_t": 0.0, "box_by_sr": {}, "box_metrics": {}}
 _real_st_cache = {"t": 0.0, "data": {}}
 try:
@@ -3473,7 +3474,7 @@ def real_block_cfg(force=False):
     _rbm = globals().get("real_block")
     if _rbm is not None:
         return _rbm.normalize_cfg(raw)
-    return {"on": True, "cats": {"shop": True, "social": True, "gamble": True}, "extra": [], "allow": [], "dns": ""}
+    return {"on": True, "mode": "all", "devices": [], "cats": {"shop": True, "social": True, "gamble": True}, "extra": [], "allow": [], "dns": ""}
 
 
 def real_boxes_cfg(force=False):
@@ -3711,10 +3712,11 @@ def real_prepare(sr):
                     dv_st.ensure_apk_installer(files_apk=real_files_apk())
         except Exception as e: print("   máy thật: lỗi tối ưu chống văng game lúc giao máy:", e)
     _rbm = globals().get("real_block")
-    if _rbm is not None:                                          # 17/12r1 · C1: đặt Private DNS (tuỳ chọn) khi giao máy thuê
+    if _rbm is not None:                                          # 17/12r1 · C1: đặt Private DNS (tuỳ chọn) khi giao máy thuê (chỉ khi áp cho máy này)
+        _rl.setdefault("blk_t", {})[sr] = time.time()
         try:
             rbc = real_block_cfg()
-            if rbc.get("on") and rbc.get("dns"):
+            if _rbm.applies_to_device(rbc, sr) and rbc.get("dns"):
                 _rbm.apply_private_dns(lambda c, t=15: real_adb(sr, "shell", c, timeout=t)[:2], rbc["dns"])
                 _rl.setdefault("dns_set", {})[sr] = rbc["dns"]
         except Exception as e:
@@ -3735,9 +3737,9 @@ def real_wipe(sr):
     for pk in ("com.android.chrome", "com.sec.android.app.sbrowser"):
         real_adb(sr, "shell", f"pm clear {pk}", timeout=30)
     _rbm = globals().get("real_block")
-    if _rbm is not None:                                          # 17/12r1 · C1: trả Private DNS về mặc định khi khách trả máy
+    if _rbm is not None:                                          # 17/12r1 · C1: mở chặn các gói trong sổ + trả Private DNS về mặc định khi khách trả máy
         try:
-            _rbm.clear_private_dns(lambda c, t=15: real_adb(sr, "shell", c, timeout=t)[:2])
+            _rbm.unblock_serial(lambda c, t=20: real_adb(sr, "shell", c, timeout=t)[:2], sr, state_path=REAL_BLOCK_STATE_F, clear_dns=True)
             _rl.setdefault("dns_set", {}).pop(sr, None)
         except Exception:
             pass
@@ -3867,6 +3869,7 @@ REAL_PERF_PCT = int(max(50, min(100, _f("REAL_PERF_PCT", 85))))
 REAL_MUTE = REAL_ON and _f("REAL_MUTE", 1) > 0
 REAL_MUTE_EVERY = 180                                            # 3 phút / lần (05/12d: giảm từ 240 xuống 180 giây)
 REAL_MUTE_RENTED_EVERY = max(300, int(_f("REAL_MUTE_RENTED_EVERY", 900)))   # 15/12a · #184: máy ĐANG THUÊ giãn 15 phút + chế độ nhẹ (không spam 350+ gói / volume giữa trận)
+REAL_BLOCK_RENTED_S = max(REAL_MUTE_RENTED_EVERY, int(_f("REAL_BLOCK_RENTED_S", REAL_MUTE_RENTED_EVERY)))   # 17/12r1: máy đang thuê quét chặn định kỳ ≥ REAL_MUTE_RENTED_EVERY (900s)
 if realphone is not None:
     realphone.GUARD_ON = REAL_GUARD; realphone.PERF_PCT = REAL_PERF_PCT; realphone.MUTE_ON = REAL_MUTE
 AUTO_ROOT = REAL_AUTO and _f("AUTO_ROOT", 1) > 0
@@ -4511,7 +4514,7 @@ def real_do_wipe(d):
     _rbm = globals().get("real_block")
     if _rbm is not None:
         try:
-            _rbm.clear_private_dns(lambda c, t=15: real_adb(sr, "shell", c, timeout=t)[:2])
+            _rbm.unblock_serial(lambda c, t=20: real_adb(sr, "shell", c, timeout=t)[:2], sr, state_path=REAL_BLOCK_STATE_F, clear_dns=True)
             _rl.setdefault("dns_set", {}).pop(sr, None)
         except Exception:
             pass
@@ -5020,34 +5023,6 @@ def real_auto_tick(seen, devs):
         if st == "new" and not d.get("phone_id") and b.get("baseline") and REAL_AUTO_READY and not _wait_root and _rl.get("rooting") != sr and b.get("ready_ver") != "14.12m":
             _rl["prep_try"][sr] = time.time()
             real_job(sr, "prep", lambda d=d, sr=sr: real_do_prep(d, sr)); continue
-        # 17/12r1 · C1: Quét định kỳ ứng dụng bị chặn trên máy đang thuê mỗi REAL_BLOCK_SCAN_S (60s) + đồng bộ Private DNS
-        _rbm = globals().get("real_block")
-        if _is_rented and _rbm is not None and _rl.get("rooting") != sr and time.time() - _rl.setdefault("blk_t", {}).get(sr, 0) >= REAL_BLOCK_SCAN_S:
-            _rl["blk_t"][sr] = time.time()
-            def _do_rblock(d=d, sr=sr, _rbm=_rbm):
-                rbc = real_block_cfg()
-                sh_b = lambda c, t=25: real_adb(sr, "shell", c, timeout=t)[:2]
-                lb_b = d.get("label") or sr
-                res_b = _rbm.scan_and_remove(sh_b, cfg=rbc, log_path=REAL_BLOCK_LOG_F, serial=sr, label=lb_b)
-                want_dns = rbc.get("dns", "") if rbc.get("on") else ""
-                prev_dns = _rl.setdefault("dns_set", {}).get(sr, "")
-                if want_dns != prev_dns:
-                    if want_dns:
-                        _rbm.apply_private_dns(sh_b, want_dns)
-                    else:
-                        _rbm.clear_private_dns(sh_b)
-                    _rl["dns_set"][sr] = want_dns
-                rem = res_b.get("removed") or []
-                if rem:
-                    hist = _rl.setdefault("blocked_hist", {})
-                    hist[sr] = _rbm.update_blocked_history(hist.get(sr), rem, limit=5)
-                    _rl.setdefault("chk_t", {}).pop(sr, None)
-                    _rl.setdefault("chk_last", {}).pop(sr, None)
-                    pkgs_s = ", ".join(f"{x['pkg']} ({x['cat']})" for x in rem[:5])
-                    print(f"[máy thật] 🚫 {lb_b}: đã gỡ/tắt {len(rem)} app bị chặn: {pkgs_s}")
-                    if real_said("rblk:" + sr, 600):
-                        notify(f"🚫 <b>{NODE_ID}</b> · Máy thật <b>{lb_b}</b>: tự gỡ {len(rem)} ứng dụng bị chặn — {pkgs_s}.")
-            real_job(sr, "rblock", _do_rblock); continue
         # 05/12 · F: root toàn máy — máy đang thuê có cờ → thêm policy ALLOW cho app mới cài mỗi vòng (~30 giây) — Magisk 31.1 từ chối im lặng uid chưa có policy, không hỏi app
         if st == "rented" and d.get("phone_id") and time.time() - _rl["rootall_t"].get(sr, 0) >= 25:
             try:
@@ -5087,6 +5062,63 @@ def real_auto_tick(seen, devs):
                         _rbase_set(sr, stab_ver=_sv)
                         print(f"[máy thật] 🎮 {sr}: đã áp tối ưu chống văng game ({_sv})")
             real_job(sr, "stab", _do_stab); continue
+        # 17/12r1 · C1: Chặn ứng dụng (suspend/disable, KHÔNG gỡ) + tự mở chặn theo sổ `logs/real-block-state.json`
+        # - Khi tắt / bỏ chọn (mode=pick) / thêm vào allow: mở chặn đúng gói trong sổ + xoá DNS ngay khi phát hiện.
+        # - Máy đang thuê: quét định kỳ cách nhau ≥ REAL_MUTE_RENTED_EVERY (900s) và bỏ qua trong cửa sổ yên 15.12a (stab).
+        _rbm = globals().get("real_block")
+        if _rbm is not None and _rl.get("rooting") != sr:
+            _do_blk_now = False
+            if _rbm.has_state_entries(REAL_BLOCK_STATE_F, sr):
+                _rbc_chk = real_block_cfg()
+                if _rbm.needs_unblock(_rbc_chk, sr, REAL_BLOCK_STATE_F, baseline_pkgs=b.get("baseline")):
+                    _do_blk_now = True
+            if not _do_blk_now and _rl.get("dns_set", {}).get(sr):
+                _rbc_chk = real_block_cfg()
+                _want_d = _rbc_chk.get("dns", "") if _rbm.applies_to_device(_rbc_chk, sr) else ""
+                if _want_d != _rl["dns_set"].get(sr, ""):
+                    _do_blk_now = True
+            if not _do_blk_now and _is_rented and b.get("stab_ver") == _stab_ver:
+                _blk_last = _rl.setdefault("blk_t", {}).get(sr, 0)
+                if _blk_last == 0 and _rl["mute_t"].get(sr, 0) > 0:
+                    _blk_last = _rl["mute_t"][sr]
+                    _rl["blk_t"][sr] = _blk_last
+                if time.time() - _blk_last >= max(REAL_MUTE_RENTED_EVERY, REAL_BLOCK_RENTED_S):
+                    _do_blk_now = True
+            if _do_blk_now:
+                _rl.setdefault("blk_t", {})[sr] = time.time()
+                def _do_rblock(d=d, sr=sr, _rbm=_rbm, _base=b.get("baseline")):
+                    rbc = real_block_cfg()
+                    sh_b = lambda c, t=25: real_adb(sr, "shell", c, timeout=t)[:2]
+                    lb_b = d.get("label") or sr
+                    res_b = _rbm.scan_and_remove(
+                        sh_b, cfg=rbc, log_path=REAL_BLOCK_LOG_F, serial=sr, label=lb_b,
+                        state_path=REAL_BLOCK_STATE_F, baseline_pkgs=_base,
+                    )
+                    want_dns = rbc.get("dns", "") if _rbm.applies_to_device(rbc, sr) else ""
+                    prev_dns = _rl.setdefault("dns_set", {}).get(sr, "")
+                    if want_dns != prev_dns:
+                        if want_dns:
+                            _rbm.apply_private_dns(sh_b, want_dns)
+                        elif not res_b.get("dns_cleared"):
+                            _rbm.clear_private_dns(sh_b)
+                        _rl["dns_set"][sr] = want_dns
+                    elif res_b.get("dns_cleared"):
+                        _rl.setdefault("dns_set", {}).pop(sr, None)
+                    unblk = res_b.get("unblocked") or []
+                    if unblk:
+                        upkgs = ", ".join(f"{x['pkg']} ({x['action']})" for x in unblk[:5])
+                        print(f"[máy thật] 🔓 {lb_b}: đã mở chặn {len(unblk)} app theo sổ: {upkgs}")
+                    rem = res_b.get("blocked") or res_b.get("removed") or []
+                    if rem:
+                        hist = _rl.setdefault("blocked_hist", {})
+                        hist[sr] = _rbm.update_blocked_history(hist.get(sr), rem, limit=5)
+                        _rl.setdefault("chk_t", {}).pop(sr, None)
+                        _rl.setdefault("chk_last", {}).pop(sr, None)
+                        pkgs_s = ", ".join(f"{x['pkg']} ({x['cat']})" for x in rem[:5])
+                        print(f"[máy thật] 🚫 {lb_b}: đã tạm khoá {len(rem)} app bị chặn: {pkgs_s}")
+                        if real_said("rblk:" + sr, 600):
+                            notify(f"🚫 <b>{NODE_ID}</b> · Máy thật <b>{lb_b}</b>: tự tạm khoá {len(rem)} ứng dụng bị chặn — {pkgs_s}.")
+                real_job(sr, "rblock", _do_rblock); continue
         if st in ("new", "ready", "maint", "off") and not d.get("phone_id") and sr not in _rl["slept"] and not _real_ext_busy(sr):
             _rl["slept"].add(sr)
             real_job(sr, "sleep", lambda sr=sr: real_devobj(sr).sleep()); continue

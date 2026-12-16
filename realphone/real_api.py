@@ -423,11 +423,13 @@ except Exception:
 _rblk_cache = {"t": 0.0, "v": None}
 _rblk_lock = threading.Lock()
 REAL_BLOCK_LOG_F = os.path.join(HOME, "logs", "real-block.jsonl")
+REAL_BLOCK_STATE_F = os.path.join(HOME, "logs", "real-block-state.json")
+REAL_BASE_F = os.path.join(HOME, "logs", "real-baseline.json")
 REAL_SH_LOG_F = os.path.join(HOME, "logs", "real-sh.log")
 
 
 def real_block_cfg(force=False):
-    """17/12r1 · C1: Đọc settings.data.real_block (đệm 60 giây; chưa đặt = bật cả 3 nhóm)."""
+    """17/12r1 · C1: Đọc settings.data.real_block (đệm 60 giây; chưa đặt = bật cả 3 nhóm, mode='all')."""
     _rbm = globals().get("real_block")
     with _rblk_lock:
         now_t = time.time()
@@ -443,24 +445,29 @@ def real_block_cfg(force=False):
             if _rblk_cache["v"] is not None:
                 _rblk_cache["t"] = now_t
                 return _rblk_cache["v"]
-        val = _rbm.normalize_cfg(raw) if _rbm else {"on": True, "cats": {"shop": True, "social": True, "gamble": True}, "extra": [], "allow": [], "dns": ""}
+        val = _rbm.normalize_cfg(raw) if _rbm else {"on": True, "mode": "all", "devices": [], "cats": {"shop": True, "social": True, "gamble": True}, "extra": [], "allow": [], "dns": ""}
         _rblk_cache["v"] = val
         _rblk_cache["t"] = now_t
         return val
 
 
 def _real_block_post_install_scan(port):
-    """17/12r1 · C1 Lớp 2: quét ngay sau mỗi lần cài trên máy thật (chạy nền, không chặn phản hồi)."""
+    """17/12r1 · C1 Lớp 2: quét ngay sau mỗi lần cài trên máy thật (chạy nền, chỉ khi máy nằm trong phạm vi áp dụng)."""
     _rbm = globals().get("real_block")
     if not isinstance(port, RealSerial) or _rbm is None:
         return
     def _go():
         try:
+            sr = str(port)
             cfg = real_block_cfg()
-            if not cfg.get("on"):
+            if not _rbm.applies_to_device(cfg, sr):
                 return
+            base_pkgs = _rbm.load_baseline_pkgs(REAL_BASE_F, sr)
             sh_b = lambda c, t=25: (0, out(shell(port, c, t)))
-            _rbm.scan_and_remove(sh_b, cfg=cfg, log_path=REAL_BLOCK_LOG_F, serial=str(port), label=str(port))
+            _rbm.scan_and_remove(
+                sh_b, cfg=cfg, log_path=REAL_BLOCK_LOG_F, serial=sr, label=sr,
+                state_path=REAL_BLOCK_STATE_F, baseline_pkgs=base_pkgs,
+            )
         except Exception:
             pass
     threading.Thread(target=_go, daemon=True).start()
@@ -2033,9 +2040,11 @@ def deliver(port, path, name, jid=None):
             if ext in ("apk", "apks", "xapk", "apkm"):
                 _rbm = globals().get("real_block")
                 if _rbm is not None:
-                    blk, _cat, bmsg, _bpkg = _rbm.inspect_apk_file(path, name, real_block_cfg())
-                    if blk:
-                        raise RuntimeError(bmsg)
+                    _rbc = real_block_cfg()
+                    if _rbm.applies_to_device(_rbc, str(port)):
+                        blk, _cat, bmsg, _bpkg = _rbm.inspect_apk_file(path, name, _rbc)
+                        if blk:
+                            raise RuntimeError(bmsg)
                 if jid: JOBS[jid]["msg"] = "Đang cài ứng dụng…"
                 if realtools:
                     o = realtools.install_pkg_direct(lambda args, timeout=1200: out(adb(port, args, timeout=timeout)), path, name, UP_DIR, timeout=1200)
@@ -4056,10 +4065,12 @@ class H(BaseHTTPRequestHandler):
                 if not every and not ids: return self.send_json(400, {"error": "Chưa chọn máy nào."})
                 _rbm = globals().get("real_block")
                 if _rbm is not None:
-                    fp_a, fn_a = ADMIN_FILES[fid]
-                    blk, cat, bmsg, _ = _rbm.inspect_apk_file(fp_a, fn_a, real_block_cfg())
-                    if blk:
-                        return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
+                    _rbc = real_block_cfg()
+                    if _rbc.get("on") and (_rbc.get("mode") != "pick" or _rbc.get("devices")):
+                        fp_a, fn_a = ADMIN_FILES[fid]
+                        blk, cat, bmsg, _ = _rbm.inspect_apk_file(fp_a, fn_a, _rbc)
+                        if blk:
+                            return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
                 jid = new_job(me["uid"], ADMIN_FILES[fid][1])
                 run_job(jid, lambda j: bulk_install(j, fid, ids, every, bool(b.get("keep"))))
                 return self.send_json(200, {"job": jid})
@@ -4953,9 +4964,11 @@ class H(BaseHTTPRequestHandler):
             if not app: return self.send_json(404, {"error": "Không có app này trong kho."})
             _rbm = globals().get("real_block")
             if p.get("real_device") and _rbm is not None:
-                blk, cat, bmsg = _rbm.check_package(app.get("pkg") or "", real_block_cfg())
-                if blk:
-                    return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
+                _rbc = real_block_cfg()
+                if _rbm.applies_to_device(_rbc, str(port)):
+                    blk, cat, bmsg = _rbm.check_package(app.get("pkg") or "", _rbc)
+                    if blk:
+                        return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
             jid = new_job(me["uid"], "Cài " + app["name"])
             def work(j):
                 def say(m): JOBS[j]["msg"] = m
@@ -4978,9 +4991,11 @@ class H(BaseHTTPRequestHandler):
             if not n.lower().endswith(APK_EXT) or not os.path.isfile(fp): return self.send_json(404, {"error": "Không có app này trong kho."})
             _rbm = globals().get("real_block")
             if p.get("real_device") and _rbm is not None:
-                blk, cat, bmsg, _ = _rbm.inspect_apk_file(fp, n, real_block_cfg())
-                if blk:
-                    return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
+                _rbc = real_block_cfg()
+                if _rbm.applies_to_device(_rbc, str(port)):
+                    blk, cat, bmsg, _ = _rbm.inspect_apk_file(fp, n, _rbc)
+                    if blk:
+                        return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
             jid = new_job(me["uid"], "Cài " + n)
             def work(j):
                 JOBS[j]["msg"] = "Đang cài " + n + "…"
@@ -5003,9 +5018,11 @@ class H(BaseHTTPRequestHandler):
             if not re.match(r"^[A-Za-z][\w]*(\.[A-Za-z_][\w]*)+$", pkg): return self.send_json(400, {"error": "Tên app không hợp lệ."})
             _rbm = globals().get("real_block")
             if p.get("real_device") and _rbm is not None:
-                blk, cat, bmsg = _rbm.check_package(pkg, real_block_cfg())
-                if blk:
-                    return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
+                _rbc = real_block_cfg()
+                if _rbm.applies_to_device(_rbc, str(port)):
+                    blk, cat, bmsg = _rbm.check_package(pkg, _rbc)
+                    if blk:
+                        return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
             r = shell(port, MAIN_SH + "am start $D -a android.intent.action.VIEW -d " + shlex.quote("market://details?id=" + pkg), 20)
             return self.send_json(200, {"ok": True})
 
@@ -5261,11 +5278,13 @@ class H(BaseHTTPRequestHandler):
             if have < total: return self.send_json(200, {"size": have})
             _rbm = globals().get("real_block")
             if p.get("real_device") and _rbm is not None and name.lower().endswith(APK_EXT):
-                blk, cat, bmsg, _ = _rbm.inspect_apk_file(path, name, real_block_cfg())
-                if blk:
-                    try: os.remove(path)
-                    except OSError: pass
-                    return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
+                _rbc = real_block_cfg()
+                if _rbm.applies_to_device(_rbc, str(port)):
+                    blk, cat, bmsg, _ = _rbm.inspect_apk_file(path, name, _rbc)
+                    if blk:
+                        try: os.remove(path)
+                        except OSError: pass
+                        return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
             jid = new_job(me["uid"], name)
             run_job(jid, lambda j: deliver(port, path, name, j))
             return self.send_json(200, {"size": have, "job": jid})
@@ -5275,9 +5294,11 @@ class H(BaseHTTPRequestHandler):
             if not re.match(r"^https?://\S+$", link) or len(link) > 2000: return self.send_json(400, {"error": "Link phải bắt đầu bằng http:// hoặc https://"})
             _rbm = globals().get("real_block")
             if p.get("real_device") and _rbm is not None:
-                blk, cat, bmsg = _rbm.check_url(link, real_block_cfg())
-                if blk:
-                    return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
+                _rbc = real_block_cfg()
+                if _rbm.applies_to_device(_rbc, str(port)):
+                    blk, cat, bmsg = _rbm.check_url(link, _rbc)
+                    if blk:
+                        return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
             jid = new_job(me["uid"], link[-60:])
             def work(j):
                 path, name = download(link, j)

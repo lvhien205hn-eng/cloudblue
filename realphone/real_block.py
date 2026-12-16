@@ -7,12 +7,15 @@ Tái sử dụng danh sách & trình soi AXML từ nhánh cbblock (chỉ phần 
 `settings.data.real_block`:
   {
     "on": true,
+    "mode": "all",
+    "devices": [],
     "cats": {"shop": true, "social": true, "gamble": true},
     "extra": [],
     "allow": [],
     "dns": ""
   }
-Chưa đặt trong settings.data → mặc định BẬT cả 3 nhóm (shop, social, gamble).
+Chưa đặt trong settings.data → mặc định BẬT cả 3 nhóm (shop, social, gamble), áp cho tất cả máy (`mode="all"`).
+KHÔNG BAO GIỜ gỡ app — chỉ tạm khoá (`pm suspend --user 0`, dự phòng `pm disable-user --user 0`) và ghi sổ `logs/real-block-state.json` để tự mở lại khi tắt / bỏ chọn / thêm vào allow.
 Tuyệt đối không đụng KEEP_VISIBLE / NEVER_TOUCH / CloudBlue Home / CH Play / Chrome / bộ cài APK.
 """
 
@@ -21,6 +24,7 @@ import json
 import os
 import re
 import struct
+import threading
 import time
 import urllib.parse
 import zipfile
@@ -374,6 +378,8 @@ CAT_LABEL = {
 
 DEFAULT_REAL_BLOCK = {
     "on": True,
+    "mode": "all",
+    "devices": [],
     "cats": {"shop": True, "social": True, "gamble": True},
     "extra": [],
     "allow": [],
@@ -384,6 +390,8 @@ _DNS_HOST_RE = re.compile(
     r"^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$"
 )
 _PKG_SAFE_RE = re.compile(r"^[A-Za-z0-9_.-]{3,128}$")
+_SERIAL_SAFE_RE = re.compile(r"^[A-Za-z0-9._:-]{2,64}$")
+_STATE_LOCK = threading.Lock()
 
 
 # ---------------------------------------------------------------------------
@@ -405,6 +413,22 @@ def _clean_pkg_list(val) -> list:
     return out[:500]
 
 
+def _clean_device_list(val) -> list:
+    """Chuẩn hoá danh sách serial máy thật được chọn (#211)."""
+    if isinstance(val, (list, tuple, set)):
+        raw = [str(x).strip() for x in val]
+    elif isinstance(val, str):
+        raw = [x.strip() for x in re.split(r"[\s,;]+", val)]
+    else:
+        return []
+    out, seen = [], set()
+    for x in raw:
+        if x and _SERIAL_SAFE_RE.fullmatch(x) and x not in seen:
+            seen.add(x)
+            out.append(x)
+    return out[:500]
+
+
 def validate_dns_host(dns) -> str:
     """Kiểm tra tên miền Private DNS (DoT) hợp lệ; rỗng hoặc sai dạng → ''."""
     s = str(dns or "").strip().lower().strip(".")
@@ -416,9 +440,11 @@ def validate_dns_host(dns) -> str:
 
 
 def normalize_cfg(raw=None) -> dict:
-    """Chuẩn hoá settings.data.real_block. Thiếu / None → BẬT MẶC ĐỊNH cả 3 nhóm."""
+    """Chuẩn hoá settings.data.real_block. Thiếu / None → BẬT MẶC ĐỊNH cả 3 nhóm, mode='all'."""
     cfg = {
         "on": True,
+        "mode": "all",
+        "devices": [],
         "cats": {"shop": True, "social": True, "gamble": True},
         "extra": [],
         "allow": [],
@@ -431,6 +457,11 @@ def normalize_cfg(raw=None) -> dict:
         return cfg
     if "on" in raw:
         cfg["on"] = bool(raw["on"])
+    if "mode" in raw:
+        m = str(raw.get("mode") or "").strip().lower()
+        cfg["mode"] = "pick" if m == "pick" else "all"
+    if "devices" in raw:
+        cfg["devices"] = _clean_device_list(raw.get("devices"))
     cats_in = raw.get("cats") if isinstance(raw.get("cats"), dict) else {}
     for k in ("shop", "social", "gamble"):
         if k in cats_in:
@@ -453,6 +484,17 @@ def normalize_cfg(raw=None) -> dict:
     if "dns" in raw:
         cfg["dns"] = validate_dns_host(raw.get("dns"))
     return cfg
+
+
+def applies_to_device(cfg, serial: str = "") -> bool:
+    """Kiểm tra cấu hình chặn có áp dụng cho máy `serial` hay không (#211 mode='all'|'pick')."""
+    p = normalize_cfg(cfg)
+    if not p["on"]:
+        return False
+    if p["mode"] != "pick":
+        return True
+    sr = str(serial or "").strip()
+    return bool(sr) and sr in p["devices"]
 
 
 def block_msg(cat: str) -> str:
@@ -481,8 +523,45 @@ def _is_protected(pkg_l: str, allow_set: set) -> bool:
     return False
 
 
-def check_package(pkg: str, cfg=None) -> tuple:
-    """Kiểm tra tên gói Android → (blocked: bool, cat: str, msg: str)."""
+def _extract_baseline_set(baseline_pkgs) -> set:
+    """Trích tập tên gói (chữ thường) từ baseline của máy (dict snapshot / list / set)."""
+    if not baseline_pkgs:
+        return set()
+    if isinstance(baseline_pkgs, dict):
+        items = []
+        if "baseline" in baseline_pkgs and isinstance(baseline_pkgs["baseline"], dict):
+            baseline_pkgs = baseline_pkgs["baseline"]
+        for k in ("user_pkgs", "third"):
+            v = baseline_pkgs.get(k)
+            if isinstance(v, (list, tuple, set)):
+                items.extend(v)
+        return {str(x).strip().lower() for x in items if str(x).strip()}
+    if isinstance(baseline_pkgs, (list, tuple, set, frozenset)):
+        return {str(x).strip().lower() for x in baseline_pkgs if str(x).strip()}
+    return set()
+
+
+def load_baseline_pkgs(baseline_path: str, serial: str) -> set:
+    """Đọc tập gói baseline của serial từ `logs/real-baseline.json`."""
+    if not baseline_path or not serial:
+        return set()
+    try:
+        with open(baseline_path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        rec = data.get(str(serial)) if isinstance(data, dict) else None
+        if isinstance(rec, dict):
+            return _extract_baseline_set(rec.get("baseline") or rec)
+    except (OSError, ValueError, TypeError):
+        pass
+    return set()
+
+
+def check_package(pkg: str, cfg=None, baseline_pkgs=None, is_baseline: bool = False) -> tuple:
+    """Kiểm tra tên gói Android → (blocked: bool, cat: str, msg: str).
+
+    App thuộc baseline của máy (cài sẵn lúc prep / chủ shop cài) chỉ bị chặn khi khớp
+    CHÍNH XÁC danh sách gói hoặc tiền tố (hoặc `extra`), KHÔNG chặn theo từ khoá regex.
+    """
     p = normalize_cfg(cfg)
     if not p["on"]:
         return False, "", ""
@@ -509,7 +588,10 @@ def check_package(pkg: str, cfg=None) -> tuple:
         return True, "shop", block_msg("shop")
     if cats["social"] and any(pk.startswith(pre) for pre in SOCIAL_PREFIXES):
         return True, "social", block_msg("social")
-    # 4. Khớp từ khoá trong tên package
+    # 4. Khớp từ khoá regex — BỎ QUA với app có trong baseline của máy
+    in_baseline = bool(is_baseline) or (pk in _extract_baseline_set(baseline_pkgs))
+    if in_baseline:
+        return False, "", ""
     if cats["shop"] and _SHOP_KW_RE.search(pk):
         return True, "shop", block_msg("shop")
     if cats["social"] and _SOCIAL_KW_RE.search(pk):
@@ -682,7 +764,7 @@ def inspect_apk_file(path: str, filename: str = "", cfg=None) -> tuple:
 
 
 # ---------------------------------------------------------------------------
-# 5. Lớp 2: Quét & gỡ ứng dụng bị chặn trên máy thật đang thuê + Private DNS
+# 5. Lớp 2: Quét & chặn (suspend / disable-user) trên máy thật + sổ trạng thái + mở chặn + Private DNS
 # ---------------------------------------------------------------------------
 
 def _parse_pkg_lines(out: str) -> list:
@@ -708,59 +790,250 @@ def _append_jsonl(log_path: str, entries: list):
         pass
 
 
-def scan_and_remove(sh, cfg=None, log_path: str = "", serial: str = "", label: str = "") -> dict:
-    """Quét app đang bật trên máy thật và gỡ (pm uninstall --user 0) hoặc tắt nếu là app hệ thống (pm disable-user --user 0).
+def load_block_state(state_path: str) -> dict:
+    """Đọc sổ chặn `logs/real-block-state.json`: `{serial: {pkg: {pkg, cat, action, at}}}`."""
+    if not state_path:
+        return {}
+    with _STATE_LOCK:
+        try:
+            with open(state_path, encoding="utf-8") as fh:
+                d = json.load(fh)
+            if isinstance(d, dict):
+                return {str(sr): dict(v) for sr, v in d.items() if isinstance(v, dict)}
+        except (OSError, ValueError, TypeError):
+            pass
+    return {}
+
+
+def save_block_state(state_path: str, state: dict):
+    """Ghi nguyên tử sổ `logs/real-block-state.json`."""
+    if not state_path:
+        return
+    clean = {str(sr): dict(v) for sr, v in (state or {}).items() if isinstance(v, dict) and v}
+    with _STATE_LOCK:
+        try:
+            d = os.path.dirname(state_path)
+            if d:
+                os.makedirs(d, exist_ok=True)
+            tmp = state_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(clean, fh, ensure_ascii=False, indent=1)
+            os.replace(tmp, state_path)
+        except OSError:
+            pass
+
+
+def has_state_entries(state_path: str, serial: str) -> bool:
+    """True nếu `serial` đang có ít nhất 1 gói bị chặn ghi trong sổ `logs/real-block-state.json`."""
+    if not state_path or not serial:
+        return False
+    st = load_block_state(state_path)
+    return bool(st.get(str(serial)))
+
+
+def needs_unblock(cfg, serial: str, state_path: str, baseline_pkgs=None) -> bool:
+    """True nếu `serial` có gói trong sổ cần tự mở chặn (on=false, bị bỏ chọn ở mode=pick, hoặc gói vào allow/hết bị chặn)."""
+    if not state_path or not serial:
+        return False
+    st = load_block_state(state_path)
+    rec = st.get(str(serial)) or {}
+    if not rec:
+        return False
+    p = normalize_cfg(cfg)
+    if not applies_to_device(p, serial):
+        return True
+    base_set = _extract_baseline_set(baseline_pkgs)
+    for pk in rec:
+        blk, _cat, _msg = check_package(pk, p, baseline_pkgs=base_set)
+        if not blk:
+            return True
+    return False
+
+
+def _suspend_ok(code: int, out: str) -> bool:
+    if code != 0:
+        return False
+    ol = (out or "").lower()
+    for bad in (
+        "unknown command",
+        "usage:",
+        "exception",
+        "permission denial",
+        "securityexception",
+        "not allowed",
+        "failed",
+        "error",
+        "cannot",
+        "invalid",
+    ):
+        if bad in ol:
+            return False
+    return True
+
+
+def _run_sh(sh, cmd: str, timeout: int = 25) -> tuple:
+    r = sh(cmd, timeout)
+    if isinstance(r, tuple):
+        return int(r[0]), str(r[1] or "")
+    return 0, str(r or "")
+
+
+def _unblock_one(sh, pk: str, entry: dict) -> str:
+    """Mở chặn đúng 1 gói theo cách đã chặn trong sổ (`pm unsuspend` hoặc `pm enable`)."""
+    how = str((entry or {}).get("action") or (entry or {}).get("method") or "suspend").strip().lower()
+    if how == "disable":
+        _run_sh(sh, f"pm enable --user 0 {pk} 2>&1 || pm enable {pk} 2>&1", 20)
+        return "enable"
+    _run_sh(sh, f"pm unsuspend --user 0 {pk} 2>&1", 20)
+    return "unsuspend"
+
+
+def unblock_serial(sh, serial: str, state_path: str = "", pkgs=None, clear_dns: bool = True) -> dict:
+    """Mở chặn đúng các gói đang có trong sổ của `serial` (`pm unsuspend` / `pm enable`), xoá Private DNS nếu yêu cầu, rồi xoá khỏi sổ."""
+    sr = str(serial or "").strip()
+    res = {"serial": sr, "unblocked": [], "dns_cleared": False}
+    state = load_block_state(state_path) if state_path else {}
+    rec = dict(state.get(sr) or {}) if sr else {}
+    target_pkgs = list(rec.keys()) if pkgs is None else [p for p in pkgs if p in rec]
+    now_ts = int(time.time())
+    for pk in target_pkgs:
+        if not _PKG_SAFE_RE.fullmatch(pk):
+            rec.pop(pk, None)
+            continue
+        entry = rec.get(pk) or {}
+        u_act = _unblock_one(sh, pk, entry)
+        res["unblocked"].append({"pkg": pk, "cat": str(entry.get("cat") or ""), "action": u_act, "at": now_ts})
+        rec.pop(pk, None)
+    if state_path and sr and target_pkgs:
+        if rec:
+            state[sr] = rec
+        else:
+            state.pop(sr, None)
+        save_block_state(state_path, state)
+    if clear_dns:
+        clear_private_dns(sh)
+        res["dns_cleared"] = True
+    return res
+
+
+def scan_and_remove(
+    sh,
+    cfg=None,
+    log_path: str = "",
+    serial: str = "",
+    label: str = "",
+    state_path: str = "",
+    baseline_pkgs=None,
+) -> dict:
+    """Quét app đang bật trên máy thật và CHẶN bằng `pm suspend --user 0` (dự phòng `pm disable-user --user 0` khi máy không có suspend).
+
+    TUYỆT ĐỐI KHÔNG BAO GIỜ gỡ app. Ghi mỗi lần chặn vào sổ `logs/real-block-state.json` theo serial.
+    Khi `on=false`, hoặc máy không nằm trong danh sách chọn (`mode="pick"`), hoặc gói được đưa vào `allow`:
+    tự mở chặn đúng các gói trong sổ (`pm unsuspend` / `pm enable`), xoá Private DNS khi tắt / bỏ chọn, rồi xoá mục đó khỏi sổ.
 
     `sh(cmd, timeout=25)` trả `(code, out)` hoặc `str` (hỗ trợ cả 2 chữ ký).
     """
     p = normalize_cfg(cfg)
-    res = {"on": bool(p["on"]), "checked": 0, "removed": [], "err": ""}
-    if not p["on"]:
+    sr = str(serial or "").strip()
+    applied = applies_to_device(p, sr)
+    res = {
+        "on": bool(p["on"]),
+        "applied": applied,
+        "checked": 0,
+        "removed": [],
+        "blocked": [],
+        "unblocked": [],
+        "dns_cleared": False,
+        "err": "",
+    }
+
+    state = load_block_state(state_path) if state_path else {}
+    rec = dict(state.get(sr) or {}) if sr else {}
+    state_dirty = False
+    now_ts = int(time.time())
+
+    # 1. Tắt hẳn (`on=false`) hoặc máy không nằm trong danh sách chọn (`mode=pick`) → mở chặn đúng sổ + xoá DNS
+    if not applied:
+        if rec:
+            for pk in list(rec.keys()):
+                entry = rec.pop(pk, {})
+                if _PKG_SAFE_RE.fullmatch(pk):
+                    u_act = _unblock_one(sh, pk, entry)
+                    res["unblocked"].append({"pkg": pk, "cat": str(entry.get("cat") or ""), "action": u_act, "at": now_ts})
+            state.pop(sr, None)
+            save_block_state(state_path, state)
+            clear_private_dns(sh)
+            res["dns_cleared"] = True
         return res
 
-    def _run(cmd, timeout=25):
-        r = sh(cmd, timeout)
-        if isinstance(r, tuple):
-            return int(r[0]), str(r[1] or "")
-        return 0, str(r or "")
+    base_set = _extract_baseline_set(baseline_pkgs)
 
-    c_e, o_e = _run("pm list packages -e 2>/dev/null || pm list packages 2>/dev/null", 20)
+    # 2. Gói trong sổ nay đã vào `allow` (hoặc nhóm bị tắt / bỏ khỏi extra) → mở chặn đúng gói đó & xoá khỏi sổ
+    if rec:
+        for pk in list(rec.keys()):
+            blk_now, _c, _m = check_package(pk, p, baseline_pkgs=base_set)
+            if not blk_now:
+                entry = rec.pop(pk, {})
+                state_dirty = True
+                if _PKG_SAFE_RE.fullmatch(pk):
+                    u_act = _unblock_one(sh, pk, entry)
+                    res["unblocked"].append({"pkg": pk, "cat": str(entry.get("cat") or ""), "action": u_act, "at": now_ts})
+
+    c_e, o_e = _run_sh(sh, "pm list packages -e 2>/dev/null || pm list packages 2>/dev/null", 20)
     if c_e != 0 and not o_e:
+        if state_dirty and state_path and sr:
+            if rec:
+                state[sr] = rec
+            else:
+                state.pop(sr, None)
+            save_block_state(state_path, state)
         res["err"] = "pm-fail"
         return res
     enabled = _parse_pkg_lines(o_e)
     res["checked"] = len(enabled)
     if not enabled:
+        if state_dirty and state_path and sr:
+            if rec:
+                state[sr] = rec
+            else:
+                state.pop(sr, None)
+            save_block_state(state_path, state)
         return res
 
-    _, o_s = _run("pm list packages -s 2>/dev/null", 15)
-    sys_pkgs = set(_parse_pkg_lines(o_s))
+    _, o_s = _run_sh(sh, "pm list packages -s 2>/dev/null", 15)
+    sys_pkgs = {x.lower() for x in _parse_pkg_lines(o_s)}
+    all_base = base_set | sys_pkgs
 
     hits = []
     for pk in enabled:
-        blk, cat, _msg = check_package(pk, p)
+        if pk in rec:
+            continue  # đã tạm khoá và ghi trong sổ rồi — tránh quét/ghi trùng (pm list -e vẫn liệt kê gói đang suspend)
+        blk, cat, _msg = check_package(pk, p, baseline_pkgs=all_base)
         if blk and _PKG_SAFE_RE.fullmatch(pk):
-            hits.append((pk, cat, pk in sys_pkgs))
+            hits.append((pk, cat))
 
-    if not hits:
-        return res
-
-    now_ts = int(time.time())
     log_entries = []
-    for pk, cat, is_sys in hits:
-        if is_sys:
-            _run(f"am force-stop {pk} >/dev/null 2>&1; pm disable-user --user 0 {pk} 2>&1", 20)
-            action = "disable"
+    for pk, cat in hits:
+        c_sp, o_sp = _run_sh(sh, f"am force-stop {pk} >/dev/null 2>&1; pm suspend --user 0 {pk} 2>&1", 20)
+        if _suspend_ok(c_sp, o_sp):
+            action = "suspend"
         else:
-            _, u_out = _run(
-                f"am force-stop {pk} >/dev/null 2>&1; "
-                f"pm uninstall --user 0 {pk} 2>&1 || pm disable-user --user 0 {pk} 2>&1",
-                25,
-            )
-            action = "uninstall" if "Success" in u_out else "disable"
+            _run_sh(sh, f"am force-stop {pk} >/dev/null 2>&1; pm disable-user --user 0 {pk} 2>&1", 20)
+            action = "disable"
         item = {"pkg": pk, "cat": cat, "action": action, "at": now_ts}
         res["removed"].append(item)
-        log_entries.append({"ts": now_ts, "serial": serial, "label": label, **item})
+        res["blocked"].append(item)
+        if sr:
+            rec[pk] = dict(item)
+            state_dirty = True
+        log_entries.append({"ts": now_ts, "serial": sr, "label": label, **item})
+
+    if state_dirty and state_path and sr:
+        if rec:
+            state[sr] = rec
+        else:
+            state.pop(sr, None)
+        save_block_state(state_path, state)
 
     _append_jsonl(log_path, log_entries)
     return res

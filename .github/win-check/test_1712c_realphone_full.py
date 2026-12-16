@@ -122,25 +122,108 @@ with tempfile.TemporaryDirectory() as td:
     ck("C1f. Soi AXML bên trong file APK đổi tên vẫn phát hiện com.shopee.vn",
        ib is True and ic == "shop" and ipkg == "com.shopee.vn", (ib, ic, ipkg))
 
-    # Layer 2 scan_and_remove + log jsonl + system app disable vs user app uninstall
+    # Layer 2 scan_and_remove: suspend thay uninstall (dự phòng disable-user), ghi sổ logs/real-block-state.json
+    rb_src = open(os.path.join(ROOT, "realphone", "real_block.py"), encoding="utf-8").read()
+    ck("C1g0. real_block.py TUYỆT ĐỐI không chứa lệnh 'pm uninstall'", "pm uninstall" not in rb_src)
+
     log_cmds = []
     def fake_sh_blk(cmd, timeout=25):
         log_cmds.append(cmd)
         if "pm list packages -e" in cmd:
-            return 0, "package:com.android.chrome\npackage:com.shopee.vn\npackage:com.facebook.katana\npackage:com.roblox.client\n"
+            return 0, "package:com.android.chrome\npackage:com.shopee.vn\npackage:com.facebook.katana\npackage:com.roblox.client\npackage:com.shopowner.poker_tool\n"
         if "pm list packages -s" in cmd:
-            return 0, "package:com.android.chrome\npackage:com.facebook.katana\n"
-        if "pm uninstall --user 0 com.shopee.vn" in cmd:
-            return 0, "Success"
-        return 0, "Package com.facebook.katana new state: disabled-user"
+            return 0, "package:com.android.chrome\n"
+        if "pm suspend --user 0 com.shopee.vn" in cmd:
+            return 0, "Package com.shopee.vn new suspended state: true"
+        if "pm suspend --user 0 com.facebook.katana" in cmd:
+            return 1, "Unknown command: suspend"
+        if "pm disable-user --user 0 com.facebook.katana" in cmd:
+            return 0, "Package com.facebook.katana new state: disabled-user"
+        return 0, "DNS_OFF"
 
     jlog = os.path.join(td, "real-block.jsonl")
-    sres = rb.scan_and_remove(fake_sh_blk, cfg=cfg_def, log_path=jlog, serial="SER01", label="S9 #1")
-    rem_map = {x["pkg"]: x["action"] for x in sres["removed"]}
-    ck("C1g. Lớp 2 gỡ user app (uninstall) + tắt system app (disable) + ghi logs/real-block.jsonl",
-       rem_map == {"com.shopee.vn": "uninstall", "com.facebook.katana": "disable"}
+    st_f = os.path.join(td, "real-block-state.json")
+    sres = rb.scan_and_remove(
+        fake_sh_blk, cfg=cfg_def, log_path=jlog, serial="SER01", label="S9 #1",
+        state_path=st_f, baseline_pkgs={"user_pkgs": ["com.shopowner.poker_tool"]},
+    )
+    rem_map = {x["pkg"]: x["action"] for x in sres["blocked"]}
+    st_saved = rb.load_block_state(st_f)
+    ck("C1g. Lớp 2 dùng pm suspend (dự phòng disable-user), không gỡ app, ghi sổ real-block-state.json + jsonl",
+       rem_map == {"com.shopee.vn": "suspend", "com.facebook.katana": "disable"}
+       and not any("pm uninstall" in c for c in log_cmds)
+       and set(st_saved.get("SER01", {}).keys()) == {"com.shopee.vn", "com.facebook.katana"}
+       and st_saved["SER01"]["com.shopee.vn"]["action"] == "suspend"
+       and st_saved["SER01"]["com.facebook.katana"]["action"] == "disable"
        and os.path.isfile(jlog) and len(open(jlog, encoding="utf-8").read().splitlines()) == 2,
-       rem_map)
+       (rem_map, st_saved))
+
+    # Baseline app: KHÔNG chặn theo từ khoá regex, nhưng vẫn chặn nếu khớp chính xác hoặc tiền tố
+    ck("C1g2. App trong baseline không bị chặn theo từ khoá regex, vẫn chặn khi khớp chính xác / tiền tố",
+       rb.check_package("com.shopowner.poker_tool", cfg_def, baseline_pkgs=["com.shopowner.poker_tool"])[0] is False
+       and rb.check_package("com.shopowner.poker_tool", cfg_def)[0] is True
+       and rb.check_package("com.shopee.vn", cfg_def, baseline_pkgs=["com.shopee.vn"])[0] is True
+       and rb.check_package("com.lazada.custom.x", cfg_def, baseline_pkgs=["com.lazada.custom.x"])[0] is True
+       and "com.shopowner.poker_tool" not in rem_map)
+
+    # mode=pick: bỏ qua máy không chọn, áp dụng máy được chọn
+    cfg_pick = rb.normalize_cfg({"on": True, "mode": "pick", "devices": ["SER01", "bad;cmd", "SER01"]})
+    pick_cmds = []
+    res_skip = rb.scan_and_remove(
+        lambda c, t=25: (pick_cmds.append(c) or (0, "package:com.shopee.vn\n")),
+        cfg=cfg_pick, serial="SER02", state_path=st_f,
+    )
+    ck("C1g3. #211 mode=pick chuẩn hoá devices & bỏ qua hoàn toàn máy không được chọn (SER02)",
+       cfg_pick["mode"] == "pick" and cfg_pick["devices"] == ["SER01"]
+       and rb.applies_to_device(cfg_pick, "SER01") is True
+       and rb.applies_to_device(cfg_pick, "SER02") is False
+       and res_skip["applied"] is False and pick_cmds == [],
+       (cfg_pick, res_skip, pick_cmds))
+
+    # Tắt (on=False) → tự mở chặn ĐÚNG các gói trong sổ (unsuspend / enable), xoá Private DNS, xoá khỏi sổ
+    unblk_cmds = []
+    res_off = rb.scan_and_remove(
+        lambda c, t=25: (unblk_cmds.append(c) or (0, "DNS_OFF")),
+        cfg={"on": False}, serial="SER01", state_path=st_f,
+    )
+    unblk_map = {x["pkg"]: x["action"] for x in res_off["unblocked"]}
+    st_after_off = rb.load_block_state(st_f)
+    ck("C1g4. Tắt (on=false) tự mở chặn đúng sổ (unsuspend com.shopee.vn + enable com.facebook.katana), xoá DNS & xoá sổ",
+       unblk_map == {"com.shopee.vn": "unsuspend", "com.facebook.katana": "enable"}
+       and any("pm unsuspend --user 0 com.shopee.vn" in c for c in unblk_cmds)
+       and any("pm enable --user 0 com.facebook.katana" in c for c in unblk_cmds)
+       and any("private_dns_mode off" in c for c in unblk_cmds)
+       and res_off["dns_cleared"] is True
+       and "SER01" not in st_after_off,
+       (unblk_map, unblk_cmds, st_after_off))
+
+    # Thêm vào allow → chỉ mở chặn đúng gói được allow
+    rb.scan_and_remove(fake_sh_blk, cfg=cfg_def, serial="SER03", state_path=st_f, baseline_pkgs={"user_pkgs": ["com.shopowner.poker_tool"]})
+    allow_cmds = []
+    res_allow = rb.scan_and_remove(
+        lambda c, t=25: (allow_cmds.append(c) or (0, "package:com.shopee.vn\npackage:com.facebook.katana\n" if "list packages -e" in c else "")),
+        cfg={"on": True, "allow": ["com.shopee.vn"]}, serial="SER03", state_path=st_f,
+    )
+    st_after_allow = rb.load_block_state(st_f)
+    ck("C1g5. Đưa gói vào allow tự unsuspend đúng gói đó & giữ các gói khác trong sổ",
+       [x["pkg"] for x in res_allow["unblocked"]] == ["com.shopee.vn"]
+       and any("pm unsuspend --user 0 com.shopee.vn" in c for c in allow_cmds)
+       and "com.shopee.vn" not in st_after_allow.get("SER03", {})
+       and "com.facebook.katana" in st_after_allow.get("SER03", {}),
+       (res_allow, st_after_allow))
+
+    # Bỏ chọn máy ở mode=pick → tự mở chặn đúng sổ của máy bị bỏ chọn & xoá DNS
+    drop_cmds = []
+    res_drop = rb.scan_and_remove(
+        lambda c, t=25: (drop_cmds.append(c) or (0, "DNS_OFF")),
+        cfg={"on": True, "mode": "pick", "devices": ["SER99"]}, serial="SER03", state_path=st_f,
+    )
+    ck("C1g6. Bỏ chọn máy ở mode=pick tự enable/unsuspend gói trong sổ, xoá DNS & xoá sổ",
+       [x["pkg"] for x in res_drop["unblocked"]] == ["com.facebook.katana"]
+       and any("pm enable --user 0 com.facebook.katana" in c for c in drop_cmds)
+       and res_drop["dns_cleared"] is True
+       and "SER03" not in rb.load_block_state(st_f),
+       (res_drop, drop_cmds))
 
     dns_cmds = []
     r_on = rb.apply_private_dns(lambda c, t=15: (dns_cmds.append(c) or (0, "DNS_OK")), "family.adguard-dns.com")
