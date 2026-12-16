@@ -7318,7 +7318,7 @@ function miniToggle() {
    web-3.55 · 12/12i · #124: thêm bậc 2K (cạnh ngắn 1440, cạnh dài ≤ 2560 — trần bộ nén mềm của máy cloud). Nâng nhiều bậc vẫn nhớ cỡ GỐC
    (cb_res0_<máy>) để Trả về một lần. Chọn chất lượng 2K mà máy dưới 2K → mời nâng (q2kTell); nâng lên 2K xong tự xem ở 2K. */
 var RESC = {}, resBusy = false;
-function resCan() { return !TILE && !PREVIEW && P.kind !== "pc" && !!P.id && !P.real && !document.body.classList.contains("realm") && String(P.android || "") !== "9"; }
+function resCan() { return !TILE && !PREVIEW && P.kind !== "pc" && !!P.id && (P.real || document.body.classList.contains("realm") || String(P.android || "") !== "9"); }
 async function resGet(id) {
   if (!id || P.kind === "pc") return "";
   if (RESC[id]) return RESC[id];
@@ -7350,26 +7350,35 @@ function resOrient(cur, s, l) {
   const land = m ? (+m[1] > +m[2]) : (P.vw > P.vh && P.vw > 0);
   return land ? (l + "x" + s) : (s + "x" + l);
 }
-async function resPaint() {                             // web-3.71 · #206: LUÔN hiện mục Độ phân giải máy cho Cloud Phone (4 mức, giữ chiều dọc/ngang, không phụ thuộc cb_res0_*)
+const REAL_RES_OPTS = [
+  { s: 540,  l: 1140, lbl: "540×1140 · Nhẹ",      tip: "Nhẹ (mạng yếu)" },
+  { s: 720,  l: 1520, lbl: "720×1520 · Chuẩn",    tip: "Chuẩn" },
+  { s: 1080, l: 2280, lbl: "1080×2280 · Full HD", tip: "Full HD" },
+  { s: 1440, l: 3040, lbl: "1440×3040 · 2K",      tip: "2K" },
+];
+async function resPaint() {                             // web-3.71 · #206: LUÔN hiện mục Độ phân giải máy cho Cloud Phone + Máy thật (máy thật có thêm Về cỡ gốc)
   const box = $("res-line"); if (!box) return;
   if (!resCan()) { box.hidden = true; return; }
+  const isReal = !!(P.real || document.body.classList.contains("realm"));
   const id = P.id, cur = await resGet(id); if (id !== P.id) return;
-  const curTxt = cur || (P.vw && P.vh ? P.vw + "x" + P.vh : "720x1280");
+  const curTxt = cur || (P.vw && P.vh ? P.vw + "x" + P.vh : (isReal ? "1080x2280" : "720x1280"));
   txtSet("res-t", L("Độ phân giải máy: ", "Phone resolution: ") + resX(curTxt));
   const seg = $("res-seg");
   if (seg) {
-    seg.innerHTML = CP_RES_OPTS.map(o => {
+    const opts = isReal ? REAL_RES_OPTS : CP_RES_OPTS;
+    seg.innerHTML = opts.map(o => {
       const on = resMatchOpt(curTxt, o.s, o.l);
       return `<button type="button" class="${on ? "on" : ""}" data-cp-res="${o.s}x${o.l}" title="${o.tip}">${o.lbl}</button>`;
-    }).join("");
+    }).join("") + (isReal ? `<button type="button" data-cp-res="reset" title="Trả màn hình máy thật về cỡ gốc phần cứng">↩ Về cỡ gốc</button>` : "");
     seg.querySelectorAll("[data-cp-res]").forEach(btn => {
       btn.onclick = () => {
+        if (btn.dataset.cpRes === "reset") return resSet("reset", L("cỡ gốc phần cứng", "native resolution"));
         const [s, l] = btn.dataset.cpRes.split("x").map(Number);
         resSet(resOrient(curTxt, s, l), btn.textContent);
       };
     });
   }
-  const up = resFhd(curTxt), up2 = res2k(curTxt);
+  const up = !isReal && resFhd(curTxt), up2 = !isReal && res2k(curTxt);
   const b = $("res-b");
   if (b) { b.hidden = !up; b.textContent = L("⬆ Nâng lên Full HD", "⬆ Upgrade to Full HD"); }
   const b2 = $("res-b2");

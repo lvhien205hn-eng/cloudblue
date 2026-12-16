@@ -23350,6 +23350,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   function rlChk(x, cols) {
     const j = rlInfo(x), miss = A(j && j.miss), ok = A(j && j.ok), span = N(cols) || 7;
     const btn = (a, t, tip, cls) => `<button class="btn ${cls || "ghost "}sm" type="button" data-rlact="${a}" title="${esc(tip)}">${t}</button>`;
+    const freeDev = !x.phone_id && x.status !== "rented";
     const acts = x.node && x.serial && x.online ? [
       btn("root", "🔓 Cài Root Magisk", "Admin ÉP cài Root Magisk ngay — chạy cả khi máy đang có khách thuê / mọi trạng thái", "okb "),
       btn("pif", "🛡 Ẩn root", "Cài trọn bộ Ẩn root & Play Integrity (resetprop + Zygisk/DenyList + PlayIntegrityFork + vân tay mới + ẩn app Magisk + tự khởi động lại nếu cần)"),
@@ -23357,7 +23358,12 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       btn("lock", "🔒 Khoá màn chính", "Ép màn chính CloudBlue, tắt màn chính gốc Samsung"),
       btn("wipe", "🧹 Làm trắng máy", "Xoá sạch app khách, tài khoản (cả máy chưa root), file rồi tự về ✅ Sẵn sàng"),
       btn("prep", "🧹 Chuẩn bị lại", "Cài CloudBlue Home, tắt app thừa, chụp lại ảnh gốc"),
-      btn("check", "🔄 Kiểm lại", "Kiểm lại ngay (≤ 1 phút)")
+      btn("check", "🔄 Kiểm lại", "Kiểm lại ngay (≤ 1 phút)"),
+      ...(freeDev ? [
+        btn("blink", "💡 Nháy máy", "Bật sáng màn hình + hiện số khe to 10 giây để tìm đúng máy trên box (chỉ máy chưa cho thuê)"),
+        `<button class="btn ghost sm" type="button" data-rlselftest="1" title="Chạy kiểm tra toàn bộ công cụ khách dùng được (chỉ máy chưa cho thuê)">🧪 Kiểm công cụ</button>`,
+        `<button class="btn ghost sm" type="button" data-rlprobe="1" title="Mở thử 1 game (VD com.realm.legends) và đọc logcat + ảnh màn hình (chỉ máy chưa cho thuê)">🎮 Thử game</button>`
+      ] : [])
     ].join(" ") : `<span class="hint">${x.online ? "" : "Máy đang không nối máy chủ — cắm lại USB / LAN để kiểm / điều khiển."}</span>`;
     const netBadge = !j ? "" : (j.net_via === "lan"
       ? ` <span class="pill ok" style="font-size:11px">🌐 Dây LAN (${esc(j.eth0 || "eth0")})</span>`
@@ -23370,7 +23376,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       + (N(j.adb_tcp_port) > 0 ? ` <span class="pill ok" style="font-size:11px">⚡ ADB LAN ${N(j.adb_tcp_port)} sẵn sàng</span>` : "")
       + (j.root === "root" ? ` <span class="pill ok" style="font-size:11px">🔓 Đã root</span>` : j.root === "magisk_no_root" ? ` <span class="pill warn" style="font-size:11px">⚠ Có Magisk (cần Recovery)</span>` : ` <span class="pill bad" style="font-size:11px">🔒 Chưa root</span>`)
       + (j.pif_ok === true ? ` <span class="pill ok" style="font-size:11px">🛡 Ẩn root OK${j.za ? " · ZA" : ""}</span>` : j.pif_ok === false ? ` <span class="pill warn" style="font-size:11px" title="${esc(A(j.pif_issues).join(" · "))}">⚠ Game có thể chặn</span>` : "")
-      + (j.spoofed_rom ? ` <span class="pill warn" style="font-size:11px" title="ROM Box P30 sửa model giả (${esc(j.model || "")} trên ${esc(j.hw_board || "")})">📦 ROM giả model (${esc(j.chip_family || j.hw_board || "Box")})</span>` : "");
+      + (j.spoofed_rom ? ` <span class="pill warn" style="font-size:11px" title="ROM Box P30 sửa model giả (${esc(j.model || "")} trên ${esc(j.hw_board || "")})">📦 ROM giả model (${esc(j.chip_family || j.hw_board || "Box")})</span>` : "")
+      + (j.slot ? ` <span class="pill${j.slot_state === "ok" || !j.slot_state ? " ok" : " warn"}" style="font-size:11px">📦 ${esc(j.box || "Box")} · Khe ${esc(j.slot)}${j.slot_state && j.slot_state !== "ok" ? " (" + esc(j.slot_state) + ")" : ""}</span>` : "");
     const head = !j ? `<span class="hint">Chưa có kết quả tự kiểm (máy chủ chưa lên bản 08/12 hoặc máy chưa cắm).</span>`
       : `${j.done ? '<b style="color:var(--ok,#16a34a)">✅ Máy đủ hết</b>' : `<b style="color:var(--warn,#d97706)">⚠ Còn thiếu ${miss.length} việc</b>`}`
         + netBadge
@@ -23378,7 +23385,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const pifWarn = (j && j.pif_ok === false && A(j.pif_issues).length) ? `<div class="hint" style="margin-top:4px;color:var(--warn,#d97706)">🛡 ${esc(A(j.pif_issues).join(" · "))}</div>` : "";
     const list = miss.length ? `<ol style="margin:6px 0 0 18px;padding:0">${miss.map(m => `<li style="margin:3px 0"><b>${esc(m.t)}</b><div class="hint">👉 ${esc(m.how)}${m.url && /^https:\/\//.test(m.url) ? ` <a href="${esc(m.url)}" target="_blank" rel="noopener" class="btn ghost sm" style="margin-left:4px">🌐 Mở trang tải</a>` : ""}</div></li>`).join("")}</ol>` : "";
     return `<tr data-rlnode="${esc(x.node || "")}" data-rlser="${esc(x.serial || "")}" class="rlchk"><td colspan="${span}" style="padding-top:0;border-top:0;white-space:normal">
-      <div style="box-sizing:border-box;max-width:100%;white-space:normal;overflow-wrap:anywhere;padding:8px 10px;border:1px dashed rgba(120,150,210,.3);border-radius:10px">${head}${pifWarn}${list}<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center">${acts} <span class="hint" data-rlmsg></span></div></div></td></tr>`;
+      <div style="box-sizing:border-box;max-width:100%;white-space:normal;overflow-wrap:anywhere;padding:8px 10px;border:1px dashed rgba(120,150,210,.3);border-radius:10px">${head}${pifWarn}${list}<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center">${acts} <span class="hint" data-rlmsg></span></div><div data-rldiag style="margin-top:6px"></div></div></td></tr>`;
   }
   document.addEventListener("click", async e => {
     const b = e.target && e.target.closest && e.target.closest("[data-rlact]"); if (!b) return;
@@ -23396,6 +23403,42 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     }
     catch (er) { if (msg) msg.textContent = "✗ " + String((er && er.message) || er); }
     finally { b.disabled = false; }
+  });
+  // [máy thật] 17/12b · B3: 🧪 Kiểm công cụ (admin/real-selftest) & 🎮 Thử game (admin/real-probe)
+  document.addEventListener("click", async e => {
+    const bSt = e.target && e.target.closest && e.target.closest("[data-rlselftest]");
+    const bPr = e.target && e.target.closest && e.target.closest("[data-rlprobe]");
+    if (!bSt && !bPr) return;
+    const btnEl = bSt || bPr;
+    const tr = btnEl.closest("tr.rlchk"); if (!tr) return;
+    const nodeId = tr.dataset.rlnode, serial = tr.dataset.rlser, msg = tr.querySelector("[data-rlmsg]"), out = tr.querySelector("[data-rldiag]");
+    const n = rlkNodeList().find(x => x.id === nodeId), base = n && nrbNodeBase(n);
+    if (!base) return toast("Chưa biết địa chỉ máy chủ " + nodeId + ".", 1);
+    if (bSt) {
+      btnEl.disabled = true; if (msg) msg.textContent = "⏳ đang chạy Kiểm công cụ…";
+      try {
+        const r = await cpapiCall("admin/real-selftest", { method: "POST", json: { serial }, base });
+        const rows = A(r && r.results);
+        const okN = rows.filter(x => x.ok).length;
+        if (msg) msg.textContent = `🧪 Đạt ${okN}/${rows.length} công cụ`;
+        if (out) out.innerHTML = `<div class="tbl" style="max-height:260px;overflow:auto"><table><thead><tr><th>Công cụ</th><th>KQ</th><th class="num">ms</th><th>Chi tiết</th></tr></thead><tbody>${rows.map(x => `<tr><td><code>${esc(x.tool)}</code></td><td>${x.ok ? '<span class="pill ok">Đạt</span>' : '<span class="pill bad">Hỏng</span>'}</td><td class="num">${N(x.ms)}</td><td class="hint">${esc(x.msg || "")}</td></tr>`).join("")}</tbody></table></div>`;
+      } catch (er) { if (msg) msg.textContent = "✗ " + String((er && er.message) || er); }
+      finally { btnEl.disabled = false; }
+    } else if (bPr) {
+      const pkg = (prompt("Nhập tên gói game cần thử (VD: com.realm.legends):", "com.realm.legends") || "").trim();
+      if (!pkg) return;
+      btnEl.disabled = true; if (msg) msg.textContent = `⏳ đang thử mở ${pkg} (~25 giây)…`;
+      try {
+        const r = await cpapiCall("admin/real-probe", { method: "POST", json: { serial, pkg, secs: 25 }, base });
+        if (msg) msg.textContent = `🎮 Xong ${pkg} · ${r && r.alive ? "còn sống" : "đã thoát"}`;
+        if (out) {
+          const logs = A(r && r.logcat).slice(0, 80).join("\n");
+          const img = r && r.shot_b64 ? `<img alt="shot" src="data:image/png;base64,${esc(r.shot_b64)}" style="max-height:220px;border-radius:8px;border:1px solid var(--line);margin-top:6px">` : "";
+          out.innerHTML = `<div style="padding:8px;border:1px solid var(--line);border-radius:8px;font-size:12.5px"><b>🎮 Thử game <code>${esc(pkg)}</code></b> · tiến trình: ${r && r.alive ? '<span class="pill ok">còn sống</span>' : '<span class="pill bad">đã văng</span>'} · màn trên cùng: <code>${esc((r && r.top_activity) || "?")}</code> · mã thoát: <code>${esc(String(r && r.exit_code != null ? r.exit_code : "?"))}</code>${img}${logs ? `<pre style="max-height:200px;overflow:auto;margin-top:6px;font-size:11.5px">${esc(logs)}</pre>` : '<div class="hint">Không thấy dòng logcat lọc nào.</div>'}</div>`;
+        }
+      } catch (er) { if (msg) msg.textContent = "✗ " + String((er && er.message) || er); }
+      finally { btnEl.disabled = false; }
+    }
   });
   function rlkInfo(serial) {
     const k = RLK.data[serial]; if (!k) return "";
@@ -24313,11 +24356,145 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         Nên tắt khoá màn hình (không đặt mật khẩu). Máy chủ chỉ để cắm điện thoại (không chạy giả lập): bấm "Ngừng nhận máy" ở thẻ máy chủ — máy thật vẫn giao bình thường.
         Khách trả máy → máy chủ tự gỡ app + xoá tài khoản + xoá file, tự kiểm đạt và tự về ✅ Sẵn sàng A→Z (nếu có lỗi chưa xử lý được mới báo ở cột Trạng thái).<br>
         📦 <b>Box phone / nhiều máy</b>: cắm nguồn + cáp USB của box vào máy chủ → mọi máy hiện cùng lúc → bấm <b>🛠 Kiểm + chuẩn bị</b> (biết từng máy Android mấy, còn thiếu gì) → tạo mẫu cho từng bản Android (10 · 12 · 15) ở bảng Mẫu máy → <b>➕ Thêm tất cả vào kho</b>.</div></div>`;
+      })()}
+      ${(() => {
+        // [máy thật] 17/12b · B3: Khung 🚫 Chặn ứng dụng (settings.data.real_block) + 📦 Kiểm box (settings.data.real_boxes)
+        const rb = (SITE && SITE.real_block && typeof SITE.real_block === "object") ? SITE.real_block : { on: true, cats: { shop: true, social: true, gamble: true }, extra: [], allow: [], dns: "" };
+        const cats = (rb.cats && typeof rb.cats === "object") ? rb.cats : { shop: true, social: true, gamble: true };
+        const boxes = Array.isArray(SITE && SITE.real_boxes) && SITE.real_boxes.length ? SITE.real_boxes : [{ id: "box1", name: "Box 1", node: RLK.node || "", slots: 20, map: {} }];
+        const ST_WHY = {
+          missing: "Không thấy trên LAN — kiểm dây mạng / rút cắm lại bo khe này",
+          usb_only: "Chỉ có USB — kiểm dây LAN / bật ADB TCP 5555",
+          unauthorized: "Chưa cấp quyền ADB — bấm Cho phép gỡ lỗi USB trên máy",
+          offline: "ADB offline — rút cắm lại hoặc khởi động lại bo khe",
+          no_net: "Chưa có mạng — kiểm dây LAN / router",
+          low_bat: "Pin yếu — kiểm nguồn cấp bo khe"
+        };
+        const boxHtml = boxes.map((bx, bi) => {
+          const slots = Math.max(1, Math.min(60, N(bx.slots) || 20));
+          const bmap = (bx.map && typeof bx.map === "object") ? bx.map : {};
+          const bySlot = {};
+          for (const d of dv) {
+            const inf = rlInfo(d) || {};
+            if (inf.slot && (!bx.node || d.node === bx.node) && (!inf.box || inf.box === bx.id || inf.box === bx.name || boxes.length === 1)) {
+              bySlot[String(inf.slot)] = { dev: d, state: inf.slot_state || (d.online ? "ok" : "missing") };
+            }
+          }
+          let okCnt = 0; const badSlots = [];
+          const cells = [];
+          for (let s = 1; s <= slots; s++) {
+            const k = String(s), rec = bySlot[k], mapped = bmap[k] || "";
+            const st = rec ? (rec.state === "ok" && rec.dev && rec.dev.online ? ((rec.dev.battery != null && N(rec.dev.battery) < 15) ? "low_bat" : "ok") : (rec.state || "offline")) : "missing";
+            if (st === "ok") okCnt++; else badSlots.push(s);
+            const tip = st === "ok" ? `Khe ${s}: ✅ đủ (${(rec && rec.dev && rec.dev.label) || mapped})` : `Khe ${s}: ⚠ ${ST_WHY[st] || st}`;
+            const ser = (rec && rec.dev && rec.dev.serial) || mapped;
+            const canBlink = !!(rec && rec.dev && rec.dev.online && !rec.dev.phone_id && ser);
+            cells.push(`<div style="padding:6px;border-radius:8px;border:1px solid ${st === "ok" ? "rgba(22,163,74,.35)" : "rgba(220,38,38,.4)"};background:${st === "ok" ? "rgba(22,163,74,.08)" : "rgba(220,38,38,.08)"};font-size:12px" title="${esc(tip)}"><b>Khe ${s}</b> ${st === "ok" ? "✅" : "⚠"}<div class="hint" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc((rec && rec.dev && rec.dev.label) || mapped || st)}</div>${canBlink ? `<button class="btn ghost sm" style="padding:1px 6px;font-size:11px;margin-top:3px" type="button" data-boxblink="${esc(bx.node || (rec && rec.dev && rec.dev.node) || "")}" data-boxser="${esc(ser)}">💡 Nháy</button>` : ""}</div>`);
+          }
+          const sumTxt = badSlots.length ? `⚠ Thiếu/lỗi ${badSlots.length}/${slots} khe: ${badSlots.join(", ")}` : `✅ Đủ ${okCnt}/${slots} khe`;
+          return `<div style="margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:8px">
+              <span><b>${esc(bx.name || bx.id)}</b>${bx.node ? ` · <code>${esc(bx.node)}</code>` : ""} · <span>${sumTxt}</span></span>
+              <span style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="btn ghost sm" type="button" data-boxscan="${esc(bx.node || RLK.node || "")}">🔄 Quét lại</button>
+                <button class="btn ghost sm" type="button" data-boxedit="${bi}">✏️ Sửa box / gán khe</button>
+              </span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:6px">${cells.join("")}</div>
+          </div>`;
+        }).join("");
+        return `<div class="gpubox" id="rl-block-box" style="margin-top:14px">
+          <div class="gph"><h3 style="margin:0">🚫 Chặn ứng dụng (chỉ Máy thật)</h3><label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;margin:0"><input type="checkbox" id="rl-blk-on"${rb.on !== false ? " checked" : ""}> Bật chặn app</label></div>
+          <div class="hint">Chặn cả lúc cài (API/store) và quét định kỳ 60 giây/lần trên máy đang thuê. Không đụng ứng dụng hệ thống / launcher / Play Store / Chrome.</div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;margin:8px 0">
+            <label style="margin:0"><input type="checkbox" id="rl-blk-shop"${cats.shop !== false ? " checked" : ""}> 🛒 Mua sắm (Shopee, Lazada, Tiki…)</label>
+            <label style="margin:0"><input type="checkbox" id="rl-blk-social"${cats.social !== false ? " checked" : ""}> 📱 Mạng xã hội (Facebook, TikTok, IG…)</label>
+            <label style="margin:0"><input type="checkbox" id="rl-blk-gamble"${cats.gamble !== false ? " checked" : ""}> 🎰 Cờ bạc / cá cược / tài xỉu</label>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0">
+            <label style="margin:0">Chặn thêm (mỗi dòng 1 package)<textarea id="rl-blk-extra" class="in" rows="3" placeholder="com.example.badapp">${esc(A(rb.extra).join("\n"))}</textarea></label>
+            <label style="margin:0">Cho phép riêng (thắng danh sách chặn, mỗi dòng 1 package)<textarea id="rl-blk-allow" class="in" rows="3" placeholder="com.shopee.vn">${esc(A(rb.allow).join("\n"))}</textarea></label>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <input id="rl-blk-dns" class="in" style="max-width:280px" value="${esc(rb.dns || "")}" placeholder="Private DNS chặn (tuỳ chọn, VD: dns.adguard-dns.com)">
+            <button class="btn sm" type="button" id="rl-blk-save">💾 Lưu cài đặt chặn app</button>
+            <span class="hint" id="rl-blk-msg" style="margin:0"></span>
+          </div>
+        </div>
+        <div class="gpubox" id="rl-box-panel" style="margin-top:14px">
+          <div class="gph"><h3 style="margin:0">📦 Kiểm box — phát hiện khe thiếu / lỗi</h3><button class="btn ghost sm" type="button" id="rl-box-add">+ Thêm box</button></div>
+          <div class="hint" id="rl-box-msg">Mỗi box 20 khe (mặc định). Đọc trạng thái khe từ <code>real_devices.info</code> và nút Quét lại qua <code>admin/real-box-check</code>.</div>
+          ${boxHtml}
+        </div>`;
       })()}`;
     rlkWire();
     rlbWire();
     rlRevDraw();
     rlElecDraw();
+    // [máy thật] 17/12b · B3: wire 🚫 Chặn ứng dụng & 📦 Kiểm box
+    if ($i("rl-blk-save")) $i("rl-blk-save").onclick = async () => {
+      const splitLines = id => String(($i(id) && $i(id).value) || "").split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean);
+      const val = {
+        on: !!($i("rl-blk-on") && $i("rl-blk-on").checked),
+        cats: {
+          shop: !!($i("rl-blk-shop") && $i("rl-blk-shop").checked),
+          social: !!($i("rl-blk-social") && $i("rl-blk-social").checked),
+          gamble: !!($i("rl-blk-gamble") && $i("rl-blk-gamble").checked)
+        },
+        extra: splitLines("rl-blk-extra"),
+        allow: splitLines("rl-blk-allow"),
+        dns: String(($i("rl-blk-dns") && $i("rl-blk-dns").value) || "").trim().slice(0, 120)
+      };
+      await saveSettings({ real_block: val }, $i("rl-blk-save"), val.on ? "🚫 Đã lưu & BẬT chặn ứng dụng Máy thật." : "Đã lưu (đang TẮT chặn ứng dụng).");
+      if ($i("rl-blk-msg")) $i("rl-blk-msg").textContent = "✓ Đã lưu lúc " + new Date().toLocaleTimeString("vi-VN");
+    };
+    const boxPanel = $i("rl-box-panel");
+    if (boxPanel) {
+      boxPanel.querySelectorAll("[data-boxscan]").forEach(btn => {
+        btn.onclick = async () => {
+          const nid = btn.dataset.boxscan || RLK.node, n = rlkNodeList().find(x => x.id === nid), base = n && nrbNodeBase(n);
+          if (!base) return toast("Chưa biết địa chỉ máy chủ " + (nid || "?"), 1);
+          btn.disabled = true; if ($i("rl-box-msg")) $i("rl-box-msg").textContent = "⏳ đang quét box trên " + nid + "…";
+          try {
+            const r = await cpapiCall("admin/real-box-check", { method: "POST", json: {}, base });
+            if ($i("rl-box-msg")) $i("rl-box-msg").textContent = "✅ Đã quét box: " + ((r && r.summary) || "xong — đang tải lại…");
+            await admLoad();
+          } catch (er) { if ($i("rl-box-msg")) $i("rl-box-msg").textContent = "✗ " + String((er && er.message) || er); }
+          finally { btn.disabled = false; }
+        };
+      });
+      boxPanel.querySelectorAll("[data-boxblink]").forEach(btn => {
+        btn.onclick = async () => {
+          const nid = btn.dataset.boxblink, ser = btn.dataset.boxser, n = rlkNodeList().find(x => x.id === nid), base = n && nrbNodeBase(n);
+          if (!base) return toast("Chưa biết địa chỉ máy chủ " + nid, 1);
+          btn.disabled = true;
+          try { await cpapiCall("admin/real-act", { method: "POST", json: { serial: ser, act: "blink" }, base }); toast("💡 Đã gửi lệnh nháy màn hình máy " + ser); }
+          catch (er) { toast("✗ " + String((er && er.message) || er), 1); }
+          finally { btn.disabled = false; }
+        };
+      });
+      boxPanel.querySelectorAll("[data-boxedit]").forEach(btn => {
+        btn.onclick = async () => {
+          const bi = N(btn.dataset.boxedit);
+          const cur = Array.isArray(SITE && SITE.real_boxes) && SITE.real_boxes.length ? SITE.real_boxes.map(x => ({ ...x })) : [{ id: "box1", name: "Box 1", node: RLK.node || "", slots: 20, map: {} }];
+          const bx = cur[bi] || cur[0];
+          const nm = prompt("Tên box:", bx.name || bx.id); if (nm === null) return;
+          const sl = prompt("Số khe (mặc định 20):", String(bx.slots || 20)); if (sl === null) return;
+          const mpRaw = prompt("Gán khe dạng JSON (vd {\"1\":\"192.168.1.101:5555\"} — để {} = tự xếp):", JSON.stringify(bx.map || {})); if (mpRaw === null) return;
+          let mp = {}; try { mp = JSON.parse(mpRaw || "{}"); } catch { return toast("JSON gán khe không hợp lệ.", 1); }
+          cur[bi] = { ...bx, name: nm.trim() || bx.id, slots: Math.max(1, Math.min(60, Math.floor(+sl) || 20)), map: mp };
+          await saveSettings({ real_boxes: cur }, btn, "📦 Đã lưu cấu hình box.");
+          admDraw();
+        };
+      });
+      if ($i("rl-box-add")) $i("rl-box-add").onclick = async () => {
+        const cur = Array.isArray(SITE && SITE.real_boxes) ? SITE.real_boxes.map(x => ({ ...x })) : [];
+        const id = "box" + (cur.length + 1);
+        cur.push({ id, name: "Box " + (cur.length + 1), node: RLK.node || "", slots: 20, map: {} });
+        await saveSettings({ real_boxes: cur }, $i("rl-box-add"), "📦 Đã thêm " + id);
+        admDraw();
+      };
+    }
     document.querySelectorAll('#rla-subtabs button[data-rlsub]').forEach(b => { b.onclick = () => rlSubApply(b.dataset.rlsub); });
     if ($i("rl-hist-reload")) $i("rl-hist-reload").onclick = () => rlHistLoad(true);
     if ($i("rl-hist-q")) $i("rl-hist-q").oninput = () => rlHistDraw();
