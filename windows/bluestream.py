@@ -5635,7 +5635,8 @@ class Session:
             if self.rtc_on:                                    # web đã nhận hình qua UDP → thôi gửi hình trên TCP (điều khiển / tiếng vẫn đi TCP)
                 now_ = time.time()
                 if self.t_au > 0 and now_ - self.t_au > RTC_SGAP_S: self.t_sgap = now_   # 06/12k: máy chủ ngừng gửi (màn đứng yên / bộ nén bật lại)
-                self.sent += 1; self.bytes += len(data); self.t_au = now_; self.last_vid_t = now_
+                self.sent += 1; self.bytes += len(data); self.t_au = now_
+                self.last_vid_t = now_                       # 17/12a · #208: lúc gửi khung gần nhất (không báo kdl khi vừa có hình)
                 if key: self.key_grace = time.time() + 1.0; self.last_key_sent = time.time()
                 return
         # 13/12b · #142: trong tối đa RTC_TCP_WAIT_S giây chờ bắt tay UDP, chỉ gửi khung khoá đầu qua TCP (không xả 60 FPS làm dội ping TCP > 2000 ms)
