@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121508 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121701 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -411,6 +411,84 @@ try:
     import reallan
 except Exception:
     reallan = None
+try:
+    for _rbd in (os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "realphone")):
+        if os.path.isfile(os.path.join(_rbd, "real_block.py")) and _rbd not in sys.path:
+            sys.path.insert(0, _rbd)
+    import real_block
+except Exception:
+    real_block = None
+
+
+_rblk_cache = {"t": 0.0, "v": None}
+_rblk_lock = threading.Lock()
+REAL_BLOCK_LOG_F = os.path.join(HOME, "logs", "real-block.jsonl")
+REAL_BLOCK_STATE_F = os.path.join(HOME, "logs", "real-block-state.json")
+REAL_BASE_F = os.path.join(HOME, "logs", "real-baseline.json")
+REAL_SH_LOG_F = os.path.join(HOME, "logs", "real-sh.log")
+
+
+def real_block_cfg(force=False):
+    """17/12r1 · C1: Đọc settings.data.real_block (đệm 60 giây; chưa đặt = bật cả 3 nhóm, mode='all')."""
+    _rbm = globals().get("real_block")
+    with _rblk_lock:
+        now_t = time.time()
+        if not force and _rblk_cache["v"] is not None and now_t - _rblk_cache["t"] < 60:
+            return _rblk_cache["v"]
+        raw = None
+        try:
+            rows = sb_get("/rest/v1/settings?id=eq.1&select=data") or []
+            data = (rows[0].get("data") if rows and isinstance(rows[0], dict) else None) or {}
+            if isinstance(data, dict):
+                raw = data.get("real_block")
+        except Exception:
+            if _rblk_cache["v"] is not None:
+                _rblk_cache["t"] = now_t
+                return _rblk_cache["v"]
+        val = _rbm.normalize_cfg(raw) if _rbm else {"on": True, "mode": "all", "devices": [], "cats": {"shop": True, "social": True, "gamble": True}, "extra": [], "allow": [], "dns": ""}
+        _rblk_cache["v"] = val
+        _rblk_cache["t"] = now_t
+        return val
+
+
+def _real_block_post_install_scan(port):
+    """17/12r1 · C1 Lớp 2: quét ngay sau mỗi lần cài trên máy thật (chạy nền, chỉ khi máy nằm trong phạm vi áp dụng)."""
+    _rbm = globals().get("real_block")
+    if not isinstance(port, RealSerial) or _rbm is None:
+        return
+    def _go():
+        try:
+            sr = str(port)
+            cfg = real_block_cfg()
+            if not _rbm.applies_to_device(cfg, sr):
+                return
+            base_pkgs = _rbm.load_baseline_pkgs(REAL_BASE_F, sr)
+            sh_b = lambda c, t=25: (0, out(shell(port, c, t)))
+            _rbm.scan_and_remove(
+                sh_b, cfg=cfg, log_path=REAL_BLOCK_LOG_F, serial=sr, label=sr,
+                state_path=REAL_BLOCK_STATE_F, baseline_pkgs=base_pkgs,
+            )
+        except Exception:
+            pass
+    threading.Thread(target=_go, daemon=True).start()
+
+
+def _real_dev_by_serial(sr):
+    """Đọc dòng real_devices theo serial trên máy chủ này (để kiểm trạng thái đang thuê cho blink/selftest/probe/sh)."""
+    try:
+        q = f"/rest/v1/real_devices?node=eq.{urllib.parse.quote(NODE_ID, safe='')}&serial=eq.{urllib.parse.quote(str(sr), safe='')}&select=id,serial,label,status,phone_id,info"
+        rows = sb_get(q) or []
+        return rows[0] if rows else None
+    except Exception:
+        return None
+
+
+def _real_is_rented(sr):
+    """True nếu máy thật này đang có khách thuê (chặn blink / selftest / probe / real-sh)."""
+    d = _real_dev_by_serial(sr)
+    if not d:
+        return False
+    return bool(d.get("phone_id") or d.get("status") == "rented")
 
 
 _rinfo_cache = {}
@@ -503,7 +581,7 @@ _real_reboot_t = {}
 REAL_ACTS = (
     "info", "key", "ime", "text", "url", "shot", "apps", "launch", "stop", "uninstall", "clear",
     "upload", "fromurl", "play", "home", "macro",
-    "rotate", "density", "gsf", "gfix", "pif", "clog", "store", "gps", "clone", "win", "display", "root", "rootcfg", "proxy", "reboot",
+    "rotate", "density", "gsf", "gfix", "pif", "clog", "store", "gps", "clone", "win", "display", "root", "rootcfg", "rootall", "proxy", "reboot",
 )
 _rcache = {}
 
@@ -1960,6 +2038,13 @@ def deliver(port, path, name, jid=None):
     try:
         if isinstance(port, RealSerial):                      # 05/12 · 15/12r2: máy thật cài / đẩy thẳng từ máy chủ, không dùng docker
             if ext in ("apk", "apks", "xapk", "apkm"):
+                _rbm = globals().get("real_block")
+                if _rbm is not None:
+                    _rbc = real_block_cfg()
+                    if _rbm.applies_to_device(_rbc, str(port)):
+                        blk, _cat, bmsg, _bpkg = _rbm.inspect_apk_file(path, name, _rbc)
+                        if blk:
+                            raise RuntimeError(bmsg)
                 if jid: JOBS[jid]["msg"] = "Đang cài ứng dụng…"
                 if realtools:
                     o = realtools.install_pkg_direct(lambda args, timeout=1200: out(adb(port, args, timeout=timeout)), path, name, UP_DIR, timeout=1200)
@@ -1969,6 +2054,7 @@ def deliver(port, path, name, jid=None):
                     raise RuntimeError("Thiếu realtools.py để giải nén gói " + ext)
                 if "Success" not in o: raise RuntimeError(install_err(o))
                 obb = push_obb(port, path, jid) if ext in ("apks", "xapk", "apkm") else 0
+                _real_block_post_install_scan(port)
                 return f"Đã cài xong {name}" + (f" (kèm {obb} file dữ liệu game)" if obb else "")
             if jid: JOBS[jid]["msg"] = "Đang chép vào máy…"
             dest = "/sdcard/Download/" + name
@@ -3977,14 +4063,32 @@ class H(BaseHTTPRequestHandler):
                 every = bool(b.get("all"))
                 if fid not in ADMIN_FILES: return self.send_json(400, {"error": "File đã hết hạn, tải lên lại."})
                 if not every and not ids: return self.send_json(400, {"error": "Chưa chọn máy nào."})
+                _rbm = globals().get("real_block")
+                if _rbm is not None:
+                    _rbc = real_block_cfg()
+                    if _rbc.get("on") and (_rbc.get("mode") != "pick" or _rbc.get("devices")):
+                        fp_a, fn_a = ADMIN_FILES[fid]
+                        blk, cat, bmsg, _ = _rbm.inspect_apk_file(fp_a, fn_a, _rbc)
+                        if blk:
+                            return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
                 jid = new_job(me["uid"], ADMIN_FILES[fid][1])
                 run_job(jid, lambda j: bulk_install(j, fid, ids, every, bool(b.get("keep"))))
                 return self.send_json(200, {"job": jid})
-            if act == "rootall" and self.command == "POST":       # admin: root lại toàn bộ máy chưa root
+            if act == "rootall" and self.command == "POST":       # admin: root lại toàn bộ máy chưa root (17/12r1: hỗ trợ máy thật không có phonectl.py)
                 jid = new_job(me["uid"], "Root tất cả máy")
                 def work(j):
+                    pctl_p = os.path.join(HOME, "phonectl.py")
+                    if not os.path.isfile(pctl_p) and realtools:
+                        JOBS[j]["msg"] = "Đang xếp hàng ép cài Root Magisk cho các máy thật trên máy chủ này…"
+                        rows_rd = sb_get(f"/rest/v1/real_devices?node=eq.{urllib.parse.quote(NODE_ID, safe='')}&select=serial,status") or []
+                        queued = 0
+                        for rd in rows_rd:
+                            sr_i = str(rd.get("serial") or "").strip()
+                            if sr_i and rd.get("status") != "off" and realtools.real_req_add(REAL_REQ_F, sr_i, "root", force=True):
+                                queued += 1
+                        return f"Đã gửi yêu cầu kiểm & ép root cho {queued} máy thật trên {NODE_ID}."
                     JOBS[j]["msg"] = "Đang root các máy chưa root (mỗi máy khởi động lại ~1 phút)…"
-                    r = subprocess.run(["python3", os.path.join(HOME, "phonectl.py"), "rootfix", "--all", "--force"], capture_output=True, text=True, timeout=7200)
+                    r = subprocess.run(["python3", pctl_p, "rootfix", "--all", "--force"], capture_output=True, text=True, timeout=7200)
                     ls = [l for l in (r.stdout or "").splitlines() if l.startswith("ROOT_")]
                     ok = sum(l.startswith("ROOT_OK") for l in ls); bad = [l.split(" ", 1)[1] for l in ls if l.startswith(("ROOT_NO", "ROOT_WAIT"))]
                     return f"Đã root {ok} máy." + (" Chưa được: " + "; ".join(bad[:8]) if bad else "")
@@ -4073,6 +4177,29 @@ class H(BaseHTTPRequestHandler):
                     return self.send_json(200, {"ok": True, "count": ok_n, "skipped": bad_n, "acts": ras, "force": is_force,
                                                 "msg": f"Đã gửi {len(ras)} việc cho {ok_n} máy" + (" (ép chạy theo quyền Admin)" if is_force else "") + " — chạy trong ≤ 30 giây."})
                 sr = b.get("serial"); ra = b.get("act")
+                if ra == "blink":
+                    sr_s = str(sr or "").strip()
+                    if not sr_s or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", sr_s):
+                        return self.send_json(400, {"error": "Thiếu serial máy thật hợp lệ."})
+                    if _real_is_rented(sr_s):
+                        return self.send_json(409, {"error": "Máy đang có khách thuê — chỉ nháy màn hình cho máy CHƯA cho thuê."})
+                    slot_lbl = str(b.get("slot") or "").strip()
+                    if not slot_lbl:
+                        d_bl = _real_dev_by_serial(sr_s) or {}
+                        try:
+                            di = json.loads(d_bl.get("info") or "{}") if isinstance(d_bl.get("info"), str) else (d_bl.get("info") or {})
+                        except Exception:
+                            di = {}
+                        slot_lbl = f"#{di['slot']}" if di.get("slot") else (d_bl.get("label") or sr_s[-6:])
+                    def _run_bl(s=sr_s, lbl=slot_lbl):
+                        try:
+                            tgt_b = RealSerial(s)
+                            realtools.real_blink_run(lambda c, t=15: out(shell(tgt_b, c, t)), slot_label=lbl, secs=10)
+                        except Exception as e_bl:
+                            log("real-act blink lỗi:", s, e_bl)
+                    threading.Thread(target=_run_bl, daemon=True).start()
+                    log("admin nháy màn hình kiểm khe:", me["uid"], sr_s, slot_lbl)
+                    return self.send_json(200, {"ok": True, "msg": f"💡 Đang nháy màn hình máy {sr_s} ({slot_lbl}) trong 10 giây."})
                 if not _rq_add(sr, ra): return self.send_json(400, {"error": "Yêu cầu không hợp lệ (máy / việc)."})
                 log("admin điều khiển máy thật:", me["uid"], sr, ra, "force=" + str(is_force))
                 return self.send_json(200, {"ok": True, "force": is_force, "msg": {"lock": "Đã gửi: khoá màn chính CloudBlue (≤ 30 giây).", "check": "Đã gửi: kiểm lại máy (≤ 1 phút).",
@@ -4081,7 +4208,93 @@ class H(BaseHTTPRequestHandler):
                                                                "wipe": "Đã gửi: tự làm trắng máy (gỡ app khách, xoá tài khoản & file → tự về ✅ Sẵn sàng trong 1–3 phút).",
                                                                "lan": "Đã gửi: kiểm tra & mở sẵn ADB LAN 5555 (Box P30).",
                                                                "pif": "Đã gửi: cài Ẩn root & Play Integrity (cb_integrity + Zygisk/DenyList + PlayIntegrityFork — ≤ 1 phút)."}.get(ra, "Đã gửi.")})
-            if act == "real-diag" and self.command == "POST":       # 15/12d · #190: CHỈ ADMIN, chỉ đọc — chẩn đoán sâu ROM Box P30 / anti-cheat / Play Integrity / tài khoản máy thật
+            if act == "real-box-check" and self.command == "POST":  # 17/12r1 · C2: quét & kiểm bảng từng khe của Box P30
+                if not reallan or not hasattr(reallan, "diagnose_box_p30"):
+                    return self.send_json(409, {"error": "Máy chủ chưa có reallan.py 17/12r1 — bấm Cập nhật máy chủ trước."})
+                b = self.jbody()
+                arm = bool(b.get("arm_tcpip", False))
+                try:
+                    st_rows = sb_get("/rest/v1/settings?id=eq.1&select=data") or []
+                    st_d = (st_rows[0].get("data") if st_rows and isinstance(st_rows[0], dict) else None) or {}
+                    boxes_cfg = st_d.get("real_boxes") if isinstance(st_d, dict) and isinstance(st_d.get("real_boxes"), list) else []
+                except Exception:
+                    boxes_cfg = []
+                try:
+                    db_devs = sb_get(f"/rest/v1/real_devices?node=eq.{urllib.parse.quote(NODE_ID, safe='')}&select=id,serial,label,status,phone_id,battery") or []
+                except Exception:
+                    db_devs = []
+                res_bx = reallan.diagnose_box_p30(home=HOME, cfg=CFG, arm_tcpip=arm, boxes_cfg=boxes_cfg, db_devs=db_devs, node_id=NODE_ID)
+                bx_summaries = [x.get("summary") for x in (res_bx.get("boxes") or ()) if x.get("summary")]
+                if bx_summaries:
+                    res_bx["summary"] = " · ".join(bx_summaries)
+                return self.send_json(200, res_bx)
+            if act == "real-selftest" and self.command == "POST":   # 17/12r1 · C4: kiểm thử toàn bộ công cụ trên máy thật CHƯA cho thuê
+                if not realtools or not hasattr(realtools, "real_selftest_run"):
+                    return self.send_json(409, {"error": "Máy chủ chưa có realtools.py 17/12r1 — bấm Cập nhật máy chủ trước."})
+                b = self.jbody()
+                sr_req = str(b.get("serial") or "").strip()
+                if not sr_req or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", sr_req):
+                    return self.send_json(400, {"error": "Thiếu serial máy thật hợp lệ."})
+                if _real_is_rented(sr_req):
+                    return self.send_json(409, {"error": "Máy đang có khách thuê — chỉ chạy Kiểm công cụ trên máy CHƯA cho thuê."})
+                tgt_p = RealSerial(sr_req)
+                sh_r = lambda c, t=25: out(shell(tgt_p, c, t))
+                def _adb_st(args, t=20):
+                    r = adb(tgt_p, args, t)
+                    if args and args[0] == "exec-out":
+                        return r.stdout if isinstance(r.stdout, (bytes, bytearray)) else (r.stdout or "").encode("latin1", "ignore")
+                    return out(r)
+                res_st = realtools.real_selftest_run(sh_r, _adb_st, reboot=bool(b.get("reboot")), serial=sr_req)
+                log("admin real-selftest:", me["uid"], sr_req, f"{res_st.get('passed')}/{res_st.get('total')}")
+                return self.send_json(200, res_st)
+            if act == "real-probe" and self.command == "POST":      # 17/12r1 · C5: thử mở game trên máy thật CHƯA cho thuê + lọc logcat chống gian lận
+                if not realtools or not hasattr(realtools, "real_probe_run"):
+                    return self.send_json(409, {"error": "Máy chủ chưa có realtools.py 17/12r1 — bấm Cập nhật máy chủ trước."})
+                b = self.jbody()
+                sr_req = str(b.get("serial") or "").strip()
+                pkg_req = str(b.get("pkg") or "").strip()
+                if not sr_req or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", sr_req):
+                    return self.send_json(400, {"error": "Thiếu serial máy thật hợp lệ."})
+                if not PKG.match(pkg_req):
+                    return self.send_json(400, {"error": "Tên gói game không hợp lệ."})
+                if _real_is_rented(sr_req):
+                    return self.send_json(409, {"error": "Máy đang có khách thuê — chỉ chạy Thử game trên máy CHƯA cho thuê."})
+                try: secs_req = max(3, min(90, int(b.get("secs") or 25)))
+                except (TypeError, ValueError): secs_req = 25
+                tgt_p = RealSerial(sr_req)
+                sh_r = lambda c, t=30: out(shell(tgt_p, c, t))
+                def _adb_pr(args, t=25):
+                    r = adb(tgt_p, args, t)
+                    return r.stdout if isinstance(r.stdout, (bytes, bytearray)) else (r.stdout or "").encode("latin1", "ignore")
+                res_pr = realtools.real_probe_run(sh_r, _adb_pr, pkg_req, secs=secs_req)
+                res_pr["serial"] = sr_req
+                log("admin real-probe:", me["uid"], sr_req, pkg_req, "alive=" + str(res_pr.get("alive")))
+                return self.send_json(200 if res_pr.get("ok") else 400, res_pr)
+            if act == "real-sh" and self.command == "POST":         # 17/12r1 · C5: shell CHỈ ĐỌC theo danh sách trắng regex (CHỈ ADMIN, CHỈ máy chưa thuê)
+                if not realtools or not hasattr(realtools, "real_sh_validate"):
+                    return self.send_json(409, {"error": "Máy chủ chưa có realtools.py 17/12r1 — bấm Cập nhật máy chủ trước."})
+                b = self.jbody()
+                sr_req = str(b.get("serial") or "").strip()
+                cmd_req = str(b.get("cmd") or "").strip()
+                if not sr_req or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", sr_req):
+                    return self.send_json(400, {"error": "Thiếu serial máy thật hợp lệ."})
+                if _real_is_rented(sr_req):
+                    return self.send_json(409, {"error": "Máy đang có khách thuê — từ chối chạy real-sh."})
+                ok_sh, err_sh = realtools.real_sh_validate(cmd_req)
+                if not ok_sh:
+                    log("admin real-sh BỊ CHẶN:", me["uid"], sr_req, cmd_req[:120], err_sh)
+                    return self.send_json(403, {"error": err_sh})
+                log("admin real-sh:", me["uid"], sr_req, cmd_req)
+                try:
+                    os.makedirs(os.path.dirname(REAL_SH_LOG_F), exist_ok=True)
+                    with open(REAL_SH_LOG_F, "a", encoding="utf-8") as sf:
+                        sf.write(json.dumps({"ts": int(time.time()), "uid": me["uid"], "serial": sr_req, "cmd": cmd_req}, ensure_ascii=False) + "\n")
+                except OSError:
+                    pass
+                tgt_p = RealSerial(sr_req)
+                r_sh = shell(tgt_p, cmd_req, 25)
+                return self.send_json(200, {"ok": True, "serial": sr_req, "cmd": cmd_req, "rc": getattr(r_sh, "returncode", 0), "out": out(r_sh)[:32000]})
+            if act == "real-diag" and self.command == "POST":       # 15/12d · #190 + 17/12r1 C5: CHỈ ADMIN, chỉ đọc — chẩn đoán sâu ROM Box P30 / anti-cheat / khả năng root / cơ chế đổi model
                 if not realtools or not hasattr(realtools, "real_deep_diag"):
                     return self.send_json(409, {"error": "Máy chủ chưa có realtools.py 15/12d — bấm Cập nhật máy chủ trước."})
                 b = self.jbody()
@@ -4090,7 +4303,11 @@ class H(BaseHTTPRequestHandler):
                     return self.send_json(400, {"error": "Thiếu serial máy thật hợp lệ."})
                 tgt_p = RealSerial(sr_req)
                 sh_r = lambda c, t=35: out(shell(tgt_p, c, t))
-                res_d = realtools.real_deep_diag(sh_r)
+                adb_r = lambda args, t=12: out(adb(tgt_p, args, t))
+                try:
+                    res_d = realtools.real_deep_diag(sh_r, adb_fn=adb_r)
+                except TypeError:
+                    res_d = realtools.real_deep_diag(sh_r)
                 res_d["serial"] = sr_req
                 res_d["target"] = _real_adb_target(tgt_p)
                 return self.send_json(200 if res_d.get("ok") else 500, res_d)
@@ -4745,6 +4962,13 @@ class H(BaseHTTPRequestHandler):
         if act == "store" and self.command == "POST" and isinstance(sbody.get("id"), str):   # 🛍 KHO APP: tải chính chủ (lần đầu) + cài
             app = next((a for a in KHO_APPS if a["id"] == sbody.get("id")), None)
             if not app: return self.send_json(404, {"error": "Không có app này trong kho."})
+            _rbm = globals().get("real_block")
+            if p.get("real_device") and _rbm is not None:
+                _rbc = real_block_cfg()
+                if _rbm.applies_to_device(_rbc, str(port)):
+                    blk, cat, bmsg = _rbm.check_package(app.get("pkg") or "", _rbc)
+                    if blk:
+                        return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
             jid = new_job(me["uid"], "Cài " + app["name"])
             def work(j):
                 def say(m): JOBS[j]["msg"] = m
@@ -4758,12 +4982,20 @@ class H(BaseHTTPRequestHandler):
                     try: o = out(adb(port, ["install", "-r", "-g", files[0]], timeout=900))
                     finally: subprocess.run(["docker", "exec", WSNAME, "rm", "-rf", dst], capture_output=True, timeout=60)
                 if "Success" not in o: raise RuntimeError(install_err(o))
+                _real_block_post_install_scan(port)
                 return f"✅ Đã cài {app['name']} — mở trên màn hình chính của máy."
             run_job(jid, work)
             return self.send_json(200, {"job": jid})
         if act == "store" and self.command == "POST":          # cài 1 app trong kho vào máy này (file admin bỏ vào ~/apk-cai-san)
             n = safe_name(str(sbody.get("name") or "")); fp = os.path.join(pre_dir(), n)
             if not n.lower().endswith(APK_EXT) or not os.path.isfile(fp): return self.send_json(404, {"error": "Không có app này trong kho."})
+            _rbm = globals().get("real_block")
+            if p.get("real_device") and _rbm is not None:
+                _rbc = real_block_cfg()
+                if _rbm.applies_to_device(_rbc, str(port)):
+                    blk, cat, bmsg, _ = _rbm.inspect_apk_file(fp, n, _rbc)
+                    if blk:
+                        return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
             jid = new_job(me["uid"], "Cài " + n)
             def work(j):
                 JOBS[j]["msg"] = "Đang cài " + n + "…"
@@ -4777,12 +5009,20 @@ class H(BaseHTTPRequestHandler):
                     finally:
                         subprocess.run(["docker", "exec", WSNAME, "rm", "-rf", dst], capture_output=True, timeout=60)
                 if "Success" not in o: raise RuntimeError(install_err(o))
+                _real_block_post_install_scan(port)
                 return "✅ Đã cài " + n
             run_job(jid, work)
             return self.send_json(200, {"job": jid})
         if act == "play" and self.command == "POST":           # mở trang app trên Google Play trong máy (Chrome, Firefox…)
             pkg = str(self.jbody().get("pkg") or "")
             if not re.match(r"^[A-Za-z][\w]*(\.[A-Za-z_][\w]*)+$", pkg): return self.send_json(400, {"error": "Tên app không hợp lệ."})
+            _rbm = globals().get("real_block")
+            if p.get("real_device") and _rbm is not None:
+                _rbc = real_block_cfg()
+                if _rbm.applies_to_device(_rbc, str(port)):
+                    blk, cat, bmsg = _rbm.check_package(pkg, _rbc)
+                    if blk:
+                        return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
             r = shell(port, MAIN_SH + "am start $D -a android.intent.action.VIEW -d " + shlex.quote("market://details?id=" + pkg), 20)
             return self.send_json(200, {"ok": True})
 
@@ -4941,8 +5181,10 @@ class H(BaseHTTPRequestHandler):
                     if mc: raise RuntimeError(f"Đã có {done} bản clone. Máy cần KHỞI ĐỘNG LẠI 1 lần để mở thêm bản clone — bấm \"Khởi động lại\" rồi clone lại.")
                     raise RuntimeError(f"Đã có {done} bản clone — Android trong máy này chỉ cho tối đa {done} bản (Android 12 tối đa 2; máy Android 15 tạo được nhiều hơn). "
                                        "Cần thêm acc thì thuê thêm máy và dùng Nhiều máy + Đồng bộ.")
-                if done < 1:                                   # 10/12f: 1 dòng lý do cho khách, nhật ký giữ đủ
+                if done < 1:                                   # 10/12f: 1 dòng lý do cho khách, nhật ký giữ đủ · 17/12r1 C4: Knox chặn trả câu tiếng Việt rõ ràng
                     log("clone tạo lỗi", pkg, o[-1500:].replace("\n", " | "))
+                    if p.get("real_device") and re.search(r"knox|securityexception|couldn'?t create|not allowed|maximum|disallowed", o, re.I):
+                        raise RuntimeError("Máy thật (Samsung Knox / Android) chặn tạo hồ sơ clone (pm create-user bị từ chối). Hãy dùng app clone cài trực tiếp hoặc thuê thêm máy.")
                     raise RuntimeError("Chưa clone được: " + am_short(re.sub(r"DONE\d*", "", o)))
                 JOBS[j]["msg"] = "Đang chờ bản clone sẵn sàng…"
                 if not clone_wait_ready(port):           # 10/12h · client mở lại Clone tab ngay khi job xong → chờ pm đọc được danh sách
@@ -5034,6 +5276,15 @@ class H(BaseHTTPRequestHandler):
             with open(path, "ab") as f: f.write(data)
             have += len(data)
             if have < total: return self.send_json(200, {"size": have})
+            _rbm = globals().get("real_block")
+            if p.get("real_device") and _rbm is not None and name.lower().endswith(APK_EXT):
+                _rbc = real_block_cfg()
+                if _rbm.applies_to_device(_rbc, str(port)):
+                    blk, cat, bmsg, _ = _rbm.inspect_apk_file(path, name, _rbc)
+                    if blk:
+                        try: os.remove(path)
+                        except OSError: pass
+                        return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
             jid = new_job(me["uid"], name)
             run_job(jid, lambda j: deliver(port, path, name, j))
             return self.send_json(200, {"size": have, "job": jid})
@@ -5041,6 +5292,13 @@ class H(BaseHTTPRequestHandler):
         if act == "fromurl" and self.command == "POST":
             link = str(self.jbody().get("url") or "").strip()
             if not re.match(r"^https?://\S+$", link) or len(link) > 2000: return self.send_json(400, {"error": "Link phải bắt đầu bằng http:// hoặc https://"})
+            _rbm = globals().get("real_block")
+            if p.get("real_device") and _rbm is not None:
+                _rbc = real_block_cfg()
+                if _rbm.applies_to_device(_rbc, str(port)):
+                    blk, cat, bmsg = _rbm.check_url(link, _rbc)
+                    if blk:
+                        return self.send_json(403, {"error": bmsg, "blocked": True, "cat": cat})
             jid = new_job(me["uid"], link[-60:])
             def work(j):
                 path, name = download(link, j)
@@ -5051,9 +5309,9 @@ class H(BaseHTTPRequestHandler):
 
         if act == "display" and self.command == "POST":
             b = self.jbody(); lo, hi = fps_limits()
-            if p.get("real_device") and realtools:            # 05/12 · B1 · 15/12r2: máy thật đổi kích thước bằng wm size (chỉ khi gửi res/reset), đổi FPS nóng không cần khởi động lại
-                reset_sz = bool(b.get("reset"))
-                want_res = b.get("res") is not None and str(b.get("res") or "").strip() != ""
+            if p.get("real_device") and realtools:            # 05/12 · B1 · 15/12r2 · 17/12r1: máy thật đổi kích thước bằng wm size (nhận cả {reset:true} lẫn {res:"reset"}), đổi FPS nóng
+                reset_sz = bool(b.get("reset")) or str(b.get("res") or "").strip().lower() == "reset"
+                want_res = (not reset_sz) and b.get("res") is not None and str(b.get("res") or "").strip() != ""
                 try: fps = int(b.get("fps") or p.get("fps") or 30)
                 except Exception: return self.send_json(400, {"error": "FPS không hợp lệ."})
                 if not (lo <= fps <= hi): return self.send_json(400, {"error": f"FPS phải từ {lo} đến {hi}."})
@@ -5246,6 +5504,42 @@ class H(BaseHTTPRequestHandler):
                     raise RuntimeError(line.split(" ", 1)[1].strip() if " " in line else "Không lưu được cấu hình root, thử lại sau.")
                 finally: _rootbusy.discard(pid)
             run_job(jid, work)
+            return self.send_json(200, {"job": jid})
+
+        if act == "rootall":                                 # 17/12r1 · C4: bật/tắt root toàn máy đi qua đúng cổng REAL_ACTS cho máy thật
+            if not (p.get("real_device") and realtools):
+                return self.send_json(400, {"error": "Chức năng này chỉ áp dụng cho Máy thật."})
+            if not me["admin"] and not real_root_apps_on():
+                return self.send_json(403, {"error": "Máy thật: chủ shop đang tạm chặn quyền root cho khách — liên hệ CloudBlue để được mở."})
+            if self.command == "GET":
+                return self.send_json(200, {"all": bool(realtools.real_rootall_get(REAL_ROOTALL_F, str(port)))})
+            if self.command != "POST":
+                return self.send_json(405, {"error": "Chỉ GET hoặc POST."})
+            on = bool(self.jbody().get("on"))
+            sh_r = lambda c, t=20: out(shell(port, c, t))
+            if pid in _rootbusy:
+                return self.send_json(409, {"error": "Đang lưu cấu hình root của máy này, đợi vài giây."})
+            _rootbusy.add(pid)
+            jid = new_job(me["uid"], "Root toàn máy" if on else "Tắt root toàn máy")
+            def work_rall(j):
+                try:
+                    if on and not realtools.real_root_check(sh_r)[0] and hasattr(realtools, "real_root_force_now"):
+                        adb_r = lambda args, t=30: out(adb(port, args, t))
+                        push_r = lambda src, dst, t=90: adb(port, ["push", src, dst], t)
+                        ok_f, msg_f, _ = realtools.real_root_force_now(
+                            sh_r, adb_fn=adb_r, push_fn=push_r, home=HOME, serial=str(port), req_path=REAL_REQ_F,
+                        )
+                        if not ok_f:
+                            raise RuntimeError(msg_f)
+                    ok_c, msg_c = realtools.real_rootcfg_set(sh_r, on, [], all_apps=on)
+                    if ok_c:
+                        try: realtools.real_rootall_set(REAL_ROOTALL_F, str(port), on)
+                        except Exception: pass
+                        return msg_c
+                    raise RuntimeError(msg_c)
+                finally:
+                    _rootbusy.discard(pid)
+            run_job(jid, work_rall)
             return self.send_json(200, {"job": jid})
 
         if act == "proxy":                                   # 🌐 PROXY RIÊNG CỦA MÁY (22/11): khách tự điền IP:cổng:user:pass — CHỈ chủ máy / admin

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121507 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121701 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -4144,15 +4144,36 @@ def route_note(kind, link, now=None):
         return ""
 
 
+_OS_2H = collections.deque(maxlen=4000)
+
+
+def os_norm(val) -> str:
+    """17/12r1 · A6/C4: Chuẩn hoá trường HELLO 'os' (≤ 24 ký tự; thiếu = '?'). Tương thích ngược client cũ."""
+    s = re.sub(r"[^A-Za-z0-9 ._/\-]", "", str(val or "").strip())[:24].strip()
+    return s or "?"
+
+
+def os_note(os_str, now=None):
+    try:
+        o = os_norm(os_str)
+        _OS_2H.append((now or time.time(), o))
+        return o
+    except Exception:
+        return "?"
+
+
 def route_state(now=None):
-    """{t, v: khách ĐANG xem theo đường, v2h: lượt mở 2 giờ qua, pc: máy PC đang nối vào trạm theo đường, vt/vt2h: đường hình UDP/TCP, dok: lần gần nhất có máy ngoài mạng nối thẳng}."""
+    """{t, v: khách ĐANG xem theo đường, v2h: lượt mở 2 giờ qua, pc: máy PC đang nối vào trạm theo đường, vt/vt2h: đường hình UDP/TCP, os/os2h: hệ điều hành khách, dok: lần gần nhất có máy ngoài mạng nối thẳng}."""
     now = now or time.time(); out = {"t": int(now)}
     live = collections.Counter()
     vt = collections.Counter()
+    os_live = collections.Counter()
     try:
         for x in list(SESSIONS.values()):
             if not getattr(x, "closed", False):
                 live[link_route(x.link) or "?"] += 1
+                if hasattr(x, "os"):
+                    os_live[getattr(x, "os", "?") or "?"] += 1
                 if not getattr(x, "is_preview", False):
                     vt[(getattr(x, "rtc_path", "") or "udp") if getattr(x, "rtc_on", False)
                        else "park" if getattr(x, "kbps_req", 0) else "tcp"] += 1          # 10/12ab: app đậu phiên / ô nhỏ (xin cố định kbps) → "park"
@@ -4167,11 +4188,14 @@ def route_state(now=None):
     except Exception: pass
     v2h = collections.Counter(r for t, k, r in list(_ROUTES) if k == "v" and 0 <= now - t <= ROUTE_KEEP_S)
     vt2h = collections.Counter(k for t, k in list(globals().get("_VT", ())) if 0 <= now - t <= ROUTE_KEEP_S)
+    os2h = collections.Counter(o for t, o in list(globals().get("_OS_2H", ())) if 0 <= now - t <= ROUTE_KEEP_S)
     if live: out["v"] = dict(live)
     if v2h: out["v2h"] = dict(v2h)
     if pc: out["pc"] = dict(pc)
     if vt: out["vt"] = dict(vt)
     if vt2h: out["vt2h"] = dict(vt2h)
+    if os_live: out["os"] = dict(os_live)
+    if os2h: out["os2h"] = dict(os2h)
     if _direct_ok_t > 0: out["dok"] = int(_direct_ok_t)
     try:
         cfb = cf_bw_snapshot(now)
@@ -5099,6 +5123,7 @@ class Session:
         self.aq = asyncio.Queue(); self.src = None; self.enc = None; self.ctl = None; self.vlock = asyncio.Lock()
         self.ime_w = False; self.ime_n = 0; self.ime_rep = 0; self.ime_due = 0.0; self.ime_th = None; self.ime_ev = threading.Event()   # 12/12c · #112
         self.closed = False; self.last_rx = time.time()
+        self.os = os_norm(hello.get("os"))                   # 17/12r1 · C4/A6: hệ điều hành khách (HELLO os)
         self.sent = 0; self.bytes = 0; self.drop = 0; self.wait_key = True; self.last_restart = 0.0; self.last_key_sent = 0.0
         self.congest = collections.deque(maxlen=20); self.calm_since = time.time(); self.restart_req = None
         self.vw = self.vh = 0; self.gen = 0; self.fps = 30; self.kbps = 0
@@ -5639,7 +5664,8 @@ class Session:
         mark_seen(self.phone, write=True)                    # máy có người xem → phonectl idle không cho ngủ
         if old and old is not self: await old.kick()
         _rt = route_note("v", self.link)                     # 03/12m: sổ đường nối (thẻ máy chủ trên web admin)
-        log(f"▶ {self.name} ← {self.me['uid'][:8]} ({self.link.kind}, {self.hello.get('client', '?')})" + (f" · đường {_rt}" if _rt else ""))
+        os_note(self.os)
+        log(f"▶ {self.name} ← {self.me['uid'][:8]} ({self.link.kind}, {self.hello.get('client', '?')}, os={self.os})" + (f" · đường {_rt}" if _rt else ""))
         if WAKE_ON_OPEN:
             try: await asyncio.wait_for(asyncio.to_thread(self._wake), 15)
             except Exception: pass
@@ -6436,7 +6462,12 @@ class Session:
 
     async def _receiver(self):
         while not self.closed:
-            t, p = await asyncio.wait_for(self.link.recv(), 15)
+            try:
+                t, p = await asyncio.wait_for(self.link.recv(), 15)
+            except asyncio.TimeoutError:
+                if time.time() - self.last_rx <= 15:         # 17/12r1 · A6/C4: kênh ctl vừa nhận gói → phiên chính vẫn sống
+                    continue
+                raise
             self.last_rx = time.time()
             try:
                 if t in RTC_INPUT:
@@ -6665,6 +6696,9 @@ class Session:
         try: self._rate_save()
         except Exception: pass
         if self.n_keyfix: log(f"  {self.name}: bật lại bộ nén {self.n_keyfix} lần để lấy khung khoá (chờ quá lâu sau khi bỏ khung)")
+        _os_s = getattr(self, "os", "?") or "?"
+        if _os_s != "?":
+            self.why = (f"{self.why} · os={_os_s}" if getattr(self, "why", "") else f"os={_os_s}")
         log(f"■ {self.name} đóng (gửi {self.sent} khung, bỏ {self.drop}" + (f", {self.kbps_cur} kbps" if self.kbps_cur else "") + ")"
             + f" · {int(time.time() - getattr(self, 't_start', time.time()))} giây" + (f" · {self.why}" if getattr(self, "why", "") else ""))
 
@@ -6707,7 +6741,12 @@ class Preview(Session):
 
     async def _receiver(self):
         while not self.closed:
-            t, p = await asyncio.wait_for(self.link.recv(), 15)
+            try:
+                t, p = await asyncio.wait_for(self.link.recv(), 15)
+            except asyncio.TimeoutError:
+                if time.time() - self.last_rx <= 15:         # 17/12r1 · A6/C4: kênh ctl vừa nhận gói → phiên chính vẫn sống
+                    continue
+                raise
             self.last_rx = time.time()
             try:
                 if t == C_ACK and len(p) >= 8: self._on_ack(struct.unpack(">Q", p[:8])[0])
@@ -7146,6 +7185,7 @@ async def serve_ctl_link(link, hello):
     try:
         while not sess.closed and not link.closed:
             t, p = await asyncio.wait_for(link.recv(), 25)
+            sess.last_rx = time.time()                       # 17/12r1 · A6/C4: mọi gói đến trên ctl giữ phiên chính sống (hết "Đang nối lại" lặp)
             if t == C_PING:
                 link.send_nowait(S_PONG, p)
             elif t == C_BYE:

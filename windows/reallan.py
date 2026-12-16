@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121502
+# cb-gen: 2026121701
 """
 reallan.py — 14/12d · Tích hợp kết nối LAN (OTG / Ethernet / ADB TCP-IP) cho Box Phone Farm P30 (CloudBlue Máy Thật).
 
@@ -29,7 +29,7 @@ import sys
 import threading
 import time
 
-REALLAN_VER = "15/12b"
+REALLAN_VER = "17/12r1"
 WIN = os.name == "nt"
 NW = 0x08000000 if WIN else 0
 
@@ -1340,8 +1340,239 @@ def enable_phone_lan_adb(target: str, port: int = DEFAULT_PORT, adb_exe: str = N
     }
 
 
+_SLOT_LABEL_RX = re.compile(r"#\s*(\d{1,3})\b")
+
+
+def parse_slot_from_label(label: str) -> int:
+    """17/12r1 · C2: Đọc số khe từ tên máy dạng 'S9 #13' / 'Box1 #7' → 13 (không có → 0)."""
+    m = _SLOT_LABEL_RX.search(str(label or ""))
+    if not m:
+        return 0
+    try:
+        v = int(m.group(1))
+        return v if 1 <= v <= 200 else 0
+    except ValueError:
+        return 0
+
+
+def _norm_mac(mac: str) -> str:
+    return re.sub(r"[^0-9a-f]", "", str(mac or "").lower())
+
+
+def _ip_sort_key(ip: str, serial: str = ""):
+    s = str(ip or "").strip().split(":", 1)[0]
+    try:
+        return (0, int(ipaddress.ip_address(s)), str(serial or ""))
+    except ValueError:
+        return (1, 0, str(serial or ""))
+
+
+def box_slot_fix(slot: int, state: str, label: str = "") -> str:
+    """17/12r1 · C2: Gợi ý sửa bằng tiếng Việt cho từng trạng thái khe Box P30."""
+    st = str(state or "missing")
+    tag = f" ({label})" if label else ""
+    if st == "ok":
+        return f"Khe {slot}{tag}: bình thường"
+    if st == "missing":
+        return f"Khe {slot}{tag}: không thấy trên LAN — kiểm dây mạng / rút cắm lại bo khe {slot}"
+    if st == "usb_only":
+        return f"Khe {slot}{tag}: chỉ có USB (chưa lên LAN) — bấm đúp nút OTG/LAN trên box hoặc bật ADB 5555 cho khe {slot}"
+    if st == "unauthorized":
+        return f"Khe {slot}{tag}: chưa cấp quyền ADB — cắm USB 1 lần bấm 'Luôn cho phép gỡ lỗi USB' hoặc chép adbkey"
+    if st == "offline":
+        return f"Khe {slot}{tag}: ADB offline — kiểm nguồn / rút cắm lại bo khe {slot} hoặc kiểm trùng IP DHCP"
+    if st == "no_net":
+        return f"Khe {slot}{tag}: không có mạng (eth0/Wi-Fi mất) — kiểm dây mạng LAN / Router DHCP cho khe {slot}"
+    return f"Khe {slot}{tag}: lỗi ({st}) — kiểm tra lại bo khe {slot}"
+
+
+def _classify_slot_state(seen_v) -> str:
+    if not seen_v:
+        return "missing"
+    st = str(seen_v.get("state") or "")
+    if st == "unauthorized":
+        return "unauthorized"
+    if st != "device":
+        return "offline"
+    via = str(seen_v.get("via") or "usb")
+    if via == "usb":
+        return "usb_only"
+    nv = str(seen_v.get("net_via") or "")
+    if nv == "none":
+        return "no_net"
+    return "ok"
+
+
+def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str = "") -> dict:
+    """17/12r1 · C2: Ánh xạ các máy thật vào từng khe của từng Box (từ settings.data.real_boxes hoặc tự xếp theo #N / IP LAN tăng dần).
+
+    Trả về:
+      {
+        "boxes": [{id, name, node, slots, auto, ok, want, bad: [slot...], summary, items: [...]}],
+        "by_serial": {serial: {box, box_name, slot, slot_state, auto, fix}},
+        "metrics": {box_id: {want, ok, bad: [slot...]}}
+      }
+    """
+    seen = dict(seen_devs or {})
+    db_list = list(db_devs.values()) if isinstance(db_devs, dict) else list(db_devs or ())
+    db_by_sr = {str(d.get("serial")): d for d in db_list if isinstance(d, dict) and d.get("serial")}
+
+    # Gộp tất cả serial biết được trên máy chủ này (thấy qua ADB hoặc có trong kho real_devices)
+    all_srs = sorted(set(seen.keys()) | set(db_by_sr.keys()))
+    mac_to_sr = {}
+    ip_to_sr = {}
+    for sr in all_srs:
+        sv = seen.get(sr) or {}
+        mc = _norm_mac(sv.get("mac") or "")
+        if len(mc) == 12:
+            mac_to_sr[mc] = sr
+        ip = str(sv.get("ip") or "").strip()
+        if ip:
+            ip_to_sr[ip] = sr
+            ip_to_sr[f"{ip}:{sv.get('port') or 5555}"] = sr
+        tgt = str(sv.get("target") or "").strip()
+        if tgt:
+            ip_to_sr[tgt] = sr
+
+    raw_boxes = [b for b in (boxes_cfg or []) if isinstance(b, dict)]
+    if node_id:
+        raw_boxes = [b for b in raw_boxes if not b.get("node") or str(b.get("node")) == str(node_id)]
+    if not raw_boxes:
+        raw_boxes = [{
+            "id": "box1",
+            "name": "Box 1",
+            "node": node_id or "",
+            "slots": max(20, len(all_srs)) if all_srs else 20,
+            "map": {},
+        }]
+
+    used_srs = set()
+    boxes_out = []
+    by_serial = {}
+    metrics = {}
+
+    for idx, bx in enumerate(raw_boxes):
+        bid = str(bx.get("id") or f"box{idx + 1}").strip()[:40] or f"box{idx + 1}"
+        bname = str(bx.get("name") or bid).strip()[:60] or bid
+        try:
+            n_slots = max(1, min(100, int(bx.get("slots") or 20)))
+        except (TypeError, ValueError):
+            n_slots = 20
+        mp_raw = bx.get("map") if isinstance(bx.get("map"), dict) else {}
+        slot_to_sr = {}
+        auto_slots = set()
+
+        # 1. Gán khe theo map admin khai báo (serial, MAC hoặc IP:port)
+        for k_s, val in mp_raw.items():
+            try:
+                sl = int(str(k_s).strip())
+            except ValueError:
+                continue
+            if not (1 <= sl <= n_slots):
+                continue
+            v_str = str(val or "").strip()
+            if not v_str:
+                continue
+            mc = _norm_mac(v_str)
+            sr_hit = (
+                v_str if (v_str in seen or v_str in db_by_sr)
+                else mac_to_sr.get(mc) if len(mc) == 12
+                else ip_to_sr.get(v_str) or v_str
+            )
+            slot_to_sr[sl] = sr_hit
+            used_srs.add(sr_hit)
+
+        # 2. Chưa có map (hoặc còn khe trống): tự xếp theo "#<N>" trong label, rồi IP LAN tăng dần
+        is_auto_box = not bool(mp_raw)
+        rem_srs = [sr for sr in all_srs if sr not in used_srs]
+        if is_auto_box or len(slot_to_sr) < n_slots:
+            # Ưu tiên số "#<N>" trong label
+            unplaced = []
+            for sr in rem_srs:
+                lb = str((db_by_sr.get(sr) or {}).get("label") or "")
+                sl = parse_slot_from_label(lb)
+                if 1 <= sl <= n_slots and sl not in slot_to_sr:
+                    slot_to_sr[sl] = sr
+                    used_srs.add(sr)
+                    auto_slots.add(sl)
+                else:
+                    unplaced.append(sr)
+            # Còn lại xếp theo IP LAN tăng dần vào các khe còn trống
+            unplaced.sort(key=lambda sr: _ip_sort_key((seen.get(sr) or {}).get("ip") or "", sr))
+            free_slots = [s for s in range(1, n_slots + 1) if s not in slot_to_sr]
+            for sr, sl in zip(unplaced, free_slots):
+                slot_to_sr[sl] = sr
+                used_srs.add(sr)
+                auto_slots.add(sl)
+
+        items = []
+        ok_n = 0
+        bad_slots = []
+        for sl in range(1, n_slots + 1):
+            sr = slot_to_sr.get(sl) or ""
+            sv = seen.get(sr) if sr else None
+            db_d = db_by_sr.get(sr) if sr else None
+            lb = str((db_d or {}).get("label") or (sv or {}).get("model") or "")
+            sst = _classify_slot_state(sv)
+            fix = box_slot_fix(sl, sst, lb)
+            if sst == "ok":
+                ok_n += 1
+            else:
+                bad_slots.append(sl)
+            bat = None
+            if isinstance(sv, dict) and sv.get("battery") is not None:
+                bat = sv.get("battery")
+            elif isinstance(db_d, dict) and db_d.get("battery") is not None:
+                bat = db_d.get("battery")
+            it = {
+                "slot": sl,
+                "serial": sr,
+                "label": lb,
+                "ip": str((sv or {}).get("ip") or ""),
+                "via": str((sv or {}).get("via") or ""),
+                "state": str((sv or {}).get("state") or ("missing" if not sv else "")),
+                "slot_state": sst,
+                "battery": bat,
+                "low_bat": bool(bat is not None and int(bat) < 20),
+                "auto": sl in auto_slots,
+                "fix": fix,
+            }
+            items.append(it)
+            if sr:
+                by_serial[sr] = {
+                    "box": bid,
+                    "box_name": bname,
+                    "slot": sl,
+                    "slot_state": sst,
+                    "auto": sl in auto_slots,
+                    "fix": fix,
+                }
+
+        miss_str = ", ".join(str(x) for x in bad_slots[:12]) + ("…" if len(bad_slots) > 12 else "")
+        b_summary = (
+            f"{bname}: {ok_n}/{n_slots} ✅ đủ"
+            if not bad_slots
+            else f"{bname}: {ok_n}/{n_slots} — thiếu khe {miss_str}"
+        )
+        boxes_out.append({
+            "id": bid,
+            "name": bname,
+            "node": str(bx.get("node") or node_id or ""),
+            "slots": n_slots,
+            "auto": bool(is_auto_box or auto_slots),
+            "ok": ok_n,
+            "want": n_slots,
+            "bad": bad_slots,
+            "summary": b_summary,
+            "items": items,
+        })
+        metrics[bid] = {"want": n_slots, "ok": ok_n, "bad": bad_slots}
+
+    return {"boxes": boxes_out, "by_serial": by_serial, "metrics": metrics}
+
+
 def diagnose_box_p30(home: str = None, cfg=None, adb_exe: str = None, arm_tcpip: bool = True,
-                     run_fn=None, log=None) -> dict:
+                     run_fn=None, log=None, boxes_cfg=None, db_devs=None, node_id: str = "") -> dict:
     """14/12n · #173/#178 · Chẩn đoán & kích hoạt đầy đủ Box P30 LAN (quét LAN 2 lượt + kiểm COM CH340 + kiểm từng máy eth0/usb/tcpip 5555)."""
     log_fn = log if callable(log) else (lambda *a: None)
     adb = adb_exe or default_adb_exe(home)
@@ -1473,6 +1704,14 @@ def diagnose_box_p30(home: str = None, cfg=None, adb_exe: str = None, arm_tcpip:
         summary = f"Quét LAN {scan.get('scanned', 0)} IP (ARP: {scan.get('arp_count', 0)}) · mở ADB: {len(scan.get('open') or ())} · máy online: {online_n}."
         action = "Kiểm tra dây LAN Box P30 có cắm cùng Router/Switch với máy chủ và các điện thoại đã bật nguồn + mở ADB 5555 chưa."
 
+    seen_for_box = {}
+    for it in items:
+        sr_k = it.get("serial")
+        if sr_k:
+            seen_for_box[sr_k] = dict(devs.get(sr_k) or {}, **it)
+    nid = node_id or str((cfg or {}).get("NODE_ID") or "")
+    box_res = resolve_box_slots(boxes_cfg=boxes_cfg, seen_devs=seen_for_box, db_devs=db_devs, node_id=nid)
+
     return {
         "ok": True,
         "adapters": ads,
@@ -1491,6 +1730,9 @@ def diagnose_box_p30(home: str = None, cfg=None, adb_exe: str = None, arm_tcpip:
         "summary": summary,
         "action": action,
         "items": items,
+        "boxes": box_res["boxes"],
+        "by_serial": box_res["by_serial"],
+        "real_box": box_res["metrics"],
     }
 
 

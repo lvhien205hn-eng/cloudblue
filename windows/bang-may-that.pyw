@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121507
+# cb-gen: 2026121701
 # bang-may-that.pyw — 08/12a · 14/12d · BẢNG MÁY CHỦ MÁY THẬT trên máy tính cá nhân (MAY_CHINH=1, EMU=none — ví dụ win90) + tích hợp Box P30 LAN.
 #   • Gộp 4 tab trong 1 cửa sổ: 🖥 Máy chủ & dịch vụ · 📱 Nhận diện & Cài máy (nhúng cai-may-that) · 💿 ROM & Root · 🌐 Box P30 LAN
 #   • Bật / tắt / bật lại 3 dịch vụ (cpapi · cloudphoned · bluestream) + đường hầm Cloudflare, nhật ký ghi tiếp vào logs/<dịch vụ>.log
@@ -11,8 +11,8 @@ import ast, ctypes, importlib.machinery, importlib.util, json, os, re, shutil, s
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
-VER = "08/12a"
-LAN_VER = "14/12d"
+VER = "17/12r1"
+LAN_VER = "17/12r1"
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 if B not in sys.path:
     sys.path.insert(0, B)
@@ -37,6 +37,7 @@ UPDATE_FILES = (
     ("realphone/real_daemon.py", "cloudphoned.py"),
     ("realphone/real_api.py", "cpapi.py"),
     ("realphone/real_stream.py", "bluestream.py"),
+    ("realphone/real_block.py", "real_block.py"),
     ("realphone/sua-may-that.py", "sua-may-that.py"),
 )
 _vpy = os.path.join(B, "venv", "Scripts", "python.exe")
@@ -431,9 +432,11 @@ class App:
         self.web_lbl = tk.Label(f1, text="", fg=MUTED, bg=BG, anchor="w", font=("Segoe UI", 9)); self.web_lbl.pack(fill="x", padx=8, pady=(2, 6))
         # máy thật
         f2 = tk.LabelFrame(t1, text=" Điện thoại thật đang nối vào máy này (USB & Box P30 LAN) ", bg=BG, fg=MUTED, font=("Segoe UI", 10)); f2.pack(fill="both", expand=True, padx=14, pady=6)
-        cols = ("may", "serial", "usb", "kho", "ai")
+        self.box_sum_lbl = tk.Label(f2, text="Box: đang đọc cấu hình khe…", fg=MUTED, bg=BG, anchor="w", font=("Segoe UI", 9, "bold"))
+        self.box_sum_lbl.pack(fill="x", padx=8, pady=(4, 0))
+        cols = ("khe", "may", "serial", "usb", "kho", "ai")
         self.tv = ttk.Treeview(f2, columns=cols, show="headings", height=5)
-        for c_, t_, w_ in (("may", "Máy", 220), ("serial", "Serial", 145), ("usb", "Kết nối (USB / LAN)", 215), ("kho", "Trong kho", 155), ("ai", "Ai đang dùng", 210)):
+        for c_, t_, w_ in (("khe", "Khe", 95), ("may", "Máy", 200), ("serial", "Serial", 140), ("usb", "Kết nối (USB / LAN)", 200), ("kho", "Trong kho", 150), ("ai", "Ai đang dùng", 190)):
             self.tv.heading(c_, text=t_); self.tv.column(c_, width=w_, anchor="w")
         self.tv.pack(fill="both", expand=True, padx=8, pady=6)
         # nhật ký bảng
@@ -965,10 +968,13 @@ class App:
                 self.say(f"⚠ {n} không chạy → tự bật lại")
                 self.r.after(0, lambda: self.run_bg(self.start_all))     # qua run_bg: không bật trùng khi đang bấm nút
         devs = adb_devices()
-        rows, seen, real_on, err = [], None, getattr(self, "real_on", None), ""
+        rows, seen, real_on, real_boxes, err = [], None, getattr(self, "real_on", None), getattr(self, "real_boxes", []), ""
         if self.db.ok() and now - self.last_db >= 20:
             try:
-                real_on = str(self.db.settings().get("real_on", "true")).lower() != "false"
+                st_d = self.db.settings()
+                real_on = str(st_d.get("real_on", "true")).lower() != "false"
+                real_boxes = st_d.get("real_boxes") if isinstance(st_d.get("real_boxes"), list) else []
+                self.real_boxes = real_boxes
                 rows = self.db.devices(); seen = self.db.node_seen(); self.last_db = now
                 self.cache = (rows, seen)
             except Exception as e:
@@ -977,9 +983,9 @@ class App:
             rows, seen = self.cache
         if now - getattr(self, "last_pub", 0) >= 60:                    # khách vào được máy chủ không (đi qua đường hầm Cloudflare)
             self.last_pub = now; self.pub = pub_probe(self.c.get("PUBLIC_BASE", ""))
-        self.r.after(0, lambda: self.paint(pr, devs, rows, seen, real_on, err))
+        self.r.after(0, lambda: self.paint(pr, devs, rows, seen, real_on, err, real_boxes))
 
-    def paint(self, pr, devs, rows, seen, real_on, err):
+    def paint(self, pr, devs, rows, seen, real_on, err, real_boxes=None):
         for n, *_ in SVCS:
             p = pr.get(n) or []
             if p:
@@ -1003,7 +1009,21 @@ class App:
                 self.ban_btn.config(text="Mở bán cho khách…", bg="#1e2a44", fg=FG)
         self.tv.delete(*self.tv.get_children())
         by_sr = {d.get("serial"): d for d in rows if d.get("serial")}
-        for sr in sorted(set(devs) | set(by_sr)):
+        box_by_sr = {}
+        box_sum_txt = ""
+        if reallan is not None and hasattr(reallan, "resolve_box_slots"):
+            try:
+                bres = reallan.resolve_box_slots(boxes_cfg=real_boxes or [], seen_devs=devs, db_devs=rows, node_id=self.db.node or "")
+                box_by_sr = bres.get("by_serial") or {}
+                box_sum_txt = "   |   ".join(b.get("summary") or "" for b in (bres.get("boxes") or ()) if b.get("summary"))
+            except Exception:
+                pass
+        if hasattr(self, "box_sum_lbl"):
+            self.box_sum_lbl.config(
+                text=(box_sum_txt or f"Đang thấy {len(devs)} máy thật"),
+                fg=(WARN if "thiếu khe" in box_sum_txt else OK if "✅" in box_sum_txt else MUTED),
+            )
+        for sr in sorted(set(devs) | set(by_sr), key=lambda s: ((box_by_sr.get(s) or {}).get("slot") or 9999, s)):
             d = by_sr.get(sr) or {}; a = devs.get(sr) or {}
             via = a.get("via") or "usb"
             if a:
@@ -1024,7 +1044,9 @@ class App:
             who = (("admin thử" if d.get("who") == "admin" else "⚠ KHÁCH" if d.get("who") == "KHÁCH" else d.get("who") or "")
                    + (" · hết " + local_time(d["exp"]) if d.get("exp") else "")) if d.get("phone_id") else "—"
             sr_disp = sr if len(sr) <= 14 else sr[-10:]
-            self.tv.insert("", "end", values=(d.get("label") or a.get("model") or "?", sr_disp, usb, kho, who))
+            bi = box_by_sr.get(sr) or {}
+            khe_disp = f"{bi.get('box_name') or 'Box'} #{bi['slot']}" + ("" if bi.get("slot_state") == "ok" else " ⚠") if bi.get("slot") else "—"
+            self.tv.insert("", "end", values=(khe_disp, d.get("label") or a.get("model") or "?", sr_disp, usb, kho, who))
         # Cập nhật bảng Tab 4 (Box P30 LAN)
         if hasattr(self, "lan_tv"):
             self.lan_tv.delete(*self.lan_tv.get_children())

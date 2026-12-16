@@ -234,6 +234,8 @@ jobs:
         run: python3 .github/win-check/test_1512g_cloud_real_separation.py
       - name: "15/12r2 — #193 Auto-Click 24/7 chạy ngầm & full chức năng Máy Thật như Cloud Phone (play.html apiAt scope · real_api macro wake/dumpsys/su-fallback/LAN · sua-may-that ppid handoff · KHÔNG đụng Cloud Phone)"
         run: python3 .github/win-check/test_1512r2_real_autoclick_full.py
+      - name: "17/12r1 — Gói C Máy thật (real_block 3 nhóm + DNS · kiểm khe Box P30 + blink · SAI APK sha256 · real-selftest · real-probe · real-sh whitelist · real_stream ctl last_rx + HELLO os)"
+        run: python3 .github/win-check/test_1712c_realphone_full.py
       - name: "17/12a — #203/#205/#207/#208 Cloud Phone ổn định (nâng cấp luồng riêng · hết hạn xoá ngay · VRAM chia đều · luật VRAM mới · kdl không báo oan · ctl PING giữ phiên sống)"
         run: python3 .github/win-check/test_1712a_cloudphone_on_dinh.py
       - uses: actions/setup-go@v5
