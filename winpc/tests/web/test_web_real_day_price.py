@@ -156,6 +156,19 @@ def main():
         tbl = sa.txt("#rl-sec-cfg .tbl") or ""
         ck("bảng Mẫu máy hiện ghi chú xanh cho mốc ngày cố định đang bật",
            "30 ngày: 150.000" in tbl and "14 ngày: 80.000" in tbl, tbl[:400])
+        # Giả lập SQL v101 vừa chạy xong trong DB khi tab Admin vẫn đang mở → admLoad() tự tắt cảnh báo v101 không cần F5
+        sa.js("() => { window.__FAKE.db.settings[0].data.real_day_price_v = 101; }")
+        sa.js("async () => { await REALSHOP.admLoad(); }")
+        sa.page.wait_for_timeout(400)
+        ck("sau khi SQL v101 chạy trên DB, admLoad() tự tắt cảnh báo #rla-dp-warn không cần F5",
+           sa.txt("#rla-dp-warn") is None, sa.txt("#rla-dp-warn"))
+        # Mốc 1 ngày không bị lặp đôi trong dòng Xem trước (#202)
+        sa.page.fill("#rla-dp-days", "1")
+        sa.page.fill("#rla-dp-def", "25000")
+        sa.page.wait_for_timeout(150)
+        pv3 = sa.txt("#rla-dp-pv") or ""
+        ck("mốc 1 ngày cố định không lặp đôi '1 ngày:' trên cùng 1 mẫu trong xem trước",
+           "1 ngày: 25.000" in pv3 and pv3.count("1 ngày:") <= 2, pv3)
         sa.shot("1-admin-gia-ngay-mac-dinh.png", "#rla-dp-box")
         ck("Admin không có lỗi JS", not sa.errors, sa.errors)
         sa.ctx.close()
