@@ -91,6 +91,14 @@ ck("B3c. [máy thật] 📱 Khung Chặn ứng dụng (real_block), Kiểm box (
    'id="rl-block-box"' in idx and "real_block" in idx
    and 'id="rl-box-panel"' in idx and "real_boxes" in idx and "admin/real-box-check" in idx and 'data-boxblink' in idx
    and "admin/real-selftest" in idx and "admin/real-probe" in idx)
+ck("B3d. [máy thật] #211 Chọn máy (Tất cả máy / Chọn máy, Chọn hết / Bỏ hết, mode/devices) + công tắc Chặn app máy thật trong ⚙️ Cài đặt lưu ngay",
+   'id="rl-blk-m-all"' in idx and 'id="rl-blk-m-pick"' in idx
+   and 'id="rl-blk-pick-wrap"' in idx and 'id="rl-blk-pick-all"' in idx and 'id="rl-blk-pick-none"' in idx
+   and 'id="rl-blk-devs"' in idx and 'class="rl-blk-dev"' in idx
+   and "Chọn hết" in idx and "Bỏ hết" in idx
+   and 'id="site-real-block-on"' in idx and "Chặn app máy thật" in idx
+   and "function siteRealBlockObj()" in idx and "function fillSiteRealBlock()" in idx
+   and 'saveSettings({ real_block: next }' in idx)
 
 print("== 4. B4 + B5 + B6: play.html web-3.71 (tĩnh + trình duyệt thật Playwright) ==")
 ck("B4/B5/B6 tĩnh: VER web-3.71 · main PING 5s · video full-size · framesDecoded/rAF · decMidStall · 4 mức độ phân giải + Máy thật Về cỡ gốc · >150s",

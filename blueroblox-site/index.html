@@ -4464,6 +4464,10 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
     <div class="dbody" id="pane-bank" hidden></div>
     <div class="dbody" id="pane-site" hidden>
       <div class="subtabs" role="tablist" aria-label="Mục cài đặt"><button type="button" role="tab" data-sub="web" class="on" aria-selected="true">🌐 Trang web</button><button type="button" role="tab" data-sub="notice" aria-selected="false">📢 Thông báo</button><button type="button" role="tab" data-sub="maint" aria-selected="false">🛠️ Bảo trì</button><button type="button" role="tab" data-sub="noel" aria-selected="false">🎄 Noel</button><button type="button" role="tab" data-sub="bank" aria-selected="false">🏦 Ngân hàng</button><button type="button" role="tab" data-sub="app" aria-selected="false">📲 Ứng dụng</button><button type="button" role="tab" data-sub="promo35" aria-selected="false">🎁 Ưu đãi &amp; Kiếm tiền</button></div>
+      <!-- [máy thật] #211 công tắc nhanh Chặn app máy thật trong ⚙️ Cài đặt (dùng chung settings.data.real_block.on) -->
+      <div class="f mtbox" id="site-real-block-box" style="margin-bottom:12px">
+        <label class="mtrow full" style="margin:0"><span class="sw"><input type="checkbox" id="site-real-block-on"><i></i></span><span><b>🚫 Chặn app máy thật</b><small id="site-real-block-st">Dùng chung cài đặt ở tab 📱 Máy thật — gạt là lưu ngay. Tắt sẽ tự mở chặn các app đã tạm khoá.</small></span></label>
+      </div>
       <div class="subpane" data-sub="web">
       <form class="f" id="sf">
         <h3>Phần đầu trang</h3>
@@ -8471,10 +8475,44 @@ $("sk-clear").onclick = () => busy($("sk-clear"), async () => {
   show("stockdlg", false); toast("Đã xoá " + data + " dòng chưa bán."); await loadProducts();
 });
 
+function siteRealBlockObj() {
+  const rb = (SITE && SITE.real_block && typeof SITE.real_block === "object") ? SITE.real_block : {};
+  const cats = (rb.cats && typeof rb.cats === "object") ? rb.cats : {};
+  return {
+    on: rb.on !== false,
+    mode: rb.mode === "pick" ? "pick" : "all",
+    devices: Array.isArray(rb.devices) ? rb.devices.map(x => String(x || "").trim()).filter(Boolean) : [],
+    cats: { shop: cats.shop !== false, social: cats.social !== false, gamble: cats.gamble !== false },
+    extra: Array.isArray(rb.extra) ? rb.extra : [],
+    allow: Array.isArray(rb.allow) ? rb.allow : [],
+    dns: String(rb.dns || "").trim()
+  };
+}
+function fillSiteRealBlock() {
+  const el = $("site-real-block-on"); if (!el) return;
+  const rb = siteRealBlockObj();
+  el.checked = rb.on;
+  const st = $("site-real-block-st");
+  if (st) {
+    const scope = rb.mode === "pick" ? `chỉ ${rb.devices.length} máy đã chọn` : "tất cả máy thật";
+    st.textContent = (rb.on ? `Đang BẬT (${scope})` : "Đang TẮT — máy sẽ tự mở chặn các app đã tạm khoá") + " · Gạt là lưu ngay (dùng chung tab 📱 Máy thật).";
+  }
+}
+if ($("site-real-block-on")) $("site-real-block-on").onchange = async () => {
+  const el = $("site-real-block-on"), on = !!el.checked;
+  const next = { ...siteRealBlockObj(), on };
+  await saveSettings({ real_block: next }, el, on ? "🚫 Đã BẬT chặn app máy thật." : "🔓 Đã TẮT chặn app máy thật — các máy sẽ tự mở chặn theo sổ.");
+  const curOn = siteRealBlockObj().on;
+  el.checked = curOn;
+  fillSiteRealBlock();
+  if ($("rl-blk-on")) $("rl-blk-on").checked = curOn;
+};
+
 function fillSite() {
   for (const k of Object.keys(DEF_SITE)) { const el = $("sf-" + k); if (el) { if (el.type === "checkbox") el.checked = !!SITE[k]; else el.value = SITE[k] ?? ""; } }
   $("bf-bin").innerHTML = BANKS.map(b => `<option value="${b[0]}">${b[1]}</option>`).join(""); $("bf-bin").value = SITE.bankBin;
   $("bf-acc").value = SITE.bankAcc; $("bf-name").value = SITE.bankName; $("bf-prefix").value = SITE.prefix; $("bf-min").value = SITE.minTop;
+  fillSiteRealBlock();
   rfFill();
 }
 async function saveSettings(patch, btn, msg) { await busy(btn, async () => {
@@ -24358,9 +24396,20 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         📦 <b>Box phone / nhiều máy</b>: cắm nguồn + cáp USB của box vào máy chủ → mọi máy hiện cùng lúc → bấm <b>🛠 Kiểm + chuẩn bị</b> (biết từng máy Android mấy, còn thiếu gì) → tạo mẫu cho từng bản Android (10 · 12 · 15) ở bảng Mẫu máy → <b>➕ Thêm tất cả vào kho</b>.</div></div>`;
       })()}
       ${(() => {
-        // [máy thật] 17/12b · B3: Khung 🚫 Chặn ứng dụng (settings.data.real_block) + 📦 Kiểm box (settings.data.real_boxes)
-        const rb = (SITE && SITE.real_block && typeof SITE.real_block === "object") ? SITE.real_block : { on: true, cats: { shop: true, social: true, gamble: true }, extra: [], allow: [], dns: "" };
+        // [máy thật] 17/12b · B3 · #211: Khung 🚫 Chặn ứng dụng (settings.data.real_block: on/mode/devices/cats/extra/allow/dns) + 📦 Kiểm box (settings.data.real_boxes)
+        const rb = (SITE && SITE.real_block && typeof SITE.real_block === "object") ? SITE.real_block : { on: true, mode: "all", devices: [], cats: { shop: true, social: true, gamble: true }, extra: [], allow: [], dns: "" };
+        const blkMode = rb.mode === "pick" ? "pick" : "all";
+        const blkDevs = new Set(A(rb.devices).map(x => String(x || "").trim()).filter(Boolean));
         const cats = (rb.cats && typeof rb.cats === "object") ? rb.cats : { shop: true, social: true, gamble: true };
+        const pickDevsHtml = dv.length ? dv.map(d => {
+          const sr = String(d.serial || "").trim();
+          if (!sr) return "";
+          const inf = rlInfo(d) || {};
+          const slotTxt = inf.slot ? `${inf.box || "Box"} / Khe ${inf.slot}` : (d.node || "chưa gán khe");
+          const lbl = d.label || sr;
+          return `<label style="display:flex;align-items:center;gap:6px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;margin:0;font-size:12px"><input type="checkbox" class="rl-blk-dev" value="${esc(sr)}"${blkDevs.has(sr) ? " checked" : ""}><span><b>${esc(lbl)}</b> · ${esc(slotTxt)} · <code>${esc(sr)}</code></span></label>`;
+        }).filter(Boolean).join("") : `<div class="hint" style="margin:0">Chưa có máy thật nào trong kho (real_devices).</div>`;
+        const blkPickedCnt = dv.filter(d => blkDevs.has(String(d.serial || "").trim())).length;
         const boxes = Array.isArray(SITE && SITE.real_boxes) && SITE.real_boxes.length ? SITE.real_boxes : [{ id: "box1", name: "Box 1", node: RLK.node || "", slots: 20, map: {} }];
         const ST_WHY = {
           missing: "Không thấy trên LAN — kiểm dây mạng / rút cắm lại bo khe này",
@@ -24405,7 +24454,20 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         }).join("");
         return `<div class="gpubox" id="rl-block-box" style="margin-top:14px">
           <div class="gph"><h3 style="margin:0">🚫 Chặn ứng dụng (chỉ Máy thật)</h3><label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;margin:0"><input type="checkbox" id="rl-blk-on"${rb.on !== false ? " checked" : ""}> Bật chặn app</label></div>
-          <div class="hint">Chặn cả lúc cài (API/store) và quét định kỳ 60 giây/lần trên máy đang thuê. Không đụng ứng dụng hệ thống / launcher / Play Store / Chrome.</div>
+          <div class="hint">Chặn lúc cài (API/store) và quét định kỳ trên máy đang thuê (tạm khoá, không gỡ app — tắt hoặc bỏ chọn máy sẽ tự mở chặn lại). Không đụng ứng dụng hệ thống / launcher / Play Store / Chrome.</div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:8px 0">
+            <span class="hint" style="margin:0">Phạm vi:</span>
+            <label style="margin:0"><input type="radio" name="rl-blk-mode" id="rl-blk-m-all" value="all"${blkMode !== "pick" ? " checked" : ""}> Tất cả máy</label>
+            <label style="margin:0"><input type="radio" name="rl-blk-mode" id="rl-blk-m-pick" value="pick"${blkMode === "pick" ? " checked" : ""}> Chọn máy</label>
+          </div>
+          <div id="rl-blk-pick-wrap" style="margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:8px"${blkMode !== "pick" ? " hidden" : ""}>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
+              <span class="hint" id="rl-blk-pick-cnt" style="margin:0">Đã chọn ${blkPickedCnt}/${dv.length} máy</span>
+              <button class="btn ghost sm" type="button" id="rl-blk-pick-all">✓ Chọn hết</button>
+              <button class="btn ghost sm" type="button" id="rl-blk-pick-none">✕ Bỏ hết</button>
+            </div>
+            <div id="rl-blk-devs" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px;max-height:220px;overflow:auto">${pickDevsHtml}</div>
+          </div>
           <div style="display:flex;gap:14px;flex-wrap:wrap;margin:8px 0">
             <label style="margin:0"><input type="checkbox" id="rl-blk-shop"${cats.shop !== false ? " checked" : ""}> 🛒 Mua sắm (Shopee, Lazada, Tiki…)</label>
             <label style="margin:0"><input type="checkbox" id="rl-blk-social"${cats.social !== false ? " checked" : ""}> 📱 Mạng xã hội (Facebook, TikTok, IG…)</label>
@@ -24431,11 +24493,27 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     rlbWire();
     rlRevDraw();
     rlElecDraw();
-    // [máy thật] 17/12b · B3: wire 🚫 Chặn ứng dụng & 📦 Kiểm box
+    // [máy thật] 17/12b · B3 · #211: wire 🚫 Chặn ứng dụng (Tất cả máy / Chọn máy) & 📦 Kiểm box
+    const rlBlkPickSync = () => {
+      const wrap = $i("rl-blk-pick-wrap");
+      if (wrap) wrap.hidden = !($i("rl-blk-m-pick") && $i("rl-blk-m-pick").checked);
+      const cbs = [...document.querySelectorAll("#rl-blk-devs input.rl-blk-dev")];
+      const cnt = cbs.filter(x => x.checked).length;
+      if ($i("rl-blk-pick-cnt")) $i("rl-blk-pick-cnt").textContent = `Đã chọn ${cnt}/${cbs.length} máy`;
+    };
+    if ($i("rl-blk-m-all")) $i("rl-blk-m-all").onchange = rlBlkPickSync;
+    if ($i("rl-blk-m-pick")) $i("rl-blk-m-pick").onchange = rlBlkPickSync;
+    if ($i("rl-blk-pick-all")) $i("rl-blk-pick-all").onclick = () => { document.querySelectorAll("#rl-blk-devs input.rl-blk-dev").forEach(x => { x.checked = true; }); rlBlkPickSync(); };
+    if ($i("rl-blk-pick-none")) $i("rl-blk-pick-none").onclick = () => { document.querySelectorAll("#rl-blk-devs input.rl-blk-dev").forEach(x => { x.checked = false; }); rlBlkPickSync(); };
+    document.querySelectorAll("#rl-blk-devs input.rl-blk-dev").forEach(x => { x.onchange = rlBlkPickSync; });
     if ($i("rl-blk-save")) $i("rl-blk-save").onclick = async () => {
       const splitLines = id => String(($i(id) && $i(id).value) || "").split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean);
+      const mode = ($i("rl-blk-m-pick") && $i("rl-blk-m-pick").checked) ? "pick" : "all";
+      const devices = [...document.querySelectorAll("#rl-blk-devs input.rl-blk-dev:checked")].map(el => String(el.value || "").trim()).filter(Boolean);
       const val = {
         on: !!($i("rl-blk-on") && $i("rl-blk-on").checked),
+        mode,
+        devices,
         cats: {
           shop: !!($i("rl-blk-shop") && $i("rl-blk-shop").checked),
           social: !!($i("rl-blk-social") && $i("rl-blk-social").checked),
@@ -24446,6 +24524,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         dns: String(($i("rl-blk-dns") && $i("rl-blk-dns").value) || "").trim().slice(0, 120)
       };
       await saveSettings({ real_block: val }, $i("rl-blk-save"), val.on ? "🚫 Đã lưu & BẬT chặn ứng dụng Máy thật." : "Đã lưu (đang TẮT chặn ứng dụng).");
+      if (typeof fillSiteRealBlock === "function") fillSiteRealBlock();
       if ($i("rl-blk-msg")) $i("rl-blk-msg").textContent = "✓ Đã lưu lúc " + new Date().toLocaleTimeString("vi-VN");
     };
     const boxPanel = $i("rl-box-panel");
