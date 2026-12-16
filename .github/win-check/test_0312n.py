@@ -99,7 +99,7 @@ _o = sys.stdout; sys.stdout = io.StringIO()
 try: spec.loader.exec_module(sua)
 finally: sys.stdout = _o
 ck("pcrelay bản 03/12n · sua-tat-ca 03/12n tải pcrelay mới và bật lại phát hình (dấu bản có thật trong file) · số đời 2026120314",
-   R.PCRELAY_VER == "03/12n" and sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2") and ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "03/12n"', "bluestream") in sua.FILES
+   R.PCRELAY_VER == "03/12n" and sua.VER in ("06/12g", "06/12h", "06/12i", "06/12j", "06/12k", "09/12n", "10/12a", "10/12b", "10/12c", "10/12d", "10/12e", "10/12f", "10/12g", "10/12h", "10/12i", "10/12j", "12/12c", "12/12f", "12/12h", "12/12i", "12/12j", "13/12a", "13/12b", "14/12a", "14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a") and ("windows/pcrelay.py", "pcrelay.py", 'PCRELAY_VER = "03/12n"', "bluestream") in sua.FILES
    and sua.gen_of(PCR.encode("utf-8")) == 2026120314 and sua.gen_of(SUA.encode("utf-8")) >= 2026120314)
 ck("các lớp bảo vệ của pcrelay còn đủ (guard MUST)", all(m in PCR for m in (sua.MUST.get("windows/pcrelay.py") or sua.MUST.get("pcrelay.py") or ("self.adm_told", "def _recheck("))))
 print(f"\n{OK} đạt · {FAIL} hỏng")

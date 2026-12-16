@@ -260,7 +260,7 @@ cp_real_src = rd("realphone", "real_api.py")
 ck("cpapi có /pif trong REAL_ACTS + /gfix gọi real_integrity_apply · cai-may-that có nút 🛡 Ẩn root & Play Integrity · sua-tat-ca 14/12e",
    '"pif"' in cp_real_src and 'if act == "pif":' in cp_real_src and "real_integrity_apply(" in cp_real_src
    and "def act_integrity(" in cm_src and "Ẩn root & Play Integrity" in cm_src
-   and re.search(r'^VER = "(?:14/12[e-z]|15/12[a-z])"', sua_src, re.M) is not None and any(f'GUARD_VER = "{g}"' in sua_real_src for g in ("14.12k", "14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1")))
+   and re.search(r'^VER = "(?:14/12[e-z]|15/12[a-z]|17/12[a-z])"', sua_src, re.M) is not None and any(f'GUARD_VER = "{g}"' in sua_real_src for g in ("14.12k", "14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1")))
 
 total = OK + FAIL
 print(f"\n{OK}/{total} pass ({FAIL} lỗi)")
