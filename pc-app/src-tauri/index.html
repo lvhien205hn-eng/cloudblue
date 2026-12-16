@@ -4474,15 +4474,42 @@ function cpPill(p) {
   const m = { pending: ["wt", "⏳ Đang tạo…"], active: ["ok", "● Đang chạy"], error: ["bad", "⚠ Lỗi"], expired: ["bad", "⏸ Hết hạn"], cancelling: ["wt", "Đang huỷ…"], cancelled: ["", "Đã huỷ"] };
   const s = m[p.status] || ["", p.status]; return `<span class="pill ${s[0]}">${esc(s[1])}</span>`;
 }
+const CP_UPG_PREV = new Map();
+const CP_UPG_SEEN = new Map();
+function cpUpgNote(p) {
+  if (p.pending_ram == null && p.pending_cpu == null) return "";
+  const tr = p.pending_ram != null ? +p.pending_ram : +p.ram;
+  const tc = p.pending_cpu != null ? +p.pending_cpu : +p.cpu;
+  const t0 = Date.parse(p.updated_at || "") || CP_UPG_SEEN.get(p.id) || Date.now();
+  if (!CP_UPG_SEEN.has(p.id)) CP_UPG_SEEN.set(p.id, t0);
+  const mins = Math.floor((Date.now() - t0) / 60000);
+  const slow = mins >= 10 ? " · " + L("Máy chủ đang bận — không làm được sẽ tự hoàn tiền", "Server is busy — you'll be refunded automatically if it fails") : "";
+  return `<div class="exp" style="color:var(--gold-hi)">⏳ ${L(`Đang nâng cấp lên <b>${tr}GB · ${tc} nhân</b> — máy khởi động lại 1–3 phút${slow}`, `Upgrading to <b>${tr}GB · ${tc} cores</b> — phone restarts in 1–3 min${slow}`)}</div>`;
+}
 async function openCloud() {
   if (!profile) { openAuth("login"); return; }
   $("cp-list").innerHTML = `<div class="empty">${L("Đang tải…", "Loading…")}</div>`; show("cpdlg");
   const [{ data }, , sh] = await Promise.all([sb.from("cloud_phones").select("*").eq("user_id", profile.id).order("created_at", { ascending: false }), cpLoadPricing(),
     sb.rpc("cp_shared_with_me").then(r => r, () => ({}))]);
   myCloud = (data || []).filter(p => p.status !== "cancelled").concat(Array.isArray(sh && sh.data) ? sh.data : []);
+  let needBal = false;
+  for (const p of myCloud) {
+    const prev = CP_UPG_PREV.get(p.id);
+    const curPend = p.pending_ram != null || p.pending_cpu != null;
+    if (prev && prev.pend && !curPend) {
+      CP_UPG_SEEN.delete(p.id);
+      if (+p.ram !== +prev.ram || +p.cpu !== +prev.cpu) {
+        toast(L(`✅ ${p.name} đã lên ${p.ram}GB · ${p.cpu} nhân`, `✅ ${p.name} upgraded to ${p.ram}GB · ${p.cpu} cores`));
+      } else if (p.error && /^Nâng cấp lên/.test(String(p.error))) {
+        toast(String(p.error), 1); needBal = true;
+      }
+    }
+    CP_UPG_PREV.set(p.id, { pend: curPend, ram: +p.ram, cpu: +p.cpu });
+  }
+  if (needBal) { try { await loadProfile(); renderUser(); } catch (e) {} }
   renderCloud(); setTimeout(cpShotTick, 50);
   clearTimeout(cpPollT);
-  if (myCloud.some(p => ["pending", "cancelling", "expired"].includes(p.status))) cpPollT = setTimeout(() => { if (!$("cpdlg").hidden) openCloud(); }, 6000);
+  if (myCloud.some(p => ["pending", "cancelling", "expired"].includes(p.status) || p.pending_ram != null || p.pending_cpu != null)) cpPollT = setTimeout(() => { if (!$("cpdlg").hidden) openCloud(); }, 6000);
 }
 function renderCloud() {
   if (!myCloud.length) { $("cp-list").innerHTML = `<div class="empty">${L('Bạn chưa thuê máy nào. Bấm "+ Thuê máy mới" để bắt đầu.', 'No cloud phones yet.')}</div>`; return; }
@@ -4496,6 +4523,8 @@ function renderCloud() {
     const shot = lk ? `<button class="vmshot" type="button" data-shotid="${esc(p.id)}" data-shothost="${esc(cpHost(p))}" title="${L("Màn hình trực tiếp — bấm để điều khiển", "Live screen — tap to control")}">${CP_SHOT[p.id] ? `<img alt="" class="on" src="${CP_SHOT[p.id]}">` : `<img alt=""><span class="wait">${L("Đang lấy hình…", "Loading…")}</span>`}<span class="lv"><b>●</b> ${L("Trực tiếp", "Live")}</span></button>` : "";
     return `<div class="vmi">${shot ? `<div class="live">${shot}<div class="info">` : ""}<div class="top"><div class="nm">📱 ${esc(p.name)}<small>${p.is_free ? "🎁 " + L("Miễn phí", "Free") + " · " : ""}Android ${esc(p.android || "11")} · ${p.ram}GB · ${p.cpu} nhân · ${esc(p.res || "")} · ${p.fps || 30} FPS</small></div>${cpPill(p)}</div>
       ${exp ? `<div class="exp">${L("Hết hạn", "Expires")}: ${exp.toLocaleString(LANG === "en" ? "en-GB" : "vi-VN")}${left ? " · " + left : ""}</div>` : ""}
+      ${cpUpgNote(p)}
+      ${p.status === "active" && p.error && /^Nâng cấp lên/.test(p.error) ? `<div class="exp" style="color:var(--bad)">${esc(p.error)}</div>` : ""}
       ${p.status === "expired" ? `<div class="exp" style="color:var(--bad)">${g > 0 ? `Máy đã tạm dừng. Gia hạn trong <b>${g} phút</b> nữa để giữ dữ liệu, quá hạn máy sẽ bị xoá.` : "Đã quá 30 phút — máy đang bị xoá."}</div>` : ""}
       ${p.status === "pending" ? `<div class="exp">Máy đang khởi động (khoảng 2–3 phút), trang tự cập nhật.</div>` : ""}
       ${locked ? `<div class="exp" style="color:var(--bad)">🔒 Máy bị khoá${p.locked_until ? " đến " + new Date(p.locked_until).toLocaleString("vi-VN") : " vĩnh viễn"}${p.lock_reason ? ": " + esc(p.lock_reason) : ""}. Liên hệ hỗ trợ nếu cần.</div>` : ""}
@@ -4506,7 +4535,7 @@ function renderCloud() {
         ${lk ? `<a class="btn sm" href="/phone.html?id=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">▶ Điều khiển</a>`
            : `<button class="btn sm" disabled>${locked ? "🔒 Bị khoá" : p.status === "pending" ? "Đang tạo…" : p.status === "expired" ? "Đã tạm dừng" : "Chưa sẵn sàng"}</button>`}
         ${canRenew ? `<button class="btn ghost sm" data-cprenew="${p.id}">🔄 Gia hạn</button>` : ""}
-        ${canRenew && p.status === "active" ? (p.pending_ram || p.pending_cpu ? `<button class="btn ghost sm" disabled>⏳ ${L("Đang nâng cấp…", "Upgrading…")}</button>` : `<button class="btn ghost sm" data-cpup="${p.id}">⬆️ ${L("Nâng RAM/CPU", "Upgrade")}</button>`) : ""}
+        ${canRenew && p.status === "active" ? (p.pending_ram != null || p.pending_cpu != null ? `<button class="btn ghost sm" disabled>⏳ ${L(`Đang nâng cấp lên ${p.pending_ram || p.ram}GB · ${p.pending_cpu || p.cpu} nhân…`, `Upgrading to ${p.pending_ram || p.ram}GB · ${p.pending_cpu || p.cpu} cores…`)}</button>` : `<button class="btn ghost sm" data-cpup="${p.id}">⬆️ ${L("Nâng RAM/CPU", "Upgrade")}</button>`) : ""}
         ${lk ? `<button class="btn ghost sm" data-cproot="${p.id}" title="${L("Bật root (Magisk) để chạy tool cần root", "Enable root (Magisk) for root tools")}">🔓 ${L("Root máy", "Root")}</button>` : ""}
         ${p.status === "active" && !locked && !p.shared && !p.real_device && !p.switch_to ? `<button class="btn ghost sm" data-cpchgsrv="${p.id}" title="${L("Chuyển sang máy chủ khác còn trống và ổn định", "Move to another free, stable server")}">🔀 ${L("Đổi máy chủ", "Switch server")}</button>` : ""}
         ${p.shared ? `<button class="btn ghost sm" data-shleave="${p.share_id}">🚪 ${L("Rời máy", "Leave")}</button>` : `
@@ -5827,7 +5856,7 @@ async function cpUpgrade(id) {
       <label>RAM</label><div class="upchips">${RAMS.length ? chips(RAMS, nr, R0, "r", "GB") : `<span class="hint">${L("Đã tối đa", "Already max")}</span>`}</div>
       <label>CPU</label><div class="upchips">${CPUS.length ? chips(CPUS, nc, C0, "c", L(" nhân", " cores")) : `<span class="hint">${L("Đã tối đa", "Already max")}</span>`}</div>
       <div class="sum"><span>${L("Trả thêm cho thời gian còn lại", "Pay for the remaining time")}</span><b>${vnd(cost)}</b></div>
-      <div class="hint">${+p.port >= 5600 ? L("Máy tự khởi động lại khoảng 1 phút để nhận cấu hình mới — app và dữ liệu giữ nguyên. Các lần gia hạn sau tính theo cấu hình mới.", "The phone restarts (~1 min) to apply — apps and data stay. Future renewals use the new config.") : L("Máy không khởi động lại, app và dữ liệu giữ nguyên — tài nguyên mới có trong khoảng 15–30 giây. Các lần gia hạn sau tính theo cấu hình mới.", "No restart, apps and data stay — new resources apply in ~15–30s. Future renewals use the new config.")}${!same && bal < cost ? `<br><b style="color:var(--bad)">${L("Số dư không đủ — cần nạp thêm ", "Not enough balance — top up ")}${vnd(cost - bal)}</b>` : ""}</div>
+      <div class="hint">${L("Mất khoảng 1–3 phút, máy sẽ khởi động lại để nhận cấu hình mới — app và dữ liệu giữ nguyên. Các lần gia hạn sau tính theo cấu hình mới.", "Takes about 1–3 minutes, the phone will restart to apply the new config — apps and data stay. Future renewals use the new config.")}${!same && bal < cost ? `<br><b style="color:var(--bad)">${L("Số dư không đủ — cần nạp thêm ", "Not enough balance — top up ")}${vnd(cost - bal)}</b>` : ""}</div>
       <div class="row2"><button class="btn ghost" type="button" data-upclose>${L("Đóng", "Close")}</button><button class="btn" type="button" id="up-go" ${same ? "disabled" : ""}>${!same && bal < cost ? L("Nạp tiền", "Top up") : L("Nâng cấp ngay", "Upgrade now")}</button></div></div>`;
     m.querySelectorAll("[data-upr]").forEach(b => b.onclick = () => { nr = +b.dataset.upr; draw(); });
     m.querySelectorAll("[data-upc]").forEach(b => b.onclick = () => { nc = +b.dataset.upc; draw(); });
@@ -5836,7 +5865,7 @@ async function cpUpgrade(id) {
       $("up-go").disabled = true;
       const { error } = await sb.rpc("cloudphone_upgrade", { p_id: id, p_ram: nr, p_cpu: nc });
       if (error) { $("up-go").disabled = false; toast(/cloudphone_upgrade/.test(error.message || "") ? L("Chưa chạy file SQL cloud-phones-v19.sql.", "Server not updated yet.") : errMsg(error), 1); return; }
-      m.hidden = true; await loadProfile(); renderUser(); toast(L(`Đã nâng lên ${nr}GB · ${nc} nhân — máy nhận tài nguyên mới trong ~30 giây.`, `Upgraded to ${nr}GB · ${nc} cores — applies in ~30s.`)); openCloud();
+      m.hidden = true; await loadProfile(); renderUser(); toast(L(`Đã gửi yêu cầu nâng cấp lên ${nr}GB · ${nc} nhân — khoảng 1–3 phút, máy sẽ khởi động lại (dữ liệu giữ nguyên).`, `Upgrade requested to ${nr}GB · ${nc} cores — takes 1–3 min, phone will restart (data kept).`)); openCloud();
     };
   };
   draw(); m.hidden = false;

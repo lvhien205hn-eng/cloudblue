@@ -3801,7 +3801,31 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
     <div class="dbody" id="pane-sec" hidden>
       <div class="subtabs" role="tablist" aria-label="Mục bảo mật"><button type="button" role="tab" data-sub="alerts" class="on" aria-selected="true">🤖 Bot gác</button><button type="button" role="tab" data-sub="scan" aria-selected="false">🔎 Quét gian lận</button><button type="button" role="tab" data-sub="log" aria-selected="false">📜 Nhật ký tiền</button><button type="button" role="tab" data-sub="bans" aria-selected="false">🚫 Đã khoá</button></div>
       <div class="subpane" data-sub="alerts">
-        <div class="note">🤖 <b>Bot gác</b> tự quét 5 phút / lần, kể cả khi bạn không mở web: tiền tăng sai đường → <b>tự khoá</b> tài khoản · nhiều tài khoản cùng 1 thiết bị cày Blue → <b>tự giữ Blue</b> · Blue phát ra quá ngưỡng trong 1 giờ → <b>tự tắt Tích Blue</b> · tiền về không khớp mã → nhắc bạn gán. Cảnh báo ĐỎ / VÀNG được nhắn Telegram.</div>
+        <div class="note" id="sec-v102-note">🤖 <b>Bot gác v102</b> theo dõi realtime + quét 5 phút / lần: <b>tự khoá</b> khi khách tự cộng số dư ròng dương, cộng cho người khác không khớp hoa hồng giới thiệu, ghi trực tiếp SQL hoặc số dư âm · hoa hồng giới thiệu hợp lệ được tự học vào danh sách cho phép (không khoá oan) · cụm clone cùng thiết bị → <b>tự giữ Blue</b> · Blue phát vượt ngưỡng → <b>tự tắt Tích Blue</b> · lệch chuỗi nhật ký / lệch số dư → báo đỏ.</div>
+        <div class="gpubox" id="sec-v102-box" style="margin:10px 0;padding:12px">
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+            <span id="sec-v102-st" class="hint" style="margin:0">Đang kiểm trạng thái SQL v102…</span>
+            <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <label style="font-size:13px;display:inline-flex;align-items:center;gap:6px;margin:0"><b>Chế độ khoá tự động:</b>
+                <select id="sec-autolock" class="in" style="width:auto;padding:4px 8px">
+                  <option value="on">🔒 Khoá thật (mặc định)</option>
+                  <option value="alert">🔔 Chỉ báo (CHƯA khoá)</option>
+                </select>
+              </label>
+              <button class="btn ghost sm" type="button" id="sec-v102-ref">↻ Kiểm tra lại</button>
+            </span>
+          </div>
+          <details style="margin-top:10px" id="sec-via-det">
+            <summary style="cursor:pointer;font-weight:600;font-size:13.5px">✅ Danh sách đường cộng tiền hợp lệ (<span id="sec-via-cnt">—</span>)</summary>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0">
+              <input id="sec-via-in" class="in" placeholder="Tên hàm RPC (vd: realphone_order)" style="max-width:220px">
+              <select id="sec-via-kind" class="in" style="width:auto"><option value="any">any (hoa hồng / hệ thống)</option><option value="self">self (cho tự cộng)</option></select>
+              <input id="sec-via-note" class="in" placeholder="Ghi chú (tuỳ chọn)" style="max-width:200px">
+              <button class="btn sm" type="button" id="sec-via-add">+ Thêm</button>
+            </div>
+            <div class="tbl" style="max-height:240px;overflow:auto"><table><thead><tr><th>Đường (via)</th><th>Loại</th><th>Ghi chú</th><th></th></tr></thead><tbody id="sec-via-tb"></tbody></table></div>
+          </details>
+        </div>
         <div class="acts"><button class="btn" type="button" id="sec-run">🤖 Quét ngay</button><button class="btn ghost" type="button" id="sec-seen">✓ Đã xem hết</button><span class="hint" id="sec-msg"></span></div>
         <div class="tbl"><table><thead><tr><th>Lúc</th><th>Mức</th><th>Cảnh báo</th><th></th></tr></thead><tbody id="sec-al"></tbody></table></div>
       </div>
@@ -4216,6 +4240,12 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
           <input id="cln-days" class="in" type="number" min="0" max="365" step="1" inputmode="numeric" style="width:76px" placeholder="8" aria-label="Số ngày không mở thì xoá">
           <span class="hint" style="margin:0">ngày → xoá vĩnh viễn, không hoàn tiền (0 = tắt · để trống = 7)</span>
           <button class="btn sm" type="button" id="cln-save">Lưu</button><span class="hint" id="cln-smsg" style="margin:0"></span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+          <b style="font-size:13.5px">⏱ Hết hạn bao nhiêu phút thì xoá máy</b>
+          <input id="cln-grace" class="in" type="number" min="0" max="1440" step="1" inputmode="numeric" style="width:76px" placeholder="0" aria-label="Số phút chờ sau khi hết hạn trước khi xoá máy">
+          <span class="hint" style="margin:0">phút (0 = xoá ngay · chốt an toàn tối thiểu 90 giây)</span>
+          <button class="btn sm" type="button" id="cln-gsave">Lưu</button><span class="hint" id="cln-gmsg" style="margin:0"></span>
         </div>
         <div class="tbl" id="cln-tblbox" hidden><table><thead><tr><th>Lúc</th><th>Việc</th><th>Máy</th><th>Khách</th><th>Máy chủ</th><th>Ghi chú</th></tr></thead><tbody id="cln-tb"></tbody></table></div>
         <div class="hint" style="margin-top:6px">Tự làm, không cần bấm: máy cũ của lần đổi Android còn sót → xoá · đổi Android quá 1 giờ chưa xong → huỷ lệnh, khách bấm 🔁 Thử lại (hạn giữ nguyên) · máy "đang xoá" quá lâu → ghi đã xoá · hết hạn quá 1 ngày chưa gia hạn → xoá · thuê mới quá 30 phút chưa lên → huỷ + hoàn tiền. Thẻ máy của khách báo trước 3 ngày khi sắp quá số ngày không mở. Máy treo game / có người xem không bị tính là "không mở". Máy thật (BlueReal) không bị đụng tới.</div>
@@ -9864,7 +9894,25 @@ function cpCheck() {
 }
 
 /* ---- Danh sách máy của khách (web chỉ thuê / cấu hình — điều khiển & xem màn hình bằng app, xem "Mở trong app") ---- */
-function cpGraceLeft(p) { if (!p.expires_at) return null; return Math.ceil((new Date(p.expires_at).getTime() + CP_GRACE_MIN * 60000 - Date.now()) / 60000); }
+function cpGraceMin() {
+  const v = SITE && SITE.cp_expire_grace_min;
+  if (v === undefined || v === null || String(v).trim() === "") return 0;
+  const n = Math.floor(+v);
+  return Number.isFinite(n) && n >= 0 ? Math.min(1440, n) : 0;
+}
+function cpGraceLeft(p) { if (!p.expires_at) return null; return Math.ceil((new Date(p.expires_at).getTime() + cpGraceMin() * 60000 - Date.now()) / 60000); }
+const CP_UPG_PREV = new Map();
+const CP_UPG_SEEN = new Map();
+function cpUpgNote(p) {
+  if (p.pending_ram == null && p.pending_cpu == null) return "";
+  const tr = p.pending_ram != null ? +p.pending_ram : +p.ram;
+  const tc = p.pending_cpu != null ? +p.pending_cpu : +p.cpu;
+  const t0 = Date.parse(p.updated_at || "") || CP_UPG_SEEN.get(p.id) || Date.now();
+  if (!CP_UPG_SEEN.has(p.id)) CP_UPG_SEEN.set(p.id, t0);
+  const mins = Math.floor((Date.now() - t0) / 60000);
+  const slow = mins >= 10 ? " · " + L("Máy chủ đang bận — không làm được sẽ tự hoàn tiền", "Server is busy — you'll be refunded automatically if it fails") : "";
+  return `<div class="exp" style="color:var(--gold-hi)">⏳ ${L(`Đang nâng cấp lên <b>${tr}GB · ${tc} nhân</b> — máy khởi động lại 1–3 phút${slow}`, `Upgrading to <b>${tr}GB · ${tc} cores</b> — phone restarts in 1–3 min${slow}`)}</div>`;
+}
 function cpRebootT(id) { try { const t = +localStorage.getItem("cp_rb_" + id) || 0; return t && Date.now() - t < 5 * 60000 ? t : 0; } catch (e) { return 0; } }
 function cpRebootMark(id, on) { try { if (on) localStorage.setItem("cp_rb_" + id, String(Date.now())); else localStorage.removeItem("cp_rb_" + id); } catch (e) {} }
 function cpPill(p) {
@@ -9875,11 +9923,14 @@ function cpPill(p) {
 }
 async function openCloud() {
   if (!profile) { openAuth("login"); return; }
+  const gm = cpGraceMin();
+  const gVi = gm > 0 ? `Hết hạn máy sẽ tạm dừng — gia hạn trong <b>${gm} phút</b>, quá thời gian đó máy và toàn bộ dữ liệu bị xoá.` : `Hết hạn máy sẽ bị ngắt và xoá ngay — hãy gia hạn trước khi hết hạn.`;
+  const gEn = gm > 0 ? `When a phone expires it pauses — renew within <b>${gm} minutes</b>, after that the phone and all its data are deleted.` : `When a phone expires it is stopped and deleted immediately — renew before expiry.`;
   const mn = $("cp-mnote"); if (mn) mn.innerHTML = WEB_FIRST
-    ? L("Máy Android chạy trên cloud 24/7. Bấm <b>Mở máy</b> để điều khiển ngay trên trình duyệt (mọi iPhone — iOS 16.4 trở lên mượt nhất). Hết hạn máy sẽ tạm dừng — gia hạn trong <b>30 phút</b>, quá thời gian đó máy và toàn bộ dữ liệu bị xoá.",
-        "Android phones running in the cloud 24/7. Tap <b>Open phone</b> to control it right in the browser (any iPhone — iOS 16.4 or later is smoothest). When a phone expires it pauses — renew within <b>30 minutes</b>, after that the phone and all its data are deleted.")
-    : L("Máy Android chạy trên cloud 24/7. Bấm <b>Mở trong app</b> để điều khiển máy bằng app máy tính (Windows), app Android hoặc ngay trên trình duyệt. Hết hạn máy sẽ tạm dừng — gia hạn trong <b>30 phút</b>, quá thời gian đó máy và toàn bộ dữ liệu bị xoá.",
-        "Android phones running in the cloud 24/7. Tap <b>Open in app</b> to control a phone with the PC app (Windows), the Android app or right in the browser. When a phone expires it pauses — renew within <b>30 minutes</b>, after that the phone and all its data are deleted.");
+    ? L("Máy Android chạy trên cloud 24/7. Bấm <b>Mở máy</b> để điều khiển ngay trên trình duyệt (mọi iPhone — iOS 16.4 trở lên mượt nhất). " + gVi,
+        "Android phones running in the cloud 24/7. Tap <b>Open phone</b> to control it right in the browser (any iPhone — iOS 16.4 or later is smoothest). " + gEn)
+    : L("Máy Android chạy trên cloud 24/7. Bấm <b>Mở trong app</b> để điều khiển máy bằng app máy tính (Windows), app Android hoặc ngay trên trình duyệt. " + gVi,
+        "Android phones running in the cloud 24/7. Tap <b>Open in app</b> to control a phone with the PC app (Windows), the Android app or right in the browser. " + gEn);
   { const cc = $("cp-code"), cb = $("cp-claim");            // ô nhập mã: mã tặng máy (v23) + mã chia sẻ / chuyển nhượng
     if (cc) cc.placeholder = L("Mã tặng máy / mã chia sẻ / chuyển nhượng — nhập vào đây", "Gift / share / transfer code — enter it here");
     if (cb) cb.textContent = L("Nhập mã", "Redeem"); }
@@ -9887,9 +9938,26 @@ async function openCloud() {
   const [{ data }, , sh] = await Promise.all([sb.from("cloud_phones").select("*").eq("user_id", profile.id).order("created_at", { ascending: false }), cpLoadPricing(),
     sb.rpc("cp_shared_with_me").then(r => r, () => ({})), cpLoadServers()]);
   myCloud = (data || []).filter(p => p.status !== "cancelled" && !(p.status === "cancelling" && p.switch_to)).concat(Array.isArray(sh && sh.data) ? sh.data : []);
+  // #207: phát hiện máy vừa nâng cấp xong hoặc nâng cấp lỗi (đã hoàn tiền)
+  let needBal = false;
+  for (const p of myCloud) {
+    const prev = CP_UPG_PREV.get(p.id);
+    const curPend = p.pending_ram != null || p.pending_cpu != null;
+    if (prev && prev.pend && !curPend) {
+      CP_UPG_SEEN.delete(p.id);
+      if (+p.ram !== +prev.ram || +p.cpu !== +prev.cpu) {
+        toast(L(`✅ ${p.name} đã lên ${p.ram}GB · ${p.cpu} nhân`, `✅ ${p.name} upgraded to ${p.ram}GB · ${p.cpu} cores`));
+      } else if (p.error && /^Nâng cấp lên/.test(String(p.error))) {
+        toast(String(p.error), 1);
+        needBal = true;
+      }
+    }
+    CP_UPG_PREV.set(p.id, { pend: curPend, ram: +p.ram, cpu: +p.cpu });
+  }
+  if (needBal) { try { await loadProfile(); renderUser(); } catch (e) {} }
   renderCloud();
   clearTimeout(cpPollT);
-  if (myCloud.some(p => ["pending", "cancelling", "expired"].includes(p.status) || +p.pending_renew_days > 0 || (+p.pending_disk > 0 && !p.shared))) cpPollT = setTimeout(() => { if (!$("cpdlg").hidden) openCloud(); }, 6000);
+  if (myCloud.some(p => ["pending", "cancelling", "expired"].includes(p.status) || +p.pending_renew_days > 0 || (+p.pending_disk > 0 && !p.shared) || p.pending_ram != null || p.pending_cpu != null)) cpPollT = setTimeout(() => { if (!$("cpdlg").hidden) openCloud(); }, 6000);
 }
 /* 16/11f: máy đang tạo quá 10 phút → nói thật đã chờ bao lâu; quá 30 phút chưa lên máy chủ tự huỷ + hoàn tiền (SQL v36) */
 const CP_STUCK_MIN = 30;
@@ -9932,7 +10000,8 @@ function renderCloud() {
       ${exp ? `<div class="exp">${L("Hết hạn", "Expires")}: ${exp.toLocaleString(LANG === "en" ? "en-GB" : "vi-VN")}${left ? " · " + left : ""}</div>` : ""}
       ${cpIdleNote(p)}
       ${+p.pending_renew_days > 0 && !p.shared ? `<div class="exp" style="color:var(--gold-hi)">⏳ ${L(`Đang cộng thêm <b>${+p.pending_renew_days} ngày</b> — máy chủ ghi hạn mới trong khoảng 15–60 giây, trang tự cập nhật.`, `Adding <b>${+p.pending_renew_days} days</b> — the new expiry shows within ~15–60 seconds.`)}</div>` : ""}
-      ${p.status === "expired" ? `<div class="exp" style="color:var(--bad)">${g > 0 ? `Máy đã tạm dừng. Gia hạn trong <b>${g} phút</b> nữa để giữ dữ liệu, quá hạn máy sẽ bị xoá.` : "Đã quá 30 phút — máy đang bị xoá."}</div>` : ""}
+      ${cpUpgNote(p)}
+      ${p.status === "expired" ? `<div class="exp" style="color:var(--bad)">${g > 0 ? `Máy đã tạm dừng. Gia hạn trong <b>${g} phút</b> nữa để giữ dữ liệu, quá hạn máy sẽ bị xoá.` : (cpGraceMin() > 0 ? `Đã quá ${cpGraceMin()} phút — máy đang bị xoá.` : "Hết hạn không gia hạn — máy đang bị xoá.")}</div>` : ""}
       ${p.status === "pending" && !p.replaces ? (rl ? `<div class="exp">${L("Đang chuẩn bị máy thật (đánh thức, mở khoá) — thường dưới 1 phút, trang tự cập nhật.", "Getting your real phone ready — usually under a minute.")}</div>` : cpWaitNote(p)) : ""}
       ${+p.pending_disk > 0 && !p.shared && p.status === "active" ? `<div class="exp" style="color:var(--gold-hi)">💾 ${L(`Đang nới bộ nhớ lên <b>${+p.pending_disk}GB</b> — máy không tắt, dữ liệu giữ nguyên. Máy đang ngủ thì nới khi bạn mở máy.`, `Expanding storage to <b>${+p.pending_disk}GB</b> — no restart, data kept. A sleeping phone expands when you open it.`)}</div>` : ""}
       ${p.disk_note && !p.shared && !(+p.pending_disk > 0) ? `<div class="exp" style="color:var(--bad)">💾 ${esc(p.disk_note)}</div>` : ""}
@@ -9940,7 +10009,7 @@ function renderCloud() {
       ${p.status === "error" && p.error ? `<div class="exp" style="color:var(--bad)">${esc(p.error)}</div>` : ""}
       ${p.replaces && ["pending", "creating"].includes(p.status) ? `<div class="exp" style="color:var(--gold-hi)">🤖 ${cpSwNote(p)}</div>` : ""}
       ${cpSwitchingTo(p) ? `<div class="exp" style="color:var(--gold-hi)">🤖 ${L("Đang đổi sang Android " + esc(cpSwitchingTo(p).android || "") + ": máy mới đang tạo, máy này vẫn dùng được tới lúc đó rồi tự xoá.", "Switching to Android " + esc(cpSwitchingTo(p).android || "") + ": the new phone is being created; this one keeps working until then.")}</div>` : ""}
-      ${["active", "cancelling"].includes(p.status) && p.error && /^(Đổi Android|Đổi máy chủ|Đã đổi sang Android)/.test(p.error) ? `<div class="exp" style="color:${p.status === "active" ? "var(--bad)" : "var(--muted)"}">${esc(p.error)}</div>` : ""}
+      ${["active", "cancelling"].includes(p.status) && p.error && /^(Đổi Android|Đổi máy chủ|Đã đổi sang Android|Nâng cấp lên)/.test(p.error) ? `<div class="exp" style="color:${p.status === "active" ? "var(--bad)" : "var(--muted)"}">${esc(p.error)}</div>` : ""}
       ${p.shared ? `<div class="shby">👥 ${L("Được chia sẻ bởi", "Shared by")} <b>${esc(p.owner_name || "?")}</b> · ${p.share_expires ? L("đến ", "until ") + new Date(p.share_expires).toLocaleString(LANG === "en" ? "en-GB" : "vi-VN") : L("theo hạn máy", "until the phone expires")}</div>` : ""}
       <div class="acts">
         ${run ? (WEB_FIRST ? `<a class="btn sm" href="${cpWebLink(p.id)}">▶ ${L("Mở máy", "Open phone")}</a> <button class="btn ghost sm" type="button" data-cpopen="${esc(p.id)}">📲 ${L("Cách khác", "Other ways")}</button>`
@@ -9948,7 +10017,7 @@ function renderCloud() {
            : `<button class="btn sm" disabled>${locked ? "🔒 Bị khoá" : p.status === "pending" ? "Đang tạo…" : p.status === "expired" ? "Đã tạm dừng" : "Chưa sẵn sàng"}</button>`}
         ${cbSwRetryOk(p) ? `<button class="btn sm" type="button" data-cbswretry="${esc(p.id)}">🔁 ${L("Thử lại", "Retry")}</button>` : ""}
         ${canRenew ? `<button class="btn ghost sm" data-cprenew="${p.id}">🔄 Gia hạn</button>` : ""}
-        ${canRenew && p.status === "active" && !rl ? (p.pending_ram || p.pending_cpu ? `<button class="btn ghost sm" disabled>⏳ ${L("Đang nâng cấp…", "Upgrading…")}</button>` : `<button class="btn ghost sm" data-cpup="${p.id}">⬆️ ${L("Nâng RAM/CPU", "Upgrade")}</button>`) : ""}
+        ${canRenew && p.status === "active" && !rl ? (p.pending_ram != null || p.pending_cpu != null ? `<button class="btn ghost sm" disabled>⏳ ${L(`Đang nâng cấp lên ${p.pending_ram || p.ram}GB · ${p.pending_cpu || p.cpu} nhân…`, `Upgrading to ${p.pending_ram || p.ram}GB · ${p.pending_cpu || p.cpu} cores…`)}</button>` : `<button class="btn ghost sm" data-cpup="${p.id}">⬆️ ${L("Nâng RAM/CPU", "Upgrade")}</button>`) : ""}
         ${canRenew && p.status === "active" && !rl && cpDiskShop(p) ? (+p.pending_disk > 0 ? `<button class="btn ghost sm" disabled>⏳ ${L("Đang nới bộ nhớ…", "Expanding…")}</button>` : `<button class="btn ghost sm" type="button" data-cpdisk="${p.id}">💾 ${L("Thêm bộ nhớ", "More storage")}</button>`) : ""}
         ${!p.shared && !rl && p.status === "active" && !locked && !cpSwitchingTo(p) ? `<button class="btn ghost sm" data-cpswitch="${p.id}" title="${esc(L("Đổi sang Android khác, hoặc giữ Android này mà sang máy chủ khác — máy mới, giữ hạn, dữ liệu cũ bị xoá", "Switch to another Android, or keep this Android on another server — new phone, same expiry, old data erased"))}">🤖 ${L("Đổi Android / máy chủ", "Switch Android / server")}</button>` : ""}
         ${!p.shared && !rl && p.status === "active" && !locked && !cpSwitchingTo(p) ? `<button class="btn ghost sm" type="button" data-cpfps="${p.id}" title="${esc(L("Đổi số khung hình/giây của máy — không tạo máy mới, không mất dữ liệu, không tốn tiền", "Change this phone's frames per second — same phone, data kept, free"))}">🎞 ${L("Đổi FPS", "Change FPS")}</button>` : ""}
@@ -14608,7 +14677,7 @@ async function cpUpgrade(id) {
         const msg = /cloudphone_upgrade/.test(error.message || "") ? L("Chưa chạy file SQL cloud-phones-v19.sql.", "Server not updated yet.") : errMsg(error);
         toast(msg, 1); if ($("up-err")) $("up-err").textContent = msg; return;
       }
-      m.hidden = true; await loadProfile(); renderUser(); try { cbSoon(); } catch (e) {} toast(L(`Đã nâng lên ${nr}GB · ${nc} nhân — máy nhận tài nguyên mới trong ~30 giây.`, `Upgraded to ${nr}GB · ${nc} cores — applies in ~30s.`)); openCloud();
+      m.hidden = true; await loadProfile(); renderUser(); try { cbSoon(); } catch (e) {} toast(L(`Đã gửi yêu cầu nâng cấp lên ${nr}GB · ${nc} nhân — khoảng 1–3 phút, máy sẽ khởi động lại (dữ liệu giữ nguyên).`, `Upgrade requested to ${nr}GB · ${nc} cores — takes 1–3 min, phone will restart (data kept).`)); openCloud();
     } finally { going = false; }
   };
   prmDef("cup", { inp: "cup-promo", out: "cup-pres", money: vnd, scope: () => "cp_upgrade", upd: () => sum(),
@@ -14620,7 +14689,7 @@ async function cpUpgrade(id) {
       <label>CPU</label><div class="upchips">${CPUS.length ? chips(CPUS, nc, C0, "c", L(" nhân", " cores")) : `<span class="hint">${L("Đã tối đa", "Already max")}</span>`}</div>
       ${prmRowHtml("cup")}
       <div class="sum"><span>${L("Trả thêm cho thời gian còn lại", "Pay for the remaining time")}</span><b id="up-cost"></b></div>
-      <div class="hint">${+p.port >= 5600 ? L("Máy tự khởi động lại khoảng 1 phút để nhận cấu hình mới — app và dữ liệu giữ nguyên. Các lần gia hạn sau tính theo cấu hình mới.", "The phone restarts (~1 min) to apply — apps and data stay. Future renewals use the new config.") : L("Máy không khởi động lại, app và dữ liệu giữ nguyên — tài nguyên mới có trong khoảng 15–30 giây. Các lần gia hạn sau tính theo cấu hình mới.", "No restart, apps and data stay — new resources apply in ~15–30s. Future renewals use the new config.")}<span id="up-low"></span></div>
+      <div class="hint">${L("Mất khoảng 1–3 phút, máy sẽ khởi động lại để nhận cấu hình mới — app và dữ liệu giữ nguyên. Các lần gia hạn sau tính theo cấu hình mới.", "Takes about 1–3 minutes, the phone will restart to apply the new config — apps and data stay. Future renewals use the new config.")}<span id="up-low"></span></div>
       <div class="err" id="up-err"></div>
       <div class="row2"><button class="btn ghost" type="button" data-upclose>${L("Đóng", "Close")}</button><button class="btn" type="button" id="up-go"></button></div></div>`;
     m.querySelectorAll("[data-upr]").forEach(b => b.onclick = () => { nr = +b.dataset.upr; draw(); });
@@ -14988,7 +15057,10 @@ $("swl-save") && ($("swl-save").onclick = () => busy($("swl-save"), async () => 
 /* ===== 🧹 TỰ DỌN MÁY (SQL v71): sổ dọn · Dọn ngay · số ngày không mở thì xoá vĩnh viễn (settings.data.idle_purge_days) ===== */
 const CLN_KIND = { switch_old_live: "Máy cũ đổi Android còn chạy → xoá", switch_old: "Máy cũ đổi Android xoá chậm → ghi đã xoá", cancel_stuck: "Đang xoá quá lâu → ghi đã xoá",
   expired: "Hết hạn quá 1 ngày → xoá", released: "Máy cũ đã xoá → tạo máy mới", switch_stuck: "Đổi Android quá lâu → huỷ lệnh", idle_purge: "💤 Lâu không mở → xoá vĩnh viễn" };
-function clnFill(force) { const el = $("cln-days"); if (!el || (el.dataset.dirty && !force)) return; el.value = cpIdleDays(); }
+function clnFill(force) {
+  const el = $("cln-days"); if (el && (!el.dataset.dirty || force)) el.value = cpIdleDays();
+  const gl = $("cln-grace"); if (gl && (!gl.dataset.dirty || force)) gl.value = cpGraceMin();
+}
 async function clnLoad() {
   const box = $("cln-tblbox"), tb = $("cln-tb"), msg = $("cln-msg"); if (!tb || !isAdmin()) return;
   let r; try { r = await sb.rpc("admin_clean_log", { p_limit: 80 }); } catch (e) { r = { error: e }; }
@@ -15019,6 +15091,16 @@ $("cln-save") && ($("cln-save").onclick = () => busy($("cln-save"), async () => 
   const before = SITE;
   await saveSettings({ idle_purge_days: v }, null, v === "0" ? "Đã tắt xoá máy lâu không mở." : `Đã lưu — máy khách không mở quá ${v || 7} ngày sẽ bị xoá vĩnh viễn (báo trước 3 ngày).`);
   if (SITE !== before) { delete $("cln-days").dataset.dirty; clnFill(true); $("cln-smsg").textContent = "✓ Đã lưu lúc " + new Date().toLocaleTimeString("vi-VN"); }
+}));
+$("cln-grace") && ($("cln-grace").oninput = () => { $("cln-grace").dataset.dirty = "1"; });
+$("cln-gsave") && ($("cln-gsave").onclick = () => busy($("cln-gsave"), async () => {
+  const raw = $("cln-grace").value.trim();
+  const v = raw === "" ? "0" : raw;
+  if (!/^\d{1,4}$/.test(v) || +v > 1440) return toast("Nhập số phút từ 0 đến 1440 (0 = xoá ngay).", 1);
+  try { const { data, error } = await sb.from("settings").select("data").eq("id", 1).maybeSingle(); if (!error && data && data.data) SITE = { ...DEF_SITE, ...data.data }; } catch (e) {}
+  const before = SITE;
+  await saveSettings({ cp_expire_grace_min: +v }, null, +v === 0 ? "Đã lưu — máy hết hạn sẽ bị xoá ngay (sau chốt 90 giây)." : `Đã lưu — máy hết hạn giữ ${+v} phút trước khi xoá.`);
+  if (SITE !== before) { delete $("cln-grace").dataset.dirty; clnFill(true); if ($("cln-gmsg")) $("cln-gmsg").textContent = "✓ Đã lưu lúc " + new Date().toLocaleTimeString("vi-VN"); }
 }));
 SUB_HOOK["cloud:tools"] = (f => () => { try { f && f(); } catch (e) {} try { clnFill(); clnLoad(); } catch (e) {} })(SUB_HOOK["cloud:tools"]);
 
@@ -15227,16 +15309,88 @@ function secPaneLoad() {
   const on = [...document.querySelectorAll('#pane-sec > .subpane')].find(p => !p.hidden); if (on) sub = on.dataset.sub;
   ({ alerts: secAlertsLoad, scan: () => SCAN ? scanRender() : scanRun(), log: mlogLoad, bans: bansLoad })[sub]?.();
 }
+function secAlertEv(r) {
+  const d = r && r.data && typeof r.data === "object" ? r.data : null;
+  if (!d || !["money_odd", "money_self"].includes(r.kind)) return "";
+  const parts = [];
+  if (d.via) parts.push(`via=<code>${esc(d.via)}</code>`);
+  if (d.delta != null) parts.push(`+${vnd(+d.delta)}`);
+  if (d.net != null) parts.push(`ròng=${vnd(+d.net)}`);
+  if (d.spend != null && +d.spend > 0) parts.push(`tiêu=${vnd(+d.spend)}`);
+  const allowBtn = d.via && !String(d.via).startsWith("sql:")
+    ? ` <button class="btn ghost sm" type="button" data-allowvia="${esc(d.via)}" data-allowkind="${r.kind === "money_self" ? "self" : "any"}">✅ Cho phép đường này</button>`
+    : "";
+  return parts.length ? `<div class="hint" style="margin-top:4px">Bằng chứng: ${parts.join(" · ")}${allowBtn}</div>` : "";
+}
+async function secV102Refresh() {
+  if (!isAdmin()) return;
+  try {
+    const { data, error } = await sb.from("settings").select("data").eq("id", 1).maybeSingle();
+    if (!error && data && data.data) SITE = { ...DEF_SITE, ...data.data };
+  } catch (e) {}
+  const v = +(SITE && SITE.sec_v) || 0;
+  const st = $("sec-v102-st");
+  if (st) {
+    st.innerHTML = v >= 102
+      ? `<span class="pill ok">SQL v${v} ✓</span> Bot gác v102 đang hoạt động`
+      : `<span class="pill bad">Chưa chạy SQL v102</span> Chạy <code>cloudblue-v102-bot-gac-nang-cap.sql</code> trong Supabase SQL Editor (tự làm mới không cần F5)`;
+  }
+  const sel = $("sec-autolock");
+  if (sel) sel.value = String((SITE && SITE.sec_autolock) || "on").toLowerCase() === "alert" ? "alert" : "on";
+  await secViaLoad();
+}
+async function secViaLoad() {
+  const tb = $("sec-via-tb"), cnt = $("sec-via-cnt"); if (!tb || !isAdmin()) return;
+  const { data, error } = await sb.rpc("admin_money_via_list");
+  if (error) {
+    if (cnt) cnt.textContent = "chưa có v102";
+    tb.innerHTML = `<tr><td colspan="4" class="hint" style="padding:10px">${/admin_money_via_list|Could not find|does not exist/i.test(error.message || "") ? "Chưa chạy SQL v102." : esc(errMsg(error))}</td></tr>`;
+    return;
+  }
+  const rows = Array.isArray(data) ? data : [];
+  if (cnt) cnt.textContent = String(rows.length);
+  tb.innerHTML = rows.length ? rows.map(x => `<tr><td><code>${esc(x.via)}</code></td><td><span class="pill${x.kind === "self" ? " wt" : ""}">${esc(x.kind)}</span></td><td class="hint">${esc(x.note || "")}</td><td style="text-align:right"><button class="btn ghost sm" type="button" data-delvia="${esc(x.via)}">✕ Bỏ</button></td></tr>`).join("")
+    : `<tr><td colspan="4" class="hint" style="text-align:center;padding:10px">Trống.</td></tr>`;
+}
 async function secAlertsLoad() {
   const tb = $("sec-al"); if (!tb) return;
+  secV102Refresh();
   const { data, error } = await sb.rpc("admin_sec_alerts", { p_limit: 150, p_unseen: false });
   if (error || !data) { tb.innerHTML = `<tr><td colspan="4" class="hint" style="padding:14px">${V29_MISS(error) ? V29_TXT : esc(errMsg(error))}</td></tr>`; return; }
   secBadge(data.unseen);
   const rows = data.rows || [];
-  tb.innerHTML = rows.length ? rows.map(r => `<tr data-bkid="${+r.id}" data-bku="${esc([r.user_id].concat(r.data && Array.isArray(r.data.users) ? r.data.users : []).filter(Boolean).join(","))}"${r.seen ? ' style="opacity:.62"' : ""}><td>${bwhen(r.at)}</td><td>${secLv(r.level)}</td><td style="white-space:normal">${esc(r.kind === "pc_srv_new" ? srvAlertTxt(r.msg) : r.msg)}${r.user ? `<div class="hint">Khách: <a href="#" data-sa="audit" data-id="${esc(r.user_id)}" data-n="${esc(r.user)}">${esc(r.user)}</a></div>` : ""}</td>
+  tb.innerHTML = rows.length ? rows.map(r => `<tr data-bkid="${+r.id}" data-bku="${esc([r.user_id].concat(r.data && Array.isArray(r.data.users) ? r.data.users : []).filter(Boolean).join(","))}"${r.seen ? ' style="opacity:.62"' : ""}><td>${bwhen(r.at)}</td><td>${secLv(r.level)}</td><td style="white-space:normal">${esc(r.kind === "pc_srv_new" ? srvAlertTxt(r.msg) : r.msg)}${r.user ? `<div class="hint">Khách: <a href="#" data-sa="audit" data-id="${esc(r.user_id)}" data-n="${esc(r.user)}">${esc(r.user)}</a></div>` : ""}${secAlertEv(r)}</td>
       <td style="text-align:right">${r.kind === "pw_forgot" && r.user_id ? `<button class="btn sm" data-pwset="${esc(r.user_id)}" data-n="${esc(r.user || "")}">🔑 Mật khẩu tạm</button> ` : ""}${r.user_id ? secActs(r.user_id, r.user || "") : (r.data && Array.isArray(r.data.users) ? `<span class="hint">${r.data.users.length} tài khoản</span>` : "")}</td></tr>`).join("")
     : `<tr><td colspan="4" style="color:var(--muted);text-align:center;padding:18px">✓ Chưa có cảnh báo nào. Bot vẫn đang gác.</td></tr>`;
 }
+$("sec-v102-ref") && ($("sec-v102-ref").onclick = () => busy($("sec-v102-ref"), secV102Refresh));
+$("sec-autolock") && ($("sec-autolock").onchange = async () => {
+  const mode = $("sec-autolock").value === "alert" ? "alert" : "on";
+  await saveSettings({ sec_autolock: mode }, null, mode === "alert" ? "Đã chuyển bot sang chế độ CHỈ BÁO (chưa tự khoá)." : "Đã bật chế độ KHOÁ THẬT cho bot gác.");
+});
+$("sec-via-add") && ($("sec-via-add").onclick = () => busy($("sec-via-add"), async () => {
+  const via = ($("sec-via-in").value || "").trim(), kind = ($("sec-via-kind").value || "any"), note = ($("sec-via-note").value || "").trim();
+  if (!via) return toast("Nhập tên hàm RPC cần cho phép.", 1);
+  const { error } = await sb.rpc("admin_money_via_set", { p_via: via, p_kind: kind, p_on: true, p_note: note || null });
+  if (error) return toast(errMsg(error), 1);
+  $("sec-via-in").value = ""; $("sec-via-note").value = "";
+  toast("Đã thêm đường hợp lệ: " + via); secViaLoad();
+}));
+$("sec-via-tb") && $("sec-via-tb").addEventListener("click", async e => {
+  const b = e.target.closest("[data-delvia]"); if (!b) return;
+  const via = b.dataset.delvia; if (!confirm(`Bỏ đường "${via}" khỏi danh sách hợp lệ?`)) return;
+  const { error } = await sb.rpc("admin_money_via_set", { p_via: via, p_kind: "any", p_on: false, p_note: null });
+  if (error) return toast(errMsg(error), 1);
+  toast("Đã bỏ: " + via); secViaLoad();
+});
+$("sec-al") && $("sec-al").addEventListener("click", async e => {
+  const b = e.target.closest("[data-allowvia]"); if (!b) return;
+  const via = b.dataset.allowvia, kind = b.dataset.allowkind || "any";
+  if (!confirm(`Cho phép đường "${via}" (loại ${kind}) trong money_via_ok?`)) return;
+  const { error } = await sb.rpc("admin_money_via_set", { p_via: via, p_kind: kind, p_on: true, p_note: "Duyệt từ cảnh báo" });
+  if (error) return toast(errMsg(error), 1);
+  toast("Đã cho phép đường: " + via); secViaLoad();
+});
 function secBadge(n) { const b = $("sec-badge"); if (b) { b.textContent = +n || ""; b.hidden = !(+n > 0); } }
 async function secPoll() { if (!isAdmin()) return; try { const { data } = await sb.rpc("admin_sec_alerts", { p_limit: 1, p_unseen: true }); if (data) secBadge(data.unseen); } catch (e) {} try { bankLoad(); } catch (e) {} }
 $("sec-run") && ($("sec-run").onclick = () => busy($("sec-run"), async () => {
