@@ -47,8 +47,8 @@ ck("mức nhớ (pref q) nhận 2k", '!"hd".equals(quality) && !"2k".equals(qual
 pq = body(CA, "private void pickQuality()")
 ck("hộp Chất lượng: 5 dòng mô tả (đủ cho 5 mức) · chọn 2K → offer2k()", pq.count("Ui.L(") >= 5 and 'if ("2k".equals(k)) offer2k();' in pq
    and "Nét 2K cho màn điện thoại 2K" in pq)
-ck("hộp Chất lượng: dòng độ phân giải + ⬆ Nâng máy lên 2K + ↩ Trả về cỡ gốc (res0_<máy>)", "if (resCan())" in pq and "askRes2k(cur, up)" in pq
-   and "askResBack(old)" in pq and 'pref.getString("res0_" + id, "")' in pq)
+ck("hộp Chất lượng: mục Độ phân giải máy 4 mức (luôn về lại được, bỏ res0_)", "if (resCan())" in pq and "RES_OPTS" in pq
+   and "askResPick(" in pq and 'pref.getString("res0_' not in pq)
 ck("resCan: không máy PC / máy thật / Android 9", 'return !pc && !real && id != null && !"9".equals(phone.optString("android"));' in CA)
 ck("res2k = công thức web-3.55 (cạnh ngắn 1440, cạnh dài ≤ 2560, > 1,05 mới nâng, làm tròn bội 8)",
    "double k = Math.min(1440.0 / Math.min(w, hh), 2560.0 / Math.max(w, hh));" in CA and "if (!(k > 1.05)) return null;" in CA
@@ -71,8 +71,8 @@ ck("res2k: 720x1280 / 1080x1920 / 540x960 → 1440x2560 · 1080x2400 / 720x1600 
 sr = body(CA, "private void setRes(String to, boolean back)")
 ck("setRes: cpapi <máy>/display {res} + theo dõi job (done / error)", 'Api.cpAt(base, "POST", pid + "/display", new JSONObject().put("res", to))' in sr
    and 'Api.cpAt(base, "GET", "job?id=" + job, null)' in sr and '"done".equals(st)' in sr and '"error".equals(st)' in sr)
-ck("setRes xong: nhớ cỡ GỐC 1 lần · Trả về thì xoá · nâng → tự chuyển 2K · nối lại với rs=1", 'else if (pref.getString("res0_" + pid, "").isEmpty()) pref.edit().putString("res0_" + pid, cur).apply();' in sr
-   and 'if (back) pref.edit().remove("res0_" + pid).apply();' in sr and 'quality = "2k"; pref.edit().putString("q", "2k").apply(); updQ();' in sr
+ck("setRes xong: bỏ phụ thuộc res0_ · chỉ chuyển 2K khi màn >= 1440 (screenIs2k) · nối lại với rs=1",
+   "res0_" not in sr and "screenIs2k()" in sr and 'quality = "2k"; pref.edit().putString("q", "2k").apply(); updQ();' in sr
    and "resRs = true;" in sr and "forceConnect();" in sr and sr.index("resRs = true;") < sr.index("forceConnect();"))
 ck("connect(): client mới nhận cờ rs (1 lần)", "if (resRs) { client.setRs(true); resRs = false; }" in body(CA, "private void connect()"))
 ck("đang đổi thì không bấm chồng (resBusy) · lỗi → báo khách", "if (id == null || resBusy) return;" in sr and "m -> { resBusy = false; Ui.toast(this, m); }" in sr)

@@ -35,16 +35,19 @@ final class Guard {
 
     private Guard() { }
 
-    /** Kiểm 1 lần mỗi lần mở app (gọi trong Api.init, sau khi biết bản web / CH Play). */
+    /** Kiểm 1 lần mỗi lần mở app (gọi trong Api.init, sau khi biết bản web / CH Play).
+     *  17/12d · #204: bản ngoài Play mà KHÔNG đọc được chữ ký (rỗng hoặc ném lỗi) → CHẶN (fail-closed). */
     static void check(Context c) {
         if (done) return;
         done = true;
         if (Api.PLAY) return;
         try {
             List<byte[]> now = signers(c);
-            if (now.isEmpty()) return;
+            if (now.isEmpty()) { bad = true; return; }
             for (byte[] cert : now) if (!official(cert)) { bad = true; return; }
-        } catch (Throwable ignored) { }
+        } catch (Throwable ignored) {
+            bad = true;
+        }
     }
 
     @SuppressWarnings("deprecation")

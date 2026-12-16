@@ -303,19 +303,126 @@ class FileLock:
         self.f.close()
 
 
+def _dpapi_protect(raw: bytes):
+    """17/12d · #204: Mã hoá bytes theo đúng người dùng Windows bằng DPAPI (CryptProtectData). Lỗi / không phải Windows → None."""
+    if os.name != "nt" or not raw:
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes as wt
+
+        class DATA_BLOB(ctypes.Structure):
+            _fields_ = [("cbData", wt.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+        c32 = ctypes.windll.crypt32
+        k32 = ctypes.windll.kernel32
+        c32.CryptProtectData.argtypes = [
+            ctypes.POINTER(DATA_BLOB), wt.LPCWSTR, ctypes.POINTER(DATA_BLOB),
+            ctypes.c_void_p, ctypes.c_void_p, wt.DWORD, ctypes.POINTER(DATA_BLOB),
+        ]
+        c32.CryptProtectData.restype = wt.BOOL
+        k32.LocalFree.argtypes = [ctypes.c_void_p]
+        k32.LocalFree.restype = ctypes.c_void_p
+
+        buf = ctypes.create_string_buffer(raw, len(raw))
+        in_b = DATA_BLOB(len(raw), buf)
+        out_b = DATA_BLOB()
+        if not c32.CryptProtectData(ctypes.byref(in_b), "CloudBluePC", None, None, None, 0x1, ctypes.byref(out_b)):
+            return None
+        try:
+            return ctypes.string_at(out_b.pbData, out_b.cbData)
+        finally:
+            k32.LocalFree(out_b.pbData)
+    except Exception:
+        return None
+
+
+def _dpapi_unprotect(blob: bytes):
+    """17/12d · #204: Giải mã bytes DPAPI (CryptUnprotectData) của người dùng Windows hiện tại. Lỗi → None."""
+    if os.name != "nt" or not blob:
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes as wt
+
+        class DATA_BLOB(ctypes.Structure):
+            _fields_ = [("cbData", wt.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+        c32 = ctypes.windll.crypt32
+        k32 = ctypes.windll.kernel32
+        c32.CryptUnprotectData.argtypes = [
+            ctypes.POINTER(DATA_BLOB), ctypes.c_void_p, ctypes.POINTER(DATA_BLOB),
+            ctypes.c_void_p, ctypes.c_void_p, wt.DWORD, ctypes.POINTER(DATA_BLOB),
+        ]
+        c32.CryptUnprotectData.restype = wt.BOOL
+        k32.LocalFree.argtypes = [ctypes.c_void_p]
+        k32.LocalFree.restype = ctypes.c_void_p
+
+        buf = ctypes.create_string_buffer(blob, len(blob))
+        in_b = DATA_BLOB(len(blob), buf)
+        out_b = DATA_BLOB()
+        if not c32.CryptUnprotectData(ctypes.byref(in_b), None, None, None, None, 0x1, ctypes.byref(out_b)):
+            return None
+        try:
+            return ctypes.string_at(out_b.pbData, out_b.cbData)
+        finally:
+            k32.LocalFree(out_b.pbData)
+    except Exception:
+        return None
+
+
 class Auth:
-    """Phiên đăng nhập dùng chung giữa cửa sổ danh sách và các cửa sổ máy (khoá file khi làm mới mã)."""
+    """Phiên đăng nhập dùng chung giữa cửa sổ danh sách và các cửa sổ máy (khoá file khi làm mới mã).
+    17/12d · #204: session.json trên Windows được mã hoá DPAPI (CryptProtectData), tự chuyển file cũ & lỗi thì giữ cách cũ."""
     def __init__(self): self.s = self._load(); self._sec_off = 0.0
 
+    def _write_sess(self, data: dict):
+        import base64
+        payload = data
+        if os.name == "nt":
+            try:
+                raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
+                enc = _dpapi_protect(raw)
+                if enc:
+                    payload = {"v": 1, "enc": "dpapi", "data": base64.b64encode(enc).decode("ascii")}
+            except Exception as e:
+                log("session dpapi encrypt fallback:", repr(e))
+        tmp = SESS + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, ensure_ascii=False)
+        os.replace(tmp, SESS)
+
     def _load(self):
-        try: return json.load(open(SESS, encoding="utf-8"))
-        except Exception: return {}
+        import base64
+        try:
+            with open(SESS, encoding="utf-8") as fh:
+                d = json.load(fh)
+        except Exception:
+            return {}
+        if not isinstance(d, dict):
+            return {}
+        if d.get("enc") == "dpapi" and isinstance(d.get("data"), str):
+            try:
+                raw = _dpapi_unprotect(base64.b64decode(d["data"].encode("ascii")))
+                if raw:
+                    dec = json.loads(raw.decode("utf-8"))
+                    return dec if isinstance(dec, dict) else {}
+            except Exception as e:
+                log("session dpapi decrypt error:", repr(e))
+            return {}
+        # Tự chuyển file session.json plaintext cũ sang DPAPI mà không bắt đăng nhập lại
+        if os.name == "nt" and (d.get("access") or d.get("refresh")):
+            try:
+                self._write_sess(d)
+            except Exception as e:
+                log("session dpapi migrate skipped:", repr(e))
+        return d
 
     def _save(self, j):
         self.s = {"access": j.get("access_token", ""), "refresh": j.get("refresh_token") or self.s.get("refresh", ""),
                   "exp": time.time() + float(j.get("expires_in") or 3600) - 90,
                   "uid": (j.get("user") or {}).get("id") or self.s.get("uid", ""), "email": (j.get("user") or {}).get("email") or self.s.get("email", "")}
-        tmp = SESS + ".tmp"; json.dump(self.s, open(tmp, "w", encoding="utf-8")); os.replace(tmp, SESS)
+        self._write_sess(self.s)
 
     @property
     def logged_in(self): return bool(self._load().get("refresh"))
@@ -10696,8 +10803,12 @@ def download_file(url, dest, on_prog=None, cancelled=lambda: False):
 
 
 def prepare_update(info, here=None, on_prog=None, cancelled=lambda: False, url=None):
-    """Bản cũ: tải + kiểm + giải nén bản mới vào '<thư mục app>.update' → trả thư mục app mới (chứa CloudBluePC.exe)."""
+    """Bản cũ: tải + kiểm + giải nén bản mới vào '<thư mục app>.update' → trả thư mục app mới (chứa CloudBluePC.exe).
+    17/12d · #204: BẮT BUỘC manifest có sha256 hợp lệ (64 ký tự hex) — thiếu hoặc sai là từ chối cài."""
     import shutil, tempfile
+    want_sha = str((info or {}).get("sha256") or "").strip().lower() if isinstance(info, dict) else ""
+    if not re.fullmatch(r"[0-9a-f]{64}", want_sha):
+        raise ApiError(0, "Gói cập nhật thiếu mã kiểm tra SHA-256 hợp lệ — từ chối cài để bảo vệ máy.")
     here = os.path.abspath(here or HERE); parent, base = os.path.split(here)
     stage = os.path.join(parent, base + ".update")
     _clear_stage(stage)                                                        # lần cập nhật trước dở dang
@@ -10706,7 +10817,7 @@ def prepare_update(info, here=None, on_prog=None, cancelled=lambda: False, url=N
         n, sha = download_file(url or (WEB.rstrip("/") + "/download/CloudBluePC.zip"), zp, on_prog, cancelled)
         if num(info.get("size")) and n != int(num(info.get("size"))):
             raise ApiError(0, "File tải về chưa đủ — có thể web vừa lên bản mới hơn, thử lại.")
-        if info.get("sha256") and sha != str(info["sha256"]).lower():
+        if sha.lower() != want_sha:
             raise ApiError(0, "File tải về không khớp mã kiểm tra — có thể web vừa lên bản mới hơn, thử lại.")
         if cancelled(): raise ApiError(0, "Đã huỷ cập nhật.")
         return extract_update(zp, here)
