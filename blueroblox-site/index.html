@@ -23116,6 +23116,13 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const { data, error } = await sb.rpc("admin_real_state");
     if (error) { box.innerHTML = /admin_real_state|schema cache|Could not find/i.test(error.message || "") ? `<div class="hint">⚠️ Chưa chạy <b>SQL v70</b> (BlueReal — máy thật) trên Supabase — chạy xong bấm làm mới.</div>` : `<div class="hint">${esc(errMsg(error))}</div>`; return; }
     RS.adm = data;
+    if (!dpReady() || !rtReady()) {
+      try {
+        const q = await sb.from("settings").select("data").eq("id", 1).maybeSingle();
+        if (q && !q.error && q.data && q.data.data && typeof q.data.data === "object") SITE = { ...DEF_SITE, ...q.data.data };
+      } catch (e) {}
+      if (!dpReady()) try { await cat(true); } catch (e) {}
+    }
     if (!(typeof NODES !== "undefined" && A(NODES).length) && !RLK.nodes.length) {      // chưa mở tab Máy chủ → tự đọc danh sách máy chủ (tên + địa chỉ)
       try { const q = await sb.from("cloud_nodes").select("id,name,metrics"); if (q && Array.isArray(q.data)) RLK.nodes = q.data; } catch (e) {}
     }
@@ -24266,11 +24273,13 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       const lines = (activeMs.length ? activeMs : ms.slice(0, 2)).map(m => {
         const rs = dpRulesForModel(m.id, cfg);
         const p1 = dpEffDay(m, cfg);
-        const parts = [`1 ngày: <b>${vnd(dpUnit(m, 1, cfg).total)}</b>`];
-        if (!rs.some(r => r.days === 7)) parts.push(`7 ngày: ${vnd(dpUnit(m, 7, cfg).total)}`);
-        rs.forEach(r => parts.push(`<b style="color:var(--ok,#16a34a)">${r.days} ngày: ${vnd(r.price)}</b> (≈ ${vnd(Math.round(r.price / r.days))}/ngày · mặc định)`));
-        if (!rs.some(r => r.days === 30)) parts.push(`30 ngày: ${vnd(p1 * 30)}`);
-        return `<div><b>${esc(m.name)}</b>: ${parts.join(" · ")}</div>`;
+        const parts = [];
+        if (!rs.some(r => r.days === 1)) parts.push([1, `1 ngày: <b>${vnd(dpUnit(m, 1, cfg).total)}</b>`]);
+        if (!rs.some(r => r.days === 7)) parts.push([7, `7 ngày: ${vnd(dpUnit(m, 7, cfg).total)}`]);
+        rs.forEach(r => parts.push([r.days, `<b style="color:var(--ok,#16a34a)">${r.days} ngày: ${vnd(r.price)}</b> (≈ ${vnd(Math.round(r.price / r.days))}/ngày · mặc định)`]));
+        if (!rs.some(r => r.days === 30)) parts.push([30, `30 ngày: ${vnd(p1 * 30)}`]);
+        parts.sort((a, b) => a[0] - b[0]);
+        return `<div><b>${esc(m.name)}</b>: ${parts.map(x => x[1]).join(" · ")}</div>`;
       });
       pv.innerHTML = `<div>Xem trước ${isOn ? '<b style="color:var(--ok,#16a34a)">🟢 đang bật</b>' : "⚪ đang tắt"}:</div>${lines.join("")}`;
     };
