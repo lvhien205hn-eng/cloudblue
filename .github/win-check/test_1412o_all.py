@@ -273,7 +273,7 @@ ck("4c. play.html có nút 🔓 Ép cài Root Magisk ngay + 🛡 Ẩn root & Pla
    and "async function forceRealRoot()" in play_src
    and 'case "rforceroot": return forceRealRoot();' in play_src)
 ck("4d. sua-tat-ca.py nâng bản 14/12o & chốt GUARD_VER = 14.12o",
-   sua.VER in ("14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2") and any(f'GUARD_VER = "{g}"' in open(os.path.join(ROOT, "realphone", "sua-may-that.py"), encoding="utf-8").read() for g in ("14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1")))
+   sua.VER in ("14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a") and any(f'GUARD_VER = "{g}"' in open(os.path.join(ROOT, "realphone", "sua-may-that.py"), encoding="utf-8").read() for g in ("14.12o", "15.12a", "15.12d", "15.12e", "15.12f", "15.12r1")))
 
 print("\n== 5. Playwright UI kiểm chứng thật Admin Máy thật (#180 tìm email/tên khách + lọc + badges root/PIF) ==")
 FAKE = os.path.join(ROOT, "winpc", "tests", "web", "fake_supabase.js")

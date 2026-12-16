@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121507 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121701 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -34,7 +34,7 @@ def _ssl_ca_extra():
         ssl._create_default_https_context = ctx
     except Exception: pass
 _ssl_ca_extra()
-GRACE_MIN = 30          # hết hạn quá 30 phút không gia hạn → xoá máy + dữ liệu
+GRACE_MIN = 0           # 17/12a · #203: mặc định xoá ngay (0 phút, đệm 90s); settings.data.cp_expire_grace_min chỉnh từ admin; GRACE_MIN trong cloudphone.conf thắng
 
 HOME = os.path.expanduser("~")
 CONF = os.path.join(HOME, "cloudphone.conf")
@@ -211,10 +211,10 @@ def want(row):
     return (min(r, MEMU_MAX_RAM), min(c, MEMU_MAX_CPU)) if WIN else (r, c)
 def caps_stop(a_r, a_c, c_r, c_c, why):
     """28/11h · sức chứa BÁN từ sức chứa thật + lý do ngừng nhận (win_caps full=True): CPU nóng → hết chỗ nhân · RAM chính đầy / ổ đầy → hết
-       chỗ RAM · card đồ hoạ / VRAM quá tải, đủ số máy → hết chỗ cả hai (đơn mới sang máy chủ khác). Máy đang có vẫn chạy bình thường."""
+       chỗ RAM · card đồ hoạ / VRAM quá tải, đủ số máy, lag máy chủ → hết chỗ cả hai (đơn mới sang máy chủ khác). Máy đang có vẫn chạy bình thường."""
     if "cpu" in why or "cpu1" in why: c_c = a_c
     if "ram" in why or "disk" in why: c_r = a_r
-    if any(w in why for w in ("gpu", "gpu_stuck", "gpu_hot", "vram", "vms")): c_r, c_c = a_r, a_c
+    if any(w in why for w in ("gpu", "gpu_stuck", "gpu_hot", "vram", "vms", "lag")): c_r, c_c = a_r, a_c
     return c_r, c_c
 def win_caps(st, full=False):
     """Windows: sức chứa theo RAM TRỐNG THẬT (máy ảo đang chạy đã trừ sẵn) chứ không cộng dồn cấu hình;
@@ -240,9 +240,12 @@ def win_caps(st, full=False):
     elif (cpu_hot5() or 0) >= CPU_HOT: why.append("cpu1")     # 28/11h: TB cả máy chưa nóng nhưng 1 nhóm CPU (1 CPU) đã gần đầy
     if hot: why.append("ram")                                # RAM chính đã đầy
     if disk_full(): why.append("disk")
-    g = gpu_busy()
+    _vsw = globals().get("vram_stop_why")
+    g = gpu_busy() or (_vsw(len(st)) if _vsw else "")
     if g: why.append(g)                                      # card đồ hoạ / VRAM quá tải → hết chỗ, đơn mới sang máy chủ khác
     if gpu_hot(): why.append("gpu_hot")                      # 06/12c: card quá nóng → ngừng nhận máy mới (máy đang chạy giữ nguyên)
+    _lsw = globals().get("lag_stop_why")
+    if _lsw and _lsw(): why.append("lag")                    # 17/12a · #203: ≥ 30% phiên tụt khung do máy chủ suốt 3 phút → ngưng nhận 10 phút
     if MEMU_MAX_VMS > 0 and len(st) >= MEMU_MAX_VMS: why.append("vms")   # đủ số máy tối đa → báo HẾT CHỖ, web ngừng bán
     if full: return a_r, a_c, c_r, c_c, why
     return (a_r, a_c) + caps_stop(a_r, a_c, c_r, c_c, why)
@@ -462,6 +465,9 @@ def lag_pen():
         if c is not None and c > 50: pen += (c - 50) * 0.6
         g = gpu_avg5()[0]
         if g is not None and g > 60: pen += (g - 60) * 0.5
+        _lsw = globals().get("lag_stop_why"); _lst = globals().get("_lag_st") or {}
+        if _lsw and _lsw(): pen += 15.0
+        elif isinstance(_lst.get("last"), dict) and float(_lst["last"].get("pct") or 0) >= float(globals().get("LAG_STOP_PCT", 30.0)): pen += 10.0
     except Exception: pass
     return round(min(40.0, pen), 1)
 def node_lag(r):
@@ -788,6 +794,53 @@ VRAM_BUSY = _busy_pct("VRAM_BUSY_PCT", 90, 50, 99)   # bộ nhớ card (VRAM) �
 #   Card bận ≥ GPU_BUSY_PCT (85%) thì ngừng như cũ. VRAM_GPU_PCT=0 = luật cũ (VRAM ≥ VRAM_BUSY_PCT là ngừng).
 VRAM_GPU = _busy_pct("VRAM_GPU_PCT", 60, 10, 100)
 VRAM_FULL = _busy_pct("VRAM_FULL_PCT", 97, 60, 100)
+# 17/12a · #203: luật ngưng nhận VRAM mới (bất kể % GPU ở VRAM_STOP_PCT=88, hoặc cộng thêm phần 1 máy nữa ≥ VRAM_BUSY_PCT=90;
+#   nhận lại khi thấp hơn ngưỡng 5 điểm liên tục 5 phút). Giữ nguyên gpu_why(u, v) cho tương thích.
+VRAM_STOP = _busy_pct("VRAM_STOP_PCT", 88, 50, 99)
+VRAM_VM_MIN = max(1.0, min(25.0, _f("VRAM_VM_MIN_PCT", 4.0)))
+VRAM_REL_GAP = max(1.0, min(20.0, _f("VRAM_REL_GAP", 5.0)))
+VRAM_REL_S = max(30, int(_f("VRAM_REL_S", 300)))
+_vram_stop_st = {"stop": False, "ok_since": 0.0}
+_vram_hist10 = []                                    # (giờ, % VRAM cao nhất) — giữ 10 phút cho vramfair
+def vram_stop_next(v, n_run, st, now_t=None, stop_pct=None, busy_pct=None, full_pct=None, vm_min=None, rel_gap=None, rel_s=None):
+    """Hàm thuần (bộ thử gọi thẳng): cập nhật trạng thái ngưng nhận VRAM (có trễ hồi 5 điểm liên tục 5 phút). Trả 'vram' hoặc ''."""
+    if v is None:
+        return "vram" if (st or {}).get("stop") else ""
+    t = time.time() if now_t is None else float(now_t)
+    sp = VRAM_STOP if stop_pct is None else stop_pct
+    bp = VRAM_BUSY if busy_pct is None else busy_pct
+    fp = VRAM_FULL if full_pct is None else full_pct
+    vmin = VRAM_VM_MIN if vm_min is None else vm_min
+    gap = VRAM_REL_GAP if rel_gap is None else rel_gap
+    rs = VRAM_REL_S if rel_s is None else rel_s
+    if not sp and not bp and not fp:
+        st["stop"] = False; st["ok_since"] = 0.0; return ""
+    nr = max(0, int(n_run or 0))
+    one_vm = max(v / nr, vmin) if nr > 0 else vmin
+    want = (bool(fp) and v >= fp) or (bool(sp) and v >= sp) or (bool(bp) and (v + one_vm) >= bp)
+    if want:
+        st["stop"] = True; st["ok_since"] = 0.0
+        return "vram"
+    if st.get("stop"):
+        clear = ((not fp or v < fp - gap)
+                 and (not sp or v < sp - gap)
+                 and (not bp or (v + one_vm) < bp - gap))
+        if clear:
+            if not st.get("ok_since"): st["ok_since"] = t
+            if t - st["ok_since"] >= rs:
+                st["stop"] = False; st["ok_since"] = 0.0
+                return ""
+        else:
+            st["ok_since"] = 0.0
+        return "vram"
+    return ""
+def vram_stop_why(n_run=0):
+    _, v = gpu_avg5()
+    return vram_stop_next(v, n_run, _vram_stop_st)
+def vram_avg10():
+    t = time.time()
+    h = [x[1] for x in list(_vram_hist10) if t - x[0] <= 600 and x[1] is not None]
+    return round(sum(h) / len(h), 1) if h else None
 def gpu_why(u, v):
     """Hàm thuần (bộ thử gọi thẳng): % card TB 5 phút, % VRAM TB 5 phút → "gpu" / "vram" / "" (vẫn nhận máy)."""
     if GPU_BUSY and u is not None and u >= GPU_BUSY: return "gpu"
@@ -804,7 +857,9 @@ def gpu_avg5(sample=None):
         u = [g["util"] for g in sample if g.get("util") is not None]
         v = [100 * g["mem_used"] / g["mem_total"] for g in sample if g.get("mem_used") is not None and g.get("mem_total")]
         if u or v: _gpu_hist.append((t, max(u) if u else None, max(v) if v else None))
+        if v: _vram_hist10.append((t, max(v)))
         while _gpu_hist and t - _gpu_hist[0][0] > 300: _gpu_hist.pop(0)
+        while _vram_hist10 and t - _vram_hist10[0][0] > 600: _vram_hist10.pop(0)
     h = [x for x in list(_gpu_hist) if t - x[0] <= 300]   # luồng báo cáo dừng → số cũ hết hạn sau 5 phút
     us = [x[1] for x in h if x[1] is not None]; vs = [x[2] for x in h if x[2] is not None]
     return (round(sum(us) / len(us), 1) if us else None), (round(sum(vs) / len(vs), 1) if vs else None)
@@ -812,6 +867,26 @@ def gpu_busy():
     """Card đồ hoạ quá tải → "gpu" (dùng ≥ GPU_BUSY_PCT) / "vram" (VRAM ≥ VRAM_BUSY_PCT) / "" (bình thường)."""
     u, v = gpu_avg5()
     return gpu_why(u, v)
+
+# 17/12a · #203: tín hiệu lag thật từ bluestream (logs/routes.json lag={n, slow, pct})
+LAG_STOP_PCT = max(10.0, min(100.0, _f("LAG_STOP_PCT", 30.0)))
+LAG_MIN_SESS = max(1, int(_f("LAG_MIN_SESS", 2)))
+LAG_HOLD_S = max(30, int(_f("LAG_HOLD_S", 180)))
+LAG_STOP_S = max(60, int(_f("LAG_STOP_S", 600)))
+_lag_st = {"bad_since": 0.0, "stop_until": 0.0, "last": None}
+def lag_stop_next(lag, st, now_t=None):
+    """Hàm thuần: ≥ 30% phiên đang xem tụt khung do máy chủ suốt 3 phút → ngưng nhận 'lag' 10 phút."""
+    t = time.time() if now_t is None else float(now_t)
+    st["last"] = lag if isinstance(lag, dict) else None
+    if isinstance(lag, dict) and int(lag.get("n") or 0) >= LAG_MIN_SESS and float(lag.get("pct") or 0) >= LAG_STOP_PCT:
+        if not st.get("bad_since"): st["bad_since"] = t
+        if t - st["bad_since"] >= LAG_HOLD_S:
+            st["stop_until"] = max(float(st.get("stop_until") or 0.0), t + LAG_STOP_S)
+    else:
+        st["bad_since"] = 0.0
+    return "lag" if t < float(st.get("stop_until") or 0.0) else ""
+def lag_stop_why():
+    return "lag" if time.time() < float(_lag_st.get("stop_until") or 0.0) else ""
 
 # 06/12c · CARD ĐỒ HOẠ QUÁ NÓNG (đo thật 06/12 Server 10: GTX 1080 93°C, hạ xung 582/1961 MHz ở 34% tải → Windows tự khởi động lại):
 #   Bám nhiệt độ cao nhất các card, lấy TB ~2 phút (đo mỗi 30 giây ở luồng báo cáo).
@@ -902,19 +977,149 @@ def get_renew():
 def get_upgrade():
     return sb("GET", "cloud_phones?or=(pending_ram.not.is.null,pending_cpu.not.is.null)&status=eq.active&select=*") or []
 
+# 17/12a · #207: Nâng cấp cấu hình chạy ở luồng thợ riêng (hàng đợi, không trùng id, 1 việc / lúc),
+#   không chặn vòng chính (hết hạn / xoá máy / gia hạn máy khác), sổ lỗi logs/upg-fail.json, hỏng đủ lần → RPC hoàn tiền.
+UPG_MAX_TRY = max(1, int(_f("UPG_MAX_TRY", 3)))
+UPG_RAM_MAX_TRY = max(1, int(_f("UPG_RAM_MAX_TRY", 2)))
+UPG_NO_RPC_S = max(300, int(_f("UPG_NO_RPC_S", 21600)))       # 6 giờ nếu SQL v102 chưa có RPC cloudphone_upgrade_fail
+UPG_FAIL_F = os.path.join(HOME, "logs", "upg-fail.json")
+_upg = {"lk": threading.RLock(), "q": [], "run_id": None, "run_name": None, "ev": threading.Event(), "th": None}
+
+def upg_busy(name_or_id):
+    """True nếu máy đang nâng cấp ở luồng thợ riêng → gia hạn / hết hạn / huỷ / đổi máy của CHÍNH máy đó chờ xong."""
+    if not name_or_id: return False
+    s = str(name_or_id)
+    with _upg["lk"]:
+        return s in (_upg["run_id"], _upg["run_name"])
+
+def _upg_fail_load():
+    try:
+        with open(UPG_FAIL_F, encoding="utf-8") as f: d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+def _upg_fail_save(d):
+    try:
+        os.makedirs(os.path.dirname(UPG_FAIL_F), exist_ok=True)
+        tmp = UPG_FAIL_F + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False)
+        os.replace(tmp, UPG_FAIL_F)
+    except OSError:
+        pass
+
+def upg_metrics():
+    """metrics.upg = {q, run, fail} cho admin."""
+    with _upg["lk"]:
+        q_n = len(_upg["q"])
+        r_n = 1 if _upg["run_id"] else 0
+    f_d = _upg_fail_load()
+    return {"q": q_n, "run": r_n, "fail": len(f_d)}
+
+def _upg_is_no_rpc(err):
+    code = getattr(err, "code", 0)
+    if code == 404: return True
+    body = ""
+    try:
+        if hasattr(err, "read"): body = err.read().decode("utf-8", "replace")
+    except Exception: pass
+    txt = f"{err} {body}"
+    return ("PGRST202" in txt) or ("404" in txt and "cloudphone_upgrade_fail" in txt)
+
 def do_upgrade(row):
-    """Khách đã trả tiền nâng RAM/CPU → cấp thêm cho máy (không khởi động lại)."""
+    """Thực thi nâng cấp 1 máy (chạy trong luồng thợ riêng — KHÔNG gọi trực tiếp trên vòng chính để khỏi chặn do_expiry/do_cancel)."""
     if row.get("real_device"): return patch(row["id"], {"pending_ram": None, "pending_cpu": None})   # máy thật không nâng được
-    name = row.get("container") or cname(row)
+    pid = str(row["id"]); name = row.get("container") or cname(row)
     if mv_busy(name): return                                   # 27/11n: đang chuyển máy chủ → nâng ở máy chủ mới
     ram = int(row.get("pending_ram") or row["ram"]); cpu = int(row.get("pending_cpu") or row["cpu"])
-    print(f"[nâng cấp] {name} → {ram}GB · {cpu} nhân")
-    r = phonectl(["resize", name, "--ram", str(ram), "--cpu", str(cpu)])
-    if r.returncode == 0:
-        patch(row["id"], {"ram": ram, "cpu": cpu, "pending_ram": None, "pending_cpu": None})
-        notify(f"⬆️ Máy <b>{row.get('name') or name}</b> đã nâng lên {ram}GB RAM · {cpu} nhân.")
-    else:
-        print("lỗi nâng cấp:", (r.stdout or "")[-300:], (r.stderr or "")[-300:])
+    now_t = time.time()
+    fl = _upg_fail_load(); rec_f = dict(fl.get(pid) or {})
+    if float(rec_f.get("no_rpc_until") or 0) > now_t or float(rec_f.get("next_at") or 0) > now_t:
+        return
+    with _upg["lk"]:
+        _upg["run_id"], _upg["run_name"] = pid, name
+    try:
+        print(f"[nâng cấp] {name} → {ram}GB · {cpu} nhân")
+        r = phonectl(["resize", name, "--ram", str(ram), "--cpu", str(cpu)])
+        out = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
+        if r.returncode == 0:
+            fl = _upg_fail_load()
+            if fl.pop(pid, None) is not None: _upg_fail_save(fl)
+            patch(row["id"], {"ram": ram, "cpu": cpu, "pending_ram": None, "pending_cpu": None})
+            if "RESIZE_NOBOOT" in out:
+                notify(f"⚠️ <b>{NODE_ID}</b>: máy <b>{row.get('name') or name}</b> đã ghi cấu hình mới ({ram}GB · {cpu} nhân) nhưng Android chưa khởi động xong — admin kiểm tra.")
+            else:
+                notify(f"⬆️ Máy <b>{row.get('name') or name}</b> đã nâng lên {ram}GB RAM · {cpu} nhân.")
+            return
+        tail = out[-300:] if out else f"mã thoát {r.returncode}"
+        print("lỗi nâng cấp:", tail)
+        fl = _upg_fail_load(); cur = dict(fl.get(pid) or {})
+        tries = int(cur.get("tries") or 0) + 1
+        is_ram = (r.returncode == 4) or ("RAM Windows không đủ" in tail)
+        ram_tries = int(cur.get("ram_tries") or 0) + (1 if is_ram else 0)
+        give_up = (tries >= UPG_MAX_TRY) or (is_ram and ram_tries >= UPG_RAM_MAX_TRY)
+        cur.update(tries=tries, ram_tries=ram_tries, err=tail, ram=ram, cpu=cpu, at=time.time(), rc=r.returncode)
+        if not give_up:
+            wait = 60 if tries <= 1 else 300
+            cur["next_at"] = time.time() + wait
+            fl[pid] = cur; _upg_fail_save(fl)
+            return
+        why = ("RAM Windows không đủ" if is_ram else (tail.splitlines()[-1] if tail.splitlines() else tail))[:200]
+        try:
+            sb("POST", "rpc/cloudphone_upgrade_fail", {"p_id": pid, "p_why": why})
+            fl.pop(pid, None); _upg_fail_save(fl)
+            notify(f"⚠️ <b>{NODE_ID}</b>: nâng cấp máy <b>{row.get('name') or name}</b> ({ram}GB · {cpu} nhân) hỏng {tries} lần → đã hoàn tiền cho khách. Lý do: {why[:160]}")
+        except Exception as e:
+            if _upg_is_no_rpc(e):
+                cur["no_rpc_until"] = time.time() + UPG_NO_RPC_S
+                cur["next_at"] = cur["no_rpc_until"]
+                if not cur.get("no_rpc_said"):
+                    cur["no_rpc_said"] = True
+                    notify(f"⚠️ <b>{NODE_ID}</b>: nâng cấp máy <b>{row.get('name') or name}</b> hỏng {tries} lần nhưng chưa có SQL v102 (cloudphone_upgrade_fail) — tạm dừng thử lại 6 giờ (không khởi động lại máy khách thêm). Lý do: {why[:160]}")
+                fl[pid] = cur; _upg_fail_save(fl)
+            else:
+                cur["next_at"] = time.time() + 300
+                fl[pid] = cur; _upg_fail_save(fl)
+                print("lỗi gọi RPC cloudphone_upgrade_fail:", e)
+    finally:
+        with _upg["lk"]:
+            if _upg["run_id"] == pid: _upg["run_id"] = _upg["run_name"] = None
+
+def _upg_worker_loop():
+    while True:
+        row = None
+        with _upg["lk"]:
+            if _upg["q"]:
+                row = _upg["q"].pop(0)
+            else:
+                _upg["ev"].clear()
+        if row is None:
+            _upg["ev"].wait(5.0)
+            continue
+        try: do_upgrade(row)
+        except Exception as e: print("lỗi luồng nâng cấp:", e)
+
+def upg_enqueue(row):
+    """Xếp đơn nâng cấp vào hàng đợi luồng thợ riêng (không trùng id, bỏ qua nếu đang trong thời gian chờ thử lại)."""
+    if row.get("real_device"):
+        try: patch(row["id"], {"pending_ram": None, "pending_cpu": None})
+        except Exception: pass
+        return False
+    pid = str(row["id"]); name = row.get("container") or cname(row)
+    if mv_busy(name): return False
+    fl = _upg_fail_load(); cur = fl.get(pid) or {}
+    now_t = time.time()
+    if float(cur.get("no_rpc_until") or 0) > now_t or float(cur.get("next_at") or 0) > now_t:
+        return False
+    with _upg["lk"]:
+        if _upg["run_id"] == pid or any(str(x.get("id")) == pid for x in _upg["q"]):
+            return False
+        _upg["q"].append(dict(row))
+        if _upg["th"] is None or not _upg["th"].is_alive():
+            _upg["th"] = threading.Thread(target=_upg_worker_loop, daemon=True)
+            _upg["th"].start()
+        _upg["ev"].set()
+        return True
 
 def get_live():
     return sb("GET", "cloud_phones?status=in.(active,expired)&select=*") or []
@@ -1618,6 +1823,56 @@ def idle_purge_days():
     v = _site_data().get("idle_purge_days")
     try: return max(0.0, min(365.0, float(v))) if v not in (None, "") else 7.0     # 09/12n: mặc định 7 ngày (trước 8)
     except (TypeError, ValueError): return 7.0
+
+def expire_grace_min():
+    """17/12a · #203: số phút chờ sau khi hết hạn trước khi xoá máy.
+       GRACE_MIN trong cloudphone.conf (nếu ghi) thắng; ngược lại đọc settings.data.cp_expire_grace_min (đệm 60 giây), chưa đặt = 0."""
+    raw_c = str(CFG.get("GRACE_MIN", "") or "").strip()
+    if raw_c != "":
+        try: return max(0.0, min(1440.0, float(raw_c)))
+        except (TypeError, ValueError): pass
+    v = _site_data(60).get("cp_expire_grace_min")
+    try: return max(0.0, min(1440.0, float(v))) if v not in (None, "") else 0.0
+    except (TypeError, ValueError): return 0.0
+
+_orphan_del = [0]
+def cancelled_sweep():
+    """17/12a · #203: quét nhanh mỗi 60 giây — các dòng của máy chủ này đã ghi status=cancelled trong 48 giờ mà máy ảo cp_xxx vẫn còn → xoá ngay.
+       An toàn: CHỈ xoá khi vừa đọc DB THÀNH CÔNG và dòng đúng là cancelled; bỏ qua máy đang chuyển / đang nâng cấp / real_device."""
+    if emu_none(): return 0
+    since = (now() - datetime.timedelta(hours=48)).isoformat()
+    try:
+        rows = sb("GET", f"cloud_phones?node=eq.{urllib.parse.quote(NODE_ID, safe='')}&status=eq.cancelled"
+                         f"&updated_at=gte.{urllib.parse.quote(since, safe='')}&select=id,container,node,status,real_device,name&limit=200")
+    except Exception as e:
+        print("   [quét cancelled] đọc DB lỗi → bỏ qua (không xoá gì):", e)
+        return 0
+    if not isinstance(rows, list) or not rows:
+        return 0
+    reg = _phones_reg()
+    if not reg:
+        return 0
+    deleted = 0
+    for row in rows:
+        if not isinstance(row, dict): continue
+        if row.get("status") != "cancelled" or row.get("real_device"): continue
+        if row.get("node") and row.get("node") != NODE_ID: continue
+        cont = str(row.get("container") or "").strip()
+        if not cont.startswith("cp_") or cont not in reg: continue
+        if mv_busy(cont) or upg_busy(cont) or upg_busy(row.get("id")): continue
+        print(f"[quét cancelled] xoá máy ảo còn sót {cont} (đã ghi cancelled)")
+        r = phonectl(["delete", cont])
+        o = (r.stdout or "") + (r.stderr or "")
+        gone = (r.returncode == 0 and "Chưa xoá được" not in o) or (r.returncode == 1 and "Không có máy tên này" in o)
+        if gone:
+            deleted += 1; _orphan_del[0] += 1
+        else:
+            print(f"   ⚠ [quét cancelled] chưa xoá được {cont}: {(o.strip().splitlines() or ['?'])[-1][:160]}")
+    return deleted
+
+def _bg_cancelled_sweep():
+    try: cancelled_sweep()
+    except Exception as e: print("lỗi quét cancelled:", e)
 
 def _down_load():
     if _clean["down"] is None:
@@ -2337,8 +2592,15 @@ def routes_info(path=None, now=None):
     for k in ("vt", "vt2h"):
         c = d.get(k)
         if isinstance(c, dict):
-            c = {r: int(c[r]) for r in VT_KEYS if isinstance(c.get(r), (int, float)) and not isinstance(c.get(r), bool) and 0 < c[r] < 1e6}
+            c = {r: int(c[r]) for r in (*VT_KEYS, "kdl") if isinstance(c.get(r), (int, float)) and not isinstance(c.get(r), bool) and 0 < c[r] < 1e6}
             if c: out[k] = c
+    for k in ("os", "os2h"):
+        c = d.get(k)
+        if isinstance(c, dict):
+            c = {str(r)[:24]: int(v) for r, v in c.items() if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v < 1e6}
+            if c: out[k] = c
+    if isinstance(d.get("lag"), dict) and isinstance(d["lag"].get("n"), (int, float)):
+        out["lag"] = {"n": int(d["lag"].get("n") or 0), "slow": int(d["lag"].get("slow") or 0), "pct": round(float(d["lag"].get("pct") or 0), 1)}
     if isinstance(d.get("dok"), (int, float)) and not isinstance(d.get("dok"), bool) and d["dok"] > 0: out["dok"] = int(d["dok"])
     return out
 
@@ -2994,7 +3256,8 @@ def heartbeat():
     if disk_busy: c_ram = a_ram                         # ổ cứng ≥ 90% → báo hết chỗ
     g_list = gpus(); gf = gf_fresh(); held = float((gf or {}).get("held") or 0)
     g_eff = [dict(g, util=max(0.0, (g["eff"] if g.get("eff") is not None else g["util"]) - held)) if g.get("util") is not None else g for g in g_list]   # 27/11b: % THẬT (theo xung)   # 27/11a: máy đã hạ ưu tiên card nhường máy khác → không chặn nhận máy mới
-    g_avg, v_avg = gpu_avg5(g_eff); g_why = gpu_busy()
+    _vsw = globals().get("vram_stop_why")
+    g_avg, v_avg = gpu_avg5(g_eff); g_why = gpu_busy() or (_vsw(running or len(st)) if _vsw else "")
     g_temp5 = gpu_temp5(g_list); g_hot = gpu_hot()      # 06/12c: bám nhiệt độ cao nhất các card (TB ~2 phút, trễ hồi 8°C)
     if g_why or g_hot: c_ram, c_cpu = a_ram, a_cpu      # card đồ hoạ / VRAM quá tải hoặc quá nóng → báo hết chỗ, đơn mới sang máy chủ khác
     zz, zz_full, nz = 0.0, 0.0, 0
@@ -3049,6 +3312,13 @@ def heartbeat():
             if cf_: metrics["cpu_fair"] = cf_
         except Exception as e: print("lỗi báo cân CPU:", e)
     if gf: metrics.update(gpu_top=gf.get("top") or [], gpu_held=held, gpu_fair=gf.get("fair"), gpu_hog=gf.get("hog"), gpu_other=gf.get("other") or [])   # 27/11a: máy nào ăn card
+    _vff = globals().get("vf_fresh"); vf = _vff() if _vff else None
+    if vf: metrics.update(vram_fair=vf.get("fair"), vram_top=vf.get("top") or [], vram_mode=vf.get("mode") or "none")
+    elif WIN and not emu_none(): metrics["vram_mode"] = "none"
+    _um = globals().get("upg_metrics")
+    if _um: metrics["upg"] = _um()
+    _od = globals().get("_orphan_del")
+    if _od and _od[0]: metrics["orphan_del"] = _od[0]
     try: metrics["sw"] = sw_info()                      # 23/11f: bản đang chạy + lần cập nhật gần nhất (web: thẻ máy chủ · máy chủ khác: tự theo)
     except Exception as e: print("lỗi đọc sổ cập nhật:", e)
     try:
@@ -3062,6 +3332,9 @@ def heartbeat():
         try:
             _ro = routes_info()
             if _ro: metrics["routes"] = _ro
+            if _ro and _ro.get("lag"):
+                metrics["lag"] = _ro["lag"]
+                lag_stop_next(_ro["lag"], _lag_st)
         except Exception: pass
         try:
             cr = crash_scan()
@@ -3194,7 +3467,7 @@ def do_locks():
     t = now(); relaunch = []
     for row in rows:
         name = row.get("container") or cname(row)
-        if not phone_state(name) or mv_busy(name): continue     # 27/11n: máy đang chuyển sang máy chủ khác → không tắt / bật lại
+        if not phone_state(name) or mv_busy(name) or upg_busy(name) or upg_busy(row.get("id")): continue     # 27/11n / 17/12a: đang chuyển / nâng cấp → không tắt / bật lại
         lk = bool(row.get("locked"))
         if lk and row.get("locked_until") and parse_dt(row["locked_until"]) <= t:
             patch(row["id"], {"locked": False, "locked_until": None, "lock_reason": None}); lk = False
@@ -3238,6 +3511,52 @@ def _gf_loop():
 def gf_fresh():
     """Kết quả chia đều card gần nhất (≤ 5 phút) hoặc None."""
     return _gfair["res"] if _gfair["res"] and time.time() - _gfair["t"] <= 300 else None
+
+# 17/12a · #203: CHIA ĐỀU VRAM (VRAM_FAIR=1) + ƯU TIÊN NGƯỜI ĐANG XEM (PRIO_FAIR=1)
+VF_ON = WIN and (not EMU_NONE) and _f("VRAM_FAIR", 1) > 0
+_vfair = {"t": 0.0, "res": None, "said": 0.0}
+def _vf_loop():
+    time.sleep(45)
+    while True:
+        try:
+            _, v5 = gpu_avg5(); v10 = vram_avg10()
+            cmd = ["python3", PHONECTL, "vramfair"]
+            if v5 is not None: cmd += ["--vram5", str(v5)]
+            if v10 is not None: cmd += ["--vram10", str(v10)]
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+            o = (r.stdout or "") + (r.stderr or "")
+            for ln in o.splitlines():
+                if ln.startswith("VRAMFAIR_ACT "): print("[vram]", ln[13:].strip())
+                elif ln.startswith("VRAMFAIR_RESTART "):
+                    parts = ln.split()
+                    nm_r = parts[1] if len(parts) > 1 else "?"
+                    mb_r = parts[2] if len(parts) > 2 else "?"
+                    fr_r = parts[3] if len(parts) > 3 else "?"
+                    notify(f"♻️ <b>{NODE_ID}</b>: đã khởi động lại riêng máy <b>{nm_r}</b> do vượt quá VRAM ({mb_r}MB / phần chia {fr_r}MB, lý do vramfair).")
+                elif ln.startswith("VRAMFAIR "):
+                    try: j = json.loads(ln[9:])
+                    except ValueError: j = None
+                    if isinstance(j, dict) and j.get("ok"): _vfair.update(t=time.time(), res=j)
+        except Exception as e:
+            print("lỗi chia đều VRAM:", e)
+        time.sleep(60)
+def vf_fresh():
+    """Kết quả chia đều VRAM gần nhất (≤ 5 phút) hoặc None."""
+    return _vfair["res"] if _vfair["res"] and time.time() - _vfair["t"] <= 300 else None
+
+PF_ON = WIN and (not EMU_NONE) and _f("PRIO_FAIR", 1) > 0
+def _pf_loop():
+    time.sleep(60)
+    while True:
+        try:
+            c5 = cpu_avg5(); h5 = cpu_hot5()
+            cmd = ["python3", PHONECTL, "priofair"]
+            if c5 is not None: cmd += ["--cpu5", str(c5)]
+            if h5 is not None: cmd += ["--hot5", str(h5)]
+            subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        except Exception as e:
+            print("lỗi ưu tiên người xem:", e)
+        time.sleep(30)
 
 # 06/12d · ⚖️ CÂN CPU GIỮA 2 CPU: ~1 phút / lần "phonectl cpufair" — Windows đặt mỗi máy ảo vào 1 nhóm CPU lúc bật (chia vòng, không chia
 #          lại) → máy dồn về 1 CPU (đo 06/12: 53% · 19%). Nhóm nóng ≥ 35% và lệch ≥ 15 điểm → dời vài máy sang CPU nguội (đổi nhóm từng
@@ -3311,7 +3630,7 @@ def do_cancel(row):
     pid = row["id"]; n, nxt = _cancel_try.get(pid, (0, 0))
     if time.time() < nxt: return
     name = row.get("container") or cname(row)
-    if mv_busy(name): return                                   # 27/11n: đang chuyển máy chủ → lượt chuyển tự bỏ (máy khách đã huỷ), xong mới xoá
+    if mv_busy(name) or upg_busy(name) or upg_busy(pid): return                                   # 27/11n / 17/12a: đang chuyển / nâng cấp → chờ xong mới xoá
     print(f"[huỷ] {name}")
     r = phonectl(["delete", name])
     o = (r.stdout or "") + (r.stderr or "")
@@ -3359,7 +3678,7 @@ def do_renew(row):
        Chưa ghi được → giữ nguyên, 15 giây sau thử lại, báo admin (1 lần / giờ / máy)."""
     if row.get("real_device"): return real_renew(row)           # 28/11e · 📱 máy thật: cộng ngày, không có máy ảo
     name = row.get("container") or cname(row)
-    if mv_busy(name): return                                   # 27/11n: đang chuyển máy chủ → cộng ngày ở máy chủ mới (dòng web giữ ngày chờ)
+    if mv_busy(name) or upg_busy(name) or upg_busy(row.get("id")): return                                   # 27/11n / 17/12a: đang chuyển / nâng cấp → chờ xong mới cộng ngày
     d = int(row["pending_renew_days"])
     before = phone_state(name)
     old = parse_dt(before["expires"]) if before and before.get("expires") else None
@@ -3389,10 +3708,10 @@ def do_renew(row):
     _renew_note.pop(name, None)
 
 def do_expiry(row):
-    """Hết hạn → tạm dừng (giữ dữ liệu 30 phút). Quá 30 phút → xoá máy + toàn bộ dữ liệu."""
+    """Hết hạn → tạm dừng; quá expire_grace_min() phút (mặc định 0, chốt kỹ thuật tối thiểu 90 giây) → xoá máy + toàn bộ dữ liệu."""
     if row.get("real_device"): return real_expiry(row)          # 28/11e · 📱 máy thật: tạm dừng → dọn máy, trả máy
     name = row.get("container") or cname(row)
-    if mv_busy(name): return                                   # 27/11n: đang chuyển máy chủ → máy chủ mới lo hạn sau khi chuyển xong
+    if mv_busy(name) or upg_busy(name) or upg_busy(row.get("id")): return                                   # 27/11n / 17/12a: đang chuyển / nâng cấp → chờ xong
     ps = phone_state(name)
     if int(row.get("pending_renew_days") or 0) > 0: return      # khách vừa gia hạn, máy chủ đang cộng → không tạm dừng / xoá
     ex = [parse_dt(x) for x in ((ps or {}).get("expires"), row.get("expires_at")) if x]
@@ -3401,11 +3720,13 @@ def do_expiry(row):
     t = now()
     m = maint_state()
     if m["on"]: return                       # đang bảo trì: không tạm dừng / không xoá máy khách
-    start = max(exp, m["off_at"]) if m["off_at"] else exp   # hết hạn lúc bảo trì → 30 phút tính từ lúc tắt bảo trì
-    if t > start + datetime.timedelta(minutes=GRACE_MIN):
+    start = max(exp, m["off_at"]) if m["off_at"] else exp   # hết hạn lúc bảo trì → đếm từ lúc tắt bảo trì
+    grace = expire_grace_min()
+    del_after_s = max(90.0, grace * 60.0)    # chốt kỹ thuật: chỉ xoá khi đã quá hạn ≥ 90 giây
+    if t >= start + datetime.timedelta(seconds=del_after_s):
         pid = row["id"]; n, nxt = _cancel_try.get(pid, (0, 0))
         if time.time() < nxt: return
-        print(f"[xoá hết hạn] {name}")
+        print(f"[xoá hết hạn] {name} (grace={grace:g}p)")
         if ps or str(name).startswith("cp_"):               # 14/11: xoá hẳn (cả máy sót trong giả lập) — chưa xoá được thì CHƯA ghi huỷ, thử lại sau
             r = phonectl(["delete", name]); o = (r.stdout or "") + (r.stderr or "")
             gone = (r.returncode == 0 and "Chưa xoá được" not in o) or (r.returncode == 1 and "Không có máy tên này" in o)
@@ -3417,9 +3738,10 @@ def do_expiry(row):
                     notify(f"⚠️ <b>{NODE_ID}</b>: máy hết hạn <b>{name}</b> chưa xoá được — máy chủ tự thử lại. Lý do: {why[:160]}")
                 return
         _cancel_try.pop(pid, None)
-        patch(row["id"], {"status": "cancelled", "error": f"Hết hạn quá {GRACE_MIN} phút không gia hạn — máy và dữ liệu đã bị xoá."})
+        g_txt = f"quá {int(grace) if float(grace).is_integer() else grace:g} phút " if grace > 0 else ""
+        patch(row["id"], {"status": "cancelled", "error": f"Hết hạn {g_txt}không gia hạn — máy và dữ liệu đã bị xoá."})
     elif t > exp and row["status"] == "active":
-        print(f"[tạm dừng] {name} hết hạn, chờ gia hạn {GRACE_MIN} phút")
+        print(f"[tạm dừng] {name} hết hạn" + (f", chờ gia hạn {grace:g} phút" if grace > 0 else ", chuẩn bị xoá"))
         if ps: phonectl(["stop", name])
         patch(row["id"], {"status": "expired"})
 
@@ -4500,8 +4822,8 @@ def tick():
     if not emu_none():
         for row in get_upgrade():
             if not mine(row): continue
-            try: do_upgrade(row)
-            except Exception as e: print("lỗi nâng cấp:", e)
+            try: upg_enqueue(row)
+            except Exception as e: print("lỗi xếp hàng nâng cấp:", e)
         bg_job("disk", _bg_disk)        # 19/11: khách mua thêm bộ nhớ / nâng RAM lên bậc cao hơn → nới (luồng riêng)
     for row in get_live():
         if not mine(row): continue
@@ -5088,6 +5410,8 @@ if __name__ == "__main__":
     n = 0; last = 0.0; _rootjob = [None]
     threading.Thread(target=_hb_loop, daemon=True).start()     # báo "còn sống" lên web ở luồng riêng
     if GF_ON and not emu_none(): threading.Thread(target=_gf_loop, daemon=True).start()   # 27/11a: chia đều card đồ hoạ giữa các máy khách
+    if VF_ON and not emu_none(): threading.Thread(target=_vf_loop, daemon=True).start()   # 17/12a: chia đều VRAM giữa các máy khách
+    if PF_ON and not emu_none(): threading.Thread(target=_pf_loop, daemon=True).start()   # 17/12a: ưu tiên người đang xem khi CPU cao
     if CF_ON and not emu_none(): threading.Thread(target=_cf_loop, daemon=True).start()   # 06/12d: cân CPU giữa 2 CPU (dời máy ảo sang CPU nguội)
     if not emu_none(): threading.Thread(target=_stuck_loop, daemon=True).start()  # 16/11f: đơn tạo máy treo quá lâu → tự huỷ + hoàn tiền (luồng riêng)
     if REAL_ON:
@@ -5139,6 +5463,8 @@ if __name__ == "__main__":
         if n % 4 == 1:                      # ~1 phút: 🛡️ bot gác bảo mật — nhắn Telegram cảnh báo, quét 5 phút / lần
             try: sec_tick()
             except Exception as e: print("lỗi bot gác:", e)
+        if WIN and not emu_none() and n % 4 == 2:               # 17/12a · #203: ~60 giây quét nhanh máy đã ghi cancelled 48h mà còn máy ảo
+            bg_job("candsweep", _bg_cancelled_sweep)
         if not emu_none() and n % 20 == 5:                     # ~5 phút: cài app còn thiếu (máy nào lỡ) + mở quyền cài APK cho app khách mới cài
             bg_job("apps", _bg_apps)        # luồng riêng (13/11): trước chạy ở vòng chính → 1 máy cài APK treo (chờ tới 15 phút / file)
                                             # là cả máy chủ không nhận đơn
