@@ -67,6 +67,7 @@
     var layer = el('div', 'tt19-layer');
     layer.appendChild(el('div', 'tt19-water', waterSvg()));
     layer.appendChild(el('div', 'tt19-koi-wrap', koiWrapSvg()));
+    layer.appendChild(el('div', 'tt19-hny', 'Happy New Year 2027'));
     win.appendChild(layer);
   }
   var tIcon = el('span', 'tt19-title-lt', miniLotusSvg());

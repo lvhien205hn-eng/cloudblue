@@ -64,6 +64,7 @@
   if (win) {
     var layer = el('div', 'tt15-layer');
     layer.appendChild(el('div', 'tt15-sky', skySvg()));
+    layer.appendChild(el('div', 'tt15-hny', 'Happy New Year 2027'));
     layer.appendChild(el('div', 'tt15-hearth', hearthSvg()));
     win.appendChild(layer);
   }

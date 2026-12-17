@@ -41,6 +41,7 @@
     gbox.appendChild(goat);
     gbox.appendChild(el('div', 'tt05-cloud', cloudSvg()));
     layer.appendChild(gbox);
+    layer.appendChild(el('div', 'tt05-hny', 'Happy New Year 2027'));
     [[74, 22, 13, -0.3], [92, 34, 11, -1.2], [12, 74, 10, -0.8]].forEach(function (p) {
       var sp = el('div', 'tt05-sp', '<svg viewBox="-10 -10 20 20" width="' + p[2] + '" height="' + p[2] + '"><path d="M0-10 C1-3 3-1 10 0 C3 1 1 3 0 10 C-1 3-3 1-10 0 C-3-1-1-3 0-10Z" fill="#fef08a"/></svg>');
       sp.style.cssText = 'left:' + p[0] + '%;top:' + p[1] + '%;--dl:' + p[3] + 's';

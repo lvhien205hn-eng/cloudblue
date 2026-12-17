@@ -60,6 +60,7 @@
     layer.appendChild(mai);
     layer.appendChild(el('div', 'tt16-kites', kitesSvg()));
     layer.appendChild(el('div', 'tt16-field', fieldSvg()));
+    layer.appendChild(el('div', 'tt16-hny', 'Happy New Year 2027'));
     win.appendChild(layer);
   }
   var tIcon = el('span', 'tt16-title-k', miniKiteSvg());

@@ -47,6 +47,7 @@
     var layer = el('div', 'tt17-layer');
     layer.appendChild(el('div', 'tt17-fc tt17-fc-l', crackerStringSvg('l', 8)));
     layer.appendChild(el('div', 'tt17-fc tt17-fc-r', crackerStringSvg('r', 9)));
+    layer.appendChild(el('div', 'tt17-hny', 'Happy New Year 2027'));
     layer.appendChild(el('div', 'tt17-scraps', scrapsSvg()));
     win.appendChild(layer);
   }

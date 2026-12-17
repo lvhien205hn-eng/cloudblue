@@ -69,6 +69,7 @@
     });
     layer.appendChild(el('div', 'tt12-road', roadSvg()));
     layer.appendChild(el('div', 'tt12-bike', bikeSvg()));
+    layer.appendChild(el('div', 'tt12-hny', 'Happy New Year 2027'));
     win.appendChild(layer);
   }
   var tIcon = el('span', 'tt12-title-fl', miniBasketSvg());

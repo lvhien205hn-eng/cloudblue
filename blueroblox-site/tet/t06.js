@@ -86,6 +86,7 @@
     var layer = el('div', 'tt06-layer');
     layer.appendChild(el('div', 'tt06-sky', skySvg()));
     layer.appendChild(el('div', 'tt06-title-svg', titleBannerSvg()));
+    layer.appendChild(el('div', 'tt06-hny', 'Happy New Year 2027'));
     layer.appendChild(el('div', 'tt06-city', citySvg()));
     win.appendChild(layer);
   }

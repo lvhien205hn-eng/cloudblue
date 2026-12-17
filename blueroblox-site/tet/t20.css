@@ -28,6 +28,24 @@ html.tt20 .m3h-win .hsc { opacity: 0.12; }
 .tt20-river { position: absolute; left: 0; right: 0; bottom: 0; height: 84px; z-index: 2; }
 .tt20-ref { animation: tt20-shimmer 2.8s ease-in-out var(--dl, 0s) infinite; }
 .tt20-boat { animation: tt20-rock 4.6s ease-in-out infinite; }
+.tt20-hny {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+  z-index: 4; pointer-events: none; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 18px; border-radius: 999px;
+  background: linear-gradient(90deg, rgba(88, 28, 135, 0.92) 0%, rgba(190, 24, 93, 0.92) 50%, rgba(154, 52, 18, 0.92) 100%);
+  border: 1.8px solid #f59e0b;
+  box-shadow: 0 0 16px rgba(245, 158, 11, 0.45), 0 4px 12px rgba(15, 23, 42, 0.55);
+  font: 800 14px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
+  letter-spacing: 0.4px; color: #fef08a;
+  text-shadow: 0 1px 3px rgba(30, 27, 75, 0.9);
+}
+.tt20-hny::before, .tt20-hny::after {
+  content: ""; width: 8px; height: 10px; border-radius: 50%; flex-shrink: 0;
+  border: 1px solid #fef08a;
+}
+.tt20-hny::before { background: linear-gradient(180deg, #facc15, #f97316); box-shadow: 0 0 7px #facc15; }
+.tt20-hny::after { background: linear-gradient(180deg, #2dd4bf, #a855f7); box-shadow: 0 0 7px #a855f7; }
 
 html.tt20 #shop .bar { position: relative; z-index: 3; }
 .tt20-title-ha {
@@ -60,5 +78,14 @@ html.tt20 #grid > article span.hot { z-index: 6 !important; }
   .tt20-top { height: 68px; }
   .tt20-dl-img { width: 56px; right: 44px; }
   .tt20-river { height: 52px; }
+  .tt20-hny {
+    bottom: 3px; padding: 3px 12px; gap: 6px; border-width: 1.5px;
+    font-size: 12px; line-height: 1.15; letter-spacing: 0.2px;
+  }
+  .tt20-hny::before, .tt20-hny::after { width: 6px; height: 8px; }
   .tt20-card-ha { width: 20px; height: 28px; top: 4px; right: 4px; }
+}
+html.lite .tt20-layer *, html.tet-calm .tt20-layer * { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .tt20-layer * { animation: none !important; transition: none !important; }
 }

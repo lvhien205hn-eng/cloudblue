@@ -39,6 +39,21 @@ html.tt05 .m3h-win .hsc { opacity: 0.24; }
   position: absolute; left: 0; right: 0; bottom: 0; height: 48px; z-index: 2;
 }
 .tt05-sp { position: absolute; z-index: 2; animation: tt05-twk 2.6s ease-in-out var(--dl, 0s) infinite; }
+.tt05-hny {
+  position: absolute; left: 22px; bottom: 16px; z-index: 4;
+  pointer-events: none; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 6px 18px; border-radius: 999px;
+  background: linear-gradient(180deg, #ffffff 0%, #fef3c7 100%);
+  border: 2px solid #c8102e;
+  box-shadow: 0 6px 16px rgba(120, 53, 15, 0.3), 0 0 0 3px rgba(245, 180, 0, 0.55);
+  font: 800 14px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
+  letter-spacing: 0.3px; color: #b91c1c;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.tt05-hny::before {
+  content: "★"; font-size: 12px; color: #d97706; line-height: 1;
+}
 
 html.tt05 #shop .bar { position: relative; z-index: 3; }
 .tt05-title-27 {
@@ -74,5 +89,15 @@ html.tt05 #grid > article span.hot { z-index: 6 !important; }
   .tt05-goat-box { width: 84px; height: 104px; right: 4px; bottom: 2px; }
   .tt05-goat { width: 64px; bottom: 14px; }
   .tt05-cloud { height: 28px; }
+  .tt05-hny {
+    left: 10px; bottom: 3px; padding: 3px 10px; gap: 4px;
+    border-width: 1.5px; box-shadow: 0 3px 8px rgba(120, 53, 15, 0.25), 0 0 0 2px rgba(245, 180, 0, 0.5);
+    font-size: 12px; line-height: 1.15;
+  }
+  .tt05-hny::before { font-size: 10px; }
   .tt05-card-b { width: 24px; height: 24px; top: 4px; right: 4px; }
+}
+html.lite .tt05-layer *, html.tet-calm .tt05-layer * { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .tt05-layer * { animation: none !important; transition: none !important; }
 }

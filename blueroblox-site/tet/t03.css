@@ -31,6 +31,24 @@ html.tt03 .m3h-win .hsc { opacity: 0.18; }
   position: absolute; left: 0; right: 0; bottom: 0; height: 58px; z-index: 2;
   background: linear-gradient(180deg, transparent, rgba(251, 191, 36, 0.24));
 }
+.tt03-hny {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+  z-index: 4; pointer-events: none; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 9px;
+  padding: 6px 20px; border-radius: 10px 2px 10px 2px;
+  background: linear-gradient(90deg, rgba(126, 34, 206, 0.86) 0%, rgba(190, 18, 60, 0.94) 50%, rgba(126, 34, 206, 0.86) 100%);
+  border: 1.5px solid #fbbf24;
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.45), inset 0 0 0 1.5px rgba(254, 240, 138, 0.3);
+  font: 800 14.5px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
+  letter-spacing: 0.6px; color: #fef08a;
+  text-shadow: 0 0 8px rgba(251, 191, 36, 0.55), 0 1px 2px rgba(69, 10, 10, 0.9);
+  animation: tt03-glow-pulse 3.6s ease-in-out infinite;
+}
+.tt03-hny::before, .tt03-hny::after {
+  content: ""; width: 8px; height: 10px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #fef9c3 15%, #ef4444 65%, #991b1b 100%);
+  border: 1px solid #fbbf24; flex-shrink: 0;
+}
 
 html.tt03 #shop .bar { position: relative; z-index: 3; }
 .tt03-title-dl {
@@ -53,9 +71,22 @@ html.tt03 #grid > article span.hot { z-index: 6 !important; }
   0%, 100% { transform: rotate(-4.5deg); }
   50% { transform: rotate(4.5deg); }
 }
+@keyframes tt03-glow-pulse {
+  0%, 100% { box-shadow: 0 0 14px rgba(251, 191, 36, 0.35), inset 0 0 0 1.5px rgba(254, 240, 138, 0.28); }
+  50% { box-shadow: 0 0 24px rgba(251, 191, 36, 0.68), inset 0 0 0 1.5px rgba(254, 240, 138, 0.55); }
+}
 @media (max-width: 600px) {
   .tt03-dl-1 { width: 78px; left: 4px; }
   .tt03-dl-2 { display: none; }
   .tt03-dl-3 { width: 78px; right: 4px; }
+  .tt03-hny {
+    bottom: 3px; padding: 3px 12px; gap: 6px;
+    font-size: 12px; line-height: 1.15; letter-spacing: 0.3px;
+  }
+  .tt03-hny::before, .tt03-hny::after { width: 6px; height: 8px; }
   .tt03-card-dl { width: 22px; height: 28px; top: 3px; right: 4px; }
+}
+html.lite .tt03-layer *, html.tet-calm .tt03-layer * { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .tt03-layer * { animation: none !important; transition: none !important; }
 }

@@ -24,6 +24,7 @@
     var ql = el('img', 'tt09-quat tt09-quat-l'); ql.src = '/tet/img/quat.webp?v=1'; ql.alt = '';
     var qr = el('img', 'tt09-quat tt09-quat-r'); qr.src = '/tet/img/quat.webp?v=1'; qr.alt = '';
     layer.appendChild(ql); layer.appendChild(qr);
+    layer.appendChild(el('div', 'tt09-hny', 'Happy New Year 2027'));
     [[8, 62, 13, -0.2], [14, 72, 10, -1.3], [86, 56, 14, -0.7], [93, 68, 11, -1.8], [82, 74, 10, -0.4]].forEach(function (p) {
       var sp = el('div', 'tt09-sp', '<svg viewBox="-10 -10 20 20" width="' + p[2] + '" height="' + p[2] + '"><path d="M0-10 C1-3 3-1 10 0 C3 1 1 3 0 10 C-1 3-3 1-10 0 C-3-1-1-3 0-10Z" fill="#fffbeb"/></svg>');
       sp.style.cssText = 'left:' + p[0] + '%;top:' + p[1] + '%;--dl:' + p[3] + 's';

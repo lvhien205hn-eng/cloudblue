@@ -49,6 +49,7 @@
     var main = el('img', 'tt04-lixi-main'); main.src = '/tet/img/lixi.webp?v=1'; main.alt = '';
     layer.appendChild(main);
     layer.appendChild(el('div', 'tt04-rib', ribSvg()));
+    layer.appendChild(el('div', 'tt04-hny', 'Happy New Year 2027'));
     win.appendChild(layer);
   }
   var tIcon = el('span', 'tt04-title-lx', miniLixiSvg('ttl'));
