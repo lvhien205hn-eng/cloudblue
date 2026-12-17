@@ -23416,6 +23416,19 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       + (j.root === "root" ? ` <span class="pill ok" style="font-size:11px">🔓 Đã root</span>` : j.root === "magisk_no_root" ? ` <span class="pill warn" style="font-size:11px">⚠ Có Magisk (cần Recovery)</span>` : ` <span class="pill bad" style="font-size:11px">🔒 Chưa root</span>`)
       + (j.pif_ok === true ? ` <span class="pill ok" style="font-size:11px">🛡 Ẩn root OK${j.za ? " · ZA" : ""}</span>` : j.pif_ok === false ? ` <span class="pill warn" style="font-size:11px" title="${esc(A(j.pif_issues).join(" · "))}">⚠ Game có thể chặn</span>` : "")
       + (j.spoofed_rom ? ` <span class="pill warn" style="font-size:11px" title="ROM Box P30 sửa model giả (${esc(j.model || "")} trên ${esc(j.hw_board || "")})">📦 ROM giả model (${esc(j.chip_family || j.hw_board || "Box")})</span>` : "")
+      + (() => {
+        const cm = (j.cert && typeof j.cert === "object") ? j.cert : null;
+        const cList = Array.isArray(typeof SITE !== "undefined" && SITE && SITE.real_game_compat) && SITE.real_game_compat.length
+          ? SITE.real_game_compat : [{ pkg: "app.realmoflegends.game", name: "Realm of Legends", need: "integrity" }];
+        const gNames = cList.slice(0, 2).map(g => g.name || g.pkg).join(", ") || "Realm of Legends";
+        if (cm && cm.cert === "ok") {
+          return ` <span class="pill ok" style="font-size:11px" title="${esc(cm.why || "ROM chứng nhận")}">✅ ROM chứng nhận</span>`;
+        }
+        if (cm && cm.cert === "no") {
+          return ` <span class="pill warn" style="font-size:11px" title="${esc((cm.why || "") + (cm.fp ? " · FP: " + cm.fp : ""))}">⚠️ ROM chưa chứng nhận — game kiểm máy (${esc(gNames)}…) sẽ không đăng nhập được</span>`;
+        }
+        return ` <span class="pill" style="font-size:11px" title="${esc((cm && cm.why) || "Chưa có kết quả kiểm chứng nhận ROM")}">?</span>`;
+      })()
       + (j.slot ? ` <span class="pill${j.slot_state === "ok" || !j.slot_state ? " ok" : " warn"}" style="font-size:11px">📦 ${esc(j.box || "Box")} · Khe ${esc(j.slot)}${j.slot_state && j.slot_state !== "ok" ? " (" + esc(j.slot_state) + ")" : ""}</span>` : "");
     const head = !j ? `<span class="hint">Chưa có kết quả tự kiểm (máy chủ chưa lên bản 08/12 hoặc máy chưa cắm).</span>`
       : `${j.done ? '<b style="color:var(--ok,#16a34a)">✅ Máy đủ hết</b>' : `<b style="color:var(--warn,#d97706)">⚠ Còn thiếu ${miss.length} việc</b>`}`
@@ -24500,7 +24513,23 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           <div class="gph"><h3 style="margin:0">📦 Kiểm box — phát hiện khe thiếu / lỗi</h3><button class="btn ghost sm" type="button" id="rl-box-add">+ Thêm box</button></div>
           <div class="hint" id="rl-box-msg">Mỗi box 20 khe (mặc định). Đọc trạng thái khe từ <code>real_devices.info</code> và nút Quét lại qua <code>admin/real-box-check</code>.</div>
           ${boxHtml}
-        </div>`;
+        </div>
+        ${(() => {
+          // [máy thật] 17/12r3 · #212: Danh sách game yêu cầu điện thoại được Google chứng nhận (settings.data.real_game_compat)
+          const gcDef = [{ pkg: "app.realmoflegends.game", name: "Realm of Legends", need: "integrity" }];
+          const gc = Array.isArray(SITE && SITE.real_game_compat) && SITE.real_game_compat.length ? SITE.real_game_compat : gcDef;
+          const gcText = gc.map(g => `${g.pkg} | ${g.name || g.pkg} | ${g.need || "integrity"}`).join("\n");
+          return `<div class="gpubox" id="rl-compat-box" style="margin-top:14px">
+            <div class="gph"><h3 style="margin:0">🎮 Game yêu cầu ROM chứng nhận Google (chỉ Máy thật)</h3></div>
+            <div class="hint">Khi khách mở các game dưới đây trên máy có <code>cert != "ok"</code>, trang điều khiển sẽ hiện thông báo 1 lần gợi ý đổi sang máy chứng nhận (không chặn khách). Mỗi dòng dạng: <code>package | Tên game | integrity</code>.</div>
+            <textarea id="rl-compat-list" class="in" rows="4" style="margin:8px 0;font-family:monospace;font-size:12.5px" placeholder="app.realmoflegends.game | Realm of Legends | integrity">${esc(gcText)}</textarea>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button class="btn sm" type="button" id="rl-compat-save">💾 Lưu danh sách game</button>
+              <button class="btn ghost sm" type="button" id="rl-compat-def">↩ Mặc định</button>
+              <span class="hint" id="rl-compat-msg" style="margin:0"></span>
+            </div>
+          </div>`;
+        })()}`;
       })()}`;
     rlkWire();
     rlbWire();
@@ -24620,6 +24649,25 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         admDraw();
       };
     }
+    // [máy thật] 17/12r3 · #212: lưu settings.data.real_game_compat
+    if ($i("rl-compat-def")) $i("rl-compat-def").onclick = () => {
+      if ($i("rl-compat-list")) $i("rl-compat-list").value = "app.realmoflegends.game | Realm of Legends | integrity";
+    };
+    if ($i("rl-compat-save")) $i("rl-compat-save").onclick = async () => {
+      const raw = String(($i("rl-compat-list") && $i("rl-compat-list").value) || "");
+      const list = [], seen = new Set();
+      for (const ln of raw.split(/\r?\n/)) {
+        const t = ln.trim(); if (!t) continue;
+        const parts = t.split("|").map(s => s.trim());
+        const pkg = parts[0] || "";
+        if (!/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/.test(pkg) || seen.has(pkg)) continue;
+        seen.add(pkg);
+        list.push({ pkg, name: (parts[1] || pkg).slice(0, 80), need: (parts[2] || "integrity").slice(0, 32) });
+      }
+      if (!list.length) return toast("Danh sách cần ít nhất 1 gói game hợp lệ (VD: app.realmoflegends.game).", 1);
+      await saveSettings({ real_game_compat: list }, $i("rl-compat-save"), `🎮 Đã lưu ${list.length} game yêu cầu chứng nhận Google.`);
+      if ($i("rl-compat-msg")) $i("rl-compat-msg").textContent = "✓ Đã lưu lúc " + new Date().toLocaleTimeString("vi-VN");
+    };
     document.querySelectorAll('#rla-subtabs button[data-rlsub]').forEach(b => { b.onclick = () => rlSubApply(b.dataset.rlsub); });
     if ($i("rl-hist-reload")) $i("rl-hist-reload").onclick = () => rlHistLoad(true);
     if ($i("rl-hist-q")) $i("rl-hist-q").oninput = () => rlHistDraw();

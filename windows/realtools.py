@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121702
+# cb-gen: 2026121703
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -1849,4 +1849,128 @@ def real_selftest_run(sh, adb_fn, extra_fns=None, reboot: bool = False, serial: 
         "passed": passed,
         "total": len(results),
         "results": results,
+    }
+
+
+# ---------------- 17/12r3 · #212: Chứng nhận ROM máy thật (chỉ đọc) + danh sách game yêu cầu Play Integrity ----------------
+REAL_GAME_COMPAT_DEFAULT = [
+    {"pkg": "app.realmoflegends.game", "name": "Realm of Legends", "need": "integrity"},
+]
+
+
+def real_game_compat_list(site_data=None) -> list:
+    """Đọc settings.data.real_game_compat; thiếu hoặc rỗng → dùng mặc định chứa app.realmoflegends.game."""
+    raw = site_data.get("real_game_compat") if isinstance(site_data, dict) else site_data
+    out = []
+    seen = set()
+    if isinstance(raw, list):
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            pkg = str(item.get("pkg") or "").strip()
+            if not pkg or not re.match(r"^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$", pkg) or pkg in seen:
+                continue
+            seen.add(pkg)
+            name = str(item.get("name") or pkg).strip()[:80]
+            need = str(item.get("need") or "integrity").strip()[:32] or "integrity"
+            out.append({"pkg": pkg, "name": name, "need": need})
+    return out if out else [dict(x) for x in REAL_GAME_COMPAT_DEFAULT]
+
+
+def real_cert_state(sh) -> dict:
+    """17/12r3 · #212: Đánh giá trạng thái chứng nhận ROM máy thật CHỈ ĐỌC (không chạy lệnh ghi).
+    Trả {"cert": "ok"|"no"|"unk", "why": "...", "fp": "<fingerprint>", "spoofed_rom": bool}."""
+    cmd = (
+        "for k in ro.build.fingerprint ro.system.build.fingerprint ro.vendor.build.fingerprint "
+        "ro.build.tags ro.boot.verifiedbootstate ro.boot.flash.locked "
+        "ro.product.model ro.product.brand ro.product.manufacturer "
+        "ro.product.board ro.board.platform ro.hardware ro.bootloader "
+        "ro.boot.bootloader ro.build.version.release; do "
+        "echo \"$k=$(getprop $k 2>/dev/null)\"; done; "
+        "echo \"CMDLINE=$(cat /proc/cmdline 2>/dev/null)\"; "
+        "echo \"DT_MODEL=$(tr -d '\\0' </proc/device-tree/model 2>/dev/null)\""
+    )
+    try:
+        raw = str(sh(cmd, 20) or "")
+    except Exception as e:
+        return {"cert": "unk", "why": f"Không đọc được thuộc tính máy ({type(e).__name__})", "fp": "", "spoofed_rom": False}
+
+    props = {}
+    for ln in raw.splitlines():
+        if "=" in ln:
+            k, v = ln.split("=", 1)
+            props[k.strip()] = v.strip()
+
+    fp = props.get("ro.build.fingerprint") or props.get("ro.system.build.fingerprint") or props.get("ro.vendor.build.fingerprint") or ""
+    tags = props.get("ro.build.tags") or ""
+    vb = (props.get("ro.boot.verifiedbootstate") or "").lower()
+    model = props.get("ro.product.model") or ""
+    brand = (props.get("ro.product.brand") or props.get("ro.product.manufacturer") or "").lower()
+    board = props.get("ro.product.board") or ""
+    plat = props.get("ro.board.platform") or ""
+    hw = props.get("ro.hardware") or ""
+    bl = props.get("ro.bootloader") or props.get("ro.boot.bootloader") or ""
+    rel = props.get("ro.build.version.release") or ""
+    dt_model = props.get("DT_MODEL") or ""
+    cmdline = props.get("CMDLINE") or ""
+
+    if not any((fp, tags, vb, model, board, plat)):
+        return {"cert": "unk", "why": "Không đọc được thông tin ROM/fingerprint của máy", "fp": "", "spoofed_rom": False}
+
+    hw_sig = " ".join((board, plat, hw, dt_model, cmdline)).lower()
+    is_exynos = bool(re.search(r"(exynos9820|exynos9810|exynos8890|universal9810|universal9820|\bstar[12]?lte|\bbeyond[012x]|\bhero[12]?lte)", hw_sig))
+
+    spoof_reasons = []
+    if is_exynos and model and not re.match(r"(?i)^(SM-)?[GN]\d{3}|Galaxy", model):
+        spoof_reasons.append(f"model giả '{model}' trên phần cứng Samsung ({board or hw})")
+    if is_exynos and brand and brand != "samsung":
+        spoof_reasons.append(f"hãng giả '{brand}' trên bo Samsung")
+    if is_exynos and plat and not re.match(r"(?i)^(exynos|universal|samsung|beyond|star|hero)", plat):
+        spoof_reasons.append(f"platform giả '{plat}' trên board '{board}'")
+    if is_exynos and fp and not fp.lower().startswith("samsung/"):
+        spoof_reasons.append(f"fingerprint không phải Samsung ({fp.split('/')[0]})")
+    if is_exynos and bl and re.match(r"^(AP|BP|UP|TP|SP|ZP)\d[A-Z0-9]\.", bl.upper()):
+        spoof_reasons.append(f"bootloader giả '{bl}'")
+    if fp and ("test-keys" in fp or "dev-keys" in fp or ":userdebug/" in fp or ":eng/" in fp):
+        spoof_reasons.append("fingerprint tuỳ biến (test-keys/userdebug)")
+    if fp and re.search(r":(10|11|12|13)/[^/]+/(UP|AP|BP)\d[A-Z0-9]\.", fp):
+        spoof_reasons.append("fingerprint ghép giả không được Google chứng nhận")
+
+    spoofed_rom = bool(spoof_reasons)
+    if spoofed_rom:
+        return {
+            "cert": "no",
+            "why": "ROM sửa giả model / không chứng nhận (" + "; ".join(spoof_reasons[:3]) + ")",
+            "fp": fp,
+            "spoofed_rom": True,
+        }
+
+    # Kiểm tra chữ ký release-keys
+    if tags and tags != "release-keys":
+        return {"cert": "no", "why": f"ROM không dùng release-keys (ro.build.tags={tags})", "fp": fp, "spoofed_rom": False}
+    if fp and "release-keys" not in fp and any(x in fp for x in ("test-keys", "dev-keys", "userdebug", ":eng/")):
+        return {"cert": "no", "why": "Fingerprint không phải bản phát hành release-keys", "fp": fp, "spoofed_rom": False}
+
+    # Kiểm tra fingerprint có khớp hãng của máy không
+    if fp and brand and "/" in fp:
+        fp_brand = fp.split("/", 1)[0].strip().lower()
+        if fp_brand and fp_brand != brand:
+            return {"cert": "no", "why": f"Fingerprint ({fp_brand}) không khớp hãng phần cứng ({brand})", "fp": fp, "spoofed_rom": True}
+
+    # Kiểm tra verified boot state
+    if vb in ("orange", "red", "yellow"):
+        return {"cert": "no", "why": f"Bootloader đã mở khoá / không nguyên bản (verifiedbootstate={vb})", "fp": fp, "spoofed_rom": False}
+
+    if fp and (tags == "release-keys" or "release-keys" in fp) and vb == "green":
+        return {"cert": "ok", "why": "ROM chứng nhận (release-keys · verifiedbootstate=green · khớp phần cứng)", "fp": fp, "spoofed_rom": False}
+
+    missing = []
+    if not fp: missing.append("fingerprint")
+    if not tags: missing.append("ro.build.tags")
+    if not vb: missing.append("ro.boot.verifiedbootstate")
+    return {
+        "cert": "unk",
+        "why": "Chưa đủ thông tin để kết luận chứng nhận ROM" + (f" (thiếu {', '.join(missing)})" if missing else ""),
+        "fp": fp,
+        "spoofed_rom": False,
     }

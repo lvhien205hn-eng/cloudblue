@@ -4519,7 +4519,7 @@ const TL = (() => {
     if (!a.length) { b.append(el("div", "rempty", L("Chưa có app nào do bạn cài. Cài từ CH Play, Kho app hoặc file APK.", "No apps you installed yet. Install from Play Store, the app store or an APK file."))); return; }
     for (const pkg of a) {
       const r = row("📦", appName(pkg), pkg, [
-        btn("▶ " + L("Mở", "Open"), async () => { try { await api(P.id + "/launch", { json: { pkg } }); toast(L("Đã mở ", "Opened ") + appName(pkg)); close(); } catch (e) { toast(jobT(e.message)); } }),
+        btn("▶ " + L("Mở", "Open"), async () => { try { await api(P.id + "/launch", { json: { pkg } }); toast(L("Đã mở ", "Opened ") + appName(pkg)); if (P.real && typeof realCompatCheckPkg === "function") realCompatCheckPkg(pkg); close(); } catch (e) { toast(jobT(e.message)); } }),
         btn("■ " + L("Dừng", "Stop"), async () => { try { await api(P.id + "/stop", { json: { pkg } }); toast(L("Đã dừng ", "Stopped ") + appName(pkg)); } catch (e) { toast(jobT(e.message)); } }, true),
         btn("🗑 " + L("Gỡ", "Remove"), async () => {
           if (!confirm(L("Gỡ " + appName(pkg) + " khỏi máy? Dữ liệu của app này bị xoá.", "Uninstall " + appName(pkg) + "? Its data will be deleted."))) return;
@@ -4723,7 +4723,73 @@ async function realCheck(id) {
     if (IME.auto || document.body.classList.contains("kbarm") || document.body.classList.contains("kbv")) kbHide();
     imeMenuPaint();
     try { if (P.ws && P.ws.readyState === 1) sendJSON(T.CMD, { cmd: "imewatch", on: 0 }); } catch {}
+    if (typeof realCompatStart === "function") realCompatStart(id);
   }
+}
+/* 17/12r3 · #212 (CHỈ MÁY THẬT): nhắc 1 lần / máy / app khi mở game yêu cầu chứng nhận Google trên máy cert != "ok" (KHÔNG chặn khách) */
+const REAL_COMPAT_DEF = [{ pkg: "app.realmoflegends.game", name: "Realm of Legends", need: "integrity" }];
+const REAL_COMPAT_MSG = "Game này chỉ chạy trên điện thoại được Google chứng nhận. Máy này chưa đạt — vui lòng liên hệ shop để đổi sang máy phù hợp.";
+const RC_ = { list: null, cert: {}, timer: 0, pid: "" };
+async function realCompatEnsureList() {
+  if (Array.isArray(RC_.list)) return RC_.list;
+  RC_.list = REAL_COMPAT_DEF;
+  try {
+    if (typeof sb !== "undefined" && sb) {
+      const r = await timed(sb.from("settings").select("data").eq("id", 1).maybeSingle(), 6000);
+      const arr = r && r.v && r.v.data && r.v.data.data && r.v.data.data.real_game_compat;
+      if (Array.isArray(arr) && arr.length) {
+        const clean = arr.filter(x => x && typeof x.pkg === "string" && x.pkg.trim());
+        if (clean.length) RC_.list = clean;
+      }
+    }
+  } catch (e) {}
+  return RC_.list;
+}
+function realCompatWarnNow(pid, pkg) {
+  if (!P.real || !pid || !pkg) return;
+  const certObj = RC_.cert[pid];
+  const certVal = certObj && typeof certObj === "object" ? certObj.cert : certObj;
+  if (!certVal || certVal === "ok") return;
+  const list = Array.isArray(RC_.list) ? RC_.list : REAL_COMPAT_DEF;
+  if (!list.some(x => x && x.pkg === pkg)) return;
+  const k = "cb_rcert_warn_" + pid + "_" + pkg;
+  try {
+    if (localStorage.getItem(k) === "1") return;
+    localStorage.setItem(k, "1");
+  } catch (e) {}
+  toast(REAL_COMPAT_MSG);
+}
+async function realCompatCheckPkg(pkg) {
+  if (!P.real || !P.id || !pkg) return;
+  const pid = P.id;
+  await realCompatEnsureList();
+  if (!(pid in RC_.cert)) {
+    try {
+      const info = await api(pid + "/info", { method: "GET" });
+      if (info && info.cert) RC_.cert[pid] = info.cert;
+    } catch (e) {}
+  }
+  realCompatWarnNow(pid, pkg);
+}
+function realCompatStart(pid) {
+  if (!P.real || TILE || PREVIEW || !pid) return;
+  if (RC_.timer && RC_.pid === pid) return;
+  if (RC_.timer) { clearInterval(RC_.timer); RC_.timer = 0; }
+  RC_.pid = pid;
+  realCompatEnsureList();
+  const poll = async () => {
+    if (!P.real || P.stopped || P.id !== pid) {
+      if (RC_.timer) { clearInterval(RC_.timer); RC_.timer = 0; }
+      return;
+    }
+    try {
+      const info = await api(pid + "/info?top=1", { method: "GET" });
+      if (info && info.cert) RC_.cert[pid] = info.cert;
+      if (info && info.top_pkg) realCompatWarnNow(pid, info.top_pkg);
+    } catch (e) {}
+  };
+  setTimeout(poll, 3500);
+  RC_.timer = setInterval(poll, 15000);
 }
 async function loadRealPif() {
   const box = $("r-pif-box"), st = $("r-pif-st"), bt = $("r-pif-btn"), fr = $("r-forceroot-btn");
