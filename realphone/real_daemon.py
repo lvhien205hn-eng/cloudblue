@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121713 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121714 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3891,7 +3891,13 @@ def real_tick():
                     usb_topo = _rlm.load_usb_topo(_rlm.default_usb_topo_path(HOME))
                 except Exception:
                     usb_topo = None
-            bres = _rlm.resolve_box_slots(boxes_cfg=real_boxes_cfg(), seen_devs=seen_b, db_devs=devs_b, node_id=NODE_ID, usb_topo=usb_topo)
+            usb_calib = None
+            if hasattr(_rlm, "load_usb_calib") and hasattr(_rlm, "default_usb_calib_path"):
+                try:
+                    usb_calib = _rlm.load_usb_calib(_rlm.default_usb_calib_path(HOME))
+                except Exception:
+                    usb_calib = None
+            bres = _rlm.resolve_box_slots(boxes_cfg=real_boxes_cfg(), seen_devs=seen_b, db_devs=devs_b, node_id=NODE_ID, usb_topo=usb_topo, usb_calib=usb_calib)
             _real["box_by_sr"] = bres.get("by_serial") or {}
             _real["box_metrics"] = bres.get("metrics") or {}
         except Exception as e:
