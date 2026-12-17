@@ -3998,7 +3998,9 @@ def _box_auto_report(seen, devs):
                 notify(f"✅ <b>{NODE_ID}</b>: Box chạy LAN đủ máy ({_ba_st['lan_n']} máy).")
                 _told = False
 
-            if _box_lost_all(_prev, _ba_st, max(1, len(_box_by_sr))) and real_said("boxlost", every=1800):
+            if (_box_lost_all(_prev, _ba_st, max(1, len(_box_by_sr)))
+                    and time.time() - float(_real.get("usb_seen_t") or 0.0) > 20       # review: vừa thấy box sang USB = bấm OTG có chủ đích, không phải mất box
+                    and real_said("boxlost", every=1800)):
                 _told = True
                 _k = len(_ba_st["missing"])
                 notify(
@@ -4070,6 +4072,8 @@ def _box_fast_loop():
     was_usb = False
     last_rep_t = 0.0
     last_err_t = 0.0
+    sess = set()       # review 17/12r11: serial đã "mở lại từ đầu" trong lượt USB này
+    zero_n = 0
     while True:
         try:
             if _ng["park"] or not REAL_ON or time.time() < _real["off"]:
@@ -4080,10 +4084,24 @@ def _box_fast_loop():
             box_by_sr = _real.get("box_by_sr") or {}
             devs = real_devs()
             dev_srs = {str(d.get("serial") or "") for d in (devs or {}).values() if isinstance(d, dict) and d.get("serial")}
-            usb_dev = [sr for sr, st in usb.items() if st == "device" and (sr in box_by_sr or sr in dev_srs)]
+            # review: CHỈ bo trong box (máy cắm USB thẳng không làm box "sang USB"); chưa tính khe lần nào thì tạm dùng kho máy thật
+            usb_dev = [sr for sr, st in usb.items() if st == "device" and ((sr in box_by_sr) if box_by_sr else (sr in dev_srs))]
             usb_n = len(usb_dev)
+            if usb_n:
+                _real["usb_seen_t"] = time.time()
+                zero_n = 0
             if usb_n >= 3:
                 was_usb = True
+                zero_n = 0
+                # review: bo khởi động lại sau lần mở trước (5555 đã đóng) vẫn còn bản ghi ok < 30 phút → xoá để mở lại;
+                # enable_phone_lan_adb tự bỏ qua bo còn mở sẵn 5555 (không ngắt adbd)
+                with _real["box_lock"]:
+                    _tt = _rl.setdefault("tcpip_t", {})
+                    for sr in usb_dev:
+                        if sr not in sess:
+                            sess.add(sr)
+                            if not _rl["busy"].get(sr):
+                                _tt.pop(sr, None)
                 seen_fast = {
                     sr: {"state": "device", "via": "usb", "target": sr, "model": "", "ip": ""}
                     for sr in usb_dev
@@ -4091,16 +4109,16 @@ def _box_fast_loop():
                 _box_arm_now(seen_fast, devs)
                 now_t = time.time()
                 if now_t - last_rep_t >= 3.0:
-                    merged = {
-                        sr: v for sr, v in (_real.get("seen") or {}).items()
-                        if isinstance(v, dict) and v.get("via") not in ("lan",)
-                    }
+                    merged = dict(_real.get("seen") or {})
                     merged.update(seen_fast)
                     _box_auto_report(merged, devs)
                     last_rep_t = now_t
-            elif was_usb and usb_n == 0:
-                was_usb = False
-                _real["kick"].set()
+            elif usb_n == 0:
+                zero_n += 1
+                if was_usb and zero_n >= 2:          # 2 lượt liền (≈4 s) mới tính là đã về LAN — adbd khởi động lại sau tcpip làm bo biến mất 1–2 s
+                    was_usb = False
+                    sess.clear()
+                    _real["kick"].set()
         except Exception as e:
             now_e = time.time()
             if now_e - last_err_t >= 60.0:

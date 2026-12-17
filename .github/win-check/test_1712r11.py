@@ -269,6 +269,22 @@ def test_t8_index_html_none_banner_and_live_box():
     assert "data-noi18n" in bh, "Chữ mới trong boxHtml phải đặt data-noi18n"
 
 
+def test_t9_review_session_reset_and_lost_gate():
+    """Review 17/12r11: mỗi lượt box sang USB phải xoá bản ghi 'đã mở' cũ (bo khởi động lại → 5555 đóng mà tt còn ok < 30 phút),
+    luồng nhanh chỉ đếm bo trong box, và không báo 'mất cả box' khi vừa thấy box sang USB (bấm OTG có chủ đích)."""
+    m_fl = re.search(r"def _box_fast_loop\(\):[\s\S]+?\ndef real_prepare", DAEMON_SRC)
+    assert m_fl, "Không tìm thấy thân hàm _box_fast_loop()"
+    fl = m_fl.group(0)
+    assert "sess" in fl and "_tt.pop(sr, None)" in fl, "_box_fast_loop phải xoá tcpip_t cũ của bo mới thấy trong lượt USB"
+    assert "sess.clear()" in fl, "_box_fast_loop phải xoá danh sách lượt khi box về LAN"
+    assert "zero_n >= 2" in fl, "Chỉ tính về LAN sau 2 lượt liền không thấy USB (adbd khởi động lại 1–2 s)"
+    assert "(sr in box_by_sr) if box_by_sr else (sr in dev_srs)" in fl, "Luồng nhanh chỉ đếm bo trong box"
+    assert '_real["usb_seen_t"] = time.time()' in fl, "Luồng nhanh phải ghi lần cuối thấy USB"
+    m_rep = re.search(r"def _box_auto_report\([\s\S]+?\ndef _real_loop", DAEMON_SRC)
+    assert m_rep, "Không tìm thấy _box_auto_report"
+    assert 'usb_seen_t' in m_rep.group(0) and "> 20" in m_rep.group(0), "Báo mất cả box phải bỏ qua khi vừa thấy USB < 20 s"
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     ok = fail = 0
