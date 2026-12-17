@@ -23498,11 +23498,14 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   }
   const models = () => A(RS.cat && RS.cat.models).filter(m => N(m.price_day) > 0);
   const rowOn = () => !!(RS.cat && RS.cat.on !== false && models().length);
-  // 16/12 · #199 (SQL v101) + 17/12 · #239 (SQL v104): Giá theo ngày & giá mặc định + bán từ N ngày + giảm theo số ngày + giá thấp nhất
-  const dpNorm = raw => {
-    if (!raw || typeof raw !== "object") return { on: false, price_1: 0, price_1_model: "", rules: [], def_on: false, min_days: 1, tiers: [] };
-    const p1 = isFinite(+raw.price_1) ? Math.max(0, Math.min(100000000, Math.floor(+raw.price_1))) : 0;
-    const p1m = typeof raw.price_1_model === "string" ? raw.price_1_model.trim().slice(0, 40) : "";
+  // 16/12 · #199 (SQL v101) + 17/12 · #239 (SQL v104) + 17/12 · #246 (SQL v107): Giá theo mốc ngày + nút số ngày tuỳ chỉnh
+  const dpIsV107 = c => !!(c && typeof c === "object" && Number.isInteger(c.split_days) && c.split_days >= 2 && c.split_days <= 365);
+  const dpNorm = (raw, maxD) => {
+    const mx = Math.max(1, Math.min(90, Math.floor(N(maxD || (RS.cat && RS.cat.max_days) || (RS.adm && RS.adm.max_days) || 90))));
+    if (!raw || typeof raw !== "object") {
+      return { on: false, split_days: null, price_short: 0, price_long: 0, model_prices: {}, chips: [], custom: true,
+               price_1: 0, price_1_model: "", rules: [], def_on: false, min_days: 1, tiers: [] };
+    }
     const rules = [], seen = new Set();
     for (const r of A(raw.rules)) {
       if (!r || typeof r !== "object") continue;
@@ -23514,9 +23517,6 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       }
       if (rules.length >= 20) break;
     }
-    const def_on = raw.def_on === true;
-    const mdRaw = Math.floor(+raw.min_days || 0);
-    const min_days = isFinite(+raw.min_days) && mdRaw >= 1 && mdRaw <= 90 ? mdRaw : 1;
     const tiers = [], tSeen = new Set();
     for (const tr of A(raw.tiers)) {
       if (!tr || typeof tr !== "object") continue;
@@ -23527,15 +23527,54 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       if (tiers.length >= 8) break;
     }
     tiers.sort((a, b) => a.days - b.days);
-    return { on: raw.on === true, price_1: p1, price_1_model: p1m, rules, def_on, min_days, tiers };
+
+    const sdRaw = raw.split_days != null && raw.split_days !== "" && isFinite(+raw.split_days) ? Math.floor(+raw.split_days) : 0;
+    const split_days = sdRaw >= 2 && sdRaw <= 365 ? sdRaw : null;
+    const price_short = isFinite(+raw.price_short) ? Math.max(0, Math.min(10000000, Math.floor(+raw.price_short))) : 0;
+    const price_long = isFinite(+raw.price_long) ? Math.max(0, Math.min(10000000, Math.floor(+raw.price_long))) : 0;
+    const model_prices = {};
+    if (raw.model_prices && typeof raw.model_prices === "object" && !Array.isArray(raw.model_prices)) {
+      for (const [k, v] of Object.entries(raw.model_prices)) {
+        const mid = String(k || "").trim().slice(0, 40);
+        if (!mid || !v || typeof v !== "object") continue;
+        const ms = isFinite(+v.short) ? Math.max(0, Math.min(10000000, Math.floor(+v.short))) : 0;
+        const ml = isFinite(+v.long) ? Math.max(0, Math.min(10000000, Math.floor(+v.long))) : 0;
+        if (ms > 0 || ml > 0) model_prices[mid] = { short: ms, long: ml };
+      }
+    }
+    const chips = [], cSeen = new Set();
+    for (const x of A(raw.chips)) {
+      const v = Math.floor(+x || 0);
+      if (v >= 1 && v <= mx && !cSeen.has(v)) { cSeen.add(v); chips.push(v); }
+    }
+    chips.sort((a, b) => a - b);
+    if (chips.length > 10) chips.length = 10;
+    const custom = raw.custom !== false && String(raw.custom).toLowerCase() !== "false";
+
+    const p1 = isFinite(+raw.price_1) ? Math.max(0, Math.min(100000000, Math.floor(+raw.price_1))) : 0;
+    const p1m = typeof raw.price_1_model === "string" ? raw.price_1_model.trim().slice(0, 40) : "";
+    const def_on = raw.def_on === true;
+    const mdRaw = Math.floor(+raw.min_days || 0);
+    const min_days = isFinite(+raw.min_days) && mdRaw >= 1 && mdRaw <= 90 ? mdRaw : 1;
+
+    return { on: raw.on === true, split_days, price_short, price_long, model_prices, chips, custom,
+             price_1: p1, price_1_model: p1m, rules, def_on, min_days, tiers };
   };
-  const dpV104 = () => N(typeof SITE !== "undefined" && SITE && SITE.real_day_price_v) >= 104
+  const dpV107 = () => N(typeof SITE !== "undefined" && SITE && SITE.real_day_price_v) >= 107
+    || !!(RS.cat && RS.cat.day_price && typeof RS.cat.day_price === "object"
+          && isFinite(+RS.cat.day_price.split_days) && Math.floor(+RS.cat.day_price.split_days) >= 2);
+  const dpV104 = () => dpV107() || N(typeof SITE !== "undefined" && SITE && SITE.real_day_price_v) >= 104
     || !!(RS.cat && (A(RS.cat.models).some(m => m && m.from_day != null)
       || (RS.cat.day_price && typeof RS.cat.day_price === "object" && ("def_on" in RS.cat.day_price || "min_days" in RS.cat.day_price || "tiers" in RS.cat.day_price))));
-  const dpHasCfg = n => !!(n && n.on && (n.price_1 > 0 || n.rules.length > 0 || n.def_on || n.tiers.length > 0));
+  const dpHasCfg = n => !!(n && n.on && (dpIsV107(n) || n.price_1 > 0 || n.rules.length > 0 || n.def_on || n.tiers.length > 0));
   const dpActive = () => {
-    const v4 = dpV104();
-    const strip = n => v4 ? n : { ...n, def_on: false, min_days: 1, tiers: [] };
+    const v7 = dpV107(), v4 = dpV104();
+    const strip = n => {
+      let out = n;
+      if (!v7) out = { ...out, split_days: null, price_short: 0, price_long: 0, model_prices: {}, chips: [], custom: true };
+      if (!v4) out = { ...out, def_on: false, min_days: 1, tiers: [] };
+      return out;
+    };
     const cd = RS.cat && RS.cat.day_price;
     if (cd && typeof cd === "object") {
       const n = strip(dpNorm(cd));
@@ -23555,11 +23594,33 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     return c.rules.find(r => r.model === id && r.days === dy && r.price > 0)
         || c.rules.find(r => !r.model && r.days === dy && r.price > 0) || null;
   };
+  const dpShortDay = (m, cfg) => {
+    const b = Math.max(0, N(m && m.price_day));
+    if (b <= 0) return 0;
+    const c = cfg === undefined ? dpActive() : cfg;
+    if (!c || !c.on || !dpIsV107(c)) return dpEffDay(m, c);
+    const id = String((m && m.id) || "").trim();
+    const mp = id && c.model_prices && c.model_prices[id];
+    if (mp && mp.short > 0) return mp.short;
+    return c.price_short > 0 ? c.price_short : b;
+  };
+  const dpLongDay = (m, cfg) => {
+    const b = Math.max(0, N(m && m.price_day));
+    if (b <= 0) return 0;
+    const c = cfg === undefined ? dpActive() : cfg;
+    if (!c || !c.on || !dpIsV107(c)) return dpEffDay(m, c);
+    const id = String((m && m.id) || "").trim();
+    const mp = id && c.model_prices && c.model_prices[id];
+    if (mp && mp.long > 0) return mp.long;
+    return c.price_long > 0 ? c.price_long : b;
+  };
   const dpEffDay = (m, cfg) => {
     const b = N(m && m.price_day);
     if (b <= 0) return 0;
     const c = cfg === undefined ? dpActive() : cfg;
-    if (!c || !c.on || c.price_1 <= 0) return b;
+    if (!c || !c.on) return b;
+    if (dpIsV107(c)) return dpLongDay(m, c);
+    if (c.price_1 <= 0) return b;
     const id = String((m && m.id) || "").trim();
     return (!c.price_1_model || c.price_1_model === id) ? c.price_1 : b;
   };
@@ -23581,31 +23642,52 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const rawDay = Math.max(0, N(m && m.price_day));
     const mid = String((m && m.id) || "").trim();
     if (!c || !c.on) {
-      return { total: rawDay * dy, perDay: rawDay, kind: "legacy", pct: 0, tierDays: 0, rule: null, err: "", minDays: 1, baseDay: rawDay, baseTotal: rawDay * dy };
+      return { total: rawDay * dy, perDay: rawDay, kind: "legacy", pct: 0, tierDays: 0, rule: null, err: "", minDays: 1, baseDay: rawDay, unitDay: rawDay, splitDays: 0, baseTotal: rawDay * dy };
     }
-    const baseDay = dpEffDay(m, c);
     const rule = dpRuleFor(mid, dy, c);
     const pk = rule ? rule.price : null;
     const tObj = dpTierObj(dy, c);
     const pct = tObj ? tObj.pct : 0;
     const tierDays = tObj ? tObj.days : 0;
+
+    // Chế độ mới v107 (Mốc ngày — có split_days): không còn lỗi REAL_MIN_DAYS
+    if (dpIsV107(c)) {
+      const sd = c.split_days;
+      const sDay = dpShortDay(m, c), lDay = dpLongDay(m, c);
+      if (dy < sd) {
+        const calc = sDay * dy;
+        if (pk !== null) {
+          return { total: pk, perDay: pk / dy, kind: "pkg", pct: 0, tierDays: 0, rule, err: "", minDays: 1, baseDay: sDay, unitDay: sDay, splitDays: sd, baseTotal: calc };
+        }
+        return { total: calc, perDay: sDay, kind: "short", pct: 0, tierDays: 0, rule: null, err: "", minDays: 1, baseDay: sDay, unitDay: sDay, splitDays: sd, baseTotal: calc };
+      }
+      const rawTot = lDay * dy;
+      const calc = dpDisc(rawTot, pct);
+      if (pk !== null && pk <= calc) {
+        return { total: pk, perDay: pk / dy, kind: "pkg", pct: 0, tierDays: 0, rule, err: "", minDays: 1, baseDay: lDay, unitDay: lDay, splitDays: sd, baseTotal: rawTot };
+      }
+      return { total: calc, perDay: calc / dy, kind: "long", pct, tierDays, rule: null, err: "", minDays: 1, baseDay: lDay, unitDay: lDay, splitDays: sd, baseTotal: rawTot };
+    }
+
+    // Nhánh tương thích ngược v104 (thiếu split_days)
+    const baseDay = dpEffDay(m, c);
     const rawTot = baseDay * dy;
     const discTot = dpDisc(rawTot, pct);
     if (c.def_on) {
       const minD = Math.max(1, Math.min(90, Math.floor(N(c.min_days) || 1)));
       const dp = dy >= minD ? discTot : null;
       if (pk === null && dp === null) {
-        return { total: 0, perDay: 0, kind: "def", pct: 0, tierDays: 0, rule: null, err: "REAL_MIN_DAYS:" + minD, minDays: minD, baseDay, baseTotal: rawTot };
+        return { total: 0, perDay: 0, kind: "def", pct: 0, tierDays: 0, rule: null, err: "REAL_MIN_DAYS:" + minD, minDays: minD, baseDay, unitDay: baseDay, splitDays: 0, baseTotal: rawTot };
       }
       if (pk !== null && (dp === null || pk <= dp)) {
-        return { total: pk, perDay: pk / dy, kind: "pkg", pct: 0, tierDays: 0, rule, err: "", minDays: minD, baseDay, baseTotal: rawTot };
+        return { total: pk, perDay: pk / dy, kind: "pkg", pct: 0, tierDays: 0, rule, err: "", minDays: minD, baseDay, unitDay: baseDay, splitDays: 0, baseTotal: rawTot };
       }
-      return { total: dp, perDay: dp / dy, kind: "def", pct, tierDays, rule: null, err: "", minDays: minD, baseDay, baseTotal: rawTot };
+      return { total: dp, perDay: dp / dy, kind: "def", pct, tierDays, rule: null, err: "", minDays: minD, baseDay, unitDay: baseDay, splitDays: 0, baseTotal: rawTot };
     }
     if (pk !== null) {
-      return { total: pk, perDay: pk / dy, kind: "pkg", pct: 0, tierDays: 0, rule, err: "", minDays: 1, baseDay, baseTotal: rawTot };
+      return { total: pk, perDay: pk / dy, kind: "pkg", pct: 0, tierDays: 0, rule, err: "", minDays: 1, baseDay, unitDay: baseDay, splitDays: 0, baseTotal: rawTot };
     }
-    return { total: discTot, perDay: discTot / dy, kind: pct > 0 ? "def" : "legacy", pct, tierDays, rule: null, err: "", minDays: 1, baseDay, baseTotal: rawTot };
+    return { total: discTot, perDay: discTot / dy, kind: pct > 0 ? "def" : "legacy", pct, tierDays, rule: null, err: "", minDays: 1, baseDay, unitDay: baseDay, splitDays: 0, baseTotal: rawTot };
   };
   const dpUnit = (m, d, cfg) => { const u = dpPrice(m, d, cfg); return { ...u, fixed: u.kind === "pkg" }; };
   const dpRulesForModel = (mid, cfg) => {
@@ -23626,8 +23708,15 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const c = cfg === undefined ? dpActive() : cfg;
     if (!c || !c.on) return pday;
     const mx = Math.max(1, Math.min(90, Math.floor(N(maxD || (RS.cat && RS.cat.max_days) || 90))));
-    const base = dpEffDay(m, c);
     const maxPct = dpTierPct(mx, c);
+    if (dpIsV107(c)) {
+      const sDay = dpShortDay(m, c), lDay = dpLongDay(m, c);
+      const cands = [sDay];
+      if (c.split_days <= mx) cands.push(dpDisc(lDay, maxPct));
+      dpRulesForModel(m.id, c).forEach(r => { if (r.days >= 1 && r.days <= mx && r.price > 0) cands.push(r.price / r.days); });
+      return Math.max(100, Math.floor(Math.min(...cands) / 100) * 100);
+    }
+    const base = dpEffDay(m, c);
     const defDay = dpDisc(base, maxPct);
     const cands = [defDay];
     dpRulesForModel(m.id, c).forEach(r => { if (r.days >= 1 && r.price > 0) cands.push(r.price / r.days); });
@@ -23635,18 +23724,19 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   };
   const dpFromMeta = (m, cfg, maxD) => {
     const c = cfg === undefined ? dpActive() : cfg;
-    const baseDay = dpEffDay(m, c);
+    const baseDay = c && dpIsV107(c) ? Math.max(dpShortDay(m, c), dpLongDay(m, c)) : dpEffDay(m, c);
     const fromDay = dpFromDay(m, cfg, maxD);
     if (!c || !c.on || fromDay >= baseDay || baseDay <= 0) return { fromDay, baseDay, saveTag: "", pct: 0, pkgDays: 0 };
     const mx = Math.max(1, Math.min(90, Math.floor(N(maxD || (RS.cat && RS.cat.max_days) || 90))));
     const maxPct = dpTierPct(mx, c);
-    const defDay = dpDisc(baseDay, maxPct);
+    const lBase = dpIsV107(c) ? dpLongDay(m, c) : baseDay;
+    const defDay = dpDisc(lBase, maxPct);
     let bestPkg = null;
     dpRulesForModel(m.id, c).forEach(r => {
-      if (r.days >= 1 && r.price > 0 && (!bestPkg || (r.price / r.days) < (bestPkg.price / bestPkg.days))) bestPkg = r;
+      if (r.days >= 1 && r.days <= mx && r.price > 0 && (!bestPkg || (r.price / r.days) < (bestPkg.price / bestPkg.days))) bestPkg = r;
     });
     const bestPkgDay = bestPkg ? bestPkg.price / bestPkg.days : Infinity;
-    if (maxPct > 0 && defDay <= bestPkgDay) {
+    if (maxPct > 0 && (!dpIsV107(c) || c.split_days <= mx) && defDay <= bestPkgDay) {
       return { fromDay, baseDay, saveTag: `−${maxPct}%`, pct: maxPct, pkgDays: 0 };
     }
     if (bestPkg && bestPkgDay < baseDay) {
@@ -23657,6 +23747,13 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   };
   const dpDaysList = (mid, baseArr, mx, cfg) => {
     const c = cfg === undefined ? dpActive() : cfg;
+    if (c && c.on && dpIsV107(c)) {
+      const ch = A(c.chips).filter(x => x >= 1 && x <= mx);
+      if (ch.length) return ch;
+      const s = new Set(baseArr.filter(x => x >= 1 && x <= mx));
+      dpRulesForModel(mid, c).forEach(r => { if (r.days >= 1 && r.days <= mx) s.add(r.days); });
+      return Array.from(s).sort((a, b) => a - b);
+    }
     const minD = c && c.on && c.def_on ? c.min_days : 1;
     const s = new Set(baseArr.filter(x => x >= minD && x <= mx));
     const pkgDays = new Set();
@@ -23666,10 +23763,28 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     }
     return Array.from(s).sort((a, b) => a - b);
   };
+  const dpCustomOn = cfg => {
+    const c = cfg === undefined ? dpActive() : cfg;
+    return !(c && c.on && dpIsV107(c) && c.custom === false);
+  };
   const dpSummaryHtml = sm => {
     const c = dpActive(); if (!c) return "";
     const ms = models(); if (!ms.length) return "";
     const out = [];
+    if (dpIsV107(c)) {
+      const loShort = Math.min(...ms.map(m => dpShortDay(m, c)).filter(x => x > 0));
+      const loLong = Math.min(...ms.map(m => dpLongDay(m, c)).filter(x => x > 0));
+      if (isFinite(loShort) && isFinite(loLong)) {
+        const txt = L(`Thuê dưới ${c.split_days} ngày: ${fmt(cv(loShort))}/ngày · từ ${c.split_days} ngày: ${fmt(cv(loLong))}/ngày`,
+                      `Under ${c.split_days}d: ${fmt(cv(loShort))}/day · ${c.split_days}d+: ${fmt(cv(loLong))}/day`);
+        out.push(`<span class="rl-dp-tag" style="display:inline-block;font-size:${sm ? "11px" : "11.5px"};font-weight:700;color:var(--ok,#16a34a);background:rgba(22,163,74,.12);border:1px solid rgba(22,163,74,.3);border-radius:10px;padding:2px 8px;margin-top:${sm ? "0" : "2px"};white-space:normal;text-align:left">📅 ${esc(txt)}</span>`);
+      }
+      if (!sm && c.tiers && c.tiers.length) {
+        const tTxt = c.tiers.slice(0, 4).map(tr => `≥${tr.days} ${L("ngày", "d")} −${tr.pct}%`).join(" · ");
+        out.push(`<span class="rl-tier-tag" style="display:inline-block;font-size:11.5px;font-weight:700;color:var(--ok,#16a34a);background:rgba(22,163,74,.12);border:1px solid rgba(22,163,74,.3);border-radius:999px;padding:2px 8px;margin-top:2px">🏷️ ${esc(tTxt)}</span>`);
+      }
+      return out.join(" ");
+    }
     if (c.rules.length) {
       const seen = new Map();
       ms.forEach(m => dpRulesForModel(m.id, c).forEach(r => {
@@ -23703,20 +23818,28 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const candDays = new Set();
     dpRulesForModel(m.id, c).forEach(r => { if (r.days > days && r.days <= Math.min(mx, days + 14)) candDays.add(r.days); });
     A(c.tiers).forEach(tr => { if (tr.days > days && tr.days <= Math.min(mx, days + 14)) candDays.add(tr.days); });
+    if (dpIsV107(c)) {
+      if (c.split_days > days && c.split_days <= Math.min(mx, days + 14)) candDays.add(c.split_days);
+      A(c.chips).forEach(ch => { if (ch > days && ch <= Math.min(mx, days + 14)) candDays.add(ch); });
+    }
     let cheaper = null;
     for (const d2 of Array.from(candDays).sort((a, b) => a - b)) {
       const u2 = dpPrice(m, d2, c);
       if (u2.err) continue;
       const t2 = cv(u2.total * q);
-      if (t2 < curTot && (!cheaper || t2 < cheaper.t2)) cheaper = { d: d2, u: u2, t2, save: curTot - t2 };
+      if (t2 <= curTot && (!cheaper || t2 < cheaper.t2 || (t2 === cheaper.t2 && d2 > cheaper.d))) {
+        cheaper = { d: d2, u: u2, t2, save: curTot - t2 };
+      }
     }
     if (cheaper) {
-      const msg = cheaper.u.kind === "pkg"
-        ? L(`Gói ${cheaper.d} ngày rẻ hơn: chỉ ${fmt(cheaper.t2)} (rẻ hơn ${fmt(cheaper.save)})`, `${cheaper.d}-day package is cheaper: ${fmt(cheaper.t2)} (save ${fmt(cheaper.save)})`)
-        : L(`Thuê ${cheaper.d} ngày rẻ hơn (giảm ${cheaper.u.pct}%): chỉ ${fmt(cheaper.t2)}`, `Rent ${cheaper.d} days for less (${cheaper.u.pct}% off): ${fmt(cheaper.t2)}`);
+      const msg = cheaper.save > 0
+        ? (cheaper.u.kind === "pkg"
+          ? L(`Gói ${cheaper.d} ngày rẻ hơn: chỉ ${fmt(cheaper.t2)} (rẻ hơn ${fmt(cheaper.save)})`, `${cheaper.d}-day package is cheaper: ${fmt(cheaper.t2)} (save ${fmt(cheaper.save)})`)
+          : L(`Thuê ${cheaper.d} ngày rẻ hơn${cheaper.u.pct > 0 ? ` (giảm ${cheaper.u.pct}%)` : ""}: chỉ ${fmt(cheaper.t2)}`, `Rent ${cheaper.d} days for less${cheaper.u.pct > 0 ? ` (${cheaper.u.pct}% off)` : ""}: ${fmt(cheaper.t2)}`))
+        : L(`Thuê ${cheaper.d} ngày bằng giá (${fmt(cheaper.t2)}) mà được thêm ${cheaper.d - days} ngày`, `Rent ${cheaper.d} days for the same price (${fmt(cheaper.t2)}) — +${cheaper.d - days} extra days`);
       return { days: cheaper.d, text: msg, cta: L(`Chọn ${cheaper.d} ngày`, `Pick ${cheaper.d}d`) };
     }
-    const nextTier = A(c.tiers).find(tr => tr.days > days && tr.days <= Math.min(mx, days + 7) && tr.pct > u.pct);
+    const nextTier = A(c.tiers).find(tr => tr.days > days && tr.days <= Math.min(mx, days + 7) && tr.pct > u.pct && (!dpIsV107(c) || tr.days >= c.split_days));
     if (nextTier) {
       const u2 = dpPrice(m, nextTier.days, c);
       if (!u2.err) {
@@ -23728,6 +23851,31 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       }
     }
     return null;
+  };
+  const dpCalcHtml = (u, days, qty, cfg) => {
+    const c = cfg === undefined ? dpActive() : cfg;
+    const qx = qty > 1 ? ` × ${qty} ${L("máy", "phones")}` : "";
+    if (u.err) return "—";
+    if (c && dpIsV107(c)) {
+      if (u.kind === "pkg") {
+        return `${esc(L(`Gói ${days} ngày`, `${days}-day package`))} · ${fmt(cv(u.total))}${qx}`;
+      }
+      if (u.kind === "short") {
+        return `${days} ${L("ngày", "days")} × ${fmt(cv(u.unitDay))} <small style="opacity:.85">(${esc(L(`thuê dưới ${u.splitDays} ngày`, `under ${u.splitDays} days`))})</small>${qx}`;
+      }
+      if (u.pct > 0) {
+        return `${days} ${L("ngày", "days")} × ${fmt(cv(u.unitDay))} − ${u.pct}% <small style="color:var(--ok,#16a34a);font-weight:700">(${esc(L(`thuê từ ${u.tierDays} ngày`, `from ${u.tierDays} days`))})</small>${qx}`;
+      }
+      return `${days} ${L("ngày", "days")} × ${fmt(cv(u.unitDay))} <small style="opacity:.85">(${esc(L(`thuê từ ${u.splitDays} ngày`, `from ${u.splitDays} days`))})</small>${qx}`;
+    }
+    const v4 = dpV104();
+    if (u.kind === "pkg") {
+      return `${fmt(cv(u.total))} <small style="opacity:.85">(${esc(v4 ? L(`Giá gói ${days} ngày`, `${days}-day package`) : L(`giá mặc định ${days} ngày`, `fixed ${days}-day price`))}${v4 ? ` · ≈ ${fmt(cv(Math.round(u.perDay)))}/${L("ngày", "day")}` : ""})</small>${qx}`;
+    }
+    if (u.pct > 0) {
+      return `${fmt(cv(Math.round(u.perDay)))}/${L("ngày", "day")} × ${days} ${L("ngày", "days")}${qx} <small style="color:var(--ok,#16a34a);font-weight:700">(${esc(L(`Đã giảm ${u.pct}% vì thuê ≥ ${u.tierDays} ngày`, `${u.pct}% off for ≥ ${u.tierDays} days`))})</small>`;
+    }
+    return `${fmt(cv(u.perDay))} × ${days} ${L("ngày", "days")}${qx}`;
   };
   const lowDayMeta = () => {
     const ms = models();
@@ -23854,9 +24002,11 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     let mid = (tLock0 && ms.find(x => x.id === tLock0) || ms.find(x => x.id === pre && shown(x) > 0) || ms.find(x => shown(x) > 0) || ms[0]).id, days = 7, qty = 1, nm = "", going = false;
     const m = dlg("rldlg");
     const md = () => ms.find(x => x.id === mid);
-    if (dpPrice(md(), days).err) {
+    {
       const opts0 = dpDaysList(mid, RDAYS, mx).filter(x => !dpPrice(md(), x).err);
-      if (opts0.length) days = opts0[0];
+      if (dpPrice(md(), days).err || (!dpCustomOn() && opts0.length && !opts0.includes(days))) {
+        if (opts0.length) days = opts0[0];
+      }
     }
     const qmax = () => Math.max(1, Math.min(10, isAdmin() ? 10 : N(md().stock) || 1));
     const okD = () => days >= 1 && days <= mx && qty >= 1 && qty <= qmax() && !dpPrice(md(), days).err;
@@ -23926,13 +24076,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       }
       prmChanged("rln"); const pay0 = okD() ? prmPrice("rln", tot) : 0;
       const bu = blueRow("rl-bluebox", "rln", pay0, !okD() || out), pay = pay0 - bu;            // 💎 Blue trừ trước, còn lại trừ số dư
-      const v4 = dpV104();
-      $i("rl-calc").innerHTML = u.err ? "—"
-        : u.kind === "pkg"
-          ? `${fmt(cv(u.total))} <small style="opacity:.85">(${esc(v4 ? L(`Giá gói ${days} ngày`, `${days}-day package`) : L(`giá mặc định ${days} ngày`, `fixed ${days}-day price`))}${v4 ? ` · ≈ ${fmt(cv(Math.round(u.perDay)))}/${L("ngày", "day")}` : ""})</small>${qty > 1 ? ` × ${qty} ${L("máy", "phones")}` : ""}`
-          : u.pct > 0
-            ? `${fmt(cv(Math.round(u.perDay)))}/${L("ngày", "day")} × ${days} ${L("ngày", "days")}${qty > 1 ? ` × ${qty} ${L("máy", "phones")}` : ""} <small style="color:var(--ok,#16a34a);font-weight:700">(${esc(L(`Đã giảm ${u.pct}% vì thuê ≥ ${u.tierDays} ngày`, `${u.pct}% off for ≥ ${u.tierDays} days`))})</small>`
-            : `${fmt(cv(u.perDay))} × ${days} ${L("ngày", "days")}${qty > 1 ? ` × ${qty} ${L("máy", "phones")}` : ""}`;
+      $i("rl-calc").innerHTML = dpCalcHtml(u, days, qty);
       $i("rl-total").innerHTML = okD() ? prmTot(pay, sub0) : "—";
       $i("rl-bal").textContent = fmt(bal);
       $i("rl-err").textContent = out ? RERR.REAL_OUT : minErr ? minErr : !okD() ? L(`Số ngày 1–${mx} · số máy 1–${qmax()}.`, `Days 1–${mx} · phones 1–${qmax()}.`)
@@ -23953,10 +24097,16 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         const so = !shown(x), dis = notAllowed || (so && !isAdmin()), on = x.id === mid, qb = typeof qdBest === "function" ? qdBest("real") : null;
         const pMeta = dpFromMeta(x);
         const pDay = typeof qdLow === "function" ? qdLow(cv(pMeta.fromDay || dpEffDay(x)), "real") : cv(pMeta.fromDay || dpEffDay(x));
+        const dpC = dpActive();
+        const isV7 = dpIsV107(dpC);
         const fxList = dpRulesForModel(x.id);
         const fxTag = !isTest && !dpV104() && fxList.length ? ` · ${fxList[0].days}${L("n", "d")}: ${fmt(cv(fxList[0].price))}` : "";
         const saveTag = !isTest && dpV104() && pMeta.saveTag ? ` (${pMeta.saveTag})` : "";
-        const pTxt = isTest && t && !notAllowed ? `${fmt(testPriceOf(t))}/${L(`${testHoursOf(t)} giờ thử`, `${testHoursOf(t)}h trial`)}` : `${dpV104() ? L("chỉ từ ", "from ") : qb ? L("từ ", "from ") : ""}${fmt(pDay)}/${L("ngày", "day")}${saveTag}${fxTag}`;
+        const splitSub = !isTest && isV7
+          ? ` · ${L(`Thuê dưới ${dpC.split_days} ngày: ${fmt(cv(dpShortDay(x, dpC)))}/ngày · từ ${dpC.split_days} ngày: ${fmt(cv(dpLongDay(x, dpC)))}/ngày`,
+                    `Under ${dpC.split_days}d: ${fmt(cv(dpShortDay(x, dpC)))}/day · ${dpC.split_days}d+: ${fmt(cv(dpLongDay(x, dpC)))}/day`)}`
+          : "";
+        const pTxt = isTest && t && !notAllowed ? `${fmt(testPriceOf(t))}/${L(`${testHoursOf(t)} giờ thử`, `${testHoursOf(t)}h trial`)}` : `${dpV104() ? L("chỉ từ ", "from ") : qb ? L("từ ", "from ") : ""}${fmt(pDay)}/${L("ngày", "day")}${saveTag}${splitSub}${fxTag}`;
         const h = [`Android ${x.android}`, `${N(x.ram)}GB RAM`, pTxt, notAllowed ? L("Không áp dụng thử", "Not in trial") : so ? L("Hết máy", "Sold out") : L(`Còn ${shown(x)} máy`, `${shown(x)} left`)];
         return `<button type="button" data-rlm="${esc(x.id)}" class="${on ? "on" : ""}${so || notAllowed ? " off" : ""}" aria-pressed="${on}"${dis ? " disabled" : ""}${notAllowed ? ' style="opacity:.42"' : ""}>`
           + `<span class="av-name"><em>${esc(x.name)}</em></span><small class="av-h">${esc(h[2])} · ${esc(h[3])}<span class="av-h2"> · ${esc(h[0])} · ${esc(h[1])}</span></small><i class="av-ck" aria-hidden="true">✓</i></button>`;
@@ -23989,19 +24139,26 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <div class="cpstep" id="rl-s3"><div class="cps"><span class="cps-n" aria-hidden="true">2</span><span class="cps-t"><b>${isTest ? L("Thuê thử", "Trial rental") : L("Số ngày &amp; số máy", "Days &amp; phones")}</b></span></div>
         <div class="cpgrid cp2">
           <div class="cpf"${isTest ? " hidden" : ""}><label class="cpl" for="rl-days">${L("Số ngày thuê", "Rental days")}</label><div class="amts">${(() => {
-            const c = dpActive(), v4 = dpV104();
-            return dpDaysList(mid, RDAYS, mx).map(x => {
+            const c = dpActive(), v4 = dpV104(), v7 = dpIsV107(c);
+            return dpDaysList(mid, RDAYS, mx, c).map(x => {
               const u = dpPrice(d, x, c); if (u.err) return "";
-              const showP = v4 || u.kind === "pkg" || u.pct > 0;
-              const ttl = u.kind === "pkg" ? L(`Giá gói ${x} ngày: ${fmt(cv(u.total))}`, `${x}-day package: ${fmt(cv(u.total))}`)
+              const showP = v7 || v4 || u.kind === "pkg" || u.pct > 0;
+              const badge = u.kind === "pkg" && v7
+                ? ` <span style="display:inline-block;background:var(--ok,#16a34a);color:#fff;border-radius:999px;padding:0 5px;font-size:9.5px;margin-left:2px">${esc(L("gói", "pkg"))}</span>`
+                : u.pct > 0
+                  ? ` <span style="display:inline-block;background:var(--ok,#16a34a);color:#fff;border-radius:999px;padding:0 5px;font-size:9.5px;margin-left:2px">−${u.pct}%</span>`
+                  : "";
+              const ttl = u.kind === "pkg" ? L(`Gói ${x} ngày: ${fmt(cv(u.total))}`, `${x}-day package: ${fmt(cv(u.total))}`)
                 : u.pct > 0 ? L(`${x} ngày giảm ${u.pct}%: ${fmt(cv(u.total))}`, `${x} days (${u.pct}% off): ${fmt(cv(u.total))}`) : "";
-              return `<button type="button" data-rld="${x}" class="${x === days ? "on" : ""}"${ttl ? ` title="${esc(ttl)}"` : ""}>${x} ${L("ngày", x > 1 ? "days" : "day")}${showP ? `<small style="display:block;font-size:10.5px;font-weight:700;opacity:.92;line-height:1.2;margin-top:2px">${esc(fmt(cv(u.total)))}${u.pct > 0 ? ` <span style="display:inline-block;background:var(--ok,#16a34a);color:#fff;border-radius:999px;padding:0 5px;font-size:9.5px;margin-left:2px">−${u.pct}%</span>` : ""}</small>` : ""}</button>`;
+              return `<button type="button" data-rld="${x}" class="${x === days ? "on" : ""}"${ttl ? ` title="${esc(ttl)}"` : ""}>${x} ${L("ngày", x > 1 ? "days" : "day")}${showP ? `<small style="display:block;font-size:10.5px;font-weight:700;opacity:.92;line-height:1.2;margin-top:2px">${esc(fmt(cv(u.total)))}${badge}</small>` : ""}</button>`;
             }).join("");
           })()}</div>
             ${(() => {
-              const c = dpActive(), minIn = c && c.def_on ? c.min_days : 1;
+              const c = dpActive();
+              if (!dpCustomOn(c)) return "";
+              const minIn = c && !dpIsV107(c) && c.def_on ? c.min_days : 1;
               const ph = minIn > 1 ? L(`Hoặc tự nhập số ngày (từ ${minIn}–${mx} ngày)`, `Or type days (${minIn}–${mx} days)`) : L(`Hoặc tự nhập số ngày (1–${mx})`, `Or type the days (1–${mx})`);
-              return `<input class="in cpx" id="rl-days" type="number" min="${minIn}" max="${mx}" step="1" inputmode="numeric" placeholder="${esc(ph)}"${dpDaysList(mid, RDAYS, mx).includes(days) ? "" : ` value="${days}"`}>`;
+              return `<input class="in cpx" id="rl-days" type="number" min="${minIn}" max="${mx}" step="1" inputmode="numeric" placeholder="${esc(ph)}"${dpDaysList(mid, RDAYS, mx, c).includes(days) ? "" : ` value="${days}"`}>`;
             })()}</div>
           <div class="cpf"${isTest ? " hidden" : ""}><label class="cpl" for="rl-qty">${L("Số lượng máy (cùng mẫu)", "Phones (same model)")}</label><div class="amts">${QTYS.filter(x => x <= qmax()).map(x => `<button type="button" data-rlq="${x}" class="${x === qty ? "on" : ""}">${x} ${L("máy", x > 1 ? "phones" : "phone")}</button>`).join("")}</div>
             ${qmax() > 1 ? `<input class="in cpx" id="rl-qty" type="number" min="1" max="${qmax()}" step="1" inputmode="numeric" placeholder="${esc(L(`Hoặc tự nhập số máy, tối đa ${qmax()}`, `Or type how many, up to ${qmax()}`))}"${QTYS.includes(qty) ? "" : ` value="${qty}"`}>` : `<div class="hint">${out ? "" : L("Mẫu này chỉ còn 1 máy rảnh.", "Only 1 phone of this model is free.")}</div>`}</div>
@@ -24026,7 +24183,13 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         </div>
         </div></div>`;
       if ($i("rl-test-sw")) $i("rl-test-sw").onchange = () => { isTest = !!$i("rl-test-sw").checked; const tt = testOf(); if (isTest && tt && tt.model && ms.some(x => x.id === tt.model)) mid = tt.model; draw(); };
-      m.querySelectorAll("[data-rlm]").forEach(b => b.onclick = () => { if (lockMid && b.dataset.rlm !== lockMid) return; mid = b.dataset.rlm; draw(); });
+      m.querySelectorAll("[data-rlm]").forEach(b => b.onclick = () => {
+        if (lockMid && b.dataset.rlm !== lockMid) return;
+        mid = b.dataset.rlm;
+        const opts = dpDaysList(mid, RDAYS, mx).filter(x => !dpPrice(md(), x).err);
+        if (!dpCustomOn() && opts.length && !opts.includes(days)) days = opts[0];
+        draw();
+      });
       m.querySelectorAll("[data-rld]").forEach(b => b.onclick = () => { days = +b.dataset.rld; draw(); });
       m.querySelectorAll("[data-rlq]").forEach(b => b.onclick = () => { qty = +b.dataset.rlq; draw(); });
       if ($i("rl-days")) {
@@ -24115,9 +24278,11 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (!per) return toast(RERR.REAL_NO_PRICE, 1);
     const mx = Math.max(1, Math.min(90, N(RS.cat && RS.cat.max_days) || 90));
     let days = 7, going = false; const m = dlg("rlrdlg");
-    if (dpPrice(md, days).err) {
+    {
       const opts0 = dpDaysList(p.real_model, DAYS, mx).filter(x => !dpPrice(md, x).err);
-      if (opts0.length) days = opts0[0];
+      if (dpPrice(md, days).err || (!dpCustomOn() && opts0.length && !opts0.includes(days))) {
+        if (opts0.length) days = opts0[0];
+      }
     }
     const okD = () => days >= 1 && days <= mx && !dpPrice(md, days).err;
     const sum = () => {
@@ -24127,13 +24292,15 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       const tot = okD() ? cv(u.total) : 0, bal = N(profile && profile.balance);
       prmChanged("rlr"); const pay0 = okD() ? prmPrice("rlr", tot) : 0;
       const bu = blueRow("rlr-bluebox", "rlr", pay0, !okD()), pay = pay0 - bu;
-      const v4 = dpV104();
-      if ($i("rlr-unit")) $i("rlr-unit").innerHTML = u.err ? "—"
-        : u.kind === "pkg"
-          ? `${fmt(cv(u.total))} (${esc(v4 ? L(`Giá gói ${days} ngày`, `${days}-day package`) : L(`giá mặc định ${days} ngày`, `fixed ${days}-day price`))}${v4 ? ` · ≈ ${fmt(cv(Math.round(u.perDay)))}/${L("ngày", "day")}` : ""})`
-          : u.pct > 0
-            ? `${fmt(cv(Math.round(u.perDay)))} / ${L("ngày", "day")} <small style="color:var(--ok,#16a34a);font-weight:700">(${esc(L(`Đã giảm ${u.pct}% vì thuê ≥ ${u.tierDays} ngày`, `${u.pct}% off for ≥ ${u.tierDays} days`))})</small>`
-            : `${fmt(cv(u.perDay))} / ${L("ngày", "day")}`;
+      const cNow = dpActive(), v4 = dpV104();
+      if ($i("rlr-unit")) $i("rlr-unit").innerHTML = cNow && dpIsV107(cNow)
+        ? dpCalcHtml(u, days, 1, cNow)
+        : u.err ? "—"
+          : u.kind === "pkg"
+            ? `${fmt(cv(u.total))} (${esc(v4 ? L(`Giá gói ${days} ngày`, `${days}-day package`) : L(`giá mặc định ${days} ngày`, `fixed ${days}-day price`))}${v4 ? ` · ≈ ${fmt(cv(Math.round(u.perDay)))}/${L("ngày", "day")}` : ""})`
+            : u.pct > 0
+              ? `${fmt(cv(Math.round(u.perDay)))} / ${L("ngày", "day")} <small style="color:var(--ok,#16a34a);font-weight:700">(${esc(L(`Đã giảm ${u.pct}% vì thuê ≥ ${u.tierDays} ngày`, `${u.pct}% off for ≥ ${u.tierDays} days`))})</small>`
+              : `${fmt(cv(u.perDay))} / ${L("ngày", "day")}`;
       const hel = $i("rlr-dp-hint");
       if (hel) {
         const up = okD() ? dpUpsellHint(md, days, mx, 1) : null;
@@ -24172,19 +24339,26 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       <div class="hint">📱 <b>${esc(p.name)}</b> · ${esc(mName(p.real_model))}${p.expires_at ? ` · ${L("hết hạn", "expires")} ${new Date(p.expires_at).toLocaleString(LANG === "en" ? "en-GB" : "vi-VN")}` : ""}</div>
       <label>${L("Gia hạn thêm", "Add")}</label>
       <div class="upchips">${(() => {
-        const c = dpActive(), v4 = dpV104();
-        return dpDaysList(p.real_model, DAYS, mx).map(d => {
+        const c = dpActive(), v4 = dpV104(), v7 = dpIsV107(c);
+        return dpDaysList(p.real_model, DAYS, mx, c).map(d => {
           const u = dpPrice(md, d, c); if (u.err) return "";
-          const showP = v4 || u.kind === "pkg" || u.pct > 0;
-          return `<button type="button" data-rld="${d}" class="${d === days ? "on" : ""}">${d} ${L("ngày", "days")}${showP ? ` · ${esc(fmt(cv(u.total)))}` : ""}${u.pct > 0 ? ` <span style="display:inline-block;background:var(--ok,#16a34a);color:#fff;border-radius:999px;padding:0 5px;font-size:10px;margin-left:2px">−${u.pct}%</span>` : ""}</button>`;
+          const showP = v7 || v4 || u.kind === "pkg" || u.pct > 0;
+          const badge = u.kind === "pkg" && v7
+            ? ` <span style="display:inline-block;background:var(--ok,#16a34a);color:#fff;border-radius:999px;padding:0 5px;font-size:10px;margin-left:2px">${esc(L("gói", "pkg"))}</span>`
+            : u.pct > 0
+              ? ` <span style="display:inline-block;background:var(--ok,#16a34a);color:#fff;border-radius:999px;padding:0 5px;font-size:10px;margin-left:2px">−${u.pct}%</span>`
+              : "";
+          return `<button type="button" data-rld="${d}" class="${d === days ? "on" : ""}">${d} ${L("ngày", "days")}${showP ? ` · ${esc(fmt(cv(u.total)))}` : ""}${badge}</button>`;
         }).join("");
       })()}</div>
       ${(() => {
-        const c = dpActive(), minIn = c && c.def_on ? c.min_days : 1;
+        const c = dpActive();
+        if (!dpCustomOn(c)) return "";
+        const minIn = c && !dpIsV107(c) && c.def_on ? c.min_days : 1;
         const ph = minIn > 1 ? L(`Hoặc tự nhập số ngày (từ ${minIn}–${mx} ngày)`, `Or type days (${minIn}–${mx} days)`) : L(`Hoặc tự nhập số ngày (1–${mx})`, `Or type the number of days (1–${mx})`);
         return `<input class="in" id="rlr-x" type="number" min="${minIn}" max="${mx}" step="1" inputmode="numeric" placeholder="${esc(ph)}">`;
       })()}
-      <div class="sum"><span>${L("Đơn giá", "Price")}</span><span id="rlr-unit">${fmt(cv(per))} / ${L("ngày", "day")}</span></div>
+      <div class="sum"><span>${dpIsV107(dpActive()) ? L("Cách tính", "Price") : L("Đơn giá", "Price")}</span><span id="rlr-unit">${fmt(cv(per))} / ${L("ngày", "day")}</span></div>
       <div id="rlr-dp-hint" hidden></div>
       ${prmRowHtml("rlr")}
       <div class="bluepay" id="rlr-bluebox" hidden></div>
@@ -24193,8 +24367,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       <div class="hint">${L("Cộng thêm vào hạn đang có (máy giữ nguyên app, dữ liệu).", "Added to the current expiry (apps and data kept).")}</div>
       <div class="err" id="rlr-err"></div>
       <div class="row2"><button class="btn ghost" type="button" data-rlx>${L("Đóng", "Close")}</button><button class="btn" type="button" id="rlr-go"></button></div></div>`;
-    m.querySelectorAll("[data-rld]").forEach(b => b.onclick = () => { days = +b.dataset.rld; $i("rlr-x").value = ""; m.querySelectorAll("[data-rld]").forEach(x => x.classList.toggle("on", x === b)); sum(); });
-    $i("rlr-x").oninput = () => { const v = parseInt($i("rlr-x").value, 10); if (v > 0) { days = v; m.querySelectorAll("[data-rld]").forEach(x => x.classList.toggle("on", +x.dataset.rld === v)); } sum(); };
+    m.querySelectorAll("[data-rld]").forEach(b => b.onclick = () => { days = +b.dataset.rld; if ($i("rlr-x")) $i("rlr-x").value = ""; m.querySelectorAll("[data-rld]").forEach(x => x.classList.toggle("on", x === b)); sum(); });
+    if ($i("rlr-x")) $i("rlr-x").oninput = () => { const v = parseInt($i("rlr-x").value, 10); if (v > 0) { days = v; m.querySelectorAll("[data-rld]").forEach(x => x.classList.toggle("on", +x.dataset.rld === v)); } sum(); };
     $i("rlr-go").onclick = () => busy($i("rlr-go"), go);
     prmShow("rlr"); sum(); m.hidden = false;
     if (profile && typeof BLUE !== "undefined" && !BLUE) blueLoad().then(() => { try { if (!m.hidden) sum(); } catch (e) {} });
@@ -24281,12 +24455,12 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const { data, error } = await sb.rpc("admin_real_state");
     if (error) { box.innerHTML = /admin_real_state|schema cache|Could not find/i.test(error.message || "") ? `<div class="hint">⚠️ Chưa chạy <b>SQL v70</b> (BlueReal — máy thật) trên Supabase — chạy xong bấm làm mới.</div>` : `<div class="hint">${esc(errMsg(error))}</div>`; return; }
     RS.adm = data;
-    if (!dpReady() || !dpV104Ready() || !rtReady()) {
+    if (!dpReady() || !dpV104Ready() || !dpV107Ready() || !rtReady()) {
       try {
         const q = await sb.from("settings").select("data").eq("id", 1).maybeSingle();
         if (q && !q.error && q.data && q.data.data && typeof q.data.data === "object") SITE = { ...DEF_SITE, ...q.data.data };
       } catch (e) {}
-      if (!dpReady() || !dpV104Ready()) try { await cat(true); } catch (e) {}
+      if (!dpReady() || !dpV104Ready() || !dpV107Ready()) try { await cat(true); } catch (e) {}
     }
     if (!(typeof NODES !== "undefined" && A(NODES).length) && !RLK.nodes.length) {      // chưa mở tab Máy chủ → tự đọc danh sách máy chủ (tên + địa chỉ)
       try { const q = await sb.from("cloud_nodes").select("id,name,engine,metrics"); if (q && Array.isArray(q.data)) RLK.nodes = q.data; } catch (e) {}
@@ -24587,11 +24761,44 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     };
   };
   const rtReady = () => N(typeof SITE !== "undefined" && SITE && SITE.real_test_v) >= 99;
-  // 16/12 · #199 (SQL v101) + 17/12 · #239 (SQL v104): Giá theo ngày & giá mặc định máy thật (settings.data.real_day_price)
+  // 16/12 · #199 (SQL v101) + 17/12 · #239 (SQL v104) + 17/12 · #246 (SQL v107): Giá theo mốc ngày máy thật (settings.data.real_day_price)
   const dpRaw = () => { const c = typeof SITE !== "undefined" && SITE && SITE.real_day_price; return c && typeof c === "object" ? c : {}; };
   const dpAdmCfg = () => dpNorm(dpRaw());
+  const dpAdmPrefill = maxD => {
+    const raw = dpRaw();
+    const mx = Math.max(1, Math.min(90, Math.floor(N(maxD || (RS.adm && RS.adm.max_days) || (RS.cat && RS.cat.max_days) || 90))));
+    const n = dpNorm(raw, mx);
+    if (dpIsV107(n)) {
+      const defChips = [1, 3, 7, 15, 30, 60, 90].filter(x => x <= mx);
+      return { ...n, chips: n.chips.length ? n.chips : defChips, migrated: false };
+    }
+    const hadOld = !!(raw && typeof raw === "object" && (raw.on || raw.price_1 || raw.def_on || A(raw.rules).length || A(raw.tiers).length));
+    const split_days = hadOld ? (n.def_on && n.min_days >= 2 && n.min_days <= 365 ? n.min_days : 7) : 15;
+    const price_short = 0;
+    const price_long = !n.price_1_model ? Math.min(10000000, n.price_1) : 0;
+    const model_prices = {};
+    if (n.price_1_model && n.price_1 > 0) {
+      model_prices[n.price_1_model] = { short: 0, long: Math.min(10000000, n.price_1) };
+    }
+    const chipSet = new Set([1, 3, 7, 15, 30, 60, 90].filter(x => x <= mx));
+    n.rules.forEach(r => { if (r.days >= 1 && r.days <= mx) chipSet.add(r.days); });
+    const chips = Array.from(chipSet).sort((a, b) => a - b).slice(0, 10);
+    return {
+      on: n.on,
+      split_days,
+      price_short,
+      price_long,
+      model_prices,
+      tiers: n.tiers,
+      rules: n.rules,
+      chips,
+      custom: true,
+      migrated: hadOld
+    };
+  };
   const dpReady = () => N(typeof SITE !== "undefined" && SITE && SITE.real_day_price_v) >= 101 || !!(RS.cat && RS.cat.day_price && typeof RS.cat.day_price === "object");
   const dpV104Ready = () => N(typeof SITE !== "undefined" && SITE && SITE.real_day_price_v) >= 104 || !!(RS.cat && A(RS.cat.models).some(m => m && m.from_day != null));
+  const dpV107Ready = () => N(typeof SITE !== "undefined" && SITE && SITE.real_day_price_v) >= 107 || !!(RS.cat && RS.cat.day_price && typeof RS.cat.day_price === "object" && isFinite(+RS.cat.day_price.split_days) && Math.floor(+RS.cat.day_price.split_days) >= 2);
   // 14/12l · #169: chọn nhiều máy thật + tích sẵn cài đặt chạy hàng loạt + thu hồi tự làm trắng + cộng ngày + doanh thu bán thật
   const RLSEL = new Set();
   const RLB = { busy: false, msg: "", last: "", acts: { lock: false, prep: false, wipe: false, pif: false, check: false, root: false, lan: false, reclaim: false }, status: "" };
@@ -24807,8 +25014,14 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         return `<div class="rl-todo-item"><span><b>${esc(m.name || m.id)}</b> · <span class="hint">chưa mở bán</span></span><span class="hint">còn ${N(m.stock)} máy</span></div>`;
       }
       const rs = dp && dp.on && typeof dpRulesForModel === "function" ? dpRulesForModel(m.id, dp) : [];
-      const p1Over = dp && dp.on && dp.price_1 > 0 && (!dp.price_1_model || dp.price_1_model === m.id) ? `Giá 1 ngày: ${vnd(dp.price_1)}` : "";
-      const dpParts = [p1Over, ...rs.map(r => `📅 ${r.days} ngày: ${vnd(r.price)}`)].filter(Boolean);
+      const dpParts = [];
+      if (dp && dp.on && dpIsV107(dp)) {
+        dpParts.push(`Dưới ${dp.split_days} ngày: ${vnd(dpShortDay(m, dp))}/ngày · từ ${dp.split_days} ngày: ${vnd(dpLongDay(m, dp))}/ngày`);
+        dpParts.push(`chỉ từ ${vnd(dpFromDay(m, dp))}/ngày`);
+      } else if (dp && dp.on && dp.price_1 > 0 && (!dp.price_1_model || dp.price_1_model === m.id)) {
+        dpParts.push(`Giá 1 ngày: ${vnd(dp.price_1)}`);
+      }
+      rs.forEach(r => dpParts.push(`📅 ${r.days} ngày: ${vnd(r.price)}`));
       return `<div class="rl-todo-item"><div><b>${esc(m.name || m.id)}</b> · <b>${vnd(pDay)}</b> / ngày · <span class="hint">≈ ${vnd(pDay * 30)} / 30 ngày</span> · còn <b>${N(m.stock)}</b> máy${dpParts.length ? `<div class="hint" style="color:var(--ok,#16a34a);font-weight:700;margin-top:2px">${esc(dpParts.join(" · "))}</div>` : ""}</div></div>`;
     }).join("");
     const rtLine = rt && rt.on
@@ -25442,18 +25655,28 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const rt = rtCfg();
     const rtModOpt = `<option value="">Mọi mẫu</option>` + mOpt(rt.model) + (rt.model && !ms.some(m => m.id === rt.model) ? `<option value="${esc(rt.model)}" selected>${esc(rt.model)}</option>` : "");
     const dp = dpAdmCfg();
-    const dpFirst = dp.rules[0] || { model: dp.price_1_model || "", days: "", price: "" };
-    const dpExtra = dp.rules.slice(1);
-    const dpModOpt = sel => `<option value="">Mọi mẫu</option>` + mOpt(sel) + (sel && !ms.some(m => m.id === sel) ? `<option value="${esc(sel)}" selected>${esc(sel)}</option>` : "");
-    const dpExtraRow = r => `<div class="f rla-dp-row" data-dprow="1" style="grid-template-columns:1.2fr 1fr 1.2fr auto;align-items:end;gap:8px;margin-top:6px">
-      <label>Mẫu máy<select class="in" data-dpk="model">${dpModOpt(r.model || "")}</select></label>
-      <label>Số ngày (1–90)<input class="in" data-dpk="days" type="number" min="1" max="90" step="1" inputmode="numeric" placeholder="VD 7" value="${r.days || ""}"></label>
-      <label>Giá gói (đ)<input class="in" data-dpk="price" type="number" min="0" step="1000" inputmode="numeric" placeholder="VD 45000" value="${r.price || ""}"></label>
-      <button class="btn ghost sm" type="button" data-dpdel="1" title="Xoá gói này">✕</button></div>`;
-    const dpTierRow = tr => `<div class="f rla-dp-trow" data-dptier="1" style="grid-template-columns:1fr 1fr auto;align-items:end;gap:8px;margin-top:6px">
-      <label>Mua từ (2–365 ngày)<input class="in" data-dptk="days" type="number" min="2" max="365" step="1" inputmode="numeric" placeholder="VD 10" value="${tr.days || ""}"></label>
-      <label>Giảm (1–70 %)<input class="in" data-dptk="pct" type="number" min="1" max="70" step="1" inputmode="numeric" placeholder="VD 10" value="${tr.pct || ""}"></label>
-      <button class="btn ghost sm" type="button" data-dptdel="1" title="Xoá bậc này">✕</button></div>`;
+    const dpMaxD = Math.max(1, Math.min(90, N(d.max_days) || 90));
+    const dpf = dpAdmPrefill(dpMaxD);
+    const dpModOpt = sel => `<option value="">Tất cả mẫu</option>` + mOpt(sel) + (sel && !ms.some(m => m.id === sel) ? `<option value="${esc(sel)}" selected>${esc(sel)}</option>` : "");
+    const dpRuleRow = r => `<div class="rla-dp-row" data-dprow="1" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;padding:6px 8px;border:1px solid var(--line,rgba(120,150,210,.22));border-radius:8px">
+      <input class="in" data-dpk="days" type="number" min="1" max="90" step="1" inputmode="numeric" placeholder="VD 1" value="${r.days || ""}" style="width:74px" aria-label="Số ngày gói">
+      <span style="font-size:13px;font-weight:600">ngày =</span>
+      <input class="in" data-dpk="price" type="number" min="0" step="1000" inputmode="numeric" placeholder="VD 20000" value="${r.price || ""}" style="width:118px" aria-label="Giá gói (đ)">
+      <span style="font-size:13px;font-weight:600">đ</span>
+      <select class="in" data-dpk="model" style="width:auto;min-width:125px" aria-label="Mẫu áp dụng">${dpModOpt(r.model || "")}</select>
+      <button class="btn ghost sm" type="button" data-dpdel="1" title="Xoá gói này" style="margin-left:auto">✕</button></div>`;
+    const dpTierRow = tr => `<div class="rla-dp-trow" data-dptier="1" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;padding:6px 8px;border:1px solid var(--line,rgba(120,150,210,.22));border-radius:8px">
+      <span style="font-size:13px;font-weight:600">Từ</span>
+      <input class="in" data-dptk="days" type="number" min="2" max="365" step="1" inputmode="numeric" placeholder="30" value="${tr.days || ""}" style="width:78px" aria-label="Số ngày bậc giảm">
+      <span style="font-size:13px;font-weight:600">ngày giảm</span>
+      <input class="in" data-dptk="pct" type="number" min="1" max="70" step="1" inputmode="numeric" placeholder="5" value="${tr.pct || ""}" style="width:70px" aria-label="Phần trăm giảm">
+      <span style="font-size:13px;font-weight:600">%</span>
+      <button class="btn ghost sm" type="button" data-dptdel="1" title="Xoá bậc này" style="margin-left:auto">✕</button></div>`;
+    const dpOrigPh = (() => {
+      const ps = ms.filter(m => N(m.price_day) > 0).map(m => `${m.name}: ${vnd(N(m.price_day))}`);
+      return ps.length ? `Trống = giá gốc (${ps.slice(0, 2).join(", ")})` : "Trống = giá gốc của mẫu";
+    })();
+    const dpHasMp = Object.keys(dpf.model_prices || {}).length > 0;
     const need = dv.filter(x => x.status === "maint").length;
     const bd = $i("real-badge"); if (bd) { bd.hidden = !need; bd.textContent = need || ""; }
     const freeCntAll = dv.filter(x => !x.phone_id).length, rentCntAll = dv.filter(x => !!x.phone_id).length;
@@ -25506,7 +25729,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         </div>
         <div id="rl-hist-body"></div>
       </div>
-      <div class="gpubox" id="rl-sec-cfg">
+      <div class="gpubox" id="rl-sec-cfg" style="min-width:0;max-width:100%">
       <div class="gph"><h3 style="margin:0">💲 Giá bán &amp; cho thuê máy thật</h3></div>
       <div class="f" style="grid-template-columns:2fr 1fr auto;align-items:end;margin-top:10px">
         <label>Tên sản phẩm (khách thấy)<input class="in" id="rla-name" maxlength="40" value="${esc(d.name || "BlueReal")}"></label>
@@ -25533,41 +25756,82 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <div id="rla-t-pv" style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"></div>
         <div class="hint" id="rla-t-cnt" style="margin-top:4px" hidden></div>
       </div>
-      <div id="rla-dp-box" style="margin-top:10px;padding:12px 14px;border:1px solid var(--line,rgba(120,150,210,.25));border-radius:12px">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px">
-          <h3 style="margin:0">📅 Giá theo ngày &amp; Giá mặc định</h3>
-          <label class="mtrow"><span class="sw bl"><input type="checkbox" id="rla-dp-on"${dp.on ? " checked" : ""}><i></i></span><span><b>Đang áp dụng</b><small>Gạt là lưu ngay</small></span></label>
+      <div id="rla-dp-box" style="margin-top:10px;padding:14px;border:1px solid var(--line,rgba(120,150,210,.28));border-radius:12px;min-width:0;max-width:100%;box-sizing:border-box">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:4px">
+          <h3 style="margin:0;font-size:17px">📅 Giá theo số ngày (Mốc ngày)</h3>
+          <label class="mtrow" style="margin:0"><span class="sw bl"><input type="checkbox" id="rla-dp-on"${dpf.on ? " checked" : ""}><i></i></span><span><b style="font-size:14.5px">Tính giá theo số ngày</b><small>Bật để áp dụng bảng giá theo mốc ngày &amp; nút chọn ngày cho khách</small></span></label>
         </div>
-        <div id="rla-dp-warn-slot">${dpReady() ? "" : `<div class="hint" id="rla-dp-warn" style="color:var(--warn,#d97706);background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.35);border-radius:8px;padding:6px 10px;margin:6px 0">⚠️ Cần chạy SQL v104 (bao gồm v101) trên Supabase trước — khách vẫn tính theo giá / ngày cũ cho đến khi chạy SQL.</div>`}</div>
-        <div style="padding:10px 12px;border-radius:10px;background:rgba(120,150,210,.07);border:1px solid var(--line,rgba(120,150,210,.2));margin:8px 0">
-          <label class="mtrow" style="margin-bottom:8px"><span class="sw bl"><input type="checkbox" id="rla-dp-defon"${dp.def_on ? " checked" : ""}><i></i></span><span><b>Bật giá mặc định × số ngày khách nhập</b><small>Khi bật: hệ thống tự lấy giá RẺ HƠN giữa Gói lẻ và Giá mặc định × số ngày (áp bậc giảm + bán từ N ngày)</small></span></label>
-          <div class="f" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));align-items:end;gap:8px">
-            <label>Giá mặc định / ngày (đ)<input class="in" id="rla-dp-p1" type="number" min="0" step="100" inputmode="numeric" placeholder="Trống = theo mẫu" value="${dp.price_1 > 0 ? dp.price_1 : ""}"></label>
-            <label>Bán từ (ngày · 1–90)<input class="in" id="rla-dp-mindays" type="number" min="1" max="90" step="1" inputmode="numeric" placeholder="VD 10" value="${dp.min_days || 1}"></label>
+        <div id="rla-dp-warn-slot">${dpV107Ready() ? "" : `<div class="hint" id="rla-dp-warn" style="color:var(--warn,#d97706);background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.35);border-radius:8px;padding:7px 10px;margin:8px 0">⚠️ Cần chạy <b>SQL v107</b> trên Supabase trước — chế độ Mốc ngày &amp; nút số ngày chưa có hiệu lực cho khách.</div>`}</div>
+        ${dpf.migrated ? `<div class="hint" id="rla-dp-mig" style="color:var(--ok,#16a34a);background:rgba(22,163,74,.1);border:1px solid rgba(22,163,74,.32);border-radius:8px;padding:7px 10px;margin:8px 0">💡 Đã tự điền sẵn từ cấu hình cũ — kiểm tra bảng xem trước bên dưới rồi bấm <b>💾 Lưu</b>.</div>` : ""}
+
+        <div style="padding:12px;border-radius:10px;background:rgba(120,150,210,.07);border:1px solid var(--line,rgba(120,150,210,.22));margin-top:10px;min-width:0">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <label style="display:inline-flex;align-items:center;gap:8px;margin:0;font-size:15px;font-weight:700">Mốc ngày
+              <input class="in" id="rla-dp-split" type="number" min="2" max="365" step="1" inputmode="numeric" value="${dpf.split_days}" style="width:86px;font-size:16px;font-weight:700;text-align:center">
+              <span style="font-weight:600">ngày</span>
+            </label>
+            <span class="hint" style="margin:0">Thuê ngắn hơn mốc tính 1 giá, từ mốc trở lên tính giá mặc định (không chặn số ngày).</span>
           </div>
-          <div style="margin-top:10px">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-              <b style="font-size:13px">🏷️ Mua từ … ngày → giảm … %</b>
-              <button class="btn ghost sm" type="button" id="rla-dp-tier-add">➕ Thêm bậc giảm</button>
-            </div>
-            <div class="hint" style="margin-top:2px">Tối đa 8 bậc (2–365 ngày · giảm 1–70%, làm tròn xuống 100đ). Ví dụ: từ 10 ngày −10%, từ 30 ngày −30%.</div>
-            <div id="rla-dp-tiers">${dp.tiers.map(dpTierRow).join("")}</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));align-items:end;gap:10px;margin-top:10px">
+            <label style="display:grid;gap:6px;font-size:14px;margin:0;min-width:0"><span>Thuê <b>dưới <span data-dp-split-lbl>${dpf.split_days}</span> ngày</b>: giá / ngày (đ)</span>
+              <input class="in" id="rla-dp-short" type="number" min="0" max="10000000" step="100" inputmode="numeric" placeholder="${esc(dpOrigPh)}" value="${dpf.price_short > 0 ? dpf.price_short : ""}" style="font-size:15px;font-weight:700;width:100%;box-sizing:border-box">
+            </label>
+            <label style="display:grid;gap:6px;font-size:14px;margin:0;min-width:0"><span>Thuê <b>từ <span data-dp-split-lbl>${dpf.split_days}</span> ngày</b>: giá mặc định / ngày (đ)</span>
+              <input class="in" id="rla-dp-long" type="number" min="0" max="10000000" step="100" inputmode="numeric" placeholder="${esc(dpOrigPh)}" value="${dpf.price_long > 0 ? dpf.price_long : ""}" style="font-size:15px;font-weight:700;width:100%;box-sizing:border-box">
+            </label>
           </div>
+          <div class="hint" style="margin-top:6px">Để trống hoặc nhập 0 = dùng giá gốc / ngày của từng mẫu máy ở bảng bên dưới.</div>
         </div>
-        <div class="hint" style="margin:8px 0 4px"><b>📦 Gói lẻ cố định</b> — nhập Số ngày + Giá gói (đúng số ngày đó áp giá gói; khi bật giá mặc định ở trên thì tự chọn giá rẻ hơn cho khách).</div>
-        <div class="f" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));align-items:end;gap:8px;margin-top:4px">
-          <label>Mẫu máy<select class="in" id="rla-dp-model">${dpModOpt(dpFirst.model || dp.price_1_model || "")}</select></label>
-          <label>Số ngày áp dụng (1–90)<input class="in" id="rla-dp-days" type="number" min="1" max="90" step="1" inputmode="numeric" placeholder="VD 30" value="${dpFirst.days || ""}"></label>
-          <label>Giá gói cho ngày trên (đ)<input class="in" id="rla-dp-def" type="number" min="0" step="1000" inputmode="numeric" placeholder="VD 180000" value="${dpFirst.price || ""}"></label>
+
+        <details id="rla-dp-mp-det"${dpHasMp ? " open" : ""} style="margin-top:10px;padding:10px 12px;border:1px solid var(--line,rgba(120,150,210,.22));border-radius:10px">
+          <summary style="cursor:pointer;font-size:14.5px;font-weight:700;user-select:none">📱 Giá riêng từng mẫu (tuỳ chọn)</summary>
+          <div class="hint" style="margin-top:4px">Muốn từng dòng máy có giá dưới mốc / từ mốc riêng thì nhập tại đây; để trống = dùng giá chung ở trên.</div>
+          <div class="tbl" style="overflow-x:auto;margin:6px 0 0"><table>
+            <thead><tr><th>Mẫu máy</th><th>Dưới <span data-dp-split-lbl>${dpf.split_days}</span> ngày (đ/ngày)</th><th>Từ <span data-dp-split-lbl>${dpf.split_days}</span> ngày (đ/ngày)</th></tr></thead>
+            <tbody id="rla-dp-mp-body">${ms.map(m => {
+              const mp = (dpf.model_prices && dpf.model_prices[m.id]) || {};
+              const phS = dpf.price_short > 0 ? vnd(dpf.price_short) : vnd(N(m.price_day));
+              const phL = dpf.price_long > 0 ? vnd(dpf.price_long) : vnd(N(m.price_day));
+              return `<tr data-dpmp="${esc(m.id)}">
+                <td><b>${esc(m.name)}</b><div class="hint">gốc ${vnd(N(m.price_day))}/ngày</div></td>
+                <td><input class="in" data-dpmpk="short" type="number" min="0" max="10000000" step="100" inputmode="numeric" placeholder="${esc(phS)}" value="${mp.short > 0 ? mp.short : ""}" style="min-width:110px"></td>
+                <td><input class="in" data-dpmpk="long" type="number" min="0" max="10000000" step="100" inputmode="numeric" placeholder="${esc(phL)}" value="${mp.long > 0 ? mp.long : ""}" style="min-width:110px"></td>
+              </tr>`;
+            }).join("")}</tbody>
+          </table></div>
+        </details>
+
+        <div style="margin-top:10px;padding:10px 12px;border:1px solid var(--line,rgba(120,150,210,.22));border-radius:10px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <b style="font-size:14.5px">🏷️ Giảm thêm khi thuê lâu</b>
+            <button class="btn ghost sm" type="button" id="rla-dp-tier-add">＋ Thêm bậc</button>
+          </div>
+          <div class="hint" style="margin-top:2px">Giảm theo % tổng tiền — <b>chỉ áp cho giá từ mốc</b> (từ <span data-dp-split-lbl>${dpf.split_days}</span> ngày trở lên), tối đa 8 bậc.</div>
+          <div id="rla-dp-tiers">${dpf.tiers.map(dpTierRow).join("")}</div>
         </div>
-        <div id="rla-dp-more">${dpExtra.map(dpExtraRow).join("")}</div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px">
-          <button class="btn" type="button" id="rla-dp-save">Lưu</button>
-          <button class="btn ghost sm" type="button" id="rla-dp-add">➕ Thêm mốc ngày</button>
-          <button class="btn ghost sm" type="button" id="rla-dp-clear">✕ Xoá trống</button>
+
+        <div style="margin-top:10px;padding:10px 12px;border:1px solid var(--line,rgba(120,150,210,.22));border-radius:10px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <b style="font-size:14.5px">📦 Gói giá cố định (tuỳ chọn)</b>
+            <button class="btn ghost sm" type="button" id="rla-dp-rule-add">＋ Thêm gói</button>
+          </div>
+          <div class="hint" style="margin-top:2px">Giá trọn gói khi khách chọn đúng số ngày đó (VD: 1 ngày = 20.000đ, 3 ngày = 40.000đ).</div>
+          <div id="rla-dp-rules">${dpf.rules.map(dpRuleRow).join("")}</div>
         </div>
-        <div id="rla-dp-conflict" style="margin-top:8px"></div>
-        <div id="rla-dp-pv" class="hint" style="margin-top:8px"></div>
+
+        <div style="margin-top:10px;padding:10px 12px;border:1px solid var(--line,rgba(120,150,210,.22));border-radius:10px">
+          <b style="font-size:14.5px;display:block">🔘 Nút số ngày trong hộp thuê</b>
+          <div class="hint" style="margin-top:2px">Các nút chọn nhanh hiện trong hộp thuê &amp; gia hạn (nhập cách nhau bằng dấu phẩy, 1–${dpMaxD} ngày, tối đa 10 nút).</div>
+          <input class="in" id="rla-dp-chips" type="text" value="${esc(dpf.chips.join(", "))}" placeholder="1, 3, 7, 15, 30, 60, 90" style="margin-top:6px;font-size:14.5px;font-weight:600">
+          <div id="rla-dp-chips-bar" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"></div>
+          <label class="mtrow" style="margin-top:8px"><span class="sw bl"><input type="checkbox" id="rla-dp-custom"${dpf.custom !== false ? " checked" : ""}><i></i></span><span><b>Cho khách tự nhập số ngày</b><small>Tắt nếu chỉ muốn khách chọn theo các nút ở trên</small></span></label>
+        </div>
+
+        <div id="rla-dp-pv" class="hint" style="margin-top:10px"></div>
+
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px">
+          <button class="btn" type="button" id="rla-dp-save" style="font-size:14.5px;padding:8px 18px">💾 Lưu</button>
+        </div>
       </div>
       <h3 style="margin:12px 0 4px">📋 Mẫu máy · 1 ô giá / ngày</h3>
       <div class="hint">Khách thuê N ngày = giá / ngày × N (gia hạn cũng vậy). Giá = 0 → mẫu đó chưa mở bán. Còn máy = máy ✅ Sẵn sàng, chưa ai thuê, máy chủ vừa thấy (≤ 3 phút).<br><b>Số lượng hiện</b> = số "Còn N máy" khách thấy ở web + app Android + app PC (bạn tự nhập, bấm Lưu của dòng đó) · để trống = hiện đúng số máy thật · nhập 0 = hiện Hết máy. Máy thật hết thì khách vẫn thấy Hết máy, và mỗi đơn chỉ đặt được tối đa số máy thật đang có.</div>
@@ -25578,8 +25842,14 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <td class="num"><input class="in" data-k="price_day" inputmode="numeric" value="${N(m.price_day)}" style="width:110px;font-weight:700"><div class="hint">≈ ${vnd(N(m.price_day) * 30)} / 30 ngày</div>${(() => {
           if (!dp.on) return "";
           const rs = dpRulesForModel(m.id, dp);
-          const p1Over = dp.price_1 > 0 && (!dp.price_1_model || dp.price_1_model === m.id) ? `Giá 1 ngày: ${vnd(dp.price_1)}` : "";
-          const parts = [p1Over, ...rs.map(r => `📅 ${r.days} ngày: ${vnd(r.price)}`)].filter(Boolean);
+          const parts = [];
+          if (dpIsV107(dp)) {
+            parts.push(`Dưới ${dp.split_days}n: ${vnd(dpShortDay(m, dp))} · Từ ${dp.split_days}n: ${vnd(dpLongDay(m, dp))}`);
+            parts.push(`Chỉ từ ${vnd(dpFromDay(m, dp))}/ngày`);
+          } else if (dp.price_1 > 0 && (!dp.price_1_model || dp.price_1_model === m.id)) {
+            parts.push(`Giá 1 ngày: ${vnd(dp.price_1)}`);
+          }
+          rs.forEach(r => parts.push(`📅 ${r.days} ngày: ${vnd(r.price)}`));
           return parts.length ? `<div class="hint" style="color:var(--ok,#16a34a);font-weight:700">${esc(parts.join(" · "))}</div>` : "";
         })()}</td>
         <td><label class="mtrow" title="Gạt là lưu ngay"><span class="sw bl"><input type="checkbox" data-k="active"${m.active ? " checked" : ""} aria-label="Đang bán"><i></i></span></label></td>
@@ -26311,52 +26581,46 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       await saveSettings({ real_test: { ...rtCfg(), since: new Date().toISOString() } }, $i("rla-t-reset"), "🔄 Đã làm mới lượt thuê thử máy thật.");
       RS.catAt = 0; admDraw();
     };
-    // 16/12 · #199 + 17/12 · #239 (SQL v104): Giá theo ngày & giá mặc định + bán từ N ngày + bậc giảm
+    // 17/12 · #246 (SQL v107): Giá theo mốc ngày + nút số ngày tuỳ chỉnh
     const dpRead = wantOn => {
       const on = wantOn !== undefined ? !!wantOn : !!($i("rla-dp-on") && $i("rla-dp-on").checked);
-      const def_on = !!($i("rla-dp-defon") && $i("rla-dp-defon").checked);
       const cleanNum = s => String(s == null ? "" : s).trim().replace(/[.,\s]/g, "");
-      const m0 = String(($i("rla-dp-model") && $i("rla-dp-model").value) || "").trim();
-      const d0s = cleanNum($i("rla-dp-days") && $i("rla-dp-days").value);
-      const p1s = cleanNum($i("rla-dp-p1") && $i("rla-dp-p1").value);
-      const df0s = cleanNum($i("rla-dp-def") && $i("rla-dp-def").value);
-      const mds = cleanNum($i("rla-dp-mindays") && $i("rla-dp-mindays").value);
-      let price_1 = 0;
-      if (p1s !== "") {
-        if (!/^\d{1,9}$/.test(p1s) || +p1s < 0 || +p1s > 100000000) return { err: "Giá mặc định / ngày phải là số nguyên từ 0 đến 100.000.000 (hoặc để trống)." };
-        price_1 = +p1s;
+      const sds = cleanNum($i("rla-dp-split") && $i("rla-dp-split").value);
+      if (sds === "" || !/^\d{1,3}$/.test(sds) || +sds < 2 || +sds > 365) {
+        return { err: "Mốc ngày phải là số nguyên từ 2 đến 365." };
       }
-      let min_days = 1;
-      if (mds !== "") {
-        if (!/^\d{1,3}$/.test(mds) || +mds < 1 || +mds > 90) return { err: "Bán từ (ngày) phải là số nguyên từ 1 đến 90." };
-        min_days = +mds;
+      const split_days = +sds;
+      const pss = cleanNum($i("rla-dp-short") && $i("rla-dp-short").value);
+      const pls = cleanNum($i("rla-dp-long") && $i("rla-dp-long").value);
+      let price_short = 0, price_long = 0;
+      if (pss !== "") {
+        if (!/^\d{1,8}$/.test(pss) || +pss < 0 || +pss > 10000000) return { err: "Giá dưới mốc / ngày phải từ 0 đến 10.000.000 (hoặc để trống)." };
+        price_short = +pss;
       }
-      const rules = [], seen = new Set();
-      if (d0s !== "" || df0s !== "") {
-        if (d0s === "" || !/^\d{1,3}$/.test(d0s) || +d0s < 1 || +d0s > 90) return { err: "Số ngày áp dụng phải là số nguyên từ 1 đến 90." };
-        if (df0s === "" || !/^\d{1,9}$/.test(df0s) || +df0s < 1 || +df0s > 100000000) return { err: "Giá gói phải là số nguyên từ 1 đến 100.000.000." };
-        const k = m0 + "|" + (+d0s);
-        seen.add(k);
-        rules.push({ model: m0, days: +d0s, price: +df0s });
+      if (pls !== "") {
+        if (!/^\d{1,8}$/.test(pls) || +pls < 0 || +pls > 10000000) return { err: "Giá từ mốc / ngày phải từ 0 đến 10.000.000 (hoặc để trống)." };
+        price_long = +pls;
       }
-      const more = $i("rla-dp-more");
-      if (more) {
-        const rows = [...more.querySelectorAll("[data-dprow]")];
-        for (let i = 0; i < rows.length; i++) {
-          const row = rows[i];
-          const rm = String((row.querySelector('[data-dpk="model"]') || {}).value || "").trim();
-          const rds = cleanNum((row.querySelector('[data-dpk="days"]') || {}).value);
-          const rps = cleanNum((row.querySelector('[data-dpk="price"]') || {}).value);
-          if (rds === "" && rps === "") continue;
-          if (rds === "" || !/^\d{1,3}$/.test(rds) || +rds < 1 || +rds > 90) return { err: `Mốc thêm #${i + 2}: Số ngày phải từ 1 đến 90.` };
-          if (rps === "" || !/^\d{1,9}$/.test(rps) || +rps < 1 || +rps > 100000000) return { err: `Mốc thêm #${i + 2}: Giá gói phải từ 1 đến 100.000.000.` };
-          const k = rm + "|" + (+rds);
-          if (seen.has(k)) return { err: `Mốc ${+rds} ngày (${rm ? mName(rm) : "Mọi mẫu"}) bị trùng.` };
-          seen.add(k);
-          rules.push({ model: rm, days: +rds, price: +rps });
+      const model_prices = {};
+      const mpBody = $i("rla-dp-mp-body");
+      if (mpBody) {
+        for (const tr of [...mpBody.querySelectorAll("[data-dpmp]")]) {
+          const mid = String(tr.dataset.dpmp || "").trim();
+          if (!mid) continue;
+          const mss = cleanNum((tr.querySelector('[data-dpmpk="short"]') || {}).value);
+          const mls = cleanNum((tr.querySelector('[data-dpmpk="long"]') || {}).value);
+          let msVal = 0, mlVal = 0;
+          if (mss !== "") {
+            if (!/^\d{1,8}$/.test(mss) || +mss < 0 || +mss > 10000000) return { err: `Giá riêng mẫu ${mName(mid)} (dưới mốc) phải từ 0 đến 10.000.000.` };
+            msVal = +mss;
+          }
+          if (mls !== "") {
+            if (!/^\d{1,8}$/.test(mls) || +mls < 0 || +mls > 10000000) return { err: `Giá riêng mẫu ${mName(mid)} (từ mốc) phải từ 0 đến 10.000.000.` };
+            mlVal = +mls;
+          }
+          if (msVal > 0 || mlVal > 0) model_prices[mid] = { short: msVal, long: mlVal };
         }
       }
-      if (rules.length > 20) return { err: "Tối đa 20 mốc ngày." };
       const tiers = [], tSeen = new Set();
       const tBox = $i("rla-dp-tiers");
       if (tBox) {
@@ -26375,99 +26639,111 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       }
       if (tiers.length > 8) return { err: "Tối đa 8 bậc giảm." };
       tiers.sort((a, b) => a.days - b.days);
-      if (on && price_1 <= 0 && !rules.length && !def_on && !tiers.length) {
-        return { err: "Nhập ít nhất 1 mốc gói lẻ, Giá mặc định / ngày, bật giá mặc định hoặc 1 bậc giảm trước khi bật." };
+
+      const rules = [], rSeen = new Set();
+      const rBox = $i("rla-dp-rules");
+      if (rBox) {
+        const rows = [...rBox.querySelectorAll("[data-dprow]")];
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i];
+          const rm = String((row.querySelector('[data-dpk="model"]') || {}).value || "").trim();
+          const rds = cleanNum((row.querySelector('[data-dpk="days"]') || {}).value);
+          const rps = cleanNum((row.querySelector('[data-dpk="price"]') || {}).value);
+          if (rds === "" && rps === "") continue;
+          if (rds === "" || !/^\d{1,3}$/.test(rds) || +rds < 1 || +rds > 90) return { err: `Gói #${i + 1}: Số ngày phải từ 1 đến 90.` };
+          if (rps === "" || !/^\d{1,9}$/.test(rps) || +rps < 1 || +rps > 100000000) return { err: `Gói #${i + 1}: Giá gói phải từ 1 đến 100.000.000.` };
+          const k = rm + "|" + (+rds);
+          if (rSeen.has(k)) return { err: `Gói ${+rds} ngày (${rm ? mName(rm) : "Tất cả mẫu"}) bị trùng.` };
+          rSeen.add(k);
+          rules.push({ model: rm, days: +rds, price: +rps });
+        }
       }
-      return { val: { on, price_1, price_1_model: price_1 > 0 ? m0 : "", rules, def_on, min_days, tiers } };
+      if (rules.length > 20) return { err: "Tối đa 20 gói cố định." };
+
+      const chipsRaw = String(($i("rla-dp-chips") && $i("rla-dp-chips").value) || "");
+      const chips = [], cSeen = new Set();
+      for (const tok of chipsRaw.split(/[\s,;]+/)) {
+        const tt = tok.trim();
+        if (!tt) continue;
+        if (!/^\d{1,3}$/.test(tt)) return { err: `Nút số ngày "${tt}" không hợp lệ — chỉ nhập số nguyên (VD: 1, 3, 7, 15, 30).` };
+        const n = +tt;
+        if (n >= 1 && n <= dpMaxD && !cSeen.has(n)) { cSeen.add(n); chips.push(n); }
+      }
+      chips.sort((a, b) => a - b);
+      if (chips.length > 10) return { err: "Tối đa 10 nút số ngày trong hộp thuê." };
+      const custom = !!($i("rla-dp-custom") && $i("rla-dp-custom").checked);
+      if (!custom && !chips.length) return { err: "Cần ít nhất 1 nút số ngày nếu tắt ô khách tự nhập." };
+
+      return { val: { on, split_days, price_short, price_long, model_prices, tiers, rules, chips, custom } };
     };
-    const dpSyncWarn = val => {
+    const dpSyncSplitLbl = () => {
+      const box = $i("rla-dp-box"), inp = $i("rla-dp-split");
+      if (!box || !inp) return;
+      const v = parseInt(String(inp.value || "").trim(), 10);
+      const lbl = (v >= 2 && v <= 365) ? String(v) : "?";
+      box.querySelectorAll("[data-dp-split-lbl]").forEach(el => { el.textContent = lbl; });
+    };
+    const dpSyncChipsBar = chips => {
+      const bar = $i("rla-dp-chips-bar"); if (!bar) return;
+      bar.innerHTML = A(chips).map(n =>
+        `<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.32);font-size:12.5px;font-weight:700">${n} ngày <button type="button" data-dpchipdel="${n}" style="border:none;background:none;color:inherit;cursor:pointer;padding:0 2px;font-weight:800" title="Bỏ nút ${n} ngày">✕</button></span>`
+      ).join("");
+      bar.querySelectorAll("[data-dpchipdel]").forEach(btn => {
+        btn.onclick = () => {
+          const drop = +btn.dataset.dpchipdel;
+          const next = A(chips).filter(x => x !== drop);
+          if ($i("rla-dp-chips")) $i("rla-dp-chips").value = next.join(", ");
+          dpPrev();
+        };
+      });
+    };
+    const dpSyncWarn = () => {
       const slot = $i("rla-dp-warn-slot"); if (!slot) return;
-      const useV104 = !!(val && (val.def_on || val.min_days > 1 || (val.tiers && val.tiers.length > 0)));
-      if (!dpReady()) {
-        slot.innerHTML = `<div class="hint" id="rla-dp-warn" style="color:var(--warn,#d97706);background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.35);border-radius:8px;padding:6px 10px;margin:6px 0">⚠️ Cần chạy SQL v104 (bao gồm v101) trên Supabase trước — khách vẫn tính theo giá / ngày cũ cho đến khi chạy SQL.</div>`;
-      } else if (!dpV104Ready() && useV104) {
-        slot.innerHTML = `<div class="hint" id="rla-dp-warn" style="color:var(--warn,#d97706);background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.35);border-radius:8px;padding:6px 10px;margin:6px 0">⚠️ Cần chạy SQL v104 trên Supabase trước — các mục mới (giá mặc định × số ngày / bán từ N ngày / bậc giảm) chưa có hiệu lực cho khách.</div>`;
-      } else {
-        slot.innerHTML = "";
-      }
+      slot.innerHTML = dpV107Ready()
+        ? ""
+        : `<div class="hint" id="rla-dp-warn" style="color:var(--warn,#d97706);background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.35);border-radius:8px;padding:7px 10px;margin:8px 0">⚠️ Cần chạy <b>SQL v107</b> trên Supabase trước — chế độ Mốc ngày &amp; nút số ngày chưa có hiệu lực cho khách.</div>`;
     };
     const dpPrev = () => {
-      const pv = $i("rla-dp-pv"), cf = $i("rla-dp-conflict"); if (!pv) return;
+      dpSyncSplitLbl();
+      dpSyncWarn();
+      const pv = $i("rla-dp-pv"); if (!pv) return;
       const rd = dpRead();
       if (rd.err) {
-        if (cf) cf.innerHTML = "";
         pv.innerHTML = `<span style="color:var(--bad,#ef4444)">⚠️ ${esc(rd.err)}</span>`;
         return;
       }
-      dpSyncWarn(rd.val);
-      const cfg = { ...rd.val, on: true }, isOn = !!rd.val.on;
+      dpSyncChipsBar(rd.val.chips);
+      const cfg = dpNorm({ ...rd.val, on: true }, dpMaxD);
+      const isOn = !!rd.val.on;
       const activeMs = ms.filter(m => N(m.price_day) > 0 && m.active !== false);
-      const showMs = activeMs.length ? activeMs : ms.filter(m => N(m.price_day) > 0).slice(0, 2);
-      if (!rd.val.rules.length && rd.val.price_1 <= 0 && !rd.val.def_on && !rd.val.tiers.length) {
-        if (cf) cf.innerHTML = "";
-        pv.innerHTML = `Chưa đặt mốc ngày cố định — mọi mẫu tính theo <b>giá / ngày × số ngày</b>.`; return;
-      }
-      // Cảnh báo vàng khi def_on mà có gói đắt hơn giá mặc định cùng số ngày
-      if (cf) {
-        const warns = [];
-        if (cfg.def_on) {
-          for (const m of showMs) {
-            const base = dpEffDay(m, cfg);
-            for (const r of dpRulesForModel(m.id, cfg)) {
-              if (r.days >= cfg.min_days) {
-                const pct = dpTierPct(r.days, cfg);
-                const defP = dpDisc(base * r.days, pct);
-                if (r.price > defP) {
-                  warns.push(`<b>${esc(m.name)}</b> · gói <b>${r.days} ngày</b> (${vnd(r.price)}) đắt hơn giá mặc định (${vnd(defP)}${pct ? ` −${pct}%` : ""}) — khách sẽ trả giá mặc định rẻ hơn, gói này không còn tác dụng.`);
-                }
-              }
-            }
-          }
-        }
-        cf.innerHTML = warns.length
-          ? `<div class="hint" style="color:var(--warn,#d97706);background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.35);border-radius:8px;padding:7px 10px">⚠️ ${warns.join("<br>⚠️ ")}</div>`
-          : "";
-      }
-      const mxPrev = Math.max(1, Math.min(90, N(d.max_days) || 90));
-      const baseDays = [1, 3, 7, 10, 15, 30, 60, 90];
-      const tables = showMs.map(m => {
-        const rs = dpRulesForModel(m.id, cfg);
-        const daySet = new Set(baseDays.filter(x => x <= mxPrev));
-        if (cfg.def_on && cfg.min_days >= 1 && cfg.min_days <= mxPrev) daySet.add(cfg.min_days);
-        rs.forEach(r => { if (r.days >= 1 && r.days <= mxPrev) daySet.add(r.days); });
-        A(cfg.tiers).forEach(tr => { if (tr.days >= 1 && tr.days <= mxPrev) daySet.add(tr.days); });
-        const dList = Array.from(daySet).sort((a, b) => a - b);
-        const rowsHtml = dList.map(dy => {
+      const showMs = activeMs.length ? activeMs : ms.filter(m => N(m.price_day) > 0).slice(0, 3);
+      const cols = cfg.chips.length ? cfg.chips : [1, 3, 7, 15, 30, 60, 90].filter(x => x <= dpMaxD);
+      const headCols = cols.map(dy => `<th class="num">${dy} ngày</th>`).join("");
+      const bodyRows = showMs.map(m => {
+        const cells = cols.map(dy => {
           const u = dpPrice(m, dy, cfg);
-          if (u.err) {
-            return `<tr><td><b>${dy} ngày</b></td><td colspan="2" style="color:var(--bad,#dc2626)">⛔ Không bán (&lt; ${cfg.min_days} ngày)</td><td>Chặn dưới mức tối thiểu</td></tr>`;
-          }
-          const src = u.kind === "pkg"
-            ? `<span style="color:var(--ok,#16a34a);font-weight:700">Gói (mặc định)</span>`
+          const tag = u.kind === "pkg"
+            ? `<div style="font-size:10.5px;color:var(--ok,#16a34a);font-weight:700">gói</div>`
             : u.pct > 0
-              ? `<span style="color:var(--blue,#2563eb);font-weight:700">Mặc định −${u.pct}%</span>`
-              : `Mặc định`;
-          return `<tr><td><b>${dy} ngày</b></td><td class="num"><b>${vnd(u.total)}</b></td><td class="num">${vnd(Math.round(u.perDay))}/ngày</td><td>${src}</td></tr>`;
+              ? `<div style="font-size:10.5px;color:var(--blue,#2563eb);font-weight:700">−${u.pct}%</div>`
+              : "";
+          return `<td class="num"><b>${vnd(u.total)}</b>${tag}</td>`;
         }).join("");
-        const fDay = dpFromDay(m, cfg, mxPrev);
-        const compactLine = (() => {
-          const parts = [];
-          if (!rs.some(r => r.days === 1)) { const u1 = dpPrice(m, 1, cfg); parts.push([1, `1 ngày: ${u1.err ? "⛔" : `<b>${vnd(u1.total)}</b>`}`]); }
-          if (!rs.some(r => r.days === 7)) { const u7 = dpPrice(m, 7, cfg); parts.push([7, `7 ngày: ${u7.err ? "⛔" : vnd(u7.total)}`]); }
-          rs.forEach(r => parts.push([r.days, `${r.days} ngày: ${vnd(r.price)} (mặc định)`]));
-          parts.sort((a, b) => a[0] - b[0]);
-          return parts.map(x => x[1]).join(" · ");
-        })();
-        return `<div style="margin-top:8px;padding:8px 10px;border:1px solid var(--line,rgba(120,150,210,.22));border-radius:10px">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px">
-            <b>📱 ${esc(m.name)}</b>
-            <span style="color:var(--ok,#16a34a);font-weight:700">Màn chính hiện: chỉ từ ${vnd(fDay)}/ngày</span>
-          </div>
-          <div class="hint" style="margin-bottom:4px">${compactLine}</div>
-          <div class="tbl" style="margin:0"><table><thead><tr><th>Số ngày</th><th class="num">Khách trả</th><th class="num">đ/ngày</th><th>Áp dụng</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
-        </div>`;
-      });
-      pv.innerHTML = `<div><b>Bảng xem trước</b> ${isOn ? '<b style="color:var(--ok,#16a34a)">🟢 đang bật</b>' : "⚪ đang tắt"}:</div>${tables.join("")}`;
+        return `<tr><td><b>${esc(m.name)}</b><div class="hint">gốc ${vnd(N(m.price_day))}/n</div></td>${cells}</tr>`;
+      }).join("");
+      const fromLines = showMs.map(m => `<b>${esc(m.name)}</b>: chỉ từ <b style="color:var(--ok,#16a34a)">${vnd(dpFromDay(m, cfg, dpMaxD))}/ngày</b>`).join(" · ");
+      const loAll = showMs.length ? Math.min(...showMs.map(m => dpFromDay(m, cfg, dpMaxD))) : 0;
+      pv.innerHTML = `<div style="padding:10px 12px;border:1px solid var(--line,rgba(120,150,210,.25));border-radius:10px;background:rgba(120,150,210,.04);min-width:0;max-width:100%;box-sizing:border-box">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+          <b style="font-size:14px">👀 Bảng xem trước ${isOn ? '<span style="color:var(--ok,#16a34a)">🟢 đang bật</span>' : "⚪ đang tắt"}</b>
+          <span style="color:var(--ok,#16a34a);font-weight:700;font-size:13.5px">Màn chính hiện: chỉ từ ${vnd(loAll)}/ngày</span>
+        </div>
+        <div class="tbl" style="overflow-x:auto;margin:0"><table>
+          <thead><tr><th>Mẫu</th>${headCols}</tr></thead>
+          <tbody>${bodyRows}</tbody>
+        </table></div>
+        <div class="hint" style="margin-top:6px">Chi tiết từng mẫu — ${fromLines}</div>
+      </div>`;
     };
     const dpBindBox = () => {
       const b = $i("rla-dp-box"); if (!b) return;
@@ -26483,35 +26759,23 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       tb.insertAdjacentHTML("beforeend", dpTierRow({ days: "", pct: "" }));
       dpBindBox(); dpPrev();
     };
-    if ($i("rla-dp-add")) $i("rla-dp-add").onclick = () => {
-      const more = $i("rla-dp-more"); if (!more) return;
-      if (more.querySelectorAll("[data-dprow]").length >= 19) return toast("Tối đa 20 mốc ngày.", 1);
-      more.insertAdjacentHTML("beforeend", dpExtraRow({ model: "", days: "", price: "" }));
+    if ($i("rla-dp-rule-add")) $i("rla-dp-rule-add").onclick = () => {
+      const rb = $i("rla-dp-rules"); if (!rb) return;
+      if (rb.querySelectorAll("[data-dprow]").length >= 20) return toast("Tối đa 20 gói cố định.", 1);
+      rb.insertAdjacentHTML("beforeend", dpRuleRow({ model: "", days: "", price: "" }));
       dpBindBox(); dpPrev();
-    };
-    if ($i("rla-dp-clear")) $i("rla-dp-clear").onclick = () => {
-      if ($i("rla-dp-days")) $i("rla-dp-days").value = "";
-      if ($i("rla-dp-p1")) $i("rla-dp-p1").value = "";
-      if ($i("rla-dp-def")) $i("rla-dp-def").value = "";
-      if ($i("rla-dp-mindays")) $i("rla-dp-mindays").value = "1";
-      if ($i("rla-dp-defon")) $i("rla-dp-defon").checked = false;
-      if ($i("rla-dp-more")) $i("rla-dp-more").innerHTML = "";
-      if ($i("rla-dp-tiers")) $i("rla-dp-tiers").innerHTML = "";
-      if ($i("rla-dp-on")) $i("rla-dp-on").checked = false;
-      dpPrev();
-      toast("Đã xoá các ô — bấm Lưu để lưu lại.");
     };
     if ($i("rla-dp-on")) $i("rla-dp-on").onchange = async () => {
       const on = !!$i("rla-dp-on").checked, rd = dpRead(on);
       if (rd.err) { $i("rla-dp-on").checked = !on; return toast(rd.err, 1); }
-      await saveSettings({ real_day_price: rd.val }, $i("rla-dp-on"), on ? "Đã BẬT giá theo ngày & giá mặc định máy thật." : "Đã TẮT giá theo ngày máy thật — về lại giá / ngày.");
+      await saveSettings({ real_day_price: rd.val }, $i("rla-dp-on"), on ? "Đã BẬT tính giá theo số ngày máy thật." : "Đã TẮT tính giá theo số ngày — về lại giá gốc / ngày.");
       if (!(SITE && SITE.real_day_price && SITE.real_day_price.on === on)) { $i("rla-dp-on").checked = !on; dpPrev(); return; }
       RS.catAt = 0; cat(true).then(() => { try { renderGrid(); } catch (e) {} admDraw(); });
     };
     if ($i("rla-dp-save")) $i("rla-dp-save").onclick = async () => {
       const rd = dpRead();
       if (rd.err) return toast(rd.err, 1);
-      await saveSettings({ real_day_price: rd.val }, $i("rla-dp-save"), rd.val.on ? "Đã lưu & BẬT giá theo ngày máy thật." : (rd.val.rules.length || rd.val.price_1 > 0 || rd.val.def_on || rd.val.tiers.length ? "Đã lưu cấu hình (đang tắt — gạt Đang áp dụng để bật cho khách)." : "Đã lưu cấu hình giá theo ngày máy thật."));
+      await saveSettings({ real_day_price: rd.val }, $i("rla-dp-save"), rd.val.on ? "Đã lưu & BẬT giá theo mốc ngày máy thật." : "Đã lưu cấu hình giá theo mốc ngày (đang tắt — gạt công tắc để bật cho khách).");
       RS.catAt = 0; cat(true).then(() => { try { renderGrid(); } catch (e) {} admDraw(); });
     };
     (async () => {
@@ -26610,7 +26874,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         if (error) return toast(rerr(error), 1); toast("Đã thêm " + label + " — ✅ Sẵn sàng cho thuê."); admLoad(); }); }
   });
   if (typeof setTab === "function") { const _st = setTab; setTab = function (t) { _st(t); try { show("pane-real", t === "real"); if (t === "real") admLoad(); else rlAutoStop(); } catch (e) {} }; }
-  RS.rowOn = rowOn; RS.row = rowHtml; RS.li = liHtml; RS.from = () => { const regP = regLowDay(); return useTrialPrice() ? testPriceOf(testOf()) : regP; }; RS.load = cat; RS.buy = buyOpen; RS.renew = renew; RS.isReal = isReal; RS.isTrial = isTrial; RS.trialBadge = trialBadge; RS.tag = tag; RS.admLoad = admLoad; RS.mName = mName; RS._dp = { norm: dpNorm, price: dpPrice, fromDay: dpFromDay, fromMeta: dpFromMeta, active: dpActive };
+  RS.rowOn = rowOn; RS.row = rowHtml; RS.li = liHtml; RS.from = () => { const regP = regLowDay(); return useTrialPrice() ? testPriceOf(testOf()) : regP; }; RS.load = cat; RS.buy = buyOpen; RS.renew = renew; RS.isReal = isReal; RS.isTrial = isTrial; RS.trialBadge = trialBadge; RS.tag = tag; RS.admLoad = admLoad; RS.mName = mName; RS._dp = { norm: dpNorm, price: dpPrice, fromDay: dpFromDay, fromMeta: dpFromMeta, active: dpActive, daysList: dpDaysList, customOn: dpCustomOn, shortDay: dpShortDay, longDay: dpLongDay };
   cat().then(() => { try { if (rowOn()) renderGrid(); } catch (e) {} });
 })();
 </script>

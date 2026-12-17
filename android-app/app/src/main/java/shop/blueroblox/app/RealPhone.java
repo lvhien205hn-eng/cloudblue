@@ -86,17 +86,19 @@ final class RealPhone {
         return Math.max(1, Math.min(90, m <= 0 ? 90 : m));
     }
 
-    /** 16/12 · #199 (SQL v101) + 17/12 · #239 (SQL v104): Giá mặc định × số ngày + bán từ N ngày + giảm theo số ngày + giá thấp nhất. */
+    /** 16/12 · #199 (SQL v101) + 17/12 · #239 (SQL v104) + 17/12 · #246 (SQL v107): Giá theo mốc ngày + nút số ngày tuỳ chỉnh. */
     static final class Price {
         final double total;
         final double perDay;
-        final String kind; // "pkg" | "def" | "legacy"
+        final String kind; // "pkg" | "short" | "long" | "def" | "legacy"
         final int pct;
         final int tierDays;
         final String err;
         final int minDays;
+        final int splitDays;
+        final long unitDay;
 
-        Price(double total, double perDay, String kind, int pct, int tierDays, String err, int minDays) {
+        Price(double total, double perDay, String kind, int pct, int tierDays, String err, int minDays, int splitDays, long unitDay) {
             this.total = total;
             this.perDay = perDay;
             this.kind = kind;
@@ -104,13 +106,27 @@ final class RealPhone {
             this.tierDays = tierDays;
             this.err = err == null ? "" : err;
             this.minDays = minDays;
+            this.splitDays = splitDays;
+            this.unitDay = unitDay;
         }
+    }
+
+    static int splitDays(JSONObject dp) {
+        if (dp == null || !dp.has("split_days") || dp.isNull("split_days")) return 0;
+        int sd = dp.optInt("split_days", 0);
+        return (sd >= 2 && sd <= 365) ? sd : 0;
+    }
+
+    static boolean customDaysOn(JSONObject dp) {
+        if (dp == null || splitDays(dp) < 2) return true;
+        return dp.optBoolean("custom", true);
     }
 
     static JSONObject dayPriceCfg() {
         JSONObject c = cat;
         JSONObject dp = c == null ? null : c.optJSONObject("day_price");
         if (dp == null || !dp.optBoolean("on", false)) return null;
+        if (splitDays(dp) >= 2) return dp;
         double p1 = dp.optDouble("price_1", 0);
         JSONArray rs = dp.optJSONArray("rules");
         boolean defOn = dp.optBoolean("def_on", false);
@@ -120,9 +136,39 @@ final class RealPhone {
     }
 
     static int minDays(JSONObject dp) {
-        if (dp == null || !dp.optBoolean("def_on", false)) return 1;
+        if (dp == null || splitDays(dp) >= 2 || !dp.optBoolean("def_on", false)) return 1;
         int md = dp.optInt("min_days", 1);
         return (md >= 1 && md <= 90) ? md : 1;
+    }
+
+    static long clampPrice(long v) {
+        return (v >= 0L && v <= 10000000L) ? v : 0L;
+    }
+
+    static long shortDay(JSONObject m, JSONObject dp) {
+        long b = m == null ? 0L : Math.max(0L, Math.round(m.optDouble("price_day", 0)));
+        if (b <= 0) return 0L;
+        if (dp == null || splitDays(dp) < 2) return Math.round(effDay(m));
+        String mid = m.optString("id", "").trim();
+        JSONObject mp = dp.optJSONObject("model_prices");
+        JSONObject mm = (mp != null && !mid.isEmpty()) ? mp.optJSONObject(mid) : null;
+        long ms = mm != null ? clampPrice(mm.optLong("short", 0L)) : 0L;
+        if (ms > 0L) return ms;
+        long ps = clampPrice(dp.optLong("price_short", 0L));
+        return ps > 0L ? ps : b;
+    }
+
+    static long longDay(JSONObject m, JSONObject dp) {
+        long b = m == null ? 0L : Math.max(0L, Math.round(m.optDouble("price_day", 0)));
+        if (b <= 0) return 0L;
+        if (dp == null || splitDays(dp) < 2) return Math.round(effDay(m));
+        String mid = m.optString("id", "").trim();
+        JSONObject mp = dp.optJSONObject("model_prices");
+        JSONObject mm = (mp != null && !mid.isEmpty()) ? mp.optJSONObject(mid) : null;
+        long ml = mm != null ? clampPrice(mm.optLong("long", 0L)) : 0L;
+        if (ml > 0L) return ml;
+        long pl = clampPrice(dp.optLong("price_long", 0L));
+        return pl > 0L ? pl : b;
     }
 
     static long disc(long x, int pct) {
@@ -179,6 +225,7 @@ final class RealPhone {
         if (b <= 0) return 0;
         JSONObject dp = dayPriceCfg();
         if (dp == null) return b;
+        if (splitDays(dp) >= 2) return (double) longDay(m, dp);
         double p1 = dp.optDouble("price_1", 0);
         if (p1 <= 0) return b;
         String p1m = dp.optString("price_1_model", "").trim();
@@ -191,33 +238,52 @@ final class RealPhone {
         long rawDay = m == null ? 0L : Math.max(0L, Math.round(m.optDouble("price_day", 0)));
         JSONObject dp = dayPriceCfg();
         if (dp == null) {
-            return new Price(rawDay * dy, rawDay, "legacy", 0, 0, "", 1);
+            return new Price(rawDay * dy, rawDay, "legacy", 0, 0, "", 1, 0, rawDay);
         }
         String mid = m == null ? "" : m.optString("id", "").trim();
-        long baseDay = Math.round(effDay(m));
         double pkD = dayRulePrice(mid, dy);
         boolean hasPk = pkD > 0;
         long pk = hasPk ? Math.round(pkD) : 0L;
         int[] tr = tierFor(dy);
         int pct = tr == null ? 0 : tr[1];
         int tDays = tr == null ? 0 : tr[0];
+
+        int sd = splitDays(dp);
+        if (sd >= 2) {
+            long sDay = shortDay(m, dp);
+            long lDay = longDay(m, dp);
+            if (dy < sd) {
+                long calc = sDay * (long) dy;
+                if (hasPk) {
+                    return new Price(pk, (double) pk / dy, "pkg", 0, 0, "", 1, sd, sDay);
+                }
+                return new Price(calc, sDay, "short", 0, 0, "", 1, sd, sDay);
+            }
+            long calc = disc(lDay * (long) dy, pct);
+            if (hasPk && pk <= calc) {
+                return new Price(pk, (double) pk / dy, "pkg", 0, 0, "", 1, sd, lDay);
+            }
+            return new Price(calc, (double) calc / dy, "long", pct, tDays, "", 1, sd, lDay);
+        }
+
+        long baseDay = Math.round(effDay(m));
         long discTot = disc(baseDay * (long) dy, pct);
         boolean defOn = dp.optBoolean("def_on", false);
         if (defOn) {
             int md = minDays(dp);
             boolean hasDp = dy >= md;
             if (!hasPk && !hasDp) {
-                return new Price(0, 0, "def", 0, 0, "REAL_MIN_DAYS:" + md, md);
+                return new Price(0, 0, "def", 0, 0, "REAL_MIN_DAYS:" + md, md, 0, baseDay);
             }
             if (hasPk && (!hasDp || pk <= discTot)) {
-                return new Price(pk, (double) pk / dy, "pkg", 0, 0, "", md);
+                return new Price(pk, (double) pk / dy, "pkg", 0, 0, "", md, 0, baseDay);
             }
-            return new Price(discTot, (double) discTot / dy, "def", pct, tDays, "", md);
+            return new Price(discTot, (double) discTot / dy, "def", pct, tDays, "", md, 0, baseDay);
         }
         if (hasPk) {
-            return new Price(pk, (double) pk / dy, "pkg", 0, 0, "", 1);
+            return new Price(pk, (double) pk / dy, "pkg", 0, 0, "", 1, 0, baseDay);
         }
-        return new Price(discTot, (double) discTot / dy, pct > 0 ? "def" : "legacy", pct, tDays, "", 1);
+        return new Price(discTot, (double) discTot / dy, pct > 0 ? "def" : "legacy", pct, tDays, "", 1, 0, baseDay);
     }
 
     static double unitTotal(JSONObject m, int days) {
@@ -232,10 +298,20 @@ final class RealPhone {
         JSONObject dp = dayPriceCfg();
         if (dp == null) return pday;
         int mx = maxDays();
-        long base = Math.round(effDay(m));
         int[] maxTr = tierFor(mx);
         int maxPct = maxTr == null ? 0 : maxTr[1];
-        double best = (double) disc(base, maxPct);
+        int sd = splitDays(dp);
+        double best;
+        if (sd >= 2) {
+            best = (double) shortDay(m, dp);
+            if (sd <= mx) {
+                double ld = (double) disc(longDay(m, dp), maxPct);
+                if (ld < best) best = ld;
+            }
+        } else {
+            long base = Math.round(effDay(m));
+            best = (double) disc(base, maxPct);
+        }
         String id = m.optString("id", "").trim();
         JSONArray rs = dp.optJSONArray("rules");
         if (rs != null) {
@@ -246,7 +322,7 @@ final class RealPhone {
                 int dy = r.optInt("days", 0);
                 double pr = r.optDouble("price", 0);
                 String rm = r.optString("model", "").trim();
-                if (dy >= 1 && pr > 0 && rm.isEmpty()) byDay.put(dy, pr);
+                if (dy >= 1 && (sd < 2 || dy <= mx) && pr > 0 && rm.isEmpty()) byDay.put(dy, pr);
             }
             for (int i = 0; i < rs.length(); i++) {
                 JSONObject r = rs.optJSONObject(i);
@@ -254,7 +330,7 @@ final class RealPhone {
                 int dy = r.optInt("days", 0);
                 double pr = r.optDouble("price", 0);
                 String rm = r.optString("model", "").trim();
-                if (dy >= 1 && pr > 0 && !id.isEmpty() && rm.equals(id)) byDay.put(dy, pr);
+                if (dy >= 1 && (sd < 2 || dy <= mx) && pr > 0 && !id.isEmpty() && rm.equals(id)) byDay.put(dy, pr);
             }
             for (java.util.Map.Entry<Integer, Double> e : byDay.entrySet()) {
                 double per = e.getValue() / e.getKey();
@@ -309,6 +385,40 @@ final class RealPhone {
     static int[] dayOptions(String mid, int mx) {
         java.util.TreeSet<Integer> s = new java.util.TreeSet<>();
         JSONObject dp = dayPriceCfg();
+        if (dp != null && splitDays(dp) >= 2) {
+            JSONArray ch = dp.optJSONArray("chips");
+            if (ch != null) {
+                for (int i = 0; i < ch.length(); i++) {
+                    int v = ch.optInt(i, 0);
+                    if (v >= 1 && v <= mx) s.add(v);
+                }
+            }
+            if (!s.isEmpty()) {
+                int lim = Math.min(10, s.size());
+                int[] out = new int[lim];
+                int k = 0;
+                for (int v : s) {
+                    if (k >= lim) break;
+                    out[k++] = v;
+                }
+                return out;
+            }
+            for (int d : DAYS) if (d >= 1 && d <= mx) s.add(d);
+            JSONArray rs = dp.optJSONArray("rules");
+            String id = mid == null ? "" : mid.trim();
+            if (rs != null) for (int i = 0; i < rs.length(); i++) {
+                JSONObject r = rs.optJSONObject(i);
+                if (r == null) continue;
+                int dy = r.optInt("days", 0);
+                double pr = r.optDouble("price", 0);
+                String rm = r.optString("model", "").trim();
+                if (dy >= 1 && dy <= mx && pr > 0 && (rm.isEmpty() || rm.equals(id))) s.add(dy);
+            }
+            int[] out = new int[s.size()];
+            int k = 0;
+            for (int v : s) out[k++] = v;
+            return out;
+        }
         int md = minDays(dp);
         for (int d : DAYS) if (d >= md && d <= mx) s.add(d);
         java.util.HashSet<Integer> pkgDays = new java.util.HashSet<>();
@@ -421,11 +531,17 @@ final class RealPhone {
         if (!qdb.isEmpty()) c.addView(Ui.pill(a, qdb, Ui.OK), Ui.wrap());
         c.addView(Ui.muted(a, desc()), Ui.fill());
         boolean hasQd = QtyDisc.best("real") != null;
+        JSONObject dpCard = dayPriceCfg();
+        int sdCard = splitDays(dpCard);
         for (JSONObject m : models()) {
             int s = shown(m);
             double pd = QtyDisc.low(fromDay(m), "real");
+            String splitSub = sdCard >= 2
+                    ? " · " + Ui.L("Thuê dưới " + sdCard + " ngày: " + Ui.vnd(shortDay(m, dpCard)) + "/ngày · từ " + sdCard + " ngày: " + Ui.vnd(longDay(m, dpCard)) + "/ngày",
+                            "Under " + sdCard + "d: " + Ui.vnd(shortDay(m, dpCard)) + "/day · " + sdCard + "d+: " + Ui.vnd(longDay(m, dpCard)) + "/day")
+                    : "";
             c.addView(Ui.text(a, "• " + m.optString("name") + " · Android " + m.optString("android") + " · " + m.optInt("ram") + "GB — "
-                    + Ui.L("chỉ từ ", "from ") + Ui.vnd(pd) + Ui.L("/ngày", "/day") + " · " + left(s), 13.5f, s > 0 ? Ui.FG : Ui.MUTED, false), Ui.fill());
+                    + Ui.L("chỉ từ ", "from ") + Ui.vnd(pd) + Ui.L("/ngày", "/day") + splitSub + " · " + left(s), 13.5f, s > 0 ? Ui.FG : Ui.MUTED, false), Ui.fill());
         }
         boolean ok = st > 0 || a.isAdmin();
         Button b = Ui.button(a, ok ? "📲 " + Ui.L("Thuê máy thật · chỉ từ ", "Rent a real phone · from ") + Ui.vnd(QtyDisc.low(lowDay(), "real")) + Ui.L("/ngày", "/day")
@@ -460,9 +576,14 @@ final class RealPhone {
         if (sel[0] == null) for (JSONObject m : ms) if (shown(m) > 0) { sel[0] = m.optString("id"); break; }
         if (sel[0] == null) sel[0] = ms.get(0).optString("id");
         final int[] days = {Math.min(7, mx)}, qty = {1}, qmx = {0};
-        if (!price(pick(ms, sel[0]), days[0]).err.isEmpty()) {
-            for (int opt : dayOptions(sel[0], mx)) {
-                if (price(pick(ms, sel[0]), opt).err.isEmpty()) { days[0] = opt; break; }
+        {
+            int[] opts0 = dayOptions(sel[0], mx);
+            boolean inOpts = false;
+            for (int opt : opts0) if (opt == days[0]) { inOpts = true; break; }
+            if (!price(pick(ms, sel[0]), days[0]).err.isEmpty() || (!customDaysOn(dayPriceCfg()) && !inOpts)) {
+                for (int opt : opts0) {
+                    if (price(pick(ms, sel[0]), opt).err.isEmpty()) { days[0] = opt; break; }
+                }
             }
         }
         final boolean[] busy = {false};
@@ -489,6 +610,7 @@ final class RealPhone {
         final EditText dx = Ui.input(a, minIn > 1
                 ? Ui.L("Hoặc tự nhập số ngày (từ " + minIn + "–" + mx + ")", "Or type days (" + minIn + "–" + mx + ")")
                 : Ui.L("Hoặc tự nhập số ngày (1–" + mx + ")", "Or type days (1–" + mx + ")"), InputType.TYPE_CLASS_NUMBER);
+        if (!customDaysOn(dayPriceCfg())) dx.setVisibility(View.GONE);
         s2.addView(dx, Ui.fill());
         final String[] lastDayMid = {""};
         final Runnable fillDays = () -> {
@@ -496,12 +618,16 @@ final class RealPhone {
             lastDayMid[0] = sel[0];
             wd.removeAllViews();
             JSONObject md = pick(ms, sel[0]);
+            JSONObject dpNow = dayPriceCfg();
+            boolean isV7 = splitDays(dpNow) >= 2;
             for (int dOpt : dayOptions(sel[0], mx)) {
                 Price prOpt = price(md, dOpt);
                 if (!prOpt.err.isEmpty()) continue;
                 String lbl = dOpt + Ui.L(" ngày", "d");
-                if (dayPriceCfg() != null) {
-                    lbl += " · " + Ui.vnd(a.ctv(prOpt.total)) + (prOpt.pct > 0 ? " (−" + prOpt.pct + "%)" : "");
+                if (dpNow != null) {
+                    String tag = (isV7 && "pkg".equals(prOpt.kind)) ? " (" + Ui.L("gói", "pkg") + ")"
+                            : (prOpt.pct > 0 ? " (−" + prOpt.pct + "%)" : "");
+                    lbl += " · " + Ui.vnd(a.ctv(prOpt.total)) + tag;
                 }
                 TextView ch = Ui.chip(a, lbl, false);
                 ch.setTag(dOpt);
@@ -585,6 +711,16 @@ final class RealPhone {
             String baseCalc;
             if (minBad) {
                 baseCalc = "—";
+            } else if (up.splitDays >= 2) {
+                if ("pkg".equals(up.kind)) {
+                    baseCalc = Ui.L("Gói " + days[0] + " ngày", days[0] + "-day package") + " · " + Ui.vnd(up.total);
+                } else if ("short".equals(up.kind)) {
+                    baseCalc = days[0] + Ui.L(" ngày × ", " days × ") + Ui.vnd(up.unitDay) + " (" + Ui.L("thuê dưới " + up.splitDays + " ngày", "under " + up.splitDays + " days") + ")";
+                } else if (up.pct > 0) {
+                    baseCalc = days[0] + Ui.L(" ngày × ", " days × ") + Ui.vnd(up.unitDay) + " − " + up.pct + "% (" + Ui.L("thuê từ " + up.tierDays + " ngày", "from " + up.tierDays + " days") + ")";
+                } else {
+                    baseCalc = days[0] + Ui.L(" ngày × ", " days × ") + Ui.vnd(up.unitDay) + " (" + Ui.L("thuê từ " + up.splitDays + " ngày", "from " + up.splitDays + " days") + ")";
+                }
             } else if ("pkg".equals(up.kind)) {
                 baseCalc = Ui.vnd(up.total) + " (" + Ui.L("Giá gói " + days[0] + " ngày", days[0] + "-day package") + " · ≈ " + Ui.vnd(Math.round(up.perDay)) + Ui.L("/ngày", "/day") + ")";
             } else if (up.pct > 0) {
@@ -611,11 +747,17 @@ final class RealPhone {
             go.setEnabled(can);
             go.setAlpha(can ? 1f : .45f);
         };
+        JSONObject dpMod = dayPriceCfg();
+        int sdMod = splitDays(dpMod);
         for (JSONObject m : ms) {
             int s = shown(m);
             double pd = QtyDisc.low(a.ctv(fromDay(m)), "real");
+            String splitLine = sdMod >= 2
+                    ? "\n" + Ui.L("Thuê dưới " + sdMod + " ngày: " + Ui.vnd(a.ctv(shortDay(m, dpMod))) + "/ngày · từ " + sdMod + " ngày: " + Ui.vnd(a.ctv(longDay(m, dpMod))) + "/ngày",
+                            "Under " + sdMod + "d: " + Ui.vnd(a.ctv(shortDay(m, dpMod))) + "/day · " + sdMod + "d+: " + Ui.vnd(a.ctv(longDay(m, dpMod))) + "/day")
+                    : "";
             TextView ch = Ui.chip(a, m.optString("name") + "\nAndroid " + m.optString("android") + " · " + m.optInt("ram") + "GB · "
-                    + Ui.L("chỉ từ ", "from ") + Ui.vnd(pd) + Ui.L("/ngày", "/day") + " · " + left(s), false);
+                    + Ui.L("chỉ từ ", "from ") + Ui.vnd(pd) + Ui.L("/ngày", "/day") + " · " + left(s) + splitLine, false);
             ch.setTextSize(Ui.sp(13));
             ch.setTag(m.optString("id"));
             boolean en = s > 0 || admin;
@@ -707,9 +849,14 @@ final class RealPhone {
         final int mx = maxDays();
         final double bal = prof.optDouble("balance", 0);
         final int[] days = {pre > 0 && pre <= mx ? pre : Math.min(7, mx)};
-        if (!price(md, days[0]).err.isEmpty()) {
-            for (int opt : dayOptions(p.optString("real_model", ""), mx)) {
-                if (price(md, opt).err.isEmpty()) { days[0] = opt; break; }
+        {
+            int[] opts0 = dayOptions(p.optString("real_model", ""), mx);
+            boolean inOpts = false;
+            for (int opt : opts0) if (opt == days[0]) { inOpts = true; break; }
+            if (!price(md, days[0]).err.isEmpty() || (!customDaysOn(dayPriceCfg()) && !inOpts)) {
+                for (int opt : opts0) {
+                    if (price(md, opt).err.isEmpty()) { days[0] = opt; break; }
+                }
             }
         }
         final boolean[] busy = {false};
@@ -727,6 +874,7 @@ final class RealPhone {
         final EditText dx = Ui.input(a, minIn > 1
                 ? Ui.L("Hoặc tự nhập số ngày (từ " + minIn + "–" + mx + ")", "Or type days (" + minIn + "–" + mx + ")")
                 : Ui.L("Hoặc tự nhập số ngày (1–" + mx + ")", "Or type days (1–" + mx + ")"), InputType.TYPE_CLASS_NUMBER);
+        if (!customDaysOn(dayPriceCfg())) dx.setVisibility(View.GONE);
         c.addView(dx, Ui.fill());
         if (Api.SHOP) {
             pr[0] = new Promo(a, "cp_renew", () -> new JSONObject().put("p_phone", p.optString("id")).put("p_days", days[0]), () -> draw[0].run())
@@ -760,7 +908,17 @@ final class RealPhone {
                 sum.setText(Ui.L("Số dư: ", "Balance: ") + Ui.vnd(bal));
             } else {
                 String unitLine;
-                if ("pkg".equals(up.kind)) {
+                if (up.splitDays >= 2) {
+                    if ("pkg".equals(up.kind)) {
+                        unitLine = Ui.L("Gói " + days[0] + " ngày: ", days[0] + "-day package: ") + Ui.vnd(a.ctv(up.total));
+                    } else if ("short".equals(up.kind)) {
+                        unitLine = days[0] + Ui.L(" ngày × ", " days × ") + Ui.vnd(a.ctv(up.unitDay)) + " (" + Ui.L("thuê dưới " + up.splitDays + " ngày", "under " + up.splitDays + " days") + ")";
+                    } else if (up.pct > 0) {
+                        unitLine = days[0] + Ui.L(" ngày × ", " days × ") + Ui.vnd(a.ctv(up.unitDay)) + " − " + up.pct + "% (" + Ui.L("thuê từ " + up.tierDays + " ngày", "from " + up.tierDays + " days") + ")";
+                    } else {
+                        unitLine = days[0] + Ui.L(" ngày × ", " days × ") + Ui.vnd(a.ctv(up.unitDay)) + " (" + Ui.L("thuê từ " + up.splitDays + " ngày", "from " + up.splitDays + " days") + ")";
+                    }
+                } else if ("pkg".equals(up.kind)) {
                     unitLine = Ui.L("Giá gói " + days[0] + " ngày: ", days[0] + "-day package: ") + Ui.vnd(a.ctv(up.total))
                             + " (≈ " + Ui.vnd(Math.round(a.ctv(up.perDay))) + Ui.L("/ngày", "/day") + ")";
                 } else if (up.pct > 0) {
@@ -788,11 +946,15 @@ final class RealPhone {
             go.setEnabled(can);
             go.setAlpha(can ? 1f : .45f);
         };
+        JSONObject dpRen = dayPriceCfg();
+        boolean isV7Ren = splitDays(dpRen) >= 2;
         for (int d : dayOptions(p.optString("real_model", ""), mx)) {
             Price prOpt = price(md, d);
             if (!prOpt.err.isEmpty()) continue;
+            String tag = (isV7Ren && "pkg".equals(prOpt.kind)) ? " (" + Ui.L("gói", "pkg") + ")"
+                    : (prOpt.pct > 0 ? " (−" + prOpt.pct + "%)" : "");
             String lbl = d + Ui.L(" ngày", "d")
-                    + (dayPriceCfg() != null ? " · " + Ui.vnd(a.ctv(prOpt.total)) + (prOpt.pct > 0 ? " (−" + prOpt.pct + "%)" : "") : "");
+                    + (dpRen != null ? " · " + Ui.vnd(a.ctv(prOpt.total)) + tag : "");
             TextView ch = Ui.chip(a, lbl, false);
             ch.setTag(d);
             ch.setOnClickListener(v -> { if (busy[0]) return; days[0] = (int) v.getTag(); se[0] = ""; dx.setText(""); draw[0].run(); });
