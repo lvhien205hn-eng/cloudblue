@@ -1,111 +1,83 @@
-/* t01: Mây Cát Tường · Mai Vàng */
-html.tt01 { --tet-petal: mai; }
+/* t01: Mai Vàng Phương Nam (Cổ truyền) */
+html.tt01{ --tet-petal: mai; }
 
-html.tt01 .m3h-win {
-  background: linear-gradient(180deg, #0b4a8c 0%, #1d75c8 50%, #38bdf8 86%, #fef3c7 100%) !important;
+html.tt01 .m3h-win,
+html.tt01[data-theme] .m3h-win {
+  background: linear-gradient(160deg, #7f1d1d 0%, #b91c1c 60%, #f59e0b 140%) !important;
   box-shadow:
-    0 22px 46px -16px rgba(14, 116, 210, 0.42),
-    inset 0 0 0 2.5px #f5b400,
-    inset 0 0 0 5px rgba(254, 240, 138, 0.55) !important;
+    0 22px 46px -16px rgba(120, 53, 15, 0.45),
+    inset 0 0 0 2.5px #fde047,
+    inset 0 0 0 5px rgba(120, 53, 15, 0.42) !important;
 }
-html.tt01 .m3h-win .hsc { opacity: 0.25; }
+html.tt01 .m3h-win .hsc { opacity: 0.14; }
 
 .tt01-layer {
   position: absolute; inset: 0; z-index: 1; border-radius: inherit;
   pointer-events: none; overflow: hidden;
-  background:
-    radial-gradient(circle at 18% 15%, rgba(254, 240, 138, 0.28), transparent 40%),
-    radial-gradient(circle at 82% 15%, rgba(254, 240, 138, 0.28), transparent 40%);
 }
-.tt01-mai {
-  position: absolute; top: -4px; width: 255px; height: auto; z-index: 2;
-  pointer-events: none; filter: drop-shadow(0 6px 12px rgba(120, 53, 15, 0.28));
+.tt01-motif {
+  position: absolute; top: 2px; left: 0; right: 0; height: 142px; z-index: 2;
+  pointer-events: none; opacity: 0.94;
+  filter: drop-shadow(0 4px 10px rgba(120, 53, 15, 0.28));
+  animation: tt01-float 6.4s ease-in-out infinite;
 }
-.tt01-mai-l {
-  left: -8px; transform-origin: 10% 14%;
-  animation: tt01-sway-l 5.6s ease-in-out infinite;
-}
-.tt01-mai-r {
-  right: -8px; transform-origin: 90% 14%;
-  animation: tt01-sway-r 6.2s ease-in-out -1.4s infinite;
-}
-.tt01-clouds {
-  position: absolute; left: 0; right: 0; bottom: 26px; height: 92px; z-index: 2;
-  pointer-events: none;
-}
-.tt01-cl-a { animation: tt01-drift 7.2s ease-in-out infinite; }
-.tt01-cl-b { animation: tt01-drift 8.6s ease-in-out -2.8s infinite; }
-.tt01-cl-c { animation: tt01-drift 6.8s ease-in-out -1.1s infinite; }
-.tt01-ribbon {
-  position: absolute; left: 50%; bottom: 38px; transform: translateX(-50%);
-  width: min(360px, 86%); height: 40px; z-index: 3; pointer-events: none;
-  filter: drop-shadow(0 4px 10px rgba(153, 27, 27, 0.35));
+.tt01-motif svg {
+  display: block; width: 100%; height: 100%;
 }
 .tt01-hny {
-  position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
-  z-index: 4; pointer-events: none; white-space: nowrap;
+  position: absolute; left: 20px; top: 14px; z-index: 4;
+  pointer-events: none; white-space: nowrap;
   display: inline-flex; align-items: center; gap: 7px;
-  padding: 4px 16px; border-radius: 999px;
-  background: linear-gradient(180deg, #b91c1c 0%, #881337 100%);
-  border: 1.5px solid #f5b400;
-  box-shadow: 0 3px 10px rgba(127, 29, 29, 0.42), inset 0 0 0 1px rgba(254, 240, 138, 0.35);
+  padding: 5px 14px; border-radius: 8px;
+  background: linear-gradient(135deg, rgba(127, 29, 29, 0.88) 0%, rgba(120, 53, 15, 0.92) 100%);
+  border: 1.8px solid #fde047;
+  box-shadow: 0 5px 14px rgba(120, 53, 15, 0.38), inset 0 0 0 1px rgba(253, 224, 71, 0.25);
   font: 800 13.5px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
-  letter-spacing: 0.4px; color: #fef08a;
-  text-shadow: 0 1px 2px rgba(69, 10, 10, 0.85);
+  letter-spacing: 0.3px; color: #fde047;
+  text-shadow: 0 1px 2px rgba(120, 53, 15, 0.92);
+  animation: tt01-glow 4.2s ease-in-out infinite;
 }
 .tt01-hny::before, .tt01-hny::after {
-  content: ""; width: 7px; height: 7px; border-radius: 50%;
-  background: radial-gradient(circle, #fef9c3 30%, #facc15 70%, #b45309 100%);
-  box-shadow: 0 0 0 1.5px rgba(254, 240, 138, 0.45);
-  flex-shrink: 0;
+  content: ""; width: 7px; height: 7px; border-radius: 2px;
+  background: #f59e0b; border: 1.5px solid #fde047;
+  transform: rotate(45deg); flex-shrink: 0;
 }
-.tt01-sp { position: absolute; z-index: 2; animation: tt01-twk 2.8s ease-in-out var(--dl, 0s) infinite; }
 
 html.tt01 #shop .bar { position: relative; z-index: 3; }
-.tt01-title-mai {
-  display: inline-flex; width: 28px; height: 28px; margin-right: 7px;
-  vertical-align: -5px; pointer-events: none;
-  filter: drop-shadow(0 2px 4px rgba(180, 83, 9, 0.3));
+.tt01-title-ic {
+  display: inline-flex; width: 26px; height: 26px; margin-right: 7px;
+  vertical-align: -6px; pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(120, 53, 15, 0.28));
 }
 html.tt01 #grid > article {
-  box-shadow: inset 0 0 0 1.5px rgba(245, 180, 0, 0.55), 0 14px 28px -16px rgba(180, 83, 9, 0.25) !important;
+  box-shadow: inset 0 0 0 1.5px rgba(245, 158, 11, 0.52), 0 14px 28px -16px rgba(120, 53, 15, 0.28) !important;
 }
 html.tt01 #grid > article .thumb { position: relative; z-index: 5; }
 html.tt01 #grid > article span.hot { z-index: 6 !important; }
-.tt01-card-mai {
-  position: absolute; top: 6px; right: 7px; width: 32px; height: 32px;
+.tt01-card-ic {
+  position: absolute; top: 6px; right: 7px; width: 28px; height: 28px;
   z-index: 4; pointer-events: none;
-  filter: drop-shadow(0 2px 5px rgba(180, 83, 9, 0.35));
+  filter: drop-shadow(0 2px 5px rgba(120, 53, 15, 0.35));
 }
 
-@keyframes tt01-sway-l {
-  0%, 100% { transform: scaleY(-1) rotate(-4deg); }
-  50% { transform: scaleY(-1) rotate(3deg); }
+@keyframes tt01-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
 }
-@keyframes tt01-sway-r {
-  0%, 100% { transform: scale(-1, -1) rotate(-3deg); }
-  50% { transform: scale(-1, -1) rotate(4deg); }
-}
-@keyframes tt01-drift {
-  0%, 100% { transform: translateX(0); }
-  50% { transform: translateX(12px); }
-}
-@keyframes tt01-twk {
-  0%, 100% { opacity: 0.3; transform: scale(0.75); }
-  50% { opacity: 1; transform: scale(1.15); }
+@keyframes tt01-glow {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(253, 224, 71, 0)); }
+  50% { filter: drop-shadow(0 0 6px rgba(253, 224, 71, 0.45)); }
 }
 @media (max-width: 600px) {
-  .tt01-mai { width: 145px; top: -12px; }
-  .tt01-mai-l { left: -16px; }
-  .tt01-mai-r { right: -16px; }
-  .tt01-clouds { height: 56px; bottom: 24px; }
-  .tt01-ribbon { width: 88%; height: 28px; bottom: 2px; }
+  .tt01-motif { top: 0; left: 0; right: 0; height: 82px; }
   .tt01-hny {
-    top: 3px; bottom: auto; padding: 3px 11px; gap: 5px;
-    font-size: 12px; line-height: 1.15; letter-spacing: 0.2px;
+    left: 50%; top: 3px; transform: translateX(-50%);
+    padding: 3px 10px; gap: 5px; border-width: 1.5px;
+    font-size: 12px; line-height: 1.15; letter-spacing: 0.15px;
   }
   .tt01-hny::before, .tt01-hny::after { width: 5px; height: 5px; }
-  .tt01-card-mai { width: 24px; height: 24px; top: 4px; right: 4px; }
+  .tt01-title-ic { width: 22px; height: 22px; margin-right: 5px; vertical-align: -5px; }
+  .tt01-card-ic { width: 22px; height: 22px; top: 4px; right: 4px; }
 }
 html.lite .tt01-layer *, html.tet-calm .tt01-layer * { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {

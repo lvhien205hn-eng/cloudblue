@@ -1,89 +1,83 @@
-/* t20: Phố Đèn Hội An */
-html.tt20 { --tet-petal: mix; }
+/* t20: Hội Chợ Đêm Xuân (Lễ hội) */
+html.tt20{ --tet-petal: mix; }
 
-html.tt20 .m3h-win {
-  background: linear-gradient(180deg, #161442 0%, #2e2068 46%, #4c1d95 76%, #1e1b4b 100%) !important;
+html.tt20 .m3h-win,
+html.tt20[data-theme] .m3h-win {
+  background: linear-gradient(160deg, #581c87 0%, #7e22ce 60%, #f472b6 140%) !important;
   box-shadow:
-    0 24px 52px -16px rgba(76, 29, 149, 0.6),
-    inset 0 0 0 2.5px #f59e0b,
-    inset 0 0 0 5px rgba(244, 114, 182, 0.45) !important;
+    0 22px 46px -16px rgba(59, 7, 100, 0.45),
+    inset 0 0 0 2.5px #fde047,
+    inset 0 0 0 5px rgba(59, 7, 100, 0.42) !important;
 }
-html.tt20 .m3h-win .hsc { opacity: 0.12; }
+html.tt20 .m3h-win .hsc { opacity: 0.14; }
 
 .tt20-layer {
   position: absolute; inset: 0; z-index: 1; border-radius: inherit;
   pointer-events: none; overflow: hidden;
-  background:
-    radial-gradient(circle at 18% 22%, rgba(251, 191, 36, 0.25), transparent 30%),
-    radial-gradient(circle at 84% 20%, rgba(244, 63, 94, 0.28), transparent 32%);
 }
-.tt20-top { position: absolute; top: 0; left: 0; right: 0; height: 106px; z-index: 3; }
-.tt20-dl-img {
-  position: absolute; top: -4px; right: 78px; width: 88px; height: auto; z-index: 3;
-  transform-origin: 50% 0%;
-  filter: drop-shadow(0 0 16px rgba(251, 191, 36, 0.55));
-  animation: tt20-swing 4.8s ease-in-out -1.1s infinite;
+.tt20-motif {
+  position: absolute; top: 2px; left: 0; right: 0; height: 142px; z-index: 2;
+  pointer-events: none; opacity: 0.94;
+  filter: drop-shadow(0 4px 10px rgba(59, 7, 100, 0.28));
+  animation: tt20-float 6.4s ease-in-out infinite;
 }
-.tt20-lan { transform-box: fill-box; transform-origin: 50% 0%; animation: tt20-swing 4.2s ease-in-out var(--dl, 0s) infinite; }
-.tt20-river { position: absolute; left: 0; right: 0; bottom: 0; height: 84px; z-index: 2; }
-.tt20-ref { animation: tt20-shimmer 2.8s ease-in-out var(--dl, 0s) infinite; }
-.tt20-boat { animation: tt20-rock 4.6s ease-in-out infinite; }
+.tt20-motif svg {
+  display: block; width: 100%; height: 100%;
+}
 .tt20-hny {
-  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
-  z-index: 4; pointer-events: none; white-space: nowrap;
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 5px 18px; border-radius: 999px;
-  background: linear-gradient(90deg, rgba(88, 28, 135, 0.92) 0%, rgba(190, 24, 93, 0.92) 50%, rgba(154, 52, 18, 0.92) 100%);
-  border: 1.8px solid #f59e0b;
-  box-shadow: 0 0 16px rgba(245, 158, 11, 0.45), 0 4px 12px rgba(15, 23, 42, 0.55);
-  font: 800 14px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
-  letter-spacing: 0.4px; color: #fef08a;
-  text-shadow: 0 1px 3px rgba(30, 27, 75, 0.9);
+  position: absolute; left: 20px; top: 14px; z-index: 4;
+  pointer-events: none; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 14px; border-radius: 8px;
+  background: linear-gradient(135deg, rgba(88, 28, 135, 0.88) 0%, rgba(59, 7, 100, 0.92) 100%);
+  border: 1.8px solid #fde047;
+  box-shadow: 0 5px 14px rgba(59, 7, 100, 0.38), inset 0 0 0 1px rgba(253, 224, 71, 0.25);
+  font: 800 13.5px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
+  letter-spacing: 0.3px; color: #fde047;
+  text-shadow: 0 1px 2px rgba(59, 7, 100, 0.92);
+  animation: tt20-glow 4.2s ease-in-out infinite;
 }
 .tt20-hny::before, .tt20-hny::after {
-  content: ""; width: 8px; height: 10px; border-radius: 50%; flex-shrink: 0;
-  border: 1px solid #fef08a;
+  content: ""; width: 7px; height: 7px; border-radius: 2px;
+  background: #f472b6; border: 1.5px solid #fde047;
+  transform: rotate(45deg); flex-shrink: 0;
 }
-.tt20-hny::before { background: linear-gradient(180deg, #facc15, #f97316); box-shadow: 0 0 7px #facc15; }
-.tt20-hny::after { background: linear-gradient(180deg, #2dd4bf, #a855f7); box-shadow: 0 0 7px #a855f7; }
 
 html.tt20 #shop .bar { position: relative; z-index: 3; }
-.tt20-title-ha {
-  display: inline-flex; width: 26px; height: 32px; margin-right: 7px;
-  vertical-align: -7px; pointer-events: none;
+.tt20-title-ic {
+  display: inline-flex; width: 26px; height: 26px; margin-right: 7px;
+  vertical-align: -6px; pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(59, 7, 100, 0.28));
 }
 html.tt20 #grid > article {
-  box-shadow: inset 0 0 0 1.5px rgba(245, 158, 11, 0.55), 0 14px 28px -16px rgba(91, 33, 182, 0.3) !important;
+  box-shadow: inset 0 0 0 1.5px rgba(244, 114, 182, 0.52), 0 14px 28px -16px rgba(59, 7, 100, 0.28) !important;
 }
 html.tt20 #grid > article .thumb { position: relative; z-index: 5; }
 html.tt20 #grid > article span.hot { z-index: 6 !important; }
-.tt20-card-ha {
-  position: absolute; top: 4px; right: 6px; width: 26px; height: 34px;
+.tt20-card-ic {
+  position: absolute; top: 6px; right: 7px; width: 28px; height: 28px;
   z-index: 4; pointer-events: none;
+  filter: drop-shadow(0 2px 5px rgba(59, 7, 100, 0.35));
 }
 
-@keyframes tt20-swing {
-  0%, 100% { transform: rotate(-5deg); }
-  50% { transform: rotate(5deg); }
+@keyframes tt20-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
 }
-@keyframes tt20-shimmer {
-  0%, 100% { opacity: 0.45; }
-  50% { opacity: 0.95; }
-}
-@keyframes tt20-rock {
-  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
-  50% { transform: translateY(-4px) rotate(1.5deg); }
+@keyframes tt20-glow {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(253, 224, 71, 0)); }
+  50% { filter: drop-shadow(0 0 6px rgba(253, 224, 71, 0.45)); }
 }
 @media (max-width: 600px) {
-  .tt20-top { height: 68px; }
-  .tt20-dl-img { width: 56px; right: 44px; }
-  .tt20-river { height: 52px; }
+  .tt20-motif { top: 0; left: 0; right: 0; height: 82px; }
   .tt20-hny {
-    bottom: 3px; padding: 3px 12px; gap: 6px; border-width: 1.5px;
-    font-size: 12px; line-height: 1.15; letter-spacing: 0.2px;
+    left: 50%; top: 3px; transform: translateX(-50%);
+    padding: 3px 10px; gap: 5px; border-width: 1.5px;
+    font-size: 12px; line-height: 1.15; letter-spacing: 0.15px;
   }
-  .tt20-hny::before, .tt20-hny::after { width: 6px; height: 8px; }
-  .tt20-card-ha { width: 20px; height: 28px; top: 4px; right: 4px; }
+  .tt20-hny::before, .tt20-hny::after { width: 5px; height: 5px; }
+  .tt20-title-ic { width: 22px; height: 22px; margin-right: 5px; vertical-align: -5px; }
+  .tt20-card-ic { width: 22px; height: 22px; top: 4px; right: 4px; }
 }
 html.lite .tt20-layer *, html.tet-calm .tt20-layer * { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {

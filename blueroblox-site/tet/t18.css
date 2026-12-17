@@ -1,81 +1,83 @@
-/* t18: Neon Tết Công Nghệ */
-html.tt18 { --tet-petal: off; }
+/* t18: Pháo Dây Đỏ Rực (Lễ hội) */
+html.tt18{ --tet-petal: mai; }
 
-html.tt18 .m3h-win {
-  background: linear-gradient(145deg, #060e26 0%, #0b1c48 52%, #13255e 100%) !important;
+html.tt18 .m3h-win,
+html.tt18[data-theme] .m3h-win {
+  background: linear-gradient(160deg, #7f1d1d 0%, #b91c1c 60%, #ef4444 140%) !important;
   box-shadow:
-    0 24px 54px -16px rgba(14, 165, 233, 0.55),
-    inset 0 0 0 2px #38bdf8,
-    inset 0 0 18px rgba(56, 189, 248, 0.35) !important;
+    0 22px 46px -16px rgba(69, 10, 10, 0.45),
+    inset 0 0 0 2.5px #fde047,
+    inset 0 0 0 5px rgba(69, 10, 10, 0.42) !important;
 }
-html.tt18 .m3h-win .hsc { opacity: 0.08; }
+html.tt18 .m3h-win .hsc { opacity: 0.14; }
 
 .tt18-layer {
   position: absolute; inset: 0; z-index: 1; border-radius: inherit;
   pointer-events: none; overflow: hidden;
-  background:
-    radial-gradient(circle at 14% 28%, rgba(244, 63, 94, 0.22), transparent 36%),
-    radial-gradient(circle at 86% 28%, rgba(250, 204, 21, 0.2), transparent 36%),
-    radial-gradient(circle at 50% 90%, rgba(45, 212, 191, 0.22), transparent 44%);
 }
-.tt18-svg { position: absolute; inset: 0; z-index: 2; }
-.tt18-glow-r { filter: drop-shadow(0 0 6px #fb7185) drop-shadow(0 0 14px rgba(244, 63, 94, 0.8)); }
-.tt18-glow-y { filter: drop-shadow(0 0 6px #fde047) drop-shadow(0 0 14px rgba(250, 204, 21, 0.75)); }
-.tt18-glow-c { filter: drop-shadow(0 0 6px #2dd4bf) drop-shadow(0 0 14px rgba(45, 212, 191, 0.8)); }
-.tt18-pulse { animation: tt18-flicker 3.2s ease-in-out var(--dl, 0s) infinite; }
+.tt18-motif {
+  position: absolute; top: 2px; left: 0; right: 0; height: 142px; z-index: 2;
+  pointer-events: none; opacity: 0.94;
+  filter: drop-shadow(0 4px 10px rgba(69, 10, 10, 0.28));
+  animation: tt18-float 6.4s ease-in-out infinite;
+}
+.tt18-motif svg {
+  display: block; width: 100%; height: 100%;
+}
 .tt18-hny {
-  position: absolute; left: 50%; top: 18px; transform: translateX(-50%);
-  z-index: 4; pointer-events: none; white-space: nowrap;
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 5px 18px; border-radius: 6px;
-  background: rgba(6, 14, 38, 0.86);
-  border: 1.6px solid #2dd4bf;
-  box-shadow: 0 0 12px rgba(45, 212, 191, 0.55), 0 0 22px rgba(244, 63, 94, 0.3), inset 0 0 10px rgba(45, 212, 191, 0.22);
-  font: 800 14px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
-  letter-spacing: 0.7px; color: #ccfbf1;
-  text-shadow: 0 0 7px #2dd4bf, 0 0 16px rgba(56, 189, 248, 0.75);
-  animation: tt18-flicker 4.4s ease-in-out -0.5s infinite;
+  position: absolute; left: 20px; top: 14px; z-index: 4;
+  pointer-events: none; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 14px; border-radius: 8px;
+  background: linear-gradient(135deg, rgba(127, 29, 29, 0.88) 0%, rgba(69, 10, 10, 0.92) 100%);
+  border: 1.8px solid #fde047;
+  box-shadow: 0 5px 14px rgba(69, 10, 10, 0.38), inset 0 0 0 1px rgba(253, 224, 71, 0.25);
+  font: 800 13.5px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
+  letter-spacing: 0.3px; color: #fde047;
+  text-shadow: 0 1px 2px rgba(69, 10, 10, 0.92);
+  animation: tt18-glow 4.2s ease-in-out infinite;
 }
 .tt18-hny::before, .tt18-hny::after {
-  content: ""; width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+  content: ""; width: 7px; height: 7px; border-radius: 2px;
+  background: #ef4444; border: 1.5px solid #fde047;
+  transform: rotate(45deg); flex-shrink: 0;
 }
-.tt18-hny::before { background: #fb7185; box-shadow: 0 0 8px #fb7185; }
-.tt18-hny::after { background: #fde047; box-shadow: 0 0 8px #fde047; }
 
 html.tt18 #shop .bar { position: relative; z-index: 3; }
-.tt18-title-n {
-  display: inline-flex; width: 28px; height: 28px; margin-right: 7px;
+.tt18-title-ic {
+  display: inline-flex; width: 26px; height: 26px; margin-right: 7px;
   vertical-align: -6px; pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(69, 10, 10, 0.28));
 }
 html.tt18 #grid > article {
-  transition: box-shadow 0.22s ease;
-  box-shadow: inset 0 0 0 1.4px rgba(56, 189, 248, 0.45), 0 12px 26px -16px rgba(14, 165, 233, 0.35) !important;
-}
-html.tt18 #grid > article:hover {
-  box-shadow: inset 0 0 0 2px #f43f5e, 0 0 16px rgba(250, 204, 21, 0.45), 0 0 26px rgba(244, 63, 94, 0.3) !important;
+  box-shadow: inset 0 0 0 1.5px rgba(239, 68, 68, 0.52), 0 14px 28px -16px rgba(69, 10, 10, 0.28) !important;
 }
 html.tt18 #grid > article .thumb { position: relative; z-index: 5; }
 html.tt18 #grid > article span.hot { z-index: 6 !important; }
-.tt18-card-n {
-  position: absolute; top: 5px; right: 6px; width: 28px; height: 28px;
+.tt18-card-ic {
+  position: absolute; top: 6px; right: 7px; width: 28px; height: 28px;
   z-index: 4; pointer-events: none;
+  filter: drop-shadow(0 2px 5px rgba(69, 10, 10, 0.35));
 }
 
-@keyframes tt18-flicker {
-  0%, 100% { opacity: 1; }
-  48% { opacity: 0.96; }
-  50% { opacity: 0.62; }
-  52% { opacity: 1; }
-  80% { opacity: 0.82; }
-  82% { opacity: 1; }
+@keyframes tt18-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes tt18-glow {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(253, 224, 71, 0)); }
+  50% { filter: drop-shadow(0 0 6px rgba(253, 224, 71, 0.45)); }
 }
 @media (max-width: 600px) {
+  .tt18-motif { top: 0; left: 0; right: 0; height: 82px; }
   .tt18-hny {
-    top: 3px; padding: 3px 11px; gap: 6px; border-width: 1.4px;
-    font-size: 12px; line-height: 1.15; letter-spacing: 0.35px;
+    left: 50%; top: 3px; transform: translateX(-50%);
+    padding: 3px 10px; gap: 5px; border-width: 1.5px;
+    font-size: 12px; line-height: 1.15; letter-spacing: 0.15px;
   }
   .tt18-hny::before, .tt18-hny::after { width: 5px; height: 5px; }
-  .tt18-card-n { width: 22px; height: 22px; top: 4px; right: 4px; }
+  .tt18-title-ic { width: 22px; height: 22px; margin-right: 5px; vertical-align: -5px; }
+  .tt18-card-ic { width: 22px; height: 22px; top: 4px; right: 4px; }
 }
 html.lite .tt18-layer *, html.tet-calm .tt18-layer * { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {

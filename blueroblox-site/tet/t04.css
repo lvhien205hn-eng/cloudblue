@@ -1,88 +1,83 @@
-/* t04: Mưa Lộc Lì Xì */
-html.tt04 { --tet-petal: mix; }
+/* t04: Câu Đối Đỏ Thư Pháp (Cổ truyền) */
+html.tt04{ --tet-petal: mai; }
 
-html.tt04 .m3h-win {
-  background: linear-gradient(155deg, #0d3b80 0%, #1d64c8 56%, #991b1b 100%) !important;
+html.tt04 .m3h-win,
+html.tt04[data-theme] .m3h-win {
+  background: linear-gradient(160deg, #7f1d1d 0%, #991b1b 60%, #dc2626 140%) !important;
   box-shadow:
-    0 22px 48px -16px rgba(200, 16, 46, 0.42),
-    inset 0 0 0 2.5px #fbbf24,
-    inset 0 0 0 5px rgba(200, 16, 46, 0.55) !important;
+    0 22px 46px -16px rgba(69, 10, 10, 0.45),
+    inset 0 0 0 2.5px #fcd34d,
+    inset 0 0 0 5px rgba(69, 10, 10, 0.42) !important;
 }
-html.tt04 .m3h-win .hsc { opacity: 0.22; }
+html.tt04 .m3h-win .hsc { opacity: 0.14; }
 
 .tt04-layer {
   position: absolute; inset: 0; z-index: 1; border-radius: inherit;
   pointer-events: none; overflow: hidden;
-  background: radial-gradient(circle at 86% 84%, rgba(251, 191, 36, 0.34), transparent 42%);
 }
-.tt04-lixi-main {
-  position: absolute; right: 12px; bottom: 8px; width: 175px; height: auto; z-index: 3;
-  transform: rotate(-7deg);
-  filter: drop-shadow(0 10px 18px rgba(127, 29, 29, 0.45));
-  animation: tt04-bob 4.4s ease-in-out infinite;
+.tt04-motif {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2;
+  pointer-events: none; opacity: 0.94;
+  filter: drop-shadow(0 4px 10px rgba(69, 10, 10, 0.28));
+  animation: tt04-float 6.4s ease-in-out infinite;
 }
-.tt04-float {
-  position: absolute; z-index: 2;
-  animation: tt04-float 5.2s ease-in-out var(--dl, 0s) infinite;
-  filter: drop-shadow(0 4px 8px rgba(120, 53, 15, 0.35));
-}
-.tt04-rib {
-  position: absolute; left: 16px; bottom: 46px; width: 220px; height: 40px; z-index: 3;
-  filter: drop-shadow(0 4px 10px rgba(127, 29, 29, 0.4));
+.tt04-motif svg {
+  display: block; width: 100%; height: 100%;
 }
 .tt04-hny {
-  position: absolute; left: 18px; bottom: 12px; z-index: 4;
+  position: absolute; left: 20px; top: 14px; z-index: 4;
   pointer-events: none; white-space: nowrap;
   display: inline-flex; align-items: center; gap: 7px;
-  padding: 4px 14px; border-radius: 7px;
-  background: linear-gradient(135deg, #fef9c3 0%, #fbbf24 52%, #d97706 100%);
-  border: 1.8px solid #991b1b;
-  box-shadow: 0 4px 12px rgba(127, 29, 29, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  padding: 5px 14px; border-radius: 8px;
+  background: linear-gradient(135deg, rgba(127, 29, 29, 0.88) 0%, rgba(69, 10, 10, 0.92) 100%);
+  border: 1.8px solid #fcd34d;
+  box-shadow: 0 5px 14px rgba(69, 10, 10, 0.38), inset 0 0 0 1px rgba(252, 211, 77, 0.25);
   font: 800 13.5px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
-  letter-spacing: 0.25px; color: #7f1d1d;
-  text-shadow: 0 1px 0 rgba(254, 249, 195, 0.75);
+  letter-spacing: 0.3px; color: #fcd34d;
+  text-shadow: 0 1px 2px rgba(69, 10, 10, 0.92);
+  animation: tt04-glow 4.2s ease-in-out infinite;
 }
-.tt04-hny::before {
-  content: ""; width: 10px; height: 10px; border-radius: 50%;
-  background: radial-gradient(circle, #7f1d1d 26%, #fbbf24 28%, #f59e0b 100%);
-  border: 1.2px solid #991b1b; flex-shrink: 0;
+.tt04-hny::before, .tt04-hny::after {
+  content: ""; width: 7px; height: 7px; border-radius: 2px;
+  background: #dc2626; border: 1.5px solid #fcd34d;
+  transform: rotate(45deg); flex-shrink: 0;
 }
 
 html.tt04 #shop .bar { position: relative; z-index: 3; }
-.tt04-title-lx {
-  display: inline-flex; width: 24px; height: 30px; margin-right: 7px;
+.tt04-title-ic {
+  display: inline-flex; width: 26px; height: 26px; margin-right: 7px;
   vertical-align: -6px; pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(69, 10, 10, 0.28));
 }
 html.tt04 #grid > article {
-  box-shadow: inset 0 0 0 1.5px rgba(251, 191, 36, 0.65), 0 14px 28px -16px rgba(200, 16, 46, 0.26) !important;
+  box-shadow: inset 0 0 0 1.5px rgba(220, 38, 38, 0.52), 0 14px 28px -16px rgba(69, 10, 10, 0.28) !important;
 }
 html.tt04 #grid > article .thumb { position: relative; z-index: 5; }
 html.tt04 #grid > article span.hot { z-index: 6 !important; }
-.tt04-card-lx {
-  position: absolute; top: 5px; right: 6px; width: 26px; height: 34px;
-  z-index: 4; pointer-events: none; transform: rotate(10deg);
-  filter: drop-shadow(0 3px 6px rgba(153, 27, 27, 0.35));
+.tt04-card-ic {
+  position: absolute; top: 6px; right: 7px; width: 28px; height: 28px;
+  z-index: 4; pointer-events: none;
+  filter: drop-shadow(0 2px 5px rgba(69, 10, 10, 0.35));
 }
 
-@keyframes tt04-bob {
-  0%, 100% { transform: rotate(-7deg) translateY(0); }
-  50% { transform: rotate(-4deg) translateY(-7px); }
-}
 @keyframes tt04-float {
-  0%, 100% { transform: translateY(0) rotate(-6deg); }
-  50% { transform: translateY(-10px) rotate(6deg); }
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes tt04-glow {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(252, 211, 77, 0)); }
+  50% { filter: drop-shadow(0 0 6px rgba(252, 211, 77, 0.45)); }
 }
 @media (max-width: 600px) {
-  .tt04-lixi-main { width: 92px; right: 4px; bottom: 2px; }
-  .tt04-rib { width: 152px; height: 28px; left: 8px; bottom: 3px; }
+  .tt04-motif { inset: 0; width: 100%; height: 100%; }
   .tt04-hny {
-    left: 50%; top: 3px; bottom: auto; transform: translateX(-50%);
-    padding: 3px 11px; gap: 5px; border-width: 1.5px;
-    font-size: 12px; line-height: 1.15;
+    left: 50%; top: 3px; transform: translateX(-50%);
+    padding: 3px 10px; gap: 5px; border-width: 1.5px;
+    font-size: 12px; line-height: 1.15; letter-spacing: 0.15px;
   }
-  .tt04-hny::before { width: 8px; height: 8px; }
-  .tt04-mob-hide { display: none !important; }
-  .tt04-card-lx { width: 22px; height: 28px; top: 4px; right: 4px; }
+  .tt04-hny::before, .tt04-hny::after { width: 5px; height: 5px; }
+  .tt04-title-ic { width: 22px; height: 22px; margin-right: 5px; vertical-align: -5px; }
+  .tt04-card-ic { width: 22px; height: 22px; top: 4px; right: 4px; }
 }
 html.lite .tt04-layer *, html.tet-calm .tt04-layer * { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {

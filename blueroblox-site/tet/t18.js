@@ -1,7 +1,6 @@
 (function () {
   if (document.documentElement.classList.contains('tt18')) return;
   document.documentElement.classList.add('tt18');
-  var NS = 'http://www.w3.org/2000/svg';
   function el(tag, cls, html) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -9,62 +8,35 @@
     n.setAttribute('aria-hidden', 'true');
     return n;
   }
-  function neonSvg() {
-    return '<svg viewBox="0 0 480 360" preserveAspectRatio="xMidYMid meet" width="100%" height="100%" xmlns="' + NS + '">' +
-      '<!-- Duong mach dien PCB noi cac bieu tuong -->' +
-      '<g fill="none" stroke="#38bdf8" stroke-width="1.7" opacity="0.7">' +
-      '<path d="M0 98 H42 L68 124 H104"/><circle cx="104" cy="124" r="3.4" fill="#38bdf8"/>' +
-      '<path d="M0 282 H58 L84 306 H154"/><circle cx="154" cy="306" r="3.4" fill="#2dd4bf"/>' +
-      '<path d="M480 98 H436 L410 124 H376"/><circle cx="376" cy="124" r="3.4" fill="#fde047"/>' +
-      '<path d="M480 282 H422 L396 306 H326"/><circle cx="326" cy="306" r="3.4" fill="#fb7185"/>' +
-      '<path d="M104 34 H184 L202 52"/><circle cx="202" cy="52" r="3" fill="#fde047"/>' +
-      '<path d="M376 34 H296 L278 52"/><circle cx="278" cy="52" r="3" fill="#fb7185"/>' +
-      '</g>' +
-      '<!-- Den long neon do ben trai -->' +
-      '<g class="tt18-glow-r tt18-pulse" style="--dl:-0.2s" transform="translate(56,34)" fill="none" stroke="#fb7185" stroke-width="2.8" stroke-linecap="round">' +
-      '<line x1="0" y1="-34" x2="0" y2="0"/><rect x="-12" y="0" width="24" height="6" rx="2"/>' +
-      '<ellipse cx="0" cy="30" rx="23" ry="25"/><path d="M0 4 C-11 18 -11 42 0 55 M0 4 C11 18 11 42 0 55" opacity="0.8"/>' +
-      '<rect x="-10" y="55" width="20" height="5" rx="2"/><path d="M-5 60 V76 M0 60 V80 M5 60 V76"/></g>' +
-      '<!-- Bong mai neon vang ben phai -->' +
-      '<g class="tt18-glow-y tt18-pulse" style="--dl:-1.2s" transform="translate(422,68)" fill="none" stroke="#fde047" stroke-width="2.6">' +
-      '<circle cx="0" cy="-18" r="11"/><circle cx="17" cy="-6" r="11"/><circle cx="11" cy="15" r="11"/>' +
-      '<circle cx="-11" cy="15" r="11"/><circle cx="-17" cy="-6" r="11"/><circle cx="0" cy="0" r="6" stroke="#fb7185"/></g>' +
-      '<!-- Chu neon 2027 xanh ngoc o day giua -->' +
-      '<g class="tt18-glow-c tt18-pulse" style="--dl:-0.7s">' +
-      '<text x="240" y="330" text-anchor="middle" font-family="Be Vietnam Pro, system-ui, sans-serif" font-size="42" font-weight="900" letter-spacing="8" fill="none" stroke="#2dd4bf" stroke-width="2.5">2027</text>' +
-      '<text x="240" y="330" text-anchor="middle" font-family="Be Vietnam Pro, system-ui, sans-serif" font-size="42" font-weight="900" letter-spacing="8" fill="#ccfbf1" opacity="0.25">2027</text>' +
-      '</g></svg>';
-  }
-  function miniNeonSvg() {
-    return '<svg viewBox="0 0 36 36" width="100%" height="100%" xmlns="' + NS + '">' +
-      '<circle cx="18" cy="18" r="14" fill="#0b1c48" stroke="#38bdf8" stroke-width="1.6"/>' +
-      '<g transform="translate(18,18)" fill="none" stroke="#fde047" stroke-width="1.8">' +
-      '<circle cx="0" cy="-6" r="3.6"/><circle cx="5.7" cy="-2" r="3.6"/><circle cx="3.5" cy="5" r="3.6"/>' +
-      '<circle cx="-3.5" cy="5" r="3.6"/><circle cx="-5.7" cy="-2" r="3.6"/><circle cx="0" cy="0" r="2.2" stroke="#fb7185"/></g></svg>';
-  }
+  var MOTIF_SVG = "<svg viewBox=\"0 0 300 150\" preserveAspectRatio=\"xMidYMid meet\" width=\"100%\" height=\"100%\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M20 20 Q150 50 280 22\" stroke=\"#fde047\" stroke-width=\"2\" fill=\"none\"/><rect x=\"24\" y=\"24\" width=\"10\" height=\"30\" rx=\"3\" fill=\"#ef4444\" stroke=\"#fde047\" stroke-width=\"1.3\"/><line x1=\"29\" y1=\"54\" x2=\"29\" y2=\"64\" stroke=\"#fde047\" stroke-width=\"1\"/><rect x=\"43\" y=\"32\" width=\"10\" height=\"30\" rx=\"3\" fill=\"#ef4444\" stroke=\"#fde047\" stroke-width=\"1.3\"/><line x1=\"48\" y1=\"62\" x2=\"48\" y2=\"72\" stroke=\"#fde047\" stroke-width=\"1\"/><rect x=\"62\" y=\"24\" width=\"10\" height=\"30\" rx=\"3\" fill=\"#ef4444\" stroke=\"#fde047\" stroke-width=\"1.3\"/><line x1=\"67\" y1=\"54\" x2=\"67\" y2=\"64\" stroke=\"#fde047\" stroke-width=\"1\"/><rect x=\"81\" y=\"32\" width=\"10\" height=\"30\" rx=\"3\" fill=\"#ef4444\" stroke=\"#fde047\" stroke-width=\"1.3\"/><line x1=\"86\" y1=\"62\" x2=\"86\" y2=\"72\" stroke=\"#fde047\" stroke-width=\"1\"/><rect x=\"100\" y=\"24\" width=\"10\" height=\"30\" rx=\"3\" fill=\"#ef4444\" stroke=\"#fde047\" stroke-width=\"1.3\"/><line x1=\"105\" y1=\"54\" x2=\"105\" y2=\"64\" stroke=\"#fde047\" stroke-width=\"1\"/><rect x=\"119\" y=\"32\" width=\"10\" height=\"30\" rx=\"3\" fill=\"#ef4444\" stroke=\"#fde047\" stroke-width=\"1.3\"/><line x1=\"124\" y1=\"62\" x2=\"124\" y2=\"72\" stroke=\"#fde047\" stroke-width=\"1\"/><rect x=\"138\" y=\"24\" width=\"10\" height=\"30\" rx=\"3\" fill=\"#ef4444\" stroke=\"#fde047\" stroke-width=\"1.3\"/><line x1=\"143\" y1=\"54\" x2=\"143\" y2=\"64\" stroke=\"#fde047\" stroke-width=\"1\"/><rect x=\"157\" y=\"32\" width=\"10\" height=\"30\" rx=\"3\" fill=\"#ef4444\" stroke=\"#fde047\" stroke-width=\"1.3\"/><line x1=\"162\" y1=\"62\" x2=\"162\" y2=\"72\" stroke=\"#fde047\" stroke-width=\"1\"/><rect x=\"176\" y=\"24\" width=\"10\" height=\"30\" rx=\"3\" fill=\"#ef4444\" stroke=\"#fde047\" stroke-width=\"1.3\"/><line x1=\"181\" y1=\"54\" x2=\"181\" y2=\"64\" stroke=\"#fde047\" stroke-width=\"1\"/><rect x=\"195\" y=\"32\" width=\"10\" height=\"30\" rx=\"3\" fill=\"#ef4444\" stroke=\"#fde047\" stroke-width=\"1.3\"/><line x1=\"200\" y1=\"62\" x2=\"200\" y2=\"72\" stroke=\"#fde047\" stroke-width=\"1\"/><rect x=\"214\" y=\"24\" width=\"10\" height=\"30\" rx=\"3\" fill=\"#ef4444\" stroke=\"#fde047\" stroke-width=\"1.3\"/><line x1=\"219\" y1=\"54\" x2=\"219\" y2=\"64\" stroke=\"#fde047\" stroke-width=\"1\"/><rect x=\"233\" y=\"32\" width=\"10\" height=\"30\" rx=\"3\" fill=\"#ef4444\" stroke=\"#fde047\" stroke-width=\"1.3\"/><line x1=\"238\" y1=\"62\" x2=\"238\" y2=\"72\" stroke=\"#fde047\" stroke-width=\"1\"/><rect x=\"252\" y=\"24\" width=\"10\" height=\"30\" rx=\"3\" fill=\"#ef4444\" stroke=\"#fde047\" stroke-width=\"1.3\"/><line x1=\"257\" y1=\"54\" x2=\"257\" y2=\"64\" stroke=\"#fde047\" stroke-width=\"1\"/><rect x=\"271\" y=\"32\" width=\"10\" height=\"30\" rx=\"3\" fill=\"#ef4444\" stroke=\"#fde047\" stroke-width=\"1.3\"/><line x1=\"276\" y1=\"62\" x2=\"276\" y2=\"72\" stroke=\"#fde047\" stroke-width=\"1\"/><circle cx=\"90\" cy=\"117\" r=\"2.4\" fill=\"#fde047\"/><circle cx=\"169\" cy=\"88\" r=\"2.4\" fill=\"#fde047\"/><circle cx=\"124\" cy=\"118\" r=\"2.4\" fill=\"#fde047\"/><circle cx=\"151\" cy=\"120\" r=\"2.4\" fill=\"#fde047\"/><circle cx=\"178\" cy=\"84\" r=\"2.4\" fill=\"#fde047\"/><circle cx=\"185\" cy=\"80\" r=\"2.4\" fill=\"#fde047\"/><circle cx=\"262\" cy=\"110\" r=\"2.4\" fill=\"#fde047\"/><circle cx=\"96\" cy=\"115\" r=\"2.4\" fill=\"#fde047\"/><circle cx=\"89\" cy=\"92\" r=\"2.4\" fill=\"#fde047\"/><circle cx=\"213\" cy=\"110\" r=\"2.4\" fill=\"#fde047\"/></svg>";
+  var MINI_SVG = "<svg viewBox=\"0 0 36 36\" width=\"100%\" height=\"100%\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"18\" cy=\"18\" r=\"16\" fill=\"#7f1d1d\" stroke=\"#fde047\" stroke-width=\"1.6\"/><line x1=\"21.5\" y1=\"18.0\" x2=\"28.5\" y2=\"18.0\" stroke=\"#fde047\" stroke-width=\"2\" stroke-linecap=\"round\"/><line x1=\"20.5\" y1=\"20.5\" x2=\"25.4\" y2=\"25.4\" stroke=\"#ef4444\" stroke-width=\"2\" stroke-linecap=\"round\"/><line x1=\"18.0\" y1=\"21.5\" x2=\"18.0\" y2=\"28.5\" stroke=\"#fde047\" stroke-width=\"2\" stroke-linecap=\"round\"/><line x1=\"15.5\" y1=\"20.5\" x2=\"10.6\" y2=\"25.4\" stroke=\"#ef4444\" stroke-width=\"2\" stroke-linecap=\"round\"/><line x1=\"14.5\" y1=\"18.0\" x2=\"7.5\" y2=\"18.0\" stroke=\"#fde047\" stroke-width=\"2\" stroke-linecap=\"round\"/><line x1=\"15.5\" y1=\"15.5\" x2=\"10.6\" y2=\"10.6\" stroke=\"#ef4444\" stroke-width=\"2\" stroke-linecap=\"round\"/><line x1=\"18.0\" y1=\"14.5\" x2=\"18.0\" y2=\"7.5\" stroke=\"#fde047\" stroke-width=\"2\" stroke-linecap=\"round\"/><line x1=\"20.5\" y1=\"15.5\" x2=\"25.4\" y2=\"10.6\" stroke=\"#ef4444\" stroke-width=\"2\" stroke-linecap=\"round\"/><circle cx=\"18\" cy=\"18\" r=\"3\" fill=\"#ffffff\"/></svg>";
   var win = document.querySelector('.m3h-win');
   if (win) {
     var layer = el('div', 'tt18-layer');
-    layer.appendChild(el('div', 'tt18-svg', neonSvg()));
-    layer.appendChild(el('div', 'tt18-hny', 'Happy New Year 2027'));
+    layer.appendChild(el('div', 'tt18-motif', MOTIF_SVG));
+    layer.appendChild(el('div', 'tt18-hny', 'Chúc Mừng Năm Mới 2027'));
     win.appendChild(layer);
   }
-  var tIcon = el('span', 'tt18-title-n', miniNeonSvg());
+  var tIcon = el('span', 'tt18-title-ic', MINI_SVG);
   function decTitle() {
     var ct = document.getElementById('cat-title');
     if (ct && tIcon.parentNode !== ct) ct.prepend(tIcon);
   }
   decTitle();
   var ct = document.getElementById('cat-title');
-  if (ct && typeof MutationObserver !== 'undefined') new MutationObserver(decTitle).observe(ct, { childList: true });
+  if (ct && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(decTitle).observe(ct, { childList: true });
+  }
   function decCards() {
     document.querySelectorAll('#grid > article').forEach(function (card) {
       if (card.dataset.tt18) return;
       card.dataset.tt18 = '1';
-      card.appendChild(el('div', 'tt18-card-n', miniNeonSvg()));
+      card.appendChild(el('div', 'tt18-card-ic', MINI_SVG));
     });
   }
   decCards();
   var g = document.getElementById('grid');
-  if (g && typeof MutationObserver !== 'undefined') new MutationObserver(decCards).observe(g, { childList: true });
+  if (g && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(decCards).observe(g, { childList: true });
+  }
 })();

@@ -1,90 +1,83 @@
-/* t03: Đèn Lồng Đỏ Ngày Xuân */
-html.tt03 { --tet-petal: mai; }
+/* t03: Đèn Lồng Hội An (Cổ truyền) */
+html.tt03{ --tet-petal: mai; }
 
-html.tt03 .m3h-win {
-  background: linear-gradient(180deg, #102a63 0%, #1e40af 42%, #7e22ce 74%, #be123c 100%) !important;
+html.tt03 .m3h-win,
+html.tt03[data-theme] .m3h-win {
+  background: linear-gradient(160deg, #7c2d12 0%, #c2410c 60%, #ef4444 140%) !important;
   box-shadow:
-    0 24px 50px -16px rgba(190, 18, 60, 0.45),
-    inset 0 0 0 2.5px #f5b400,
-    inset 0 0 0 5px rgba(225, 29, 46, 0.65) !important;
+    0 22px 46px -16px rgba(67, 20, 7, 0.45),
+    inset 0 0 0 2.5px #fbbf24,
+    inset 0 0 0 5px rgba(67, 20, 7, 0.42) !important;
 }
-html.tt03 .m3h-win .hsc { opacity: 0.18; }
+html.tt03 .m3h-win .hsc { opacity: 0.14; }
 
 .tt03-layer {
   position: absolute; inset: 0; z-index: 1; border-radius: inherit;
   pointer-events: none; overflow: hidden;
-  background:
-    radial-gradient(circle at 12% 22%, rgba(251, 191, 36, 0.34), transparent 28%),
-    radial-gradient(circle at 72% 18%, rgba(251, 191, 36, 0.28), transparent 26%),
-    radial-gradient(circle at 90% 24%, rgba(251, 191, 36, 0.34), transparent 28%);
 }
-.tt03-wire { position: absolute; top: 0; left: 0; right: 0; height: 40px; z-index: 2; }
-.tt03-dl {
-  position: absolute; top: -4px; width: 118px; height: auto; z-index: 3;
-  transform-origin: 50% 0%;
-  filter: drop-shadow(0 0 18px rgba(251, 191, 36, 0.55));
+.tt03-motif {
+  position: absolute; top: 2px; left: 0; right: 0; height: 142px; z-index: 2;
+  pointer-events: none; opacity: 0.94;
+  filter: drop-shadow(0 4px 10px rgba(67, 20, 7, 0.28));
+  animation: tt03-float 6.4s ease-in-out infinite;
 }
-.tt03-dl-1 { left: 10px; animation: tt03-sway 4.4s ease-in-out infinite; }
-.tt03-dl-2 { right: 120px; width: 96px; animation: tt03-sway 5.1s ease-in-out -1.5s infinite; }
-.tt03-dl-3 { right: 8px; animation: tt03-sway 4.8s ease-in-out -2.6s infinite; }
-.tt03-glow-bot {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 58px; z-index: 2;
-  background: linear-gradient(180deg, transparent, rgba(251, 191, 36, 0.24));
+.tt03-motif svg {
+  display: block; width: 100%; height: 100%;
 }
 .tt03-hny {
-  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
-  z-index: 4; pointer-events: none; white-space: nowrap;
-  display: inline-flex; align-items: center; gap: 9px;
-  padding: 6px 20px; border-radius: 10px 2px 10px 2px;
-  background: linear-gradient(90deg, rgba(126, 34, 206, 0.86) 0%, rgba(190, 18, 60, 0.94) 50%, rgba(126, 34, 206, 0.86) 100%);
-  border: 1.5px solid #fbbf24;
-  box-shadow: 0 0 18px rgba(251, 191, 36, 0.45), inset 0 0 0 1.5px rgba(254, 240, 138, 0.3);
-  font: 800 14.5px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
-  letter-spacing: 0.6px; color: #fef08a;
-  text-shadow: 0 0 8px rgba(251, 191, 36, 0.55), 0 1px 2px rgba(69, 10, 10, 0.9);
-  animation: tt03-glow-pulse 3.6s ease-in-out infinite;
+  position: absolute; left: 20px; top: 14px; z-index: 4;
+  pointer-events: none; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 14px; border-radius: 8px;
+  background: linear-gradient(135deg, rgba(124, 45, 18, 0.88) 0%, rgba(67, 20, 7, 0.92) 100%);
+  border: 1.8px solid #fbbf24;
+  box-shadow: 0 5px 14px rgba(67, 20, 7, 0.38), inset 0 0 0 1px rgba(251, 191, 36, 0.25);
+  font: 800 13.5px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
+  letter-spacing: 0.3px; color: #fbbf24;
+  text-shadow: 0 1px 2px rgba(67, 20, 7, 0.92);
+  animation: tt03-glow 4.2s ease-in-out infinite;
 }
 .tt03-hny::before, .tt03-hny::after {
-  content: ""; width: 8px; height: 10px; border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #fef9c3 15%, #ef4444 65%, #991b1b 100%);
-  border: 1px solid #fbbf24; flex-shrink: 0;
+  content: ""; width: 7px; height: 7px; border-radius: 2px;
+  background: #ef4444; border: 1.5px solid #fbbf24;
+  transform: rotate(45deg); flex-shrink: 0;
 }
 
 html.tt03 #shop .bar { position: relative; z-index: 3; }
-.tt03-title-dl {
-  display: inline-flex; width: 26px; height: 32px; margin-right: 6px;
-  vertical-align: -7px; pointer-events: none;
+.tt03-title-ic {
+  display: inline-flex; width: 26px; height: 26px; margin-right: 7px;
+  vertical-align: -6px; pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(67, 20, 7, 0.28));
 }
 html.tt03 #grid > article {
-  box-shadow: inset 0 0 0 1.5px rgba(225, 29, 46, 0.4), 0 14px 28px -16px rgba(190, 18, 60, 0.28) !important;
+  box-shadow: inset 0 0 0 1.5px rgba(239, 68, 68, 0.52), 0 14px 28px -16px rgba(67, 20, 7, 0.28) !important;
 }
 html.tt03 #grid > article .thumb { position: relative; z-index: 5; }
 html.tt03 #grid > article span.hot { z-index: 6 !important; }
-.tt03-card-dl {
-  position: absolute; top: 4px; right: 7px; width: 28px; height: 36px;
-  z-index: 4; pointer-events: none; transform-origin: 50% 0%;
-  animation: tt03-sway 3.6s ease-in-out infinite;
-  filter: drop-shadow(0 3px 6px rgba(185, 28, 28, 0.35));
+.tt03-card-ic {
+  position: absolute; top: 6px; right: 7px; width: 28px; height: 28px;
+  z-index: 4; pointer-events: none;
+  filter: drop-shadow(0 2px 5px rgba(67, 20, 7, 0.35));
 }
 
-@keyframes tt03-sway {
-  0%, 100% { transform: rotate(-4.5deg); }
-  50% { transform: rotate(4.5deg); }
+@keyframes tt03-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
 }
-@keyframes tt03-glow-pulse {
-  0%, 100% { box-shadow: 0 0 14px rgba(251, 191, 36, 0.35), inset 0 0 0 1.5px rgba(254, 240, 138, 0.28); }
-  50% { box-shadow: 0 0 24px rgba(251, 191, 36, 0.68), inset 0 0 0 1.5px rgba(254, 240, 138, 0.55); }
+@keyframes tt03-glow {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(251, 191, 36, 0)); }
+  50% { filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.45)); }
 }
 @media (max-width: 600px) {
-  .tt03-dl-1 { width: 78px; left: 4px; }
-  .tt03-dl-2 { display: none; }
-  .tt03-dl-3 { width: 78px; right: 4px; }
+  .tt03-motif { top: 0; left: 0; right: 0; height: 82px; }
   .tt03-hny {
-    bottom: 3px; padding: 3px 12px; gap: 6px;
-    font-size: 12px; line-height: 1.15; letter-spacing: 0.3px;
+    left: 50%; top: 3px; transform: translateX(-50%);
+    padding: 3px 10px; gap: 5px; border-width: 1.5px;
+    font-size: 12px; line-height: 1.15; letter-spacing: 0.15px;
   }
-  .tt03-hny::before, .tt03-hny::after { width: 6px; height: 8px; }
-  .tt03-card-dl { width: 22px; height: 28px; top: 3px; right: 4px; }
+  .tt03-hny::before, .tt03-hny::after { width: 5px; height: 5px; }
+  .tt03-title-ic { width: 22px; height: 22px; margin-right: 5px; vertical-align: -5px; }
+  .tt03-card-ic { width: 22px; height: 22px; top: 4px; right: 4px; }
 }
 html.lite .tt03-layer *, html.tet-calm .tt03-layer * { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {

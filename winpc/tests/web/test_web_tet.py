@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Kiểm thử giao diện Tết 2027 (#236 + #238): công tắc Tết, ưu tiên hơn Noel, hoa rơi, tetCelebrate,
-   20 mẫu t01–t20 (không lỗi, không tràn ngang 390px), admin subtab 🧧 Tết và 🧧 Lì xì may mắn.
+   36 mẫu t01–t36 (không lỗi, không tràn ngang 390px), admin subtab 🧧 Tết và 🧧 Lì xì may mắn.
    Playwright + Supabase giả (mượn test_web_bluereal); không gọi ra ngoài.
    python winpc/tests/web/test_web_tet.py [blueroblox-site/index.html]"""
 import json
@@ -162,7 +162,7 @@ def main():
         ck("Tết + Noel cùng bật → chỉ hiện Tết (tt01 + hoa rơi), ẩn Noel (không nn69, không tuyết)", st["tt01"] and st["petal"] and not st["nn69"] and not st["snow"], st)
         s.close()
 
-        print("4. Admin: subtab 🧧 Tết có đủ 21 mẫu (petals + t01..t20) + mục Lì xì")
+        print("4. Admin: subtab 🧧 Tết có đủ 37 mẫu (petals + t01..t36) + mục Lì xì")
         adm_rpc = """window.__FAKE_HOOK = {
           admin_tet_lixi_get: () => ({
             cfg: { on: true, season: '2027', starts_at: null, ends_at: null, days: 7, max_vnd: 50000,
@@ -184,8 +184,8 @@ def main():
             sum: (document.getElementById('tlxa-sum') || {}).innerText || '',
             recent: document.querySelectorAll('#tlxa-recent tr').length
         })""")
-        ck("Admin có subtab 🧧 Tết, #tet-theme đủ 21 mẫu (petals + t01..t20) và bảng giải Lì xì",
-           adm["tab"] and len(adm["opts"]) == 21 and "petals" in adm["opts"] and "t20" in adm["opts"] and adm["prizes"] == 5 and "75%" in adm["sum"], adm)
+        ck("Admin có subtab 🧧 Tết, #tet-theme đủ 37 mẫu (petals + t01..t36) và bảng giải Lì xì",
+           adm["tab"] and len(adm["opts"]) == 37 and "petals" in adm["opts"] and "t36" in adm["opts"] and adm["prizes"] == 5 and "75%" in adm["sum"], adm)
         s.close()
 
         print("5. 🧧 Lì xì may mắn: LIXI_OFF / NEED_LOGIN / trúng / trượt / đã mở")
@@ -254,14 +254,14 @@ def main():
         ck("tetCelebrate('topup', 100000) hiện đúng băng rôn + canvas rồi tự gỡ", "Chúc mừng năm mới" in c1["bn"] and "100.000" in c1["bn"] and c1["cv"] and not c2["bn"] and not c2["cv"], (c1, c2))
         s.close()
 
-        print("7. Cả 20 mẫu t01–t20 (1440×900 & 390×844): Happy New Year 2027 rõ, trong khung nhìn, không giao header/lì xì/logo, không tràn ngang")
+        print("7. Cả 36 mẫu t01–t36 (1440×900 & 390×844): Chúc Mừng Năm Mới 2027 rõ, trong khung nhìn, không giao header/lì xì/logo, không tràn ngang")
         lixi_on_rpc = "window.__FAKE_HOOK={tet_lixi_status:()=>({on:true,slots:6,lo:20,hi:40,opened:false,result:null})}"
         check_hny_js = """(cls) => {
             const ov = document.documentElement.scrollWidth > window.innerWidth;
             const hasCls = document.documentElement.classList.contains(cls);
             const cands = [...document.querySelectorAll('.' + cls + '-layer, .' + cls + '-layer *')].filter(e =>
-                (e.textContent || '').trim() === 'Happy New Year 2027' &&
-                ![...e.children].some(ch => (ch.textContent || '').trim() === 'Happy New Year 2027')
+                (e.textContent || '').trim() === 'Chúc Mừng Năm Mới 2027' &&
+                ![...e.children].some(ch => (ch.textContent || '').trim() === 'Chúc Mừng Năm Mới 2027')
             );
             const el = cands[0] || null;
             if (!el) return { hasCls, ov, found: false };
@@ -285,11 +285,11 @@ def main():
                 rect: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }
             };
         }"""
-        bad20_pc, bad20_dt = [], []
-        for i in range(1, 21):
+        bad36_pc, bad36_dt = [], []
+        for i in range(1, 37):
             k = f"t{i:02d}"
             cls = f"t{k}"
-            for vp, bucket in (((1440, 900), bad20_pc), ((390, 844), bad20_dt)):
+            for vp, bucket in (((1440, 900), bad36_pc), ((390, 844), bad36_dt)):
                 s = Site(br, html, vp=vp, path=f"/?tet_try={k}&petals=1",
                          settings={"tet_lixi_v": 103, "tet_lixi_on": True}, rpc_js=lixi_on_rpc, wait=1100)
                 st = s.js(check_hny_js, cls)
@@ -302,17 +302,17 @@ def main():
                 if not ok:
                     bucket.append((k, st, s.errors[:2]))
                 s.close()
-        ck("20/20 mẫu t01–t20 trên PC 1440×900: Happy New Year 2027 hiển thị rõ, không giao header/lì xì/logo, không lỗi", not bad20_pc, bad20_pc)
-        ck("20/20 mẫu t01–t20 trên ĐT 390×844: Happy New Year 2027 hiển thị rõ (≥12px), không giao header/lì xì/logo, không tràn ngang", not bad20_dt, bad20_dt)
+        ck("36/36 mẫu t01–t36 trên PC 1440×900: Chúc Mừng Năm Mới 2027 hiển thị rõ, không giao header/lì xì/logo, không lỗi", not bad36_pc, bad36_pc)
+        ck("36/36 mẫu t01–t36 trên ĐT 390×844: Chúc Mừng Năm Mới 2027 hiển thị rõ (≥12px), không giao header/lì xì/logo, không tràn ngang", not bad36_dt, bad36_dt)
 
         print("8. Chế độ petals (chỉ hoa rơi) giữ nguyên + chế độ lite đứng yên nhưng vẫn hiện chữ")
         s = Site(br, html, vp=(1440, 900), path="/?tet_try=petals&petals=1", wait=1200)
-        p_txt = s.js("() => (document.body.innerText || '').includes('Happy New Year 2027') || !!document.querySelector('[class$=\"-hny\"]')")
-        ck("Chế độ petals không thêm chữ Happy New Year 2027", not p_txt, p_txt)
+        p_txt = s.js("() => (document.body.innerText || '').includes('Chúc Mừng Năm Mới 2027') || !!document.querySelector('[class$=\"-hny\"]')")
+        ck("Chế độ petals không thêm chữ Chúc Mừng Năm Mới 2027", not p_txt, p_txt)
         s.close()
-        s = Site(br, html, vp=(1440, 900), path="/?tet_try=t18&petals=1", lite=True, wait=1200)
+        s = Site(br, html, vp=(1440, 900), path="/?tet_try=t30&petals=1", lite=True, wait=1200)
         l_st = s.js("""() => {
-            const el = document.querySelector('.tt18-hny');
+            const el = document.querySelector('.tt30-hny');
             if (!el) return { found: false };
             const cs = getComputedStyle(el);
             const r = el.getBoundingClientRect();
@@ -324,7 +324,7 @@ def main():
                 play: cs.animationPlayState
             };
         }""")
-        ck("html.lite / html.tet-calm: chữ Happy New Year 2027 vẫn hiện và không chạy hiệu ứng động",
+        ck("html.lite / html.tet-calm: chữ Chúc Mừng Năm Mới 2027 vẫn hiện và không chạy hiệu ứng động",
            l_st.get("found") and l_st.get("vis") and l_st.get("calm") and (l_st.get("anim") == "none" or l_st.get("play") == "paused"), l_st)
         s.close()
 

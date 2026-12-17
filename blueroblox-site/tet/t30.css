@@ -1,0 +1,85 @@
+/* t30: Neon Tết Công Nghệ (Hiện đại) */
+html.tt30{ --tet-petal: mix; }
+
+html.tt30 .m3h-win,
+html.tt30[data-theme] .m3h-win {
+  background: linear-gradient(160deg, #0f172a 0%, #1e293b 60%, #ec4899 140%) !important;
+  box-shadow:
+    0 22px 46px -16px rgba(2, 6, 23, 0.45),
+    inset 0 0 0 2.5px #22d3ee,
+    inset 0 0 0 5px rgba(2, 6, 23, 0.42) !important;
+}
+html.tt30 .m3h-win .hsc { opacity: 0.14; }
+
+.tt30-layer {
+  position: absolute; inset: 0; z-index: 1; border-radius: inherit;
+  pointer-events: none; overflow: hidden;
+}
+.tt30-motif {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2;
+  pointer-events: none; opacity: 0.94;
+  filter: drop-shadow(0 0 8px rgba(236, 72, 153, 0.55)) drop-shadow(0 0 14px rgba(34, 211, 238, 0.35));
+  animation: tt30-float 6.4s ease-in-out infinite;
+}
+.tt30-motif svg {
+  display: block; width: 100%; height: 100%;
+}
+.tt30-hny {
+  position: absolute; left: 20px; top: 14px; z-index: 4;
+  pointer-events: none; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 14px; border-radius: 8px;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.88) 0%, rgba(2, 6, 23, 0.92) 100%);
+  border: 1.8px solid #22d3ee;
+  box-shadow: 0 5px 14px rgba(2, 6, 23, 0.38), inset 0 0 0 1px rgba(34, 211, 238, 0.25);
+  font: 800 13.5px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
+  letter-spacing: 0.3px; color: #22d3ee;
+  text-shadow: 0 1px 2px rgba(2, 6, 23, 0.92);
+  animation: tt30-glow 4.2s ease-in-out infinite;
+}
+.tt30-hny::before, .tt30-hny::after {
+  content: ""; width: 7px; height: 7px; border-radius: 2px;
+  background: #ec4899; border: 1.5px solid #22d3ee;
+  transform: rotate(45deg); flex-shrink: 0;
+}
+
+html.tt30 #shop .bar { position: relative; z-index: 3; }
+.tt30-title-ic {
+  display: inline-flex; width: 26px; height: 26px; margin-right: 7px;
+  vertical-align: -6px; pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(2, 6, 23, 0.28));
+}
+html.tt30 #grid > article {
+  box-shadow: inset 0 0 0 1.5px rgba(236, 72, 153, 0.52), 0 14px 28px -16px rgba(2, 6, 23, 0.28) !important;
+}
+html.tt30 #grid > article .thumb { position: relative; z-index: 5; }
+html.tt30 #grid > article span.hot { z-index: 6 !important; }
+.tt30-card-ic {
+  position: absolute; top: 6px; right: 7px; width: 28px; height: 28px;
+  z-index: 4; pointer-events: none;
+  filter: drop-shadow(0 2px 5px rgba(2, 6, 23, 0.35));
+}
+
+@keyframes tt30-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes tt30-glow {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(34, 211, 238, 0)); }
+  50% { filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.45)); }
+}
+@media (max-width: 600px) {
+  .tt30-motif { inset: 0; width: 100%; height: 100%; }
+  .tt30-hny {
+    left: 50%; top: 3px; transform: translateX(-50%);
+    padding: 3px 10px; gap: 5px; border-width: 1.5px;
+    font-size: 12px; line-height: 1.15; letter-spacing: 0.15px;
+  }
+  .tt30-hny::before, .tt30-hny::after { width: 5px; height: 5px; }
+  .tt30-title-ic { width: 22px; height: 22px; margin-right: 5px; vertical-align: -5px; }
+  .tt30-card-ic { width: 22px; height: 22px; top: 4px; right: 4px; }
+}
+html.lite .tt30-layer *, html.tet-calm .tt30-layer * { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .tt30-layer * { animation: none !important; transition: none !important; }
+}
