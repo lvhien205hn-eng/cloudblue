@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121711 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121712 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -4185,9 +4185,9 @@ def move_mark(jid):
 
 
 def _box_text_fix(s):
-    """17/12r11 · Thay mọi 'nút nguồn/OTG' → hướng dẫn rõ nút OTG (KHÔNG bấm nút nguồn) đệ quy trên chuỗi/dict/list."""
-    old = "nút nguồn/OTG"
-    new = "nút OTG (KHÔNG bấm nút nguồn — nút nguồn làm cả box khởi động lại, mất LAN 20 máy)"
+    """17/12r12 · Thay chuỗi cũ về nút trên box (từ windows/reallan.py) → hướng dẫn bấm ĐÚP thật nhanh nút nguồn (box chỉ có 1 nút; KHÔNG bấm 1 lần, KHÔNG giữ lâu) đệ quy trên chuỗi/dict/list."""
+    old = "nút nguồn" + "/OTG"
+    new = "nút nguồn (đây là nút OTG — box chỉ có 1 nút; bấm ĐÚP thật nhanh 2 lần liền, KHÔNG bấm 1 lần, KHÔNG giữ lâu)"
     if isinstance(s, str):
         return s.replace(old, new) if old in s else s
     if isinstance(s, dict):

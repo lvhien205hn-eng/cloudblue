@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121711 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121712 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        17/12r12 — 🔧 #234 sửa chữ: box P30 chỉ có nút nguồn — bấm ĐÚP nhanh = đổi USB/LAN
 #        17/12r11 — ⚡ #220/#230/#232/#233 Box P30 máy thật: luồng nhanh 2s (_box_fast_loop) mở ADB LAN 5555 ngay khi box sang USB + ưu tiên máy đang thuê + báo ✅ tức thì + kích _real_loop khi về LAN · báo "mất cả box" (_box_lost_all) · real_api _box_text_fix sửa chữ "nút nguồn/OTG" · admin banner mode="none" & bảng Kiểm box dùng dữ liệu sống RL_AUTO
 #        17/12r9 — 🔧 #226/#227/#220 Máy thật tự sửa box (mở LAN hàng loạt 24 bo khi box USB + ghi logs/real-box-auto.json + báo Telegram chuyển trạng thái) · chặn dòng ảo ip:port · GET admin/real-box-auto · tách phantom trong real-box-check · bố cục subtab Máy thật + Tự kiểm số máy + Hướng dẫn
 #        17/12r7 — 🔁 module dùng chung (reallan/realtools/real_block/realphone) bật lại cả cloudphoned + cpapi · real_daemon mở sẵn ADB LAN 5555 qua USB nhanh hơn (tối đa 4 bo/lượt, thử lại 60s khi lỗi, mở cho cả bo đang thuê khi mất LAN về USB-PC)
@@ -425,7 +426,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "17/12r11"
+VER = "17/12r12"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
