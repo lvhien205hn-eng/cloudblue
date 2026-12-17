@@ -55,7 +55,7 @@ def test_t2_subtab_buttons():
 # ---------------------------------------------------------------- T3
 def test_t3_split_cfg_and_perf():
     m_cfg = re.search(
-        r'<div class="gpubox" id="rl-sec-cfg">([\s\S]+?)<div class="gpubox" id="rl-sec-perf">',
+        r'<div class="gpubox" id="rl-sec-cfg"[^>]*>([\s\S]+?)<div class="gpubox" id="rl-sec-perf"[^>]*>',
         INDEX_SRC,
     )
     assert m_cfg, "Không tìm thấy #rl-sec-cfg ngay trước #rl-sec-perf"
@@ -66,7 +66,7 @@ def test_t3_split_cfg_and_perf():
     assert 'id="rla-root"' not in cfg_html, "#rl-sec-cfg không được còn giữ id=rla-root"
 
     m_perf = re.search(
-        r'<div class="gpubox" id="rl-sec-perf">([\s\S]+?)<div class="rl-split" id="rl-split">',
+        r'<div class="gpubox" id="rl-sec-perf"[^>]*>([\s\S]+?)<div class="rl-split" id="rl-split">',
         INDEX_SRC,
     )
     assert m_perf, "Không tìm thấy khối #rl-sec-perf"

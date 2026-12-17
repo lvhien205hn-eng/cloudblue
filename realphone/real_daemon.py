@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121722 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121723 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -6342,6 +6342,13 @@ def real_auto_tick(seen, devs):
                         _real_run_sec(d, sr, sh_b, rbc, rented=_rented)
                     except Exception as esec:
                         print(f"[máy thật] ⚠ {lb_b}: lỗi quét bảo mật sec: {esec!r}")
+                    if _rented:                                    # #247: máy đang thuê đọc mã GSF (tự cài app trợ giúp nếu thiếu) cùng nhịp ≥ 900s này
+                        try:
+                            if _real_gsf_due(sr, d, is_rented=True):
+                                _rl.setdefault("gsf_t", {})[sr] = time.time()
+                                _real_gsf_update(d, sr)
+                        except Exception as egsf:
+                            print(f"[máy thật] {lb_b}: lỗi đọc mã GSF: {egsf!r}")
                     want_dns = rbc.get("dns", "") if _rbm.applies_to_device(rbc, sr) else ""
                     prev_dns = _rl.setdefault("dns_set", {}).get(sr, "")
                     if want_dns != prev_dns:
@@ -6368,7 +6375,8 @@ def real_auto_tick(seen, devs):
                             notify(f"🚫 <b>{NODE_ID}</b> · Máy thật <b>{lb_b}</b>: tự tạm khoá {len(rem)} ứng dụng bị chặn — {pkgs_s}.")
                 real_job(sr, "rblock", _do_rblock); continue
         # #241/#242: Bảo mật (adb_wifi + adbtools + a11y) chạy trên MỌI máy online (thuê hay rảnh)
-        if _rbm is not None and hasattr(_rbm, "scan_sec") and _rl.get("rooting") != sr and not _real_ext_busy(sr) \
+        #   17/12r15: chỉ máy RẢNH; máy ĐANG THUÊ quét kèm job rblock (≥ 900s, sau cửa sổ yên 15.12a) — không bắn thêm job ADB làm giật game khách (kiểm 15/12a 5c).
+        if _rbm is not None and hasattr(_rbm, "scan_sec") and not _is_rented and _rl.get("rooting") != sr and not _real_ext_busy(sr) \
                 and time.time() - _rl.setdefault("sec_t", {}).get(sr, 0) >= REAL_SEC_SCAN_S:
             _rl["sec_t"][sr] = time.time()
             def _do_rsec(d=d, sr=sr, _rented=_is_rented):
@@ -6380,7 +6388,8 @@ def real_auto_tick(seen, devs):
             _rl["slept"].add(sr)
             real_job(sr, "sleep", lambda sr=sr: real_devobj(sr).sleep()); continue
         # #245: tối đa 1 lần / 6 giờ / máy đọc GSF và gộp vào real_devices.info.gsf
-        if _rl.get("rooting") != sr and _real_gsf_due(sr, d, is_rented=_is_rented, busy=_real_ext_busy(sr)):
+        #   17/12r15: máy đang thuê đọc GSF kèm job rblock (cùng nhịp ≥ 900s).
+        if not _is_rented and _rl.get("rooting") != sr and _real_gsf_due(sr, d, is_rented=_is_rented, busy=_real_ext_busy(sr)):
             _rl.setdefault("gsf_t", {})[sr] = time.time()
             real_job(sr, "rgsf", lambda d=d, sr=sr: _real_gsf_update(d, sr)); continue
         # 17/12r3 · #212: mỗi ≥ 6 giờ (và lúc máy mới cắm) ghi trạng thái chứng nhận ROM vào real_devices.info.cert (merge, giữ các khoá khác)
