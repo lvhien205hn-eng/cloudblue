@@ -405,7 +405,7 @@ a.btn{text-decoration:none}
 @media (max-width:1240px){ .who #who-name{display:none} }
 .notice div{display:block;position:relative;padding-left:28px}
 .notice div::before{position:absolute;left:13px;top:16px;transform:none}
-#custdlg,#stockdlg,#deldlg,#cplockdlg,#apkdlg,#nrbdlg,#nmgdlg,#nmvdlg,#secdlg{z-index:70}
+#custdlg,#stockdlg,#deldlg,#cplockdlg,#apkdlg,#nrbdlg,#nmgdlg,#nmvdlg,#secdlg,#rlcalibdlg,#rlrelabeldlg{z-index:70}
 .dpanel{width:min(1060px,100%)}
 .tbl td:last-child{white-space:nowrap;text-align:right}
 @media (max-width:1520px){ nav a svg.ic{display:none} nav a{padding:8px 11px} .who #who-name{display:none} nav a[href="#policy"]{display:none} }
@@ -25123,20 +25123,19 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
               const canReboot = !isRented && isUsb;
               const hasPath = !!(pos.path && pos.suffix);
               return `<tr>
-                <td title="${esc(sr + (pos.suffix ? " · " + pos.suffix : ""))}" data-noi18n><code>${esc(tail)}</code></td>
-                <td>${esc(pos.label || "(trống)")}</td>
-                <td><span class="${stCls}" data-noi18n>${esc(stTxt)}</span></td>
                 <td><input class="in rl-calib-in" type="number" min="1" max="${nSlots}" step="1" data-sr="${esc(sr)}" data-idx="${idx}" value="${esc(val)}" placeholder="1-${nSlots}"${inferred ? ' title="Số đoán theo quy luật hub — nháy để chắc"' : ""}${hasPath ? "" : ' title="Chưa có đường dẫn USB — cần cho box sang USB 1 lần"'} style="width:72px;padding:4px 6px;font-weight:700;text-align:center">${inferred ? ' <span class="hint" title="đoán theo quy luật hub — nháy để chắc" data-noi18n>📍?</span>' : ""}</td>
                 <td style="white-space:nowrap">
                   ${canBlink ? `<button class="btn ghost sm" type="button" data-loc-sr="${esc(sr)}" data-loc-mode="screen" data-noi18n>💡 Nháy</button>` : ""}
                   ${canReboot ? ` <button class="btn ghost sm" type="button" style="font-size:11px;padding:2px 6px" data-loc-sr="${esc(sr)}" data-loc-mode="reboot" data-noi18n>🔁 Khởi động lại</button>` : ""}
                 </td>
+                <td title="${esc(sr + (pos.suffix ? " · " + pos.suffix : ""))}"><code data-noi18n>${esc(tail)}</code><div class="hint" style="font-size:11px;white-space:nowrap">${esc(pos.label || "(trống)")}</div></td>
+                <td><span class="${stCls}" data-noi18n>${esc(stTxt)}</span></td>
               </tr>`;
             }).join("");
-            m.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" style="max-width:740px">
+            m.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" style="width:min(740px,96vw);max-width:96vw">
               <h3 data-noi18n>🎯 Dò số khe bằng đèn (${esc(boxId)} · ${positions.length} máy)</h3>
               <div class="hint" style="margin-bottom:8px;line-height:1.45" data-noi18n>Bấm 💡 Nháy ở từng dòng → nhìn box: đèn khe nào NHẤP NHÁY xanh lá/tím thì gõ số khe đó (số in trên mạch cạnh đèn). Nếu đèn không đổi, bấm 🔁 Khởi động lại khi box đang ở USB: đèn khe đó chuyển đỏ/cam lúc bo khởi động. Máy đang thuê: để số đoán sẵn hoặc gõ nếu biết.</div>
-              ${positions.length ? `<div class="tbl" style="max-height:360px;overflow:auto;margin:8px 0"><table><thead><tr><th data-noi18n>Serial</th><th data-noi18n>Tên máy</th><th data-noi18n>Trạng thái</th><th data-noi18n>Khe số</th><th data-noi18n>Dò đèn</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>` : `<div class="hint" data-noi18n>Chưa có máy nào trong box.</div>`}
+              ${positions.length ? `<div class="tbl" style="max-height:360px;overflow:auto;margin:8px 0"><table><thead><tr><th data-noi18n>Khe số</th><th data-noi18n>Dò đèn</th><th data-noi18n>Máy</th><th data-noi18n>Trạng thái</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>` : `<div class="hint" data-noi18n>Chưa có máy nào trong box.</div>`}
               <div class="err" id="rl-calib-err" data-noi18n></div>
               <div class="row2" style="margin-top:10px;justify-content:space-between;flex-wrap:wrap;gap:8px">
                 <button class="btn ghost sm" type="button" id="rl-calib-clear" data-noi18n>Xoá hiệu chỉnh</button>
