@@ -16,7 +16,7 @@ mkdir -p "$W/cls" "$W/dex"
 javac -nowarn -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$PLAT" -d "$W/cls" $(find "$SRC/src" -name '*.java')
 "$BT/d8" --release --min-api 24 --lib "$PLAT" --output "$W/dex" $(find "$W/cls" -name '*.class')
 "$BT/aapt2" link -o "$W/b.apk" -I "$PLAT" --manifest "$SRC/AndroidManifest.xml" --min-sdk-version 24 --target-sdk-version 33 \
-  --version-code "$VC" --version-name "$VN"
+  --version-code "$VC" --version-name "$VN" --replace-version
 (cd "$W/dex" && zip -q "$W/b.apk" classes.dex)
 "$BT/zipalign" -f 4 "$W/b.apk" "$W/a.apk"
 if [ -n "${KEYSTORE_FILE:-}" ] && [ -s "${KEYSTORE_FILE}" ]; then
@@ -30,6 +30,7 @@ else
   echo "ky: KHOA TAM (chi de thu)"
 fi
 "$BT/apksigner" verify "$OUT"
-"$BT/aapt2" dump badging "$OUT" | grep -E "^package:|^sdkVersion|^targetSdkVersion|^application-label:|^uses-permission" || true
+"$BT/aapt2" dump badging "$OUT" | tee "$W/badging.txt" | grep -E "^package:|^sdkVersion|^targetSdkVersion|^application-label:|^uses-permission" || true
+grep -q "versionCode='$VC'" "$W/badging.txt" || { echo "LỖI: versionCode trong APK khác $VC"; exit 1; }
 ls -l "$OUT" && sha256sum "$OUT"
 rm -rf "$W"

@@ -284,5 +284,63 @@ class TestRealGfixAndManifest(unittest.TestCase):
             self.assertGreaterEqual(int(m.group(1)), 2026121721, f"cb-gen ở {rel} phải >= 2026121721")
 
 
+class TestGsfUpdateAutoInstall(unittest.TestCase):
+    """#247: máy đang thuê chưa có app trợ giúp → _real_gsf_update tự cài; đọc hụt → thử lại sau 15 phút (không đợi 6 giờ)."""
+
+    def _ns(self, read_val, ensure_log):
+        with open(os.path.join(ROOT, "realphone", "real_daemon.py"), encoding="utf-8") as fh:
+            src = fh.read()
+        import time as _t
+        ns = {"re": re, "json": json, "time": _t, "urllib": __import__("urllib.parse"), "REAL_GSF_GAP_S": 6 * 3600, "_rl": {},
+              "_GSF_BCAST_CMD": "", "_GSF_BCAST_RX": re.compile("x^"), "_GSF_Q_CMD": "", "_GSF_VAL_RX": re.compile("x^"),
+              "real_adb": lambda *a, **k: (0, "", ""), "sb": lambda *a, **k: [], "_real_set": lambda *a, **k: None,
+              "now": __import__("datetime").datetime.now,
+              "realphone": type("RP", (), {"read_gsf": staticmethod(lambda sh: read_val)})}
+        for name in ("real_merge_info_gsf", "_real_gsfid_ensure", "_real_gsf_update"):
+            m = re.search(rf"def {name}\(.*?(?=\n(?:def |[A-Z_][A-Z0-9_]*\s*=)|\Z)", src, re.S)
+            self.assertIsNotNone(m, name)
+            exec(m.group(0), ns)
+        m = re.search(r"^REAL_GSF_RETRY_S\s*=\s*(\d+)", src, re.M)
+        self.assertIsNotNone(m)
+        ns["REAL_GSF_RETRY_S"] = int(m.group(1))
+        ns["real_gsfid_apk"] = lambda: "/x/cbgsfid.apk"
+        class Dv:
+            def ensure_gsfid(self, gsfid_apk=None):
+                ensure_log.append(gsfid_apk)
+                return True
+        ns["real_devobj"] = lambda sr: Dv()
+        return ns
+
+    def test_missing_read_installs_helper_and_retries_soon(self):
+        log = []
+        ns = self._ns("", log)
+        import time as _t
+        t0 = _t.time()
+        self.assertEqual(ns["_real_gsf_update"]({"id": "x", "info": "{}"}, "SR1"), "")
+        self.assertEqual(log, ["/x/cbgsfid.apk"])
+        due_in = ns["_rl"]["gsf_t"]["SR1"] + ns["REAL_GSF_GAP_S"] - t0
+        self.assertLessEqual(due_in, ns["REAL_GSF_RETRY_S"] + 5)
+        self.assertLessEqual(ns["REAL_GSF_RETRY_S"], 1800)
+
+    def test_good_read_waits_full_gap(self):
+        log = []
+        ns = self._ns("3829104756182930471", log)
+        self.assertEqual(ns["_real_gsf_update"]({"id": "x", "info": "{}"}, "SR2"), "3829104756182930471")
+        self.assertEqual(ns["_rl"]["gsf_cache"]["SR2"][0], "3829104756182930471")
+        import time as _t
+        self.assertGreater(ns["_rl"]["gsf_t"]["SR2"], _t.time() - 5)
+
+    def test_hint_skips_install(self):
+        log = []
+        ns = self._ns("", log)
+        self.assertEqual(ns["_real_gsf_update"]({"id": "x", "info": "{}"}, "SR3", gsf_hint="1234567890"), "1234567890")
+        self.assertEqual(log, [])
+
+    def test_mkgsfid_replaces_manifest_version(self):
+        with open(os.path.join(ROOT, ".github", "gsfid", "mkgsfid.sh"), encoding="utf-8") as fh:
+            sh = fh.read()
+        self.assertIn("--replace-version", sh)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

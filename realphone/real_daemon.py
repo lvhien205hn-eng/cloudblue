@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121721 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121722 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -5103,10 +5103,28 @@ def _real_gsf_due(sr, d, is_rented=False, busy=False, now_ts=None):
     return (nt - last) >= REAL_GSF_GAP_S
 
 
+REAL_GSF_RETRY_S = 900
+
+
+def _real_gsfid_ensure(sr):
+    """#247: Cài / nâng app trợ giúp đọc GSF (vn.cloudblue.gsfid) lên máy thật nếu thiếu — dùng bản cbgsfid.apk đã khớp sha256 trên máy chủ."""
+    apk = real_gsfid_apk()
+    if not apk:
+        return False
+    dv = real_devobj(sr)
+    if not hasattr(dv, "ensure_gsfid"):
+        return False
+    return bool(dv.ensure_gsfid(gsfid_apk=apk))
+
+
 def _real_gsf_update(d, sr, gsf_hint=None):
     """#245/#247: Đọc GSF qua realphone.read_gsf (broadcast vn.cloudblue.gsfid rồi dự phòng content query) và gộp vào real_devices.info (`gsf`, `gsf_at`)."""
     gv = str(gsf_hint or "").strip()
     if not (gv and re.fullmatch(r"\d{6,25}", gv)):
+        try:
+            _real_gsfid_ensure(sr)                     # #247: máy đang thuê / đã chuẩn bị từ trước chưa có app trợ giúp → cài (12 KB, không biểu tượng)
+        except Exception as e:
+            print(f"[máy thật] 🔑 chưa cài được CloudBlue GSF Helper cho {sr}: {e!r}")
         try:
             sh_g = lambda cmd, timeout=20: real_adb(sr, "shell", cmd, timeout=timeout)[:2]
             _rp = globals().get("realphone")
@@ -5123,7 +5141,8 @@ def _real_gsf_update(d, sr, gsf_hint=None):
                     gv = mq.group(1) if mq else ""
         except Exception:
             gv = ""
-    _rl.setdefault("gsf_t", {})[sr] = time.time()
+    # chưa đọc được (app trợ giúp chưa tải về máy chủ / máy chưa checkin Google) → thử lại sau REAL_GSF_RETRY_S thay vì đợi 6 giờ
+    _rl.setdefault("gsf_t", {})[sr] = time.time() if gv else time.time() - REAL_GSF_GAP_S + REAL_GSF_RETRY_S
     if not gv:
         return ""
     now_iso = now().isoformat()

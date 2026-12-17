@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121721
+# cb-gen: 2026121722
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -3591,6 +3591,7 @@ class Dev:
         self._sh("settings put global verifier_verify_adb_installs 0")
         self._sh("settings put global package_verifier_enable 0")
         _, out = self.install(gsfid_apk)
+        self._sh("settings put global package_verifier_enable 1 2>/dev/null; true")   # trả lại Play Protect quét app sau khi cài
         _, out_after = self._sh("pm list packages")
         ok = GSFID_PKG in parse_pkgs(out_after)
         self.log(f"[realphone] cài {GSFID_PKG}: {'xong' if ok else 'lỗi ' + str(out).strip()[:120]}")
