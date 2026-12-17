@@ -120,7 +120,7 @@ ck("4b. cloudphoned._real_take_reqs & real_do_root(force=True) ép chạy theo q
    and 'if not is_force and d.get("phone_id") and not _real_admin_rent(d):' in cpd_src)
 
 ck("4c. play.html web-3.66+ hỗ trợ ?rd=<uuid> (Admin điều khiển trực tiếp máy thật)",
-   ('VER = "web-3.66"' in play_src or 'VER = "web-3.67"' in play_src or ('VER = "web-3.68"' in play_src or 'VER = "web-3.69"' in play_src or 'VER = "web-3.70"' in play_src)) and 'const RDM =' in play_src and 'P.kind === "rd"' in play_src and 'openPhone(RDM, "rd")' in play_src)
+   ('VER = "web-3.66"' in play_src or 'VER = "web-3.67"' in play_src or ('VER = "web-3.68"' in play_src or 'VER = "web-3.69"' in play_src or 'VER = "web-3.70"' in play_src or 'VER = "web-3.71"' in play_src or 'VER = "web-3.72"' in play_src)) and 'const RDM =' in play_src and 'P.kind === "rd"' in play_src and 'openPhone(RDM, "rd")' in play_src)
 
 # 5. sua-tat-ca.py 14/12n
 sua_src = rd("realphone", "sua-may-that.py")
@@ -133,7 +133,7 @@ for gp, local, mark, _svc in sua.FILES:
         if m.encode("utf-8") not in data:
             miss.append(f"must:{local}:{m}")
 ck("5. sua-tat-ca.py VER == '14/12n' · cb-gen >= 2026121416 · mọi FILES mark & MUST khớp 100%",
-   sua.VER in ("14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a") and sua.gen_of(sua_src.encode()) >= 2026121416 and len(miss) == 0, miss)
+   sua.VER in ("14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e") and sua.gen_of(sua_src.encode()) >= 2026121416 and len(miss) == 0, miss)
 
 # 6. Playwright UI test: #171 #172 #176 (VPS GPU, VPS ảo hoá, Máy thật + chi phí điện + ▶ Điều khiển + 🔓 Cài Root Magisk)
 idx_src = rd("blueroblox-site", "index.html")

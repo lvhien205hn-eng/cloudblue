@@ -278,6 +278,13 @@ input.tg:disabled{opacity:.45;cursor:default}
 .kapp .ki{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;background:rgba(143,208,255,.12);font-size:20px}
 .kapp b{display:block;font-size:14px}.kapp small{display:block;color:var(--muted);font-size:12px;line-height:1.35}
 .kapp .btn{padding:8px 14px;font-size:13px}.kapp .okc{color:var(--ok,#3ce0b0);font-size:12.5px;white-space:nowrap}
+.kbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 8px}
+.kbar input{flex:1 1 160px;min-width:0;border:1px solid var(--line);background:var(--card2);color:var(--text);border-radius:10px;padding:8px 10px;font:inherit;font-size:13px}
+.kgrps{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+.kgrps button{border:1px solid var(--line);background:var(--card2);color:var(--muted);border-radius:999px;padding:5px 11px;font:inherit;font-size:12.5px;cursor:pointer}
+.kgrps button.on{background:var(--accent,#38bdf8);color:#04131f;border-color:transparent;font-weight:600}
+.kgrp-h{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:10px 2px 4px}
+.kgrp-h:first-child{margin-top:2px}
 #r-body.off .rapp{opacity:.5}
 /* 🌐 Proxy riêng của máy (22/11) */
 .seg.s3{grid-template-columns:repeat(3,1fr)}
@@ -1213,8 +1220,13 @@ html.dock body.mopen .toast{margin-left:-150px}
 <div class="sheet" id="storedlg" hidden>
   <div class="in" role="dialog" aria-modal="true" aria-labelledby="s-t">
     <div class="hd"><div><b id="s-t">🛍 Kho app</b><br><small>Tải từ trang chính chủ · cài 1 chạm</small></div><button class="lnk" type="button" data-a="sclose">Đóng</button></div>
+    <div class="kbar">
+      <input id="s-q" type="search" placeholder="Tìm app (không cần dấu)…" autocomplete="off" spellcheck="false" aria-label="Tìm app trong kho">
+      <button class="btn" type="button" id="s-basic" data-a="sbasic" title="Cài lần lượt Termux, MT Manager, ZArchiver, SAI, Material Files chưa có trên máy">⚡ Cài bộ cơ bản</button>
+    </div>
+    <div class="kgrps" id="s-grps" role="tablist" aria-label="Nhóm ứng dụng"></div>
     <div class="rlist" id="s-list"><div class="rempty">Đang tải…</div></div>
-    <p class="rnote">Termux lấy từ GitHub chính thức, MT Manager từ mt.cc, ZArchiver từ zdevs.ru. Lần đầu máy chủ tải mất vài chục giây, máy sau cài ngay. Cần root cho Termux / MT Manager → mở 🔓 Root và bật cho app đó.</p>
+    <p class="rnote">Mọi app đều tải trực tiếp từ nguồn chính chủ (GitHub Releases, mt.cc, zdevs.ru, f-droid.org) và kiểm tra đúng tên gói. Lần đầu máy chủ tải mất vài chục giây, máy sau cài ngay. Cần root cho Termux / MT Manager → mở 🔓 Root và bật cho app đó.</p>
   </div>
 </div>
 
@@ -1261,7 +1273,7 @@ html.dock body.mopen .toast{margin-left:-150px}
    (Safari / iOS 16.4+, Chrome, Edge). Không cần cài gì, không đụng khoá bí mật nào: chỉ phiên đăng nhập của khách.
    ===================================================================================================== */
 const CFG = { url: "https://nprftgodswlpzomcttal.supabase.co", key: "sb_publishable_qfNcnOMv70nq5LIlYXDJzg_UtdWHVze" };
-const VER = "web-3.71";                // web-3.71 · 17/12b · #205/#206/#208 (iPhone ctl+main PING · UDP framesDecoded/rAF · WebCodecs mid-stall · 4 mức độ phân giải máy · chờ khởi động >150s) · web-3.70 · 15/12r2 · #193 (Sửa lỗi apiAt ngoài scope khiến Auto-Click 24/7 & Canh hình 24/7 web rơi về chạy cục bộ / dừng khi thoát app + sửa Admin ?rd= không bị bảng chọn cloud_phones che + mở full Tăng FPS 30/60 không reboot & Clone tab cho máy thật — giữ nguyên 100% Cloud Phone) · web-3.69 · 15/12c · #188/#189 (Admin mở điều khiển trực tiếp máy thật ?rd=<id> đọc qua RPC admin_real_state tránh lỗi 403 bảng real_devices · kết hợp bluestream 15/12c sửa lỗi HOME làm máy thật Box P30 LAN không nối được — KHÔNG đụng CloudPhone) · web-3.68 · 15/12a · #184 (máy thật: tự nhả ngón kẹt khi lostpointercapture / blur / visibilitychange & dọn pointer mồ côi để hết liệt cảm ứng lặp lại trên điện thoại khách; KHÔNG đụng CloudPhone) · web-3.67 · 14/12o · #179-#183 (Ép cài Root Magisk máy thật + Ẩn root Zygisk-Assistant/PlayIntegrityFork sửa lỗi không vào được game + Admin Máy thật tìm khách/email, KHÔNG đụng CloudPhone) · web-3.66 · 14/12n · #171/#172 (Admin điều khiển trực tiếp BẤT KỲ máy thật nào qua ?rd=<id>, kể cả chưa bàn giao / chưa có khách) · web-3.65 · 14/12l · #168 (máy thật: bỏ tự gọi bàn phím thiết bị khách đè lên phím ảo trên máy) · web-3.64 · 14/12k · #165 (🛡 Ẩn root & Play Integrity 1 chạm + chẩn đoán ngay trong hộp 🔓 Root máy thật) · web-3.63 · 14/12j · #159 (Copy nội dung từ máy ra ngoài ổn định · tự chép & nút lấy lại từ máy) · web-3.62 · 14/12c · #148 (mượt siêu thấp trễ: đệm UDP 35/70 ms + giảm đệm 3s · cảm ứng vuốt 4ms/250Hz · 2K luôn ≥ 2560px · bỏ VPS r1 đi VPS nhà h1 + quản lý & đếm băng thông 1.1.1.1) · web-3.61 · 14/12b · #145/#146 (chuyển UDP ngay khung đầu · lùi ALL tức thì khi relay lỗi · đệm 4G/5G 40/70 ms · phối hợp cbrtc/bluestream 14/12b) · web-3.60 · 14/12a · #144 (chế độ 4G/5G · cấp TURN/TURNS TLS/Cloudflare TURN cho client · tự chuyển nóng reice · DataChannel in_fast unordered · Dual-WS tách kênh Touch/Ping) · web-3.59 · 13/12a · #131 (bảo mật tài khoản: nút 🔐 Bảo mật → /#bao-mat · đăng xuất chỉ scope local · tự văng ≤ 1 phút khi my_session_ok=false trừ admin · AUTH đổi mật khẩu về thẳng đăng nhập) · web-3.58 · 12/12l (#130 chủ shop 23:35: "thêm cái phần tăng fps … tối đa 60 fps và trung bình 30 fps … nhiều khách bấm vào 60 fps mà nó cứ mặc định mãi 30fps"): Công cụ có nút TĂNG FPS + hàng "Khung hình / giây của máy: 30 · 60" (Chất lượng) — bấm 60 → hỏi 1 bước → lưu (cloudphone_set_fps) + tự khởi động lại máy 1 lần → máy vẽ + phát 60 khung thật (trước: Chất lượng chỉ đổi hình truyền, máy mua 30 FPS vẫn 30) · web-3.57 · 12/12k (#123 chủ shop 21:55: "bấm ô nhập lên bàn phím nhưng vẫn ở ô dán, phải chọn lại ô nhập mới đc"): bàn phím đang mở mà chạm sang ô khác trong máy → ô gõ ẩn làm mới như app Android (đang ghép chữ Telex / VNI thì chốt từ cũ trước) — gõ tiếp vào thẳng ô mới, không sửa nhầm chữ ô cũ · máy chủ 12/12j tắt viên "đã dán từ bảng nhớ tạm" sau mỗi chữ có dấu · web-3.56 · 12/12j (#125 2 khách iPhone 22:26 / 22:27 + video: tràn màn hình thì nút tròn "ms" dính vào tai thỏ / Dynamic Island, không bấm / không kéo được → kẹt, không về được Màn chính): iPhone khoá xoay + mở từ MH chính → mép hình đã xoay là dải thanh trạng thái mà iOS không cho chạm (đảo chiều: thanh vuốt) — iPhone / iPad: tràn màn hình giữ khoảng chừa an toàn (hình kín phần chạm được) · mọi máy: nút tròn + thanh nút nhỏ luôn trong vùng chạm được (safeBox), chỗ đã nhớ tự kéo vào · web-3.55 · 12/12i (#124 chủ shop 22:08: "chưa đc nét lắm … thêm chế độ nét 2K đi vì bh toàn máy độ phân giải 2K"): Chất lượng có thêm NÉT 2K cho điện thoại ({q:"hd", uhd:2} → máy chủ 12/12i phát cạnh dài tới 2560 · máy thật tới 3200 · 20 Mbps; xin hình tới cạnh dài màn khách, trần 3200, cả lúc đổi giữa chừng) · máy cloud dưới 2K → mời NÂNG MÁY LÊN 2K 1440×2560 (cpapi /display, không khởi động lại, Trả về cỡ gốc được; Công cụ → Chất lượng có thêm ⬆ 2K) · web-3.54 · 12/12h (#121 #122 khách: "Bỏ 2 cái ở 2 góc này… vướng quá" · chủ shop: ẩn 2 thanh, khách bật mới hiện · tràn màn hình như app · thêm Siêu nét, bấm Nét vẫn mờ): DẢI TRÊN mặc định ẩn (Công cụ → Dải số dư · ping, số dư / ping / hạn luôn ở đầu ngăn Công cụ) · TRÀN MÀN HÌNH (Tự động khi máy ngang trên điện thoại · Luôn · Tắt): ẩn thanh dưới, hình kín màn, các nút ở NÚT TRÒN NỔI kéo được · SIÊU NÉT cho điện thoại ({q:"hd", uhd:1}, máy chủ 12/12h) + Nâng máy lên Full HD (cpapi /display, nối lại rs=1) · web-3.53 · 12/12g (#120 chủ shop 19:55, Chrome Android: thanh địa chỉ + thanh trạng thái chiếm chỗ): TOÀN MÀN HÌNH NHƯ APP — điện thoại / máy tính bảng chạm màn máy là tự vào toàn màn hình (lỡ vuốt thoát thì chạm lại tự vào; Công cụ → Toàn màn hình lúc đang toàn màn hình = thoát + thôi tự vào, nhớ cb_fs) · máy tính: nút ⛶ trên dải trên · iPhone: Công cụ → Toàn màn hình chỉ cách Thêm vào MH chính · app web cài từ Chrome mở toàn màn hình · web-3.52 · 12/12f (#119 video khách 19:25: gõ có dấu là mất chữ): bộ gõ đang GHÉP chữ (Gboard Telex / VNI, bộ gõ Trung · Nhật · Hàn…) thì không đặt lại ô gõ giữa chừng (lệch bộ gõ → lặp / mất chữ) · so chữ thật bỏ ký tự giữ chỗ (bộ gõ xoá cả từ không còn xoá dư 2 chữ trong máy) · máy chủ 12/12f dán chữ có dấu vào trang web (Chrome / WebView / Firefox) bằng Ctrl+V · web-3.51 · 12/12a (#107–#111): giao diện Ví Thẻ Xếp v2 — dải trên đè lên hình (số dư + Nạp · tên máy · ping · FPS · còn ≤ 48 giờ vàng / ≤ 24 giờ đỏ đếm ngược + Gia hạn tab mới · nhắc theo mốc) · ngăn kéo Công cụ 8 nhóm (điện thoại trượt phải ~82% · máy tính cột phải 300px · tìm bỏ dấu · Hay dùng) · thanh dưới 6 nút · Sáng / Tối theo web · font chuẩn Be Vietnam Pro · web-3.50 · 12/12d (#114 video khách 17:23 / 17:33): bật "Tự hiện màn ngang" mà chạm điều khiển game là màn tụt về DỌC (web-3.49 giữ sẵn ô gõ ẩn sau mỗi cú chạm → tưởng khách đang gõ chữ) — ô gõ chỉ giữ sẵn (chưa bàn phím) không còn tính là đang gõ; cụp bàn phím / máy hết ô chữ → tự xoay ngang lại · web-3.49 · 12/12c (#112 video chủ shop iPhone 13:39): chạm vào ô nhập chữ trong máy → bàn phím TỰ LÊN, gõ thẳng vào ô (máy chủ báo ô đang chọn — S_IME), chạm ra ngoài tự cụp · bỏ hộp "Gõ chữ vào máy" + OK (iPhone chặn bật bằng mã → thanh gõ nháy "Chạm vào đây để gõ") · ⋯ "Chạm ô chữ là hiện bàn phím" · chữ không dấu ở hộp Gõ chữ đi như phím thật (không qua bộ nhớ copy) · web-3.48 · 11/12j (#96 video khách iPhone): thanh gõ hiện, ô gõ nhận tiêu điểm mà iPhone KHÔNG bật bàn phím → sau 1 s tự chuyển sang hộp "Gõ chữ vào máy" KHÔNG focus sẵn (khách chạm vào ô = iOS chắc chắn bật bàn phím), nhớ 3 ngày: ⌨ mở thẳng hộp · web-3.47 · 11/12g (#92 video khách): iPhone / iPad bấm ⌨ → thôi xoay + hiện thanh gõ thật trên thanh công cụ rồi mới focus (ô ẩn 2 px iOS bỏ qua) · web-3.46 · 11/12f: iPhone / iPad bấm ⌨ Bàn phím không lên bàn phím (ô gõ ẩn thừa hưởng -webkit-user-select:none của trang xem máy → nay đặt text) · web-3.45 · 11/12a: #74 Kiểu hiển thị (auto / fit / fill, cb_disp) — tự kéo vừa toàn màn trên điện thoại khi tỉ lệ lệch ít (1,005 < r ≤ 1,32) · web-3.44 10/12p: Clone tab tạo bao nhiêu bản cũng được — vượt sức RAM thì hỏi trước (máy yếu mở cùng lúc nhiều bản có thể sập) · Android 12 tối đa 2 bản · web-3.43 10/12: Clone tab — máy ít RAM hỏi tắt bản chính trước khi mở bản clone (hết mất hình) · web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
+const VER = "web-3.72";                // web-3.72 · 17/12e · #198 (Kho app chia nhóm · tìm kiếm bỏ dấu · nút Cài bộ cơ bản) · web-3.71 · 17/12b · #205/#206/#208 (iPhone ctl+main PING · UDP framesDecoded/rAF · WebCodecs mid-stall · 4 mức độ phân giải máy · chờ khởi động >150s) · web-3.70 · 15/12r2 · #193 (Sửa lỗi apiAt ngoài scope khiến Auto-Click 24/7 & Canh hình 24/7 web rơi về chạy cục bộ / dừng khi thoát app + sửa Admin ?rd= không bị bảng chọn cloud_phones che + mở full Tăng FPS 30/60 không reboot & Clone tab cho máy thật — giữ nguyên 100% Cloud Phone) · web-3.69 · 15/12c · #188/#189 (Admin mở điều khiển trực tiếp máy thật ?rd=<id> đọc qua RPC admin_real_state tránh lỗi 403 bảng real_devices · kết hợp bluestream 15/12c sửa lỗi HOME làm máy thật Box P30 LAN không nối được — KHÔNG đụng CloudPhone) · web-3.68 · 15/12a · #184 (máy thật: tự nhả ngón kẹt khi lostpointercapture / blur / visibilitychange & dọn pointer mồ côi để hết liệt cảm ứng lặp lại trên điện thoại khách; KHÔNG đụng CloudPhone) · web-3.67 · 14/12o · #179-#183 (Ép cài Root Magisk máy thật + Ẩn root Zygisk-Assistant/PlayIntegrityFork sửa lỗi không vào được game + Admin Máy thật tìm khách/email, KHÔNG đụng CloudPhone) · web-3.66 · 14/12n · #171/#172 (Admin điều khiển trực tiếp BẤT KỲ máy thật nào qua ?rd=<id>, kể cả chưa bàn giao / chưa có khách) · web-3.65 · 14/12l · #168 (máy thật: bỏ tự gọi bàn phím thiết bị khách đè lên phím ảo trên máy) · web-3.64 · 14/12k · #165 (🛡 Ẩn root & Play Integrity 1 chạm + chẩn đoán ngay trong hộp 🔓 Root máy thật) · web-3.63 · 14/12j · #159 (Copy nội dung từ máy ra ngoài ổn định · tự chép & nút lấy lại từ máy) · web-3.62 · 14/12c · #148 (mượt siêu thấp trễ: đệm UDP 35/70 ms + giảm đệm 3s · cảm ứng vuốt 4ms/250Hz · 2K luôn ≥ 2560px · bỏ VPS r1 đi VPS nhà h1 + quản lý & đếm băng thông 1.1.1.1) · web-3.61 · 14/12b · #145/#146 (chuyển UDP ngay khung đầu · lùi ALL tức thì khi relay lỗi · đệm 4G/5G 40/70 ms · phối hợp cbrtc/bluestream 14/12b) · web-3.60 · 14/12a · #144 (chế độ 4G/5G · cấp TURN/TURNS TLS/Cloudflare TURN cho client · tự chuyển nóng reice · DataChannel in_fast unordered · Dual-WS tách kênh Touch/Ping) · web-3.59 · 13/12a · #131 (bảo mật tài khoản: nút 🔐 Bảo mật → /#bao-mat · đăng xuất chỉ scope local · tự văng ≤ 1 phút khi my_session_ok=false trừ admin · AUTH đổi mật khẩu về thẳng đăng nhập) · web-3.58 · 12/12l (#130 chủ shop 23:35: "thêm cái phần tăng fps … tối đa 60 fps và trung bình 30 fps … nhiều khách bấm vào 60 fps mà nó cứ mặc định mãi 30fps"): Công cụ có nút TĂNG FPS + hàng "Khung hình / giây của máy: 30 · 60" (Chất lượng) — bấm 60 → hỏi 1 bước → lưu (cloudphone_set_fps) + tự khởi động lại máy 1 lần → máy vẽ + phát 60 khung thật (trước: Chất lượng chỉ đổi hình truyền, máy mua 30 FPS vẫn 30) · web-3.57 · 12/12k (#123 chủ shop 21:55: "bấm ô nhập lên bàn phím nhưng vẫn ở ô dán, phải chọn lại ô nhập mới đc"): bàn phím đang mở mà chạm sang ô khác trong máy → ô gõ ẩn làm mới như app Android (đang ghép chữ Telex / VNI thì chốt từ cũ trước) — gõ tiếp vào thẳng ô mới, không sửa nhầm chữ ô cũ · máy chủ 12/12j tắt viên "đã dán từ bảng nhớ tạm" sau mỗi chữ có dấu · web-3.56 · 12/12j (#125 2 khách iPhone 22:26 / 22:27 + video: tràn màn hình thì nút tròn "ms" dính vào tai thỏ / Dynamic Island, không bấm / không kéo được → kẹt, không về được Màn chính): iPhone khoá xoay + mở từ MH chính → mép hình đã xoay là dải thanh trạng thái mà iOS không cho chạm (đảo chiều: thanh vuốt) — iPhone / iPad: tràn màn hình giữ khoảng chừa an toàn (hình kín phần chạm được) · mọi máy: nút tròn + thanh nút nhỏ luôn trong vùng chạm được (safeBox), chỗ đã nhớ tự kéo vào · web-3.55 · 12/12i (#124 chủ shop 22:08: "chưa đc nét lắm … thêm chế độ nét 2K đi vì bh toàn máy độ phân giải 2K"): Chất lượng có thêm NÉT 2K cho điện thoại ({q:"hd", uhd:2} → máy chủ 12/12i phát cạnh dài tới 2560 · máy thật tới 3200 · 20 Mbps; xin hình tới cạnh dài màn khách, trần 3200, cả lúc đổi giữa chừng) · máy cloud dưới 2K → mời NÂNG MÁY LÊN 2K 1440×2560 (cpapi /display, không khởi động lại, Trả về cỡ gốc được; Công cụ → Chất lượng có thêm ⬆ 2K) · web-3.54 · 12/12h (#121 #122 khách: "Bỏ 2 cái ở 2 góc này… vướng quá" · chủ shop: ẩn 2 thanh, khách bật mới hiện · tràn màn hình như app · thêm Siêu nét, bấm Nét vẫn mờ): DẢI TRÊN mặc định ẩn (Công cụ → Dải số dư · ping, số dư / ping / hạn luôn ở đầu ngăn Công cụ) · TRÀN MÀN HÌNH (Tự động khi máy ngang trên điện thoại · Luôn · Tắt): ẩn thanh dưới, hình kín màn, các nút ở NÚT TRÒN NỔI kéo được · SIÊU NÉT cho điện thoại ({q:"hd", uhd:1}, máy chủ 12/12h) + Nâng máy lên Full HD (cpapi /display, nối lại rs=1) · web-3.53 · 12/12g (#120 chủ shop 19:55, Chrome Android: thanh địa chỉ + thanh trạng thái chiếm chỗ): TOÀN MÀN HÌNH NHƯ APP — điện thoại / máy tính bảng chạm màn máy là tự vào toàn màn hình (lỡ vuốt thoát thì chạm lại tự vào; Công cụ → Toàn màn hình lúc đang toàn màn hình = thoát + thôi tự vào, nhớ cb_fs) · máy tính: nút ⛶ trên dải trên · iPhone: Công cụ → Toàn màn hình chỉ cách Thêm vào MH chính · app web cài từ Chrome mở toàn màn hình · web-3.52 · 12/12f (#119 video khách 19:25: gõ có dấu là mất chữ): bộ gõ đang GHÉP chữ (Gboard Telex / VNI, bộ gõ Trung · Nhật · Hàn…) thì không đặt lại ô gõ giữa chừng (lệch bộ gõ → lặp / mất chữ) · so chữ thật bỏ ký tự giữ chỗ (bộ gõ xoá cả từ không còn xoá dư 2 chữ trong máy) · máy chủ 12/12f dán chữ có dấu vào trang web (Chrome / WebView / Firefox) bằng Ctrl+V · web-3.51 · 12/12a (#107–#111): giao diện Ví Thẻ Xếp v2 — dải trên đè lên hình (số dư + Nạp · tên máy · ping · FPS · còn ≤ 48 giờ vàng / ≤ 24 giờ đỏ đếm ngược + Gia hạn tab mới · nhắc theo mốc) · ngăn kéo Công cụ 8 nhóm (điện thoại trượt phải ~82% · máy tính cột phải 300px · tìm bỏ dấu · Hay dùng) · thanh dưới 6 nút · Sáng / Tối theo web · font chuẩn Be Vietnam Pro · web-3.50 · 12/12d (#114 video khách 17:23 / 17:33): bật "Tự hiện màn ngang" mà chạm điều khiển game là màn tụt về DỌC (web-3.49 giữ sẵn ô gõ ẩn sau mỗi cú chạm → tưởng khách đang gõ chữ) — ô gõ chỉ giữ sẵn (chưa bàn phím) không còn tính là đang gõ; cụp bàn phím / máy hết ô chữ → tự xoay ngang lại · web-3.49 · 12/12c (#112 video chủ shop iPhone 13:39): chạm vào ô nhập chữ trong máy → bàn phím TỰ LÊN, gõ thẳng vào ô (máy chủ báo ô đang chọn — S_IME), chạm ra ngoài tự cụp · bỏ hộp "Gõ chữ vào máy" + OK (iPhone chặn bật bằng mã → thanh gõ nháy "Chạm vào đây để gõ") · ⋯ "Chạm ô chữ là hiện bàn phím" · chữ không dấu ở hộp Gõ chữ đi như phím thật (không qua bộ nhớ copy) · web-3.48 · 11/12j (#96 video khách iPhone): thanh gõ hiện, ô gõ nhận tiêu điểm mà iPhone KHÔNG bật bàn phím → sau 1 s tự chuyển sang hộp "Gõ chữ vào máy" KHÔNG focus sẵn (khách chạm vào ô = iOS chắc chắn bật bàn phím), nhớ 3 ngày: ⌨ mở thẳng hộp · web-3.47 · 11/12g (#92 video khách): iPhone / iPad bấm ⌨ → thôi xoay + hiện thanh gõ thật trên thanh công cụ rồi mới focus (ô ẩn 2 px iOS bỏ qua) · web-3.46 · 11/12f: iPhone / iPad bấm ⌨ Bàn phím không lên bàn phím (ô gõ ẩn thừa hưởng -webkit-user-select:none của trang xem máy → nay đặt text) · web-3.45 · 11/12a: #74 Kiểu hiển thị (auto / fit / fill, cb_disp) — tự kéo vừa toàn màn trên điện thoại khi tỉ lệ lệch ít (1,005 < r ≤ 1,32) · web-3.44 10/12p: Clone tab tạo bao nhiêu bản cũng được — vượt sức RAM thì hỏi trước (máy yếu mở cùng lúc nhiều bản có thể sập) · Android 12 tối đa 2 bản · web-3.43 10/12: Clone tab — máy ít RAM hỏi tắt bản chính trước khi mở bản clone (hết mất hình) · web-3.42 10/12: Clone tab vừa clone xong không còn báo "Chưa có app nào" (đợi 2 s đọc lại + luôn hiện app đã có bản clone) · web-3.41 10/12: ⋯ đủ công cụ như app điện thoại (Chụp màn · Bàn phím · Gõ chữ · Mở web · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Chất lượng · Đổi máy · Đổi Android / máy chủ · Tải lại hình) · web-3.40 10/12: dòng chẩn đoán kỹ thuật lúc chưa nối được CHỈ admin thấy · web-3.39: answer UDP chỉ nhận khi offer của chính kết nối đã gửi (nối lại sau khi máy chủ khởi động lại) · web-3.38 06/12k: bộ đệm chống giật đường UDP trần 60 ms (trước 150 / 250 — 4G mất gói là trễ thêm ¼ giây; vẫn đứng hình ≥ 2 lần / 30 giây dù đã kịch 60 → cho lên 100), ổn 5 giây hạ 20 ms · 06/12j: xin số khung theo màn hình khách (60 / 90 / 120 Hz), Safari hết khoá 30 · 06/12i: bảng Thông số — khách chỉ thấy 2 dòng đầu (cỡ hình · khung/s · kbps · trễ mạng), admin thấy đủ · 06/12g: chỉ báo "đứng hình UDP" khi máy chủ gửi khung SAU khung cuối ta nhận (số la) · 06/12e: UDP BẬT cho mọi khách
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -4123,6 +4135,7 @@ document.addEventListener("click", e => {
     case "rootall": return openRootAll();
     case "store": return openStore();
     case "sclose": $("storedlg").hidden = true; return;
+    case "sbasic": return storeBasicInstall();
     case "rclose": $("rootdlg").hidden = true; return;
     case "rsave": return saveRoot();
     case "proxy": return openProxy();
@@ -4437,31 +4450,116 @@ $("apkf").addEventListener("change", async () => {
   } catch (e) { DLG.busy = false; $("dlg").hidden = true; toast("Gửi file lỗi: " + e.message); }
 });
 
-/* ---------- 🛍 KHO APP (cpapi GET/POST <máy>/store): app chính chủ (id) + app admin bỏ thêm (name) ---------- */
-const ST_ = { busy: new Set() };
-function storeRow(icon, name, desc, inst, key, isFile) {
+/* ---------- 🛍 KHO APP (cpapi GET/POST <máy>/store): app chính chủ (id) + bộ cơ bản (basic) + app admin bỏ thêm (name) ---------- */
+const ST_ = { busy: new Set(), basicBusy: false, data: null, grp: "all", q: "" };
+const ST_GRPS_DEF = [
+  { id: "tool", name: "Công cụ", icon: "🧰" },
+  { id: "util", name: "Tiện ích", icon: "🗂️" },
+  { id: "net", name: "Mạng", icon: "🌐" },
+  { id: "browser", name: "Trình duyệt", icon: "🧭" },
+];
+function storeNorm(s) {
+  return typeof drwNorm === "function"
+    ? drwNorm(s)
+    : String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase().replace(/\s+/g, " ").trim();
+}
+function storeRow(icon, name, desc, inst, key, isFile, isBasic) {
   const d = document.createElement("div"); d.className = "kapp";
   const i = document.createElement("span"); i.className = "ki"; i.textContent = icon; i.setAttribute("aria-hidden", "true");
-  const t = document.createElement("span"); const b = document.createElement("b"); b.textContent = name; const sm = document.createElement("small"); sm.textContent = desc; t.append(b, sm);
+  const t = document.createElement("span");
+  const b = document.createElement("b"); b.textContent = name + (isBasic ? " ⚡" : "");
+  const sm = document.createElement("small"); sm.textContent = desc;
+  t.append(b, sm);
   const bt = document.createElement("button"); bt.type = "button"; bt.className = "btn" + (inst ? " ghost" : "");
-  bt.textContent = ST_.busy.has(key) ? "Đang cài…" : inst ? "Cài lại" : "Cài"; bt.disabled = ST_.busy.has(key);
+  bt.textContent = ST_.busy.has(key) ? "Đang cài…" : inst ? "Cài lại" : "Cài"; bt.disabled = ST_.busy.has(key) || ST_.basicBusy;
   bt.onclick = () => storeInstall(key, isFile, name, bt);
   d.append(i, t, bt);
-  if (inst) { const ok = document.createElement("span"); ok.className = "okc"; ok.textContent = "✓ Đã cài"; sm.append(document.createTextNode(" · ")); sm.append(ok); }
+  if (inst) { const ok = document.createElement("span"); ok.className = "okc"; ok.textContent = "Đã cài"; sm.append(document.createTextNode(" · ✓ ")); sm.append(ok); }
   return d;
+}
+function storeSyncBasicBtn() {
+  const bt = $("s-basic"); if (!bt) return;
+  const apps = (ST_.data && ST_.data.apps) || [];
+  const basics = apps.filter(a => a.basic);
+  const todo = basics.filter(a => !a.installed);
+  bt.hidden = !basics.length;
+  bt.disabled = ST_.basicBusy || !todo.length;
+  bt.textContent = ST_.basicBusy ? "⏳ Đang cài bộ cơ bản…" : (!todo.length && basics.length ? "✓ Đã cài đủ bộ cơ bản" : `⚡ Cài bộ cơ bản (${todo.length}/${basics.length})`);
+}
+function storeRender() {
+  const L_ = $("s-list"), G_ = $("s-grps");
+  if (!L_ || !ST_.data) return;
+  const apps = ST_.data.apps || [], files = ST_.data.files || [];
+  const groups = (Array.isArray(ST_.data.groups) && ST_.data.groups.length) ? ST_.data.groups : ST_GRPS_DEF;
+  const qn = storeNorm(ST_.q);
+  if (G_) {
+    G_.innerHTML = "";
+    const mkTab = (id, label) => {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+      if (ST_.grp === id) b.className = "on";
+      b.onclick = () => { ST_.grp = id; storeRender(); };
+      G_.append(b);
+    };
+    mkTab("all", `Tất cả (${apps.length + files.length})`);
+    for (const g of groups) {
+      const cnt = apps.filter(a => (a.grp || "tool") === g.id).length;
+      if (cnt) mkTab(g.id, `${g.icon || ""} ${g.name} (${cnt})`.trim());
+    }
+    if (files.length) mkTab("shop", `📦 App shop (${files.length})`);
+  }
+  storeSyncBasicBtn();
+  L_.innerHTML = "";
+  if (!apps.length && !files.length) { L_.innerHTML = '<div class="rempty">Máy chủ chưa cập nhật bản có Kho app — báo admin cập nhật.</div>'; return; }
+  const match = (name, desc, pkg) => !qn || storeNorm([name, desc, pkg].join(" ")).includes(qn);
+  let shown = 0;
+  if (ST_.grp !== "shop") {
+    const useGrps = ST_.grp === "all" ? groups : groups.filter(g => g.id === ST_.grp);
+    const knownIds = new Set(groups.map(g => g.id));
+    for (const g of useGrps) {
+      const list = apps.filter(a => ((a.grp || "tool") === g.id) && match(a.name, a.desc, a.pkg));
+      if (!list.length) continue;
+      if (ST_.grp === "all") {
+        const h = document.createElement("div"); h.className = "kgrp-h"; h.textContent = `${g.icon || ""} ${g.name}`.trim();
+        L_.append(h);
+      }
+      for (const a of list) { L_.append(storeRow(a.icon || "📦", a.name, a.desc || "", !!a.installed, a.id, false, !!a.basic)); shown++; }
+    }
+    if (ST_.grp === "all") {
+      const other = apps.filter(a => !knownIds.has(a.grp || "tool") && match(a.name, a.desc, a.pkg));
+      for (const a of other) { L_.append(storeRow(a.icon || "📦", a.name, a.desc || "", !!a.installed, a.id, false, !!a.basic)); shown++; }
+    }
+  }
+  if (ST_.grp === "all" || ST_.grp === "shop") {
+    const flist = files.filter(f => match(f.name, "app shop", ""));
+    if (flist.length) {
+      if (ST_.grp === "all") {
+        const h = document.createElement("div"); h.className = "kgrp-h"; h.textContent = "📦 App shop thêm sẵn";
+        L_.append(h);
+      }
+      for (const f of flist) {
+        L_.append(storeRow("📦", f.name.replace(/\.(apk|apks|xapk|apkm)$/i, ""), "App shop thêm sẵn · " + (f.size / 1048576).toFixed(1) + " MB", false, f.name, true, false));
+        shown++;
+      }
+    }
+  }
+  if (!shown) {
+    const m = document.createElement("div"); m.className = "rempty"; m.textContent = qn ? "Không tìm thấy app khớp từ khoá." : "Chưa có app trong nhóm này.";
+    L_.append(m);
+  }
+}
+if ($("s-q")) {
+  $("s-q").addEventListener("input", () => { ST_.q = $("s-q").value || ""; storeRender(); });
 }
 async function openStore() {
   $("storedlg").hidden = false; const L_ = $("s-list"); L_.innerHTML = '<div class="rempty">Đang tải…</div>';
+  if ($("s-q")) $("s-q").value = ST_.q;
   let j; try { j = await api(P.id + "/store", { method: "GET" }); }
   catch (e) { L_.innerHTML = ""; const m = document.createElement("div"); m.className = "rempty"; m.textContent = "Không mở được kho: " + e.message; L_.append(m); return; }
-  L_.innerHTML = "";
-  const inst = new Set(j.installed || []), apps = j.apps || [], files = j.files || [];
-  if (!apps.length && !files.length) { L_.innerHTML = '<div class="rempty">Máy chủ chưa cập nhật bản có Kho app — báo admin cập nhật.</div>'; return; }
-  for (const a of apps) L_.append(storeRow(a.icon || "📦", a.name, a.desc || "", !!a.installed, a.id, false));
-  for (const f of files) L_.append(storeRow("📦", f.name.replace(/\.(apk|apks|xapk|apkm)$/i, ""), "App shop thêm sẵn · " + (f.size / 1048576).toFixed(1) + " MB", false, f.name, true));
+  ST_.data = j || { apps: [], files: [], installed: [] };
+  storeRender();
 }
 async function storeInstall(key, isFile, name, bt) {
-  if (ST_.busy.has(key)) return;
+  if (ST_.busy.has(key) || ST_.basicBusy) return;
   ST_.busy.add(key); bt.disabled = true; bt.textContent = "Đang cài…";
   try {
     const j = await api(P.id + "/store", { json: isFile ? { name: key } : { id: key } });
@@ -4469,6 +4567,17 @@ async function storeInstall(key, isFile, name, bt) {
     if (r && r.state === "done" && !$("storedlg").hidden) openStore();
   } catch (e) { toast("Không cài được " + name + ": " + e.message); }
   finally { ST_.busy.delete(key); if (bt.isConnected) { bt.disabled = false; bt.textContent = "Cài"; } }
+}
+async function storeBasicInstall() {
+  if (ST_.basicBusy) return;
+  ST_.basicBusy = true; storeSyncBasicBtn();
+  try {
+    const j = await api(P.id + "/store", { json: { basic: true } });
+    toast("⚡ Đang cài bộ app cơ bản…");
+    const r = await watchJob(j.job, "Cài bộ cơ bản");
+    if (r && !$("storedlg").hidden) openStore();
+  } catch (e) { toast("Không cài được bộ cơ bản: " + e.message); }
+  finally { ST_.basicBusy = false; storeSyncBasicBtn(); }
 }
 
 /* ---------- web-3.40 (10/12d) · CÔNG CỤ NHƯ APP ĐIỆN THOẠI: Chụp màn · Ứng dụng · Clone tab · Vị trí GPS · Độ rộng nhỏ nhất · Đổi máy · Đổi Android ----------
