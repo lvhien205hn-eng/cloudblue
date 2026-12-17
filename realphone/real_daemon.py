@@ -3895,27 +3895,31 @@ def real_tick():
             os.replace(_ba_tmp, _ba_path)
 
             _prev = _real.get("box_auto_prev") or {}
-            if _ba_st["mode"] == "usb" and _prev.get("mode") != "usb":
+            # "đang chạy LAN": toàn LAN, hoặc lẫn < 3 máy USB (máy cắm USB thẳng, không phải box ở chế độ USB)
+            _on_lan = _ba_st["mode"] == "lan" or (_ba_st["mode"] == "mixed" and _ba_st["usb_n"] < 3)
+            # _told: đã có sự cố được báo (box về USB / khe mất LAN) → chỉ khi đó mới báo ✅ "về LAN đủ" (tránh spam khi 1 bo chập chờn 1 lượt)
+            _told = bool(_prev.get("told")) or _ba_st["mode"] == "usb"
+            if _ba_st["mode"] == "usb" and _prev.get("mode") != "usb" and real_said("boxusb", every=600):
                 notify(
                     f"🔌 <b>{NODE_ID}</b>: Box đang ở chế độ USB ({_ba_st['usb_n']} máy) — "
                     f"đang tự mở kết nối LAN cho từng máy. ĐỪNG bấm OTG cho tới khi có tin ✅."
                 )
-            if _ba_st["ready_to_switch"] and not _prev.get("ready_to_switch"):
+            if _ba_st["ready_to_switch"] and not _prev.get("ready_to_switch") and real_said("boxready", every=300):
                 notify(
                     f"✅ <b>{NODE_ID}</b>: đã mở LAN xong {_ba_st['armed_n']}/{_ba_st['want_n']} máy — "
                     f"giờ bấm đúp nút OTG để box về LAN."
                 )
-            _prev_had_usb = _prev.get("mode") in ("usb", "mixed") or (_prev.get("usb_n", 0) > 0)
-            _prev_had_miss = bool(_prev.get("missing"))
-            if _ba_st["mode"] == "lan" and not _ba_st["missing"] and (_prev_had_usb or _prev_had_miss):
+            if _on_lan and not _ba_st["missing"] and _told:
                 notify(f"✅ <b>{NODE_ID}</b>: Box chạy LAN đủ máy ({_ba_st['lan_n']} máy).")
+                _told = False
 
             _miss_since = 0.0
-            if _ba_st["mode"] == "lan" and _ba_st["missing"]:
+            if _on_lan and _ba_st["missing"]:
                 _miss_since = float(_prev.get("miss_since") or _ba_now)
                 if _ba_now - _miss_since >= 180:
                     _slots = [str(x["slot"]) for x in _ba_st["missing"]]
                     if real_said("boxmiss:" + ",".join(_slots), every=7200):
+                        _told = True
                         notify(
                             f"⚠️ <b>{NODE_ID}</b>: khe {', '.join(_slots)} không thấy trên LAN "
                             f"(thường do box mất điện / khởi động lại). Cách sửa: bấm đúp nút OTG "
@@ -3927,6 +3931,7 @@ def real_tick():
                 "ready_to_switch": _ba_st["ready_to_switch"],
                 "missing": _ba_st["missing"],
                 "miss_since": _miss_since,
+                "told": _told,
             }
         except Exception:
             pass

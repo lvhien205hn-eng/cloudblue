@@ -23802,11 +23802,12 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       if (r.mode === "usb") {
         return `<div class="rl-auto-bar warn"><span>${hostTag}: 🔌 Box đang ở chế độ USB — đang tự mở LAN ${N(r.armed_n)}/${N(r.want_n)} máy… ĐỪNG bấm OTG.${stale}</span></div>`;
       }
-      if (r.mode === "lan" && A(r.missing).length) {
+      const onLan = r.mode === "lan" || (r.mode === "mixed" && N(r.usb_n) < 3);
+      if (onLan && A(r.missing).length) {
         const slots = A(r.missing).map(x => x.slot).join(", ");
         return `<div class="rl-auto-bar bad"><span>${hostTag}: ⚠️ Khe ${esc(slots)} không thấy trên LAN → bấm đúp OTG (cáp USB box phải cắm vào máy chủ), chờ báo ✅ rồi bấm đúp lại.${stale}</span></div>`;
       }
-      if (r.mode === "lan") {
+      if (onLan) {
         return `<div class="rl-auto-bar ok"><span>${hostTag}: ✅ Box chạy LAN đủ ${N(r.lan_n)} máy.${stale}</span></div>`;
       }
       if (r.mode === "mixed") {
