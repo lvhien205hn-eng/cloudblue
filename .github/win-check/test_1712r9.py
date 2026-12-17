@@ -203,6 +203,12 @@ def test_t4_static_checks_and_cb_gen():
     assert ad_m, "index.html thiếu regex chặn IP:port trong handler thêm (if (ad))"
 
 
+def test_r9b_khe_offline_khong_bao_du():
+    # 17/12r9b: bảng Kiểm box — máy mất kết nối mà real_devices.info còn slot_state "ok" cũ phải báo thiếu, không "✅ Đủ"
+    assert '(rec.state && rec.state !== "ok" ? rec.state : "missing")' in INDEX_SRC, "Kiểm box vẫn coi khe offline (info cũ 'ok') là ✅ đủ"
+    assert '(rec.state || "offline")) : "missing"' not in INDEX_SRC, "còn nhánh cũ trả rec.state='ok' cho máy offline"
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     ok = fail = 0
