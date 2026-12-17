@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121706 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121707 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3618,6 +3618,49 @@ def real_said(key, every=3600):
     if time.time() - _real["said"].get(key, 0) < every: return False
     _real["said"][key] = time.time(); return True
 
+def _tcpip_arm_pick(seen, rented_srs, busy_fn, tt, now_t, cap=4, lan_known=None):
+    """17/12r7 · Hàm thuần chọn danh sách serial USB cần mở sẵn ADB LAN 5555 trong lượt 30s hiện tại.
+    - Chỉ lấy bo `state == "device"` và `via == "usb"` (bỏ `usb+lan` và `lan`).
+    - Bo đang thuê (`rented_srs`) VẪN lấy: khi `via == "usb"` nghĩa là bo đã mất LAN, phiên LAN của khách đã chết,
+      mở sẵn 5555 để khi box về LAN khách nối lại được — CHỈ khi serial đã từng chạy LAN (`lan_known`, có lan_target trong
+      real-lan-map.json). Máy thuê cắm USB trực tiếp (S10…, không phải bo box) vẫn bỏ qua như 15/12a · #184 (không ngắt adbd giữa trận).
+    - Bỏ qua bo bận (`busy_fn(sr)`).
+    - Hãm theo `tt[sr] = {"t": ts, "ok": bool}`: thành công → 1800s mới thử lại; thất bại/chưa rõ → 60s.
+    - Tối đa `cap` (mặc định 4) bo mỗi lượt.
+    """
+    try:
+        limit = int(cap)
+    except (TypeError, ValueError):
+        limit = 4
+    if limit <= 0:
+        return []
+    rented = set(rented_srs or ())
+    lan_ok = set(lan_known or ())
+    picks = []
+    tt_map = tt if isinstance(tt, dict) else {}
+    for sr, v in (seen or {}).items():
+        if not sr or not isinstance(v, dict):
+            continue
+        if v.get("state") != "device" or v.get("via") != "usb":
+            continue
+        if sr in rented and sr not in lan_ok:
+            continue
+        if callable(busy_fn) and busy_fn(sr):
+            continue
+        rec = tt_map.get(sr)
+        if isinstance(rec, dict):
+            ts = float(rec.get("t") or 0)
+            wait_s = 1800 if rec.get("ok") else 60
+            if now_t - ts < wait_s:
+                continue
+        elif isinstance(rec, (int, float)) and rec > 0:
+            if now_t - float(rec) < 60:
+                continue
+        picks.append(sr)
+        if len(picks) >= limit:
+            break
+    return picks
+
 def real_tick():
     """30 giây / lần (luồng riêng): quét Box P30 LAN (nếu bật) + báo máy thật đang cắm + cập nhật lần thấy / pin máy trong kho · máy đang thuê mất kết nối → báo admin."""
     if not REAL_ON or time.time() < _real["off"]: return
@@ -3684,7 +3727,7 @@ def real_tick():
     # 17/12r4 · #214: Quản lý luồng canh app cấm tức thì `real_block_guard` cho từng máy thật đang device mà real_block áp dụng
     try: _real_block_guard_sync(seen, devs)
     except Exception as e: print("   máy thật: lỗi đồng bộ real_block_guard:", e)
-    # 14/12n · #173/#178: Tự động giữ mở sẵn ADB LAN cổng 5555 cho mọi máy thật đang cắm USB (30 phút / lần; kiểm service.adb.tcp.port trước nên KHÔNG ngắt adbd nếu đã mở sẵn)
+    # 17/12r7 (từ 14/12n · #173/#178): Tự động mở sẵn ADB LAN cổng 5555 qua USB tối đa 4 bo/lượt 30s (gồm cả bo đang thuê khi via=="usb" tức đã mất LAN; kiểm service.adb.tcp.port trước nên KHÔNG ngắt adbd nếu đã mở sẵn)
     if _rlm is not None and globals().get("REAL_LAN") and hasattr(_rlm, "enable_phone_lan_adb"):
         try:
             _lc = _rlm.lan_cfg(globals().get("CFG")) if hasattr(_rlm, "lan_cfg") else {"auto_tcpip": True, "ports": [5555]}
@@ -3693,23 +3736,43 @@ def real_tick():
                 _tt = _rl.setdefault("tcpip_t", {})
                 _rented_srs = {str(x.get("serial") or "") for x in devs.values() if x.get("status") == "rented" or x.get("phone_id")}
                 now_t = time.time()
-                for sr, v in seen.items():
-                    if v.get("state") != "device" or v.get("via") != "usb":
-                        continue
-                    if sr in _rented_srs:  # 15/12a · #184: không tự gọi adb tcpip trên máy đang có khách thuê (tránh ngắt adbd/scrcpy giữa trận)
-                        continue
-                    if _rl["busy"].get(sr) or _real_ext_busy(sr):
-                        continue
-                    if now_t - _tt.get(sr, 0) < 1800:
-                        continue
-                    _tt[sr] = now_t
-                    def _arm(sr=sr, tgt=v.get("target") or sr, p=_lp, m=_rlm):
+                try:
+                    _lan_known = {s for s, r in ((_rlm.load_map(_rlm.default_map_path(globals().get("HOME"))) or {}).get("by_serial") or {}).items()
+                                  if isinstance(r, dict) and r.get("lan_target")}
+                except Exception:
+                    _lan_known = set()
+                _picks = _tcpip_arm_pick(
+                    seen,
+                    _rented_srs,
+                    lambda s: bool(_rl["busy"].get(s) or _real_ext_busy(s)),
+                    _tt,
+                    now_t,
+                    cap=4,
+                    lan_known=_lan_known,
+                )
+                for sr in _picks:
+                    v = seen.get(sr) or {}
+                    def _arm(sr=sr, tgt=v.get("target") or sr, p=_lp, m=_rlm, tt=_tt):
                         def _adb_t(a, timeout=12):
                             c, o, e, _ = _run_tf(["adb", *a], timeout)
                             return c, (o or "") + (e or "")
-                        m.enable_phone_lan_adb(tgt, port=p, home=globals().get("HOME"), run_fn=_adb_t)
-                    real_job(sr, "tcpip", _arm)
-                    break  # tối đa 1 máy / lượt 30s để không dồn ADB
+                        ok = False
+                        try:
+                            res = m.enable_phone_lan_adb(tgt, port=p, home=globals().get("HOME"), run_fn=_adb_t)
+                            ok = bool(res.get("ok")) if isinstance(res, dict) else bool(res)
+                        except Exception:
+                            ok = False
+                        tt[sr] = {"t": time.time(), "ok": ok}
+                    prev_rec = _tt.get(sr)
+                    _tt[sr] = {"t": now_t, "ok": False}
+                    if real_job(sr, "tcpip", _arm):
+                        if sr in _rented_srs:
+                            print(f"[máy thật] 🔌 {sr}: box đang ở chế độ USB-PC → mở sẵn ADB LAN 5555 cho máy đang thuê để khi box về LAN khách nối lại được")
+                    else:
+                        if prev_rec is None:
+                            _tt.pop(sr, None)
+                        else:
+                            _tt[sr] = prev_rec
         except Exception:
             pass
 

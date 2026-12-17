@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121706 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121707 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        17/12r7 — 🔁 module dùng chung (reallan/realtools/real_block/realphone) bật lại cả cloudphoned + cpapi · real_daemon mở sẵn ADB LAN 5555 qua USB nhanh hơn (tối đa 4 bo/lượt, thử lại 60s khi lỗi, mở cho cả bo đang thuê khi mất LAN về USB-PC)
 #        17/12r6 — 🛡 chống máy chủ máy thật bị bản Cloud Phone đè (đồng bộ sua-tat-ca.py có chuyển kênh · kiểm sau cài cpapi.py · real_daemon tự kiểm cpapi lúc khởi động tối đa 1 lần/giờ) + gợi ý cứu box P30 khi mất cả COM CH340 nhưng đã từng thấy máy
 #        17/12r5 — #219 gợi ý cứu Box P30 bằng chế độ USB/OTG
 #        17/12r4 — ⛔ #214 CHẶN APP CẤM TỨC THÌ + KHỞI ĐỘNG LẠI AN TOÀN CHO BO CHỈ CÓ LAN (KHÔNG ĐỤNG CLOUD PHONE): (1) realphone/real_block.py: parse_top_pkg (Android 10/12/14), guard_decide, diff_new_pkgs, block_pkg_now (force-stop + Home + pm suspend --dialogMessage dự phòng) · (2) realphone/real_daemon.py: luồng nhẹ real_block_guard (1 phiên adb shell lặp ~2s đọc app trên cùng + ~20s so pm list -3, dừng khi root/wipe/reboot hoặc tắt/bỏ chọn) + chẩn đoán real_lan_persist_diag ghi info.adb_persist lúc mới cắm · (3) realphone/real_api.py + windows/reallan.py + windows/realtools.py: trước reboot máy LAN thử setprop persist.adb.tcp.port 5555 + ghi info.adb_persist, sau reboot lặp adb connect mỗi 5s, quá hạn báo rút/cắm lại bo (Box X · khe N), đặt maint nếu không có khách thuê và giữ nguyên status + info.need_replug=true nếu đang thuê. · (4) #216/#217: bo Box P30 chỉ mở ADB LAN tạm (service.adb.tcp.port, persist trống) → tắt nguồn là mất LAN tới khi cắm USB: daemon tự đặt persist.adb.tcp.port 1 lần + đọc lại; bo chưa giữ được cổng thì nút Khởi động lại chỉ LÀM MỚI (đóng app, giữ dữ liệu, không tắt nguồn), admin ép mới tắt nguồn thật.
@@ -422,7 +423,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "17/12r6"
+VER = "17/12r7"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -456,12 +457,17 @@ FILES = [("realphone/real_daemon.py", "cloudphoned.py", "cloudphoned bản 10/12
          ("windows/remake.py", "remake.py", "def is_real_phone_row(", None),               # 14/12j · phân tách máy thật khi kiểm làm mới máy khách
          ("windows/bang-may-that.pyw", "bang-may-that.pyw", 'LAN_VER = "17/12r1"', None),   # 17/12r1 · bảng điều khiển máy chủ máy thật (+ cột Khe + dòng tổng Box)
          ("windows/cai-may-that.pyw", "cai-may-that.pyw", "def _resolve_adb_serial(", None)]
+SHARED_SVCS = {"reallan.py": ("cloudphoned", "cpapi"), "realtools.py": ("cloudphoned", "cpapi"),
+               "real_block.py": ("cloudphoned", "cpapi"), "realphone.py": ("cloudphoned", "cpapi")}
+def svcs_for_file(local, svc):
+    """17/12r7 · trả tuple dịch vụ cần bật lại khi file `local` đổi (module dùng chung bật lại cả cloudphoned + cpapi)."""
+    return SHARED_SVCS.get(local) or (svc or local,)
 #              # 03/12k · file MỚI (thay VPS trung chuyển bằng SSH) — cài kèm cpapi, xem NEW_WITH
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(", "def _macro_wake_real(", "def _macro_input(", "def real_keep_apps_one(", "def real_reboot_run("),
         "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "REAL_RECENTS_HEAL_SH", "def recents(", "def real_touch_screen(", "def resolve_real_lan_target("),
-        "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def real_do_pif(", "def real_files_apk(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all(", "def real_keep_idle_ok(", "def real_merge_info_cert(", "def real_block_guard(", "def check_real_cpapi_on_startup("),
+        "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def real_do_pif(", "def real_files_apk(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all(", "def real_keep_idle_ok(", "def real_merge_info_cert(", "def real_block_guard(", "def check_real_cpapi_on_startup(", "def _tcpip_arm_pick("),
         "panel.py": ("def ask_identity(", "def handoff_admin(", "def real_integrity_az(", "def real_lan_az(", "--post-update"),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan("),
         "pcrelay.py": ("self.adm_told", "def _recheck("),
@@ -896,7 +902,9 @@ def update_files(c=None):
             how = put_file(lp, data)
             if how == "inplace": say(f"   (… {local} đang bị chương trình khác mở liên tục → đã ghi đè tại chỗ)")
             say(f"   ✓ {local}: " + ("đã thay bản mới (bản cũ: " + os.path.basename(bak) + ")" if os.path.isfile(bak) else "đã thêm file mới" if local in NEW_WITH else "đã thay bản mới"))
-            changed.append(svc or local)
+            for s in svcs_for_file(local, svc):
+                if s not in changed:
+                    changed.append(s)
         except Exception as e:
             say(f"   ✗ {local}: không ghi được ({e}) — đóng chương trình đang mở file này rồi chạy lại"); problems.append(f"không ghi được {local}")
     # 14/12i · đồng bộ thêm setup.ps1 (không qua AST Python) để C:\blue\setup.ps1 luôn là bản mới không phụ thuộc curl.exe

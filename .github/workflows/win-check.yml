@@ -246,6 +246,8 @@ jobs:
         run: python3 .github/win-check/test_1712r5.py
       - name: "17/12r6 — Chống máy chủ Máy Thật bị bản Cloud Phone đè (đồng bộ sua-tat-ca chuyển kênh · kiểm cpapi sau cài & lúc khởi động 1 lần/giờ) + gợi ý cứu box khi mất cả COM nhưng map đã có máy"
         run: python3 .github/win-check/test_1712r6.py
+      - name: "17/12r7 — Module dùng chung bật lại cả cpapi (svcs_for_file) + mở sẵn ADB LAN 5555 qua USB nhanh hơn (tối đa 4 bo/lượt, thử lại 60s khi lỗi, gồm cả bo đang thuê)"
+        run: python3 .github/win-check/test_1712r7.py
       - name: "17/12a — #203/#205/#207/#208 Cloud Phone ổn định (nâng cấp luồng riêng · hết hạn xoá ngay · VRAM chia đều · luật VRAM mới · kdl không báo oan · ctl PING giữ phiên sống)"
         run: python3 .github/win-check/test_1712a_cloudphone_on_dinh.py
       - name: "17/12e — #198 Cloud Phone bộ cài phần mềm có sẵn (KHO_APPS chính chủ + nhóm + bộ cơ bản) + tự kiểm công cụ admin/cp-selftest"
