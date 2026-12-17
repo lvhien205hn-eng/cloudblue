@@ -254,6 +254,8 @@ jobs:
         run: python3 .github/win-check/test_1712r9.py
       - name: "17/12r10 — #229(b) Tab admin Máy thật: tách subtab 💲 Giá bán & cho thuê (price), thẻ 💲 Giá đang bán ở Tổng quan, tách #rl-sec-perf sang ⛔ Chặn app & hiệu năng"
         run: python3 .github/win-check/test_1712r10.py
+      - name: "17/12r11 — #220/#230/#232/#233 Box P30 máy thật: mở LAN nhanh 2s (_box_fast_loop) + báo ✅ tức thì + báo mất cả box + sửa chữ nút nguồn/OTG + admin không hiện ✅ cũ"
+        run: python3 .github/win-check/test_1712r11.py
       - name: "17/12 · web-3.73 — #229 iPhone Tự động tràn màn hình cả khi máy cloud dọc + Công cụ → Toàn màn hình bật/tắt tràn màn hình"
         run: python3 .github/win-check/test_1712w373.py
       - name: "17/12a — #203/#205/#207/#208 Cloud Phone ổn định (nâng cấp luồng riêng · hết hạn xoá ngay · VRAM chia đều · luật VRAM mới · kdl không báo oan · ctl PING giữ phiên sống)"

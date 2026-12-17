@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121709 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121711 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3500,7 +3500,7 @@ REAL_DIRS = ("DCIM", "Pictures", "Download", "Movies", "Music", "Documents", "Re
 REAL_BLOCK_SCAN_S = max(15.0, _f("REAL_BLOCK_SCAN_S", 60))
 REAL_BLOCK_LOG_F = os.path.join(HOME, "logs", "real-block.jsonl")
 REAL_BLOCK_STATE_F = os.path.join(HOME, "logs", "real-block-state.json")
-_real = {"t": 0.0, "devs": {}, "bat": {}, "said": {}, "off": 0.0, "seen": {}, "seen_t": 0.0, "box_by_sr": {}, "box_metrics": {}, "box_auto_prev": None}
+_real = {"t": 0.0, "devs": {}, "bat": {}, "said": {}, "off": 0.0, "seen": {}, "seen_t": 0.0, "box_by_sr": {}, "box_metrics": {}, "box_auto_prev": None, "box_lock": threading.Lock(), "kick": threading.Event()}
 _real_st_cache = {"t": 0.0, "data": {}}
 try:
     for _rbd in (os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "realphone")):
@@ -3623,6 +3623,67 @@ def _is_lan_addr(sr):
     return bool(re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}", str(sr or "")))
 
 
+def _box_fast_usb_list(out):
+    """17/12r11 · Phân tích output `adb devices -l` → {serial: state} CHỈ lấy thiết bị USB (bỏ ip:port, emulator, localhost)."""
+    res = {}
+    for raw in str(out or "").splitlines():
+        ln = raw.strip()
+        if not ln or ln.lower().startswith("list of devices") or ln.startswith("*"):
+            continue
+        p = ln.split()
+        if len(p) < 2:
+            continue
+        sr, st = p[0], p[1]
+        if sr.startswith(("127.0.0.1:", "emulator-", "localhost:", "[::1]:")):
+            continue
+        if _is_lan_addr(sr):
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", sr):
+            continue
+        res[sr] = st
+    return res
+
+
+def _box_arm_order(seen, rented_srs):
+    """17/12r11 · Sắp lại dict seen để serial thuộc rented_srs đứng trước (giữ thứ tự tương đối trong từng nhóm)."""
+    if not isinstance(seen, dict) or not seen:
+        return {}
+    rented = set(rented_srs or ())
+    if not rented:
+        return dict(seen)
+    out = {}
+    for sr, v in seen.items():
+        if sr in rented:
+            out[sr] = v
+    for sr, v in seen.items():
+        if sr not in rented:
+            out[sr] = v
+    return out
+
+
+def _box_lost_all(prev, cur, total_slots):
+    """17/12r11 · True nếu lượt trước đang chạy LAN (lan/mixed, lan_n ≥ 5) và lượt này mất ≥ max(5, 80% tổng khe)."""
+    if not isinstance(prev, dict) or not isinstance(cur, dict):
+        return False
+    if prev.get("mode") not in ("lan", "mixed"):
+        return False
+    try:
+        prev_lan = int(prev.get("lan_n") or 0)
+    except (TypeError, ValueError):
+        prev_lan = 0
+    if prev_lan < 5:
+        return False
+    if cur.get("mode") == "usb":
+        return False
+    try:
+        slots = max(1, int(total_slots or 0))
+    except (TypeError, ValueError):
+        slots = 1
+    miss = cur.get("missing")
+    miss_n = len(miss) if isinstance(miss, (list, tuple, set)) else 0
+    return miss_n >= max(5, int(0.8 * slots))
+
+
 def _box_arm_cap(seen):
     """17/12r9 · Số bo mở ADB LAN mỗi lượt: ≥ 3 bo USB (box ở chế độ USB) → mở hàng loạt 24, ngược lại 4."""
     usb_n = sum(
@@ -3700,7 +3761,8 @@ def _box_auto_state(seen, devs, box_by_sr, tt, rented_srs, lan_known, now_t):
         "ready_to_switch": ready_to_switch,
         "missing": missing,
         "t": now_t,
-        "ver": "17/12r9",
+        "fast": True,
+        "ver": "17/12r11",
     }
 
 
@@ -3816,22 +3878,34 @@ def real_tick():
     # 17/12r4 · #214: Quản lý luồng canh app cấm tức thì `real_block_guard` cho từng máy thật đang device mà real_block áp dụng
     try: _real_block_guard_sync(seen, devs)
     except Exception as e: print("   máy thật: lỗi đồng bộ real_block_guard:", e)
-    # 17/12r7 (từ 14/12n · #173/#178): Tự động mở sẵn ADB LAN cổng 5555 qua USB tối đa 4 bo/lượt 30s (gồm cả bo đang thuê khi via=="usb" tức đã mất LAN; kiểm service.adb.tcp.port trước nên KHÔNG ngắt adbd nếu đã mở sẵn)
-    if _rlm is not None and globals().get("REAL_LAN") and hasattr(_rlm, "enable_phone_lan_adb"):
+    # 17/12r7 + 17/12r11: Tự động mở sẵn ADB LAN cổng 5555 qua USB (tách thành _box_arm_now)
+    _box_arm_now(seen, devs)
+    # 17/12r9 + 17/12r11: Ghi trạng thái tự sửa box (logs/real-box-auto.json) + báo Telegram (tách thành _box_auto_report)
+    _box_auto_report(seen, devs)
+
+
+def _box_arm_now(seen, devs):
+    """17/12r11 (tách từ real_tick 17/12r7) · Tự động mở sẵn ADB LAN cổng 5555 qua USB (ưu tiên máy đang thuê). Trả về list serial đã giao việc."""
+    armed = []
+    _rlm = globals().get("reallan")
+    if _rlm is None or not globals().get("REAL_LAN") or not hasattr(_rlm, "enable_phone_lan_adb"):
+        return armed
+    with _real["box_lock"]:
         try:
             _lc = _rlm.lan_cfg(globals().get("CFG")) if hasattr(_rlm, "lan_cfg") else {"auto_tcpip": True, "ports": [5555]}
             if _lc.get("auto_tcpip", True):
                 _lp = int((_lc.get("ports") or [5555])[0])
                 _tt = _rl.setdefault("tcpip_t", {})
-                _rented_srs = {str(x.get("serial") or "") for x in devs.values() if x.get("status") == "rented" or x.get("phone_id")}
+                _rented_srs = {str(x.get("serial") or "") for x in (devs or {}).values() if x.get("status") == "rented" or x.get("phone_id")}
                 now_t = time.time()
                 try:
                     _lan_known = {s for s, r in ((_rlm.load_map(_rlm.default_map_path(globals().get("HOME"))) or {}).get("by_serial") or {}).items()
                                   if isinstance(r, dict) and r.get("lan_target")}
                 except Exception:
                     _lan_known = set()
+                _ordered = _box_arm_order(seen, _rented_srs)
                 _picks = _tcpip_arm_pick(
-                    seen,
+                    _ordered,
                     _rented_srs,
                     lambda s: bool(_rl["busy"].get(s) or _real_ext_busy(s)),
                     _tt,
@@ -3840,7 +3914,7 @@ def real_tick():
                     lan_known=_lan_known,
                 )
                 for sr in _picks:
-                    v = seen.get(sr) or {}
+                    v = (seen or {}).get(sr) or {}
                     def _arm(sr=sr, tgt=v.get("target") or sr, p=_lp, m=_rlm, tt=_tt):
                         def _adb_t(a, timeout=12):
                             c, o, e, _ = _run_tf(["adb", *a], timeout)
@@ -3855,6 +3929,7 @@ def real_tick():
                     prev_rec = _tt.get(sr)
                     _tt[sr] = {"t": now_t, "ok": False}
                     if real_job(sr, "tcpip", _arm):
+                        armed.append(sr)
                         if sr in _rented_srs:
                             print(f"[máy thật] 🔌 {sr}: box đang ở chế độ USB-PC → mở sẵn ADB LAN 5555 cho máy đang thuê để khi box về LAN khách nối lại được")
                     else:
@@ -3864,11 +3939,18 @@ def real_tick():
                             _tt[sr] = prev_rec
         except Exception:
             pass
-    # 17/12r9 · Ghi trạng thái tự sửa box (logs/real-box-auto.json) + báo Telegram theo chuyển trạng thái (chỉ khi REAL_LAN bật)
-    if globals().get("REAL_LAN"):
+    return armed
+
+
+def _box_auto_report(seen, devs):
+    """17/12r11 (tách từ real_tick 17/12r9) · Ghi logs/real-box-auto.json + báo Telegram chuyển trạng thái (chỉ khi REAL_LAN bật)."""
+    if not globals().get("REAL_LAN"):
+        return
+    _rlm = globals().get("reallan")
+    with _real["box_lock"]:
         try:
             _ba_now = time.time()
-            _ba_rented = {str(x.get("serial") or "") for x in devs.values() if x.get("status") == "rented" or x.get("phone_id")}
+            _ba_rented = {str(x.get("serial") or "") for x in (devs or {}).values() if x.get("status") == "rented" or x.get("phone_id")}
             _ba_lan_known = set()
             if _rlm is not None and hasattr(_rlm, "load_map") and hasattr(_rlm, "default_map_path"):
                 try:
@@ -3878,10 +3960,11 @@ def real_tick():
                     }
                 except Exception:
                     _ba_lan_known = set()
+            _box_by_sr = _real.get("box_by_sr") or {}
             _ba_st = _box_auto_state(
                 seen,
                 devs,
-                _real.get("box_by_sr") or {},
+                _box_by_sr,
                 _rl.get("tcpip_t") or {},
                 _ba_rented,
                 _ba_lan_known,
@@ -3897,24 +3980,36 @@ def real_tick():
             _prev = _real.get("box_auto_prev") or {}
             # "đang chạy LAN": toàn LAN, hoặc lẫn < 3 máy USB (máy cắm USB thẳng, không phải box ở chế độ USB)
             _on_lan = _ba_st["mode"] == "lan" or (_ba_st["mode"] == "mixed" and _ba_st["usb_n"] < 3)
+            # Mode "none" cũng tính như đang LAN cho phần báo khe thiếu (17/12r11)
+            _miss_watch = _on_lan or _ba_st["mode"] == "none"
             # _told: đã có sự cố được báo (box về USB / khe mất LAN) → chỉ khi đó mới báo ✅ "về LAN đủ" (tránh spam khi 1 bo chập chờn 1 lượt)
             _told = bool(_prev.get("told")) or _ba_st["mode"] == "usb"
             if _ba_st["mode"] == "usb" and _prev.get("mode") != "usb" and real_said("boxusb", every=600):
                 notify(
-                    f"🔌 <b>{NODE_ID}</b>: Box đang ở chế độ USB ({_ba_st['usb_n']} máy) — "
-                    f"đang tự mở kết nối LAN cho từng máy. ĐỪNG bấm OTG cho tới khi có tin ✅."
+                    f"🔌 <b>{NODE_ID}</b>: Box đã sang chế độ USB ({_ba_st['usb_n']} máy) — "
+                    f"đang mở LAN cho từng máy (khoảng 10–20 giây). ĐỪNG bấm gì cho tới khi có tin ✅."
                 )
             if _ba_st["ready_to_switch"] and not _prev.get("ready_to_switch") and real_said("boxready", every=300):
                 notify(
                     f"✅ <b>{NODE_ID}</b>: đã mở LAN xong {_ba_st['armed_n']}/{_ba_st['want_n']} máy — "
-                    f"giờ bấm đúp nút OTG để box về LAN."
+                    f"giờ bấm đúp nút OTG (KHÔNG bấm nút nguồn) để box về LAN."
                 )
             if _on_lan and not _ba_st["missing"] and _told:
                 notify(f"✅ <b>{NODE_ID}</b>: Box chạy LAN đủ máy ({_ba_st['lan_n']} máy).")
                 _told = False
 
+            if _box_lost_all(_prev, _ba_st, max(1, len(_box_by_sr))) and real_said("boxlost", every=1800):
+                _told = True
+                _k = len(_ba_st["missing"])
+                notify(
+                    f"⚠️ <b>{NODE_ID}</b>: mất cùng lúc {_k} máy — box vừa mất điện / khởi động lại "
+                    f"(bấm nhầm nút nguồn?) hoặc cáp USB box bị rút khỏi máy chủ. "
+                    f"Cách cứu: cáp USB box cắm vào máy chủ → bấm đúp nút OTG (KHÔNG bấm nút nguồn) "
+                    f"→ chờ tin ✅ → bấm đúp OTG lần nữa."
+                )
+
             _miss_since = 0.0
-            if _on_lan and _ba_st["missing"]:
+            if _miss_watch and _ba_st["missing"]:
                 _miss_since = float(_prev.get("miss_since") or _ba_now)
                 if _ba_now - _miss_since >= 180:
                     _slots = [str(x["slot"]) for x in _ba_st["missing"]]
@@ -3923,11 +4018,12 @@ def real_tick():
                         notify(
                             f"⚠️ <b>{NODE_ID}</b>: khe {', '.join(_slots)} không thấy trên LAN "
                             f"(thường do box mất điện / khởi động lại). Cách sửa: bấm đúp nút OTG "
-                            f"(cáp USB của box phải đang cắm vào máy chủ) → chờ tin ✅ → bấm đúp OTG lần nữa."
+                            f"(KHÔNG bấm nút nguồn; cáp USB của box phải đang cắm vào máy chủ) → chờ tin ✅ → bấm đúp OTG lần nữa."
                         )
             _real["box_auto_prev"] = {
                 "mode": _ba_st["mode"],
                 "usb_n": _ba_st["usb_n"],
+                "lan_n": _ba_st["lan_n"],
                 "ready_to_switch": _ba_st["ready_to_switch"],
                 "missing": _ba_st["missing"],
                 "miss_since": _miss_since,
@@ -3964,7 +4060,53 @@ def _real_loop():
         except Exception as e: print("   máy thật: lỗi tải CloudBlue Home:", e)
         try: real_tick()
         except Exception as e: print("lỗi máy thật:", e)
-        time.sleep(30)
+        _real["kick"].wait(30)
+        _real["kick"].clear()
+
+
+def _box_fast_loop():
+    """17/12r11 · Luồng nhanh 2s (chỉ khi REAL_LAN bật): phát hiện Box P30 sang USB → mở ADB LAN 5555 & báo ✅ tức thì;
+    khi USB tụt từ ≥ 3 xuống 0 (vừa bấm về LAN) → kích _real['kick'] để _real_loop chạy ngay."""
+    was_usb = False
+    last_rep_t = 0.0
+    last_err_t = 0.0
+    while True:
+        try:
+            if _ng["park"] or not REAL_ON or time.time() < _real["off"]:
+                time.sleep(5)
+                continue
+            _, out, _, _ = _run_tf(["adb", "devices", "-l"], 6)
+            usb = _box_fast_usb_list(out)
+            box_by_sr = _real.get("box_by_sr") or {}
+            devs = real_devs()
+            dev_srs = {str(d.get("serial") or "") for d in (devs or {}).values() if isinstance(d, dict) and d.get("serial")}
+            usb_dev = [sr for sr, st in usb.items() if st == "device" and (sr in box_by_sr or sr in dev_srs)]
+            usb_n = len(usb_dev)
+            if usb_n >= 3:
+                was_usb = True
+                seen_fast = {
+                    sr: {"state": "device", "via": "usb", "target": sr, "model": "", "ip": ""}
+                    for sr in usb_dev
+                }
+                _box_arm_now(seen_fast, devs)
+                now_t = time.time()
+                if now_t - last_rep_t >= 3.0:
+                    merged = {
+                        sr: v for sr, v in (_real.get("seen") or {}).items()
+                        if isinstance(v, dict) and v.get("via") not in ("lan",)
+                    }
+                    merged.update(seen_fast)
+                    _box_auto_report(merged, devs)
+                    last_rep_t = now_t
+            elif was_usb and usb_n == 0:
+                was_usb = False
+                _real["kick"].set()
+        except Exception as e:
+            now_e = time.time()
+            if now_e - last_err_t >= 60.0:
+                print("   máy thật: lỗi _box_fast_loop:", e)
+                last_err_t = now_e
+        time.sleep(2)
 
 def real_prepare(sr):
     """Trước khi giao: đánh thức · cắm sạc USB thì màn hình luôn sáng · mở màn khoá (máy không đặt mật khẩu) · tắt màn sau 30 phút không dùng."""
@@ -6458,6 +6600,8 @@ if __name__ == "__main__":
             try: check_real_cpapi_on_startup()
             except Exception as e: print("lỗi kiểm cpapi.py lúc khởi động:", e)
         threading.Thread(target=_real_loop, daemon=True).start()   # 28/11e: 📱 máy thật cắm USB — báo máy đang cắm, pin, lần thấy
+        if REAL_LAN:
+            threading.Thread(target=_box_fast_loop, daemon=True).start()   # 17/12r11: ⚡ quét USB nhanh 2s cho Box P30 — mở LAN 5555 + báo ✅ tức thì
         print("📱 Máy thật (BlueReal, SQL v70): BẬT — điện thoại cắm USB (bật Gỡ lỗi USB) tự hiện ở admin › 📱 Máy thật"
               + ("" if REAL_WIPE else " · TỰ DỌN MÁY: TẮT (REAL_WIPE=0)")
               + (" · tự động: thêm kho / chuẩn bị / ngủ đông / xoá sạch mềm + tự kiểm" if REAL_AUTO else " · tự động: TẮT")
