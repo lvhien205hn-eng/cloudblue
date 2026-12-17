@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121702 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121703 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4219,6 +4219,15 @@ def _real_publish_check(d, sr):
     c = realphone.device_checklist(st)
     _bx = (_real.get("box_by_sr") or {}).get(sr) or {}
     _blkh = (_rl.get("blocked_hist") or {}).get(sr) or []
+    _prev_cert = (_rl.get("cert_cache") or {}).get(sr)
+    if not isinstance(_prev_cert, dict):
+        try:
+            _old_inf = d.get("info")
+            _old_obj = json.loads(_old_inf) if isinstance(_old_inf, str) and _old_inf.strip() else (_old_inf if isinstance(_old_inf, dict) else {})
+            if isinstance(_old_obj.get("cert"), dict):
+                _prev_cert = _old_obj["cert"]
+        except Exception:
+            _prev_cert = None
     info = {"v": 1, "node": NODE_ID, "model": model, "root": rs, "home": home, "bat": bat, "oem": oem, "rented_by": rented_by,
             "via": adb_via, "lan_ip": adb_lan_ip, "net_via": net_info.get("net_via") or "none",
             "eth0": net_info.get("eth0") or "", "eth_if": net_info.get("eth_if") or "", "wlan0": net_info.get("wlan0") or "",
@@ -4237,6 +4246,8 @@ def _real_publish_check(d, sr):
             "dbg": str(ist.get("debuggable") or ""),
             "pif_issues": list(_pif_iss)[:3],
             "miss": c["miss"], "ok": c["ok"], "done": c["done"]}
+    if isinstance(_prev_cert, dict):
+        info["cert"] = _prev_cert
     key = json.dumps(info, ensure_ascii=False, sort_keys=True)
     last = _rl.setdefault("chk_last", {}).get(sr)
     if last and last[0] == key and time.time() - last[1] < 1800:
@@ -4244,6 +4255,80 @@ def _real_publish_check(d, sr):
     info["at"] = now().isoformat()
     _real_set(d["id"], {"info": json.dumps(info, ensure_ascii=False)})
     _rl["chk_last"][sr] = (key, time.time())
+
+
+# 17/12r3 · #212: Quét trạng thái chứng nhận ROM định kỳ ≥ 6 giờ (và lúc máy mới cắm), gộp vào real_devices.info.cert (không xoá khoá khác)
+REAL_CERT_GAP_S = 6 * 3600
+
+
+def real_merge_info_cert(old_info, cert_obj, now_iso=None):
+    """Gộp cert_obj vào dict real_devices.info hiện có, GIỮ NGUYÊN mọi khoá khác (box, slot, root, via, blocked...). Trả chuỗi JSON."""
+    base = {}
+    if isinstance(old_info, dict):
+        base = dict(old_info)
+    elif isinstance(old_info, str) and old_info.strip():
+        try:
+            parsed = json.loads(old_info)
+            if isinstance(parsed, dict):
+                base = dict(parsed)
+        except Exception:
+            base = {}
+    rec = dict(cert_obj) if isinstance(cert_obj, dict) else {"cert": "unk", "why": "", "fp": "", "spoofed_rom": False}
+    rec["at"] = now_iso or now().isoformat()
+    base["cert"] = rec
+    return json.dumps(base, ensure_ascii=False)
+
+
+def _real_cert_due(sr, d, is_rented=False, quiet_ok=True, busy=False, now_ts=None):
+    """True nếu tới lượt đo chứng nhận ROM (lúc máy mới cắm hoặc ≥ 6 giờ); tôn trọng cửa sổ yên lặng / máy đang thuê."""
+    if busy:
+        return False
+    if is_rented and not quiet_ok:
+        return False
+    nt = time.time() if now_ts is None else float(now_ts)
+    last = _rl.setdefault("cert_t", {}).get(sr, 0)
+    if last == 0:
+        # Máy đang thuê đã có cert trong info.cert từ trước khi daemon khởi động lại → chờ đủ 6 giờ thay vì quét ngay giữa phiên khách
+        if is_rented:
+            try:
+                inf = d.get("info") if isinstance(d, dict) else None
+                obj = json.loads(inf) if isinstance(inf, str) and inf.strip() else (inf if isinstance(inf, dict) else {})
+                if isinstance(obj.get("cert"), dict) and obj["cert"].get("cert"):
+                    _rl["cert_t"][sr] = nt
+                    _rl.setdefault("cert_cache", {})[sr] = obj["cert"]
+                    return False
+            except Exception:
+                pass
+        return True
+    return (nt - last) >= REAL_CERT_GAP_S
+
+
+def _real_cert_update(d, sr):
+    """Đo real_cert_state(sh) chỉ đọc và gộp vào real_devices.info.cert (không xoá khoá khác)."""
+    try:
+        import realtools as _rt
+    except Exception:
+        return
+    fn = getattr(_rt, "real_cert_state", None)
+    if not callable(fn):
+        return
+    sh_c = lambda cmd, t=20: real_adb(sr, "shell", cmd, timeout=t)[1]
+    res = fn(sh_c)
+    if not isinstance(res, dict):
+        return
+    now_iso = now().isoformat()
+    res_save = dict(res, at=now_iso)
+    _rl.setdefault("cert_cache", {})[sr] = res_save
+    cur_info = d.get("info")
+    try:
+        rows = sb("GET", f"real_devices?id=eq.{urllib.parse.quote(str(d['id']), safe='')}&select=info") or []
+        if rows and isinstance(rows[0], dict) and rows[0].get("info") is not None:
+            cur_info = rows[0]["info"]
+    except Exception:
+        pass
+    merged = real_merge_info_cert(cur_info, res, now_iso=now_iso)
+    _real_set(d["id"], {"info": merged})
+    d["info"] = merged
 
 def _real_take_reqs(devs):
     """08/12 (Claude): yêu cầu từ web admin (cpapi ghi logs/real-req.json): lock = khoá màn chính ngay · check = kiểm lại ngay ·
@@ -5184,6 +5269,10 @@ def real_auto_tick(seen, devs):
         if st in ("new", "ready", "maint", "off") and not d.get("phone_id") and sr not in _rl["slept"] and not _real_ext_busy(sr):
             _rl["slept"].add(sr)
             real_job(sr, "sleep", lambda sr=sr: real_devobj(sr).sleep()); continue
+        # 17/12r3 · #212: mỗi ≥ 6 giờ (và lúc máy mới cắm) ghi trạng thái chứng nhận ROM vào real_devices.info.cert (merge, giữ các khoá khác)
+        if _rl.get("rooting") != sr and _real_cert_due(sr, d, is_rented=_is_rented, quiet_ok=(not _is_rented or b.get("stab_ver") == _stab_ver), busy=_real_ext_busy(sr)):
+            _rl.setdefault("cert_t", {})[sr] = time.time()
+            real_job(sr, "rcert", lambda d=d, sr=sr: _real_cert_update(d, sr)); continue
         # 08/12 (Claude): 2 phút / máy (máy ĐANG THUÊ 10 phút) đăng « còn thiếu gì + cách làm » lên web admin › 📱 Máy thật (real_devices.info)
         _chk_gap = REAL_CHECK_RENTED_S if _is_rented else REAL_CHECK_S
         if realphone and hasattr(realphone, "device_checklist") and _rl.get("rooting") != sr                 and time.time() - _rl.setdefault("chk_t", {}).get(sr, 0) >= _chk_gap:

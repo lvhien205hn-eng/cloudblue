@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121702 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121703 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -547,6 +547,28 @@ def _rinfo_set(sr, info):
     if sr and info:
         if len(_rinfo_cache) > 500: _rinfo_cache.clear()
         _rinfo_cache[str(sr)] = info
+
+
+def _rinfo_cert(sr):
+    """17/12r3 · #212: Trích object cert từ real_devices.info đã đệm (_rinfo_cache)."""
+    info = _rinfo_cache.get(str(sr or ""))
+    if not info: return None
+    try:
+        d = json.loads(info) if isinstance(info, str) else info
+        c = d.get("cert") if isinstance(d, dict) else None
+        return c if isinstance(c, dict) else None
+    except Exception:
+        return None
+
+
+def _real_top_pkg(port):
+    """17/12r3 · #212: Đọc tên gói app đang mở trên cùng của máy thật (chỉ đọc, để play.html nhắc game cần chứng nhận)."""
+    try:
+        o = out(shell(port, "dumpsys window 2>/dev/null | grep -m2 -E 'mCurrentFocus|mFocusedApp'", 8))
+        m = re.search(r"\b([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)/", o or "")
+        return m.group(1) if m else ""
+    except Exception:
+        return ""
 
 
 def _real_adb_target(port):
@@ -4611,12 +4633,17 @@ class H(BaseHTTPRequestHandler):
             if st == "device":                    # Android đang khởi động lại (VD vừa hết RAM) → báo khách
                 try: booting = out(shell(port, "getprop sys.boot_completed", 8)).strip() != "1"
                 except Exception: booting = False
-            return self.send_json(200, {"name": p["name"], "ram": p["ram"], "cpu": p["cpu"], "res": p.get("res"),
-                                        "status": p["status"], "expires_at": p.get("expires_at"), "online": st == "device", "booting": booting,
-                                        "viewer": (VIEWERS.get(port_key(port)) or {}).get("viewer") if port else None, "real": bool(p.get("real_device")),
-                                        "fps": p.get("fps") or 30, "fps_range": fps_limits(), "busy": pid in _busy,
-                                        "maint": under, "maint_msg": maint_text() if under else None,
-                                        "locked": locked, "lock_msg": lock_text(p) if locked else None})
+            info_out = {"name": p["name"], "ram": p["ram"], "cpu": p["cpu"], "res": p.get("res"),
+                        "status": p["status"], "expires_at": p.get("expires_at"), "online": st == "device", "booting": booting,
+                        "viewer": (VIEWERS.get(port_key(port)) or {}).get("viewer") if port else None, "real": bool(p.get("real_device")),
+                        "fps": p.get("fps") or 30, "fps_range": fps_limits(), "busy": pid in _busy,
+                        "maint": under, "maint_msg": maint_text() if under else None,
+                        "locked": locked, "lock_msg": lock_text(p) if locked else None}
+            if p.get("real_device") and port:
+                info_out["cert"] = _rinfo_cert(port)
+                if q.get("top") == "1" and st == "device" and not booting:
+                    info_out["top_pkg"] = _real_top_pkg(port)
+            return self.send_json(200, info_out)
         if p["status"] != "active" or not port:
             return self.send_json(409, {"error": "Máy chưa chạy (đang tạo, tạm dừng hoặc đã huỷ)."})
 
