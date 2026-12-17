@@ -24823,7 +24823,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           const cells = [];
           for (let s = 1; s <= slots; s++) {
             const k = String(s), rec = bySlot[k], mapped = bmap[k] || "";
-            const st = rec ? (rec.state === "ok" && rec.dev && rec.dev.online ? ((rec.dev.battery != null && N(rec.dev.battery) < 15) ? "low_bat" : "ok") : (rec.state || "offline")) : "missing";
+            const st = rec ? (rec.state === "ok" && rec.dev && rec.dev.online ? ((rec.dev.battery != null && N(rec.dev.battery) < 15) ? "low_bat" : "ok") : (rec.state && rec.state !== "ok" ? rec.state : "missing")) : "missing";      /* 17/12r9b: máy mất kết nối mà info còn ghi "ok" cũ → báo thiếu (trước đây hiện ✅ Đủ oan) */
             if (st === "ok") okCnt++; else badSlots.push(s);
             const tip = st === "ok" ? `Khe ${s}: ✅ đủ (${(rec && rec.dev && rec.dev.label) || mapped})` : `Khe ${s}: ⚠ ${ST_WHY[st] || st}`;
             const ser = (rec && rec.dev && rec.dev.serial) || mapped;
