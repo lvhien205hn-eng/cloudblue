@@ -23990,7 +23990,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <li><h4>6. 💲 Đổi giá</h4><div><b>💲 Đổi giá:</b> Máy thật → <b>💲 Giá bán &amp; cho thuê</b> → sửa ô <b>Giá / ngày</b> của mẫu → <b>Lưu</b>; Giá theo ngày &amp; giá mặc định; Bán thử.</div></li>
         <li><h4>7. Chặn app, hiệu năng &amp; game cần ROM chứng nhận</h4><div>Chỉnh giới hạn hiệu năng, quyền root, bật/tắt chặn ứng dụng (mua sắm, mạng xã hội, cờ bạc, Private DNS) và danh sách game yêu cầu ROM chứng nhận Google ở mục <b>⛔ Chặn app &amp; hiệu năng</b>.</div></li>
         <li><h4>8. Khi máy chủ báo lỗi / chức năng máy thật không chạy</h4><div>Vào tab <b>Máy chủ</b> → bấm <b>Cập nhật máy chủ</b> cho đúng máy chủ Máy thật, đợi khoảng <b>4–5 phút</b> để tải bản mới và tự khởi động lại dịch vụ.</div></li>
-        <li><h4 data-noi18n>9. Vị trí khe thật theo cổng USB</h4><div data-noi18n>Số khe trên web lấy theo cổng USB thật của box (📍). Nếu thấy ≈, cho box sang USB 1 lần là tự đúng.</div></li>
+        <li><h4 data-noi18n>9. Vị trí khe thật theo bảng hiệu chỉnh</h4><div data-noi18n>Số khe lấy theo bảng hiệu chỉnh 📍 (Kiểm box → 🎯 Dò số khe bằng đèn, làm 1 lần). Chưa hiệu chỉnh thì số khe chỉ là đoán (≈).</div></li>
       </ol>
     </div>`;
   }
@@ -24893,23 +24893,29 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
             const ser = (ci && ci.serial) || (rec && rec.dev && rec.dev.serial) || mapped;
             const lbl = (ci && ci.label) || (devObj && devObj.label) || mapped || st;
             const src = (ci && ci.src) || (rec && rec.src) || "";
-            const srcMark = src === "usb" ? "📍" : ((src === "label" || src === "ip") ? "≈" : "");
+            const srcBadge = src === "usb"
+              ? ` <span data-noi18n>📍</span>`
+              : (src === "infer"
+                ? ` <span title="đoán theo quy luật hub — nháy để chắc" data-noi18n>📍?</span>`
+                : ((src === "label" || src === "ip") ? ` <span data-noi18n>≈</span>` : ""));
             const srTail = ser ? (ser.length > 6 ? "…" + ser.slice(-6) : ser) : "";
             const tip = st === "ok" ? `Khe ${s}: ✅ đủ (${lbl})` : `Khe ${s}: ⚠ ${ST_WHY[st] || st}`;
             const canBlink = !!(devObj && devObj.online && !devObj.phone_id && ser);
-            cells.push(`<div style="padding:6px;border-radius:8px;border:1px solid ${st === "ok" ? "rgba(22,163,74,.35)" : "rgba(220,38,38,.4)"};background:${st === "ok" ? "rgba(22,163,74,.08)" : "rgba(220,38,38,.08)"};font-size:12px" title="${esc(tip)}"><b>Khe ${s}</b> ${st === "ok" ? "✅" : "⚠"}${srcMark ? ` <span data-noi18n>${srcMark}</span>` : ""}<div class="hint" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(lbl)}</div>${srTail ? `<div class="hint" style="font-size:10px;font-family:monospace;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-noi18n>${esc(srTail)}</div>` : ""}${canBlink ? `<button class="btn ghost sm" style="padding:1px 6px;font-size:11px;margin-top:3px" type="button" data-boxblink="${esc(bx.node || (devObj && devObj.node) || "")}" data-boxser="${esc(ser)}">💡 Nháy</button>` : ""}</div>`);
+            cells.push(`<div style="padding:6px;border-radius:8px;border:1px solid ${st === "ok" ? "rgba(22,163,74,.35)" : "rgba(220,38,38,.4)"};background:${st === "ok" ? "rgba(22,163,74,.08)" : "rgba(220,38,38,.08)"};font-size:12px" title="${esc(tip)}"><b>Khe ${s}</b> ${st === "ok" ? "✅" : "⚠"}${srcBadge}<div class="hint" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(lbl)}</div>${srTail ? `<div class="hint" style="font-size:10px;font-family:monospace;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-noi18n>${esc(srTail)}</div>` : ""}${canBlink ? `<button class="btn ghost sm" style="padding:1px 6px;font-size:11px;margin-top:3px" type="button" data-boxblink="${esc(bx.node || (devObj && devObj.node) || "")}" data-boxser="${esc(ser)}">💡 Nháy</button>` : ""}</div>`);
           }
           const usbInfo = (chkBox && chkBox.usb && typeof chkBox.usb === "object") ? chkBox.usb : null;
-          const usbNote = (usbInfo && usbInfo.complete)
-            ? `<div class="hint" style="font-size:11.5px;margin-bottom:6px" data-noi18n>📍 Số khe theo cổng USB thật của box (dò đủ ${N(usbInfo.n_paths) || slots}/${slots})</div>`
-            : `<div class="hint" style="font-size:11.5px;margin-bottom:6px" data-noi18n>≈ Số khe đang đoán theo tên máy — bấm ĐÚP thật nhanh nút nguồn trên box để sang USB 1 lần (chờ ✅) rồi bấm 🔄 Quét lại để máy chủ dò đúng vị trí khe</div>`;
+          const usbComplete = !!(usbInfo && usbInfo.complete);
+          const usbNote = usbComplete
+            ? `<div class="hint" style="font-size:11.5px;margin-bottom:6px" data-noi18n>📍 Số khe đã hiệu chỉnh theo box thật (đủ ${N(usbInfo.calib) || slots}/${slots})</div>`
+            : `<div class="hint" style="font-size:11.5px;margin-bottom:6px" data-noi18n>≈ Số khe chưa hiệu chỉnh — bấm 🎯 Dò số khe bằng đèn (làm 1 lần cho mỗi box, ~3 phút)</div>`;
           const sumTxt = (badSlots.length ? `⚠ Thiếu/lỗi ${badSlots.length}/${slots} khe: ${badSlots.join(", ")}` : `✅ Đủ ${okCnt}/${slots} khe`) + (liveOk ? `<span data-noi18n> · theo máy chủ ${N(live.age)}s trước</span>` : "");
           return `<div style="margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:6px">
               <span><b>${esc(bx.name || bx.id)}</b>${bx.node ? ` · <code>${esc(bx.node)}</code>` : ""} · <span>${sumTxt}</span></span>
               <span style="display:flex;gap:6px;flex-wrap:wrap">
                 <button class="btn ghost sm" type="button" data-boxscan="${esc(bx.node || RLK.node || "")}">🔄 Quét lại</button>
-                <button class="btn ghost sm" type="button" data-boxrelabel="${esc(bx.node || RLK.node || "")}" data-boxid="${esc(bx.id || "box1")}" data-noi18n>🔢 Đặt lại tên máy theo khe thật</button>
+                <button class="btn ghost sm" type="button" data-boxcalib="${esc(bx.node || RLK.node || "")}" data-boxid="${esc(bx.id || "box1")}" data-noi18n>🎯 Dò số khe bằng đèn</button>
+                <button class="btn ghost sm" type="button" data-boxrelabel="${esc(bx.node || RLK.node || "")}" data-boxid="${esc(bx.id || "box1")}"${usbComplete ? "" : ' disabled title="Cần hiệu chỉnh đủ số khe trước"'} data-noi18n>🔢 Đặt lại tên</button>
                 <button class="btn ghost sm" type="button" data-boxedit="${bi}">✏️ Sửa box / gán khe</button>
               </span>
             </div>
@@ -25079,6 +25085,187 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
             await admLoad();
           } catch (er) { if ($i("rl-box-msg")) $i("rl-box-msg").textContent = "✗ " + String((er && er.message) || er); }
           finally { btn.disabled = false; }
+        };
+      });
+      boxPanel.querySelectorAll("[data-boxcalib]").forEach(btn => {
+        btn.onclick = async () => {
+          const nid = btn.dataset.boxcalib || RLK.node, boxId = btn.dataset.boxid || "box1", n = rlkNodeList().find(x => x.id === nid), base = n && nrbNodeBase(n);
+          if (!base) return toast("Chưa biết địa chỉ máy chủ " + (nid || "?"), 1);
+          btn.disabled = true;
+          try {
+            const res = await cpapiCall("admin/real-box-calib?box=" + encodeURIComponent(boxId), { method: "GET", base });
+            const nSlots = Math.max(1, N(res && res.n_slots) || 20);
+            const positions = A(res && res.positions);
+            const m = dlg("rlcalibdlg");
+            const rescanBox = async () => {
+              try {
+                const rchk = await cpapiCall("admin/real-box-check", { method: "POST", json: {}, base });
+                if (rchk && typeof rchk === "object") {
+                  const fm = {};
+                  A(rchk.boxes).forEach(bx => A(bx && bx.items).forEach(it => { if (it && it.serial && it.fix) fm[it.serial] = it.fix; }));
+                  RL_BOX_CHECK.fixBySr = Object.assign({}, RL_BOX_CHECK.fixBySr, fm);
+                  RL_BOX_CHECK.phantom = A(rchk.phantom);
+                  RL_BOX_CHECK.at = Date.now();
+                  if (nid) RL_BOXCHK[nid] = { data: rchk, at: Date.now() };
+                }
+              } catch {}
+              await admLoad();
+            };
+            const rowsHtml = positions.map((pos, idx) => {
+              const sr = String(pos.serial || "");
+              const tail = sr.length > 6 ? "…" + sr.slice(-6) : sr;
+              const isRented = !!pos.rented, isOnline = !!pos.online, isUsb = !!pos.usb;
+              const stTxt = isRented ? "Đang thuê" : (!isOnline ? "Mất kết nối" : (isUsb ? "USB" : "Online"));
+              const stCls = isRented ? "pill warn" : (!isOnline ? "pill bad" : "pill ok");
+              const val = pos.slot_calib ? String(pos.slot_calib) : (pos.slot_infer ? String(pos.slot_infer) : "");
+              const inferred = !pos.slot_calib && !!pos.slot_infer;
+              const canBlink = !isRented && isOnline;
+              const canReboot = !isRented && isUsb;
+              const hasPath = !!(pos.path && pos.suffix);
+              return `<tr>
+                <td title="${esc(sr + (pos.suffix ? " · " + pos.suffix : ""))}" data-noi18n><code>${esc(tail)}</code></td>
+                <td>${esc(pos.label || "(trống)")}</td>
+                <td><span class="${stCls}" data-noi18n>${esc(stTxt)}</span></td>
+                <td><input class="in rl-calib-in" type="number" min="1" max="${nSlots}" step="1" data-sr="${esc(sr)}" data-idx="${idx}" value="${esc(val)}" placeholder="1-${nSlots}"${inferred ? ' title="Số đoán theo quy luật hub — nháy để chắc"' : ""}${hasPath ? "" : ' title="Chưa có đường dẫn USB — cần cho box sang USB 1 lần"'} style="width:72px;padding:4px 6px;font-weight:700;text-align:center">${inferred ? ' <span class="hint" title="đoán theo quy luật hub — nháy để chắc" data-noi18n>📍?</span>' : ""}</td>
+                <td style="white-space:nowrap">
+                  ${canBlink ? `<button class="btn ghost sm" type="button" data-loc-sr="${esc(sr)}" data-loc-mode="screen" data-noi18n>💡 Nháy</button>` : ""}
+                  ${canReboot ? ` <button class="btn ghost sm" type="button" style="font-size:11px;padding:2px 6px" data-loc-sr="${esc(sr)}" data-loc-mode="reboot" data-noi18n>🔁 Khởi động lại</button>` : ""}
+                </td>
+              </tr>`;
+            }).join("");
+            m.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" style="max-width:740px">
+              <h3 data-noi18n>🎯 Dò số khe bằng đèn (${esc(boxId)} · ${positions.length} máy)</h3>
+              <div class="hint" style="margin-bottom:8px;line-height:1.45" data-noi18n>Bấm 💡 Nháy ở từng dòng → nhìn box: đèn khe nào NHẤP NHÁY xanh lá/tím thì gõ số khe đó (số in trên mạch cạnh đèn). Nếu đèn không đổi, bấm 🔁 Khởi động lại khi box đang ở USB: đèn khe đó chuyển đỏ/cam lúc bo khởi động. Máy đang thuê: để số đoán sẵn hoặc gõ nếu biết.</div>
+              ${positions.length ? `<div class="tbl" style="max-height:360px;overflow:auto;margin:8px 0"><table><thead><tr><th data-noi18n>Serial</th><th data-noi18n>Tên máy</th><th data-noi18n>Trạng thái</th><th data-noi18n>Khe số</th><th data-noi18n>Dò đèn</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>` : `<div class="hint" data-noi18n>Chưa có máy nào trong box.</div>`}
+              <div class="err" id="rl-calib-err" data-noi18n></div>
+              <div class="row2" style="margin-top:10px;justify-content:space-between;flex-wrap:wrap;gap:8px">
+                <button class="btn ghost sm" type="button" id="rl-calib-clear" data-noi18n>Xoá hiệu chỉnh</button>
+                <span style="display:flex;gap:8px">
+                  <button class="btn ghost" type="button" data-rlx data-noi18n>Đóng</button>
+                  <button class="btn" type="button" id="rl-calib-save" data-noi18n>💾 Lưu số khe</button>
+                </span>
+              </div>
+            </div>`;
+            m.hidden = false;
+            const inputs = [...m.querySelectorAll("input.rl-calib-in")];
+            const errEl = $i("rl-calib-err"), saveBtn = $i("rl-calib-save"), clrBtn = $i("rl-calib-clear");
+            const checkDup = () => {
+              const byNum = {};
+              const badRange = [];
+              inputs.forEach(inp => {
+                inp.style.borderColor = "";
+                inp.style.background = "";
+                const raw = String(inp.value || "").trim();
+                if (!raw) return;
+                const v = Number(raw);
+                if (!Number.isInteger(v) || v < 1 || v > nSlots) {
+                  badRange.push(inp);
+                  return;
+                }
+                (byNum[v] = byNum[v] || []).push(inp);
+              });
+              const dups = [];
+              Object.keys(byNum).forEach(k => {
+                if (byNum[k].length > 1) {
+                  dups.push(k);
+                  byNum[k].forEach(inp => { inp.style.borderColor = "#dc2626"; inp.style.background = "rgba(220,38,38,.12)"; });
+                }
+              });
+              badRange.forEach(inp => { inp.style.borderColor = "#dc2626"; inp.style.background = "rgba(220,38,38,.12)"; });
+              const msgs = [];
+              if (dups.length) msgs.push("⚠ Trùng số khe: " + dups.map(x => "#" + x).join(", "));
+              if (badRange.length) msgs.push(`⚠ Số khe phải từ 1 đến ${nSlots}`);
+              if (errEl) errEl.textContent = msgs.join(" · ");
+              if (saveBtn) saveBtn.disabled = !!(dups.length || badRange.length);
+              return !dups.length && !badRange.length;
+            };
+            const maxDigits = String(nSlots).length;
+            inputs.forEach((inp, idx) => {
+              inp.addEventListener("keydown", ev => {
+                if (ev.key === "Enter") {
+                  ev.preventDefault();
+                  const next = inputs[idx + 1];
+                  if (next) { next.focus(); next.select(); }
+                }
+              });
+              inp.addEventListener("input", () => {
+                checkDup();
+                const raw = String(inp.value || "").trim();
+                const v = Number(raw);
+                if (raw.length >= maxDigits && Number.isInteger(v) && v >= 1 && v <= nSlots) {
+                  const next = inputs[idx + 1];
+                  if (next) { next.focus(); next.select(); }
+                }
+              });
+            });
+            checkDup();
+            m.querySelectorAll("[data-loc-sr]").forEach(lbtn => {
+              lbtn.onclick = async () => {
+                const lsr = lbtn.dataset.locSr, lmode = lbtn.dataset.locMode || "screen";
+                lbtn.disabled = true;
+                try {
+                  const lr = await cpapiCall("admin/real-box-locate", { method: "POST", json: { serial: lsr, mode: lmode, secs: 20 }, base });
+                  toast((lr && lr.msg) || "💡 Đã gửi lệnh nháy đèn khe.");
+                  const rowInp = m.querySelector(`input.rl-calib-in[data-sr="${CSS.escape(lsr)}"]`);
+                  if (rowInp) { rowInp.focus(); rowInp.select(); }
+                } catch (ler) {
+                  toast("✗ " + String((ler && ler.message) || ler), 1);
+                } finally { lbtn.disabled = false; }
+              };
+            });
+            if (saveBtn) saveBtn.onclick = async () => {
+              if (!checkDup()) return;
+              const mp = {};
+              inputs.forEach(inp => {
+                const raw = String(inp.value || "").trim();
+                if (raw) mp[inp.dataset.sr] = Number(raw);
+              });
+              if (!Object.keys(mp).length) {
+                if (errEl) errEl.textContent = "Chưa nhập số khe nào để lưu.";
+                return;
+              }
+              saveBtn.disabled = true;
+              try {
+                const sr2 = await cpapiCall("admin/real-box-calib", { method: "POST", json: { box: boxId, map: mp }, base });
+                m.hidden = true;
+                const sk = A(sr2 && sr2.skipped);
+                toast(`✅ Đã lưu hiệu chỉnh ${N(sr2 && sr2.saved)} khe cho ${boxId}` + (sk.length ? ` (bỏ qua ${sk.length} máy chưa có đường dẫn USB)` : "") + ".");
+                await rescanBox();
+              } catch (ser) {
+                if (errEl) errEl.textContent = String((ser && ser.message) || ser);
+                saveBtn.disabled = false;
+              }
+            };
+            if (clrBtn) {
+              let armClear = false, clrTimer = null;
+              clrBtn.onclick = async () => {
+                if (!armClear) {
+                  armClear = true;
+                  clrBtn.textContent = "Bấm lại để xoá hiệu chỉnh";
+                  clearTimeout(clrTimer);
+                  clrTimer = setTimeout(() => { armClear = false; clrBtn.textContent = "Xoá hiệu chỉnh"; }, 5000);
+                  return;
+                }
+                clearTimeout(clrTimer);
+                clrBtn.disabled = true;
+                try {
+                  await cpapiCall("admin/real-box-calib", { method: "POST", json: { box: boxId, clear: true }, base });
+                  m.hidden = true;
+                  toast(`🗑 Đã xoá bảng hiệu chỉnh của ${boxId}.`);
+                  await rescanBox();
+                } catch (cer) {
+                  if (errEl) errEl.textContent = String((cer && cer.message) || cer);
+                  armClear = false;
+                  clrBtn.textContent = "Xoá hiệu chỉnh";
+                  clrBtn.disabled = false;
+                }
+              };
+            }
+          } catch (er) {
+            const msg = String((er && er.message) || er);
+            toast("✗ " + msg, 1);
+            if ($i("rl-box-msg")) $i("rl-box-msg").textContent = "✗ " + msg;
+          } finally { btn.disabled = false; }
         };
       });
       boxPanel.querySelectorAll("[data-boxrelabel]").forEach(btn => {

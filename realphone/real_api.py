@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121713 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121714 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -4284,7 +4284,13 @@ def real_box_relabel(body, reallan_mod=None, sb_get_fn=None, sb_patch_fn=None, h
                 _rlm.save_usb_topo(tp_path, usb_topo)
         except Exception:
             pass
-    bres = _rlm.resolve_box_slots(boxes_cfg=boxes_cfg, seen_devs={}, db_devs=db_real, node_id=str(_nid), usb_topo=usb_topo)
+    usb_calib = None
+    if hasattr(_rlm, "load_usb_calib") and hasattr(_rlm, "default_usb_calib_path"):
+        try:
+            usb_calib = _rlm.load_usb_calib(_rlm.default_usb_calib_path(_home))
+        except Exception:
+            usb_calib = None
+    bres = _rlm.resolve_box_slots(boxes_cfg=boxes_cfg, seen_devs={}, db_devs=db_real, node_id=str(_nid), usb_topo=usb_topo, usb_calib=usb_calib)
     boxes = bres.get("boxes") or []
     target_box = next((x for x in boxes if x.get("id") == box_id or x.get("name") == box_id), None)
     if target_box is None and len(boxes) == 1:
@@ -4296,10 +4302,10 @@ def real_box_relabel(body, reallan_mod=None, sb_get_fn=None, sb_patch_fn=None, h
     non_empty = [it for it in items if isinstance(it, dict) and it.get("serial")]
     all_usb = bool(non_empty) and all(it.get("src") == "usb" for it in non_empty)
     n_slots = int(target_box.get("slots") or 20)
-    n_found = int(usb_info.get("n_paths") or target_box.get("src_usb") or 0)
+    n_calib = int(usb_info.get("calib") if "calib" in usb_info else (target_box.get("src_usb") or 0))
     if not (usb_info.get("complete") is True and all_usb):
         return 409, {
-            "error": f"Chưa dò đủ vị trí thật qua cổng USB ({n_found}/{n_slots}) — bấm đúp nhanh nút nguồn box để sang USB 1 lần, chờ ✅ rồi bấm lại."
+            "error": f"Chưa hiệu chỉnh đủ vị trí thật qua cổng USB ({n_calib}/{n_slots}) — bấm 🎯 Dò số khe bằng đèn trong Kiểm box rồi thử lại."
         }
     labels_map = {sr: str(d.get("label") or "") for sr, d in db_by_sr.items()}
     plan = relabel_plan(items, labels_map)
@@ -4353,6 +4359,317 @@ def real_box_relabel(body, reallan_mod=None, sb_get_fn=None, sb_patch_fn=None, h
         "backup": bak_name,
         "prefix": plan["prefix"],
     }
+
+
+_LOCATE_LOCK = threading.Lock()
+_LOCATE_BUSY = set()
+
+
+def calib_validate(mp, n_slots=20):
+    """17/12r14 (hàm thuần): Kiểm tra map hiệu chỉnh `{key: slot}`:
+    - Mỗi slot là số nguyên trong 1..n_slots (không nhận bool / chuỗi lỗi / ngoài phạm vi).
+    - Không trùng số khe giữa các mục.
+    Trả về `(ok: bool, clean_map: dict, error: str)`.
+    """
+    try:
+        n_sl = max(1, min(100, int(n_slots or 20)))
+    except (TypeError, ValueError):
+        n_sl = 20
+    if not isinstance(mp, dict):
+        return False, {}, "Dữ liệu bảng hiệu chỉnh (map) không hợp lệ."
+    clean = {}
+    seen_slots = {}
+    for k_raw, v_raw in mp.items():
+        ks = str(k_raw or "").strip()
+        if not ks:
+            continue
+        if isinstance(v_raw, bool) or v_raw is None:
+            return False, {}, f"Số khe không hợp lệ cho '{ks}' (phải là số nguyên 1..{n_sl})."
+        s_val = str(v_raw).strip()
+        if not s_val or not re.fullmatch(r"-?\d+", s_val):
+            return False, {}, f"Số khe không hợp lệ '{v_raw}' cho '{ks}' (phải là số nguyên 1..{n_sl})."
+        sl = int(s_val)
+        if not (1 <= sl <= n_sl):
+            return False, {}, f"Số khe #{sl} cho '{ks}' nằm ngoài phạm vi 1..{n_sl}."
+        if sl in seen_slots:
+            return False, {}, f"Trùng số khe #{sl} (giữa '{seen_slots[sl]}' và '{ks}')."
+        seen_slots[sl] = ks
+        clean[ks] = sl
+    return True, clean, ""
+
+
+def real_box_locate(body, is_rented_fn=None, shell_fn=None, adb_fn=None, usb_check_fn=None,
+                    realtools_mod=None, reallan_mod=None, home=None):
+    """17/12r14: POST /cpapi/admin/real-box-locate — nháy sáng/tắt màn hình hoặc khởi động lại qua USB để dò khe thật trên box."""
+    b = body if isinstance(body, dict) else {}
+    sr = str(b.get("serial") or "").strip()
+    if not sr or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", sr):
+        return 400, {"error": "Thiếu serial máy thật hợp lệ."}
+    mode = str(b.get("mode") or "screen").strip().lower()
+    if mode not in ("screen", "reboot"):
+        return 400, {"error": "Chế độ dò khe không hợp lệ (chỉ hỗ trợ 'screen' hoặc 'reboot')."}
+    chk_rent = is_rented_fn if callable(is_rented_fn) else _real_is_rented
+    if chk_rent(sr):
+        return 409, {"error": "Máy đang có khách thuê"}
+    tail = ("…" + sr[-6:]) if len(sr) > 6 else sr
+    _rt = realtools_mod if realtools_mod is not None else globals().get("realtools")
+    _rlm = reallan_mod if reallan_mod is not None else globals().get("reallan")
+    _home = home or globals().get("HOME") or ""
+
+    if mode == "screen":
+        if not _rt or not hasattr(_rt, "real_locate_run"):
+            return 409, {"error": "Máy chủ chưa có realtools.py 17/12r14 — bấm Cập nhật máy chủ trước."}
+        try:
+            secs = max(5, min(40, int(b.get("secs") or 20)))
+        except (TypeError, ValueError):
+            secs = 20
+        loc_lock = globals().get("_LOCATE_LOCK")
+        loc_busy = globals().get("_LOCATE_BUSY")
+        if loc_lock is None:
+            loc_lock = threading.Lock()
+            globals()["_LOCATE_LOCK"] = loc_lock
+        if loc_busy is None:
+            loc_busy = set()
+            globals()["_LOCATE_BUSY"] = loc_busy
+        with loc_lock:
+            if sr in loc_busy:
+                return 409, {"error": f"Đèn khe của máy {tail} đang nhấp nháy — chờ xong rồi bấm lại."}
+            loc_busy.add(sr)
+
+        def _worker():
+            try:
+                if callable(shell_fn):
+                    sh_r = shell_fn
+                else:
+                    tgt_b = RealSerial(sr)
+                    sh_r = lambda c, t=15: out(shell(tgt_b, c, t))
+                _rt.real_locate_run(sh_r, secs=secs)
+            except Exception as e_loc:
+                try:
+                    log("real-box-locate lỗi:", sr, e_loc)
+                except Exception:
+                    pass
+            finally:
+                with loc_lock:
+                    loc_busy.discard(sr)
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return 200, {
+            "ok": True,
+            "secs": secs,
+            "msg": f"Đèn khe của máy {tail} sẽ nhấp nháy ~{secs} giây — nhìn box xem khe nào nhấp nháy",
+        }
+
+    # mode == "reboot": chỉ cho khi bo đang thấy qua USB (không phải ip:port)
+    _lan_rx = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}$")
+    if _lan_rx.match(sr):
+        return 409, {"error": "Chỉ dùng khi box đang ở chế độ USB (bo khởi động lại sẽ được máy chủ tự mở lại LAN)"}
+    is_usb = False
+    if callable(usb_check_fn):
+        is_usb = bool(usb_check_fn(sr))
+    elif _rlm is not None and hasattr(_rlm, "list_unified"):
+        try:
+            devs = _rlm.list_unified(home=_home) or {}
+            rec = devs.get(sr)
+            is_usb = bool(rec and rec.get("state") == "device" and rec.get("via") in ("usb", "usb+lan"))
+        except Exception:
+            is_usb = False
+    else:
+        try:
+            tgt = _real_adb_target(sr)
+            is_usb = bool(tgt and not _lan_rx.match(tgt))
+        except Exception:
+            is_usb = False
+    if not is_usb:
+        return 409, {"error": "Chỉ dùng khi box đang ở chế độ USB (bo khởi động lại sẽ được máy chủ tự mở lại LAN)"}
+
+    try:
+        if callable(adb_fn):
+            adb_fn(["-s", sr, "reboot"], 15)
+        elif _rlm is not None and hasattr(_rlm, "default_adb_exe") and hasattr(_rlm, "_default_adb_run"):
+            _rlm._default_adb_run(_rlm.default_adb_exe(_home), _home)(["-s", sr, "reboot"], 15)
+        else:
+            subprocess.run(["docker", "exec", WSNAME, "adb", "-s", sr, "reboot"], capture_output=True, timeout=15)
+    except Exception as e_rb:
+        return 500, {"error": f"Không gửi được lệnh khởi động lại USB cho {tail}: {e_rb}"}
+    return 200, {
+        "ok": True,
+        "msg": f"Đã gửi lệnh khởi động lại USB cho máy {tail} — nhìn đèn khe chuyển đỏ/cam lúc bo khởi động",
+    }
+
+
+def real_box_calib(method, body=None, query=None, reallan_mod=None, sb_get_fn=None,
+                   home=None, node_id=None, seen_devs=None, collect_topo=True):
+    """17/12r14: GET/POST /cpapi/admin/real-box-calib — đọc và lưu bảng hiệu chỉnh số khe thật của Box P30."""
+    _rlm = reallan_mod if reallan_mod is not None else globals().get("reallan")
+    _sbg = sb_get_fn or sb_get
+    _home = home or HOME
+    _nid = node_id if node_id is not None else NODE_ID
+    need_attrs = ("load_usb_topo", "default_usb_topo_path", "load_usb_calib", "save_usb_calib",
+                  "default_usb_calib_path", "usb_suffix", "usb_slots_from_calib", "usb_calib_infer", "usb_path_key")
+    if not _rlm or not all(hasattr(_rlm, a) for a in need_attrs):
+        return 409, {"error": "Máy chủ chưa có reallan.py 17/12r14 — bấm Cập nhật máy chủ trước."}
+
+    m_up = str(method or "GET").strip().upper()
+    b = body if isinstance(body, dict) else {}
+    q = query if isinstance(query, dict) else {}
+    box_id = str((b.get("box") if m_up == "POST" else q.get("box")) or "box1").strip()[:40] or "box1"
+
+    try:
+        st_rows = _sbg("/rest/v1/settings?id=eq.1&select=data") or []
+        st_d = (st_rows[0].get("data") if st_rows and isinstance(st_rows[0], dict) else None) or {}
+        boxes_cfg = st_d.get("real_boxes") if isinstance(st_d, dict) and isinstance(st_d.get("real_boxes"), list) else []
+    except Exception:
+        boxes_cfg = []
+    n_slots = 20
+    for bx in boxes_cfg:
+        if isinstance(bx, dict) and (bx.get("id") == box_id or bx.get("name") == box_id):
+            try:
+                n_slots = max(1, min(100, int(bx.get("slots") or 20)))
+            except (TypeError, ValueError):
+                n_slots = 20
+            break
+
+    try:
+        db_devs = _sbg(f"/rest/v1/real_devices?node=eq.{urllib.parse.quote(str(_nid), safe='')}&select=id,serial,label,status,phone_id,battery") or []
+    except Exception as e:
+        return 502, {"error": f"Không đọc được danh sách máy thật: {e}"}
+    _lan_rx = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}$")
+    db_real = [
+        d for d in (db_devs if isinstance(db_devs, list) else [])
+        if isinstance(d, dict) and d.get("serial") and not _lan_rx.match(str(d.get("serial") or "").strip())
+    ]
+    db_by_sr = {str(d.get("serial") or "").strip(): d for d in db_real}
+
+    tp_path = _rlm.default_usb_topo_path(_home)
+    usb_topo = _rlm.load_usb_topo(tp_path)
+    if collect_topo and hasattr(_rlm, "collect_usb_topo") and db_by_sr:
+        try:
+            fresh_tp = _rlm.collect_usb_topo(sorted(db_by_sr.keys()))
+            if fresh_tp:
+                usb_topo = _rlm.merge_usb_topo(usb_topo, fresh_tp)
+                _rlm.save_usb_topo(tp_path, usb_topo)
+        except Exception:
+            pass
+
+    calib_path = _rlm.default_usb_calib_path(_home)
+    calib = _rlm.load_usb_calib(calib_path)
+    boxes_d = dict(calib.get("boxes") or {})
+    calib_box = boxes_d.get(box_id) if isinstance(boxes_d.get(box_id), dict) else {}
+
+    def _sr_path(sr):
+        by_sr_t = usb_topo.get("by_sr") if isinstance(usb_topo, dict) and isinstance(usb_topo.get("by_sr"), dict) else {}
+        p = str(by_sr_t.get(sr) or "").strip()
+        if p:
+            return p
+        by_path_t = usb_topo.get("by_path") if isinstance(usb_topo, dict) and isinstance(usb_topo.get("by_path"), dict) else {}
+        for bp, rec in by_path_t.items():
+            if isinstance(rec, dict) and rec.get("sr") == sr and isinstance(bp, str) and bp.strip():
+                return bp.strip()
+        return ""
+
+    if m_up == "GET":
+        if seen_devs is not None:
+            seen = dict(seen_devs)
+        elif hasattr(_rlm, "list_unified"):
+            try:
+                seen = _rlm.list_unified(home=_home) or {}
+            except Exception:
+                seen = {}
+        else:
+            seen = {}
+        all_srs = sorted({s for s in (set(db_by_sr.keys()) | set(seen.keys())) if s and not _lan_rx.match(s)})
+        ucal = _rlm.usb_slots_from_calib(usb_topo, calib_box, all_srs, n_slots=n_slots)
+        host = str(ucal.get("host") or "")
+        calib_by_sr = ucal.get("by_sr") or {}
+        infer_by_sr = _rlm.usb_calib_infer(usb_topo, calib_by_sr, all_srs, n_slots=n_slots) if calib_by_sr else {}
+
+        pos_rows = []
+        for sr in all_srs:
+            p = _sr_path(sr)
+            h_use = host or (_rlm.usb_host_prefix(p) if (p and hasattr(_rlm, "usb_host_prefix")) else "")
+            suf = _rlm.usb_suffix(p, h_use) if (p and h_use) else ""
+            d_row = db_by_sr.get(sr) or {}
+            sv = seen.get(sr) or {}
+            pos_rows.append((0 if p else 1, _rlm.usb_path_key(p) if p else (), p, sr, {
+                "serial": sr,
+                "label": str(d_row.get("label") or sv.get("model") or ""),
+                "rented": bool(d_row.get("phone_id") or d_row.get("status") == "rented"),
+                "online": bool(sv and sv.get("state") == "device"),
+                "usb": bool(sv and sv.get("state") == "device" and sv.get("via") in ("usb", "usb+lan")),
+                "path": p,
+                "suffix": suf,
+                "slot_calib": calib_by_sr.get(sr),
+                "slot_infer": infer_by_sr.get(sr),
+            }))
+        pos_rows.sort(key=lambda x: (x[0], x[1], x[2], x[3]))
+        return 200, {
+            "ok": True,
+            "box": box_id,
+            "n_slots": n_slots,
+            "host": host,
+            "t_calib": int(calib_box.get("t") or 0),
+            "positions": [x[4] for x in pos_rows],
+        }
+
+    # POST
+    def _backup_calib():
+        if os.path.isfile(calib_path):
+            ts_s = time.strftime("%Y%m%d-%H%M%S")
+            bak_p = os.path.join(_home, "logs", f"real-usb-calib-{ts_s}.json")
+            os.makedirs(os.path.dirname(os.path.abspath(bak_p)), exist_ok=True)
+            with open(calib_path, "rb") as rf:
+                raw_b = rf.read()
+            tmp_b = bak_p + f".tmp.{os.getpid()}"
+            with open(tmp_b, "wb") as wf:
+                wf.write(raw_b)
+                wf.flush()
+            os.replace(tmp_b, bak_p)
+
+    if b.get("clear") is True:
+        try:
+            _backup_calib()
+        except OSError as e:
+            return 500, {"error": f"Không sao lưu được bảng hiệu chỉnh cũ: {e}"}
+        boxes_d.pop(box_id, None)
+        if not _rlm.save_usb_calib(calib_path, {"v": 1, "boxes": boxes_d}):
+            return 500, {"error": "Không ghi được file hiệu chỉnh khe USB."}
+        return 200, {"ok": True, "saved": 0, "skipped": []}
+
+    raw_map = b.get("map")
+    ok_v, clean_map, err_v = calib_validate(raw_map, n_slots=n_slots)
+    if not ok_v:
+        return 400, {"error": err_v}
+
+    all_srs = sorted(set(db_by_sr.keys()) | set(clean_map.keys()))
+    ucal = _rlm.usb_slots_from_calib(usb_topo, calib_box, all_srs, n_slots=n_slots)
+    host = str(ucal.get("host") or "")
+
+    new_slots = set(clean_map.values())
+    # review r14: số khe chủ shop vừa gõ thắng bản cũ — bỏ suffix cũ đang giữ cùng số khe (sửa lại 1 khe không bị báo "trùng")
+    merged = {k: v for k, v in dict(calib_box.get("by_suffix") or {}).items() if v not in new_slots}
+    skipped = []
+    for sr, sl in clean_map.items():
+        p = _sr_path(sr)
+        h_use = host or (_rlm.usb_host_prefix(p) if (p and hasattr(_rlm, "usb_host_prefix")) else "")
+        suf = _rlm.usb_suffix(p, h_use) if (p and h_use) else ""
+        if not suf:
+            skipped.append(sr)
+            continue
+        merged[suf] = sl
+
+    ok_m, clean_merged, err_m = calib_validate(merged, n_slots=n_slots)
+    if not ok_m:
+        return 400, {"error": err_m}
+
+    try:
+        _backup_calib()
+    except OSError as e:
+        return 500, {"error": f"Không sao lưu được bảng hiệu chỉnh cũ: {e}"}
+    boxes_d[box_id] = {"by_suffix": clean_merged, "t": int(time.time())}
+    if not _rlm.save_usb_calib(calib_path, {"v": 1, "boxes": boxes_d}):
+        return 500, {"error": "Không ghi được file hiệu chỉnh khe USB."}
+    return 200, {"ok": True, "saved": len(clean_merged), "skipped": skipped}
 
 
 class H(BaseHTTPRequestHandler):
@@ -4796,6 +5113,16 @@ class H(BaseHTTPRequestHandler):
                 b = self.jbody()
                 st_code, payload = real_box_relabel(b)
                 log("admin real-box-relabel:", me["uid"], b.get("box"), "dry=" + str(bool(b.get("dry", True))), st_code)
+                return self.send_json(st_code, payload)
+            if act == "real-box-locate" and self.command == "POST":  # 17/12r14: nháy đèn khe / reboot USB để dò khe thật
+                b = self.jbody()
+                st_code, payload = real_box_locate(b)
+                log("admin real-box-locate:", me["uid"], b.get("serial"), b.get("mode"), st_code)
+                return self.send_json(st_code, payload)
+            if act == "real-box-calib" and self.command in ("GET", "POST"):  # 17/12r14: đọc / lưu bảng hiệu chỉnh số khe Box P30
+                b = self.jbody() if self.command == "POST" else None
+                st_code, payload = real_box_calib(self.command, body=b, query=q)
+                log("admin real-box-calib:", me["uid"], self.command, (b or q or {}).get("box"), st_code)
                 return self.send_json(st_code, payload)
             if act == "real-selftest" and self.command == "POST":   # 17/12r1 · C4: kiểm thử toàn bộ công cụ trên máy thật CHƯA cho thuê
                 if not realtools or not hasattr(realtools, "real_selftest_run"):

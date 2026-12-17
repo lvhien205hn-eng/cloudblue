@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121713
+# cb-gen: 2026121714
 """
 reallan.py — 14/12d · Tích hợp kết nối LAN (OTG / Ethernet / ADB TCP-IP) cho Box Phone Farm P30 (CloudBlue Máy Thật).
 
@@ -30,7 +30,7 @@ import sys
 import threading
 import time
 
-REALLAN_VER = "17/12r13"
+REALLAN_VER = "17/12r14"
 WIN = os.name == "nt"
 NW = 0x08000000 if WIN else 0
 
@@ -1795,6 +1795,302 @@ def usb_slot_order(topo: dict, serials, n_slots: int = 20, rev: bool = False) ->
     return {"by_sr": out_by_sr, "n_paths": n, "complete": complete, "host": host_prefix}
 
 
+def usb_suffix(path, host) -> str:
+    """17/12r14 (hàm thuần): Phần path sau `host + "#"` (không khớp -> "")."""
+    if not isinstance(path, str) or not isinstance(host, str):
+        return ""
+    p = path.strip()
+    h = host.strip()
+    if not p or not h:
+        return ""
+    prefix = h + "#"
+    if p.upper().startswith(prefix.upper()):
+        return p[len(prefix):]
+    return ""
+
+
+def default_usb_calib_path(home: str = None) -> str:
+    b = home or os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(b, "logs", "real-usb-calib.json")
+
+
+def load_usb_calib(path: str = None) -> dict:
+    """17/12r14: Đọc bảng hiệu chỉnh số khe theo suffix USB (`logs/real-usb-calib.json`)."""
+    p = path or default_usb_calib_path()
+    empty = {"v": 1, "boxes": {}}
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+        if not isinstance(d, dict):
+            return empty
+        raw_boxes = d.get("boxes") if isinstance(d.get("boxes"), dict) else {}
+        boxes = {}
+        for bid, bval in raw_boxes.items():
+            if not isinstance(bid, str) or not bid.strip() or not isinstance(bval, dict):
+                continue
+            raw_bs = bval.get("by_suffix") if isinstance(bval.get("by_suffix"), dict) else {}
+            by_suf = {}
+            for sk, sv in raw_bs.items():
+                if not isinstance(sk, str) or not sk.strip() or isinstance(sv, bool):
+                    continue
+                try:
+                    sl = int(sv)
+                except (TypeError, ValueError):
+                    continue
+                if sl >= 1:
+                    by_suf[sk.strip()] = sl
+            try:
+                tv = int(bval.get("t") or 0)
+            except (TypeError, ValueError):
+                tv = 0
+            boxes[bid.strip()] = {"by_suffix": by_suf, "t": tv}
+        return {"v": 1, "boxes": boxes}
+    except Exception:
+        return empty
+
+
+def save_usb_calib(path: str, data: dict) -> bool:
+    """17/12r14: Ghi nguyên tử bảng hiệu chỉnh số khe theo suffix USB."""
+    p = path or default_usb_calib_path()
+    if not isinstance(data, dict):
+        return False
+    raw_boxes = data.get("boxes") if isinstance(data.get("boxes"), dict) else {}
+    boxes = {}
+    for bid, bval in raw_boxes.items():
+        if not isinstance(bid, str) or not bid.strip() or not isinstance(bval, dict):
+            continue
+        raw_bs = bval.get("by_suffix") if isinstance(bval.get("by_suffix"), dict) else {}
+        by_suf = {}
+        for sk, sv in raw_bs.items():
+            if not isinstance(sk, str) or not sk.strip() or isinstance(sv, bool):
+                continue
+            try:
+                sl = int(sv)
+            except (TypeError, ValueError):
+                continue
+            if sl >= 1:
+                by_suf[sk.strip()] = sl
+        try:
+            tv = int(bval.get("t") or 0)
+        except (TypeError, ValueError):
+            tv = 0
+        boxes[bid.strip()] = {"by_suffix": by_suf, "t": tv}
+    payload = {"v": 1, "boxes": boxes}
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(p)), exist_ok=True)
+        tmp = p + f".tmp.{os.getpid()}"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=1, sort_keys=True)
+            f.flush()
+        os.replace(tmp, p)
+        return True
+    except OSError:
+        return False
+
+
+def _usb_sr_path(topo: dict, sr: str) -> str:
+    if not isinstance(topo, dict) or not sr:
+        return ""
+    by_sr_t = topo.get("by_sr") if isinstance(topo.get("by_sr"), dict) else {}
+    p = str(by_sr_t.get(sr) or "").strip()
+    if p:
+        return p
+    by_path = topo.get("by_path") if isinstance(topo.get("by_path"), dict) else {}
+    for bp, rec in by_path.items():
+        if isinstance(rec, dict) and rec.get("sr") == sr and isinstance(bp, str) and bp.strip():
+            return bp.strip()
+    return ""
+
+
+def _usb_majority_host(topo: dict, serials) -> str:
+    if not isinstance(topo, dict):
+        return ""
+    host_counts = {}
+    for sr in serials:
+        p = _usb_sr_path(topo, sr)
+        if not p:
+            continue
+        hp = usb_host_prefix(p)
+        if hp:
+            host_counts[hp] = host_counts.get(hp, 0) + 1
+    if not host_counts:
+        return ""
+    return sorted(host_counts.items(), key=lambda kv: (-kv[1], usb_path_key(kv[0]), kv[0]))[0][0]
+
+
+def usb_slots_from_calib(topo: dict, calib_box, serials, n_slots: int = 20) -> dict:
+    """17/12r14 (hàm thuần): Ánh xạ serial -> khe thật từ bảng hiệu chỉnh `by_suffix`.
+    host = host_prefix đa số (như `usb_slot_order`); mỗi serial có path cùng host -> suffix -> by_suffix[suffix] (1..n_slots, không trùng).
+    """
+    n_sl = max(1, int(n_slots or 20))
+    sr_set = {str(s).strip() for s in (serials or ()) if str(s or "").strip()}
+    if not isinstance(topo, dict) or not sr_set:
+        return {"by_sr": {}, "host": "", "n_paths": 0, "n_calib": 0}
+
+    host_prefix = _usb_majority_host(topo, sr_set)
+    if not host_prefix:
+        return {"by_sr": {}, "host": "", "n_paths": 0, "n_calib": 0}
+
+    by_path = topo.get("by_path") if isinstance(topo.get("by_path"), dict) else {}
+    host_paths = set()
+    for p in by_path:
+        if isinstance(p, str) and usb_host_prefix(p) == host_prefix:
+            host_paths.add(p)
+    sr_paths = {}
+    for sr in sr_set:
+        p = _usb_sr_path(topo, sr)
+        if p and usb_host_prefix(p) == host_prefix:
+            host_paths.add(p)
+            sr_paths[sr] = p
+
+    raw_bs = {}
+    if isinstance(calib_box, dict):
+        if isinstance(calib_box.get("by_suffix"), dict):
+            raw_bs = calib_box["by_suffix"]
+        elif "by_suffix" not in calib_box and "t" not in calib_box:
+            raw_bs = calib_box
+
+    by_suf_ci = {}
+    for sk, sv in raw_bs.items():
+        if not isinstance(sk, str) or not sk.strip() or isinstance(sv, bool):
+            continue
+        try:
+            sl = int(sv)
+        except (TypeError, ValueError):
+            continue
+        if 1 <= sl <= n_sl:
+            by_suf_ci[sk.strip().upper()] = sl
+
+    out_by_sr = {}
+    used_slots = set()
+    for sr in sorted(sr_paths.keys(), key=lambda s: (usb_path_key(sr_paths[s]), sr_paths[s], s)):
+        suf = usb_suffix(sr_paths[sr], host_prefix)
+        if not suf:
+            continue
+        sl = by_suf_ci.get(suf.upper())
+        if sl and sl not in used_slots:
+            out_by_sr[sr] = sl
+            used_slots.add(sl)
+
+    return {
+        "by_sr": out_by_sr,
+        "host": host_prefix,
+        "n_paths": len(host_paths),
+        "n_calib": len(out_by_sr),
+    }
+
+
+_USB_TAIL_PORT_RX = re.compile(r"^USB\((\d+)\)$", re.I)
+
+
+def usb_calib_infer(topo: dict, known_by_sr: dict, serials, n_slots: int = 20) -> dict:
+    """17/12r14 (hàm thuần): Suy luận số khe các vị trí còn lại từ các điểm đã biết theo quy luật tuyến tính trên hub cha.
+    - Gom vị trí theo hub cha (path bỏ đoạn cuối), số cổng = số trong đoạn `USB(n)` cuối.
+    - Nhóm có >= 2 điểm đã biết và mọi điểm khớp `slot = a + s*cổng` (s = +1 hoặc -1) -> đoán các vị trí còn lại trong nhóm.
+    - Nhóm có đúng 1 điểm: dùng s chung nếu mọi nhóm đã khớp đều cùng s.
+    - Chỉ nhận dự đoán nằm trong 1..n_slots, chưa bị dùng, không trùng nhau.
+    Trả về `{serial: slot}`.
+    """
+    n_sl = max(1, int(n_slots or 20))
+    if not isinstance(topo, dict) or not isinstance(known_by_sr, dict) or not known_by_sr:
+        return {}
+    known = {}
+    for sr_k, sl_v in known_by_sr.items():
+        sr = str(sr_k or "").strip()
+        if not sr or isinstance(sl_v, bool):
+            continue
+        try:
+            sl = int(sl_v)
+        except (TypeError, ValueError):
+            continue
+        if 1 <= sl <= n_sl:
+            known[sr] = sl
+    if not known:
+        return {}
+
+    sr_set = {str(s).strip() for s in (serials or ()) if str(s or "").strip()}
+    all_check = sr_set | set(known.keys())
+    host_prefix = _usb_majority_host(topo, all_check)
+
+    groups = {}  # parent_hub -> {"known": [(port, slot)], "unknown": [(port, sr)]}
+    for sr in sorted(all_check):
+        p = _usb_sr_path(topo, sr)
+        if not p:
+            continue
+        if host_prefix and usb_host_prefix(p) != host_prefix:
+            continue
+        parts = [seg.strip() for seg in p.split("#") if seg.strip()]
+        if len(parts) < 2:
+            continue
+        m = _USB_TAIL_PORT_RX.match(parts[-1])
+        if not m:
+            continue
+        port = int(m.group(1))
+        hub = "#".join(parts[:-1]).upper()
+        grp = groups.setdefault(hub, {"known": [], "unknown": []})
+        if sr in known:
+            grp["known"].append((port, known[sr]))
+        elif sr in sr_set:
+            grp["unknown"].append((port, sr))
+
+    group_fit = {}  # hub -> (s, a)
+    matched_slopes = set()
+    for hub, grp in groups.items():
+        pts = grp["known"]
+        if len(pts) < 2:
+            continue
+        if len({pt[0] for pt in pts}) < 2:
+            continue
+        fit_pos = {sl - port for port, sl in pts}
+        fit_neg = {sl + port for port, sl in pts}
+        if len(fit_pos) == 1 and len(fit_neg) != 1:
+            a = next(iter(fit_pos))
+            group_fit[hub] = (1, a)
+            matched_slopes.add(1)
+        elif len(fit_neg) == 1 and len(fit_pos) != 1:
+            a = next(iter(fit_neg))
+            group_fit[hub] = (-1, a)
+            matched_slopes.add(-1)
+
+    common_s = next(iter(matched_slopes)) if len(matched_slopes) == 1 else None
+    if common_s is not None:
+        for hub, grp in groups.items():
+            pts = grp["known"]
+            if len(pts) == 1:
+                p0, sl0 = pts[0]
+                a = sl0 - common_s * p0
+                group_fit[hub] = (common_s, a)
+
+    used_slots = set(known.values())
+    candidates = []
+    pred_counts = {}
+    for hub, (s, a) in group_fit.items():
+        for port, sr in groups[hub]["unknown"]:
+            pred = a + s * port
+            if 1 <= pred <= n_sl and pred not in used_slots:
+                candidates.append((sr, pred))
+                pred_counts[pred] = pred_counts.get(pred, 0) + 1
+
+    out = {}
+    for sr, pred in candidates:
+        if pred_counts.get(pred) == 1:
+            out[sr] = pred
+    return out
+
+
+def _calib_for_box(usb_calib, bid: str):
+    if not isinstance(usb_calib, dict):
+        return None
+    if isinstance(usb_calib.get("boxes"), dict):
+        bx = usb_calib["boxes"].get(bid)
+        return bx if isinstance(bx, dict) else None
+    if bid in usb_calib and isinstance(usb_calib[bid], dict):
+        return usb_calib[bid]
+    if isinstance(usb_calib.get("by_suffix"), dict):
+        return usb_calib
+    return None
+
+
 _SLOT_LABEL_RX = re.compile(r"#\s*(\d{1,3})\b")
 
 
@@ -1858,9 +2154,9 @@ def _classify_slot_state(seen_v) -> str:
     return "ok"
 
 
-def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str = "", usb_topo=None) -> dict:
-    """17/12r1 · C2 (+ 17/12r13 #235 USB topo): Ánh xạ các máy thật vào từng khe của từng Box
-    (ưu tiên: map admin -> cây cổng USB thật -> #N trong label -> IP LAN tăng dần).
+def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str = "", usb_topo=None, usb_calib=None) -> dict:
+    """17/12r1 · C2 (+ 17/12r14 hiệu chỉnh khe USB thật): Ánh xạ các máy thật vào từng khe của từng Box
+    (ưu tiên: map admin -> bảng hiệu chỉnh USB calib -> suy luận hub infer -> #N trong label -> IP LAN tăng dần).
 
     Trả về:
       {
@@ -1941,23 +2237,34 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
             slot_src[sl] = "map"
             used_srs.add(sr_hit)
 
-        # 2a. Chưa có map admin: ưu tiên vị trí thật theo cây cổng USB (usb_topo)
+        # 2a. Chưa có map admin: ưu tiên bảng hiệu chỉnh USB thật (usb_calib), còn thiếu thì suy luận theo hub (infer)
         is_auto_box = not bool(mp_raw)
-        usb_meta = {"n_paths": 0, "complete": False, "t": topo_t}
+        calib_box = _calib_for_box(usb_calib, bid)
+        t_calib = int(calib_box.get("t") or 0) if isinstance(calib_box, dict) else 0
+        usb_meta = {"n_paths": 0, "calib": 0, "infer": 0, "complete": False, "t": topo_t, "t_calib": t_calib, "host": ""}
+        rem_usb_count = 0
         if is_auto_box and isinstance(usb_topo, dict):
             rem_usb = [sr for sr in all_srs if sr not in used_srs]
-            uord = usb_slot_order(usb_topo, rem_usb, n_slots=n_slots, rev=bool(bx.get("usb_rev")))
-            usb_meta = {
-                "n_paths": int(uord.get("n_paths") or 0),
-                "complete": bool(uord.get("complete")),
-                "t": topo_t,
-            }
-            for sr, sl in sorted((uord.get("by_sr") or {}).items(), key=lambda kv: (kv[1], kv[0])):
+            rem_usb_count = len(rem_usb)
+            ucal = usb_slots_from_calib(usb_topo, calib_box, rem_usb, n_slots=n_slots)
+            usb_meta["n_paths"] = int(ucal.get("n_paths") or 0)
+            usb_meta["host"] = str(ucal.get("host") or "")
+            calib_assigned = {}
+            for sr, sl in sorted((ucal.get("by_sr") or {}).items(), key=lambda kv: (kv[1], kv[0])):
                 if 1 <= sl <= n_slots and sl not in slot_to_sr and sr not in used_srs:
                     slot_to_sr[sl] = sr
                     slot_src[sl] = "usb"
                     used_srs.add(sr)
                     auto_slots.add(sl)
+                    calib_assigned[sr] = sl
+            if calib_assigned and any(sr not in used_srs for sr in rem_usb):
+                inferred = usb_calib_infer(usb_topo, calib_assigned, rem_usb, n_slots=n_slots)
+                for sr, sl in sorted(inferred.items(), key=lambda kv: (kv[1], kv[0])):
+                    if 1 <= sl <= n_slots and sl not in slot_to_sr and sr not in used_srs:
+                        slot_to_sr[sl] = sr
+                        slot_src[sl] = "infer"
+                        used_srs.add(sr)
+                        auto_slots.add(sl)
 
         # 2b. Phần còn lại (hoặc box có map một phần): tự xếp theo "#<N>" trong label, rồi IP LAN tăng dần
         rem_srs = [sr for sr in all_srs if sr not in used_srs]
@@ -1986,7 +2293,9 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
         items = []
         ok_n = 0
         src_usb = 0
+        src_infer = 0
         bad_slots = []
+        box_srs = []
         for sl in range(1, n_slots + 1):
             sr = slot_to_sr.get(sl) or ""
             sv = seen.get(sr) if sr else None
@@ -1995,8 +2304,12 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
             sst = _classify_slot_state(sv)
             fix = box_slot_fix(sl, sst, lb)
             src = slot_src.get(sl, "") if sr else ""
+            if sr:
+                box_srs.append(sr)
             if src == "usb":
                 src_usb += 1
+            elif src == "infer":
+                src_infer += 1
             if sst == "ok":
                 ok_n += 1
             else:
@@ -2031,6 +2344,15 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
                     "src": src,
                     "fix": fix,
                 }
+
+        usb_meta["calib"] = src_usb
+        usb_meta["infer"] = src_infer
+        usb_meta["complete"] = bool(
+            is_auto_box
+            and box_srs
+            and src_usb == len(box_srs)
+            and (src_usb >= n_slots or (len(raw_boxes) > 1 or src_usb >= rem_usb_count))
+        )
 
         miss_str = ", ".join(str(x) for x in bad_slots[:12]) + ("…" if len(bad_slots) > 12 else "")
         b_summary = (
@@ -2237,7 +2559,36 @@ def diagnose_box_p30(home: str = None, cfg=None, adb_exe: str = None, arm_tcpip:
     except Exception:
         usb_topo = None
         usb_topo_view = {}
-    box_res = resolve_box_slots(boxes_cfg=boxes_cfg, seen_devs=seen_for_box, db_devs=db_devs, node_id=nid, usb_topo=usb_topo)
+    usb_calib = None
+    try:
+        usb_calib = load_usb_calib(default_usb_calib_path(home))
+    except Exception:
+        usb_calib = None
+    box_res = resolve_box_slots(boxes_cfg=boxes_cfg, seen_devs=seen_for_box, db_devs=db_devs, node_id=nid, usb_topo=usb_topo, usb_calib=usb_calib)
+
+    usb_positions = []
+    if isinstance(usb_topo, dict):
+        bx0_host = ""
+        if box_res.get("boxes"):
+            bx0_host = str(((box_res["boxes"][0].get("usb") or {}).get("host")) or "")
+        pos_srs = sorted(set(seen_for_box.keys()) | set(usb_topo_view.keys()) | set(box_res.get("by_serial", {}).keys()))
+        pos_rows = []
+        for sr_p in pos_srs:
+            pth = _usb_sr_path(usb_topo, sr_p)
+            if not pth:
+                continue
+            h_p = bx0_host or usb_host_prefix(pth)
+            suf_p = usb_suffix(pth, h_p) if h_p else ""
+            bs_p = box_res.get("by_serial", {}).get(sr_p) or {}
+            pos_rows.append((usb_path_key(pth), pth, sr_p, {
+                "serial": sr_p,
+                "path": pth,
+                "suffix": suf_p,
+                "slot": int(bs_p.get("slot") or 0),
+                "src": str(bs_p.get("src") or ""),
+            }))
+        pos_rows.sort(key=lambda x: (x[0], x[1], x[2]))
+        usb_positions = [x[3] for x in pos_rows]
 
     res = {
         "ok": True,
@@ -2261,6 +2612,7 @@ def diagnose_box_p30(home: str = None, cfg=None, adb_exe: str = None, arm_tcpip:
         "by_serial": box_res["by_serial"],
         "real_box": box_res["metrics"],
         "usb_topo": usb_topo_view,
+        "usb_positions": usb_positions,
     }
     if need_usb_rescue:
         res["need_usb_rescue"] = True

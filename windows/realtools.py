@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121704
+# cb-gen: 2026121714
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -1654,9 +1654,31 @@ def real_blink_run(sh, slot_label: str = "?", secs: int = 10, sleep_fn=None) -> 
         f"cmd notification post -S bigtext -t 'CloudBlue' cb_blink 'KHE {lbl}' >/dev/null 2>&1; true",
         15,
     )
-    _sleep(max(1, min(30, int(secs or 10))))
-    sh("input keyevent 3; rm -f /sdcard/Download/.cb_blink.html >/dev/null 2>&1; true", 10)
+    try:
+        _sleep(max(1, min(30, int(secs or 10))))
+    finally:
+        sh("input keyevent 3; rm -f /sdcard/Download/.cb_blink.html >/dev/null 2>&1; svc power stayon false; input keyevent 223", 10)
     return {"ok": True, "label": lbl, "secs": secs}
+
+
+def real_locate_run(sh, secs: int = 20, sleep_fn=None) -> dict:
+    """17/12r14: Nháy sáng/tắt màn hình xen kẽ mỗi 2 giây để nhìn đèn khe trên Box P30 (chỉ máy chưa thuê)."""
+    _sleep = sleep_fn or time.sleep
+    try:
+        dur = max(5, min(40, int(secs or 20)))
+    except (TypeError, ValueError):
+        dur = 20
+    steps = max(2, dur // 2)
+    try:
+        for i in range(steps):
+            if i % 2 == 0:
+                sh("input keyevent 224", 10)
+            else:
+                sh("input keyevent 223", 10)
+            _sleep(2)
+    finally:
+        sh("svc power stayon false; input keyevent 223", 10)
+    return {"ok": True, "secs": dur}
 
 
 def real_selftest_run(sh, adb_fn, extra_fns=None, reboot: bool = False, serial: str = "") -> dict:

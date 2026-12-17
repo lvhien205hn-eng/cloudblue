@@ -267,14 +267,15 @@ def test_t5_reallan_no_com_with_empty_map_keeps_old_action():
 # ---------------------------------------------------------------- T6
 def test_t6_versions_cb_gen_and_no_cloudphone_modified():
     sua = _load_sua()
-    assert sua.VER in ("17/12r6", "17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13"), f"sua-may-that.py VER sai: {sua.VER!r}"
-    assert reallan.REALLAN_VER in ("17/12r6", "17/12r13"), f"REALLAN_VER sai: {reallan.REALLAN_VER!r}"
+    assert sua.VER in ("17/12r6", "17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14"), f"sua-may-that.py VER sai: {sua.VER!r}"
+    assert reallan.REALLAN_VER in ("17/12r6", "17/12r13", "17/12r14"), f"REALLAN_VER sai: {reallan.REALLAN_VER!r}"
     assert _gen_of(SUA_SRC) >= 2026121706, f"sua-may-that.py cb-gen sai: {_gen_of(SUA_SRC)}"
     assert _gen_of(DAEMON_SRC) >= 2026121706, f"real_daemon.py cb-gen sai: {_gen_of(DAEMON_SRC)}"
     assert _gen_of(REALLAN_SRC) >= 2026121706, f"reallan.py cb-gen sai: {_gen_of(REALLAN_SRC)}"
     assert (
         """("windows/reallan.py", "reallan.py", 'REALLAN_VER = "17/12r6"', "cloudphoned")""" in SUA_SRC
         or """("windows/reallan.py", "reallan.py", 'REALLAN_VER = "17/12r13"', "cloudphoned")""" in SUA_SRC
+        or """("windows/reallan.py", "reallan.py", 'REALLAN_VER = "17/12r14"', "cloudphoned")""" in SUA_SRC
     )
 
     br = subprocess.run(["git", "-C", ROOT, "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True).stdout.strip()

@@ -287,8 +287,22 @@ def test_t8_resolve_box_slots_with_and_without_usb_topo():
     assert res_old["by_serial"]["aa11bb22cc33dd"]["src"] == "ip"
     assert res_old["by_serial"][real_order[0]]["src"] == "label"
 
-    # 8b. Có usb_topo -> bo aa11bb22cc33dd vào đúng khe 12, src='usb', usb.complete=True
-    res_usb = reallan.resolve_box_slots(boxes_cfg=[], seen_devs=seen_devs, db_devs=db_devs, node_id="n1", usb_topo=topo)
+    # 8b. Có usb_topo nhưng KHÔNG có usb_calib (17/12r14: bỏ xếp khe DFS) -> không gán src='usb', rơi về #N/IP như cũ
+    res_topo_only = reallan.resolve_box_slots(boxes_cfg=[], seen_devs=seen_devs, db_devs=db_devs, node_id="n1", usb_topo=topo)
+    assert res_topo_only["by_serial"]["aa11bb22cc33dd"]["slot"] == 20, res_topo_only["by_serial"]["aa11bb22cc33dd"]
+    assert res_topo_only["by_serial"]["aa11bb22cc33dd"]["src"] == "ip"
+    bx_t = res_topo_only["boxes"][0]
+    assert bx_t["usb"]["complete"] is False and bx_t["usb"]["n_paths"] == 20 and bx_t["usb"]["t"] == 1700000100, bx_t["usb"]
+    assert bx_t["src_usb"] == 0, bx_t["src_usb"]
+
+    # 8c. Có usb_topo + usb_calib đủ 20 suffix -> bo aa11bb22cc33dd vào đúng khe 12, src='usb', usb.complete=True
+    by_suf = {}
+    for idx, sr in enumerate(real_order, start=1):
+        h = (idx - 1) // 4 + 1
+        p = (idx - 1) % 4 + 1
+        by_suf[f"USB({h})#USB({p})"] = idx
+    calib = {"v": 1, "boxes": {"box1": {"by_suffix": by_suf, "t": 1700000105}}}
+    res_usb = reallan.resolve_box_slots(boxes_cfg=[], seen_devs=seen_devs, db_devs=db_devs, node_id="n1", usb_topo=topo, usb_calib=calib)
     assert res_usb["by_serial"]["aa11bb22cc33dd"]["slot"] == 12, res_usb["by_serial"]["aa11bb22cc33dd"]
     assert res_usb["by_serial"]["aa11bb22cc33dd"]["src"] == "usb"
     bx0 = res_usb["boxes"][0]
@@ -296,9 +310,9 @@ def test_t8_resolve_box_slots_with_and_without_usb_topo():
     assert bx0["src_usb"] == 20, bx0["src_usb"]
     assert all(it["src"] == "usb" for it in bx0["items"])
 
-    # 8c. Map admin vẫn thắng usb_topo
+    # 8d. Map admin vẫn thắng usb_topo + usb_calib
     boxes_map = [{"id": "box1", "name": "Box 1", "node": "n1", "slots": 20, "map": {"5": "aa11bb22cc33dd"}}]
-    res_map = reallan.resolve_box_slots(boxes_cfg=boxes_map, seen_devs=seen_devs, db_devs=db_devs, node_id="n1", usb_topo=topo)
+    res_map = reallan.resolve_box_slots(boxes_cfg=boxes_map, seen_devs=seen_devs, db_devs=db_devs, node_id="n1", usb_topo=topo, usb_calib=calib)
     assert res_map["by_serial"]["aa11bb22cc33dd"]["slot"] == 5
     assert res_map["by_serial"]["aa11bb22cc33dd"]["src"] == "map"
     assert res_map["boxes"][0]["src_usb"] == 0
@@ -367,20 +381,27 @@ def test_t11_relabel_plan_and_endpoint():
             load_usb_topo = staticmethod(reallan.load_usb_topo)
             save_usb_topo = staticmethod(reallan.save_usb_topo)
             merge_usb_topo = staticmethod(reallan.merge_usb_topo)
+            default_usb_calib_path = staticmethod(reallan.default_usb_calib_path)
+            load_usb_calib = staticmethod(reallan.load_usb_calib)
+            save_usb_calib = staticmethod(reallan.save_usb_calib)
             resolve_box_slots = staticmethod(reallan.resolve_box_slots)
             collect_usb_topo = staticmethod(lambda _srs: {})
 
-        # Chưa có topo -> 409
+        # Chưa có topo / calib -> 409
         st409, body409 = real_box_relabel({"box": "box1", "dry": True}, reallan_mod=_FakeReallan, sb_get_fn=fake_get, sb_patch_fn=fake_patch, home=td, node_id="n1")
-        assert st409 == 409 and "Chưa dò đủ vị trí thật qua cổng USB" in body409.get("error", ""), (st409, body409)
+        assert st409 == 409 and "vị trí thật qua cổng USB" in body409.get("error", ""), (st409, body409)
 
-        # Lưu đủ topo 3/3
+        # Lưu đủ topo 3/3 + calib 3/3 (17/12r14)
         tp = reallan.merge_usb_topo({}, {
             "sr01aaa": {"path": f"{host}#USB(1)#USB(1)"},
             "sr02bbb": {"path": f"{host}#USB(1)#USB(2)"},
             "sr03ccc": {"path": f"{host}#USB(1)#USB(3)"},
         }, now=1700000500)
         reallan.save_usb_topo(reallan.default_usb_topo_path(td), tp)
+        reallan.save_usb_calib(reallan.default_usb_calib_path(td), {
+            "v": 1,
+            "boxes": {"box1": {"by_suffix": {"USB(1)#USB(1)": 1, "USB(1)#USB(2)": 2, "USB(1)#USB(3)": 3}, "t": 1700000501}},
+        })
 
         # dry=True
         st_dry, body_dry = real_box_relabel({"box": "box1", "dry": True}, reallan_mod=_FakeReallan, sb_get_fn=fake_get, sb_patch_fn=fake_patch, home=td, node_id="n1")
@@ -398,14 +419,14 @@ def test_t11_relabel_plan_and_endpoint():
 
 # ---------------------------------------------------------------- T12
 def test_t12_markers_versions_and_ui():
-    assert reallan.REALLAN_VER == "17/12r13", f"REALLAN_VER sai: {reallan.REALLAN_VER!r}"
-    assert _gen_of(REALLAN_SRC) == 2026121713, f"reallan.py cb-gen sai: {_gen_of(REALLAN_SRC)}"
-    assert _gen_of(DAEMON_SRC) == 2026121713, f"real_daemon.py cb-gen sai: {_gen_of(DAEMON_SRC)}"
-    assert _gen_of(API_SRC) == 2026121713, f"real_api.py cb-gen sai: {_gen_of(API_SRC)}"
-    assert _gen_of(SUA_SRC) == 2026121713, f"sua-may-that.py cb-gen sai: {_gen_of(SUA_SRC)}"
+    assert reallan.REALLAN_VER in ("17/12r13", "17/12r14"), f"REALLAN_VER sai: {reallan.REALLAN_VER!r}"
+    assert _gen_of(REALLAN_SRC) >= 2026121713, f"reallan.py cb-gen sai: {_gen_of(REALLAN_SRC)}"
+    assert _gen_of(DAEMON_SRC) >= 2026121713, f"real_daemon.py cb-gen sai: {_gen_of(DAEMON_SRC)}"
+    assert _gen_of(API_SRC) >= 2026121713, f"real_api.py cb-gen sai: {_gen_of(API_SRC)}"
+    assert _gen_of(SUA_SRC) >= 2026121713, f"sua-may-that.py cb-gen sai: {_gen_of(SUA_SRC)}"
 
     sua = _load_mod("sua_may_that_r13", SUA_P)
-    assert sua.VER == "17/12r13", f"sua-may-that.py VER sai: {sua.VER!r}"
+    assert sua.VER in ("17/12r13", "17/12r14"), f"sua-may-that.py VER sai: {sua.VER!r}"
     assert "def usb_slot_order(" in sua.MUST.get("reallan.py", ())
     assert "def collect_usb_topo(" in sua.MUST.get("reallan.py", ())
     assert "def _usb_topo_refresh(" in sua.MUST.get("cloudphoned.py", ())
@@ -433,8 +454,8 @@ def test_t12_markers_versions_and_ui():
     assert "RL_BOXCHK" in INDEX_SRC
     assert "data-boxrelabel=" in INDEX_SRC
     assert "admin/real-box-relabel" in INDEX_SRC
-    assert "Số khe theo cổng USB thật của box" in INDEX_SRC
-    assert "Số khe trên web lấy theo cổng USB thật của box" in INDEX_SRC
+    assert ("Số khe theo cổng USB thật của box" in INDEX_SRC or "Số khe đã hiệu chỉnh theo box thật" in INDEX_SRC)
+    assert ("Số khe trên web lấy theo cổng USB thật của box" in INDEX_SRC or "Số khe lấy theo bảng hiệu chỉnh" in INDEX_SRC)
 
 
 if __name__ == "__main__":
