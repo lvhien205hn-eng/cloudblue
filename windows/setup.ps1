@@ -374,9 +374,15 @@ Write-Host "  cai thu vien Python (1-2 phut)..." -ForegroundColor DarkGray
 $PIPPKG = if ($NO_EMU) { @("pillow", "numpy", "cryptography") } else { @("pillow", "windows-capture", "numpy", "cryptography") }
 & { $ErrorActionPreference = "Continue"; & $PY -m pip install --quiet --disable-pip-version-check @PIPPKG 2>&1 | Out-Null }   # phát hình app: quay cửa sổ + chứng chỉ TLS
 if ($LASTEXITCODE -ne 0) { Warn "pip chua cai du thu vien (ma $LASTEXITCODE) - chay lai lenh cai sau it phut" }
-foreach ($f in "cloudphoned.py", "cpapi.py") { Get "$RAW/$f" "$B\$f" }
-foreach ($f in "phonectl.py", "run.py", "remake.py", "keep.bat", "start-blue.bat", "panel.py", "wallpaper.png", "donweb.py", "kiemtra.py", "suachua.ps1", "bluestream.py", "pcrelay.py", "doi-ten-mien.py", "baomat.py", "maythat.py", "reallan.py", "realphone.py", "realtools.py", "vnrelay.py", "vpsrelay.py", "sua-tat-ca.py", "bang-may-that.pyw", "cai-may-that.pyw") { Get "$RAW/windows/$f" "$B\$f" }
-Ok "Da tai phonectl / cloudphoned / cpapi / bluestream / maythat / bang dieu khien"
+# 17/12r8 · #221/#224: máy chủ MÁY THẬT (EMU=none, không phải MAY_CHINH) lấy cloudphoned / cpapi / bluestream / panel từ kênh riêng realphone/
+# (y như sua-may-that.py · bang-may-that.pyw) — bấm "Cài đặt / Cập nhật" trên bảng KHÔNG còn cài bản Cloud Phone đè lên máy chủ máy thật
+$REAL_SRV = $NO_EMU -and -not $IS_MAY_CHINH
+$REAL_MAP = [ordered]@{ "real_daemon.py" = "cloudphoned.py"; "real_api.py" = "cpapi.py"; "real_stream.py" = "bluestream.py"; "real_panel.py" = "panel.py"; "real_block.py" = "real_block.py"; "sua-may-that.py" = "sua-may-that.py" }
+if ($REAL_SRV) { foreach ($k in @($REAL_MAP.Keys)) { Get "$RAW/realphone/$k" "$B\$($REAL_MAP[$k])" } } else { foreach ($f in "cloudphoned.py", "cpapi.py") { Get "$RAW/$f" "$B\$f" } }
+foreach ($f in "phonectl.py", "run.py", "remake.py", "keep.bat", "start-blue.bat", "panel.py", "wallpaper.png", "donweb.py", "kiemtra.py", "suachua.ps1", "bluestream.py", "pcrelay.py", "doi-ten-mien.py", "baomat.py", "maythat.py", "reallan.py", "realphone.py", "realtools.py", "vnrelay.py", "vpsrelay.py", "sua-tat-ca.py", "bang-may-that.pyw", "cai-may-that.pyw") {
+  if ($REAL_SRV -and ($REAL_MAP.Values -contains $f)) { continue }   # máy chủ máy thật: panel.py / bluestream.py đã lấy bản realphone/ ở trên
+  Get "$RAW/windows/$f" "$B\$f" }
+Ok ("Da tai phonectl / cloudphoned / cpapi / bluestream / maythat / bang dieu khien" + $(if ($REAL_SRV) { " (may chu MAY THAT: ban realphone/)" } else { "" }))
 
 Step ("7/8 Gia lap + cau hinh may chu" + $(if ($KNOWN) { " ($Node - $PubHost)" } else { "" }))
 if ($NO_EMU) {
