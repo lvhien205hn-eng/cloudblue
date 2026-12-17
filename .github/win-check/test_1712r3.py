@@ -204,6 +204,10 @@ def test_r6_versions_and_cb_gen():
 
 
 def test_r7_no_cloudphone_files_modified():
+    # chỉ kiểm khi đang ở chính nhánh gói R3 (sau khi gộp, main có thay đổi Cloud Phone hợp lệ của gói khác)
+    br = subprocess.run(["git", "-C", ROOT, "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True).stdout.strip()
+    if br != "realphone-game-tuong-thich-1712r3":
+        return
     r = subprocess.run(["git", "-C", ROOT, "diff", "--name-only", "origin/main"], capture_output=True, text=True)
     if r.returncode == 0:
         changed = [l.strip() for l in r.stdout.splitlines() if l.strip()]

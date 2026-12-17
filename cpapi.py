@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121702 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121703 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -3561,7 +3561,7 @@ def cp_selftest_run(p, deep=False, sh_fn=None, adb_fn=None, head_fn=None, small_
         if m:
             v = m.group(1)
             return True, f"Có mã GSF ({v[:6]}…{v[-4:]})"
-        return False, "Chưa có mã GSF (cần mở Cửa hàng Play 1 lần)"
+        return None, "Chưa có mã GSF — máy chưa mở Cửa hàng Play lần nào (không phải lỗi công cụ; mở Play 1 lần là có)"
 
     def ck_gfix():
         ps = _pkgs()
@@ -3655,8 +3655,8 @@ def cp_selftest_run(p, deep=False, sh_fn=None, adb_fn=None, head_fn=None, small_
     def ck_fps():
         cfg_fps = p.get("fps") or 30
         o = sh("dumpsys display 2>/dev/null | grep -m1 -E 'mDefaultPeakRefreshRate|renderFrameRate|fps='", min(12, tlim)) or ""
-        m = re.search(r"(\d+(?:\.\d+)?)", o)
-        extra = f" · màn {m.group(1)} Hz" if m else ""
+        hz = [float(x) for x in re.findall(r"(?<![\d.])(\d{2,3}(?:\.\d+)?)(?![\d.])", o) if 1 <= float(x) <= 240]   # bỏ số rác (mDefaultPeakRefreshRate dạng bit)
+        extra = f" · màn {hz[0]:g} Hz" if hz else ""
         return True, f"FPS đặt: {cfg_fps}{extra}"
 
     def ck_ime():
