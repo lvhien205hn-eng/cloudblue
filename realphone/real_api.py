@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121714 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121721 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -418,6 +418,13 @@ try:
     import real_block
 except Exception:
     real_block = None
+try:
+    for _rpd in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows"), os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "windows"), os.path.dirname(os.path.abspath(__file__))):
+        if os.path.isfile(os.path.join(_rpd, "realphone.py")) and _rpd not in sys.path:
+            sys.path.insert(0, _rpd)
+    import realphone
+except Exception:
+    realphone = None
 
 
 _rblk_cache = {"t": 0.0, "v": None}
@@ -538,6 +545,83 @@ def real_keep_apps_one(sr, is_rented_fn=None, sh_fn=None, baseline_path=None, st
         "msg": f"📌 Đã giữ {len(kept)} app (+{len(added)} mới vào baseline), bật lại {len(enabled)} app bị tắt"
                + (f", giữ nguyên chặn {len(skipped)} app" if skipped else "") + ".",
     }
+
+
+def real_gsf_clean_one(sr, is_rented_fn=None, sh_fn=None, dev_get_fn=None, sb_patch_fn=None):
+    """#245: Làm mới CH Play cho máy thật đang rảnh (CHỈ admin, CHỈ máy không có khách thuê).
+    Chạy `pm clear com.android.vending; am force-stop com.google.android.gms; am force-stop com.google.android.gsf`
+    (KHÔNG pm clear GMS/GSF, KHÔNG gọi real_integrity_apply, KHÔNG cài PIF) → đọc lại GSF, trả `(status, {ok, gsf})`."""
+    sr = str(sr or "").strip()
+    if not sr or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", sr):
+        return 400, {"ok": False, "error": "Thiếu serial máy thật hợp lệ."}
+    chk_rent = is_rented_fn if callable(is_rented_fn) else _real_is_rented
+    if chk_rent(sr):
+        return 409, {"ok": False, "error": "Máy đang có khách thuê — chỉ làm mới CH Play cho máy đang rảnh."}
+    if sh_fn is None:
+        tgt_p = RealSerial(sr)
+        def _sh(c, t=30):
+            return out(shell(tgt_p, c, t))
+        sh_use = _sh
+    else:
+        def _sh(c, t=30):
+            r = sh_fn(c, t)
+            if isinstance(r, tuple):
+                return str(r[1] if len(r) > 1 else "")
+            return str(r or "")
+        sh_use = _sh
+    sh_use("pm clear com.android.vending; am force-stop com.google.android.gms; am force-stop com.google.android.gsf", 40)
+    _rp_fn = getattr(globals().get("realphone"), "read_gsf", None)
+    if callable(_rp_fn):
+        gsf_val = _rp_fn(sh_use)
+    else:
+        _ob = sh_use("am broadcast -f 0x10000020 -a vn.cloudblue.gsfid.GET -n vn.cloudblue.gsfid/.Gsf", 20)
+        _mb = re.search(r'result=1,\s*data="(\d{6,25})"', _ob or "")
+        if _mb:
+            gsf_val = _mb.group(1)
+        else:
+            _oq = sh_use("content query --uri content://com.google.android.gsf.gservices --where \"name='android_id'\"", 20)
+            _mq = re.search(r"value=(\d{6,25})", _oq or "")
+            gsf_val = _mq.group(1) if _mq else ""
+    if gsf_val:
+        try:
+            _dev_get = dev_get_fn or _real_dev_by_serial
+            _patch = sb_patch_fn or sb_patch
+            d_rd = _dev_get(sr)
+            if isinstance(d_rd, dict) and d_rd.get("id"):
+                info_obj = _real_parse_info(d_rd.get("info"))
+                info_obj["gsf"] = gsf_val
+                info_obj["gsf_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                info_s = json.dumps(info_obj, ensure_ascii=False)
+                _rinfo_set(sr, info_s)
+                _patch(f"/rest/v1/real_devices?id=eq.{d_rd['id']}", {"info": info_s})
+        except Exception:
+            pass
+    return 200, {"ok": True, "gsf": gsf_val}
+
+
+def _real_read_gsf(sh_fn):
+    """#245/#247: Đọc mã GSF phía máy thật qua realphone.read_gsf (broadcast vn.cloudblue.gsfid rồi dự phòng content query)."""
+    _rp = globals().get("realphone")
+    if _rp is not None and hasattr(_rp, "read_gsf"):
+        return _rp.read_gsf(sh_fn)
+    o_b = sh_fn("am broadcast -f 0x10000020 -a vn.cloudblue.gsfid.GET -n vn.cloudblue.gsfid/.Gsf", 20)
+    if isinstance(o_b, tuple):
+        o_b = str(o_b[1] if len(o_b) > 1 else "")
+    m_b = re.search(r'result=1,\s*data="(\d{6,25})"', str(o_b or ""))
+    if m_b:
+        return m_b.group(1)
+    o_q = sh_fn("content query --uri content://com.google.android.gsf.gservices --where \"name='android_id'\"", 20)
+    if isinstance(o_q, tuple):
+        o_q = str(o_q[1] if len(o_q) > 1 else "")
+    m_q = re.search(r"value=(\d{6,25})", str(o_q or ""))
+    return m_q.group(1) if m_q else ""
+
+
+def real_gfix_one(sh_fn):
+    """#245/#247: Act `gfix` cho máy thật — làm mới CH Play mà KHÔNG cài PIF, KHÔNG xoá GSF/GMS."""
+    r = sh_fn("pm clear com.android.vending; am force-stop com.google.android.gms; am force-stop com.google.android.gsf", 40)
+    txt = str(r[1] if isinstance(r, tuple) and len(r) > 1 else (r or ""))
+    return {"ok": True, "out": txt[-200:]}
 
 
 _rinfo_cache = {}
@@ -894,7 +978,7 @@ _real_reboot_t = {}
 REAL_ACTS = (
     "info", "key", "ime", "text", "url", "shot", "apps", "launch", "stop", "uninstall", "clear",
     "upload", "fromurl", "play", "home", "macro",
-    "rotate", "density", "gsf", "gfix", "pif", "clog", "store", "gps", "clone", "win", "display", "root", "rootcfg", "rootall", "proxy", "reboot",
+    "rotate", "density", "gsf", "gsfclean", "gfix", "pif", "clog", "store", "gps", "clone", "win", "display", "root", "rootcfg", "rootall", "proxy", "reboot",
 )
 _rcache = {}
 
@@ -4978,6 +5062,10 @@ class H(BaseHTTPRequestHandler):
                     return self.send_json(200, {"ok": True, "count": ok_n, "skipped": bad_n, "acts": ras, "force": is_force,
                                                 "msg": f"Đã gửi {len(ras)} việc cho {ok_n} máy" + (" (ép chạy theo quyền Admin)" if is_force else "") + " — chạy trong ≤ 30 giây."})
                 sr = b.get("serial"); ra = b.get("act")
+                if ra == "gsfclean":
+                    st_g, payload_g = real_gsf_clean_one(sr)
+                    log("admin làm mới CH Play (gsfclean):", me["uid"], sr, st_g, payload_g.get("gsf", ""))
+                    return self.send_json(st_g, payload_g)
                 if ra == "blink":
                     sr_s = str(sr or "").strip()
                     if not sr_s or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", sr_s):
@@ -5693,10 +5781,22 @@ class H(BaseHTTPRequestHandler):
             return self.wfile.write(data)
 
         if act == "gsf":          # mã thiết bị Google (GSF ID) → khách đăng ký ở google.com/android/uncertified để đăng nhập Google được
-            r = shell(port, "content query --uri content://com.google.android.gsf.gservices --where \"name='android_id'\"", 20)
-            m = re.search(r"value=(\d{6,25})", out(r))
-            if not m: return self.send_json(409, {"error": "Chưa lấy được mã — mở Cửa hàng Play 1 lần, đợi 1 phút rồi thử lại."})
-            return self.send_json(200, {"gsf": m.group(1)})
+            if p.get("real_device"):
+                gsf_id = _real_read_gsf(lambda c, t=20: out(shell(port, c, t)))
+            else:
+                r = shell(port, "content query --uri content://com.google.android.gsf.gservices --where \"name='android_id'\"", 20)
+                m = re.search(r"value=(\d{6,25})", out(r))
+                gsf_id = m.group(1) if m else ""
+            if not gsf_id: return self.send_json(409, {"error": "Chưa lấy được mã — mở Cửa hàng Play 1 lần, đợi 1 phút rồi thử lại."})
+            return self.send_json(200, {"gsf": gsf_id})
+
+        if act == "gsfclean":     # #245: CHỈ admin, CHỈ máy thật đang rảnh — làm mới CH Play mà KHÔNG pm clear GMS/GSF
+            if not me["admin"]:
+                return self.send_json(403, {"error": "Chỉ admin."})
+            if not p.get("real_device"):
+                return self.send_json(400, {"error": "Chỉ áp dụng cho điện thoại thật (máy thật)."})
+            st_g, payload_g = real_gsf_clean_one(str(port))
+            return self.send_json(st_g, payload_g)
 
         if act == "cdiag" and self.command == "GET":      # 10/12k · CHỈ ADMIN, chỉ đọc: vì sao Chromium trắng trang (app bị tắt, tiến trình, nhật ký)
             if not me["admin"]: return self.send_json(403, {"error": "Chỉ admin."})
@@ -5809,12 +5909,9 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(400, {"error": "do = clean | unclean | block | hpoff | tag | fix | undo"})
             r = shell(port, cmd + "echo ---; getprop | grep hot_update; ls -la " + D_ + "/shared_libs | grep hp12", 90)
             return self.send_json(200, {"ok": True, "out": out(r)[-4000:]})
-        if act == "gfix" and self.command == "POST":      # sau khi đăng ký mã: xoá dữ liệu Google Play để nhận chứng nhận mới (+ 14/12e: máy thật tự ẩn root & Play Integrity)
-            if p.get("real_device") and realtools:
-                sh_r = lambda c, t=30: out(shell(port, c, t))
-                push_r = lambda src, dst, t=90: adb(port, ["push", src, dst], t)
-                res_pi = realtools.real_integrity_apply(sh_r, push_fn=push_r, home=HOME, install_pif=True, clear_gms=True)
-                return self.send_json(200, dict(res_pi, ok=True, out=res_pi.get("msg", "")))
+        if act == "gfix" and self.command == "POST":      # sau khi đăng ký mã: làm mới CH Play để nhận chứng nhận mới (#245/#247: máy thật KHÔNG cài PIF, KHÔNG xoá GMS/GSF)
+            if p.get("real_device"):
+                return self.send_json(200, real_gfix_one(lambda c, t=40: out(shell(port, c, t))))
             r = shell(port, "pm clear com.android.vending; pm clear com.google.android.gms", 60)
             return self.send_json(200, {"ok": True, "out": out(r)[-200:]})
 

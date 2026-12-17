@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121704 — SỐ ĐỜI của file (chỉ tăng).
+# cb-gen: 2026121721 — SỐ ĐỜI của file (chỉ tăng).
 """
 17/12r1 · C1 · realphone/real_block.py — Chặn ứng dụng trên MÁY THẬT (CHỈ máy thật, KHÔNG dùng cho Cloud Phone).
 
@@ -52,6 +52,7 @@ CORE_PROTECTED_PKGS = frozenset({
     "com.topjohnwu.magisk",
     "vn.cloudblue.launcher",
     "vn.cloudblue.realguard",
+    "vn.cloudblue.gsfid",
     "com.blueroblox.helper",
     "com.sec.android.app.launcher",
     "com.android.launcher3",
@@ -82,6 +83,7 @@ CORE_PROTECTED_PKGS = frozenset({
 
 CORE_PROTECTED_PREFIXES = (
     "vn.cloudblue.",
+    "shop.blueroblox.",
     "com.blueroblox.",
     "com.google.android.gms.",
     "com.google.android.gsf.",
@@ -370,11 +372,33 @@ _SOCIAL_KW_RE = re.compile(
     re.I,
 )
 
+# #241/#242: Nhóm công cụ ADB / Shizuku / AI agent trên máy thật
+ADBTOOLS_PKGS = frozenset({
+    "moe.shizuku.privileged.api",
+    "com.draco.ladb",
+    "in.sunilpaulmathew.ashell",
+    "me.piebridge.brevent",
+    "com.droidrun.portal",
+})
+
+ADBTOOLS_DIALOG_MSG = "CloudBlue chặn công cụ ADB/Shizuku trên máy thật để bảo vệ máy."
+
+A11Y_MODES = ("block_all", "block_tools", "off")
+
+DEFAULT_REAL_SEC = {
+    "on": True,
+    "adb_wifi": True,
+    "tools": True,
+    "a11y": "block_all",
+    "a11y_allow": [],
+}
+
 CAT_LABEL = {
     "shop": "Mua sắm",
     "social": "Mạng xã hội",
     "gamble": "Cờ bạc",
     "custom": "Danh sách chặn riêng",
+    "adbtools": "Công cụ ADB/Shizuku",
 }
 
 DEFAULT_REAL_BLOCK = {
@@ -385,6 +409,7 @@ DEFAULT_REAL_BLOCK = {
     "extra": [],
     "allow": [],
     "dns": "",
+    "sec": dict(DEFAULT_REAL_SEC),
 }
 
 _DNS_HOST_RE = re.compile(
@@ -440,8 +465,36 @@ def validate_dns_host(dns) -> str:
     return s if _DNS_HOST_RE.fullmatch(s) else ""
 
 
+def normalize_sec(raw=None) -> dict:
+    """#241/#242: Chuẩn hoá settings.data.real_block.sec. Thiếu khoá dùng mặc định an toàn."""
+    sec = {
+        "on": True,
+        "adb_wifi": True,
+        "tools": True,
+        "a11y": "block_all",
+        "a11y_allow": [],
+    }
+    if raw is False:
+        sec["on"] = False
+        return sec
+    if not isinstance(raw, dict):
+        return sec
+    if "on" in raw:
+        sec["on"] = bool(raw["on"])
+    if "adb_wifi" in raw:
+        sec["adb_wifi"] = bool(raw["adb_wifi"])
+    if "tools" in raw:
+        sec["tools"] = bool(raw["tools"])
+    if "a11y" in raw:
+        mode = str(raw.get("a11y") or "").strip().lower()
+        sec["a11y"] = mode if mode in A11Y_MODES else "block_all"
+    if "a11y_allow" in raw:
+        sec["a11y_allow"] = _clean_pkg_list(raw.get("a11y_allow"))
+    return sec
+
+
 def normalize_cfg(raw=None) -> dict:
-    """Chuẩn hoá settings.data.real_block. Thiếu / None → BẬT MẶC ĐỊNH cả 3 nhóm, mode='all'."""
+    """Chuẩn hoá settings.data.real_block. Thiếu / None → BẬT MẶC ĐỊNH cả 3 nhóm, mode='all', kèm sec mặc định."""
     cfg = {
         "on": True,
         "mode": "all",
@@ -450,6 +503,7 @@ def normalize_cfg(raw=None) -> dict:
         "extra": [],
         "allow": [],
         "dns": "",
+        "sec": normalize_sec(None),
     }
     if raw is False:
         cfg["on"] = False
@@ -484,6 +538,8 @@ def normalize_cfg(raw=None) -> dict:
         cfg["allow"] = _clean_pkg_list(raw.get("allow_pkgs"))
     if "dns" in raw:
         cfg["dns"] = validate_dns_host(raw.get("dns"))
+    if "sec" in raw:
+        cfg["sec"] = normalize_sec(raw.get("sec"))
     return cfg
 
 
@@ -499,6 +555,8 @@ def applies_to_device(cfg, serial: str = "") -> bool:
 
 
 def block_msg(cat: str) -> str:
+    if cat == "adbtools":
+        return ADBTOOLS_DIALOG_MSG
     return f"Ứng dụng này bị chặn trên Máy thật (nhóm: {CAT_LABEL.get(cat, cat)})."
 
 
@@ -561,16 +619,21 @@ def check_package(pkg: str, cfg=None, baseline_pkgs=None, is_baseline: bool = Fa
     """Kiểm tra tên gói Android → (blocked: bool, cat: str, msg: str).
 
     App thuộc baseline của máy (cài sẵn lúc prep / chủ shop cài) chỉ bị chặn khi khớp
-    CHÍNH XÁC danh sách gói hoặc tiền tố (hoặc `extra`), KHÔNG chặn theo từ khoá regex.
+    CHÍNH XÁC danh sách gói hoặc tiền tố (hoặc `extra` / `adbtools`), KHÔNG chặn theo từ khoá regex.
+    Nhóm bảo mật `adbtools` áp ngay cả khi `cats` cũ tắt (`allow` của admin vẫn thắng).
     """
     p = normalize_cfg(cfg)
-    if not p["on"]:
-        return False, "", ""
     pk = (pkg or "").strip().lower()
     if not pk:
         return False, "", ""
     allow = set(p["allow"])
     if _is_protected(pk, allow):
+        return False, "", ""
+    # 0. #241/#242: Nhóm bảo mật adbtools — áp cả khi cats cũ không bật (allow vẫn thắng ở trên)
+    sec = p.get("sec") or DEFAULT_REAL_SEC
+    if sec.get("on", True) and sec.get("tools", True) and pk in ADBTOOLS_PKGS:
+        return True, "adbtools", ADBTOOLS_DIALOG_MSG
+    if not p["on"]:
         return False, "", ""
     # 1. Danh sách chặn thêm của admin
     for ep in p["extra"]:
@@ -1015,12 +1078,17 @@ def scan_and_remove(
 
     log_entries = []
     for pk, cat in hits:
-        c_sp, o_sp = _run_sh(sh, f"am force-stop {pk} >/dev/null 2>&1; pm suspend --user 0 {pk} 2>&1", 20)
-        if _suspend_ok(c_sp, o_sp):
-            action = "suspend"
+        if cat == "adbtools":
+            _run_sh(sh, f"am force-stop {pk} >/dev/null 2>&1", 15)
+            action = _suspend_pkg(sh, pk, dialog_msg=ADBTOOLS_DIALOG_MSG)
+            _run_sh(sh, f"appops set {pk} PROJECT_MEDIA ignore >/dev/null 2>&1", 10)
         else:
-            _run_sh(sh, f"am force-stop {pk} >/dev/null 2>&1; pm disable-user --user 0 {pk} 2>&1", 20)
-            action = "disable"
+            c_sp, o_sp = _run_sh(sh, f"am force-stop {pk} >/dev/null 2>&1; pm suspend --user 0 {pk} 2>&1", 20)
+            if _suspend_ok(c_sp, o_sp):
+                action = "suspend"
+            else:
+                _run_sh(sh, f"am force-stop {pk} >/dev/null 2>&1; pm disable-user --user 0 {pk} 2>&1", 20)
+                action = "disable"
         item = {"pkg": pk, "cat": cat, "action": action, "at": now_ts}
         res["removed"].append(item)
         res["blocked"].append(item)
@@ -1376,7 +1444,10 @@ def block_pkg_now(
     now_ts = int(time.time())
     kick_cmd = f"am force-stop {pk} >/dev/null 2>&1" + ("; input keyevent 3 >/dev/null 2>&1" if go_home else "")
     _run_sh(sh, kick_cmd, 15)
-    action = _suspend_pkg(sh, pk, dialog_msg=dialog_msg)
+    dmsg = ADBTOOLS_DIALOG_MSG if cat == "adbtools" else dialog_msg
+    action = _suspend_pkg(sh, pk, dialog_msg=dmsg)
+    if cat == "adbtools":
+        _run_sh(sh, f"appops set {pk} PROJECT_MEDIA ignore >/dev/null 2>&1", 10)
     item = {"pkg": pk, "cat": str(cat or ""), "action": action, "at": now_ts}
     if state_path and sr:
         state = load_block_state(state_path)
@@ -1387,3 +1458,283 @@ def block_pkg_now(
     if log_path:
         _append_jsonl(log_path, [{"ts": now_ts, "serial": sr, "label": str(label or ""), "instant": True, **item}])
     return item
+
+
+# ---------------------------------------------------------------------------
+# 8. #241 / #242: Bảo mật Máy thật — tắt Gỡ lỗi không dây, chặn công cụ ADB/Shizuku,
+#    tắt dịch vụ Trợ năng lạ, chống trùng sự kiện 1 giờ, ghi logs/real-sec.jsonl & info.sec
+# ---------------------------------------------------------------------------
+
+SEC_DEDUP_S = 3600
+_SEC_LOCK = threading.Lock()
+_SEC_DEDUP = {}
+_SVC_SAFE_RE = re.compile(r"^[A-Za-z0-9_.$/:-]{3,240}$")
+
+SEC_MSG_ADB_WIFI = "CloudBlue đã tắt Gỡ lỗi không dây — máy thật không cho dùng ADB/AI agent điều khiển máy."
+
+
+def sec_a11y_notify_msg(pkgs) -> str:
+    names = ", ".join(str(x) for x in (pkgs or ()) if x)[:160]
+    return f"CloudBlue đã tắt quyền Trợ năng của {names} — máy thật không cho app lạ điều khiển máy."
+
+
+def _sec_notify(sh, text: str):
+    """Gửi thông báo tới khách đang thuê (lỗi thì bỏ qua)."""
+    safe = str(text or "").replace('"', "'").replace("`", "").replace("$", "").replace("\n", " ").strip()
+    if not safe:
+        return
+    try:
+        _run_sh(sh, f'cmd notification post -S bigtext -t "CloudBlue" cb_sec "{safe}" >/dev/null 2>&1', 10)
+    except Exception:
+        pass
+
+
+def _sec_dedup_allow(dedup_map: dict, serial: str, kind: str, pkg: str, now_ts: float, window_s: float = SEC_DEDUP_S) -> bool:
+    """Chống trùng: mỗi (máy, loại, gói) tối đa 1 lần / giờ."""
+    key = (str(serial or "").strip(), str(kind or "").strip(), str(pkg or "").strip().lower())
+    with _SEC_LOCK:
+        last = dedup_map.get(key)
+        if last is not None and (now_ts - float(last)) < float(window_s):
+            return False
+        dedup_map[key] = float(now_ts)
+        if len(dedup_map) > 5000:
+            cutoff = now_ts - float(window_s)
+            for k in [k for k, v in dedup_map.items() if float(v) < cutoff]:
+                dedup_map.pop(k, None)
+        return True
+
+
+def _is_a11y_kept(pkg_l: str, mode: str, sys_pkgs: set, a11y_allow: set, block_allow: set) -> bool:
+    """True nếu dịch vụ trợ năng của gói `pkg_l` được giữ lại."""
+    if not pkg_l:
+        return True
+    if mode == "off":
+        return True
+    if pkg_l in a11y_allow or any(al.endswith(".") and pkg_l.startswith(al) for al in a11y_allow):
+        return True
+    if mode == "block_tools":
+        if pkg_l in block_allow or any(al.endswith(".") and pkg_l.startswith(al) for al in block_allow):
+            return True
+        return pkg_l not in ADBTOOLS_PKGS
+    # mode == "block_all"
+    if pkg_l in sys_pkgs:
+        return True
+    if _is_protected(pkg_l, set()):
+        return True
+    return False
+
+
+def update_sec_history(prev_list, new_events, limit: int = 10) -> list:
+    """Gộp tối đa `limit` (10) sự kiện bảo mật gần nhất cho `real_devices.info.sec`."""
+    out = [dict(x) for x in (prev_list or []) if isinstance(x, dict) and x.get("kind")]
+    for ev in (new_events or []):
+        if isinstance(ev, dict) and ev.get("kind"):
+            out.append(dict(ev))
+    return out[-max(1, int(limit)):]
+
+
+def merge_info_sec(old_info, new_events, limit: int = 10) -> str:
+    """Gộp sự kiện vào `real_devices.info.sec` (tối đa 10 mục gần nhất), GIỮ NGUYÊN mọi khoá khác."""
+    base = {}
+    if isinstance(old_info, dict):
+        base = dict(old_info)
+    elif isinstance(old_info, str) and old_info.strip():
+        try:
+            parsed = json.loads(old_info)
+            if isinstance(parsed, dict):
+                base = dict(parsed)
+        except Exception:
+            base = {}
+    base["sec"] = update_sec_history(base.get("sec"), new_events, limit=limit)
+    return json.dumps(base, ensure_ascii=False)
+
+
+def scan_sec(
+    sh,
+    cfg=None,
+    serial: str = "",
+    label: str = "",
+    rented: bool = False,
+    state_path: str = "",
+    sec_log_path: str = "",
+    block_log_path: str = "",
+    now_ts: float = None,
+    dedup: dict = None,
+) -> dict:
+    """#241/#242: Kiểm tra & chặn bảo mật trên máy thật online (thuê hay rảnh):
+      1. `adb_wifi`: tắt `adb_wifi_enabled` nếu đang bật (KHÔNG đụng adb_enabled / development_settings_enabled / service.adb.tcp.port).
+      2. `tools`: suspend nhóm `adbtools` (+ `extra`) với lời nhắn bảo vệ + `appops set <pkg> PROJECT_MEDIA ignore` (`allow` của admin thắng).
+      3. `a11y`: lọc `enabled_accessibility_services` theo `block_all` / `block_tools` / `off`.
+      4. Chống trùng (máy, loại, gói) tối đa 1 lần / giờ, ghi `logs/real-sec.jsonl`, thông báo khách nếu đang thuê.
+    """
+    p = normalize_cfg(cfg)
+    sec = p["sec"]
+    sr = str(serial or "").strip()
+    nt = time.time() if now_ts is None else float(now_ts)
+    now_i = int(nt)
+    dedup_map = _SEC_DEDUP if dedup is None else dedup
+    allow = set(p["allow"])
+    a11y_allow = set(sec["a11y_allow"])
+
+    res = {
+        "on": bool(sec["on"]),
+        "adb_wifi_off": False,
+        "tools_blocked": [],
+        "tools_unblocked": [],
+        "a11y_removed": [],
+        "events": [],
+        "notified": [],
+    }
+
+    state = load_block_state(state_path) if state_path else {}
+    rec = dict(state.get(sr) or {}) if sr else {}
+    state_dirty = False
+
+    if not sec["on"]:
+        # Nếu bảo mật tắt → mở chặn các gói adbtools đã từng khoá (nếu không còn bị chặn bởi extra)
+        if rec:
+            for pk in list(rec.keys()):
+                ent = rec.get(pk) or {}
+                if ent.get("cat") == "adbtools":
+                    blk_now, _, _ = check_package(pk, p)
+                    if not blk_now:
+                        rec.pop(pk, None)
+                        state_dirty = True
+                        if _PKG_SAFE_RE.fullmatch(pk):
+                            u_act = _unblock_one(sh, pk, ent)
+                            res["tools_unblocked"].append({"pkg": pk, "cat": "adbtools", "action": u_act, "at": now_i})
+        if state_dirty and state_path and sr:
+            if rec:
+                state[sr] = rec
+            else:
+                state.pop(sr, None)
+            save_block_state(state_path, state)
+        return res
+
+    events = []
+
+    # 1. Gỡ lỗi không dây (adb_wifi) — mọi máy online (thuê hay rảnh)
+    if sec["adb_wifi"]:
+        _, o_aw = _run_sh(sh, "settings get global adb_wifi_enabled 2>/dev/null", 10)
+        if (o_aw or "").strip() == "1":
+            _run_sh(sh, "settings put global adb_wifi_enabled 0", 10)
+            res["adb_wifi_off"] = True
+            if _sec_dedup_allow(dedup_map, sr, "adb_wifi", "", nt):
+                events.append({"t": now_i, "serial": sr, "kind": "adb_wifi"})
+                if rented:
+                    _sec_notify(sh, SEC_MSG_ADB_WIFI)
+                    res["notified"].append("adb_wifi")
+
+    # 2. Nhóm công cụ ADB/Shizuku (`adbtools` + `extra`), áp cả khi cats cũ tắt; `allow` thắng
+    if sec["tools"]:
+        # Mở chặn gói adbtools trong sổ nếu nay đã vào allow
+        if rec:
+            for pk in list(rec.keys()):
+                ent = rec.get(pk) or {}
+                if ent.get("cat") == "adbtools" and _is_protected(pk.lower(), allow):
+                    rec.pop(pk, None)
+                    state_dirty = True
+                    if _PKG_SAFE_RE.fullmatch(pk):
+                        u_act = _unblock_one(sh, pk, ent)
+                        res["tools_unblocked"].append({"pkg": pk, "cat": "adbtools", "action": u_act, "at": now_i})
+
+        c_e, o_e = _run_sh(sh, "pm list packages -e 2>/dev/null || pm list packages 2>/dev/null", 20)
+        if c_e == 0 or o_e:
+            enabled = _parse_pkg_lines(o_e)
+            extra_list = p["extra"]
+            blk_logs = []
+            for pk in enabled:
+                pk_l = pk.lower()
+                if not _PKG_SAFE_RE.fullmatch(pk) or _is_protected(pk_l, allow):
+                    continue
+                is_adbtool = pk_l in ADBTOOLS_PKGS
+                is_extra = any(
+                    pk_l == ep or (ep.endswith(".") and pk_l.startswith(ep)) or pk_l.startswith(ep + ".")
+                    for ep in extra_list
+                )
+                if not (is_adbtool or is_extra):
+                    continue
+                if pk in rec:
+                    continue
+                cat = "adbtools" if is_adbtool else "custom"
+                _run_sh(sh, f"am force-stop {pk} >/dev/null 2>&1", 15)
+                action = _suspend_pkg(sh, pk, dialog_msg=ADBTOOLS_DIALOG_MSG if is_adbtool else BLOCK_DIALOG_MSG)
+                _run_sh(sh, f"appops set {pk} PROJECT_MEDIA ignore >/dev/null 2>&1", 10)
+                item = {"pkg": pk, "cat": cat, "action": action, "at": now_i}
+                res["tools_blocked"].append(item)
+                if sr:
+                    rec[pk] = dict(item)
+                    state_dirty = True
+                blk_logs.append({"ts": now_i, "serial": sr, "label": str(label or ""), **item})
+                if _sec_dedup_allow(dedup_map, sr, "tools", pk_l, nt):
+                    events.append({"t": now_i, "serial": sr, "kind": "tools", "pkg": pk})
+            if block_log_path and blk_logs:
+                _append_jsonl(block_log_path, blk_logs)
+    else:
+        # tools=False → mở chặn các gói adbtools từng khoá
+        if rec:
+            for pk in list(rec.keys()):
+                ent = rec.get(pk) or {}
+                if ent.get("cat") == "adbtools":
+                    blk_now, _, _ = check_package(pk, p)
+                    if not blk_now:
+                        rec.pop(pk, None)
+                        state_dirty = True
+                        if _PKG_SAFE_RE.fullmatch(pk):
+                            u_act = _unblock_one(sh, pk, ent)
+                            res["tools_unblocked"].append({"pkg": pk, "cat": "adbtools", "action": u_act, "at": now_i})
+
+    if state_dirty and state_path and sr:
+        if rec:
+            state[sr] = rec
+        else:
+            state.pop(sr, None)
+        save_block_state(state_path, state)
+
+    # 3. Trợ năng (a11y): block_all | block_tools | off
+    a11y_mode = sec["a11y"]
+    if a11y_mode != "off":
+        _, o_a11y = _run_sh(sh, "settings get secure enabled_accessibility_services 2>/dev/null", 10)
+        raw_a11y = (o_a11y or "").strip()
+        if raw_a11y and raw_a11y.lower() != "null":
+            svcs = [s.strip() for s in raw_a11y.split(":") if s.strip() and s.strip().lower() != "null"]
+            if svcs:
+                sys_pkgs = set()
+                if a11y_mode == "block_all":
+                    _, o_sys = _run_sh(sh, "pm list packages -s 2>/dev/null", 15)
+                    sys_pkgs = {x.lower() for x in _parse_pkg_lines(o_sys)}
+                kept = []
+                removed_pkgs = []
+                for sv in svcs:
+                    if "/" not in sv:
+                        kept.append(sv)
+                        continue
+                    pk_raw = sv.split("/", 1)[0].strip()
+                    pk_l = pk_raw.lower()
+                    if _is_a11y_kept(pk_l, a11y_mode, sys_pkgs, a11y_allow, allow):
+                        kept.append(sv)
+                    else:
+                        if pk_raw and pk_raw not in removed_pkgs:
+                            removed_pkgs.append(pk_raw)
+                if removed_pkgs:
+                    res["a11y_removed"] = list(removed_pkgs)
+                    kept_safe = [s for s in kept if _SVC_SAFE_RE.fullmatch(s)]
+                    if kept_safe:
+                        joined = ":".join(kept_safe)
+                        _run_sh(sh, f'settings put secure enabled_accessibility_services "{joined}"', 10)
+                    else:
+                        _run_sh(sh, 'settings put secure enabled_accessibility_services ""', 10)
+                        _run_sh(sh, "settings put secure accessibility_enabled 0", 10)
+                    fresh_pkgs = [pk for pk in removed_pkgs if _sec_dedup_allow(dedup_map, sr, "a11y", pk.lower(), nt)]
+                    if fresh_pkgs:
+                        events.append({"t": now_i, "serial": sr, "kind": "a11y", "pkgs": fresh_pkgs})
+                        if rented:
+                            _sec_notify(sh, sec_a11y_notify_msg(fresh_pkgs))
+                            res["notified"].append("a11y")
+
+    if events:
+        res["events"] = events
+        if sec_log_path:
+            _append_jsonl(sec_log_path, events)
+
+    return res

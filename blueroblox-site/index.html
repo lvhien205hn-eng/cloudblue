@@ -24830,15 +24830,196 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       #rla .rl-guide-list{display:grid;gap:10px;margin:4px 0 0;padding:0;list-style:none}
       #rla .rl-guide-list li{padding:10px 14px;border-radius:12px;border:1px solid var(--line,rgba(120,150,210,.25));background:rgba(120,150,210,.05);line-height:1.55}
       #rla .rl-guide-list h4{margin:0 0 4px;font-size:14px}
+      #rla{min-width:0;max-width:100%}
+      #rla #rl-gsf-sec-box{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+      #rla #rl-gsf-sec-box > *{max-width:100%;min-width:0;box-sizing:border-box}
+      #rla #rl-gsf-sec-box .tbl{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+      @media (max-width:640px){
+        #rla #rl-gsf-tbl, #rla #rl-gsf-tbl tbody{display:block;width:100%;min-width:0!important}
+        #rla #rl-gsf-sec-box .tbl{border:0;background:none;overflow-x:visible}
+        #rla #rl-gsf-tbl tr{width:auto;max-width:100%;box-sizing:border-box}
+        #rla #rl-gsf-tbl td > *{min-width:0;max-width:100%}
+        #rla #rl-gsf-tbl thead{display:none}
+        #rla #rl-gsf-tbl tr{display:block;margin:0 0 10px;padding:8px 10px;border:1px solid var(--line,rgba(120,150,210,.25));border-radius:12px;background:rgba(120,150,210,.05)}
+        #rla #rl-gsf-tbl td{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:5px 0;border:0;white-space:normal!important;text-align:right}
+        #rla #rl-gsf-tbl td[data-th]::before{content:attr(data-th);flex:0 0 auto;font-size:12px;opacity:.7;text-align:left}
+        #rla #rl-gsf-tbl td[colspan]{display:block;text-align:center}
+      }
     `;
     document.head.appendChild(st);
   })();
   const RL_LAN_RX = /^\d{1,3}(\.\d{1,3}){3}:\d{1,5}$/;
-  /* 17/12r10 · #229: tách subtab 💲 Giá bán & cho thuê (price) riêng ngay sau Tổng quan */
-  const RL_SUBS = ["all", "price", "box", "hosts", "rented", "cfg", "history", "finance", "guide"];
+  /* 17/12r10 · #229: tách subtab 💲 Giá bán & cho thuê (price) riêng ngay sau Tổng quan; #245/#241 thêm subtab 🛡 CH Play & Bảo mật (sec) */
+  const RL_SUBS = ["all", "price", "box", "hosts", "rented", "cfg", "sec", "history", "finance", "guide"];
   const RL_BOX_CHECK = { fixBySr: {}, phantom: [], at: 0 };
   const RL_BOXCHK = {};
   const RL_AUTO = { timer: 0, busy: false, byNode: {}, errByNode: {} };
+  const RLGSF = { map: {}, loaded: false, busy: false, err: "", at: 0 };
+  const rlGsfReady = () => N(SITE && SITE.real_gsf_v) >= 106;
+  const rlSecCfg = () => {
+    const rb = (SITE && SITE.real_block && typeof SITE.real_block === "object") ? SITE.real_block : {};
+    const s = (rb.sec && typeof rb.sec === "object") ? rb.sec : {};
+    const a11y = ["block_all", "block_tools", "off"].includes(s.a11y) ? s.a11y : "block_all";
+    return {
+      on: s.on !== false,
+      adb_wifi: s.adb_wifi !== false,
+      tools: s.tools !== false,
+      a11y,
+      a11y_allow: A(s.a11y_allow).map(x => String(x || "").trim()).filter(Boolean)
+    };
+  };
+  async function rlCopyText(txt, okMsg) {
+    const val = String(txt || "");
+    if (!val) return false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(val);
+        if (okMsg) toast(okMsg);
+        return true;
+      }
+    } catch (e) {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = val; ta.style.cssText = "position:fixed;opacity:0;pointer-events:none";
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      if (ok && okMsg) toast(okMsg);
+      return !!ok;
+    } catch (e) { return false; }
+  }
+  function rlGsfDraw() {
+    const tbody = $i("rl-gsf-tbody"), sumEl = $i("rl-gsf-sum"), warnEl = $i("rl-gsf-warn-slot");
+    if (warnEl) {
+      warnEl.innerHTML = rlGsfReady() ? "" : `<div class="hint" id="rl-gsf-warn" style="color:var(--warn,#d97706);background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.35);border-radius:8px;padding:6px 10px;margin:6px 0">⚠️ Cần chạy SQL v106 trên Supabase trước để lưu danh sách mã GSF đã đăng ký.</div>`;
+    }
+    if (!tbody) return;
+    const dv = A(RS.adm && RS.adm.devices);
+    let nHas = 0, nReg = 0, nUnreg = 0;
+    const rows = dv.map(d => {
+      const inf = rlInfo(d) || {};
+      const gsf = String(inf.gsf || "").trim();
+      const rec = gsf ? RLGSF.map[gsf] : null;
+      const isReg = !!(rec && rec.reg !== false);
+      if (gsf) { nHas++; if (isReg) nReg++; else nUnreg++; }
+      const isRented = !!(d.phone_id || d.status === "rented");
+      const slotTxt = inf.slot ? `${inf.box || "Box"} · khe ${inf.slot}` : (d.node || "");
+      const mdlTxt = mName(d.model_id) || inf.model || d.model_id || "—";
+      const stPill = isRented
+        ? `<span class="pill warn">👤 Đang thuê</span>`
+        : (d.status === "maint"
+          ? `<span class="pill bad">🛠 Bảo trì</span>`
+          : (d.status === "off" ? `<span class="pill">⛔ Tắt</span>` : `<span class="pill ok">✅ Rảnh</span>`));
+      const gsfCell = gsf
+        ? `<span style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap"><code style="font-size:12px">${esc(gsf)}</code><button class="btn ghost sm" type="button" data-gsfcopy="${esc(gsf)}" title="Chép mã GSF" style="padding:2px 6px">📋</button></span>`
+        : `<span class="hint">chưa có mã — mở CH Play 1 lần trên máy</span>`;
+      const regDate = isReg && rec && rec.at ? `<div class="hint" style="font-size:11px">${esc(new Date(rec.at).toLocaleDateString("vi-VN"))}</div>` : "";
+      const regCell = gsf
+        ? `<label style="display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer;white-space:nowrap"><input type="checkbox" class="rl-gsf-reg" data-gsf="${esc(gsf)}"${isReg ? " checked" : ""}> <span>${isReg ? "✅ Đã đăng ký" : "Đã đăng ký"}</span></label>${regDate}`
+        : `<span class="hint">—</span>`;
+      const cleanBtn = `<button class="btn ghost sm" type="button" data-gsfclean="${esc(d.serial || "")}" data-gsfnode="${esc(d.node || "")}"${isRented ? ' disabled title="Máy đang có khách thuê — chỉ làm mới CH Play cho máy đang rảnh"' : ""}>🔄 Làm mới CH Play</button>`;
+      return `<tr data-gsfsr="${esc(d.serial || "")}">
+        <td data-th="Máy"><b>${esc(d.label || d.serial || "?")}</b>${slotTxt ? `<div class="hint">${esc(slotTxt)}</div>` : ""}</td>
+        <td data-th="Mẫu">${esc(mdlTxt)}</td>
+        <td data-th="Trạng thái" style="white-space:nowrap">${stPill}${d.online ? ` <span class="hint">🟢</span>` : ` <span class="hint">⚪</span>`}</td>
+        <td data-th="Mã GSF">${gsfCell}</td>
+        <td data-th="Đăng ký">${regCell}</td>
+        <td data-th="CH Play" style="white-space:nowrap">${cleanBtn}</td>
+      </tr>`;
+    });
+    tbody.innerHTML = rows.length ? rows.join("") : `<tr><td colspan="6" class="hint" style="text-align:center;padding:12px">Chưa có máy thật nào trong kho.</td></tr>`;
+    if (sumEl) {
+      sumEl.innerHTML = `Tổng: <b>${dv.length}</b> máy · Có GSF: <b>${nHas}</b> · ✅ Đã đăng ký: <b>${nReg}</b> · ⏳ Chưa đăng ký: <b>${nUnreg}</b>${RLGSF.err ? ` · <span style="color:var(--bad,#dc2626)">${esc(RLGSF.err)}</span>` : ""}`;
+    }
+    tbody.querySelectorAll("[data-gsfcopy]").forEach(btn => {
+      btn.onclick = () => rlCopyText(btn.dataset.gsfcopy, "📋 Đã chép mã GSF: " + btn.dataset.gsfcopy);
+    });
+    tbody.querySelectorAll("input.rl-gsf-reg").forEach(cb => {
+      cb.onchange = async () => {
+        const gsf = cb.dataset.gsf, reg = !!cb.checked;
+        cb.disabled = true;
+        try {
+          const { data, error } = await sb.rpc("admin_real_gsf_mark", { p_gsf: gsf, p_reg: reg });
+          if (error) throw error;
+          if (reg) {
+            RLGSF.map[gsf] = { gsf, reg: true, at: (data && data.at) || new Date().toISOString() };
+            toast(`✅ Đã đánh dấu đăng ký mã GSF ${gsf}.`);
+          } else {
+            delete RLGSF.map[gsf];
+            toast(`Đã bỏ đánh dấu mã GSF ${gsf}.`);
+          }
+          rlGsfDraw();
+        } catch (er) {
+          cb.checked = !reg;
+          toast("✗ " + errMsg(er), 1);
+        } finally { cb.disabled = false; }
+      };
+    });
+    tbody.querySelectorAll("[data-gsfclean]").forEach(btn => {
+      btn.onclick = async () => {
+        const sr = btn.dataset.gsfclean, nid = btn.dataset.gsfnode || RLK.node;
+        const n = rlkNodeList().find(x => x.id === nid), base = n && nrbNodeBase(n);
+        if (!base) return toast("Chưa biết địa chỉ máy chủ " + (nid || "?"), 1);
+        const orig = btn.textContent;
+        btn.disabled = true; btn.textContent = "⏳ Đang làm mới…";
+        try {
+          const r = await cpapiCall("admin/real-act", { method: "POST", json: { serial: sr, act: "gsfclean" }, base });
+          toast(r && r.gsf ? `🔄 Đã làm mới CH Play (${sr}) · GSF: ${r.gsf}` : `🔄 Đã làm mới CH Play (${sr}).`);
+          if (r && r.gsf) {
+            const dev = dv.find(x => x.serial === sr);
+            if (dev) {
+              const inf = rlInfo(dev) || {};
+              inf.gsf = r.gsf; inf.gsf_at = new Date().toISOString();
+              dev.info = JSON.stringify(inf);
+              rlGsfDraw();
+            }
+          }
+        } catch (er) {
+          toast("✗ " + String((er && er.message) || er), 1);
+        } finally { btn.disabled = false; btn.textContent = orig; }
+      };
+    });
+  }
+  async function rlGsfLoad(force) {
+    if (!isAdmin() || RLGSF.busy) return;
+    if (!force && RLGSF.loaded && Date.now() - RLGSF.at < 30000) { rlGsfDraw(); return; }
+    RLGSF.busy = true; RLGSF.err = "";
+    try {
+      const { data, error } = await sb.rpc("admin_real_gsf_list");
+      if (error) {
+        const msg = String(error.message || "");
+        if (!/admin_real_gsf_list|schema cache|Could not find|does not exist/i.test(msg)) RLGSF.err = errMsg(error);
+      } else {
+        const mp = {};
+        A(data).forEach(r => { if (r && r.gsf && r.reg !== false) mp[String(r.gsf)] = r; });
+        RLGSF.map = mp; RLGSF.loaded = true; RLGSF.at = Date.now();
+      }
+    } catch (er) { RLGSF.err = errMsg(er); }
+    finally { RLGSF.busy = false; rlGsfDraw(); }
+  }
+  function rlSecEventsHtml(dv) {
+    const evs = [];
+    for (const d of A(dv)) {
+      const inf = rlInfo(d) || {};
+      const slotTxt = inf.slot ? `${inf.box || "Box"} · khe ${inf.slot}` : (d.node || "");
+      const lbl = d.label || d.serial || "?";
+      for (const e of A(inf.sec)) {
+        if (!e || typeof e !== "object" || !e.kind) continue;
+        const ts = typeof e.t === "number" ? (e.t > 1e12 ? e.t : e.t * 1000) : Date.parse(e.t || 0);
+        evs.push({ ...e, _ts: isFinite(ts) ? ts : 0, _lbl: lbl, _slot: slotTxt });
+      }
+    }
+    evs.sort((a, b) => b._ts - a._ts);
+    const kindLbl = k => k === "adb_wifi" ? "📡 Tắt Gỡ lỗi không dây" : (k === "tools" ? "🚫 Khoá công cụ ADB" : (k === "a11y" ? "♿ Tắt Trợ năng lạ" : esc(k)));
+    if (!evs.length) return `<div class="hint" style="padding:10px 0">Chưa có sự kiện bảo mật nào gần đây (đọc từ <code>real_devices.info.sec</code>).</div>`;
+    return `<div class="tbl" style="margin-top:6px;overflow-x:auto;max-width:100%"><table><thead><tr><th>Thời gian</th><th>Máy</th><th>Sự kiện</th><th>Chi tiết</th></tr></thead><tbody>${evs.slice(0, 30).map(e => {
+      const tStr = e._ts ? new Date(e._ts).toLocaleString("vi-VN") : "—";
+      const det = e.kind === "a11y"
+        ? A(e.pkgs).map(p => `<code>${esc(p)}</code>`).join(", ") || "—"
+        : (e.pkg ? `<code>${esc(e.pkg)}</code>` : (e.kind === "adb_wifi" ? "adb_wifi_enabled → 0" : "—"));
+      return `<tr><td style="white-space:nowrap">${esc(tStr)}</td><td><b>${esc(e._lbl)}</b>${e._slot ? ` <span class="hint">(${esc(e._slot)})</span>` : ""}</td><td style="white-space:nowrap">${kindLbl(e.kind)}</td><td>${det}</td></tr>`;
+    }).join("")}</tbody></table></div>`;
+  }
   let RL_SUB = "all";
   try { RL_SUB = localStorage.getItem("adm_sub_real") || "all"; } catch (e) {}
   if (!RL_SUBS.includes(RL_SUB)) RL_SUB = "all";
@@ -25142,6 +25323,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     showSec("rl-sec-perf", RL_SUB === "cfg");
     showSec("rl-block-box", RL_SUB === "cfg");
     showSec("rl-compat-box", RL_SUB === "cfg");
+    showSec("rl-gsf-sec-box", RL_SUB === "sec");
     showSec("rl-sec-hist", RL_SUB === "history");
     showSec("rla-fin-wrap", RL_SUB === "finance");
     showSec("rl-sec-guide", RL_SUB === "guide");
@@ -25151,6 +25333,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     }
     if (pf) pf.hidden = (RL_SUB !== "hosts");
     if (pr) pr.hidden = (RL_SUB !== "rented");
+    if (RL_SUB === "sec") rlGsfLoad(false);
     if (RL_SUB === "history") rlHistLoad(false);
     if (RL_SUB === "finance") { rlRevLoad(false); rlElecDraw(); }
     rlAutoPollSync();
@@ -25702,6 +25885,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <button type="button" role="tab" data-rlsub="hosts" class="${RL_SUB === "hosts" ? "on" : ""}" aria-selected="${RL_SUB === "hosts"}">🗄️ Kho máy <span class="hint">(${freeCntAll})</span></button>
         <button type="button" role="tab" data-rlsub="rented" class="${RL_SUB === "rented" ? "on" : ""}" aria-selected="${RL_SUB === "rented"}">👤 Máy khách thuê <span class="hint">(${rentCntAll})</span></button>
         <button type="button" role="tab" data-rlsub="cfg" class="${RL_SUB === "cfg" ? "on" : ""}" aria-selected="${RL_SUB === "cfg"}">⛔ Chặn app &amp; hiệu năng</button>
+        <button type="button" role="tab" data-rlsub="sec" class="${RL_SUB === "sec" ? "on" : ""}" aria-selected="${RL_SUB === "sec"}">🛡 CH Play &amp; Bảo mật</button>
         <button type="button" role="tab" data-rlsub="history" class="${RL_SUB === "history" ? "on" : ""}" aria-selected="${RL_SUB === "history"}">📜 Lịch sử <span class="hint" id="rl-cnt-hist">${RLHIST.at ? `(${RLHIST.rows.length})` : ""}</span></button>
         <button type="button" role="tab" data-rlsub="finance" class="${RL_SUB === "finance" ? "on" : ""}" aria-selected="${RL_SUB === "finance"}">💰 Tiền thu &amp; ⚡ Điện</button>
         <button type="button" role="tab" data-rlsub="guide" class="${RL_SUB === "guide" ? "on" : ""}" aria-selected="${RL_SUB === "guide"}">📘 Hướng dẫn</button>
@@ -26138,7 +26322,64 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
               <button class="btn ghost sm" type="button" id="rl-compat-def">↩ Mặc định</button>
               <span class="hint" id="rl-compat-msg" style="margin:0"></span>
             </div>
-          </div>`;
+          </div>
+          ${(() => {
+            const sc = rlSecCfg();
+            return `<div class="gpubox" id="rl-gsf-sec-box" style="margin-top:10px;max-width:100%;box-sizing:border-box;overflow-x:hidden">
+              <div class="gph">
+                <h3 style="margin:0">🛡 CH Play &amp; Bảo mật (chỉ Máy thật)</h3>
+                <button class="btn ghost sm" type="button" id="rl-gsf-reload">⟳ Tải lại</button>
+              </div>
+              <div id="rl-gsf-warn-slot"></div>
+              <div style="margin:8px 0;padding:10px 12px;border:1px solid var(--line,rgba(120,150,210,.25));border-radius:10px;background:rgba(120,150,210,.05)">
+                <b style="display:block;margin-bottom:6px">📋 Đăng ký mã GSF — hết báo "Thiết bị này chưa được Play Protect chứng nhận"</b>
+                <div class="hint" style="line-height:1.55">
+                  ① Bấm <b>"📋 Chép mã chưa đăng ký"</b>.<br>
+                  ② Bấm <b>"Mở trang đăng ký Google"</b>, đăng nhập Gmail của shop, dán từng mã rồi bấm <b>Đăng ký</b> (tối đa 100 máy / Gmail).<br>
+                  ③ Tick <b>"✅ Đã đăng ký"</b> cho các máy vừa đăng ký rồi bấm <b>"🔄 Làm mới CH Play"</b> cho máy đang rảnh (Google cần vài phút đến vài giờ để cập nhật).
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+                  <button class="btn sm" type="button" id="rl-gsf-copy-unreg">📋 Chép mã chưa đăng ký</button>
+                  <a class="btn ghost sm" id="rl-gsf-open-google" href="https://www.google.com/android/uncertified" target="_blank" rel="noopener noreferrer">🌐 Mở trang đăng ký Google</a>
+                  <span class="hint" id="rl-gsf-sum" style="margin:0"></span>
+                </div>
+              </div>
+              <div class="tbl" style="overflow-x:auto;max-width:100%"><table id="rl-gsf-tbl"><thead><tr><th>Nhãn / Box-khe</th><th>Mẫu</th><th>Trạng thái</th><th>Mã GSF</th><th>Đã đăng ký</th><th>CH Play</th></tr></thead><tbody id="rl-gsf-tbody"></tbody></table></div>
+
+              <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line,rgba(120,150,210,.25))">
+                <div class="gph" style="margin-bottom:6px">
+                  <h3 style="margin:0">🔒 Chặn Gỡ lỗi không dây · Công cụ ADB · Trợ năng lạ</h3>
+                  <label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;margin:0"><input type="checkbox" id="rl-sec-on"${sc.on ? " checked" : ""}> Bật bảo mật</label>
+                </div>
+                <div class="hint">Áp dụng cho máy thật online (không đụng đường điều khiển USB / LAN 5555 của hệ thống). Chặn công cụ ADB/Shizuku/DroidRun kể cả khi bộ lọc nội dung tắt; danh sách <code>allow</code> của admin vẫn thắng.</div>
+                <div style="display:flex;gap:14px;flex-wrap:wrap;margin:8px 0">
+                  <label style="margin:0"><input type="checkbox" id="rl-sec-adbwifi"${sc.adb_wifi ? " checked" : ""}> 📡 Tự tắt Gỡ lỗi không dây (<code>adb_wifi_enabled</code>)</label>
+                  <label style="margin:0"><input type="checkbox" id="rl-sec-tools"${sc.tools ? " checked" : ""}> 🚫 Khoá công cụ ADB / Shizuku / DroidRun + chặn quay màn hình</label>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:8px 0;align-items:start">
+                  <label style="margin:0;min-width:0;max-width:100%">♿ Dịch vụ Trợ năng (Accessibility)
+                    <select id="rl-sec-a11y" class="in" style="margin-top:4px;width:100%;max-width:100%;box-sizing:border-box">
+                      <option value="block_all"${sc.a11y === "block_all" ? " selected" : ""}>Chặn mọi app lạ</option>
+                      <option value="block_tools"${sc.a11y === "block_tools" ? " selected" : ""}>Chỉ chặn công cụ ADB</option>
+                      <option value="off"${sc.a11y === "off" ? " selected" : ""}>Không chặn</option>
+                    </select>
+                  </label>
+                  <label style="margin:0;min-width:0;max-width:100%">Cho phép Trợ năng riêng (mỗi dòng 1 gói — <code>a11y_allow</code>)
+                    <textarea id="rl-sec-a11y-allow" class="in" rows="3" style="margin-top:4px;width:100%;max-width:100%;box-sizing:border-box" placeholder="com.example.trusted_a11y">${esc(sc.a11y_allow.join("\n"))}</textarea>
+                  </label>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                  <button class="btn sm" type="button" id="rl-sec-save">💾 Lưu cài đặt bảo mật</button>
+                  <span class="hint" id="rl-sec-msg" style="margin:0"></span>
+                </div>
+              </div>
+
+              <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line,rgba(120,150,210,.25))">
+                <h3 style="margin:0 0 6px">📜 Sự kiện bảo mật gần nhất</h3>
+                <div id="rl-sec-events">${rlSecEventsHtml(dv)}</div>
+              </div>
+            </div>`;
+          })()}`;
         })()}`;
       })()}
       ${rlGuideHtml()}`;
@@ -26212,6 +26453,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       const splitLines = id => String(($i(id) && $i(id).value) || "").split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean);
       const mode = ($i("rl-blk-m-pick") && $i("rl-blk-m-pick").checked) ? "pick" : "all";
       const devices = [...document.querySelectorAll("#rl-blk-devs input.rl-blk-dev:checked")].map(el => String(el.value || "").trim()).filter(Boolean);
+      const prevSec = (SITE && SITE.real_block && typeof SITE.real_block === "object" && SITE.real_block.sec && typeof SITE.real_block.sec === "object")
+        ? SITE.real_block.sec : undefined;
       const val = {
         on: !!($i("rl-blk-on") && $i("rl-blk-on").checked),
         mode,
@@ -26223,11 +26466,36 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         },
         extra: splitLines("rl-blk-extra"),
         allow: splitLines("rl-blk-allow"),
-        dns: String(($i("rl-blk-dns") && $i("rl-blk-dns").value) || "").trim().slice(0, 120)
+        dns: String(($i("rl-blk-dns") && $i("rl-blk-dns").value) || "").trim().slice(0, 120),
+        ...(prevSec ? { sec: prevSec } : {})
       };
       await saveSettings({ real_block: val }, $i("rl-blk-save"), val.on ? "🚫 Đã lưu & BẬT chặn ứng dụng Máy thật." : "Đã lưu (đang TẮT chặn ứng dụng).");
       if (typeof fillSiteRealBlock === "function") fillSiteRealBlock();
       if ($i("rl-blk-msg")) $i("rl-blk-msg").textContent = "✓ Đã lưu lúc " + new Date().toLocaleTimeString("vi-VN");
+    };
+    // [máy thật] #245 + #241: wire khung 🛡 CH Play & Bảo mật
+    rlGsfDraw();
+    if ($i("rl-gsf-reload")) $i("rl-gsf-reload").onclick = () => busy($i("rl-gsf-reload"), async () => { await admLoad(); await rlGsfLoad(true); });
+    if ($i("rl-gsf-copy-unreg")) $i("rl-gsf-copy-unreg").onclick = async () => {
+      const unreg = [...new Set(dv.map(d => String((rlInfo(d) || {}).gsf || "").trim()).filter(g => g && !(RLGSF.map[g] && RLGSF.map[g].reg !== false)))];
+      if (!unreg.length) return toast("Không có mã GSF chưa đăng ký nào để chép.");
+      await rlCopyText(unreg.join("\n"), `📋 Đã chép ${unreg.length} mã GSF chưa đăng ký.`);
+    };
+    if ($i("rl-sec-save")) $i("rl-sec-save").onclick = async () => {
+      const splitLines = id => String(($i(id) && $i(id).value) || "").split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean);
+      const a11yVal = String(($i("rl-sec-a11y") && $i("rl-sec-a11y").value) || "block_all");
+      const sec = {
+        on: !!($i("rl-sec-on") && $i("rl-sec-on").checked),
+        adb_wifi: !!($i("rl-sec-adbwifi") && $i("rl-sec-adbwifi").checked),
+        tools: !!($i("rl-sec-tools") && $i("rl-sec-tools").checked),
+        a11y: ["block_all", "block_tools", "off"].includes(a11yVal) ? a11yVal : "block_all",
+        a11y_allow: splitLines("rl-sec-a11y-allow")
+      };
+      const prevRb = (SITE && SITE.real_block && typeof SITE.real_block === "object")
+        ? SITE.real_block
+        : { on: true, mode: "all", devices: [], cats: { shop: true, social: true, gamble: true }, extra: [], allow: [], dns: "" };
+      await saveSettings({ real_block: { ...prevRb, sec } }, $i("rl-sec-save"), "🛡 Đã lưu cài đặt bảo mật Máy thật.");
+      if ($i("rl-sec-msg")) $i("rl-sec-msg").textContent = "✓ Đã lưu lúc " + new Date().toLocaleTimeString("vi-VN");
     };
     const boxPanel = $i("rl-box-panel");
     if (boxPanel) {

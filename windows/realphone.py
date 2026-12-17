@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121702
+# cb-gen: 2026121721
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -14,6 +14,7 @@ Ràng buộc an toàn:
 
 import base64
 import hashlib
+import json
 import os
 import re
 import shlex
@@ -25,6 +26,7 @@ import time
 
 LAUNCHER_PKG = "vn.cloudblue.launcher"
 LAUNCHER_HOME = "vn.cloudblue.launcher/.Home"
+GSFID_PKG = "vn.cloudblue.gsfid"
 # 08/12 (Claude): KHOÁ MÀN CHÍNH — khách không được thoát ra màn chính gốc của máy (Samsung One UI / TouchWiz…).
 # Chỉ tắt (pm disable-user, đảo được) khi CloudBlue Home đã cài + bật; tắt xong mà màn chính không về CloudBlue → bật lại ngay (an toàn).
 # 14/12f · #153: Android 10+ (SDK >= 29: Galaxy S10 Android 12, Ulefone Armor Android 12–14…) — nút Đa nhiệm (Recents / Quickstep /
@@ -130,6 +132,7 @@ NEVER_TOUCH = KEEP_VISIBLE | {
     "com.topjohnwu.magisk",
     "vn.cloudblue.launcher",
     "vn.cloudblue.realguard",
+    "vn.cloudblue.gsfid",
     "com.android.permissioncontroller",
     "com.google.android.permissioncontroller",
     "com.google.android.packageinstaller",
@@ -225,14 +228,19 @@ SAMSUNG_BLOAT = {
     "com.sec.android.soagent",
 }
 
-# Các gói cần `pm clear` khi xoá sạch mềm
+# Các gói cần `pm clear` khi xoá sạch mềm (#245: KHÔNG xoá com.google.android.gsf để giữ cố định mã GSF đã đăng ký Google)
 CLEAR_PKGS = (
     "com.android.chrome",
     "com.android.vending",
     "com.google.android.gms",
-    "com.google.android.gsf",
     "com.sec.android.app.sbrowser",
 )
+
+GSF_BROADCAST_CMD = "am broadcast -f 0x10000020 -a vn.cloudblue.gsfid.GET -n vn.cloudblue.gsfid/.Gsf"
+_GSF_BCAST_RE = re.compile(r'result=1,\s*data="(\d{6,25})"')
+GSF_QUERY_CMD = "content query --uri content://com.google.android.gsf.gservices --where \"name='android_id'\""
+_GSF_VAL_RE = re.compile(r"value=(\d{6,25})")
+_PKG_VC_RE = re.compile(r"\bversionCode=(\d+)\b")
 
 # Thư mục chuẩn trên /sdcard cần giữ / tạo lại sau khi dọn
 STANDARD_SDCARD_DIRS = (
@@ -334,6 +342,61 @@ _WIFI_SEC_RE = re.compile(
 # ---------------------------------------------------------------------------
 # Hàm thuần (KHÔNG gọi sh)
 # ---------------------------------------------------------------------------
+
+def parse_gsf_id(out: str) -> str:
+    """#245: Trích mã GSF ID (chuỗi số thập phân 6–25 chữ số) từ output `content query` GSF gservices. Không có → ''."""
+    m = _GSF_VAL_RE.search(str(out or ""))
+    return m.group(1) if m else ""
+
+
+def parse_gsf_broadcast(out: str) -> str:
+    """#245/#247: Trích mã GSF ID từ output `am broadcast -a vn.cloudblue.gsfid.GET -n vn.cloudblue.gsfid/.Gsf`. Không có → ''."""
+    m = _GSF_BCAST_RE.search(str(out or ""))
+    return m.group(1) if m else ""
+
+
+def parse_pkg_version_code(out: str) -> int:
+    """Trích `versionCode` (int) từ output `dumpsys package <pkg>`. Không có → 0."""
+    m = _PKG_VC_RE.search(str(out or ""))
+    try:
+        return int(m.group(1)) if m else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _call_sh_out(sh, cmd: str, timeout: int = 20) -> str:
+    try:
+        res = sh(cmd, timeout=timeout)
+    except TypeError:
+        try:
+            res = sh(cmd, timeout)
+        except TypeError:
+            res = sh(cmd)
+    if isinstance(res, tuple):
+        return str(res[1] if len(res) > 1 else "")
+    return str(res or "")
+
+
+def read_gsf(sh) -> str:
+    """#245/#247: Đọc mã GSF ID phía máy thật theo thứ tự:
+    (a) `am broadcast -a vn.cloudblue.gsfid.GET -n vn.cloudblue.gsfid/.Gsf` → parse `result=1, data="(\\d{6,25})"`;
+    (b) dự phòng lệnh `content query` cũ (máy có root / shell có quyền).
+    Trả chuỗi số thập phân (6–25 chữ số) hoặc '' nếu chưa có."""
+    if not callable(sh):
+        return ""
+    try:
+        out_b = _call_sh_out(sh, GSF_BROADCAST_CMD, timeout=20)
+    except Exception:
+        out_b = ""
+    val = parse_gsf_broadcast(out_b)
+    if val:
+        return val
+    try:
+        out_q = _call_sh_out(sh, GSF_QUERY_CMD, timeout=20)
+    except Exception:
+        out_q = ""
+    return parse_gsf_id(out_q)
+
 
 def is_never_touch(pkg: str) -> bool:
     """True nếu gói thuộc danh sách tuyệt đối không tắt / không gỡ."""
@@ -1670,6 +1733,7 @@ def build_zygisk_denylist_cmds(hide_pkgs=(), unhide_pkgs=(), pif_installed: bool
         "com.topjohnwu.magisk",
         LAUNCHER_PKG,
         "vn.cloudblue.realguard",
+        GSFID_PKG,
         "vn.cloudblue.xoay",
         "com.google.android.gms",
         "com.android.vending",
@@ -3495,6 +3559,43 @@ class Dev:
             self.launcher_cfg()                       # 09/12 (chủ 04:48 "chưa có ảnh nền"): ảnh nền CloudBlue ngay sau khi cài
         return ok
 
+    def ensure_gsfid(self, gsfid_apk=None, min_code=None) -> bool:
+        """#245/#247: Cài hoặc nâng cấp app trợ giúp đọc mã GSF (vn.cloudblue.gsfid) nếu máy chưa có
+        hoặc versionCode đang cài thấp hơn bản trên máy chủ (dùng self.install → `adb install -r`)."""
+        want_code = 0
+        if min_code is not None:
+            try:
+                want_code = int(min_code)
+            except (TypeError, ValueError):
+                want_code = 0
+        elif gsfid_apk:
+            try:
+                jp = os.path.join(os.path.dirname(os.path.abspath(str(gsfid_apk))), "cbgsfid.json")
+                with open(jp, encoding="utf-8") as fh:
+                    meta = json.load(fh)
+                if isinstance(meta, dict):
+                    want_code = int(meta.get("code") or 0)
+            except Exception:
+                want_code = 0
+        _, out_all = self._sh("pm list packages")
+        installed = GSFID_PKG in parse_pkgs(out_all)
+        if installed:
+            if want_code <= 0:
+                return True
+            _, out_dp = self._sh(f"dumpsys package {GSFID_PKG}", timeout=15)
+            cur_code = parse_pkg_version_code(out_dp)
+            if cur_code >= want_code:
+                return True
+        if not (gsfid_apk and self.install):
+            return installed
+        self._sh("settings put global verifier_verify_adb_installs 0")
+        self._sh("settings put global package_verifier_enable 0")
+        _, out = self.install(gsfid_apk)
+        _, out_after = self._sh("pm list packages")
+        ok = GSFID_PKG in parse_pkgs(out_after)
+        self.log(f"[realphone] cài {GSFID_PKG}: {'xong' if ok else 'lỗi ' + str(out).strip()[:120]}")
+        return ok
+
     def launcher_cfg(self):
         """CloudBlue Home: tiếng Việt + nền « Ảnh CloudBlue » (cb_bg 0; mặc định của app là hình nền máy = ảnh Samsung)."""
         self._sh(f"am broadcast -a vn.cloudblue.launcher.CFG -n '{LAUNCHER_PKG}/.Home$Cfg' --es cb_lang vi --ei cb_bg 0")
@@ -3896,7 +3997,7 @@ class Dev:
             done.append("install_sources:" + str(len(present_src)))
         return done
 
-    def prep(self, launcher_apk=None, files_apk=None, sai_apk=None) -> dict:
+    def prep(self, launcher_apk=None, files_apk=None, sai_apk=None, gsfid_apk=None) -> dict:
         """Chuẩn bị máy cho thuê (chạy lại nhiều lần vô hại)."""
         lock = self._get_lock()
 
@@ -3914,13 +4015,13 @@ class Dev:
         self._sh("wm user-rotation lock 0 >/dev/null 2>&1")
         self._sh("settings put secure show_ime_with_hard_keyboard 1")
 
-        # 1b. 05/12 (Claude): khách / lần trước lỡ tắt Chrome, CH Play, bộ cài APK hay màn chính CloudBlue → bật lại + cấp quyền cài APK
+        # 1b. 05/12 (Claude): khách / lần trước lỡ tắt Chrome, CH Play, bộ cài APK, CloudBlue GSF hay màn chính CloudBlue → bật lại + cấp quyền cài APK
         _, out_d0 = self._sh("pm list packages -d")
-        for pkg in sorted((KEEP_VISIBLE | {LAUNCHER_PKG}) & set(parse_pkgs(out_d0))):
+        for pkg in sorted((KEEP_VISIBLE | {LAUNCHER_PKG, GSFID_PKG}) & set(parse_pkgs(out_d0))):
             self._sh(f"pm enable {pkg}")
         self.ensure_apk_installer(files_apk=files_apk, sai_apk=sai_apk)
 
-        # 2. Launcher CloudBlue
+        # 2. Launcher CloudBlue + app trợ giúp đọc GSF (vn.cloudblue.gsfid)
         _, out_all = self._sh("pm list packages")
         all_pkgs = parse_pkgs(out_all)
         if LAUNCHER_PKG not in all_pkgs and launcher_apk and self.install:
@@ -3928,6 +4029,9 @@ class Dev:
                 all_pkgs.append(LAUNCHER_PKG)
             else:
                 self.log("[realphone] cài launcher thất bại")
+        if gsfid_apk and self.install:
+            if self.ensure_gsfid(gsfid_apk=gsfid_apk) and GSFID_PKG not in all_pkgs:
+                all_pkgs.append(GSFID_PKG)
 
         self._sh(f"cmd package set-home-activity {LAUNCHER_HOME}")
         if LAUNCHER_PKG in all_pkgs:
@@ -4205,13 +4309,18 @@ class Dev:
         self._sh("input keyevent 3")
         return removed
 
+    def read_gsf_id(self) -> str:
+        """#245/#247: Đọc mã GSF ID hiện tại (chỉ đọc) qua read_gsf (broadcast vn.cloudblue.gsfid rồi dự phòng content query)."""
+        return read_gsf(self._sh)
+
     def soft_wipe(self, baseline, keep=(), shop_ssid=None, allow_reboot: bool = True) -> dict:
-        """Xoá sạch mềm dữ liệu khách (KHÔNG factory reset). Trả `{removed, need_reboot, issues}`."""
+        """Xoá sạch mềm dữ liệu khách (KHÔNG factory reset). Trả `{removed, need_reboot, issues, gsf}`."""
         root_mode = self._root_mode()
         rooted = bool(root_mode)
         removed = []
         issues = []
         need_reboot = False
+        gsf_before = self.read_gsf_id()
 
         # 1. Force-stop + gỡ app khách tự cài
         _, out_third = self._sh("pm list packages -3")
@@ -4258,7 +4367,7 @@ class Dev:
                     if parse_accounts(acc_out3) > 0:
                         issues.append("còn tài khoản — cần admin xoá tay")
 
-        # 3. pm clear Chrome, CH Play, GMS, GSF, Samsung Internet (nếu có) + xoá clipboard tạm
+        # 3. pm clear Chrome, CH Play, GMS, Samsung Internet (nếu có; #245 giữ nguyên GSF) + xoá clipboard tạm
         for pkg in CLEAR_PKGS:
             if pkg in all_pkgs:
                 code, out = self._sh(f"pm clear {pkg}")
@@ -4338,8 +4447,11 @@ class Dev:
             if not ok_mg and mg_err:
                 issues.append(mg_err)
 
-        # 7. Chạy lại prep() (màn chính, tắt lại app bị bật)
+        # 7. Chạy lại prep() (màn chính, tắt lại app bị bật) + kiểm GSF không đổi (#245)
         self.prep()
+        gsf_after = self.read_gsf_id()
+        if gsf_before and gsf_after and gsf_after != gsf_before:
+            issues.append("mã GSF đổi — cần đăng ký lại")
 
         # 8. Khởi động lại nếu cần (S10 dùng reboot recovery để giữ root; dừng framework rồi xoá lại DB tài khoản tránh system_server ghi ngược lúc tắt)
         # 15/12d · #190: Máy CHƯA root đang chạy thuần LAN (allow_reboot=False) không tự reboot vì sẽ đóng cổng ADB 5555 làm mất kết nối
@@ -4361,9 +4473,10 @@ class Dev:
             "removed": removed,
             "need_reboot": need_reboot,
             "issues": issues,
+            "gsf": gsf_after or gsf_before,
         }
 
-    def fix_issues(self, issues, launcher_apk=None, files_apk=None, sai_apk=None) -> list:
+    def fix_issues(self, issues, launcher_apk=None, files_apk=None, sai_apk=None, gsfid_apk=None) -> list:
         """09/12: tự sửa các lỗi « Kiểm & Sẵn sàng » mà công cụ sửa được (issue_fix(...)["auto"]). KHÔNG gỡ app / xoá tài khoản /
         phá mã khoá. Trả danh sách việc đã làm."""
         txt = "\n".join(str(x) for x in (issues or ()))
@@ -4422,6 +4535,8 @@ class Dev:
                         + (f" (không tắt được {len(h['failed'])})" if h["failed"] else ""))
         self._sh("settings put secure show_ime_with_hard_keyboard 1")
         self.ensure_apk_installer(files_apk=files_apk, sai_apk=sai_apk)
+        if gsfid_apk and self.install:
+            self.ensure_gsfid(gsfid_apk=gsfid_apk)
         return done
 
     def verify(self, baseline, keep=()) -> dict:
