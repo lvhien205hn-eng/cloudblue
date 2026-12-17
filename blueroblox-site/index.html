@@ -23798,7 +23798,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       const age = r.age != null && isFinite(+r.age) ? Math.floor(+r.age) : 0;
       const stale = age > 120 ? ` <span class="hint">(dữ liệu cũ ${age}s — daemon có thể đang tắt)</span>` : "";
       if (r.ready_to_switch) {
-        return `<div class="rl-auto-bar ok" data-noi18n><span>${hostTag}: ✅ Đã mở LAN xong ${N(r.armed_n)}/${N(r.want_n)} máy — bấm đúp nút OTG (KHÔNG bấm nút nguồn) để box về LAN.${stale}</span></div>`;
+        return `<div class="rl-auto-bar ok" data-noi18n><span>${hostTag}: ✅ Đã mở LAN xong ${N(r.armed_n)}/${N(r.want_n)} máy — bấm ĐÚP thật nhanh nút nguồn trên box (2 lần liền, không giữ) để box về LAN.${stale}</span></div>`;
       }
       if (r.mode === "usb") {
         return `<div class="rl-auto-bar warn" data-noi18n><span>${hostTag}: 🔌 Box đang ở chế độ USB — đang tự mở LAN ${N(r.armed_n)}/${N(r.want_n)} máy (thường 10–20 giây)… ĐỪNG bấm OTG.${stale}</span></div>`;
@@ -23806,7 +23806,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       const onLan = r.mode === "lan" || (r.mode === "mixed" && N(r.usb_n) < 3);
       if (onLan && A(r.missing).length) {
         const slots = A(r.missing).map(x => x.slot).join(", ");
-        return `<div class="rl-auto-bar bad" data-noi18n><span>${hostTag}: ⚠️ Khe ${esc(slots)} không thấy trên LAN → bấm đúp OTG (KHÔNG bấm nút nguồn; cáp USB box phải cắm vào máy chủ), chờ báo ✅ rồi bấm đúp lại.${stale}</span></div>`;
+        return `<div class="rl-auto-bar bad" data-noi18n><span>${hostTag}: ⚠️ Khe ${esc(slots)} không thấy trên LAN → bấm ĐÚP thật nhanh nút nguồn trên box (2 lần liền, không giữ; cáp USB box phải cắm vào máy chủ) → chờ ✅ → bấm ĐÚP nhanh lần nữa.${stale}</span></div>`;
       }
       if (onLan) {
         return `<div class="rl-auto-bar ok"><span>${hostTag}: ✅ Box chạy LAN đủ ${N(r.lan_n)} máy.${stale}</span></div>`;
@@ -23815,7 +23815,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         return `<div class="rl-auto-bar warn"><span>${hostTag}: 🔄 Box đang chuyển chế độ (USB: ${N(r.usb_n)} · LAN: ${N(r.lan_n)}).${stale}</span></div>`;
       }
       if (r.mode === "none") {
-        return `<div class="rl-auto-bar bad" data-noi18n><span>${hostTag}: ❌ Máy chủ không thấy bo nào (không USB, không LAN) — box vừa mất điện / khởi động lại, hoặc cáp USB box không cắm vào máy chủ. Cách cứu: cắm cáp USB box vào máy chủ → bấm đúp nút OTG (KHÔNG bấm nút nguồn) → chờ ✅ → bấm đúp OTG lần nữa.${stale}</span></div>`;
+        return `<div class="rl-auto-bar bad" data-noi18n><span>${hostTag}: ❌ Máy chủ không thấy bo nào (không USB, không LAN) — box vừa mất điện / khởi động lại, hoặc cáp USB box không cắm vào máy chủ. Cách cứu: cắm cáp USB box vào máy chủ → bấm ĐÚP thật nhanh nút nguồn trên box (2 lần liền, không giữ) → chờ ✅ → bấm ĐÚP nhanh lần nữa.${stale}</span></div>`;
       }
       return `<div class="rl-auto-bar muted"><span>${hostTag}: Máy chủ chưa có bản 17/12r9 hoặc chưa thấy máy nào kết nối.${stale}</span></div>`;
     }).join("")}</div>`;
@@ -23906,7 +23906,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const offDevs = dv.filter(x => !x.online);
     const offRows = offDevs.map(x => {
       const inf = rlInfo(x) || {};
-      const fix = (x.serial && RL_BOX_CHECK.fixBySr[x.serial]) || inf.fix || "bấm đúp OTG → chờ tin ✅ → bấm đúp lại";
+      const fix = (x.serial && RL_BOX_CHECK.fixBySr[x.serial]) || inf.fix || "bấm ĐÚP nhanh nút nguồn → chờ tin ✅ → bấm ĐÚP nhanh lần nữa";
       const stTag = isRented(x) ? '<span class="pill bad">Đang thuê</span>' : x.status === "ready" ? '<span class="pill warn">Sẵn sàng</span>' : `<span class="pill">${esc(x.status || "?")}</span>`;
       return `<tr><td><b>${esc(x.label || "(không tên)")}</b> ${stTag}</td><td>${esc(rlVnTime(x.last_seen))}</td><td style="white-space:normal">${esc(fix)}</td></tr>`;
     }).join("");
@@ -23981,8 +23981,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     return `<div class="gpubox" id="rl-sec-guide" hidden>
       <div class="gph"><h3 style="margin:0">📘 Hướng dẫn vận hành Máy thật &amp; Box P30</h3></div>
       <ol class="rl-guide-list">
-        <li><h4>1. Box P30 hoạt động thế nào</h4><div>Mỗi bo trong box chỉ có <b>1 cổng kết nối</b>: box chuyển cổng sang máy chủ (chế độ <b>USB</b>) <b>HOẶC</b> sang mạng <b>LAN</b>. Không chạy USB và LAN cùng lúc được. <b>Bấm đúp nút OTG</b> trên mặt box để đổi chế độ giữa USB và LAN.</div></li>
-        <li><h4>2. Khi khe báo đỏ / mất LAN (sau mất điện, khởi động lại box)</h4><div>Giữ cáp USB của box đang cắm vào máy chủ → <b>bấm đúp nút OTG</b> (chuyển sang USB) → chờ tin báo <b>✅ "đã mở LAN xong"</b> (khoảng 1 phút, trên Telegram hoặc banner phía trên) → <b>bấm đúp nút OTG lần nữa</b> để đưa box về LAN. <b>Không bấm về LAN sớm</b> trước khi có tin ✅.</div></li>
+        <li><h4>1. Box P30 hoạt động thế nào</h4><div>Mỗi bo trong box chỉ có <b>1 cổng kết nối</b>: box chuyển cổng sang máy chủ (chế độ <b>USB</b>) <b>HOẶC</b> sang mạng <b>LAN</b>. Không chạy USB và LAN cùng lúc được. <b>Bấm ĐÚP thật nhanh nút nguồn trên mặt box (box chỉ có 1 nút — bấm đúp chính là nút OTG)</b> để đổi chế độ giữa USB và LAN. <b>Bấm 1 lần hoặc giữ lâu nút nguồn = tắt / khởi động lại cả box → 20 máy mất LAN</b>, phải làm lại bước bấm đúp ở mục 2.</div></li>
+        <li><h4>2. Khi khe báo đỏ / mất LAN (sau mất điện, khởi động lại box)</h4><div>Giữ cáp USB của box đang cắm vào máy chủ → <b>bấm ĐÚP thật nhanh nút nguồn trên mặt box (box chỉ có 1 nút — bấm đúp chính là nút OTG)</b> (chuyển sang USB) → chờ tin báo <b>✅ "đã mở LAN xong"</b> (khoảng 1 phút, trên Telegram hoặc banner phía trên) → <b>bấm ĐÚP thật nhanh nút nguồn lần nữa</b> để đưa box về LAN. <b>Không bấm về LAN sớm</b> trước khi có tin ✅.</div></li>
         <li><h4>3. Máy mới cắm vào &amp; tránh dòng ảo</h4><div>Máy mới cắm vào sẽ tự thêm vào kho ở trạng thái <b>🆕 Mới</b> → kiểm tra xong bấm <b>✅ Sẵn sàng</b>. <b>KHÔNG bấm Thêm</b> cho các dòng có dạng <code>192.168.x.x:5555</code>: đó là địa chỉ mạng tạm của bo khi đang kết nối lại, không phải máy mới.</div></li>
         <li><h4>4. Ý nghĩa trạng thái &amp; vì sao khách thấy "Còn N"</h4><div><b>Sẵn sàng</b>: máy rảnh, khách có thể thuê (khi đang chạy online) · <b>Đang thuê</b>: đang có khách sử dụng · <b>Mất kết nối</b>: máy chủ không thấy máy qua LAN/USB · <b>Mới</b>: mới cắm, chưa mở bán · <b>Bảo trì</b>: tạm ngừng để dọn/sửa. Số <b>"Còn N"</b> khách thấy chỉ đếm các máy <b>Sẵn sàng đang chạy</b>; máy mất kết nối không bán được nên tự trừ ra, lên lại sẽ tự cộng.</div></li>
         <li><h4>5. Khách bấm Khởi động lại máy thật</h4><div>Trên bo box không giữ được cổng LAN qua nguồn, nút Khởi động lại chỉ <b>làm mới</b> (đóng app, giữ dữ liệu), <b>không tắt nguồn bo</b> để tránh mất kết nối LAN giữa chừng.</div></li>

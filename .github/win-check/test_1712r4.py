@@ -263,7 +263,7 @@ def test_t6_daemon_and_handler_wiring():
 
 # ---------------------------------------------------------------- T7
 def test_t7_versions_and_cb_gen():
-    assert 'VER = "17/12r4"' in SUA_SRC or 'VER = "17/12r5"' in SUA_SRC or 'VER = "17/12r6"' in SUA_SRC or 'VER = "17/12r7"' in SUA_SRC or 'VER = "17/12r9"' in SUA_SRC or 'VER = "17/12r11"' in SUA_SRC
+    assert 'VER = "17/12r4"' in SUA_SRC or 'VER = "17/12r5"' in SUA_SRC or 'VER = "17/12r6"' in SUA_SRC or 'VER = "17/12r7"' in SUA_SRC or 'VER = "17/12r9"' in SUA_SRC or 'VER = "17/12r11"' in SUA_SRC or 'VER = "17/12r12"' in SUA_SRC
     assert 'REALLAN_VER = "17/12r4"' in SRCS["windows/reallan.py"] or 'REALLAN_VER = "17/12r5"' in SRCS["windows/reallan.py"] or 'REALLAN_VER = "17/12r6"' in SRCS["windows/reallan.py"]
     assert 'REAL_BLOCK_VER = "17/12r4"' in SRCS["realphone/real_block.py"]
     for name, src in SRCS.items():

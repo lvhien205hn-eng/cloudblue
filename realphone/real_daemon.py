@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121711 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121712 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3992,7 +3992,8 @@ def _box_auto_report(seen, devs):
             if _ba_st["ready_to_switch"] and not _prev.get("ready_to_switch") and real_said("boxready", every=300):
                 notify(
                     f"✅ <b>{NODE_ID}</b>: đã mở LAN xong {_ba_st['armed_n']}/{_ba_st['want_n']} máy — "
-                    f"giờ bấm đúp nút OTG (KHÔNG bấm nút nguồn) để box về LAN."
+                    f"giờ bấm ĐÚP thật nhanh nút nguồn trên box (2 lần liền) để box về LAN. "
+                    f"KHÔNG bấm 1 lần, KHÔNG giữ lâu."
                 )
             if _on_lan and not _ba_st["missing"] and _told:
                 notify(f"✅ <b>{NODE_ID}</b>: Box chạy LAN đủ máy ({_ba_st['lan_n']} máy).")
@@ -4005,9 +4006,9 @@ def _box_auto_report(seen, devs):
                 _k = len(_ba_st["missing"])
                 notify(
                     f"⚠️ <b>{NODE_ID}</b>: mất cùng lúc {_k} máy — box vừa mất điện / khởi động lại "
-                    f"(bấm nhầm nút nguồn?) hoặc cáp USB box bị rút khỏi máy chủ. "
-                    f"Cách cứu: cáp USB box cắm vào máy chủ → bấm đúp nút OTG (KHÔNG bấm nút nguồn) "
-                    f"→ chờ tin ✅ → bấm đúp OTG lần nữa."
+                    f"(bấm 1 lần hoặc giữ lâu nút nguồn?) hoặc cáp USB box bị rút khỏi máy chủ. "
+                    f"Cách cứu: cáp USB box cắm vào máy chủ → bấm ĐÚP thật nhanh nút nguồn trên box (2 lần liền, không giữ) "
+                    f"→ chờ tin ✅ → bấm ĐÚP nhanh lần nữa."
                 )
 
             _miss_since = 0.0
@@ -4019,8 +4020,8 @@ def _box_auto_report(seen, devs):
                         _told = True
                         notify(
                             f"⚠️ <b>{NODE_ID}</b>: khe {', '.join(_slots)} không thấy trên LAN "
-                            f"(thường do box mất điện / khởi động lại). Cách sửa: bấm đúp nút OTG "
-                            f"(KHÔNG bấm nút nguồn; cáp USB của box phải đang cắm vào máy chủ) → chờ tin ✅ → bấm đúp OTG lần nữa."
+                            f"(thường do box mất điện / khởi động lại). Cách sửa: bấm ĐÚP thật nhanh nút nguồn trên box "
+                            f"(2 lần liền, KHÔNG bấm 1 lần / giữ lâu; cáp USB của box phải đang cắm vào máy chủ) → chờ tin ✅ → bấm ĐÚP nhanh lần nữa."
                         )
             _real["box_auto_prev"] = {
                 "mode": _ba_st["mode"],

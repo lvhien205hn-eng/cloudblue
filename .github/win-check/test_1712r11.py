@@ -4,9 +4,9 @@
   T2. _box_arm_order + _tcpip_arm_pick: máy đang thuê (rented + lan_known) đứng đầu thứ tự pick; máy thuê chưa từng LAN vẫn bỏ qua.
   T3. _box_lost_all(prev, cur, total_slots): lan 15 → none + 20 thiếu = True; lan 15 → lan + 3 thiếu = False; prev usb → False.
   T4. _box_auto_state: ver == "17/12r11", fast == True; hành vi r9 giữ nguyên.
-  T5. real_api._box_text_fix đệ quy: không còn "nút nguồn/OTG"; có "KHÔNG bấm nút nguồn".
+  T5. real_api._box_text_fix đệ quy: không còn "nút nguồn/OTG"; có "bấm ĐÚP thật nhanh".
   T6. Nguồn real_daemon.py: có _box_fast_loop, _real["kick"], _real["box_lock"], chỉ khởi động khi REAL_LAN, không gọi real_list(fresh=True) trong _box_fast_loop.
-  T7. sua-may-that.py: VER == "17/12r11"; MUST có 2 dấu mới; cb-gen 3 file == 2026121711; toàn bộ FILES mark & MUST khớp.
+  T7. sua-may-that.py: VER thuộc ("17/12r11", "17/12r12"); MUST có 2 dấu mới; cb-gen 3 file >= 2026121711; toàn bộ FILES mark & MUST khớp.
   T8. blueroblox-site/index.html: có case r.mode === "none", (thường 10–20 giây), dùng RL_AUTO.byNode[bx.node] trong boxHtml, không còn "nút nguồn/OTG".
 """
 import ast
@@ -176,11 +176,11 @@ def test_t5_box_text_fix_recursive():
     fixed = _box_text_fix(sample)
     flat = repr(fixed)
     assert "nút nguồn/OTG" not in flat, f"Vẫn còn 'nút nguồn/OTG' sau _box_text_fix: {flat}"
-    assert "KHÔNG bấm nút nguồn" in fixed["action"], fixed["action"]
-    assert "KHÔNG bấm nút nguồn" in fixed["summary"], fixed["summary"]
-    assert "KHÔNG bấm nút nguồn" in fixed["by_serial"]["SERIALA01"]["fix"], fixed["by_serial"]
-    assert "KHÔNG bấm nút nguồn" in fixed["items"][0]["fix"], fixed["items"]
-    assert "KHÔNG bấm nút nguồn" in fixed["boxes"][0]["items"][0]["fix"], fixed["boxes"]
+    assert "bấm ĐÚP thật nhanh" in fixed["action"], fixed["action"]
+    assert "bấm ĐÚP thật nhanh" in fixed["summary"], fixed["summary"]
+    assert "bấm ĐÚP thật nhanh" in fixed["by_serial"]["SERIALA01"]["fix"], fixed["by_serial"]
+    assert "bấm ĐÚP thật nhanh" in fixed["items"][0]["fix"], fixed["items"]
+    assert "bấm ĐÚP thật nhanh" in fixed["boxes"][0]["items"][0]["fix"], fixed["boxes"]
     assert fixed["count"] == 20 and fixed["ok"] is True and fixed["none_val"] is None
     assert fixed["items"][0]["battery"] == 95
     assert _box_text_fix("không liên quan") == "không liên quan"
@@ -218,18 +218,18 @@ def test_t6_daemon_fast_loop_and_kick():
 
     # Các câu báo mới trong _box_auto_report
     assert "Box đã sang chế độ USB" in DAEMON_SRC and "(khoảng 10–20 giây)" in DAEMON_SRC
-    assert "KHÔNG bấm nút nguồn" in DAEMON_SRC
+    assert "bấm ĐÚP thật nhanh" in DAEMON_SRC
     assert 'real_said("boxlost", every=1800)' in DAEMON_SRC
 
 
 # ---------------------------------------------------------------- T7
 def test_t7_sua_may_that_ver_must_cbgen():
-    assert _gen_of(DAEMON_SRC) == 2026121711, f"real_daemon.py cb-gen sai: {_gen_of(DAEMON_SRC)}"
-    assert _gen_of(API_SRC) == 2026121711, f"real_api.py cb-gen sai: {_gen_of(API_SRC)}"
-    assert _gen_of(SUA_SRC) == 2026121711, f"sua-may-that.py cb-gen sai: {_gen_of(SUA_SRC)}"
+    assert _gen_of(DAEMON_SRC) >= 2026121711, f"real_daemon.py cb-gen sai: {_gen_of(DAEMON_SRC)}"
+    assert _gen_of(API_SRC) >= 2026121711, f"real_api.py cb-gen sai: {_gen_of(API_SRC)}"
+    assert _gen_of(SUA_SRC) >= 2026121711, f"sua-may-that.py cb-gen sai: {_gen_of(SUA_SRC)}"
 
     sua = _load_sua()
-    assert sua.VER == "17/12r11", f"sua-may-that.py VER sai: {sua.VER!r}"
+    assert sua.VER in ("17/12r11", "17/12r12"), f"sua-may-that.py VER sai: {sua.VER!r}"
     assert "def _box_fast_loop(" in sua.MUST.get("cloudphoned.py", ()), "MUST['cloudphoned.py'] thiếu def _box_fast_loop("
     assert "def _box_text_fix(" in sua.MUST.get("cpapi.py", ()), "MUST['cpapi.py'] thiếu def _box_text_fix("
 
