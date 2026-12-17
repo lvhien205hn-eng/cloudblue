@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121714 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121721 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3493,13 +3493,17 @@ def do_expiry(row):
 # sạc, mở màn khoá → đang chạy, hạn = lúc giao + số ngày. Gia hạn: cộng ngày. Hết hạn: tạm dừng (không mở được) → quá GRACE_MIN phút: dọn máy
 # (gỡ app khách cài, xoá ảnh / video / file tải về, xoá dữ liệu trình duyệt) rồi huỷ đơn → web để máy ở "🧹 Cần reset" (admin khôi phục cài
 # đặt gốc nếu cần rồi bấm ✅ Sẵn sàng). cloudphone.conf: REAL=0 tắt · REAL_WIPE=0 không tự dọn · REAL_KEEP=gói1,gói2 (app giữ lại khi dọn).
+GSFID_PKG_REAL = "vn.cloudblue.gsfid"
 REAL_ON = _f("REAL", 1) > 0
 REAL_WIPE = _f("REAL_WIPE", 1) > 0
-REAL_KEEP = {x.strip() for x in str(CFG.get("REAL_KEEP") or "").split(",") if x.strip()}
+REAL_KEEP = {GSFID_PKG_REAL} | {x.strip() for x in str(CFG.get("REAL_KEEP") or "").split(",") if x.strip()}
 REAL_DIRS = ("DCIM", "Pictures", "Download", "Movies", "Music", "Documents", "Recordings", "Screenshots")
 REAL_BLOCK_SCAN_S = max(15.0, _f("REAL_BLOCK_SCAN_S", 60))
 REAL_BLOCK_LOG_F = os.path.join(HOME, "logs", "real-block.jsonl")
 REAL_BLOCK_STATE_F = os.path.join(HOME, "logs", "real-block-state.json")
+REAL_SEC_LOG_F = os.path.join(HOME, "logs", "real-sec.jsonl")
+REAL_SEC_SCAN_S = max(30.0, _f("REAL_SEC_SCAN_S", 120))
+REAL_GSF_GAP_S = 6 * 3600
 _real = {"t": 0.0, "devs": {}, "bat": {}, "said": {}, "off": 0.0, "seen": {}, "seen_t": 0.0, "box_by_sr": {}, "box_metrics": {}, "box_auto_prev": None, "box_lock": threading.Lock(), "kick": threading.Event(), "topo_busy": False, "topo_t": 0.0, "topo_boot": False}
 _real_st_cache = {"t": 0.0, "data": {}}
 try:
@@ -4109,6 +4113,8 @@ def _real_loop():
         if _ng["park"]: time.sleep(30); continue        # 30/11e
         try: real_launcher_sync()                       # 10/12j: CloudBlue Home mới nhất cho máy thật mới (≤ 20 phút / lần, luồng nền)
         except Exception as e: print("   máy thật: lỗi tải CloudBlue Home:", e)
+        try: real_gsfid_sync()                          # #245/#247: app trợ giúp đọc GSF mới nhất (≤ 20 phút / lần, luồng nền)
+        except Exception as e: print("   máy thật: lỗi tải CloudBlue GSF Helper:", e)
         try: real_tick()
         except Exception as e: print("lỗi máy thật:", e)
         _real["kick"].wait(30)
@@ -4219,6 +4225,10 @@ def real_prepare(sr):
                     dv_st.ensure_apk_installer(files_apk=real_files_apk(), sai_apk=real_sai_apk())
                 except TypeError:
                     dv_st.ensure_apk_installer(files_apk=real_files_apk())
+            if hasattr(dv_st, "ensure_gsfid"):
+                _g_apk = real_gsfid_apk()
+                if _g_apk:
+                    dv_st.ensure_gsfid(gsfid_apk=_g_apk)
         except Exception as e: print("   máy thật: lỗi tối ưu chống văng game lúc giao máy:", e)
     _rbm = globals().get("real_block")
     if _rbm is not None:                                          # 17/12r1 · C1: đặt Private DNS (tuỳ chọn) khi giao máy thuê (chỉ khi áp cho máy này)
@@ -4239,7 +4249,7 @@ def real_wipe(sr):
     for ln in out.splitlines():
         pk = ln.split(":", 1)[1].strip() if ln.startswith("package:") else ""
         _rp = globals().get("realphone")
-        if not pk or pk in REAL_KEEP or (_rp is not None and _rp.is_never_touch(pk)): continue
+        if not pk or pk in REAL_KEEP or pk == GSFID_PKG_REAL or (_rp is not None and _rp.is_never_touch(pk)): continue
         _, o, _ = real_adb(sr, "uninstall", pk, timeout=90)
         if "Success" in o: gone += 1
     real_adb(sr, "shell", "rm -rf " + " ".join(f"/sdcard/{d}/*" for d in REAL_DIRS), timeout=120)
@@ -4568,6 +4578,125 @@ def real_launcher_sync(force=False):
         finally: _rls["run"] = False
     threading.Thread(target=go, daemon=True).start()
     return True
+
+
+def gsfid_meta_ok(apk, meta):
+    """#245/#247 · Hàm thuần: cbgsfid.apk (bytes) khớp cbgsfid.json (sha256 64 hex, đúng gói vn.cloudblue.gsfid, cỡ hợp lý)."""
+    if not isinstance(meta, dict):
+        return False
+    want = str(meta.get("sha256") or "").lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", want) or meta.get("pkg", GSFID_PKG_REAL) != GSFID_PKG_REAL:
+        return False
+    if not apk or not (64 <= len(apk) < 5000000):
+        return False
+    return hashlib.sha256(apk).hexdigest() == want
+
+
+def gsfid_pick(dirs, read=None):
+    """#245/#247 · Hàm thuần (đọc qua `read`): tìm cặp cbgsfid.apk + cbgsfid.json KHỚP sha256 → bản cao nhất (bằng nhau: thư mục đứng trước).
+    Lệch sha hoặc thiếu json → bỏ qua. Không có cặp khớp → None."""
+    def _rd(p):
+        try:
+            with open(p, "rb") as h:
+                return h.read()
+        except OSError:
+            return None
+    read = read or _rd
+    best = rank = None
+    for d in dirs or ():
+        ap, jp = os.path.join(d, "cbgsfid.apk"), os.path.join(d, "cbgsfid.json")
+        a = read(ap)
+        jb = read(jp)
+        if not a or jb is None:
+            continue
+        try:
+            meta = json.loads(jb.decode("utf-8"))
+        except Exception:
+            continue
+        if not gsfid_meta_ok(a, meta):
+            continue
+        rk = _lch_rank(meta)
+        if rank is None or rk > rank:
+            best, rank = ap, rk
+    return best
+
+
+def real_gsfid_apk():
+    """#245/#247: Đường dẫn cbgsfid.apk khớp sha256 với cbgsfid.json trong cùng các thư mục tìm launcher."""
+    try:
+        return gsfid_pick(real_launcher_dirs())
+    except Exception as e:
+        print("   máy thật: lỗi chọn file CloudBlue GSF Helper:", e)
+        return None
+
+
+def gsfid_fetch(dirs, get=None):
+    """#245/#247: Tải cbgsfid.apk + cbgsfid.json mới nhất từ GitHub vào `dirs` — chỉ ghi khi APK khớp sha256 của json."""
+    get = get or _lch_gh_get
+    raw = get("cbgsfid.json")
+    try:
+        meta = json.loads(raw.decode("utf-8")) if raw else None
+    except Exception:
+        meta = None
+    if not isinstance(meta, dict) or not re.fullmatch(r"[0-9a-f]{64}", str(meta.get("sha256") or "").lower()) or meta.get("pkg", GSFID_PKG_REAL) != GSFID_PKG_REAL:
+        return False, "", [], "không tải được / sai cbgsfid.json"
+    want, ver = str(meta["sha256"]).lower(), str(meta.get("ver") or "")
+    todo = []
+    for d in dirs:
+        try:
+            with open(os.path.join(d, "cbgsfid.apk"), "rb") as h:
+                same = hashlib.sha256(h.read()).hexdigest() == want
+            with open(os.path.join(d, "cbgsfid.json"), encoding="utf-8") as h:
+                same = same and str(json.load(h).get("sha256") or "").lower() == want
+        except Exception:
+            same = False
+        if not same:
+            todo.append(d)
+    if not todo:
+        return True, ver, [], "đã là bản mới"
+    apk = get("cbgsfid.apk")
+    if not gsfid_meta_ok(apk, meta):
+        return False, ver, [], "APK tải về lệch sha256 — giữ file cũ"
+    wrote = []
+    for d in todo:
+        try:
+            os.makedirs(d, exist_ok=True)
+            ap, jp = os.path.join(d, "cbgsfid.apk"), os.path.join(d, "cbgsfid.json")
+            with open(ap + ".tmp", "wb") as h:
+                h.write(apk)
+            with open(jp + ".tmp", "wb") as h:
+                h.write(raw)
+            os.replace(ap + ".tmp", ap)
+            os.replace(jp + ".tmp", jp)
+            wrote.append(d)
+        except OSError as e:
+            print(f"[máy thật] 🔑 chưa ghi được cbgsfid vào {d}: {e}", flush=True)
+    return bool(wrote), ver, wrote, "" if wrote else "không ghi được file"
+
+
+REAL_GSFID_SYNC_S = 1200
+_rgs = {"t": 0.0, "run": False}
+
+
+def real_gsfid_sync(force=False):
+    """#245/#247: Tải cbgsfid.apk + cbgsfid.json mới nhất (≤ 1 lần / 20 phút) ở luồng nền vào HOME\\redroid\\ và HOME\\."""
+    if _rgs["run"] or (not force and time.time() - _rgs["t"] < REAL_GSFID_SYNC_S):
+        return False
+    _rgs["t"] = time.time()
+    _rgs["run"] = True
+    def go():
+        try:
+            ok, ver, wrote, why = gsfid_fetch(real_launcher_dirs()[:2])
+            if wrote:
+                print(f"[máy thật] 🔑 đã tải CloudBlue GSF Helper bản {ver} → {len(wrote)} thư mục", flush=True)
+            elif not ok:
+                print("[máy thật] 🔑 chưa tải được CloudBlue GSF Helper:", why, flush=True)
+        except Exception as e:
+            print("[máy thật] 🔑 lỗi tải CloudBlue GSF Helper:", e, flush=True)
+        finally:
+            _rgs["run"] = False
+    threading.Thread(target=go, daemon=True).start()
+    return True
 REAL_MODEL_MAP = (("SM-G97", "s10"), ("SM-G96", "s9"), ("SM-G93", "s7"))       # mã máy adb → real_models.id (chỉ tự thêm kho mẫu đã biết) · 08/12: + S7 (G930/G935)
 _rl = {
     "busy": {}, "lock": threading.Lock(), "slept": set(),
@@ -4790,6 +4919,20 @@ def _real_publish_check(d, sr):
             info["need_replug_at"] = _prev_info_obj["need_replug_at"]
     if isinstance(_prev_cert, dict):
         info["cert"] = _prev_cert
+    _gsf_c = (_rl.get("gsf_cache") or {}).get(sr)
+    if isinstance(_gsf_c, tuple) and _gsf_c[0]:
+        info["gsf"] = _gsf_c[0]
+        if _gsf_c[1]:
+            info["gsf_at"] = _gsf_c[1]
+    elif _prev_info_obj.get("gsf"):
+        info["gsf"] = str(_prev_info_obj["gsf"])
+        if _prev_info_obj.get("gsf_at"):
+            info["gsf_at"] = _prev_info_obj["gsf_at"]
+    _sec_h = (_rl.get("sec_hist") or {}).get(sr)
+    if isinstance(_sec_h, list) and _sec_h:
+        info["sec"] = list(_sec_h)[-10:]
+    elif isinstance(_prev_info_obj.get("sec"), list) and _prev_info_obj["sec"]:
+        info["sec"] = list(_prev_info_obj["sec"])[-10:]
     key = json.dumps(info, ensure_ascii=False, sort_keys=True)
     last = _rl.setdefault("chk_last", {}).get(sr)
     if last and last[0] == key and time.time() - last[1] < 1800:
@@ -4904,6 +5047,142 @@ def real_merge_info_lan_persist(old_info, diag, now_iso=None):
     if now_iso:
         base["adb_persist_at"] = now_iso
     return json.dumps(base, ensure_ascii=False)
+
+
+# #245/#247: Báo mã GSF lên real_devices.info (tối đa 1 lần / 6 giờ / máy, hoặc ngay sau soft_wipe; gộp vào info cũ, không xoá khoá khác)
+_GSF_BCAST_CMD = "am broadcast -f 0x10000020 -a vn.cloudblue.gsfid.GET -n vn.cloudblue.gsfid/.Gsf"
+_GSF_BCAST_RX = re.compile(r'result=1,\s*data="(\d{6,25})"')
+_GSF_Q_CMD = "content query --uri content://com.google.android.gsf.gservices --where \"name='android_id'\""
+_GSF_VAL_RX = re.compile(r"value=(\d{6,25})")
+
+
+def real_merge_info_gsf(old_info, gsf_val, now_iso=None):
+    """#245: Gộp `gsf` và `gsf_at` vào `real_devices.info` hiện có, giữ nguyên mọi khoá khác. Trả chuỗi JSON."""
+    base = {}
+    if isinstance(old_info, dict):
+        base = dict(old_info)
+    elif isinstance(old_info, str) and old_info.strip():
+        try:
+            parsed = json.loads(old_info)
+            if isinstance(parsed, dict):
+                base = dict(parsed)
+        except Exception:
+            base = {}
+    gv = str(gsf_val or "").strip()
+    if gv and re.fullmatch(r"\d{6,25}", gv):
+        base["gsf"] = gv
+        base["gsf_at"] = now_iso or now().isoformat()
+    return json.dumps(base, ensure_ascii=False)
+
+
+def _real_gsf_due(sr, d, is_rented=False, busy=False, now_ts=None):
+    """#245: True nếu tới lượt đọc mã GSF (tối đa 1 lần / 6 giờ / máy)."""
+    if busy:
+        return False
+    nt = time.time() if now_ts is None else float(now_ts)
+    last = _rl.setdefault("gsf_t", {}).get(sr, 0)
+    if last == 0:
+        try:
+            inf = d.get("info") if isinstance(d, dict) else None
+            obj = json.loads(inf) if isinstance(inf, str) and inf.strip() else (inf if isinstance(inf, dict) else {})
+            if isinstance(obj, dict) and obj.get("gsf"):
+                _rl.setdefault("gsf_cache", {})[sr] = (str(obj["gsf"]), str(obj.get("gsf_at") or ""))
+                at_s = str(obj.get("gsf_at") or "").strip()
+                if at_s:
+                    try:
+                        at_dt = datetime.datetime.fromisoformat(at_s.replace("Z", "+00:00"))
+                        age = nt - at_dt.timestamp()
+                        if 0 <= age < REAL_GSF_GAP_S:
+                            _rl["gsf_t"][sr] = at_dt.timestamp()
+                            return False
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        return True
+    return (nt - last) >= REAL_GSF_GAP_S
+
+
+def _real_gsf_update(d, sr, gsf_hint=None):
+    """#245/#247: Đọc GSF qua realphone.read_gsf (broadcast vn.cloudblue.gsfid rồi dự phòng content query) và gộp vào real_devices.info (`gsf`, `gsf_at`)."""
+    gv = str(gsf_hint or "").strip()
+    if not (gv and re.fullmatch(r"\d{6,25}", gv)):
+        try:
+            sh_g = lambda cmd, timeout=20: real_adb(sr, "shell", cmd, timeout=timeout)[:2]
+            _rp = globals().get("realphone")
+            if _rp is not None and hasattr(_rp, "read_gsf"):
+                gv = _rp.read_gsf(sh_g)
+            else:
+                _, ob = sh_g(_GSF_BCAST_CMD, 20)
+                mb = _GSF_BCAST_RX.search(ob or "")
+                if mb:
+                    gv = mb.group(1)
+                else:
+                    _, oq = sh_g(_GSF_Q_CMD, 20)
+                    mq = _GSF_VAL_RX.search(oq or "")
+                    gv = mq.group(1) if mq else ""
+        except Exception:
+            gv = ""
+    _rl.setdefault("gsf_t", {})[sr] = time.time()
+    if not gv:
+        return ""
+    now_iso = now().isoformat()
+    _rl.setdefault("gsf_cache", {})[sr] = (gv, now_iso)
+    cur_info = d.get("info") if isinstance(d, dict) else None
+    try:
+        rows = sb("GET", f"real_devices?id=eq.{urllib.parse.quote(str(d['id']), safe='')}&select=info") or []
+        if rows and isinstance(rows[0], dict) and rows[0].get("info") is not None:
+            cur_info = rows[0]["info"]
+    except Exception:
+        pass
+    merged = real_merge_info_gsf(cur_info, gv, now_iso=now_iso)
+    try:
+        _real_set(d["id"], {"info": merged})
+        if isinstance(d, dict):
+            d["info"] = merged
+    except Exception:
+        pass
+    return gv
+
+
+def _real_run_sec(d, sr, sh_fn, rbc, rented=False):
+    """#241/#242: Chạy real_block.scan_sec, lưu logs/real-sec.jsonl và gộp 10 sự kiện gần nhất vào real_devices.info.sec."""
+    _rbm = globals().get("real_block")
+    if _rbm is None or not hasattr(_rbm, "scan_sec"):
+        return None
+    lb = (d.get("label") if isinstance(d, dict) else None) or sr
+    _rl.setdefault("sec_t", {})[sr] = time.time()
+    res_s = _rbm.scan_sec(
+        sh_fn, cfg=rbc, serial=sr, label=lb, rented=bool(rented),
+        state_path=REAL_BLOCK_STATE_F, sec_log_path=REAL_SEC_LOG_F, block_log_path=REAL_BLOCK_LOG_F,
+    )
+    evs = res_s.get("events") or []
+    t_blk = res_s.get("tools_blocked") or []
+    if t_blk:
+        hist_b = _rl.setdefault("blocked_hist", {})
+        hist_b[sr] = _rbm.update_blocked_history(hist_b.get(sr), t_blk, limit=5)
+        pkgs_s = ", ".join(f"{x['pkg']} ({x['cat']})" for x in t_blk[:5])
+        print(f"[máy thật] 🛡 {lb}: đã tạm khoá {len(t_blk)} công cụ ADB/Shizuku: {pkgs_s}")
+    if evs:
+        shist = _rl.setdefault("sec_hist", {})
+        shist[sr] = _rbm.update_sec_history(shist.get(sr), evs, limit=10)
+        cur_info = d.get("info") if isinstance(d, dict) else None
+        try:
+            rows = sb("GET", f"real_devices?id=eq.{urllib.parse.quote(str(d['id']), safe='')}&select=info") or []
+            if rows and isinstance(rows[0], dict) and rows[0].get("info") is not None:
+                cur_info = rows[0]["info"]
+        except Exception:
+            pass
+        merged = _rbm.merge_info_sec(cur_info, evs, limit=10)
+        try:
+            _real_set(d["id"], {"info": merged})
+            if isinstance(d, dict):
+                d["info"] = merged
+        except Exception:
+            pass
+        kinds = ", ".join(str(e.get("kind") or "") for e in evs[:5])
+        print(f"[máy thật] 🛡 {lb}: bảo mật đã xử lý {len(evs)} sự kiện ({kinds})")
+    return res_s
 
 
 # ---------------------------------------------------------------------------
@@ -5302,7 +5581,10 @@ def real_do_prep(d, sr):
     """Chuẩn bị máy lần đầu (hoặc sau khi admin bấm ✅ mà chưa có ảnh gốc) → lưu ảnh gốc → tự kiểm lên ✅ (nếu REAL_AUTO_READY=1) → ngủ đông."""
     dev = real_devobj(sr)
     _real_root(sr, dev)
-    r = dev.prep(launcher_apk=real_launcher_apk(), files_apk=real_files_apk(), sai_apk=real_sai_apk())
+    try:
+        r = dev.prep(launcher_apk=real_launcher_apk(), files_apk=real_files_apk(), sai_apk=real_sai_apk(), gsfid_apk=real_gsfid_apk())
+    except TypeError:
+        r = dev.prep(launcher_apk=real_launcher_apk(), files_apk=real_files_apk(), sai_apk=real_sai_apk())
     _rbase_set(sr, baseline=r["baseline"], prepped=now().isoformat(), ready_ver="14.12m", port_ver="14.12m")
     lb = d.get("label") or sr
     print(f"[máy thật] ✓ chuẩn bị {lb}: tắt {len(r['disabled'])} app, màn chính {r['home'] or '?'}")
@@ -5411,11 +5693,18 @@ def real_do_wipe(d):
     lch_apk = real_launcher_apk()
     f_apk = real_files_apk()
     s_apk = real_sai_apk()
-    dev.prep(launcher_apk=lch_apk, files_apk=f_apk, sai_apk=s_apk)
+    g_apk = real_gsfid_apk()
+    try:
+        dev.prep(launcher_apk=lch_apk, files_apk=f_apk, sai_apk=s_apk, gsfid_apk=g_apk)
+    except TypeError:
+        dev.prep(launcher_apk=lch_apk, files_apk=f_apk, sai_apk=s_apk)
     v = dev.verify(base, keep=REAL_KEEP)
     if not v.get("ok") and v.get("issues"):
         try:
-            dev.fix_issues(v.get("issues"), launcher_apk=lch_apk, files_apk=f_apk, sai_apk=s_apk)
+            try:
+                dev.fix_issues(v.get("issues"), launcher_apk=lch_apk, files_apk=f_apk, sai_apk=s_apk, gsfid_apk=g_apk)
+            except TypeError:
+                dev.fix_issues(v.get("issues"), launcher_apk=lch_apk, files_apk=f_apk, sai_apk=s_apk)
             v = dev.verify(base, keep=REAL_KEEP)
         except Exception as fe:
             print(f"[máy thật] {lb}: lỗi tự sửa sau làm trắng: {fe!r}")
@@ -5425,6 +5714,10 @@ def real_do_wipe(d):
             if "còn tài khoản" not in x and x not in issues:
                 issues.append(x)
     ok_clean = bool(v.get("ok")) and not issues
+    try:
+        _real_gsf_update(d, sr, gsf_hint=r.get("gsf"))
+    except Exception:
+        pass
     _rbase_set(sr, wipe_pending=False, wiped=now().isoformat(), wipe_ok=ok_clean,
                wiped_ended_at=str(d.get("ended_at") or ""), wipe_ver="15.12r1", port_ver="15.12r1")
     if ok_clean:
@@ -6018,7 +6311,7 @@ def real_auto_tick(seen, devs):
                     _do_blk_now = True
             if _do_blk_now:
                 _rl.setdefault("blk_t", {})[sr] = time.time()
-                def _do_rblock(d=d, sr=sr, _rbm=_rbm, _base=b.get("baseline")):
+                def _do_rblock(d=d, sr=sr, _rbm=_rbm, _base=b.get("baseline"), _rented=_is_rented):
                     rbc = real_block_cfg()
                     sh_b = lambda c, t=25: real_adb(sr, "shell", c, timeout=t)[:2]
                     lb_b = d.get("label") or sr
@@ -6026,6 +6319,10 @@ def real_auto_tick(seen, devs):
                         sh_b, cfg=rbc, log_path=REAL_BLOCK_LOG_F, serial=sr, label=lb_b,
                         state_path=REAL_BLOCK_STATE_F, baseline_pkgs=_base,
                     )
+                    try:
+                        _real_run_sec(d, sr, sh_b, rbc, rented=_rented)
+                    except Exception as esec:
+                        print(f"[máy thật] ⚠ {lb_b}: lỗi quét bảo mật sec: {esec!r}")
                     want_dns = rbc.get("dns", "") if _rbm.applies_to_device(rbc, sr) else ""
                     prev_dns = _rl.setdefault("dns_set", {}).get(sr, "")
                     if want_dns != prev_dns:
@@ -6051,9 +6348,22 @@ def real_auto_tick(seen, devs):
                         if real_said("rblk:" + sr, 600):
                             notify(f"🚫 <b>{NODE_ID}</b> · Máy thật <b>{lb_b}</b>: tự tạm khoá {len(rem)} ứng dụng bị chặn — {pkgs_s}.")
                 real_job(sr, "rblock", _do_rblock); continue
+        # #241/#242: Bảo mật (adb_wifi + adbtools + a11y) chạy trên MỌI máy online (thuê hay rảnh)
+        if _rbm is not None and hasattr(_rbm, "scan_sec") and _rl.get("rooting") != sr and not _real_ext_busy(sr) \
+                and time.time() - _rl.setdefault("sec_t", {}).get(sr, 0) >= REAL_SEC_SCAN_S:
+            _rl["sec_t"][sr] = time.time()
+            def _do_rsec(d=d, sr=sr, _rented=_is_rented):
+                rbc = real_block_cfg()
+                sh_s = lambda c, t=25: real_adb(sr, "shell", c, timeout=t)[:2]
+                _real_run_sec(d, sr, sh_s, rbc, rented=_rented)
+            real_job(sr, "rsec", _do_rsec); continue
         if st in ("new", "ready", "maint", "off") and not d.get("phone_id") and sr not in _rl["slept"] and not _real_ext_busy(sr):
             _rl["slept"].add(sr)
             real_job(sr, "sleep", lambda sr=sr: real_devobj(sr).sleep()); continue
+        # #245: tối đa 1 lần / 6 giờ / máy đọc GSF và gộp vào real_devices.info.gsf
+        if _rl.get("rooting") != sr and _real_gsf_due(sr, d, is_rented=_is_rented, busy=_real_ext_busy(sr)):
+            _rl.setdefault("gsf_t", {})[sr] = time.time()
+            real_job(sr, "rgsf", lambda d=d, sr=sr: _real_gsf_update(d, sr)); continue
         # 17/12r3 · #212: mỗi ≥ 6 giờ (và lúc máy mới cắm) ghi trạng thái chứng nhận ROM vào real_devices.info.cert (merge, giữ các khoá khác)
         if _rl.get("rooting") != sr and _real_cert_due(sr, d, is_rented=_is_rented, quiet_ok=(not _is_rented or b.get("stab_ver") == _stab_ver), busy=_real_ext_busy(sr)):
             _rl.setdefault("cert_t", {})[sr] = time.time()
