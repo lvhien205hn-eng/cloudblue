@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121701
+# cb-gen: 2026121702
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -1515,45 +1515,90 @@ _PROBE_LOG_RE = re.compile(
 )
 
 
+def _parse_pkg_state(dump_out: str) -> tuple:
+    """17/12r2 · #210: Đọc `(enabled_state: int|None, suspended: bool, last_disabled_caller: str)` từ `dumpsys package <pkg>`."""
+    txt = str(dump_out or "")
+    m_u0 = re.search(r"User 0:[^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*", txt)
+    scope = m_u0.group(0) if m_u0 else txt
+    m_en = re.search(r"\benabled=(\d+)\b", scope) or re.search(r"\benabled=(\d+)\b", txt)
+    enabled_state = int(m_en.group(1)) if m_en else None
+    m_su = re.search(r"\bsuspended=(true|false)\b", scope, re.I) or re.search(r"\bsuspended=(true|false)\b", txt, re.I)
+    suspended = bool(m_su and m_su.group(1).lower() == "true")
+    m_ldc = re.search(r"\blastDisabledCaller:\s*([^\r\n]+)", scope) or re.search(r"\blastDisabledCaller:\s*([^\r\n]+)", txt)
+    last_caller = m_ldc.group(1).strip() if m_ldc else ""
+    return enabled_state, suspended, last_caller
+
+
 def real_probe_run(sh, adb_fn, pkg: str, secs: int = 25, sleep_fn=None) -> dict:
-    """17/12r1 · C5: Chạy thử 1 game trên máy thật (chỉ máy chưa thuê) → trả top_activity, alive, exit_code, shot_b64, logcat đã lọc."""
+    """17/12r1 · C5 + 17/12r2 · #210: Chạy thử 1 game trên máy thật (chỉ máy chưa thuê) → trả top_activity, alive,
+    exit_code, why, enabled_state, suspended, last_disabled_caller, shot_b64, logcat đã lọc."""
     import base64
     if not _PKG_RE.fullmatch(str(pkg or "")):
         return {"ok": False, "error": "Tên gói ứng dụng không hợp lệ."}
     wait_s = max(3, min(90, int(secs or 25)))
     _sleep = sleep_fn or time.sleep
 
-    path_out = str(sh(f"pm path {pkg}", 15) or "")
+    def _sh_rc_out(cmd, t=25):
+        r = sh(cmd, t)
+        if isinstance(r, tuple):
+            return int(r[0]), str(r[1] or "")
+        return None, str(r or "")
+
+    _, path_out = _sh_rc_out(f"pm path {pkg}", 15)
     if "package:" not in path_out:
         return {"ok": False, "error": f"Máy chưa cài gói {pkg}."}
 
-    sh(f"am force-stop {pkg}; logcat -c", 15)
-    sh(
+    _sh_rc_out(f"am force-stop {pkg}; logcat -c", 15)
+    launch_rc, launch_out = _sh_rc_out(
         f"C=$(cmd package resolve-activity --brief {pkg} 2>/dev/null | tail -n 1); "
-        f"case \"$C\" in */*) am start -W -n \"$C\" ;; *) monkey -p {pkg} -c android.intent.category.LAUNCHER 1 ;; esac",
+        f"case \"$C\" in */*) am start -W -n \"$C\" ;; *) monkey -p {pkg} -c android.intent.category.LAUNCHER 1; _r=$?; [ \"$_r\" -ne 0 ] && echo \"__CB_MONKEY_RC=$_r\" ;; esac",
         25,
     )
-    _sleep(wait_s)
+    launch_l = launch_out.lower()
+    monkey_no_act = bool(
+        launch_rc in (-4, 252)
+        or "no activities found" in launch_l
+        or "monkey aborted" in launch_l
+        or re.search(r"__cb_monkey_rc=(?:-4|252)\b", launch_l)
+        or re.search(r"(?:exit|code|rc|status)[=\s:]*-4\b", launch_l)
+    )
+    why = ""
+    enabled_state = None
+    suspended = False
+    last_disabled_caller = ""
+    if monkey_no_act:
+        _, dp_out = _sh_rc_out(f"dumpsys package {pkg}", 15)
+        enabled_state, suspended, last_disabled_caller = _parse_pkg_state(dp_out)
+        if enabled_state is not None and enabled_state >= 2:
+            why = f"app đang bị tắt (enabled={enabled_state})"
+        elif suspended:
+            why = "app đang bị tạm khoá (suspended)"
+        else:
+            why = "không có màn hình khởi động"
+    else:
+        _sleep(wait_s)
 
-    pid_out = str(sh(f"pidof {pkg}", 10) or "").strip()
+    _, pid_raw = _sh_rc_out(f"pidof {pkg}", 10)
+    pid_out = pid_raw.strip()
     alive = bool(re.search(r"\b\d+\b", pid_out))
 
-    top_out = str(
-        sh("dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|topResumedActivity|ResumedActivity'", 15) or ""
-    ).strip()
+    _, top_raw = _sh_rc_out(
+        "dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|topResumedActivity|ResumedActivity'", 15
+    )
+    top_out = top_raw.strip()
     m_top = re.search(r"([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+/[^\s}]+)", top_out)
     top_activity = m_top.group(1) if m_top else top_out[:120]
 
     exit_code = 0 if alive else None
-    ex_out = str(sh(f"dumpsys activity exit-info {pkg} 2>/dev/null | head -n 40", 12) or "")
+    _, ex_out = _sh_rc_out(f"dumpsys activity exit-info {pkg} 2>/dev/null | head -n 40", 12)
     m_rc = re.search(r"reason=(\S+).*?status=(\d+)", ex_out)
     if not alive and m_rc:
         exit_code = f"{m_rc.group(1)}({m_rc.group(2)})"
     elif not alive:
         m_st = re.search(r"status=(\d+)", ex_out)
-        exit_code = int(m_st.group(1)) if m_st else -1
+        exit_code = int(m_st.group(1)) if m_st else (-4 if monkey_no_act else -1)
 
-    raw_log = str(sh("logcat -d -v time -t 1500 2>/dev/null", 25) or "")
+    _, raw_log = _sh_rc_out("logcat -d -v time -t 1500 2>/dev/null", 25)
     pkg_l = pkg.lower()
     filt_lines = []
     for ln in raw_log.splitlines():
@@ -1570,7 +1615,7 @@ def real_probe_run(sh, adb_fn, pkg: str, secs: int = 25, sleep_fn=None) -> dict:
         except Exception:
             shot_b64 = ""
 
-    sh(f"am force-stop {pkg}", 10)
+    _sh_rc_out(f"am force-stop {pkg}", 10)
     return {
         "ok": True,
         "pkg": pkg,
@@ -1579,6 +1624,10 @@ def real_probe_run(sh, adb_fn, pkg: str, secs: int = 25, sleep_fn=None) -> dict:
         "pid": pid_out.split()[0] if alive else "",
         "top_activity": top_activity,
         "exit_code": exit_code,
+        "why": why,
+        "enabled_state": enabled_state,
+        "suspended": suspended,
+        "last_disabled_caller": last_disabled_caller,
         "shot_b64": shot_b64,
         "logcat": filt_lines,
     }

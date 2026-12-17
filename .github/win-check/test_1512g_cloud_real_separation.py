@@ -101,7 +101,7 @@ bmt_src = open(os.path.join(ROOT, "windows", "bang-may-that.pyw"), encoding="utf
 
 sm = load_mod(os.path.join(ROOT, "realphone", "sua-may-that.py"), "sua_real_1512r1")
 ck("2a. realphone/sua-may-that.py VER khớp 15/12rN, marker cloudblue-sua-may-that, từ chối chạy trên Cloud Phone",
-   (bool(re.fullmatch(r"15/12r\d+", str(sm.VER))) or str(sm.VER) == "17/12r1") and "cloudblue-sua-may-that" in sm_src and "if not emu_none(c):" in sm_src)
+   (bool(re.fullmatch(r"(?:15|17)/12r\d+", str(sm.VER)))) and "cloudblue-sua-may-that" in sm_src and "if not emu_none(c):" in sm_src)
 real_gps = {gp for gp, _l, _m, _s in sm.FILES}
 ck("2b. sua-may-that.py lấy file lõi từ realphone/* (real_daemon/real_stream/real_api/real_panel) & không cài phonectl.py",
    {"realphone/real_daemon.py", "realphone/real_stream.py", "realphone/real_api.py", "realphone/real_panel.py"}.issubset(real_gps)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121701 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121702 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3870,6 +3870,8 @@ REAL_MUTE = REAL_ON and _f("REAL_MUTE", 1) > 0
 REAL_MUTE_EVERY = 180                                            # 3 phút / lần (05/12d: giảm từ 240 xuống 180 giây)
 REAL_MUTE_RENTED_EVERY = max(300, int(_f("REAL_MUTE_RENTED_EVERY", 900)))   # 15/12a · #184: máy ĐANG THUÊ giãn 15 phút + chế độ nhẹ (không spam 350+ gói / volume giữa trận)
 REAL_BLOCK_RENTED_S = max(REAL_MUTE_RENTED_EVERY, int(_f("REAL_BLOCK_RENTED_S", REAL_MUTE_RENTED_EVERY)))   # 17/12r1: máy đang thuê quét chặn định kỳ ≥ REAL_MUTE_RENTED_EVERY (900s)
+REAL_KEEP_FIX_VER = "17.12r2"
+REAL_KEEP_SYNC_S = max(600.0, _f("REAL_KEEP_SYNC_S", 600))   # 17/12r2 · #210: máy chưa thuê gộp app cài sẵn vào baseline ≥ 10 phút/lần
 if realphone is not None:
     realphone.GUARD_ON = REAL_GUARD; realphone.PERF_PCT = REAL_PERF_PCT; realphone.MUTE_ON = REAL_MUTE
 AUTO_ROOT = REAL_AUTO and _f("AUTO_ROOT", 1) > 0
@@ -4113,6 +4115,25 @@ def _rbase_set(sr, **kw):
         tmp = REAL_BASE_F + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f: json.dump(j, f, ensure_ascii=False, indent=1)
         os.replace(tmp, REAL_BASE_F)
+
+
+def real_keep_idle_ok(d, b, need_auto_wipe=False):
+    """17/12r2 · #210: True khi máy thật KHÔNG thuê (new/ready/maint), không có phone_id và KHÔNG đang chờ/chạy dọn wipe."""
+    if not isinstance(d, dict):
+        return False
+    st = d.get("status")
+    if st not in ("new", "ready", "maint") or d.get("phone_id"):
+        return False
+    b = b if isinstance(b, dict) else {}
+    if need_auto_wipe or b.get("wipe_pending"):
+        return False
+    note_s = str(d.get("note") or "")
+    if note_s.startswith(("⏳ Đang tự làm trắng", "🧹 Chờ máy kết nối", "🧹 Dọn tự động chưa đạt")):
+        return False
+    ended = str(d.get("ended_at") or "")
+    if st == "maint" and ended and ended != str(b.get("wiped_ended_at") or ""):
+        return False
+    return True
 
 def real_devobj(sr, model=""):
     def sh(cmd, timeout=30):
@@ -5062,10 +5083,51 @@ def real_auto_tick(seen, devs):
                         _rbase_set(sr, stab_ver=_sv)
                         print(f"[máy thật] 🎮 {sr}: đã áp tối ưu chống văng game ({_sv})")
             real_job(sr, "stab", _do_stab); continue
+        # 17/12r2 · #210: (A) Tự sửa 1 lần khi lên bản 17.12r2 trên mọi máy CHƯA thuê: bật lại gói `-3` đang bị tắt
+        # (không thuộc sổ chặn và không thuộc nhóm chặn đang bật) rồi gộp vào baseline + ghi cờ `fix_ver="17.12r2"`.
+        # (B) Định kỳ ≥ 10 phút/lần trên máy CHƯA thuê (new/ready/maint, không đang dọn/wipe): gộp `pm list packages -3` vào `baseline.user_pkgs`.
+        _rbm = globals().get("real_block")
+        _keep_ok = real_keep_idle_ok(d, b, need_auto_wipe=_need_auto_wipe)
+        if _rbm is not None and _keep_ok and b.get("baseline") and _rl.get("rooting") != sr \
+                and b.get("fix_ver") != REAL_KEEP_FIX_VER \
+                and time.time() - _rl.setdefault("fix1712r2_try", {}).get(sr, 0) >= 300:
+            _rl["fix1712r2_try"][sr] = time.time()
+            def _do_fix_1712r2(d=d, sr=sr, _rbm=_rbm):
+                sh_k = lambda c, t=25: real_adb(sr, "shell", c, timeout=t)[:2]
+                cur_b = (_rbase_get(sr).get("baseline") or {})
+                res_k = _rbm.keep_and_reenable_apps(
+                    sh_k, serial=sr, baseline_obj=cur_b,
+                    state_path=REAL_BLOCK_STATE_F, cfg=real_block_cfg(),
+                    enable_disabled=True,
+                )
+                if res_k.get("ok"):
+                    _rbase_set(sr, baseline=res_k["baseline"], fix_ver=REAL_KEEP_FIX_VER)
+                    _rl.setdefault("keep_t", {})[sr] = time.time()
+                    lb_k = d.get("label") or sr
+                    en_k = res_k.get("enabled") or []
+                    ad_k = res_k.get("added") or []
+                    if en_k or ad_k:
+                        print(f"[máy thật] 📌 {lb_k}: tự sửa 17.12r2 — bật lại {len(en_k)} app ({', '.join(en_k[:5])}), gộp +{len(ad_k)} app vào baseline")
+            real_job(sr, "fix1712r2", _do_fix_1712r2); continue
+        if _rbm is not None and _keep_ok and b.get("baseline") and _rl.get("rooting") != sr \
+                and time.time() - _rl.setdefault("keep_t", {}).get(sr, 0) >= REAL_KEEP_SYNC_S:
+            _rl["keep_t"][sr] = time.time()
+            def _do_keep_sync(d=d, sr=sr, _rbm=_rbm):
+                sh_k = lambda c, t=25: real_adb(sr, "shell", c, timeout=t)[:2]
+                cur_b = (_rbase_get(sr).get("baseline") or {})
+                res_k = _rbm.keep_and_reenable_apps(
+                    sh_k, serial=sr, baseline_obj=cur_b,
+                    state_path=REAL_BLOCK_STATE_F, cfg=real_block_cfg(),
+                    enable_disabled=False,
+                )
+                if res_k.get("ok") and res_k.get("added"):
+                    _rbase_set(sr, baseline=res_k["baseline"])
+                    lb_k = d.get("label") or sr
+                    print(f"[máy thật] 📌 {lb_k}: gộp +{len(res_k['added'])} app cài sẵn vào baseline ({', '.join(res_k['added'][:5])})")
+            real_job(sr, "keep", _do_keep_sync); continue
         # 17/12r1 · C1: Chặn ứng dụng (suspend/disable, KHÔNG gỡ) + tự mở chặn theo sổ `logs/real-block-state.json`
         # - Khi tắt / bỏ chọn (mode=pick) / thêm vào allow: mở chặn đúng gói trong sổ + xoá DNS ngay khi phát hiện.
         # - Máy đang thuê: quét định kỳ cách nhau ≥ REAL_MUTE_RENTED_EVERY (900s) và bỏ qua trong cửa sổ yên 15.12a (stab).
-        _rbm = globals().get("real_block")
         if _rbm is not None and _rl.get("rooting") != sr:
             _do_blk_now = False
             if _rbm.has_state_entries(REAL_BLOCK_STATE_F, sr):

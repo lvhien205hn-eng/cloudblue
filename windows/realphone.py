@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121701
+# cb-gen: 2026121702
 """
 realphone.py — Vòng đời ĐIỆN THOẠI THẬT cho thuê (chuẩn bị · ngủ đông · đánh thức · xoá sạch mềm · kiểm).
 
@@ -407,13 +407,15 @@ def parse_home_activity(out: str) -> str:
     return ""
 
 
-def plan_disable(launcher_pkgs, all_pkgs, already_disabled=()) -> list:
+def plan_disable(launcher_pkgs, all_pkgs, already_disabled=(), third_pkgs=()) -> list:
     """Danh sách gói cần `pm disable-user --user 0`:
-    (launcher_pkgs ∪ (SAMSUNG_BLOAT ∩ all_pkgs)) − NEVER_TOUCH − already_disabled.
+    (launcher_pkgs ∪ (SAMSUNG_BLOAT ∩ all_pkgs)) − NEVER_TOUCH − already_disabled − third_pkgs.
+    17/12r2 · #210: KHÔNG BAO GIỜ tắt app bên thứ ba (`pm list packages -3` — game/app chủ shop cài).
     """
     candidates = set(launcher_pkgs or ()) | (SAMSUNG_BLOAT & set(all_pkgs or ()))
     dis = set(already_disabled or ())
-    return sorted(p for p in candidates if not is_never_touch(p) and p not in dis)
+    third = set(third_pkgs or ())
+    return sorted(p for p in candidates if not is_never_touch(p) and p not in dis and p not in third)
 
 
 def plan_uninstall(user_pkgs_now, baseline_user_pkgs, keep=()) -> list:
@@ -3498,14 +3500,20 @@ class Dev:
         self._sh(f"am broadcast -a vn.cloudblue.launcher.CFG -n '{LAUNCHER_PKG}/.Home$Cfg' --es cb_lang vi --ei cb_bg 0")
 
     def extra_visible_apps(self) -> list:
-        """09/12 (chủ 04:49 "dọn tất cả app chỉ giữ Chrome và CH Play"): app còn biểu tượng trên máy mà chưa tắt (trừ Chrome, CH Play,
-        CloudBlue Home và gói hệ thống không được đụng)."""
+        """09/12 (chủ 04:49 "dọn tất cả app chỉ giữ Chrome và CH Play"): app HỆ THỐNG còn biểu tượng trên máy mà chưa tắt (trừ Chrome, CH Play,
+        CloudBlue Home, gói hệ thống không được đụng và 17/12r2 · #210: KHÔNG BAO GIỜ tắt app bên thứ ba trong `pm list packages -3`)."""
         _, out_launch = self._sh(
             "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER"
         )
         _, out_all = self._sh("pm list packages")
         _, out_dis = self._sh("pm list packages -d")
-        return plan_disable(parse_launcher_pkgs(out_launch), parse_pkgs(out_all), parse_pkgs(out_dis))
+        _, out_third = self._sh("pm list packages -3")
+        return plan_disable(
+            parse_launcher_pkgs(out_launch),
+            parse_pkgs(out_all),
+            parse_pkgs(out_dis),
+            third_pkgs=parse_pkgs(out_third),
+        )
 
     def hide_extra_apps(self) -> dict:
         """Tắt (pm disable-user) mọi app có biểu tượng trừ Chrome + CH Play (+ gói hệ thống); có root thì ẩn luôn biểu tượng Magisk.
@@ -3926,12 +3934,18 @@ class Dev:
             self.launcher_cfg()
             self.lock_home()                    # 08/12: khoá cứng — tắt màn chính gốc, khách không thoát ra được
 
-        # 3. Tắt app thừa theo plan_disable
+        # 3. Tắt app thừa theo plan_disable (17/12r2 · #210: truyền third_pkgs từ pm list packages -3 để KHÔNG tắt game/app bên thứ ba)
         _, out_launch = self._sh(
             "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER"
         )
         _, out_dis = self._sh("pm list packages -d")
-        todo = plan_disable(parse_launcher_pkgs(out_launch), all_pkgs, parse_pkgs(out_dis))
+        _, out_third = self._sh("pm list packages -3")
+        todo = plan_disable(
+            parse_launcher_pkgs(out_launch),
+            all_pkgs,
+            parse_pkgs(out_dis),
+            third_pkgs=parse_pkgs(out_third),
+        )
         disabled = []
         for pkg in todo:
             code, out = self._sh(f"pm disable-user --user 0 {pkg}")

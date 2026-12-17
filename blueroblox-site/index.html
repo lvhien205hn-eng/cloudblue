@@ -23400,7 +23400,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       ...(freeDev ? [
         btn("blink", "💡 Nháy máy", "Bật sáng màn hình + hiện số khe to 10 giây để tìm đúng máy trên box (chỉ máy chưa cho thuê)"),
         `<button class="btn ghost sm" type="button" data-rlselftest="1" title="Chạy kiểm tra toàn bộ công cụ khách dùng được (chỉ máy chưa cho thuê)">🧪 Kiểm công cụ</button>`,
-        `<button class="btn ghost sm" type="button" data-rlprobe="1" title="Mở thử 1 game (VD com.realm.legends) và đọc logcat + ảnh màn hình (chỉ máy chưa cho thuê)">🎮 Thử game</button>`
+        `<button class="btn ghost sm" type="button" data-rlprobe="1" title="Mở thử 1 game (VD app.realmoflegends.game) và đọc logcat + ảnh màn hình (chỉ máy chưa cho thuê)">🎮 Thử game</button>`,
+        `<button class="btn ghost sm" type="button" data-rlkeepapps="1" title="Gộp mọi app đang cài trên máy vào danh sách app cài sẵn của shop và bật lại game bị tắt (chỉ máy chưa cho thuê)">📌 Giữ app hiện có làm app cài sẵn (bật lại game bị tắt)</button>`
       ] : [])
     ].join(" ") : `<span class="hint">${x.online ? "" : "Máy đang không nối máy chủ — cắm lại USB / LAN để kiểm / điều khiển."}</span>`;
     const netBadge = !j ? "" : (j.net_via === "lan"
@@ -23442,12 +23443,13 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     catch (er) { if (msg) msg.textContent = "✗ " + String((er && er.message) || er); }
     finally { b.disabled = false; }
   });
-  // [máy thật] 17/12b · B3: 🧪 Kiểm công cụ (admin/real-selftest) & 🎮 Thử game (admin/real-probe)
+  // [máy thật] 17/12b · B3 + 17/12r2 · #210: 🧪 Kiểm công cụ (admin/real-selftest), 🎮 Thử game (admin/real-probe) & 📌 Giữ app cài sẵn (admin/real-keep-apps)
   document.addEventListener("click", async e => {
     const bSt = e.target && e.target.closest && e.target.closest("[data-rlselftest]");
     const bPr = e.target && e.target.closest && e.target.closest("[data-rlprobe]");
-    if (!bSt && !bPr) return;
-    const btnEl = bSt || bPr;
+    const bKp = e.target && e.target.closest && e.target.closest("[data-rlkeepapps]");
+    if (!bSt && !bPr && !bKp) return;
+    const btnEl = bSt || bPr || bKp;
     const tr = btnEl.closest("tr.rlchk"); if (!tr) return;
     const nodeId = tr.dataset.rlnode, serial = tr.dataset.rlser, msg = tr.querySelector("[data-rlmsg]"), out = tr.querySelector("[data-rldiag]");
     const n = rlkNodeList().find(x => x.id === nodeId), base = n && nrbNodeBase(n);
@@ -23463,17 +23465,27 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       } catch (er) { if (msg) msg.textContent = "✗ " + String((er && er.message) || er); }
       finally { btnEl.disabled = false; }
     } else if (bPr) {
-      const pkg = (prompt("Nhập tên gói game cần thử (VD: com.realm.legends):", "com.realm.legends") || "").trim();
+      const pkg = (prompt("Nhập tên gói game cần thử (VD: app.realmoflegends.game):", "app.realmoflegends.game") || "").trim();
       if (!pkg) return;
       btnEl.disabled = true; if (msg) msg.textContent = `⏳ đang thử mở ${pkg} (~25 giây)…`;
       try {
         const r = await cpapiCall("admin/real-probe", { method: "POST", json: { serial, pkg, secs: 25 }, base });
-        if (msg) msg.textContent = `🎮 Xong ${pkg} · ${r && r.alive ? "còn sống" : "đã thoát"}`;
+        if (msg) msg.textContent = `🎮 Xong ${pkg} · ${r && r.alive ? "còn sống" : ("đã thoát" + (r && r.why ? " — " + r.why : ""))}`;
         if (out) {
           const logs = A(r && r.logcat).slice(0, 80).join("\n");
           const img = r && r.shot_b64 ? `<img alt="shot" src="data:image/png;base64,${esc(r.shot_b64)}" style="max-height:220px;border-radius:8px;border:1px solid var(--line);margin-top:6px">` : "";
-          out.innerHTML = `<div style="padding:8px;border:1px solid var(--line);border-radius:8px;font-size:12.5px"><b>🎮 Thử game <code>${esc(pkg)}</code></b> · tiến trình: ${r && r.alive ? '<span class="pill ok">còn sống</span>' : '<span class="pill bad">đã văng</span>'} · màn trên cùng: <code>${esc((r && r.top_activity) || "?")}</code> · mã thoát: <code>${esc(String(r && r.exit_code != null ? r.exit_code : "?"))}</code>${img}${logs ? `<pre style="max-height:200px;overflow:auto;margin-top:6px;font-size:11.5px">${esc(logs)}</pre>` : '<div class="hint">Không thấy dòng logcat lọc nào.</div>'}</div>`;
+          const whyHtml = r && r.why ? ` · nguyên nhân: <b>${esc(r.why)}</b>` : "";
+          out.innerHTML = `<div style="padding:8px;border:1px solid var(--line);border-radius:8px;font-size:12.5px"><b>🎮 Thử game <code>${esc(pkg)}</code></b> · tiến trình: ${r && r.alive ? '<span class="pill ok">còn sống</span>' : '<span class="pill bad">đã văng</span>'}${whyHtml} · màn trên cùng: <code>${esc((r && r.top_activity) || "?")}</code> · mã thoát: <code>${esc(String(r && r.exit_code != null ? r.exit_code : "?"))}</code>${img}${logs ? `<pre style="max-height:200px;overflow:auto;margin-top:6px;font-size:11.5px">${esc(logs)}</pre>` : '<div class="hint">Không thấy dòng logcat lọc nào.</div>'}</div>`;
         }
+      } catch (er) { if (msg) msg.textContent = "✗ " + String((er && er.message) || er); }
+      finally { btnEl.disabled = false; }
+    } else if (bKp) {
+      btnEl.disabled = true; if (msg) msg.textContent = "⏳ đang gộp app cài sẵn & bật lại game bị tắt…";
+      try {
+        const r = await cpapiCall("admin/real-keep-apps", { method: "POST", json: { serial }, base });
+        const kept = A(r && r.kept), added = A(r && r.added), en = A(r && r.enabled), sk = A(r && r.skipped_blocked);
+        if (msg) msg.textContent = (r && r.msg) || `📌 Đã giữ ${kept.length} app (+${added.length} mới), bật lại ${en.length} app`;
+        if (out) out.innerHTML = `<div style="padding:8px;border:1px solid var(--line);border-radius:8px;font-size:12.5px"><b>📌 Giữ app cài sẵn · <code>${esc(serial)}</code></b> · Tổng giữ: <b>${kept.length}</b> (+${added.length} mới) · Đã bật lại: <b>${en.length}</b>${en.length ? `<div class="hint" style="margin-top:4px">✅ Bật lại: ${en.map(p => `<code>${esc(p)}</code>`).join(", ")}</div>` : ""}${added.length ? `<div class="hint" style="margin-top:4px">➕ Mới gộp vào baseline: ${added.map(p => `<code>${esc(p)}</code>`).join(", ")}</div>` : ""}${sk.length ? `<div class="hint" style="margin-top:4px">🚫 Giữ nguyên chặn: ${sk.map(x => `<code>${esc((x && x.pkg) || x)}</code>`).join(", ")}</div>` : ""}</div>`;
       } catch (er) { if (msg) msg.textContent = "✗ " + String((er && er.message) || er); }
       finally { btnEl.disabled = false; }
     }
@@ -24286,6 +24298,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         return `<div class="rl-split" id="rl-split">
           <div class="rl-pane" id="rl-pane-free">
             <div class="rl-pane-h"><h3>📦 Kho máy (${freeDevs.length})</h3><span class="hint">✅ Sẵn sàng: <b>${nRdy}</b>${nMaint ? ` · 🧹 Cần reset: <b>${nMaint}</b>` : ""}${nOff ? ` · ⛔ Tắt: ${nOff}` : ""}</span></div>
+            ${freeDevs.length ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn okb sm" type="button" id="rl-keep-all" title="Gộp app hiện có vào app cài sẵn của shop và bật lại game bị tắt cho TẤT CẢ máy chưa thuê">📌 Giữ app hiện có làm app cài sẵn (bật lại game bị tắt) — Tất cả máy chưa thuê</button><span class="hint" id="rl-keep-all-msg" role="status"></span></div><div id="rl-keep-all-out"></div>` : ""}
             <div class="cpabar" style="margin:6px 0">
               <input class="search" id="rl-free-q" value="${esc(RLF.freeQ)}" placeholder="Tìm tên máy, serial, máy chủ, mẫu, ghi chú…" autocomplete="off">
               <select class="in" id="rl-free-st" aria-label="Lọc trạng thái kho máy" style="width:auto;min-width:145px">
@@ -24493,6 +24506,39 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     rlbWire();
     rlRevDraw();
     rlElecDraw();
+    // [máy thật] 17/12r2 · #210: nút 📌 Giữ app hiện có làm app cài sẵn (bật lại game bị tắt) cho tất cả máy chưa thuê
+    if ($i("rl-keep-all")) $i("rl-keep-all").onclick = async () => {
+      const btn = $i("rl-keep-all"), msg = $i("rl-keep-all-msg"), out = $i("rl-keep-all-out");
+      const freeNodes = [...new Set(dv.filter(x => !x.phone_id && x.status !== "rented" && x.node && x.online).map(x => x.node))];
+      const allNodes = rlkNodeList();
+      const targets = (freeNodes.length ? freeNodes : allNodes.filter(x => !x.isCloud).map(x => x.id))
+        .map(id => allNodes.find(x => x.id === id)).filter(n => n && nrbNodeBase(n));
+      if (!targets.length) return toast("Chưa có máy chủ Máy thật nào đang trực tuyến.", 1);
+      btn.disabled = true; if (msg) msg.textContent = `⏳ đang xử lý trên ${targets.length} máy chủ…`; if (out) out.innerHTML = "";
+      const rows = []; let okTotal = 0, devTotal = 0, addTotal = 0, enTotal = 0; const errs = [];
+      try {
+        for (const n of targets) {
+          const base = nrbNodeBase(n);
+          try {
+            const r = await cpapiCall("admin/real-keep-apps", { method: "POST", json: { all: true }, base });
+            const rs = A(r && r.results);
+            devTotal += rs.length;
+            okTotal += N(r && r.ok_count);
+            addTotal += N(r && r.total_added);
+            enTotal += N(r && r.total_enabled);
+            rs.forEach(x => rows.push({ node: n.id, ...x }));
+          } catch (er) {
+            errs.push(`${n.id}: ${String((er && er.message) || er)}`);
+          }
+        }
+        const sum = `📌 Xong ${okTotal}/${devTotal} máy chưa thuê: +${addTotal} app vào baseline, bật lại ${enTotal} app bị tắt` + (errs.length ? ` · Lỗi: ${errs.join("; ")}` : "");
+        if (msg) msg.textContent = sum;
+        toast(sum, errs.length && !okTotal ? 1 : 0);
+        if (out && rows.length) {
+          out.innerHTML = `<div class="tbl" style="max-height:240px;overflow:auto;margin-bottom:8px"><table><thead><tr><th>Máy</th><th>KQ</th><th class="num">Đã giữ</th><th class="num">Mới gộp</th><th>Đã bật lại</th></tr></thead><tbody>${rows.map(x => `<tr><td><b>${esc(x.label || x.serial)}</b> <span class="hint">${esc(x.node || "")}</span></td><td>${x.ok ? '<span class="pill ok">OK</span>' : `<span class="pill bad">${esc(x.error || "Lỗi")}</span>`}</td><td class="num">${A(x.kept).length}</td><td class="num">+${A(x.added).length}</td><td class="hint">${A(x.enabled).length ? A(x.enabled).map(p => `<code>${esc(p)}</code>`).join(", ") : "—"}</td></tr>`).join("")}</tbody></table></div>`;
+        }
+      } finally { btn.disabled = false; }
+    };
     // [máy thật] 17/12b · B3 · #211: wire 🚫 Chặn ứng dụng (Tất cả máy / Chọn máy) & 📦 Kiểm box
     const rlBlkPickSync = () => {
       const wrap = $i("rl-blk-pick-wrap");

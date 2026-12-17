@@ -476,8 +476,8 @@ print("\n== Kiểm kênh cập nhật realphone/sua-may-that.py & bang-may-that.
 spec = importlib.util.spec_from_file_location("sua_mt_1712r1", os.path.join(ROOT, "realphone", "sua-may-that.py"))
 sm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sm)
-ck("SUA1. sua-may-that.py VER == '17/12r1' và có realphone/real_block.py trong FILES + MUST + NEW_WITH",
-   sm.VER == "17/12r1"
+ck("SUA1. sua-may-that.py VER >= '17/12r1' và có realphone/real_block.py trong FILES + MUST + NEW_WITH",
+   sm.VER in ("17/12r1", "17/12r2")
    and any(gp == "realphone/real_block.py" for gp, *_ in sm.FILES)
    and "real_block.py" in sm.MUST
    and "real_block.py" in sm.NEW_WITH)
