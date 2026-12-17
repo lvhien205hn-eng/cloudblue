@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121701
+# cb-gen: 2026121704
 """
 reallan.py — 14/12d · Tích hợp kết nối LAN (OTG / Ethernet / ADB TCP-IP) cho Box Phone Farm P30 (CloudBlue Máy Thật).
 
@@ -29,7 +29,7 @@ import sys
 import threading
 import time
 
-REALLAN_VER = "17/12r1"
+REALLAN_VER = "17/12r4"
 WIN = os.name == "nt"
 NW = 0x08000000 if WIN else 0
 
@@ -1274,6 +1274,7 @@ def enable_phone_lan_adb(target: str, port: int = DEFAULT_PORT, adb_exe: str = N
     run = run_fn or _default_adb_run(adb_exe or default_adb_exe(home), home)
 
     run(["-s", target, "shell", "settings put global adb_allowed_connection_time 0"], timeout=10)
+    run(["-s", target, "shell", f"setprop persist.adb.tcp.port {p} 2>/dev/null; true"], timeout=8)
 
     # Kiểm tra root & đặt cờ bền vững cho cbguard
     persistent = False
@@ -1337,6 +1338,50 @@ def enable_phone_lan_adb(target: str, port: int = DEFAULT_PORT, adb_exe: str = N
         "iface": iface_found,
         "persistent_root": persistent,
         "msg": msg,
+    }
+
+
+def connect_lan_target(target: str, adb_exe: str = None, home: str = None, run_fn=None, timeout: int = 8) -> tuple:
+    """17/12r4 · #214: Gọi `adb connect <ip:port>` cho 1 mục tiêu LAN hợp lệ → `(ok: bool, out: str)`."""
+    tgt = str(target or "").strip()
+    if not is_lan_target(tgt):
+        return False, "not-lan-target"
+    run = run_fn or _default_adb_run(adb_exe or default_adb_exe(home), home)
+    rc, o = run(["connect", tgt], timeout=timeout)
+    low = (o or "").lower()
+    ok = rc == 0 and ("connected to" in low or "already connected" in low) and "cannot" not in low and "failed" not in low
+    return ok, (o or "").strip()
+
+
+def try_persist_lan_adb(sh_fn, port: int = DEFAULT_PORT) -> dict:
+    """17/12r4 · #214: Trước khi reboot máy LAN, thử đặt `setprop persist.adb.tcp.port <port>` (và ghi `/data/adb/cb_lan_adb` nếu có root)
+    rồi đọc lại → `{'status': 'ok'|'no', 'persist': bool, 'persist_port': str, 'cb_lan_adb': str}`."""
+    p = max(1, min(65535, int(port or DEFAULT_PORT)))
+    cmd = (
+        f"setprop persist.adb.tcp.port {p} 2>/dev/null; "
+        f"if su -c id 2>/dev/null | grep -q uid=0; then "
+        f"su -c 'mkdir -p /data/adb && echo {p} > /data/adb/cb_lan_adb && chmod 644 /data/adb/cb_lan_adb' 2>/dev/null; fi; "
+        "echo @@p=$(getprop persist.adb.tcp.port 2>/dev/null); "
+        "echo @@f=$(cat /data/adb/cb_lan_adb 2>/dev/null || su -c 'cat /data/adb/cb_lan_adb' 2>/dev/null)"
+    )
+    try:
+        r = sh_fn(cmd, 12)
+        raw = str(r[1] if isinstance(r, tuple) else (r or ""))
+    except Exception:
+        raw = ""
+    kv = {}
+    for ln in raw.splitlines():
+        m = re.match(r"\s*@@([a-z]+)=(.*)$", ln)
+        if m:
+            kv[m.group(1)] = m.group(2).strip()
+    p_val = kv.get("p", "")
+    f_val = kv.get("f", "")
+    ok = (p_val.isdigit() and 1 <= int(p_val) <= 65535) or (f_val.isdigit() and 1 <= int(f_val) <= 65535)
+    return {
+        "status": "ok" if ok else "no",
+        "persist": bool(ok),
+        "persist_port": p_val,
+        "cb_lan_adb": f_val,
     }
 
 

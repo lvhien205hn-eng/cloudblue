@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121702 — SỐ ĐỜI của file (chỉ tăng).
+# cb-gen: 2026121704 — SỐ ĐỜI của file (chỉ tăng).
 """
 17/12r1 · C1 · realphone/real_block.py — Chặn ứng dụng trên MÁY THẬT (CHỈ máy thật, KHÔNG dùng cho Cloud Phone).
 
@@ -29,7 +29,7 @@ import time
 import urllib.parse
 import zipfile
 
-REAL_BLOCK_VER = "17/12r2"
+REAL_BLOCK_VER = "17/12r4"
 REAL_KEEP_FIX_VER = "17.12r2"
 
 # ---------------------------------------------------------------------------
@@ -1251,3 +1251,139 @@ def keep_and_reenable_apps(
         "skipped_blocked": skipped_blocked,
         "failed": failed_list,
     }
+
+
+# ---------------------------------------------------------------------------
+# 7. 17/12r4 · #214: Chặn tức thì (parse_top_pkg, guard_decide, diff_new_pkgs, block_pkg_now)
+# ---------------------------------------------------------------------------
+
+BLOCK_DIALOG_MSG = "Ứng dụng này bị shop chặn trên máy thuê"
+_TOP_PKG_RE = re.compile(r"\b([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)/[^\s\}\)]+")
+
+
+def parse_top_pkg(dumpsys_text: str) -> str:
+    """17/12r4 · #214: Trích tên gói app đang mở trên cùng từ output `dumpsys activity activities`
+    (hỗ trợ Android 10 / 12 / 14: `topResumedActivity`, `mResumedActivity`, `ResumedActivity`,
+    kèm dự phòng `mCurrentFocus` / `mFocusedApp`). Không thấy → ''."""
+    txt = str(dumpsys_text or "")
+    if not txt.strip():
+        return ""
+    lines = txt.splitlines()
+    for pat in (
+        "topResumedActivity",
+        "mResumedActivity",
+        "ResumedActivity",
+        "mCurrentFocus",
+        "mFocusedApp",
+    ):
+        for ln in lines:
+            if pat not in ln:
+                continue
+            m = _TOP_PKG_RE.search(ln)
+            if m:
+                pk = m.group(1).strip()
+                if _PKG_SAFE_RE.fullmatch(pk):
+                    return pk
+    # Dự phòng: dòng đơn đã lọc sẵn dạng ActivityRecord{... u0 pkg/act ...}
+    m = _TOP_PKG_RE.search(txt)
+    if m:
+        pk = m.group(1).strip()
+        if _PKG_SAFE_RE.fullmatch(pk):
+            return pk
+    return ""
+
+
+def diff_new_pkgs(prev_pkgs, cur_pkgs) -> list:
+    """17/12r4 · #214: Phát hiện gói mới cài giữa 2 lần `pm list packages -3` (chấp nhận chuỗi output hoặc tập hợp)."""
+    def _to_set(v):
+        if isinstance(v, str):
+            return {p for p in _parse_pkg_lines(v) if _PKG_SAFE_RE.fullmatch(p)}
+        if isinstance(v, (list, tuple, set, frozenset)):
+            return {str(p).strip() for p in v if str(p).strip() and _PKG_SAFE_RE.fullmatch(str(p).strip())}
+        return set()
+
+    s_prev = _to_set(prev_pkgs)
+    s_cur = _to_set(cur_pkgs)
+    return sorted(s_cur - s_prev)
+
+
+def guard_decide(pkg: str, cfg, baseline=None, state_rec=None, serial: str = "") -> tuple:
+    """17/12r4 · #214: Quyết định chặn tức thì 1 gói đang mở hoặc vừa cài → `(block: bool, cat: str, why: str)`.
+
+    - Tôn trọng `cfg.on`, `cfg.mode` (`pick` không có máy này → không chặn), `allow`,
+      `_is_protected` (launcher CloudBlue, CH Play, GMS, Chrome, bộ cài APK...), `_realphone_protected`,
+      và `baseline`.
+    - Dùng `check_package(pkg, cfg, baseline_pkgs=baseline)`.
+    """
+    p = normalize_cfg(cfg)
+    if not p["on"]:
+        return False, "", "off"
+    sr = str(serial or "").strip()
+    if not sr and isinstance(state_rec, dict):
+        sr = str(state_rec.get("_serial") or "").strip()
+    if not applies_to_device(p, sr):
+        return False, "", "not_applied"
+    pk = str(pkg or "").strip().lower()
+    if not pk or not _PKG_SAFE_RE.fullmatch(pk):
+        return False, "", "empty"
+    if _is_protected(pk, set(p["allow"])):
+        return False, "", "protected"
+    blk, cat, msg = check_package(pk, p, baseline_pkgs=baseline)
+    if not blk:
+        return False, "", "allowed"
+    in_state = False
+    if isinstance(state_rec, dict):
+        in_state = pk in {str(k).strip().lower() for k in state_rec.keys() if not str(k).startswith("_")}
+    why = f"reblock: {msg}" if in_state else (msg or block_msg(cat))
+    return True, cat, why
+
+
+def _suspend_pkg(sh, pk: str, dialog_msg: str = BLOCK_DIALOG_MSG) -> str:
+    """Thử `pm suspend --user 0 --dialogMessage "..." <pkg>`; Android không nhận tham số thì bỏ `--dialogMessage`;
+    vẫn lỗi thì dự phòng `pm disable-user --user 0 <pkg>`. Trả `'suspend'` hoặc `'disable'`."""
+    msg_safe = str(dialog_msg or "").replace('"', "'").replace("`", "").replace("$", "")
+    if msg_safe:
+        c_d, o_d = _run_sh(sh, f'pm suspend --user 0 --dialogMessage "{msg_safe}" {pk} 2>&1', 15)
+        if _suspend_ok(c_d, o_d):
+            return "suspend"
+    c_sp, o_sp = _run_sh(sh, f"pm suspend --user 0 {pk} 2>&1", 15)
+    if _suspend_ok(c_sp, o_sp):
+        return "suspend"
+    _run_sh(sh, f"pm disable-user --user 0 {pk} 2>&1", 15)
+    return "disable"
+
+
+def block_pkg_now(
+    sh,
+    pkg: str,
+    cat: str,
+    serial: str = "",
+    label: str = "",
+    state_path: str = "",
+    log_path: str = "",
+    go_home: bool = True,
+    dialog_msg: str = BLOCK_DIALOG_MSG,
+) -> dict:
+    """17/12r4 · #214: Chặn tức thì 1 gói cấm:
+      1. `am force-stop <pkg>` (+ `input keyevent 3` nếu `go_home=True`)
+      2. `pm suspend --user 0` (thử `--dialogMessage`, không nhận thì bỏ tham số; lỗi nữa → `disable-user`)
+      3. Ghi sổ `logs/real-block-state.json` giống `scan_and_remove` + ghi nhật ký `logs/real-block.jsonl`.
+    """
+    pk = str(pkg or "").strip()
+    if not _PKG_SAFE_RE.fullmatch(pk):
+        return {}
+    sr = str(serial or "").strip()
+    now_ts = int(time.time())
+    kick_cmd = f"am force-stop {pk} >/dev/null 2>&1" + ("; input keyevent 3 >/dev/null 2>&1" if go_home else "")
+    _run_sh(sh, kick_cmd, 15)
+    action = _suspend_pkg(sh, pk, dialog_msg=dialog_msg)
+    item = {"pkg": pk, "cat": str(cat or ""), "action": action, "at": now_ts}
+    if state_path and sr:
+        state = load_block_state(state_path)
+        rec = dict(state.get(sr) or {})
+        rec[pk] = dict(item)
+        state[sr] = rec
+        save_block_state(state_path, state)
+    if log_path:
+        _append_jsonl(log_path, [{"ts": now_ts, "serial": sr, "label": str(label or ""), "instant": True, **item}])
+    return item
