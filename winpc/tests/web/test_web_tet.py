@@ -254,16 +254,79 @@ def main():
         ck("tetCelebrate('topup', 100000) hiện đúng băng rôn + canvas rồi tự gỡ", "Chúc mừng năm mới" in c1["bn"] and "100.000" in c1["bn"] and c1["cv"] and not c2["bn"] and not c2["cv"], (c1, c2))
         s.close()
 
-        print("7. Cả 20 mẫu t01–t20 tải trên điện thoại 390×844: không pageerror, không cuộn ngang")
-        bad20 = []
+        print("7. Cả 20 mẫu t01–t20 (1440×900 & 390×844): Happy New Year 2027 rõ, trong khung nhìn, không giao header/lì xì/logo, không tràn ngang")
+        lixi_on_rpc = "window.__FAKE_HOOK={tet_lixi_status:()=>({on:true,slots:6,lo:20,hi:40,opened:false,result:null})}"
+        check_hny_js = """(cls) => {
+            const ov = document.documentElement.scrollWidth > window.innerWidth;
+            const hasCls = document.documentElement.classList.contains(cls);
+            const cands = [...document.querySelectorAll('.' + cls + '-layer, .' + cls + '-layer *')].filter(e =>
+                (e.textContent || '').trim() === 'Happy New Year 2027' &&
+                ![...e.children].some(ch => (ch.textContent || '').trim() === 'Happy New Year 2027')
+            );
+            const el = cands[0] || null;
+            if (!el) return { hasCls, ov, found: false };
+            const cs = getComputedStyle(el);
+            const r = el.getBoundingClientRect();
+            const vis = cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0 && r.width > 0 && r.height > 0;
+            const inVp = r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight;
+            const hit = (a, b) => !!b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+            const hdr = document.querySelector('header.top');
+            const fab = document.getElementById('tet-lixi-fab');
+            const logo = document.querySelector('.m3h-logo .cbl-in') || document.querySelector('.m3h-logo');
+            const hdrHit = hit(r, hdr ? hdr.getBoundingClientRect() : null);
+            const fabHit = hit(r, fab ? fab.getBoundingClientRect() : null);
+            const logoHit = hit(r, logo ? logo.getBoundingClientRect() : null);
+            return {
+                hasCls, ov, found: true, vis, inVp,
+                ariaHidden: el.getAttribute('aria-hidden') === 'true',
+                peNone: cs.pointerEvents === 'none',
+                fs: parseFloat(cs.fontSize) || 0,
+                hasFab: !!fab, hdrHit, fabHit, logoHit,
+                rect: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }
+            };
+        }"""
+        bad20_pc, bad20_dt = [], []
         for i in range(1, 21):
             k = f"t{i:02d}"
-            s = Site(br, html, vp=(390, 844), path=f"/?tet_try={k}&petals=1", wait=1300)
-            st = s.js(f"() => ({{ cls: document.documentElement.classList.contains('t{k}'), ov: document.documentElement.scrollWidth > window.innerWidth }})")
-            if not st["cls"] or st["ov"] or s.errors:
-                bad20.append((k, st, s.errors[:2]))
-            s.close()
-        ck("20/20 mẫu t01–t20 tải sạch, có class ttK, không pageerror, không tràn ngang 390px", not bad20, bad20)
+            cls = f"t{k}"
+            for vp, bucket in (((1440, 900), bad20_pc), ((390, 844), bad20_dt)):
+                s = Site(br, html, vp=vp, path=f"/?tet_try={k}&petals=1",
+                         settings={"tet_lixi_v": 103, "tet_lixi_on": True}, rpc_js=lixi_on_rpc, wait=1100)
+                st = s.js(check_hny_js, cls)
+                ok = (
+                    st.get("hasCls") and st.get("found") and st.get("vis") and st.get("inVp")
+                    and st.get("ariaHidden") and st.get("peNone") and st.get("fs", 0) >= 12
+                    and st.get("hasFab") and not st.get("hdrHit") and not st.get("fabHit")
+                    and not st.get("logoHit") and not st.get("ov") and not s.errors
+                )
+                if not ok:
+                    bucket.append((k, st, s.errors[:2]))
+                s.close()
+        ck("20/20 mẫu t01–t20 trên PC 1440×900: Happy New Year 2027 hiển thị rõ, không giao header/lì xì/logo, không lỗi", not bad20_pc, bad20_pc)
+        ck("20/20 mẫu t01–t20 trên ĐT 390×844: Happy New Year 2027 hiển thị rõ (≥12px), không giao header/lì xì/logo, không tràn ngang", not bad20_dt, bad20_dt)
+
+        print("8. Chế độ petals (chỉ hoa rơi) giữ nguyên + chế độ lite đứng yên nhưng vẫn hiện chữ")
+        s = Site(br, html, vp=(1440, 900), path="/?tet_try=petals&petals=1", wait=1200)
+        p_txt = s.js("() => (document.body.innerText || '').includes('Happy New Year 2027') || !!document.querySelector('[class$=\"-hny\"]')")
+        ck("Chế độ petals không thêm chữ Happy New Year 2027", not p_txt, p_txt)
+        s.close()
+        s = Site(br, html, vp=(1440, 900), path="/?tet_try=t18&petals=1", lite=True, wait=1200)
+        l_st = s.js("""() => {
+            const el = document.querySelector('.tt18-hny');
+            if (!el) return { found: false };
+            const cs = getComputedStyle(el);
+            const r = el.getBoundingClientRect();
+            return {
+                found: true,
+                vis: cs.display !== 'none' && parseFloat(cs.opacity) > 0 && r.width > 0 && r.height > 0,
+                calm: document.documentElement.classList.contains('tet-calm'),
+                anim: cs.animationName,
+                play: cs.animationPlayState
+            };
+        }""")
+        ck("html.lite / html.tet-calm: chữ Happy New Year 2027 vẫn hiện và không chạy hiệu ứng động",
+           l_st.get("found") and l_st.get("vis") and l_st.get("calm") and (l_st.get("anim") == "none" or l_st.get("play") == "paused"), l_st)
+        s.close()
 
         br.close()
     print(f"\n{OK}/{OK + FAIL} đạt")

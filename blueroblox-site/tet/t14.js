@@ -45,6 +45,7 @@
     var dao = el('img', 'tt14-dao'); dao.src = '/tet/img/dao.webp?v=1'; dao.alt = '';
     layer.appendChild(dao);
     layer.appendChild(el('div', 'tt14-txt', textSvg()));
+    layer.appendChild(el('div', 'tt14-hny', 'Happy New Year 2027'));
     win.appendChild(layer);
   }
   var tIcon = el('span', 'tt14-title-ic', miniPastelSvg());

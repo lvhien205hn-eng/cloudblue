@@ -68,6 +68,7 @@
     var dl = el('img', 'tt20-dl-img'); dl.src = '/tet/img/denlong.webp?v=1'; dl.alt = '';
     layer.appendChild(dl);
     layer.appendChild(el('div', 'tt20-river', riverSvg()));
+    layer.appendChild(el('div', 'tt20-hny', 'Happy New Year 2027'));
     win.appendChild(layer);
   }
   var tIcon = el('span', 'tt20-title-ha', miniHaSvg('#f97316', '#9a3412'));

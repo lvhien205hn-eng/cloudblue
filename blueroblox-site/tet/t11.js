@@ -33,6 +33,7 @@
     var layer = el('div', 'tt11-layer');
     layer.appendChild(el('div', 'tt11-frame', frameSvg()));
     layer.appendChild(el('div', 'tt11-seal', sealSvg()));
+    layer.appendChild(el('div', 'tt11-hny', 'Happy New Year 2027'));
     var art = el('div', 'tt11-art');
     var im = el('img'); im.src = '/tet/img/de2027.webp?v=1'; im.alt = '';
     art.appendChild(im);

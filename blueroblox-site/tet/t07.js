@@ -42,6 +42,7 @@
     layer.appendChild(el('div', 'tt07-scroll tt07-scroll-l', scrollSvg('l', ['An', 'Khang', 'Thịnh', 'Vượng'])));
     layer.appendChild(el('div', 'tt07-scroll tt07-scroll-r', scrollSvg('r', ['Vạn', 'Sự', 'Như', 'Ý'])));
     layer.appendChild(el('div', 'tt07-phuc', phucSvg('top')));
+    layer.appendChild(el('div', 'tt07-hny', 'Happy New Year 2027'));
     win.appendChild(layer);
   }
   var tIcon = el('span', 'tt07-title-ph', phucSvg('ttl'));

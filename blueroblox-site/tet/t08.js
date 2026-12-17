@@ -69,6 +69,7 @@
     var layer = el('div', 'tt08-layer');
     var mai = el('img', 'tt08-mai'); mai.src = '/tet/img/mai.webp?v=1'; mai.alt = '';
     layer.appendChild(mai);
+    layer.appendChild(el('div', 'tt08-hny', 'Happy New Year 2027'));
     layer.appendChild(el('div', 'tt08-feast', feastSvg()));
     win.appendChild(layer);
   }

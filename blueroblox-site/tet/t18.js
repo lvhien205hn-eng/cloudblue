@@ -46,6 +46,7 @@
   if (win) {
     var layer = el('div', 'tt18-layer');
     layer.appendChild(el('div', 'tt18-svg', neonSvg()));
+    layer.appendChild(el('div', 'tt18-hny', 'Happy New Year 2027'));
     win.appendChild(layer);
   }
   var tIcon = el('span', 'tt18-title-n', miniNeonSvg());

@@ -51,6 +51,7 @@
     layer.appendChild(ml); layer.appendChild(mr);
     layer.appendChild(el('div', 'tt01-clouds', cloudsSvg()));
     layer.appendChild(el('div', 'tt01-ribbon', ribbonSvg()));
+    layer.appendChild(el('div', 'tt01-hny', 'Happy New Year 2027'));
     [[8, 52, 12, -0.2], [91, 48, 12, -1.1], [15, 72, 9, -2.0], [85, 70, 9, -0.7]].forEach(function (p) {
       var sp = el('div', 'tt01-sp', '<svg viewBox="-10 -10 20 20" width="' + p[2] + '" height="' + p[2] + '"><path d="M0-10 C1-3 3-1 10 0 C3 1 1 3 0 10 C-1 3-3 1-10 0 C-3-1-1-3 0-10Z" fill="#fef9c3"/></svg>');
       sp.style.cssText = 'left:' + p[0] + '%;top:' + p[1] + '%;--dl:' + p[3] + 's';

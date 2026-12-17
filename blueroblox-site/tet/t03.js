@@ -33,6 +33,7 @@
       layer.appendChild(im);
     });
     layer.appendChild(el('div', 'tt03-glow-bot'));
+    layer.appendChild(el('div', 'tt03-hny', 'Happy New Year 2027'));
     win.appendChild(layer);
   }
   var tIcon = el('span', 'tt03-title-dl', miniLanternSvg('ttl'));

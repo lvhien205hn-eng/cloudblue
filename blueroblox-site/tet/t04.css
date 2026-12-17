@@ -27,8 +27,25 @@ html.tt04 .m3h-win .hsc { opacity: 0.22; }
   filter: drop-shadow(0 4px 8px rgba(120, 53, 15, 0.35));
 }
 .tt04-rib {
-  position: absolute; left: 16px; bottom: 14px; width: 220px; height: 42px; z-index: 3;
+  position: absolute; left: 16px; bottom: 46px; width: 220px; height: 40px; z-index: 3;
   filter: drop-shadow(0 4px 10px rgba(127, 29, 29, 0.4));
+}
+.tt04-hny {
+  position: absolute; left: 18px; bottom: 12px; z-index: 4;
+  pointer-events: none; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 4px 14px; border-radius: 7px;
+  background: linear-gradient(135deg, #fef9c3 0%, #fbbf24 52%, #d97706 100%);
+  border: 1.8px solid #991b1b;
+  box-shadow: 0 4px 12px rgba(127, 29, 29, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  font: 800 13.5px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
+  letter-spacing: 0.25px; color: #7f1d1d;
+  text-shadow: 0 1px 0 rgba(254, 249, 195, 0.75);
+}
+.tt04-hny::before {
+  content: ""; width: 10px; height: 10px; border-radius: 50%;
+  background: radial-gradient(circle, #7f1d1d 26%, #fbbf24 28%, #f59e0b 100%);
+  border: 1.2px solid #991b1b; flex-shrink: 0;
 }
 
 html.tt04 #shop .bar { position: relative; z-index: 3; }
@@ -57,7 +74,17 @@ html.tt04 #grid > article span.hot { z-index: 6 !important; }
 }
 @media (max-width: 600px) {
   .tt04-lixi-main { width: 92px; right: 4px; bottom: 2px; }
-  .tt04-rib { width: 152px; height: 28px; left: 8px; bottom: 4px; }
+  .tt04-rib { width: 152px; height: 28px; left: 8px; bottom: 3px; }
+  .tt04-hny {
+    left: 50%; top: 3px; bottom: auto; transform: translateX(-50%);
+    padding: 3px 11px; gap: 5px; border-width: 1.5px;
+    font-size: 12px; line-height: 1.15;
+  }
+  .tt04-hny::before { width: 8px; height: 8px; }
   .tt04-mob-hide { display: none !important; }
   .tt04-card-lx { width: 22px; height: 28px; top: 4px; right: 4px; }
+}
+html.lite .tt04-layer *, html.tet-calm .tt04-layer * { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .tt04-layer * { animation: none !important; transition: none !important; }
 }

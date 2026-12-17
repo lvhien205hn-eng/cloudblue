@@ -40,6 +40,7 @@
     var layer = el('div', 'tt13-layer');
     layer.appendChild(el('div', 'tt13-shimmer'));
     layer.appendChild(el('div', 'tt13-corners', cornersSvg()));
+    layer.appendChild(el('div', 'tt13-hny', 'Happy New Year 2027'));
     layer.appendChild(el('div', 'tt13-ingots', ingotsSvg()));
     var lx = el('img', 'tt13-lixi'); lx.src = '/tet/img/lixi.webp?v=1'; lx.alt = '';
     layer.appendChild(lx);

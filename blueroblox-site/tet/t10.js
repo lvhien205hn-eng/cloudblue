@@ -39,6 +39,7 @@
       layer.appendChild(cf);
     });
     layer.appendChild(el('div', 'tt10-rib', ribSvg()));
+    layer.appendChild(el('div', 'tt10-hny', 'Happy New Year 2027'));
     layer.appendChild(el('div', 'tt10-drum', drumSvg('m')));
     var lan = el('img', 'tt10-lan'); lan.src = '/tet/img/lan.webp?v=1'; lan.alt = '';
     layer.appendChild(lan);
