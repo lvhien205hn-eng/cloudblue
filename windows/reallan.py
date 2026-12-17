@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121705
+# cb-gen: 2026121706
 """
 reallan.py — 14/12d · Tích hợp kết nối LAN (OTG / Ethernet / ADB TCP-IP) cho Box Phone Farm P30 (CloudBlue Máy Thật).
 
@@ -29,7 +29,7 @@ import sys
 import threading
 import time
 
-REALLAN_VER = "17/12r5"
+REALLAN_VER = "17/12r6"
 WIN = os.name == "nt"
 NW = 0x08000000 if WIN else 0
 
@@ -1748,13 +1748,24 @@ def diagnose_box_p30(home: str = None, cfg=None, adb_exe: str = None, arm_tcpip:
         )
     else:
         summary = f"Quét LAN {scan.get('scanned', 0)} IP (ARP: {scan.get('arp_count', 0)}) · mở ADB: {len(scan.get('open') or ())} · máy online: {online_n}."
+        usb_rescue_action = (
+            "Box P30 vẫn có điện nhưng các bo đã tắt cổng ADB LAN 5555 (xảy ra sau khi khởi động lại / mất điện). "
+            "Cách cứu: cắm cáp USB Box→máy chủ này (hoặc bấm ĐÚP nút nguồn/OTG trên mặt box để chuyển sang chế độ USB-PC) "
+            "→ chờ 1–2 phút máy chủ tự mở lại 5555 cho từng bo → bấm ĐÚP OTG lần nữa (hoặc rút USB) để về LAN."
+        )
         if coms and online_n == 0:
             need_usb_rescue = True
-            action = (
-                "Box P30 vẫn có điện nhưng các bo đã tắt cổng ADB LAN 5555 (xảy ra sau khi khởi động lại / mất điện). "
-                "Cách cứu: cắm cáp USB Box→máy chủ này (hoặc bấm ĐÚP nút nguồn/OTG trên mặt box để chuyển sang chế độ USB-PC) "
-                "→ chờ 1–2 phút máy chủ tự mở lại 5555 cho từng bo → bấm ĐÚP OTG lần nữa (hoặc rút USB) để về LAN."
-            )
+            action = usb_rescue_action
+        elif online_n == 0:
+            known_map = load_map(default_map_path(home))
+            if known_map.get("by_serial") or known_map.get("by_target"):
+                need_usb_rescue = True
+                action = (
+                    "Máy chủ không còn thấy cáp USB điều khiển box (COM CH340) — cắm lại cáp USB của box vào đúng máy chủ này. "
+                    + usb_rescue_action
+                )
+            else:
+                action = "Kiểm tra dây LAN Box P30 có cắm cùng Router/Switch với máy chủ và các điện thoại đã bật nguồn + mở ADB 5555 chưa."
         else:
             action = "Kiểm tra dây LAN Box P30 có cắm cùng Router/Switch với máy chủ và các điện thoại đã bật nguồn + mở ADB 5555 chưa."
 

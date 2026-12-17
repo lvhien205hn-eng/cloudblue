@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121704 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121706 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -2119,6 +2119,66 @@ def follow_go(data, ver, spawn=None, why=""):
             lf.close()
     _follow["due"] = 0.0; _follow["for"] = None
     return "go " + ver
+
+CPAPI_REPAIR_MIN_S = 3600
+
+def check_real_cpapi_on_startup(home=None, now_ts=None, spawn=None, min_interval_s=CPAPI_REPAIR_MIN_S):
+    """17/12r6 · Lúc khởi động máy chủ Máy Thật: nếu HOME/cpapi.py thiếu def real_reboot_run(
+    → in cảnh báo và gọi sua-may-that.py --tu-dong tách rời, tối đa 1 lần/giờ (ghi dấu thời gian vào logs/)."""
+    base = home or HOME
+    cpapi_p = os.path.join(base, "cpapi.py")
+    if not os.path.isfile(cpapi_p):
+        return "missing"
+    try:
+        data = open(cpapi_p, "rb").read()
+    except OSError:
+        return "err"
+    if b"def real_reboot_run(" in data and b'act == "cp-selftest"' not in data:
+        return "ok"
+    print("⚠ cpapi.py đang là bản Cloud Phone", flush=True)
+    t_now = time.time() if now_ts is None else float(now_ts)
+    logs_d = os.path.join(base, "logs")
+    stamp_p = os.path.join(logs_d, "cpapi-real-repair.ts")
+    try:
+        last_t = float(open(stamp_p, encoding="utf-8").read().strip() or 0)
+    except Exception:
+        last_t = 0.0
+    if last_t > 0 and (t_now - last_t) < float(min_interval_s):
+        return "cooldown"
+    try:
+        os.makedirs(logs_d, exist_ok=True)
+        tmp = stamp_p + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(str(int(t_now)))
+        os.replace(tmp, stamp_p)
+    except OSError:
+        pass
+    sua_p = os.path.join(base, "sua-may-that.py")
+    cmd = [sys.executable, "-u", sua_p, "--tu-dong"]
+    if spawn is not None:
+        spawn(cmd)
+        return "spawned"
+    if not os.path.isfile(sua_p):
+        try:
+            sdata, _ver = sua_fetch()
+            with open(sua_p + ".new", "wb") as f:
+                f.write(sdata)
+            os.replace(sua_p + ".new", sua_p)
+        except Exception as e:
+            print(f"[cpapi-guard] chưa tải được sua-may-that.py: {e}", flush=True)
+            return "no_sua"
+    try:
+        os.makedirs(logs_d, exist_ok=True)
+        lf = open(os.path.join(logs_d, "cap-nhat.log"), "ab")
+        try:
+            kw = {"creationflags": 0x08000000 | 0x00000200} if WIN else {"start_new_session": True}
+            subprocess.Popen(cmd, cwd=base, stdout=lf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **kw)
+        finally:
+            lf.close()
+        return "spawned"
+    except Exception as e:
+        print(f"[cpapi-guard] không chạy được sua-may-that.py --tu-dong: {e}", flush=True)
+        return "err"
 
 def _live(rows):
     """Các dòng cloud_nodes của máy chủ CÒN SỐNG (báo cáo trong 3 phút gần nhất)."""
@@ -6170,6 +6230,9 @@ if __name__ == "__main__":
     if CF_ON and not emu_none(): threading.Thread(target=_cf_loop, daemon=True).start()   # 06/12d: cân CPU giữa 2 CPU (dời máy ảo sang CPU nguội)
     if not emu_none(): threading.Thread(target=_stuck_loop, daemon=True).start()  # 16/11f: đơn tạo máy treo quá lâu → tự huỷ + hoàn tiền (luồng riêng)
     if REAL_ON:
+        if emu_none():
+            try: check_real_cpapi_on_startup()
+            except Exception as e: print("lỗi kiểm cpapi.py lúc khởi động:", e)
         threading.Thread(target=_real_loop, daemon=True).start()   # 28/11e: 📱 máy thật cắm USB — báo máy đang cắm, pin, lần thấy
         print("📱 Máy thật (BlueReal, SQL v70): BẬT — điện thoại cắm USB (bật Gỡ lỗi USB) tự hiện ở admin › 📱 Máy thật"
               + ("" if REAL_WIPE else " · TỰ DỌN MÁY: TẮT (REAL_WIPE=0)")
