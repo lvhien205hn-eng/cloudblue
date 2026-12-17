@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121723 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121730 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3504,6 +3504,8 @@ REAL_BLOCK_STATE_F = os.path.join(HOME, "logs", "real-block-state.json")
 REAL_SEC_LOG_F = os.path.join(HOME, "logs", "real-sec.jsonl")
 REAL_SEC_SCAN_S = max(30.0, _f("REAL_SEC_SCAN_S", 120))
 REAL_GSF_GAP_S = 6 * 3600
+REAL_GFIX_STAGES_S = (120, 3600, 21600)
+REAL_GSFREG_POLL_S = 300
 _real = {"t": 0.0, "devs": {}, "bat": {}, "said": {}, "off": 0.0, "seen": {}, "seen_t": 0.0, "box_by_sr": {}, "box_metrics": {}, "box_auto_prev": None, "box_lock": threading.Lock(), "kick": threading.Event(), "topo_busy": False, "topo_t": 0.0, "topo_boot": False}
 _real_st_cache = {"t": 0.0, "data": {}}
 try:
@@ -4933,6 +4935,11 @@ def _real_publish_check(d, sr):
         info["sec"] = list(_sec_h)[-10:]
     elif isinstance(_prev_info_obj.get("sec"), list) and _prev_info_obj["sec"]:
         info["sec"] = list(_prev_info_obj["sec"])[-10:]
+    _gfix_m = (_rl.get("gfix_mem") or {}).get(sr)            # 17/12r16: giữ tiến độ tự làm mới CH Play (mất khoá này = làm mới lặp lại mãi)
+    if isinstance(_gfix_m, dict) and _gfix_m:
+        info["gfix"] = dict(_gfix_m)
+    elif isinstance(_prev_info_obj.get("gfix"), dict):
+        info["gfix"] = dict(_prev_info_obj["gfix"])
     key = json.dumps(info, ensure_ascii=False, sort_keys=True)
     last = _rl.setdefault("chk_last", {}).get(sr)
     if last and last[0] == key and time.time() - last[1] < 1800:
@@ -5162,6 +5169,178 @@ def _real_gsf_update(d, sr, gsf_hint=None):
     except Exception:
         pass
     return gv
+
+
+def _real_gsfreg_map(now_ts=None):
+    """#245/#253: Đọc bảng real_gsf_reg (reg=true) tối đa mỗi 300s, lưu đệm vào _rl['gsfreg'] = {'t': ts, 'map': {gsf: at_iso}}."""
+    ts = time.time() if now_ts is None else float(now_ts)
+    cur = _rl.get("gsfreg")
+    if isinstance(cur, dict) and cur.get("t") is not None and 0 <= (ts - float(cur["t"])) < REAL_GSFREG_POLL_S:
+        mp = cur.get("map")
+        return mp if isinstance(mp, dict) else {}
+    old_map = cur.get("map") if isinstance(cur, dict) and isinstance(cur.get("map"), dict) else {}
+    try:
+        rows = sb("GET", "real_gsf_reg?select=gsf,reg,at&reg=eq.true") or []
+        mp = {}
+        if isinstance(rows, list):
+            for r in rows:
+                if not isinstance(r, dict) or r.get("reg") is False:
+                    continue
+                g = str(r.get("gsf") or "").strip()
+                at_s = str(r.get("at") or "").strip()
+                if g and at_s:
+                    mp[g] = at_s
+        _rl["gsfreg"] = {"t": ts, "map": mp}
+        return mp
+    except Exception as e:
+        _rl["gsfreg"] = {"t": ts, "map": old_map}
+        err_t = float(_rl.get("gsfreg_err_t") or 0)
+        if ts - err_t >= 1800:
+            _rl["gsfreg_err_t"] = ts
+            print(f"[máy thật] ⚠ không đọc được real_gsf_reg: {e!r}")
+        return old_map
+
+
+def real_gfix_stage(info_obj, reg_at_iso, now_ts):
+    """#245/#253: Hàm thuần trả số lượt tự làm mới CH Play tiếp theo (1..3), hoặc 0 nếu chưa tới giờ / đã xong."""
+    if isinstance(info_obj, dict):
+        obj = info_obj
+    elif isinstance(info_obj, str) and info_obj.strip():
+        try:
+            parsed = json.loads(info_obj)
+            obj = parsed if isinstance(parsed, dict) else {}
+        except Exception:
+            obj = {}
+    else:
+        obj = {}
+    gsf = str(obj.get("gsf") or "").strip()
+    reg_s = str(reg_at_iso or "").strip()
+    if not gsf or not reg_s:
+        return 0
+    try:
+        dt = datetime.datetime.fromisoformat(reg_s.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=datetime.timezone.utc)
+        reg_ts = dt.timestamp()
+    except Exception:
+        return 0
+    nt = float(now_ts)
+    elapsed = nt - reg_ts
+    due = 0
+    for idx, sec in enumerate(REAL_GFIX_STAGES_S, start=1):
+        if elapsed >= sec:
+            due = idx
+    if due == 0:
+        return 0
+    gf = obj.get("gfix")
+    done_n = 0
+    last_at_ts = None
+    if isinstance(gf, dict) and str(gf.get("gsf") or "").strip() == gsf and str(gf.get("reg_at") or "").strip() == reg_s:
+        try:
+            done_n = int(gf.get("n") or 0)
+        except Exception:
+            done_n = 0
+        at_s = str(gf.get("at") or "").strip()
+        if at_s:
+            try:
+                adt = datetime.datetime.fromisoformat(at_s.replace("Z", "+00:00"))
+                if adt.tzinfo is None:
+                    adt = adt.replace(tzinfo=datetime.timezone.utc)
+                last_at_ts = adt.timestamp()
+            except Exception:
+                last_at_ts = None
+    if done_n >= len(REAL_GFIX_STAGES_S) or due <= done_n:
+        return 0
+    if done_n > 0 and last_at_ts is not None and (nt - last_at_ts) < 600:
+        return 0
+    return due
+
+
+def real_merge_info_gfix(old_info, gsf, reg_at, n, now_iso=None):
+    """#245/#253: Gộp `gfix` vào `real_devices.info` hiện có, giữ nguyên mọi khoá khác. Trả chuỗi JSON."""
+    base = {}
+    if isinstance(old_info, dict):
+        base = dict(old_info)
+    elif isinstance(old_info, str) and old_info.strip():
+        try:
+            parsed = json.loads(old_info)
+            if isinstance(parsed, dict):
+                base = dict(parsed)
+        except Exception:
+            base = {}
+    base["gfix"] = {
+        "gsf": str(gsf or "").strip(),
+        "reg_at": str(reg_at or "").strip(),
+        "n": int(n),
+        "at": now_iso or now().isoformat(),
+    }
+    return json.dumps(base, ensure_ascii=False)
+
+
+REAL_GFIX_MIN_GAP_S = 600
+
+
+def _real_gfix_due_for(d, sr, now_ts=None):
+    """17/12r16: (lượt, reg_at) cần chạy cho máy sr, hoặc (0, "") — ưu tiên tiến độ trong bộ nhớ (gfix_mem) và cách lần trước ≥ 600 s."""
+    nt = time.time() if now_ts is None else float(now_ts)
+    if nt - float((_rl.get("gfix_t") or {}).get(sr, 0) or 0) < REAL_GFIX_MIN_GAP_S:
+        return 0, ""
+    inf = d.get("info") if isinstance(d, dict) else None
+    try:
+        obj = json.loads(inf) if isinstance(inf, str) and inf.strip() else (inf if isinstance(inf, dict) else {})
+    except Exception:
+        obj = {}
+    if not isinstance(obj, dict):
+        obj = {}
+    code = str(obj.get("gsf") or "").strip()
+    if not code:
+        return 0, ""
+    reg_at = _real_gsfreg_map(nt).get(code)
+    if not reg_at:
+        return 0, ""
+    gm = (_rl.get("gfix_mem") or {}).get(sr)
+    if isinstance(gm, dict) and gm:
+        obj = dict(obj, gfix=gm)
+    return real_gfix_stage(obj, reg_at, nt), reg_at
+
+
+def _real_gfix_run(d, sr, stage, reg_at, rented=False):
+    """#245/#253/#258: Tự làm mới CH Play theo lịch 3 lượt sau khi admin tick đã đăng ký GSF."""
+    if rented:
+        _, out_w = real_adb(sr, "shell", "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", timeout=15)[:2]
+        if "com.android.vending" in (out_w or ""):
+            return False
+    cmd = "pm clear com.android.vending; am force-stop com.google.android.gms; am force-stop com.google.android.gsf"
+    real_adb(sr, "shell", cmd, timeout=40)
+    cur_info = d.get("info") if isinstance(d, dict) else None
+    try:
+        rows = sb("GET", f"real_devices?id=eq.{urllib.parse.quote(str(d['id']), safe='')}&select=info") or []
+        if rows and isinstance(rows[0], dict) and rows[0].get("info") is not None:
+            cur_info = rows[0]["info"]
+    except Exception:
+        pass
+    gsf_val = ""
+    for src_inf in (cur_info, d.get("info") if isinstance(d, dict) else None):
+        try:
+            inf_obj = json.loads(src_inf) if isinstance(src_inf, str) and src_inf.strip() else (src_inf if isinstance(src_inf, dict) else {})
+            if isinstance(inf_obj, dict) and inf_obj.get("gsf"):
+                gsf_val = str(inf_obj["gsf"]).strip()
+                break
+        except Exception:
+            pass
+    now_iso = now().isoformat()
+    _rl.setdefault("gfix_mem", {})[sr] = {"gsf": gsf_val, "reg_at": str(reg_at or "").strip(), "n": int(stage), "at": now_iso}
+    _rl.setdefault("gfix_t", {})[sr] = time.time()
+    merged = real_merge_info_gfix(cur_info, gsf_val, reg_at, int(stage), now_iso)
+    try:
+        _real_set(d["id"], {"info": merged})
+        if isinstance(d, dict):
+            d["info"] = merged
+    except Exception:
+        pass
+    lb = (d.get("label") if isinstance(d, dict) else None) or sr
+    print(f"[máy thật] 🔄 tự làm mới CH Play lượt {int(stage)}/{len(REAL_GFIX_STAGES_S)} cho {lb}")
+    return True
 
 
 def _real_run_sec(d, sr, sh_fn, rbc, rented=False):
@@ -6349,6 +6528,12 @@ def real_auto_tick(seen, devs):
                                 _real_gsf_update(d, sr)
                         except Exception as egsf:
                             print(f"[máy thật] {lb_b}: lỗi đọc mã GSF: {egsf!r}")
+                        try:                                       # #245/#253/#258: tự làm mới CH Play kèm nhịp rblock (không tạo job ADB mới)
+                            _gf_st, _gf_reg_at = _real_gfix_due_for(d, sr)
+                            if _gf_st > 0:
+                                _real_gfix_run(d, sr, _gf_st, _gf_reg_at, rented=True)
+                        except Exception as egfix:
+                            print(f"[máy thật] {lb_b}: lỗi tự làm mới CH Play: {egfix!r}")
                     want_dns = rbc.get("dns", "") if _rbm.applies_to_device(rbc, sr) else ""
                     prev_dns = _rl.setdefault("dns_set", {}).get(sr, "")
                     if want_dns != prev_dns:
@@ -6392,6 +6577,15 @@ def real_auto_tick(seen, devs):
         if not _is_rented and _rl.get("rooting") != sr and _real_gsf_due(sr, d, is_rented=_is_rented, busy=_real_ext_busy(sr)):
             _rl.setdefault("gsf_t", {})[sr] = time.time()
             real_job(sr, "rgsf", lambda d=d, sr=sr: _real_gsf_update(d, sr)); continue
+        # #245/#253/#258: máy RẢNH tự làm mới CH Play theo lịch 3 lượt sau khi admin tick đã đăng ký GSF
+        if not _is_rented and _rl.get("rooting") != sr and not _real_ext_busy(sr):
+            try:
+                _gf_st, _gf_reg_at = _real_gfix_due_for(d, sr)
+            except Exception:
+                _gf_st, _gf_reg_at = 0, ""
+            if _gf_st > 0:
+                _rl.setdefault("gfix_t", {})[sr] = time.time()       # chặn đặt lại job trong 600 s kể cả khi job lỗi giữa chừng
+                real_job(sr, "rgfix", lambda d=d, sr=sr, st=_gf_st, ra=_gf_reg_at: _real_gfix_run(d, sr, st, ra, rented=False)); continue
         # 17/12r3 · #212: mỗi ≥ 6 giờ (và lúc máy mới cắm) ghi trạng thái chứng nhận ROM vào real_devices.info.cert (merge, giữ các khoá khác)
         if _rl.get("rooting") != sr and _real_cert_due(sr, d, is_rented=_is_rented, quiet_ok=(not _is_rented or b.get("stab_ver") == _stab_ver), busy=_real_ext_busy(sr)):
             _rl.setdefault("cert_t", {})[sr] = time.time()

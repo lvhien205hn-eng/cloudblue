@@ -426,7 +426,7 @@ def test_t12_markers_versions_and_ui():
     assert _gen_of(SUA_SRC) >= 2026121713, f"sua-may-that.py cb-gen sai: {_gen_of(SUA_SRC)}"
 
     sua = _load_mod("sua_may_that_r13", SUA_P)
-    assert sua.VER in ("17/12r13", "17/12r14", "17/12r15"), f"sua-may-that.py VER sai: {sua.VER!r}"
+    assert sua.VER in ("17/12r13", "17/12r14", "17/12r15", "17/12r16"), f"sua-may-that.py VER sai: {sua.VER!r}"
     assert "def usb_slot_order(" in sua.MUST.get("reallan.py", ())
     assert "def collect_usb_topo(" in sua.MUST.get("reallan.py", ())
     assert "def _usb_topo_refresh(" in sua.MUST.get("cloudphoned.py", ())

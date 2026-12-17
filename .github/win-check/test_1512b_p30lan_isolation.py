@@ -252,7 +252,7 @@ sua_src = rd("realphone", "sua-may-that.py")
 REPO = {gp: open(os.path.join(ROOT, gp), "rb").read() for gp, _l, _m, _s in sua.FILES}
 miss = [(gp, mark) for gp, _l, mark, _s in sua.FILES if mark.encode("utf-8") not in REPO[gp]]
 ck("8a. sua-tat-ca.py VER == '15/12b' · cb-gen >= 2026121502 · mọi FILES mark & MUST khớp 100%",
-   sua.VER in ("15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12r1", "17/12r2", "17/12r3", "17/12r4", "17/12r5", "17/12r6", "17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15") and sua.gen_of(sua_src.encode()) >= 2026121502 and not miss, miss)
+   sua.VER in ("15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12r1", "17/12r2", "17/12r3", "17/12r4", "17/12r5", "17/12r6", "17/12r7", "17/12r9", "17/12r11", "17/12r12", "17/12r13", "17/12r14", "17/12r15", "17/12r16") and sua.gen_of(sua_src.encode()) >= 2026121502 and not miss, miss)
 
 grd = load_mod("guard_1512b", ".github", "guard", "check.py")
 lack_all = {p: grd.lack_of(p, open(os.path.join(ROOT, p), "rb").read()) for p in grd.MUST}

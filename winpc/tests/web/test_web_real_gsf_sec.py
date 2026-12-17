@@ -263,10 +263,13 @@ def main():
         copied2 = page.evaluate("() => window.__GSF_CALLS.copied")
         ck("nút 📋 từng dòng chép đúng mã GSF", copied2 and copied2[-1] == "3829104756182930471", copied2)
 
-        # Nút Làm mới CH Play bị khoá với máy đang thuê (d3), mở với máy rảnh (d2)
+        # 17/12r16: nút Làm mới CH Play bấm được cả máy đang thuê (d3, có hỏi lại + force) lẫn máy rảnh (d2)
         dis_rent = page.locator('[data-gsfclean="R58M10CCC"]').is_disabled()
         dis_free = page.locator('[data-gsfclean="R58M10BBB"]').is_disabled()
-        ck("nút 🔄 Làm mới CH Play bị khoá với máy đang thuê, mở với máy rảnh", dis_rent is True and dis_free is False, (dis_rent, dis_free))
+        rent_flag = page.locator('[data-gsfclean="R58M10CCC"]').get_attribute("data-gsfrent")
+        free_flag = page.locator('[data-gsfclean="R58M10BBB"]').get_attribute("data-gsfrent")
+        ck("nút 🔄 Làm mới CH Play mở cho cả máy đang thuê (đánh dấu data-gsfrent=1) lẫn máy rảnh",
+           dis_rent is False and dis_free is False and rent_flag == "1" and free_flag == "0", (dis_rent, dis_free, rent_flag, free_flag))
 
         # Bấm Làm mới CH Play cho máy rảnh → gọi admin/real-act {serial, act: "gsfclean"}
         page.click('[data-gsfclean="R58M10BBB"]')
