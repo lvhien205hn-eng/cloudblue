@@ -87,6 +87,7 @@ begin
 
   -- 5. Kiểm gọi hàm khi KHÔNG phải admin phải báo NOT_ADMIN
   perform set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000000', true);
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000000","role":"authenticated"}', true);
   v_err := '';
   begin
     perform public.admin_real_gsf_list();
@@ -115,6 +116,8 @@ begin
 
   if v_adm_id is not null then
     perform set_config('request.jwt.claim.sub', v_adm_id::text, true);
+    -- is_admin() (v98) cần aal2 khi admin đã bật 2 lớp → giả lập phiên aal2 TRONG giao dịch kiểm thử (rollback, không đụng tài khoản thật)
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', v_adm_id::text, 'role', 'authenticated', 'aal', 'aal2')::text, true);
 
     -- Từ chối GSF sai dạng
     v_err := '';
