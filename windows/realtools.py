@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121703
+# cb-gen: 2026121704
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -1973,4 +1973,63 @@ def real_cert_state(sh) -> dict:
         "why": "Chưa đủ thông tin để kết luận chứng nhận ROM" + (f" (thiếu {', '.join(missing)})" if missing else ""),
         "fp": fp,
         "spoofed_rom": False,
+    }
+
+
+# ---------------- 17/12r4 · #214: Chẩn đoán giữ cổng ADB LAN qua khởi động lại (CHỈ ĐỌC) ----------------
+def real_lan_persist_diag(sh) -> dict:
+    """17/12r4 · #214: Chỉ đọc `persist.adb.tcp.port`, `service.adb.tcp.port`, `persist.sys.usb.config`
+    và cờ `/data/adb/cb_lan_adb` (nếu đọc được) → `{persist: bool, why: str, ...}`.
+    Tuyệt đối KHÔNG chạy lệnh ghi."""
+    cmd = (
+        "echo @@persist=$(getprop persist.adb.tcp.port 2>/dev/null); "
+        "echo @@service=$(getprop service.adb.tcp.port 2>/dev/null); "
+        "echo @@usb=$(getprop persist.sys.usb.config 2>/dev/null); "
+        "echo @@flag=$(cat /data/adb/cb_lan_adb 2>/dev/null)"
+    )
+    try:
+        r = sh(cmd, 15)
+        raw = str(r[1] if isinstance(r, tuple) else (r or ""))
+    except Exception as e:
+        return {
+            "persist": False,
+            "why": f"Không đọc được cấu hình ADB LAN ({type(e).__name__})",
+            "persist_port": "",
+            "service_port": "",
+            "usb_config": "",
+            "cb_lan_adb": "",
+        }
+    kv = {}
+    for ln in raw.splitlines():
+        m = re.match(r"\s*@@([a-z]+)=(.*)$", ln)
+        if m:
+            kv[m.group(1)] = m.group(2).strip()
+    p_port = kv.get("persist", "")
+    s_port = kv.get("service", "")
+    usb_cfg = kv.get("usb", "")
+    flag_v = kv.get("flag", "")
+    p_ok = p_port.isdigit() and 1 <= int(p_port) <= 65535
+    f_ok = flag_v.isdigit() and 1 <= int(flag_v) <= 65535
+    if p_ok and f_ok:
+        persist = True
+        why = f"Giữ cổng ADB LAN tốt (persist.adb.tcp.port={p_port} · /data/adb/cb_lan_adb={flag_v})"
+    elif p_ok:
+        persist = True
+        why = f"Giữ cổng ADB LAN qua persist.adb.tcp.port={p_port}"
+    elif f_ok:
+        persist = True
+        why = f"Giữ cổng ADB LAN qua cờ /data/adb/cb_lan_adb={flag_v} (cbguard tự bật sau reboot)"
+    else:
+        persist = False
+        why = (
+            f"persist.adb.tcp.port trống (service.adb.tcp.port={s_port or 'trống'}, "
+            f"persist.sys.usb.config={usb_cfg or 'trống'}) — có thể mất ADB LAN sau khi khởi động lại"
+        )
+    return {
+        "persist": persist,
+        "why": why,
+        "persist_port": p_port,
+        "service_port": s_port,
+        "usb_config": usb_cfg,
+        "cb_lan_adb": flag_v,
     }

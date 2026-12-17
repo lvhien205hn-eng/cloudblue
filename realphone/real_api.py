@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121703 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121704 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -569,6 +569,248 @@ def _real_top_pkg(port):
         return m.group(1) if m else ""
     except Exception:
         return ""
+
+
+def _real_adb_connect(lan_target, timeout=10):
+    """17/12r4 · #214: Gọi `adb connect <ip:port>` qua cùng đường dẫn `adb()` (hỗ trợ cả Docker lẫn winshim)."""
+    tgt = str(lan_target or "").strip()
+    if not tgt or ":" not in tgt:
+        return False, "not-lan"
+    r = subprocess.run(["docker", "exec", WSNAME, "adb", "connect", tgt], capture_output=True, timeout=timeout)
+    o = out(r)
+    low = o.lower()
+    ok = r.returncode == 0 and ("connected to" in low or "already connected" in low) and "cannot" not in low and "failed" not in low
+    return ok, o
+
+
+def _real_parse_info(raw_info):
+    if isinstance(raw_info, dict):
+        return dict(raw_info)
+    if isinstance(raw_info, str) and raw_info.strip():
+        try:
+            obj = json.loads(raw_info)
+            if isinstance(obj, dict):
+                return dict(obj)
+        except Exception:
+            pass
+    return {}
+
+
+def _real_box_slot_str(info_obj):
+    """17/12r4 · #214: Định dạng chuỗi 'Box X · khe N' từ `real_devices.info`."""
+    d = _real_parse_info(info_obj)
+    bx_raw = str(d.get("box_name") or d.get("box") or "").strip()
+    if bx_raw:
+        m = re.fullmatch(r"(?i)box\s*(\d+)", bx_raw)
+        bx_str = f"Box {m.group(1)}" if m else (bx_raw if bx_raw.lower().startswith("box") else f"Box {bx_raw}")
+    else:
+        bx_str = "Box ?"
+    sl = d.get("slot")
+    sl_str = f"khe {sl}" if (sl is not None and str(sl).strip() != "") else "khe ?"
+    return f"{bx_str} · {sl_str}"
+
+
+# 17/12r4 · #217: "làm mới" máy thật = đóng mọi app khách (giữ dữ liệu) + dọn tiến trình nền + về màn chính, KHÔNG tắt nguồn
+REAL_SOFT_RESTART_SH = (
+    "for p in $(pm list packages -3 2>/dev/null | sed 's/^package://'); do "
+    "case \"$p\" in vn.cloudblue.*) ;; *) am force-stop \"$p\" 2>/dev/null;; esac; done; "
+    "am kill-all 2>/dev/null; input keyevent 3; svc power stayon usb; input keyevent 224; wm dismiss-keyguard; echo @@soft=ok"
+)
+REAL_SOFT_RESTART_MSG = ("Đã làm mới máy: đóng toàn bộ ứng dụng (dữ liệu giữ nguyên) và về màn hình chính. "
+                         "Máy thật loại này không tắt nguồn từ xa để tránh mất kết nối.")
+
+
+def real_reboot_run(
+    port,
+    jid=None,
+    jobs_map=None,
+    adb_fn=None,
+    shell_fn=None,
+    connect_fn=None,
+    dev_get_fn=None,
+    sb_patch_fn=None,
+    sleep_fn=None,
+    target_fn=None,
+    log_fn=None,
+    wait_s=None,
+    poll_s=None,
+    force_hard=False,
+):
+    """17/12r4 · #214/#217: Khởi động lại an toàn cho máy thật (đặc biệt bo Box P30 chỉ nối LAN):
+      - Trước reboot (via=lan): thử `setprop persist.adb.tcp.port 5555` (và cờ `/data/adb/cb_lan_adb` nếu có root) rồi đọc lại,
+        ghi vào `real_devices.info.adb_persist` ('ok'/'no').
+      - Sau reboot: trong thời gian chờ (`REAL_REBOOT_WAIT`), cứ 5s chạy `adb connect <ip:port>` rồi mới `get-state`.
+      - Quá `REAL_REBOOT_WAIT` mà không lên trên LAN:
+        + Báo rõ: 'Máy thật không lên lại trên LAN sau khi khởi động — cần rút/cắm lại bo (Box X · khe N)'.
+        + Máy KHÔNG có khách thuê → đặt `real_devices.status = 'maint'`.
+        + Máy ĐANG có khách thuê → KHÔNG đổi `status`, chỉ ghi `info.need_replug=true` + thời điểm.
+        + In log cảnh báo cho admin.
+      - #217: bo LAN mà KHÔNG giữ được cổng ADB qua khởi động (persist.adb.tcp.port trống → tắt nguồn là mất LAN
+        vĩnh viễn tới khi cắm USB) → KHÔNG tắt nguồn, chỉ LÀM MỚI máy (đóng mọi app khách, giữ dữ liệu, về màn chính).
+        Admin bấm ÉP khởi động lại (`force_hard=True`) mới tắt nguồn thật.
+    """
+    _adb = adb_fn or adb
+    _sh = shell_fn or shell
+    _conn = connect_fn or _real_adb_connect
+    _dev_get = dev_get_fn or _real_dev_by_serial
+    _patch = sb_patch_fn or sb_patch
+    _sleep = sleep_fn or time.sleep
+    _tgt_fn = target_fn or _real_adb_target
+    _log = log_fn or log
+    _wait = REAL_REBOOT_WAIT if wait_s is None else float(wait_s)
+    _poll = REAL_REBOOT_POLL if poll_s is None else float(poll_s)
+    _jobs = JOBS if jobs_map is None else jobs_map
+
+    def _set_msg(m):
+        if jid is not None and isinstance(_jobs, dict) and jid in _jobs:
+            _jobs[jid]["msg"] = m
+
+    def _out(r):
+        if isinstance(r, str):
+            return r.strip()
+        if isinstance(r, tuple):
+            return str(r[1] if len(r) > 1 else "").strip()
+        return out(r)
+
+    def _rc(r):
+        if isinstance(r, tuple):
+            return int(r[0])
+        return int(getattr(r, "returncode", 0))
+
+    sr = str(port)
+    _set_msg("Đang khởi động lại điện thoại thật…")
+    d_rd = None
+    try:
+        d_rd = _dev_get(sr)
+    except Exception:
+        d_rd = None
+    info_obj = _real_parse_info((d_rd or {}).get("info") if isinstance(d_rd, dict) else _rinfo_cache.get(sr))
+    rd_id = (d_rd or {}).get("id") if isinstance(d_rd, dict) else None
+    rd_label = ((d_rd or {}).get("label") if isinstance(d_rd, dict) else None) or sr
+
+    tgt = str(_tgt_fn(port) or "").strip()
+    _rlm = globals().get("reallan")
+    is_lan_tgt = bool(_rlm.is_lan_target(tgt)) if (_rlm is not None and hasattr(_rlm, "is_lan_target")) else bool(
+        re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}", tgt) and not tgt.startswith(("127.", "0."))
+    )
+    lan_target = tgt if is_lan_tgt else ""
+    if not lan_target and str(info_obj.get("via") or "").lower() == "lan":
+        ip_i = str(info_obj.get("lan_ip") or info_obj.get("eth0") or "").strip()
+        if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", ip_i) and not ip_i.startswith(("127.", "0.")):
+            try:
+                pt_i = int(info_obj.get("adb_tcp_port") or 5555)
+            except Exception:
+                pt_i = 5555
+            lan_target = f"{ip_i}:{pt_i if 1 <= pt_i <= 65535 else 5555}"
+            is_lan_tgt = True
+    lan_port = 5555
+    if lan_target and ":" in lan_target:
+        try:
+            lan_port = int(lan_target.rsplit(":", 1)[1])
+        except ValueError:
+            lan_port = 5555
+
+    # 1. Trước khi reboot máy via=lan: thử setprop persist.adb.tcp.port 5555 rồi đọc lại → ghi info.adb_persist
+    if is_lan_tgt:
+        persist_st = "no"
+        try:
+            if _rlm is not None and hasattr(_rlm, "try_persist_lan_adb"):
+                pr = _rlm.try_persist_lan_adb(lambda c, t=12: _out(_sh(port, c, t)), port=lan_port)
+                persist_st = "ok" if pr.get("persist") else "no"
+            else:
+                o_p = _out(_sh(
+                    port,
+                    f"setprop persist.adb.tcp.port {lan_port} 2>/dev/null; getprop persist.adb.tcp.port 2>/dev/null",
+                    10,
+                ))
+                persist_st = "ok" if str(lan_port) in o_p else "no"
+        except Exception:
+            persist_st = "no"
+        info_obj["adb_persist"] = persist_st
+        info_obj["adb_persist_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        info_s = json.dumps(info_obj, ensure_ascii=False)
+        _rinfo_set(sr, info_s)
+        if rd_id:
+            try:
+                _patch(f"/rest/v1/real_devices?id=eq.{rd_id}", {"info": info_s})
+            except Exception:
+                pass
+        if persist_st != "ok" and not force_hard:
+            _set_msg("Đang làm mới máy (đóng ứng dụng, giữ nguyên dữ liệu)…")
+            _sh(port, REAL_SOFT_RESTART_SH, 60)
+            _log(f"[máy thật] {rd_label} ({sr}): bo LAN chưa giữ cổng ADB qua khởi động → LÀM MỚI thay vì tắt nguồn (#217)")
+            return REAL_SOFT_RESTART_MSG
+
+    # 05/12: S10 chỉ có root (Magisk) khi khởi động qua recovery → "reboot recovery" (khởi động thường là mất root)
+    mdl = _out(_sh(port, "getprop ro.product.model", 10))
+    via_rec = bool(re.match(r"^(?:SM-)?G97[0357]", mdl, re.I))
+    r = _adb(port, ["reboot", "recovery"] if via_rec else ["reboot"], timeout=30)
+    if _rc(r):
+        raise RuntimeError("Không khởi động lại được: " + _out(r)[-200:])
+
+    _set_msg("Đang chờ điện thoại khởi động xong (tối đa 3 phút)…")
+    t0 = time.time()
+    booted = False
+    while time.time() - t0 < _wait:
+        _sleep(_poll)
+        if is_lan_tgt and lan_target:
+            try:
+                _conn(lan_target)
+            except Exception:
+                pass
+        if _out(_adb(port, ["get-state"], 10)) == "device":
+            if _out(_sh(port, "getprop sys.boot_completed", 10)) == "1":
+                booted = True
+                break
+
+    if booted:
+        # máy đang thuê: giữ màn hình thức, KHÔNG cho ngủ lại
+        for c_ in ("svc power stayon usb", "input keyevent 224", "wm dismiss-keyguard"):
+            _sh(port, c_, 10)
+        if info_obj.get("need_replug"):
+            info_obj.pop("need_replug", None)
+            info_obj.pop("need_replug_at", None)
+            info_s = json.dumps(info_obj, ensure_ascii=False)
+            _rinfo_set(sr, info_s)
+            if rd_id:
+                try:
+                    _patch(f"/rest/v1/real_devices?id=eq.{rd_id}", {"info": info_s})
+                except Exception:
+                    pass
+        return "Máy thật đã khởi động lại xong."
+
+    if is_lan_tgt:
+        box_slot = _real_box_slot_str(info_obj)
+        msg = f"Máy thật không lên lại trên LAN sau khi khởi động — cần rút/cắm lại bo ({box_slot})"
+        # Kiểm tra máy có đang có khách thuê hay không
+        try:
+            d_now = _dev_get(sr)
+            if isinstance(d_now, dict):
+                d_rd = d_now
+                rd_id = d_now.get("id") or rd_id
+        except Exception:
+            pass
+        is_rented = bool(isinstance(d_rd, dict) and (d_rd.get("phone_id") or d_rd.get("status") == "rented"))
+        info_obj["need_replug"] = True
+        info_obj["need_replug_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        info_s = json.dumps(info_obj, ensure_ascii=False)
+        _rinfo_set(sr, info_s)
+        if rd_id:
+            patch_body = {"info": info_s}
+            if not is_rented:
+                patch_body["status"] = "maint"
+                patch_body["note"] = msg[:300]
+            try:
+                _patch(f"/rest/v1/real_devices?id=eq.{rd_id}", patch_body)
+            except Exception as e:
+                _log(f"[máy thật] ⚠️ lỗi cập nhật real_devices sau reboot LAN {sr}: {e}")
+        _log(
+            f"[máy thật] ⚠️ CẢNH BÁO ADMIN — {rd_label} ({sr}): {msg}"
+            + (" [máy đang có khách thuê — giữ nguyên status, đặt info.need_replug=true]" if is_rented else " [đã chuyển status=maint]")
+        )
+        return msg
+
+    return "Máy thật đã khởi động lại, đang kết nối lại…"
 
 
 def _real_adb_target(port):
@@ -5777,26 +6019,7 @@ class H(BaseHTTPRequestHandler):
                 if realtools: realtools.real_busy_set(REAL_BUSY_F, str(port), "reboot", ttl=REAL_REBOOT_WAIT + 30)
                 def work_rb(j):
                     try:
-                        JOBS[j]["msg"] = "Đang khởi động lại điện thoại thật…"
-                        # 05/12: S10 chỉ có root (Magisk) khi khởi động qua recovery → "reboot recovery" (khởi động thường là mất root)
-                        mdl = out(shell(port, "getprop ro.product.model", 10)).strip()
-                        via_rec = bool(re.match(r"^(?:SM-)?G97[0357]", mdl, re.I))
-                        r = adb(port, ["reboot", "recovery"] if via_rec else ["reboot"], timeout=30)
-                        if r.returncode: raise RuntimeError("Không khởi động lại được: " + out(r)[-200:])
-                        JOBS[j]["msg"] = "Đang chờ điện thoại khởi động xong (tối đa 3 phút)…"
-                        t0 = time.time()
-                        booted = False
-                        while time.time() - t0 < REAL_REBOOT_WAIT:
-                            time.sleep(REAL_REBOOT_POLL)
-                            if out(adb(port, ["get-state"], 10)).strip() == "device":
-                                if out(shell(port, "getprop sys.boot_completed", 10)).strip() == "1":
-                                    booted = True; break
-                        if booted:
-                            # máy đang thuê: giữ màn hình thức, KHÔNG cho ngủ lại
-                            for c_ in ("svc power stayon usb", "input keyevent 224", "wm dismiss-keyguard"):
-                                shell(port, c_, 10)
-                            return "Máy thật đã khởi động lại xong."
-                        return "Máy thật đã khởi động lại, đang kết nối lại…"
+                        return real_reboot_run(port, jid=j, jobs_map=JOBS, force_hard=force)
                     finally:
                         _busy.discard(pid)
                         if realtools: realtools.real_busy_clear(REAL_BUSY_F, str(port))

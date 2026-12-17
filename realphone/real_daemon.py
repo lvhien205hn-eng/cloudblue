@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121703 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121704 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3621,6 +3621,9 @@ def real_tick():
     if REAL_AUTO:
         try: real_auto_tick(seen, devs)
         except Exception as e: print("   máy thật: lỗi tự động:", e)
+    # 17/12r4 · #214: Quản lý luồng canh app cấm tức thì `real_block_guard` cho từng máy thật đang device mà real_block áp dụng
+    try: _real_block_guard_sync(seen, devs)
+    except Exception as e: print("   máy thật: lỗi đồng bộ real_block_guard:", e)
     # 14/12n · #173/#178: Tự động giữ mở sẵn ADB LAN cổng 5555 cho mọi máy thật đang cắm USB (30 phút / lần; kiểm service.adb.tcp.port trước nên KHÔNG ngắt adbd nếu đã mở sẵn)
     if _rlm is not None and globals().get("REAL_LAN") and hasattr(_rlm, "enable_phone_lan_adb"):
         try:
@@ -4220,14 +4223,39 @@ def _real_publish_check(d, sr):
     _bx = (_real.get("box_by_sr") or {}).get(sr) or {}
     _blkh = (_rl.get("blocked_hist") or {}).get(sr) or []
     _prev_cert = (_rl.get("cert_cache") or {}).get(sr)
-    if not isinstance(_prev_cert, dict):
+    _prev_info_obj = {}
+    try:
+        _old_inf = d.get("info")
+        _prev_info_obj = json.loads(_old_inf) if isinstance(_old_inf, str) and _old_inf.strip() else (_old_inf if isinstance(_old_inf, dict) else {})
+        if not isinstance(_prev_info_obj, dict):
+            _prev_info_obj = {}
+    except Exception:
+        _prev_info_obj = {}
+    if not isinstance(_prev_cert, dict) and isinstance(_prev_info_obj.get("cert"), dict):
+        _prev_cert = _prev_info_obj["cert"]
+    # 17/12r4 · #214: Chẩn đoán chỉ đọc giữ cổng ADB LAN lúc máy mới cắm (cache theo serial) → ghi info.adb_persist
+    _lp_cache = _rl.setdefault("lan_persist_cache", {})
+    if sr not in _lp_cache:
         try:
-            _old_inf = d.get("info")
-            _old_obj = json.loads(_old_inf) if isinstance(_old_inf, str) and _old_inf.strip() else (_old_inf if isinstance(_old_inf, dict) else {})
-            if isinstance(_old_obj.get("cert"), dict):
-                _prev_cert = _old_obj["cert"]
+            import realtools as _rt_lp
+            if hasattr(_rt_lp, "real_lan_persist_diag"):
+                _lp_sh = lambda c, t=15: real_adb(sr, "shell", c, timeout=t)[1]
+                _lp_res = _rt_lp.real_lan_persist_diag(_lp_sh)
+                # 17/12r4 · #217: bo LAN chưa giữ cổng ADB qua khởi động → tự đặt persist.adb.tcp.port 1 lần rồi đọc lại
+                if (isinstance(_lp_res, dict) and not _lp_res.get("persist") and adb_via == "lan"
+                        and reallan is not None and hasattr(reallan, "try_persist_lan_adb")):
+                    try:
+                        reallan.try_persist_lan_adb(_lp_sh, port=int(net_info.get("adb_tcp_port") or 5555))
+                        _lp_res = _rt_lp.real_lan_persist_diag(_lp_sh)
+                    except Exception:
+                        pass
+                if isinstance(_lp_res, dict):
+                    _lp_cache[sr] = _lp_res
         except Exception:
-            _prev_cert = None
+            pass
+    _lp_diag = _lp_cache.get(sr)
+    _adb_persist_val = ("ok" if _lp_diag.get("persist") else "no") if isinstance(_lp_diag, dict) else _prev_info_obj.get("adb_persist")
+    _adb_persist_why = str(_lp_diag.get("why") or "") if isinstance(_lp_diag, dict) else str(_prev_info_obj.get("adb_persist_why") or "")
     info = {"v": 1, "node": NODE_ID, "model": model, "root": rs, "home": home, "bat": bat, "oem": oem, "rented_by": rented_by,
             "via": adb_via, "lan_ip": adb_lan_ip, "net_via": net_info.get("net_via") or "none",
             "eth0": net_info.get("eth0") or "", "eth_if": net_info.get("eth_if") or "", "wlan0": net_info.get("wlan0") or "",
@@ -4246,6 +4274,14 @@ def _real_publish_check(d, sr):
             "dbg": str(ist.get("debuggable") or ""),
             "pif_issues": list(_pif_iss)[:3],
             "miss": c["miss"], "ok": c["ok"], "done": c["done"]}
+    if _adb_persist_val in ("ok", "no"):
+        info["adb_persist"] = _adb_persist_val
+        if _adb_persist_why:
+            info["adb_persist_why"] = _adb_persist_why
+    if _prev_info_obj.get("need_replug"):
+        info["need_replug"] = True
+        if _prev_info_obj.get("need_replug_at"):
+            info["need_replug_at"] = _prev_info_obj["need_replug_at"]
     if isinstance(_prev_cert, dict):
         info["cert"] = _prev_cert
     key = json.dumps(info, ensure_ascii=False, sort_keys=True)
@@ -4327,8 +4363,238 @@ def _real_cert_update(d, sr):
     except Exception:
         pass
     merged = real_merge_info_cert(cur_info, res, now_iso=now_iso)
+    # 17/12r4 · #214: Gộp luôn kết quả chẩn đoán giữ cổng ADB LAN (chỉ đọc) lúc máy mới cắm vào info.adb_persist
+    lp_fn = getattr(_rt, "real_lan_persist_diag", None)
+    if callable(lp_fn) and sr not in _rl.setdefault("lan_persist_cache", {}):
+        try:
+            lp_res = lp_fn(sh_c)
+            if isinstance(lp_res, dict):
+                _rl["lan_persist_cache"][sr] = lp_res
+                merged = real_merge_info_lan_persist(merged, lp_res, now_iso=now_iso)
+        except Exception:
+            pass
     _real_set(d["id"], {"info": merged})
     d["info"] = merged
+
+
+def real_merge_info_lan_persist(old_info, diag, now_iso=None):
+    """17/12r4 · #214: Gộp kết quả `realtools.real_lan_persist_diag` vào `real_devices.info.adb_persist` ('ok'/'no'), giữ nguyên các khoá khác."""
+    base = {}
+    if isinstance(old_info, dict):
+        base = dict(old_info)
+    elif isinstance(old_info, str) and old_info.strip():
+        try:
+            parsed = json.loads(old_info)
+            if isinstance(parsed, dict):
+                base = dict(parsed)
+        except Exception:
+            base = {}
+    if isinstance(diag, dict):
+        base["adb_persist"] = "ok" if diag.get("persist") else "no"
+        if diag.get("why"):
+            base["adb_persist_why"] = str(diag["why"])[:220]
+    elif diag in ("ok", "no"):
+        base["adb_persist"] = str(diag)
+    if now_iso:
+        base["adb_persist_at"] = now_iso
+    return json.dumps(base, ensure_ascii=False)
+
+
+# ---------------------------------------------------------------------------
+# 17/12r4 · #214: Luồng nhẹ `real_block_guard` canh app đang mở (~2s) & app mới cài (~20s)
+# Dùng 1 phiên `adb shell` chạy vòng lặp nhẹ trên máy để KHÔNG mở tiến trình adb mỗi 2s
+# và KHÔNG tranh khe adb làm giật luồng hình.
+# ---------------------------------------------------------------------------
+REAL_BLOCK_GUARD_POLL_S = 2
+REAL_BLOCK_GUARD_PKG_EVERY = 10   # 10 × 2s = ~20s so pm list packages -3
+_REAL_BLOCK_GUARD_SH = (
+    "i=0; while true; do "
+    "t=$(dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity'); "
+    "echo \"@@TOP=$t\"; "
+    "i=$((i+1)); "
+    "if [ $((i % 10)) -eq 0 ] || [ $i -eq 1 ]; then "
+    "echo '@@PKGS_BEGIN'; pm list packages -3 2>/dev/null; echo '@@PKGS_END'; "
+    "fi; "
+    "sleep 2; "
+    "done"
+)
+
+
+def _real_block_guard_busy(sr):
+    """True nếu máy đang bận root / wipe / prep / reboot → tạm không chạy chặn tức thì."""
+    if not sr:
+        return True
+    if _rl.get("rooting") == sr:
+        return True
+    if _rl.get("busy", {}).get(sr) in ("root", "wipe", "prep", "reboot"):
+        return True
+    if _real_ext_busy(sr):
+        return True
+    return False
+
+
+def _real_block_guard_handle_pkg(sr, label, pkg, go_home=True, skip_if_in_state=False):
+    """Kiểm tra 1 gói bằng `real_block.guard_decide` và chặn tức thì nếu thuộc nhóm cấm."""
+    _rbm = globals().get("real_block")
+    if _rbm is None or not pkg or _real_block_guard_busy(sr):
+        return False
+    rbc = real_block_cfg()
+    if not _rbm.applies_to_device(rbc, sr):
+        return False
+    base = (_rbase_get(sr) or {}).get("baseline")
+    st_all = _rbm.load_block_state(REAL_BLOCK_STATE_F)
+    st_rec = st_all.get(sr) or {}
+    if skip_if_in_state and pkg.lower() in {str(k).strip().lower() for k in st_rec.keys()}:
+        return False
+    blk, cat, _why = _rbm.guard_decide(pkg, rbc, base, st_rec, serial=sr)
+    if not blk:
+        return False
+    cd_map = _rl.setdefault("blk_guard_cd", {})
+    cd_key = (sr, pkg.lower())
+    now_t = time.time()
+    if now_t - cd_map.get(cd_key, 0.0) < 3.0:
+        return False
+    cd_map[cd_key] = now_t
+    sh_b = lambda c, t=15: real_adb(sr, "shell", c, timeout=t)[:2]
+    lb = str(label or sr)
+    item = _rbm.block_pkg_now(
+        sh_b, pkg, cat, serial=sr, label=lb,
+        state_path=REAL_BLOCK_STATE_F, log_path=REAL_BLOCK_LOG_F, go_home=go_home,
+    )
+    if item:
+        hist = _rl.setdefault("blocked_hist", {})
+        hist[sr] = _rbm.update_blocked_history(hist.get(sr), [item], limit=5)
+        _rl.setdefault("chk_t", {}).pop(sr, None)
+        _rl.setdefault("chk_last", {}).pop(sr, None)
+        print(f"[máy thật] ⛔ {lb}: đã chặn tức thì {pkg}")
+        if real_said(f"rblk_now:{sr}:{pkg}", 600):
+            notify(f"⛔ <b>{NODE_ID}</b> · Máy thật <b>{lb}</b>: đã chặn tức thì <code>{pkg}</code> ({cat}).")
+        return True
+    return False
+
+
+def real_block_guard(sr, label_ref, stop_ev):
+    """17/12r4 · #214: Luồng nhẹ riêng cho từng máy thật đang online mà `real_block.applies_to_device` bật.
+    Đọc từng dòng từ 1 phiên `adb shell` lâu dài (top activity ~2s, pm list -3 ~20s)."""
+    _rbm = globals().get("real_block")
+    if _rbm is None:
+        return
+    prev_pkgs = None
+    last_top = ""
+    while not stop_ev.is_set():
+        rbc = real_block_cfg()
+        if not _rbm.applies_to_device(rbc, sr):
+            break
+        if _real_block_guard_busy(sr):
+            stop_ev.wait(3.0)
+            continue
+        _rlm = globals().get("reallan")
+        tgt = _rlm.resolve_target(sr, globals().get("REAL_LAN_MAP_F")) if _rlm else sr
+        kw = {"stdout": subprocess.PIPE, "stderr": subprocess.DEVNULL, "stdin": subprocess.DEVNULL}
+        if WIN:
+            kw["creationflags"] = 0x08000000
+        proc = None
+        try:
+            proc = subprocess.Popen(["adb", "-s", tgt, "shell", _REAL_BLOCK_GUARD_SH], **kw)
+            _rl.setdefault("blk_guard_procs", {})[sr] = proc
+            in_pkgs = False
+            pkg_buf = []
+            while not stop_ev.is_set():
+                raw_ln = proc.stdout.readline() if proc.stdout else b""
+                if not raw_ln:
+                    break
+                ln = raw_ln.decode("utf-8", "replace").strip()
+                if not ln:
+                    continue
+                if _real_block_guard_busy(sr):
+                    break
+                if not _rbm.applies_to_device(real_block_cfg(), sr):
+                    stop_ev.set()
+                    break
+                if ln.startswith("@@TOP="):
+                    pkg = _rbm.parse_top_pkg(ln[6:])
+                    last_top = pkg
+                    if pkg:
+                        _real_block_guard_handle_pkg(sr, label_ref[0], pkg, go_home=True, skip_if_in_state=False)
+                elif ln == "@@PKGS_BEGIN":
+                    in_pkgs = True
+                    pkg_buf = []
+                elif ln == "@@PKGS_END":
+                    in_pkgs = False
+                    cur_text = "\n".join(pkg_buf)
+                    cur_list = _rbm.diff_new_pkgs([], cur_text)
+                    if prev_pkgs is None:
+                        # Lượt đầu: kiểm tra nhanh các gói 3rd-party chưa có trong sổ để không phải chờ 900s
+                        for pk in cur_list:
+                            _real_block_guard_handle_pkg(sr, label_ref[0], pk, go_home=(pk == last_top), skip_if_in_state=True)
+                    else:
+                        for pk in _rbm.diff_new_pkgs(prev_pkgs, cur_list):
+                            _real_block_guard_handle_pkg(sr, label_ref[0], pk, go_home=(pk == last_top), skip_if_in_state=False)
+                    prev_pkgs = cur_list
+                elif in_pkgs:
+                    pkg_buf.append(ln)
+        except Exception as e:
+            if not stop_ev.is_set():
+                print(f"[máy thật] real_block_guard {sr} tạm ngắt: {e!r}")
+        finally:
+            _rl.setdefault("blk_guard_procs", {}).pop(sr, None)
+            if proc is not None:
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=3)
+                except Exception:
+                    try: proc.kill()
+                    except Exception: pass
+        if not stop_ev.is_set():
+            stop_ev.wait(5.0)
+
+
+def _real_block_guard_sync(seen, devs):
+    """17/12r4 · #214: Khởi động / dừng luồng `real_block_guard` theo danh sách máy đang `device` và cấu hình `real_block`."""
+    _rbm = globals().get("real_block")
+    guards = _rl.setdefault("blk_guards", {})
+    if _rbm is None or not REAL_ON:
+        for sr, rec in list(guards.items()):
+            rec["stop"].set()
+            p = _rl.get("blk_guard_procs", {}).get(sr)
+            if p is not None:
+                try: p.terminate()
+                except Exception: pass
+            guards.pop(sr, None)
+        return
+    rbc = real_block_cfg()
+    by_sr = {d.get("serial"): d for d in (devs or {}).values() if isinstance(d, dict) and d.get("serial")}
+    want = set()
+    for sr, v in (seen or {}).items():
+        if not sr or (v or {}).get("state") != "device":
+            continue
+        if not _rbm.applies_to_device(rbc, sr):
+            continue
+        if _real_block_guard_busy(sr):
+            continue
+        want.add(sr)
+    # Dừng các luồng không còn nằm trong danh sách cần canh
+    for sr in list(guards.keys()):
+        rec = guards[sr]
+        if sr not in want or not rec["th"].is_alive():
+            rec["stop"].set()
+            p = _rl.get("blk_guard_procs", {}).get(sr)
+            if p is not None:
+                try: p.terminate()
+                except Exception: pass
+            if sr not in want or not rec["th"].is_alive():
+                guards.pop(sr, None)
+    # Bật luồng nhẹ cho các máy mới vào danh sách canh
+    for sr in want:
+        lb = (by_sr.get(sr) or {}).get("label") or sr
+        if sr in guards and guards[sr]["th"].is_alive():
+            guards[sr]["label"][0] = lb
+            continue
+        ev = threading.Event()
+        lbl_ref = [lb]
+        th = threading.Thread(target=real_block_guard, args=(sr, lbl_ref, ev), daemon=True, name=f"real-bguard-{sr}")
+        guards[sr] = {"th": th, "stop": ev, "label": lbl_ref}
+        th.start()
 
 def _real_take_reqs(devs):
     """08/12 (Claude): yêu cầu từ web admin (cpapi ghi logs/real-req.json): lock = khoá màn chính ngay · check = kiểm lại ngay ·
@@ -4495,9 +4761,21 @@ def _real_set(did, body, cond=""):
     except Exception as e: print("   máy thật: lỗi ghi kho:", e)
 
 def _real_wait_boot(sr, max_s=600):
-    """Chờ máy khởi động lại xong (adb 'device' + sys.boot_completed=1)."""
+    """Chờ máy khởi động lại xong (adb 'device' + sys.boot_completed=1); máy LAN tự gọi `adb connect` mỗi vòng."""
     t0 = time.time(); time.sleep(25)
+    _rlm = globals().get("reallan")
+    lan_tgt = ""
+    if _rlm is not None and hasattr(_rlm, "device_info_from_map"):
+        try:
+            mp = _rlm.device_info_from_map(sr, globals().get("REAL_LAN_MAP_F")) or {}
+            t_cand = str(mp.get("lan_target") or mp.get("target") or "").strip()
+            if _rlm.is_lan_target(t_cand):
+                lan_tgt = t_cand
+        except Exception:
+            lan_tgt = ""
     while time.time() - t0 < max_s:
+        if lan_tgt:
+            _run_tf(["adb", "connect", lan_tgt], 8)
         if real_list(fresh=True).get(sr, {}).get("state") == "device":
             _, o, _ = real_adb(sr, "shell", "getprop sys.boot_completed", timeout=10)
             if o.strip() == "1": time.sleep(15); return True
