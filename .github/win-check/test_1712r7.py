@@ -113,8 +113,18 @@ def test_t3_tcpip_arm_pick_cases():
         "BOX09": {"state": "device", "via": "lan", "target": "192.0.2.9:5555"},
         "BOX10": {"state": "offline", "via": "usb", "target": "BOX10"},
     }
-    res_rent = pick(seen_rent, {"BOX07", "BOX08", "BOX09"}, lambda _sr: False, {}, now_t, cap=4)
+    res_rent = pick(seen_rent, {"BOX07", "BOX08", "BOX09"}, lambda _sr: False, {}, now_t, cap=4,
+                    lan_known={"BOX07", "BOX08", "BOX09"})
     assert res_rent == ["BOX07"], f"Chỉ lấy bo đang thuê via usb (bỏ usb+lan/lan/offline), got: {res_rent!r}"
+
+    # 3b2. Máy thuê cắm USB trực tiếp (chưa từng chạy LAN, vd S10) -> KHÔNG (15/12a · #184); máy không thuê chưa từng LAN -> vẫn lấy
+    seen_direct = {
+        "PHN01": {"state": "device", "via": "usb", "target": "PHN01"},
+        "PHN02": {"state": "device", "via": "usb", "target": "PHN02"},
+    }
+    res_direct = pick(seen_direct, {"PHN01"}, lambda _sr: False, {}, now_t, cap=4, lan_known=set())
+    assert res_direct == ["PHN02"], f"Máy thuê cắm USB trực tiếp không được tcpip giữa trận, got: {res_direct!r}"
+    assert pick(seen_direct, {"PHN01"}, lambda _sr: False, {}, now_t, cap=4) == ["PHN02"], "lan_known=None phải coi như rỗng"
 
     # 3c. Bo vừa mở OK cách 100 giây -> bỏ; mở OK cách 1801 giây -> lấy lại
     seen_ok = {

@@ -3618,11 +3618,12 @@ def real_said(key, every=3600):
     if time.time() - _real["said"].get(key, 0) < every: return False
     _real["said"][key] = time.time(); return True
 
-def _tcpip_arm_pick(seen, rented_srs, busy_fn, tt, now_t, cap=4):
+def _tcpip_arm_pick(seen, rented_srs, busy_fn, tt, now_t, cap=4, lan_known=None):
     """17/12r7 · Hàm thuần chọn danh sách serial USB cần mở sẵn ADB LAN 5555 trong lượt 30s hiện tại.
     - Chỉ lấy bo `state == "device"` và `via == "usb"` (bỏ `usb+lan` và `lan`).
     - Bo đang thuê (`rented_srs`) VẪN lấy: khi `via == "usb"` nghĩa là bo đã mất LAN, phiên LAN của khách đã chết,
-      mở sẵn 5555 để khi box về LAN khách nối lại được.
+      mở sẵn 5555 để khi box về LAN khách nối lại được — CHỈ khi serial đã từng chạy LAN (`lan_known`, có lan_target trong
+      real-lan-map.json). Máy thuê cắm USB trực tiếp (S10…, không phải bo box) vẫn bỏ qua như 15/12a · #184 (không ngắt adbd giữa trận).
     - Bỏ qua bo bận (`busy_fn(sr)`).
     - Hãm theo `tt[sr] = {"t": ts, "ok": bool}`: thành công → 1800s mới thử lại; thất bại/chưa rõ → 60s.
     - Tối đa `cap` (mặc định 4) bo mỗi lượt.
@@ -3633,13 +3634,16 @@ def _tcpip_arm_pick(seen, rented_srs, busy_fn, tt, now_t, cap=4):
         limit = 4
     if limit <= 0:
         return []
-    _ = rented_srs
+    rented = set(rented_srs or ())
+    lan_ok = set(lan_known or ())
     picks = []
     tt_map = tt if isinstance(tt, dict) else {}
     for sr, v in (seen or {}).items():
         if not sr or not isinstance(v, dict):
             continue
         if v.get("state") != "device" or v.get("via") != "usb":
+            continue
+        if sr in rented and sr not in lan_ok:
             continue
         if callable(busy_fn) and busy_fn(sr):
             continue
@@ -3732,6 +3736,11 @@ def real_tick():
                 _tt = _rl.setdefault("tcpip_t", {})
                 _rented_srs = {str(x.get("serial") or "") for x in devs.values() if x.get("status") == "rented" or x.get("phone_id")}
                 now_t = time.time()
+                try:
+                    _lan_known = {s for s, r in ((_rlm.load_map(_rlm.default_map_path(globals().get("HOME"))) or {}).get("by_serial") or {}).items()
+                                  if isinstance(r, dict) and r.get("lan_target")}
+                except Exception:
+                    _lan_known = set()
                 _picks = _tcpip_arm_pick(
                     seen,
                     _rented_srs,
@@ -3739,6 +3748,7 @@ def real_tick():
                     _tt,
                     now_t,
                     cap=4,
+                    lan_known=_lan_known,
                 )
                 for sr in _picks:
                     v = seen.get(sr) or {}
