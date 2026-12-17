@@ -9320,7 +9320,7 @@ def real_model_name(mid):
 
 
 def real_day_price_cfg(cat=None):
-    """16/12 · #199 (SQL v101): Giá theo ngày & giá mặc định máy thật (từ realphone_catalog.day_price)."""
+    """16/12 · #199 (SQL v101) + 17/12 · #239 (SQL v104): Giá mặc định × số ngày + bán từ N ngày + bậc giảm theo số ngày."""
     c = (cat if isinstance(cat, dict) else _REAL_CAT.get("v")) or {}
     dp = c.get("day_price")
     if not isinstance(dp, dict) or dp.get("on") is not True: return None
@@ -9337,8 +9337,25 @@ def real_day_price_cfg(cat=None):
         if 1 <= dy <= 90 and 1 <= pr <= 100000000 and (md, dy) not in seen:
             seen.add((md, dy)); rules.append({"model": md, "days": dy, "price": pr})
         if len(rules) >= 20: break
-    if p1 <= 0 and not rules: return None
-    return {"on": True, "price_1": p1, "price_1_model": p1m, "rules": rules}
+    def_on = dp.get("def_on") is True
+    try:
+        md_raw = int(float(dp.get("min_days") or 1))
+        min_days = md_raw if 1 <= md_raw <= 90 else 1
+    except Exception:
+        min_days = 1
+    tiers, tseen = [], set()
+    for tr in (dp.get("tiers") or []):
+        if not isinstance(tr, dict): continue
+        try:
+            dy = int(float(tr.get("days") or 0)); pc = int(float(tr.get("pct") or 0))
+        except Exception: continue
+        if 2 <= dy <= 365 and 1 <= pc <= 70 and dy not in tseen:
+            tseen.add(dy); tiers.append({"days": dy, "pct": pc})
+        if len(tiers) >= 8: break
+    tiers.sort(key=lambda t: t["days"])
+    if p1 <= 0 and not rules and not def_on and not tiers: return None
+    return {"on": True, "price_1": p1, "price_1_model": p1m, "rules": rules,
+            "def_on": def_on, "min_days": min_days, "tiers": tiers}
 
 
 def real_day_rule(mid, days, cat=None):
@@ -9364,21 +9381,102 @@ def real_eff_day(m, cat=None):
     return cfg["price_1"] if (not cfg["price_1_model"] or cfg["price_1_model"] == id_) else b
 
 
-def real_unit_total(m, days, cat=None):
+def real_disc(x, pct):
+    x_i = int(round(float(x or 0)))
+    p_i = int(pct or 0)
+    return ((x_i * (100 - p_i)) // 10000) * 100 if p_i > 0 else x_i
+
+
+def real_tier_for(days, cat=None):
+    cfg = real_day_price_cfg(cat)
+    if not cfg or not cfg["tiers"]: return None
+    dy = int(days or 0)
+    best = None
+    for tr in cfg["tiers"]:
+        if tr["days"] <= dy and (best is None or tr["pct"] > best["pct"]):
+            best = tr
+    return best
+
+
+def real_price(m, days, cat=None):
+    """17/12 · #239 (SQL v104): Công thức chuẩn 1 máy cho d ngày — khớp 100% SQL _real_unit_total & Web dpPrice."""
     dy = max(1, int(num(days) or 1))
-    hit = real_day_rule((m or {}).get("id"), dy, cat)
-    if hit: return float(hit["price"]), True, float(hit["price"]) / dy
-    per = real_eff_day(m, cat)
-    return float(per) * dy, False, float(per)
+    raw_day = max(0, int(round(num((m or {}).get("price_day")))))
+    cfg = real_day_price_cfg(cat)
+    if not cfg:
+        return {"total": float(raw_day * dy), "per_day": float(raw_day), "kind": "legacy",
+                "pct": 0, "tier_days": 0, "rule": None, "err": "", "min_days": 1, "base_day": raw_day}
+    mid = str((m or {}).get("id") or "").strip()
+    base_day = int(round(real_eff_day(m, cat)))
+    rule = real_day_rule(mid, dy, cat)
+    pk = int(rule["price"]) if rule else None
+    tobj = real_tier_for(dy, cat)
+    pct = tobj["pct"] if tobj else 0
+    tdays = tobj["days"] if tobj else 0
+    disc_tot = real_disc(base_day * dy, pct)
+    if cfg["def_on"]:
+        min_d = cfg["min_days"]
+        dp = disc_tot if dy >= min_d else None
+        if pk is None and dp is None:
+            return {"total": 0.0, "per_day": 0.0, "kind": "def", "pct": 0, "tier_days": 0,
+                    "rule": None, "err": f"REAL_MIN_DAYS:{min_d}", "min_days": min_d, "base_day": base_day}
+        if pk is not None and (dp is None or pk <= dp):
+            return {"total": float(pk), "per_day": float(pk) / dy, "kind": "pkg", "pct": 0, "tier_days": 0,
+                    "rule": rule, "err": "", "min_days": min_d, "base_day": base_day}
+        return {"total": float(dp), "per_day": float(dp) / dy, "kind": "def", "pct": pct, "tier_days": tdays,
+                "rule": None, "err": "", "min_days": min_d, "base_day": base_day}
+    if pk is not None:
+        return {"total": float(pk), "per_day": float(pk) / dy, "kind": "pkg", "pct": 0, "tier_days": 0,
+                "rule": rule, "err": "", "min_days": 1, "base_day": base_day}
+    return {"total": float(disc_tot), "per_day": float(disc_tot) / dy, "kind": "def" if pct > 0 else "legacy",
+            "pct": pct, "tier_days": tdays, "rule": None, "err": "", "min_days": 1, "base_day": base_day}
+
+
+def real_unit_total(m, days, cat=None):
+    u = real_price(m, days, cat)
+    return u["total"], (u["kind"] == "pkg"), u["per_day"]
+
+
+def real_from_day(m, cat=None):
+    """17/12 · #239 (SQL v104): Giá thấp nhất / ngày cho màn chính (ưu tiên from_day từ máy chủ)."""
+    pday = num((m or {}).get("price_day"))
+    if pday <= 0: return 0
+    srv = num((m or {}).get("from_day"))
+    if srv > 0: return int(srv)
+    cfg = real_day_price_cfg(cat)
+    if not cfg: return int(round(pday))
+    c = (cat if isinstance(cat, dict) else _REAL_CAT.get("v")) or {}
+    mx = max(1, min(90, int(num(c.get("max_days")) or 90)))
+    base = int(round(real_eff_day(m, cat)))
+    tobj = real_tier_for(mx, cat)
+    max_pct = tobj["pct"] if tobj else 0
+    cands = [float(real_disc(base, max_pct))]
+    for r in real_day_rules_for((m or {}).get("id"), cat):
+        if r["days"] >= 1 and r["price"] > 0:
+            cands.append(float(r["price"]) / float(r["days"]))
+    return max(100, (int(min(cands)) // 100) * 100)
+
+
+def real_min_err_text(mid, min_d, cat=None):
+    shorts = [str(r["days"]) for r in real_day_rules_for(mid, cat) if r["days"] < min_d]
+    if shorts:
+        return L(f"Thuê tối thiểu {min_d} ngày (hoặc chọn gói {'/'.join(shorts)} ngày).",
+                 f"Minimum {min_d} days (or pick a {'/'.join(shorts)}-day package).")
+    return L(f"Thuê tối thiểu {min_d} ngày.", f"Minimum {min_d} days.")
 
 
 def real_days_list(mid, base_days, mx, cat=None):
-    s = {d for d in base_days if 1 <= d <= mx}
     cfg = real_day_price_cfg(cat)
+    min_d = cfg["min_days"] if (cfg and cfg["def_on"]) else 1
+    s = {d for d in base_days if min_d <= d <= mx}
+    pkg_days = set()
     if cfg:
-        id_ = str(mid or "").strip()
-        for r in cfg["rules"]:
-            if (not r["model"] or r["model"] == id_) and 1 <= r["days"] <= mx: s.add(r["days"])
+        for r in real_day_rules_for(mid, cat):
+            if 1 <= r["days"] <= mx:
+                s.add(r["days"]); pkg_days.add(r["days"])
+        for tr in cfg["tiers"]:
+            if 1 <= tr["days"] <= mx and (tr["days"] >= min_d or tr["days"] in pkg_days):
+                s.add(tr["days"])
     return sorted(s)
 
 
@@ -9395,29 +9493,38 @@ def real_day_rules_for(mid, cat=None):
 
 
 def real_day_summary(cat=None, prof=None, mid=None, limit=2):
-    """16/12 · #199/#200: Dòng tóm tắt mốc giá mặc định máy thật (khớp Web dpSummaryHtml)."""
+    """16/12 · #199/#200 + 17/12 · #239: Dòng tóm tắt gói lẻ + bậc giảm theo số ngày (khớp Web dpSummaryHtml)."""
     c = (cat if isinstance(cat, dict) else _REAL_CAT.get("v")) or {}
     cfg = real_day_price_cfg(c)
-    if not cfg or not cfg["rules"]: return ""
-    if mid:
-        items = [(r["days"], r["price"]) for r in real_day_rules_for(mid, c)]
-    else:
-        ms = [m for m in (c.get("models") or []) if num(m.get("price_day")) > 0]
-        seen = {}
-        for m in ms:
-            for r in real_day_rules_for(m.get("id"), c):
-                if r["days"] not in seen or r["price"] < seen[r["days"]]: seen[r["days"]] = r["price"]
-        items = sorted(seen.items())
-    items = items[:max(1, int(limit or 2))]
-    if not items: return ""
-    parts = [f"{dy} {L('ngày', 'days' if dy > 1 else 'day')}: {vnd(ctv(prof, pr))}" for dy, pr in items]
-    return "📅 " + " · ".join(parts)
+    if not cfg: return ""
+    segs = []
+    if cfg["rules"]:
+        if mid:
+            items = [(r["days"], r["price"]) for r in real_day_rules_for(mid, c)]
+        else:
+            ms = [m for m in (c.get("models") or []) if num(m.get("price_day")) > 0]
+            seen = {}
+            for m in ms:
+                for r in real_day_rules_for(m.get("id"), c):
+                    if r["days"] not in seen or r["price"] < seen[r["days"]]: seen[r["days"]] = r["price"]
+            items = sorted(seen.items())
+        items = items[:max(1, int(limit or 2))]
+        if items:
+            parts = [f"{dy} {L('ngày', 'days' if dy > 1 else 'day')}: {vnd(ctv(prof, pr))}" for dy, pr in items]
+            segs.append("📅 " + " · ".join(parts))
+    if cfg["tiers"]:
+        tparts = [f"≥{tr['days']} {L('ngày', 'd')} −{tr['pct']}%" for tr in cfg["tiers"][:3]]
+        segs.append("🏷️ " + " · ".join(tparts))
+    return "  ·  ".join(segs)
 
 REAL_ERR = {"REAL_OUT": "Mẫu máy này vừa hết máy — chọn mẫu khác hoặc quay lại sau ít phút.", "REAL_NO_PRICE": "Mẫu máy này chưa mở bán.",
             "REAL_OFF": "Tạm ngừng cho thuê máy thật — quay lại sau.", "REAL_NO_MODEL": "Không có mẫu máy này.",
-            "REAL_NOT_REAL": "Đây là ĐT đám mây — gia hạn bằng nút Gia hạn thường.", "INSUFFICIENT_BALANCE": "Số dư không đủ — nạp thêm rồi thử lại."}
+            "REAL_NOT_REAL": "Đây là ĐT đám mây — gia hạn bằng nút Gia hạn thường.", "INSUFFICIENT_BALANCE": "Số dư không đủ — nạp thêm rồi thử lại.",
+            "REAL_MIN_DAYS": "Số ngày thuê chưa đạt mức tối thiểu — hãy tăng số ngày hoặc chọn gói ngày ngắn có sẵn."}
 def real_err(m):
     m = str(m or "")
+    mm = re.search(r"REAL_MIN_DAYS:(\d+)", m)
+    if mm: return f"Thuê tối thiểu {mm.group(1)} ngày (hoặc chọn gói ngày ngắn có sẵn)."
     for k, v in REAL_ERR.items():
         if k in m: return v
     return m
@@ -9459,6 +9566,9 @@ class RealOrderDlg(Dlg):
         wm = getattr(self, "want_m", None)                                  # 12/12a (#108): Thuê nhanh / Thuê máy → chọn sẵn mẫu máy
         if wm is not None and any(m["id"] == wm for m in ms): self.m = wm
         self.mx = max(1, min(90, int(num((self.cat or {}).get("max_days")) or 90)))
+        if real_price(self._md(), self.days, self.cat)["err"]:
+            opts0 = [d for d in real_days_list(self.m, self.DAYS, self.mx, self.cat) if not real_price(self._md(), d, self.cat)["err"]]
+            if opts0: self.days = opts0[0]
         self.build()
 
     def _md(self): return next(m for m in self.ms if m["id"] == self.m)
@@ -9478,8 +9588,8 @@ class RealOrderDlg(Dlg):
         s = self.section("Mẫu máy")
         has_qd = qd_best("real") is not None
         self.rows.append(Chips(self.app, s, [(m["id"], f"{m.get('name')}\nAndroid {m.get('android')} · {int(num(m.get('ram')))}GB · "
-                                                       + ("từ " if has_qd else "") + f"{vnd(qd_low(ctv(self.prof, real_eff_day(m, self.cat)), 'real'))}/ngày · "
-                                                       + (f"còn {real_shown(m)} máy" if real_shown(m) else "hết máy")) for m in ms],
+                                                       + (f"còn {real_shown(m)}" if real_shown(m) else "hết máy")
+                                                       + f"\nchỉ từ {vnd(qd_low(ctv(self.prof, real_from_day(m, self.cat)), 'real'))}/ngày") for m in ms],
                                lambda: self.m, self._set_model, self.upd,
                                why=lambda x: None if adm or real_shown(next(m for m in ms if m["id"] == x)) > 0 else "Hết máy", wrap=2))
         self.rows[-1].frame.pack(fill="x")
@@ -9487,12 +9597,16 @@ class RealOrderDlg(Dlg):
         if nt: self.label(s, nt, self.app.f_s, DIM, wraplength=540).pack(fill="x", pady=(4, 0))
         # ② Số ngày & số máy
         self.step(2, "Số ngày & số máy" if self.qmax() > 1 else "Số ngày thuê")
-        f = self.section("Số ngày", f"1–{self.mx} ngày")
-        day_opts = real_days_list(self.m, self.DAYS, self.mx, self.cat)
-        has_fx = any(real_day_rule(self.m, d, self.cat) for d in day_opts)
+        cfg_dp = real_day_price_cfg(self.cat)
+        min_hint = f"từ {cfg_dp['min_days']}–{self.mx} ngày" if (cfg_dp and cfg_dp["def_on"] and cfg_dp["min_days"] > 1) else f"1–{self.mx} ngày"
+        f = self.section("Số ngày", min_hint)
+        day_opts = [d for d in real_days_list(self.m, self.DAYS, self.mx, self.cat) if not real_price(self._md(), d, self.cat)["err"]]
+        has_fx = any(real_day_rule(self.m, d, self.cat) or real_price(self._md(), d, self.cat)["pct"] > 0 for d in day_opts)
         def _dlbl(d):
-            fx = real_day_rule(self.m, d, self.cat)
-            return f"{d} ngày · {vnd(ctv(self.prof, fx['price']))}" if fx else f"{d} ngày"
+            u = real_price(self._md(), d, self.cat)
+            if u["kind"] == "pkg": return f"{d} ngày\n{vnd(ctv(self.prof, u['total']))}"
+            if u["pct"] > 0: return f"{d} ngày (−{u['pct']}%)\n{vnd(ctv(self.prof, u['total']))}"
+            return f"{d} ngày\n{vnd(ctv(self.prof, u['total']))}" if cfg_dp else f"{d} ngày"
         self.rows.append(Chips(self.app, f, [(d, _dlbl(d)) for d in day_opts], lambda: self.days,
                                lambda v: (setattr(self, "days", v), self.days_x.delete(0, "end")), self.upd, wrap=3 if has_fx else 5))
         self.rows[-1].frame.pack(fill="x")
@@ -9559,6 +9673,8 @@ class RealOrderDlg(Dlg):
         md = self._md()
         if not real_shown(md) and not self.adm: return "Mẫu máy này vừa hết máy — chọn mẫu khác hoặc quay lại sau ít phút."
         if not 1 <= self.days <= self.mx: return f"Số ngày phải từ 1 đến {self.mx}."
+        u = real_price(md, self.days, getattr(self, "cat", None))
+        if u["err"]: return real_min_err_text(self.m, u["min_days"], getattr(self, "cat", None))
         if self.qty > self.qmax(): return f"Mẫu này chỉ còn {self.qmax()} máy rảnh — giảm số máy."
         return ""
 
@@ -9567,21 +9683,28 @@ class RealOrderDlg(Dlg):
         for r in self.rows: r.paint()
         md = self._md(); bal = num((self.prof or {}).get("balance"))
         if self.promo: self.promo.order_changed(); self._promo_code = self.promo.code
+        u = real_price(md, self.days, getattr(self, "cat", None))
         sub0 = self.price_raw(); t0, p1, bu, tot = self.pay()
         if self.bpay: self.bpay.paint(p1); self._blue_on = bool(self.bpay.var.get())
-        if getattr(self, "qd_lbl", None): self.qd_lbl.config(text=qd_hint("real", self.qty, sub0))
+        if getattr(self, "qd_lbl", None): self.qd_lbl.config(text="" if u["err"] else qd_hint("real", self.qty, sub0))
         self.pick_lbl.config(text=f"📱 {md.get('name')}   ·   Android {md.get('android')} · {int(num(md.get('ram')))}GB · {self.days} ngày"
                                   + (f" × {self.qty} máy" if self.qty > 1 else ""))
-        u_tot, u_fx, u_per = real_unit_total(md, self.days, getattr(self, "cat", None))
-        calc_base = (L(f"{vnd(u_tot)} (giá mặc định {self.days} ngày)", f"{vnd(u_tot)} (fixed {self.days}-day price)") if u_fx else f"{vnd(u_per)} × {self.days} ngày")
-        self.calc.config(text=calc_base + (f" × {self.qty} máy" if self.qty > 1 else "")
+        if u["err"]:
+            calc_base = "—"
+        elif u["kind"] == "pkg":
+            calc_base = f"{vnd(u['total'])} (Giá gói {self.days} ngày · ≈ {vnd(round(u['per_day']))}/ngày)"
+        elif u["pct"] > 0:
+            calc_base = f"{vnd(round(u['per_day']))}/ngày × {self.days} ngày (Đã giảm {u['pct']}% vì thuê ≥ {u['tier_days']} ngày)"
+        else:
+            calc_base = f"{vnd(u['per_day'])} × {self.days} ngày"
+        self.calc.config(text=("—" if u["err"] else calc_base + (f" × {self.qty} máy" if self.qty > 1 else "")
                               + (f" − {int(num(self.prof.get('ctv_discount')))}% CTV" if is_ctv(self.prof) else "")
                               + (f"  ·  🏷️ −{vnd(sub0 - t0)}" if t0 < sub0 else "")
-                              + (f"  ·  🏷️ −{vnd(t0 - p1)}" if p1 < t0 else "") + (f"  ·  💎 −{blue_n(bu)} Blue" if bu > 0 else ""))
+                              + (f"  ·  🏷️ −{vnd(t0 - p1)}" if p1 < t0 else "") + (f"  ·  💎 −{blue_n(bu)} Blue" if bu > 0 else "")))
         bad = self.check()
         self.total.config(text="—" if bad else vnd(tot)); self.bal.config(text="Số dư: " + vnd(bal))
         self.err.config(text=bad or ("Số dư không đủ — cần nạp thêm " + vnd(tot - bal) + "." if tot > bal else ""), fg=BAD)
-        self.go.config(text="Đang thuê…" if self.busy else ("Nạp tiền" if not bad and tot > bal else "💎 Thuê bằng Blue" if tot <= 0 and bu > 0
+        self.go.config(text="Đang thuê…" if self.busy else ("Nạp tiền" if not bad and tot > bal else "💎 Thuê bằng Blue" if not bad and tot <= 0 and bu > 0
                                                          else "Thuê ngay" + (f" {self.qty} máy" if self.qty > 1 else "")),
                        state="disabled" if bad or self.busy else "normal", bg=LINE if bad else ACC)
 
@@ -9640,12 +9763,18 @@ class RealRenewDlg(Dlg):
         self.app.btn(bb, "Huỷ", self.close, "soft").pack(side="left")
         if not self.per:
             self.err.config(text="Mẫu máy này tạm ngừng gia hạn — nhắn shop."); return
+        md_obj = md or {"id": p.get("real_model"), "price_day": self.per}
+        if real_price(md_obj, self.days, cat)["err"]:
+            opts0 = [d for d in real_days_list(p.get("real_model"), self.DAYS, self.mx, cat) if not real_price(md_obj, d, cat)["err"]]
+            if opts0: self.days = opts0[0]
         f = self.section("Gia hạn thêm", f"tối đa {self.mx} ngày")
-        day_opts = real_days_list(p.get("real_model"), self.DAYS, self.mx, cat)
-        has_fx = any(real_day_rule(p.get("real_model"), d, cat) for d in day_opts)
+        day_opts = [d for d in real_days_list(p.get("real_model"), self.DAYS, self.mx, cat) if not real_price(md_obj, d, cat)["err"]]
+        has_fx = any(real_day_rule(p.get("real_model"), d, cat) or real_price(md_obj, d, cat)["pct"] > 0 for d in day_opts)
         def _rdlbl(d):
-            fx = real_day_rule(p.get("real_model"), d, cat)
-            return f"{d} ngày · {vnd(ctv(self.prof, fx['price']))}" if fx else f"{d} ngày"
+            u = real_price(md_obj, d, cat)
+            if u["kind"] == "pkg": return f"{d} ngày\n{vnd(ctv(self.prof, u['total']))}"
+            if u["pct"] > 0: return f"{d} ngày (−{u['pct']}%)\n{vnd(ctv(self.prof, u['total']))}"
+            return f"{d} ngày\n{vnd(ctv(self.prof, u['total']))}" if real_day_price_cfg(cat) else f"{d} ngày"
         self.cd = Chips(self.app, f, [(d, _rdlbl(d)) for d in day_opts], lambda: self.days, lambda v: self._set(v, True), self.upd, wrap=3 if has_fx else 5)
         self.cd.frame.pack(fill="x")
         line = tk.Frame(f, bg=BG); line.pack(fill="x", pady=(4, 0))
@@ -9678,23 +9807,40 @@ class RealRenewDlg(Dlg):
         if not self.alive or not getattr(self, "go", None): return
         self.cd.paint()
         if self.promo: self.promo.order_changed()
+        p = getattr(self, "p", None) or {}
+        md_obj = getattr(self, "md", None) or {"id": p.get("real_model"), "price_day": self.per}
+        u = real_price(md_obj, self.days, getattr(self, "cat", None))
+        bad = real_min_err_text(p.get("real_model"), u["min_days"], getattr(self, "cat", None)) if u["err"] else ""
         t0, p1, bu, tot = self.pay(); bal = num((self.prof or {}).get("balance"))
         if self.bpay: self.bpay.paint(p1)
         exp = parse_iso(self.p.get("expires_at")); base = max(now_utc(), exp) if exp else now_utc()
         new = (base + datetime.timedelta(days=self.days)).astimezone().strftime("%H:%M %d/%m/%Y")
-        p = getattr(self, "p", None) or {}
-        u_tot, u_fx, u_per = real_unit_total(getattr(self, "md", None) or {"id": p.get("real_model"), "price_day": self.per}, self.days, getattr(self, "cat", None))
-        unit_txt = (L(f"Giá mặc định {self.days} ngày: {vnd(ctv(self.prof, u_tot))}", f"Fixed {self.days}-day price: {vnd(ctv(self.prof, u_tot))}") if u_fx else f"Đơn giá {vnd(ctv(self.prof, u_per))} / ngày")
-        sep_exp = "\n" if u_fx else "  ·  "
-        self.sum.config(text=unit_txt + (f" (CTV −{int(num(self.prof.get('ctv_discount')))}%)" if is_ctv(self.prof) else "")
-                        + f"{sep_exp}Hạn mới: {new}\nThanh toán: {vnd(tot)}" + (f" (🏷️ −{vnd(t0 - p1)})" if p1 < t0 else "")
-                        + (f" (💎 −{blue_n(bu)} Blue)" if bu > 0 else "") + f"   ·   Số dư: {vnd(bal)}")
-        self.err.config(text="" if tot <= bal else "Số dư không đủ — cần nạp thêm " + vnd(tot - bal) + ".")
-        self.go.config(text="Đang gia hạn…" if self.busy else (("💎 " if tot <= 0 and bu > 0 else "") + f"Gia hạn {self.days} ngày" if tot <= bal else "Nạp tiền"),
-                       state="disabled" if self.busy else "normal")
+        if bad:
+            self.sum.config(text=f"Số dư: {vnd(bal)}")
+        else:
+            if u["kind"] == "pkg":
+                unit_txt = f"Giá gói {self.days} ngày: {vnd(ctv(self.prof, u['total']))} (≈ {vnd(round(ctv(self.prof, u['per_day'])))}/ngày)"
+                sep_exp = "\n"
+            elif u["pct"] > 0:
+                unit_txt = f"Đơn giá {vnd(round(ctv(self.prof, u['per_day'])))}/ngày (Đã giảm {u['pct']}% vì thuê ≥ {u['tier_days']} ngày)"
+                sep_exp = "\n"
+            else:
+                unit_txt = f"Đơn giá {vnd(ctv(self.prof, u['per_day']))} / ngày"
+                sep_exp = "  ·  "
+            self.sum.config(text=unit_txt + (f" (CTV −{int(num(self.prof.get('ctv_discount')))}%)" if is_ctv(self.prof) else "")
+                            + f"{sep_exp}Hạn mới: {new}\nThanh toán: {vnd(tot)}" + (f" (🏷️ −{vnd(t0 - p1)})" if p1 < t0 else "")
+                            + (f" (💎 −{blue_n(bu)} Blue)" if bu > 0 else "") + f"   ·   Số dư: {vnd(bal)}")
+        self.err.config(text=bad or ("" if tot <= bal else "Số dư không đủ — cần nạp thêm " + vnd(tot - bal) + "."))
+        self.go.config(text="Đang gia hạn…" if self.busy else (("💎 " if not bad and tot <= 0 and bu > 0 else "") + f"Gia hạn {self.days} ngày" if (bad or tot <= bal) else "Nạp tiền"),
+                       state="disabled" if bad or self.busy else "normal")
 
     def renew(self):
         if self.busy: return
+        p = getattr(self, "p", None) or {}
+        md_obj = getattr(self, "md", None) or {"id": p.get("real_model"), "price_day": self.per}
+        u = real_price(md_obj, self.days, getattr(self, "cat", None))
+        if u["err"]:
+            self.err.config(text=real_min_err_text(p.get("real_model"), u["min_days"], getattr(self, "cat", None))); return
         self.promo.ensure(self._renew, self.err)
 
     def _renew(self):
@@ -12772,7 +12918,7 @@ def vt_from(k, v, prof=None):
             rc = v.get("real") or {}
             ms = [m for m in (rc.get("models") or []) if num(m.get("price_day")) > 0]
             ms = [m for m in ms if real_shown(m) > 0] or ms
-            return min(qd_apply(ctv(prof, real_eff_day(m, rc)), "real", 1) for m in ms) if ms else 0
+            return min(qd_apply(ctv(prof, real_from_day(m, rc)), "real", 1) for m in ms) if ms else 0
     except Exception: log("vt from:", traceback.format_exc())
     return 0
 
@@ -12842,9 +12988,9 @@ def vt_rows(k, v, prof=None):
                 n = real_shown(m)
                 sp = L(f"còn {n} máy", f"{n} available") if n > 0 else L("Hết máy", "Out of stock")
                 dps = real_day_summary(rc, prof, m.get("id"), limit=2)
-                out.append({"id": m.get("id"), "name": str(m.get("name") or m.get("id")), "badge": "", "ok": n > 0, "unit": L("/ngày", "/day"),
+                out.append({"id": m.get("id"), "name": str(m.get("name") or m.get("id")), "badge": "", "ok": n > 0, "unit": L("/ngày", "/day"), "from": True,
                             "spec": f"{sp} · {dps}" if dps else sp,
-                            "price": qd_apply(ctv(prof, real_eff_day(m, rc)), "real", 1)})
+                            "price": qd_apply(ctv(prof, real_from_day(m, rc)), "real", 1)})
     except Exception: log("vt rows:", traceback.format_exc())
     return out
 
@@ -13925,7 +14071,8 @@ class RentHubDlg(Dlg):
         tk.Label(c, text=vt_psub(p), font=(FONT, 9), fg=col, bg=CARD, anchor="w").pack(fill="x", padx=16)
         fitwrap(tk.Label(c, text=self.desc(p), font=(FONT, 9), fg=DIM, bg=CARD, anchor="nw", justify="left", wraplength=200, height=3)).pack(fill="x", padx=16, pady=(6, 0))
         f = vt_from(k, self.v, prof)
-        tk.Label(c, text=(L("Từ ", "From ") + vnd(f) + L("/ngày", "/day")) if f else L("Xem giá trong trang thuê", "See prices inside"), font=vt_font("semi", 12),
+        from_pre = L("Chỉ từ ", "From ") if k == "real" else L("Từ ", "From ")
+        tk.Label(c, text=(from_pre + vnd(f) + L("/ngày", "/day")) if f else L("Xem giá trong trang thuê", "See prices inside"), font=vt_font("semi", 12),
                  fg=MONEY, bg=CARD, anchor="w").pack(fill="x", padx=16, pady=(8, 0))
         if k == "real":
             dps = real_day_summary((self.v or {}).get("real"), prof, limit=2)

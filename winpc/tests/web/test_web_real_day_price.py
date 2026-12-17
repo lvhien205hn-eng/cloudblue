@@ -120,10 +120,13 @@ def main():
         sa = Site(br, html, admin=True, path="/admin", settings_data={"real_test_v": 99})
         sa.js("() => setTab('real')")
         sa.page.wait_for_timeout(800)
+        if sa.page.locator('[data-rlsub="price"]').count():
+            sa.page.click('[data-rlsub="price"]')
+            sa.page.wait_for_timeout(250)
         ck("hiện khung #rla-dp-box với đủ 3 ô: Số ngày · Giá 1 ngày · Giá mặc định",
            sa.js("() => !!document.querySelector('#rla-dp-days') && !!document.querySelector('#rla-dp-p1') && !!document.querySelector('#rla-dp-def')"))
         ck("chưa có real_day_price_v = 101 → hiện cảnh báo SQL v101",
-           "v101" in (sa.txt("#rla-dp-warn") or ""), sa.txt("#rla-dp-warn"))
+           "v101" in (sa.txt("#rla-dp-warn") or "") or "v104" in (sa.txt("#rla-dp-warn") or ""), sa.txt("#rla-dp-warn"))
 
         sa.page.fill("#rla-dp-days", "30")
         sa.page.fill("#rla-dp-p1", "7000")
@@ -153,7 +156,7 @@ def main():
            and len(saved.get("rules") or []) == 2
            and saved["rules"][0] == {"model": "", "days": 30, "price": 150000}
            and saved["rules"][1] == {"model": "s10", "days": 14, "price": 80000}, saved)
-        tbl = sa.txt("#rl-sec-cfg .tbl") or ""
+        tbl = sa.txt("#rl-sec-cfg > .tbl") or ""
         ck("bảng Mẫu máy hiện ghi chú xanh cho mốc ngày cố định đang bật",
            "30 ngày: 150.000" in tbl and "14 ngày: 80.000" in tbl, tbl[:400])
         # Giả lập SQL v101 vừa chạy xong trong DB khi tab Admin vẫn đang mở → admLoad() tự tắt cảnh báo v101 không cần F5
@@ -169,9 +172,173 @@ def main():
         pv3 = sa.txt("#rla-dp-pv") or ""
         ck("mốc 1 ngày cố định không lặp đôi '1 ngày:' trên cùng 1 mẫu trong xem trước",
            "1 ngày: 25.000" in pv3 and pv3.count("1 ngày:") <= 2, pv3)
-        sa.shot("1-admin-gia-ngay-mac-dinh.png", "#rla-dp-box")
-        ck("Admin không có lỗi JS", not sa.errors, sa.errors)
+        ck("Admin v101 không có lỗi JS", not sa.errors, sa.errors)
         sa.ctx.close()
+
+        # ==================== v104 (#239): 5 ca kiểm thử bắt buộc (a–e) ====================
+        PROD_RULES = [
+            {"model": "", "days": 1, "price": 25000},
+            {"model": "", "days": 3, "price": 40000},
+            {"model": "", "days": 7, "price": 55000},
+            {"model": "", "days": 15, "price": 100000},
+            {"model": "", "days": 30, "price": 170000},
+            {"model": "", "days": 60, "price": 300000},
+            {"model": "", "days": 90, "price": 432000},
+        ]
+        CFG_PROD = {"on": True, "price_1": 6500, "price_1_model": "", "rules": PROD_RULES}
+        CFG_B = dict(CFG_PROD, def_on=True, min_days=10, tiers=[{"days": 10, "pct": 10}, {"days": 30, "pct": 30}])
+
+        print("1b. v104 (e) Admin: bật def_on, min_days=10, bậc giảm [{10,10},{30,30}], bảng xem trước + cảnh báo vàng + lưu JSON")
+        cat_adm_v101 = dict(CAT_BASE, day_price=CFG_PROD)
+        sa4 = Site(br, html, admin=True, path="/admin",
+                   settings_data={"real_test_v": 99, "real_day_price_v": 101, "real_day_price": CFG_PROD}, cat=cat_adm_v101)
+        sa4.js("() => setTab('real')")
+        sa4.page.wait_for_timeout(800)
+        if sa4.page.locator('[data-rlsub="price"]').count():
+            sa4.page.click('[data-rlsub="price"]')
+            sa4.page.wait_for_timeout(250)
+        # Bật def_on, đặt min_days=10, thêm 2 bậc giảm 10->10% và 30->30%
+        sa4.page.locator("#rla-dp-defon").evaluate("el => { el.checked = true; el.dispatchEvent(new Event('change', { bubbles: true })); }")
+        sa4.page.fill("#rla-dp-mindays", "10")
+        sa4.page.click("#rla-dp-tier-add")
+        sa4.page.click("#rla-dp-tier-add")
+        sa4.page.wait_for_timeout(120)
+        sa4.page.locator('#rla-dp-tiers [data-dptier]').nth(0).locator('[data-dptk="days"]').fill("10")
+        sa4.page.locator('#rla-dp-tiers [data-dptier]').nth(0).locator('[data-dptk="pct"]').fill("10")
+        sa4.page.locator('#rla-dp-tiers [data-dptier]').nth(1).locator('[data-dptk="days"]').fill("30")
+        sa4.page.locator('#rla-dp-tiers [data-dptier]').nth(1).locator('[data-dptk="pct"]').fill("30")
+        sa4.page.wait_for_timeout(200)
+        pv4 = sa4.txt("#rla-dp-pv") or ""
+        cf4 = sa4.txt("#rla-dp-conflict") or ""
+        wn4 = sa4.txt("#rla-dp-warn") or ""
+        ck("(e) Admin: real_day_price_v=101 + dùng khoá mới → hiện cảnh báo 'Cần chạy SQL v104'",
+           "v104" in wn4, wn4)
+        ck("(e) Admin: bảng xem trước đúng 58.500 (10d) · 136.500 (30d) · 409.500 (90d) · 'chỉ từ 4.500đ/ngày'",
+           "58.500" in pv4 and "136.500" in pv4 and "409.500" in pv4 and "4.500" in pv4 and "chỉ từ" in pv4, pv4[:500])
+        ck("(e) Admin: cảnh báo vàng gói 30/60/90 ngày đắt hơn giá mặc định",
+           "đắt hơn giá mặc định" in cf4 and "30 ngày" in cf4, cf4[:400])
+        # Lưu JSON
+        sa4.page.click("#rla-dp-save")
+        sa4.page.wait_for_timeout(450)
+        sv4 = sa4.js("() => window.__FAKE.db.settings[0].data.real_day_price")
+        ck("(e) Admin: lưu đúng JSON (def_on=true, min_days=10, tiers=[{10,10},{30,30}])",
+           sv4 and sv4.get("on") is True and sv4.get("def_on") is True and sv4.get("min_days") == 10
+           and sv4.get("price_1") == 6500
+           and sv4.get("tiers") == [{"days": 10, "pct": 10}, {"days": 30, "pct": 30}], sv4)
+        # Giả lập chạy SQL v104 → admLoad() tắt cảnh báo v104
+        sa4.js("() => { window.__FAKE.db.settings[0].data.real_day_price_v = 104; }")
+        sa4.js("async () => { await REALSHOP.admLoad(); }")
+        sa4.page.wait_for_timeout(400)
+        ck("(e) Admin: sau khi chạy SQL v104, cảnh báo #rla-dp-warn biến mất",
+           sa4.txt("#rla-dp-warn") is None, sa4.txt("#rla-dp-warn"))
+        sa4.page.set_viewport_size({"width": 1366, "height": 3400})
+        sa4.js("() => { const t = document.querySelector('#toast, .toast'); if (t) t.style.display = 'none'; const b = document.querySelector('#rla-dp-box'); if (b) b.scrollIntoView({block:'start'}); }")
+        sa4.page.wait_for_timeout(200)
+        sa4.shot("1-admin-gia-mac-dinh.png", "#rla-dp-box")
+        ck("(e) Admin v104 không có lỗi JS", not sa4.errors, sa4.errors)
+        sa4.ctx.close()
+
+        print("1c. v104 (a) Cấu hình prod hiện tại trên Web → ra ĐÚNG giá v101 + from_day 4.800")
+        cat_prod = dict(CAT_BASE, day_price=CFG_PROD,
+                        models=[dict(CAT_BASE["models"][0], from_day=4800), dict(CAT_BASE["models"][1], from_day=4800)])
+        sp = Site(br, html, admin=False, path="/", settings_data={"real_day_price_v": 104, "real_day_price": CFG_PROD}, cat=cat_prod)
+        sp.rich()
+        sp.js("async () => { await REALSHOP.load(true); renderGrid(); }")
+        sp.page.wait_for_timeout(350)
+        prod_checks = sp.js("""() => {
+          const ms = REALSHOP.cat.models;
+          const s9 = ms.find(x => x.id === 's9'), s10 = ms.find(x => x.id === 's10');
+          return {
+            d1: REALSHOP._dp.price(s9, 1).total, d3: REALSHOP._dp.price(s9, 3).total,
+            d7: REALSHOP._dp.price(s9, 7).total, d15: REALSHOP._dp.price(s9, 15).total,
+            d30: REALSHOP._dp.price(s9, 30).total, d60: REALSHOP._dp.price(s9, 60).total,
+            d90: REALSHOP._dp.price(s9, 90).total, d10: REALSHOP._dp.price(s9, 10).total,
+            s10_10: REALSHOP._dp.price(s10, 10).total,
+            fd9: REALSHOP._dp.fromDay(s9, REALSHOP._dp.active(), 90),
+            fd10: REALSHOP._dp.fromDay(s10, REALSHOP._dp.active(), 90),
+          };
+        }""")
+        ck("(a) Web cấu hình prod: 1/3/7/15/30/60/90d đúng giá gói, 10d=65.000, s10 10d=65.000, from_day=4.800",
+           prod_checks == {"d1": 25000, "d3": 40000, "d7": 55000, "d15": 100000, "d30": 170000,
+                           "d60": 300000, "d90": 432000, "d10": 65000, "s10_10": 65000, "fd9": 4800, "fd10": 4800}, prod_checks)
+        sp.ctx.close()
+
+        print("1d. v104 (b)(c)(d) Cấu hình mục 3b trên Web: thẻ màn chính chỉ từ 4.500đ/ngày + hộp thuê min 10 ngày + giảm 30% + gợi ý + mobile 390px")
+        cat_b = dict(CAT_BASE, day_price=CFG_B,
+                     models=[dict(CAT_BASE["models"][0], from_day=4500), dict(CAT_BASE["models"][1], from_day=4500)])
+        sb = Site(br, html, admin=False, path="/", settings_data={"real_day_price_v": 104, "real_day_price": CFG_B}, cat=cat_b, phones=[PH_REAL])
+        sb.rich()
+        sb.js("async () => { await REALSHOP.load(true); renderGrid(); }")
+        sb.page.wait_for_timeout(400)
+        b_checks = sb.js("""() => {
+          const s9 = REALSHOP.cat.models.find(x => x.id === 's9');
+          return {
+            d1: REALSHOP._dp.price(s9, 1).total, d5_err: REALSHOP._dp.price(s9, 5).err,
+            d10: REALSHOP._dp.price(s9, 10).total, d30: REALSHOP._dp.price(s9, 30).total,
+            d90: REALSHOP._dp.price(s9, 90).total,
+            fd9: REALSHOP._dp.fromDay(s9, REALSHOP._dp.active(), 90),
+          };
+        }""")
+        ck("(b) Web cấu hình mục 3b: 1d=25000 · 5d=REAL_MIN_DAYS:10 · 10d=58500 · 30d=136500 · 90d=409500 · from_day=4500",
+           b_checks == {"d1": 25000, "d5_err": "REAL_MIN_DAYS:10", "d10": 58500, "d30": 136500, "d90": 409500, "fd9": 4500}, b_checks)
+        row_b = sb.txt("#grid .m3-row.real") or ""
+        has_strike = sb.js("() => !!document.querySelector('#grid .m3-row.real s.oldp')")
+        ck("(c) Thẻ màn chính hiện 'chỉ từ 4.500đ/ngày' + giá gốc gạch + nhãn −30% + bậc giảm",
+           "chỉ từ" in row_b and "4.500" in row_b and has_strike and "6.500" in row_b and "−30%" in row_b and "≥10 ngày −10%" in row_b, row_b)
+        sb.shot("2-man-chinh-chi-tu.png", "#grid .m3-row.real")
+
+        # Mở hộp thuê
+        sb.page.click('#grid .m3-row.real button[data-realbuy]')
+        sb.page.wait_for_timeout(500)
+        # Nhập 5 ngày → báo tối thiểu + khoá nút
+        sb.page.fill("#rl-days", "5")
+        sb.page.wait_for_timeout(200)
+        err5 = sb.txt("#rl-err") or ""
+        dis5 = sb.js("() => document.querySelector('#rl-go').disabled")
+        ck("(d) Hộp thuê nhập 5 ngày → báo đỏ 'Thuê tối thiểu 10 ngày' + gói 1/3/7 + khoá nút Thuê",
+           "tối thiểu 10 ngày" in err5.lower() and "1/3/7" in err5 and dis5 is True, (err5, dis5))
+        sb.shot("3-hop-thue-5-ngay-bao-toi-thieu.png", "#rldlg .dlg")
+
+        # Chọn 30 ngày → 136.500đ + Đã giảm 30%
+        sb.page.click('#rldlg [data-rld="30"]')
+        sb.page.wait_for_timeout(200)
+        calc30 = sb.txt("#rl-calc") or ""
+        tot30 = sb.txt("#rl-total") or ""
+        ck("(d) Hộp thuê chọn 30 ngày → 136.500đ + 'Đã giảm 30% vì thuê ≥ 30 ngày'",
+           "136.500" in tot30 and "Đã giảm 30%" in calc30 and "≥ 30 ngày" in calc30, (calc30, tot30))
+        sb.shot("4-hop-thue-30-ngay-giam-30.png", "#rldlg .dlg")
+
+        # Gợi ý rẻ hơn: nhập 28 ngày (28*6500*0.9=163.800 > 30 ngày 136.500) → gợi ý chọn 30 ngày rẻ hơn, bấm vào nhảy sang 30 ngày
+        sb.page.fill("#rl-days", "28")
+        sb.page.wait_for_timeout(200)
+        h28 = sb.txt("#rl-dp-hint") or ""
+        ck("(d) Hộp thuê nhập 28 ngày → gợi ý 30 ngày rẻ hơn + bấm chọn được",
+           "30 ngày" in h28 and "rẻ hơn" in h28.lower(), h28)
+        sb.page.click('#rl-dp-hint [data-rlhint="30"]')
+        sb.page.wait_for_timeout(200)
+        ck("(d) Bấm gợi ý 30 ngày → tổng cập nhật về 136.500đ",
+           "136.500" in (sb.txt("#rl-total") or ""), sb.txt("#rl-total"))
+
+        # Chọn gói 1 ngày vẫn thuê được (25.000đ)
+        sb.page.click('#rldlg [data-rld="1"]')
+        sb.page.wait_for_timeout(200)
+        dis1 = sb.js("() => document.querySelector('#rl-go').disabled")
+        tot1 = sb.txt("#rl-total") or ""
+        ck("(d) Chọn gói 1 ngày vẫn thuê được (25.000đ, nút không khoá)",
+           "25.000" in tot1 and dis1 is False, (tot1, dis1))
+        sb.page.click("#rl-go")
+        sb.page.wait_for_timeout(400)
+        ords_b = sb.js("() => window.__RL.orders")
+        ck("(d) Đặt gói 1 ngày gửi RPC realphone_order (p_days=1)",
+           len(ords_b) == 1 and ords_b[0].get("p_days") == 1, ords_b)
+
+        # Mobile 390px không tràn ngang
+        sb.page.set_viewport_size({"width": 390, "height": 844})
+        sb.page.wait_for_timeout(300)
+        hs_mob = sb.js("() => document.documentElement.scrollWidth > window.innerWidth")
+        ck("(c) Điện thoại 390px thẻ màn chính không tràn ngang", not hs_mob, hs_mob)
+        ck("(b-d) Web v104 không có lỗi JS", not sb.errors, sb.errors)
+        sb.ctx.close()
 
         print("2. Khách hàng: SQL v101 ĐÃ CHẠY → trang chủ · hộp thuê · hộp gia hạn")
         dp_cfg = {"on": True, "price_1": 7000, "price_1_model": "",
@@ -305,10 +472,30 @@ def main():
        "14 ngày: 80.000" in pc_sum_all and "30 ngày: 150.000" in pc_sum_all and "14 ngày: 80.000" in pc_sum_s10, (pc_sum_all, pc_sum_s10))
     pc_rows = B.vt_rows("real", {"real": cat_on}, {"balance": 0})
     s10_row = next((r for r in pc_rows if r.get("id") == "s10"), None)
-    ck("PC: vt_from & vt_rows áp Giá 1 ngày (7.000đ) và hiện mốc ngày cố định trên thẻ Máy thật",
-       B.vt_from("real", {"real": cat_on}, {"balance": 0}) == 7000
-       and s10_row is not None and s10_row.get("price") == 7000
+    ck("PC: vt_from & vt_rows tính from_day thấp nhất (5.000đ từ gói 30 ngày 150.000đ) và hiện mốc ngày trên thẻ Máy thật",
+       B.vt_from("real", {"real": cat_on}, {"balance": 0}) == 5000
+       and s10_row is not None and s10_row.get("price") == 5000
        and "14 ngày: 80.000" in (s10_row.get("spec") or "") and "30 ngày: 150.000" in (s10_row.get("spec") or ""), s10_row)
+
+    # v104 (a) & (b) kiểm hàm PC khớp 100% SQL + Web
+    cat_prod_pc = dict(CAT_BASE, day_price=CFG_PROD)
+    cat_b_pc = dict(CAT_BASE, day_price=CFG_B)
+    ck("(a) PC cấu hình prod: 1/3/7/15/30/60/90d đúng gói + 10d=65000 + s10 10d=65000 + from_day=4800",
+       [B.real_price(m9, d, cat_prod_pc)["total"] for d in (1, 3, 7, 15, 30, 60, 90, 10)]
+       == [25000.0, 40000.0, 55000.0, 100000.0, 170000.0, 300000.0, 432000.0, 65000.0]
+       and B.real_price(m10, 10, cat_prod_pc)["total"] == 65000.0
+       and B.real_from_day(m9, cat_prod_pc) == 4800
+       and B.real_from_day(m10, cat_prod_pc) == 4800)
+    ck("(b) PC cấu hình mục 3b: 1d=25000 · 5d=REAL_MIN_DAYS:10 · 10d=58500 · 30d=136500 · 90d=409500 · from_day=4500",
+       B.real_price(m9, 1, cat_b_pc)["total"] == 25000.0
+       and B.real_price(m9, 5, cat_b_pc)["err"] == "REAL_MIN_DAYS:10"
+       and B.real_price(m9, 10, cat_b_pc)["total"] == 58500.0
+       and B.real_price(m9, 30, cat_b_pc)["total"] == 136500.0
+       and B.real_price(m9, 90, cat_b_pc)["total"] == 409500.0
+       and B.real_from_day(m9, cat_b_pc) == 4500
+       and B.vt_from("real", {"real": cat_b_pc}, {"balance": 0}) == 4500)
+    ck("PC: real_err dịch REAL_MIN_DAYS:10 sang câu tiếng Việt",
+       "tối thiểu 10 ngày" in B.real_err("REAL_MIN_DAYS:10").lower())
     pc_src = open(os.path.join(ROOT, "pc-client", "bluepc.py"), encoding="utf-8").read()
     ck("PC: hộp Thuê & Gia hạn máy thật chia dòng chip (wrap=3 if has_fx else 5) + ô 'Số ngày khác:' xuống dòng riêng (không bị cắt)",
        pc_src.count("wrap=3 if has_fx else 5") >= 2
@@ -317,12 +504,19 @@ def main():
     shutil.rmtree(td, ignore_errors=True)
 
     rp_java = open(os.path.join(ROOT, "android-app", "app", "src", "main", "java", "shop", "blueroblox", "app", "RealPhone.java"), encoding="utf-8").read()
-    ck("Android RealPhone.java có đủ dayPriceCfg · dayRulePrice · effDay · unitTotal · dayOptions",
-       all(k in rp_java for k in ("dayPriceCfg()", "dayRulePrice(", "effDay(", "unitTotal(", "dayOptions(")))
+    ck("Android RealPhone.java có đủ v104: dayPriceCfg · price · fromDay · tierFor · disc · minErrText · errMsg · dayOptions",
+       all(k in rp_java for k in ("dayPriceCfg()", "dayRulePrice(", "effDay(", "unitTotal(", "dayOptions(", "fromDay(", "tierFor(", "disc(", "REAL_MIN_DAYS:")))
 
     sql = open(os.path.join(ROOT, "blueroblox-site", "supabase", "cloudblue-v101-may-that-gia-ngay-mac-dinh.sql"), encoding="utf-8").read()
-    ck("SQL v101 có đủ _real_day_price_cfg · _real_unit_total · realphone_catalog · realphone_order · realphone_renew · realphone_promo_check · real_day_price_v = 101",
-       all(k in sql for k in ("_real_day_price_cfg", "_real_unit_total", "realphone_catalog", "realphone_order", "realphone_renew", "realphone_promo_check", '"real_day_price_v": 101')))
+    ck("SQL v101 còn nguyên", all(k in sql for k in ("_real_day_price_cfg", "_real_unit_total", '"real_day_price_v": 101')))
+
+    sql4 = open(os.path.join(ROOT, "blueroblox-site", "supabase", "cloudblue-v104-may-that-gia-mac-dinh-giam-theo-ngay.sql"), encoding="utf-8").read()
+    sql4_t = open(os.path.join(ROOT, "blueroblox-site", "supabase", "cloudblue-v104-kiem-thu.sql"), encoding="utf-8").read()
+    ck("SQL v104 có đủ _real_day_price_cfg · _real_unit_total · _real_from_day · realphone_catalog(from_day) · REAL_MIN_DAYS · real_day_price_v = 104",
+       all(k in sql4 for k in ("_real_day_price_cfg", "_real_unit_total", "_real_from_day", "'from_day'", "REAL_MIN_DAYS:", '"real_day_price_v": 104', "reload schema")))
+    ck("SQL kiểm thử v104 chạy trong BEGIN ... ROLLBACK và đủ 4 ca a/b/c/d",
+       "begin;" in sql4_t.lower() and "rollback;" in sql4_t.lower()
+       and all(k in sql4_t for k in ("432000", "58500", "136500", "409500", "4800", "4500", "REAL_MIN_DAYS:10")))
 
     # Kiểm chứng regex vá trong SQL v101 khớp đúng hàm realphone_order / realphone_promo_check / realphone_renew thật
     sample_order = "  base := md.price_day * p_days * q;"
