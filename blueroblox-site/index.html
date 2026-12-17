@@ -3248,6 +3248,18 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
       <ol class="m3v-ch" aria-label="Các đoạn trong video"></ol>
     </div>
   </div>
+  <div class="m3v-blk" id="m3v-real" data-v="real">
+    <h3 class="m3v-bh"><span data-i18n="vid_c">📱 Cloud Phone Real · máy thật chơi game</span><small class="m3v-len">1:32</small></h3>
+    <div class="m3v-body">
+      <figure class="m3v-fig">
+        <img class="m3v-poster" alt="" decoding="async">
+        <video playsinline muted controls preload="none" hidden></video>
+        <button class="m3v-play" type="button" aria-label="Phát video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l12 7-12 7z" fill="#2a5fe0"/></svg></button>
+        <button class="m3v-snd" type="button" hidden>🔊 <span data-i18n="vid_snd">Bật tiếng</span></button>
+      </figure>
+      <ol class="m3v-ch" aria-label="Các đoạn trong video"></ol>
+    </div>
+  </div>
 <div class='dk-deco' aria-hidden='true'><svg class='sk-cl' style='left:0;top:-30px;width:140px' viewBox='0 0 120 60'><path d='M20,52 C6,52 2,36 16,32 C14,16 38,10 46,24 C54,8 84,10 84,30 C102,26 112,46 96,52 Z'/></svg><svg class='sk-bal' style='right:30px;top:-76px;width:56px' viewBox='0 0 120 170'><path d='M60,4 C20,4 6,36 10,62 C14,88 40,108 48,122 L72,122 C80,108 106,88 110,62 C114,36 100,4 60,4 Z' fill='#ffd36b'/><path d='M60,4 C44,22 40,80 52,122 L68,122 C80,80 76,22 60,4 Z' fill='#fff3dc'/><path d='M10,58 C40,72 80,72 110,58 L110,67 C80,81 40,81 10,67 Z' fill='#fff' opacity='.55'/><path d='M50,122 L53,140 M70,122 L67,140 M60,122 V140' stroke='#8a6a4a' stroke-width='1.6'/><rect x='50' y='140' width='20' height='15' rx='3' fill='#b98a5a'/></svg><svg class='sk-cl' style='right:0;bottom:40px;width:150px;opacity:.8' viewBox='0 0 120 60'><path d='M20,52 C6,52 2,36 16,32 C14,16 38,10 46,24 C54,8 84,10 84,30 C102,26 112,46 96,52 Z'/></svg></div>
 </section>
 
@@ -5610,7 +5622,7 @@ let LANG = "en"; try { const _sv = localStorage.getItem("br_lang"); if (_sv) LAN
 const EN = {
   rail_h:"24/7 support", vn_t:"Vietnamese brand · servers in Vietnam", cb_tag:"VIETNAM CLOUD PHONE",
   products:"Products", m3_rent:"Rent a phone", f_price:"Rent from", f_and:"Android", f_srv:"Servers", f_srv_v:"Vietnam", f_users:"Signed up", f_buyers:"Bought",
-  vid_h:"How-to videos — get started in a minute", vid_a:"☁️ Cloud Phone", vid_b:"🖥️ GPU VPS", mine_h:"Your cloud phones", mine_all:"Manage all", mine_new:"+ Rent another",
+  vid_h:"How-to videos — get started in a minute", vid_a:"☁️ Cloud Phone", vid_b:"🖥️ GPU VPS", vid_c:"📱 Cloud Phone Real · real phone gaming", mine_h:"Your cloud phones", mine_all:"Manage all", mine_new:"+ Rent another",
   vid_s:"Plays automatically when you scroll here — tap 🔊 for music.", vid_snd:"Sound on", st_h:"Rent a phone in 3 steps", st_s:"Your balance works for every product.",
   st1:"Top up your balance", st1d:"Bank transfer by QR — credited in about a minute. USDT and Litecoin too.", st2:"Choose & rent", st2d:"Pick Android version, RAM, CPU and days — ready in 2–3 minutes.",
   st3:"Open it, use it 24/7", st3d:"Control it from the Android app, the PC app or right in your browser. It keeps running when your device is off.",
@@ -17914,7 +17926,9 @@ setInterval(() => {
       cp: { src: "/video/cloud-phone.mp4", poster: "/video/cloud-phone.jpg",
             ch: [[0, "Cloud Phone là gì", "What it is"], [8, "Vì sao nên dùng", "Why use it"], [16, "Thuê máy 3 bước", "Rent in 3 steps"], [32, "Điều khiển ở đâu cũng được", "Control from anywhere"], [42, "Nhiều máy cùng lúc · đồng bộ", "Many phones at once · sync"], [54, "Bắt đầu ở cloudblue.vn", "Get started"]] },
       vps: { src: "/video/vps-gpu.mp4", poster: "/video/vps-gpu.jpg",
-            ch: [[0, "VPS GPU là gì", "What it is"], [5, "Mua VPS GPU", "Buying"], [16, "Cách 1 · Trên web", "Way 1 · Web"], [40, "Cách 2 · App điện thoại", "Way 2 · Phone app"], [62, "Cách 3 · App máy tính", "Way 3 · PC app"], [81, "Trong lúc thuê", "While renting"], [96, "Tải app · cloudblue.vn", "Get the apps"]] }
+            ch: [[0, "VPS GPU là gì", "What it is"], [5, "Mua VPS GPU", "Buying"], [16, "Cách 1 · Trên web", "Way 1 · Web"], [40, "Cách 2 · App điện thoại", "Way 2 · Phone app"], [62, "Cách 3 · App máy tính", "Way 3 · PC app"], [81, "Trong lúc thuê", "While renting"], [96, "Tải app · cloudblue.vn", "Get the apps"]] },
+      real: { src: "/video/may-that.mp4", poster: "/video/may-that.jpg",
+            ch: [[0, "Máy thật trên mây", "Real phone in the cloud"], [6.4, "Liên Quân Mobile", "Arena of Valor"], [37.5, "Liên Minh Tốc Chiến", "Wild Rift"], [64.9, "Genshin · Nét 2K", "Genshin · 2K"], [85.3, "Thuê ngay", "Rent now"]] }
     };
     const cn = navigator.connection || {};
     const AUTO = !cn.saveData;                                     // máy tắt hiệu ứng (Windows "Animation effects" off) vẫn tự phát — chỉ trừ chế độ tiết kiệm dữ liệu
