@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121712 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121713 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -3500,7 +3500,7 @@ REAL_DIRS = ("DCIM", "Pictures", "Download", "Movies", "Music", "Documents", "Re
 REAL_BLOCK_SCAN_S = max(15.0, _f("REAL_BLOCK_SCAN_S", 60))
 REAL_BLOCK_LOG_F = os.path.join(HOME, "logs", "real-block.jsonl")
 REAL_BLOCK_STATE_F = os.path.join(HOME, "logs", "real-block-state.json")
-_real = {"t": 0.0, "devs": {}, "bat": {}, "said": {}, "off": 0.0, "seen": {}, "seen_t": 0.0, "box_by_sr": {}, "box_metrics": {}, "box_auto_prev": None, "box_lock": threading.Lock(), "kick": threading.Event()}
+_real = {"t": 0.0, "devs": {}, "bat": {}, "said": {}, "off": 0.0, "seen": {}, "seen_t": 0.0, "box_by_sr": {}, "box_metrics": {}, "box_auto_prev": None, "box_lock": threading.Lock(), "kick": threading.Event(), "topo_busy": False, "topo_t": 0.0, "topo_boot": False}
 _real_st_cache = {"t": 0.0, "data": {}}
 try:
     for _rbd in (os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "realphone")):
@@ -3809,6 +3809,38 @@ def _tcpip_arm_pick(seen, rented_srs, busy_fn, tt, now_t, cap=4, lan_known=None)
             break
     return picks
 
+def _usb_topo_refresh(serials):
+    """17/12r13 · #235: Dò cây cổng USB Windows trong thread nền (không chặn real_tick / _box_fast_loop)."""
+    _rlm = globals().get("reallan")
+    if _rlm is None or not hasattr(_rlm, "collect_usb_topo"):
+        return False
+    srs = sorted({str(s).strip() for s in (serials or ()) if str(s or "").strip() and not _is_lan_addr(s)})
+    if not srs:
+        return False
+    with _real["box_lock"]:
+        if _real.get("topo_busy"):
+            return False
+        _real["topo_busy"] = True
+
+    def _worker():
+        try:
+            tp_path = _rlm.default_usb_topo_path(HOME)
+            old_tp = _rlm.load_usb_topo(tp_path)
+            fresh_tp = _rlm.collect_usb_topo(srs)
+            if fresh_tp:
+                merged = _rlm.merge_usb_topo(old_tp, fresh_tp)
+                _rlm.save_usb_topo(tp_path, merged)
+            _real["topo_t"] = time.time()
+        except Exception as e:
+            print("   máy thật: lỗi dò cổng USB:", e)
+        finally:
+            with _real["box_lock"]:
+                _real["topo_busy"] = False
+
+    threading.Thread(target=_worker, daemon=True).start()
+    return True
+
+
 def real_tick():
     """30 giây / lần (luồng riêng): quét Box P30 LAN (nếu bật) + báo máy thật đang cắm + cập nhật lần thấy / pin máy trong kho · máy đang thuê mất kết nối → báo admin."""
     if not REAL_ON or time.time() < _real["off"]: return
@@ -3849,7 +3881,17 @@ def real_tick():
         try:
             seen_b = {sr: dict(v, battery=bat(sr)) for sr, v in seen.items() if not _is_lan_addr(sr)}
             devs_b = {k: d for k, d in devs.items() if not _is_lan_addr((d or {}).get("serial"))}
-            bres = _rlm.resolve_box_slots(boxes_cfg=real_boxes_cfg(), seen_devs=seen_b, db_devs=devs_b, node_id=NODE_ID)
+            topo_srs = sorted(set(seen_b.keys()) | {str((d or {}).get("serial") or "").strip() for d in devs_b.values() if isinstance(d, dict) and d.get("serial")})
+            if topo_srs and (not _real.get("topo_boot") or time.time() - float(_real.get("topo_t") or 0.0) >= 600):
+                _real["topo_boot"] = True
+                _usb_topo_refresh(topo_srs)
+            usb_topo = None
+            if hasattr(_rlm, "load_usb_topo") and hasattr(_rlm, "default_usb_topo_path"):
+                try:
+                    usb_topo = _rlm.load_usb_topo(_rlm.default_usb_topo_path(HOME))
+                except Exception:
+                    usb_topo = None
+            bres = _rlm.resolve_box_slots(boxes_cfg=real_boxes_cfg(), seen_devs=seen_b, db_devs=devs_b, node_id=NODE_ID, usb_topo=usb_topo)
             _real["box_by_sr"] = bres.get("by_serial") or {}
             _real["box_metrics"] = bres.get("metrics") or {}
         except Exception as e:
@@ -4075,6 +4117,9 @@ def _box_fast_loop():
     last_err_t = 0.0
     sess = set()       # review 17/12r11: serial đã "mở lại từ đầu" trong lượt USB này
     zero_n = 0
+    topo_last_n = 0
+    topo_stable = 0
+    topo_done_n = 0
     while True:
         try:
             if _ng["park"] or not REAL_ON or time.time() < _real["off"]:
@@ -4094,6 +4139,14 @@ def _box_fast_loop():
             if usb_n >= 3:
                 was_usb = True
                 zero_n = 0
+                if usb_n == topo_last_n:
+                    topo_stable += 1
+                else:
+                    topo_last_n = usb_n
+                    topo_stable = 1
+                if topo_stable >= 2 and usb_n > topo_done_n:
+                    if _usb_topo_refresh(set(usb_dev) | dev_srs):     # review r13: đang dò dở (busy) → thử lại lượt sau, không đánh dấu đã dò
+                        topo_done_n = usb_n
                 # review: bo khởi động lại sau lần mở trước (5555 đã đóng) vẫn còn bản ghi ok < 30 phút → xoá để mở lại;
                 # enable_phone_lan_adb tự bỏ qua bo còn mở sẵn 5555 (không ngắt adbd)
                 with _real["box_lock"]:
@@ -4119,6 +4172,9 @@ def _box_fast_loop():
                 if was_usb and zero_n >= 2:          # 2 lượt liền (≈4 s) mới tính là đã về LAN — adbd khởi động lại sau tcpip làm bo biến mất 1–2 s
                     was_usb = False
                     sess.clear()
+                    topo_last_n = 0
+                    topo_stable = 0
+                    topo_done_n = 0
                     _real["kick"].set()
         except Exception as e:
             now_e = time.time()
@@ -4705,7 +4761,7 @@ def _real_publish_check(d, sr):
             "eth0": net_info.get("eth0") or "", "eth_if": net_info.get("eth_if") or "", "wlan0": net_info.get("wlan0") or "",
             "adb_tcp_port": int(net_info.get("adb_tcp_port") or 0), "usb_state": net_info.get("usb_state") or "",
             "hw_board": net_info.get("hw_board") or "", "hw_bootloader": net_info.get("hw_bootloader") or "",
-            "box": _bx.get("box") or "", "slot": _bx.get("slot"), "slot_state": _bx.get("slot_state") or "",
+            "box": _bx.get("box") or "", "slot": _bx.get("slot"), "slot_state": _bx.get("slot_state") or "", "slot_src": _bx.get("src") or "",
             "blocked": list(_blkh)[-5:],
             "pif_ok": bool(ist.get("ok")) if ist else None,
             "pif_ver": str(ist.get("pif_ver") or ""),

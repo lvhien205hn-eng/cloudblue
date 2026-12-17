@@ -229,7 +229,7 @@ def test_t7_sua_may_that_ver_must_cbgen():
     assert _gen_of(SUA_SRC) >= 2026121711, f"sua-may-that.py cb-gen sai: {_gen_of(SUA_SRC)}"
 
     sua = _load_sua()
-    assert sua.VER in ("17/12r11", "17/12r12"), f"sua-may-that.py VER sai: {sua.VER!r}"
+    assert sua.VER in ("17/12r11", "17/12r12", "17/12r13"), f"sua-may-that.py VER sai: {sua.VER!r}"
     assert "def _box_fast_loop(" in sua.MUST.get("cloudphoned.py", ()), "MUST['cloudphoned.py'] thiếu def _box_fast_loop("
     assert "def _box_text_fix(" in sua.MUST.get("cpapi.py", ()), "MUST['cpapi.py'] thiếu def _box_text_fix("
 

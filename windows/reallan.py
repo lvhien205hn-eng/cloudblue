@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121706
+# cb-gen: 2026121713
 """
 reallan.py — 14/12d · Tích hợp kết nối LAN (OTG / Ethernet / ADB TCP-IP) cho Box Phone Farm P30 (CloudBlue Máy Thật).
 
@@ -18,6 +18,7 @@ Chức năng chính:
 Không cần thư viện ngoài (chỉ dùng thư viện chuẩn Python 3).
 """
 import concurrent.futures
+import datetime
 import ipaddress
 import json
 import os
@@ -29,7 +30,7 @@ import sys
 import threading
 import time
 
-REALLAN_VER = "17/12r6"
+REALLAN_VER = "17/12r13"
 WIN = os.name == "nt"
 NW = 0x08000000 if WIN else 0
 
@@ -1385,6 +1386,415 @@ def try_persist_lan_adb(sh_fn, port: int = DEFAULT_PORT) -> dict:
     }
 
 
+_USB_SEG_RX = re.compile(r"^([A-Za-z][A-Za-z0-9_]*)\(([^()]*)\)$")
+_USB_SR_RX = re.compile(r"^[A-Za-z0-9._-]{3,64}$")
+_USB_PORT_RX = re.compile(r"Port_#(\d+)", re.I)
+
+_USB_TOPO_PS = (
+    "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+    "$ErrorActionPreference='SilentlyContinue';"
+    "$want=@{};"
+    "foreach($s in ($env:CB_SRS -split ',')){$t=$s.Trim();if($t){$want[$t.ToLowerInvariant()]=$true}};"
+    "if($want.Count -eq 0){'{\"devs\":[],\"parents\":{}}';exit 0};"
+    "$keys=@('DEVPKEY_Device_LocationPaths','DEVPKEY_Device_LocationInfo','DEVPKEY_Device_Parent',"
+    "'DEVPKEY_Device_LastKnownParent','DEVPKEY_Device_LastArrivalDate');"
+    "function Get-Props([string]$iid){"
+    "$m=@{};foreach($p in @(Get-PnpDeviceProperty -InstanceId $iid -KeyName $keys -ErrorAction SilentlyContinue)){$m[$p.KeyName]=$p.Data};"
+    "return $m};"
+    "$devs=@();$parents=@{};"
+    "$all=@(Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object {$_.InstanceId -like 'USB\\VID_*' -and $_.InstanceId -notlike '*&MI_*'});"
+    "foreach($d in $all){"
+    "$id=[string]$d.InstanceId;$parts=$id -split '\\\\';"
+    "if($parts.Length -lt 3){continue};"
+    "$tail=$parts[$parts.Length-1];"
+    "if(-not $want.ContainsKey($tail.ToLowerInvariant())){continue};"
+    "$pm=Get-Props $id;$arr='';$ad=$pm['DEVPKEY_Device_LastArrivalDate'];"
+    "if($ad -is [datetime]){$arr=$ad.ToUniversalTime().ToString('o')}elseif($ad){$arr=[string]$ad};"
+    "$pr=[string]$pm['DEVPKEY_Device_Parent'];$lkp=[string]$pm['DEVPKEY_Device_LastKnownParent'];"
+    "$devs+=@{id=$id;sr=$tail;present=[bool]$d.Present;lp=$pm['DEVPKEY_Device_LocationPaths'];"
+    "li=[string]$pm['DEVPKEY_Device_LocationInfo'];parent=$pr;lkp=$lkp;arr=$arr};"
+    "$cur=if($pr){$pr}else{$lkp};"
+    "for($lv=0;$lv -lt 8 -and $cur;$lv++){"
+    "if($parents.ContainsKey($cur)){break};"
+    "$ppm=Get-Props $cur;$ppr=[string]$ppm['DEVPKEY_Device_Parent'];$plkp=[string]$ppm['DEVPKEY_Device_LastKnownParent'];"
+    "$parents[$cur]=@{lp=$ppm['DEVPKEY_Device_LocationPaths'];li=[string]$ppm['DEVPKEY_Device_LocationInfo'];parent=$ppr;lkp=$plkp};"
+    "$cur=if($ppr){$ppr}else{$plkp}"
+    "}};"
+    "@{devs=@($devs);parents=$parents}|ConvertTo-Json -Compress -Depth 5"
+)
+
+
+def usb_path_key(path: str) -> tuple:
+    """17/12r13 · #235 (hàm thuần): Đổi LocationPath USB Windows thành tuple (tên_đoạn, số) để sort đúng thứ tự cây cổng."""
+    if not isinstance(path, str):
+        return ()
+    s = path.strip()
+    if not s:
+        return ()
+    parts = s.split("#")
+    out = []
+    for seg in parts:
+        m = _USB_SEG_RX.match(seg.strip())
+        if not m:
+            return ()
+        name = m.group(1).upper()
+        arg = m.group(2).strip()
+        if name == "PCI":
+            try:
+                num = int(arg, 16)
+            except ValueError:
+                num = sum(ord(c) for c in arg) if arg else 0
+        else:
+            try:
+                num = int(arg, 10)
+            except ValueError:
+                num = sum(ord(c) for c in arg) if arg else 0
+        out.append((name, num))
+    return tuple(out)
+
+
+def usb_host_prefix(path) -> str:
+    """17/12r13 · #235 (hàm thuần): Phần path tới hết đoạn USB(n) ĐẦU TIÊN sau USBROOT(...) — cổng host mà cáp box cắm vào."""
+    if not isinstance(path, str):
+        return ""
+    s = path.strip()
+    if not s:
+        return ""
+    parts = [p.strip() for p in s.split("#") if p.strip()]
+    root_idx = -1
+    for i, seg in enumerate(parts):
+        up = seg.upper()
+        if up.startswith("USBROOT(") and up.endswith(")"):
+            root_idx = i
+            break
+    if root_idx < 0:
+        return ""
+    for j in range(root_idx + 1, len(parts)):
+        up = parts[j].upper()
+        if up.startswith("USB(") and up.endswith(")"):
+            return "#".join(parts[:j + 1])
+    return ""
+
+
+def _usb_pick_lp(val) -> str:
+    if isinstance(val, str):
+        s = val.strip()
+        return s if "USBROOT(" in s.upper() else ""
+    if isinstance(val, (list, tuple)):
+        for item in val:
+            if isinstance(item, str):
+                s = item.strip()
+                if "USBROOT(" in s.upper():
+                    return s
+    return ""
+
+
+def _usb_port_from_li(val) -> int:
+    m = _USB_PORT_RX.search(str(val or ""))
+    if not m:
+        return 0
+    try:
+        v = int(m.group(1))
+        return v if v > 0 else 0
+    except ValueError:
+        return 0
+
+
+def usb_build_path(dev_props: dict, parents: dict = None) -> str:
+    """17/12r13 · #235 (hàm thuần): Lấy LocationPath chứa USBROOT, hoặc dựng đệ quy (tối đa 8 tầng) từ cha + Port_#nnnn."""
+    pmap = parents if isinstance(parents, dict) else {}
+    pmap_low = {str(k).strip().lower(): v for k, v in pmap.items() if k is not None}
+
+    def _build(props, depth, seen):
+        if not isinstance(props, dict) or depth > 8:
+            return ""
+        for k in ("LocationPaths", "lp", "DEVPKEY_Device_LocationPaths", "path"):
+            p0 = _usb_pick_lp(props.get(k))
+            if p0:
+                return p0
+        port = 0
+        for k in ("LocationInfo", "li", "DEVPKEY_Device_LocationInfo"):
+            port = _usb_port_from_li(props.get(k))
+            if port > 0:
+                break
+        if port <= 0 or depth >= 8:
+            return ""
+        cand_parents = []
+        for k in ("Parent", "parent", "DEVPKEY_Device_Parent", "LastKnownParent", "lkp", "DEVPKEY_Device_LastKnownParent"):
+            v = props.get(k)
+            if isinstance(v, str) and v.strip():
+                cand_parents.append(v.strip())
+        for pid in cand_parents:
+            plow = pid.lower()
+            if plow in seen:
+                continue
+            pnode = pmap.get(pid) if pid in pmap else pmap_low.get(plow)
+            if pnode is None:
+                continue
+            if isinstance(pnode, str):
+                pp = _usb_pick_lp(pnode)
+                if pp:
+                    return f"{pp}#USB({port})"
+            elif isinstance(pnode, dict):
+                pp = _build(pnode, depth + 1, seen | {plow})
+                if pp:
+                    return f"{pp}#USB({port})"
+        return ""
+
+    return _build(dev_props, 0, frozenset())
+
+
+def _parse_arr_ts(val) -> float:
+    if isinstance(val, (int, float)):
+        return float(val)
+    s = str(val or "").strip()
+    if not s:
+        return 0.0
+    m_ms = re.search(r"/Date\((-?\d+)", s)
+    if m_ms:
+        try:
+            return float(m_ms.group(1)) / 1000.0
+        except ValueError:
+            return 0.0
+    try:
+        iso = s[:-1] + "+00:00" if s.endswith(("Z", "z")) else s
+        iso = re.sub(r"(\.\d{6})\d+", r"\1", iso)
+        return datetime.datetime.fromisoformat(iso).timestamp()
+    except Exception:
+        return 0.0
+
+
+def collect_usb_topo(serials, run_ps=None, timeout: int = 45) -> dict:
+    """17/12r13 · #235: Đọc cây cổng USB (kể cả thiết bị non-present) qua Get-PnpDevice trên Windows.
+    Truyền danh sách serial qua biến môi trường CB_SRS (không nội suy lệnh). Mọi lỗi -> {}, không raise.
+    """
+    try:
+        if run_ps is None and os.name != "nt":
+            return {}
+        want_map = {}
+        for raw in (serials or ()):
+            s = str(raw or "").strip()
+            if not s or not _USB_SR_RX.fullmatch(s):
+                continue
+            low = s.lower()
+            if low not in want_map:
+                want_map[low] = s
+        if not want_map:
+            return {}
+        env = dict(os.environ, CB_SRS=",".join(want_map.values()))
+        if run_ps is not None:
+            raw_out = run_ps(_USB_TOPO_PS, env)
+            if isinstance(raw_out, (bytes, bytearray)):
+                out = raw_out.decode("utf-8", "replace")
+            else:
+                out = str(raw_out or "")
+        else:
+            r = subprocess.run(
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", _USB_TOPO_PS],
+                capture_output=True, timeout=timeout, creationflags=NW, stdin=subprocess.DEVNULL, env=env,
+            )
+            out = (r.stdout or b"").decode("utf-8", "replace")
+        out = out.strip()
+        if not out:
+            return {}
+        payload = json.loads(out)
+        if not isinstance(payload, dict):
+            return {}
+        devs_raw = payload.get("devs")
+        if isinstance(devs_raw, dict):
+            devs_list = [devs_raw]
+        elif isinstance(devs_raw, list):
+            devs_list = devs_raw
+        else:
+            devs_list = []
+        parents = payload.get("parents") if isinstance(payload.get("parents"), dict) else {}
+
+        best = {}
+        best_rank = {}
+        for item in devs_list:
+            if not isinstance(item, dict):
+                continue
+            dev_id = str(item.get("id") or "").strip()
+            if "&MI_" in dev_id.upper():
+                continue
+            sr_raw = str(item.get("sr") or "").strip()
+            if not sr_raw and "\\" in dev_id:
+                sr_raw = dev_id.rsplit("\\", 1)[-1].strip()
+            canon = want_map.get(sr_raw.lower())
+            if not canon:
+                continue
+            path = usb_build_path(item, parents)
+            present = bool(item.get("present"))
+            arr_raw = item.get("arr")
+            arr_ts = _parse_arr_ts(arr_raw)
+            rank = (1 if present else 0, arr_ts, 1 if path else 0)
+            if canon not in best_rank or rank > best_rank[canon]:
+                best_rank[canon] = rank
+                best[canon] = {
+                    "path": path,
+                    "present": present,
+                    "arr": arr_raw if arr_raw is not None else "",
+                    "id": dev_id,
+                }
+        return best
+    except Exception:
+        return {}
+
+
+def default_usb_topo_path(home: str = None) -> str:
+    b = home or os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(b, "logs", "real-usb-topo.json")
+
+
+def load_usb_topo(path: str = None) -> dict:
+    p = path or default_usb_topo_path()
+    empty = {"v": 1, "t": 0, "by_path": {}, "by_sr": {}}
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+        if not isinstance(d, dict):
+            return empty
+        by_path = d.get("by_path") if isinstance(d.get("by_path"), dict) else {}
+        by_sr = d.get("by_sr") if isinstance(d.get("by_sr"), dict) else {}
+        try:
+            t_v = int(d.get("t") or 0)
+        except (TypeError, ValueError):
+            t_v = 0
+        return {"v": 1, "t": t_v, "by_path": by_path, "by_sr": by_sr}
+    except Exception:
+        return empty
+
+
+def save_usb_topo(path: str, data: dict) -> bool:
+    p = path or default_usb_topo_path()
+    if not isinstance(data, dict):
+        return False
+    payload = {
+        "v": 1,
+        "t": int(data.get("t") or 0),
+        "by_path": data.get("by_path") if isinstance(data.get("by_path"), dict) else {},
+        "by_sr": data.get("by_sr") if isinstance(data.get("by_sr"), dict) else {},
+    }
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(p)), exist_ok=True)
+        tmp = p + f".tmp.{os.getpid()}"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=1, sort_keys=True)
+            f.flush()
+        os.replace(tmp, p)
+        return True
+    except OSError:
+        return False
+
+
+def merge_usb_topo(old: dict, fresh: dict, now=None) -> dict:
+    """17/12r13 · #235 (hàm thuần): Gộp kết quả dò cổng USB mới vào file đệm cũ.
+    - Serial chuyển sang path mới → xoá by_path[path_cũ] nếu còn trỏ serial này.
+    - Path mới từng thuộc serial khác (bo bị thay khe) → serial cũ mất path khỏi by_sr.
+    """
+    now_i = int(time.time() if now is None else now)
+    old_d = old if isinstance(old, dict) else {}
+    by_path = {
+        str(k): dict(v) for k, v in (old_d.get("by_path") or {}).items()
+        if isinstance(k, str) and k.strip() and isinstance(v, dict)
+    }
+    by_sr = {
+        str(k): str(v) for k, v in (old_d.get("by_sr") or {}).items()
+        if isinstance(k, str) and k.strip() and isinstance(v, str) and v.strip()
+    }
+    try:
+        t_out = int(old_d.get("t") or 0)
+    except (TypeError, ValueError):
+        t_out = 0
+
+    changed = False
+    for sr_k, info in (fresh or {}).items():
+        sr = str(sr_k or "").strip()
+        if not sr:
+            continue
+        if isinstance(info, dict):
+            path = str(info.get("path") or "").strip()
+        elif isinstance(info, str):
+            path = info.strip()
+        else:
+            path = ""
+        if not path:
+            continue
+        old_path = by_sr.get(sr)
+        if old_path and old_path != path:
+            rec_old = by_path.get(old_path)
+            if isinstance(rec_old, dict) and rec_old.get("sr") == sr:
+                by_path.pop(old_path, None)
+        prev_rec = by_path.get(path)
+        if isinstance(prev_rec, dict):
+            prev_sr = prev_rec.get("sr")
+            if prev_sr and prev_sr != sr and by_sr.get(prev_sr) == path:
+                by_sr.pop(prev_sr, None)
+        by_path[path] = {"sr": sr, "t": now_i}
+        by_sr[sr] = path
+        changed = True
+
+    if changed:
+        t_out = now_i
+    return {"v": 1, "t": t_out, "by_path": by_path, "by_sr": by_sr}
+
+
+def usb_slot_order(topo: dict, serials, n_slots: int = 20, rev: bool = False) -> dict:
+    """17/12r13 · #235 (hàm thuần): Xếp thứ tự khe thật theo cây cổng USB cùng host_prefix đa số."""
+    sr_set = {str(s).strip() for s in (serials or ()) if str(s or "").strip()}
+    if not isinstance(topo, dict) or not sr_set:
+        return {"by_sr": {}, "n_paths": 0, "complete": False, "host": ""}
+    by_path = topo.get("by_path") if isinstance(topo.get("by_path"), dict) else {}
+    by_sr_t = topo.get("by_sr") if isinstance(topo.get("by_sr"), dict) else {}
+
+    # Tìm host_prefix chiếm đa số trong các serial thuộc box
+    host_counts = {}
+    for sr in sr_set:
+        p = str(by_sr_t.get(sr) or "").strip()
+        if not p:
+            for bp, rec in by_path.items():
+                if isinstance(rec, dict) and rec.get("sr") == sr:
+                    p = bp
+                    break
+        if not p:
+            continue
+        hp = usb_host_prefix(p)
+        if hp:
+            host_counts[hp] = host_counts.get(hp, 0) + 1
+
+    if not host_counts:
+        return {"by_sr": {}, "n_paths": 0, "complete": False, "host": ""}
+
+    host_prefix = sorted(host_counts.items(), key=lambda kv: (-kv[1], usb_path_key(kv[0]), kv[0]))[0][0]
+
+    # Lấy TẤT CẢ by_path có cùng host_prefix (kể cả bo cũ không còn trong serials để giữ đúng khe trống)
+    path_to_sr = {}
+    for p, rec in by_path.items():
+        if isinstance(p, str) and usb_host_prefix(p) == host_prefix:
+            sr_v = str((rec or {}).get("sr") or "").strip() if isinstance(rec, dict) else ""
+            path_to_sr[p] = sr_v
+    for sr in sr_set:
+        p = str(by_sr_t.get(sr) or "").strip()
+        if p and usb_host_prefix(p) == host_prefix and p not in path_to_sr:
+            path_to_sr[p] = sr
+
+    host_paths = sorted(path_to_sr.keys(), key=lambda p: (usb_path_key(p), p))
+    n = len(host_paths)
+    if n > int(n_slots):
+        return {"by_sr": {}, "n_paths": n, "complete": False, "host": host_prefix, "why": "too_many"}
+
+    out_by_sr = {}
+    for idx, p in enumerate(host_paths):
+        rank = idx + 1
+        slot = (n + 1 - rank) if rev else rank
+        sr_v = path_to_sr.get(p) or ""
+        if sr_v and sr_v in sr_set:
+            out_by_sr[sr_v] = slot
+
+    complete = (n == int(n_slots)) and all(sr in out_by_sr for sr in sr_set)
+    return {"by_sr": out_by_sr, "n_paths": n, "complete": complete, "host": host_prefix}
+
+
 _SLOT_LABEL_RX = re.compile(r"#\s*(\d{1,3})\b")
 
 
@@ -1448,13 +1858,14 @@ def _classify_slot_state(seen_v) -> str:
     return "ok"
 
 
-def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str = "") -> dict:
-    """17/12r1 · C2: Ánh xạ các máy thật vào từng khe của từng Box (từ settings.data.real_boxes hoặc tự xếp theo #N / IP LAN tăng dần).
+def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str = "", usb_topo=None) -> dict:
+    """17/12r1 · C2 (+ 17/12r13 #235 USB topo): Ánh xạ các máy thật vào từng khe của từng Box
+    (ưu tiên: map admin -> cây cổng USB thật -> #N trong label -> IP LAN tăng dần).
 
     Trả về:
       {
-        "boxes": [{id, name, node, slots, auto, ok, want, bad: [slot...], summary, items: [...]}],
-        "by_serial": {serial: {box, box_name, slot, slot_state, auto, fix}},
+        "boxes": [{id, name, node, slots, auto, ok, want, bad: [slot...], summary, usb, src_usb, items: [...]}],
+        "by_serial": {serial: {box, box_name, slot, slot_state, auto, src, fix}},
         "metrics": {box_id: {want, ok, bad: [slot...]}}
       }
     """
@@ -1495,6 +1906,7 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
     boxes_out = []
     by_serial = {}
     metrics = {}
+    topo_t = int(usb_topo.get("t") or 0) if isinstance(usb_topo, dict) else 0
 
     for idx, bx in enumerate(raw_boxes):
         bid = str(bx.get("id") or f"box{idx + 1}").strip()[:40] or f"box{idx + 1}"
@@ -1505,6 +1917,7 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
             n_slots = 20
         mp_raw = bx.get("map") if isinstance(bx.get("map"), dict) else {}
         slot_to_sr = {}
+        slot_src = {}
         auto_slots = set()
 
         # 1. Gán khe theo map admin khai báo (serial, MAC hoặc IP:port)
@@ -1525,10 +1938,28 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
                 else ip_to_sr.get(v_str) or v_str
             )
             slot_to_sr[sl] = sr_hit
+            slot_src[sl] = "map"
             used_srs.add(sr_hit)
 
-        # 2. Chưa có map (hoặc còn khe trống): tự xếp theo "#<N>" trong label, rồi IP LAN tăng dần
+        # 2a. Chưa có map admin: ưu tiên vị trí thật theo cây cổng USB (usb_topo)
         is_auto_box = not bool(mp_raw)
+        usb_meta = {"n_paths": 0, "complete": False, "t": topo_t}
+        if is_auto_box and isinstance(usb_topo, dict):
+            rem_usb = [sr for sr in all_srs if sr not in used_srs]
+            uord = usb_slot_order(usb_topo, rem_usb, n_slots=n_slots, rev=bool(bx.get("usb_rev")))
+            usb_meta = {
+                "n_paths": int(uord.get("n_paths") or 0),
+                "complete": bool(uord.get("complete")),
+                "t": topo_t,
+            }
+            for sr, sl in sorted((uord.get("by_sr") or {}).items(), key=lambda kv: (kv[1], kv[0])):
+                if 1 <= sl <= n_slots and sl not in slot_to_sr and sr not in used_srs:
+                    slot_to_sr[sl] = sr
+                    slot_src[sl] = "usb"
+                    used_srs.add(sr)
+                    auto_slots.add(sl)
+
+        # 2b. Phần còn lại (hoặc box có map một phần): tự xếp theo "#<N>" trong label, rồi IP LAN tăng dần
         rem_srs = [sr for sr in all_srs if sr not in used_srs]
         if is_auto_box or len(slot_to_sr) < n_slots:
             # Ưu tiên số "#<N>" trong label
@@ -1538,6 +1969,7 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
                 sl = parse_slot_from_label(lb)
                 if 1 <= sl <= n_slots and sl not in slot_to_sr:
                     slot_to_sr[sl] = sr
+                    slot_src[sl] = "label"
                     used_srs.add(sr)
                     auto_slots.add(sl)
                 else:
@@ -1547,11 +1979,13 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
             free_slots = [s for s in range(1, n_slots + 1) if s not in slot_to_sr]
             for sr, sl in zip(unplaced, free_slots):
                 slot_to_sr[sl] = sr
+                slot_src[sl] = "ip"
                 used_srs.add(sr)
                 auto_slots.add(sl)
 
         items = []
         ok_n = 0
+        src_usb = 0
         bad_slots = []
         for sl in range(1, n_slots + 1):
             sr = slot_to_sr.get(sl) or ""
@@ -1560,6 +1994,9 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
             lb = str((db_d or {}).get("label") or (sv or {}).get("model") or "")
             sst = _classify_slot_state(sv)
             fix = box_slot_fix(sl, sst, lb)
+            src = slot_src.get(sl, "") if sr else ""
+            if src == "usb":
+                src_usb += 1
             if sst == "ok":
                 ok_n += 1
             else:
@@ -1580,6 +2017,7 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
                 "battery": bat,
                 "low_bat": bool(bat is not None and int(bat) < 20),
                 "auto": sl in auto_slots,
+                "src": src,
                 "fix": fix,
             }
             items.append(it)
@@ -1590,6 +2028,7 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
                     "slot": sl,
                     "slot_state": sst,
                     "auto": sl in auto_slots,
+                    "src": src,
                     "fix": fix,
                 }
 
@@ -1609,6 +2048,8 @@ def resolve_box_slots(boxes_cfg=None, seen_devs=None, db_devs=None, node_id: str
             "want": n_slots,
             "bad": bad_slots,
             "summary": b_summary,
+            "usb": usb_meta,
+            "src_usb": src_usb,
             "items": items,
         })
         metrics[bid] = {"want": n_slots, "ok": ok_n, "bad": bad_slots}
@@ -1775,7 +2216,28 @@ def diagnose_box_p30(home: str = None, cfg=None, adb_exe: str = None, arm_tcpip:
         if sr_k:
             seen_for_box[sr_k] = dict(devs.get(sr_k) or {}, **it)
     nid = node_id or str((cfg or {}).get("NODE_ID") or "")
-    box_res = resolve_box_slots(boxes_cfg=boxes_cfg, seen_devs=seen_for_box, db_devs=db_devs, node_id=nid)
+    usb_topo = None
+    usb_topo_view = {}
+    try:
+        db_list_u = list(db_devs.values()) if isinstance(db_devs, dict) else list(db_devs or ())
+        topo_srs = sorted(
+            set(seen_for_box.keys())
+            | {str(d.get("serial") or "").strip() for d in db_list_u if isinstance(d, dict) and d.get("serial")}
+        )
+        tp_path = default_usb_topo_path(home)
+        old_tp = load_usb_topo(tp_path)
+        fresh_tp = collect_usb_topo(topo_srs)
+        if fresh_tp:
+            usb_topo = merge_usb_topo(old_tp, fresh_tp)
+            save_usb_topo(tp_path, usb_topo)
+        else:
+            usb_topo = old_tp
+        if isinstance(usb_topo, dict):
+            usb_topo_view = dict(usb_topo.get("by_sr") or {})
+    except Exception:
+        usb_topo = None
+        usb_topo_view = {}
+    box_res = resolve_box_slots(boxes_cfg=boxes_cfg, seen_devs=seen_for_box, db_devs=db_devs, node_id=nid, usb_topo=usb_topo)
 
     res = {
         "ok": True,
@@ -1798,6 +2260,7 @@ def diagnose_box_p30(home: str = None, cfg=None, adb_exe: str = None, arm_tcpip:
         "boxes": box_res["boxes"],
         "by_serial": box_res["by_serial"],
         "real_box": box_res["metrics"],
+        "usb_topo": usb_topo_view,
     }
     if need_usb_rescue:
         res["need_usb_rescue"] = True

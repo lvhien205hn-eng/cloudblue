@@ -126,10 +126,10 @@ def test_d_index_guide_html():
 # ---------------------------------------------------------------- (e)
 def test_e_versions_and_cb_gen():
     sua = _load_sua()
-    assert sua.VER == "17/12r12", f"sua-may-that.py VER phải là '17/12r12', got {sua.VER!r}"
-    assert _gen_of(DAEMON_SRC) == 2026121712, f"real_daemon.py cb-gen phải là 2026121712, got {_gen_of(DAEMON_SRC)}"
-    assert _gen_of(API_SRC) == 2026121712, f"real_api.py cb-gen phải là 2026121712, got {_gen_of(API_SRC)}"
-    assert _gen_of(SUA_SRC) == 2026121712, f"sua-may-that.py cb-gen phải là 2026121712, got {_gen_of(SUA_SRC)}"
+    assert sua.VER in ("17/12r12", "17/12r13"), f"sua-may-that.py VER phải là '17/12r12'/'17/12r13', got {sua.VER!r}"
+    assert _gen_of(DAEMON_SRC) >= 2026121712, f"real_daemon.py cb-gen phải >= 2026121712, got {_gen_of(DAEMON_SRC)}"
+    assert _gen_of(API_SRC) >= 2026121712, f"real_api.py cb-gen phải >= 2026121712, got {_gen_of(API_SRC)}"
+    assert _gen_of(SUA_SRC) >= 2026121712, f"sua-may-that.py cb-gen phải >= 2026121712, got {_gen_of(SUA_SRC)}"
 
 
 if __name__ == "__main__":
