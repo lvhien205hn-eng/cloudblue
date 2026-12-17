@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121704 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121705 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        17/12r5 — #219 gợi ý cứu Box P30 bằng chế độ USB/OTG
 #        17/12r4 — ⛔ #214 CHẶN APP CẤM TỨC THÌ + KHỞI ĐỘNG LẠI AN TOÀN CHO BO CHỈ CÓ LAN (KHÔNG ĐỤNG CLOUD PHONE): (1) realphone/real_block.py: parse_top_pkg (Android 10/12/14), guard_decide, diff_new_pkgs, block_pkg_now (force-stop + Home + pm suspend --dialogMessage dự phòng) · (2) realphone/real_daemon.py: luồng nhẹ real_block_guard (1 phiên adb shell lặp ~2s đọc app trên cùng + ~20s so pm list -3, dừng khi root/wipe/reboot hoặc tắt/bỏ chọn) + chẩn đoán real_lan_persist_diag ghi info.adb_persist lúc mới cắm · (3) realphone/real_api.py + windows/reallan.py + windows/realtools.py: trước reboot máy LAN thử setprop persist.adb.tcp.port 5555 + ghi info.adb_persist, sau reboot lặp adb connect mỗi 5s, quá hạn báo rút/cắm lại bo (Box X · khe N), đặt maint nếu không có khách thuê và giữ nguyên status + info.need_replug=true nếu đang thuê. · (4) #216/#217: bo Box P30 chỉ mở ADB LAN tạm (service.adb.tcp.port, persist trống) → tắt nguồn là mất LAN tới khi cắm USB: daemon tự đặt persist.adb.tcp.port 1 lần + đọc lại; bo chưa giữ được cổng thì nút Khởi động lại chỉ LÀM MỚI (đóng app, giữ dữ liệu, không tắt nguồn), admin ép mới tắt nguồn thật.
 #        17/12r3 — 🎮 #212 TƯƠNG THÍCH GAME YÊU CẦU ROM CHỨNG NHẬN GOOGLE TRÊN MÁY THẬT (KHÔNG ĐỤNG CLOUD PHONE): (1) windows/realtools.py: real_cert_state(sh) chỉ đọc đánh giá chứng nhận ROM (ok/no/unk theo spoofed_rom, fingerprint, release-keys, verifiedbootstate) + REAL_GAME_COMPAT_DEFAULT / real_game_compat_list · (2) realphone/real_daemon.py: định kỳ ≥ 6 giờ và lúc máy mới cắm gộp cert vào real_devices.info.cert (merge giữ nguyên khoá khác, tôn trọng cửa sổ yên / máy đang thuê) · (3) realphone/real_api.py: trả cert + top_pkg (khi ?top=1) trên info máy thật · (4) index.html [máy thật]: huy hiệu ROM chứng nhận / chưa chứng nhận + ô sửa danh sách game settings.data.real_game_compat · (5) play.html (chỉ nhánh máy thật): nhắc 1 lần / máy / app qua localStorage khi mở game cần chứng nhận trên máy cert != ok (không chặn khách).
 #        17/12r1 — 📱 MÁY THẬT CHẶN APP · KIỂM BOX · SAI APK · SELFTEST · PROBE GAME (CHỈ MÁY THẬT, KHÔNG ĐỤNG CLOUD PHONE): (1) realphone/real_block.py: chặn 3 nhóm shop/social/gamble + extra/allow + Private DNS, chặn 2 lớp (API cài + quét định kỳ 60s), giữ nguyên KEEP_VISIBLE/NEVER_TOUCH · (2) reallan.py + bang-may-that.pyw + real_daemon/real_api: kiểm từng khe Box P30 (ok/missing/usb_only/unauthorized/offline/no_net + cách sửa tiếng Việt), admin/real-box-check, act blink · (3) realphone.py: cài sẵn Files by Google + SAI-4.5.apk (SHA-256 ghim từ Aefyr/SAI) · (4) real_api/realtools/real_stream: admin/real-selftest, sửa display {res:"reset"}, rootall qua REAL_ACTS, thông báo Knox clone rõ ràng, sửa serve_ctl_link cập nhật last_rx + HELLO os · (5) admin/real-probe, admin/real-sh (regex whitelist chỉ đọc), mở rộng deep_anti_cheat_diag (khả năng root + cơ chế đổi model ROM box)
@@ -420,7 +421,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "17/12r4"
+VER = "17/12r5"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -448,7 +449,7 @@ FILES = [("realphone/real_daemon.py", "cloudphoned.py", "cloudphoned bản 10/12
          ("realphone/real_block.py", "real_block.py", 'REAL_BLOCK_VER = "17/12r4"', "cloudphoned"),
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
          ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None),              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
-         ("windows/reallan.py", "reallan.py", 'REALLAN_VER = "17/12r4"', "cloudphoned"),    # 17/12r1 · Box P30 LAN + kiểm khe box (resolve_box_slots)
+         ("windows/reallan.py", "reallan.py", 'REALLAN_VER = "17/12r5"', "cloudphoned"),    # 17/12r5 · Box P30 LAN + kiểm khe box + gợi ý cứu USB/OTG
          ("windows/realphone.py", "realphone.py", 'GUARD_VER = "15.12r1"', "cloudphoned"),  # 17/12r1 · vòng đời máy thật + SAI APK installer + chẩn đoán sâu root/model box
          ("windows/realtools.py", "realtools.py", "def real_rootcfg_get(", "cpapi"),       # 17/12r1 · công cụ máy thật + selftest + probe + real_sh_validate
          ("windows/remake.py", "remake.py", "def is_real_phone_row(", None),               # 14/12j · phân tách máy thật khi kiểm làm mới máy khách

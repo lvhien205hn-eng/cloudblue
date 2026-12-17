@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121704
+# cb-gen: 2026121705
 """
 reallan.py — 14/12d · Tích hợp kết nối LAN (OTG / Ethernet / ADB TCP-IP) cho Box Phone Farm P30 (CloudBlue Máy Thật).
 
@@ -29,7 +29,7 @@ import sys
 import threading
 import time
 
-REALLAN_VER = "17/12r4"
+REALLAN_VER = "17/12r5"
 WIN = os.name == "nt"
 NW = 0x08000000 if WIN else 0
 
@@ -1713,6 +1713,7 @@ def diagnose_box_p30(home: str = None, cfg=None, adb_exe: str = None, arm_tcpip:
         })
 
     online_n = sum(1 for x in items if x.get("state") == "device")
+    need_usb_rescue = False
     if eth_n > 0:
         extra_st = []
         if offline_n > 0:
@@ -1747,7 +1748,15 @@ def diagnose_box_p30(home: str = None, cfg=None, adb_exe: str = None, arm_tcpip:
         )
     else:
         summary = f"Quét LAN {scan.get('scanned', 0)} IP (ARP: {scan.get('arp_count', 0)}) · mở ADB: {len(scan.get('open') or ())} · máy online: {online_n}."
-        action = "Kiểm tra dây LAN Box P30 có cắm cùng Router/Switch với máy chủ và các điện thoại đã bật nguồn + mở ADB 5555 chưa."
+        if coms and online_n == 0:
+            need_usb_rescue = True
+            action = (
+                "Box P30 vẫn có điện nhưng các bo đã tắt cổng ADB LAN 5555 (xảy ra sau khi khởi động lại / mất điện). "
+                "Cách cứu: cắm cáp USB Box→máy chủ này (hoặc bấm ĐÚP nút nguồn/OTG trên mặt box để chuyển sang chế độ USB-PC) "
+                "→ chờ 1–2 phút máy chủ tự mở lại 5555 cho từng bo → bấm ĐÚP OTG lần nữa (hoặc rút USB) để về LAN."
+            )
+        else:
+            action = "Kiểm tra dây LAN Box P30 có cắm cùng Router/Switch với máy chủ và các điện thoại đã bật nguồn + mở ADB 5555 chưa."
 
     seen_for_box = {}
     for it in items:
@@ -1757,7 +1766,7 @@ def diagnose_box_p30(home: str = None, cfg=None, adb_exe: str = None, arm_tcpip:
     nid = node_id or str((cfg or {}).get("NODE_ID") or "")
     box_res = resolve_box_slots(boxes_cfg=boxes_cfg, seen_devs=seen_for_box, db_devs=db_devs, node_id=nid)
 
-    return {
+    res = {
         "ok": True,
         "adapters": ads,
         "com_ports": coms,
@@ -1779,6 +1788,9 @@ def diagnose_box_p30(home: str = None, cfg=None, adb_exe: str = None, arm_tcpip:
         "by_serial": box_res["by_serial"],
         "real_box": box_res["metrics"],
     }
+    if need_usb_rescue:
+        res["need_usb_rescue"] = True
+    return res
 
 
 def save_lan_conf(conf_path: str, updates: dict) -> bool:

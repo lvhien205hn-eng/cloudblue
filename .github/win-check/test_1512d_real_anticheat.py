@@ -143,7 +143,7 @@ ck("6a. cpapi.py có /cpapi/admin/real-diag và mở /clog trong REAL_ACTS",
 ck("6b. cloudphoned.py có bảo vệ allow_rb cho máy LAN chưa root & wipe_ver 15.12d",
    'allow_rb = bool(rooted or seen_via != "lan")' in CPD_SRC and ('wipe_ver="15.12d"' in CPD_SRC or 'wipe_ver="15.12f"' in CPD_SRC or 'wipe_ver="15.12r1"' in CPD_SRC))
 ck("6c. sua-tat-ca.py VER = 15/12d & GUARD_VER = 15.12d & MUST đầy đủ",
-   ('VER = "15/12d"' in SUA_SRC or 'VER = "15/12e"' in SUA_SRC or 'VER = "15/12f"' in SUA_SRC or 'VER = "15/12r1"' in SUA_SRC or 'VER = "15/12r2"' in SUA_SRC or 'VER = "17/12r3"' in SUA_SRC or 'VER = "17/12r4"' in SUA_SRC) and ('GUARD_VER = "15.12f"' in SUA_SRC or 'GUARD_VER = "15.12r1"' in SUA_SRC) and '"def game_anticheat_hardening_cmds("' in SUA_SRC)
+   ('VER = "15/12d"' in SUA_SRC or 'VER = "15/12e"' in SUA_SRC or 'VER = "15/12f"' in SUA_SRC or 'VER = "15/12r1"' in SUA_SRC or 'VER = "15/12r2"' in SUA_SRC or 'VER = "17/12r3"' in SUA_SRC or 'VER = "17/12r4"' in SUA_SRC or 'VER = "17/12r5"' in SUA_SRC) and ('GUARD_VER = "15.12f"' in SUA_SRC or 'GUARD_VER = "15.12r1"' in SUA_SRC) and '"def game_anticheat_hardening_cmds("' in SUA_SRC)
 ck("6d. guard/check.py MUST có game_anticheat_hardening_cmds, parse_deep_diag, real_deep_diag",
    '"def game_anticheat_hardening_cmds("' in GUARD_SRC and '"def parse_deep_diag("' in GUARD_SRC and '"def real_deep_diag("' in GUARD_SRC)
 
