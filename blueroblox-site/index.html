@@ -23751,7 +23751,8 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     document.head.appendChild(st);
   })();
   const RL_LAN_RX = /^\d{1,3}(\.\d{1,3}){3}:\d{1,5}$/;
-  const RL_SUBS = ["all", "box", "hosts", "rented", "cfg", "history", "finance", "guide"];
+  /* 17/12r10 · #229: tách subtab 💲 Giá bán & cho thuê (price) riêng ngay sau Tổng quan */
+  const RL_SUBS = ["all", "price", "box", "hosts", "rented", "cfg", "history", "finance", "guide"];
   const RL_BOX_CHECK = { fixBySr: {}, phantom: [], at: 0 };
   const RL_AUTO = { timer: 0, busy: false, byNode: {}, errByNode: {} };
   let RL_SUB = "all";
@@ -23916,7 +23917,36 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (seenShow.length > 0) todos.push({ txt: `🔌 Có <b>${seenShow.length} máy đang cắm chưa thêm vào kho</b>.`, sub: "box", btn: "📦 Mở Box & kết nối" });
     const missCnt = dv.filter(x => !isRented(x) && rlbDevHasMiss(x)).length;
     if (missCnt > 0) todos.push({ txt: `🛠 Có <b>${missCnt} máy trong kho còn thiếu việc tự kiểm</b>.`, sub: "hosts", btn: "🗄️ Mở Kho máy" });
+    /* 17/12r10 · #229: thẻ 💲 Giá đang bán ở Tổng quan + nút ✏️ Sửa giá nhảy sang subtab price */
+    const dp = typeof dpAdmCfg === "function" ? dpAdmCfg() : null;
+    const rt = typeof rtCfg === "function" ? rtCfg() : null;
+    const priceRows = ms.map(m => {
+      const pDay = N(m.price_day);
+      const onSale = !!m.active && pDay > 0;
+      if (!onSale) {
+        return `<div class="rl-todo-item"><span><b>${esc(m.name || m.id)}</b> · <span class="hint">chưa mở bán</span></span><span class="hint">còn ${N(m.stock)} máy</span></div>`;
+      }
+      const rs = dp && dp.on && typeof dpRulesForModel === "function" ? dpRulesForModel(m.id, dp) : [];
+      const p1Over = dp && dp.on && dp.price_1 > 0 && (!dp.price_1_model || dp.price_1_model === m.id) ? `Giá 1 ngày: ${vnd(dp.price_1)}` : "";
+      const dpParts = [p1Over, ...rs.map(r => `📅 ${r.days} ngày: ${vnd(r.price)}`)].filter(Boolean);
+      return `<div class="rl-todo-item"><div><b>${esc(m.name || m.id)}</b> · <b>${vnd(pDay)}</b> / ngày · <span class="hint">≈ ${vnd(pDay * 30)} / 30 ngày</span> · còn <b>${N(m.stock)}</b> máy${dpParts.length ? `<div class="hint" style="color:var(--ok,#16a34a);font-weight:700;margin-top:2px">${esc(dpParts.join(" · "))}</div>` : ""}</div></div>`;
+    }).join("");
+    const rtLine = rt && rt.on
+      ? `<div class="hint" style="margin-top:6px;font-weight:600">🧪 Đang bán thử: ${Math.max(1, N(rt.hours) || 2)} giờ · ${vnd(N(rt.price))}</div>`
+      : "";
+    const realOffNote = RS.adm && RS.adm.on === false
+      ? `<div class="hint" style="margin-top:4px;color:var(--warn,#d97706);font-weight:600">⚠️ Công tắc "Đang cho thuê" máy thật đang TẮT — khách chưa thấy sản phẩm.</div>`
+      : "";
+    const priceSumHtml = `<div class="gpubox" id="rl-price-sum" data-noi18n>
+        <div class="gph">
+          <h3 style="margin:0">💲 Giá đang bán</h3>
+          <button class="btn sm" type="button" data-rljump="price">✏️ Sửa giá</button>
+        </div>
+        ${ms.length ? `<div class="rl-todo-list">${priceRows}</div>` : `<div class="hint">Chưa có mẫu máy nào — bấm <b>✏️ Sửa giá</b> để thêm mẫu.</div>`}
+        ${rtLine}${realOffNote}
+      </div>`;
     return `<div id="rl-sec-overview" style="display:grid;gap:14px">
+      ${priceSumHtml}
       <div class="gpubox" id="rl-selfcheck-box">
         <div class="gph">
           <h3 style="margin:0">🔢 Tự kiểm số máy — vì sao khách thấy "Còn ${catStock}"</h3>
@@ -23944,6 +23974,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     </div>`;
   }
   function rlGuideHtml() {
+    /* 17/12r10 · #229: thêm hướng dẫn 💲 Đổi giá và đổi tên mục ⛔ Chặn app & hiệu năng */
     return `<div class="gpubox" id="rl-sec-guide" hidden>
       <div class="gph"><h3 style="margin:0">📘 Hướng dẫn vận hành Máy thật &amp; Box P30</h3></div>
       <ol class="rl-guide-list">
@@ -23952,8 +23983,9 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <li><h4>3. Máy mới cắm vào &amp; tránh dòng ảo</h4><div>Máy mới cắm vào sẽ tự thêm vào kho ở trạng thái <b>🆕 Mới</b> → kiểm tra xong bấm <b>✅ Sẵn sàng</b>. <b>KHÔNG bấm Thêm</b> cho các dòng có dạng <code>192.168.x.x:5555</code>: đó là địa chỉ mạng tạm của bo khi đang kết nối lại, không phải máy mới.</div></li>
         <li><h4>4. Ý nghĩa trạng thái &amp; vì sao khách thấy "Còn N"</h4><div><b>Sẵn sàng</b>: máy rảnh, khách có thể thuê (khi đang chạy online) · <b>Đang thuê</b>: đang có khách sử dụng · <b>Mất kết nối</b>: máy chủ không thấy máy qua LAN/USB · <b>Mới</b>: mới cắm, chưa mở bán · <b>Bảo trì</b>: tạm ngừng để dọn/sửa. Số <b>"Còn N"</b> khách thấy chỉ đếm các máy <b>Sẵn sàng đang chạy</b>; máy mất kết nối không bán được nên tự trừ ra, lên lại sẽ tự cộng.</div></li>
         <li><h4>5. Khách bấm Khởi động lại máy thật</h4><div>Trên bo box không giữ được cổng LAN qua nguồn, nút Khởi động lại chỉ <b>làm mới</b> (đóng app, giữ dữ liệu), <b>không tắt nguồn bo</b> để tránh mất kết nối LAN giữa chừng.</div></li>
-        <li><h4>6. Chặn app &amp; game cần ROM chứng nhận</h4><div>Bật/tắt chặn ứng dụng (mua sắm, mạng xã hội, cờ bạc, Private DNS) và chỉnh danh sách game yêu cầu ROM chứng nhận Google ở mục <b>⚙️ Cài đặt bán &amp; chặn app</b>.</div></li>
-        <li><h4>7. Khi máy chủ báo lỗi / chức năng máy thật không chạy</h4><div>Vào tab <b>Máy chủ</b> → bấm <b>Cập nhật máy chủ</b> cho đúng máy chủ Máy thật, đợi khoảng <b>4–5 phút</b> để tải bản mới và tự khởi động lại dịch vụ.</div></li>
+        <li><h4>6. 💲 Đổi giá</h4><div><b>💲 Đổi giá:</b> Máy thật → <b>💲 Giá bán &amp; cho thuê</b> → sửa ô <b>Giá / ngày</b> của mẫu → <b>Lưu</b>; Giá theo ngày &amp; giá mặc định; Bán thử.</div></li>
+        <li><h4>7. Chặn app, hiệu năng &amp; game cần ROM chứng nhận</h4><div>Chỉnh giới hạn hiệu năng, quyền root, bật/tắt chặn ứng dụng (mua sắm, mạng xã hội, cờ bạc, Private DNS) và danh sách game yêu cầu ROM chứng nhận Google ở mục <b>⛔ Chặn app &amp; hiệu năng</b>.</div></li>
+        <li><h4>8. Khi máy chủ báo lỗi / chức năng máy thật không chạy</h4><div>Vào tab <b>Máy chủ</b> → bấm <b>Cập nhật máy chủ</b> cho đúng máy chủ Máy thật, đợi khoảng <b>4–5 phút</b> để tải bản mới và tự khởi động lại dịch vụ.</div></li>
       </ol>
     </div>`;
   }
@@ -24011,7 +24043,9 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     showSec("rl-phantom-box", RL_SUB === "box");
     showSec("rl-box-panel", RL_SUB === "box");
     showSec("rl-sec-seen", RL_SUB === "box");
-    showSec("rl-sec-cfg", RL_SUB === "cfg");
+    /* 17/12r10 · #229: tách giá bán (#rl-sec-cfg → price) khỏi hiệu năng/root & chặn app (#rl-sec-perf → cfg) */
+    showSec("rl-sec-cfg", RL_SUB === "price");
+    showSec("rl-sec-perf", RL_SUB === "cfg");
     showSec("rl-block-box", RL_SUB === "cfg");
     showSec("rl-compat-box", RL_SUB === "cfg");
     showSec("rl-sec-hist", RL_SUB === "history");
@@ -24555,10 +24589,11 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     box.innerHTML = `
       <div class="subtabs" id="rla-subtabs" role="tablist" aria-label="Mục Máy thật" style="margin-bottom:10px">
         <button type="button" role="tab" data-rlsub="all" class="${RL_SUB === "all" ? "on" : ""}" aria-selected="${RL_SUB === "all"}">📋 Tổng quan</button>
+        <button type="button" role="tab" data-rlsub="price" class="${RL_SUB === "price" ? "on" : ""}" aria-selected="${RL_SUB === "price"}">💲 Giá bán &amp; cho thuê</button>
         <button type="button" role="tab" data-rlsub="box" class="${RL_SUB === "box" ? "on" : ""}" aria-selected="${RL_SUB === "box"}">📦 Box &amp; kết nối${phantomList.length ? ` <span class="hint">(${phantomList.length}⚠)</span>` : ""}</button>
         <button type="button" role="tab" data-rlsub="hosts" class="${RL_SUB === "hosts" ? "on" : ""}" aria-selected="${RL_SUB === "hosts"}">🗄️ Kho máy <span class="hint">(${freeCntAll})</span></button>
         <button type="button" role="tab" data-rlsub="rented" class="${RL_SUB === "rented" ? "on" : ""}" aria-selected="${RL_SUB === "rented"}">👤 Máy khách thuê <span class="hint">(${rentCntAll})</span></button>
-        <button type="button" role="tab" data-rlsub="cfg" class="${RL_SUB === "cfg" ? "on" : ""}" aria-selected="${RL_SUB === "cfg"}">⚙️ Cài đặt bán &amp; chặn app</button>
+        <button type="button" role="tab" data-rlsub="cfg" class="${RL_SUB === "cfg" ? "on" : ""}" aria-selected="${RL_SUB === "cfg"}">⛔ Chặn app &amp; hiệu năng</button>
         <button type="button" role="tab" data-rlsub="history" class="${RL_SUB === "history" ? "on" : ""}" aria-selected="${RL_SUB === "history"}">📜 Lịch sử <span class="hint" id="rl-cnt-hist">${RLHIST.at ? `(${RLHIST.rows.length})` : ""}</span></button>
         <button type="button" role="tab" data-rlsub="finance" class="${RL_SUB === "finance" ? "on" : ""}" aria-selected="${RL_SUB === "finance"}">💰 Tiền thu &amp; ⚡ Điện</button>
         <button type="button" role="tab" data-rlsub="guide" class="${RL_SUB === "guide" ? "on" : ""}" aria-selected="${RL_SUB === "guide"}">📘 Hướng dẫn</button>
@@ -24587,7 +24622,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <div id="rl-hist-body"></div>
       </div>
       <div class="gpubox" id="rl-sec-cfg">
-      <div class="gph"><h3 style="margin:0">⚙️ Cài đặt bán &amp; giá máy thật</h3></div>
+      <div class="gph"><h3 style="margin:0">💲 Giá bán &amp; cho thuê máy thật</h3></div>
       <div class="f" style="grid-template-columns:2fr 1fr auto;align-items:end;margin-top:10px">
         <label>Tên sản phẩm (khách thấy)<input class="in" id="rla-name" maxlength="40" value="${esc(d.name || "BlueReal")}"></label>
         <label class="mtrow" style="align-self:center"><span class="sw bl"><input type="checkbox" id="rla-on"${d.on !== false ? " checked" : ""}><i></i></span><span><b>Đang cho thuê</b><small>Gạt là lưu ngay · tắt = ẩn sản phẩm ở web + app Android + app PC</small></span></label>
@@ -24634,13 +24669,6 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         </div>
         <div id="rla-dp-pv" class="hint" style="margin-top:8px"></div>
       </div>
-      <div class="f" style="grid-template-columns:auto 1fr auto;align-items:end;margin-top:8px">
-        <label>⚡ Hiệu năng tối đa (%)<input class="in" id="rla-perf" type="number" min="50" max="100" step="1" inputmode="numeric" style="width:96px" value="${esc(String(realPerfPct()))}"></label>
-        <div class="hint">CPU + GPU của mọi máy thật chỉ chạy tối đa mức này (mặc định 85%) — khách không ép xung được. 100 = không giới hạn, thấp nhất 50. Máy chủ áp lại trong khoảng 1 phút, kể cả máy đang có khách thuê. Khách bấm tắt nguồn → máy tự khởi động lại.</div>
-        <button class="btn" type="button" id="rla-perf-save">Lưu</button></div>
-      <div class="f" style="grid-template-columns:1fr auto;align-items:center;margin-top:8px">
-        <label class="mtrow"><span class="sw"><input type="checkbox" id="rla-root"${realRootOn() ? " checked" : ""}><i></i></span><span><b>🔓 Khách được bật root (🔓 Root / Root Termux) trên máy thật</b><small>Mặc định BẬT — khách được toàn quyền bật root cho app. Lưu ý: app có root có thể tắt chống phá (cbguard), bỏ giới hạn % ở trên, ép xung hoặc làm hỏng máy. Máy chủ tự cài lại cbguard 10 phút / lần; hết lượt thuê tự thu hồi root của mọi app. Gạt tắt rồi Lưu để tạm chặn khách. Admin luôn dùng được 🔓 Root.</small></span></label>
-        <button class="btn" type="button" id="rla-root-save">Lưu</button></div>
       <h3 style="margin:12px 0 4px">📋 Mẫu máy · 1 ô giá / ngày</h3>
       <div class="hint">Khách thuê N ngày = giá / ngày × N (gia hạn cũng vậy). Giá = 0 → mẫu đó chưa mở bán. Còn máy = máy ✅ Sẵn sàng, chưa ai thuê, máy chủ vừa thấy (≤ 3 phút).<br><b>Số lượng hiện</b> = số "Còn N máy" khách thấy ở web + app Android + app PC (bạn tự nhập, bấm Lưu của dòng đó) · để trống = hiện đúng số máy thật · nhập 0 = hiện Hết máy. Máy thật hết thì khách vẫn thấy Hết máy, và mỗi đơn chỉ đặt được tối đa số máy thật đang có.</div>
       <div class="tbl"><table><thead><tr><th>Mẫu</th><th>Android</th><th class="num">RAM</th><th class="num">Nhân</th><th class="num">Giá / ngày</th><th>Bán</th><th class="num">Còn / máy</th><th class="num">Số lượng hiện</th><th></th></tr></thead><tbody>
@@ -24662,6 +24690,16 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <td class="num"><input class="in" id="rla-nr" inputmode="numeric" placeholder="8" style="width:56px"></td><td class="num"><input class="in" id="rla-nc" inputmode="numeric" placeholder="8" style="width:56px"></td>
         <td class="num"><input class="in" id="rla-np" inputmode="numeric" placeholder="giá / ngày" style="width:110px"></td><td></td><td></td><td></td>
         <td style="text-align:right"><button class="btn okb sm" type="button" id="rla-add">Thêm mẫu</button></td></tr></tbody></table></div>
+      </div>
+      <div class="gpubox" id="rl-sec-perf">
+      <div class="gph"><h3 style="margin:0">⚡ Hiệu năng &amp; quyền root</h3></div>
+      <div class="f" style="grid-template-columns:auto 1fr auto;align-items:end;margin-top:8px">
+        <label>⚡ Hiệu năng tối đa (%)<input class="in" id="rla-perf" type="number" min="50" max="100" step="1" inputmode="numeric" style="width:96px" value="${esc(String(realPerfPct()))}"></label>
+        <div class="hint">CPU + GPU của mọi máy thật chỉ chạy tối đa mức này (mặc định 85%) — khách không ép xung được. 100 = không giới hạn, thấp nhất 50. Máy chủ áp lại trong khoảng 1 phút, kể cả máy đang có khách thuê. Khách bấm tắt nguồn → máy tự khởi động lại.</div>
+        <button class="btn" type="button" id="rla-perf-save">Lưu</button></div>
+      <div class="f" style="grid-template-columns:1fr auto;align-items:center;margin-top:8px">
+        <label class="mtrow"><span class="sw"><input type="checkbox" id="rla-root"${realRootOn() ? " checked" : ""}><i></i></span><span><b>🔓 Khách được bật root (🔓 Root / Root Termux) trên máy thật</b><small>Mặc định BẬT — khách được toàn quyền bật root cho app. Lưu ý: app có root có thể tắt chống phá (cbguard), bỏ giới hạn % ở trên, ép xung hoặc làm hỏng máy. Máy chủ tự cài lại cbguard 10 phút / lần; hết lượt thuê tự thu hồi root của mọi app. Gạt tắt rồi Lưu để tạm chặn khách. Admin luôn dùng được 🔓 Root.</small></span></label>
+        <button class="btn" type="button" id="rla-root-save">Lưu</button></div>
       </div>
       ${(() => {
         const freeDevs = dv.filter(x => !x.phone_id), rentDevs = dv.filter(x => !!x.phone_id);
