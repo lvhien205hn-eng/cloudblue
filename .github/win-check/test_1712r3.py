@@ -193,7 +193,7 @@ def test_r5_play_html_notice_only_in_real_branch():
 
 
 def test_r6_versions_and_cb_gen():
-    assert 'VER = "17/12r3"' in SUA_SRC or 'VER = "17/12r4"' in SUA_SRC or 'VER = "17/12r5"' in SUA_SRC or 'VER = "17/12r6"' in SUA_SRC or 'VER = "17/12r7"' in SUA_SRC or 'VER = "17/12r9"' in SUA_SRC or 'VER = "17/12r11"' in SUA_SRC or 'VER = "17/12r12"' in SUA_SRC
+    assert 'VER = "17/12r3"' in SUA_SRC or 'VER = "17/12r4"' in SUA_SRC or 'VER = "17/12r5"' in SUA_SRC or 'VER = "17/12r6"' in SUA_SRC or 'VER = "17/12r7"' in SUA_SRC or 'VER = "17/12r9"' in SUA_SRC or 'VER = "17/12r11"' in SUA_SRC or 'VER = "17/12r12"' in SUA_SRC or 'VER = "17/12r13"' in SUA_SRC
     for name, src in (
         ("realphone/sua-may-that.py", SUA_SRC),
         ("realphone/real_daemon.py", DAEMON_SRC),

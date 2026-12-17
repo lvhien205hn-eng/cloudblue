@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121712 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121713 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -4199,6 +4199,162 @@ def _box_text_fix(s):
     return s
 
 
+_RELABEL_PAT = re.compile(r"^(.*?)\s*#\s*\d{1,3}$")
+
+
+def relabel_plan(items, labels=None):
+    """17/12r13 · #235 (hàm thuần): Tính danh sách đổi tên máy theo khe thật USB.
+    - Tiền tố = tiền tố phổ biến nhất trong các label dạng `^(.*?)\\s*#\\s*\\d{1,3}$` của box; không có thì 'Máy'.
+    - Chỉ đổi máy có label trống, label == serial, hoặc khớp mẫu trên. Label tuỳ ý khác → skipped.
+    """
+    lbl_map = labels if isinstance(labels, dict) else {}
+    entries = []
+    prefix_cnt = {}
+    for it in (items or ()):
+        if not isinstance(it, dict):
+            continue
+        sr = str(it.get("serial") or "").strip()
+        try:
+            sl = int(it.get("slot") or 0)
+        except (TypeError, ValueError):
+            sl = 0
+        if not sr or sl < 1:
+            continue
+        cur = str(lbl_map[sr] if sr in lbl_map else (it.get("label") or "")).strip()
+        entries.append((sl, sr, cur))
+        m = _RELABEL_PAT.match(cur)
+        if m:
+            pfx = m.group(1).strip()
+            if pfx:
+                prefix_cnt[pfx] = prefix_cnt.get(pfx, 0) + 1
+
+    if prefix_cnt:
+        prefix = sorted(prefix_cnt.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+    else:
+        prefix = "Máy"
+
+    changes = []
+    skipped = []
+    for sl, sr, cur in entries:
+        new_lb = f"{prefix} #{sl:02d}"
+        eligible = (not cur) or (cur.lower() == sr.lower()) or bool(_RELABEL_PAT.match(cur))
+        if not eligible:
+            skipped.append({"serial": sr, "old": cur, "slot": sl})
+            continue
+        if cur != new_lb:
+            changes.append({"serial": sr, "old": cur, "new": new_lb, "slot": sl})
+    return {"prefix": prefix, "changes": changes, "skipped": skipped}
+
+
+def real_box_relabel(body, reallan_mod=None, sb_get_fn=None, sb_patch_fn=None, home=None, node_id=None):
+    """17/12r13 · #235: POST /cpapi/admin/real-box-relabel — đặt lại tên máy trong kho theo khe thật USB."""
+    _rlm = reallan_mod if reallan_mod is not None else globals().get("reallan")
+    _sbg = sb_get_fn or sb_get
+    _sbp = sb_patch_fn or sb_patch
+    _home = home or HOME
+    _nid = node_id if node_id is not None else NODE_ID
+    if not _rlm or not hasattr(_rlm, "resolve_box_slots") or not hasattr(_rlm, "load_usb_topo"):
+        return 409, {"error": "Máy chủ chưa có reallan.py 17/12r13 — bấm Cập nhật máy chủ trước."}
+    b = body if isinstance(body, dict) else {}
+    box_id = str(b.get("box") or "box1").strip()
+    dry = bool(b.get("dry", True))
+    try:
+        st_rows = _sbg("/rest/v1/settings?id=eq.1&select=data") or []
+        st_d = (st_rows[0].get("data") if st_rows and isinstance(st_rows[0], dict) else None) or {}
+        boxes_cfg = st_d.get("real_boxes") if isinstance(st_d, dict) and isinstance(st_d.get("real_boxes"), list) else []
+    except Exception:
+        boxes_cfg = []
+    try:
+        db_devs = _sbg(f"/rest/v1/real_devices?node=eq.{urllib.parse.quote(str(_nid), safe='')}&select=id,serial,label,status,phone_id,battery") or []
+    except Exception as e:
+        return 502, {"error": f"Không đọc được danh sách máy thật: {e}"}
+    _lan_rx = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}$")
+    db_real = [
+        d for d in (db_devs if isinstance(db_devs, list) else [])
+        if isinstance(d, dict) and d.get("serial") and not _lan_rx.match(str(d.get("serial") or "").strip())
+    ]
+    db_by_sr = {str(d.get("serial") or "").strip(): d for d in db_real}
+    tp_path = _rlm.default_usb_topo_path(_home)
+    usb_topo = _rlm.load_usb_topo(tp_path)
+    if hasattr(_rlm, "collect_usb_topo") and db_by_sr:
+        try:
+            fresh_tp = _rlm.collect_usb_topo(sorted(db_by_sr.keys()))
+            if fresh_tp:
+                usb_topo = _rlm.merge_usb_topo(usb_topo, fresh_tp)
+                _rlm.save_usb_topo(tp_path, usb_topo)
+        except Exception:
+            pass
+    bres = _rlm.resolve_box_slots(boxes_cfg=boxes_cfg, seen_devs={}, db_devs=db_real, node_id=str(_nid), usb_topo=usb_topo)
+    boxes = bres.get("boxes") or []
+    target_box = next((x for x in boxes if x.get("id") == box_id or x.get("name") == box_id), None)
+    if target_box is None and len(boxes) == 1:
+        target_box = boxes[0]
+    if target_box is None:
+        return 404, {"error": f"Không tìm thấy box '{box_id}'."}
+    usb_info = target_box.get("usb") if isinstance(target_box.get("usb"), dict) else {}
+    items = target_box.get("items") or []
+    non_empty = [it for it in items if isinstance(it, dict) and it.get("serial")]
+    all_usb = bool(non_empty) and all(it.get("src") == "usb" for it in non_empty)
+    n_slots = int(target_box.get("slots") or 20)
+    n_found = int(usb_info.get("n_paths") or target_box.get("src_usb") or 0)
+    if not (usb_info.get("complete") is True and all_usb):
+        return 409, {
+            "error": f"Chưa dò đủ vị trí thật qua cổng USB ({n_found}/{n_slots}) — bấm đúp nhanh nút nguồn box để sang USB 1 lần, chờ ✅ rồi bấm lại."
+        }
+    labels_map = {sr: str(d.get("label") or "") for sr, d in db_by_sr.items()}
+    plan = relabel_plan(items, labels_map)
+    if dry:
+        return 200, {
+            "ok": True,
+            "dry": True,
+            "box": target_box.get("id") or box_id,
+            "prefix": plan["prefix"],
+            "changes": plan["changes"],
+            "skipped": plan["skipped"],
+        }
+    ts_str = time.strftime("%Y%m%d-%H%M%S")
+    bak_name = f"real-relabel-{ts_str}.json"
+    bak_path = os.path.join(_home, "logs", bak_name)
+    bak_payload = {
+        "t": int(time.time()),
+        "node": str(_nid),
+        "box": target_box.get("id") or box_id,
+        "prefix": plan["prefix"],
+        "devices": [{"id": d.get("id"), "serial": d.get("serial"), "label": d.get("label") or ""} for d in db_real],
+        "changes": plan["changes"],
+        "skipped": plan["skipped"],
+    }
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(bak_path)), exist_ok=True)
+        tmp_p = bak_path + f".tmp.{os.getpid()}"
+        with open(tmp_p, "w", encoding="utf-8") as fh:
+            json.dump(bak_payload, fh, ensure_ascii=False, indent=2)
+            fh.flush()
+        os.replace(tmp_p, bak_path)
+    except OSError as e:
+        return 500, {"error": f"Không ghi được sao lưu trước khi đổi tên: {e}"}
+    changed = []
+    failed = []
+    for ch in plan["changes"]:
+        dev_row = db_by_sr.get(ch["serial"]) or {}
+        dev_id = dev_row.get("id")
+        if not dev_id:
+            continue
+        try:        # review r13: 1 máy lỗi ghi không làm dừng giữa chừng — báo rõ máy nào chưa đổi
+            _sbp(f"/rest/v1/real_devices?id=eq.{urllib.parse.quote(str(dev_id), safe='')}", {"label": ch["new"]})
+            changed.append(ch)
+        except Exception as e:
+            failed.append(dict(ch, error=str(e)[:160]))
+    return 200, {
+        "ok": not failed,
+        "changed": changed,
+        "failed": failed,
+        "skipped": plan["skipped"],
+        "backup": bak_name,
+        "prefix": plan["prefix"],
+    }
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     timeout = 120
@@ -4636,6 +4792,11 @@ class H(BaseHTTPRequestHandler):
                     res_bx["summary"] = " · ".join(bx_summaries)
                 res_bx = _box_text_fix(res_bx)
                 return self.send_json(200, res_bx)
+            if act == "real-box-relabel" and self.command == "POST":  # 17/12r13 · #235: đặt lại tên máy theo khe thật USB
+                b = self.jbody()
+                st_code, payload = real_box_relabel(b)
+                log("admin real-box-relabel:", me["uid"], b.get("box"), "dry=" + str(bool(b.get("dry", True))), st_code)
+                return self.send_json(st_code, payload)
             if act == "real-selftest" and self.command == "POST":   # 17/12r1 · C4: kiểm thử toàn bộ công cụ trên máy thật CHƯA cho thuê
                 if not realtools or not hasattr(realtools, "real_selftest_run"):
                     return self.send_json(409, {"error": "Máy chủ chưa có realtools.py 17/12r1 — bấm Cập nhật máy chủ trước."})

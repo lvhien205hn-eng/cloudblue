@@ -258,6 +258,8 @@ jobs:
         run: python3 .github/win-check/test_1712r11.py
       - name: "17/12r12 — #234 sửa chữ hướng dẫn nút trên Box P30 (chỉ có 1 nút nguồn: bấm ĐÚP thật nhanh = đổi USB/LAN, KHÔNG bấm 1 lần / giữ lâu)"
         run: python3 .github/win-check/test_1712r12.py
+      - name: "17/12r13 — #235 số khe Box P30 theo vị trí cổng USB thật (reallan USB topo · real_daemon nền · real-box-relabel · UI admin)"
+        run: python3 .github/win-check/test_1712r13.py
       - name: "17/12 · web-3.73 — #229 iPhone Tự động tràn màn hình cả khi máy cloud dọc + Công cụ → Toàn màn hình bật/tắt tràn màn hình"
         run: python3 .github/win-check/test_1712w373.py
       - name: "17/12a — #203/#205/#207/#208 Cloud Phone ổn định (nâng cấp luồng riêng · hết hạn xoá ngay · VRAM chia đều · luật VRAM mới · kdl không báo oan · ctl PING giữ phiên sống)"

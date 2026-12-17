@@ -84,13 +84,14 @@ def test_t2_no_com_zero_online_keeps_old_action_without_flag():
 
 # ---------------------------------------------------------------- T3
 def test_t3_versions_and_cb_gen():
-    assert reallan.REALLAN_VER in ("17/12r5", "17/12r6"), f"REALLAN_VER sai: {reallan.REALLAN_VER!r}"
+    assert reallan.REALLAN_VER in ("17/12r5", "17/12r6", "17/12r13"), f"REALLAN_VER sai: {reallan.REALLAN_VER!r}"
     assert _gen_of(REALLAN_SRC) >= 2026121705, f"reallan.py cb-gen phải >= 2026121705 (got {_gen_of(REALLAN_SRC)})"
-    assert ('VER = "17/12r5"' in SUA_SRC or 'VER = "17/12r6"' in SUA_SRC or 'VER = "17/12r7"' in SUA_SRC or 'VER = "17/12r9"' in SUA_SRC or 'VER = "17/12r11"' in SUA_SRC or 'VER = "17/12r12"' in SUA_SRC), "sua-may-that.py thiếu VER 17/12r5/r6/r7/r9/r11/r12"
+    assert ('VER = "17/12r5"' in SUA_SRC or 'VER = "17/12r6"' in SUA_SRC or 'VER = "17/12r7"' in SUA_SRC or 'VER = "17/12r9"' in SUA_SRC or 'VER = "17/12r11"' in SUA_SRC or 'VER = "17/12r12"' in SUA_SRC or 'VER = "17/12r13"' in SUA_SRC), "sua-may-that.py thiếu VER 17/12r5/r6/r7/r9/r11/r12/r13"
     assert _gen_of(SUA_SRC) >= 2026121705, f"sua-may-that.py cb-gen phải >= 2026121705 (got {_gen_of(SUA_SRC)})"
     assert (
         """("windows/reallan.py", "reallan.py", 'REALLAN_VER = "17/12r5"', "cloudphoned")""" in SUA_SRC
         or """("windows/reallan.py", "reallan.py", 'REALLAN_VER = "17/12r6"', "cloudphoned")""" in SUA_SRC
+        or """("windows/reallan.py", "reallan.py", 'REALLAN_VER = "17/12r13"', "cloudphoned")""" in SUA_SRC
     ), "sua-may-that.py FILES phải khớp dấu REALLAN_VER"
     assert "17/12r5 — #219 gợi ý cứu Box P30 bằng chế độ USB/OTG" in SUA_SRC, \
         "sua-may-that.py thiếu dòng changelog 17/12r5"
