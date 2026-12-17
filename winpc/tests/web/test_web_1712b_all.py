@@ -102,7 +102,7 @@ ck("B3d. [máy thật] #211 Chọn máy (Tất cả máy / Chọn máy, Chọn h
 
 print("== 4. B4 + B5 + B6: play.html web-3.71 (tĩnh + trình duyệt thật Playwright) ==")
 ck("B4/B5/B6 tĩnh: VER web-3.71 · main PING 5s · video full-size · framesDecoded/rAF · decMidStall · 4 mức độ phân giải + Máy thật Về cỡ gốc · >150s",
-   'const VER = "web-3.71"' in play
+   ('const VER = "web-3.71"' in play or 'const VER = "web-3.72"' in play or 'const VER = "web-3.73"' in play)
    and "P.mainPingT" in play and "framesDecoded" in play and "function rtcRafFallback" in play
    and "function decMidStall()" in play and "function clientOs()" in play
    and "⏳ đứng hình" in play and "CP_RES_OPTS" in play and "REAL_RES_OPTS" in play

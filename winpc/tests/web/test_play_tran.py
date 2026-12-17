@@ -286,14 +286,14 @@ with sync_playwright() as pw:
         ball: R('ball'), mini: R('mini'), cv: R('cv'), bg: getComputedStyle(document.getElementById('v-play')).backgroundColor }; }"""
     DEAD = lambda r, top=59, bot=852 - 34: bool(r) and r[1] >= top and r[3] <= bot and r[0] >= 0 and r[2] <= 393   # khung (toạ độ màn dọc thật) nằm ngoài dải chết
 
-    def ip_page(ua, ccw=False, ball=None):
+    def ip_page(ua, ccw=False, ball=None, w=1280, h=720):
         c = br.new_context(viewport={"width": 393, "height": 852}, device_scale_factor=3, is_mobile=True, has_touch=True, locale="vi-VN", **({"user_agent": ua} if ua else {}))
         c.route("**/*", guard)
         c.add_init_script("try { localStorage.setItem('br_lang','vi'); localStorage.setItem('cb_fs','0'); localStorage.setItem('cb_a2hs_off','1');"
                           + (" localStorage.setItem('cb_land_ccw','1');" if ccw else "") + (f" localStorage.setItem('cb_ball','{ball}');" if ball else "") + " } catch (e) {}")
         p = c.new_page(); er = []; p.on("pageerror", lambda e: er.append(str(e)[:300]))
         c.new_cdp_session(p).send("Emulation.setSafeAreaInsetsOverride", {"insets": {"top": 59, "bottom": 34, "left": 0, "right": 0}})
-        p.goto(URL); p.wait_for_timeout(900); p.evaluate(HOOK); p.evaluate(LIVE, [1280, 720]); p.wait_for_timeout(900)
+        p.goto(URL); p.wait_for_timeout(900); p.evaluate(HOOK); p.evaluate(LIVE, [w, h]); p.wait_for_timeout(900)
         return c, p, er
 
     print("— iPhone 15 Pro (Dynamic Island · thanh trạng thái 59 px · thanh vuốt 34 px) khoá xoay · #125")
@@ -341,6 +341,34 @@ with sync_playwright() as pw:
        g["bleed"] and not g["rot"] and g["cv"] and g["cv"][0] >= 59 and g["cv"][2] <= 852 - 59 and g["cv"][3] <= 393 - 21
        and g["ball"] and g["ball"][0] >= 59 and g["ball"][2] <= 852 - 59 and g["ball"][3] <= 393 - 21 and not errs, [g, errs])
     page.screenshot(path=os.path.join(SHOTS, "9-iphone-ngang-that.png"))
+    ctx.close()
+
+    # ===================== iPhone DỌC · web-3.73 · #229 =====================
+    print("— iPhone 15 Pro + máy cloud DỌC (Tự động tràn màn hình) · web-3.73 · #229")
+    ctx, page, errs = ip_page(UA_IP, w=720, h=1280)
+    g = page.evaluate(GEO); s = page.evaluate(STATE)
+    ck("iPhone + Tự động + máy dọc → html.ios, body.bleed, nút tròn hiện, thanh dưới ẩn, không rot",
+       g["ios"] and g["bleed"] and not g["rot"] and s["ball"] and not s["bar"] and s["mode"] == "auto", [g, s])
+    ck("iPhone dọc tràn màn hình: canvas và nút tròn nằm trong vùng an toàn (top >= 59, bottom <= 818)",
+       DEAD(g["cv"]) and DEAD(g["ball"]), g)
+    page.screenshot(path=os.path.join(SHOTS, "10-iphone15pro-doc-tran-man-hinh.png"))
+    tap(page, "#ball"); tap(page, '#mini [data-a="bars"]'); page.wait_for_timeout(300)
+    s = page.evaluate(STATE)
+    ck("iPhone dọc bấm 'Hiện thanh' → thanh dưới hiện (BLEED.tmp)", s["bar"] and not s["bleed"] and not s["ball"] and s["tmp"], s)
+    page.evaluate("fitApp()"); page.wait_for_timeout(300)
+    s = page.evaluate(STATE)
+    ck("… sau fitApp() + 300ms vẫn còn thanh (BLEED.tmp không bị xoá trên iPhone dọc)", s["bar"] and not s["bleed"] and s["tmp"], s)
+    page.evaluate("() => { BLEED.tmp = false; fitApp(); }"); page.wait_for_timeout(300)
+    ck("iPhone: mục Công cụ → Toàn màn hình (#m-full) KHÔNG ẩn", not page.evaluate("document.getElementById('m-full').hidden"))
+    page.evaluate("fsBtn()"); page.wait_for_timeout(300)
+    s = page.evaluate(STATE)
+    ck("fsBtn() trên iPhone khi đang tràn → tắt: thanh dưới hiện, cb_bleed='off'",
+       not s["bleed"] and s["bar"] and page.evaluate("localStorage.getItem('cb_bleed')") == "off", s)
+    page.evaluate("fsBtn()"); page.wait_for_timeout(300)
+    s = page.evaluate(STATE)
+    ck("fsBtn() trên iPhone gọi lại → bật: tràn màn hình, nút tròn hiện, cb_bleed='on'",
+       s["bleed"] and not s["bar"] and s["ball"] and page.evaluate("localStorage.getItem('cb_bleed')") == "on", s)
+    ck("không lỗi trang (iPhone dọc)", not errs, errs)
     ctx.close()
 
     # ===================== máy tính 1280×800 =====================
