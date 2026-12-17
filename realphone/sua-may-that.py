@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121704 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121706 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        17/12r6 — 🛡 chống máy chủ máy thật bị bản Cloud Phone đè (đồng bộ sua-tat-ca.py có chuyển kênh · kiểm sau cài cpapi.py · real_daemon tự kiểm cpapi lúc khởi động tối đa 1 lần/giờ) + gợi ý cứu box P30 khi mất cả COM CH340 nhưng đã từng thấy máy
+#        17/12r5 — #219 gợi ý cứu Box P30 bằng chế độ USB/OTG
 #        17/12r4 — ⛔ #214 CHẶN APP CẤM TỨC THÌ + KHỞI ĐỘNG LẠI AN TOÀN CHO BO CHỈ CÓ LAN (KHÔNG ĐỤNG CLOUD PHONE): (1) realphone/real_block.py: parse_top_pkg (Android 10/12/14), guard_decide, diff_new_pkgs, block_pkg_now (force-stop + Home + pm suspend --dialogMessage dự phòng) · (2) realphone/real_daemon.py: luồng nhẹ real_block_guard (1 phiên adb shell lặp ~2s đọc app trên cùng + ~20s so pm list -3, dừng khi root/wipe/reboot hoặc tắt/bỏ chọn) + chẩn đoán real_lan_persist_diag ghi info.adb_persist lúc mới cắm · (3) realphone/real_api.py + windows/reallan.py + windows/realtools.py: trước reboot máy LAN thử setprop persist.adb.tcp.port 5555 + ghi info.adb_persist, sau reboot lặp adb connect mỗi 5s, quá hạn báo rút/cắm lại bo (Box X · khe N), đặt maint nếu không có khách thuê và giữ nguyên status + info.need_replug=true nếu đang thuê. · (4) #216/#217: bo Box P30 chỉ mở ADB LAN tạm (service.adb.tcp.port, persist trống) → tắt nguồn là mất LAN tới khi cắm USB: daemon tự đặt persist.adb.tcp.port 1 lần + đọc lại; bo chưa giữ được cổng thì nút Khởi động lại chỉ LÀM MỚI (đóng app, giữ dữ liệu, không tắt nguồn), admin ép mới tắt nguồn thật.
 #        17/12r3 — 🎮 #212 TƯƠNG THÍCH GAME YÊU CẦU ROM CHỨNG NHẬN GOOGLE TRÊN MÁY THẬT (KHÔNG ĐỤNG CLOUD PHONE): (1) windows/realtools.py: real_cert_state(sh) chỉ đọc đánh giá chứng nhận ROM (ok/no/unk theo spoofed_rom, fingerprint, release-keys, verifiedbootstate) + REAL_GAME_COMPAT_DEFAULT / real_game_compat_list · (2) realphone/real_daemon.py: định kỳ ≥ 6 giờ và lúc máy mới cắm gộp cert vào real_devices.info.cert (merge giữ nguyên khoá khác, tôn trọng cửa sổ yên / máy đang thuê) · (3) realphone/real_api.py: trả cert + top_pkg (khi ?top=1) trên info máy thật · (4) index.html [máy thật]: huy hiệu ROM chứng nhận / chưa chứng nhận + ô sửa danh sách game settings.data.real_game_compat · (5) play.html (chỉ nhánh máy thật): nhắc 1 lần / máy / app qua localStorage khi mở game cần chứng nhận trên máy cert != ok (không chặn khách).
 #        17/12r1 — 📱 MÁY THẬT CHẶN APP · KIỂM BOX · SAI APK · SELFTEST · PROBE GAME (CHỈ MÁY THẬT, KHÔNG ĐỤNG CLOUD PHONE): (1) realphone/real_block.py: chặn 3 nhóm shop/social/gamble + extra/allow + Private DNS, chặn 2 lớp (API cài + quét định kỳ 60s), giữ nguyên KEEP_VISIBLE/NEVER_TOUCH · (2) reallan.py + bang-may-that.pyw + real_daemon/real_api: kiểm từng khe Box P30 (ok/missing/usb_only/unauthorized/offline/no_net + cách sửa tiếng Việt), admin/real-box-check, act blink · (3) realphone.py: cài sẵn Files by Google + SAI-4.5.apk (SHA-256 ghim từ Aefyr/SAI) · (4) real_api/realtools/real_stream: admin/real-selftest, sửa display {res:"reset"}, rootall qua REAL_ACTS, thông báo Knox clone rõ ràng, sửa serve_ctl_link cập nhật last_rx + HELLO os · (5) admin/real-probe, admin/real-sh (regex whitelist chỉ đọc), mở rộng deep_anti_cheat_diag (khả năng root + cơ chế đổi model ROM box)
@@ -420,7 +422,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "17/12r4"
+VER = "17/12r6"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -448,7 +450,7 @@ FILES = [("realphone/real_daemon.py", "cloudphoned.py", "cloudphoned bản 10/12
          ("realphone/real_block.py", "real_block.py", 'REAL_BLOCK_VER = "17/12r4"', "cloudphoned"),
          ("windows/vpsrelay.py", "vpsrelay.py", 'VPSRELAY_VER = "03/12l"', None),
          ("windows/maythat.py", "maythat.py", 'MAYTHAT_VER = "03/12l"', None),              # 03/12l · file MỚI (kiểm / chuẩn bị điện thoại thật + box phone) — cài kèm cpapi
-         ("windows/reallan.py", "reallan.py", 'REALLAN_VER = "17/12r4"', "cloudphoned"),    # 17/12r1 · Box P30 LAN + kiểm khe box (resolve_box_slots)
+         ("windows/reallan.py", "reallan.py", 'REALLAN_VER = "17/12r6"', "cloudphoned"),    # 17/12r6 · Box P30 LAN + kiểm khe box + gợi ý cứu USB/OTG (kể cả khi mất COM nhưng map có máy)
          ("windows/realphone.py", "realphone.py", 'GUARD_VER = "15.12r1"', "cloudphoned"),  # 17/12r1 · vòng đời máy thật + SAI APK installer + chẩn đoán sâu root/model box
          ("windows/realtools.py", "realtools.py", "def real_rootcfg_get(", "cpapi"),       # 17/12r1 · công cụ máy thật + selftest + probe + real_sh_validate
          ("windows/remake.py", "remake.py", "def is_real_phone_row(", None),               # 14/12j · phân tách máy thật khi kiểm làm mới máy khách
@@ -459,7 +461,7 @@ FILES = [("realphone/real_daemon.py", "cloudphoned.py", "cloudphoned bản 10/12
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
 MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(", "def _macro_wake_real(", "def _macro_input(", "def real_keep_apps_one(", "def real_reboot_run("),
         "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "REAL_RECENTS_HEAL_SH", "def recents(", "def real_touch_screen(", "def resolve_real_lan_target("),
-        "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def real_do_pif(", "def real_files_apk(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all(", "def real_keep_idle_ok(", "def real_merge_info_cert(", "def real_block_guard("),
+        "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def real_do_pif(", "def real_files_apk(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all(", "def real_keep_idle_ok(", "def real_merge_info_cert(", "def real_block_guard(", "def check_real_cpapi_on_startup("),
         "panel.py": ("def ask_identity(", "def handoff_admin(", "def real_integrity_az(", "def real_lan_az(", "--post-update"),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan("),
         "pcrelay.py": ("self.adm_told", "def _recheck("),
@@ -772,6 +774,86 @@ def emu_none(c=None):
     c = conf() if c is None else c
     return str(c.get("EMU", "")).strip().lower() == "none" or may_chinh(c)
 
+def is_cloudphone_cpapi(data):
+    """17/12r6 · True nếu nội dung cpapi.py là bản Cloud Phone (thiếu def real_reboot_run( hoặc có act == "cp-selftest")."""
+    if not data:
+        return True
+    raw = data if isinstance(data, (bytes, bytearray)) else str(data).encode("utf-8", "replace")
+    return (b"def real_reboot_run(" not in raw) or (b'act == "cp-selftest"' in raw)
+
+def sync_sua_tat_ca_handoff(get_fn=None, base_dir=None):
+    """17/12r6 · Đồng bộ windows/sua-tat-ca.py từ GitHub sang B/sua-tat-ca.py để máy chủ máy thật luôn có chuyển kênh.
+    CHỈ ghi đè khi compile được VÀ chứa def handoff_real_server( (ghi qua .tmp rồi os.replace). Lỗi chỉ cảnh báo, không dừng."""
+    try:
+        data = (get_fn or gh_get)("windows/sua-tat-ca.py")
+        if not data or not good_py(data, "sua-tat-ca.py") or b"def handoff_real_server(" not in data:
+            say("   ⚠ sua-tat-ca.py tải từ GitHub không hợp lệ hoặc thiếu chuyển kênh (def handoff_real_server) — bỏ qua, giữ bản hiện tại")
+            return False
+        dst = os.path.join(base_dir or B, "sua-tat-ca.py")
+        cur = open(dst, "rb").read() if os.path.isfile(dst) else b""
+        if cur != data:
+            tmp = dst + ".tmp"
+            with open(tmp, "wb") as f:
+                f.write(data)
+            os.replace(tmp, dst)
+        say("   ✓ sua-tat-ca.py trên máy chủ máy thật đã là bản có chuyển kênh")
+        return True
+    except Exception as e:
+        say(f"   ⚠ không đồng bộ được sua-tat-ca.py ({e}) — bỏ qua")
+        return False
+
+def guard_cpapi_not_cloudphone(get_fn=None, base_dir=None, real_api_data=None):
+    """17/12r6 · Kiểm sau khi cài: nếu B/cpapi.py bị bản Cloud Phone đè (thiếu def real_reboot_run(
+    hoặc có act == "cp-selftest") → tự chép lại realphone/real_api.py thành cpapi.py và trả (repaired, probs)."""
+    root = base_dir or B
+    lp = os.path.join(root, "cpapi.py")
+    if not os.path.isfile(lp):
+        return False, []
+    try:
+        cur = open(lp, "rb").read()
+    except OSError:
+        return False, []
+    if not is_cloudphone_cpapi(cur):
+        return False, []
+    src = real_api_data if (real_api_data and good_py(real_api_data, "cpapi.py") and not is_cloudphone_cpapi(real_api_data)) else None
+    if src is None:
+        try:
+            cand = (get_fn or gh_get)("realphone/real_api.py")
+            if cand and good_py(cand, "cpapi.py") and not is_cloudphone_cpapi(cand):
+                src = cand
+        except Exception:
+            src = None
+    if src is None:
+        loc = os.path.join(root, "realphone", "real_api.py")
+        if os.path.isfile(loc):
+            try:
+                cand = open(loc, "rb").read()
+                if cand and good_py(cand, "cpapi.py") and not is_cloudphone_cpapi(cand):
+                    src = cand
+            except OSError:
+                pass
+    if src is None:
+        msg = "cpapi.py bị bản Cloud Phone đè (thiếu def real_reboot_run hoặc chứa cp-selftest) nhưng chưa tải lại được realphone/real_api.py"
+        say("   ✗ " + msg)
+        return False, [msg]
+    try:
+        tmp = lp + ".tmp"
+        with open(tmp, "wb") as f:
+            f.write(src)
+        try:
+            os.replace(tmp, lp)
+        except PermissionError:
+            try: os.remove(tmp)
+            except OSError: pass
+            put_file(lp, src)
+        msg = "cpapi.py bị bản Cloud Phone đè (thiếu def real_reboot_run hoặc chứa cp-selftest) → đã tự chép lại realphone/real_api.py"
+        say("   ⚠ " + msg)
+        return True, [msg]
+    except Exception as e:
+        msg = f"cpapi.py bị bản Cloud Phone đè nhưng không ghi lại được realphone/real_api.py ({e})"
+        say("   ✗ " + msg)
+        return False, [msg]
+
 def update_files(c=None):
     changed = []; problems = []
     say("1/6 Cập nhật bản sửa từ GitHub")
@@ -781,6 +863,7 @@ def update_files(c=None):
         say("   (bỏ qua cập nhật từ GitHub — MAY_CHINH=1: máy tính cá nhân, cập nhật tay bằng file)")
         return changed, problems
     todo = []
+    real_api_cache = None
     for gp, local, mark, svc in FILES:
         lp = os.path.join(B, local)
         if not os.path.isfile(lp) and svc != "panel" and not (local in NEW_WITH and os.path.isfile(os.path.join(B, NEW_WITH[local]))):
@@ -790,6 +873,8 @@ def update_files(c=None):
         if mark.encode("utf-8") not in data:
             say(f"   ✗ {local}: GitHub CHƯA có bản mới ({mark}) — tải đủ file lên GitHub rồi chạy lại lệnh"); problems.append(f"GitHub chưa có {local} mới"); continue
         if not good_py(data, local): say(f"   ✗ {local}: file tải về bị lỗi — giữ bản đang có"); problems.append(f"{local} tải về lỗi"); continue
+        if gp == "realphone/real_api.py":
+            real_api_cache = data
         try: cur = open(lp, "rb").read()
         except OSError: cur = b""
         lack = [m for m in MUST.get(local, ()) if m.encode("utf-8") not in data]
@@ -826,6 +911,13 @@ def update_files(c=None):
                 changed.append("setup.ps1")
     except Exception:
         pass
+    # 17/12r6 · đồng bộ sua-tat-ca.py có chuyển kênh & kiểm sau cài chống cpapi.py bị bản Cloud Phone đè
+    sync_sua_tat_ca_handoff()
+    cp_repaired, cp_probs = guard_cpapi_not_cloudphone(real_api_data=real_api_cache)
+    if cp_repaired and "cpapi" not in changed:
+        changed.append("cpapi")
+    if cp_probs:
+        problems.extend(cp_probs)
     return changed, problems
 
 # ------------------------------------------------------------------ 0. tên máy chủ (30/11e)
