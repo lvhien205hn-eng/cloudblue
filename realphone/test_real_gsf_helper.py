@@ -342,5 +342,76 @@ class TestGsfUpdateAutoInstall(unittest.TestCase):
         self.assertIn("--replace-version", sh)
 
 
+class TestRealGfixAuto(unittest.TestCase):
+    """#245/#253/#258 (17/12r16): real_gfix_stage và real_merge_info_gfix."""
+
+    def _ns(self):
+        import ast
+        import datetime
+        with open(os.path.join(ROOT, "realphone", "real_daemon.py"), encoding="utf-8") as fh:
+            src = fh.read()
+        ns = {
+            "json": json,
+            "datetime": datetime,
+            "now": lambda: datetime.datetime(2026, 12, 17, 15, 0, 0, tzinfo=datetime.timezone.utc),
+        }
+        tree = ast.parse(src)
+        for node in tree.body:
+            if isinstance(node, ast.Assign):
+                for tgt in node.targets:
+                    if isinstance(tgt, ast.Name) and tgt.id == "REAL_GFIX_STAGES_S":
+                        exec(compile(ast.Module(body=[node], type_ignores=[]), "real_daemon.py", "exec"), ns)
+            elif isinstance(node, ast.FunctionDef) and node.name in ("real_gfix_stage", "real_merge_info_gfix"):
+                exec(compile(ast.Module(body=[node], type_ignores=[]), "real_daemon.py", "exec"), ns)
+        return ns
+
+    def test_real_gfix_stage_cases(self):
+        import datetime
+        ns = self._ns()
+        st = ns["real_gfix_stage"]
+        reg_iso = "2026-12-17T10:00:00Z"
+        t0 = datetime.datetime(2026, 12, 17, 10, 0, 0, tzinfo=datetime.timezone.utc).timestamp()
+        gsf = "3829104756182930471"
+
+        self.assertEqual(st({"gsf": gsf}, reg_iso, t0 + 119), 0)
+        self.assertEqual(st({"gsf": gsf}, reg_iso, t0 + 180), 1)
+        # Vừa chạy lượt 1 cách 5 phút → 0
+        self.assertEqual(
+            st({"gsf": gsf, "gfix": {"gsf": gsf, "reg_at": reg_iso, "n": 1, "at": "2026-12-17T10:58:00Z"}}, reg_iso, t0 + 63 * 60),
+            0,
+        )
+        # +65 phút sau khi lượt 1 chạy lúc +3 phút → 2
+        self.assertEqual(
+            st({"gsf": gsf, "gfix": {"gsf": gsf, "reg_at": reg_iso, "n": 1, "at": "2026-12-17T10:03:00Z"}}, reg_iso, t0 + 65 * 60),
+            2,
+        )
+        # Trễ 7 giờ khi n=0 → nhảy thẳng 3
+        self.assertEqual(st({"gsf": gsf}, reg_iso, t0 + 7 * 3600), 3)
+        # Đã xong 3/3 → 0
+        self.assertEqual(
+            st({"gsf": gsf, "gfix": {"gsf": gsf, "reg_at": reg_iso, "n": 3, "at": "2026-12-17T17:00:00Z"}}, reg_iso, t0 + 8 * 3600),
+            0,
+        )
+        # GSF đổi / reg_at đổi → chạy lại từ 1
+        self.assertEqual(
+            st({"gsf": "4918273645019283746", "gfix": {"gsf": gsf, "reg_at": reg_iso, "n": 3, "at": "2026-12-17T10:03:00Z"}}, reg_iso, t0 + 180),
+            1,
+        )
+        self.assertEqual(
+            st({"gsf": gsf, "gfix": {"gsf": gsf, "reg_at": "2026-12-17T08:00:00Z", "n": 3, "at": "2026-12-17T08:03:00Z"}}, reg_iso, t0 + 180),
+            1,
+        )
+
+    def test_real_merge_info_gfix_preserves_other_keys(self):
+        ns = self._ns()
+        merge = ns["real_merge_info_gfix"]
+        raw = json.dumps({"box": "Box 2", "slot": 7, "gsf": "3829104756182930471"})
+        res = json.loads(merge(raw, "3829104756182930471", "2026-12-17T10:00:00Z", 2, "2026-12-17T11:05:00Z"))
+        self.assertEqual(res["box"], "Box 2")
+        self.assertEqual(res["slot"], 7)
+        self.assertEqual(res["gsf"], "3829104756182930471")
+        self.assertEqual(res["gfix"], {"gsf": "3829104756182930471", "reg_at": "2026-12-17T10:00:00Z", "n": 2, "at": "2026-12-17T11:05:00Z"})
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121721 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121730 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -547,16 +547,17 @@ def real_keep_apps_one(sr, is_rented_fn=None, sh_fn=None, baseline_path=None, st
     }
 
 
-def real_gsf_clean_one(sr, is_rented_fn=None, sh_fn=None, dev_get_fn=None, sb_patch_fn=None):
-    """#245: Làm mới CH Play cho máy thật đang rảnh (CHỈ admin, CHỈ máy không có khách thuê).
+def real_gsf_clean_one(sr, is_rented_fn=None, sh_fn=None, dev_get_fn=None, sb_patch_fn=None, force=False):
+    """#245/#253: Làm mới CH Play cho máy thật (CHỈ admin; mặc định chặn máy đang thuê, force=True khi admin tự xác nhận).
     Chạy `pm clear com.android.vending; am force-stop com.google.android.gms; am force-stop com.google.android.gsf`
     (KHÔNG pm clear GMS/GSF, KHÔNG gọi real_integrity_apply, KHÔNG cài PIF) → đọc lại GSF, trả `(status, {ok, gsf})`."""
     sr = str(sr or "").strip()
     if not sr or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", sr):
         return 400, {"ok": False, "error": "Thiếu serial máy thật hợp lệ."}
-    chk_rent = is_rented_fn if callable(is_rented_fn) else _real_is_rented
-    if chk_rent(sr):
-        return 409, {"ok": False, "error": "Máy đang có khách thuê — chỉ làm mới CH Play cho máy đang rảnh."}
+    if not force:
+        chk_rent = is_rented_fn if callable(is_rented_fn) else _real_is_rented
+        if chk_rent(sr):
+            return 409, {"ok": False, "error": "Máy đang có khách thuê — chỉ làm mới CH Play cho máy đang rảnh."}
     if sh_fn is None:
         tgt_p = RealSerial(sr)
         def _sh(c, t=30):
@@ -5063,8 +5064,8 @@ class H(BaseHTTPRequestHandler):
                                                 "msg": f"Đã gửi {len(ras)} việc cho {ok_n} máy" + (" (ép chạy theo quyền Admin)" if is_force else "") + " — chạy trong ≤ 30 giây."})
                 sr = b.get("serial"); ra = b.get("act")
                 if ra == "gsfclean":
-                    st_g, payload_g = real_gsf_clean_one(sr)
-                    log("admin làm mới CH Play (gsfclean):", me["uid"], sr, st_g, payload_g.get("gsf", ""))
+                    st_g, payload_g = real_gsf_clean_one(sr, force=bool(b.get("force")))
+                    log("admin làm mới CH Play (gsfclean):", me["uid"], sr, st_g, payload_g.get("gsf", ""), "force=" + str(bool(b.get("force"))))
                     return self.send_json(st_g, payload_g)
                 if ra == "blink":
                     sr_s = str(sr or "").strip()

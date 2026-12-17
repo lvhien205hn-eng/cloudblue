@@ -24911,28 +24911,54 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           ? `<span class="pill bad">🛠 Bảo trì</span>`
           : (d.status === "off" ? `<span class="pill">⛔ Tắt</span>` : `<span class="pill ok">✅ Rảnh</span>`));
       const gsfCell = gsf
-        ? `<span style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap"><code style="font-size:12px">${esc(gsf)}</code><button class="btn ghost sm" type="button" data-gsfcopy="${esc(gsf)}" title="Chép mã GSF" style="padding:2px 6px">📋</button></span>`
+        ? `<span style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap"><code style="font-size:12px">${esc(gsf)}</code><button class="btn ghost sm" type="button" data-gsfcopy="${esc(gsf)}" title="Chép mã GSF" style="padding:2px 6px">📋</button><button class="btn ghost sm" type="button" data-gsfgo="${esc(gsf)}" title="Chép mã &amp; mở trang đăng ký Google" style="padding:2px 6px">🌐 Đăng ký</button></span>`
         : `<span class="hint">chưa có mã — mở CH Play 1 lần trên máy</span>`;
       const regDate = isReg && rec && rec.at ? `<div class="hint" style="font-size:11px">${esc(new Date(rec.at).toLocaleDateString("vi-VN"))}</div>` : "";
       const regCell = gsf
         ? `<label style="display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer;white-space:nowrap"><input type="checkbox" class="rl-gsf-reg" data-gsf="${esc(gsf)}"${isReg ? " checked" : ""}> <span>${isReg ? "✅ Đã đăng ký" : "Đã đăng ký"}</span></label>${regDate}`
         : `<span class="hint">—</span>`;
-      const cleanBtn = `<button class="btn ghost sm" type="button" data-gsfclean="${esc(d.serial || "")}" data-gsfnode="${esc(d.node || "")}"${isRented ? ' disabled title="Máy đang có khách thuê — chỉ làm mới CH Play cho máy đang rảnh"' : ""}>🔄 Làm mới CH Play</button>`;
+      const gfRaw = inf.gfix && typeof inf.gfix === "object" ? inf.gfix : null;
+      const gfSame = !!(gfRaw && (!gfRaw.gsf || String(gfRaw.gsf) === gsf) && (!rec || !rec.at || !gfRaw.reg_at || String(gfRaw.reg_at) === String(rec.at) || Date.parse(gfRaw.reg_at) === Date.parse(rec.at)));
+      const gfN = gfSame ? N(gfRaw.n) : 0;
+      let autoCell = `<span class="hint">—</span>`;
+      if (isReg) {
+        if (gfN >= 3) {
+          autoCell = `<span class="pill ok">✅ xong 3/3</span>`;
+        } else if (gfN > 0) {
+          let hm = "";
+          if (gfRaw.at) {
+            const dt = new Date(gfRaw.at);
+            if (isFinite(dt.getTime())) hm = dt.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", hour12: false });
+          }
+          autoCell = `<span class="pill warn">🔄 ${esc(String(gfN))}/3${hm ? ` · ${esc(hm)}` : ""}</span>`;
+        } else {
+          autoCell = `<span class="hint">⏳ chờ lượt 1</span>`;
+        }
+      }
+      const cleanBtn = `<button class="btn ghost sm" type="button" data-gsfclean="${esc(d.serial || "")}" data-gsfnode="${esc(d.node || "")}" data-gsfrent="${isRented ? "1" : "0"}">🔄 Làm mới CH Play</button>`;
       return `<tr data-gsfsr="${esc(d.serial || "")}">
         <td data-th="Máy"><b>${esc(d.label || d.serial || "?")}</b>${slotTxt ? `<div class="hint">${esc(slotTxt)}</div>` : ""}</td>
         <td data-th="Mẫu">${esc(mdlTxt)}</td>
         <td data-th="Trạng thái" style="white-space:nowrap">${stPill}${d.online ? ` <span class="hint">🟢</span>` : ` <span class="hint">⚪</span>`}</td>
         <td data-th="Mã GSF">${gsfCell}</td>
         <td data-th="Đăng ký">${regCell}</td>
+        <td data-th="Tự làm mới" style="white-space:nowrap">${autoCell}</td>
         <td data-th="CH Play" style="white-space:nowrap">${cleanBtn}</td>
       </tr>`;
     });
-    tbody.innerHTML = rows.length ? rows.join("") : `<tr><td colspan="6" class="hint" style="text-align:center;padding:12px">Chưa có máy thật nào trong kho.</td></tr>`;
+    tbody.innerHTML = rows.length ? rows.join("") : `<tr><td colspan="7" class="hint" style="text-align:center;padding:12px">Chưa có máy thật nào trong kho.</td></tr>`;
     if (sumEl) {
       sumEl.innerHTML = `Tổng: <b>${dv.length}</b> máy · Có GSF: <b>${nHas}</b> · ✅ Đã đăng ký: <b>${nReg}</b> · ⏳ Chưa đăng ký: <b>${nUnreg}</b>${RLGSF.err ? ` · <span style="color:var(--bad,#dc2626)">${esc(RLGSF.err)}</span>` : ""}`;
     }
     tbody.querySelectorAll("[data-gsfcopy]").forEach(btn => {
       btn.onclick = () => rlCopyText(btn.dataset.gsfcopy, "📋 Đã chép mã GSF: " + btn.dataset.gsfcopy);
+    });
+    tbody.querySelectorAll("[data-gsfgo]").forEach(btn => {
+      btn.onclick = () => {
+        rlCopyText(btn.dataset.gsfgo);
+        window.open("https://www.google.com/android/uncertified/", "_blank", "noopener");
+        toast("Đã chép mã — dán vào ô Android ID, tick 'I'm not a robot', bấm Đăng ký, rồi tick ✅ Đã đăng ký ở đây.");
+      };
     });
     tbody.querySelectorAll("input.rl-gsf-reg").forEach(cb => {
       cb.onchange = async () => {
@@ -24958,12 +24984,15 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     tbody.querySelectorAll("[data-gsfclean]").forEach(btn => {
       btn.onclick = async () => {
         const sr = btn.dataset.gsfclean, nid = btn.dataset.gsfnode || RLK.node;
+        const isRent = btn.dataset.gsfrent === "1";
+        if (isRent && !confirm("Máy đang có khách thuê — chỉ xoá dữ liệu CH Play (KHÔNG mất tài khoản Google, app hay file của khách). Vẫn làm mới?")) return;
         const n = rlkNodeList().find(x => x.id === nid), base = n && nrbNodeBase(n);
         if (!base) return toast("Chưa biết địa chỉ máy chủ " + (nid || "?"), 1);
         const orig = btn.textContent;
         btn.disabled = true; btn.textContent = "⏳ Đang làm mới…";
         try {
-          const r = await cpapiCall("admin/real-act", { method: "POST", json: { serial: sr, act: "gsfclean" }, base });
+          const payload = isRent ? { serial: sr, act: "gsfclean", force: true } : { serial: sr, act: "gsfclean" };
+          const r = await cpapiCall("admin/real-act", { method: "POST", json: payload, base });
           toast(r && r.gsf ? `🔄 Đã làm mới CH Play (${sr}) · GSF: ${r.gsf}` : `🔄 Đã làm mới CH Play (${sr}).`);
           if (r && r.gsf) {
             const dev = dv.find(x => x.serial === sr);
@@ -26336,15 +26365,16 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
                 <div class="hint" style="line-height:1.55">
                   ① Bấm <b>"📋 Chép mã chưa đăng ký"</b>.<br>
                   ② Bấm <b>"Mở trang đăng ký Google"</b>, đăng nhập Gmail của shop, dán từng mã rồi bấm <b>Đăng ký</b> (tối đa 100 máy / Gmail).<br>
-                  ③ Tick <b>"✅ Đã đăng ký"</b> cho các máy vừa đăng ký rồi bấm <b>"🔄 Làm mới CH Play"</b> cho máy đang rảnh (Google cần vài phút đến vài giờ để cập nhật).
+                  ③ Tick <b>"✅ Đã đăng ký"</b> cho các máy vừa đăng ký → máy chủ <b>tự làm mới CH Play</b> sau 2 phút, 1 giờ và 6 giờ (Google cần vài phút đến vài giờ). Vẫn báo sau khi Google đã nhận → khởi động lại máy đó (máy chỉ đọc lại chứng nhận khi khởi động).
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
                   <button class="btn sm" type="button" id="rl-gsf-copy-unreg">📋 Chép mã chưa đăng ký</button>
+                  <button class="btn ghost sm" type="button" id="rl-gsf-mark-all">✅ Đánh dấu tất cả đã đăng ký</button>
                   <a class="btn ghost sm" id="rl-gsf-open-google" href="https://www.google.com/android/uncertified" target="_blank" rel="noopener noreferrer">🌐 Mở trang đăng ký Google</a>
                   <span class="hint" id="rl-gsf-sum" style="margin:0"></span>
                 </div>
               </div>
-              <div class="tbl" style="overflow-x:auto;max-width:100%"><table id="rl-gsf-tbl"><thead><tr><th>Nhãn / Box-khe</th><th>Mẫu</th><th>Trạng thái</th><th>Mã GSF</th><th>Đã đăng ký</th><th>CH Play</th></tr></thead><tbody id="rl-gsf-tbody"></tbody></table></div>
+              <div class="tbl" style="overflow-x:auto;max-width:100%"><table id="rl-gsf-tbl"><thead><tr><th>Nhãn / Box-khe</th><th>Mẫu</th><th>Trạng thái</th><th>Mã GSF</th><th>Đã đăng ký</th><th>Tự làm mới</th><th>CH Play</th></tr></thead><tbody id="rl-gsf-tbody"></tbody></table></div>
 
               <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line,rgba(120,150,210,.25))">
                 <div class="gph" style="margin-bottom:6px">
@@ -26481,6 +26511,23 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       if (!unreg.length) return toast("Không có mã GSF chưa đăng ký nào để chép.");
       await rlCopyText(unreg.join("\n"), `📋 Đã chép ${unreg.length} mã GSF chưa đăng ký.`);
     };
+    if ($i("rl-gsf-mark-all")) $i("rl-gsf-mark-all").onclick = () => busy($i("rl-gsf-mark-all"), async () => {
+      const curDv = A(RS.adm && RS.adm.devices);
+      const unreg = [...new Set(curDv.map(d => String((rlInfo(d) || {}).gsf || "").trim()).filter(g => g && !(RLGSF.map[g] && RLGSF.map[g].reg !== false)))];
+      if (!unreg.length) return toast("Tất cả mã GSF hiện có đã được đánh dấu đăng ký.");
+      if (!confirm(`Đánh dấu đã đăng ký cho tất cả ${unreg.length} mã GSF chưa tick?`)) return;
+      let ok = 0, fail = 0;
+      for (const gsf of unreg) {
+        try {
+          const { data, error } = await sb.rpc("admin_real_gsf_mark", { p_gsf: gsf, p_reg: true });
+          if (error) throw error;
+          RLGSF.map[gsf] = { gsf, reg: true, at: (data && data.at) || new Date().toISOString() };
+          ok++;
+        } catch (er) { fail++; }
+      }
+      rlGsfDraw();
+      toast(fail ? `✅ Đã đánh dấu ${ok}/${unreg.length} mã GSF (${fail} lỗi).` : `✅ Đã đánh dấu ${ok} mã GSF đã đăng ký.`, fail ? 1 : 0);
+    });
     if ($i("rl-sec-save")) $i("rl-sec-save").onclick = async () => {
       const splitLines = id => String(($i(id) && $i(id).value) || "").split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean);
       const a11yVal = String(($i("rl-sec-a11y") && $i("rl-sec-a11y").value) || "block_all");
