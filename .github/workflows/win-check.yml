@@ -250,6 +250,8 @@ jobs:
         run: python3 .github/win-check/test_1712r7.py
       - name: "17/12r8 — setup.ps1 (nút Cài đặt / Cập nhật) trên máy chủ Máy Thật lấy cloudphoned / cpapi / bluestream / panel từ realphone/, không cài bản Cloud Phone đè"
         run: python3 .github/win-check/test_1712r8.py
+      - name: "17/12r9 — #226/#227/#220 Máy thật tự sửa box (mở LAN hàng loạt + báo Telegram), chặn dòng ảo ip:port, bố cục tab Máy thật + Hướng dẫn + Tự kiểm số máy"
+        run: python3 .github/win-check/test_1712r9.py
       - name: "17/12a — #203/#205/#207/#208 Cloud Phone ổn định (nâng cấp luồng riêng · hết hạn xoá ngay · VRAM chia đều · luật VRAM mới · kdl không báo oan · ctl PING giữ phiên sống)"
         run: python3 .github/win-check/test_1712a_cloudphone_on_dinh.py
       - name: "17/12e — #198 Cloud Phone bộ cài phần mềm có sẵn (KHO_APPS chính chủ + nhóm + bộ cơ bản) + tự kiểm công cụ admin/cp-selftest"

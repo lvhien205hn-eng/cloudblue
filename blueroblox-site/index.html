@@ -23414,8 +23414,9 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       if (!dpReady()) try { await cat(true); } catch (e) {}
     }
     if (!(typeof NODES !== "undefined" && A(NODES).length) && !RLK.nodes.length) {      // chưa mở tab Máy chủ → tự đọc danh sách máy chủ (tên + địa chỉ)
-      try { const q = await sb.from("cloud_nodes").select("id,name,metrics"); if (q && Array.isArray(q.data)) RLK.nodes = q.data; } catch (e) {}
+      try { const q = await sb.from("cloud_nodes").select("id,name,engine,metrics"); if (q && Array.isArray(q.data)) RLK.nodes = q.data; } catch (e) {}
     }
+    try { await cat(true); } catch (e) {}
     admDraw();
     rlEnrichCustomers();
     rlRevLoad();
@@ -23662,6 +23663,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const add = [], skip = { bad: 0, nochk: 0, nomodel: {} };
     for (const s of A(d.seen)) {
       if (s.state !== "device") continue;
+      if (rlkIsLanSerial(s.serial)) continue;
       const k = RLK.data[s.serial];
       if (k && !k.ok) { skip.bad++; continue; }
       let m = pick ? ms.find(x => x.id === pick) : null;
@@ -23720,9 +23722,240 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   const RLF = { freeQ: "", freeSt: "", rentQ: "", rentSt: "" };
   const RLREV = { data: null, at: 0, busy: false, err: "", src: "" };
   const RLHIST = { rows: [], at: 0, busy: false, err: "" };
+  /* web-3.60 · 17/12r9: Máy thật tự sửa box (banner real-box-auto) + chặn dòng ảo ip:port + bố cục subtab + Tự kiểm số máy (#226 #227 #220) + Hướng dẫn */
+  (() => {
+    if (typeof document === "undefined" || document.getElementById("rla-r9-css")) return;
+    const st = document.createElement("style");
+    st.id = "rla-r9-css";
+    st.textContent = `
+      #rla .rl-auto-stack{display:grid;gap:8px;margin:0 0 12px}
+      #rla .rl-auto-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:12px;border:1px solid var(--line,rgba(120,150,210,.28));font-size:13.5px;line-height:1.45}
+      #rla .rl-auto-bar.ok{border-color:rgba(22,163,74,.45);background:rgba(22,163,74,.11)}
+      #rla .rl-auto-bar.warn{border-color:rgba(217,119,6,.5);background:rgba(217,119,6,.12)}
+      #rla .rl-auto-bar.bad{border-color:rgba(220,38,38,.5);background:rgba(220,38,38,.12)}
+      #rla .rl-auto-bar.muted{border-color:rgba(120,150,210,.3);background:rgba(120,150,210,.07);color:var(--muted)}
+      #rla .rl-kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin:6px 0}
+      #rla .rl-kpi{padding:10px 12px;border-radius:12px;border:1px solid var(--line,rgba(120,150,210,.25));background:rgba(120,150,210,.06)}
+      #rla .rl-kpi b{display:block;font-size:20px;line-height:1.2}
+      #rla .rl-kpi.ok{border-color:rgba(22,163,74,.4);background:rgba(22,163,74,.09)}
+      #rla .rl-kpi.warn{border-color:rgba(217,119,6,.45);background:rgba(217,119,6,.09)}
+      #rla .rl-kpi.bad{border-color:rgba(220,38,38,.45);background:rgba(220,38,38,.09)}
+      #rla .rl-formula{padding:8px 12px;border-radius:10px;background:rgba(120,150,210,.08);font-size:13px;line-height:1.5}
+      #rla .rl-todo-list{display:grid;gap:8px;margin:4px 0 0}
+      #rla .rl-todo-item{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 12px;border-radius:10px;border:1px solid var(--line,rgba(120,150,210,.25));background:rgba(120,150,210,.05)}
+      #rla .rl-phantom-box{border-color:rgba(220,38,38,.5);box-shadow:0 0 0 2px rgba(220,38,38,.35)}
+      #rla .rl-guide-list{display:grid;gap:10px;margin:4px 0 0;padding:0;list-style:none}
+      #rla .rl-guide-list li{padding:10px 14px;border-radius:12px;border:1px solid var(--line,rgba(120,150,210,.25));background:rgba(120,150,210,.05);line-height:1.55}
+      #rla .rl-guide-list h4{margin:0 0 4px;font-size:14px}
+    `;
+    document.head.appendChild(st);
+  })();
+  const RL_LAN_RX = /^\d{1,3}(\.\d{1,3}){3}:\d{1,5}$/;
+  const RL_SUBS = ["all", "box", "hosts", "rented", "cfg", "history", "finance", "guide"];
+  const RL_BOX_CHECK = { fixBySr: {}, phantom: [], at: 0 };
+  const RL_AUTO = { timer: 0, busy: false, byNode: {}, errByNode: {} };
   let RL_SUB = "all";
   try { RL_SUB = localStorage.getItem("adm_sub_real") || "all"; } catch (e) {}
-  if (!["all", "hosts", "rented", "history", "finance"].includes(RL_SUB)) RL_SUB = "all";
+  if (!RL_SUBS.includes(RL_SUB)) RL_SUB = "all";
+  function rlRealHostNodes() {
+    const dv = A(RS.adm && RS.adm.devices);
+    const dvNodes = new Set(dv.map(x => x.node).filter(Boolean));
+    const all = rlkNodeList();
+    const picked = [];
+    const seenIds = new Set();
+    for (const n of all) {
+      if (!n || !n.id || seenIds.has(n.id)) continue;
+      const isReal = dvNodes.has(n.id) || String(n.engine || "").toLowerCase() === "none";
+      if (!isReal) continue;
+      const base = typeof nrbNodeBase === "function" ? nrbNodeBase(n) : "";
+      if (base) { seenIds.add(n.id); picked.push({ id: n.id, name: n.name || n.id, base }); }
+    }
+    if (!picked.length && RLK.node) {
+      const n = all.find(x => x && x.id === RLK.node);
+      const base = n && typeof nrbNodeBase === "function" ? nrbNodeBase(n) : "";
+      if (base) picked.push({ id: n.id, name: n.name || n.id, base });
+    }
+    return picked;
+  }
+  function rlAutoBannerDraw() {
+    const el = $i("rl-box-auto-banner");
+    if (!el) return;
+    const hosts = rlRealHostNodes();
+    if (!hosts.length) { el.innerHTML = ""; return; }
+    el.innerHTML = `<div class="rl-auto-stack">${hosts.map(h => {
+      const r = RL_AUTO.byNode[h.id], er = RL_AUTO.errByNode[h.id];
+      const hostTag = `<b>${esc(h.name)}</b>`;
+      if (!r && !er) {
+        return `<div class="rl-auto-bar muted"><span>${hostTag}: ⏳ Đang kiểm tra trạng thái tự sửa box…</span></div>`;
+      }
+      if ((er && (er.status === 404 || er.status === 409)) || (r && r.note)) {
+        return `<div class="rl-auto-bar muted"><span>${hostTag}: Máy chủ chưa có bản 17/12r9 — bấm Cập nhật máy chủ.</span></div>`;
+      }
+      if (er) {
+        return `<div class="rl-auto-bar muted"><span>${hostTag}: Chưa đọc được trạng thái tự sửa box (${esc(er.message || "lỗi kết nối")}).</span></div>`;
+      }
+      const age = r.age != null && isFinite(+r.age) ? Math.floor(+r.age) : 0;
+      const stale = age > 120 ? ` <span class="hint">(dữ liệu cũ ${age}s — daemon có thể đang tắt)</span>` : "";
+      if (r.ready_to_switch) {
+        return `<div class="rl-auto-bar ok"><span>${hostTag}: ✅ Đã mở LAN xong ${N(r.armed_n)}/${N(r.want_n)} máy — bấm đúp nút OTG để box về LAN.${stale}</span></div>`;
+      }
+      if (r.mode === "usb") {
+        return `<div class="rl-auto-bar warn"><span>${hostTag}: 🔌 Box đang ở chế độ USB — đang tự mở LAN ${N(r.armed_n)}/${N(r.want_n)} máy… ĐỪNG bấm OTG.${stale}</span></div>`;
+      }
+      if (r.mode === "lan" && A(r.missing).length) {
+        const slots = A(r.missing).map(x => x.slot).join(", ");
+        return `<div class="rl-auto-bar bad"><span>${hostTag}: ⚠️ Khe ${esc(slots)} không thấy trên LAN → bấm đúp OTG (cáp USB box phải cắm vào máy chủ), chờ báo ✅ rồi bấm đúp lại.${stale}</span></div>`;
+      }
+      if (r.mode === "lan") {
+        return `<div class="rl-auto-bar ok"><span>${hostTag}: ✅ Box chạy LAN đủ ${N(r.lan_n)} máy.${stale}</span></div>`;
+      }
+      if (r.mode === "mixed") {
+        return `<div class="rl-auto-bar warn"><span>${hostTag}: 🔄 Box đang chuyển chế độ (USB: ${N(r.usb_n)} · LAN: ${N(r.lan_n)}).${stale}</span></div>`;
+      }
+      return `<div class="rl-auto-bar muted"><span>${hostTag}: Máy chủ chưa có bản 17/12r9 hoặc chưa thấy máy nào kết nối.${stale}</span></div>`;
+    }).join("")}</div>`;
+  }
+  function rlAutoShouldPoll() {
+    const pane = $i("pane-real");
+    return !!(isAdmin() && pane && !pane.hidden && !document.hidden && (RL_SUB === "all" || RL_SUB === "box"));
+  }
+  function rlAutoStop() {
+    if (RL_AUTO.timer) { clearInterval(RL_AUTO.timer); RL_AUTO.timer = 0; }
+  }
+  async function rlAutoPollOnce() {
+    if (!rlAutoShouldPoll() || RL_AUTO.busy) return;
+    const hosts = rlRealHostNodes();
+    if (!hosts.length) { rlAutoBannerDraw(); return; }
+    RL_AUTO.busy = true;
+    try {
+      await Promise.all(hosts.map(async h => {
+        try {
+          const r = await cpapiCall("admin/real-box-auto", { method: "GET", base: h.base });
+          RL_AUTO.byNode[h.id] = r;
+          delete RL_AUTO.errByNode[h.id];
+        } catch (e) {
+          RL_AUTO.errByNode[h.id] = { status: e && e.status, message: String((e && e.message) || e) };
+        }
+      }));
+      rlAutoBannerDraw();
+    } finally {
+      RL_AUTO.busy = false;
+    }
+  }
+  function rlAutoPollSync() {
+    if (!rlAutoShouldPoll()) { rlAutoStop(); return; }
+    rlAutoBannerDraw();
+    if (!RL_AUTO.timer) {
+      rlAutoPollOnce();
+      RL_AUTO.timer = setInterval(rlAutoPollOnce, 10000);
+    }
+  }
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => { try { rlAutoPollSync(); } catch (e) {} });
+  }
+  function rlPhantomList(dv) {
+    const out = [], seenId = new Set();
+    for (const x of A(dv)) {
+      if (!x || !RL_LAN_RX.test(String(x.serial || "").trim())) continue;
+      if (x.id) seenId.add(x.id);
+      out.push({ id: x.id, label: x.label || "(không tên)", status: x.status || "", rented: !!x.phone_id || x.status === "rented" });
+    }
+    for (const p of A(RL_BOX_CHECK.phantom)) {
+      if (!p || (p.id && seenId.has(p.id))) continue;
+      if (p.id) seenId.add(p.id);
+      out.push({ id: p.id, label: p.label || "(không tên)", status: p.status || "", rented: !!p.rented || p.status === "rented" });
+    }
+    return out;
+  }
+  function rlVnTime(ts) {
+    if (!ts) return "chưa thấy";
+    try { return new Date(ts).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }); }
+    catch (e) { return String(ts); }
+  }
+  function rlOverviewHtml(dv, ms, seenShow, phantom) {
+    const isRented = x => x.status === "rented" || !!x.phone_id;
+    const isReadyOn = x => !isRented(x) && x.status === "ready" && !!x.online;
+    const isReadyOff = x => !isRented(x) && x.status === "ready" && !x.online;
+    const isOther = x => !isRented(x) && x.status !== "ready";
+    const total = dv.length;
+    const rentedCnt = dv.filter(isRented).length;
+    const readyOnCnt = dv.filter(isReadyOn).length;
+    const readyOffCnt = dv.filter(isReadyOff).length;
+    const otherCnt = dv.filter(isOther).length;
+    const catMs = A(RS.cat && RS.cat.models);
+    const catStock = (catMs.length ? catMs : ms).reduce((s, m) => s + N(m.stock), 0);
+    const diff = catStock - readyOnCnt;
+    const reconcileHtml = diff === 0
+      ? `<div style="margin-top:6px;color:var(--ok,#16a34a);font-weight:700">Khách thấy "Còn ${catStock}" = ${readyOnCnt} sẵn sàng đang chạy ✓</div>`
+      : `<div style="margin-top:6px;color:var(--warn,#d97706);font-weight:700">⚠️ lệch ${Math.abs(diff)} — Khách thấy "Còn ${catStock}", trong kho có ${readyOnCnt} sẵn sàng đang chạy (${diff < 0 ? "có mẫu đang tắt bán / giá = 0đ hoặc máy vừa mất kết nối quá 3 phút" : "do bộ nhớ đệm catalog hoặc đang bật Số lượng hiện thủ công — bấm 🔄 Kiểm lại"}).</div>`;
+    const allMids = [...new Set([...ms.map(m => m.id), ...catMs.map(m => m.id), ...dv.map(x => x.model_id).filter(Boolean)])];
+    const modRows = allMids.map(id => {
+      const am = ms.find(m => m.id === id) || {};
+      const cm = catMs.find(m => m.id === id) || {};
+      const mTotal = cm.total != null ? N(cm.total) : dv.filter(x => x.model_id === id).length;
+      const mStock = cm.stock != null ? N(cm.stock) : N(am.stock);
+      const mOn = dv.filter(x => x.model_id === id && isReadyOn(x)).length;
+      const mOff = dv.filter(x => x.model_id === id && isReadyOff(x)).length;
+      return `<tr><td><b>${esc(cm.name || am.name || id)}</b></td><td class="num">${mTotal}</td><td class="num"><b>${mStock}</b></td><td class="num" style="color:var(--ok,#16a34a)">${mOn}</td><td class="num" style="color:${mOff ? "var(--bad,#dc2626)" : "inherit"}">${mOff}</td></tr>`;
+    }).join("");
+    const offDevs = dv.filter(x => !x.online);
+    const offRows = offDevs.map(x => {
+      const inf = rlInfo(x) || {};
+      const fix = (x.serial && RL_BOX_CHECK.fixBySr[x.serial]) || inf.fix || "bấm đúp OTG → chờ tin ✅ → bấm đúp lại";
+      const stTag = isRented(x) ? '<span class="pill bad">Đang thuê</span>' : x.status === "ready" ? '<span class="pill warn">Sẵn sàng</span>' : `<span class="pill">${esc(x.status || "?")}</span>`;
+      return `<tr><td><b>${esc(x.label || "(không tên)")}</b> ${stTag}</td><td>${esc(rlVnTime(x.last_seen))}</td><td style="white-space:normal">${esc(fix)}</td></tr>`;
+    }).join("");
+    const todos = [];
+    if (phantom.length) todos.push({ txt: `⚠️ Có <b>${phantom.length} dòng kho ảo</b> (địa chỉ mạng tạm) — nên xoá để tránh bán trùng máy.`, sub: "box", btn: "📦 Mở Box & kết nối" });
+    if (readyOffCnt > 0) todos.push({ txt: `📵 Có <b>${readyOffCnt} máy sẵn sàng đang mất kết nối</b> (không tính vào "Còn" cho khách).`, sub: "box", btn: "📦 Kiểm box" });
+    const maintCnt = dv.filter(x => !isRented(x) && x.status === "maint").length;
+    if (maintCnt > 0) todos.push({ txt: `🧹 Có <b>${maintCnt} máy đang Cần reset / Bảo trì</b>.`, sub: "hosts", btn: "🗄️ Mở Kho máy" });
+    const newCnt = dv.filter(x => !isRented(x) && x.status === "new").length;
+    if (newCnt > 0) todos.push({ txt: `🆕 Có <b>${newCnt} máy Mới</b> chờ kiểm &amp; bấm ✅ Sẵn sàng.`, sub: "hosts", btn: "🗄️ Mở Kho máy" });
+    if (seenShow.length > 0) todos.push({ txt: `🔌 Có <b>${seenShow.length} máy đang cắm chưa thêm vào kho</b>.`, sub: "box", btn: "📦 Mở Box & kết nối" });
+    const missCnt = dv.filter(x => !isRented(x) && rlbDevHasMiss(x)).length;
+    if (missCnt > 0) todos.push({ txt: `🛠 Có <b>${missCnt} máy trong kho còn thiếu việc tự kiểm</b>.`, sub: "hosts", btn: "🗄️ Mở Kho máy" });
+    return `<div id="rl-sec-overview" style="display:grid;gap:14px">
+      <div class="gpubox" id="rl-selfcheck-box">
+        <div class="gph">
+          <h3 style="margin:0">🔢 Tự kiểm số máy — vì sao khách thấy "Còn ${catStock}"</h3>
+          <button class="btn ghost sm" type="button" id="rl-chk-reload">🔄 Kiểm lại</button>
+        </div>
+        <div class="rl-kpi-grid">
+          <div class="rl-kpi"><b>${total}</b><span class="hint">Tổng kho</span></div>
+          <div class="rl-kpi"><b>${rentedCnt}</b><span class="hint">Đang thuê</span></div>
+          <div class="rl-kpi ok"><b>${readyOnCnt}</b><span class="hint">Sẵn sàng đang chạy</span></div>
+          <div class="rl-kpi ${readyOffCnt ? "bad" : ""}"><b>${readyOffCnt}</b><span class="hint">Sẵn sàng mất kết nối</span></div>
+          <div class="rl-kpi ${otherCnt ? "warn" : ""}"><b>${otherCnt}</b><span class="hint">Trạng thái khác</span></div>
+        </div>
+        <div class="rl-formula">
+          <div><b>${total}</b> = <b>${rentedCnt}</b> đang thuê + <b>${readyOnCnt}</b> sẵn sàng đang chạy + <b>${readyOffCnt}</b> sẵn sàng mất kết nối + <b>${otherCnt}</b> khác</div>
+          ${reconcileHtml}
+        </div>
+        ${allMids.length ? `<div class="tbl"><table><thead><tr><th>Mẫu máy</th><th class="num">Tổng (total)</th><th class="num">Khách thấy "Còn" (stock)</th><th class="num">Đang chạy</th><th class="num">Mất kết nối</th></tr></thead><tbody>${modRows}</tbody></table></div>` : ""}
+        ${offDevs.length ? `<div><div style="font-weight:700;margin-bottom:6px">📵 Danh sách máy mất kết nối (${offDevs.length})</div><div class="tbl"><table><thead><tr><th>Máy</th><th>Thấy lần cuối (giờ VN)</th><th>Cách sửa</th></tr></thead><tbody>${offRows}</tbody></table></div></div>` : `<div class="hint">✅ Không có máy nào đang mất kết nối.</div>`}
+        <div class="hint">Máy mất kết nối không bán được nên không tính vào "Còn"; lên lại sẽ tự cộng.</div>
+      </div>
+      <div class="gpubox" id="rl-todo-box">
+        <div class="gph"><h3 style="margin:0">📋 Việc cần làm</h3></div>
+        ${todos.length ? `<div class="rl-todo-list">${todos.map(t => `<div class="rl-todo-item"><span>${t.txt}</span><button class="btn ghost sm" type="button" data-rljump="${esc(t.sub)}">${t.btn}</button></div>`).join("")}</div>` : `<div class="hint">✅ Không có việc cần xử lý ngay — hệ thống đang ổn định.</div>`}
+      </div>
+    </div>`;
+  }
+  function rlGuideHtml() {
+    return `<div class="gpubox" id="rl-sec-guide" hidden>
+      <div class="gph"><h3 style="margin:0">📘 Hướng dẫn vận hành Máy thật &amp; Box P30</h3></div>
+      <ol class="rl-guide-list">
+        <li><h4>1. Box P30 hoạt động thế nào</h4><div>Mỗi bo trong box chỉ có <b>1 cổng kết nối</b>: box chuyển cổng sang máy chủ (chế độ <b>USB</b>) <b>HOẶC</b> sang mạng <b>LAN</b>. Không chạy USB và LAN cùng lúc được. <b>Bấm đúp nút OTG</b> trên mặt box để đổi chế độ giữa USB và LAN.</div></li>
+        <li><h4>2. Khi khe báo đỏ / mất LAN (sau mất điện, khởi động lại box)</h4><div>Giữ cáp USB của box đang cắm vào máy chủ → <b>bấm đúp nút OTG</b> (chuyển sang USB) → chờ tin báo <b>✅ "đã mở LAN xong"</b> (khoảng 1 phút, trên Telegram hoặc banner phía trên) → <b>bấm đúp nút OTG lần nữa</b> để đưa box về LAN. <b>Không bấm về LAN sớm</b> trước khi có tin ✅.</div></li>
+        <li><h4>3. Máy mới cắm vào &amp; tránh dòng ảo</h4><div>Máy mới cắm vào sẽ tự thêm vào kho ở trạng thái <b>🆕 Mới</b> → kiểm tra xong bấm <b>✅ Sẵn sàng</b>. <b>KHÔNG bấm Thêm</b> cho các dòng có dạng <code>192.168.x.x:5555</code>: đó là địa chỉ mạng tạm của bo khi đang kết nối lại, không phải máy mới.</div></li>
+        <li><h4>4. Ý nghĩa trạng thái &amp; vì sao khách thấy "Còn N"</h4><div><b>Sẵn sàng</b>: máy rảnh, khách có thể thuê (khi đang chạy online) · <b>Đang thuê</b>: đang có khách sử dụng · <b>Mất kết nối</b>: máy chủ không thấy máy qua LAN/USB · <b>Mới</b>: mới cắm, chưa mở bán · <b>Bảo trì</b>: tạm ngừng để dọn/sửa. Số <b>"Còn N"</b> khách thấy chỉ đếm các máy <b>Sẵn sàng đang chạy</b>; máy mất kết nối không bán được nên tự trừ ra, lên lại sẽ tự cộng.</div></li>
+        <li><h4>5. Khách bấm Khởi động lại máy thật</h4><div>Trên bo box không giữ được cổng LAN qua nguồn, nút Khởi động lại chỉ <b>làm mới</b> (đóng app, giữ dữ liệu), <b>không tắt nguồn bo</b> để tránh mất kết nối LAN giữa chừng.</div></li>
+        <li><h4>6. Chặn app &amp; game cần ROM chứng nhận</h4><div>Bật/tắt chặn ứng dụng (mua sắm, mạng xã hội, cờ bạc, Private DNS) và chỉnh danh sách game yêu cầu ROM chứng nhận Google ở mục <b>⚙️ Cài đặt bán &amp; chặn app</b>.</div></li>
+        <li><h4>7. Khi máy chủ báo lỗi / chức năng máy thật không chạy</h4><div>Vào tab <b>Máy chủ</b> → bấm <b>Cập nhật máy chủ</b> cho đúng máy chủ Máy thật, đợi khoảng <b>4–5 phút</b> để tải bản mới và tự khởi động lại dịch vụ.</div></li>
+      </ol>
+    </div>`;
+  }
   async function rlHistLoad(force) {
     if (RLHIST.busy || (!force && RLHIST.at && Date.now() - RLHIST.at < 30000)) { rlHistDraw(); return; }
     RLHIST.busy = true; rlHistDraw();
@@ -23764,7 +23997,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     }).join("")}</tbody></table></div>` : `<div class="hint" style="padding:14px;text-align:center">${q ? "Không có đơn lịch sử nào khớp từ khoá." : "Chưa có lịch sử đơn máy thật đã kết thúc / huỷ."}</div>`;
   }
   function rlSubApply(sub) {
-    RL_SUB = ["all", "hosts", "rented", "history", "finance"].includes(sub) ? sub : "all";
+    RL_SUB = RL_SUBS.includes(sub) ? sub : "all";
     try { localStorage.setItem("adm_sub_real", RL_SUB); } catch (e) {}
     document.querySelectorAll('#rla-subtabs button[data-rlsub]').forEach(b => {
       const on = b.dataset.rlsub === RL_SUB;
@@ -23772,18 +24005,26 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     });
     const showSec = (id, yes) => { const el = $i(id); if (el) el.hidden = !yes; };
     const sp = $i("rl-split"), pf = $i("rl-pane-free"), pr = $i("rl-pane-rent");
-    showSec("rl-sec-cfg", RL_SUB === "all" || RL_SUB === "hosts");
-    showSec("rl-sec-seen", RL_SUB === "all" || RL_SUB === "hosts");
+    showSec("rl-box-auto-banner", RL_SUB === "all" || RL_SUB === "box");
+    showSec("rl-sec-overview", RL_SUB === "all");
+    showSec("rl-phantom-box", RL_SUB === "box");
+    showSec("rl-box-panel", RL_SUB === "box");
+    showSec("rl-sec-seen", RL_SUB === "box");
+    showSec("rl-sec-cfg", RL_SUB === "cfg");
+    showSec("rl-block-box", RL_SUB === "cfg");
+    showSec("rl-compat-box", RL_SUB === "cfg");
     showSec("rl-sec-hist", RL_SUB === "history");
-    showSec("rla-fin-wrap", RL_SUB === "all" || RL_SUB === "finance");
+    showSec("rla-fin-wrap", RL_SUB === "finance");
+    showSec("rl-sec-guide", RL_SUB === "guide");
     if (sp) {
-      sp.hidden = (RL_SUB === "history" || RL_SUB === "finance");
-      sp.style.gridTemplateColumns = (RL_SUB === "hosts" || RL_SUB === "rented") ? "1fr" : "";
+      sp.hidden = !(RL_SUB === "hosts" || RL_SUB === "rented");
+      sp.style.gridTemplateColumns = "1fr";
     }
-    if (pf) pf.hidden = (RL_SUB === "rented" || RL_SUB === "history" || RL_SUB === "finance");
-    if (pr) pr.hidden = (RL_SUB === "hosts" || RL_SUB === "history" || RL_SUB === "finance");
+    if (pf) pf.hidden = (RL_SUB !== "hosts");
+    if (pr) pr.hidden = (RL_SUB !== "rented");
     if (RL_SUB === "history") rlHistLoad(false);
     if (RL_SUB === "finance") { rlRevLoad(false); rlElecDraw(); }
+    rlAutoPollSync();
   }
   function rlElecDraw() {
     try {
@@ -24296,17 +24537,37 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     const need = dv.filter(x => x.status === "maint").length;
     const bd = $i("real-badge"); if (bd) { bd.hidden = !need; bd.textContent = need || ""; }
     const freeCntAll = dv.filter(x => !x.phone_id).length, rentCntAll = dv.filter(x => !!x.phone_id).length;
+    const { keep: seenKeep0, ignored: seenIgnored } = rlkFilterSeen(dv, seen);
+    const seenShowAll = seenKeep0.filter(s => !RL_LAN_RX.test(String(s.serial || "").trim()));
+    const seenLanHidden = seenKeep0.length - seenShowAll.length;
+    const phantomList = rlPhantomList(dv);
+    const phantomHtml = phantomList.length ? (() => {
+      const delCnt = phantomList.filter(x => !x.rented).length;
+      return `<div class="gpubox rl-phantom-box" id="rl-phantom-box" style="margin-bottom:14px">
+        <div class="gph">
+          <h3 style="margin:0;color:var(--bad,#dc2626)">⚠️ ${phantomList.length} dòng kho ảo (địa chỉ mạng, không phải máy) — dễ bán trùng 1 máy cho 2 khách.</h3>
+          <button class="btn danger sm" type="button" id="rl-phantom-del"${delCnt ? "" : " disabled"}>🧹 Xoá ${delCnt} dòng ảo</button>
+        </div>
+        <div class="hint">${phantomList.map(x => `<b>${esc(x.label)}</b> (${esc(x.status || "?")}${x.rented ? " · đang gắn đơn thuê — giữ lại" : ""})`).join(" · ")}</div>
+      </div>`;
+    })() : "";
     box.innerHTML = `
       <div class="subtabs" id="rla-subtabs" role="tablist" aria-label="Mục Máy thật" style="margin-bottom:10px">
         <button type="button" role="tab" data-rlsub="all" class="${RL_SUB === "all" ? "on" : ""}" aria-selected="${RL_SUB === "all"}">📋 Tổng quan</button>
-        <button type="button" role="tab" data-rlsub="hosts" class="${RL_SUB === "hosts" ? "on" : ""}" aria-selected="${RL_SUB === "hosts"}">🖥️ Máy chủ &amp; Kho <span class="hint">(${freeCntAll})</span></button>
+        <button type="button" role="tab" data-rlsub="box" class="${RL_SUB === "box" ? "on" : ""}" aria-selected="${RL_SUB === "box"}">📦 Box &amp; kết nối${phantomList.length ? ` <span class="hint">(${phantomList.length}⚠)</span>` : ""}</button>
+        <button type="button" role="tab" data-rlsub="hosts" class="${RL_SUB === "hosts" ? "on" : ""}" aria-selected="${RL_SUB === "hosts"}">🗄️ Kho máy <span class="hint">(${freeCntAll})</span></button>
         <button type="button" role="tab" data-rlsub="rented" class="${RL_SUB === "rented" ? "on" : ""}" aria-selected="${RL_SUB === "rented"}">👤 Máy khách thuê <span class="hint">(${rentCntAll})</span></button>
+        <button type="button" role="tab" data-rlsub="cfg" class="${RL_SUB === "cfg" ? "on" : ""}" aria-selected="${RL_SUB === "cfg"}">⚙️ Cài đặt bán &amp; chặn app</button>
         <button type="button" role="tab" data-rlsub="history" class="${RL_SUB === "history" ? "on" : ""}" aria-selected="${RL_SUB === "history"}">📜 Lịch sử <span class="hint" id="rl-cnt-hist">${RLHIST.at ? `(${RLHIST.rows.length})` : ""}</span></button>
         <button type="button" role="tab" data-rlsub="finance" class="${RL_SUB === "finance" ? "on" : ""}" aria-selected="${RL_SUB === "finance"}">💰 Tiền thu &amp; ⚡ Điện</button>
+        <button type="button" role="tab" data-rlsub="guide" class="${RL_SUB === "guide" ? "on" : ""}" aria-selected="${RL_SUB === "guide"}">📘 Hướng dẫn</button>
       </div>
+      <div id="rl-box-auto-banner"></div>
+      ${rlOverviewHtml(dv, ms, seenShowAll, phantomList)}
+      ${phantomHtml}
       <div id="rla-fin-wrap">
-        <div id="rla-rev-box" style="margin-top:4px;padding:12px 14px;border:1px solid var(--line,rgba(120,150,210,.25));border-radius:12px">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div class="gpubox" id="rla-rev-box" style="margin-top:4px">
+          <div class="gph">
             <h3 style="margin:0">💰 Doanh thu máy thật <span class="hint">(bán thật — tự động tính, không tính admin & đơn 0đ)</span></h3>
             <button class="btn ghost sm" type="button" id="rla-rev-reload">⟳ Cập nhật</button>
           </div>
@@ -24314,15 +24575,18 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         </div>
         <div id="rla-elec" style="margin-top:10px"></div>
       </div>
-      <div id="rl-sec-hist" hidden style="margin-top:8px">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <div class="gpubox" id="rl-sec-hist" hidden style="margin-top:8px">
+        <div class="gph">
           <h3 style="margin:0">📜 Lịch sử đơn máy thật đã kết thúc / huỷ</h3>
-          <input class="search" id="rl-hist-q" placeholder="Tìm tên khách, email, máy, serial, mẫu, ghi chú…" style="margin-left:auto;max-width:320px" autocomplete="off">
-          <button class="btn ghost sm" type="button" id="rl-hist-reload">⟳ Tải lại</button>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <input class="search" id="rl-hist-q" placeholder="Tìm tên khách, email, máy, serial, mẫu, ghi chú…" style="max-width:320px" autocomplete="off">
+            <button class="btn ghost sm" type="button" id="rl-hist-reload">⟳ Tải lại</button>
+          </div>
         </div>
         <div id="rl-hist-body"></div>
       </div>
-      <div id="rl-sec-cfg">
+      <div class="gpubox" id="rl-sec-cfg">
+      <div class="gph"><h3 style="margin:0">⚙️ Cài đặt bán &amp; giá máy thật</h3></div>
       <div class="f" style="grid-template-columns:2fr 1fr auto;align-items:end;margin-top:10px">
         <label>Tên sản phẩm (khách thấy)<input class="in" id="rla-name" maxlength="40" value="${esc(d.name || "BlueReal")}"></label>
         <label class="mtrow" style="align-self:center"><span class="sw bl"><input type="checkbox" id="rla-on"${d.on !== false ? " checked" : ""}><i></i></span><span><b>Đang cho thuê</b><small>Gạt là lưu ngay · tắt = ẩn sản phẩm ở web + app Android + app PC</small></span></label>
@@ -24491,11 +24755,11 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         </div>`;
       })()}
       ${(() => {
-        const { keep: seenShow, ignored: seenIgnored } = rlkFilterSeen(dv, seen);
+        const seenShow = seenShowAll;
         const nodeOpts = rlkNodes(dv, seen);
         const ignNodes = [...new Set(seenIgnored.map(x => x.node).filter(Boolean))];
-        return `<div id="rl-sec-seen">
-      <h3 style="margin:14px 0 4px">🔌 Máy đang cắm, chưa thêm vào kho${seenShow.length ? ` (${seenShow.length})` : ""}</h3>
+        return `<div class="gpubox" id="rl-sec-seen" style="margin-top:14px">
+      <div class="gph"><h3 style="margin:0">🔌 Máy đang cắm, chưa thêm vào kho${seenShow.length ? ` (${seenShow.length})` : ""}</h3></div>
       <div class="rlk" id="rlk">
         <select class="in" id="rlk-node" aria-label="Máy chủ đang cắm máy thật">${nodeOpts.map(x => `<option value="${esc(x.id)}"${x.id === RLK.node ? " selected" : ""}>${esc(x.name)}${x.dv ? ` · ${x.dv} máy kho` : ""}${x.n ? ` · ${x.n} mới` : ""}</option>`).join("") || '<option value="">(chưa có máy chủ)</option>'}</select>
         <button class="btn sm" type="button" id="rlk-lan">🌐 Kiểm tra &amp; Bật Box P30 LAN</button>
@@ -24504,6 +24768,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <span class="hint" id="rlk-st" role="status">${esc(RLK.st)}</span>
         <pre class="nmg-out" id="rlk-out"${RLK.out ? "" : " hidden"}>${esc(RLK.out)}</pre>
       </div>
+      ${seenLanHidden ? `<div class="hint" style="margin:6px 0;padding:7px 10px;border:1px dashed rgba(120,150,210,.45);border-radius:8px">Đã ẩn ${seenLanHidden} địa chỉ mạng tạm (bo đang kết nối lại) — không phải máy mới, không thêm vào kho.</div>` : ""}
       ${seenIgnored.length ? `<div class="hint" style="margin:6px 0;padding:7px 10px;border:1px dashed rgba(245,158,11,.45);border-radius:8px">ℹ Đã ẩn <b>${seenIgnored.length}</b> dòng IP LAN <code>unauthorized/offline</code> từ máy chủ CloudPhone (${esc(ignNodes.join(", "))}) quét nhầm cùng dải LAN Box P30 — hãy chọn đúng máy chủ Máy Thật ở trên và cập nhật ${esc(ignNodes.join(", "))} lên bản mới nhất.</div>` : ""}
       ${seenShow.some(s => s.state === "device") ? `<div class="rlk">
         <select class="in" id="rlk-model" aria-label="Mẫu máy cho các máy thêm vào kho"><option value="">Tự chọn mẫu theo bản Android của từng máy</option>${mOpt(RLK.model)}</select>
@@ -24628,11 +24893,28 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
             </div>
           </div>`;
         })()}`;
-      })()}`;
+      })()}
+      ${rlGuideHtml()}`;
     rlkWire();
     rlbWire();
     rlRevDraw();
     rlElecDraw();
+    if ($i("rl-chk-reload")) $i("rl-chk-reload").onclick = () => busy($i("rl-chk-reload"), () => admLoad());
+    document.querySelectorAll("#rla [data-rljump]").forEach(b => { b.onclick = () => rlSubApply(b.dataset.rljump); });
+    if ($i("rl-phantom-del")) $i("rl-phantom-del").onclick = () => busy($i("rl-phantom-del"), async () => {
+      const deletable = rlPhantomList(A(RS.adm && RS.adm.devices)).filter(x => x.id && !x.rented);
+      if (!deletable.length) return toast("Không có dòng ảo nào có thể xoá (các dòng đang gắn đơn thuê được giữ lại).", 1);
+      if (!confirm(`Xoá ${deletable.length} dòng kho ảo (địa chỉ mạng tạm, không gắn đơn thuê)?`)) return;
+      let ok = 0, fail = 0;
+      const doneIds = new Set();
+      for (const p of deletable) {
+        const { error } = await sb.rpc("admin_real_device_delete", { p_id: p.id });
+        if (error) fail++; else { ok++; doneIds.add(p.id); }
+      }
+      RL_BOX_CHECK.phantom = A(RL_BOX_CHECK.phantom).filter(x => !doneIds.has(x.id));
+      toast(fail ? `🧹 Đã xoá ${ok} dòng ảo (${fail} lỗi).` : `🧹 Đã xoá ${ok} dòng ảo khỏi kho.`, fail && !ok ? 1 : 0);
+      await admLoad();
+    });
     // [máy thật] 17/12r2 · #210: nút 📌 Giữ app hiện có làm app cài sẵn (bật lại game bị tắt) cho tất cả máy chưa thuê
     if ($i("rl-keep-all")) $i("rl-keep-all").onclick = async () => {
       const btn = $i("rl-keep-all"), msg = $i("rl-keep-all-msg"), out = $i("rl-keep-all-out");
@@ -24709,6 +24991,13 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           btn.disabled = true; if ($i("rl-box-msg")) $i("rl-box-msg").textContent = "⏳ đang quét box trên " + nid + "…";
           try {
             const r = await cpapiCall("admin/real-box-check", { method: "POST", json: {}, base });
+            if (r && typeof r === "object") {
+              const fm = {};
+              A(r.boxes).forEach(bx => A(bx && bx.items).forEach(it => { if (it && it.serial && it.fix) fm[it.serial] = it.fix; }));
+              RL_BOX_CHECK.fixBySr = Object.assign({}, RL_BOX_CHECK.fixBySr, fm);
+              RL_BOX_CHECK.phantom = A(r.phantom);
+              RL_BOX_CHECK.at = Date.now();
+            }
             if ($i("rl-box-msg")) $i("rl-box-msg").textContent = "✅ Đã quét box: " + ((r && r.summary) || "xong — đang tải lại…");
             await admLoad();
           } catch (er) { if ($i("rl-box-msg")) $i("rl-box-msg").textContent = "✗ " + String((er && er.message) || er); }
@@ -25011,10 +25300,11 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     }
     if (dl && tr) { if (!confirm("Xoá máy này khỏi kho?")) return; const { error } = await sb.rpc("admin_real_device_delete", { p_id: tr.dataset.rldev }); if (error) return toast(rerr(error), 1); return admLoad(); }
     if (ad) { const r = ad.closest("[data-rlseen]"), [node, serial] = r.dataset.rlseen.split("|"), model = r.querySelector('[data-k="model"]').value, label = r.querySelector('[data-k="label"]').value.trim() || serial;
+      if (/^\d{1,3}(\.\d{1,3}){3}:\d{1,5}$/.test(String(serial || "").trim())) { toast("Đây là địa chỉ mạng tạm của bo trong box, không phải máy mới — không thêm vào kho.", 1); return; }
       return busy(ad, async () => { const { error } = await sb.rpc("admin_real_device_save", { p: { model_id: model, label, node, serial, status: "ready" } });
         if (error) return toast(rerr(error), 1); toast("Đã thêm " + label + " — ✅ Sẵn sàng cho thuê."); admLoad(); }); }
   });
-  if (typeof setTab === "function") { const _st = setTab; setTab = function (t) { _st(t); try { show("pane-real", t === "real"); if (t === "real") admLoad(); } catch (e) {} }; }
+  if (typeof setTab === "function") { const _st = setTab; setTab = function (t) { _st(t); try { show("pane-real", t === "real"); if (t === "real") admLoad(); else rlAutoStop(); } catch (e) {} }; }
   RS.rowOn = rowOn; RS.row = rowHtml; RS.li = liHtml; RS.from = () => { const regP = regLowDay(); return useTrialPrice() ? testPriceOf(testOf()) : regP; }; RS.load = cat; RS.buy = buyOpen; RS.renew = renew; RS.isReal = isReal; RS.isTrial = isTrial; RS.trialBadge = trialBadge; RS.tag = tag; RS.admLoad = admLoad; RS.mName = mName;
   cat().then(() => { try { if (rowOn()) renderGrid(); } catch (e) {} });
 })();
