@@ -120,7 +120,7 @@ ck("4b. cloudphoned._real_take_reqs & real_do_root(force=True) ép chạy theo q
    and 'if not is_force and d.get("phone_id") and not _real_admin_rent(d):' in cpd_src)
 
 ck("4c. play.html web-3.66+ hỗ trợ ?rd=<uuid> (Admin điều khiển trực tiếp máy thật)",
-   ('VER = "web-3.66"' in play_src or 'VER = "web-3.67"' in play_src or ('VER = "web-3.68"' in play_src or 'VER = "web-3.69"' in play_src or 'VER = "web-3.70"' in play_src or 'VER = "web-3.71"' in play_src or 'VER = "web-3.72"' in play_src)) and 'const RDM =' in play_src and 'P.kind === "rd"' in play_src and 'openPhone(RDM, "rd")' in play_src)
+   ('VER = "web-3.66"' in play_src or 'VER = "web-3.67"' in play_src or ('VER = "web-3.68"' in play_src or 'VER = "web-3.69"' in play_src or 'VER = "web-3.70"' in play_src or 'VER = "web-3.71"' in play_src or 'VER = "web-3.72"' in play_src or 'VER = "web-3.73"' in play_src)) and 'const RDM =' in play_src and 'P.kind === "rd"' in play_src and 'openPhone(RDM, "rd")' in play_src)
 
 # 5. sua-tat-ca.py 14/12n
 sua_src = rd("realphone", "sua-may-that.py")

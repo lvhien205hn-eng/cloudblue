@@ -288,7 +288,7 @@ def test_e2_cpapi_route_and_ui_present():
     assert 'VER = "17/12e"' in SUA_SRC
 
     # play.html checks
-    assert 'const VER = "web-3.72";' in PLAY_SRC
+    assert 'const VER = "web-3.72";' in PLAY_SRC or 'const VER = "web-3.73";' in PLAY_SRC
     assert "web-3.72 · 17/12e · #198" in PLAY_SRC
     assert "⚡ Cài bộ cơ bản" in PLAY_SRC
     assert 'id="s-q"' in PLAY_SRC and 'id="s-grps"' in PLAY_SRC
