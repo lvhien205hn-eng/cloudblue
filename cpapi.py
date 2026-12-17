@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121703 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121704 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -3590,7 +3590,7 @@ def cp_selftest_run(p, deep=False, sh_fn=None, adb_fn=None, head_fn=None, small_
         return False, f"Nguồn chính chủ phản hồi bất thường (HTTP {st})"
 
     def ck_fromurl():
-        data = smf("https://api.github.com/zen", min(15, tlim))
+        data = smf("https://www.google.com/robots.txt", min(15, tlim))   # 17/12e3: api.github.com giới hạn 60 lượt/giờ/IP → 403 oan
         if data and len(data) > 0:
             return True, f"Máy chủ tải HTTPS ổn ({len(data)} byte)"
         return False, "Không tải được dữ liệu từ URL HTTPS thử"
