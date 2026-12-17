@@ -1,0 +1,55 @@
+/* t11: Tranh Đông Hồ */
+html.tt11 { --tet-petal: off; }
+
+html.tt11 .m3h-win {
+  background: linear-gradient(180deg, #1d4e7d 0%, #3b729f 48%, #e8dcc2 100%) !important;
+  box-shadow:
+    0 20px 42px -16px rgba(120, 53, 15, 0.4),
+    inset 0 0 0 3px #8c2d19,
+    inset 0 0 0 6px #d9a441 !important;
+}
+html.tt11 .m3h-win .hsc { opacity: 0.16; }
+
+.tt11-layer {
+  position: absolute; inset: 0; z-index: 1; border-radius: inherit;
+  pointer-events: none; overflow: hidden;
+  background:
+    repeating-linear-gradient(24deg, rgba(245, 232, 200, 0.08) 0 2px, transparent 2px 7px),
+    radial-gradient(circle at 50% 48%, rgba(245, 235, 210, 0.2), rgba(217, 164, 65, 0.16) 72%, rgba(140, 45, 25, 0.18));
+}
+.tt11-frame { position: absolute; inset: 6px; z-index: 2; }
+.tt11-seal {
+  position: absolute; left: 18px; top: 18px; width: 54px; height: 54px; z-index: 3;
+  filter: drop-shadow(0 3px 6px rgba(92, 29, 29, 0.35));
+}
+.tt11-art {
+  position: absolute; right: 16px; bottom: 14px; width: 108px; height: 118px; z-index: 3;
+  padding: 6px; border-radius: 6px;
+  background: linear-gradient(160deg, #f5ebd2, #e5d2a7);
+  border: 3px solid #7c2d12;
+  box-shadow: inset 0 0 0 2px #d9a441, 0 6px 14px rgba(69, 26, 3, 0.35);
+  display: flex; align-items: center; justify-content: center;
+}
+.tt11-art img { width: 84px; height: auto; display: block; filter: sepia(0.18) saturate(0.92); }
+
+html.tt11 #shop .bar { position: relative; z-index: 3; }
+.tt11-title-sl {
+  display: inline-flex; width: 26px; height: 26px; margin-right: 7px;
+  vertical-align: -5px; pointer-events: none;
+}
+html.tt11 #grid > article {
+  box-shadow: inset 0 0 0 1.5px rgba(180, 120, 45, 0.55), 0 12px 24px -16px rgba(124, 45, 18, 0.28) !important;
+}
+html.tt11 #grid > article .thumb { position: relative; z-index: 5; }
+html.tt11 #grid > article span.hot { z-index: 6 !important; }
+.tt11-card-sl {
+  position: absolute; top: 6px; right: 7px; width: 28px; height: 28px;
+  z-index: 4; pointer-events: none;
+}
+
+@media (max-width: 600px) {
+  .tt11-seal { width: 38px; height: 38px; left: 10px; top: 10px; }
+  .tt11-art { width: 70px; height: 78px; right: 8px; bottom: 8px; padding: 3px; }
+  .tt11-art img { width: 54px; }
+  .tt11-card-sl { width: 22px; height: 22px; top: 4px; right: 4px; }
+}

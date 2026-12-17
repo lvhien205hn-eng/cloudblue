@@ -1,0 +1,58 @@
+/* t19: Cá Chép Vàng Vượt Mây */
+html.tt19 { --tet-petal: mix; }
+
+html.tt19 .m3h-win {
+  background: linear-gradient(180deg, #0b4a8c 0%, #0284c7 52%, #0d9488 86%, #134e4a 100%) !important;
+  box-shadow:
+    0 22px 48px -16px rgba(13, 148, 136, 0.45),
+    inset 0 0 0 2.5px #fbbf24,
+    inset 0 0 0 5px rgba(94, 234, 212, 0.5) !important;
+}
+html.tt19 .m3h-win .hsc { opacity: 0.2; }
+
+.tt19-layer {
+  position: absolute; inset: 0; z-index: 1; border-radius: inherit;
+  pointer-events: none; overflow: hidden;
+  background: radial-gradient(circle at 80% 74%, rgba(251, 191, 36, 0.28), transparent 40%);
+}
+.tt19-water { position: absolute; left: 0; right: 0; bottom: 0; height: 96px; z-index: 2; }
+.tt19-koi-wrap {
+  position: absolute; right: 8px; bottom: 18px; width: 196px; height: 148px; z-index: 3;
+  filter: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.34));
+}
+.tt19-koi-a { animation: tt19-swim-a 5.4s ease-in-out infinite; }
+.tt19-koi-b { animation: tt19-swim-b 6.2s ease-in-out -1.8s infinite; }
+.tt19-bub { animation: tt19-bub 3.2s ease-in-out var(--dl, 0s) infinite; }
+
+html.tt19 #shop .bar { position: relative; z-index: 3; }
+.tt19-title-lt {
+  display: inline-flex; width: 30px; height: 26px; margin-right: 7px;
+  vertical-align: -5px; pointer-events: none;
+}
+html.tt19 #grid > article {
+  box-shadow: inset 0 0 0 1.5px rgba(20, 184, 166, 0.55), 0 14px 28px -16px rgba(13, 148, 136, 0.28) !important;
+}
+html.tt19 #grid > article .thumb { position: relative; z-index: 5; }
+html.tt19 #grid > article span.hot { z-index: 6 !important; }
+.tt19-card-lt {
+  position: absolute; top: 6px; right: 7px; width: 32px; height: 26px;
+  z-index: 4; pointer-events: none;
+}
+
+@keyframes tt19-swim-a {
+  0%, 100% { transform: translate(0, 0) rotate(-4deg); }
+  50% { transform: translate(-8px, -10px) rotate(4deg); }
+}
+@keyframes tt19-swim-b {
+  0%, 100% { transform: translate(0, 0) rotate(4deg); }
+  50% { transform: translate(6px, -8px) rotate(-5deg); }
+}
+@keyframes tt19-bub {
+  0%, 100% { opacity: 0.35; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-7px); }
+}
+@media (max-width: 600px) {
+  .tt19-water { height: 58px; }
+  .tt19-koi-wrap { width: 118px; height: 92px; right: 4px; bottom: 10px; }
+  .tt19-card-lt { width: 24px; height: 20px; top: 4px; right: 4px; }
+}

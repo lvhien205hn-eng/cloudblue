@@ -1,0 +1,67 @@
+/* t15: Đêm 30 Bên Nồi Bánh Chưng */
+html.tt15 { --tet-petal: off; }
+
+html.tt15 .m3h-win {
+  background: linear-gradient(180deg, #091538 0%, #172554 48%, #7c2d12 86%, #b45309 100%) !important;
+  box-shadow:
+    0 24px 50px -16px rgba(124, 45, 18, 0.62),
+    inset 0 0 0 2.5px #f59e0b,
+    inset 0 0 0 5px rgba(254, 215, 170, 0.35) !important;
+}
+html.tt15 .m3h-win .hsc { opacity: 0.1; }
+
+.tt15-layer {
+  position: absolute; inset: 0; z-index: 1; border-radius: inherit;
+  pointer-events: none; overflow: hidden;
+  background:
+    radial-gradient(circle at 18% 88%, rgba(251, 146, 60, 0.45), transparent 36%),
+    radial-gradient(circle at 84% 86%, rgba(245, 158, 11, 0.38), transparent 36%);
+}
+.tt15-sky { position: absolute; top: 0; left: 0; right: 0; height: 96px; z-index: 2; }
+.tt15-star { animation: tt15-twk 2.8s ease-in-out var(--dl, 0s) infinite; }
+.tt15-hearth {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 118px; z-index: 3;
+}
+.tt15-flame {
+  transform-box: fill-box; transform-origin: 50% 100%;
+  animation: tt15-flicker 1.5s ease-in-out var(--dl, 0s) infinite;
+}
+.tt15-ember { animation: tt15-rise 2.6s ease-out var(--dl, 0s) infinite; }
+.tt15-steam { animation: tt15-steam 3.2s ease-in-out var(--dl, 0s) infinite; }
+
+html.tt15 #shop .bar { position: relative; z-index: 3; }
+.tt15-title-ic {
+  display: inline-flex; width: 28px; height: 28px; margin-right: 7px;
+  vertical-align: -6px; pointer-events: none;
+}
+html.tt15 #grid > article {
+  box-shadow: inset 0 0 0 1.5px rgba(245, 158, 11, 0.5), 0 14px 28px -16px rgba(180, 83, 9, 0.3) !important;
+}
+html.tt15 #grid > article .thumb { position: relative; z-index: 5; }
+html.tt15 #grid > article span.hot { z-index: 6 !important; }
+.tt15-card-ic {
+  position: absolute; top: 6px; right: 7px; width: 28px; height: 28px;
+  z-index: 4; pointer-events: none;
+}
+
+@keyframes tt15-flicker {
+  0%, 100% { transform: scaleY(1) skewX(-3deg); }
+  50% { transform: scaleY(1.14) skewX(4deg); }
+}
+@keyframes tt15-rise {
+  0%   { opacity: 0.9; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-28px); }
+}
+@keyframes tt15-steam {
+  0%, 100% { opacity: 0.25; transform: translateY(0); }
+  50% { opacity: 0.78; transform: translateY(-10px); }
+}
+@keyframes tt15-twk {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+@media (max-width: 600px) {
+  .tt15-hearth { height: 74px; }
+  .tt15-sky { height: 64px; }
+  .tt15-card-ic { width: 22px; height: 22px; top: 4px; right: 4px; }
+}
