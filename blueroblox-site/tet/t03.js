@@ -1,7 +1,6 @@
 (function () {
   if (document.documentElement.classList.contains('tt03')) return;
   document.documentElement.classList.add('tt03');
-  var NS = 'http://www.w3.org/2000/svg';
   function el(tag, cls, html) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -9,49 +8,35 @@
     n.setAttribute('aria-hidden', 'true');
     return n;
   }
-  function miniLanternSvg(uid) {
-    return '<svg viewBox="0 0 36 46" width="100%" height="100%" xmlns="' + NS + '"><defs>' +
-      '<radialGradient id="tt03-g-' + uid + '" cx="42%" cy="38%" r="65%"><stop offset="0%" stop-color="#fef08a"/><stop offset="45%" stop-color="#ef4444"/><stop offset="100%" stop-color="#991b1b"/></radialGradient></defs>' +
-      '<line x1="18" y1="0" x2="18" y2="8" stroke="#fbbf24" stroke-width="1.6"/>' +
-      '<rect x="11" y="7" width="14" height="3.2" rx="1.4" fill="#f5b400" stroke="#92400e" stroke-width="0.8"/>' +
-      '<ellipse cx="18" cy="21" rx="11" ry="12" fill="url(#tt03-g-' + uid + ')" stroke="#7f1d1d" stroke-width="1.1"/>' +
-      '<path d="M18 9 C12 15 12 27 18 33 M18 9 C24 15 24 27 18 33" fill="none" stroke="#fde68a" stroke-width="0.9" opacity="0.6"/>' +
-      '<rect x="12" y="32" width="12" height="3" rx="1.2" fill="#f5b400" stroke="#92400e" stroke-width="0.8"/>' +
-      '<path d="M16 35 L15 44 M18 35 L18 45 M20 35 L21 44" stroke="#f5b400" stroke-width="1.3" stroke-linecap="round"/></svg>';
-  }
-  function wireSvg() {
-    return '<svg viewBox="0 0 640 40" preserveAspectRatio="none" width="100%" height="100%" xmlns="' + NS + '">' +
-      '<path d="M0 4 Q160 22 320 10 Q480 22 640 4" fill="none" stroke="#f5b400" stroke-width="1.8" opacity="0.85"/>' +
-      '<circle cx="160" cy="14" r="3" fill="#fef08a"/><circle cx="320" cy="10" r="3" fill="#fef08a"/><circle cx="480" cy="14" r="3" fill="#fef08a"/></svg>';
-  }
+  var MOTIF_SVG = "<svg viewBox=\"0 0 300 150\" preserveAspectRatio=\"xMidYMid meet\" width=\"100%\" height=\"100%\" xmlns=\"http://www.w3.org/2000/svg\"><line x1=\"0\" y1=\"18\" x2=\"300\" y2=\"10\" stroke=\"#fbbf24\" stroke-width=\"2\"/><g transform=\"translate(55,16) scale(1)\"><line x1=\"0\" y1=\"0\" x2=\"0\" y2=\"8\" stroke=\"#fbbf24\" stroke-width=\"1.5\"/><ellipse cx=\"0\" cy=\"30\" rx=\"20\" ry=\"26\" fill=\"#ef4444\" stroke=\"#fbbf24\" stroke-width=\"2\"/><path d=\"M-20 30 H20 M-16 16 H16 M-16 44 H16\" stroke=\"#fbbf24\" stroke-width=\"1.3\" opacity=\"0.8\"/><rect x=\"-6\" y=\"54\" width=\"12\" height=\"7\" rx=\"2\" fill=\"#fbbf24\"/><path d=\"M-3 61 v12 M0 61 v14 M3 61 v12\" stroke=\"#fbbf24\" stroke-width=\"1.2\"/></g><g transform=\"translate(120,16) scale(0.8)\"><line x1=\"0\" y1=\"0\" x2=\"0\" y2=\"8\" stroke=\"#fbbf24\" stroke-width=\"1.5\"/><ellipse cx=\"0\" cy=\"30\" rx=\"20\" ry=\"26\" fill=\"#fbbf24\" stroke=\"#fbbf24\" stroke-width=\"2\"/><path d=\"M-20 30 H20 M-16 16 H16 M-16 44 H16\" stroke=\"#fbbf24\" stroke-width=\"1.3\" opacity=\"0.8\"/><rect x=\"-6\" y=\"54\" width=\"12\" height=\"7\" rx=\"2\" fill=\"#fbbf24\"/><path d=\"M-3 61 v12 M0 61 v14 M3 61 v12\" stroke=\"#fbbf24\" stroke-width=\"1.2\"/></g><g transform=\"translate(188,16) scale(1.1)\"><line x1=\"0\" y1=\"0\" x2=\"0\" y2=\"8\" stroke=\"#fbbf24\" stroke-width=\"1.5\"/><ellipse cx=\"0\" cy=\"30\" rx=\"20\" ry=\"26\" fill=\"#ef4444\" stroke=\"#fbbf24\" stroke-width=\"2\"/><path d=\"M-20 30 H20 M-16 16 H16 M-16 44 H16\" stroke=\"#fbbf24\" stroke-width=\"1.3\" opacity=\"0.8\"/><rect x=\"-6\" y=\"54\" width=\"12\" height=\"7\" rx=\"2\" fill=\"#fbbf24\"/><path d=\"M-3 61 v12 M0 61 v14 M3 61 v12\" stroke=\"#fbbf24\" stroke-width=\"1.2\"/></g><g transform=\"translate(252,16) scale(0.85)\"><line x1=\"0\" y1=\"0\" x2=\"0\" y2=\"8\" stroke=\"#fbbf24\" stroke-width=\"1.5\"/><ellipse cx=\"0\" cy=\"30\" rx=\"20\" ry=\"26\" fill=\"#f97316\" stroke=\"#fbbf24\" stroke-width=\"2\"/><path d=\"M-20 30 H20 M-16 16 H16 M-16 44 H16\" stroke=\"#fbbf24\" stroke-width=\"1.3\" opacity=\"0.8\"/><rect x=\"-6\" y=\"54\" width=\"12\" height=\"7\" rx=\"2\" fill=\"#fbbf24\"/><path d=\"M-3 61 v12 M0 61 v14 M3 61 v12\" stroke=\"#fbbf24\" stroke-width=\"1.2\"/></g></svg>";
+  var MINI_SVG = "<svg viewBox=\"0 0 36 36\" width=\"100%\" height=\"100%\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"18\" cy=\"18\" r=\"16\" fill=\"#7c2d12\" stroke=\"#fbbf24\" stroke-width=\"1.6\"/><line x1=\"18\" y1=\"4\" x2=\"18\" y2=\"9\" stroke=\"#fbbf24\" stroke-width=\"1.5\"/><ellipse cx=\"18\" cy=\"18\" rx=\"8\" ry=\"9\" fill=\"#ef4444\" stroke=\"#fbbf24\" stroke-width=\"1.5\"/><path d=\"M11 18 H25 M13 13 H23 M13 23 H23\" stroke=\"#fbbf24\" stroke-width=\"1\" opacity=\"0.85\"/><rect x=\"15\" y=\"26\" width=\"6\" height=\"3\" rx=\"1\" fill=\"#fbbf24\"/><path d=\"M18 29 v4\" stroke=\"#fbbf24\" stroke-width=\"1.4\"/></svg>";
   var win = document.querySelector('.m3h-win');
   if (win) {
     var layer = el('div', 'tt03-layer');
-    layer.appendChild(el('div', 'tt03-wire', wireSvg()));
-    ['tt03-dl-1', 'tt03-dl-2', 'tt03-dl-3'].forEach(function (c) {
-      var im = el('img', 'tt03-dl ' + c); im.src = '/tet/img/denlong.webp?v=1'; im.alt = '';
-      layer.appendChild(im);
-    });
-    layer.appendChild(el('div', 'tt03-glow-bot'));
-    layer.appendChild(el('div', 'tt03-hny', 'Happy New Year 2027'));
+    layer.appendChild(el('div', 'tt03-motif', MOTIF_SVG));
+    layer.appendChild(el('div', 'tt03-hny', 'Chúc Mừng Năm Mới 2027'));
     win.appendChild(layer);
   }
-  var tIcon = el('span', 'tt03-title-dl', miniLanternSvg('ttl'));
+  var tIcon = el('span', 'tt03-title-ic', MINI_SVG);
   function decTitle() {
     var ct = document.getElementById('cat-title');
     if (ct && tIcon.parentNode !== ct) ct.prepend(tIcon);
   }
   decTitle();
   var ct = document.getElementById('cat-title');
-  if (ct && typeof MutationObserver !== 'undefined') new MutationObserver(decTitle).observe(ct, { childList: true });
+  if (ct && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(decTitle).observe(ct, { childList: true });
+  }
   function decCards() {
-    document.querySelectorAll('#grid > article').forEach(function (card, i) {
+    document.querySelectorAll('#grid > article').forEach(function (card) {
       if (card.dataset.tt03) return;
       card.dataset.tt03 = '1';
-      card.appendChild(el('div', 'tt03-card-dl', miniLanternSvg('c' + i)));
+      card.appendChild(el('div', 'tt03-card-ic', MINI_SVG));
     });
   }
   decCards();
   var g = document.getElementById('grid');
-  if (g && typeof MutationObserver !== 'undefined') new MutationObserver(decCards).observe(g, { childList: true });
+  if (g && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(decCards).observe(g, { childList: true });
+  }
 })();

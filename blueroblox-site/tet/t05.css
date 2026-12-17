@@ -1,101 +1,83 @@
-/* t05: Dê Vàng Đinh Mùi 2027 */
-html.tt05 { --tet-petal: mai; }
+/* t05: Tranh Đông Hồ (Cổ truyền) */
+html.tt05{ --tet-petal: mai; }
 
-html.tt05 .m3h-win {
-  background: linear-gradient(170deg, #0c4a8a 0%, #1d79d2 52%, #7dd3fc 88%, #fef3c7 100%) !important;
+html.tt05 .m3h-win,
+html.tt05[data-theme] .m3h-win {
+  background: linear-gradient(160deg, #9a3412 0%, #c2410c 60%, #ea580c 140%) !important;
   box-shadow:
-    0 22px 46px -16px rgba(14, 116, 210, 0.44),
-    inset 0 0 0 2.5px #f5b400,
-    inset 0 0 0 5px rgba(200, 16, 46, 0.55) !important;
+    0 22px 46px -16px rgba(124, 45, 18, 0.45),
+    inset 0 0 0 2.5px #fde68a,
+    inset 0 0 0 5px rgba(124, 45, 18, 0.42) !important;
 }
-html.tt05 .m3h-win .hsc { opacity: 0.24; }
+html.tt05 .m3h-win .hsc { opacity: 0.14; }
 
 .tt05-layer {
   position: absolute; inset: 0; z-index: 1; border-radius: inherit;
   pointer-events: none; overflow: hidden;
-  background: radial-gradient(circle at 84% 72%, rgba(254, 240, 138, 0.42), transparent 38%);
 }
-.tt05-mai {
-  position: absolute; top: -4px; left: -8px; width: 230px; height: auto; z-index: 2;
-  transform-origin: 10% 14%;
-  filter: drop-shadow(0 5px 10px rgba(120, 53, 15, 0.28));
-  animation: tt05-mai-sway 5.8s ease-in-out infinite;
+.tt05-motif {
+  position: absolute; left: 0; right: 0; bottom: 2px; height: 134px; z-index: 2;
+  pointer-events: none; opacity: 0.94;
+  filter: drop-shadow(0 4px 10px rgba(124, 45, 18, 0.28));
+  animation: tt05-float 6.4s ease-in-out infinite;
 }
-.tt05-num {
-  position: absolute; left: 50%; top: 8px; transform: translateX(-50%);
-  width: 175px; height: 74px; z-index: 2;
-  opacity: 0.96; filter: drop-shadow(0 5px 12px rgba(153, 27, 27, 0.38));
+.tt05-motif svg {
+  display: block; width: 100%; height: 100%;
 }
-.tt05-goat-box {
-  position: absolute; right: 8px; bottom: 4px; width: 132px; height: 158px; z-index: 3;
-}
-.tt05-goat {
-  position: absolute; left: 50%; bottom: 22px; width: 104px; height: auto;
-  transform: translateX(-50%);
-  filter: drop-shadow(0 8px 14px rgba(15, 23, 42, 0.34));
-  animation: tt05-hop 2.8s ease-in-out infinite;
-}
-.tt05-cloud {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 48px; z-index: 2;
-}
-.tt05-sp { position: absolute; z-index: 2; animation: tt05-twk 2.6s ease-in-out var(--dl, 0s) infinite; }
 .tt05-hny {
-  position: absolute; left: 22px; bottom: 16px; z-index: 4;
+  position: absolute; left: 20px; top: 14px; z-index: 4;
   pointer-events: none; white-space: nowrap;
   display: inline-flex; align-items: center; gap: 7px;
-  padding: 6px 18px; border-radius: 999px;
-  background: linear-gradient(180deg, #ffffff 0%, #fef3c7 100%);
-  border: 2px solid #c8102e;
-  box-shadow: 0 6px 16px rgba(120, 53, 15, 0.3), 0 0 0 3px rgba(245, 180, 0, 0.55);
-  font: 800 14px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
-  letter-spacing: 0.3px; color: #b91c1c;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+  padding: 5px 14px; border-radius: 8px;
+  background: linear-gradient(135deg, rgba(154, 52, 18, 0.88) 0%, rgba(124, 45, 18, 0.92) 100%);
+  border: 1.8px solid #fde68a;
+  box-shadow: 0 5px 14px rgba(124, 45, 18, 0.38), inset 0 0 0 1px rgba(253, 230, 138, 0.25);
+  font: 800 13.5px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
+  letter-spacing: 0.3px; color: #fde68a;
+  text-shadow: 0 1px 2px rgba(124, 45, 18, 0.92);
+  animation: tt05-glow 4.2s ease-in-out infinite;
 }
-.tt05-hny::before {
-  content: "★"; font-size: 12px; color: #d97706; line-height: 1;
+.tt05-hny::before, .tt05-hny::after {
+  content: ""; width: 7px; height: 7px; border-radius: 2px;
+  background: #ea580c; border: 1.5px solid #fde68a;
+  transform: rotate(45deg); flex-shrink: 0;
 }
 
 html.tt05 #shop .bar { position: relative; z-index: 3; }
-.tt05-title-27 {
-  display: inline-flex; width: 42px; height: 24px; margin-right: 7px;
-  vertical-align: -5px; pointer-events: none;
+.tt05-title-ic {
+  display: inline-flex; width: 26px; height: 26px; margin-right: 7px;
+  vertical-align: -6px; pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(124, 45, 18, 0.28));
 }
 html.tt05 #grid > article {
-  box-shadow: inset 0 0 0 1.5px rgba(245, 180, 0, 0.6), 0 14px 28px -16px rgba(180, 83, 9, 0.26) !important;
+  box-shadow: inset 0 0 0 1.5px rgba(234, 88, 12, 0.52), 0 14px 28px -16px rgba(124, 45, 18, 0.28) !important;
 }
 html.tt05 #grid > article .thumb { position: relative; z-index: 5; }
 html.tt05 #grid > article span.hot { z-index: 6 !important; }
-.tt05-card-b {
-  position: absolute; top: 6px; right: 7px; width: 32px; height: 32px;
+.tt05-card-ic {
+  position: absolute; top: 6px; right: 7px; width: 28px; height: 28px;
   z-index: 4; pointer-events: none;
-  filter: drop-shadow(0 2px 5px rgba(180, 83, 9, 0.35));
+  filter: drop-shadow(0 2px 5px rgba(124, 45, 18, 0.35));
 }
 
-@keyframes tt05-mai-sway {
-  0%, 100% { transform: scaleY(-1) rotate(-3deg); }
-  50% { transform: scaleY(-1) rotate(3deg); }
+@keyframes tt05-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
 }
-@keyframes tt05-hop {
-  0%, 100% { transform: translateX(-50%) translateY(0) rotate(-2deg); }
-  50% { transform: translateX(-50%) translateY(-9px) rotate(2deg); }
-}
-@keyframes tt05-twk {
-  0%, 100% { opacity: 0.3; transform: scale(0.75); }
-  50% { opacity: 1; transform: scale(1.15); }
+@keyframes tt05-glow {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(253, 230, 138, 0)); }
+  50% { filter: drop-shadow(0 0 6px rgba(253, 230, 138, 0.45)); }
 }
 @media (max-width: 600px) {
-  .tt05-mai { width: 122px; left: -6px; top: -4px; }
-  .tt05-num { width: 120px; height: 50px; top: 4px; }
-  .tt05-goat-box { width: 84px; height: 104px; right: 4px; bottom: 2px; }
-  .tt05-goat { width: 64px; bottom: 14px; }
-  .tt05-cloud { height: 28px; }
+  .tt05-motif { left: 0; right: 0; bottom: 0; height: 72px; }
   .tt05-hny {
-    left: 10px; bottom: 3px; padding: 3px 10px; gap: 4px;
-    border-width: 1.5px; box-shadow: 0 3px 8px rgba(120, 53, 15, 0.25), 0 0 0 2px rgba(245, 180, 0, 0.5);
-    font-size: 12px; line-height: 1.15;
+    left: 50%; top: 3px; transform: translateX(-50%);
+    padding: 3px 10px; gap: 5px; border-width: 1.5px;
+    font-size: 12px; line-height: 1.15; letter-spacing: 0.15px;
   }
-  .tt05-hny::before { font-size: 10px; }
-  .tt05-card-b { width: 24px; height: 24px; top: 4px; right: 4px; }
+  .tt05-hny::before, .tt05-hny::after { width: 5px; height: 5px; }
+  .tt05-title-ic { width: 22px; height: 22px; margin-right: 5px; vertical-align: -5px; }
+  .tt05-card-ic { width: 22px; height: 22px; top: 4px; right: 4px; }
 }
 html.lite .tt05-layer *, html.tet-calm .tt05-layer * { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {

@@ -1,88 +1,83 @@
-/* t07: Câu Đối Đỏ Thư Pháp */
-html.tt07 { --tet-petal: mai; }
+/* t07: Bánh Chưng Xanh (Cổ truyền) */
+html.tt07{ --tet-petal: mix; }
 
-html.tt07 .m3h-win {
-  background: linear-gradient(180deg, #103b7a 0%, #1d64c8 56%, #7f1d1d 100%) !important;
+html.tt07 .m3h-win,
+html.tt07[data-theme] .m3h-win {
+  background: linear-gradient(160deg, #14532d 0%, #15803d 60%, #22c55e 140%) !important;
   box-shadow:
-    0 22px 48px -16px rgba(153, 27, 27, 0.44),
-    inset 0 0 0 2.5px #d97706,
-    inset 0 0 0 5px rgba(254, 240, 138, 0.6) !important;
+    0 22px 46px -16px rgba(5, 46, 22, 0.45),
+    inset 0 0 0 2.5px #fbbf24,
+    inset 0 0 0 5px rgba(5, 46, 22, 0.42) !important;
 }
-html.tt07 .m3h-win .hsc { opacity: 0.18; }
+html.tt07 .m3h-win .hsc { opacity: 0.14; }
 
 .tt07-layer {
   position: absolute; inset: 0; z-index: 1; border-radius: inherit;
   pointer-events: none; overflow: hidden;
 }
-.tt07-scroll {
-  position: absolute; top: 14px; bottom: 14px; width: 64px; z-index: 3;
-  filter: drop-shadow(0 6px 12px rgba(69, 10, 10, 0.45));
-  transform-origin: 50% 0%;
-  animation: tt07-sway 5.4s ease-in-out var(--dl, 0s) infinite;
+.tt07-motif {
+  position: absolute; left: 0; right: 0; bottom: 2px; height: 134px; z-index: 2;
+  pointer-events: none; opacity: 0.94;
+  filter: drop-shadow(0 4px 10px rgba(5, 46, 22, 0.28));
+  animation: tt07-float 6.4s ease-in-out infinite;
 }
-.tt07-scroll-l { left: 10px; --dl: 0s; }
-.tt07-scroll-r { right: 10px; --dl: -1.8s; }
-.tt07-phuc {
-  position: absolute; left: 50%; top: 8px; transform: translateX(-50%);
-  width: 64px; height: 64px; z-index: 3;
-  filter: drop-shadow(0 5px 10px rgba(127, 29, 29, 0.48));
-}
-.tt07-mai {
-  position: absolute; bottom: -16px; left: 66px; width: 170px; height: auto; z-index: 2;
-  opacity: 0.92; filter: drop-shadow(0 4px 8px rgba(120, 53, 15, 0.3));
+.tt07-motif svg {
+  display: block; width: 100%; height: 100%;
 }
 .tt07-hny {
-  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
-  z-index: 4; pointer-events: none; white-space: nowrap;
-  display: inline-flex; align-items: center;
-  padding: 5px 18px; border-radius: 3px;
-  background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
-  border: 2px solid #fbbf24;
-  box-shadow: 0 5px 14px rgba(69, 10, 10, 0.48), inset 0 0 0 2px rgba(253, 230, 138, 0.35);
-  font: 800 14px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
-  letter-spacing: 0.4px; color: #fef08a;
-  text-shadow: 0 1px 2px rgba(69, 10, 10, 0.9);
+  position: absolute; left: 20px; top: 14px; z-index: 4;
+  pointer-events: none; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 14px; border-radius: 8px;
+  background: linear-gradient(135deg, rgba(20, 83, 45, 0.88) 0%, rgba(5, 46, 22, 0.92) 100%);
+  border: 1.8px solid #fbbf24;
+  box-shadow: 0 5px 14px rgba(5, 46, 22, 0.38), inset 0 0 0 1px rgba(251, 191, 36, 0.25);
+  font: 800 13.5px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
+  letter-spacing: 0.3px; color: #fbbf24;
+  text-shadow: 0 1px 2px rgba(5, 46, 22, 0.92);
+  animation: tt07-glow 4.2s ease-in-out infinite;
 }
 .tt07-hny::before, .tt07-hny::after {
-  content: ""; position: absolute; top: -4px; bottom: -4px; width: 7px; border-radius: 3px;
-  background: linear-gradient(180deg, #b45309, #78350f 55%, #451a03);
-  border: 1.2px solid #f5b400;
+  content: ""; width: 7px; height: 7px; border-radius: 2px;
+  background: #22c55e; border: 1.5px solid #fbbf24;
+  transform: rotate(45deg); flex-shrink: 0;
 }
-.tt07-hny::before { left: -7px; }
-.tt07-hny::after { right: -7px; }
 
 html.tt07 #shop .bar { position: relative; z-index: 3; }
-.tt07-title-ph {
-  display: inline-flex; width: 28px; height: 28px; margin-right: 7px;
+.tt07-title-ic {
+  display: inline-flex; width: 26px; height: 26px; margin-right: 7px;
   vertical-align: -6px; pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(5, 46, 22, 0.28));
 }
 html.tt07 #grid > article {
-  box-shadow: inset 0 0 0 1.5px rgba(200, 16, 46, 0.42), 0 14px 28px -16px rgba(153, 27, 27, 0.28) !important;
+  box-shadow: inset 0 0 0 1.5px rgba(34, 197, 94, 0.52), 0 14px 28px -16px rgba(5, 46, 22, 0.28) !important;
 }
 html.tt07 #grid > article .thumb { position: relative; z-index: 5; }
 html.tt07 #grid > article span.hot { z-index: 6 !important; }
-.tt07-card-ph {
-  position: absolute; top: 5px; right: 6px; width: 30px; height: 30px;
+.tt07-card-ic {
+  position: absolute; top: 6px; right: 7px; width: 28px; height: 28px;
   z-index: 4; pointer-events: none;
-  filter: drop-shadow(0 2px 5px rgba(127, 29, 29, 0.35));
+  filter: drop-shadow(0 2px 5px rgba(5, 46, 22, 0.35));
 }
 
-@keyframes tt07-sway {
-  0%, 100% { transform: rotate(-1.6deg); }
-  50% { transform: rotate(1.6deg); }
+@keyframes tt07-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes tt07-glow {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(251, 191, 36, 0)); }
+  50% { filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.45)); }
 }
 @media (max-width: 600px) {
-  .tt07-scroll { display: none !important; }
-  .tt07-phuc { width: 44px; height: 44px; top: 2px; }
-  .tt07-mai { width: 118px; left: -12px; bottom: -8px; }
+  .tt07-motif { left: 0; right: 0; bottom: 0; height: 72px; }
   .tt07-hny {
-    bottom: 3px; padding: 3px 12px; border-width: 1.5px;
-    font-size: 12px; line-height: 1.15; letter-spacing: 0.2px;
+    left: 50%; top: 3px; transform: translateX(-50%);
+    padding: 3px 10px; gap: 5px; border-width: 1.5px;
+    font-size: 12px; line-height: 1.15; letter-spacing: 0.15px;
   }
-  .tt07-hny::before, .tt07-hny::after { width: 5px; top: -3px; bottom: -3px; }
-  .tt07-hny::before { left: -5px; }
-  .tt07-hny::after { right: -5px; }
-  .tt07-card-ph { width: 24px; height: 24px; top: 4px; right: 4px; }
+  .tt07-hny::before, .tt07-hny::after { width: 5px; height: 5px; }
+  .tt07-title-ic { width: 22px; height: 22px; margin-right: 5px; vertical-align: -5px; }
+  .tt07-card-ic { width: 22px; height: 22px; top: 4px; right: 4px; }
 }
 html.lite .tt07-layer *, html.tet-calm .tt07-layer * { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {

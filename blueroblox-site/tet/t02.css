@@ -1,92 +1,83 @@
-/* t02: Đào Phố Cổ Hà Nội */
-html.tt02 { --tet-petal: dao; }
+/* t02: Đào Thắm Xứ Bắc (Cổ truyền) */
+html.tt02{ --tet-petal: dao; }
 
-html.tt02 .m3h-win {
-  background: linear-gradient(180deg, #164e8c 0%, #3b82f6 44%, #f9a8d4 82%, #fde2e4 100%) !important;
+html.tt02 .m3h-win,
+html.tt02[data-theme] .m3h-win {
+  background: linear-gradient(160deg, #9d174d 0%, #be185d 60%, #f472b6 140%) !important;
   box-shadow:
-    0 22px 46px -16px rgba(190, 24, 93, 0.34),
-    inset 0 0 0 2.5px #e11d48,
-    inset 0 0 0 5px rgba(251, 207, 232, 0.72) !important;
+    0 22px 46px -16px rgba(131, 24, 67, 0.45),
+    inset 0 0 0 2.5px #fde047,
+    inset 0 0 0 5px rgba(131, 24, 67, 0.42) !important;
 }
-html.tt02 .m3h-win .hsc { opacity: 0.2; }
+html.tt02 .m3h-win .hsc { opacity: 0.14; }
 
 .tt02-layer {
   position: absolute; inset: 0; z-index: 1; border-radius: inherit;
   pointer-events: none; overflow: hidden;
-  background: radial-gradient(circle at 84% 16%, rgba(251, 207, 232, 0.36), transparent 44%);
 }
-.tt02-dao {
-  position: absolute; top: -2px; right: -6px; width: 265px; height: auto; z-index: 3;
-  transform-origin: 92% 14%; pointer-events: none;
-  filter: drop-shadow(0 6px 12px rgba(131, 24, 67, 0.26));
-  animation: tt02-sway 6s ease-in-out infinite;
+.tt02-motif {
+  position: absolute; top: 2px; left: 0; right: 0; height: 142px; z-index: 2;
+  pointer-events: none; opacity: 0.94;
+  filter: drop-shadow(0 4px 10px rgba(131, 24, 67, 0.28));
+  animation: tt02-float 6.4s ease-in-out infinite;
 }
-.tt02-roofs {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 112px; z-index: 2;
-  pointer-events: none;
-  filter: drop-shadow(0 -3px 10px rgba(127, 29, 29, 0.25));
+.tt02-motif svg {
+  display: block; width: 100%; height: 100%;
 }
-.tt02-lan { transform-box: fill-box; transform-origin: 50% 0%; animation: tt02-swing 3.4s ease-in-out var(--dl, 0s) infinite; }
 .tt02-hny {
-  position: absolute; left: 22px; top: 14px; z-index: 4;
+  position: absolute; left: 20px; top: 14px; z-index: 4;
   pointer-events: none; white-space: nowrap;
   display: inline-flex; align-items: center; gap: 7px;
-  padding: 6px 16px; border-radius: 6px;
-  background: linear-gradient(180deg, #991b1b 0%, #6b1414 100%);
-  border: 2px solid #f59e0b;
-  box-shadow: 0 5px 14px rgba(69, 10, 10, 0.45), inset 0 0 0 2px rgba(251, 207, 232, 0.42);
-  font: 800 14px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
-  letter-spacing: 0.3px; color: #fef3c7;
-  text-shadow: 0 1px 3px rgba(69, 10, 10, 0.9);
-  transform-origin: 50% -12px;
-  animation: tt02-plaque 5.2s ease-in-out infinite;
+  padding: 5px 14px; border-radius: 8px;
+  background: linear-gradient(135deg, rgba(157, 23, 77, 0.88) 0%, rgba(131, 24, 67, 0.92) 100%);
+  border: 1.8px solid #fde047;
+  box-shadow: 0 5px 14px rgba(131, 24, 67, 0.38), inset 0 0 0 1px rgba(253, 224, 71, 0.25);
+  font: 800 13.5px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
+  letter-spacing: 0.3px; color: #fde047;
+  text-shadow: 0 1px 2px rgba(131, 24, 67, 0.92);
+  animation: tt02-glow 4.2s ease-in-out infinite;
 }
 .tt02-hny::before, .tt02-hny::after {
-  content: ""; width: 7px; height: 7px; border-radius: 50%;
-  background: radial-gradient(circle, #fdf2f8 20%, #f472b6 75%, #be185d 100%);
-  box-shadow: 0 0 0 1.5px #fde68a; flex-shrink: 0;
+  content: ""; width: 7px; height: 7px; border-radius: 2px;
+  background: #f472b6; border: 1.5px solid #fde047;
+  transform: rotate(45deg); flex-shrink: 0;
 }
 
 html.tt02 #shop .bar { position: relative; z-index: 3; }
-.tt02-title-dao {
-  display: inline-flex; width: 28px; height: 28px; margin-right: 7px;
-  vertical-align: -5px; pointer-events: none;
+.tt02-title-ic {
+  display: inline-flex; width: 26px; height: 26px; margin-right: 7px;
+  vertical-align: -6px; pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(131, 24, 67, 0.28));
 }
 html.tt02 #grid > article {
-  border-top: 3px solid #f472b6 !important;
-  box-shadow: 0 14px 28px -16px rgba(219, 39, 119, 0.26) !important;
+  box-shadow: inset 0 0 0 1.5px rgba(244, 114, 182, 0.52), 0 14px 28px -16px rgba(131, 24, 67, 0.28) !important;
 }
 html.tt02 #grid > article .thumb { position: relative; z-index: 5; }
 html.tt02 #grid > article span.hot { z-index: 6 !important; }
-.tt02-card-dao {
-  position: absolute; top: 6px; right: 7px; width: 30px; height: 30px;
+.tt02-card-ic {
+  position: absolute; top: 6px; right: 7px; width: 28px; height: 28px;
   z-index: 4; pointer-events: none;
-  filter: drop-shadow(0 2px 5px rgba(190, 24, 93, 0.3));
+  filter: drop-shadow(0 2px 5px rgba(131, 24, 67, 0.35));
 }
 
-@keyframes tt02-sway {
-  0%, 100% { transform: scale(-1, -1) rotate(-3deg); }
-  50% { transform: scale(-1, -1) rotate(3.5deg); }
+@keyframes tt02-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
 }
-@keyframes tt02-swing {
-  0%, 100% { transform: rotate(-6deg); }
-  50% { transform: rotate(6deg); }
-}
-@keyframes tt02-plaque {
-  0%, 100% { transform: rotate(-1.2deg); }
-  50% { transform: rotate(1.2deg); }
+@keyframes tt02-glow {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(253, 224, 71, 0)); }
+  50% { filter: drop-shadow(0 0 6px rgba(253, 224, 71, 0.45)); }
 }
 @media (max-width: 600px) {
-  .tt02-dao { width: 160px; right: -18px; top: -10px; }
-  .tt02-roofs { height: 68px; }
+  .tt02-motif { top: 0; left: 0; right: 0; height: 82px; }
   .tt02-hny {
     left: 50%; top: 3px; transform: translateX(-50%);
-    animation: none;
-    padding: 3px 11px; gap: 5px; border-width: 1.5px;
-    font-size: 12px; line-height: 1.15;
+    padding: 3px 10px; gap: 5px; border-width: 1.5px;
+    font-size: 12px; line-height: 1.15; letter-spacing: 0.15px;
   }
   .tt02-hny::before, .tt02-hny::after { width: 5px; height: 5px; }
-  .tt02-card-dao { width: 24px; height: 24px; top: 4px; right: 4px; }
+  .tt02-title-ic { width: 22px; height: 22px; margin-right: 5px; vertical-align: -5px; }
+  .tt02-card-ic { width: 22px; height: 22px; top: 4px; right: 4px; }
 }
 html.lite .tt02-layer *, html.tet-calm .tt02-layer * { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {

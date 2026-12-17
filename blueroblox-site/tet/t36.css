@@ -1,0 +1,85 @@
+/* t36: Lồng Đèn Kéo Quân (Ấm cúng) */
+html.tt36{ --tet-petal: mai; }
+
+html.tt36 .m3h-win,
+html.tt36[data-theme] .m3h-win {
+  background: linear-gradient(160deg, #7c2d12 0%, #b91c1c 60%, #ef4444 140%) !important;
+  box-shadow:
+    0 22px 46px -16px rgba(67, 20, 7, 0.45),
+    inset 0 0 0 2.5px #fde047,
+    inset 0 0 0 5px rgba(67, 20, 7, 0.42) !important;
+}
+html.tt36 .m3h-win .hsc { opacity: 0.14; }
+
+.tt36-layer {
+  position: absolute; inset: 0; z-index: 1; border-radius: inherit;
+  pointer-events: none; overflow: hidden;
+}
+.tt36-motif {
+  position: absolute; top: 0; right: 14px; width: 230px; height: 134px; z-index: 2;
+  pointer-events: none; opacity: 0.94;
+  filter: drop-shadow(0 4px 10px rgba(67, 20, 7, 0.28));
+  animation: tt36-float 6.4s ease-in-out infinite;
+}
+.tt36-motif svg {
+  display: block; width: 100%; height: 100%;
+}
+.tt36-hny {
+  position: absolute; left: 20px; top: 14px; z-index: 4;
+  pointer-events: none; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 14px; border-radius: 8px;
+  background: linear-gradient(135deg, rgba(124, 45, 18, 0.88) 0%, rgba(67, 20, 7, 0.92) 100%);
+  border: 1.8px solid #fde047;
+  box-shadow: 0 5px 14px rgba(67, 20, 7, 0.38), inset 0 0 0 1px rgba(253, 224, 71, 0.25);
+  font: 800 13.5px/1.2 'Be Vietnam Pro', system-ui, sans-serif;
+  letter-spacing: 0.3px; color: #fde047;
+  text-shadow: 0 1px 2px rgba(67, 20, 7, 0.92);
+  animation: tt36-glow 4.2s ease-in-out infinite;
+}
+.tt36-hny::before, .tt36-hny::after {
+  content: ""; width: 7px; height: 7px; border-radius: 2px;
+  background: #ef4444; border: 1.5px solid #fde047;
+  transform: rotate(45deg); flex-shrink: 0;
+}
+
+html.tt36 #shop .bar { position: relative; z-index: 3; }
+.tt36-title-ic {
+  display: inline-flex; width: 26px; height: 26px; margin-right: 7px;
+  vertical-align: -6px; pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(67, 20, 7, 0.28));
+}
+html.tt36 #grid > article {
+  box-shadow: inset 0 0 0 1.5px rgba(239, 68, 68, 0.52), 0 14px 28px -16px rgba(67, 20, 7, 0.28) !important;
+}
+html.tt36 #grid > article .thumb { position: relative; z-index: 5; }
+html.tt36 #grid > article span.hot { z-index: 6 !important; }
+.tt36-card-ic {
+  position: absolute; top: 6px; right: 7px; width: 28px; height: 28px;
+  z-index: 4; pointer-events: none;
+  filter: drop-shadow(0 2px 5px rgba(67, 20, 7, 0.35));
+}
+
+@keyframes tt36-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes tt36-glow {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(253, 224, 71, 0)); }
+  50% { filter: drop-shadow(0 0 6px rgba(253, 224, 71, 0.45)); }
+}
+@media (max-width: 600px) {
+  .tt36-motif { top: 0; right: 2px; width: 124px; height: 74px; }
+  .tt36-hny {
+    left: 50%; top: 3px; transform: translateX(-50%);
+    padding: 3px 10px; gap: 5px; border-width: 1.5px;
+    font-size: 12px; line-height: 1.15; letter-spacing: 0.15px;
+  }
+  .tt36-hny::before, .tt36-hny::after { width: 5px; height: 5px; }
+  .tt36-title-ic { width: 22px; height: 22px; margin-right: 5px; vertical-align: -5px; }
+  .tt36-card-ic { width: 22px; height: 22px; top: 4px; right: 4px; }
+}
+html.lite .tt36-layer *, html.tet-calm .tt36-layer * { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .tt36-layer * { animation: none !important; transition: none !important; }
+}

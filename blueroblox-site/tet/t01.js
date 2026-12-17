@@ -1,7 +1,6 @@
 (function () {
   if (document.documentElement.classList.contains('tt01')) return;
   document.documentElement.classList.add('tt01');
-  var NS = 'http://www.w3.org/2000/svg';
   function el(tag, cls, html) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -9,72 +8,35 @@
     n.setAttribute('aria-hidden', 'true');
     return n;
   }
-  function maiSvg(uid) {
-    return '<svg viewBox="0 0 40 40" width="100%" height="100%" xmlns="' + NS + '"><defs>' +
-      '<radialGradient id="tt01-p-' + uid + '" cx="35%" cy="35%" r="70%"><stop offset="0%" stop-color="#fef9c3"/><stop offset="55%" stop-color="#facc15"/><stop offset="100%" stop-color="#d97706"/></radialGradient></defs>' +
-      '<g transform="translate(20,20)">' +
-      '<ellipse cx="0" cy="-9" rx="6.2" ry="8.2" fill="url(#tt01-p-' + uid + ')" stroke="#b45309" stroke-width="0.9"/>' +
-      '<ellipse cx="0" cy="-9" rx="6.2" ry="8.2" transform="rotate(72)" fill="url(#tt01-p-' + uid + ')" stroke="#b45309" stroke-width="0.9"/>' +
-      '<ellipse cx="0" cy="-9" rx="6.2" ry="8.2" transform="rotate(144)" fill="url(#tt01-p-' + uid + ')" stroke="#b45309" stroke-width="0.9"/>' +
-      '<ellipse cx="0" cy="-9" rx="6.2" ry="8.2" transform="rotate(216)" fill="url(#tt01-p-' + uid + ')" stroke="#b45309" stroke-width="0.9"/>' +
-      '<ellipse cx="0" cy="-9" rx="6.2" ry="8.2" transform="rotate(288)" fill="url(#tt01-p-' + uid + ')" stroke="#b45309" stroke-width="0.9"/>' +
-      '<circle cx="0" cy="0" r="4.2" fill="#dc2626" stroke="#fef08a" stroke-width="1"/>' +
-      '<circle cx="-1.5" cy="-1.5" r="1" fill="#fde047"/><circle cx="1.8" cy="-1" r="1" fill="#fde047"/><circle cx="0.2" cy="1.8" r="1" fill="#fde047"/>' +
-      '</g></svg>';
-  }
-  function cloudsSvg() {
-    var cloud = function (x, y, s, cls) {
-      return '<g class="' + cls + '" transform="translate(' + x + ',' + y + ') scale(' + s + ')">' +
-        '<path d="M12 40 C2 40 2 24 16 24 C18 10 38 6 48 16 C56 6 80 8 84 22 C98 20 104 38 90 40 Z" fill="url(#tt01-cg)" stroke="#fde68a" stroke-width="1.8"/>' +
-        '<path d="M24 32 C16 32 16 22 26 22 C32 22 33 29 28 30 M50 28 C44 20 56 14 64 22 C69 27 64 34 57 32 M78 33 C84 28 89 30 87 35" fill="none" stroke="#b45309" stroke-width="1.7" stroke-linecap="round"/>' +
-        '<path d="M10 35 C-2 36 -8 32 -14 36 M94 34 C106 34 112 30 118 35" fill="none" stroke="#fde047" stroke-width="1.8" stroke-linecap="round" opacity="0.85"/>' +
-        '</g>';
-    };
-    return '<svg viewBox="0 0 640 92" preserveAspectRatio="xMidYMax slice" width="100%" height="100%" xmlns="' + NS + '"><defs>' +
-      '<linearGradient id="tt01-cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fef9c3"/><stop offset="55%" stop-color="#f5b400"/><stop offset="100%" stop-color="#d97706"/></linearGradient></defs>' +
-      cloud(24, 24, 1.05, 'tt01-cl-a') + cloud(265, 34, 0.9, 'tt01-cl-b') + cloud(500, 20, 1.08, 'tt01-cl-c') + '</svg>';
-  }
-  function ribbonSvg() {
-    return '<svg viewBox="0 0 380 46" width="100%" height="100%" xmlns="' + NS + '"><defs>' +
-      '<linearGradient id="tt01-rb" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#e11d2e"/><stop offset="55%" stop-color="#c8102e"/><stop offset="100%" stop-color="#881337"/></linearGradient></defs>' +
-      '<path d="M22 10 L4 14 L14 23 L4 34 L26 34 Z" fill="#991b1b" stroke="#f5b400" stroke-width="1.3"/>' +
-      '<path d="M358 10 L376 14 L366 23 L376 34 L354 34 Z" fill="#991b1b" stroke="#f5b400" stroke-width="1.3"/>' +
-      '<rect x="22" y="6" width="336" height="32" rx="16" fill="url(#tt01-rb)" stroke="#f5b400" stroke-width="2.2"/>' +
-      '<rect x="27" y="10" width="326" height="24" rx="12" fill="none" stroke="#fde68a" stroke-width="0.9" stroke-dasharray="4 3" opacity="0.75"/>' +
-      '<text x="190" y="27.5" text-anchor="middle" font-family="Be Vietnam Pro, system-ui, sans-serif" font-size="16" font-weight="800" fill="#fef08a" stroke="#7f1d1d" stroke-width="1.6" paint-order="stroke">Chúc Mừng Năm Mới 2027</text></svg>';
-  }
+  var MOTIF_SVG = "<svg viewBox=\"0 0 300 150\" preserveAspectRatio=\"xMidYMid meet\" width=\"100%\" height=\"100%\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M30 150 Q70 90 130 70 Q210 48 290 40\" stroke=\"#78350f\" stroke-width=\"6\" fill=\"none\" stroke-linecap=\"round\"/><ellipse cx=\"143.3\" cy=\"70.0\" rx=\"8.7\" ry=\"6.4\" fill=\"#f59e0b\" transform=\"rotate(0 143.3 70.0)\"/><ellipse cx=\"134.1\" cy=\"82.6\" rx=\"8.7\" ry=\"6.4\" fill=\"#f59e0b\" transform=\"rotate(72 134.1 82.6)\"/><ellipse cx=\"119.2\" cy=\"77.8\" rx=\"8.7\" ry=\"6.4\" fill=\"#f59e0b\" transform=\"rotate(144 119.2 77.8)\"/><ellipse cx=\"119.2\" cy=\"62.2\" rx=\"8.7\" ry=\"6.4\" fill=\"#f59e0b\" transform=\"rotate(216 119.2 62.2)\"/><ellipse cx=\"134.1\" cy=\"57.4\" rx=\"8.7\" ry=\"6.4\" fill=\"#f59e0b\" transform=\"rotate(288 134.1 57.4)\"/><circle cx=\"130\" cy=\"70\" r=\"4.6\" fill=\"#fde047\"/><ellipse cx=\"201.4\" cy=\"56.0\" rx=\"7.4\" ry=\"5.5\" fill=\"#f59e0b\" transform=\"rotate(0 201.4 56.0)\"/><ellipse cx=\"193.5\" cy=\"66.8\" rx=\"7.4\" ry=\"5.5\" fill=\"#f59e0b\" transform=\"rotate(72 193.5 66.8)\"/><ellipse cx=\"180.8\" cy=\"62.7\" rx=\"7.4\" ry=\"5.5\" fill=\"#f59e0b\" transform=\"rotate(144 180.8 62.7)\"/><ellipse cx=\"180.8\" cy=\"49.3\" rx=\"7.4\" ry=\"5.5\" fill=\"#f59e0b\" transform=\"rotate(216 180.8 49.3)\"/><ellipse cx=\"193.5\" cy=\"45.2\" rx=\"7.4\" ry=\"5.5\" fill=\"#f59e0b\" transform=\"rotate(288 193.5 45.2)\"/><circle cx=\"190\" cy=\"56\" r=\"4.0\" fill=\"#fde047\"/><ellipse cx=\"264.2\" cy=\"46.0\" rx=\"9.3\" ry=\"6.9\" fill=\"#f59e0b\" transform=\"rotate(0 264.2 46.0)\"/><ellipse cx=\"254.4\" cy=\"59.6\" rx=\"9.3\" ry=\"6.9\" fill=\"#f59e0b\" transform=\"rotate(72 254.4 59.6)\"/><ellipse cx=\"238.5\" cy=\"54.4\" rx=\"9.3\" ry=\"6.9\" fill=\"#f59e0b\" transform=\"rotate(144 238.5 54.4)\"/><ellipse cx=\"238.5\" cy=\"37.6\" rx=\"9.3\" ry=\"6.9\" fill=\"#f59e0b\" transform=\"rotate(216 238.5 37.6)\"/><ellipse cx=\"254.4\" cy=\"32.4\" rx=\"9.3\" ry=\"6.9\" fill=\"#f59e0b\" transform=\"rotate(288 254.4 32.4)\"/><circle cx=\"250\" cy=\"46\" r=\"5.0\" fill=\"#fde047\"/><ellipse cx=\"105.5\" cy=\"92.0\" rx=\"6.8\" ry=\"5.1\" fill=\"#f59e0b\" transform=\"rotate(0 105.5 92.0)\"/><ellipse cx=\"98.2\" cy=\"101.9\" rx=\"6.8\" ry=\"5.1\" fill=\"#f59e0b\" transform=\"rotate(72 98.2 101.9)\"/><ellipse cx=\"86.5\" cy=\"98.1\" rx=\"6.8\" ry=\"5.1\" fill=\"#f59e0b\" transform=\"rotate(144 86.5 98.1)\"/><ellipse cx=\"86.5\" cy=\"85.9\" rx=\"6.8\" ry=\"5.1\" fill=\"#f59e0b\" transform=\"rotate(216 86.5 85.9)\"/><ellipse cx=\"98.2\" cy=\"82.1\" rx=\"6.8\" ry=\"5.1\" fill=\"#f59e0b\" transform=\"rotate(288 98.2 82.1)\"/><circle cx=\"95\" cy=\"92\" r=\"3.6\" fill=\"#fde047\"/><ellipse cx=\"239.5\" cy=\"78.0\" rx=\"6.2\" ry=\"4.6\" fill=\"#f59e0b\" transform=\"rotate(0 239.5 78.0)\"/><ellipse cx=\"232.9\" cy=\"87.0\" rx=\"6.2\" ry=\"4.6\" fill=\"#f59e0b\" transform=\"rotate(72 232.9 87.0)\"/><ellipse cx=\"222.3\" cy=\"83.6\" rx=\"6.2\" ry=\"4.6\" fill=\"#f59e0b\" transform=\"rotate(144 222.3 83.6)\"/><ellipse cx=\"222.3\" cy=\"72.4\" rx=\"6.2\" ry=\"4.6\" fill=\"#f59e0b\" transform=\"rotate(216 222.3 72.4)\"/><ellipse cx=\"232.9\" cy=\"69.0\" rx=\"6.2\" ry=\"4.6\" fill=\"#f59e0b\" transform=\"rotate(288 232.9 69.0)\"/><circle cx=\"230\" cy=\"78\" r=\"3.3\" fill=\"#fde047\"/><ellipse cx=\"297.4\" cy=\"40.0\" rx=\"8.1\" ry=\"6.0\" fill=\"#f59e0b\" transform=\"rotate(0 297.4 40.0)\"/><ellipse cx=\"288.8\" cy=\"51.7\" rx=\"8.1\" ry=\"6.0\" fill=\"#f59e0b\" transform=\"rotate(72 288.8 51.7)\"/><ellipse cx=\"275.0\" cy=\"47.3\" rx=\"8.1\" ry=\"6.0\" fill=\"#f59e0b\" transform=\"rotate(144 275.0 47.3)\"/><ellipse cx=\"275.0\" cy=\"32.7\" rx=\"8.1\" ry=\"6.0\" fill=\"#f59e0b\" transform=\"rotate(216 275.0 32.7)\"/><ellipse cx=\"288.8\" cy=\"28.3\" rx=\"8.1\" ry=\"6.0\" fill=\"#f59e0b\" transform=\"rotate(288 288.8 28.3)\"/><circle cx=\"285\" cy=\"40\" r=\"4.3\" fill=\"#fde047\"/></svg>";
+  var MINI_SVG = "<svg viewBox=\"0 0 36 36\" width=\"100%\" height=\"100%\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"18\" cy=\"18\" r=\"16\" fill=\"#7f1d1d\" stroke=\"#fde047\" stroke-width=\"1.6\"/><ellipse cx=\"24.4\" cy=\"18.0\" rx=\"4.4\" ry=\"3.3\" fill=\"#f59e0b\" transform=\"rotate(0 24.4 18.0)\"/><ellipse cx=\"20.0\" cy=\"24.1\" rx=\"4.4\" ry=\"3.3\" fill=\"#f59e0b\" transform=\"rotate(72 20.0 24.1)\"/><ellipse cx=\"12.8\" cy=\"21.8\" rx=\"4.4\" ry=\"3.3\" fill=\"#f59e0b\" transform=\"rotate(144 12.8 21.8)\"/><ellipse cx=\"12.8\" cy=\"14.2\" rx=\"4.4\" ry=\"3.3\" fill=\"#f59e0b\" transform=\"rotate(216 12.8 14.2)\"/><ellipse cx=\"20.0\" cy=\"11.9\" rx=\"4.4\" ry=\"3.3\" fill=\"#f59e0b\" transform=\"rotate(288 20.0 11.9)\"/><circle cx=\"18\" cy=\"18\" r=\"2.6\" fill=\"#fde047\"/></svg>";
   var win = document.querySelector('.m3h-win');
   if (win) {
     var layer = el('div', 'tt01-layer');
-    var ml = el('img', 'tt01-mai tt01-mai-l'); ml.src = '/tet/img/mai.webp?v=1'; ml.alt = '';
-    var mr = el('img', 'tt01-mai tt01-mai-r'); mr.src = '/tet/img/mai.webp?v=1'; mr.alt = '';
-    layer.appendChild(ml); layer.appendChild(mr);
-    layer.appendChild(el('div', 'tt01-clouds', cloudsSvg()));
-    layer.appendChild(el('div', 'tt01-ribbon', ribbonSvg()));
-    layer.appendChild(el('div', 'tt01-hny', 'Happy New Year 2027'));
-    [[8, 52, 12, -0.2], [91, 48, 12, -1.1], [15, 72, 9, -2.0], [85, 70, 9, -0.7]].forEach(function (p) {
-      var sp = el('div', 'tt01-sp', '<svg viewBox="-10 -10 20 20" width="' + p[2] + '" height="' + p[2] + '"><path d="M0-10 C1-3 3-1 10 0 C3 1 1 3 0 10 C-1 3-3 1-10 0 C-3-1-1-3 0-10Z" fill="#fef9c3"/></svg>');
-      sp.style.cssText = 'left:' + p[0] + '%;top:' + p[1] + '%;--dl:' + p[3] + 's';
-      layer.appendChild(sp);
-    });
+    layer.appendChild(el('div', 'tt01-motif', MOTIF_SVG));
+    layer.appendChild(el('div', 'tt01-hny', 'Chúc Mừng Năm Mới 2027'));
     win.appendChild(layer);
   }
-  var tIcon = el('span', 'tt01-title-mai', maiSvg('ttl'));
+  var tIcon = el('span', 'tt01-title-ic', MINI_SVG);
   function decTitle() {
     var ct = document.getElementById('cat-title');
     if (ct && tIcon.parentNode !== ct) ct.prepend(tIcon);
   }
   decTitle();
   var ct = document.getElementById('cat-title');
-  if (ct && typeof MutationObserver !== 'undefined') new MutationObserver(decTitle).observe(ct, { childList: true });
+  if (ct && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(decTitle).observe(ct, { childList: true });
+  }
   function decCards() {
-    document.querySelectorAll('#grid > article').forEach(function (card, i) {
+    document.querySelectorAll('#grid > article').forEach(function (card) {
       if (card.dataset.tt01) return;
       card.dataset.tt01 = '1';
-      card.appendChild(el('div', 'tt01-card-mai', maiSvg('c' + i)));
+      card.appendChild(el('div', 'tt01-card-ic', MINI_SVG));
     });
   }
   decCards();
   var g = document.getElementById('grid');
-  if (g && typeof MutationObserver !== 'undefined') new MutationObserver(decCards).observe(g, { childList: true });
+  if (g && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(decCards).observe(g, { childList: true });
+  }
 })();

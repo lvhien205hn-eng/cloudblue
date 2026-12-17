@@ -1,7 +1,6 @@
 (function () {
   if (document.documentElement.classList.contains('tt08')) return;
   document.documentElement.classList.add('tt08');
-  var NS = 'http://www.w3.org/2000/svg';
   function el(tag, cls, html) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -9,86 +8,35 @@
     n.setAttribute('aria-hidden', 'true');
     return n;
   }
-  function banhChung(uid, x, y, s) {
-    return '<g transform="translate(' + x + ',' + y + ') scale(' + s + ')">' +
-      '<rect x="2" y="4" width="44" height="44" rx="6" fill="rgba(0,0,0,0.22)"/>' +
-      '<rect x="0" y="0" width="44" height="44" rx="6" fill="url(#tt08-bc-' + uid + ')" stroke="#14532d" stroke-width="1.8"/>' +
-      '<path d="M4 12 L40 12 M4 32 L40 32 M12 4 L12 40 M32 4 L32 40" stroke="#fef3c7" stroke-width="3.2" opacity="0.9"/>' +
-      '<path d="M4 12 L40 12 M4 32 L40 32 M12 4 L12 40 M32 4 L32 40" stroke="#d97706" stroke-width="0.9" opacity="0.7"/>' +
-      '<rect x="5" y="5" width="12" height="4" rx="2" fill="#86efac" opacity="0.4"/>' +
-      '</g>';
-  }
-  function feastSvg() {
-    return '<svg viewBox="0 0 640 118" preserveAspectRatio="xMidYMax slice" width="100%" height="100%" xmlns="' + NS + '"><defs>' +
-      '<linearGradient id="tt08-cl" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#dc2626"/><stop offset="100%" stop-color="#7f1d1d"/></linearGradient>' +
-      '<linearGradient id="tt08-bc-m" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#22c55e"/><stop offset="55%" stop-color="#15803d"/><stop offset="100%" stop-color="#14532d"/></linearGradient>' +
-      '<radialGradient id="tt08-po" cx="35%" cy="30%" r="70%"><stop offset="0%" stop-color="#bef264"/><stop offset="65%" stop-color="#4d7c0f"/><stop offset="100%" stop-color="#365314"/></radialGradient>' +
-      '<pattern id="tt08-pat" width="24" height="16" patternUnits="userSpaceOnUse"><path d="M12 2 L22 8 L12 14 L2 8 Z" fill="none" stroke="#fbbf24" stroke-width="0.9" opacity="0.45"/></pattern></defs>' +
-      '<!-- Khan trai ban do vien vang -->' +
-      '<rect x="0" y="76" width="640" height="42" fill="url(#tt08-cl)"/>' +
-      '<rect x="0" y="76" width="640" height="42" fill="url(#tt08-pat)"/>' +
-      '<line x1="0" y1="77" x2="640" y2="77" stroke="#fbbf24" stroke-width="3"/>' +
-      '<line x1="0" y1="82" x2="640" y2="82" stroke="#fde68a" stroke-width="1" stroke-dasharray="5 4"/>' +
-      '<!-- Binh tra + chen gom ben trai -->' +
-      '<g transform="translate(32,36)">' +
-      '<path class="tt08-steam" style="--dl:-0.4s" d="M26 8 C22 2 30 -3 26 -8 M34 10 C30 4 38 -1 34 -6" fill="none" stroke="#fef9c3" stroke-width="1.8" stroke-linecap="round"/>' +
-      '<path d="M52 28 C64 26 66 44 52 46" fill="none" stroke="#fef3c7" stroke-width="4" stroke-linecap="round"/>' +
-      '<path d="M12 36 C2 32 0 24 8 20" fill="none" stroke="#fef3c7" stroke-width="4" stroke-linecap="round"/>' +
-      '<ellipse cx="32" cy="38" rx="22" ry="18" fill="#fef3c7" stroke="#b45309" stroke-width="1.6"/>' +
-      '<ellipse cx="32" cy="21" rx="12" ry="5" fill="#fde68a" stroke="#b45309" stroke-width="1.3"/>' +
-      '<circle cx="32" cy="15" r="3.5" fill="#dc2626"/>' +
-      '<circle cx="32" cy="39" r="6" fill="none" stroke="#dc2626" stroke-width="1.4"/>' +
-      '<rect x="68" y="42" width="16" height="13" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="1.3"/>' +
-      '<rect x="88" y="44" width="14" height="11" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="1.3"/>' +
-      '</g>' +
-      '<!-- 2 banh chung + mam ngu qua ben phai -->' +
-      banhChung('m', 430, 44, 1.05) + banhChung('m', 464, 52, 0.96) +
-      '<g transform="translate(520,30)">' +
-      '<!-- Mam go -->' +
-      '<ellipse cx="52" cy="64" rx="48" ry="11" fill="#78350f" stroke="#f5b400" stroke-width="1.8"/>' +
-      '<!-- Nai chuoi vang -->' +
-      '<path d="M14 58 C24 38 66 36 86 58 C72 48 32 48 14 58 Z" fill="#facc15" stroke="#b45309" stroke-width="1.2"/>' +
-      '<path d="M18 52 C32 32 70 30 88 52 C74 44 36 44 18 52 Z" fill="#fde047" stroke="#b45309" stroke-width="1.1"/>' +
-      '<!-- Buoi xanh -->' +
-      '<circle cx="52" cy="34" r="18" fill="url(#tt08-po)" stroke="#365314" stroke-width="1.3"/>' +
-      '<path d="M52 16 Q60 10 66 15 Q58 20 52 16 Z" fill="#22c55e"/>' +
-      '<!-- Quat cam + thanh long do -->' +
-      '<circle cx="28" cy="52" r="9.5" fill="#f97316" stroke="#c2410c" stroke-width="1.1"/>' +
-      '<circle cx="76" cy="50" r="10.5" fill="#e11d48" stroke="#881337" stroke-width="1.1"/>' +
-      '<circle cx="62" cy="56" r="8.5" fill="#fb923c" stroke="#c2410c" stroke-width="1"/>' +
-      '<circle cx="42" cy="57" r="8" fill="#f97316" stroke="#c2410c" stroke-width="1"/>' +
-      '</g></svg>';
-  }
-  function miniBcSvg(uid) {
-    return '<svg viewBox="0 0 48 48" width="100%" height="100%" xmlns="' + NS + '"><defs>' +
-      '<linearGradient id="tt08-bc-' + uid + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#22c55e"/><stop offset="100%" stop-color="#14532d"/></linearGradient></defs>' +
-      banhChung(uid, 2, 2, 1) + '</svg>';
-  }
+  var MOTIF_SVG = "<svg viewBox=\"0 0 300 150\" preserveAspectRatio=\"xMidYMid meet\" width=\"100%\" height=\"100%\" xmlns=\"http://www.w3.org/2000/svg\"><rect x=\"6\" y=\"70\" width=\"48\" height=\"64\" fill=\"#fb7185\" opacity=\"0.9\"/><path d=\"M0 70 L30 48 L60 70 Z\" fill=\"#4c0519\" opacity=\"0.8\"/><rect x=\"22\" y=\"96\" width=\"16\" height=\"38\" fill=\"#fcd34d\" opacity=\"0.7\"/><rect x=\"68\" y=\"70\" width=\"48\" height=\"64\" fill=\"#fcd34d\" opacity=\"0.9\"/><path d=\"M62 70 L92 48 L122 70 Z\" fill=\"#4c0519\" opacity=\"0.8\"/><rect x=\"84\" y=\"96\" width=\"16\" height=\"38\" fill=\"#fcd34d\" opacity=\"0.7\"/><rect x=\"130\" y=\"70\" width=\"48\" height=\"64\" fill=\"#be123c\" opacity=\"0.9\"/><path d=\"M124 70 L154 48 L184 70 Z\" fill=\"#4c0519\" opacity=\"0.8\"/><rect x=\"146\" y=\"96\" width=\"16\" height=\"38\" fill=\"#fcd34d\" opacity=\"0.7\"/><rect x=\"192\" y=\"70\" width=\"48\" height=\"64\" fill=\"#d97706\" opacity=\"0.9\"/><path d=\"M186 70 L216 48 L246 70 Z\" fill=\"#4c0519\" opacity=\"0.8\"/><rect x=\"208\" y=\"96\" width=\"16\" height=\"38\" fill=\"#fcd34d\" opacity=\"0.7\"/><rect x=\"254\" y=\"70\" width=\"48\" height=\"64\" fill=\"#fb7185\" opacity=\"0.9\"/><path d=\"M248 70 L278 48 L308 70 Z\" fill=\"#4c0519\" opacity=\"0.8\"/><rect x=\"270\" y=\"96\" width=\"16\" height=\"38\" fill=\"#fcd34d\" opacity=\"0.7\"/><ellipse cx=\"49.5\" cy=\"34.0\" rx=\"6.2\" ry=\"4.6\" fill=\"#fb7185\" transform=\"rotate(0 49.5 34.0)\"/><ellipse cx=\"42.9\" cy=\"43.0\" rx=\"6.2\" ry=\"4.6\" fill=\"#fb7185\" transform=\"rotate(72 42.9 43.0)\"/><ellipse cx=\"32.3\" cy=\"39.6\" rx=\"6.2\" ry=\"4.6\" fill=\"#fb7185\" transform=\"rotate(144 32.3 39.6)\"/><ellipse cx=\"32.3\" cy=\"28.4\" rx=\"6.2\" ry=\"4.6\" fill=\"#fb7185\" transform=\"rotate(216 32.3 28.4)\"/><ellipse cx=\"42.9\" cy=\"25.0\" rx=\"6.2\" ry=\"4.6\" fill=\"#fb7185\" transform=\"rotate(288 42.9 25.0)\"/><circle cx=\"40\" cy=\"34\" r=\"3.3\" fill=\"#fcd34d\"/><ellipse cx=\"161.4\" cy=\"26.0\" rx=\"7.4\" ry=\"5.5\" fill=\"#fb7185\" transform=\"rotate(0 161.4 26.0)\"/><ellipse cx=\"153.5\" cy=\"36.8\" rx=\"7.4\" ry=\"5.5\" fill=\"#fb7185\" transform=\"rotate(72 153.5 36.8)\"/><ellipse cx=\"140.8\" cy=\"32.7\" rx=\"7.4\" ry=\"5.5\" fill=\"#fb7185\" transform=\"rotate(144 140.8 32.7)\"/><ellipse cx=\"140.8\" cy=\"19.3\" rx=\"7.4\" ry=\"5.5\" fill=\"#fb7185\" transform=\"rotate(216 140.8 19.3)\"/><ellipse cx=\"153.5\" cy=\"15.2\" rx=\"7.4\" ry=\"5.5\" fill=\"#fb7185\" transform=\"rotate(288 153.5 15.2)\"/><circle cx=\"150\" cy=\"26\" r=\"4.0\" fill=\"#fcd34d\"/><ellipse cx=\"260.4\" cy=\"32.0\" rx=\"6.8\" ry=\"5.1\" fill=\"#fb7185\" transform=\"rotate(0 260.4 32.0)\"/><ellipse cx=\"253.2\" cy=\"41.9\" rx=\"6.8\" ry=\"5.1\" fill=\"#fb7185\" transform=\"rotate(72 253.2 41.9)\"/><ellipse cx=\"241.5\" cy=\"38.1\" rx=\"6.8\" ry=\"5.1\" fill=\"#fb7185\" transform=\"rotate(144 241.5 38.1)\"/><ellipse cx=\"241.5\" cy=\"25.9\" rx=\"6.8\" ry=\"5.1\" fill=\"#fb7185\" transform=\"rotate(216 241.5 25.9)\"/><ellipse cx=\"253.2\" cy=\"22.1\" rx=\"6.8\" ry=\"5.1\" fill=\"#fb7185\" transform=\"rotate(288 253.2 22.1)\"/><circle cx=\"250\" cy=\"32\" r=\"3.6\" fill=\"#fcd34d\"/></svg>";
+  var MINI_SVG = "<svg viewBox=\"0 0 36 36\" width=\"100%\" height=\"100%\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"18\" cy=\"18\" r=\"16\" fill=\"#9f1239\" stroke=\"#fcd34d\" stroke-width=\"1.6\"/><ellipse cx=\"24.4\" cy=\"18.0\" rx=\"4.4\" ry=\"3.3\" fill=\"#fb7185\" transform=\"rotate(0 24.4 18.0)\"/><ellipse cx=\"20.0\" cy=\"24.1\" rx=\"4.4\" ry=\"3.3\" fill=\"#fb7185\" transform=\"rotate(72 20.0 24.1)\"/><ellipse cx=\"12.8\" cy=\"21.8\" rx=\"4.4\" ry=\"3.3\" fill=\"#fb7185\" transform=\"rotate(144 12.8 21.8)\"/><ellipse cx=\"12.8\" cy=\"14.2\" rx=\"4.4\" ry=\"3.3\" fill=\"#fb7185\" transform=\"rotate(216 12.8 14.2)\"/><ellipse cx=\"20.0\" cy=\"11.9\" rx=\"4.4\" ry=\"3.3\" fill=\"#fb7185\" transform=\"rotate(288 20.0 11.9)\"/><circle cx=\"18\" cy=\"18\" r=\"2.6\" fill=\"#fcd34d\"/></svg>";
   var win = document.querySelector('.m3h-win');
   if (win) {
     var layer = el('div', 'tt08-layer');
-    var mai = el('img', 'tt08-mai'); mai.src = '/tet/img/mai.webp?v=1'; mai.alt = '';
-    layer.appendChild(mai);
-    layer.appendChild(el('div', 'tt08-hny', 'Happy New Year 2027'));
-    layer.appendChild(el('div', 'tt08-feast', feastSvg()));
+    layer.appendChild(el('div', 'tt08-motif', MOTIF_SVG));
+    layer.appendChild(el('div', 'tt08-hny', 'Chúc Mừng Năm Mới 2027'));
     win.appendChild(layer);
   }
-  var tIcon = el('span', 'tt08-title-bc', miniBcSvg('ttl'));
+  var tIcon = el('span', 'tt08-title-ic', MINI_SVG);
   function decTitle() {
     var ct = document.getElementById('cat-title');
     if (ct && tIcon.parentNode !== ct) ct.prepend(tIcon);
   }
   decTitle();
   var ct = document.getElementById('cat-title');
-  if (ct && typeof MutationObserver !== 'undefined') new MutationObserver(decTitle).observe(ct, { childList: true });
+  if (ct && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(decTitle).observe(ct, { childList: true });
+  }
   function decCards() {
-    document.querySelectorAll('#grid > article').forEach(function (card, i) {
+    document.querySelectorAll('#grid > article').forEach(function (card) {
       if (card.dataset.tt08) return;
       card.dataset.tt08 = '1';
-      card.appendChild(el('div', 'tt08-card-bc', miniBcSvg('c' + i)));
+      card.appendChild(el('div', 'tt08-card-ic', MINI_SVG));
     });
   }
   decCards();
   var g = document.getElementById('grid');
-  if (g && typeof MutationObserver !== 'undefined') new MutationObserver(decCards).observe(g, { childList: true });
+  if (g && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(decCards).observe(g, { childList: true });
+  }
 })();
