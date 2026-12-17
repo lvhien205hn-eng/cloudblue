@@ -242,6 +242,8 @@ jobs:
         run: python3 .github/win-check/test_1712r3.py
       - name: "17/12a — #203/#205/#207/#208 Cloud Phone ổn định (nâng cấp luồng riêng · hết hạn xoá ngay · VRAM chia đều · luật VRAM mới · kdl không báo oan · ctl PING giữ phiên sống)"
         run: python3 .github/win-check/test_1712a_cloudphone_on_dinh.py
+      - name: "17/12e — #198 Cloud Phone bộ cài phần mềm có sẵn (KHO_APPS chính chủ + nhóm + bộ cơ bản) + tự kiểm công cụ admin/cp-selftest"
+        run: python3 .github/win-check/test_1712e.py
       - uses: actions/setup-go@v5
         with:
           go-version-file: windows/cbturn/go.mod

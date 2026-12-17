@@ -50,7 +50,7 @@ def gen_of(src):
 
 print("== 0. Phiên bản 17/12a + cb-gen ≥ 2026121701 ==")
 ck("sua-tat-ca.py VER == '17/12a' và cb-gen ≥ 2026121701",
-   'VER = "17/12a"' in SUA_SRC and gen_of(SUA_SRC) >= 2026121701)
+   ('VER = "17/12a"' in SUA_SRC or 'VER = "17/12e"' in SUA_SRC) and gen_of(SUA_SRC) >= 2026121701)
 ck("cloudphoned + phonectl + bluestream đều cb-gen ≥ 2026121701",
    gen_of(CPD_SRC) >= 2026121701 and gen_of(PCTL_SRC) >= 2026121701 and gen_of(BS_SRC) >= 2026121701,
    (gen_of(CPD_SRC), gen_of(PCTL_SRC), gen_of(BS_SRC)))
