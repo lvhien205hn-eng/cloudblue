@@ -63,7 +63,7 @@ ck("2a. bluestream.py tắt ime & imewatch trên máy thật",
    'not (getattr(self, "phone", None) or {}).get("real"): wel["ime"] = 1' in bs_src
    and 'not (getattr(self, "phone", None) or {}).get("real") and jc.get("on", 1)' in bs_src)
 ck("2b. play.html (web-3.65+) tắt tự bật bàn phím khách trên máy thật",
-   ('const VER = "web-3.65"' in play_src or 'const VER = "web-3.66"' in play_src or 'const VER = "web-3.67"' in play_src or ('const VER = "web-3.68"' in play_src or 'const VER = "web-3.69"' in play_src or 'const VER = "web-3.70"' in play_src))
+   ('const VER = "web-3.65"' in play_src or 'const VER = "web-3.66"' in play_src or 'const VER = "web-3.67"' in play_src or ('const VER = "web-3.68"' in play_src or 'const VER = "web-3.69"' in play_src or 'const VER = "web-3.70"' in play_src or 'const VER = "web-3.71"' in play_src or 'const VER = "web-3.72"' in play_src))
    and "!P.real" in play_src
    and "imeWanted()" in play_src and "realCheck(id)" in play_src)
 ck("2c. ControlActivity.java ẩn nút ⌨️ nổi & tắt auto-IME trên máy thật",
@@ -201,7 +201,7 @@ for gp, local, mark, _svc in sua.FILES:
         if m.encode("utf-8") not in data:
             miss.append(f"must:{local}:{m}")
 ck("8. sua-tat-ca.py VER == '14/12l' · cb-gen >= 2026121412 · mọi FILES mark & MUST khớp 100%",
-   sua.VER in ("14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a") and sua.gen_of(sua_src.encode()) >= 2026121412 and len(miss) == 0, miss)
+   sua.VER in ("14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e") and sua.gen_of(sua_src.encode()) >= 2026121412 and len(miss) == 0, miss)
 
 # 9. Kiểm tra tĩnh & Playwright Web Admin (#169: + Ngày, Doanh thu bán thật v100 + v71 fallback)
 idx_src = rd("blueroblox-site", "index.html")

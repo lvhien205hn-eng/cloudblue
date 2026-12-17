@@ -4722,6 +4722,21 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
     <div class="acts"><button class="btn ghost" type="button" id="cpl-cancel">Huỷ</button><button class="btn danger" type="button" id="cpl-ok">Khoá máy</button></div>
   </div>
 </div>
+<!-- ADMIN: 🧪 TỰ KIỂM CÔNG CỤ CLOUD PHONE (17/12e · #198) -->
+<div class="modal" id="cpstdlg" hidden>
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="cpst-title" style="max-width:700px">
+    <h3 id="cpst-title">🧪 Kiểm công cụ Cloud Phone</h3>
+    <div class="hint" id="cpst-who"></div>
+    <div class="note" id="cpst-msg" style="margin:8px 0">Đang chuẩn bị…</div>
+    <div class="tbl" id="cpst-tblbox" style="max-height:360px;overflow:auto" hidden>
+      <table>
+        <thead><tr><th>Công cụ</th><th>KQ</th><th class="num">ms</th><th>Lý do / chi tiết</th></tr></thead>
+        <tbody id="cpst-tb"></tbody>
+      </table>
+    </div>
+    <div class="acts"><button class="btn ghost" type="button" id="cpst-rerun" hidden>🔄 Chạy lại</button><button class="btn ghost" type="button" id="cpst-close">Đóng</button></div>
+  </div>
+</div>
 <div class="modal" id="nrbdlg" hidden>
   <div class="dlg nrbdlg" role="dialog" aria-modal="true" aria-labelledby="nrb-title">
     <h3 id="nrb-title">⚡ Khởi động lại máy chủ</h3>
@@ -12383,7 +12398,7 @@ function renderCpaTbl() {
       <td>${cpaCustCell(p)}</td><td class="num">${p.ram}GB/${p.cpu}${+p.paid_ram > +p.ram || +p.paid_cpu > +p.cpu ? ` <span class="paidtag" title="Cấu hình khách đã mua — đang tạm hạ theo trần bản Android (SQL v49)">(mua ${Math.max(+p.paid_ram || 0, +p.ram)}/${Math.max(+p.paid_cpu || 0, +p.cpu)})</span>` : ""}${+p.disk_gb > 0 ? ` · 💾${+p.disk_gb}GB` : ""}${+p.pending_disk > 0 ? ` (→${+p.pending_disk})` : ""} · ${esc(p.res || "")} · ${p.fps || 30}fps</td>
       <td>${cpaStatus(p)}${+p.pending_renew_days > 0 ? `<div class="hint" style="color:var(--gold-hi)">⏳ chờ máy chủ cộng +${+p.pending_renew_days} ngày</div>` : ""}${lk ? `<div style="margin-top:4px"><span class="pill bad">🔒 Khoá ${p.locked_until ? "tới " + new Date(p.locked_until).toLocaleString("vi-VN") : "vĩnh viễn"}</span></div>${p.lock_reason ? `<div class="hint">${esc(p.lock_reason)}</div>` : ""}` : ""}${p.error ? `<div class="hint" style="color:var(--bad)">${esc(p.error)}</div>` : ""}</td>
       <td class="num">${exp}</td>
-      <td style="text-align:right;white-space:nowrap">${p.status === "active" ? `<a class="btn ghost sm" href="/play.html?id=${encodeURIComponent(p.id)}" target="_blank" rel="noopener" title="Mở bằng bản mới (đủ Tự động click 24/7, Tab cửa sổ, Proxy…)">▶ Điều khiển</a> <a class="btn ghost sm" href="/phone.html?id=${encodeURIComponent(p.id)}" target="_blank" rel="noopener" title="Bản công cụ mở rộng (GPS, Clone tab, Lỗi Google, Gán phím…)">🛠 Bản cũ</a> ` : ""}${lk
+      <td style="text-align:right;white-space:nowrap">${p.status === "active" ? `<a class="btn ghost sm" href="/play.html?id=${encodeURIComponent(p.id)}" target="_blank" rel="noopener" title="Mở bằng bản mới (đủ Tự động click 24/7, Tab cửa sổ, Proxy…)">▶ Điều khiển</a> <a class="btn ghost sm" href="/phone.html?id=${encodeURIComponent(p.id)}" target="_blank" rel="noopener" title="Bản công cụ mở rộng (GPS, Clone tab, Lỗi Google, Gán phím…)">🛠 Bản cũ</a> ${!p.real_device ? `<button class="btn ghost sm" type="button" data-cpst="${p.id}" title="Chạy tự kiểm công cụ Cloud Phone (chỉ đọc / tự hoàn tác)">🧪 Kiểm công cụ</button> ` : ""}` : ""}${lk
         ? `<button class="btn ghost sm" data-cpunlock="${p.id}">🔓 Mở khoá</button>` : `<button class="btn ghost sm" data-cplock="${p.id}">🔒 Khoá</button>`}
         ${["active", "expired"].includes(p.status) ? `<button class="btn ghost sm" data-cpdays="${p.id}" title="Cộng thêm ngày cho khách (không trừ tiền)">➕ Ngày</button>` : ""}
         <button class="btn danger sm" data-cparm="${p.id}">Xoá</button></td></tr>`;
@@ -12445,9 +12460,92 @@ $("cpa-count") && $("cpa-count").addEventListener("click", e => { const a = e.ta
 $("cpa-all") && ($("cpa-all").onchange = e => { CPA_VIEW.forEach(p => e.target.checked ? cpaSel.add(p.id) : cpaSel.delete(p.id)); renderCpaTbl(); });
 $("cpa-tbl") && ($("cpa-tbl").onchange = e => { const c = e.target.closest("[data-cpsel]"); if (!c) return; c.checked ? cpaSel.add(c.dataset.cpsel) : cpaSel.delete(c.dataset.cpsel); syncCpaSel(); });
 $("cpa-tbl") && ($("cpa-tbl").onclick = e => {
-  const rm = e.target.closest("[data-cparm]"), lk = e.target.closest("[data-cplock]"), ul = e.target.closest("[data-cpunlock]"), dy = e.target.closest("[data-cpdays]");
-  if (rm) cpaDelete([rm.dataset.cparm]); else if (lk) cpaLock([lk.dataset.cplock]); else if (ul) cpaUnlock([ul.dataset.cpunlock]); else if (dy) cpaAddDays([dy.dataset.cpdays]);
+  const rm = e.target.closest("[data-cparm]"), lk = e.target.closest("[data-cplock]"), ul = e.target.closest("[data-cpunlock]"), dy = e.target.closest("[data-cpdays]"), st = e.target.closest("[data-cpst]");
+  if (rm) cpaDelete([rm.dataset.cparm]); else if (lk) cpaLock([lk.dataset.cplock]); else if (ul) cpaUnlock([ul.dataset.cpunlock]); else if (dy) cpaAddDays([dy.dataset.cpdays]); else if (st) cpaRunSelftest(st.dataset.cpst, st);
 });
+/* ---- Admin: 🧪 TỰ KIỂM CÔNG CỤ CLOUD PHONE (17/12e · #198 · admin/cp-selftest) ---- */
+let CPST_CUR = null;
+function cpaSelftestBase(p) {
+  const nd = (typeof NODES !== "undefined" ? NODES : []).find(x => x.id === (p && p.node));
+  const nb = nd && typeof nrbNodeBase === "function" ? nrbNodeBase(nd) : "";
+  return nb || cpHost(p);
+}
+function cpaIsRented(p) {
+  if (!p || p.status !== "active" || p.test_pkg || !p.user_id) return false;
+  if (typeof profile !== "undefined" && profile && p.user_id === profile.id) return false;
+  const u = cpaUser(p.user_id);
+  if (u && String(u.role || "").toLowerCase() === "admin") return false;
+  if (p.expires_at && Date.parse(p.expires_at) <= Date.now()) return false;
+  return true;
+}
+function cpaRenderSelftest(rec) {
+  const items = Array.isArray(rec && rec.items) ? rec.items : [];
+  const sm = (rec && rec.summary) || {
+    ok: items.filter(x => x.ok === true).length,
+    fail: items.filter(x => x.ok === false).length,
+    na: items.filter(x => x.ok == null).length,
+  };
+  $("cpst-msg").innerHTML = `Kết quả: <b>✅ ${sm.ok}</b> · <b style="color:${sm.fail ? "var(--bad)" : "inherit"}">❌ ${sm.fail}</b> · <span>— ${sm.na}</span>`
+    + (rec && rec.node ? ` <span class="hint">· ${esc(rec.node)}</span>` : "");
+  show("cpst-tblbox", items.length > 0);
+  $("cpst-tb").innerHTML = items.map(x => {
+    const kq = x.ok === true ? '<span class="pill ok">✅ Đạt</span>'
+      : x.ok === false ? '<span class="pill bad">❌ Lỗi</span>'
+      : '<span class="pill">— Không áp dụng</span>';
+    return `<tr><td><code>${esc(x.tool || "")}</code></td><td>${kq}</td><td class="num">${Math.round(+x.ms || 0)}</td><td class="hint" style="white-space:normal">${esc(x.why || "")}</td></tr>`;
+  }).join("");
+}
+async function cpaRunSelftest(phoneId, btnEl) {
+  const p = CPA_ROWS.find(x => x.id === phoneId);
+  if (!p) return toast("Không tìm thấy máy.", 1);
+  if (p.real_device) return toast("Đây là máy thật — dùng nút Kiểm công cụ ở khu Máy thật.", 1);
+  let force = false;
+  if (cpaIsRented(p)) {
+    if (!confirm("Máy đang có khách, chỉ kiểm chỉ đọc?")) return;
+    force = true;
+  }
+  const base = cpaSelftestBase(p);
+  CPST_CUR = phoneId;
+  $("cpst-who").textContent = `${p.name || phoneId} · ${p.container || ""}${p.node ? " · " + p.node : ""}`;
+  $("cpst-msg").textContent = "⏳ Đang gửi lệnh kiểm công cụ…";
+  $("cpst-tb").innerHTML = ""; show("cpst-tblbox", false); show("cpst-rerun", false);
+  show("cpstdlg", true);
+  if (btnEl) btnEl.disabled = true;
+  try {
+    let j;
+    try {
+      j = await cpapiCall("admin/cp-selftest", { method: "POST", json: force ? { phone_id: phoneId, deep: false, force: true } : { phone_id: phoneId, deep: false }, base });
+    } catch (er) {
+      if (er && er.status === 409 && !force && confirm("Máy đang có khách, chỉ kiểm chỉ đọc?")) {
+        force = true;
+        j = await cpapiCall("admin/cp-selftest", { method: "POST", json: { phone_id: phoneId, deep: false, force: true }, base });
+      } else {
+        throw er;
+      }
+    }
+    const t0 = Date.now();
+    while (Date.now() - t0 < 10 * 60 * 1000) {
+      await new Promise(r => setTimeout(r, 1500));
+      const s = await cpapiCall("job?id=" + encodeURIComponent(j.job), { base });
+      if (s.msg && s.state === "running") $("cpst-msg").textContent = "⏳ " + s.msg;
+      if (s.state === "done") {
+        if (s.data && Array.isArray(s.data.items)) cpaRenderSelftest(s.data);
+        else $("cpst-msg").textContent = s.msg || "Xong.";
+        show("cpst-rerun", true);
+        return;
+      }
+      if (s.state === "error") throw new Error(s.msg || "Lỗi tự kiểm.");
+    }
+    throw new Error("Quá lâu chưa có kết quả.");
+  } catch (er) {
+    $("cpst-msg").textContent = "❌ " + String((er && er.message) || er);
+    show("cpst-rerun", true);
+  } finally {
+    if (btnEl) btnEl.disabled = false;
+  }
+}
+$("cpst-close") && ($("cpst-close").onclick = () => show("cpstdlg", false));
+$("cpst-rerun") && ($("cpst-rerun").onclick = () => CPST_CUR && cpaRunSelftest(CPST_CUR));
 $("cpa-blk") && ($("cpa-blk").onclick = () => cpaLock([...cpaSel]));
 $("cpa-bun") && ($("cpa-bun").onclick = () => cpaUnlock([...cpaSel]));
 $("cpa-bdel") && ($("cpa-bdel").onclick = () => cpaDelete([...cpaSel]));
