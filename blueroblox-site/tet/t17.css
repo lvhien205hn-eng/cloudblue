@@ -1,0 +1,54 @@
+/* t17: Pháo Dây Đỏ Rực */
+html.tt17 { --tet-petal: mix; }
+
+html.tt17 .m3h-win {
+  background: linear-gradient(180deg, #0d3b7d 0%, #1d64c8 56%, #991b1b 100%) !important;
+  box-shadow:
+    0 22px 48px -16px rgba(185, 28, 28, 0.48),
+    inset 0 0 0 2.5px #ef4444,
+    inset 0 0 0 5px rgba(251, 191, 36, 0.65) !important;
+}
+html.tt17 .m3h-win .hsc { opacity: 0.2; }
+
+.tt17-layer {
+  position: absolute; inset: 0; z-index: 1; border-radius: inherit;
+  pointer-events: none; overflow: hidden;
+}
+.tt17-fc {
+  position: absolute; width: 66px; height: 220px; z-index: 3;
+  transform-origin: 50% 0%;
+  filter: drop-shadow(0 5px 10px rgba(69, 10, 10, 0.42));
+  animation: tt17-sway 4.4s ease-in-out var(--dl, 0s) infinite;
+}
+.tt17-fc-l { left: 10px; top: 32px; --dl: 0s; }
+.tt17-fc-r { right: 10px; top: 8px; --dl: -1.6s; }
+.tt17-scraps {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 34px; z-index: 2;
+}
+
+html.tt17 #shop .bar { position: relative; z-index: 3; }
+.tt17-title-fc {
+  display: inline-flex; width: 24px; height: 32px; margin-right: 7px;
+  vertical-align: -7px; pointer-events: none;
+}
+html.tt17 #grid > article {
+  box-shadow: inset 0 0 0 1.5px rgba(220, 38, 38, 0.48), 0 14px 28px -16px rgba(185, 28, 28, 0.28) !important;
+}
+html.tt17 #grid > article .thumb { position: relative; z-index: 5; }
+html.tt17 #grid > article span.hot { z-index: 6 !important; }
+.tt17-card-fc {
+  position: absolute; top: 4px; right: 6px; width: 26px; height: 38px;
+  z-index: 4; pointer-events: none;
+  filter: drop-shadow(0 2px 5px rgba(153, 27, 27, 0.35));
+}
+
+@keyframes tt17-sway {
+  0%, 100% { transform: rotate(-3.5deg); }
+  50% { transform: rotate(3.5deg); }
+}
+@media (max-width: 600px) {
+  .tt17-fc { width: 42px; height: 145px; }
+  .tt17-fc-l { left: 4px; top: 24px; }
+  .tt17-fc-r { right: 4px; top: 6px; }
+  .tt17-card-fc { width: 20px; height: 30px; top: 4px; right: 4px; }
+}

@@ -1,0 +1,50 @@
+/* t16: Thả Diều Đồng Quê */
+html.tt16 { --tet-petal: mai; }
+
+html.tt16 .m3h-win {
+  background: linear-gradient(180deg, #0b56a8 0%, #2589e6 58%, #bae6fd 88%, #dcfce7 100%) !important;
+  box-shadow:
+    0 22px 46px -16px rgba(21, 128, 61, 0.34),
+    inset 0 0 0 2.5px #22c55e,
+    inset 0 0 0 5px rgba(254, 240, 138, 0.6) !important;
+}
+html.tt16 .m3h-win .hsc { opacity: 0.28; }
+
+.tt16-layer {
+  position: absolute; inset: 0; z-index: 1; border-radius: inherit;
+  pointer-events: none; overflow: hidden;
+}
+.tt16-mai {
+  position: absolute; top: -4px; right: -8px; width: 190px; height: auto; z-index: 2;
+  transform: scale(-1, -1); filter: drop-shadow(0 4px 10px rgba(120, 53, 15, 0.25));
+}
+.tt16-kites { position: absolute; inset: 0; z-index: 3; }
+.tt16-k { animation: tt16-soar 5.2s ease-in-out var(--dl, 0s) infinite; }
+.tt16-field {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 74px; z-index: 3;
+}
+
+html.tt16 #shop .bar { position: relative; z-index: 3; }
+.tt16-title-k {
+  display: inline-flex; width: 28px; height: 28px; margin-right: 7px;
+  vertical-align: -6px; pointer-events: none;
+}
+html.tt16 #grid > article {
+  box-shadow: inset 0 0 0 1.5px rgba(34, 197, 94, 0.5), 0 14px 28px -16px rgba(21, 128, 61, 0.24) !important;
+}
+html.tt16 #grid > article .thumb { position: relative; z-index: 5; }
+html.tt16 #grid > article span.hot { z-index: 6 !important; }
+.tt16-card-k {
+  position: absolute; top: 5px; right: 6px; width: 30px; height: 30px;
+  z-index: 4; pointer-events: none;
+}
+
+@keyframes tt16-soar {
+  0%, 100% { transform: translate(0, 0) rotate(-4deg); }
+  50% { transform: translate(-6px, -8px) rotate(4deg); }
+}
+@media (max-width: 600px) {
+  .tt16-mai { width: 112px; right: -6px; top: -2px; }
+  .tt16-field { height: 48px; }
+  .tt16-card-k { width: 24px; height: 24px; top: 4px; right: 4px; }
+}

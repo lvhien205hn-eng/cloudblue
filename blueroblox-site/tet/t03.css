@@ -1,0 +1,61 @@
+/* t03: Đèn Lồng Đỏ Ngày Xuân */
+html.tt03 { --tet-petal: mai; }
+
+html.tt03 .m3h-win {
+  background: linear-gradient(180deg, #102a63 0%, #1e40af 42%, #7e22ce 74%, #be123c 100%) !important;
+  box-shadow:
+    0 24px 50px -16px rgba(190, 18, 60, 0.45),
+    inset 0 0 0 2.5px #f5b400,
+    inset 0 0 0 5px rgba(225, 29, 46, 0.65) !important;
+}
+html.tt03 .m3h-win .hsc { opacity: 0.18; }
+
+.tt03-layer {
+  position: absolute; inset: 0; z-index: 1; border-radius: inherit;
+  pointer-events: none; overflow: hidden;
+  background:
+    radial-gradient(circle at 12% 22%, rgba(251, 191, 36, 0.34), transparent 28%),
+    radial-gradient(circle at 72% 18%, rgba(251, 191, 36, 0.28), transparent 26%),
+    radial-gradient(circle at 90% 24%, rgba(251, 191, 36, 0.34), transparent 28%);
+}
+.tt03-wire { position: absolute; top: 0; left: 0; right: 0; height: 40px; z-index: 2; }
+.tt03-dl {
+  position: absolute; top: -4px; width: 118px; height: auto; z-index: 3;
+  transform-origin: 50% 0%;
+  filter: drop-shadow(0 0 18px rgba(251, 191, 36, 0.55));
+}
+.tt03-dl-1 { left: 10px; animation: tt03-sway 4.4s ease-in-out infinite; }
+.tt03-dl-2 { right: 120px; width: 96px; animation: tt03-sway 5.1s ease-in-out -1.5s infinite; }
+.tt03-dl-3 { right: 8px; animation: tt03-sway 4.8s ease-in-out -2.6s infinite; }
+.tt03-glow-bot {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 58px; z-index: 2;
+  background: linear-gradient(180deg, transparent, rgba(251, 191, 36, 0.24));
+}
+
+html.tt03 #shop .bar { position: relative; z-index: 3; }
+.tt03-title-dl {
+  display: inline-flex; width: 26px; height: 32px; margin-right: 6px;
+  vertical-align: -7px; pointer-events: none;
+}
+html.tt03 #grid > article {
+  box-shadow: inset 0 0 0 1.5px rgba(225, 29, 46, 0.4), 0 14px 28px -16px rgba(190, 18, 60, 0.28) !important;
+}
+html.tt03 #grid > article .thumb { position: relative; z-index: 5; }
+html.tt03 #grid > article span.hot { z-index: 6 !important; }
+.tt03-card-dl {
+  position: absolute; top: 4px; right: 7px; width: 28px; height: 36px;
+  z-index: 4; pointer-events: none; transform-origin: 50% 0%;
+  animation: tt03-sway 3.6s ease-in-out infinite;
+  filter: drop-shadow(0 3px 6px rgba(185, 28, 28, 0.35));
+}
+
+@keyframes tt03-sway {
+  0%, 100% { transform: rotate(-4.5deg); }
+  50% { transform: rotate(4.5deg); }
+}
+@media (max-width: 600px) {
+  .tt03-dl-1 { width: 78px; left: 4px; }
+  .tt03-dl-2 { display: none; }
+  .tt03-dl-3 { width: 78px; right: 4px; }
+  .tt03-card-dl { width: 22px; height: 28px; top: 3px; right: 4px; }
+}

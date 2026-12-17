@@ -1,0 +1,61 @@
+/* t06: Pháo Hoa Giao Thừa */
+html.tt06 { --tet-petal: off; }
+
+html.tt06 .m3h-win {
+  background: linear-gradient(180deg, #071230 0%, #0b1d4a 45%, #1e3a8a 100%) !important;
+  box-shadow:
+    0 24px 52px -16px rgba(11, 29, 74, 0.7),
+    inset 0 0 0 2px rgba(251, 191, 36, 0.7),
+    inset 0 0 0 5px rgba(56, 189, 248, 0.25) !important;
+}
+html.tt06 .m3h-win .hsc { opacity: 0.08; }
+
+.tt06-layer {
+  position: absolute; inset: 0; z-index: 1; border-radius: inherit;
+  pointer-events: none; overflow: hidden;
+  background:
+    radial-gradient(circle at 20% 24%, rgba(244, 114, 182, 0.22), transparent 34%),
+    radial-gradient(circle at 80% 22%, rgba(251, 191, 36, 0.24), transparent 34%),
+    radial-gradient(circle at 50% 18%, rgba(56, 189, 248, 0.2), transparent 36%);
+}
+.tt06-sky { position: absolute; inset: 0; z-index: 2; }
+.tt06-fw {
+  transform-box: fill-box; transform-origin: center;
+  animation: tt06-bloom 3.2s ease-out var(--dl, 0s) infinite;
+}
+.tt06-city {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 94px; z-index: 3;
+}
+.tt06-title-svg {
+  position: absolute; left: 50%; top: 10px; transform: translateX(-50%);
+  width: 240px; height: 36px; z-index: 3;
+  filter: drop-shadow(0 0 10px rgba(251, 191, 36, 0.6));
+}
+
+html.tt06 #shop .bar { position: relative; z-index: 3; }
+.tt06-title-fw {
+  display: inline-flex; width: 28px; height: 28px; margin-right: 7px;
+  vertical-align: -6px; pointer-events: none;
+}
+html.tt06 #grid > article {
+  box-shadow: inset 0 0 0 1.5px rgba(56, 189, 248, 0.45), 0 14px 28px -16px rgba(30, 58, 138, 0.35) !important;
+}
+html.tt06 #grid > article .thumb { position: relative; z-index: 5; }
+html.tt06 #grid > article span.hot { z-index: 6 !important; }
+.tt06-card-fw {
+  position: absolute; top: 5px; right: 6px; width: 32px; height: 32px;
+  z-index: 4; pointer-events: none;
+  filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.5));
+}
+
+@keyframes tt06-bloom {
+  0%   { opacity: 0.25; transform: scale(0.35); }
+  35%  { opacity: 1; transform: scale(1.06); }
+  75%  { opacity: 0.92; transform: scale(1.0); }
+  100% { opacity: 0.35; transform: scale(0.82); }
+}
+@media (max-width: 600px) {
+  .tt06-city { height: 58px; }
+  .tt06-title-svg { width: 185px; height: 28px; top: 6px; }
+  .tt06-card-fw { width: 24px; height: 24px; top: 4px; right: 4px; }
+}

@@ -1,0 +1,72 @@
+/* t10: Múa Lân Rộn Ràng */
+html.tt10 { --tet-petal: mix; }
+
+html.tt10 .m3h-win {
+  background: linear-gradient(165deg, #0e3f87 0%, #1d64c8 50%, #b91c1c 95%) !important;
+  box-shadow:
+    0 22px 48px -16px rgba(200, 16, 46, 0.46),
+    inset 0 0 0 2.5px #fbbf24,
+    inset 0 0 0 5px rgba(220, 38, 38, 0.65) !important;
+}
+html.tt10 .m3h-win .hsc { opacity: 0.2; }
+
+.tt10-layer {
+  position: absolute; inset: 0; z-index: 1; border-radius: inherit;
+  pointer-events: none; overflow: hidden;
+  background: radial-gradient(circle at 86% 80%, rgba(251, 191, 36, 0.34), transparent 40%);
+}
+.tt10-lan {
+  position: absolute; right: 12px; bottom: -14px; width: 158px; height: auto; z-index: 3;
+  transform-origin: 50% 85%;
+  filter: drop-shadow(0 8px 16px rgba(69, 10, 10, 0.45));
+  animation: tt10-dance 2.4s ease-in-out infinite;
+}
+.tt10-drum {
+  position: absolute; left: 16px; bottom: 8px; width: 108px; height: 92px; z-index: 3;
+  filter: drop-shadow(0 6px 12px rgba(69, 10, 10, 0.4));
+}
+.tt10-stick { transform-box: fill-box; transform-origin: 85% 90%; animation: tt10-beat 1.2s ease-in-out infinite; }
+.tt10-rib {
+  position: absolute; left: 50%; top: 10px; transform: translateX(-50%);
+  width: 245px; height: 38px; z-index: 3;
+  filter: drop-shadow(0 4px 10px rgba(127, 29, 29, 0.4));
+}
+.tt10-cf {
+  position: absolute; z-index: 2;
+  animation: tt10-fall 4.5s ease-in-out var(--dl, 0s) infinite;
+}
+
+html.tt10 #shop .bar { position: relative; z-index: 3; }
+.tt10-title-dr {
+  display: inline-flex; width: 28px; height: 28px; margin-right: 7px;
+  vertical-align: -6px; pointer-events: none;
+}
+html.tt10 #grid > article {
+  box-shadow: inset 0 0 0 1.5px rgba(220, 38, 38, 0.45), 0 14px 28px -16px rgba(185, 28, 28, 0.3) !important;
+}
+html.tt10 #grid > article .thumb { position: relative; z-index: 5; }
+html.tt10 #grid > article span.hot { z-index: 6 !important; }
+.tt10-card-dr {
+  position: absolute; top: 5px; right: 6px; width: 32px; height: 32px;
+  z-index: 4; pointer-events: none;
+  filter: drop-shadow(0 2px 5px rgba(153, 27, 27, 0.35));
+}
+
+@keyframes tt10-dance {
+  0%, 100% { transform: translateY(0) rotate(-6deg); }
+  50% { transform: translateY(-12px) rotate(6deg); }
+}
+@keyframes tt10-beat {
+  0%, 100% { transform: rotate(-14deg); }
+  50% { transform: rotate(8deg); }
+}
+@keyframes tt10-fall {
+  0%, 100% { transform: translateY(0) rotate(0deg); opacity: 0.9; }
+  50% { transform: translateY(14px) rotate(140deg); opacity: 0.55; }
+}
+@media (max-width: 600px) {
+  .tt10-lan { width: 96px; right: 4px; bottom: -8px; }
+  .tt10-drum { width: 68px; height: 58px; left: 6px; bottom: 4px; }
+  .tt10-rib { width: 185px; height: 30px; top: 6px; }
+  .tt10-card-dr { width: 24px; height: 24px; top: 4px; right: 4px; }
+}

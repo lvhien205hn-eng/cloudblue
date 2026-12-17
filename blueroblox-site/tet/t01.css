@@ -1,0 +1,86 @@
+/* t01: Mây Cát Tường · Mai Vàng */
+html.tt01 { --tet-petal: mai; }
+
+html.tt01 .m3h-win {
+  background: linear-gradient(180deg, #0b4a8c 0%, #1d75c8 50%, #38bdf8 86%, #fef3c7 100%) !important;
+  box-shadow:
+    0 22px 46px -16px rgba(14, 116, 210, 0.42),
+    inset 0 0 0 2.5px #f5b400,
+    inset 0 0 0 5px rgba(254, 240, 138, 0.55) !important;
+}
+html.tt01 .m3h-win .hsc { opacity: 0.25; }
+
+.tt01-layer {
+  position: absolute; inset: 0; z-index: 1; border-radius: inherit;
+  pointer-events: none; overflow: hidden;
+  background:
+    radial-gradient(circle at 18% 15%, rgba(254, 240, 138, 0.28), transparent 40%),
+    radial-gradient(circle at 82% 15%, rgba(254, 240, 138, 0.28), transparent 40%);
+}
+.tt01-mai {
+  position: absolute; top: -4px; width: 255px; height: auto; z-index: 2;
+  pointer-events: none; filter: drop-shadow(0 6px 12px rgba(120, 53, 15, 0.28));
+}
+.tt01-mai-l {
+  left: -8px; transform-origin: 10% 14%;
+  animation: tt01-sway-l 5.6s ease-in-out infinite;
+}
+.tt01-mai-r {
+  right: -8px; transform-origin: 90% 14%;
+  animation: tt01-sway-r 6.2s ease-in-out -1.4s infinite;
+}
+.tt01-clouds {
+  position: absolute; left: 0; right: 0; bottom: 26px; height: 92px; z-index: 2;
+  pointer-events: none;
+}
+.tt01-cl-a { animation: tt01-drift 7.2s ease-in-out infinite; }
+.tt01-cl-b { animation: tt01-drift 8.6s ease-in-out -2.8s infinite; }
+.tt01-cl-c { animation: tt01-drift 6.8s ease-in-out -1.1s infinite; }
+.tt01-ribbon {
+  position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
+  width: min(360px, 86%); height: 42px; z-index: 3; pointer-events: none;
+  filter: drop-shadow(0 4px 10px rgba(153, 27, 27, 0.35));
+}
+.tt01-sp { position: absolute; z-index: 2; animation: tt01-twk 2.8s ease-in-out var(--dl, 0s) infinite; }
+
+html.tt01 #shop .bar { position: relative; z-index: 3; }
+.tt01-title-mai {
+  display: inline-flex; width: 28px; height: 28px; margin-right: 7px;
+  vertical-align: -5px; pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(180, 83, 9, 0.3));
+}
+html.tt01 #grid > article {
+  box-shadow: inset 0 0 0 1.5px rgba(245, 180, 0, 0.55), 0 14px 28px -16px rgba(180, 83, 9, 0.25) !important;
+}
+html.tt01 #grid > article .thumb { position: relative; z-index: 5; }
+html.tt01 #grid > article span.hot { z-index: 6 !important; }
+.tt01-card-mai {
+  position: absolute; top: 6px; right: 7px; width: 32px; height: 32px;
+  z-index: 4; pointer-events: none;
+  filter: drop-shadow(0 2px 5px rgba(180, 83, 9, 0.35));
+}
+
+@keyframes tt01-sway-l {
+  0%, 100% { transform: scaleY(-1) rotate(-4deg); }
+  50% { transform: scaleY(-1) rotate(3deg); }
+}
+@keyframes tt01-sway-r {
+  0%, 100% { transform: scale(-1, -1) rotate(-3deg); }
+  50% { transform: scale(-1, -1) rotate(4deg); }
+}
+@keyframes tt01-drift {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(12px); }
+}
+@keyframes tt01-twk {
+  0%, 100% { opacity: 0.3; transform: scale(0.75); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+@media (max-width: 600px) {
+  .tt01-mai { width: 145px; top: -12px; }
+  .tt01-mai-l { left: -16px; }
+  .tt01-mai-r { right: -16px; }
+  .tt01-clouds { height: 56px; bottom: 24px; }
+  .tt01-ribbon { width: 88%; height: 34px; bottom: 4px; }
+  .tt01-card-mai { width: 24px; height: 24px; top: 4px; right: 4px; }
+}

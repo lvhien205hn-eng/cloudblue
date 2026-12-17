@@ -1,0 +1,56 @@
+/* t18: Neon Tết Công Nghệ */
+html.tt18 { --tet-petal: off; }
+
+html.tt18 .m3h-win {
+  background: linear-gradient(145deg, #060e26 0%, #0b1c48 52%, #13255e 100%) !important;
+  box-shadow:
+    0 24px 54px -16px rgba(14, 165, 233, 0.55),
+    inset 0 0 0 2px #38bdf8,
+    inset 0 0 18px rgba(56, 189, 248, 0.35) !important;
+}
+html.tt18 .m3h-win .hsc { opacity: 0.08; }
+
+.tt18-layer {
+  position: absolute; inset: 0; z-index: 1; border-radius: inherit;
+  pointer-events: none; overflow: hidden;
+  background:
+    radial-gradient(circle at 14% 28%, rgba(244, 63, 94, 0.22), transparent 36%),
+    radial-gradient(circle at 86% 28%, rgba(250, 204, 21, 0.2), transparent 36%),
+    radial-gradient(circle at 50% 90%, rgba(45, 212, 191, 0.22), transparent 44%);
+}
+.tt18-svg { position: absolute; inset: 0; z-index: 2; }
+.tt18-glow-r { filter: drop-shadow(0 0 6px #fb7185) drop-shadow(0 0 14px rgba(244, 63, 94, 0.8)); }
+.tt18-glow-y { filter: drop-shadow(0 0 6px #fde047) drop-shadow(0 0 14px rgba(250, 204, 21, 0.75)); }
+.tt18-glow-c { filter: drop-shadow(0 0 6px #2dd4bf) drop-shadow(0 0 14px rgba(45, 212, 191, 0.8)); }
+.tt18-pulse { animation: tt18-flicker 3.2s ease-in-out var(--dl, 0s) infinite; }
+
+html.tt18 #shop .bar { position: relative; z-index: 3; }
+.tt18-title-n {
+  display: inline-flex; width: 28px; height: 28px; margin-right: 7px;
+  vertical-align: -6px; pointer-events: none;
+}
+html.tt18 #grid > article {
+  transition: box-shadow 0.22s ease;
+  box-shadow: inset 0 0 0 1.4px rgba(56, 189, 248, 0.45), 0 12px 26px -16px rgba(14, 165, 233, 0.35) !important;
+}
+html.tt18 #grid > article:hover {
+  box-shadow: inset 0 0 0 2px #f43f5e, 0 0 16px rgba(250, 204, 21, 0.45), 0 0 26px rgba(244, 63, 94, 0.3) !important;
+}
+html.tt18 #grid > article .thumb { position: relative; z-index: 5; }
+html.tt18 #grid > article span.hot { z-index: 6 !important; }
+.tt18-card-n {
+  position: absolute; top: 5px; right: 6px; width: 28px; height: 28px;
+  z-index: 4; pointer-events: none;
+}
+
+@keyframes tt18-flicker {
+  0%, 100% { opacity: 1; }
+  48% { opacity: 0.96; }
+  50% { opacity: 0.62; }
+  52% { opacity: 1; }
+  80% { opacity: 0.82; }
+  82% { opacity: 1; }
+}
+@media (max-width: 600px) {
+  .tt18-card-n { width: 22px; height: 22px; top: 4px; right: 4px; }
+}

@@ -1233,8 +1233,46 @@ body.admin-page .adm-gate{display:flex;position:fixed;inset:0;z-index:55;backgro
 @media (max-width:640px){ #cporderdlg .cpsum .sum:has(#cp-calc), #cporderdlg #cp-lim{display:none} #cporderdlg .cpfoot{padding:10px 12px;gap:6px} #cporderdlg .cpfoot #cp-total{font-size:22px} }
 
 html.noel-calm [class^="nn"],html.noel-calm [class*=" nn"],html.noel-calm [id^="nx-n"],html.noel-calm [id^="nx-n"] *,html.noel-calm [class^="nn"]::before,html.noel-calm [class^="nn"]::after{animation-play-state:paused!important}
-#noel-trybar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483000;display:flex;gap:10px;align-items:center;padding:8px 10px 8px 14px;border-radius:999px;background:#0f172a;color:#fff;font:600 13px/1.2 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35);max-width:calc(100vw - 20px)}
-#noel-trybar button{border:0;border-radius:999px;padding:6px 12px;background:#ef4444;color:#fff;font:inherit;cursor:pointer;white-space:nowrap}
+html.tet-calm [class^="tt"],html.tet-calm [class*=" tt"],html.tet-calm [id^="tx-t"],html.tet-calm [id^="tx-t"] *,html.tet-calm [class^="tt"]::before,html.tet-calm [class^="tt"]::after{animation-play-state:paused!important}
+#noel-trybar,#tet-trybar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483000;display:flex;gap:10px;align-items:center;padding:8px 10px 8px 14px;border-radius:999px;background:#0f172a;color:#fff;font:600 13px/1.2 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35);max-width:calc(100vw - 20px)}
+#noel-trybar button,#tet-trybar button{border:0;border-radius:999px;padding:6px 12px;background:#ef4444;color:#fff;font:inherit;cursor:pointer;white-space:nowrap}
+/* ===== 🧧 TẾT 2027: Băng rôn chúc mừng + Nút & Hộp Lì xì may mắn ===== */
+#tet-cel-banner{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:2147482500;pointer-events:none;padding:12px 22px;border-radius:999px;background:linear-gradient(135deg,#b91c1c,#dc2626 55%,#991b1b);color:#fef08a;border:2px solid #fbbf24;font:800 15px/1.35 var(--body,system-ui,sans-serif);box-shadow:0 12px 34px rgba(185,28,28,.45),0 0 0 4px rgba(251,191,36,.22);text-align:center;max-width:calc(100vw - 24px);animation:tetCelIn .35s ease-out}
+@keyframes tetCelIn{from{opacity:0;transform:translate(-50%,-16px) scale(.94)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+#tet-lixi-fab{position:fixed;left:16px;bottom:18px;z-index:45;display:inline-flex;align-items:center;gap:7px;padding:6px 13px 6px 8px;border-radius:999px;border:2px solid #fbbf24;background:linear-gradient(135deg,#c8102e,#991b1b);color:#fef08a;font:800 13.5px/1 var(--body,system-ui,sans-serif);cursor:pointer;box-shadow:0 10px 26px rgba(185,28,28,.42),0 0 0 3px rgba(251,191,36,.22);transition:transform .2s}
+#tet-lixi-fab:hover{transform:translateY(-3px) scale(1.04)}
+#tet-lixi-fab img{width:28px;height:40px;object-fit:contain;display:block;animation:tetLixiWobble 2.4s ease-in-out infinite}
+@keyframes tetLixiWobble{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(6deg)}}
+html.lite #tet-lixi-fab img{animation:none!important}
+@media(max-width:640px){#tet-lixi-fab{left:12px;bottom:16px;padding:5px 11px 5px 7px;font-size:12.5px}#tet-lixi-fab img{width:24px;height:34px}}
+#tetlixidlg{z-index:80!important}
+#tetlixidlg .dlg.tlx-dlg{max-width:560px;width:calc(100vw - 24px);background:radial-gradient(120% 80% at 50% 0%,rgba(251,191,36,.2),transparent 58%),linear-gradient(160deg,#7f1d1d,#991b1b 48%,#450a0a);color:#fff7ed;border:2px solid rgba(251,191,36,.75);box-shadow:0 24px 60px rgba(0,0,0,.55);text-align:center;position:relative;overflow:hidden}
+#tetlixidlg .tlx-x{position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:999px;border:1px solid rgba(253,230,138,.45);background:rgba(0,0,0,.22);color:#fef08a;font:700 16px/1 sans-serif;cursor:pointer}
+#tetlixidlg h3{margin:0 0 4px;padding:0 34px;font-size:21px;color:#fef08a}
+#tetlixidlg .tlx-sub{font-size:13.5px;color:#fde68a;margin-bottom:14px}
+.tlx-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:10px 0 8px}
+@media(max-width:600px){.tlx-grid{grid-template-columns:repeat(2,1fr);gap:10px}}
+.tlx-env{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px 6px;border-radius:14px;border:1.5px solid rgba(251,191,36,.38);background:rgba(0,0,0,.18);cursor:pointer;transition:transform .22s,opacity .25s,border-color .22s,box-shadow .22s;color:#fef08a;font:700 12.5px/1.2 var(--body,sans-serif)}
+.tlx-env:hover:not(:disabled){transform:translateY(-6px) scale(1.04);border-color:#fde047;box-shadow:0 12px 24px rgba(251,191,36,.28)}
+.tlx-env img{width:76px;height:126px;object-fit:contain;display:block;filter:drop-shadow(0 6px 12px rgba(0,0,0,.35))}
+@media(max-width:600px){.tlx-env img{width:64px;height:106px}}
+.tlx-env.dim{opacity:.28;transform:scale(.94);pointer-events:none}
+.tlx-env.shake{border-color:#fde047;box-shadow:0 0 26px rgba(253,224,71,.65);animation:tlxShake .8s ease-in-out}
+@keyframes tlxShake{0%,100%{transform:rotate(0) scale(1.06)}15%{transform:rotate(-9deg) scale(1.08)}30%{transform:rotate(9deg) scale(1.08)}45%{transform:rotate(-8deg) scale(1.1)}60%{transform:rotate(8deg) scale(1.1)}75%{transform:rotate(-5deg) scale(1.08)}90%{transform:rotate(4deg) scale(1.06)}}
+.tlx-res{margin:10px auto 4px;padding:18px 16px;border-radius:16px;background:linear-gradient(180deg,#fffbeb,#fef3c7);color:#7f1d1d;border:2px solid #f59e0b;box-shadow:0 12px 30px rgba(0,0,0,.3);animation:tlxCardIn .4s ease-out}
+@keyframes tlxCardIn{from{opacity:0;transform:translateY(22px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+.tlx-pct{font:900 48px/1 var(--body,system-ui,sans-serif);color:#c8102e;letter-spacing:-.02em;margin:4px 0 8px}
+.tlx-code{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:10px;background:#fff;border:1.5px dashed #d97706;font:800 17px/1.2 var(--mono,monospace);color:#991b1b;margin:6px 0 10px}
+.tlx-meta{font-size:12.5px;color:#92400e;margin-top:6px}
+.tlx-luck{font:800 19px/1.4 var(--body,sans-serif);color:#b91c1c;margin:8px 0}
+.tlx-err{color:#fecaca;font-size:13px;margin-top:8px;min-height:18px}
+.tlxa-scopes{display:flex;flex-wrap:wrap;gap:8px 14px;margin:4px 0}
+.tlxa-scopes label{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
+.tlxa-ptbl{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}
+.tlxa-ptbl th,.tlxa-ptbl td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}
+.tlxa-ptbl input{width:100%;min-width:60px}
+.tlxa-warn{color:#f59e0b;font-weight:700}
+.tlxa-bad{color:#ef4444;font-weight:700}
 /* ===== CHẾ ĐỘ NHẸ (html.lite) — máy yếu / điện thoại: tắt mọi thứ tốn GPU/CPU, giữ nguyên bố cục ===== */
 html.lite #fx-bg,html.lite .fx-drums,html.lite #school,html.lite #stage-fx,html.lite .halo,html.lite .sheen,html.lite .d-sweep,html.lite .d-core,html.lite .rim,html.lite h1 .spk{display:none!important}
 html.lite .drum3d{animation:none!important;transform:none!important;transform-style:flat!important;width:62%!important}
@@ -4475,7 +4513,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
     </div>
     <div class="dbody" id="pane-bank" hidden></div>
     <div class="dbody" id="pane-site" hidden>
-      <div class="subtabs" role="tablist" aria-label="Mục cài đặt"><button type="button" role="tab" data-sub="web" class="on" aria-selected="true">🌐 Trang web</button><button type="button" role="tab" data-sub="notice" aria-selected="false">📢 Thông báo</button><button type="button" role="tab" data-sub="maint" aria-selected="false">🛠️ Bảo trì</button><button type="button" role="tab" data-sub="noel" aria-selected="false">🎄 Noel</button><button type="button" role="tab" data-sub="bank" aria-selected="false">🏦 Ngân hàng</button><button type="button" role="tab" data-sub="app" aria-selected="false">📲 Ứng dụng</button><button type="button" role="tab" data-sub="promo35" aria-selected="false">🎁 Ưu đãi &amp; Kiếm tiền</button></div>
+      <div class="subtabs" role="tablist" aria-label="Mục cài đặt"><button type="button" role="tab" data-sub="web" class="on" aria-selected="true">🌐 Trang web</button><button type="button" role="tab" data-sub="notice" aria-selected="false">📢 Thông báo</button><button type="button" role="tab" data-sub="maint" aria-selected="false">🛠️ Bảo trì</button><button type="button" role="tab" data-sub="noel" aria-selected="false">🎄 Noel</button><button type="button" role="tab" data-sub="tet" aria-selected="false">🧧 Tết</button><button type="button" role="tab" data-sub="bank" aria-selected="false">🏦 Ngân hàng</button><button type="button" role="tab" data-sub="app" aria-selected="false">📲 Ứng dụng</button><button type="button" role="tab" data-sub="promo35" aria-selected="false">🎁 Ưu đãi &amp; Kiếm tiền</button></div>
       <!-- [máy thật] #211 công tắc nhanh Chặn app máy thật trong ⚙️ Cài đặt (dùng chung settings.data.real_block.on) -->
       <div class="f mtbox" id="site-real-block-box" style="margin-bottom:12px">
         <label class="mtrow full" style="margin:0"><span class="sw"><input type="checkbox" id="site-real-block-on"><i></i></span><span><b>🚫 Chặn app máy thật</b><small id="site-real-block-st">Dùng chung cài đặt ở tab 📱 Máy thật — gạt là lưu ngay. Tắt sẽ tự mở chặn các app đã tạm khoá.</small></span></label>
@@ -4571,6 +4609,47 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
         <div class="hint full" id="xs-state"></div>
         <div class="acts full"><button class="btn" type="button" id="xs-save">💾 Lưu giảm giá Noel</button></div>
         <div class="acts full"><button class="btn" type="button" id="noel-save">💾 Lưu</button><button class="btn ghost" type="button" id="noel-try">👁 Xem thử (tab mới)</button><button class="btn ghost" type="button" id="noel-prev" title="Mẫu trước">◀</button><button class="btn ghost" type="button" id="noel-next" title="Mẫu sau">▶</button><span class="hint" id="noel-msg"></span></div>
+      </div>
+      </div>
+      <div class="subpane" data-sub="tet" hidden><!-- TET-V1 -->
+      <div class="f mtbox">
+        <h3>🧧 Giao diện Tết 2027</h3>
+        <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-on"><i></i></span><span><b>Bật giao diện Tết cho mọi khách</b><small>Chỉ thêm đồ trang trí Tết quanh trang — logo, giá và nút giữ nguyên. Tắt là web về như cũ ngay.</small></span></label>
+        <label class="full">Chọn mẫu<select class="in" id="tet-theme" style="width:100%"><option value="">— đang tải danh sách mẫu… —</option></select></label>
+        <label class="full">⏳ Tự tắt sau ngày (để trống = chạy tới khi bạn tắt)<input id="tet-until" type="date"></label>
+        <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-petals" checked><i></i></span><span><b>🌸 Hoa mai / đào rơi</b><small>Hoa mai vàng, cánh đào hồng và đôi khi bao lì xì nhỏ rơi nhẹ, không che chữ / nút. Tắt hiệu ứng ở máy khách sẽ tự dừng.</small></span></label>
+        <label class="mtrow full"><span class="sw"><input type="checkbox" id="tet-fx" checked><i></i></span><span><b>🎆 Hiệu ứng Tết khi khách mua hàng / nạp tiền</b><small>Bắn pháo hoa, mưa xu và băng rôn chúc mừng năm mới khi khách nạp tiền hoặc thanh toán thành công.</small></span></label>
+        <div class="hint full">Khi Tết đang bật, giao diện Noel tự ẩn (Tết ưu tiên). Bấm <b>👁 Xem thử</b> để mở tab mới chỉ máy bạn thấy.</div>
+        <div class="hint full" id="tet-state"></div>
+        <div class="acts full"><button class="btn" type="button" id="tet-save">💾 Lưu</button><button class="btn ghost" type="button" id="tet-try">👁 Xem thử (tab mới)</button><button class="btn ghost" type="button" id="tet-prev" title="Mẫu trước">◀</button><button class="btn ghost" type="button" id="tet-next" title="Mẫu sau">▶</button><span class="hint" id="tet-msg"></span></div>
+
+        <h3 class="full" style="margin-top:18px">🧧 Lì xì may mắn</h3>
+        <div class="hint full" id="tlxa-state">Đang tải cài đặt lì xì…</div>
+        <label class="mtrow full"><span class="sw"><input type="checkbox" id="tlxa-on"><i></i></span><span><b>Bật lì xì may mắn (6 bao · mỗi tài khoản 1 lần / mùa)</b><small>Khách bấm nút 🧧 Lì xì góc dưới trái để chọn 1 trong 6 bao và nhận mã giảm ngẫu nhiên.</small></span></label>
+        <label>Bắt đầu lúc (tuỳ chọn)<input id="tlxa-starts" type="datetime-local"></label>
+        <label>Kết thúc lúc (tuỳ chọn)<input id="tlxa-ends" type="datetime-local"></label>
+        <label>Hạn mã tự tạo (ngày, 1–60)<input id="tlxa-days" type="number" min="1" max="60" value="7"></label>
+        <label>Trần giảm tối đa (đ, 0 = không trần)<input id="tlxa-max" type="number" min="0" step="1000" value="0"></label>
+        <label class="full">Tổng nạp tối thiểu để mở lì xì (đ, 0 = ai cũng mở được)<input id="tlxa-topup" type="number" min="0" step="10000" value="0"></label>
+        <div class="full">
+          <div style="font-size:13px;font-weight:600;margin-bottom:4px">Phạm vi áp dụng mã tự tạo</div>
+          <div class="tlxa-scopes" id="tlxa-scopes">
+            <label><input type="checkbox" value="cp_new" checked> Thuê Cloud Phone mới</label>
+            <label><input type="checkbox" value="cp_renew" checked> Gia hạn</label>
+            <label><input type="checkbox" value="cp_upgrade" checked> Nâng cấp</label>
+            <label><input type="checkbox" value="vps_new" checked> VPS mới</label>
+            <label><input type="checkbox" value="vps_renew" checked> Gia hạn VPS</label>
+            <label><input type="checkbox" value="product"> Sản phẩm khác</label>
+          </div>
+        </div>
+        <div class="full">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px"><b>Bảng giải thưởng (tối đa 12 giải)</b><button class="btn ghost sm" type="button" id="tlxa-add">➕ Thêm giải</button></div>
+          <table class="tlxa-ptbl"><thead><tr><th>Mã có sẵn (tuỳ chọn)</th><th style="width:92px">Giảm %</th><th style="width:96px">Tỷ lệ %</th><th style="width:40px"></th></tr></thead><tbody id="tlxa-prizes"></tbody></table>
+          <div class="hint" id="tlxa-sum"></div>
+        </div>
+        <div class="acts full"><button class="btn" type="button" id="tlxa-save">💾 Lưu lì xì</button><button class="btn ghost" type="button" id="tlxa-reset">🔄 Cho mọi khách mở lại</button><button class="btn ghost sm" type="button" id="tlxa-reload">↻ Tải lại</button></div>
+        <div class="hint full" id="tlxa-stats" style="margin-top:6px"></div>
+        <div class="tbl full rfa-tbl" style="margin-top:6px"><table><thead><tr><th>Khách</th><th>Bao</th><th>Giảm</th><th>Mã</th><th>Đã dùng</th><th>Lúc</th></tr></thead><tbody id="tlxa-recent"></tbody></table></div>
       </div>
       </div>
       <div class="subpane" data-sub="bank" hidden>
@@ -6381,6 +6460,7 @@ async function doBuy() {
     if (ord && ord.status === "pending") watchMine();
     if (ord && ord.status === "pending" && !p.manual) { try { notifyTg(`⏳ <b>Đơn chờ hàng (SL ảo)</b>: ${esc((profile || {}).username || "")} mua ${esc(p.name)} × ${q} — nhập kho là tự giao.`); } catch (e) {} }
     openThanks(ord, p, q, ord && ord.total != null ? +ord.total : tot, vpsInfo);
+    try { tetCelebrate("buy"); } catch (e) {}
   });
 }
 
@@ -6822,7 +6902,7 @@ function startPoll(waitId, waitTxtId) {
     const { data } = await sb.from("topups").select("status,amount").eq("id", curTop.id).maybeSingle();
     if (data && data.status === "done") {
       clearInterval(pollT); $(waitId).className = "wait done"; $(waitTxtId).textContent = t("Đã nhận ", "received") + vnd(data.amount) + ". " + t("Số dư đã được cộng.", "credited");
-      await loadProfile(); renderUser(); toast(t("Nạp thành công +", "topup_ok") + vnd(data.amount)); lwAfterTop(); try { cbSoon(); } catch (e) {}
+      await loadProfile(); renderUser(); toast(t("Nạp thành công +", "topup_ok") + vnd(data.amount)); lwAfterTop(); try { tetCelebrate("topup", data.amount); } catch (e) {} try { cbSoon(); } catch (e) {}
     }
   }, 5000);
 }
@@ -6855,7 +6935,7 @@ function pollCrypto(paymentId) {
     if (data && data.status === "done") {
       clearInterval(pollT); setCryptoProgress("finished");
       $("cr-wait").className = "wait done"; $("cr-wait-t").textContent = t("Đã nhận ", "received") + vnd(data.amount) + ". " + t("Số dư đã được cộng.", "credited");
-      await loadProfile(); renderUser(); toast(t("Nạp thành công +", "topup_ok") + vnd(data.amount)); lwAfterTop(); try { cbSoon(); } catch (e) {}
+      await loadProfile(); renderUser(); toast(t("Nạp thành công +", "topup_ok") + vnd(data.amount)); lwAfterTop(); try { tetCelebrate("topup", data.amount); } catch (e) {} try { cbSoon(); } catch (e) {}
       return;
     }
     setCryptoProgress(st);
@@ -8580,7 +8660,8 @@ function noelLive() {
   if (SITE.xmas_until && /^\d{4}-\d{2}-\d{2}$/.test(SITE.xmas_until) && Date.now() > Date.parse(SITE.xmas_until + "T23:59:59+07:00")) return null;
   return k;
 }
-function noelWanted() { return ADMIN_PAGE ? null : (NOEL.preview || noelLive()); }
+function tetOnSafe() { try { return !!tetWanted(); } catch (e) { return false; } }
+function noelWanted() { return (ADMIN_PAGE || tetOnSafe()) ? null : (NOEL.preview || noelLive()); }
 const noelIsDeco = e => /^nx-n\d+-/.test(e.id || "") || [...(e.classList || [])].some(c => /^nn\d+-/.test(c));
 function noelStrip() {
   NOEL.obs.forEach(o => { try { o.disconnect(); } catch (e) {} }); NOEL.obs = [];
@@ -8768,6 +8849,533 @@ $("noel-save") && ($("noel-save").onclick = async () => {
 });
 $("noel-try") && ($("noel-try").onclick = () => { const k = $("noel-theme").value; if (!NOEL_RE.test(k || "")) return toast("Chọn 1 mẫu Noel.", 1); window.open("/?noel_try=" + encodeURIComponent(k) + "&snow=" + ($("noel-snow").checked ? 1 : 0), "cb_noel_try"); });
 for (const [id, d] of [["noel-prev", -1], ["noel-next", 1]]) $(id) && ($(id).onclick = () => { const s = $("noel-theme"), n = s.options.length; if (n) s.selectedIndex = (s.selectedIndex + d + n) % n; });
+
+/* ---------- 🧧 Giao diện Tết 2027 (TET-V1) + 🌸 Hoa mai/đào rơi + 🎆 tetCelebrate + 🧧 Lì xì may mắn (#236 #238) ---------- */
+const TET_RE = /^[a-z][a-z0-9-]{0,23}$/, TET_VER = "1";
+const TET = { key: null, css: null, obs: [], t: 0, busy: false, list: null, preview: null, previewPetals: true };
+try {
+  const sp = new URLSearchParams(location.search);
+  const q = sp.get("tet_try");
+  if (q === "off") sessionStorage.removeItem("cb_tet_try"); else if (q && TET_RE.test(q)) sessionStorage.setItem("cb_tet_try", q);
+  const pt = sp.get("petals"); if (pt === "0" || pt === "1") sessionStorage.setItem("cb_tet_petals", pt); else if (q) sessionStorage.removeItem("cb_tet_petals");
+  const p = sessionStorage.getItem("cb_tet_try"); if (p && TET_RE.test(p)) TET.preview = p;
+  TET.previewPetals = sessionStorage.getItem("cb_tet_petals") !== "0";
+} catch (e) {}
+function tetLive() {
+  const k = SITE.tet_theme; if (!SITE.tet_on || typeof k !== "string" || !TET_RE.test(k)) return null;
+  if (SITE.tet_until && /^\d{4}-\d{2}-\d{2}$/.test(SITE.tet_until) && Date.now() > Date.parse(SITE.tet_until + "T23:59:59+07:00")) return null;
+  return k;
+}
+function tetWanted() { return ADMIN_PAGE ? null : (TET.preview || tetLive()); }
+const tetIsDeco = e => /^tx-t\d+-/.test(e.id || "") || [...(e.classList || [])].some(c => /^tt\d+-/.test(c));
+function tetStrip() {
+  TET.obs.forEach(o => { try { o.disconnect(); } catch (e) {} }); TET.obs = [];
+  const h = document.documentElement;
+  [...h.classList].filter(c => /^tt\d+$/.test(c)).forEach(c => h.classList.remove(c));
+  document.querySelectorAll('[id^="tx-t"],[class^="tt"],[class*=" tt"]').forEach(e => { if (e !== h && tetIsDeco(e)) e.remove(); });
+  document.querySelectorAll("#grid *, #shop *, header *, .m3h-win *").forEach(e => { for (const k of Object.keys(e.dataset)) if (/^tt\d+/.test(k)) delete e.dataset[k]; });
+}
+function tetCalm() {
+  const h = document.documentElement;
+  const on = !!TET.key && h.classList.contains("lite");
+  if (h.classList.contains("tet-calm") !== on) h.classList.toggle("tet-calm", on);
+}
+function tetBar() {
+  let b = document.getElementById("tet-trybar");
+  if (!TET.preview || ADMIN_PAGE) { if (b) b.remove(); return; }
+  if (!b) {
+    b = document.createElement("div"); b.id = "tet-trybar";
+    b.innerHTML = '<span></span><button type="button">✕ Tắt xem thử</button>';
+    b.querySelector("button").onclick = () => { try { sessionStorage.removeItem("cb_tet_try"); } catch (e) {} TET.preview = null; tetApply(); tetBar(); noelApply(); };
+    document.body.appendChild(b);
+  }
+  b.firstChild.textContent = "👁 Đang xem thử Tết: " + TET.preview + " — chỉ máy bạn thấy";
+}
+/* 🌸 Hoa mai / đào rơi (≤ 70 hạt, pointer-events:none, z-index 40, dừng khi ẩn tab / lite) */
+const PETAL = { cv: null, ctx: null, raf: 0, fl: [], w: 0, h: 0, dpr: 1, t: 0, mode: "mai" };
+function petalMode() {
+  if (TET.key === "petals") return "mix";
+  try {
+    const v = getComputedStyle(document.documentElement).getPropertyValue("--tet-petal").trim().replace(/^["']|["']$/g, "").toLowerCase();
+    if (v === "mai" || v === "dao" || v === "mix" || v === "off") return v;
+  } catch (e) {}
+  return "mai";
+}
+function petalWanted() {
+  if (!TET.key || ADMIN_PAGE) return false;
+  if (document.documentElement.classList.contains("lite")) return false;
+  const m = petalMode(); PETAL.mode = m;
+  if (m === "off") return false;
+  if (TET.key === "petals") return true;
+  return TET.preview ? TET.previewPetals : SITE.tet_petals !== false;
+}
+function petalItem(anyY) {
+  const m = PETAL.mode || "mai", u = Math.random();
+  let kind = m === "dao" ? "dao" : (m === "mix" ? (u < 0.44 ? "mai" : (u < 0.88 ? "dao" : (u < 0.94 ? "coin" : "lixi"))) : (u < 0.9 ? "mai" : (u < 0.96 ? "coin" : "lixi")));
+  if (m === "dao" && u > 0.92) kind = u < 0.96 ? "coin" : "lixi";
+  const sz = kind === "mai" ? 6 + Math.random() * 4.5 : kind === "dao" ? 5 + Math.random() * 4.5 : kind === "coin" ? 5.5 + Math.random() * 3 : 6 + Math.random() * 3;
+  return { kind, x: Math.random() * PETAL.w, y: anyY ? Math.random() * PETAL.h : -16 - Math.random() * 50, sz,
+    rot: Math.random() * 6.283, vr: (Math.random() - 0.5) * 1.8, vy: 22 + Math.random() * 24, vx: (Math.random() - 0.5) * 14,
+    ph: Math.random() * 6.283, sw: 12 + Math.random() * 22, spin: Math.random() * 6.283, vspin: 1.6 + Math.random() * 2.4, a: 0.78 + Math.random() * 0.2 };
+}
+function petalDraw(c, f, light) {
+  c.save(); c.translate(f.x, f.y); c.rotate(f.rot); c.globalAlpha = f.a;
+  if (f.kind === "mai") {
+    const r = f.sz * 0.52;
+    c.fillStyle = "#facc15"; c.strokeStyle = light ? "rgba(180,83,9,.55)" : "rgba(254,240,138,.45)"; c.lineWidth = 0.85;
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.2566;
+      c.beginPath(); c.ellipse(Math.cos(a) * r, Math.sin(a) * r, r * 0.72, r * 0.54, a, 0, 6.283); c.fill(); if (light) c.stroke();
+    }
+    c.beginPath(); c.arc(0, 0, r * 0.38, 0, 6.283); c.fillStyle = "#dc2626"; c.fill();
+  } else if (f.kind === "dao") {
+    const r = f.sz;
+    c.fillStyle = "#f472b6"; c.strokeStyle = light ? "rgba(190,24,93,.5)" : "rgba(251,207,232,.5)"; c.lineWidth = 0.85;
+    c.beginPath(); c.moveTo(0, -r * 0.7); c.bezierCurveTo(r * 0.85, -r * 0.55, r * 0.7, r * 0.6, 0, r * 0.8);
+    c.bezierCurveTo(-r * 0.7, r * 0.6, -r * 0.85, -r * 0.55, 0, -r * 0.7); c.fill(); if (light) c.stroke();
+  } else if (f.kind === "coin") {
+    const sx = Math.max(0.22, Math.abs(Math.cos(f.spin))); c.scale(sx, 1);
+    c.beginPath(); c.arc(0, 0, f.sz, 0, 6.283); c.fillStyle = "#f59e0b"; c.fill();
+    c.lineWidth = 1; c.strokeStyle = "#fef08a"; c.stroke();
+    c.fillStyle = "#78350f"; c.fillRect(-f.sz * 0.28, -f.sz * 0.28, f.sz * 0.56, f.sz * 0.56);
+  } else {
+    const w = f.sz * 1.15, h = f.sz * 1.65;
+    c.fillStyle = "#dc2626"; c.strokeStyle = "#fbbf24"; c.lineWidth = 1;
+    c.fillRect(-w / 2, -h / 2, w, h); c.strokeRect(-w / 2, -h / 2, w, h);
+    c.beginPath(); c.arc(0, -h * 0.1, w * 0.22, 0, 6.283); c.fillStyle = "#fde047"; c.fill();
+  }
+  c.restore();
+}
+function petalSize() {
+  if (!PETAL.cv) return;
+  PETAL.dpr = Math.min(1.5, window.devicePixelRatio || 1); PETAL.w = innerWidth; PETAL.h = innerHeight;
+  PETAL.cv.width = Math.round(PETAL.w * PETAL.dpr); PETAL.cv.height = Math.round(PETAL.h * PETAL.dpr);
+  const n = Math.round(Math.min(70, Math.max(24, PETAL.w * PETAL.h / 24000)));
+  while (PETAL.fl.length < n) PETAL.fl.push(petalItem(true));
+  PETAL.fl.length = n;
+}
+function petalTick(now) {
+  PETAL.raf = 0; if (!PETAL.cv) return;
+  const dt = Math.min(0.05, Math.max(0, (now - PETAL.t) / 1000)); PETAL.t = now;
+  const c = PETAL.ctx, light = document.documentElement.getAttribute("data-theme") !== "dark";
+  c.setTransform(PETAL.dpr, 0, 0, PETAL.dpr, 0, 0); c.clearRect(0, 0, PETAL.w, PETAL.h);
+  for (const f of PETAL.fl) {
+    f.ph += dt * 1.1; f.y += f.vy * dt; f.x += (f.vx + Math.sin(f.ph) * f.sw) * dt; f.rot += f.vr * dt; f.spin += f.vspin * dt;
+    if (f.y > PETAL.h + 18) Object.assign(f, petalItem(false));
+    if (f.x < -18) f.x = PETAL.w + 14; else if (f.x > PETAL.w + 18) f.x = -14;
+    petalDraw(c, f, light);
+  }
+  if (!document.hidden) PETAL.raf = requestAnimationFrame(petalTick);
+}
+function petalVis() { if (PETAL.cv && !document.hidden && !PETAL.raf) { PETAL.t = performance.now(); PETAL.raf = requestAnimationFrame(petalTick); } }
+function petalSync() {
+  const on = petalWanted();
+  if (on && !PETAL.cv) {
+    const cv = document.createElement("canvas"); cv.id = "tet-petalfall"; cv.setAttribute("aria-hidden", "true");
+    cv.style.cssText = "position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:40";
+    const ctx = cv.getContext && cv.getContext("2d"); if (!ctx) return;
+    document.body.appendChild(cv); PETAL.cv = cv; PETAL.ctx = ctx; PETAL.fl = []; petalSize();
+    addEventListener("resize", petalSize); document.addEventListener("visibilitychange", petalVis);
+    PETAL.t = performance.now(); PETAL.raf = requestAnimationFrame(petalTick);
+  } else if (!on && PETAL.cv) {
+    if (PETAL.raf) cancelAnimationFrame(PETAL.raf); PETAL.raf = 0;
+    removeEventListener("resize", petalSize); document.removeEventListener("visibilitychange", petalVis);
+    PETAL.cv.remove(); PETAL.cv = null; PETAL.ctx = null; PETAL.fl = [];
+  }
+}
+/* 🎆 Hiệu ứng Tết khi khách nạp tiền / mua hàng (chỉ chạy khi Tết đang hiện & SITE.tet_fx !== false) */
+const TET_CEL = { raf: 0, timer: 0, cv: null, bn: null };
+function tetCelClear() {
+  if (TET_CEL.raf) cancelAnimationFrame(TET_CEL.raf); TET_CEL.raf = 0;
+  clearTimeout(TET_CEL.timer); TET_CEL.timer = 0;
+  if (TET_CEL.cv) { TET_CEL.cv.remove(); TET_CEL.cv = null; }
+  if (TET_CEL.bn) { TET_CEL.bn.remove(); TET_CEL.bn = null; }
+}
+function tetRunCanvasFx(withFireworks) {
+  if (document.documentElement.classList.contains("lite")) return;
+  const cv = document.createElement("canvas"); cv.id = "tet-cel-cv"; cv.setAttribute("aria-hidden", "true");
+  cv.style.cssText = "position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:2147482400";
+  const ctx = cv.getContext && cv.getContext("2d"); if (!ctx) return;
+  const dpr = Math.min(1.5, window.devicePixelRatio || 1), W = innerWidth, H = innerHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  document.body.appendChild(cv); TET_CEL.cv = cv;
+  const sparks = [], drops = [], cols = ["#ef4444", "#fbbf24", "#fde047", "#f472b6", "#fb7185", "#fff7ed"];
+  if (withFireworks) {
+    const bursts = [
+      { t: 0, x: W * 0.22, y: H * 0.24 }, { t: 0.25, x: W * 0.78, y: H * 0.22 },
+      { t: 0.55, x: W * 0.50, y: H * 0.18 }, { t: 0.90, x: W * 0.34, y: H * 0.30 },
+      { t: 1.25, x: W * 0.68, y: H * 0.28 }, { t: 1.65, x: W * 0.50, y: H * 0.25 }
+    ];
+    bursts.forEach(b => {
+      const col = cols[Math.floor(Math.random() * cols.length)];
+      for (let i = 0; i < 34; i++) {
+        const a = (i / 34) * 6.283 + (Math.random() - 0.5) * 0.18, sp = 75 + Math.random() * 145;
+        sparks.push({ t0: b.t, x: b.x, y: b.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, col: i % 3 === 0 ? "#fde047" : col, life: 0.95 + Math.random() * 0.5 });
+      }
+    });
+  }
+  for (let i = 0; i < 36; i++) {
+    drops.push({ kind: i % 3 === 0 ? "lixi" : "coin", x: Math.random() * W, y: -20 - Math.random() * 260, vy: 115 + Math.random() * 110, vx: (Math.random() - 0.5) * 45,
+      rot: Math.random() * 6.283, vr: (Math.random() - 0.5) * 3.5, sz: 7 + Math.random() * 4.5, spin: Math.random() * 6.283 });
+  }
+  const tStart = performance.now();
+  let last = tStart;
+  const tick = now => {
+    TET_CEL.raf = 0; if (!TET_CEL.cv) return;
+    const elapsed = (now - tStart) / 1000, dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    for (const s of sparks) {
+      const age = elapsed - s.t0; if (age < 0 || age > s.life) continue;
+      const p = age / s.life, x = s.x + s.vx * age * (1 - 0.25 * p), y = s.y + s.vy * age + 130 * age * age;
+      ctx.globalAlpha = Math.max(0, 1 - p);
+      ctx.fillStyle = s.col; ctx.beginPath(); ctx.arc(x, y, 2.8 * (1 - p * 0.5), 0, 6.283); ctx.fill();
+    }
+    for (const d of drops) {
+      d.y += d.vy * dt; d.x += d.vx * dt; d.rot += d.vr * dt; d.spin += dt * 4;
+      if (d.y > H + 24) continue;
+      ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(d.rot); ctx.globalAlpha = elapsed > 2.4 ? Math.max(0, 1 - (elapsed - 2.4) / 1.0) : 0.95;
+      if (d.kind === "coin") {
+        ctx.scale(Math.max(0.25, Math.abs(Math.cos(d.spin))), 1);
+        ctx.beginPath(); ctx.arc(0, 0, d.sz, 0, 6.283); ctx.fillStyle = "#f59e0b"; ctx.fill();
+        ctx.strokeStyle = "#fef08a"; ctx.lineWidth = 1.3; ctx.stroke();
+        ctx.fillStyle = "#78350f"; ctx.fillRect(-d.sz * 0.26, -d.sz * 0.26, d.sz * 0.52, d.sz * 0.52);
+      } else {
+        const w = d.sz * 1.25, h = d.sz * 1.8;
+        ctx.fillStyle = "#dc2626"; ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 1.2;
+        ctx.fillRect(-w / 2, -h / 2, w, h); ctx.strokeRect(-w / 2, -h / 2, w, h);
+        ctx.beginPath(); ctx.arc(0, -h * 0.1, w * 0.22, 0, 6.283); ctx.fillStyle = "#fde047"; ctx.fill();
+      }
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    if (elapsed < 3.4) TET_CEL.raf = requestAnimationFrame(tick);
+    else if (TET_CEL.cv) { TET_CEL.cv.remove(); TET_CEL.cv = null; }
+  };
+  TET_CEL.raf = requestAnimationFrame(tick);
+}
+function tetCelebrate(kind, amount) {
+  if (!tetWanted() || SITE.tet_fx === false) return;
+  tetCelClear();
+  const bn = document.createElement("div"); bn.id = "tet-cel-banner"; bn.setAttribute("role", "status");
+  if (kind === "topup") {
+    const amt = amount ? "+" + vnd(amount) : "";
+    bn.textContent = L(`🧧 Chúc mừng năm mới! Nạp thành công ${amt} · Tiền vào như nước`.replace(/\s+/g, " "), `🧧 Happy New Year! Top-up succeeded ${amt} · Good fortune!`.replace(/\s+/g, " "));
+  } else {
+    bn.textContent = L("🎉 Thanh toán thành công · Năm mới phát tài phát lộc!", "🎉 Payment successful · Wishing you a prosperous New Year!");
+  }
+  document.body.appendChild(bn); TET_CEL.bn = bn;
+  tetRunCanvasFx(true);
+  TET_CEL.timer = setTimeout(tetCelClear, 4000);
+}
+window.tetCelebrate = tetCelebrate;
+
+async function tetApply() {
+  const want = tetWanted();
+  if (want === TET.key) { tetCalm(); petalSync(); return; }
+  if (TET.busy) { clearTimeout(TET.t); TET.t = setTimeout(tetApply, 300); return; }
+  tetStrip(); if (TET.css) { TET.css.remove(); TET.css = null; }
+  TET.key = null; tetCalm();
+  if (!want) { petalSync(); return; }
+  if (want === "petals") { TET.key = "petals"; tetCalm(); petalSync(); return; }
+  TET.busy = true;
+  try {
+    const [cssT, jsT] = await Promise.all(["css", "js"].map(x => fetch("/tet/" + want + "." + x + "?v=" + TET_VER).then(r => r.ok ? r.text() : Promise.reject(r.status))));
+    if (tetWanted() !== want) return;
+    const st = document.createElement("style"); st.id = "tet-css"; st.textContent = cssT; document.head.appendChild(st);
+    TET.css = st; TET.key = want;
+    const Base = window.MutationObserver;
+    const MO = Base ? class extends Base { constructor(cb) { super(cb); TET.obs.push(this); } } : undefined;
+    try { new Function("MutationObserver", jsT)(MO); } catch (e) { console.warn("tet", e); }
+    const ct = document.getElementById("cat-title");
+    const keep = ct ? [...ct.children].filter(tetIsDeco).map(e => [e, e === ct.firstChild]) : [];
+    if (keep.length && MO) new MO(() => { keep.forEach(([e, f]) => { if (e.parentNode !== ct) f ? ct.prepend(e) : ct.append(e); }); }).observe(ct, { childList: true });
+    tetCalm(); petalSync();
+  } catch (e) { console.warn("tet load", e); }
+  finally { TET.busy = false; }
+}
+{ const _rsT = renderSite; renderSite = function () { const r = _rsT.apply(this, arguments); try { tetApply(); tetBar(); noelApply(); lixiInit(); } catch (e) {} return r; }; }
+{ const _ruT = renderUser; renderUser = function () { const r = _ruT.apply(this, arguments); try { lixiInit(true); } catch (e) {} return r; }; }
+new MutationObserver(() => { tetCalm(); petalSync(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+
+async function tetList() {
+  if (TET.list) return TET.list;
+  try { const r = await fetch("/tet/list.json?v=" + TET_VER); if (r.ok) { const j = await r.json(); if (j && typeof j === "object") TET.list = j; } } catch (e) {}
+  return TET.list || {};
+}
+async function tetFill() {
+  const on = $("tet-on"); if (!on) return;
+  const L0 = await tetList(), sel = $("tet-theme");
+  const keys = Object.keys(L0).filter(k => TET_RE.test(k));
+  const cur = typeof SITE.tet_theme === "string" && TET_RE.test(SITE.tet_theme) ? SITE.tet_theme : "";
+  const defKey = keys.find(k => k !== "petals") || keys[0] || "";
+  const pick = sel.value && keys.includes(sel.value) ? sel.value : (keys.includes(cur) ? cur : defKey);
+  sel.innerHTML = keys.length ? keys.map(k => `<option value="${esc(k)}">${esc(L0[k] ? (k === "petals" ? L0[k] : k.toUpperCase() + " · " + L0[k]) : k)}</option>`).join("") : '<option value="">(chưa có mẫu nào)</option>';
+  sel.value = pick;
+  on.checked = !!SITE.tet_on;
+  $("tet-petals").checked = SITE.tet_petals !== false;
+  $("tet-fx").checked = SITE.tet_fx !== false;
+  $("tet-until").value = /^\d{4}-\d{2}-\d{2}$/.test(SITE.tet_until || "") ? SITE.tet_until : "";
+  const live = tetLive(), nm = k => ((sel.querySelector(`option[value="${k}"]`) || {}).textContent || k);
+  $("tet-state").textContent = live ? "🟢 Khách đang thấy: " + nm(live) + (live !== "petals" && SITE.tet_petals !== false ? " · hoa rơi" : "") + (SITE.tet_fx !== false ? " · pháo hoa khi mua/nạp" : "") + "." : (SITE.tet_on ? "⚪ Đã bật nhưng quá ngày tự tắt — khách không thấy." : "⚪ Đang TẮT — khách thấy web bình thường.");
+}
+$("tet-save") && ($("tet-save").onclick = async () => {
+  const k = $("tet-theme").value, u = $("tet-until").value, on = $("tet-on").checked;
+  if (on && !TET_RE.test(k || "")) return toast("Chọn 1 mẫu Tết.", 1);
+  if (u && !/^\d{4}-\d{2}-\d{2}$/.test(u)) return toast("Ngày tự tắt không hợp lệ.", 1);
+  if (on && !confirm("Bật giao diện Tết « " + k + " » cho TẤT CẢ khách?")) return;
+  await saveSettings({ tet_on: on, tet_theme: TET_RE.test(k || "") ? k : "", tet_until: u || "", tet_petals: $("tet-petals").checked, tet_fx: $("tet-fx").checked }, $("tet-save"), on ? "🧧 Đã bật giao diện Tết cho mọi khách." : "Đã lưu — giao diện Tết đang TẮT.");
+  tetFill();
+});
+$("tet-try") && ($("tet-try").onclick = () => { const k = $("tet-theme").value; if (!TET_RE.test(k || "")) return toast("Chọn 1 mẫu Tết.", 1); window.open("/?tet_try=" + encodeURIComponent(k) + "&petals=" + ($("tet-petals").checked ? 1 : 0), "cb_tet_try"); });
+for (const [id, d] of [["tet-prev", -1], ["tet-next", 1]]) $(id) && ($(id).onclick = () => { const s = $("tet-theme"), n = s.options.length; if (n) s.selectedIndex = (s.selectedIndex + d + n) % n; });
+
+/* ---------- 🧧 Lì xì may mắn (#238): khách (FAB + hộp 6 bao) & admin ---------- */
+const LIXI = { st: null, busy: false, autoTimer: 0, uid: null };
+const lixiDay = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const lixiDdMm = iso => { if (!iso) return ""; const d = new Date(iso); return isNaN(d) ? "" : String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0"); };
+function lixiFabSync() {
+  let fab = document.getElementById("tet-lixi-fab");
+  const on = !ADMIN_PAGE && !!(LIXI.st && LIXI.st.on);
+  if (!on) { if (fab) fab.remove(); return; }
+  if (!fab) {
+    fab = document.createElement("button"); fab.id = "tet-lixi-fab"; fab.type = "button";
+    fab.innerHTML = `<img src="/tet/img/lixi1.webp?v=1" alt="" decoding="async"><span>${esc(L("Lì xì", "Lucky"))}</span>`;
+    fab.onclick = () => lixiOpenDlg();
+    document.body.appendChild(fab);
+  }
+}
+function lixiEnsureDlg() {
+  let m = document.getElementById("tetlixidlg");
+  if (!m) {
+    m = document.createElement("div"); m.className = "modal"; m.id = "tetlixidlg"; m.hidden = true;
+    m.addEventListener("click", e => { if (e.target === m || e.target.closest("[data-tlxclose]")) m.hidden = true; });
+    document.body.appendChild(m);
+  }
+  return m;
+}
+function lixiResHtml(r) {
+  if (!r || r.none || !r.code) {
+    return `<div class="tlx-res"><div class="tlx-luck">${esc(L("🍀 Chúc bạn năm mới An Khang Thịnh Vượng!", "🍀 Wishing you a happy & prosperous New Year!"))}</div><div class="tlx-meta">${esc(L("Chúc bạn thật nhiều may mắn trong năm mới 2027!", "Best wishes for 2027!"))}</div></div>`;
+  }
+  const dd = lixiDdMm(r.expires_at);
+  return `<div class="tlx-res">
+    <div style="font-size:13px;font-weight:700;color:#92400e">${esc(L("🎉 Chúc mừng bạn trúng lì xì", "🎉 You won a lucky discount"))}</div>
+    <div class="tlx-pct">−${esc(String(r.pct || ""))}%</div>
+    <div class="tlx-code"><span id="tlx-code-val">${esc(r.code)}</span><button class="btn sm" type="button" id="tlx-copy">📋 ${esc(L("Sao chép", "Copy"))}</button></div>
+    <div class="tlx-meta">${esc(L("Dùng khi thuê / gia hạn máy" + (dd ? " · hạn đến " + dd : ""), "Use when renting / renewing" + (dd ? " · valid until " + dd : "")))}</div>
+  </div>`;
+}
+function lixiWireCopy(m, code) {
+  const b = m.querySelector("#tlx-copy");
+  if (b && code) b.onclick = async () => {
+    try { await navigator.clipboard.writeText(code); toast(L("Đã sao chép mã " + code, "Copied code " + code)); }
+    catch (e) { toast(code); }
+  };
+}
+function lixiOpenDlg() {
+  const st = LIXI.st; if (!st || !st.on) return;
+  const m = lixiEnsureDlg();
+  const lo = st.lo || 20, hi = st.hi || 40;
+  let body = "";
+  if (st.opened && st.result) {
+    body = lixiResHtml(st.result);
+  } else {
+    const envs = [1, 2, 3, 4, 5, 6].map(i => `<button type="button" class="tlx-env" data-slot="${i}"><img src="/tet/img/lixi1.webp?v=1" alt=""><span>${esc(L("Bao số " + i, "Envelope #" + i))}</span></button>`).join("");
+    const guestBtn = !profile ? `<div style="margin:10px 0 4px"><button class="btn gold" type="button" id="tlx-login">${esc(L("Đăng nhập để mở lì xì", "Log in to open"))}</button></div>` : "";
+    body = `<div class="tlx-grid">${envs}</div>${guestBtn}<div id="tlx-out"></div><div class="tlx-err" id="tlx-err"></div>`;
+  }
+  m.innerHTML = `<div class="dlg tlx-dlg" role="dialog" aria-modal="true" aria-labelledby="tlx-h">
+    <button class="tlx-x" type="button" data-tlxclose aria-label="Đóng">✕</button>
+    <h3 id="tlx-h">${esc(L("🧧 Lì xì đầu năm — chọn 1 bao may mắn", "🧧 New Year Lucky Money — pick 1 envelope"))}</h3>
+    <div class="tlx-sub">${esc(L(`Mã giảm ${lo}–${hi}% · mỗi tài khoản 1 lần`, `Discount ${lo}–${hi}% · once per account`))}</div>
+    ${body}
+  </div>`;
+  m.hidden = false;
+  if (st.opened && st.result) { lixiWireCopy(m, st.result.code); return; }
+  const lg = m.querySelector("#tlx-login");
+  if (lg) lg.onclick = () => { m.hidden = true; openAuth("login"); };
+  m.querySelectorAll(".tlx-env").forEach(btn => {
+    btn.onclick = () => lixiPick(+btn.dataset.slot, m);
+  });
+}
+async function lixiPick(slot, m) {
+  if (LIXI.busy) return;
+  if (!profile) { m.hidden = true; openAuth("login"); return; }
+  LIXI.busy = true;
+  const errEl = m.querySelector("#tlx-err"), outEl = m.querySelector("#tlx-out");
+  if (errEl) errEl.textContent = "";
+  const btns = [...m.querySelectorAll(".tlx-env")];
+  btns.forEach(b => { b.disabled = true; if (+b.dataset.slot === slot) b.classList.add("shake"); else b.classList.add("dim"); });
+  try {
+    const [res] = await Promise.all([sb.rpc("tet_lixi_open", { p_slot: slot }), new Promise(r => setTimeout(r, 800))]);
+    if (res.error) {
+      const msg = String(res.error.message || "");
+      let txt = errMsg(res.error);
+      if (/LIXI_OFF/.test(msg)) txt = L("Chương trình lì xì hiện đã tạm đóng.", "Lucky Money event is currently closed.");
+      else if (/NEED_LOGIN/.test(msg)) txt = L("Vui lòng đăng nhập để mở lì xì.", "Please log in to open.");
+      else if (/NEED_TOPUP/.test(msg)) txt = L("Tài khoản cần có tổng nạp tối thiểu " + vnd((LIXI.st && LIXI.st.need_topup) || 0) + " để mở lì xì.", "Minimum top-up required to open.");
+      else if (/BAD_SLOT/.test(msg)) txt = L("Bao lì xì không hợp lệ.", "Invalid envelope.");
+      if (errEl) errEl.textContent = txt;
+      btns.forEach(b => { b.disabled = false; b.classList.remove("shake", "dim"); });
+      return;
+    }
+    const d = res.data || {};
+    LIXI.st = Object.assign({}, LIXI.st, { opened: true, result: d });
+    const grid = m.querySelector(".tlx-grid"); if (grid) grid.hidden = true;
+    if (outEl) outEl.innerHTML = lixiResHtml(d);
+    lixiWireCopy(m, d.code);
+    if (!d.none && d.code) { try { tetCelClear(); tetRunCanvasFx(false); TET_CEL.timer = setTimeout(tetCelClear, 3500); } catch (e) {} }
+  } catch (e) {
+    if (errEl) errEl.textContent = L("Không mở được lì xì, thử lại sau.", "Could not open, please try again.");
+    btns.forEach(b => { b.disabled = false; b.classList.remove("shake", "dim"); });
+  } finally { LIXI.busy = false; }
+}
+async function lixiInit(force) {
+  if (ADMIN_PAGE || typeof sb === "undefined" || !sb || !sb.rpc) return;
+  const uid = (profile && profile.id) || null;
+  if (!force && LIXI.st !== null && LIXI.uid === uid) { lixiFabSync(); return; }
+  LIXI.uid = uid;
+  // Chỉ hỏi máy chủ khi đã chạy SQL v103 và admin đang bật lì xì (settings.data.tet_lixi_on do admin_tet_lixi_save ghi) — web thường không gọi thêm RPC nào
+  if (!(+SITE.tet_lixi_v >= 103 && SITE.tet_lixi_on === true)) { LIXI.st = { on: false }; lixiFabSync(); return; }
+  try {
+    const { data, error } = await sb.rpc("tet_lixi_status");
+    if (error || !data) { LIXI.st = { on: false }; lixiFabSync(); return; }
+    LIXI.st = data; lixiFabSync();
+    clearTimeout(LIXI.autoTimer);
+    if (data.on && profile && !data.opened) {
+      const k = "cb_lixi_pop_" + lixiDay();
+      let seen = false; try { seen = localStorage.getItem(k) === "1"; } catch (e) {}
+      if (!seen) {
+        LIXI.autoTimer = setTimeout(() => {
+          if (!LIXI.st || !LIXI.st.on || LIXI.st.opened || !profile) return;
+          if (document.querySelector(".modal:not([hidden])")) return;
+          try { localStorage.setItem(k, "1"); } catch (e) {}
+          lixiOpenDlg();
+        }, 3000);
+      }
+    }
+  } catch (e) {}
+}
+
+/* Admin cài đặt Lì xì */
+const TLXA_DEF_PRIZES = [{ pct: 40, rate: 5 }, { pct: 35, rate: 10 }, { pct: 30, rate: 15 }, { pct: 25, rate: 20 }, { pct: 20, rate: 25 }];
+function tlxaIsoToLocal(iso) {
+  if (!iso) return "";
+  const d = new Date(iso); if (isNaN(d)) return "";
+  const p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function tlxaAddRow(item) {
+  const tb = $("tlxa-prizes"); if (!tb) return;
+  if (tb.children.length >= 12) return toast("Tối đa 12 giải thưởng.", 1);
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td><input type="text" class="tlxa-code" maxlength="32" placeholder="Để trống = tự tạo mã" value="${esc((item && item.code) || "")}"></td>
+    <td><input type="number" class="tlxa-pct" min="1" max="90" step="1" value="${esc(String((item && item.pct) != null ? item.pct : 20))}"></td>
+    <td><input type="number" class="tlxa-rate" min="0" max="100" step="0.5" value="${esc(String((item && item.rate) != null ? item.rate : 10))}"></td>
+    <td><button type="button" class="btn ghost sm tlxa-del" title="Xoá giải">✕</button></td>`;
+  tr.querySelector(".tlxa-del").onclick = () => { tr.remove(); tlxaUpdSum(); };
+  tr.querySelectorAll("input").forEach(i => i.oninput = tlxaUpdSum);
+  tb.appendChild(tr); tlxaUpdSum();
+}
+function tlxaReadPrizes() {
+  const tb = $("tlxa-prizes"); if (!tb) return [];
+  return [...tb.querySelectorAll("tr")].map(tr => {
+    const code = tr.querySelector(".tlxa-code").value.trim().toUpperCase();
+    const pct = Math.floor(+tr.querySelector(".tlxa-pct").value || 0);
+    const rate = +tr.querySelector(".tlxa-rate").value || 0;
+    return code ? { pct, rate, code } : { pct, rate };
+  });
+}
+function tlxaUpdSum() {
+  const el = $("tlxa-sum"); if (!el) return;
+  const rows = tlxaReadPrizes();
+  const sum = Math.round(rows.reduce((s, x) => s + (isFinite(x.rate) ? x.rate : 0), 0) * 100) / 100;
+  const lose = Math.round((100 - sum) * 100) / 100;
+  let note = "";
+  if (sum > 100) note = ' · <span class="tlxa-bad">⚠️ Tổng vượt 100% — không lưu được</span>';
+  else if (sum < 70 || sum > 85) note = ' · <span class="tlxa-warn">⚠️ Nên để tỷ lệ trúng trong khoảng 70–85%</span>';
+  el.innerHTML = `Tỷ lệ trúng <b>${sum}%</b> · trượt <b>${Math.max(0, lose)}%</b>${note}`;
+}
+function tlxaLock(lock) {
+  ["tlxa-save", "tlxa-reset", "tlxa-add"].forEach(id => { const b = $(id); if (b) b.disabled = !!lock; });
+}
+function tlxaRenderData(d) {
+  const c = (d && d.cfg) || {}, st = (d && d.stats) || {}, rec = (d && d.recent) || [];
+  tlxaLock(false);
+  $("tlxa-on").checked = !!c.on;
+  $("tlxa-starts").value = tlxaIsoToLocal(c.starts_at);
+  $("tlxa-ends").value = tlxaIsoToLocal(c.ends_at);
+  $("tlxa-days").value = c.days || 7;
+  $("tlxa-max").value = c.max_vnd || 0;
+  $("tlxa-topup").value = c.need_topup || 0;
+  const sc = new Set(Array.isArray(c.scopes) ? c.scopes : ["cp_new", "cp_renew", "cp_upgrade", "vps_new", "vps_renew"]);
+  document.querySelectorAll("#tlxa-scopes input[type=checkbox]").forEach(cb => { cb.checked = sc.has(cb.value); });
+  const tb = $("tlxa-prizes"); tb.innerHTML = "";
+  const pz = Array.isArray(c.prizes) && c.prizes.length ? c.prizes : TLXA_DEF_PRIZES;
+  pz.forEach(tlxaAddRow);
+  $("tlxa-state").innerHTML = c.on ? `🟢 Lì xì đang <b>BẬT</b> · mùa <b>${esc(c.season || "2027")}</b>.` : `⚪ Lì xì đang <b>TẮT</b> · mùa <b>${esc(c.season || "2027")}</b>.`;
+  const byp = Array.isArray(st.by_pct) && st.by_pct.length ? " · " + st.by_pct.map(x => `${x.pct}%: ${x.won} (${x.used} dùng)`).join(" · ") : "";
+  $("tlxa-stats").innerHTML = `📊 Mùa <b>${esc(c.season || "2027")}</b>: Đã mở <b>${st.total || 0}</b> · Trúng <b>${st.won || 0}</b> · Đã dùng <b>${st.used || 0}</b>${esc(byp)}`;
+  const rtb = $("tlxa-recent");
+  if (rtb) rtb.innerHTML = rec.length ? rec.map(r => `<tr><td>${esc(r.username || "—")}</td><td>#${esc(String(r.slot || ""))}</td><td>${r.pct ? "−" + r.pct + "%" : "Trượt"}</td><td><code>${esc(r.code || "—")}</code></td><td>${r.code ? (r.used ? "✅ Đã dùng" : "⏳ Chưa") : "—"}</td><td>${r.created_at ? esc(new Date(r.created_at).toLocaleString("vi-VN")) : ""}</td></tr>`).join("") : '<tr><td colspan="6" style="text-align:center;color:var(--muted)">Chưa có lượt mở nào.</td></tr>';
+}
+async function lixiAdmFill() {
+  if (!$("tlxa-state")) return;
+  try {
+    const { data, error } = await sb.rpc("admin_tet_lixi_get");
+    if (error) {
+      const miss = /admin_tet_lixi_get|schema cache|Could not find|42883/i.test(String(error.message || ""));
+      $("tlxa-state").textContent = miss ? "⚠️ Máy chủ chưa có lì xì: chạy SQL v103" : ("⚠️ " + errMsg(error));
+      tlxaLock(miss);
+      if ($("tlxa-prizes") && !$("tlxa-prizes").children.length) TLXA_DEF_PRIZES.forEach(tlxaAddRow);
+      return;
+    }
+    tlxaRenderData(data);
+  } catch (e) {
+    $("tlxa-state").textContent = "⚠️ Máy chủ chưa có lì xì: chạy SQL v103";
+    tlxaLock(true);
+  }
+}
+$("tlxa-add") && ($("tlxa-add").onclick = () => tlxaAddRow({ pct: 20, rate: 10 }));
+$("tlxa-reload") && ($("tlxa-reload").onclick = () => lixiAdmFill());
+$("tlxa-save") && ($("tlxa-save").onclick = async () => {
+  const prizes = tlxaReadPrizes();
+  if (!prizes.length) return toast("Cần ít nhất 1 giải thưởng.", 1);
+  const sum = prizes.reduce((s, x) => s + x.rate, 0);
+  if (sum > 100) return toast("Tổng tỷ lệ trúng không được vượt 100%.", 1);
+  const scopes = [...document.querySelectorAll("#tlxa-scopes input:checked")].map(x => x.value);
+  if (!scopes.length) return toast("Chọn ít nhất 1 phạm vi áp dụng mã.", 1);
+  const sVal = $("tlxa-starts").value, eVal = $("tlxa-ends").value;
+  const payload = {
+    on: $("tlxa-on").checked,
+    starts_at: sVal ? new Date(sVal).toISOString() : null,
+    ends_at: eVal ? new Date(eVal).toISOString() : null,
+    days: Math.floor(+$("tlxa-days").value || 7),
+    max_vnd: Math.max(0, Math.floor(+$("tlxa-max").value || 0)),
+    need_topup: Math.max(0, Math.floor(+$("tlxa-topup").value || 0)),
+    scopes, prizes
+  };
+  await busy($("tlxa-save"), async () => {
+    const { data, error } = await sb.rpc("admin_tet_lixi_save", { p_cfg: payload });
+    if (error) {
+      const m = String(error.message || "");
+      const bc = m.match(/LIXI_BAD_CODE:([^\s]+)/);
+      return toast(bc ? ("Mã không hợp lệ hoặc không hoạt động: " + bc[1]) : errMsg(error), 1);
+    }
+    tlxaRenderData(data); toast("🧧 Đã lưu cài đặt lì xì.");
+  });
+});
+$("tlxa-reset") && ($("tlxa-reset").onclick = async () => {
+  const season = prompt("Nhập tên mùa mới (VD: 2027-dot2) để mọi khách mở lì xì lại từ đầu (lịch sử cũ vẫn giữ):", "2027-" + lixiDay().slice(5));
+  if (!season || !season.trim()) return;
+  if (!confirm("Đổi sang mùa « " + season.trim() + " »? Mọi khách sẽ được mở lại 1 bao lì xì mới.")) return;
+  await busy($("tlxa-reset"), async () => {
+    const { data, error } = await sb.rpc("admin_tet_lixi_reset", { p_season: season.trim() });
+    if (error) return toast(errMsg(error), 1);
+    tlxaRenderData(data); toast("🔄 Đã mở mùa lì xì mới: " + season.trim());
+  });
+});
+SUB_HOOK["site:tet"] = () => { tetFill(); lixiAdmFill(); };
 document.addEventListener("click", e => {
   const b = e.target.closest(".subtabs button[data-sub]"); if (!b) return;
   const p = b.closest(".dbody"); if (p) subShow(p.id.replace(/^pane-/, ""), b.dataset.sub);
@@ -9257,7 +9865,7 @@ $("rn-ok").onclick = () => busy($("rn-ok"), async () => {
   const { error } = await sb.rpc("renew_vps", { p_machine: rnMachine.id, p_days: rnDays, ...(code ? { p_promo: code } : {}) });
   if (error) { prmFail("vren", error); $("rn-err").textContent = errMsg(error); return; }
   show("renewdlg", false); await loadProfile(); renderUser();
-  toast(L("Gia hạn thành công!", "Renewed successfully!")); openVmach(); checkVpsExpiry();
+  toast(L("Gia hạn thành công!", "Renewed successfully!")); try { tetCelebrate("buy"); } catch (e) {} openVmach(); checkVpsExpiry();
 });
 
 /* ----- báo sắp/đã hết hạn ----- */
@@ -10348,6 +10956,7 @@ async function cpBuy() {
   show("cporderdlg", false); BPAY.cpn = false; await loadProfile(); renderUser(); try { cbSoon(); } catch (e) {}
   CPpricing = null; cpLoadPricing().then(() => { try { renderGrid(); } catch (e) {} });
   toast(cpSel.qty > 1 ? `Đã tạo đơn ${cpSel.qty} máy! Các máy đang khởi tạo (khoảng 2–3 phút mỗi máy).` : L("Đã tạo đơn! Máy đang khởi tạo (khoảng 2–3 phút).", "Order placed! Creating…"));
+  try { tetCelebrate("buy"); } catch (e) {}
   notifyTg && notifyTg(`📱 <b>Đơn ĐT đám mây mới${cpSel.free ? " (🎁 MIỄN PHÍ)" : ""}</b>\n${cpSel.qty} máy × Android ${cpSel.android || 9} · ${cpSel.ram}GB / ${cpSel.cpu} nhân / ${cpSel.days} ngày / ${cpSel.res} / ${cpSel.fps} FPS${node ? ` · 🖥 ${esc(cpSrvName(node) || node)} (admin chọn)` : ""}\nGiá: ${vnd(price)}${code ? ` (mã ${code})` : ""}${bu > 0 ? ` · 💎 ${bnum(bu)} Blue` : ""}`);
   openCloud();
 }
@@ -10426,7 +11035,7 @@ async function cpRenew(id) {      // hộp gia hạn: chọn số ngày + ô mã
       if (bal < pay) { m.hidden = true; openTopup(Math.max(+SITE.minTop || 10000, Math.ceil((pay - bal) / 1000) * 1000)); return; }
       const { error } = await sb.rpc("cloudphone_renew", { p_id: p.id, p_days: days, ...(code ? { p_promo: code } : {}), ...(bu > 0 ? { p_blue: true } : {}) });
       if (error) { prmFail("cren", error); $("crn-err").textContent = errMsg(error); if (/BLUE_/.test(error.message || "")) blueLoad().then(sum); return; }
-      m.hidden = true; BPAY.cren = false; await loadProfile(); renderUser(); try { cbSoon(); } catch (e) {} toast(L("Đã gia hạn +" + days + " ngày.", "Renewed +" + days + " days.")); openCloud();
+      m.hidden = true; BPAY.cren = false; await loadProfile(); renderUser(); try { cbSoon(); } catch (e) {} toast(L("Đã gia hạn +" + days + " ngày.", "Renewed +" + days + " days.")); try { tetCelebrate("buy"); } catch (e) {} openCloud();
     } finally { going = false; }
   };
   prmDef("cren", { inp: "crn-promo", out: "crn-pres", scope: () => "cp_renew", upd: () => sum(),
@@ -14584,6 +15193,7 @@ async function cpBuyTest() {
   show("cporderdlg", false); await loadProfile(); renderUser(); try { cbSoon(); } catch (e) {}
   CPpricing = null; cpLoadPricing().then(() => { try { renderGrid(); } catch (e) {} });
   toast(L("Đã tạo đơn gói test! Máy đang khởi tạo (khoảng 2–3 phút).", "Test plan ordered! Creating your phone (about 2–3 minutes)."));
+  try { tetCelebrate("buy"); } catch (e) {}
   notifyTg && notifyTg(`🧪 <b>Đơn GÓI TEST ĐT đám mây</b>\n1 máy × Android ${cpSel.android || 9} · ${+c.ram}GB / ${+c.cpu} nhân / ${+c.days} ngày / ${cpSel.res} / ${cpSel.fps} FPS\nGiá: ${vnd(price)}`);
   openCloud();
 }
@@ -14825,7 +15435,7 @@ async function cpUpgrade(id) {
         const msg = /cloudphone_upgrade/.test(error.message || "") ? L("Chưa chạy file SQL cloud-phones-v19.sql.", "Server not updated yet.") : errMsg(error);
         toast(msg, 1); if ($("up-err")) $("up-err").textContent = msg; return;
       }
-      m.hidden = true; await loadProfile(); renderUser(); try { cbSoon(); } catch (e) {} toast(L(`Đã gửi yêu cầu nâng cấp lên ${nr}GB · ${nc} nhân — khoảng 1–3 phút, máy sẽ khởi động lại (dữ liệu giữ nguyên).`, `Upgrade requested to ${nr}GB · ${nc} cores — takes 1–3 min, phone will restart (data kept).`)); openCloud();
+      m.hidden = true; await loadProfile(); renderUser(); try { cbSoon(); } catch (e) {} toast(L(`Đã gửi yêu cầu nâng cấp lên ${nr}GB · ${nc} nhân — khoảng 1–3 phút, máy sẽ khởi động lại (dữ liệu giữ nguyên).`, `Upgrade requested to ${nr}GB · ${nc} cores — takes 1–3 min, phone will restart (data kept).`)); try { tetCelebrate("buy"); } catch (e) {} openCloud();
     } finally { going = false; }
   };
   prmDef("cup", { inp: "cup-promo", out: "cup-pres", money: vnd, scope: () => "cp_upgrade", upd: () => sum(),
@@ -14871,7 +15481,7 @@ async function cpDisk(id) {
         toast(msg, 1); if ($("dk-err")) $("dk-err").textContent = msg; return;
       }
       m.hidden = true; await loadProfile(); renderUser(); try { cbSoon(); } catch (e) {}
-      toast(L(`Đã mua thêm ${sel}GB — máy đang nới bộ nhớ (vài giây, không tắt máy).`, `Bought ${sel}GB more — expanding now (a few seconds, no restart).`)); openCloud();
+      toast(L(`Đã mua thêm ${sel}GB — máy đang nới bộ nhớ (vài giây, không tắt máy).`, `Bought ${sel}GB more — expanding now (a few seconds, no restart).`)); try { tetCelebrate("buy"); } catch (e) {} openCloud();
     } finally { going = false; }
   };
   const draw = () => {
@@ -19542,6 +20152,7 @@ header.top nav a#nav-vm{cursor:pointer}
       await Promise.all([loadProfile(), loadProducts(), mine(true), info(true)]).catch(() => {});
       try { renderUser(); } catch (e) {}
       done(O(data), p, days, tot);
+      try { tetCelebrate("buy"); } catch (e) {}
     });
   }
   function dlg(html, cls) {
@@ -20005,6 +20616,7 @@ header.top nav a#nav-vm{cursor:pointer}
       const held = A(O(PC.mine).items).find(x => O(x.pc).id === PC.rnid && T(x.grace_until) !== null);
       toast(O(data).was_off ? L("Đã gia hạn. Máy đã tắt lúc hết hạn — shop sẽ bật lại cho bạn.", "Renewed. The shop will turn the machine back on.")
         : held ? L("Đã gia hạn — máy tự mở lại sau khoảng 1–2 phút, dữ liệu giữ nguyên.", "Renewed — the machine unlocks in about 1–2 minutes.") : L("Đã gia hạn.", "Renewed."));
+      try { tetCelebrate("buy"); } catch (e) {}
       await Promise.all([loadProfile(), mine(true)]).catch(() => {}); try { renderUser(); } catch (e) {}
     });
   }
@@ -21033,6 +21645,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       if (_vmAr) { try { await rpc("auto_renew_set", { p_kind: "vm", p_target: String(O(data).id || "__latest__"), p_enabled: true, p_days: VM.b.days || 30 }); } catch (e) {} }
       closeDlg();
       toast(L(`Đã thuê VPS-${N(O(data).id)} — máy chủ đang tạo, thường 3–10 phút.`, `VPS-${N(O(data).id)} rented — it is being created (3–10 min).`));
+      try { tetCelebrate("buy"); } catch (e) {}
       await Promise.all([typeof loadProfile === "function" ? loadProfile() : null, mine(true), info(true)]).catch(() => {});
       try { renderUser(); } catch (e) {}
       shopRender();
@@ -21280,7 +21893,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     await busy(btn, async () => {
       const { data, error } = await rpc("vm_my_renew", Object.assign({ p_id: VM.n.id, p_days: VM.n.days }, code ? { p_promo: code } : {}));
       if (error) return dErr(em(error));
-      closeDlg(); toast(L(`Đã gia hạn tới ${dt(O(data).until)}.`, `Renewed until ${dt(O(data).until)}.`));
+      closeDlg(); toast(L(`Đã gia hạn tới ${dt(O(data).until)}.`, `Renewed until ${dt(O(data).until)}.`)); try { tetCelebrate("buy"); } catch (e) {}
       await Promise.all([typeof loadProfile === "function" ? loadProfile() : null, mine(true)]).catch(() => {}); try { renderUser(); } catch (e) {}
     });
   }
@@ -21336,6 +21949,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       if (error) return dErr(em(error));
       closeDlg(); VM.u = null;
       toast(O(data).restart ? L("Đã nâng cấp — VPS tự khởi động lại ~1–2 phút để nhận cấu hình mới.", "Upgraded — the VPS restarts in ~1–2 min.") : L("Đã nâng cấp — ổ mới tự nới trong ~1 phút.", "Upgraded — the disk grows in ~1 min."));
+      try { tetCelebrate("buy"); } catch (e) {}
       await Promise.all([typeof loadProfile === "function" ? loadProfile() : null, mine(true)]).catch(() => {}); try { renderUser(); } catch (e) {}
     });
   }
@@ -22310,7 +22924,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     try {
       const promo = ($i("pxb-promo") || {}).value; const { data, error } = await rpc("px_buy", { p_kind: b.k, p_share: b.s, p_days: b.d, p_qty: b.q, p_promo: promo && promo.trim() ? promo.trim() : null });
       if (error) throw error;
-      closeDlg(); toast(L(`✅ Đã mua ${b.q} proxy — xem ở “Proxy của bạn”. Dùng được sau khoảng 1 phút.`, `✅ Bought ${b.q} prox${b.q > 1 ? "ies" : "y"} — see “Your proxies”.`));
+      closeDlg(); toast(L(`✅ Đã mua ${b.q} proxy — xem ở “Proxy của bạn”. Dùng được sau khoảng 1 phút.`, `✅ Bought ${b.q} prox${b.q > 1 ? "ies" : "y"} — see “Your proxies”.`)); try { tetCelebrate("buy"); } catch (e) {}
       await Promise.all([typeof loadProfile === "function" ? loadProfile() : null, mine(true), info(true)]).catch(() => {});
       try { renderUser(); } catch (e) {}
       shopRender();
@@ -22404,7 +23018,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
   async function renewGo(btn) {
     const r = PX.r; if (!r) return; btn.disabled = true; dErr("");
     try { const promo = ($i("pxr-promo") || {}).value; const { error } = await rpc("px_my_renew", { p_id: r.id, p_days: r.d, p_promo: promo && promo.trim() ? promo.trim() : null }); if (error) throw error;
-      closeDlg(); toast(L("✅ Đã gia hạn proxy.", "✅ Renewed."));
+      closeDlg(); toast(L("✅ Đã gia hạn proxy.", "✅ Renewed.")); try { tetCelebrate("buy"); } catch (e) {}
       await Promise.all([typeof loadProfile === "function" ? loadProfile() : null, mine(true)]).catch(() => {}); try { renderUser(); } catch (e) {} }
     catch (e) { dErr(em(e)); btn.disabled = false; }
   }
@@ -23244,6 +23858,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
           m.hidden = true;
           toast(L(`Đã thuê thử ${d.name} (${hrs} giờ) — máy đang được chuẩn bị (thường dưới 1 phút), xem ở "Máy của tôi".`,
                   `Trial ${d.name} (${hrs}h) ordered — getting it ready (usually under a minute).`));
+          try { tetCelebrate("buy"); } catch (e) {}
           try { notifyTg && notifyTg(`🧪 <b>Đơn THUÊ THỬ máy thật (${esc(pname())})</b>\n1 máy × ${esc(d.name)} · Android ${esc(d.android)} · ${hrs} giờ\nGiá: ${price > 0 ? vnd(price) : "Miễn phí"}`); } catch (e) {}
           try { await loadProfile(); renderUser(); } catch (e) {}
           try { cbSoon(); } catch (e) {}
@@ -23268,6 +23883,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         m.hidden = true; BPAY.rln = false;
         toast(L(`Đã thuê ${qty > 1 ? qty + " máy " : ""}${d.name} ${days} ngày — máy đang được chuẩn bị (thường dưới 1 phút), xem ở "Máy của tôi".`,
                 `Rented ${qty > 1 ? qty + " × " : ""}${d.name} for ${days} days — getting it ready (usually under a minute).`));
+        try { tetCelebrate("buy"); } catch (e) {}
         try { notifyTg && notifyTg(`📱 <b>Đơn máy thật mới (${esc(pname())})</b>\n${qty} máy × ${esc(d.name)} · Android ${esc(d.android)} · ${days} ngày\nGiá: ${vnd(pay0)}${code ? ` (mã ${esc(code)})` : ""}${bu > 0 ? ` · 💎 ${bnum(bu)} Blue` : ""}`); } catch (e) {}     // báo Telegram admin như đơn ĐT đám mây
         try { await loadProfile(); renderUser(); } catch (e) {}
         try { cbSoon(); } catch (e) {}
@@ -23312,7 +23928,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         if (bal < pay) { m.hidden = true; return openTopup(Math.max(+SITE.minTop || 10000, Math.ceil((pay - bal) / 1000) * 1000)); }
         const { error } = await sb.rpc("realphone_renew", { p_id: p.id, p_days: days, ...(code ? { p_promo: code } : {}), ...(bu > 0 ? { p_blue: true } : {}) });
         if (error) { prmFail("rlr", error); $i("rlr-err").textContent = rerr(error); if (/BLUE_/.test(error.message || "")) blueLoad().then(sum); return; }
-        m.hidden = true; BPAY.rlr = false; toast(L(`Đã gia hạn +${days} ngày — máy chủ ghi hạn mới trong ít giây.`, `Renewed +${days} days.`));
+        m.hidden = true; BPAY.rlr = false; toast(L(`Đã gia hạn +${days} ngày — máy chủ ghi hạn mới trong ít giây.`, `Renewed +${days} days.`)); try { tetCelebrate("buy"); } catch (e) {}
         try { await loadProfile(); renderUser(); } catch (e) {} try { cbSoon(); } catch (e) {} try { openCloud(); } catch (e) {}
       } finally { going = false; }
     };

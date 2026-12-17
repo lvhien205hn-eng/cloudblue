@@ -1,0 +1,56 @@
+/* t09: Quất Lộc Biếc */
+html.tt09 { --tet-petal: mai; }
+
+html.tt09 .m3h-win {
+  background: linear-gradient(180deg, #0b4c8c 0%, #2589e6 58%, #fde68a 92%, #fed7aa 100%) !important;
+  box-shadow:
+    0 22px 46px -16px rgba(234, 88, 12, 0.36),
+    inset 0 0 0 2.5px #f97316,
+    inset 0 0 0 5px rgba(254, 240, 138, 0.65) !important;
+}
+html.tt09 .m3h-win .hsc { opacity: 0.24; }
+
+.tt09-layer {
+  position: absolute; inset: 0; z-index: 1; border-radius: inherit;
+  pointer-events: none; overflow: hidden;
+  background:
+    radial-gradient(circle at 88% 76%, rgba(251, 146, 60, 0.34), transparent 36%),
+    radial-gradient(circle at 12% 80%, rgba(251, 191, 36, 0.28), transparent 34%);
+}
+.tt09-quat {
+  position: absolute; bottom: 0; height: auto; z-index: 3;
+  filter: drop-shadow(0 8px 16px rgba(124, 45, 18, 0.35));
+}
+.tt09-quat-r { right: 6px; width: 158px; }
+.tt09-quat-l { left: 6px; width: 128px; transform: scaleX(-1); }
+.tt09-sp {
+  position: absolute; z-index: 4;
+  animation: tt09-glint 2.5s ease-in-out var(--dl, 0s) infinite;
+}
+
+html.tt09 #shop .bar { position: relative; z-index: 3; }
+.tt09-title-q {
+  display: inline-flex; width: 28px; height: 28px; margin-right: 7px;
+  vertical-align: -6px; pointer-events: none;
+}
+html.tt09 #grid > article {
+  border-top: 3px solid #f59e0b !important;
+  box-shadow: 0 14px 28px -16px rgba(234, 88, 12, 0.28) !important;
+}
+html.tt09 #grid > article .thumb { position: relative; z-index: 5; }
+html.tt09 #grid > article span.hot { z-index: 6 !important; }
+.tt09-card-q {
+  position: absolute; top: 5px; right: 7px; width: 30px; height: 30px;
+  z-index: 4; pointer-events: none;
+  filter: drop-shadow(0 2px 5px rgba(194, 65, 12, 0.35));
+}
+
+@keyframes tt09-glint {
+  0%, 100% { opacity: 0.25; transform: scale(0.65); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+@media (max-width: 600px) {
+  .tt09-quat-r { width: 96px; right: 2px; }
+  .tt09-quat-l { width: 78px; left: 2px; }
+  .tt09-card-q { width: 24px; height: 24px; top: 4px; right: 4px; }
+}
