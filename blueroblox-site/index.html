@@ -3263,7 +3263,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
 <section class="wrap m3v dz" id="m3v">
   <div class="m3-sh"><div><h2 data-i18n="vid_h">Video hướng dẫn — xem 1 phút là biết cách dùng</h2><p class="m3-lead" data-i18n="vid_s">Video tự chạy khi bạn kéo tới — bấm 🔊 để nghe nhạc.</p></div></div>
   <div class="m3v-blk" id="m3v-cp" data-v="cp">
-    <h3 class="m3v-bh"><span data-i18n="vid_a">☁️ Cloud Phone</span><small class="m3v-len">1:02</small></h3>
+    <h3 class="m3v-bh"><span data-i18n="vid_a">☁️ Cloud Phone</span><small class="m3v-len">1:10</small></h3>
     <div class="m3v-body">
       <figure class="m3v-fig">
         <img class="m3v-poster" alt="" decoding="async">
@@ -3275,7 +3275,7 @@ html[data-theme=dark] #shop.m3s{--ac:#0b5fff;--ac-bd:rgba(11,95,255,.45);--ac-bg
     </div>
   </div>
   <div class="m3v-blk" id="m3v-vps" data-v="vps">
-    <h3 class="m3v-bh"><span data-i18n="vid_b">🖥️ VPS GPU</span><small class="m3v-len">1:41</small></h3>
+    <h3 class="m3v-bh"><span data-i18n="vid_b">🖥️ VPS GPU</span><small class="m3v-len">1:39</small></h3>
     <div class="m3v-body">
       <figure class="m3v-fig">
         <img class="m3v-poster" alt="" decoding="async">
@@ -18533,10 +18533,10 @@ setInterval(() => {
   const vblks = [...document.querySelectorAll(".m3v-blk")];
   if (vblks.length) {
     const V = {
-      cp: { src: "/video/cloud-phone.mp4", poster: "/video/cloud-phone.jpg",
-            ch: [[0, "Cloud Phone là gì", "What it is"], [8, "Vì sao nên dùng", "Why use it"], [16, "Thuê máy 3 bước", "Rent in 3 steps"], [32, "Điều khiển ở đâu cũng được", "Control from anywhere"], [42, "Nhiều máy cùng lúc · đồng bộ", "Many phones at once · sync"], [54, "Bắt đầu ở cloudblue.vn", "Get started"]] },
-      vps: { src: "/video/vps-gpu.mp4", poster: "/video/vps-gpu.jpg",
-            ch: [[0, "VPS GPU là gì", "What it is"], [5, "Mua VPS GPU", "Buying"], [16, "Cách 1 · Trên web", "Way 1 · Web"], [40, "Cách 2 · App điện thoại", "Way 2 · Phone app"], [62, "Cách 3 · App máy tính", "Way 3 · PC app"], [81, "Trong lúc thuê", "While renting"], [96, "Tải app · cloudblue.vn", "Get the apps"]] },
+      cp: { src: "/video/cloud-phone.mp4?v=2", poster: "/video/cloud-phone.jpg?v=2",
+            ch: [[0, "Cloud Phone là gì", "What it is"], [12.4, "Vì sao nên dùng", "Why use it"], [23.3, "Thuê máy 3 bước", "Rent in 3 steps"], [38.3, "Điều khiển ở đâu cũng được", "Control from anywhere"], [50.3, "Nhiều máy cùng lúc · đồng bộ", "Many phones at once · sync"], [63.1, "Bắt đầu ở cloudblue.vn", "Get started"]] },
+      vps: { src: "/video/vps-gpu.mp4?v=2", poster: "/video/vps-gpu.jpg?v=2",
+            ch: [[0, "VPS GPU là gì", "What it is"], [11.8, "Mua VPS GPU", "Buying"], [28.4, "Cách 1 · Trên web", "Way 1 · Web"], [46.4, "Cách 2 · App điện thoại", "Way 2 · Phone app"], [63.4, "Cách 3 · App máy tính", "Way 3 · PC app"], [79.9, "Trong lúc thuê", "While renting"], [92.9, "Tải app · cloudblue.vn", "Get the apps"]] },
       real: { src: "/video/may-that.mp4", poster: "/video/may-that.jpg",
             ch: [[0, "Máy thật trên mây", "Real phone in the cloud"], [6.4, "Liên Quân Mobile", "Arena of Valor"], [37.5, "Liên Minh Tốc Chiến", "Wild Rift"], [64.9, "Genshin · Nét 2K", "Genshin · 2K"], [85.3, "Thuê ngay", "Rent now"]] }
     };
@@ -20162,7 +20162,7 @@ header.top nav a#nav-vm{cursor:pointer}
     m.innerHTML = `<div class="dlg pcs-dlg${cls ? " " + cls : ""}" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false; return m;
   }
   // ---- 🎬 video hướng dẫn (mua máy · điều khiển trên web / app điện thoại / app máy tính · cài lại, gia hạn) — cùng file app mở
-  const VID = "/video/vps-gpu.mp4", VIDP = "/video/vps-gpu.jpg";
+  const VID = "/video/vps-gpu.mp4?v=2", VIDP = "/video/vps-gpu.jpg?v=2";
   const vidBtn = (txt, cls) => `<button type="button" class="${cls || "pcs-vidl"}" data-pcsvid="1">🎬 ${txt || L("Xem video hướng dẫn (1 phút 41 giây)", "Watch the video guide (1:41, Vietnamese)")}</button>`;
   function vidOpen() {
     dlg(`<div style="display:flex;align-items:center;gap:10px;margin:0 0 10px 4px"><h3 style="margin:0">🎬 ${L("Hướng dẫn dùng VPS GPU", "GPU VPS video guide")}</h3>
