@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121701 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121702 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -484,11 +484,60 @@ def _real_dev_by_serial(sr):
 
 
 def _real_is_rented(sr):
-    """True nếu máy thật này đang có khách thuê (chặn blink / selftest / probe / real-sh)."""
+    """True nếu máy thật này đang có khách thuê (chặn blink / selftest / probe / real-sh / real-keep-apps)."""
     d = _real_dev_by_serial(sr)
     if not d:
         return False
     return bool(d.get("phone_id") or d.get("status") == "rented")
+
+
+def real_keep_apps_one(sr, is_rented_fn=None, sh_fn=None, baseline_path=None, state_path=None, cfg=None):
+    """17/12r2 · #210: Giữ app cài sẵn hiện có vào baseline + bật lại app `-3` bị tắt (không trong sổ chặn).
+    Từ chối (status=409) nếu máy đang cho thuê."""
+    sr = str(sr or "").strip()
+    if not sr or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", sr):
+        return 400, {"ok": False, "error": "Thiếu serial máy thật hợp lệ."}
+    _rbm = globals().get("real_block")
+    if _rbm is None or not hasattr(_rbm, "keep_and_reenable_apps"):
+        return 409, {"ok": False, "error": "Máy chủ chưa có real_block.py 17/12r2 — bấm Cập nhật máy chủ trước."}
+    chk_rent = is_rented_fn if callable(is_rented_fn) else _real_is_rented
+    if chk_rent(sr):
+        return 409, {"ok": False, "error": "Máy đang có khách thuê — chỉ giữ app cài sẵn trên máy CHƯA cho thuê."}
+    bpath = baseline_path if baseline_path is not None else REAL_BASE_F
+    spath = state_path if state_path is not None else REAL_BLOCK_STATE_F
+    rcfg = cfg if cfg is not None else real_block_cfg()
+    cur_rec = _rbm.read_baseline_record(bpath, sr)
+    if sh_fn is None:
+        tgt_p = RealSerial(sr)
+        def _sh(c, t=25):
+            r = shell(tgt_p, c, t)
+            return getattr(r, "returncode", 0), out(r)
+        sh_use = _sh
+    else:
+        sh_use = sh_fn
+    res = _rbm.keep_and_reenable_apps(
+        sh_use, serial=sr, baseline_obj=cur_rec.get("baseline"),
+        state_path=spath, cfg=rcfg, enable_disabled=True,
+    )
+    if not res.get("ok"):
+        return 502, {"ok": False, "serial": sr, "error": f"Không đọc được danh sách app trên máy {sr} ({res.get('error') or 'adb'})."}
+    _rbm.update_baseline_file(bpath, sr, baseline=res["baseline"], fix_ver=getattr(_rbm, "REAL_KEEP_FIX_VER", "17.12r2"))
+    kept = res.get("kept") or []
+    added = res.get("added") or []
+    enabled = res.get("enabled") or []
+    skipped = res.get("skipped_blocked") or []
+    failed = res.get("failed") or []
+    return 200, {
+        "ok": True,
+        "serial": sr,
+        "kept": kept,
+        "added": added,
+        "enabled": enabled,
+        "skipped_blocked": skipped,
+        "failed": failed,
+        "msg": f"📌 Đã giữ {len(kept)} app (+{len(added)} mới vào baseline), bật lại {len(enabled)} app bị tắt"
+               + (f", giữ nguyên chặn {len(skipped)} app" if skipped else "") + ".",
+    }
 
 
 _rinfo_cache = {}
@@ -4208,6 +4257,60 @@ class H(BaseHTTPRequestHandler):
                                                                "wipe": "Đã gửi: tự làm trắng máy (gỡ app khách, xoá tài khoản & file → tự về ✅ Sẵn sàng trong 1–3 phút).",
                                                                "lan": "Đã gửi: kiểm tra & mở sẵn ADB LAN 5555 (Box P30).",
                                                                "pif": "Đã gửi: cài Ẩn root & Play Integrity (cb_integrity + Zygisk/DenyList + PlayIntegrityFork — ≤ 1 phút)."}.get(ra, "Đã gửi.")})
+            if act == "real-keep-apps" and self.command == "POST":  # 17/12r2 · #210: gộp app cài sẵn vào baseline + bật lại game bị tắt (CHỈ ADMIN, CHỈ máy chưa thuê)
+                b = self.jbody()
+                if b.get("all"):
+                    _rbm = globals().get("real_block")
+                    if _rbm is None or not hasattr(_rbm, "keep_and_reenable_apps"):
+                        return self.send_json(409, {"error": "Máy chủ chưa có real_block.py 17/12r2 — bấm Cập nhật máy chủ trước."})
+                    try:
+                        rows_k = sb_get(f"/rest/v1/real_devices?node=eq.{urllib.parse.quote(NODE_ID, safe='')}&select=id,serial,label,status,phone_id") or []
+                    except Exception as ek:
+                        return self.send_json(502, {"error": f"Không đọc được danh sách máy thật: {ek}"})
+                    rcfg = real_block_cfg()
+                    results_k = []
+                    skipped_rented = []
+                    skipped_wiping = []
+                    for d_k in rows_k:
+                        sr_k = str(d_k.get("serial") or "").strip()
+                        if not sr_k:
+                            continue
+                        if d_k.get("phone_id") or d_k.get("status") == "rented":
+                            skipped_rented.append(sr_k)
+                            continue
+                        if d_k.get("status") not in ("new", "ready", "maint"):
+                            continue
+                        rec_k = _rbm.read_baseline_record(REAL_BASE_F, sr_k)
+                        if rec_k.get("wipe_pending"):
+                            skipped_wiping.append(sr_k)
+                            continue
+                        st_code, payload = real_keep_apps_one(sr_k, is_rented_fn=lambda _s: False, cfg=rcfg)
+                        payload["label"] = d_k.get("label") or sr_k
+                        results_k.append(payload)
+                    ok_cnt = sum(1 for x in results_k if x.get("ok"))
+                    tot_kept = sum(len(x.get("kept") or ()) for x in results_k if x.get("ok"))
+                    tot_added = sum(len(x.get("added") or ()) for x in results_k if x.get("ok"))
+                    tot_en = sum(len(x.get("enabled") or ()) for x in results_k if x.get("ok"))
+                    log("admin real-keep-apps all:", me["uid"], f"{ok_cnt}/{len(results_k)} máy", f"+{tot_added} baseline", f"bật lại {tot_en}")
+                    return self.send_json(200, {
+                        "ok": True,
+                        "all": True,
+                        "node": NODE_ID,
+                        "total": len(results_k),
+                        "ok_count": ok_cnt,
+                        "skipped_rented": skipped_rented,
+                        "skipped_wiping": skipped_wiping,
+                        "total_kept": tot_kept,
+                        "total_added": tot_added,
+                        "total_enabled": tot_en,
+                        "results": results_k,
+                        "msg": f"📌 Xong {ok_cnt}/{len(results_k)} máy chưa thuê: +{tot_added} app vào baseline, bật lại {tot_en} app bị tắt"
+                               + (f" (bỏ qua {len(skipped_rented)} máy đang thuê)" if skipped_rented else "") + ".",
+                    })
+                sr_req = str(b.get("serial") or "").strip()
+                st_code, payload = real_keep_apps_one(sr_req)
+                log("admin real-keep-apps:", me["uid"], sr_req, st_code, f"en={len(payload.get('enabled') or ())}", f"add={len(payload.get('added') or ())}")
+                return self.send_json(st_code, payload)
             if act == "real-box-check" and self.command == "POST":  # 17/12r1 · C2: quét & kiểm bảng từng khe của Box P30
                 if not reallan or not hasattr(reallan, "diagnose_box_p30"):
                     return self.send_json(409, {"error": "Máy chủ chưa có reallan.py 17/12r1 — bấm Cập nhật máy chủ trước."})

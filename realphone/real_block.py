@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121701 — SỐ ĐỜI của file (chỉ tăng).
+# cb-gen: 2026121702 — SỐ ĐỜI của file (chỉ tăng).
 """
 17/12r1 · C1 · realphone/real_block.py — Chặn ứng dụng trên MÁY THẬT (CHỈ máy thật, KHÔNG dùng cho Cloud Phone).
 
@@ -29,7 +29,8 @@ import time
 import urllib.parse
 import zipfile
 
-REAL_BLOCK_VER = "17/12r1"
+REAL_BLOCK_VER = "17/12r2"
+REAL_KEEP_FIX_VER = "17.12r2"
 
 # ---------------------------------------------------------------------------
 # 1. Danh sách bảo vệ tuyệt đối (KHÔNG BAO GIỜ chặn / gỡ)
@@ -1074,6 +1075,9 @@ def clear_private_dns(sh) -> dict:
     return {"ok": c == 0 and "DNS_OFF" in o, "mode": "off", "dns": ""}
 
 
+_BASE_LOCK = threading.Lock()
+
+
 def update_blocked_history(prev_list, new_items, limit: int = 5) -> list:
     """Gộp tối đa `limit` mục gần nhất cho real_devices.info.blocked."""
     out = [x for x in (prev_list or []) if isinstance(x, dict) and x.get("pkg")]
@@ -1085,3 +1089,165 @@ def update_blocked_history(prev_list, new_items, limit: int = 5) -> list:
                 "at": int(it.get("at") or time.time()),
             })
     return out[-max(1, int(limit)):]
+
+
+# ---------------------------------------------------------------------------
+# 6. 17/12r2 · #210: Giữ app cài sẵn của shop vào baseline & bật lại game bị tắt oan
+# ---------------------------------------------------------------------------
+
+def merge_baseline_user_pkgs(baseline_obj, new_pkgs) -> tuple:
+    """17/12r2 · #210: Gộp danh sách gói bên thứ ba vào `baseline.user_pkgs` (giữ nguyên các trường khác).
+    Trả về `(baseline_dict_mới, danh_sách_gói_mới_thêm)`."""
+    base = dict(baseline_obj) if isinstance(baseline_obj, dict) else {}
+    cur_raw = base.get("user_pkgs")
+    if not isinstance(cur_raw, list):
+        cur_raw = list(base.get("third") or ())
+    cur_set = {str(x).strip() for x in cur_raw if str(x).strip()}
+    incoming = {
+        str(x).strip()
+        for x in (new_pkgs or ())
+        if str(x).strip() and _PKG_SAFE_RE.fullmatch(str(x).strip())
+    }
+    added = sorted(incoming - cur_set)
+    base["user_pkgs"] = sorted(cur_set | incoming)
+    return base, added
+
+
+def read_baseline_record(baseline_path: str, serial: str) -> dict:
+    """Đọc 1 bản ghi của `serial` từ `logs/real-baseline.json`."""
+    if not baseline_path or not serial:
+        return {}
+    with _BASE_LOCK:
+        try:
+            with open(baseline_path, encoding="utf-8") as fh:
+                data = json.load(fh)
+            rec = data.get(str(serial)) if isinstance(data, dict) else None
+            return dict(rec) if isinstance(rec, dict) else {}
+        except (OSError, ValueError, TypeError):
+            return {}
+
+
+def update_baseline_file(baseline_path: str, serial: str, **kw) -> dict:
+    """Ghi nguyên tử cập nhật bản ghi của `serial` vào `logs/real-baseline.json`."""
+    if not baseline_path or not serial:
+        return {}
+    sr = str(serial).strip()
+    with _BASE_LOCK:
+        try:
+            with open(baseline_path, encoding="utf-8") as fh:
+                data = json.load(fh)
+            if not isinstance(data, dict):
+                data = {}
+        except (OSError, ValueError, TypeError):
+            data = {}
+        cur = dict(data.get(sr)) if isinstance(data.get(sr), dict) else {}
+        cur.update(kw)
+        data[sr] = cur
+        try:
+            d = os.path.dirname(baseline_path)
+            if d:
+                os.makedirs(d, exist_ok=True)
+            tmp = baseline_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(data, fh, ensure_ascii=False, indent=1)
+            os.replace(tmp, baseline_path)
+        except OSError:
+            pass
+        return cur
+
+
+def keep_and_reenable_apps(
+    sh,
+    serial: str = "",
+    baseline_obj=None,
+    state_path: str = "",
+    cfg=None,
+    enable_disabled: bool = True,
+) -> dict:
+    """17/12r2 · #210: Gộp app bên thứ ba (`pm list packages -3`) vào `baseline.user_pkgs` và
+    (khi `enable_disabled=True`) `pm enable --user 0` mọi gói bên thứ ba đang bị tắt (`-d` ∩ `-3`)
+    mà KHÔNG nằm trong sổ chặn `logs/real-block-state.json` và KHÔNG thuộc nhóm chặn đang bật (`cfg`).
+
+    Trả về `{ok, serial, third_pkgs, baseline, added, kept, enabled, skipped_blocked, failed}`.
+    """
+    sr = str(serial or "").strip()
+    c3, o3 = _run_sh(sh, "pm list packages -3 2>/dev/null", 20)
+    if c3 != 0 and not o3.strip():
+        return {
+            "ok": False,
+            "error": "pm-fail",
+            "serial": sr,
+            "third_pkgs": [],
+            "baseline": dict(baseline_obj) if isinstance(baseline_obj, dict) else {},
+            "added": [],
+            "kept": [],
+            "enabled": [],
+            "skipped_blocked": [],
+            "failed": [],
+        }
+
+    third_pkgs = sorted({p for p in _parse_pkg_lines(o3) if _PKG_SAFE_RE.fullmatch(p)})
+    enabled_list = []
+    skipped_blocked = []
+    failed_list = []
+
+    if enable_disabled and third_pkgs:
+        cd, od = _run_sh(sh, "pm list packages -d 2>/dev/null", 20)
+        if cd != 0 and not od.strip():
+            return {
+                "ok": False,
+                "error": "pm-d-fail",
+                "serial": sr,
+                "third_pkgs": third_pkgs,
+                "baseline": dict(baseline_obj) if isinstance(baseline_obj, dict) else {},
+                "added": [],
+                "kept": [],
+                "enabled": [],
+                "skipped_blocked": [],
+                "failed": [],
+            }
+        dis_pkgs = set(_parse_pkg_lines(od))
+        dis_third = sorted(p for p in third_pkgs if p in dis_pkgs)
+        state = load_block_state(state_path) if state_path else {}
+        st_rec = state.get(sr) if sr else {}
+        st_lower = {str(k).strip().lower() for k in (st_rec or {}).keys()}
+        p_cfg = normalize_cfg(cfg)
+        cfg_applies = applies_to_device(p_cfg, sr)
+        cur_base_set = _extract_baseline_set(baseline_obj)
+
+        for pk in dis_third:
+            pk_l = pk.lower()
+            if pk_l in st_lower:
+                skipped_blocked.append({"pkg": pk, "reason": "block_state"})
+                continue
+            if cfg_applies:
+                blk, cat, _msg = check_package(pk, p_cfg, baseline_pkgs=cur_base_set)
+                if blk:
+                    skipped_blocked.append({"pkg": pk, "reason": f"block_cat:{cat}"})
+                    continue
+            ce, oe = _run_sh(sh, f"pm enable --user 0 {pk} 2>&1 || pm enable {pk} 2>&1", 20)
+            ol = (oe or "").lower()
+            if (
+                ce == 0
+                and "exception" not in ol
+                and "failure" not in ol
+                and "unknown package" not in ol
+                and "cannot" not in ol
+                and "permission denial" not in ol
+            ):
+                enabled_list.append(pk)
+            else:
+                failed_list.append({"pkg": pk, "err": (oe or "").strip()[:120]})
+
+    new_base, added = merge_baseline_user_pkgs(baseline_obj, third_pkgs)
+    return {
+        "ok": True,
+        "serial": sr,
+        "third_pkgs": third_pkgs,
+        "baseline": new_base,
+        "added": added,
+        "kept": list(new_base.get("user_pkgs") or []),
+        "enabled": enabled_list,
+        "skipped_blocked": skipped_blocked,
+        "failed": failed_list,
+    }
