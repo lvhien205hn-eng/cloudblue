@@ -166,7 +166,7 @@ if node:
     ck(f"parse JS của play.html web-3.61 qua node --check ({len(scripts)} khối)", not bad, bad)
 
 print("4. sua-tat-ca VER 14/12b + guard")
-ck("sua-tat-ca VER == '14/12b+'", sua.VER in ("14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e"), sua.VER)
+ck("sua-tat-ca VER == '14/12b+'", sua.VER in ("14/12b", "14/12c", "14/12d", "14/12e", "14/12f", "14/12g", "14/12i", "14/12j", "14/12k", "14/12l", "14/12m", "14/12n", "14/12o", "15/12a", "15/12b", "15/12c", "15/12d", "15/12e", "15/12f", "15/12g", "15/12r1", "15/12r2", "17/12a", "17/12e", "17/12f"), sua.VER)
 r_g = subprocess.run([sys.executable, os.path.join(ROOT, ".github", "guard", "check.py")], capture_output=True, text=True, timeout=30)
 ck(".github/guard/check.py đạt 0 lỗi", r_g.returncode == 0, r_g.stdout + r_g.stderr)
 

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121701 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121724 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================================================
 #  bluestream.py — PHÁT HÌNH v2 cho APP PC + APP ANDROID (web không phát hình nữa)
 #
@@ -568,18 +568,20 @@ _IME_T = re.compile(r"\btime=(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+)")
 
 def ime_parse(out):
     """Chữ của `dumpsys input_method` (Android 9 → 15) → (on, inputType).
-       on = app đang hiện trên màn chọn 1 ô nhập chữ (inputType ≠ 0, kết nối nhập chữ mServedInputConnection / …Wrapper còn sống)
-       VÀ đang xin hiện bàn phím (mInputShown=true — đúng lúc điện thoại thật hiện bàn phím; game giữ ô ẩn đã cụp bàn phím → tắt).
+       on = kết nối nhập chữ (mServedInputConnection / …Wrapper) còn sống VÀ đang xin hiện bàn phím (mInputShown=true — đúng lúc
+       điện thoại thật hiện bàn phím; game giữ ô ẩn đã cụp bàn phím → tắt), kể cả ô terminal TYPE_NULL (inputType = 0, #248).
        Android 9–12 ghi mCurrentTextBoxAttribute, 13+ ghi mCurrentEditorInfo (dòng ngay sau là "inputType=0x…").
        Không thấy phần của app (bản Android lạ) → theo mInputShown (bàn phím trong máy đang hiện)."""
     out = out or ""
     lines = out.splitlines()
-    it, conn, ed = 0, None, False
+    it, conn, ed, ed_null = 0, None, False, False
     for i, ln in enumerate(lines):
         m = _IME_ED.match(ln)
         if m and not ed:
             ed = True
-            if m.group(1) is None and i + 1 < len(lines):
+            if m.group(1) is not None:
+                ed_null = True
+            elif i + 1 < len(lines):
                 mm = _IME_IT.search(lines[i + 1])
                 if mm: it = int(mm.group(1), 16)
             continue
@@ -589,7 +591,9 @@ def ime_parse(out):
     shown = "mInputShown=true" in out
     if not ed and conn is None: return shown, (1 if shown else 0)
     live = conn is None or (not conn.startswith("null") and "finished=true" not in conn)      # không thấy dòng kết nối (ROM lạ) → không xét
-    return bool(it) and live and (shown or "mInputShown=" not in out), it
+    if it == 0:
+        return live and shown and (conn is not None or not ed_null), 0
+    return live and (shown or "mInputShown=" not in out), it
 
 
 def ime_sig(out):

@@ -103,7 +103,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 
 print("\n== 3. blueroblox-site/play.html (web-3.69) ==")
-ck("3a. play.html có VER web-3.69+", 'const VER = "web-3.69"' in play_src or 'const VER = "web-3.70"' in play_src or 'const VER = "web-3.71"' in play_src or 'const VER = "web-3.72"' in play_src or 'const VER = "web-3.73"' in play_src)
+ck("3a. play.html có VER web-3.69+", 'const VER = "web-3.69"' in play_src or 'const VER = "web-3.70"' in play_src or 'const VER = "web-3.71"' in play_src or 'const VER = "web-3.72"' in play_src or 'const VER = "web-3.73"' in play_src or 'const VER = "web-3.74"' in play_src)
 ck("3b. play.html ?rd=<id> đọc qua RPC admin_real_state trước để tránh lỗi 403 SELECT real_devices",
    'sb.rpc("admin_real_state")' in play_src
    and 'stR.v.data.devices.find(' in play_src)
