@@ -95,7 +95,7 @@ def test_t3_box_auto_state():
     assert st_a["want_n"] == 20 and st_a["armed_n"] == 0, st_a
     assert len(st_a["need"]) == 20, st_a
     assert st_a["ready_to_switch"] is False, st_a
-    assert st_a["ver"] == "17/12r9" and st_a["t"] == now_t, st_a
+    assert st_a["ver"] in ("17/12r9", "17/12r11") and st_a["t"] == now_t, st_a
 
     # (b) cả 20 có tt ok mới -> ready True
     tt_all_ok = {sr: {"t": now_t - 120, "ok": True} for sr in seen20}
@@ -163,14 +163,14 @@ def test_t4_static_checks_and_cb_gen():
     assert '"real-box-auto"' in API_SRC, "real_api.py thiếu endpoint real-box-auto"
     assert '"phantom"' in API_SRC, "real_api.py thiếu khóa phantom trong real-box-check"
 
-    # cb-gen == 2026121709
-    assert _gen_of(DAEMON_SRC) == 2026121709, f"real_daemon.py cb-gen sai: {_gen_of(DAEMON_SRC)}"
-    assert _gen_of(API_SRC) == 2026121709, f"real_api.py cb-gen sai: {_gen_of(API_SRC)}"
-    assert _gen_of(SUA_SRC) == 2026121709, f"sua-may-that.py cb-gen sai: {_gen_of(SUA_SRC)}"
+    # cb-gen >= 2026121709
+    assert _gen_of(DAEMON_SRC) >= 2026121709, f"real_daemon.py cb-gen sai: {_gen_of(DAEMON_SRC)}"
+    assert _gen_of(API_SRC) >= 2026121709, f"real_api.py cb-gen sai: {_gen_of(API_SRC)}"
+    assert _gen_of(SUA_SRC) >= 2026121709, f"sua-may-that.py cb-gen sai: {_gen_of(SUA_SRC)}"
 
     # sua-may-that.py VER & MUST & FILES marks
     sua = _load_sua()
-    assert sua.VER == "17/12r9", f"sua-may-that.py VER sai: {sua.VER!r}"
+    assert sua.VER in ("17/12r9", "17/12r11"), f"sua-may-that.py VER sai: {sua.VER!r}"
     assert "def _box_auto_state(" in sua.MUST.get("cloudphoned.py", ()), "MUST['cloudphoned.py'] thiếu def _box_auto_state("
     assert "real-box-auto" in sua.MUST.get("cpapi.py", ()), "MUST['cpapi.py'] thiếu real-box-auto"
     miss = []

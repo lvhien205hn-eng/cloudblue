@@ -23798,21 +23798,24 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       const age = r.age != null && isFinite(+r.age) ? Math.floor(+r.age) : 0;
       const stale = age > 120 ? ` <span class="hint">(dữ liệu cũ ${age}s — daemon có thể đang tắt)</span>` : "";
       if (r.ready_to_switch) {
-        return `<div class="rl-auto-bar ok"><span>${hostTag}: ✅ Đã mở LAN xong ${N(r.armed_n)}/${N(r.want_n)} máy — bấm đúp nút OTG để box về LAN.${stale}</span></div>`;
+        return `<div class="rl-auto-bar ok" data-noi18n><span>${hostTag}: ✅ Đã mở LAN xong ${N(r.armed_n)}/${N(r.want_n)} máy — bấm đúp nút OTG (KHÔNG bấm nút nguồn) để box về LAN.${stale}</span></div>`;
       }
       if (r.mode === "usb") {
-        return `<div class="rl-auto-bar warn"><span>${hostTag}: 🔌 Box đang ở chế độ USB — đang tự mở LAN ${N(r.armed_n)}/${N(r.want_n)} máy… ĐỪNG bấm OTG.${stale}</span></div>`;
+        return `<div class="rl-auto-bar warn" data-noi18n><span>${hostTag}: 🔌 Box đang ở chế độ USB — đang tự mở LAN ${N(r.armed_n)}/${N(r.want_n)} máy (thường 10–20 giây)… ĐỪNG bấm OTG.${stale}</span></div>`;
       }
       const onLan = r.mode === "lan" || (r.mode === "mixed" && N(r.usb_n) < 3);
       if (onLan && A(r.missing).length) {
         const slots = A(r.missing).map(x => x.slot).join(", ");
-        return `<div class="rl-auto-bar bad"><span>${hostTag}: ⚠️ Khe ${esc(slots)} không thấy trên LAN → bấm đúp OTG (cáp USB box phải cắm vào máy chủ), chờ báo ✅ rồi bấm đúp lại.${stale}</span></div>`;
+        return `<div class="rl-auto-bar bad" data-noi18n><span>${hostTag}: ⚠️ Khe ${esc(slots)} không thấy trên LAN → bấm đúp OTG (KHÔNG bấm nút nguồn; cáp USB box phải cắm vào máy chủ), chờ báo ✅ rồi bấm đúp lại.${stale}</span></div>`;
       }
       if (onLan) {
         return `<div class="rl-auto-bar ok"><span>${hostTag}: ✅ Box chạy LAN đủ ${N(r.lan_n)} máy.${stale}</span></div>`;
       }
       if (r.mode === "mixed") {
         return `<div class="rl-auto-bar warn"><span>${hostTag}: 🔄 Box đang chuyển chế độ (USB: ${N(r.usb_n)} · LAN: ${N(r.lan_n)}).${stale}</span></div>`;
+      }
+      if (r.mode === "none") {
+        return `<div class="rl-auto-bar bad" data-noi18n><span>${hostTag}: ❌ Máy chủ không thấy bo nào (không USB, không LAN) — box vừa mất điện / khởi động lại, hoặc cáp USB box không cắm vào máy chủ. Cách cứu: cắm cáp USB box vào máy chủ → bấm đúp nút OTG (KHÔNG bấm nút nguồn) → chờ ✅ → bấm đúp OTG lần nữa.${stale}</span></div>`;
       }
       return `<div class="rl-auto-bar muted"><span>${hostTag}: Máy chủ chưa có bản 17/12r9 hoặc chưa thấy máy nào kết nối.${stale}</span></div>`;
     }).join("")}</div>`;
@@ -24857,18 +24860,25 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
               bySlot[String(inf.slot)] = { dev: d, state: inf.slot_state || (d.online ? "ok" : "missing") };
             }
           }
+          const live = (RL_AUTO && RL_AUTO.byNode && bx.node) ? RL_AUTO.byNode[bx.node] : null;
+          const liveOk = !!(live && !live.note && !(N(live.age) > 120));
+          const liveMiss = liveOk ? new Set(A(live.missing).map(x => String(x && x.slot))) : null;
           let okCnt = 0; const badSlots = [];
           const cells = [];
           for (let s = 1; s <= slots; s++) {
             const k = String(s), rec = bySlot[k], mapped = bmap[k] || "";
-            const st = rec ? (rec.state === "ok" && rec.dev && rec.dev.online ? ((rec.dev.battery != null && N(rec.dev.battery) < 15) ? "low_bat" : "ok") : (rec.state && rec.state !== "ok" ? rec.state : "missing")) : "missing";      /* 17/12r9b: máy mất kết nối mà info còn ghi "ok" cũ → báo thiếu (trước đây hiện ✅ Đủ oan) */
+            let st = rec ? (rec.state === "ok" && rec.dev && rec.dev.online ? ((rec.dev.battery != null && N(rec.dev.battery) < 15) ? "low_bat" : "ok") : (rec.state && rec.state !== "ok" ? rec.state : "missing")) : "missing";      /* 17/12r9b: máy mất kết nối mà info còn ghi "ok" cũ → báo thiếu (trước đây hiện ✅ Đủ oan) */
+            if (liveOk) {
+              if (live.mode === "none") st = "missing";
+              else if (st === "ok" && liveMiss && liveMiss.has(k)) st = "missing";
+            }
             if (st === "ok") okCnt++; else badSlots.push(s);
             const tip = st === "ok" ? `Khe ${s}: ✅ đủ (${(rec && rec.dev && rec.dev.label) || mapped})` : `Khe ${s}: ⚠ ${ST_WHY[st] || st}`;
             const ser = (rec && rec.dev && rec.dev.serial) || mapped;
             const canBlink = !!(rec && rec.dev && rec.dev.online && !rec.dev.phone_id && ser);
             cells.push(`<div style="padding:6px;border-radius:8px;border:1px solid ${st === "ok" ? "rgba(22,163,74,.35)" : "rgba(220,38,38,.4)"};background:${st === "ok" ? "rgba(22,163,74,.08)" : "rgba(220,38,38,.08)"};font-size:12px" title="${esc(tip)}"><b>Khe ${s}</b> ${st === "ok" ? "✅" : "⚠"}<div class="hint" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc((rec && rec.dev && rec.dev.label) || mapped || st)}</div>${canBlink ? `<button class="btn ghost sm" style="padding:1px 6px;font-size:11px;margin-top:3px" type="button" data-boxblink="${esc(bx.node || (rec && rec.dev && rec.dev.node) || "")}" data-boxser="${esc(ser)}">💡 Nháy</button>` : ""}</div>`);
           }
-          const sumTxt = badSlots.length ? `⚠ Thiếu/lỗi ${badSlots.length}/${slots} khe: ${badSlots.join(", ")}` : `✅ Đủ ${okCnt}/${slots} khe`;
+          const sumTxt = (badSlots.length ? `⚠ Thiếu/lỗi ${badSlots.length}/${slots} khe: ${badSlots.join(", ")}` : `✅ Đủ ${okCnt}/${slots} khe`) + (liveOk ? `<span data-noi18n> · theo máy chủ ${N(live.age)}s trước</span>` : "");
           return `<div style="margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:8px">
               <span><b>${esc(bx.name || bx.id)}</b>${bx.node ? ` · <code>${esc(bx.node)}</code>` : ""} · <span>${sumTxt}</span></span>

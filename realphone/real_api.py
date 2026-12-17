@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121709 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121711 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -4184,6 +4184,21 @@ def move_mark(jid):
     return None
 
 
+def _box_text_fix(s):
+    """17/12r11 · Thay mọi 'nút nguồn/OTG' → hướng dẫn rõ nút OTG (KHÔNG bấm nút nguồn) đệ quy trên chuỗi/dict/list."""
+    old = "nút nguồn/OTG"
+    new = "nút OTG (KHÔNG bấm nút nguồn — nút nguồn làm cả box khởi động lại, mất LAN 20 máy)"
+    if isinstance(s, str):
+        return s.replace(old, new) if old in s else s
+    if isinstance(s, dict):
+        return {k: _box_text_fix(v) for k, v in s.items()}
+    if isinstance(s, list):
+        return [_box_text_fix(x) for x in s]
+    if isinstance(s, tuple):
+        return tuple(_box_text_fix(x) for x in s)
+    return s
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     timeout = 120
@@ -4619,6 +4634,7 @@ class H(BaseHTTPRequestHandler):
                 bx_summaries = [x.get("summary") for x in (res_bx.get("boxes") or ()) if x.get("summary")]
                 if bx_summaries:
                     res_bx["summary"] = " · ".join(bx_summaries)
+                res_bx = _box_text_fix(res_bx)
                 return self.send_json(200, res_bx)
             if act == "real-selftest" and self.command == "POST":   # 17/12r1 · C4: kiểm thử toàn bộ công cụ trên máy thật CHƯA cho thuê
                 if not realtools or not hasattr(realtools, "real_selftest_run"):
