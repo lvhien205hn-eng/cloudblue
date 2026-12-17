@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121707 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121709 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-may-that.py — KÊNH CẬP NHẬT RIÊNG CHO CLOUD THẬT (EMU=none · tách biệt 100% khỏi Cloud Phone).
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        17/12r9 — 🔧 #226/#227/#220 Máy thật tự sửa box (mở LAN hàng loạt 24 bo khi box USB + ghi logs/real-box-auto.json + báo Telegram chuyển trạng thái) · chặn dòng ảo ip:port · GET admin/real-box-auto · tách phantom trong real-box-check · bố cục subtab Máy thật + Tự kiểm số máy + Hướng dẫn
 #        17/12r7 — 🔁 module dùng chung (reallan/realtools/real_block/realphone) bật lại cả cloudphoned + cpapi · real_daemon mở sẵn ADB LAN 5555 qua USB nhanh hơn (tối đa 4 bo/lượt, thử lại 60s khi lỗi, mở cho cả bo đang thuê khi mất LAN về USB-PC)
 #        17/12r6 — 🛡 chống máy chủ máy thật bị bản Cloud Phone đè (đồng bộ sua-tat-ca.py có chuyển kênh · kiểm sau cài cpapi.py · real_daemon tự kiểm cpapi lúc khởi động tối đa 1 lần/giờ) + gợi ý cứu box P30 khi mất cả COM CH340 nhưng đã từng thấy máy
 #        17/12r5 — #219 gợi ý cứu Box P30 bằng chế độ USB/OTG
@@ -423,7 +424,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "17/12r7"
+VER = "17/12r9"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")
@@ -465,9 +466,9 @@ def svcs_for_file(local, svc):
 #              # 03/12k · file MỚI (thay VPS trung chuyển bằng SSH) — cài kèm cpapi, xem NEW_WITH
 # 03/12a · LỚP BẢO VỆ PHẢI CÓ trong từng file trước khi cài. 30/11 và 02/12 có người sửa trên BẢN CŨ rồi tải cả file lên GitHub → mất lớp chặn
 # "vào nhầm máy khách khác" (30/11e) mà dấu bản vẫn khớp. Thiếu 1 dòng dưới đây = file trên GitHub là bản cũ / bị cắt → KHÔNG cài, giữ bản đang chạy.
-MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(", "def _macro_wake_real(", "def _macro_input(", "def real_keep_apps_one(", "def real_reboot_run("),
+MUST = {"cpapi.py": ("def local_row(", "def port_owners(", "def _macro_alive(", "def _macro_rule(", "def _macro_wake_real(", "def _macro_input(", "def real_keep_apps_one(", "def real_reboot_run(", "real-box-auto"),
         "bluestream.py": ("def phones_local(", "def node_parked(", "def gfx_probe(", "def sec_plan(", "def sec_daemon_up(", "def decl_fps(", "class ScrcpyAudio", "def silence_plan(", "class RtcHub", "def ensure_cbrtc(", "def rtc_sdp_add_vps(", "def set_rate(", "def cmd_jar(", "def cmd_strike(", "def cbv_b_strike(", "def real_hz(", "def rtc_pd(", "def _rtc_fast(", "def ime_parse(", "def paste_how(", "def q_pick(", "def _pace_wait(", "def _sess_alive(", "REAL_RECENTS_HEAL_SH", "def recents(", "def real_touch_screen(", "def resolve_real_lan_target("),
-        "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def real_do_pif(", "def real_files_apk(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all(", "def real_keep_idle_ok(", "def real_merge_info_cert(", "def real_block_guard(", "def check_real_cpapi_on_startup(", "def _tcpip_arm_pick("),
+        "cloudphoned.py": ("def node_guard(", "def gen_of(", "def sua_gen_local(", "def _bg_home(", "def gpu_temp5(", "def crash_parse(", "def real_do_pif(", "def real_files_apk(", "def _cf_loop(", "def _bg_quyen(", "def _idle_use(", "def _bg_wp_all(", "def real_keep_idle_ok(", "def real_merge_info_cert(", "def real_block_guard(", "def check_real_cpapi_on_startup(", "def _tcpip_arm_pick(", "def _box_auto_state("),
         "panel.py": ("def ask_identity(", "def handoff_admin(", "def real_integrity_az(", "def real_lan_az(", "--post-update"),
         "phonectl.py": ("def gfx_boot_fix(", "def gfx_renderer(", "def _wp_by_app(", "def set_launcher(", "def share_lock(", "def cpufair_plan(", "def dup_due(", "def _ngu_off(", "def home_bg(", "def wp_sync(", "def _deep_rm(", "def stale_due(", "def lite2_plan("),
         "pcrelay.py": ("self.adm_told", "def _recheck("),

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121704 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121709 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -4575,7 +4575,17 @@ class H(BaseHTTPRequestHandler):
                 st_code, payload = real_keep_apps_one(sr_req)
                 log("admin real-keep-apps:", me["uid"], sr_req, st_code, f"en={len(payload.get('enabled') or ())}", f"add={len(payload.get('added') or ())}")
                 return self.send_json(st_code, payload)
-            if act == "real-box-check" and self.command == "POST":  # 17/12r1 · C2: quét & kiểm bảng từng khe của Box P30
+            if act == "real-box-auto" and self.command == "GET":    # 17/12r9: trạng thái tự sửa box (logs/real-box-auto.json)
+                p_auto = os.path.join(HOME, "logs", "real-box-auto.json")
+                try:
+                    with open(p_auto, encoding="utf-8") as fh:
+                        data = json.load(fh)
+                    if isinstance(data, dict) and "t" in data:
+                        return self.send_json(200, {"ok": True, **data, "age": int(time.time() - float(data["t"]))})
+                except Exception:
+                    pass
+                return self.send_json(200, {"ok": True, "mode": "none", "note": "Chưa có dữ liệu tự sửa box (daemon chưa chạy bản 17/12r9)"})
+            if act == "real-box-check" and self.command == "POST":  # 17/12r1 · C2 (+ 17/12r9: tách dòng kho ảo ip:port)
                 if not reallan or not hasattr(reallan, "diagnose_box_p30"):
                     return self.send_json(409, {"error": "Máy chủ chưa có reallan.py 17/12r1 — bấm Cập nhật máy chủ trước."})
                 b = self.jbody()
@@ -4590,7 +4600,22 @@ class H(BaseHTTPRequestHandler):
                     db_devs = sb_get(f"/rest/v1/real_devices?node=eq.{urllib.parse.quote(NODE_ID, safe='')}&select=id,serial,label,status,phone_id,battery") or []
                 except Exception:
                     db_devs = []
-                res_bx = reallan.diagnose_box_p30(home=HOME, cfg=CFG, arm_tcpip=arm, boxes_cfg=boxes_cfg, db_devs=db_devs, node_id=NODE_ID)
+                _lan_rx = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}$")
+                db_real, phantom = [], []
+                for _d in (db_devs if isinstance(db_devs, list) else []):
+                    if not isinstance(_d, dict):
+                        continue
+                    if _lan_rx.match(str(_d.get("serial") or "").strip()):
+                        phantom.append({
+                            "id": _d.get("id"),
+                            "label": _d.get("label") or "",
+                            "status": _d.get("status") or "",
+                            "rented": bool(_d.get("phone_id")) or (_d.get("status") == "rented"),
+                        })
+                    else:
+                        db_real.append(_d)
+                res_bx = reallan.diagnose_box_p30(home=HOME, cfg=CFG, arm_tcpip=arm, boxes_cfg=boxes_cfg, db_devs=db_real, node_id=NODE_ID)
+                res_bx["phantom"] = phantom
                 bx_summaries = [x.get("summary") for x in (res_bx.get("boxes") or ()) if x.get("summary")]
                 if bx_summaries:
                     res_bx["summary"] = " · ".join(bx_summaries)
