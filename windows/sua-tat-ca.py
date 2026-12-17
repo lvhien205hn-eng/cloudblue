@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121702 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121724 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # sua-tat-ca.py — 16/11 · SỬA MỘT LẦN CHO CẢ MÁY CHỦ WINDOWS. Mỗi máy chủ dán 1 lệnh ngắn: lệnh tải file này từ GitHub rồi chạy.
 #   1. Cập nhật bản sửa từ GitHub (kiểm kỹ trước khi thay, giữ bản cũ *.truoc-2111a):
+#        17/12f — ⌨ #248 Termux / ô TYPE_NULL tự hiện bàn phím + giữ bàn phím khách tự mở
 #        17/12e — 🛍 #198 BỘ CÀI PHẦN MỀM CÓ SẴN + TỰ KIỂM CÔNG CỤ CLOUD PHONE: mở rộng KHO_APPS chính chủ có phân nhóm (tool/util/net/browser) + bộ cơ bản (basic:true cài lần lượt) · cpapi admin/cp-selftest (GET/POST kiểm chỉ đọc từng công cụ có hạn giờ ≤ 20s, lưu logs/cp-selftest.json, bảo vệ máy đang có khách) · play.html web-3.72 · admin Cloud Phone nút 🧪 Kiểm công cụ.
 #        17/12a — 🛡️ #203/#205/#207/#208 CLOUD PHONE ỔN ĐỊNH: nâng cấp cấu hình chạy luồng riêng + sổ lỗi upg-fail.json + tự hoàn tiền qua cloudphone_upgrade_fail (không lặp vô hạn, không chặn hết hạn/xoá) · hết hạn xoá ngay (cp_expire_grace_min mặc định 0, chốt ≥ 90 giây) + quét nhanh máy đã cancelled 60 giây/lần + dừng máy ảo mồ côi ≥ 10 phút · VRAM chia đều bậc thang (VRAM_FAIR=1, typeperf + D3DKMTQueryStatistics, dọn app nền → hạ GPU → cảnh báo khách → khởi động lại riêng máy) + luật ngưng nhận VRAM 88% / +1 máy ≥ 90% có trễ 5 điểm/5 phút · ưu tiên người đang xem (PRIO_FAIR=1) + tín hiệu lag máy chủ · hết báo oan "Máy đang khởi động lại" (adb hết giờ = không rõ, 2 lần sai cách ≥ 3 giây, không cắt khi vừa có hình 5 giây) · iPhone hết "Đang nối lại" lặp (kênh ctl cập nhật last_rx phiên chính + HELLO os).
 #        15/12g — 🔒 #192 TÁCH BIỆT HOÀN TOÀN CLOUD PHONE & CLOUD THẬT · TRẢ CLOUD PHONE VỀ BẢN SẠCH 14/12c/e: khôi phục cloudphoned.py + bluestream.py (14/12c) + cpapi.py + panel.py (14/12e) sạch 100% không còn code Máy Thật, bỏ toàn bộ file máy thật (reallan/realphone/realtools/bang-may-that/cai-may-that) khỏi sua-tat-ca.py của Cloud Phone, cô lập follow_cands/first_pick của Cloud Phone không bao giờ theo máy chủ Máy Thật (engine=none/channel=real); máy chủ Máy Thật (EMU=none) tự chuyển sang kênh riêng realphone/sua-may-that.py.
@@ -403,7 +404,7 @@ def _ssl_ca_extra():
     except Exception: pass
 _ssl_ca_extra()
 
-VER = "17/12e"
+VER = "17/12f"
 GEN0 = 2026120301                                 # 03/12a: đời ĐẦU TIÊN có "số đời" (dòng cb-gen trong mỗi file máy chủ) — file trên GitHub phải ≥ số này VÀ ≥ file đang chạy
 B = os.environ.get("CB_HOME") or os.path.dirname(os.path.abspath(__file__))
 ADB = os.path.join(B, "platform-tools", "adb.exe")

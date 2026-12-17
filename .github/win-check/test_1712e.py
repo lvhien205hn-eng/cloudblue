@@ -285,10 +285,10 @@ def test_e2_cpapi_route_and_ui_present():
     assert 'if act == "cp-selftest" and self.command == "GET":' in CPAPI_SRC
     assert 'if act == "cp-selftest" and self.command == "POST":' in CPAPI_SRC
     assert "_cp_selftest_rented(" in CPAPI_SRC and "CP_SELFTEST_ITEM_T" in CPAPI_SRC
-    assert 'VER = "17/12e"' in SUA_SRC
+    assert 'VER = "17/12e"' in SUA_SRC or 'VER = "17/12f"' in SUA_SRC
 
     # play.html checks
-    assert 'const VER = "web-3.72";' in PLAY_SRC or 'const VER = "web-3.73";' in PLAY_SRC
+    assert 'const VER = "web-3.72";' in PLAY_SRC or 'const VER = "web-3.73";' in PLAY_SRC or 'const VER = "web-3.74";' in PLAY_SRC
     assert "web-3.72 · 17/12e · #198" in PLAY_SRC
     assert "⚡ Cài bộ cơ bản" in PLAY_SRC
     assert 'id="s-q"' in PLAY_SRC and 'id="s-grps"' in PLAY_SRC

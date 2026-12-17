@@ -138,7 +138,7 @@ public class ControlActivity extends Activity {
     // Bàn phím: máy cloud mở bàn phím (bấm vào ô nhập) → bật bàn phím điện thoại vào 1 ô gõ vô hình, gõ tới đâu gửi tới đó
     private ImeSink sink;
     private String mirror = "";              // chữ đang có trong ô gõ vô hình = phần đã gửi sang máy
-    private boolean sinkMute = false, kbOpen = false, kbBusy = false, kbDead = false, remoteIme = false, imeUp = false;
+    private boolean sinkMute = false, kbOpen = false, kbBusy = false, kbDead = false, remoteIme = false, imeUp = false, kbManual = false;
     private boolean imeSrv = false;                 // 12/12c · #112: máy chủ tự báo ô nhập chữ (S_IME) → thôi hỏi cpapi /ime
     private long imeTapAt = 0;                      // lúc khách chạm màn máy gần nhất (uptimeMillis)
     private int kbOff = 0;
@@ -435,7 +435,7 @@ public class ControlActivity extends Activity {
         kbFab.setBackground(Ui.round(Color.argb(190, 14, 22, 46), 24, Color.argb(160, 90, 175, 255)));
         kbFab.setContentDescription(Ui.L("Bàn phím — chạm để mở, kéo để dời chỗ", "Keyboard — tap to open, drag to move"));
         kbFab.setOnTouchListener(new FreeDrag("kbfab", true));
-        kbFab.setOnClickListener(v -> kbShow(!(kbOpen && imeUp)));
+        kbFab.setOnClickListener(v -> kbToggleManual());
         kbFab.setVisibility(pref.getBoolean("show_kbfab", true) ? View.VISIBLE : View.GONE);
         stage.addView(kbFab, new FrameLayout.LayoutParams(Ui.dp(44), Ui.dp(44), Gravity.TOP | Gravity.START));
         kbFab.post(() -> restorePos(kbFab, "kbfab", 0.96f, 0.94f));
@@ -444,7 +444,9 @@ public class ControlActivity extends Activity {
             if (r - l != or - ol || bt - t != ob - ot) h.post(this::restoreFloats);
         });
         stage.setOnApplyWindowInsetsListener((v, in) -> {      // biết bàn phím điện thoại đang hiện hay không
-            imeUp = Build.VERSION.SDK_INT >= 30 ? in.isVisible(WindowInsets.Type.ime()) : in.getSystemWindowInsetBottom() > Ui.dp(120);
+            boolean up = Build.VERSION.SDK_INT >= 30 ? in.isVisible(WindowInsets.Type.ime()) : in.getSystemWindowInsetBottom() > Ui.dp(120);
+            if (imeUp && !up) kbManual = false;                // 17/12f · #248: khách vuốt / bấm cụp bàn phím → bỏ cờ mở tay
+            imeUp = up;
             return in;
         });
         root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -546,6 +548,7 @@ public class ControlActivity extends Activity {
     @Override protected void onPause() {
         super.onPause();
         resumed = false;
+        kbManual = false;
         if (rtc != null) rtc.onForeground(false);
         Reboots.visible = Math.max(0, Reboots.visible - 1);
         h.removeCallbacks(kbPoll);
@@ -573,6 +576,7 @@ public class ControlActivity extends Activity {
         parkStream();                                                // 04/12d · chuyển máy → đậu máy cũ vào StreamPool thay vì đóng
         loaded = false;
         kicked = false;
+        kbManual = false;
         stopped = false;
         api = "";
         fixing = false; srvMsg = ""; probN = 0;          // 16/11: đổi sang máy khác → bỏ trạng thái "đang khởi động lại" của máy trước
@@ -1344,16 +1348,24 @@ public class ControlActivity extends Activity {
                 if (pid.equals(id)) {
                     boolean on = j.optBoolean("shown");
                     if (on) { kbOff = 0; if (!remoteIme) kbShow(true); remoteIme = true; }
-                    else { remoteIme = false; if (kbOpen && ++kbOff >= 2) kbShow(false); }
+                    else { remoteIme = false; if (kbOpen && !kbManual && ++kbOff >= 2) kbShow(false); }
                 }
                 if (resumed) h.postDelayed(this, 1000);
             }, m -> { kbBusy = false; if (resumed) h.postDelayed(this, 4000); });
         }
     };
 
+    /** 17/12f · #248: khách chủ động bấm ⌨️ / Bàn phím để mở hoặc đóng — mở tay thì máy báo ime:0 không tự cụp. */
+    private void kbToggleManual() {
+        boolean open = !(kbOpen && imeUp);
+        kbManual = open;
+        kbShow(open);
+    }
+
     private void kbShow(boolean on) {
         if (drawer != null && drawer.searching()) return;       // 12/12a · VTX2: khách đang gõ ô "Tìm công cụ…" → không giành / tắt bàn phím
         kbOpen = on;
+        if (!on) kbManual = false;
         InputMethodManager im = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         if (on) {
             sink.setFocusable(true);
@@ -1530,7 +1542,7 @@ public class ControlActivity extends Activity {
                 {"mute", "🔇", Ui.L("Tắt tiếng", "Mute"), AU, (Runnable) () -> cmd("mute"), null},
                 {"vol_up", "🔊", Ui.L("Tăng âm", "Vol +"), AU, (Runnable) () -> adjustClientVolume(AudioManager.ADJUST_RAISE), null},
                 {"vol_down", "🔉", Ui.L("Giảm âm", "Vol −"), AU, (Runnable) () -> adjustClientVolume(AudioManager.ADJUST_LOWER), null},
-                {"kb", "⌨️", Ui.L("Bàn phím", "Keyboard"), TX, (Runnable) () -> kbShow(!(kbOpen && imeUp)), null},
+                {"kb", "⌨️", Ui.L("Bàn phím", "Keyboard"), TX, (Runnable) this::kbToggleManual, null},
                 {"kbfab", "🔘", Ui.L("Nút ⌨️ nổi", "Floating ⌨️"), TX, (Runnable) this::toggleKbFab, kf},
                 {"paste", "📋", Ui.L("Dán chữ vào máy", "Paste into PC"), TX, (Runnable) this::pasteFromPhone, null},
                 {"copyin", "📄", Ui.L("Copy từ máy", "Copy out"), TX, (Runnable) this::copyFromPhone, null},
@@ -1552,7 +1564,7 @@ public class ControlActivity extends Activity {
                 {"swidth", "📐", Ui.L("Độ rộng nhỏ nhất", "Smallest width"), SC, (Runnable) this::smallestWidth, null},
                 {"notif", "🔔", Ui.L("Thông báo", "Notifications"), MA, (Runnable) () -> cmd("notif"), null},
                 {"shot", "📷", Ui.L("Chụp màn", "Screenshot"), SC, (Runnable) this::shot, null},
-                {"kb", "⌨️", Ui.L("Bàn phím", "Keyboard"), TX, (Runnable) () -> kbShow(!(kbOpen && imeUp)), null},
+                {"kb", "⌨️", Ui.L("Bàn phím", "Keyboard"), TX, (Runnable) this::kbToggleManual, null},
                 {"kbfab", "🔘", Ui.L("Nút ⌨️ nổi", "Floating ⌨️"), TX, (Runnable) this::toggleKbFab, kf},
                 {"paste", "📋", Ui.L("Dán chữ vào máy", "Paste into phone"), TX, (Runnable) this::pasteFromPhone, null},
                 {"copyin", "📄", Ui.L("Copy từ máy", "Copy out"), TX, (Runnable) this::copyFromPhone, null},
@@ -1690,7 +1702,7 @@ public class ControlActivity extends Activity {
                 {pc ? "Esc" : "◁", pc ? "Esc" : Ui.L("Quay lại", "Back"), (Runnable) () -> cmd("back")},
                 {pc ? "⊞" : "○", pc ? "Windows" : Ui.L("Màn chính", "Home"), (Runnable) () -> cmd(pc ? "win" : "home")},
                 {"▢", pc ? "Win+Tab" : Ui.L("Đa nhiệm", "Recents"), (Runnable) () -> cmd("recents")},
-                {"⌨️", Ui.L("Bàn phím", "Keyboard"), (Runnable) () -> kbShow(!(kbOpen && imeUp))},
+                {"⌨️", Ui.L("Bàn phím", "Keyboard"), (Runnable) this::kbToggleManual},
                 {"📋", Ui.L("Dán chữ", "Paste"), (Runnable) this::pasteFromPhone},
                 {"🛠️", Ui.L("Công cụ", "Tools"), (Runnable) this::tools},
         };
@@ -3663,14 +3675,15 @@ public class ControlActivity extends Activity {
             remoteIme = true;
         } else {
             remoteIme = false;
-            if (kbOpen) kbShow(false);
+            if (kbOpen && !kbManual) kbShow(false);
         }
     }
 
-    /** Kiểu bàn phím theo inputType ô của máy: số / điện thoại / email / web; còn lại chữ như cũ (gõ Telex, nhiều dòng, không gợi ý). */
+    /** Kiểu bàn phím theo inputType ô của máy: terminal (TYPE_NULL = 0) gõ từng ký tự không ghép; số / điện thoại / email / web; còn lại chữ như cũ (gõ Telex, nhiều dòng, không gợi ý). */
     private void sinkType(int it) {
         int cls = it & InputType.TYPE_MASK_CLASS, v = it & InputType.TYPE_MASK_VARIATION, t;
-        if (cls == InputType.TYPE_CLASS_NUMBER) t = InputType.TYPE_CLASS_NUMBER | (it & (InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED));
+        if (it == 0) t = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        else if (cls == InputType.TYPE_CLASS_NUMBER) t = InputType.TYPE_CLASS_NUMBER | (it & (InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED));
         else if (cls == InputType.TYPE_CLASS_PHONE) t = InputType.TYPE_CLASS_PHONE;
         else if (cls == InputType.TYPE_CLASS_TEXT && (v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
             t = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
