@@ -266,7 +266,7 @@ def _mumu_set(idx, kv):
 
 for g_ in (P, P2):
     g_.update({"_mumurun": _mumurun, "_mumu_json": lambda t: json.loads(t), "_mumu_set": _mumu_set, "_MUMU_KEYS": {}, "MUMU_PERF": {"app_keptlive": "false"},
-               "MUMU_FPS_CAP": 0, "_fnum": lambda x: float(x), "print": lambda *a, **k: None})
+               "MUMU_FPS_CAP": 0, "MUMU_VRAM_STRATEGY": "", "_fnum": lambda x: float(x), "print": lambda *a, **k: None})
 P["_mumu_perf"]("3", None, "cp_b")
 ck("_mumu_perf: máy không bị lỗi vẽ → không đụng renderer_mode", SET == [], SET)
 P["_mumu_perf"]("4", None, "cp_a")
