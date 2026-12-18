@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121810
+# cb-gen: 2026121811
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -1756,6 +1756,7 @@ class App:
 
     def act_screen(self):
         """18/12 #297: xem màn hình bo qua cáp (adb screencap, tự làm mới 2 giây) — không cần cắm màn."""
+        tk = self.tk                                  # #304: sửa NameError (tk chỉ có trong __init__)
         sr = self.selected_serial
         info = self.devices.get(sr) if sr else None
         if not info or info.get("usb_state") != "device":
@@ -2829,21 +2830,95 @@ class App:
         if not cands:
             self.mb.showinfo("Làm nhiều bo", "Không có bo ROM giả nào RẢNH (đang nối USB, chưa root, không có khách thuê).")
             return
-        par = root_parallel(self.c)
-        if not self.mb.askyesno(
-            "🚀 Làm nhiều bo cùng lúc",
-            f"Tự làm hết {len(cands)} bo ROM giả, chạy song song tối đa {par} bo một lúc:\n\n"
-            "• Mỗi bo: XOÁ SẠCH + nạp ROM gốc + Root Magisk (giữ ADB) → chuẩn bị máy → khoá màn CloudBlue → lên web.\n"
-            "• Tải ROM / vá / chờ máy lên / cài Magisk chạy cùng lúc; riêng bước NẠP ODIN lần lượt từng bo (vài phút/bo).\n"
-            "• Bo nào xong đèn trên bo 🟢, lỗi 🔴. Không rút cáp USB.\n\n"
-            f"Bo: {', '.join(cands[:12])}{' …' if len(cands) > 12 else ''}\n\nTiếp tục?",
-        ):
+        picked = self._multi_pick(cands)              # 18/12 #304: tick chọn bo / nhập số lượng / tất cả
+        if not picked:
             return
+        cands, par = picked
         self.multi = {"pending": list(cands), "running": {}, "done": [], "fail": [], "par": par,
                       "t0": time.time(), "stop": False}
         self.say(f"🚀 Làm nhiều bo cùng lúc: {len(cands)} bo, song song {par} bo (Odin nạp lần lượt).")
         self.r.after(0, self._update_detail)
         threading.Thread(target=self._multi_loop, daemon=True).start()
+
+    def _multi_pick(self, cands):
+        """18/12 #304: hộp chọn bo cho « Làm nhiều bo »: ô tick từng bo (mặc định tick hết), nhập số lượng N bo đầu,
+        Chọn tất cả / Bỏ chọn, số bo chạy cùng lúc. → (danh_sách_serial, số_song_song) hoặc None khi huỷ."""
+        tk = self.tk
+        dlg = tk.Toplevel(self.r)
+        dlg.title("🚀 Làm nhiều bo cùng lúc — chọn bo")
+        dlg.configure(bg="#0b1220")
+        dlg.transient(self.r)
+        tk.Label(dlg, text=f"Có {len(cands)} bo ROM giả RẢNH. Tick các bo cần làm (XOÁ SẠCH + ROM gốc + Root → lên web):",
+                 fg="#e2e8f0", bg="#0b1220", font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=12, pady=(10, 6))
+        grid = tk.Frame(dlg, bg="#0b1220")
+        grid.pack(fill="both", expand=True, padx=12)
+        vars_ = []
+        cols = 3 if len(cands) > 8 else 2
+        for i, sr in enumerate(cands):
+            info = self.devices.get(sr) or {}
+            lbl = (info.get("db") or {}).get("label") or info.get("display") or ""
+            v = tk.BooleanVar(value=True)
+            tk.Checkbutton(grid, text=f"{sr}  {lbl}"[:46], variable=v, fg="#e2e8f0", bg="#0b1220",
+                           selectcolor="#1e293b", activebackground="#0b1220", activeforeground="#ffffff",
+                           anchor="w", font=("Consolas", 9)).grid(row=i // cols, column=i % cols, sticky="w", padx=(0, 18))
+            vars_.append((sr, v))
+        bar = tk.Frame(dlg, bg="#0b1220")
+        bar.pack(fill="x", padx=12, pady=8)
+        n_var = tk.StringVar(value=str(len(cands)))
+        par_var = tk.StringVar(value=str(min(len(cands), max(root_parallel(self.c), 8))))
+
+        def _set_all(on):
+            for _s, v in vars_:
+                v.set(on)
+
+        def _first_n():
+            try:
+                n = max(0, min(len(vars_), int(n_var.get())))
+            except ValueError:
+                return
+            for i, (_s, v) in enumerate(vars_):
+                v.set(i < n)
+
+        tk.Button(bar, text="✅ Chọn tất cả", command=lambda: _set_all(True), bg="#16a34a", fg="white",
+                  relief="flat", padx=10).pack(side="left")
+        tk.Button(bar, text="⬜ Bỏ chọn", command=lambda: _set_all(False), bg="#475569", fg="white",
+                  relief="flat", padx=10).pack(side="left", padx=6)
+        tk.Label(bar, text="Lấy", fg="#cbd5e1", bg="#0b1220").pack(side="left", padx=(12, 4))
+        tk.Spinbox(bar, from_=1, to=max(1, len(cands)), width=4, textvariable=n_var).pack(side="left")
+        tk.Button(bar, text="bo đầu", command=_first_n, bg="#2563eb", fg="white", relief="flat",
+                  padx=8).pack(side="left", padx=4)
+        tk.Label(bar, text="· Chạy cùng lúc", fg="#cbd5e1", bg="#0b1220").pack(side="left", padx=(12, 4))
+        tk.Spinbox(bar, from_=1, to=max(1, min(20, len(cands))), width=4, textvariable=par_var).pack(side="left")
+        tk.Label(bar, text="bo (Odin vẫn nạp an toàn theo lượt)", fg="#94a3b8", bg="#0b1220").pack(side="left", padx=4)
+        out = {"v": None}
+
+        def _ok():
+            sel = [s for s, v in vars_ if v.get()]
+            if not sel:
+                self.mb.showinfo("Làm nhiều bo", "Chưa tick bo nào.", parent=dlg)
+                return
+            try:
+                par = max(1, min(20, int(par_var.get())))
+            except ValueError:
+                par = min(len(sel), 8)
+            if not self.mb.askyesno("Xác nhận", f"Làm {len(sel)} bo, chạy cùng lúc {min(par, len(sel))} bo?\n\n"
+                                    "Mỗi bo sẽ bị XOÁ SẠCH rồi nạp ROM gốc + Root. Không rút cáp USB.", parent=dlg):
+                return
+            out["v"] = (sel, min(par, len(sel)))
+            dlg.destroy()
+
+        foot = tk.Frame(dlg, bg="#0b1220")
+        foot.pack(fill="x", padx=12, pady=(0, 12))
+        tk.Button(foot, text="🚀 Bắt đầu", command=_ok, bg="#be185d", fg="white", relief="flat", padx=16,
+                  pady=6, font=("Segoe UI", 10, "bold")).pack(side="right")
+        tk.Button(foot, text="Huỷ", command=dlg.destroy, bg="#334155", fg="white", relief="flat", padx=12,
+                  pady=6).pack(side="right", padx=8)
+        try:
+            dlg.grab_set()
+        except Exception:
+            pass
+        self.r.wait_window(dlg)
+        return out["v"]
 
     def _multi_stop(self):
         m = self.multi
@@ -2917,6 +2992,15 @@ class App:
         else:
             m["fail"].append(final)
             self.say(f"✗ [{sr}] ROM Tool mã {rc} — {HEADLESS_EXIT_VI.get(rc, 'lỗi không rõ')} {txt}")
+            try:
+                post_fail = str(st.get("phase") or "") == "err" and int(st.get("step_i") or 0) >= 3
+            except (TypeError, ValueError):
+                post_fail = False
+            if post_fail and m["pending"]:
+                # 18/12 #304: đã nạp xong mà bo không lên lại → dừng mở bo mới, tránh xoá thêm bo khi chưa rõ lỗi
+                self.say(f"⛔ [{sr}] nạp xong nhưng không lên lại — NGỪNG mở {len(m['pending'])} bo còn chờ để bạn kiểm "
+                         f"(bấm 📸 / cắm màn bo này). Các bo đang chạy vẫn làm tiếp.")
+                m["pending"] = []
             if st.get("need_hardware"):
                 self.say(f"🔌 [{sr}] Bo này phải có người bấm phím (hoặc bộ điều khiển phím Box P30).")
             self._set_board_led(final, "error")
