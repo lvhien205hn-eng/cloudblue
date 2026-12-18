@@ -115,6 +115,15 @@ def build_adm_data(all_clean=False):
                     "cert": {"cert": "ok", "why": "ROM chứng nhận", "spoofed_rom": False},
                 }),
             },
+            {
+                "id": "d5", "model_id": "s9", "label": "S9 #5", "node": "real01", "serial": "R28K90EEE",
+                "status": "ready", "phone_id": None, "online": True, "last_seen": iso(-11), "battery": 84,
+                "info": json.dumps({
+                    "box": "Box 1", "slot": 5, "model": "SM-G960F", "hw_board": "starlte",
+                    # Chế độ "Chỉ lên web": đã nạp ROM gốc sạch, chưa khoá bootloader, KHÔNG root
+                    "cert": {"cert": "no", "why": "Chưa khoá bootloader (chế độ chỉ lên web)", "spoofed_rom": False, "online_only": True, "game_ok": False},
+                }),
+            },
         ],
         "seen": [],
     }
@@ -220,6 +229,12 @@ def main():
             "ok": True, "serial": "R28K90DDD", "label": "S9 #4", "status": "ready", "rented": False,
             "suggest": {"board": "starlte", "model": "SM-G960F", "csc_goi_y": "XXV", "display": "SM-G960F · CSC XXV"},
         },
+        {
+            "ok": True, "serial": "R28K90EEE", "label": "S9 #5", "status": "ready", "rented": False,
+            "online_only": True, "game_ok": False,
+            "cert": {"cert": "no", "online_only": True, "game_ok": False, "why": "Chưa khoá bootloader (chế độ chỉ lên web)"},
+            "suggest": {"board": "starlte", "model": "SM-G960F", "csc_goi_y": "XXV", "display": "SM-G960F · CSC XXV"},
+        },
     ]
 
     with sync_playwright() as pw:
@@ -310,6 +325,14 @@ def main():
            "ROM gốc đã đạt" in row_d.inner_text()
            and "Cần nạp lại ROM gốc" not in row_d.inner_text(),
            row_d.inner_text())
+
+        row_e = page.locator('#rl-rom-tbl tr.rlchk[data-rlser="R28K90EEE"]')
+        ck("bo chế độ chỉ-lên-web (R28K90EEE, online_only) hiện '🌐 Trên web (chưa qua game)', KHÔNG báo 'CHỜ KHOÁ BOOTLOADER'/'Cần nạp lại ROM gốc', không có nút bấm",
+           "Trên web (chưa qua game)" in row_e.inner_text()
+           and "CHỜ KHOÁ BOOTLOADER" not in row_e.inner_text()
+           and "Cần nạp lại ROM gốc" not in row_e.inner_text()
+           and row_e.locator("button").count() == 0,
+           row_e.inner_text())
 
         # (5b) Banner sau khi tải suggest vẫn đếm đúng 2 bo
         ban_after = page.locator("#rl-rom-banner").inner_text()

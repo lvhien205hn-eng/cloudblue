@@ -384,9 +384,11 @@ def test_3g_online_only_mode_and_default_relock_gate():
         assert saved_c["cert"] == "no", f"KHÔNG được giả mạo cert thành ok khi bootloader chưa khoá: {saved_c}"
 
         # Xác nhận trong toàn luồng KHÔNG gọi bất kỳ hàm nào tên chứa magisk/root/patch (ngoài hàm đọc kiểm _stock_tar_patched_entries)
+        # Loại trừ các hàm chuẩn lành tính dính chuỗi con (vd os.path.splitroot của Python 3.12 có chữ "root").
+        BENIGN_NAMES = {"_stock_tar_patched_entries", "splitroot", "splitdrive"}
         bad_calls = [
             fn for fn in called_fn_names
-            if fn != "_stock_tar_patched_entries" and any(tok in fn.lower() for tok in ("magisk", "root", "patch"))
+            if fn not in BENIGN_NAMES and any(tok in fn.lower() for tok in ("magisk", "root", "patch"))
         ]
         assert bad_calls == [], f"KHÔNG được gọi hàm chứa magisk/root/patch: {bad_calls}"
 

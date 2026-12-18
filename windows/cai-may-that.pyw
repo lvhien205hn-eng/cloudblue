@@ -1776,12 +1776,26 @@ class App:
                 return
             imei_val = imei_in.strip()
 
+        # Chọn chế độ (KHÔNG root cả 2): 🌐 Chỉ lên web (không chạm máy) / 🎮 Qua được game (khoá bootloader, cần chạm máy)
+        mode = self.mb.askyesnocancel(
+            "Chọn chế độ Khôi phục ROM gốc (KHÔNG root)",
+            "Chọn chế độ cho bo này:\n\n"
+            "• « Có » = 🌐 CHỈ LÊN WEB (không cần chạm máy):\n"
+            "   Nạp ROM gốc sạch rồi máy tự lên web dùng ngay, chạy từ xa.\n"
+            "   Đổi lại: GAME vẫn báo 'chưa xác minh' cho tới khi khoá bootloader.\n\n"
+            "• « Không » = 🎮 QUA ĐƯỢC GAME (CẦN chạm máy 1 lần):\n"
+            "   Sau nạp phải cắm màn hình vào bo, bấm Tăng âm lượng để khoá bootloader.\n\n"
+            "• « Huỷ » = dừng lại.",
+        )
+        if mode is None:
+            return
+        require_relock_local = (mode is False)  # Có=online_only (không khoá) · Không=khoá bootloader
         confirm_msg = (
             f"XÁC NHẬN KHÔI PHỤC ROM GỐC cho ĐÚNG 1 BO RẢNH: {info['display']} ({serial})?\n\n"
             f"• Model: {sugg.get('model') or '?'} · CSC: {sugg.get('csc_goi_y')}\n"
             f"• Nguồn ROM: {rom_path if rom_path else 'Tải chính hãng Samsung FUS'}\n"
+            f"• Chế độ: {'🌐 Chỉ lên web (KHÔNG khoá bootloader — game vẫn báo chưa xác minh)' if not require_relock_local else '🎮 Qua được game (KHOÁ bootloader — cần chạm máy)'}\n"
             "• CHỈ nạp ROM gốc chính hãng 4 tệp (BL/AP/CP/CSC) — TUYỆT ĐỐI KHÔNG ROOT / KHÔNG Magisk / KHÔNG PIF.\n"
-            "• BẮT BUỘC KHOÁ LẠI BOOTLOADER (OEM lock) sau nạp để qua Play Integrity.\n"
             "• Sau khi xong sẽ tự cài lại CloudBlue Home, giữ màn thức, bật ADB LAN 5555 và ghi lại info.cert.\n\n"
             "Tiếp tục?"
         )
@@ -1832,9 +1846,10 @@ class App:
                 busy_set_fn=lambda s, w: real_busy_set(BUSY_F, s, w, ttl=4 * 3600),
                 busy_clear_fn=lambda s: real_busy_clear(BUSY_F, s),
                 log=self.say,
+                require_relock=require_relock_local,
             )
 
-            # Nếu nạp + relock thành công, chạy thêm bước chuẩn bị chuẩn của cai-may-that (KHÔNG root)
+            # Nếu nạp thành công (đã khoá hoặc chế độ chỉ-lên-web), chạy thêm bước chuẩn bị chuẩn của cai-may-that (KHÔNG root)
             if st_code == 200 and res.get("ok"):
                 try:
                     dev = Dev(make_sh(serial), make_install(serial), model=res.get("model") or info["model"], log=lambda m: self.say(f"   {m}"))
@@ -1843,9 +1858,10 @@ class App:
                     if isinstance(snap, dict) and str(snap.get("model") or "").strip():
                         merge_baseline_atomic(BASELINE_F, serial, snap, model=res.get("model") or snap.get("model"))
                 except Exception as e:
-                    self.say(f"⚠ [{serial}] Đã nạp ROM gốc & relock nhưng bước prep bổ sung gặp lỗi nhỏ: {e}")
+                    self.say(f"⚠ [{serial}] Đã nạp ROM gốc nhưng bước prep bổ sung gặp lỗi nhỏ: {e}")
                 self.say(f"✅ [{serial}] {res.get('msg')}")
-                self.set_progress(f"✅ [{serial}] Khôi phục ROM gốc + khoá bootloader xong", OK)
+                prog_txt = ("✅ [%s] Nạp ROM gốc xong — máy lên web (CHƯA khoá bootloader)" % serial) if res.get("online_only") else ("✅ [%s] Khôi phục ROM gốc + khoá bootloader xong" % serial)
+                self.set_progress(prog_txt, OK)
                 self.r.after(0, lambda: self.mb.showinfo("Khôi phục ROM gốc xong", res.get("msg") or "Hoàn tất."))
             else:
                 err_m = res.get("msg") or res.get("error") or "Khôi phục ROM gốc chưa xong."
