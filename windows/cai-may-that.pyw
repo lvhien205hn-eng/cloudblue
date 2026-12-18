@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121807
+# cb-gen: 2026121808
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -408,6 +408,13 @@ def missing_model_sql(model_id: str, friendly: str = "") -> str:
         f"values ('{safe_id}','{safe_name}','10',4,8,'1080x2280',0,false,9) on conflict (id) do nothing;"
     )
 
+
+LED_VI = {                                                  # 18/12 #297: đèn màu trên chính bo
+    "installing": "🔵 xanh dương nháy — đang cài",
+    "done": "🟢 xanh lá nháy chậm — đã cài xong",
+    "error": "🔴 đỏ nháy nhanh — lỗi, cần xem",
+    "off": "tắt",
+}
 
 HEADLESS_EXIT_VI = {
     0: "thành công",
@@ -1477,6 +1484,9 @@ class App:
         mk2("📥 Nhập ROM đã tải", self.act_rom_import, "#0891b2")
         mk2("📂 Mở kho ROM", self.act_rom_dir, "#475569")
         mk2("💡 Nháy đèn khe", self.act_blink, "#ca8a04")
+        mk2("📸 Xem màn hình bo", self.act_screen, "#0e7490")
+        tk.Label(bar2, text="Đèn trên bo: 🔵 nháy nhanh = đang cài · 🟢 nháy chậm = cài xong · 🔴 nháy nhanh = lỗi (bấm 📸 Xem màn hình bo)",
+                 fg="#94a3b8", bg=BG, font=("Segoe UI", 8)).pack(side="right", padx=(8, 0))
         self.auto = None
         self.btn_cancel.pack_configure(side="right", padx=(8, 0))
 
@@ -1657,10 +1667,94 @@ class App:
         self.say("🛠 " + msg)
         if sr_done:                                  # 18/12 #296: nháy đèn khe để biết bo nào vừa xong / cần xem
             ok_done = str(msg).lstrip().startswith("✅")
+            self._set_board_led(sr_done, "done" if ok_done else "error")   # #297: đèn màu trên chính bo
             self._blink_slot(sr_done, 60 if ok_done else 30,
                              "ĐÃ CÀI XONG" if ok_done else "CẦN XEM (chưa xong)")
         if info_box:
             self.mb.showinfo("Tự làm hết", msg)
+
+    def _set_board_led(self, serial, state):
+        """18/12 #297: đổi đèn màu trên chính bo qua `romtool.py --led SERIAL STATE` (chạy nền; cần bo đã root)."""
+        rt_dir = self.romtool_dir or find_romtool_dir(self.c)
+        if not rt_dir or not serial:
+            return
+
+        def _bg():
+            try:
+                r = subprocess.run([PY, "-X", "utf8", os.path.join(rt_dir, "romtool.py"), "--led", serial, state],
+                                   cwd=rt_dir, capture_output=True, timeout=60, creationflags=NOWIN, env=svc_env())
+                if r.returncode == 0:
+                    self.say(f"💡 Đèn bo {serial}: {LED_VI.get(state, state)}")
+                else:
+                    self.say(f"⚠ Chưa đổi được đèn bo {serial} (bo chưa root / không có đèn)")
+            except Exception as e:
+                self.say(f"⚠ Chưa đổi được đèn bo {serial}: {e}")
+
+        threading.Thread(target=_bg, daemon=True).start()
+
+    def act_screen(self):
+        """18/12 #297: xem màn hình bo qua cáp (adb screencap, tự làm mới 2 giây) — không cần cắm màn."""
+        sr = self.selected_serial
+        info = self.devices.get(sr) if sr else None
+        if not info or info.get("usb_state") != "device":
+            self.mb.showinfo("Xem màn hình bo", "Chọn 1 bo đang nối ADB trước.")
+            return
+        win = tk.Toplevel(self.r)
+        win.title(f"Màn hình bo {sr}")
+        win.configure(bg="#0b1220")
+        img_lbl = tk.Label(win, bg="#0b1220")
+        img_lbl.pack(padx=8, pady=8)
+        st_lbl = tk.Label(win, text="Đang chụp màn hình…", fg="#94a3b8", bg="#0b1220", font=("Segoe UI", 9))
+        st_lbl.pack()
+        state = {"open": True, "img": None}
+
+        def _close():
+            state["open"] = False
+            try:
+                win.destroy()
+            except Exception:
+                pass
+
+        tk.Button(win, text="⏹ Đóng", command=_close, bg="#475569", fg="white", relief="flat",
+                  padx=12, pady=5).pack(pady=(4, 8))
+        win.protocol("WM_DELETE_WINDOW", _close)
+        safe = re.sub(r"[^A-Za-z0-9._-]", "_", str(sr)) or "dev"
+        path = os.path.join(LOGS, f"screen-{safe}.png")
+
+        def _show(ok_shot, note):
+            if not state["open"]:
+                return
+            try:
+                if ok_shot:
+                    ph = tk.PhotoImage(file=path)
+                    k = max(1, -(-ph.height() // 900))
+                    if k > 1:
+                        ph = ph.subsample(k)
+                    state["img"] = ph
+                    img_lbl.config(image=ph)
+                st_lbl.config(text=note)
+            except Exception as e:
+                st_lbl.config(text=f"Không hiện được ảnh: {e}")
+
+        def _loop():
+            os.makedirs(LOGS, exist_ok=True)
+            while state["open"]:
+                try:
+                    r = subprocess.run([ADB, "-s", sr, "exec-out", "screencap", "-p"], capture_output=True,
+                                       timeout=15, creationflags=NOWIN)
+                    raw = r.stdout or b""
+                    if raw.startswith(b"\x89PNG"):
+                        with open(path, "wb") as f:
+                            f.write(raw)
+                        note = f"{sr} · cập nhật {time.strftime('%H:%M:%S')} (tự làm mới 2 giây)"
+                        self.r.after(0, lambda n=note: _show(True, n))
+                    else:
+                        self.r.after(0, lambda: _show(False, "Không chụp được màn hình (bo chưa nối ADB / đang khởi động)"))
+                except Exception:
+                    self.r.after(0, lambda: _show(False, "Không chụp được màn hình (bo chưa nối ADB / đang khởi động)"))
+                time.sleep(2)
+
+        threading.Thread(target=_loop, daemon=True).start()
 
     def _blink_slot(self, serial: str, secs: int = 30, why: str = ""):
         """18/12 #296: nháy đèn khe Box P30 của 1 bo (sáng/tắt màn hình xen kẽ mỗi 2 giây) — chạy nền, không chặn công cụ.
