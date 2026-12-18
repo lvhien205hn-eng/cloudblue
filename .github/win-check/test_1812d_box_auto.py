@@ -58,7 +58,7 @@ ck("spoofed_rom=True từ ROM Tool → ROM giả", env["is_box_spoofed"](dict(re
 
 nx = env["box_auto_next"]
 ck("chưa có ROM → rom", (nx(box, False) or ("",))[0] == "rom")
-ck("có ROM → root", (nx(box, True) or ("",))[0] == "root")
+ck("#335 có ROM → nạp ROM gốc TRƯỚC (stock, KHÔNG Magisk), root sau", (nx(box, True) or ("",))[0] == "stock")
 ck("đã root → luồng thường", nx(dict(box, rooted=True), True) is None)
 ck("S9+ thật → luồng thường", nx(real_s9, True) is None)
 ck("đang thuê → manual", (nx(dict(box, db={"status": "rented"}), True) or ("",))[0] == "manual")
@@ -82,6 +82,12 @@ ck("không có tệp trạng thái, khoá 40 phút → kẹt", stuck(h, {}, now)
 ck("không có tệp trạng thái, khoá 5 phút → chưa", not stuck(dict(h, t=now - 300), {}, now)[0])
 
 au = meth("_auto_step")
+ck("#335 _auto_step: act stock → _box_stock_auto (allow_box, KHÔNG Magisk), chỉ 1 lần",
+   'if act == "stock":' in au and "self._box_stock_auto(sr, info, box_tm)" in au and 'a["stock_tried"] = True' in au)
+_bs = CM[CM.index("    def _box_stock_auto("):]
+_bs = _bs[:_bs.index("\n    def ", 10)]
+ck("#335 _box_stock_auto nạp 4 tệp gốc trong kho: allow_box=True, require_relock=False, không gọi ROM Tool root",
+   "allow_box=True" in _bs and "require_relock=False" in _bs and "_run_romtool_autoroot" not in _bs and "--auto-headless" not in _bs)
 ck("_auto_step ưu tiên box_auto_next", "box_auto_next(info, rom_ok)" in au and "bx if bx else auto_next_step" in au)
 ck("_auto_step root bo ROM giả gọi thẳng ROM Tool", "self._run_romtool_autoroot(sr, info)" in au)
 ck("_auto_step rom dùng mã máy thật", 'model = box_tm or info.get("model")' in au)
