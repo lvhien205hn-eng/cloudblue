@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121809
+# cb-gen: 2026121810
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -638,6 +638,31 @@ def find_orphan_flashed(dev_serials, db_map, logs_dir, now=None, max_age_s=3 * 3
         if step >= 3 and 0 <= age <= max_age_s:
             cands.append(old)
     return cands[0] if len(cands) == 1 else ""
+
+
+def multi_candidates(devices: dict) -> list:
+    """18/12 #299: các bo ROM giả RẢNH có thể chạy « Làm nhiều bo cùng lúc » (đang nối USB, chưa root,
+    không bận, không có khách thuê, không nối qua LAN)."""
+    out = []
+    for sr, info in sorted((devices or {}).items()):
+        if not isinstance(info, dict) or info.get("usb_state") != "device" or info.get("busy"):
+            continue
+        db = info.get("db") or {}
+        if db.get("phone_id") or db.get("status") == "rented":
+            continue
+        if (info.get("via") or "usb") == "lan" or info.get("rooted") or not is_box_spoofed(info):
+            continue
+        out.append(sr)
+    return out
+
+
+def root_parallel(cfg: dict = None) -> int:
+    """Số bo chạy song song (ROOT_PARALLEL trong cloudphone.conf, mặc định 4, 1–8). Odin vẫn nạp lần lượt từng bo."""
+    try:
+        n = int(str((cfg or {}).get("ROOT_PARALLEL") or "4").strip())
+    except ValueError:
+        n = 4
+    return max(1, min(8, n))
 
 
 def romtool_lock_holder(rt_dir: str) -> dict:
@@ -1346,6 +1371,9 @@ class App:
         self.selected_serial = None
         self.working = False
         self.active_cancel_path = None
+        self.multi = None          # 18/12 #299: « Làm nhiều bo cùng lúc »
+        self.auto_queue = []       # bo đã root xong chờ « Tự làm hết » làm nốt (chuẩn bị → lên web)
+        self.auto_queue_miss = {}
         self.scan_lock = threading.Lock()
         self.probe_cache = {}
         self.home_lock_t = {}                     # 08/12b: lần cuối công cụ tự khoá màn chính từng máy
@@ -1495,6 +1523,7 @@ class App:
         mk2("📂 Mở kho ROM", self.act_rom_dir, "#475569")
         mk2("💡 Nháy đèn khe", self.act_blink, "#ca8a04")
         mk2("📸 Xem màn hình bo", self.act_screen, "#0e7490")
+        self.btn_multi = mk2("🚀 Làm nhiều bo cùng lúc", self.act_multi, "#be185d")
         tk.Label(bar2, text="Đèn trên bo: 🔵 nháy nhanh = đang cài · 🟢 nháy chậm = cài xong · 🔴 nháy nhanh = lỗi (bấm 📸 Xem màn hình bo)",
                  fg="#94a3b8", bg=BG, font=("Segoe UI", 8)).pack(side="right", padx=(8, 0))
         self.auto = None
@@ -1582,9 +1611,33 @@ class App:
         try:
             if self.auto and not self.working and time.time() - self.auto.get("t", 0) >= 6:
                 self._auto_step()
+            elif not self.auto and not self.working and self.auto_queue:
+                self._auto_queue_next()
         except Exception as e:
             self.say(f"⚠ Tự làm hết: {e}"); self.auto = None
         self.r.after(5000, self.tick)
+
+    def _start_auto(self, serial, quiet=False):
+        self.selected_serial = serial
+        self.auto = {"serial": serial, "last": None, "rep": 0, "t": 0, "t0": time.time(), "rom_open": False,
+                     "pif_done": False, "n": 0, "quiet": quiet}
+        self.btn_auto.config(text="⏹ Dừng tự làm")
+        self.say(f"🛠 Tự làm hết cho {serial} — mỗi việc làm xong công cụ tự kiểm lại rồi làm việc kế tiếp.")
+        self._auto_step()
+
+    def _auto_queue_next(self):
+        """18/12 #299: bo đã root xong ở « Làm nhiều bo » → lần lượt làm nốt (thêm kho, chuẩn bị, khoá màn, kiểm → lên web)."""
+        sr = self.auto_queue[0]
+        if sr not in self.devices:
+            n = self.auto_queue_miss.get(sr, 0) + 1
+            self.auto_queue_miss[sr] = n
+            if n >= 24:                                   # ~2 phút không thấy bo
+                self.auto_queue.pop(0)
+                self.say(f"⚠ Bỏ qua làm nốt bo {sr}: không thấy bo nối ADB.")
+            return
+        self.auto_queue.pop(0)
+        self.say(f"🛠 Làm nốt bo {sr} (chuẩn bị máy → khoá màn CloudBlue → kiểm → lên web) · còn {len(self.auto_queue)} bo chờ")
+        self._start_auto(sr, quiet=True)
 
     # ---- 08/12f: 🛠 Tự làm hết · ROM gốc ----
     def _rom_repo(self) -> str:
@@ -1665,13 +1718,12 @@ class App:
                 "Mất 20–60 phút, không rút cáp USB. Tiếp tục?",
             ):
                 return
-        self.auto = {"serial": self.selected_serial, "last": None, "rep": 0, "t": 0, "t0": time.time(), "rom_open": False, "pif_done": False, "n": 0}
-        self.btn_auto.config(text="⏹ Dừng tự làm")
-        self.say(f"🛠 Tự làm hết cho {self.selected_serial} — mỗi việc làm xong công cụ tự kiểm lại rồi làm việc kế tiếp.")
-        self._auto_step()
+        self._start_auto(self.selected_serial)
 
     def _auto_stop(self, msg: str, info_box: bool = True):
         sr_done = (self.auto or {}).get("serial") or ""
+        if (self.auto or {}).get("quiet"):
+            info_box = False
         self.auto = None
         self.btn_auto.config(text="🛠 Tự làm hết việc còn thiếu")
         self.say("🛠 " + msg)
@@ -2061,7 +2113,7 @@ class App:
         self.btn_prep.config(state="normal" if st["prep"] else "disabled")
         self.btn_add.config(state="normal" if st["add"] else "disabled")
         self.btn_verify.config(state="normal" if st["verify"] else "disabled")
-        self.btn_cancel.config(state="normal" if self.active_cancel_path else "disabled")
+        self.btn_cancel.config(state="normal" if (self.active_cancel_path or self.multi) else "disabled")
         if hasattr(self, "btn_pif"):
             info = self.devices.get(self.selected_serial) if self.selected_serial else None
             pif_ok = bool(info and info.get("usb_state") == "device" and info.get("rooted") and not self.working)
@@ -2572,8 +2624,7 @@ class App:
                     self.say("⬆ ROM Tool: %s" % up.get("msg"))
             except Exception as _e:
                 self.say("⚠ Khong tu cap nhat duoc ROM Tool: %s" % _e)
-            if not self._wait_romtool_turn(rt_dir, serial, cancel_path):
-                return
+            self._free_stuck_holder_once(rt_dir, serial)       # #299: ROM Tool tự chờ lượt nạp Odin, không xếp hàng cả việc
             self.say(f"🔓 Bắt đầu Root + Magisk ({serial}) qua ROM Tool · log={os.path.basename(log_path)}")
             self.set_progress(f"⏳ Đang chạy ROM Tool cho {serial}…", WARN)
             try:
@@ -2736,8 +2787,7 @@ class App:
                         self.say("⬆ ROM Tool: %s" % up.get("msg"))
                 except Exception as _e:
                     self.say("⚠ Khong tu cap nhat duoc ROM Tool: %s" % _e)
-                if not self._wait_romtool_turn(rt_dir, serial, cancel_path):
-                    return
+                self._free_stuck_holder_once(rt_dir, serial)
                 cmd = [PY, "-X", "utf8", os.path.join(rt_dir, "romtool.py"), "--post-headless", serial,
                        "--status", status_path, "--wait-timeout-s", "900"]
                 self.say(f"🔓 Làm nốt sau nạp ({serial}) · log={os.path.basename(log_path)}")
@@ -2769,6 +2819,175 @@ class App:
                 self.probe_cache.pop(serial, None)
 
         self._run_op(_job)
+
+    # ---- 18/12 #299: 🚀 Làm nhiều bo cùng lúc ----
+    def act_multi(self):
+        if self.multi:
+            self.mb.showinfo("Làm nhiều bo", "Đang chạy « Làm nhiều bo » — bấm 🟧 Huỷ để dừng.")
+            return
+        cands = multi_candidates(self.devices)
+        if not cands:
+            self.mb.showinfo("Làm nhiều bo", "Không có bo ROM giả nào RẢNH (đang nối USB, chưa root, không có khách thuê).")
+            return
+        par = root_parallel(self.c)
+        if not self.mb.askyesno(
+            "🚀 Làm nhiều bo cùng lúc",
+            f"Tự làm hết {len(cands)} bo ROM giả, chạy song song tối đa {par} bo một lúc:\n\n"
+            "• Mỗi bo: XOÁ SẠCH + nạp ROM gốc + Root Magisk (giữ ADB) → chuẩn bị máy → khoá màn CloudBlue → lên web.\n"
+            "• Tải ROM / vá / chờ máy lên / cài Magisk chạy cùng lúc; riêng bước NẠP ODIN lần lượt từng bo (vài phút/bo).\n"
+            "• Bo nào xong đèn trên bo 🟢, lỗi 🔴. Không rút cáp USB.\n\n"
+            f"Bo: {', '.join(cands[:12])}{' …' if len(cands) > 12 else ''}\n\nTiếp tục?",
+        ):
+            return
+        self.multi = {"pending": list(cands), "running": {}, "done": [], "fail": [], "par": par,
+                      "t0": time.time(), "stop": False}
+        self.say(f"🚀 Làm nhiều bo cùng lúc: {len(cands)} bo, song song {par} bo (Odin nạp lần lượt).")
+        self.r.after(0, self._update_detail)
+        threading.Thread(target=self._multi_loop, daemon=True).start()
+
+    def _multi_stop(self):
+        m = self.multi
+        if not m:
+            return
+        m["stop"] = True
+        m["pending"] = []
+        for sr, job in list(m["running"].items()):
+            try:
+                with open(job["status"] + ".cancel", "w", encoding="utf-8") as f:
+                    f.write(vn_iso_now() + "\n")
+            except OSError:
+                pass
+        self.say(f"⏹ Đã gửi lệnh dừng cho {len(m['running'])} bo đang chạy — chờ ROM Tool dừng an toàn…")
+
+    def _multi_start_one(self, rt_dir, sr):
+        info = self.devices.get(sr) or {}
+        safe = re.sub(r"[^A-Za-z0-9._-]", "_", str(sr)) or "dev"
+        status = os.path.join(LOGS, f"autoroot-{safe}.json")
+        logp = os.path.join(LOGS, f"autoroot-{safe}.log")
+        for p in (status, status + ".cancel"):
+            try:
+                if os.path.isfile(p):
+                    os.remove(p)
+            except OSError:
+                pass
+        cmd = [PY, "-X", "utf8", os.path.join(rt_dir, "romtool.py"), "--auto-headless", sr, "--status", status,
+               "--max-wait-s", "3600"]
+        if callable(suggest_stock_firmware):
+            try:
+                sg = suggest_stock_firmware(info) or {}
+                mm = str(sg.get("model") or "").strip()
+                if mm.upper().startswith("SM-"):
+                    cmd += ["--model", mm, "--csc", str(sg.get("csc_goi_y") or "XXV").strip().upper() or "XXV"]
+            except Exception:
+                pass
+        rr = (self.c.get("ROM_REPO") or "").strip()
+        if rr:
+            cmd += ["--repo", rr]
+        real_busy_set(BUSY_F, sr, "root", ttl=4 * 3600)
+        lf = open(logp, "wb")
+        proc = subprocess.Popen(cmd, cwd=rt_dir, stdout=lf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                creationflags=NOWIN, env=svc_env())
+        self.say(f"🚀 [{sr}] bắt đầu (log={os.path.basename(logp)})")
+        return {"proc": proc, "lf": lf, "status": status, "log": logp, "t0": time.time(), "last": ""}
+
+    def _multi_finish_one(self, sr, job):
+        m = self.multi
+        try:
+            job["lf"].close()
+        except Exception:
+            pass
+        rc = job["proc"].returncode
+        st = load_json_dict(job["status"])
+        txt = romtool_status_text(st)
+        ns = str(st.get("new_serial") or "").strip()
+        final = ns or sr
+        real_busy_clear(BUSY_F, sr)
+        if ns and ns != sr:
+            self.say(f"🔁 [{sr}] lên lại với serial mới {ns}.")
+            try:
+                moved = self.db.move_serial(sr, ns)
+                self.say("   " + ("đã chuyển dòng kho sang serial mới" if moved else "không chuyển được dòng kho"))
+            except Exception as e:
+                self.say(f"   không chuyển được dòng kho: {e}")
+        if rc == 0:
+            m["done"].append(final)
+            self.say(f"✅ [{final}] Root xong — xếp hàng làm nốt (chuẩn bị máy → lên web).")
+            if final not in self.auto_queue:
+                self.auto_queue.append(final)
+        else:
+            m["fail"].append(final)
+            self.say(f"✗ [{sr}] ROM Tool mã {rc} — {HEADLESS_EXIT_VI.get(rc, 'lỗi không rõ')} {txt}")
+            if st.get("need_hardware"):
+                self.say(f"🔌 [{sr}] Bo này phải có người bấm phím (hoặc bộ điều khiển phím Box P30).")
+            self._set_board_led(final, "error")
+            self._blink_slot(final, 30, "LỖI — cần xem")
+
+    def _multi_loop(self):
+        m = self.multi
+        rt_dir = self.romtool_dir or find_romtool_dir(self.c)
+        if not rt_dir:
+            self.say("✗ Không tìm thấy ROM Tool (romtool.py) — không chạy được nhiều bo.")
+            self.multi = None
+            return
+        self.romtool_dir = rt_dir
+        os.makedirs(LOGS, exist_ok=True)
+        try:
+            up = ensure_romtool_latest(rt_dir, log=self.say)
+            if up.get("updated"):
+                self.say("⬆ ROM Tool: %s" % up.get("msg"))
+        except Exception as e:
+            self.say("⚠ Không tự cập nhật được ROM Tool: %s" % e)
+        self._free_stuck_holder_once(rt_dir, "")
+        last_line = ""
+        try:
+            while m["pending"] or m["running"]:
+                while m["pending"] and len(m["running"]) < m["par"] and not m["stop"]:
+                    sr = m["pending"].pop(0)
+                    if sr not in self.devices:
+                        self.say(f"⚠ [{sr}] không còn nối — bỏ qua.")
+                        continue
+                    try:
+                        m["running"][sr] = self._multi_start_one(rt_dir, sr)
+                    except Exception as e:
+                        m["fail"].append(sr)
+                        self.say(f"✗ [{sr}] không chạy được ROM Tool: {e}")
+                for sr, job in list(m["running"].items()):
+                    if job["proc"].poll() is not None:
+                        m["running"].pop(sr, None)
+                        self._multi_finish_one(sr, job)
+                    else:
+                        line = romtool_status_text(load_json_dict(job["status"]))
+                        if line and line != job["last"]:
+                            job["last"] = line
+                            self.say(f"   [{sr}] {line}")
+                head = (f"🚀 Nhiều bo: {len(m['running'])} đang chạy · {len(m['pending'])} chờ · "
+                        f"{len(m['done'])} root xong · {len(m['fail'])} lỗi · {int((time.time() - m['t0']) // 60)} phút")
+                if head != last_line:
+                    last_line = head
+                    self.set_progress(head, WARN)
+                time.sleep(3)
+        finally:
+            self.say(f"🚀 Xong « Làm nhiều bo »: {len(m['done'])} bo root xong (đang lần lượt làm nốt → lên web), "
+                     f"{len(m['fail'])} bo lỗi{(': ' + ', '.join(m['fail'])) if m['fail'] else ''}.")
+            self.set_progress(f"🚀 Nhiều bo xong: {len(m['done'])} ✅ · {len(m['fail'])} ✗", OK if not m["fail"] else WARN)
+            self.multi = None
+            self.r.after(0, self._update_detail)
+
+    def _free_stuck_holder_once(self, rt_dir, serial):
+        """18/12 #299: không xếp hàng cả việc nữa (ROM Tool mới tự chờ lượt nạp Odin) — chỉ gỡ việc cũ đang KẸT
+        (bản ROM Tool cũ giữ lượt suốt cả việc / chờ serial đã đổi)."""
+        try:
+            h = romtool_lock_holder(rt_dir)
+            hs = str(h.get("serial") or "")
+            if not h or hs == str(serial):
+                return
+            safe_h = re.sub(r"[^A-Za-z0-9._-]", "_", hs) or "dev"
+            h_status = os.path.join(LOGS, f"autoroot-{safe_h}.json")
+            stuck, why = romtool_holder_stuck(h, load_json_dict(h_status), live_serials=set(self.devices.keys()))
+            if stuck:
+                self._free_romtool_holder(h, h_status, why)
+        except Exception as e:
+            self.say(f"⚠ Kiểm việc cũ giữ lượt Odin lỗi: {e}")
 
     def _wait_romtool_turn(self, rt_dir, serial, cancel_path, max_wait_s=2 * 3600) -> bool:
         """18/12 (#289): Odin chỉ nạp 1 máy mỗi lượt. Có bo khác đang giữ lượt → tự XẾP HÀNG chờ;
@@ -2826,6 +3045,14 @@ class App:
 
     def act_cancel(self):
         cp = self.active_cancel_path
+        m = self.multi
+        if m and not cp:
+            if not self.mb.askyesno("Huỷ làm nhiều bo", f"Dừng « Làm nhiều bo cùng lúc »?\n\n"
+                                    f"{len(m['running'])} bo đang chạy sẽ được gửi lệnh dừng an toàn, "
+                                    f"{len(m['pending'])} bo đang chờ sẽ bỏ qua."):
+                return
+            self._multi_stop()
+            return
         if not cp:
             return
         if not self.mb.askyesno("Huỷ Root + Magisk", "Gửi tín hiệu dừng ROM Tool (tạo tệp .cancel)?"):

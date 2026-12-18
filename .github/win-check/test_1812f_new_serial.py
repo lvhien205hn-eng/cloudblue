@@ -72,7 +72,7 @@ ck("autoroot đọc new_serial + chuyển dòng kho", "new_serial" in ar and "mo
 ck("Db.move_serial không tạo trùng (GET trước PATCH)",
    meth("move_serial").index('"GET"') < meth("move_serial").index('"PATCH"'))
 rp = meth("_run_romtool_post")
-ck("_run_romtool_post gọi --post-headless + chờ lượt Odin", "--post-headless" in rp and "_wait_romtool_turn" in rp)
+ck("_run_romtool_post gọi --post-headless + chờ lượt Odin", "--post-headless" in rp and "_free_stuck_holder_once" in rp)
 au = meth("_auto_step")
 ck("_auto_step tự ghép bo đổi serial + làm nốt sau nạp", "find_orphan_flashed" in au and "need_post" in au
    and "_run_romtool_post(sr)" in au)
