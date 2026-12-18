@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121507 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121801 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # =====================================================================
 #  panel.py — BẢNG ĐIỀU KHIỂN CloudBlue trên Windows (LDPlayer 9 · MuMu · MEmu)
 #  Mở: bấm đúp biểu tượng "BlueRoblox" trên Desktop  (hoặc: pythonw C:\blue\panel.py)
@@ -573,6 +573,7 @@ class App:
         btn("⚡ Tối ưu Windows", self.optimize)
         btn("🛡 Ẩn root / Play Integrity", self.real_integrity_az, "#1b4332", "#b7e4c7")
         btn("🌐 Box P30 LAN", self.real_lan_az, "#0c4a6e", "#bae6fd")
+        btn("💿 Cài ROM gốc + Root", self.real_rom_tool, "#065f46", "#a7f3d0")
         btn("🛣 Đường thẳng (ít trễ)", self.fast_setup)
         btn("🔑 Tự đăng nhập + tự chạy", self.autologon, "#2a2350", "#d9ccff")
         btn("⏻ Thoát hẳn", self.quit_all, "#3a2030", "#ffb3bb")
@@ -1053,6 +1054,46 @@ Write-Host '[OK] Khong ngu, khong tat man hinh'
             finally:
                 self._real_az_on = False
         threading.Thread(target=w, daemon=True).start()
+
+    def real_rom_tool(self):
+        """18/12 · #283 · Mở công cụ Cài ROM gốc + Root (cai-may-that.pyw) dạng tiến trình riêng, tách rời."""
+        try:
+            cands = [
+                os.path.join(B, "cai-may-that.pyw"),
+                os.path.join(os.path.dirname(os.path.abspath(__file__)), "cai-may-that.pyw"),
+            ]
+            path = next((p for p in cands if p and os.path.isfile(p)), "")
+            if not path:
+                self.say("Việc đang làm", "✗ Không tìm thấy cai-may-that.pyw — bấm ① Cài đặt / Cập nhật để tải công cụ.")
+                messagebox.showerror(
+                    "Chưa có công cụ Cài ROM gốc + Root",
+                    "Không tìm thấy tệp cai-may-that.pyw trong thư mục CloudBlue.\n\n"
+                    "Hãy bấm nút « ① Cài đặt / Cập nhật » trên bảng này để tải công cụ rồi thử lại.",
+                    parent=self.root,
+                )
+                return
+            pyw = os.path.join(os.path.dirname(PY), "pythonw.exe")
+            exe = pyw if os.path.isfile(pyw) else PY
+            subprocess.Popen(
+                [exe, path],
+                cwd=B,
+                env=ENV,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                close_fds=True,
+                creationflags=(0x00000008 | 0x00000200),
+            )
+            self.root.after(0, self.nb.select, len(SERVICES) + 1)
+            self.say(
+                "Việc đang làm",
+                "💿 Đã mở công cụ Cài ROM gốc + Root — chọn 1 bo RẢNH rồi bấm ♻ Khôi phục ROM gốc hoặc 🔓 Root + Magisk",
+            )
+        except Exception as e:
+            try:
+                self.say("Việc đang làm", f"✗ Không mở được công cụ Cài ROM gốc + Root: {e}")
+            except Exception:
+                pass
 
     def _relaunch_post_update(self):
         """14/12i · Khi panel.py vừa có bản mới sau cập nhật → tự mở bản mới kèm --post-update và thoát bản cũ êm."""

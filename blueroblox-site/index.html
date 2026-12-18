@@ -25120,17 +25120,25 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       rlRomIsRelockFalse(certObj) ||
       (certWhy && /bootloader\s*(đã\s*mở\s*khoá|chưa\s*khoá|unlocked)|verifiedbootstate\s*=\s*(orange|red|yellow)|chưa\s*khoá\s*—\s*chưa\s*qua/i.test(certWhy))
     );
-    const needsRom = !!(
+    const onlineOnly = !!(
+      (it && it.online_only) ||
+      (certObj && certObj.online_only) ||
+      inf.online_only
+    );
+    const gameOk = ((it && it.game_ok) === true) || ((certObj && certObj.game_ok) === true) || (inf.game_ok === true);
+    // Bo "chỉ lên web" (đã nạp ROM gốc sạch, chưa khoá bootloader, KHÔNG root): KHÔNG coi là cần nạp / chờ khoá.
+    const needsRom = !onlineOnly && !!(
       (it && it.needs_rom) ||
       certState === "no" ||
       spoofed ||
       blUnlocked
     );
+    const blWait = blUnlocked && !onlineOnly;
     const isRented = !!(
       (it && it.rented) ||
       (dev && (dev.phone_id || dev.status === "rented"))
     );
-    return { isRented, blUnlocked, spoofed, certState, certWhy, needsRom };
+    return { isRented, blUnlocked: blWait, spoofed, certState, certWhy, needsRom, onlineOnly, gameOk };
   }
   function rlRomStatusCellHtml(st) {
     const parts = [];
@@ -25146,11 +25154,14 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <div class="rl-rom-relock-hint">👉 Vào máy chủ, cắm màn hình bo và bấm Tăng âm lượng để khoá bootloader.</div>
       </div>`);
     }
+    if (st.onlineOnly && !st.gameOk) {
+      parts.push(`<div style="margin-top:${parts.length ? 4 : 0}px;color:var(--accent,#2563eb);font-weight:700;font-size:12.5px">🌐 Trên web (chưa qua game)</div>`);
+    }
     if (st.isRented) {
       parts.push(`<div style="margin-top:${parts.length ? 4 : 0}px;color:var(--warn,#d97706);font-weight:600;font-size:12.5px">👤 Đang thuê (chờ trả máy)</div>`);
     }
     if (!parts.length) {
-      if (st.certState === "ok") {
+      if (st.gameOk || st.certState === "ok") {
         return `<span class="pill ok">✅ ROM gốc đã đạt</span>`;
       }
       return `<span class="hint">— Chưa phát hiện lỗi ROM</span>`;
