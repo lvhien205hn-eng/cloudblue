@@ -83,6 +83,38 @@ with tempfile.TemporaryDirectory() as td:
                                          flash_fn=flash_fn)
     ck("thư mục ROM ngoài kho có AP_magisk → vẫn từ chối", st2 == 400 and pl2.get("ok") is False)
 
+    # #328: allow_box=True → romtool chạy với CB_ALLOW_STOCK_BOX=1; mặc định KHÔNG có
+    rtd = os.path.join(td, "rt")
+    os.makedirs(rtd)
+    open(os.path.join(rtd, "romtool.py"), "w").write("# fake\n")
+    seen_env = []
+
+    class _R:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    def _fake_run(cmd, **kw):
+        if "--stock-restore-headless" in cmd:
+            seen_env.append(kw.get("env"))
+        return _R()
+    _old_run = rt.subprocess.run
+    rt.subprocess.run = _fake_run
+    try:
+        for ab in (False, True):
+            try:
+                rt.real_stock_restore_one("SR_BOX_%d" % ab, is_rented_fn=lambda s: False, confirm=True, rom_path=kho2,
+                                          romtool_dir=rtd, check_md5=False, allow_box=ab)
+            except Exception as e:
+                print("   (bỏ qua sau bước nạp:", type(e).__name__, str(e)[:80], ")")
+    finally:
+        rt.subprocess.run = _old_run
+    ck("#328 gọi romtool 2 lần (mặc định + allow_box)", len(seen_env) == 2)
+    ck("#328 mặc định KHÔNG bật CB_ALLOW_STOCK_BOX",
+       len(seen_env) >= 1 and (seen_env[0] is None or seen_env[0].get("CB_ALLOW_STOCK_BOX") != "1"))
+    ck("#328 allow_box=True → CB_ALLOW_STOCK_BOX=1",
+       len(seen_env) == 2 and (seen_env[1] or {}).get("CB_ALLOW_STOCK_BOX") == "1")
+
 CM = open(os.path.join(ROOT, "windows", "cai-may-that.pyw"), encoding="utf-8").read()
 seg = CM[CM.index("    def act_stock_restore(self):"):]
 seg = seg[:seg.index("\n    def ", 10)]
@@ -91,5 +123,7 @@ ck("bo Box P30 → hỏi chuyển sang ROM gốc + Root Magisk",
 ck("chỗ chuyển nằm TRƯỚC nhánh root_magisk",
    seg.index('if mode != "root_magisk" and is_box_spoofed(info):') < seg.index('if mode == "root_magisk":'))
 
+ck("#328 bấm No → hỏi lại nạp 4 tệp ROM gốc, allow_box truyền vào real_stock_restore_one",
+   "allow_box = True" in seg and "allow_box=allow_box" in seg and "Nạp 4 tệp ROM gốc (KHÔNG root)" in seg)
 print("FAILS", fails)
 sys.exit(1 if fails else 0)

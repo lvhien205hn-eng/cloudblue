@@ -2572,6 +2572,7 @@ def _read_stock_probe_info(sh_fn, product_name: str = "") -> dict:
 def real_stock_restore_one(
     serial: str,
     *,
+    allow_box: bool = False,
     is_rented_fn,
     confirm: bool = False,
     rom_path: str = "",
@@ -2707,7 +2708,11 @@ def real_stock_restore_one(
                 cmd_rt += ["--repo", repo_dir]
             if dry_run:
                 cmd_rt.append("--dry-run")
-            r_rt = subprocess.run(cmd_rt, cwd=romtool_dir, capture_output=True, text=True, timeout=3600)
+            env_rt = None
+            if allow_box:   # #328: chủ shop xác nhận 2 lần nạp 4 tệp ROM gốc cho bo Box P30 (biết sẽ mất ADB)
+                env_rt = dict(os.environ, CB_ALLOW_STOCK_BOX="1")
+                _log(f"[{sr}] ⚠ Bo Box P30: chủ shop chọn nạp 4 tệp ROM gốc KHÔNG root — bo sẽ mất ADB sau khi xoá sạch.")
+            r_rt = subprocess.run(cmd_rt, cwd=romtool_dir, capture_output=True, text=True, timeout=3600, env=env_rt)
             st_j = {}
             try:
                 if os.path.isfile(st_f):

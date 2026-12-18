@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121821
+# cb-gen: 2026121822
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -2596,6 +2596,7 @@ class App:
         mode = self._ask_stock_restore_mode(serial, info["display"])
         if mode == "cancel":
             return
+        allow_box = False                                   # #328: chủ shop chọn nạp 4 tệp ROM gốc thật cho bo Box
         if mode != "root_magisk" and is_box_spoofed(info):
             # #324: bo Box P30 KHÔNG màn hình — ROM gốc sạch xoá data, ADB tắt, kẹt màn cài đặt ban đầu → mất bo.
             if not self.mb.askyesno(
@@ -2603,10 +2604,23 @@ class App:
                 f"Bo {info['display']} ({serial}) nằm trong Box P30, KHÔNG có màn hình.\n\n"
                 "« ROM gốc sạch / chỉ lên web » sẽ xoá sạch và TẮT ADB → không điều khiển được bo nữa.\n\n"
                 "Gói « ROM gốc + Root Magisk » LÀ ROM gốc đầy đủ (AP/CP/CSC gốc, chỉ boot có root) và tự bật ADB.\n\n"
-                "Chuyển sang « ROM gốc + Root Magisk » cho bo này?",
+                "Chuyển sang « ROM gốc + Root Magisk » cho bo này?\n\n"
+                "(Bấm « No » nếu muốn nạp ĐÚNG 4 tệp ROM gốc đã tải — KHÔNG root.)",
             ):
-                return
-            mode = "root_magisk"
+                # #328: chủ shop muốn nạp đúng 4 tệp ROM gốc tải về (BL/AP/CP/CSC, không Magisk) → hỏi lại cho chắc
+                if not self.mb.askyesno(
+                    "Nạp 4 tệp ROM gốc (KHÔNG root) cho bo Box?",
+                    f"Nạp ĐÚNG 4 tệp ROM gốc chính hãng (BL + AP + CP + CSC, KHÔNG Magisk) cho bo {info['display']} ({serial})?\n\n"
+                    "⚠ Bo trong Box P30 không có màn hình: ROM gốc sạch sẽ XOÁ SẠCH và TẮT ADB → công cụ KHÔNG điều khiển "
+                    "được bo này nữa (không cài CloudBlue Home, không lên web, không root tiếp được).\n"
+                    "• Nếu bo khởi động được ROM gốc: bấm 🔎 Dò bo mất tích sẽ thấy bo ở dạng « ADB tắt ».\n"
+                    "• Nếu không thấy gì trên USB: bo không chạy được ROM gốc.\n\n"
+                    "Chỉ nên làm với 1 bo để THỬ. Tiếp tục?",
+                ):
+                    return
+                allow_box = True
+            else:
+                mode = "root_magisk"
 
         if mode == "root_magisk":
             if info.get("bootloader_locked"):
@@ -2747,6 +2761,7 @@ class App:
                 busy_clear_fn=lambda s: real_busy_clear(BUSY_F, s),
                 log=self.say,
                 require_relock=require_relock_local,
+                allow_box=allow_box,
             )
 
             # Nếu nạp thành công (đã khoá hoặc chế độ chỉ-lên-web), chạy thêm bước chuẩn bị chuẩn của cai-may-that (KHÔNG root)
