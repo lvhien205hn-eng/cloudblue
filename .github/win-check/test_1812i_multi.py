@@ -47,7 +47,7 @@ import textwrap  # noqa: E402
 
 env = {"re": re, "os": os, "time": time, "json": json, "subprocess": subprocess, "threading": threading}
 for fn in ("load_json_dict", "box_target_model", "is_box_spoofed", "multi_candidates", "root_parallel",
-           "HEADLESS_EXIT_VI", "romtool_status_text"):
+           "HEADLESS_EXIT_VI", "romtool_status_text", "multi_phase_label", "multi_phase_kind"):
     s = top(fn)
     ck(f"có {fn}", bool(s))
     exec(s, env)
@@ -84,11 +84,12 @@ json.dump({"serial": ser, "phase": "done" if ok else "err", "step_i": 5 if ok el
 sys.exit(0 if ok else 1)
 ''')
 
+BUSY_LOG = []
 ns_env = dict(env)
 ns_env.update({"PY": sys.executable, "NOWIN": 0, "LOGS": logs, "BUSY_F": os.path.join(d, "busy.json"), "OK": "ok",
                "WARN": "w", "svc_env": lambda: dict(os.environ), "find_romtool_dir": lambda c: "",
                "ensure_romtool_latest": lambda rt_dir, log=None: {}, "suggest_stock_firmware": None,
-               "real_busy_set": lambda *a, **k: None, "real_busy_clear": lambda *a, **k: None,
+               "real_busy_set": lambda p, sr, what="", ttl=0: BUSY_LOG.append((sr, what)), "real_busy_clear": lambda *a, **k: None,
                "vn_iso_now": lambda: "now", "romtool_lock_holder": lambda rt_dir: {}})
 src = "class FakeApp:\n"
 for m in ("_multi_loop", "_multi_start_one", "_multi_finish_one", "_free_stuck_holder_once", "_multi_stop"):
@@ -137,6 +138,16 @@ ck("bo lỗi → thử lại 1 lần ở cuối hàng rồi mới báo đèn �
 ck("bo đổi serial → chuyển dòng kho", app.db.moves == [("SPOOF", "NEWSPOOF")])
 ck("bo root xong xếp hàng làm nốt (serial mới)", sorted(app.auto_queue) == ["NEWSPOOF", "S1"])
 ck("xong thì gỡ trạng thái nhiều bo", app.multi is None)
+ck("#309: cột Tự làm gì ghi đúng bước từng bo (không còn « đang root » chung)",
+   any(w.startswith("khởi động ROM Tool") for _, w in BUSY_LOG) and not any(w == "root" for _, w in BUSY_LOG))
+L = env["multi_phase_label"]
+ck("#309: bo giữ lượt → ⚡ nạp ROM qua Odin", L({"phase": "flash", "step_i": 2}, "AAA111", "AAA111", 7) == "⚡ nạp ROM qua Odin · 7'")
+ck("#309: bo khác đang nạp → ⏸ chờ lượt Odin", L({"phase": "flash"}, "B", "R58ABC123456", 3).startswith("⏸ chờ lượt Odin (bo …123456"))
+ck("#309: sau nạp → 🔄 chờ bo lên lại + cài Magisk", L({"phase": "post", "step_i": 3}, "B", "", 20).startswith("🔄 chờ bo lên lại"))
+ck("#309: bước 4 → cài chế độ không màn hình", L({"phase": "post", "step_i": 4}, "B", "", 1).startswith("cài chế độ không màn hình"))
+ck("#309: tải ROM / vá AP", L({"phase": "download"}, "B").startswith("tải ROM") and L({"phase": "prepare_ap"}, "B").startswith("vá AP"))
+K = env["multi_phase_kind"]
+ck("#309: đếm nhóm bước", K("⚡ x") == "odin" and K("⏸ x") == "turn" and K("🔄 x") == "up" and K("cài chế độ x") == "up" and K("tải") == "other")
 
 # ---- nguồn ----
 ck("nút 🚀 Làm nhiều bo cùng lúc", "🚀 Làm nhiều bo cùng lúc" in CM and "def act_multi" in CM)

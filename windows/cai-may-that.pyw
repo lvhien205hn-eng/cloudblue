@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121813
+# cb-gen: 2026121815
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -443,6 +443,55 @@ def romtool_status_text(st: dict) -> str:
             parts.append(("⚠ CẦN NGƯỜI: " if b.get("human") else "⚠ ") + str(b.get("msg") or b.get("code")))
     body = " | ".join(parts) if parts else json.dumps(st, ensure_ascii=False)[:180]
     return hw + body
+
+
+def multi_phase_label(st: dict, sr: str, holder: str = "", mins: int = 0) -> str:
+    """18/12 #309: chữ ngắn cho cột « Tự làm gì » của từng bo khi « Làm nhiều bo » — thay « đang root » chung chung
+    bằng đúng bước: tải ROM / vá AP / chờ lượt Odin / nạp Odin / chờ bo lên lại + cài Magisk / chế độ không màn hình."""
+    st = st if isinstance(st, dict) else {}
+    ph = str(st.get("phase") or "")
+    try:
+        si = int(st.get("step_i") or 0)
+    except (TypeError, ValueError):
+        si = 0
+    holder = str(holder or "")
+    if not st:
+        lab = "khởi động ROM Tool"
+    elif ph == "download":
+        lab = "tải ROM gốc"
+    elif ph == "prepare_ap":
+        lab = "vá AP Magisk"
+    elif ph == "flash":
+        if holder and holder == str(sr):
+            lab = "⚡ nạp ROM qua Odin"
+        elif holder:
+            lab = f"⏸ chờ lượt Odin (bo …{holder[-6:]} đang nạp)"
+        else:
+            lab = "vào Download mode / nạp Odin"
+    elif ph == "rescue":
+        lab = "cứu máy sau nạp"
+    elif ph == "post":
+        lab = "cài chế độ không màn hình" if si >= 4 else "🔄 chờ bo lên lại + cài Magisk"
+    elif ph == "done":
+        lab = "✅ root xong — làm nốt lên web"
+    elif ph == "err":
+        lab = "lỗi — sẽ thử lại"
+    elif ph == "wait":
+        lab = "chờ điều kiện"
+    else:
+        lab = ph or "chạy ROM Tool"
+    return f"{lab} · {max(0, int(mins))}'"
+
+
+def multi_phase_kind(label: str) -> str:
+    """Nhóm nhãn để đếm ở dòng tiến độ: odin / turn / up / other."""
+    if label.startswith("⚡"):
+        return "odin"
+    if label.startswith("⏸"):
+        return "turn"
+    if label.startswith("🔄") or label.startswith("cài chế độ"):
+        return "up"
+    return "other"
 
 
 CB_HOME_PKG = "vn.cloudblue.launcher"
@@ -2993,7 +3042,7 @@ class App:
         rr = (self.c.get("ROM_REPO") or "").strip()
         if rr:
             cmd += ["--repo", rr]
-        real_busy_set(BUSY_F, sr, "root", ttl=4 * 3600)
+        real_busy_set(BUSY_F, sr, "khởi động ROM Tool · 0'", ttl=4 * 3600)   # #309: nhãn đúng bước, không « đang root » chung
         lf = open(logp, "wb")
         proc = subprocess.Popen(cmd, cwd=rt_dir, stdout=lf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                 creationflags=NOWIN, env=svc_env())
@@ -3056,6 +3105,7 @@ class App:
             self.say("⚠ Không tự cập nhật được ROM Tool: %s" % e)
         self._free_stuck_holder_once(rt_dir, "")
         last_line = ""
+        hold = {"t": 0.0, "sr": ""}
         try:
             while m["pending"] or m["running"]:
                 while m["pending"] and len(m["running"]) < m["par"] and not m["stop"]:
@@ -3068,17 +3118,39 @@ class App:
                     except Exception as e:
                         m["fail"].append(sr)
                         self.say(f"✗ [{sr}] không chạy được ROM Tool: {e}")
+                if time.time() - hold["t"] >= 10:            # #309: bo nào đang GIỮ lượt Odin (đọc khoá ≤ 10 s/lần)
+                    hold["t"] = time.time()
+                    try:
+                        hold["sr"] = str((romtool_lock_holder(rt_dir) or {}).get("serial") or "")
+                    except Exception:
+                        hold["sr"] = ""
+                kinds = {"odin": 0, "turn": 0, "up": 0, "other": 0}
                 for sr, job in list(m["running"].items()):
                     if job["proc"].poll() is not None:
                         m["running"].pop(sr, None)
                         self._multi_finish_one(sr, job)
                     else:
-                        line = romtool_status_text(load_json_dict(job["status"]))
+                        stj = load_json_dict(job["status"])
+                        line = romtool_status_text(stj)
                         if line and line != job["last"]:
                             job["last"] = line
                             self.say(f"   [{sr}] {line}")
-                head = (f"🚀 Nhiều bo: {len(m['running'])} đang chạy · {len(m['pending'])} chờ · "
-                        f"{len(m['done'])} root xong · {len(m['fail'])} lỗi · {int((time.time() - m['t0']) // 60)} phút")
+                        # #309: cột « Tự làm gì » ghi ĐÚNG bước của bo (không còn « đang root » giống hệt nhau)
+                        lab = multi_phase_label(stj, sr, hold["sr"], int((time.time() - job["t0"]) // 60))
+                        kinds[multi_phase_kind(lab)] += 1
+                        if lab != job.get("lab"):
+                            job["lab"] = lab
+                            try:
+                                real_busy_set(BUSY_F, sr, lab, ttl=4 * 3600)
+                            except Exception:
+                                pass
+                steps = " · ".join(t for t in (
+                    f"⚡ {kinds['odin']} nạp Odin" if kinds["odin"] else "",
+                    f"⏸ {kinds['turn']} chờ lượt Odin" if kinds["turn"] else "",
+                    f"🔄 {kinds['up']} chờ lên lại/cài Magisk" if kinds["up"] else "") if t)
+                head = (f"🚀 Nhiều bo: {len(m['running'])} đang chạy{(' (' + steps + ')') if steps else ''} · "
+                        f"{len(m['pending'])} chờ · {len(m['done'])} root xong · {len(m['fail'])} lỗi · "
+                        f"{int((time.time() - m['t0']) // 60)} phút")
                 if head != last_line:
                     last_line = head
                     self.set_progress(head, WARN)
