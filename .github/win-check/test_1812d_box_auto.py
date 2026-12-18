@@ -88,7 +88,7 @@ ck("act_auto hỏi xác nhận 1 lần cho bo ROM giả", "is_box_spoofed(_inf0)
 ck("_sel_model trả mã máy thật", "box_target_model(info)" in meth("_sel_model"))
 
 rr = meth("_run_romtool_autoroot")
-ck("chờ lượt Odin trước khi chạy ROM Tool", rr.index("_wait_romtool_turn") < rr.rindex("\"--auto-headless\""))
+ck("chờ lượt Odin trước khi chạy ROM Tool", rr.index("_free_stuck_holder_once") < rr.rindex("\"--auto-headless\""))
 ck("truyền --repo khi có ROM_REPO", '"--repo", rr' in rr)
 wt = meth("_wait_romtool_turn")
 ck("đợi lượt: huỷ được khi đang chờ", "os.path.exists(cancel_path)" in wt)
