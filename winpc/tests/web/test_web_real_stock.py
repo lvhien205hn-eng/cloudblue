@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""#273 — Web test (Playwright + fake_supabase.js) cho Admin › 📱 Máy thật › 💿 ROM gốc.
+"""#276 — Web test (Playwright + fake_supabase.js) cho Admin › 📱 Máy thật › 💿 ROM gốc (CHỈ THÔNG BÁO, KHÔNG nạp từ xa).
 Chạy:
   $env:CHROME="C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
   python winpc/tests/web/test_web_real_stock.py
@@ -53,7 +53,27 @@ def ck(name, cond, extra=""):
         print("  ✗", name, "→", str(extra)[:900])
 
 
-def build_adm_data():
+def build_adm_data(all_clean=False):
+    if all_clean:
+        return {
+            "name": "BlueReal",
+            "on": True,
+            "max_days": 90,
+            "models": [
+                {"id": "s9", "name": "Galaxy S9", "android": "10", "ram": 4, "cpu": 8, "res": "1440x2960", "price_day": 6500, "active": True, "sort": 1, "stock": 1, "devices": 1},
+            ],
+            "devices": [
+                {
+                    "id": "d1", "model_id": "s9", "label": "S9 #1", "node": "real01", "serial": "R28K90CLEAN",
+                    "status": "ready", "phone_id": None, "online": True, "last_seen": iso(-20), "battery": 95,
+                    "info": json.dumps({
+                        "box": "Box 1", "slot": 1, "model": "SM-G960F", "hw_board": "starlte",
+                        "cert": {"cert": "ok", "why": "ROM chứng nhận", "spoofed_rom": False},
+                    }),
+                },
+            ],
+            "seen": [],
+        }
     return {
         "name": "BlueReal",
         "on": True,
@@ -65,23 +85,35 @@ def build_adm_data():
             {
                 "id": "d1", "model_id": "s9", "label": "S9 #1", "node": "real01", "serial": "R28K90AAA",
                 "status": "ready", "phone_id": None, "online": True, "last_seen": iso(-20), "battery": 95,
-                "info": json.dumps({"box": "Box 1", "slot": 1, "model": "SM-G960F", "hw_board": "starlte"}),
+                "info": json.dumps({
+                    "box": "Box 1", "slot": 1, "model": "SM-G960F", "hw_board": "starlte",
+                    "cert": {"cert": "no", "why": "ROM sửa giả model Ulefone", "spoofed_rom": True},
+                }),
             },
             {
                 "id": "d2", "model_id": "s9", "label": "S9+ #2", "node": "real01", "serial": "R28K90BBB",
                 "status": "ready", "phone_id": None, "online": True, "last_seen": iso(-15), "battery": 91,
-                "info": json.dumps({"box": "Box 1", "slot": 2, "model": "SM-G965N", "hw_board": "star2lte"}),
+                "info": json.dumps({
+                    "box": "Box 1", "slot": 2, "model": "SM-G965N", "hw_board": "star2lte",
+                    "cert": {"cert": "no", "why": "Bootloader đã mở khoá (verifiedbootstate=orange)", "spoofed_rom": False},
+                }),
             },
             {
                 "id": "d3", "model_id": "s9", "label": "Note9 #3", "node": "real01", "serial": "R28K90CCC",
                 "status": "rented", "phone_id": "p-rent-3", "online": True, "last_seen": iso(-10), "battery": 80,
                 "phone": {"id": "p-rent-3", "name": "Máy khách 3", "status": "active", "expires_at": iso(86400 * 5), "user": "khach_demo"},
-                "info": json.dumps({"box": "Box 1", "slot": 3, "model": "SM-N960F", "hw_board": "crownlte"}),
+                "info": json.dumps({
+                    "box": "Box 1", "slot": 3, "model": "SM-N960F", "hw_board": "crownlte",
+                    "cert": {"cert": "ok", "why": "ROM chứng nhận", "spoofed_rom": False},
+                }),
             },
             {
                 "id": "d4", "model_id": "s9", "label": "S9 #4", "node": "real01", "serial": "R28K90DDD",
                 "status": "ready", "phone_id": None, "online": True, "last_seen": iso(-12), "battery": 88,
-                "info": json.dumps({"box": "Box 1", "slot": 4, "model": "SM-G960F", "hw_board": "starlte"}),
+                "info": json.dumps({
+                    "box": "Box 1", "slot": 4, "model": "SM-G960F", "hw_board": "starlte",
+                    "cert": {"cert": "ok", "why": "ROM chứng nhận", "spoofed_rom": False},
+                }),
             },
         ],
         "seen": [],
@@ -99,7 +131,7 @@ def make_hook(adm):
     })();""" % json.dumps(adm)
 
 
-def setup_context(browser, html, fake_js, adm, viewport, api_log):
+def setup_context(browser, html, fake_js, adm, viewport, api_log, suggest_items):
     errors = []
     ctx = browser.new_context(viewport=viewport, locale="vi-VN", timezone_id="Asia/Ho_Chi_Minh")
     init = {
@@ -124,92 +156,24 @@ def setup_context(browser, html, fake_js, adm, viewport, api_log):
     )
     page = ctx.new_page()
 
-    suggest_items = [
-        {
-            "ok": True, "serial": "R28K90AAA", "label": "S9 #1", "status": "ready", "rented": False,
-            "suggest": {"board": "starlte", "model": "SM-G960F", "csc_goi_y": "XXV", "display": "SM-G960F · CSC XXV · <img src=x onerror=window.__XSS=1>"},
-        },
-        {
-            "ok": True, "serial": "R28K90BBB", "label": "S9+ #2", "status": "ready", "rented": False,
-            "suggest": {"board": "star2lte", "model": "SM-G965N", "csc_goi_y": "KOO", "display": "SM-G965N · CSC KOO"},
-        },
-        {
-            "ok": True, "serial": "R28K90CCC", "label": "Note9 #3", "status": "rented", "rented": True,
-            "suggest": {"board": "crownlte", "model": "SM-N960F", "csc_goi_y": "XXV", "display": "SM-N960F · CSC XXV"},
-        },
-        {
-            "ok": True, "serial": "R28K90DDD", "label": "S9 #4", "status": "ready", "rented": False,
-            "suggest": {"board": "starlte", "model": "SM-G960F", "csc_goi_y": "XXV", "display": "SM-G960F · CSC XXV"},
-        },
-    ]
-
     def route(r):
         u = r.request.url
         if "/api/notify-admin" in u:
             return r.fulfill(status=200, content_type="application/json", body='{"ok":true}')
+        if "/cpapi/admin/real-stock-restore" in u:
+            parsed = urllib.parse.urlparse(u)
+            body = r.request.post_data_json if r.request.method == "POST" else None
+            api_log.append({"ep": "restore", "method": r.request.method, "url": u, "query": parsed.query, "body": body})
+            errors.append("FORBIDDEN: web called admin/real-stock-restore")
+            return r.fulfill(status=500, content_type="application/json", body='{"ok":false,"error":"FORBIDDEN"}')
         if "/cpapi/admin/real-stock-suggest" in u:
             parsed = urllib.parse.urlparse(u)
             body = r.request.post_data_json if r.request.method == "POST" else None
             api_log.append({"ep": "suggest", "method": r.request.method, "url": u, "query": parsed.query, "body": body})
-            if r.request.method == "GET":
-                return r.fulfill(
-                    status=200,
-                    content_type="application/json",
-                    body=json.dumps({"ok": True, "node": "real01", "items": suggest_items}),
-                )
-            sr = (body or {}).get("serial", "")
             return r.fulfill(
                 status=200,
                 content_type="application/json",
-                body=json.dumps({
-                    "ok": True, "serial": sr, "label": "S9+ #2", "status": "ready", "rented": False,
-                    "bootloader_relocked": True,
-                    "suggest": {"board": "star2lte", "model": "SM-G965N", "csc_goi_y": "KOO", "display": "SM-G965N · CSC KOO"},
-                }),
-            )
-        if "/cpapi/admin/real-stock-restore" in u:
-            parsed = urllib.parse.urlparse(u)
-            body = r.request.post_data_json or {}
-            api_log.append({"ep": "restore", "method": r.request.method, "url": u, "query": parsed.query, "body": body})
-            sr = body.get("serial")
-            if sr == "R28K90BBB":
-                return r.fulfill(
-                    status=200,
-                    content_type="application/json",
-                    body=json.dumps({
-                        "ok": False,
-                        "status": "chưa khoá — chưa qua Integrity",
-                        "error": "chưa khoá — chưa qua Integrity",
-                        "bootloader_relocked": False,
-                    }),
-                )
-            if sr == "R28K90DDD":
-                if body.get("dry_run"):
-                    return r.fulfill(
-                        status=409,
-                        content_type="application/json",
-                        body=json.dumps({
-                            "ok": False,
-                            "relocked": False,
-                            "status": "chưa khoá — chưa qua Integrity",
-                            "error": "chưa khoá — chưa qua Integrity",
-                            "flash": {"bootloader_relocked": False},
-                        }),
-                    )
-                return r.fulfill(
-                    status=409,
-                    content_type="application/json",
-                    body=json.dumps({"ok": False, "error": "Máy đang có khách thuê — từ chối Khôi phục ROM gốc."}),
-                )
-            return r.fulfill(
-                status=200,
-                content_type="application/json",
-                body=json.dumps({
-                    "ok": True,
-                    "status": "ok",
-                    "bootloader_relocked": True,
-                    "msg": "Chạy thử đạt" if body.get("dry_run") else "Đã khôi phục ROM gốc SM-G960F + khoá bootloader (KHÔNG root).",
-                }),
+                body=json.dumps({"ok": True, "node": "real01", "items": suggest_items}),
             )
         if "/cpapi/" in u:
             return r.fulfill(status=200, content_type="application/json", body='{"ok":true}')
@@ -232,17 +196,40 @@ def setup_context(browser, html, fake_js, adm, viewport, api_log):
 def main():
     html = open(HTML, encoding="utf-8").read()
     fake_js = open(FAKE, encoding="utf-8").read()
-    adm = build_adm_data()
     exe = chrome_exe()
+
+    # Kiểm tra tĩnh trong mã nguồn index.html: không còn hàm/endpoint khôi phục từ xa
+    for forbidden in ("real-stock-restore", "rlRomRunRestore", "rlRomOpenConfirm", "rlRomRecheck", "rlromdlg", "download_fus"):
+        ck(f"index.html không còn chứa '{forbidden}'", forbidden not in html, forbidden)
+
+    suggest_items = [
+        {
+            "ok": True, "serial": "R28K90AAA", "label": "S9 #1", "status": "ready", "rented": False,
+            "suggest": {"board": "starlte", "model": "SM-G960F", "csc_goi_y": "XXV", "display": "SM-G960F · CSC XXV · <img src=x onerror=window.__XSS=1>"},
+        },
+        {
+            "ok": True, "serial": "R28K90BBB", "label": "S9+ #2", "status": "ready", "rented": False,
+            "bootloader_relocked": False,
+            "suggest": {"board": "star2lte", "model": "SM-G965N", "csc_goi_y": "KOO", "display": "SM-G965N · CSC KOO"},
+        },
+        {
+            "ok": True, "serial": "R28K90CCC", "label": "Note9 #3", "status": "rented", "rented": True,
+            "suggest": {"board": "crownlte", "model": "SM-N960F", "csc_goi_y": "XXV", "display": "SM-N960F · CSC XXV"},
+        },
+        {
+            "ok": True, "serial": "R28K90DDD", "label": "S9 #4", "status": "ready", "rented": False,
+            "suggest": {"board": "starlte", "model": "SM-G960F", "csc_goi_y": "XXV", "display": "SM-G960F · CSC XXV"},
+        },
+    ]
 
     with sync_playwright() as pw:
         br = pw.chromium.launch(**({"executable_path": exe} if exe else {}), args=["--no-sandbox"])
 
-        print("1. Desktop (1366x1200): subtab 💿 ROM gốc — gợi ý, khoá bo đang thuê, dry_run, khôi phục thật, chờ khoá bootloader, 409, không skip relock")
+        print("1. Desktop (1366x1200): subtab 💿 ROM gốc — CHỈ THÔNG BÁO (chỉ đọc), không có nút chạy khôi phục")
         api_log = []
-        ctx, page, errors = setup_context(br, html, fake_js, adm, {"width": 1366, "height": 1200}, api_log)
+        ctx, page, errors = setup_context(br, html, fake_js, build_adm_data(False), {"width": 1366, "height": 1200}, api_log, suggest_items)
 
-        # (1) Subtab 💿 ROM gốc nằm ngay sau 🛡 CH Play & Bảo mật và bấm vào hiện được
+        # (1) Có subtab 💿 ROM gốc ngay sau 🛡 CH Play & Bảo mật, bấm vào hiện bảng
         sub_order = page.evaluate("""() => Array.from(document.querySelectorAll('#rla-subtabs button[data-rlsub]')).map(b => b.dataset.rlsub)""")
         ck("subtab 'rom' đứng ngay sau 'sec' trong #rla-subtabs",
            "sec" in sub_order and "rom" in sub_order and sub_order.index("rom") == sub_order.index("sec") + 1,
@@ -252,7 +239,16 @@ def main():
         ck("nút subtab có chữ '💿 ROM gốc'", "💿 ROM gốc" in rom_tab.inner_text(), rom_tab.inner_text())
         rom_tab.click()
         page.wait_for_timeout(300)
-        ck("bấm subtab 💿 ROM gốc hiện được khung #rl-rom-box", page.locator("#rl-rom-box").is_visible())
+        ck("bấm subtab 💿 ROM gốc hiện được khung #rl-rom-box và bảng #rl-rom-tbl",
+           page.locator("#rl-rom-box").is_visible() and page.locator("#rl-rom-tbl").is_visible())
+
+        # (5a) Banner đếm đúng số bo cần nạp ngay khi mở subtab (2 bo: R28K90AAA cert=no/spoof + R28K90BBB bootloader mở)
+        ban_before = page.locator("#rl-rom-banner").inner_text()
+        ck("banner đầu subtab đếm đúng '⚠ 2 bo cần nạp lại ROM gốc' + nhắc vào máy chủ & web không nạp từ xa",
+           "⚠ 2 bo cần nạp lại ROM gốc" in ban_before
+           and "Bảng máy thật" in ban_before
+           and "Web chỉ thông báo, không nạp từ xa" in ban_before,
+           ban_before)
 
         intro_txt = page.locator("#rl-rom-box").inner_text()
         ck("có khung giải thích + cảnh báo cố định 'Không nạp chéo bản F ↔ N'",
@@ -261,11 +257,11 @@ def main():
            and "Không nạp chéo bản F ↔ N" in intro_txt,
            intro_txt)
 
-        # (2) Bấm 💿 Xem ROM gốc cần nạp → hiện đúng model/CSC từ mock + thoát XSS
+        # (2) Bấm 💿 Xem ROM gốc cần nạp → gọi GET admin/real-stock-suggest và hiện đúng Model/CSC + thoát XSS
         page.click("#rl-rom-suggest")
         page.wait_for_timeout(400)
         tbl_txt = page.locator("#rl-rom-tbl").inner_text()
-        ck("bảng gợi ý hiện đúng model/CSC/board từ mock (SM-G960F/XXV, SM-G965N/KOO, SM-N960F/XXV)",
+        ck("bảng gợi ý hiện đúng Model/CSC/Board từ mock (SM-G960F/XXV, SM-G965N/KOO, SM-N960F/XXV)",
            "SM-G960F" in tbl_txt and "XXV" in tbl_txt and "starlte" in tbl_txt
            and "SM-G965N" in tbl_txt and "KOO" in tbl_txt and "star2lte" in tbl_txt
            and "SM-N960F" in tbl_txt and "crownlte" in tbl_txt,
@@ -273,133 +269,115 @@ def main():
         xss_ran = page.evaluate("() => !!window.__XSS")
         ck("mọi chuỗi HTML qua esc() (không thực thi XSS)", not xss_ran, xss_ran)
 
-        # (3) Bo đang thuê thì nút bị khoá + chú thích "đang có khách thuê"
-        row_rent = page.locator('#rl-rom-tbl tr.rlchk[data-rlser="R28K90CCC"]')
-        btn_rent = row_rent.locator('[data-rlrom-open]')
-        ck("bo đang thuê (R28K90CCC) bị khoá nút khôi phục + có chú thích 'đang có khách thuê'",
-           btn_rent.is_disabled() and "đang có khách thuê" in row_rent.inner_text(),
-           row_rent.inner_text())
+        # (3) KHÔNG còn nút "♻ Khôi phục" trên web và KHÔNG có lời gọi real-stock-restore nào
+        rom_buttons = page.evaluate("""() => Array.from(document.querySelectorAll('#rl-rom-box button')).map(b => ({id: b.id, text: b.innerText.trim()}))""")
+        ck("trong #rl-rom-box chỉ có đúng 1 nút đọc '💿 Xem ROM gốc cần nạp', KHÔNG có nút '♻ Khôi phục'",
+           len(rom_buttons) == 1
+           and rom_buttons[0]["id"] == "rl-rom-suggest"
+           and all("khôi phục" not in b["text"].lower() for b in rom_buttons),
+           rom_buttons)
+        any_restore_btn = page.evaluate("""() => Array.from(document.querySelectorAll('button')).filter(b => /khôi phục rom/i.test(b.innerText || '')).length""")
+        ck("toàn trang web KHÔNG có bất kỳ nút '♻ Khôi phục ROM' nào", any_restore_btn == 0, any_restore_btn)
+        restore_calls = [c for c in api_log if c["ep"] == "restore"]
+        ck("KHÔNG có bất kỳ lời gọi real-stock-restore nào", len(restore_calls) == 0, restore_calls)
+        suggest_calls = [c for c in api_log if c["ep"] == "suggest"]
+        ck("chỉ gọi GET admin/real-stock-suggest (không gọi POST)",
+           len(suggest_calls) == 1 and suggest_calls[0]["method"] == "GET",
+           suggest_calls)
 
-        row_free = page.locator('#rl-rom-tbl tr.rlchk[data-rlser="R28K90AAA"]')
-        btn_free = row_free.locator('[data-rlrom-open]')
-        ck("bo đang rảnh (R28K90AAA) mở nút '♻ Khôi phục ROM gốc (KHÔNG root)'",
-           not btn_free.is_disabled() and "Khôi phục ROM gốc (KHÔNG root)" in btn_free.inner_text(),
-           btn_free.inner_text())
+        # (4) Kiểm cột trạng thái chỉ đọc cho từng bo
+        row_a = page.locator('#rl-rom-tbl tr.rlchk[data-rlser="R28K90AAA"]')
+        ck("bo cần nạp (R28K90AAA) hiện cảnh báo 'Cần nạp lại ROM gốc — vào máy chủ để nạp' và không có nút bấm",
+           "Cần nạp lại ROM gốc — vào máy chủ để nạp" in row_a.inner_text()
+           and row_a.locator("button").count() == 0,
+           row_a.inner_text())
 
-        # (4a) Mở hộp xác nhận của trang (không window.confirm) + kiểm tra nội dung + Chạy thử (dry_run)
-        btn_free.click()
-        page.wait_for_timeout(200)
-        dlg_el = page.locator("#rlromdlg")
-        ck("hộp xác nhận của trang #rlromdlg mở được và ghi rõ serial, model, CSC, xoá sạch dữ liệu, KHÔNG root",
-           dlg_el.is_visible()
-           and "R28K90AAA" in dlg_el.inner_text()
-           and "SM-G960F" in dlg_el.inner_text()
-           and "XXV" in dlg_el.inner_text()
-           and "máy sẽ bị xoá sạch dữ liệu" in dlg_el.inner_text()
-           and "KHÔNG root" in dlg_el.inner_text(),
-           dlg_el.inner_text())
-
-        # (6) Không có chữ "bỏ qua khoá" hay ô tích skip relock trong cả subtab lẫn hộp xác nhận
-        rom_and_dlg_html = page.evaluate("""() => {
-          const a = document.querySelector('#rl-rom-box');
-          const b = document.querySelector('#rlromdlg');
-          return ((a ? a.innerHTML : '') + ' ' + (b ? b.innerHTML : '')).toLowerCase();
-        }""")
-        ck("không có chữ 'bỏ qua khoá', 'skip relock', 'skip_relock', 'magisk', 'bypass' trong subtab & hộp xác nhận",
-           all(bad not in rom_and_dlg_html for bad in ("bỏ qua khoá", "bo qua khoa", "skip relock", "skip_relock", "no_relock", "magisk", "bypass")),
-           rom_and_dlg_html[:500])
-
-        # Bấm Chạy thử (dry_run) -> gửi dry_run:true và KHÔNG gửi confirm:true
-        page.click("#rl-rom-dry")
-        page.wait_for_timeout(400)
-        dry_calls = [c for c in api_log if c["ep"] == "restore" and c["body"].get("serial") == "R28K90AAA"]
-        ck("Chạy thử (dry_run) gửi đúng {serial:'R28K90AAA', dry_run:true} và KHÔNG gửi confirm:true",
-           len(dry_calls) == 1
-           and dry_calls[0]["body"].get("dry_run") is True
-           and not dry_calls[0]["body"].get("confirm")
-           and isinstance(dry_calls[0]["body"].get("serial"), str)
-           and "serials" not in dry_calls[0]["body"],
-           dry_calls)
-
-        # (4b) Bấm Khôi phục thật -> gửi đúng {serial:'R28K90AAA', confirm:true}, 1 serial duy nhất
-        btn_free.click()
-        page.wait_for_timeout(150)
-        page.click("#rl-rom-go")
-        page.wait_for_timeout(400)
-        real_calls = [c for c in api_log if c["ep"] == "restore" and c["body"].get("serial") == "R28K90AAA" and c["body"].get("confirm") is True]
-        ck("Khôi phục thật gửi đúng {serial:'R28K90AAA', confirm:true}, một serial duy nhất, không dry_run",
-           len(real_calls) == 1
-           and real_calls[0]["body"] == {"serial": "R28K90AAA", "confirm": True},
-           real_calls)
-        ck("dòng R28K90AAA hiện kết quả ✅ xong", "✅" in row_free.inner_text(), row_free.inner_text())
-
-        # (5) bootloader_relocked:false → hiện nhãn đỏ "⚠ CHỜ KHOÁ BOOTLOADER — chưa qua kiểm tra của game" + nút Kiểm tra lại gọi POST suggest
         row_b = page.locator('#rl-rom-tbl tr.rlchk[data-rlser="R28K90BBB"]')
-        row_b.locator('[data-rlrom-open]').click()
-        page.wait_for_timeout(150)
-        page.click("#rl-rom-go")
-        page.wait_for_timeout(400)
-        row_b_txt = row_b.inner_text()
-        ck("bootloader_relocked:false hiện nhãn '⚠ CHỜ KHOÁ BOOTLOADER — chưa qua kiểm tra của game' + hướng dẫn Tăng âm lượng",
-           "CHỜ KHOÁ BOOTLOADER" in row_b_txt
-           and "chưa qua kiểm tra của game" in row_b_txt
-           and "Tăng âm lượng" in row_b_txt
-           and row_b.locator("[data-rlrom-recheck]").is_visible(),
-           row_b_txt)
-
-        # Bấm Kiểm tra lại -> gọi POST admin/real-stock-suggest với {serial:'R28K90BBB'} trong JSON body
-        row_b.locator("[data-rlrom-recheck]").click()
-        page.wait_for_timeout(400)
-        rechk_calls = [c for c in api_log if c["ep"] == "suggest" and c["method"] == "POST"]
-        ck("nút Kiểm tra lại gọi POST admin/real-stock-suggest với {serial:'R28K90BBB'} trong JSON body",
-           len(rechk_calls) == 1 and rechk_calls[0]["body"] == {"serial": "R28K90BBB"},
-           rechk_calls)
-        ck("sau Kiểm tra lại (bootloader_relocked:true) dòng R28K90BBB chuyển sang ✅",
-           "✅" in row_b.inner_text() and "CHỜ KHOÁ BOOTLOADER" not in row_b.inner_text(),
+        ck("bo bootloader chưa khoá (R28K90BBB) hiện nhãn '⚠ CHỜ KHOÁ BOOTLOADER' + 'Cần nạp lại ROM gốc' và không có nút bấm",
+           "CHỜ KHOÁ BOOTLOADER" in row_b.inner_text()
+           and "Cần nạp lại ROM gốc" in row_b.inner_text()
+           and row_b.locator("button").count() == 0,
            row_b.inner_text())
 
-        # (7) 409 rented → hiện thông báo "Bo đang có khách thuê — không khôi phục"; 409 relocked:false → vẫn hiện CHỜ KHOÁ BOOTLOADER
+        row_c = page.locator('#rl-rom-tbl tr.rlchk[data-rlser="R28K90CCC"]')
+        ck("bo đang thuê (R28K90CCC) hiện '👤 Đang thuê (chờ trả máy)' và không có nút bấm",
+           "Đang thuê (chờ trả máy)" in row_c.inner_text()
+           and row_c.locator("button").count() == 0,
+           row_c.inner_text())
+
         row_d = page.locator('#rl-rom-tbl tr.rlchk[data-rlser="R28K90DDD"]')
-        row_d.locator('[data-rlrom-open]').click()
-        page.wait_for_timeout(150)
-        page.click("#rl-rom-dry")
-        page.wait_for_timeout(400)
-        ck("HTTP 409 với relocked:false (chuẩn realtools.py) vẫn hiện nhãn 'CHỜ KHOÁ BOOTLOADER'",
-           "CHỜ KHOÁ BOOTLOADER" in row_d.inner_text(),
+        ck("bo ROM đạt (R28K90DDD) hiện '✅ ROM gốc đã đạt' và không bị báo cần nạp",
+           "ROM gốc đã đạt" in row_d.inner_text()
+           and "Cần nạp lại ROM gốc" not in row_d.inner_text(),
            row_d.inner_text())
 
-        row_d.locator('[data-rlrom-open]').click()
-        page.wait_for_timeout(150)
-        page.click("#rl-rom-go")
-        page.wait_for_timeout(400)
-        row_d_txt = row_d.inner_text()
-        ck("HTTP 409 hiện đúng 'Bo đang có khách thuê — không khôi phục'",
-           "Bo đang có khách thuê — không khôi phục" in row_d_txt,
-           row_d_txt)
+        # (5b) Banner sau khi tải suggest vẫn đếm đúng 2 bo
+        ban_after = page.locator("#rl-rom-banner").inner_text()
+        ck("sau khi bấm Xem ROM gốc cần nạp, banner vẫn đếm đúng '⚠ 2 bo cần nạp lại ROM gốc'",
+           "⚠ 2 bo cần nạp lại ROM gốc" in ban_after,
+           ban_after)
 
-        # Kiểm không có token hay serial trong URL query của mọi request real-stock-*
+        # (6) Không có chữ "bỏ qua khoá", không có ô tích/nút root/Magisk/bypass trong subtab ROM
+        rom_html_low = page.evaluate("""() => {
+          const a = document.querySelector('#rl-rom-box');
+          return a ? a.innerHTML.toLowerCase() : '';
+        }""")
+        ck("subtab 💿 ROM gốc không có chữ 'bỏ qua khoá', 'skip relock', 'magisk', 'bypass' và không có checkbox/input",
+           all(bad not in rom_html_low for bad in ("bỏ qua khoá", "bo qua khoa", "skip relock", "skip_relock", "no_relock", "magisk", "bypass"))
+           and page.locator("#rl-rom-box input").count() == 0,
+           rom_html_low[:500])
+
+        # Kiểm không có token hay serial trong URL query của mọi request
         bad_qs = [c for c in api_log if c["query"] or "R28K90" in c["url"] or "token" in c["url"].lower()]
         ck("không đưa token hay serial vào URL query", len(bad_qs) == 0, bad_qs)
 
-        # Kiểm mục mới trong subtab 📘 Hướng dẫn
+        # Kiểm mục 10 trong subtab 📘 Hướng dẫn khớp hành vi chỉ thông báo
         page.click('#rla-subtabs button[data-rlsub="guide"]')
         page.wait_for_timeout(200)
         guide_txt = page.locator("#rl-sec-guide").inner_text()
-        ck("subtab 📘 Hướng dẫn có mục '♻ Khôi phục ROM gốc'", "♻ Khôi phục ROM gốc" in guide_txt, guide_txt)
+        ck("subtab 📘 Hướng dẫn mục 10 ghi rõ web chỉ xem/thông báo & nạp làm ở công cụ máy chủ",
+           "10." in guide_txt and "Bảng máy thật" in guide_txt and "không nạp rom từ xa" in guide_txt.lower(),
+           guide_txt)
 
-        ck("Desktop không có lỗi JS và không gọi window.confirm/alert/prompt", not errors, errors)
+        ck("Desktop không có lỗi JS, không gọi window.confirm/alert/prompt, không gọi real-stock-restore", not errors, errors)
         ctx.close()
 
-        print("2. Mobile (390x1200): kiểm subtab 💿 ROM gốc không lỗi JS")
+        # (5c) Trường hợp 0 bo cần nạp → banner hiện "✅ Chưa phát hiện bo nào cần nạp lại ROM"
+        print("2. Desktop (0 bo cần nạp): kiểm banner trạng thái sạch")
+        api_log_0 = []
+        clean_suggest = [{
+            "ok": True, "serial": "R28K90CLEAN", "label": "S9 #1", "status": "ready", "rented": False,
+            "suggest": {"board": "starlte", "model": "SM-G960F", "csc_goi_y": "XXV", "display": "SM-G960F · CSC XXV"},
+        }]
+        ctx0, page0, errors0 = setup_context(br, html, fake_js, build_adm_data(True), {"width": 1366, "height": 1200}, api_log_0, clean_suggest)
+        page0.click('#rla-subtabs button[data-rlsub="rom"]')
+        page0.wait_for_timeout(300)
+        page0.click("#rl-rom-suggest")
+        page0.wait_for_timeout(400)
+        ban0 = page0.locator("#rl-rom-banner").inner_text()
+        ck("khi 0 bo cần nạp, banner hiện '✅ Chưa phát hiện bo nào cần nạp lại ROM'",
+           "✅ Chưa phát hiện bo nào cần nạp lại ROM" in ban0,
+           ban0)
+        ck("case 0 bo không có lỗi JS và không gọi real-stock-restore",
+           not errors0 and not [c for c in api_log_0 if c["ep"] == "restore"],
+           (errors0, api_log_0))
+        ctx0.close()
+
+        print("3. Mobile (390x1200): kiểm subtab 💿 ROM gốc chỉ đọc không lỗi JS")
         api_log_m = []
-        ctx_m, page_m, errors_m = setup_context(br, html, fake_js, adm, {"width": 390, "height": 1200}, api_log_m)
+        ctx_m, page_m, errors_m = setup_context(br, html, fake_js, build_adm_data(False), {"width": 390, "height": 1200}, api_log_m, suggest_items)
         page_m.click('#rla-subtabs button[data-rlsub="rom"]')
         page_m.wait_for_timeout(300)
-        ck("Mobile hiển thị khung #rl-rom-box", page_m.locator("#rl-rom-box").is_visible())
+        ck("Mobile hiển thị khung #rl-rom-box và banner đếm bo",
+           page_m.locator("#rl-rom-box").is_visible() and "⚠ 2 bo cần nạp lại ROM gốc" in page_m.locator("#rl-rom-banner").inner_text())
         page_m.click("#rl-rom-suggest")
         page_m.wait_for_timeout(400)
-        ck("Mobile hiện bảng gợi ý ROM gốc", "SM-G960F" in page_m.locator("#rl-rom-tbl").inner_text())
-        ck("Mobile không có lỗi JS", not errors_m, errors_m)
+        ck("Mobile hiện bảng gợi ý ROM gốc chỉ đọc",
+           "SM-G960F" in page_m.locator("#rl-rom-tbl").inner_text()
+           and page_m.locator("#rl-rom-tbl button").count() == 0)
+        ck("Mobile không có lỗi JS và không gọi real-stock-restore",
+           not errors_m and not [c for c in api_log_m if c["ep"] == "restore"],
+           (errors_m, api_log_m))
         ctx_m.close()
 
         br.close()

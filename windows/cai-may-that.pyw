@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121801
+# cb-gen: 2026121802
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -462,6 +462,83 @@ def can_enable_actions(dev_info: dict, db_ok: bool, working: bool = False) -> di
     can_verify = usb_ok and bool(dev_info.get("has_baseline")) and not is_rented
     can_stock_restore = usb_ok and db_ok and not is_rented
     return {"root": can_root, "prep": can_prep, "add": can_add, "verify": can_verify, "stock_restore": can_stock_restore}
+
+
+def _parse_dev_info_dict(raw) -> dict:
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception:
+            return {}
+    return {}
+
+
+def summarize_stock_rom_needed(records) -> dict:
+    """Chỉ đọc: đếm và liệt kê các bo cần nạp lại ROM gốc (cert=no hoặc spoofed_rom hoặc bootloader chưa khoá)."""
+    needed = []
+    for rec in (records or ()):
+        if not isinstance(rec, dict):
+            continue
+        db_row = rec.get("db") if isinstance(rec.get("db"), dict) else {}
+        inf = _parse_dev_info_dict(rec.get("info") if rec.get("info") is not None else db_row.get("info"))
+        sugg = rec.get("suggest") if isinstance(rec.get("suggest"), dict) else (
+            rec.get("stock_fw") if isinstance(rec.get("stock_fw"), dict) else (
+                inf.get("stock_fw") if isinstance(inf.get("stock_fw"), dict) else {}
+            )
+        )
+        raw_cert = rec.get("cert") if rec.get("cert") is not None else inf.get("cert")
+        cert_obj = raw_cert if isinstance(raw_cert, dict) else {}
+        cert_val = str(cert_obj.get("cert") if cert_obj else (raw_cert if isinstance(raw_cert, str) else "")).strip().lower()
+        cert_why = str(cert_obj.get("why") or "").strip()
+        spoofed = bool(rec.get("spoofed_rom") or cert_obj.get("spoofed_rom") or inf.get("spoofed_rom"))
+        bl_unlocked = any(
+            obj.get(k) is False
+            for obj in (rec, inf, cert_obj, sugg, rec.get("flash") if isinstance(rec.get("flash"), dict) else {})
+            if isinstance(obj, dict)
+            for k in ("bootloader_relocked", "relocked", "bootloader_locked")
+        ) or bool(
+            cert_why
+            and re.search(
+                r"bootloader\s*(đã\s*mở\s*khoá|chưa\s*khoá|unlocked)|verifiedbootstate\s*=\s*(orange|red|yellow)|chưa\s*khoá\s*—\s*chưa\s*qua",
+                cert_why,
+                re.I,
+            )
+        )
+        if not (cert_val == "no" or spoofed or bl_unlocked or rec.get("needs_rom") or rec.get("needs_stock_rom")):
+            continue
+        serial = str(rec.get("serial") or db_row.get("serial") or "").strip()
+        label = str(rec.get("label") or db_row.get("label") or rec.get("display") or serial or "?").strip()
+        model = str(sugg.get("model") or rec.get("model") or "Chưa rõ").strip()
+        csc = str(sugg.get("csc_goi_y") or sugg.get("csc") or rec.get("csc_goi_y") or rec.get("csc") or "—").strip()
+        reasons = []
+        if bl_unlocked:
+            reasons.append("chờ khoá bootloader")
+        if spoofed:
+            reasons.append("ROM giả/spoof")
+        if cert_val == "no" and "cert=no" not in reasons:
+            reasons.append("cert=no")
+        reason_txt = ", ".join(reasons) if reasons else "cần nạp lại ROM gốc"
+        needed.append({
+            "serial": serial,
+            "label": label,
+            "model": model,
+            "csc": csc,
+            "cert": cert_val,
+            "spoofed_rom": spoofed,
+            "bootloader_unlocked": bl_unlocked,
+            "reason": reason_txt,
+        })
+    cnt = len(needed)
+    headline = f"⚠ {cnt} bo cần nạp lại ROM gốc" if cnt > 0 else "✅ Chưa phát hiện bo nào cần nạp lại ROM gốc"
+    lines = [
+        f"• {x['label']} ({x['serial'] or '?'}) → {x['model']} · CSC {x['csc']} [{x['reason']}]"
+        for x in needed
+    ]
+    return {"count": cnt, "headline": headline, "items": needed, "lines": lines}
 
 
 # ---------------------------------------------------------------------------
@@ -1121,6 +1198,21 @@ class App:
         self.auto = None
         self.btn_cancel.pack_configure(side="right", padx=(8, 0))
 
+        self.stock_need_box = tk.Frame(f_det, bg="#0f2e1c", padx=10, pady=6)
+        self.stock_need_box.pack(fill="x", padx=8, pady=(0, 6))
+        self.stock_need_lbl = tk.Label(
+            self.stock_need_box,
+            text="✅ Chưa phát hiện bo nào cần nạp lại ROM gốc",
+            fg="#bbf7d0", bg="#0f2e1c", anchor="w", font=("Segoe UI", 9, "bold"),
+        )
+        self.stock_need_lbl.pack(fill="x")
+        self.stock_need_list = tk.Label(
+            self.stock_need_box,
+            text="Chỉ hiển thị trạng thái (mỗi lần nạp đúng 1 bo RẢNH, bắt buộc khoá bootloader, KHÔNG root).",
+            fg="#cbd5e1", bg="#0f2e1c", anchor="w", justify="left", wraplength=1040, font=("Consolas", 8),
+        )
+        self.stock_need_list.pack(fill="x", pady=(2, 0))
+
         self.prog_lbl = tk.Label(f_det, text="", fg=WARN, bg=BG, anchor="w", font=("Segoe UI", 9, "bold"))
         self.prog_lbl.pack(fill="x", padx=8, pady=(0, 6))
 
@@ -1417,7 +1509,31 @@ class App:
             self.selected_serial = first
         elif prev_sel not in results:
             self.selected_serial = None
+        self._update_stock_need_ui()
         self._update_detail()
+
+    def _update_stock_need_ui(self):
+        summary = summarize_stock_rom_needed(list((self.devices or {}).values()))
+        cnt = summary["count"]
+        if not (hasattr(self, "stock_need_box") and hasattr(self, "stock_need_lbl") and hasattr(self, "stock_need_list")):
+            return
+        if cnt > 0:
+            self.stock_need_box.config(bg="#451a03")
+            self.stock_need_lbl.config(
+                text=f"{summary['headline']} — chọn đúng 1 bo RẢNH rồi bấm ♻ Khôi phục ROM gốc (KHÔNG root)",
+                fg="#fde68a", bg="#451a03",
+            )
+            shown = summary["lines"][:6]
+            if len(summary["lines"]) > 6:
+                shown.append(f"… và {len(summary['lines']) - 6} bo khác (bấm « 💿 ROM gốc cần nạp » để xem đủ).")
+            self.stock_need_list.config(text="\n".join(shown), fg="#fef3c7", bg="#451a03")
+        else:
+            self.stock_need_box.config(bg="#0f2e1c")
+            self.stock_need_lbl.config(text=summary["headline"], fg="#bbf7d0", bg="#0f2e1c")
+            self.stock_need_list.config(
+                text="Chỉ hiển thị trạng thái (mỗi lần nạp đúng 1 bo RẢNH, bắt buộc khoá bootloader, KHÔNG root).",
+                fg="#cbd5e1", bg="#0f2e1c",
+            )
 
     def on_select(self, _ev=None):
         sel = self.tv.selection()
@@ -1540,24 +1656,33 @@ class App:
 
     # ---- 18/12 · CHỈ HIỆN: ROM gốc cần nạp (suggest_stock_firmware) ----
     def act_stock_suggest(self):
+        summary = summarize_stock_rom_needed(list((self.devices or {}).values()))
         info = self.devices.get(self.selected_serial) if self.selected_serial else None
         if not info:
-            self.mb.showinfo("Chưa chọn máy", "Chọn 1 bo trong bảng trước để xem gợi ý ROM gốc cần nạp (chỉ hiện, không tự chạy).")
+            extra = ("\n\n" + "\n".join(summary["lines"][:20])) if summary["count"] > 0 else ""
+            self.mb.showinfo(
+                "💿 ROM gốc cần nạp",
+                f"{summary['headline']}{extra}\n\nChọn 1 bo trong bảng để xem chi tiết gợi ý ROM gốc cần nạp (chỉ hiện, không tự chạy).",
+            )
             return
         if not callable(suggest_stock_firmware):
             self.mb.showwarning("Thiếu realtools", "Chưa nạp được suggest_stock_firmware từ realtools.py.")
             return
         sugg = info.get("stock_fw") or suggest_stock_firmware(info)
         srcs = "\n  • ".join(sugg.get("nguon_tai") or [])
+        need_sec = ""
+        if summary["count"] > 0:
+            need_sec = "\n\nDANH SÁCH BO CẦN NẠP LẠI ROM GỐC:\n" + "\n".join(summary["lines"][:15])
         body = (
-            f"Bo: {info['display']} ({info['serial']})\n"
+            f"{summary['headline']}\n\n"
+            f"Bo đang chọn: {info['display']} ({info['serial']})\n"
             f"Board phần cứng: {sugg.get('board') or '(chưa rõ)'}\n"
             f"Nguồn nhận diện: {sugg.get('source') or '?'}\n\n"
             f"• Model ROM gốc cần nạp: {sugg.get('model') or '(chưa rõ — xem PRODUCT NAME ở Download Mode)'}\n"
             f"• CSC gợi ý: {sugg.get('csc_goi_y') or 'XXV'} (dự phòng: {', '.join(sugg.get('csc_alt') or [])})\n"
             f"• Android tối đa chính hãng: {sugg.get('android_max') or '?'}\n\n"
             f"Nguồn tải chính thức:\n  • {srcs}\n\n"
-            f"⚠ CẢNH BÁO:\n{sugg.get('canh_bao') or ''}\n\n"
+            f"⚠ CẢNH BÁO:\n{sugg.get('canh_bao') or ''}{need_sec}\n\n"
             "(Chỉ hiển thị thông tin gợi ý — không tự tải / không tự nạp.)"
         )
         self.mb.showinfo("💿 ROM gốc cần nạp", body)
