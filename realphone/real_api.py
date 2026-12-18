@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121730 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121801 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cpapi.py — CỔNG BẢO VỆ + API điều khiển điện thoại đám mây.
 #  • Đứng TRƯỚC ws-scrcpy (cổng 8000): khách chỉ mở được máy CỦA MÌNH, admin mở được tất cả.
 #  • API /cpapi/...: phím Home/Back/Đa nhiệm/âm lượng, tải file & APK lên, cài từ link,
@@ -491,11 +491,185 @@ def _real_dev_by_serial(sr):
 
 
 def _real_is_rented(sr):
-    """True nếu máy thật này đang có khách thuê (chặn blink / selftest / probe / real-sh / real-keep-apps)."""
+    """True nếu máy thật này đang có khách thuê (chặn blink / selftest / probe / real-sh / real-keep-apps / real-stock-restore)."""
     d = _real_dev_by_serial(sr)
     if not d:
         return False
     return bool(d.get("phone_id") or d.get("status") == "rented")
+
+
+def real_stock_suggest_one(sr, product_name="", sh_fn=None, dev_get_fn=None):
+    """18/12 · Chỉ đọc: gợi ý ROM gốc cần nạp cho 1 bo (KHÔNG tải, KHÔNG nạp, KHÔNG tự chạy)."""
+    if not realtools or not hasattr(realtools, "suggest_stock_firmware"):
+        return 409, {"ok": False, "error": "Máy chủ chưa có realtools.py hỗ trợ gợi ý ROM gốc."}
+    sr = str(sr or "").strip()
+    if not sr or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", sr):
+        return 400, {"ok": False, "error": "Thiếu serial máy thật hợp lệ."}
+    dev_row = dev_get_fn(sr) if callable(dev_get_fn) else _real_dev_by_serial(sr)
+    info_obj = {}
+    if isinstance(dev_row, dict):
+        raw_inf = dev_row.get("info")
+        if isinstance(raw_inf, dict):
+            info_obj = dict(raw_inf)
+        elif isinstance(raw_inf, str) and raw_inf.strip():
+            try:
+                parsed = json.loads(raw_inf)
+                if isinstance(parsed, dict):
+                    info_obj = parsed
+            except Exception:
+                info_obj = {}
+    if sh_fn is not None:
+        probe = realtools._read_stock_probe_info(sh_fn, product_name=product_name)
+        info_obj.update({k: v for k, v in probe.items() if v})
+    elif product_name:
+        info_obj["product_name"] = str(product_name).strip()
+    sugg = realtools.suggest_stock_firmware(info_obj)
+    return 200, {
+        "ok": True,
+        "serial": sr,
+        "label": (dev_row or {}).get("label") or "",
+        "status": (dev_row or {}).get("status") or "",
+        "rented": bool((dev_row or {}).get("phone_id") or (dev_row or {}).get("status") == "rented"),
+        "suggest": sugg,
+    }
+
+
+def real_stock_restore_api(
+    sr,
+    *,
+    confirm=False,
+    rom_path="",
+    download_fus=False,
+    product_name="",
+    csc="",
+    imei="",
+    is_rented_fn=None,
+    sh_fn=None,
+    install_fn=None,
+    adb_fn=None,
+    enable_lan_fn=None,
+    fus_download_fn=None,
+    flash_fn=None,
+    dev_get_fn=None,
+    sb_patch_fn=None,
+    romtool_dir="",
+    repo_dir="",
+    launcher_apk="",
+    dry_run=False,
+    check_md5=True,
+):
+    """18/12 · Khôi phục ROM gốc + khoá bootloader + thiết lập lại máy thật (TUYỆT ĐỐI KHÔNG ROOT) cho đúng 1 bo RẢNH."""
+    if not realtools or not hasattr(realtools, "real_stock_restore_one"):
+        return 409, {"ok": False, "error": "Máy chủ chưa có realtools.py hỗ trợ Khôi phục ROM gốc."}
+    chk_rent = is_rented_fn if callable(is_rented_fn) else _real_is_rented
+    get_dev = dev_get_fn if callable(dev_get_fn) else _real_dev_by_serial
+    patch_fn = sb_patch_fn if callable(sb_patch_fn) else globals().get("sb_patch")
+
+    if sh_fn is None:
+        tgt_p = RealSerial(sr)
+        def _sh(c, t=30):
+            r = shell(tgt_p, c, t)
+            return getattr(r, "returncode", 0), out(r)
+        sh_use = _sh
+    else:
+        sh_use = sh_fn
+
+    if install_fn is None:
+        tgt_p = RealSerial(sr)
+        def _inst(apk_path):
+            r = adb(tgt_p, ["install", "-r", "--user", "0", apk_path], 120)
+            return getattr(r, "returncode", 0), out(r)
+        inst_use = _inst
+    else:
+        inst_use = install_fn
+
+    if adb_fn is None:
+        tgt_p = RealSerial(sr)
+        def _adb(args, t=20):
+            r = adb(tgt_p, args, t)
+            return getattr(r, "returncode", 0), out(r)
+        adb_use = _adb
+    else:
+        adb_use = adb_fn
+
+    if enable_lan_fn is None and reallan is not None and hasattr(reallan, "enable_phone_lan_adb"):
+        def _en_lan(s):
+            return reallan.enable_phone_lan_adb(s, home=HOME, port=5555)
+        lan_use = _en_lan
+    else:
+        lan_use = enable_lan_fn
+
+    def _update_cert(s, cert_obj):
+        row = get_dev(s)
+        if not isinstance(row, dict) or not row.get("id"):
+            return
+        old_inf = row.get("info")
+        if isinstance(old_inf, str) and old_inf.strip():
+            try:
+                base = json.loads(old_inf)
+                if not isinstance(base, dict):
+                    base = {}
+            except Exception:
+                base = {}
+        elif isinstance(old_inf, dict):
+            base = dict(old_inf)
+        else:
+            base = {}
+        c_rec = dict(cert_obj) if isinstance(cert_obj, dict) else {"cert": "unk", "why": ""}
+        c_rec["at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        base["cert"] = c_rec
+        info_s = json.dumps(base, ensure_ascii=False)
+        if callable(patch_fn):
+            patch_fn(f"/rest/v1/real_devices?id=eq.{urllib.parse.quote(str(row['id']), safe='')}", {"info": info_s})
+        _rinfo_set_fn = globals().get("_rinfo_set")
+        if callable(_rinfo_set_fn):
+            try:
+                _rinfo_set_fn(s, base)
+            except Exception:
+                pass
+
+    rt_dir = romtool_dir or (CFG.get("ROMTOOL_DIR") or "").strip() if "CFG" in globals() else romtool_dir
+    if not rt_dir:
+        for cand in (
+            os.path.join(HOME, "romtool") if "HOME" in globals() else "",
+            r"C:\blue\romtool",
+            r"C:\blue\CloudBlue-ROM-Magisk-Tool",
+        ):
+            if cand and os.path.isfile(os.path.join(cand, "romtool.py")):
+                rt_dir = cand
+                break
+    lp_apk = launcher_apk
+    if not lp_apk and "HOME" in globals():
+        for c_apk in (os.path.join(HOME, "redroid", "cblauncher.apk"), os.path.join(HOME, "cblauncher.apk")):
+            if os.path.isfile(c_apk):
+                lp_apk = c_apk
+                break
+
+    busy_f = globals().get("REAL_BUSY_F")
+    return realtools.real_stock_restore_one(
+        sr,
+        is_rented_fn=chk_rent,
+        confirm=bool(confirm),
+        rom_path=rom_path,
+        download_fus=bool(download_fus),
+        product_name=product_name,
+        csc=csc,
+        imei=imei,
+        romtool_dir=rt_dir,
+        repo_dir=repo_dir,
+        launcher_apk=lp_apk,
+        sh_fn=sh_use,
+        install_fn=inst_use,
+        adb_fn=adb_use,
+        enable_lan_fn=lan_use,
+        fus_download_fn=fus_download_fn,
+        flash_fn=flash_fn,
+        cert_update_fn=_update_cert,
+        busy_set_fn=(lambda s, w: realtools.real_busy_set(busy_f, s, w, ttl=3600)) if busy_f else None,
+        busy_clear_fn=(lambda s: realtools.real_busy_clear(busy_f, s)) if busy_f else None,
+        dry_run=dry_run,
+        check_md5=check_md5,
+    )
 
 
 def real_keep_apps_one(sr, is_rented_fn=None, sh_fn=None, baseline_path=None, state_path=None, cfg=None):
@@ -5255,6 +5429,47 @@ class H(BaseHTTPRequestHandler):
                 res_pr["serial"] = sr_req
                 log("admin real-probe:", me["uid"], sr_req, pkg_req, "alive=" + str(res_pr.get("alive")))
                 return self.send_json(200 if res_pr.get("ok") else 400, res_pr)
+            if act == "real-stock-suggest" and self.command in ("GET", "POST"):  # 18/12 · Admin [máy thật]: gợi ý ROM gốc cần nạp (CHỈ HIỆN, KHÔNG TỰ CHẠY)
+                if not realtools or not hasattr(realtools, "suggest_stock_firmware"):
+                    return self.send_json(409, {"error": "Máy chủ chưa có realtools.py hỗ trợ gợi ý ROM gốc."})
+                b = self.jbody() if self.command == "POST" else {}
+                sr_req = str(b.get("serial") or qs.get("serial", [""])[0] or "").strip()
+                pn_req = str(b.get("product_name") or qs.get("product_name", [""])[0] or "").strip()
+                if sr_req:
+                    tgt_p = RealSerial(sr_req)
+                    sh_s = lambda c, t=20: out(shell(tgt_p, c, t))
+                    st_c, pl = real_stock_suggest_one(sr_req, product_name=pn_req, sh_fn=sh_s)
+                    return self.send_json(st_c, pl)
+                # Không truyền serial -> trả danh sách gợi ý ROM gốc cho mọi bo thuộc máy chủ này (CHỈ HIỆN, không chạy ADB ghi)
+                try:
+                    rows = sb_get(f"/rest/v1/real_devices?node=eq.{urllib.parse.quote(NODE_ID, safe='')}&select=id,serial,label,status,phone_id,info&order=label") or []
+                except Exception:
+                    rows = []
+                items = []
+                for row in rows:
+                    sr_i = str(row.get("serial") or "").strip()
+                    if not sr_i:
+                        continue
+                    _, pl_i = real_stock_suggest_one(sr_i, dev_get_fn=(lambda _s, _r=row: _r))
+                    items.append(pl_i)
+                return self.send_json(200, {"ok": True, "node": NODE_ID, "items": items})
+            if act == "real-stock-restore" and self.command == "POST":  # 18/12 · Khôi phục ROM gốc + khoá bootloader cho ĐÚNG 1 bo RẢNH (KHÔNG root)
+                b = self.jbody()
+                if isinstance(b.get("serial"), list) or isinstance(b.get("serials"), list):
+                    return self.send_json(400, {"error": "KHÔNG hỗ trợ chạy hàng loạt — mỗi lần chỉ khôi phục đúng 1 bo."})
+                sr_req = str(b.get("serial") or "").strip()
+                st_c, pl = real_stock_restore_api(
+                    sr_req,
+                    confirm=bool(b.get("confirm")),
+                    rom_path=str(b.get("rom_path") or "").strip(),
+                    download_fus=bool(b.get("download_fus")),
+                    product_name=str(b.get("product_name") or "").strip(),
+                    csc=str(b.get("csc") or "").strip(),
+                    imei=str(b.get("imei") or "").strip(),
+                    dry_run=bool(b.get("dry_run")),
+                )
+                log("admin real-stock-restore:", me["uid"], sr_req, "status=" + str(st_c), pl.get("status") or pl.get("error") or "")
+                return self.send_json(st_c, pl)
             if act == "real-sh" and self.command == "POST":         # 17/12r1 · C5: shell CHỈ ĐỌC theo danh sách trắng regex (CHỈ ADMIN, CHỈ máy chưa thuê)
                 if not realtools or not hasattr(realtools, "real_sh_validate"):
                     return self.send_json(409, {"error": "Máy chủ chưa có realtools.py 17/12r1 — bấm Cập nhật máy chủ trước."})

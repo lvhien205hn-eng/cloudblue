@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121730 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121801 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4940,6 +4940,22 @@ def _real_publish_check(d, sr):
         info["gfix"] = dict(_gfix_m)
     elif isinstance(_prev_info_obj.get("gfix"), dict):
         info["gfix"] = dict(_prev_info_obj["gfix"])
+    # 18/12 · Gợi ý ROM gốc cần nạp (CHỈ HIỆN, KHÔNG TỰ CHẠY)
+    try:
+        import realtools as _rt_sf
+        if hasattr(_rt_sf, "suggest_stock_firmware"):
+            _sf_in = {
+                "product_name": (_prev_info_obj.get("stock_fw") or {}).get("product_name") or "",
+                "hw_board": info.get("hw_board") or "",
+                "chip_family": info.get("chip_family") or "",
+                "real_hw_model": info.get("real_hw_model") or "",
+                "bootloader": info.get("hw_bootloader") or "",
+                "model": info.get("model") or "",
+            }
+            info["stock_fw"] = _rt_sf.suggest_stock_firmware(_sf_in)
+    except Exception:
+        if isinstance(_prev_info_obj.get("stock_fw"), dict):
+            info["stock_fw"] = dict(_prev_info_obj["stock_fw"])
     key = json.dumps(info, ensure_ascii=False, sort_keys=True)
     last = _rl.setdefault("chk_last", {}).get(sr)
     if last and last[0] == key and time.time() - last[1] < 1800:

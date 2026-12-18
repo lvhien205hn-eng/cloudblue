@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121701
+# cb-gen: 2026121801
 # bang-may-that.pyw — 08/12a · 14/12d · BẢNG MÁY CHỦ MÁY THẬT trên máy tính cá nhân (MAY_CHINH=1, EMU=none — ví dụ win90) + tích hợp Box P30 LAN.
 #   • Gộp 4 tab trong 1 cửa sổ: 🖥 Máy chủ & dịch vụ · 📱 Nhận diện & Cài máy (nhúng cai-may-that) · 💿 ROM & Root · 🌐 Box P30 LAN
 #   • Bật / tắt / bật lại 3 dịch vụ (cpapi · cloudphoned · bluestream) + đường hầm Cloudflare, nhật ký ghi tiếp vào logs/<dịch vụ>.log
@@ -24,6 +24,10 @@ try:
     import reallan
 except Exception:
     reallan = None
+try:
+    import realtools as _rt_stock
+except Exception:
+    _rt_stock = None
 _EMU_PREFIXES = ("127.0.0.1:", "localhost:", "[::1]:", "emulator-", "0.0.0.0:")
 UPDATE_FILES = (
     ("windows/reallan.py", "reallan.py"),
@@ -263,7 +267,7 @@ class Db:
 
     def devices(self):
         q = urllib.parse.quote(self.node, safe="")
-        rows = self.req("GET", f"real_devices?node=eq.{q}&select=id,label,serial,status,phone_id,last_seen,note&order=label") or []
+        rows = self.req("GET", f"real_devices?node=eq.{q}&select=id,label,serial,status,phone_id,last_seen,note,info&order=label") or []
         for d in rows:
             d["who"] = ""
             if d.get("phone_id"):
@@ -416,6 +420,7 @@ class App:
         btn("🧰 Nhận diện & Cài máy", lambda: self.nb.select(self.tab_cai), "#0ea5e9")
         btn("🌐 Box P30 LAN", lambda: self.nb.select(self.tab_lan), "#0891b2")
         btn("🛡 Ẩn root & Play Integrity", self.act_integrity_all, "#2563eb")
+        btn("💿 ROM gốc cần nạp", self.act_show_stock_fw, "#0f766e")
         btn("🔄 Cập nhật & A→Z", self.act_update_software, "#d97706")
         btn("📂 Nhật ký", lambda: os.startfile(LOGS) if os.path.isdir(LOGS) else None, "#334155")
         btn("🌍 Admin", lambda: webbrowser.open("https://cloudblue.vn/"), "#334155")
@@ -434,9 +439,9 @@ class App:
         f2 = tk.LabelFrame(t1, text=" Điện thoại thật đang nối vào máy này (USB & Box P30 LAN) ", bg=BG, fg=MUTED, font=("Segoe UI", 10)); f2.pack(fill="both", expand=True, padx=14, pady=6)
         self.box_sum_lbl = tk.Label(f2, text="Box: đang đọc cấu hình khe…", fg=MUTED, bg=BG, anchor="w", font=("Segoe UI", 9, "bold"))
         self.box_sum_lbl.pack(fill="x", padx=8, pady=(4, 0))
-        cols = ("khe", "may", "serial", "usb", "kho", "ai")
+        cols = ("khe", "may", "serial", "rom_goc", "usb", "kho", "ai")
         self.tv = ttk.Treeview(f2, columns=cols, show="headings", height=5)
-        for c_, t_, w_ in (("khe", "Khe", 95), ("may", "Máy", 200), ("serial", "Serial", 140), ("usb", "Kết nối (USB / LAN)", 200), ("kho", "Trong kho", 150), ("ai", "Ai đang dùng", 190)):
+        for c_, t_, w_ in (("khe", "Khe", 85), ("may", "Máy", 170), ("serial", "Serial", 125), ("rom_goc", "ROM gốc cần nạp", 185), ("usb", "Kết nối (USB / LAN)", 180), ("kho", "Trong kho", 130), ("ai", "Ai đang dùng", 175)):
             self.tv.heading(c_, text=t_); self.tv.column(c_, width=w_, anchor="w")
         self.tv.pack(fill="both", expand=True, padx=8, pady=6)
         # nhật ký bảng
@@ -498,6 +503,8 @@ class App:
             )
             b.pack(side="left", padx=(0, 10))
             return b
+        rbtn(rbar, "♻ Khôi phục ROM gốc (1 bo rảnh, KHÔNG root)", (cm.act_stock_restore if (cm and hasattr(cm, "act_stock_restore")) else lambda: None), "#059669", enabled=bool(cm and hasattr(cm, "act_stock_restore")))
+        rbtn(rbar, "💿 ROM gốc cần nạp", self.act_show_stock_fw, "#0f766e", enabled=True)
         rbtn(rbar, "🌐 Mở trang tải ROM", (cm.act_rom_page if cm else lambda: None), "#7c3aed", enabled=bool(cm))
         rbtn(rbar, "📥 Nhập ROM đã tải", (cm.act_rom_import if cm else lambda: None), "#0891b2", enabled=bool(cm))
         rbtn(rbar, "📂 Mở kho ROM", (cm.act_rom_dir if cm else lambda: None), "#475569", enabled=bool(cm))
@@ -808,6 +815,50 @@ class App:
             self.say(f"⚠ Không tự mở lại bảng mới ({e}) — tiếp tục chạy A→Z ngay trong bảng hiện tại…")
             return False
 
+    def _stock_fw_for_row(self, d, a):
+        """Chỉ đọc: suy ra kết quả suggest_stock_firmware cho 1 bo (từ info.stock_fw hoặc info/adb)."""
+        inf = {}
+        raw_i = (d or {}).get("info")
+        if isinstance(raw_i, dict):
+            inf = raw_i
+        elif isinstance(raw_i, str) and raw_i.strip():
+            try:
+                parsed = json.loads(raw_i)
+                if isinstance(parsed, dict):
+                    inf = parsed
+            except Exception:
+                inf = {}
+        if isinstance(inf.get("stock_fw"), dict) and inf["stock_fw"].get("model"):
+            return inf["stock_fw"]
+        if _rt_stock is not None and hasattr(_rt_stock, "suggest_stock_firmware"):
+            return _rt_stock.suggest_stock_firmware({
+                "hw_board": inf.get("hw_board") or "",
+                "chip_family": inf.get("chip_family") or "",
+                "real_hw_model": inf.get("real_hw_model") or "",
+                "bootloader": inf.get("hw_bootloader") or "",
+                "model": inf.get("model") or (a or {}).get("model") or "",
+            })
+        return {"model": "", "csc_goi_y": "XXV", "android_max": "", "nguon_tai": [], "display": "—"}
+
+    def act_show_stock_fw(self):
+        """Admin [máy thật]: CHỈ HIỆN bảng gợi ý ROM gốc cần nạp cho từng bo (KHÔNG tự tải / KHÔNG tự chạy)."""
+        rows = getattr(self, "_last_stock_rows", None) or []
+        if not rows:
+            messagebox.showinfo("💿 ROM gốc cần nạp", "Chưa có dữ liệu bo nào. Chờ bảng quét xong rồi bấm lại (chỉ hiển thị, không tự chạy).")
+            return
+        lines = [
+            "GỢI Ý ROM GỐC CẦN NẠP THEO TỪNG BO (CHỈ HIỆN — KHÔNG TỰ CHẠY):",
+            "⚠ KHÔNG tráo chéo bản F (VN/Quốc tế · CSC XXV) ↔ bản N (Hàn Quốc · CSC KOO).",
+            "⚠ Luôn ưu tiên đối chiếu dòng PRODUCT NAME trên màn hình Download Mode.",
+            "",
+        ]
+        for khe, lbl, sr, sugg in rows:
+            lines.append(
+                f"• [{khe}] {lbl} ({sr}) → {sugg.get('display') or 'Chưa rõ'} "
+                f"[CSC: {sugg.get('csc_goi_y') or '?'} · {sugg.get('android_max') or '?'} · nguồn: {sugg.get('source') or '?'}]"
+            )
+        messagebox.showinfo("💿 ROM gốc cần nạp (chỉ hiển thị)", "\n".join(lines[:35]))
+
     def act_integrity_all(self):
         if not messagebox.askyesno(
             "🛡 Ẩn root & Play Integrity (tất cả máy thật)",
@@ -1023,6 +1074,7 @@ class App:
                 text=(box_sum_txt or f"Đang thấy {len(devs)} máy thật"),
                 fg=(WARN if "thiếu khe" in box_sum_txt else OK if "✅" in box_sum_txt else MUTED),
             )
+        self._last_stock_rows = []
         for sr in sorted(set(devs) | set(by_sr), key=lambda s: ((box_by_sr.get(s) or {}).get("slot") or 9999, s)):
             d = by_sr.get(sr) or {}; a = devs.get(sr) or {}
             via = a.get("via") or "usb"
@@ -1046,7 +1098,10 @@ class App:
             sr_disp = sr if len(sr) <= 14 else sr[-10:]
             bi = box_by_sr.get(sr) or {}
             khe_disp = f"{bi.get('box_name') or 'Box'} #{bi['slot']}" + ("" if bi.get("slot_state") == "ok" else " ⚠") if bi.get("slot") else "—"
-            self.tv.insert("", "end", values=(khe_disp, d.get("label") or a.get("model") or "?", sr_disp, usb, kho, who))
+            sugg = self._stock_fw_for_row(d, a)
+            rom_goc_disp = sugg.get("display") or "—"
+            self._last_stock_rows.append((khe_disp, d.get("label") or a.get("model") or "?", sr_disp, sugg))
+            self.tv.insert("", "end", values=(khe_disp, d.get("label") or a.get("model") or "?", sr_disp, rom_goc_disp, usb, kho, who))
         # Cập nhật bảng Tab 4 (Box P30 LAN)
         if hasattr(self, "lan_tv"):
             self.lan_tv.delete(*self.lan_tv.get_children())

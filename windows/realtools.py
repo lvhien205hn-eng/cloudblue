@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121714
+# cb-gen: 2026121801
 """
 05/12 · windows/realtools.py — Các hàm thuần dựng lệnh & công cụ cloud phone cho ĐIỆN THOẠI THẬT (BlueReal).
 
@@ -9,6 +9,7 @@ Tách khỏi `cpapi.py` để:
 """
 
 import hashlib
+import io
 import ipaddress
 import json
 import os
@@ -17,6 +18,9 @@ import secrets
 import shlex
 import shutil
 import socket
+import subprocess
+import sys
+import tarfile
 import tempfile
 import time
 import urllib.request
@@ -2055,3 +2059,747 @@ def real_lan_persist_diag(sh) -> dict:
         "usb_config": usb_cfg,
         "cb_lan_adb": flag_v,
     }
+
+
+# ---------------------------------------------------------------------------
+# 18/12 · KHÔI PHỤC ROM GỐC CHÍNH HÃNG + KHOÁ BOOTLOADER (TUYỆT ĐỐI KHÔNG ROOT)
+# ---------------------------------------------------------------------------
+
+STOCK_REJECT_MSG = "ROM không phải bản gốc — từ chối nạp"
+STOCK_RELOCK_FAIL_MSG = "chưa khoá — chưa qua Integrity"
+STOCK_CROSS_FLASH_WARNING = (
+    "KHÔNG tráo chéo firmware giữa bản F (Quốc tế/VN — CSC XXV) ↔ bản N (Hàn Quốc — CSC KOO) "
+    "và không nạp nhầm bản Mỹ/Snapdragon (U/U1/W/0). "
+    "Luôn ưu tiên đối chiếu dòng PRODUCT NAME trực tiếp ở màn hình Download Mode trước khi nạp."
+)
+STOCK_REQUIRED_SLOTS = ("BL", "AP", "CP", "CSC")
+
+_STOCK_BOARD_MAP = (
+    ("star2lteks", "SM-G965N"),
+    ("starlteks", "SM-G960N"),
+    ("crownlteks", "SM-N960N"),
+    ("star2lte", "SM-G965F"),
+    ("starlte", "SM-G960F"),
+    ("crownlte", "SM-N960F"),
+    ("star2", "SM-G965F"),
+    ("star", "SM-G960F"),
+    ("crown", "SM-N960F"),
+    ("beyondx", "SM-G977B"),
+    ("beyond2lte", "SM-G975F"),
+    ("beyond1lte", "SM-G973F"),
+    ("beyond0lte", "SM-G970F"),
+    ("beyond2", "SM-G975F"),
+    ("beyond1", "SM-G973F"),
+    ("beyond0", "SM-G970F"),
+    ("hero2lte", "SM-G935F"),
+    ("herolte", "SM-G930F"),
+    ("dream2lte", "SM-G955F"),
+    ("dreamlte", "SM-G950F"),
+)
+_STOCK_ANDROID_MAX = {
+    "G960": "Android 10 (One UI 2.5)",
+    "G965": "Android 10 (One UI 2.5)",
+    "N960": "Android 10 (One UI 2.5)",
+    "G970": "Android 12 (One UI 4.1)",
+    "G973": "Android 12 (One UI 4.1)",
+    "G975": "Android 12 (One UI 4.1)",
+    "G977": "Android 12 (One UI 4.1)",
+    "G950": "Android 9 (One UI 1.0)",
+    "G955": "Android 9 (One UI 1.0)",
+    "G930": "Android 8.0 (Samsung Experience 9.0)",
+    "G935": "Android 8.0 (Samsung Experience 9.0)",
+}
+_STOCK_KOREAN_CSCS = {"KOO", "SKC", "KTC", "LUC", "KTF", "SKT", "LGT"}
+_STOCK_BUILD_TOKEN_RE = re.compile(r"^[A-Z]\d{3}[A-Z0-9]{6,}$", re.I)
+_STOCK_BUILD_MODEL_RE = re.compile(r"^([GNFA]\d{3}(?:U1|FD|[A-Z]))", re.I)
+_STOCK_MD5_TAIL_RE = re.compile(rb"(?:^|[\x00\n])([0-9a-fA-F]{32})[ \t]+([^\r\n\x00]+?)\r?\n?$")
+_STOCK_PATCHED_NAME_RE = re.compile(
+    r"(?i)(?:magisk|shamiko|pif|playintegrity|trickystore|tricky[_-]?store|"
+    r"zygisk|twrp|lsposed|kernelsu|apatch|keybox|patched|rooted|lineage|crdroid|custom[_-]?rom)"
+)
+_STOCK_PATCHED_ENTRY_RE = re.compile(
+    r"(?i)(?:magisk|shamiko|pif|playintegrity|trickystore|tricky[_-]?store|"
+    r"zygisk|twrp|lsposed|kernelsu|apatch|keybox|patched|rooted|/su$|^su$|^su\.img$|"
+    r"vbmeta_disabled|ramdisk_patched)"
+)
+
+
+def _stock_series(model: str) -> str:
+    m = re.match(r"(?i)^(?:SM[-_ ]?)?([A-Z]\d{3})", str(model or "").strip())
+    return m.group(1).upper() if m else ""
+
+
+def _stock_norm_model(raw: str) -> str:
+    s = str(raw or "").strip().upper()
+    if not s:
+        return ""
+    m = re.match(r"^(?:SM[-_ ]?)?([GNFA]\d{3}(?:U1|FD|[A-Z]))(?:/DS)?$", s)
+    if m:
+        return "SM-" + m.group(1)
+    m2 = re.search(r"\bSM[-_ ]?([GNFA]\d{3}(?:U1|[A-Z]))\b", s)
+    return ("SM-" + m2.group(1)) if m2 else ""
+
+
+def _stock_match_board(text: str):
+    low = str(text or "").strip().lower()
+    if not low:
+        return "", ""
+    for kw, sm in _STOCK_BOARD_MAP:
+        if re.search(rf"(?<![a-z0-9]){re.escape(kw)}(?![a-z0-9])", low) or (len(kw) >= 6 and kw in low):
+            return kw, sm
+    return "", ""
+
+
+def suggest_stock_firmware(info) -> dict:
+    """
+    Gợi ý ROM gốc Samsung chính hãng cho 1 bo (CHỈ ĐỌC — không tự tải/nạp).
+    Ưu tiên PRODUCT NAME ở Download Mode hơn getprop (vì getprop bị ROM Box giả).
+    Map: starlte->SM-G960F, star2lte->SM-G965F, crownlte->SM-N960F; CSC XXV (VN) / KOO (N Hàn).
+    """
+    if isinstance(info, str):
+        d = {"board": info}
+    elif isinstance(info, dict):
+        d = info
+    else:
+        d = {}
+    props = d.get("props") if isinstance(d.get("props"), dict) else {}
+
+    pn_raw = (
+        d.get("product_name")
+        or d.get("download_product_name")
+        or d.get("PRODUCT NAME")
+        or props.get("PRODUCT NAME")
+        or props.get("product_name")
+        or ""
+    )
+    pn_model = _stock_norm_model(pn_raw)
+
+    board_text = " ".join(
+        str(x) for x in (
+            d.get("board"),
+            d.get("dt_model"),
+            d.get("hw_board"),
+            d.get("chip_family"),
+            d.get("device"),
+            props.get("__dt_model__"),
+            props.get("DT_MODEL"),
+            props.get("ro.product.vendor.device"),
+            props.get("ro.product.device"),
+            props.get("ro.product.board"),
+            props.get("ro.board.platform"),
+            props.get("ro.hardware"),
+            props.get("__cmdline__"),
+            props.get("CMDLINE"),
+        ) if x
+    )
+    board_key, board_model = _stock_match_board(board_text)
+
+    raw_csc = str(
+        d.get("csc") or props.get("ro.csc.sales_code") or props.get("ro.boot.sales_code") or ""
+    ).strip().upper()
+    bl_raw = str(
+        d.get("bootloader") or d.get("hw_bootloader") or props.get("ro.boot.bootloader") or props.get("ro.bootloader") or ""
+    ).strip().upper()
+    bl_m = _STOCK_BUILD_MODEL_RE.match(bl_raw)
+    bl_model = ("SM-" + bl_m.group(1)) if bl_m else ""
+    em_model = _stock_norm_model(d.get("em_model") or props.get("ro.boot.em.model") or "")
+    real_hw_model = _stock_norm_model(d.get("real_hw_model") or "")
+    vendor_model = _stock_norm_model(d.get("vendor_model") or props.get("ro.product.vendor.model") or "")
+    adb_model = _stock_norm_model(d.get("model") or props.get("ro.product.model") or "")
+
+    chosen_model = ""
+    source = ""
+    if pn_model:
+        chosen_model = pn_model
+        source = "PRODUCT NAME (Download Mode)"
+    elif board_model:
+        chosen_model = board_model
+        source = f"board:{board_key}"
+        b_ser = _stock_series(board_model)
+        for cand in (em_model, bl_model):
+            if cand and _stock_series(cand) == b_ser and cand.endswith("N"):
+                chosen_model = cand
+                break
+        if chosen_model.endswith("F") and raw_csc in _STOCK_KOREAN_CSCS and not (em_model.endswith("F") or bl_model.endswith("F")):
+            chosen_model = chosen_model[:-1] + "N"
+    elif real_hw_model:
+        chosen_model = real_hw_model
+        source = "real_hw_model"
+    elif em_model:
+        chosen_model = em_model
+        source = "ADB ro.boot.em.model"
+    elif bl_model:
+        chosen_model = bl_model
+        source = "ADB ro.boot.bootloader"
+    elif vendor_model:
+        chosen_model = vendor_model
+        source = "ADB ro.product.vendor.model"
+    elif adb_model:
+        chosen_model = adb_model
+        source = "ADB ro.product.model"
+    elif "exynos9810" in board_text.lower():
+        chosen_model = "SM-G965F"
+        source = "hw:exynos9810 (cần kiểm PRODUCT NAME ở Download Mode)"
+
+    series = _stock_series(chosen_model)
+    m_var = re.search(r"(U1|[A-Z])$", chosen_model) if chosen_model else None
+    variant = m_var.group(1) if m_var else ""
+
+    if variant == "N" or (not variant and raw_csc in _STOCK_KOREAN_CSCS):
+        csc_goi_y = "KOO"
+        csc_alt = ["SKC", "KTC", "LUC"]
+    else:
+        csc_goi_y = "XXV"
+        csc_alt = ["XEV", "OXM"]
+
+    android_max = _STOCK_ANDROID_MAX.get(series, "")
+    if chosen_model:
+        nguon_tai = [
+            f"Samsung FUS (fus.py --model {chosen_model} --csc {csc_goi_y})",
+            "Frija (tải trực tiếp FUS Samsung)",
+            "Bifrost (tải trực tiếp FUS Samsung)",
+            "Samloader (tải trực tiếp FUS Samsung)",
+            f"https://samfw.com/firmware/{chosen_model}/{csc_goi_y}",
+        ]
+        display = f"{chosen_model} · CSC {csc_goi_y}" + (f" · {android_max.split(' (')[0]}" if android_max else "")
+    else:
+        nguon_tai = ["Samsung FUS (fus.py)", "Frija", "Bifrost", "Samloader", "https://samfw.com/"]
+        display = "Chưa rõ — kiểm PRODUCT NAME ở Download Mode"
+
+    return {
+        "model": chosen_model,
+        "csc_goi_y": csc_goi_y,
+        "android_max": android_max,
+        "nguon_tai": nguon_tai,
+        "canh_bao": STOCK_CROSS_FLASH_WARNING,
+        "board": board_key or str(d.get("hw_board") or d.get("board") or "").strip(),
+        "source": source,
+        "variant": variant,
+        "csc_alt": csc_alt,
+        "download_mode_verified": bool(pn_model),
+        "display": display,
+    }
+
+
+def _stock_classify_tar(name: str) -> dict:
+    base = os.path.basename(name or "").strip()
+    low = base.lower()
+    is_md5 = low.endswith(".tar.md5")
+    is_tar = is_md5 or low.endswith(".tar")
+    if not is_tar:
+        return {"filename": base, "slot": None, "build": "", "is_md5": False, "is_magisk": False}
+    stem = base[:-8] if is_md5 else base[:-4]
+    if re.match(r"(?i)^AP_magisk", stem):
+        return {"filename": base, "slot": "AP_MAGISK", "build": "", "is_md5": is_md5, "is_magisk": True}
+    slot, rest = None, ""
+    for prefix, sl in (("HOME_CSC_", "HOME_CSC"), ("CSC_", "CSC"), ("BL_", "BL"), ("AP_", "AP"), ("CP_", "CP")):
+        if stem.upper().startswith(prefix):
+            slot, rest = sl, stem[len(prefix):]
+            break
+    if not slot:
+        return {"filename": base, "slot": None, "build": "", "is_md5": is_md5, "is_magisk": False}
+    tokens = [t for t in rest.split("_") if t]
+    build = ""
+    if slot in ("BL", "AP", "CP"):
+        build = tokens[0] if tokens else ""
+    else:
+        for t in tokens:
+            if _STOCK_BUILD_TOKEN_RE.match(t):
+                build = t
+                break
+        if not build and tokens:
+            build = tokens[-1] if len(tokens) == 1 else tokens[0]
+    return {"filename": base, "slot": slot, "build": build, "is_md5": is_md5, "is_magisk": False}
+
+
+def _stock_verify_md5_file(path: str) -> bool:
+    try:
+        total = os.path.getsize(path)
+        if total < 36:
+            return False
+        tail_len = min(total, 1024)
+        with open(path, "rb") as f:
+            f.seek(total - tail_len)
+            tail = f.read(tail_len)
+        m = _STOCK_MD5_TAIL_RE.search(tail)
+        if not m:
+            return False
+        expected = m.group(1).decode("ascii").lower()
+        tar_size = total - tail_len + m.start(1)
+        h = hashlib.md5()
+        done = 0
+        with open(path, "rb") as f:
+            while done < tar_size:
+                chunk = f.read(min(4 * 1024 * 1024, tar_size - done))
+                if not chunk:
+                    break
+                h.update(chunk)
+                done += len(chunk)
+        return done == tar_size and h.hexdigest().lower() == expected
+    except Exception:
+        return False
+
+
+def _stock_tar_patched_entries(path: str = None, data: bytes = None) -> list:
+    flagged = []
+    try:
+        if data is not None:
+            limit = len(data)
+            if len(data) >= 36:
+                tail = data[-min(len(data), 1024):]
+                m = _STOCK_MD5_TAIL_RE.search(tail)
+                if m:
+                    limit = len(data) - len(tail) + m.start(1)
+            tf = tarfile.open(fileobj=io.BytesIO(data[:limit]), mode="r:")
+        else:
+            total = os.path.getsize(path)
+            limit = total
+            if str(path).lower().endswith(".tar.md5") and total >= 36:
+                tail_len = min(total, 1024)
+                with open(path, "rb") as f:
+                    f.seek(total - tail_len)
+                    tail = f.read(tail_len)
+                m = _STOCK_MD5_TAIL_RE.search(tail)
+                if m:
+                    limit = total - tail_len + m.start(1)
+            raw = open(path, "rb")
+            buf = raw.read(limit) if limit <= 16 * 1024 * 1024 else None
+            if buf is not None:
+                raw.close()
+                tf = tarfile.open(fileobj=io.BytesIO(buf), mode="r:")
+            else:
+                raw.seek(0)
+                tf = tarfile.open(fileobj=raw, mode="r:")
+        with tf:
+            for mem in tf.getmembers():
+                if _STOCK_PATCHED_ENTRY_RE.search(mem.name or ""):
+                    flagged.append(f"entry AP đã vá: {mem.name}")
+    except Exception:
+        pass
+    return flagged
+
+
+def verify_stock_package(path: str, expected_model: str = "", check_md5: bool = True) -> dict:
+    """
+    Kiểm tra gói ROM gốc chính hãng Samsung (thư mục hoặc .zip):
+      - Bắt buộc đủ 4 tệp BL_/AP_/CP_/CSC_ khớp chuẩn Samsung.
+      - Từ chối ngay nếu thiếu tệp hoặc phát hiện dấu hiệu đã vá/root (magisk/shamiko/pif/trickystore/AP đã patch)
+        với thông báo 'ROM không phải bản gốc — từ chối nạp'.
+    """
+    def _reject(reason: str, missing=None, flagged=None, model=""):
+        return {
+            "ok": False,
+            "error": STOCK_REJECT_MSG,
+            "reason": reason,
+            "msg": f"{STOCK_REJECT_MSG}: {reason}",
+            "missing": list(missing or []),
+            "flagged": list(flagged or []),
+            "files": {},
+            "model": model,
+        }
+
+    p = str(path or "").strip()
+    if not p or not os.path.exists(p):
+        return _reject(f"Không tìm thấy gói ROM: {p or '(trống)'}")
+
+    exp_norm = _stock_norm_model(expected_model) if (expected_model or "").strip() else ""
+    flagged = []
+    if _STOCK_PATCHED_NAME_RE.search(os.path.basename(os.path.normpath(p))):
+        flagged.append(f"tên gói chứa từ khoá cấm: {os.path.basename(os.path.normpath(p))}")
+
+    raw_items = []
+    zf_obj = None
+    source_type = ""
+    try:
+        if os.path.isdir(p):
+            source_type = "dir"
+            for fn in sorted(os.listdir(p)):
+                full = os.path.join(p, fn)
+                if not os.path.isfile(full):
+                    continue
+                if _STOCK_PATCHED_NAME_RE.search(fn):
+                    flagged.append(f"tệp chứa dấu hiệu đã vá: {fn}")
+                if fn.lower().endswith(".json"):
+                    try:
+                        if _STOCK_PATCHED_NAME_RE.search(open(full, encoding="utf-8", errors="ignore").read(8192)):
+                            flagged.append(f"metadata đã vá: {fn}")
+                    except Exception:
+                        pass
+                if fn.lower().endswith((".tar.md5", ".tar")):
+                    raw_items.append((fn, full, None))
+        elif os.path.isfile(p) and p.lower().endswith(".zip"):
+            source_type = "zip"
+            try:
+                zf_obj = zipfile.ZipFile(p, "r")
+            except zipfile.BadZipFile:
+                return _reject("Tệp .zip hỏng")
+            for zi in zf_obj.infolist():
+                if zi.is_dir():
+                    continue
+                norm_n = zi.filename.replace("\\", "/")
+                if norm_n.startswith("/") or ".." in norm_n.split("/"):
+                    return _reject(f"Đường dẫn zip không an toàn: {zi.filename}")
+                fn = os.path.basename(norm_n)
+                if _STOCK_PATCHED_NAME_RE.search(norm_n):
+                    flagged.append(f"tệp zip chứa dấu hiệu đã vá: {fn}")
+                if fn.lower().endswith((".tar.md5", ".tar")):
+                    raw_items.append((fn, None, zi))
+        else:
+            return _reject("Đường dẫn phải là thư mục hoặc gói .zip chứa 4 tệp BL_/AP_/CP_/CSC_")
+
+        if flagged:
+            return _reject("; ".join(flagged[:5]), flagged=flagged)
+
+        by_slot = {s: [] for s in STOCK_REQUIRED_SLOTS}
+        by_slot["HOME_CSC"] = []
+        bad_names = []
+        for fn, full, zi in raw_items:
+            inf = _stock_classify_tar(fn)
+            if inf.get("is_magisk") or inf.get("slot") == "AP_MAGISK":
+                flagged.append(f"AP đã vá Magisk: {fn}")
+                continue
+            sl = inf.get("slot")
+            if sl not in by_slot or not _STOCK_BUILD_TOKEN_RE.match(inf.get("build") or ""):
+                bad_names.append(fn)
+                continue
+            inf["path"] = full or f"{p}!{zi.filename}"
+            inf["zip_info"] = zi
+            by_slot[sl].append(inf)
+
+        if flagged:
+            return _reject("; ".join(flagged[:5]), flagged=flagged)
+        if bad_names:
+            return _reject("Tệp không khớp chuẩn Samsung: " + ", ".join(bad_names[:4]), flagged=bad_names)
+
+        missing = [s for s in STOCK_REQUIRED_SLOTS if not by_slot[s]]
+        if missing:
+            extra = " (chỉ có HOME_CSC_, cần CSC_ đầy đủ)" if ("CSC" in missing and by_slot["HOME_CSC"]) else ""
+            return _reject(f"Thiếu tệp bắt buộc: {', '.join(missing)}{extra}", missing=missing)
+
+        sel = {s: by_slot[s][0] for s in STOCK_REQUIRED_SLOTS}
+        # Kiểm tra bên trong AP
+        if source_type == "dir":
+            ap_flags = _stock_tar_patched_entries(path=sel["AP"]["path"])
+        else:
+            ap_zi = sel["AP"]["zip_info"]
+            ap_flags = _stock_tar_patched_entries(data=zf_obj.read(ap_zi)) if ap_zi.file_size <= 64 * 1024 * 1024 else []
+        if ap_flags:
+            return _reject("; ".join(ap_flags[:5]), flagged=ap_flags)
+
+        models = {}
+        for s, it in sel.items():
+            m = _STOCK_BUILD_MODEL_RE.match(it["build"])
+            if not m:
+                return _reject(f"Không đọc được mã máy từ {it['filename']}")
+            models[s] = "SM-" + m.group(1).upper()
+        uniq = sorted(set(models.values()))
+        if len(uniq) > 1:
+            return _reject("4 tệp không cùng mã máy: " + ", ".join(f"{k}={v}" for k, v in models.items()))
+        pkg_model = uniq[0]
+        if exp_norm and _stock_norm_model(pkg_model) != exp_norm:
+            return _reject(f"Sai mã máy ({pkg_model} != {exp_norm} — không tráo chéo F↔N)", model=pkg_model)
+
+        if check_md5 and source_type == "dir":
+            for s in STOCK_REQUIRED_SLOTS:
+                if sel[s]["is_md5"] and not _stock_verify_md5_file(sel[s]["path"]):
+                    return _reject(f"Sai MD5 ở tệp {sel[s]['filename']}", model=pkg_model)
+
+        return {
+            "ok": True,
+            "error": "",
+            "reason": "",
+            "msg": f"✓ Đạt kiểm ROM gốc chính hãng ({pkg_model} · {sel['AP']['build']})",
+            "missing": [],
+            "flagged": [],
+            "files": {s: {"filename": sel[s]["filename"], "path": sel[s]["path"], "build": sel[s]["build"]} for s in STOCK_REQUIRED_SLOTS},
+            "model": pkg_model,
+            "build": sel["AP"]["build"],
+            "source_type": source_type,
+        }
+    finally:
+        if zf_obj is not None:
+            try:
+                zf_obj.close()
+            except Exception:
+                pass
+
+
+def _read_stock_probe_info(sh_fn, product_name: str = "") -> dict:
+    """Đọc thuộc tính phần cứng chỉ đọc cho gợi ý ROM gốc (ưu tiên product_name từ Download Mode)."""
+    info = {}
+    if product_name:
+        info["product_name"] = str(product_name).strip()
+    if not callable(sh_fn):
+        return info
+    cmd = (
+        "for k in ro.boot.em.model ro.product.vendor.model ro.product.model "
+        "ro.product.vendor.device ro.product.board ro.board.platform ro.hardware "
+        "ro.boot.bootloader ro.bootloader ro.csc.sales_code ro.boot.sales_code; do "
+        "echo \"$k=$(getprop $k 2>/dev/null)\"; done; "
+        "echo \"CMDLINE=$(cat /proc/cmdline 2>/dev/null)\"; "
+        "echo \"DT_MODEL=$(tr -d '\\0' </proc/device-tree/model 2>/dev/null)\""
+    )
+    try:
+        raw = sh_fn(cmd, 20)
+        if isinstance(raw, tuple):
+            raw = raw[1]
+        raw = str(raw or "")
+    except Exception:
+        return info
+    props = {}
+    for ln in raw.splitlines():
+        if "=" in ln:
+            k, v = ln.split("=", 1)
+            props[k.strip()] = v.strip()
+    info["props"] = props
+    info["hw_board"] = props.get("ro.product.board") or props.get("ro.board.platform") or ""
+    info["dt_model"] = props.get("DT_MODEL") or ""
+    info["bootloader"] = props.get("ro.boot.bootloader") or props.get("ro.bootloader") or ""
+    info["csc"] = props.get("ro.csc.sales_code") or props.get("ro.boot.sales_code") or ""
+    info["model"] = props.get("ro.product.model") or ""
+    return info
+
+
+def real_stock_restore_one(
+    serial: str,
+    *,
+    is_rented_fn,
+    confirm: bool = False,
+    rom_path: str = "",
+    download_fus: bool = False,
+    product_name: str = "",
+    csc: str = "",
+    imei: str = "",
+    romtool_dir: str = "",
+    repo_dir: str = "",
+    launcher_apk: str = "",
+    sh_fn=None,
+    install_fn=None,
+    adb_fn=None,
+    enable_lan_fn=None,
+    fus_download_fn=None,
+    flash_fn=None,
+    cert_update_fn=None,
+    busy_set_fn=None,
+    busy_clear_fn=None,
+    log=None,
+    dry_run: bool = False,
+    check_md5: bool = True,
+) -> tuple:
+    """
+    Luồng KHÔI PHỤC ROM GỐC + KHOÁ BOOTLOADER + THIẾT LẬP MÁY THẬT cho ĐÚNG 1 BO ĐANG RẢNH.
+    RÀNG BUỘC AN TOÀN TUYỆT ĐỐI:
+      - CHỈ 1 bo (từ chối danh sách/hàng loạt), BẮT BUỘC confirm=True.
+      - CHẶN 409 nếu bo đang có khách thuê (như real-sh).
+      - TUYỆT ĐỐI KHÔNG gọi magisk_patch, KHÔNG reboot_root, KHÔNG cài Magisk/Shamiko/PIF/TrickyStore/keybox.
+      - BẮT BUỘC qua verify_stock_package (từ chối nếu thiếu tệp / có dấu hiệu vá).
+      - BẮT BUỘC relock bootloader; nếu không khoá được -> trả trạng thái 'chưa khoá — chưa qua Integrity'.
+      - Xong nạp + relock -> chạy thiết lập máy thật sạch (CloudBlue Home, ADB LAN 5555, giữ màn thức)
+        và ghi lại real_devices.info.cert.
+    Trả về (http_status: int, payload: dict).
+    """
+    _log = log if callable(log) else (lambda *a: None)
+    if not isinstance(serial, str) or not serial.strip() or "," in serial or not re.fullmatch(r"[A-Za-z0-9._:-]{3,64}", serial.strip()):
+        return 400, {"ok": False, "error": "Chỉ hỗ trợ khôi phục từng 1 bo hợp lệ (không chạy hàng loạt)."}
+    sr = serial.strip()
+    if not confirm:
+        return 400, {"ok": False, "error": "Bắt buộc xác nhận thủ công cho từng bo (confirm=true) — không tự chạy hàng loạt."}
+    if callable(is_rented_fn) and is_rented_fn(sr):
+        return 409, {"ok": False, "error": "Máy đang có khách thuê — từ chối Khôi phục ROM gốc."}
+
+    if callable(busy_set_fn):
+        try:
+            busy_set_fn(sr, "stock_restore")
+        except Exception:
+            pass
+    try:
+        # 1. Đọc model & gợi ý firmware gốc (ưu tiên PRODUCT NAME ở Download Mode)
+        probe_info = _read_stock_probe_info(sh_fn, product_name=product_name)
+        suggestion = suggest_stock_firmware(probe_info)
+        target_model = suggestion.get("model") or ""
+        target_csc = (csc or suggestion.get("csc_goi_y") or "XXV").strip().upper()
+        _log(f"[{sr}] 💿 Gợi ý ROM gốc: {suggestion.get('display')} (nguồn: {suggestion.get('source') or '?'})")
+
+        # 2. Lấy gói ROM gốc: file chủ shop gửi hoặc tải FUS chính hãng
+        pkg_path = str(rom_path or "").strip()
+        if not pkg_path and download_fus:
+            if not target_model:
+                return 400, {"ok": False, "error": "Chưa xác định được mã máy Samsung thật để tải FUS — hãy nhập PRODUCT NAME ở Download Mode.", "suggestion": suggestion}
+            _log(f"[{sr}] ⬇ Đang tải ROM gốc chính hãng {target_model} (CSC {target_csc}) từ Samsung FUS…")
+            if callable(fus_download_fn):
+                dl = fus_download_fn(model=target_model, csc=target_csc, imei=imei, serial=sr, repo_dir=repo_dir or None)
+                pkg_path = (dl.get("dest_dir") if isinstance(dl, dict) else str(dl or "")) or ""
+            else:
+                fus_py = os.path.join(romtool_dir, "fus.py") if romtool_dir else ""
+                if not (fus_py and os.path.isfile(fus_py)):
+                    return 409, {"ok": False, "error": "Không tìm thấy fus.py trong ROMTOOL_DIR để tải ROM FUS.", "suggestion": suggestion}
+                cmd_fus = [sys.executable, "-X", "utf8", fus_py, "download", "--model", target_model, "--csc", target_csc]
+                if imei:
+                    cmd_fus += ["--imei", imei]
+                else:
+                    cmd_fus += ["--serial", sr]
+                if repo_dir:
+                    cmd_fus += ["--repo", repo_dir]
+                r_fus = subprocess.run(cmd_fus, cwd=romtool_dir, capture_output=True, text=True, timeout=3600)
+                if r_fus.returncode != 0:
+                    return 500, {"ok": False, "error": f"Tải FUS thất bại: {(r_fus.stderr or r_fus.stdout or '')[-300:]}", "suggestion": suggestion}
+                eff_repo = repo_dir or os.path.join(romtool_dir, "kho-rom")
+                pkg_path = os.path.join(eff_repo, target_model)
+
+        if not pkg_path:
+            return 400, {"ok": False, "error": "Chưa chọn gói ROM gốc (file chủ shop gửi) và chưa bật tải FUS.", "suggestion": suggestion}
+
+        # 3. Kiểm tra ROM gốc bắt buộc qua verify_stock_package
+        chk = verify_stock_package(pkg_path, expected_model=target_model, check_md5=check_md5)
+        if not chk.get("ok"):
+            _log(f"[{sr}] ⛔ {chk.get('msg')}")
+            return 400, {
+                "ok": False,
+                "error": STOCK_REJECT_MSG,
+                "reason": chk.get("reason") or "",
+                "msg": chk.get("msg") or STOCK_REJECT_MSG,
+                "suggestion": suggestion,
+                "verify": chk,
+            }
+        eff_model = chk.get("model") or target_model
+        _log(f"[{sr}] ✓ {chk.get('msg')}")
+
+        # 4. Nạp ROM gốc bằng Odin + KHOÁ BOOTLOADER (KHÔNG ROOT)
+        if callable(flash_fn):
+            fl_res = flash_fn(
+                serial=sr,
+                rom_path=pkg_path,
+                model=eff_model,
+                csc=target_csc,
+                product_name=product_name,
+                mode="stock_clean",
+                dry_run=dry_run,
+            )
+        else:
+            rt_py = os.path.join(romtool_dir, "romtool.py") if romtool_dir else ""
+            if not (rt_py and os.path.isfile(rt_py)):
+                return 409, {"ok": False, "error": "Chưa có romtool.py trong ROMTOOL_DIR để nạp Odin ROM gốc.", "suggestion": suggestion, "verify": chk}
+            st_f = os.path.join(tempfile.gettempdir(), f"cb-stock-restore-{re.sub(r'[^A-Za-z0-9._-]', '_', sr)}.json")
+            cmd_rt = [
+                sys.executable, "-X", "utf8", rt_py,
+                "--stock-restore-headless", sr,
+                "--status", st_f,
+                "--rom-path", pkg_path,
+                "--model", eff_model,
+                "--csc", target_csc,
+                "--confirm-stock-restore",
+            ]
+            if product_name:
+                cmd_rt += ["--product-name", product_name]
+            if repo_dir:
+                cmd_rt += ["--repo", repo_dir]
+            if dry_run:
+                cmd_rt.append("--dry-run")
+            r_rt = subprocess.run(cmd_rt, cwd=romtool_dir, capture_output=True, text=True, timeout=3600)
+            st_j = {}
+            try:
+                if os.path.isfile(st_f):
+                    st_j = json.loads(open(st_f, encoding="utf-8").read() or "{}")
+            except Exception:
+                st_j = {}
+            fl_res = {
+                "ok": (r_rt.returncode == 0 and bool(st_j.get("ok", True))),
+                "bootloader_relocked": bool(st_j.get("bootloader_relocked")),
+                "status": st_j.get("status") or "",
+                "error": st_j.get("msg") or (r_rt.stderr or r_rt.stdout or "")[-300:],
+                "raw": st_j,
+            }
+
+        relocked = bool((fl_res or {}).get("bootloader_relocked"))
+        if not relocked:
+            _log(f"[{sr}] ⚠ {STOCK_RELOCK_FAIL_MSG}")
+            return 409, {
+                "ok": False,
+                "relocked": False,
+                "status": STOCK_RELOCK_FAIL_MSG,
+                "error": STOCK_RELOCK_FAIL_MSG,
+                "msg": f"{STOCK_RELOCK_FAIL_MSG}: {(fl_res or {}).get('error') or 'bootloader chưa ở trạng thái khoá (OEM LOCK)'}",
+                "suggestion": suggestion,
+                "verify": chk,
+                "flash": fl_res,
+            }
+        if not (fl_res or {}).get("ok"):
+            err_fl = (fl_res or {}).get("error") or "Nạp ROM gốc thất bại"
+            return 500, {"ok": False, "relocked": relocked, "error": err_fl, "suggestion": suggestion, "verify": chk, "flash": fl_res}
+
+        # 5. Thiết lập lại máy thật sạch sau nạp ROM gốc (KHÔNG ROOT: cài CloudBlue Home, giữ màn thức, bật ADB LAN 5555)
+        setup_info = {"launcher": False, "stay_on": False, "adb_lan": False}
+        if callable(sh_fn):
+            def _sh_pair(cmd, timeout=30):
+                r = sh_fn(cmd, timeout)
+                if isinstance(r, tuple):
+                    return r
+                return 0, str(r or "")
+
+            # Cài CloudBlue Home & khoá màn chính sạch (KHÔNG cài Magisk/PIF/Shamiko/TrickyStore)
+            if launcher_apk and callable(install_fn):
+                try:
+                    ir = install_fn(launcher_apk)
+                    irc = ir[0] if isinstance(ir, tuple) else 0
+                    setup_info["launcher"] = (irc == 0)
+                except Exception:
+                    setup_info["launcher"] = False
+            try:
+                _sh_pair("cmd package set-home-activity vn.cloudblue.launcher/.Home >/dev/null 2>&1; true", 20)
+            except Exception:
+                pass
+            # Giữ màn hình thức
+            try:
+                _sh_pair("settings put global stay_on_while_plugged_in 7; svc power stayon true; settings put system screen_off_timeout 1800000", 20)
+                setup_info["stay_on"] = True
+            except Exception:
+                setup_info["stay_on"] = False
+
+        # Bật ADB LAN 5555
+        if callable(enable_lan_fn):
+            try:
+                lan_r = enable_lan_fn(sr)
+                setup_info["adb_lan"] = bool(lan_r.get("ok") if isinstance(lan_r, dict) else lan_r)
+            except Exception:
+                setup_info["adb_lan"] = False
+        elif callable(adb_fn):
+            try:
+                adb_fn(["tcpip", "5555"], 15)
+                setup_info["adb_lan"] = True
+            except Exception:
+                setup_info["adb_lan"] = False
+
+        # 6. Đọc lại & ghi real_devices.info.cert
+        cert_res = None
+        if callable(sh_fn):
+            def _sh_str(cmd, timeout=20):
+                r = sh_fn(cmd, timeout)
+                return str(r[1] if isinstance(r, tuple) else (r or ""))
+            cert_res = real_cert_state(_sh_str)
+            if callable(cert_update_fn):
+                try:
+                    cert_update_fn(sr, cert_res)
+                except Exception as e:
+                    _log(f"[{sr}] ⚠ Không ghi được real_devices.info.cert: {e}")
+
+        _log(f"[{sr}] ✅ Khôi phục ROM gốc + khoá bootloader + thiết lập máy thật hoàn tất (cert={(cert_res or {}).get('cert') or 'unk'}).")
+        return 200, {
+            "ok": True,
+            "serial": sr,
+            "model": eff_model,
+            "csc": target_csc,
+            "relocked": True,
+            "status": "ok",
+            "suggestion": suggestion,
+            "verify": chk,
+            "flash": fl_res,
+            "setup": setup_info,
+            "cert": cert_res,
+            "msg": f"✅ Đã khôi phục ROM gốc {eff_model} + khoá bootloader + cài lại máy thật (KHÔNG root).",
+        }
+    finally:
+        if callable(busy_clear_fn):
+            try:
+                busy_clear_fn(sr)
+            except Exception:
+                pass
