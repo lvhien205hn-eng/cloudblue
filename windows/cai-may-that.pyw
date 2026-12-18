@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121805
+# cb-gen: 2026121806
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -1680,7 +1680,14 @@ class App:
             self._run_op(_h)
         elif act == "rom":
             model = box_tm or info.get("model") or ""
+            fus_now = bool(box_tm) and not a.get("fus_tried")       # 18/12 #291: bo ROM giả → tự tải từ Samsung trước
+            if fus_now:
+                a["fus_tried"] = True
+            csc = str((info.get("stock_fw") or {}).get("csc_goi_y") or "XXV").upper()
             def _r():
+                if fus_now and self._fus_download(box_tm, csc, sr):
+                    self.say(f"✅ Đã tải ROM {box_tm} từ Samsung vào kho — làm tiếp.")
+                    return
                 res = self._rom_import_now(model)
                 if res == "none" and self.auto and not self.auto.get("rom_open"):
                     self.auto["rom_open"] = True
@@ -2424,6 +2431,58 @@ class App:
                 real_busy_clear(BUSY_F, serial)
 
         self._run_op(_job)
+
+    def _fus_download(self, model, csc, serial) -> bool:
+        """18/12 #291: tự tải ROM gốc thẳng từ máy chủ Samsung (fus.py của ROM Tool) vào kho. Xong + có ROM → True."""
+        import realphone as _rp
+        rt = self.romtool_dir or find_romtool_dir(self.c)
+        if not rt or not os.path.isfile(os.path.join(rt, "fus.py")):
+            return False
+        repo = self._rom_repo()
+        if not repo:
+            return False
+        os.makedirs(LOGS, exist_ok=True)
+        os.makedirs(repo, exist_ok=True)
+        log = os.path.join(LOGS, "fus-" + re.sub(r"[^A-Za-z0-9._-]", "_", model) + ".log")
+        cmd = [PY, "-X", "utf8", os.path.join(rt, "fus.py"), "download", "--model", model, "--csc", csc,
+               "--serial", serial, "--repo", repo]
+        msg = f"⬇ Tự tải ROM gốc {model} · CSC {csc} thẳng từ máy chủ Samsung (FUS) — 10–40 phút…"
+        self.say(msg)
+        self.set_progress(msg, WARN)
+        t0 = time.time()
+        rc = None
+        try:
+            with open(log, "wb") as lf:
+                proc = subprocess.Popen(cmd, cwd=rt, stdout=lf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                        creationflags=NOWIN, env=svc_env())
+                last = ""
+                while proc.poll() is None:
+                    time.sleep(5)
+                    if self.auto is None or time.time() - t0 > 2 * 3600:
+                        proc.kill()
+                        self.say("⏹ Đã dừng tự tải ROM từ Samsung.")
+                        return False
+                    try:
+                        with open(log, "rb") as rf:
+                            rf.seek(0, 2)
+                            sz = rf.tell()
+                            rf.seek(max(0, sz - 400))
+                            tail = rf.read().decode("utf-8", errors="replace")
+                        lines = [x.strip() for x in tail.replace("\r", "\n").split("\n") if x.strip()]
+                        ln = lines[-1] if lines else ""
+                    except OSError:
+                        ln = ""
+                    if ln and ln != last:
+                        last = ln
+                        self.set_progress(f"⬇ ROM {model}: {ln}", WARN)
+                rc = proc.returncode
+        except Exception as e:
+            self.say(f"⚠ Không chạy được fus.py: {e}")
+            rc = -1
+        if rc == 0 and _rp.rom_present([repo], model):
+            return True
+        self.say(f"⚠ Tự tải từ Samsung chưa được (mã {rc}) — mở trang tải để bạn tải tay. Xem {log}")
+        return False
 
     def _wait_romtool_turn(self, rt_dir, serial, cancel_path, max_wait_s=3 * 3600) -> bool:
         """18/12 (#289): Odin chỉ nạp 1 máy mỗi lượt. Có bo khác đang giữ lượt → tự XẾP HÀNG chờ;
