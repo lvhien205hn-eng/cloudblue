@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121806
+# cb-gen: 2026121807
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -87,6 +87,11 @@ except ImportError:
     STOCK_REJECT_MSG = "ROM không phải bản gốc — từ chối nạp"
     STOCK_RELOCK_FAIL_MSG = "chưa khoá — chưa qua Integrity"
     real_cert_state = real_stock_restore_one = suggest_stock_firmware = verify_stock_package = None
+
+try:                                                        # 18/12 #296: nháy đèn khe Box P30 (sáng/tắt màn xen kẽ)
+    from realtools import real_locate_run  # noqa: E402
+except ImportError:
+    real_locate_run = None
 
 try:                                                        # 10/12j · CloudBlue Home mới nhất cho máy thật MỚI (bản realphone cũ chưa có → bỏ qua)
     from realphone import launcher_due, launcher_fetch, launcher_pick  # noqa: E402
@@ -605,6 +610,29 @@ def box_auto_next(info: dict, rom_ok) -> tuple:
     return ("root", f"Nạp ROM gốc {tm} · CSC {csc} + Root Magisk tự động A→Z (không cần màn/phím, 20–60 phút)")
 
 
+def find_orphan_flashed(dev_serials, db_map, logs_dir, now=None, max_age_s=3 * 3600) -> str:
+    """18/12 #294: serial CŨ của dòng kho vừa được ROM Tool nạp (đã qua bước 3 trở lên, ≤ max_age_s) mà nay
+    mất kết nối — bo ROM giả lên lại với serial thật khác. Đúng 1 ứng viên mới trả, còn lại trả ""."""
+    now = time.time() if now is None else now
+    live = set(dev_serials or ())
+    cands = []
+    for old in (db_map or {}):
+        if not old or old in live:
+            continue
+        safe = re.sub(r"[^A-Za-z0-9._-]", "_", str(old))
+        st = load_json_dict(os.path.join(logs_dir, "autoroot-" + safe + ".json"))
+        if not st or str(st.get("phase") or "") not in ("post", "cancelled", "err", "done"):
+            continue
+        try:
+            step = int(st.get("step_i") or 0)
+            age = now - float(st.get("t") or 0)
+        except (TypeError, ValueError):
+            continue
+        if step >= 3 and 0 <= age <= max_age_s:
+            cands.append(old)
+    return cands[0] if len(cands) == 1 else ""
+
+
 def romtool_lock_holder(rt_dir: str) -> dict:
     """Đọc <ROM Tool>/logs/auto-any.lock → {pid, serial, t} nếu tiến trình giữ khoá còn sống, ngược lại {}."""
     if not rt_dir:
@@ -975,6 +1003,24 @@ class Db:
             "note": "Thêm từ công cụ Cài máy (08/12)",
         }
         self.req("POST", "real_devices", body, {"Prefer": "return=minimal"})
+
+    def move_serial(self, old: str, new: str) -> bool:
+        """18/12 #294: bo ROM giả nạp ROM gốc xong đổi serial → chuyển dòng kho sang serial mới (không tạo dòng trùng)."""
+        old = str(old or "").strip()
+        new = str(new or "").strip()
+        if not old or not new or old == new:
+            return False
+        qn = urllib.parse.quote(new, safe="")
+        if self.req("GET", f"real_devices?serial=eq.{qn}&select=id"):
+            return False
+        qo = urllib.parse.quote(old, safe="")
+        rows = self.req(
+            "PATCH",
+            f"real_devices?serial=eq.{qo}",
+            {"serial": new, "note": f"Đổi serial sau nạp ROM gốc ({old} → {new})"},
+            {"Prefer": "return=representation"},
+        )
+        return bool(rows)
 
     def mark_ready(self, dev_id: str) -> bool:
         """PATCH new -> ready. Trả False nếu không có dòng nào khớp (máy đã đổi trạng thái giữa chừng)."""
@@ -1430,6 +1476,7 @@ class App:
         mk2("🌐 Mở trang tải ROM", self.act_rom_page, "#7c3aed")
         mk2("📥 Nhập ROM đã tải", self.act_rom_import, "#0891b2")
         mk2("📂 Mở kho ROM", self.act_rom_dir, "#475569")
+        mk2("💡 Nháy đèn khe", self.act_blink, "#ca8a04")
         self.auto = None
         self.btn_cancel.pack_configure(side="right", padx=(8, 0))
 
@@ -1604,11 +1651,44 @@ class App:
         self._auto_step()
 
     def _auto_stop(self, msg: str, info_box: bool = True):
+        sr_done = (self.auto or {}).get("serial") or ""
         self.auto = None
         self.btn_auto.config(text="🛠 Tự làm hết việc còn thiếu")
         self.say("🛠 " + msg)
+        if sr_done:                                  # 18/12 #296: nháy đèn khe để biết bo nào vừa xong / cần xem
+            ok_done = str(msg).lstrip().startswith("✅")
+            self._blink_slot(sr_done, 60 if ok_done else 30,
+                             "ĐÃ CÀI XONG" if ok_done else "CẦN XEM (chưa xong)")
         if info_box:
             self.mb.showinfo("Tự làm hết", msg)
+
+    def _blink_slot(self, serial: str, secs: int = 30, why: str = ""):
+        """18/12 #296: nháy đèn khe Box P30 của 1 bo (sáng/tắt màn hình xen kẽ mỗi 2 giây) — chạy nền, không chặn công cụ.
+        Bỏ qua bo đang có khách thuê hoặc không còn nối ADB."""
+        if not callable(real_locate_run) or not serial:
+            return False
+        info = self.devices.get(serial) or {}
+        db = info.get("db") or {}
+        if info.get("usb_state") != "device" or db.get("phone_id") or db.get("status") == "rented":
+            return False
+        self.say(f"💡 Nháy đèn khe bo {info.get('display') or serial} ({serial}) {secs} giây — {why}")
+
+        def _bg():
+            try:
+                real_locate_run(make_sh(serial), secs=secs)
+            except Exception as e:
+                self.say(f"⚠ Không nháy được đèn {serial}: {e}")
+
+        threading.Thread(target=_bg, daemon=True).start()
+        return True
+
+    def act_blink(self):
+        sr = self.selected_serial
+        if not sr or sr not in self.devices:
+            self.mb.showinfo("Chưa chọn máy", "Chọn 1 máy trong bảng trước.")
+            return
+        if not self._blink_slot(sr, 20, "tìm khe trên Box"):
+            self.mb.showinfo("Nháy đèn khe", "Bo này đang có khách thuê / chưa nối ADB — không nháy được.")
 
     def _auto_step(self):
         a = self.auto
@@ -1620,6 +1700,35 @@ class App:
         if not info:
             return self._auto_stop(f"Máy {sr} không còn cắm USB — dừng.")
         self.selected_serial = sr
+        # 18/12 #294: bo vừa nạp ROM gốc lên lại với serial thật mới → nhận lại dòng kho cũ, làm nốt phần sau nạp
+        if (not (info.get("db") or {}) and str(info.get("model") or "").upper().startswith("SM-")
+                and not is_box_spoofed(info) and not a.get("adopt_tried")):
+            a["adopt_tried"] = True
+            try:
+                old = find_orphan_flashed(set(self.devices.keys()), self.db.devices_by_serial(), LOGS)
+            except Exception:
+                old = ""
+            if old:
+                self.say(f"🔁 {sr} là bo {old} vừa nạp ROM gốc (đổi serial) — chuyển dòng kho và làm nốt phần sau nạp.")
+                try:
+                    moved = self.db.move_serial(old, sr)
+                    self.say("   " + ("đã chuyển dòng kho sang serial mới" if moved else "không chuyển được dòng kho (đã có dòng serial mới?)"))
+                except Exception as e:
+                    self.say(f"   không chuyển được dòng kho: {e}")
+                try:                                         # việc cũ còn chờ serial cũ → báo dừng để nhả lượt Odin
+                    safe_old = re.sub(r"[^A-Za-z0-9._-]", "_", old)
+                    with open(os.path.join(LOGS, f"autoroot-{safe_old}.json.cancel"), "w", encoding="utf-8") as f:
+                        f.write(vn_iso_now() + "\n")
+                except OSError:
+                    pass
+                a["need_post"] = True
+                self.probe_cache.pop(sr, None)
+                return
+        if a.get("need_post") and not a.get("post_tried"):
+            a["post_tried"] = True
+            self.say("🛠 Làm nốt sau nạp: cài Magisk + cấp root + không màn hình")
+            self._run_romtool_post(sr)
+            return
         ck = tool_checklist(info, self.romtool_dir or "", (self.c.get("ROM_REPO") or "").strip())
         box_tm = box_target_model(info) if is_box_spoofed(info) else ""
         bx = None
@@ -1630,13 +1739,7 @@ class App:
             rom_ok = bool(_rp.rom_present(dirs, box_tm)) if (dirs and hasattr(_rp, "rom_present")) else False
             bx = box_auto_next(info, rom_ok)
         act, msg = bx if bx else auto_next_step(info, ck, self.db.ok())
-        if act in ("verify", "done") and info.get("rooted") and not a.get("pif_done") and not (info.get("db") or {}).get("phone_id"):
-            a["pif_done"] = True
-            a["n"] += 1
-            a["last"] = "pif"
-            self.say(f"🛠 Bước {a['n']}: 🛡 Cài ẩn root & Play Integrity (Zygisk + DenyList + PlayIntegrityFork + resetprop)")
-            self.act_integrity(ask=False)
-            return
+        # 18/12 #294: máy thuê để ROOT CÔNG KHAI (chơi game / chạy tool) — Tự làm hết KHÔNG tự cài ẩn root / Play Integrity.
         if act == "done":
             return self._auto_stop(f"✅ {info.get('display') or sr}: xong hết — máy sẵn sàng.")
         if act == "manual":
@@ -2408,6 +2511,19 @@ class App:
                     rc = proc.returncode
 
                 final_st = load_json_dict(status_path)
+                ns = str(final_st.get("new_serial") or "").strip()
+                if ns and ns != serial:                     # 18/12 #294: bo ROM giả lên lại với serial thật
+                    self.say(f"🔁 Bo {serial} nạp ROM gốc xong lên lại với serial mới {ns}.")
+                    try:
+                        moved = self.db.move_serial(serial, ns)
+                        self.say("   " + ("đã chuyển dòng kho sang serial mới" if moved
+                                          else "không chuyển được dòng kho (đã có dòng serial mới?)"))
+                    except Exception as e:
+                        self.say(f"   không chuyển được dòng kho: {e}")
+                    if self.auto and self.auto.get("serial") == serial:
+                        self.auto["serial"] = ns
+                    self.selected_serial = ns
+                    real_busy_clear(BUSY_F, serial)
                 final_txt = romtool_status_text(final_st)
                 if final_st.get("need_hardware"):
                     self.say("🔌 Bo nay phai co nguoi bam phim (hoac bo dieu khien phim Box P30) - phan mem khong tu lam duoc buoc nay.")
@@ -2483,6 +2599,71 @@ class App:
             return True
         self.say(f"⚠ Tự tải từ Samsung chưa được (mã {rc}) — mở trang tải để bạn tải tay. Xem {log}")
         return False
+
+    def _run_romtool_post(self, serial):
+        """18/12 #294: chỉ làm phần SAU NẠP qua `romtool.py --post-headless` (cài Magisk, cấp root Shell, kiểm root,
+        chế độ không màn hình) — cho bo đã nạp ROM gốc nhưng việc cũ bị huỷ / đổi serial."""
+        rt_dir = self.romtool_dir or find_romtool_dir(self.c)
+        if not rt_dir:
+            self.say("✗ Không tìm thấy ROM Tool (romtool.py) — chưa làm được phần sau nạp.")
+            return
+        self.romtool_dir = rt_dir
+
+        def _job():
+            os.makedirs(LOGS, exist_ok=True)
+            safe = re.sub(r"[^A-Za-z0-9._-]", "_", str(serial)) or "dev"
+            status_path = os.path.join(LOGS, f"autopost-{safe}.json")
+            log_path = os.path.join(LOGS, f"autopost-{safe}.log")
+            cancel_path = status_path + ".cancel"
+            for p in (status_path, cancel_path):
+                try:
+                    if os.path.isfile(p):
+                        os.remove(p)
+                except OSError:
+                    pass
+            self.active_cancel_path = cancel_path
+            self.r.after(0, self._update_detail)
+            real_busy_set(BUSY_F, serial, "root", ttl=3600)
+            try:
+                try:
+                    up = ensure_romtool_latest(rt_dir, log=self.say)
+                    if up.get("updated"):
+                        self.say("⬆ ROM Tool: %s" % up.get("msg"))
+                except Exception as _e:
+                    self.say("⚠ Khong tu cap nhat duoc ROM Tool: %s" % _e)
+                if not self._wait_romtool_turn(rt_dir, serial, cancel_path):
+                    return
+                cmd = [PY, "-X", "utf8", os.path.join(rt_dir, "romtool.py"), "--post-headless", serial,
+                       "--status", status_path, "--wait-timeout-s", "900"]
+                self.say(f"🔓 Làm nốt sau nạp ({serial}) · log={os.path.basename(log_path)}")
+                with open(log_path, "wb") as lf:
+                    proc = subprocess.Popen(cmd, cwd=rt_dir, stdout=lf, stderr=subprocess.STDOUT,
+                                            stdin=subprocess.DEVNULL, creationflags=NOWIN, env=svc_env())
+                    last_seen = ""
+                    while proc.poll() is None:
+                        time.sleep(3)
+                        if os.path.exists(cancel_path):
+                            proc.kill()
+                            self.say(f"⏹ Đã huỷ phần sau nạp ({serial}).")
+                            return
+                        line = romtool_status_text(load_json_dict(status_path))
+                        if line and line != last_seen:
+                            last_seen = line
+                            self.set_progress(f"🔓 [{serial}] {line}", WARN)
+                    rc = proc.returncode
+                fin = romtool_status_text(load_json_dict(status_path))
+                if rc == 0:
+                    self.say(f"✅ Sau nạp xong — root OK ({serial}) {fin}")
+                    self.set_progress(f"✅ Sau nạp xong — root OK ({serial})", OK)
+                else:
+                    rc_vi = HEADLESS_EXIT_VI.get(rc, "lỗi không rõ")
+                    self.say(f"✗ Phần sau nạp kết thúc mã {rc} — {rc_vi} ({serial}) {fin}")
+                    self.set_progress(f"✗ Sau nạp mã {rc} ({rc_vi}): {fin}", BAD)
+            finally:
+                real_busy_clear(BUSY_F, serial)
+                self.probe_cache.pop(serial, None)
+
+        self._run_op(_job)
 
     def _wait_romtool_turn(self, rt_dir, serial, cancel_path, max_wait_s=3 * 3600) -> bool:
         """18/12 (#289): Odin chỉ nạp 1 máy mỗi lượt. Có bo khác đang giữ lượt → tự XẾP HÀNG chờ;

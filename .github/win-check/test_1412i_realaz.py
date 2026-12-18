@@ -247,8 +247,10 @@ ck("panel.py có nút 🛡 Ẩn root / Play Integrity & bước 5/6 EMU=none ch�
 ck("bang-may-that.pyw có nút 🛡 Ẩn root & Play Integrity, 🔄 Cập nhật & A→Z, _run_post_update_az & release_single_instance",
    "🛡 Ẩn root & Play Integrity" in bmt_src and "🔄 Cập nhật & A→Z" in bmt_src
    and "def _run_post_update_az(" in bmt_src and "def release_single_instance(" in bmt_src)
-ck("cai-may-that.pyw Tự làm hết (_auto_step) tự chạy 🛡 Ẩn root & Play Integrity cho máy đã root",
-   'a["pif_done"] = True' in cmt_src and "self.act_integrity(ask=False)" in cmt_src)
+# 18/12 #294: chủ shop yêu cầu ROOT CÔNG KHAI cho máy thuê → Tự làm hết KHÔNG còn tự cài ẩn root / Play Integrity
+# (nút 🛡 vẫn giữ để bấm tay). Đảo điều kiện kiểm cho đúng yêu cầu mới.
+ck("cai-may-that.pyw Tự làm hết KHÔNG tự chạy 🛡 Ẩn root & Play Integrity (root công khai); nút 🛡 vẫn còn",
+   "self.act_integrity(ask=False)" not in cmt_src and "def act_integrity" in cmt_src)
 
 # Mọi dấu bản & MUST trong sua-tat-ca đều khớp
 miss = []
