@@ -2379,7 +2379,14 @@ def _stock_tar_patched_entries(path: str = None, data: bytes = None) -> list:
     return flagged
 
 
-def verify_stock_package(path: str, expected_model: str = "", check_md5: bool = True) -> dict:
+# #324: tệp do CHÍNH ROM Tool tạo trong kho-rom (AP đã vá Magisk + json) — không bao giờ được nạp ở luồng ROM gốc
+_TOOL_MAGISK_ARTIFACT_RE = re.compile(
+    r"(?i)^AP_magisk_(?:mini_)?v?\d+(?:\.\d+)*_[A-Z0-9]+(?:\.tar(?:\.md5)?)?(?:\.json)?$"
+)
+
+
+def verify_stock_package(path: str, expected_model: str = "", check_md5: bool = True,
+                         ignore_tool_artifacts: bool = False) -> dict:
     """
     Kiểm tra gói ROM gốc chính hãng Samsung (thư mục hoặc .zip):
       - Bắt buộc đủ 4 tệp BL_/AP_/CP_/CSC_ khớp chuẩn Samsung.
@@ -2417,6 +2424,8 @@ def verify_stock_package(path: str, expected_model: str = "", check_md5: bool = 
                 full = os.path.join(p, fn)
                 if not os.path.isfile(full):
                     continue
+                if ignore_tool_artifacts and _TOOL_MAGISK_ARTIFACT_RE.match(fn):
+                    continue                 # #324: AP_magisk* do ROM Tool tạo trong kho-rom — không nạp ở luồng ROM gốc
                 if _STOCK_PATCHED_NAME_RE.search(fn):
                     flagged.append(f"tệp chứa dấu hiệu đã vá: {fn}")
                 if fn.lower().endswith(".json"):
@@ -2651,7 +2660,9 @@ def real_stock_restore_one(
             return 400, {"ok": False, "error": "Chưa chọn gói ROM gốc (file chủ shop gửi) và chưa bật tải FUS.", "suggestion": suggestion}
 
         # 3. Kiểm tra ROM gốc bắt buộc qua verify_stock_package
-        chk = verify_stock_package(pkg_path, expected_model=target_model, check_md5=check_md5)
+        in_kho = os.path.basename(os.path.dirname(os.path.abspath(pkg_path))).lower() == "kho-rom"   # #324
+        chk = verify_stock_package(pkg_path, expected_model=target_model, check_md5=check_md5,
+                                   ignore_tool_artifacts=in_kho)
         if not chk.get("ok"):
             _log(f"[{sr}] ⛔ {chk.get('msg')}")
             return 400, {

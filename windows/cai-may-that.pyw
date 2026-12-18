@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121819
+# cb-gen: 2026121820
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -2567,6 +2567,17 @@ class App:
         mode = self._ask_stock_restore_mode(serial, info["display"])
         if mode == "cancel":
             return
+        if mode != "root_magisk" and is_box_spoofed(info):
+            # #324: bo Box P30 KHÔNG màn hình — ROM gốc sạch xoá data, ADB tắt, kẹt màn cài đặt ban đầu → mất bo.
+            if not self.mb.askyesno(
+                "Bo Box P30 — dùng ROM gốc + Root",
+                f"Bo {info['display']} ({serial}) nằm trong Box P30, KHÔNG có màn hình.\n\n"
+                "« ROM gốc sạch / chỉ lên web » sẽ xoá sạch và TẮT ADB → không điều khiển được bo nữa.\n\n"
+                "Gói « ROM gốc + Root Magisk » LÀ ROM gốc đầy đủ (AP/CP/CSC gốc, chỉ boot có root) và tự bật ADB.\n\n"
+                "Chuyển sang « ROM gốc + Root Magisk » cho bo này?",
+            ):
+                return
+            mode = "root_magisk"
 
         if mode == "root_magisk":
             if info.get("bootloader_locked"):
