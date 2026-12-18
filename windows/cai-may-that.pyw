@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121811
+# cb-gen: 2026121812
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -1524,6 +1524,7 @@ class App:
         mk2("💡 Nháy đèn khe", self.act_blink, "#ca8a04")
         mk2("📸 Xem màn hình bo", self.act_screen, "#0e7490")
         self.btn_multi = mk2("🚀 Làm nhiều bo cùng lúc", self.act_multi, "#be185d")
+        mk2("🔎 Dò bo mất tích", self.act_usb_scan, "#7c2d12")
         tk.Label(bar2, text="Đèn trên bo: 🔵 nháy nhanh = đang cài · 🟢 nháy chậm = cài xong · 🔴 nháy nhanh = lỗi (bấm 📸 Xem màn hình bo)",
                  fg="#94a3b8", bg=BG, font=("Segoe UI", 8)).pack(side="right", padx=(8, 0))
         self.auto = None
@@ -2839,6 +2840,40 @@ class App:
         self.say(f"🚀 Làm nhiều bo cùng lúc: {len(cands)} bo, song song {par} bo (Odin nạp lần lượt).")
         self.r.after(0, self._update_detail)
         threading.Thread(target=self._multi_loop, daemon=True).start()
+
+    def act_usb_scan(self):
+        """18/12 #303: dò bo đã nạp mà không lên ADB — đọc USB Samsung (Windows) + ADB qua `romtool.py --usb-scan`,
+        cho biết từng bo đang ở Download mode / Android nhưng ADB tắt / chưa cho phép ADB… KHÔNG cần cắm màn."""
+        rt_dir = self.romtool_dir or find_romtool_dir(self.c)
+        if not rt_dir:
+            self.mb.showerror("Dò bo mất tích", "Không tìm thấy ROM Tool (romtool.py).")
+            return
+
+        def _bg():
+            self.say("🔎 Đang dò mọi bo Samsung trên USB + ADB…")
+            try:
+                try:
+                    ensure_romtool_latest(rt_dir, log=self.say)
+                except Exception:
+                    pass
+                r = subprocess.run([PY, "-X", "utf8", os.path.join(rt_dir, "romtool.py"), "--usb-scan"], cwd=rt_dir,
+                                   capture_output=True, timeout=90, creationflags=NOWIN, env=svc_env())
+                out = (r.stdout or b"").decode("utf-8", "replace").strip().splitlines()
+                data = json.loads(out[-1]) if out else {}
+            except Exception as e:
+                self.say(f"✗ Dò bo lỗi: {e}")
+                return
+            rows = data.get("rows") or []
+            bad = [x for x in rows if "bình thường" not in str(x.get("why") or "")]
+            self.say(f"🔎 Thấy {len(rows)} bo Samsung trên USB/ADB · {len(bad)} bo cần xem:")
+            for x in bad:
+                self.say(f"   • {x.get('serial') or '?'} — {x.get('why')}")
+            msg = ("Không có bo nào bất thường — mọi bo Samsung đều nối ADB bình thường.\n"
+                   "(Bo không hiện ở đây = Windows KHÔNG thấy trên USB: đang tắt / kẹt logo / khởi động lại liên tục.)"
+                   if not bad else "\n".join(f"• {x.get('serial') or '?'}: {x.get('why')}" for x in bad[:20]))
+            self.r.after(0, lambda: self.mb.showinfo("🔎 Dò bo mất tích", msg))
+
+        threading.Thread(target=_bg, daemon=True).start()
 
     def _multi_pick(self, cands):
         """18/12 #304: hộp chọn bo cho « Làm nhiều bo »: ô tick từng bo (mặc định tick hết), nhập số lượng N bo đầu,
