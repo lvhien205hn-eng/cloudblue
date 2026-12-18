@@ -122,6 +122,8 @@ app.r = R()
 app.auto_queue = []
 app._update_detail = lambda: None
 PUSHED = []
+ORPH = []
+app._stop_orphan_jobs = lambda serials, rt_dir="": ORPH.append(list(serials)) or 0
 app._push_romtool_report = lambda sr, st, lg, lab="": PUSHED.append((sr, lab))
 msgs = []
 app.say = lambda m: msgs.append(m)
@@ -162,5 +164,7 @@ ck("cb-gen >= 2026121810", int(re.search(r"# cb-gen: (\d+)", CM).group(1)) >= 20
 
 ck("#310: gửi tình trạng từng bo về kho (đang chạy + kết thúc)",
    any(sr == "S1" and lab.startswith("kết thúc") for sr, lab in PUSHED) and any(not lab.startswith("kết thúc") for _, lab in PUSHED))
+ck("#314: trước đợt mới dừng việc ROM Tool cũ trên đúng các bo đã chọn", ORPH and sorted(ORPH[0]) == ["BAD", "S1", "SPOOF"])
+ck("#314: _stop_orphan_jobs gửi .cancel, chờ 90 s rồi tắt, chừa bo đang nạp Odin", all(x in meth("_stop_orphan_jobs") for x in (".cancel", "90", "taskkill", "holder_flash")))
 print("\nOK - 0 loi" if not fails else f"\nXX - {fails} loi")
 raise SystemExit(1 if fails else 0)
