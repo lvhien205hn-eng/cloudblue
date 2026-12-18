@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121817
+# cb-gen: 2026121818
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -3211,6 +3211,10 @@ class App:
         except Exception as e:
             self.say("⚠ Không tự cập nhật được ROM Tool: %s" % e)
         self._free_stuck_holder_once(rt_dir, "")
+        try:
+            self._stop_orphan_jobs(list(m["pending"]), rt_dir)        # #314: dừng việc cũ trên chính các bo này
+        except Exception as e:
+            self.say(f"⚠ Kiểm việc ROM Tool cũ lỗi: {e}")
         last_line = ""
         hold = {"t": 0.0, "sr": ""}
         freeing = {"t": time.time(), "on": False}
@@ -3283,6 +3287,47 @@ class App:
             self.set_progress(f"🚀 Nhiều bo xong: {len(m['done'])} ✅ · {len(m['fail'])} ✗", OK if not m["fail"] else WARN)
             self.multi = None
             self.r.after(0, self._update_detail)
+
+    def _stop_orphan_jobs(self, serials, rt_dir=""):
+        """18/12 #314: việc ROM Tool CŨ (lần mở công cụ trước) còn chạy trên chính các bo sắp làm → gửi huỷ, quá 90 giây
+        thì tắt (trừ bo đang thật sự nạp Odin). Tránh việc cũ (bản ROM Tool cũ) giành lượt nạp / làm bo mới báo « đang bận »."""
+        h = {}
+        try:
+            h = romtool_lock_holder(rt_dir) if rt_dir else {}
+        except Exception:
+            h = {}
+        alive = {}
+        for sr in serials or []:
+            safe = re.sub(r"[^A-Za-z0-9._-]", "_", str(sr)) or "dev"
+            sp = os.path.join(LOGS, f"autoroot-{safe}.json")
+            st = load_json_dict(sp)
+            try:
+                pid = int(st.get("pid") or 0)
+            except (TypeError, ValueError):
+                pid = 0
+            if not st or st.get("done") or pid <= 0 or not _win_pid_image(pid).lower().startswith("python"):
+                continue
+            try:
+                with open(sp + ".cancel", "w", encoding="utf-8") as f:
+                    f.write(vn_iso_now() + "\n")
+            except OSError:
+                pass
+            alive[sr] = (pid, st)
+        if not alive:
+            return 0
+        self.say(f"🧹 {len(alive)} việc ROM Tool cũ còn chạy trên các bo đã chọn → gửi huỷ trước khi chạy đợt mới.")
+        t0 = time.time()
+        while alive and time.time() - t0 < 90:
+            time.sleep(3)
+            alive = {k: v for k, v in alive.items() if _win_pid_image(v[0])}
+        for sr, (pid, st) in alive.items():
+            holder_flash = str(st.get("phase") or "") == "flash" and str((h or {}).get("serial") or "") == str(sr)
+            if holder_flash and _odin_running():
+                self.say(f"⚠ [{sr}] việc cũ đang nạp Odin — để nạp xong.")
+                continue
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=30, creationflags=NOWIN)
+            self.say(f"⏹ [{sr}] đã tắt việc ROM Tool cũ (PID {pid}).")
+        return len(alive)
 
     def _free_stuck_holder_once(self, rt_dir, serial):
         """18/12 #299: không xếp hàng cả việc nữa (ROM Tool mới tự chờ lượt nạp Odin) — chỉ gỡ việc cũ đang KẸT
