@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# cb-gen: 2026121801 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
+# cb-gen: 2026121816 — SỐ ĐỜI của file (chỉ tăng). sua-tat-ca / cloudphoned KHÔNG cài file có số đời nhỏ hơn file đang chạy (chống tải nhầm bản cũ lên GitHub).
 # cloudphoned.py — Chương trình nền: đọc đơn từ Supabase (cloud_phones) → gọi phonectl tạo/xoá/gia hạn máy.
 # Cấu hình đọc từ ~/cloudphone.conf (KEY=VALUE), KHÔNG đưa khoá bí mật lên GitHub.
 #   SUPABASE_URL=https://xxxx.supabase.co
@@ -4940,6 +4940,8 @@ def _real_publish_check(d, sr):
         info["gfix"] = dict(_gfix_m)
     elif isinstance(_prev_info_obj.get("gfix"), dict):
         info["gfix"] = dict(_prev_info_obj["gfix"])
+    if isinstance(_prev_info_obj.get("romtool"), dict):        # 18/12 #310: giữ báo cáo ROM Tool do công cụ Cài máy thật gửi (xem từ xa bo kẹt ở đâu)
+        info["romtool"] = dict(_prev_info_obj["romtool"])
     # 18/12 · Gợi ý ROM gốc cần nạp (CHỈ HIỆN, KHÔNG TỰ CHẠY)
     try:
         import realtools as _rt_sf
