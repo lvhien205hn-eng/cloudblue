@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121808
+# cb-gen: 2026121809
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -674,7 +674,7 @@ def _odin_running() -> bool:
     return "odin" in out.lower()
 
 
-def romtool_holder_stuck(holder: dict, st: dict, now: float = None, stuck_s: float = 600) -> tuple:
+def romtool_holder_stuck(holder: dict, st: dict, now: float = None, stuck_s: float = 600, live_serials=None) -> tuple:
     """Việc ROM Tool đang giữ lượt Odin có bị KẸT không (chờ người bấm phím / treo) → (kẹt?, lý do). Hàm thuần — bộ thử gọi thẳng.
     KHÔNG BAO GIỜ coi là kẹt khi đang nạp Odin (flash) / cứu máy (rescue)."""
     now = time.time() if now is None else now
@@ -682,6 +682,16 @@ def romtool_holder_stuck(holder: dict, st: dict, now: float = None, stuck_s: flo
     phase = str(st.get("phase") or "")
     if phase in ("flash", "rescue"):
         return (False, "đang nạp Odin")
+    # 18/12 #298: nạp xong (bước sau nạp) mà serial cũ KHÔNG còn nối ADB — bo ROM giả đã lên lại với serial thật
+    # khác → việc cũ chờ vô ích (bản ROM Tool cũ chờ tới 3 giờ). Cho 25 phút tính từ lúc bắt đầu (đủ nạp + khởi động).
+    if st and phase == "post" and live_serials is not None:
+        hs = str((holder or {}).get("serial") or st.get("serial") or "")
+        try:
+            run_s = now - float(st.get("started") or now)
+        except (TypeError, ValueError):
+            run_s = 0
+        if hs and hs not in set(live_serials) and run_s > 1500:
+            return (True, f"nạp xong nhưng bo {hs} không còn nối ADB {int(run_s // 60)} phút (đã đổi serial)")
     if st:
         if st.get("need_hardware"):
             return (True, "đang chờ bấm phím trên bo (cần phần cứng)")
@@ -1838,8 +1848,8 @@ class App:
             return self._auto_stop(f"✅ {info.get('display') or sr}: xong hết — máy sẵn sàng.")
         if act == "manual":
             return self._auto_stop("Cần bạn làm tay: " + msg)
-        if time.time() - a["t0"] > 3 * 3600:
-            return self._auto_stop("Đã chạy quá 3 giờ — dừng. Xem nhật ký bên dưới.")
+        if time.time() - a["t0"] > 2 * 3600:          # 18/12 #298: 1 bo thường ~1 giờ — quá 2 giờ là kẹt
+            return self._auto_stop("Đã chạy quá 2 giờ — dừng. Xem nhật ký / bấm 📸 Xem màn hình bo.")
         if act == "wait":
             if a["last"] != act:
                 self.say("⏳ " + msg)
@@ -2577,6 +2587,7 @@ class App:
                     "--status",
                     status_path,
                 ]
+                cmd += ["--max-wait-s", "3600"]           # 18/12 #298: chờ điều kiện tối đa 1 giờ (trước 3 giờ)
                 if rt_model:
                     cmd += ["--model", rt_model, "--csc", rt_csc or "XXV"]
                 rr = (self.c.get("ROM_REPO") or "").strip()
@@ -2759,7 +2770,7 @@ class App:
 
         self._run_op(_job)
 
-    def _wait_romtool_turn(self, rt_dir, serial, cancel_path, max_wait_s=3 * 3600) -> bool:
+    def _wait_romtool_turn(self, rt_dir, serial, cancel_path, max_wait_s=2 * 3600) -> bool:
         """18/12 (#289): Odin chỉ nạp 1 máy mỗi lượt. Có bo khác đang giữ lượt → tự XẾP HÀNG chờ;
         việc cũ bị KẸT (chờ bấm phím / treo, KHÔNG đang nạp Odin) → tự gửi huỷ, quá 90 giây chưa dừng thì tắt hẳn."""
         t0 = time.time()
@@ -2778,7 +2789,7 @@ class App:
             safe_h = re.sub(r"[^A-Za-z0-9._-]", "_", hs) or "dev"
             h_status = os.path.join(LOGS, f"autoroot-{safe_h}.json")
             st = load_json_dict(h_status)
-            stuck, why = romtool_holder_stuck(h, st)
+            stuck, why = romtool_holder_stuck(h, st, live_serials=set(self.devices.keys()))
             if stuck:
                 self._free_romtool_holder(h, h_status, why)
                 continue
