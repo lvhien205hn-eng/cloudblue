@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121822
+# cb-gen: 2026121823
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -2564,6 +2564,66 @@ class App:
         top_win.wait_window(dlg)
         return chosen["val"]
 
+    def _ask_stock_source(self, serial: str, info: dict):
+        """#333: hỏi PRODUCT NAME + nguồn ROM gốc (file/thư mục hoặc FUS) — tách khỏi act_stock_restore."""
+        from tkinter import filedialog, simpledialog
+        pn = simpledialog.askstring(
+            "PRODUCT NAME ở Download Mode (khuyến nghị)",
+            f"Nhập dòng PRODUCT NAME đọc ở màn hình Download Mode của bo {serial}\n"
+            "(ví dụ SM-G965F / SM-G960F / SM-N960F / SM-G965N).\n"
+            "Để trống nếu muốn dùng nhận diện theo board phần cứng:",
+            parent=self.r,
+        )
+        if pn is None:
+            return None, None, None, None, None
+        pn = pn.strip()
+        sugg_in = dict(info)
+        if pn:
+            sugg_in["product_name"] = pn
+        sugg = suggest_stock_firmware(sugg_in)
+
+        # Chọn nguồn ROM gốc: file chủ shop gửi (.zip hoặc thư mục) hay tải FUS chính hãng
+        use_file = self.mb.askyesnocancel(
+            "Nguồn gói ROM gốc chính hãng",
+            f"Gợi ý cho bo {serial}:\n"
+            f"• Model: {sugg.get('model') or '?'}\n"
+            f"• CSC: {sugg.get('csc_goi_y')}\n"
+            f"• Android tối đa: {sugg.get('android_max') or '?'}\n\n"
+            f"⚠ {sugg.get('canh_bao')}\n\n"
+            "• Bấm « Có » để CHỌN FILE .zip / thư mục ROM gốc chủ shop đã tải.\n"
+            "• Bấm « Không » để TẢI TRỰC TIẾP từ Samsung FUS (fus.py).\n"
+            "• Bấm « Huỷ » để dừng.",
+        )
+        if use_file is None:
+            return None, None, None, None, None
+        rom_path = ""
+        download_fus = False
+        imei_val = ""
+        if use_file:
+            rom_path = filedialog.askopenfilename(
+                title="Chọn gói .zip ROM gốc Samsung (hoặc Cancel để chọn thư mục 4 tệp BL/AP/CP/CSC)",
+                filetypes=[("ROM gốc Samsung ZIP", "*.zip"), ("Tất cả tệp", "*.*")],
+            ) or ""
+            if not rom_path:
+                rom_path = filedialog.askdirectory(title="Chọn thư mục chứa đủ 4 tệp BL_/AP_/CP_/CSC_") or ""
+            if not rom_path:
+                return None, None, None, None, None
+            pre_chk = verify_stock_package(rom_path, expected_model=sugg.get("model") or "", check_md5=False)
+            if not pre_chk.get("ok"):
+                self.mb.showerror(STOCK_REJECT_MSG, pre_chk.get("msg") or STOCK_REJECT_MSG)
+                return None, None, None, None, None
+        else:
+            download_fus = True
+            imei_in = simpledialog.askstring(
+                "IMEI máy để tải FUS (tuỳ chọn)",
+                "Nhập IMEI thật (tem trên bo) để tải FUS chính hãng, hoặc để trống để đọc qua ADB:",
+                parent=self.r,
+            )
+            if imei_in is None:
+                return None, None, None, None, None
+            imei_val = imei_in.strip()
+        return pn, sugg, rom_path, download_fus, imei_val
+
     def act_stock_restore(self):
         from tkinter import filedialog, simpledialog
         info = self.devices.get(self.selected_serial) if self.selected_serial else None
@@ -2597,30 +2657,28 @@ class App:
         if mode == "cancel":
             return
         allow_box = False                                   # #328: chủ shop chọn nạp 4 tệp ROM gốc thật cho bo Box
+        box_kho = ""
         if mode != "root_magisk" and is_box_spoofed(info):
-            # #324: bo Box P30 KHÔNG màn hình — ROM gốc sạch xoá data, ADB tắt, kẹt màn cài đặt ban đầu → mất bo.
-            if not self.mb.askyesno(
-                "Bo Box P30 — dùng ROM gốc + Root",
-                f"Bo {info['display']} ({serial}) nằm trong Box P30, KHÔNG có màn hình.\n\n"
-                "« ROM gốc sạch / chỉ lên web » sẽ xoá sạch và TẮT ADB → không điều khiển được bo nữa.\n\n"
-                "Gói « ROM gốc + Root Magisk » LÀ ROM gốc đầy đủ (AP/CP/CSC gốc, chỉ boot có root) và tự bật ADB.\n\n"
-                "Chuyển sang « ROM gốc + Root Magisk » cho bo này?\n\n"
-                "(Bấm « No » nếu muốn nạp ĐÚNG 4 tệp ROM gốc đã tải — KHÔNG root.)",
-            ):
-                # #328: chủ shop muốn nạp đúng 4 tệp ROM gốc tải về (BL/AP/CP/CSC, không Magisk) → hỏi lại cho chắc
-                if not self.mb.askyesno(
-                    "Nạp 4 tệp ROM gốc (KHÔNG root) cho bo Box?",
-                    f"Nạp ĐÚNG 4 tệp ROM gốc chính hãng (BL + AP + CP + CSC, KHÔNG Magisk) cho bo {info['display']} ({serial})?\n\n"
-                    "⚠ Bo trong Box P30 không có màn hình: ROM gốc sạch sẽ XOÁ SẠCH và TẮT ADB → công cụ KHÔNG điều khiển "
-                    "được bo này nữa (không cài CloudBlue Home, không lên web, không root tiếp được).\n"
-                    "• Nếu bo khởi động được ROM gốc: bấm 🔎 Dò bo mất tích sẽ thấy bo ở dạng « ADB tắt ».\n"
-                    "• Nếu không thấy gì trên USB: bo không chạy được ROM gốc.\n\n"
-                    "Chỉ nên làm với 1 bo để THỬ. Tiếp tục?",
-                ):
+            # #333: bo Box P30 — « Nạp ROM gốc » là nạp ĐÚNG 4 tệp ROM gốc trong kho (BL/AP/CP/CSC), KHÔNG Magisk,
+            # không hỏi chuyển sang Root nữa. Root làm SAU bằng nút 🔓 Root + Magisk.
+            tgt_model = box_target_model(info) or "SM-G965F"
+            box_kho = os.path.join(self._rom_repo(), tgt_model) if self._rom_repo() else ""
+            if not (box_kho and os.path.isdir(box_kho)):
+                box_kho = filedialog.askdirectory(title=f"Chọn thư mục 4 tệp ROM gốc {tgt_model} (BL_/AP_/CP_/CSC_)") or ""
+                if not box_kho:
                     return
-                allow_box = True
-            else:
-                mode = "root_magisk"
+            if not self.mb.askyesno(
+                "Nạp ROM gốc (KHÔNG Magisk)",
+                f"Nạp ĐÚNG 4 tệp ROM gốc chính hãng {tgt_model} cho bo {info['display']} ({serial}):\n"
+                f"   BL + AP gốc + CP + CSC trong {box_kho}\n"
+                "   (CSC không hợp bảng phân vùng của bo thì tự dùng HOME_CSC).\n\n"
+                "• KHÔNG nạp Magisk. Muốn root: chờ bo lên lại rồi bấm 🔓 Root + Magisk.\n"
+                "• ⚠ Bo trong Box P30 không có màn hình: ROM gốc xoá sạch và có thể TẮT ADB — nếu sau 10 phút bảng không "
+                "thấy bo, bấm 🔎 Dò bo mất tích (thấy « ADB tắt » = bo đã chạy ROM gốc).\n\n"
+                "Nạp ngay?",
+            ):
+                return
+            allow_box = True
 
         if mode == "root_magisk":
             if info.get("bootloader_locked"):
@@ -2646,62 +2704,14 @@ class App:
             self.mb.showerror("Thiếu realtools", "Chưa nạp được real_stock_restore_one từ realtools.py.")
             return
 
-        # Cho phép nhập PRODUCT NAME đọc trực tiếp từ màn hình Download Mode (ưu tiên hơn getprop giả)
-        pn = simpledialog.askstring(
-            "PRODUCT NAME ở Download Mode (khuyến nghị)",
-            f"Nhập dòng PRODUCT NAME đọc ở màn hình Download Mode của bo {serial}\n"
-            "(ví dụ SM-G965F / SM-G960F / SM-N960F / SM-G965N).\n"
-            "Để trống nếu muốn dùng nhận diện theo board phần cứng:",
-            parent=self.r,
-        )
-        if pn is None:
-            return
-        pn = pn.strip()
-        sugg_in = dict(info)
-        if pn:
-            sugg_in["product_name"] = pn
-        sugg = suggest_stock_firmware(sugg_in)
-
-        # Chọn nguồn ROM gốc: file chủ shop gửi (.zip hoặc thư mục) hay tải FUS chính hãng
-        use_file = self.mb.askyesnocancel(
-            "Nguồn gói ROM gốc chính hãng",
-            f"Gợi ý cho bo {serial}:\n"
-            f"• Model: {sugg.get('model') or '?'}\n"
-            f"• CSC: {sugg.get('csc_goi_y')}\n"
-            f"• Android tối đa: {sugg.get('android_max') or '?'}\n\n"
-            f"⚠ {sugg.get('canh_bao')}\n\n"
-            "• Bấm « Có » để CHỌN FILE .zip / thư mục ROM gốc chủ shop đã tải.\n"
-            "• Bấm « Không » để TẢI TRỰC TIẾP từ Samsung FUS (fus.py).\n"
-            "• Bấm « Huỷ » để dừng.",
-        )
-        if use_file is None:
-            return
-        rom_path = ""
-        download_fus = False
-        imei_val = ""
-        if use_file:
-            rom_path = filedialog.askopenfilename(
-                title="Chọn gói .zip ROM gốc Samsung (hoặc Cancel để chọn thư mục 4 tệp BL/AP/CP/CSC)",
-                filetypes=[("ROM gốc Samsung ZIP", "*.zip"), ("Tất cả tệp", "*.*")],
-            ) or ""
-            if not rom_path:
-                rom_path = filedialog.askdirectory(title="Chọn thư mục chứa đủ 4 tệp BL_/AP_/CP_/CSC_") or ""
-            if not rom_path:
-                return
-            pre_chk = verify_stock_package(rom_path, expected_model=sugg.get("model") or "", check_md5=False)
-            if not pre_chk.get("ok"):
-                self.mb.showerror(STOCK_REJECT_MSG, pre_chk.get("msg") or STOCK_REJECT_MSG)
-                return
+        if allow_box:                                     # #333: bo Box — dùng thẳng kho, không hỏi thêm
+            pn = box_target_model(info) or "SM-G965F"
+            sugg = suggest_stock_firmware(dict(info, product_name=pn))
+            rom_path, download_fus, imei_val = box_kho, False, ""
         else:
-            download_fus = True
-            imei_in = simpledialog.askstring(
-                "IMEI máy để tải FUS (tuỳ chọn)",
-                "Nhập IMEI thật (tem trên bo) để tải FUS chính hãng, hoặc để trống để đọc qua ADB:",
-                parent=self.r,
-            )
-            if imei_in is None:
+            pn, sugg, rom_path, download_fus, imei_val = self._ask_stock_source(serial, info)
+            if pn is None:
                 return
-            imei_val = imei_in.strip()
 
         require_relock_local = (mode == "game_relock")
         confirm_msg = (
@@ -2713,7 +2723,7 @@ class App:
             "• Sau khi xong sẽ tự cài lại CloudBlue Home, giữ màn thức, bật ADB LAN 5555 và ghi lại info.cert.\n\n"
             "Tiếp tục?"
         )
-        if not self.mb.askyesno("Xác nhận Khôi phục ROM gốc (KHÔNG root)", confirm_msg):
+        if not allow_box and not self.mb.askyesno("Xác nhận Khôi phục ROM gốc (KHÔNG root)", confirm_msg):
             return
 
         def _job():
