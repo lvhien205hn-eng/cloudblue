@@ -557,6 +557,7 @@ def real_stock_restore_api(
     launcher_apk="",
     dry_run=False,
     check_md5=True,
+    online_only=False,
 ):
     """18/12 · Khôi phục ROM gốc + khoá bootloader + thiết lập lại máy thật (TUYỆT ĐỐI KHÔNG ROOT) cho đúng 1 bo RẢNH."""
     if not realtools or not hasattr(realtools, "real_stock_restore_one"):
@@ -669,6 +670,7 @@ def real_stock_restore_api(
         busy_clear_fn=(lambda s: realtools.real_busy_clear(busy_f, s)) if busy_f else None,
         dry_run=dry_run,
         check_md5=check_md5,
+        require_relock=(not bool(online_only)),
     )
 
 
@@ -5458,6 +5460,8 @@ class H(BaseHTTPRequestHandler):
                 if isinstance(b.get("serial"), list) or isinstance(b.get("serials"), list):
                     return self.send_json(400, {"error": "KHÔNG hỗ trợ chạy hàng loạt — mỗi lần chỉ khôi phục đúng 1 bo."})
                 sr_req = str(b.get("serial") or "").strip()
+                online_only_req = bool(b.get("online_only", False))
+                log("admin real-stock-restore mode:", me["uid"], sr_req, "online_only" if online_only_req else "relock")
                 st_c, pl = real_stock_restore_api(
                     sr_req,
                     confirm=bool(b.get("confirm")),
@@ -5467,6 +5471,7 @@ class H(BaseHTTPRequestHandler):
                     csc=str(b.get("csc") or "").strip(),
                     imei=str(b.get("imei") or "").strip(),
                     dry_run=bool(b.get("dry_run")),
+                    online_only=online_only_req,
                 )
                 log("admin real-stock-restore:", me["uid"], sr_req, "status=" + str(st_c), pl.get("status") or pl.get("error") or "")
                 return self.send_json(st_c, pl)

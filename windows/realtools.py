@@ -2585,6 +2585,7 @@ def real_stock_restore_one(
     log=None,
     dry_run: bool = False,
     check_md5: bool = True,
+    require_relock: bool = True,
 ) -> tuple:
     """
     Luồng KHÔI PHỤC ROM GỐC + KHOÁ BOOTLOADER + THIẾT LẬP MÁY THẬT cho ĐÚNG 1 BO ĐANG RẢNH.
@@ -2711,7 +2712,7 @@ def real_stock_restore_one(
             }
 
         relocked = bool((fl_res or {}).get("bootloader_relocked"))
-        if not relocked:
+        if not relocked and require_relock:
             _log(f"[{sr}] ⚠ {STOCK_RELOCK_FAIL_MSG}")
             return 409, {
                 "ok": False,
@@ -2726,6 +2727,9 @@ def real_stock_restore_one(
         if not (fl_res or {}).get("ok"):
             err_fl = (fl_res or {}).get("error") or "Nạp ROM gốc thất bại"
             return 500, {"ok": False, "relocked": relocked, "error": err_fl, "suggestion": suggestion, "verify": chk, "flash": fl_res}
+        online_only_mode = (not relocked) and (not require_relock)
+        if online_only_mode:
+            _log(f"[{sr}] ℹ Chế độ online_only: bootloader chưa khoá — tiếp tục thiết lập máy lên web (game vẫn báo 'chưa xác minh').")
 
         # 5. Thiết lập lại máy thật sạch sau nạp ROM gốc (KHÔNG ROOT: cài CloudBlue Home, giữ màn thức, bật ADB LAN 5555)
         setup_info = {"launcher": False, "stay_on": False, "adb_lan": False}
@@ -2776,11 +2780,36 @@ def real_stock_restore_one(
                 r = sh_fn(cmd, timeout)
                 return str(r[1] if isinstance(r, tuple) else (r or ""))
             cert_res = real_cert_state(_sh_str)
+            if isinstance(cert_res, dict):
+                if online_only_mode:
+                    cert_res["online_only"] = True
+                    cert_res["game_ok"] = False
+                else:
+                    cert_res["online_only"] = False
             if callable(cert_update_fn):
                 try:
                     cert_update_fn(sr, cert_res)
                 except Exception as e:
                     _log(f"[{sr}] ⚠ Không ghi được real_devices.info.cert: {e}")
+
+        if online_only_mode:
+            _log(f"[{sr}] ✅ Đã nạp ROM gốc sạch + thiết lập máy lên web (online_only, chưa khoá bootloader; cert={(cert_res or {}).get('cert') or 'unk'}).")
+            return 200, {
+                "ok": True,
+                "serial": sr,
+                "model": eff_model,
+                "csc": target_csc,
+                "relocked": False,
+                "online_only": True,
+                "game_verified": False,
+                "status": "online_only",
+                "suggestion": suggestion,
+                "verify": chk,
+                "flash": fl_res,
+                "setup": setup_info,
+                "cert": cert_res,
+                "msg": "✅ Đã nạp ROM gốc sạch + máy lên web dùng được — CHƯA khoá bootloader nên game vẫn báo 'chưa xác minh'. Khi cần qua game: ra khoá bootloader (bấm Tăng âm lượng trên bo).",
+            }
 
         _log(f"[{sr}] ✅ Khôi phục ROM gốc + khoá bootloader + thiết lập máy thật hoàn tất (cert={(cert_res or {}).get('cert') or 'unk'}).")
         return 200, {
@@ -2789,6 +2818,8 @@ def real_stock_restore_one(
             "model": eff_model,
             "csc": target_csc,
             "relocked": True,
+            "online_only": False,
+            "game_verified": True,
             "status": "ok",
             "suggestion": suggestion,
             "verify": chk,

@@ -256,12 +256,166 @@ def test_3_real_stock_restore_guards_relock_and_clean_flow():
             cert_update_fn=lambda s, c: cert_saved.append((s, c)),
         )
         assert st_ok == 200 and pl_ok["ok"] is True and pl_ok["relocked"] is True, (st_ok, pl_ok)
+        assert pl_ok["online_only"] is False and pl_ok["game_verified"] is True, pl_ok
         assert installed == ["cblauncher.apk"], installed
         assert lan_called == ["SR_IDLE_1"], lan_called
         assert len(cert_saved) == 1 and cert_saved[0][1]["cert"] == "ok", cert_saved
+        assert cert_saved[0][1].get("online_only") is False, cert_saved
         joined = " ".join(seen_cmds).lower()
         for bad in ("magisk", "shamiko", "playintegrity", "trickystore", "keybox", "reboot_root"):
             assert bad not in joined, f"KHÔNG được chứa {bad} trong luồng ROM gốc: {joined}"
+
+
+def test_3g_online_only_mode_and_default_relock_gate():
+    """(a) require_relock=False + relocked=False + ok=True -> 200 online_only, chạy setup, ghi cert thật (không root/magisk/patch).
+    (b) Mặc định require_relock=True + relocked=False -> vẫn 409."""
+    with tempfile.TemporaryDirectory(prefix="cb-stock-online-") as td:
+        d_ok = os.path.join(td, "ok_rom")
+        _make_stock_dir(d_ok)
+
+        # (b) Mặc định require_relock=True + bootloader_relocked=False (kể cả flash ok=True) -> vẫn 409
+        st_def, pl_def = rt.real_stock_restore_one(
+            "SR_IDLE_2",
+            is_rented_fn=lambda s: False,
+            confirm=True,
+            rom_path=d_ok,
+            product_name="SM-G965F",
+            flash_fn=lambda **kw: {"ok": True, "bootloader_relocked": False},
+        )
+        assert st_def == 409 and pl_def["ok"] is False and pl_def["relocked"] is False, (st_def, pl_def)
+        assert pl_def["status"] == "chưa khoá — chưa qua Integrity", pl_def
+
+        # require_relock=False nhưng nạp ROM lỗi (ok=False) -> vẫn 500
+        st_err, pl_err = rt.real_stock_restore_one(
+            "SR_IDLE_2",
+            is_rented_fn=lambda s: False,
+            confirm=True,
+            rom_path=d_ok,
+            product_name="SM-G965F",
+            require_relock=False,
+            flash_fn=lambda **kw: {"ok": False, "bootloader_relocked": False, "error": "Odin fail"},
+        )
+        assert st_err == 500 and pl_err["ok"] is False and pl_err["relocked"] is False, (st_err, pl_err)
+
+        # (a) require_relock=False + bootloader_relocked=False + ok=True -> 200 online_only, chạy setup & ghi cert thật
+        seen_cmds = []
+        installed = []
+        lan_called = []
+        cert_saved = []
+        called_fn_names = []
+
+        def fake_sh_unlocked(cmd, timeout=30):
+            seen_cmds.append(cmd)
+            if "ro.build.fingerprint" in cmd:
+                return (0, "\n".join([
+                    "ro.build.fingerprint=samsung/star2ltexx/star2lte:10/QP1A.190711.020/G965FXXUHFVG6:user/release-keys",
+                    "ro.build.tags=release-keys",
+                    "ro.boot.verifiedbootstate=orange",
+                    "ro.boot.flash.locked=0",
+                    "ro.product.model=SM-G965F",
+                    "ro.product.brand=samsung",
+                    "ro.product.manufacturer=samsung",
+                    "ro.product.board=exynos9810",
+                    "ro.board.platform=exynos9810",
+                    "ro.hardware=samsungexynos9810",
+                    "ro.bootloader=G965FXXUHFVG6",
+                    "DT_MODEL=Samsung STAR2LTE EUR OPEN rev26",
+                ]))
+            if "ro.boot.em.model" in cmd:
+                return (0, "ro.product.model=SM-G965F\nDT_MODEL=Samsung STAR2LTE EUR OPEN rev26\n")
+            return (0, "Success")
+
+        root_abs = os.path.abspath(ROOT).lower()
+
+        def _profiler(frame, event, arg):
+            if event == "call":
+                fname = os.path.abspath(frame.f_code.co_filename).lower()
+                if fname.startswith(root_abs):
+                    called_fn_names.append(frame.f_code.co_name)
+
+        # Gài bẫy mọi hàm trong realtools có tên chứa magisk/root/patch (trừ hàm đọc kiểm từ chối ROM vá _stock_tar_patched_entries)
+        saved_attrs = {}
+        for attr_name in dir(rt):
+            low = attr_name.lower()
+            if attr_name == "_stock_tar_patched_entries":
+                continue
+            if any(tok in low for tok in ("magisk", "root", "patch")) and callable(getattr(rt, attr_name)):
+                saved_attrs[attr_name] = getattr(rt, attr_name)
+                def _forbid(*a, _nm=attr_name, **kw):
+                    raise AssertionError(f"TUYỆT ĐỐI không được gọi {_nm} trong luồng ROM gốc online_only")
+                setattr(rt, attr_name, _forbid)
+
+        old_prof = sys.getprofile()
+        sys.setprofile(_profiler)
+        try:
+            st_on, pl_on = rt.real_stock_restore_one(
+                "SR_IDLE_2",
+                is_rented_fn=lambda s: False,
+                confirm=True,
+                rom_path=d_ok,
+                launcher_apk="cblauncher.apk",
+                sh_fn=fake_sh_unlocked,
+                install_fn=lambda apk: (installed.append(apk), (0, "Success"))[1],
+                enable_lan_fn=lambda s: (lan_called.append(s), {"ok": True})[1],
+                flash_fn=lambda **kw: {"ok": True, "bootloader_relocked": False, "mode": kw["mode"]},
+                cert_update_fn=lambda s, c: cert_saved.append((s, c)),
+                require_relock=False,
+            )
+        finally:
+            sys.setprofile(old_prof)
+            for attr_name, orig_fn in saved_attrs.items():
+                setattr(rt, attr_name, orig_fn)
+
+        assert st_on == 200, (st_on, pl_on)
+        assert pl_on["ok"] is True, pl_on
+        assert pl_on["online_only"] is True, pl_on
+        assert pl_on["game_verified"] is False, pl_on
+        assert pl_on["relocked"] is False, pl_on
+        assert pl_on["status"] == "online_only", pl_on
+        assert "CHƯA khoá bootloader" in pl_on["msg"] and "chưa xác minh" in pl_on["msg"], pl_on
+        assert installed == ["cblauncher.apk"], installed
+        assert lan_called == ["SR_IDLE_2"], lan_called
+        assert pl_on["setup"]["launcher"] is True and pl_on["setup"]["stay_on"] is True and pl_on["setup"]["adb_lan"] is True, pl_on
+        assert any("set-home-activity" in c for c in seen_cmds), seen_cmds
+        assert any("stay_on_while_plugged_in" in c for c in seen_cmds), seen_cmds
+        assert len(cert_saved) == 1, cert_saved
+        saved_c = cert_saved[0][1]
+        assert saved_c["online_only"] is True and saved_c["game_ok"] is False, saved_c
+        assert saved_c["cert"] == "no", f"KHÔNG được giả mạo cert thành ok khi bootloader chưa khoá: {saved_c}"
+
+        # Xác nhận trong toàn luồng KHÔNG gọi bất kỳ hàm nào tên chứa magisk/root/patch (ngoài hàm đọc kiểm _stock_tar_patched_entries)
+        bad_calls = [
+            fn for fn in called_fn_names
+            if fn != "_stock_tar_patched_entries" and any(tok in fn.lower() for tok in ("magisk", "root", "patch"))
+        ]
+        assert bad_calls == [], f"KHÔNG được gọi hàm chứa magisk/root/patch: {bad_calls}"
+
+        joined = " ".join(seen_cmds).lower()
+        for bad in ("magisk", "shamiko", "playintegrity", "trickystore", "keybox", "reboot_root"):
+            assert bad not in joined, f"KHÔNG được chứa {bad} trong luồng online_only: {joined}"
+
+        # Kiểm tra real_stock_restore_api chuyển tiếp online_only=True -> require_relock=False
+        fns = _load_api_fns("real_stock_restore_api")
+        patched = []
+        st_api, pl_api = fns["real_stock_restore_api"](
+            "SR_BOX_2",
+            confirm=True,
+            rom_path=d_ok,
+            product_name="SM-G965F",
+            online_only=True,
+            is_rented_fn=lambda s: False,
+            dev_get_fn=lambda s: {"id": "dev-2", "serial": s, "info": json.dumps({"box": "Box 2"})},
+            sb_patch_fn=lambda path, body: patched.append((path, body)),
+            sh_fn=fake_sh_unlocked,
+            install_fn=lambda apk: (0, "Success"),
+            enable_lan_fn=lambda s: {"ok": True},
+            flash_fn=lambda **kw: {"ok": True, "bootloader_relocked": False},
+        )
+        assert st_api == 200 and pl_api["ok"] is True and pl_api["online_only"] is True and pl_api["game_verified"] is False, (st_api, pl_api)
+        assert len(patched) == 1, patched
+        saved_info = json.loads(patched[0][1]["info"])
+        assert saved_info["cert"]["online_only"] is True and saved_info["cert"]["game_ok"] is False, saved_info
+        assert saved_info["cert"]["cert"] == "no", saved_info
 
 
 def test_4_api_helpers_and_admin_ui_and_no_web_diff():
