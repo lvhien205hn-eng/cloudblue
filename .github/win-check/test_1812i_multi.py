@@ -75,7 +75,7 @@ with open(os.path.join(rt, "romtool.py"), "w", encoding="utf-8") as f:
     f.write('''import sys, json, time, os
 a = sys.argv; ser = a[a.index("--auto-headless") + 1]; st = a[a.index("--status") + 1]
 mark = os.path.join(os.path.dirname(st), "run-" + ser)
-open(mark, "w").write(str(time.time()))
+(open(mark, "w").write(str(time.time())) if not os.path.exists(mark) else None)
 time.sleep(1.5)
 ok = ser != "BAD"
 json.dump({"serial": ser, "phase": "done" if ok else "err", "step_i": 5 if ok else 2, "msg": "ok" if ok else "loi",
@@ -133,7 +133,7 @@ dt = time.time() - t0
 starts = sorted(float(open(os.path.join(logs, "run-" + s)).read()) for s in ("S1", "BAD", "SPOOF"))
 ck(f"chạy SONG SONG (2 bo đầu bắt đầu cách nhau {starts[1] - starts[0]:.2f}s)", starts[1] - starts[0] < 1.0)
 ck(f"bo thứ 3 chỉ chạy khi có chỗ (song song tối đa 2) — xong cả 3 trong {dt:.1f}s", starts[2] - starts[0] >= 1.0)
-ck("bo lỗi → đèn 🔴 + nháy khe", "LED BAD error" in msgs and "BLINK BAD" in msgs)
+ck("bo lỗi → thử lại 1 lần ở cuối hàng rồi mới báo đèn 🔴 + nháy khe", any("thử lại bo này" in str(m) for m in msgs) and "LED BAD error" in msgs and "BLINK BAD" in msgs)
 ck("bo đổi serial → chuyển dòng kho", app.db.moves == [("SPOOF", "NEWSPOOF")])
 ck("bo root xong xếp hàng làm nốt (serial mới)", sorted(app.auto_queue) == ["NEWSPOOF", "S1"])
 ck("xong thì gỡ trạng thái nhiều bo", app.multi is None)

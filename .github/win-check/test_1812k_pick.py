@@ -41,8 +41,8 @@ def meth(fn):
 
 ck("act_screen dùng self.tk (hết NameError)", "tk = self.tk" in meth("act_screen"))
 ck("act_multi mở hộp chọn bo", "self._multi_pick(cands)" in meth("act_multi"))
-ck("ngừng mở bo mới khi bo nạp xong không lên lại", 'm["pending"] = []' in meth("_multi_finish_one")
-   and "step_i" in meth("_multi_finish_one"))
+ck("#306: bo lỗi bỏ qua, thử lại 1 lần ở cuối hàng (không dừng cả hàng)", 'm["pending"].append(sr)' in meth("_multi_finish_one")
+   and "retried" in meth("_multi_finish_one") and 'm["pending"] = []' not in meth("_multi_finish_one"))
 ck("cb-gen >= 2026121811", int(re.search(r"# cb-gen: (\d+)", CM).group(1)) >= 2026121811)
 
 try:
