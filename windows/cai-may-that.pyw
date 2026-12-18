@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121812
+# cb-gen: 2026121813
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -3025,17 +3025,15 @@ class App:
             if final not in self.auto_queue:
                 self.auto_queue.append(final)
         else:
-            m["fail"].append(final)
             self.say(f"✗ [{sr}] ROM Tool mã {rc} — {HEADLESS_EXIT_VI.get(rc, 'lỗi không rõ')} {txt}")
-            try:
-                post_fail = str(st.get("phase") or "") == "err" and int(st.get("step_i") or 0) >= 3
-            except (TypeError, ValueError):
-                post_fail = False
-            if post_fail and m["pending"]:
-                # 18/12 #304: đã nạp xong mà bo không lên lại → dừng mở bo mới, tránh xoá thêm bo khi chưa rõ lỗi
-                self.say(f"⛔ [{sr}] nạp xong nhưng không lên lại — NGỪNG mở {len(m['pending'])} bo còn chờ để bạn kiểm "
-                         f"(bấm 📸 / cắm màn bo này). Các bo đang chạy vẫn làm tiếp.")
-                m["pending"] = []
+            # 18/12 #306 (chủ shop): bo kẹt / lỗi thì BỎ QUA, làm tiếp bo khác, rồi THỬ LẠI bo đó 1 lần ở cuối hàng
+            retried = m.setdefault("retried", set())
+            if sr not in retried and sr in self.devices and not m.get("stop") and rc not in (3,):
+                retried.add(sr)
+                m["pending"].append(sr)
+                self.say(f"↻ [{sr}] bỏ qua — làm tiếp các bo khác, sẽ thử lại bo này 1 lần ở cuối hàng.")
+                return
+            m["fail"].append(final)
             if st.get("need_hardware"):
                 self.say(f"🔌 [{sr}] Bo này phải có người bấm phím (hoặc bộ điều khiển phím Box P30).")
             self._set_board_led(final, "error")
