@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121410
+# cb-gen: 2026121801
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -74,6 +74,19 @@ from realphone import (  # noqa: E402
     root_supported,
 )
 from realtools import real_busy_clear, real_busy_set  # noqa: E402
+try:
+    from realtools import (  # noqa: E402
+        STOCK_REJECT_MSG,
+        STOCK_RELOCK_FAIL_MSG,
+        real_cert_state,
+        real_stock_restore_one,
+        suggest_stock_firmware,
+        verify_stock_package,
+    )
+except ImportError:
+    STOCK_REJECT_MSG = "ROM không phải bản gốc — từ chối nạp"
+    STOCK_RELOCK_FAIL_MSG = "chưa khoá — chưa qua Integrity"
+    real_cert_state = real_stock_restore_one = suggest_stock_firmware = verify_stock_package = None
 
 try:                                                        # 10/12j · CloudBlue Home mới nhất cho máy thật MỚI (bản realphone cũ chưa có → bỏ qua)
     from realphone import launcher_due, launcher_fetch, launcher_pick  # noqa: E402
@@ -426,9 +439,9 @@ def auto_next_step(info: dict, ck: dict, db_ok: bool = True) -> tuple:
 
 
 def can_enable_actions(dev_info: dict, db_ok: bool, working: bool = False) -> dict:
-    """Tính trạng thái bật/tắt của 4 nút thao tác cho máy đang chọn."""
+    """Tính trạng thái bật/tắt của các nút thao tác cho máy đang chọn."""
     if working or not isinstance(dev_info, dict):
-        return {"root": False, "prep": False, "add": False, "verify": False}
+        return {"root": False, "prep": False, "add": False, "verify": False, "stock_restore": False}
     # Máy đang bận (cloudphoned khởi động lại / thao tác khác) → khoá mọi nút
     usb_ok = dev_info.get("usb_state") == "device" and not dev_info.get("busy")
     db_row = dev_info.get("db") or {}
@@ -447,7 +460,8 @@ def can_enable_actions(dev_info: dict, db_ok: bool, working: bool = False) -> di
     can_prep = usb_ok and db_ok and not is_rented   # 08/12 (Claude): như trên
     can_add = usb_ok and db_ok and not has_db and bool(dev_info.get("model_id"))
     can_verify = usb_ok and bool(dev_info.get("has_baseline")) and not is_rented
-    return {"root": can_root, "prep": can_prep, "add": can_add, "verify": can_verify}
+    can_stock_restore = usb_ok and db_ok and not is_rented
+    return {"root": can_root, "prep": can_prep, "add": can_add, "verify": can_verify, "stock_restore": can_stock_restore}
 
 
 # ---------------------------------------------------------------------------
@@ -600,9 +614,39 @@ class Db:
     def devices_by_serial(self) -> dict:
         rows = self.req(
             "GET",
-            "real_devices?select=id,model_id,label,node,serial,status,phone_id,last_seen,note&order=label",
+            "real_devices?select=id,model_id,label,node,serial,status,phone_id,last_seen,note,info&order=label",
         ) or []
         return {r.get("serial"): r for r in rows if r.get("serial")}
+
+    def update_info_cert(self, dev_id: str, cert_obj: dict, stock_fw: dict = None) -> bool:
+        """Gộp cert_obj (và tuỳ chọn stock_fw) vào real_devices.info, giữ nguyên khoá khác."""
+        q = urllib.parse.quote(str(dev_id or ""), safe="")
+        rows = self.req("GET", f"real_devices?id=eq.{q}&select=info") or []
+        old_inf = rows[0].get("info") if rows and isinstance(rows[0], dict) else None
+        if isinstance(old_inf, str) and old_inf.strip():
+            try:
+                base = json.loads(old_inf)
+                if not isinstance(base, dict):
+                    base = {}
+            except Exception:
+                base = {}
+        elif isinstance(old_inf, dict):
+            base = dict(old_inf)
+        else:
+            base = {}
+        if isinstance(cert_obj, dict):
+            rec = dict(cert_obj)
+            rec["at"] = vn_iso_now()
+            base["cert"] = rec
+        if isinstance(stock_fw, dict):
+            base["stock_fw"] = stock_fw
+        self.req(
+            "PATCH",
+            f"real_devices?id=eq.{q}",
+            {"info": json.dumps(base, ensure_ascii=False)},
+            {"Prefer": "return=minimal"},
+        )
+        return True
 
     def has_model(self, model_id: str) -> bool:
         q = urllib.parse.quote(str(model_id or ""), safe="")
@@ -673,10 +717,21 @@ def _probe_adb(serial: str, state: str, fallback_model: str, skip: bool = False)
     wifi_ssid = ""
     battery = ""
     home_act = ""
+    hw_board = ""
+    dt_model = ""
+    csc = ""
+    em_model = ""
+    bootloader = ""
 
     if state == "device" and not skip:
         script = (
             'echo "CB_MODEL=$(getprop ro.product.model)"; '
+            'echo "CB_EM_MODEL=$(getprop ro.boot.em.model)"; '
+            'echo "CB_BOARD=$(getprop ro.product.board)"; '
+            'echo "CB_PLAT=$(getprop ro.board.platform)"; '
+            'echo "CB_BL=$(getprop ro.boot.bootloader)"; '
+            'echo "CB_CSC=$(getprop ro.csc.sales_code)"; '
+            'echo "CB_DT=$(tr \'\\0\' \' \' </proc/device-tree/model 2>/dev/null)"; '
             'echo "CB_ANDROID=$(getprop ro.build.version.release)"; '
             'echo "CB_OEM=$(getprop sys.oem_unlock_allowed)"; '
             'echo "CB_KNOX=$(getprop ro.boot.warranty_bit)"; '
@@ -706,6 +761,22 @@ def _probe_adb(serial: str, state: str, fallback_model: str, skip: bool = False)
                     val = s.split("=", 1)[1].strip()
                     if val:
                         model_raw = val
+                elif s.startswith("CB_EM_MODEL="):
+                    em_model = s.split("=", 1)[1].strip()
+                elif s.startswith("CB_BOARD="):
+                    val = s.split("=", 1)[1].strip()
+                    if val:
+                        hw_board = val
+                elif s.startswith("CB_PLAT="):
+                    val = s.split("=", 1)[1].strip()
+                    if val and not hw_board:
+                        hw_board = val
+                elif s.startswith("CB_BL="):
+                    bootloader = s.split("=", 1)[1].strip()
+                elif s.startswith("CB_CSC="):
+                    csc = s.split("=", 1)[1].strip()
+                elif s.startswith("CB_DT="):
+                    dt_model = s.split("=", 1)[1].strip()
                 elif s.startswith("CB_ANDROID="):
                     android_ver = s.split("=", 1)[1].strip()
                 elif s.startswith("CB_OEM="):
@@ -729,6 +800,8 @@ def _probe_adb(serial: str, state: str, fallback_model: str, skip: bool = False)
         "model_raw": model_raw, "android": android_ver, "oem_unlock": oem_unlock,
         "warranty_bit": warranty_bit, "has_magisk": has_magisk, "rooted": rooted,
         "wifi_ssid": wifi_ssid, "battery": battery, "home": home_act,
+        "hw_board": hw_board, "dt_model": dt_model, "csc": csc,
+        "em_model": em_model, "bootloader": bootloader,
     }
 
 
@@ -772,6 +845,22 @@ def _compose(serial: str, state: str, a: dict, db_row: dict, baselines: dict, bu
     if (db_row or {}).get("phone_id"):
         kho_text += " (có khách)"
 
+    stock_fw = None
+    stock_fw_text = "—"
+    if callable(suggest_stock_firmware):
+        try:
+            stock_fw = suggest_stock_firmware({
+                "hw_board": a.get("hw_board") or "",
+                "dt_model": a.get("dt_model") or "",
+                "csc": a.get("csc") or "",
+                "em_model": a.get("em_model") or "",
+                "bootloader": a.get("bootloader") or "",
+                "model": cls["model"],
+            })
+            stock_fw_text = stock_fw.get("display") or "—"
+        except Exception:
+            stock_fw = None
+
     return {
         "serial": serial,
         "usb_state": state,
@@ -794,6 +883,13 @@ def _compose(serial: str, state: str, a: dict, db_row: dict, baselines: dict, bu
         "wifi_ssid": wifi_ssid,
         "battery": battery,
         "home": home_act,
+        "hw_board": a.get("hw_board") or "",
+        "dt_model": a.get("dt_model") or "",
+        "csc": a.get("csc") or "",
+        "em_model": a.get("em_model") or "",
+        "bootloader": a.get("bootloader") or "",
+        "stock_fw": stock_fw,
+        "stock_fw_text": stock_fw_text,
         "db": db_row or None,
         "kho_text": kho_text,
         "has_baseline": has_base,
@@ -933,18 +1029,19 @@ class App:
         f_tbl = tk.LabelFrame(r, text=" Điện thoại thật đang nối (USB & Box P30 LAN) ", bg=BG, fg=MUTED, font=("Segoe UI", 10))
         f_tbl.pack(fill="both", expand=True, padx=14, pady=4)
 
-        cols = ("may", "serial", "android", "root_ok", "rooted", "home", "auto", "kho", "baseline")
+        cols = ("may", "serial", "android", "rom_goc", "root_ok", "rooted", "home", "auto", "kho", "baseline")
         self.tv = ttk.Treeview(f_tbl, columns=cols, show="headings", height=7, selectmode="browse")
         col_defs = (
-            ("may", "Máy", 165),
-            ("serial", "Serial", 125),
-            ("android", "Android", 58),
-            ("root_ok", "Root được?", 150),
-            ("rooted", "Đã root / Magisk?", 135),
-            ("home", "Màn chính", 105),
-            ("auto", "Hệ thống tự làm", 300),
-            ("kho", "Trong kho", 125),
-            ("baseline", "Ảnh gốc", 70),
+            ("may", "Máy", 150),
+            ("serial", "Serial", 120),
+            ("android", "Android", 55),
+            ("rom_goc", "ROM gốc cần nạp", 185),
+            ("root_ok", "Root được?", 140),
+            ("rooted", "Đã root / Magisk?", 130),
+            ("home", "Màn chính", 100),
+            ("auto", "Hệ thống tự làm", 260),
+            ("kho", "Trong kho", 120),
+            ("baseline", "Ảnh gốc", 68),
         )
         for cid, title, width in col_defs:
             self.tv.heading(cid, text=title)
@@ -1002,6 +1099,7 @@ class App:
             return b
 
         self.btn_root = mk_btn("🔓 Root + Magisk (ROM Tool)", self.act_root, "#dc2626")
+        self.btn_stock_restore = mk_btn("♻ Khôi phục ROM gốc (KHÔNG root)", self.act_stock_restore, "#059669")
         self.btn_prep = mk_btn("🧰 Chuẩn bị máy", self.act_prep, BLUE)
         self.btn_add = mk_btn("➕ Thêm vào kho", self.act_add, "#0ea5e9")
         self.btn_verify = mk_btn("✅ Kiểm & Sẵn sàng", self.act_verify, OK)
@@ -1016,6 +1114,7 @@ class App:
             return b
         self.btn_auto = mk2("🛠 Tự làm hết việc còn thiếu", self.act_auto, "#16a34a")
         self.btn_pif = mk2("🛡 Ẩn root & Play Integrity", self.act_integrity, "#2563eb")
+        mk2("💿 ROM gốc cần nạp", self.act_stock_suggest, "#0f766e")
         mk2("🌐 Mở trang tải ROM", self.act_rom_page, "#7c3aed")
         mk2("📥 Nhập ROM đã tải", self.act_rom_import, "#0891b2")
         mk2("📂 Mở kho ROM", self.act_rom_dir, "#475569")
@@ -1300,6 +1399,7 @@ class App:
                     info["display"],
                     sr,
                     info["android"],
+                    info.get("stock_fw_text") or "—",
                     info["root_status"],
                     info["rooted_text"],
                     home_text(info),
@@ -1365,6 +1465,8 @@ class App:
 
     def _set_buttons(self, st: dict):
         self.btn_root.config(state="normal" if st["root"] else "disabled")
+        if hasattr(self, "btn_stock_restore"):
+            self.btn_stock_restore.config(state="normal" if st.get("stock_restore") else "disabled")
         self.btn_prep.config(state="normal" if st["prep"] else "disabled")
         self.btn_add.config(state="normal" if st["add"] else "disabled")
         self.btn_verify.config(state="normal" if st["verify"] else "disabled")
@@ -1433,6 +1535,198 @@ class App:
                 self.set_progress(res.get("msg", ""), OK if res.get("ok") else BAD)
             finally:
                 real_busy_clear(BUSY_F, serial)
+
+        self._run_op(_job)
+
+    # ---- 18/12 · CHỈ HIỆN: ROM gốc cần nạp (suggest_stock_firmware) ----
+    def act_stock_suggest(self):
+        info = self.devices.get(self.selected_serial) if self.selected_serial else None
+        if not info:
+            self.mb.showinfo("Chưa chọn máy", "Chọn 1 bo trong bảng trước để xem gợi ý ROM gốc cần nạp (chỉ hiện, không tự chạy).")
+            return
+        if not callable(suggest_stock_firmware):
+            self.mb.showwarning("Thiếu realtools", "Chưa nạp được suggest_stock_firmware từ realtools.py.")
+            return
+        sugg = info.get("stock_fw") or suggest_stock_firmware(info)
+        srcs = "\n  • ".join(sugg.get("nguon_tai") or [])
+        body = (
+            f"Bo: {info['display']} ({info['serial']})\n"
+            f"Board phần cứng: {sugg.get('board') or '(chưa rõ)'}\n"
+            f"Nguồn nhận diện: {sugg.get('source') or '?'}\n\n"
+            f"• Model ROM gốc cần nạp: {sugg.get('model') or '(chưa rõ — xem PRODUCT NAME ở Download Mode)'}\n"
+            f"• CSC gợi ý: {sugg.get('csc_goi_y') or 'XXV'} (dự phòng: {', '.join(sugg.get('csc_alt') or [])})\n"
+            f"• Android tối đa chính hãng: {sugg.get('android_max') or '?'}\n\n"
+            f"Nguồn tải chính thức:\n  • {srcs}\n\n"
+            f"⚠ CẢNH BÁO:\n{sugg.get('canh_bao') or ''}\n\n"
+            "(Chỉ hiển thị thông tin gợi ý — không tự tải / không tự nạp.)"
+        )
+        self.mb.showinfo("💿 ROM gốc cần nạp", body)
+
+    # ---- 18/12 · Chế độ Khôi phục ROM gốc (1 bo RẢNH, KHOÁ BOOTLOADER, TUYỆT ĐỐI KHÔNG ROOT) ----
+    def act_stock_restore(self):
+        from tkinter import filedialog, simpledialog
+        info = self.devices.get(self.selected_serial) if self.selected_serial else None
+        if not info:
+            self.mb.showinfo("Chưa chọn máy", "Chọn đúng 1 bo đang RẢNH trong bảng trước.")
+            return
+        db_row = info.get("db") or {}
+        if db_row.get("phone_id") or db_row.get("status") == "rented":
+            self.mb.showerror("Bo đang có khách thuê", f"Bo {info['serial']} đang có khách thuê — TỪ CHỐI Khôi phục ROM gốc.")
+            return
+        if not callable(real_stock_restore_one):
+            self.mb.showerror("Thiếu realtools", "Chưa nạp được real_stock_restore_one từ realtools.py.")
+            return
+        rt_dir = find_romtool_dir(self.c)
+        if not rt_dir:
+            self.mb.showerror(
+                "Thiếu ROM Tool",
+                "Không tìm thấy romtool.py trong ROMTOOL_DIR hoặc thư mục mặc định:\n" + "\n".join(ROMTOOL_CANDIDATES),
+            )
+            return
+        self.romtool_dir = rt_dir
+
+        serial = info["serial"]
+        if (info.get("via") or "usb") == "lan":
+            self.mb.showwarning(
+                "Cần cáp USB để nạp Odin",
+                f"Bo {info['display']} ({serial}) đang nối qua LAN Box P30.\n\n"
+                "Nạp ROM gốc qua Odin bắt buộc dùng cáp USB trực tiếp (Download Mode).",
+            )
+            return
+
+        # Cho phép nhập PRODUCT NAME đọc trực tiếp từ màn hình Download Mode (ưu tiên hơn getprop giả)
+        pn = simpledialog.askstring(
+            "PRODUCT NAME ở Download Mode (khuyến nghị)",
+            f"Nhập dòng PRODUCT NAME đọc ở màn hình Download Mode của bo {serial}\n"
+            "(ví dụ SM-G965F / SM-G960F / SM-N960F / SM-G965N).\n"
+            "Để trống nếu muốn dùng nhận diện theo board phần cứng:",
+            parent=self.r,
+        )
+        if pn is None:
+            return
+        pn = pn.strip()
+        sugg_in = dict(info)
+        if pn:
+            sugg_in["product_name"] = pn
+        sugg = suggest_stock_firmware(sugg_in)
+
+        # Chọn nguồn ROM gốc: file chủ shop gửi (.zip hoặc thư mục) hay tải FUS chính hãng
+        use_file = self.mb.askyesnocancel(
+            "Nguồn gói ROM gốc chính hãng",
+            f"Gợi ý cho bo {serial}:\n"
+            f"• Model: {sugg.get('model') or '?'}\n"
+            f"• CSC: {sugg.get('csc_goi_y')}\n"
+            f"• Android tối đa: {sugg.get('android_max') or '?'}\n\n"
+            f"⚠ {sugg.get('canh_bao')}\n\n"
+            "• Bấm « Có » để CHỌN FILE .zip / thư mục ROM gốc chủ shop đã tải.\n"
+            "• Bấm « Không » để TẢI TRỰC TIẾP từ Samsung FUS (fus.py).\n"
+            "• Bấm « Huỷ » để dừng.",
+        )
+        if use_file is None:
+            return
+        rom_path = ""
+        download_fus = False
+        imei_val = ""
+        if use_file:
+            rom_path = filedialog.askopenfilename(
+                title="Chọn gói .zip ROM gốc Samsung (hoặc Cancel để chọn thư mục 4 tệp BL/AP/CP/CSC)",
+                filetypes=[("ROM gốc Samsung ZIP", "*.zip"), ("Tất cả tệp", "*.*")],
+            ) or ""
+            if not rom_path:
+                rom_path = filedialog.askdirectory(title="Chọn thư mục chứa đủ 4 tệp BL_/AP_/CP_/CSC_") or ""
+            if not rom_path:
+                return
+            pre_chk = verify_stock_package(rom_path, expected_model=sugg.get("model") or "", check_md5=False)
+            if not pre_chk.get("ok"):
+                self.mb.showerror(STOCK_REJECT_MSG, pre_chk.get("msg") or STOCK_REJECT_MSG)
+                return
+        else:
+            download_fus = True
+            imei_in = simpledialog.askstring(
+                "IMEI máy để tải FUS (tuỳ chọn)",
+                "Nhập IMEI thật (tem trên bo) để tải FUS chính hãng, hoặc để trống để đọc qua ADB:",
+                parent=self.r,
+            )
+            if imei_in is None:
+                return
+            imei_val = imei_in.strip()
+
+        confirm_msg = (
+            f"XÁC NHẬN KHÔI PHỤC ROM GỐC cho ĐÚNG 1 BO RẢNH: {info['display']} ({serial})?\n\n"
+            f"• Model: {sugg.get('model') or '?'} · CSC: {sugg.get('csc_goi_y')}\n"
+            f"• Nguồn ROM: {rom_path if rom_path else 'Tải chính hãng Samsung FUS'}\n"
+            "• CHỈ nạp ROM gốc chính hãng 4 tệp (BL/AP/CP/CSC) — TUYỆT ĐỐI KHÔNG ROOT / KHÔNG Magisk / KHÔNG PIF.\n"
+            "• BẮT BUỘC KHOÁ LẠI BOOTLOADER (OEM lock) sau nạp để qua Play Integrity.\n"
+            "• Sau khi xong sẽ tự cài lại CloudBlue Home, giữ màn thức, bật ADB LAN 5555 và ghi lại info.cert.\n\n"
+            "Tiếp tục?"
+        )
+        if not self.mb.askyesno("Xác nhận Khôi phục ROM gốc (KHÔNG root)", confirm_msg):
+            return
+
+        def _job():
+            self.say(f"♻ Bắt đầu Khôi phục ROM gốc (KHÔNG root) cho 1 bo rảnh: {serial}…")
+            self.set_progress(f"♻ [{serial}] Đang khôi phục ROM gốc + khoá bootloader…", WARN)
+
+            def _is_rented(s):
+                if self.db.ok():
+                    try:
+                        m = self.db.devices_by_serial()
+                        row = m.get(s) or {}
+                        return bool(row.get("phone_id") or row.get("status") == "rented")
+                    except Exception:
+                        pass
+                return bool(db_row.get("phone_id") or db_row.get("status") == "rented")
+
+            def _enable_lan(s):
+                if reallan is not None and hasattr(reallan, "enable_phone_lan_adb"):
+                    return reallan.enable_phone_lan_adb(s, home=B, port=5555)
+                rc_l, _ = adb_run(["-s", s, "tcpip", "5555"], timeout=15)
+                return {"ok": rc_l == 0}
+
+            def _cert_save(s, cert_obj):
+                if self.db.ok() and db_row.get("id"):
+                    self.db.update_info_cert(db_row["id"], cert_obj, stock_fw=sugg)
+
+            st_code, res = real_stock_restore_one(
+                serial,
+                is_rented_fn=_is_rented,
+                confirm=True,
+                rom_path=rom_path,
+                download_fus=download_fus,
+                product_name=pn,
+                csc=sugg.get("csc_goi_y") or "XXV",
+                imei=imei_val,
+                romtool_dir=rt_dir,
+                repo_dir=self._rom_repo(),
+                launcher_apk=launcher_apk() or "",
+                sh_fn=make_sh(serial),
+                install_fn=make_install(serial),
+                adb_fn=lambda args, t=20: adb_run(["-s", serial] + list(args), timeout=t),
+                enable_lan_fn=_enable_lan,
+                cert_update_fn=_cert_save,
+                busy_set_fn=lambda s, w: real_busy_set(BUSY_F, s, w, ttl=4 * 3600),
+                busy_clear_fn=lambda s: real_busy_clear(BUSY_F, s),
+                log=self.say,
+            )
+
+            # Nếu nạp + relock thành công, chạy thêm bước chuẩn bị chuẩn của cai-may-that (KHÔNG root)
+            if st_code == 200 and res.get("ok"):
+                try:
+                    dev = Dev(make_sh(serial), make_install(serial), model=res.get("model") or info["model"], log=lambda m: self.say(f"   {m}"))
+                    prep_res = dev.prep(launcher_apk=launcher_apk())
+                    snap = prep_res.get("baseline") if isinstance(prep_res, dict) else None
+                    if isinstance(snap, dict) and str(snap.get("model") or "").strip():
+                        merge_baseline_atomic(BASELINE_F, serial, snap, model=res.get("model") or snap.get("model"))
+                except Exception as e:
+                    self.say(f"⚠ [{serial}] Đã nạp ROM gốc & relock nhưng bước prep bổ sung gặp lỗi nhỏ: {e}")
+                self.say(f"✅ [{serial}] {res.get('msg')}")
+                self.set_progress(f"✅ [{serial}] Khôi phục ROM gốc + khoá bootloader xong", OK)
+                self.r.after(0, lambda: self.mb.showinfo("Khôi phục ROM gốc xong", res.get("msg") or "Hoàn tất."))
+            else:
+                err_m = res.get("msg") or res.get("error") or "Khôi phục ROM gốc chưa xong."
+                self.say(f"✗ [{serial}] {err_m}")
+                self.set_progress(f"✗ [{serial}] {err_m}", BAD)
+                self.r.after(0, lambda m=err_m: self.mb.showerror("Khôi phục ROM gốc dừng lại", m))
 
         self._run_op(_job)
 
