@@ -43,10 +43,11 @@ def top_func_src(text, fn_name):
     return ""
 
 
+import re as _re0
 CM = src("windows/cai-may-that.pyw")
 
 # cb-gen bump
-ck("cb-gen = 2026121804", "# cb-gen: 2026121804" in CM)
+ck("cb-gen >= 2026121804", int((_re0.search(r"# cb-gen: (\d+)", CM) or [0, "0"])[1]) >= 2026121804)
 
 # Nạp 3 hàm độc lập vào một môi trường giả (không import cả file .pyw)
 import datetime as _dt

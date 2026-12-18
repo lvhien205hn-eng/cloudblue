@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121804
+# cb-gen: 2026121805
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -558,6 +558,119 @@ def auto_next_step(info: dict, ck: dict, db_ok: bool = True) -> tuple:
     if db and db.get("status") not in ("ready", "rented") and not db.get("phone_id"):
         return ("verify", "Kiểm lần cuối → chuyển ✅ Sẵn sàng cho thuê")
     return ("done", "Máy đủ hết — không còn việc gì")
+
+
+# ---------------------------------------------------------------------------
+# 18/12 (#289/#290): bo Box ROM giả tự A→Z + hàng đợi Odin (1 máy mỗi lượt)
+# ---------------------------------------------------------------------------
+_BOX_HUMAN_CODES = ("locked", "rom", "vaultkeeper", "no_adb", "odin")
+
+
+def box_target_model(info: dict) -> str:
+    """Mã máy THẬT cần nạp ROM gốc (theo bo mạch, không theo tên ROM giả) — '' nếu chưa rõ."""
+    sf = (info or {}).get("stock_fw") if isinstance(info, dict) else None
+    m = str((sf or {}).get("model") or "").strip().upper()
+    return m if m.startswith("SM-") else ""
+
+
+def is_box_spoofed(info: dict) -> bool:
+    """Bo Box P30 chạy ROM giả: tên máy ADB khác mã máy thật đọc từ bo mạch (VD 'Armor Pad 3 Pro' trên bo SM-G965F)."""
+    if not isinstance(info, dict):
+        return False
+    tm = box_target_model(info)
+    if not tm:
+        return False
+    if info.get("spoofed_rom"):
+        return True
+    adb_m = re.sub(r"[^A-Z0-9]", "", str(info.get("model") or "").upper())
+    return not adb_m.startswith(re.sub(r"[^A-Z0-9]", "", tm))
+
+
+def box_auto_next(info: dict, rom_ok) -> tuple:
+    """#290: việc kế tiếp cho bo ROM giả CHƯA root → (hành động, lời nhắn) hoặc None (đi luồng thường).
+    rom (chưa có ROM gốc trong kho → tìm trong Tải về / mở trang tải) · root (nạp ROM gốc + Root A→Z) · manual."""
+    if not isinstance(info, dict) or info.get("rooted") or not is_box_spoofed(info):
+        return None
+    if info.get("usb_state") != "device":
+        return None
+    tm = box_target_model(info)
+    csc = str((info.get("stock_fw") or {}).get("csc_goi_y") or "XXV").strip().upper() or "XXV"
+    db = info.get("db") or {}
+    if db.get("phone_id") or db.get("status") == "rented":
+        return ("manual", "Bo đang có khách thuê — chờ khách trả máy rồi bấm lại.")
+    if (info.get("via") or "usb") == "lan":
+        return ("manual", "Bo đang nối LAN — bấm ĐÚP nút nguồn Box P30 để về USB rồi bấm lại (Odin chỉ nạp qua USB).")
+    if not rom_ok:
+        return ("rom", f"Tìm ROM gốc {tm} · CSC {csc} trong Tải về → tự nhập kho (chưa có thì mở trang tải cho bạn)")
+    return ("root", f"Nạp ROM gốc {tm} · CSC {csc} + Root Magisk tự động A→Z (không cần màn/phím, 20–60 phút)")
+
+
+def romtool_lock_holder(rt_dir: str) -> dict:
+    """Đọc <ROM Tool>/logs/auto-any.lock → {pid, serial, t} nếu tiến trình giữ khoá còn sống, ngược lại {}."""
+    if not rt_dir:
+        return {}
+    h = load_json_dict(os.path.join(rt_dir, "logs", "auto-any.lock"))
+    pid = h.get("pid")
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0 or not _win_pid_image(pid):
+        return {}
+    return h
+
+
+def _win_pid_image(pid: int) -> str:
+    """Tên tiến trình của PID ('' nếu đã chết)."""
+    try:
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {int(pid)}", "/FO", "CSV", "/NH"],
+                             capture_output=True, text=True, timeout=15, creationflags=NOWIN).stdout or ""
+    except Exception:
+        return "?"                       # không kiểm được → coi như còn sống (an toàn)
+    for ln in out.splitlines():
+        parts = [x.strip('"') for x in ln.split('","')]
+        if len(parts) >= 2 and parts[1].strip('"') == str(int(pid)):
+            return parts[0].strip('"')
+    return ""
+
+
+def _odin_running() -> bool:
+    try:
+        out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True,
+                             timeout=15, creationflags=NOWIN).stdout or ""
+    except Exception:
+        return True
+    return "odin" in out.lower()
+
+
+def romtool_holder_stuck(holder: dict, st: dict, now: float = None, stuck_s: float = 600) -> tuple:
+    """Việc ROM Tool đang giữ lượt Odin có bị KẸT không (chờ người bấm phím / treo) → (kẹt?, lý do). Hàm thuần — bộ thử gọi thẳng.
+    KHÔNG BAO GIỜ coi là kẹt khi đang nạp Odin (flash) / cứu máy (rescue)."""
+    now = time.time() if now is None else now
+    st = st if isinstance(st, dict) else {}
+    phase = str(st.get("phase") or "")
+    if phase in ("flash", "rescue"):
+        return (False, "đang nạp Odin")
+    if st:
+        if st.get("need_hardware"):
+            return (True, "đang chờ bấm phím trên bo (cần phần cứng)")
+        try:
+            age_t = now - float(st.get("t") or 0)
+        except (TypeError, ValueError):
+            age_t = 0
+        if age_t > stuck_s:
+            return (True, f"không cập nhật trạng thái {int(age_t // 60)} phút (treo)")
+        codes = [str((b or {}).get("code") or "") for b in (st.get("blockers") or []) if isinstance(b, dict)]
+        try:
+            run_s = now - float(st.get("started") or now)
+        except (TypeError, ValueError):
+            run_s = 0
+        if phase == "wait" and codes and all(c in _BOX_HUMAN_CODES for c in codes) and run_s > stuck_s:
+            return (True, f"chờ người làm tay {int(run_s // 60)} phút ({', '.join(codes)})")
+        return (False, phase or "đang chạy")
+    try:
+        lock_age = now - float((holder or {}).get("t") or now)
+    except (TypeError, ValueError):
+        lock_age = 0
+    if lock_age > 3 * stuck_s:
+        return (True, f"không có tệp trạng thái, giữ lượt {int(lock_age // 60)} phút")
+    return (False, "đang chạy")
 
 
 def can_enable_actions(dev_info: dict, db_ok: bool, working: bool = False) -> dict:
@@ -1413,6 +1526,8 @@ class App:
 
     def _sel_model(self) -> str:
         info = self.devices.get(self.selected_serial) if self.selected_serial else None
+        if is_box_spoofed(info or {}):          # 18/12 #290: bo ROM giả → ROM theo mã máy thật của bo mạch
+            return box_target_model(info)
         return (info or {}).get("model") or ""
 
     def act_rom_page(self):
@@ -1470,6 +1585,19 @@ class App:
             self.mb.showinfo("Chưa chọn máy", "Chọn 1 máy trong bảng trước."); return
         if self.auto:
             self.auto = None; self.say("⏹ Đã dừng « Tự làm hết »."); self.btn_auto.config(text="🛠 Tự làm hết việc còn thiếu"); return
+        _inf0 = self.devices.get(self.selected_serial) or {}
+        if is_box_spoofed(_inf0) and not _inf0.get("rooted"):
+            _tm0 = box_target_model(_inf0)
+            if not self.mb.askyesno(
+                "Tự làm hết — bo ROM giả",
+                f"Bo {_inf0.get('display') or self.selected_serial} đang chạy ROM giả (bo thật là {_tm0}).\n\n"
+                "Công cụ sẽ TỰ LÀM HẾT, không cần cắm màn / bấm phím:\n"
+                f"  1. Tìm ROM gốc {_tm0} — chưa có thì mở trang tải, bạn tải .zip về Tải về là công cụ tự nhận\n"
+                "  2. XOÁ SẠCH + nạp ROM gốc + Root Magisk (giữ ADB sau khi xoá)\n"
+                "  3. Chuẩn bị máy, khoá màn CloudBlue, kiểm lần cuối → lên web\n\n"
+                "Mất 20–60 phút, không rút cáp USB. Tiếp tục?",
+            ):
+                return
         self.auto = {"serial": self.selected_serial, "last": None, "rep": 0, "t": 0, "t0": time.time(), "rom_open": False, "pif_done": False, "n": 0}
         self.btn_auto.config(text="⏹ Dừng tự làm")
         self.say(f"🛠 Tự làm hết cho {self.selected_serial} — mỗi việc làm xong công cụ tự kiểm lại rồi làm việc kế tiếp.")
@@ -1493,7 +1621,15 @@ class App:
             return self._auto_stop(f"Máy {sr} không còn cắm USB — dừng.")
         self.selected_serial = sr
         ck = tool_checklist(info, self.romtool_dir or "", (self.c.get("ROM_REPO") or "").strip())
-        act, msg = auto_next_step(info, ck, self.db.ok())
+        box_tm = box_target_model(info) if is_box_spoofed(info) else ""
+        bx = None
+        if box_tm and not info.get("rooted"):            # 18/12 #290: bo ROM giả → ROM gốc + Root A→Z
+            import realphone as _rp
+            rt0 = self.romtool_dir or find_romtool_dir(self.c) or ""
+            dirs = [x for x in ((self.c.get("ROM_REPO") or "").strip(), rt0) if x]
+            rom_ok = bool(_rp.rom_present(dirs, box_tm)) if (dirs and hasattr(_rp, "rom_present")) else False
+            bx = box_auto_next(info, rom_ok)
+        act, msg = bx if bx else auto_next_step(info, ck, self.db.ok())
         if act in ("verify", "done") and info.get("rooted") and not a.get("pif_done") and not (info.get("db") or {}).get("phone_id"):
             a["pif_done"] = True
             a["n"] += 1
@@ -1529,7 +1665,10 @@ class App:
         elif act == "verify":
             self.act_verify()
         elif act == "root":
-            self.act_root()
+            if bx:                                       # bo ROM giả: đã xác nhận ở nút Tự làm hết → chạy thẳng ROM Tool
+                self._run_romtool_autoroot(sr, info)
+            else:
+                self.act_root()
         elif act == "home":
             def _h():
                 dv = Dev(make_sh(sr), make_install(sr), model=info.get("model") or "", log=lambda m: None)
@@ -1540,7 +1679,7 @@ class App:
                 self.probe_cache.pop(sr, None)
             self._run_op(_h)
         elif act == "rom":
-            model = info.get("model") or ""
+            model = box_tm or info.get("model") or ""
             def _r():
                 res = self._rom_import_now(model)
                 if res == "none" and self.auto and not self.auto.get("rom_open"):
@@ -2219,6 +2358,8 @@ class App:
                     self.say("⬆ ROM Tool: %s" % up.get("msg"))
             except Exception as _e:
                 self.say("⚠ Khong tu cap nhat duoc ROM Tool: %s" % _e)
+            if not self._wait_romtool_turn(rt_dir, serial, cancel_path):
+                return
             self.say(f"🔓 Bắt đầu Root + Magisk ({serial}) qua ROM Tool · log={os.path.basename(log_path)}")
             self.set_progress(f"⏳ Đang chạy ROM Tool cho {serial}…", WARN)
             try:
@@ -2234,6 +2375,9 @@ class App:
                 ]
                 if rt_model:
                     cmd += ["--model", rt_model, "--csc", rt_csc or "XXV"]
+                rr = (self.c.get("ROM_REPO") or "").strip()
+                if rr:
+                    cmd += ["--repo", rr]
                 with open(log_path, "wb") as lf:
                     proc = subprocess.Popen(
                         cmd,
@@ -2280,6 +2424,60 @@ class App:
                 real_busy_clear(BUSY_F, serial)
 
         self._run_op(_job)
+
+    def _wait_romtool_turn(self, rt_dir, serial, cancel_path, max_wait_s=3 * 3600) -> bool:
+        """18/12 (#289): Odin chỉ nạp 1 máy mỗi lượt. Có bo khác đang giữ lượt → tự XẾP HÀNG chờ;
+        việc cũ bị KẸT (chờ bấm phím / treo, KHÔNG đang nạp Odin) → tự gửi huỷ, quá 90 giây chưa dừng thì tắt hẳn."""
+        t0 = time.time()
+        said = ""
+        while True:
+            h = romtool_lock_holder(rt_dir)
+            hs = str(h.get("serial") or "")
+            if not h or hs == str(serial):
+                return True
+            if os.path.exists(cancel_path):
+                self.say(f"⏹ Đã huỷ khi đang chờ lượt ({serial}).")
+                return False
+            if time.time() - t0 > max_wait_s:
+                self.say(f"✗ Chờ lượt Odin quá {max_wait_s // 3600} giờ — dừng ({serial}).")
+                return False
+            safe_h = re.sub(r"[^A-Za-z0-9._-]", "_", hs) or "dev"
+            h_status = os.path.join(LOGS, f"autoroot-{safe_h}.json")
+            st = load_json_dict(h_status)
+            stuck, why = romtool_holder_stuck(h, st)
+            if stuck:
+                self._free_romtool_holder(h, h_status, why)
+                continue
+            line = f"⏳ Chờ lượt Odin: máy tính đang làm bo {hs} ({romtool_status_text(st) or why}) — xong tự tới bo {serial}."
+            if line != said:
+                said = line
+                self.say(line)
+                self.set_progress(line, WARN)
+            time.sleep(10)
+
+    def _free_romtool_holder(self, h: dict, h_status: str, why: str):
+        """Gỡ việc ROM Tool cũ bị kẹt: tạo tệp .cancel → chờ 90 s → vẫn sống và KHÔNG có Odin chạy thì tắt tiến trình python đó."""
+        pid = int(h.get("pid") or 0)
+        hs = h.get("serial") or "?"
+        self.say(f"🧹 Bo {hs} (PID {pid}) giữ lượt Odin nhưng {why} → gửi huỷ việc cũ để làm bo kế tiếp.")
+        try:
+            with open(h_status + ".cancel", "w", encoding="utf-8") as f:
+                f.write(vn_iso_now() + "\n")
+        except Exception as e:
+            self.say(f"⚠ Không tạo được tệp huỷ cho {hs}: {e}")
+        for _ in range(45):
+            time.sleep(2)
+            if not _win_pid_image(pid):
+                self.say(f"✅ Việc cũ của bo {hs} đã dừng.")
+                return
+        img = _win_pid_image(pid).lower()
+        if img.startswith("python") and not _odin_running():
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=30, creationflags=NOWIN)
+            time.sleep(3)
+            self.say(f"⏹ Đã tắt hẳn việc cũ của bo {hs} (PID {pid}).")
+        else:
+            self.say(f"⚠ Việc cũ của bo {hs} chưa dừng (PID {pid}, {img or '?'}) — chờ tiếp.")
+            time.sleep(20)
 
     def act_cancel(self):
         cp = self.active_cancel_path
