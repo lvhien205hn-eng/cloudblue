@@ -144,6 +144,52 @@ res3b, _ = run_update("ver=2026121807\nsha256=%s" % sha2, z2, tmp)
 ck("cập nhật đè bản cũ (updated=True)", res3b["ok"] and res3b["updated"])
 ck("có thư mục _bak sao lưu bản cũ", os.path.isdir(os.path.join(tmp, "_bak")))
 
+# 3c. #326: tệp pylib/*.pyd đang bị khoá → đổi tên rồi ghi, romtool.py vẫn được cập nhật; tệp giống hệt bỏ qua
+import builtins as _bi
+_real_open = _bi.open
+_lock_state = {"pyd": 1, "core": 0}
+def _locking_open(path, mode="r", *a, **k):
+    if "w" in mode and str(path).endswith("y.pyd") and _lock_state["pyd"] > 0:
+        _lock_state["pyd"] -= 1
+        raise PermissionError(13, "locked", str(path))
+    if "w" in mode and str(path).endswith("romtool.py") and _lock_state["core"] > 0:
+        raise PermissionError(13, "locked", str(path))
+    return _real_open(path, mode, *a, **k)
+env["open"] = _locking_open
+tmp4 = tempfile.mkdtemp(prefix="rtsync-lock-")
+os.makedirs(os.path.join(tmp4, "pylib"))
+with _real_open(os.path.join(tmp4, "pylib", "y.pyd"), "wb") as f:
+    f.write(b"OLD")
+with _real_open(os.path.join(tmp4, "pylib", "same.pyd"), "wb") as f:
+    f.write(b"SAME")
+z4 = _make_zip({"pylib/y.pyd": b"NEW", "pylib/same.pyd": b"SAME", "romtool.py": b"print('v21')\n"})
+sha4 = hashlib.sha256(z4).hexdigest()
+res4, logs4 = run_update("ver=2026121821\nsha256=%s" % sha4, z4, tmp4)
+ck("#326 pyd bị khoá → vẫn cập nhật", res4["ok"] and res4["updated"] and res4["ver"] == 2026121821)
+ck("#326 romtool.py đã là bản mới", _real_open(os.path.join(tmp4, "romtool.py"), "rb").read() == b"print('v21')\n")
+ck("#326 pyd khoá được thay bằng tệp mới", _real_open(os.path.join(tmp4, "pylib", "y.pyd"), "rb").read() == b"NEW")
+ck("#326 tệp cũ bị khoá được đổi tên .old-*", any(n.startswith("y.pyd.old-") for n in os.listdir(os.path.join(tmp4, "pylib"))))
+ck("#326 tệp giống hệt không sao lưu/ghi lại",
+   not os.path.isfile(os.path.join(tmp4, "_bak", "0-" + "x", "pylib", "same.pyd")) and
+   not any(os.path.isfile(os.path.join(r, "same.pyd")) for r, _d, _f in os.walk(os.path.join(tmp4, "_bak"))))
+# romtool.py khoá cả khi đổi tên không được → báo lỗi rõ, KHÔNG ghi ROMTOOL_VERSION.txt
+_lock_state.update(pyd=0, core=1)
+_real_replace = os.replace
+def _no_replace(a, b):
+    if str(a).endswith("romtool.py"):
+        raise PermissionError(13, "locked", str(a))
+    return _real_replace(a, b)
+os.replace = _no_replace
+try:
+    z5 = _make_zip({"romtool.py": b"print('v22')\n"})
+    res5, logs5 = run_update("ver=2026121822\nsha256=%s" % hashlib.sha256(z5).hexdigest(), z5, tmp4)
+finally:
+    os.replace = _real_replace
+    env["open"] = _real_open
+ck("#326 romtool.py không ghi được → ok=False + lý do", (not res5["ok"]) and "romtool.py" in res5["msg"])
+ck("#326 không ghi số bản mới khi mã chưa cập nhật",
+   "2026121822" not in _real_open(os.path.join(tmp4, "ROMTOOL_VERSION.txt"), encoding="utf-8").read())
+
 # 4. romtool_status_text need_hardware (nạp riêng hàm top-level)
 st_env = {"json": __import__("json")}
 exec(compile(top_func_src(CM, "romtool_status_text"), "rst", "exec"), st_env)

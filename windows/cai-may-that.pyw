@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121820
+# cb-gen: 2026121821
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -332,7 +332,7 @@ def ensure_romtool_latest(rt_dir, log=print, timeout=30) -> dict:
         if remote["ver"] <= local_ver:
             return {"ok": True, "updated": False, "ver": local_ver, "msg": "da moi nhat"}
         try:
-            raw = _romtool_fetch(ROMTOOL_REL + "romtool-code.zip", timeout)
+            raw = _romtool_fetch(ROMTOOL_REL + "romtool-code.zip", max(timeout, 180))   # #326: zip ~11 MB
         except Exception as e:
             return {"ok": False, "updated": False, "ver": local_ver, "msg": "khong tai duoc ma: %s" % e}
         if remote["sha256"]:
@@ -357,10 +357,23 @@ def ensure_romtool_latest(rt_dir, log=print, timeout=30) -> dict:
                 log("  [romtool] bo muc dang ngo: %s" % zi.filename)
                 continue
             names.append((zi, name))
+        # #326: mã ROM Tool (*.py gốc) ghi TRƯỚC thư viện pylib/; tệp giống hệt thì bỏ qua; tệp .pyd/.dll đang bị
+        # tiến trình python khác nạp (khoá) thì đổi tên tệp cũ rồi ghi tệp mới — trước đây 1 tệp khoá làm hỏng cả lượt
+        # cập nhật (romtool.py đứng sau pylib/ trong zip) mà không báo gì.
+        names.sort(key=lambda t: (t[1].lower().startswith("pylib/"), t[1].lower()))
         wrote = 0
+        failed = []
         for zi, name in names:
             dst = os.path.join(rt_dir, *name.split("/"))
+            data = zf.read(zi)
             if os.path.isfile(dst):
+                try:
+                    if os.path.getsize(dst) == len(data):
+                        with open(dst, "rb") as f_old:
+                            if f_old.read() == data:
+                                continue
+                except OSError:
+                    pass
                 try:
                     bdst = os.path.join(bak_dir, *name.split("/"))
                     os.makedirs(os.path.dirname(bdst), exist_ok=True)
@@ -368,9 +381,25 @@ def ensure_romtool_latest(rt_dir, log=print, timeout=30) -> dict:
                 except OSError:
                     pass
             os.makedirs(os.path.dirname(dst) or rt_dir, exist_ok=True)
-            with zf.open(zi) as src, open(dst, "wb") as out:
-                shutil.copyfileobj(src, out)
+            try:
+                with open(dst, "wb") as out:
+                    out.write(data)
+            except OSError:
+                try:
+                    old = dst + ".old-%s" % datetime.now().strftime("%Y%m%d%H%M%S")
+                    os.replace(dst, old)
+                    with open(dst, "wb") as out:
+                        out.write(data)
+                except OSError as e2:
+                    failed.append("%s (%s)" % (name, e2))
+                    continue
             wrote += 1
+        if failed:
+            core_bad = [x for x in failed if not x.lower().startswith("pylib/")]
+            log("  [romtool] %d tep khong ghi duoc: %s" % (len(failed), "; ".join(failed[:5])))
+            if core_bad:
+                return {"ok": False, "updated": False, "ver": local_ver,
+                        "msg": "khong ghi duoc %d tep ma ROM Tool (dang bi khoa?): %s" % (len(core_bad), core_bad[0])}
         rt_adb = os.path.join(rt_dir, "platform-tools", "adb.exe")
         if not os.path.isfile(rt_adb) and os.path.isfile(ADB):
             try:
@@ -2823,6 +2852,8 @@ class App:
                 up = ensure_romtool_latest(rt_dir, log=self.say)
                 if up.get("updated"):
                     self.say("⬆ ROM Tool: %s" % up.get("msg"))
+                elif not up.get("ok"):
+                    self.say("⚠ ROM Tool CHƯA cập nhật được (%s) — vẫn chạy bản %s" % (up.get("msg"), up.get("ver")))
             except Exception as _e:
                 self.say("⚠ Khong tu cap nhat duoc ROM Tool: %s" % _e)
             self._free_stuck_holder_once(rt_dir, serial)       # #299: ROM Tool tự chờ lượt nạp Odin, không xếp hàng cả việc
@@ -3300,6 +3331,8 @@ class App:
             up = ensure_romtool_latest(rt_dir, log=self.say)
             if up.get("updated"):
                 self.say("⬆ ROM Tool: %s" % up.get("msg"))
+            elif not up.get("ok"):
+                self.say("⚠ ROM Tool CHƯA cập nhật được (%s) — vẫn chạy bản %s" % (up.get("msg"), up.get("ver")))
         except Exception as e:
             self.say("⚠ Không tự cập nhật được ROM Tool: %s" % e)
         self._free_stuck_holder_once(rt_dir, "")
