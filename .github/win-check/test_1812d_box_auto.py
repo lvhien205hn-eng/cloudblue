@@ -96,7 +96,12 @@ ck("đợi lượt: gỡ việc kẹt", "_free_romtool_holder" in wt)
 fr = meth("_free_romtool_holder")
 ck("gỡ việc kẹt: tạo .cancel trước", ".cancel" in fr and fr.index(".cancel") < fr.index("taskkill"))
 ck("gỡ việc kẹt: chỉ tắt python và khi Odin không chạy", 'img.startswith("python") and not _odin_running()' in fr)
-ck("cb-gen >= 2026121805", int(re.search(r"# cb-gen: (\d+)", CM).group(1)) >= 2026121805)
+ck("cb-gen >= 2026121806", int(re.search(r"# cb-gen: (\d+)", CM).group(1)) >= 2026121806)
+fd = meth("_fus_download")
+ck("_fus_download gọi fus.py download --serial --repo, kiểm rom_present, dừng được (kill)",
+   all(x in fd for x in ('"fus.py"', '"download"', '"--serial"', '"--repo"', "rom_present", "kill")))
+ck("_auto_step thử FUS 1 lần (fus_tried) trước khi chờ zip", "fus_tried" in au and "_fus_download(" in au
+   and au.index("_fus_download(") < au.index("_rom_import_now("))
 
 print("\nOK - 0 loi" if not fails else f"\nXX - {fails} loi")
 raise SystemExit(1 if fails else 0)
