@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121815
+# cb-gen: 2026121816
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -443,6 +443,37 @@ def romtool_status_text(st: dict) -> str:
             parts.append(("⚠ CẦN NGƯỜI: " if b.get("human") else "⚠ ") + str(b.get("msg") or b.get("code")))
     body = " | ".join(parts) if parts else json.dumps(st, ensure_ascii=False)[:180]
     return hw + body
+
+
+ROMTOOL_KEY_RE = re.compile(r"Odin|FAIL|PASS|Download|🔎|Chẩn đoán|chẩn đoán|lỗi|Lỗi|✗|⚠|✅|binar|Auth|SECURE|KG|RMM|serial")
+
+
+def romtool_job_report(status_path: str, log_path: str, lab: str = "", max_lines: int = 30) -> dict:
+    """18/12 #310: tóm tắt 1 việc ROM Tool (trạng thái + 30 dòng cuối nhật ký + dòng quan trọng) để gửi về
+    real_devices.info.romtool — xem được từ xa bo kẹt ở bước nào (Odin báo gì, chẩn đoán vì sao bo không lên lại)."""
+    st = load_json_dict(status_path) if status_path else {}
+    rep = {"at": vn_iso_now(), "lab": str(lab or "")[:120]}
+    for k in ("phase", "step_i", "done", "ok", "exit", "new_serial", "need_hardware", "started", "t"):
+        if k in st:
+            rep[k] = st.get(k)
+    rep["msg"] = str(st.get("msg") or "")[:400]
+    tail, key = [], []
+    try:
+        with open(log_path, "rb") as f:
+            f.seek(0, 2)
+            n = f.tell()
+            f.seek(max(0, n - 60000))
+            txt = f.read().decode("utf-8", "replace")
+        lines = [ln.strip() for ln in txt.splitlines() if ln.strip()]
+        tail = [ln[:240] for ln in lines[-max(1, int(max_lines)):]]
+        key = [ln[:240] for ln in lines if ROMTOOL_KEY_RE.search(ln)][-20:]
+        rep["log"] = os.path.basename(log_path)
+        rep["log_t"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(log_path)))
+    except (OSError, TypeError, ValueError):
+        pass
+    rep["tail"] = tail
+    rep["key"] = key
+    return rep
 
 
 def multi_phase_label(st: dict, sr: str, holder: str = "", mins: int = 0) -> str:
@@ -1049,6 +1080,31 @@ class Db:
         ) or []
         return {r.get("serial"): r for r in rows if r.get("serial")}
 
+    def merge_info_serial(self, serial: str, key: str, obj) -> bool:
+        """18/12 #310: gộp info[key] = obj vào dòng real_devices có serial này (giữ khoá khác). Không có dòng → False."""
+        if not self.ok() or not serial or not key:
+            return False
+        q = urllib.parse.quote(str(serial), safe="")
+        rows = self.req("GET", f"real_devices?serial=eq.{q}&select=id,info") or []
+        if not rows or not isinstance(rows[0], dict) or not rows[0].get("id"):
+            return False
+        old_inf = rows[0].get("info")
+        base = {}
+        if isinstance(old_inf, dict):
+            base = dict(old_inf)
+        elif isinstance(old_inf, str) and old_inf.strip():
+            try:
+                base = json.loads(old_inf)
+                if not isinstance(base, dict):
+                    base = {}
+            except Exception:
+                base = {}
+        base[key] = obj
+        did = urllib.parse.quote(str(rows[0]["id"]), safe="")
+        self.req("PATCH", f"real_devices?id=eq.{did}", {"info": json.dumps(base, ensure_ascii=False)},
+                 {"Prefer": "return=minimal"})
+        return True
+
     def update_info_cert(self, dev_id: str, cert_obj: dict, stock_fw: dict = None) -> bool:
         """Gộp cert_obj (và tuỳ chọn stock_fw) vào real_devices.info, giữ nguyên khoá khác."""
         q = urllib.parse.quote(str(dev_id or ""), safe="")
@@ -1604,6 +1660,7 @@ class App:
         self.log_box.pack(fill="x", padx=8, pady=6)
 
         self.say(f"Mở công cụ Nhận diện & Cài máy thật {VER} · nút={self.db.node or '?'}")
+        threading.Thread(target=self._push_recent_romtool_logs, daemon=True).start()   # #310
         if not self.db.ok():
             self.say("⚠ cloudphone.conf thiếu cấu hình kho dữ liệu — các nút kho sẽ tạm khoá.")
         if self.romtool_dir:
@@ -1626,6 +1683,40 @@ class App:
             self.r.destroy()
 
     # ---- Nhật ký & tiến độ ----
+    def _push_romtool_report(self, sr, status_path, log_path, lab=""):
+        """18/12 #310: gửi tình trạng việc ROM Tool của bo về kho (chạy nền, lỗi mạng thì bỏ qua)."""
+        def _w():
+            try:
+                self.db.merge_info_serial(sr, "romtool", romtool_job_report(status_path, log_path, lab))
+            except Exception:
+                pass
+        threading.Thread(target=_w, daemon=True).start()
+
+    def _push_recent_romtool_logs(self, hours=12):
+        """18/12 #310: lúc mở công cụ — gửi về kho tình trạng mọi việc ROM Tool trong 12 giờ qua (kể cả việc của
+        lần mở trước) để xem từ xa vì sao bo chưa xong."""
+        try:
+            names = os.listdir(LOGS)
+        except OSError:
+            return
+        now_t = time.time()
+        for nm in names:
+            mm = re.fullmatch(r"autoroot-([A-Za-z0-9._-]+)\.log", nm)
+            if not mm:
+                continue
+            lp = os.path.join(LOGS, nm)
+            try:
+                if now_t - os.path.getmtime(lp) > hours * 3600:
+                    continue
+            except OSError:
+                continue
+            try:
+                self.db.merge_info_serial(mm.group(1), "romtool",
+                                          romtool_job_report(os.path.join(LOGS, f"autoroot-{mm.group(1)}.json"), lp,
+                                                             "lúc mở công cụ"))
+            except Exception:
+                pass
+
     def say(self, msg: str):
         append_log_file(msg)
 
@@ -2715,7 +2806,9 @@ class App:
                                 last_seen = line
                                 self.set_progress(f"🔓 [{serial}] {line}", WARN)
                                 self.say(f"   ROM Tool [{serial}]: {line}")
+                                self._push_romtool_report(serial, status_path, log_path, "1 bo")   # #310
                     rc = proc.returncode
+                self._push_romtool_report(serial, status_path, log_path, f"1 bo · kết thúc mã {rc}")   # #310
 
                 final_st = load_json_dict(status_path)
                 ns = str(final_st.get("new_serial") or "").strip()
@@ -3061,6 +3154,7 @@ class App:
         ns = str(st.get("new_serial") or "").strip()
         final = ns or sr
         real_busy_clear(BUSY_F, sr)
+        self._push_romtool_report(sr, job["status"], job["log"], f"kết thúc mã {rc}")   # #310
         if ns and ns != sr:
             self.say(f"🔁 [{sr}] lên lại với serial mới {ns}.")
             try:
@@ -3144,6 +3238,10 @@ class App:
                                 real_busy_set(BUSY_F, sr, lab, ttl=4 * 3600)
                             except Exception:
                                 pass
+                        if job.get("pushed_lab") != lab.split(" · ")[0] or time.time() - job.get("pushed_t", 0) >= 120:
+                            job["pushed_lab"] = lab.split(" · ")[0]          # #310: gửi về kho khi đổi bước / 2 phút
+                            job["pushed_t"] = time.time()
+                            self._push_romtool_report(sr, job["status"], job["log"], lab)
                 steps = " · ".join(t for t in (
                     f"⚡ {kinds['odin']} nạp Odin" if kinds["odin"] else "",
                     f"⏸ {kinds['turn']} chờ lượt Odin" if kinds["turn"] else "",

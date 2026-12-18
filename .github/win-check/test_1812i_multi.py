@@ -121,6 +121,8 @@ app.db = Db()
 app.r = R()
 app.auto_queue = []
 app._update_detail = lambda: None
+PUSHED = []
+app._push_romtool_report = lambda sr, st, lg, lab="": PUSHED.append((sr, lab))
 msgs = []
 app.say = lambda m: msgs.append(m)
 app.set_progress = lambda m, c=None: None
@@ -158,5 +160,7 @@ ck("Root 1 bo không còn xếp hàng cả việc (ROM Tool tự chờ lượt O
    "_wait_romtool_turn(" not in meth("_run_romtool_autoroot") and "_free_stuck_holder_once(" in meth("_run_romtool_autoroot"))
 ck("cb-gen >= 2026121810", int(re.search(r"# cb-gen: (\d+)", CM).group(1)) >= 2026121810)
 
+ck("#310: gửi tình trạng từng bo về kho (đang chạy + kết thúc)",
+   any(sr == "S1" and lab.startswith("kết thúc") for sr, lab in PUSHED) and any(not lab.startswith("kết thúc") for _, lab in PUSHED))
 print("\nOK - 0 loi" if not fails else f"\nXX - {fails} loi")
 raise SystemExit(1 if fails else 0)
