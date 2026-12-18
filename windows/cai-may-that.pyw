@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121823
+# cb-gen: 2026121824
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -753,7 +753,9 @@ def box_auto_next(info: dict, rom_ok) -> tuple:
         return ("manual", "Bo đang nối LAN — bấm ĐÚP nút nguồn Box P30 để về USB rồi bấm lại (Odin chỉ nạp qua USB).")
     if not rom_ok:
         return ("rom", f"Tìm ROM gốc {tm} · CSC {csc} trong Tải về → tự nhập kho (chưa có thì mở trang tải cho bạn)")
-    return ("root", f"Nạp ROM gốc {tm} · CSC {csc} + Root Magisk tự động A→Z (không cần màn/phím, 20–60 phút)")
+    # #335: chủ shop yêu cầu NẠP ROM GỐC XONG HOÀN TOÀN rồi mới làm tiếp (root sau, khi bo lên lại ROM gốc)
+    return ("stock", f"Nạp ROM gốc {tm} · CSC {csc} — đúng 4 tệp gốc BL/AP/CP/CSC, KHÔNG Magisk "
+                     f"(bo lên lại ROM gốc rồi mới Root)")
 
 
 def find_orphan_flashed(dev_serials, db_map, logs_dir, now=None, max_age_s=3 * 3600) -> str:
@@ -1931,8 +1933,10 @@ class App:
                 f"Bo {_inf0.get('display') or self.selected_serial} đang chạy ROM giả (bo thật là {_tm0}).\n\n"
                 "Công cụ sẽ TỰ LÀM HẾT, không cần cắm màn / bấm phím:\n"
                 f"  1. Tìm ROM gốc {_tm0} — chưa có thì mở trang tải, bạn tải .zip về Tải về là công cụ tự nhận\n"
-                "  2. XOÁ SẠCH + nạp ROM gốc + Root Magisk (giữ ADB sau khi xoá)\n"
-                "  3. Chuẩn bị máy, khoá màn CloudBlue, kiểm lần cuối → lên web\n\n"
+                "  2. XOÁ SẠCH + nạp ROM gốc (đúng 4 tệp gốc BL/AP/CP/CSC, KHÔNG Magisk) — chờ bo lên lại ROM gốc\n"
+                "  3. Bo lên lại rồi mới Root Magisk\n"
+                "  4. Chuẩn bị máy, khoá màn CloudBlue, kiểm lần cuối → lên web\n\n"
+                "⚠ Bo trong Box không có màn hình: nếu ROM gốc tắt ADB, công cụ dừng ở bước 2 và báo để bạn xem.\n\n"
                 "Mất 20–60 phút, không rút cáp USB. Tiếp tục?",
             ):
                 return
@@ -2071,8 +2075,13 @@ class App:
             return
         a["t"] = time.time()
         sr = a["serial"]
+        if a.get("stock_fail"):                          # #335: bước nạp ROM gốc không xong → dừng, báo rõ
+            return self._auto_stop("Nạp ROM gốc chưa xong — " + str(a.get("stock_fail")))
         info = self.devices.get(sr)
         if not info:
+            if a.get("stock_tried"):
+                return self._auto_stop(f"Đã nạp ROM gốc cho {sr} nhưng bo chưa lên lại ADB (ROM gốc có thể đã TẮT ADB) — "
+                                       "bấm 🔎 Dò bo mất tích: thấy « ADB tắt » = bo đã chạy ROM gốc.")
             return self._auto_stop(f"Máy {sr} không còn cắm USB — dừng.")
         self.selected_serial = sr
         # 18/12 #294: bo vừa nạp ROM gốc lên lại với serial thật mới → nhận lại dòng kho cũ, làm nốt phần sau nạp
@@ -2136,6 +2145,12 @@ class App:
             a["n"] += 1
             self.say(f"🛠 Bước {a['n']}: {msg}")
         a["last"] = act
+        if act == "stock":                                # #335: bo Box — nạp ROM gốc TRƯỚC, root SAU
+            if a.get("stock_tried"):
+                return self._auto_stop("Đã nạp ROM gốc 1 lần mà bo vẫn chạy ROM giả — Odin chưa nạp được. Xem nhật ký Odin.")
+            a["stock_tried"] = True
+            self._box_stock_auto(sr, info, box_tm)
+            return
         if act == "add":
             self.act_add()
         elif act == "prep":
@@ -2793,6 +2808,59 @@ class App:
                 self.say(f"✗ [{serial}] {err_m}")
                 self.set_progress(f"✗ [{serial}] {err_m}", BAD)
                 self.r.after(0, lambda m=err_m: self.mb.showerror("Khôi phục ROM gốc dừng lại", m))
+
+        self._run_op(_job)
+
+    def _box_stock_auto(self, serial: str, info: dict, tm: str):
+        """#335: « Tự làm hết » bo Box — nạp đúng 4 tệp ROM gốc trong kho (KHÔNG Magisk); bo lên lại ROM gốc thì
+        vòng Tự làm hết đi tiếp (Root Magisk → chuẩn bị → khoá màn → kiểm). Lỗi → ghi auto['stock_fail']."""
+        rt_dir = self.romtool_dir or find_romtool_dir(self.c) or ""
+        repo = self._rom_repo()
+        kho = os.path.join(repo, tm) if repo else ""
+        db_row = info.get("db") or {}
+
+        def _job():
+            if not (rt_dir and kho and os.path.isdir(kho)):
+                if self.auto:
+                    self.auto["stock_fail"] = f"chưa có thư mục ROM gốc {tm} trong kho ({kho or '?'})"
+                return
+            try:
+                ensure_romtool_latest(rt_dir, log=self.say)
+            except Exception:
+                pass
+            sugg = suggest_stock_firmware(dict(info, product_name=tm))
+            self.say(f"♻ [{serial}] Nạp ROM gốc {tm} (4 tệp gốc, KHÔNG Magisk) từ {kho}…")
+            self.set_progress(f"♻ [{serial}] Đang nạp ROM gốc {tm} (chưa root)…", WARN)
+            st_code, res = real_stock_restore_one(
+                serial,
+                is_rented_fn=lambda s: bool(db_row.get("phone_id") or db_row.get("status") == "rented"),
+                confirm=True,
+                rom_path=kho,
+                download_fus=False,
+                product_name=tm,
+                csc=sugg.get("csc_goi_y") or "XXV",
+                romtool_dir=rt_dir,
+                repo_dir=repo,
+                launcher_apk=launcher_apk() or "",
+                sh_fn=make_sh(serial),
+                install_fn=make_install(serial),
+                adb_fn=lambda args, t=20: adb_run(["-s", serial] + list(args), timeout=t),
+                busy_set_fn=lambda s, w: real_busy_set(BUSY_F, s, w, ttl=4 * 3600),
+                busy_clear_fn=lambda s: real_busy_clear(BUSY_F, s),
+                log=self.say,
+                require_relock=False,
+                allow_box=True,
+            )
+            if st_code == 200 and res.get("ok"):
+                self.say(f"✅ [{serial}] ROM gốc {tm} đã nạp xong và bo đã lên lại — làm tiếp: Root Magisk.")
+                self.set_progress(f"✅ [{serial}] ROM gốc xong — làm tiếp Root Magisk", OK)
+                self.probe_cache.pop(serial, None)
+            else:
+                err_m = res.get("msg") or res.get("error") or f"mã {st_code}"
+                self.say(f"✗ [{serial}] Nạp ROM gốc: {err_m}")
+                self.set_progress(f"✗ [{serial}] Nạp ROM gốc: {err_m}", BAD)
+                if self.auto:
+                    self.auto["stock_fail"] = err_m
 
         self._run_op(_job)
 
