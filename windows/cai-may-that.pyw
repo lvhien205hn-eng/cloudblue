@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121803
+# cb-gen: 2026121804
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -268,6 +268,124 @@ def find_romtool_dir(cfg: dict = None) -> str:
     return ""
 
 
+# ---------------------------------------------------------------------------
+# 18/12 (#288) — Tu cap nhat ROM Tool tu GitHub release (chi ma nguon).
+# ---------------------------------------------------------------------------
+ROMTOOL_REL = "https://github.com/lvhien205hn-eng/cloudblue/releases/download/romtool-latest/"
+ROMTOOL_SKIP_PREFIXES = ("odin/", "platform-tools/", "kho-rom/", "cache/", "logs/", "_bak/")
+
+
+def parse_romtool_ver(text) -> dict:
+    """Doc 'ver=<so>\\nsha256=<hex>' -> {'ver': int, 'sha256': str}. Loi -> {'ver':0,'sha256':''}."""
+    out = {"ver": 0, "sha256": ""}
+    try:
+        for ln in str(text or "").splitlines():
+            ln = ln.strip()
+            if ln.startswith("ver="):
+                try:
+                    out["ver"] = int(re.sub(r"\D", "", ln[4:]) or "0")
+                except ValueError:
+                    out["ver"] = 0
+            elif ln.startswith("sha256="):
+                out["sha256"] = ln[7:].strip().lower()
+    except Exception:
+        return {"ver": 0, "sha256": ""}
+    return out
+
+
+def _romtool_fetch(url, timeout=30):
+    req = urllib.request.Request(url, headers={"User-Agent": "CloudBlue-cai-may-that"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def ensure_romtool_latest(rt_dir, log=print, timeout=30) -> dict:
+    """Tai romtool-version.txt; moi hon ban cuc bo thi tai romtool-code.zip (kiem sha256),
+    sao luu file sap ghi de vao _bak/, giai nen (bo odin/platform-tools/kho-rom/cache/logs/_bak,
+    chan duong dan tuyet doi hoac '..'). Khong bao gio nem loi."""
+    import hashlib
+    import io
+    import zipfile
+    import shutil
+    try:
+        if not rt_dir:
+            rt_dir = r"C:\blue\romtool"
+        try:
+            remote = parse_romtool_ver(_romtool_fetch(ROMTOOL_REL + "romtool-version.txt", timeout).decode("utf-8", "replace"))
+        except Exception as e:
+            return {"ok": False, "updated": False, "ver": 0, "msg": "khong tai duoc ban mo ta: %s" % e}
+        if remote["ver"] <= 0:
+            return {"ok": False, "updated": False, "ver": 0, "msg": "ban mo ta khong hop le"}
+        ver_file = os.path.join(rt_dir, "ROMTOOL_VERSION.txt")
+        local_ver = 0
+        try:
+            with open(ver_file, "r", encoding="utf-8") as f:
+                local_ver = parse_romtool_ver(f.read())["ver"]
+        except OSError:
+            local_ver = 0
+        if remote["ver"] <= local_ver:
+            return {"ok": True, "updated": False, "ver": local_ver, "msg": "da moi nhat"}
+        try:
+            raw = _romtool_fetch(ROMTOOL_REL + "romtool-code.zip", timeout)
+        except Exception as e:
+            return {"ok": False, "updated": False, "ver": local_ver, "msg": "khong tai duoc ma: %s" % e}
+        if remote["sha256"]:
+            got = hashlib.sha256(raw).hexdigest()
+            if got.lower() != remote["sha256"]:
+                return {"ok": False, "updated": False, "ver": local_ver, "msg": "sha256 khong khop - bo qua"}
+        try:
+            zf = zipfile.ZipFile(io.BytesIO(raw))
+        except Exception as e:
+            return {"ok": False, "updated": False, "ver": local_ver, "msg": "zip hong: %s" % e}
+        os.makedirs(rt_dir, exist_ok=True)
+        bak_dir = os.path.join(rt_dir, "_bak", "%s-%s" % (local_ver, datetime.now().strftime("%Y%m%d%H%M")))
+        names = []
+        for zi in zf.infolist():
+            if zi.is_dir():
+                continue
+            name = zi.filename.replace("\\", "/").lstrip("/")
+            low = name.lower()
+            if any(low.startswith(pre) for pre in ROMTOOL_SKIP_PREFIXES):
+                continue
+            if name.startswith("/") or ".." in name.split("/") or (len(name) > 1 and name[1] == ":"):
+                log("  [romtool] bo muc dang ngo: %s" % zi.filename)
+                continue
+            names.append((zi, name))
+        wrote = 0
+        for zi, name in names:
+            dst = os.path.join(rt_dir, *name.split("/"))
+            if os.path.isfile(dst):
+                try:
+                    bdst = os.path.join(bak_dir, *name.split("/"))
+                    os.makedirs(os.path.dirname(bdst), exist_ok=True)
+                    shutil.copy2(dst, bdst)
+                except OSError:
+                    pass
+            os.makedirs(os.path.dirname(dst) or rt_dir, exist_ok=True)
+            with zf.open(zi) as src, open(dst, "wb") as out:
+                shutil.copyfileobj(src, out)
+            wrote += 1
+        rt_adb = os.path.join(rt_dir, "platform-tools", "adb.exe")
+        if not os.path.isfile(rt_adb) and os.path.isfile(ADB):
+            try:
+                src_dir = os.path.dirname(ADB)
+                dst_dir = os.path.join(rt_dir, "platform-tools")
+                os.makedirs(dst_dir, exist_ok=True)
+                for fn in os.listdir(src_dir):
+                    sp = os.path.join(src_dir, fn)
+                    if os.path.isfile(sp):
+                        shutil.copy2(sp, os.path.join(dst_dir, fn))
+            except OSError:
+                pass
+        with open(ver_file, "w", encoding="utf-8") as f:
+            f.write("ver=%s\nsha256=%s\n" % (remote["ver"], remote["sha256"]))
+        log("  [romtool] da cap nhat ROM Tool len ban %s (%s tep)" % (remote["ver"], wrote))
+        return {"ok": True, "updated": True, "ver": remote["ver"], "msg": "da cap nhat len %s" % remote["ver"]}
+    except Exception as e:
+        return {"ok": False, "updated": False, "ver": 0, "msg": "loi: %s" % e}
+
+
+
 def missing_model_sql(model_id: str, friendly: str = "") -> str:
     """Câu SQL gợi ý (chỉ hiển thị, không chạy) khi bảng real_models thiếu mẫu."""
     presets = {
@@ -301,6 +419,9 @@ def romtool_status_text(st: dict) -> str:
     if not isinstance(st, dict) or not st:
         return ""
     parts = []
+    hw = ""
+    if st.get("need_hardware"):
+        hw = "🔌 CAN PHAN CUNG: "
     for k in ("phase", "step_i", "state", "step", "msg"):
         v = st.get(k)
         if v not in (None, ""):
@@ -308,7 +429,8 @@ def romtool_status_text(st: dict) -> str:
     for b in st.get("blockers") or []:
         if isinstance(b, dict) and (b.get("msg") or b.get("code")):
             parts.append(("⚠ CẦN NGƯỜI: " if b.get("human") else "⚠ ") + str(b.get("msg") or b.get("code")))
-    return " | ".join(parts) if parts else json.dumps(st, ensure_ascii=False)[:180]
+    body = " | ".join(parts) if parts else json.dumps(st, ensure_ascii=False)[:180]
+    return hw + body
 
 
 CB_HOME_PKG = "vn.cloudblue.launcher"
@@ -2062,6 +2184,19 @@ class App:
             return
         self.romtool_dir = rt_dir
 
+        # 18/12 (#288): doi may that de truyen --model/--csc cho ROM Tool (bo Box chay ROM gia)
+        rt_model = ""
+        rt_csc = ""
+        if callable(suggest_stock_firmware):
+            try:
+                sugg = suggest_stock_firmware(info or {}) or {}
+                mm = str(sugg.get("model") or "").strip()
+                if mm.upper().startswith("SM-"):
+                    rt_model = mm
+                    rt_csc = str(sugg.get("csc_goi_y") or "XXV").strip().upper() or "XXV"
+            except Exception:
+                rt_model = rt_csc = ""
+
         def _job():
             os.makedirs(LOGS, exist_ok=True)
             safe_sr = re.sub(r"[^A-Za-z0-9._-]", "_", str(serial)) or "dev"
@@ -2078,6 +2213,12 @@ class App:
             self.active_cancel_path = cancel_path
             self.r.after(0, self._update_detail)
             real_busy_set(BUSY_F, serial, "root", ttl=4 * 3600)
+            try:
+                up = ensure_romtool_latest(rt_dir, log=self.say)
+                if up.get("updated"):
+                    self.say("⬆ ROM Tool: %s" % up.get("msg"))
+            except Exception as _e:
+                self.say("⚠ Khong tu cap nhat duoc ROM Tool: %s" % _e)
             self.say(f"🔓 Bắt đầu Root + Magisk ({serial}) qua ROM Tool · log={os.path.basename(log_path)}")
             self.set_progress(f"⏳ Đang chạy ROM Tool cho {serial}…", WARN)
             try:
@@ -2091,6 +2232,8 @@ class App:
                     "--status",
                     status_path,
                 ]
+                if rt_model:
+                    cmd += ["--model", rt_model, "--csc", rt_csc or "XXV"]
                 with open(log_path, "wb") as lf:
                     proc = subprocess.Popen(
                         cmd,
@@ -2113,7 +2256,11 @@ class App:
                                 self.say(f"   ROM Tool [{serial}]: {line}")
                     rc = proc.returncode
 
-                final_txt = romtool_status_text(load_json_dict(status_path))
+                final_st = load_json_dict(status_path)
+                final_txt = romtool_status_text(final_st)
+                if final_st.get("need_hardware"):
+                    self.say("🔌 Bo nay phai co nguoi bam phim (hoac bo dieu khien phim Box P30) - phan mem khong tu lam duoc buoc nay.")
+                    self.set_progress("🔌 CAN PHAN CUNG: %s" % (final_txt or "bam phim tren bo"), WARN)
                 rc_vi = HEADLESS_EXIT_VI.get(rc, "lỗi không rõ")
                 if rc == 0:
                     self.say(f"✅ Root + Magisk hoàn tất ({serial}) {final_txt}")
