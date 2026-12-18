@@ -118,12 +118,15 @@ with tempfile.TemporaryDirectory() as td:
 CM = open(os.path.join(ROOT, "windows", "cai-may-that.pyw"), encoding="utf-8").read()
 seg = CM[CM.index("    def act_stock_restore(self):"):]
 seg = seg[:seg.index("\n    def ", 10)]
-ck("bo Box P30 → hỏi chuyển sang ROM gốc + Root Magisk",
-   'if mode != "root_magisk" and is_box_spoofed(info):' in seg and 'mode = "root_magisk"' in seg)
+ck("#333 bo Box P30 → nạp thẳng 4 tệp ROM gốc trong kho, KHÔNG hỏi chuyển sang Root",
+   'if mode != "root_magisk" and is_box_spoofed(info):' in seg and "Chuyển sang « ROM gốc + Root Magisk »" not in seg
+   and "Nạp ROM gốc (KHÔNG Magisk)" in seg and "rom_path, download_fus, imei_val = box_kho, False" in seg)
 ck("chỗ chuyển nằm TRƯỚC nhánh root_magisk",
    seg.index('if mode != "root_magisk" and is_box_spoofed(info):') < seg.index('if mode == "root_magisk":'))
 
-ck("#328 bấm No → hỏi lại nạp 4 tệp ROM gốc, allow_box truyền vào real_stock_restore_one",
-   "allow_box = True" in seg and "allow_box=allow_box" in seg and "Nạp 4 tệp ROM gốc (KHÔNG root)" in seg)
+ck("#328/#333 allow_box truyền vào real_stock_restore_one",
+   "allow_box = True" in seg and "allow_box=allow_box" in seg)
+ck("#333 bo thường vẫn hỏi nguồn ROM qua _ask_stock_source", "self._ask_stock_source(serial, info)" in seg
+   and "def _ask_stock_source(self, serial: str, info: dict):" in CM)
 print("FAILS", fails)
 sys.exit(1 if fails else 0)

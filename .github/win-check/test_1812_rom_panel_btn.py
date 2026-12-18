@@ -53,7 +53,8 @@ ck("hộp chọn có 3 chế độ + Huỷ (mặc định Huỷ)",
    all(s in dl for s in ("online_only", "game_relock", "root_magisk", "ROM gốc + Root Magisk", "wait_window", '"cancel"')))
 ck("act_stock_restore: lựa chọn root_magisk → _run_romtool_autoroot", 'mode == "root_magisk"' in sr and "self._run_romtool_autoroot(" in sr)
 ck("act_stock_restore vẫn chặn bo đang thuê + bo nối LAN", "đang có khách thuê" in sr and '== "lan"' in sr)
-ck("act_stock_restore: chọn chế độ TRƯỚC khi hỏi PRODUCT NAME", 0 <= sr.find("_ask_stock_restore_mode") < sr.find("PRODUCT NAME"))
+ck("act_stock_restore: chọn chế độ TRƯỚC khi hỏi PRODUCT NAME (#333: hỏi trong _ask_stock_source)",
+   0 <= sr.find("_ask_stock_restore_mode") < sr.find("_ask_stock_source(") and "PRODUCT NAME" in func_src(CM, "App", "_ask_stock_source"))
 bad = [w for w in ("Shamiko", "TrickyStore", "keybox", "PlayIntegrityFix", "PlayIntegrityFork") if w in sr or w in dl]
 ck("lựa chọn root KHÔNG thêm ẩn root / giả Play Integrity", not bad)
 
