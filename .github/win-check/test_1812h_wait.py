@@ -39,7 +39,7 @@ def meth(fn):
 
 
 env = {"time": time}
-for fn in ("_BOX_HUMAN_CODES", "romtool_holder_stuck"):
+for fn in ("_BOX_HUMAN_CODES", "RESCUE_STUCK_S", "FLASH_STUCK_S", "romtool_holder_stuck"):
     exec(top(fn), env)
 stuck = env["romtool_holder_stuck"]
 now = 1_000_000.0
@@ -53,7 +53,17 @@ ck("serial cũ vẫn nối ADB → chưa kẹt", not stuck(h, st, now, live_seri
 ck("mới nạp 10 phút (đang khởi động lại) → chưa kẹt",
    not stuck(dict(h), dict(st, started=now - 600), now, live_serials=live)[0])
 ck("không truyền danh sách máy → giữ cách cũ (chưa kẹt)", not stuck(h, st, now)[0])
-ck("đang nạp Odin → không bao giờ kẹt", not stuck(h, dict(st, phase="flash"), now, live_serials=live)[0])
+ck("đang nạp Odin 10 phút → chưa kẹt", not stuck(dict(h, t=now - 600), dict(st, phase="flash"), now, live_serials=live)[0])
+# #314 (19:23 nhật ký thật): bo 3eb31d45ae2534 giữ lượt Odin ở « cứu máy » từ 17:2x → chặn mọi bo
+h04 = {"pid": 13160, "serial": "3eb31d45ae2534", "t": now - 120 * 60}
+st04 = {"phase": "rescue", "step_i": 2, "started": now - 125 * 60, "t": now - 20, "blockers": [],
+        "msg": "Odin FAIL/treo — đang tự cứu máy bằng ROM gốc rồi thử lại (vòng 1/2)…"}
+r04 = stuck(h04, st04, now, live_serials=live)
+ck("#314: cứu máy giữ lượt 2 giờ → kẹt + được tắt cả Odin (⛔)", r04[0] and r04[1].startswith("⛔"))
+ck("#314: cứu máy mới 5 phút → chưa kẹt", not stuck(dict(h04, t=now - 300), st04, now, live_serials=live)[0])
+ck("#314: nạp Odin giữ lượt 45 phút → Odin treo (⛔)", stuck(dict(h04, t=now - 45 * 60), dict(st04, phase="flash"), now)[1].startswith("⛔"))
+ck("#314: lý do ⛔ cho phép tắt dù Odin đang chạy", 'startswith("⛔")' in meth("_free_romtool_holder") and "force or not _odin_running()" in meth("_free_romtool_holder"))
+ck("#314: Làm nhiều bo kiểm việc kẹt giữ lượt mỗi 60 giây", "_free_stuck_holder_once(rt_dir" in meth("_multi_loop") and ">= 60" in meth("_multi_loop"))
 
 ck("_wait_romtool_turn truyền danh sách máy đang cắm", "live_serials=set(self.devices.keys())" in meth("_wait_romtool_turn"))
 ck("ROM Tool chạy với --max-wait-s 3600 (1 giờ)", '"--max-wait-s", "3600"' in meth("_run_romtool_autoroot"))

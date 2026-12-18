@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121816
+# cb-gen: 2026121817
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -779,13 +779,26 @@ def _odin_running() -> bool:
     return "odin" in out.lower()
 
 
+RESCUE_STUCK_S = 20 * 60          # #314: « cứu máy » giữ lượt Odin quá 20 phút = chờ người bấm phím → gỡ
+FLASH_STUCK_S = 40 * 60           # #314: nạp Odin (cả nạp chung 8 bo) không bao giờ quá 40 phút → coi là Odin treo
+
+
 def romtool_holder_stuck(holder: dict, st: dict, now: float = None, stuck_s: float = 600, live_serials=None) -> tuple:
     """Việc ROM Tool đang giữ lượt Odin có bị KẸT không (chờ người bấm phím / treo) → (kẹt?, lý do). Hàm thuần — bộ thử gọi thẳng.
-    KHÔNG BAO GIỜ coi là kẹt khi đang nạp Odin (flash) / cứu máy (rescue)."""
+    Đang nạp Odin (flash) / cứu máy (rescue) chỉ coi là kẹt khi GIỮ LƯỢT quá lâu (#314: bo #04 kẹt « cứu máy » 2 giờ
+    chặn mọi bo khác) — lý do bắt đầu bằng « ⛔ » = được tắt hẳn cả Odin đang treo."""
     now = time.time() if now is None else now
     st = st if isinstance(st, dict) else {}
     phase = str(st.get("phase") or "")
     if phase in ("flash", "rescue"):
+        try:
+            hold_s = now - float((holder or {}).get("t") or now)
+        except (TypeError, ValueError):
+            hold_s = 0
+        if phase == "rescue" and hold_s > RESCUE_STUCK_S:
+            return (True, f"⛔ kẹt ở bước cứu máy {int(hold_s // 60)} phút mà vẫn giữ lượt Odin (cần người bấm phím)")
+        if phase == "flash" and hold_s > FLASH_STUCK_S:
+            return (True, f"⛔ giữ lượt nạp Odin {int(hold_s // 60)} phút (Odin treo)")
         return (False, "đang nạp Odin")
     # 18/12 #298: nạp xong (bước sau nạp) mà serial cũ KHÔNG còn nối ADB — bo ROM giả đã lên lại với serial thật
     # khác → việc cũ chờ vô ích (bản ROM Tool cũ chờ tới 3 giờ). Cho 25 phút tính từ lúc bắt đầu (đủ nạp + khởi động).
@@ -3200,8 +3213,19 @@ class App:
         self._free_stuck_holder_once(rt_dir, "")
         last_line = ""
         hold = {"t": 0.0, "sr": ""}
+        freeing = {"t": time.time(), "on": False}
+
+        def _free_bg():
+            try:
+                self._free_stuck_holder_once(rt_dir, "")
+            finally:
+                freeing["on"] = False
         try:
             while m["pending"] or m["running"]:
+                if not freeing["on"] and time.time() - freeing["t"] >= 60:   # #314: gỡ việc kẹt giữ lượt Odin
+                    freeing["t"] = time.time()
+                    freeing["on"] = True
+                    threading.Thread(target=_free_bg, daemon=True).start()
                 while m["pending"] and len(m["running"]) < m["par"] and not m["stop"]:
                     sr = m["pending"].pop(0)
                     if sr not in self.devices:
@@ -3322,7 +3346,8 @@ class App:
                 self.say(f"✅ Việc cũ của bo {hs} đã dừng.")
                 return
         img = _win_pid_image(pid).lower()
-        if img.startswith("python") and not _odin_running():
+        force = str(why or "").startswith("⛔")          # #314: kẹt ở cứu máy / Odin treo → tắt cả Odin con
+        if img.startswith("python") and (force or not _odin_running()):
             subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=30, creationflags=NOWIN)
             time.sleep(3)
             self.say(f"⏹ Đã tắt hẳn việc cũ của bo {hs} (PID {pid}).")

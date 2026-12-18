@@ -40,7 +40,7 @@ def meth(fn):
 
 
 env = {"re": re, "os": os, "time": time}
-for fn in ("_BOX_HUMAN_CODES", "box_target_model", "is_box_spoofed", "box_auto_next", "romtool_holder_stuck"):
+for fn in ("_BOX_HUMAN_CODES", "box_target_model", "is_box_spoofed", "box_auto_next", "RESCUE_STUCK_S", "FLASH_STUCK_S", "romtool_holder_stuck"):
     s = top(fn)
     ck(f"có {fn}", bool(s))
     exec(s, env)
@@ -74,7 +74,8 @@ ck("chờ mở khoá mới 3 phút → chưa kẹt", not stuck(h, dict(st_wait, 
 ck("đang tải ROM (rom_dl) → không kẹt (xếp hàng)",
    not stuck(h, dict(st_wait, blockers=[{"code": "rom_dl"}]), now)[0])
 ck("ĐANG NẠP ODIN → KHÔNG BAO GIỜ kẹt", not stuck(h, {"phase": "flash", "t": now - 3600, "need_hardware": True}, now)[0])
-ck("cứu máy (rescue) → không kẹt", not stuck(h, {"phase": "rescue", "t": now - 3600}, now)[0])
+ck("cứu máy (rescue) mới giữ lượt 10 phút → không kẹt", not stuck(dict(h, t=now - 600), {"phase": "rescue", "t": now - 3600}, now)[0])
+ck("#314: cứu máy giữ lượt 40 phút → kẹt (⛔)", stuck(h, {"phase": "rescue", "t": now - 30}, now)[1].startswith("⛔"))
 ck("need_hardware → kẹt", stuck(h, {"phase": "err", "need_hardware": True, "t": now}, now)[0])
 ck("trạng thái không cập nhật 15 phút → kẹt", stuck(h, {"phase": "prepare_ap", "t": now - 900, "started": now - 950}, now)[0])
 ck("không có tệp trạng thái, khoá 40 phút → kẹt", stuck(h, {}, now)[0])
@@ -95,7 +96,7 @@ ck("đợi lượt: huỷ được khi đang chờ", "os.path.exists(cancel_path
 ck("đợi lượt: gỡ việc kẹt", "_free_romtool_holder" in wt)
 fr = meth("_free_romtool_holder")
 ck("gỡ việc kẹt: tạo .cancel trước", ".cancel" in fr and fr.index(".cancel") < fr.index("taskkill"))
-ck("gỡ việc kẹt: chỉ tắt python và khi Odin không chạy", 'img.startswith("python") and not _odin_running()' in fr)
+ck("gỡ việc kẹt: chỉ tắt python; Odin đang chạy thì chỉ tắt khi kẹt ⛔ (cứu máy / Odin treo)", 'img.startswith("python") and (force or not _odin_running())' in fr)
 ck("cb-gen >= 2026121806", int(re.search(r"# cb-gen: (\d+)", CM).group(1)) >= 2026121806)
 fd = meth("_fus_download")
 ck("_fus_download gọi fus.py download --serial --repo, kiểm rom_present, dừng được (kill)",
