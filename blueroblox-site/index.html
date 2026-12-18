@@ -24831,30 +24831,38 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
       #rla .rl-guide-list li{padding:10px 14px;border-radius:12px;border:1px solid var(--line,rgba(120,150,210,.25));background:rgba(120,150,210,.05);line-height:1.55}
       #rla .rl-guide-list h4{margin:0 0 4px;font-size:14px}
       #rla{min-width:0;max-width:100%}
-      #rla #rl-gsf-sec-box{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
-      #rla #rl-gsf-sec-box > *{max-width:100%;min-width:0;box-sizing:border-box}
-      #rla #rl-gsf-sec-box .tbl{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+      #rla #rl-gsf-sec-box, #rla #rl-rom-box{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+      #rla #rl-gsf-sec-box > *, #rla #rl-rom-box > *{max-width:100%;min-width:0;box-sizing:border-box}
+      #rla #rl-gsf-sec-box .tbl, #rla #rl-rom-box .tbl{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+      #rla .rl-rom-banner{margin:8px 0;padding:10px 12px;border-radius:10px;font-weight:700;font-size:13.5px;line-height:1.5}
+      #rla .rl-rom-banner-warn{border:2px solid #dc2626;background:rgba(220,38,38,.12);color:#b91c1c}
+      #rla .rl-rom-banner-ok{border:1px solid rgba(22,163,74,.45);background:rgba(22,163,74,.1);color:var(--ok,#15803d)}
+      #rla .rl-rom-need-warn{font-weight:700;font-size:13px;color:var(--bad,#dc2626);line-height:1.4}
+      #rla .rl-rom-relock-warn{margin-top:6px;padding:8px 10px;border-radius:8px;border:2px solid #dc2626;background:rgba(220,38,38,.14);color:#b91c1c;white-space:normal}
+      #rla .rl-rom-relock-title{font-weight:800;font-size:13.5px;line-height:1.35}
+      #rla .rl-rom-relock-hint{font-size:12.5px;margin-top:4px;line-height:1.4}
       @media (max-width:640px){
-        #rla #rl-gsf-tbl, #rla #rl-gsf-tbl tbody{display:block;width:100%;min-width:0!important}
-        #rla #rl-gsf-sec-box .tbl{border:0;background:none;overflow-x:visible}
-        #rla #rl-gsf-tbl tr{width:auto;max-width:100%;box-sizing:border-box}
-        #rla #rl-gsf-tbl td > *{min-width:0;max-width:100%}
-        #rla #rl-gsf-tbl thead{display:none}
-        #rla #rl-gsf-tbl tr{display:block;margin:0 0 10px;padding:8px 10px;border:1px solid var(--line,rgba(120,150,210,.25));border-radius:12px;background:rgba(120,150,210,.05)}
-        #rla #rl-gsf-tbl td{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:5px 0;border:0;white-space:normal!important;text-align:right}
-        #rla #rl-gsf-tbl td[data-th]::before{content:attr(data-th);flex:0 0 auto;font-size:12px;opacity:.7;text-align:left}
-        #rla #rl-gsf-tbl td[colspan]{display:block;text-align:center}
+        #rla #rl-gsf-tbl, #rla #rl-gsf-tbl tbody, #rla #rl-rom-tbl, #rla #rl-rom-tbl tbody{display:block;width:100%;min-width:0!important}
+        #rla #rl-gsf-sec-box .tbl, #rla #rl-rom-box .tbl{border:0;background:none;overflow-x:visible}
+        #rla #rl-gsf-tbl tr, #rla #rl-rom-tbl tr{width:auto;max-width:100%;box-sizing:border-box}
+        #rla #rl-gsf-tbl td > *, #rla #rl-rom-tbl td > *{min-width:0;max-width:100%}
+        #rla #rl-gsf-tbl thead, #rla #rl-rom-tbl thead{display:none}
+        #rla #rl-gsf-tbl tr, #rla #rl-rom-tbl tr{display:block;margin:0 0 10px;padding:8px 10px;border:1px solid var(--line,rgba(120,150,210,.25));border-radius:12px;background:rgba(120,150,210,.05)}
+        #rla #rl-gsf-tbl td, #rla #rl-rom-tbl td{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:5px 0;border:0;white-space:normal!important;text-align:right}
+        #rla #rl-gsf-tbl td[data-th]::before, #rla #rl-rom-tbl td[data-th]::before{content:attr(data-th);flex:0 0 auto;font-size:12px;opacity:.7;text-align:left}
+        #rla #rl-gsf-tbl td[colspan], #rla #rl-rom-tbl td[colspan]{display:block;text-align:center}
       }
     `;
     document.head.appendChild(st);
   })();
   const RL_LAN_RX = /^\d{1,3}(\.\d{1,3}){3}:\d{1,5}$/;
-  /* 17/12r10 · #229: tách subtab 💲 Giá bán & cho thuê (price) riêng ngay sau Tổng quan; #245/#241 thêm subtab 🛡 CH Play & Bảo mật (sec) */
-  const RL_SUBS = ["all", "price", "box", "hosts", "rented", "cfg", "sec", "history", "finance", "guide"];
+  /* 17/12r10 · #229: tách subtab 💲 Giá bán & cho thuê (price) riêng ngay sau Tổng quan; #245/#241 thêm subtab 🛡 CH Play & Bảo mật (sec); #273 thêm subtab 💿 ROM gốc (rom) */
+  const RL_SUBS = ["all", "price", "box", "hosts", "rented", "cfg", "sec", "rom", "history", "finance", "guide"];
   const RL_BOX_CHECK = { fixBySr: {}, phantom: [], at: 0 };
   const RL_BOXCHK = {};
   const RL_AUTO = { timer: 0, busy: false, byNode: {}, errByNode: {} };
   const RLGSF = { map: {}, loaded: false, busy: false, err: "", at: 0 };
+  const RLROM = { items: [], loading: false, msg: "", err: "", at: 0 };
   const rlGsfReady = () => N(SITE && SITE.real_gsf_v) >= 106;
   const rlSecCfg = () => {
     const rb = (SITE && SITE.real_block && typeof SITE.real_block === "object") ? SITE.real_block : {};
@@ -25048,6 +25056,189 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         : (e.pkg ? `<code>${esc(e.pkg)}</code>` : (e.kind === "adb_wifi" ? "adb_wifi_enabled → 0" : "—"));
       return `<tr><td style="white-space:nowrap">${esc(tStr)}</td><td><b>${esc(e._lbl)}</b>${e._slot ? ` <span class="hint">(${esc(e._slot)})</span>` : ""}</td><td style="white-space:nowrap">${kindLbl(e.kind)}</td><td>${det}</td></tr>`;
     }).join("")}</tbody></table></div>`;
+  }
+  // [máy thật] #276: subtab 💿 ROM gốc — CHỈ THÔNG BÁO bo cần nạp ROM gốc (chỉ đọc; nạp làm trực tiếp trên công cụ máy chủ)
+  function rlRomDevFind(nodeId, serial) {
+    const dv = A(RS.adm && RS.adm.devices);
+    return dv.find(d => d && d.serial === serial && (!nodeId || d.node === nodeId))
+      || dv.find(d => d && d.serial === serial)
+      || null;
+  }
+  function rlRomIsRelockFalse(d) {
+    return !!(d && typeof d === "object" && (
+      d.bootloader_relocked === false ||
+      d.relocked === false ||
+      d.bootloader_locked === false ||
+      (d.cert && typeof d.cert === "object" && (d.cert.bootloader_locked === false || d.cert.bootloader_relocked === false)) ||
+      (d.flash && d.flash.bootloader_relocked === false)
+    ));
+  }
+  function rlRomNormItem(raw, nodeId, nodeName) {
+    const r = (raw && typeof raw === "object") ? raw : {};
+    const sg = (r.suggest && typeof r.suggest === "object") ? r.suggest : r;
+    const sr = String(r.serial || sg.serial || "").trim();
+    const nid = String(nodeId || r.node || "").trim();
+    const dev = rlRomDevFind(nid, sr);
+    const nName = String(nodeName || (dev && dev.node) || nid || "").trim();
+    const rented = Boolean(r.rented) || String(r.status || "") === "rented" || Boolean(dev && (dev.phone_id || dev.status === "rented"));
+    const cert = (r.cert && typeof r.cert === "object") ? r.cert : (typeof r.cert === "string" ? { cert: r.cert } : null);
+    const spoofed_rom = !!(r.spoofed_rom || (sg && sg.spoofed_rom) || (cert && cert.spoofed_rom));
+    const bootloaderUnlocked = rlRomIsRelockFalse(r) || rlRomIsRelockFalse(sg);
+    const needs_rom = Boolean(r.needs_rom || r.needs_stock_rom || (sg && (sg.needs_rom || sg.needs_stock_rom)));
+    return {
+      nodeId: nid || (dev && dev.node) || "",
+      nodeName: nName || nid || "—",
+      serial: sr,
+      label: String(r.label || (dev && dev.label) || "").trim(),
+      board: String(sg.board || r.board || "").trim(),
+      model: String(sg.model || r.model || "").trim(),
+      csc: String(sg.csc_goi_y || sg.csc || r.csc_goi_y || r.csc || "").trim(),
+      note: String(sg.note || r.note || sg.display || sg.source || "").trim(),
+      status: String(r.status || (dev && dev.status) || "").trim(),
+      rented,
+      cert,
+      spoofed_rom,
+      bootloaderUnlocked,
+      needs_rom
+    };
+  }
+  function rlRomAssess(it, dev) {
+    const inf = (dev && typeof rlInfo === "function" ? rlInfo(dev) : null) || {};
+    const certObj = (it && it.cert && typeof it.cert === "object")
+      ? it.cert
+      : ((inf.cert && typeof inf.cert === "object") ? inf.cert : null);
+    const certState = String((certObj && certObj.cert) || "").trim().toLowerCase();
+    const certWhy = String((certObj && certObj.why) || "").trim();
+    const spoofed = !!(
+      (it && it.spoofed_rom) ||
+      (certObj && certObj.spoofed_rom) ||
+      inf.spoofed_rom
+    );
+    const blUnlocked = !!(
+      (it && it.bootloaderUnlocked) ||
+      rlRomIsRelockFalse(inf) ||
+      rlRomIsRelockFalse(certObj) ||
+      (certWhy && /bootloader\s*(đã\s*mở\s*khoá|chưa\s*khoá|unlocked)|verifiedbootstate\s*=\s*(orange|red|yellow)|chưa\s*khoá\s*—\s*chưa\s*qua/i.test(certWhy))
+    );
+    const needsRom = !!(
+      (it && it.needs_rom) ||
+      certState === "no" ||
+      spoofed ||
+      blUnlocked
+    );
+    const isRented = !!(
+      (it && it.rented) ||
+      (dev && (dev.phone_id || dev.status === "rented"))
+    );
+    return { isRented, blUnlocked, spoofed, certState, certWhy, needsRom };
+  }
+  function rlRomStatusCellHtml(st) {
+    const parts = [];
+    if (st.needsRom) {
+      parts.push(`<div class="rl-rom-need-warn">⚠ Cần nạp lại ROM gốc — vào máy chủ để nạp</div>`);
+      if (st.certWhy) {
+        parts.push(`<div class="hint" style="margin-top:2px">${esc(st.certWhy)}</div>`);
+      }
+    }
+    if (st.blUnlocked) {
+      parts.push(`<div class="rl-rom-relock-warn">
+        <div class="rl-rom-relock-title">⚠ CHỜ KHOÁ BOOTLOADER — chưa qua kiểm tra của game</div>
+        <div class="rl-rom-relock-hint">👉 Vào máy chủ, cắm màn hình bo và bấm Tăng âm lượng để khoá bootloader.</div>
+      </div>`);
+    }
+    if (st.isRented) {
+      parts.push(`<div style="margin-top:${parts.length ? 4 : 0}px;color:var(--warn,#d97706);font-weight:600;font-size:12.5px">👤 Đang thuê (chờ trả máy)</div>`);
+    }
+    if (!parts.length) {
+      if (st.certState === "ok") {
+        return `<span class="pill ok">✅ ROM gốc đã đạt</span>`;
+      }
+      return `<span class="hint">— Chưa phát hiện lỗi ROM</span>`;
+    }
+    return parts.join("");
+  }
+  function rlRomDraw() {
+    const tbody = $i("rl-rom-tbody"), msgEl = $i("rl-rom-msg"), btnEl = $i("rl-rom-suggest"), banEl = $i("rl-rom-banner");
+    if (btnEl) btnEl.disabled = !!RLROM.loading;
+    if (msgEl) {
+      msgEl.textContent = RLROM.err ? (RLROM.msg ? RLROM.msg + " · " + RLROM.err : RLROM.err) : (RLROM.msg || "");
+      msgEl.style.color = RLROM.err ? "var(--bad,#dc2626)" : "";
+    }
+    const assessSrc = RLROM.at
+      ? RLROM.items.map(it => rlRomAssess(it, rlRomDevFind(it.nodeId, it.serial)))
+      : A(RS.adm && RS.adm.devices).map(d => rlRomAssess({ nodeId: d.node || "", serial: d.serial || "", rented: !!(d.phone_id || d.status === "rented") }, d));
+    const needCnt = assessSrc.filter(x => x.needsRom).length;
+    if (banEl) {
+      if (needCnt > 0) {
+        banEl.className = "rl-rom-banner rl-rom-banner-warn";
+        banEl.textContent = `⚠ ${needCnt} bo cần nạp lại ROM gốc. Vào đúng máy chủ đang cắm bo → mở công cụ 🖥️ Bảng máy thật (hoặc Cài máy thật) → mục 💿 ROM gốc → ♻ Khôi phục ROM gốc (KHÔNG root). Web chỉ thông báo, không nạp từ xa.`;
+      } else {
+        banEl.className = "rl-rom-banner rl-rom-banner-ok";
+        banEl.textContent = "✅ Chưa phát hiện bo nào cần nạp lại ROM. Web chỉ thông báo, không nạp từ xa.";
+      }
+    }
+    if (!tbody) return;
+    if (!RLROM.items.length) {
+      const emptyTxt = RLROM.loading
+        ? "⏳ Đang đọc gợi ý ROM gốc từ các máy chủ…"
+        : 'Bấm "💿 Xem ROM gốc cần nạp" để xem gợi ý ROM Samsung chính chủ cho từng bo.';
+      tbody.innerHTML = `<tr><td colspan="7" class="hint" style="text-align:center;padding:14px">${esc(emptyTxt)}</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = RLROM.items.map(it => {
+      const dev = rlRomDevFind(it.nodeId, it.serial);
+      const st = rlRomAssess(it, dev);
+      const rentCell = st.isRented
+        ? `<span class="pill warn">👤 Đang thuê</span><div class="hint" style="color:var(--warn,#d97706)">đang có khách thuê</div>`
+        : `<span class="pill ok">✅ Đang rảnh</span>`;
+      return `<tr class="rlchk rl-rom-row" data-rlnode="${esc(it.nodeId)}" data-rlser="${esc(it.serial)}">
+        <td data-th="Bo / serial">${it.label ? `<b>${esc(it.label)}</b> ` : ""}<code>${esc(it.serial)}</code>${it.note ? `<div class="hint">${esc(it.note)}</div>` : ""}</td>
+        <td data-th="Máy chủ">${esc(it.nodeName || it.nodeId || "—")}</td>
+        <td data-th="Board"><code>${esc(it.board || "—")}</code></td>
+        <td data-th="Model"><b>${esc(it.model || "Chưa rõ")}</b></td>
+        <td data-th="CSC"><code>${esc(it.csc || "—")}</code></td>
+        <td data-th="Trạng thái thuê">${rentCell}</td>
+        <td data-th="Trạng thái ROM" style="white-space:normal">${rlRomStatusCellHtml(st)}</td>
+      </tr>`;
+    }).join("");
+  }
+  async function rlRomSuggestAll() {
+    if (RLROM.loading) return;
+    const hosts = rlRealHostNodes();
+    if (!hosts.length) {
+      RLROM.err = "Chưa có máy chủ Máy thật nào đang trực tuyến.";
+      RLROM.msg = "";
+      rlRomDraw();
+      return toast(RLROM.err, 1);
+    }
+    RLROM.loading = true;
+    RLROM.msg = `⏳ Đang đọc gợi ý ROM gốc từ ${hosts.length} máy chủ…`;
+    RLROM.err = "";
+    rlRomDraw();
+    const collected = [], errs = [];
+    try {
+      for (const h of hosts) {
+        try {
+          const r = await cpapiCall("admin/real-stock-suggest", { method: "GET", base: h.base });
+          const nodeId = (r && r.node) || h.id;
+          for (const raw of A(r && r.items)) {
+            const norm = rlRomNormItem(raw, nodeId, h.name || nodeId);
+            if (norm.serial) collected.push(norm);
+          }
+        } catch (er) {
+          errs.push(`${h.name || h.id}: ${String((er && er.message) || er)}`);
+        }
+      }
+      RLROM.items = collected;
+      RLROM.at = Date.now();
+      RLROM.msg = collected.length
+        ? `💿 Đã đọc gợi ý ROM cho ${collected.length} bo (${hosts.length} máy chủ).`
+        : "Không tìm thấy bo nào từ máy chủ.";
+      RLROM.err = errs.length ? errs.join(" · ") : "";
+    } finally {
+      RLROM.loading = false;
+      rlRomDraw();
+    }
   }
   let RL_SUB = "all";
   try { RL_SUB = localStorage.getItem("adm_sub_real") || "all"; } catch (e) {}
@@ -25290,6 +25481,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <li><h4>7. Chặn app, hiệu năng &amp; game cần ROM chứng nhận</h4><div>Chỉnh giới hạn hiệu năng, quyền root, bật/tắt chặn ứng dụng (mua sắm, mạng xã hội, cờ bạc, Private DNS) và danh sách game yêu cầu ROM chứng nhận Google ở mục <b>⛔ Chặn app &amp; hiệu năng</b>.</div></li>
         <li><h4>8. Khi máy chủ báo lỗi / chức năng máy thật không chạy</h4><div>Vào tab <b>Máy chủ</b> → bấm <b>Cập nhật máy chủ</b> cho đúng máy chủ Máy thật, đợi khoảng <b>4–5 phút</b> để tải bản mới và tự khởi động lại dịch vụ.</div></li>
         <li><h4 data-noi18n>9. Vị trí khe thật theo bảng hiệu chỉnh</h4><div data-noi18n>Số khe lấy theo bảng hiệu chỉnh 📍 (Kiểm box → 🎯 Dò số khe bằng đèn, làm 1 lần). Chưa hiệu chỉnh thì số khe chỉ là đoán (≈).</div></li>
+        <li><h4>10. 💿 Thông báo ROM gốc cần nạp (nạp tại máy chủ, KHÔNG root)</h4><div>Mục <b>💿 ROM gốc</b> trên web chỉ dùng để <b>xem &amp; thông báo</b> bo nào cần nạp lại ROM gốc, đúng Model &amp; CSC (<b>không nạp chéo bản F ↔ N</b>) và cảnh báo <b>⚠ CHỜ KHOÁ BOOTLOADER</b> — web <b>không</b> nạp ROM từ xa. Khi có bo cần nạp, vào đúng máy chủ đang cắm bo → mở công cụ <b>🖥️ Bảng máy thật</b> (hoặc <b>Cài máy thật</b>) → mục <b>💿 ROM gốc</b> → chọn đúng 1 bo <b>đang rảnh</b> → bấm <b>♻ Khôi phục ROM gốc (KHÔNG root)</b> (bắt buộc khoá bootloader; nếu báo chờ khoá thì cắm màn hình bo, bấm <b>Tăng âm lượng</b> để khoá).</div></li>
       </ol>
     </div>`;
   }
@@ -25353,6 +25545,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     showSec("rl-block-box", RL_SUB === "cfg");
     showSec("rl-compat-box", RL_SUB === "cfg");
     showSec("rl-gsf-sec-box", RL_SUB === "sec");
+    showSec("rl-rom-box", RL_SUB === "rom");
     showSec("rl-sec-hist", RL_SUB === "history");
     showSec("rla-fin-wrap", RL_SUB === "finance");
     showSec("rl-sec-guide", RL_SUB === "guide");
@@ -25363,6 +25556,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     if (pf) pf.hidden = (RL_SUB !== "hosts");
     if (pr) pr.hidden = (RL_SUB !== "rented");
     if (RL_SUB === "sec") rlGsfLoad(false);
+    if (RL_SUB === "rom") rlRomDraw();
     if (RL_SUB === "history") rlHistLoad(false);
     if (RL_SUB === "finance") { rlRevLoad(false); rlElecDraw(); }
     rlAutoPollSync();
@@ -25915,6 +26109,7 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
         <button type="button" role="tab" data-rlsub="rented" class="${RL_SUB === "rented" ? "on" : ""}" aria-selected="${RL_SUB === "rented"}">👤 Máy khách thuê <span class="hint">(${rentCntAll})</span></button>
         <button type="button" role="tab" data-rlsub="cfg" class="${RL_SUB === "cfg" ? "on" : ""}" aria-selected="${RL_SUB === "cfg"}">⛔ Chặn app &amp; hiệu năng</button>
         <button type="button" role="tab" data-rlsub="sec" class="${RL_SUB === "sec" ? "on" : ""}" aria-selected="${RL_SUB === "sec"}">🛡 CH Play &amp; Bảo mật</button>
+        <button type="button" role="tab" data-rlsub="rom" class="${RL_SUB === "rom" ? "on" : ""}" aria-selected="${RL_SUB === "rom"}">💿 ROM gốc</button>
         <button type="button" role="tab" data-rlsub="history" class="${RL_SUB === "history" ? "on" : ""}" aria-selected="${RL_SUB === "history"}">📜 Lịch sử <span class="hint" id="rl-cnt-hist">${RLHIST.at ? `(${RLHIST.rows.length})` : ""}</span></button>
         <button type="button" role="tab" data-rlsub="finance" class="${RL_SUB === "finance" ? "on" : ""}" aria-selected="${RL_SUB === "finance"}">💰 Tiền thu &amp; ⚡ Điện</button>
         <button type="button" role="tab" data-rlsub="guide" class="${RL_SUB === "guide" ? "on" : ""}" aria-selected="${RL_SUB === "guide"}">📘 Hướng dẫn</button>
@@ -26408,6 +26603,23 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
                 <h3 style="margin:0 0 6px">📜 Sự kiện bảo mật gần nhất</h3>
                 <div id="rl-sec-events">${rlSecEventsHtml(dv)}</div>
               </div>
+            </div>
+            <div class="gpubox" id="rl-rom-box" style="margin-top:10px;max-width:100%;box-sizing:border-box;overflow-x:hidden" hidden>
+              <div class="gph">
+                <h3 style="margin:0">💿 ROM gốc Samsung — Thông báo bo cần nạp (chỉ đọc)</h3>
+              </div>
+              <div id="rl-rom-banner" class="rl-rom-banner rl-rom-banner-ok" role="status"></div>
+              <div id="rl-rom-intro" style="margin:8px 0;padding:10px 12px;border:1px solid var(--line,rgba(120,150,210,.28));border-radius:10px;background:rgba(120,150,210,.06);line-height:1.55;font-size:13.5px">
+                Nạp ROM Samsung chính chủ + KHOÁ bootloader + KHÔNG root → mới qua được kiểm tra thiết bị của game. Bước khoá bootloader cần chạm 1 lần trên màn hình bo (bấm Tăng âm lượng) — Samsung bắt buộc, không làm từ xa được. Trang web chỉ thông báo bo nào cần nạp; việc nạp ROM thực hiện trực tiếp tại công cụ trên máy chủ.
+              </div>
+              <div id="rl-rom-cross-warn" style="margin:8px 0;padding:8px 12px;border:1px solid rgba(217,119,6,.5);border-radius:10px;background:rgba(217,119,6,.12);color:var(--warn,#b45309);font-weight:700;font-size:13px">
+                ⚠️ Không nạp chéo bản F ↔ N (bản F quốc tế dùng CSC XXV, bản N Hàn dùng CSC KOO — luôn kiểm tra đúng model trước khi nạp tại máy chủ).
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0">
+                <button class="btn sm" type="button" id="rl-rom-suggest">💿 Xem ROM gốc cần nạp</button>
+                <span class="hint" id="rl-rom-msg" role="status" style="margin:0"></span>
+              </div>
+              <div class="tbl" style="overflow-x:auto;max-width:100%"><table id="rl-rom-tbl"><thead><tr><th>Bo / serial</th><th>Máy chủ</th><th>Board</th><th>Model</th><th>CSC</th><th>Trạng thái thuê</th><th>Trạng thái ROM</th></tr></thead><tbody id="rl-rom-tbody"></tbody></table></div>
             </div>`;
           })()}`;
         })()}`;
@@ -26505,6 +26717,9 @@ body.admin-page #drawer .dpanel>.dbody{width:100%;max-width:none;margin-left:0;m
     };
     // [máy thật] #245 + #241: wire khung 🛡 CH Play & Bảo mật
     rlGsfDraw();
+    // [máy thật] #273: wire khung 💿 ROM gốc
+    rlRomDraw();
+    if ($i("rl-rom-suggest")) $i("rl-rom-suggest").onclick = () => rlRomSuggestAll();
     if ($i("rl-gsf-reload")) $i("rl-gsf-reload").onclick = () => busy($i("rl-gsf-reload"), async () => { await admLoad(); await rlGsfLoad(true); });
     if ($i("rl-gsf-copy-unreg")) $i("rl-gsf-copy-unreg").onclick = async () => {
       const unreg = [...new Set(dv.map(d => String((rlInfo(d) || {}).gsf || "").trim()).filter(g => g && !(RLGSF.map[g] && RLGSF.map[g].reg !== false)))];

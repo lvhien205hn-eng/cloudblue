@@ -325,12 +325,73 @@ def test_4_api_helpers_and_admin_ui_and_no_web_diff():
     assert can_fn(idle_dev, True, False)["stock_restore"] is True
     assert can_fn(rent_dev, True, False)["stock_restore"] is False
 
-    # Kiểm KHÔNG đụng web index.html / play.html trên nhánh này
+    # Kiểm KHÔNG đụng play.html và web index.html TUYỆT ĐỐI không gọi real-stock-restore
     r_diff = subprocess.run(["git", "-C", ROOT, "diff", "--name-only", "origin/main"], capture_output=True, text=True)
     if r_diff.returncode == 0:
         changed = [x.strip() for x in r_diff.stdout.splitlines() if x.strip()]
-        for forbid in ("blueroblox-site/index.html", "blueroblox-site/play.html", "index.html", "windows/index.html", "windows/play.html"):
+        for forbid in ("blueroblox-site/play.html", "index.html", "windows/index.html", "windows/play.html"):
             assert forbid not in changed, f"KHÔNG được đụng {forbid}: {changed}"
+    idx_p = os.path.join(ROOT, "blueroblox-site", "index.html")
+    if os.path.isfile(idx_p):
+        idx_src = open(idx_p, encoding="utf-8").read()
+        assert "real-stock-restore" not in idx_src, "Web index.html TUYỆT ĐỐI không được gọi real-stock-restore"
+
+
+def test_5_server_tools_count_bo_needing_stock_rom():
+    """18/12 · #276: Đếm & làm nổi '⚠ X bo cần nạp lại ROM gốc' ở cả bang-may-that.pyw và cai-may-that.pyw."""
+    sample = [
+        {
+            "serial": "SR_SPOOF", "label": "S9 #1",
+            "info": json.dumps({"cert": {"cert": "no", "why": "ROM sửa giả model", "spoofed_rom": True}}),
+            "suggest": {"model": "SM-G960F", "csc_goi_y": "XXV"},
+        },
+        {
+            "serial": "SR_CERTNO", "label": "S9+ #2",
+            "db": {"serial": "SR_CERTNO", "label": "S9+ #2", "info": json.dumps({"cert": {"cert": "no", "why": "test-keys"}})},
+            "stock_fw": {"model": "SM-G965N", "csc_goi_y": "KOO"},
+        },
+        {
+            "serial": "SR_UNLOCKED", "label": "Note9 #3",
+            "bootloader_relocked": False,
+            "info": json.dumps({"cert": {"cert": "unk", "why": "Bootloader đã mở khoá (verifiedbootstate=orange)"}}),
+            "suggest": {"model": "SM-N960F", "csc_goi_y": "XXV"},
+        },
+        {
+            "serial": "SR_OK", "label": "S9 #4",
+            "info": json.dumps({"cert": {"cert": "ok", "why": "ROM chứng nhận", "spoofed_rom": False}}),
+            "suggest": {"model": "SM-G960F", "csc_goi_y": "XXV"},
+        },
+        {
+            "serial": "SR_UNK", "label": "S9 #5",
+            "info": json.dumps({"cert": {"cert": "unk", "why": "Chưa đủ thông tin"}}),
+            "suggest": {"model": "SM-G960F", "csc_goi_y": "XXV"},
+        },
+    ]
+
+    for label, path, src in (("bang-may-that.pyw", BANG_P, BANG_SRC), ("cai-may-that.pyw", CAI_P, CAI_SRC)):
+        tree = ast.parse(src, path)
+        ns = {"json": json, "re": re}
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef) and node.name in ("_parse_dev_info_dict", "summarize_stock_rom_needed"):
+                exec(compile(ast.Module(body=[node], type_ignores=[]), path, "exec"), ns)
+        assert "summarize_stock_rom_needed" in ns, f"{label} thiếu summarize_stock_rom_needed"
+        fn = ns["summarize_stock_rom_needed"]
+        res = fn(sample)
+        assert res["count"] == 3, (label, res)
+        assert res["headline"] == "⚠ 3 bo cần nạp lại ROM gốc", (label, res)
+        srs = [x["serial"] for x in res["items"]]
+        assert srs == ["SR_SPOOF", "SR_CERTNO", "SR_UNLOCKED"], (label, srs)
+        joined_lines = "\n".join(res["lines"])
+        assert "SM-G960F" in joined_lines and "XXV" in joined_lines and "SM-G965N" in joined_lines and "KOO" in joined_lines, (label, joined_lines)
+        assert "SR_OK" not in joined_lines and "SR_UNK" not in joined_lines, (label, joined_lines)
+
+        res0 = fn(sample[3:])
+        assert res0["count"] == 0 and "Chưa phát hiện bo nào cần nạp lại ROM gốc" in res0["headline"], (label, res0)
+
+        # Kiểm không thêm bất kỳ tuỳ chọn bỏ qua khoá bootloader nào
+        src_low = src.lower()
+        for bad in ("bỏ qua khoá", "bo qua khoa", "skip_relock", "no_relock"):
+            assert bad not in src_low, f"{label} không được chứa {bad}"
 
 
 if __name__ == "__main__":
