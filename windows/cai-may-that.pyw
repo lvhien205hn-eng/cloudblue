@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# cb-gen: 2026121802
+# cb-gen: 2026121803
 """
 cai-may-that.pyw — 08/12a · Công cụ "Nhận diện & Cài máy thật" (Samsung S7 / S9 / S10) trên win90.
   • Tự quét điện thoại USB mỗi 5 giây (luồng nền, không treo giao diện, timeout ADB <= 20 giây)
@@ -1687,7 +1687,137 @@ class App:
         )
         self.mb.showinfo("💿 ROM gốc cần nạp", body)
 
-    # ---- 18/12 · Chế độ Khôi phục ROM gốc (1 bo RẢNH, KHOÁ BOOTLOADER, TUYỆT ĐỐI KHÔNG ROOT) ----
+    # ---- 18/12 · Chế độ Khôi phục ROM gốc (1 bo RẢNH; 3 chế độ: Chỉ lên web / Qua game / ROM gốc + Root Magisk công khai) ----
+    def _ask_stock_restore_mode(self, serial: str, display: str) -> str:
+        """Hộp thoại Toplevel chọn 1 trong 4 nút: online_only | game_relock | root_magisk | cancel (mặc định cancel khi đóng)."""
+        tk = self.tk
+        top_win = self.r.winfo_toplevel() if hasattr(self.r, "winfo_toplevel") else self.r
+        dlg = tk.Toplevel(top_win)
+        dlg.title("Chọn chế độ Cài ROM gốc / Root")
+        dlg.configure(bg=BG)
+        dlg.resizable(False, False)
+        try:
+            dlg.transient(top_win)
+            dlg.grab_set()
+        except Exception:
+            pass
+
+        chosen = {"val": "cancel"}
+
+        def _pick(val: str):
+            chosen["val"] = val
+            try:
+                dlg.destroy()
+            except Exception:
+                pass
+
+        dlg.protocol("WM_DELETE_WINDOW", lambda: _pick("cancel"))
+        dlg.bind("<Escape>", lambda _e: _pick("cancel"))
+
+        tk.Label(
+            dlg,
+            text=f"Chọn chế độ cho bo {display} ({serial})",
+            fg=FG,
+            bg=BG,
+            font=("Segoe UI", 12, "bold"),
+            anchor="w",
+        ).pack(fill="x", padx=20, pady=(16, 4))
+        tk.Label(
+            dlg,
+            text="Chọn 1 trong 3 chế độ bên dưới (đóng cửa sổ = Huỷ):",
+            fg=MUTED,
+            bg=BG,
+            font=("Segoe UI", 9),
+            anchor="w",
+        ).pack(fill="x", padx=20, pady=(0, 10))
+
+        opts = (
+            (
+                "online_only",
+                "🌐 Chỉ lên web (KHÔNG root, không chạm máy)",
+                "Nạp ROM gốc sạch từ xa rồi lên web dùng ngay; game vẫn báo 'chưa xác minh' tới khi khoá bootloader.",
+                "#0c4a6e",
+                "#e0f2fe",
+            ),
+            (
+                "game_relock",
+                "🎮 Qua được game (KHÔNG root, cần chạm máy khoá bootloader)",
+                "Nạp ROM gốc sạch rồi cắm màn hình bấm Tăng âm lượng khoá bootloader để qua xác minh game.",
+                "#065f46",
+                "#d1fae5",
+            ),
+            (
+                "root_magisk",
+                "🔧 ROM gốc + Root Magisk (công khai)",
+                "Chạy ROM Tool (--auto-headless) nạp ROM gốc + Root Magisk công khai (chơi game / chạy tool cần root, KHÔNG ẩn root).",
+                "#7f1d1d",
+                "#fee2e2",
+            ),
+        )
+        for val, title, desc, bg_c, fg_c in opts:
+            box = tk.Frame(dlg, bg=CARD, highlightbackground="#22356e", highlightthickness=1)
+            box.pack(fill="x", padx=20, pady=4)
+            tk.Button(
+                box,
+                text=title,
+                command=lambda v=val: _pick(v),
+                bg=bg_c,
+                fg=fg_c,
+                activebackground=BLUE,
+                activeforeground="white",
+                relief="flat",
+                anchor="w",
+                padx=12,
+                pady=8,
+                font=("Segoe UI", 10, "bold"),
+                cursor="hand2",
+                bd=0,
+            ).pack(fill="x")
+            tk.Label(
+                box,
+                text=desc,
+                fg=MUTED,
+                bg=CARD,
+                anchor="w",
+                justify="left",
+                wraplength=540,
+                font=("Segoe UI", 8),
+                padx=12,
+                pady=4,
+            ).pack(fill="x")
+
+        tk.Button(
+            dlg,
+            text="Huỷ",
+            command=lambda: _pick("cancel"),
+            bg="#334155",
+            fg=FG,
+            activebackground="#475569",
+            activeforeground="white",
+            relief="flat",
+            padx=18,
+            pady=7,
+            font=("Segoe UI", 9, "bold"),
+            cursor="hand2",
+            bd=0,
+        ).pack(anchor="e", padx=20, pady=(10, 14))
+
+        try:
+            dlg.update_idletasks()
+            pw, ph = top_win.winfo_width(), top_win.winfo_height()
+            px, py = top_win.winfo_rootx(), top_win.winfo_rooty()
+            dw, dh = dlg.winfo_reqwidth(), dlg.winfo_reqheight()
+            if pw > 100 and ph > 100:
+                dlg.geometry(f"+{max(0, px + (pw - dw) // 2)}+{max(0, py + (ph - dh) // 2)}")
+        except Exception:
+            pass
+        try:
+            dlg.focus_force()
+        except Exception:
+            pass
+        top_win.wait_window(dlg)
+        return chosen["val"]
+
     def act_stock_restore(self):
         from tkinter import filedialog, simpledialog
         info = self.devices.get(self.selected_serial) if self.selected_serial else None
@@ -1697,9 +1827,6 @@ class App:
         db_row = info.get("db") or {}
         if db_row.get("phone_id") or db_row.get("status") == "rented":
             self.mb.showerror("Bo đang có khách thuê", f"Bo {info['serial']} đang có khách thuê — TỪ CHỐI Khôi phục ROM gốc.")
-            return
-        if not callable(real_stock_restore_one):
-            self.mb.showerror("Thiếu realtools", "Chưa nạp được real_stock_restore_one từ realtools.py.")
             return
         rt_dir = find_romtool_dir(self.c)
         if not rt_dir:
@@ -1717,6 +1844,35 @@ class App:
                 f"Bo {info['display']} ({serial}) đang nối qua LAN Box P30.\n\n"
                 "Nạp ROM gốc qua Odin bắt buộc dùng cáp USB trực tiếp (Download Mode).",
             )
+            return
+
+        # Hộp chọn 4 nút: Chỉ lên web / Qua được game / ROM gốc + Root Magisk (công khai) / Huỷ
+        mode = self._ask_stock_restore_mode(serial, info["display"])
+        if mode == "cancel":
+            return
+
+        if mode == "root_magisk":
+            if info.get("bootloader_locked"):
+                self.mb.showwarning(
+                    "Không thể Root",
+                    f"Bo {info['display']} ({serial}) là bản khoá bootloader (Mỹ/Canada) — không hỗ trợ Root + Magisk.",
+                )
+                return
+            confirm_root = (
+                f"XÁC NHẬN cài ROM gốc + Root Magisk (công khai) cho 1 bo RẢNH: {info['display']} ({serial})?\n\n"
+                "• Chạy lại đúng luồng ROM Tool (romtool.py --auto-headless) của nút 🔓 Root + Magisk.\n"
+                "• Root để công khai cho máy cho thuê chơi game / chạy tool (KHÔNG ẩn root).\n"
+                "• CẢNH BÁO: Máy sẽ bị XOÁ SẠCH và nạp lại ROM + Magisk, mất 20–60 phút, cần Wi-Fi.\n"
+                "• Không rút cáp USB trong quá trình chạy.\n\n"
+                "Tiếp tục?"
+            )
+            if not self.mb.askyesno("Xác nhận ROM gốc + Root Magisk", confirm_root):
+                return
+            self._run_romtool_autoroot(serial, info)
+            return
+
+        if not callable(real_stock_restore_one):
+            self.mb.showerror("Thiếu realtools", "Chưa nạp được real_stock_restore_one từ realtools.py.")
             return
 
         # Cho phép nhập PRODUCT NAME đọc trực tiếp từ màn hình Download Mode (ưu tiên hơn getprop giả)
@@ -1776,20 +1932,7 @@ class App:
                 return
             imei_val = imei_in.strip()
 
-        # Chọn chế độ (KHÔNG root cả 2): 🌐 Chỉ lên web (không chạm máy) / 🎮 Qua được game (khoá bootloader, cần chạm máy)
-        mode = self.mb.askyesnocancel(
-            "Chọn chế độ Khôi phục ROM gốc (KHÔNG root)",
-            "Chọn chế độ cho bo này:\n\n"
-            "• « Có » = 🌐 CHỈ LÊN WEB (không cần chạm máy):\n"
-            "   Nạp ROM gốc sạch rồi máy tự lên web dùng ngay, chạy từ xa.\n"
-            "   Đổi lại: GAME vẫn báo 'chưa xác minh' cho tới khi khoá bootloader.\n\n"
-            "• « Không » = 🎮 QUA ĐƯỢC GAME (CẦN chạm máy 1 lần):\n"
-            "   Sau nạp phải cắm màn hình vào bo, bấm Tăng âm lượng để khoá bootloader.\n\n"
-            "• « Huỷ » = dừng lại.",
-        )
-        if mode is None:
-            return
-        require_relock_local = (mode is False)  # Có=online_only (không khoá) · Không=khoá bootloader
+        require_relock_local = (mode == "game_relock")
         confirm_msg = (
             f"XÁC NHẬN KHÔI PHỤC ROM GỐC cho ĐÚNG 1 BO RẢNH: {info['display']} ({serial})?\n\n"
             f"• Model: {sugg.get('model') or '?'} · CSC: {sugg.get('csc_goi_y')}\n"
@@ -1905,6 +2048,19 @@ class App:
         )
         if not self.mb.askyesno("Xác nhận Root + Magisk", msg):
             return
+        self._run_romtool_autoroot(serial, info)
+
+    def _run_romtool_autoroot(self, serial, info=None):
+        """Chạy luồng romtool.py --auto-headless dùng chung cho act_root và lựa chọn 3 của act_stock_restore."""
+        rt_dir = self.romtool_dir or find_romtool_dir(self.c)
+        if not rt_dir:
+            self.mb.showerror(
+                "Thiếu ROM Tool",
+                "Không tìm thấy romtool.py trong ROMTOOL_DIR hoặc các thư mục mặc định:\n"
+                + "\n".join(ROMTOOL_CANDIDATES),
+            )
+            return
+        self.romtool_dir = rt_dir
 
         def _job():
             os.makedirs(LOGS, exist_ok=True)
